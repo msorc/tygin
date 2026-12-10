@@ -55,6 +55,7 @@ type (
 		Name string
 		// LenOf is set by the checker when Name is a static length
 		// recovered at runtime from an array: n becomes len(LenOf).
+		// LenOf is a variable, or a field path like "p.items".
 		LenOf string
 		// Ctor is set by the checker when Name is a payload-free variant.
 		Ctor *CtorRef

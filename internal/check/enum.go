@@ -278,31 +278,95 @@ func (c *checker) elabField(f syntax.FieldDecl, look lookupFn, implicit implicit
 		}
 	case *syntax.TStr:
 		fd.Ty = TyStr{}
+	case *syntax.TArr:
+		// An array is owned by the value holding it. Its length is an
+		// index expression (or a hole for 'arr(int)'); its contents are
+		// not tracked through the field, so every read sees fresh ones.
+		k := c.elemOf(t.Elem)
+		var n static.Term
+		if t.Len == nil {
+			n = hole(static.SInt)
+		} else {
+			n = conv(t.Len, look, implicit)
+			wantSort(t.Len, n, static.SInt)
+		}
+		var data static.Term
+		if sort, ok := dataSort(k); ok {
+			data = hole(sort)
+		}
+		fd.Ty = TyArr{k, n, data}
 	case *syntax.TNamed:
-		if c.recs.at(t.Name) != nil || c.declared[t.Name] == "type" {
-			errf(t.Pos, "%s cannot hold the record '%s' in this version; use int, nat, bool, str or an enum", what, t.Name)
+		if t.Name == "sender" || t.Name == "receiver" {
+			errf(t.Pos, "%s cannot hold channel endpoints in this version", what)
 		}
 		fd.Ty = c.namedType(t, look, implicit, func(_ string, s static.Sort) *static.Var { return hole(s) })
 	default:
-		errf(f.Ty.TPos(), "%s must be int, nat, bool, str or an enum in this version", what)
+		errf(f.Ty.TPos(), "%s must be int, nat, bool, str, an array, an enum or a record", what)
 	}
 	return fd
 }
 
-func (c *checker) elabEnum(ed *syntax.EnumDecl) *EnumDef { return c.elabEnumAs(ed, false) }
-
 // elabEnumAs elaborates an enum; an instance of a generic enum shares
 // its variant names with the other instances, so they are not global.
 func (c *checker) elabEnumAs(ed *syntax.EnumDecl, instance bool) *EnumDef {
+	def := c.enumShell(ed, instance)
+	names := c.enumParams(def)
+	for i := range ed.Variants {
+		for j := range ed.Variants[i].Fields {
+			f := &ed.Variants[i].Fields[j]
+			f.Ty = c.resolveType(f.Ty) // in place: the C generator reads it too
+			if n, ok := f.Ty.(*syntax.TNamed); ok && n.Name == ed.Name {
+				def.Linear = true // recursive: values are heap nodes
+			}
+		}
+	}
+	c.enumBody(def, names)
+	return def
+}
+
+// enumShell makes an enum's definition without its payloads: its name,
+// its variants (names and tags) and whether it is tag-indexed. Other
+// declarations can refer to a shell before its fields are elaborated,
+// which is what lets types refer to each other. Outside instances, the
+// variant names become global here.
+func (c *checker) enumShell(ed *syntax.EnumDecl, instance bool) *EnumDef {
 	if !instance {
 		c.checkTypeName(ed.Pos, ed.Name)
 	}
-	def := &EnumDef{Decl: ed, Name: ed.Name}
+	def := &EnumDef{Decl: ed, Name: ed.Name, Tagged: len(ed.Params) == 0}
+	seen := map[string]bool{}
+	for j, vd := range ed.Variants {
+		if seen[vd.Name] {
+			errf(vd.Pos, "variant '%s' is listed twice", vd.Name)
+		}
+		seen[vd.Name] = true
+		if prev := c.variants[vd.Name]; prev != nil && !instance {
+			errf(vd.Pos, "variant '%s' is already defined in enum '%s'; variant names must be unique", vd.Name, prev.Enum.Name)
+		}
+		if g := c.genVariants[vd.Name]; g != nil && !instance {
+			errf(vd.Pos, "variant '%s' is already defined in enum '%s'; variant names must be unique", vd.Name, g.Name)
+		}
+		if (builtins[vd.Name] || c.declared[vd.Name] != "") && !instance {
+			errf(vd.Pos, "variant '%s' clashes with a type or built-in of the same name", vd.Name)
+		}
+		def.Variants = append(def.Variants, &VariantDef{Enum: def, Name: vd.Name, Tag: j})
+	}
+	if !instance {
+		for _, v := range def.Variants {
+			c.variants[v.Name] = v
+		}
+	}
+	return def
+}
+
+// enumParams elaborates an enum's indices and returns their names.
+func (c *checker) enumParams(def *EnumDef) map[string]sym {
+	ed := def.Decl
 	names := map[string]sym{}
-	if len(ed.Params) == 0 {
-		def.Tagged = true
+	if def.Tagged {
 		def.Params = []*static.Var{c.freshVar(ed.Name, static.SInt)}
 		def.ParamEnums = []*EnumDef{nil}
+		markTag(def.Params[0], def)
 	}
 	for _, sp := range ed.Params {
 		if _, dup := names[sp.Name]; dup {
@@ -326,31 +390,21 @@ func (c *checker) elabEnumAs(ed *syntax.EnumDecl, instance bool) *EnumDef {
 			def.Inv = append(def.Inv, rangeOf(pe, v))
 		}
 	}
+	return names
+}
+
+// enumBody elaborates the payloads and 'where' clauses of an enum whose
+// shell and indices are done. Field types are resolved in place first.
+func (c *checker) enumBody(def *EnumDef, names map[string]sym) {
+	ed := def.Decl
 	for i := range ed.Variants {
 		for j := range ed.Variants[i].Fields {
 			f := &ed.Variants[i].Fields[j]
-			f.Ty = c.resolveType(f.Ty) // in place: the C generator reads it too
-			if n, ok := f.Ty.(*syntax.TNamed); ok && n.Name == ed.Name {
-				def.Linear = true // recursive: values are heap nodes
-			}
+			f.Ty = c.resolveType(f.Ty)
 		}
 	}
-	seen := map[string]bool{}
 	for j, vd := range ed.Variants {
-		if seen[vd.Name] {
-			errf(vd.Pos, "variant '%s' is listed twice", vd.Name)
-		}
-		seen[vd.Name] = true
-		if prev := c.variants[vd.Name]; prev != nil && !instance {
-			errf(vd.Pos, "variant '%s' is already defined in enum '%s'; variant names must be unique", vd.Name, prev.Enum.Name)
-		}
-		if g := c.genVariants[vd.Name]; g != nil && !instance {
-			errf(vd.Pos, "variant '%s' is already defined in enum '%s'; variant names must be unique", vd.Name, g.Name)
-		}
-		if (builtins[vd.Name] || c.declared[vd.Name] != "") && !instance {
-			errf(vd.Pos, "variant '%s' clashes with a type or built-in of the same name", vd.Name)
-		}
-		v := &VariantDef{Enum: def, Name: vd.Name, Tag: j}
+		v := def.Variants[j]
 		// Names in payload types that are not enum indices are the
 		// variant's own (m in 'Cons(tail: list(m)) where n == m + 1').
 		vnames := map[string]sym{}
@@ -397,7 +451,6 @@ func (c *checker) elabEnumAs(ed *syntax.EnumDecl, instance bool) *EnumDef {
 		default:
 			v.Where = static.Bool(true)
 		}
-		def.Variants = append(def.Variants, v)
 	}
 	def.Simple = def.Tagged
 	for _, v := range def.Variants {
@@ -405,16 +458,7 @@ func (c *checker) elabEnumAs(ed *syntax.EnumDecl, instance bool) *EnumDef {
 			def.Simple = false
 		}
 	}
-	if def.Tagged {
-		markTag(def.Params[0], def)
-	}
 	ed.Linear = def.Linear // for the C generator: values are heap nodes
-	if !instance {
-		for _, v := range def.Variants {
-			c.variants[v.Name] = v
-		}
-	}
-	return def
 }
 
 // selfField elaborates a payload field whose type is the enum being
@@ -469,6 +513,9 @@ func (fs *fstate) fieldTyIn(base map[string]static.Term, fd FieldDef, display st
 		m[h.ID] = v
 	}
 	t := substTy(fd.Ty, m)
+	if a, ok := t.(TyArr); ok {
+		fs.assume(static.Bin(">=", a.Len, static.Int(0)))
+	}
 	for _, h := range fd.Hyps {
 		fs.assume(static.Subst(h, m))
 	}
@@ -828,11 +875,22 @@ func (fs *fstate) match(e *syntax.MatchE) Ty {
 	// fields are borrowed too. Any other scrutinee is used up.
 	var st Ty
 	borrowed, lent := false, false
+	var root *binding // for a field: the variable that owns it
+	var rootGone bool
 	if v, ok := e.Scrut.(*syntax.VarE); ok {
 		if b := fs.lookupBinding(v.Name); b != nil && b.borrowed && isLinear(b.ty) {
 			fs.use(v)
 			st, borrowed, lent = b.ty, true, b.lent
 			v.RT = rtOf(b.ty)
+		}
+	}
+	if fe, ok := e.Scrut.(*syntax.FieldE); ok {
+		// A field is looked into in place, like a borrowed value.
+		st = fs.fieldPlace(fe)
+		borrowed = isLinear(st)
+		if v := rootVar(fe); v != nil {
+			root = fs.lookupBinding(v.Name)
+			_, rootGone = fs.consumed[root]
 		}
 	}
 	if st == nil {
@@ -940,6 +998,7 @@ func (fs *fstate) match(e *syntax.MatchE) Ty {
 				fs.letBind(b, fs.fieldTyIn(vmaps[v.Tag], v.Fields[i], b), arm.BindPos[i], mark)
 				if borrowed && isLinear(fs.scope.b.ty) {
 					fs.scope.b.borrowed, fs.scope.b.lent = true, lent
+					fs.scope.b.view = true
 				}
 			}
 			t := fs.inferWant(arm.Body, want)
@@ -964,6 +1023,10 @@ func (fs *fstate) match(e *syntax.MatchE) Ty {
 		}
 	}
 	tys := fs.branches(bs, "every arm must use up the same linear values")
+	if at, gone := fs.consumed[root]; root != nil && gone && !rootGone {
+		throw(diag.Errorf(at, "'%s' is used up while its field '%s' is being matched", root.name, describe(e.Scrut)).
+			Note("the arms borrow parts of '%s'; use it up after the 'match'", root.name))
+	}
 	if len(tys) == 0 {
 		return TyUnit{}
 	}

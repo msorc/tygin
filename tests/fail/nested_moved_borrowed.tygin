@@ -1,0 +1,16 @@
+// expect: is both moved and borrowed in this call
+type bag(n) { items: arr(int, n) }
+
+impl bag {
+  fn new_bag(items: arr(int, n)) -> bag(n) = bag { items: items }
+}
+
+fn both(a: &arr(int, n), b: bag(n)) -> int {
+  free(b);
+  len(a)
+}
+
+fn main() {
+  let b = new_bag(arr_new(3, 0));
+  println(both(b.items, b));
+}

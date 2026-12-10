@@ -1,0 +1,7 @@
+// expect: forest 'kids' is never used up
+enum tree { Node(v: int, kids: forest) }
+enum forest { Nil, Cons(t: tree, rest: forest) }
+
+fn root(t: tree) -> int = match t { Node(v, kids) => v }
+
+fn main() { println(root(Node(1, Nil))); }

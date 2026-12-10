@@ -86,6 +86,15 @@ an index like "state = PAID" trustworthy, while linearity stops a value
 from being copied or silently dropped. Records compile to plain C
 structs passed by value, and tuples to generated structs.
 
+Fields may own linear values: arrays (whose length can be one of the
+record's indices, `items: arr(int, n)`), linear enums and other records.
+Construction moves them in and destructuring moves them out. A field
+read `v.f` is a borrow, never a move, and is read-only: array contents
+are not tracked through a field (each read is fresh), so a write through
+it, or through another borrow of the same array, could not be reflected
+soundly. `free(r)` drops a record with everything it holds, through a
+generated `tl_drop_rec_R`.
+
 ## Sum types (milestone 3)
 
 `enum State { Created, Paid, Shipped }` declares a copyable sum type.
@@ -173,8 +182,12 @@ and assignments pass down (`fs.want`).
    `cur != Nil` tests the variant without moving, and `cur.n` names an
    index in invariants and `decreases`. `main` runs on a lazily committed
    1 GiB stack (`TYGIN_STACK`), and the C compiler turns tail calls into
-   jumps, so lists of millions of elements work with recursion too. Next:
-   mutually recursive types, linear payloads in records and arrays.
+   jumps, so lists of millions of elements work with recursion too. Enums
+   and records are elaborated as one group, so types may be mutually
+   recursive (`tree`/`forest`); every enum on a cycle of types is linear,
+   and payloads and fields may hold arrays, records and linear enums
+   (`apps/portfolio.tygin`). Next: writes through fields, and contents of
+   arrays inside records.
 3. **`while` loops with invariants**: done. `var` locals are tracked in SSA
    style, the loop head havocs the assigned vars and assumes the invariant,
    and `decreases` proves termination. `break` and `continue` are done

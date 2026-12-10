@@ -1,0 +1,12 @@
+// expect: drops its field 'items'
+type bag(n) { id: int, items: arr(int, n) }
+
+impl bag {
+  fn new_bag(items: arr(int, n)) -> bag(n) = bag { id: 1, items: items }
+  fn id_of(b: bag(n)) -> int {
+    let bag { id } = b;
+    id
+  }
+}
+
+fn main() { println(id_of(new_bag(arr_new(3, 0)))); }

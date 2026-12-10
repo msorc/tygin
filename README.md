@@ -83,8 +83,9 @@ go test ./...
 | Generic types | `enum option[T: type] { None, Some(value: T) }`, `type pair[A: type, B: type] { ... }`; `None` typed from context |
 | Indices through `T` | a result that is one of the inputs keeps its index: `id(5)` is an `int(5)`, `unwrap_or(Some(3), 0)` is an `int(3)` (inferred from the body, then proved per instance) |
 | Arrays of enums and strings | `arr_new(n, Red)` has type `arr(Color, n)`; `arr(str, n)` |
-| Recursive enums | `enum list(n: nat) { Nil where n == 0, Cons(head: int, tail: list(m)) where n == m + 1 }`; linear heap values, so `fn append(a: list(n), b: list(k)) -> list(n + k)` is checked for length and for freeing every node |
+| Recursive enums | `enum list(n: nat) { Nil where n == 0, Cons(head: int, tail: list(m)) where n == m + 1 }`; linear heap values, so `fn append(a: list(n), b: list(k)) -> list(n + k)` is checked for length and for freeing every node. Types may be mutually recursive: `enum tree { Node(v: int, kids: forest) }` with `enum forest { Nil, Cons(t: tree, rest: forest) }` |
 | Loops over lists | `var cur = l; while cur != Nil invariant cur.n + k == n decreases cur.n { match cur { Cons(h, t) => { ...; cur = t; } } }` walks and frees a list in constant stack; `var p = l` with `l: &list(n)` walks it borrowed. Deep recursion runs on a lazily committed 1 GiB stack (`TYGIN_STACK`) |
+| Records that own values | `type portfolio(n, k) requires k > 0 { members: roster(n), limits: arr(int, k) }`: fields hold arrays, lists and records; `p.limits[k - 1]` borrows the field and is proved in bounds by the index; `free(p)` frees it all |
 | Exhaustive `match` | `match r { Done(v) => v, Fail(_) => 0 }`; a missing arm must be *proved* impossible, so with `r: reply(true)`, `match r { Done(v) => v }` is complete |
 | Files | `import "lib/ints"` at the top of a file brings in every declaration of `lib/ints.tygin` (relative to the importing file); transitive, loaded once, cycles and clashing names are errors. `import "lib/stock" as stock` keeps them qualified: `stock.take(it, 3)`, `stock.item(q)`, `stock.Low` |
 

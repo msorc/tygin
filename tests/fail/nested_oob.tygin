@@ -1,0 +1,14 @@
+// expect: array index may be out of bounds
+type bag(n) { items: arr(int, n) }
+
+impl bag {
+  fn new_bag(items: arr(int, n)) -> bag(n) = bag { items: items }
+}
+
+fn last(b: &bag(n)) -> int = b.items[n]
+
+fn main() {
+  let b = new_bag(arr_new(3, 0));
+  println(last(b));
+  free(b);
+}

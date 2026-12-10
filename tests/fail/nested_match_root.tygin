@@ -1,0 +1,16 @@
+// expect: 'p' is used up while its field 'p.list' is being matched
+enum list { Nil, Cons(head: int, tail: list) }
+type holder { list: list }
+
+impl holder {
+  fn new_holder(l: list) -> holder = holder { list: l }
+}
+
+fn main() {
+  let p = new_holder(Cons(1, Nil));
+  let x = match p.list {
+    Nil => { free(p); 0 },
+    Cons(h, _) => { free(p); h },
+  };
+  println(x);
+}

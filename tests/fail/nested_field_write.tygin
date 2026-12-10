@@ -1,0 +1,14 @@
+// expect: 'b.items' is a field, which is read-only
+type bag(n) requires n > 0 { items: arr(int, n) }
+
+impl bag {
+  fn new_bag(items: arr(int, n)) -> bag(n) requires n > 0 = bag { items: items }
+}
+
+fn reset(b: &bag(n)) { b.items[0] = 0; }
+
+fn main() {
+  let b = new_bag(arr_new(3, 1));
+  reset(b);
+  free(b);
+}

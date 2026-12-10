@@ -161,17 +161,14 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 				}
 			}
 		}
-		t := fs.borrowAny(e.X)
-		r, ok := t.(TyRec)
-		if !ok {
-			errf(e.Pos, "%s has no fields", shape(t))
+		t := fs.fieldPlace(e)
+		if isLinear(t) {
+			rec := e.X.Info().RT.Name
+			throw(diag.Errorf(e.Pos, "cannot move the field '%s' out of '%s': reading a field only borrows it", describe(e), describe(e.X)).
+				Note("use it in place: pass %s to a '&' parameter, index it or match on it", describe(e)).
+				Note("to own the field, take the record apart inside 'impl %s': let %s { %s } = %s;", rec, rec, e.Field, describe(e.X)))
 		}
-		def := fs.c.recs.at(r.Name)
-		fd, ok := def.field(e.Field)
-		if !ok {
-			errf(e.Pos, "%s has no field '%s'", r.Name, e.Field)
-		}
-		return fs.fieldTy(def.Params, r.Idx, fd, exprName(e.X)+"."+e.Field)
+		return t
 	case *syntax.RecE:
 		return fs.record(e)
 	}
@@ -242,17 +239,41 @@ func (fs *fstate) recoverStatic(e *syntax.VarE) Ty {
 		return nil
 	}
 	for s := fs.scope; s != nil; s = s.up {
-		if a, isArr := s.b.ty.(TyArr); isArr && fs.lookupBinding(s.name) == s.b {
-			if _, gone := fs.consumed[s.b]; gone {
-				continue
-			}
-			if lv, ok := a.Len.(*static.Var); ok && lv.ID == v.ID {
-				e.LenOf = s.name
-				return TyInt{v}
-			}
+		if fs.lookupBinding(s.name) != s.b {
+			continue
+		}
+		if _, gone := fs.consumed[s.b]; gone {
+			continue
+		}
+		if path := fs.c.lenPath(s.b.ty, v, 0); path != "" {
+			e.LenOf = s.name + strings.TrimSuffix(path, ".") // "a", or "p.items" for an array field
+			return TyInt{v}
 		}
 	}
 	return nil
+}
+
+// lenPath finds an array of length v in a value of type t: "." for t
+// itself, or ".f.g." for the field path to it ("" if there is none).
+func (c *checker) lenPath(t Ty, v *static.Var, depth int) string {
+	switch t := t.(type) {
+	case TyArr:
+		if lv, ok := t.Len.(*static.Var); ok && lv.ID == v.ID {
+			return "."
+		}
+	case TyRec:
+		if depth > 4 {
+			return ""
+		}
+		def := c.recs.at(t.Name)
+		m := def.inst(t.Idx)
+		for _, f := range def.Fields {
+			if p := c.lenPath(substTy(f.Ty, m), v, depth+1); p != "" {
+				return "." + f.Name + p
+			}
+		}
+	}
+	return ""
 }
 
 // record checks a constructor. Only the type's impl block may build
@@ -358,8 +379,86 @@ func (fs *fstate) borrow(e syntax.Expr) TyArr {
 	return a
 }
 
+// fieldPlace checks a field read x.f, where x is a variable or another
+// field read, and returns the field's type. Nothing is moved: a linear
+// field is borrowed, like the record that holds it.
+func (fs *fstate) fieldPlace(e *syntax.FieldE) Ty {
+	var t Ty
+	if inner, ok := e.X.(*syntax.FieldE); ok {
+		t = fs.fieldPlace(inner)
+	} else {
+		t = fs.borrowAny(e.X)
+	}
+	r, ok := t.(TyRec)
+	if !ok {
+		errf(e.Pos, "%s has no fields", shape(t))
+	}
+	def := fs.c.recs.at(r.Name)
+	fd, ok := def.field(e.Field)
+	if !ok {
+		errf(e.Pos, "%s has no field '%s'", r.Name, e.Field)
+	}
+	ft := fs.fieldTy(def.Params, r.Idx, fd, describe(e))
+	e.RT = rtOf(ft)
+	return ft
+}
+
+// rootVar is the variable a field path x.f.g starts from, if any.
+func rootVar(e syntax.Expr) *syntax.VarE {
+	for {
+		switch x := e.(type) {
+		case *syntax.VarE:
+			return x
+		case *syntax.FieldE:
+			e = x.X
+		default:
+			return nil
+		}
+	}
+}
+
+// readOnly reports whether e is an array that may be read but not
+// written: a field of a record, or a payload bound by a borrowed
+// 'match'. Their contents are not tracked, and another borrow may see
+// the same array, so writes through them are not allowed.
+func (fs *fstate) readOnly(e syntax.Expr) bool {
+	switch e := e.(type) {
+	case *syntax.FieldE:
+		return true
+	case *syntax.VarE:
+		b := fs.lookupBinding(e.Name)
+		return b != nil && b.view
+	}
+	return false
+}
+
+// readOnlyErr explains why the array e cannot be written.
+func readOnlyErr(e syntax.Expr, pos diag.Pos, what string) *diag.Error {
+	if fe, ok := e.(*syntax.FieldE); ok {
+		rec := fe.X.Info().RT.Name
+		return diag.Errorf(pos, "%s: '%s' is a field, which is read-only", what, describe(e)).
+			Note("to change it, take the record apart inside 'impl %s' (let %s { %s } = %s;), change the array and build a new %s",
+				rec, rec, fe.Field, describe(fe.X), rec)
+	}
+	return diag.Errorf(pos, "%s: '%s' is part of a borrowed value, which is read-only", what, describe(e)).
+		Note("match on an owned value to get an array you can change")
+}
+
 // borrowAny checks e names a live array or record without consuming it.
 func (fs *fstate) borrowAny(e syntax.Expr) Ty {
+	if fe, ok := e.(*syntax.FieldE); ok {
+		t := fs.fieldPlace(fe)
+		switch t := t.(type) {
+		case TyArr, TyRec:
+		case TyEnum:
+			if !t.Lin {
+				errf(fe.Pos, "'%s' is %s, which is copied rather than borrowed", describe(fe), shape(t))
+			}
+		default:
+			errf(fe.Pos, "'%s' is %s, which cannot be borrowed", describe(fe), shape(t))
+		}
+		return t
+	}
 	v, ok := e.(*syntax.VarE)
 	if ok && fs.lookupBinding(v.Name) == nil {
 		if _, isStatic := fs.sig.Names[v.Name]; !isStatic {
@@ -777,12 +876,22 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 			errf(s.Val.Info().Pos, "expected a %s, found %s", s.Type, shape(t))
 		}
 		def := fs.c.recs.at(r.Name)
+		named := map[string]bool{}
 		for _, fp := range s.Fields {
 			fd, ok := def.field(fp.Field)
 			if !ok {
 				errf(fp.Pos, "%s has no field '%s'", r.Name, fp.Field)
 			}
+			named[fp.Field] = true
 			fs.letBind(fp.Name, fs.fieldTy(def.Params, r.Idx, fd, fp.Name), fp.Pos, mark)
+		}
+		// Taking a record apart moves its linear fields out; one left
+		// unnamed would be lost without being freed.
+		for _, fd := range def.Fields {
+			if !named[fd.Name] && isLinear(fd.Ty) {
+				throw(diag.Errorf(s.Pos, "taking %s apart here drops its field '%s' (%s) without freeing it", describe(s.Val), fd.Name, shape(fd.Ty)).
+					Note("add '%s' to the fields of the 'let %s { ... }' pattern and use it up, e.g. with free(%s)", fd.Name, s.Type, fd.Name))
+			}
 		}
 	case *syntax.VarS:
 		fs.varStmt(s)
@@ -808,6 +917,10 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 	case *syntax.AssignIdxS:
 		if fs.ghost {
 			errf(s.Pos, "lemmas cannot modify arrays")
+		}
+		if fs.readOnly(s.Arr) {
+			fs.borrow(s.Arr) // report a dead or unknown name first
+			throw(readOnlyErr(s.Arr, s.Pos, "cannot write into this array"))
 		}
 		a := fs.borrow(s.Arr)
 		i := fs.wantInt(s.Idx, fs.infer(s.Idx))

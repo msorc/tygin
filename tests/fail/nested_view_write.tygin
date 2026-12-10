@@ -1,0 +1,18 @@
+// expect: is part of a borrowed value, which is read-only
+enum chunks(n: nat) {
+  End where n == 0,
+  Chunk(data: arr(int, k), rest: chunks(m)) where n == m + 1 && k > 0,
+}
+
+fn clear(c: &chunks(n)) {
+  match c {
+    End => (),
+    Chunk(d, _) => { d[0] = 0; }
+  }
+}
+
+fn main() {
+  let c = Chunk(arr_new(2, 7), End);
+  clear(c);
+  free(c);
+}

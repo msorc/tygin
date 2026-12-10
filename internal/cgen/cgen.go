@@ -49,6 +49,7 @@ type gen struct {
 	tuples  map[string]bool
 	enums   map[string]bool
 	boxed   map[string]bool // linear enums: values are pointers to heap nodes
+	recs    map[string]*syntax.TypeDecl
 	counter int
 	env     *env
 	threads bool            // the program uses the green-thread runtime
@@ -238,7 +239,7 @@ func cid(name string) string {
 
 // Generate returns a complete C translation unit.
 func Generate(prog *syntax.Program) string {
-	g := &gen{tuples: map[string]bool{}, enums: map[string]bool{}, boxed: map[string]bool{}}
+	g := &gen{tuples: map[string]bool{}, enums: map[string]bool{}, boxed: map[string]bool{}, recs: map[string]*syntax.TypeDecl{}}
 	for _, ed := range prog.Enums {
 		g.enums[ed.Name] = true
 		if ed.Linear && len(ed.TypeParams) == 0 {
@@ -248,34 +249,74 @@ func Generate(prog *syntax.Program) string {
 			fmt.Fprintf(&g.types, "typedef struct tl_node_%s *tl_enum_%s;\n", cid(ed.Name), cid(ed.Name))
 		}
 	}
-	// An enum is a tag plus a union of payloads. Enums come first, each
-	// after the enums its payloads hold (instances of generic enums are
-	// listed last but may be used by earlier ones); records follow.
+	// An enum is a tag plus a union of payloads; a record is a struct of
+	// its fields. Each type is defined after the types it holds by value
+	// (a linear enum is a pointer, so it needs only its typedef above).
+	// Instances of generic types are listed last but may be used by
+	// earlier types.
 	byName := map[string]*syntax.EnumDecl{}
 	for _, ed := range prog.Enums {
 		byName[ed.Name] = ed
 	}
+	for _, td := range prog.Types {
+		g.recs[td.Name] = td
+	}
 	var order []*syntax.EnumDecl
+	var recOrder []*syntax.TypeDecl
+	var defs []any // enums and records, in definition order
 	done := map[string]bool{}
-	var visit func(ed *syntax.EnumDecl)
-	visit = func(ed *syntax.EnumDecl) {
-		if done[ed.Name] || len(ed.TypeParams) > 0 {
+	var visit func(name string)
+	needs := func(t syntax.TypeExpr) {
+		syntax.MapTypes(t, func(x syntax.TypeExpr) syntax.TypeExpr {
+			if n, ok := x.(*syntax.TNamed); ok && !g.boxed[n.Name] {
+				visit(n.Name)
+			}
+			return x
+		})
+	}
+	visit = func(name string) {
+		if done[name] {
 			return
 		}
-		done[ed.Name] = true
-		for _, v := range ed.Variants {
-			for _, f := range v.Fields {
-				if n, ok := f.Ty.(*syntax.TNamed); ok && byName[n.Name] != nil {
-					visit(byName[n.Name])
+		if ed := byName[name]; ed != nil && len(ed.TypeParams) == 0 {
+			done[name] = true
+			for _, v := range ed.Variants {
+				for _, f := range v.Fields {
+					needs(f.Ty)
 				}
 			}
+			order = append(order, ed)
+			defs = append(defs, ed)
 		}
-		order = append(order, ed)
+		if td := g.recs[name]; td != nil && len(td.TypeParams) == 0 {
+			done[name] = true
+			for _, f := range td.Fields {
+				needs(f.Ty)
+			}
+			recOrder = append(recOrder, td)
+			defs = append(defs, td)
+		}
 	}
 	for _, ed := range prog.Enums {
-		visit(ed)
+		visit(ed.Name)
 	}
-	for _, ed := range order {
+	for _, td := range prog.Types {
+		visit(td.Name)
+	}
+	for _, d := range defs {
+		td, isRec := d.(*syntax.TypeDecl)
+		if isRec {
+			var fields []string
+			for _, f := range td.Fields {
+				fields = append(fields, fmt.Sprintf("%s %s;", g.ptype(f.Ty), f.Name))
+			}
+			if len(fields) == 0 {
+				fields = []string{"tl_unit _empty;"}
+			}
+			fmt.Fprintf(&g.types, "typedef struct { %s } tl_rec_%s;\n", strings.Join(fields, " "), cid(td.Name))
+			continue
+		}
+		ed := d.(*syntax.EnumDecl)
 		var arms, names []string
 		for _, v := range ed.Variants {
 			names = append(names, cstring(v.Name[strings.LastIndex(v.Name, ".")+1:])) // print shows m.V as V
@@ -307,20 +348,7 @@ func Generate(prog *syntax.Program) string {
 			fmt.Fprintf(&g.types, "static const char *const tl_names_%s[] __attribute__((unused)) = { %s };\n", cid(ed.Name), strings.Join(names, ", "))
 		}
 	}
-	g.drops(order)
-	for _, td := range prog.Types {
-		if len(td.TypeParams) > 0 {
-			continue
-		}
-		var fields []string
-		for _, f := range td.Fields {
-			fields = append(fields, fmt.Sprintf("%s %s;", g.ptype(f.Ty), f.Name))
-		}
-		if len(fields) == 0 {
-			fields = []string{"tl_unit _empty;"}
-		}
-		fmt.Fprintf(&g.types, "typedef struct { %s } tl_rec_%s;\n", strings.Join(fields, " "), cid(td.Name))
-	}
+	g.drops(order, recOrder)
 	for _, d := range prog.Decls {
 		if d.Kind == syntax.KFn && len(d.TypeParams) == 0 {
 			g.b.WriteString(g.header(d) + ";\n")
@@ -351,14 +379,45 @@ func Generate(prog *syntax.Program) string {
 	return prelude + stackC + runtimeC + "\n" + g.types.String() + "\n" + body[:protos] + g.spawns.String() + body[protos:]
 }
 
-// drops emits tl_drop_E for each linear enum E: it frees a whole value.
-// The last recursive field of a node is followed in a loop, so freeing
-// a long list takes no stack.
-func (g *gen) drops(order []*syntax.EnumDecl) {
+// dropOf is the C statement that frees a value x of type t with
+// everything it owns, or "" if it owns nothing.
+func (g *gen) dropOf(t syntax.TypeExpr, x string) string {
+	switch t := t.(type) {
+	case *syntax.TArr:
+		return fmt.Sprintf(" free(%s.data);", x) // elements are scalars
+	case *syntax.TNamed:
+		if g.boxed[t.Name] {
+			return fmt.Sprintf(" tl_drop_%s(%s);", cid(t.Name), x)
+		}
+		if g.recs[t.Name] != nil {
+			return fmt.Sprintf(" tl_drop_rec_%s(%s);", cid(t.Name), x)
+		}
+	}
+	return ""
+}
+
+// drops emits tl_drop_E for each linear enum E and tl_drop_rec_R for
+// each record R: each frees a whole value, with the arrays, nodes and
+// records it holds. Prototypes come first, so types that refer to each
+// other free each other. The last field of a node that holds the same
+// enum is followed in a loop, so freeing a long list takes no stack.
+func (g *gen) drops(order []*syntax.EnumDecl, recs []*syntax.TypeDecl) {
 	for _, ed := range order {
 		if g.boxed[ed.Name] {
 			fmt.Fprintf(&g.types, "static void tl_drop_%s(tl_enum_%s p);\n", cid(ed.Name), cid(ed.Name))
 		}
+	}
+	for _, td := range recs {
+		fmt.Fprintf(&g.types, "static void tl_drop_rec_%s(tl_rec_%s r);\n", cid(td.Name), cid(td.Name))
+	}
+	for _, td := range recs {
+		var b strings.Builder
+		fmt.Fprintf(&b, "static void __attribute__((unused)) tl_drop_rec_%s(tl_rec_%s r) {", cid(td.Name), cid(td.Name))
+		for _, f := range td.Fields {
+			b.WriteString(g.dropOf(f.Ty, "r."+f.Name))
+		}
+		b.WriteString(" (void)r; }\n")
+		g.types.WriteString(b.String())
 	}
 	for _, ed := range order {
 		if !g.boxed[ed.Name] {
@@ -380,14 +439,11 @@ func (g *gen) drops(order []*syntax.EnumDecl) {
 				}
 			}
 			for j, f := range v.Fields {
-				n, ok := f.Ty.(*syntax.TNamed)
-				if !ok || !g.boxed[n.Name] {
-					continue
-				}
+				x := fmt.Sprintf("p->u.v_%s.f_%s", cid(v.Name), f.Name)
 				if j == last {
-					fmt.Fprintf(&b, " next = p->u.v_%s.f_%s;", cid(v.Name), f.Name)
+					fmt.Fprintf(&b, " next = %s;", x)
 				} else {
-					fmt.Fprintf(&b, " tl_drop_%s(p->u.v_%s.f_%s);", cid(n.Name), cid(v.Name), f.Name)
+					b.WriteString(g.dropOf(f.Ty, x))
 				}
 			}
 			b.WriteString(" break;\n")
@@ -440,7 +496,11 @@ func (g *gen) expr(e syntax.Expr) string {
 		return "((tl_unit)0)"
 	case *syntax.VarE:
 		if e.LenOf != "" {
-			return "(" + g.lookup(e.LenOf) + ".len)"
+			root, fields, _ := strings.Cut(e.LenOf, ".") // p.items: an array field
+			if fields != "" {
+				fields = "." + fields
+			}
+			return "(" + g.lookup(root) + fields + ".len)"
 		}
 		if e.Ctor != nil {
 			return g.nullary(e.Ctor)
@@ -786,6 +846,9 @@ func (g *gen) call(e *syntax.CallE) string {
 	case "free":
 		if rt := e.Args[0].Info().RT; rt.Kind == syntax.REnum {
 			return fmt.Sprintf("({ tl_drop_%s(%s); (tl_unit)0; })", cid(rt.Name), args[0])
+		}
+		if rt := e.Args[0].Info().RT; rt.Kind == syntax.RRec {
+			return fmt.Sprintf("({ tl_drop_rec_%s(%s); (tl_unit)0; })", cid(rt.Name), args[0])
 		}
 		return fmt.Sprintf("({ free(%s.data); (tl_unit)0; })", args[0])
 	case "read_int":

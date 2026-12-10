@@ -51,7 +51,7 @@ whole programs.
 | `internal/format` | `tygin fmt`: prints the AST back as canonical source, keeping comments. Must stay idempotent and AST-preserving (tested on every repository file) |
 | `internal/lsp` | `tygin lsp`: hand-written JSON-RPC/LSP over stdio; incremental sync (UTF-16 ranges); debounced, serialized checks; diagnostics, formatting, hover (inferred types of locals from `check.Info`, else declarations), definition, completion (`complete.go`) |
 | `internal/static` | static terms (`Var`, `IntC`, `BoolC`, `App`), light simplifying constructors, `Subst`; `smt.go` keeps a pool of `z3 -in` processes (each query in push/pop; idle processes are reused most-recent-first, at most one per CPU; a `sat` answer is re-asked after `(reset)` so models do not depend on scheduling), renames query vars canonically, and caches results in memory and on disk (`TYGIN_CACHE`, `off` to disable), with model parsing for counterexamples |
-| `internal/check` | `sig.go` elaborates signatures and record types; `check.go` holds per-function state, `prove`, return matching and leak errors; `infer.go` handles expressions and statements, linearity, records and fields; `recover.go` holds error recovery (`recovering`, `TyErr`, poison, lenient); `enum.go` handles enums, field templates, constructors, `match`, and the n-way branch join shared with `if`; `generic.go` handles type-argument inference and instantiation; `passthru.go` infers which inputs a generic function's results are (indices through `T`); `gentype.go` handles generic enums/records and the locked type tables; `call.go` handles calls, built-ins, index unification and termination; `chan.go` handles `spawn` and channels; `info.go` is the opt-in position table for tools (`CheckWithInfo`); `pos.go` formats cross-file line references in notes |
+| `internal/check` | `sig.go` elaborates signatures and record types; `group.go` elaborates all enums and records as one group (shells, indices, linearity, then fields) so they may refer to each other; `check.go` holds per-function state, `prove`, return matching and leak errors; `infer.go` handles expressions and statements, linearity, records and fields; `recover.go` holds error recovery (`recovering`, `TyErr`, poison, lenient); `enum.go` handles enums, field templates, constructors, `match`, and the n-way branch join shared with `if`; `generic.go` handles type-argument inference and instantiation; `passthru.go` infers which inputs a generic function's results are (indices through `T`); `gentype.go` handles generic enums/records and the locked type tables; `call.go` handles calls, built-ins, index unification and termination; `chan.go` handles `spawn` and channels; `info.go` is the opt-in position table for tools (`CheckWithInfo`); `pos.go` formats cross-file line references in notes |
 | `internal/cgen` | emits GNU C11 (statement expressions `({ ... })`); erases lemmas, asserts and indices; `runtime.go` is the green-thread runtime (C), included only when a program spawns or uses channels; `stack.go` runs main on a large stack |
 | `internal/diag` | Rust-style diagnostics with source caret and notes. `Pos.File` is "" in the root file and the path in imported files |
 | `examples/`, `apps/` | programs that must verify and run; library files that are imported live in `apps/lib/` (not run on their own) |
@@ -109,6 +109,30 @@ whole programs.
   params and results. **Only functions in `impl T { }` (FnDecl.Owner) may
   construct `T { ... }` or destructure `let T { f, g: x } = v;`.** Field reads
   `v.f` borrow and are allowed anywhere.
+- Linear fields: record fields and payloads may hold arrays
+  (`arr(int, n)`, length over the owner's indices, or a hole for
+  `arr(int)`), linear enums and other records. Construction moves parts
+  in; `let T { .. }` (which must name every linear field) and an owned
+  `match` move them out, and each is leak-checked. `v.f.g` is a *place*
+  (`fieldPlace`): it borrows without moving, so a linear field works where
+  a borrow does (`&` args, `len`, `a[i]` reads, `match`, which then binds
+  borrowed parts), and by value it is "cannot move the field". Fields and
+  parts bound by a borrowed `match` (`binding.view`) are read-only
+  (`readOnly`: no `x[i] = v`, no passing to a `&arr` param that
+  `c.writes`). An array field's contents are a hole (fresh per read), and
+  its length is `>= 0` at each read. A borrowed `match` on a field rejects
+  using up the field's root variable in the arms. `recoverStatic` finds
+  lengths in record fields too (`VarE.LenOf = "p.items"`). `free(r)` frees
+  any record with everything it holds.
+- Type groups (`group.go`): non-generic enums and records are elaborated
+  together: `enumShell` (variants, global names) for all, then
+  `enumParams`/`recShell` (indices, invariants), then `linearity`, then
+  `enumBody`/`recBody`. `linearity` works on syntax: an enum is linear if
+  it is on a cycle of type references (Tarjan `sccs`), or a payload holds
+  an array, a record, a channel, a linear enum or a linear generic
+  instance (fixpoint); records that contain records in a cycle are an
+  error. Linearity is fixed before fields because field types (and
+  generic instances made while resolving them) copy `Lin`.
 - Field templates (`FieldDef`): record fields and variant payloads are
   types over the owner's indices. Unconstrained parts (`int`, `nat`,
   `State`) are `Holes`, which get fresh vars at each read and are solved
@@ -121,8 +145,8 @@ whole programs.
   { Done(v: int) where ok, ... }`) each variant's `where` is proved at
   construction (unsolved indices are solved from payload fields or
   `i == e`/`b`/`!b` conjuncts, else `V[i = e](...)`) and the invariant is
-  the disjunction of `where`s. Payloads are scalars (int/nat/bool/str/
-  earlier enums) or the enum itself, and `==`/`print` work only for simple
+  the disjunction of `where`s. Payloads are scalars, enums (any, in any
+  order), arrays or records, and `==`/`print` work only for simple
   enums (tag-indexed, no payloads). An index may be declared `n: nat`
   (adds `n >= 0` to `EnumDef.Inv`; enums only).
 - Variant-own indices (`VariantDef.Locals`): unbound names in payload
@@ -133,20 +157,25 @@ whole programs.
   `where` disjunction when any variant has locals (an existential would be
   weaker but hard for Z3).
 - Recursive / linear enums: a payload naming the enum itself
-  (`selfField`) or holding a linear enum sets `EnumDef.Linear` (and
+  (`selfField`), any cycle of types, or a linear payload sets `EnumDef.Linear` (and
   `EnumDecl.Linear` for cgen), and every `TyEnum` carries `Lin`, which
   `isLinear` reads. Other enums stay copyable. Linear enums are moved,
   leak-checked, `free`d, and borrowed with `&E` like arrays. `match` on an
   owned one moves it (`MatchE.Owned`: cgen frees the node in each arm with
   a payload), binds fields owned, leak-checks them at arm end, and rejects
   `_` arms and `_` for linear fields. `match` on a borrowed binding does not
-  move it and binds linear fields as borrowed. Arrays, channels, records
-  and lemma params cannot hold linear enums (`var`s can, see Loops). A generic enum may name
+  move it and binds linear fields as borrowed (read-only). Arrays, channels
+  and lemma params cannot hold linear enums (records and `var`s can). A generic enum may name
   itself only as `E[T, ...]` with its own params (`checkSelfRefs`);
   `instType` rewrites that to the instance key before resolving fields.
   In C a linear enum is `struct tl_node_E *` (forward-declared), nullary
   variants are static nodes `tl_nil_E_k`, and `tl_drop_E` frees a value,
-  looping on its last recursive field.
+  looping on its last field of the same enum. Every record gets
+  `tl_drop_rec_R` (frees its arrays, nodes and records; `free(r)`). cgen
+  defines enums and records in one dependency order (by-value members
+  first; linear enums are pointers, typedef'd up front), then all drop
+  prototypes, then their bodies, so mutually recursive types free each
+  other.
 - `match`: the tag of an indexed enum is a fresh var tied to each
   variant's `where`. Every variant without an arm must be *proved*
   unreachable (that is the exhaustiveness check, so `requires`/indices can
@@ -368,9 +397,12 @@ fn length(l: &list(n)) -> int(n) decreases n = match l { Nil => 0, Cons(_, t) =>
 fn append(a: list(n), b: list(k)) -> list(n + k) decreases n = match a { Nil => b, Cons(h, t) => Cons(h, append(t, b)) }
 var cur = l; while cur != Nil invariant cur.n + k == n decreases cur.n { match cur { Cons(h, t) => { k = k + 1; cur = t; } } } free(cur);
 var p = l;   // with l: &list(n): a borrowing var, steps with 'p = t' through a borrowed match; never freed
+type book(n, k) requires k > 0 { owner: str, members: roster(n), limits: arr(int, k) }  // owns a list and an array
+fn last_limit(b: &book(n, k)) -> int = b.limits[k - 1]   // b.limits borrows; k is its length
+enum tree { Node(v: int, kids: forest) }  enum forest { Nil, Cons(t: tree, rest: forest) }  // mutual recursion: linear
 ```
 
-Built-ins: `arr_new(n, v)`, `free(a)` (arrays and linear enums), `len(a)`, `print(x)`, `println(x?)`,
+Built-ins: `arr_new(n, v)`, `free(a)` (arrays, records and linear enums), `len(a)`, `print(x)`, `println(x?)`,
 `read_int()`, `sleep_ms(ms)`, and for tasks `channel[T = int](cap)`
 (or `T = arr(int)`), `send(tx, v)`, `recv(rx)`, `clone(tx)`, `close(e)`;
 statement `spawn f(args);`; expression `select { x = recv(rx) => e,
@@ -387,12 +419,13 @@ send(tx, v) => e, after(ms) => e }`. Comments: `//` and `/* */`. Int literals al
   (no ghost lets), so "before this write" is `old(a)` or a lemma call
   placed before the write. Multisets (`apps/lib/mset.tygin`) are for int
   arrays only.
-- Record fields and enum payloads are scalars only (int/nat/bool/str/enum),
-  except that an enum's payload may hold the enum itself or an earlier
-  linear enum. Types cannot be mutually recursive, and records cannot be
-  recursive. Generic types take int/nat/bool/str/enum type arguments
-  (`option[list]` is linear). Records, arrays and channels cannot hold
-  linear enums.
+- Fields and payloads cannot hold channels. Linear fields are read-only
+  through `v.f` (take the record apart to change one), and an array
+  field's contents are not tracked (each read is fresh; only its length
+  index flows). A record can recurse only through an enum. Generic types
+  take int/nat/bool/str/enum type arguments (`option[list]` is linear;
+  no records or arrays). Arrays and channels cannot hold linear enums or
+  records.
 - `var` holds scalars, arrays and linear enums, not records or channels.
   A borrowing list `var` starts only from a `&` parameter (or a field of
   matching one) and only walks forward. `==` on a linear enum is only the
@@ -439,9 +472,11 @@ send(tx, v) => e, after(ms) => e }`. Comments: `//` and `/* */`. Int literals al
    (`enum list(n: nat)`, generic `stack[T]`; `examples/lists.tygin`):
    linear heap values with indices through the recursion, and indices
    through `T` by inferred pass-through postconditions; loops over lists
-   (`var cur = l`, `cur != Nil`, `cur.n`; `examples/list_loops.tygin`) and
-   a 1 GiB lazily committed main stack. Next: mutual recursion, linear
-   payloads in records.
+   (`var cur = l`, `cur != Nil`, `cur.n`; `examples/list_loops.tygin`),
+   a 1 GiB lazily committed main stack, mutually recursive types and
+   linear fields (arrays, lists, records inside records and payloads;
+   `apps/portfolio.tygin`). Next: writes through fields, tracking array
+   contents through records.
 3. ~~`while` loops with `invariant` and `decreases`~~ (done: `var`, `x = e`,
    `while`).
 4. ~~Green threads~~ (done: `spawn`, `channel/send/recv/clone/close`, M:N

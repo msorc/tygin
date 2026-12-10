@@ -86,10 +86,11 @@ fn main() {
     `option[option[int]]`).
 
   Otherwise write them: `None[T = int]`.
-- **What a type argument can be.** Payloads and record fields hold
-  scalars, so a type argument of a generic enum or record is `int`, `nat`,
-  `bool`, `str` or an enum, including another instance. A record can't be
-  one.
+- **What a type argument can be.** A type argument of a generic enum or
+  record is `int`, `nat`, `bool`, `str` or an enum, including another
+  instance and a linear enum (`option[list]` is then linear). A record or
+  an array can't be one; a non-generic record or enum can hold them as
+  fields instead.
 - **Variant names** are shared by all instances. In a static expression
   `None` and `Some` are tag constants, as with any enum.
 

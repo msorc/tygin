@@ -1,0 +1,13 @@
+// expect: cannot move the field 'b.items' out of 'b'
+type bag(n) { items: arr(int, n) }
+
+impl bag {
+  fn new_bag(items: arr(int, n)) -> bag(n) = bag { items: items }
+}
+
+fn main() {
+  let b = new_bag(arr_new(3, 0));
+  let a = b.items;
+  free(a);
+  free(b);
+}

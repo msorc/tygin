@@ -1,0 +1,8 @@
+// expect: field 'items' does not match the bag's index
+type bag(n) { size: int(n), items: arr(int, n) }
+
+impl bag {
+  fn new_bag(size: nat) -> bag(size) = bag { size: size, items: arr_new(size + 1, 0) }
+}
+
+fn main() { free(new_bag(3)); }

@@ -1,0 +1,4 @@
+// expect: records 'a', 'b' contain each other
+type a { x: int, next: b }
+type b { y: int, back: a }
+fn main() { }

@@ -37,9 +37,11 @@ fn area3(s: shape) -> (a: int) ensures a >= 0 =
 ```
 
 Payload fields are named (`Circle(r: nat)`) or positional (`Pair(int, int)`).
-They can be `int`, `nat`, `bool`, `str`, an enum declared earlier, or the
-enum itself. A recursive enum like `list` is linear and lives on the heap:
-see [Recursive enums](recursive-types.md).
+They can be `int`, `nat`, `bool`, `str`, any enum (declared before or
+after, or the enum itself), an array or a record. An enum whose payload
+holds an array, a record or a linear enum, or that is part of a cycle of
+types (like `list`, or `tree` and `forest` naming each other), is linear
+and lives on the heap: see [Recursive enums](recursive-types.md).
 
 ## Indexed enums
 
@@ -102,7 +104,7 @@ Errors you may see:
 ## In C
 
 An enum compiles to a struct holding an `int32_t` tag and a union of
-payload structs. A recursive enum is a pointer to such a struct on the
-heap. `match` becomes a `switch` whose default case is
+payload structs. A linear (for example recursive) enum is a pointer to
+such a struct on the heap. `match` becomes a `switch` whose default case is
 `__builtin_unreachable()`, which is safe because the checker proved it can't
 be reached.

@@ -601,9 +601,15 @@ func (c *checker) retComp(s *Sig, d *syntax.FnDecl, name string, single bool, rt
 	return nil
 }
 
-func (c *checker) elabType(td *syntax.TypeDecl) *RecDef { return c.elabTypeAs(td, false) }
-
 func (c *checker) elabTypeAs(td *syntax.TypeDecl, instance bool) *RecDef {
+	def, look := c.recShell(td, instance)
+	c.recBody(def, look)
+	return def
+}
+
+// recShell elaborates a record's indices and invariant, but not its
+// fields, so that other types can refer to it first.
+func (c *checker) recShell(td *syntax.TypeDecl, instance bool) (*RecDef, lookupFn) {
 	if !instance {
 		c.checkTypeName(td.Pos, td.Name)
 	}
@@ -629,6 +635,13 @@ func (c *checker) elabTypeAs(td *syntax.TypeDecl, instance bool) *RecDef {
 		wantSort(r, t, static.SBool)
 		def.Inv = append(def.Inv, t)
 	}
+	return def, look
+}
+
+// recBody elaborates a record's fields. A field may hold an array, a
+// linear enum or another record, which the record then owns.
+func (c *checker) recBody(def *RecDef, look lookupFn) {
+	td := def.Decl
 	for j := range td.Fields {
 		td.Fields[j].Ty = c.resolveType(td.Fields[j].Ty)
 	}
@@ -638,11 +651,6 @@ func (c *checker) elabTypeAs(td *syntax.TypeDecl, instance bool) *RecDef {
 			errf(f.Pos, "duplicate field '%s'", f.Name)
 		}
 		seen[f.Name] = true
-		fd := c.elabField(f, look, nil, "record fields")
-		if isLinear(fd.Ty) {
-			errf(f.Ty.TPos(), "record fields cannot hold the linear enum '%s' in this version (fields are read by borrowing)", shape(fd.Ty))
-		}
-		def.Fields = append(def.Fields, fd)
+		def.Fields = append(def.Fields, c.elabField(f, look, nil, "record fields"))
 	}
-	return def
 }

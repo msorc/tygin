@@ -105,6 +105,9 @@ fn tier_of(x: int) -> int {
 
 ## Limits
 
-Records and enum payloads hold scalars only, so a rule over a collection of
-customers cannot be stored in a record yet. Run with `--check-overflow` to
-prove money arithmetic fits in int64.
+A rule over a collection can live in a record: a record can own an array
+and a list of customer records, with the collections' sizes as its
+indices. [apps/portfolio.tygin](../../apps/portfolio.tygin) proves rules
+over such a portfolio (see [Records that own
+values](records.md#records-that-own-values)). Run with `--check-overflow`
+to prove money arithmetic fits in int64.

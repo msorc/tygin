@@ -103,6 +103,10 @@ fn main() {
   let (top, rest) = pop(s);
   println(top);  // b
   free(rest);
+  let ns = Push(7, Push(8, Empty));  // a stack[int]
+  let (x, more) = pop(ns);
+  println(x);  // 7
+  free(more);
 
   // A long list is freed without deep recursion.
   let big = range(0, 100_000);

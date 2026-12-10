@@ -49,10 +49,96 @@ An enum without indices can be recursive too: `enum tree { Leaf,
 Node(l: tree, v: int, r: tree) }`. Its recursive fields are written bare
 (`tree`) and can hold any variant.
 
+## Mutual recursion
+
+Types may refer to each other in any order. A tree whose children are a
+list of trees is two enums, each naming the other:
+
+```tygin
+enum tree(s: nat) {
+  Node(v: int, kids: forest(k)) where s == k + 1,
+}
+
+enum forest(s: nat) {
+  Nil where s == 0,
+  Cons(t: tree(a), rest: forest(b)) where s == a + b,
+}
+
+fn size(t: &tree(s)) -> int(s) = match t { Node(_, kids) => 1 + count(kids) }
+
+fn count(f: &forest(s)) -> int(s) =
+  match f { Nil => 0, Cons(t, rest) => size(t) + count(rest) }
+
+fn sum(t: tree(s)) -> int =
+  match t {
+    Node(v, kids) => v + sums(kids),
+  }
+
+fn sums(f: forest(s)) -> int =
+  match f { Nil => 0, Cons(t, rest) => sum(t) + sums(rest) }
+
+fn main() {
+  let leaf = Node(3, Nil);
+  let t = Node(1, Cons(Node(2, Nil), Cons(leaf, Nil)));
+  println(size(t));  // 3
+  println(sum(t));   // 6: sum takes the tree apart and frees every node
+}
+```
+
+Every enum on a cycle of types is linear. Records may be on the cycle
+too (`type node { kids: nodes } enum nodes { ..., Nodes(n: node, rest:
+nodes) }`), but a record cannot contain itself through records alone;
+see [Records that own values](records.md#records-that-own-values). The
+checker proves `size` returns exactly `s` for both types, but it checks
+termination only for direct recursion with `decreases`; calls between
+`size` and `count` are not checked to terminate.
+
+## Payloads that own values
+
+A payload may hold an array or a record, which the node then owns. A
+list of customer records:
+
+```tygin
+type customer(s) requires 0 <= s && s <= 100 {
+  id: int,
+  score: int(s),
+}
+
+impl customer {
+  fn new_customer(id: int, score: int) -> customer
+    requires 0 <= score && score <= 100
+  = customer { id: id, score: score }
+}
+
+enum roster(n: nat) {
+  Done where n == 0,
+  Next(c: customer, rest: roster(m)) where n == m + 1,
+}
+
+// Each customer's invariant is known when it is read, so the total is
+// at most 100 per customer.
+fn exposure(r: &roster(n)) -> (e: int)
+  ensures 0 <= e && e <= 100 * n
+  decreases n
+= match r { Done => 0, Next(c, rest) => c.score + exposure(rest) }
+
+fn main() {
+  let r = Next(new_customer(1, 20), Next(new_customer(2, 40), Done));
+  println(exposure(r));  // 60
+  free(r);               // frees the nodes and the records in them
+}
+```
+
+An array payload's length can be an index or a variant's own index
+(`Chunk(data: arr(int, k), rest: chunks(m)) where n == m + 1 && k > 0`).
+A borrowed `match` binds such parts as read-only borrows; an owned
+`match` moves them out, to be used up in the arm.
+
 ## Linearity
 
-An enum is linear when a payload holds the enum itself or another linear
-enum. Linear enum values follow the rules for arrays:
+An enum is linear when a payload holds the enum itself, an array, a
+record, or another linear enum, or when it is on a cycle of types.
+Linear enum values follow the rules for arrays:
 
 - Passing one by value, returning it, or matching it **moves** it. Using
   it again is an error ("'l' was already used up").
@@ -210,10 +296,13 @@ instances under it. A linear enum can also be a type argument:
 
 ## Restrictions
 
-- Recursion is direct: an enum can name itself and earlier types, so
-  two enums cannot refer to each other.
-- Arrays, channels and records cannot hold linear enums. A `var` can
-  (see [Walking a list in a loop](#walking-a-list-in-a-loop)).
+- Arrays and channels cannot hold linear enums. Records can (a field
+  read borrows it; see [Records](records.md#records-that-own-values)),
+  and so can a `var` (see [Walking a list in a loop](#walking-a-list-in-a-loop)).
+- Parts of a borrowed value are read-only: an array bound by a borrowed
+  `match` cannot be written or passed to a function that writes it.
+- Calls between mutually recursive functions are not checked to
+  terminate.
 - Lemmas and axioms cannot take linear enums. State facts about their
   indices instead.
 - A borrowing `var` can start only from a `&` parameter or from a field
@@ -231,8 +320,11 @@ stops the program). A variant without a payload is a shared static node
 that is never freed. An owned `match` frees the node after moving its
 fields out, before the arm runs. `cur != Nil` reads the node's tag. A
 `var` holding a list is a pointer local. `free(l)` calls a generated `tl_drop_list` that walks the
-value. The last recursive field is followed in a loop, and the others are
-dropped recursively. No runtime checks are added: the checker has already
+value. The last field of the same enum is followed in a loop, and the
+others are dropped recursively: arrays are freed, records go through
+their `tl_drop_rec_R`, and nodes of other linear enums through their own
+`tl_drop_E` (mutually recursive types call each other). All node types
+are declared before any is defined, so types can point to each other. No runtime checks are added: the checker has already
 proved that every node is freed exactly once.
 
 The full example, with `reverse`, a binary search tree and a stack, is

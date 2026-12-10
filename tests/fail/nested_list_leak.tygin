@@ -1,0 +1,19 @@
+// expect: customer 'c' is never used up
+type customer { id: int }
+
+impl customer {
+  fn new_customer(id: int) -> customer = customer { id: id }
+}
+
+enum batch { Empty, More(c: customer, rest: batch) }
+
+fn drop_first(b: batch) -> batch =
+  match b {
+    Empty => Empty,
+    More(c, rest) => rest,
+  }
+
+fn main() {
+  let b = drop_first(More(new_customer(1), Empty));
+  free(b);
+}

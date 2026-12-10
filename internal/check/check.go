@@ -135,21 +135,8 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 	if len(errs) > 0 {
 		return errs
 	}
-	// Enums first, in order (an enum may use earlier enums), then records.
-	for _, ed := range prog.Enums {
-		if len(ed.TypeParams) == 0 {
-			guard(func() { c.enums.put(ed.Name, c.elabEnum(ed)) })
-		}
-	}
-	if len(errs) > 0 {
-		return errs
-	}
-	for _, td := range prog.Types {
-		if len(td.TypeParams) == 0 {
-			guard(func() { c.recs.put(td.Name, c.elabType(td)) })
-		}
-	}
-	if len(errs) > 0 {
+	// Enums and records, as one group: they may refer to each other.
+	if !c.elabTypes(prog, func(f func()) bool { n := len(errs); guard(f); return len(errs) == n }) {
 		return errs
 	}
 	c.writeSets = computeWrites(prog.Decls)
@@ -271,6 +258,7 @@ type binding struct {
 	pos      diag.Pos
 	mutable  bool // declared with 'var'
 	nat      bool // a 'var' annotated nat: stays >= 0
+	view     bool // a payload bound by a borrowed 'match': read-only
 
 	// lent: borrowed from a '&' parameter (directly, through fields
 	// bound by matching it, or by a 'var' stepping through it), so the
@@ -768,7 +756,7 @@ func leakErr(b *binding) *diag.Error {
 	}
 	if r, ok := b.ty.(TyRec); ok {
 		return diag.Errorf(b.pos, "%s '%s' is never used up", r.Name, b.name).
-			Note("'%s' values are linear: pass '%s' to a function that consumes it, or return it", r.Name, b.name)
+			Note("'%s' values are linear: pass '%s' to a function that consumes it, return it, or free(%s)", r.Name, b.name, b.name)
 	}
 	return diag.Errorf(b.pos, "array '%s' is never freed", b.name).
 		Note("owned arrays are linear: call free(%s), return it, or pass it on before it goes out of scope", b.name)

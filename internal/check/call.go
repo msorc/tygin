@@ -60,8 +60,10 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 		if et, ok := t.(TyEnum); ok && et.Lin {
 			return TyUnit{} // frees every node of the value
 		}
-		if _, ok := t.(TyArr); !ok {
-			errf(e.Args[0].Info().Pos, "free expects an array or a linear enum, found %s", shape(t))
+		switch t.(type) {
+		case TyArr, TyRec: // a record goes with everything it holds
+		default:
+			errf(e.Args[0].Info().Pos, "free expects an array, a record or a linear enum, found %s", shape(t))
 		}
 		return TyUnit{}
 	case "print", "println":
@@ -132,7 +134,7 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 			return fs.inferWant(arg, want)
 		}
 		t := fs.borrowAny(arg)
-		if v, ok := arg.(*syntax.VarE); ok {
+		if v := rootVar(arg); v != nil {
 			borrowed[fs.lookupBinding(v.Name)] = true
 		}
 		return t
@@ -219,6 +221,11 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 				continue
 			}
 			tys[i] = argTy(i, p.Borrow, wantOf(p.Ty))
+		}
+	}
+	for i, p := range callee.Params {
+		if _, isArr := p.Ty.(TyArr); isArr && p.Borrow && fs.c.writes(cd, i) && fs.readOnly(e.Args[i]) {
+			throw(readOnlyErr(e.Args[i], e.Args[i].Info().Pos, fmt.Sprintf("'%s' may write its parameter '%s'", e.Name, p.Name)))
 		}
 	}
 	for i, p := range callee.Params {

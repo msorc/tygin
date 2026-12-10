@@ -79,7 +79,12 @@ source ─▶ load   (parse the file and its imports, merge into one program)
   generated structs, and enums are a tag plus a union. A linear
   (recursive) enum is a pointer to such a node on the heap; payload-free
   variants are shared static nodes, an owned `match` frees the node, and
-  `free` calls a generated `tl_drop_E` that walks the value.
+  `free` calls a generated `tl_drop_E` that walks the value. Each record
+  gets a `tl_drop_rec_R` that frees what its fields own. Types are
+  defined in dependency order of what they hold by value (a linear enum
+  is a pointer, typedef'd before every definition), and all drop
+  functions are declared before they are defined, so mutually recursive
+  types free each other.
 - Expressions use GNU statement expressions `({ ... })`, so blocks and
   `let`s nest freely.
 - There are no runtime checks: bounds, division and exhaustiveness are all

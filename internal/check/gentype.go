@@ -262,6 +262,24 @@ func (c *checker) instType(n *syntax.TNamed) string {
 				}
 			}
 		}
+		// A recursive field (rest: stack[int](m)) was elaborated before
+		// the promoted indices existed. The payload index of the node it
+		// holds is unconstrained, so it is a hole.
+		for _, v := range def.Variants {
+			for j := range v.Fields {
+				fd := &v.Fields[j]
+				if et, ok := fd.Ty.(TyEnum); ok && et.Name == key && len(et.Idx) < len(def.Params) {
+					idx := append([]static.Term(nil), et.Idx...)
+					for _, p := range def.Params[len(et.Idx):] {
+						h := c.freshVar(fd.Name, p.S)
+						h.Names = p.Names
+						fd.Holes = append(fd.Holes, h)
+						idx = append(idx, h)
+					}
+					fd.Ty = TyEnum{et.Name, idx, et.Lin}
+				}
+			}
+		}
 		c.enums.putNew(key, def)
 		return key
 	}

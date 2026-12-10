@@ -1,0 +1,12 @@
+// expect: array 'items' is never freed
+type bag(n) { items: arr(int, n) }
+
+impl bag {
+  fn new_bag(items: arr(int, n)) -> bag(n) = bag { items: items }
+  fn size(b: bag(n)) -> int {
+    let bag { items } = b;
+    len(items)
+  }
+}
+
+fn main() { println(size(new_bag(arr_new(3, 0)))); }

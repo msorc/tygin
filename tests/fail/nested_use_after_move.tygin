@@ -1,0 +1,13 @@
+// expect: 'b' was already used up
+type bag(n) { items: arr(int, n) }
+
+impl bag {
+  fn new_bag(items: arr(int, n)) -> bag(n) = bag { items: items }
+  fn take(b: bag(n)) -> int {
+    let bag { items } = b;
+    free(items);
+    len(b.items)
+  }
+}
+
+fn main() { println(take(new_bag(arr_new(3, 0)))); }

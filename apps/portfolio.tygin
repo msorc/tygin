@@ -1,0 +1,169 @@
+// Business rules over collections. A portfolio record owns a list of
+// customer records and an array of monthly limits; its indices say how
+// many of each there are, so rules over them are proved in bounds. A
+// team and its sub-teams are mutually recursive enums.
+
+// A customer's risk score is between 0 and 100.
+type customer(s) requires 0 <= s && s <= 100 {
+  id: int,
+  score: int(s),
+}
+
+impl customer {
+  fn new_customer(id: int, score: int) -> customer
+    requires 0 <= score && score <= 100
+  = customer { id: id, score: score }
+}
+
+// A list of customers, indexed by its length: each node holds a record.
+enum roster(n: nat) {
+  Done where n == 0,
+  Next(c: customer, rest: roster(m)) where n == m + 1,
+}
+
+// The total risk of a roster: at most 100 per customer, because every
+// customer's invariant is known when it is read.
+fn exposure(r: &roster(n)) -> (e: int)
+  ensures 0 <= e && e <= 100 * n
+  decreases n
+= match r {
+  Done => 0,
+  Next(c, rest) => c.score + exposure(rest),
+}
+
+fn count(r: &roster(n)) -> int(n) decreases n =
+  match r { Done => 0, Next(_, rest) => 1 + count(rest) }
+
+// A portfolio owns its members and one limit per month. The record's
+// indices are the lengths of the two collections it holds.
+type portfolio(n, k) requires n >= 0 && k > 0 {
+  owner: str,
+  members: roster(n),
+  limits: arr(int, k),
+}
+
+impl portfolio {
+  fn open(owner: str, months: int, limit: int) -> portfolio(0, months)
+    requires months > 0
+  = portfolio { owner: owner, members: Done, limits: arr_new(months, limit) }
+
+  // Taking the record apart moves its parts out; they go into a new one.
+  fn join(p: portfolio(n, k), c: customer) -> portfolio(n + 1, k) {
+    let portfolio { owner, members, limits } = p;
+    portfolio { owner: owner, members: Next(c, members), limits: limits }
+  }
+
+  // The limits array is owned once the record is taken apart, so it
+  // can be written.
+  fn raise(p: portfolio(n, k), by: nat) -> portfolio(n, k) {
+    let portfolio { owner, members, limits } = p;
+    var i = 0;
+    while i < k invariant 0 <= i && i <= k decreases k - i {
+      limits[i] = limits[i] + by;
+      i = i + 1;
+    }
+    portfolio { owner: owner, members: members, limits: limits }
+  }
+}
+
+// Reading a field borrows it: p.limits[i] is bounds-checked against k,
+// the record's index, and the loop runs to k at runtime (len of the field).
+fn months_over(p: &portfolio(n, k), risk: int) -> (c: int)
+  ensures 0 <= c && c <= k
+{
+  var i = 0;
+  var c = 0;
+  while i < k invariant 0 <= i && i <= k && 0 <= c && c <= i decreases k - i {
+    if p.limits[i] < risk {
+      c = c + 1;
+    }
+    i = i + 1;
+  }
+  c
+}
+
+// The rule: the portfolio is approved when its average risk is at most
+// 50 and its last month's limit covers the total risk. The index k > 0
+// (from the invariant) proves p.limits[k - 1] is in bounds.
+fn approved(p: &portfolio(n, k)) -> bool {
+  let e = exposure(p.members);
+  e <= 50 * count(p.members) && e <= p.limits[k - 1]
+}
+
+// A record holding a record: a branch keeps one portfolio.
+type branch(n, k) {
+  city: str,
+  book: portfolio(n, k),
+}
+
+impl branch {
+  fn new_branch(city: str, book: portfolio(n, k)) -> branch(n, k) =
+    branch { city: city, book: book }
+}
+
+fn branch_ok(b: &branch(n, k)) -> bool =
+  approved(b.book) && b.book.limits[0] > 0
+
+// Mutually recursive enums: a team has a lead and sub-teams; the
+// sub-teams are a list of teams. Both are indexed by the number of
+// people they hold.
+enum team(s: nat) {
+  Team(lead: customer, subs: teams(t)) where s == t + 1,
+}
+
+enum teams(s: nat) {
+  NoTeams where s == 0,
+  Teams(first: team(a), rest: teams(b)) where s == a + b,
+}
+
+fn team_size(t: &team(s)) -> int(s) =
+  match t { Team(_, subs) => 1 + teams_size(subs) }
+
+fn teams_size(ts: &teams(s)) -> int(s) =
+  match ts {
+    NoTeams => 0,
+    Teams(first, rest) => team_size(first) + teams_size(rest),
+  }
+
+// The riskiest person in a team.
+fn team_max(t: &team(s)) -> int =
+  match t {
+    Team(lead, subs) => {
+      let m = teams_max(subs);
+      if lead.score > m { lead.score } else { m }
+    }
+  }
+
+fn teams_max(ts: &teams(s)) -> int =
+  match ts {
+    NoTeams => 0,
+    Teams(first, rest) => {
+      let a = team_max(first);
+      let b = teams_max(rest);
+      if a > b { a } else { b }
+    }
+  }
+
+fn main() {
+  let p = open("acme", 3, 60);
+  let p = join(p, new_customer(1, 20));
+  let p = join(p, new_customer(2, 40));
+  let p = join(p, new_customer(3, 30));
+  println(count(p.members));     // 3
+  println(exposure(p.members));  // 90
+  println(months_over(p, 70));   // 3
+  println(approved(p));          // false: 90 > 60
+  let p = raise(p, 40);
+  println(approved(p));  // true: 90 <= 100
+  let b = new_branch("Oslo", p);
+  println(branch_ok(b));  // true
+  free(b);                // frees the portfolio, its roster and its limits
+
+  let leaf = Team(new_customer(13, 5), NoTeams);
+  let mid = Team(new_customer(12, 35), Teams(leaf, NoTeams));
+  let ops = Team(new_customer(11, 70), NoTeams);
+  let org = Team(new_customer(10, 15), Teams(ops, Teams(mid, NoTeams)));
+  println(team_size(org));  // 4
+  println(team_max(org));   // 70
+  free(org);
+}
