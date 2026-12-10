@@ -1,0 +1,65 @@
+// Both ends of every channel select; each task also selects on a
+// channel it both sends to and receives from.
+fn peer(m: nat, out: sender[int], inp: receiver[int], report: sender[int]) {
+  let (self_tx, self_rx) = channel[T = int](1);
+  // one select on both ends of the task's own channel: the send is ready
+  let first = select { y = recv(self_rx) => 0, send(self_tx, 1) => 1 };
+  var sent = 0;
+  var got = 0;
+  var own = 0;
+  while sent < m || got < m {
+    if sent < m {
+      select {
+        send(out, 1) => {
+          sent = sent + 1;
+        }
+        x = recv(inp) => {
+          got = got + x;
+        }
+        y = recv(self_rx) => {
+          own = own + y;
+        }
+      }
+    } else {
+      select {
+        x = recv(inp) => {
+          got = got + x;
+        }
+        after(1) => {}
+      }
+    }
+  }
+  select {
+    y = recv(self_rx) => {
+      own = own + y;
+    }
+    after(0) => {}
+  }
+  send(report, got + own - first);
+  close(self_tx);
+  close(self_rx);
+  close(out);
+  close(inp);
+  close(report);
+}
+
+fn main() {
+  let (rep_tx, rep_rx) = channel[T = int](4);
+  var p = 0;
+  while p < 50 invariant 0 <= p && p <= 50 decreases 50 - p {
+    let (a_tx, a_rx) = channel[T = int](1);
+    let (b_tx, b_rx) = channel[T = int](1);
+    spawn peer(300, a_tx, b_rx, clone(rep_tx));
+    spawn peer(300, b_tx, a_rx, clone(rep_tx));
+    p = p + 1;
+  }
+  close(rep_tx);
+  var total = 0;
+  var k = 0;
+  while k < 100 invariant 0 <= k && k <= 100 decreases 100 - k {
+    total = total + recv(rep_rx);
+    k = k + 1;
+  }
+  close(rep_rx);
+  println(total);  // 100 * 300
+}

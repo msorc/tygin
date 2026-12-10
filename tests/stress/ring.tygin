@@ -1,0 +1,40 @@
+// A ring of n tasks: each adds 1 to the token and passes it on.
+fn relay(input: receiver[int], output: sender[int], rounds: nat) {
+  var r = 0;
+  while r < rounds invariant 0 <= r && r <= rounds decreases rounds - r {
+    let t = recv(input);
+    send(output, t + 1);
+    r = r + 1;
+  }
+  close(input);
+  close(output);
+}
+
+fn build(i: nat, n: nat, prev: receiver[int], rounds: nat) -> receiver[int]
+  requires i <= n
+  decreases n - i
+{
+  if i == n {
+    prev
+  } else {
+    let (tx, rx) = channel[T = int](1);
+    spawn relay(prev, tx, rounds);
+    build(i + 1, n, rx, rounds)
+  }
+}
+
+fn main() {
+  let (tx0, rx0) = channel[T = int](1);
+  // rx0 feeds the ring; the ring's tail comes back as 'last'.
+  let last = build(0, 1000, rx0, 50);
+  var r = 0;
+  var tok = 0;
+  while r < 50 invariant 0 <= r && r <= 50 decreases 50 - r {
+    send(tx0, tok);
+    tok = recv(last);
+    r = r + 1;
+  }
+  close(tx0);
+  close(last);
+  println(tok);
+}

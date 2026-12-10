@@ -1,0 +1,34 @@
+fn reader(out: sender[int]) {
+  let x = read_int();
+  println("read");
+  send(out, x);
+  close(out);
+}
+
+fn ticker(n: nat, out: sender[int]) {
+  var i = 0;
+  while i < n invariant 0 <= i && i <= n decreases n - i {
+    sleep_ms(20);
+    println("tick");
+    i = i + 1;
+  }
+  send(out, 0);
+  close(out);
+}
+
+fn main() {
+  let (tx, rx) = channel[T = int](1);
+  let (ttx, trx) = channel[T = int](1);
+  spawn reader(tx);
+  spawn ticker(5, ttx);
+  println(recv(rx) + recv(trx));
+  close(rx);
+  close(trx);
+
+  // arrays left in a channel are freed when its last endpoint closes
+  let (atx, arx) = channel[T = arr(int)](3);
+  send(atx, arr_new(10, 1));
+  send(atx, arr_new(20, 2));
+  close(atx);
+  close(arx);
+}

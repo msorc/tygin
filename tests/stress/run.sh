@@ -1,0 +1,62 @@
+#!/bin/sh
+# Stress tests for the green-thread runtime (not part of tests/run.sh:
+# slow, and they need gcc with TSan and ASan).
+#
+#   tests/stress/run.sh [RUNS]     # default 5 runs per build and worker count
+#
+# Each tests/stress/X.tygin is verified, emitted as C and built four ways:
+# plain -O2, ThreadSanitizer, AddressSanitizer+UBSan, and the poll(2)
+# fallback (-DTLRT_POLL_FALLBACK). Every build runs RUNS times with
+# TYGIN_WORKERS=1, 2 and the default (all cores), under a timeout, and
+# must print X.out with no sanitizer report. io_poll gets its input 0.3 s
+# late, so its ticks must print before the read finishes: a task blocked
+# on stdin must not hold up its worker.
+cd "$(dirname "$0")/../.." || exit 2
+runs=${1:-5}
+cc=${CC:-gcc}
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+go build -o "$tmp/tygin" ./cmd/tygin || exit 2
+pass=0
+failn=0
+fail() { echo "FAIL: $*"; failn=$((failn+1)); }
+for src in tests/stress/*.tygin; do
+  name=$(basename "$src" .tygin)
+  want="tests/stress/$name.out"
+  if ! "$tmp/tygin" emit-c "$src" > "$tmp/$name.c" 2> "$tmp/err"; then
+    fail "$src does not verify"; cat "$tmp/err"; continue
+  fi
+  b="$tmp/$name"
+  $cc -O2 -pthread -w "$b.c" -o "${b}_plain" &&
+  $cc -O1 -g -pthread -w -fsanitize=thread "$b.c" -o "${b}_tsan" &&
+  $cc -O1 -g -pthread -w -fsanitize=address,undefined "$b.c" -o "${b}_asan" &&
+  $cc -O2 -pthread -w -DTLRT_POLL_FALLBACK "$b.c" -o "${b}_poll" || { fail "$src does not compile"; continue; }
+  for kind in plain tsan asan poll; do
+    for w in 1 2 ""; do
+      # io_poll's ordering check needs a single worker.
+      if [ "$name" = io_poll ] && [ "$w" != 1 ]; then continue; fi
+      i=0
+      while [ $i -lt "$runs" ]; do
+        i=$((i+1))
+        if [ "$name" = io_poll ]; then
+          (sleep 0.3; echo 42) | TYGIN_WORKERS=$w ASAN_OPTIONS=detect_leaks=1 timeout 60 "${b}_$kind" > "$tmp/out" 2> "$tmp/err"
+        else
+          TYGIN_WORKERS=$w ASAN_OPTIONS=detect_leaks=1 timeout 60 "${b}_$kind" < /dev/null > "$tmp/out" 2> "$tmp/err"
+        fi
+        rc=$?
+        label="$name ($kind, workers=${w:-all}, run $i)"
+        if [ $rc -ne 0 ]; then
+          fail "$label: exit $rc"; head -5 "$tmp/err"
+        elif grep -q "WARNING: ThreadSanitizer\|ERROR: AddressSanitizer\|ERROR: LeakSanitizer\|runtime error:" "$tmp/err"; then
+          fail "$label: sanitizer report"; grep -m 5 "WARNING\|ERROR\|runtime error" "$tmp/err"
+        elif ! cmp -s "$tmp/out" "$want"; then
+          fail "$label: wrong output"; diff "$want" "$tmp/out" | head -5
+        else
+          pass=$((pass+1))
+        fi
+      done
+    done
+  done
+done
+echo "$pass passed, $failn failed"
+[ $failn -eq 0 ]

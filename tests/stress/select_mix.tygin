@@ -1,0 +1,147 @@
+// Stress: many tasks, selects with send and recv arms, timeouts, arrays
+// moved over channels and left in channels at close, sleepers.
+fn prod(id: int, count: nat, a: sender[int], b: sender[int], done: sender[int]) {
+  var k = 0;
+  while k < count invariant 0 <= k && k <= count decreases count - k {
+    select {
+      send(a, id) => {}
+      send(b, id) => {}
+    }
+    k = k + 1;
+  }
+  send(done, 1);
+  close(a);
+  close(b);
+  close(done);
+}
+
+fn arrprod(count: nat, out: sender[arr(int)], done: sender[int]) {
+  var k = 0;
+  var sent = 0;
+  while k < count invariant 0 <= k && k <= count decreases count - k {
+    let x = arr_new(k % 7, k);
+    select {
+      send(out, x) => {
+        sent = sent + 1;
+      }
+      after(1) => free(x),
+    }
+    k = k + 1;
+  }
+  send(done, sent);
+  close(out);
+  close(done);
+}
+
+fn sleeper(ms: int, out: sender[int]) requires ms >= 0 {
+  sleep_ms(ms);
+  send(out, ms);
+  close(out);
+}
+
+fn hammer(count: nat, out: sender[int]) {
+  var k = 0;
+  while k < count invariant 0 <= k && k <= count decreases count - k {
+    send(out, 1);
+    k = k + 1;
+  }
+  close(out);
+}
+
+fn main() {
+  let (a_tx, a_rx) = channel[T = int](1);
+  let (b_tx, b_rx) = channel[T = int](3);
+  let (d_tx, d_rx) = channel[T = int](2);
+  let (r_tx, r_rx) = channel[T = arr(int)](2);
+  let (ad_tx, ad_rx) = channel[T = int](1);
+  var p = 0;
+  while p < 64 invariant 0 <= p && p <= 64 decreases 64 - p {
+    spawn prod(p, 200, clone(a_tx), clone(b_tx), clone(d_tx));
+    p = p + 1;
+  }
+  var q = 0;
+  while q < 8 invariant 0 <= q && q <= 8 decreases 8 - q {
+    spawn arrprod(100, clone(r_tx), clone(ad_tx));
+    q = q + 1;
+  }
+  close(a_tx);
+  close(b_tx);
+  close(d_tx);
+  close(r_tx);
+  close(ad_tx);
+  var ints = 0;
+  var sum = 0;
+  var arrs = 0;
+  var dones = 0;
+  var timeouts = 0;
+  while ints < 64 * 200 || dones < 64 {
+    select {
+      x = recv(a_rx) => {
+        ints = ints + 1;
+        sum = sum + x;
+      }
+      y = recv(b_rx) => {
+        ints = ints + 1;
+        sum = sum + y;
+      }
+      z = recv(r_rx) => {
+        arrs = arrs + 1;
+        free(z);
+      }
+      _ = recv(d_rx) => {
+        dones = dones + 1;
+      }
+      after(20) => {
+        timeouts = timeouts + 1;
+      }
+    }
+  }
+  println(ints);
+  println(sum);  // 200 * (0 + ... + 63) = 403200
+  var sent = 0;
+  var g = 0;
+  while g < 8 invariant 0 <= g && g <= 8 decreases 8 - g {
+    sent = sent + recv(ad_rx);
+    g = g + 1;
+  }
+  println(sent >= arrs);
+  close(a_rx);
+  close(b_rx);
+  close(d_rx);
+  close(r_rx);  // arrays still buffered are freed here
+  close(ad_rx);
+
+  // Sleepers: 500 tasks wait on timers while main waits on a channel.
+  let (s_tx, s_rx) = channel[T = int](8);
+  var i = 0;
+  while i < 500 invariant 0 <= i && i <= 500 decreases 500 - i {
+    spawn sleeper(i % 13, clone(s_tx));
+    i = i + 1;
+  }
+  close(s_tx);
+  var t = 0;
+  var j = 0;
+  while j < 500 invariant 0 <= j && j <= 500 decreases 500 - j {
+    t = t + recv(s_rx);
+    j = j + 1;
+  }
+  close(s_rx);
+  println(t);
+
+  // Contention on a one-slot channel.
+  let (h_tx, h_rx) = channel[T = int](1);
+  var h = 0;
+  while h < 100 invariant 0 <= h && h <= 100 decreases 100 - h {
+    spawn hammer(100, clone(h_tx));
+    h = h + 1;
+  }
+  close(h_tx);
+  var c = 0;
+  var m = 0;
+  while m < 10000 invariant 0 <= m && m <= 10000 decreases 10000 - m {
+    c = c + recv(h_rx);
+    m = m + 1;
+  }
+  close(h_rx);
+  println(c);
+}

@@ -15,6 +15,7 @@ go build -o tygin ./cmd/tygin
 ./tygin fmt [-check] FILE...  # format in place (-check: list files that would change, exit 1)
 ./tygin lsp                   # language server on stdio (docs/tooling.md)
 tests/run.sh                 # examples/ and apps/ must run; tests/fail/ must fail with the expected text; tests/stdin/X.tygin must print X.out given X.in
+tests/stress/run.sh [RUNS]   # runtime stress under TSan, ASan+UBSan and the poll fallback (slow; run after runtime.go changes)
 go test ./...                # same checks from Go (skips if z3 is missing)
 ```
 

@@ -228,3 +228,13 @@ and they are linked with `-pthread`.
 
 The runtime supports ThreadSanitizer: building the emitted C with
 `-fsanitize=thread` annotates every context switch.
+
+`tests/stress/run.sh [RUNS]` exercises the runtime: a 1000-task ring,
+64 producers selecting over send arms with array producers, timeouts and
+500 sleepers, 100 peers selecting on both ends of their channels, and a
+task blocked on stdin while another ticks. Each program is built plain,
+with ThreadSanitizer, with AddressSanitizer and UBSan, and with the
+`poll(2)` fallback (`-DTLRT_POLL_FALLBACK`), and run with 1, 2 and all
+workers. Every run must print the expected output with no sanitizer
+report. It takes about a minute with `RUNS=2`, so it is not part of
+`tests/run.sh`; run it after changing `internal/cgen/runtime.go`.

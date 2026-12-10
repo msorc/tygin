@@ -8,3 +8,4 @@ coverage.out
 .DS_Store
 /examples/hello
 !tests/stdin/*.out
+!tests/stress/*.out
