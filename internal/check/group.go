@@ -11,11 +11,14 @@ import (
 // that they may refer to each other in any order (tree and forest):
 //
 //  1. shells: every enum's variants and every type's name are known;
-//  2. indices and invariants of every enum and record;
+//  2. indices of every enum and record (and enum invariants);
 //  3. linearity, from the declarations alone: an enum is linear if a
 //     payload holds an array, a record, a channel or a linear enum, or if
 //     it is part of a cycle of types (its values are then heap nodes);
-//  4. fields and payloads.
+//  4. the slots of records: an index for the contents of each int/bool
+//     array inside one (slots.go);
+//  5. fields and payloads, then record invariants (after the spec fns
+//     if those are not known yet, since an invariant may use them).
 //
 // Step 3 comes before any field is elaborated because field types (and
 // instances of generic types, which are elaborated on the spot) record
@@ -62,6 +65,11 @@ func (c *checker) elabTypes(prog *syntax.Program, guard func(func()) bool) bool 
 	if !ok || !guard(func() { c.linearity(enums, recs) }) {
 		return false
 	}
+	// The contents of the arrays inside records are indices too (slots.go):
+	// they must exist before any field or payload names a record.
+	for i := range recs {
+		ok = guard(func() { c.recSlots(rdefs[i], nil) }) && ok
+	}
 	for i := range enums {
 		ok = guard(func() {
 			def := edefs[i]
@@ -76,6 +84,11 @@ func (c *checker) elabTypes(prog *syntax.Program, guard func(func()) bool) bool 
 	}
 	for i := range recs {
 		ok = guard(func() { c.recBody(rdefs[i], rlooks[i]) }) && ok
+	}
+	if ok {
+		for _, def := range rdefs {
+			c.recInvLater(def)
+		}
 	}
 	return ok
 }

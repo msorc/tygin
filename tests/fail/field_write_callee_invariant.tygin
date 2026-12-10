@@ -1,0 +1,26 @@
+// expect: writing 'b.items' may break the invariant of 'b' (sorted_box)
+spec fn sorted(a: arr(int), n: int) -> bool =
+  forall i, j :: 0 <= i && i <= j && j < n ==> a[i] <= a[j]
+
+type sorted_box(n) requires n > 1 && sorted(items, n) { items: arr(int, n) }
+
+impl sorted_box {
+  fn zeros(n: int) -> sorted_box(n)
+    requires n > 1
+    ensures forall i :: 0 <= i && i < n ==> result.items[i] == 0
+  = sorted_box { items: arr_new(n, 0) }
+}
+
+fn swap01(a: &arr(int, n)) requires n > 1 ensures a[0] == old(a)[1] && a[1] == old(a)[0] {
+  let t = a[0];
+  a[0] = a[1];
+  a[1] = t;
+}
+
+fn main() {
+  let b = zeros(3);
+  b.items[2] = 4;
+  b.items[1] = 4;
+  swap01(b.items);  // [4, 0, 4] is not sorted
+  free(b);
+}

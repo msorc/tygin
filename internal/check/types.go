@@ -133,7 +133,15 @@ func tyString(t Ty) string {
 	case TyData:
 		return t.Idx.Sort().String()
 	case TyRec:
-		return indexed(t.Name, t.Idx)
+		// The contents of the arrays inside are indices too, but they are
+		// not written in types, so they are not shown.
+		var idx []static.Term
+		for _, x := range t.Idx {
+			if !x.Sort().IsArray() {
+				idx = append(idx, x)
+			}
+		}
+		return indexed(t.Name, idx)
 	case TyEnum:
 		return indexed(t.Name, t.Idx)
 	case TyChan:
@@ -271,8 +279,16 @@ type RecDef struct {
 	Generic  string
 	TypeArgs map[string]syntax.TypeExpr
 	// Extra counts the trailing Params that are not declared: the
-	// indices of fields whose type is a type parameter (see promote).
+	// contents of array fields (see Slots) and the indices of fields
+	// whose type is a type parameter (see promote).
 	Extra int
+	// Slots maps the path of an int/bool array inside the record
+	// ("items", or "book.limits" through a record field) to the index
+	// of Params that holds its contents (see recSlots). Paths lists them
+	// in order.
+	Slots map[string]int
+	Paths []string
+	look  lookupFn // for the invariant, which is elaborated after spec fns
 }
 
 // FieldDef is a record field or a variant's payload field. Ty is a
@@ -394,6 +410,10 @@ type ParamSig struct {
 	// Post is the contents of a borrowed array after the call, for a
 	// function that may write to it (nil: the call leaves it unchanged).
 	Post *static.Var
+	// PostIdx is the same for a borrowed record: for each index that is
+	// the contents of an array inside it (RecDef.Slots), its value after
+	// the call (nil entries for the other indices).
+	PostIdx []*static.Var
 }
 
 // Sig is an elaborated function signature. All static terms are over

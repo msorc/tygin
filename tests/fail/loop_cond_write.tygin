@@ -1,0 +1,10 @@
+// expect: a loop condition cannot write into an array
+fn main() {
+  let a = arr_new(1, 0);
+  var i = 0;
+  while { a[0] = a[0] + 1; i < 3 } invariant 0 <= i && i <= 3 decreases 3 - i {
+    i = i + 1;
+  }
+  println(a[0]);
+  free(a);
+}

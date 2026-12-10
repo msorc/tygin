@@ -122,21 +122,21 @@ The rules:
   match on a `&` parameter), and nested reads like `b.book.limits[0]`.
   `let a = v.f;`, `free(v.f)` or returning `v.f` is an error ("cannot move
   the field").
-- **Fields are read-only.** `v.f[i] = x` is an error, and so is passing
-  `v.f` to a function that may write its `&arr` parameter. To change a
-  field, take the record apart inside its impl block, change the part and
-  build a new record (as `add` does). The same holds for the parts bound
-  by a borrowed `match`.
+- **Arrays inside a record can be written in place**: `v.f[i] = x`, or
+  passing `v.f` to a function that writes its `&arr` parameter. See
+  [Writing through fields](#writing-through-fields) below. The parts
+  bound by a borrowed `match` stay read-only.
 - **Indices flow through fields.** A field `amounts: arr(int, n)` ties
   the record's `n` to the array's length: reading `l.amounts` gives an
   `arr(int, n)`, and a static `n` can be used at runtime (it becomes the
   field's length). An array field written `arr(int)` has some length,
   fresh at every read. The record's invariant, and those of records
   inside it, are known whenever a field is read.
-- **Array contents are not tracked through a field.** Each read of
-  `l.amounts` has fresh contents, so `l.amounts[0] == l.amounts[0]` cannot
-  be proved; prove facts about contents before storing the array, or on
-  the owned array after taking the record apart.
+- **Array contents are tracked through fields.** The contents of an
+  `int` or `bool` array inside a record are part of the record's type
+  (an index that is never written), so `l.amounts[0] == l.amounts[0]`
+  holds, a write is seen by the next read, and `ensures` and invariants
+  can talk about them.
 - **`free(r)` frees a record and everything it holds**: its arrays, the
   nodes of its enums and the records inside it, in any record.
 - A record can hold a record (`type branch(n, k) { book: portfolio(n, k) }`)
@@ -177,6 +177,97 @@ business rules proved over the collections.
 In C a record is a struct holding its fields by value (an array is its
 `{ len, data }` header, a linear enum a pointer). `free(r)` calls a
 generated `tl_drop_rec_R` that frees what the fields own.
+
+## Writing through fields
+
+A record owns its arrays and nothing else can reach them, so the
+contents of an `int` or `bool` array inside a record are part of the
+record's type, like its indices. They can be changed in place, outside
+the impl block too, and the record's invariant may talk about them: a
+field name in `requires` means the array's contents.
+
+```tygin
+spec fn sorted(a: arr(int), n: int) -> bool =
+  forall i, j :: 0 <= i && i <= j && j < n ==> a[i] <= a[j]
+
+// Limits are never negative; the ranking stays sorted.
+type book(k)
+  requires k > 0 && (forall i :: 0 <= i && i < k ==> limits[i] >= 0)
+{
+  limits: arr(int, k),
+}
+
+type ranks(k) requires k > 0 && sorted(top, k) {
+  top: arr(int, k),
+}
+
+impl book {
+  fn open(k: int) -> book(k)
+    requires k > 0
+    ensures forall i :: 0 <= i && i < k ==> result.limits[i] == 0
+  = book { limits: arr_new(k, 0) }
+}
+
+impl ranks {
+  fn zeros(k: int) -> ranks(k) requires k > 0 = ranks { top: arr_new(k, 0) }
+}
+
+// '&book' may be written: the caller learns the new contents from the
+// 'ensures', where old(b.limits) is the contents on entry.
+fn set_limit(b: &book(k), i: int, v: nat)
+  requires 0 <= i && i < k
+  ensures b.limits == old(b.limits)[i := v]
+{
+  b.limits[i] = v;  // the invariant is proved again here: v >= 0
+}
+
+// Raising the last (largest) entry keeps the ranking sorted.
+fn bump_last(r: &ranks(k)) {
+  r.top[k - 1] = r.top[k - 1] + 1;
+}
+
+fn main() {
+  let b = open(3);
+  set_limit(b, 1, 250);
+  assert b.limits[1] == 250 && b.limits[0] == 0;
+  println(b.limits[1]);  // 250
+  free(b);
+  let r = zeros(2);
+  bump_last(r);
+  println(r.top[1]);  // 1
+  free(r);
+}
+```
+
+The rules:
+
+- **Where writes may happen.** `v.f[i] = x` (and `v.f.g[i] = x` for a
+  record inside a record) needs `v` to be an owned local or a `&`
+  parameter. Passing `v.f` to a function that writes its `&arr`
+  parameter, or `v` (or `v.f` holding a record) to one that writes its
+  `&T` parameter, counts as a write too. Parts bound by a borrowed `match`
+  are read-only ("a part of a borrowed value"), and so are arrays inside
+  a generic record held by a field or inside an enum payload, whose
+  contents are not tracked ("not tracked through its fields").
+- **The invariant is proved right after each write**: after the
+  statement `v.f[i] = x`, and after a call that writes `v.f`, for the
+  record `v` and every record on the path to the array (`d` and
+  `d.book` for `d.book.limits[0] = 0`). So a record satisfies its
+  invariant between any two statements; a loop that writes through a
+  field keeps it without saying so in its `invariant`, and a function
+  that writes a `&T` parameter ends with it holding. A write that breaks
+  it is reported where it happens: "writing 'b.limits' may break the
+  invariant of 'b' (book)". To change several elements in a way that
+  only holds at the end, take the record apart inside its impl block.
+- **Calls see the new contents.** A function that may write a `&T`
+  parameter (directly or through calls, found from the bodies) gives the
+  record new contents in the caller, described only by its `ensures` and
+  the invariant: facts about the old contents do not survive.
+- **No aliasing.** A call cannot get two overlapping places when it may
+  write one of them: `f(b, b.limits)`, `f(b.limits, b.limits)` and
+  `f(a, a)` are errors ("'b' and 'b.limits' overlap"). Disjoint fields,
+  `f(b.limits, b.other)`, are fine. An argument also cannot write into an
+  array that an earlier argument of the same call borrowed.
 
 ## Tuples
 

@@ -1,0 +1,9 @@
+// expect: an argument of 'peek' writes into 'a' after another argument borrowed it
+fn peek(a: &arr(int, n), k: int) -> int requires n > 0 ensures result == a[0] = a[0]
+
+fn main() {
+  let a = arr_new(1, 0);
+  let x = peek(a, { a[0] = 5; 0 });  // 'a' was borrowed before the write
+  assert x == 0;
+  free(a);
+}

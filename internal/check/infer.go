@@ -193,6 +193,8 @@ func (fs *fstate) contents(e syntax.Expr, runtime bool) bool {
 		case TyArr:
 			return runtime && t.Data != nil && (fs.ghost || fs.erased > 0)
 		}
+	case *syntax.FieldE:
+		return runtime && fs.fieldContents(e)
 	case *syntax.UpdE:
 		return true
 	case *syntax.CallE:
@@ -417,19 +419,12 @@ func rootVar(e syntax.Expr) *syntax.VarE {
 	}
 }
 
-// readOnly reports whether e is an array that may be read but not
-// written: a field of a record, or a payload bound by a borrowed
-// 'match'. Their contents are not tracked, and another borrow may see
-// the same array, so writes through them are not allowed.
-func (fs *fstate) readOnly(e syntax.Expr) bool {
-	switch e := e.(type) {
-	case *syntax.FieldE:
-		return true
-	case *syntax.VarE:
-		b := fs.lookupBinding(e.Name)
-		return b != nil && b.view
-	}
-	return false
+// readOnly reports whether the variable e may be read but not
+// written: a payload bound by a borrowed 'match' (another borrow may
+// see the same value). Fields are checked by fieldTarget.
+func (fs *fstate) readOnly(e *syntax.VarE) bool {
+	b := fs.lookupBinding(e.Name)
+	return b != nil && b.view
 }
 
 // readOnlyErr explains why the array e cannot be written.
@@ -921,7 +916,14 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 		if fs.ghost {
 			errf(s.Pos, "lemmas cannot modify arrays")
 		}
-		if fs.readOnly(s.Arr) {
+		if fs.erased > 0 {
+			errf(s.Pos, "erased code (an assert or a lemma argument) cannot write into an array: it never runs")
+		}
+		if fe, ok := s.Arr.(*syntax.FieldE); ok {
+			fs.writeField(s, fe)
+			return
+		}
+		if v, ok := s.Arr.(*syntax.VarE); ok && fs.readOnly(v) {
 			fs.borrow(s.Arr) // report a dead or unknown name first
 			throw(readOnlyErr(s.Arr, s.Pos, "cannot write into this array"))
 		}
@@ -941,8 +943,12 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 				v = vt.Idx
 			}
 			if b := fs.arrBinding(s.Arr); b != nil {
+				if cur, ok := b.ty.(TyArr); ok {
+					a = cur // the value may have written the array too
+				}
 				a.Data = static.Store(a.Data, i, v)
 				b.ty = fs.named(b.name, a, len(fs.vars))
+				fs.wrote = append(fs.wrote, b)
 			}
 		}
 	case *syntax.ExprS:

@@ -1,0 +1,680 @@
+package check
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/misha/tygin/internal/diag"
+	"github.com/misha/tygin/internal/static"
+	"github.com/misha/tygin/internal/syntax"
+)
+
+// Array contents inside records.
+//
+// A record owns its fields, and nothing else can reach an array inside
+// a record (records are linear; 'v.f' only borrows). So the contents of
+// an int/bool array field can be an index of the record, like its other
+// indices: a "slot" (RecDef.Slots), appended after the declared indices
+// and never written in types. 'p.items[i]' reads the slot, a write
+// 'p.items[i] = x' gives the record a new index, and the record's
+// invariant may mention the contents ('requires sorted(items, n)').
+//
+// Writes go through an owned record or a '&T' parameter (not through
+// parts bound by a borrowed 'match'). After each write, the invariants
+// of the record and of the records on the path to the array are proved
+// again, so every record value satisfies its invariant between
+// statements; that is what makes it sound to assume them wherever a
+// record is read, passed or havocked by a loop. A function that may
+// write a '&T' parameter has a post-state for each slot (ParamSig.PostIdx)
+// and the invariant as a postcondition; the caller gives the argument
+// the new contents. No call may receive two overlapping places (v and
+// v.f, or a twice) when it may write one of them.
+
+func (c *checker) elabTypeAs(td *syntax.TypeDecl, instance bool) *RecDef {
+	def, look := c.recShell(td, instance)
+	c.recSlots(def, nil)
+	c.recBody(def, look)
+	c.recInvLater(def)
+	return def
+}
+
+// recShell elaborates a record's indices, but not its fields or its
+// invariant, so that other types can refer to it first.
+func (c *checker) recShell(td *syntax.TypeDecl, instance bool) (*RecDef, lookupFn) {
+	if !instance {
+		c.checkTypeName(td.Pos, td.Name)
+	}
+	def := &RecDef{Decl: td}
+	names := map[string]sym{}
+	look := c.scoped(names)
+	for _, sp := range td.Params {
+		if _, dup := names[sp.Name]; dup {
+			errf(sp.Pos, "duplicate index '%s'", sp.Name)
+		}
+		sort, ed := c.staticSort(sp)
+		v := c.freshVar(sp.Name, sort)
+		def.Params = append(def.Params, v)
+		def.ParamEnums = append(def.ParamEnums, ed)
+		names[sp.Name] = sym{term: v}
+		if ed != nil {
+			markTag(v, ed)
+			def.Inv = append(def.Inv, rangeOf(ed, v))
+		}
+	}
+	def.look = look
+	return def, look
+}
+
+// recSlots gives each int/bool array inside a record a slot index: the
+// arrays of its own fields and, through fields holding records, theirs
+// ("book.limits"). Inner records get theirs first (records cannot
+// contain themselves). An array reached through a generic record or an
+// enum has no slot: its contents are fresh at every read, and it cannot
+// be written through the field.
+func (c *checker) recSlots(def *RecDef, visiting map[*RecDef]bool) {
+	if def == nil || def.Slots != nil {
+		return
+	}
+	if visiting == nil {
+		visiting = map[*RecDef]bool{}
+	}
+	visiting[def] = true
+	def.Slots = map[string]int{}
+	add := func(path string, s static.Sort) {
+		v := c.freshVar(path, s)
+		def.Slots[path] = len(def.Params)
+		def.Paths = append(def.Paths, path)
+		def.Params = append(def.Params, v)
+		def.ParamEnums = append(def.ParamEnums, nil)
+		def.Extra++
+	}
+	for _, f := range def.Decl.Fields {
+		switch t := f.Ty.(type) {
+		case *syntax.TArr:
+			switch e := t.Elem.(type) {
+			case *syntax.TInt:
+				if e.Idx == nil {
+					add(f.Name, static.SArrInt)
+				}
+			case *syntax.TBool:
+				if e.Idx == nil {
+					add(f.Name, static.SArrBool)
+				}
+			}
+		case *syntax.TNamed:
+			if len(t.TypeArgs) > 0 {
+				continue
+			}
+			inner, ok := c.recs.get(t.Name)
+			if !ok || inner == nil || visiting[inner] {
+				continue
+			}
+			c.recSlots(inner, visiting)
+			for _, q := range inner.Paths {
+				add(f.Name+"."+q, inner.Params[inner.Slots[q]].S)
+			}
+		}
+	}
+}
+
+// recBody elaborates a record's fields. A field may hold an array, a
+// linear enum or another record, which the record then owns. The
+// contents of the arrays inside are slots rather than holes.
+func (c *checker) recBody(def *RecDef, look lookupFn) {
+	td := def.Decl
+	for j := range td.Fields {
+		td.Fields[j].Ty = c.resolveType(td.Fields[j].Ty)
+	}
+	seen := map[string]bool{}
+	for _, f := range td.Fields {
+		if seen[f.Name] {
+			errf(f.Pos, "duplicate field '%s'", f.Name)
+		}
+		seen[f.Name] = true
+		fd := c.elabField(f, look, nil, "record fields")
+		// slot replaces the hole h by the slot of path, if it has one.
+		slot := func(path string, h static.Term) static.Term {
+			v, isVar := h.(*static.Var)
+			j, ok := def.Slots[path]
+			if !isVar || !ok {
+				return h
+			}
+			for k, x := range fd.Holes {
+				if x == v {
+					fd.Holes = append(fd.Holes[:k:k], fd.Holes[k+1:]...)
+					return def.Params[j]
+				}
+			}
+			return h
+		}
+		switch t := fd.Ty.(type) {
+		case TyArr:
+			if t.Data != nil {
+				t.Data = slot(f.Name, t.Data)
+				fd.Ty = t
+			}
+		case TyRec:
+			inner := c.recs.at(t.Name)
+			idx := append([]static.Term(nil), t.Idx...)
+			for _, q := range inner.Paths {
+				j := inner.Slots[q]
+				idx[j] = slot(f.Name+"."+q, idx[j])
+			}
+			fd.Ty = TyRec{t.Name, idx}
+		}
+		def.Fields = append(def.Fields, fd)
+	}
+}
+
+// recInvLater elaborates a record's invariant now, or once the spec
+// fns are known (they are elaborated after the types).
+func (c *checker) recInvLater(def *RecDef) {
+	if def == nil {
+		return
+	}
+	if c.specsReady {
+		c.recInv(def)
+		return
+	}
+	c.lateInv = append(c.lateInv, def)
+}
+
+// recInv elaborates a record's invariant. Besides the indices it may
+// name the int/bool arrays inside the record, meaning their contents.
+func (c *checker) recInv(def *RecDef) {
+	idx := make([]static.Term, len(def.Params))
+	for i, p := range def.Params {
+		idx[i] = p
+	}
+	fields := c.fieldSyms(def, idx)
+	look := func(n string) (sym, bool) {
+		if s, ok := fields[n]; ok {
+			return s, true
+		}
+		return def.look(n)
+	}
+	for _, r := range def.Decl.Requires {
+		t := conv(r, look, nil)
+		wantSort(r, t, static.SBool)
+		def.Inv = append(def.Inv, t)
+	}
+}
+
+// fieldSyms is what the fields of a record value with indices idx mean
+// in a static expression: its arrays' contents, by field, nested for
+// fields holding records (nil if it has no slots).
+func (c *checker) fieldSyms(def *RecDef, idx []static.Term) map[string]sym {
+	if len(def.Paths) == 0 {
+		return nil
+	}
+	out := map[string]sym{}
+	for _, path := range def.Paths {
+		parts := strings.Split(path, ".")
+		leaf := sym{arrData: idx[def.Slots[path]], arrLen: c.slotLen(def, idx, parts)}
+		m := out
+		for i, p := range parts {
+			if i == len(parts)-1 {
+				m[p] = leaf
+				break
+			}
+			s, ok := m[p]
+			if !ok {
+				s = sym{other: "a record", fields: map[string]sym{}}
+				m[p] = s
+			}
+			m = s.fields
+		}
+	}
+	return out
+}
+
+// slotLen is the length of the array at path inside a record with
+// indices idx, or nil if the indices do not fix it ('arr(int)').
+func (c *checker) slotLen(def *RecDef, idx []static.Term, parts []string) static.Term {
+	m := inst(def.Params, idx)
+	for i, p := range parts {
+		fd, ok := def.field(p)
+		if !ok {
+			return nil
+		}
+		holes := map[string]bool{}
+		for _, h := range fd.Holes {
+			holes[h.ID] = true
+		}
+		free := func(t static.Term) bool {
+			fv := map[string]*static.Var{}
+			static.FreeVars(t, fv)
+			for id := range fv {
+				if holes[id] {
+					return false
+				}
+			}
+			return true
+		}
+		t := substTy(fd.Ty, m)
+		if i == len(parts)-1 {
+			if a, ok := t.(TyArr); ok && free(a.Len) {
+				return a.Len
+			}
+			return nil
+		}
+		r, ok := t.(TyRec)
+		if !ok {
+			return nil
+		}
+		for _, x := range r.Idx {
+			if !free(x) {
+				return nil
+			}
+		}
+		def = c.recs.at(r.Name)
+		m = inst(def.Params, r.Idx)
+	}
+	return nil
+}
+
+// fieldPath splits a place x.f.g into its root variable and the field
+// names (nil, nil if e is not a place).
+func fieldPath(e syntax.Expr) (*syntax.VarE, []string) {
+	var parts []string
+	for {
+		switch x := e.(type) {
+		case *syntax.VarE:
+			for i, j := 0, len(parts)-1; i < j; i, j = i+1, j-1 {
+				parts[i], parts[j] = parts[j], parts[i]
+			}
+			return x, parts
+		case *syntax.FieldE:
+			parts = append(parts, x.Field)
+			e = x.X
+		default:
+			return nil, nil
+		}
+	}
+}
+
+// lookField resolves the fields path of s (a record's sym).
+func lookField(s sym, parts []string) (sym, bool) {
+	for _, p := range parts {
+		f, ok := s.fields[p]
+		if !ok {
+			return sym{}, false
+		}
+		s = f
+	}
+	return s, true
+}
+
+// convField converts a field path in a static expression: the contents
+// of an array inside a record. old says it is inside old(...).
+func convField(e syntax.Expr, look lookupFn, old bool) (sym, bool) {
+	root, parts := fieldPath(e)
+	if root == nil || len(parts) == 0 {
+		return sym{}, false
+	}
+	name := root.Name
+	if old {
+		name = "old " + name
+	}
+	s, ok := look(name)
+	if !ok || s.fields == nil {
+		return sym{}, false
+	}
+	f, ok := lookField(s, parts)
+	if !ok || f.arrData == nil {
+		throw(diag.Errorf(e.Info().Pos, "'%s' is not an int or bool array inside '%s'", describe(e), root.Name).
+			Note("in a static expression, a field path names the contents of an array field, like sorted(p.items, n)"))
+	}
+	return f, true
+}
+
+// fieldContents reports whether e is a tracked array inside a record,
+// read in erased code (where 'p.items' alone means its contents).
+func (fs *fstate) fieldContents(e *syntax.FieldE) bool {
+	if !fs.ghost && fs.erased == 0 {
+		return false
+	}
+	root, parts := fieldPath(e)
+	if root == nil {
+		return false
+	}
+	s, ok := fs.look(root.Name)
+	if !ok || s.fields == nil {
+		return false
+	}
+	f, ok := lookField(s, parts)
+	return ok && f.arrData != nil
+}
+
+// ---- writes ----
+
+// fieldTarget checks that the array or record at the place fe may be
+// changed: it must be inside an owned record or a '&' parameter, not a
+// part bound by a borrowed 'match'. It returns the root binding and the
+// path.
+func (fs *fstate) fieldTarget(fe *syntax.FieldE, what string) (*binding, []string) {
+	root, parts := fieldPath(fe)
+	if root == nil {
+		errf(fe.Pos, "%s: '%s' is not inside a variable", what, describe(fe))
+	}
+	b := fs.lookupBinding(root.Name) // checked by the caller's borrow
+	if b.view {
+		throw(diag.Errorf(fe.Pos, "%s: '%s' is inside '%s', a part of a borrowed value, which is read-only", what, describe(fe), root.Name).
+			Note("match on an owned value (or take a '&' parameter) to get a record you can change"))
+	}
+	return b, parts
+}
+
+// slotOf is the slot index of the array at path in the record bound by
+// b, or an error if its contents are not tracked there.
+func (fs *fstate) slotOf(b *binding, parts []string, e syntax.Expr, what string) int {
+	r, ok := b.ty.(TyRec)
+	if !ok {
+		errf(e.Info().Pos, "%s: '%s' is not inside a record", what, describe(e))
+	}
+	def := fs.c.recs.at(r.Name)
+	j, ok := def.Slots[strings.Join(parts, ".")]
+	if !ok {
+		throw(diag.Errorf(e.Info().Pos, "%s: the contents of '%s' are not tracked through its fields, so it is read-only", what, describe(e)).
+			Note("arrays inside a generic record or an enum payload are read-only through a field; take the value apart to change them"))
+	}
+	return j
+}
+
+// setSlots gives the record bound by b new contents for some slots.
+func (fs *fstate) setSlots(b *binding, upd map[int]static.Term) {
+	r := b.ty.(TyRec)
+	def := fs.c.recs.at(r.Name)
+	idx := append([]static.Term(nil), r.Idx...)
+	for j, t := range upd {
+		if _, isVar := t.(*static.Var); !isVar {
+			nv := fs.fresh(b.name+"."+def.Params[j].Display, t.Sort())
+			fs.assume(static.Eq(nv, t))
+			t = nv
+		}
+		idx[j] = t
+	}
+	b.ty = TyRec{r.Name, idx}
+	fs.wrote = append(fs.wrote, b)
+}
+
+// reprove proves, after a write through the place b.parts (an array, or
+// a record a callee wrote), the invariants of the record bound by b and
+// of the records on the path to the place (not the place itself: a
+// callee proves a record's invariant before it returns). before is b's
+// type just before the write. They are assumed afterwards.
+func (fs *fstate) reprove(b *binding, before TyRec, parts []string, pos diag.Pos) {
+	after := b.ty.(TyRec)
+	def := fs.c.recs.at(after.Name)
+	place := b.name + "." + strings.Join(parts, ".")
+	check := func(def *RecDef, t TyRec, of string) {
+		for i, inv := range fs.c.tyInvariants(t) {
+			fs.prove(inv, pos, fmt.Sprintf("writing '%s' may break the invariant of %s", place, of),
+				fmt.Sprintf("'type %s' requires %s", def.Decl.Name, def.Inv[i]),
+				"a record's invariant must hold again right after each write into the arrays it holds")
+			fs.assume(inv)
+		}
+	}
+	check(def, after, fmt.Sprintf("'%s' (%s)", b.name, after.Name))
+	mb, ma := def.inst(before.Idx), def.inst(after.Idx)
+	for k, p := range parts[:len(parts)-1] {
+		fd, _ := def.field(p)
+		// The record's other indices are fixed values, the same before
+		// and after the write: shared fresh names, with the facts that
+		// held before it.
+		for _, h := range fd.Holes {
+			v := fs.fresh(h.Display, h.S)
+			v.Names = h.Names
+			mb[h.ID], ma[h.ID] = v, v
+		}
+		for _, h := range fd.Hyps {
+			fs.assume(static.Subst(h, mb))
+		}
+		tb, ok1 := substTy(fd.Ty, mb).(TyRec)
+		ta, ok2 := substTy(fd.Ty, ma).(TyRec)
+		if !ok1 || !ok2 {
+			return
+		}
+		for _, h := range fs.c.tyInvariants(tb) {
+			fs.assume(h)
+		}
+		def = fs.c.recs.at(ta.Name)
+		check(def, ta, fmt.Sprintf("'%s.%s' (%s)", b.name, strings.Join(parts[:k+1], "."), ta.Name))
+		mb, ma = def.inst(tb.Idx), def.inst(ta.Idx)
+	}
+}
+
+// writeField checks 'v.f[i] = x' (the place is s.Arr).
+func (fs *fstate) writeField(s *syntax.AssignIdxS, fe *syntax.FieldE) {
+	const what = "cannot write into this array"
+	a := fs.borrow(s.Arr)
+	b, parts := fs.fieldTarget(fe, what)
+	j := -1
+	if a.Data != nil {
+		j = fs.slotOf(b, parts, fe, what)
+	}
+	i := fs.wantInt(s.Idx, fs.infer(s.Idx))
+	fs.boundsCheck(s.Idx.Info().Pos, s.Arr, i, a)
+	vt := fs.infer(s.Val)
+	if el, ok := elemOfRT(rtOf(vt)); !ok || el != a.Elem {
+		errf(s.Val.Info().Pos, "cannot store %s in an array of %s", shape(vt), elemName(a.Elem))
+	}
+	if j < 0 {
+		return // contents not tracked (str or enum elements)
+	}
+	before, ok := b.ty.(TyRec)
+	if !ok {
+		return
+	}
+	cur := before.Idx[j] // now: the value may have written the array too
+	fs.setSlots(b, map[int]static.Term{j: static.Store(cur, i, scalarIdx(vt))})
+	fs.reprove(b, before, parts, s.Pos)
+}
+
+func scalarIdx(t Ty) static.Term {
+	switch t := t.(type) {
+	case TyInt:
+		return t.Idx
+	case TyBool:
+		return t.Idx
+	}
+	return nil
+}
+
+// ---- calls ----
+
+// argPlace is an argument that names a place: a variable or a field
+// path in it.
+type argPlace struct {
+	b     *binding
+	parts []string
+	arg   syntax.Expr
+	i     int  // the parameter
+	at    int  // len(fs.wrote) when it was borrowed
+	write bool // the callee may write it
+}
+
+// writableArg checks an argument the callee may write through its
+// borrowed parameter p.
+func (fs *fstate) writableArg(arg syntax.Expr, p ParamSig, fn string) {
+	what := fmt.Sprintf("'%s' may write its parameter '%s'", fn, p.Name)
+	switch a := arg.(type) {
+	case *syntax.VarE:
+		if fs.readOnly(a) {
+			throw(readOnlyErr(a, a.Pos, what))
+		}
+	case *syntax.FieldE:
+		b, parts := fs.fieldTarget(a, what)
+		switch t := p.Ty.(type) {
+		case TyArr:
+			if t.Data != nil {
+				fs.slotOf(b, parts, a, what)
+			}
+		case TyRec:
+			inner := fs.c.recs.at(t.Name)
+			for _, q := range inner.Paths {
+				fs.slotOf(b, append(append([]string(nil), parts...), strings.Split(q, ".")...), a, what)
+			}
+		}
+	}
+}
+
+// noOverlap rejects a call that receives two overlapping places (a and
+// a, or v and v.f) when it may write one of them: through the other
+// parameter the callee would read contents it does not know changed.
+func (fs *fstate) noOverlap(e *syntax.CallE, places []argPlace) {
+	prefix := func(a, b []string) bool {
+		if len(a) > len(b) {
+			a, b = b, a
+		}
+		for i := range a {
+			if a[i] != b[i] {
+				return false
+			}
+		}
+		return true
+	}
+	for i, x := range places {
+		for _, y := range places[i+1:] {
+			if x.b != y.b || !(x.write || y.write) || !prefix(x.parts, y.parts) {
+				continue
+			}
+			w := x
+			if !w.write {
+				w = y
+			}
+			throw(diag.Errorf(y.arg.Info().Pos, "'%s' and '%s' overlap, and '%s' may write '%s'", describe(x.arg), describe(y.arg), e.Name, describe(w.arg)).
+				Note("through the other parameter it would see stale contents; pass the two in separate calls"))
+		}
+	}
+}
+
+// writtenArgs gives the places a callee may write their contents after
+// the call: fresh values for the callee's post-states (m maps each
+// post-state to its value, for the 'ensures'). It returns what must be
+// re-proved once the 'ensures' are assumed.
+func (fs *fstate) writtenArgs(e *syntax.CallE, callee *Sig, m map[string]static.Term) func() {
+	type redo struct {
+		b     *binding
+		parts []string
+		pos   diag.Pos
+	}
+	var todo []redo
+	// What each record was before the call: one call may write several
+	// places in it, and only the state before all of them is real.
+	before := map[*binding]TyRec{}
+	keep := func(b *binding) {
+		if _, ok := before[b]; !ok {
+			before[b], _ = b.ty.(TyRec)
+		}
+	}
+	for i, p := range callee.Params {
+		arg := e.Args[i]
+		root, parts := fieldPath(arg)
+		var b *binding
+		if root != nil {
+			b = fs.lookupBinding(root.Name)
+		}
+		if p.Post != nil {
+			nv := fs.fresh(describe(arg), p.Post.S)
+			m[p.Post.ID] = nv
+			if b == nil {
+				continue
+			}
+			if a, ok := b.ty.(TyArr); ok && len(parts) == 0 {
+				a.Data = nv
+				b.ty = a
+				fs.wrote = append(fs.wrote, b)
+			} else if r, ok := b.ty.(TyRec); ok && len(parts) > 0 {
+				j, ok := fs.c.recs.at(r.Name).Slots[strings.Join(parts, ".")]
+				if ok {
+					keep(b)
+					fs.setSlots(b, map[int]static.Term{j: nv})
+					todo = append(todo, redo{b, parts, arg.Info().Pos})
+				}
+			}
+		}
+		if p.PostIdx != nil {
+			r, _ := p.Ty.(TyRec)
+			inner := fs.c.recs.at(r.Name)
+			upd := map[int]static.Term{}
+			var rt TyRec
+			var rdef *RecDef
+			if b != nil {
+				rt, _ = b.ty.(TyRec)
+				if rt.Name != "" {
+					rdef = fs.c.recs.at(rt.Name)
+				}
+			}
+			for _, q := range inner.Paths {
+				pv := p.PostIdx[inner.Slots[q]]
+				nv := fs.fresh(describe(arg)+"."+q, pv.S)
+				m[pv.ID] = nv
+				if rdef == nil {
+					continue
+				}
+				path := q
+				if len(parts) > 0 {
+					path = strings.Join(parts, ".") + "." + q
+				}
+				if j, ok := rdef.Slots[path]; ok {
+					upd[j] = nv
+				}
+			}
+			if len(upd) > 0 {
+				keep(b)
+				fs.setSlots(b, upd)
+				if len(parts) > 0 {
+					todo = append(todo, redo{b, parts, arg.Info().Pos})
+				}
+			}
+		}
+	}
+	return func() {
+		for _, r := range todo {
+			fs.reprove(r.b, before[r.b], r.parts, r.pos)
+		}
+	}
+}
+
+// recPost adds, for a function that may write the record it borrows as
+// p, a post-state for each slot and the invariant of the record it
+// leaves as a postcondition (added by elabSig).
+func (c *checker) recPost(ps *ParamSig, r TyRec) {
+	def := c.recs.at(r.Name)
+	if len(def.Paths) == 0 {
+		return
+	}
+	ps.PostIdx = make([]*static.Var, len(r.Idx))
+	for _, q := range def.Paths {
+		j := def.Slots[q]
+		ps.PostIdx[j] = c.freshVar(ps.Name+"."+q, r.Idx[j].Sort())
+		if v, ok := r.Idx[j].(*static.Var); ok {
+			v.Display = "old(" + ps.Name + "." + q + ")"
+		}
+	}
+}
+
+// postRec is the type of a borrowed record parameter after the call.
+func postRec(ps ParamSig) TyRec {
+	r := ps.Ty.(TyRec)
+	idx := append([]static.Term(nil), r.Idx...)
+	for j, v := range ps.PostIdx {
+		if v != nil {
+			idx[j] = v
+		}
+	}
+	return TyRec{r.Name, idx}
+}
+
+// hasContents reports whether writes may change a value of type t in
+// place: an int/bool array, or a record holding one.
+func (fs *fstate) hasContents(t Ty) bool {
+	switch t := t.(type) {
+	case TyArr:
+		return t.Data != nil
+	case TyRec:
+		return len(fs.c.recs.at(t.Name).Paths) > 0
+	}
+	return false
+}

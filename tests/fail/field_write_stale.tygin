@@ -1,0 +1,17 @@
+// expect: assertion may not hold
+type bag(n) requires n > 0 { items: arr(int, n) }
+
+impl bag {
+  fn new_bag(items: arr(int, n)) -> bag(n) requires n > 0 = bag { items: items }
+}
+
+// May write b: its contents after the call are new.
+fn bump(b: &bag(n)) { b.items[0] = b.items[0] + 1; }
+
+fn main() {
+  let b = new_bag(arr_new(3, 1));
+  let x = b.items[0];
+  bump(b);
+  assert b.items[0] == x;  // stale: bump changed it
+  free(b);
+}

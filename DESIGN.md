@@ -106,10 +106,19 @@ structs passed by value, and tuples to generated structs.
 Fields may own linear values: arrays (whose length can be one of the
 record's indices, `items: arr(int, n)`), linear enums and other records.
 Construction moves them in and destructuring moves them out. A field
-read `v.f` is a borrow, never a move, and is read-only: array contents
-are not tracked through a field (each read is fresh), so a write through
-it, or through another borrow of the same array, could not be reflected
-soundly. `free(r)` drops a record with everything it holds, through a
+read `v.f` is a borrow, never a move. Because nothing but the record can
+reach an array inside it, the array's contents are one more index of the
+record (a hidden "slot", nested for records inside records): `v.f[i]`
+reads it, `v.f[i] = x` (through an owned record or a `&` parameter)
+rebinds it, invariants may mention it, and a function that may write a
+`&T` parameter has post-state slots, like `&arr` parameters. Soundness
+rests on three rules: the invariant of the record and of every record on
+the path is proved right after each write (so it holds between all
+statements, and can be assumed by reads, calls and loops); a call never
+gets two overlapping places when it may write one (`f(v, v.f)`,
+`f(a, a)`); and parts reached through a borrowed `match`, a generic
+record field or an enum payload (whose contents are fresh per read) stay
+read-only. `free(r)` drops a record with everything it holds, through a
 generated `tl_drop_rec_R`.
 
 ## Sum types (milestone 3)
@@ -203,8 +212,12 @@ and assignments pass down (`fs.want`).
    and records are elaborated as one group, so types may be mutually
    recursive (`tree`/`forest`); every enum on a cycle of types is linear,
    and payloads and fields may hold arrays, records and linear enums
-   (`apps/portfolio.tygin`). Next: writes through fields, and contents of
-   arrays inside records.
+   (`apps/portfolio.tygin`). Writes through fields are done too: the
+   contents of int/bool arrays inside records are hidden record indices,
+   so `p.items[i] = x` works in place, invariants may state contents
+   (`requires sorted(items, n)`, `examples/records_mut.tygin`) and are
+   re-proved after each write, and calls reject overlapping places.
+   Next: tracking contents through enum payloads and generic records.
 3. **`while` loops with invariants**: done. `var` locals are tracked in SSA
    style, the loop head havocs the assigned vars and assumes the invariant,
    and `decreases` proves termination. `break` and `continue` are done

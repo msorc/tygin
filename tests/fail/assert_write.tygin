@@ -1,0 +1,13 @@
+// expect: erased code (an assert or a lemma argument) cannot write into an array
+type bag(n) requires n > 0 { items: arr(int, n) }
+
+impl bag {
+  fn new_bag(items: arr(int, n)) -> bag(n) requires n > 0 = bag { items: items }
+}
+
+fn main() {
+  let b = new_bag(arr_new(2, 0));
+  assert { b.items[0] = 1; true };  // asserts are erased: this never runs
+  assert b.items[0] == 1;
+  free(b);
+}

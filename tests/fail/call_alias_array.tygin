@@ -1,0 +1,13 @@
+// expect: 'a' and 'a' overlap, and 'first_after' may write 'a'
+// Passing one array twice to a function that writes one of them would
+// let it read stale contents through the other.
+fn first_after(x: &arr(int, n), y: &arr(int, n)) -> int requires n > 0 ensures result == old(y)[0] {
+  x[0] = 1;
+  y[0]
+}
+
+fn main() {
+  let a = arr_new(2, 0);
+  println(first_after(a, a));
+  free(a);
+}

@@ -29,6 +29,10 @@ type sym struct {
 	// idx maps the declared index names of an indexed enum value to
 	// their terms: 'cur.n' for a 'cur: list(n)'.
 	idx map[string]static.Term
+	// fields maps the fields of a record value that hold int/bool arrays
+	// (or records with such arrays) to what they mean: 'p.items' is the
+	// contents of the array, 'b.book.limits' a nested one (see recSlots).
+	fields map[string]sym
 }
 
 type lookupFn func(name string) (sym, bool)
@@ -124,6 +128,10 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 	case *syntax.QuantE:
 		return quant(e, look, implicit)
 	case *syntax.FieldE:
+		// p.items: the contents of an array inside a record.
+		if f, ok := convField(e, look, false); ok {
+			return f.arrData
+		}
 		// v.n: the index n of an enum value, e.g. the length of a list
 		// var in a loop invariant.
 		if v, ok := e.X.(*syntax.VarE); ok {
@@ -165,6 +173,9 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 					return s.arrData
 				}
 			}
+			if f, ok := convField(e.Args[0], look, true); ok {
+				return f.arrData // old(p.items), for a borrowed record p
+			}
 			errf(e.Pos, "old(...) is only allowed in 'ensures', on a borrowed array parameter")
 		}
 		if e.Name == "len" && len(e.Args) == 1 {
@@ -175,6 +186,9 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 				if s, ok := look(v.Name); ok && s.chanLeft != nil {
 					return s.chanLeft // the messages a counted endpoint has left
 				}
+			}
+			if f, ok := convField(e.Args[0], look, false); ok && f.arrLen != nil {
+				return f.arrLen
 			}
 			errf(e.Pos, "len(...) in a static expression needs an array or a counted channel endpoint")
 		}
@@ -425,7 +439,7 @@ func (c *checker) elabSig(d *syntax.FnDecl, index int) *Sig {
 				if d.Kind != syntax.KFn {
 					errf(t.Pos, "lemmas and axioms take only int, bool and enum parameters")
 				}
-				names[p.Name] = sym{other: "a " + t.Name}
+				names[p.Name] = sym{other: "a " + t.Name, fields: c.fieldSyms(c.recs.at(nt.Name), nt.Idx)}
 			case TyEnum:
 				if nt.Lin && d.Kind != syntax.KFn {
 					errf(t.Pos, "lemmas and axioms cannot take the linear enum '%s'; state facts about its indices instead", nt.Name)
@@ -456,6 +470,9 @@ func (c *checker) elabSig(d *syntax.FnDecl, index int) *Sig {
 			if v, ok := a.Data.(*static.Var); ok {
 				v.Display = "old(" + p.Name + ")" // so messages tell it from the final contents
 			}
+		}
+		if r, ok := et.(TyRec); ok && borrow && c.writes(d, len(s.Params)) {
+			c.recPost(&ps, r)
 		}
 		s.Params = append(s.Params, ps)
 	}
@@ -516,6 +533,17 @@ func (c *checker) elabSig(d *syntax.FnDecl, index int) *Sig {
 			names["old "+p.Name] = sym{arrData: a.Data}
 			if p.Post != nil {
 				names[p.Name] = sym{arrLen: a.Len, arrData: p.Post}
+			}
+		}
+		// The same for the arrays inside a borrowed record, which the
+		// function leaves satisfying the record's invariant.
+		if r, ok := p.Ty.(TyRec); ok && p.Borrow {
+			def := c.recs.at(r.Name)
+			names["old "+p.Name] = sym{other: "a " + r.Name, fields: c.fieldSyms(def, r.Idx)}
+			if p.PostIdx != nil {
+				post := postRec(p)
+				names[p.Name] = sym{other: "a " + r.Name, fields: c.fieldSyms(def, post.Idx)}
+				s.Ens = append(s.Ens, c.tyInvariants(post)...)
 			}
 		}
 	}
@@ -594,11 +622,14 @@ func (c *checker) retComp(s *Sig, d *syntax.FnDecl, name string, single bool, rt
 	case *syntax.TNamed:
 		nt := c.namedType(t, look, existential, func(_ string, sort static.Sort) *static.Var { return addExist(sort) })
 		s.Ens = append(s.Ens, c.tyInvariants(nt)...)
-		if et, ok := nt.(TyEnum); ok {
-			bind(c.enumSym(et))
-		} else if ch, ok := nt.(TyChan); ok {
-			bind(sym{other: "a channel endpoint", chanLeft: ch.Count})
-		} else {
+		switch nt := nt.(type) {
+		case TyEnum:
+			bind(c.enumSym(nt))
+		case TyChan:
+			bind(sym{other: "a channel endpoint", chanLeft: nt.Count})
+		case TyRec:
+			bind(sym{other: "a " + t.Name, fields: c.fieldSyms(c.recs.at(nt.Name), nt.Idx)})
+		default:
 			bind(sym{other: "a " + t.Name})
 		}
 		return nt
@@ -612,58 +643,4 @@ func (c *checker) retComp(s *Sig, d *syntax.FnDecl, name string, single bool, rt
 		errf(t.Pos, "functions cannot return borrowed values; return the owned value instead")
 	}
 	return nil
-}
-
-func (c *checker) elabTypeAs(td *syntax.TypeDecl, instance bool) *RecDef {
-	def, look := c.recShell(td, instance)
-	c.recBody(def, look)
-	return def
-}
-
-// recShell elaborates a record's indices and invariant, but not its
-// fields, so that other types can refer to it first.
-func (c *checker) recShell(td *syntax.TypeDecl, instance bool) (*RecDef, lookupFn) {
-	if !instance {
-		c.checkTypeName(td.Pos, td.Name)
-	}
-	def := &RecDef{Decl: td}
-	names := map[string]sym{}
-	look := c.scoped(names)
-	for _, sp := range td.Params {
-		if _, dup := names[sp.Name]; dup {
-			errf(sp.Pos, "duplicate index '%s'", sp.Name)
-		}
-		sort, ed := c.staticSort(sp)
-		v := c.freshVar(sp.Name, sort)
-		def.Params = append(def.Params, v)
-		def.ParamEnums = append(def.ParamEnums, ed)
-		names[sp.Name] = sym{term: v}
-		if ed != nil {
-			markTag(v, ed)
-			def.Inv = append(def.Inv, rangeOf(ed, v))
-		}
-	}
-	for _, r := range td.Requires {
-		t := conv(r, look, nil)
-		wantSort(r, t, static.SBool)
-		def.Inv = append(def.Inv, t)
-	}
-	return def, look
-}
-
-// recBody elaborates a record's fields. A field may hold an array, a
-// linear enum or another record, which the record then owns.
-func (c *checker) recBody(def *RecDef, look lookupFn) {
-	td := def.Decl
-	for j := range td.Fields {
-		td.Fields[j].Ty = c.resolveType(td.Fields[j].Ty)
-	}
-	seen := map[string]bool{}
-	for _, f := range td.Fields {
-		if seen[f.Name] {
-			errf(f.Pos, "duplicate field '%s'", f.Name)
-		}
-		seen[f.Name] = true
-		def.Fields = append(def.Fields, c.elabField(f, look, nil, "record fields"))
-	}
 }

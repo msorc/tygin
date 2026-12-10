@@ -1,0 +1,19 @@
+// expect: 'b' and 'b.items' overlap, and 'zero' may write 'b.items'
+type bag(n) requires n > 0 { items: arr(int, n) }
+
+impl bag {
+  fn new_bag(items: arr(int, n)) -> bag(n) requires n > 0 = bag { items: items }
+}
+
+// Through 'b' the callee would still see the old contents of 'a'.
+fn zero(b: &bag(n), a: &arr(int, n)) -> int requires n > 0 ensures result == b.items[0] {
+  let x = b.items[0];
+  a[0] = 0;
+  x
+}
+
+fn main() {
+  let b = new_bag(arr_new(3, 1));
+  println(zero(b, b.items));
+  free(b);
+}

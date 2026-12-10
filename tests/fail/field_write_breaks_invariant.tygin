@@ -1,0 +1,20 @@
+// expect: writing 'b.limits' may break the invariant of 'b' (book)
+type book(k) requires k > 0 && (forall i :: 0 <= i && i < k ==> limits[i] >= 0) {
+  limits: arr(int, k),
+}
+
+impl book {
+  fn open(k: int) -> book(k) requires k > 0 = book { limits: arr_new(k, 0) }
+}
+
+// A negative limit is not allowed: the write is checked against the
+// invariant right away.
+fn set_limit(b: &book(k), month: int, v: int) requires 0 <= month && month < k {
+  b.limits[month] = v;
+}
+
+fn main() {
+  let b = open(3);
+  set_limit(b, 0, 5);
+  free(b);
+}

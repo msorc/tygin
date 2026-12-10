@@ -37,8 +37,12 @@ type checker struct {
 	writeSets map[string][]bool
 	// groups maps a declaration index (Sig.Index) to its recursive group
 	// (scc.go); computed before bodies are checked, read-only afterwards.
-	groups  map[int]*recGroup
-	counter atomic.Int64
+	groups map[int]*recGroup
+	// specsReady is set once spec fns are elaborated; record invariants
+	// (which may use them) elaborated before that wait in lateInv.
+	specsReady bool
+	lateInv    []*RecDef
+	counter    atomic.Int64
 	// mu guards sigs, insts and pending once bodies are checked in parallel.
 	mu sync.RWMutex
 	// info, when set, records the types of locals for tools (info.go).
@@ -159,6 +163,14 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 			c.specs[d.Name] = c.elabSpec(d)
 		})
 	}
+	if len(errs) > 0 {
+		return errs
+	}
+	c.specsReady = true
+	for _, def := range c.lateInv {
+		guard(func() { c.recInv(def) })
+	}
+	c.lateInv = nil
 	if len(errs) > 0 {
 		return errs
 	}
@@ -293,8 +305,9 @@ type fstate struct {
 	scope    *scope
 	ghost    bool
 	consumed map[*binding]diag.Pos
-	assigns  int // counts assignments to 'var's, to spot them where they are not allowed
-	erased   int // > 0 inside code that is erased (asserts, lemma arguments)
+	assigns  int        // counts assignments to 'var's, to spot them where they are not allowed
+	wrote    []*binding // the values whose array contents were written, in order (directly, through fields or by calls)
+	erased   int        // > 0 inside code that is erased (asserts, lemma arguments)
 	// loop is the innermost loop being checked (nil outside loops).
 	loop *loopCtx
 	// dead is set after a 'break' or 'continue': the rest of the path
@@ -427,6 +440,8 @@ func (fs *fstate) look(name string) (sym, bool) {
 				return sym{chanLeft: t.Count}, true
 			}
 			return sym{other: tyString(b.ty)}, true
+		case TyRec:
+			return sym{other: tyString(t), fields: fs.c.fieldSyms(fs.c.recs.at(t.Name), t.Idx)}, true
 		case TyErr:
 			// Its 'let' failed. (An int: where a bool is wanted, the error
 			// that follows is dropped as a consequence.)
@@ -443,6 +458,9 @@ func (fs *fstate) look(name string) (sym, bool) {
 		for _, ps := range fs.sig.Params {
 			if a, isArr := ps.Ty.(TyArr); isArr && ps.Name == p && ps.Borrow && a.Data != nil {
 				return sym{arrData: a.Data}, true // the contents on entry
+			}
+			if r, isRec := ps.Ty.(TyRec); isRec && ps.Name == p && ps.Borrow {
+				return sym{other: "a " + r.Name, fields: fs.c.fieldSyms(fs.c.recs.at(r.Name), r.Idx)}, true
 			}
 		}
 		return sym{}, false
@@ -576,6 +594,13 @@ func (c *checker) checkDecl(sig *Sig) (errs []*diag.Error) {
 	for i, p := range sig.Params {
 		if a, ok := params[i].ty.(TyArr); ok && p.Post != nil {
 			fs.assume(static.Eq(p.Post, a.Data))
+		}
+		if r, ok := params[i].ty.(TyRec); ok && p.PostIdx != nil {
+			for j, v := range p.PostIdx {
+				if v != nil {
+					fs.assume(static.Eq(v, r.Idx[j]))
+				}
+			}
 		}
 	}
 	if !hasErr(body) {

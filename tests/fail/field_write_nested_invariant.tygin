@@ -1,0 +1,20 @@
+// expect: writing 'd.book.limits' may break the invariant of 'd' (desk)
+type book(k) requires k > 0 { limits: arr(int, k) }
+
+impl book {
+  fn open(k: int) -> book(k) requires k > 0 ensures result.limits[0] == 0 =
+    book { limits: arr_new(k, 0) }
+}
+
+// The outer record's invariant talks about the inner record's array.
+type desk(k) requires book.limits[0] >= 0 { book: book(k) }
+
+impl desk {
+  fn new_desk(b: book(k)) -> desk(k) requires b.limits[0] >= 0 = desk { book: b }
+}
+
+fn main() {
+  let d = new_desk(open(2));
+  d.book.limits[0] = -1;
+  free(d);
+}

@@ -66,6 +66,16 @@ impl portfolio {
   }
 }
 
+// A write through a field changes one limit in place, outside the impl
+// block too; the array's contents are part of p's type, so the caller
+// learns the new limit (and p's invariant is proved again).
+fn cap_month(p: &portfolio(n, k), month: int, limit: int)
+  requires 0 <= month && month < k
+  ensures p.limits[month] == limit
+{
+  p.limits[month] = limit;
+}
+
 // Reading a field borrows it: p.limits[i] is bounds-checked against k,
 // the record's index, and the loop runs to k at runtime (len of the field).
 fn months_over(p: &portfolio(n, k), risk: int) -> (c: int)
@@ -154,6 +164,8 @@ fn main() {
   println(months_over(p, 70));   // 3
   println(approved(p));          // false: 90 > 60
   let p = raise(p, 40);
+  cap_month(p, 0, 80);
+  println(p.limits[0]);  // 80
   println(approved(p));  // true: 90 <= 100
   let b = new_branch("Oslo", p);
   println(branch_ok(b));  // true

@@ -139,14 +139,17 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 	}
 	borrowed := map[*binding]bool{}
 	before := copyConsumed(fs.consumed)
+	var places []argPlace // the borrowed arguments
 	argTy := func(i int, borrow bool, want string) Ty {
 		arg := e.Args[i]
 		if !borrow {
 			return fs.inferWant(arg, want)
 		}
 		t := fs.borrowAny(arg)
-		if v := rootVar(arg); v != nil {
-			borrowed[fs.lookupBinding(v.Name)] = true
+		if v, parts := fieldPath(arg); v != nil {
+			b := fs.lookupBinding(v.Name)
+			borrowed[b] = true
+			places = append(places, argPlace{b: b, parts: parts, arg: arg, i: i, at: len(fs.wrote)})
 		}
 		return t
 	}
@@ -235,11 +238,25 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 			tys[i] = argTy(i, p.Borrow, wantOf(p.Ty))
 		}
 	}
-	for i, p := range callee.Params {
-		if _, isArr := p.Ty.(TyArr); isArr && p.Borrow && fs.c.writes(cd, i) && fs.readOnly(e.Args[i]) {
-			throw(readOnlyErr(e.Args[i], e.Args[i].Info().Pos, fmt.Sprintf("'%s' may write its parameter '%s'", e.Name, p.Name)))
+	for _, pl := range places {
+		for _, w := range fs.wrote[pl.at:] {
+			if w == pl.b {
+				throw(diag.Errorf(e.Pos, "an argument of '%s' writes into '%s' after another argument borrowed it", e.Name, pl.b.name).
+					Note("the borrowed argument would hold stale contents; compute the value with 'let' before the call"))
+			}
 		}
 	}
+	for k, pl := range places {
+		p := callee.Params[pl.i]
+		switch p.Ty.(type) {
+		case TyArr, TyRec:
+			if fs.c.writes(cd, pl.i) {
+				places[k].write = true
+				fs.writableArg(pl.arg, p, e.Name)
+			}
+		}
+	}
+	fs.noOverlap(e, places)
 	for i, p := range callee.Params {
 		pos := e.Args[i].Info().Pos
 		got := tys[i]
@@ -352,21 +369,13 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 		nv.Names = v.Names
 		m[v.ID] = nv
 	}
-	// A borrowed array the callee may write holds new contents.
-	for i, p := range callee.Params {
-		if p.Post == nil {
-			continue
-		}
-		nv := fs.fresh(exprName(e.Args[i]), p.Post.S)
-		m[p.Post.ID] = nv
-		if b := fs.arrBinding(e.Args[i]); b != nil {
-			a := b.ty.(TyArr)
-			a.Data = nv
-			b.ty = a
-		}
-	}
+	// A borrowed array (or record) the callee may write holds new
+	// contents; the records holding it must still satisfy their
+	// invariants.
+	reprove := fs.writtenArgs(e, callee, m)
 	for _, en := range callee.Ens {
 		fs.assume(static.Subst(en, m))
 	}
+	reprove()
 	return substTy(callee.RetTy, m)
 }

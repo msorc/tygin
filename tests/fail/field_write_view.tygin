@@ -1,0 +1,22 @@
+// expect: 'b.items' is inside 'b', a part of a borrowed value, which is read-only
+type bag(n) requires n > 0 { items: arr(int, n) }
+
+impl bag {
+  fn new_bag(items: arr(int, n)) -> bag(n) requires n > 0 = bag { items: items }
+}
+
+enum shelf { Empty, Holds(b: bag(2), rest: shelf) }
+
+// A borrowed match binds b as a read-only part of the caller's shelf.
+fn clear(s: &shelf) {
+  match s {
+    Empty => (),
+    Holds(b, _) => { b.items[0] = 0; }
+  }
+}
+
+fn main() {
+  let s = Holds(new_bag(arr_new(2, 5)), Empty);
+  clear(s);
+  free(s);
+}

@@ -79,6 +79,9 @@ func (fs *fstate) assign(s *syntax.AssignS) {
 	if b == nil {
 		errf(s.Pos, "unknown variable '%s'", s.Name)
 	}
+	if fs.erased > 0 {
+		errf(s.Pos, "erased code (an assert or a lemma argument) cannot assign to '%s': it never runs", s.Name)
+	}
 	if !b.mutable {
 		throw(diag.Errorf(s.Pos, "'%s' cannot be assigned: it was bound with 'let'", s.Name).
 			Note("declare it with 'var %s = ...' to make it mutable", s.Name))
@@ -138,10 +141,9 @@ func (fs *fstate) mutables() []*binding {
 			continue // shadowed
 		}
 		seen[s.name] = true
-		a, isArr := s.b.ty.(TyArr)
 		ch, isChan := s.b.ty.(TyChan)
-		if s.b.mutable || (isArr && a.Data != nil) || (isChan && ch.Count != nil) {
-			out = append(out, s.b) // arrays: their contents change by writes; counted endpoints: their counts
+		if s.b.mutable || fs.hasContents(s.b.ty) || (isChan && ch.Count != nil) {
+			out = append(out, s.b) // arrays and records: their contents change by writes; counted endpoints: their counts
 		}
 	}
 	return out
@@ -158,7 +160,7 @@ func (c *checker) assignedIn(e syntax.Expr, out map[string]bool) {
 				case *syntax.AssignS:
 					out[s.Name] = true
 				case *syntax.AssignIdxS:
-					if v, ok := s.Arr.(*syntax.VarE); ok {
+					if v := rootVar(s.Arr); v != nil {
 						out[v.Name] = true
 					}
 				}
@@ -169,7 +171,7 @@ func (c *checker) assignedIn(e syntax.Expr, out map[string]bool) {
 			}
 			w := c.writeSets[baseName(x.Name)]
 			for j, a := range x.Args {
-				if v, ok := a.(*syntax.VarE); ok && j < len(w) && w[j] {
+				if v := rootVar(a); v != nil && j < len(w) && w[j] {
 					out[v.Name] = true
 				}
 			}
@@ -192,10 +194,10 @@ func (c *checker) writes(d *syntax.FnDecl, i int) bool {
 	return i < len(w) && w[i]
 }
 
-// computeWrites finds, for every function, which borrowed array
-// parameters it may write: directly (a[i] = v) or by passing them to a
-// function that may write them. It iterates to a fixed point, so
-// recursion is handled.
+// computeWrites finds, for every function, which borrowed array or
+// record parameters it may write: directly (a[i] = v, p.items[i] = v)
+// or by passing them (or a field of them) to a function that may write
+// them. It iterates to a fixed point, so recursion is handled.
 func computeWrites(decls []*syntax.FnDecl) map[string][]bool {
 	out := map[string][]bool{}
 	for _, d := range decls {
@@ -206,8 +208,11 @@ func computeWrites(decls []*syntax.FnDecl) map[string][]bool {
 		if !ok {
 			return false
 		}
-		_, ok = r.Inner.(*syntax.TArr)
-		return ok
+		switch r.Inner.(type) {
+		case *syntax.TArr, *syntax.TNamed:
+			return true
+		}
+		return false
 	}
 	for changed := true; changed; {
 		changed = false
@@ -232,7 +237,7 @@ func computeWrites(decls []*syntax.FnDecl) map[string][]bool {
 				case *syntax.BlockE:
 					for _, s := range x.Stmts {
 						if a, ok := s.(*syntax.AssignIdxS); ok {
-							if v, ok := a.Arr.(*syntax.VarE); ok {
+							if v := rootVar(a.Arr); v != nil {
 								mark(v.Name)
 							}
 						}
@@ -240,7 +245,7 @@ func computeWrites(decls []*syntax.FnDecl) map[string][]bool {
 				case *syntax.CallE:
 					w := out[x.Name]
 					for j, a := range x.Args {
-						if v, ok := a.(*syntax.VarE); ok && j < len(w) && w[j] {
+						if v := rootVar(a); v != nil && j < len(w) && w[j] {
 							mark(v.Name)
 						}
 					}
@@ -276,6 +281,22 @@ func (fs *fstate) havoc(b *binding, reassigned bool) {
 			fs.assume(h)
 		}
 		b.ty = t
+		return
+	}
+	if r, ok := b.ty.(TyRec); ok {
+		// Only the contents of its arrays change; the record satisfies
+		// its invariant after every write (see slots.go).
+		def := fs.c.recs.at(r.Name)
+		idx := append([]static.Term(nil), r.Idx...)
+		for _, q := range def.Paths {
+			j := def.Slots[q]
+			idx[j] = fs.fresh(b.name+"."+q, idx[j].Sort())
+		}
+		r.Idx = idx
+		for _, h := range fs.c.tyInvariants(r) {
+			fs.assume(h)
+		}
+		b.ty = r
 		return
 	}
 	if a, ok := b.ty.(TyArr); ok {
@@ -431,13 +452,16 @@ func (fs *fstate) while(s *syntax.WhileS) {
 		fs.assume(conv(inv))
 	}
 	start := copyConsumed(fs.consumed)
-	assigns := fs.assigns
+	assigns, wrote := fs.assigns, len(fs.wrote)
 	c := fs.wantBool(s.Cond, fs.infer(s.Cond))
 	if len(fs.consumed) != len(start) {
 		errf(s.Cond.Info().Pos, "a loop condition runs many times, so it cannot use up a linear value")
 	}
 	if fs.assigns != assigns {
 		errf(s.Cond.Info().Pos, "a loop condition cannot assign to a 'var'")
+	}
+	if len(fs.wrote) != wrote {
+		errf(s.Cond.Info().Pos, "a loop condition cannot write into an array")
 	}
 	// 3. One arbitrary iteration preserves the invariant and makes
 	// progress, on every path that goes on to the next iteration.

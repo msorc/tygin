@@ -51,7 +51,7 @@ whole programs.
 | `internal/format` | `tygin fmt`: prints the AST back as canonical source, keeping comments. Must stay idempotent and AST-preserving (tested on every repository file) |
 | `internal/lsp` | `tygin lsp`: hand-written JSON-RPC/LSP over stdio; incremental sync (UTF-16 ranges); debounced, serialized checks; diagnostics, formatting, hover (inferred types of locals from `check.Info`, else declarations), definition, completion (`complete.go`) |
 | `internal/static` | static terms (`Var`, `IntC`, `BoolC`, `App`), light simplifying constructors, `Subst`; `smt.go` keeps a pool of `z3 -in` processes (each query in push/pop; idle processes are reused most-recent-first, at most one per CPU; a `sat` answer is re-asked after `(reset)` so models do not depend on scheduling), renames query vars canonically, and caches results in memory and on disk (`TYGIN_CACHE`, `off` to disable), with model parsing for counterexamples |
-| `internal/check` | `sig.go` elaborates signatures and record types; `group.go` elaborates all enums and records as one group (shells, indices, linearity, then fields) so they may refer to each other; `check.go` holds per-function state, `prove`, return matching and leak errors; `infer.go` handles expressions and statements, linearity, records and fields; `recover.go` holds error recovery (`recovering`, `TyErr`, poison, lenient); `enum.go` handles enums, field templates, constructors, `match`, and the n-way branch join shared with `if`; `generic.go` handles type-argument inference and instantiation; `passthru.go` infers which inputs a generic function's results are (indices through `T`); `gentype.go` handles generic enums/records and the locked type tables; `call.go` handles calls, built-ins, index unification and termination; `scc.go` builds the recursive groups (SCCs of the call graph) and checks measures across them; `chan.go` handles `spawn` and channels; `info.go` is the opt-in position table for tools (`CheckWithInfo`); `pos.go` formats cross-file line references in notes |
+| `internal/check` | `sig.go` elaborates signatures; `slots.go` elaborates record types and handles array contents inside records (slots, writes through fields, aliasing at calls); `group.go` elaborates all enums and records as one group (shells, indices, linearity, then fields) so they may refer to each other; `check.go` holds per-function state, `prove`, return matching and leak errors; `infer.go` handles expressions and statements, linearity, records and fields; `recover.go` holds error recovery (`recovering`, `TyErr`, poison, lenient); `enum.go` handles enums, field templates, constructors, `match`, and the n-way branch join shared with `if`; `generic.go` handles type-argument inference and instantiation; `passthru.go` infers which inputs a generic function's results are (indices through `T`); `gentype.go` handles generic enums/records and the locked type tables; `call.go` handles calls, built-ins, index unification and termination; `scc.go` builds the recursive groups (SCCs of the call graph) and checks measures across them; `chan.go` handles `spawn` and channels; `info.go` is the opt-in position table for tools (`CheckWithInfo`); `pos.go` formats cross-file line references in notes |
 | `internal/cgen` | emits GNU C11 (statement expressions `({ ... })`); erases lemmas, asserts and indices; `runtime.go` is the green-thread runtime (C), included only when a program spawns or uses channels; `stack.go` runs main on a large stack |
 | `internal/diag` | Rust-style diagnostics with source caret and notes. `Pos.File` is "" in the root file and the path in imported files |
 | `examples/`, `apps/` | programs that must verify and run; library files that are imported live in `apps/lib/` (not run on their own) |
@@ -126,11 +126,12 @@ whole programs.
   `match` move them out, and each is leak-checked. `v.f.g` is a *place*
   (`fieldPlace`): it borrows without moving, so a linear field works where
   a borrow does (`&` args, `len`, `a[i]` reads, `match`, which then binds
-  borrowed parts), and by value it is "cannot move the field". Fields and
-  parts bound by a borrowed `match` (`binding.view`) are read-only
-  (`readOnly`: no `x[i] = v`, no passing to a `&arr` param that
-  `c.writes`). An array field's contents are a hole (fresh per read), and
-  its length is `>= 0` at each read. A borrowed `match` on a field rejects
+  borrowed parts), and by value it is "cannot move the field". Parts
+  bound by a borrowed `match` (`binding.view`) are read-only
+  (`readOnly`/`fieldTarget`: no `x[i] = v`, no passing to a `&` param
+  that `c.writes`). An int/bool array field's contents are a slot of the
+  record (see "Contents through records"; in payloads they are still a
+  hole, fresh per read), and its length is `>= 0` at each read. A borrowed `match` on a field rejects
   using up the field's root variable in the arms. `recoverStatic` finds
   lengths in record fields too (`VarE.LenOf = "p.items"`). `free(r)` frees
   any record with everything it holds.
@@ -299,7 +300,32 @@ whole programs.
   assumes `Post == final contents` before proving `ensures`, and the caller
   rebinds the argument to fresh contents. In `ensures` and in the body,
   `old(a)` is the entry contents (`"old a"` in `fs.look`). Arrays are in
-  `fs.mutables()`, so joins and loop havoc cover them.
+  `fs.mutables()`, so joins and loop havoc cover them. Erased code
+  (`fs.erased > 0`) cannot write arrays or assign vars, and a loop
+  condition cannot write arrays (`fs.wrote`, a log of written bindings).
+- Contents through records (`slots.go`): every int/bool array inside a
+  record (own fields, and nested through record fields: `"book.limits"`)
+  gets a *slot*, an extra trailing index (`RecDef.Slots/Paths`, counted
+  in `Extra`; `recSlots` runs after `linearity`, before any field or
+  payload is elaborated). `recBody` puts the slot in place of the data
+  hole, so `p.items[i]` is `select(slot, i)`. Record invariants are
+  elaborated after spec fns (`recInv`, `c.lateInv`) and see array fields
+  by name (`fieldSyms`; `sym.fields` also gives `p.items`, `len(p.items)`
+  and `old(p.items)` in static expressions). Writes (`writeField`): the
+  root must be owned or a `&` param, not `binding.view`; the path must
+  have a slot (generic-record fields and enum payloads have none:
+  read-only); the root's slot is rebound (`setSlots`) and `reprove`
+  proves the invariants of the root and of every record on the path
+  (inner ones with shared fresh holes, assuming the state before the
+  write). Hence every record satisfies its invariant between statements,
+  which reads, calls and loop `havoc` (fresh slots plus invariant)
+  assume. `computeWrites` covers `&T` record params (writes through
+  `rootVar`), which get `ParamSig.PostIdx` and the invariant of
+  `postRec` as an `ensures`; `writtenArgs` rebinds the caller's slots,
+  and re-proves enclosing invariants after the `ensures` for a field
+  argument. `noOverlap` rejects overlapping places (`a, a`; `v, v.f`)
+  when the callee may write one; an argument may not write a binding an
+  earlier one borrowed. `tyString` hides slots.
 - Specs (`spec.go`): `spec fn` decls are elaborated first, in order, into
   `c.specs`. A defined one is expanded by substitution (no self-calls); an
   uninterpreted one is a `static.UF`. Quantifiers are `static.Quant`. Both
@@ -436,6 +462,8 @@ fn sum(a: &arr(int, n)) -> int { var i = 0; var s = 0; while i < n invariant 0 <
 while i < n invariant 0 <= i && i <= n decreases n - i { if a[i] == x { break; } i = i + 1; }   // after: !(i < n) or a[i] == x
 var buf = arr_new(4, 0); ... if size == len(buf) { buf = grow(buf); } ... free(buf);   // var arrays stay linear
 fn last[T: type](a: &arr(T, n)) -> T requires n > 0 = a[n - 1]       // last(colors), last[T = int](xs)
+type ranks(k) requires k > 0 && sorted(top, k) { top: arr(int, k) }   // invariant over a field's contents
+fn bump_last(r: &ranks(k)) ensures r.top[k - 1] == old(r.top)[k - 1] + 1 { r.top[k - 1] = r.top[k - 1] + 1; }  // write in place, invariant re-proved
 fn work(a: arr(int, n), out: sender[int]) { free(a); send(out, n); close(out); }   // spawn work(xs, clone(tx));
 fn give(a: arr(int, n), out: &sender[arr(int)]) { send(out, a); }      // arrays move; recv(rx) gives arr(int, m), m >= 0
 fn wait(a: &receiver[int], stop: &receiver[bool]) -> int = select { x = recv(a) => x, _ = recv(stop) => 0, after(100) => -1 }  // fair among ready arms
@@ -478,10 +506,13 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`. Comments:
   (no ghost lets), so "before this write" is `old(a)` or a lemma call
   placed before the write. Multisets (`apps/lib/mset.tygin`) are for int
   arrays only.
-- Fields and payloads cannot hold channels. Linear fields are read-only
-  through `v.f` (take the record apart to change one), and an array
-  field's contents are not tracked (each read is fresh; only its length
-  index flows). A record can recurse only through an enum. Generic types
+- Fields and payloads cannot hold channels. Arrays inside records are
+  written in place only when their contents are tracked: not inside an
+  enum payload or a generic record held by a field (fresh per read,
+  read-only), nor through a borrowed `match`. A record's invariant must
+  hold after every single write (temporarily breaking it needs taking
+  the record apart in its impl). Writes into str/enum arrays in records
+  are allowed (nothing tracked). A record can recurse only through an enum. Generic types
   take int/nat/bool/str/enum type arguments (`option[list]` is linear;
   no records or arrays). Arrays and channels cannot hold linear enums or
   records.
@@ -552,8 +583,9 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`. Comments:
    (`var cur = l`, `cur != Nil`, `cur.n`; `examples/list_loops.tygin`),
    a 1 GiB lazily committed main stack, mutually recursive types and
    linear fields (arrays, lists, records inside records and payloads;
-   `apps/portfolio.tygin`). Next: writes through fields, tracking array
-   contents through records.
+   `apps/portfolio.tygin`), writes through fields with array contents
+   tracked through records (`examples/records_mut.tygin`). Next: contents
+   through enum payloads and generic record fields.
 3. ~~`while` loops with `invariant` and `decreases`~~ (done: `var`, `x = e`,
    `while`).
 4. ~~Green threads~~ (done: `spawn`, `channel/send/recv/clone/close`, M:N

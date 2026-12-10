@@ -43,6 +43,13 @@ Rules:
 
 - A borrowed array cannot be freed or moved: "cannot move borrowed array".
 - An argument cannot be moved and borrowed in the same call.
+- A call that may write one of its `&` arguments cannot get the same
+  array twice (`f(a, a)`), nor a record together with an array inside it
+  (`f(r, r.items)`): through the other parameter it would read stale
+  contents. An argument cannot write into an array an earlier argument
+  borrowed.
+- An array inside a record can be written in place, `r.items[i] = v` or
+  `f(r.items)` (see [Writing through fields](records.md#writing-through-fields)).
 - Both branches of an `if` (and every arm of a `match`) must use up the
   same arrays.
 - The right side of `&&` and `||` may not run, so it cannot consume

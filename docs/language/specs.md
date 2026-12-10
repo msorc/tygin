@@ -17,6 +17,13 @@ element at `i` and `a` alone is the whole contents.
   `var`s.
 - A loop forgets the contents of every array it may write (directly or
   through a call), keeping only the invariant.
+- Arrays inside records have contents too: `p.items[i]` and `p.items`
+  in erased positions, `old(p.items)` for a `&` record parameter, and a
+  field name in a record's `requires`, as in
+  `type ranks(k) requires sorted(top, k) { top: arr(int, k) }` (see
+  [Writing through fields](records.md#writing-through-fields)).
+- Asserts and other erased code cannot write arrays or assign `var`s:
+  they never run.
 
 Arrays of `str` and enums have no tracked contents: each read is *some*
 value of the element type.
