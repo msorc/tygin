@@ -205,7 +205,7 @@ func rtOf(t Ty) *syntax.RType {
 		if t.Send {
 			name = "send"
 		}
-		return &syntax.RType{Kind: syntax.RChan, Name: name, Elem: &syntax.RType{Kind: t.Elem.Kind, Name: t.Elem.Name}}
+		return &syntax.RType{Kind: syntax.RChan, Name: name, Elem: t.msgRT()}
 	case TyTup:
 		r := &syntax.RType{Kind: syntax.RTup}
 		for _, e := range t.Elems {

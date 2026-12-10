@@ -26,7 +26,7 @@ func (fs *fstate) noGhost(e *syntax.CallE) {
 
 func (fs *fstate) builtin(e *syntax.CallE) Ty {
 	switch e.Name {
-	case "channel", "send", "recv", "clone", "close":
+	case "channel", "send", "recv", "clone", "close", "sleep_ms":
 		return fs.chanBuiltin(e)
 	case "len":
 		fs.arity(e, 1)

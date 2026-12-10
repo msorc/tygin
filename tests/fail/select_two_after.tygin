@@ -1,0 +1,7 @@
+// expect: a 'select' has at most one 'after' arm
+fn main() {
+  let (tx, rx) = channel[T = int](1);
+  select { x = recv(rx) => println(x), after(1) => (), after(2) => () }
+  close(tx);
+  close(rx);
+}

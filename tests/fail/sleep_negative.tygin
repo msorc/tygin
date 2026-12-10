@@ -1,0 +1,3 @@
+// expect: 'sleep_ms' needs a number of milliseconds >= 0
+fn nap(ms: int) { sleep_ms(ms); }
+fn main() { nap(1); }

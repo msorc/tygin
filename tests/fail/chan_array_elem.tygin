@@ -1,0 +1,7 @@
+// expect: cannot send arr(bool, _) on a channel of arr(int)
+fn main() {
+  let (tx, rx) = channel[T = arr(int)](1);
+  send(tx, arr_new(2, true));
+  close(tx);
+  close(rx);
+}

@@ -1,0 +1,175 @@
+// 'select' waits on several channel operations at once, timers put a
+// task to sleep without holding up its worker, and arrays travel over
+// channels by moving: the sender gives the array up, the receiver owns it.
+
+// A worker builds its part of the result in an array of its own and
+// sends the whole array back: the array is moved, not copied.
+fn squares_of(from: int, n: nat, out: sender[arr(int)]) {
+  let a = arr_new(n, 0);
+  var i = 0;
+  while i < n invariant 0 <= i && i <= n decreases n - i {
+    a[i] = (from + i) * (from + i);
+    i = i + 1;
+  }
+  send(out, a);
+  close(out);
+}
+
+fn sum(a: &arr(int, n)) -> int {
+  var s = 0;
+  var i = 0;
+  while i < n invariant 0 <= i && i <= n decreases n - i {
+    s = s + a[i];
+    i = i + 1;
+  }
+  s
+}
+
+// Sends 1..count on 'out', then says so on 'done'.
+fn producer(base: int, count: nat, out: sender[int], done: sender[bool]) {
+  var k = 1;
+  while k <= count invariant 1 <= k && k <= count + 1 decreases count + 1 - k {
+    send(out, base * k);
+    k = k + 1;
+  }
+  send(done, true);
+  close(out);
+  close(done);
+}
+
+// Waits for the go signal, takes its time, then answers.
+fn slow_reply(go: receiver[int], out: sender[int]) {
+  let x = recv(go);
+  sleep_ms(5);
+  send(out, x * 2);
+  close(go);
+  close(out);
+}
+
+// Takes jobs until told to stop; reports how many it did.
+fn counter(jobs: receiver[int], stop: receiver[bool], report: sender[int]) {
+  var n = 0;
+  var going = true;
+  while going {
+    select {
+      j = recv(jobs) => {
+        n = n + 1;
+      }
+      s = recv(stop) => {
+        going = false;
+      }
+    }
+  }
+  send(report, n);
+  close(jobs);
+  close(stop);
+  close(report);
+}
+
+fn main() {
+  // 1. Workers return their results in arrays.
+  let (tx, rx) = channel[T = arr(int)](4);
+  var w = 0;
+  while w < 4 invariant 0 <= w && w <= 4 decreases 4 - w {
+    spawn squares_of(w * 250, 250, clone(tx));
+    w = w + 1;
+  }
+  close(tx);
+  var total = 0;
+  var got = 0;
+  while got < 4 invariant 0 <= got && got <= 4 decreases 4 - got {
+    let part = recv(rx);  // an owned array of some length
+    total = total + sum(part);
+    free(part);
+    got = got + 1;
+  }
+  close(rx);
+  println(total);  // sum of k*k for k < 1000
+
+  // 2. Fan-in: one loop serves two producers and their 'done' signals.
+  let (a_tx, a_rx) = channel[T = int](2);
+  let (b_tx, b_rx) = channel[T = int](2);
+  let (d_tx, d_rx) = channel[T = bool](2);
+  spawn producer(1, 100, a_tx, clone(d_tx));
+  spawn producer(1000, 100, b_tx, d_tx);
+  var s = 0;
+  var finished = 0;
+  while finished < 2 {
+    select {
+      x = recv(a_rx) => {
+        s = s + x;
+      }
+      y = recv(b_rx) => {
+        s = s + y;
+      }
+      _ = recv(d_rx) => {
+        finished = finished + 1;
+      }
+    }
+  }
+  // Both producers are done, so whatever is left is already buffered:
+  // 'after(0)' makes the select give up at once instead of waiting.
+  var draining = true;
+  while draining {
+    select {
+      x = recv(a_rx) => {
+        s = s + x;
+      }
+      y = recv(b_rx) => {
+        s = s + y;
+      }
+      after(0) => {
+        draining = false;
+      }
+    }
+  }
+  close(a_rx);
+  close(b_rx);
+  close(d_rx);
+  println(s);  // 5050 + 5050000
+
+  // 3. Timeouts: nothing can arrive before 'go' is sent, so the first
+  // select times out; the second waits long enough.
+  let (go_tx, go_rx) = channel[T = int](1);
+  let (r_tx, r_rx) = channel[T = int](1);
+  spawn slow_reply(go_rx, r_tx);
+  let first = select { v = recv(r_rx) => v, after(20) => -1 };
+  println(first);
+  send(go_tx, 21);
+  let second = select { v = recv(r_rx) => v, after(10_000) => -1 };
+  println(second);
+  close(go_tx);
+  close(r_rx);
+
+  // 4. Sending in a select: an array goes to whoever is ready, and an
+  // arm that does not send it must use it up itself.
+  let (j_tx, j_rx) = channel[T = int](1);
+  let (s_tx, s_rx) = channel[T = bool](1);
+  let (n_tx, n_rx) = channel[T = int](1);
+  spawn counter(j_rx, s_rx, n_tx);
+  var job = 0;
+  while job < 50 invariant 0 <= job && job <= 50 decreases 50 - job {
+    send(j_tx, job);
+    job = job + 1;
+  }
+  send(s_tx, true);
+  println(recv(n_rx));  // 50: 'jobs' is read before 'stop' whenever both are ready
+  close(j_tx);
+  close(s_tx);
+  close(n_rx);
+
+  let (h_tx, h_rx) = channel[T = arr(int)](1);
+  let held = arr_new(3, 7);
+  select {
+    send(h_tx, held) => println("handed over"),
+    after(0) => {
+      free(held);
+      println("dropped");
+    }
+  }
+  let back = recv(h_rx);
+  println(len(back));
+  free(back);
+  close(h_tx);
+  close(h_rx);
+}

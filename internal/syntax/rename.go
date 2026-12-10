@@ -126,6 +126,12 @@ func declLocals(d *FnDecl) map[string]bool {
 				for _, v := range x.Vars {
 					m[v] = true
 				}
+			case *SelectE:
+				for _, a := range x.Arms {
+					if a.Bind != "" {
+						m[a.Bind] = true
+					}
+				}
 			}
 		})
 	}
@@ -183,6 +189,13 @@ func walk(e Expr, f func(Expr)) {
 	case *MatchE:
 		walk(e.Scrut, f)
 		for _, a := range e.Arms {
+			walk(a.Body, f)
+		}
+	case *SelectE:
+		for _, a := range e.Arms {
+			for _, x := range a.Op.Args {
+				walk(x, f)
+			}
 			walk(a.Body, f)
 		}
 	case *IfE:

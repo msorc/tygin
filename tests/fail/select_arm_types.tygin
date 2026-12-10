@@ -1,0 +1,8 @@
+// expect: 'select' arms have different types: int and str
+fn main() {
+  let (tx, rx) = channel[T = int](1);
+  send(tx, 1);
+  let v = select { x = recv(rx) => x, after(0) => "none" };
+  close(tx);
+  close(rx);
+}

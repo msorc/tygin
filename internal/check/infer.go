@@ -117,6 +117,8 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 		return fs.staticOnly(e, "a quantifier")
 	case *syntax.MatchE:
 		return fs.match(e)
+	case *syntax.SelectE:
+		return fs.selectE(e)
 	case *syntax.BlockE:
 		return fs.block(e)
 	case *syntax.CallE:

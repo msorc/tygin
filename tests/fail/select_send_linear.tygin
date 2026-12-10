@@ -1,0 +1,8 @@
+// expect: 'held' is used up in the 'send(tx, ...)' arm but not in the 'after' arm
+fn main() {
+  let (tx, rx) = channel[T = arr(int)](1);
+  let held = arr_new(3, 0);
+  select { send(tx, held) => println("sent"), after(0) => println("kept") }
+  close(tx);
+  close(rx);
+}

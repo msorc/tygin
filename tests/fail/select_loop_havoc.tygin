@@ -1,0 +1,14 @@
+// expect: assertion may not hold
+fn main() {
+  let (tx, rx) = channel[T = int](4);
+  send(tx, 1);
+  var x = 0;
+  var i = 0;
+  while i < 3 invariant i <= 3 decreases 3 - i {
+    select { v = recv(rx) => { x = v; }, after(0) => {} }
+    i = i + 1;
+  }
+  assert x == 0;  // the select in the loop may have changed x
+  close(tx);
+  close(rx);
+}

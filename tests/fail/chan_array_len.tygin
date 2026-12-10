@@ -1,0 +1,14 @@
+// expect: array index may be out of bounds
+fn first(rx: &receiver[arr(int)]) -> int {
+  let a = recv(rx);  // some length, maybe 0
+  let x = a[0];
+  free(a);
+  x
+}
+fn main() {
+  let (tx, rx) = channel[T = arr(int)](1);
+  send(tx, arr_new(1, 5));
+  println(first(rx));
+  close(tx);
+  close(rx);
+}

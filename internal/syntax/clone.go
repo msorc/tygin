@@ -207,6 +207,12 @@ func (c *cloner) expr(e Expr) Expr {
 				Binds: append([]string(nil), a.Binds...), BindPos: append([]diag.Pos(nil), a.BindPos...), Body: c.expr(a.Body)})
 		}
 		return m
+	case *SelectE:
+		m := &SelectE{Node: node(e.Node)}
+		for _, a := range e.Arms {
+			m.Arms = append(m.Arms, &SelectArm{Pos: a.Pos, Bind: a.Bind, BindPos: a.BindPos, Op: c.expr(a.Op).(*CallE), Body: c.expr(a.Body)})
+		}
+		return m
 	}
 	panic("syntax: cannot clone expression")
 }

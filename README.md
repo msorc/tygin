@@ -78,6 +78,8 @@ go test ./...
 | Growing buffers | `var buf = arr_new(4, 0); ... buf = grow(buf);`: a `var` can hold an array, which stays linear |
 | Generics | `fn last[T: type](a: &arr(T, n)) -> T requires n > 0`, with `T` inferred, or `last[T = int](a)`; checked and compiled once per type (monomorphization) |
 | Green threads | `spawn worker(chunk, clone(tx));` with linear `sender[T]`/`receiver[T]` channels; arrays move into tasks, so no data races; M:N work-stealing runtime |
+| `select` | `select { x = recv(rx) => x, send(tx, v) => 0, after(100) => -1 }`: the first operation that is ready wins; arms join like `match` arms |
+| Arrays over channels | `channel[T = arr(int)](4)`: `send(tx, a)` moves `a`, `recv(rx)` gives an owned array of some length; workers return results in arrays |
 | Generic types | `enum option[T: type] { None, Some(value: T) }`, `type pair[A: type, B: type] { ... }`; `None` typed from context |
 | Indices through `T` | a result that is one of the inputs keeps its index: `id(5)` is an `int(5)`, `unwrap_or(Some(3), 0)` is an `int(3)` (inferred from the body, then proved per instance) |
 | Arrays of enums and strings | `arr_new(n, Red)` has type `arr(Color, n)`; `arr(str, n)` |
@@ -91,7 +93,8 @@ diagnostics, formatting, hover (showing inferred index types such as
 [docs/tooling.md](docs/tooling.md).
 
 Built-ins: `arr_new(n, v)`, `free(a)`, `len(a)`, `print(x)`, `println(x)`,
-`read_int()`.
+`read_int()`, `sleep_ms(ms)` (in tasks, both park the task, not its
+worker thread).
 
 ## What the errors look like
 

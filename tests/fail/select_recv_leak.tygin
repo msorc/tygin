@@ -1,0 +1,7 @@
+// expect: array 'a' is never freed
+fn main() {
+  let (tx, rx) = channel[T = arr(int)](1);
+  close(tx);
+  select { a = recv(rx) => println(len(a)), after(5) => println("none") }
+  close(rx);
+}

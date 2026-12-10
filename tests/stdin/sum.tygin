@@ -1,0 +1,50 @@
+// Reads a count and then that many ints on stdin, inside a task, while
+// another task keeps working: a task waiting for input parks on the
+// runtime's poller instead of holding up a worker thread.
+fn reader(out: sender[int]) {
+  let n = read_int();
+  var k = 0;
+  while k < n invariant 0 <= k decreases n - k {
+    send(out, read_int());
+    k = k + 1;
+  }
+  close(out);
+}
+
+fn busy(rounds: nat, out: sender[int]) {
+  var i = 0;
+  while i < rounds invariant 0 <= i && i <= rounds decreases rounds - i {
+    sleep_ms(1);
+    i = i + 1;
+  }
+  send(out, rounds);
+  close(out);
+}
+
+fn main() {
+  let (tx, rx) = channel[T = int](4);
+  let (btx, brx) = channel[T = int](1);
+  spawn reader(tx);
+  spawn busy(3, btx);
+  var s = 0;
+  var seen = 0;
+  var going = true;
+  while going {
+    select {
+      x = recv(rx) => {
+        s = s + x;
+        seen = seen + 1;
+      }
+      after(5_000) => {
+        going = false;
+      }
+    }
+    if seen == 5 {
+      going = false;
+    }
+  }
+  println(s);
+  println(recv(brx));
+  close(rx);
+  close(brx);
+}

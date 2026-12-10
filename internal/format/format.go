@@ -611,7 +611,7 @@ func isBlock(e syntax.Expr) bool {
 
 func isBlockLike(e syntax.Expr) bool {
 	switch e.(type) {
-	case *syntax.IfE, *syntax.BlockE, *syntax.MatchE:
+	case *syntax.IfE, *syntax.BlockE, *syntax.MatchE, *syntax.SelectE:
 		return true
 	}
 	return false
@@ -1069,6 +1069,8 @@ func (p *printer) bare(e syntax.Expr) {
 		p.ifExpr(e)
 	case *syntax.MatchE:
 		p.match(e)
+	case *syntax.SelectE:
+		p.selectExpr(e)
 	case *syntax.QuantE:
 		if e.All {
 			p.write("forall ")
@@ -1213,6 +1215,58 @@ func (p *printer) match(m *syntax.MatchE) {
 	for _, a := range m.Arms {
 		p.item(a.Pos)
 		p.write(p.arm(a))
+		p.expr(a.Body)
+		if !isBlockLike(a.Body) || p.lay.Parens[a.Body] {
+			p.write(",")
+		}
+		p.lastLine = p.end(a).Line
+	}
+	p.flush(end)
+	p.indent--
+	p.nl()
+	p.write("}")
+	p.lastLine = end.Line
+}
+
+func (p *printer) selectArm(a *syntax.SelectArm) string {
+	s := ""
+	if a.Bind != "" {
+		s = a.Bind + " = "
+	}
+	return s + p.flatExpr(a.Op) + " => "
+}
+
+// selectExpr prints a 'select' like a 'match': on one line if it was
+// written so and fits, otherwise one arm per line.
+func (p *printer) selectExpr(m *syntax.SelectE) {
+	end := p.end(m)
+	if !p.hasComment(m.Pos, end) && !broken(m.Pos, end) {
+		s, ok := p.sub(func(q *printer) {
+			q.write("select { ")
+			for i, a := range m.Arms {
+				if i > 0 {
+					q.write(", ")
+				}
+				q.write(q.selectArm(a))
+				q.expr(a.Body)
+			}
+			q.write(" }")
+		})
+		if ok && p.fits(s) {
+			p.write(s)
+			return
+		}
+	}
+	if p.flat {
+		p.failed = true
+		return
+	}
+	p.write("select {")
+	p.indent++
+	p.start = true
+	for _, a := range m.Arms {
+		p.item(a.Pos)
+		p.write(p.selectArm(a))
 		p.expr(a.Body)
 		if !isBlockLike(a.Body) || p.lay.Parens[a.Body] {
 			p.write(",")

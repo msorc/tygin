@@ -9,6 +9,11 @@ flags() { sed -n '1,2s|^// flags: ||p' "$1"; }
 for f in examples/*.tygin apps/*.tygin; do
   if $TYGIN_BIN run "$f" --no-color $(flags "$f") </dev/null >/dev/null 2>/tmp/tygin_err; then pass=$((pass+1)); else echo "FAIL (should pass): $f"; cat /tmp/tygin_err; failn=$((failn+1)); fi
 done
+# Programs in tests/stdin/ read X.in on stdin and must print exactly X.out.
+for f in tests/stdin/*.tygin; do
+  base=${f%.tygin}
+  if out=$($TYGIN_BIN run "$f" --no-color $(flags "$f") <"$base.in" 2>/tmp/tygin_err) && [ "$out" = "$(cat "$base.out")" ]; then pass=$((pass+1)); else echo "FAIL (stdin program): $f"; printf '%s\n' "$out" | sed 's/^/  got: /'; cat /tmp/tygin_err; failn=$((failn+1)); fi
+done
 for f in tests/fail/*.tygin; do
   want=$(head -1 "$f" | sed 's|^// expect: ||')
   out=$($TYGIN_BIN check "$f" --no-color $(flags "$f") 2>&1)
@@ -28,6 +33,6 @@ for f in "$tmpd"/*.tygin; do
 done
 rm -rf "$tmpd"
 # Examples and apps are kept in canonical 'tygin fmt' style.
-if out=$($TYGIN_BIN fmt -check examples/*.tygin apps/*.tygin apps/lib/*.tygin 2>&1); then pass=$((pass+1)); else echo "FAIL (not formatted; run tygin fmt):"; printf '%s\n' "$out" | sed 's/^/  /'; failn=$((failn+1)); fi
+if out=$($TYGIN_BIN fmt -check examples/*.tygin apps/*.tygin apps/lib/*.tygin tests/stdin/*.tygin 2>&1); then pass=$((pass+1)); else echo "FAIL (not formatted; run tygin fmt):"; printf '%s\n' "$out" | sed 's/^/  /'; failn=$((failn+1)); fi
 echo "$pass passed, $failn failed"
 [ $failn -eq 0 ]

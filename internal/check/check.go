@@ -92,7 +92,7 @@ func parallel(n int, check func(i int) []*diag.Error) [][]*diag.Error {
 
 var builtins = map[string]bool{
 	"len": true, "arr_new": true, "free": true, "print": true, "println": true, "read_int": true,
-	"channel": true, "send": true, "recv": true, "clone": true, "close": true,
+	"channel": true, "send": true, "recv": true, "clone": true, "close": true, "sleep_ms": true,
 }
 
 // Check type-checks a program. It returns all diagnostics found. In a
@@ -623,6 +623,11 @@ func walkExpr(e syntax.Expr, f func(syntax.Expr)) {
 	case *syntax.MatchE:
 		walkExpr(e.Scrut, f)
 		for _, a := range e.Arms {
+			walkExpr(a.Body, f)
+		}
+	case *syntax.SelectE:
+		for _, a := range e.Arms {
+			walkExpr(a.Op, f)
 			walkExpr(a.Body, f)
 		}
 	case *syntax.IfE:

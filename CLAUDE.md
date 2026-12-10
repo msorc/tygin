@@ -14,7 +14,7 @@ go build -o tygin ./cmd/tygin
 ./tygin emit-c FILE.tygin     # inspect generated C
 ./tygin fmt [-check] FILE...  # format in place (-check: list files that would change, exit 1)
 ./tygin lsp                   # language server on stdio (docs/tooling.md)
-tests/run.sh                 # examples/ and apps/ must run; tests/fail/ must fail with the expected text
+tests/run.sh                 # examples/ and apps/ must run; tests/fail/ must fail with the expected text; tests/stdin/X.tygin must print X.out given X.in
 go test ./...                # same checks from Go (skips if z3 is missing)
 ```
 
@@ -242,15 +242,37 @@ whole programs.
   as for ints. The multiset library is Tygin code in `apps/lib/mset.tygin`
   (`mset` uninterpreted, two defining axioms, quantifier-free lemma
   ensures so wrong programs get counterexamples, not timeouts).
-- Concurrency (`chan.go`, `cgen/runtime.go`): `TyChan{Elem, Send}` is linear
+- Concurrency (`chan.go`, `cgen/runtime.go`): `TyChan{Elem, Arr, Send}` is linear
   (must be `close`d; `leakErr` says so). `spawn f(x)` (`SpawnS`) checks the
   call normally with `fs.spawning` set, and `checkSpawned` rejects borrowed
-  params and non-unit results. Messages are scalar `Elem`s. cgen moves
+  params and non-unit results. Messages are scalar `Elem`s, or arrays of
+  them when `Arr` (`sender[arr(int)]`, `channel[T = arr(int)]`, length left
+  out): `send` moves the array (`sendValue`), `recv` gives an owned
+  `TyArr` with a fresh length `>= 0` and fresh contents (`received`), and
+  `tlrt_chan_close` frees arrays still buffered. `select` (`SelectE`,
+  `selectE`) evaluates every operation first (endpoints borrowed, scalar
+  messages and the `after(ms)` timeout computed), then joins the arms with
+  `fs.branches` under a fresh `select arm` index; a recv arm binds its
+  message (arrays must be named and used up in the arm), and an array sent
+  in an arm must be a name, moved only in that arm's branch. `walkExpr`
+  visits select arms (loop havoc depends on it). cgen moves
   spawn args into a heap struct with a trampoline (`g.spawns`, placed after
   the prototypes) and, when `g.threads`, appends `runtimeC` and makes C
   `main` call `tlrt_run`; runtime names use `tlrt_` so they never clash with
   user `tl_<name>` functions. The CLI adds `-pthread` when the C source
-  contains `TYGIN_RUNTIME`.
+  contains `TYGIN_RUNTIME`. Runtime protocol: every wait is `tlrt_select`
+  (plain send/recv are one-op selects); a waiter node per op sits on the
+  channel's queue, the task's `tlrt_sel.fired` is claimed by one CAS, and
+  the claimer hands the message over before waking the task, so wakeups
+  are never retried or lost. A blocked task passes the locks to release
+  after the switch (`tlrt_block(locks, n, chan_wait)`). Timers (a heap)
+  and fd waits go through a lazily started poller thread (epoll, else
+  poll(2)) under `tlrt_io.mu`, always taken after channel locks. Live and
+  channel-blocked counts share one atomic word (`tlrt_counts`), so the
+  deadlock check is exact, and tasks waiting on timers/fds don't count as
+  blocked. `read_int`/`sleep_ms` are `ioPlain` (scanf/nanosleep) without
+  the runtime and parked waits with it. `tests/stdin/X.tygin` runs with
+  `X.in` on stdin and must print `X.out`.
 - Tuples: results only (`-> (a: T, b: U)` or `-> (T, U)`), built with
   `(x, y)`, consumed with `let (x, y) = e;`. No nested tuples, no tuple
   params.
@@ -297,6 +319,8 @@ while i < n invariant 0 <= i && i <= n decreases n - i { if a[i] == x { break; }
 var buf = arr_new(4, 0); ... if size == len(buf) { buf = grow(buf); } ... free(buf);   // var arrays stay linear
 fn last[T: type](a: &arr(T, n)) -> T requires n > 0 = a[n - 1]       // last(colors), last[T = int](xs)
 fn work(a: arr(int, n), out: sender[int]) { free(a); send(out, n); close(out); }   // spawn work(xs, clone(tx));
+fn give(a: arr(int, n), out: &sender[arr(int)]) { send(out, a); }      // arrays move; recv(rx) gives arr(int, m), m >= 0
+fn wait(a: &receiver[int], stop: &receiver[bool]) -> int = select { x = recv(a) => x, _ = recv(stop) => 0, after(100) => -1 }
 enum option[T: type] { None, Some(value: T) }                          // option[int]; None typed from context or None[T = int]
 fn unwrap[T: type](o: option[T]) -> T requires o != None = match o { Some(v) => v }
 spec fn sorted(a: arr(int), n: int) -> bool = forall i, j :: 0 <= i && i <= j && j < n ==> a[i] <= a[j]
@@ -310,8 +334,10 @@ fn append(a: list(n), b: list(k)) -> list(n + k) decreases n = match a { Nil => 
 ```
 
 Built-ins: `arr_new(n, v)`, `free(a)` (arrays and linear enums), `len(a)`, `print(x)`, `println(x?)`,
-`read_int()`, and for tasks `channel[T = int](cap)`, `send(tx, v)`,
-`recv(rx)`, `clone(tx)`, `close(e)`; statement `spawn f(args);`. Comments: `//` and `/* */`. Int literals allow `_`.
+`read_int()`, `sleep_ms(ms)`, and for tasks `channel[T = int](cap)`
+(or `T = arr(int)`), `send(tx, v)`, `recv(rx)`, `clone(tx)`, `close(e)`;
+statement `spawn f(args);`; expression `select { x = recv(rx) => e,
+send(tx, v) => e, after(ms) => e }`. Comments: `//` and `/* */`. Int literals allow `_`.
 
 ## Known gaps (milestone 3)
 
@@ -349,6 +375,12 @@ Built-ins: `arr_new(n, v)`, `free(a)` (arrays and linear enums), `len(a)`, `prin
   being edited, entries are matched by position and name, so they may be
   missing until the next check. Completion of locals is by declaration
   and position, not by block scope.
+- Channels do not report closing: a `send` to a channel whose receiver
+  was closed, or a `recv` with no senders left, waits forever (the
+  deadlock check catches it only if every task is stuck). `select` picks
+  the first ready arm in source order (no fairness). The poller watches
+  stdin only (`read_int`); kqueue is not used, macOS gets poll(2). Tasks
+  are not preempted: a loop that never waits keeps its worker.
 - The formatter does not wrap long expressions other than chains of one
   binary operator, and moves comments inside an expression to the end of
   its line.
@@ -366,7 +398,10 @@ Built-ins: `arr_new(n, v)`, `free(a)` (arrays and linear enums), `len(a)`, `prin
 3. ~~`while` loops with `invariant` and `decreases`~~ (done: `var`, `x = e`,
    `while`).
 4. ~~Green threads~~ (done: `spawn`, `channel/send/recv/clone/close`, M:N
-   work-stealing runtime in `cgen/runtime.go`). Next: I/O poller, `select`.
+   work-stealing runtime in `cgen/runtime.go`, an epoll/poll(2) poller for
+   `read_int` and `sleep_ms`, `select` with `after(ms)` timeouts, arrays
+   over channels). Next: more I/O (lines, files, sockets), kqueue,
+   closed-channel detection (recv on a channel with no senders left).
 5. ~~A persistent z3 process with push/pop, and parallel per-function checking~~
    (done, plus a disk proof cache; `-j N`).
 6. ~~LSP, formatter, packages~~ (done: `tygin lsp`, `tygin fmt`, `import`,

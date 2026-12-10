@@ -177,8 +177,16 @@ and assignments pass down (`fs.want`).
    `sender[T]`/`receiver[T]` endpoints (`channel`, `send`, `recv`,
    `clone`, `close`), and an array moved into a task is owned by that
    task, so linearity rules out data races statically. A global deadlock
-   (every task waiting) is reported at runtime. Next: an epoll/kqueue
-   poller for blocking I/O, `select`, and sending arrays over channels.
+   (every task waiting) is reported at runtime. Also done: a poller
+   thread (epoll on Linux, poll(2) elsewhere) so that `read_int` and
+   `sleep_ms` park the task rather than its worker; `select` over recv,
+   send and `after(ms)` arms, joined like `match` arms, with a protocol in
+   which whoever completes an operation claims the select with one CAS and
+   hands the message over (no retries, no lost wakeups); and arrays as
+   messages (`sender[arr(int)]`): send moves, recv gives an owned array
+   of a fresh length, and arrays left in a channel are freed with it.
+   Next: line and file I/O, kqueue, and observing closed channels (a recv
+   that learns no sender is left).
 5. **Faster checking**: done. There is a pool of persistent Z3 processes
    with push/pop, parallel per-function checking, and a disk cache of
    canonicalized obligations, so re-checking only sends what changed.

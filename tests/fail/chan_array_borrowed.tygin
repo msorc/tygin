@@ -1,0 +1,10 @@
+// expect: cannot move borrowed array 'a'
+fn give(a: &arr(int, n), tx: &sender[arr(int)]) { send(tx, a); }
+fn main() {
+  let (tx, rx) = channel[T = arr(int)](1);
+  let a = arr_new(1, 0);
+  give(a, tx);
+  free(a);
+  close(tx);
+  close(rx);
+}

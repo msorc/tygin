@@ -152,7 +152,24 @@ type (
 		// value of a linear enum: each arm with a payload frees the node.
 		Owned bool
 	}
+	// SelectE waits for the first of several channel operations to be
+	// ready, does it, and runs its arm:
+	// select { x = recv(rx) => ..., send(tx, v) => ..., after(ms) => ... }
+	SelectE struct {
+		Node
+		Arms []*SelectArm
+	}
 )
+
+// SelectArm is one arm of a 'select'. Op is recv(rx), send(tx, v) or
+// after(ms); Bind names the value a recv arm receives ("" for none).
+type SelectArm struct {
+	Pos     diag.Pos
+	Bind    string
+	BindPos diag.Pos
+	Op      *CallE
+	Body    Expr
+}
 
 // CtorRef tells the code generator which variant a constructor builds.
 type CtorRef struct {
@@ -451,8 +468,8 @@ type ImplBlock struct {
 // Layout records what the parser sees but the AST does not keep.
 type Layout struct {
 	// Ends maps a node to the position of its last token. Keys are
-	// *FnDecl, *TypeDecl, *EnumDecl, *BlockE, *MatchE, *MatchArm and
-	// every Stmt.
+	// *FnDecl, *TypeDecl, *EnumDecl, *BlockE, *MatchE, *MatchArm,
+	// *SelectE, *SelectArm and every Stmt.
 	Ends map[any]diag.Pos
 	// Parens marks expressions written inside parentheses.
 	Parens map[Expr]bool

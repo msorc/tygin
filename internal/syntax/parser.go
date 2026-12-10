@@ -667,7 +667,7 @@ func (p *parser) endStmt(s Stmt) {
 
 func isBlockLike(e Expr) bool {
 	switch e.(type) {
-	case *IfE, *BlockE, *MatchE:
+	case *IfE, *BlockE, *MatchE, *SelectE:
 		return true
 	}
 	return false
@@ -842,6 +842,8 @@ func (p *parser) primary() Expr {
 		return p.ifExpr()
 	case p.is("match"):
 		return p.matchExpr()
+	case p.is("select"):
+		return p.selectExpr()
 	case p.is("forall") || p.is("exists"):
 		p.next()
 		q := &QuantE{Node: Node{Pos: t.Pos}, All: t.Text == "forall"}
@@ -926,6 +928,40 @@ func (p *parser) matchExpr() Expr {
 		m.Arms = append(m.Arms, arm)
 		if !p.accept(",") && !p.is("}") && !isBlockLike(arm.Body) {
 			p.fail(p.peek(), "expected ',' or '}' after a match arm, found %s", p.peek())
+		}
+	}
+	p.expect("}")
+	p.end(m)
+	return m
+}
+
+// selectExpr parses select { x = recv(rx) => e, send(tx, v) => e, after(ms) => e }.
+func (p *parser) selectExpr() Expr {
+	t := p.expect("select")
+	m := &SelectE{Node: Node{Pos: t.Pos}}
+	p.expect("{")
+	saved := p.noStruct
+	p.noStruct = false
+	defer func() { p.noStruct = saved }()
+	for !p.is("}") {
+		at := p.peek()
+		arm := &SelectArm{Pos: at.Pos}
+		if at.Kind == Ident && p.peekN(1).Kind == Punct && p.peekN(1).Text == "=" {
+			p.next()
+			p.next()
+			arm.Bind, arm.BindPos = at.Text, at.Pos
+		}
+		op := p.ident("recv(...), send(...) or after(...)")
+		if !p.is("(") {
+			p.fail(p.peek(), "a 'select' arm starts with recv(rx), send(tx, v) or after(ms), found %s", p.peek())
+		}
+		arm.Op = p.call(op)
+		p.expect("=>")
+		arm.Body = p.expr()
+		p.end(arm)
+		m.Arms = append(m.Arms, arm)
+		if !p.accept(",") && !p.is("}") && !isBlockLike(arm.Body) {
+			p.fail(p.peek(), "expected ',' or '}' after a select arm, found %s", p.peek())
 		}
 	}
 	p.expect("}")

@@ -1,2 +1,2 @@
-// expect: a type argument is a plain type without indices
+// expect: a channel of arrays is written without the length: arr(int)
 fn main() { let (tx, rx) = channel[T = arr(int, 3)](1); close(tx); close(rx); }

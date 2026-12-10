@@ -1,0 +1,7 @@
+// expect: the array received here must be named
+fn main() {
+  let (tx, rx) = channel[T = arr(int)](1);
+  close(tx);
+  select { recv(rx) => (), after(5) => () }
+  close(rx);
+}

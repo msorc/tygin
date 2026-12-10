@@ -78,6 +78,13 @@ func checkJumps(e syntax.Expr, inLoop, stmt bool) {
 		for _, a := range e.Arms {
 			checkJumps(a.Body, inLoop, stmt)
 		}
+	case *syntax.SelectE:
+		for _, a := range e.Arms {
+			for _, x := range a.Op.Args {
+				sub(x)
+			}
+			checkJumps(a.Body, inLoop, stmt)
+		}
 	case *syntax.BinE:
 		sub(e.L)
 		sub(e.R)
@@ -107,7 +114,7 @@ func checkJumps(e syntax.Expr, inLoop, stmt bool) {
 
 func blockLike(e syntax.Expr) bool {
 	switch e.(type) {
-	case *syntax.IfE, *syntax.BlockE, *syntax.MatchE:
+	case *syntax.IfE, *syntax.BlockE, *syntax.MatchE, *syntax.SelectE:
 		return true
 	}
 	return false

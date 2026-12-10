@@ -1,0 +1,8 @@
+// expect: a timeout needs a number of milliseconds >= 0
+fn wait(rx: &receiver[int], ms: int) -> int = select { x = recv(rx) => x, after(ms) => 0 }
+fn main() {
+  let (tx, rx) = channel[T = int](1);
+  println(wait(rx, 10));
+  close(tx);
+  close(rx);
+}

@@ -1,0 +1,7 @@
+// expect: an array sent in a 'select' must be a named array
+fn main() {
+  let (tx, rx) = channel[T = arr(int)](1);
+  select { send(tx, arr_new(2, 0)) => (), after(0) => () }
+  close(tx);
+  close(rx);
+}
