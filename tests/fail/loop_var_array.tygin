@@ -1,0 +1,2 @@
+// expect: a 'var' holds an int, bool, str or enum
+fn main() { var a = arr_new(2, 0); free(a); }

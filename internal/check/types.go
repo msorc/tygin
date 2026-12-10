@@ -21,6 +21,18 @@ type TyStr struct{}
 type TyArr struct { // a heap array of Len elements; linear unless borrowed
 	Elem Elem
 	Len  static.Term
+	Data static.Term // the contents, for int and bool elements (nil otherwise)
+}
+
+// dataSort reports the sort of an array's contents, if they are tracked.
+func dataSort(el Elem) (static.Sort, bool) {
+	switch el.Kind {
+	case syntax.RInt:
+		return static.SArrInt, true
+	case syntax.RBool:
+		return static.SArrBool, true
+	}
+	return 0, false
 }
 
 // Elem is an array element type. Elements carry no indices: int, bool,
@@ -186,7 +198,11 @@ func substTy(t Ty, m map[string]static.Term) Ty {
 	case TyBool:
 		return TyBool{static.Subst(t.Idx, m)}
 	case TyArr:
-		return TyArr{t.Elem, static.Subst(t.Len, m)}
+		var data static.Term
+		if t.Data != nil {
+			data = static.Subst(t.Data, m)
+		}
+		return TyArr{t.Elem, static.Subst(t.Len, m), data}
 	case TyRec:
 		return TyRec{t.Name, substAll(t.Idx, m)}
 	case TyEnum:
@@ -321,6 +337,9 @@ type ParamSig struct {
 	Name   string
 	Ty     Ty
 	Borrow bool
+	// Post is the contents of a borrowed array after the call, for a
+	// function that may write to it (nil: the call leaves it unchanged).
+	Post *static.Var
 }
 
 // Sig is an elaborated function signature. All static terms are over

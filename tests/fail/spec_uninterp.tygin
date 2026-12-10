@@ -1,0 +1,4 @@
+// expect: postcondition may not hold
+spec fn p(x: int) -> bool
+fn g(x: int) -> (r: int) ensures p(r) = x
+fn main() { println(g(1)); }

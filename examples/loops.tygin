@@ -1,0 +1,104 @@
+// 'var' locals and 'while' loops with invariants.
+//
+// A loop is checked once for an arbitrary iteration: the invariant must
+// hold on entry and be preserved by the body, and 'decreases' proves the
+// loop terminates. After the loop, the checker knows exactly the
+// invariant and that the condition is false.
+
+// Sum of an array, with the index kept in bounds by the invariant.
+fn sum(a: &arr(int, n)) -> int {
+  var i = 0;
+  var s = 0;
+  while i < n
+    invariant 0 <= i && i <= n
+    decreases n - i
+  {
+    s = s + a[i];           // proved in bounds: 0 <= i < n
+    i = i + 1;
+  }
+  s
+}
+
+// Gauss: the invariant carries the closed form through the loop.
+fn triangle(n: nat) -> (r: int) ensures 2 * r == n * (n + 1) {
+  var k = 0;
+  var acc = 0;
+  while k < n
+    invariant 0 <= k && k <= n && 2 * acc == k * (k + 1)
+    decreases n - k
+  {
+    k = k + 1;
+    acc = acc + k;
+  }
+  acc
+}
+
+// Integer square root by linear search: the result is pinned down exactly.
+fn isqrt(x: nat) -> (r: nat) ensures r * r <= x && x < (r + 1) * (r + 1) {
+  var r: nat = 0;
+  while (r + 1) * (r + 1) <= x
+    invariant r * r <= x
+    decreases x - r
+  {
+    r = r + 1;
+  }
+  r
+}
+
+// Assignments in branches are merged: after the 'if', m is whichever
+// value the branch that ran gave it.
+fn max_of(a: &arr(int, n)) -> int requires n > 0 {
+  var m = a[0];
+  var i = 1;
+  while i < n invariant 1 <= i && i <= n decreases n - i {
+    let v = a[i];
+    if v > m { m = v; }
+    i = i + 1;
+  }
+  m
+}
+
+enum Light { Red, Yellow, Green }
+
+// Vars can hold enums; the invariant here is about the variant.
+fn cycle(steps: nat) -> Light {
+  var l = Red;
+  var k = 0;
+  while k < steps invariant k <= steps decreases steps - k {
+    l = match l { Red => Green, Green => Yellow, Yellow => Red };
+    k = k + 1;
+  }
+  l
+}
+
+// Nested loops: a multiplication table as one flat array.
+fn table(n: nat) -> arr(int, n * n) {
+  assert n * n >= 0;
+  let t = arr_new(n * n, 0);
+  var i = 0;
+  while i < n invariant 0 <= i && i <= n decreases n - i {
+    var j = 0;
+    while j < n invariant 0 <= j && j <= n && 0 <= i && i < n decreases n - j {
+      assert i * n + j < n * n;   // a nonlinear step, stated for the solver
+      t[i * n + j] = (i + 1) * (j + 1);
+      j = j + 1;
+    }
+    i = i + 1;
+  }
+  t
+}
+
+fn main() {
+  let a = arr_new(6, 0);
+  var i = 0;
+  while i < 6 invariant 0 <= i && i <= 6 decreases 6 - i { a[i] = i * i; i = i + 1; }
+  print("sum of squares: "); println(sum(a));
+  print("max: "); println(max_of(a));
+  free(a);
+  print("triangle(10) = "); println(triangle(10));
+  print("isqrt(50) = "); println(isqrt(50));
+  print("cycle(4) = "); println(cycle(4));
+  let t = table(4);
+  print("3 * 4 = "); println(t[2 * 4 + 3]);
+  free(t);
+}

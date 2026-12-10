@@ -17,11 +17,25 @@ go test ./...                # same checks from Go (skips if z3 is missing)
 ```
 
 Needs Go 1.22+, gcc or clang, and `z3` on PATH (`pip install z3-solver`).
-Env: `TYGIN_SMT` (solver binary), `CC`.
+Env: `TYGIN_SMT` (solver binary), `CC`, `TYGIN_CACHE` (proof cache dir or
+`off`), `TYGIN_SMT_ONESHOT`. `-j N` sets parallel checking. Checker code
+that runs while bodies are checked must not write shared state except
+through `checker.mu` or atomics (`go test -race ./...`).
 
 Every change must keep `tests/run.sh` at 0 failures. A new language feature
-gets: a passing example (in examples/ or apps/) plus `tests/fail/*.tygin`
-cases. Each fail case starts with `// expect: <substring of the diagnostic>`.
+gets **all** of:
+
+1. a passing example (in examples/ or apps/),
+2. `tests/fail/*.tygin` cases, each starting with
+   `// expect: <substring of the diagnostic>`,
+3. **documentation in `docs/`**: update the page for that area, or add a
+   page and link it from `docs/README.md`. Keep README.md's language tour,
+   this file's cheatsheet and invariants, and DESIGN.md's roadmap in step.
+
+`tests/run.sh` also checks every complete program (a ```` ```tygin ````
+block containing `fn main`) in `README.md` and `docs/`, so docs examples
+must verify. Use fragments without `fn main` for snippets that are not
+whole programs.
 
 ## Layout
 
@@ -29,12 +43,13 @@ cases. Each fail case starts with `// expect: <substring of the diagnostic>`.
 |---|---|
 | `cmd/tygin` | CLI: check / emit-c / build / run |
 | `internal/syntax` | lexer, AST, recursive-descent parser. `Node.RT` = runtime type filled by checker. `clone.go` copies a generic function with its type parameters substituted |
-| `internal/static` | static terms (`Var`, `IntC`, `BoolC`, `App`), light simplifying constructors, `Subst`; `smt.go` shells out to `z3 -in -smt2` per query, with a cache and model parsing for counterexamples |
+| `internal/static` | static terms (`Var`, `IntC`, `BoolC`, `App`), light simplifying constructors, `Subst`; `smt.go` keeps a pool of `z3 -in` processes (each query in push/pop), renames query vars canonically, and caches results in memory and on disk (`TYGIN_CACHE`, `off` to disable), with model parsing for counterexamples |
 | `internal/check` | `sig.go` elaborates signatures and record types; `check.go` holds per-function state, `prove`, return matching and leak errors; `infer.go` handles expressions and statements, linearity, records and fields; `enum.go` handles enums, field templates, constructors, `match`, and the n-way branch join shared with `if`; `generic.go` handles type-argument inference and instantiation; `call.go` handles calls, built-ins, index unification and termination |
 | `internal/cgen` | emits GNU C11 (statement expressions `({ ... })`); erases lemmas, asserts and indices |
 | `internal/diag` | Rust-style diagnostics with source caret and notes |
 | `examples/`, `apps/` | programs that must verify and run |
 | `tests/fail/` | programs that must be rejected |
+| `docs/` | user documentation: `README.md` (index), `getting-started.md`, `language/*.md` (one page per feature area), `diagnostics.md`, `internals.md` |
 
 ## How the checker works (key invariants)
 
@@ -107,6 +122,32 @@ cases. Each fail case starts with `// expect: <substring of the diagnostic>`.
   templates and emits instances as `ti_f_N` (`FnDecl.CName`, `CallE.CName`).
   So proofs and linearity are checked per instance, and an unused generic
   body is never checked. Errors get a note `in 'f[int]', needed at ...`.
+- Loops (`loop.go`): a `var` binding is `mutable`, and its `ty` is the
+  type of its *current* value (SSA style), so `x = e` sets `b.ty`.
+  `fs.branches` snapshots vars before each path and joins the results with
+  `ite`. `while` proves the invariants on entry, havocs every var assigned
+  in the body (`assignedIn`, `havoc` via `elemValue`) and assumes the
+  invariants. It then checks the body under the condition, re-proves the
+  invariants and the `decreases` step, and drops the body's facts and
+  types, keeping `!cond`. The body may not consume outside linear values.
+- Overflow mode: `fs.noOverflow` runs after each runtime `+ - * / %` and
+  unary `-` (not in lemmas, or when `fs.erased > 0`: asserts and lemma
+  args). It assumes int64 ranges for the operands and for `runtimeInts` of
+  every binding in scope, proves the result's range, and then keeps that
+  range as a fact.
+- Array contents: int/bool arrays carry `TyArr.Data` (an SMT array term).
+  `a[i]` reads `select`, `a[i] = v` rebinds the array to `store`, and
+  `arr_new` gives `const`. A borrowed array param has a universal for its
+  contents on entry and, if `c.writes` says the function may write it
+  (`computeWrites`, a syntactic fixed point), `ParamSig.Post`. The callee
+  assumes `Post == final contents` before proving `ensures`, and the caller
+  rebinds the argument to fresh contents. In `ensures` and in the body,
+  `old(a)` is the entry contents (`"old a"` in `fs.look`). Arrays are in
+  `fs.mutables()`, so joins and loop havoc cover them.
+- Specs (`spec.go`): `spec fn` decls are elaborated first, in order, into
+  `c.specs`. A defined one is expanded by substitution (no self-calls); an
+  uninterpreted one is a `static.UF`. Quantifiers are `static.Quant`. Both
+  are allowed only where `fs.ghost || fs.erased > 0` (`staticOnly`).
 - Tuples: results only (`-> (a: T, b: U)` or `-> (T, U)`), built with
   `(x, y)`, consumed with `let (x, y) = e;`. No nested tuples, no tuple
   params.
@@ -125,7 +166,10 @@ fn name(s: State) -> str = match s { Created => "new", Paid => "paid", _ => "oth
 enum reply(ok: bool) { Fail(code: int) where !ok, Done(value: int) where ok }
 fn div(a: int, b: int) -> reply(b != 0) = if b == 0 { Fail(1) } else { Done(a / b) }
 fn div_nz(a: int, b: int) -> int requires b != 0 = match div(a, b) { Done(v) => v }  // no Fail arm needed
+fn sum(a: &arr(int, n)) -> int { var i = 0; var s = 0; while i < n invariant 0 <= i && i <= n decreases n - i { s = s + a[i]; i = i + 1; } s }
 fn last[T: type](a: &arr(T, n)) -> T requires n > 0 = a[n - 1]       // last(colors), last[T = int](xs)
+spec fn sorted(a: arr(int), n: int) -> bool = forall i, j :: 0 <= i && i <= j && j < n ==> a[i] <= a[j]
+fn bump(a: &arr(int, n)) requires n > 0 ensures a[0] == old(a)[0] + 1 { a[0] = a[0] + 1; }   // old(a): contents on entry
 ```
 
 Built-ins: `arr_new(n, v)`, `free(a)`, `len(a)`, `print(x)`, `println(x?)`,
@@ -133,14 +177,19 @@ Built-ins: `arr_new(n, v)`, `free(a)`, `len(a)`, `print(x)`, `println(x?)`,
 
 ## Known gaps (milestone 3)
 
-- No integer overflow checking: static ints are mathematical, runtime ints are int64.
-- Array elements are int/bool/str/enum without per-element indices. Arrays can't hold records.
+- Overflow checking is opt-in (`--check-overflow`, `check.CheckOverflow`):
+  without it static ints are mathematical and runtime ints are int64.
+  Test files opt in with a second header line `// flags: --check-overflow`.
+- Contents are tracked only for int/bool arrays; str/enum reads are fresh.
+  Arrays can't hold records, and lemmas/axioms can't take arrays.
 - Record fields and enum payloads are scalars only (int/nat/bool/str/enum).
-  Enums cannot be recursive or generic. No loops.
+  Enums cannot be recursive or generic.
+- `var` holds scalars only (int/bool/str/enum); loops have no `break`.
 - Type arguments carry no indices, so values passing through `T` lose
   their indices (`id(5)` is some int). Generic types (`enum option(T)`)
   are not supported, and generic bodies are checked only when instantiated.
-- One z3 process per query; checking is sequential.
+- The disk proof cache is keyed by the canonical query; set `TYGIN_CACHE=off`
+  to force fresh proofs when debugging the solver bridge.
 - Only the first error per declaration is reported.
 
 ## Roadmap (agreed order)
@@ -150,12 +199,15 @@ Built-ins: `arr_new(n, v)`, `free(a)`, `len(a)`, `print(x)`, `println(x?)`,
 2. ~~Generics by monomorphization~~ (done for functions: `fn f[T: type]`).
    Next: generic enums and records (`enum option(T)`), and keeping indices
    through `T`.
-3. `while` loops with `invariant` and `decreases` (SSA locals).
+3. ~~`while` loops with `invariant` and `decreases`~~ (done: `var`, `x = e`,
+   `while`).
 4. Green threads: an M:N C runtime with work stealing, `spawn`, and linear
    channel endpoints (race freedom from linearity).
-5. A persistent z3 process with push/pop, and parallel per-function checking.
-6. LSP, formatter, packages; overflow-checking mode; uninterpreted static
-   functions for properties like `sorted`.
+5. ~~A persistent z3 process with push/pop, and parallel per-function checking~~
+   (done, plus a disk proof cache; `-j N`).
+6. LSP, formatter, packages; ~~overflow-checking mode~~ (done:
+   `--check-overflow`); ~~uninterpreted static functions for properties
+   like `sorted`~~ (done: `spec fn`, quantifiers, array contents).
 
 ## Style
 

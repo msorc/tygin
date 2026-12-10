@@ -1,0 +1,4 @@
+// expect: this '*' may overflow int64
+// flags: --check-overflow
+fn fact(n: nat) -> (r: int) ensures r >= 1 decreases n { if n == 0 { 1 } else { n * fact(n - 1) } }
+fn main() { println(fact(5)); }

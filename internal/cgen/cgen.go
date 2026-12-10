@@ -315,6 +315,9 @@ func (g *gen) expr(e syntax.Expr) string {
 		if e.L.Info().RT != nil && e.L.Info().RT.Kind == syntax.REnum {
 			return fmt.Sprintf("((%s).tag %s (%s).tag)", g.expr(e.L), e.Op, g.expr(e.R))
 		}
+		if e.Op == "==>" {
+			return fmt.Sprintf("(!%s || %s)", g.expr(e.L), g.expr(e.R))
+		}
 		return fmt.Sprintf("(%s %s %s)", g.expr(e.L), e.Op, g.expr(e.R))
 	case *syntax.IndexE:
 		return fmt.Sprintf("%s.data[%s]", g.expr(e.Arr), g.expr(e.Idx))
@@ -400,6 +403,13 @@ func (g *gen) stmt(b *strings.Builder, s syntax.Stmt) {
 		for _, f := range s.Fields {
 			fmt.Fprintf(b, "__typeof__(%s.%s) %s = %s.%s; ", tmp, f.Field, g.local(f.Name), tmp, f.Field)
 		}
+	case *syntax.VarS:
+		val := g.expr(s.Val)
+		fmt.Fprintf(b, "%s %s = %s; ", g.ctype(s.Val.Info().RT), g.local(s.Name), val)
+	case *syntax.AssignS:
+		fmt.Fprintf(b, "%s = %s; ", g.lookup(s.Name), g.expr(s.Val))
+	case *syntax.WhileS:
+		fmt.Fprintf(b, "while (%s) { (void)%s; } ", g.expr(s.Cond), g.expr(s.Body))
 	case *syntax.AssertS:
 		// checked statically; erased
 	case *syntax.AssignIdxS:

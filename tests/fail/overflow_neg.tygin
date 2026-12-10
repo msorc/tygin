@@ -1,0 +1,4 @@
+// expect: this '-' may overflow int64
+// flags: --check-overflow
+fn neg(a: int) -> int = -a
+fn main() { println(neg(1)); }

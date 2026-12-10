@@ -67,6 +67,9 @@ func (c *checker) scoped(names map[string]sym) lookupFn {
 }
 
 func (c *checker) constSym(n string) (sym, bool) {
+	if s := c.specs[n]; s != nil {
+		return sym{spec: s}, true
+	}
 	v := c.variants[n]
 	if v == nil {
 		return sym{}, false
@@ -539,16 +542,29 @@ type branch struct {
 func (fs *fstate) branches(bs []branch, note string) []Ty {
 	mark := len(fs.hyps)
 	start := copyConsumed(fs.consumed)
+	muts := fs.mutables()
+	startTy := make([]Ty, len(muts))
+	endTy := make([][]Ty, len(bs))
+	for k, b := range muts {
+		startTy[k] = b.ty
+	}
 	tys := make([]Ty, len(bs))
 	facts := make([]static.Term, len(bs))
 	used := make([]map[*binding]diag.Pos, len(bs))
 	for i, b := range bs {
 		fs.hyps = fs.hyps[:mark]
 		fs.consumed = copyConsumed(start)
+		for k, m := range muts {
+			m.ty = startTy[k]
+		}
 		fs.assume(b.cond)
 		inner := len(fs.hyps)
 		tys[i] = b.run()
 		facts[i] = static.And(fs.hyps[inner:]...)
+		endTy[i] = make([]Ty, len(muts))
+		for k, m := range muts {
+			endTy[i][k] = m.ty
+		}
 		used[i] = fs.consumed
 		for x := range start {
 			delete(used[i], x)
@@ -557,6 +573,18 @@ func (fs *fstate) branches(bs []branch, note string) []Ty {
 	fs.hyps = fs.hyps[:mark]
 	for i, b := range bs {
 		fs.assume(static.Implies(b.cond, facts[i]))
+	}
+	// A 'var' assigned on some path holds, afterwards, whichever value
+	// the path that ran gave it.
+	for k, m := range muts {
+		if len(bs) == 0 {
+			break
+		}
+		t := endTy[len(bs)-1][k]
+		for j := len(bs) - 2; j >= 0; j-- {
+			t = joinTy(bs[j].cond, endTy[j][k], t)
+		}
+		m.ty = fs.named(m.name, t, len(fs.vars))
 	}
 	for i := range bs {
 		for k := range bs {

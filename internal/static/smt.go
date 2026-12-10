@@ -1,12 +1,22 @@
 package static
 
 import (
+	"bufio"
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"runtime"
 	"sort"
+	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
 )
 
 // Result of a validity query.
@@ -20,12 +30,27 @@ const (
 
 // Solver discharges proof obligations by calling an external SMT
 // solver (Z3 by default) over SMT-LIB 2.
+//
+// Queries go to a pool of long-lived solver processes, each query
+// wrapped in (push)/(pop), so many functions can be checked at once
+// without paying for a process start per obligation. Solver is safe
+// for concurrent use.
 type Solver struct {
 	Path      string
 	TimeoutMs int
-	Queries   int
-	cache     map[string]cached
+	queries   atomic.Int64
+
+	mu    sync.Mutex
+	cache map[string]cached
+	pool  chan *proc
+	// cacheDir holds proof results between runs ("" disables it).
+	cacheDir string
+	// OneShot disables the process pool: every query starts a solver.
+	OneShot bool
 }
+
+// Queries is the number of obligations sent to the solver (cache misses).
+func (s *Solver) Queries() int { return int(s.queries.Load()) }
 
 type cached struct {
 	r Result
@@ -41,7 +66,138 @@ func NewSolver() (*Solver, error) {
 	if err != nil {
 		return nil, fmt.Errorf("SMT solver %q not found on PATH (install Z3, or set TYGIN_SMT)", path)
 	}
-	return &Solver{Path: full, TimeoutMs: 5000, cache: map[string]cached{}}, nil
+	s := &Solver{Path: full, TimeoutMs: 5000, cache: map[string]cached{}}
+	s.OneShot = os.Getenv("TYGIN_SMT_ONESHOT") != ""
+	switch dir := os.Getenv("TYGIN_CACHE"); dir {
+	case "off":
+	case "":
+		if base, err := os.UserCacheDir(); err == nil {
+			s.cacheDir = filepath.Join(base, "tygin", "smt")
+		}
+	default:
+		s.cacheDir = dir
+	}
+	n := runtime.NumCPU()
+	s.pool = make(chan *proc, n)
+	for i := 0; i < n; i++ {
+		s.pool <- nil // started lazily
+	}
+	return s, nil
+}
+
+// Close stops the pooled solver processes.
+func (s *Solver) Close() {
+	for {
+		select {
+		case p := <-s.pool:
+			if p != nil {
+				p.stop()
+			}
+		default:
+			return
+		}
+	}
+}
+
+// proc is one interactive solver process.
+type proc struct {
+	cmd *exec.Cmd
+	in  io.WriteCloser
+	out *bufio.Reader
+}
+
+const doneMark = "<<tygin-done>>"
+
+func startProc(path string, timeoutMs int) (*proc, error) {
+	cmd := exec.Command(path, "-in", "-smt2")
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		return nil, err
+	}
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	cmd.Stderr = cmd.Stdout
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	p := &proc{cmd: cmd, in: in, out: bufio.NewReader(out)}
+	if _, err := fmt.Fprintf(in, "(set-option :print-success false)\n(set-option :produce-models true)\n(set-option :timeout %d)\n", timeoutMs); err != nil {
+		p.stop()
+		return nil, err
+	}
+	return p, nil
+}
+
+func (p *proc) stop() {
+	p.in.Close()
+	done := make(chan struct{})
+	go func() { p.cmd.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		p.cmd.Process.Kill()
+	}
+}
+
+// run sends one query (declarations and assertions, without check-sat)
+// and returns the solver's answer text: the check-sat result, then the
+// model when the answer is sat.
+func (p *proc) run(body string, deadline time.Duration) (string, error) {
+	q := "(push 1)\n" + body + "(check-sat)\n(echo \"" + doneMark + "\")\n"
+	if _, err := io.WriteString(p.in, q); err != nil {
+		return "", err
+	}
+	first, err := p.readUntilMark(deadline)
+	if err != nil {
+		return "", err
+	}
+	text := strings.TrimSpace(first)
+	if text == "sat" {
+		if _, err := io.WriteString(p.in, "(get-model)\n(echo \""+doneMark+"\")\n"); err != nil {
+			return "", err
+		}
+		model, err := p.readUntilMark(deadline)
+		if err != nil {
+			return "", err
+		}
+		text += "\n" + model
+	}
+	if _, err := io.WriteString(p.in, "(pop 1)\n"); err != nil {
+		return "", err
+	}
+	return text, nil
+}
+
+func (p *proc) readUntilMark(deadline time.Duration) (string, error) {
+	type res struct {
+		s   string
+		err error
+	}
+	ch := make(chan res, 1)
+	go func() {
+		var b strings.Builder
+		for {
+			line, err := p.out.ReadString('\n')
+			if strings.TrimSpace(line) == doneMark {
+				ch <- res{b.String(), nil}
+				return
+			}
+			b.WriteString(line)
+			if err != nil {
+				ch <- res{b.String(), err}
+				return
+			}
+		}
+	}()
+	select {
+	case r := <-ch:
+		return r.s, r.err
+	case <-time.After(deadline):
+		p.cmd.Process.Kill()
+		return "", fmt.Errorf("solver did not answer in time")
+	}
 }
 
 // Check asks whether hyps ⊢ goal for all values of vars. If not, it
@@ -60,37 +216,84 @@ func (s *Solver) Check(vars []*Var, hyps []Term, goal Term) (Result, map[string]
 			used[v.ID] = v
 		}
 	}
-	ids := make([]string, 0, len(used))
-	for id := range used {
-		ids = append(ids, id)
-	}
-	sort.Strings(ids)
-
-	var b strings.Builder
-	fmt.Fprintf(&b, "(set-option :produce-models true)\n(set-option :timeout %d)\n", s.TimeoutMs)
-	for _, id := range ids {
-		fmt.Fprintf(&b, "(declare-const %s %s)\n", id, used[id].S.smt())
-	}
+	var body strings.Builder
 	for _, h := range hyps {
 		if c, ok := h.(BoolC); ok && c.V {
 			continue
 		}
-		fmt.Fprintf(&b, "(assert %s)\n", h.SMT())
+		fmt.Fprintf(&body, "(assert %s)\n", h.SMT())
 	}
-	fmt.Fprintf(&b, "(assert (not %s))\n(check-sat)\n(get-model)\n", goal.SMT())
+	fmt.Fprintf(&body, "(assert (not %s))\n", goal.SMT())
+	// Rename variables by first appearance, so the same obligation gets
+	// the same script however its variables were numbered: that is what
+	// makes the cache (in memory and on disk) hit across runs.
+	// Uninterpreted functions and bound variables appear in the text too.
+	funs := map[string]string{}
+	bound := map[string]*Var{}
+	collect := func(t Term) {
+		walk(t, func(x Term) {
+			switch x := x.(type) {
+			case *UF:
+				funs[x.Name] = x.decl()
+			case *Quant:
+				for _, v := range x.Vars {
+					bound[v.ID] = v
+				}
+			}
+		})
+	}
+	for _, h := range hyps {
+		collect(h)
+	}
+	collect(goal)
+	names := map[string]*Var{}
+	for id, v := range used {
+		names[id] = v
+	}
+	for id, v := range bound {
+		names[id] = v
+	}
+	canon, order := canonicalize(body.String(), names)
+	var b strings.Builder
+	fnames := make([]string, 0, len(funs))
+	for n := range funs {
+		fnames = append(fnames, n)
+	}
+	sort.Strings(fnames)
+	for _, n := range fnames {
+		b.WriteString(funs[n] + "\n")
+	}
+	for k, id := range order {
+		if _, isBound := bound[id]; isBound {
+			continue
+		}
+		fmt.Fprintf(&b, "(declare-const v%d %s)\n", k, used[id].S.smt())
+	}
+	b.WriteString(canon)
 	script := b.String()
-	if c, ok := s.cache[script]; ok {
-		return c.r, c.m, nil
+	back := func(c cached) (Result, map[string]string, error) {
+		if c.m == nil {
+			return c.r, nil, nil
+		}
+		m := map[string]string{}
+		for k, id := range order {
+			if v, ok := c.m[fmt.Sprintf("v%d", k)]; ok {
+				m[id] = v
+			}
+		}
+		return c.r, m, nil
 	}
-	s.Queries++
-
-	cmd := exec.Command(s.Path, "-in", "-smt2")
-	cmd.Stdin = strings.NewReader(script)
-	var out bytes.Buffer
-	cmd.Stdout = &out
-	cmd.Stderr = &out
-	_ = cmd.Run() // z3 exits non-zero when (get-model) follows unsat
-	text := strings.TrimSpace(out.String())
+	s.mu.Lock()
+	c, ok := s.cache[script]
+	s.mu.Unlock()
+	if !ok {
+		c, ok = s.loadDisk(script)
+	}
+	if ok {
+		return back(c)
+	}
+	s.queries.Add(1)
+	text := s.ask(script)
 	first, rest, _ := strings.Cut(text, "\n")
 	var res cached
 	switch strings.TrimSpace(first) {
@@ -103,8 +306,147 @@ func (s *Solver) Check(vars []*Var, hyps []Term, goal Term) (Result, map[string]
 	default:
 		return Unknown, nil, fmt.Errorf("unexpected solver output: %s\n--- query ---\n%s", text, script)
 	}
+	s.mu.Lock()
 	s.cache[script] = res
-	return res.r, res.m, nil
+	s.mu.Unlock()
+	if res.r != Unknown { // timeouts depend on the machine; never keep them
+		s.storeDisk(script, res)
+	}
+	return back(res)
+}
+
+// canonicalize renames the variables in an SMT text to v0, v1, ... in
+// order of first appearance, returning the text and the original IDs.
+func canonicalize(text string, vars map[string]*Var) (string, []string) {
+	var out strings.Builder
+	var order []string
+	index := map[string]int{}
+	i := 0
+	for i < len(text) {
+		c := text[i]
+		if c == '(' || c == ')' || c == ' ' || c == '\n' {
+			out.WriteByte(c)
+			i++
+			continue
+		}
+		j := i
+		for j < len(text) && text[j] != '(' && text[j] != ')' && text[j] != ' ' && text[j] != '\n' {
+			j++
+		}
+		tok := text[i:j]
+		if _, isVar := vars[tok]; isVar {
+			k, seen := index[tok]
+			if !seen {
+				k = len(order)
+				index[tok] = k
+				order = append(order, tok)
+			}
+			fmt.Fprintf(&out, "v%d", k)
+		} else {
+			out.WriteString(tok)
+		}
+		i = j
+	}
+	return out.String(), order
+}
+
+// The disk cache keeps proof results between runs, so re-checking a
+// program only sends the obligations that changed. It lives in
+// $TYGIN_CACHE (default: the user cache dir); TYGIN_CACHE=off disables it.
+func (s *Solver) cacheFile(script string) string {
+	if s.cacheDir == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(s.Path + "\x00" + script))
+	return filepath.Join(s.cacheDir, hex.EncodeToString(sum[:]))
+}
+
+func (s *Solver) loadDisk(script string) (cached, bool) {
+	f := s.cacheFile(script)
+	if f == "" {
+		return cached{}, false
+	}
+	data, err := os.ReadFile(f)
+	if err != nil {
+		return cached{}, false
+	}
+	lines := strings.Split(strings.TrimRight(string(data), "\n"), "\n")
+	var c cached
+	switch lines[0] {
+	case "valid":
+		c.r = Valid
+	case "invalid":
+		c.r = Invalid
+		c.m = map[string]string{}
+		for _, l := range lines[1:] {
+			if k, v, ok := strings.Cut(l, " "); ok {
+				c.m[k] = v
+			}
+		}
+	default:
+		return cached{}, false
+	}
+	s.mu.Lock()
+	s.cache[script] = c
+	s.mu.Unlock()
+	return c, true
+}
+
+func (s *Solver) storeDisk(script string, c cached) {
+	f := s.cacheFile(script)
+	if f == "" {
+		return
+	}
+	var b strings.Builder
+	if c.r == Valid {
+		b.WriteString("valid\n")
+	} else {
+		b.WriteString("invalid\n")
+		keys := make([]string, 0, len(c.m))
+		for k := range c.m {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			fmt.Fprintf(&b, "%s %s\n", k, c.m[k])
+		}
+	}
+	if err := os.MkdirAll(s.cacheDir, 0o755); err != nil {
+		return
+	}
+	tmp := f + ".tmp" + fmt.Sprint(os.Getpid())
+	if os.WriteFile(tmp, []byte(b.String()), 0o644) == nil {
+		os.Rename(tmp, f)
+	}
+}
+
+// ask runs a query on a pooled process, falling back to a fresh
+// one-shot process if the pooled one fails.
+func (s *Solver) ask(script string) string {
+	if !s.OneShot {
+		p := <-s.pool
+		var err error
+		if p == nil {
+			p, err = startProc(s.Path, s.TimeoutMs)
+		}
+		if err == nil {
+			text, err := p.run(script, time.Duration(s.TimeoutMs)*time.Millisecond+10*time.Second)
+			if err == nil && !strings.Contains(text, "(error") {
+				s.pool <- p
+				return strings.TrimSpace(text)
+			}
+			p.stop()
+		}
+		s.pool <- nil // a fresh process next time
+	}
+	full := fmt.Sprintf("(set-option :produce-models true)\n(set-option :timeout %d)\n%s(check-sat)\n(get-model)\n", s.TimeoutMs, script)
+	cmd := exec.Command(s.Path, "-in", "-smt2")
+	cmd.Stdin = strings.NewReader(full)
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	cmd.Stderr = &out
+	_ = cmd.Run() // z3 exits non-zero when (get-model) follows unsat
+	return strings.TrimSpace(out.String())
 }
 
 // parseModel reads (define-fun x () Int 5) entries from a Z3 model.
@@ -119,7 +461,7 @@ func parseModel(s string) map[string]string {
 			if toks[j] == "(" && toks[j+1] == ")" {
 				j += 2
 			}
-			j++ // sort
+			_, j = readSexp(toks, j) // the sort, possibly (Array Int Int)
 			val, _ := readSexp(toks, j)
 			m[name] = prettyValue(val)
 		}
@@ -175,10 +517,94 @@ func readSexp(toks []string, i int) (string, int) {
 }
 
 func prettyValue(v string) string {
+	if strings.Contains(v, "store") || strings.Contains(v, "as const") {
+		toks := strings.Fields(strings.NewReplacer("(", " ( ", ")", " ) ").Replace(v))
+		if tree, _ := parseTree(toks, 0); tree != nil {
+			if s, ok := arrayValue(tree); ok {
+				return s
+			}
+		}
+	}
 	v = strings.ReplaceAll(v, "( ", "(")
 	v = strings.ReplaceAll(v, " )", ")")
 	if strings.HasPrefix(v, "(- ") && strings.HasSuffix(v, ")") {
 		return "-" + strings.TrimSuffix(strings.TrimPrefix(v, "(- "), ")")
 	}
 	return v
+}
+
+// sexp is a parsed model value: an atom or a list.
+type sexp struct {
+	atom string
+	list []*sexp
+}
+
+func parseTree(toks []string, i int) (*sexp, int) {
+	if i >= len(toks) {
+		return nil, i
+	}
+	if toks[i] != "(" {
+		return &sexp{atom: toks[i]}, i + 1
+	}
+	n := &sexp{list: []*sexp{}}
+	i++
+	for i < len(toks) && toks[i] != ")" {
+		var c *sexp
+		c, i = parseTree(toks, i)
+		if c == nil {
+			return nil, i
+		}
+		n.list = append(n.list, c)
+	}
+	return n, i + 1
+}
+
+func scalarValue(s *sexp) (string, bool) {
+	if s.list == nil {
+		return s.atom, true
+	}
+	if len(s.list) == 2 && s.list[0].atom == "-" && s.list[1].list == nil {
+		return "-" + s.list[1].atom, true
+	}
+	return "", false
+}
+
+// arrayValue renders (store ... ((as const (Array Int Int)) d) ...) as
+// [i: v, ..., others: d].
+func arrayValue(s *sexp) (string, bool) {
+	var idx []string
+	vals := map[string]string{}
+	for {
+		if len(s.list) == 4 && s.list[0].atom == "store" {
+			i, ok1 := scalarValue(s.list[2])
+			v, ok2 := scalarValue(s.list[3])
+			if !ok1 || !ok2 {
+				return "", false
+			}
+			if _, seen := vals[i]; !seen { // outer stores win
+				idx = append(idx, i)
+				vals[i] = v
+			}
+			s = s.list[1]
+			continue
+		}
+		if len(s.list) == 2 && len(s.list[0].list) == 3 && s.list[0].list[0].atom == "as" && s.list[0].list[1].atom == "const" {
+			d, ok := scalarValue(s.list[1])
+			if !ok {
+				return "", false
+			}
+			sort.Slice(idx, func(a, b int) bool {
+				x, _ := strconv.Atoi(idx[a])
+				y, _ := strconv.Atoi(idx[b])
+				return x < y
+			})
+			parts := make([]string, 0, len(idx)+1)
+			for _, i := range idx {
+				parts = append(parts, i+": "+vals[i])
+			}
+			parts = append(parts, "others: "+d)
+			return "[" + strings.Join(parts, ", ") + "]", true
+		}
+		return "", false
+	}
 }

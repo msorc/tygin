@@ -20,10 +20,18 @@ func run(t *testing.T, path string) []string {
 	if perr != nil {
 		return []string{perr.Msg}
 	}
+	check.CheckOverflow = false
+	for _, line := range strings.SplitN(string(src), "\n", 3)[:2] {
+		if strings.TrimSpace(line) == "// flags: --check-overflow" {
+			check.CheckOverflow = true
+		}
+	}
+	defer func() { check.CheckOverflow = false }()
 	solver, err := static.NewSolver()
 	if err != nil {
 		t.Skip(err)
 	}
+	defer solver.Close()
 	var msgs []string
 	for _, e := range check.Check(prog, solver) {
 		msgs = append(msgs, e.Msg+" "+strings.Join(e.Notes, " "))

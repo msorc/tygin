@@ -1,0 +1,10 @@
+// expect: precondition of 'first_ge' may not hold
+spec fn sorted(a: arr(int), n: int) -> bool = forall i, j :: 0 <= i && i <= j && j < n ==> a[i] <= a[j]
+fn first_ge(a: &arr(int, n), x: int) -> int requires sorted(a, n) && n > 0 = a[0]
+fn main() {
+  let a = arr_new(3, 0);
+  a[1] = 5;
+  a[2] = 1;  // breaks sortedness
+  println(first_ge(a, 2));
+  free(a);
+}

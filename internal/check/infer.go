@@ -48,18 +48,30 @@ func (fs *fstate) infer(e syntax.Expr) (ty Ty) {
 		t := fs.infer(e.X)
 		if e.Op == "-" {
 			i := fs.wantInt(e.X, t)
+			fs.noOverflow(e.Pos, "-", static.Neg(i), i)
 			return TyInt{static.Neg(i)}
 		}
 		return TyBool{static.Not(fs.wantBool(e.X, t))}
 	case *syntax.BinE:
 		return fs.binary(e)
 	case *syntax.IndexE:
+		if c, ok := e.Arr.(*syntax.CallE); ok && c.Name == "old" {
+			return fs.staticOnly(e, "old(...)")
+		}
 		a := fs.borrow(e.Arr)
 		i := fs.wantInt(e.Idx, fs.infer(e.Idx))
 		fs.boundsCheck(e.Idx.Info().Pos, e.Arr, i, a)
+		switch {
+		case a.Data != nil && a.Elem.Kind == syntax.RBool:
+			return TyBool{static.Select(a.Data, i)}
+		case a.Data != nil:
+			return TyInt{static.Select(a.Data, i)}
+		}
 		return fs.elemValue(a.Elem, fmt.Sprintf("%s[...]", exprName(e.Arr)))
 	case *syntax.IfE:
 		return fs.ifExpr(e)
+	case *syntax.QuantE:
+		return fs.staticOnly(e, "a quantifier")
 	case *syntax.MatchE:
 		return fs.match(e)
 	case *syntax.BlockE:
@@ -300,10 +312,11 @@ func (fs *fstate) wantBool(e syntax.Expr, t Ty) static.Term {
 }
 
 func (fs *fstate) binary(e *syntax.BinE) Ty {
-	if e.Op == "&&" || e.Op == "||" {
+	if e.Op == "&&" || e.Op == "||" || e.Op == "==>" {
 		l := fs.wantBool(e.L, fs.infer(e.L))
 		mark := len(fs.hyps)
 		before := len(fs.consumed)
+		assigns := fs.assigns
 		cond := l
 		if e.Op == "||" {
 			cond = static.Not(l)
@@ -317,8 +330,14 @@ func (fs *fstate) binary(e *syntax.BinE) Ty {
 		if len(fs.consumed) != before {
 			errf(e.R.Info().Pos, "the right side of '%s' may not run, so it cannot consume an array", e.Op)
 		}
-		if e.Op == "&&" {
+		if fs.assigns != assigns {
+			errf(e.R.Info().Pos, "the right side of '%s' may not run, so it cannot assign to a 'var'", e.Op)
+		}
+		switch e.Op {
+		case "&&":
 			return TyBool{static.And(l, r)}
+		case "==>":
+			return TyBool{static.Implies(l, r)}
 		}
 		return TyBool{static.Bin("or", l, r)}
 	}
@@ -353,13 +372,19 @@ func (fs *fstate) binary(e *syntax.BinE) Ty {
 	l, r := fs.wantInt(e.L, lt), fs.wantInt(e.R, rt)
 	switch e.Op {
 	case "+", "-", "*":
-		return TyInt{static.Bin(e.Op, l, r)}
+		t := static.Bin(e.Op, l, r)
+		fs.noOverflow(e.Pos, e.Op, t, l, r)
+		return TyInt{t}
 	case "/", "%":
 		fs.prove(static.Bin("distinct", r, static.Int(0)), e.R.Info().Pos, "possible division by zero")
+		t := TruncMod(l, r)
 		if e.Op == "/" {
-			return TyInt{TruncDiv(l, r)}
+			t = TruncDiv(l, r)
 		}
-		return TyInt{TruncMod(l, r)}
+		// INT64_MIN / -1 is the only quotient out of range (and C makes
+		// INT64_MIN % -1 undefined too).
+		fs.noOverflow(e.Pos, e.Op, TruncDiv(l, r), l, r)
+		return TyInt{t}
 	case "<", "<=", ">", ">=":
 		return TyBool{static.Bin(e.Op, l, r)}
 	}
@@ -407,7 +432,11 @@ func joinTy(c static.Term, x, y Ty) Ty {
 		}
 	case TyArr:
 		if b, ok := y.(TyArr); ok && a.Elem == b.Elem {
-			return TyArr{a.Elem, static.Ite(c, a.Len, b.Len)}
+			var data static.Term
+			if a.Data != nil && b.Data != nil {
+				data = static.Ite(c, a.Data, b.Data)
+			}
+			return TyArr{a.Elem, static.Ite(c, a.Len, b.Len), data}
 		}
 	case TyRec:
 		if b, ok := y.(TyRec); ok && a.Name == b.Name {
@@ -521,9 +550,17 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 			}
 			fs.letBind(fp.Name, fs.fieldTy(def.Params, r.Idx, fd, fp.Name), fp.Pos, mark)
 		}
+	case *syntax.VarS:
+		fs.varStmt(s)
+	case *syntax.AssignS:
+		fs.assign(s)
+	case *syntax.WhileS:
+		fs.while(s)
 	case *syntax.AssertS:
 		fs.pure(s.Cond)
+		fs.erased++
 		c := fs.wantBool(s.Cond, fs.infer(s.Cond))
+		fs.erased--
 		fs.prove(c, s.Cond.Info().Pos, "assertion may not hold",
 			"'assert' is checked at compile time and erased from the program")
 		fs.assume(c)
@@ -538,6 +575,19 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 		if el, ok := elemOfRT(rtOf(vt)); !ok || el != a.Elem {
 			errf(s.Val.Info().Pos, "cannot store %s in an array of %s", shape(vt), elemName(a.Elem))
 		}
+		if a.Data != nil {
+			var v static.Term
+			switch vt := vt.(type) {
+			case TyInt:
+				v = vt.Idx
+			case TyBool:
+				v = vt.Idx
+			}
+			if b := fs.arrBinding(s.Arr); b != nil {
+				a.Data = static.Store(a.Data, i, v)
+				b.ty = fs.named(b.name, a, len(fs.vars))
+			}
+		}
 	case *syntax.ExprS:
 		t := fs.infer(s.X)
 		if isLinear(t) {
@@ -545,6 +595,14 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 				Note("bind it with 'let' and use it up"))
 		}
 	}
+}
+
+// arrBinding is the binding an array expression names, if any.
+func (fs *fstate) arrBinding(e syntax.Expr) *binding {
+	if v, ok := e.(*syntax.VarE); ok {
+		return fs.lookupBinding(v.Name)
+	}
+	return nil
 }
 
 // isNew reports whether v was created while checking the current let.
@@ -566,7 +624,20 @@ func (fs *fstate) letBind(name string, t Ty, pos diag.Pos, mark int) {
 				Note("the previous '%s' (%s) would leak; use it up first or pick another name", name, shape(prev.ty)))
 		}
 	}
+	fs.bind(name, fs.named(name, t, mark), false, pos)
+}
+
+// named gives the index of a value bound to name a variable of that
+// name, so later terms and counterexamples speak the user's language.
+func (fs *fstate) named(name string, t Ty, mark int) Ty {
 	switch tt := t.(type) {
+	case TyArr:
+		if _, isVar := tt.Data.(*static.Var); tt.Data != nil && !isVar {
+			nv := fs.fresh(name, tt.Data.Sort())
+			fs.assume(static.Eq(nv, tt.Data))
+			tt.Data = nv
+			t = tt
+		}
 	case TyInt:
 		if v, isVar := tt.Idx.(*static.Var); !isVar {
 			nv := fs.fresh(name, static.SInt)
@@ -597,7 +668,7 @@ func (fs *fstate) letBind(name string, t Ty, pos diag.Pos, mark int) {
 			}
 		}
 	}
-	fs.bind(name, t, false, pos)
+	return t
 }
 
 func (fs *fstate) checkAnnot(s *syntax.LetS, t Ty) {
@@ -658,8 +729,8 @@ func (fs *fstate) checkAnnot(s *syntax.LetS, t Ty) {
 // pure rejects runtime effects in erased positions (asserts, lemma args).
 func (fs *fstate) pure(e syntax.Expr) {
 	walkExpr(e, func(x syntax.Expr) {
-		if c, ok := x.(*syntax.CallE); ok && c.Name != "len" && fs.c.variants[c.Name] == nil {
-			if sig, ok := fs.c.sigs[c.Name]; !ok || sig.Decl.Kind == syntax.KFn {
+		if c, ok := x.(*syntax.CallE); ok && c.Name != "len" && c.Name != "old" && fs.c.variants[c.Name] == nil && fs.c.specs[c.Name] == nil {
+			if sig, ok := fs.c.sig(c.Name); !ok || sig.Decl.Kind == syntax.KFn {
 				errf(c.Pos, "calls to '%s' are not allowed here: this expression is erased at compile time", c.Name)
 			}
 		}

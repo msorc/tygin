@@ -1,0 +1,8 @@
+// expect: assertion may not hold
+fn main() {
+  let a = arr_new(4, 0);
+  var i = 0;
+  while i < 4 invariant 0 <= i && i <= 4 decreases 4 - i { a[i] = i; i = i + 1; }
+  assert a[2] == 0;  // the loop wrote a; only the invariant is known
+  free(a);
+}

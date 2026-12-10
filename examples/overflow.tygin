@@ -1,0 +1,38 @@
+// flags: --check-overflow
+// With --check-overflow, every runtime +, -, *, / and % must be proved
+// to fit in int64. Values in scope are known to be int64 already, so
+// the proofs are about the operations, not the inputs.
+
+// The classic midpoint: 'lo + hi' could overflow, this form cannot.
+fn mid(lo: nat, hi: int) -> int requires lo <= hi = lo + (hi - lo) / 2
+
+// Saturating addition: the checks make each branch's '+' or '-' safe.
+fn add_sat(a: int, b: int) -> int =
+  if b > 0 && a > 9223372036854775807 - b { 9223372036854775807 }
+  else if b < 0 && a < -9223372036854775807 - 1 - b { -9223372036854775807 - 1 }
+  else { a + b }
+
+// A bound in the precondition makes the product safe.
+fn square(x: int) -> int requires -3037000499 <= x && x <= 3037000499 = x * x
+
+// Counting never exceeds the array length, which is itself an int64.
+fn count_pos(a: &arr(int, n)) -> int {
+  var i = 0;
+  var k = 0;
+  while i < n invariant 0 <= i && i <= n && 0 <= k && k <= i decreases n - i {
+    if a[i] > 0 { k = k + 1; }
+    i = i + 1;
+  }
+  k
+}
+
+fn main() {
+  println(mid(10, 20));
+  println(add_sat(9223372036854775807, 5));
+  println(add_sat(-9223372036854775807, -10));
+  println(square(-3037000499));
+  let a = arr_new(5, 1);
+  a[2] = -3;
+  println(count_pos(a));
+  free(a);
+}

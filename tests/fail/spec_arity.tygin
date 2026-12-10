@@ -1,0 +1,4 @@
+// expect: 'sq' takes 1 argument(s), found 2
+spec fn sq(x: int) -> int = x * x
+fn f(x: int) -> (r: int) ensures r == sq(x, x) = x * x
+fn main() { }

@@ -1,0 +1,100 @@
+# Enums and `match`
+
+## Simple enums
+
+```tygin
+enum State { Created, Paid, Shipped }
+```
+
+An enum without index parameters is **indexed by its variant**:
+
+- `State(s)` is a `State` whose variant is `s`, and `State(Paid)` is
+  "a `State` that is `Paid`".
+- Variant names are static constants, usable in types and clauses:
+  `order(Paid, p)`, `requires s != Shipped`.
+- A parameter `s: State` names its variant statically, as `x: int` names
+  its value.
+- An enum can be the sort of an index: `type order(s: State, p)` or
+  `fn f[s: State](...)`. This brings the fact that `s` is one of the
+  variants, and writing a bare number where a `State` is expected is an
+  error.
+- Simple enums support `==`, `!=` and `print` (which prints the variant name).
+
+Enum values are copied freely; they are not linear.
+
+## Payloads
+
+```tygin
+enum shape { Circle(r: nat), Rect(w: nat, h: nat), Dot }
+
+fn area3(s: shape) -> (a: int) ensures a >= 0 =
+  match s {
+    Circle(r) => 3 * r * r,
+    Rect(w, h) => w * h,
+    Dot => 0,
+  }
+```
+
+Payload fields are named (`Circle(r: nat)`) or positional (`Pair(int, int)`).
+They can be `int`, `nat`, `bool`, `str` or an enum declared earlier.
+Enums cannot be recursive.
+
+## Indexed enums
+
+```tygin
+enum reply(ok: bool) {
+  Fail(code: int) where !ok,
+  Done(value: int) where ok,
+}
+
+fn safe_div(a: int, b: int) -> reply(b != 0) =
+  if b == 0 { Fail(1) } else { Done(a / b) }
+```
+
+- Each variant's `where` clause is proved when the variant is built and
+  known inside its `match` arm.
+- Indices are inferred from payload fields (`Many(count: int(n))` fixes
+  `n`) or from `where` conjuncts like `n == e`, `ok` or `!ok`.
+  Otherwise give them: `None[some = false]`.
+- `r: reply`, without arguments, means a reply with any index.
+
+## `match`
+
+```tygin
+match e {
+  Circle(r) => ...,        // bind payload fields by position
+  Rect(w, _) => ...,       // '_' ignores a field
+  _ => ...,                // catch-all: must be last
+}
+```
+
+`match` is **exhaustive by proof**: every variant without an arm must be
+shown impossible from the facts at that point. Preconditions and indices
+can make arms unnecessary:
+
+```tygin
+fn div_nz(a: int, b: int) -> int requires b != 0 =
+  match safe_div(a, b) { Done(v) => v }      // Fail is impossible: b != 0
+
+fn next(s: State) -> State requires s != Shipped =
+  match s { Created => Paid, Paid => Shipped }
+```
+
+Like the branches of `if`, every arm must use up the same linear values,
+and the result's index records which arm produced it.
+
+Errors you may see:
+
+- "this 'match' does not cover 'Shipped'", with a counterexample
+  showing how the missing case can happen.
+- "variant 'X' is matched twice", or "this arm can never run" for an arm
+  after `_`.
+- "variant 'Done' cannot be built with these indices" when a `where`
+  clause fails.
+
+## In C
+
+An enum compiles to a struct holding an `int32_t` tag and a union of
+payload structs. `match` becomes a `switch` whose default case is
+`__builtin_unreachable()`, which is safe because the checker proved it can't
+be reached.

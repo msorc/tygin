@@ -1,0 +1,54 @@
+# Internals
+
+```
+source ─▶ syntax (lexer, parser, AST)
+       ─▶ check  (signature elaboration ─▶ body checking ─▶ SMT obligations)
+       ─▶ cgen   (erase indices and proofs ─▶ GNU C11)
+       ─▶ cc -O2 ─▶ native binary
+```
+
+| Package | Files | Role |
+|---|---|---|
+| `internal/syntax` | `lexer.go`, `parser.go`, `ast.go`, `clone.go` | Tokens, recursive-descent parser, AST. The checker writes runtime types into `Node.RT`. `clone.go` copies generic functions |
+| `internal/static` | `term.go`, `smt.go` | Static terms (`Var`, `IntC`, `BoolC`, `EnumC`, `App`) with simplifying constructors, and the Z3 bridge: a pool of `push`/`pop` processes, canonical query renaming, and in-memory and on-disk caches |
+| `internal/check` | `sig.go` | Signatures, records, static expressions (`conv`) |
+| | `check.go` | Driver, per-function state, `prove`, return matching |
+| | `infer.go` | Expressions, statements, linearity, records |
+| | `enum.go` | Enums, field templates, constructors, `match`, branch joins |
+| | `generic.go` | Type-argument inference and instantiation |
+| | `call.go` | Calls, built-ins, index unification, termination |
+| `internal/cgen` | `cgen.go` | C code generation |
+| `internal/diag` | `diag.go` | Diagnostics rendering |
+| `cmd/tygin` | `main.go` | The command line |
+
+## The checker in one page
+
+- **Indices**: each int or bool value has a static term, built by
+  arithmetic on values and joined with `ite` at `if` and `match`.
+- **Facts**: the path facts in `fstate.hyps` are passed as hypotheses to
+  every proof obligation (`fs.prove`), which asks Z3 whether
+  `hyps ⇒ goal` is valid and turns a model into a counterexample.
+- **Signatures**: unbound names in parameter types become universals and
+  those in result types existentials. At a call, universals are solved by
+  unification with the argument indices, and the remaining equalities and
+  `requires` become obligations.
+- **Linearity**: `fstate.consumed` records where each linear binding was
+  used up. Branch joins compare consumption across paths, and scope exits
+  report leaks.
+- **Errors**: they are Go panics carrying a `diag.Error`, recovered per
+  declaration.
+- **Parallelism**: signatures are elaborated sequentially, and then bodies
+  are checked on `Jobs` workers. Shared state written while checking is
+  limited to the variable counter (atomic) and generic instantiation (under
+  `checker.mu`). Instances are checked in rounds, sorted by name, and their
+  C names come from a hash of the key, so the output is deterministic.
+
+## Code generation
+
+- Indices, static parameters, lemmas, axioms and asserts are erased.
+- Arrays are `{ len, data }` structs, records are structs, tuples are
+  generated structs, and enums are a tag plus a union.
+- Expressions use GNU statement expressions `({ ... })`, so blocks and
+  `let`s nest freely.
+- There are no runtime checks: bounds, division and exhaustiveness are all
+  proved.

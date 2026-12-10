@@ -27,6 +27,13 @@ usage:
 environment:
   TYGIN_SMT   SMT solver binary (default: z3)
   CC         C compiler (default: cc)
+
+flags:
+  -j N              check N declarations in parallel (default: one per CPU)
+  --check-overflow  prove that int arithmetic never overflows int64
+  -o OUT      output binary for build
+  --cflags F  C compiler flags (default: -O2)
+  --no-color  plain diagnostics
 `
 
 func main() {
@@ -39,6 +46,8 @@ func main() {
 	out := fset.String("o", "", "output binary")
 	noColor := fset.Bool("no-color", false, "disable colored diagnostics")
 	cflags := fset.String("cflags", "-O2", "extra C compiler flags")
+	jobs := fset.Int("j", 0, "declarations to check in parallel (0: one per CPU)")
+	overflow := fset.Bool("check-overflow", false, "prove that int arithmetic never overflows int64")
 	_ = fset.Parse(os.Args[3:])
 
 	src, err := os.ReadFile(file)
@@ -52,6 +61,8 @@ func main() {
 		fmt.Fprint(os.Stderr, diag.Render(file, string(src), perr, color))
 		os.Exit(1)
 	}
+	check.Jobs = *jobs
+	check.CheckOverflow = *overflow
 	solver, err := static.NewSolver()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "tygin:", err)
@@ -67,7 +78,7 @@ func main() {
 	}
 	switch cmd {
 	case "check":
-		fmt.Printf("ok: %s verified (%d proof obligations sent to the solver)\n", file, solver.Queries)
+		fmt.Printf("ok: %s verified (%d proof obligations sent to the solver)\n", file, solver.Queries())
 	case "emit-c":
 		fmt.Print(cgen.Generate(prog))
 	case "build", "run":

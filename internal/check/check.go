@@ -2,9 +2,12 @@ package check
 
 import (
 	"fmt"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"github.com/misha/tygin/internal/diag"
 	"github.com/misha/tygin/internal/static"
@@ -21,8 +24,60 @@ type checker struct {
 	generics map[string]*generic
 	insts    map[string]*Sig // instances of generics, by "f[int, State]"
 	pending  []*Sig          // instances whose bodies still need checking
-	ninst    int
-	counter  int
+	specs    map[string]*SpecDef
+	// writeSets[f][i]: f may write the array it borrows as parameter i.
+	writeSets map[string][]bool
+	counter   atomic.Int64
+	// mu guards sigs, insts and pending once bodies are checked in parallel.
+	mu sync.RWMutex
+}
+
+// Jobs is how many declarations are checked at once (0: one per CPU).
+var Jobs int
+
+func (c *checker) sig(name string) (*Sig, bool) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	s, ok := c.sigs[name]
+	return s, ok
+}
+
+// parallel runs check(i) for i in [0, n) on Jobs workers and returns
+// the error of each, in order.
+func parallel(n int, check func(i int)) []*diag.Error {
+	errs := make([]*diag.Error, n)
+	jobs := Jobs
+	if jobs <= 0 {
+		jobs = runtime.NumCPU()
+	}
+	next := make(chan int)
+	var wg sync.WaitGroup
+	for w := 0; w < jobs; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range next {
+				func() {
+					defer func() {
+						if r := recover(); r != nil {
+							fl, ok := r.(fail)
+							if !ok {
+								panic(r)
+							}
+							errs[i] = fl.err
+						}
+					}()
+					check(i)
+				}()
+			}
+		}()
+	}
+	for i := 0; i < n; i++ {
+		next <- i
+	}
+	close(next)
+	wg.Wait()
+	return errs
 }
 
 var builtins = map[string]bool{
@@ -34,7 +89,7 @@ var builtins = map[string]bool{
 func Check(prog *syntax.Program, solver *static.Solver) []*diag.Error {
 	c := &checker{solver: solver, sigs: map[string]*Sig{}, recs: map[string]*RecDef{},
 		enums: map[string]*EnumDef{}, variants: map[string]*VariantDef{}, declared: map[string]string{},
-		generics: map[string]*generic{}, insts: map[string]*Sig{}}
+		generics: map[string]*generic{}, insts: map[string]*Sig{}, specs: map[string]*SpecDef{}}
 	var errs []*diag.Error
 	guard := func(f func()) {
 		defer func() {
@@ -71,8 +126,34 @@ func Check(prog *syntax.Program, solver *static.Solver) []*diag.Error {
 	if len(errs) > 0 {
 		return errs
 	}
-	for i, d := range prog.Decls {
+	c.writeSets = computeWrites(prog.Decls)
+	// Spec fns next, in order: their bodies may use earlier specs, and
+	// every signature may use any of them.
+	for _, d := range prog.Decls {
+		if d.Kind != syntax.KSpec {
+			continue
+		}
 		guard(func() {
+			if builtins[d.Name] || c.variants[d.Name] != nil || c.specs[d.Name] != nil {
+				errf(d.Pos, "'%s' is already defined", d.Name)
+			}
+			if d.Owner != "" {
+				errf(d.Pos, "a 'spec fn' cannot be inside 'impl'")
+			}
+			c.specs[d.Name] = c.elabSpec(d)
+		})
+	}
+	if len(errs) > 0 {
+		return errs
+	}
+	for i, d := range prog.Decls {
+		if d.Kind == syntax.KSpec {
+			continue
+		}
+		guard(func() {
+			if c.specs[d.Name] != nil {
+				errf(d.Pos, "'%s' is already defined as a 'spec fn'", d.Name)
+			}
 			if d.Owner != "" {
 				if _, ok := c.recs[d.Owner]; !ok {
 					errf(d.Pos, "'impl %s': no such type", d.Owner)
@@ -102,21 +183,36 @@ func Check(prog *syntax.Program, solver *static.Solver) []*diag.Error {
 	if len(errs) > 0 {
 		return errs
 	}
+	// Bodies are independent: check them in parallel, reporting errors
+	// in declaration order.
+	var todo []*Sig
 	for _, d := range prog.Decls {
-		if len(d.TypeParams) == 0 {
-			guard(func() { c.checkDecl(c.sigs[d.Name]) })
+		if len(d.TypeParams) == 0 && d.Kind != syntax.KSpec {
+			todo = append(todo, c.sigs[d.Name])
 		}
 	}
-	// Check instances of generics; checking one may queue more. Each
-	// becomes an ordinary declaration for the code generator.
+	for _, e := range parallel(len(todo), func(i int) { c.checkDecl(todo[i]) }) {
+		if e != nil {
+			errs = append(errs, e)
+		}
+	}
+	// Check instances of generics, in rounds: checking one may queue more.
+	// Each becomes an ordinary declaration for the code generator.
 	for len(c.pending) > 0 {
-		sig := c.pending[0]
-		c.pending = c.pending[1:]
-		guard(func() {
-			defer inInstance(sig.Decl)
-			c.checkDecl(sig)
-		})
-		prog.Decls = append(prog.Decls, sig.Decl)
+		round := c.pending
+		c.pending = nil
+		sort.Slice(round, func(i, j int) bool { return round[i].Decl.Name < round[j].Decl.Name })
+		for _, e := range parallel(len(round), func(i int) {
+			defer inInstance(round[i].Decl)
+			c.checkDecl(round[i])
+		}) {
+			if e != nil {
+				errs = append(errs, e)
+			}
+		}
+		for _, s := range round {
+			prog.Decls = append(prog.Decls, s.Decl)
+		}
 	}
 	if m, ok := c.sigs["main"]; !ok {
 		errs = append(errs, diag.Errorf(diag.Pos{Line: 1, Col: 1}, "program has no 'fn main()'"))
@@ -132,9 +228,11 @@ func Check(prog *syntax.Program, solver *static.Solver) []*diag.Error {
 
 type binding struct {
 	name     string
-	ty       Ty
+	ty       Ty // for a 'var', its current value's type
 	borrowed bool
 	pos      diag.Pos
+	mutable  bool // declared with 'var'
+	nat      bool // a 'var' annotated nat: stays >= 0
 }
 
 func (b *binding) linear() bool {
@@ -155,6 +253,67 @@ type fstate struct {
 	scope    *scope
 	ghost    bool
 	consumed map[*binding]diag.Pos
+	assigns  int // counts assignments to 'var's, to spot them where they are not allowed
+	erased   int // > 0 inside code that is erased (asserts, lemma arguments)
+}
+
+// CheckOverflow makes every runtime +, -, *, / and % prove that its
+// result fits in int64 (the --check-overflow mode).
+var CheckOverflow bool
+
+const (
+	minInt64 = -1 << 63
+	maxInt64 = 1<<63 - 1
+)
+
+func inInt64(t static.Term) static.Term {
+	return static.And(static.Bin(">=", t, static.Int(minInt64)), static.Bin("<=", t, static.Int(maxInt64)))
+}
+
+// noOverflow proves, in --check-overflow mode, that result fits in
+// int64. Operands are runtime values, so they are in range already.
+func (fs *fstate) noOverflow(pos diag.Pos, op string, result static.Term, operands ...static.Term) {
+	if !CheckOverflow || fs.ghost || fs.erased > 0 {
+		return
+	}
+	mark := len(fs.hyps)
+	for _, o := range operands {
+		fs.assume(inInt64(o))
+	}
+	// Every int and array length bound to a name is (or was) a runtime
+	// value, so it is in range too. (Static-only indices are not.)
+	for s := fs.scope; s != nil; s = s.up {
+		for _, t := range runtimeInts(fs.c, s.b.ty) {
+			fs.assume(inInt64(t))
+		}
+	}
+	fs.prove(inInt64(result), pos, fmt.Sprintf("this '%s' may overflow int64", op),
+		"--check-overflow requires every runtime result to fit in [-2^63, 2^63 - 1]",
+		"bound the operands with 'requires' or a runtime check")
+	fs.hyps = fs.hyps[:mark]
+	fs.assume(inInt64(result)) // a checked result is a runtime value from now on
+}
+
+// runtimeInts lists the index terms of a value's runtime ints: an int,
+// an array's length, and a record's int fields.
+func runtimeInts(c *checker, t Ty) []static.Term {
+	switch t := t.(type) {
+	case TyInt:
+		return []static.Term{t.Idx}
+	case TyArr:
+		return []static.Term{t.Len}
+	case TyRec:
+		def := c.recs[t.Name]
+		m := def.inst(t.Idx)
+		var out []static.Term
+		for _, f := range def.Fields {
+			if fi, ok := f.Ty.(TyInt); ok && len(f.Holes) == 0 {
+				out = append(out, static.Subst(fi.Idx, m))
+			}
+		}
+		return out
+	}
+	return nil
 }
 
 func (fs *fstate) fresh(display string, s static.Sort) *static.Var {
@@ -193,7 +352,7 @@ func (fs *fstate) look(name string) (sym, bool) {
 		case TyBool:
 			return sym{term: t.Idx}, true
 		case TyArr:
-			return sym{arrLen: t.Len}, true
+			return sym{arrLen: t.Len, arrData: t.Data}, true
 		case TyEnum:
 			return fs.c.enumSym(t), true
 		default:
@@ -202,6 +361,14 @@ func (fs *fstate) look(name string) (sym, bool) {
 	}
 	if v, ok := fs.sig.Names[name]; ok {
 		return sym{term: v}, true
+	}
+	if p, ok := strings.CutPrefix(name, "old "); ok {
+		for _, ps := range fs.sig.Params {
+			if a, isArr := ps.Ty.(TyArr); isArr && ps.Name == p && ps.Borrow && a.Data != nil {
+				return sym{arrData: a.Data}, true // the contents on entry
+			}
+		}
+		return sym{}, false
 	}
 	return fs.c.constSym(name)
 }
@@ -286,6 +453,12 @@ func (c *checker) checkDecl(sig *Sig) {
 		errf(d.Pos, "recursive lemma '%s' needs a 'decreases' clause to show it terminates", d.Name)
 	}
 	body := fs.infer(d.Body)
+	// What the function leaves in the arrays it borrowed and may write.
+	for i, p := range sig.Params {
+		if p.Post != nil {
+			fs.assume(static.Eq(p.Post, params[i].ty.(TyArr).Data))
+		}
+	}
 	fs.checkReturn(body, d.Body)
 	for _, b := range params {
 		if b.linear() {
@@ -334,6 +507,8 @@ func walkExpr(e syntax.Expr, f func(syntax.Expr)) {
 		for _, fi := range e.Fields {
 			walkExpr(fi.Val, f)
 		}
+	case *syntax.QuantE:
+		walkExpr(e.Body, f)
 	case *syntax.MatchE:
 		walkExpr(e.Scrut, f)
 		for _, a := range e.Arms {
@@ -360,6 +535,17 @@ func walkExpr(e syntax.Expr, f func(syntax.Expr)) {
 				walkExpr(s.Val, f)
 			case *syntax.LetRecS:
 				walkExpr(s.Val, f)
+			case *syntax.VarS:
+				walkExpr(s.Val, f)
+			case *syntax.AssignS:
+				walkExpr(s.Val, f)
+			case *syntax.WhileS:
+				walkExpr(s.Cond, f)
+				for _, inv := range s.Invs {
+					walkExpr(inv, f)
+				}
+				walkExpr(s.Decreases, f)
+				walkExpr(s.Body, f)
 			}
 		}
 		walkExpr(e.Result, f)
@@ -399,6 +585,9 @@ func matchTy(want, got Ty, pos diag.Pos, solve func(want, have static.Term)) {
 			bad()
 		}
 		solve(w.Len, g.Len)
+		if w.Data != nil && g.Data != nil {
+			solve(w.Data, g.Data)
+		}
 	case TyRec:
 		g, ok := got.(TyRec)
 		if !ok || g.Name != w.Name {

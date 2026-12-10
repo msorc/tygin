@@ -126,6 +126,15 @@ type (
 		Stmts  []Stmt
 		Result Expr // nil means unit
 	}
+	// QuantE is a static quantifier: forall i, j :: body (erased).
+	QuantE struct {
+		Node
+		All    bool
+		Vars   []string
+		Sorts  []string // "int" or "bool"
+		VarPos []diag.Pos
+		Body   Expr
+	}
 	// MatchE takes an enum value apart: match e { V(x, y) => ..., _ => ... }
 	MatchE struct {
 		Node
@@ -195,6 +204,34 @@ type (
 	}
 )
 
+// VarS declares a mutable local: var i = 0;  (int, bool, str or enum)
+type VarS struct {
+	Pos  diag.Pos
+	Name string
+	Ty   TypeExpr // optional; 'nat' is kept on every assignment
+	Val  Expr
+}
+
+// AssignS updates a 'var': i = i + 1;
+type AssignS struct {
+	Pos  diag.Pos
+	Name string
+	Val  Expr
+}
+
+// WhileS: while c invariant I decreases D { body }
+type WhileS struct {
+	Pos       diag.Pos
+	Cond      Expr
+	Invs      []Expr
+	Decreases Expr // nil: the loop may run forever
+	Body      *BlockE
+}
+
+func (s *VarS) StmtPos() diag.Pos    { return s.Pos }
+func (s *AssignS) StmtPos() diag.Pos { return s.Pos }
+func (s *WhileS) StmtPos() diag.Pos  { return s.Pos }
+
 func (s *LetTupS) StmtPos() diag.Pos { return s.Pos }
 func (s *LetRecS) StmtPos() diag.Pos { return s.Pos }
 
@@ -255,10 +292,11 @@ const (
 	KFn DeclKind = iota
 	KLemma
 	KAxiom
+	KSpec // 'spec fn': a static function, defined by its body or uninterpreted
 )
 
 func (k DeclKind) String() string {
-	return [...]string{"fn", "lemma", "axiom"}[k]
+	return [...]string{"fn", "lemma", "axiom", "spec fn"}[k]
 }
 
 type StaticParam struct {

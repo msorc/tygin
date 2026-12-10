@@ -1,0 +1,2 @@
+// expect: 'k' is declared nat but may become negative
+fn main() { var k: nat = 3; k = k - 5; println(k); }

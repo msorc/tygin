@@ -2,6 +2,7 @@ package check
 
 import (
 	"fmt"
+	"hash/fnv"
 	"strings"
 
 	"github.com/misha/tygin/internal/diag"
@@ -150,13 +151,18 @@ func (c *checker) instantiate(g *generic, targs []syntax.TypeExpr, pos diag.Pos)
 		sub[g.decl.TypeParams[i].Name] = t
 	}
 	key := g.decl.Name + "[" + strings.Join(names, ", ") + "]"
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	if s, ok := c.insts[key]; ok {
 		return s
 	}
 	d := syntax.Instantiate(g.decl, sub)
 	d.Name = key
-	c.ninst++
-	d.CName = fmt.Sprintf("ti_%s_%d", g.decl.Name, c.ninst)
+	// Named from the key, so the C output does not depend on the order
+	// in which parallel checking reached the instances.
+	h := fnv.New32a()
+	h.Write([]byte(key))
+	d.CName = fmt.Sprintf("ti_%s_%08x", g.decl.Name, h.Sum32())
 	d.InstPos = pos
 	defer inInstance(d)
 	sig = c.elabSig(d, g.index)

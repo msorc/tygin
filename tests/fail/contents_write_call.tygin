@@ -1,0 +1,9 @@
+// expect: assertion may not hold
+fn bump(a: &arr(int, n)) { if n > 0 { a[0] = a[0] + 1; } }
+fn main() {
+  let a = arr_new(2, 7);
+  assert a[0] == 7;
+  bump(a);
+  assert a[0] == 7;  // bump may have changed it
+  free(a);
+}

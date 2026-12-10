@@ -122,6 +122,9 @@ func (c *cloner) expr(e Expr) Expr {
 			b.Stmts = append(b.Stmts, c.stmt(s))
 		}
 		return b
+	case *QuantE:
+		return &QuantE{Node: node(e.Node), All: e.All, Vars: append([]string(nil), e.Vars...), Sorts: append([]string(nil), e.Sorts...),
+			VarPos: append([]diag.Pos(nil), e.VarPos...), Body: c.expr(e.Body)}
 	case *MatchE:
 		m := &MatchE{Node: node(e.Node), Scrut: c.expr(e.Scrut)}
 		for _, a := range e.Arms {
@@ -145,6 +148,12 @@ func (c *cloner) stmt(s Stmt) Stmt {
 		return &ExprS{Pos: s.Pos, X: c.expr(s.X)}
 	case *LetTupS:
 		return &LetTupS{Pos: s.Pos, Names: append([]string(nil), s.Names...), NamePos: append([]diag.Pos(nil), s.NamePos...), Val: c.expr(s.Val)}
+	case *VarS:
+		return &VarS{Pos: s.Pos, Name: s.Name, Ty: c.ty(s.Ty), Val: c.expr(s.Val)}
+	case *AssignS:
+		return &AssignS{Pos: s.Pos, Name: s.Name, Val: c.expr(s.Val)}
+	case *WhileS:
+		return &WhileS{Pos: s.Pos, Cond: c.expr(s.Cond), Invs: c.exprs(s.Invs), Decreases: c.expr(s.Decreases), Body: c.expr(s.Body).(*BlockE)}
 	case *LetRecS:
 		return &LetRecS{Pos: s.Pos, Type: s.Type, Fields: append([]FieldPat(nil), s.Fields...), Val: c.expr(s.Val)}
 	}

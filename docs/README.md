@@ -1,0 +1,50 @@
+# Tygin documentation
+
+Tygin is a small systems language with dependent types over integers,
+linear (use-exactly-once) resources and proofs that are checked by Z3 and
+then erased. Programs compile to plain C with no runtime checks.
+
+## Guide
+
+| Page | What it covers |
+|---|---|
+| [Getting started](getting-started.md) | Installing, the `tygin` command, running tests |
+| [Basics](language/basics.md) | Values, `let`, blocks, `if`, functions, built-ins |
+| [Indexed types](language/indexed-types.md) | `int(n)`, implicit indices, `requires`/`ensures`, existential results, path facts |
+| [Arrays](language/arrays.md) | Linear arrays, borrowing, bounds proofs, element types |
+| [Specifications](language/specs.md) | Array contents in contracts, `old(a)`, `forall`/`exists`, `==>`, `spec fn` |
+| [Loops](language/loops.md) | `var` locals, `while` with `invariant` and `decreases` |
+| [Proofs](language/proofs.md) | `assert`, lemmas, axioms, termination with `decreases` |
+| [Records](language/records.md) | Linear indexed records, invariants, `impl` encapsulation, tuples |
+| [Integer overflow](language/overflow.md) | `--check-overflow`: proving arithmetic fits in int64 |
+| [Enums and match](language/enums.md) | Sum types, indexed variants, exhaustive `match` |
+| [Generics](language/generics.md) | Generic functions by monomorphization |
+| [Diagnostics](diagnostics.md) | Reading errors and counterexamples |
+| [Internals](internals.md) | How the compiler is put together |
+
+See [DESIGN.md](../DESIGN.md) for the rationale and the roadmap.
+
+## A taste
+
+```tygin
+enum State { Created, Paid, Shipped }
+
+fn next(s: State) -> State(t)
+  requires s != Shipped          // so 'match' needs no Shipped arm
+  ensures t == s + 1
+= match s { Created => Paid, Paid => Shipped }
+
+fn sum(a: &arr(int, n), i: nat, acc: int) -> int
+  requires i <= n
+  decreases n - i                 // proves termination
+{
+  if i == n { acc } else { sum(a, i + 1, acc + a[i]) }   // a[i] proved in bounds
+}
+
+fn main() {
+  let a = arr_new(4, 5);
+  println(sum(a, 0, 0));
+  free(a);                        // forgetting this is a compile error
+  println(next(Created));
+}
+```

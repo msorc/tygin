@@ -1,0 +1,2 @@
+// expect: 'x' cannot be assigned: it was bound with 'let'
+fn main() { let x = 1; x = 2; println(x); }

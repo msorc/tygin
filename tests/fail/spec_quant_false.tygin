@@ -1,0 +1,2 @@
+// expect: assertion may not hold
+fn main() { assert forall x :: x * x > 0; }

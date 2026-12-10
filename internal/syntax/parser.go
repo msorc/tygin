@@ -199,8 +199,11 @@ func (p *parser) decl() *FnDecl {
 		d.Kind = KLemma
 	case t.Kind == Keyword && t.Text == "axiom":
 		d.Kind = KAxiom
+	case t.Kind == Keyword && t.Text == "spec":
+		p.expect("fn")
+		d.Kind = KSpec
 	default:
-		p.fail(t, "expected 'fn', 'lemma' or 'axiom' at top level, found %s", t)
+		p.fail(t, "expected 'fn', 'lemma', 'axiom' or 'spec fn' at top level, found %s", t)
 	}
 	d.Name = p.ident("a name").Text
 	if p.accept("[") {
@@ -266,6 +269,13 @@ body:
 	if d.Kind == KAxiom {
 		if p.is("{") || p.is("=") {
 			p.fail(p.peek(), "an axiom has no body; it is trusted as stated")
+		}
+		p.accept(";")
+		return d
+	}
+	if d.Kind == KSpec {
+		if p.accept("=") {
+			d.Body = p.expr() // no body: an uninterpreted function
 		}
 		p.accept(";")
 		return d
@@ -338,8 +348,10 @@ func (p *parser) typ() TypeExpr {
 	case "arr":
 		p.expect("(")
 		elem := p.typ()
-		p.expect(",")
-		n := p.expr()
+		var n Expr // nil: 'arr(int)', the contents of some array (spec fn parameters)
+		if p.accept(",") {
+			n = p.expr()
+		}
 		p.expect(")")
 		return &TArr{Pos: t.Pos, Elem: elem, Len: n}
 	}
@@ -417,6 +429,40 @@ func (p *parser) block() *BlockE {
 			s.Val = p.expr()
 			p.expect(";")
 			b.Stmts = append(b.Stmts, s)
+		case p.is("var"):
+			p.next()
+			name := p.ident("a variable name")
+			s := &VarS{Pos: name.Pos, Name: name.Text}
+			if p.accept(":") {
+				s.Ty = p.typ()
+			}
+			p.expect("=")
+			s.Val = p.expr()
+			p.expect(";")
+			b.Stmts = append(b.Stmts, s)
+		case p.is("while"):
+			p.next()
+			s := &WhileS{Pos: t.Pos}
+			saved := p.noStruct
+			p.noStruct = true
+			s.Cond = p.expr()
+			p.noStruct = saved
+			for {
+				if p.accept("invariant") {
+					s.Invs = append(s.Invs, p.clause())
+				} else if p.is("decreases") {
+					kt := p.next()
+					if s.Decreases != nil {
+						p.fail(kt, "only one 'decreases' clause is allowed")
+					}
+					s.Decreases = p.clause()
+				} else {
+					break
+				}
+			}
+			s.Body = p.block()
+			p.accept(";")
+			b.Stmts = append(b.Stmts, s)
 		case p.accept("assert"):
 			s := &AssertS{Pos: t.Pos, Cond: p.expr()}
 			p.expect(";")
@@ -425,9 +471,15 @@ func (p *parser) block() *BlockE {
 			e := p.expr()
 			if p.is("=") {
 				eq := p.next()
+				if v, ok := e.(*VarE); ok {
+					val := p.expr()
+					p.expect(";")
+					b.Stmts = append(b.Stmts, &AssignS{Pos: v.Pos, Name: v.Name, Val: val})
+					continue
+				}
 				ix, ok := e.(*IndexE)
 				if !ok {
-					p.fail(eq, "only array elements can be assigned (values are immutable; use 'let' to rebind)")
+					p.fail(eq, "only 'var' locals and array elements can be assigned")
 				}
 				v := p.expr()
 				p.expect(";")
@@ -462,13 +514,13 @@ func isBlockLike(e Expr) bool {
 }
 
 var precedence = map[string]int{
-	"||": 1, "&&": 2,
+	"==>": 0, "||": 1, "&&": 2,
 	"==": 3, "!=": 3, "<": 3, "<=": 3, ">": 3, ">=": 3,
 	"+": 4, "-": 4,
 	"*": 5, "/": 5, "%": 5,
 }
 
-func (p *parser) expr() Expr { return p.binary(1) }
+func (p *parser) expr() Expr { return p.binary(0) }
 
 func (p *parser) binary(minPrec int) Expr {
 	left := p.unary()
@@ -479,7 +531,11 @@ func (p *parser) binary(minPrec int) Expr {
 			return left
 		}
 		p.next()
-		right := p.binary(prec + 1)
+		next := prec + 1
+		if t.Text == "==>" {
+			next = prec // right-associative: a ==> b ==> c is a ==> (b ==> c)
+		}
+		right := p.binary(next)
 		left = &BinE{Node: Node{Pos: left.Info().Pos}, Op: t.Text, L: left, R: right}
 		if prec == 3 {
 			if nt := p.peek(); nt.Kind == Punct && precedence[nt.Text] == 3 {
@@ -615,6 +671,29 @@ func (p *parser) primary() Expr {
 		return p.ifExpr()
 	case p.is("match"):
 		return p.matchExpr()
+	case p.is("forall") || p.is("exists"):
+		p.next()
+		q := &QuantE{Node: Node{Pos: t.Pos}, All: t.Text == "forall"}
+		for {
+			v := p.ident("a bound variable")
+			sort := "int"
+			if p.accept(":") {
+				st := p.next()
+				if st.Text != "int" && st.Text != "bool" {
+					p.fail(st, "bound variables have sort 'int' or 'bool', found %s", st)
+				}
+				sort = st.Text
+			}
+			q.Vars = append(q.Vars, v.Text)
+			q.Sorts = append(q.Sorts, sort)
+			q.VarPos = append(q.VarPos, v.Pos)
+			if !p.accept(",") {
+				break
+			}
+		}
+		p.expect("::")
+		q.Body = p.expr()
+		return q
 	}
 	p.fail(t, "expected an expression, found %s", t)
 	return nil

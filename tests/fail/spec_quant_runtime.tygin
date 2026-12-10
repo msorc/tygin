@@ -1,0 +1,3 @@
+// expect: a quantifier can only be used in erased code
+fn f(n: int) -> bool = forall i :: i < n
+fn main() { println(f(1)); }

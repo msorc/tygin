@@ -1,0 +1,2 @@
+// expect: cannot show this loop terminates
+fn main() { var i = 0; while i < 3 invariant i <= 3 decreases i { i = i + 1; } }

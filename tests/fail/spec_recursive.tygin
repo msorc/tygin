@@ -1,0 +1,3 @@
+// expect: a 'spec fn' body cannot call itself
+spec fn f(n: int) -> int = if n <= 0 { 0 } else { f(n - 1) }
+fn main() { }

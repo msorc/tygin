@@ -1,0 +1,7 @@
+// expect: assertion may not hold
+fn main() {
+  var x = 0;
+  var i = 0;
+  while i < 3 invariant i <= 3 decreases 3 - i { x = x + 1; i = i + 1; }
+  assert x == 0;          // x was changed by the loop; only the invariant survives
+}

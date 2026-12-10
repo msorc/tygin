@@ -60,6 +60,9 @@ go test ./...
 | Tuples | `-> (paid: order(Paid, p), left: nat)`, `(a, b)`, `let (o, b) = pay(o, bal);` |
 | Enums | `enum State { Created, Paid, Shipped }`; `State(s)` is indexed by its variant, and `type order(s: State, p)` uses an enum as an index sort |
 | Payloads and indexed variants | `enum reply(ok: bool) { Fail(code: int) where !ok, Done(value: int) where ok }` |
+| Specifications | `spec fn sorted(a: arr(int), n: int) -> bool = forall i, j :: ...`; `a[i]` and `old(a)` in contracts; a verified sort and binary search |
+| Overflow safety | `tygin check --check-overflow` proves no runtime int arithmetic overflows int64 |
+| Loops | `var i = 0; while i < n invariant i <= n decreases n - i { ...; i = i + 1; }` |
 | Generics | `fn last[T: type](a: &arr(T, n)) -> T requires n > 0`, with `T` inferred, or `last[T = int](a)`; checked and compiled once per type (monomorphization) |
 | Arrays of enums and strings | `arr_new(n, Red)` has type `arr(Color, n)`; `arr(str, n)` |
 | Exhaustive `match` | `match r { Done(v) => v, Fail(_) => 0 }`; a missing arm must be *proved* impossible, so with `r: reply(true)`, `match r { Done(v) => v }` is complete |
@@ -83,5 +86,5 @@ error: precondition of 'get' may not hold
 Every failed proof shows the solver's counterexample in terms of your
 own variable names.
 
-See [DESIGN.md](DESIGN.md) for the architecture, the soundness notes and
+The full guide is in [docs/](docs/README.md). See [DESIGN.md](DESIGN.md) for the architecture, the soundness notes and
 the roadmap, including green threads.

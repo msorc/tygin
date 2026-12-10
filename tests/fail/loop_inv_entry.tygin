@@ -1,0 +1,2 @@
+// expect: the loop invariant may not hold when the loop starts
+fn main() { var i = 0; while i < 3 invariant i >= 1 decreases 3 - i { i = i + 1; } }

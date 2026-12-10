@@ -46,13 +46,17 @@ source ─▶ syntax (lexer, parser, AST)
 ## Soundness notes and known gaps (milestone 1)
 
 - **Integer overflow:** static arithmetic uses mathematical integers, while
-  runtime uses `int64_t`. Planned: an optional
-  `--check-overflow` mode that proves every operation stays in range.
+  runtime uses `int64_t`. With `--check-overflow`, every runtime operation
+  is proved to stay in range. The proof assumes that operands, named ints,
+  array lengths and int fields in scope are int64, which is true at
+  runtime, so a checked result is exact.
 - **Division:** C truncating division is modeled exactly
   (`TruncDiv`/`TruncMod`), and divisors are proven non-zero.
-- **Array elements** are `int`, `bool`, `str` or enums with no per-element
-  indices, so you cannot yet prove facts like "sorted".
-- **No mutation of locals.** Use recursion: tail calls become loops in C at -O2.
+- **Array contents** are tracked for `int` and `bool` arrays as SMT arrays
+  (`select`/`store`). A call keeps the caller's facts about a borrowed
+  array unless the callee may write it, which is found by a fixed-point
+  analysis over the call graph. `str` and enum elements are untracked.
+- **Mutable locals** are scalars only (`var`), and loops have no `break`.
 - GNU statement expressions are used in the C output, so gcc or clang is required.
 
 ## Records (milestone 2)
@@ -119,18 +123,21 @@ shape but loses its index.
 2. **Sum types**: done for non-recursive enums with scalar payloads (see
    above). Next come recursive, generic variants such as
    `enum list(T, n) { Nil where n == 0, Cons(T, list(T, m)) where n == m + 1 }`.
-3. **`while` loops with invariants**: `var` locals renamed into SSA, havoc
-   plus invariant at the loop head, and `decreases` for termination.
+3. **`while` loops with invariants**: done. `var` locals are tracked in SSA
+   style, the loop head havocs the assigned vars and assumes the invariant,
+   and `decreases` proves termination. Next: `break` and `var` arrays.
 4. **Green threads**: an M:N scheduler in a small C runtime (one worker per
    core, work-stealing deques, `ucontext`/hand-written context switch,
    growable stacks). Tasks start with `spawn f(args)`. Channels are linear
    endpoints (`chan_send(c: &chan(T), v: T)`), and an array moved into a
    task is owned by that task, so linearity rules out data races
    statically. Blocking I/O goes through an epoll/kqueue poller.
-5. **Faster checking**: a persistent Z3 process with push/pop instead of
-   one process per query, incremental re-checking, and parallel
-   per-function checking.
+5. **Faster checking**: done. There is a pool of persistent Z3 processes
+   with push/pop, parallel per-function checking, and a disk cache of
+   canonicalized obligations, so re-checking only sends what changed.
 6. **Tooling**: LSP (hover shows the inferred index, failed obligations
    become squiggles with counterexamples), a formatter, and a package layout.
-7. **Uninterpreted static functions plus quantified lemmas**, so you can
-   state facts like `sorted(a, lo, hi)` about array contents.
+7. **Specifications**: done. Array contents in contracts, `old(a)`,
+   `forall`/`exists`, `==>`, and `spec fn` (defined or uninterpreted),
+   used by a verified insertion sort and binary search. Next: lemmas over
+   arrays, and multisets for permutation proofs.

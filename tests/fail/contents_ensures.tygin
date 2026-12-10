@@ -1,0 +1,5 @@
+// expect: postcondition may not hold
+fn zero(a: &arr(int, n)) ensures forall k :: 0 <= k && k < n ==> a[k] == 0 {
+  if n > 1 { a[0] = 0; a[1] = 0; }
+}
+fn main() { let a = arr_new(3, 1); zero(a); free(a); }

@@ -17,9 +17,11 @@ func errf(p diag.Pos, format string, args ...any) {
 
 // sym is what a name means inside a static expression.
 type sym struct {
-	term   static.Term // int/bool value
-	arrLen static.Term // set if the name is an array
-	other  string      // non-nil description if unusable statically
+	spec    *SpecDef    // set if the name is a spec fn
+	term    static.Term // int/bool value
+	arrLen  static.Term // set if the name is an array
+	arrData static.Term // its contents, for int/bool elements
+	other   string      // non-nil description if unusable statically
 }
 
 type lookupFn func(name string) (sym, bool)
@@ -52,6 +54,8 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 			switch {
 			case s.term != nil:
 				return s.term
+			case s.arrData != nil:
+				return s.arrData // the contents, e.g. for sorted(a) or a == old(a)
 			case s.arrLen != nil:
 				errf(e.Pos, "'%s' is an array; in a static expression write len(%s) for its length", e.Name, e.Name)
 			default:
@@ -97,15 +101,36 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 				return static.Eq(l, r)
 			}
 			return static.Bin("distinct", l, r)
-		case "&&", "||":
+		case "&&", "||", "==>":
 			wantSort(e.L, l, static.SBool)
 			wantSort(e.R, r, static.SBool)
-			if e.Op == "&&" {
+			switch e.Op {
+			case "&&":
 				return static.And(l, r)
+			case "==>":
+				return static.Implies(l, r)
 			}
 			return static.Bin("or", l, r)
 		}
+	case *syntax.QuantE:
+		return quant(e, look, implicit)
+	case *syntax.IndexE:
+		arr := conv(e.Arr, look, implicit)
+		if !arr.Sort().IsArray() {
+			errf(e.Arr.Info().Pos, "only arrays of int or bool can be indexed in a static expression")
+		}
+		i := conv(e.Idx, look, implicit)
+		wantSort(e.Idx, i, static.SInt)
+		return static.Select(arr, i)
 	case *syntax.CallE:
+		if e.Name == "old" && len(e.Args) == 1 {
+			if v, ok := e.Args[0].(*syntax.VarE); ok {
+				if s, ok := look("old " + v.Name); ok {
+					return s.arrData
+				}
+			}
+			errf(e.Pos, "old(...) is only allowed in 'ensures', on a borrowed array parameter")
+		}
 		if e.Name == "len" && len(e.Args) == 1 {
 			if v, ok := e.Args[0].(*syntax.VarE); ok {
 				if s, ok := look(v.Name); ok && s.arrLen != nil {
@@ -114,7 +139,10 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 			}
 			errf(e.Pos, "len(...) in a static expression needs an array variable")
 		}
-		errf(e.Pos, "function calls are not allowed in static expressions (only len(a))")
+		if s, ok := look(e.Name); ok && s.spec != nil {
+			return specCall(e, s.spec, look, implicit)
+		}
+		errf(e.Pos, "'%s' cannot be called in a static expression (only len(a) and 'spec fn's)", e.Name)
 	case *syntax.IfE:
 		c := conv(e.Cond, look, implicit)
 		wantSort(e.Cond, c, static.SBool)
@@ -180,7 +208,7 @@ func (c *checker) elemOf(t syntax.TypeExpr) Elem {
 }
 
 func (c *checker) freshVar(display string, s static.Sort) *static.Var {
-	c.counter++
+	n := c.counter.Add(1)
 	base := display
 	clean := []byte{}
 	for i := 0; i < len(base); i++ {
@@ -192,7 +220,7 @@ func (c *checker) freshVar(display string, s static.Sort) *static.Var {
 	if len(clean) == 0 || (clean[0] >= '0' && clean[0] <= '9') {
 		clean = append([]byte("t"), clean...)
 	}
-	return &static.Var{ID: fmt.Sprintf("%s_%d", clean, c.counter), Display: display, S: s}
+	return &static.Var{ID: fmt.Sprintf("%s_%d", clean, n), Display: display, S: s}
 }
 
 func (c *checker) elabSig(d *syntax.FnDecl, index int) *Sig {
@@ -300,10 +328,19 @@ func (c *checker) elabSig(d *syntax.FnDecl, index int) *Sig {
 				errf(t.Pos, "lemmas and axioms take only int and bool parameters")
 			}
 			k := c.elemOf(t.Elem)
+			if t.Len == nil {
+				errf(t.Pos, "an array type needs a length here: arr(T, n)")
+			}
 			n := conv(t.Len, look, implicit)
 			wantSort(t.Len, n, static.SInt)
-			et = TyArr{k, n}
-			names[p.Name] = sym{arrLen: n}
+			var data static.Term
+			if sort, ok := dataSort(k); ok {
+				v := c.freshVar(p.Name, sort) // the contents on entry: a universal
+				s.Statics = append(s.Statics, v)
+				data = v
+			}
+			et = TyArr{k, n, data}
+			names[p.Name] = sym{arrLen: n, arrData: data}
 		case *syntax.TNamed:
 			name := p.Name
 			nt := c.namedType(t, look, implicit, func(display string, sort static.Sort) *static.Var {
@@ -336,7 +373,11 @@ func (c *checker) elabSig(d *syntax.FnDecl, index int) *Sig {
 		case *syntax.TRef:
 			errf(t.Pos, "'&&' types are not allowed")
 		}
-		s.Params = append(s.Params, ParamSig{Name: p.Name, Ty: et, Borrow: borrow})
+		ps := ParamSig{Name: p.Name, Ty: et, Borrow: borrow}
+		if a, ok := et.(TyArr); ok && borrow && a.Data != nil && c.writes(d, len(s.Params)) {
+			ps.Post = c.freshVar(p.Name, a.Data.Sort())
+		}
+		s.Params = append(s.Params, ps)
 	}
 	// Array lengths are non-negative.
 	for _, p := range s.Params {
@@ -386,6 +427,16 @@ func (c *checker) elabSig(d *syntax.FnDecl, index int) *Sig {
 			s.RetTy = comps[0]
 		} else {
 			s.RetTy = TyTup{comps}
+		}
+	}
+	// In 'ensures', a borrowed array the function may write names its
+	// contents afterwards, and old(a) its contents on entry.
+	for _, p := range s.Params {
+		if a, ok := p.Ty.(TyArr); ok && a.Data != nil && p.Borrow {
+			names["old "+p.Name] = sym{arrData: a.Data}
+			if p.Post != nil {
+				names[p.Name] = sym{arrLen: a.Len, arrData: p.Post}
+			}
 		}
 	}
 	for _, e := range d.Ensures {
@@ -449,10 +500,17 @@ func (c *checker) retComp(s *Sig, d *syntax.FnDecl, name string, single bool, rt
 		return TyBool{idx}
 	case *syntax.TArr:
 		k := c.elemOf(t.Elem)
+		if t.Len == nil {
+			errf(t.Pos, "an array type needs a length here: arr(T, n)")
+		}
 		n := conv(t.Len, look, existential)
 		wantSort(t.Len, n, static.SInt)
-		bind(sym{arrLen: n})
-		return TyArr{k, n}
+		var data static.Term
+		if sort, ok := dataSort(k); ok {
+			data = addExist(sort)
+		}
+		bind(sym{arrLen: n, arrData: data})
+		return TyArr{k, n, data}
 	case *syntax.TNamed:
 		nt := c.namedType(t, look, existential, func(_ string, sort static.Sort) *static.Var { return addExist(sort) })
 		s.Ens = append(s.Ens, c.tyInvariants(nt)...)

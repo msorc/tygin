@@ -1,0 +1,3 @@
+// expect: of a 'spec fn' must be plain 'int', 'bool'
+spec fn bad(s: str) -> int = 0
+fn main() { }

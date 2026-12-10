@@ -1,0 +1,3 @@
+// expect: the 'spec fn' sq can only be used in erased code
+spec fn sq(x: int) -> int = x * x
+fn main() { println(sq(3)); }

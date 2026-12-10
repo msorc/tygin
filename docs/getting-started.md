@@ -1,0 +1,82 @@
+# Getting started
+
+## Requirements
+
+- Go 1.22 or newer, to build the compiler.
+- A C compiler: `gcc` or `clang`. The output uses GNU statement expressions.
+- `z3` on `PATH`. `pip install z3-solver` installs the binary.
+
+## Building
+
+```sh
+go build -o tygin ./cmd/tygin
+```
+
+## The `tygin` command
+
+| Command | What it does |
+|---|---|
+| `tygin check FILE.tygin` | Type-check and prove; prints how many proof obligations went to the solver |
+| `tygin emit-c FILE.tygin` | Print the generated C |
+| `tygin build FILE.tygin [-o OUT]` | Compile to a native binary |
+| `tygin run FILE.tygin` | Build into a temporary directory and run |
+
+Flags:
+
+| Flag | Meaning |
+|---|---|
+| `-j N` | Check N declarations in parallel (default: one per CPU) |
+| `--check-overflow` | Prove that no runtime int arithmetic overflows int64 ([Overflow](language/overflow.md)) |
+| `-o OUT` | Output binary for `build` |
+| `--cflags "..."` | C compiler flags (default `-O2`) |
+| `--no-color` | Plain diagnostics |
+
+Environment:
+
+| Variable | Meaning |
+|---|---|
+| `TYGIN_SMT` | Solver binary (default `z3`) |
+| `CC` | C compiler (default `cc`) |
+| `TYGIN_CACHE` | Directory for the proof cache (default: your user cache dir, e.g. `~/.cache/tygin/smt`); `off` disables it |
+| `TYGIN_SMT_ONESHOT` | When set, start a solver per query instead of reusing a pool |
+
+## How checking stays fast
+
+- Function bodies are checked in parallel, and errors are still reported
+  in source order.
+- Proof obligations go to a pool of long-running Z3 processes, with each
+  query isolated by `push`/`pop`.
+- Results are cached on disk, keyed by the query with its variables
+  renamed canonically. Re-checking an edited program only sends the
+  obligations that changed, and `tygin check` reports how many were sent.
+  Timeouts are never cached.
+
+## Your first program
+
+```tygin
+fn fact(n: nat) -> (r: int)
+  ensures r >= 1
+  decreases n
+{
+  if n == 0 { 1 } else { n * fact(n - 1) }
+}
+
+fn main() {
+  print("10! = ");
+  println(fact(10));
+}
+```
+
+`tygin run hello.tygin` proves that `fact` terminates and returns at
+least 1, then compiles and runs it.
+
+## Tests
+
+```sh
+tests/run.sh     # examples/ and apps/ must run; tests/fail/ must be rejected
+go test ./...    # the same checks from Go (skipped when z3 is missing)
+make check       # vet, gofmt check and both test suites
+```
+
+A file in `tests/fail/` starts with `// expect: <text>`, and the test
+passes only if checking fails with a diagnostic containing that text.

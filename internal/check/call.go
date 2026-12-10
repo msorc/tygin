@@ -40,7 +40,14 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 		if !ok {
 			errf(e.Args[1].Info().Pos, "array elements must be int, bool, str or an enum, found %s", shape(vt))
 		}
-		return TyArr{k, n}
+		var data static.Term
+		switch v := vt.(type) {
+		case TyInt:
+			data = static.Const(v.Idx)
+		case TyBool:
+			data = static.Const(v.Idx)
+		}
+		return TyArr{k, n, data}
 	case "free":
 		fs.noGhost(e)
 		fs.arity(e, 1)
@@ -86,6 +93,9 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 	if builtins[e.Name] {
 		return fs.builtin(e)
 	}
+	if fs.c.specs[e.Name] != nil {
+		return fs.staticOnly(e, fmt.Sprintf("the 'spec fn' %s", e.Name))
+	}
 	borrowed := map[*binding]bool{}
 	before := copyConsumed(fs.consumed)
 	argTy := func(i int, borrow bool) Ty {
@@ -100,7 +110,7 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 		return t
 	}
 	var tys []Ty // argument types, when a generic call computed them already
-	callee, ok := fs.c.sigs[e.Name]
+	callee, ok := fs.c.sig(e.Name)
 	if !ok {
 		g := fs.c.generics[e.Name]
 		if g == nil {
@@ -111,6 +121,10 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 	cd := callee.Decl
 	erased := cd.Kind != syntax.KFn
 	e.Erased = erased
+	if erased {
+		fs.erased++
+		defer func() { fs.erased-- }()
+	}
 	if fs.ghost {
 		if !erased {
 			errf(e.Pos, "lemmas cannot call runtime function '%s'", e.Name)
@@ -191,6 +205,9 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 				errf(pos, "argument '%s' of '%s' should be %s, found %s", p.Name, e.Name, shape(want), shape(got))
 			}
 			unify(want.Len, g.Len, pos, p.Name)
+			if want.Data != nil && g.Data != nil {
+				unify(want.Data, g.Data, pos, p.Name)
+			}
 		case TyRec:
 			g, ok := got.(TyRec)
 			if !ok || g.Name != want.Name {
@@ -263,6 +280,19 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 		nv := fs.fresh(disp, v.S)
 		nv.Names = v.Names
 		m[v.ID] = nv
+	}
+	// A borrowed array the callee may write holds new contents.
+	for i, p := range callee.Params {
+		if p.Post == nil {
+			continue
+		}
+		nv := fs.fresh(exprName(e.Args[i]), p.Post.S)
+		m[p.Post.ID] = nv
+		if b := fs.arrBinding(e.Args[i]); b != nil {
+			a := b.ty.(TyArr)
+			a.Data = nv
+			b.ty = a
+		}
 	}
 	for _, en := range callee.Ens {
 		fs.assume(static.Subst(en, m))

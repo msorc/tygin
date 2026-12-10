@@ -1,0 +1,3 @@
+// expect: a loop in a lemma needs a 'decreases' clause
+lemma l(n: nat) ensures n >= 0 { var i = 0; while i < n invariant i <= n { i = i + 1; } }
+fn main() { }

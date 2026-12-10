@@ -1,0 +1,38 @@
+# Diagnostics
+
+Every failed proof names what failed in your terms, shows where, and gives
+a counterexample in your own variable names:
+
+```
+error: precondition of 'get' may not hold
+  --> tests/fail/pre.tygin:3:64
+  |
+3 | fn main() { let a = arr_new(4, 7); let k = read_int(); println(get(a, k)); free(a); }
+  |                                                                ^
+  = 'get' (line 2) requires (0 <= i) && (i < n)
+  = cannot prove: (0 <= k) && (k < 4)
+  = counterexample: k = -1
+```
+
+| Line | Meaning |
+|---|---|
+| `error:` | What could not be shown |
+| `=` notes | The rule involved, often with a suggested fix |
+| `cannot prove:` | The exact goal sent to the solver, with your names substituted |
+| `counterexample:` | Values that satisfy everything known but break the goal. Enum indices print as variant names |
+| "the solver gave up" | Z3 timed out or hit nonlinear arithmetic; add an `assert` or a lemma |
+
+Only the first error in each declaration is reported, and errors in
+different declarations are all reported.
+
+Common messages:
+
+| Message | Cause |
+|---|---|
+| `array index may be out of bounds` | No proof that `0 <= i < n` here |
+| `array 'a' is never freed` / `order 'o' is never used up` | A linear value reaches the end of its scope |
+| `'a' was already used up at line L` | A linear value is used after it was moved or freed |
+| `used up in the 'then' branch but not in the 'else' branch` | The branches consume different linear values |
+| `cannot show this recursive call terminates` | The `decreases` measure does not shrink |
+| `this 'match' does not cover 'X'` | A missing arm could be reached |
+| `only functions inside 'impl T' can create a T` | A record was built outside its impl block |
