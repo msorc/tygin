@@ -19,6 +19,7 @@ source ─▶ load   (parse the file and its imports, merge into one program)
 | | `generic.go` | Type-argument inference and instantiation |
 | | `passthru.go` | Indices through type parameters: the pass-through summaries of generic bodies, stated as `ensures` of each instance |
 | | `call.go` | Calls, built-ins, index unification, termination |
+| | `scc.go` | Recursive groups: SCCs of the syntactic call graph (generic templates as one node, `spawn` not an edge), missing `decreases` in a group, the measure check at calls inside a group |
 | | `recover.go` | Error recovery: statement-level recovery from structural errors, the poison type `TyErr`, lenient linear values, poison variables |
 | | `info.go` | Opt-in table of local types and facts by position, for the language server (`CheckWithInfo`) |
 | `internal/cgen` | `cgen.go`, `stack.go`, `runtime.go` | C code generation; `stack.go` is main's large stack, `runtime.go` the green-thread runtime |

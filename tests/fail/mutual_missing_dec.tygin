@@ -1,0 +1,4 @@
+// expect: 'is_odd' needs a 'decreases' clause: it is mutually recursive with 'is_even'
+fn is_even(n: nat) -> bool decreases n { if n == 0 { true } else { is_odd(n - 1) } }
+fn is_odd(n: nat) -> bool { if n == 0 { false } else { is_even(n - 1) } }
+fn main() { println(is_even(4)); }

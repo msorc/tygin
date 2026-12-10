@@ -35,7 +35,10 @@ type checker struct {
 	passSums map[string][]val
 	// writeSets[f][i]: f may write the array it borrows as parameter i.
 	writeSets map[string][]bool
-	counter   atomic.Int64
+	// groups maps a declaration index (Sig.Index) to its recursive group
+	// (scc.go); computed before bodies are checked, read-only afterwards.
+	groups  map[int]*recGroup
+	counter atomic.Int64
 	// mu guards sigs, insts and pending once bodies are checked in parallel.
 	mu sync.RWMutex
 	// info, when set, records the types of locals for tools (info.go).
@@ -196,6 +199,7 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 	if len(errs) > 0 {
 		return errs
 	}
+	errs = append(errs, c.buildGroups(prog)...)
 	c.passSums = c.passSummaries()
 	// Bodies are independent: check them in parallel, reporting errors
 	// in declaration order.

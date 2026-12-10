@@ -78,6 +78,8 @@ Common messages:
 | `'cur.n' is an index of 'cur': it exists only in proofs` | An enum index was used as a runtime value |
 | `tygin: stack overflow` (at runtime) | Recursion deeper than `main`'s stack (`TYGIN_STACK`, default 1 GiB) |
 | `'break' leaves array 'tmp' alive, so it would leak` | A linear value made in the loop body is still live at a `break` or `continue` |
-| `cannot show this recursive call terminates` | The `decreases` measure does not shrink |
+| `cannot show this recursive call terminates` | The `decreases` measure does not shrink, at a direct call or at a call between mutually recursive functions |
+| `'g' needs a 'decreases' clause: it is mutually recursive with 'f', and 'f' has one` | In a cycle of calls either every function has `decreases` or none has |
+| `mutually recursive lemma 'a' needs a 'decreases' clause` | Lemmas that call each other must all have a measure that shrinks at each call |
 | `this 'match' does not cover 'X'` | A missing arm could be reached |
 | `only functions inside 'impl T' can create a T` | A record was built outside its impl block |

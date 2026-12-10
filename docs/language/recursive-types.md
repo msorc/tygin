@@ -61,12 +61,13 @@ enum tree(s: nat) {
 
 enum forest(s: nat) {
   Nil where s == 0,
-  Cons(t: tree(a), rest: forest(b)) where s == a + b,
+  Cons(t: tree(a), rest: forest(b)) where s == a + b && a > 0,
 }
 
-fn size(t: &tree(s)) -> int(s) = match t { Node(_, kids) => 1 + count(kids) }
+fn size(t: &tree(s)) -> int(s) decreases 2 * s =
+  match t { Node(_, kids) => 1 + count(kids) }
 
-fn count(f: &forest(s)) -> int(s) =
+fn count(f: &forest(s)) -> int(s) decreases 2 * s + 1 =
   match f { Nil => 0, Cons(t, rest) => size(t) + count(rest) }
 
 fn sum(t: tree(s)) -> int =
@@ -89,9 +90,15 @@ Every enum on a cycle of types is linear. Records may be on the cycle
 too (`type node { kids: nodes } enum nodes { ..., Nodes(n: node, rest:
 nodes) }`), but a record cannot contain itself through records alone;
 see [Records that own values](records.md#records-that-own-values). The
-checker proves `size` returns exactly `s` for both types, but it checks
-termination only for direct recursion with `decreases`; calls between
-`size` and `count` are not checked to terminate.
+checker proves `size` returns exactly `s` for both types, and that
+`size` and `count` terminate: they call each other, so every call
+between them must shrink the measure (see
+[mutual recursion](proofs.md#mutual-recursion)). `a > 0` in `Cons`
+records that a tree has a node, so `rest` is smaller than the forest;
+the offset in `2 * s + 1` lets `count` call `size` on a tree as large
+as the whole forest. `sum` and `sums` have no `decreases`, so they are
+not checked to terminate (a group of functions either all have one or
+none do).
 
 ## Payloads that own values
 
@@ -301,8 +308,9 @@ instances under it. A linear enum can also be a type argument:
   and so can a `var` (see [Walking a list in a loop](#walking-a-list-in-a-loop)).
 - Parts of a borrowed value are read-only: an array bound by a borrowed
   `match` cannot be written or passed to a function that writes it.
-- Calls between mutually recursive functions are not checked to
-  terminate.
+- Mutually recursive functions are checked to terminate only when all
+  of them have `decreases`; measures are single ints (no lexicographic
+  tuples).
 - Lemmas and axioms cannot take linear enums. State facts about their
   indices instead.
 - A borrowing `var` can start only from a `&` parameter or from a field

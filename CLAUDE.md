@@ -51,7 +51,7 @@ whole programs.
 | `internal/format` | `tygin fmt`: prints the AST back as canonical source, keeping comments. Must stay idempotent and AST-preserving (tested on every repository file) |
 | `internal/lsp` | `tygin lsp`: hand-written JSON-RPC/LSP over stdio; incremental sync (UTF-16 ranges); debounced, serialized checks; diagnostics, formatting, hover (inferred types of locals from `check.Info`, else declarations), definition, completion (`complete.go`) |
 | `internal/static` | static terms (`Var`, `IntC`, `BoolC`, `App`), light simplifying constructors, `Subst`; `smt.go` keeps a pool of `z3 -in` processes (each query in push/pop; idle processes are reused most-recent-first, at most one per CPU; a `sat` answer is re-asked after `(reset)` so models do not depend on scheduling), renames query vars canonically, and caches results in memory and on disk (`TYGIN_CACHE`, `off` to disable), with model parsing for counterexamples |
-| `internal/check` | `sig.go` elaborates signatures and record types; `group.go` elaborates all enums and records as one group (shells, indices, linearity, then fields) so they may refer to each other; `check.go` holds per-function state, `prove`, return matching and leak errors; `infer.go` handles expressions and statements, linearity, records and fields; `recover.go` holds error recovery (`recovering`, `TyErr`, poison, lenient); `enum.go` handles enums, field templates, constructors, `match`, and the n-way branch join shared with `if`; `generic.go` handles type-argument inference and instantiation; `passthru.go` infers which inputs a generic function's results are (indices through `T`); `gentype.go` handles generic enums/records and the locked type tables; `call.go` handles calls, built-ins, index unification and termination; `chan.go` handles `spawn` and channels; `info.go` is the opt-in position table for tools (`CheckWithInfo`); `pos.go` formats cross-file line references in notes |
+| `internal/check` | `sig.go` elaborates signatures and record types; `group.go` elaborates all enums and records as one group (shells, indices, linearity, then fields) so they may refer to each other; `check.go` holds per-function state, `prove`, return matching and leak errors; `infer.go` handles expressions and statements, linearity, records and fields; `recover.go` holds error recovery (`recovering`, `TyErr`, poison, lenient); `enum.go` handles enums, field templates, constructors, `match`, and the n-way branch join shared with `if`; `generic.go` handles type-argument inference and instantiation; `passthru.go` infers which inputs a generic function's results are (indices through `T`); `gentype.go` handles generic enums/records and the locked type tables; `call.go` handles calls, built-ins, index unification and termination; `scc.go` builds the recursive groups (SCCs of the call graph) and checks measures across them; `chan.go` handles `spawn` and channels; `info.go` is the opt-in position table for tools (`CheckWithInfo`); `pos.go` formats cross-file line references in notes |
 | `internal/cgen` | emits GNU C11 (statement expressions `({ ... })`); erases lemmas, asserts and indices; `runtime.go` is the green-thread runtime (C), included only when a program spawns or uses channels; `stack.go` runs main on a large stack |
 | `internal/diag` | Rust-style diagnostics with source caret and notes. `Pos.File` is "" in the root file and the path in imported files |
 | `examples/`, `apps/` | programs that must verify and run; library files that are imported live in `apps/lib/` (not run on their own) |
@@ -92,8 +92,18 @@ whole programs.
   indices, or given explicitly with `f[n = e](...)`. Other index equalities
   and `requires` become obligations. `ensures` is assumed afterwards with
   fresh result vars.
-- Termination: at a direct recursive call, prove `dec >= 0 && dec' < dec`.
-  Lemmas must have `decreases` if recursive, and may only call earlier lemmas.
+- Termination (`scc.go`): before bodies are checked, `buildGroups` builds
+  the syntactic call graph of `prog.Decls` (a generic template is one
+  node; `spawn`'s call is not an edge) and its SCCs (`sccs` from
+  `group.go`), stored read-only in `c.groups` by decl index. Instances
+  share their template's `Sig.Index`, so they share its group. At a call
+  inside a recursive group (`sameGroup`), when caller and callee both
+  have `decreases`, prove `dec_caller >= 0 && dec_callee(args) <
+  dec_caller` (`terminates`; skipped for `spawn`). A group where some
+  members have `decreases` and some don't is an error naming the
+  missing one; a group with none is partial. Lemmas must have
+  `decreases` if recursive (also mutually), and may call only earlier
+  lemmas or lemmas of their own group.
 - Linearity: `fstate.consumed` maps binding to the position where it was
   consumed. Using a variable by value moves it. `&T` params borrow. Both `if`
   branches must consume the same pre-existing bindings. A value can't be both
@@ -387,6 +397,7 @@ import "lib/ints"   // file start only: all declarations of lib/ints.tygin (rela
 import "lib/stock" as stock   // qualified: stock.item, stock.take(it, 3), stock.Low
 fn get(a: &arr(int, n), i: int) -> int requires 0 <= i && i < n { a[i] }
 fn fact(n: nat) -> (r: int) ensures r >= 1 decreases n { if n == 0 { 1 } else { n * fact(n - 1) } }
+fn is_even(n: nat) -> bool decreases n { if n == 0 { true } else { is_odd(n - 1) } }   // is_odd likewise: mutual, each call shrinks
 lemma l(a: nat, b: nat, c: nat) requires a <= b ensures a * c <= b * c decreases c { if c > 0 { l(a, b, c - 1) } }
 axiom ax(a: int, b: int) requires a >= 0 && b >= 0 ensures a * b >= 0
 enum State { Created, Paid, Shipped }
@@ -486,6 +497,11 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`. Comments:
   being written by a flusher when the program stops on an error may be
   cut. kqueue is not used, macOS gets poll(2). Tasks are not preempted:
   a loop that never waits keeps its worker.
+- Termination measures are single ints (no lexicographic `decreases a,
+  b`; offset them instead, e.g. `2 * s` and `2 * s + 1`). The call graph
+  is syntactic, so a call in a branch that never runs still joins a
+  group. Calls out of a group are not compared: a terminating group may
+  still call a partial function or run a loop without `decreases`.
 - The formatter does not wrap long expressions other than chains of one
   binary operator, and moves comments inside an expression to the end of
   its line.

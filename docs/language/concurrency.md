@@ -36,6 +36,9 @@ proved and arguments are moved. In addition:
   since nobody waits for its result. Results come back over channels.
 - `f` may not take borrowed parameters (`&arr`, `&T`, `&sender[T]`). The
   task may outlive the caller's values, so it must *own* what it uses.
+- A `spawn` is not a call for [termination](proofs.md#mutual-recursion):
+  the spawner does not wait for the task, so `spawn f(n)` inside `f`
+  needs no smaller measure. Each task's own calls are checked as usual.
 
 So an array passed to a task is moved into it. The caller can no longer
 touch it (`'a' was already used up`), and that is exactly the guarantee

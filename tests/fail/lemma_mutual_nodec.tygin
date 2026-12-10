@@ -1,0 +1,4 @@
+// expect: mutually recursive lemma 'a' needs a 'decreases' clause
+lemma a(x: nat) ensures x >= 0 { b(x) }
+lemma b(x: nat) ensures x >= 0 { a(x) }
+fn main() { }

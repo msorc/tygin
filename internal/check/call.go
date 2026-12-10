@@ -159,6 +159,7 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 		callee, tys = fs.genericCall(e, g, argTy)
 	}
 	cd := callee.Decl
+	spawned := fs.spawning // a spawned task is not waited for: no termination check
 	if fs.spawning {
 		fs.spawning = false
 		fs.checkSpawned(e, callee)
@@ -173,8 +174,8 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 		if !erased {
 			errf(e.Pos, "lemmas cannot call runtime function '%s'", e.Name)
 		}
-		if cd.Kind == syntax.KLemma && callee.Index > fs.sig.Index {
-			throw(diag.Errorf(e.Pos, "lemma '%s' is declared later; lemmas may only use earlier lemmas (or themselves)", e.Name).
+		if cd.Kind == syntax.KLemma && callee.Index > fs.sig.Index && !fs.c.sameGroup(fs.sig, callee) {
+			throw(diag.Errorf(e.Pos, "lemma '%s' is declared later; lemmas may only use earlier lemmas (or themselves, or lemmas they are mutually recursive with)", e.Name).
 				Note("this rules out circular proofs"))
 		}
 	}
@@ -327,13 +328,9 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 		note := fmt.Sprintf("'%s' (%s) requires %s", e.Name, lineRef(e.Pos, cd.Pos), h)
 		fs.prove(static.Subst(h, m), e.Pos, fmt.Sprintf("precondition of '%s' may not hold", e.Name), note)
 	}
-	// Termination of direct recursion.
-	if callee == fs.sig && fs.sig.Dec != nil {
-		next := static.Subst(fs.sig.Dec, m)
-		cur := fs.sig.Dec
-		fs.prove(static.And(static.Bin(">=", cur, static.Int(0)), static.Bin("<", next, cur)), e.Pos,
-			"cannot show this recursive call terminates",
-			fmt.Sprintf("at each recursive call the 'decreases' measure must be >= 0 and shrink: %s < %s", next, cur))
+	// Termination of direct and mutual recursion (scc.go).
+	if !spawned {
+		fs.terminates(e, callee, m)
 	}
 	for _, v := range callee.RetVars {
 		disp := v.Display

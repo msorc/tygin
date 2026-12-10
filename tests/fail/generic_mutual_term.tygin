@@ -1,0 +1,4 @@
+// expect: cannot show this recursive call terminates
+fn ping[T: type](x: T, n: nat) -> T decreases n { if n == 0 { x } else { pong(x, n) } }
+fn pong[T: type](x: T, n: nat) -> T decreases n { if n == 0 { x } else { ping(x, n - 1) } }
+fn main() { println(ping(1, 3)); }

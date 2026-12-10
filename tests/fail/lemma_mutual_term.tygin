@@ -1,0 +1,4 @@
+// expect: cannot show this recursive call terminates
+lemma even_ok(n: nat) ensures n >= 0 decreases n { if n > 0 { odd_ok(n - 1) } }
+lemma odd_ok(n: nat) ensures n >= 0 decreases n { if n > 0 { even_ok(n + 1) } }
+fn main() { }

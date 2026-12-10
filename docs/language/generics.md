@@ -197,4 +197,7 @@ understand gives no fact at all, never a wrong one:
 
 Like every `ensures` in Tygin, the fact is about calls that return:
 functions without `decreases` may not terminate (see
-[Proofs](proofs.md#termination)).
+[Proofs](proofs.md#termination)). Generic functions may be mutually
+recursive with each other or with plain functions; every instance is
+checked against the measures of its declaration's group (see
+[mutual recursion](proofs.md#mutual-recursion)).

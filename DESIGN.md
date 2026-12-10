@@ -36,12 +36,21 @@ source ─▶ syntax (lexer, parser, AST)
    consume the same resources, the right side of `&&`/`||` cannot consume
    anything, and an argument cannot be moved and borrowed in the same call.
 5. **Proofs look like code.** Lemmas are ordinary functions restricted to
-   ints and bools. They can only call earlier lemmas or themselves, which
-   rules out circular proofs. A recursive lemma needs `decreases`.
-6. **Termination.** At every recursive call the checker proves
-   `measure ≥ 0 ∧ measure' < measure`. Functions without `decreases` are
-   allowed but may be partial. Lemmas
-   cannot be partial.
+   ints and bools. They can only call earlier lemmas, themselves, or lemmas they
+   are mutually recursive with; every lemma on a cycle needs `decreases`
+   and each call on it must shrink the measure, which rules out circular
+   proofs.
+6. **Termination.** Declarations that call each other form recursive
+   groups (strongly connected components of the call graph, computed
+   from the source before bodies are checked; a generic function and all
+   its instances are one member, and `spawn` is not a call). At every
+   call inside a group the checker proves `measure_caller ≥ 0 ∧
+   measure_callee(args) < measure_caller`. An endless call chain would
+   end up inside one group, where the measures would decrease forever
+   while staying ≥ 0, so recursion through a group terminates. Either
+   all members of a group have `decreases` or none do; a group without
+   any is allowed but may be partial, and its `ensures` are partial
+   correctness facts. Lemmas cannot be partial.
 
 ## Soundness notes and known gaps (milestone 1)
 
@@ -50,6 +59,14 @@ source ─▶ syntax (lexer, parser, AST)
   is proved to stay in range. The proof assumes that operands, named ints,
   array lengths and int fields in scope are int64, which is true at
   runtime, so a checked result is exact.
+- **Termination:** proved only for recursion inside a group whose
+  members all have `decreases` (and loops with `decreases`). `ensures` of
+  a group member is assumed at calls inside the group: with measures this
+  is induction on them, without it is partial correctness. A function
+  with `decreases` may still call a partial function or loop forever in
+  a loop without one. Measures are single ints; lexicographic measures
+  are not supported. Lemma cycles must have measures, so a lemma never
+  uses its own `ensures` without a smaller measure.
 - **Division:** C truncating division is modeled exactly
   (`TruncDiv`/`TruncMod`), and divisors are proven non-zero.
 - **Array contents** are tracked for `int` and `bool` arrays as SMT arrays

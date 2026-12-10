@@ -1,0 +1,4 @@
+// expect: cannot show this recursive call terminates
+fn is_even(n: nat) -> bool decreases n { if n == 0 { true } else { is_odd(n - 1) } }
+fn is_odd(n: nat) -> bool decreases n { if n == 0 { false } else { is_even(n) } }
+fn main() { println(is_even(4)); }

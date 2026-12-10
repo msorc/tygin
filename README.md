@@ -58,7 +58,7 @@ go test ./...
 | Implicit indices | an unbound name in a parameter type, like `n` above, becomes a universally quantified index |
 | Pre/postconditions | `requires P`, `ensures Q`, named results `-> (r: int)`, or `result` |
 | Existential results | `-> arr(int, m) ensures m == 2 * n` |
-| Termination | `decreases e`, checked at every recursive call |
+| Termination | `decreases e`, checked at every recursive call, including calls between mutually recursive functions and lemmas |
 | Linear arrays | `arr(T, n)` is owned and must be freed, returned or passed on exactly once |
 | Borrowing | `&arr(T, n)` lets a function read and write an array without consuming it |
 | Proofs | `lemma` (checked, erased), `axiom` (trusted), `assert` (static, erased) |

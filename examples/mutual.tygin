@@ -1,0 +1,61 @@
+// Mutual recursion: functions, types and lemmas that call each other.
+// At every call inside a cycle the checker proves that the callee's
+// 'decreases' measure is smaller than the caller's (and the caller's >= 0).
+
+fn is_even(n: nat) -> (r: bool) ensures r == (n % 2 == 0) decreases n {
+  if n == 0 { true } else { is_odd(n - 1) }
+}
+
+fn is_odd(n: nat) -> (r: bool) ensures r == (n % 2 == 1) decreases n {
+  if n == 0 { false } else { is_even(n - 1) }
+}
+
+// A tree whose children are a forest: two mutually recursive types, and
+// two functions over them. 's' counts the nodes. 'a > 0' records that a
+// tree has at least one node, so a forest's rest is smaller than the
+// forest, and the measures 2 * s and 2 * s + 1 shrink at every call.
+enum tree(s: nat) {
+  Node(v: int, kids: forest(k)) where s == k + 1,
+}
+
+enum forest(s: nat) {
+  Nil where s == 0,
+  Cons(t: tree(a), rest: forest(b)) where s == a + b && a > 0,
+}
+
+fn size(t: &tree(s)) -> int(s) decreases 2 * s =
+  match t { Node(_, kids) => 1 + count(kids) }
+
+fn count(f: &forest(s)) -> int(s) decreases 2 * s + 1 =
+  match f { Nil => 0, Cons(t, rest) => size(t) + count(rest) }
+
+// Mutually recursive lemmas: each proves one half of the parity facts,
+// and the measure shrinks at every call between them.
+lemma even_double(n: nat) ensures (2 * n) % 2 == 0 decreases 2 * n {
+  if n > 0 { odd_after(n - 1) }
+}
+
+lemma odd_after(n: nat) ensures (2 * n + 1) % 2 == 1 decreases 2 * n + 1 {
+  if n > 0 { even_double(n) }
+}
+
+// Generic functions may be mutually recursive too; their instances
+// share the measure check of their declarations.
+fn drop_left[T: type](x: T, n: nat) -> T decreases n {
+  if n == 0 { x } else { drop_right(x, n - 1) }
+}
+
+fn drop_right[T: type](x: T, n: nat) -> T decreases n {
+  if n == 0 { x } else { drop_left(x, n - 1) }
+}
+
+fn main() {
+  println(is_even(10));  // true
+  println(is_odd(7));    // true
+  let t = Node(1, Cons(Node(2, Nil), Cons(Node(3, Nil), Nil)));
+  println(size(t));  // 3
+  free(t);
+  even_double(5);
+  assert 10 % 2 == 0;
+  println(drop_left(42, 5));  // 42
+}
