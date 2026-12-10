@@ -121,4 +121,6 @@ fn main() {
 A generic parameter type like `option[T]` takes part in inference:
 calling `unwrap_or(find(a, 7), -1)` with an `option[int]` makes `T = int`.
 
-Generic types cannot be recursive yet, so there is no `list[T]`.
+Generic enums can be recursive, as in `enum stack[T: type](n: nat) {
+Empty where n == 0, Push(top: T, rest: stack[T](m)) where n == m + 1 }`:
+see [Recursive enums](recursive-types.md).

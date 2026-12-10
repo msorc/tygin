@@ -1,0 +1,7 @@
+// expect: a '_' arm would drop this list
+enum list(n: nat) {
+  Nil where n == 0,
+  Cons(head: int, tail: list(m)) where n == m + 1,
+}
+fn count(l: list(n)) -> int = match l { Nil => 0, _ => 1 }
+fn main() { }

@@ -199,7 +199,7 @@ func (fs *fstate) elemValue(el Elem, display string) Ty {
 			v.Names = p.Names
 			idx[i] = v
 		}
-		t := TyEnum{el.Name, idx}
+		t := TyEnum{el.Name, idx, def.Linear}
 		for _, h := range fs.c.tyInvariants(t) {
 			fs.assume(h)
 		}
@@ -314,7 +314,7 @@ func (fs *fstate) use(e *syntax.VarE) *binding {
 	}
 	if at, gone := fs.consumed[b]; gone {
 		throw(diag.Errorf(e.Pos, "'%s' was already used up at line %d:%d", e.Name, at.Line, at.Col).
-			Note("arrays and records are linear: once freed, returned or passed by value, they are gone"))
+			Note("arrays, records and recursive enums are linear: once freed, matched, returned or passed by value, they are gone"))
 	}
 	return b
 }
@@ -341,8 +341,12 @@ func (fs *fstate) borrowAny(e syntax.Expr) Ty {
 		errf(e.Info().Pos, "expected an array or record, found %s", shape(t))
 	}
 	b := fs.use(v)
-	switch b.ty.(type) {
+	switch t := b.ty.(type) {
 	case TyArr, TyRec, TyChan:
+	case TyEnum:
+		if !t.Lin {
+			errf(v.Pos, "'%s' is %s, which is copied rather than borrowed", v.Name, shape(b.ty))
+		}
 	default:
 		errf(v.Pos, "'%s' is %s, which cannot be borrowed", v.Name, shape(b.ty))
 	}
@@ -361,8 +365,11 @@ func article(w string) string {
 }
 
 func kindWord(t Ty) string {
-	if r, ok := t.(TyRec); ok {
-		return r.Name
+	switch t := t.(type) {
+	case TyRec:
+		return t.Name
+	case TyEnum:
+		return t.Name
 	}
 	return "array"
 }
@@ -535,7 +542,7 @@ func joinTy(c static.Term, x, y Ty) Ty {
 			for i := range a.Idx {
 				idx[i] = static.Ite(c, a.Idx[i], b.Idx[i])
 			}
-			return TyEnum{a.Name, idx}
+			return TyEnum{a.Name, idx, a.Lin}
 		}
 	case TyTup:
 		if b, ok := y.(TyTup); ok && len(a.Elems) == len(b.Elems) {
@@ -757,7 +764,7 @@ func (fs *fstate) named(name string, t Ty, mark int) Ty {
 				nv := fs.fresh(name, static.SInt)
 				markTag(nv, def)
 				fs.assume(static.Eq(nv, tt.Idx[0]))
-				t = TyEnum{tt.Name, []static.Term{nv}}
+				t = TyEnum{tt.Name, []static.Term{nv}, tt.Lin}
 			}
 		}
 	}

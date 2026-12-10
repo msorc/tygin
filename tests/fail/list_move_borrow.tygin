@@ -1,0 +1,12 @@
+// expect: 'l' is both moved and borrowed in this call
+enum list(n: nat) {
+  Nil where n == 0,
+  Cons(head: int, tail: list(m)) where n == m + 1,
+}
+fn length(l: &list(n)) -> int(n) decreases n =
+  match l { Nil => 0, Cons(_, t) => 1 + length(t) }
+fn both(b: &list(k), a: list(n)) -> int { free(a); 0 }
+fn main() {
+  let l = Cons(1, Nil);
+  println(both(l, l));
+}

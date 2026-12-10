@@ -1,0 +1,3 @@
+// expect: refers to itself only as a field type with its own parameters
+enum tree[T: type] { Leaf, Node(kids: tree[int]) }
+fn main() { }

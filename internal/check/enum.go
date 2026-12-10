@@ -32,6 +32,8 @@ func (c *checker) staticSort(sp syntax.StaticParam) (static.Sort, *EnumDef) {
 		return static.SBool, nil
 	case "type":
 		errf(sp.Pos, "only functions take type parameters")
+	case "nat":
+		errf(sp.Pos, "only enum indices can be declared 'nat'; use int and a 'requires' here")
 	}
 	ed, ok := c.enums.get(sp.Sort)
 	if !ok {
@@ -151,7 +153,7 @@ func (c *checker) namedType(t *syntax.TNamed, look lookupFn, implicit implicitFn
 	}
 	if def, ok := c.enums.get(t.Name); ok {
 		if !def.Tagged {
-			return TyEnum{t.Name, indices("enum", def.Params, def.ParamEnums)}
+			return TyEnum{t.Name, indices("enum", def.Params, def.ParamEnums), def.Linear}
 		}
 		if len(t.Args) > 1 {
 			errf(t.Pos, "'%s' takes at most one index (its variant), got %d", t.Name, len(t.Args))
@@ -167,10 +169,10 @@ func (c *checker) namedType(t *syntax.TNamed, look lookupFn, implicit implicitFn
 			enumArg(t.Args[0], tag, def)
 		}
 		markTag(tag, def)
-		return TyEnum{t.Name, []static.Term{tag}}
+		return TyEnum{t.Name, []static.Term{tag}, def.Linear}
 	}
 	if c.declared[t.Name] != "" {
-		errf(t.Pos, "type '%s' is used before its declaration; declare it earlier (types cannot be recursive yet)", t.Name)
+		errf(t.Pos, "type '%s' is used before its declaration; declare it earlier (an enum may refer only to itself and to earlier types)", t.Name)
 	}
 	errf(t.Pos, "unknown type '%s'", t.Name)
 	return nil
@@ -199,6 +201,13 @@ func (c *checker) tyInvariants(t Ty) []static.Term {
 		}
 		var some []static.Term
 		for _, v := range def.Variants {
+			if len(v.Locals) > 0 {
+				// 'exists m. n == m + 1' says little and is hard for the
+				// solver to prove; the disjunction is dropped (weaker, so
+				// still sound). 'match' still learns the clause per arm,
+				// with fresh variables for the variant's own indices.
+				return out
+			}
 			some = append(some, static.Subst(v.Where, m))
 		}
 		return append(out, static.Or(some...))
@@ -212,8 +221,9 @@ func (c *checker) tyInvariants(t Ty) []static.Term {
 	return nil
 }
 
-// elabField elaborates a record field or a variant payload field.
-func (c *checker) elabField(f syntax.FieldDecl, look lookupFn, what string) FieldDef {
+// elabField elaborates a record field or a variant payload field;
+// implicit, if set, introduces the unbound names of its indices.
+func (c *checker) elabField(f syntax.FieldDecl, look lookupFn, implicit implicitFn, what string) FieldDef {
 	fd := FieldDef{Name: f.Name}
 	f.Ty = c.resolveType(f.Ty)
 	hole := func(s static.Sort) *static.Var {
@@ -226,7 +236,7 @@ func (c *checker) elabField(f syntax.FieldDecl, look lookupFn, what string) Fiel
 		if t.Idx == nil {
 			fd.Ty = TyInt{hole(static.SInt)}
 		} else {
-			idx := conv(t.Idx, look, nil)
+			idx := conv(t.Idx, look, implicit)
 			wantSort(t.Idx, idx, static.SInt)
 			fd.Ty = TyInt{idx}
 		}
@@ -238,7 +248,7 @@ func (c *checker) elabField(f syntax.FieldDecl, look lookupFn, what string) Fiel
 		if t.Idx == nil {
 			fd.Ty = TyBool{hole(static.SBool)}
 		} else {
-			idx := conv(t.Idx, look, nil)
+			idx := conv(t.Idx, look, implicit)
 			wantSort(t.Idx, idx, static.SBool)
 			fd.Ty = TyBool{idx}
 		}
@@ -248,7 +258,7 @@ func (c *checker) elabField(f syntax.FieldDecl, look lookupFn, what string) Fiel
 		if c.recs.at(t.Name) != nil || c.declared[t.Name] == "type" {
 			errf(t.Pos, "%s cannot hold the record '%s' in this version; use int, nat, bool, str or an enum", what, t.Name)
 		}
-		fd.Ty = c.namedType(t, look, nil, func(_ string, s static.Sort) *static.Var { return hole(s) })
+		fd.Ty = c.namedType(t, look, implicit, func(_ string, s static.Sort) *static.Var { return hole(s) })
 	default:
 		errf(f.Ty.TPos(), "%s must be int, nat, bool, str or an enum in this version", what)
 	}
@@ -265,7 +275,6 @@ func (c *checker) elabEnumAs(ed *syntax.EnumDecl, instance bool) *EnumDef {
 	}
 	def := &EnumDef{Decl: ed, Name: ed.Name}
 	names := map[string]sym{}
-	look := c.scoped(names)
 	if len(ed.Params) == 0 {
 		def.Tagged = true
 		def.Params = []*static.Var{c.freshVar(ed.Name, static.SInt)}
@@ -274,6 +283,14 @@ func (c *checker) elabEnumAs(ed *syntax.EnumDecl, instance bool) *EnumDef {
 	for _, sp := range ed.Params {
 		if _, dup := names[sp.Name]; dup {
 			errf(sp.Pos, "duplicate index '%s'", sp.Name)
+		}
+		if sp.Sort == "nat" { // enum list(n: nat): an int index that is >= 0
+			v := c.freshVar(sp.Name, static.SInt)
+			def.Params = append(def.Params, v)
+			def.ParamEnums = append(def.ParamEnums, nil)
+			names[sp.Name] = sym{term: v}
+			def.Inv = append(def.Inv, static.Bin(">=", v, static.Int(0)))
+			continue
 		}
 		sort, pe := c.staticSort(sp)
 		v := c.freshVar(sp.Name, sort)
@@ -289,6 +306,9 @@ func (c *checker) elabEnumAs(ed *syntax.EnumDecl, instance bool) *EnumDef {
 		for j := range ed.Variants[i].Fields {
 			f := &ed.Variants[i].Fields[j]
 			f.Ty = c.resolveType(f.Ty) // in place: the C generator reads it too
+			if n, ok := f.Ty.(*syntax.TNamed); ok && n.Name == ed.Name {
+				def.Linear = true // recursive: values are heap nodes
+			}
 		}
 	}
 	seen := map[string]bool{}
@@ -307,13 +327,38 @@ func (c *checker) elabEnumAs(ed *syntax.EnumDecl, instance bool) *EnumDef {
 			errf(vd.Pos, "variant '%s' clashes with a type or built-in of the same name", vd.Name)
 		}
 		v := &VariantDef{Enum: def, Name: vd.Name, Tag: j}
+		// Names in payload types that are not enum indices are the
+		// variant's own (m in 'Cons(tail: list(m)) where n == m + 1').
+		vnames := map[string]sym{}
+		for k, x := range names {
+			vnames[k] = x
+		}
+		vlook := c.scoped(vnames)
+		local := func(name string, pos diag.Pos, s static.Sort) static.Term {
+			if c.variants[name] != nil || c.genVariants[name] != nil {
+				errf(pos, "'%s' is a variant, not an index", name)
+			}
+			lv := c.freshVar(name, s)
+			v.Locals = append(v.Locals, lv)
+			vnames[name] = sym{term: lv}
+			return lv
+		}
 		fseen := map[string]bool{}
 		for _, f := range vd.Fields {
 			if fseen[f.Name] {
 				errf(f.Pos, "duplicate field '%s' in variant '%s'", f.Name, vd.Name)
 			}
 			fseen[f.Name] = true
-			v.Fields = append(v.Fields, c.elabField(f, look, "variant fields"))
+			var fd FieldDef
+			if n, ok := f.Ty.(*syntax.TNamed); ok && n.Name == def.Name {
+				fd = c.selfField(def, f, n, vlook, local)
+			} else {
+				fd = c.elabField(f, vlook, local, "variant fields")
+			}
+			if isLinear(fd.Ty) {
+				def.Linear = true
+			}
+			v.Fields = append(v.Fields, fd)
 		}
 		switch {
 		case def.Tagged:
@@ -322,7 +367,7 @@ func (c *checker) elabEnumAs(ed *syntax.EnumDecl, instance bool) *EnumDef {
 			}
 			v.Where = static.Eq(def.Params[0], v.tagConst())
 		case vd.Where != nil:
-			w := conv(vd.Where, look, nil)
+			w := conv(vd.Where, vlook, nil)
 			wantSort(vd.Where, w, static.SBool)
 			v.Where = w
 		default:
@@ -339,12 +384,40 @@ func (c *checker) elabEnumAs(ed *syntax.EnumDecl, instance bool) *EnumDef {
 	if def.Tagged {
 		markTag(def.Params[0], def)
 	}
+	ed.Linear = def.Linear // for the C generator: values are heap nodes
 	if !instance {
 		for _, v := range def.Variants {
 			c.variants[v.Name] = v
 		}
 	}
 	return def
+}
+
+// selfField elaborates a payload field whose type is the enum being
+// declared, like 'tail: list(m)'. Such an enum is linear.
+func (c *checker) selfField(def *EnumDef, f syntax.FieldDecl, t *syntax.TNamed, look lookupFn, implicit implicitFn) FieldDef {
+	fd := FieldDef{Name: f.Name}
+	idx := make([]static.Term, len(def.Params))
+	switch {
+	case def.Tagged && len(t.Args) > 0:
+		errf(t.Pos, "write just '%s' here: a recursive field of '%s' can be any variant", def.Name, def.Name)
+	case len(t.Args) == 0:
+		for i, p := range def.Params {
+			v := c.freshVar(f.Name, p.S)
+			v.Names = p.Names
+			fd.Holes = append(fd.Holes, v)
+			idx[i] = v
+		}
+	case len(t.Args) != len(def.Params):
+		errf(t.Pos, "enum '%s' takes %d index argument(s), got %d", def.Name, len(def.Params), len(t.Args))
+	default:
+		for i, a := range t.Args {
+			idx[i] = convAt(a, look, implicit, def.Params[i].S)
+			enumArg(a, idx[i], def.ParamEnums[i])
+		}
+	}
+	fd.Ty = TyEnum{def.Name, idx, true}
+	return fd
 }
 
 func ctorRef(v *VariantDef) *syntax.CtorRef {
@@ -356,7 +429,16 @@ func ctorRef(v *VariantDef) *syntax.CtorRef {
 // fieldTy is the type of a field of a value whose owner has indices
 // idx: holes become fresh variables, and the field's facts are assumed.
 func (fs *fstate) fieldTy(params []*static.Var, idx []static.Term, fd FieldDef, display string) Ty {
-	m := inst(params, idx)
+	return fs.fieldTyIn(inst(params, idx), fd, display)
+}
+
+// fieldTyIn is fieldTy where base maps the owner's indices (and a
+// variant's own indices) to terms.
+func (fs *fstate) fieldTyIn(base map[string]static.Term, fd FieldDef, display string) Ty {
+	m := make(map[string]static.Term, len(base)+len(fd.Holes))
+	for k, x := range base {
+		m[k] = x
+	}
 	for _, h := range fd.Holes {
 		v := fs.fresh(display, h.S)
 		v.Names = h.Names
@@ -549,8 +631,15 @@ func (fs *fstate) constructPre(v *VariantDef, pos diag.Pos, args []syntax.Expr, 
 			vals[i].pre = pre[i]
 		}
 	}
-	eqs := fs.fillFields(v.Name, def.Params, m, vals)
-	solveWhere(v.Where, def.Params, m)
+	// The variant's own indices are solved like the enum's.
+	params := append(append([]*static.Var(nil), def.Params...), v.Locals...)
+	eqs := fs.fillFields(v.Name, params, m, vals)
+	solveWhere(v.Where, params, m)
+	for _, l := range v.Locals {
+		if _, ok := m[l.ID]; !ok {
+			errf(pos, "cannot infer the index '%s' of '%s' from its fields", l.Display, v.Name)
+		}
+	}
 	var missing []string
 	idx := make([]static.Term, len(def.Params))
 	for i, p := range def.Params {
@@ -573,9 +662,10 @@ func (fs *fstate) constructPre(v *VariantDef, pos diag.Pos, args []syntax.Expr, 
 	fs.prove(static.Subst(v.Where, m), pos, fmt.Sprintf("variant '%s' cannot be built with these indices", v.Name),
 		fmt.Sprintf("'enum %s' declares '%s where %s'", def.Name, v.Name, v.Where))
 	for _, inv := range def.Inv {
-		fs.prove(static.Subst(inv, m), pos, fmt.Sprintf("this %s has an index out of range", def.Name))
+		fs.prove(static.Subst(inv, m), pos, fmt.Sprintf("this %s has an index out of range", def.Name),
+			fmt.Sprintf("'enum %s' requires %s", def.Name, inv))
 	}
-	return TyEnum{def.Name, idx}
+	return TyEnum{def.Name, idx, def.Linear}
 }
 
 // ---- match ----
@@ -701,12 +791,38 @@ func patternHint(v *VariantDef) string {
 
 func (fs *fstate) match(e *syntax.MatchE) Ty {
 	want := fs.want
-	st := fs.infer(e.Scrut)
+	// A borrowed linear enum is looked into, not moved: its payload
+	// fields are borrowed too. Any other scrutinee is used up.
+	var st Ty
+	borrowed := false
+	if v, ok := e.Scrut.(*syntax.VarE); ok {
+		if b := fs.lookupBinding(v.Name); b != nil && b.borrowed && isLinear(b.ty) {
+			fs.use(v)
+			st, borrowed = b.ty, true
+			v.RT = rtOf(b.ty)
+		}
+	}
+	if st == nil {
+		st = fs.infer(e.Scrut)
+	}
 	et, ok := st.(TyEnum)
 	if !ok {
 		errf(e.Scrut.Info().Pos, "'match' takes apart an enum value, but this is %s", shape(st))
 	}
 	def := fs.c.enums.at(et.Name)
+	owned := et.Lin && !borrowed
+	e.Owned = owned
+	// Each variant's own indices are fresh for this match.
+	vmaps := make([]map[string]static.Term, len(def.Variants))
+	for _, v := range def.Variants {
+		m := def.inst(et.Idx)
+		for _, l := range v.Locals {
+			nv := fs.fresh(l.Display, l.S)
+			nv.Names = l.Names
+			m[l.ID] = nv
+		}
+		vmaps[v.Tag] = m
+	}
 	var tag static.Term
 	if def.Tagged {
 		tag = et.Idx[0]
@@ -716,9 +832,8 @@ func (fs *fstate) match(e *syntax.MatchE) Ty {
 		tg := fs.fresh("variant("+describe(e.Scrut)+")", static.SInt)
 		markTag(tg, def)
 		fs.assume(rangeOf(def, tg))
-		m := def.inst(et.Idx)
 		for _, v := range def.Variants {
-			fs.assume(static.Implies(static.Eq(tg, v.tagConst()), static.Subst(v.Where, m)))
+			fs.assume(static.Implies(static.Eq(tg, v.tagConst()), static.Subst(v.Where, vmaps[v.Tag])))
 		}
 		tag = tg
 	}
@@ -737,6 +852,10 @@ func (fs *fstate) match(e *syntax.MatchE) Ty {
 		if arm.Variant == "_" {
 			if len(arm.Binds) > 0 {
 				errf(arm.Pos, "'_' matches any variant and has no fields")
+			}
+			if owned {
+				throw(diag.Errorf(arm.Pos, "a '_' arm would drop this %s without freeing it", def.Name).
+					Note("matching an owned %s uses it up: list every variant and use up the fields of each", def.Name))
 			}
 			wildcard = true
 			arm.Tag = -1
@@ -774,6 +893,10 @@ func (fs *fstate) match(e *syntax.MatchE) Ty {
 			seen := map[string]bool{}
 			for i, b := range arm.Binds {
 				if b == "_" {
+					if owned && isLinear(v.Fields[i].Ty) {
+						throw(diag.Errorf(arm.BindPos[i], "'_' would drop the field '%s' of '%s' without freeing it", v.Fields[i].Name, v.Name).
+							Note("bind it to a name and use it up, e.g. with free(...)"))
+					}
 					continue
 				}
 				if seen[b] {
@@ -781,9 +904,19 @@ func (fs *fstate) match(e *syntax.MatchE) Ty {
 				}
 				seen[b] = true
 				mark := len(fs.vars)
-				fs.letBind(b, fs.fieldTy(def.Params, et.Idx, v.Fields[i], b), arm.BindPos[i], mark)
+				fs.letBind(b, fs.fieldTyIn(vmaps[v.Tag], v.Fields[i], b), arm.BindPos[i], mark)
+				if borrowed && isLinear(fs.scope.b.ty) {
+					fs.scope.b.borrowed = true
+				}
 			}
 			t := fs.inferWant(arm.Body, want)
+			for s := fs.scope; s != saved; s = s.up {
+				if s.b.linear() {
+					if _, ok := fs.consumed[s.b]; !ok {
+						throw(leakErr(s.b))
+					}
+				}
+			}
 			fs.scope = saved
 			return t
 		}})

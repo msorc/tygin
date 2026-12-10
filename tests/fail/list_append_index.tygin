@@ -1,0 +1,8 @@
+// expect: the result does not match the declared return type
+enum list(n: nat) {
+  Nil where n == 0,
+  Cons(head: int, tail: list(m)) where n == m + 1,
+}
+fn append(a: list(n), b: list(k)) -> list(n + k) decreases n =
+  match a { Nil => b, Cons(h, t) => append(t, b) }
+fn main() { }

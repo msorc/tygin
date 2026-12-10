@@ -1,0 +1,10 @@
+// expect: 't' is used up in the 'Cons' arm
+enum list(n: nat) {
+  Nil where n == 0,
+  Cons(head: int, tail: list(m)) where n == m + 1,
+}
+fn f(l: list(n), t: list(k)) -> int =
+  match l { Nil => { free(t); 0 }, Cons(h, rest) => { free(rest); free(t); h } }
+fn g(l: list(n), t: list(k)) -> int =
+  match l { Cons(h, rest) => { free(rest); free(t); h }, Nil => 0 }
+fn main() { }

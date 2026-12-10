@@ -52,6 +52,7 @@ type gen struct {
 	types   strings.Builder // enum, record and tuple typedefs
 	tuples  map[string]bool
 	enums   map[string]bool
+	boxed   map[string]bool // linear enums: values are pointers to heap nodes
 	counter int
 	env     *env
 	threads bool            // the program uses the green-thread runtime
@@ -241,9 +242,15 @@ func cid(name string) string {
 
 // Generate returns a complete C translation unit.
 func Generate(prog *syntax.Program) string {
-	g := &gen{tuples: map[string]bool{}, enums: map[string]bool{}}
+	g := &gen{tuples: map[string]bool{}, enums: map[string]bool{}, boxed: map[string]bool{}}
 	for _, ed := range prog.Enums {
 		g.enums[ed.Name] = true
+		if ed.Linear && len(ed.TypeParams) == 0 {
+			g.boxed[ed.Name] = true
+			// A linear enum is a pointer to a node; declaring the pointer
+			// type first lets nodes point to nodes of any linear enum.
+			fmt.Fprintf(&g.types, "typedef struct tl_node_%s *tl_enum_%s;\n", cid(ed.Name), cid(ed.Name))
+		}
 	}
 	// An enum is a tag plus a union of payloads. Enums come first, each
 	// after the enums its payloads hold (instances of generic enums are
@@ -289,11 +296,22 @@ func Generate(prog *syntax.Program) string {
 		if len(arms) > 0 {
 			union = " union { " + strings.Join(arms, " ") + " } u;"
 		}
-		fmt.Fprintf(&g.types, "typedef struct { int32_t tag;%s } tl_enum_%s;\n", union, cid(ed.Name))
+		if g.boxed[ed.Name] {
+			fmt.Fprintf(&g.types, "struct tl_node_%s { int32_t tag;%s };\n", cid(ed.Name), union)
+			// Variants without a payload share one static node each.
+			for i, v := range ed.Variants {
+				if len(v.Fields) == 0 {
+					fmt.Fprintf(&g.types, "static struct tl_node_%s tl_nil_%s_%d __attribute__((unused)) = { .tag = %d };\n", cid(ed.Name), cid(ed.Name), i, i)
+				}
+			}
+		} else {
+			fmt.Fprintf(&g.types, "typedef struct { int32_t tag;%s } tl_enum_%s;\n", union, cid(ed.Name))
+		}
 		if len(names) > 0 {
 			fmt.Fprintf(&g.types, "static const char *const tl_names_%s[] __attribute__((unused)) = { %s };\n", cid(ed.Name), strings.Join(names, ", "))
 		}
 	}
+	g.drops(order)
 	for _, td := range prog.Types {
 		if len(td.TypeParams) > 0 {
 			continue
@@ -334,6 +352,52 @@ func Generate(prog *syntax.Program) string {
 	g.b.WriteString("\nstatic void tlrt_main_task(void *p) { (void)p; tl_main(); }\nint main(void) { tlrt_run(tlrt_main_task); return 0; }\n")
 	body := g.b.String()
 	return prelude + runtimeC + "\n" + g.types.String() + "\n" + body[:protos] + g.spawns.String() + body[protos:]
+}
+
+// drops emits tl_drop_E for each linear enum E: it frees a whole value.
+// The last recursive field of a node is followed in a loop, so freeing
+// a long list takes no stack.
+func (g *gen) drops(order []*syntax.EnumDecl) {
+	for _, ed := range order {
+		if g.boxed[ed.Name] {
+			fmt.Fprintf(&g.types, "static void tl_drop_%s(tl_enum_%s p);\n", cid(ed.Name), cid(ed.Name))
+		}
+	}
+	for _, ed := range order {
+		if !g.boxed[ed.Name] {
+			continue
+		}
+		id := cid(ed.Name)
+		var b strings.Builder
+		fmt.Fprintf(&b, "static void __attribute__((unused)) tl_drop_%s(tl_enum_%s p) {\n\tfor (;;) {\n\t\ttl_enum_%s next = NULL;\n\t\tswitch (p->tag) {\n", id, id, id)
+		for i, v := range ed.Variants {
+			if len(v.Fields) == 0 {
+				fmt.Fprintf(&b, "\t\tcase %d: return;\n", i)
+				continue
+			}
+			fmt.Fprintf(&b, "\t\tcase %d:", i)
+			last := -1
+			for j, f := range v.Fields {
+				if n, ok := f.Ty.(*syntax.TNamed); ok && n.Name == ed.Name {
+					last = j
+				}
+			}
+			for j, f := range v.Fields {
+				n, ok := f.Ty.(*syntax.TNamed)
+				if !ok || !g.boxed[n.Name] {
+					continue
+				}
+				if j == last {
+					fmt.Fprintf(&b, " next = p->u.v_%s.f_%s;", v.Name, f.Name)
+				} else {
+					fmt.Fprintf(&b, " tl_drop_%s(p->u.v_%s.f_%s);", cid(n.Name), v.Name, f.Name)
+				}
+			}
+			b.WriteString(" break;\n")
+		}
+		b.WriteString("\t\t}\n\t\tfree(p);\n\t\tif (!next) return;\n\t\tp = next;\n\t}\n}\n")
+		g.types.WriteString(b.String())
+	}
 }
 
 func cstring(s string) string {
@@ -382,7 +446,7 @@ func (g *gen) expr(e syntax.Expr) string {
 			return "(" + g.lookup(e.LenOf) + ".len)"
 		}
 		if e.Ctor != nil {
-			return fmt.Sprintf("((tl_enum_%s){ .tag = %d })", cid(e.Ctor.Enum), e.Ctor.Tag)
+			return g.nullary(e.Ctor)
 		}
 		return g.lookup(e.Name)
 	case *syntax.UnE:
@@ -550,8 +614,12 @@ func (g *gen) match(e *syntax.MatchE) string {
 	scrut := fmt.Sprintf("m_%d", n)
 	res := fmt.Sprintf("r_%d", n)
 	var b strings.Builder
-	fmt.Fprintf(&b, "({ %s %s = %s; %s %s; switch (%s.tag) { ",
-		g.ctype(e.Scrut.Info().RT), scrut, g.expr(e.Scrut), g.ctype(e.RT), res, scrut)
+	dot := "."
+	if rt := e.Scrut.Info().RT; rt.Kind == syntax.REnum && g.boxed[rt.Name] {
+		dot = "->"
+	}
+	fmt.Fprintf(&b, "({ %s %s = %s; %s %s; switch (%s%stag) { ",
+		g.ctype(e.Scrut.Info().RT), scrut, g.expr(e.Scrut), g.ctype(e.RT), res, scrut, dot)
 	wildcard := false
 	for _, arm := range e.Arms {
 		if arm.Tag < 0 {
@@ -565,8 +633,12 @@ func (g *gen) match(e *syntax.MatchE) string {
 			if name == "_" {
 				continue
 			}
-			field := fmt.Sprintf("%s.u.v_%s.f_%s", scrut, arm.Variant, arm.Fields[i])
+			field := fmt.Sprintf("%s%su.v_%s.f_%s", scrut, dot, arm.Variant, arm.Fields[i])
 			fmt.Fprintf(&b, "__typeof__(%s) %s = %s; ", field, g.local(name), field)
+		}
+		if e.Owned && len(arm.Fields) > 0 {
+			// The payload has been moved out: the node itself goes.
+			fmt.Fprintf(&b, "free(%s); ", scrut)
 		}
 		fmt.Fprintf(&b, "%s = %s; break; } ", res, g.expr(arm.Body))
 		g.env = saved
@@ -578,13 +650,21 @@ func (g *gen) match(e *syntax.MatchE) string {
 	return b.String()
 }
 
+// nullary builds a variant without payload.
+func (g *gen) nullary(c *syntax.CtorRef) string {
+	if g.boxed[c.Enum] {
+		return fmt.Sprintf("(&tl_nil_%s_%d)", cid(c.Enum), c.Tag)
+	}
+	return fmt.Sprintf("((tl_enum_%s){ .tag = %d })", cid(c.Enum), c.Tag)
+}
+
 func (g *gen) call(e *syntax.CallE) string {
 	if e.Erased {
 		return "((tl_unit)0)"
 	}
 	if e.Ctor != nil {
 		if len(e.Args) == 0 {
-			return fmt.Sprintf("((tl_enum_%s){ .tag = %d })", cid(e.Ctor.Enum), e.Ctor.Tag)
+			return g.nullary(e.Ctor)
 		}
 		var b strings.Builder
 		var parts []string
@@ -595,7 +675,19 @@ func (g *gen) call(e *syntax.CallE) string {
 			fmt.Fprintf(&b, "%s %s = %s; ", g.ctype(a.Info().RT), tmp, g.expr(a))
 			parts = append(parts, fmt.Sprintf(".f_%s = %s", e.Ctor.Fields[i], tmp))
 		}
-		fmt.Fprintf(&b, "(tl_enum_%s){ .tag = %d, .u.v_%s = { %s } }; })", cid(e.Ctor.Enum), e.Ctor.Tag, e.Name, strings.Join(parts, ", "))
+		id := cid(e.Ctor.Enum)
+		if g.boxed[e.Ctor.Enum] {
+			// A heap node; its payload is set field by field.
+			g.counter++
+			n := fmt.Sprintf("n_%d", g.counter)
+			fmt.Fprintf(&b, "tl_enum_%s %s = malloc(sizeof *%s); if (!%s) tl_oom(); %s->tag = %d; ", id, n, n, n, n, e.Ctor.Tag)
+			for _, p := range parts {
+				fmt.Fprintf(&b, "%s->u.v_%s%s; ", n, e.Name, p)
+			}
+			fmt.Fprintf(&b, "%s; })", n)
+			return b.String()
+		}
+		fmt.Fprintf(&b, "(tl_enum_%s){ .tag = %d, .u.v_%s = { %s } }; })", id, e.Ctor.Tag, e.Name, strings.Join(parts, ", "))
 		return b.String()
 	}
 	args := make([]string, len(e.Args))
@@ -638,6 +730,9 @@ func (g *gen) call(e *syntax.CallE) string {
 			"if (!a_%d.data) tl_oom(); for (int64_t i_%d = 0; i_%d < n_%d; i_%d++) a_%d.data[i_%d] = v_%d; a_%d; })",
 			n, args[0], et, n, args[1], g.ctype(e.RT), n, n, et, n, n, n, n, n, n, n, n, n, n, n)
 	case "free":
+		if rt := e.Args[0].Info().RT; rt.Kind == syntax.REnum {
+			return fmt.Sprintf("({ tl_drop_%s(%s); (tl_unit)0; })", cid(rt.Name), args[0])
+		}
 		return fmt.Sprintf("({ free(%s.data); (tl_unit)0; })", args[0])
 	case "read_int":
 		return "tl_read_int()"

@@ -51,7 +51,10 @@ source ─▶ load   (parse the file and its imports, merge into one program)
 
 - Indices, static parameters, lemmas, axioms and asserts are erased.
 - Arrays are `{ len, data }` structs, records are structs, tuples are
-  generated structs, and enums are a tag plus a union.
+  generated structs, and enums are a tag plus a union. A linear
+  (recursive) enum is a pointer to such a node on the heap; payload-free
+  variants are shared static nodes, an owned `match` frees the node, and
+  `free` calls a generated `tl_drop_E` that walks the value.
 - Expressions use GNU statement expressions `({ ... })`, so blocks and
   `let`s nest freely.
 - There are no runtime checks: bounds, division and exhaustiveness are all

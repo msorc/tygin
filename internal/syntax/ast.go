@@ -148,6 +148,9 @@ type (
 		Node
 		Scrut Expr
 		Arms  []*MatchArm
+		// Owned is set by the checker when the match takes apart an owned
+		// value of a linear enum: each arm with a payload frees the node.
+		Owned bool
 	}
 )
 
@@ -389,6 +392,9 @@ type EnumDecl struct {
 	TypeParams []StaticParam // enum option[T: type] { ... }: generic
 	Params     []StaticParam
 	Variants   []VariantDecl
+	// Linear is set by the checker for a recursive (or otherwise linear)
+	// enum, whose values are pointers to heap nodes.
+	Linear bool
 }
 
 type VariantDecl struct {

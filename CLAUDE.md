@@ -103,9 +103,32 @@ whole programs.
   { Done(v: int) where ok, ... }`) each variant's `where` is proved at
   construction (unsolved indices are solved from payload fields or
   `i == e`/`b`/`!b` conjuncts, else `V[i = e](...)`) and the invariant is
-  the disjunction of `where`s. Enums are copyable, payloads are scalars
-  (int/nat/bool/str/earlier enums), and `==`/`print` work only for simple
-  enums (tag-indexed, no payloads).
+  the disjunction of `where`s. Payloads are scalars (int/nat/bool/str/
+  earlier enums) or the enum itself, and `==`/`print` work only for simple
+  enums (tag-indexed, no payloads). An index may be declared `n: nat`
+  (adds `n >= 0` to `EnumDef.Inv`; enums only).
+- Variant-own indices (`VariantDef.Locals`): unbound names in payload
+  types (`m` in `Cons(tail: list(m)) where n == m + 1`) are per-variant
+  vars. Construction solves them like the enum's params (fields, then
+  `solveWhere`); `match` gives each variant fresh copies (`vmaps`,
+  `fieldTyIn`) and assumes `tag == V => where`. `tyInvariants` drops the
+  `where` disjunction when any variant has locals (an existential would be
+  weaker but hard for Z3).
+- Recursive / linear enums: a payload naming the enum itself
+  (`selfField`) or holding a linear enum sets `EnumDef.Linear` (and
+  `EnumDecl.Linear` for cgen), and every `TyEnum` carries `Lin`, which
+  `isLinear` reads. Other enums stay copyable. Linear enums are moved,
+  leak-checked, `free`d, and borrowed with `&E` like arrays. `match` on an
+  owned one moves it (`MatchE.Owned`: cgen frees the node in each arm with
+  a payload), binds fields owned, leak-checks them at arm end, and rejects
+  `_` arms and `_` for linear fields. `match` on a borrowed binding does not
+  move it and binds linear fields as borrowed. Arrays, channels, records,
+  `var`s and lemma params cannot hold linear enums. A generic enum may name
+  itself only as `E[T, ...]` with its own params (`checkSelfRefs`);
+  `instType` rewrites that to the instance key before resolving fields.
+  In C a linear enum is `struct tl_node_E *` (forward-declared), nullary
+  variants are static nodes `tl_nil_E_k`, and `tl_drop_E` frees a value,
+  looping on its last recursive field.
 - `match`: the tag of an indexed enum is a fresh var tied to each
   variant's `where`. Every variant without an arm must be *proved*
   unreachable (that is the exhaustiveness check, so `requires`/indices can
@@ -236,9 +259,12 @@ fn bump(a: &arr(int, n)) requires n > 0 ensures a[0] == old(a)[0] + 1 { a[0] = a
 fn set0(a: &arr(int, n)) requires n > 0 ensures a == old(a)[0 := 7] { a[0] = 7; }             // a[i := v]: erased update
 lemma first_le(a: arr(int), n: int, i: int) requires sorted(a, n) && 0 <= i && i < n ensures a[0] <= a[i] { }  // first_le(xs, n, 2)
 import "../apps/lib/mset"   // mset(a, n), perm(a, old(a), n), swap(a, i, j), mset_store(a, n, i, v), ...
+enum list(n: nat) { Nil where n == 0, Cons(head: int, tail: list(m)) where n == m + 1 }  // linear, on the heap
+fn length(l: &list(n)) -> int(n) decreases n = match l { Nil => 0, Cons(_, t) => 1 + length(t) }  // borrowed match
+fn append(a: list(n), b: list(k)) -> list(n + k) decreases n = match a { Nil => b, Cons(h, t) => Cons(h, append(t, b)) }
 ```
 
-Built-ins: `arr_new(n, v)`, `free(a)`, `len(a)`, `print(x)`, `println(x?)`,
+Built-ins: `arr_new(n, v)`, `free(a)` (arrays and linear enums), `len(a)`, `print(x)`, `println(x?)`,
 `read_int()`, and for tasks `channel[T = int](cap)`, `send(tx, v)`,
 `recv(rx)`, `clone(tx)`, `close(e)`; statement `spawn f(args);`. Comments: `//` and `/* */`. Int literals allow `_`.
 
@@ -253,12 +279,15 @@ Built-ins: `arr_new(n, v)`, `free(a)`, `len(a)`, `print(x)`, `println(x?)`,
   (no ghost lets), so "before this write" is `old(a)` or a lemma call
   placed before the write. Multisets (`apps/lib/mset.tygin`) are for int
   arrays only.
-- Record fields and enum payloads are scalars only (int/nat/bool/str/enum).
-  Enums and records cannot be recursive; generic ones take scalar type
-  arguments only (int/nat/bool/str/enum).
-- `var` holds scalars and arrays, not records or channels. `break` and
-  `continue` are statements only (not inside expressions), and a `break`
-  cannot use up an outside linear value (free it after the loop).
+- Record fields and enum payloads are scalars only (int/nat/bool/str/enum),
+  except that an enum's payload may hold the enum itself or an earlier
+  linear enum. Types cannot be mutually recursive, and records cannot be
+  recursive. Generic types take int/nat/bool/str/enum type arguments
+  (`option[list]` is linear). Records, arrays, channels and `var`s cannot
+  hold linear enums, and loops cannot walk a list (use recursion).
+- `var` holds scalars and arrays, not records, channels or linear enums.
+  `break` and `continue` are statements only (not inside expressions), and
+  a `break` cannot use up an outside linear value (free it after the loop).
 - Type arguments carry no indices, so values passing through `T` lose
   their indices (`id(5)` is some int). Generic bodies (functions and
   types) are checked only when instantiated.
@@ -277,8 +306,10 @@ Built-ins: `arr_new(n, v)`, `free(a)`, `len(a)`, `print(x)`, `println(x?)`,
 1. ~~Sum types and `match`~~ (done: `enum`, indexed variants, exhaustive
    `match`; `apps/orders.tygin` uses named states).
 2. ~~Generics by monomorphization~~ (done: `fn f[T: type]`, `enum
-   option[T: type]`, `type pair[A: type, B: type]`). Next: keeping indices
-   through `T`, and recursive types.
+   option[T: type]`, `type pair[A: type, B: type]`), and recursive enums
+   (`enum list(n: nat)`, generic `stack[T]`; `examples/lists.tygin`):
+   linear heap values with indices through the recursion. Next: keeping
+   indices through `T`, mutual recursion, linear payloads in records.
 3. ~~`while` loops with `invariant` and `decreases`~~ (done: `var`, `x = e`,
    `while`).
 4. ~~Green threads~~ (done: `spawn`, `channel/send/recv/clone/close`, M:N

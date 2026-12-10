@@ -1,3 +1,4 @@
 // expect: is used before its declaration
-enum list { Nil, Cons(head: int, tail: list) }
+enum tree { Leaf, Node(kids: forest) }
+enum forest { None, Some(first: tree, rest: forest) }
 fn main() { }

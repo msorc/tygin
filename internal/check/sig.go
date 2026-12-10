@@ -206,7 +206,10 @@ func (c *checker) elemOf(t syntax.TypeExpr) Elem {
 	case *syntax.TStr:
 		return Elem{Kind: syntax.RStr}
 	case *syntax.TNamed:
-		if _, ok := c.enums.get(t.Name); ok && len(t.Args) == 0 {
+		if ed, ok := c.enums.get(t.Name); ok && len(t.Args) == 0 {
+			if ed.Linear {
+				errf(t.Pos, "arrays and channels cannot hold the linear enum '%s' in this version", t.Name)
+			}
 			return Elem{Kind: syntax.REnum, Name: t.Name}
 		}
 		if _, ok := c.recs.get(t.Name); ok {
@@ -313,11 +316,11 @@ func (c *checker) elabSig(d *syntax.FnDecl, index int) *Sig {
 			case *syntax.TArr:
 				ok = true
 			case *syntax.TNamed:
-				_, isEnum := c.enums.get(in.Name)
-				ok = !isEnum
+				ed, isEnum := c.enums.get(in.Name)
+				ok = !isEnum || ed.Linear
 			}
 			if !ok {
-				errf(r.Pos, "only arrays and records can be borrowed with '&'; ints, bools and enums are copied")
+				errf(r.Pos, "only arrays, records and linear enums can be borrowed with '&'; ints, bools and other enums are copied")
 			}
 			borrow, ty = true, r.Inner
 		}
@@ -390,6 +393,9 @@ func (c *checker) elabSig(d *syntax.FnDecl, index int) *Sig {
 				}
 				names[p.Name] = sym{other: "a " + t.Name}
 			case TyEnum:
+				if nt.Lin && d.Kind != syntax.KFn {
+					errf(t.Pos, "lemmas and axioms cannot take the linear enum '%s'; state facts about its indices instead", nt.Name)
+				}
 				names[p.Name] = c.enumSym(nt)
 			case TyChan:
 				if d.Kind != syntax.KFn {
@@ -609,7 +615,11 @@ func (c *checker) elabTypeAs(td *syntax.TypeDecl, instance bool) *RecDef {
 			errf(f.Pos, "duplicate field '%s'", f.Name)
 		}
 		seen[f.Name] = true
-		def.Fields = append(def.Fields, c.elabField(f, look, "record fields"))
+		fd := c.elabField(f, look, nil, "record fields")
+		if isLinear(fd.Ty) {
+			errf(f.Ty.TPos(), "record fields cannot hold the linear enum '%s' in this version (fields are read by borrowing)", shape(fd.Ty))
+		}
+		def.Fields = append(def.Fields, fd)
 	}
 	return def
 }

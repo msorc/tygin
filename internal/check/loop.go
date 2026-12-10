@@ -15,9 +15,11 @@ import (
 // ("havocs") every var it assigns, keeping only its invariant.
 
 func varElem(t Ty) bool {
-	switch t.(type) {
-	case TyInt, TyBool, TyStr, TyEnum, TyArr:
+	switch t := t.(type) {
+	case TyInt, TyBool, TyStr, TyArr:
 		return true
+	case TyEnum:
+		return !t.Lin
 	}
 	return false
 }

@@ -1,0 +1,7 @@
+// expect: '_' would drop the field 'tail'
+enum list(n: nat) {
+  Nil where n == 0,
+  Cons(head: int, tail: list(m)) where n == m + 1,
+}
+fn first(l: list(n)) -> int requires n > 0 = match l { Cons(h, _) => h }
+fn main() { }

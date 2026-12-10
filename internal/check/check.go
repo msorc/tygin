@@ -673,6 +673,10 @@ func leakErr(b *binding) *diag.Error {
 		return diag.Errorf(b.pos, "channel endpoint '%s' (%s) is never closed", b.name, ch).
 			Note("endpoints are linear: call close(%s), or pass it to a task that closes it", b.name)
 	}
+	if en, ok := b.ty.(TyEnum); ok {
+		return diag.Errorf(b.pos, "%s '%s' is never used up", en.Name, b.name).
+			Note("'%s' values are linear: free(%s), take it apart with 'match', pass it on or return it", en.Name, b.name)
+	}
 	if r, ok := b.ty.(TyRec); ok {
 		return diag.Errorf(b.pos, "%s '%s' is never used up", r.Name, b.name).
 			Note("'%s' values are linear: pass '%s' to a function that consumes it, or return it", r.Name, b.name)

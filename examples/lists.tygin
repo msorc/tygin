@@ -1,0 +1,111 @@
+// Recursive enums: lists and trees on the heap, indexed by their size.
+// A recursive enum is linear like an array: every value is used up
+// exactly once, by a 'match' that takes it apart (and frees its node),
+// by free(...), or by passing it on.
+
+enum list(n: nat) {
+  Nil where n == 0,
+  Cons(head: int, tail: list(m)) where n == m + 1,
+}
+
+// '&list(n)' borrows: the match looks inside, and 't' is borrowed too.
+fn length(l: &list(n)) -> int(n) decreases n =
+  match l { Nil => 0, Cons(_, t) => 1 + length(t) }
+
+fn sum(l: &list(n)) -> int decreases n =
+  match l { Nil => 0, Cons(h, t) => h + sum(t) }
+
+// An owned list is taken apart: each Cons node is freed as it is matched.
+fn append(a: list(n), b: list(k)) -> list(n + k) decreases n =
+  match a { Nil => b, Cons(h, t) => Cons(h, append(t, b)) }
+
+fn rev_onto(a: list(n), acc: list(k)) -> list(n + k) decreases n =
+  match a { Nil => acc, Cons(h, t) => rev_onto(t, Cons(h, acc)) }
+
+fn reverse(a: list(n)) -> list(n) = rev_onto(a, Nil)
+
+fn range(lo: int, n: nat) -> list(n) decreases n =
+  if n == 0 { Nil } else { Cons(lo, range(lo + 1, n - 1)) }
+
+// The index proves the list is not empty, so no Nil arm is needed.
+fn head(l: &list(n)) -> int requires n > 0 = match l { Cons(h, _) => h }
+
+fn map_double(l: list(n)) -> list(n) decreases n =
+  match l { Nil => Nil, Cons(h, t) => Cons(2 * h, map_double(t)) }
+
+// A binary search tree indexed by its number of nodes.
+enum tree(s: nat) {
+  Leaf where s == 0,
+  Node(left: tree(a), key: int, right: tree(b)) where s == a + b + 1,
+}
+
+fn insert(t: tree(s), x: int) -> tree(s + 1) decreases s =
+  match t {
+    Leaf => Node(Leaf, x, Leaf),
+    Node(l, k, r) => if x < k {
+      Node(insert(l, x), k, r)
+    } else {
+      Node(l, k, insert(r, x))
+    }
+  }
+
+fn size(t: &tree(s)) -> int(s) decreases s =
+  match t { Leaf => 0, Node(l, _, r) => size(l) + 1 + size(r) }
+
+// In-order walk: the keys in sorted order, onto acc.
+fn keys(t: tree(s), acc: list(k)) -> list(s + k) decreases s =
+  match t { Leaf => acc, Node(l, x, r) => keys(l, Cons(x, keys(r, acc))) }
+
+fn from_list(l: list(n), t: tree(s)) -> tree(n + s) decreases n =
+  match l { Nil => t, Cons(h, rest) => from_list(rest, insert(t, h)) }
+
+// A generic recursive enum: one instance per element type.
+enum stack[T: type](n: nat) {
+  Empty where n == 0,
+  Push(top: T, rest: stack[T](m)) where n == m + 1,
+}
+
+fn depth[T: type](s: &stack[T](n)) -> int(n) decreases n =
+  match s { Empty => 0, Push(_, r) => 1 + depth(r) }
+
+fn pop[T: type](s: stack[T](n)) -> (T, stack[T](n - 1)) requires n > 0 =
+  match s { Push(x, r) => (x, r) }
+
+fn print_list(l: &list(n)) decreases n =
+  match l {
+    Nil => println(),
+    Cons(h, t) => {
+      print(h);
+      print(" ");
+      print_list(t);
+    }
+  }
+
+fn main() {
+  let a = range(1, 3);
+  let b = Cons(10, Cons(20, Nil));
+  let c = append(a, b);
+  print_list(c);       // 1 2 3 10 20
+  println(length(c));  // 5
+  println(sum(c));     // 36
+  let r = reverse(c);
+  println(head(r));  // 20
+  let d = map_double(r);
+  print_list(d);  // 40 20 6 4 2
+  let t = from_list(d, Leaf);
+  println(size(t));  // 5
+  let sorted = keys(t, Nil);
+  print_list(sorted);  // 2 4 6 20 40
+  free(sorted);
+
+  let s = Push("b", Push("a", Empty));
+  println(depth(s));  // 2
+  let (top, rest) = pop(s);
+  println(top);  // b
+  free(rest);
+
+  // A long list is freed without deep recursion.
+  let big = range(0, 100_000);
+  println(length(big));  // 100000
+  free(big);
+}

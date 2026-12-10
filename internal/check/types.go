@@ -57,10 +57,13 @@ type TyRec struct {
 
 // TyEnum is a value of a sum type. For an enum indexed by its tag
 // (declared without parameters) Idx is [tag]; otherwise Idx holds the
-// declared indices. Payloads are scalars, so enums are copied freely.
+// declared indices. Lin is set for a linear enum (one whose payloads
+// hold itself or another linear enum): its values live on the heap and
+// are used up exactly once, like arrays. Other enums are copied freely.
 type TyEnum struct {
 	Name string
 	Idx  []static.Term
+	Lin  bool
 }
 
 // TyTup is a tuple of results.
@@ -75,6 +78,8 @@ func isLinear(t Ty) bool {
 	switch t := t.(type) {
 	case TyArr, TyRec, TyChan:
 		return true
+	case TyEnum:
+		return t.Lin
 	case TyTup:
 		for _, e := range t.Elems {
 			if isLinear(e) {
@@ -228,7 +233,7 @@ func substTy(t Ty, m map[string]static.Term) Ty {
 	case TyRec:
 		return TyRec{t.Name, substAll(t.Idx, m)}
 	case TyEnum:
-		return TyEnum{t.Name, substAll(t.Idx, m)}
+		return TyEnum{t.Name, substAll(t.Idx, m), t.Lin}
 	case TyTup:
 		es := make([]Ty, len(t.Elems))
 		for i, x := range t.Elems {
@@ -302,8 +307,11 @@ type EnumDef struct {
 	Variants   []*VariantDef
 	// Simple enums (tag-indexed, no payloads) support == and print.
 	Simple bool
-	// Inv constrains the declared indices (ranges of enum-sorted ones).
+	// Inv constrains the declared indices (ranges of enum-sorted ones,
+	// and n >= 0 for an index declared 'n: nat').
 	Inv []static.Term
+	// Linear: a payload holds this enum itself or another linear enum.
+	Linear bool
 	// For an instance of a generic enum: the template and arguments.
 	Generic  string
 	TypeArgs map[string]syntax.TypeExpr
@@ -314,7 +322,12 @@ type VariantDef struct {
 	Name   string
 	Tag    int
 	Fields []FieldDef
-	Where  static.Term // over Enum.Params
+	// Locals are the variant's own indices: names in its payload types
+	// that are not enum parameters, like m in 'Cons(tail: list(m))'.
+	// Fields and Where may mention them; they are solved from the payload
+	// when a value is built, and are fresh in each 'match' arm.
+	Locals []*static.Var
+	Where  static.Term // over Enum.Params and Locals
 }
 
 func (e *EnumDef) inst(idx []static.Term) map[string]static.Term { return inst(e.Params, idx) }

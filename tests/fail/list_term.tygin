@@ -1,0 +1,7 @@
+// expect: cannot show this recursive call terminates
+enum list(n) {
+  Nil where n == 0,
+  Cons(head: int, tail: list(m)) where n == m + 1,
+}
+fn length(l: &list(n)) -> int decreases n = match l { Nil => 0, Cons(_, t) => 1 + length(t) }
+fn main() { }

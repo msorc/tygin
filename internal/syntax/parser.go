@@ -203,8 +203,8 @@ func (p *parser) staticParams(close, what string) []StaticParam {
 		sp := StaticParam{Name: nt.Text, Sort: "int", Pos: nt.Pos}
 		if p.accept(":") {
 			st := p.next()
-			if st.Text != "int" && st.Text != "bool" && st.Text != "type" && st.Kind != Ident {
-				p.fail(st, "an index has sort 'int', 'bool' or an enum type, found %s", st)
+			if st.Text != "int" && st.Text != "bool" && st.Text != "nat" && st.Text != "type" && st.Kind != Ident {
+				p.fail(st, "an index has sort 'int', 'bool', 'nat' or an enum type, found %s", st)
 			}
 			sp.Sort = st.Text
 		}

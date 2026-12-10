@@ -88,6 +88,7 @@ func (c *checker) registerGenericTypes(prog *syntax.Program) {
 			errf(ed.Pos, "type '%s' is defined twice", ed.Name)
 		}
 		tparams(ed.TypeParams)
+		checkSelfRefs(ed)
 		c.genEnums[ed.Name] = ed
 		seen := map[string]bool{}
 		for _, vd := range ed.Variants {
@@ -112,6 +113,43 @@ func (c *checker) registerGenericTypes(prog *syntax.Program) {
 		tparams(td.TypeParams)
 		c.genRecs[td.Name] = td
 	}
+}
+
+// checkSelfRefs makes sure a generic enum refers to itself only as a
+// whole payload type with its own parameters (list[T] in list[T]), so
+// every instance has finitely many instances under it.
+func checkSelfRefs(ed *syntax.EnumDecl) {
+	for _, vd := range ed.Variants {
+		for _, f := range vd.Fields {
+			var uses []*syntax.TNamed
+			syntax.MapTypes(f.Ty, func(x syntax.TypeExpr) syntax.TypeExpr {
+				if n, ok := x.(*syntax.TNamed); ok && n.Name == ed.Name {
+					uses = append(uses, n)
+				}
+				return x
+			})
+			if len(uses) == 0 {
+				continue
+			}
+			top, ok := f.Ty.(*syntax.TNamed)
+			same := ok && len(uses) == 1 && top.Name == ed.Name && len(top.TypeArgs) == len(ed.TypeParams)
+			for i := 0; same && i < len(top.TypeArgs); i++ {
+				an, ok := top.TypeArgs[i].(*syntax.TNamed)
+				same = ok && an.Name == ed.TypeParams[i].Name && len(an.TypeArgs) == 0 && len(an.Args) == 0
+			}
+			if !same {
+				errf(uses[0].Pos, "a generic enum refers to itself only as a field type with its own parameters, like '%s'", selfName(ed))
+			}
+		}
+	}
+}
+
+func selfName(ed *syntax.EnumDecl) string {
+	names := make([]string, len(ed.TypeParams))
+	for i, tp := range ed.TypeParams {
+		names[i] = tp.Name
+	}
+	return ed.Name + "[" + strings.Join(names, ", ") + "]"
 }
 
 // resolveType rewrites every generic type use inside t (option[int])
@@ -204,6 +242,11 @@ func (c *checker) instType(n *syntax.TNamed) string {
 		for i := range inst.Variants {
 			for j := range inst.Variants[i].Fields {
 				f := &inst.Variants[i].Fields[j]
+				if self, ok := f.Ty.(*syntax.TNamed); ok && self.Name == ed.Name {
+					// list[T] inside list[int] is list[int] itself.
+					f.Ty = &syntax.TNamed{Pos: self.Pos, Name: key, Args: self.Args}
+					continue
+				}
 				f.Ty = c.resolveType(f.Ty)
 			}
 		}
@@ -304,7 +347,19 @@ func (fs *fstate) genericVariant(ed *syntax.EnumDecl, name string, pos diag.Pos,
 		for i, a := range args {
 			// A payload whose type is a parameter: infer it and bind.
 			var w string
-			if n, ok := vd.Fields[i].Ty.(*syntax.TNamed); ok && len(n.TypeArgs) == 0 {
+			if n, ok := vd.Fields[i].Ty.(*syntax.TNamed); ok && n.Name == ed.Name {
+				// A recursive field (tail: list[T]) expects this very
+				// instance, once its parameters are known.
+				var list []syntax.TypeExpr
+				for _, tp := range ed.TypeParams {
+					if t, ok := targs[tp.Name]; ok {
+						list = append(list, t)
+					}
+				}
+				if len(list) == len(ed.TypeParams) {
+					w = fs.c.instType(&syntax.TNamed{Pos: pos, Name: ed.Name, TypeArgs: list})
+				}
+			} else if n, ok := vd.Fields[i].Ty.(*syntax.TNamed); ok && len(n.TypeArgs) == 0 {
 				w = n.Name
 				if isTP[n.Name] { // T: expected only if T is known already
 					w = ""

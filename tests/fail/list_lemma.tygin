@@ -1,0 +1,7 @@
+// expect: lemmas and axioms cannot take the linear enum
+enum list(n: nat) {
+  Nil where n == 0,
+  Cons(head: int, tail: list(m)) where n == m + 1,
+}
+lemma l(x: list(n)) ensures n >= 0 { }
+fn main() { }

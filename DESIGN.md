@@ -132,11 +132,19 @@ and assignments pass down (`fs.want`).
    Instances are created on demand (also while bodies are checked in
    parallel, so the type tables are locked) and are named by their key
    (`option[int]`). A bare `None` takes its type arguments from the
-   expected type. Next: keeping indices through type parameters, and
-   recursive types.
-2. **Sum types**: done for non-recursive enums with scalar payloads (see
-   above). Next come recursive, generic variants such as
-   `enum list(T, n) { Nil where n == 0, Cons(T, list(T, m)) where n == m + 1 }`.
+   expected type. Generic enums may be recursive (`stack[T]` inside
+   `stack[T]`). Next: keeping indices through type parameters.
+2. **Sum types**: done, including recursive enums such as
+   `enum list(n: nat) { Nil where n == 0, Cons(head: int, tail: list(m)) where n == m + 1 }`.
+   A payload holding the enum itself (or another linear enum) makes the
+   enum linear: values are heap nodes, used up exactly once. Names in a
+   payload type that are not enum indices (`m`) are the variant's own
+   indices, solved from the payload when a value is built and fresh in each
+   `match` arm, so indices flow through the recursion and `decreases n`
+   proves termination. An owned `match` moves the fields out and frees
+   the node; matching a `&list(n)` borrows the fields; `free(l)` frees a
+   whole value iteratively. Next: mutually recursive types, linear
+   payloads in records and arrays, and loops over lists.
 3. **`while` loops with invariants**: done. `var` locals are tracked in SSA
    style, the loop head havocs the assigned vars and assumes the invariant,
    and `decreases` proves termination. `break` and `continue` are done

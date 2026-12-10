@@ -20,7 +20,8 @@ An enum without index parameters is **indexed by its variant**:
   error.
 - Simple enums support `==`, `!=` and `print` (which prints the variant name).
 
-Enum values are copied freely; they are not linear.
+Enum values are copied freely; they are not linear (unless the enum is
+[recursive](recursive-types.md)).
 
 ## Payloads
 
@@ -36,8 +37,9 @@ fn area3(s: shape) -> (a: int) ensures a >= 0 =
 ```
 
 Payload fields are named (`Circle(r: nat)`) or positional (`Pair(int, int)`).
-They can be `int`, `nat`, `bool`, `str` or an enum declared earlier.
-Enums cannot be recursive.
+They can be `int`, `nat`, `bool`, `str`, an enum declared earlier, or the
+enum itself. A recursive enum like `list` is linear and lives on the heap:
+see [Recursive enums](recursive-types.md).
 
 ## Indexed enums
 
@@ -56,6 +58,11 @@ fn safe_div(a: int, b: int) -> reply(b != 0) =
 - Indices are inferred from payload fields (`Many(count: int(n))` fixes
   `n`) or from `where` conjuncts like `n == e`, `ok` or `!ok`.
   Otherwise give them: `None[some = false]`.
+- A name in a payload type that is not an index of the enum is the
+  variant's own index: in `Pair(a: int(x), b: int(y)) where n == x + y`,
+  `x` and `y` come from the fields when the value is built, and are fresh
+  in each `match` arm.
+- `n: nat` declares an index that is never negative.
 - `r: reply`, without arguments, means a reply with any index.
 
 ## `match`
@@ -95,6 +102,7 @@ Errors you may see:
 ## In C
 
 An enum compiles to a struct holding an `int32_t` tag and a union of
-payload structs. `match` becomes a `switch` whose default case is
+payload structs. A recursive enum is a pointer to such a struct on the
+heap. `match` becomes a `switch` whose default case is
 `__builtin_unreachable()`, which is safe because the checker proved it can't
 be reached.

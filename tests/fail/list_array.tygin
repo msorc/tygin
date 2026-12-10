@@ -1,0 +1,6 @@
+// expect: arrays cannot hold the linear enum 'list'
+enum list(n: nat) {
+  Nil where n == 0,
+  Cons(head: int, tail: list(m)) where n == m + 1,
+}
+fn main() { let a = arr_new(3, Nil); free(a); }

@@ -1,0 +1,7 @@
+// expect: cannot move borrowed list 't'
+enum list(n: nat) {
+  Nil where n == 0,
+  Cons(head: int, tail: list(m)) where n == m + 1,
+}
+fn tail(l: &list(n)) -> list(n - 1) requires n > 0 = match l { Cons(_, t) => t }
+fn main() { }

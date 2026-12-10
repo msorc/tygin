@@ -39,6 +39,9 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 		fs.prove(static.Bin(">=", n, static.Int(0)), e.Args[0].Info().Pos, "array length may be negative")
 		vt := fs.infer(e.Args[1])
 		k, ok := elemOfRT(rtOf(vt))
+		if isLinear(vt) {
+			errf(e.Args[1].Info().Pos, "arrays cannot hold the linear enum '%s': one value cannot fill every slot", shape(vt))
+		}
 		if !ok {
 			errf(e.Args[1].Info().Pos, "array elements must be int, bool, str or an enum, found %s", shape(vt))
 		}
@@ -54,8 +57,11 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 		fs.noGhost(e)
 		fs.arity(e, 1)
 		t := fs.infer(e.Args[0])
+		if et, ok := t.(TyEnum); ok && et.Lin {
+			return TyUnit{} // frees every node of the value
+		}
 		if _, ok := t.(TyArr); !ok {
-			errf(e.Args[0].Info().Pos, "free expects an array, found %s", shape(t))
+			errf(e.Args[0].Info().Pos, "free expects an array or a linear enum, found %s", shape(t))
 		}
 		return TyUnit{}
 	case "print", "println":

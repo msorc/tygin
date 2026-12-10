@@ -1,0 +1,7 @@
+// expect: this 'match' does not cover 'Nil'
+enum list(n: nat) {
+  Nil where n == 0,
+  Cons(head: int, tail: list(m)) where n == m + 1,
+}
+fn head(l: &list(n)) -> int = match l { Cons(h, _) => h }
+fn main() { }
