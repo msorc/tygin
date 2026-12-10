@@ -214,7 +214,7 @@ func (fs *fstate) checkSpawned(e *syntax.CallE, callee *Sig) {
 	}
 }
 
-// selectE checks 'select { x = recv(rx) => a, send(tx, v) => b, after(ms) => c }'.
+// selectE checks 'select { x = recv(rx) => a, send(tx, v) => b, closed(rx) => c, after(ms) => d }'.
 // The operations are evaluated first, in order: endpoints are borrowed,
 // scalar messages and the timeout are computed. Then one arm runs, and
 // the arms are joined like the arms of a 'match': a fresh index names
@@ -267,6 +267,21 @@ func (fs *fstate) selectE(e *syntax.SelectE) Ty {
 			if a, ok := fs.borrowAny(v).(TyArr); !ok || a.Elem != chans[i].Elem {
 				errf(v.Pos, "cannot send %s on a channel of %s", shape(fs.lookupBinding(v.Name).ty), chans[i].msgName())
 			}
+		case "closed":
+			// Ready once the other side is gone for good: for a receiver,
+			// no sender is left and no message is buffered; for a sender,
+			// the receiver was closed. Nothing is received or sent.
+			args(1)
+			v, ok := op.Args[0].(*syntax.VarE)
+			if !ok {
+				errf(op.Args[0].Info().Pos, "'closed' needs a channel endpoint bound to a name")
+			}
+			if b := fs.lookupBinding(v.Name); b != nil {
+				if _, ok := b.ty.(TyChan); !ok {
+					errf(v.Pos, "'closed' needs a sender or a receiver, found %s", shape(b.ty))
+				}
+			}
+			chans[i] = fs.borrowAny(v).(TyChan)
 		case "after":
 			args(1)
 			if timeout {
@@ -276,8 +291,8 @@ func (fs *fstate) selectE(e *syntax.SelectE) Ty {
 			n := fs.wantInt(op.Args[0], fs.infer(op.Args[0]))
 			fs.prove(static.Bin(">=", n, static.Int(0)), op.Args[0].Info().Pos, "a timeout needs a number of milliseconds >= 0")
 		default:
-			throw(diag.Errorf(op.Pos, "a 'select' arm waits on recv(rx), send(tx, v) or after(ms), not '%s'", op.Name).
-				Note("for example: select { x = recv(rx) => x, after(100) => 0 }"))
+			throw(diag.Errorf(op.Pos, "a 'select' arm waits on recv(rx), send(tx, v), closed(rx), closed(tx) or after(ms), not '%s'", op.Name).
+				Note("for example: select { x = recv(rx) => x, closed(rx) => 0, after(100) => -1 }"))
 		}
 	}
 
@@ -296,6 +311,8 @@ func (fs *fstate) selectE(e *syntax.SelectE) Ty {
 			label = fmt.Sprintf("the 'recv(%s)' arm", describe(arm.Op.Args[0]))
 		case "send":
 			label = fmt.Sprintf("the 'send(%s, ...)' arm", describe(arm.Op.Args[0]))
+		case "closed":
+			label = fmt.Sprintf("the 'closed(%s)' arm", describe(arm.Op.Args[0]))
 		}
 		bs = append(bs, branch{cond: cond, label: label, run: func() Ty {
 			saved := fs.scope

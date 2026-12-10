@@ -1,0 +1,38 @@
+// Run as 'prog | (sleep 1; cat)': the printer fills the pipe long
+// before anyone reads it. A task that cannot write parks, so its worker
+// runs the ticker meanwhile, and the ticker is done first even with one
+// worker. Lines of different tasks never mix. (run.sh compares the
+// sorted output.)
+fn printer(n: nat, done: sender[int]) {
+  var i = 0;
+  while i < n invariant 0 <= i && i <= n decreases n - i {
+    println("xxxxxxxxxxxxxxxxxxx");
+    i = i + 1;
+  }
+  send(done, 1);
+  close(done);
+}
+
+fn ticker(n: nat, done: sender[int]) {
+  var i = 0;
+  while i < n invariant 0 <= i && i <= n decreases n - i {
+    sleep_ms(10);
+    i = i + 1;
+  }
+  send(done, 2);
+  close(done);
+}
+
+fn main() {
+  let (tx, rx) = channel[T = int](2);
+  spawn printer(50_000, clone(tx));
+  spawn ticker(20, tx);
+  let first = recv(rx);
+  let second = recv(rx);
+  close(rx);
+  if first == 2 && second == 1 {
+    println("ticker first");
+  } else {
+    println("printer first");
+  }
+}

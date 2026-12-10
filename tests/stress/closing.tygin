@@ -1,0 +1,155 @@
+// Stress: many tasks blocked on channels whose other side closes.
+// Plain sends with no receiver drop their messages (arrays are freed),
+// 'closed(tx)' and 'closed(rx)' arms wake when the last peer goes, with
+// and without timers, and no buffered message is lost to 'closed(rx)'.
+
+// A plain send that may block, then find the receiver gone.
+fn dropper(k: nat, out: sender[arr(int)], fin: sender[int]) {
+  send(out, arr_new(k % 5 + 1, k));
+  send(fin, 1);
+  close(out);
+  close(fin);
+}
+
+// Sends until the receiver is closed; reports how many sends went through.
+fn endless(out: sender[int], fin: sender[int]) {
+  var sent = 0;
+  var going = true;
+  while going {
+    select {
+      send(out, 1) => {
+        sent = sent + 1;
+      }
+      closed(out) => {
+        going = false;
+      }
+    }
+  }
+  send(fin, sent);
+  close(out);
+  close(fin);
+}
+
+// Waits for the receiver to go, with a timer that should never fire.
+fn watcher(out: sender[int], fin: sender[int]) {
+  let r = select { closed(out) => 1, after(60_000) => 0 };
+  send(fin, r);
+  close(out);
+  close(fin);
+}
+
+fn producer(n: nat, out: sender[arr(int)]) {
+  var i = 0;
+  while i < n invariant 0 <= i && i <= n decreases n - i {
+    send(out, arr_new(i % 3, i));
+    i = i + 1;
+  }
+  close(out);
+}
+
+// Counts messages until no sender is left and nothing is buffered.
+fn consumer(inp: receiver[arr(int)], fin: sender[int]) {
+  var got = 0;
+  var going = true;
+  while going {
+    select {
+      a = recv(inp) => {
+        free(a);
+        got = got + 1;
+      }
+      closed(inp) => {
+        going = false;
+      }
+    }
+  }
+  send(fin, got);
+  close(inp);
+  close(fin);
+}
+
+fn main() {
+  // 1. 300 plain senders of arrays, one receive, then the receiver goes.
+  let (a_tx, a_rx) = channel[T = arr(int)](1);
+  let (f_tx, f_rx) = channel[T = int](8);
+  var i = 0;
+  while i < 300 invariant 0 <= i && i <= 300 decreases 300 - i {
+    spawn dropper(i, clone(a_tx), clone(f_tx));
+    i = i + 1;
+  }
+  close(a_tx);
+  close(f_tx);
+  let first = recv(a_rx);
+  println(len(first) >= 1);
+  free(first);
+  close(a_rx);
+  var fins = 0;
+  var j = 0;
+  while j < 300 invariant 0 <= j && j <= 300 decreases 300 - j {
+    fins = fins + recv(f_rx);
+    j = j + 1;
+  }
+  println(fins);  // 300
+
+  // 2. 200 endless senders and 200 watchers on one channel: take 1000
+  // messages, then close the receiver.
+  let (e_tx, e_rx) = channel[T = int](4);
+  let (g_tx, g_rx) = channel[T = int](8);
+  var k = 0;
+  while k < 200 invariant 0 <= k && k <= 200 decreases 200 - k {
+    spawn endless(clone(e_tx), clone(g_tx));
+    spawn watcher(clone(e_tx), clone(g_tx));
+    k = k + 1;
+  }
+  close(e_tx);
+  close(g_tx);
+  var taken = 0;
+  var m = 0;
+  while m < 1000 invariant 0 <= m && m <= 1000 decreases 1000 - m {
+    taken = taken + recv(e_rx);
+    m = m + 1;
+  }
+  close(e_rx);
+  var total = 0;
+  var going = true;
+  while going {
+    select {
+      x = recv(g_rx) => {
+        total = total + x;
+      }
+      closed(g_rx) => {
+        going = false;
+      }
+    }
+  }
+  close(g_rx);
+  println(taken);
+  // every send that went through was received or still buffered (<= 4),
+  // and every watcher woke (200)
+  println(total - 200 >= 1000 && total - 200 <= 1004);
+
+  // 3. 200 producer/consumer pairs: closed(rx) only after the last message.
+  let (c_tx, c_rx) = channel[T = int](8);
+  var p = 0;
+  while p < 200 invariant 0 <= p && p <= 200 decreases 200 - p {
+    let (tx, rx) = channel[T = arr(int)](2);
+    spawn producer(p % 50, tx);
+    spawn consumer(rx, clone(c_tx));
+    p = p + 1;
+  }
+  close(c_tx);
+  var count = 0;
+  var more = true;
+  while more {
+    select {
+      x = recv(c_rx) => {
+        count = count + x;
+      }
+      closed(c_rx) => {
+        more = false;
+      }
+    }
+  }
+  close(c_rx);
+  println(count);  // 4 * (0 + 1 + ... + 49) = 4900
+  close(f_rx);
+}

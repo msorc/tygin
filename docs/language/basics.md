@@ -60,8 +60,9 @@ fn f(x: int) -> int {
 
 | Built-in | Meaning |
 |---|---|
-| `print(x)`, `println(x)`, `println()` | Print an int, bool, str or simple enum |
-| `read_int()` | Read an integer from stdin (any value: nothing is known about it). In a program with tasks, a task waiting for input does not hold up a worker ([Concurrency](concurrency.md#input)) |
+| `print(x)`, `println(x)`, `println()` | Print an int, bool, str or simple enum. In a program with tasks, a task writing into a full pipe does not hold up a worker ([Concurrency](concurrency.md#input-and-output)) |
+| `read_int()` | Read an integer from stdin (any value: nothing is known about it). In a program with tasks, a task waiting for input does not hold up a worker ([Concurrency](concurrency.md#input-and-output)) |
+| `read_byte()` | Read one byte of stdin: `0..255`, or `-1` at the end of the input (the checker knows this range) |
 | `sleep_ms(ms)` | Wait `ms >= 0` milliseconds (proved); in a task, other tasks run meanwhile |
 | `arr_new(n, v)` | A new array of `n` copies of `v` ([Arrays](arrays.md)) |
 | `len(a)` | The length of an array |

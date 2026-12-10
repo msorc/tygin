@@ -318,7 +318,9 @@ whole programs.
   messages and the `after(ms)` timeout computed), then joins the arms with
   `fs.branches` under a fresh `select arm` index; a recv arm binds its
   message (arrays must be named and used up in the arm), and an array sent
-  in an arm must be a name, moved only in that arm's branch. `walkExpr`
+  in an arm must be a name, moved only in that arm's branch. A
+  `closed(ep)` arm borrows an endpoint of either direction and binds
+  nothing (cgen: op kind `TLRT_RCLOSED`/`TLRT_SCLOSED`). `walkExpr`
   visits select arms (loop havoc depends on it). cgen moves
   spawn args into a heap struct with a trampoline (`g.spawns`, placed after
   the prototypes) and, when `g.threads`, appends `runtimeC` and makes C
@@ -328,15 +330,31 @@ whole programs.
   (plain send/recv are one-op selects); a waiter node per op sits on the
   channel's queue, the task's `tlrt_sel.fired` is claimed by one CAS, and
   the claimer hands the message over before waking the task, so wakeups
-  are never retried or lost. A blocked task passes the locks to release
+  are never retried or lost. The scan over ready ops starts at a random
+  index (`tlrt_rand`, per-worker xorshift); lock order stays by address.
+  Op kinds: `TLRT_RECV`, `TLRT_SEND`, `TLRT_RCLOSED` (no senders and
+  empty), `TLRT_SCLOSED` (no receiver), `| TLRT_PLAIN` for plain
+  send/recv. `tlrt_chan_close` wakes, under the channel lock, the
+  `closeq` waiters and the *plain* waiters (`tlrt_wq_release`): a plain
+  send drops its message (frees an array), a plain recv fires `TLRT_DEAD`
+  and exits with status 3; non-plain arms that can never go ahead stay
+  queued and never fire. A blocked task passes the locks to release
   after the switch (`tlrt_block(locks, n, chan_wait)`). Timers (a heap)
-  and fd waits go through a lazily started poller thread (epoll, else
-  poll(2)) under `tlrt_io.mu`, always taken after channel locks. Live and
-  channel-blocked counts share one atomic word (`tlrt_counts`), so the
-  deadlock check is exact, and tasks waiting on timers/fds don't count as
-  blocked. `read_int`/`sleep_ms` are `ioPlain` (scanf/nanosleep) without
-  the runtime and parked waits with it. `tests/stdin/X.tygin` runs with
-  `X.in` on stdin and must print `X.out`.
+  and fd waits (`tlrt_wait_fd(fd, POLLIN|POLLOUT)`; with epoll an fd's
+  registration is the union of its waiters' events) go through a lazily
+  started poller thread (epoll, else poll(2)) under `tlrt_io.mu`, always
+  taken after channel locks; `tlrt_run` stops and joins it at the end.
+  Live and channel-blocked counts share one atomic word (`tlrt_counts`),
+  so the deadlock check is exact, and tasks waiting on timers/fds/output
+  don't count as blocked. I/O built-ins (`print*`, `println_*`,
+  `read_int`, `read_byte`, `sleep_ms`) are `ioPlain` (stdio/nanosleep)
+  without the runtime and runtime versions with it: stdout goes through
+  two buffers (`tlrt_out`), the task that fills one becomes the flusher
+  and writes with `tlrt_write_all` (poll for room, `PIPE_BUF` writes,
+  park on POLLOUT), and every exit path calls `tlrt_out_final`.
+  `println(x)` is one call (`tl_println_int`, ...) so task lines don't
+  mix. `tests/stdin/X.tygin` runs with `X.in` on stdin and must print
+  `X.out`; `tests/stress/X.code` gives a stress program's exit status.
 - Tuples: results only (`-> (a: T, b: U)` or `-> (T, U)`), built with
   `(x, y)`, consumed with `let (x, y) = e;`. No nested tuples, no tuple
   params.
@@ -384,7 +402,8 @@ var buf = arr_new(4, 0); ... if size == len(buf) { buf = grow(buf); } ... free(b
 fn last[T: type](a: &arr(T, n)) -> T requires n > 0 = a[n - 1]       // last(colors), last[T = int](xs)
 fn work(a: arr(int, n), out: sender[int]) { free(a); send(out, n); close(out); }   // spawn work(xs, clone(tx));
 fn give(a: arr(int, n), out: &sender[arr(int)]) { send(out, a); }      // arrays move; recv(rx) gives arr(int, m), m >= 0
-fn wait(a: &receiver[int], stop: &receiver[bool]) -> int = select { x = recv(a) => x, _ = recv(stop) => 0, after(100) => -1 }
+fn wait(a: &receiver[int], stop: &receiver[bool]) -> int = select { x = recv(a) => x, _ = recv(stop) => 0, after(100) => -1 }  // fair among ready arms
+fn drain(rx: &receiver[int]) -> int { var s = 0; var go = true; while go { select { x = recv(rx) => { s = s + x; } closed(rx) => { go = false; } } } s }  // closed(tx): receiver gone
 enum option[T: type] { None, Some(value: T) }                          // option[int]; None typed from context or None[T = int]
 fn unwrap[T: type](o: option[T]) -> T requires o != None = match o { Some(v) => v }
 spec fn sorted(a: arr(int), n: int) -> bool = forall i, j :: 0 <= i && i <= j && j < n ==> a[i] <= a[j]
@@ -403,10 +422,11 @@ enum tree { Node(v: int, kids: forest) }  enum forest { Nil, Cons(t: tree, rest:
 ```
 
 Built-ins: `arr_new(n, v)`, `free(a)` (arrays, records and linear enums), `len(a)`, `print(x)`, `println(x?)`,
-`read_int()`, `sleep_ms(ms)`, and for tasks `channel[T = int](cap)`
-(or `T = arr(int)`), `send(tx, v)`, `recv(rx)`, `clone(tx)`, `close(e)`;
+`read_int()`, `read_byte()` (`-1..255`, -1 at EOF), `sleep_ms(ms)`, and for tasks `channel[T = int](cap)`
+(or `T = arr(int)`), `send(tx, v)` (dropped if the receiver is closed), `recv(rx)` (exit 3 if no
+sender is left and it is empty), `clone(tx)`, `close(e)`;
 statement `spawn f(args);`; expression `select { x = recv(rx) => e,
-send(tx, v) => e, after(ms) => e }`. Comments: `//` and `/* */`. Int literals allow `_`.
+send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`. Comments: `//` and `/* */`. Int literals allow `_`.
 
 ## Known gaps (milestone 3)
 
@@ -453,12 +473,19 @@ send(tx, v) => e, after(ms) => e }`. Comments: `//` and `/* */`. Int literals al
   being edited, entries are matched by position and name, so they may be
   missing until the next check. Completion of locals is by declaration
   and position, not by block scope.
-- Channels do not report closing: a `send` to a channel whose receiver
-  was closed, or a `recv` with no senders left, waits forever (the
-  deadlock check catches it only if every task is stuck). `select` picks
-  the first ready arm in source order (no fairness). The poller watches
-  stdin only (`read_int`); kqueue is not used, macOS gets poll(2). Tasks
-  are not preempted: a loop that never waits keeps its worker.
+- Closing is a runtime matter, not proved: a plain `recv` with no senders
+  left stops the program (status 3), and a select arm that can never go
+  ahead (send to a closed receiver, recv with no senders) just never
+  fires (the deadlock check catches it only if every task is stuck).
+  Fair select is random, not round-robin; priority needs a nested
+  `select` under `after(0)`. Language-level I/O is stdin
+  (`read_int`/`read_byte`) and stdout (`print`) only: no lines, files or
+  sockets until strings can be owned. stdout stays blocking (shared with
+  other processes), so a pipe filled by another process between the
+  readiness check and the write can still block a worker; output still
+  being written by a flusher when the program stops on an error may be
+  cut. kqueue is not used, macOS gets poll(2). Tasks are not preempted:
+  a loop that never waits keeps its worker.
 - The formatter does not wrap long expressions other than chains of one
   binary operator, and moves comments inside an expression to the end of
   its line.
@@ -481,9 +508,10 @@ send(tx, v) => e, after(ms) => e }`. Comments: `//` and `/* */`. Int literals al
    `while`).
 4. ~~Green threads~~ (done: `spawn`, `channel/send/recv/clone/close`, M:N
    work-stealing runtime in `cgen/runtime.go`, an epoll/poll(2) poller for
-   `read_int` and `sleep_ms`, `select` with `after(ms)` timeouts, arrays
-   over channels). Next: more I/O (lines, files, sockets), kqueue,
-   closed-channel detection (recv on a channel with no senders left).
+   any fd (stdin for `read_int`/`read_byte`, stdout for `print`) and
+   `sleep_ms`, fair `select` with `after(ms)` timeouts and `closed(ep)`
+   arms, arrays over channels). Next: owned strings, then more I/O (lines,
+   files, sockets), kqueue.
 5. ~~A persistent z3 process with push/pop, and parallel per-function checking~~
    (done, plus a disk proof cache; `-j N`).
 6. ~~LSP, formatter, packages~~ (done: `tygin lsp`, `tygin fmt`, `import`,

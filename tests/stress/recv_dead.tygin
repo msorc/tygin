@@ -1,0 +1,21 @@
+// A plain recv on a channel whose last sender closed with nothing
+// buffered stops the program with status 3 and a message; what was
+// printed before is still written out. The waiter blocks in recv before
+// the close, so the close must wake it.
+fn quitter(out: sender[int]) {
+  sleep_ms(20);
+  close(out);
+}
+
+fn waiter(inp: receiver[int]) {
+  println(recv(inp));
+  close(inp);
+}
+
+fn main() {
+  println("before");
+  let (tx, rx) = channel[T = int](1);
+  spawn quitter(tx);
+  waiter(rx);
+  println("not reached");
+}

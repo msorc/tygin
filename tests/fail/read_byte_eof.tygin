@@ -1,0 +1,8 @@
+// expect: counterexample: b = -1
+// read_byte gives -1 at the end of the input, so check before indexing.
+fn main() {
+  let counts = arr_new(256, 0);
+  let b = read_byte();
+  counts[b] = counts[b] + 1;
+  free(counts);
+}

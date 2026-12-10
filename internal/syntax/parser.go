@@ -935,7 +935,7 @@ func (p *parser) matchExpr() Expr {
 	return m
 }
 
-// selectExpr parses select { x = recv(rx) => e, send(tx, v) => e, after(ms) => e }.
+// selectExpr parses select { x = recv(rx) => e, send(tx, v) => e, closed(ep) => e, after(ms) => e }.
 func (p *parser) selectExpr() Expr {
 	t := p.expect("select")
 	m := &SelectE{Node: Node{Pos: t.Pos}}
@@ -951,9 +951,9 @@ func (p *parser) selectExpr() Expr {
 			p.next()
 			arm.Bind, arm.BindPos = at.Text, at.Pos
 		}
-		op := p.ident("recv(...), send(...) or after(...)")
+		op := p.ident("recv(...), send(...), closed(...) or after(...)")
 		if !p.is("(") {
-			p.fail(p.peek(), "a 'select' arm starts with recv(rx), send(tx, v) or after(ms), found %s", p.peek())
+			p.fail(p.peek(), "a 'select' arm starts with recv(rx), send(tx, v), closed(ep) or after(ms), found %s", p.peek())
 		}
 		arm.Op = p.call(op)
 		p.expect("=>")

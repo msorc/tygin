@@ -37,10 +37,6 @@ static tl_arr_bool tl_arr_new_bool(int64_t n, bool v) {
 	for (int64_t i = 0; i < n; i++) a.data[i] = v;
 	return a;
 }
-static tl_unit tl_print_int(int64_t x) { printf("%" PRId64, x); return 0; }
-static tl_unit tl_print_bool(bool x) { fputs(x ? "true" : "false", stdout); return 0; }
-static tl_unit tl_print_str(const char *s) { fputs(s, stdout); return 0; }
-static tl_unit tl_newline(void) { putchar('\n'); return 0; }
 `
 
 type gen struct {
@@ -721,8 +717,9 @@ func (g *gen) nullary(c *syntax.CtorRef) string {
 }
 
 // selectE builds the operations in source order, lets the runtime pick
-// the first that can proceed (tlrt_select returns its index, or the
-// number of operations when the timeout passes) and runs that arm.
+// one that can proceed (tlrt_select returns its index, or the number of
+// operations when the timeout passes) and runs that arm. A closed(ep)
+// arm is an operation with no buffer (TLRT_RCLOSED or TLRT_SCLOSED).
 func (g *gen) selectE(e *syntax.SelectE) string {
 	g.threads = true
 	g.counter++
@@ -741,11 +738,17 @@ func (g *gen) selectE(e *syntax.SelectE) string {
 		args := a.Op.Args
 		switch a.Op.Name {
 		case "recv":
-			fmt.Fprintf(&b, "%s rb_%d_%d; so_%d[%d] = (tlrt_selop){ %s, 0, &rb_%d_%d }; ",
+			fmt.Fprintf(&b, "%s rb_%d_%d; so_%d[%d] = (tlrt_selop){ %s, TLRT_RECV, &rb_%d_%d }; ",
 				g.ctype(args[0].Info().RT.Elem), n, k, n, k, g.expr(args[0]), n, k)
 		case "send":
-			fmt.Fprintf(&b, "%s sb_%d_%d = %s; so_%d[%d] = (tlrt_selop){ %s, 1, &sb_%d_%d }; ",
+			fmt.Fprintf(&b, "%s sb_%d_%d = %s; so_%d[%d] = (tlrt_selop){ %s, TLRT_SEND, &sb_%d_%d }; ",
 				g.ctype(args[1].Info().RT), n, k, g.expr(args[1]), n, k, g.expr(args[0]), n, k)
+		case "closed":
+			kind := "TLRT_RCLOSED"
+			if args[0].Info().RT.Name == "send" {
+				kind = "TLRT_SCLOSED"
+			}
+			fmt.Fprintf(&b, "so_%d[%d] = (tlrt_selop){ %s, %s, NULL }; ", n, k, g.expr(args[0]), kind)
 		case "after":
 			fmt.Fprintf(&b, "to_%d = %s; ", n, g.expr(args[0]))
 			idx[i] = nops
@@ -853,28 +856,28 @@ func (g *gen) call(e *syntax.CallE) string {
 		return fmt.Sprintf("({ free(%s.data); (tl_unit)0; })", args[0])
 	case "read_int":
 		return "tl_read_int()"
+	case "read_byte":
+		return "tl_read_byte()"
 	case "sleep_ms":
 		return fmt.Sprintf("tl_sleep_ms(%s)", args[0])
 	case "print", "println":
-		nl := ""
-		if e.Name == "println" {
-			nl = ", tl_newline()"
-		}
 		if len(e.Args) == 0 {
 			return "tl_newline()"
 		}
-		var p string
+		// println(x) is one call, so that tasks printing lines at the
+		// same time do not mix them up.
+		p := "tl_" + e.Name + "_"
 		switch rt := e.Args[0].Info().RT; rt.Kind {
 		case syntax.REnum:
-			return fmt.Sprintf("(tl_print_str(tl_names_%s[(%s).tag])%s)", cid(rt.Name), args[0], nl)
+			return fmt.Sprintf("%sstr(tl_names_%s[(%s).tag])", p, cid(rt.Name), args[0])
 		case syntax.RBool:
-			p = "tl_print_bool"
+			p += "bool"
 		case syntax.RStr:
-			p = "tl_print_str"
+			p += "str"
 		default:
-			p = "tl_print_int"
+			p += "int"
 		}
-		return fmt.Sprintf("(%s(%s)%s)", p, args[0], nl)
+		return fmt.Sprintf("%s(%s)", p, args[0])
 	}
 	if e.CName != "" {
 		return fmt.Sprintf("%s(%s)", cid(e.CName), strings.Join(args, ", "))

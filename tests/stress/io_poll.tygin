@@ -1,7 +1,9 @@
 fn reader(out: sender[int]) {
   let x = read_int();
   println("read");
-  send(out, x);
+  let nl = read_byte();   // the newline after 42
+  let end = read_byte();  // -1: end of input
+  send(out, 1000 * x + 10 * nl + end);
   close(out);
 }
 

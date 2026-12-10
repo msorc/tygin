@@ -153,16 +153,16 @@ type (
 		// value of a linear enum: each arm with a payload frees the node.
 		Owned bool
 	}
-	// SelectE waits for the first of several channel operations to be
+	// SelectE waits until one of several channel operations is
 	// ready, does it, and runs its arm:
-	// select { x = recv(rx) => ..., send(tx, v) => ..., after(ms) => ... }
+	// select { x = recv(rx) => ..., send(tx, v) => ..., closed(rx) => ..., after(ms) => ... }
 	SelectE struct {
 		Node
 		Arms []*SelectArm
 	}
 )
 
-// SelectArm is one arm of a 'select'. Op is recv(rx), send(tx, v) or
+// SelectArm is one arm of a 'select'. Op is recv(rx), send(tx, v), closed(ep) or
 // after(ms); Bind names the value a recv arm receives ("" for none).
 type SelectArm struct {
 	Pos     diag.Pos

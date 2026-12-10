@@ -1,0 +1,38 @@
+// read_int and read_byte from a task (the runtime's poller path): a
+// header number, then a histogram of the digits in the rest of stdin.
+fn digits(out: sender[int]) {
+  let n = read_int();
+  let counts = arr_new(10, 0);
+  var b = read_byte();
+  while b >= 0 {
+    if b >= 48 && b <= 57 {
+      counts[b - 48] = counts[b - 48] + 1;
+    }
+    b = read_byte();
+  }
+  send(out, n);
+  var d = 0;
+  while d < 10 invariant 0 <= d && d <= 10 decreases 10 - d {
+    send(out, counts[d]);
+    d = d + 1;
+  }
+  free(counts);
+  close(out);
+}
+
+fn main() {
+  let (tx, rx) = channel[T = int](4);
+  spawn digits(tx);
+  println(recv(rx));
+  var going = true;
+  while going {
+    select {
+      c = recv(rx) => print(c),
+      closed(rx) => {
+        going = false;
+      }
+    }
+  }
+  println();
+  close(rx);
+}

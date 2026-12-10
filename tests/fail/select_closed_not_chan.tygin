@@ -1,0 +1,8 @@
+// expect: 'closed' needs a sender or a receiver, found int
+fn main() {
+  let (tx, rx) = channel[T = int](1);
+  let n = 3;
+  select { x = recv(rx) => println(x), closed(n) => println("done") }
+  close(tx);
+  close(rx);
+}

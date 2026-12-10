@@ -1,0 +1,7 @@
+// expect: only a 'recv' arm receives a value to name
+fn main() {
+  let (tx, rx) = channel[T = int](1);
+  close(tx);
+  select { x = recv(rx) => println(x), v = closed(rx) => println("done") }
+  close(rx);
+}

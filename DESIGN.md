@@ -211,8 +211,14 @@ and assignments pass down (`fs.want`).
    hands the message over (no retries, no lost wakeups); and arrays as
    messages (`sender[arr(int)]`): send moves, recv gives an owned array
    of a fresh length, and arrays left in a channel are freed with it.
-   Next: line and file I/O, kqueue, and observing closed channels (a recv
-   that learns no sender is left).
+   Also done: closing is observable (`closed(rx)` / `closed(tx)` select
+   arms; a plain send with no receiver drops its message, and a plain
+   recv with no sender and no message stops the program with status 3),
+   a fair select (the scan starts at a random arm; `after(0)` still fires
+   only when nothing else is ready), and a poller for any fd in either
+   direction, used by `read_int`/`read_byte` and by `print`, whose
+   buffered output is written by a task that parks while the pipe is
+   full. Next: owned strings for line and file I/O, kqueue.
 5. **Faster checking**: done. There is a pool of persistent Z3 processes
    with push/pop, parallel per-function checking, and a disk cache of
    canonicalized obligations, so re-checking only sends what changed.

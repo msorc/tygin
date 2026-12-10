@@ -87,6 +87,14 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 		fs.noGhost(e)
 		fs.arity(e, 0)
 		return TyInt{fs.fresh("input", static.SInt)}
+	case "read_byte":
+		// The next byte of stdin, or -1 at the end of the input.
+		fs.noGhost(e)
+		fs.arity(e, 0)
+		b := fs.fresh("byte", static.SInt)
+		fs.assume(static.Bin(">=", b, static.Int(-1)))
+		fs.assume(static.Bin("<=", b, static.Int(255)))
+		return TyInt{b}
 	}
 	errf(e.Pos, "unknown built-in %s", e.Name)
 	return nil

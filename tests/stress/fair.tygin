@@ -1,0 +1,83 @@
+// Stress: when several arms are ready, select picks each of them often,
+// and after(0) fires only when nothing else is ready.
+
+fn spin(n: nat, out: sender[bool]) {
+  // two channels that always hold a message: recv one, put it back
+  let (a_tx, a_rx) = channel[T = int](1);
+  let (b_tx, b_rx) = channel[T = int](1);
+  send(a_tx, 1);
+  send(b_tx, 2);
+  var ca = 0;
+  var cb = 0;
+  var idle = 0;
+  var i = 0;
+  while i < n invariant 0 <= i && i <= n decreases n - i {
+    select {
+      x = recv(a_rx) => {
+        ca = ca + 1;
+        send(a_tx, x);
+      }
+      y = recv(b_rx) => {
+        cb = cb + 1;
+        send(b_tx, y);
+      }
+      after(0) => {
+        idle = idle + 1;
+      }
+    }
+    i = i + 1;
+  }
+  // two send arms with room
+  var sa = 0;
+  var sb = 0;
+  var k = 0;
+  while k < n invariant 0 <= k && k <= n decreases n - k {
+    let _ = recv(a_rx);
+    let _ = recv(b_rx);
+    select {
+      send(a_tx, 1) => {
+        sa = sa + 1;
+        send(b_tx, 2);
+      }
+      send(b_tx, 2) => {
+        sb = sb + 1;
+        send(a_tx, 1);
+      }
+    }
+    k = k + 1;
+  }
+  send(out, 10 * ca >= 3 * n && 10 * cb >= 3 * n && idle == 0 && 10 * sa >= 3 * n && 10 * sb >= 3 * n);
+  close(a_tx);
+  close(a_rx);
+  close(b_tx);
+  close(b_rx);
+  close(out);
+}
+
+fn main() {
+  let (tx, rx) = channel[T = bool](4);
+  var t = 0;
+  while t < 8 invariant 0 <= t && t <= 8 decreases 8 - t {
+    spawn spin(10_000, clone(tx));
+    t = t + 1;
+  }
+  close(tx);
+  var all = true;
+  var more = true;
+  while more {
+    select {
+      ok = recv(rx) => {
+        all = all && ok;
+      }
+      closed(rx) => {
+        more = false;
+      }
+    }
+  }
+  close(rx);
+  if all {
+    println("yes");
+  } else {
+    println("no");
+  }
+}

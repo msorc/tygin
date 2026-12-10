@@ -1,4 +1,4 @@
-// expect: a 'select' arm waits on recv(rx), send(tx, v) or after(ms), not 'print'
+// expect: a 'select' arm waits on recv(rx), send(tx, v), closed(rx), closed(tx) or after(ms), not 'print'
 fn main() {
   let (tx, rx) = channel[T = int](1);
   select { x = recv(rx) => println(x), print(1) => () }

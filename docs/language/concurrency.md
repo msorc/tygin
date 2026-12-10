@@ -48,8 +48,8 @@ The program ends when `main` and every task it started have finished.
 | Built-in | Type | Meaning |
 |---|---|---|
 | `channel[T = int](cap)` | `(sender[int], receiver[int])` | A new channel with room for `cap >= 1` messages (proved) |
-| `send(tx, v)` | borrows `tx` | Puts `v` in; waits while the channel is full |
-| `recv(rx)` | borrows `rx`, gives `T` | Takes the oldest message; waits while it is empty |
+| `send(tx, v)` | borrows `tx` | Puts `v` in; waits while the channel is full. If the receiver is closed, `v` is dropped ([Closing](#closing)) |
+| `recv(rx)` | borrows `rx`, gives `T` | Takes the oldest message; waits while it is empty. If no sender is left and nothing is buffered, the program stops with an error ([Closing](#closing)) |
 | `clone(tx)` | borrows `tx`, gives `sender[T]` | Another sender for the same channel (many producers) |
 | `close(e)` | consumes `e` | Drops a sender or the receiver |
 | `sleep_ms(ms)` | `ms >= 0` (proved) | Puts the task to sleep; its worker runs other tasks meanwhile |
@@ -64,6 +64,105 @@ The program ends when `main` and every task it started have finished.
 - There is one receiver per channel. Senders can be cloned.
 - Functions can take endpoints by value (`out: sender[int]`) or borrow
   them (`rx: &receiver[int]`). Generic functions can take `sender[T]`.
+
+## Closing
+
+Closing an endpoint is how one side tells the other it is done. A
+`select` sees it with a `closed` arm:
+
+| Arm | Ready when |
+|---|---|
+| `closed(rx) => e` | every sender is closed **and** no message is left in the channel |
+| `closed(tx) => e` | the receiver is closed |
+
+A consumer loops until its producers are done, and a producer stops
+when nobody listens any more:
+
+```tygin
+fn count_up(out: sender[int]) {
+  var k = 1;
+  var going = true;
+  while going {
+    select {
+      send(out, k) => {
+        k = k + 1;
+      }
+      closed(out) => {
+        going = false;  // the receiver is gone
+      }
+    }
+  }
+  close(out);
+}
+
+fn total(inp: receiver[int]) -> int {
+  var s = 0;
+  var going = true;
+  while going {
+    select {
+      x = recv(inp) => {
+        s = s + x;
+      }
+      closed(inp) => {
+        going = false;  // no sender left, and every message was taken
+      }
+    }
+  }
+  close(inp);
+  s
+}
+
+fn producer(n: nat, out: sender[int]) {
+  var i = 1;
+  while i <= n invariant 1 <= i && i <= n + 1 decreases n + 1 - i {
+    send(out, i);
+    i = i + 1;
+  }
+  close(out);
+}
+
+fn main() {
+  let (tx, rx) = channel[T = int](2);
+  spawn producer(10, clone(tx));
+  spawn producer(20, tx);
+  println(total(rx));  // 55 + 210
+
+  let (ntx, nrx) = channel[T = int](1);
+  spawn count_up(ntx);
+  println(recv(nrx) + recv(nrx) + recv(nrx));  // 6
+  // now count_up's 'closed(out)' arm fires
+  close(nrx);
+}
+```
+
+`closed(rx)` waits for the buffer to be empty, so a message that was
+sent is never lost to it, and once ready it stays ready: the senders
+cannot come back. Nothing is known statically about which arm runs.
+
+Plain `send` and `recv` cannot return "closed", so they handle the end
+like this:
+
+- **`send` with no receiver drops the message** (an array message is
+  freed) and returns. A sender waiting on a full channel when the
+  receiver closes wakes up and drops its message too. So a consumer can
+  stop early ("the first answer wins") without its producers getting
+  stuck, and a producer that must stop when nobody listens selects on
+  `closed(tx)`.
+- **`recv` with no sender left and an empty channel stops the program**
+  with `tygin: recv on a channel with no senders left` and exit status 3
+  (a `recv` waiting when the last sender closes is woken to do so). It
+  has no value to return, and waiting forever would only turn into a
+  deadlock later. Receive with a `closed(rx)` arm when the number of
+  messages is not known.
+- In a `select`, a `send(tx, v)` arm whose receiver is closed and a
+  `recv(rx)` arm whose senders are all closed (with an empty channel)
+  are simply **never ready**. Add the matching `closed` arm, or an
+  `after` arm, to notice.
+
+The end of a channel is checked by the runtime rather than proved:
+whether an endpoint is still open somewhere depends on what other tasks
+do. Linearity is unchanged: every endpoint is still closed exactly once,
+and `closed(...)` borrows it like the other arms.
 
 ## Sending arrays
 
@@ -131,6 +230,7 @@ fn first_of(a: &receiver[int], b: &receiver[int], stop: &receiver[bool]) -> int 
 |---|---|---|
 | `x = recv(rx) => e` | a message is waiting | `x` is the message in `e` (`_ = ` or no name drops a scalar) |
 | `send(tx, v) => e` | there is room | `v` was sent |
+| `closed(rx) => e`, `closed(tx) => e` | the other side is gone for good ([Closing](#closing)) | nothing is sent or received |
 | `after(ms) => e` | `ms` milliseconds passed and nothing else was ready | at most one; `after(0)` means "do not wait" |
 
 - `select` is an expression. The arms are joined like the arms of a
@@ -140,9 +240,23 @@ fn first_of(a: &receiver[int], b: &receiver[int], stop: &receiver[bool]) -> int 
 - Endpoints are borrowed while the `select` waits, so an arm may close
   them. Messages to send and the timeout are computed first, in order,
   before waiting.
-- If several operations are ready, the **first in source order** wins.
-  Put a `stop` channel first to make it take priority, or last to drain
-  the work before stopping.
+- If several operations are ready, the choice is **fair**: the runtime
+  starts its scan at a random arm, so each ready arm gets its turn and a
+  busy channel cannot starve the others. `after(0)` still fires only
+  when no other arm is ready.
+- To give one channel priority, ask it first and wait on everything
+  only if it has nothing:
+
+  ```tygin
+  fn next_job(stop: &receiver[bool], jobs: &receiver[int]) -> int =
+    select {
+      _ = recv(stop) => -1,
+      after(0) => select {  // stop had nothing: now wait for either
+        _ = recv(stop) => -1,
+        j = recv(jobs) => j,
+      }
+    }
+  ```
 - An array message must be named: `a = recv(rx) => ...` owns `a` and must
   use it up in the arm. `send(tx, a)` moves `a` only if that arm runs,
   so every other arm must use `a` up too:
@@ -176,19 +290,46 @@ is in [examples/select.tygin](../../examples/select.tygin).
 
 If every live task is waiting on a channel, none can ever proceed. The
 runtime then prints `tygin: deadlock: every task is waiting on a channel`
-and exits with status 3. This is the one runtime check Tygin programs
-have: freedom from deadlock is not proved statically.
+and exits with status 3. This and a `recv` with no senders left
+([Closing](#closing)) are the runtime checks Tygin programs have:
+freedom from deadlock is not proved statically.
 
-A task that sleeps, waits for input or waits in a `select` with an
-`after` arm can still wake up by itself, so it does not count as stuck.
-A task that sends to a channel whose receiver was closed waits forever.
+A task that sleeps, waits for input or output, or waits in a `select`
+with an `after` arm can still wake up by itself, so it does not count as
+stuck. A `select` whose only arms can never be ready (a `send` to a
+closed receiver, a `recv` from a channel with no senders) waits on a
+channel forever, so it counts as stuck, and the deadlock check reports
+it once nothing else can run.
 
-## Input
+## Input and output
 
-`read_int()` in a program with tasks does not hold up its worker thread:
-a task that needs more input than has arrived parks on the runtime's
-poller and its worker runs other tasks until stdin is readable. Programs
-without `spawn` or channels keep the plain blocking `scanf`.
+Tasks do their I/O through the runtime's poller, so a task that waits
+for the terminal or a pipe parks and its worker runs other tasks:
+
+- `read_int()` and `read_byte()` read stdin. A task that needs more
+  input than has arrived parks until stdin is readable. `read_byte()`
+  gives the next byte (`0..255`) or `-1` at the end of the input, and
+  the checker knows that range, so `-1` must be handled before the
+  byte is used as an index. Both share one buffer, so they can be
+  mixed, and several tasks can read (each call takes whole tokens or
+  bytes).
+- `print` and `println` append to an output buffer. When it fills (or a
+  line ends, if stdout is a terminal) the printing task writes it out,
+  and while the pipe has no room, for example because the reader is
+  slow, that task parks instead of blocking its worker; other tasks
+  keep printing into a second buffer until that is full too.
+  `println(x)` adds its value and the newline in one piece, so lines
+  printed by different tasks never mix. Everything is written out when
+  the program ends, or before it stops with a runtime error.
+
+Programs without `spawn` or channels keep plain blocking stdio
+(`printf`, `scanf`, `getchar`).
+
+Why only these: strings are literals today and have no owner, so
+reading a line or a file into a `str` would need owned strings first.
+Reading stdin and writing stdout are what programs with tasks already
+did, and they were the two places where one slow peer could stop a
+worker thread.
 
 ## The runtime
 
@@ -208,8 +349,9 @@ and they are linked with `-pthread`.
   program without tasks (see [Deep recursion and the
   stack](recursive-types.md#deep-recursion-and-the-stack)).
 - **No preemption.** A task keeps its worker until it waits: on a
-  channel operation that cannot go ahead, `sleep_ms`, a `read_int` that
-  needs more input, or a `select` with nothing ready. A loop that never
+  channel operation that cannot go ahead, `sleep_ms`, a `read_int` or
+  `read_byte` that needs more input, a `print` that finds stdout full,
+  or a `select` with nothing ready. A loop that never
   waits (for example a `select` that always finds some arm ready) holds
   its worker, and if every worker runs such a loop, other tasks starve.
 - **Blocking.** A task that must wait registers itself while holding the
@@ -223,21 +365,44 @@ and they are linked with `-pthread`.
   an operation for it claims the select with one atomic compare-and-swap
   and hands the message over directly, so the woken task never retries,
   and a select that lost the race cannot swallow a wakeup another task
-  needed. On waking, the task removes its remaining waiters.
+  needed. On waking, the task removes its remaining waiters. The scan
+  over the arms starts at a random arm (a per-worker xorshift
+  generator); the locks are still taken in address order.
+- **Close.** `close` updates the endpoint counts under the channel's
+  lock and, under the same lock, wakes the waiters the close lets go:
+  `closed` arms, plain sends (dropping their messages) and plain recvs
+  (which then stop the program). A select checks its arms and queues
+  its waiters while holding all its channel locks, so a close comes
+  either before the check, which then sees it, or after the waiters
+  are queued, where it finds them. No wakeup is lost.
 - **Poller.** A thread started on first use sleeps in `epoll_wait` on
   Linux (`poll(2)` on other systems, such as macOS) until a waited-for
-  file is readable or the next timer is due, and wakes those tasks.
-  Timers live in a binary heap.
+  file descriptor is readable or writable or the next timer is due,
+  and wakes those tasks. Timers live in a binary heap. The poller
+  serves stdin for `read_int`/`read_byte` and stdout for `print`, and
+  is stopped and joined when the program ends.
+- **Output.** stdout is never made non-blocking (that would change it
+  for other processes sharing it). Instead the writing task asks
+  `poll` whether there is room and writes at most `PIPE_BUF` bytes at a
+  time, which a pipe that has room takes without blocking. If another
+  process fills the same pipe between the check and the write, the
+  write may still block that worker for a while.
 
 The runtime supports ThreadSanitizer: building the emitted C with
 `-fsanitize=thread` annotates every context switch.
 
 `tests/stress/run.sh [RUNS]` exercises the runtime: a 1000-task ring,
 64 producers selecting over send arms with array producers, timeouts and
-500 sleepers, 100 peers selecting on both ends of their channels, and a
-task blocked on stdin while another ticks. Each program is built plain,
-with ThreadSanitizer, with AddressSanitizer and UBSan, and with the
-`poll(2)` fallback (`-DTLRT_POLL_FALLBACK`), and run with 1, 2 and all
-workers. Every run must print the expected output with no sanitizer
-report. It takes about a minute with `RUNS=2`, so it is not part of
-`tests/run.sh`; run it after changing `internal/cgen/runtime.go`.
+500 sleepers, 100 peers selecting on both ends of their channels, a
+task blocked on stdin while another ticks, hundreds of tasks blocked in
+plain sends and `closed` arms when the other side closes, fair choice
+between always-ready arms (each must win at least 30% of 10000
+selects), a printer filling a pipe nobody reads for a second while a
+ticker on the same single worker finishes first, and a `recv` and a
+`select` that can never complete (exit status 3). Each program is built
+plain, with ThreadSanitizer, with AddressSanitizer and UBSan, and with
+the `poll(2)` fallback (`-DTLRT_POLL_FALLBACK`), and run with 1, 2 and
+all workers. Every run must print the expected output and exit with the
+expected status, with no sanitizer report. It takes a few minutes with
+`RUNS=2`, so it is not part of `tests/run.sh`; run it after changing
+`internal/cgen/runtime.go`.

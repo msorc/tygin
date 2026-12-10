@@ -19,21 +19,35 @@ package cgen
 //
 // Channels are bounded buffers, and every wait is a select: plain send
 // and recv are a select of one operation. A waiting operation is a
-// waiter node on the channel's send or receive queue, pointing at the
-// task's select state, whose 'fired' word is claimed with one CAS by
-// whoever completes an operation for it (a channel peer or the timer).
-// The claimer does the operation on the waiter's behalf (hands the
-// message over), so a woken select never retries and never loses a
+// waiter node on one of the channel's queues (sends, receives, and the
+// two queues of 'closed' arms), pointing at the task's select state,
+// whose 'fired' word is claimed with one CAS by whoever completes an
+// operation for it (a channel peer, the closer of an endpoint, or the
+// timer). The claimer does the operation on the waiter's behalf (hands
+// the message over), so a woken select never retries and never loses a
 // wakeup that another waiter needed. Nodes that lost the race are
 // skipped and unlinked by later peers, or by the task itself, which
-// takes all its locks again after waking to unlink what is left.
+// takes all its locks again after waking to unlink what is left. A
+// select scans its operations from a random offset, so when several
+// are ready each gets its turn.
+//
+// Closing. close() changes the endpoint counts under the channel lock
+// and, under the same lock, wakes what the close lets go: 'closed'
+// arms, plain sends once the receiver is gone (their message is
+// dropped), and plain recvs once no sender is left and the buffer is
+// empty (they stop the program with an error). A select queues its
+// waiters under all its channel locks after finding nothing ready, so a
+// close either comes before that scan, which then sees it, or after the
+// waiter is queued, which the close then wakes: no wakeup is lost.
 //
 // The poller is a thread started on first use. It sleeps in epoll_wait
-// (poll(2) elsewhere) until a waited-for fd is readable or the earliest
-// timer is due, and wakes those tasks. Tasks waiting on I/O or timers
-// are not counted as blocked, so the deadlock check (every live task is
-// blocked on a channel, read from one atomic word) does not fire while
-// they wait.
+// (poll(2) elsewhere) until a waited-for fd is readable or writable, or
+// the earliest timer is due, and wakes those tasks. Tasks waiting on
+// I/O or timers are not counted as blocked, so the deadlock check (every
+// live task is blocked on a channel, read from one atomic word) does
+// not fire while they wait. stdin (read_int, read_byte) and stdout
+// (print) go through it: output is buffered, and the task that writes
+// the buffer out parks while the pipe or terminal is full.
 const runtimeC = `
 /* ---- tygin green-thread runtime (TYGIN_RUNTIME) ---- */
 #include <pthread.h>
@@ -47,6 +61,7 @@ const runtimeC = `
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
+#include <limits.h>
 #if defined(__linux__) && !defined(TLRT_POLL_FALLBACK)
 #include <sys/epoll.h>
 #define TLRT_EPOLL 1
@@ -101,7 +116,8 @@ typedef struct tlrt_worker {
 	int nunlock;
 	tlrt_deque q;
 	pthread_t th;
-	void *fiber; /* TSan only */
+	uint64_t rng; /* xorshift state for select's choice among ready arms */
+	void *fiber;  /* TSan only */
 } tlrt_worker;
 
 static tlrt_worker *tlrt_workers;
@@ -114,6 +130,7 @@ static atomic_uint tlrt_rr;
 static pthread_mutex_t tlrt_idle_mu = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t tlrt_idle_cv = PTHREAD_COND_INITIALIZER;
 static __thread tlrt_worker *tlrt_self;
+static void tlrt_out_final(void);
 
 /* A task may resume on another thread, so thread-locals are read through
    a call the compiler cannot fold across a context switch. */
@@ -216,6 +233,16 @@ static void tlrt_wake(tlrt_task *t) {
 	tlrt_push(w, t);
 }
 
+/* A pseudo-random number from the current worker's generator (only
+   that worker's thread touches it). */
+static uint32_t tlrt_rand(void) {
+	tlrt_worker *w = tlrt_me();
+	uint64_t x = w->rng;
+	x ^= x << 13, x ^= x >> 7, x ^= x << 17;
+	w->rng = x;
+	return (uint32_t)(x >> 32);
+}
+
 static void *tlrt_worker_main(void *p) {
 	tlrt_worker *w = p;
 	tlrt_self = w;
@@ -228,7 +255,7 @@ static void *tlrt_worker_main(void *p) {
 			long long live = c >> 32, blocked = c & 0xffffffff;
 			if (live == 0) break;
 			if (live == blocked) {
-				fflush(stdout);
+				tlrt_out_final();
 				fputs("tygin: deadlock: every task is waiting on a channel\n", stderr);
 				exit(3);
 			}
@@ -268,25 +295,6 @@ static void *tlrt_worker_main(void *p) {
 	return NULL;
 }
 
-static void tlrt_run(void (*entry)(void *)) {
-	long n = sysconf(_SC_NPROCESSORS_ONLN);
-	const char *env = getenv("TYGIN_WORKERS");
-	if (env && atoi(env) > 0) n = atoi(env);
-	if (n < 1) n = 1;
-	tlrt_nworkers = (int)n;
-	tlrt_workers = calloc((size_t)n, sizeof *tlrt_workers);
-	if (!tlrt_workers) tl_oom();
-	for (int i = 0; i < n; i++) pthread_mutex_init(&tlrt_workers[i].q.mu, NULL);
-	tlrt_task_stack = tl_stack_size("TYGIN_TASK_STACK", TL_TASK_STACK);
-	if (!tlrt_task_stack) tlrt_task_stack = TL_TASK_STACK;
-	size_t main_stack = tl_stack_size("TYGIN_STACK", TL_MAIN_STACK);
-	tlrt_spawn_on(entry, NULL, main_stack ? main_stack : TL_TASK_STACK);
-	for (int i = 1; i < n; i++) pthread_create(&tlrt_workers[i].th, NULL, tlrt_worker_main, &tlrt_workers[i]);
-	tlrt_worker_main(&tlrt_workers[0]);
-	for (int i = 1; i < n; i++) pthread_join(tlrt_workers[i].th, NULL);
-	fflush(stdout);
-}
-
 /* ---- select state, timers and the poller ---- */
 
 typedef struct tlrt_sel {
@@ -295,7 +303,8 @@ typedef struct tlrt_sel {
 } tlrt_sel;
 
 /* The fired word is claimed once: by a channel peer that did operation
-   idx for the task, or by the timer (idx = number of operations). */
+   idx for the task, by the timer (idx = number of operations), or by the
+   closer of a channel (TLRT_DEAD for a plain recv that cannot get one). */
 static int tlrt_claim(tlrt_sel *s, int idx) {
 	int none = -1;
 	return atomic_compare_exchange_strong(&s->fired, &none, idx);
@@ -308,20 +317,24 @@ typedef struct tlrt_timer {
 	long heap; /* position in the heap, -1 once out of it */
 } tlrt_timer;
 
+/* A task waiting until fd is ready for events (POLLIN, POLLOUT). */
 typedef struct tlrt_fdwait {
 	int fd;
+	short events;
 	tlrt_task *task;
 	struct tlrt_fdwait *next;
 } tlrt_fdwait;
 
 /* Guarded by mu: the timer heap and the tasks waiting on fds. Lock order:
-   channel locks (by address), then mu. */
+   channel locks (by address), then mu. With epoll, an fd's registered
+   events are always the union of its waiters' events. */
 static struct {
 	tlrt_lock mu;
 	tlrt_timer **heap;
 	long nheap, capheap;
 	tlrt_fdwait *fds;
-	int started;
+	int started, stop;
+	pthread_t th;
 	int pipe[2]; /* a byte on it interrupts the poller's wait */
 #ifdef TLRT_EPOLL
 	int ep;
@@ -382,15 +395,30 @@ static void tlrt_heap_add(tlrt_timer *t) {
 	if (t->heap == 0) tlrt_poke(); /* the poller may be sleeping past it */
 }
 
-/* Wakes every task waiting on fd (with mu held). */
-static void tlrt_fd_wake(int fd) {
+/* The events the tasks waiting on fd want (with mu held). */
+static short tlrt_fd_mask(int fd) {
+	short m = 0;
+	for (tlrt_fdwait *w = tlrt_io.fds; w; w = w->next)
+		if (w->fd == fd) m |= w->events;
+	return m;
+}
+
+/* Wakes the tasks waiting on fd for one of the events in rev (with mu
+   held). An error or hangup wakes them all: their next read or write
+   will see it. */
+static void tlrt_fd_wake(int fd, short rev) {
+	if (rev & (POLLERR | POLLHUP | POLLNVAL)) rev |= POLLIN | POLLOUT;
 	for (tlrt_fdwait **p = &tlrt_io.fds; *p;) {
 		tlrt_fdwait *w = *p;
-		if (w->fd != fd) { p = &w->next; continue; }
+		if (w->fd != fd || !(w->events & rev)) { p = &w->next; continue; }
 		*p = w->next;
-		tlrt_wake(w->task);
+		tlrt_wake(w->task); /* last: the node lives on the task's stack */
 	}
 }
+
+#ifdef TLRT_EPOLL
+static unsigned tlrt_ep_events(short m) { return (m & POLLIN ? EPOLLIN : 0) | (m & POLLOUT ? EPOLLOUT : 0); }
+#endif
 
 static void *tlrt_poller(void *arg) {
 	(void)arg;
@@ -400,6 +428,10 @@ static void *tlrt_poller(void *arg) {
 #endif
 	for (;;) {
 		tlrt_lock_take(&tlrt_io.mu);
+		if (tlrt_io.stop) {
+			tlrt_lock_give(&tlrt_io.mu);
+			break;
+		}
 		int64_t now = tlrt_now();
 		while (tlrt_io.nheap > 0 && tlrt_io.heap[0]->at <= now) {
 			tlrt_timer *t = tlrt_io.heap[0];
@@ -423,8 +455,11 @@ static void *tlrt_poller(void *arg) {
 				while (read(fd, buf, sizeof buf) > 0) {}
 				continue;
 			}
-			epoll_ctl(tlrt_io.ep, EPOLL_CTL_DEL, fd, NULL);
-			tlrt_fd_wake(fd);
+			unsigned e = ev[i].events;
+			tlrt_fd_wake(fd, (short)((e & EPOLLIN ? POLLIN : 0) | (e & EPOLLOUT ? POLLOUT : 0) | (e & EPOLLERR ? POLLERR : 0) | (e & EPOLLHUP ? POLLHUP : 0)));
+			short m = tlrt_fd_mask(fd); /* what the remaining waiters want */
+			struct epoll_event re = { .events = tlrt_ep_events(m), .data.fd = fd };
+			epoll_ctl(tlrt_io.ep, m ? EPOLL_CTL_MOD : EPOLL_CTL_DEL, fd, &re);
 		}
 		tlrt_lock_give(&tlrt_io.mu);
 #else
@@ -437,7 +472,7 @@ static void *tlrt_poller(void *arg) {
 		}
 		pfd[0] = (struct pollfd){ tlrt_io.pipe[0], POLLIN, 0 };
 		n = 1;
-		for (tlrt_fdwait *w = tlrt_io.fds; w; w = w->next) pfd[n++] = (struct pollfd){ w->fd, POLLIN, 0 };
+		for (tlrt_fdwait *w = tlrt_io.fds; w; w = w->next) pfd[n++] = (struct pollfd){ w->fd, w->events, 0 };
 		tlrt_lock_give(&tlrt_io.mu);
 		poll(pfd, (nfds_t)n, timeout);
 		tlrt_lock_take(&tlrt_io.mu);
@@ -446,10 +481,13 @@ static void *tlrt_poller(void *arg) {
 			while (read(pfd[0].fd, buf, sizeof buf) > 0) {}
 		}
 		for (long i = 1; i < n; i++)
-			if (pfd[i].revents) tlrt_fd_wake(pfd[i].fd);
+			if (pfd[i].revents) tlrt_fd_wake(pfd[i].fd, pfd[i].revents);
 		tlrt_lock_give(&tlrt_io.mu);
 #endif
 	}
+#ifndef TLRT_EPOLL
+	free(pfd);
+#endif
 	return NULL;
 }
 
@@ -467,44 +505,196 @@ static void tlrt_io_start(void) { /* with mu held */
 	struct epoll_event ev = { .events = EPOLLIN, .data.fd = tlrt_io.pipe[0] };
 	epoll_ctl(tlrt_io.ep, EPOLL_CTL_ADD, tlrt_io.pipe[0], &ev);
 #endif
-	pthread_t th;
-	pthread_attr_t at;
-	pthread_attr_init(&at);
-	pthread_attr_setdetachstate(&at, PTHREAD_CREATE_DETACHED);
-	if (pthread_create(&th, &at, tlrt_poller, NULL) != 0) tl_oom();
-	pthread_attr_destroy(&at);
+	if (pthread_create(&tlrt_io.th, NULL, tlrt_poller, NULL) != 0) tl_oom();
 }
 
-/* Parks the current task until fd may be read without blocking. It may
-   return early (the caller checks again); a level-triggered poll set
-   reports data that arrived before the registration, so none is missed. */
-static void tlrt_wait_readable(int fd) {
+/* Parks the current task until fd may be read (POLLIN) or written
+   (POLLOUT) without blocking. It may return early (the caller checks
+   again); a level-triggered poll set reports readiness that came before
+   the registration, so none is missed. */
+static void tlrt_wait_fd(int fd, short events) {
 	tlrt_lock_take(&tlrt_io.mu);
 	tlrt_io_start();
-	int armed = 0;
-	for (tlrt_fdwait *w = tlrt_io.fds; w; w = w->next) armed |= w->fd == fd;
+	short old = tlrt_fd_mask(fd);
+	if ((old | events) != old) {
 #ifdef TLRT_EPOLL
-	if (!armed) {
-		struct epoll_event ev = { .events = EPOLLIN, .data.fd = fd };
-		if (epoll_ctl(tlrt_io.ep, EPOLL_CTL_ADD, fd, &ev) != 0) {
+		struct epoll_event ev = { .events = tlrt_ep_events(old | events), .data.fd = fd };
+		if (epoll_ctl(tlrt_io.ep, old ? EPOLL_CTL_MOD : EPOLL_CTL_ADD, fd, &ev) != 0) {
 			tlrt_lock_give(&tlrt_io.mu); /* not pollable (a regular file): always ready */
 			return;
 		}
-	}
 #else
-	if (!armed) tlrt_poke(); /* the poller rebuilds its set */
+		tlrt_poke(); /* the poller rebuilds its set */
 #endif
-	tlrt_fdwait me = { fd, tlrt_me()->cur, tlrt_io.fds };
+	}
+	tlrt_fdwait me = { fd, events, tlrt_me()->cur, tlrt_io.fds };
 	tlrt_io.fds = &me;
 	tlrt_lock *ls[1] = { &tlrt_io.mu };
 	tlrt_block(ls, 1, 0);
 }
 
+/* Whether fd is ready for events now (or has an error to report). */
+static int tlrt_ready(int fd, short events) {
+	struct pollfd p = { fd, events, 0 };
+	int r;
+	while ((r = poll(&p, 1, 0)) < 0 && errno == EINTR) {}
+	return r != 0;
+}
+
+/* ---- stdout ---- */
+
+/* print appends to one of two buffers. A task that fills the current
+   one past TLRT_OUTFLUSH (or ends a line on a terminal) becomes the
+   flusher: it swaps the buffers and writes the full one out with
+   tlrt_write_all, parking while the pipe has no room, as other tasks go
+   on printing into the other buffer. A task that finds that buffer full
+   too waits for the flusher. Programs without tasks use stdio. */
+#define TLRT_OUTCAP 16384
+#define TLRT_OUTFLUSH 4096
+
+typedef struct tlrt_outwait {
+	tlrt_task *task;
+	struct tlrt_outwait *next;
+} tlrt_outwait;
+
+static struct {
+	tlrt_lock mu;
+	char buf[2][TLRT_OUTCAP];
+	int cur;  /* the buffer being filled */
+	long len; /* bytes in it */
+	int busy; /* a task is writing the other one out */
+	int tty;  /* stdout is a terminal: flush at the end of each line */
+	tlrt_outwait *waiters;
+} tlrt_out;
+
+/* Writes all of p to fd from a task: while fd has no room, the task
+   parks on the poller instead of blocking its worker. A pipe that polls
+   writable takes a write of PIPE_BUF bytes without blocking. */
+static void tlrt_write_all(int fd, const char *p, long n) {
+	while (n > 0) {
+		if (!tlrt_ready(fd, POLLOUT)) {
+			tlrt_wait_fd(fd, POLLOUT);
+			continue;
+		}
+		ssize_t r = write(fd, p, (size_t)(n < PIPE_BUF ? n : PIPE_BUF));
+		if (r > 0) p += r, n -= r;
+		else if (r < 0 && errno != EINTR && errno != EAGAIN) return; /* nowhere to write: drop it */
+	}
+}
+
+/* Called with mu held and busy just set; returns with mu held and busy
+   clear, having woken the tasks that waited for room. */
+static void tlrt_out_flush(void) {
+	for (int round = 0; round < 4 && tlrt_out.len > 0; round++) {
+		const char *p = tlrt_out.buf[tlrt_out.cur];
+		long n = tlrt_out.len;
+		tlrt_out.cur ^= 1, tlrt_out.len = 0;
+		tlrt_lock_give(&tlrt_out.mu);
+		tlrt_write_all(1, p, n);
+		tlrt_lock_take(&tlrt_out.mu);
+		if (tlrt_out.len < TLRT_OUTFLUSH && !tlrt_out.tty) break;
+	}
+	tlrt_out.busy = 0;
+	tlrt_outwait *w = tlrt_out.waiters;
+	tlrt_out.waiters = NULL;
+	while (w) {
+		tlrt_outwait *next = w->next;
+		tlrt_wake(w->task); /* last: the node lives on the task's stack */
+		w = next;
+	}
+}
+
+/* Prints n bytes of p, and a newline if nl, as one piece (if it fits a
+   buffer), so that lines of different tasks do not mix. */
+static void tlrt_out_put(const char *p, long n, int nl) {
+	while (n > 0 || nl) {
+		long k = n < TLRT_OUTCAP - 1 ? n : TLRT_OUTCAP - 1;
+		int last = k == n && nl;
+		tlrt_lock_take(&tlrt_out.mu);
+		if (tlrt_out.len + k + last > TLRT_OUTCAP) {
+			if (tlrt_out.busy) { /* both buffers are full: wait for the flusher */
+				tlrt_outwait me = { tlrt_me()->cur, tlrt_out.waiters };
+				tlrt_out.waiters = &me;
+				tlrt_lock *ls[1] = { &tlrt_out.mu };
+				tlrt_block(ls, 1, 0);
+			} else {
+				tlrt_out.busy = 1;
+				tlrt_out_flush();
+				tlrt_lock_give(&tlrt_out.mu);
+			}
+			continue;
+		}
+		char *b = tlrt_out.buf[tlrt_out.cur] + tlrt_out.len;
+		memcpy(b, p, (size_t)k);
+		if (last) b[k] = '\n';
+		tlrt_out.len += k + last;
+		int line = last || memchr(p, '\n', (size_t)k) != NULL;
+		p += k, n -= k;
+		if (last) nl = 0;
+		if (!tlrt_out.busy && (tlrt_out.len >= TLRT_OUTFLUSH || (tlrt_out.tty && line))) {
+			tlrt_out.busy = 1;
+			tlrt_out_flush();
+		}
+		tlrt_lock_give(&tlrt_out.mu);
+	}
+}
+
+/* Writes what is buffered, blocking: at the end of the program, or
+   before it stops with an error. A flush in progress keeps its part. */
+static void tlrt_out_final(void) {
+	tlrt_lock_take(&tlrt_out.mu);
+	if (!tlrt_out.busy) {
+		const char *p = tlrt_out.buf[tlrt_out.cur];
+		long n = tlrt_out.len;
+		while (n > 0) {
+			ssize_t r = write(1, p, (size_t)n);
+			if (r > 0) p += r, n -= r;
+			else if (r < 0 && errno == EAGAIN) {
+				struct pollfd q = { 1, POLLOUT, 0 };
+				poll(&q, 1, -1);
+			} else if (r < 0 && errno != EINTR) break;
+		}
+		tlrt_out.len = 0;
+	}
+	tlrt_lock_give(&tlrt_out.mu);
+	fflush(stdout);
+}
+
+static tl_unit tl_print_str(const char *s) { tlrt_out_put(s, (long)strlen(s), 0); return 0; }
+static tl_unit tl_println_str(const char *s) { tlrt_out_put(s, (long)strlen(s), 1); return 0; }
+static tl_unit tl_print_bool(bool x) { return tl_print_str(x ? "true" : "false"); }
+static tl_unit tl_println_bool(bool x) { return tl_println_str(x ? "true" : "false"); }
+static tl_unit tl_print_int(int64_t x) {
+	char b[24];
+	tlrt_out_put(b, snprintf(b, sizeof b, "%" PRId64, x), 0);
+	return 0;
+}
+static tl_unit tl_println_int(int64_t x) {
+	char b[24];
+	tlrt_out_put(b, snprintf(b, sizeof b, "%" PRId64, x), 1);
+	return 0;
+}
+static tl_unit tl_newline(void) { tlrt_out_put("", 0, 1); return 0; }
+
 /* ---- channels ---- */
+
+/* Operation kinds. A 'closed' arm is ready once the other side is gone
+   for good: closed(rx) when no sender is left and the buffer is empty,
+   closed(tx) when the receiver was closed. TLRT_PLAIN marks a plain send
+   or recv (not a select arm): a plain send with no receiver drops its
+   message, and a plain recv with no sender and no message stops the
+   program. In a select such operations are never ready. */
+#define TLRT_RECV 0
+#define TLRT_SEND 1
+#define TLRT_RCLOSED 2
+#define TLRT_SCLOSED 3
+#define TLRT_PLAIN 4
+#define TLRT_DEAD (1 << 30) /* fired: a plain recv that can never get a message */
 
 typedef struct tlrt_waiter {
 	tlrt_sel *sel;
 	int idx;
+	int kind;
 	void *buf; /* the message to send, or where the received one goes */
 	struct tlrt_waiter *prev, *next;
 	int queued;
@@ -518,10 +708,13 @@ typedef struct {
 	long cap, head, len;
 	unsigned char *buf;
 	tlrt_wq recvq, sendq; /* live waiters on recvq: the buffer is empty; on sendq: full */
+	tlrt_wq closeq[2];    /* waiting closed(rx) arms, waiting closed(tx) arms */
 	long senders;
 	int receiver;
 	int arrays; /* messages are arrays: free the ones left when the channel goes */
 } tlrt_chan;
+
+typedef struct { int64_t len; void *data; } tlrt_anyarr; /* the layout of every tl_arr_* */
 
 static tlrt_chan *tlrt_chan_new(int64_t cap, size_t esz, int arrays) {
 	tlrt_chan *c = calloc(1, sizeof *c);
@@ -530,6 +723,15 @@ static tlrt_chan *tlrt_chan_new(int64_t cap, size_t esz, int arrays) {
 	if (!c->buf) tl_oom();
 	c->esz = esz, c->cap = cap, c->senders = 1, c->receiver = 1, c->arrays = arrays;
 	return c;
+}
+
+static tlrt_wq *tlrt_queue(tlrt_chan *c, int kind) {
+	switch (kind & 3) {
+	case TLRT_RECV: return &c->recvq;
+	case TLRT_SEND: return &c->sendq;
+	case TLRT_RCLOSED: return &c->closeq[0];
+	default: return &c->closeq[1];
+	}
 }
 
 static void tlrt_wq_push(tlrt_wq *q, tlrt_waiter *w) {
@@ -587,12 +789,55 @@ static int tlrt_try_recv(tlrt_chan *c, void *out) {
 	return 1;
 }
 
-typedef struct { tlrt_chan *c; int send; void *buf; } tlrt_selop;
+static void tlrt_recv_dead(void) {
+	tlrt_out_final();
+	fputs("tygin: recv on a channel with no senders left (use a 'closed(rx)' arm in a select to stop)\n", stderr);
+	exit(3);
+}
+
+typedef struct { tlrt_chan *c; int kind; void *buf; } tlrt_selop;
+
+/* Does op if it can go ahead now (with its channel's lock held). */
+static int tlrt_try_op(tlrt_selop *op) {
+	tlrt_chan *c = op->c;
+	switch (op->kind & 3) {
+	case TLRT_RECV:
+		if (tlrt_try_recv(c, op->buf)) return 1;
+		if ((op->kind & TLRT_PLAIN) && c->senders == 0) tlrt_recv_dead();
+		return 0;
+	case TLRT_SEND:
+		if (c->receiver) return tlrt_try_send(c, op->buf);
+		if (!(op->kind & TLRT_PLAIN)) return 0;
+		if (c->arrays) free(((tlrt_anyarr *)op->buf)->data); /* nobody can receive it: drop it */
+		return 1;
+	case TLRT_RCLOSED:
+		return c->senders == 0 && c->len == 0;
+	default:
+		return !c->receiver;
+	}
+}
+
+/* Wakes the waiters on q that a close lets go (with c->mu held): every
+   'closed' arm, and plain sends and recvs. A send's array message is
+   freed; a recv fires TLRT_DEAD and stops the program. Select arms that
+   can no longer go ahead stay queued: they just never fire. */
+static void tlrt_wq_release(tlrt_chan *c, tlrt_wq *q) {
+	for (tlrt_waiter *w = q->head, *next; w; w = next) {
+		next = w->next;
+		int k = w->kind & 3;
+		if ((k == TLRT_RECV || k == TLRT_SEND) && !(w->kind & TLRT_PLAIN)) continue;
+		tlrt_wq_remove(q, w);
+		if (!tlrt_claim(w->sel, k == TLRT_RECV ? TLRT_DEAD : w->idx)) continue;
+		if (k == TLRT_SEND && c->arrays) free(((tlrt_anyarr *)w->buf)->data);
+		tlrt_wake(w->sel->task); /* last: the node lives on the task's stack */
+	}
+}
 
 static void tlrt_take_all(tlrt_lock **ls, int n) { for (int i = 0; i < n; i++) tlrt_lock_take(ls[i]); }
 static void tlrt_give_all(tlrt_lock **ls, int n) { for (int i = 0; i < n; i++) tlrt_lock_give(ls[i]); }
 
-/* Does the first of the n operations that can proceed and returns its
+/* Does one of the n operations that can proceed, picked from a random
+   starting point so that each ready one gets its turn, and returns its
    index. If none can, waits until a peer does one for us, or until
    timeout_ms (if >= 0) passes, which returns n. */
 static int tlrt_select(tlrt_selop *ops, int n, int64_t timeout_ms) {
@@ -607,8 +852,10 @@ static int tlrt_select(tlrt_selop *ops, int n, int64_t timeout_ms) {
 		ls[j] = l, nl++;
 	}
 	tlrt_take_all(ls, nl);
-	for (int i = 0; i < n; i++) {
-		if (ops[i].send ? tlrt_try_send(ops[i].c, ops[i].buf) : tlrt_try_recv(ops[i].c, ops[i].buf)) {
+	int start = n > 1 ? (int)(tlrt_rand() % (unsigned)n) : 0;
+	for (int k = 0; k < n; k++) {
+		int i = start + k < n ? start + k : start + k - n;
+		if (tlrt_try_op(&ops[i])) {
 			tlrt_give_all(ls, nl);
 			return i;
 		}
@@ -622,8 +869,8 @@ static int tlrt_select(tlrt_selop *ops, int n, int64_t timeout_ms) {
 	sel.task = tlrt_me()->cur;
 	tlrt_waiter ws[n > 0 ? n : 1];
 	for (int i = 0; i < n; i++) {
-		ws[i] = (tlrt_waiter){ .sel = &sel, .idx = i, .buf = ops[i].buf };
-		tlrt_wq_push(ops[i].send ? &ops[i].c->sendq : &ops[i].c->recvq, &ws[i]);
+		ws[i] = (tlrt_waiter){ .sel = &sel, .idx = i, .kind = ops[i].kind, .buf = ops[i].buf };
+		tlrt_wq_push(tlrt_queue(ops[i].c, ops[i].kind), &ws[i]);
 	}
 	int timed = timeout_ms > 0;
 	tlrt_timer tm;
@@ -640,7 +887,7 @@ static int tlrt_select(tlrt_selop *ops, int n, int64_t timeout_ms) {
 	if (n > 1 || timed) { /* unlink what nobody claimed */
 		tlrt_take_all(ls, nl);
 		for (int i = 0; i < n; i++)
-			if (ws[i].queued) tlrt_wq_remove(ops[i].send ? &ops[i].c->sendq : &ops[i].c->recvq, &ws[i]);
+			if (ws[i].queued) tlrt_wq_remove(tlrt_queue(ops[i].c, ops[i].kind), &ws[i]);
 		if (timed && tm.heap >= 0) tlrt_heap_remove(&tm);
 		tlrt_give_all(ls, nl);
 	}
@@ -648,13 +895,13 @@ static int tlrt_select(tlrt_selop *ops, int n, int64_t timeout_ms) {
 }
 
 static void tlrt_chan_send(tlrt_chan *c, void *v) {
-	tlrt_selop op = { c, 1, v };
+	tlrt_selop op = { c, TLRT_SEND | TLRT_PLAIN, v };
 	tlrt_select(&op, 1, -1);
 }
 
 static void tlrt_chan_recv(tlrt_chan *c, void *out) {
-	tlrt_selop op = { c, 0, out };
-	tlrt_select(&op, 1, -1);
+	tlrt_selop op = { c, TLRT_RECV | TLRT_PLAIN, out };
+	if (tlrt_select(&op, 1, -1) != 0) tlrt_recv_dead();
 }
 
 static tlrt_chan *tlrt_chan_clone(tlrt_chan *c) {
@@ -664,11 +911,18 @@ static tlrt_chan *tlrt_chan_clone(tlrt_chan *c) {
 	return c;
 }
 
-typedef struct { int64_t len; void *data; } tlrt_anyarr; /* the layout of every tl_arr_* */
-
 static void tlrt_chan_close(tlrt_chan *c, int sender) {
 	tlrt_lock_take(&c->mu);
-	if (sender) c->senders--; else c->receiver = 0;
+	if (sender) {
+		if (--c->senders == 0 && c->receiver) {
+			if (c->len == 0) tlrt_wq_release(c, &c->recvq); /* plain recvs: nothing can come */
+			tlrt_wq_release(c, &c->closeq[0]);
+		}
+	} else {
+		c->receiver = 0;
+		tlrt_wq_release(c, &c->sendq); /* plain sends: their messages are dropped */
+		tlrt_wq_release(c, &c->closeq[1]);
+	}
 	int gone = c->senders == 0 && !c->receiver;
 	tlrt_lock_give(&c->mu);
 	if (gone) {
@@ -684,18 +938,26 @@ static tl_unit tl_sleep_ms(int64_t ms) {
 	return 0;
 }
 
-/* stdin, read by tasks: a task that would block parks on the poller. */
+/* ---- stdin, read by tasks: a task that would block parks on the poller ---- */
+
 static struct {
 	tlrt_lock mu;
 	char buf[4096];
 	int start, end, eof;
 } tlrt_in;
 
-static int tlrt_readable(int fd) {
-	struct pollfd p = { fd, POLLIN, 0 };
-	int r;
-	while ((r = poll(&p, 1, 0)) < 0 && errno == EINTR) {}
-	return r != 0;
+/* With tlrt_in.mu held: moves the unread bytes to the front and reads
+   what stdin has. Returns 0 if nothing has arrived yet (the caller
+   gives the lock and waits for POLLIN). */
+static int tlrt_in_fill(void) {
+	char *b = tlrt_in.buf;
+	memmove(b, b + tlrt_in.start, (size_t)(tlrt_in.end - tlrt_in.start));
+	tlrt_in.end -= tlrt_in.start, tlrt_in.start = 0;
+	if (!tlrt_ready(0, POLLIN)) return 0;
+	ssize_t r = read(0, b + tlrt_in.end, sizeof tlrt_in.buf - (size_t)tlrt_in.end);
+	if (r > 0) tlrt_in.end += (int)r;
+	else if (r == 0 || (errno != EINTR && errno != EAGAIN)) tlrt_in.eof = 1;
+	return 1;
 }
 
 static int64_t tl_read_int(void) {
@@ -717,32 +979,87 @@ static int64_t tl_read_int(void) {
 			tlrt_lock_give(&tlrt_in.mu);
 			return strtoll(tok, NULL, 10);
 		}
-		memmove(b, b + tlrt_in.start, (size_t)(tlrt_in.end - tlrt_in.start));
-		tlrt_in.end -= tlrt_in.start, tlrt_in.start = 0;
-		if (tlrt_in.end == (int)sizeof tlrt_in.buf) break;
-		if (tlrt_readable(0)) {
-			ssize_t r = read(0, b + tlrt_in.end, sizeof tlrt_in.buf - (size_t)tlrt_in.end);
-			if (r > 0) tlrt_in.end += (int)r;
-			else if (r == 0 || (errno != EINTR && errno != EAGAIN)) tlrt_in.eof = 1;
+		if (tlrt_in.start == 0 && tlrt_in.end == (int)sizeof tlrt_in.buf) break; /* no room for the token */
+		if (tlrt_in_fill()) {
 			tlrt_lock_give(&tlrt_in.mu);
 			continue;
 		}
 		tlrt_lock_give(&tlrt_in.mu);
-		tlrt_wait_readable(0);
+		tlrt_wait_fd(0, POLLIN);
 	}
-	fflush(stdout);
+	tlrt_out_final();
 	fputs("tygin: expected an integer on stdin\n", stderr);
 	exit(1);
 }
+
+static int64_t tl_read_byte(void) {
+	for (;;) {
+		tlrt_lock_take(&tlrt_in.mu);
+		if (tlrt_in.start < tlrt_in.end) {
+			int64_t ch = (unsigned char)tlrt_in.buf[tlrt_in.start++];
+			tlrt_lock_give(&tlrt_in.mu);
+			return ch;
+		}
+		if (tlrt_in.eof) {
+			tlrt_lock_give(&tlrt_in.mu);
+			return -1;
+		}
+		int got = tlrt_in_fill();
+		tlrt_lock_give(&tlrt_in.mu);
+		if (!got) tlrt_wait_fd(0, POLLIN);
+	}
+}
+
+/* ---- startup and shutdown ---- */
+
+static void tlrt_run(void (*entry)(void *)) {
+	long n = sysconf(_SC_NPROCESSORS_ONLN);
+	const char *env = getenv("TYGIN_WORKERS");
+	if (env && atoi(env) > 0) n = atoi(env);
+	if (n < 1) n = 1;
+	tlrt_nworkers = (int)n;
+	tlrt_workers = calloc((size_t)n, sizeof *tlrt_workers);
+	if (!tlrt_workers) tl_oom();
+	for (int i = 0; i < n; i++) {
+		pthread_mutex_init(&tlrt_workers[i].q.mu, NULL);
+		tlrt_workers[i].rng = 0x9e3779b97f4a7c15ull * (uint64_t)(i + 1);
+	}
+	tlrt_out.tty = isatty(1);
+	tlrt_task_stack = tl_stack_size("TYGIN_TASK_STACK", TL_TASK_STACK);
+	if (!tlrt_task_stack) tlrt_task_stack = TL_TASK_STACK;
+	size_t main_stack = tl_stack_size("TYGIN_STACK", TL_MAIN_STACK);
+	tlrt_spawn_on(entry, NULL, main_stack ? main_stack : TL_TASK_STACK);
+	for (int i = 1; i < n; i++) pthread_create(&tlrt_workers[i].th, NULL, tlrt_worker_main, &tlrt_workers[i]);
+	tlrt_worker_main(&tlrt_workers[0]);
+	for (int i = 1; i < n; i++) pthread_join(tlrt_workers[i].th, NULL);
+	tlrt_lock_take(&tlrt_io.mu); /* every task is done: stop the poller */
+	int started = tlrt_io.started;
+	tlrt_io.stop = 1;
+	if (started) tlrt_poke();
+	tlrt_lock_give(&tlrt_io.mu);
+	if (started) pthread_join(tlrt_io.th, NULL);
+	tlrt_out_final();
+}
 `
 
-// ioPlain holds the blocking I/O built-ins of programs without the
-// runtime.
+// ioPlain holds the I/O built-ins of programs without the runtime:
+// blocking stdio.
 const ioPlain = `
+static tl_unit tl_print_int(int64_t x) { printf("%" PRId64, x); return 0; }
+static tl_unit tl_print_bool(bool x) { fputs(x ? "true" : "false", stdout); return 0; }
+static tl_unit tl_print_str(const char *s) { fputs(s, stdout); return 0; }
+static tl_unit tl_println_int(int64_t x) { printf("%" PRId64 "\n", x); return 0; }
+static tl_unit tl_println_bool(bool x) { puts(x ? "true" : "false"); return 0; }
+static tl_unit tl_println_str(const char *s) { fputs(s, stdout); putchar('\n'); return 0; }
+static tl_unit tl_newline(void) { putchar('\n'); return 0; }
 static int64_t tl_read_int(void) {
 	int64_t x;
 	if (scanf("%" SCNd64, &x) != 1) { fputs("tygin: expected an integer on stdin\n", stderr); exit(1); }
 	return x;
+}
+static int64_t tl_read_byte(void) {
+	int c = getchar();
+	return c == EOF ? -1 : c;
 }
 static tl_unit tl_sleep_ms(int64_t ms) {
 	struct timespec ts = { (time_t)(ms / 1000), (long)(ms % 1000) * 1000000 };

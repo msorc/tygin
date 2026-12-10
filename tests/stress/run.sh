@@ -8,9 +8,11 @@
 # plain -O2, ThreadSanitizer, AddressSanitizer+UBSan, and the poll(2)
 # fallback (-DTLRT_POLL_FALLBACK). Every build runs RUNS times with
 # TYGIN_WORKERS=1, 2 and the default (all cores), under a timeout, and
-# must print X.out with no sanitizer report. io_poll gets its input 0.3 s
-# late, so its ticks must print before the read finishes: a task blocked
-# on stdin must not hold up its worker.
+# must print X.out with no sanitizer report and exit with the status in
+# X.code (0 if there is none). io_poll gets its input 0.3 s late, so its
+# ticks must print before the read finishes: a task blocked on stdin
+# must not hold up its worker. pipe_full writes into a pipe that nobody
+# reads for 1 s; its output is compared sorted and counted.
 cd "$(dirname "$0")/../.." || exit 2
 runs=${1:-5}
 cc=${CC:-gcc}
@@ -23,6 +25,8 @@ fail() { echo "FAIL: $*"; failn=$((failn+1)); }
 for src in tests/stress/*.tygin; do
   name=$(basename "$src" .tygin)
   want="tests/stress/$name.out"
+  code=0
+  if [ -f "tests/stress/$name.code" ]; then code=$(cat "tests/stress/$name.code"); fi
   if ! "$tmp/tygin" emit-c "$src" > "$tmp/$name.c" 2> "$tmp/err"; then
     fail "$src does not verify"; cat "$tmp/err"; continue
   fi
@@ -38,15 +42,21 @@ for src in tests/stress/*.tygin; do
       i=0
       while [ $i -lt "$runs" ]; do
         i=$((i+1))
-        if [ "$name" = io_poll ]; then
-          (sleep 0.3; echo 42) | TYGIN_WORKERS=$w ASAN_OPTIONS=detect_leaks=1 timeout 60 "${b}_$kind" > "$tmp/out" 2> "$tmp/err"
-        else
-          TYGIN_WORKERS=$w ASAN_OPTIONS=detect_leaks=1 timeout 60 "${b}_$kind" < /dev/null > "$tmp/out" 2> "$tmp/err"
-        fi
-        rc=$?
+        export TYGIN_WORKERS="$w" ASAN_OPTIONS=detect_leaks=1
+        case $name in
+        io_poll)
+          (sleep 0.3; echo 42) | timeout 60 "${b}_$kind" > "$tmp/out" 2> "$tmp/err"
+          rc=$? ;;
+        pipe_full)
+          { timeout 60 "${b}_$kind" 2> "$tmp/err"; echo $? > "$tmp/rc"; } | (sleep 1; cat) | sort | uniq -c | sed 's/^ *//' > "$tmp/out"
+          rc=$(cat "$tmp/rc") ;;
+        *)
+          timeout 60 "${b}_$kind" < /dev/null > "$tmp/out" 2> "$tmp/err"
+          rc=$? ;;
+        esac
         label="$name ($kind, workers=${w:-all}, run $i)"
-        if [ $rc -ne 0 ]; then
-          fail "$label: exit $rc"; head -5 "$tmp/err"
+        if [ "$rc" -ne "$code" ]; then
+          fail "$label: exit $rc, want $code"; head -5 "$tmp/err"
         elif grep -q "WARNING: ThreadSanitizer\|ERROR: AddressSanitizer\|ERROR: LeakSanitizer\|runtime error:" "$tmp/err"; then
           fail "$label: sanitizer report"; grep -m 5 "WARNING\|ERROR\|runtime error" "$tmp/err"
         elif ! cmp -s "$tmp/out" "$want"; then

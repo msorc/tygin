@@ -46,8 +46,10 @@ fn slow_reply(go: receiver[int], out: sender[int]) {
   close(out);
 }
 
-// Takes jobs until told to stop; reports how many it did.
-fn counter(jobs: receiver[int], stop: receiver[bool], report: sender[int]) {
+// Takes jobs until every sender of 'jobs' is closed and no job is
+// left; reports how many it did. 'closed(jobs)' is never ready while a
+// job is still buffered, so none is lost.
+fn counter(jobs: receiver[int], report: sender[int]) {
   var n = 0;
   var going = true;
   while going {
@@ -55,15 +57,36 @@ fn counter(jobs: receiver[int], stop: receiver[bool], report: sender[int]) {
       j = recv(jobs) => {
         n = n + 1;
       }
-      s = recv(stop) => {
+      closed(jobs) => {
         going = false;
       }
     }
   }
   send(report, n);
   close(jobs);
-  close(stop);
   close(report);
+}
+
+// Sends 1, 2, 3, ... until the receiver is closed.
+fn naturals(out: sender[int]) {
+  var k = 1;
+  var going = true;
+  while going {
+    select {
+      send(out, k) => {
+        k = k + 1;
+      }
+      closed(out) => {
+        going = false;
+      }
+    }
+  }
+  close(out);
+}
+
+fn answer(x: int, out: sender[int]) {
+  send(out, x * x);  // dropped if the receiver is already closed
+  close(out);
 }
 
 fn main() {
@@ -141,23 +164,42 @@ fn main() {
   close(go_tx);
   close(r_rx);
 
-  // 4. Sending in a select: an array goes to whoever is ready, and an
-  // arm that does not send it must use it up itself.
+  // 4. Closing: the counter stops when its last sender is closed and it
+  // has taken every job.
   let (j_tx, j_rx) = channel[T = int](1);
-  let (s_tx, s_rx) = channel[T = bool](1);
   let (n_tx, n_rx) = channel[T = int](1);
-  spawn counter(j_rx, s_rx, n_tx);
+  spawn counter(j_rx, n_tx);
   var job = 0;
   while job < 50 invariant 0 <= job && job <= 50 decreases 50 - job {
     send(j_tx, job);
     job = job + 1;
   }
-  send(s_tx, true);
-  println(recv(n_rx));  // 50: 'jobs' is read before 'stop' whenever both are ready
   close(j_tx);
-  close(s_tx);
+  println(recv(n_rx));  // 50
   close(n_rx);
 
+  // An endless producer stops when its receiver is closed.
+  let (k_tx, k_rx) = channel[T = int](2);
+  spawn naturals(k_tx);
+  var sum10 = 0;
+  var taken = 0;
+  while taken < 10 invariant 0 <= taken && taken <= 10 decreases 10 - taken {
+    sum10 = sum10 + recv(k_rx);
+    taken = taken + 1;
+  }
+  close(k_rx);
+  println(sum10);  // 55
+
+  // The first answer wins; the later sends find no receiver and are dropped.
+  let (q_tx, q_rx) = channel[T = int](1);
+  spawn answer(3, clone(q_tx));
+  spawn answer(3, clone(q_tx));
+  spawn answer(3, q_tx);
+  println(recv(q_rx));  // 9
+  close(q_rx);
+
+  // 5. Sending in a select: an array goes to whoever is ready, and an
+  // arm that does not send it must use it up itself.
   let (h_tx, h_rx) = channel[T = arr(int)](1);
   let held = arr_new(3, 7);
   select {

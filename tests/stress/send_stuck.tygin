@@ -1,0 +1,11 @@
+// A send arm whose receiver is gone is never ready: a select with only
+// that arm waits forever, which the deadlock check reports (status 3).
+fn main() {
+  println("before");
+  let (tx, rx) = channel[T = int](1);
+  close(rx);
+  select {
+    send(tx, 1) => println("not reached"),
+  }
+  close(tx);
+}

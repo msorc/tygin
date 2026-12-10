@@ -1,0 +1,25 @@
+// Counts lines, words and bytes of stdin with read_byte (no tasks: the
+// plain stdio path).
+fn main() {
+  var lines = 0;
+  var words = 0;
+  var bytes = 0;
+  var in_word = false;
+  var b = read_byte();
+  while b >= 0 {
+    bytes = bytes + 1;
+    if b == 10 {
+      lines = lines + 1;
+    }
+    if b == 32 || b == 10 || b == 9 {
+      in_word = false;
+    } else if !in_word {
+      in_word = true;
+      words = words + 1;
+    }
+    b = read_byte();
+  }
+  println(lines);
+  println(words);
+  println(bytes);
+}
