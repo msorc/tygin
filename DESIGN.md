@@ -183,6 +183,33 @@ nest and can be type arguments. Constructors infer the arguments from the
 payload, or from the expected type that results, annotations, parameters
 and assignments pass down (`fs.want`).
 
+## Texts and files
+
+`str` stays a copyable literal; owned strings are a separate type,
+`text(n)`, indexed by its length like an array. Internally a text *is*
+an array of bytes (`TyArr` with element kind `RByte`), so every rule
+that makes arrays safe (linearity, `&` borrows, `var` refills, joins,
+loop havoc, fields and payloads, moving over channels) applies without
+new code, and its contents are an int array whose reads are known to be
+bytes. What differs is the surface: texts are immutable, built by
+`concat`/`append_*`/`slice`/`int_to_text`, read by `byte_at`/`t[i]`,
+and printed or used as paths while borrowed. `text_of("abc")` knows the
+length and bytes of a literal statically, so `assert t[0] == 97` holds.
+
+A `file` is a linear handle with no indices: closing it is the only way
+to use it up, so a forgotten close is a compile error like a leaked
+array. Operations that can fail return enums the program must match on
+(`opened`, `line`, `maybe_int`), so a failed open or the end of the
+input is handled where it happens, and the generated C has no runtime
+checks besides the OS calls whose results become those values. The
+enums are written in Tygin and added only to programs that use them,
+which keeps their names free elsewhere. In C a text keeps a 0 after its
+bytes (for `open`) and a capacity derived from its length, so appending
+to a text that is used up grows it in place. In task programs, file
+descriptors are non-blocking and a would-block read or write parks the
+task on the runtime's poller; regular files are always ready, so they
+can still hold a worker for a disk access.
+
 ## Roadmap
 
 1. **Generics by monomorphization**: done for functions and for enums and
@@ -256,8 +283,8 @@ and assignments pass down (`fs.want`).
    open senders plus the messages sent stay `n`, so a `recv` on a
    counted receiver never meets the runtime's "no senders left" case.
    A `select` `recv` arm assumes the count was positive, since a message
-   came. Deadlock freedom is still not claimed. Next: owned strings for
-   line and file I/O, kqueue.
+   came. Deadlock freedom is still not claimed. Also done: owned texts and files
+   (see "Texts and files"). Next: sockets, kqueue.
 5. **Faster checking**: done. There is a pool of persistent Z3 processes
    with push/pop, parallel per-function checking, and a disk cache of
    canonicalized obligations, so re-checking only sends what changed.

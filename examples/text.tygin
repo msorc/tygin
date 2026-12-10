@@ -1,0 +1,114 @@
+// Owned texts: build, concatenate and slice them, with every byte index
+// and slice bound proved; free(t) is required, like for arrays.
+
+// The first index of byte b in t at or after from, or n if there is none.
+fn find(t: &text(n), b: int, from: nat) -> (r: int)
+  requires from <= n
+  ensures from <= r && r <= n
+  decreases n - from
+{
+  if from == n {
+    n
+  } else if byte_at(t, from) == b {
+    from
+  } else {
+    find(t, b, from + 1)
+  }
+}
+
+// The text with the first and last byte swapped.
+fn swap_ends(t: &text(n)) -> text(n) requires n >= 2 {
+  let first = slice(t, 0, 1);
+  let middle = slice(t, 1, n - 1);
+  let last = slice(t, n - 1, n);
+  let a = concat(last, middle);
+  let r = concat(a, first);
+  free(a);
+  free(first);
+  free(middle);
+  free(last);
+  r
+}
+
+// Prints the comma-separated fields of t, one per line.
+fn print_fields(t: &text(n)) {
+  var start = 0;
+  while start <= n
+    invariant 0 <= start && start <= n + 1
+    decreases n + 1 - start
+  {
+    let end = find(t, 44, start);
+    let field = slice(t, start, end);
+    print("  field: ");
+    println(field);
+    free(field);
+    start = end + 1;
+  }
+}
+
+// "name=value" pairs: text_eq compares contents.
+fn lookup(t: &text(n), key: &text) -> bool {
+  let eq = find(t, 61, 0);
+  let name = slice(t, 0, eq);
+  let found = text_eq(name, key);
+  free(name);
+  found
+}
+
+fn main() {
+  let hello = text_of("hello");
+  assert len(hello) == 5;
+  assert hello[0] == 104;  // text_of on a literal knows the bytes
+  let world = text_of(", world");
+  let both = concat(hello, world);
+  println(both);
+  println(len(both));
+
+  // Building a text in a var: append_byte uses up the old text and
+  // gives one byte longer (the buffer grows in place).
+  var digits = text_of("");
+  var d = 0;
+  while d < 10
+    invariant 0 <= d && d <= 10 && len(digits) == d
+    decreases 10 - d
+  {
+    digits = append_byte(digits, 48 + d);
+    d = d + 1;
+  }
+  println(digits);
+  let swapped = swap_ends(digits);
+  println(swapped);
+
+  var line = text_of("ab");
+  line = append_text(line, hello);
+  println(line);
+
+  let csv = text_of("id,price,state");
+  print_fields(csv);
+
+  let pair = text_of("color=blue");
+  let key = text_of("color");
+  println(lookup(pair, key));
+  println(text_cmp(hello, world));
+
+  // int_to_text and parse_int: parsing gives a 'maybe_int' to match on.
+  let n = int_to_text(-1234);
+  match parse_int(n) {
+    IsInt(v) => println(v * 2),
+    NotInt => println("not a number"),
+  }
+  match parse_int(hello) {
+    IsInt(v) => println(v),
+    NotInt => println("hello is not a number"),
+  }
+  free(n);
+  free(pair);
+  free(key);
+  free(csv);
+  free(line);
+  free(swapped);
+  free(digits);
+  free(both);
+  free(world);
+  free(hello);
+}

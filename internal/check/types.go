@@ -34,7 +34,7 @@ func (TyData) isTy() {}
 // dataSort reports the sort of an array's contents, if they are tracked.
 func dataSort(el Elem) (static.Sort, bool) {
 	switch el.Kind {
-	case syntax.RInt:
+	case syntax.RInt, syntax.RByte: // a text's bytes are ints in 0..255
 		return static.SArrInt, true
 	case syntax.RBool:
 		return static.SArrBool, true
@@ -76,7 +76,7 @@ func (TyTup) isTy()  {}
 
 func isLinear(t Ty) bool {
 	switch t := t.(type) {
-	case TyArr, TyRec, TyChan:
+	case TyArr, TyRec, TyChan, TyFile:
 		return true
 	case TyEnum:
 		return t.Lin
@@ -104,6 +104,8 @@ func elemName(e Elem) string {
 		return "str"
 	case syntax.REnum:
 		return e.Name
+	case syntax.RByte:
+		return "byte"
 	}
 	return "int"
 }
@@ -129,7 +131,12 @@ func tyString(t Ty) string {
 	case TyStr:
 		return "str"
 	case TyArr:
+		if t.Elem.Kind == syntax.RByte {
+			return fmt.Sprintf("text(%s)", t.Len)
+		}
 		return fmt.Sprintf("arr(%s, %s)", elemName(t.Elem), t.Len)
+	case TyFile:
+		return "file"
 	case TyData:
 		return t.Idx.Sort().String()
 	case TyRec:
@@ -177,6 +184,9 @@ func shape(t Ty) string {
 	case TyBool:
 		return "bool"
 	case TyArr:
+		if t.Elem.Kind == syntax.RByte {
+			return "text"
+		}
 		return "arr(" + elemName(t.Elem) + ", _)"
 	case TyRec:
 		return t.Name
@@ -206,6 +216,8 @@ func rtOf(t Ty) *syntax.RType {
 		return &syntax.RType{Kind: syntax.RStr}
 	case TyArr:
 		return &syntax.RType{Kind: syntax.RArr, Elem: &syntax.RType{Kind: t.Elem.Kind, Name: t.Elem.Name}}
+	case TyFile:
+		return &syntax.RType{Kind: syntax.RFile}
 	case TyRec:
 		return &syntax.RType{Kind: syntax.RRec, Name: t.Name}
 	case TyEnum:

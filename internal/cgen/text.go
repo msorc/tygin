@@ -1,0 +1,369 @@
+package cgen
+
+import (
+	"fmt"
+
+	"github.com/misha/tygin/internal/syntax"
+)
+
+// Texts and files. A text is a tl_text: a length and a heap buffer that
+// holds the bytes and a 0 after them, so a text can be passed to C as a
+// path. Files are tl_file pointers around a descriptor and a read
+// buffer. The support code is included only in programs that use them
+// (g.text), after the runtime or ioPlain, whose stdin and stdout it
+// shares: in a program with tasks a read or write that would block
+// parks the task on the poller (tlrt_wait_fd), and files are opened
+// with O_NONBLOCK so that pipes and FIFOs do too. Regular files never
+// report EAGAIN, so their reads and writes block the worker briefly.
+
+// textBuiltins are the built-ins compiled by textCall.
+var textBuiltins = map[string]bool{
+	"text_of": true, "concat": true, "append_text": true, "append_byte": true, "slice": true,
+	"byte_at": true, "text_eq": true, "text_cmp": true, "int_to_text": true, "parse_int": true,
+	"read_line": true, "open_read": true, "open_write": true, "read_line_from": true,
+	"write_text": true, "close_file": true, "remove_file": true, "process_id": true,
+}
+
+func isTextRT(t *syntax.RType) bool {
+	return t != nil && t.Kind == syntax.RArr && t.Elem != nil && t.Elem.Kind == syntax.RByte
+}
+
+// textSupport is the C code for texts and files, or "" if the program
+// uses none.
+func (g *gen) textSupport() string {
+	if !g.text {
+		return ""
+	}
+	if g.threads {
+		return "\n#define TL_OPEN_NONBLOCK O_NONBLOCK\n#define TL_WAIT_FD(fd, ev) tlrt_wait_fd(fd, ev)\n" + textC + textTasks
+	}
+	return "\n#include <poll.h>\n#define TL_OPEN_NONBLOCK 0\n#define TL_WAIT_FD(fd, ev) tl_wait_plain(fd, ev)\n" +
+		"static void tl_wait_plain(int fd, short ev) { struct pollfd p = { fd, ev, 0 }; poll(&p, 1, -1); }\n" + textC + textPlain
+}
+
+// variant builds a value of a built-in enum (line, opened, maybe_int)
+// from C expressions for its payload.
+func (g *gen) variant(enum, name string, vals ...string) string {
+	ed := g.edecls[enum]
+	if ed == nil {
+		panic("cgen: missing built-in enum " + enum)
+	}
+	tag := -1
+	var fields []syntax.FieldDecl
+	for i, v := range ed.Variants {
+		if v.Name == name {
+			tag, fields = i, v.Fields
+		}
+	}
+	if tag < 0 {
+		panic("cgen: missing variant " + name)
+	}
+	if len(vals) == 0 {
+		return g.nullary(&syntax.CtorRef{Enum: enum, Tag: tag})
+	}
+	id := cid(enum)
+	f := fields[0].Name
+	if g.boxed[enum] {
+		g.counter++
+		n := g.counter
+		return fmt.Sprintf("({ tl_enum_%s n_%d = malloc(sizeof *n_%d); if (!n_%d) tl_oom(); n_%d->tag = %d; n_%d->u.v_%s.f_%s = %s; n_%d; })",
+			id, n, n, n, n, tag, n, cid(name), f, vals[0], n)
+	}
+	return fmt.Sprintf("((tl_enum_%s){ .tag = %d, .u.v_%s = { .f_%s = %s } })", id, tag, cid(name), f, vals[0])
+}
+
+// cstr is a C string for a str or text argument.
+func cstr(e syntax.Expr, c string) string {
+	if isTextRT(e.Info().RT) {
+		return fmt.Sprintf("((const char *)(%s).data)", c)
+	}
+	return c
+}
+
+func (g *gen) textCall(e *syntax.CallE, args []string) string {
+	g.text = true
+	g.counter++
+	n := g.counter
+	switch e.Name {
+	case "text_of":
+		return fmt.Sprintf("tl_text_of(%s)", args[0])
+	case "concat", "append_text", "slice", "text_eq", "text_cmp", "int_to_text", "append_byte":
+		return fmt.Sprintf("tl_%s(%s)", e.Name, joinArgs(args))
+	case "byte_at":
+		return fmt.Sprintf("((int64_t)(%s).data[%s])", args[0], args[1])
+	case "parse_int":
+		return fmt.Sprintf("({ int64_t v_%d; tl_parse_int(%s, &v_%d) ? %s : %s; })",
+			n, args[0], n, g.variant("maybe_int", "IsInt", fmt.Sprintf("v_%d", n)), g.variant("maybe_int", "NotInt"))
+	case "read_line", "read_line_from":
+		call := fmt.Sprintf("tl_read_line(&t_%d)", n)
+		if e.Name == "read_line_from" {
+			call = fmt.Sprintf("tl_file_line(%s, &t_%d)", args[0], n)
+		}
+		return fmt.Sprintf("({ tl_text t_%d; %s ? %s : %s; })",
+			n, call, g.variant("line", "Line", fmt.Sprintf("t_%d", n)), g.variant("line", "Eof"))
+	case "open_read", "open_write":
+		wr := 0
+		if e.Name == "open_write" {
+			wr = 1
+		}
+		return fmt.Sprintf("({ tl_file *f_%d; int e_%d = tl_open(%s, %d, &f_%d); e_%d ? %s : %s; })",
+			n, n, cstr(e.Args[0], args[0]), wr, n, n,
+			g.variant("opened", "OpenFailed", fmt.Sprintf("(int64_t)e_%d", n)), g.variant("opened", "Opened", fmt.Sprintf("f_%d", n)))
+	case "write_text":
+		if isTextRT(e.Args[1].Info().RT) {
+			return fmt.Sprintf("({ tl_text w_%d = %s; tl_write_bytes(%s, w_%d.data, w_%d.len); })", n, args[1], args[0], n, n)
+		}
+		return fmt.Sprintf("({ const char *w_%d = %s; tl_write_bytes(%s, w_%d, (int64_t)strlen(w_%d)); })", n, args[1], args[0], n, n)
+	case "close_file":
+		return fmt.Sprintf("tl_close_file(%s)", args[0])
+	case "remove_file":
+		return fmt.Sprintf("tl_remove_file(%s)", cstr(e.Args[0], args[0]))
+	case "process_id":
+		return "((int64_t)getpid())"
+	}
+	panic("cgen: unknown text built-in " + e.Name)
+}
+
+func joinArgs(args []string) string {
+	s := ""
+	for i, a := range args {
+		if i > 0 {
+			s += ", "
+		}
+		s += a
+	}
+	return s
+}
+
+const textC = `
+/* ---- texts and files (TYGIN_TEXT) ---- */
+#include <string.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <poll.h>
+
+/* A text owns len bytes and a 0 after them. Its buffer holds at least
+   tl_text_cap(len) bytes, so appending grows it in place, doubling. */
+typedef struct { int64_t len; uint8_t *data; } tl_text;
+typedef struct tl_file { int fd; int eof; long start, end; char buf[4096]; } tl_file;
+
+static size_t tl_text_cap(int64_t n) {
+	size_t c = 16;
+	while (c < (size_t)n + 1) c *= 2;
+	return c;
+}
+static tl_text tl_text_new(int64_t n) {
+	tl_text t = { n, malloc(tl_text_cap(n)) };
+	if (!t.data) tl_oom();
+	t.data[n] = 0;
+	return t;
+}
+static tl_text tl_text_bytes(const void *p, int64_t n) {
+	tl_text t = tl_text_new(n);
+	if (n) memcpy(t.data, p, (size_t)n);
+	return t;
+}
+static tl_text tl_text_of(const char *s) { return tl_text_bytes(s, (int64_t)strlen(s)); }
+/* t with length n, keeping its bytes; grown in place when it can be. */
+static tl_text tl_text_grow(tl_text t, int64_t n) {
+	if (tl_text_cap(n) > tl_text_cap(t.len)) {
+		t.data = realloc(t.data, tl_text_cap(n));
+		if (!t.data) tl_oom();
+	}
+	t.len = n;
+	t.data[n] = 0;
+	return t;
+}
+static tl_text tl_concat(tl_text a, tl_text b) {
+	tl_text t = tl_text_new(a.len + b.len);
+	memcpy(t.data, a.data, (size_t)a.len);
+	memcpy(t.data + a.len, b.data, (size_t)b.len);
+	return t;
+}
+static tl_text tl_append_text(tl_text a, tl_text b) {
+	int64_t n = a.len;
+	a = tl_text_grow(a, n + b.len);
+	memcpy(a.data + n, b.data, (size_t)b.len);
+	return a;
+}
+static tl_text tl_append_byte(tl_text a, int64_t b) {
+	int64_t n = a.len;
+	a = tl_text_grow(a, n + 1);
+	a.data[n] = (uint8_t)b;
+	return a;
+}
+static tl_text tl_slice(tl_text t, int64_t i, int64_t j) { return tl_text_bytes(t.data + i, j - i); }
+static bool tl_text_eq(tl_text a, tl_text b) { return a.len == b.len && memcmp(a.data, b.data, (size_t)a.len) == 0; }
+static int64_t tl_text_cmp(tl_text a, tl_text b) {
+	int r = memcmp(a.data, b.data, (size_t)(a.len < b.len ? a.len : b.len));
+	if (r == 0) r = (a.len > b.len) - (a.len < b.len);
+	return (r > 0) - (r < 0);
+}
+static tl_text tl_int_to_text(int64_t x) {
+	char b[24];
+	return tl_text_bytes(b, snprintf(b, sizeof b, "%" PRId64, x));
+}
+/* An optional sign and decimal digits, the whole text, in int64 range. */
+static bool tl_parse_int(tl_text t, int64_t *out) {
+	int64_t i = 0;
+	bool neg = false;
+	if (i < t.len && (t.data[i] == '-' || t.data[i] == '+')) neg = t.data[i++] == '-';
+	if (i == t.len) return false;
+	uint64_t v = 0, lim = neg ? (uint64_t)INT64_MAX + 1 : (uint64_t)INT64_MAX;
+	for (; i < t.len; i++) {
+		if (t.data[i] < '0' || t.data[i] > '9') return false;
+		uint64_t d = (uint64_t)(t.data[i] - '0');
+		if (v > (lim - d) / 10) return false;
+		v = v * 10 + d;
+	}
+	*out = !neg ? (int64_t)v : v == (uint64_t)INT64_MAX + 1 ? INT64_MIN : -(int64_t)v;
+	return true;
+}
+
+/* 0, or the errno of the failed open. */
+static int tl_open(const char *path, int wr, tl_file **out) {
+	int flags = (wr ? O_WRONLY | O_CREAT | O_TRUNC : O_RDONLY) | O_CLOEXEC | TL_OPEN_NONBLOCK;
+	int fd;
+	while ((fd = open(path, flags, 0666)) < 0 && errno == EINTR) {}
+	if (fd < 0) return errno ? errno : EIO;
+	tl_file *f = malloc(sizeof *f);
+	if (!f) tl_oom();
+	f->fd = fd, f->eof = 0, f->start = f->end = 0;
+	*out = f;
+	return 0;
+}
+/* Reads more of f: 1 if bytes came, 0 at the end or on an error. */
+static int tl_file_fill(tl_file *f) {
+	for (;;) {
+		ssize_t r = read(f->fd, f->buf, sizeof f->buf);
+		if (r > 0) {
+			f->start = 0, f->end = r;
+			return 1;
+		}
+		if (r < 0 && errno == EINTR) continue;
+		if (r < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+			TL_WAIT_FD(f->fd, POLLIN);
+			continue;
+		}
+		f->eof = 1;
+		return 0;
+	}
+}
+/* The next line of f without its '\n' (the last one may lack it). */
+static bool tl_file_line(tl_file *f, tl_text *out) {
+	tl_text t = tl_text_new(0);
+	bool any = false;
+	for (;;) {
+		if (f->start < f->end) {
+			char *p = f->buf + f->start;
+			char *nl = memchr(p, '\n', (size_t)(f->end - f->start));
+			long k = nl ? nl - p : f->end - f->start;
+			int64_t n = t.len;
+			t = tl_text_grow(t, n + k);
+			memcpy(t.data + n, p, (size_t)k);
+			f->start += k + (nl != NULL);
+			any = true;
+			if (nl) break;
+		} else if (f->eof || !tl_file_fill(f)) {
+			break;
+		}
+	}
+	if (!any) {
+		free(t.data);
+		return false;
+	}
+	*out = t;
+	return true;
+}
+static bool tl_write_bytes(tl_file *f, const void *p, int64_t n) {
+	const char *s = p;
+	while (n > 0) {
+		ssize_t r = write(f->fd, s, (size_t)n);
+		if (r > 0) {
+			s += r, n -= r;
+			continue;
+		}
+		if (r < 0 && errno == EINTR) continue;
+		if (r < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+			TL_WAIT_FD(f->fd, POLLOUT);
+			continue;
+		}
+		return false;
+	}
+	return true;
+}
+static bool tl_close_file(tl_file *f) {
+	int r = close(f->fd);
+	free(f);
+	return r == 0;
+}
+static bool tl_remove_file(const char *path) { return unlink(path) == 0; }
+`
+
+// textPlain: stdin and stdout through stdio, as in ioPlain.
+const textPlain = `
+static tl_unit tl_print_text(tl_text t) { fwrite(t.data, 1, (size_t)t.len, stdout); return 0; }
+static tl_unit tl_println_text(tl_text t) { fwrite(t.data, 1, (size_t)t.len, stdout); putchar('\n'); return 0; }
+static bool tl_read_line(tl_text *out) {
+	tl_text t = tl_text_new(0);
+	bool any = false;
+	int c;
+	while ((c = getc_unlocked(stdin)) != EOF) {
+		any = true;
+		if (c == '\n') break;
+		t = tl_append_byte(t, c);
+	}
+	if (!any) {
+		free(t.data);
+		return false;
+	}
+	*out = t;
+	return true;
+}
+`
+
+// textTasks: stdin and stdout through the runtime's buffers. A line is
+// taken from the stdin buffer whole once its '\n' (or the end of the
+// input) has arrived, so tasks reading lines at once get whole lines;
+// only a line longer than the buffer is taken in parts.
+const textTasks = `
+static tl_unit tl_print_text(tl_text t) { tlrt_out_put((const char *)t.data, (long)t.len, 0); return 0; }
+static tl_unit tl_println_text(tl_text t) { tlrt_out_put((const char *)t.data, (long)t.len, 1); return 0; }
+static bool tl_read_line(tl_text *out) {
+	tl_text t = tl_text_new(0);
+	bool any = false;
+	for (;;) {
+		tlrt_lock_take(&tlrt_in.mu);
+		char *p = tlrt_in.buf + tlrt_in.start;
+		long avail = tlrt_in.end - tlrt_in.start;
+		char *nl = avail > 0 ? memchr(p, '\n', (size_t)avail) : NULL;
+		int full = tlrt_in.start == 0 && tlrt_in.end == (int)sizeof tlrt_in.buf;
+		if (nl || (avail > 0 && (tlrt_in.eof || full))) {
+			long k = nl ? nl - p : avail;
+			int64_t n = t.len;
+			t = tl_text_grow(t, n + k);
+			memcpy(t.data + n, p, (size_t)k);
+			tlrt_in.start += (int)(k + (nl != NULL));
+			any = true;
+			int done = nl || tlrt_in.eof;
+			tlrt_lock_give(&tlrt_in.mu);
+			if (done) break;
+			continue;
+		}
+		if (tlrt_in.eof) {
+			tlrt_lock_give(&tlrt_in.mu);
+			break;
+		}
+		int got = tlrt_in_fill();
+		tlrt_lock_give(&tlrt_in.mu);
+		if (!got) tlrt_wait_fd(0, POLLIN);
+	}
+	if (!any) {
+		free(t.data);
+		return false;
+	}
+	*out = t;
+	return true;
+}
+`

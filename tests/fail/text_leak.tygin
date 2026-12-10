@@ -1,0 +1,5 @@
+// expect: text 'greeting' is never freed
+fn main() {
+  let greeting = text_of("hi");
+  println(greeting);
+}

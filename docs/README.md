@@ -16,6 +16,7 @@ then erased. Programs compile to plain C with no runtime checks.
 | [Loops](language/loops.md) | `var` locals and `var` arrays, `while` with `invariant` and `decreases`, `break`, `continue` |
 | [Proofs](language/proofs.md) | `assert`, lemmas, axioms, termination with `decreases` |
 | [Records](language/records.md) | Linear indexed records, invariants, `impl` encapsulation, tuples |
+| [Texts and files](language/text-and-files.md) | Owned strings `text(n)` with proved byte and slice bounds, `read_line`, linear `file` handles, failed opens as values |
 | [Concurrency](language/concurrency.md) | `spawn`, channels, counted channels (a proved number of messages), arrays as messages, `select` and timeouts, the M:N work-stealing runtime and its I/O poller, why there are no data races |
 | [Integer overflow](language/overflow.md) | `--check-overflow`: proving arithmetic fits in int64 |
 | [Enums and match](language/enums.md) | Sum types, indexed variants, exhaustive `match` |

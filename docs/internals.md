@@ -20,9 +20,10 @@ source ─▶ load   (parse the file and its imports, merge into one program)
 | | `passthru.go` | Indices through type parameters: the pass-through summaries of generic bodies, stated as `ensures` of each instance |
 | | `call.go` | Calls, built-ins, index unification, termination |
 | | `scc.go` | Recursive groups: SCCs of the syntactic call graph (generic templates as one node, `spawn` not an edge), missing `decreases` in a group, the measure check at calls inside a group |
+| | `text.go` | Owned texts (`text(n)` is an array of bytes, `TyArr` with `Elem` `RByte`), files (`TyFile`), their built-ins, and the built-in enums `line`, `opened` and `maybe_int`, parsed from Tygin source and added to programs that use them |
 | | `recover.go` | Error recovery: statement-level recovery from structural errors, the poison type `TyErr`, lenient linear values, poison variables |
 | | `info.go` | Opt-in table of local types and facts by position, for the language server (`CheckWithInfo`) |
-| `internal/cgen` | `cgen.go`, `stack.go`, `runtime.go` | C code generation; `stack.go` is main's large stack, `runtime.go` the green-thread runtime |
+| `internal/cgen` | `cgen.go`, `stack.go`, `runtime.go`, `text.go` | C code generation; `stack.go` is main's large stack, `runtime.go` the green-thread runtime, `text.go` texts and files (`tl_text`, `tl_file`; included only when used, with stdin, stdout and fd waits through the runtime in programs with tasks) |
 | `internal/diag` | `diag.go` | Diagnostics rendering. `Pos.File` is empty in the root file and names the file in imported ones |
 | `internal/load` | `load.go` | Reads a file and its `import`s (once each, cycles rejected), qualifies the names of files imported with `as`, reports names declared in two files, merges everything into one `syntax.Program` (imports first) and renders diagnostics against the right file |
 | `internal/format` | `format.go` | The formatter: prints the AST back as canonical source, using `Program.Comments`, `Items` and `Layout` (comments, source order, end positions, parentheses), which the parser keeps for tools and the checker ignores |

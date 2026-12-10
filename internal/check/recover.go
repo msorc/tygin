@@ -320,5 +320,5 @@ func (fs *fstate) unknownName(pos diag.Pos, kind, name string) Ty {
 // usedUpErr explains a use of a linear value that is gone.
 func usedUpErr(pos diag.Pos, name string, at diag.Pos) *diag.Error {
 	return diag.Errorf(pos, "'%s' was already used up at line %d:%d", name, at.Line, at.Col).
-		Note("arrays, records and recursive enums are linear: once freed, matched, returned or passed by value, they are gone")
+		Note("arrays, texts, files, records and recursive enums are linear: once freed, closed, matched, returned or passed by value, they are gone")
 }

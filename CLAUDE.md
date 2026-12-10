@@ -51,8 +51,8 @@ whole programs.
 | `internal/format` | `tygin fmt`: prints the AST back as canonical source, keeping comments. Must stay idempotent and AST-preserving (tested on every repository file) |
 | `internal/lsp` | `tygin lsp`: hand-written JSON-RPC/LSP over stdio; incremental sync (UTF-16 ranges); debounced, serialized checks; diagnostics, formatting, hover (inferred types of locals from `check.Info`, else declarations), definition, completion (`complete.go`) |
 | `internal/static` | static terms (`Var`, `IntC`, `BoolC`, `App`), light simplifying constructors, `Subst`; `smt.go` keeps a pool of `z3 -in` processes (each query in push/pop; idle processes are reused most-recent-first, at most one per CPU; a `sat` answer is re-asked after `(reset)` so models do not depend on scheduling), renames query vars canonically, and caches results in memory and on disk (`TYGIN_CACHE`, `off` to disable), with model parsing for counterexamples |
-| `internal/check` | `sig.go` elaborates signatures; `slots.go` elaborates record types and handles array contents inside records (slots, writes through fields, aliasing at calls); `group.go` elaborates all enums and records as one group (shells, indices, linearity, then fields) so they may refer to each other; `check.go` holds per-function state, `prove`, return matching and leak errors; `infer.go` handles expressions and statements, linearity, records and fields; `recover.go` holds error recovery (`recovering`, `TyErr`, poison, lenient); `enum.go` handles enums, field templates, constructors, `match`, and the n-way branch join shared with `if`; `generic.go` handles type-argument inference and instantiation; `passthru.go` infers which inputs a generic function's results are (indices through `T`); `gentype.go` handles generic enums/records and the locked type tables; `call.go` handles calls, built-ins, index unification and termination; `scc.go` builds the recursive groups (SCCs of the call graph) and checks measures across them; `chan.go` handles `spawn` and channels; `info.go` is the opt-in position table for tools (`CheckWithInfo`); `pos.go` formats cross-file line references in notes |
-| `internal/cgen` | emits GNU C11 (statement expressions `({ ... })`); erases lemmas, asserts and indices; `runtime.go` is the green-thread runtime (C), included only when a program spawns or uses channels; `stack.go` runs main on a large stack |
+| `internal/check` | `sig.go` elaborates signatures; `slots.go` elaborates record types and handles array contents inside records (slots, writes through fields, aliasing at calls); `group.go` elaborates all enums and records as one group (shells, indices, linearity, then fields) so they may refer to each other; `check.go` holds per-function state, `prove`, return matching and leak errors; `infer.go` handles expressions and statements, linearity, records and fields; `recover.go` holds error recovery (`recovering`, `TyErr`, poison, lenient); `enum.go` handles enums, field templates, constructors, `match`, and the n-way branch join shared with `if`; `generic.go` handles type-argument inference and instantiation; `passthru.go` infers which inputs a generic function's results are (indices through `T`); `gentype.go` handles generic enums/records and the locked type tables; `call.go` handles calls, built-ins, index unification and termination; `scc.go` builds the recursive groups (SCCs of the call graph) and checks measures across them; `chan.go` handles `spawn` and channels; `info.go` is the opt-in position table for tools (`CheckWithInfo`); `pos.go` formats cross-file line references in notes; `text.go` handles owned texts, files, their built-ins and the built-in enums `line`/`opened`/`maybe_int` |
+| `internal/cgen` | emits GNU C11 (statement expressions `({ ... })`); erases lemmas, asserts and indices; `runtime.go` is the green-thread runtime (C), included only when a program spawns or uses channels; `text.go` is texts and files (`tl_text`, `tl_file`), included only when used; `stack.go` runs main on a large stack |
 | `internal/diag` | Rust-style diagnostics with source caret and notes. `Pos.File` is "" in the root file and the path in imported files |
 | `examples/`, `apps/` | programs that must verify and run; library files that are imported live in `apps/lib/` (not run on their own) |
 | `tests/fail/` | programs that must be rejected (`tests/fail/lib/` holds files they import) |
@@ -416,6 +416,28 @@ whole programs.
   with count `> 0` always has a buffered message or an open sender; the
   runtime's exit-3 path cannot fire. Counts are erased: cgen and the
   runtime are unchanged (the checker clears `StaticArgs`).
+- Texts and files (`text.go`, `cgen/text.go`): `text(n)` is
+  `TyArr{Elem: textElem (RByte), Len: n, Data}`, so linearity, borrows,
+  `var`, fields, payloads, joins, havoc and channels (`sender[text]` is
+  `TyChan{Arr: true, Elem: textElem}`) are the array rules; contents are
+  an SArrInt with bytes 0..255 (assumed at each read by `textByte`).
+  `text`/`file` are reserved TNamed names handled by `namedType` ->
+  `textType`; `tyInvariants` gives `len >= 0` for texts written as
+  named types. Texts are immutable (`t[i] = v` is rejected). `file` is
+  `TyFile{}`, linear (`leakErr` -> `textLeak`: "file 'f' is never
+  closed"), borrowed by reads/writes, used up by `close_file`. Built-ins
+  that can fail return enums declared in Tygin source (`textPrelude`):
+  `line { Eof, Line(t: text) }`, `opened { OpenFailed(code: int),
+  Opened(f: file) }`, `maybe_int { NotInt, IsInt(value: int) }`;
+  `addTextPrelude` adds each (Pos.File `<builtin>`) only to programs
+  that call its built-ins or mention its names, and reports a user type
+  or variant of the same name. `print`, paths and `write_text` take a str
+  or a borrowed text (`printArg`). In C a text is `tl_text {len, data}`
+  with `data[len] == 0` and a buffer of at least `tl_text_cap(len)`
+  bytes (so `append_byte`/`append_text` grow in place); `g.text` adds
+  the support code after `ioPlain`/`runtimeC`. With tasks, files are
+  opened `O_NONBLOCK` and EAGAIN parks on `tlrt_wait_fd`; `read_line`
+  takes whole lines from `tlrt_in`.
 - Tuples: results only (`-> (a: T, b: U)` or `-> (T, U)`), built with
   `(x, y)`, consumed with `let (x, y) = e;`. No nested tuples, no tuple
   params.
@@ -485,11 +507,18 @@ var p = l;   // with l: &list(n): a borrowing var, steps with 'p = t' through a 
 type book(n, k) requires k > 0 { owner: str, members: roster(n), limits: arr(int, k) }  // owns a list and an array
 fn last_limit(b: &book(n, k)) -> int = b.limits[k - 1]   // b.limits borrows; k is its length
 enum tree { Node(v: int, kids: forest) }  enum forest { Nil, Cons(t: tree, rest: forest) }  // mutual recursion: linear
+fn initial(t: &text(n)) -> int requires n > 0 = byte_at(t, 0)   // text(n): owned bytes, linear like arrays; t[i] too
+let s = concat(text_of("ab"), t);   // text(2 + n); also append_text(s, u), append_byte(s, b), slice(s, i, j), int_to_text(x)
+match read_line() { Eof => 0, Line(t) => { let k = len(t); free(t); k } }   // line; parse_int(t): IsInt(v) | NotInt
+match open_read(path) { OpenFailed(code) => code, Opened(f) => { read_line_from(f) ...; close_file(f); 0 } }  // file is linear
 ```
 
 Built-ins: `arr_new(n, v)`, `free(a)` (arrays, records and linear enums), `len(a)`, `print(x)`, `println(x?)`,
-`read_int()`, `read_byte()` (`-1..255`, -1 at EOF), `sleep_ms(ms)`, and for tasks `channel[T = int](cap)`
-(or `T = arr(int)`), `send(tx, v)` (dropped if the receiver is closed), `recv(rx)` (exit 3 if no
+`read_int()`, `read_byte()` (`-1..255`, -1 at EOF), `sleep_ms(ms)`; texts: `text_of(s)`, `concat(a, b)`,
+`append_text(a, b)`, `append_byte(t, b)`, `slice(t, i, j)`, `byte_at(t, i)`, `text_eq`, `text_cmp`, `int_to_text(x)`,
+`parse_int(t)`, `read_line()`; files: `open_read(path)`, `open_write(path)`, `read_line_from(f)`, `write_text(f, x)`,
+`close_file(f)`, `remove_file(path)`, `process_id()`; and for tasks `channel[T = int](cap)`
+(or `T = arr(int)`, `T = text`), `send(tx, v)` (dropped if the receiver is closed), `recv(rx)` (exit 3 if no
 sender is left and it is empty), `clone(tx)`, `close(e)`; counted: `channel[T = int, n = k](cap)`,
 `clone[n = j](tx)`, `len(tx)` (static only);
 statement `spawn f(args);`; expression `select { x = recv(rx) => e,
@@ -555,8 +584,13 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`. Comments:
   do the sends in the loop itself. Counts are not runtime values.
   Fair select is random, not round-robin; priority needs a nested
   `select` under `after(0)`. Language-level I/O is stdin
-  (`read_int`/`read_byte`) and stdout (`print`) only: no lines, files or
-  sockets until strings can be owned. stdout stays blocking (shared with
+  (`read_int`/`read_byte`/`read_line`), stdout (`print`) and files
+  opened by path (no sockets, seek, directories or binary reads; a read
+  error looks like EOF; regular-file reads and writes in tasks run on
+  the worker since the kernel reports them always ready; `write_text`
+  is unbuffered). Texts are bytes (no UTF-8); only `text_of` literals
+  and `append_byte` results have known contents, and arrays cannot hold
+  texts. stdout stays blocking (shared with
   other processes), so a pipe filled by another process between the
   readiness check and the write can still block a worker; output still
   being written by a flusher when the program stops on an error may be
@@ -594,8 +628,9 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`. Comments:
    `sleep_ms`, fair `select` with `after(ms)` timeouts and `closed(ep)`
    arms, arrays over channels, counted channels `sender[int](k)` whose
    `recv` is proved never to meet "no senders left";
-   `examples/counted.tygin`). Next: owned strings, then more I/O (lines,
-   files, sockets), kqueue.
+   `examples/counted.tygin`), owned texts `text(n)`, `read_line` and
+   linear files (`docs/language/text-and-files.md`). Next: sockets,
+   buffered file writes, kqueue.
 5. ~~A persistent z3 process with push/pop, and parallel per-function checking~~
    (done, plus a disk proof cache; `-j N`).
 6. ~~LSP, formatter, packages~~ (done: `tygin lsp`, `tygin fmt`, `import`,

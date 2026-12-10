@@ -1,0 +1,8 @@
+// expect: slice bounds may be out of range
+fn main() {
+  let t = text_of("abc");
+  let s = slice(t, 1, 4);  // only 3 bytes
+  println(s);
+  free(s);
+  free(t);
+}

@@ -1,0 +1,93 @@
+// Files: write a temporary file, read it back line by line, delete it.
+// A failed open is a value the program must match on, and a file that
+// is never closed is a compile error.
+
+// A path of its own for this process: /tmp/tygin_files_<pid>.
+fn temp_path() -> text {
+  let base = text_of("/tmp/tygin_files_");
+  let id = int_to_text(process_id());
+  let p = concat(base, id);
+  free(base);
+  free(id);
+  p
+}
+
+fn write_numbers(f: &file, count: int) -> bool {
+  var i = 1;
+  var ok = true;
+  while i <= count decreases count - i {
+    let t = int_to_text(i * 11);
+    ok = write_text(f, t) && ok;
+    ok = write_text(f, "\n") && ok;
+    free(t);
+    i = i + 1;
+  }
+  ok = write_text(f, "not a number\n") && ok;
+  ok
+}
+
+// Sums the lines that are numbers; counts the others.
+fn sum_lines(f: &file) -> (int, int) {
+  var total = 0;
+  var other = 0;
+  var going = true;
+  while going {
+    match read_line_from(f) {
+      Eof => {
+        going = false;
+      }
+      Line(t) => {
+        match parse_int(t) {
+          IsInt(v) => {
+            total = total + v;
+          }
+          NotInt => {
+            other = other + 1;
+          }
+        }
+        free(t);
+      }
+    }
+  }
+  (total, other)
+}
+
+fn main() {
+  let path = temp_path();
+  let written = match open_write(path) {
+    OpenFailed(code) => {
+      print("cannot create the file, errno ");
+      println(code);
+      false
+    }
+    Opened(f) => {
+      let ok = write_numbers(f, 4);
+      close_file(f) && ok
+    }
+  };
+  if written {
+    match open_read(path) {
+      OpenFailed(code) => {
+        print("cannot open the file, errno ");
+        println(code);
+      }
+      Opened(f) => {
+        let (total, other) = sum_lines(f);
+        print("sum ");
+        print(total);
+        print(", other lines ");
+        println(other);
+        close_file(f);
+      }
+    }
+    println(remove_file(path));
+  }
+  // Opening a file that does not exist gives OpenFailed with the errno.
+  match open_read("/nonexistent/tygin") {
+    OpenFailed(code) => println(code > 0),
+    Opened(f) => {
+      close_file(f);
+    }
+  }
+  free(path);
+}

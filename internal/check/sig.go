@@ -450,6 +450,11 @@ func (c *checker) elabSig(d *syntax.FnDecl, index int) *Sig {
 					errf(t.Pos, "lemmas and axioms take only int, bool and enum parameters")
 				}
 				names[p.Name] = sym{other: "a channel endpoint", chanLeft: nt.Count}
+			case TyArr, TyFile: // text(n) or file (text.go)
+				if d.Kind != syntax.KFn {
+					errf(t.Pos, "lemmas and axioms take only int, bool and enum parameters")
+				}
+				names[p.Name] = textSym(nt)
 			}
 			et = nt
 			s.Hyps = append(s.Hyps, c.tyInvariants(nt)...)
@@ -630,6 +635,10 @@ func (c *checker) retComp(s *Sig, d *syntax.FnDecl, name string, single bool, rt
 		case TyRec:
 			bind(sym{other: "a " + t.Name, fields: c.fieldSyms(c.recs.at(nt.Name), nt.Idx)})
 		default:
+			if t.Name == "text" || t.Name == "file" {
+				bind(textSym(nt))
+				break
+			}
 			bind(sym{other: "a " + t.Name})
 		}
 		return nt

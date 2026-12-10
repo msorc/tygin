@@ -1,0 +1,6 @@
+// expect: a byte must be in 0..255
+fn main() {
+  let t = text_of("");
+  let u = append_byte(t, 300);
+  free(u);
+}

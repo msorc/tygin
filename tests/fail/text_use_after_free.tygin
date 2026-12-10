@@ -1,0 +1,6 @@
+// expect: 't' was already used up
+fn main() {
+  let t = text_of("abc");
+  free(t);
+  println(byte_at(t, 0));
+}

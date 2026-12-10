@@ -1,0 +1,9 @@
+// expect: 'line' is the name of a built-in type
+enum line { Short, Long }
+
+fn main() {
+  match read_line() {
+    Eof => {}
+    Line(t) => free(t),
+  }
+}

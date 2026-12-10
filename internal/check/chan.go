@@ -38,6 +38,9 @@ type TyChan struct {
 }
 
 func (t TyChan) msgName() string {
+	if t.Arr && t.Elem == textElem {
+		return "text"
+	}
 	if t.Arr {
 		return "arr(" + elemName(t.Elem) + ")"
 	}
@@ -84,6 +87,9 @@ func (t TyChan) msgRT() *syntax.RType {
 }
 
 func msgTypeArg(t TyChan) syntax.TypeExpr {
+	if t.Arr && t.Elem == textElem {
+		return &syntax.TNamed{Name: "text"}
+	}
 	if t.Arr {
 		return &syntax.TArr{Elem: elemTypeArg(t.Elem)}
 	}
@@ -99,6 +105,9 @@ func (c *checker) msgOf(t syntax.TypeExpr) (Elem, bool) {
 				Note("each message is an array of its own length; 'recv' gives it back with a fresh length"))
 		}
 		return c.elemOf(a.Elem), true
+	}
+	if isTextType(t) { // text.go: a text is moved like an array
+		return textElem, true
 	}
 	return c.elemOf(t), false
 }
@@ -283,6 +292,8 @@ func (fs *fstate) chanBuiltin(e *syntax.CallE) Ty {
 			var k TyChan
 			if a, ok := sa.Ty.(*syntax.TArr); ok {
 				k.Elem, k.Arr = fs.c.msgOf(fs.c.resolveType(a))
+			} else if textTypeArg(sa) { // text.go
+				k.Elem, k.Arr = textElem, true
 			} else {
 				k.Elem = fs.c.elemOf(fs.c.resolveType(fs.c.explicitTypeArg(sa)))
 			}

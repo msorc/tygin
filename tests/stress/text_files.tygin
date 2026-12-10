@@ -1,0 +1,84 @@
+// Texts and files across tasks: each worker writes its own temporary
+// file, reads it back line by line and sends every line to main as an
+// owned text; main checks the totals.
+fn temp_path(k: int) -> text {
+  let base = text_of("/tmp/tygin_stress_text_");
+  let pid = int_to_text(process_id());
+  let a = concat(base, pid);
+  let b = append_byte(a, 95);
+  let id = int_to_text(k);
+  let p = append_text(b, id);
+  free(id);
+  free(pid);
+  free(base);
+  p
+}
+
+fn worker(k: int, lines: int, out: sender[text]) {
+  let path = temp_path(k);
+  match open_write(path) {
+    OpenFailed(code) => println(code),
+    Opened(f) => {
+      var i = 0;
+      while i < lines decreases lines - i {
+        let t = int_to_text(k * 1000 + i);
+        write_text(f, t);
+        write_text(f, "\n");
+        free(t);
+        i = i + 1;
+      }
+      close_file(f);
+    }
+  }
+  match open_read(path) {
+    OpenFailed(code) => println(code),
+    Opened(f) => {
+      var going = true;
+      while going {
+        match read_line_from(f) {
+          Eof => {
+            going = false;
+          }
+          Line(t) => send(out, t),
+        }
+      }
+      close_file(f);
+    }
+  }
+  remove_file(path);
+  free(path);
+  close(out);
+}
+
+fn main() {
+  let (tx, rx) = channel[T = text](3);
+  var k = 1;
+  while k <= 4 decreases 5 - k {
+    spawn worker(k, 200, clone(tx));
+    k = k + 1;
+  }
+  close(tx);
+  var count = 0;
+  var sum = 0;
+  var going = true;
+  while going {
+    select {
+      t = recv(rx) => {
+        match parse_int(t) {
+          IsInt(v) => {
+            sum = sum + v;
+          }
+          NotInt => {}
+        }
+        count = count + 1;
+        free(t);
+      }
+      closed(rx) => {
+        going = false;
+      }
+    }
+  }
+  close(rx);
+  println(count);
+  println(sum);
+}

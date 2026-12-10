@@ -52,6 +52,8 @@ type gen struct {
 	spawns  strings.Builder // argument structs and trampolines of spawn sites
 	nspawn  int
 	loops   []*loopLabels // enclosing loops, innermost last
+	text    bool          // the program uses texts or files (text.go)
+	edecls  map[string]*syntax.EnumDecl
 }
 
 // loopLabels names the labels a loop's 'break' and 'continue' jump to.
@@ -99,6 +101,10 @@ func mangle(t *syntax.RType) string {
 		return fmt.Sprintf("r%d%s", len(cid(t.Name)), cid(t.Name))
 	case syntax.REnum:
 		return fmt.Sprintf("e%d%s", len(cid(t.Name)), cid(t.Name))
+	case syntax.RByte:
+		return "y"
+	case syntax.RFile:
+		return "F"
 	case syntax.RTup:
 		m := "t"
 		for _, e := range t.Elems {
@@ -123,6 +129,9 @@ func (g *gen) ctype(t *syntax.RType) string {
 			return "tl_arr_int"
 		case syntax.RBool:
 			return "tl_arr_bool"
+		case syntax.RByte:
+			g.text = true
+			return "tl_text"
 		}
 		name := "tl_arr_" + mangle(t.Elem)
 		if !g.tuples[name] {
@@ -133,6 +142,9 @@ func (g *gen) ctype(t *syntax.RType) string {
 	case syntax.RChan:
 		g.threads = true
 		return "tlrt_chan *"
+	case syntax.RFile:
+		g.text = true
+		return "tl_file *"
 	case syntax.RRec:
 		return "tl_rec_" + cid(t.Name)
 	case syntax.REnum:
@@ -166,6 +178,12 @@ func (g *gen) surfRT(t syntax.TypeExpr) *syntax.RType {
 	case *syntax.TArr:
 		return &syntax.RType{Kind: syntax.RArr, Elem: g.surfRT(t.Elem)}
 	case *syntax.TNamed:
+		switch t.Name {
+		case "text":
+			return &syntax.RType{Kind: syntax.RArr, Elem: &syntax.RType{Kind: syntax.RByte}}
+		case "file":
+			return &syntax.RType{Kind: syntax.RFile}
+		}
 		if (t.Name == "sender" || t.Name == "receiver") && len(t.TypeArgs) == 1 {
 			return &syntax.RType{Kind: syntax.RChan, Name: t.Name[:4], Elem: g.surfRT(t.TypeArgs[0])}
 		}
@@ -254,6 +272,7 @@ func Generate(prog *syntax.Program) string {
 	for _, ed := range prog.Enums {
 		byName[ed.Name] = ed
 	}
+	g.edecls = byName
 	for _, td := range prog.Types {
 		g.recs[td.Name] = td
 	}
@@ -366,13 +385,13 @@ func Generate(prog *syntax.Program) string {
 	if !g.threads {
 		// main runs tl_main on a large stack (stack.go).
 		g.b.WriteString(mainPlain)
-		return prelude + stackC + ioPlain + "\n" + g.types.String() + "\n" + g.b.String()
+		return prelude + stackC + ioPlain + g.textSupport() + "\n" + g.types.String() + "\n" + g.b.String()
 	}
 	// With green threads, main is the first task (on a stack as large
 	// as main's), and the program ends when every task has.
 	g.b.WriteString("\nstatic void tlrt_main_task(void *p) { (void)p; tl_main(); }\nint main(void) { tlrt_run(tlrt_main_task); return 0; }\n")
 	body := g.b.String()
-	return prelude + stackC + runtimeC + "\n" + g.types.String() + "\n" + body[:protos] + g.spawns.String() + body[protos:]
+	return prelude + stackC + runtimeC + g.textSupport() + "\n" + g.types.String() + "\n" + body[:protos] + g.spawns.String() + body[protos:]
 }
 
 // dropOf is the C statement that frees a value x of type t with
@@ -382,6 +401,12 @@ func (g *gen) dropOf(t syntax.TypeExpr, x string) string {
 	case *syntax.TArr:
 		return fmt.Sprintf(" free(%s.data);", x) // elements are scalars
 	case *syntax.TNamed:
+		switch t.Name {
+		case "text":
+			return fmt.Sprintf(" free(%s.data);", x)
+		case "file":
+			return fmt.Sprintf(" tl_close_file(%s);", x)
+		}
 		if g.boxed[t.Name] {
 			return fmt.Sprintf(" tl_drop_%s(%s);", cid(t.Name), x)
 		}
@@ -807,6 +832,9 @@ func (g *gen) call(e *syntax.CallE) string {
 	for i, a := range e.Args {
 		args[i] = g.expr(a)
 	}
+	if textBuiltins[e.Name] {
+		return g.textCall(e, args) // text.go
+	}
 	switch e.Name {
 	case "channel":
 		g.threads = true
@@ -874,6 +902,8 @@ func (g *gen) call(e *syntax.CallE) string {
 			p += "bool"
 		case syntax.RStr:
 			p += "str"
+		case syntax.RArr:
+			p += "text"
 		default:
 			p += "int"
 		}

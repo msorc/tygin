@@ -1,0 +1,234 @@
+# Texts and files
+
+A `str` is a literal: copied freely, never freed, and it cannot grow.
+Programs that read lines, build output or name files need strings they
+own. That is `text(n)`: an owned, immutable byte string of length `n`.
+Files are `file` handles, and operations that can fail give back enums
+the program must match on.
+
+## `text(n)`
+
+`text(n)` works like an array of `n` bytes ([Arrays](arrays.md)):
+
+- it is **linear**: every text must be freed with `free(t)`, returned,
+  stored or passed on exactly once (`text 't' is never freed`);
+- a parameter `t: &text(n)` **borrows** it, `t: text(n)` takes it, and a
+  plain `text` (no length) means "a text of some length";
+- `len(t)` is `n`, so lengths are indices that flow through types
+  (`concat` of a `text(n)` and a `text(m)` is a `text(n + m)`);
+- byte reads are **proved in bounds**: `byte_at(t, i)` (or `t[i]`) needs
+  `0 <= i < n`, and gives an int the checker knows is in `0..255`;
+- a `var` can hold a text, records and enum payloads can hold texts
+  (`type person(n) { name: text(n), age: int }`), and texts can be sent
+  over channels (`channel[T = text](4)`), which moves them.
+
+Texts are immutable: `t[i] = v` is an error. A new text comes from one
+of these:
+
+| Built-in | Result | Notes |
+|---|---|---|
+| `text_of(s)` | `text(k)` | a copy of the str `s`; for a literal, `k` and every byte are known statically |
+| `concat(a, b)` | `text(n + m)` | borrows both |
+| `append_text(a, b)` | `text(n + m)` | uses up `a` and grows its buffer in place; borrows `b` |
+| `append_byte(a, b)` | `text(n + 1)` | uses up `a`; `b` must be proved in `0..255`; the new byte is known |
+| `slice(t, i, j)` | `text(j - i)` | a copy of bytes `i..j-1`; needs `0 <= i <= j <= n` |
+| `int_to_text(x)` | `text(k)` | decimal digits, `1 <= k <= 20` |
+| `read_line()`, `read_line_from(f)` | `line` | see below |
+
+and these read texts without using them up:
+
+| Built-in | Result |
+|---|---|
+| `len(t)` | `n` |
+| `byte_at(t, i)`, `t[i]` | the byte, in `0..255` |
+| `text_eq(a, b)` | `bool`: same bytes (true only if `n == m`) |
+| `text_cmp(a, b)` | `-1`, `0` or `1`: byte-wise order, a prefix first |
+| `parse_int(t)` | `maybe_int`: `IsInt(value)` for an optional sign and decimal digits in int64 range, else `NotInt` |
+| `print(t)`, `println(t)` | prints the bytes |
+
+`append_byte` and `append_text` make building a text in a loop cheap:
+the old text is used up, so its buffer can be reused, and the loop
+invariant can track the length.
+
+```tygin
+// The bytes of t in reverse order.
+fn reverse(t: &text(n)) -> text(n) {
+  var r = text_of("");
+  var i = n;
+  while i > 0 invariant 0 <= i && i <= n && len(r) == n - i decreases i {
+    i = i - 1;
+    r = append_byte(r, byte_at(t, i));
+  }
+  r
+}
+
+fn main() {
+  let hello = text_of("hello");
+  assert hello[1] == 101;  // the bytes of a literal are known
+  let r = reverse(hello);
+  let both = concat(hello, r);
+  println(both);
+  let mid = slice(both, 3, 7);  // proved: 0 <= 3 <= 7 <= 10
+  println(mid);
+  match parse_int(mid) {
+    IsInt(v) => println(v),
+    NotInt => println("not a number"),
+  }
+  free(mid);
+  free(both);
+  free(r);
+  free(hello);
+}
+```
+
+In `requires`, `ensures` and invariants, `len(t)` and `t[i]` work as for
+int arrays, and `n` names the length of a `t: &text(n)`. The checker
+knows the contents of `text_of` literals and of `append_byte` results;
+`concat`, `slice` and the others give texts whose length is known but
+whose bytes are not.
+
+## Lines: `read_line`
+
+`read_line()` reads the next line of stdin. Its result is the built-in
+enum
+
+```
+enum line { Eof, Line(t: text) }
+```
+
+so a program must handle the end of the input, and a line it gets is an
+owned text without the `'\n'`. The last line counts even if the input
+does not end with a newline. Lines are split at `'\n'` only (a `'\r'`
+stays in the text).
+
+```tygin
+fn main() {
+  var count = 0;
+  var bytes = 0;
+  var going = true;
+  while going {
+    match read_line() {
+      Eof => {
+        going = false;
+      }
+      Line(t) => {
+        count = count + 1;
+        bytes = bytes + len(t);
+        free(t);
+      }
+    }
+  }
+  print(count);
+  print(" lines, ");
+  print(bytes);
+  println(" bytes");
+}
+```
+
+`read_line` shares stdin with `read_int` and `read_byte`, so they can be
+mixed. In a program with tasks a task waiting for a line parks on the
+runtime's poller instead of holding up its worker, and a line is taken
+from the input buffer whole once its newline has arrived, so tasks that
+read lines at the same time each get whole lines (only a line longer
+than the 4 KiB buffer is taken in parts).
+
+## Files
+
+A `file` is an open file descriptor. It is linear: it must be closed
+with `close_file(f)` exactly once (`file 'f' is never closed`), and
+reading or writing borrows it. Opening can fail, so it gives back an
+enum:
+
+```
+enum opened { OpenFailed(code: int), Opened(f: file) }
+```
+
+`code` is the `errno` of the failed `open` (2 for a missing file). A
+`match` must cover `OpenFailed`, or use `_`, so a failed open is always
+handled, and the file exists only inside the `Opened` arm.
+
+| Built-in | Result | Notes |
+|---|---|---|
+| `open_read(path)` | `opened` | `path` is a str or a (borrowed) text |
+| `open_write(path)` | `opened` | creates the file or truncates it (mode 0666 before the umask) |
+| `read_line_from(f)` | `line` | like `read_line`, buffered per file |
+| `write_text(f, x)` | `bool` | writes the str or text `x`; `false` if the write failed |
+| `close_file(f)` | `bool` | uses up `f`; `false` if `close` reported an error |
+| `remove_file(path)` | `bool` | deletes a file |
+| `process_id()` | `int` | the process id (`>= 1`), for names of temporary files |
+
+Errors are values, never runtime checks: a failed open is `OpenFailed`,
+a failed read ends the lines (`Eof`), and a failed write or close
+returns `false`.
+
+```tygin
+fn main() {
+  let base = text_of("/tmp/tygin_doc_");
+  let id = int_to_text(process_id());
+  let path = concat(base, id);
+  match open_write(path) {
+    OpenFailed(code) => println(code),
+    Opened(f) => {
+      write_text(f, "first\nsecond\n");
+      close_file(f);
+    }
+  }
+  match open_read(path) {
+    OpenFailed(code) => println(code),
+    Opened(f) => {
+      var going = true;
+      while going {
+        match read_line_from(f) {
+          Eof => {
+            going = false;
+          }
+          Line(t) => {
+            println(t);
+            free(t);
+          }
+        }
+      }
+      close_file(f);
+    }
+  }
+  remove_file(path);
+  free(path);
+  free(id);
+  free(base);
+}
+```
+
+A record or payload may hold a file; freeing the record closes it.
+
+In a program with tasks, files are opened with `O_NONBLOCK`, so a read
+from a pipe or FIFO that has no data yet, or a write into a full one,
+parks the task on the poller and its worker runs other tasks. Regular
+files are always "ready" to the kernel: their reads and writes may
+block the worker for the duration of the disk access. Writes are not
+buffered: each `write_text` is one or more `write(2)` calls.
+
+## Built-in enums
+
+`line`, `opened` and `maybe_int` (and their variants `Eof`, `Line`,
+`OpenFailed`, `Opened`, `NotInt`, `IsInt`) are declared only in programs
+that use them: a call to a built-in that returns one, or a use of one of
+these names. A program that does not may use the names for its own
+types. A program that declares its own `line` and also calls
+`read_line` gets an error asking to rename the type.
+
+See [`examples/text.tygin`](../../examples/text.tygin),
+[`examples/files.tygin`](../../examples/files.tygin),
+[`examples/files_task.tygin`](../../examples/files_task.tygin) and
+[`tests/stdin/lines.tygin`](../../tests/stdin/lines.tygin).
+
+## Limits
+
+- Texts are byte strings: there is no UTF-8 decoding, and `len` counts
+  bytes.
+- The contents of a `concat`, `slice`, `int_to_text` or read line are
+  not tracked, only their lengths; equality and order are runtime
+  functions (`text_eq`, `text_cmp`), not static facts.
+- Arrays cannot hold texts (`arr(text, n)`), and type parameters cannot
+  stand for texts.
+- Files are opened by path only; there is no seek, no directory listing
+  and no binary read. A read error looks like the end of the file.

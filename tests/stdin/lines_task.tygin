@@ -1,0 +1,38 @@
+// read_line from a task (the runtime's stdin buffer and poller), with
+// the lines sent to main as owned texts over a channel.
+fn reader(out: sender[text]) {
+  var going = true;
+  while going {
+    match read_line() {
+      Eof => {
+        going = false;
+      }
+      Line(t) => send(out, t),
+    }
+  }
+  close(out);
+}
+
+fn main() {
+  let (tx, rx) = channel[T = text](2);
+  spawn reader(tx);
+  var n = 0;
+  var going = true;
+  while going {
+    select {
+      t = recv(rx) => {
+        n = n + 1;
+        print(n);
+        print(": ");
+        print(len(t));
+        print(" ");
+        println(t);
+        free(t);
+      }
+      closed(rx) => {
+        going = false;
+      }
+    }
+  }
+  close(rx);
+}

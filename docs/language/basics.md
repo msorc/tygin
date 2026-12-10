@@ -7,7 +7,7 @@
 | `int` | 64-bit integers: `42`, `-7`, `1_000_000` | Statically treated as mathematical integers; `--check-overflow` proves int64 safety ([Overflow](overflow.md)) |
 | `nat` | an `int` known to be `>= 0` | A parameter or field typed `nat` must be proved non-negative |
 | `bool` | `true`, `false` | |
-| `str` | `"text"`, with escapes `\n \t \" \\` | Immutable; can be printed and stored |
+| `str` | `"text"`, with escapes `\n \t \" \\` | An immutable literal; can be printed and stored. For strings a program builds or reads, see `text(n)` ([Texts and files](text-and-files.md)) |
 | `unit` | `()` | What a function returns when it has no result |
 
 Every `int` and `bool` also carries a static *index* (see
@@ -60,9 +60,12 @@ fn f(x: int) -> int {
 
 | Built-in | Meaning |
 |---|---|
-| `print(x)`, `println(x)`, `println()` | Print an int, bool, str or simple enum. In a program with tasks, a task writing into a full pipe does not hold up a worker ([Concurrency](concurrency.md#input-and-output)) |
+| `print(x)`, `println(x)`, `println()` | Print an int, bool, str, text (borrowed) or simple enum. In a program with tasks, a task writing into a full pipe does not hold up a worker ([Concurrency](concurrency.md#input-and-output)) |
 | `read_int()` | Read an integer from stdin (any value: nothing is known about it). In a program with tasks, a task waiting for input does not hold up a worker ([Concurrency](concurrency.md#input-and-output)) |
 | `read_byte()` | Read one byte of stdin: `0..255`, or `-1` at the end of the input (the checker knows this range) |
+| `read_line()` | Read a line of stdin: `Line(t)` with an owned `text`, or `Eof` ([Texts and files](text-and-files.md)) |
+| `text_of(s)`, `concat`, `append_text`, `append_byte`, `slice`, `byte_at`, `text_eq`, `text_cmp`, `int_to_text`, `parse_int` | Owned texts with proved bounds ([Texts and files](text-and-files.md)) |
+| `open_read(path)`, `open_write(path)`, `read_line_from(f)`, `write_text(f, x)`, `close_file(f)`, `remove_file(path)`, `process_id()` | Files: linear handles, a failed open is `OpenFailed(code)` ([Texts and files](text-and-files.md)) |
 | `sleep_ms(ms)` | Wait `ms >= 0` milliseconds (proved); in a task, other tasks run meanwhile |
 | `arr_new(n, v)` | A new array of `n` copies of `v` ([Arrays](arrays.md)) |
 | `len(a)` | The length of an array |

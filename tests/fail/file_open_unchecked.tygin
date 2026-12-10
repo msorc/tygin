@@ -1,0 +1,9 @@
+// expect: this 'match' does not cover 'OpenFailed'
+// A failed open must be handled: there is no file to read from then.
+fn main() {
+  match open_read("/etc/hostname") {
+    Opened(f) => {
+      close_file(f);
+    }
+  }
+}

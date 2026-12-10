@@ -1,0 +1,59 @@
+// Files in a program with tasks: a task writes a file and sends its
+// path back over a channel of texts; main reads the file and deletes it.
+fn writer(path: text, lines: int, done: sender[text]) {
+  match open_write(path) {
+    OpenFailed(code) => {
+      print("cannot create the file, errno ");
+      println(code);
+    }
+    Opened(f) => {
+      var i = 0;
+      while i < lines decreases lines - i {
+        let t = int_to_text(i);
+        write_text(f, t);
+        write_text(f, " squared is ");
+        let sq = int_to_text(i * i);
+        write_text(f, sq);
+        write_text(f, "\n");
+        free(sq);
+        free(t);
+        i = i + 1;
+      }
+      close_file(f);
+    }
+  }
+  send(done, path);
+  close(done);
+}
+
+fn main() {
+  let base = text_of("/tmp/tygin_files_task_");
+  let id = int_to_text(process_id());
+  let path = concat(base, id);
+  free(base);
+  free(id);
+  let (tx, rx) = channel[T = text](1);
+  spawn writer(path, 5, tx);
+  let p = recv(rx);
+  close(rx);
+  match open_read(p) {
+    OpenFailed(code) => println(code),
+    Opened(f) => {
+      var going = true;
+      while going {
+        match read_line_from(f) {
+          Eof => {
+            going = false;
+          }
+          Line(t) => {
+            println(t);
+            free(t);
+          }
+        }
+      }
+      close_file(f);
+    }
+  }
+  remove_file(p);
+  free(p);
+}

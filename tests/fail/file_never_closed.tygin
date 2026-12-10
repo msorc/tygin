@@ -1,0 +1,9 @@
+// expect: file 'f' is never closed
+fn main() {
+  match open_write("/tmp/tygin_never_closed") {
+    OpenFailed(code) => println(code),
+    Opened(f) => {
+      write_text(f, "hello\n");
+    }
+  }
+}

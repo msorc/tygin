@@ -17,6 +17,8 @@ const (
 	RTup
 	REnum
 	RChan // a channel endpoint: Elem is the element, Name "send" or "recv"
+	RByte // an element of a text: a text is an RArr of RByte
+	RFile // an open file handle
 )
 
 type RType struct {

@@ -1,0 +1,53 @@
+// read_line on stdin: prints each line reversed, then how many lines
+// and words were read.
+fn reverse(t: &text(n)) -> text(n) {
+  var r = text_of("");
+  var i = n;
+  while i > 0 invariant 0 <= i && i <= n && len(r) == n - i decreases i {
+    i = i - 1;
+    r = append_byte(r, byte_at(t, i));
+  }
+  r
+}
+
+fn is_space(b: int) -> bool = b == 32 || b == 9 || b == 13
+
+fn count_words(t: &text(n)) -> int {
+  var words = 0;
+  var inside = false;
+  var i = 0;
+  while i < n invariant 0 <= i && i <= n decreases n - i {
+    let space = is_space(byte_at(t, i));
+    if !space && !inside {
+      words = words + 1;
+    }
+    inside = !space;
+    i = i + 1;
+  }
+  words
+}
+
+fn main() {
+  var lines = 0;
+  var words = 0;
+  var going = true;
+  while going {
+    match read_line() {
+      Eof => {
+        going = false;
+      }
+      Line(t) => {
+        let r = reverse(t);
+        println(r);
+        free(r);
+        lines = lines + 1;
+        words = words + count_words(t);
+        free(t);
+      }
+    }
+  }
+  print(lines);
+  print(" lines, ");
+  print(words);
+  println(" words");
+}

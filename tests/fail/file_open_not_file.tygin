@@ -1,0 +1,9 @@
+// expect: 'read_line_from' expects a file, found opened
+// The result of open_read is not a file until a 'match' finds Opened.
+fn main() {
+  let o = open_read("/etc/hostname");
+  match read_line_from(o) {
+    Eof => {}
+    Line(t) => free(t),
+  }
+}

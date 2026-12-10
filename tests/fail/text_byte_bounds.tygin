@@ -1,0 +1,8 @@
+// expect: byte index may be out of bounds
+fn last(t: &text(n)) -> int = byte_at(t, n - 1)  // n may be 0
+
+fn main() {
+  let t = text_of("abc");
+  println(last(t));
+  free(t);
+}

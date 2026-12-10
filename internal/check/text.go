@@ -1,0 +1,516 @@
+package check
+
+// Owned texts and files.
+//
+// A text(n) is an owned, immutable byte string of length n. It is an
+// array of bytes (TyArr with Elem RByte), so it is linear, borrowed with
+// '&text(n)', held in 'var's, records and payloads, and sent over
+// channels exactly like an array; its contents are tracked as an int
+// array whose elements are in 0..255. A str stays what it was: a
+// copyable literal.
+//
+// A file is a linear handle (TyFile) that must be closed. Operations
+// that can fail return enums the program has to match on: open_read and
+// open_write give 'opened', read_line and read_line_from give 'line',
+// parse_int gives 'maybe_int'. These enums are declared in Tygin source
+// (textPrelude) and added to a program that uses them.
+
+import (
+	"fmt"
+	"sort"
+
+	"github.com/misha/tygin/internal/diag"
+	"github.com/misha/tygin/internal/static"
+	"github.com/misha/tygin/internal/syntax"
+)
+
+// textElem is the element of a text.
+var textElem = Elem{Kind: syntax.RByte}
+
+// TyFile is an open file: linear, borrowed by reads and writes, used up
+// by close_file.
+type TyFile struct{}
+
+func (TyFile) isTy() {}
+
+func isText(t Ty) bool {
+	a, ok := t.(TyArr)
+	return ok && a.Elem.Kind == syntax.RByte
+}
+
+// isTextType tells whether t is the type 'text' (without a length), as
+// a message type: sender[text].
+func isTextType(t syntax.TypeExpr) bool {
+	n, ok := t.(*syntax.TNamed)
+	return ok && n.Name == "text" && len(n.Args) == 0 && len(n.TypeArgs) == 0
+}
+
+// textTypeArg tells whether a type argument is 'text': channel[T = text].
+func textTypeArg(sa syntax.StaticArg) bool {
+	if sa.Ty != nil {
+		return isTextType(sa.Ty)
+	}
+	v, ok := sa.Val.(*syntax.VarE)
+	return ok && v.Name == "text"
+}
+
+var textBuiltins = map[string]bool{
+	"text_of": true, "concat": true, "append_text": true, "append_byte": true, "slice": true,
+	"byte_at": true, "text_eq": true, "text_cmp": true, "int_to_text": true, "parse_int": true,
+	"read_line": true, "open_read": true, "open_write": true, "read_line_from": true,
+	"write_text": true, "close_file": true, "remove_file": true, "process_id": true,
+}
+
+func init() {
+	for n := range textBuiltins {
+		builtins[n] = true
+	}
+}
+
+// textType elaborates 'text(n)', 'text' (some length) and 'file'.
+func (c *checker) textType(t *syntax.TNamed, look lookupFn, implicit implicitFn, bare bareFn) Ty {
+	if len(t.TypeArgs) > 0 {
+		errf(t.Pos, "'%s' takes no type arguments", t.Name)
+	}
+	if t.Name == "file" {
+		if len(t.Args) > 0 {
+			errf(t.Pos, "'file' has no indices")
+		}
+		return TyFile{}
+	}
+	var n static.Term
+	switch {
+	case len(t.Args) > 1:
+		errf(t.Pos, "'text' takes one index, its length: text(n)")
+	case len(t.Args) == 1:
+		n = convAt(t.Args[0], look, implicit, static.SInt)
+	case bare != nil:
+		n = bare("len", static.SInt)
+	default:
+		errf(t.Pos, "write the length of this text: text(n)")
+	}
+	var data static.Term
+	if bare != nil {
+		data = bare("text", static.SArrInt)
+	}
+	return TyArr{textElem, n, data}
+}
+
+// textSym is what a text or file parameter or result names in
+// 'requires' and 'ensures': len(t) and t[i] work as for arrays.
+func textSym(t Ty) sym {
+	if a, ok := t.(TyArr); ok {
+		return sym{arrLen: a.Len, arrData: a.Data}
+	}
+	return sym{other: "a file"}
+}
+
+// textLeak explains a text or file that is never used up (nil for
+// other types).
+func textLeak(b *binding) *diag.Error {
+	if isText(b.ty) {
+		return diag.Errorf(b.pos, "text '%s' is never freed", b.name).
+			Note("texts are linear: call free(%s), return it, or pass it on before it goes out of scope", b.name)
+	}
+	if _, ok := b.ty.(TyFile); ok {
+		return diag.Errorf(b.pos, "file '%s' is never closed", b.name).
+			Note("files are linear: call close_file(%s), return it, or pass it on before it goes out of scope", b.name)
+	}
+	return nil
+}
+
+// textByte is the type of byte i of a: its contents at i, in 0..255.
+func (fs *fstate) textByte(a TyArr, i static.Term) Ty {
+	var v static.Term
+	if a.Data != nil {
+		v = static.Select(a.Data, i)
+	} else {
+		v = fs.fresh("byte", static.SInt)
+	}
+	fs.assume(static.Bin(">=", v, static.Int(0)))
+	fs.assume(static.Bin("<=", v, static.Int(255)))
+	return TyInt{v}
+}
+
+// newText is a new owned text of length n (fresh if nil) with the given
+// contents (fresh if nil).
+func (fs *fstate) newText(n, data static.Term) TyArr {
+	if n == nil {
+		v := fs.fresh("len", static.SInt)
+		fs.assume(static.Bin(">=", v, static.Int(0)))
+		n = v
+	}
+	if data == nil {
+		data = fs.fresh("text", static.SArrInt)
+	}
+	return TyArr{textElem, n, data}
+}
+
+// maxLiteralFacts bounds the bytes of a literal that text_of states as
+// contents; longer literals give their length only.
+const maxLiteralFacts = 256
+
+// printArg infers the argument of print or of a call that takes a str
+// or a text: a text variable or field is borrowed, not moved.
+func (fs *fstate) printArg(e syntax.Expr) Ty {
+	switch x := e.(type) {
+	case *syntax.VarE:
+		if b := fs.lookupBinding(x.Name); b != nil && isText(b.ty) {
+			return fs.borrowAny(x)
+		}
+	case *syntax.FieldE:
+		if t := fs.fieldPlace(x); !isLinear(t) || isText(t) {
+			return t
+		}
+	}
+	t := fs.infer(e)
+	if isText(t) {
+		errf(e.Info().Pos, "this temporary text would be leaked; bind it with 'let' first")
+	}
+	return t
+}
+
+// textRef borrows a text argument of fn.
+func (fs *fstate) textRef(e syntax.Expr, fn string) TyArr {
+	notText := func(what string) {
+		throw(diag.Errorf(e.Info().Pos, "'%s' expects a text, found %s", fn, what).
+			Note("make a text from a str with text_of(...)"))
+	}
+	switch x := e.(type) {
+	case *syntax.StrE:
+		notText("a str literal")
+	case *syntax.VarE:
+		if b := fs.lookupBinding(x.Name); b != nil {
+			if _, isStr := b.ty.(TyStr); isStr {
+				notText("the str '" + x.Name + "'")
+			}
+		}
+	}
+	t := fs.borrowAny(e)
+	if hasErr(t) {
+		return fs.newText(nil, nil)
+	}
+	a, ok := t.(TyArr)
+	if !ok || !isText(a) {
+		errf(e.Info().Pos, "'%s' expects a text, found %s", fn, shape(t))
+	}
+	return a
+}
+
+// ownedText checks a text argument that fn uses up.
+func (fs *fstate) ownedText(e syntax.Expr, fn string) TyArr {
+	t := fs.infer(e)
+	if hasErr(t) {
+		return fs.newText(nil, nil)
+	}
+	a, ok := t.(TyArr)
+	if !ok || !isText(a) {
+		errf(e.Info().Pos, "'%s' expects a text, found %s", fn, shape(t))
+	}
+	return a
+}
+
+// strOrText checks an argument that may be a str or a (borrowed) text.
+func (fs *fstate) strOrText(e syntax.Expr, fn string) {
+	t := fs.printArg(e)
+	if _, ok := t.(TyStr); ok || isText(t) || hasErr(t) {
+		return
+	}
+	errf(e.Info().Pos, "'%s' expects a str or a text, found %s", fn, shape(t))
+}
+
+// fileRef borrows a file argument of fn.
+func (fs *fstate) fileRef(e syntax.Expr, fn string) {
+	t := fs.borrowAny(e)
+	if _, ok := t.(TyFile); !ok && !hasErr(t) {
+		errf(e.Info().Pos, "'%s' expects a file, found %s", fn, shape(t))
+	}
+}
+
+func (fs *fstate) intArg(e syntax.Expr) static.Term {
+	return fs.wantInt(e, fs.infer(e))
+}
+
+// someValue is a value of the built-in enum name with unknown variant.
+func (fs *fstate) someValue(name string) Ty {
+	if fs.c.enums.at(name) == nil {
+		errf(diag.Pos{}, "internal error: built-in enum '%s' is missing", name)
+	}
+	return fs.elemValue(Elem{Kind: syntax.REnum, Name: name}, name)
+}
+
+func (fs *fstate) freshBool(display string) static.Term { return fs.fresh(display, static.SBool) }
+
+func (fs *fstate) textBuiltin(e *syntax.CallE) Ty {
+	fs.noGhost(e)
+	switch e.Name {
+	case "text_of":
+		// text_of("abc") is a text(3) whose bytes are known.
+		fs.arity(e, 1)
+		if s, ok := e.Args[0].(*syntax.StrE); ok {
+			fs.infer(s)
+			var data static.Term
+			if len(s.Val) <= maxLiteralFacts {
+				data = static.Const(static.Int(0))
+				for i := 0; i < len(s.Val); i++ {
+					data = static.Store(data, static.Int(int64(i)), static.Int(int64(s.Val[i])))
+				}
+			}
+			return fs.newText(static.Int(int64(len(s.Val))), data)
+		}
+		if t := fs.infer(e.Args[0]); !hasErr(t) {
+			if _, ok := t.(TyStr); !ok {
+				errf(e.Args[0].Info().Pos, "'text_of' expects a str, found %s", shape(t))
+			}
+		}
+		return fs.newText(nil, nil)
+	case "concat":
+		fs.arity(e, 2)
+		a := fs.textRef(e.Args[0], e.Name)
+		b := fs.textRef(e.Args[1], e.Name)
+		return fs.newText(static.Bin("+", a.Len, b.Len), nil)
+	case "append_text":
+		// Uses up the first text (its buffer grows in place) and borrows
+		// the second: s = append_text(s, piece).
+		fs.arity(e, 2)
+		a := fs.ownedText(e.Args[0], e.Name)
+		b := fs.textRef(e.Args[1], e.Name)
+		return fs.newText(static.Bin("+", a.Len, b.Len), nil)
+	case "append_byte":
+		fs.arity(e, 2)
+		a := fs.ownedText(e.Args[0], e.Name)
+		v := fs.intArg(e.Args[1])
+		fs.prove(static.And(static.Bin(">=", v, static.Int(0)), static.Bin("<=", v, static.Int(255))),
+			e.Args[1].Info().Pos, "a byte must be in 0..255", fmt.Sprintf("the value is %s", v))
+		var data static.Term
+		if a.Data != nil {
+			data = static.Store(a.Data, a.Len, v)
+		}
+		return fs.newText(static.Bin("+", a.Len, static.Int(1)), data)
+	case "slice":
+		// slice(t, i, j) copies bytes i..j-1.
+		fs.arity(e, 3)
+		a := fs.textRef(e.Args[0], e.Name)
+		i := fs.intArg(e.Args[1])
+		j := fs.intArg(e.Args[2])
+		fs.prove(static.And(static.Bin("<=", static.Int(0), i), static.Bin("<=", i, j), static.Bin("<=", j, a.Len)),
+			e.Pos, "slice bounds may be out of range",
+			fmt.Sprintf("slice(t, i, j) needs 0 <= i <= j <= len(t); '%s' has length %s", exprName(e.Args[0]), a.Len))
+		return fs.newText(static.Bin("-", j, i), nil)
+	case "byte_at":
+		fs.arity(e, 2)
+		a := fs.textRef(e.Args[0], e.Name)
+		i := fs.intArg(e.Args[1])
+		fs.prove(static.And(static.Bin("<=", static.Int(0), i), static.Bin("<", i, a.Len)),
+			e.Args[1].Info().Pos, "byte index may be out of bounds",
+			fmt.Sprintf("'%s' has length %s", exprName(e.Args[0]), a.Len))
+		return fs.textByte(a, i)
+	case "text_eq":
+		fs.arity(e, 2)
+		a := fs.textRef(e.Args[0], e.Name)
+		b := fs.textRef(e.Args[1], e.Name)
+		r := fs.freshBool("text_eq(...)")
+		fs.assume(static.Implies(r, static.Eq(a.Len, b.Len)))
+		return TyBool{r}
+	case "text_cmp":
+		// -1, 0 or 1: byte-wise order, a shorter prefix first.
+		fs.arity(e, 2)
+		a := fs.textRef(e.Args[0], e.Name)
+		b := fs.textRef(e.Args[1], e.Name)
+		r := fs.fresh("text_cmp(...)", static.SInt)
+		fs.assume(static.And(static.Bin(">=", r, static.Int(-1)), static.Bin("<=", r, static.Int(1))))
+		fs.assume(static.Implies(static.Eq(r, static.Int(0)), static.Eq(a.Len, b.Len)))
+		return TyInt{r}
+	case "int_to_text":
+		fs.arity(e, 1)
+		fs.intArg(e.Args[0])
+		t := fs.newText(nil, nil)
+		fs.assume(static.And(static.Bin(">=", t.Len, static.Int(1)), static.Bin("<=", t.Len, static.Int(20))))
+		return t
+	case "parse_int":
+		fs.arity(e, 1)
+		fs.textRef(e.Args[0], e.Name)
+		return fs.someValue("maybe_int")
+	case "read_line":
+		fs.arity(e, 0)
+		return fs.someValue("line")
+	case "read_line_from":
+		fs.arity(e, 1)
+		fs.fileRef(e.Args[0], e.Name)
+		return fs.someValue("line")
+	case "open_read", "open_write":
+		fs.arity(e, 1)
+		fs.strOrText(e.Args[0], e.Name)
+		return fs.someValue("opened")
+	case "write_text":
+		fs.arity(e, 2)
+		fs.fileRef(e.Args[0], e.Name)
+		fs.strOrText(e.Args[1], e.Name)
+		return TyBool{fs.freshBool("write_text(...)")}
+	case "close_file":
+		fs.arity(e, 1)
+		if t := fs.infer(e.Args[0]); !hasErr(t) {
+			if _, ok := t.(TyFile); !ok {
+				errf(e.Args[0].Info().Pos, "'close_file' expects a file, found %s", shape(t))
+			}
+		}
+		return TyBool{fs.freshBool("close_file(...)")}
+	case "remove_file":
+		fs.arity(e, 1)
+		fs.strOrText(e.Args[0], e.Name)
+		return TyBool{fs.freshBool("remove_file(...)")}
+	case "process_id":
+		fs.arity(e, 0)
+		v := fs.fresh("pid", static.SInt)
+		fs.assume(static.Bin(">=", v, static.Int(1)))
+		return TyInt{v}
+	}
+	errf(e.Pos, "unknown built-in %s", e.Name)
+	return nil
+}
+
+// ---- built-in result enums ----
+
+// PreludeFile is the file name of the built-in declarations.
+const PreludeFile = "<builtin>"
+
+// textPrelude declares the enums the I/O built-ins return. Each is
+// added to a program that uses it (see addTextPrelude), so programs that
+// do not are free to use these names.
+var textPrelude = map[string]string{
+	"line":      "enum line { Eof, Line(t: text) }",
+	"opened":    "enum opened { OpenFailed(code: int), Opened(f: file) }",
+	"maybe_int": "enum maybe_int { NotInt, IsInt(value: int) }",
+}
+
+// preludeUsers maps each built-in to the enum it returns.
+var preludeUsers = map[string]string{
+	"read_line": "line", "read_line_from": "line",
+	"open_read": "opened", "open_write": "opened",
+	"parse_int": "maybe_int",
+}
+
+var preludeVariants = map[string]string{
+	"Eof": "line", "Line": "line",
+	"OpenFailed": "opened", "Opened": "opened",
+	"NotInt": "maybe_int", "IsInt": "maybe_int",
+}
+
+// addTextPrelude adds the built-in enums that prog uses: those returned
+// by the built-ins it calls, and those whose type or variant names it
+// mentions without declaring them itself.
+func addTextPrelude(prog *syntax.Program) *diag.Error {
+	userType := map[string]diag.Pos{}
+	userVariant := map[string]diag.Pos{}
+	have := map[string]bool{}
+	for _, ed := range prog.Enums {
+		if ed.Pos.File == PreludeFile {
+			have[ed.Name] = true
+			continue
+		}
+		userType[ed.Name] = ed.Pos
+		for _, v := range ed.Variants {
+			userVariant[v.Name] = v.Pos
+		}
+	}
+	for _, td := range prog.Types {
+		userType[td.Name] = td.Pos
+	}
+	need := map[string]diag.Pos{} // enum -> where a built-in needs it
+	mention := func(name string) {
+		if _, user := userType[name]; textPrelude[name] != "" && !user {
+			need[name] = diag.Pos{}
+		}
+	}
+	types := func(t syntax.TypeExpr) {
+		if t == nil {
+			return
+		}
+		syntax.MapTypes(t, func(x syntax.TypeExpr) syntax.TypeExpr {
+			if n, ok := x.(*syntax.TNamed); ok {
+				mention(n.Name)
+			}
+			return x
+		})
+	}
+	for _, d := range prog.Decls {
+		for _, p := range d.Params {
+			types(p.Ty)
+		}
+		if d.Ret != nil {
+			for _, t := range d.Ret.Tys {
+				types(t)
+			}
+		}
+		walkExpr(d.Body, func(x syntax.Expr) {
+			var name string
+			var pos diag.Pos
+			switch x := x.(type) {
+			case *syntax.CallE:
+				name, pos = x.Name, x.Pos
+			case *syntax.VarE:
+				name, pos = x.Name, x.Pos
+			case *syntax.MatchE:
+				for _, a := range x.Arms {
+					if en := preludeVariants[a.Variant]; en != "" {
+						if _, user := userVariant[a.Variant]; !user {
+							need[en] = diag.Pos{}
+						}
+					}
+				}
+				return
+			default:
+				return
+			}
+			if en := preludeUsers[name]; en != "" {
+				need[en] = pos
+			} else if en := preludeVariants[name]; en != "" {
+				if _, user := userVariant[name]; !user {
+					need[en] = diag.Pos{}
+				}
+			}
+		})
+	}
+	for _, td := range prog.Types {
+		for _, f := range td.Fields {
+			types(f.Ty)
+		}
+	}
+	for _, ed := range prog.Enums {
+		for _, v := range ed.Variants {
+			for _, f := range v.Fields {
+				types(f.Ty)
+			}
+		}
+	}
+	names := make([]string, 0, len(need))
+	for n := range need {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	var add []*syntax.EnumDecl
+	for _, name := range names {
+		if have[name] {
+			continue
+		}
+		at := need[name]
+		if pos, clash := userType[name]; clash {
+			return diag.Errorf(pos, "'%s' is the name of a built-in type, used by the call at line %d", name, at.Line).
+				Note("rename this type")
+		}
+		p, err := syntax.ParseFile(PreludeFile, textPrelude[name])
+		if err != nil {
+			panic("tygin: bad built-in declaration: " + err.Msg)
+		}
+		ed := p.Enums[0]
+		for _, v := range ed.Variants {
+			if pos, clash := userVariant[v.Name]; clash {
+				return diag.Errorf(pos, "'%s' is a variant of the built-in enum '%s', used by the call at line %d", v.Name, name, at.Line).
+					Note("rename this variant")
+			}
+		}
+		add = append(add, ed)
+	}
+	prog.Enums = append(add, prog.Enums...)
+	return nil
+}

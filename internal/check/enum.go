@@ -14,7 +14,7 @@ import (
 
 func (c *checker) checkTypeName(pos diag.Pos, name string) {
 	switch name {
-	case "int", "bool", "nat", "unit", "str", "arr", "sender", "receiver":
+	case "int", "bool", "nat", "unit", "str", "arr", "sender", "receiver", "text", "file":
 		errf(pos, "'%s' is a built-in type", name)
 	}
 	if c.recs.at(name) != nil || c.enums.at(name) != nil {
@@ -132,6 +132,9 @@ func (c *checker) namedType(t *syntax.TNamed, look lookupFn, implicit implicitFn
 	if t.Name == "sender" || t.Name == "receiver" {
 		return c.chanType(t, look, implicit)
 	}
+	if t.Name == "text" || t.Name == "file" {
+		return c.textType(t, look, implicit, bare) // text.go
+	}
 	// The last 'extra' indices are never written: they come from bare.
 	indices := func(kind string, params []*static.Var, pes []*EnumDef, extra int) []static.Term {
 		idx := make([]static.Term, len(params))
@@ -205,6 +208,10 @@ func (c *checker) namedType(t *syntax.TNamed, look lookupFn, implicit implicitFn
 // tyInvariants are the facts every value of type t satisfies.
 func (c *checker) tyInvariants(t Ty) []static.Term {
 	switch t := t.(type) {
+	case TyArr: // text(n), written as a named type
+		if isText(t) {
+			return []static.Term{static.Bin(">=", t.Len, static.Int(0))}
+		}
 	case TyRec:
 		def := c.recs.at(t.Name)
 		m := def.inst(t.Idx)

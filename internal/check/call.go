@@ -28,6 +28,11 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 	switch e.Name {
 	case "channel", "send", "recv", "clone", "close", "sleep_ms":
 		return fs.chanBuiltin(e)
+	}
+	if textBuiltins[e.Name] {
+		return fs.textBuiltin(e) // text.go
+	}
+	switch e.Name {
 	case "len":
 		fs.arity(e, 1)
 		if t, ok := fs.chanLen(e.Args[0]); ok {
@@ -75,9 +80,13 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 			return TyUnit{}
 		}
 		fs.arity(e, 1)
-		t := fs.infer(e.Args[0])
+		t := fs.printArg(e.Args[0]) // text.go: a text is borrowed
 		switch t := t.(type) {
 		case TyInt, TyBool, TyStr:
+		case TyArr:
+			if t.Elem.Kind != syntax.RByte {
+				errf(e.Args[0].Info().Pos, "%s prints int, bool, str or text, not %s", e.Name, shape(t))
+			}
 		case TyEnum:
 			if !fs.c.enums.at(t.Name).Simple {
 				errf(e.Args[0].Info().Pos, "%s shows only enums without payloads or indices; use 'match' to print a %s", e.Name, t.Name)
@@ -322,6 +331,10 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 		case TyStr:
 			if _, ok := got.(TyStr); !ok {
 				errf(pos, "argument '%s' should be str, found %s", p.Name, shape(got))
+			}
+		case TyFile:
+			if _, ok := got.(TyFile); !ok {
+				errf(pos, "argument '%s' should be file, found %s", p.Name, shape(got))
 			}
 		}
 	}

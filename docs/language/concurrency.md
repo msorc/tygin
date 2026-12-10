@@ -59,7 +59,8 @@ The program ends when `main` and every task it started have finished.
 
 - Messages are copyable scalars: `int`, `bool`, `str` or an enum
   (including instances like `option[int]`), or arrays of those (see
-  below).
+  below), or owned texts (`channel[T = text](n)`, moved like arrays;
+  [Texts and files](text-and-files.md)).
 - Endpoints are linear. Every `sender[T]` and `receiver[T]` must be
   closed exactly once, or handed to a task that closes it. A forgotten one
   is a compile error ("channel endpoint 'rx' (receiver[int]) is never
@@ -436,14 +437,21 @@ for the terminal or a pipe parks and its worker runs other tasks:
   printed by different tasks never mix. Everything is written out when
   the program ends, or before it stops with a runtime error.
 
-Programs without `spawn` or channels keep plain blocking stdio
-(`printf`, `scanf`, `getchar`).
+- `read_line()` takes a whole line from the same stdin buffer once its
+  newline (or the end of the input) has arrived, so tasks reading lines
+  at once each get whole lines; `print(t)` of a text goes through the
+  output buffers like any other print.
+- Files ([Texts and files](text-and-files.md)) are opened with
+  `O_NONBLOCK` in programs with tasks: `read_line_from` on a pipe or
+  FIFO with no data yet, or `write_text` into a full one, parks the task
+  on the poller. Regular files never report "would block", so their
+  reads and writes run on the worker (briefly blocking it on a slow
+  disk).
+- Texts are messages too: `channel[T = text](n)` moves owned texts
+  between tasks, like arrays.
 
-Why only these: strings are literals today and have no owner, so
-reading a line or a file into a `str` would need owned strings first.
-Reading stdin and writing stdout are what programs with tasks already
-did, and they were the two places where one slow peer could stop a
-worker thread.
+Programs without `spawn` or channels keep plain blocking stdio
+(`printf`, `scanf`, `getchar`) and blocking file descriptors.
 
 ## The runtime
 

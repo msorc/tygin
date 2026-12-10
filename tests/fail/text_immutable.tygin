@@ -1,0 +1,6 @@
+// expect: texts are immutable
+fn main() {
+  let t = text_of("abc");
+  t[0] = 65;
+  free(t);
+}

@@ -116,6 +116,8 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 		i := fs.wantInt(e.Idx, fs.infer(e.Idx))
 		fs.boundsCheck(e.Idx.Info().Pos, e.Arr, i, a)
 		switch {
+		case a.Elem.Kind == syntax.RByte:
+			return fs.textByte(a, i) // text.go
 		case a.Data != nil && a.Elem.Kind == syntax.RBool:
 			return TyBool{static.Select(a.Data, i)}
 		case a.Data != nil:
@@ -444,7 +446,7 @@ func (fs *fstate) borrowAny(e syntax.Expr) Ty {
 	if fe, ok := e.(*syntax.FieldE); ok {
 		t := fs.fieldPlace(fe)
 		switch t := t.(type) {
-		case TyArr, TyRec:
+		case TyArr, TyRec, TyFile:
 		case TyEnum:
 			if !t.Lin {
 				errf(fe.Pos, "'%s' is %s, which is copied rather than borrowed", describe(fe), shape(t))
@@ -472,7 +474,7 @@ func (fs *fstate) borrowAny(e syntax.Expr) Ty {
 	case TyErr:
 		fs.taint++
 		return t
-	case TyArr, TyRec, TyChan:
+	case TyArr, TyRec, TyChan, TyFile:
 	case TyEnum:
 		if !t.Lin {
 			errf(v.Pos, "'%s' is %s, which is copied rather than borrowed", v.Name, shape(b.ty))
@@ -500,6 +502,12 @@ func kindWord(t Ty) string {
 		return t.Name
 	case TyEnum:
 		return t.Name
+	case TyFile:
+		return "file"
+	case TyArr:
+		if t.Elem.Kind == syntax.RByte {
+			return "text"
+		}
 	}
 	return "array"
 }
@@ -747,6 +755,10 @@ func joinTy(c static.Term, x, y Ty) Ty {
 			}
 			return a
 		}
+	case TyFile:
+		if _, ok := y.(TyFile); ok {
+			return a
+		}
 	case TyInt:
 		if b, ok := y.(TyInt); ok {
 			return TyInt{static.Ite(c, a.Idx, b.Idx)}
@@ -928,6 +940,10 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 			throw(readOnlyErr(s.Arr, s.Pos, "cannot write into this array"))
 		}
 		a := fs.borrow(s.Arr)
+		if a.Elem.Kind == syntax.RByte {
+			throw(diag.Errorf(s.Pos, "cannot write into the text '%s': texts are immutable", exprName(s.Arr)).
+				Note("build a new one with append_byte, append_text, concat or slice"))
+		}
 		i := fs.wantInt(s.Idx, fs.infer(s.Idx))
 		fs.boundsCheck(s.Idx.Info().Pos, s.Arr, i, a)
 		vt := fs.infer(s.Val)
@@ -1100,7 +1116,7 @@ func (fs *fstate) checkAnnot(s *syntax.LetS, t Ty) {
 // pure rejects runtime effects in erased positions (asserts, lemma args).
 func (fs *fstate) pure(e syntax.Expr) {
 	walkExpr(e, func(x syntax.Expr) {
-		if c, ok := x.(*syntax.CallE); ok && c.Name != "len" && c.Name != "old" && fs.c.variants[c.Name] == nil && fs.c.genVariants[c.Name] == nil && fs.c.specs[c.Name] == nil {
+		if c, ok := x.(*syntax.CallE); ok && c.Name != "len" && c.Name != "byte_at" && c.Name != "old" && fs.c.variants[c.Name] == nil && fs.c.genVariants[c.Name] == nil && fs.c.specs[c.Name] == nil {
 			if sig, ok := fs.c.sig(c.Name); !ok || sig.Decl.Kind == syntax.KFn {
 				errf(c.Pos, "calls to '%s' are not allowed here: this expression is erased at compile time", c.Name)
 			}

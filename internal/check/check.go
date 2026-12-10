@@ -116,6 +116,9 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 		genVariants: map[string]*syntax.EnumDecl{}, variants: map[string]*VariantDef{}, declared: map[string]string{},
 		generics: map[string]*generic{}, insts: map[string]*Sig{}, specs: map[string]*SpecDef{}}
 	var errs []*diag.Error
+	if err := addTextPrelude(prog); err != nil { // text.go: line, opened, maybe_int
+		return []*diag.Error{err}
+	}
 	guard := func(f func()) {
 		defer func() {
 			if r := recover(); r != nil {
@@ -755,6 +758,10 @@ func matchTy(want, got Ty, pos diag.Pos, solve func(want, have static.Term)) {
 		if w.Count != nil {
 			solve(w.Count, g.Count)
 		}
+	case TyFile:
+		if _, ok := got.(TyFile); !ok {
+			bad()
+		}
 	case TyRec:
 		g, ok := got.(TyRec)
 		if !ok || g.Name != w.Name {
@@ -795,6 +802,9 @@ func leakErr(b *binding) *diag.Error {
 	if r, ok := b.ty.(TyRec); ok {
 		return diag.Errorf(b.pos, "%s '%s' is never used up", r.Name, b.name).
 			Note("'%s' values are linear: pass '%s' to a function that consumes it, return it, or free(%s)", r.Name, b.name, b.name)
+	}
+	if e := textLeak(b); e != nil { // text.go
+		return e
 	}
 	return diag.Errorf(b.pos, "array '%s' is never freed", b.name).
 		Note("owned arrays are linear: call free(%s), return it, or pass it on before it goes out of scope", b.name)
