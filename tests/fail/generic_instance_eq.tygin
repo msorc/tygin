@@ -1,0 +1,7 @@
+// expect: in 'has[shape]'
+enum shape { Circle(r: int), Dot }
+fn has[T: type](a: &arr(T, n), x: T) -> bool requires n > 0 = a[0] == x
+fn main() {
+  let a = arr_new(1, 5); println(has(a, 5)); free(a);         // fine for int
+  let b = arr_new(1, Dot); println(has(b, Dot)); free(b);     // '==' on shape is not
+}

@@ -36,9 +36,9 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 		n := fs.wantInt(e.Args[0], fs.infer(e.Args[0]))
 		fs.prove(static.Bin(">=", n, static.Int(0)), e.Args[0].Info().Pos, "array length may be negative")
 		vt := fs.infer(e.Args[1])
-		k := rtOf(vt).Kind
-		if k != syntax.RInt && k != syntax.RBool {
-			errf(e.Args[1].Info().Pos, "array elements must be int or bool, found %s", shape(vt))
+		k, ok := elemOfRT(rtOf(vt))
+		if !ok {
+			errf(e.Args[1].Info().Pos, "array elements must be int, bool, str or an enum, found %s", shape(vt))
 		}
 		return TyArr{k, n}
 	case "free":
@@ -56,8 +56,12 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 		}
 		fs.arity(e, 1)
 		t := fs.infer(e.Args[0])
-		switch t.(type) {
+		switch t := t.(type) {
 		case TyInt, TyBool, TyStr:
+		case TyEnum:
+			if !fs.c.enums[t.Name].Simple {
+				errf(e.Args[0].Info().Pos, "%s shows only enums without payloads or indices; use 'match' to print a %s", e.Name, t.Name)
+			}
 		default:
 			errf(e.Args[0].Info().Pos, "%s prints int, bool or str, not %s", e.Name, shape(t))
 		}
@@ -72,12 +76,37 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 }
 
 func (fs *fstate) call(e *syntax.CallE) Ty {
+	if v := fs.c.variants[e.Name]; v != nil {
+		e.Ctor = ctorRef(v)
+		return fs.construct(v, e.Pos, e.Args, e.StaticArgs)
+	}
+	if e.Bare {
+		errf(e.Pos, "expected '(' after the static arguments of '%s'", e.Name)
+	}
 	if builtins[e.Name] {
 		return fs.builtin(e)
 	}
+	borrowed := map[*binding]bool{}
+	before := copyConsumed(fs.consumed)
+	argTy := func(i int, borrow bool) Ty {
+		arg := e.Args[i]
+		if !borrow {
+			return fs.infer(arg)
+		}
+		t := fs.borrowAny(arg)
+		if v, ok := arg.(*syntax.VarE); ok {
+			borrowed[fs.lookupBinding(v.Name)] = true
+		}
+		return t
+	}
+	var tys []Ty // argument types, when a generic call computed them already
 	callee, ok := fs.c.sigs[e.Name]
 	if !ok {
-		errf(e.Pos, "unknown function '%s'", e.Name)
+		g := fs.c.generics[e.Name]
+		if g == nil {
+			errf(e.Pos, "unknown function '%s'", e.Name)
+		}
+		callee, tys = fs.genericCall(e, g, argTy)
 	}
 	cd := callee.Decl
 	erased := cd.Kind != syntax.KFn
@@ -110,6 +139,9 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 		if !ok {
 			errf(sa.Pos, "'%s' has no static parameter named '%s'", e.Name, sa.Name)
 		}
+		if sa.Val == nil {
+			errf(sa.Pos, "'%s' is a static index of '%s', not a type", sa.Name, e.Name)
+		}
 		t := conv(sa.Val, fs.look, nil)
 		if t.Sort() != v.S {
 			errf(sa.Pos, "static argument '%s' should be %s", sa.Name, v.S)
@@ -122,8 +154,6 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 		param      string
 	}
 	var eqs []pending
-	borrowed := map[*binding]bool{}
-	before := copyConsumed(fs.consumed)
 	unify := func(want, have static.Term, pos diag.Pos, param string) {
 		if v, ok := want.(*static.Var); ok && universal[v.ID] != nil {
 			if _, done := m[v.ID]; !done {
@@ -133,18 +163,15 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 		}
 		eqs = append(eqs, pending{want, have, pos, param})
 	}
-	for i, p := range callee.Params {
-		arg := e.Args[i]
-		pos := arg.Info().Pos
-		var got Ty
-		if p.Borrow {
-			got = fs.borrowAny(arg)
-			if v, ok := arg.(*syntax.VarE); ok {
-				borrowed[fs.lookupBinding(v.Name)] = true
-			}
-		} else {
-			got = fs.infer(arg)
+	if tys == nil {
+		tys = make([]Ty, len(e.Args))
+		for i, p := range callee.Params {
+			tys[i] = argTy(i, p.Borrow)
 		}
+	}
+	for i, p := range callee.Params {
+		pos := e.Args[i].Info().Pos
+		got := tys[i]
 		switch want := p.Ty.(type) {
 		case TyInt:
 			g, ok := got.(TyInt)
@@ -166,6 +193,14 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 			unify(want.Len, g.Len, pos, p.Name)
 		case TyRec:
 			g, ok := got.(TyRec)
+			if !ok || g.Name != want.Name {
+				errf(pos, "argument '%s' of '%s' should be %s, found %s", p.Name, e.Name, want.Name, shape(got))
+			}
+			for k := range want.Idx {
+				unify(want.Idx[k], g.Idx[k], pos, p.Name)
+			}
+		case TyEnum:
+			g, ok := got.(TyEnum)
 			if !ok || g.Name != want.Name {
 				errf(pos, "argument '%s' of '%s' should be %s, found %s", p.Name, e.Name, want.Name, shape(got))
 			}
@@ -225,7 +260,9 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 		if disp == "result" {
 			disp = e.Name + "(...)"
 		}
-		m[v.ID] = fs.fresh(disp, v.S)
+		nv := fs.fresh(disp, v.S)
+		nv.Names = v.Names
+		m[v.ID] = nv
 	}
 	for _, en := range callee.Ens {
 		fs.assume(static.Subst(en, m))

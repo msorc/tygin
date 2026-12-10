@@ -41,9 +41,19 @@ type Var struct {
 	ID      string
 	Display string
 	S       Sort
+	// Names, when set, are the variant names of the enum this variable
+	// is a tag of; counterexamples print Names[value] instead of a number.
+	Names []string
 }
 
 type IntC struct{ V int64 }
+
+// EnumC is the tag of an enum variant. The solver sees the integer V;
+// messages show the variant's name.
+type EnumC struct {
+	V    int64
+	Name string
+}
 type BoolC struct{ V bool }
 
 // App is an operator application. Ops: + - * div mod neg
@@ -55,6 +65,7 @@ type App struct {
 
 func (v *Var) Sort() Sort { return v.S }
 func (IntC) Sort() Sort   { return SInt }
+func (EnumC) Sort() Sort  { return SInt }
 func (BoolC) Sort() Sort  { return SBool }
 func (a *App) Sort() Sort {
 	switch a.Op {
@@ -73,6 +84,7 @@ func (c IntC) SMT() string {
 	}
 	return fmt.Sprintf("%d", c.V)
 }
+func (c EnumC) SMT() string { return IntC{c.V}.SMT() }
 func (c BoolC) SMT() string {
 	if c.V {
 		return "true"
@@ -97,7 +109,8 @@ func (v *Var) String() string {
 	}
 	return "?" + v.ID
 }
-func (c IntC) String() string { return fmt.Sprintf("%d", c.V) }
+func (c IntC) String() string  { return fmt.Sprintf("%d", c.V) }
+func (c EnumC) String() string { return c.Name }
 func (c BoolC) String() string {
 	if c.V {
 		return "true"
@@ -166,6 +179,16 @@ func Bin(op string, l, r Term) Term {
 			return BoolC{li.V != ri.V}
 		}
 	}
+	if lv, ok := constInt(l); ok {
+		if rv, ok := constInt(r); ok {
+			switch op {
+			case "=":
+				return BoolC{lv == rv}
+			case "distinct":
+				return BoolC{lv != rv}
+			}
+		}
+	}
 	if op == "+" && rok && ri.V == 0 {
 		return l
 	}
@@ -198,6 +221,38 @@ func Bin(op string, l, r Term) Term {
 		return BoolC{true}
 	}
 	return &App{Op: op, Args: []Term{l, r}}
+}
+
+// constInt reads an integer or enum-tag constant.
+func constInt(t Term) (int64, bool) {
+	switch c := t.(type) {
+	case IntC:
+		return c.V, true
+	case EnumC:
+		return c.V, true
+	}
+	return 0, false
+}
+
+// Or is n-ary disjunction; Or() is false.
+func Or(ts ...Term) Term {
+	var keep []Term
+	for _, t := range ts {
+		if b, ok := t.(BoolC); ok {
+			if b.V {
+				return b
+			}
+			continue
+		}
+		keep = append(keep, t)
+	}
+	switch len(keep) {
+	case 0:
+		return BoolC{false}
+	case 1:
+		return keep[0]
+	}
+	return &App{Op: "or", Args: keep}
 }
 
 func And(ts ...Term) Term {
@@ -293,6 +348,8 @@ func rebuild(op string, args []Term) Term {
 		return Ite(args[0], args[1], args[2])
 	case "and":
 		return And(args...)
+	case "or":
+		return Or(args...)
 	case "=>":
 		return Implies(args[0], args[1])
 	}

@@ -50,8 +50,8 @@ source ─▶ syntax (lexer, parser, AST)
   `--check-overflow` mode that proves every operation stays in range.
 - **Division:** C truncating division is modeled exactly
   (`TruncDiv`/`TruncMod`), and divisors are proven non-zero.
-- **Array elements** are plain `int`/`bool` with no per-element indices,
-  so you cannot yet prove facts like "sorted".
+- **Array elements** are `int`, `bool`, `str` or enums with no per-element
+  indices, so you cannot yet prove facts like "sorted".
 - **No mutation of locals.** Use recursion: tail calls become loops in C at -O2.
 - GNU statement expressions are used in the C output, so gcc or clang is required.
 
@@ -67,11 +67,58 @@ an index like "state = PAID" trustworthy, while linearity stops a value
 from being copied or silently dropped. Records compile to plain C
 structs passed by value, and tuples to generated structs.
 
+## Sum types (milestone 3)
+
+`enum State { Created, Paid, Shipped }` declares a copyable sum type.
+An enum without index parameters is indexed by its tag: `State(s)` is a
+`State` whose variant is `s`, variant names are static constants
+(`order(Paid, p)`), and an enum can serve as the sort of an index
+(`type order(s: State, p)`), which brings the fact `0 <= s < 3` with it.
+Statically a tag is just an int, so Z3 needs no datatype theory.
+Counterexamples still print variant names.
+
+`enum reply(ok: bool) { Fail(code: int) where !ok, Done(value: int) where ok }`
+declares an indexed enum. A variant's `where` clause is proved when the
+variant is built, and the disjunction of all clauses is the enum's
+invariant. Payload fields are templates over the indices, just like record
+fields (`Many(count: int(n))`). Indices are inferred from payload fields
+or from `where` conjuncts such as `i == e`, `b` and `!b`, or written out
+as `V[i = e](...)`.
+
+`match` checks exhaustiveness by proof, not by syntax. For every variant
+without an arm, the checker proves that the variant's tag is impossible
+under the current path facts. `requires s != Shipped` or a result type
+like `reply(b != 0)` can therefore make arms unnecessary, with no `_`
+fallback and no runtime check. Arms join like `if` branches: types become
+nested `ite`, facts become `tag == j ⇒ facts`, and every arm must consume
+the same linear values. In C, an enum is a tag plus a union of payload
+structs, and `match` is a `switch` whose default is
+`__builtin_unreachable()`.
+
+## Generics (milestone 3)
+
+`fn last[T: type](a: &arr(T, n)) -> T requires n > 0 = a[n - 1]`
+declares a generic function. Generics are monomorphized at the AST level.
+At each call, the type arguments are inferred from the argument types
+(from parameters typed `T`, `&T` or `arr(T, n)`) or given explicitly as
+`last[T = int](a)`. The declaration is then cloned with the parameters
+substituted, and the clone is checked like any hand-written function and
+compiled to its own C function. There is no generic type theory to get
+right: proofs, linearity and capabilities like `==` are verified for each
+concrete type separately. `dup[T](x: T) -> (T, T) = (x, x)` is fine for
+ints and rejected for a linear record. The costs are C++-template
+style: an unused generic body is never checked, and errors point into the
+generic body, with a note naming the instance and the call that needed it.
+Type arguments carry no indices, so a value passing through `T` keeps its
+shape but loses its index.
+
 ## Roadmap
 
-1. **Generics by monomorphization** (`fn map[T](...)`), with inference.
-2. **Sum types** (records are done; see above): `type list(T, n) = Nil where n == 0 | Cons(T, list(T, m)) where n == m + 1`,
-   with pattern matching and exhaustiveness checking.
+1. **Generics by monomorphization**: done for functions (see above). Next
+   are generic types and keeping indices through type parameters.
+2. **Sum types**: done for non-recursive enums with scalar payloads (see
+   above). Next come recursive, generic variants such as
+   `enum list(T, n) { Nil where n == 0, Cons(T, list(T, m)) where n == m + 1 }`.
 3. **`while` loops with invariants**: `var` locals renamed into SSA, havoc
    plus invariant at the loop head, and `decreases` for termination.
 4. **Green threads**: an M:N scheduler in a small C runtime (one worker per

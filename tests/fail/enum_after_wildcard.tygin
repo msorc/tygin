@@ -1,0 +1,4 @@
+// expect: this arm can never run
+enum State { Created, Paid }
+fn f(s: State) -> int = match s { _ => 0, Paid => 1 }
+fn main() { println(f(Paid)); }

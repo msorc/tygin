@@ -1,0 +1,4 @@
+// expect: variant 'Rect' has 2 field(s); write Rect(w, h)
+enum shape { Rect(w: int, h: int), Dot }
+fn f(s: shape) -> int = match s { Rect(w) => w, Dot => 0 }
+fn main() { println(f(Dot)); }

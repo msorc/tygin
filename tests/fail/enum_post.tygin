@@ -1,0 +1,5 @@
+// expect: postcondition may not hold
+enum State { Created, Paid, Shipped }
+fn next(s: State) -> State(t) requires s != Shipped ensures t == s + 1 =
+  match s { Created => Paid, Paid => Paid }
+fn main() { println(next(Created)); }

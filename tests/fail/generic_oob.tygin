@@ -1,0 +1,3 @@
+// expect: array index may be out of bounds
+fn last[T: type](a: &arr(T, n)) -> T = a[n]
+fn main() { let a = arr_new(3, 0); println(last(a)); free(a); }

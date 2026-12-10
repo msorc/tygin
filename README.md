@@ -54,10 +54,15 @@ go test ./...
 | Proofs | `lemma` (checked, erased), `axiom` (trusted), `assert` (static, erased) |
 | Path sensitivity | `if`, `&&` and `||` add facts on each path, so `i < n && a[i] > 0` is safe |
 | Static arguments | `f[k = 3]()` when an index can't be inferred |
-| Linear records | `type order(s, p) requires 0 <= s && s <= 2 { id: int, price: int(p) }`, with indices, an invariant, and use-exactly-once semantics |
+| Linear records | `type order(s: State, p) requires p >= 0 { id: int, state: State(s), price: int(p) }`, with indices, an invariant, and use-exactly-once semantics |
 | Encapsulation | only functions in `impl order { ... }` can build `order { ... }` or take it apart with `let order { id } = o;` |
 | Fields | `o.price` reads a field without consuming `o` |
-| Tuples | `-> (paid: order(1, p), left: nat)`, `(a, b)`, `let (o, b) = pay(o, bal);` |
+| Tuples | `-> (paid: order(Paid, p), left: nat)`, `(a, b)`, `let (o, b) = pay(o, bal);` |
+| Enums | `enum State { Created, Paid, Shipped }`; `State(s)` is indexed by its variant, and `type order(s: State, p)` uses an enum as an index sort |
+| Payloads and indexed variants | `enum reply(ok: bool) { Fail(code: int) where !ok, Done(value: int) where ok }` |
+| Generics | `fn last[T: type](a: &arr(T, n)) -> T requires n > 0`, with `T` inferred, or `last[T = int](a)`; checked and compiled once per type (monomorphization) |
+| Arrays of enums and strings | `arr_new(n, Red)` has type `arr(Color, n)`; `arr(str, n)` |
+| Exhaustive `match` | `match r { Done(v) => v, Fail(_) => 0 }`; a missing arm must be *proved* impossible, so with `r: reply(true)`, `match r { Done(v) => v }` is complete |
 
 Built-ins: `arr_new(n, v)`, `free(a)`, `len(a)`, `print(x)`, `println(x)`,
 `read_int()`.

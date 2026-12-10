@@ -1,0 +1,4 @@
+// expect: this 'match' does not cover 'Shipped'
+enum State { Created, Paid, Shipped }
+fn label(s: State) -> str = match s { Created => "c", Paid => "p" }
+fn main() { println(label(Paid)); }

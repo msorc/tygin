@@ -1,0 +1,4 @@
+// expect: variant 'Paid' is matched twice
+enum State { Created, Paid }
+fn f(s: State) -> int = match s { Created => 0, Paid => 1, Paid => 2 }
+fn main() { println(f(Paid)); }

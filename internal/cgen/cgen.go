@@ -48,8 +48,9 @@ static int64_t tl_read_int(void) {
 
 type gen struct {
 	b       strings.Builder
-	types   strings.Builder // record and tuple typedefs
+	types   strings.Builder // enum, record and tuple typedefs
 	tuples  map[string]bool
+	enums   map[string]bool
 	counter int
 	env     *env
 }
@@ -85,8 +86,10 @@ func mangle(t *syntax.RType) string {
 		return "s"
 	case syntax.RArr:
 		return "a" + mangle(t.Elem)
-	case syntax.RRec:
-		return "r" + t.Name
+	case syntax.RRec: // names are length-prefixed so that mangling is unambiguous
+		return fmt.Sprintf("r%d%s", len(t.Name), t.Name)
+	case syntax.REnum:
+		return fmt.Sprintf("e%d%s", len(t.Name), t.Name)
 	case syntax.RTup:
 		m := "t"
 		for _, e := range t.Elems {
@@ -106,12 +109,22 @@ func (g *gen) ctype(t *syntax.RType) string {
 	case syntax.RStr:
 		return "const char *"
 	case syntax.RArr:
-		if t.Elem.Kind == syntax.RBool {
+		switch t.Elem.Kind {
+		case syntax.RInt:
+			return "tl_arr_int"
+		case syntax.RBool:
 			return "tl_arr_bool"
 		}
-		return "tl_arr_int"
+		name := "tl_arr_" + mangle(t.Elem)
+		if !g.tuples[name] {
+			g.tuples[name] = true
+			fmt.Fprintf(&g.types, "typedef struct { int64_t len; %s *data; } %s;\n", g.ctype(t.Elem), name)
+		}
+		return name
 	case syntax.RRec:
 		return "tl_rec_" + t.Name
+	case syntax.REnum:
+		return "tl_enum_" + t.Name
 	case syntax.RTup:
 		name := "tl_tup_" + mangle(t)
 		if !g.tuples[name] {
@@ -128,7 +141,7 @@ func (g *gen) ctype(t *syntax.RType) string {
 }
 
 // surfRT maps a surface type to its runtime representation.
-func surfRT(t syntax.TypeExpr) *syntax.RType {
+func (g *gen) surfRT(t syntax.TypeExpr) *syntax.RType {
 	switch t := t.(type) {
 	case *syntax.TInt, *syntax.TNat:
 		return &syntax.RType{Kind: syntax.RInt}
@@ -137,22 +150,25 @@ func surfRT(t syntax.TypeExpr) *syntax.RType {
 	case *syntax.TStr:
 		return &syntax.RType{Kind: syntax.RStr}
 	case *syntax.TRef:
-		return surfRT(t.Inner)
+		return g.surfRT(t.Inner)
 	case *syntax.TArr:
-		return &syntax.RType{Kind: syntax.RArr, Elem: surfRT(t.Elem)}
+		return &syntax.RType{Kind: syntax.RArr, Elem: g.surfRT(t.Elem)}
 	case *syntax.TNamed:
+		if g.enums[t.Name] {
+			return &syntax.RType{Kind: syntax.REnum, Name: t.Name}
+		}
 		return &syntax.RType{Kind: syntax.RRec, Name: t.Name}
 	case *syntax.TTuple:
 		r := &syntax.RType{Kind: syntax.RTup}
 		for _, e := range t.Elems {
-			r.Elems = append(r.Elems, surfRT(e))
+			r.Elems = append(r.Elems, g.surfRT(e))
 		}
 		return r
 	}
 	return &syntax.RType{Kind: syntax.RUnit}
 }
 
-func (g *gen) ptype(t syntax.TypeExpr) string { return g.ctype(surfRT(t)) }
+func (g *gen) ptype(t syntax.TypeExpr) string { return g.ctype(g.surfRT(t)) }
 
 func (g *gen) retType(d *syntax.FnDecl) string {
 	if d.Ret == nil {
@@ -173,12 +189,46 @@ func (g *gen) header(d *syntax.FnDecl) string {
 	if len(ps) == 0 {
 		ps = []string{"void"}
 	}
-	return fmt.Sprintf("static %s tl_%s(%s)", g.retType(d), d.Name, strings.Join(ps, ", "))
+	return fmt.Sprintf("static %s %s(%s)", g.retType(d), cname(d), strings.Join(ps, ", "))
+}
+
+func cname(d *syntax.FnDecl) string {
+	if d.CName != "" {
+		return d.CName
+	}
+	return "tl_" + d.Name
 }
 
 // Generate returns a complete C translation unit.
 func Generate(prog *syntax.Program) string {
-	g := &gen{tuples: map[string]bool{}}
+	g := &gen{tuples: map[string]bool{}, enums: map[string]bool{}}
+	for _, ed := range prog.Enums {
+		g.enums[ed.Name] = true
+	}
+	// An enum is a tag plus a union of payloads. Enums come first:
+	// records and later enums may hold them.
+	for _, ed := range prog.Enums {
+		var arms, names []string
+		for _, v := range ed.Variants {
+			names = append(names, cstring(v.Name))
+			if len(v.Fields) == 0 {
+				continue
+			}
+			var fields []string
+			for _, f := range v.Fields {
+				fields = append(fields, fmt.Sprintf("%s f_%s;", g.ptype(f.Ty), f.Name))
+			}
+			arms = append(arms, fmt.Sprintf("struct { %s } v_%s;", strings.Join(fields, " "), v.Name))
+		}
+		union := ""
+		if len(arms) > 0 {
+			union = " union { " + strings.Join(arms, " ") + " } u;"
+		}
+		fmt.Fprintf(&g.types, "typedef struct { int32_t tag;%s } tl_enum_%s;\n", union, ed.Name)
+		if len(names) > 0 {
+			fmt.Fprintf(&g.types, "static const char *const tl_names_%s[] __attribute__((unused)) = { %s };\n", ed.Name, strings.Join(names, ", "))
+		}
+	}
 	for _, td := range prog.Types {
 		var fields []string
 		for _, f := range td.Fields {
@@ -190,11 +240,14 @@ func Generate(prog *syntax.Program) string {
 		fmt.Fprintf(&g.types, "typedef struct { %s } tl_rec_%s;\n", strings.Join(fields, " "), td.Name)
 	}
 	for _, d := range prog.Decls {
-		if d.Kind == syntax.KFn {
+		if d.Kind == syntax.KFn && len(d.TypeParams) == 0 {
 			g.b.WriteString(g.header(d) + ";\n")
 		}
 	}
 	for _, d := range prog.Decls {
+		if len(d.TypeParams) > 0 {
+			continue // generic: only its instances are compiled
+		}
 		if d.Kind != syntax.KFn {
 			fmt.Fprintf(&g.b, "\n/* %s %s: proof erased */\n", d.Kind, d.Name)
 			continue
@@ -252,10 +305,16 @@ func (g *gen) expr(e syntax.Expr) string {
 		if e.LenOf != "" {
 			return "(" + g.lookup(e.LenOf) + ".len)"
 		}
+		if e.Ctor != nil {
+			return fmt.Sprintf("((tl_enum_%s){ .tag = %d })", e.Ctor.Enum, e.Ctor.Tag)
+		}
 		return g.lookup(e.Name)
 	case *syntax.UnE:
 		return fmt.Sprintf("(%s%s)", e.Op, g.expr(e.X))
 	case *syntax.BinE:
+		if e.L.Info().RT != nil && e.L.Info().RT.Kind == syntax.REnum {
+			return fmt.Sprintf("((%s).tag %s (%s).tag)", g.expr(e.L), e.Op, g.expr(e.R))
+		}
 		return fmt.Sprintf("(%s %s %s)", g.expr(e.L), e.Op, g.expr(e.R))
 	case *syntax.IndexE:
 		return fmt.Sprintf("%s.data[%s]", g.expr(e.Arr), g.expr(e.Idx))
@@ -286,6 +345,8 @@ func (g *gen) expr(e syntax.Expr) string {
 		return b.String()
 	case *syntax.CallE:
 		return g.call(e)
+	case *syntax.MatchE:
+		return g.match(e)
 	case *syntax.FieldE:
 		return fmt.Sprintf("(%s).%s", g.expr(e.X), e.Field)
 	case *syntax.TupleE:
@@ -351,9 +412,61 @@ func (g *gen) stmt(b *strings.Builder, s syntax.Stmt) {
 	}
 }
 
+// match switches on the tag; the checker proved that the listed arms
+// cover every value that can reach this point.
+func (g *gen) match(e *syntax.MatchE) string {
+	g.counter++
+	n := g.counter
+	scrut := fmt.Sprintf("m_%d", n)
+	res := fmt.Sprintf("r_%d", n)
+	var b strings.Builder
+	fmt.Fprintf(&b, "({ %s %s = %s; %s %s; switch (%s.tag) { ",
+		g.ctype(e.Scrut.Info().RT), scrut, g.expr(e.Scrut), g.ctype(e.RT), res, scrut)
+	wildcard := false
+	for _, arm := range e.Arms {
+		if arm.Tag < 0 {
+			wildcard = true
+			b.WriteString("default: { ")
+		} else {
+			fmt.Fprintf(&b, "case %d: { ", arm.Tag)
+		}
+		saved := g.env
+		for i, name := range arm.Binds {
+			if name == "_" {
+				continue
+			}
+			field := fmt.Sprintf("%s.u.v_%s.f_%s", scrut, arm.Variant, arm.Fields[i])
+			fmt.Fprintf(&b, "__typeof__(%s) %s = %s; ", field, g.local(name), field)
+		}
+		fmt.Fprintf(&b, "%s = %s; break; } ", res, g.expr(arm.Body))
+		g.env = saved
+	}
+	if !wildcard {
+		b.WriteString("default: __builtin_unreachable(); ")
+	}
+	fmt.Fprintf(&b, "} %s; })", res)
+	return b.String()
+}
+
 func (g *gen) call(e *syntax.CallE) string {
 	if e.Erased {
 		return "((tl_unit)0)"
+	}
+	if e.Ctor != nil {
+		if len(e.Args) == 0 {
+			return fmt.Sprintf("((tl_enum_%s){ .tag = %d })", e.Ctor.Enum, e.Ctor.Tag)
+		}
+		var b strings.Builder
+		var parts []string
+		b.WriteString("({ ")
+		for i, a := range e.Args {
+			g.counter++
+			tmp := fmt.Sprintf("p_%d", g.counter)
+			fmt.Fprintf(&b, "%s %s = %s; ", g.ctype(a.Info().RT), tmp, g.expr(a))
+			parts = append(parts, fmt.Sprintf(".f_%s = %s", e.Ctor.Fields[i], tmp))
+		}
+		fmt.Fprintf(&b, "(tl_enum_%s){ .tag = %d, .u.v_%s = { %s } }; })", e.Ctor.Enum, e.Ctor.Tag, e.Name, strings.Join(parts, ", "))
+		return b.String()
 	}
 	args := make([]string, len(e.Args))
 	for i, a := range e.Args {
@@ -363,10 +476,18 @@ func (g *gen) call(e *syntax.CallE) string {
 	case "len":
 		return fmt.Sprintf("(%s.len)", args[0])
 	case "arr_new":
-		if e.Args[1].Info().RT.Kind == syntax.RBool {
+		switch e.Args[1].Info().RT.Kind {
+		case syntax.RBool:
 			return fmt.Sprintf("tl_arr_new_bool(%s, %s)", args[0], args[1])
+		case syntax.RInt:
+			return fmt.Sprintf("tl_arr_new_int(%s, %s)", args[0], args[1])
 		}
-		return fmt.Sprintf("tl_arr_new_int(%s, %s)", args[0], args[1])
+		g.counter++
+		n := g.counter
+		et := g.ctype(e.Args[1].Info().RT)
+		return fmt.Sprintf("({ int64_t n_%d = %s; %s v_%d = %s; %s a_%d = { n_%d, malloc(sizeof(%s) * (size_t)(n_%d ? n_%d : 1)) }; "+
+			"if (!a_%d.data) tl_oom(); for (int64_t i_%d = 0; i_%d < n_%d; i_%d++) a_%d.data[i_%d] = v_%d; a_%d; })",
+			n, args[0], et, n, args[1], g.ctype(e.RT), n, n, et, n, n, n, n, n, n, n, n, n, n, n)
 	case "free":
 		return fmt.Sprintf("({ free(%s.data); (tl_unit)0; })", args[0])
 	case "read_int":
@@ -380,7 +501,9 @@ func (g *gen) call(e *syntax.CallE) string {
 			return "tl_newline()"
 		}
 		var p string
-		switch e.Args[0].Info().RT.Kind {
+		switch rt := e.Args[0].Info().RT; rt.Kind {
+		case syntax.REnum:
+			return fmt.Sprintf("(tl_print_str(tl_names_%s[(%s).tag])%s)", rt.Name, args[0], nl)
 		case syntax.RBool:
 			p = "tl_print_bool"
 		case syntax.RStr:
@@ -389,6 +512,9 @@ func (g *gen) call(e *syntax.CallE) string {
 			p = "tl_print_int"
 		}
 		return fmt.Sprintf("(%s(%s)%s)", p, args[0], nl)
+	}
+	if e.CName != "" {
+		return fmt.Sprintf("%s(%s)", e.CName, strings.Join(args, ", "))
 	}
 	return fmt.Sprintf("tl_%s(%s)", e.Name, strings.Join(args, ", "))
 }

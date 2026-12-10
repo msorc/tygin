@@ -1,0 +1,3 @@
+// expect: 'match' arms have different types: int and str
+enum State { Created, Paid }
+fn main() { let x = match Paid { Created => 1, Paid => "paid" }; }

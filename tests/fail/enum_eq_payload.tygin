@@ -1,0 +1,3 @@
+// expect: compares only enums without payloads or indices
+enum shape { Circle(r: int), Dot }
+fn main() { println(Circle(1) == Dot); }

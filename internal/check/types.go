@@ -19,8 +19,15 @@ type TyBool struct{ Idx static.Term } // a bool equal to Idx
 type TyUnit struct{}
 type TyStr struct{}
 type TyArr struct { // a heap array of Len elements; linear unless borrowed
-	Elem syntax.RKind // RInt or RBool
+	Elem Elem
 	Len  static.Term
+}
+
+// Elem is an array element type. Elements carry no indices: int, bool,
+// str, or an enum (Name), each read with fresh indices.
+type Elem struct {
+	Kind syntax.RKind // RInt, RBool, RStr or REnum
+	Name string       // for REnum
 }
 
 // TyRec is a value of a user record type; always linear unless borrowed.
@@ -29,11 +36,20 @@ type TyRec struct {
 	Idx  []static.Term
 }
 
+// TyEnum is a value of a sum type. For an enum indexed by its tag
+// (declared without parameters) Idx is [tag]; otherwise Idx holds the
+// declared indices. Payloads are scalars, so enums are copied freely.
+type TyEnum struct {
+	Name string
+	Idx  []static.Term
+}
+
 // TyTup is a tuple of results.
 type TyTup struct{ Elems []Ty }
 
-func (TyRec) isTy() {}
-func (TyTup) isTy() {}
+func (TyRec) isTy()  {}
+func (TyEnum) isTy() {}
+func (TyTup) isTy()  {}
 
 func isLinear(t Ty) bool {
 	switch t := t.(type) {
@@ -55,11 +71,26 @@ func (TyUnit) isTy() {}
 func (TyStr) isTy()  {}
 func (TyArr) isTy()  {}
 
-func elemName(k syntax.RKind) string {
-	if k == syntax.RBool {
+func elemName(e Elem) string {
+	switch e.Kind {
+	case syntax.RBool:
 		return "bool"
+	case syntax.RStr:
+		return "str"
+	case syntax.REnum:
+		return e.Name
 	}
 	return "int"
+}
+
+// elemOfRT is the element type for a value of runtime type rt, if
+// arrays can hold such values.
+func elemOfRT(rt *syntax.RType) (Elem, bool) {
+	switch rt.Kind {
+	case syntax.RInt, syntax.RBool, syntax.RStr, syntax.REnum:
+		return Elem{rt.Kind, rt.Name}, true
+	}
+	return Elem{}, false
 }
 
 func tyString(t Ty) string {
@@ -75,14 +106,9 @@ func tyString(t Ty) string {
 	case TyArr:
 		return fmt.Sprintf("arr(%s, %s)", elemName(t.Elem), t.Len)
 	case TyRec:
-		if len(t.Idx) == 0 {
-			return t.Name
-		}
-		parts := make([]string, len(t.Idx))
-		for i, x := range t.Idx {
-			parts[i] = x.String()
-		}
-		return t.Name + "(" + strings.Join(parts, ", ") + ")"
+		return indexed(t.Name, t.Idx)
+	case TyEnum:
+		return indexed(t.Name, t.Idx)
 	case TyTup:
 		parts := make([]string, len(t.Elems))
 		for i, x := range t.Elems {
@@ -91,6 +117,17 @@ func tyString(t Ty) string {
 		return "(" + strings.Join(parts, ", ") + ")"
 	}
 	return "?"
+}
+
+func indexed(name string, idx []static.Term) string {
+	if len(idx) == 0 {
+		return name
+	}
+	parts := make([]string, len(idx))
+	for i, x := range idx {
+		parts[i] = x.String()
+	}
+	return name + "(" + strings.Join(parts, ", ") + ")"
 }
 
 // shape names the type without indices, for mismatch messages.
@@ -103,6 +140,8 @@ func shape(t Ty) string {
 	case TyArr:
 		return "arr(" + elemName(t.Elem) + ", _)"
 	case TyRec:
+		return t.Name
+	case TyEnum:
 		return t.Name
 	case TyTup:
 		parts := make([]string, len(t.Elems))
@@ -125,9 +164,11 @@ func rtOf(t Ty) *syntax.RType {
 	case TyStr:
 		return &syntax.RType{Kind: syntax.RStr}
 	case TyArr:
-		return &syntax.RType{Kind: syntax.RArr, Elem: &syntax.RType{Kind: t.Elem}}
+		return &syntax.RType{Kind: syntax.RArr, Elem: &syntax.RType{Kind: t.Elem.Kind, Name: t.Elem.Name}}
 	case TyRec:
 		return &syntax.RType{Kind: syntax.RRec, Name: t.Name}
+	case TyEnum:
+		return &syntax.RType{Kind: syntax.REnum, Name: t.Name}
 	case TyTup:
 		r := &syntax.RType{Kind: syntax.RTup}
 		for _, e := range t.Elems {
@@ -147,11 +188,9 @@ func substTy(t Ty, m map[string]static.Term) Ty {
 	case TyArr:
 		return TyArr{t.Elem, static.Subst(t.Len, m)}
 	case TyRec:
-		idx := make([]static.Term, len(t.Idx))
-		for i, x := range t.Idx {
-			idx[i] = static.Subst(x, m)
-		}
-		return TyRec{t.Name, idx}
+		return TyRec{t.Name, substAll(t.Idx, m)}
+	case TyEnum:
+		return TyEnum{t.Name, substAll(t.Idx, m)}
 	case TyTup:
 		es := make([]Ty, len(t.Elems))
 		for i, x := range t.Elems {
@@ -162,29 +201,45 @@ func substTy(t Ty, m map[string]static.Term) Ty {
 	return t
 }
 
-// RecDef is an elaborated record type. Field indices and invariants
-// are terms over Params.
+func substAll(ts []static.Term, m map[string]static.Term) []static.Term {
+	out := make([]static.Term, len(ts))
+	for i, x := range ts {
+		out[i] = static.Subst(x, m)
+	}
+	return out
+}
+
+// RecDef is an elaborated record type. Field types and invariants are
+// terms over Params.
 type RecDef struct {
-	Decl   *syntax.TypeDecl
-	Params []*static.Var
-	Inv    []static.Term
-	Fields []FieldDef
+	Decl       *syntax.TypeDecl
+	Params     []*static.Var
+	ParamEnums []*EnumDef // the enum sort of each parameter, or nil
+	Inv        []static.Term
+	Fields     []FieldDef
 }
 
+// FieldDef is a record field or a variant's payload field. Ty is a
+// template over the owner's indices; Holes are its unconstrained parts
+// ('int' rather than 'int(p)') and get fresh variables at every use.
+// Hyps (such as 'nat' being >= 0) are proved when a value is built and
+// assumed when it is read.
 type FieldDef struct {
-	Name string
-	Kind syntax.RKind // RInt, RBool or RStr
-	Idx  static.Term  // nil: unconstrained
-	Nat  bool
+	Name  string
+	Ty    Ty
+	Holes []*static.Var
+	Hyps  []static.Term
 }
 
-func (r *RecDef) inst(idx []static.Term) map[string]static.Term {
+func inst(params []*static.Var, idx []static.Term) map[string]static.Term {
 	m := map[string]static.Term{}
-	for i, v := range r.Params {
+	for i, v := range params {
 		m[v.ID] = idx[i]
 	}
 	return m
 }
+
+func (r *RecDef) inst(idx []static.Term) map[string]static.Term { return inst(r.Params, idx) }
 
 func (r *RecDef) field(name string) (FieldDef, bool) {
 	for _, f := range r.Fields {
@@ -193,6 +248,60 @@ func (r *RecDef) field(name string) (FieldDef, bool) {
 		}
 	}
 	return FieldDef{}, false
+}
+
+// EnumDef is an elaborated enum. A tag-indexed enum has a single
+// parameter, its tag, and variant j's Where is 'tag == j'.
+type EnumDef struct {
+	Decl       *syntax.EnumDecl
+	Name       string
+	Params     []*static.Var
+	ParamEnums []*EnumDef
+	Tagged     bool
+	Variants   []*VariantDef
+	// Simple enums (tag-indexed, no payloads) support == and print.
+	Simple bool
+	// Inv constrains the declared indices (ranges of enum-sorted ones).
+	Inv []static.Term
+}
+
+type VariantDef struct {
+	Enum   *EnumDef
+	Name   string
+	Tag    int
+	Fields []FieldDef
+	Where  static.Term // over Enum.Params
+}
+
+func (e *EnumDef) inst(idx []static.Term) map[string]static.Term { return inst(e.Params, idx) }
+
+func (e *EnumDef) names() []string {
+	out := make([]string, len(e.Variants))
+	for i, v := range e.Variants {
+		out[i] = v.Name
+	}
+	return out
+}
+
+func (e *EnumDef) variant(name string) *VariantDef {
+	for _, v := range e.Variants {
+		if v.Name == name {
+			return v
+		}
+	}
+	return nil
+}
+
+func (v *VariantDef) tagConst() static.Term {
+	return static.EnumC{V: int64(v.Tag), Name: v.Name}
+}
+
+func (v *VariantDef) fieldNames() []string {
+	out := make([]string, len(v.Fields))
+	for i, f := range v.Fields {
+		out[i] = f.Name
+	}
+	return out
 }
 
 // TruncDiv models C's truncating division in SMT (whose div is Euclidean).

@@ -23,7 +23,22 @@ type sym struct {
 }
 
 type lookupFn func(name string) (sym, bool)
-type implicitFn func(name string, pos diag.Pos) static.Term
+
+// implicitFn introduces an unbound name of the given sort.
+type implicitFn func(name string, pos diag.Pos, s static.Sort) static.Term
+
+// convAt is conv for a position that expects sort s, so that an
+// unbound name there is introduced with that sort.
+func convAt(e syntax.Expr, look lookupFn, implicit implicitFn, s static.Sort) static.Term {
+	if v, ok := e.(*syntax.VarE); ok && implicit != nil {
+		if _, known := look(v.Name); !known {
+			return implicit(v.Name, v.Pos, s)
+		}
+	}
+	t := conv(e, look, implicit)
+	wantSort(e, t, s)
+	return t
+}
 
 // conv translates a surface expression into a static term.
 func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
@@ -44,7 +59,7 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 			}
 		}
 		if implicit != nil {
-			return implicit(e.Name, e.Pos)
+			return implicit(e.Name, e.Pos, static.SInt)
 		}
 		errf(e.Pos, "unknown name '%s' in static expression", e.Name)
 	case *syntax.UnE:
@@ -138,19 +153,30 @@ func wantSort(e syntax.Expr, t static.Term, s static.Sort) {
 	}
 }
 
-func elemKind(t syntax.TypeExpr) syntax.RKind {
+// elemOf elaborates an array element type: plain int, bool, str or
+// an enum, without indices.
+func (c *checker) elemOf(t syntax.TypeExpr) Elem {
 	switch t := t.(type) {
 	case *syntax.TInt:
 		if t.Idx == nil {
-			return syntax.RInt
+			return Elem{Kind: syntax.RInt}
 		}
 	case *syntax.TBool:
 		if t.Idx == nil {
-			return syntax.RBool
+			return Elem{Kind: syntax.RBool}
+		}
+	case *syntax.TStr:
+		return Elem{Kind: syntax.RStr}
+	case *syntax.TNamed:
+		if _, ok := c.enums[t.Name]; ok && len(t.Args) == 0 {
+			return Elem{Kind: syntax.REnum, Name: t.Name}
+		}
+		if _, ok := c.recs[t.Name]; ok {
+			errf(t.Pos, "arrays cannot hold records in this version (records are linear)")
 		}
 	}
-	errf(t.TPos(), "array elements must be plain 'int' or 'bool' in this version")
-	return 0
+	errf(t.TPos(), "array elements must be plain int, bool, str or an enum (without indices) in this version")
+	return Elem{}
 }
 
 func (c *checker) freshVar(display string, s static.Sort) *static.Var {
@@ -172,7 +198,7 @@ func (c *checker) freshVar(display string, s static.Sort) *static.Var {
 func (c *checker) elabSig(d *syntax.FnDecl, index int) *Sig {
 	s := &Sig{Decl: d, Index: index, Names: map[string]*static.Var{}}
 	names := map[string]sym{}
-	look := func(n string) (sym, bool) { x, ok := names[n]; return x, ok }
+	look := c.scoped(names)
 	addStatic := func(name string, sort static.Sort) *static.Var {
 		v := c.freshVar(name, sort)
 		s.Statics = append(s.Statics, v)
@@ -180,26 +206,28 @@ func (c *checker) elabSig(d *syntax.FnDecl, index int) *Sig {
 		names[name] = sym{term: v}
 		return v
 	}
-	implicit := func(name string, pos diag.Pos) static.Term {
+	implicit := func(name string, pos diag.Pos, sort static.Sort) static.Term {
 		if name == "result" {
 			errf(pos, "'result' is only available in 'ensures'")
 		}
-		return addStatic(name, static.SInt)
+		return addStatic(name, sort)
 	}
 
 	for _, sp := range d.StaticParams {
 		if _, dup := names[sp.Name]; dup {
 			errf(sp.Pos, "duplicate static parameter '%s'", sp.Name)
 		}
-		sort := static.SInt
-		if sp.Sort == "bool" {
-			sort = static.SBool
+		sort, ed := c.staticSort(sp)
+		v := addStatic(sp.Name, sort)
+		if ed != nil {
+			markTag(v, ed)
+			s.Hyps = append(s.Hyps, rangeOf(ed, v))
 		}
-		addStatic(sp.Name, sort)
 	}
 	// Pre-create indices for plain int/nat/bool params so that any
 	// parameter type may refer to any of them (e.g. a: arr(int, n), n: nat).
 	seen := map[string]bool{}
+	tagOf := map[string]*static.Var{}
 	for _, p := range d.Params {
 		if seen[p.Name] {
 			errf(p.Pos, "duplicate parameter '%s'", p.Name)
@@ -220,16 +248,28 @@ func (c *checker) elabSig(d *syntax.FnDecl, index int) *Sig {
 			if t.Idx == nil {
 				addStatic(p.Name, static.SBool)
 			}
+		case *syntax.TNamed:
+			// 's: State' names the variant of s, as 'x: int' names x.
+			if ed, ok := c.enums[t.Name]; ok && ed.Tagged && len(t.Args) == 0 {
+				tagOf[p.Name] = addStatic(p.Name, static.SInt)
+				markTag(tagOf[p.Name], ed)
+			}
 		}
 	}
 	for _, p := range d.Params {
 		ty := p.Ty
 		borrow := false
 		if r, ok := ty.(*syntax.TRef); ok {
-			switch r.Inner.(type) {
-			case *syntax.TArr, *syntax.TNamed:
-			default:
-				errf(r.Pos, "only arrays and records can be borrowed with '&'; ints and bools are copied")
+			ok := false
+			switch in := r.Inner.(type) {
+			case *syntax.TArr:
+				ok = true
+			case *syntax.TNamed:
+				_, isEnum := c.enums[in.Name]
+				ok = !isEnum
+			}
+			if !ok {
+				errf(r.Pos, "only arrays and records can be borrowed with '&'; ints, bools and enums are copied")
 			}
 			borrow, ty = true, r.Inner
 		}
@@ -259,19 +299,32 @@ func (c *checker) elabSig(d *syntax.FnDecl, index int) *Sig {
 			if d.Kind != syntax.KFn {
 				errf(t.Pos, "lemmas and axioms take only int and bool parameters")
 			}
-			k := elemKind(t.Elem)
+			k := c.elemOf(t.Elem)
 			n := conv(t.Len, look, implicit)
 			wantSort(t.Len, n, static.SInt)
 			et = TyArr{k, n}
 			names[p.Name] = sym{arrLen: n}
 		case *syntax.TNamed:
-			if d.Kind != syntax.KFn {
-				errf(t.Pos, "lemmas and axioms take only int and bool parameters")
+			name := p.Name
+			nt := c.namedType(t, look, implicit, func(display string, sort static.Sort) *static.Var {
+				if v := tagOf[name]; v != nil {
+					return v
+				}
+				v := c.freshVar(display, sort) // an unnamed universal index
+				s.Statics = append(s.Statics, v)
+				return v
+			})
+			switch nt := nt.(type) {
+			case TyRec:
+				if d.Kind != syntax.KFn {
+					errf(t.Pos, "lemmas and axioms take only int, bool and enum parameters")
+				}
+				names[p.Name] = sym{other: "a " + t.Name}
+			case TyEnum:
+				names[p.Name] = c.enumSym(nt)
 			}
-			rt := c.recType(t, look, implicit)
-			et = rt
-			names[p.Name] = sym{other: "a " + t.Name}
-			s.Hyps = append(s.Hyps, c.invariants(rt)...)
+			et = nt
+			s.Hyps = append(s.Hyps, c.tyInvariants(nt)...)
 		case *syntax.TTuple:
 			errf(t.Pos, "tuples cannot be parameters; pass the parts separately")
 		case *syntax.TUnit:
@@ -303,11 +356,11 @@ func (c *checker) elabSig(d *syntax.FnDecl, index int) *Sig {
 	}
 
 	// Results: unknown names become existentials.
-	existential := func(name string, pos diag.Pos) static.Term {
+	existential := func(name string, pos diag.Pos, sort static.Sort) static.Term {
 		if x, ok := names[name]; ok && x.term != nil {
 			return x.term
 		}
-		v := c.freshVar(name, static.SInt)
+		v := c.freshVar(name, sort)
 		s.RetVars = append(s.RetVars, v)
 		names[name] = sym{term: v}
 		return v
@@ -395,16 +448,20 @@ func (c *checker) retComp(s *Sig, d *syntax.FnDecl, name string, single bool, rt
 		bind(sym{term: idx})
 		return TyBool{idx}
 	case *syntax.TArr:
-		k := elemKind(t.Elem)
+		k := c.elemOf(t.Elem)
 		n := conv(t.Len, look, existential)
 		wantSort(t.Len, n, static.SInt)
 		bind(sym{arrLen: n})
 		return TyArr{k, n}
 	case *syntax.TNamed:
-		rt := c.recType(t, look, existential)
-		s.Ens = append(s.Ens, c.invariants(rt)...)
-		bind(sym{other: "a " + t.Name})
-		return rt
+		nt := c.namedType(t, look, existential, func(_ string, sort static.Sort) *static.Var { return addExist(sort) })
+		s.Ens = append(s.Ens, c.tyInvariants(nt)...)
+		if et, ok := nt.(TyEnum); ok {
+			bind(c.enumSym(et))
+		} else {
+			bind(sym{other: "a " + t.Name})
+		}
+		return nt
 	case *syntax.TUnit:
 		return TyUnit{}
 	case *syntax.TStr:
@@ -417,56 +474,24 @@ func (c *checker) retComp(s *Sig, d *syntax.FnDecl, name string, single bool, rt
 	return nil
 }
 
-// recType elaborates a record type use like order(0, p).
-func (c *checker) recType(t *syntax.TNamed, look lookupFn, implicit implicitFn) TyRec {
-	def, ok := c.recs[t.Name]
-	if !ok {
-		errf(t.Pos, "unknown type '%s'", t.Name)
-	}
-	if len(t.Args) != len(def.Params) {
-		errf(t.Pos, "type '%s' takes %d index argument(s), got %d", t.Name, len(def.Params), len(t.Args))
-	}
-	idx := make([]static.Term, len(t.Args))
-	for i, a := range t.Args {
-		idx[i] = conv(a, look, implicit)
-		wantSort(a, idx[i], def.Params[i].S)
-	}
-	return TyRec{t.Name, idx}
-}
-
-// invariants instantiates a record type's 'requires' clauses.
-func (c *checker) invariants(t TyRec) []static.Term {
-	def := c.recs[t.Name]
-	m := def.inst(t.Idx)
-	var out []static.Term
-	for _, inv := range def.Inv {
-		out = append(out, static.Subst(inv, m))
-	}
-	return out
-}
-
 func (c *checker) elabType(td *syntax.TypeDecl) *RecDef {
-	if _, dup := c.recs[td.Name]; dup {
-		errf(td.Pos, "type '%s' is defined twice", td.Name)
-	}
-	switch td.Name {
-	case "int", "bool", "nat", "unit", "str", "arr":
-		errf(td.Pos, "'%s' is a built-in type", td.Name)
-	}
+	c.checkTypeName(td.Pos, td.Name)
 	def := &RecDef{Decl: td}
 	names := map[string]sym{}
-	look := func(n string) (sym, bool) { x, ok := names[n]; return x, ok }
+	look := c.scoped(names)
 	for _, sp := range td.Params {
 		if _, dup := names[sp.Name]; dup {
 			errf(sp.Pos, "duplicate index '%s'", sp.Name)
 		}
-		sort := static.SInt
-		if sp.Sort == "bool" {
-			sort = static.SBool
-		}
+		sort, ed := c.staticSort(sp)
 		v := c.freshVar(sp.Name, sort)
 		def.Params = append(def.Params, v)
+		def.ParamEnums = append(def.ParamEnums, ed)
 		names[sp.Name] = sym{term: v}
+		if ed != nil {
+			markTag(v, ed)
+			def.Inv = append(def.Inv, rangeOf(ed, v))
+		}
 	}
 	for _, r := range td.Requires {
 		t := conv(r, look, nil)
@@ -479,28 +504,7 @@ func (c *checker) elabType(td *syntax.TypeDecl) *RecDef {
 			errf(f.Pos, "duplicate field '%s'", f.Name)
 		}
 		seen[f.Name] = true
-		fd := FieldDef{Name: f.Name}
-		switch t := f.Ty.(type) {
-		case *syntax.TInt:
-			fd.Kind = syntax.RInt
-			if t.Idx != nil {
-				fd.Idx = conv(t.Idx, look, nil)
-				wantSort(t.Idx, fd.Idx, static.SInt)
-			}
-		case *syntax.TNat:
-			fd.Kind, fd.Nat = syntax.RInt, true
-		case *syntax.TBool:
-			fd.Kind = syntax.RBool
-			if t.Idx != nil {
-				fd.Idx = conv(t.Idx, look, nil)
-				wantSort(t.Idx, fd.Idx, static.SBool)
-			}
-		case *syntax.TStr:
-			fd.Kind = syntax.RStr
-		default:
-			errf(f.Ty.TPos(), "record fields must be int, nat, bool or str in this version")
-		}
-		def.Fields = append(def.Fields, fd)
+		def.Fields = append(def.Fields, c.elabField(f, look, "record fields"))
 	}
 	return def
 }

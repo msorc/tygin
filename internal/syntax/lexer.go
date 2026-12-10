@@ -38,11 +38,11 @@ var keywords = map[string]bool{
 	"fn": true, "lemma": true, "axiom": true, "let": true, "if": true, "else": true,
 	"true": true, "false": true, "requires": true, "ensures": true, "decreases": true,
 	"assert": true, "int": true, "bool": true, "unit": true, "nat": true, "arr": true,
-	"str": true, "type": true, "impl": true,
+	"str": true, "type": true, "impl": true, "enum": true, "match": true, "where": true,
 }
 
 var puncts = []string{
-	"->", "==", "!=", "<=", ">=", "&&", "||", ":=",
+	"->", "=>", "==", "!=", "<=", ">=", "&&", "||", ":=",
 	"(", ")", "{", "}", "[", "]", ",", ":", ";", "=", "<", ">",
 	"+", "-", "*", "/", "%", "!", "&", ".",
 }

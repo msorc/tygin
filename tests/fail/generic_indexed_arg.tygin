@@ -1,0 +1,3 @@
+// expect: a type argument is a plain type without indices
+fn id[T: type](x: T) -> T = x
+fn main() { println(id[T = int(3)](3)); }

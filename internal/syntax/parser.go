@@ -1,6 +1,7 @@
 package syntax
 
 import (
+	"fmt"
 	"strconv"
 
 	"github.com/misha/tygin/internal/diag"
@@ -81,6 +82,8 @@ func (p *parser) program() (prog *Program, err *diag.Error) {
 		switch {
 		case p.is("type"):
 			prog.Types = append(prog.Types, p.typeDecl())
+		case p.is("enum"):
+			prog.Enums = append(prog.Enums, p.enumDecl())
 		case p.is("impl"):
 			p.next()
 			owner := p.ident("a type name")
@@ -106,22 +109,7 @@ func (p *parser) typeDecl() *TypeDecl {
 	name := p.ident("a type name")
 	td := &TypeDecl{Pos: t.Pos, Name: name.Text}
 	if p.accept("(") {
-		for !p.is(")") {
-			nt := p.ident("a type index name")
-			sp := StaticParam{Name: nt.Text, Sort: "int", Pos: nt.Pos}
-			if p.accept(":") {
-				st := p.next()
-				if st.Text != "int" && st.Text != "bool" {
-					p.fail(st, "type indices have sort 'int' or 'bool', found %s", st)
-				}
-				sp.Sort = st.Text
-			}
-			td.Params = append(td.Params, sp)
-			if !p.accept(",") {
-				break
-			}
-		}
-		p.expect(")")
+		td.Params = p.staticParams(")", "a type index name")
 	}
 	for p.accept("requires") {
 		td.Requires = append(td.Requires, p.clause())
@@ -139,6 +127,68 @@ func (p *parser) typeDecl() *TypeDecl {
 	return td
 }
 
+// staticParams parses 'name[: sort], ...' up to and including close.
+// A sort is int, bool or an enum name.
+func (p *parser) staticParams(close, what string) []StaticParam {
+	var out []StaticParam
+	for !p.is(close) {
+		nt := p.ident(what)
+		sp := StaticParam{Name: nt.Text, Sort: "int", Pos: nt.Pos}
+		if p.accept(":") {
+			st := p.next()
+			if st.Text != "int" && st.Text != "bool" && st.Text != "type" && st.Kind != Ident {
+				p.fail(st, "an index has sort 'int', 'bool' or an enum type, found %s", st)
+			}
+			sp.Sort = st.Text
+		}
+		out = append(out, sp)
+		if !p.accept(",") {
+			break
+		}
+	}
+	p.expect(close)
+	return out
+}
+
+// enumDecl parses 'enum E(i, ...) { V, W(f: T, U) where cond, ... }'.
+func (p *parser) enumDecl() *EnumDecl {
+	t := p.expect("enum")
+	name := p.ident("an enum name")
+	ed := &EnumDecl{Pos: t.Pos, Name: name.Text}
+	if p.accept("(") {
+		ed.Params = p.staticParams(")", "an enum index name")
+	}
+	p.expect("{")
+	for !p.is("}") {
+		vn := p.ident("a variant name")
+		vd := VariantDecl{Pos: vn.Pos, Name: vn.Text}
+		if p.accept("(") {
+			for i := 0; !p.is(")"); i++ {
+				ft := p.peek()
+				fname := fmt.Sprintf("_%d", i)
+				if ft.Kind == Ident && p.peekN(1).Text == ":" {
+					fname = p.next().Text
+					p.next()
+				}
+				vd.Fields = append(vd.Fields, FieldDecl{Name: fname, Ty: p.typ(), Pos: ft.Pos})
+				if !p.accept(",") {
+					break
+				}
+			}
+			p.expect(")")
+		}
+		if p.accept("where") {
+			vd.Where = p.clause()
+		}
+		ed.Variants = append(ed.Variants, vd)
+		if !p.accept(",") {
+			break
+		}
+	}
+	p.expect("}")
+	return ed
+}
+
 func (p *parser) decl() *FnDecl {
 	t := p.next()
 	d := &FnDecl{Pos: t.Pos}
@@ -154,22 +204,13 @@ func (p *parser) decl() *FnDecl {
 	}
 	d.Name = p.ident("a name").Text
 	if p.accept("[") {
-		for !p.is("]") {
-			nt := p.ident("a static parameter name")
-			sp := StaticParam{Name: nt.Text, Sort: "int", Pos: nt.Pos}
-			if p.accept(":") {
-				st := p.next()
-				if st.Text != "int" && st.Text != "bool" {
-					p.fail(st, "static parameters have sort 'int' or 'bool', found %s", st)
-				}
-				sp.Sort = st.Text
-			}
-			d.StaticParams = append(d.StaticParams, sp)
-			if !p.accept(",") {
-				break
+		for _, sp := range p.staticParams("]", "a static parameter name") {
+			if sp.Sort == "type" {
+				d.TypeParams = append(d.TypeParams, sp)
+			} else {
+				d.StaticParams = append(d.StaticParams, sp)
 			}
 		}
-		p.expect("]")
 	}
 	p.expect("(")
 	for !p.is(")") {
@@ -414,7 +455,7 @@ func (p *parser) block() *BlockE {
 
 func isBlockLike(e Expr) bool {
 	switch e.(type) {
-	case *IfE, *BlockE:
+	case *IfE, *BlockE, *MatchE:
 		return true
 	}
 	return false
@@ -518,7 +559,13 @@ func (p *parser) primary() Expr {
 			for !p.is("]") {
 				nt := p.ident("a static parameter name")
 				p.expect("=")
-				sargs = append(sargs, StaticArg{Name: nt.Text, Val: p.expr(), Pos: nt.Pos})
+				sa := StaticArg{Name: nt.Text, Pos: nt.Pos}
+				if p.isTypeStart() {
+					sa.Ty = p.typ()
+				} else {
+					sa.Val = p.expr()
+				}
+				sargs = append(sargs, sa)
 				if !p.accept(",") {
 					break
 				}
@@ -528,7 +575,7 @@ func (p *parser) primary() Expr {
 				return p.recLit(t, sargs)
 			}
 			if !p.is("(") {
-				p.fail(p.peek(), "expected '(' or '{' after static arguments")
+				return &CallE{Node: Node{Pos: t.Pos}, Name: t.Text, StaticArgs: sargs, Bare: true}
 			}
 			c := p.call(t)
 			c.StaticArgs = sargs
@@ -566,9 +613,26 @@ func (p *parser) primary() Expr {
 		return p.block()
 	case p.is("if"):
 		return p.ifExpr()
+	case p.is("match"):
+		return p.matchExpr()
 	}
 	p.fail(t, "expected an expression, found %s", t)
 	return nil
+}
+
+// isTypeStart reports whether the next token can only begin a type.
+func (p *parser) isTypeStart() bool {
+	t := p.peek()
+	switch {
+	case t.Kind == Keyword:
+		switch t.Text {
+		case "int", "bool", "str", "unit", "nat", "arr":
+			return true
+		}
+	case t.Kind == Punct && t.Text == "&":
+		return true
+	}
+	return false
 }
 
 func (p *parser) call(name Token) *CallE {
@@ -582,6 +646,39 @@ func (p *parser) call(name Token) *CallE {
 	}
 	p.expect(")")
 	return c
+}
+
+func (p *parser) matchExpr() Expr {
+	t := p.expect("match")
+	saved := p.noStruct
+	p.noStruct = true
+	m := &MatchE{Node: Node{Pos: t.Pos}, Scrut: p.expr()}
+	p.expect("{")
+	p.noStruct = false
+	defer func() { p.noStruct = saved }()
+	for !p.is("}") {
+		vt := p.ident("a variant name or '_'")
+		arm := &MatchArm{Pos: vt.Pos, Variant: vt.Text}
+		if p.accept("(") {
+			for !p.is(")") {
+				bt := p.ident("a name for the field (or '_')")
+				arm.Binds = append(arm.Binds, bt.Text)
+				arm.BindPos = append(arm.BindPos, bt.Pos)
+				if !p.accept(",") {
+					break
+				}
+			}
+			p.expect(")")
+		}
+		p.expect("=>")
+		arm.Body = p.expr()
+		m.Arms = append(m.Arms, arm)
+		if !p.accept(",") && !p.is("}") && !isBlockLike(arm.Body) {
+			p.fail(p.peek(), "expected ',' or '}' after a match arm, found %s", p.peek())
+		}
+	}
+	p.expect("}")
+	return m
 }
 
 func (p *parser) ifExpr() Expr {

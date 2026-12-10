@@ -5,62 +5,68 @@
 //                   |  ^             |
 //                cancel +--refund----+
 //
-// order(s, p) is an order in state s (0 CREATED, 1 PAID, 2 SHIPPED) that
-// costs p. Because the type is linear and only its impl block can build or
-// take apart orders, the only way to hold an order(1, p) is to have paid p.
+// order(s, p) is an order in state s that costs p. Because the type is
+// linear and only its impl block can build or take apart orders, the
+// only way to hold an order(Paid, p) is to have paid p.
 
-type order(s, p)
-  requires 0 <= s && s <= 2 && p >= 0   // invariant: proved at every construction
+enum State { Created, Paid, Shipped }
+
+type order(s: State, p)                 // s ranges over Created, Paid, Shipped
+  requires p >= 0                       // invariant: proved at every construction
 {
   id: int,
-  state: int(s),                        // runtime copy of the state index
+  state: State(s),                      // runtime copy of the state index
   price: int(p),                        // runtime copy of the price index
 }
 
 impl order {
   // The only entry point: every order starts CREATED.
-  fn new_order(id: int, price: nat) -> order(0, price) =
-    order { id: id, state: 0, price: price }
+  fn new_order(id: int, price: nat) -> order(Created, price) =
+    order { id: id, state: Created, price: price }
 
   // CREATED -> PAID. Consumes the old order, returns the new one and the
   // new balance. The caller must prove there is enough money.
-  fn pay(o: order(0, p), bal: nat) -> (paid: order(1, p), left: nat)
+  fn pay(o: order(Created, p), bal: nat) -> (paid: order(Paid, p), left: nat)
     requires p <= bal
     ensures left == bal - p
   {
     let order { id, price } = o;
-    (order { id: id, state: 1, price: price }, bal - price)
+    (order { id: id, state: Paid, price: price }, bal - price)
   }
 
   // PAID -> CREATED, and the money comes back.
-  fn refund(o: order(1, p), bal: nat) -> (back: order(0, p), b: nat)
+  fn refund(o: order(Paid, p), bal: nat) -> (back: order(Created, p), b: nat)
     ensures b == bal + p
   {
     let order { id, price } = o;
-    (order { id: id, state: 0, price: price }, bal + price)
+    (order { id: id, state: Created, price: price }, bal + price)
   }
 
   // PAID -> SHIPPED.
-  fn ship(o: order(1, p)) -> order(2, p) {
+  fn ship(o: order(Paid, p)) -> order(Shipped, p) {
     let order { id, price } = o;
-    order { id: id, state: 2, price: price }
+    order { id: id, state: Shipped, price: price }
   }
 
   // An order may only disappear at the end of its life:
   // delivered once shipped, or cancelled while still unpaid.
-  fn deliver(o: order(2, p)) {
+  fn deliver(o: order(Shipped, p)) {
     let order { id } = o;
     print("  order #"); print(id); println(" delivered");
   }
 
-  fn cancel(o: order(0, p)) {
+  fn cancel(o: order(Created, p)) {
     let order { id } = o;
     print("  order #"); print(id); println(" cancelled");
   }
 }
 
+// 'match' must cover every state; a missing arm is a compile error.
 fn state_name(o: &order(s, p)) -> str =
-  if o.state == 0 { "CREATED" } else if o.state == 1 { "PAID" } else { "SHIPPED" }
+  match o.state { Created => "CREATED", Paid => "PAID", Shipped => "SHIPPED" }
+
+// The result's index ties the runtime answer to the static state.
+fn can_cancel(o: &order(s, p)) -> bool(s == Created) = o.state == Created
 
 // ---- one order, start to finish -----------------------------------------
 
@@ -68,10 +74,10 @@ fn one_order(bal: nat) -> (b: nat)
   requires bal >= 30
   ensures b == bal - 30
 {
-  let o = new_order(1, 30);              // order(0, 30)
-  let (o, b) = pay(o, bal);              // order(1, 30): the old o is gone
+  let o = new_order(1, 30);              // order(Created, 30)
+  let (o, b) = pay(o, bal);              // order(Paid, 30): the old o is gone
   print("  order #1 is "); println(state_name(o));
-  let o = ship(o);                       // order(2, 30)
+  let o = ship(o);                       // order(Shipped, 30)
   deliver(o);                            // the order is used up here
   b
 }
@@ -110,9 +116,11 @@ fn regret(bal: nat) -> (b: nat)
   requires bal >= 50
   ensures b == bal                       // proved: refund gives it all back
 {
-  let o = order { id: 7, state: 0, price: 50 };
+  let o = order { id: 7, state: Created, price: 50 };
   let (o, b1) = pay(o, bal);
+  print("  can cancel while paid? "); println(can_cancel(o));
   let (o, b2) = refund(o, b1);
+  print("  can cancel after refund? "); println(can_cancel(o));
   cancel(o);
   b2
 }

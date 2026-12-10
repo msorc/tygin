@@ -28,9 +28,9 @@ cases. Each fail case starts with `// expect: <substring of the diagnostic>`.
 | Path | What |
 |---|---|
 | `cmd/tygin` | CLI: check / emit-c / build / run |
-| `internal/syntax` | lexer, AST, recursive-descent parser. `Node.RT` = runtime type filled by checker |
+| `internal/syntax` | lexer, AST, recursive-descent parser. `Node.RT` = runtime type filled by checker. `clone.go` copies a generic function with its type parameters substituted |
 | `internal/static` | static terms (`Var`, `IntC`, `BoolC`, `App`), light simplifying constructors, `Subst`; `smt.go` shells out to `z3 -in -smt2` per query, with a cache and model parsing for counterexamples |
-| `internal/check` | `sig.go` elaborates signatures and record types; `check.go` holds per-function state, `prove`, return matching and leak errors; `infer.go` handles expressions and statements, linearity, `if` joins, records and fields; `call.go` handles calls, built-ins, index unification and termination |
+| `internal/check` | `sig.go` elaborates signatures and record types; `check.go` holds per-function state, `prove`, return matching and leak errors; `infer.go` handles expressions and statements, linearity, records and fields; `enum.go` handles enums, field templates, constructors, `match`, and the n-way branch join shared with `if`; `generic.go` handles type-argument inference and instantiation; `call.go` handles calls, built-ins, index unification and termination |
 | `internal/cgen` | emits GNU C11 (statement expressions `({ ... })`); erases lemmas, asserts and indices |
 | `internal/diag` | Rust-style diagnostics with source caret and notes |
 | `examples/`, `apps/` | programs that must verify and run |
@@ -71,6 +71,42 @@ cases. Each fail case starts with `// expect: <substring of the diagnostic>`.
   params and results. **Only functions in `impl T { }` (FnDecl.Owner) may
   construct `T { ... }` or destructure `let T { f, g: x } = v;`.** Field reads
   `v.f` borrow and are allowed anywhere.
+- Field templates (`FieldDef`): record fields and variant payloads are
+  types over the owner's indices. Unconstrained parts (`int`, `nat`,
+  `State`) are `Holes`, which get fresh vars at each read and are solved
+  by the value at construction (`fillFields`).
+- Enums (`enum State { A, B }`): without index params an enum is
+  *tag-indexed*: `State(s)` has tag `s`, variants are static constants
+  (`EnumC`), `s: State` gives a static `s` like `x: int`, and an enum
+  name can be an index sort (`type order(s: State, p)`, `[s: State]`),
+  which adds the range `0 <= s < k`. With params (`enum reply(ok: bool)
+  { Done(v: int) where ok, ... }`) each variant's `where` is proved at
+  construction (unsolved indices are solved from payload fields or
+  `i == e`/`b`/`!b` conjuncts, else `V[i = e](...)`) and the invariant is
+  the disjunction of `where`s. Enums are copyable, payloads are scalars
+  (int/nat/bool/str/earlier enums), and `==`/`print` work only for simple
+  enums (tag-indexed, no payloads).
+- `match`: the tag of an indexed enum is a fresh var tied to each
+  variant's `where`. Every variant without an arm must be *proved*
+  unreachable (that is the exhaustiveness check, so `requires`/indices can
+  make arms unnecessary). Arms are joined like `if` (`fs.branches`) and
+  compile to a C `switch` with `__builtin_unreachable()` as the default.
+- A type written without its indices (`r: reply`, `o: &order`) means
+  "some indices": universals in params, existentials in results.
+- Arrays hold any index-free copyable type: int, bool, str or an enum
+  (`TyArr.Elem` is an `Elem{Kind, Name}`). Each read gets fresh indices
+  plus the enum's invariant (`elemValue`).
+- Generics (`fn f[T: type](...)`): monomorphization at the AST level.
+  A generic decl is never elaborated itself. Each call infers type
+  arguments from the argument types (`bindTypeArgs`; `T`, `&T`,
+  `arr(T, n)`) or takes them explicitly (`f[T = int]`). Type arguments
+  are index-free (int, nat, bool, str, unit, enum or record, never arrays).
+  `instantiate` clones the decl (`syntax.Instantiate`), names it
+  `f[int]`, elaborates it, and queues it in `c.pending`. `Check` checks
+  queued instances and appends them to `prog.Decls`, and cgen skips
+  templates and emits instances as `ti_f_N` (`FnDecl.CName`, `CallE.CName`).
+  So proofs and linearity are checked per instance, and an unused generic
+  body is never checked. Errors get a note `in 'f[int]', needed at ...`.
 - Tuples: results only (`-> (a: T, b: U)` or `-> (T, U)`), built with
   `(x, y)`, consumed with `let (x, y) = e;`. No nested tuples, no tuple
   params.
@@ -82,27 +118,38 @@ fn get(a: &arr(int, n), i: int) -> int requires 0 <= i && i < n { a[i] }
 fn fact(n: nat) -> (r: int) ensures r >= 1 decreases n { if n == 0 { 1 } else { n * fact(n - 1) } }
 lemma l(a: nat, b: nat, c: nat) requires a <= b ensures a * c <= b * c decreases c { if c > 0 { l(a, b, c - 1) } }
 axiom ax(a: int, b: int) requires a >= 0 && b >= 0 ensures a * b >= 0
-type order(s, p) requires 0 <= s && s <= 2 && p >= 0 { id: int, state: int(s), price: int(p) }
-impl order { fn new_order(id: int, price: nat) -> order(0, price) = order { id: id, state: 0, price: price } }
+enum State { Created, Paid, Shipped }
+type order(s: State, p) requires p >= 0 { id: int, state: State(s), price: int(p) }
+impl order { fn new_order(id: int, price: nat) -> order(Created, price) = order { id: id, state: Created, price: price } }
+fn name(s: State) -> str = match s { Created => "new", Paid => "paid", _ => "other" }
+enum reply(ok: bool) { Fail(code: int) where !ok, Done(value: int) where ok }
+fn div(a: int, b: int) -> reply(b != 0) = if b == 0 { Fail(1) } else { Done(a / b) }
+fn div_nz(a: int, b: int) -> int requires b != 0 = match div(a, b) { Done(v) => v }  // no Fail arm needed
+fn last[T: type](a: &arr(T, n)) -> T requires n > 0 = a[n - 1]       // last(colors), last[T = int](xs)
 ```
 
 Built-ins: `arr_new(n, v)`, `free(a)`, `len(a)`, `print(x)`, `println(x?)`,
 `read_int()`. Comments: `//` and `/* */`. Int literals allow `_`.
 
-## Known gaps (milestone 2)
+## Known gaps (milestone 3)
 
 - No integer overflow checking: static ints are mathematical, runtime ints are int64.
-- Array elements are plain int/bool (no per-element indices). Arrays can't hold records.
-- Record fields are scalars only (int/nat/bool/str). No sum types, generics or loops.
+- Array elements are int/bool/str/enum without per-element indices. Arrays can't hold records.
+- Record fields and enum payloads are scalars only (int/nat/bool/str/enum).
+  Enums cannot be recursive or generic. No loops.
+- Type arguments carry no indices, so values passing through `T` lose
+  their indices (`id(5)` is some int). Generic types (`enum option(T)`)
+  are not supported, and generic bodies are checked only when instantiated.
 - One z3 process per query; checking is sequential.
 - Only the first error per declaration is reported.
 
 ## Roadmap (agreed order)
 
-1. **Sum types and `match`**: `enum State { Created, Paid, Shipped }` and
-   indexed variants, with exhaustiveness checks. Then rewrite
-   `apps/orders.tygin` with named states instead of 0/1/2.
-2. Generics by monomorphization (`fn map[T](...)`).
+1. ~~Sum types and `match`~~ (done: `enum`, indexed variants, exhaustive
+   `match`; `apps/orders.tygin` uses named states).
+2. ~~Generics by monomorphization~~ (done for functions: `fn f[T: type]`).
+   Next: generic enums and records (`enum option(T)`), and keeping indices
+   through `T`.
 3. `while` loops with `invariant` and `decreases` (SSA locals).
 4. Green threads: an M:N C runtime with work stealing, `spawn`, and linear
    channel endpoints (race freedom from linearity).

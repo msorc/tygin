@@ -1,0 +1,4 @@
+// expect: calls to 'spin' are not allowed here
+enum B { T, F }
+fn spin(k: int) -> (r: int) ensures false = spin(k)
+fn main() { let s = T; assert match s { T => spin(0) == 0, F => spin(0) == 0 }; }

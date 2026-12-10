@@ -1,0 +1,9 @@
+// expect: was already used up
+type tok(n) { v: int(n) }
+impl tok { fn mk() -> tok(1) = tok { v: 1 } fn eat(t: tok) { let tok { v } = t; } }
+fn dup[T: type](x: T) -> (T, T) = (x, x)
+fn main() {
+  let (a, b) = dup(3);                  // copying an int is fine
+  let (s, t) = dup(mk());               // copying a linear tok is not
+  eat(s); eat(t);
+}

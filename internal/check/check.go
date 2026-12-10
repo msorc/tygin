@@ -3,6 +3,7 @@ package check
 import (
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/misha/tygin/internal/diag"
@@ -11,10 +12,17 @@ import (
 )
 
 type checker struct {
-	solver  *static.Solver
-	sigs    map[string]*Sig
-	recs    map[string]*RecDef
-	counter int
+	solver   *static.Solver
+	sigs     map[string]*Sig
+	recs     map[string]*RecDef
+	enums    map[string]*EnumDef
+	variants map[string]*VariantDef
+	declared map[string]string // every user type name: "type" or "enum"
+	generics map[string]*generic
+	insts    map[string]*Sig // instances of generics, by "f[int, State]"
+	pending  []*Sig          // instances whose bodies still need checking
+	ninst    int
+	counter  int
 }
 
 var builtins = map[string]bool{
@@ -24,7 +32,9 @@ var builtins = map[string]bool{
 // Check type-checks a program. It returns all diagnostics found; at
 // most one per declaration (the first problem in each).
 func Check(prog *syntax.Program, solver *static.Solver) []*diag.Error {
-	c := &checker{solver: solver, sigs: map[string]*Sig{}, recs: map[string]*RecDef{}}
+	c := &checker{solver: solver, sigs: map[string]*Sig{}, recs: map[string]*RecDef{},
+		enums: map[string]*EnumDef{}, variants: map[string]*VariantDef{}, declared: map[string]string{},
+		generics: map[string]*generic{}, insts: map[string]*Sig{}}
 	var errs []*diag.Error
 	guard := func(f func()) {
 		defer func() {
@@ -37,6 +47,23 @@ func Check(prog *syntax.Program, solver *static.Solver) []*diag.Error {
 			}
 		}()
 		f()
+	}
+	for _, ed := range prog.Enums {
+		if c.declared[ed.Name] == "" {
+			c.declared[ed.Name] = "enum"
+		}
+	}
+	for _, td := range prog.Types {
+		if c.declared[td.Name] == "" {
+			c.declared[td.Name] = "type"
+		}
+	}
+	// Enums first, in order (an enum may use earlier enums), then records.
+	for _, ed := range prog.Enums {
+		guard(func() { c.enums[ed.Name] = c.elabEnum(ed) })
+	}
+	if len(errs) > 0 {
+		return errs
 	}
 	for _, td := range prog.Types {
 		guard(func() { c.recs[td.Name] = c.elabType(td) })
@@ -54,9 +81,20 @@ func Check(prog *syntax.Program, solver *static.Solver) []*diag.Error {
 			if builtins[d.Name] {
 				errf(d.Pos, "'%s' is a built-in and cannot be redefined", d.Name)
 			}
+			if v := c.variants[d.Name]; v != nil {
+				errf(d.Pos, "'%s' is already a variant of enum '%s'", d.Name, v.Enum.Name)
+			}
 			if prev, dup := c.sigs[d.Name]; dup {
 				throw(diag.Errorf(d.Pos, "'%s' is defined twice", d.Name).
 					Note("first definition at line %d", prev.Decl.Pos.Line))
+			}
+			if prev, dup := c.generics[d.Name]; dup {
+				throw(diag.Errorf(d.Pos, "'%s' is defined twice", d.Name).
+					Note("first definition at line %d", prev.decl.Pos.Line))
+			}
+			if len(d.TypeParams) > 0 {
+				c.registerGeneric(d, i)
+				return
 			}
 			c.sigs[d.Name] = c.elabSig(d, i)
 		})
@@ -65,7 +103,20 @@ func Check(prog *syntax.Program, solver *static.Solver) []*diag.Error {
 		return errs
 	}
 	for _, d := range prog.Decls {
-		guard(func() { c.checkDecl(c.sigs[d.Name]) })
+		if len(d.TypeParams) == 0 {
+			guard(func() { c.checkDecl(c.sigs[d.Name]) })
+		}
+	}
+	// Check instances of generics; checking one may queue more. Each
+	// becomes an ordinary declaration for the code generator.
+	for len(c.pending) > 0 {
+		sig := c.pending[0]
+		c.pending = c.pending[1:]
+		guard(func() {
+			defer inInstance(sig.Decl)
+			c.checkDecl(sig)
+		})
+		prog.Decls = append(prog.Decls, sig.Decl)
 	}
 	if m, ok := c.sigs["main"]; !ok {
 		errs = append(errs, diag.Errorf(diag.Pos{Line: 1, Col: 1}, "program has no 'fn main()'"))
@@ -143,6 +194,8 @@ func (fs *fstate) look(name string) (sym, bool) {
 			return sym{term: t.Idx}, true
 		case TyArr:
 			return sym{arrLen: t.Len}, true
+		case TyEnum:
+			return fs.c.enumSym(t), true
 		default:
 			return sym{other: tyString(b.ty)}, true
 		}
@@ -150,7 +203,7 @@ func (fs *fstate) look(name string) (sym, bool) {
 	if v, ok := fs.sig.Names[name]; ok {
 		return sym{term: v}, true
 	}
-	return sym{}, false
+	return fs.c.constSym(name)
 }
 
 // prove discharges goal under the current path facts, or fails with a
@@ -197,6 +250,9 @@ func formatModel(goal static.Term, hyps []static.Term, model map[string]string) 
 			continue
 		}
 		seen[v.Display] = true
+		if n, err := strconv.Atoi(val); err == nil && v.Names != nil && n >= 0 && n < len(v.Names) {
+			val = v.Names[n]
+		}
 		parts = append(parts, fmt.Sprintf("%s = %s", v.Display, val))
 	}
 	return strings.Join(parts, ", ")
@@ -278,6 +334,11 @@ func walkExpr(e syntax.Expr, f func(syntax.Expr)) {
 		for _, fi := range e.Fields {
 			walkExpr(fi.Val, f)
 		}
+	case *syntax.MatchE:
+		walkExpr(e.Scrut, f)
+		for _, a := range e.Arms {
+			walkExpr(a.Body, f)
+		}
 	case *syntax.IfE:
 		walkExpr(e.Cond, f)
 		walkExpr(e.Then, f)
@@ -340,6 +401,14 @@ func matchTy(want, got Ty, pos diag.Pos, solve func(want, have static.Term)) {
 		solve(w.Len, g.Len)
 	case TyRec:
 		g, ok := got.(TyRec)
+		if !ok || g.Name != w.Name {
+			bad()
+		}
+		for i := range w.Idx {
+			solve(w.Idx[i], g.Idx[i])
+		}
+	case TyEnum:
+		g, ok := got.(TyEnum)
 		if !ok || g.Name != w.Name {
 			bad()
 		}

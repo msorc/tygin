@@ -15,12 +15,13 @@ const (
 	RArr
 	RRec
 	RTup
+	REnum
 )
 
 type RType struct {
 	Kind  RKind
 	Elem  *RType   // for RArr
-	Name  string   // for RRec
+	Name  string   // for RRec and REnum
 	Elems []*RType // for RTup
 }
 
@@ -54,6 +55,8 @@ type (
 		// LenOf is set by the checker when Name is a static length
 		// recovered at runtime from an array: n becomes len(LenOf).
 		LenOf string
+		// Ctor is set by the checker when Name is a payload-free variant.
+		Ctor *CtorRef
 	}
 	BinE struct {
 		Node
@@ -67,7 +70,8 @@ type (
 	}
 	StaticArg struct {
 		Name string
-		Val  Expr
+		Val  Expr     // an index argument, or a type name like 'State'
+		Ty   TypeExpr // a type argument written as a type: f[T = int]
 		Pos  diag.Pos
 	}
 	CallE struct {
@@ -76,6 +80,14 @@ type (
 		StaticArgs []StaticArg
 		Args       []Expr
 		Erased     bool // lemma/axiom call: no runtime code
+		// Bare marks 'V[i = e]' written without parentheses (only
+		// variants may be used this way).
+		Bare bool
+		// Ctor is set by the checker when Name is an enum variant.
+		Ctor *CtorRef
+		// CName is set by the checker for calls to an instance of a
+		// generic function.
+		CName string
 	}
 	IndexE struct {
 		Node
@@ -114,7 +126,33 @@ type (
 		Stmts  []Stmt
 		Result Expr // nil means unit
 	}
+	// MatchE takes an enum value apart: match e { V(x, y) => ..., _ => ... }
+	MatchE struct {
+		Node
+		Scrut Expr
+		Arms  []*MatchArm
+	}
 )
+
+// CtorRef tells the code generator which variant a constructor builds.
+type CtorRef struct {
+	Enum   string
+	Tag    int
+	Fields []string // payload field names, in order
+}
+
+// MatchArm is one 'Variant(binds) => body' arm; Variant is "_" for
+// the catch-all arm.
+type MatchArm struct {
+	Pos     diag.Pos
+	Variant string
+	Binds   []string // "_" ignores a field
+	BindPos []diag.Pos
+	Body    Expr
+	// set by the checker
+	Tag    int      // -1 for "_"
+	Fields []string // payload field names, in order
+}
 
 type Stmt interface{ StmtPos() diag.Pos }
 
@@ -225,7 +263,7 @@ func (k DeclKind) String() string {
 
 type StaticParam struct {
 	Name string
-	Sort string // "int" or "bool"
+	Sort string // "int", "bool" or the name of an enum
 	Pos  diag.Pos
 }
 
@@ -247,6 +285,7 @@ type FnDecl struct {
 	Pos          diag.Pos
 	Kind         DeclKind
 	Name         string
+	TypeParams   []StaticParam // [T: type]: the function is generic
 	StaticParams []StaticParam
 	Params       []Param
 	Ret          *Ret // nil: unit
@@ -254,6 +293,9 @@ type FnDecl struct {
 	Ensures      []Expr
 	Decreases    Expr
 	Body         Expr // nil for axioms
+	// Set on an instance of a generic function, made by the checker.
+	CName   string   // C name, unique per instance
+	InstPos diag.Pos // the call that first needed it
 }
 
 type FieldDecl struct {
@@ -271,7 +313,25 @@ type TypeDecl struct {
 	Fields   []FieldDecl
 }
 
+// EnumDecl declares a sum type. An enum without index parameters is
+// indexed by its tag: State(s) is a State whose variant is s. With
+// parameters, each variant may constrain them with 'where'.
+type EnumDecl struct {
+	Pos      diag.Pos
+	Name     string
+	Params   []StaticParam
+	Variants []VariantDecl
+}
+
+type VariantDecl struct {
+	Pos    diag.Pos
+	Name   string
+	Fields []FieldDecl // payload, in order
+	Where  Expr        // nil: no constraint
+}
+
 type Program struct {
+	Enums []*EnumDecl
 	Types []*TypeDecl
 	Decls []*FnDecl
 }

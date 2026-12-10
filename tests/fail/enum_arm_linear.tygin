@@ -1,0 +1,4 @@
+// expect: 'a' is used up in the 'Created' arm but not in the 'Paid' arm
+enum State { Created, Paid }
+fn f(s: State, a: arr(int, n)) { match s { Created => free(a), Paid => () } }
+fn main() { let a = arr_new(1, 0); f(Paid, a); }

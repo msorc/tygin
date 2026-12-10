@@ -1,0 +1,4 @@
+// expect: the result does not match the declared return type
+enum reply(ok: bool) { Fail(code: int) where !ok, Done(value: int) where ok }
+fn bad(b: int) -> reply(b != 0) = Done(b)
+fn main() { let r = bad(0); }

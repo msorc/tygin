@@ -28,6 +28,10 @@ func (fs *fstate) infer(e syntax.Expr) (ty Ty) {
 		return TyUnit{}
 	case *syntax.VarE:
 		if fs.lookupBinding(e.Name) == nil {
+			if v := fs.c.variants[e.Name]; v != nil {
+				e.Ctor = ctorRef(v)
+				return fs.construct(v, e.Pos, nil, nil)
+			}
 			if t := fs.recoverStatic(e); t != nil {
 				return t
 			}
@@ -53,12 +57,11 @@ func (fs *fstate) infer(e syntax.Expr) (ty Ty) {
 		a := fs.borrow(e.Arr)
 		i := fs.wantInt(e.Idx, fs.infer(e.Idx))
 		fs.boundsCheck(e.Idx.Info().Pos, e.Arr, i, a)
-		if a.Elem == syntax.RBool {
-			return TyBool{fs.fresh("", static.SBool)}
-		}
-		return TyInt{fs.fresh(fmt.Sprintf("%s[...]", exprName(e.Arr)), static.SInt)}
+		return fs.elemValue(a.Elem, fmt.Sprintf("%s[...]", exprName(e.Arr)))
 	case *syntax.IfE:
 		return fs.ifExpr(e)
+	case *syntax.MatchE:
+		return fs.match(e)
 	case *syntax.BlockE:
 		return fs.block(e)
 	case *syntax.CallE:
@@ -82,16 +85,42 @@ func (fs *fstate) infer(e syntax.Expr) (ty Ty) {
 		if !ok {
 			errf(e.Pos, "%s has no fields", shape(t))
 		}
-		fd, ok := fs.c.recs[r.Name].field(e.Field)
+		def := fs.c.recs[r.Name]
+		fd, ok := def.field(e.Field)
 		if !ok {
 			errf(e.Pos, "%s has no field '%s'", r.Name, e.Field)
 		}
-		return fs.fieldTy(r, fd, exprName(e.X)+"."+e.Field)
+		return fs.fieldTy(def.Params, r.Idx, fd, exprName(e.X)+"."+e.Field)
 	case *syntax.RecE:
 		return fs.record(e)
 	}
 	errf(e.Info().Pos, "unsupported expression")
 	return nil
+}
+
+// elemValue is the type of a value read from an array: elements carry
+// no indices, so each read gets fresh ones (and the enum's invariant).
+func (fs *fstate) elemValue(el Elem, display string) Ty {
+	switch el.Kind {
+	case syntax.RBool:
+		return TyBool{fs.fresh("", static.SBool)}
+	case syntax.RStr:
+		return TyStr{}
+	case syntax.REnum:
+		def := fs.c.enums[el.Name]
+		idx := make([]static.Term, len(def.Params))
+		for i, p := range def.Params {
+			v := fs.fresh(display, p.S)
+			v.Names = p.Names
+			idx[i] = v
+		}
+		t := TyEnum{el.Name, idx}
+		for _, h := range fs.c.tyInvariants(t) {
+			fs.assume(h)
+		}
+		return t
+	}
+	return TyInt{fs.fresh(display, static.SInt)}
 }
 
 // recoverStatic lets code use a static array length at runtime when
@@ -120,6 +149,9 @@ func (fs *fstate) recoverStatic(e *syntax.VarE) Ty {
 func (fs *fstate) record(e *syntax.RecE) Ty {
 	def, ok := fs.c.recs[e.Type]
 	if !ok {
+		if fs.c.enums[e.Type] != nil {
+			errf(e.Pos, "'%s' is an enum; build it with one of its variants: %s", e.Type, strings.Join(fs.c.enums[e.Type].names(), ", "))
+		}
 		errf(e.Pos, "unknown type '%s'", e.Type)
 	}
 	if fs.ghost {
@@ -130,28 +162,9 @@ func (fs *fstate) record(e *syntax.RecE) Ty {
 			Note("this is what makes %s's index trustworthy: every %s is made by its own functions", e.Type, e.Type))
 	}
 	m := map[string]static.Term{}
-	params := map[string]*static.Var{}
-	for _, v := range def.Params {
-		params[v.Display] = v
-	}
-	for _, sa := range e.StaticArgs {
-		v, ok := params[sa.Name]
-		if !ok {
-			errf(sa.Pos, "type '%s' has no index named '%s'", e.Type, sa.Name)
-		}
-		t := conv(sa.Val, fs.look, nil)
-		if t.Sort() != v.S {
-			errf(sa.Pos, "index '%s' should be %s", sa.Name, v.S)
-		}
-		m[v.ID] = t
-	}
+	fs.staticArgs(e.Type, def.Params, e.StaticArgs, m)
 	given := map[string]bool{}
-	type pend struct {
-		want, have static.Term
-		pos        diag.Pos
-		field      string
-	}
-	var eqs []pend
+	var vals []fieldVal
 	for _, fi := range e.Fields {
 		fd, ok := def.field(fi.Name)
 		if !ok {
@@ -161,35 +174,14 @@ func (fs *fstate) record(e *syntax.RecE) Ty {
 			errf(fi.Pos, "field '%s' is given twice", fi.Name)
 		}
 		given[fi.Name] = true
-		t := fs.infer(fi.Val)
-		if rtOf(t).Kind != fd.Kind {
-			errf(fi.Val.Info().Pos, "field '%s' should be %s, found %s", fi.Name, [...]string{"", "int", "bool", "unit", "str"}[fd.Kind], shape(t))
-		}
-		var have static.Term
-		switch tt := t.(type) {
-		case TyInt:
-			have = tt.Idx
-		case TyBool:
-			have = tt.Idx
-		}
-		if fd.Nat {
-			fs.prove(static.Bin(">=", have, static.Int(0)), fi.Val.Info().Pos, fmt.Sprintf("field '%s' is nat but may be negative", fi.Name))
-		}
-		if fd.Idx != nil {
-			if v, isVar := fd.Idx.(*static.Var); isVar {
-				if _, done := m[v.ID]; !done {
-					m[v.ID] = have
-					continue
-				}
-			}
-			eqs = append(eqs, pend{fd.Idx, have, fi.Val.Info().Pos, fi.Name})
-		}
+		vals = append(vals, fieldVal{fd, fi.Val})
 	}
 	for _, fd := range def.Fields {
 		if !given[fd.Name] {
 			errf(e.Pos, "missing field '%s' in %s", fd.Name, e.Type)
 		}
 	}
+	eqs := fs.fillFields(e.Type, def.Params, m, vals)
 	var missing []string
 	idx := make([]static.Term, len(def.Params))
 	for i, v := range def.Params {
@@ -204,12 +196,9 @@ func (fs *fstate) record(e *syntax.RecE) Ty {
 		throw(diag.Errorf(e.Pos, "cannot infer the index of this %s", e.Type).
 			Note("give it explicitly: %s[%s] { ... }", e.Type, strings.Join(missing, ", ")))
 	}
-	for _, q := range eqs {
-		fs.prove(static.Eq(static.Subst(q.want, m), q.have), q.pos,
-			fmt.Sprintf("field '%s' does not match the %s's index", q.field, e.Type))
-	}
+	fs.proveFields(e.Type, m, vals, eqs)
 	rt := TyRec{e.Type, idx}
-	for i, inv := range fs.c.invariants(rt) {
+	for i, inv := range fs.c.tyInvariants(rt) {
 		fs.prove(inv, e.Pos, fmt.Sprintf("this %s breaks the type's invariant", e.Type),
 			fmt.Sprintf("'type %s' requires %s", e.Type, def.Inv[i]))
 	}
@@ -343,8 +332,18 @@ func (fs *fstate) binary(e *syntax.BinE) Ty {
 			l, r = fs.wantInt(e.L, lt), fs.wantInt(e.R, rt)
 		case TyBool:
 			l, r = fs.wantBool(e.L, lt), fs.wantBool(e.R, rt)
+		case TyEnum:
+			a := lt.(TyEnum)
+			b, ok := rt.(TyEnum)
+			if !ok || b.Name != a.Name {
+				errf(e.R.Info().Pos, "cannot compare %s with %s", shape(lt), shape(rt))
+			}
+			if !fs.c.enums[a.Name].Simple {
+				errf(e.Pos, "'%s' compares only enums without payloads or indices; use 'match' to look inside a %s", e.Op, a.Name)
+			}
+			l, r = a.Idx[0], b.Idx[0]
 		default:
-			errf(e.Pos, "'%s' compares ints or bools, not %s", e.Op, shape(lt))
+			errf(e.Pos, "'%s' compares ints, bools or enums, not %s", e.Op, shape(lt))
 		}
 		if e.Op == "==" {
 			return TyBool{static.Eq(l, r)}
@@ -370,52 +369,16 @@ func (fs *fstate) binary(e *syntax.BinE) Ty {
 
 func (fs *fstate) ifExpr(e *syntax.IfE) Ty {
 	c := fs.wantBool(e.Cond, fs.infer(e.Cond))
-	mark := len(fs.hyps)
-	start := copyConsumed(fs.consumed)
-
-	fs.assume(c)
-	inner := len(fs.hyps)
-	tt := fs.infer(e.Then)
-	thenFacts := static.And(fs.hyps[inner:]...)
-	thenConsumed := fs.consumed
-
-	fs.hyps = fs.hyps[:mark]
-	fs.consumed = copyConsumed(start)
-	fs.assume(static.Not(c))
-	inner = len(fs.hyps)
-	var et Ty = TyUnit{}
-	if e.Else != nil {
-		et = fs.infer(e.Else)
-	}
-	elseFacts := static.And(fs.hyps[inner:]...)
-	elseConsumed := fs.consumed
-
-	fs.hyps = fs.hyps[:mark]
-	fs.assume(static.Implies(c, thenFacts))
-	fs.assume(static.Implies(static.Not(c), elseFacts))
-
-	// Linear resources must be used the same way on both paths.
-	for b := range start {
-		delete(thenConsumed, b)
-		delete(elseConsumed, b)
-	}
-	for b, at := range thenConsumed {
-		if _, ok := elseConsumed[b]; !ok && fs.inScope(b) {
-			throw(diag.Errorf(at, "'%s' is used up in the 'then' branch but not in the 'else' branch", b.name).
-				Note("both branches must use up the same linear values (use it in the other branch too)"))
-		}
-	}
-	for b, at := range elseConsumed {
-		if _, ok := thenConsumed[b]; !ok && fs.inScope(b) {
-			throw(diag.Errorf(at, "'%s' is used up in the 'else' branch but not in the 'then' branch", b.name).
-				Note("both branches must use up the same linear values"))
-		}
-	}
-	for b, at := range thenConsumed {
-		start[b] = at
-	}
-	fs.consumed = start
-
+	tys := fs.branches([]branch{
+		{cond: c, label: "the 'then' branch", run: func() Ty { return fs.infer(e.Then) }},
+		{cond: static.Not(c), label: "the 'else' branch", run: func() Ty {
+			if e.Else == nil {
+				return TyUnit{}
+			}
+			return fs.infer(e.Else)
+		}},
+	}, "both branches must use up the same linear values (use it in the other branch too)")
+	tt, et := tys[0], tys[1]
 	pos := e.Pos
 	if e.Else == nil {
 		if _, ok := tt.(TyUnit); !ok {
@@ -453,6 +416,14 @@ func joinTy(c static.Term, x, y Ty) Ty {
 				idx[i] = static.Ite(c, a.Idx[i], b.Idx[i])
 			}
 			return TyRec{a.Name, idx}
+		}
+	case TyEnum:
+		if b, ok := y.(TyEnum); ok && a.Name == b.Name {
+			idx := make([]static.Term, len(a.Idx))
+			for i := range a.Idx {
+				idx[i] = static.Ite(c, a.Idx[i], b.Idx[i])
+			}
+			return TyEnum{a.Name, idx}
 		}
 	case TyTup:
 		if b, ok := y.(TyTup); ok && len(a.Elems) == len(b.Elems) {
@@ -548,7 +519,7 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 			if !ok {
 				errf(fp.Pos, "%s has no field '%s'", r.Name, fp.Field)
 			}
-			fs.letBind(fp.Name, fs.fieldTy(r, fd, fp.Name), fp.Pos, mark)
+			fs.letBind(fp.Name, fs.fieldTy(def.Params, r.Idx, fd, fp.Name), fp.Pos, mark)
 		}
 	case *syntax.AssertS:
 		fs.pure(s.Cond)
@@ -564,7 +535,7 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 		i := fs.wantInt(s.Idx, fs.infer(s.Idx))
 		fs.boundsCheck(s.Idx.Info().Pos, s.Arr, i, a)
 		vt := fs.infer(s.Val)
-		if rtOf(vt).Kind != a.Elem {
+		if el, ok := elemOfRT(rtOf(vt)); !ok || el != a.Elem {
 			errf(s.Val.Info().Pos, "cannot store %s in an array of %s", shape(vt), elemName(a.Elem))
 		}
 	case *syntax.ExprS:
@@ -610,30 +581,23 @@ func (fs *fstate) letBind(name string, t Ty, pos diag.Pos, mark int) {
 			fs.assume(static.Eq(nv, tt.Idx))
 			t = TyBool{nv}
 		}
+	case TyEnum:
+		if def := fs.c.enums[tt.Name]; def.Tagged {
+			switch v := tt.Idx[0].(type) {
+			case *static.Var:
+				if fs.isNew(v, mark) {
+					v.Display = name
+				}
+			case static.EnumC:
+			default:
+				nv := fs.fresh(name, static.SInt)
+				markTag(nv, def)
+				fs.assume(static.Eq(nv, tt.Idx[0]))
+				t = TyEnum{tt.Name, []static.Term{nv}}
+			}
+		}
 	}
 	fs.bind(name, t, false, pos)
-}
-
-// fieldTy is the type of reading field fd from a value of type r.
-func (fs *fstate) fieldTy(r TyRec, fd FieldDef, display string) Ty {
-	m := fs.c.recs[r.Name].inst(r.Idx)
-	switch fd.Kind {
-	case syntax.RBool:
-		if fd.Idx != nil {
-			return TyBool{static.Subst(fd.Idx, m)}
-		}
-		return TyBool{fs.fresh(display, static.SBool)}
-	case syntax.RStr:
-		return TyStr{}
-	}
-	if fd.Idx != nil {
-		return TyInt{static.Subst(fd.Idx, m)}
-	}
-	v := fs.fresh(display, static.SInt)
-	if fd.Nat {
-		fs.assume(static.Bin(">=", v, static.Int(0)))
-	}
-	return TyInt{v}
 }
 
 func (fs *fstate) checkAnnot(s *syntax.LetS, t Ty) {
@@ -656,7 +620,7 @@ func (fs *fstate) checkAnnot(s *syntax.LetS, t Ty) {
 		}
 	case *syntax.TArr:
 		at, ok := t.(TyArr)
-		if !ok || at.Elem != elemKind(a.Elem) {
+		if !ok || at.Elem != fs.c.elemOf(a.Elem) {
 			errf(s.Pos, "'%s' is annotated as an array but the value is %s", s.Name, shape(t))
 		}
 		want := conv(a.Len, look, nil)
@@ -669,6 +633,23 @@ func (fs *fstate) checkAnnot(s *syntax.LetS, t Ty) {
 		if _, ok := t.(TyStr); !ok {
 			errf(s.Pos, "expected str, found %s", shape(t))
 		}
+	case *syntax.TNamed:
+		bare := map[*static.Var]bool{}
+		want := fs.c.namedType(a, look, nil, func(display string, sort static.Sort) *static.Var {
+			v := fs.fresh(display, sort)
+			bare[v] = true
+			return v
+		})
+		if shape(want) != shape(t) {
+			errf(s.Pos, "'%s' is annotated as %s but the value is %s", s.Name, shape(want), shape(t))
+		}
+		matchTy(want, t, s.Pos, func(w, h static.Term) {
+			if v, ok := w.(*static.Var); ok && bare[v] {
+				return
+			}
+			fs.prove(static.Eq(w, h), s.Pos, fmt.Sprintf("'%s' does not match its annotation %s", s.Name, tyString(want)),
+				fmt.Sprintf("the value is %s", tyString(t)))
+		})
 	case *syntax.TRef:
 		errf(s.Pos, "local variables cannot be borrowed references")
 	}
@@ -677,7 +658,7 @@ func (fs *fstate) checkAnnot(s *syntax.LetS, t Ty) {
 // pure rejects runtime effects in erased positions (asserts, lemma args).
 func (fs *fstate) pure(e syntax.Expr) {
 	walkExpr(e, func(x syntax.Expr) {
-		if c, ok := x.(*syntax.CallE); ok && c.Name != "len" {
+		if c, ok := x.(*syntax.CallE); ok && c.Name != "len" && fs.c.variants[c.Name] == nil {
 			if sig, ok := fs.c.sigs[c.Name]; !ok || sig.Decl.Kind == syntax.KFn {
 				errf(c.Pos, "calls to '%s' are not allowed here: this expression is erased at compile time", c.Name)
 			}

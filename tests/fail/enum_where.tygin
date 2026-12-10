@@ -1,0 +1,4 @@
+// expect: variant 'Done' cannot be built with these indices
+enum reply(ok: bool) { Fail(code: int) where !ok, Done(value: int) where ok }
+fn lie() -> reply(false) = Done[ok = false](3)
+fn main() { let r = lie(); }

@@ -1,0 +1,3 @@
+// expect: 'p' does not match its annotation State(Paid)
+enum State { Created, Paid }
+fn main() { let p: State(Paid) = Created; }

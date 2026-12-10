@@ -1,0 +1,5 @@
+// expect: this 'match' does not cover 'Fail'
+enum reply(ok: bool) { Fail(code: int) where !ok, Done(value: int) where ok }
+fn safe_div(a: int, b: int) -> reply(b != 0) = if b == 0 { Fail(1) } else { Done(a / b) }
+fn div_unknown(a: int, b: int) -> int = match safe_div(a, b) { Done(v) => v }
+fn main() { println(div_unknown(4, 2)); }

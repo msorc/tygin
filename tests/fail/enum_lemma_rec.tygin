@@ -1,0 +1,4 @@
+// expect: needs a 'decreases' clause
+enum B { T, F }
+lemma bad(s: B) ensures false = match s { T => bad(s), F => bad(s) }
+fn main() { bad(T); assert 1 == 2; }

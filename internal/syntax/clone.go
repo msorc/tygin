@@ -1,0 +1,185 @@
+package syntax
+
+import "github.com/misha/tygin/internal/diag"
+
+// Instantiate copies a generic function, replacing each type parameter
+// by its argument. The copy shares nothing with d that the checker
+// writes to, so every instance is checked and annotated on its own.
+func Instantiate(d *FnDecl, sub map[string]TypeExpr) *FnDecl {
+	c := &cloner{sub: sub}
+	n := *d
+	n.TypeParams = nil
+	n.StaticParams = append([]StaticParam(nil), d.StaticParams...)
+	n.Params = make([]Param, len(d.Params))
+	for i, p := range d.Params {
+		n.Params[i] = Param{Name: p.Name, Ty: c.ty(p.Ty), Pos: p.Pos}
+	}
+	if d.Ret != nil {
+		r := &Ret{Names: append([]string(nil), d.Ret.Names...)}
+		for _, t := range d.Ret.Tys {
+			r.Tys = append(r.Tys, c.ty(t))
+		}
+		n.Ret = r
+	}
+	n.Requires = c.exprs(d.Requires)
+	n.Ensures = c.exprs(d.Ensures)
+	n.Decreases = c.expr(d.Decreases)
+	n.Body = c.expr(d.Body)
+	return &n
+}
+
+// TypeString renders an index-free type, for naming instances.
+func TypeString(t TypeExpr) string {
+	switch t := t.(type) {
+	case *TInt:
+		return "int"
+	case *TBool:
+		return "bool"
+	case *TNat:
+		return "nat"
+	case *TStr:
+		return "str"
+	case *TUnit:
+		return "unit"
+	case *TNamed:
+		return t.Name
+	case *TRef:
+		return "&" + TypeString(t.Inner)
+	}
+	return "?"
+}
+
+type cloner struct{ sub map[string]TypeExpr }
+
+func (c *cloner) exprs(es []Expr) []Expr {
+	if es == nil {
+		return nil
+	}
+	out := make([]Expr, len(es))
+	for i, e := range es {
+		out[i] = c.expr(e)
+	}
+	return out
+}
+
+func (c *cloner) sargs(sa []StaticArg) []StaticArg {
+	if sa == nil {
+		return nil
+	}
+	out := make([]StaticArg, len(sa))
+	for i, a := range sa {
+		// 'g[T = T]' parses its argument as a name; it may be a type parameter.
+		if v, ok := a.Val.(*VarE); ok && a.Ty == nil {
+			if r, isTP := c.sub[v.Name]; isTP {
+				out[i] = StaticArg{Name: a.Name, Ty: (&cloner{}).ty(r), Pos: a.Pos}
+				continue
+			}
+		}
+		out[i] = StaticArg{Name: a.Name, Val: c.expr(a.Val), Ty: c.ty(a.Ty), Pos: a.Pos}
+	}
+	return out
+}
+
+func node(n Node) Node { return Node{Pos: n.Pos} }
+
+func (c *cloner) expr(e Expr) Expr {
+	switch e := e.(type) {
+	case nil:
+		return nil
+	case *IntE:
+		return &IntE{Node: node(e.Node), Val: e.Val}
+	case *BoolE:
+		return &BoolE{Node: node(e.Node), Val: e.Val}
+	case *StrE:
+		return &StrE{Node: node(e.Node), Val: e.Val}
+	case *UnitE:
+		return &UnitE{Node: node(e.Node)}
+	case *VarE:
+		return &VarE{Node: node(e.Node), Name: e.Name}
+	case *BinE:
+		return &BinE{Node: node(e.Node), Op: e.Op, L: c.expr(e.L), R: c.expr(e.R)}
+	case *UnE:
+		return &UnE{Node: node(e.Node), Op: e.Op, X: c.expr(e.X)}
+	case *CallE:
+		return &CallE{Node: node(e.Node), Name: e.Name, StaticArgs: c.sargs(e.StaticArgs), Args: c.exprs(e.Args), Bare: e.Bare}
+	case *IndexE:
+		return &IndexE{Node: node(e.Node), Arr: c.expr(e.Arr), Idx: c.expr(e.Idx)}
+	case *IfE:
+		return &IfE{Node: node(e.Node), Cond: c.expr(e.Cond), Then: c.expr(e.Then), Else: c.expr(e.Else)}
+	case *RecE:
+		r := &RecE{Node: node(e.Node), Type: e.Type, StaticArgs: c.sargs(e.StaticArgs)}
+		for _, f := range e.Fields {
+			r.Fields = append(r.Fields, FieldInit{Name: f.Name, Val: c.expr(f.Val), Pos: f.Pos})
+		}
+		return r
+	case *FieldE:
+		return &FieldE{Node: node(e.Node), X: c.expr(e.X), Field: e.Field}
+	case *TupleE:
+		return &TupleE{Node: node(e.Node), Elems: c.exprs(e.Elems)}
+	case *BlockE:
+		b := &BlockE{Node: node(e.Node), Result: c.expr(e.Result)}
+		for _, s := range e.Stmts {
+			b.Stmts = append(b.Stmts, c.stmt(s))
+		}
+		return b
+	case *MatchE:
+		m := &MatchE{Node: node(e.Node), Scrut: c.expr(e.Scrut)}
+		for _, a := range e.Arms {
+			m.Arms = append(m.Arms, &MatchArm{Pos: a.Pos, Variant: a.Variant,
+				Binds: append([]string(nil), a.Binds...), BindPos: append([]diag.Pos(nil), a.BindPos...), Body: c.expr(a.Body)})
+		}
+		return m
+	}
+	panic("syntax: cannot clone expression")
+}
+
+func (c *cloner) stmt(s Stmt) Stmt {
+	switch s := s.(type) {
+	case *LetS:
+		return &LetS{Pos: s.Pos, Name: s.Name, Ty: c.ty(s.Ty), Val: c.expr(s.Val)}
+	case *AssertS:
+		return &AssertS{Pos: s.Pos, Cond: c.expr(s.Cond)}
+	case *AssignIdxS:
+		return &AssignIdxS{Pos: s.Pos, Arr: c.expr(s.Arr), Idx: c.expr(s.Idx), Val: c.expr(s.Val)}
+	case *ExprS:
+		return &ExprS{Pos: s.Pos, X: c.expr(s.X)}
+	case *LetTupS:
+		return &LetTupS{Pos: s.Pos, Names: append([]string(nil), s.Names...), NamePos: append([]diag.Pos(nil), s.NamePos...), Val: c.expr(s.Val)}
+	case *LetRecS:
+		return &LetRecS{Pos: s.Pos, Type: s.Type, Fields: append([]FieldPat(nil), s.Fields...), Val: c.expr(s.Val)}
+	}
+	panic("syntax: cannot clone statement")
+}
+
+func (c *cloner) ty(t TypeExpr) TypeExpr {
+	switch t := t.(type) {
+	case nil:
+		return nil
+	case *TInt:
+		return &TInt{Pos: t.Pos, Idx: c.expr(t.Idx)}
+	case *TBool:
+		return &TBool{Pos: t.Pos, Idx: c.expr(t.Idx)}
+	case *TNat:
+		return &TNat{Pos: t.Pos}
+	case *TUnit:
+		return &TUnit{Pos: t.Pos}
+	case *TStr:
+		return &TStr{Pos: t.Pos}
+	case *TArr:
+		return &TArr{Pos: t.Pos, Elem: c.ty(t.Elem), Len: c.expr(t.Len)}
+	case *TRef:
+		return &TRef{Pos: t.Pos, Inner: c.ty(t.Inner)}
+	case *TNamed:
+		if r, ok := c.sub[t.Name]; ok && len(t.Args) == 0 {
+			return (&cloner{}).ty(r)
+		}
+		return &TNamed{Pos: t.Pos, Name: t.Name, Args: c.exprs(t.Args)}
+	case *TTuple:
+		n := &TTuple{Pos: t.Pos}
+		for _, e := range t.Elems {
+			n.Elems = append(n.Elems, c.ty(e))
+		}
+		return n
+	}
+	panic("syntax: cannot clone type")
+}

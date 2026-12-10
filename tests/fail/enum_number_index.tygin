@@ -1,0 +1,5 @@
+// expect: expected a State here (one of Created, Paid), found the number 1
+enum State { Created, Paid }
+type order(s: State) { state: State(s) }
+fn f(o: &order(1)) -> int = 0
+fn main() { }

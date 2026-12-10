@@ -1,0 +1,5 @@
+// expect: is never used up
+type tok(n) { v: int(n) }
+impl tok { fn mk() -> tok(1) = tok { v: 1 } }
+fn forget[T: type](x: T) { }
+fn main() { forget(1); forget(mk()); }

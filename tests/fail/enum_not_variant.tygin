@@ -1,0 +1,4 @@
+// expect: 'Lost' is not a variant of State
+enum State { Created, Paid }
+fn f(s: State) -> int = match s { Created => 0, Lost => 1 }
+fn main() { println(f(Paid)); }

@@ -1,0 +1,62 @@
+// Generic functions, checked and compiled once per type they are used
+// with (monomorphization), over arrays of any element type.
+
+enum Color { Red, Green, Blue }
+
+// T is inferred from the arguments at each call.
+fn fill[T: type](a: &arr(T, n), i: nat, v: T)
+  requires i <= n
+  decreases n - i
+{
+  if i < n { a[i] = v; fill(a, i + 1, v) }
+}
+
+// Reads are proved in bounds for every T.
+fn last[T: type](a: &arr(T, n)) -> T requires n > 0 = a[n - 1]
+
+// Counting needs '==', so it can only be used with types that have it;
+// each instance is checked on its own.
+fn count[T: type](a: &arr(T, n), x: T, i: nat) -> (k: nat)
+  requires i <= n
+  ensures k <= n - i
+  decreases n - i
+{
+  if i == n { 0 } else if a[i] == x { 1 + count(a, x, i + 1) } else { count(a, x, i + 1) }
+}
+
+// Linear values can pass through a type parameter: the instance for a
+// record is checked for linearity like any other function.
+fn swap[A: type, B: type](x: A, y: B) -> (B, A) = (y, x)
+
+type ticket(n) requires n >= 0 { seat: int(n) }
+
+impl ticket {
+  fn issue(n: nat) -> ticket(n) = ticket { seat: n }
+  fn use_up(t: ticket) -> int {
+    let ticket { seat } = t;
+    seat
+  }
+}
+
+// Type arguments can also be written explicitly: make[T = bool](...).
+fn make[T: type](n: nat, v: T) -> arr(T, n) = arr_new(n, v)
+
+fn main() {
+  let colors = arr_new(5, Red);
+  fill(colors, 2, Blue);
+  print("blue: "); println(count(colors, Blue, 0));
+  print("last: "); println(last(colors));
+  free(colors);
+
+  let flags = make[T = bool](3, false);
+  flags[1] = true;
+  print("flags set: "); println(count(flags, true, 0));
+  free(flags);
+
+  let words = make(2, "hi");
+  print("last word: "); println(last(words));
+  free(words);
+
+  let (t, k) = swap(7, issue(12));
+  print("seat "); print(use_up(t)); print(", number "); println(k);
+}

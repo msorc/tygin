@@ -1,0 +1,3 @@
+// expect: cannot infer the type parameter(s) of 'nothing'
+fn nothing[T: type]() { }
+fn main() { nothing(); }

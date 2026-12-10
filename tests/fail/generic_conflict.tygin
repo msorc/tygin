@@ -1,0 +1,3 @@
+// expect: type parameter 'T' of 'same' would be both int and bool
+fn same[T: type](x: T, y: T) -> bool = true
+fn main() { println(same(1, true)); }
