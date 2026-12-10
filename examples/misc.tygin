@@ -1,0 +1,54 @@
+// Short-circuit facts, bool arrays, explicit static arguments, 'if' as
+// an expression with path-sensitive indices.
+
+fn count_pos(a: &arr(int, n), i: nat, acc: nat) -> nat
+  requires i <= n
+  decreases n - i
+{
+  // 'i < n &&' guards the read: a[i] is only checked under i < n.
+  if i < n && a[i] > 0 { count_pos(a, i + 1, acc + 1) }
+  else if i < n { count_pos(a, i + 1, acc) }
+  else { acc }
+}
+
+fn three[k: int]() -> int(k) requires k == 3 = 3
+
+fn sieve_mark(s: &arr(bool, n), p: nat, j: nat)
+  requires p >= 2
+  decreases n - j
+{
+  if j < n { s[j] = false; sieve_mark(s, p, j + p) }
+}
+
+fn sieve(s: &arr(bool, n), p: nat)
+  requires p >= 2
+  decreases n - p
+{
+  if p < n {
+    if s[p] { sieve_mark(s, p, p * p) }
+    sieve(s, p + 1)
+  }
+}
+
+fn print_primes(s: &arr(bool, n), i: nat)
+  requires i >= 2
+  decreases n - i
+{
+  if i < n {
+    if s[i] { print(i); print(" "); }
+    print_primes(s, i + 1)
+  } else { println() }
+}
+
+fn main() {
+  let a = arr_new(5, 1);
+  a[2] = -4;
+  print("positives: "); println(count_pos(a, 0, 0));
+  free(a);
+  let t: int(3) = three[k = 3]();
+  println(t);
+  let s = arr_new(60, true);
+  sieve(s, 2);
+  print_primes(s, 2);
+  free(s);
+}

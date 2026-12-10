@@ -1,0 +1,3 @@
+// expect: cannot show this recursive call terminates
+fn loop(n: nat) -> int decreases n { if n == 0 { 0 } else { loop(n) } }
+fn main() { println(loop(3)); }

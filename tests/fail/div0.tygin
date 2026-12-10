@@ -1,0 +1,3 @@
+// expect: possible division by zero
+fn avg(s: int, k: int) -> int = s / k
+fn main() { println(avg(10, 2)); }

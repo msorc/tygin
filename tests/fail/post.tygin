@@ -1,0 +1,3 @@
+// expect: postcondition may not hold
+fn abs(x: int) -> (r: int) ensures r >= 0 { if x < 0 { x } else { x } }
+fn main() { println(abs(-3)); }

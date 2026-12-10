@@ -1,0 +1,12 @@
+// Factorial with a proven postcondition and a termination measure.
+fn fact(n: nat) -> (r: int)
+  ensures r >= 1
+  decreases n
+{
+  if n == 0 { 1 } else { n * fact(n - 1) }
+}
+
+fn main() {
+  print("10! = ");
+  println(fact(10));
+}

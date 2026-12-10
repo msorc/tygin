@@ -1,0 +1,603 @@
+package syntax
+
+import (
+	"strconv"
+
+	"github.com/misha/tygin/internal/diag"
+)
+
+type parser struct {
+	toks     []Token
+	i        int
+	noStruct bool // inside an 'if' condition: 'x {' starts the block
+}
+
+// Parse lexes and parses a whole program.
+func Parse(src string) (*Program, *diag.Error) {
+	toks, err := Lex(src)
+	if err != nil {
+		return nil, err
+	}
+	p := &parser{toks: toks}
+	return p.program()
+}
+
+type bail struct{ err *diag.Error }
+
+func (p *parser) peek() Token { return p.toks[p.i] }
+func (p *parser) peekN(n int) Token {
+	if p.i+n < len(p.toks) {
+		return p.toks[p.i+n]
+	}
+	return p.toks[len(p.toks)-1]
+}
+func (p *parser) next() Token {
+	t := p.toks[p.i]
+	if t.Kind != EOF {
+		p.i++
+	}
+	return t
+}
+func (p *parser) is(text string) bool {
+	t := p.peek()
+	return (t.Kind == Punct || t.Kind == Keyword) && t.Text == text
+}
+func (p *parser) accept(text string) bool {
+	if p.is(text) {
+		p.next()
+		return true
+	}
+	return false
+}
+func (p *parser) fail(t Token, format string, args ...any) {
+	panic(bail{diag.Errorf(t.Pos, format, args...)})
+}
+func (p *parser) expect(text string) Token {
+	if !p.is(text) {
+		p.fail(p.peek(), "expected '%s', found %s", text, p.peek())
+	}
+	return p.next()
+}
+func (p *parser) ident(what string) Token {
+	t := p.peek()
+	if t.Kind != Ident {
+		p.fail(t, "expected %s, found %s", what, t)
+	}
+	return p.next()
+}
+
+func (p *parser) program() (prog *Program, err *diag.Error) {
+	defer func() {
+		if r := recover(); r != nil {
+			b, ok := r.(bail)
+			if !ok {
+				panic(r)
+			}
+			prog, err = nil, b.err
+		}
+	}()
+	prog = &Program{}
+	for p.peek().Kind != EOF {
+		switch {
+		case p.is("type"):
+			prog.Types = append(prog.Types, p.typeDecl())
+		case p.is("impl"):
+			p.next()
+			owner := p.ident("a type name")
+			p.expect("{")
+			for !p.is("}") {
+				if p.peek().Kind == EOF {
+					p.fail(p.peek(), "unterminated 'impl' block")
+				}
+				d := p.decl()
+				d.Owner = owner.Text
+				prog.Decls = append(prog.Decls, d)
+			}
+			p.expect("}")
+		default:
+			prog.Decls = append(prog.Decls, p.decl())
+		}
+	}
+	return prog, nil
+}
+
+func (p *parser) typeDecl() *TypeDecl {
+	t := p.expect("type")
+	name := p.ident("a type name")
+	td := &TypeDecl{Pos: t.Pos, Name: name.Text}
+	if p.accept("(") {
+		for !p.is(")") {
+			nt := p.ident("a type index name")
+			sp := StaticParam{Name: nt.Text, Sort: "int", Pos: nt.Pos}
+			if p.accept(":") {
+				st := p.next()
+				if st.Text != "int" && st.Text != "bool" {
+					p.fail(st, "type indices have sort 'int' or 'bool', found %s", st)
+				}
+				sp.Sort = st.Text
+			}
+			td.Params = append(td.Params, sp)
+			if !p.accept(",") {
+				break
+			}
+		}
+		p.expect(")")
+	}
+	for p.accept("requires") {
+		td.Requires = append(td.Requires, p.clause())
+	}
+	p.expect("{")
+	for !p.is("}") {
+		fn := p.ident("a field name")
+		p.expect(":")
+		td.Fields = append(td.Fields, FieldDecl{Name: fn.Text, Ty: p.typ(), Pos: fn.Pos})
+		if !p.accept(",") {
+			break
+		}
+	}
+	p.expect("}")
+	return td
+}
+
+func (p *parser) decl() *FnDecl {
+	t := p.next()
+	d := &FnDecl{Pos: t.Pos}
+	switch {
+	case t.Kind == Keyword && t.Text == "fn":
+		d.Kind = KFn
+	case t.Kind == Keyword && t.Text == "lemma":
+		d.Kind = KLemma
+	case t.Kind == Keyword && t.Text == "axiom":
+		d.Kind = KAxiom
+	default:
+		p.fail(t, "expected 'fn', 'lemma' or 'axiom' at top level, found %s", t)
+	}
+	d.Name = p.ident("a name").Text
+	if p.accept("[") {
+		for !p.is("]") {
+			nt := p.ident("a static parameter name")
+			sp := StaticParam{Name: nt.Text, Sort: "int", Pos: nt.Pos}
+			if p.accept(":") {
+				st := p.next()
+				if st.Text != "int" && st.Text != "bool" {
+					p.fail(st, "static parameters have sort 'int' or 'bool', found %s", st)
+				}
+				sp.Sort = st.Text
+			}
+			d.StaticParams = append(d.StaticParams, sp)
+			if !p.accept(",") {
+				break
+			}
+		}
+		p.expect("]")
+	}
+	p.expect("(")
+	for !p.is(")") {
+		nt := p.ident("a parameter name")
+		p.expect(":")
+		d.Params = append(d.Params, Param{Name: nt.Text, Ty: p.typ(), Pos: nt.Pos})
+		if !p.accept(",") {
+			break
+		}
+	}
+	p.expect(")")
+	if p.accept("->") {
+		d.Ret = &Ret{}
+		if p.is("(") && p.peekN(1).Kind == Ident && p.peekN(2).Text == ":" {
+			p.next()
+			for !p.is(")") {
+				name := p.ident("a result name").Text
+				p.expect(":")
+				d.Ret.Names = append(d.Ret.Names, name)
+				d.Ret.Tys = append(d.Ret.Tys, p.typ())
+				if !p.accept(",") {
+					break
+				}
+			}
+			p.expect(")")
+		} else {
+			t := p.typ()
+			if tt, ok := t.(*TTuple); ok {
+				d.Ret.Tys = tt.Elems
+			} else {
+				d.Ret.Tys = []TypeExpr{t}
+			}
+			d.Ret.Names = make([]string, len(d.Ret.Tys))
+		}
+	}
+	for {
+		switch {
+		case p.accept("requires"):
+			d.Requires = append(d.Requires, p.clause())
+		case p.accept("ensures"):
+			d.Ensures = append(d.Ensures, p.clause())
+		case p.is("decreases"):
+			kt := p.next()
+			if d.Decreases != nil {
+				p.fail(kt, "only one 'decreases' clause is allowed")
+			}
+			d.Decreases = p.clause()
+		default:
+			goto body
+		}
+	}
+body:
+	if d.Kind == KAxiom {
+		if p.is("{") || p.is("=") {
+			p.fail(p.peek(), "an axiom has no body; it is trusted as stated")
+		}
+		p.accept(";")
+		return d
+	}
+	if p.is("{") {
+		d.Body = p.block()
+	} else if p.accept("=") {
+		d.Body = p.expr()
+		p.accept(";")
+	} else {
+		p.fail(p.peek(), "expected a function body ('{' or '='), found %s", p.peek())
+	}
+	return d
+}
+
+// clause parses a requires/ensures/decreases expression; a following
+// '{' is the body, never a record literal.
+func (p *parser) clause() Expr {
+	saved := p.noStruct
+	p.noStruct = true
+	defer func() { p.noStruct = saved }()
+	return p.expr()
+}
+
+func (p *parser) typ() TypeExpr {
+	t := p.next()
+	switch t.Text {
+	case "&":
+		if t.Kind == Punct {
+			return &TRef{Pos: t.Pos, Inner: p.typ()}
+		}
+	case "int":
+		ty := &TInt{Pos: t.Pos}
+		if p.accept("(") {
+			ty.Idx = p.expr()
+			p.expect(")")
+		}
+		return ty
+	case "bool":
+		ty := &TBool{Pos: t.Pos}
+		if p.accept("(") {
+			ty.Idx = p.expr()
+			p.expect(")")
+		}
+		return ty
+	case "nat":
+		return &TNat{Pos: t.Pos}
+	case "unit":
+		return &TUnit{Pos: t.Pos}
+	case "str":
+		return &TStr{Pos: t.Pos}
+	case "(":
+		if t.Kind == Punct {
+			var elems []TypeExpr
+			for !p.is(")") {
+				elems = append(elems, p.typ())
+				if !p.accept(",") {
+					break
+				}
+			}
+			p.expect(")")
+			if len(elems) == 1 {
+				return elems[0]
+			}
+			if len(elems) == 0 {
+				return &TUnit{Pos: t.Pos}
+			}
+			return &TTuple{Pos: t.Pos, Elems: elems}
+		}
+	case "arr":
+		p.expect("(")
+		elem := p.typ()
+		p.expect(",")
+		n := p.expr()
+		p.expect(")")
+		return &TArr{Pos: t.Pos, Elem: elem, Len: n}
+	}
+	if t.Kind == Ident {
+		nt := &TNamed{Pos: t.Pos, Name: t.Text}
+		if p.accept("(") {
+			for !p.is(")") {
+				nt.Args = append(nt.Args, p.expr())
+				if !p.accept(",") {
+					break
+				}
+			}
+			p.expect(")")
+		}
+		return nt
+	}
+	p.fail(t, "expected a type, found %s", t)
+	return nil
+}
+
+func (p *parser) block() *BlockE {
+	open := p.expect("{")
+	saved := p.noStruct
+	p.noStruct = false
+	defer func() { p.noStruct = saved }()
+	b := &BlockE{Node: Node{Pos: open.Pos}}
+	for !p.is("}") {
+		t := p.peek()
+		switch {
+		case p.is("let") && p.peekN(1).Text == "(" && p.peekN(1).Kind == Punct:
+			p.next()
+			p.next()
+			s := &LetTupS{Pos: t.Pos}
+			for !p.is(")") {
+				nt := p.ident("a variable name")
+				s.Names = append(s.Names, nt.Text)
+				s.NamePos = append(s.NamePos, nt.Pos)
+				if !p.accept(",") {
+					break
+				}
+			}
+			p.expect(")")
+			p.expect("=")
+			s.Val = p.expr()
+			p.expect(";")
+			b.Stmts = append(b.Stmts, s)
+		case p.is("let") && p.peekN(1).Kind == Ident && p.peekN(2).Text == "{":
+			p.next()
+			tn := p.next()
+			p.expect("{")
+			s := &LetRecS{Pos: tn.Pos, Type: tn.Text}
+			for !p.is("}") {
+				fn := p.ident("a field name")
+				name := fn.Text
+				if p.accept(":") {
+					name = p.ident("a variable name").Text
+				}
+				s.Fields = append(s.Fields, FieldPat{Field: fn.Text, Name: name, Pos: fn.Pos})
+				if !p.accept(",") {
+					break
+				}
+			}
+			p.expect("}")
+			p.expect("=")
+			s.Val = p.expr()
+			p.expect(";")
+			b.Stmts = append(b.Stmts, s)
+		case p.accept("let"):
+			name := p.ident("a variable name")
+			s := &LetS{Pos: name.Pos, Name: name.Text}
+			if p.accept(":") {
+				s.Ty = p.typ()
+			}
+			p.expect("=")
+			s.Val = p.expr()
+			p.expect(";")
+			b.Stmts = append(b.Stmts, s)
+		case p.accept("assert"):
+			s := &AssertS{Pos: t.Pos, Cond: p.expr()}
+			p.expect(";")
+			b.Stmts = append(b.Stmts, s)
+		default:
+			e := p.expr()
+			if p.is("=") {
+				eq := p.next()
+				ix, ok := e.(*IndexE)
+				if !ok {
+					p.fail(eq, "only array elements can be assigned (values are immutable; use 'let' to rebind)")
+				}
+				v := p.expr()
+				p.expect(";")
+				b.Stmts = append(b.Stmts, &AssignIdxS{Pos: eq.Pos, Arr: ix.Arr, Idx: ix.Idx, Val: v})
+				continue
+			}
+			if p.accept(";") {
+				b.Stmts = append(b.Stmts, &ExprS{Pos: t.Pos, X: e})
+				continue
+			}
+			if p.is("}") {
+				b.Result = e
+				continue
+			}
+			if isBlockLike(e) {
+				b.Stmts = append(b.Stmts, &ExprS{Pos: t.Pos, X: e})
+				continue
+			}
+			p.fail(p.peek(), "expected ';' or '}' after expression, found %s", p.peek())
+		}
+	}
+	p.expect("}")
+	return b
+}
+
+func isBlockLike(e Expr) bool {
+	switch e.(type) {
+	case *IfE, *BlockE:
+		return true
+	}
+	return false
+}
+
+var precedence = map[string]int{
+	"||": 1, "&&": 2,
+	"==": 3, "!=": 3, "<": 3, "<=": 3, ">": 3, ">=": 3,
+	"+": 4, "-": 4,
+	"*": 5, "/": 5, "%": 5,
+}
+
+func (p *parser) expr() Expr { return p.binary(1) }
+
+func (p *parser) binary(minPrec int) Expr {
+	left := p.unary()
+	for {
+		t := p.peek()
+		prec, ok := precedence[t.Text]
+		if t.Kind != Punct || !ok || prec < minPrec {
+			return left
+		}
+		p.next()
+		right := p.binary(prec + 1)
+		left = &BinE{Node: Node{Pos: left.Info().Pos}, Op: t.Text, L: left, R: right}
+		if prec == 3 {
+			if nt := p.peek(); nt.Kind == Punct && precedence[nt.Text] == 3 {
+				p.fail(nt, "comparisons do not chain; write 'a < b && b < c'")
+			}
+		}
+	}
+}
+
+func (p *parser) unary() Expr {
+	t := p.peek()
+	if t.Kind == Punct && (t.Text == "-" || t.Text == "!") {
+		p.next()
+		return &UnE{Node: Node{Pos: t.Pos}, Op: t.Text, X: p.unary()}
+	}
+	return p.postfix(p.primary())
+}
+
+func (p *parser) postfix(e Expr) Expr {
+	for {
+		switch {
+		case p.is("["):
+			t := p.next()
+			idx := p.expr()
+			p.expect("]")
+			e = &IndexE{Node: Node{Pos: t.Pos}, Arr: e, Idx: idx}
+		case p.is("."):
+			p.next()
+			f := p.ident("a field name")
+			e = &FieldE{Node: Node{Pos: e.Info().Pos}, X: e, Field: f.Text}
+		default:
+			return e
+		}
+	}
+}
+
+func (p *parser) recLit(name Token, sargs []StaticArg) *RecE {
+	p.expect("{")
+	r := &RecE{Node: Node{Pos: name.Pos}, Type: name.Text, StaticArgs: sargs}
+	saved := p.noStruct
+	p.noStruct = false
+	for !p.is("}") {
+		fn := p.ident("a field name")
+		p.expect(":")
+		r.Fields = append(r.Fields, FieldInit{Name: fn.Text, Val: p.expr(), Pos: fn.Pos})
+		if !p.accept(",") {
+			break
+		}
+	}
+	p.noStruct = saved
+	p.expect("}")
+	return r
+}
+
+func (p *parser) primary() Expr {
+	t := p.peek()
+	switch {
+	case t.Kind == IntLit:
+		p.next()
+		v, err := strconv.ParseInt(t.Text, 10, 64)
+		if err != nil {
+			p.fail(t, "integer literal out of range")
+		}
+		return &IntE{Node: Node{Pos: t.Pos}, Val: v}
+	case t.Kind == StrLit:
+		p.next()
+		return &StrE{Node: Node{Pos: t.Pos}, Val: t.Text}
+	case t.Kind == Keyword && (t.Text == "true" || t.Text == "false"):
+		p.next()
+		return &BoolE{Node: Node{Pos: t.Pos}, Val: t.Text == "true"}
+	case t.Kind == Ident:
+		p.next()
+		// static arguments: f[n = e, ...](...)
+		if p.is("[") && p.peekN(1).Kind == Ident && p.peekN(2).Kind == Punct && p.peekN(2).Text == "=" {
+			p.next()
+			var sargs []StaticArg
+			for !p.is("]") {
+				nt := p.ident("a static parameter name")
+				p.expect("=")
+				sargs = append(sargs, StaticArg{Name: nt.Text, Val: p.expr(), Pos: nt.Pos})
+				if !p.accept(",") {
+					break
+				}
+			}
+			p.expect("]")
+			if p.is("{") && !p.noStruct {
+				return p.recLit(t, sargs)
+			}
+			if !p.is("(") {
+				p.fail(p.peek(), "expected '(' or '{' after static arguments")
+			}
+			c := p.call(t)
+			c.StaticArgs = sargs
+			return c
+		}
+		if p.is("(") {
+			return p.call(t)
+		}
+		if p.is("{") && !p.noStruct {
+			return p.recLit(t, nil)
+		}
+		return &VarE{Node: Node{Pos: t.Pos}, Name: t.Text}
+	case p.is("("):
+		p.next()
+		if p.accept(")") {
+			return &UnitE{Node: Node{Pos: t.Pos}}
+		}
+		saved := p.noStruct
+		p.noStruct = false
+		e := p.expr()
+		if p.is(",") {
+			tup := &TupleE{Node: Node{Pos: t.Pos}, Elems: []Expr{e}}
+			for p.accept(",") {
+				if p.is(")") {
+					break
+				}
+				tup.Elems = append(tup.Elems, p.expr())
+			}
+			e = tup
+		}
+		p.noStruct = saved
+		p.expect(")")
+		return e
+	case p.is("{"):
+		return p.block()
+	case p.is("if"):
+		return p.ifExpr()
+	}
+	p.fail(t, "expected an expression, found %s", t)
+	return nil
+}
+
+func (p *parser) call(name Token) *CallE {
+	p.expect("(")
+	c := &CallE{Node: Node{Pos: name.Pos}, Name: name.Text}
+	for !p.is(")") {
+		c.Args = append(c.Args, p.expr())
+		if !p.accept(",") {
+			break
+		}
+	}
+	p.expect(")")
+	return c
+}
+
+func (p *parser) ifExpr() Expr {
+	t := p.expect("if")
+	saved := p.noStruct
+	p.noStruct = true
+	cond := p.expr()
+	p.noStruct = saved
+	e := &IfE{Node: Node{Pos: t.Pos}, Cond: cond}
+	e.Then = p.block()
+	if p.accept("else") {
+		if p.is("if") {
+			e.Else = p.ifExpr()
+		} else {
+			e.Else = p.block()
+		}
+	}
+	return e
+}

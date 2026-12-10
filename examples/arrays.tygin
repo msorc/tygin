@@ -1,0 +1,77 @@
+// Linear arrays: every array is freed exactly once, and every index
+// is proven in bounds at compile time — so no runtime checks remain.
+
+fn fill(a: &arr(int, n), i: nat)
+  requires i <= n
+  decreases n - i
+{
+  if i < n {
+    a[i] = i * i;
+    fill(a, i + 1)
+  }
+}
+
+fn sum_from(a: &arr(int, n), i: nat, acc: int) -> int
+  requires i <= n
+  decreases n - i
+{
+  if i == n { acc } else { sum_from(a, i + 1, acc + a[i]) }
+}
+
+// In-place reverse: lo and hi walk toward each other.
+fn reverse(a: &arr(int, n), lo: nat, hi: int)
+  requires hi < n && lo <= hi + 1
+  decreases hi - lo + 1
+{
+  if lo < hi {
+    let t = a[lo];
+    a[lo] = a[hi];
+    a[hi] = t;
+    reverse(a, lo + 1, hi - 1)
+  }
+}
+
+fn show(a: &arr(int, n), i: nat)
+  requires i <= n
+  decreases n - i
+{
+  if i < n {
+    print(a[i]);
+    print(" ");
+    show(a, i + 1)
+  } else {
+    println()
+  }
+}
+
+// Ownership can be passed in and handed back with a new length.
+fn grow(a: arr(int, n), extra: nat) -> arr(int, n + extra) {
+  let b = arr_new(n + extra, 0);
+  copy(a, b, 0);
+  free(a);
+  b
+}
+
+fn copy(src: &arr(int, n), dst: &arr(int, m), i: nat)
+  requires n <= m && i <= n
+  decreases n - i
+{
+  if i < n {
+    dst[i] = src[i];
+    copy(src, dst, i + 1)
+  }
+}
+
+fn main() {
+  let a = arr_new(10, 0);
+  fill(a, 0);
+  show(a, 0);
+  reverse(a, 0, len(a) - 1);
+  show(a, 0);
+  print("sum = ");
+  println(sum_from(a, 0, 0));
+  let b = grow(a, 5);
+  print("grown length = ");
+  println(len(b));
+  free(b);
+}

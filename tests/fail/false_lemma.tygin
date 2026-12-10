@@ -1,0 +1,3 @@
+// expect: postcondition may not hold
+lemma bad(x: int) ensures x > 0 { }
+fn main() { }

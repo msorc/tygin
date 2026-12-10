@@ -1,0 +1,82 @@
+# Tygin
+
+Tygin is a small systems language with dependent
+types over integers, linear (use-exactly-once) arrays, and proofs that
+are checked and then erased. Programs compile to plain C with no runtime
+checks. Proof obligations go to an SMT solver (Z3), so most of the
+arithmetic proofs happen automatically.
+
+Tygin is an independent, clean-room implementation and is
+licensed under **MIT**.
+
+```tygin
+fn search(a: &arr(int, n), key: int, lo: nat, hi: int) -> (r: int)
+  requires lo <= hi && hi <= n
+  ensures -1 <= r && r < n
+  decreases hi - lo
+{
+  if lo == hi { -1 } else {
+    let mid = lo + (hi - lo) / 2;
+    let v = a[mid];                 // proven in bounds; no runtime check
+    if v == key { mid }
+    else if v < key { search(a, key, mid + 1, hi) }
+    else { search(a, key, lo, mid) }
+  }
+}
+```
+
+## Quick start
+
+Requirements: Go 1.22+, a C compiler (gcc or clang) and `z3` on PATH
+(`pip install z3-solver` installs the binary).
+
+```sh
+go build -o tygin ./cmd/tygin
+./tygin run examples/arrays.tygin
+./tygin check examples/bsearch.tygin     # verify only
+./tygin emit-c examples/hello.tygin      # inspect the generated C
+tests/run.sh                            # examples + rejection tests
+go test ./...
+```
+
+## Language tour
+
+| Feature | Syntax |
+|---|---|
+| Indexed ints | `int(n + 1)`; plain `int` means "some int"; `nat` means `int` with a value ≥ 0 |
+| Program variables in types | `fn get(a: &arr(int, n), i: int) requires i < n` (`i` refers to its value) |
+| Implicit indices | an unbound name in a parameter type, like `n` above, becomes a universally quantified index |
+| Pre/postconditions | `requires P`, `ensures Q`, named results `-> (r: int)`, or `result` |
+| Existential results | `-> arr(int, m) ensures m == 2 * n` |
+| Termination | `decreases e`, checked at every recursive call |
+| Linear arrays | `arr(T, n)` is owned and must be freed, returned or passed on exactly once |
+| Borrowing | `&arr(T, n)` lets a function read and write an array without consuming it |
+| Proofs | `lemma` (checked, erased), `axiom` (trusted), `assert` (static, erased) |
+| Path sensitivity | `if`, `&&` and `||` add facts on each path, so `i < n && a[i] > 0` is safe |
+| Static arguments | `f[k = 3]()` when an index can't be inferred |
+| Linear records | `type order(s, p) requires 0 <= s && s <= 2 { id: int, price: int(p) }`, with indices, an invariant, and use-exactly-once semantics |
+| Encapsulation | only functions in `impl order { ... }` can build `order { ... }` or take it apart with `let order { id } = o;` |
+| Fields | `o.price` reads a field without consuming `o` |
+| Tuples | `-> (paid: order(1, p), left: nat)`, `(a, b)`, `let (o, b) = pay(o, bal);` |
+
+Built-ins: `arr_new(n, v)`, `free(a)`, `len(a)`, `print(x)`, `println(x)`,
+`read_int()`.
+
+## What the errors look like
+
+```
+error: precondition of 'get' may not hold
+  --> tests/fail/pre.tygin:3:64
+  |
+3 | fn main() { let a = arr_new(4, 7); let k = read_int(); println(get(a, k)); free(a); }
+  |                                                                ^
+  = 'get' (line 2) requires (0 <= i) && (i < n)
+  = cannot prove: (0 <= k) && (k < 4)
+  = counterexample: k = -1
+```
+
+Every failed proof shows the solver's counterexample in terms of your
+own variable names.
+
+See [DESIGN.md](DESIGN.md) for the architecture, the soundness notes and
+the roadmap, including green threads.

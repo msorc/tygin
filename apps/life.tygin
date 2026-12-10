@@ -1,0 +1,102 @@
+// Conway's Game of Life on a wrapping (torus) grid.
+// The grid is one linear bool array of length w*h. Each generation is
+// a new array; the old one is freed exactly once (checked statically).
+
+fn wrap(v: int, m: nat) -> (r: nat)
+  requires m > 0 && v >= -1 && v <= m
+  ensures r < m
+{
+  if v < 0 { m - 1 } else if v == m { 0 } else { v }
+}
+
+fn idx(w: nat, h: nat, x: nat, y: nat) -> (r: int)
+  requires x < w && y < h
+  ensures 0 <= r && r < w * h
+= y * w + x
+
+fn alive(g: &arr(bool, n), w: nat, h: nat, x: int, y: int) -> int
+  requires n == w * h && w > 0 && h > 0
+  requires x >= -1 && x <= w && y >= -1 && y <= h
+{
+  if g[idx(w, h, wrap(x, w), wrap(y, h))] { 1 } else { 0 }
+}
+
+fn neighbours(g: &arr(bool, n), w: nat, h: nat, x: nat, y: nat) -> int
+  requires n == w * h && x < w && y < h
+{
+    alive(g, w, h, x - 1, y - 1) + alive(g, w, h, x, y - 1) + alive(g, w, h, x + 1, y - 1)
+  + alive(g, w, h, x - 1, y)                                + alive(g, w, h, x + 1, y)
+  + alive(g, w, h, x - 1, y + 1) + alive(g, w, h, x, y + 1) + alive(g, w, h, x + 1, y + 1)
+}
+
+fn step_row(g: &arr(bool, n), ng: &arr(bool, n), w: nat, h: nat, x: nat, y: nat)
+  requires n == w * h && x <= w && y < h
+  decreases w - x
+{
+  if x < w {
+    let k = neighbours(g, w, h, x, y);
+    let i = idx(w, h, x, y);
+    ng[i] = k == 3 || (g[i] && k == 2);
+    step_row(g, ng, w, h, x + 1, y)
+  }
+}
+
+fn step(g: &arr(bool, n), ng: &arr(bool, n), w: nat, h: nat, y: nat)
+  requires n == w * h && y <= h
+  decreases h - y
+{
+  if y < h { step_row(g, ng, w, h, 0, y); step(g, ng, w, h, y + 1) }
+}
+
+fn show_row(g: &arr(bool, n), w: nat, h: nat, x: nat, y: nat)
+  requires n == w * h && x <= w && y < h
+  decreases w - x
+{
+  if x < w {
+    if g[idx(w, h, x, y)] { print("█") } else { print("·") }
+    show_row(g, w, h, x + 1, y)
+  } else { println() }
+}
+
+fn show(g: &arr(bool, n), w: nat, h: nat, y: nat)
+  requires n == w * h && y <= h
+  decreases h - y
+{
+  if y < h { show_row(g, w, h, 0, y); show(g, w, h, y + 1) }
+}
+
+// Takes ownership of the grid; hands each new generation to itself.
+fn life(g: arr(bool, n), w: nat, h: nat, gen: nat, left: nat)
+  requires n == w * h
+  decreases left
+{
+  print("generation "); println(gen);
+  show(g, w, h, 0);
+  if left == 0 {
+    free(g)
+  } else {
+    let ng = arr_new(n, false);
+    step(g, ng, w, h, 0);
+    free(g);
+    life(ng, w, h, gen + 1, left - 1)
+  }
+}
+
+fn set(g: &arr(bool, n), w: nat, h: nat, x: nat, y: nat)
+  requires n == w * h && x < w && y < h
+{
+  g[idx(w, h, x, y)] = true;
+}
+
+fn main() {
+  let w = 12;
+  let h = 6;
+  let g = arr_new(w * h, false);
+  // a glider
+  set(g, w, h, 1, 0);
+  set(g, w, h, 2, 1);
+  set(g, w, h, 0, 2);
+  set(g, w, h, 1, 2);
+  set(g, w, h, 2, 2);
+  life(g, w, h, 0, 4);
+}

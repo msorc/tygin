@@ -1,0 +1,3 @@
+// expect: both moved and borrowed
+fn g(b: &arr(int, n), a: arr(int, m)) { free(a); }
+fn main() { let a = arr_new(2, 0); g(a, a); }

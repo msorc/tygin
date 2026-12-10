@@ -1,0 +1,3 @@
+// expect: precondition of 'get' may not hold
+fn get(a: &arr(int, n), i: int) -> int requires 0 <= i && i < n { a[i] }
+fn main() { let a = arr_new(4, 7); let k = read_int(); println(get(a, k)); free(a); }

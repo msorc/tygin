@@ -1,0 +1,4 @@
+// expect: lemmas cannot call runtime function
+fn f(x: int) -> int = x
+lemma l(x: int) ensures x == x { let y = f(x); }
+fn main() { }

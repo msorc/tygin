@@ -1,0 +1,135 @@
+// expect: only functions inside 'impl order' can create
+// Orders as a linear, state-indexed resource, plus a wallet balance.
+//
+//   new_order --> CREATED --pay--> PAID --ship--> SHIPPED --deliver--> (done)
+//                   |  ^             |
+//                cancel +--refund----+
+//
+// order(s, p) is an order in state s (0 CREATED, 1 PAID, 2 SHIPPED) that
+// costs p. Because the type is linear and only its impl block can build or
+// take apart orders, the only way to hold an order(1, p) is to have paid p.
+
+type order(s, p)
+  requires 0 <= s && s <= 2 && p >= 0   // invariant: proved at every construction
+{
+  id: int,
+  state: int(s),                        // runtime copy of the state index
+  price: int(p),                        // runtime copy of the price index
+}
+
+impl order {
+  // The only entry point: every order starts CREATED.
+  fn new_order(id: int, price: nat) -> order(0, price) =
+    order { id: id, state: 0, price: price }
+
+  // CREATED -> PAID. Consumes the old order, returns the new one and the
+  // new balance. The caller must prove there is enough money.
+  fn pay(o: order(0, p), bal: nat) -> (paid: order(1, p), left: nat)
+    requires p <= bal
+    ensures left == bal - p
+  {
+    let order { id, price } = o;
+    (order { id: id, state: 1, price: price }, bal - price)
+  }
+
+  // PAID -> CREATED, and the money comes back.
+  fn refund(o: order(1, p), bal: nat) -> (back: order(0, p), b: nat)
+    ensures b == bal + p
+  {
+    let order { id, price } = o;
+    (order { id: id, state: 0, price: price }, bal + price)
+  }
+
+  // PAID -> SHIPPED.
+  fn ship(o: order(1, p)) -> order(2, p) {
+    let order { id, price } = o;
+    order { id: id, state: 2, price: price }
+  }
+
+  // An order may only disappear at the end of its life:
+  // delivered once shipped, or cancelled while still unpaid.
+  fn deliver(o: order(2, p)) {
+    let order { id } = o;
+    print("  order #"); print(id); println(" delivered");
+  }
+
+  fn cancel(o: order(0, p)) {
+    let order { id } = o;
+    print("  order #"); print(id); println(" cancelled");
+  }
+}
+
+fn state_name(o: &order(s, p)) -> str =
+  if o.state == 0 { "CREATED" } else if o.state == 1 { "PAID" } else { "SHIPPED" }
+
+// ---- one order, start to finish -----------------------------------------
+
+fn one_order(bal: nat) -> (b: nat)
+  requires bal >= 30
+  ensures b == bal - 30
+{
+  let o = new_order(1, 30);              // order(0, 30)
+  let (o, b) = pay(o, bal);              // order(1, 30): the old o is gone
+  print("  order #1 is "); println(state_name(o));
+  let o = ship(o);                       // order(2, 30)
+  deliver(o);                            // the order is used up here
+  b
+}
+
+// ---- a batch: prices come from runtime data ----------------------------
+
+// Each price becomes an order. Affordable ones are paid, shipped and
+// delivered; the rest are cancelled. Paying never creates money.
+fn process(prices: &arr(int, n), i: nat, bal: nat) -> (b: nat)
+  requires i <= n
+  ensures b <= bal
+  decreases n - i
+{
+  if i == n { bal } else {
+    let p = prices[i];
+    if p < 0 {
+      process(prices, i + 1, bal)        // bad data: skip it
+    } else {
+      let o = new_order(100 + i, p);
+      if p <= bal {                      // the runtime check pay() demands
+        let (o, b) = pay(o, bal);
+        let o = ship(o);
+        deliver(o);
+        process(prices, i + 1, b)
+      } else {
+        cancel(o);                       // both branches use o up
+        process(prices, i + 1, bal)
+      }
+    }
+  }
+}
+
+// ---- pay, change your mind, cancel -------------------------------------
+
+fn regret(bal: nat) -> (b: nat)
+  requires bal >= 50
+  ensures b == bal                       // proved: refund gives it all back
+{
+  let o = order { id: 7, state: 0, price: 50 };
+  let (o, b1) = pay(o, bal);
+  let (o, b2) = refund(o, b1);
+  cancel(o);
+  b2
+}
+
+fn main() {
+  println("single order:");
+  let w1 = one_order(100);
+  print("  wallet 100 -> "); println(w1);
+
+  println("batch:");
+  let prices = arr_new(5, 0);
+  prices[0] = 40; prices[1] = 25; prices[2] = 60; prices[3] = 10; prices[4] = 15;
+  let w2 = process(prices, 0, 100);
+  print("  wallet 100 -> "); println(w2);
+  free(prices);
+
+  println("refund:");
+  let w3 = regret(80);
+  print("  wallet 80 -> "); println(w3);
+}

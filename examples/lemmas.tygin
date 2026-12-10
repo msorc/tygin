@@ -1,0 +1,39 @@
+// Proofs are ordinary-looking code that is checked and then erased.
+
+// Axioms are trusted facts. Keep them few and obviously true.
+axiom mul_nonneg(a: int, b: int)
+  requires a >= 0 && b >= 0
+  ensures a * b >= 0
+
+// A lemma proved by induction on c; 'decreases' makes it a valid proof.
+lemma mul_mono(a: nat, b: nat, c: nat)
+  requires a <= b
+  ensures a * c <= b * c
+  decreases c
+{
+  if c > 0 { mul_mono(a, b, c - 1) }
+}
+
+// Sum 0 + 1 + ... + n, with Gauss's formula as a checked postcondition.
+fn sum_to(n: nat) -> (r: int)
+  ensures 2 * r == n * (n + 1)
+  decreases n
+{
+  if n == 0 { 0 } else { n + sum_to(n - 1) }
+}
+
+// Area of a w*h grid as an array length: the lemma lets the checker
+// know the product is non-negative, so arr_new accepts it.
+fn grid(w: nat, h: nat) -> arr(int, w * h) {
+  mul_nonneg(w, h);
+  arr_new(w * h, 0)
+}
+
+fn main() {
+  print("sum_to(100) = "); println(sum_to(100));
+  mul_mono(3, 5, 7);
+  assert 3 * 7 <= 5 * 7;
+  let g = grid(4, 5);
+  print("grid cells = "); println(len(g));
+  free(g);
+}

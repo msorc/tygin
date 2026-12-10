@@ -1,0 +1,2 @@
+// expect: assertion may not hold
+fn main() { let x = read_int(); assert x * x > 0; println(x); }

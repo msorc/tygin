@@ -1,0 +1,9 @@
+/tygin
+*.c.tmp
+*.out
+*.test
+coverage.out
+.claude/settings.local.json
+.env
+.DS_Store
+/examples/hello

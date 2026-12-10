@@ -1,0 +1,11 @@
+// Tail recursion compiles to a plain loop in C (gcc/clang -O2).
+fn sum_sq(i: nat, n: int, acc: int) -> int
+  requires i <= n + 1
+  decreases n + 1 - i
+{
+  if i > n { acc } else { sum_sq(i + 1, n, acc + (i * i) % 7) }
+}
+
+fn main() {
+  println(sum_sq(0, 200_000_000, 0));
+}

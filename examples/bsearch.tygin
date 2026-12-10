@@ -1,0 +1,33 @@
+// Binary search over a sorted array. The checker proves every index is
+// in bounds and that the search terminates; the C output has no checks.
+
+fn search(a: &arr(int, n), key: int, lo: nat, hi: int) -> (r: int)
+  requires lo <= hi && hi <= n
+  ensures -1 <= r && r < n
+  decreases hi - lo
+{
+  if lo == hi {
+    -1
+  } else {
+    let mid = lo + (hi - lo) / 2;
+    let v = a[mid];
+    if v == key { mid }
+    else if v < key { search(a, key, mid + 1, hi) }
+    else { search(a, key, lo, mid) }
+  }
+}
+
+fn fill_odds(a: &arr(int, n), i: nat)
+  requires i <= n
+  decreases n - i
+{
+  if i < n { a[i] = 2 * i + 1; fill_odds(a, i + 1) }
+}
+
+fn main() {
+  let a = arr_new(1000, 0);
+  fill_odds(a, 0);
+  print("index of 777: "); println(search(a, 777, 0, len(a)));
+  print("index of 778: "); println(search(a, 778, 0, len(a)));
+  free(a);
+}

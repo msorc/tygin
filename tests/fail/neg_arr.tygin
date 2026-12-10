@@ -1,0 +1,2 @@
+// expect: array length may be negative
+fn main() { let k = read_int(); let a = arr_new(k, 0); free(a); }

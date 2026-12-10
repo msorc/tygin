@@ -1,0 +1,3 @@
+// expect: cannot infer static parameter
+fn mk[k: int]() -> int(k) requires k == 3 = 3
+fn main() { println(mk()); }

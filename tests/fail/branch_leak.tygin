@@ -1,0 +1,3 @@
+// expect: used up in the 'then' branch but not in the 'else'
+fn f(a: arr(int, n), c: bool) { if c { free(a) } else { () } }
+fn main() { let a = arr_new(1, 0); f(a, true); }
