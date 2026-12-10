@@ -205,7 +205,7 @@ type (
 	}
 )
 
-// VarS declares a mutable local: var i = 0;  (int, bool, str or enum)
+// VarS declares a mutable local: var i = 0;  (int, bool, str, enum or array)
 type VarS struct {
 	Pos  diag.Pos
 	Name string
@@ -237,6 +237,16 @@ type WhileS struct {
 	Decreases Expr // nil: the loop may run forever
 	Body      *BlockE
 }
+
+// BreakS leaves the innermost loop: break;  ContinueS starts its next
+// iteration: continue;
+type (
+	BreakS    struct{ Pos diag.Pos }
+	ContinueS struct{ Pos diag.Pos }
+)
+
+func (s *BreakS) StmtPos() diag.Pos    { return s.Pos }
+func (s *ContinueS) StmtPos() diag.Pos { return s.Pos }
 
 func (s *VarS) StmtPos() diag.Pos    { return s.Pos }
 func (s *AssignS) StmtPos() diag.Pos { return s.Pos }

@@ -71,7 +71,8 @@ go test ./...
 | Payloads and indexed variants | `enum reply(ok: bool) { Fail(code: int) where !ok, Done(value: int) where ok }` |
 | Specifications | `spec fn sorted(a: arr(int), n: int) -> bool = forall i, j :: ...`; `a[i]` and `old(a)` in contracts; a verified sort and binary search |
 | Overflow safety | `tygin check --check-overflow` proves no runtime int arithmetic overflows int64 |
-| Loops | `var i = 0; while i < n invariant i <= n decreases n - i { ...; i = i + 1; }` |
+| Loops | `var i = 0; while i < n invariant i <= n decreases n - i { ...; i = i + 1; }`, with `break` and `continue` |
+| Growing buffers | `var buf = arr_new(4, 0); ... buf = grow(buf);`: a `var` can hold an array, which stays linear |
 | Generics | `fn last[T: type](a: &arr(T, n)) -> T requires n > 0`, with `T` inferred, or `last[T = int](a)`; checked and compiled once per type (monomorphization) |
 | Green threads | `spawn worker(chunk, clone(tx));` with linear `sender[T]`/`receiver[T]` channels; arrays move into tasks, so no data races; M:N work-stealing runtime |
 | Generic types | `enum option[T: type] { None, Some(value: T) }`, `type pair[A: type, B: type] { ... }`; `None` typed from context |

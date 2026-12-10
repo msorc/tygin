@@ -287,6 +287,13 @@ type fstate struct {
 	consumed map[*binding]diag.Pos
 	assigns  int // counts assignments to 'var's, to spot them where they are not allowed
 	erased   int // > 0 inside code that is erased (asserts, lemma arguments)
+	// loop is the innermost loop being checked (nil outside loops).
+	loop *loopCtx
+	// dead is set after a 'break' or 'continue': the rest of the path
+	// never runs (its facts include false).
+	dead bool
+	// refilled is where each var array last got a new array.
+	refilled map[*binding]diag.Pos
 }
 
 // CheckOverflow makes every runtime +, -, *, / and % prove that its
@@ -484,6 +491,7 @@ func (c *checker) checkDecl(sig *Sig) {
 	if d.Kind == syntax.KLemma && sig.Dec == nil && callsSelf(d.Body, d.Name) {
 		errf(d.Pos, "recursive lemma '%s' needs a 'decreases' clause to show it terminates", d.Name)
 	}
+	checkJumps(d.Body, false, false)
 	body := fs.inferWant(d.Body, wantOf(sig.RetTy))
 	// What the function leaves in the arrays it borrowed and may write.
 	for i, p := range sig.Params {

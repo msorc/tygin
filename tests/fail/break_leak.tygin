@@ -1,0 +1,12 @@
+// expect: 'break' leaves array 'tmp' alive, so it would leak
+fn main() {
+  var i = 0;
+  while i < 3 invariant 0 <= i decreases 3 - i {
+    let tmp = arr_new(2, 0);
+    if i == 1 {
+      break;
+    }
+    free(tmp);
+    i = i + 1;
+  }
+}

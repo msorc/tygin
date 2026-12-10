@@ -1,0 +1,19 @@
+// expect: postcondition may not hold
+// After a loop with a 'break', the normal exit is still possible: the
+// fact that held at the break does not hold on every exit.
+fn find(a: &arr(int, n), x: int) -> (r: int) ensures 0 <= r && r < n && a[r] == x {
+  var i = 0;
+  while i < n invariant 0 <= i && i <= n decreases n - i {
+    if a[i] == x {
+      break;
+    }
+    i = i + 1;
+  }
+  i
+}
+
+fn main() {
+  let a = arr_new(3, 1);
+  println(find(a, 1));
+  free(a);
+}

@@ -147,7 +147,25 @@ whole programs.
   in the body (`assignedIn`, `havoc` via `elemValue`) and assumes the
   invariants. It then checks the body under the condition, re-proves the
   invariants and the `decreases` step, and drops the body's facts and
-  types, keeping `!cond`. The body may not consume outside linear values.
+  types, keeping `!cond`. The body may not change the consumed state of
+  outside linear values (`loopLinear`; a var array used up and refilled
+  in one iteration is fine). A var reassigned in the body (`reassignedIn`)
+  that holds an array gets a fresh length and contents at the head.
+- `break`/`continue` (`fs.jump`, `fs.loop` = `loopCtx`): `checkJumps`
+  first rejects them outside loops, inside expressions and before dead
+  code. A `break` records `exitState` (the facts `fs.hyps[l.mark:]` and
+  every var's type), a `continue` proves the invariant and the measure
+  step; both check body-local linear values are used up and
+  `loopLinear`, then assume `false` and set `fs.dead`. `fs.branches`
+  skips dead paths in the consumption check (and `block` skips leak
+  checks when dead). After the loop a fresh `exit` var in `0..k` picks
+  the normal exit (`!cond`) or break `i` (its facts), and var types are
+  joined with `ite(exit == i, ...)`. cgen emits `goto tl_brk_N` /
+  `goto tl_cont_N` (a `match` is a C `switch`).
+- Var arrays: `var a = arr_new(..)` is linear and mutable. `a = e` needs
+  `a` already consumed (after `e` is checked, so `a = grow(a)` works),
+  then un-consumes it (`fs.refilled` keeps the position). `fs.branches`
+  compares whole consumed sets, so refilling on one path only is caught.
 - Overflow mode: `fs.noOverflow` runs after each runtime `+ - * / %` and
   unary `-` (not in lemmas, or when `fs.erased > 0`: asserts and lemma
   args). It assumes int64 ranges for the operands and for `runtimeInts` of
@@ -195,6 +213,8 @@ enum reply(ok: bool) { Fail(code: int) where !ok, Done(value: int) where ok }
 fn div(a: int, b: int) -> reply(b != 0) = if b == 0 { Fail(1) } else { Done(a / b) }
 fn div_nz(a: int, b: int) -> int requires b != 0 = match div(a, b) { Done(v) => v }  // no Fail arm needed
 fn sum(a: &arr(int, n)) -> int { var i = 0; var s = 0; while i < n invariant 0 <= i && i <= n decreases n - i { s = s + a[i]; i = i + 1; } s }
+while i < n invariant 0 <= i && i <= n decreases n - i { if a[i] == x { break; } i = i + 1; }   // after: !(i < n) or a[i] == x
+var buf = arr_new(4, 0); ... if size == len(buf) { buf = grow(buf); } ... free(buf);   // var arrays stay linear
 fn last[T: type](a: &arr(T, n)) -> T requires n > 0 = a[n - 1]       // last(colors), last[T = int](xs)
 fn work(a: arr(int, n), out: sender[int]) { free(a); send(out, n); close(out); }   // spawn work(xs, clone(tx));
 enum option[T: type] { None, Some(value: T) }                          // option[int]; None typed from context or None[T = int]
@@ -217,7 +237,9 @@ Built-ins: `arr_new(n, v)`, `free(a)`, `len(a)`, `print(x)`, `println(x?)`,
 - Record fields and enum payloads are scalars only (int/nat/bool/str/enum).
   Enums and records cannot be recursive; generic ones take scalar type
   arguments only (int/nat/bool/str/enum).
-- `var` holds scalars only (int/bool/str/enum); loops have no `break`.
+- `var` holds scalars and arrays, not records or channels. `break` and
+  `continue` are statements only (not inside expressions), and a `break`
+  cannot use up an outside linear value (free it after the loop).
 - Type arguments carry no indices, so values passing through `T` lose
   their indices (`id(5)` is some int). Generic bodies (functions and
   types) are checked only when instantiated.

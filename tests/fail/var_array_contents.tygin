@@ -1,0 +1,10 @@
+// expect: assertion may not hold
+// Contents are tracked through var arrays: after the reassignment the
+// old element is gone.
+fn main() {
+  var buf = arr_new(2, 7);
+  free(buf);
+  buf = arr_new(2, 0);
+  assert buf[0] == 7;
+  free(buf);
+}

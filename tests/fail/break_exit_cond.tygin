@@ -1,0 +1,17 @@
+// expect: postcondition may not hold
+// At a 'break' the loop condition still held, so !cond is not known on
+// every exit.
+fn f(n: nat) -> (r: int) ensures r == n {
+  var i = 0;
+  while i < n invariant 0 <= i && i <= n decreases n - i {
+    if i == 2 {
+      break;
+    }
+    i = i + 1;
+  }
+  i
+}
+
+fn main() {
+  println(f(5));
+}

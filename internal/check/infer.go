@@ -543,7 +543,7 @@ func (fs *fstate) block(e *syntax.BlockE) Ty {
 	if e.Result != nil {
 		t = fs.inferWant(e.Result, want)
 	}
-	for s := fs.scope; s != saved; s = s.up {
+	for s := fs.scope; s != saved && !fs.dead; s = s.up {
 		b := s.b
 		if b.linear() {
 			if _, ok := fs.consumed[b]; !ok {
@@ -608,6 +608,10 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 		fs.assign(s)
 	case *syntax.WhileS:
 		fs.while(s)
+	case *syntax.BreakS:
+		fs.jump(s.Pos, false)
+	case *syntax.ContinueS:
+		fs.jump(s.Pos, true)
 	case *syntax.SpawnS:
 		fs.spawn(s)
 	case *syntax.AssertS:

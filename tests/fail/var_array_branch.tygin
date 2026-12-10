@@ -1,0 +1,10 @@
+// expect: 'buf' gets a new array in the 'then' branch but not in the 'else' branch
+fn main() {
+  var buf = arr_new(2, 0);
+  free(buf);
+  let x = read_int();
+  if x > 0 {
+    buf = arr_new(3, 0);
+  }
+  free(buf);
+}

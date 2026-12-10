@@ -1,0 +1,8 @@
+// expect: 'break' cannot be used inside an expression
+fn main() {
+  var i = 0;
+  while i < 3 invariant 0 <= i decreases 3 - i {
+    let x = if i == 1 { break; 0 } else { i };
+    i = i + 1 + x - x;
+  }
+}

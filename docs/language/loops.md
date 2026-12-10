@@ -18,9 +18,10 @@ fn main() {
 }
 ```
 
-- `var x = e;` declares a mutable local holding an `int`, `bool`, `str`
-  or enum. Arrays and records are linear and are passed along instead of
-  stored in a `var`.
+- `var x = e;` declares a mutable local holding an `int`, `bool`, `str`,
+  enum or array. A `var` array stays linear: it gets a new array only
+  after the old one was used up (see [Arrays in `var`](arrays.md#arrays-in-var)).
+  Records and channels cannot be stored in a `var`.
 - `x = e;` assigns. Assigning to a `let` binding is an error.
 - `var k: nat = 0;` keeps `nat` on every assignment: each new value is
   proved `>= 0`, and loops may assume it.
@@ -93,12 +94,120 @@ Rules:
 - The condition may not consume linear values or assign vars.
 - A loop without `decreases` may run forever, like a recursive function
   without one. Loops in lemmas must have `decreases`.
-- There is no `break` or `continue`; put the exit test in the condition.
 
 Errors: "the loop invariant may not hold when the loop starts", "...may
 not be preserved by the loop body", "cannot show this loop terminates".
 
+## `break` and `continue`
+
+`break;` leaves the innermost loop, and `continue;` goes on to its next
+iteration.
+
+```tygin
+fn find(a: &arr(int, n), x: int) -> (r: int)
+  ensures r == -1 || (0 <= r && r < n && a[r] == x)
+{
+  var i = 0;
+  var found = -1;
+  while i < n invariant 0 <= i && i <= n && found == -1 decreases n - i {
+    if a[i] == x {
+      found = i;
+      break;  // here a[i] == x, and found == i
+    }
+    i = i + 1;
+  }
+  found  // either the loop ran out (found == -1) or it broke out
+}
+
+fn main() {
+  let a = arr_new(4, 0);
+  a[2] = 5;
+  println(find(a, 5));
+  free(a);
+}
+```
+
+How the checker sees them:
+
+- At a `break`, it records the state of that path: the facts that hold
+  there (the condition, the `if` that led to it, ...) and the value of
+  every var.
+- After the loop it knows: **either** the loop ended normally (the
+  invariant and the negated condition hold), **or** it left at one of
+  the breaks (that break's facts and var values hold). So a `break`
+  does not need to re-establish the invariant, and code after the loop
+  cannot assume `!cond` unless every break implies it too.
+- A `continue` ends the iteration early, so the invariant and the
+  `decreases` step are proved there, as at the end of the body.
+- In the rest of the path after a jump, nothing more happens: an `if`
+  whose `then` branch breaks knows `!cond` in the code that follows it.
+- The `decreases` measure is proved only on paths that go on to the next
+  iteration (the end of the body and each `continue`).
+
+Rules:
+
+- `break` and `continue` are statements of the loop body, possibly
+  inside blocks, `if` branches and `match` arms; not inside an
+  expression such as `let x = if c { break; 0 } else { 1 };` ("'break'
+  cannot be used inside an expression"), and not outside a loop
+  ("'break' outside of a loop").
+- A jump must be the last statement of its block: "this code never runs:
+  it comes after 'break'".
+- Linear values made in the body must be used up before a jump: "'break'
+  leaves array 'tmp' alive, so it would leak".
+- As at the end of the body, linear values from outside the loop must be
+  as they were when the loop started ("'buf' is used up inside the
+  loop"). To free an array when you break, free it after the loop.
+- `if` and `match` paths that jump do not have to use up the same
+  linear values as the other paths; they were checked at the jump.
+
+## A growing buffer
+
+`var` arrays and `break` together: read numbers until a zero, and keep
+the last ones in a buffer that is replaced when it fills up.
+
+```tygin
+fn last_window(input: &arr(int, n)) -> int {
+  var win = arr_new(3, 0);
+  var used = 0;
+  var i = 0;
+  while true invariant 0 <= used && used <= len(win) && 0 <= i && i <= n {
+    if i == n {
+      break;
+    }
+    let v = input[i];
+    i = i + 1;
+    if v == 0 {
+      break;
+    }
+    if used == len(win) {
+      free(win);  // the old array must be used up before the var is refilled
+      win = arr_new(3, 0);
+      used = 0;
+    }
+    win[used] = v;
+    used = used + 1;
+  }
+  let first = if used > 0 { win[0] } else { 0 };
+  free(win);
+  first
+}
+
+fn main() {
+  let input = arr_new(8, 1);
+  input[5] = 0;
+  println(last_window(input));
+  free(input);
+}
+```
+
+The loop reassigns `win`, so its length is forgotten at the loop head;
+the invariant `used <= len(win)` keeps `win[used] = v` in bounds.
+
 ## In C
 
-`var` is a C local, assignment is C assignment, and `while` is a C
-`while` loop. Invariants and measures are erased.
+`var` is a C local, assignment is C assignment (for an array: the
+pointer and length), and `while` is a C `while` loop. `break` and
+`continue` become `goto`s to labels after the loop and at the end of its
+body (a `match` compiles to a C `switch`, where a C `break` would mean
+something else). Invariants and measures are erased.

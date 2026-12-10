@@ -33,6 +33,8 @@ Common messages:
 | `array 'a' is never freed` / `order 'o' is never used up` | A linear value reaches the end of its scope |
 | `'a' was already used up at line L` | A linear value is used after it was moved or freed |
 | `used up in the 'then' branch but not in the 'else' branch` | The branches consume different linear values |
+| `assigning to 'buf' would leak the array it holds` | A `var` array gets a new array before the old one was freed or moved |
+| `'break' leaves array 'tmp' alive, so it would leak` | A linear value made in the loop body is still live at a `break` or `continue` |
 | `cannot show this recursive call terminates` | The `decreases` measure does not shrink |
 | `this 'match' does not cover 'X'` | A missing arm could be reached |
 | `only functions inside 'impl T' can create a T` | A record was built outside its impl block |

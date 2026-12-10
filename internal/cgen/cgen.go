@@ -57,6 +57,15 @@ type gen struct {
 	threads bool            // the program uses the green-thread runtime
 	spawns  strings.Builder // argument structs and trampolines of spawn sites
 	nspawn  int
+	loops   []*loopLabels // enclosing loops, innermost last
+}
+
+// loopLabels names the labels a loop's 'break' and 'continue' jump to.
+// They are gotos (not C break/continue) because a 'match' becomes a C
+// switch, and they leave the statement expressions of the body.
+type loopLabels struct {
+	n         int
+	brk, cont bool
 }
 
 type env struct {
@@ -476,7 +485,28 @@ func (g *gen) stmt(b *strings.Builder, s syntax.Stmt) {
 	case *syntax.AssignS:
 		fmt.Fprintf(b, "%s = %s; ", g.lookup(s.Name), g.expr(s.Val))
 	case *syntax.WhileS:
-		fmt.Fprintf(b, "while (%s) { (void)%s; } ", g.expr(s.Cond), g.expr(s.Body))
+		g.counter++
+		l := &loopLabels{n: g.counter}
+		cond := g.expr(s.Cond)
+		g.loops = append(g.loops, l)
+		body := g.expr(s.Body)
+		g.loops = g.loops[:len(g.loops)-1]
+		cont := ""
+		if l.cont {
+			cont = fmt.Sprintf(" tl_cont_%d:;", l.n)
+		}
+		fmt.Fprintf(b, "while (%s) { (void)%s;%s } ", cond, body, cont)
+		if l.brk {
+			fmt.Fprintf(b, "tl_brk_%d:; ", l.n)
+		}
+	case *syntax.BreakS:
+		l := g.loops[len(g.loops)-1]
+		l.brk = true
+		fmt.Fprintf(b, "goto tl_brk_%d; ", l.n)
+	case *syntax.ContinueS:
+		l := g.loops[len(g.loops)-1]
+		l.cont = true
+		fmt.Fprintf(b, "goto tl_cont_%d; ", l.n)
 	case *syntax.SpawnS:
 		// The arguments are moved into a heap block that the new task
 		// unpacks and frees before running the call.

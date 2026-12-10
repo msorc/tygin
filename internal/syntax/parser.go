@@ -562,6 +562,12 @@ func (p *parser) block() *BlockE {
 			s.Body = p.block()
 			p.accept(";")
 			b.Stmts = append(b.Stmts, s)
+		case p.accept("break"):
+			p.expect(";")
+			b.Stmts = append(b.Stmts, &BreakS{Pos: t.Pos})
+		case p.accept("continue"):
+			p.expect(";")
+			b.Stmts = append(b.Stmts, &ContinueS{Pos: t.Pos})
 		case p.accept("assert"):
 			s := &AssertS{Pos: t.Pos, Cond: p.expr()}
 			p.expect(";")

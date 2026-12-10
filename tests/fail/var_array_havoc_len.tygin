@@ -1,0 +1,14 @@
+// expect: array index may be out of bounds
+// A var array reassigned in a loop has an unknown length afterwards,
+// unless the invariant says what it is.
+fn main() {
+  var buf = arr_new(4, 0);
+  var i = 0;
+  while i < 3 invariant 0 <= i decreases 3 - i {
+    free(buf);
+    buf = arr_new(i, 0);
+    i = i + 1;
+  }
+  println(buf[3]);
+  free(buf);
+}

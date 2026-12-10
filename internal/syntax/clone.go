@@ -225,6 +225,10 @@ func (c *cloner) stmt(s Stmt) Stmt {
 		return &VarS{Pos: s.Pos, Name: s.Name, Ty: c.ty(s.Ty), Val: c.expr(s.Val)}
 	case *AssignS:
 		return &AssignS{Pos: s.Pos, Name: s.Name, Val: c.expr(s.Val)}
+	case *BreakS:
+		return &BreakS{Pos: s.Pos}
+	case *ContinueS:
+		return &ContinueS{Pos: s.Pos}
 	case *SpawnS:
 		return &SpawnS{Pos: s.Pos, Call: c.expr(s.Call).(*CallE)}
 	case *WhileS:

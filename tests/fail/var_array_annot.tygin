@@ -1,0 +1,5 @@
+// expect: a 'var' array cannot have a type annotation
+fn main() {
+  var buf: arr(int, 2) = arr_new(2, 0);
+  free(buf);
+}

@@ -1,0 +1,13 @@
+// expect: the loop invariant may not be preserved by the loop body
+fn main() {
+  var i = 0;
+  var s = 0;
+  while i < 5 invariant 0 <= i && i <= 5 && s == i decreases 5 - i {
+    i = i + 1;
+    if i == 3 {
+      continue;
+    }
+    s = s + 1;
+  }
+  println(s);
+}

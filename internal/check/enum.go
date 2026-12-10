@@ -589,10 +589,13 @@ type branch struct {
 // branches checks the alternative paths of an 'if' or a 'match'. Each
 // path is checked assuming its condition; afterwards the facts learned
 // on it survive as 'cond ⇒ facts'. Every path must use up the same
-// linear values.
+// linear values, except paths that end in 'break' or 'continue' (dead:
+// they were checked where they jumped).
 func (fs *fstate) branches(bs []branch, note string) []Ty {
 	mark := len(fs.hyps)
 	start := copyConsumed(fs.consumed)
+	startDead := fs.dead
+	dead := make([]bool, len(bs))
 	muts := fs.mutables()
 	startTy := make([]Ty, len(muts))
 	endTy := make([][]Ty, len(bs))
@@ -601,10 +604,11 @@ func (fs *fstate) branches(bs []branch, note string) []Ty {
 	}
 	tys := make([]Ty, len(bs))
 	facts := make([]static.Term, len(bs))
-	used := make([]map[*binding]diag.Pos, len(bs))
+	final := make([]map[*binding]diag.Pos, len(bs))
 	for i, b := range bs {
 		fs.hyps = fs.hyps[:mark]
 		fs.consumed = copyConsumed(start)
+		fs.dead = startDead
 		for k, m := range muts {
 			m.ty = startTy[k]
 		}
@@ -616,10 +620,8 @@ func (fs *fstate) branches(bs []branch, note string) []Ty {
 		for k, m := range muts {
 			endTy[i][k] = m.ty
 		}
-		used[i] = fs.consumed
-		for x := range start {
-			delete(used[i], x)
-		}
+		final[i] = fs.consumed
+		dead[i] = fs.dead
 	}
 	fs.hyps = fs.hyps[:mark]
 	for i, b := range bs {
@@ -637,25 +639,44 @@ func (fs *fstate) branches(bs []branch, note string) []Ty {
 		}
 		m.ty = fs.named(m.name, t, len(fs.vars))
 	}
+	// Every path that goes on must leave the same linear values used up.
+	// (A var array may be used up before the branches and refilled on a
+	// path, so compare the whole sets, not just what each path used.)
+	live := -1
 	for i := range bs {
+		if dead[i] {
+			continue
+		}
+		if live < 0 {
+			live = i
+		}
 		for k := range bs {
-			if i == k {
+			if i == k || dead[k] {
 				continue
 			}
-			for _, x := range byPos(used[i]) {
-				if _, ok := used[k][x]; !ok && fs.inScope(x) {
-					throw(diag.Errorf(used[i][x], "'%s' is used up in %s but not in %s", x.name, bs[i].label, bs[k].label).
+			for _, x := range byPos(final[i]) {
+				if _, ok := final[k][x]; ok || !fs.inScope(x) {
+					continue
+				}
+				if _, before := start[x]; before {
+					throw(diag.Errorf(fs.refilled[x], "'%s' gets a new array in %s but not in %s", x.name, bs[k].label, bs[i].label).
 						Note("%s", note))
 				}
+				throw(diag.Errorf(final[i][x], "'%s' is used up in %s but not in %s", x.name, bs[i].label, bs[k].label).
+					Note("%s", note))
 			}
 		}
 	}
-	if len(bs) > 0 {
-		for x, at := range used[0] {
-			start[x] = at
-		}
+	fs.dead = startDead
+	switch {
+	case live >= 0:
+		fs.consumed = final[live]
+	case len(bs) > 0:
+		fs.consumed = final[0]
+		fs.dead = true // every path jumped away
+	default:
+		fs.consumed = start
 	}
-	fs.consumed = start
 	return tys
 }
 

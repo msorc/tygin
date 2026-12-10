@@ -1,0 +1,205 @@
+// 'break', 'continue' and 'var' arrays.
+//
+// After a loop with 'break', the checker knows: either the loop ended
+// normally (the invariant and the negated condition hold), or it left
+// at one of the breaks (the facts of that path hold). A 'var' can hold
+// an array; it stays linear: the old array must be freed or moved
+// before the var gets a new one.
+
+// Linear search: the result is an index of x, or -1 if there is none.
+fn find(a: &arr(int, n), x: int) -> (r: int)
+  ensures r == -1 || (0 <= r && r < n && a[r] == x)
+{
+  var i = 0;
+  var found = -1;
+  while i < n invariant 0 <= i && i <= n && found == -1 decreases n - i {
+    if a[i] == x {
+      found = i;
+      break;
+    }
+    i = i + 1;
+  }
+  found
+}
+
+// The first negative element: everything before it is >= 0.
+fn first_negative(a: &arr(int, n)) -> (r: int)
+  ensures 0 <= r && r <= n
+  ensures forall j :: 0 <= j && j < r ==> a[j] >= 0
+  ensures r < n ==> a[r] < 0
+{
+  var i = 0;
+  while i < n
+    invariant 0 <= i && i <= n
+    invariant forall j :: 0 <= j && j < i ==> a[j] >= 0
+    decreases n - i
+  {
+    if a[i] < 0 {
+      break;
+    }
+    i = i + 1;
+  }
+  i
+}
+
+// Sum of the positive elements: 'continue' skips the others. The
+// invariant and the measure are proved at the 'continue' too.
+fn sum_positive(a: &arr(int, n)) -> (r: int) ensures r >= 0 {
+  var i = 0;
+  var s = 0;
+  while i < n invariant 0 <= i && i <= n && s >= 0 decreases n - i {
+    let v = a[i];
+    i = i + 1;
+    if v <= 0 {
+      continue;
+    }
+    s = s + v;
+  }
+  s
+}
+
+// A copy of a with twice the room: the first n elements are kept.
+fn grow(a: arr(int, n)) -> (b: arr(int, 2 * n + 1))
+  ensures forall j :: 0 <= j && j < n ==> b[j] == a[j]
+{
+  let b = arr_new(2 * n + 1, 0);
+  var i = 0;
+  while i < n
+    invariant 0 <= i && i <= n
+    invariant forall j :: 0 <= j && j < i ==> b[j] == a[j]
+    decreases n - i
+  {
+    b[i] = a[i];
+    i = i + 1;
+  }
+  free(a);
+  b
+}
+
+// A stack in a growing buffer: push 1..count, doubling when full.
+// 'buf = grow(buf)' moves the old array into grow and stores the new
+// one, so no array is leaked or used twice.
+fn squares(count: nat) -> int {
+  var buf = arr_new(2, 0);
+  var size = 0;
+  while size < count
+    invariant 0 <= size && size <= len(buf) && size <= count
+    decreases count - size
+  {
+    if size == len(buf) {
+      buf = grow(buf);
+    }
+    buf[size] = (size + 1) * (size + 1);
+    size = size + 1;
+  }
+  var total = 0;
+  var k = 0;
+  while k < size invariant 0 <= k && k <= size decreases size - k {
+    total = total + buf[k];
+    k = k + 1;
+  }
+  free(buf);
+  total
+}
+
+// Reading numbers until a 0 into a buffer, with 'break' leaving the
+// loop that would otherwise run forever. The buffer is freed and
+// replaced (rather than grown) when it fills up: only the last
+// numbers are kept.
+fn last_window(input: &arr(int, n)) -> int {
+  var win = arr_new(3, 0);
+  var used = 0;
+  var i = 0;
+  while true invariant 0 <= used && used <= len(win) && 0 <= i && i <= n {
+    if i == n {
+      break;
+    }
+    let v = input[i];
+    i = i + 1;
+    if v == 0 {
+      break;
+    }
+    if used == len(win) {
+      free(win);
+      win = arr_new(3, 0);
+      used = 0;
+    }
+    win[used] = v;
+    used = used + 1;
+  }
+  var s = 0;
+  var k = 0;
+  while k < used invariant 0 <= k && k <= used decreases used - k {
+    s = s + win[k];
+    k = k + 1;
+  }
+  free(win);
+  s
+}
+
+// Nested loops: 'break' leaves only the inner one.
+fn count_pairs(n: nat) -> int {
+  var pairs = 0;
+  var i = 0;
+  while i < n invariant 0 <= i && i <= n decreases n - i {
+    var j = 0;
+    while j < n invariant 0 <= j && j <= n decreases n - j {
+      if j > i {
+        break;
+      }
+      pairs = pairs + 1;
+      j = j + 1;
+    }
+    i = i + 1;
+  }
+  pairs
+}
+
+// 'break' and 'continue' work in 'match' arms too.
+enum Op { Add, Skip, Stop }
+
+fn run(ops: &arr(Op, n)) -> (acc: int) ensures 0 <= acc && acc <= n {
+  var acc = 0;
+  var i = 0;
+  while i < n
+    invariant 0 <= i && i <= n && 0 <= acc && acc <= i
+    decreases n - i
+  {
+    let op = ops[i];
+    i = i + 1;
+    match op {
+      Add => {
+        acc = acc + 1;
+      }
+      Skip => {
+        continue;
+      }
+      Stop => {
+        break;
+      }
+    }
+  }
+  acc
+}
+
+fn main() {
+  let ops = arr_new(6, Add);
+  ops[1] = Skip;
+  ops[3] = Stop;
+  println(run(ops));
+  free(ops);
+  let a = arr_new(5, 3);
+  a[2] = 7;
+  a[4] = -1;
+  println(find(a, 7));
+  println(find(a, 9));
+  println(first_negative(a));
+  println(sum_positive(a));
+  println(squares(10));
+  let input = arr_new(8, 1);
+  input[5] = 0;
+  println(last_window(input));
+  println(count_pairs(4));
+  free(input);
+  free(a);
+}

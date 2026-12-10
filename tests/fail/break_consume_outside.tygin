@@ -1,0 +1,13 @@
+// expect: 'buf' is used up inside the loop
+fn main() {
+  let buf = arr_new(2, 0);
+  var i = 0;
+  while i < 3 invariant 0 <= i decreases 3 - i {
+    if i == 1 {
+      free(buf);
+      break;
+    }
+    i = i + 1;
+  }
+  free(buf);
+}

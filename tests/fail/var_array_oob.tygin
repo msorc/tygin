@@ -1,0 +1,8 @@
+// expect: array index may be out of bounds
+fn main() {
+  var buf = arr_new(4, 0);
+  free(buf);
+  buf = arr_new(2, 0);
+  buf[3] = 1;
+  free(buf);
+}

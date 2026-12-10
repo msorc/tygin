@@ -1,0 +1,6 @@
+// expect: 'buf' was already used up
+fn main() {
+  var buf = arr_new(2, 0);
+  free(buf);
+  println(len(buf));
+}

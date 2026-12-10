@@ -56,7 +56,9 @@ source ─▶ syntax (lexer, parser, AST)
   (`select`/`store`). A call keeps the caller's facts about a borrowed
   array unless the callee may write it, which is found by a fixed-point
   analysis over the call graph. `str` and enum elements are untracked.
-- **Mutable locals** are scalars only (`var`), and loops have no `break`.
+- **Mutable locals** (`var`) hold scalars and arrays, not records or
+  channels. A `var` array is linear: it gets a new array only after the
+  old one was freed or moved.
 - GNU statement expressions are used in the C output, so gcc or clang is required.
 
 ## Records (milestone 2)
@@ -137,7 +139,12 @@ and assignments pass down (`fs.want`).
    `enum list(T, n) { Nil where n == 0, Cons(T, list(T, m)) where n == m + 1 }`.
 3. **`while` loops with invariants**: done. `var` locals are tracked in SSA
    style, the loop head havocs the assigned vars and assumes the invariant,
-   and `decreases` proves termination. Next: `break` and `var` arrays.
+   and `decreases` proves termination. `break` and `continue` are done
+   too: a jump records its path's state, the rest of the path assumes
+   false, and after the loop a fresh "exit" index picks the normal exit
+   (invariant and `!cond`) or one of the breaks. `var` arrays are done:
+   linear, refilled only after the old array is used up, and havocked
+   (length and contents) by a loop that reassigns them.
 4. **Green threads**: done. An M:N scheduler in a small C runtime (one
    worker per core, per-worker deques with stealing, `ucontext` tasks on
    lazily committed `mmap` stacks with guard pages). Tasks start with

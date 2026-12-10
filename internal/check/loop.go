@@ -16,7 +16,7 @@ import (
 
 func varElem(t Ty) bool {
 	switch t.(type) {
-	case TyInt, TyBool, TyStr, TyEnum:
+	case TyInt, TyBool, TyStr, TyEnum, TyArr:
 		return true
 	}
 	return false
@@ -26,10 +26,14 @@ func (fs *fstate) varStmt(s *syntax.VarS) {
 	mark := len(fs.vars)
 	t := fs.inferWant(s.Val, fs.annotWant(&s.Ty))
 	if !varElem(t) {
-		errf(s.Val.Info().Pos, "a 'var' holds an int, bool, str or enum, not %s; arrays and records are linear and are passed along instead", shape(t))
+		errf(s.Val.Info().Pos, "a 'var' holds an int, bool, str, enum or array, not %s; records and channels are linear and are passed along instead", shape(t))
 	}
 	nat := false
 	if s.Ty != nil {
+		if _, isArr := t.(TyArr); isArr {
+			throw(diag.Errorf(s.Pos, "a 'var' array cannot have a type annotation: its length may change").
+				Note("constrain len(%s) with a loop invariant or an 'assert' instead", s.Name))
+		}
 		fs.checkAnnot(&syntax.LetS{Pos: s.Pos, Name: s.Name, Ty: s.Ty, Val: s.Val}, t)
 		_, nat = s.Ty.(*syntax.TNat)
 	}
@@ -55,6 +59,19 @@ func (fs *fstate) assign(s *syntax.AssignS) {
 	if b.nat {
 		fs.prove(static.Bin(">=", t.(TyInt).Idx, static.Int(0)), s.Val.Info().Pos,
 			fmt.Sprintf("'%s' is declared nat but may become negative", s.Name))
+	}
+	if b.linear() {
+		// A var array owns its array: the old one must be gone (freed or
+		// moved, possibly by the right side) before a new one comes in.
+		if _, gone := fs.consumed[b]; !gone {
+			throw(diag.Errorf(s.Pos, "assigning to '%s' would leak the array it holds", s.Name).
+				Note("free(%s) or pass it on first, e.g. 'free(%s); %s = ...;' or '%s = grow(%s);'", s.Name, s.Name, s.Name, s.Name, s.Name))
+		}
+		delete(fs.consumed, b)
+		if fs.refilled == nil {
+			fs.refilled = map[*binding]diag.Pos{}
+		}
+		fs.refilled[b] = s.Pos
 	}
 	b.ty = fs.named(s.Name, t, mark)
 	fs.assigns++
@@ -178,19 +195,121 @@ func computeWrites(decls []*syntax.FnDecl) map[string][]bool {
 }
 
 // havoc replaces a var's value by an arbitrary one of the same type
-// (for an array: its contents).
-func (fs *fstate) havoc(b *binding) {
+// (for an array: its contents, and its length when the var is
+// reassigned).
+func (fs *fstate) havoc(b *binding, reassigned bool) {
 	if a, ok := b.ty.(TyArr); ok {
+		if reassigned {
+			n := fs.fresh("len("+b.name+")", static.SInt)
+			fs.assume(static.Bin(">=", n, static.Int(0)))
+			a.Len = n
+		}
 		if a.Data != nil {
 			a.Data = fs.fresh(b.name, a.Data.Sort())
-			b.ty = a
 		}
+		b.ty = a
 		return
 	}
 	el, _ := elemOfRT(rtOf(b.ty))
 	b.ty = fs.elemValue(el, b.name)
 	if b.nat {
 		fs.assume(static.Bin(">=", b.ty.(TyInt).Idx, static.Int(0)))
+	}
+}
+
+// reassignedIn collects the vars given a new value ('x = e') inside e.
+func reassignedIn(e syntax.Expr, out map[string]bool) {
+	walkExpr(e, func(x syntax.Expr) {
+		if b, ok := x.(*syntax.BlockE); ok {
+			for _, s := range b.Stmts {
+				if a, ok := s.(*syntax.AssignS); ok {
+					out[a.Name] = true
+				}
+			}
+		}
+	})
+}
+
+// loopCtx is the loop whose body is being checked: what 'break' and
+// 'continue' need to record their state or to finish an iteration.
+type loopCtx struct {
+	muts  []*binding            // the vars (and written arrays) in scope at the loop
+	start map[*binding]diag.Pos // what was used up when the loop was reached
+	scope *scope                // the scope outside the body
+	mark  int                   // len(fs.hyps) before the iteration's own facts
+	exits []exitState           // one per 'break'
+	end   func(at string)       // proves the invariant and the measure step
+}
+
+// exitState is the state at a 'break': the facts of its path through
+// the iteration and the value of every var.
+type exitState struct {
+	facts static.Term
+	tys   []Ty
+}
+
+// jump checks a 'break' or 'continue'. The path ends here: its state is
+// recorded (break) or the iteration is finished (continue), and the
+// rest of the path is unreachable, so it assumes false.
+func (fs *fstate) jump(pos diag.Pos, cont bool) {
+	l := fs.loop
+	if fs.dead {
+		return
+	}
+	word := "break"
+	if cont {
+		word = "continue"
+	}
+	// Linear values made inside the body must be gone before leaving it.
+	for s := fs.scope; s != l.scope && s != nil; s = s.up {
+		if s.b.linear() && fs.lookupBinding(s.name) == s.b {
+			if _, ok := fs.consumed[s.b]; !ok {
+				throw(diag.Errorf(pos, "'%s' leaves %s '%s' alive, so it would leak", word, kindWord(s.b.ty), s.name).
+					Note("use up '%s' (for an array: free(%s)) before '%s'", s.name, s.name, word))
+			}
+		}
+	}
+	fs.loopLinear(l, pos)
+	if cont {
+		l.end(fmt.Sprintf(" (here: at the 'continue' on line %d)", pos.Line))
+	} else {
+		st := exitState{facts: static.And(fs.hyps[l.mark:]...), tys: make([]Ty, len(l.muts))}
+		for k, b := range l.muts {
+			st.tys[k] = b.ty
+		}
+		l.exits = append(l.exits, st)
+	}
+	fs.assume(static.Bool(false))
+	fs.dead = true
+}
+
+// loopLinear checks that an iteration leaves every linear value from
+// outside the loop as it found it: the body may run many times, so it
+// may not use one up (a var array it empties must be refilled).
+func (fs *fstate) loopLinear(l *loopCtx, pos diag.Pos) {
+	for s := l.scope; s != nil; s = s.up {
+		b := s.b
+		if !isLinear(b.ty) || b.borrowed || fs.lookupBinding(s.name) != b {
+			continue
+		}
+		at, now := fs.consumed[b]
+		_, before := l.start[b]
+		switch {
+		case now && !before:
+			e := diag.Errorf(at, "'%s' is used up inside the loop, which may run many times", b.name).
+				Note("a loop body may only use up linear values it creates itself")
+			if b.mutable {
+				e.Note("a 'var' array may be used up if it gets a new array before the iteration ends")
+			}
+			throw(e)
+		case before && !now:
+			p := fs.refilled[b]
+			if p.Line == 0 {
+				p = pos
+			}
+			throw(diag.Errorf(p, "'%s' gets a new array inside the loop, but it was already used up when the loop started", b.name).
+				Note("after the loop '%s' must be used up or not on every path; free it inside the loop or fill it before the loop", b.name))
+		}
 	}
 }
 
@@ -211,9 +330,11 @@ func (fs *fstate) while(s *syntax.WhileS) {
 	// 2. Forget what the loop may change, keeping the invariant.
 	names := map[string]bool{}
 	fs.c.assignedIn(s.Body, names)
+	re := map[string]bool{}
+	reassignedIn(s.Body, re)
 	for _, b := range fs.mutables() {
 		if names[b.name] {
-			fs.havoc(b)
+			fs.havoc(b, re[b.name])
 		}
 	}
 	for _, inv := range s.Invs {
@@ -228,7 +349,8 @@ func (fs *fstate) while(s *syntax.WhileS) {
 	if fs.assigns != assigns {
 		errf(s.Cond.Info().Pos, "a loop condition cannot assign to a 'var'")
 	}
-	// 3. One arbitrary iteration preserves the invariant and makes progress.
+	// 3. One arbitrary iteration preserves the invariant and makes
+	// progress, on every path that goes on to the next iteration.
 	mark := len(fs.hyps)
 	muts := fs.mutables()
 	saved := make([]Ty, len(muts))
@@ -240,33 +362,57 @@ func (fs *fstate) while(s *syntax.WhileS) {
 	if s.Decreases != nil {
 		before = conv0(s.Decreases, fs)
 	}
+	l := &loopCtx{muts: muts, start: start, scope: fs.scope, mark: mark}
+	l.end = func(at string) {
+		for _, inv := range s.Invs {
+			fs.prove(conv(inv), inv.Info().Pos, "the loop invariant may not be preserved by the loop body",
+				"it must hold again at the end of every iteration"+at)
+		}
+		if s.Decreases != nil {
+			after := conv0(s.Decreases, fs)
+			fs.prove(static.And(static.Bin(">=", before, static.Int(0)), static.Bin("<", after, before)), s.Decreases.Info().Pos,
+				"cannot show this loop terminates",
+				fmt.Sprintf("each iteration must keep the 'decreases' measure >= 0 and shrink it: %s < %s", after, before)+at)
+		}
+	}
+	outer, wasDead := fs.loop, fs.dead
+	fs.loop = l
 	bt := fs.infer(s.Body)
+	fs.loop = outer
 	if _, ok := bt.(TyUnit); !ok {
 		errf(s.Body.Pos, "a loop body must produce unit, but this one produces %s", shape(bt))
 	}
-	for b, at := range fs.consumed {
-		if _, old := start[b]; !old && fs.inScope(b) {
-			throw(diag.Errorf(at, "'%s' is used up inside the loop, which may run many times", b.name).
-				Note("a loop body may only use up linear values it creates itself"))
-		}
+	if !fs.dead {
+		fs.loopLinear(l, s.Body.Pos)
+		l.end("")
 	}
-	for _, inv := range s.Invs {
-		fs.prove(conv(inv), inv.Info().Pos, "the loop invariant may not be preserved by the loop body",
-			"it must hold again at the end of every iteration")
-	}
-	if s.Decreases != nil {
-		after := conv0(s.Decreases, fs)
-		fs.prove(static.And(static.Bin(">=", before, static.Int(0)), static.Bin("<", after, before)), s.Decreases.Info().Pos,
-			"cannot show this loop terminates",
-			fmt.Sprintf("each iteration must keep the 'decreases' measure >= 0 and shrink it: %s < %s", after, before))
-	}
-	// 4. After the loop: the invariant and the negated condition.
+	// 4. After the loop: the invariant and the negated condition, or the
+	// state at one of the breaks.
 	fs.hyps = fs.hyps[:mark]
 	fs.consumed = start
-	for k, b := range muts {
-		b.ty = saved[k]
+	fs.dead = wasDead
+	if len(l.exits) == 0 {
+		for k, b := range muts {
+			b.ty = saved[k]
+		}
+		fs.assume(static.Not(c))
+		return
 	}
-	fs.assume(static.Not(c))
+	// 'exit' says how the loop ended: 0 normally, i at the i-th break.
+	exit := fs.fresh("exit", static.SInt)
+	k := int64(len(l.exits))
+	fs.assume(static.And(static.Bin(">=", exit, static.Int(0)), static.Bin("<=", exit, static.Int(k))))
+	fs.assume(static.Implies(static.Eq(exit, static.Int(0)), static.Not(c)))
+	for i, st := range l.exits {
+		fs.assume(static.Implies(static.Eq(exit, static.Int(int64(i+1))), st.facts))
+	}
+	for j, b := range muts {
+		t := saved[j]
+		for i := len(l.exits) - 1; i >= 0; i-- {
+			t = joinTy(static.Eq(exit, static.Int(int64(i+1))), l.exits[i].tys[j], t)
+		}
+		b.ty = fs.named(b.name, t, len(fs.vars))
+	}
 }
 
 func conv0(e syntax.Expr, fs *fstate) static.Term {

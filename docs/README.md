@@ -13,7 +13,7 @@ then erased. Programs compile to plain C with no runtime checks.
 | [Indexed types](language/indexed-types.md) | `int(n)`, implicit indices, `requires`/`ensures`, existential results, path facts |
 | [Arrays](language/arrays.md) | Linear arrays, borrowing, bounds proofs, element types |
 | [Specifications](language/specs.md) | Array contents in contracts, `old(a)`, `forall`/`exists`, `==>`, `spec fn` |
-| [Loops](language/loops.md) | `var` locals, `while` with `invariant` and `decreases` |
+| [Loops](language/loops.md) | `var` locals and `var` arrays, `while` with `invariant` and `decreases`, `break`, `continue` |
 | [Proofs](language/proofs.md) | `assert`, lemmas, axioms, termination with `decreases` |
 | [Records](language/records.md) | Linear indexed records, invariants, `impl` encapsulation, tuples |
 | [Concurrency](language/concurrency.md) | `spawn`, channels, the M:N work-stealing runtime, why there are no data races |

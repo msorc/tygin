@@ -67,3 +67,58 @@ fn grow(a: arr(int, n), extra: nat) -> arr(int, n + extra) {
 write `len(a)` too. A parameter `n` that is the length of a live array can
 be used directly at runtime (see [Indexed types](indexed-types.md#static-lengths-at-runtime)).
 `arr_new(n, v)` requires `n >= 0`.
+
+## Arrays in `var`
+
+A `var` can hold an array, so a loop can replace the array it works on,
+for example to grow a buffer:
+
+```tygin
+fn grow(a: arr(int, n)) -> arr(int, 2 * n + 1) {
+  let b = arr_new(2 * n + 1, 0);
+  free(a);
+  b
+}
+
+fn main() {
+  var buf = arr_new(2, 0);
+  var size = 0;
+  while size < 10
+    invariant 0 <= size && size <= len(buf) && size <= 10
+    decreases 10 - size
+  {
+    if size == len(buf) {
+      buf = grow(buf);  // moves the old array into grow, stores the new one
+    }
+    buf[size] = size;
+    size = size + 1;
+  }
+  println(len(buf));
+  free(buf);
+}
+```
+
+A `var` array is still linear. The rules:
+
+- `buf = e;` needs the old array to be used up first: freed, moved, or
+  moved by `e` itself, as in `buf = grow(buf);`. Otherwise it is an
+  error: "assigning to 'buf' would leak the array it holds". Write
+  `free(buf); buf = arr_new(8, 0);` to replace it.
+- After it is used up, `buf` cannot be read until it gets a new array:
+  "'buf' was already used up".
+- At the end of its block, `buf` must hold no array (it was freed,
+  returned or passed on): "array 'buf' is never freed".
+- Both branches of an `if` (every arm of a `match`) must leave `buf` in
+  the same state: "'buf' gets a new array in the 'then' branch but not in
+  the 'else' branch".
+- A loop body may use up a `var` array from outside the loop only if it
+  gives it a new array before the iteration ends (and before a `break`
+  or `continue`). A loop that reassigns `buf` forgets its length and
+  contents, so say what you need in the invariant (`len(buf) >= 4`).
+- The checker tracks the length and, for `int` and `bool` elements, the
+  contents of the array `buf` holds now. `len(buf)` is the current
+  array's length.
+- A `var` array takes no type annotation, since its length may change.
+
+In C a `var` array is a local array struct, and assignment copies the
+struct (the pointer and length), not the elements.

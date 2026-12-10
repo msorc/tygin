@@ -808,6 +808,10 @@ func (p *printer) stmt(s syntax.Stmt, lastNoResult bool, nxt any) {
 		p.write(";")
 	case *syntax.WhileS:
 		p.while(s)
+	case *syntax.BreakS:
+		p.write("break;")
+	case *syntax.ContinueS:
+		p.write("continue;")
 	case *syntax.SpawnS:
 		p.write("spawn ")
 		p.exprWrap(s.Call)
