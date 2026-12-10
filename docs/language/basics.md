@@ -20,9 +20,14 @@ Every `int` and `bool` also carries a static *index* (see
 ## Functions
 
 ```tygin
-fn add(a: int, b: int) -> int { a + b }   // block body: the last expression is the result
-fn twice(x: int) -> int = 2 * x            // expression body
-fn greet() { println("hi"); }              // no '->': returns unit
+// block body: the last expression is the result
+fn add(a: int, b: int) -> int { a + b }
+// expression body
+fn twice(x: int) -> int = 2 * x
+// no '->': returns unit
+fn greet() {
+  println("hi");
+}
 ```
 
 Every program has `fn main()` with no parameters and no result.
@@ -35,8 +40,8 @@ proving that recursion terminates.
 
 ```tygin
 fn f(x: int) -> int {
-  let y = x * 2;          // immutable binding
-  let z: int = y + 1;     // optional type annotation, checked
+  let y = x * 2;       // immutable binding
+  let z: int = y + 1;  // optional type annotation, checked
   if z > 10 { z } else { 0 }
 }
 ```

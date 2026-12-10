@@ -252,6 +252,9 @@ Built-ins: `arr_new(n, v)`, `free(a)`, `len(a)`, `print(x)`, `println(x?)`,
 
 ## Style
 
+- `.tygin` files in `examples/` and `apps/` are kept `tygin fmt`-clean
+  (`tests/run.sh` runs `tygin fmt -check` on them); format code blocks in
+  docs the same way.
 - Go code is gofmt'd and dependency-free (stdlib only). Run `go vet ./...`.
 - Diagnostics must be readable: say what failed in user terms, add a `Note`
   with the fix, and keep counterexamples in the user's variable names.

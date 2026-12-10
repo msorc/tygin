@@ -27,5 +27,7 @@ for f in "$tmpd"/*.tygin; do
   if $TYGIN_BIN check "$f" --no-color >/dev/null 2>/tmp/tygin_err; then pass=$((pass+1)); else echo "FAIL (docs example): $(basename "$f")"; cat /tmp/tygin_err; failn=$((failn+1)); fi
 done
 rm -rf "$tmpd"
+# Examples and apps are kept in canonical 'tygin fmt' style.
+if out=$($TYGIN_BIN fmt -check examples/*.tygin apps/*.tygin apps/lib/*.tygin 2>&1); then pass=$((pass+1)); else echo "FAIL (not formatted; run tygin fmt):"; printf '%s\n' "$out" | sed 's/^/  /'; failn=$((failn+1)); fi
 echo "$pass passed, $failn failed"
 [ $failn -eq 0 ]

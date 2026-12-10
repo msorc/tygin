@@ -30,10 +30,12 @@ fn grid(w: nat, h: nat) -> arr(int, w * h) {
 }
 
 fn main() {
-  print("sum_to(100) = "); println(sum_to(100));
+  print("sum_to(100) = ");
+  println(sum_to(100));
   mul_mono(3, 5, 7);
   assert 3 * 7 <= 5 * 7;
   let g = grid(4, 5);
-  print("grid cells = "); println(len(g));
+  print("grid cells = ");
+  println(len(g));
   free(g);
 }

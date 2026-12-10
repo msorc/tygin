@@ -6,18 +6,25 @@ fn count_pos(a: &arr(int, n), i: nat, acc: nat) -> nat
   decreases n - i
 {
   // 'i < n &&' guards the read: a[i] is only checked under i < n.
-  if i < n && a[i] > 0 { count_pos(a, i + 1, acc + 1) }
-  else if i < n { count_pos(a, i + 1, acc) }
-  else { acc }
+  if i < n && a[i] > 0 {
+    count_pos(a, i + 1, acc + 1)
+  } else if i < n {
+    count_pos(a, i + 1, acc)
+  } else {
+    acc
+  }
 }
 
-fn three[k: int]() -> int(k) requires k == 3 = 3
+fn three[k]() -> int(k) requires k == 3 = 3
 
 fn sieve_mark(s: &arr(bool, n), p: nat, j: nat)
   requires p >= 2
   decreases n - j
 {
-  if j < n { s[j] = false; sieve_mark(s, p, j + p) }
+  if j < n {
+    s[j] = false;
+    sieve_mark(s, p, j + p)
+  }
 }
 
 fn sieve(s: &arr(bool, n), p: nat)
@@ -35,15 +42,21 @@ fn print_primes(s: &arr(bool, n), i: nat)
   decreases n - i
 {
   if i < n {
-    if s[i] { print(i); print(" "); }
+    if s[i] {
+      print(i);
+      print(" ");
+    }
     print_primes(s, i + 1)
-  } else { println() }
+  } else {
+    println()
+  }
 }
 
 fn main() {
   let a = arr_new(5, 1);
   a[2] = -4;
-  print("positives: "); println(count_pos(a, 0, 0));
+  print("positives: ");
+  println(count_pos(a, 0, 0));
   free(a);
   let t: int(3) = three[k = 3]();
   println(t);

@@ -74,7 +74,7 @@ can make arms unnecessary:
 
 ```tygin
 fn div_nz(a: int, b: int) -> int requires b != 0 =
-  match safe_div(a, b) { Done(v) => v }      // Fail is impossible: b != 0
+  match safe_div(a, b) { Done(v) => v }  // Fail is impossible: b != 0
 
 fn next(s: State) -> State requires s != Shipped =
   match s { Created => Paid, Paid => Shipped }

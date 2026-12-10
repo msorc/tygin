@@ -13,7 +13,7 @@ fn sum(a: &arr(int, n)) -> int {
     invariant 0 <= i && i <= n
     decreases n - i
   {
-    s = s + a[i];           // proved in bounds: 0 <= i < n
+    s = s + a[i];  // proved in bounds: 0 <= i < n
     i = i + 1;
   }
   s
@@ -52,7 +52,9 @@ fn max_of(a: &arr(int, n)) -> int requires n > 0 {
   var i = 1;
   while i < n invariant 1 <= i && i <= n decreases n - i {
     let v = a[i];
-    if v > m { m = v; }
+    if v > m {
+      m = v;
+    }
     i = i + 1;
   }
   m
@@ -79,7 +81,7 @@ fn table(n: nat) -> arr(int, n * n) {
   while i < n invariant 0 <= i && i <= n decreases n - i {
     var j = 0;
     while j < n invariant 0 <= j && j <= n && 0 <= i && i < n decreases n - j {
-      assert i * n + j < n * n;   // a nonlinear step, stated for the solver
+      assert i * n + j < n * n;  // a nonlinear step, stated for the solver
       t[i * n + j] = (i + 1) * (j + 1);
       j = j + 1;
     }
@@ -91,14 +93,23 @@ fn table(n: nat) -> arr(int, n * n) {
 fn main() {
   let a = arr_new(6, 0);
   var i = 0;
-  while i < 6 invariant 0 <= i && i <= 6 decreases 6 - i { a[i] = i * i; i = i + 1; }
-  print("sum of squares: "); println(sum(a));
-  print("max: "); println(max_of(a));
+  while i < 6 invariant 0 <= i && i <= 6 decreases 6 - i {
+    a[i] = i * i;
+    i = i + 1;
+  }
+  print("sum of squares: ");
+  println(sum(a));
+  print("max: ");
+  println(max_of(a));
   free(a);
-  print("triangle(10) = "); println(triangle(10));
-  print("isqrt(50) = "); println(isqrt(50));
-  print("cycle(4) = "); println(cycle(4));
+  print("triangle(10) = ");
+  println(triangle(10));
+  print("isqrt(50) = ");
+  println(isqrt(50));
+  print("cycle(4) = ");
+  println(cycle(4));
   let t = table(4);
-  print("3 * 4 = "); println(t[2 * 4 + 3]);
+  print("3 * 4 = ");
+  println(t[2 * 4 + 3]);
   free(t);
 }

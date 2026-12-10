@@ -21,7 +21,7 @@ lemma mul_mono(a: nat, b: nat, c: nat)
   ensures a * c <= b * c
   decreases c
 {
-  if c > 0 { mul_mono(a, b, c - 1) }   // induction on c
+  if c > 0 { mul_mono(a, b, c - 1) }  // induction on c
 }
 
 fn main() {

@@ -32,21 +32,21 @@ See [DESIGN.md](../DESIGN.md) for the rationale and the roadmap.
 enum State { Created, Paid, Shipped }
 
 fn next(s: State) -> State(t)
-  requires s != Shipped          // so 'match' needs no Shipped arm
+  requires s != Shipped  // so 'match' needs no Shipped arm
   ensures t == s + 1
 = match s { Created => Paid, Paid => Shipped }
 
 fn sum(a: &arr(int, n), i: nat, acc: int) -> int
   requires i <= n
-  decreases n - i                 // proves termination
+  decreases n - i  // proves termination
 {
-  if i == n { acc } else { sum(a, i + 1, acc + a[i]) }   // a[i] proved in bounds
+  if i == n { acc } else { sum(a, i + 1, acc + a[i]) }  // a[i] proved in bounds
 }
 
 fn main() {
   let a = arr_new(4, 5);
   println(sum(a, 0, 0));
-  free(a);                        // forgetting this is a compile error
+  free(a);  // forgetting this is a compile error
   println(next(Created));
 }
 ```

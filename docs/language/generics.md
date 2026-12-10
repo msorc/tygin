@@ -5,8 +5,8 @@ fn last[T: type](a: &arr(T, n)) -> T requires n > 0 = a[n - 1]
 
 fn main() {
   let colors = arr_new(3, 0);
-  println(last(colors));          // T = int, inferred
-  println(last[T = int](colors)); // or explicit
+  println(last(colors));           // T = int, inferred
+  println(last[T = int](colors));  // or explicit
   free(colors);
 }
 ```
@@ -51,13 +51,16 @@ uses give type arguments the same way:
 enum option[T: type] { None, Some(value: T) }
 enum result[T: type, E: type] { Ok(value: T), Err(error: E) }
 
-fn unwrap_or[T: type](o: option[T], d: T) -> T = match o { Some(v) => v, None => d }
+fn unwrap_or[T: type](o: option[T], d: T) -> T =
+  match o { Some(v) => v, None => d }
 
 // option is indexed by its variant, like any enum without indices, so a
 // precondition can rule out None, and the match needs no None arm.
-fn unwrap[T: type](o: option[T]) -> T requires o != None = match o { Some(v) => v }
+fn unwrap[T: type](o: option[T]) -> T requires o != None =
+  match o { Some(v) => v }
 
-fn parse_digit(c: int) -> result[int, str] = if 0 <= c && c <= 9 { Ok(c) } else { Err("not a digit") }
+fn parse_digit(c: int) -> result[int, str] =
+  if 0 <= c && c <= 9 { Ok(c) } else { Err("not a digit") }
 
 fn main() {
   println(unwrap_or(Some(3), 0));
@@ -93,17 +96,26 @@ Generic records work the same way. They are still linear, and only
 functions in their `impl` block may build or take them apart:
 
 ```tygin
-type pair[A: type, B: type] { first: A, second: B }
+type pair[A: type, B: type] {
+  first: A,
+  second: B,
+}
 impl pair {
-  fn mk_pair[A: type, B: type](a: A, b: B) -> pair[A, B] = pair { first: a, second: b }
+  fn mk_pair[A: type, B: type](a: A, b: B) -> pair[A, B] =
+    pair { first: a, second: b }
   fn swap[A: type, B: type](p: pair[A, B]) -> pair[B, A] {
     let pair { first: a, second: b } = p;
     pair { first: b, second: a }
   }
-  fn fst[A: type, B: type](p: pair[A, B]) -> A { let pair { first: a, second: _b } = p; a }
+  fn fst[A: type, B: type](p: pair[A, B]) -> A {
+    let pair { first: a, second: _b } = p;
+    a
+  }
 }
 
-fn main() { println(fst(swap(mk_pair(1, "one")))); }
+fn main() {
+  println(fst(swap(mk_pair(1, "one"))));
+}
 ```
 
 A generic parameter type like `option[T]` takes part in inference:

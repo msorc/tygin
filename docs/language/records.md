@@ -5,11 +5,11 @@
 ```tygin
 enum State { Created, Paid, Shipped }
 
-type order(s: State, p)       // indices: a State and an int
-  requires p >= 0             // invariant
+type order(s: State, p)  // indices: a State and an int
+  requires p >= 0        // invariant
 {
   id: int,
-  state: State(s),            // a field can mention the indices
+  state: State(s),  // a field can mention the indices
   price: int(p),
 }
 ```
@@ -39,7 +39,7 @@ impl order {
     requires p <= bal
     ensures left == bal - p
   {
-    let order { id, price } = o;          // consumes o
+    let order { id, price } = o;  // consumes o
     (order { id: id, state: Paid, price: price }, bal - price)
   }
 }
@@ -61,12 +61,15 @@ See `apps/orders.tygin` for a full state machine.
 Functions can return several values:
 
 ```tygin
-fn divmod(a: nat, b: int) -> (q: int, r: int) requires b > 0 ensures a == q * b + r =
-  (a / b, a % b)
+fn divmod(a: nat, b: int) -> (q: int, r: int)
+  requires b > 0
+  ensures a == q * b + r
+= (a / b, a % b)
 
 fn main() {
   let (q, r) = divmod(17, 5);
-  println(q); println(r);
+  println(q);
+  println(r);
 }
 ```
 

@@ -34,7 +34,10 @@ fn sort(a: &arr(int, n), i: nat)
   requires i <= n
   decreases n - i
 {
-  if i < n { sink(a, i); sort(a, i + 1) }
+  if i < n {
+    sink(a, i);
+    sort(a, i + 1)
+  }
 }
 
 fn is_sorted(a: &arr(int, n), i: nat) -> bool
@@ -57,7 +60,10 @@ fn bucket(a: &arr(int, n), hist: &arr(int, 10), i: nat)
 }
 
 fn bar(k: nat) decreases k {
-  if k > 0 { print("■"); bar(k - 1) }
+  if k > 0 {
+    print("■");
+    bar(k - 1)
+  }
 }
 
 fn draw(hist: &arr(int, 10), b: nat)
@@ -67,10 +73,15 @@ fn draw(hist: &arr(int, 10), b: nat)
   if b < 10 {
     let lo = b * 10;
     if lo < 10 { print(" ") }
-    print(lo); print("-"); if lo + 9 < 10 { print(" ") } print(lo + 9); print(" │ ");
+    print(lo);
+    print("-");
+    if lo + 9 < 10 { print(" ") }
+    print(lo + 9);
+    print(" │ ");
     let k = hist[b];
     if k > 0 { bar(k) }
-    print(" "); println(k);
+    print(" ");
+    println(k);
     draw(hist, b + 1)
   }
 }
@@ -79,10 +90,14 @@ fn main() {
   let a = arr_new(200, 0);
   fill(a, 0, 42);
   sort(a, 0);
-  print("sorted: "); println(is_sorted(a, 1));
-  print("min "); print(a[0]);
-  print(", median "); print(a[len(a) / 2]);
-  print(", max "); println(a[len(a) - 1]);
+  print("sorted: ");
+  println(is_sorted(a, 1));
+  print("min ");
+  print(a[0]);
+  print(", median ");
+  print(a[len(a) / 2]);
+  print(", max ");
+  println(a[len(a) - 1]);
   let hist = arr_new(10, 0);
   bucket(a, hist, 0);
   draw(hist, 0);

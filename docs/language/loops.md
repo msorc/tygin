@@ -4,16 +4,18 @@
 
 ```tygin
 fn count_down(n: nat) -> int {
-  var k = n;          // a mutable local
+  var k = n;  // a mutable local
   var steps = 0;
   while k > 0 invariant k >= 0 decreases k {
-    k = k - 1;        // assignment
+    k = k - 1;  // assignment
     steps = steps + 1;
   }
   steps
 }
 
-fn main() { println(count_down(5)); }
+fn main() {
+  println(count_down(5));
+}
 ```
 
 - `var x = e;` declares a mutable local holding an `int`, `bool`, `str`
@@ -35,16 +37,20 @@ fn sum(a: &arr(int, n)) -> int {
   var i = 0;
   var s = 0;
   while i < n
-    invariant 0 <= i && i <= n     // may be given several times
-    decreases n - i                // optional: proves termination
+    invariant 0 <= i && i <= n  // may be given several times
+    decreases n - i             // optional: proves termination
   {
-    s = s + a[i];                  // in bounds: from the invariant and i < n
+    s = s + a[i];  // in bounds: from the invariant and i < n
     i = i + 1;
   }
   s
 }
 
-fn main() { let a = arr_new(4, 2); println(sum(a)); free(a); }
+fn main() {
+  let a = arr_new(4, 2);
+  println(sum(a));
+  free(a);
+}
 ```
 
 A loop is checked once, for an arbitrary iteration:
@@ -64,14 +70,19 @@ So **whatever you need after the loop must be in the invariant**:
 fn triangle(n: nat) -> (r: int) ensures 2 * r == n * (n + 1) {
   var k = 0;
   var acc = 0;
-  while k < n invariant 0 <= k && k <= n && 2 * acc == k * (k + 1) decreases n - k {
+  while k < n
+    invariant 0 <= k && k <= n && 2 * acc == k * (k + 1)
+    decreases n - k
+  {
     k = k + 1;
     acc = acc + k;
   }
-  acc            // k == n follows from the invariant and !(k < n)
+  acc  // k == n follows from the invariant and !(k < n)
 }
 
-fn main() { println(triangle(10)); }
+fn main() {
+  println(triangle(10));
+}
 ```
 
 Rules:

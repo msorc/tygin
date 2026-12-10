@@ -8,8 +8,11 @@ makes this race-free: no two tasks can touch the same array or record.
 fn worker(a: arr(int, n), out: sender[int]) {
   var s = 0;
   var i = 0;
-  while i < n invariant 0 <= i && i <= n decreases n - i { s = s + a[i]; i = i + 1; }
-  free(a);          // the task owns 'a'
+  while i < n invariant 0 <= i && i <= n decreases n - i {
+    s = s + a[i];
+    i = i + 1;
+  }
+  free(a);  // the task owns 'a'
   send(out, s);
   close(out);
 }
@@ -19,7 +22,7 @@ fn main() {
   spawn worker(arr_new(100, 1), clone(tx));
   spawn worker(arr_new(200, 2), clone(tx));
   close(tx);
-  println(recv(rx) + recv(rx));   // 500
+  println(recv(rx) + recv(rx));  // 500
   close(rx);
 }
 ```

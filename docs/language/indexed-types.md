@@ -22,8 +22,10 @@ so other types and clauses can mention it:
 
 ```tygin
 fn get(a: &arr(int, n), i: int) -> int
-  requires 0 <= i && i < n          // i is the value of the parameter
-{ a[i] }
+  requires 0 <= i && i < n  // i is the value of the parameter
+{
+  a[i]
+}
 ```
 
 Any other unbound name in a *parameter* type, like `n` above, becomes an
@@ -70,8 +72,10 @@ Conditions become facts on the paths they guard:
 When an index can't be inferred from the arguments, pass it explicitly:
 
 ```tygin
-fn three[k: int]() -> int(k) requires k == 3 = 3
-fn main() { println(three[k = 3]()); }
+fn three[k]() -> int(k) requires k == 3 = 3
+fn main() {
+  println(three[k = 3]());
+}
 ```
 
 Static parameters have sort `int`, `bool` or an enum such as

@@ -67,6 +67,10 @@ twice gives the same result as formatting once (`go test
 ./internal/format` checks both for every file in the repository, and
 checks that the formatted examples still verify).
 
+Everything in `examples/` and `apps/`, and every code block in `README.md`
+and `docs/`, is in this style. `tests/run.sh` fails if an example or app
+is not, so run `tygin fmt` on a file before committing it.
+
 The style:
 
 - Two spaces of indentation, one space around binary operators and after

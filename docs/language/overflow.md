@@ -27,7 +27,10 @@ fn mid(lo: nat, hi: int) -> int requires lo <= hi = lo + (hi - lo) / 2
 // A bound in the precondition makes the product safe.
 fn square(x: int) -> int requires -3037000499 <= x && x <= 3037000499 = x * x
 
-fn main() { println(mid(10, 20)); println(square(5)); }
+fn main() {
+  println(mid(10, 20));
+  println(square(5));
+}
 ```
 
 Code that is erased is not checked: asserts, lemma bodies and lemma

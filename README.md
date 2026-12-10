@@ -15,12 +15,18 @@ fn search(a: &arr(int, n), key: int, lo: nat, hi: int) -> (r: int)
   ensures -1 <= r && r < n
   decreases hi - lo
 {
-  if lo == hi { -1 } else {
+  if lo == hi {
+    -1
+  } else {
     let mid = lo + (hi - lo) / 2;
-    let v = a[mid];                 // proven in bounds; no runtime check
-    if v == key { mid }
-    else if v < key { search(a, key, mid + 1, hi) }
-    else { search(a, key, lo, mid) }
+    let v = a[mid];  // proven in bounds; no runtime check
+    if v == key {
+      mid
+    } else if v < key {
+      search(a, key, mid + 1, hi)
+    } else {
+      search(a, key, lo, mid)
+    }
   }
 }
 ```

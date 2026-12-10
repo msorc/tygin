@@ -10,12 +10,12 @@
 
 enum State { Created, Paid, Shipped }
 
-type order(s: State, p)                 // s ranges over Created, Paid, Shipped
-  requires p >= 0                       // invariant: proved at every construction
+type order(s: State, p)  // s ranges over Created, Paid, Shipped
+  requires p >= 0        // invariant: proved at every construction
 {
   id: int,
-  state: State(s),                      // runtime copy of the state index
-  price: int(p),                        // runtime copy of the price index
+  state: State(s),  // runtime copy of the state index
+  price: int(p),    // runtime copy of the price index
 }
 
 impl order {
@@ -51,12 +51,16 @@ impl order {
   // delivered once shipped, or cancelled while still unpaid.
   fn deliver(o: order(Shipped, p)) {
     let order { id } = o;
-    print("  order #"); print(id); println(" delivered");
+    print("  order #");
+    print(id);
+    println(" delivered");
   }
 
   fn cancel(o: order(Created, p)) {
     let order { id } = o;
-    print("  order #"); print(id); println(" cancelled");
+    print("  order #");
+    print(id);
+    println(" cancelled");
   }
 }
 
@@ -73,11 +77,12 @@ fn one_order(bal: nat) -> (b: nat)
   requires bal >= 30
   ensures b == bal - 30
 {
-  let o = new_order(1, 30);              // order(Created, 30)
-  let (o, b) = pay(o, bal);              // order(Paid, 30): the old o is gone
-  print("  order #1 is "); println(state_name(o));
-  let o = ship(o);                       // order(Shipped, 30)
-  deliver(o);                            // the order is used up here
+  let o = new_order(1, 30);  // order(Created, 30)
+  let (o, b) = pay(o, bal);  // order(Paid, 30): the old o is gone
+  print("  order #1 is ");
+  println(state_name(o));
+  let o = ship(o);  // order(Shipped, 30)
+  deliver(o);       // the order is used up here
   b
 }
 
@@ -90,19 +95,21 @@ fn process(prices: &arr(int, n), i: nat, bal: nat) -> (b: nat)
   ensures b <= bal
   decreases n - i
 {
-  if i == n { bal } else {
+  if i == n {
+    bal
+  } else {
     let p = prices[i];
     if p < 0 {
-      process(prices, i + 1, bal)        // bad data: skip it
+      process(prices, i + 1, bal)  // bad data: skip it
     } else {
       let o = new_order(100 + i, p);
-      if p <= bal {                      // the runtime check pay() demands
+      if p <= bal {  // the runtime check pay() demands
         let (o, b) = pay(o, bal);
         let o = ship(o);
         deliver(o);
         process(prices, i + 1, b)
       } else {
-        cancel(o);                       // both branches use o up
+        cancel(o);  // both branches use o up
         process(prices, i + 1, bal)
       }
     }
@@ -113,13 +120,15 @@ fn process(prices: &arr(int, n), i: nat, bal: nat) -> (b: nat)
 
 fn regret(bal: nat) -> (b: nat)
   requires bal >= 50
-  ensures b == bal                       // proved: refund gives it all back
+  ensures b == bal  // proved: refund gives it all back
 {
   let o = new_order(7, 50);
   let (o, b1) = pay(o, bal);
-  print("  can cancel while paid? "); println(can_cancel(o));
+  print("  can cancel while paid? ");
+  println(can_cancel(o));
   let (o, b2) = refund(o, b1);
-  print("  can cancel after refund? "); println(can_cancel(o));
+  print("  can cancel after refund? ");
+  println(can_cancel(o));
   cancel(o);
   b2
 }
@@ -127,16 +136,23 @@ fn regret(bal: nat) -> (b: nat)
 fn main() {
   println("single order:");
   let w1 = one_order(100);
-  print("  wallet 100 -> "); println(w1);
+  print("  wallet 100 -> ");
+  println(w1);
 
   println("batch:");
   let prices = arr_new(5, 0);
-  prices[0] = 40; prices[1] = 25; prices[2] = 60; prices[3] = 10; prices[4] = 15;
+  prices[0] = 40;
+  prices[1] = 25;
+  prices[2] = 60;
+  prices[3] = 10;
+  prices[4] = 15;
   let w2 = process(prices, 0, 100);
-  print("  wallet 100 -> "); println(w2);
+  print("  wallet 100 -> ");
+  println(w2);
   free(prices);
 
   println("refund:");
   let w3 = regret(80);
-  print("  wallet 80 -> "); println(w3);
+  print("  wallet 80 -> ");
+  println(w3);
 }

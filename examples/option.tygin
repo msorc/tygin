@@ -10,19 +10,24 @@ fn find(a: &arr(int, n), x: int) -> option[int] {
   var i = 0;
   var found = -1;
   while i < n invariant 0 <= i && i <= n && found < i decreases n - i {
-    if found < 0 && a[i] == x { found = i; }
+    if found < 0 && a[i] == x {
+      found = i;
+    }
     i = i + 1;
   }
   if found >= 0 { Some(found) } else { None }
 }
 
-fn unwrap_or[T: type](o: option[T], d: T) -> T = match o { Some(v) => v, None => d }
+fn unwrap_or[T: type](o: option[T], d: T) -> T =
+  match o { Some(v) => v, None => d }
 
-fn is_some[T: type](o: option[T]) -> bool = match o { Some(_) => true, None => false }
+fn is_some[T: type](o: option[T]) -> bool =
+  match o { Some(_) => true, None => false }
 
 // option is indexed by its variant, so 'requires o != None' is checked
 // at every call, and the match needs no None arm.
-fn unwrap[T: type](o: option[T]) -> T requires o != None = match o { Some(v) => v }
+fn unwrap[T: type](o: option[T]) -> T requires o != None =
+  match o { Some(v) => v }
 
 fn parse_digit(c: int) -> result[int, str] =
   if 0 <= c && c <= 9 { Ok(c) } else { Err("not a digit") }
@@ -30,39 +35,47 @@ fn parse_digit(c: int) -> result[int, str] =
 fn describe(r: result[int, str]) -> str = match r { Ok(_) => "ok", Err(e) => e }
 
 // Nested instances work too.
-fn flatten(o: option[option[int]]) -> option[int] = match o { Some(inner) => inner, None => None }
+fn flatten(o: option[option[int]]) -> option[int] =
+  match o { Some(inner) => inner, None => None }
 
 // A generic record: linear like every record, built only in its impl.
-type pair[A: type, B: type] { first: A, second: B }
+type pair[A: type, B: type] {
+  first: A,
+  second: B,
+}
 impl pair {
-  fn mk_pair[A: type, B: type](a: A, b: B) -> pair[A, B] = pair { first: a, second: b }
+  fn mk_pair[A: type, B: type](a: A, b: B) -> pair[A, B] =
+    pair { first: a, second: b }
   fn swap[A: type, B: type](p: pair[A, B]) -> pair[B, A] {
     let pair { first: a, second: b } = p;
     pair { first: b, second: a }
   }
-  fn drop_pair[A: type, B: type](p: pair[A, B]) -> A { let pair { first: a, second: _b } = p; a }
+  fn drop_pair[A: type, B: type](p: pair[A, B]) -> A {
+    let pair { first: a, second: _b } = p;
+    a
+  }
 }
 
 fn main() {
   let a = arr_new(4, 0);
   a[2] = 7;
-  println(unwrap_or(find(a, 7), -1));     // 2
-  println(unwrap_or(find(a, 9), -1));     // -1
-  println(is_some(find(a, 0)));           // true
+  println(unwrap_or(find(a, 7), -1));  // 2
+  println(unwrap_or(find(a, 9), -1));  // -1
+  println(is_some(find(a, 0)));        // true
   free(a);
 
   let c: option[Color] = None;
-  println(unwrap_or(c, Blue));            // Blue
-  println(unwrap(Some(Green)));           // Green
+  println(unwrap_or(c, Blue));   // Blue
+  println(unwrap(Some(Green)));  // Green
 
-  println(describe(parse_digit(4)));      // ok
-  println(describe(parse_digit(42)));     // not a digit
+  println(describe(parse_digit(4)));   // ok
+  println(describe(parse_digit(42)));  // not a digit
 
-  println(unwrap_or(flatten(Some(Some(5))), 0));   // 5
-  println(unwrap_or(flatten(Some(None)), 0));      // 0
+  println(unwrap_or(flatten(Some(Some(5))), 0));  // 5
+  println(unwrap_or(flatten(Some(None)), 0));     // 0
 
   let p = mk_pair(1, "one");
   let q = swap(p);
-  println(q.first);                       // one
-  println(drop_pair(q));                  // one
+  println(q.first);       // one
+  println(drop_pair(q));  // one
 }

@@ -8,10 +8,10 @@ C has no bounds checks.
 
 ```tygin
 fn main() {
-  let a = arr_new(10, 0);     // arr(int, 10)
-  a[3] = 7;                   // proved: 0 <= 3 < 10
+  let a = arr_new(10, 0);  // arr(int, 10)
+  a[3] = 7;                // proved: 0 <= 3 < 10
   println(a[3] + len(a));
-  free(a);                    // leaving this out is an error: "array 'a' is never freed"
+  free(a);  // leaving this out is an error: "array 'a' is never freed"
 }
 ```
 
@@ -32,7 +32,10 @@ array but does not consume it, and the caller keeps ownership.
 
 ```tygin
 fn fill(a: &arr(int, n), i: nat, v: int) requires i <= n decreases n - i {
-  if i < n { a[i] = v; fill(a, i + 1, v) }
+  if i < n {
+    a[i] = v;
+    fill(a, i + 1, v)
+  }
 }
 ```
 
@@ -52,9 +55,9 @@ Rules:
 ```tygin
 fn grow(a: arr(int, n), extra: nat) -> arr(int, n + extra) {
   let b = arr_new(n + extra, 0);
-  copy(a, b, 0);             // borrows both
+  copy(a, b, 0);  // borrows both
   free(a);
-  b                          // ownership moves to the caller
+  b  // ownership moves to the caller
 }
 ```
 

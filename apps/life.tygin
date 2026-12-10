@@ -24,9 +24,10 @@ fn alive(g: &arr(bool, n), w: nat, h: nat, x: int, y: int) -> int
 fn neighbours(g: &arr(bool, n), w: nat, h: nat, x: nat, y: nat) -> int
   requires n == w * h && x < w && y < h
 {
-    alive(g, w, h, x - 1, y - 1) + alive(g, w, h, x, y - 1) + alive(g, w, h, x + 1, y - 1)
-  + alive(g, w, h, x - 1, y)                                + alive(g, w, h, x + 1, y)
-  + alive(g, w, h, x - 1, y + 1) + alive(g, w, h, x, y + 1) + alive(g, w, h, x + 1, y + 1)
+  alive(g, w, h, x - 1, y - 1) + alive(g, w, h, x, y - 1)
+    + alive(g, w, h, x + 1, y - 1) + alive(g, w, h, x - 1, y)
+    + alive(g, w, h, x + 1, y) + alive(g, w, h, x - 1, y + 1)
+    + alive(g, w, h, x, y + 1) + alive(g, w, h, x + 1, y + 1)
 }
 
 fn step_row(g: &arr(bool, n), ng: &arr(bool, n), w: nat, h: nat, x: nat, y: nat)
@@ -45,7 +46,10 @@ fn step(g: &arr(bool, n), ng: &arr(bool, n), w: nat, h: nat, y: nat)
   requires n == w * h && y <= h
   decreases h - y
 {
-  if y < h { step_row(g, ng, w, h, 0, y); step(g, ng, w, h, y + 1) }
+  if y < h {
+    step_row(g, ng, w, h, 0, y);
+    step(g, ng, w, h, y + 1)
+  }
 }
 
 fn show_row(g: &arr(bool, n), w: nat, h: nat, x: nat, y: nat)
@@ -55,14 +59,19 @@ fn show_row(g: &arr(bool, n), w: nat, h: nat, x: nat, y: nat)
   if x < w {
     if g[idx(w, h, x, y)] { print("█") } else { print("·") }
     show_row(g, w, h, x + 1, y)
-  } else { println() }
+  } else {
+    println()
+  }
 }
 
 fn show(g: &arr(bool, n), w: nat, h: nat, y: nat)
   requires n == w * h && y <= h
   decreases h - y
 {
-  if y < h { show_row(g, w, h, 0, y); show(g, w, h, y + 1) }
+  if y < h {
+    show_row(g, w, h, 0, y);
+    show(g, w, h, y + 1)
+  }
 }
 
 // Takes ownership of the grid; hands each new generation to itself.
@@ -70,7 +79,8 @@ fn life(g: arr(bool, n), w: nat, h: nat, gen: nat, left: nat)
   requires n == w * h
   decreases left
 {
-  print("generation "); println(gen);
+  print("generation ");
+  println(gen);
   show(g, w, h, 0);
   if left == 0 {
     free(g)

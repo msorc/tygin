@@ -34,15 +34,23 @@ checker works this out from the code, including through other calls:
   function's loop invariants and asserts.
 
 ```tygin
-fn fill(a: &arr(int, n), v: int) ensures forall k :: 0 <= k && k < n ==> a[k] == v {
+fn fill(a: &arr(int, n), v: int)
+  ensures forall k :: 0 <= k && k < n ==> a[k] == v
+{
   var i = 0;
-  while i < n invariant 0 <= i && i <= n && (forall k :: 0 <= k && k < i ==> a[k] == v) decreases n - i {
+  while i < n
+    invariant 0 <= i && i <= n && (forall k :: 0 <= k && k < i ==> a[k] == v)
+    decreases n - i
+  {
     a[i] = v;
     i = i + 1;
   }
 }
 
-fn bump_first(a: &arr(int, n)) requires n > 0 ensures a[0] == old(a)[0] + 1 && forall k :: 1 <= k && k < n ==> a[k] == old(a)[k] {
+fn bump_first(a: &arr(int, n))
+  requires n > 0
+  ensures a[0] == old(a)[0] + 1 && (forall k :: 1 <= k && k < n ==> a[k] == old(a)[k])
+{
   a[0] = a[0] + 1;
 }
 
@@ -95,18 +103,31 @@ axiom fib1() ensures fib(1) == 1
 axiom fibn(n: int) requires n >= 2 ensures fib(n) == fib(n - 1) + fib(n - 2)
 
 fn fib_iter(n: nat) -> (r: int) ensures r == fib(n) {
-  fib0(); fib1();
-  if n == 0 { 0 } else {
-    var a = 0; var b = 1; var i = 1;
-    while i < n invariant 1 <= i && i <= n && a == fib(i - 1) && b == fib(i) decreases n - i {
+  fib0();
+  fib1();
+  if n == 0 {
+    0
+  } else {
+    var a = 0;
+    var b = 1;
+    var i = 1;
+    while i < n
+      invariant 1 <= i && i <= n && a == fib(i - 1) && b == fib(i)
+      decreases n - i
+    {
       fibn(i + 1);
-      let t = a + b; a = b; b = t; i = i + 1;
+      let t = a + b;
+      a = b;
+      b = t;
+      i = i + 1;
     }
     b
   }
 }
 
-fn main() { println(fib_iter(10)); }
+fn main() {
+  println(fib_iter(10));
+}
 ```
 
 Axioms are trusted, so keep them few and obviously true.

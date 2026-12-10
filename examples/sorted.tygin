@@ -9,7 +9,7 @@ spec fn sorted(a: arr(int), n: int) -> bool =
 // exact: either an index holding x, or -1 when x is absent.
 fn find(a: &arr(int, n), x: int) -> (r: int)
   requires sorted(a, n)
-  ensures (r == -1 && forall k :: 0 <= k && k < n ==> a[k] != x) || (0 <= r && r < n && a[r] == x)
+  ensures (r == -1 && (forall k :: 0 <= k && k < n ==> a[k] != x)) || (0 <= r && r < n && a[r] == x)
 {
   var lo = 0;
   var hi = n;
@@ -20,7 +20,11 @@ fn find(a: &arr(int, n), x: int) -> (r: int)
     decreases hi - lo
   {
     let mid = lo + (hi - lo) / 2;
-    if a[mid] < x { lo = mid + 1; } else { hi = mid; }
+    if a[mid] < x {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
   }
   // Now a[k] < x before lo and a[k] >= x from lo on.
   if lo < n && a[lo] == x { lo } else { -1 }
@@ -34,10 +38,13 @@ fn sort(a: &arr(int, n)) ensures sorted(a, n) {
     var j = i;
     while j > 0 && a[j - 1] > a[j]
       invariant 0 <= j && j <= i && i < n
+
       // a[0..i] is sorted except for position j ...
       invariant forall p, q :: 0 <= p && p <= q && q <= i && p != j && q != j ==> a[p] <= a[q]
+
       // ... whose element is below everything after it ...
       invariant forall q :: j < q && q <= i ==> a[j] < a[q]
+
       // ... and everything before j is below everything after it.
       invariant forall p, q :: 0 <= p && p < j && j < q && q <= i ==> a[p] <= a[q]
       decreases j
@@ -52,16 +59,23 @@ fn sort(a: &arr(int, n)) ensures sorted(a, n) {
 }
 
 // Filling writes every element, and the ensures says with what.
-fn fill_squares(a: &arr(int, n)) ensures forall k :: 0 <= k && k < n ==> a[k] == k * k {
+fn fill_squares(a: &arr(int, n))
+  ensures forall k :: 0 <= k && k < n ==> a[k] == k * k
+{
   var i = 0;
-  while i < n invariant 0 <= i && i <= n && (forall k :: 0 <= k && k < i ==> a[k] == k * k) decreases n - i {
+  while i < n
+    invariant 0 <= i && i <= n && (forall k :: 0 <= k && k < i ==> a[k] == k * k)
+    decreases n - i
+  {
     a[i] = i * i;
     i = i + 1;
   }
 }
 
 // old(a) is the contents on entry: reverse in place, proved exactly.
-fn reverse(a: &arr(int, n)) ensures forall k :: 0 <= k && k < n ==> a[k] == old(a)[n - 1 - k] {
+fn reverse(a: &arr(int, n))
+  ensures forall k :: 0 <= k && k < n ==> a[k] == old(a)[n - 1 - k]
+{
   var i = 0;
   while i < n / 2
     invariant 0 <= i && i <= n / 2
@@ -80,23 +94,31 @@ fn reverse(a: &arr(int, n)) ensures forall k :: 0 <= k && k < n ==> a[k] == old(
 fn total(a: &arr(int, n)) -> int {
   var s = 0;
   var i = 0;
-  while i < n invariant 0 <= i && i <= n decreases n - i { s = s + a[i]; i = i + 1; }
+  while i < n invariant 0 <= i && i <= n decreases n - i {
+    s = s + a[i];
+    i = i + 1;
+  }
   s
 }
 
 fn main() {
   let a = arr_new(6, 0);
-  a[0] = 42; a[1] = 7; a[2] = 19; a[3] = 3; a[4] = 25; a[5] = 7;
+  a[0] = 42;
+  a[1] = 7;
+  a[2] = 19;
+  a[3] = 3;
+  a[4] = 25;
+  a[5] = 7;
   sort(a);
-  println(total(a));          // 103: the sum is unchanged by sorting
-  println(find(a, 19));       // allowed: sort ensured sorted(a, 6)
-  println(find(a, 8));        // -1
+  println(total(a));     // 103: the sum is unchanged by sorting
+  println(find(a, 19));  // allowed: sort ensured sorted(a, 6)
+  println(find(a, 8));   // -1
   free(a);
 
   let b = arr_new(5, 0);
   fill_squares(b);
-  assert b[3] == 9;           // known from fill_squares' ensures
-  println(find(b, 16));       // squares of 0..4 are sorted
+  assert b[3] == 9;      // known from fill_squares' ensures
+  println(find(b, 16));  // squares of 0..4 are sorted
   reverse(b);
   assert b[0] == 16 && b[4] == 0;
   println(b[0]);
