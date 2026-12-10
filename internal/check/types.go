@@ -175,7 +175,7 @@ func shape(t Ty) string {
 	case TyEnum:
 		return t.Name
 	case TyChan:
-		return t.String()
+		return t.shape()
 	case TyTup:
 		parts := make([]string, len(t.Elems))
 		for i, x := range t.Elems {
@@ -236,6 +236,11 @@ func substTy(t Ty, m map[string]static.Term) Ty {
 		return TyRec{t.Name, substAll(t.Idx, m)}
 	case TyEnum:
 		return TyEnum{t.Name, substAll(t.Idx, m), t.Lin}
+	case TyChan:
+		if t.Count != nil {
+			t.Count = static.Subst(t.Count, m)
+		}
+		return t
 	case TyTup:
 		es := make([]Ty, len(t.Elems))
 		for i, x := range t.Elems {

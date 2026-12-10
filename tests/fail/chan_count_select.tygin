@@ -1,0 +1,10 @@
+// expect: a 'send' arm on 'tx', which may have no message left to send
+fn main() {
+  let (tx, rx) = channel[T = int, n = 0](1);
+  select {
+    send(tx, 1) => {}
+    after(0) => {}
+  }
+  close(tx);
+  close(rx);
+}

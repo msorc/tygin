@@ -88,8 +88,8 @@ var completionKeywords = []string{
 
 var completionBuiltins = map[string]string{
 	"arr_new": "arr_new(n, v)", "free": "free(a)", "len": "len(a)", "print": "print(x)",
-	"println": "println(x)", "read_int": "read_int()", "read_byte": "read_byte()", "channel": "channel[T](capacity)",
-	"send": "send(ch, v)", "recv": "recv(ch)", "clone": "clone(ch)", "close": "close(ch)",
+	"println": "println(x)", "read_int": "read_int()", "read_byte": "read_byte()", "channel": "channel[T, n?](capacity)",
+	"send": "send(ch, v)", "recv": "recv(ch)", "clone": "clone[n?](ch)", "close": "close(ch)",
 }
 
 type completionItem struct {

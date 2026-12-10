@@ -156,16 +156,126 @@ like this:
   (a `recv` waiting when the last sender closes is woken to do so). It
   has no value to return, and waiting forever would only turn into a
   deadlock later. Receive with a `closed(rx)` arm when the number of
-  messages is not known.
+  messages is not known, and use a [counted channel](#counted-channels)
+  when it is: then this case is ruled out at compile time.
 - In a `select`, a `send(tx, v)` arm whose receiver is closed and a
   `recv(rx)` arm whose senders are all closed (with an empty channel)
   are simply **never ready**. Add the matching `closed` arm, or an
   `after` arm, to notice.
 
-The end of a channel is checked by the runtime rather than proved:
-whether an endpoint is still open somewhere depends on what other tasks
-do. Linearity is unchanged: every endpoint is still closed exactly once,
-and `closed(...)` borrows it like the other arms.
+For these (uncounted) channels the end is checked by the runtime rather
+than proved: whether an endpoint is still open somewhere depends on what
+other tasks do. Linearity is unchanged: every endpoint is still closed
+exactly once, and `closed(...)` borrows it like the other arms.
+
+## Counted channels
+
+When the number of messages is known, say so, and the checker proves
+the protocol the way it proves array bounds: a counted channel promises
+exactly `n` messages, and its endpoints carry how many are left.
+
+| Built-in | Type | Meaning |
+|---|---|---|
+| `channel[T = int, n = k](cap)` | `(sender[int](k), receiver[int](k))` | A channel for exactly `k >= 0` messages (proved) |
+| `send(tx, v)` on `sender[int](k)` | `tx` becomes `sender[int](k - 1)` | Proves `k > 0`: the sender still owes a message |
+| `recv(rx)` on `receiver[int](k)` | `rx` becomes `receiver[int](k - 1)` | Proves `k > 0`: a message is still promised |
+| `clone[n = j](tx)` on `sender[int](k)` | gives `sender[int](j)`, `tx` becomes `sender[int](k - j)` | Splits what `tx` owes; proves `0 <= j <= k` |
+| `close(tx)` on `sender[int](k)` | | Proves `k == 0`: everything owed was sent |
+| `close(rx)` on `receiver[int](k)` | | Any `k`: a receiver may stop early |
+
+`len(tx)` is the count of an endpoint in static code: invariants,
+`assert`, `requires` and `ensures`. Each operation gives the endpoint
+its new count in place (like an array after `a[i] = v`), so a `let` is
+enough, and a loop forgets the count unless its invariant states it:
+
+```tygin
+fn squares(k: nat, out: sender[int](k)) {
+  var i = 0;
+  while i < k invariant 0 <= i && i <= k && len(out) == k - i decreases k - i {
+    send(out, i * i);
+    i = i + 1;
+  }
+  close(out);  // len(out) == 0, so this is allowed
+}
+
+fn main() {
+  let (tx, rx) = channel[T = int, n = 2 * 3](2);
+  spawn squares(3, clone[n = 3](tx));  // owes 3 of the 6
+  spawn squares(3, tx);                // owes the other 3
+  var s = 0;
+  var got = 0;
+  while got < 6
+    invariant 0 <= got && got <= 6 && len(rx) == 6 - got
+    decreases 6 - got
+  {
+    s = s + recv(rx);  // proved: never "no senders left"
+    got = got + 1;
+  }
+  close(rx);
+  println(s);  // 2 * (0 + 1 + 4)
+}
+```
+
+- A parameter `out: sender[int](k)` binds `k` like `a: arr(int, n)`, or
+  uses a name already bound (`k: nat, out: sender[int](k)`). A function
+  can hand an endpoint back with its new count:
+  `fn put(tx: sender[int](k)) -> sender[int](k - 1) requires k > 0`.
+- Counted endpoints are passed by value. They cannot be borrowed
+  (`&sender[int](k)` is an error), since every send or recv changes the
+  count the caller holds.
+- `sender[int]` without a count is uncounted, not "some count": the two
+  kinds never mix, because an uncounted sender may close with messages
+  still owed. A counted endpoint cannot stand for a type parameter `T`
+  either (the count would be lost), but generic functions can take
+  `sender[T](k)`.
+- In a `select`, a `recv` arm on a counted receiver needs no proof: the
+  arm runs only when a message came, so there the count was `> 0`, and
+  it drops by one. A `send` arm on a counted sender proves the count is
+  `> 0` before waiting (the message goes out if the arm runs), and
+  decrements it in that arm. A `closed(rx)` arm on a counted receiver
+  learns `len(rx) == 0`.
+
+```tygin
+fn merge(n: nat, m: nat, a: receiver[int](n), b: receiver[int](m)) -> int {
+  var s = 0;
+  var left = n + m;
+  while left > 0 invariant left == len(a) + len(b) decreases left {
+    select {
+      x = recv(a) => {
+        s = s + x;
+      }
+      y = recv(b) => {
+        s = s + y;
+      }
+    }
+    left = left - 1;
+  }
+  close(a);
+  close(b);
+  s
+}
+```
+
+**What is proved.** Counts start at `n` and never go below 0, a sender
+endpoint closes only at 0, and endpoints are linear, so at any moment
+`n` = (messages sent) + (sum of the counts of the open senders), and
+the receiver's count is `n` minus the messages it took. When a `recv`
+runs, its count is `> 0`, so fewer than `n` messages were taken. If no
+sender were open, all `n` would have been sent, and since nothing is
+dropped while the receiver is open, a message would be waiting. So a
+`recv` on a counted channel never finds it empty with no sender left:
+the runtime's exit-3 case cannot happen (the runtime itself is the
+same for both kinds; the count is erased).
+
+**What is not proved.** That the open senders ever get to send:
+a task can wait on another channel forever, loop forever, or stop the
+program. Deadlock freedom is still not proved; a counted program that
+deadlocks is still reported by the runtime ([Deadlocks](#deadlocks)).
+Messages a receiver never takes (it closed early) are dropped as usual.
+
+[examples/counted.tygin](../../examples/counted.tygin) has a fan-in of
+N workers that each send exactly k results, a pipeline stage, and the
+merge above.
 
 ## Sending arrays
 
@@ -295,7 +405,8 @@ If every live task is waiting on a channel, none can ever proceed. The
 runtime then prints `tygin: deadlock: every task is waiting on a channel`
 and exits with status 3. This and a `recv` with no senders left
 ([Closing](#closing)) are the runtime checks Tygin programs have:
-freedom from deadlock is not proved statically.
+freedom from deadlock is not proved statically. (The second one cannot
+happen on a [counted channel](#counted-channels).)
 
 A task that sleeps, waits for input or output, or waits in a `select`
 with an `after` arm can still wake up by itself, so it does not count as
@@ -401,7 +512,9 @@ task blocked on stdin while another ticks, hundreds of tasks blocked in
 plain sends and `closed` arms when the other side closes, fair choice
 between always-ready arms (each must win at least 30% of 10000
 selects), a printer filling a pipe nobody reads for a second while a
-ticker on the same single worker finishes first, and a `recv` and a
+ticker on the same single worker finishes first, counted channels (a
+300-worker fan-in, a 100-stage pipeline, a `select` merge, and counted
+senders that keep sending after their receiver stopped), and a `recv` and a
 `select` that can never complete (exit status 3). Each program is built
 plain, with ThreadSanitizer, with AddressSanitizer and UBSan, and with
 the `poll(2)` fallback (`-DTLRT_POLL_FALLBACK`), and run with 1, 2 and

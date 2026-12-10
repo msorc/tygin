@@ -1,0 +1,9 @@
+// expect: len(tx) is the number of messages a counted endpoint has left, which is known only statically
+fn main() {
+  let (tx, rx) = channel[T = int, n = 1](1);
+  println(len(tx));
+  send(tx, 1);
+  close(tx);
+  println(recv(rx));
+  close(rx);
+}

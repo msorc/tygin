@@ -1,0 +1,102 @@
+// Counted channels: the checker proves that every 'recv' finds a
+// message, so none of these programs can stop with "recv on a channel
+// with no senders left". channel[T = int, n = k](cap) promises exactly
+// k messages: each send and recv proves the count allows it, and a
+// sender may only close once it has sent everything it owes.
+
+// Sends the squares of from .. from + k - 1: exactly k messages.
+fn squares(from: int, k: nat, out: sender[int](k)) {
+  var i = 0;
+  while i < k invariant 0 <= i && i <= k && len(out) == k - i decreases k - i {
+    send(out, (from + i) * (from + i));
+    i = i + 1;
+  }
+  close(out);  // len(out) == 0 here, so it may close
+}
+
+// Fan-in: 'workers' tasks send k results each, and the receiver takes
+// exactly workers * k with plain recv: no 'closed' arm is needed.
+fn fan_in(workers: nat, k: nat) -> int {
+  let (tx, rx) = channel[T = int, n = workers * k](4);
+  var w = 0;
+  while w < workers
+    invariant 0 <= w && w <= workers && len(tx) == (workers - w) * k
+    decreases workers - w
+  {
+    spawn squares(10 * w, k, clone[n = k](tx));  // the clone owes k, tx the rest
+    w = w + 1;
+  }
+  close(tx);  // every message is owed by a worker now
+  var total = 0;
+  var got = 0;
+  while got < workers * k
+    invariant 0 <= got && got <= workers * k && len(rx) == workers * k - got
+    decreases workers * k - got
+  {
+    total = total + recv(rx);  // proved: a message is buffered or a sender still owes one
+    got = got + 1;
+  }
+  close(rx);
+  total
+}
+
+// A pipeline stage between two counted channels: it receives exactly k
+// messages and sends exactly k.
+fn double(k: nat, inp: receiver[int](k), out: sender[int](k)) {
+  var i = 0;
+  while i < k
+    invariant 0 <= i && i <= k && len(inp) == k - i && len(out) == k - i
+    decreases k - i
+  {
+    send(out, 2 * recv(inp));
+    i = i + 1;
+  }
+  close(inp);
+  close(out);
+}
+
+fn pipeline(k: nat) -> int {
+  let (atx, arx) = channel[T = int, n = k](2);
+  let (btx, brx) = channel[T = int, n = k](2);
+  spawn squares(1, k, atx);
+  spawn double(k, arx, btx);
+  var s = 0;
+  var i = 0;
+  while i < k invariant 0 <= i && i <= k && len(brx) == k - i decreases k - i {
+    s = s + recv(brx);
+    i = i + 1;
+  }
+  close(brx);
+  s
+}
+
+// Merging two counted receivers with 'select': a 'recv' arm runs only
+// when a message came, so in that arm the count was > 0 and drops by one.
+fn merge(n: nat, m: nat, a: receiver[int](n), b: receiver[int](m)) -> int {
+  var s = 0;
+  var left = n + m;
+  while left > 0 invariant left == len(a) + len(b) decreases left {
+    select {
+      x = recv(a) => {
+        s = s + x;
+      }
+      y = recv(b) => {
+        s = s + 100 * y;
+      }
+    }
+    left = left - 1;
+  }
+  close(a);
+  close(b);
+  s
+}
+
+fn main() {
+  println(fan_in(4, 3));  // squares of 0..2, 10..12, 20..22, 30..32
+  println(pipeline(5));   // 2 * (1 + 4 + 9 + 16 + 25)
+  let (atx, arx) = channel[T = int, n = 3](1);
+  let (btx, brx) = channel[T = int, n = 2](1);
+  spawn squares(1, 3, atx);
+  spawn squares(1, 2, btx);
+  println(merge(3, 2, arx, brx));  // 1 + 4 + 9 + 100 * (1 + 4)
+}

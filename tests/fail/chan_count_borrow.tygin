@@ -1,0 +1,12 @@
+// expect: a counted endpoint cannot be borrowed
+fn put(out: &sender[int](k)) {
+  send(out, 1);
+}
+
+fn main() {
+  let (tx, rx) = channel[T = int, n = 1](1);
+  put(tx);
+  close(tx);
+  println(recv(rx));
+  close(rx);
+}

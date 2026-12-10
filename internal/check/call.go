@@ -30,6 +30,9 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 		return fs.chanBuiltin(e)
 	case "len":
 		fs.arity(e, 1)
+		if t, ok := fs.chanLen(e.Args[0]); ok {
+			return t
+		}
 		a := fs.borrow(e.Args[0])
 		return TyInt{a.Len}
 	case "arr_new":
@@ -280,6 +283,14 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 			}
 			for k := range want.Idx {
 				unify(want.Idx[k], g.Idx[k], pos, p.Name)
+			}
+		case TyChan:
+			g, ok := got.(TyChan)
+			if !ok || !sameChan(want, g) {
+				errf(pos, "argument '%s' of '%s' should be %s, found %s", p.Name, e.Name, shape(want), shape(got))
+			}
+			if want.Count != nil {
+				unify(want.Count, g.Count, pos, p.Name)
 			}
 		case TyData:
 			g, ok := got.(TyData)

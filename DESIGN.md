@@ -235,7 +235,16 @@ and assignments pass down (`fs.want`).
    only when nothing else is ready), and a poller for any fd in either
    direction, used by `read_int`/`read_byte` and by `print`, whose
    buffered output is written by a task that parks while the pipe is
-   full. Next: owned strings for line and file I/O, kqueue.
+   full. Also done: counted channels. `channel[T = int, n = k](cap)`
+   gives `sender[int](k)`/`receiver[int](k)`; `send`/`recv` prove the
+   count is positive and rebind the endpoint to `k - 1` in place (loops
+   havoc it, so invariants state `len(tx)`), `clone[n = j](tx)` splits
+   it, and a sender closes only at 0. With linearity, the counts of the
+   open senders plus the messages sent stay `n`, so a `recv` on a
+   counted receiver never meets the runtime's "no senders left" case.
+   A `select` `recv` arm assumes the count was positive, since a message
+   came. Deadlock freedom is still not claimed. Next: owned strings for
+   line and file I/O, kqueue.
 5. **Faster checking**: done. There is a pool of persistent Z3 processes
    with push/pop, parallel per-function checking, and a disk cache of
    canonicalized obligations, so re-checking only sends what changed.

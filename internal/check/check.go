@@ -422,6 +422,11 @@ func (fs *fstate) look(name string) (sym, bool) {
 			return sym{term: t.Idx}, true
 		case TyEnum:
 			return fs.c.enumSym(t), true
+		case TyChan:
+			if t.Count != nil {
+				return sym{chanLeft: t.Count}, true
+			}
+			return sym{other: tyString(b.ty)}, true
 		case TyErr:
 			// Its 'let' failed. (An int: where a bool is wanted, the error
 			// that follows is dropped as a consequence.)
@@ -718,8 +723,12 @@ func matchTy(want, got Ty, pos diag.Pos, solve func(want, have static.Term)) {
 			solve(w.Data, g.Data)
 		}
 	case TyChan:
-		if g, ok := got.(TyChan); !ok || g != w {
+		g, ok := got.(TyChan)
+		if !ok || !sameChan(g, w) {
 			bad()
+		}
+		if w.Count != nil {
+			solve(w.Count, g.Count)
 		}
 	case TyRec:
 		g, ok := got.(TyRec)

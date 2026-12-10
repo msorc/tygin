@@ -1,0 +1,14 @@
+// expect: 'out' may still owe messages when it is closed
+fn worker(k: nat, out: sender[int](k)) {
+  if k > 0 {
+    send(out, 1);
+  }
+  close(out);  // k - 1 messages may still be owed
+}
+
+fn main() {
+  let (tx, rx) = channel[T = int, n = 2](2);
+  spawn worker(2, tx);
+  println(recv(rx) + recv(rx));
+  close(rx);
+}

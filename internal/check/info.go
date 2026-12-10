@@ -183,6 +183,10 @@ func indexTerms(t Ty) []static.Term {
 		return t.Idx
 	case TyEnum:
 		return t.Idx
+	case TyChan:
+		if t.Count != nil {
+			return []static.Term{t.Count}
+		}
 	case TyTup:
 		var out []static.Term
 		for _, e := range t.Elems {

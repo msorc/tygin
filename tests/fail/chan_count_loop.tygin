@@ -1,0 +1,16 @@
+// expect: a loop forgets len(out) unless its invariant states it
+fn worker(k: nat, out: sender[int](k)) {
+  var i = 0;
+  while i < k invariant 0 <= i && i <= k decreases k - i {  // says nothing about len(out)
+    send(out, i);
+    i = i + 1;
+  }
+  close(out);
+}
+
+fn main() {
+  let (tx, rx) = channel[T = int, n = 1](1);
+  spawn worker(1, tx);
+  println(recv(rx));
+  close(rx);
+}

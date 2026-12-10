@@ -80,6 +80,7 @@ go test ./...
 | Green threads | `spawn worker(chunk, clone(tx));` with linear `sender[T]`/`receiver[T]` channels; arrays move into tasks, so no data races; M:N work-stealing runtime |
 | `select` | `select { x = recv(rx) => x, send(tx, v) => 0, after(100) => -1 }`: a fair choice among the operations that are ready; arms join like `match` arms |
 | Closing | `select { x = recv(rx) => x, closed(rx) => 0 }`: `closed(rx)` is ready once every sender is closed and nothing is left, `closed(tx)` once the receiver is gone; a plain `send` with no receiver drops its message |
+| Counted channels | `channel[T = int, n = w * k](4)` gives `sender[int](w * k)` and `receiver[int](w * k)`: each `send`/`recv` proves a message is left, `clone[n = k](tx)` splits the count, and a sender closes only at 0, so a plain `recv` provably never finds the channel empty with no sender left |
 | Arrays over channels | `channel[T = arr(int)](4)`: `send(tx, a)` moves `a`, `recv(rx)` gives an owned array of some length; workers return results in arrays |
 | Generic types | `enum option[T: type] { None, Some(value: T) }`, `type pair[A: type, B: type] { ... }`; `None` typed from context |
 | Indices through `T` | a result that is one of the inputs keeps its index: `id(5)` is an `int(5)`, `unwrap_or(Some(3), 0)` is an `int(3)` (inferred from the body, then proved per instance) |

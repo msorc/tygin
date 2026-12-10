@@ -1,0 +1,15 @@
+// expect: 'clone' may split off more messages than 'tx' has left
+fn two(out: sender[int](2)) {
+  send(out, 1);
+  send(out, 2);
+  close(out);
+}
+
+fn main() {
+  let (tx, rx) = channel[T = int, n = 3](4);
+  spawn two(clone[n = 2](tx));
+  spawn two(clone[n = 2](tx));  // only 1 is left
+  close(tx);
+  println(recv(rx) + recv(rx) + recv(rx));
+  close(rx);
+}

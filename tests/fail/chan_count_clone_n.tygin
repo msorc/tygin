@@ -1,0 +1,8 @@
+// expect: say how many of the messages 'tx' owes the clone takes over
+fn main() {
+  let (tx, rx) = channel[T = int, n = 1](1);
+  let c = clone(tx);
+  close(c);
+  close(tx);
+  close(rx);
+}

@@ -138,8 +138,10 @@ func (fs *fstate) mutables() []*binding {
 			continue // shadowed
 		}
 		seen[s.name] = true
-		if a, isArr := s.b.ty.(TyArr); s.b.mutable || (isArr && a.Data != nil) {
-			out = append(out, s.b) // arrays: their contents change by writes
+		a, isArr := s.b.ty.(TyArr)
+		ch, isChan := s.b.ty.(TyChan)
+		if s.b.mutable || (isArr && a.Data != nil) || (isChan && ch.Count != nil) {
+			out = append(out, s.b) // arrays: their contents change by writes; counted endpoints: their counts
 		}
 	}
 	return out
@@ -162,6 +164,9 @@ func (c *checker) assignedIn(e syntax.Expr, out map[string]bool) {
 				}
 			}
 		case *syntax.CallE:
+			if n := chanOpTarget(x); n != "" {
+				out[n] = true // a counted endpoint gets a new count
+			}
 			w := c.writeSets[baseName(x.Name)]
 			for j, a := range x.Args {
 				if v, ok := a.(*syntax.VarE); ok && j < len(w) && w[j] {
@@ -283,6 +288,15 @@ func (fs *fstate) havoc(b *binding, reassigned bool) {
 			a.Data = fs.fresh(b.name, a.Data.Sort())
 		}
 		b.ty = a
+		return
+	}
+	if ch, ok := b.ty.(TyChan); ok {
+		if ch.Count != nil {
+			n := fs.fresh("len("+b.name+")", static.SInt)
+			fs.assume(static.Bin(">=", n, static.Int(0)))
+			ch.Count = n
+			b.ty = ch
+		}
 		return
 	}
 	el, _ := elemOfRT(rtOf(b.ty))

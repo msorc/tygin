@@ -1,0 +1,11 @@
+// expect: argument 'out' of 'any' should be sender[int], found sender[int](_)
+fn any(out: sender[int]) {
+  close(out);  // an uncounted sender may close at any time
+}
+
+fn main() {
+  let (tx, rx) = channel[T = int, n = 1](1);
+  spawn any(tx);
+  println(recv(rx));
+  close(rx);
+}

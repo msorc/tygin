@@ -746,7 +746,10 @@ func joinTy(c static.Term, x, y Ty) Ty {
 	}
 	switch a := x.(type) {
 	case TyChan:
-		if b, ok := y.(TyChan); ok && a == b {
+		if b, ok := y.(TyChan); ok && sameChan(a, b) {
+			if a.Count != nil {
+				a.Count = static.Ite(c, a.Count, b.Count)
+			}
 			return a
 		}
 	case TyInt:
@@ -1006,6 +1009,13 @@ func (fs *fstate) named(name string, t Ty, mark int) Ty {
 			nv := fs.fresh(name, static.SBool)
 			fs.assume(static.Eq(nv, tt.Idx))
 			t = TyBool{nv}
+		}
+	case TyChan:
+		if _, isVar := tt.Count.(*static.Var); tt.Count != nil && !isVar {
+			nv := fs.fresh("len("+name+")", static.SInt)
+			fs.assume(static.Eq(nv, tt.Count))
+			tt.Count = nv
+			t = tt
 		}
 	case TyEnum:
 		if def := fs.c.enums.at(tt.Name); def.Tagged {

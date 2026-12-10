@@ -316,7 +316,7 @@ whole programs.
   as for ints. The multiset library is Tygin code in `apps/lib/mset.tygin`
   (`mset` uninterpreted, two defining axioms, quantifier-free lemma
   ensures so wrong programs get counterexamples, not timeouts).
-- Concurrency (`chan.go`, `cgen/runtime.go`): `TyChan{Elem, Arr, Send}` is linear
+- Concurrency (`chan.go`, `cgen/runtime.go`): `TyChan{Elem, Arr, Send, Count}` is linear
   (must be `close`d; `leakErr` says so). `spawn f(x)` (`SpawnS`) checks the
   call normally with `fs.spawning` set, and `checkSpawned` rejects borrowed
   params and non-unit results. Messages are scalar `Elem`s, or arrays of
@@ -365,6 +365,31 @@ whole programs.
   `println(x)` is one call (`tl_println_int`, ...) so task lines don't
   mix. `tests/stdin/X.tygin` runs with `X.in` on stdin and must print
   `X.out`; `tests/stress/X.code` gives a stress program's exit status.
+- Counted channels (`chan.go`): `TyChan.Count` (nil = uncounted) is the
+  number of messages an endpoint has left. `channel[T = int, n = k](cap)`
+  (static arg, proved `>= 0`) gives both ends count `k`; `sender[int](k)`
+  in a signature binds or uses `k` like `arr(int, n)` (`chanType` gets
+  `look`/`implicit`), and a bare `sender[int]` is *uncounted*, never "some
+  count". `sameChan` keeps counted and uncounted apart (an uncounted
+  sender may close owing messages), in calls (`call` has a `TyChan` case
+  that unifies counts), `matchTy` and `joinTy` (`ite` counts).
+  `send`/`recv` prove `count > 0` and `setCount` rebinds the *same*
+  binding to a fresh `len(tx)` var `== count - 1` (no `var` needed, like
+  array contents after a write); `clone[n = j](tx)` proves `0 <= j <=
+  count` and splits; `close(tx)` proves `count == 0`, `close(rx)` is free.
+  A failed count proof poisons the count (`poisonCount`) to avoid
+  cascades. Counted endpoints are in `fs.mutables()` (joins, loop havoc
+  with `count >= 0`); `assignedIn` counts `send/recv/clone` targets
+  (`chanOpTarget`). `len(tx)` reads the count (`sym.chanLeft` in `conv`;
+  `chanLen` in `assert` only, rejected at run time), and `tyInvariants`
+  adds `count >= 0`. `&sender[int](k)` is rejected in `elabSig`.
+  `select`: a counted `recv` arm *assumes* `count > 0` (a message came)
+  and decrements; a `send` arm proves `count > 0` up front and decrements
+  in its arm; `closed(rx)` on a counted receiver assumes `count == 0`.
+  Soundness: with linearity, `n = sent + Σ open sender counts`, so a recv
+  with count `> 0` always has a buffered message or an open sender; the
+  runtime's exit-3 path cannot fire. Counts are erased: cgen and the
+  runtime are unchanged (the checker clears `StaticArgs`).
 - Tuples: results only (`-> (a: T, b: U)` or `-> (T, U)`), built with
   `(x, y)`, consumed with `let (x, y) = e;`. No nested tuples, no tuple
   params.
@@ -415,6 +440,8 @@ fn work(a: arr(int, n), out: sender[int]) { free(a); send(out, n); close(out); }
 fn give(a: arr(int, n), out: &sender[arr(int)]) { send(out, a); }      // arrays move; recv(rx) gives arr(int, m), m >= 0
 fn wait(a: &receiver[int], stop: &receiver[bool]) -> int = select { x = recv(a) => x, _ = recv(stop) => 0, after(100) => -1 }  // fair among ready arms
 fn drain(rx: &receiver[int]) -> int { var s = 0; var go = true; while go { select { x = recv(rx) => { s = s + x; } closed(rx) => { go = false; } } } s }  // closed(tx): receiver gone
+fn sq(k: nat, out: sender[int](k)) { var i = 0; while i < k invariant 0 <= i && i <= k && len(out) == k - i decreases k - i { send(out, i); i = i + 1; } close(out); }
+let (tx, rx) = channel[T = int, n = 6](2); spawn sq(3, clone[n = 3](tx)); spawn sq(3, tx);   // counted: recv(rx) proved 6 times, close(tx) needs len(tx) == 0
 enum option[T: type] { None, Some(value: T) }                          // option[int]; None typed from context or None[T = int]
 fn unwrap[T: type](o: option[T]) -> T requires o != None = match o { Some(v) => v }
 spec fn sorted(a: arr(int), n: int) -> bool = forall i, j :: 0 <= i && i <= j && j < n ==> a[i] <= a[j]
@@ -435,7 +462,8 @@ enum tree { Node(v: int, kids: forest) }  enum forest { Nil, Cons(t: tree, rest:
 Built-ins: `arr_new(n, v)`, `free(a)` (arrays, records and linear enums), `len(a)`, `print(x)`, `println(x?)`,
 `read_int()`, `read_byte()` (`-1..255`, -1 at EOF), `sleep_ms(ms)`, and for tasks `channel[T = int](cap)`
 (or `T = arr(int)`), `send(tx, v)` (dropped if the receiver is closed), `recv(rx)` (exit 3 if no
-sender is left and it is empty), `clone(tx)`, `close(e)`;
+sender is left and it is empty), `clone(tx)`, `close(e)`; counted: `channel[T = int, n = k](cap)`,
+`clone[n = j](tx)`, `len(tx)` (static only);
 statement `spawn f(args);`; expression `select { x = recv(rx) => e,
 send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`. Comments: `//` and `/* */`. Int literals allow `_`.
 
@@ -484,10 +512,16 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`. Comments:
   being edited, entries are matched by position and name, so they may be
   missing until the next check. Completion of locals is by declaration
   and position, not by block scope.
-- Closing is a runtime matter, not proved: a plain `recv` with no senders
-  left stops the program (status 3), and a select arm that can never go
-  ahead (send to a closed receiver, recv with no senders) just never
-  fires (the deadlock check catches it only if every task is stuck).
+- For uncounted channels closing is a runtime matter, not proved: a
+  plain `recv` with no senders left stops the program (status 3), and a
+  select arm that can never go ahead (send to a closed receiver, recv
+  with no senders) just never fires (the deadlock check catches it only
+  if every task is stuck). Counted channels rule out the status-3 recv,
+  but not deadlock or a sender task that never runs to its sends.
+  Counted endpoints cannot be borrowed or held in a `var`, so a helper
+  that takes and returns one (`fn put(tx: sender[int](k)) ->
+  sender[int](k - 1)`) cannot be called on the same endpoint in a loop;
+  do the sends in the loop itself. Counts are not runtime values.
   Fair select is random, not round-robin; priority needs a nested
   `select` under `after(0)`. Language-level I/O is stdin
   (`read_int`/`read_byte`) and stdout (`print`) only: no lines, files or
@@ -526,7 +560,9 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`. Comments:
    work-stealing runtime in `cgen/runtime.go`, an epoll/poll(2) poller for
    any fd (stdin for `read_int`/`read_byte`, stdout for `print`) and
    `sleep_ms`, fair `select` with `after(ms)` timeouts and `closed(ep)`
-   arms, arrays over channels). Next: owned strings, then more I/O (lines,
+   arms, arrays over channels, counted channels `sender[int](k)` whose
+   `recv` is proved never to meet "no senders left";
+   `examples/counted.tygin`). Next: owned strings, then more I/O (lines,
    files, sockets), kqueue.
 5. ~~A persistent z3 process with push/pop, and parallel per-function checking~~
    (done, plus a disk proof cache; `-j N`).

@@ -130,7 +130,7 @@ type bareFn func(display string, s static.Sort) *static.Var
 func (c *checker) namedType(t *syntax.TNamed, look lookupFn, implicit implicitFn, bare bareFn) Ty {
 	t = c.resolveType(t).(*syntax.TNamed)
 	if t.Name == "sender" || t.Name == "receiver" {
-		return c.chanType(t)
+		return c.chanType(t, look, implicit)
 	}
 	// The last 'extra' indices are never written: they come from bare.
 	indices := func(kind string, params []*static.Var, pes []*EnumDef, extra int) []static.Term {
@@ -235,6 +235,10 @@ func (c *checker) tyInvariants(t Ty) []static.Term {
 			some = append(some, static.Subst(v.Where, m))
 		}
 		return append(out, static.Or(some...))
+	case TyChan:
+		if t.Count != nil {
+			return []static.Term{static.Bin(">=", t.Count, static.Int(0))}
+		}
 	case TyTup:
 		var out []static.Term
 		for _, e := range t.Elems {

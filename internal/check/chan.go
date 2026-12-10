@@ -15,6 +15,15 @@ import (
 // races. Messages are scalars (int, bool, str, enums), which are copied,
 // or arrays of scalars ('sender[arr(int)]'), which are moved: send
 // consumes the array and recv gives an owned one of some length.
+//
+// A counted channel, channel[T = int, n = k](cap), gives endpoints with
+// an index: sender[int](k) owes exactly k sends and receiver[int](k) may
+// receive k messages. Every operation proves the count allows it and
+// rebinds the endpoint to its new count in place (like an array's
+// contents after a write), so 'let' is enough and loops havoc it. A
+// sender may close only at count 0, so the n messages a receiver is
+// promised are all sent unless a task never gets that far: a 'recv' on
+// a counted receiver never finds the channel empty with no sender left.
 
 // TyChan is one end of a channel of Elem values, or of arrays of Elem
 // when Arr is set.
@@ -22,6 +31,10 @@ type TyChan struct {
 	Elem Elem
 	Arr  bool
 	Send bool // sender[T] if true, receiver[T] otherwise
+	// Count is the number of messages a counted endpoint has left: a
+	// sender owes exactly that many sends, a receiver may receive that
+	// many. It is nil for an uncounted endpoint.
+	Count static.Term
 }
 
 func (t TyChan) msgName() string {
@@ -31,11 +44,34 @@ func (t TyChan) msgName() string {
 	return elemName(t.Elem)
 }
 
-func (t TyChan) String() string {
+// base is the type without its count: sender[int].
+func (t TyChan) base() string {
 	if t.Send {
 		return "sender[" + t.msgName() + "]"
 	}
 	return "receiver[" + t.msgName() + "]"
+}
+
+func (t TyChan) String() string {
+	if t.Count != nil {
+		return t.base() + "(" + t.Count.String() + ")"
+	}
+	return t.base()
+}
+
+// shape names the type without its count.
+func (t TyChan) shape() string {
+	if t.Count != nil {
+		return t.base() + "(_)"
+	}
+	return t.base()
+}
+
+// sameChan reports whether two endpoint types agree up to their counts.
+// Counted and uncounted endpoints never mix: an uncounted sender may
+// close with messages still owed.
+func sameChan(a, b TyChan) bool {
+	return a.Elem == b.Elem && a.Arr == b.Arr && a.Send == b.Send && (a.Count == nil) == (b.Count == nil)
 }
 
 // msgRT is the runtime type of one message.
@@ -67,17 +103,31 @@ func (c *checker) msgOf(t syntax.TypeExpr) (Elem, bool) {
 	return c.elemOf(t), false
 }
 
-func (c *checker) chanType(t *syntax.TNamed) Ty {
-	if len(t.TypeArgs) != 1 || len(t.Args) != 0 {
-		errf(t.Pos, "'%s' takes one type argument, the message type: %s[int]", t.Name, t.Name)
+// chanType elaborates sender[T] or receiver[T], or a counted endpoint
+// sender[T](k) whose count is an index expression (unbound names in it
+// are introduced by implicit, as for arr(int, n)). Written without the
+// count, an endpoint is uncounted, not "some count".
+func (c *checker) chanType(t *syntax.TNamed, look lookupFn, implicit implicitFn) Ty {
+	if len(t.TypeArgs) != 1 || len(t.Args) > 1 {
+		throw(diag.Errorf(t.Pos, "'%s' takes one type argument, the message type, and optionally a count: %s[int] or %s[int](k)", t.Name, t.Name, t.Name).
+			Note("a counted %s[int](k) has exactly k messages left", t.Name))
 	}
 	el, arr := c.msgOf(t.TypeArgs[0])
-	return TyChan{Elem: el, Arr: arr, Send: t.Name == "sender"}
+	ch := TyChan{Elem: el, Arr: arr, Send: t.Name == "sender"}
+	if len(t.Args) == 1 {
+		if look == nil {
+			errf(t.Pos, "a counted endpoint type is not allowed here")
+		}
+		ch.Count = convAt(t.Args[0], look, implicit, static.SInt)
+	}
+	return ch
 }
 
 // endpoint borrows a channel endpoint argument of the right direction.
-func (fs *fstate) endpoint(e syntax.Expr, send bool, fn string) TyChan {
-	if _, ok := e.(*syntax.VarE); !ok {
+// It also returns the binding, whose count an operation changes.
+func (fs *fstate) endpoint(e syntax.Expr, send bool, fn string) (TyChan, *binding) {
+	v, ok := e.(*syntax.VarE)
+	if !ok {
 		errf(e.Info().Pos, "'%s' needs a channel endpoint bound to a name", fn)
 	}
 	t, ok := fs.borrowAny(e).(TyChan)
@@ -86,9 +136,98 @@ func (fs *fstate) endpoint(e syntax.Expr, send bool, fn string) TyChan {
 		if send {
 			want = "a sender"
 		}
-		errf(e.Info().Pos, "'%s' needs %s, found %s", fn, want, shape(fs.lookupBinding(e.(*syntax.VarE).Name).ty))
+		errf(e.Info().Pos, "'%s' needs %s, found %s", fn, want, shape(fs.lookupBinding(v.Name).ty))
 	}
-	return t
+	return t, fs.lookupBinding(v.Name)
+}
+
+// setCount gives a counted endpoint its count after an operation, as a
+// fresh variable 'len(tx)'. The binding stays alive: like an array
+// after a write, the same name now has a new index.
+func (fs *fstate) setCount(b *binding, count static.Term) {
+	ch := b.ty.(TyChan)
+	nv := fs.fresh("len("+b.name+")", static.SInt)
+	fs.assume(static.Eq(nv, count))
+	ch.Count = nv
+	b.ty = ch
+}
+
+// countNotes explain a count that may not allow an operation.
+func (fs *fstate) countNotes(name string, ch TyChan) []string {
+	what := "it may receive exactly as many messages as its senders owe"
+	if ch.Send {
+		what = "it must send exactly that many before it is closed"
+	}
+	notes := []string{fmt.Sprintf("'%s' is a counted %s: len(%s) is the number of messages it has left, and %s", name, ch.base(), name, what)}
+	if fs.loop != nil {
+		notes = append(notes, fmt.Sprintf("a loop forgets len(%s) unless its invariant states it, e.g. 'invariant len(%s) == n - i'", name, name))
+	}
+	return notes
+}
+
+// countOne proves a counted endpoint has a message left for one send or
+// recv, and decrements its count. An uncounted endpoint is unchanged.
+func (fs *fstate) countOne(b *binding, pos diag.Pos, op string) {
+	ch, ok := b.ty.(TyChan)
+	if !ok || ch.Count == nil {
+		return
+	}
+	verb := "receive"
+	if ch.Send {
+		verb = "send"
+	}
+	if !fs.prove(static.Bin(">", ch.Count, static.Int(0)), pos,
+		fmt.Sprintf("%s on '%s', which may have no message left to %s", op, b.name, verb), fs.countNotes(b.name, ch)...) {
+		fs.poisonCount(b)
+		return
+	}
+	fs.setCount(b, static.Bin("-", ch.Count, static.Int(1)))
+}
+
+// poisonCount forgets the count of an endpoint after an operation whose
+// count was wrong (reported already), so 'close' does not report it again.
+func (fs *fstate) poisonCount(b *binding) {
+	ch := b.ty.(TyChan)
+	ch.Count = fs.poisonVar(static.SInt)
+	b.ty = ch
+}
+
+// chanLen checks len(tx) on a channel endpoint: the count of a counted
+// one, in erased code only ('assert'), since the running program keeps
+// no count. ok is false when e is not an endpoint.
+func (fs *fstate) chanLen(e syntax.Expr) (Ty, bool) {
+	v, ok := e.(*syntax.VarE)
+	if !ok {
+		return nil, false
+	}
+	b := fs.lookupBinding(v.Name)
+	if b == nil {
+		return nil, false
+	}
+	ch, isChan := b.ty.(TyChan)
+	if !isChan {
+		return nil, false
+	}
+	if ch.Count == nil || (fs.erased == 0 && !fs.ghost) {
+		throw(diag.Errorf(v.Pos, "len(%s) is the number of messages a counted endpoint has left, which is known only statically", v.Name).
+			Note("use it in invariants, 'assert', 'requires' and 'ensures' of a counted endpoint; the running program keeps no count"))
+	}
+	fs.use(v) // still alive
+	return TyInt{ch.Count}, true
+}
+
+// chanOpTarget names the endpoint whose count a channel operation may
+// change ('send', 'recv' or 'clone' on a named endpoint), for loops.
+func chanOpTarget(x *syntax.CallE) string {
+	switch x.Name {
+	case "send", "recv", "clone":
+		if len(x.Args) > 0 {
+			if v, ok := x.Args[0].(*syntax.VarE); ok {
+				return v.Name
+			}
+		}
+	}
+	return ""
 }
 
 // sendValue checks the message of a send on ch. A scalar is copied; an
@@ -125,10 +264,21 @@ func (fs *fstate) chanBuiltin(e *syntax.CallE) Ty {
 	switch e.Name {
 	case "channel":
 		// channel[T = int](cap) -> (sender[int], receiver[int])
+		// channel[T = int, n = k](cap) -> (sender[int](k), receiver[int](k))
 		var msg *TyChan
+		var count static.Term
 		for _, sa := range e.StaticArgs {
+			if sa.Name == "n" {
+				if sa.Val == nil {
+					errf(sa.Pos, "'n' is the number of messages the channel carries, like n = 10")
+				}
+				count = conv(sa.Val, fs.look, nil)
+				wantSort(sa.Val, count, static.SInt)
+				fs.prove(static.Bin(">=", count, static.Int(0)), sa.Val.Info().Pos, "a counted channel carries n >= 0 messages")
+				continue
+			}
 			if sa.Name != "T" {
-				errf(sa.Pos, "'channel' takes one type argument, T")
+				errf(sa.Pos, "'channel' takes a type argument T and, for a counted channel, the number of messages n")
 			}
 			var k TyChan
 			if a, ok := sa.Ty.(*syntax.TArr); ok {
@@ -148,24 +298,64 @@ func (fs *fstate) chanBuiltin(e *syntax.CallE) Ty {
 		fs.prove(static.Bin(">=", n, static.Int(1)), e.Args[0].Info().Pos, "a channel's capacity must be at least 1")
 		tx, rx := *msg, *msg
 		tx.Send = true
+		tx.Count, rx.Count = count, count
 		return TyTup{[]Ty{tx, rx}}
 	case "send":
 		fs.arity(e, 2)
-		ch := fs.endpoint(e.Args[0], true, "send")
+		ch, b := fs.endpoint(e.Args[0], true, "send")
 		fs.sendValue(ch, e.Args[1])
+		fs.countOne(b, e.Pos, "send")
 		return TyUnit{}
 	case "recv":
 		fs.arity(e, 1)
-		ch := fs.endpoint(e.Args[0], false, "recv")
+		ch, b := fs.endpoint(e.Args[0], false, "recv")
+		fs.countOne(b, e.Pos, "recv")
 		return fs.received(ch, "recv("+describe(e.Args[0])+")")
 	case "clone":
+		// clone(tx) for an uncounted sender; clone[n = j](tx) splits a
+		// counted one: the clone owes j of its messages, tx the rest.
+		sargs := e.StaticArgs
+		e.StaticArgs = nil
 		fs.arity(e, 1)
-		return fs.endpoint(e.Args[0], true, "clone")
+		ch, b := fs.endpoint(e.Args[0], true, "clone")
+		if ch.Count == nil {
+			if len(sargs) > 0 {
+				errf(sargs[0].Pos, "'%s' is an uncounted sender, so its clone takes no count", describe(e.Args[0]))
+			}
+			return ch
+		}
+		name := b.name
+		if len(sargs) != 1 || sargs[0].Name != "n" || sargs[0].Val == nil {
+			throw(diag.Errorf(e.Pos, "say how many of the messages '%s' owes the clone takes over: clone[n = j](%s)", name, name).
+				Note("'%s' is a counted %s and keeps the rest; j may be 0", name, ch.base()))
+		}
+		j := conv(sargs[0].Val, fs.look, nil)
+		wantSort(sargs[0].Val, j, static.SInt)
+		if fs.prove(static.And(static.Bin(">=", j, static.Int(0)), static.Bin("<=", j, ch.Count)), sargs[0].Val.Info().Pos,
+			fmt.Sprintf("'clone' may split off more messages than '%s' has left", name),
+			append([]string{fmt.Sprintf("clone[n = j](%s) needs 0 <= j <= len(%s); '%s' keeps len(%s) - j", name, name, name, name)}, fs.countNotes(name, ch)...)...) {
+			fs.setCount(b, static.Bin("-", ch.Count, j))
+		} else {
+			fs.poisonCount(b)
+		}
+		out := ch
+		out.Count = j
+		return out
 	case "close":
 		fs.arity(e, 1)
 		t := fs.infer(e.Args[0])
-		if _, ok := t.(TyChan); !ok {
+		ch, ok := t.(TyChan)
+		if !ok {
 			errf(e.Args[0].Info().Pos, "'close' takes a sender or receiver, found %s", shape(t))
+		}
+		if ch.Send && ch.Count != nil {
+			// A receiver may stop early (later sends are dropped), but a
+			// sender must deliver what it owes: that is what makes every
+			// 'recv' of a counted receiver find a message or a sender.
+			name := describe(e.Args[0])
+			fs.prove(static.Eq(ch.Count, static.Int(0)), e.Args[0].Info().Pos,
+				fmt.Sprintf("'%s' may still owe messages when it is closed", name),
+				fmt.Sprintf("a counted sender must send exactly its count before 'close': len(%s) must be 0 here", name))
 		}
 		return TyUnit{}
 	case "sleep_ms":
@@ -230,6 +420,8 @@ func (fs *fstate) selectE(e *syntax.SelectE) Ty {
 		errf(e.Pos, "'select' needs at least one arm")
 	}
 	chans := make([]TyChan, len(e.Arms))
+	ends := make([]*binding, len(e.Arms))
+	badCount := make([]bool, len(e.Arms)) // a send arm whose count failed (reported)
 	timeout := false
 	for i, arm := range e.Arms {
 		op := arm.Op
@@ -247,14 +439,21 @@ func (fs *fstate) selectE(e *syntax.SelectE) Ty {
 		switch op.Name {
 		case "recv":
 			args(1)
-			chans[i] = fs.endpoint(op.Args[0], false, "recv")
+			chans[i], ends[i] = fs.endpoint(op.Args[0], false, "recv")
 			if chans[i].Arr && (arm.Bind == "" || arm.Bind == "_") {
 				throw(diag.Errorf(op.Pos, "the array received here must be named").
 					Note("write 'a = recv(%s) => ...' and use 'a' up in the arm", describe(op.Args[0])))
 			}
 		case "send":
 			args(2)
-			chans[i] = fs.endpoint(op.Args[0], true, "send")
+			chans[i], ends[i] = fs.endpoint(op.Args[0], true, "send")
+			if ch := chans[i]; ch.Count != nil {
+				// The message goes out if this arm runs, so the sender
+				// must have one left whichever arm runs.
+				name := ends[i].name
+				badCount[i] = !fs.prove(static.Bin(">", ch.Count, static.Int(0)), op.Pos,
+					fmt.Sprintf("a 'send' arm on '%s', which may have no message left to send", name), fs.countNotes(name, ch)...)
+			}
 			if !chans[i].Arr {
 				fs.sendValue(chans[i], op.Args[1])
 				break
@@ -282,6 +481,7 @@ func (fs *fstate) selectE(e *syntax.SelectE) Ty {
 				}
 			}
 			chans[i] = fs.borrowAny(v).(TyChan)
+			ends[i] = fs.lookupBinding(v.Name)
 		case "after":
 			args(1)
 			if timeout {
@@ -316,15 +516,37 @@ func (fs *fstate) selectE(e *syntax.SelectE) Ty {
 		}
 		bs = append(bs, branch{cond: cond, label: label, run: func() Ty {
 			saved := fs.scope
+			b := ends[i] // nil for 'after'
+			var cur TyChan
+			if b != nil {
+				cur, _ = b.ty.(TyChan)
+			}
 			switch arm.Op.Name {
 			case "recv":
+				if cur.Count != nil {
+					// A message came, so one was sent, so the count (what
+					// was promised minus what was received) was > 0.
+					fs.assume(static.Bin(">", cur.Count, static.Int(0)))
+					fs.setCount(b, static.Bin("-", cur.Count, static.Int(1)))
+				}
 				if arm.Bind != "" && arm.Bind != "_" {
 					mark := len(fs.vars)
 					fs.letBind(arm.Bind, fs.received(ch, arm.Bind), arm.BindPos, mark)
 				}
 			case "send":
+				if cur.Count != nil && badCount[i] {
+					fs.poisonCount(b)
+				} else if cur.Count != nil {
+					fs.setCount(b, static.Bin("-", cur.Count, static.Int(1)))
+				}
 				if ch.Arr {
 					fs.infer(arm.Op.Args[1]) // moved into the channel by this arm only
+				}
+			case "closed":
+				if !cur.Send && cur.Count != nil {
+					// Every sender closed, each at count 0, so all n
+					// messages were sent; none is left, so all were taken.
+					fs.assume(static.Eq(cur.Count, static.Int(0)))
 				}
 			}
 			t := fs.inferWant(arm.Body, want)

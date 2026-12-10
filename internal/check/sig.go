@@ -24,6 +24,8 @@ type sym struct {
 	arrLen  static.Term // set if the name is an array
 	arrData static.Term // its contents, for int/bool elements
 	other   string      // non-nil description if unusable statically
+	// chanLeft is the count of a counted channel endpoint, len(tx).
+	chanLeft static.Term
 	// idx maps the declared index names of an indexed enum value to
 	// their terms: 'cur.n' for a 'cur: list(n)'.
 	idx map[string]static.Term
@@ -63,6 +65,8 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 				return s.arrData // the contents, e.g. for sorted(a) or a == old(a)
 			case s.arrLen != nil:
 				errf(e.Pos, "'%s' is an array; in a static expression write len(%s) for its length", e.Name, e.Name)
+			case s.chanLeft != nil:
+				errf(e.Pos, "'%s' is a counted channel endpoint; in a static expression write len(%s) for the messages it has left", e.Name, e.Name)
 			default:
 				errf(e.Pos, "'%s' (%s) cannot appear in a static expression", e.Name, s.other)
 			}
@@ -168,8 +172,11 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 				if s, ok := look(v.Name); ok && s.arrLen != nil {
 					return s.arrLen
 				}
+				if s, ok := look(v.Name); ok && s.chanLeft != nil {
+					return s.chanLeft // the messages a counted endpoint has left
+				}
 			}
-			errf(e.Pos, "len(...) in a static expression needs an array variable")
+			errf(e.Pos, "len(...) in a static expression needs an array or a counted channel endpoint")
 		}
 		if s, ok := look(e.Name); ok && s.spec != nil {
 			return specCall(e, s.spec, look, implicit)
@@ -340,6 +347,10 @@ func (c *checker) elabSig(d *syntax.FnDecl, index int) *Sig {
 			case *syntax.TNamed:
 				ed, isEnum := c.enums.get(in.Name)
 				ok = !isEnum || ed.Linear
+				if (in.Name == "sender" || in.Name == "receiver") && len(in.Args) > 0 {
+					throw(diag.Errorf(r.Pos, "a counted endpoint cannot be borrowed: every send or recv changes its count").
+						Note("take it by value and return it with its new count, e.g. fn f(tx: sender[int](k)) -> sender[int](k - 1)"))
+				}
 			}
 			if !ok {
 				errf(r.Pos, "only arrays, records and linear enums can be borrowed with '&'; ints, bools and other enums are copied")
@@ -424,7 +435,7 @@ func (c *checker) elabSig(d *syntax.FnDecl, index int) *Sig {
 				if d.Kind != syntax.KFn {
 					errf(t.Pos, "lemmas and axioms take only int, bool and enum parameters")
 				}
-				names[p.Name] = sym{other: "a channel endpoint"}
+				names[p.Name] = sym{other: "a channel endpoint", chanLeft: nt.Count}
 			}
 			et = nt
 			s.Hyps = append(s.Hyps, c.tyInvariants(nt)...)
@@ -585,6 +596,8 @@ func (c *checker) retComp(s *Sig, d *syntax.FnDecl, name string, single bool, rt
 		s.Ens = append(s.Ens, c.tyInvariants(nt)...)
 		if et, ok := nt.(TyEnum); ok {
 			bind(c.enumSym(et))
+		} else if ch, ok := nt.(TyChan); ok {
+			bind(sym{other: "a channel endpoint", chanLeft: ch.Count})
 		} else {
 			bind(sym{other: "a " + t.Name})
 		}

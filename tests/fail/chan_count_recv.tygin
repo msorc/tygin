@@ -1,0 +1,13 @@
+// expect: recv on 'rx', which may have no message left to receive
+fn two(out: sender[int](2)) {
+  send(out, 1);
+  send(out, 2);
+  close(out);
+}
+
+fn main() {
+  let (tx, rx) = channel[T = int, n = 2](2);
+  spawn two(tx);
+  println(recv(rx) + recv(rx) + recv(rx));  // a third message is never promised
+  close(rx);
+}

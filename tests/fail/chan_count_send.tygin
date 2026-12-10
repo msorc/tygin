@@ -1,0 +1,9 @@
+// expect: send on 'out', which may have no message left to send
+fn main() {
+  let (out, rx) = channel[T = int, n = 1](2);
+  send(out, 1);
+  send(out, 2);  // the count is 0 now
+  close(out);
+  println(recv(rx));
+  close(rx);
+}

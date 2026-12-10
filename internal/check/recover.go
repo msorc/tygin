@@ -247,6 +247,11 @@ func (fs *fstate) poisonLike(t Ty) Ty {
 			idx[i] = fs.poisonVar(x.Sort())
 		}
 		return TyEnum{t.Name, idx, t.Lin}
+	case TyChan:
+		if t.Count != nil {
+			t.Count = fs.poisonVar(static.SInt)
+		}
+		return t
 	case TyTup:
 		es := make([]Ty, len(t.Elems))
 		for i, x := range t.Elems {

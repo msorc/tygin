@@ -1,0 +1,164 @@
+// Stress: counted channels. Every recv below is proved to find a
+// message or a sender that still owes one, so no run may stop with
+// "recv on a channel with no senders left". 300 workers fan in through a
+// channel of capacity 2, a 100-stage pipeline passes 50 messages along,
+// a select merges two counted fan-ins, and 200 counted senders keep
+// sending (arrays, dropped and freed) after their receiver stopped early.
+
+fn squares(from: int, k: nat, out: sender[int](k)) {
+  var i = 0;
+  while i < k invariant 0 <= i && i <= k && len(out) == k - i decreases k - i {
+    send(out, from + i);
+    i = i + 1;
+  }
+  close(out);
+}
+
+fn fan_in(workers: nat, k: nat) -> int {
+  let (tx, rx) = channel[T = int, n = workers * k](2);
+  var w = 0;
+  while w < workers
+    invariant 0 <= w && w <= workers && len(tx) == (workers - w) * k
+    decreases workers - w
+  {
+    spawn squares(w, k, clone[n = k](tx));
+    w = w + 1;
+  }
+  close(tx);
+  var total = 0;
+  var got = 0;
+  while got < workers * k
+    invariant 0 <= got && got <= workers * k && len(rx) == workers * k - got
+    decreases workers * k - got
+  {
+    total = total + recv(rx);
+    got = got + 1;
+  }
+  close(rx);
+  total
+}
+
+fn stage(k: nat, inp: receiver[int](k), out: sender[int](k)) {
+  var i = 0;
+  while i < k
+    invariant 0 <= i && i <= k && len(inp) == k - i && len(out) == k - i
+    decreases k - i
+  {
+    send(out, recv(inp) + 1);
+    i = i + 1;
+  }
+  close(inp);
+  close(out);
+}
+
+// Builds 'stages' stages after a source and returns the last receiver.
+fn chain(stages: nat, k: nat, inp: receiver[int](k)) -> receiver[int](k)
+  decreases stages
+{
+  if stages == 0 {
+    inp
+  } else {
+    let (tx, rx) = channel[T = int, n = k](1);
+    spawn stage(k, inp, tx);
+    chain(stages - 1, k, rx)
+  }
+}
+
+fn pipeline(stages: nat, k: nat) -> int {
+  let (tx, rx) = channel[T = int, n = k](1);
+  spawn squares(0, k, tx);
+  let last = chain(stages, k, rx);
+  var s = 0;
+  var i = 0;
+  while i < k invariant 0 <= i && i <= k && len(last) == k - i decreases k - i {
+    s = s + recv(last);
+    i = i + 1;
+  }
+  close(last);
+  s
+}
+
+fn spread(workers: nat, k: nat, tx: sender[int](workers * k)) {
+  var w = 0;
+  while w < workers
+    invariant 0 <= w && w <= workers && len(tx) == (workers - w) * k
+    decreases workers - w
+  {
+    spawn squares(1, k, clone[n = k](tx));
+    w = w + 1;
+  }
+  close(tx);
+}
+
+fn merge(n: nat, m: nat, a: receiver[int](n), b: receiver[int](m)) -> int {
+  var s = 0;
+  var left = n + m;
+  while left > 0 invariant left == len(a) + len(b) decreases left {
+    select {
+      x = recv(a) => {
+        s = s + x;
+      }
+      y = recv(b) => {
+        s = s + 1000 * y;
+      }
+    }
+    left = left - 1;
+  }
+  close(a);
+  close(b);
+  s
+}
+
+fn arrays(k: nat, out: sender[arr(int)](k), fin: sender[int](1)) {
+  var i = 0;
+  while i < k invariant 0 <= i && i <= k && len(out) == k - i decreases k - i {
+    send(out, arr_new(i % 4 + 1, i));  // dropped once the receiver is gone
+    i = i + 1;
+  }
+  close(out);
+  send(fin, 1);
+  close(fin);
+}
+
+// The receiver takes one message and stops; the senders finish anyway.
+fn early_stop(workers: nat) -> int {
+  let (tx, rx) = channel[T = arr(int), n = workers * 20](1);
+  let (ftx, frx) = channel[T = int, n = workers](4);
+  var w = 0;
+  while w < workers
+    invariant 0 <= w && w <= workers && len(tx) == (workers - w) * 20 && len(ftx) == workers - w
+    decreases workers - w
+  {
+    spawn arrays(20, clone[n = 20](tx), clone[n = 1](ftx));
+    w = w + 1;
+  }
+  close(tx);
+  close(ftx);
+  if workers > 0 {
+    let a = recv(rx);
+    free(a);
+  }
+  close(rx);  // a receiver may stop early
+  var done = 0;
+  var i = 0;
+  while i < workers
+    invariant 0 <= i && i <= workers && len(frx) == workers - i
+    decreases workers - i
+  {
+    done = done + recv(frx);
+    i = i + 1;
+  }
+  close(frx);
+  done
+}
+
+fn main() {
+  println(fan_in(300, 20));    // sum over w < 300 of 20 * w + 190
+  println(pipeline(100, 50));  // sum of 0..49, plus 100 per message
+  let (atx, arx) = channel[T = int, n = 50 * 4](2);
+  let (btx, brx) = channel[T = int, n = 30 * 3](2);
+  spread(50, 4, atx);
+  spread(30, 3, btx);
+  println(merge(200, 90, arx, brx));  // 50 * 10 + 1000 * 30 * 6
+  println(early_stop(200));
+}
