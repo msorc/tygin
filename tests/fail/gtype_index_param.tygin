@@ -1,0 +1,3 @@
+// expect: a generic type takes type parameters only
+enum bad[n: int] { A }
+fn main() { }

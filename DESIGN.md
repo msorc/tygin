@@ -116,10 +116,22 @@ generic body, with a note naming the instance and the call that needed it.
 Type arguments carry no indices, so a value passing through `T` keeps its
 shape but loses its index.
 
+Enums and records can be generic too (`enum option[T: type] { None,
+Some(value: T) }`). A use like `option[int]` instantiates a copy named
+`option[int]`, and that name is itself a valid type name, so instances
+nest and can be type arguments. Constructors infer the arguments from the
+payload, or from the expected type that results, annotations, parameters
+and assignments pass down (`fs.want`).
+
 ## Roadmap
 
-1. **Generics by monomorphization**: done for functions (see above). Next
-   are generic types and keeping indices through type parameters.
+1. **Generics by monomorphization**: done for functions and for enums and
+   records (`enum option[T: type]`, `type pair[A: type, B: type]`).
+   Instances are created on demand (also while bodies are checked in
+   parallel, so the type tables are locked) and are named by their key
+   (`option[int]`). A bare `None` takes its type arguments from the
+   expected type. Next: keeping indices through type parameters, and
+   recursive types.
 2. **Sum types**: done for non-recursive enums with scalar payloads (see
    above). Next come recursive, generic variants such as
    `enum list(T, n) { Nil where n == 0, Cons(T, list(T, m)) where n == m + 1 }`.

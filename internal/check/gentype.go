@@ -1,0 +1,380 @@
+package check
+
+import (
+	"sort"
+	"strings"
+	"sync"
+
+	"github.com/misha/tygin/internal/diag"
+	"github.com/misha/tygin/internal/syntax"
+)
+
+// Generic enums and records are monomorphized like generic functions:
+// option[int] is a copy of 'enum option[T: type]' with T = int, named
+// by its key "option[int]". The key is also a valid type name, so an
+// instance can be written (and passed as a type argument) as a plain
+// TNamed. Instances are created on demand, also while bodies are being
+// checked in parallel, so the type tables are guarded.
+
+// table is a map that is safe to read while other goroutines add to it.
+type table[T any] struct {
+	mu sync.RWMutex
+	m  map[string]T
+}
+
+func newTable[T any]() *table[T] { return &table[T]{m: map[string]T{}} }
+
+func (t *table[T]) get(n string) (T, bool) {
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	v, ok := t.m[n]
+	return v, ok
+}
+
+func (t *table[T]) at(n string) T {
+	v, _ := t.get(n)
+	return v
+}
+
+func (t *table[T]) put(n string, v T) {
+	t.mu.Lock()
+	t.m[n] = v
+	t.mu.Unlock()
+}
+
+// putNew stores v unless n is taken, and returns what n holds.
+func (t *table[T]) putNew(n string, v T) (T, bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if old, ok := t.m[n]; ok {
+		return old, false
+	}
+	t.m[n] = v
+	return v, true
+}
+
+func (t *table[T]) keys() []string {
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	out := make([]string, 0, len(t.m))
+	for k := range t.m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// registerGenericTypes records the generic enums and records of a
+// program; their bodies are elaborated per instance.
+func (c *checker) registerGenericTypes(prog *syntax.Program) {
+	tparams := func(sps []syntax.StaticParam) {
+		seen := map[string]bool{}
+		for _, tp := range sps {
+			if seen[tp.Name] {
+				errf(tp.Pos, "duplicate type parameter '%s'", tp.Name)
+			}
+			seen[tp.Name] = true
+			if c.declared[tp.Name] != "" {
+				errf(tp.Pos, "type parameter '%s' hides the type of the same name", tp.Name)
+			}
+		}
+	}
+	for _, ed := range prog.Enums {
+		if len(ed.TypeParams) == 0 {
+			continue
+		}
+		c.checkTypeName(ed.Pos, ed.Name)
+		if _, dup := c.genEnums[ed.Name]; dup {
+			errf(ed.Pos, "type '%s' is defined twice", ed.Name)
+		}
+		tparams(ed.TypeParams)
+		c.genEnums[ed.Name] = ed
+		seen := map[string]bool{}
+		for _, vd := range ed.Variants {
+			if seen[vd.Name] {
+				errf(vd.Pos, "variant '%s' is listed twice", vd.Name)
+			}
+			seen[vd.Name] = true
+			if c.genVariants[vd.Name] != nil {
+				errf(vd.Pos, "variant '%s' is already defined in enum '%s'; variant names must be unique", vd.Name, c.genVariants[vd.Name].Name)
+			}
+			if builtins[vd.Name] || c.declared[vd.Name] != "" {
+				errf(vd.Pos, "variant '%s' clashes with a type or built-in of the same name", vd.Name)
+			}
+			c.genVariants[vd.Name] = ed
+		}
+	}
+	for _, td := range prog.Types {
+		if len(td.TypeParams) == 0 {
+			continue
+		}
+		c.checkTypeName(td.Pos, td.Name)
+		tparams(td.TypeParams)
+		c.genRecs[td.Name] = td
+	}
+}
+
+// resolveType rewrites every generic type use inside t (option[int])
+// to the name of its instance, creating instances as needed.
+func (c *checker) resolveType(t syntax.TypeExpr) syntax.TypeExpr {
+	return syntax.MapTypes(t, func(x syntax.TypeExpr) syntax.TypeExpr {
+		n, ok := x.(*syntax.TNamed)
+		if !ok {
+			return x
+		}
+		if len(n.TypeArgs) == 0 {
+			if c.genEnums[n.Name] != nil || c.genRecs[n.Name] != nil {
+				errf(n.Pos, "'%s' is generic: give its type arguments, e.g. %s[int]", n.Name, n.Name)
+			}
+			return x
+		}
+		key := c.instType(n)
+		return &syntax.TNamed{Pos: n.Pos, Name: key, Args: n.Args}
+	})
+}
+
+// checkTypeArg accepts what a generic type's parameter may stand for:
+// payloads and fields are scalars, so int, nat, bool, str or an enum.
+func (c *checker) checkTypeArg(t syntax.TypeExpr, of string) {
+	switch t := t.(type) {
+	case *syntax.TInt:
+		if t.Idx == nil {
+			return
+		}
+	case *syntax.TBool:
+		if t.Idx == nil {
+			return
+		}
+	case *syntax.TNat, *syntax.TStr:
+		return
+	case *syntax.TNamed:
+		if len(t.Args) == 0 {
+			if _, ok := c.enums.get(t.Name); ok {
+				return
+			}
+			if _, ok := c.recs.get(t.Name); ok || c.declared[t.Name] == "type" {
+				errf(t.Pos, "'%s' cannot take the record '%s' as a type argument: fields and payloads hold scalars only", of, t.Name)
+			}
+			if c.declared[t.Name] == "" {
+				errf(t.Pos, "unknown type '%s'", t.Name)
+			}
+		}
+	}
+	errf(t.TPos(), "a type argument of '%s' is a plain int, nat, bool, str or enum, without indices", of)
+}
+
+// instType instantiates a generic enum or record for the (unresolved)
+// type arguments in n and returns the instance's name.
+func (c *checker) instType(n *syntax.TNamed) string {
+	var params []syntax.StaticParam
+	ed, isEnum := c.genEnums[n.Name]
+	td, isRec := c.genRecs[n.Name]
+	switch {
+	case isEnum:
+		params = ed.TypeParams
+	case isRec:
+		params = td.TypeParams
+	default:
+		if c.declared[n.Name] != "" {
+			errf(n.Pos, "'%s' is not generic; write it without type arguments", n.Name)
+		}
+		errf(n.Pos, "unknown type '%s'", n.Name)
+	}
+	if len(n.TypeArgs) != len(params) {
+		errf(n.Pos, "'%s' takes %d type argument(s), got %d", n.Name, len(params), len(n.TypeArgs))
+	}
+	sub := map[string]syntax.TypeExpr{}
+	names := make([]string, len(params))
+	for i, a := range n.TypeArgs {
+		a = c.resolveType(a) // inner instances first
+		c.checkTypeArg(a, n.Name)
+		sub[params[i].Name] = a
+		names[i] = syntax.TypeString(a)
+	}
+	key := n.Name + "[" + strings.Join(names, ", ") + "]"
+	if isEnum {
+		if _, ok := c.enums.get(key); ok {
+			return key
+		}
+		inst := syntax.InstantiateEnum(ed, sub)
+		inst.Name = key
+		for i := range inst.Variants {
+			for j := range inst.Variants[i].Fields {
+				f := &inst.Variants[i].Fields[j]
+				f.Ty = c.resolveType(f.Ty)
+			}
+		}
+		// Elaborated outside any lock: it only reads the tables. If
+		// another goroutine got here first, its copy wins.
+		def := c.elabEnumAs(inst, true)
+		def.Generic, def.TypeArgs = n.Name, sub
+		c.enums.putNew(key, def)
+		return key
+	}
+	if _, ok := c.recs.get(key); ok {
+		return key
+	}
+	inst := syntax.InstantiateType(td, sub)
+	inst.Name = key
+	for j := range inst.Fields {
+		inst.Fields[j].Ty = c.resolveType(inst.Fields[j].Ty)
+	}
+	def := c.elabTypeAs(inst, true)
+	def.Generic, def.TypeArgs = n.Name, sub
+	c.recs.putNew(key, def)
+	return key
+}
+
+// typeArgsOf lists an instance's type arguments in declaration order.
+func (c *checker) typeArgsOf(name string) (string, []syntax.TypeExpr) {
+	if def, ok := c.enums.get(name); ok && def.Generic != "" {
+		out := make([]syntax.TypeExpr, 0, len(def.TypeArgs))
+		for _, tp := range c.genEnums[def.Generic].TypeParams {
+			out = append(out, def.TypeArgs[tp.Name])
+		}
+		return def.Generic, out
+	}
+	if def, ok := c.recs.get(name); ok && def.Generic != "" {
+		out := make([]syntax.TypeExpr, 0, len(def.TypeArgs))
+		for _, tp := range c.genRecs[def.Generic].TypeParams {
+			out = append(out, def.TypeArgs[tp.Name])
+		}
+		return def.Generic, out
+	}
+	return "", nil
+}
+
+// bindNamed matches a surface type naming a generic type (option[T])
+// against an instance name (option[int]) to find type parameters.
+func (c *checker) bindNamed(pt *syntax.TNamed, have string, isTP map[string]bool, record func(string, syntax.TypeExpr)) {
+	g, args := c.typeArgsOf(have)
+	if g != pt.Name || len(args) != len(pt.TypeArgs) {
+		return
+	}
+	for i, a := range pt.TypeArgs {
+		switch a := a.(type) {
+		case *syntax.TNamed:
+			if isTP[a.Name] && len(a.TypeArgs) == 0 {
+				record(a.Name, args[i])
+			} else if hn, ok := args[i].(*syntax.TNamed); ok && len(a.TypeArgs) > 0 {
+				c.bindNamed(a, hn.Name, isTP, record)
+			}
+		}
+	}
+}
+
+// genericVariant builds a variant of a generic enum: Some(5) finds
+// T = int from the payload; None needs the expected type (fs.want, from
+// an annotation, a parameter, a result type, ...) or None[T = int].
+func (fs *fstate) genericVariant(ed *syntax.EnumDecl, name string, pos diag.Pos, args []syntax.Expr, sargs []syntax.StaticArg) (Ty, *VariantDef) {
+	want := fs.want
+	var vd *syntax.VariantDecl
+	for i := range ed.Variants {
+		if ed.Variants[i].Name == name {
+			vd = &ed.Variants[i]
+		}
+	}
+	isTP := map[string]bool{}
+	for _, tp := range ed.TypeParams {
+		isTP[tp.Name] = true
+	}
+	targs := map[string]syntax.TypeExpr{}
+	var rest []syntax.StaticArg
+	for _, sa := range sargs {
+		if isTP[sa.Name] {
+			targs[sa.Name] = fs.c.resolveType(fs.c.explicitTypeArg(sa))
+		} else {
+			rest = append(rest, sa)
+		}
+	}
+	// Expected type first: it fixes every parameter at once.
+	if g, wargs := fs.c.typeArgsOf(want); g == ed.Name {
+		for i, tp := range ed.TypeParams {
+			if _, given := targs[tp.Name]; !given {
+				targs[tp.Name] = wargs[i]
+			}
+		}
+	}
+	var pre []Ty
+	if len(args) == len(vd.Fields) {
+		pre = make([]Ty, len(args))
+		for i, a := range args {
+			// A payload whose type is a parameter: infer it and bind.
+			var w string
+			if n, ok := vd.Fields[i].Ty.(*syntax.TNamed); ok && len(n.TypeArgs) == 0 {
+				w = n.Name
+				if isTP[n.Name] { // T: expected only if T is known already
+					w = ""
+					if tn, ok := targs[n.Name].(*syntax.TNamed); ok {
+						w = tn.Name
+					}
+				}
+			}
+			pre[i] = fs.inferWant(a, w)
+			fs.c.bindTypeArgs(vd.Fields[i].Ty, pre[i], isTP, targs, a.Info().Pos, ed.Name)
+		}
+	}
+	var list []syntax.TypeExpr
+	var missing []string
+	for _, tp := range ed.TypeParams {
+		t, ok := targs[tp.Name]
+		if !ok {
+			missing = append(missing, tp.Name+" = int")
+			continue
+		}
+		list = append(list, t)
+	}
+	if len(missing) > 0 {
+		throw(diag.Errorf(pos, "cannot tell which '%s' this '%s' is", ed.Name, name).
+			Note("annotate the binding (let x: %s[int] = %s) or write %s[%s]", ed.Name, name, name, strings.Join(missing, ", ")))
+	}
+	key := fs.c.instType(&syntax.TNamed{Pos: pos, Name: ed.Name, TypeArgs: list})
+	def := fs.c.enums.at(key)
+	var v *VariantDef
+	for _, x := range def.Variants {
+		if x.Name == name {
+			v = x
+		}
+	}
+	return fs.constructPre(v, pos, args, rest, pre), v
+}
+
+// genericRecord finds the type arguments of 'box { v: 5 }' from the
+// field values (or the expected type), switches e to the instance and
+// returns the inferred field types.
+func (fs *fstate) genericRecord(td *syntax.TypeDecl, e *syntax.RecE) map[string]Ty {
+	isTP := map[string]bool{}
+	for _, tp := range td.TypeParams {
+		isTP[tp.Name] = true
+	}
+	targs := map[string]syntax.TypeExpr{}
+	var rest []syntax.StaticArg
+	for _, sa := range e.StaticArgs {
+		if isTP[sa.Name] {
+			targs[sa.Name] = fs.c.resolveType(fs.c.explicitTypeArg(sa))
+		} else {
+			rest = append(rest, sa)
+		}
+	}
+	e.StaticArgs = rest
+	pre := map[string]Ty{}
+	for _, fi := range e.Fields {
+		for _, f := range td.Fields {
+			if f.Name == fi.Name {
+				pre[fi.Name] = fs.infer(fi.Val)
+				fs.c.bindTypeArgs(f.Ty, pre[fi.Name], isTP, targs, fi.Val.Info().Pos, td.Name)
+			}
+		}
+	}
+	var list []syntax.TypeExpr
+	for _, tp := range td.TypeParams {
+		t, ok := targs[tp.Name]
+		if !ok {
+			throw(diag.Errorf(e.Pos, "cannot infer type parameter '%s' of '%s' from the fields", tp.Name, td.Name).
+				Note("give it explicitly: %s[%s = int] { ... }", td.Name, tp.Name))
+		}
+		list = append(list, t)
+	}
+	e.Type = fs.c.instType(&syntax.TNamed{Pos: e.Pos, Name: td.Name, TypeArgs: list})
+	return pre
+}

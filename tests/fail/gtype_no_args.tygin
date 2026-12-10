@@ -1,0 +1,4 @@
+// expect: 'option' is generic: give its type arguments
+enum option[T: type] { None, Some(value: T) }
+fn f(o: option) -> int = 0
+fn main() { }

@@ -1,6 +1,10 @@
 package syntax
 
-import "github.com/misha/tygin/internal/diag"
+import (
+	"strings"
+
+	"github.com/misha/tygin/internal/diag"
+)
 
 // Instantiate copies a generic function, replacing each type parameter
 // by its argument. The copy shares nothing with d that the checker
@@ -28,6 +32,68 @@ func Instantiate(d *FnDecl, sub map[string]TypeExpr) *FnDecl {
 	return &n
 }
 
+// InstantiateEnum copies a generic enum with its type parameters
+// replaced; the copy is named by the caller.
+func InstantiateEnum(d *EnumDecl, sub map[string]TypeExpr) *EnumDecl {
+	c := &cloner{sub: sub}
+	n := *d
+	n.TypeParams = nil
+	n.Params = append([]StaticParam(nil), d.Params...)
+	n.Variants = make([]VariantDecl, len(d.Variants))
+	for i, v := range d.Variants {
+		nv := VariantDecl{Pos: v.Pos, Name: v.Name, Where: c.expr(v.Where)}
+		for _, f := range v.Fields {
+			nv.Fields = append(nv.Fields, FieldDecl{Name: f.Name, Ty: c.ty(f.Ty), Pos: f.Pos})
+		}
+		n.Variants[i] = nv
+	}
+	return &n
+}
+
+// InstantiateType copies a generic record type with its type
+// parameters replaced.
+func InstantiateType(d *TypeDecl, sub map[string]TypeExpr) *TypeDecl {
+	c := &cloner{sub: sub}
+	n := *d
+	n.TypeParams = nil
+	n.Params = append([]StaticParam(nil), d.Params...)
+	n.Requires = c.exprs(d.Requires)
+	n.Fields = nil
+	for _, f := range d.Fields {
+		n.Fields = append(n.Fields, FieldDecl{Name: f.Name, Ty: c.ty(f.Ty), Pos: f.Pos})
+	}
+	return &n
+}
+
+// MapTypes rewrites, bottom-up, every type inside t with f.
+func MapTypes(t TypeExpr, f func(TypeExpr) TypeExpr) TypeExpr {
+	switch x := t.(type) {
+	case *TArr:
+		n := *x
+		n.Elem = MapTypes(x.Elem, f)
+		t = &n
+	case *TRef:
+		n := *x
+		n.Inner = MapTypes(x.Inner, f)
+		t = &n
+	case *TTuple:
+		n := *x
+		n.Elems = nil
+		for _, e := range x.Elems {
+			n.Elems = append(n.Elems, MapTypes(e, f))
+		}
+		t = &n
+	case *TNamed:
+		n := *x
+		n.TypeArgs = nil
+		for _, a := range x.TypeArgs {
+			n.TypeArgs = append(n.TypeArgs, MapTypes(a, f))
+		}
+		t = &n
+	}
+	return f(t)
+}
+
 // TypeString renders an index-free type, for naming instances.
 func TypeString(t TypeExpr) string {
 	switch t := t.(type) {
@@ -42,7 +108,14 @@ func TypeString(t TypeExpr) string {
 	case *TUnit:
 		return "unit"
 	case *TNamed:
-		return t.Name
+		if len(t.TypeArgs) == 0 {
+			return t.Name
+		}
+		parts := make([]string, len(t.TypeArgs))
+		for i, a := range t.TypeArgs {
+			parts[i] = TypeString(a)
+		}
+		return t.Name + "[" + strings.Join(parts, ", ") + "]"
 	case *TRef:
 		return "&" + TypeString(t.Inner)
 	}
@@ -179,10 +252,14 @@ func (c *cloner) ty(t TypeExpr) TypeExpr {
 	case *TRef:
 		return &TRef{Pos: t.Pos, Inner: c.ty(t.Inner)}
 	case *TNamed:
-		if r, ok := c.sub[t.Name]; ok && len(t.Args) == 0 {
+		if r, ok := c.sub[t.Name]; ok && len(t.Args) == 0 && len(t.TypeArgs) == 0 {
 			return (&cloner{}).ty(r)
 		}
-		return &TNamed{Pos: t.Pos, Name: t.Name, Args: c.exprs(t.Args)}
+		n := &TNamed{Pos: t.Pos, Name: t.Name, Args: c.exprs(t.Args)}
+		for _, a := range t.TypeArgs {
+			n.TypeArgs = append(n.TypeArgs, c.ty(a))
+		}
+		return n
 	case *TTuple:
 		n := &TTuple{Pos: t.Pos}
 		for _, e := range t.Elems {

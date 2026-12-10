@@ -6,6 +6,7 @@ package cgen
 
 import (
 	"fmt"
+	"hash/fnv"
 	"strings"
 
 	"github.com/misha/tygin/internal/syntax"
@@ -87,9 +88,9 @@ func mangle(t *syntax.RType) string {
 	case syntax.RArr:
 		return "a" + mangle(t.Elem)
 	case syntax.RRec: // names are length-prefixed so that mangling is unambiguous
-		return fmt.Sprintf("r%d%s", len(t.Name), t.Name)
+		return fmt.Sprintf("r%d%s", len(cid(t.Name)), cid(t.Name))
 	case syntax.REnum:
-		return fmt.Sprintf("e%d%s", len(t.Name), t.Name)
+		return fmt.Sprintf("e%d%s", len(cid(t.Name)), cid(t.Name))
 	case syntax.RTup:
 		m := "t"
 		for _, e := range t.Elems {
@@ -122,9 +123,9 @@ func (g *gen) ctype(t *syntax.RType) string {
 		}
 		return name
 	case syntax.RRec:
-		return "tl_rec_" + t.Name
+		return "tl_rec_" + cid(t.Name)
 	case syntax.REnum:
-		return "tl_enum_" + t.Name
+		return "tl_enum_" + cid(t.Name)
 	case syntax.RTup:
 		name := "tl_tup_" + mangle(t)
 		if !g.tuples[name] {
@@ -199,15 +200,59 @@ func cname(d *syntax.FnDecl) string {
 	return "tl_" + d.Name
 }
 
+// cid makes a type name usable in C identifiers: an instance name like
+// option[int] becomes option_int_ plus a hash that keeps it unique.
+func cid(name string) string {
+	ok := true
+	b := []byte(name)
+	for i, c := range b {
+		if !(c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9') {
+			b[i] = '_'
+			ok = false
+		}
+	}
+	if ok {
+		return name
+	}
+	h := fnv.New32a()
+	h.Write([]byte(name))
+	return fmt.Sprintf("%s%08x", b, h.Sum32())
+}
+
 // Generate returns a complete C translation unit.
 func Generate(prog *syntax.Program) string {
 	g := &gen{tuples: map[string]bool{}, enums: map[string]bool{}}
 	for _, ed := range prog.Enums {
 		g.enums[ed.Name] = true
 	}
-	// An enum is a tag plus a union of payloads. Enums come first:
-	// records and later enums may hold them.
+	// An enum is a tag plus a union of payloads. Enums come first, each
+	// after the enums its payloads hold (instances of generic enums are
+	// listed last but may be used by earlier ones); records follow.
+	byName := map[string]*syntax.EnumDecl{}
 	for _, ed := range prog.Enums {
+		byName[ed.Name] = ed
+	}
+	var order []*syntax.EnumDecl
+	done := map[string]bool{}
+	var visit func(ed *syntax.EnumDecl)
+	visit = func(ed *syntax.EnumDecl) {
+		if done[ed.Name] || len(ed.TypeParams) > 0 {
+			return
+		}
+		done[ed.Name] = true
+		for _, v := range ed.Variants {
+			for _, f := range v.Fields {
+				if n, ok := f.Ty.(*syntax.TNamed); ok && byName[n.Name] != nil {
+					visit(byName[n.Name])
+				}
+			}
+		}
+		order = append(order, ed)
+	}
+	for _, ed := range prog.Enums {
+		visit(ed)
+	}
+	for _, ed := range order {
 		var arms, names []string
 		for _, v := range ed.Variants {
 			names = append(names, cstring(v.Name))
@@ -224,12 +269,15 @@ func Generate(prog *syntax.Program) string {
 		if len(arms) > 0 {
 			union = " union { " + strings.Join(arms, " ") + " } u;"
 		}
-		fmt.Fprintf(&g.types, "typedef struct { int32_t tag;%s } tl_enum_%s;\n", union, ed.Name)
+		fmt.Fprintf(&g.types, "typedef struct { int32_t tag;%s } tl_enum_%s;\n", union, cid(ed.Name))
 		if len(names) > 0 {
-			fmt.Fprintf(&g.types, "static const char *const tl_names_%s[] __attribute__((unused)) = { %s };\n", ed.Name, strings.Join(names, ", "))
+			fmt.Fprintf(&g.types, "static const char *const tl_names_%s[] __attribute__((unused)) = { %s };\n", cid(ed.Name), strings.Join(names, ", "))
 		}
 	}
 	for _, td := range prog.Types {
+		if len(td.TypeParams) > 0 {
+			continue
+		}
 		var fields []string
 		for _, f := range td.Fields {
 			fields = append(fields, fmt.Sprintf("%s %s;", g.ptype(f.Ty), f.Name))
@@ -237,7 +285,7 @@ func Generate(prog *syntax.Program) string {
 		if len(fields) == 0 {
 			fields = []string{"tl_unit _empty;"}
 		}
-		fmt.Fprintf(&g.types, "typedef struct { %s } tl_rec_%s;\n", strings.Join(fields, " "), td.Name)
+		fmt.Fprintf(&g.types, "typedef struct { %s } tl_rec_%s;\n", strings.Join(fields, " "), cid(td.Name))
 	}
 	for _, d := range prog.Decls {
 		if d.Kind == syntax.KFn && len(d.TypeParams) == 0 {
@@ -306,7 +354,7 @@ func (g *gen) expr(e syntax.Expr) string {
 			return "(" + g.lookup(e.LenOf) + ".len)"
 		}
 		if e.Ctor != nil {
-			return fmt.Sprintf("((tl_enum_%s){ .tag = %d })", e.Ctor.Enum, e.Ctor.Tag)
+			return fmt.Sprintf("((tl_enum_%s){ .tag = %d })", cid(e.Ctor.Enum), e.Ctor.Tag)
 		}
 		return g.lookup(e.Name)
 	case *syntax.UnE:
@@ -375,7 +423,7 @@ func (g *gen) expr(e syntax.Expr) string {
 			fmt.Fprintf(&b, "%s %s = %s; ", g.ctype(f.Val.Info().RT), tmp, g.expr(f.Val))
 			parts = append(parts, "."+f.Name+" = "+tmp)
 		}
-		fmt.Fprintf(&b, "(tl_rec_%s){ %s }; })", e.Type, strings.Join(parts, ", "))
+		fmt.Fprintf(&b, "(tl_rec_%s){ %s }; })", cid(e.Type), strings.Join(parts, ", "))
 		return b.String()
 	}
 	panic(fmt.Sprintf("cgen: unexpected %T", e))
@@ -399,7 +447,7 @@ func (g *gen) stmt(b *strings.Builder, s syntax.Stmt) {
 		val := g.expr(s.Val)
 		g.counter++
 		tmp := fmt.Sprintf("rec_%d", g.counter)
-		fmt.Fprintf(b, "tl_rec_%s %s = %s; ", s.Type, tmp, val)
+		fmt.Fprintf(b, "tl_rec_%s %s = %s; ", cid(s.Type), tmp, val)
 		for _, f := range s.Fields {
 			fmt.Fprintf(b, "__typeof__(%s.%s) %s = %s.%s; ", tmp, f.Field, g.local(f.Name), tmp, f.Field)
 		}
@@ -464,7 +512,7 @@ func (g *gen) call(e *syntax.CallE) string {
 	}
 	if e.Ctor != nil {
 		if len(e.Args) == 0 {
-			return fmt.Sprintf("((tl_enum_%s){ .tag = %d })", e.Ctor.Enum, e.Ctor.Tag)
+			return fmt.Sprintf("((tl_enum_%s){ .tag = %d })", cid(e.Ctor.Enum), e.Ctor.Tag)
 		}
 		var b strings.Builder
 		var parts []string
@@ -475,7 +523,7 @@ func (g *gen) call(e *syntax.CallE) string {
 			fmt.Fprintf(&b, "%s %s = %s; ", g.ctype(a.Info().RT), tmp, g.expr(a))
 			parts = append(parts, fmt.Sprintf(".f_%s = %s", e.Ctor.Fields[i], tmp))
 		}
-		fmt.Fprintf(&b, "(tl_enum_%s){ .tag = %d, .u.v_%s = { %s } }; })", e.Ctor.Enum, e.Ctor.Tag, e.Name, strings.Join(parts, ", "))
+		fmt.Fprintf(&b, "(tl_enum_%s){ .tag = %d, .u.v_%s = { %s } }; })", cid(e.Ctor.Enum), e.Ctor.Tag, e.Name, strings.Join(parts, ", "))
 		return b.String()
 	}
 	args := make([]string, len(e.Args))
@@ -513,7 +561,7 @@ func (g *gen) call(e *syntax.CallE) string {
 		var p string
 		switch rt := e.Args[0].Info().RT; rt.Kind {
 		case syntax.REnum:
-			return fmt.Sprintf("(tl_print_str(tl_names_%s[(%s).tag])%s)", rt.Name, args[0], nl)
+			return fmt.Sprintf("(tl_print_str(tl_names_%s[(%s).tag])%s)", cid(rt.Name), args[0], nl)
 		case syntax.RBool:
 			p = "tl_print_bool"
 		case syntax.RStr:

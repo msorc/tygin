@@ -1,0 +1,5 @@
+// expect: cannot take the record 'acct' as a type argument
+enum option[T: type] { None, Some(value: T) }
+type acct { id: int }
+fn f(o: option[acct]) -> int = 0
+fn main() { }

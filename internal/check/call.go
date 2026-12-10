@@ -66,7 +66,7 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 		switch t := t.(type) {
 		case TyInt, TyBool, TyStr:
 		case TyEnum:
-			if !fs.c.enums[t.Name].Simple {
+			if !fs.c.enums.at(t.Name).Simple {
 				errf(e.Args[0].Info().Pos, "%s shows only enums without payloads or indices; use 'match' to print a %s", e.Name, t.Name)
 			}
 		default:
@@ -87,6 +87,11 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 		e.Ctor = ctorRef(v)
 		return fs.construct(v, e.Pos, e.Args, e.StaticArgs)
 	}
+	if g := fs.c.genVariants[e.Name]; g != nil {
+		t, v := fs.genericVariant(g, e.Name, e.Pos, e.Args, e.StaticArgs)
+		e.Ctor = ctorRef(v)
+		return t
+	}
 	if e.Bare {
 		errf(e.Pos, "expected '(' after the static arguments of '%s'", e.Name)
 	}
@@ -98,10 +103,10 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 	}
 	borrowed := map[*binding]bool{}
 	before := copyConsumed(fs.consumed)
-	argTy := func(i int, borrow bool) Ty {
+	argTy := func(i int, borrow bool, want string) Ty {
 		arg := e.Args[i]
 		if !borrow {
-			return fs.infer(arg)
+			return fs.inferWant(arg, want)
 		}
 		t := fs.borrowAny(arg)
 		if v, ok := arg.(*syntax.VarE); ok {
@@ -180,7 +185,7 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 	if tys == nil {
 		tys = make([]Ty, len(e.Args))
 		for i, p := range callee.Params {
-			tys[i] = argTy(i, p.Borrow)
+			tys[i] = argTy(i, p.Borrow, wantOf(p.Ty))
 		}
 	}
 	for i, p := range callee.Params {

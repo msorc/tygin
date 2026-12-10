@@ -44,7 +44,7 @@ whole programs.
 | `cmd/tygin` | CLI: check / emit-c / build / run |
 | `internal/syntax` | lexer, AST, recursive-descent parser. `Node.RT` = runtime type filled by checker. `clone.go` copies a generic function with its type parameters substituted |
 | `internal/static` | static terms (`Var`, `IntC`, `BoolC`, `App`), light simplifying constructors, `Subst`; `smt.go` keeps a pool of `z3 -in` processes (each query in push/pop), renames query vars canonically, and caches results in memory and on disk (`TYGIN_CACHE`, `off` to disable), with model parsing for counterexamples |
-| `internal/check` | `sig.go` elaborates signatures and record types; `check.go` holds per-function state, `prove`, return matching and leak errors; `infer.go` handles expressions and statements, linearity, records and fields; `enum.go` handles enums, field templates, constructors, `match`, and the n-way branch join shared with `if`; `generic.go` handles type-argument inference and instantiation; `call.go` handles calls, built-ins, index unification and termination |
+| `internal/check` | `sig.go` elaborates signatures and record types; `check.go` holds per-function state, `prove`, return matching and leak errors; `infer.go` handles expressions and statements, linearity, records and fields; `enum.go` handles enums, field templates, constructors, `match`, and the n-way branch join shared with `if`; `generic.go` handles type-argument inference and instantiation; `gentype.go` handles generic enums/records and the locked type tables; `call.go` handles calls, built-ins, index unification and termination |
 | `internal/cgen` | emits GNU C11 (statement expressions `({ ... })`); erases lemmas, asserts and indices |
 | `internal/diag` | Rust-style diagnostics with source caret and notes |
 | `examples/`, `apps/` | programs that must verify and run |
@@ -122,6 +122,19 @@ whole programs.
   templates and emits instances as `ti_f_N` (`FnDecl.CName`, `CallE.CName`).
   So proofs and linearity are checked per instance, and an unused generic
   body is never checked. Errors get a note `in 'f[int]', needed at ...`.
+- Generic types (`gentype.go`): `enum option[T: type]` / `type pair[A:
+  type, B: type]` are templates (`c.genEnums`, `c.genRecs`, variant names
+  in `c.genVariants`). `resolveType` rewrites `option[int]` (`TNamed.TypeArgs`)
+  to the instance name `option[int]` (a TNamed with no TypeArgs) and
+  `instType` creates it: clone (`syntax.InstantiateEnum/Type`), resolve
+  nested uses, `elabEnumAs(.., instance)` without global variant entries,
+  then `putNew` into the locked `c.enums`/`c.recs` tables. Signatures,
+  fields and annotations are resolved *in place* because cgen reads them.
+  Constructors bind T from the payload (`bindTypeArgs`, `bindNamed`) or
+  from `fs.want`, the expected enum instance passed by `inferWant` through
+  results, arguments, lets, assignments and fields. Instances are appended
+  to `prog.Enums/Types`; cgen orders enums by dependency and makes names
+  C-safe with `cid`.
 - Loops (`loop.go`): a `var` binding is `mutable`, and its `ty` is the
   type of its *current* value (SSA style), so `x = e` sets `b.ty`.
   `fs.branches` snapshots vars before each path and joins the results with
@@ -168,6 +181,8 @@ fn div(a: int, b: int) -> reply(b != 0) = if b == 0 { Fail(1) } else { Done(a / 
 fn div_nz(a: int, b: int) -> int requires b != 0 = match div(a, b) { Done(v) => v }  // no Fail arm needed
 fn sum(a: &arr(int, n)) -> int { var i = 0; var s = 0; while i < n invariant 0 <= i && i <= n decreases n - i { s = s + a[i]; i = i + 1; } s }
 fn last[T: type](a: &arr(T, n)) -> T requires n > 0 = a[n - 1]       // last(colors), last[T = int](xs)
+enum option[T: type] { None, Some(value: T) }                          // option[int]; None typed from context or None[T = int]
+fn unwrap[T: type](o: option[T]) -> T requires o != None = match o { Some(v) => v }
 spec fn sorted(a: arr(int), n: int) -> bool = forall i, j :: 0 <= i && i <= j && j < n ==> a[i] <= a[j]
 fn bump(a: &arr(int, n)) requires n > 0 ensures a[0] == old(a)[0] + 1 { a[0] = a[0] + 1; }   // old(a): contents on entry
 ```
@@ -183,11 +198,12 @@ Built-ins: `arr_new(n, v)`, `free(a)`, `len(a)`, `print(x)`, `println(x?)`,
 - Contents are tracked only for int/bool arrays; str/enum reads are fresh.
   Arrays can't hold records, and lemmas/axioms can't take arrays.
 - Record fields and enum payloads are scalars only (int/nat/bool/str/enum).
-  Enums cannot be recursive or generic.
+  Enums and records cannot be recursive; generic ones take scalar type
+  arguments only (int/nat/bool/str/enum).
 - `var` holds scalars only (int/bool/str/enum); loops have no `break`.
 - Type arguments carry no indices, so values passing through `T` lose
-  their indices (`id(5)` is some int). Generic types (`enum option(T)`)
-  are not supported, and generic bodies are checked only when instantiated.
+  their indices (`id(5)` is some int). Generic bodies (functions and
+  types) are checked only when instantiated.
 - The disk proof cache is keyed by the canonical query; set `TYGIN_CACHE=off`
   to force fresh proofs when debugging the solver bridge.
 - Only the first error per declaration is reported.
@@ -196,9 +212,9 @@ Built-ins: `arr_new(n, v)`, `free(a)`, `len(a)`, `print(x)`, `println(x?)`,
 
 1. ~~Sum types and `match`~~ (done: `enum`, indexed variants, exhaustive
    `match`; `apps/orders.tygin` uses named states).
-2. ~~Generics by monomorphization~~ (done for functions: `fn f[T: type]`).
-   Next: generic enums and records (`enum option(T)`), and keeping indices
-   through `T`.
+2. ~~Generics by monomorphization~~ (done: `fn f[T: type]`, `enum
+   option[T: type]`, `type pair[A: type, B: type]`). Next: keeping indices
+   through `T`, and recursive types.
 3. ~~`while` loops with `invariant` and `decreases`~~ (done: `var`, `x = e`,
    `while`).
 4. Green threads: an M:N C runtime with work stealing, `spawn`, and linear

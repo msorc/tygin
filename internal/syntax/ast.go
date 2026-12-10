@@ -264,10 +264,11 @@ type (
 		Pos   diag.Pos
 		Inner TypeExpr
 	}
-	TNamed struct { // a user record type: order(s, p)
-		Pos  diag.Pos
-		Name string
-		Args []Expr
+	TNamed struct { // a user type: order(s, p), option[int]
+		Pos      diag.Pos
+		Name     string
+		TypeArgs []TypeExpr // option[int]: arguments of a generic type
+		Args     []Expr
 	}
 	TTuple struct {
 		Pos   diag.Pos
@@ -344,21 +345,23 @@ type FieldDecl struct {
 
 // TypeDecl declares a linear record type indexed by static parameters.
 type TypeDecl struct {
-	Pos      diag.Pos
-	Name     string
-	Params   []StaticParam
-	Requires []Expr // invariant on the indices
-	Fields   []FieldDecl
+	Pos        diag.Pos
+	Name       string
+	TypeParams []StaticParam // type box[T: type] { ... }: generic
+	Params     []StaticParam
+	Requires   []Expr // invariant on the indices
+	Fields     []FieldDecl
 }
 
 // EnumDecl declares a sum type. An enum without index parameters is
 // indexed by its tag: State(s) is a State whose variant is s. With
 // parameters, each variant may constrain them with 'where'.
 type EnumDecl struct {
-	Pos      diag.Pos
-	Name     string
-	Params   []StaticParam
-	Variants []VariantDecl
+	Pos        diag.Pos
+	Name       string
+	TypeParams []StaticParam // enum option[T: type] { ... }: generic
+	Params     []StaticParam
+	Variants   []VariantDecl
 }
 
 type VariantDecl struct {

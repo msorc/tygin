@@ -1,0 +1,3 @@
+// expect: only functions inside 'impl box' can create a box
+type box[T: type] { v: T }
+fn main() { let b = box { v: 1 }; }

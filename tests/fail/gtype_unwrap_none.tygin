@@ -1,0 +1,4 @@
+// expect: precondition of 'unwrap' may not hold
+enum option[T: type] { None, Some(value: T) }
+fn unwrap[T: type](o: option[T]) -> T requires o != None = match o { Some(v) => v }
+fn main() { let o: option[int] = None; println(unwrap(o)); }

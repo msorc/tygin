@@ -1,0 +1,4 @@
+// expect: this 'match' does not cover 'None'
+enum option[T: type] { None, Some(value: T) }
+fn get(o: option[int]) -> int = match o { Some(v) => v }
+fn main() { println(get(Some(1))); }

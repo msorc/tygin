@@ -104,10 +104,24 @@ func (p *parser) program() (prog *Program, err *diag.Error) {
 	return prog, nil
 }
 
+// typeParams parses '[T: type, U: type]' after the '[' of a type declaration.
+func (p *parser) typeParams() []StaticParam {
+	sps := p.staticParams("]", "a type parameter name")
+	for _, sp := range sps {
+		if sp.Sort != "type" {
+			p.fail(Token{Pos: sp.Pos, Text: sp.Name}, "a generic type takes type parameters only ('%s: type'); index parameters go in parentheses", sp.Name)
+		}
+	}
+	return sps
+}
+
 func (p *parser) typeDecl() *TypeDecl {
 	t := p.expect("type")
 	name := p.ident("a type name")
 	td := &TypeDecl{Pos: t.Pos, Name: name.Text}
+	if p.accept("[") {
+		td.TypeParams = p.typeParams()
+	}
 	if p.accept("(") {
 		td.Params = p.staticParams(")", "a type index name")
 	}
@@ -155,6 +169,9 @@ func (p *parser) enumDecl() *EnumDecl {
 	t := p.expect("enum")
 	name := p.ident("an enum name")
 	ed := &EnumDecl{Pos: t.Pos, Name: name.Text}
+	if p.accept("[") {
+		ed.TypeParams = p.typeParams()
+	}
 	if p.accept("(") {
 		ed.Params = p.staticParams(")", "an enum index name")
 	}
@@ -357,6 +374,15 @@ func (p *parser) typ() TypeExpr {
 	}
 	if t.Kind == Ident {
 		nt := &TNamed{Pos: t.Pos, Name: t.Text}
+		if p.accept("[") {
+			for !p.is("]") {
+				nt.TypeArgs = append(nt.TypeArgs, p.typ())
+				if !p.accept(",") {
+					break
+				}
+			}
+			p.expect("]")
+		}
 		if p.accept("(") {
 			for !p.is(")") {
 				nt.Args = append(nt.Args, p.expr())

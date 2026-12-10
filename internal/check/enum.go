@@ -17,7 +17,7 @@ func (c *checker) checkTypeName(pos diag.Pos, name string) {
 	case "int", "bool", "nat", "unit", "str", "arr":
 		errf(pos, "'%s' is a built-in type", name)
 	}
-	if c.recs[name] != nil || c.enums[name] != nil {
+	if c.recs.at(name) != nil || c.enums.at(name) != nil {
 		errf(pos, "type '%s' is defined twice", name)
 	}
 }
@@ -33,7 +33,7 @@ func (c *checker) staticSort(sp syntax.StaticParam) (static.Sort, *EnumDef) {
 	case "type":
 		errf(sp.Pos, "only functions take type parameters")
 	}
-	ed, ok := c.enums[sp.Sort]
+	ed, ok := c.enums.get(sp.Sort)
 	if !ok {
 		errf(sp.Pos, "unknown sort '%s' for index '%s'; use int, bool or an enum declared earlier", sp.Sort, sp.Name)
 	}
@@ -71,6 +71,18 @@ func (c *checker) constSym(n string) (sym, bool) {
 		return sym{spec: s}, true
 	}
 	v := c.variants[n]
+	if g := c.genVariants[n]; g != nil && v == nil {
+		// A variant of a generic enum: its tag is the same in every
+		// instance, so it is a constant like any other variant.
+		for i, vd := range g.Variants {
+			if vd.Name == n {
+				if len(g.Params) > 0 {
+					return sym{other: "a variant of the indexed enum " + g.Name}, true
+				}
+				return sym{term: static.EnumC{V: int64(i), Name: n}}, true
+			}
+		}
+	}
 	if v == nil {
 		return sym{}, false
 	}
@@ -83,7 +95,7 @@ func (c *checker) constSym(n string) (sym, bool) {
 // enumSym is what a variable of enum type means in a static
 // expression: its tag, when the enum is indexed by its tag.
 func (c *checker) enumSym(t TyEnum) sym {
-	if c.enums[t.Name].Tagged {
+	if c.enums.at(t.Name).Tagged {
 		return sym{term: t.Idx[0]}
 	}
 	return sym{other: "a " + t.Name}
@@ -109,6 +121,7 @@ type bareFn func(display string, s static.Sort) *static.Var
 // or an enum like State, State(Paid) or reply(ok). With no arguments at
 // all, every index comes from bare.
 func (c *checker) namedType(t *syntax.TNamed, look lookupFn, implicit implicitFn, bare bareFn) Ty {
+	t = c.resolveType(t).(*syntax.TNamed)
 	indices := func(kind string, params []*static.Var, pes []*EnumDef) []static.Term {
 		idx := make([]static.Term, len(params))
 		if len(t.Args) == 0 && bare != nil {
@@ -130,10 +143,10 @@ func (c *checker) namedType(t *syntax.TNamed, look lookupFn, implicit implicitFn
 		}
 		return idx
 	}
-	if def, ok := c.recs[t.Name]; ok {
+	if def, ok := c.recs.get(t.Name); ok {
 		return TyRec{t.Name, indices("type", def.Params, def.ParamEnums)}
 	}
-	if def, ok := c.enums[t.Name]; ok {
+	if def, ok := c.enums.get(t.Name); ok {
 		if !def.Tagged {
 			return TyEnum{t.Name, indices("enum", def.Params, def.ParamEnums)}
 		}
@@ -164,7 +177,7 @@ func (c *checker) namedType(t *syntax.TNamed, look lookupFn, implicit implicitFn
 func (c *checker) tyInvariants(t Ty) []static.Term {
 	switch t := t.(type) {
 	case TyRec:
-		def := c.recs[t.Name]
+		def := c.recs.at(t.Name)
 		m := def.inst(t.Idx)
 		var out []static.Term
 		for _, inv := range def.Inv {
@@ -172,7 +185,7 @@ func (c *checker) tyInvariants(t Ty) []static.Term {
 		}
 		return out
 	case TyEnum:
-		def := c.enums[t.Name]
+		def := c.enums.at(t.Name)
 		if def.Tagged {
 			return []static.Term{rangeOf(def, t.Idx[0])}
 		}
@@ -199,6 +212,7 @@ func (c *checker) tyInvariants(t Ty) []static.Term {
 // elabField elaborates a record field or a variant payload field.
 func (c *checker) elabField(f syntax.FieldDecl, look lookupFn, what string) FieldDef {
 	fd := FieldDef{Name: f.Name}
+	f.Ty = c.resolveType(f.Ty)
 	hole := func(s static.Sort) *static.Var {
 		v := c.freshVar(f.Name, s)
 		fd.Holes = append(fd.Holes, v)
@@ -228,7 +242,7 @@ func (c *checker) elabField(f syntax.FieldDecl, look lookupFn, what string) Fiel
 	case *syntax.TStr:
 		fd.Ty = TyStr{}
 	case *syntax.TNamed:
-		if c.recs[t.Name] != nil || c.declared[t.Name] == "type" {
+		if c.recs.at(t.Name) != nil || c.declared[t.Name] == "type" {
 			errf(t.Pos, "%s cannot hold the record '%s' in this version; use int, nat, bool, str or an enum", what, t.Name)
 		}
 		fd.Ty = c.namedType(t, look, nil, func(_ string, s static.Sort) *static.Var { return hole(s) })
@@ -238,8 +252,14 @@ func (c *checker) elabField(f syntax.FieldDecl, look lookupFn, what string) Fiel
 	return fd
 }
 
-func (c *checker) elabEnum(ed *syntax.EnumDecl) *EnumDef {
-	c.checkTypeName(ed.Pos, ed.Name)
+func (c *checker) elabEnum(ed *syntax.EnumDecl) *EnumDef { return c.elabEnumAs(ed, false) }
+
+// elabEnumAs elaborates an enum; an instance of a generic enum shares
+// its variant names with the other instances, so they are not global.
+func (c *checker) elabEnumAs(ed *syntax.EnumDecl, instance bool) *EnumDef {
+	if !instance {
+		c.checkTypeName(ed.Pos, ed.Name)
+	}
 	def := &EnumDef{Decl: ed, Name: ed.Name}
 	names := map[string]sym{}
 	look := c.scoped(names)
@@ -262,16 +282,25 @@ func (c *checker) elabEnum(ed *syntax.EnumDecl) *EnumDef {
 			def.Inv = append(def.Inv, rangeOf(pe, v))
 		}
 	}
+	for i := range ed.Variants {
+		for j := range ed.Variants[i].Fields {
+			f := &ed.Variants[i].Fields[j]
+			f.Ty = c.resolveType(f.Ty) // in place: the C generator reads it too
+		}
+	}
 	seen := map[string]bool{}
 	for j, vd := range ed.Variants {
 		if seen[vd.Name] {
 			errf(vd.Pos, "variant '%s' is listed twice", vd.Name)
 		}
 		seen[vd.Name] = true
-		if prev := c.variants[vd.Name]; prev != nil {
+		if prev := c.variants[vd.Name]; prev != nil && !instance {
 			errf(vd.Pos, "variant '%s' is already defined in enum '%s'; variant names must be unique", vd.Name, prev.Enum.Name)
 		}
-		if builtins[vd.Name] || c.declared[vd.Name] != "" {
+		if g := c.genVariants[vd.Name]; g != nil && !instance {
+			errf(vd.Pos, "variant '%s' is already defined in enum '%s'; variant names must be unique", vd.Name, g.Name)
+		}
+		if (builtins[vd.Name] || c.declared[vd.Name] != "") && !instance {
 			errf(vd.Pos, "variant '%s' clashes with a type or built-in of the same name", vd.Name)
 		}
 		v := &VariantDef{Enum: def, Name: vd.Name, Tag: j}
@@ -307,8 +336,10 @@ func (c *checker) elabEnum(ed *syntax.EnumDecl) *EnumDef {
 	if def.Tagged {
 		markTag(def.Params[0], def)
 	}
-	for _, v := range def.Variants {
-		c.variants[v.Name] = v
+	if !instance {
+		for _, v := range def.Variants {
+			c.variants[v.Name] = v
+		}
 	}
 	return def
 }
@@ -341,6 +372,7 @@ func (fs *fstate) fieldTy(params []*static.Var, idx []static.Term, fd FieldDef, 
 type fieldVal struct {
 	fd  FieldDef
 	val syntax.Expr
+	pre Ty // the value's type, if already inferred
 }
 
 type pendEq struct {
@@ -362,7 +394,14 @@ func (fs *fstate) fillFields(owner string, params []*static.Var, m map[string]st
 		for _, h := range fv.fd.Holes {
 			solvable[h.ID] = true
 		}
-		got := fs.infer(fv.val)
+		got := fv.pre
+		if got == nil {
+			want := ""
+			if et, ok := fv.fd.Ty.(TyEnum); ok {
+				want = et.Name
+			}
+			got = fs.inferWant(fv.val, want)
+		}
 		pos := fv.val.Info().Pos
 		if shape(got) != shape(fv.fd.Ty) {
 			errf(pos, "field '%s' of %s should be %s, found %s", fv.fd.Name, owner, shape(fv.fd.Ty), shape(got))
@@ -482,6 +521,12 @@ func solveWhere(where static.Term, params []*static.Var, m map[string]static.Ter
 
 // construct checks a variant constructor V or V(args).
 func (fs *fstate) construct(v *VariantDef, pos diag.Pos, args []syntax.Expr, sargs []syntax.StaticArg) Ty {
+	return fs.constructPre(v, pos, args, sargs, nil)
+}
+
+// constructPre is construct where pre[i], if given, is the already
+// inferred type of args[i].
+func (fs *fstate) constructPre(v *VariantDef, pos diag.Pos, args []syntax.Expr, sargs []syntax.StaticArg, pre []Ty) Ty {
 	def := v.Enum
 	if len(args) != len(v.Fields) {
 		if len(v.Fields) == 0 {
@@ -496,7 +541,10 @@ func (fs *fstate) construct(v *VariantDef, pos diag.Pos, args []syntax.Expr, sar
 	fs.staticArgs(def.Name, def.Params, sargs, m)
 	vals := make([]fieldVal, len(args))
 	for i, a := range args {
-		vals[i] = fieldVal{v.Fields[i], a}
+		vals[i] = fieldVal{fd: v.Fields[i], val: a}
+		if pre != nil {
+			vals[i].pre = pre[i]
+		}
 	}
 	eqs := fs.fillFields(v.Name, def.Params, m, vals)
 	solveWhere(v.Where, def.Params, m)
@@ -628,12 +676,13 @@ func patternHint(v *VariantDef) string {
 }
 
 func (fs *fstate) match(e *syntax.MatchE) Ty {
+	want := fs.want
 	st := fs.infer(e.Scrut)
 	et, ok := st.(TyEnum)
 	if !ok {
 		errf(e.Scrut.Info().Pos, "'match' takes apart an enum value, but this is %s", shape(st))
 	}
-	def := fs.c.enums[et.Name]
+	def := fs.c.enums.at(et.Name)
 	var tag static.Term
 	if def.Tagged {
 		tag = et.Idx[0]
@@ -710,7 +759,7 @@ func (fs *fstate) match(e *syntax.MatchE) Ty {
 				mark := len(fs.vars)
 				fs.letBind(b, fs.fieldTy(def.Params, et.Idx, v.Fields[i], b), arm.BindPos[i], mark)
 			}
-			t := fs.infer(arm.Body)
+			t := fs.inferWant(arm.Body, want)
 			fs.scope = saved
 			return t
 		}})

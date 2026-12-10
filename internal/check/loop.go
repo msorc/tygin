@@ -24,7 +24,7 @@ func varElem(t Ty) bool {
 
 func (fs *fstate) varStmt(s *syntax.VarS) {
 	mark := len(fs.vars)
-	t := fs.infer(s.Val)
+	t := fs.inferWant(s.Val, fs.annotWant(&s.Ty))
 	if !varElem(t) {
 		errf(s.Val.Info().Pos, "a 'var' holds an int, bool, str or enum, not %s; arrays and records are linear and are passed along instead", shape(t))
 	}
@@ -48,7 +48,7 @@ func (fs *fstate) assign(s *syntax.AssignS) {
 			Note("declare it with 'var %s = ...' to make it mutable", s.Name))
 	}
 	mark := len(fs.vars)
-	t := fs.infer(s.Val)
+	t := fs.inferWant(s.Val, wantOf(b.ty))
 	if shape(t) != shape(b.ty) {
 		errf(s.Val.Info().Pos, "cannot assign %s to '%s', which holds %s", shape(t), s.Name, shape(b.ty))
 	}

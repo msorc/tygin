@@ -1,0 +1,4 @@
+// expect: 'option' takes 1 type argument(s), got 2
+enum option[T: type] { None, Some(value: T) }
+fn f(o: option[int, int]) -> int = 0
+fn main() { }

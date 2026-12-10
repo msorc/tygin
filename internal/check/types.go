@@ -233,6 +233,9 @@ type RecDef struct {
 	ParamEnums []*EnumDef // the enum sort of each parameter, or nil
 	Inv        []static.Term
 	Fields     []FieldDef
+	// For an instance of a generic record: the template and arguments.
+	Generic  string
+	TypeArgs map[string]syntax.TypeExpr
 }
 
 // FieldDef is a record field or a variant's payload field. Ty is a
@@ -279,6 +282,9 @@ type EnumDef struct {
 	Simple bool
 	// Inv constrains the declared indices (ranges of enum-sorted ones).
 	Inv []static.Term
+	// For an instance of a generic enum: the template and arguments.
+	Generic  string
+	TypeArgs map[string]syntax.TypeExpr
 }
 
 type VariantDef struct {

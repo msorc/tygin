@@ -196,10 +196,10 @@ func (c *checker) elemOf(t syntax.TypeExpr) Elem {
 	case *syntax.TStr:
 		return Elem{Kind: syntax.RStr}
 	case *syntax.TNamed:
-		if _, ok := c.enums[t.Name]; ok && len(t.Args) == 0 {
+		if _, ok := c.enums.get(t.Name); ok && len(t.Args) == 0 {
 			return Elem{Kind: syntax.REnum, Name: t.Name}
 		}
-		if _, ok := c.recs[t.Name]; ok {
+		if _, ok := c.recs.get(t.Name); ok {
 			errf(t.Pos, "arrays cannot hold records in this version (records are linear)")
 		}
 	}
@@ -224,6 +224,16 @@ func (c *checker) freshVar(display string, s static.Sort) *static.Var {
 }
 
 func (c *checker) elabSig(d *syntax.FnDecl, index int) *Sig {
+	// Generic type uses become instance names, in place, since the C
+	// generator reads these types too.
+	for i := range d.Params {
+		d.Params[i].Ty = c.resolveType(d.Params[i].Ty)
+	}
+	if d.Ret != nil {
+		for i := range d.Ret.Tys {
+			d.Ret.Tys[i] = c.resolveType(d.Ret.Tys[i])
+		}
+	}
 	s := &Sig{Decl: d, Index: index, Names: map[string]*static.Var{}}
 	names := map[string]sym{}
 	look := c.scoped(names)
@@ -278,7 +288,7 @@ func (c *checker) elabSig(d *syntax.FnDecl, index int) *Sig {
 			}
 		case *syntax.TNamed:
 			// 's: State' names the variant of s, as 'x: int' names x.
-			if ed, ok := c.enums[t.Name]; ok && ed.Tagged && len(t.Args) == 0 {
+			if ed, ok := c.enums.get(t.Name); ok && ed.Tagged && len(t.Args) == 0 {
 				tagOf[p.Name] = addStatic(p.Name, static.SInt)
 				markTag(tagOf[p.Name], ed)
 			}
@@ -293,7 +303,7 @@ func (c *checker) elabSig(d *syntax.FnDecl, index int) *Sig {
 			case *syntax.TArr:
 				ok = true
 			case *syntax.TNamed:
-				_, isEnum := c.enums[in.Name]
+				_, isEnum := c.enums.get(in.Name)
 				ok = !isEnum
 			}
 			if !ok {
@@ -532,8 +542,12 @@ func (c *checker) retComp(s *Sig, d *syntax.FnDecl, name string, single bool, rt
 	return nil
 }
 
-func (c *checker) elabType(td *syntax.TypeDecl) *RecDef {
-	c.checkTypeName(td.Pos, td.Name)
+func (c *checker) elabType(td *syntax.TypeDecl) *RecDef { return c.elabTypeAs(td, false) }
+
+func (c *checker) elabTypeAs(td *syntax.TypeDecl, instance bool) *RecDef {
+	if !instance {
+		c.checkTypeName(td.Pos, td.Name)
+	}
 	def := &RecDef{Decl: td}
 	names := map[string]sym{}
 	look := c.scoped(names)
@@ -555,6 +569,9 @@ func (c *checker) elabType(td *syntax.TypeDecl) *RecDef {
 		t := conv(r, look, nil)
 		wantSort(r, t, static.SBool)
 		def.Inv = append(def.Inv, t)
+	}
+	for j := range td.Fields {
+		td.Fields[j].Ty = c.resolveType(td.Fields[j].Ty)
 	}
 	seen := map[string]bool{}
 	for _, f := range td.Fields {

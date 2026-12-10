@@ -11,7 +11,40 @@ import (
 
 // infer checks e and returns its type. Owned arrays mentioned by name
 // are moved (consumed).
-func (fs *fstate) infer(e syntax.Expr) (ty Ty) {
+func (fs *fstate) infer(e syntax.Expr) Ty { return fs.inferWant(e, "") }
+
+// inferWant infers e where a value of the enum instance want is
+// expected. Only result positions (blocks, branches, arms) pass it on.
+func (fs *fstate) inferWant(e syntax.Expr, want string) Ty {
+	saved := fs.want
+	fs.want = want
+	defer func() { fs.want = saved }()
+	return fs.infer0(e)
+}
+
+// annotWant resolves an annotation in place and returns the enum
+// instance it names, as a hint for the value.
+func (fs *fstate) annotWant(t *syntax.TypeExpr) string {
+	if *t == nil {
+		return ""
+	}
+	*t = fs.c.resolveType(*t)
+	if n, ok := (*t).(*syntax.TNamed); ok {
+		if _, isEnum := fs.c.enums.get(n.Name); isEnum {
+			return n.Name
+		}
+	}
+	return ""
+}
+
+func wantOf(t Ty) string {
+	if e, ok := t.(TyEnum); ok {
+		return e.Name
+	}
+	return ""
+}
+
+func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 	defer func() {
 		if ty != nil {
 			e.Info().RT = rtOf(ty)
@@ -31,6 +64,11 @@ func (fs *fstate) infer(e syntax.Expr) (ty Ty) {
 			if v := fs.c.variants[e.Name]; v != nil {
 				e.Ctor = ctorRef(v)
 				return fs.construct(v, e.Pos, nil, nil)
+			}
+			if g := fs.c.genVariants[e.Name]; g != nil {
+				t, v := fs.genericVariant(g, e.Name, e.Pos, nil, nil)
+				e.Ctor = ctorRef(v)
+				return t
 			}
 			if t := fs.recoverStatic(e); t != nil {
 				return t
@@ -97,7 +135,7 @@ func (fs *fstate) infer(e syntax.Expr) (ty Ty) {
 		if !ok {
 			errf(e.Pos, "%s has no fields", shape(t))
 		}
-		def := fs.c.recs[r.Name]
+		def := fs.c.recs.at(r.Name)
 		fd, ok := def.field(e.Field)
 		if !ok {
 			errf(e.Pos, "%s has no field '%s'", r.Name, e.Field)
@@ -119,7 +157,7 @@ func (fs *fstate) elemValue(el Elem, display string) Ty {
 	case syntax.RStr:
 		return TyStr{}
 	case syntax.REnum:
-		def := fs.c.enums[el.Name]
+		def := fs.c.enums.at(el.Name)
 		idx := make([]static.Term, len(def.Params))
 		for i, p := range def.Params {
 			v := fs.fresh(display, p.S)
@@ -159,19 +197,24 @@ func (fs *fstate) recoverStatic(e *syntax.VarE) Ty {
 // record checks a constructor. Only the type's impl block may build
 // values, and the type's invariant is proved for every value built.
 func (fs *fstate) record(e *syntax.RecE) Ty {
-	def, ok := fs.c.recs[e.Type]
+	owner := e.Type
+	var pre map[string]Ty
+	if td := fs.c.genRecs[e.Type]; td != nil {
+		pre = fs.genericRecord(td, e)
+	}
+	def, ok := fs.c.recs.get(e.Type)
 	if !ok {
-		if fs.c.enums[e.Type] != nil {
-			errf(e.Pos, "'%s' is an enum; build it with one of its variants: %s", e.Type, strings.Join(fs.c.enums[e.Type].names(), ", "))
+		if fs.c.enums.at(e.Type) != nil {
+			errf(e.Pos, "'%s' is an enum; build it with one of its variants: %s", e.Type, strings.Join(fs.c.enums.at(e.Type).names(), ", "))
 		}
 		errf(e.Pos, "unknown type '%s'", e.Type)
 	}
 	if fs.ghost {
 		errf(e.Pos, "lemmas cannot build records")
 	}
-	if fs.sig.Decl.Owner != e.Type {
-		throw(diag.Errorf(e.Pos, "only functions inside 'impl %s' can create %s %s", e.Type, article(e.Type), e.Type).
-			Note("this is what makes %s's index trustworthy: every %s is made by its own functions", e.Type, e.Type))
+	if fs.sig.Decl.Owner != owner {
+		throw(diag.Errorf(e.Pos, "only functions inside 'impl %s' can create %s %s", owner, article(owner), owner).
+			Note("this is what makes %s's index trustworthy: every %s is made by its own functions", owner, owner))
 	}
 	m := map[string]static.Term{}
 	fs.staticArgs(e.Type, def.Params, e.StaticArgs, m)
@@ -186,7 +229,7 @@ func (fs *fstate) record(e *syntax.RecE) Ty {
 			errf(fi.Pos, "field '%s' is given twice", fi.Name)
 		}
 		given[fi.Name] = true
-		vals = append(vals, fieldVal{fd, fi.Val})
+		vals = append(vals, fieldVal{fd: fd, val: fi.Val, pre: pre[fi.Name]})
 	}
 	for _, fd := range def.Fields {
 		if !given[fd.Name] {
@@ -357,7 +400,7 @@ func (fs *fstate) binary(e *syntax.BinE) Ty {
 			if !ok || b.Name != a.Name {
 				errf(e.R.Info().Pos, "cannot compare %s with %s", shape(lt), shape(rt))
 			}
-			if !fs.c.enums[a.Name].Simple {
+			if !fs.c.enums.at(a.Name).Simple {
 				errf(e.Pos, "'%s' compares only enums without payloads or indices; use 'match' to look inside a %s", e.Op, a.Name)
 			}
 			l, r = a.Idx[0], b.Idx[0]
@@ -393,14 +436,15 @@ func (fs *fstate) binary(e *syntax.BinE) Ty {
 }
 
 func (fs *fstate) ifExpr(e *syntax.IfE) Ty {
+	want := fs.want
 	c := fs.wantBool(e.Cond, fs.infer(e.Cond))
 	tys := fs.branches([]branch{
-		{cond: c, label: "the 'then' branch", run: func() Ty { return fs.infer(e.Then) }},
+		{cond: c, label: "the 'then' branch", run: func() Ty { return fs.inferWant(e.Then, want) }},
 		{cond: static.Not(c), label: "the 'else' branch", run: func() Ty {
 			if e.Else == nil {
 				return TyUnit{}
 			}
-			return fs.infer(e.Else)
+			return fs.inferWant(e.Else, want)
 		}},
 	}, "both branches must use up the same linear values (use it in the other branch too)")
 	tt, et := tys[0], tys[1]
@@ -486,13 +530,14 @@ func (fs *fstate) inScope(b *binding) bool {
 }
 
 func (fs *fstate) block(e *syntax.BlockE) Ty {
+	want := fs.want
 	saved := fs.scope
 	for _, s := range e.Stmts {
 		fs.stmt(s)
 	}
 	var t Ty = TyUnit{}
 	if e.Result != nil {
-		t = fs.infer(e.Result)
+		t = fs.inferWant(e.Result, want)
 	}
 	for s := fs.scope; s != saved; s = s.up {
 		b := s.b
@@ -510,7 +555,7 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 	switch s := s.(type) {
 	case *syntax.LetS:
 		mark := len(fs.vars)
-		t := fs.infer(s.Val)
+		t := fs.inferWant(s.Val, fs.annotWant(&s.Ty))
 		if _, isTup := t.(TyTup); isTup {
 			errf(s.Pos, "'%s' would hold a tuple; take it apart with 'let (a, b) = ...'", s.Name)
 		}
@@ -539,10 +584,13 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 		mark := len(fs.vars)
 		t := fs.infer(s.Val)
 		r, ok := t.(TyRec)
+		if ok && fs.c.recs.at(r.Name).Generic == s.Type {
+			s.Type = r.Name // let box { v } = b, for b: box[int]
+		}
 		if !ok || r.Name != s.Type {
 			errf(s.Val.Info().Pos, "expected a %s, found %s", s.Type, shape(t))
 		}
-		def := fs.c.recs[r.Name]
+		def := fs.c.recs.at(r.Name)
 		for _, fp := range s.Fields {
 			fd, ok := def.field(fp.Field)
 			if !ok {
@@ -653,7 +701,7 @@ func (fs *fstate) named(name string, t Ty, mark int) Ty {
 			t = TyBool{nv}
 		}
 	case TyEnum:
-		if def := fs.c.enums[tt.Name]; def.Tagged {
+		if def := fs.c.enums.at(tt.Name); def.Tagged {
 			switch v := tt.Idx[0].(type) {
 			case *static.Var:
 				if fs.isNew(v, mark) {
@@ -729,7 +777,7 @@ func (fs *fstate) checkAnnot(s *syntax.LetS, t Ty) {
 // pure rejects runtime effects in erased positions (asserts, lemma args).
 func (fs *fstate) pure(e syntax.Expr) {
 	walkExpr(e, func(x syntax.Expr) {
-		if c, ok := x.(*syntax.CallE); ok && c.Name != "len" && c.Name != "old" && fs.c.variants[c.Name] == nil && fs.c.specs[c.Name] == nil {
+		if c, ok := x.(*syntax.CallE); ok && c.Name != "len" && c.Name != "old" && fs.c.variants[c.Name] == nil && fs.c.genVariants[c.Name] == nil && fs.c.specs[c.Name] == nil {
 			if sig, ok := fs.c.sig(c.Name); !ok || sig.Decl.Kind == syntax.KFn {
 				errf(c.Pos, "calls to '%s' are not allowed here: this expression is erased at compile time", c.Name)
 			}

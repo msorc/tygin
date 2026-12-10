@@ -101,11 +101,14 @@ func (c *checker) explicitTypeArg(sa syntax.StaticArg) syntax.TypeExpr {
 	case *syntax.TNat, *syntax.TStr, *syntax.TUnit:
 		return t
 	case *syntax.TNamed:
+		if len(t.TypeArgs) > 0 && len(t.Args) == 0 {
+			return c.resolveType(t)
+		}
 		if c.declared[t.Name] == "" {
 			errf(t.Pos, "unknown type '%s'", t.Name)
 		}
 		if len(t.Args) == 0 {
-			return t
+			return c.resolveType(t)
 		}
 	}
 	errf(sa.Pos, "a type argument is a plain type without indices: int, nat, bool, str, unit, an enum or a record")
@@ -114,7 +117,7 @@ func (c *checker) explicitTypeArg(sa syntax.StaticArg) syntax.TypeExpr {
 
 // bindTypeArgs matches a parameter's surface type against the
 // argument's type to find the type parameters it mentions.
-func bindTypeArgs(pt syntax.TypeExpr, got Ty, isTP map[string]bool, out map[string]syntax.TypeExpr, pos diag.Pos, fn string) {
+func (c *checker) bindTypeArgs(pt syntax.TypeExpr, got Ty, isTP map[string]bool, out map[string]syntax.TypeExpr, pos diag.Pos, fn string) {
 	record := func(name string, te syntax.TypeExpr) {
 		if prev, ok := out[name]; ok && syntax.TypeString(prev) != syntax.TypeString(te) {
 			errf(pos, "type parameter '%s' of '%s' would be both %s and %s", name, fn, syntax.TypeString(prev), syntax.TypeString(te))
@@ -123,8 +126,16 @@ func bindTypeArgs(pt syntax.TypeExpr, got Ty, isTP map[string]bool, out map[stri
 	}
 	switch pt := pt.(type) {
 	case *syntax.TRef:
-		bindTypeArgs(pt.Inner, got, isTP, out, pos, fn)
+		c.bindTypeArgs(pt.Inner, got, isTP, out, pos, fn)
 	case *syntax.TNamed:
+		if len(pt.TypeArgs) > 0 { // option[T] against option[int]
+			if te, ok := typeArg(got); ok {
+				if n, ok := te.(*syntax.TNamed); ok {
+					c.bindNamed(pt, n.Name, isTP, record)
+				}
+			}
+			return
+		}
 		if isTP[pt.Name] {
 			te, ok := typeArg(got)
 			if !ok {
@@ -185,7 +196,7 @@ func inInstance(d *syntax.FnDecl) {
 
 // genericCall infers the type arguments of a call to a generic function
 // from the arguments' types (computed with argTy) and instantiates it.
-func (fs *fstate) genericCall(e *syntax.CallE, g *generic, argTy func(i int, borrow bool) Ty) (*Sig, []Ty) {
+func (fs *fstate) genericCall(e *syntax.CallE, g *generic, argTy func(i int, borrow bool, want string) Ty) (*Sig, []Ty) {
 	d := g.decl
 	if fs.ghost {
 		errf(e.Pos, "lemmas cannot call runtime function '%s'", e.Name)
@@ -210,8 +221,8 @@ func (fs *fstate) genericCall(e *syntax.CallE, g *generic, argTy func(i int, bor
 	tys := make([]Ty, len(e.Args))
 	for i, p := range d.Params {
 		_, ref := p.Ty.(*syntax.TRef)
-		tys[i] = argTy(i, ref)
-		bindTypeArgs(p.Ty, tys[i], isTP, targs, e.Args[i].Info().Pos, d.Name)
+		tys[i] = argTy(i, ref, "")
+		fs.c.bindTypeArgs(p.Ty, tys[i], isTP, targs, e.Args[i].Info().Pos, d.Name)
 	}
 	var list []syntax.TypeExpr
 	var missing []string

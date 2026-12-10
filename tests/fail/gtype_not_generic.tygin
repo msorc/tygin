@@ -1,0 +1,4 @@
+// expect: 'State' is not generic
+enum State { A, B }
+fn f(s: State[int]) -> int = 0
+fn main() { }

@@ -18,7 +18,7 @@ then erased. Programs compile to plain C with no runtime checks.
 | [Records](language/records.md) | Linear indexed records, invariants, `impl` encapsulation, tuples |
 | [Integer overflow](language/overflow.md) | `--check-overflow`: proving arithmetic fits in int64 |
 | [Enums and match](language/enums.md) | Sum types, indexed variants, exhaustive `match` |
-| [Generics](language/generics.md) | Generic functions by monomorphization |
+| [Generics](language/generics.md) | Generic functions, enums and records by monomorphization |
 | [Diagnostics](diagnostics.md) | Reading errors and counterexamples |
 | [Internals](internals.md) | How the compiler is put together |
 

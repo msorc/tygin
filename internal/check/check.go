@@ -17,14 +17,19 @@ import (
 type checker struct {
 	solver   *static.Solver
 	sigs     map[string]*Sig
-	recs     map[string]*RecDef
-	enums    map[string]*EnumDef
+	recs     *table[*RecDef]  // records, including instances of generic ones
+	enums    *table[*EnumDef] // enums, including instances of generic ones
 	variants map[string]*VariantDef
 	declared map[string]string // every user type name: "type" or "enum"
 	generics map[string]*generic
 	insts    map[string]*Sig // instances of generics, by "f[int, State]"
 	pending  []*Sig          // instances whose bodies still need checking
 	specs    map[string]*SpecDef
+	// Generic types, by name, and the variants of generic enums. These
+	// are written before bodies are checked; instances go to enums/recs.
+	genEnums    map[string]*syntax.EnumDecl
+	genRecs     map[string]*syntax.TypeDecl
+	genVariants map[string]*syntax.EnumDecl
 	// writeSets[f][i]: f may write the array it borrows as parameter i.
 	writeSets map[string][]bool
 	counter   atomic.Int64
@@ -87,8 +92,9 @@ var builtins = map[string]bool{
 // Check type-checks a program. It returns all diagnostics found; at
 // most one per declaration (the first problem in each).
 func Check(prog *syntax.Program, solver *static.Solver) []*diag.Error {
-	c := &checker{solver: solver, sigs: map[string]*Sig{}, recs: map[string]*RecDef{},
-		enums: map[string]*EnumDef{}, variants: map[string]*VariantDef{}, declared: map[string]string{},
+	c := &checker{solver: solver, sigs: map[string]*Sig{}, recs: newTable[*RecDef](),
+		enums: newTable[*EnumDef](), genEnums: map[string]*syntax.EnumDecl{}, genRecs: map[string]*syntax.TypeDecl{},
+		genVariants: map[string]*syntax.EnumDecl{}, variants: map[string]*VariantDef{}, declared: map[string]string{},
 		generics: map[string]*generic{}, insts: map[string]*Sig{}, specs: map[string]*SpecDef{}}
 	var errs []*diag.Error
 	guard := func(f func()) {
@@ -113,15 +119,23 @@ func Check(prog *syntax.Program, solver *static.Solver) []*diag.Error {
 			c.declared[td.Name] = "type"
 		}
 	}
+	guard(func() { c.registerGenericTypes(prog) })
+	if len(errs) > 0 {
+		return errs
+	}
 	// Enums first, in order (an enum may use earlier enums), then records.
 	for _, ed := range prog.Enums {
-		guard(func() { c.enums[ed.Name] = c.elabEnum(ed) })
+		if len(ed.TypeParams) == 0 {
+			guard(func() { c.enums.put(ed.Name, c.elabEnum(ed)) })
+		}
 	}
 	if len(errs) > 0 {
 		return errs
 	}
 	for _, td := range prog.Types {
-		guard(func() { c.recs[td.Name] = c.elabType(td) })
+		if len(td.TypeParams) == 0 {
+			guard(func() { c.recs.put(td.Name, c.elabType(td)) })
+		}
 	}
 	if len(errs) > 0 {
 		return errs
@@ -155,7 +169,7 @@ func Check(prog *syntax.Program, solver *static.Solver) []*diag.Error {
 				errf(d.Pos, "'%s' is already defined as a 'spec fn'", d.Name)
 			}
 			if d.Owner != "" {
-				if _, ok := c.recs[d.Owner]; !ok {
+				if _, ok := c.recs.get(d.Owner); !ok && c.genRecs[d.Owner] == nil {
 					errf(d.Pos, "'impl %s': no such type", d.Owner)
 				}
 			}
@@ -214,6 +228,18 @@ func Check(prog *syntax.Program, solver *static.Solver) []*diag.Error {
 			prog.Decls = append(prog.Decls, s.Decl)
 		}
 	}
+	// Instances of generic types become ordinary declarations too (the
+	// C generator orders them by dependency).
+	for _, k := range c.enums.keys() {
+		if def := c.enums.at(k); def.Generic != "" {
+			prog.Enums = append(prog.Enums, def.Decl)
+		}
+	}
+	for _, k := range c.recs.keys() {
+		if def := c.recs.at(k); def.Generic != "" {
+			prog.Types = append(prog.Types, def.Decl)
+		}
+	}
 	if m, ok := c.sigs["main"]; !ok {
 		errs = append(errs, diag.Errorf(diag.Pos{Line: 1, Col: 1}, "program has no 'fn main()'"))
 	} else if m.Decl.Kind != syntax.KFn || len(m.Params) != 0 {
@@ -246,7 +272,10 @@ type scope struct {
 }
 
 type fstate struct {
-	c        *checker
+	c *checker
+	// want is the enum instance a value is expected to have ("" if
+	// unknown), so a bare None of a generic enum can find its type.
+	want     string
 	sig      *Sig
 	vars     []*static.Var
 	hyps     []static.Term
@@ -303,7 +332,7 @@ func runtimeInts(c *checker, t Ty) []static.Term {
 	case TyArr:
 		return []static.Term{t.Len}
 	case TyRec:
-		def := c.recs[t.Name]
+		def := c.recs.at(t.Name)
 		m := def.inst(t.Idx)
 		var out []static.Term
 		for _, f := range def.Fields {
@@ -452,7 +481,7 @@ func (c *checker) checkDecl(sig *Sig) {
 	if d.Kind == syntax.KLemma && sig.Dec == nil && callsSelf(d.Body, d.Name) {
 		errf(d.Pos, "recursive lemma '%s' needs a 'decreases' clause to show it terminates", d.Name)
 	}
-	body := fs.infer(d.Body)
+	body := fs.inferWant(d.Body, wantOf(sig.RetTy))
 	// What the function leaves in the arrays it borrowed and may write.
 	for i, p := range sig.Params {
 		if p.Post != nil {
