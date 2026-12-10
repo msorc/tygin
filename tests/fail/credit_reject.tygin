@@ -1,0 +1,52 @@
+// expect: precondition of 'credit_tier' may not hold
+// Eligibility: the decision's type carries the rule.
+enum decision(ok: bool) {
+  Reject(reason: int) where !ok,
+  Approve(limit: int) where ok,
+}
+
+fn assess(score: int, income: nat, age: int) -> decision(score >= 650 && income >= 20_000 && age >= 18) {
+  if score >= 650 && income >= 20_000 && age >= 18 {
+    Approve(income / 4)
+  } else {
+    Reject(1)
+  }
+}
+
+// Callers must prove eligibility, so no Reject arm is needed.
+fn disburse(score: int, income: nat, age: int) -> int
+  requires score >= 650 && income >= 20_000 && age >= 18
+{
+  match assess(score, income, age) { Approve(l) => l }
+}
+
+// Validation: check raw input once, then carry the proof.
+fn credit_tier(score: int) -> (t: int)
+  requires 300 <= score && score <= 850
+  ensures 0 <= t && t <= 3
+{
+  if score >= 750 {
+    3
+  } else if score >= 650 {
+    2
+  } else if score >= 500 {
+    1
+  } else {
+    0
+  }
+}
+
+enum parsed(ok: bool, n) {
+  Bad(code: int) where !ok,
+  Good(v: int(n)) where ok && 300 <= n && n <= 850,
+}
+
+fn parse_score(x: int) -> parsed(300 <= x && x <= 850, x) {
+  if 300 <= x && x <= 850 {
+    Good(x)
+  } else {
+    Bad[n = x](1)
+  }
+}
+fn tier_of(x: int) -> int = credit_tier(x)
+fn main() { println(disburse(600, 80_000, 30)); println(tier_of(900)); }

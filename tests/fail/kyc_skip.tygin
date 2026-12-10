@@ -1,0 +1,40 @@
+// expect: expected index Verified, got Unverified
+enum Kyc { Unverified, Pending, Verified }
+
+// A customer is linear and indexed by its KYC state and age.
+type customer(k: Kyc, a) requires a >= 0 {
+  id: int,
+  kyc: Kyc(k),
+  age: int(a),
+}
+
+impl customer {
+  fn register(id: int, age: nat) -> customer(Unverified, age) =
+    customer { id: id, kyc: Unverified, age: age }
+
+  fn submit_docs(c: customer(Unverified, a)) -> customer(Pending, a) {
+    let customer { id, age } = c;
+    customer { id: id, kyc: Pending, age: age }
+  }
+
+  // Only adults can be approved.
+  fn approve(c: customer(Pending, a)) -> customer(Verified, a)
+    requires a >= 18
+  {
+    let customer { id, age } = c;
+    customer { id: id, kyc: Verified, age: age }
+  }
+
+  fn offboard(c: customer(k, a)) -> int {
+    let customer { id } = c;
+    id
+  }
+}
+
+// Accounts can only be opened for verified customers.
+fn open_account(c: &customer(Verified, a)) -> int = c.id
+fn main() {
+  let c = register(1, 30);
+  let n = open_account(c);
+  let id = offboard(c);
+}
