@@ -26,6 +26,8 @@ func (fs *fstate) noGhost(e *syntax.CallE) {
 
 func (fs *fstate) builtin(e *syntax.CallE) Ty {
 	switch e.Name {
+	case "channel", "send", "recv", "clone", "close":
+		return fs.chanBuiltin(e)
 	case "len":
 		fs.arity(e, 1)
 		a := fs.borrow(e.Args[0])
@@ -124,6 +126,10 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 		callee, tys = fs.genericCall(e, g, argTy)
 	}
 	cd := callee.Decl
+	if fs.spawning {
+		fs.spawning = false
+		fs.checkSpawned(e, callee)
+	}
 	erased := cd.Kind != syntax.KFn
 	e.Erased = erased
 	if erased {

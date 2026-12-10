@@ -16,6 +16,7 @@ const (
 	RRec
 	RTup
 	REnum
+	RChan // a channel endpoint: Elem is the element, Name "send" or "recv"
 )
 
 type RType struct {
@@ -218,6 +219,15 @@ type AssignS struct {
 	Name string
 	Val  Expr
 }
+
+// SpawnS: spawn f(args); runs the call as a new green thread.
+type SpawnS struct {
+	Pos  diag.Pos
+	Call *CallE
+	ID   int // set by the code generator
+}
+
+func (s *SpawnS) StmtPos() diag.Pos { return s.Pos }
 
 // WhileS: while c invariant I decreases D { body }
 type WhileS struct {

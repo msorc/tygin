@@ -138,12 +138,15 @@ and assignments pass down (`fs.want`).
 3. **`while` loops with invariants**: done. `var` locals are tracked in SSA
    style, the loop head havocs the assigned vars and assumes the invariant,
    and `decreases` proves termination. Next: `break` and `var` arrays.
-4. **Green threads**: an M:N scheduler in a small C runtime (one worker per
-   core, work-stealing deques, `ucontext`/hand-written context switch,
-   growable stacks). Tasks start with `spawn f(args)`. Channels are linear
-   endpoints (`chan_send(c: &chan(T), v: T)`), and an array moved into a
-   task is owned by that task, so linearity rules out data races
-   statically. Blocking I/O goes through an epoll/kqueue poller.
+4. **Green threads**: done. An M:N scheduler in a small C runtime (one
+   worker per core, per-worker deques with stealing, `ucontext` tasks on
+   lazily committed `mmap` stacks with guard pages). Tasks start with
+   `spawn f(args)`, which takes no borrows. Channels are linear
+   `sender[T]`/`receiver[T]` endpoints (`channel`, `send`, `recv`,
+   `clone`, `close`), and an array moved into a task is owned by that
+   task, so linearity rules out data races statically. A global deadlock
+   (every task waiting) is reported at runtime. Next: an epoll/kqueue
+   poller for blocking I/O, `select`, and sending arrays over channels.
 5. **Faster checking**: done. There is a pool of persistent Z3 processes
    with push/pop, parallel per-function checking, and a disk cache of
    canonicalized obligations, so re-checking only sends what changed.

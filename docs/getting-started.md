@@ -38,6 +38,7 @@ Environment:
 | `TYGIN_SMT` | Solver binary (default `z3`) |
 | `CC` | C compiler (default `cc`) |
 | `TYGIN_CACHE` | Directory for the proof cache (default: your user cache dir, e.g. `~/.cache/tygin/smt`); `off` disables it |
+| `TYGIN_WORKERS` | Worker threads for programs that `spawn` (default: one per CPU) |
 | `TYGIN_SMT_ONESHOT` | When set, start a solver per query instead of reusing a pool |
 
 ## How checking stays fast

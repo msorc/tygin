@@ -307,7 +307,7 @@ func (fs *fstate) borrowAny(e syntax.Expr) Ty {
 	}
 	b := fs.use(v)
 	switch b.ty.(type) {
-	case TyArr, TyRec:
+	case TyArr, TyRec, TyChan:
 	default:
 		errf(v.Pos, "'%s' is %s, which cannot be borrowed", v.Name, shape(b.ty))
 	}
@@ -466,6 +466,10 @@ func (fs *fstate) ifExpr(e *syntax.IfE) Ty {
 // joinTy merges branch types, turning differing indices into ite terms.
 func joinTy(c static.Term, x, y Ty) Ty {
 	switch a := x.(type) {
+	case TyChan:
+		if b, ok := y.(TyChan); ok && a == b {
+			return a
+		}
 	case TyInt:
 		if b, ok := y.(TyInt); ok {
 			return TyInt{static.Ite(c, a.Idx, b.Idx)}
@@ -604,6 +608,8 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 		fs.assign(s)
 	case *syntax.WhileS:
 		fs.while(s)
+	case *syntax.SpawnS:
+		fs.spawn(s)
 	case *syntax.AssertS:
 		fs.pure(s.Cond)
 		fs.erased++

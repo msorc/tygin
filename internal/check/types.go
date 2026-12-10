@@ -61,11 +61,12 @@ type TyTup struct{ Elems []Ty }
 
 func (TyRec) isTy()  {}
 func (TyEnum) isTy() {}
+func (TyChan) isTy() {}
 func (TyTup) isTy()  {}
 
 func isLinear(t Ty) bool {
 	switch t := t.(type) {
-	case TyArr, TyRec:
+	case TyArr, TyRec, TyChan:
 		return true
 	case TyTup:
 		for _, e := range t.Elems {
@@ -121,6 +122,8 @@ func tyString(t Ty) string {
 		return indexed(t.Name, t.Idx)
 	case TyEnum:
 		return indexed(t.Name, t.Idx)
+	case TyChan:
+		return t.String()
 	case TyTup:
 		parts := make([]string, len(t.Elems))
 		for i, x := range t.Elems {
@@ -155,6 +158,8 @@ func shape(t Ty) string {
 		return t.Name
 	case TyEnum:
 		return t.Name
+	case TyChan:
+		return t.String()
 	case TyTup:
 		parts := make([]string, len(t.Elems))
 		for i, x := range t.Elems {
@@ -181,6 +186,12 @@ func rtOf(t Ty) *syntax.RType {
 		return &syntax.RType{Kind: syntax.RRec, Name: t.Name}
 	case TyEnum:
 		return &syntax.RType{Kind: syntax.REnum, Name: t.Name}
+	case TyChan:
+		name := "recv"
+		if t.Send {
+			name = "send"
+		}
+		return &syntax.RType{Kind: syntax.RChan, Name: name, Elem: &syntax.RType{Kind: t.Elem.Kind, Name: t.Elem.Name}}
 	case TyTup:
 		r := &syntax.RType{Kind: syntax.RTup}
 		for _, e := range t.Elems {

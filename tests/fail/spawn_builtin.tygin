@@ -1,0 +1,2 @@
+// expect: 'spawn' runs a function of yours; 'println' is not one
+fn main() { spawn println(1); }

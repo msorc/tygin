@@ -1,0 +1,7 @@
+// expect: 'a' was already used up
+fn owner(a: arr(int, n)) { free(a); }
+fn main() {
+  let a = arr_new(3, 1);
+  spawn owner(a);
+  a[0] = 5;          // a now belongs to the task: this would be a data race
+}

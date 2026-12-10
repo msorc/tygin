@@ -1,0 +1,2 @@
+// expect: 'recv' needs a receiver, found sender[int]
+fn main() { let (tx, rx) = channel[T = int](1); let x = recv(tx); close(tx); close(rx); }

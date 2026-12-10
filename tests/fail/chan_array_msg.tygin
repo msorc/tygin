@@ -1,0 +1,2 @@
+// expect: a type argument is a plain type without indices
+fn main() { let (tx, rx) = channel[T = arr(int, 3)](1); close(tx); close(rx); }

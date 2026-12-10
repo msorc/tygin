@@ -1,0 +1,2 @@
+// expect: a channel's capacity must be at least 1
+fn main() { let (tx, rx) = channel[T = int](0); close(tx); close(rx); }

@@ -39,7 +39,7 @@ var keywords = map[string]bool{
 	"true": true, "false": true, "requires": true, "ensures": true, "decreases": true,
 	"assert": true, "int": true, "bool": true, "unit": true, "nat": true, "arr": true,
 	"str": true, "type": true, "impl": true, "enum": true, "match": true, "where": true,
-	"var": true, "while": true, "invariant": true, "forall": true, "exists": true, "spec": true,
+	"var": true, "while": true, "invariant": true, "forall": true, "exists": true, "spec": true, "spawn": true,
 }
 
 var puncts = []string{

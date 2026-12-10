@@ -63,6 +63,12 @@ func typeArg(t Ty) (syntax.TypeExpr, bool) {
 		return &syntax.TNamed{Name: t.Name}, true
 	case TyRec:
 		return &syntax.TNamed{Name: t.Name}, true
+	case TyChan:
+		name := "receiver"
+		if t.Send {
+			name = "sender"
+		}
+		return &syntax.TNamed{Name: name, TypeArgs: []syntax.TypeExpr{elemTypeArg(t.Elem)}}, true
 	}
 	return nil, false
 }
@@ -128,6 +134,12 @@ func (c *checker) bindTypeArgs(pt syntax.TypeExpr, got Ty, isTP map[string]bool,
 	case *syntax.TRef:
 		c.bindTypeArgs(pt.Inner, got, isTP, out, pos, fn)
 	case *syntax.TNamed:
+		if ch, ok := got.(TyChan); ok && len(pt.TypeArgs) == 1 && (pt.Name == "sender" || pt.Name == "receiver") {
+			if n, ok := pt.TypeArgs[0].(*syntax.TNamed); ok && isTP[n.Name] {
+				record(n.Name, elemTypeArg(ch.Elem))
+			}
+			return
+		}
 		if len(pt.TypeArgs) > 0 { // option[T] against option[int]
 			if te, ok := typeArg(got); ok {
 				if n, ok := te.(*syntax.TNamed); ok {

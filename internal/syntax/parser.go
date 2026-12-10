@@ -466,6 +466,14 @@ func (p *parser) block() *BlockE {
 			s.Val = p.expr()
 			p.expect(";")
 			b.Stmts = append(b.Stmts, s)
+		case p.is("spawn"):
+			p.next()
+			call, ok := p.expr().(*CallE)
+			if !ok || call.Bare {
+				p.fail(t, "'spawn' takes a function call: spawn f(x, y);")
+			}
+			p.expect(";")
+			b.Stmts = append(b.Stmts, &SpawnS{Pos: t.Pos, Call: call})
 		case p.is("while"):
 			p.next()
 			s := &WhileS{Pos: t.Pos}

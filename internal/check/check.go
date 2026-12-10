@@ -87,6 +87,7 @@ func parallel(n int, check func(i int)) []*diag.Error {
 
 var builtins = map[string]bool{
 	"len": true, "arr_new": true, "free": true, "print": true, "println": true, "read_int": true,
+	"channel": true, "send": true, "recv": true, "clone": true, "close": true,
 }
 
 // Check type-checks a program. It returns all diagnostics found; at
@@ -275,7 +276,9 @@ type fstate struct {
 	c *checker
 	// want is the enum instance a value is expected to have ("" if
 	// unknown), so a bare None of a generic enum can find its type.
-	want     string
+	want string
+	// spawning is set while the call of a 'spawn' statement is checked.
+	spawning bool
 	sig      *Sig
 	vars     []*static.Var
 	hyps     []static.Term
@@ -568,6 +571,8 @@ func walkExpr(e syntax.Expr, f func(syntax.Expr)) {
 				walkExpr(s.Val, f)
 			case *syntax.AssignS:
 				walkExpr(s.Val, f)
+			case *syntax.SpawnS:
+				walkExpr(s.Call, f)
 			case *syntax.WhileS:
 				walkExpr(s.Cond, f)
 				for _, inv := range s.Invs {
@@ -617,6 +622,10 @@ func matchTy(want, got Ty, pos diag.Pos, solve func(want, have static.Term)) {
 		if w.Data != nil && g.Data != nil {
 			solve(w.Data, g.Data)
 		}
+	case TyChan:
+		if g, ok := got.(TyChan); !ok || g != w {
+			bad()
+		}
 	case TyRec:
 		g, ok := got.(TyRec)
 		if !ok || g.Name != w.Name {
@@ -646,6 +655,10 @@ func matchTy(want, got Ty, pos diag.Pos, solve func(want, have static.Term)) {
 
 // leakErr explains a linear value that was never used up.
 func leakErr(b *binding) *diag.Error {
+	if ch, ok := b.ty.(TyChan); ok {
+		return diag.Errorf(b.pos, "channel endpoint '%s' (%s) is never closed", b.name, ch).
+			Note("endpoints are linear: call close(%s), or pass it to a task that closes it", b.name)
+	}
 	if r, ok := b.ty.(TyRec); ok {
 		return diag.Errorf(b.pos, "%s '%s' is never used up", r.Name, b.name).
 			Note("'%s' values are linear: pass '%s' to a function that consumes it, or return it", r.Name, b.name)

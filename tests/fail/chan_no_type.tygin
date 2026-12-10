@@ -1,0 +1,2 @@
+// expect: say what the channel carries
+fn main() { let (tx, rx) = channel(1); close(tx); close(rx); }

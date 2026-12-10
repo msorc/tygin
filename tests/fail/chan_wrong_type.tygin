@@ -1,0 +1,2 @@
+// expect: cannot send str on a channel of int
+fn main() { let (tx, rx) = channel[T = int](1); send(tx, "hi"); close(tx); close(rx); }

@@ -17,7 +17,7 @@ go test ./...                # same checks from Go (skips if z3 is missing)
 ```
 
 Needs Go 1.22+, gcc or clang, and `z3` on PATH (`pip install z3-solver`).
-Env: `TYGIN_SMT` (solver binary), `CC`, `TYGIN_CACHE` (proof cache dir or
+Env: `TYGIN_SMT` (solver binary), `CC`, `TYGIN_WORKERS` (task threads), `TYGIN_CACHE` (proof cache dir or
 `off`), `TYGIN_SMT_ONESHOT`. `-j N` sets parallel checking. Checker code
 that runs while bodies are checked must not write shared state except
 through `checker.mu` or atomics (`go test -race ./...`).
@@ -44,8 +44,8 @@ whole programs.
 | `cmd/tygin` | CLI: check / emit-c / build / run |
 | `internal/syntax` | lexer, AST, recursive-descent parser. `Node.RT` = runtime type filled by checker. `clone.go` copies a generic function with its type parameters substituted |
 | `internal/static` | static terms (`Var`, `IntC`, `BoolC`, `App`), light simplifying constructors, `Subst`; `smt.go` keeps a pool of `z3 -in` processes (each query in push/pop), renames query vars canonically, and caches results in memory and on disk (`TYGIN_CACHE`, `off` to disable), with model parsing for counterexamples |
-| `internal/check` | `sig.go` elaborates signatures and record types; `check.go` holds per-function state, `prove`, return matching and leak errors; `infer.go` handles expressions and statements, linearity, records and fields; `enum.go` handles enums, field templates, constructors, `match`, and the n-way branch join shared with `if`; `generic.go` handles type-argument inference and instantiation; `gentype.go` handles generic enums/records and the locked type tables; `call.go` handles calls, built-ins, index unification and termination |
-| `internal/cgen` | emits GNU C11 (statement expressions `({ ... })`); erases lemmas, asserts and indices |
+| `internal/check` | `sig.go` elaborates signatures and record types; `check.go` holds per-function state, `prove`, return matching and leak errors; `infer.go` handles expressions and statements, linearity, records and fields; `enum.go` handles enums, field templates, constructors, `match`, and the n-way branch join shared with `if`; `generic.go` handles type-argument inference and instantiation; `gentype.go` handles generic enums/records and the locked type tables; `call.go` handles calls, built-ins, index unification and termination; `chan.go` handles `spawn` and channels |
+| `internal/cgen` | emits GNU C11 (statement expressions `({ ... })`); erases lemmas, asserts and indices; `runtime.go` is the green-thread runtime (C), included only when a program spawns or uses channels |
 | `internal/diag` | Rust-style diagnostics with source caret and notes |
 | `examples/`, `apps/` | programs that must verify and run |
 | `tests/fail/` | programs that must be rejected |
@@ -161,6 +161,15 @@ whole programs.
   `c.specs`. A defined one is expanded by substitution (no self-calls); an
   uninterpreted one is a `static.UF`. Quantifiers are `static.Quant`. Both
   are allowed only where `fs.ghost || fs.erased > 0` (`staticOnly`).
+- Concurrency (`chan.go`, `cgen/runtime.go`): `TyChan{Elem, Send}` is linear
+  (must be `close`d; `leakErr` says so). `spawn f(x)` (`SpawnS`) checks the
+  call normally with `fs.spawning` set, and `checkSpawned` rejects borrowed
+  params and non-unit results. Messages are scalar `Elem`s. cgen moves
+  spawn args into a heap struct with a trampoline (`g.spawns`, placed after
+  the prototypes) and, when `g.threads`, appends `runtimeC` and makes C
+  `main` call `tlrt_run`; runtime names use `tlrt_` so they never clash with
+  user `tl_<name>` functions. The CLI adds `-pthread` when the C source
+  contains `TYGIN_RUNTIME`.
 - Tuples: results only (`-> (a: T, b: U)` or `-> (T, U)`), built with
   `(x, y)`, consumed with `let (x, y) = e;`. No nested tuples, no tuple
   params.
@@ -181,6 +190,7 @@ fn div(a: int, b: int) -> reply(b != 0) = if b == 0 { Fail(1) } else { Done(a / 
 fn div_nz(a: int, b: int) -> int requires b != 0 = match div(a, b) { Done(v) => v }  // no Fail arm needed
 fn sum(a: &arr(int, n)) -> int { var i = 0; var s = 0; while i < n invariant 0 <= i && i <= n decreases n - i { s = s + a[i]; i = i + 1; } s }
 fn last[T: type](a: &arr(T, n)) -> T requires n > 0 = a[n - 1]       // last(colors), last[T = int](xs)
+fn work(a: arr(int, n), out: sender[int]) { free(a); send(out, n); close(out); }   // spawn work(xs, clone(tx));
 enum option[T: type] { None, Some(value: T) }                          // option[int]; None typed from context or None[T = int]
 fn unwrap[T: type](o: option[T]) -> T requires o != None = match o { Some(v) => v }
 spec fn sorted(a: arr(int), n: int) -> bool = forall i, j :: 0 <= i && i <= j && j < n ==> a[i] <= a[j]
@@ -188,7 +198,8 @@ fn bump(a: &arr(int, n)) requires n > 0 ensures a[0] == old(a)[0] + 1 { a[0] = a
 ```
 
 Built-ins: `arr_new(n, v)`, `free(a)`, `len(a)`, `print(x)`, `println(x?)`,
-`read_int()`. Comments: `//` and `/* */`. Int literals allow `_`.
+`read_int()`, and for tasks `channel[T = int](cap)`, `send(tx, v)`,
+`recv(rx)`, `clone(tx)`, `close(e)`; statement `spawn f(args);`. Comments: `//` and `/* */`. Int literals allow `_`.
 
 ## Known gaps (milestone 3)
 
@@ -217,8 +228,8 @@ Built-ins: `arr_new(n, v)`, `free(a)`, `len(a)`, `print(x)`, `println(x?)`,
    through `T`, and recursive types.
 3. ~~`while` loops with `invariant` and `decreases`~~ (done: `var`, `x = e`,
    `while`).
-4. Green threads: an M:N C runtime with work stealing, `spawn`, and linear
-   channel endpoints (race freedom from linearity).
+4. ~~Green threads~~ (done: `spawn`, `channel/send/recv/clone/close`, M:N
+   work-stealing runtime in `cgen/runtime.go`). Next: I/O poller, `select`.
 5. ~~A persistent z3 process with push/pop, and parallel per-function checking~~
    (done, plus a disk proof cache; `-j N`).
 6. LSP, formatter, packages; ~~overflow-checking mode~~ (done:

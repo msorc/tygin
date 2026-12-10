@@ -1,0 +1,2 @@
+// expect: channel endpoint 'rx' (receiver[int]) is never closed
+fn main() { let (tx, rx) = channel[T = int](1); close(tx); }

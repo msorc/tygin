@@ -1,0 +1,3 @@
+// expect: 'sum' borrows 'a', so it cannot be spawned
+fn sum(a: &arr(int, n)) { }
+fn main() { let a = arr_new(3, 1); spawn sum(a); free(a); }

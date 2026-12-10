@@ -14,7 +14,7 @@ import (
 
 func (c *checker) checkTypeName(pos diag.Pos, name string) {
 	switch name {
-	case "int", "bool", "nat", "unit", "str", "arr":
+	case "int", "bool", "nat", "unit", "str", "arr", "sender", "receiver":
 		errf(pos, "'%s' is a built-in type", name)
 	}
 	if c.recs.at(name) != nil || c.enums.at(name) != nil {
@@ -122,6 +122,9 @@ type bareFn func(display string, s static.Sort) *static.Var
 // all, every index comes from bare.
 func (c *checker) namedType(t *syntax.TNamed, look lookupFn, implicit implicitFn, bare bareFn) Ty {
 	t = c.resolveType(t).(*syntax.TNamed)
+	if t.Name == "sender" || t.Name == "receiver" {
+		return c.chanType(t)
+	}
 	indices := func(kind string, params []*static.Var, pes []*EnumDef) []static.Term {
 		idx := make([]static.Term, len(params))
 		if len(t.Args) == 0 && bare != nil {

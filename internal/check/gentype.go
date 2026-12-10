@@ -122,6 +122,9 @@ func (c *checker) resolveType(t syntax.TypeExpr) syntax.TypeExpr {
 		if !ok {
 			return x
 		}
+		if n.Name == "sender" || n.Name == "receiver" {
+			return x // built in: its argument is already resolved
+		}
 		if len(n.TypeArgs) == 0 {
 			if c.genEnums[n.Name] != nil || c.genRecs[n.Name] != nil {
 				errf(n.Pos, "'%s' is generic: give its type arguments, e.g. %s[int]", n.Name, n.Name)

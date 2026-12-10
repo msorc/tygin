@@ -1,0 +1,2 @@
+// expect: 'tx' was already used up
+fn main() { let (tx, rx) = channel[T = int](1); close(tx); close(tx); close(rx); }

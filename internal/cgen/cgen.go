@@ -54,6 +54,9 @@ type gen struct {
 	enums   map[string]bool
 	counter int
 	env     *env
+	threads bool            // the program uses the green-thread runtime
+	spawns  strings.Builder // argument structs and trampolines of spawn sites
+	nspawn  int
 }
 
 type env struct {
@@ -87,6 +90,8 @@ func mangle(t *syntax.RType) string {
 		return "s"
 	case syntax.RArr:
 		return "a" + mangle(t.Elem)
+	case syntax.RChan:
+		return "c" + t.Name[:1] + mangle(t.Elem)
 	case syntax.RRec: // names are length-prefixed so that mangling is unambiguous
 		return fmt.Sprintf("r%d%s", len(cid(t.Name)), cid(t.Name))
 	case syntax.REnum:
@@ -122,6 +127,9 @@ func (g *gen) ctype(t *syntax.RType) string {
 			fmt.Fprintf(&g.types, "typedef struct { int64_t len; %s *data; } %s;\n", g.ctype(t.Elem), name)
 		}
 		return name
+	case syntax.RChan:
+		g.threads = true
+		return "tlrt_chan *"
 	case syntax.RRec:
 		return "tl_rec_" + cid(t.Name)
 	case syntax.REnum:
@@ -155,6 +163,9 @@ func (g *gen) surfRT(t syntax.TypeExpr) *syntax.RType {
 	case *syntax.TArr:
 		return &syntax.RType{Kind: syntax.RArr, Elem: g.surfRT(t.Elem)}
 	case *syntax.TNamed:
+		if (t.Name == "sender" || t.Name == "receiver") && len(t.TypeArgs) == 1 {
+			return &syntax.RType{Kind: syntax.RChan, Name: t.Name[:4], Elem: g.surfRT(t.TypeArgs[0])}
+		}
 		if g.enums[t.Name] {
 			return &syntax.RType{Kind: syntax.REnum, Name: t.Name}
 		}
@@ -292,6 +303,7 @@ func Generate(prog *syntax.Program) string {
 			g.b.WriteString(g.header(d) + ";\n")
 		}
 	}
+	protos := g.b.Len() // spawn trampolines go after the prototypes
 	for _, d := range prog.Decls {
 		if len(d.TypeParams) > 0 {
 			continue // generic: only its instances are compiled
@@ -304,8 +316,15 @@ func Generate(prog *syntax.Program) string {
 		h := g.header(d)
 		fmt.Fprintf(&g.b, "\n%s {\n\treturn %s;\n}\n", h, g.expr(d.Body))
 	}
-	g.b.WriteString("\nint main(void) { tl_main(); return 0; }\n")
-	return prelude + "\n" + g.types.String() + "\n" + g.b.String()
+	if !g.threads {
+		g.b.WriteString("\nint main(void) { tl_main(); return 0; }\n")
+		return prelude + "\n" + g.types.String() + "\n" + g.b.String()
+	}
+	// With green threads, main is the first task, and the program ends
+	// when every task has.
+	g.b.WriteString("\nstatic void tlrt_main_task(void *p) { (void)p; tl_main(); }\nint main(void) { tlrt_run(tlrt_main_task); return 0; }\n")
+	body := g.b.String()
+	return prelude + runtimeC + "\n" + g.types.String() + "\n" + body[:protos] + g.spawns.String() + body[protos:]
 }
 
 func cstring(s string) string {
@@ -458,6 +477,29 @@ func (g *gen) stmt(b *strings.Builder, s syntax.Stmt) {
 		fmt.Fprintf(b, "%s = %s; ", g.lookup(s.Name), g.expr(s.Val))
 	case *syntax.WhileS:
 		fmt.Fprintf(b, "while (%s) { (void)%s; } ", g.expr(s.Cond), g.expr(s.Body))
+	case *syntax.SpawnS:
+		// The arguments are moved into a heap block that the new task
+		// unpacks and frees before running the call.
+		g.threads = true
+		g.nspawn++
+		n := g.nspawn
+		var fields, unpack, sets []string
+		for i, a := range s.Call.Args {
+			fields = append(fields, fmt.Sprintf("%s a%d;", g.ctype(a.Info().RT), i))
+			unpack = append(unpack, fmt.Sprintf("v.a%d", i))
+			sets = append(sets, fmt.Sprintf("s_%d->a%d = %s; ", n, i, g.expr(a)))
+		}
+		if len(fields) == 0 {
+			fields = []string{"tl_unit _none;"}
+		}
+		fn := "tl_" + s.Call.Name
+		if s.Call.CName != "" {
+			fn = s.Call.CName
+		}
+		fmt.Fprintf(&g.spawns, "struct tlrt_spawn_%d { %s };\nstatic void tlrt_spawned_%d(void *p) { struct tlrt_spawn_%d v = *(struct tlrt_spawn_%d *)p; free(p); (void)v; (void)%s(%s); }\n",
+			n, strings.Join(fields, " "), n, n, n, fn, strings.Join(unpack, ", "))
+		fmt.Fprintf(b, "{ struct tlrt_spawn_%d *s_%d = malloc(sizeof *s_%d); if (!s_%d) tl_oom(); %stlrt_spawn(tlrt_spawned_%d, s_%d); } ",
+			n, n, n, n, strings.Join(sets, ""), n, n)
 	case *syntax.AssertS:
 		// checked statically; erased
 	case *syntax.AssignIdxS:
@@ -531,6 +573,25 @@ func (g *gen) call(e *syntax.CallE) string {
 		args[i] = g.expr(a)
 	}
 	switch e.Name {
+	case "channel":
+		g.threads = true
+		g.counter++
+		et := g.ctype(e.RT.Elems[0].Elem)
+		return fmt.Sprintf("({ tlrt_chan *c_%d = tlrt_chan_new(%s, sizeof(%s)); (%s){ c_%d, c_%d }; })", g.counter, args[0], et, g.ctype(e.RT), g.counter, g.counter)
+	case "send":
+		g.counter++
+		return fmt.Sprintf("({ %s m_%d = %s; tlrt_chan_send(%s, &m_%d); (tl_unit)0; })", g.ctype(e.Args[1].Info().RT), g.counter, args[1], args[0], g.counter)
+	case "recv":
+		g.counter++
+		return fmt.Sprintf("({ %s m_%d; tlrt_chan_recv(%s, &m_%d); m_%d; })", g.ctype(e.RT), g.counter, args[0], g.counter, g.counter)
+	case "clone":
+		return fmt.Sprintf("tlrt_chan_clone(%s)", args[0])
+	case "close":
+		sender := 0
+		if e.Args[0].Info().RT.Name == "send" {
+			sender = 1
+		}
+		return fmt.Sprintf("({ tlrt_chan_close(%s, %d); (tl_unit)0; })", args[0], sender)
 	case "len":
 		return fmt.Sprintf("(%s.len)", args[0])
 	case "arr_new":

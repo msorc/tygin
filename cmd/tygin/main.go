@@ -127,6 +127,9 @@ func compileC(csrc, bin, cflags string) error {
 	}
 	tmp.Close()
 	args := append([]string{"-std=gnu11", "-w"}, strings.Fields(cflags)...)
+	if strings.Contains(csrc, "TYGIN_RUNTIME") {
+		args = append(args, "-pthread") // green threads
+	}
 	args = append(args, "-o", bin, tmp.Name())
 	c := exec.Command(cc, args...)
 	c.Stdout, c.Stderr = os.Stderr, os.Stderr

@@ -369,6 +369,11 @@ func (c *checker) elabSig(d *syntax.FnDecl, index int) *Sig {
 				names[p.Name] = sym{other: "a " + t.Name}
 			case TyEnum:
 				names[p.Name] = c.enumSym(nt)
+			case TyChan:
+				if d.Kind != syntax.KFn {
+					errf(t.Pos, "lemmas and axioms take only int, bool and enum parameters")
+				}
+				names[p.Name] = sym{other: "a channel endpoint"}
 			}
 			et = nt
 			s.Hyps = append(s.Hyps, c.tyInvariants(nt)...)
