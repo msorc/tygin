@@ -1,0 +1,12 @@
+// expect: counterexample: v = 3
+// unwrap_or(Some(3), 0) is the payload, 3, never the default.
+enum option[T: type] { None, Some(value: T) }
+
+fn unwrap_or[T: type](o: option[T], d: T) -> T =
+  match o { Some(x) => x, None => d }
+
+fn main() {
+  let v = unwrap_or(Some(3), 0);
+  assert v == 0;
+  println(v);
+}

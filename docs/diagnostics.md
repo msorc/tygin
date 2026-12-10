@@ -22,8 +22,15 @@ error: precondition of 'get' may not hold
 | `counterexample:` | Values that satisfy everything known but break the goal. Enum indices print as variant names |
 | "the solver gave up" | Z3 timed out or hit nonlinear arithmetic; add an `assert` or a lemma |
 
-Only the first error in each declaration is reported, and errors in
-different declarations are all reported.
+A failed proof does not stop the check. Tygin reports it and then
+*assumes* the goal held, so it goes on to find the next independent
+problem: each later error in the same declaration holds "if the earlier
+ones are fixed". (A goal shown to be false, like `assert v == 6` when `v`
+is 5, is not assumed, since that would make everything after it trivially
+true.) Errors are listed in source order, at most 10 per declaration.
+Other errors (a type mismatch, a linear value used twice, an unknown
+name) end the check of their declaration. Errors in different
+declarations are all reported, and the last line counts them all.
 
 Common messages:
 

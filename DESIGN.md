@@ -59,6 +59,12 @@ source ─▶ syntax (lexer, parser, AST)
 - **Mutable locals** (`var`) hold scalars and arrays, not records or
   channels. A `var` array is linear: it gets a new array only after the
   old one was freed or moved.
+- **More than one error per function:** a failed proof is reported and then
+  assumed, so later obligations are checked "as if it were fixed" (as
+  Boogie and Dafny do). A goal the facts refute is not assumed, since that
+  would make the rest vacuous. This only affects which errors are shown:
+  a declaration with any error is rejected. Structural errors still end
+  their declaration.
 - GNU statement expressions are used in the C output, so gcc or clang is required.
 
 ## Records (milestone 2)
@@ -115,8 +121,18 @@ concrete type separately. `dup[T](x: T) -> (T, T) = (x, x)` is fine for
 ints and rejected for a linear record. The costs are C++-template
 style: an unused generic body is never checked, and errors point into the
 generic body, with a note naming the instance and the call that needed it.
-Type arguments carry no indices, so a value passing through `T` keeps its
-shape but loses its index.
+Type arguments carry no indices (`T = int`, never `int(5)`), but indices
+still flow through `T`. Each generic body is analysed once, before any
+body is checked, for which inputs each result can be and when (a
+parameter, a payload or field of one, or a constructor of these, under
+`match` and `if` guards over parameters), and every instance gets that as
+an extra `ensures`: `unwrap_or[int]` ensures `(o == Some && result ==
+o.value) || (o == None && result == d)`. The analysis is not trusted: the
+clause is verified by the instance's body like any postcondition, and
+anything it does not understand gives no fact, so the worst case is the
+old behaviour ("some int"). Payloads and fields of type `T` keep their
+index as an extra, never-written index of the instance, so `Some(3)` is
+an `option[int]` holding an `int(3)`.
 
 Enums and records can be generic too (`enum option[T: type] { None,
 Some(value: T) }`). A use like `option[int]` instantiates a copy named
@@ -133,7 +149,8 @@ and assignments pass down (`fs.want`).
    parallel, so the type tables are locked) and are named by their key
    (`option[int]`). A bare `None` takes its type arguments from the
    expected type. Generic enums may be recursive (`stack[T]` inside
-   `stack[T]`). Next: keeping indices through type parameters.
+   `stack[T]`). Indices flow through type parameters (inferred
+   pass-through postconditions, verified per instance).
 2. **Sum types**: done, including recursive enums such as
    `enum list(n: nat) { Nil where n == 0, Cons(head: int, tail: list(m)) where n == m + 1 }`.
    A payload holding the enum itself (or another linear enum) makes the

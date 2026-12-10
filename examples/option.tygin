@@ -18,6 +18,9 @@ fn find(a: &arr(int, n), x: int) -> option[int] {
   if found >= 0 { Some(found) } else { None }
 }
 
+// unwrap_or(Some(3), 0) is provably 3: a payload of type T keeps its
+// index (Some(3) is an option[int] holding an int(3)), and unwrap_or's
+// result is inferred to be "o's payload if o is Some, else d".
 fn unwrap_or[T: type](o: option[T], d: T) -> T =
   match o { Some(v) => v, None => d }
 
@@ -64,18 +67,33 @@ fn main() {
   println(is_some(find(a, 0)));        // true
   free(a);
 
+  let three = unwrap_or(Some(3), 0);
+  let none: option[int] = None;
+  let seven = unwrap_or(none, 7);
+  assert three == 3 && seven == 7;
+  println(three + seven);  // 10
+
   let c: option[Color] = None;
-  println(unwrap_or(c, Blue));   // Blue
-  println(unwrap(Some(Green)));  // Green
+  let blue = unwrap_or(c, Blue);
+  let green = unwrap(Some(Green));
+  assert blue == Blue && green == Green;
+  println(blue);   // Blue
+  println(green);  // Green
 
   println(describe(parse_digit(4)));   // ok
   println(describe(parse_digit(42)));  // not a digit
 
+  let inner = unwrap_or(Some(Some(5)), None[T = int]);  // nested, too
+  let five = unwrap_or(inner, 0);
+  assert five == 5;
   println(unwrap_or(flatten(Some(Some(5))), 0));  // 5
   println(unwrap_or(flatten(Some(None)), 0));     // 0
 
+  // Record fields of type A keep their index too.
   let p = mk_pair(1, "one");
   let q = swap(p);
-  println(q.first);       // one
-  println(drop_pair(q));  // one
+  println(q.first);  // one
+  let r = swap(q);
+  assert r.first == 1;
+  println(drop_pair(r));  // 1
 }

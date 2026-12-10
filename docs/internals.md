@@ -17,6 +17,7 @@ source ─▶ load   (parse the file and its imports, merge into one program)
 | | `infer.go` | Expressions, statements, linearity, records |
 | | `enum.go` | Enums, field templates, constructors, `match`, branch joins |
 | | `generic.go` | Type-argument inference and instantiation |
+| | `passthru.go` | Indices through type parameters: the pass-through summaries of generic bodies, stated as `ensures` of each instance |
 | | `call.go` | Calls, built-ins, index unification, termination |
 | | `info.go` | Opt-in table of local types and facts by position, for the language server (`CheckWithInfo`) |
 | `internal/cgen` | `cgen.go` | C code generation |
@@ -40,8 +41,16 @@ source ─▶ load   (parse the file and its imports, merge into one program)
 - **Linearity**: `fstate.consumed` records where each linear binding was
   used up. Branch joins compare consumption across paths, and scope exits
   report leaks.
-- **Errors**: they are Go panics carrying a `diag.Error`, recovered per
-  declaration.
+- **Errors**: a failed proof obligation is recorded in `fstate.errs` and
+  then assumed (unless the facts refute it), so checking goes on, up to
+  10 per declaration. Other errors are Go panics carrying a `diag.Error`,
+  recovered per declaration, which end it. Each declaration's errors are
+  sorted by position.
+- **Generics**: the pass-through analysis (`passthru.go`) runs once over
+  the generic bodies before any body is checked, and each instance's
+  signature gets its result as extra `ensures`, which the instance's body
+  then proves. Payloads and fields typed by a type parameter become extra
+  indices of the type's instances (`promote`).
 - **Parallelism**: signatures are elaborated sequentially, and then bodies
   are checked on `Jobs` workers. Shared state written while checking is
   limited to the variable counter (atomic) and generic instantiation (under

@@ -1,0 +1,17 @@
+// expect: counterexample: a = 2
+// A parameter shadowed by 'let' is no longer that parameter, and an
+// 'if' guard decides which input comes back.
+fn second[T: type](x: T, y: T) -> T {
+  let x = y;
+  x
+}
+
+fn pick[T: type](c: bool, x: T, y: T) -> T = if c { y } else { x }
+
+fn main() {
+  let a = second(1, 2);
+  assert a == 1;
+  let b = pick(true, 1, 2);
+  assert b == 1;
+  println(a + b);
+}

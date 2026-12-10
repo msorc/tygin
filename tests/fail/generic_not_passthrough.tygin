@@ -1,0 +1,10 @@
+// expect: assertion may not hold
+// inc's result is computed, not one of its inputs, so no index flows
+// through T: inc(5) is some int, and not provably 5 (nor 6).
+fn inc[T: type](x: T) -> T = x + 1
+
+fn main() {
+  let v = inc(5);
+  assert v == 5;
+  println(v);
+}

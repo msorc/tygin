@@ -30,6 +30,9 @@ type checker struct {
 	genEnums    map[string]*syntax.EnumDecl
 	genRecs     map[string]*syntax.TypeDecl
 	genVariants map[string]*syntax.EnumDecl
+	// passSums are the pass-through summaries of generic functions,
+	// computed before bodies are checked (read-only afterwards).
+	passSums map[string][]val
 	// writeSets[f][i]: f may write the array it borrows as parameter i.
 	writeSets map[string][]bool
 	counter   atomic.Int64
@@ -50,9 +53,9 @@ func (c *checker) sig(name string) (*Sig, bool) {
 }
 
 // parallel runs check(i) for i in [0, n) on Jobs workers and returns
-// the error of each, in order.
-func parallel(n int, check func(i int)) []*diag.Error {
-	errs := make([]*diag.Error, n)
+// the errors of each, in order.
+func parallel(n int, check func(i int) []*diag.Error) [][]*diag.Error {
+	errs := make([][]*diag.Error, n)
 	jobs := Jobs
 	if jobs <= 0 {
 		jobs = runtime.NumCPU()
@@ -71,10 +74,10 @@ func parallel(n int, check func(i int)) []*diag.Error {
 							if !ok {
 								panic(r)
 							}
-							errs[i] = fl.err
+							errs[i] = append(errs[i], fl.err)
 						}
 					}()
-					check(i)
+					errs[i] = check(i)
 				}()
 			}
 		}()
@@ -92,8 +95,10 @@ var builtins = map[string]bool{
 	"channel": true, "send": true, "recv": true, "clone": true, "close": true,
 }
 
-// Check type-checks a program. It returns all diagnostics found; at
-// most one per declaration (the first problem in each).
+// Check type-checks a program. It returns all diagnostics found. In a
+// body, a failed proof obligation is reported and then assumed, so
+// checking goes on (up to MaxErrors per declaration); any other error
+// ends the declaration.
 func Check(prog *syntax.Program, solver *static.Solver) []*diag.Error {
 	return checkProgram(prog, solver, nil)
 }
@@ -204,6 +209,7 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 	if len(errs) > 0 {
 		return errs
 	}
+	c.passSums = c.passSummaries()
 	// Bodies are independent: check them in parallel, reporting errors
 	// in declaration order.
 	var todo []*Sig
@@ -212,10 +218,8 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 			todo = append(todo, c.sigs[d.Name])
 		}
 	}
-	for _, e := range parallel(len(todo), func(i int) { c.checkDecl(todo[i]) }) {
-		if e != nil {
-			errs = append(errs, e)
-		}
+	for _, es := range parallel(len(todo), func(i int) []*diag.Error { return c.checkDecl(todo[i]) }) {
+		errs = append(errs, es...)
 	}
 	// Check instances of generics, in rounds: checking one may queue more.
 	// Each becomes an ordinary declaration for the code generator.
@@ -223,13 +227,14 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 		round := c.pending
 		c.pending = nil
 		sort.Slice(round, func(i, j int) bool { return round[i].Decl.Name < round[j].Decl.Name })
-		for _, e := range parallel(len(round), func(i int) {
-			defer inInstance(round[i].Decl)
-			c.checkDecl(round[i])
-		}) {
-			if e != nil {
-				errs = append(errs, e)
+		for _, es := range parallel(len(round), func(i int) []*diag.Error {
+			es := c.checkDecl(round[i])
+			for _, e := range es {
+				noteInstance(round[i].Decl, e)
 			}
+			return es
+		}) {
+			errs = append(errs, es...)
 		}
 		for _, s := range round {
 			prog.Decls = append(prog.Decls, s.Decl)
@@ -300,7 +305,16 @@ type fstate struct {
 	dead bool
 	// refilled is where each var array last got a new array.
 	refilled map[*binding]diag.Pos
+	// errs are the failed proof obligations so far. Each was assumed
+	// afterwards, so later errors hold "if the earlier ones are fixed".
+	errs []*diag.Error
 }
+
+// MaxErrors caps the errors reported for one declaration.
+const MaxErrors = 10
+
+// tooMany stops checking a declaration that reached MaxErrors.
+type tooMany struct{}
 
 // CheckOverflow makes every runtime +, -, *, / and % prove that its
 // result fits in int64 (the --check-overflow mode).
@@ -420,15 +434,17 @@ func (fs *fstate) look(name string) (sym, bool) {
 	return fs.c.constSym(name)
 }
 
-// prove discharges goal under the current path facts, or fails with a
-// readable message and a counterexample.
-func (fs *fstate) prove(goal static.Term, pos diag.Pos, msg string, notes ...string) {
+// prove discharges goal under the current path facts, or records an
+// error with a readable message and a counterexample. It reports
+// whether the goal was proved; a failed goal is assumed afterwards
+// unless that contradicts the facts.
+func (fs *fstate) prove(goal static.Term, pos diag.Pos, msg string, notes ...string) bool {
 	r, model, err := fs.c.solver.Check(fs.vars, fs.hyps, goal)
 	if err != nil {
 		throw(diag.Errorf(pos, "SMT solver error: %v", err))
 	}
 	if r == static.Valid {
-		return
+		return true
 	}
 	e := diag.Errorf(pos, "%s", msg)
 	for _, n := range notes {
@@ -444,7 +460,32 @@ func (fs *fstate) prove(goal static.Term, pos diag.Pos, msg string, notes ...str
 	} else {
 		e.Note("the solver gave up (timeout or nonlinear arithmetic); an 'assert' or a lemma call may help")
 	}
-	throw(e)
+	// Report it, assume it, and go on: the rest of the body is checked
+	// as if this obligation held, which finds the next independent error.
+	for _, old := range fs.errs {
+		if old.Pos == e.Pos && old.Msg == e.Msg {
+			fs.assumeIfConsistent(goal)
+			return false
+		}
+	}
+	fs.errs = append(fs.errs, e)
+	if len(fs.errs) >= MaxErrors {
+		e.Note("stopped checking '%s' after %d errors", fs.sig.Decl.Name, MaxErrors)
+		panic(tooMany{})
+	}
+	fs.assumeIfConsistent(goal)
+	return false
+}
+
+// assumeIfConsistent assumes a goal that failed to prove, unless it
+// contradicts the facts (a claim shown false, like 'assert v == 6' when
+// v is 5): assuming it would make the rest of the body vacuously true
+// and hide its errors.
+func (fs *fstate) assumeIfConsistent(goal static.Term) {
+	r, _, err := fs.c.solver.Check(fs.vars, append(fs.hyps[:len(fs.hyps):len(fs.hyps)], goal), static.Bool(false))
+	if err == nil && r != static.Valid {
+		fs.assume(goal)
+	}
 }
 
 func formatModel(goal static.Term, hyps []static.Term, model map[string]string) string {
@@ -482,12 +523,28 @@ func copyConsumed(m map[*binding]diag.Pos) map[*binding]diag.Pos {
 
 // ---- declarations ----
 
-func (c *checker) checkDecl(sig *Sig) {
+// checkDecl checks a body and returns its errors in source order: the
+// failed proof obligations, then perhaps the error that ended the check.
+func (c *checker) checkDecl(sig *Sig) (errs []*diag.Error) {
 	d := sig.Decl
 	if d.Kind == syntax.KAxiom {
-		return
+		return nil
 	}
 	fs := &fstate{c: c, sig: sig, ghost: d.Kind == syntax.KLemma, consumed: map[*binding]diag.Pos{}}
+	defer func() {
+		if r := recover(); r != nil {
+			if fl, ok := r.(fail); ok {
+				fs.errs = append(fs.errs, fl.err)
+			} else if _, ok := r.(tooMany); !ok {
+				panic(r)
+			}
+		}
+		errs = fs.errs
+		sort.SliceStable(errs, func(i, j int) bool {
+			a, b := errs[i].Pos, errs[j].Pos
+			return a.Line < b.Line || (a.Line == b.Line && a.Col < b.Col)
+		})
+	}()
 	fs.vars = append(fs.vars, sig.Statics...)
 	for _, h := range sig.Hyps {
 		fs.assume(h)
@@ -516,6 +573,7 @@ func (c *checker) checkDecl(sig *Sig) {
 			}
 		}
 	}
+	return fs.errs
 }
 
 func callsSelf(e syntax.Expr, name string) bool {
@@ -758,9 +816,12 @@ func (fs *fstate) checkReturn(got Ty, body syntax.Expr) {
 	for i, e := range sig.Ens {
 		p := pos
 		note := "postcondition"
-		if off := len(sig.Ens) - len(sig.Decl.Ensures); i >= off {
+		off := len(sig.Ens) - len(sig.Decl.Ensures)
+		if i >= off {
 			p = sig.Decl.Ensures[i-off].Info().Pos
 			note = "the 'ensures' clause"
+		} else if i >= off-sig.Inferred {
+			note = "the fact inferred for this generic function (its result is one of its inputs, as the body shows)"
 		}
 		fs.prove(static.Subst(e, m), p, "postcondition may not hold",
 			fmt.Sprintf("%s must hold for every value the function returns", note))

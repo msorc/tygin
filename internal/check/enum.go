@@ -127,33 +127,44 @@ func (c *checker) namedType(t *syntax.TNamed, look lookupFn, implicit implicitFn
 	if t.Name == "sender" || t.Name == "receiver" {
 		return c.chanType(t)
 	}
-	indices := func(kind string, params []*static.Var, pes []*EnumDef) []static.Term {
+	// The last 'extra' indices are never written: they come from bare.
+	indices := func(kind string, params []*static.Var, pes []*EnumDef, extra int) []static.Term {
 		idx := make([]static.Term, len(params))
+		declared := len(params) - extra
+		fromBare := func(i int) {
+			p := params[i]
+			v := bare(p.Display, p.S)
+			if pes[i] != nil {
+				markTag(v, pes[i])
+			} else if v.Names == nil {
+				v.Names = p.Names
+			}
+			idx[i] = v
+		}
 		if len(t.Args) == 0 && bare != nil {
-			for i, p := range params {
-				v := bare(p.Display, p.S)
-				if pes[i] != nil {
-					markTag(v, pes[i])
-				}
-				idx[i] = v
+			for i := range params {
+				fromBare(i)
 			}
 			return idx
 		}
-		if len(t.Args) != len(params) {
-			errf(t.Pos, "%s '%s' takes %d index argument(s), got %d", kind, t.Name, len(params), len(t.Args))
+		if len(t.Args) != declared {
+			errf(t.Pos, "%s '%s' takes %d index argument(s), got %d", kind, t.Name, declared, len(t.Args))
 		}
 		for i, a := range t.Args {
 			idx[i] = convAt(a, look, implicit, params[i].S)
 			enumArg(a, idx[i], pes[i])
 		}
+		for i := declared; i < len(params); i++ {
+			fromBare(i)
+		}
 		return idx
 	}
 	if def, ok := c.recs.get(t.Name); ok {
-		return TyRec{t.Name, indices("type", def.Params, def.ParamEnums)}
+		return TyRec{t.Name, indices("type", def.Params, def.ParamEnums, def.Extra)}
 	}
 	if def, ok := c.enums.get(t.Name); ok {
 		if !def.Tagged {
-			return TyEnum{t.Name, indices("enum", def.Params, def.ParamEnums), def.Linear}
+			return TyEnum{t.Name, indices("enum", def.Params, def.ParamEnums, def.Extra), def.Linear}
 		}
 		if len(t.Args) > 1 {
 			errf(t.Pos, "'%s' takes at most one index (its variant), got %d", t.Name, len(t.Args))
@@ -169,7 +180,15 @@ func (c *checker) namedType(t *syntax.TNamed, look lookupFn, implicit implicitFn
 			enumArg(t.Args[0], tag, def)
 		}
 		markTag(tag, def)
-		return TyEnum{t.Name, []static.Term{tag}, def.Linear}
+		idx := []static.Term{tag}
+		for _, p := range def.Params[1:] { // payload indices (promote)
+			v := bare(p.Display, p.S)
+			if v.Names == nil {
+				v.Names = p.Names
+			}
+			idx = append(idx, v)
+		}
+		return TyEnum{t.Name, idx, def.Linear}
 	}
 	if c.declared[t.Name] != "" {
 		errf(t.Pos, "type '%s' is used before its declaration; declare it earlier (an enum may refer only to itself and to earlier types)", t.Name)
@@ -644,6 +663,12 @@ func (fs *fstate) constructPre(v *VariantDef, pos diag.Pos, args []syntax.Expr, 
 	idx := make([]static.Term, len(def.Params))
 	for i, p := range def.Params {
 		t, ok := m[p.ID]
+		if !ok && i >= len(def.Params)-def.Extra {
+			// The payload index of another variant: unconstrained.
+			v := fs.fresh(p.Display, p.S)
+			v.Names = p.Names
+			t, ok = v, true
+		}
 		if !ok {
 			missing = append(missing, p.Display+" = ...")
 			continue

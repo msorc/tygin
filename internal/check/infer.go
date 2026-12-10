@@ -662,9 +662,10 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 		fs.erased++
 		c := fs.wantBool(s.Cond, fs.infer(s.Cond))
 		fs.erased--
-		fs.prove(c, s.Cond.Info().Pos, "assertion may not hold",
-			"'assert' is checked at compile time and erased from the program")
-		fs.assume(c)
+		if fs.prove(c, s.Cond.Info().Pos, "assertion may not hold",
+			"'assert' is checked at compile time and erased from the program") {
+			fs.assume(c) // (a failed one is assumed by prove, if consistent)
+		}
 	case *syntax.AssignIdxS:
 		if fs.ghost {
 			errf(s.Pos, "lemmas cannot modify arrays")
@@ -767,7 +768,7 @@ func (fs *fstate) named(name string, t Ty, mark int) Ty {
 				nv := fs.fresh(name, static.SInt)
 				markTag(nv, def)
 				fs.assume(static.Eq(nv, tt.Idx[0]))
-				t = TyEnum{tt.Name, []static.Term{nv}, tt.Lin}
+				t = TyEnum{tt.Name, append([]static.Term{nv}, tt.Idx[1:]...), tt.Lin}
 			}
 		}
 	}

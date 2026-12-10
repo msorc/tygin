@@ -79,6 +79,7 @@ go test ./...
 | Generics | `fn last[T: type](a: &arr(T, n)) -> T requires n > 0`, with `T` inferred, or `last[T = int](a)`; checked and compiled once per type (monomorphization) |
 | Green threads | `spawn worker(chunk, clone(tx));` with linear `sender[T]`/`receiver[T]` channels; arrays move into tasks, so no data races; M:N work-stealing runtime |
 | Generic types | `enum option[T: type] { None, Some(value: T) }`, `type pair[A: type, B: type] { ... }`; `None` typed from context |
+| Indices through `T` | a result that is one of the inputs keeps its index: `id(5)` is an `int(5)`, `unwrap_or(Some(3), 0)` is an `int(3)` (inferred from the body, then proved per instance) |
 | Arrays of enums and strings | `arr_new(n, Red)` has type `arr(Color, n)`; `arr(str, n)` |
 | Recursive enums | `enum list(n: nat) { Nil where n == 0, Cons(head: int, tail: list(m)) where n == m + 1 }`; linear heap values, so `fn append(a: list(n), b: list(k)) -> list(n + k)` is checked for length and for freeing every node |
 | Exhaustive `match` | `match r { Done(v) => v, Fail(_) => 0 }`; a missing arm must be *proved* impossible, so with `r: reply(true)`, `match r { Done(v) => v }` is complete |
@@ -106,7 +107,8 @@ error: precondition of 'get' may not hold
 ```
 
 Every failed proof shows the solver's counterexample in terms of your
-own variable names.
+own variable names. A failed proof is assumed afterwards, so one check
+reports every independent problem in a function, not just the first.
 
 The full guide is in [docs/](docs/README.md). See [DESIGN.md](DESIGN.md) for the architecture, the soundness notes and
 the roadmap, including green threads.

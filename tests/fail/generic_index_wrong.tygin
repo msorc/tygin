@@ -1,0 +1,9 @@
+// expect: cannot prove: v == 6
+// id(5) is an int(5) (its result is its input), so claiming 6 fails.
+fn id[T: type](x: T) -> T = x
+
+fn main() {
+  let v = id(5);
+  assert v == 6;
+  println(v);
+}

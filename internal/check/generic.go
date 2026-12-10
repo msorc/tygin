@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/misha/tygin/internal/diag"
+	"github.com/misha/tygin/internal/static"
 	"github.com/misha/tygin/internal/syntax"
 )
 
@@ -189,6 +190,13 @@ func (c *checker) instantiate(g *generic, targs []syntax.TypeExpr, pos diag.Pos)
 	d.InstPos = pos
 	defer inInstance(d)
 	sig = c.elabSig(d, g.index)
+	// Indices flow through T: the instance states which inputs its
+	// results are, before its own 'ensures' (see passthru.go).
+	if pt := c.passThrough(g, sig); len(pt) > 0 {
+		off := len(sig.Ens) - len(d.Ensures)
+		ens := append(append(append([]static.Term{}, sig.Ens[:off]...), pt...), sig.Ens[off:]...)
+		sig.Ens, sig.Inferred = ens, len(pt)
+	}
 	c.insts[key] = sig
 	c.sigs[key] = sig
 	c.pending = append(c.pending, sig)
@@ -204,6 +212,14 @@ func inInstance(d *syntax.FnDecl) {
 		}
 		panic(r)
 	}
+}
+
+// noteInstance adds inInstance's note to an error found in the body of
+// instance d.
+func noteInstance(d *syntax.FnDecl, e *diag.Error) {
+	defer func() { _ = recover() }()
+	defer inInstance(d)
+	throw(e)
 }
 
 // genericCall infers the type arguments of a call to a generic function

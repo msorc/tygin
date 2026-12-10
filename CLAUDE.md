@@ -49,7 +49,7 @@ whole programs.
 | `internal/format` | `tygin fmt`: prints the AST back as canonical source, keeping comments. Must stay idempotent and AST-preserving (tested on every repository file) |
 | `internal/lsp` | `tygin lsp`: hand-written JSON-RPC/LSP over stdio; incremental sync (UTF-16 ranges); debounced, serialized checks; diagnostics, formatting, hover (inferred types of locals from `check.Info`, else declarations), definition, completion (`complete.go`) |
 | `internal/static` | static terms (`Var`, `IntC`, `BoolC`, `App`), light simplifying constructors, `Subst`; `smt.go` keeps a pool of `z3 -in` processes (each query in push/pop), renames query vars canonically, and caches results in memory and on disk (`TYGIN_CACHE`, `off` to disable), with model parsing for counterexamples |
-| `internal/check` | `sig.go` elaborates signatures and record types; `check.go` holds per-function state, `prove`, return matching and leak errors; `infer.go` handles expressions and statements, linearity, records and fields; `enum.go` handles enums, field templates, constructors, `match`, and the n-way branch join shared with `if`; `generic.go` handles type-argument inference and instantiation; `gentype.go` handles generic enums/records and the locked type tables; `call.go` handles calls, built-ins, index unification and termination; `chan.go` handles `spawn` and channels; `info.go` is the opt-in position table for tools (`CheckWithInfo`); `pos.go` formats cross-file line references in notes |
+| `internal/check` | `sig.go` elaborates signatures and record types; `check.go` holds per-function state, `prove`, return matching and leak errors; `infer.go` handles expressions and statements, linearity, records and fields; `enum.go` handles enums, field templates, constructors, `match`, and the n-way branch join shared with `if`; `generic.go` handles type-argument inference and instantiation; `passthru.go` infers which inputs a generic function's results are (indices through `T`); `gentype.go` handles generic enums/records and the locked type tables; `call.go` handles calls, built-ins, index unification and termination; `chan.go` handles `spawn` and channels; `info.go` is the opt-in position table for tools (`CheckWithInfo`); `pos.go` formats cross-file line references in notes |
 | `internal/cgen` | emits GNU C11 (statement expressions `({ ... })`); erases lemmas, asserts and indices; `runtime.go` is the green-thread runtime (C), included only when a program spawns or uses channels |
 | `internal/diag` | Rust-style diagnostics with source caret and notes. `Pos.File` is "" in the root file and the path in imported files |
 | `examples/`, `apps/` | programs that must verify and run; library files that are imported live in `apps/lib/` (not run on their own) |
@@ -63,9 +63,14 @@ whole programs.
 - Path facts live in `fstate.hyps`. An `if` assumes the condition per branch,
   then joins: types become `ite(c, a, b)` and branch-learned facts become
   `c ⇒ facts`. `&&`/`||` assume the left side while checking the right side.
-- Obligations go through `fs.prove(goal, pos, msg, notes...)`, which throws a
-  `diag.Error` with a counterexample. Errors are panics (`throw`/`errf`)
-  recovered per declaration.
+- Obligations go through `fs.prove(goal, pos, msg, notes...)`. A failure
+  is *recorded* in `fs.errs` (with a counterexample) and the goal is then
+  assumed (`assumeIfConsistent`: not if it contradicts the facts), so
+  checking goes on; `prove` returns whether it proved. `checkDecl`
+  returns the errors sorted by position, at most `MaxErrors` (10, then
+  `tooMany` stops). Other errors are panics (`throw`/`errf`) that end the
+  declaration; `checkDecl` adds them to the recorded ones, and `parallel`
+  collects a slice per declaration.
 - Signatures: unbound names in param types become implicit universals
   (`Sig.Statics`, `Sig.Names`). Unbound names in result types become
   existentials (`Sig.RetVars`). Params named `x: int` or `nat` get a static
@@ -150,6 +155,19 @@ whole programs.
   templates and emits instances as `ti_f_N` (`FnDecl.CName`, `CallE.CName`).
   So proofs and linearity are checked per instance, and an unused generic
   body is never checked. Errors get a note `in 'f[int]', needed at ...`.
+- Indices through `T` (`passthru.go`): before bodies are checked,
+  `passSummaries` analyses every generic body (syntactically, a
+  deterministic fixpoint over recursion) for what each result can be: a
+  parameter, a payload/field of one, or a constructor of these, under
+  guards (`match` on a parameter: tag (in)equalities; an `if` whose
+  condition is over parameters/literals: the condition). Unknown paths
+  become "anything under this guard". `instantiate` turns the summary into
+  `Ens` clauses before the user's (`Sig.Inferred` counts them) for results
+  whose declared type mentions a type parameter. They are verified by the
+  instance's body like any `ensures`, so a wrong summary is an error,
+  never unsound. Dropping a guard or a constructor part only weakens a
+  claim; dropping an alternative would not, so then the whole result
+  gets no fact.
 - Generic types (`gentype.go`): `enum option[T: type]` / `type pair[A:
   type, B: type]` are templates (`c.genEnums`, `c.genRecs`, variant names
   in `c.genVariants`). `resolveType` rewrites `option[int]` (`TNamed.TypeArgs`)
@@ -158,6 +176,11 @@ whole programs.
   nested uses, `elabEnumAs(.., instance)` without global variant entries,
   then `putNew` into the locked `c.enums`/`c.recs` tables. Signatures,
   fields and annotations are resolved *in place* because cgen reads them.
+  A field or payload whose declared type is a type parameter has its
+  holes promoted to trailing indices of the instance (`promote`,
+  `EnumDef.Extra`/`RecDef.Extra`): `Some(3)` is `option[int](Some, 3)`.
+  They are never written (`namedType` fills them from `bare`), and a
+  variant without the field leaves them free (`constructPre`).
   Constructors bind T from the payload (`bindTypeArgs`, `bindNamed`) or
   from `fs.want`, the expected enum instance passed by `inferWant` through
   results, arguments, lets, assignments and fields. Instances are appended
@@ -310,12 +333,15 @@ Built-ins: `arr_new(n, v)`, `free(a)` (arrays and linear enums), `len(a)`, `prin
 - `var` holds scalars and arrays, not records, channels or linear enums.
   `break` and `continue` are statements only (not inside expressions), and
   a `break` cannot use up an outside linear value (free it after the loop).
-- Type arguments carry no indices, so values passing through `T` lose
-  their indices (`id(5)` is some int). Generic bodies (functions and
-  types) are checked only when instantiated.
+- Type arguments carry no indices; indices flow through `T` only when a
+  result is (syntactically) one of the inputs, a payload/field of one, or
+  built from them (`passthru.go`). Computed results (`x + 1`), array
+  reads and `var`s give no fact. Generic bodies (functions and types) are
+  checked only when instantiated.
 - The disk proof cache is keyed by the canonical query; set `TYGIN_CACHE=off`
   to force fresh proofs when debugging the solver bridge.
-- Only the first error per declaration is reported.
+- Only failed proofs are non-fatal; the first structural error (types,
+  linearity, names) still ends its declaration.
 - Plain imports share one namespace; `as` imports are qualified but a
   file has one prefix and cannot be imported both ways. Qualified imports
   are not transitive (`m.n.f` does not exist).
@@ -334,8 +360,9 @@ Built-ins: `arr_new(n, v)`, `free(a)` (arrays and linear enums), `len(a)`, `prin
 2. ~~Generics by monomorphization~~ (done: `fn f[T: type]`, `enum
    option[T: type]`, `type pair[A: type, B: type]`), and recursive enums
    (`enum list(n: nat)`, generic `stack[T]`; `examples/lists.tygin`):
-   linear heap values with indices through the recursion. Next: keeping
-   indices through `T`, mutual recursion, linear payloads in records.
+   linear heap values with indices through the recursion, and indices
+   through `T` by inferred pass-through postconditions. Next: mutual
+   recursion, linear payloads in records.
 3. ~~`while` loops with `invariant` and `decreases`~~ (done: `var`, `x = e`,
    `while`).
 4. ~~Green threads~~ (done: `spawn`, `channel/send/recv/clone/close`, M:N

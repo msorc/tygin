@@ -62,3 +62,20 @@ func TestRejected(t *testing.T) {
 		}
 	}
 }
+
+// A failed proof does not end the check of its declaration: both
+// independent obligations in get are reported, in source order.
+func TestMultipleErrors(t *testing.T) {
+	errs := run(t, "../../tests/fail/multi_errors.tygin")
+	if len(errs) != 2 {
+		t.Fatalf("got %d errors, want 2: %v", len(errs), errs)
+	}
+	if !strings.Contains(errs[0], "array index may be out of bounds") || !strings.Contains(errs[1], "possible division by zero") {
+		t.Errorf("got %v", errs)
+	}
+	// A refuted assertion is not assumed, so it does not hide the next.
+	errs = run(t, "../../tests/fail/generic_shadow_guard.tygin")
+	if len(errs) != 2 || !strings.Contains(errs[0], "a == 1") || !strings.Contains(errs[1], "b == 1") {
+		t.Errorf("got %v", errs)
+	}
+}

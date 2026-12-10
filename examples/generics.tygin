@@ -37,13 +37,20 @@ fn count[T: type](a: &arr(T, n), x: T, i: nat) -> (k: nat)
 // record is checked for linearity like any other function.
 fn swap[A: type, B: type](x: A, y: B) -> (B, A) = (y, x)
 
+// Indices flow through type parameters: a result that is one of the
+// inputs keeps its index. id(5) is an int(5), and pick(c, x, y) is x
+// when c holds and y otherwise (both are inferred from the bodies).
+fn id[T: type](x: T) -> T = x
+fn pick[T: type](c: bool, x: T, y: T) -> T = if c { x } else { y }
+fn larger[T: type](x: T, y: T) -> T = pick(x < y, y, x)
+
 type ticket(n) requires n >= 0 {
   seat: int(n),
 }
 
 impl ticket {
   fn issue(n: nat) -> ticket(n) = ticket { seat: n }
-  fn use_up(t: ticket) -> int {
+  fn use_up(t: ticket(n)) -> int(n) {
     let ticket { seat } = t;
     seat
   }
@@ -73,8 +80,20 @@ fn main() {
   free(words);
 
   let (t, k) = swap(7, issue(12));
+  let seat = use_up(t);
+  assert seat == 12 && k == 7;  // swap keeps both indices, the ticket's too
   print("seat ");
-  print(use_up(t));
+  print(seat);
   print(", number ");
   println(k);
+
+  let five = id(5);
+  let big = larger(3, 9);
+  let state = pick(big > 5, Green, Red);
+  assert five == 5 && big == 9 && state == Green;
+  print("id, larger: ");
+  print(five);
+  print(" ");
+  println(big);
+  println(state);
 }

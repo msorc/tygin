@@ -1,0 +1,15 @@
+// expect: array index may be out of bounds
+// A failed proof is reported and then assumed, so checking goes on and
+// the independent division error below is reported too (see
+// TestMultipleErrors).
+fn get(a: &arr(int, n), i: int) -> int {
+  let x = a[i];
+  let y = 10 / i;
+  x + y
+}
+
+fn main() {
+  let a = arr_new(3, 0);
+  println(get(a, 1));
+  free(a);
+}

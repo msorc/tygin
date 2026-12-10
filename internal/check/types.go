@@ -263,6 +263,9 @@ type RecDef struct {
 	// For an instance of a generic record: the template and arguments.
 	Generic  string
 	TypeArgs map[string]syntax.TypeExpr
+	// Extra counts the trailing Params that are not declared: the
+	// indices of fields whose type is a type parameter (see promote).
+	Extra int
 }
 
 // FieldDef is a record field or a variant's payload field. Ty is a
@@ -315,6 +318,9 @@ type EnumDef struct {
 	// For an instance of a generic enum: the template and arguments.
 	Generic  string
 	TypeArgs map[string]syntax.TypeExpr
+	// Extra counts the trailing Params that are not declared: the
+	// indices of payloads whose type is a type parameter (see promote).
+	Extra int
 }
 
 type VariantDef struct {
@@ -396,4 +402,7 @@ type Sig struct {
 	RetVars []*static.Var
 	Ens     []static.Term
 	Dec     static.Term
+	// Inferred counts the clauses of Ens, just before the user's
+	// 'ensures', that an instance of a generic gets from passThrough.
+	Inferred int
 }

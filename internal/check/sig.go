@@ -380,6 +380,7 @@ func (c *checker) elabSig(d *syntax.FnDecl, index int) *Sig {
 			name := p.Name
 			nt := c.namedType(t, look, implicit, func(display string, sort static.Sort) *static.Var {
 				if v := tagOf[name]; v != nil {
+					delete(tagOf, name) // the tag; payload indices come after it
 					return v
 				}
 				v := c.freshVar(display, sort) // an unnamed universal index

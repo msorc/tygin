@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/misha/tygin/internal/diag"
+	"github.com/misha/tygin/internal/static"
 	"github.com/misha/tygin/internal/syntax"
 )
 
@@ -254,6 +255,13 @@ func (c *checker) instType(n *syntax.TNamed) string {
 		// another goroutine got here first, its copy wins.
 		def := c.elabEnumAs(inst, true)
 		def.Generic, def.TypeArgs = n.Name, sub
+		for i, vd := range ed.Variants {
+			for j, f := range vd.Fields {
+				if isTypeParam(f.Ty, ed.TypeParams) {
+					def.Params, def.ParamEnums = promote(&def.Variants[i].Fields[j], def.Params, def.ParamEnums, &def.Extra)
+				}
+			}
+		}
 		c.enums.putNew(key, def)
 		return key
 	}
@@ -267,8 +275,44 @@ func (c *checker) instType(n *syntax.TNamed) string {
 	}
 	def := c.elabTypeAs(inst, true)
 	def.Generic, def.TypeArgs = n.Name, sub
+	for j, f := range td.Fields {
+		if isTypeParam(f.Ty, td.TypeParams) {
+			def.Params, def.ParamEnums = promote(&def.Fields[j], def.Params, def.ParamEnums, &def.Extra)
+		}
+	}
 	c.recs.putNew(key, def)
 	return key
+}
+
+// isTypeParam tells whether t is exactly one of the type parameters.
+func isTypeParam(t syntax.TypeExpr, tps []syntax.StaticParam) bool {
+	n, ok := t.(*syntax.TNamed)
+	if !ok || len(n.TypeArgs) > 0 || len(n.Args) > 0 {
+		return false
+	}
+	for _, tp := range tps {
+		if tp.Name == n.Name {
+			return true
+		}
+	}
+	return false
+}
+
+// promote makes the holes of a field whose declared type is a type
+// parameter (Some(value: T) in option[int]) into indices of the
+// instance, appended after the declared ones. A value's payload is
+// fixed, so an index is as sound as a hole, and it lets the payload's
+// index flow: Some(3) is an option[int](Some, 3), and matching it gives
+// back an int(3). Constructors solve these indices from the payload; a
+// variant without the field leaves them free.
+func promote(fd *FieldDef, params []*static.Var, pes []*EnumDef, extra *int) ([]*static.Var, []*EnumDef) {
+	for _, h := range fd.Holes {
+		params = append(params, h)
+		pes = append(pes, nil)
+		*extra++
+	}
+	fd.Holes = nil
+	return params, pes
 }
 
 // typeArgsOf lists an instance's type arguments in declaration order.
