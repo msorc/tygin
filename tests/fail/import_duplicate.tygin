@@ -1,0 +1,8 @@
+// expect: lib/dup_lib.tygin:4:1
+// The library already defines twice(); defining it again here is an error
+// that points at both files.
+import "lib/dup_lib"
+
+fn twice(x: int) -> int = x + x
+
+fn main() { println(twice(2)); }

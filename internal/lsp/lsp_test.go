@@ -1,0 +1,274 @@
+package lsp
+
+import (
+	"bufio"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/misha/tygin/internal/diag"
+)
+
+type client struct {
+	t      *testing.T
+	w      io.Writer
+	msgs   chan map[string]any
+	nextID int
+	notes  []map[string]any // notifications seen while waiting for replies
+}
+
+func startServer(t *testing.T) (*client, chan int) {
+	cin, sout := io.Pipe()
+	sin, cout := io.Pipe()
+	s := NewServer(sin, sout, io.Discard)
+	s.Debounce = 10 * time.Millisecond
+	code := make(chan int, 1)
+	go func() { code <- s.Serve(); sout.Close() }()
+	c := &client{t: t, w: cout, msgs: make(chan map[string]any, 100)}
+	go func() {
+		r := bufio.NewReader(cin)
+		for {
+			body, err := readMessage(r)
+			if err != nil {
+				close(c.msgs)
+				return
+			}
+			var m map[string]any
+			if err := json.Unmarshal(body, &m); err != nil {
+				t.Errorf("server sent bad JSON: %v", err)
+			}
+			c.msgs <- m
+		}
+	}()
+	return c, code
+}
+
+func (c *client) send(m map[string]any) {
+	m["jsonrpc"] = "2.0"
+	body, _ := json.Marshal(m)
+	fmt.Fprintf(c.w, "Content-Length: %d\r\n\r\n%s", len(body), body)
+}
+
+func (c *client) notify(method string, params any) {
+	c.send(map[string]any{"method": method, "params": params})
+}
+
+func (c *client) next() map[string]any {
+	select {
+	case m, ok := <-c.msgs:
+		if !ok {
+			c.t.Fatal("server closed the connection")
+		}
+		return m
+	case <-time.After(60 * time.Second):
+		c.t.Fatal("timed out waiting for the server")
+	}
+	return nil
+}
+
+func (c *client) call(method string, params any) any {
+	c.nextID++
+	id := c.nextID
+	c.send(map[string]any{"id": id, "method": method, "params": params})
+	for {
+		m := c.next()
+		if _, isNote := m["method"]; isNote {
+			c.notes = append(c.notes, m)
+			continue
+		}
+		if m["id"] != float64(id) {
+			c.t.Fatalf("reply to %v, want %d", m["id"], id)
+		}
+		if e, ok := m["error"]; ok {
+			c.t.Fatalf("%s failed: %v", method, e)
+		}
+		return m["result"]
+	}
+}
+
+// diagnostics waits for diagnostics of uri.
+func (c *client) diagnostics(uri string) []any {
+	for i, m := range c.notes {
+		if p := m["params"].(map[string]any); m["method"] == "textDocument/publishDiagnostics" && p["uri"] == uri {
+			c.notes = append(c.notes[:i], c.notes[i+1:]...)
+			return p["diagnostics"].([]any)
+		}
+	}
+	for {
+		m := c.next()
+		if m["method"] == "textDocument/publishDiagnostics" {
+			if p := m["params"].(map[string]any); p["uri"] == uri {
+				return p["diagnostics"].([]any)
+			}
+		}
+	}
+}
+
+// diagnosticsAt waits for the diagnostics of a given document version.
+func (c *client) diagnosticsAt(uri string, version int) []any {
+	pending := c.notes
+	c.notes = nil
+	for {
+		var m map[string]any
+		if len(pending) > 0 {
+			m, pending = pending[0], pending[1:]
+		} else {
+			m = c.next()
+		}
+		if m["method"] != "textDocument/publishDiagnostics" {
+			continue
+		}
+		if p := m["params"].(map[string]any); p["uri"] == uri && p["version"] == float64(version) {
+			c.notes = append(c.notes, pending...)
+			return p["diagnostics"].([]any)
+		}
+	}
+}
+
+func pos(line, char int) map[string]any { return map[string]any{"line": line, "character": char} }
+
+func get(v any, path ...any) any {
+	for _, k := range path {
+		switch k := k.(type) {
+		case string:
+			v = v.(map[string]any)[k]
+		case int:
+			v = v.([]any)[k]
+		}
+	}
+	return v
+}
+
+func TestServer(t *testing.T) {
+	if _, err := exec.LookPath("z3"); err != nil && os.Getenv("TYGIN_SMT") == "" {
+		t.Skip("z3 not found")
+	}
+	dir := t.TempDir()
+	lib := "// helpers\nfn first(a: &arr(int, n)) -> int { a[0] }\n"
+	if err := os.WriteFile(filepath.Join(dir, "lib.tygin"), []byte(lib), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c, code := startServer(t)
+	res := c.call("initialize", map[string]any{"capabilities": map[string]any{}})
+	if get(res, "capabilities", "documentFormattingProvider") != true || get(res, "capabilities", "hoverProvider") != true {
+		t.Fatalf("capabilities: %v", res)
+	}
+	c.notify("initialized", map[string]any{})
+
+	// A program with a proof error, written untidily.
+	uri := pathToURI(filepath.Join(dir, "main.tygin"))
+	text := "fn get(a: &arr(int,n), i:int)->int { a[i] }\n" +
+		"fn main() { let a = arr_new(3, 0); println(get(a, 5)); free(a); }\n"
+	c.notify("textDocument/didOpen", map[string]any{"textDocument": map[string]any{
+		"uri": uri, "languageId": "tygin", "version": 1, "text": text,
+	}})
+	ds := c.diagnostics(uri)
+	if len(ds) != 1 {
+		t.Fatalf("want 1 diagnostic, got %v", ds)
+	}
+	if msg := get(ds, 0, "message").(string); !strings.Contains(msg, "out of bounds") || !strings.Contains(msg, "counterexample") {
+		t.Errorf("diagnostic message: %q", msg)
+	}
+	if l := get(ds, 0, "range", "start", "line"); l != float64(0) {
+		t.Errorf("diagnostic on line %v, want 0", l)
+	}
+
+	// Formatting returns one edit with the canonical text.
+	edits := c.call("textDocument/formatting", map[string]any{
+		"textDocument": map[string]any{"uri": uri}, "options": map[string]any{"tabSize": 2, "insertSpaces": true},
+	})
+	newText, _ := get(edits, 0, "newText").(string)
+	if !strings.HasPrefix(newText, "fn get(a: &arr(int, n), i: int) -> int { a[i] }\nfn main() {\n  let a = arr_new(3, 0);\n") {
+		t.Errorf("formatting: %q", newText)
+	}
+
+	// Hover and definition on the call of get in main.
+	hover := c.call("textDocument/hover", map[string]any{"textDocument": map[string]any{"uri": uri}, "position": pos(1, 44)})
+	if v, _ := get(hover, "contents", "value").(string); !strings.Contains(v, "fn get(a: &arr(int, n), i: int) -> int") {
+		t.Errorf("hover: %v", hover)
+	}
+	hover = c.call("textDocument/hover", map[string]any{"textDocument": map[string]any{"uri": uri}, "position": pos(0, 8)})
+	if v, _ := get(hover, "contents", "value").(string); !strings.Contains(v, "a: &arr(int, n)") {
+		t.Errorf("hover on a parameter: %v", hover)
+	}
+	def := c.call("textDocument/definition", map[string]any{"textDocument": map[string]any{"uri": uri}, "position": pos(1, 44)})
+	if get(def, "uri") != uri || get(def, "range", "start", "line") != float64(0) || get(def, "range", "start", "character") != float64(3) {
+		t.Errorf("definition: %v", def)
+	}
+
+	// Fix the error: the diagnostics clear. Then import a library with an
+	// error of its own: it is reported on the import line.
+	fixed := "import \"lib\"\n\nfn main() {\n  let a = arr_new(3, 0);\n  println(first(a));\n  free(a);\n}\n"
+	for v, txt := range []string{"fn main() { println(1) }\n", fixed} {
+		c.notify("textDocument/didChange", map[string]any{
+			"textDocument":   map[string]any{"uri": uri, "version": v + 2},
+			"contentChanges": []any{map[string]any{"text": txt}},
+		})
+	}
+	ds = c.diagnosticsAt(uri, 3)
+	if len(ds) != 1 {
+		t.Fatalf("want 1 diagnostic for the import, got %v", ds)
+	}
+	if msg := get(ds, 0, "message").(string); !strings.HasPrefix(msg, "in lib.tygin:2:") {
+		t.Errorf("imported error message: %q", msg)
+	}
+	if get(ds, 0, "range", "start", "line") != float64(0) {
+		t.Errorf("imported error not on the import line: %v", ds[0])
+	}
+	if u := get(ds, 0, "relatedInformation", 0, "location", "uri"); u != pathToURI(filepath.Join(dir, "lib.tygin")) {
+		t.Errorf("related location: %v", u)
+	}
+	def = c.call("textDocument/definition", map[string]any{"textDocument": map[string]any{"uri": uri}, "position": pos(4, 11)})
+	if get(def, "uri") != pathToURI(filepath.Join(dir, "lib.tygin")) || get(def, "range", "start", "line") != float64(1) {
+		t.Errorf("definition in another file: %v", def)
+	}
+
+	c.notify("textDocument/didClose", map[string]any{"textDocument": map[string]any{"uri": uri}})
+	if ds := c.diagnostics(uri); len(ds) != 0 {
+		t.Errorf("diagnostics after close: %v", ds)
+	}
+	if r := c.call("shutdown", nil); r != nil {
+		t.Errorf("shutdown result: %v", r)
+	}
+	c.notify("exit", nil)
+	select {
+	case n := <-code:
+		if n != 0 {
+			t.Errorf("exit code %d", n)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("server did not exit")
+	}
+}
+
+func TestFraming(t *testing.T) {
+	r := bufio.NewReader(strings.NewReader("Content-Length: 2\r\nContent-Type: x\r\n\r\n{}Content-Length: 3\r\n\r\n[1]"))
+	for _, want := range []string{"{}", "[1]"} {
+		b, err := readMessage(r)
+		if err != nil || string(b) != want {
+			t.Fatalf("got %q, %v; want %q", b, err, want)
+		}
+	}
+	if _, err := readMessage(r); err != io.EOF {
+		t.Errorf("at end: %v", err)
+	}
+}
+
+func TestPositions(t *testing.T) {
+	// 'é' is 2 bytes and 1 UTF-16 unit; '𝄞' is 4 bytes and 2 units.
+	text := "let s = \"é𝄞\"; foo\n"
+	if r := wordRange(text, diagPos(1, 19)); r.Start.Character != 15 || r.End.Character != 18 {
+		t.Errorf("wordRange: %+v", r)
+	}
+	if w, p := wordAt(text, lspPos{0, 16}); w != "foo" || p.Col != 19 {
+		t.Errorf("wordAt: %q %v", w, p)
+	}
+}
+
+func diagPos(line, col int) diag.Pos { return diag.Pos{Line: line, Col: col} }

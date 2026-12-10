@@ -35,6 +35,9 @@ go build -o tygin ./cmd/tygin
 ./tygin run examples/arrays.tygin
 ./tygin check examples/bsearch.tygin     # verify only
 ./tygin emit-c examples/hello.tygin      # inspect the generated C
+./tygin run apps/scores.tygin           # a program that imports two library files
+./tygin fmt -check apps/scores.tygin    # canonical formatting (tygin fmt FILE rewrites)
+./tygin lsp                             # language server for your editor
 tests/run.sh                            # examples + rejection tests
 go test ./...
 ```
@@ -68,6 +71,11 @@ go test ./...
 | Generic types | `enum option[T: type] { None, Some(value: T) }`, `type pair[A: type, B: type] { ... }`; `None` typed from context |
 | Arrays of enums and strings | `arr_new(n, Red)` has type `arr(Color, n)`; `arr(str, n)` |
 | Exhaustive `match` | `match r { Done(v) => v, Fail(_) => 0 }`; a missing arm must be *proved* impossible, so with `r: reply(true)`, `match r { Done(v) => v }` is complete |
+| Files | `import "lib/ints"` at the top of a file brings in every declaration of `lib/ints.tygin` (relative to the importing file); transitive, loaded once, cycles and clashing names are errors |
+
+Tools: `tygin fmt` formats code and `tygin lsp` is a language server with
+diagnostics, formatting, hover and go-to-definition. See
+[docs/tooling.md](docs/tooling.md).
 
 Built-ins: `arr_new(n, v)`, `free(a)`, `len(a)`, `print(x)`, `println(x)`,
 `read_int()`.

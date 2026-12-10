@@ -6,12 +6,25 @@ import (
 	"strings"
 )
 
-// Pos is a position in a source file (1-based line and column).
+// Pos is a position in a source file (1-based line and column, in
+// bytes). File is empty for the root file of a program and holds the
+// path of an imported file otherwise (see internal/load).
 type Pos struct {
 	Line, Col int
+	File      string
 }
 
-func (p Pos) String() string { return fmt.Sprintf("%d:%d", p.Line, p.Col) }
+func (p Pos) String() string {
+	if p.File != "" {
+		return fmt.Sprintf("%s:%d:%d", p.File, p.Line, p.Col)
+	}
+	return fmt.Sprintf("%d:%d", p.Line, p.Col)
+}
+
+// Before reports whether p comes before q in the same file.
+func (p Pos) Before(q Pos) bool {
+	return p.Line < q.Line || (p.Line == q.Line && p.Col < q.Col)
+}
 
 // Error is a single diagnostic.
 type Error struct {

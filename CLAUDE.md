@@ -12,6 +12,8 @@ go build -o tygin ./cmd/tygin
 ./tygin check FILE.tygin      # verify only
 ./tygin run FILE.tygin        # build with cc -O2 and run
 ./tygin emit-c FILE.tygin     # inspect generated C
+./tygin fmt [-check] FILE...  # format in place (-check: list files that would change, exit 1)
+./tygin lsp                   # language server on stdio (docs/tooling.md)
 tests/run.sh                 # examples/ and apps/ must run; tests/fail/ must fail with the expected text
 go test ./...                # same checks from Go (skips if z3 is missing)
 ```
@@ -41,15 +43,18 @@ whole programs.
 
 | Path | What |
 |---|---|
-| `cmd/tygin` | CLI: check / emit-c / build / run |
-| `internal/syntax` | lexer, AST, recursive-descent parser. `Node.RT` = runtime type filled by checker. `clone.go` copies a generic function with its type parameters substituted |
+| `cmd/tygin` | CLI: check / emit-c / build / run / fmt / lsp. Every subcommand loads programs through `internal/load` |
+| `internal/syntax` | lexer, AST, recursive-descent parser. `Node.RT` = runtime type filled by checker. `clone.go` copies a generic function with its type parameters substituted. `ParseFile(file, src)` also fills `Program.Imports`, `Items` (source order, `impl` blocks), `Comments` and `Layout` (end positions, parentheses, `= expr` bodies, `_` literals) for tools; the checker ignores them |
+| `internal/load` | loads a file and its `import`s (relative paths, once each, cycles and cross-file duplicate names are errors), merges them into one `Program` (imports first); `Result.Render` renders a diagnostic against the file it points into |
+| `internal/format` | `tygin fmt`: prints the AST back as canonical source, keeping comments. Must stay idempotent and AST-preserving (tested on every repository file) |
+| `internal/lsp` | `tygin lsp`: hand-written JSON-RPC/LSP over stdio; debounced, serialized checks; diagnostics, formatting, hover, definition |
 | `internal/static` | static terms (`Var`, `IntC`, `BoolC`, `App`), light simplifying constructors, `Subst`; `smt.go` keeps a pool of `z3 -in` processes (each query in push/pop), renames query vars canonically, and caches results in memory and on disk (`TYGIN_CACHE`, `off` to disable), with model parsing for counterexamples |
 | `internal/check` | `sig.go` elaborates signatures and record types; `check.go` holds per-function state, `prove`, return matching and leak errors; `infer.go` handles expressions and statements, linearity, records and fields; `enum.go` handles enums, field templates, constructors, `match`, and the n-way branch join shared with `if`; `generic.go` handles type-argument inference and instantiation; `gentype.go` handles generic enums/records and the locked type tables; `call.go` handles calls, built-ins, index unification and termination; `chan.go` handles `spawn` and channels |
 | `internal/cgen` | emits GNU C11 (statement expressions `({ ... })`); erases lemmas, asserts and indices; `runtime.go` is the green-thread runtime (C), included only when a program spawns or uses channels |
-| `internal/diag` | Rust-style diagnostics with source caret and notes |
-| `examples/`, `apps/` | programs that must verify and run |
-| `tests/fail/` | programs that must be rejected |
-| `docs/` | user documentation: `README.md` (index), `getting-started.md`, `language/*.md` (one page per feature area), `diagnostics.md`, `internals.md` |
+| `internal/diag` | Rust-style diagnostics with source caret and notes. `Pos.File` is "" in the root file and the path in imported files |
+| `examples/`, `apps/` | programs that must verify and run; library files that are imported live in `apps/lib/` (not run on their own) |
+| `tests/fail/` | programs that must be rejected (`tests/fail/lib/` holds files they import) |
+| `docs/` | user documentation: `README.md` (index), `getting-started.md`, `language/*.md` (one page per feature area), `tooling.md` (imports, fmt, lsp), `diagnostics.md`, `internals.md` |
 
 ## How the checker works (key invariants)
 
@@ -177,6 +182,7 @@ whole programs.
 ## Language cheatsheet
 
 ```tygin
+import "lib/ints"   // file start only: all declarations of lib/ints.tygin (relative to this file)
 fn get(a: &arr(int, n), i: int) -> int requires 0 <= i && i < n { a[i] }
 fn fact(n: nat) -> (r: int) ensures r >= 1 decreases n { if n == 0 { 1 } else { n * fact(n - 1) } }
 lemma l(a: nat, b: nat, c: nat) requires a <= b ensures a * c <= b * c decreases c { if c > 0 { l(a, b, c - 1) } }
@@ -218,6 +224,12 @@ Built-ins: `arr_new(n, v)`, `free(a)`, `len(a)`, `print(x)`, `println(x?)`,
 - The disk proof cache is keyed by the canonical query; set `TYGIN_CACHE=off`
   to force fresh proofs when debugging the solver bridge.
 - Only the first error per declaration is reported.
+- Imports share one namespace (no qualified names). Checker notes that
+  cite another declaration by line ("first definition at line N") do not
+  name the file; the loader's own cross-file errors do.
+- The formatter does not wrap long expressions other than chains of one
+  binary operator, and moves comments inside an expression to the end of
+  its line.
 
 ## Roadmap (agreed order)
 
@@ -232,7 +244,9 @@ Built-ins: `arr_new(n, v)`, `free(a)`, `len(a)`, `print(x)`, `println(x?)`,
    work-stealing runtime in `cgen/runtime.go`). Next: I/O poller, `select`.
 5. ~~A persistent z3 process with push/pop, and parallel per-function checking~~
    (done, plus a disk proof cache; `-j N`).
-6. LSP, formatter, packages; ~~overflow-checking mode~~ (done:
+6. ~~LSP, formatter, packages~~ (done: `tygin lsp`, `tygin fmt`, `import`;
+   see docs/tooling.md. Next: hover with inferred index types of locals,
+   namespaced imports); ~~overflow-checking mode~~ (done:
    `--check-overflow`); ~~uninterpreted static functions for properties
    like `sorted`~~ (done: `spec fn`, quantifiers, array contents).
 

@@ -1,0 +1,4 @@
+// Part of the import_duplicate test.
+
+// Doubles x.
+fn twice(x: int) -> int = 2 * x

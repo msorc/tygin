@@ -1,0 +1,26 @@
+// A program split into files. 'import' brings in every top-level
+// declaration of another file; paths are relative to this file.
+// lib/arrays imports lib/ints too, and ints is still loaded only once.
+import "lib/ints"
+import "lib/arrays"
+
+fn main() {
+  let scores = arr_new(6, 0);
+  scores[0] = 72;
+  scores[1] = 95;
+  scores[2] = 61;
+  scores[3] = 88;
+  scores[4] = 79;
+  scores[5] = 104;
+  print("total: ");
+  println(sum(scores));
+  print("best: ");
+  println(max_of(scores));
+  print("above 80: ");
+  println(count_above(scores, 80));
+  print("best, capped at 100: ");
+  println(clamp(max_of(scores), 0, 100));
+  print("distance from 100: ");
+  println(abs(scores[2] - 100));
+  free(scores);
+}

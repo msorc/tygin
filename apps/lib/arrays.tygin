@@ -1,0 +1,37 @@
+// Array statistics. Imports are transitive: a program that imports this
+// file can also call max and min from ints.
+import "ints"
+
+fn sum(a: &arr(int, n)) -> int {
+  var i = 0;
+  var s = 0;
+  while i < n invariant 0 <= i && i <= n decreases n - i {
+    s = s + a[i];
+    i = i + 1;
+  }
+  s
+}
+
+// The largest element: at least the first one.
+fn max_of(a: &arr(int, n)) -> (m: int) requires n > 0 ensures m >= a[0] {
+  var m = a[0];
+  var i = 1;
+  while i < n invariant 1 <= i && i <= n && m >= a[0] decreases n - i {
+    m = max(m, a[i]);
+    i = i + 1;
+  }
+  m
+}
+
+// How many elements are above t: never more than there are.
+fn count_above(a: &arr(int, n), t: int) -> (k: nat) ensures k <= n {
+  var i = 0;
+  var k = 0;
+  while i < n invariant 0 <= i && i <= n && 0 <= k && k <= i decreases n - i {
+    if a[i] > t {
+      k = k + 1;
+    }
+    i = i + 1;
+  }
+  k
+}

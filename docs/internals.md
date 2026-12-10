@@ -1,7 +1,8 @@
 # Internals
 
 ```
-source ─▶ syntax (lexer, parser, AST)
+source ─▶ load   (parse the file and its imports, merge into one program)
+       ─▶ syntax (lexer, parser, AST)
        ─▶ check  (signature elaboration ─▶ body checking ─▶ SMT obligations)
        ─▶ cgen   (erase indices and proofs ─▶ GNU C11)
        ─▶ cc -O2 ─▶ native binary
@@ -18,7 +19,10 @@ source ─▶ syntax (lexer, parser, AST)
 | | `generic.go` | Type-argument inference and instantiation |
 | | `call.go` | Calls, built-ins, index unification, termination |
 | `internal/cgen` | `cgen.go` | C code generation |
-| `internal/diag` | `diag.go` | Diagnostics rendering |
+| `internal/diag` | `diag.go` | Diagnostics rendering. `Pos.File` is empty in the root file and names the file in imported ones |
+| `internal/load` | `load.go` | Reads a file and its `import`s (once each, cycles rejected), reports names declared in two files, merges everything into one `syntax.Program` (imports first) and renders diagnostics against the right file |
+| `internal/format` | `format.go` | The formatter: prints the AST back as canonical source, using `Program.Comments`, `Items` and `Layout` (comments, source order, end positions, parentheses), which the parser keeps for tools and the checker ignores |
+| `internal/lsp` | `lsp.go` | The language server: JSON-RPC over stdio, debounced serialized checks, diagnostics, formatting, hover, definition |
 | `cmd/tygin` | `main.go` | The command line |
 
 ## The checker in one page

@@ -150,8 +150,15 @@ and assignments pass down (`fs.want`).
 5. **Faster checking**: done. There is a pool of persistent Z3 processes
    with push/pop, parallel per-function checking, and a disk cache of
    canonicalized obligations, so re-checking only sends what changed.
-6. **Tooling**: LSP (hover shows the inferred index, failed obligations
-   become squiggles with counterexamples), a formatter, and a package layout.
+6. **Tooling**: done for the first version. `import "path"` splits a
+   program into files (transitive, loaded once, cycles and names declared
+   in two files are errors; one shared namespace). `tygin fmt` prints the
+   AST back in a canonical style, keeping comments, and is idempotent and
+   AST-preserving on every file in the repository. `tygin lsp` publishes
+   diagnostics with counterexamples (debounced, one check at a time) and
+   offers formatting, hover on declarations and go-to-definition. Next:
+   hover with the inferred index of locals, namespaced or qualified
+   imports, incremental sync and completion.
 7. **Specifications**: done. Array contents in contracts, `old(a)`,
    `forall`/`exists`, `==>`, and `spec fn` (defined or uninterpreted),
    used by a verified insertion sort and binary search. Next: lemmas over

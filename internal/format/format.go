@@ -1,0 +1,1232 @@
+// Package format prints a parsed Tygin program back as canonical source.
+//
+// The layout rules are deliberately simple and deterministic:
+//
+//   - Two spaces of indentation, one space around binary operators and
+//     after commas, one statement per line.
+//   - Parentheses the author wrote are kept; others are added only where
+//     the grammar needs them.
+//   - A block, 'if', 'match' or enum body stays on one line when it was
+//     written on one line, has no statements and no comments, and the
+//     line fits in Width columns. Otherwise it is broken: one statement,
+//     arm or variant per line.
+//   - A function, record type or 'while' header stays on one line when
+//     it was written on one line, has no comments and fits in Width
+//     columns. Otherwise each requires/ensures/decreases/invariant
+//     clause goes on its own line, indented one level, and the body's
+//     '{' (or '= expr') starts a line of its own.
+//   - A '= expr' body written on the header's line stays there if it
+//     fits (a block-like body may break after its opening line);
+//     otherwise it goes on the next line, indented one level.
+//   - A statement-level chain of one operator (a + b + c) that does not
+//     fit is filled onto continuation lines starting with the operator.
+//     Other expressions are never wrapped.
+//   - Record fields always go one per line, with a trailing comma.
+//   - Comments are kept. A comment on its own line stays before the
+//     declaration, statement, field or arm that follows it; a comment
+//     after code stays at the end of that line (consecutive trailing
+//     comments are aligned). A comment in the middle of an expression
+//     moves to the end of the line the expression ends on.
+//   - At most one blank line is kept between items, and none at the
+//     start or end of a block.
+package format
+
+import (
+	"strconv"
+	"strings"
+
+	"github.com/misha/tygin/internal/diag"
+	"github.com/misha/tygin/internal/syntax"
+)
+
+// Width is the line width the layout rules aim for.
+const Width = 80
+
+// Source parses src and returns it formatted. file is used only for
+// positions in a parse error.
+func Source(file, src string) (string, *diag.Error) {
+	prog, err := syntax.ParseFile(file, src)
+	if err != nil {
+		return "", err
+	}
+	return Program(prog), nil
+}
+
+// Program prints a program parsed by syntax.Parse or syntax.ParseFile
+// (it needs Program.Items, Comments and Layout).
+func Program(prog *syntax.Program) string {
+	p := newPrinter(prog.Layout, prog.Comments)
+	p.lastLine = 0
+	for _, im := range prog.Imports {
+		p.item(im.Pos)
+		p.write("import " + quote(im.Path))
+		p.lastLine = im.Pos.Line
+	}
+	for _, it := range prog.Items {
+		p.item(it.Pos)
+		switch {
+		case it.Enum != nil:
+			p.enumDecl(it.Enum)
+		case it.Type != nil:
+			p.typeDecl(it.Type)
+		case it.Fn != nil:
+			p.fnDecl(it.Fn)
+		case it.Impl != nil:
+			p.impl(it.Impl)
+		}
+		p.lastLine = it.End.Line
+	}
+	p.flushAll()
+	return p.render()
+}
+
+// Signature prints a function's header and clauses on one line, without
+// the body (for hover text).
+func Signature(d *syntax.FnDecl) string {
+	p := newPrinter(nil, nil)
+	head, clauses := p.fnHead(d)
+	return strings.Join(append([]string{head}, clauses...), " ")
+}
+
+// Decl prints a type or enum declaration without comments.
+func Decl(td *syntax.TypeDecl, ed *syntax.EnumDecl) string {
+	p := newPrinter(nil, nil)
+	if td != nil {
+		p.typeDecl(td)
+	} else {
+		p.enumDecl(ed)
+	}
+	return strings.TrimRight(p.render(), "\n")
+}
+
+// ExprString prints an expression on one line where possible.
+func ExprString(e syntax.Expr) string {
+	p := newPrinter(nil, nil)
+	p.expr(e)
+	return strings.TrimRight(p.render(), "\n")
+}
+
+// TypeString prints a type.
+func TypeString(t syntax.TypeExpr) string { return newPrinter(nil, nil).typ(t) }
+
+// ---- output lines ----
+
+type oline struct {
+	indent  int
+	text    string
+	comment string // trailing comment
+	raw     bool   // text is printed as is, without indentation
+	blank   bool
+}
+
+type printer struct {
+	lay      *syntax.Layout
+	comments []syntax.Comment
+	ci       int // next comment to emit
+	lines    []*oline
+	indent   int
+	lastLine int  // source line of the last thing emitted
+	start    bool // at the start of a block: no blank line
+	flat     bool // printing on one line: fail instead of breaking
+	failed   bool
+}
+
+func newPrinter(lay *syntax.Layout, comments []syntax.Comment) *printer {
+	if lay == nil {
+		lay = &syntax.Layout{}
+	}
+	return &printer{lay: lay, comments: comments, lines: []*oline{{}}, start: true}
+}
+
+func (p *printer) cur() *oline { return p.lines[len(p.lines)-1] }
+
+func (p *printer) write(s string) {
+	l := p.cur()
+	if l.blank || l.raw {
+		l = &oline{}
+		p.lines = append(p.lines, l)
+	}
+	if l.text == "" {
+		l.indent = p.indent
+	}
+	l.text += s
+	p.start = false
+}
+
+// nl starts a new line unless the current one is still empty.
+func (p *printer) nl() {
+	if p.flat {
+		p.failed = true
+		return
+	}
+	if l := p.cur(); l.text == "" && l.comment == "" && !l.blank && !l.raw {
+		return
+	}
+	p.lines = append(p.lines, &oline{})
+}
+
+func (p *printer) blank() {
+	if p.start || len(p.lines) == 0 {
+		return
+	}
+	p.nl()
+	if len(p.lines) >= 2 && p.lines[len(p.lines)-2].blank {
+		return
+	}
+	l := p.cur()
+	l.blank = true
+	p.lines = append(p.lines, &oline{})
+}
+
+func (p *printer) col() int {
+	l := p.cur()
+	if l.text == "" || l.blank || l.raw {
+		return 2 * p.indent
+	}
+	return 2*l.indent + len(l.text)
+}
+
+// lastCode is the last line holding text, for trailing comments.
+func (p *printer) lastCode() *oline {
+	for i := len(p.lines) - 1; i >= 0; i-- {
+		if l := p.lines[i]; !l.blank && (l.text != "" || l.comment != "") {
+			return l
+		}
+	}
+	return nil
+}
+
+// flush emits the comments that come before pos.
+func (p *printer) flush(pos diag.Pos) {
+	for p.ci < len(p.comments) && p.comments[p.ci].Pos.Before(pos) {
+		p.emitComment(p.comments[p.ci])
+		p.ci++
+	}
+}
+
+func (p *printer) flushAll() {
+	for p.ci < len(p.comments) {
+		p.emitComment(p.comments[p.ci])
+		p.ci++
+	}
+}
+
+func (p *printer) emitComment(c syntax.Comment) {
+	if c.Trailing {
+		if l := p.lastCode(); l != nil {
+			if l.comment != "" {
+				l.comment += " "
+			}
+			l.comment += c.Text
+			if c.End.Line > p.lastLine {
+				p.lastLine = c.End.Line
+			}
+			return
+		}
+	}
+	if p.lastLine > 0 && c.Pos.Line > p.lastLine+1 {
+		p.blank()
+	}
+	p.nl()
+	parts := strings.Split(c.Text, "\n")
+	p.write(parts[0])
+	for _, r := range parts[1:] {
+		p.lines = append(p.lines, &oline{text: strings.TrimRight(r, " \t\r"), raw: true})
+	}
+	p.nl()
+	p.lastLine = c.End.Line
+}
+
+// item starts a line-level item (declaration, statement, field, arm)
+// that begins at pos: comments before it, a blank line if the source
+// had one, then a fresh line.
+func (p *printer) item(pos diag.Pos) {
+	p.flush(pos)
+	if p.lastLine > 0 && pos.Line > p.lastLine+1 {
+		p.blank()
+	}
+	p.nl()
+}
+
+// hasComment reports whether a comment lies between from and to.
+func (p *printer) hasComment(from, to diag.Pos) bool {
+	for i := p.ci; i < len(p.comments); i++ {
+		c := p.comments[i]
+		if c.Pos.Before(from) {
+			continue
+		}
+		return c.Pos.Before(to)
+	}
+	return false
+}
+
+func (p *printer) render() string {
+	// Align runs of consecutive trailing comments.
+	for i := 0; i < len(p.lines); {
+		if p.lines[i].comment == "" || p.lines[i].text == "" {
+			i++
+			continue
+		}
+		j, w := i, 0
+		for j < len(p.lines) && p.lines[j].comment != "" && p.lines[j].text != "" && !p.lines[j].raw {
+			if n := 2*p.lines[j].indent + len(p.lines[j].text); n > w {
+				w = n
+			}
+			j++
+		}
+		for k := i; k < j; k++ {
+			l := p.lines[k]
+			l.text += strings.Repeat(" ", w-2*l.indent-len(l.text))
+		}
+		i = j
+	}
+	var b strings.Builder
+	for _, l := range p.lines {
+		switch {
+		case l.blank:
+			b.WriteString("\n")
+			continue
+		case l.raw:
+			if l.comment != "" {
+				b.WriteString(l.text + " " + l.comment + "\n")
+			} else {
+				b.WriteString(l.text + "\n")
+			}
+			continue
+		case l.text == "" && l.comment == "":
+			continue
+		}
+		s := strings.Repeat("  ", l.indent) + l.text
+		if l.comment != "" {
+			if l.text != "" {
+				s += "  "
+			}
+			s += l.comment
+		}
+		b.WriteString(strings.TrimRight(s, " ") + "\n")
+	}
+	out := strings.TrimLeft(b.String(), "\n")
+	for strings.HasSuffix(out, "\n\n") {
+		out = out[:len(out)-1]
+	}
+	return out
+}
+
+// sub prints a nested piece into a one-line string. ok is false when it
+// cannot be printed on one line.
+func (p *printer) sub(f func(q *printer)) (string, bool) {
+	q := &printer{lay: p.lay, comments: p.comments, ci: p.ci, lines: []*oline{{}}, flat: true}
+	f(q)
+	if q.failed || len(q.lines) != 1 {
+		return "", false
+	}
+	return q.lines[0].text, true
+}
+
+func (p *printer) fits(s string) bool { return p.col()+len(s) <= Width }
+
+// ---- declarations ----
+
+func (p *printer) end(n any) diag.Pos { return p.lay.Ends[n] }
+
+func staticParams(ps []syntax.StaticParam) string {
+	var parts []string
+	for _, sp := range ps {
+		if sp.Sort == "int" {
+			parts = append(parts, sp.Name)
+		} else {
+			parts = append(parts, sp.Name+": "+sp.Sort)
+		}
+	}
+	return strings.Join(parts, ", ")
+}
+
+func (p *printer) enumDecl(ed *syntax.EnumDecl) {
+	head := "enum " + ed.Name
+	if len(ed.TypeParams) > 0 {
+		head += "[" + staticParams(ed.TypeParams) + "]"
+	}
+	if len(ed.Params) > 0 {
+		head += "(" + staticParams(ed.Params) + ")"
+	}
+	vs := make([]string, len(ed.Variants))
+	for i, v := range ed.Variants {
+		vs[i] = p.variant(v)
+	}
+	end := p.end(ed)
+	flat := head + " { " + strings.Join(vs, ", ") + " }"
+	if len(vs) == 0 {
+		flat = head + " {}"
+	}
+	if p.flat || (p.fits(flat) && !broken(ed.Pos, end) && (len(ed.Variants) == 0 || !p.hasComment(ed.Variants[0].Pos, end))) {
+		p.write(flat)
+		return
+	}
+	p.write(head + " {")
+	p.indent++
+	p.start = true
+	for i, v := range ed.Variants {
+		p.item(v.Pos)
+		p.write(vs[i] + ",")
+		p.lastLine = v.Pos.Line
+	}
+	p.flush(end)
+	p.indent--
+	p.nl()
+	p.write("}")
+}
+
+func (p *printer) variant(v syntax.VariantDecl) string {
+	s := v.Name
+	if len(v.Fields) > 0 {
+		var fs []string
+		for i, f := range v.Fields {
+			if f.Name == "_"+strconv.Itoa(i) {
+				fs = append(fs, p.typ(f.Ty))
+			} else {
+				fs = append(fs, f.Name+": "+p.typ(f.Ty))
+			}
+		}
+		s += "(" + strings.Join(fs, ", ") + ")"
+	}
+	if v.Where != nil {
+		s += " where " + p.flatExpr(v.Where)
+	}
+	return s
+}
+
+// flatExpr prints e on one line even if it has blocks (used inside
+// types and clauses, which are short in practice).
+func (p *printer) flatExpr(e syntax.Expr) string {
+	if s, ok := p.sub(func(q *printer) { q.expr(e) }); ok {
+		return s
+	}
+	q := &printer{lay: p.lay, lines: []*oline{{}}}
+	q.expr(e)
+	var parts []string
+	for _, l := range q.lines {
+		if t := strings.TrimSpace(l.text); t != "" {
+			parts = append(parts, t)
+		}
+	}
+	return strings.Join(parts, " ")
+}
+
+func (p *printer) typeDecl(td *syntax.TypeDecl) {
+	head := "type " + td.Name
+	if len(td.TypeParams) > 0 {
+		head += "[" + staticParams(td.TypeParams) + "]"
+	}
+	if len(td.Params) > 0 {
+		head += "(" + staticParams(td.Params) + ")"
+	}
+	var reqs []string
+	for _, r := range td.Requires {
+		reqs = append(reqs, "requires "+p.flatExpr(r))
+	}
+	end, brace := p.end(td), p.lay.Opens[td]
+	one := strings.Join(append([]string{head}, reqs...), " ") + " {"
+	if len(td.Requires) == 0 || (p.fits(one) && !p.hasComment(td.Requires[0].Info().Pos, brace) &&
+		td.Requires[0].Info().Pos.Line == td.Pos.Line) {
+		p.write(one)
+	} else {
+		p.write(head)
+		p.indent++
+		for i, r := range td.Requires {
+			p.flush(r.Info().Pos)
+			p.nl()
+			p.write(reqs[i])
+		}
+		p.indent--
+		p.flush(brace)
+		p.nl()
+		p.write("{")
+	}
+	if len(td.Fields) == 0 && !p.hasComment(td.Pos, end) {
+		p.write("}")
+		return
+	}
+	p.indent++
+	p.start = true
+	for _, f := range td.Fields {
+		p.item(f.Pos)
+		p.write(f.Name + ": " + p.typ(f.Ty) + ",")
+		p.lastLine = f.Pos.Line
+	}
+	p.flush(end)
+	p.indent--
+	p.nl()
+	p.write("}")
+}
+
+func (p *printer) impl(ib *syntax.ImplBlock) {
+	p.write("impl " + ib.Type + " {")
+	p.indent++
+	p.start = true
+	for _, d := range ib.Fns {
+		p.item(d.Pos)
+		p.fnDecl(d)
+		p.lastLine = p.end(d).Line
+	}
+	p.flush(ib.End)
+	p.indent--
+	p.nl()
+	p.write("}")
+}
+
+// fnHead returns the header ('fn f[..](..) -> T') and the clauses.
+func (p *printer) fnHead(d *syntax.FnDecl) (string, []string) {
+	var b strings.Builder
+	b.WriteString(d.Kind.String() + " " + d.Name)
+	if sp := append(append([]syntax.StaticParam(nil), d.TypeParams...), d.StaticParams...); len(sp) > 0 {
+		b.WriteString("[" + staticParams(sp) + "]")
+	}
+	var ps []string
+	for _, pr := range d.Params {
+		ps = append(ps, pr.Name+": "+p.typ(pr.Ty))
+	}
+	b.WriteString("(" + strings.Join(ps, ", ") + ")")
+	if d.Ret != nil {
+		b.WriteString(" -> " + p.ret(d.Ret))
+	}
+	var cl []string
+	for _, r := range d.Requires {
+		cl = append(cl, "requires "+p.flatExpr(r))
+	}
+	for _, e := range d.Ensures {
+		cl = append(cl, "ensures "+p.flatExpr(e))
+	}
+	if d.Decreases != nil {
+		cl = append(cl, "decreases "+p.flatExpr(d.Decreases))
+	}
+	return b.String(), cl
+}
+
+func (p *printer) clauseExprs(d *syntax.FnDecl) []syntax.Expr {
+	out := append(append([]syntax.Expr(nil), d.Requires...), d.Ensures...)
+	if d.Decreases != nil {
+		out = append(out, d.Decreases)
+	}
+	return out
+}
+
+func (p *printer) ret(r *syntax.Ret) string {
+	var parts []string
+	named := len(r.Names) > 0 && r.Names[0] != ""
+	for i, t := range r.Tys {
+		if named {
+			parts = append(parts, r.Names[i]+": "+p.typ(t))
+		} else {
+			parts = append(parts, p.typ(t))
+		}
+	}
+	if named || len(parts) > 1 {
+		return "(" + strings.Join(parts, ", ") + ")"
+	}
+	return parts[0]
+}
+
+func (p *printer) fnDecl(d *syntax.FnDecl) {
+	head, cl := p.fnHead(d)
+	exprs := p.clauseExprs(d)
+	eq := p.lay.EqBody[d] || (d.Body != nil && !isBlock(d.Body))
+	// Where the body starts, for comments inside the header.
+	bodyPos := p.end(d)
+	if d.Body != nil {
+		bodyPos = d.Body.Info().Pos
+	}
+	oneHead := strings.Join(append([]string{head}, cl...), " ")
+	broken := len(cl) > 0 && (!p.fits(oneHead+" {") || p.hasComment(exprs[0].Info().Pos, bodyPos) ||
+		exprs[0].Info().Pos.Line > d.Pos.Line)
+	if broken {
+		p.write(head)
+		p.indent++
+		for i, c := range cl {
+			p.flush(exprs[i].Info().Pos)
+			p.nl()
+			p.write(c)
+		}
+		p.indent--
+		if d.Body == nil {
+			return
+		}
+		p.flush(bodyPos)
+		p.nl()
+		if eq {
+			p.write("= ")
+			p.expr(d.Body)
+		} else {
+			p.block(d.Body.(*syntax.BlockE), true)
+		}
+		return
+	}
+	p.write(oneHead)
+	if d.Body == nil {
+		return
+	}
+	if !eq {
+		p.write(" ")
+		p.block(d.Body.(*syntax.BlockE), false)
+		return
+	}
+	p.write(" =")
+	// A body written on the header's line stays there if it can; one
+	// written on the next line stays a continuation line.
+	if d.Body.Info().Pos.Line == d.Pos.Line {
+		s, ok := p.sub(func(q *printer) { q.expr(d.Body) })
+		if ok && p.fits(" "+s) {
+			p.write(" " + s)
+			return
+		}
+		if ok && 2*(p.indent+1)+len(s) <= Width {
+			p.indent++
+			p.nl()
+			p.write(s)
+			p.indent--
+			return
+		}
+		if isBlockLike(d.Body) && !p.lay.Parens[d.Body] {
+			p.write(" ")
+			p.expr(d.Body)
+			return
+		}
+	}
+	p.indent++
+	p.nl()
+	p.exprWrap(d.Body)
+	p.indent--
+}
+
+// broken reports whether the source spread a construct over several
+// lines; the formatter keeps such constructs broken.
+func broken(from, to diag.Pos) bool { return to.Line > from.Line }
+
+func isBlock(e syntax.Expr) bool {
+	_, ok := e.(*syntax.BlockE)
+	return ok
+}
+
+func isBlockLike(e syntax.Expr) bool {
+	switch e.(type) {
+	case *syntax.IfE, *syntax.BlockE, *syntax.MatchE:
+		return true
+	}
+	return false
+}
+
+// ---- types ----
+
+func (p *printer) typ(t syntax.TypeExpr) string {
+	switch t := t.(type) {
+	case *syntax.TInt:
+		if t.Idx != nil {
+			return "int(" + p.flatExpr(t.Idx) + ")"
+		}
+		return "int"
+	case *syntax.TBool:
+		if t.Idx != nil {
+			return "bool(" + p.flatExpr(t.Idx) + ")"
+		}
+		return "bool"
+	case *syntax.TNat:
+		return "nat"
+	case *syntax.TUnit:
+		return "unit"
+	case *syntax.TStr:
+		return "str"
+	case *syntax.TArr:
+		if t.Len == nil {
+			return "arr(" + p.typ(t.Elem) + ")"
+		}
+		return "arr(" + p.typ(t.Elem) + ", " + p.flatExpr(t.Len) + ")"
+	case *syntax.TRef:
+		return "&" + p.typ(t.Inner)
+	case *syntax.TNamed:
+		name := t.Name
+		if len(t.TypeArgs) > 0 {
+			var ts []string
+			for _, a := range t.TypeArgs {
+				ts = append(ts, p.typ(a))
+			}
+			name += "[" + strings.Join(ts, ", ") + "]"
+		}
+		if len(t.Args) == 0 {
+			return name
+		}
+		var as []string
+		for _, a := range t.Args {
+			as = append(as, p.flatExpr(a))
+		}
+		return name + "(" + strings.Join(as, ", ") + ")"
+	case *syntax.TTuple:
+		var es []string
+		for _, e := range t.Elems {
+			es = append(es, p.typ(e))
+		}
+		return "(" + strings.Join(es, ", ") + ")"
+	}
+	return "?"
+}
+
+// ---- blocks and statements ----
+
+// block prints a block. A block without statements may go on one line;
+// forceBreak keeps function bodies whose header was broken multi-line.
+func (p *printer) block(b *syntax.BlockE, forceBreak bool) {
+	end := p.end(b)
+	if !forceBreak && len(b.Stmts) == 0 && !p.hasComment(b.Pos, end) && !broken(b.Pos, end) {
+		if b.Result == nil {
+			p.write("{}")
+			return
+		}
+		if s, ok := p.sub(func(q *printer) { q.expr(b.Result) }); ok && p.fits("{ "+s+" }") {
+			p.write("{ " + s + " }")
+			return
+		}
+	}
+	if p.flat {
+		p.failed = true
+		return
+	}
+	p.write("{")
+	p.indent++
+	p.start = true
+	p.lastLine = b.Pos.Line
+	for i, s := range b.Stmts {
+		p.item(s.StmtPos())
+		p.stmt(s, i == len(b.Stmts)-1 && b.Result == nil, next(b, i))
+		if e := p.end(s); e.Line > 0 {
+			p.lastLine = e.Line
+		}
+	}
+	if b.Result != nil {
+		p.item(b.Result.Info().Pos)
+		p.exprWrap(b.Result)
+	}
+	p.flush(end)
+	p.indent--
+	p.nl()
+	p.write("}")
+	p.lastLine = end.Line
+}
+
+func next(b *syntax.BlockE, i int) any {
+	if i+1 < len(b.Stmts) {
+		return b.Stmts[i+1]
+	}
+	if b.Result != nil {
+		return b.Result
+	}
+	return nil
+}
+
+// startsWithMinus reports whether the source of n begins with '-',
+// which would continue a preceding block-like expression statement.
+func startsWithMinus(n any) bool {
+	var e syntax.Expr
+	switch n := n.(type) {
+	case *syntax.ExprS:
+		e = n.X
+	case syntax.Expr:
+		e = n
+	default:
+		return false
+	}
+	for {
+		switch x := e.(type) {
+		case *syntax.UnE:
+			return x.Op == "-"
+		case *syntax.BinE:
+			e = x.L
+		case *syntax.IndexE:
+			e = x.Arr
+		case *syntax.FieldE:
+			e = x.X
+		default:
+			return false
+		}
+	}
+}
+
+func (p *printer) stmt(s syntax.Stmt, lastNoResult bool, nxt any) {
+	switch s := s.(type) {
+	case *syntax.LetS:
+		p.write("let " + s.Name)
+		if s.Ty != nil {
+			p.write(": " + p.typ(s.Ty))
+		}
+		p.write(" = ")
+		p.exprWrap(s.Val)
+		p.write(";")
+	case *syntax.VarS:
+		p.write("var " + s.Name)
+		if s.Ty != nil {
+			p.write(": " + p.typ(s.Ty))
+		}
+		p.write(" = ")
+		p.exprWrap(s.Val)
+		p.write(";")
+	case *syntax.AssignS:
+		p.write(s.Name + " = ")
+		p.exprWrap(s.Val)
+		p.write(";")
+	case *syntax.AssignIdxS:
+		p.postfixOperand(s.Arr)
+		p.write("[")
+		p.expr(s.Idx)
+		p.write("] = ")
+		p.exprWrap(s.Val)
+		p.write(";")
+	case *syntax.AssertS:
+		p.write("assert ")
+		p.expr(s.Cond)
+		p.write(";")
+	case *syntax.ExprS:
+		p.exprWrap(s.X)
+		if !isBlockLike(s.X) || p.lay.Parens[s.X] || lastNoResult || startsWithMinus(nxt) {
+			p.write(";")
+		}
+	case *syntax.LetTupS:
+		p.write("let (" + strings.Join(s.Names, ", ") + ") = ")
+		p.exprWrap(s.Val)
+		p.write(";")
+	case *syntax.LetRecS:
+		var fs []string
+		for _, f := range s.Fields {
+			if f.Name == f.Field {
+				fs = append(fs, f.Field)
+			} else {
+				fs = append(fs, f.Field+": "+f.Name)
+			}
+		}
+		if len(fs) == 0 {
+			p.write("let " + s.Type + " {} = ")
+		} else {
+			p.write("let " + s.Type + " { " + strings.Join(fs, ", ") + " } = ")
+		}
+		p.exprWrap(s.Val)
+		p.write(";")
+	case *syntax.WhileS:
+		p.while(s)
+	case *syntax.SpawnS:
+		p.write("spawn ")
+		p.exprWrap(s.Call)
+		p.write(";")
+	}
+}
+
+func (p *printer) while(s *syntax.WhileS) {
+	cond := p.flatExpr(s.Cond)
+	var cl []string
+	var exprs []syntax.Expr
+	for _, inv := range s.Invs {
+		cl = append(cl, "invariant "+p.flatExpr(inv))
+		exprs = append(exprs, inv)
+	}
+	if s.Decreases != nil {
+		cl = append(cl, "decreases "+p.flatExpr(s.Decreases))
+		exprs = append(exprs, s.Decreases)
+	}
+	one := strings.Join(append([]string{"while " + cond}, cl...), " ")
+	if len(cl) == 0 || (p.fits(one+" {") && !p.hasComment(exprs[0].Info().Pos, s.Body.Pos) &&
+		exprs[0].Info().Pos.Line == s.Pos.Line) {
+		p.write(one + " ")
+		p.block(s.Body, true)
+		return
+	}
+	p.write("while " + cond)
+	p.indent++
+	for i, c := range cl {
+		p.flush(exprs[i].Info().Pos)
+		p.nl()
+		p.write(c)
+	}
+	p.indent--
+	p.flush(s.Body.Pos)
+	p.nl()
+	p.block(s.Body, true)
+}
+
+// ---- expressions ----
+
+var precedence = map[string]int{
+	"==>": 0, "||": 1, "&&": 2,
+	"==": 3, "!=": 3, "<": 3, "<=": 3, ">": 3, ">=": 3,
+	"+": 4, "-": 4,
+	"*": 5, "/": 5, "%": 5,
+}
+
+func (p *printer) expr(e syntax.Expr) {
+	if _, tup := e.(*syntax.TupleE); p.lay.Parens[e] && !tup {
+		p.write("(")
+		p.bare(e)
+		p.write(")")
+		return
+	}
+	p.bare(e)
+}
+
+// exprWrap prints a statement-level expression. A chain of the same
+// operator (a + b + c, a && b && c) that does not fit is filled onto
+// continuation lines, indented one level, each starting with the
+// operator.
+func (p *printer) exprWrap(e syntax.Expr) {
+	be, ok := e.(*syntax.BinE)
+	if !ok || p.lay.Parens[e] || p.flat {
+		p.expr(e)
+		return
+	}
+	if s, ok := p.sub(func(q *printer) { q.expr(e) }); ok && p.fits(s) {
+		p.write(s)
+		return
+	}
+	prec := precedence[be.Op]
+	if prec == 0 || prec == 3 {
+		p.expr(e)
+		return
+	}
+	// Collect the left-associated chain: ((a op b) op c) ...
+	var operands []syntax.Expr
+	var ops []string
+	cur := syntax.Expr(be)
+	for {
+		b, ok := cur.(*syntax.BinE)
+		if !ok || p.lay.Parens[cur] || precedence[b.Op] != prec {
+			break
+		}
+		operands = append(operands, b.R)
+		ops = append(ops, b.Op)
+		cur = b.L
+	}
+	operands = append(operands, cur)
+	for i, j := 0, len(operands)-1; i < j; i, j = i+1, j-1 {
+		operands[i], operands[j] = operands[j], operands[i]
+	}
+	for i, j := 0, len(ops)-1; i < j; i, j = i+1, j-1 {
+		ops[i], ops[j] = ops[j], ops[i]
+	}
+	needs := func(x syntax.Expr, left bool) bool {
+		switch x := x.(type) {
+		case *syntax.BinE:
+			xp := precedence[x.Op]
+			if left {
+				return xp < prec
+			}
+			return xp <= prec
+		case *syntax.QuantE:
+			return true
+		}
+		return false
+	}
+	p.paren(operands[0], needs(operands[0], true))
+	p.indent++
+	for i, x := range operands[1:] {
+		s, ok := p.sub(func(q *printer) { q.paren(x, needs(x, false)) })
+		if ok && p.fits(" "+ops[i]+" "+s) {
+			p.write(" " + ops[i] + " " + s)
+			continue
+		}
+		p.nl()
+		p.write(ops[i] + " ")
+		p.paren(x, needs(x, false))
+	}
+	p.indent--
+}
+
+// paren prints e in parentheses if need is set and the author did not
+// already write them.
+func (p *printer) paren(e syntax.Expr, need bool) {
+	if need && !p.lay.Parens[e] {
+		p.write("(")
+		p.bare(e)
+		p.write(")")
+		return
+	}
+	p.expr(e)
+}
+
+func (p *printer) postfixOperand(e syntax.Expr) {
+	switch e.(type) {
+	case *syntax.BinE, *syntax.UnE, *syntax.QuantE:
+		p.paren(e, true)
+	default:
+		p.expr(e)
+	}
+}
+
+func (p *printer) bare(e syntax.Expr) {
+	switch e := e.(type) {
+	case *syntax.IntE:
+		if t, ok := p.lay.IntText[e]; ok {
+			p.write(t)
+		} else {
+			p.write(strconv.FormatInt(e.Val, 10))
+		}
+	case *syntax.BoolE:
+		p.write(strconv.FormatBool(e.Val))
+	case *syntax.StrE:
+		p.write(quote(e.Val))
+	case *syntax.UnitE:
+		p.write("()")
+	case *syntax.VarE:
+		p.write(e.Name)
+	case *syntax.BinE:
+		prec := precedence[e.Op]
+		needL, needR := false, false
+		switch l := e.L.(type) {
+		case *syntax.BinE:
+			lp := precedence[l.Op]
+			needL = lp < prec || (lp == prec && (e.Op == "==>" || prec == 3))
+		case *syntax.QuantE:
+			needL = true
+		}
+		switch r := e.R.(type) {
+		case *syntax.BinE:
+			rp := precedence[r.Op]
+			needR = rp < prec || (rp == prec && e.Op != "==>")
+		case *syntax.QuantE:
+			needR = true
+		}
+		p.paren(e.L, needL)
+		p.write(" " + e.Op + " ")
+		p.paren(e.R, needR)
+	case *syntax.UnE:
+		p.write(e.Op)
+		switch e.X.(type) {
+		case *syntax.BinE, *syntax.UnE, *syntax.QuantE:
+			p.paren(e.X, true)
+		default:
+			p.expr(e.X)
+		}
+	case *syntax.CallE:
+		p.write(e.Name)
+		p.staticArgs(e.StaticArgs)
+		if !e.Bare {
+			p.write("(")
+			for i, a := range e.Args {
+				if i > 0 {
+					p.write(", ")
+				}
+				p.expr(a)
+			}
+			p.write(")")
+		}
+	case *syntax.IndexE:
+		p.postfixOperand(e.Arr)
+		p.write("[")
+		p.expr(e.Idx)
+		p.write("]")
+	case *syntax.FieldE:
+		p.postfixOperand(e.X)
+		p.write("." + e.Field)
+	case *syntax.RecE:
+		p.write(e.Type)
+		p.staticArgs(e.StaticArgs)
+		if len(e.Fields) == 0 {
+			p.write(" {}")
+			return
+		}
+		p.write(" { ")
+		for i, f := range e.Fields {
+			if i > 0 {
+				p.write(", ")
+			}
+			p.write(f.Name + ": ")
+			p.expr(f.Val)
+		}
+		p.write(" }")
+	case *syntax.TupleE:
+		p.write("(")
+		for i, x := range e.Elems {
+			if i > 0 {
+				p.write(", ")
+			}
+			p.expr(x)
+		}
+		if len(e.Elems) == 1 {
+			p.write(",")
+		}
+		p.write(")")
+	case *syntax.BlockE:
+		p.block(e, false)
+	case *syntax.IfE:
+		p.ifExpr(e)
+	case *syntax.MatchE:
+		p.match(e)
+	case *syntax.QuantE:
+		if e.All {
+			p.write("forall ")
+		} else {
+			p.write("exists ")
+		}
+		for i, v := range e.Vars {
+			if i > 0 {
+				p.write(", ")
+			}
+			p.write(v)
+			if e.Sorts[i] != "int" {
+				p.write(": " + e.Sorts[i])
+			}
+		}
+		p.write(" :: ")
+		p.expr(e.Body)
+	default:
+		p.write("?")
+	}
+}
+
+func (p *printer) staticArgs(sas []syntax.StaticArg) {
+	if len(sas) == 0 {
+		return
+	}
+	p.write("[")
+	for i, sa := range sas {
+		if i > 0 {
+			p.write(", ")
+		}
+		p.write(sa.Name + " = ")
+		if sa.Ty != nil {
+			p.write(p.typ(sa.Ty))
+		} else {
+			p.expr(sa.Val)
+		}
+	}
+	p.write("]")
+}
+
+// ifEnd is the last position of an if/else chain.
+func (p *printer) ifEnd(e *syntax.IfE) diag.Pos {
+	switch el := e.Else.(type) {
+	case *syntax.IfE:
+		return p.ifEnd(el)
+	case *syntax.BlockE:
+		return p.end(el)
+	}
+	return p.end(e.Then)
+}
+
+func (p *printer) flatIf(e *syntax.IfE) (string, bool) {
+	if p.hasComment(e.Pos, p.ifEnd(e)) || broken(e.Pos, p.ifEnd(e)) {
+		return "", false
+	}
+	return p.sub(func(q *printer) {
+		q.write("if ")
+		q.expr(e.Cond)
+		q.write(" ")
+		q.block(e.Then.(*syntax.BlockE), false)
+		for el := e.Else; el != nil; {
+			q.write(" else ")
+			if ei, ok := el.(*syntax.IfE); ok {
+				q.write("if ")
+				q.expr(ei.Cond)
+				q.write(" ")
+				q.block(ei.Then.(*syntax.BlockE), false)
+				el = ei.Else
+				continue
+			}
+			q.block(el.(*syntax.BlockE), false)
+			break
+		}
+	})
+}
+
+func (p *printer) ifExpr(e *syntax.IfE) {
+	if s, ok := p.flatIf(e); ok && p.fits(s) {
+		p.write(s)
+		return
+	}
+	if p.flat {
+		p.failed = true
+		return
+	}
+	p.write("if " + p.flatExpr(e.Cond) + " ")
+	p.block(e.Then.(*syntax.BlockE), true)
+	for el := e.Else; el != nil; {
+		p.write(" else ")
+		if ei, ok := el.(*syntax.IfE); ok && !p.lay.Parens[el] {
+			p.write("if " + p.flatExpr(ei.Cond) + " ")
+			p.block(ei.Then.(*syntax.BlockE), true)
+			el = ei.Else
+			continue
+		}
+		p.block(el.(*syntax.BlockE), true)
+		break
+	}
+}
+
+func (p *printer) arm(a *syntax.MatchArm) string {
+	s := a.Variant
+	if len(a.Binds) > 0 {
+		s += "(" + strings.Join(a.Binds, ", ") + ")"
+	}
+	return s + " => "
+}
+
+func (p *printer) match(m *syntax.MatchE) {
+	end := p.end(m)
+	if !p.hasComment(m.Pos, end) && !broken(m.Pos, end) {
+		s, ok := p.sub(func(q *printer) {
+			q.write("match ")
+			q.expr(m.Scrut)
+			if len(m.Arms) == 0 {
+				q.write(" {}")
+				return
+			}
+			q.write(" { ")
+			for i, a := range m.Arms {
+				if i > 0 {
+					q.write(", ")
+				}
+				q.write(q.arm(a))
+				q.expr(a.Body)
+			}
+			q.write(" }")
+		})
+		if ok && p.fits(s) {
+			p.write(s)
+			return
+		}
+	}
+	if p.flat {
+		p.failed = true
+		return
+	}
+	p.write("match " + p.flatExpr(m.Scrut) + " {")
+	p.indent++
+	p.start = true
+	for _, a := range m.Arms {
+		p.item(a.Pos)
+		p.write(p.arm(a))
+		p.expr(a.Body)
+		if !isBlockLike(a.Body) || p.lay.Parens[a.Body] {
+			p.write(",")
+		}
+		p.lastLine = p.end(a).Line
+	}
+	p.flush(end)
+	p.indent--
+	p.nl()
+	p.write("}")
+	p.lastLine = end.Line
+}
+
+func quote(s string) string {
+	var b strings.Builder
+	b.WriteByte('"')
+	for i := 0; i < len(s); i++ {
+		switch c := s[i]; c {
+		case '\n':
+			b.WriteString(`\n`)
+		case '\t':
+			b.WriteString(`\t`)
+		case '"':
+			b.WriteString(`\"`)
+		case '\\':
+			b.WriteString(`\\`)
+		default:
+			b.WriteByte(c)
+		}
+	}
+	b.WriteByte('"')
+	return b.String()
+}

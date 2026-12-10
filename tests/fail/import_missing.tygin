@@ -1,0 +1,4 @@
+// expect: cannot find imported file "lib/no_such_file"
+import "lib/no_such_file"
+
+fn main() { println(1); }

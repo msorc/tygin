@@ -11,17 +11,43 @@ type parser struct {
 	toks     []Token
 	i        int
 	noStruct bool // inside an 'if' condition: 'x {' starts the block
+	lay      *Layout
 }
 
 // Parse lexes and parses a whole program.
-func Parse(src string) (*Program, *diag.Error) {
-	toks, err := Lex(src)
+func Parse(src string) (*Program, *diag.Error) { return ParseFile("", src) }
+
+// ParseFile parses a program from a named file: positions carry file
+// (empty for the root file), and comments are kept in Program.Comments.
+func ParseFile(file, src string) (*Program, *diag.Error) {
+	toks, comments, err := LexFile(file, src)
 	if err != nil {
 		return nil, err
 	}
-	p := &parser{toks: toks}
-	return p.program()
+	p := &parser{toks: toks, lay: &Layout{
+		Ends:    map[any]diag.Pos{},
+		Parens:  map[Expr]bool{},
+		IntText: map[*IntE]string{},
+		EqBody:  map[*FnDecl]bool{},
+		Opens:   map[any]diag.Pos{},
+	}}
+	prog, err := p.program()
+	if prog != nil {
+		prog.Comments = comments
+		prog.Layout = p.lay
+	}
+	return prog, err
 }
+
+// last is the position of the last consumed token.
+func (p *parser) last() diag.Pos {
+	if p.i == 0 {
+		return p.toks[0].Pos
+	}
+	return p.toks[p.i-1].Pos
+}
+
+func (p *parser) end(n any) { p.lay.Ends[n] = p.last() }
 
 type bail struct{ err *diag.Error }
 
@@ -78,15 +104,34 @@ func (p *parser) program() (prog *Program, err *diag.Error) {
 		}
 	}()
 	prog = &Program{}
+	for p.is("import") {
+		t := p.next()
+		path := p.peek()
+		if path.Kind != StrLit {
+			p.fail(path, "expected a file path in quotes after 'import', found %s", path)
+		}
+		p.next()
+		p.accept(";")
+		prog.Imports = append(prog.Imports, Import{Path: path.Text, Pos: t.Pos})
+	}
 	for p.peek().Kind != EOF {
+		start := p.peek().Pos
+		var it Item
 		switch {
+		case p.is("import"):
+			p.fail(p.peek(), "'import' must come before all declarations")
 		case p.is("type"):
-			prog.Types = append(prog.Types, p.typeDecl())
+			td := p.typeDecl()
+			prog.Types = append(prog.Types, td)
+			it.Type = td
 		case p.is("enum"):
-			prog.Enums = append(prog.Enums, p.enumDecl())
+			ed := p.enumDecl()
+			prog.Enums = append(prog.Enums, ed)
+			it.Enum = ed
 		case p.is("impl"):
 			p.next()
 			owner := p.ident("a type name")
+			ib := &ImplBlock{Pos: start, Type: owner.Text}
 			p.expect("{")
 			for !p.is("}") {
 				if p.peek().Kind == EOF {
@@ -95,11 +140,18 @@ func (p *parser) program() (prog *Program, err *diag.Error) {
 				d := p.decl()
 				d.Owner = owner.Text
 				prog.Decls = append(prog.Decls, d)
+				ib.Fns = append(ib.Fns, d)
 			}
 			p.expect("}")
+			ib.End = p.last()
+			it.Impl = ib
 		default:
-			prog.Decls = append(prog.Decls, p.decl())
+			d := p.decl()
+			prog.Decls = append(prog.Decls, d)
+			it.Fn = d
 		}
+		it.Pos, it.End = start, p.last()
+		prog.Items = append(prog.Items, it)
 	}
 	return prog, nil
 }
@@ -128,7 +180,7 @@ func (p *parser) typeDecl() *TypeDecl {
 	for p.accept("requires") {
 		td.Requires = append(td.Requires, p.clause())
 	}
-	p.expect("{")
+	p.lay.Opens[td] = p.expect("{").Pos
 	for !p.is("}") {
 		fn := p.ident("a field name")
 		p.expect(":")
@@ -138,6 +190,7 @@ func (p *parser) typeDecl() *TypeDecl {
 		}
 	}
 	p.expect("}")
+	p.end(td)
 	return td
 }
 
@@ -203,10 +256,17 @@ func (p *parser) enumDecl() *EnumDecl {
 		}
 	}
 	p.expect("}")
+	p.end(ed)
 	return ed
 }
 
 func (p *parser) decl() *FnDecl {
+	d := p.decl1()
+	p.end(d)
+	return d
+}
+
+func (p *parser) decl1() *FnDecl {
 	t := p.next()
 	d := &FnDecl{Pos: t.Pos}
 	switch {
@@ -293,6 +353,7 @@ body:
 	if d.Kind == KSpec {
 		if p.accept("=") {
 			d.Body = p.expr() // no body: an uninterpreted function
+			p.lay.EqBody[d] = true
 		}
 		p.accept(";")
 		return d
@@ -301,6 +362,7 @@ body:
 		d.Body = p.block()
 	} else if p.accept("=") {
 		d.Body = p.expr()
+		p.lay.EqBody[d] = true
 		p.accept(";")
 	} else {
 		p.fail(p.peek(), "expected a function body ('{' or '='), found %s", p.peek())
@@ -406,6 +468,9 @@ func (p *parser) block() *BlockE {
 	b := &BlockE{Node: Node{Pos: open.Pos}}
 	for !p.is("}") {
 		t := p.peek()
+		if n := len(b.Stmts); n > 0 {
+			p.endStmt(b.Stmts[n-1])
+		}
 		switch {
 		case p.is("let") && p.peekN(1).Text == "(" && p.peekN(1).Kind == Punct:
 			p.next()
@@ -535,8 +600,19 @@ func (p *parser) block() *BlockE {
 			p.fail(p.peek(), "expected ';' or '}' after expression, found %s", p.peek())
 		}
 	}
+	if n := len(b.Stmts); n > 0 {
+		p.endStmt(b.Stmts[n-1])
+	}
 	p.expect("}")
+	p.end(b)
 	return b
+}
+
+// endStmt records the end of s once, right after it was parsed.
+func (p *parser) endStmt(s Stmt) {
+	if _, ok := p.lay.Ends[s]; !ok {
+		p.end(s)
+	}
 }
 
 func isBlockLike(e Expr) bool {
@@ -633,7 +709,11 @@ func (p *parser) primary() Expr {
 		if err != nil {
 			p.fail(t, "integer literal out of range")
 		}
-		return &IntE{Node: Node{Pos: t.Pos}, Val: v}
+		ie := &IntE{Node: Node{Pos: t.Pos}, Val: v}
+		if t.Raw != "" {
+			p.lay.IntText[ie] = t.Raw
+		}
+		return ie
 	case t.Kind == StrLit:
 		p.next()
 		return &StrE{Node: Node{Pos: t.Pos}, Val: t.Text}
@@ -698,6 +778,7 @@ func (p *parser) primary() Expr {
 		}
 		p.noStruct = saved
 		p.expect(")")
+		p.lay.Parens[e] = true
 		return e
 	case p.is("{"):
 		return p.block()
@@ -785,12 +866,14 @@ func (p *parser) matchExpr() Expr {
 		}
 		p.expect("=>")
 		arm.Body = p.expr()
+		p.end(arm)
 		m.Arms = append(m.Arms, arm)
 		if !p.accept(",") && !p.is("}") && !isBlockLike(arm.Body) {
 			p.fail(p.peek(), "expected ',' or '}' after a match arm, found %s", p.peek())
 		}
 	}
 	p.expect("}")
+	p.end(m)
 	return m
 }
 

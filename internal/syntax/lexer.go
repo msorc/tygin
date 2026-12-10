@@ -3,6 +3,7 @@ package syntax
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/misha/tygin/internal/diag"
 )
@@ -22,6 +23,9 @@ type Token struct {
 	Kind Kind
 	Text string
 	Pos  diag.Pos
+	// Raw is the source spelling of an integer literal written with '_'
+	// (Text has the underscores removed); empty otherwise.
+	Raw string
 }
 
 func (t Token) String() string {
@@ -40,6 +44,7 @@ var keywords = map[string]bool{
 	"assert": true, "int": true, "bool": true, "unit": true, "nat": true, "arr": true,
 	"str": true, "type": true, "impl": true, "enum": true, "match": true, "where": true,
 	"var": true, "while": true, "invariant": true, "forall": true, "exists": true, "spec": true, "spawn": true,
+	"import": true,
 }
 
 var puncts = []string{
@@ -48,9 +53,26 @@ var puncts = []string{
 	"+", "-", "*", "/", "%", "!", "&", ".",
 }
 
+// Comment is a source comment. The checker ignores comments; tools such
+// as the formatter keep them. Text includes the delimiters.
+type Comment struct {
+	Pos, End diag.Pos // first and last character
+	Text     string
+	// Trailing is set when a token comes before the comment on its line.
+	Trailing bool
+}
+
 // Lex splits src into tokens. Comments are // to end of line and /* */.
 func Lex(src string) ([]Token, *diag.Error) {
+	toks, _, err := LexFile("", src)
+	return toks, err
+}
+
+// LexFile is Lex for a named file: every position carries file, and the
+// comments are returned too.
+func LexFile(file, src string) ([]Token, []Comment, *diag.Error) {
 	var toks []Token
+	var comments []Comment
 	line, col := 1, 1
 	i := 0
 	adv := func(n int) {
@@ -70,25 +92,33 @@ func Lex(src string) ([]Token, *diag.Error) {
 			adv(1)
 			continue
 		}
+		trailing := len(toks) > 0 && toks[len(toks)-1].Pos.Line == line
 		if c == '/' && i+1 < len(src) && src[i+1] == '/' {
+			start, from := diag.Pos{Line: line, Col: col, File: file}, i
 			for i < len(src) && src[i] != '\n' {
 				adv(1)
 			}
+			text := strings.TrimRight(src[from:i], " \t\r")
+			end := diag.Pos{Line: start.Line, Col: start.Col + len(text) - 1, File: file}
+			comments = append(comments, Comment{Pos: start, End: end, Text: text, Trailing: trailing})
 			continue
 		}
 		if c == '/' && i+1 < len(src) && src[i+1] == '*' {
-			start := diag.Pos{Line: line, Col: col}
+			start, from := diag.Pos{Line: line, Col: col, File: file}, i
 			adv(2)
 			for i+1 < len(src) && !(src[i] == '*' && src[i+1] == '/') {
 				adv(1)
 			}
 			if i+1 >= len(src) {
-				return nil, diag.Errorf(start, "unterminated block comment")
+				return nil, nil, diag.Errorf(start, "unterminated block comment")
 			}
-			adv(2)
+			adv(1)
+			end := diag.Pos{Line: line, Col: col, File: file}
+			adv(1)
+			comments = append(comments, Comment{Pos: start, End: end, Text: src[from:i], Trailing: trailing})
 			continue
 		}
-		pos := diag.Pos{Line: line, Col: col}
+		pos := diag.Pos{Line: line, Col: col, File: file}
 		switch {
 		case isLetter(c):
 			j := i
@@ -100,7 +130,7 @@ func Lex(src string) ([]Token, *diag.Error) {
 			if keywords[word] {
 				k = Keyword
 			}
-			toks = append(toks, Token{k, word, pos})
+			toks = append(toks, Token{Kind: k, Text: word, Pos: pos})
 			adv(j - i)
 		case isDigit(c):
 			j := i
@@ -113,14 +143,18 @@ func Lex(src string) ([]Token, *diag.Error) {
 					text += string(ch)
 				}
 			}
-			toks = append(toks, Token{IntLit, text, pos})
+			tok := Token{Kind: IntLit, Text: text, Pos: pos}
+			if raw := src[i:j]; raw != text {
+				tok.Raw = raw
+			}
+			toks = append(toks, tok)
 			adv(j - i)
 		case c == '"':
 			j := i + 1
 			s := []byte{}
 			for j < len(src) && src[j] != '"' {
 				if src[j] == '\n' {
-					return nil, diag.Errorf(pos, "unterminated string literal")
+					return nil, nil, diag.Errorf(pos, "unterminated string literal")
 				}
 				if src[j] == '\\' && j+1 < len(src) {
 					switch src[j+1] {
@@ -133,7 +167,7 @@ func Lex(src string) ([]Token, *diag.Error) {
 					case '\\':
 						s = append(s, '\\')
 					default:
-						return nil, diag.Errorf(pos, "unknown escape \\%c", src[j+1])
+						return nil, nil, diag.Errorf(pos, "unknown escape \\%c", src[j+1])
 					}
 					j += 2
 					continue
@@ -142,27 +176,27 @@ func Lex(src string) ([]Token, *diag.Error) {
 				j++
 			}
 			if j >= len(src) {
-				return nil, diag.Errorf(pos, "unterminated string literal")
+				return nil, nil, diag.Errorf(pos, "unterminated string literal")
 			}
-			toks = append(toks, Token{StrLit, string(s), pos})
+			toks = append(toks, Token{Kind: StrLit, Text: string(s), Pos: pos})
 			adv(j + 1 - i)
 		default:
 			matched := false
 			for _, p := range puncts {
 				if len(src)-i >= len(p) && src[i:i+len(p)] == p {
-					toks = append(toks, Token{Punct, p, pos})
+					toks = append(toks, Token{Kind: Punct, Text: p, Pos: pos})
 					adv(len(p))
 					matched = true
 					break
 				}
 			}
 			if !matched {
-				return nil, diag.Errorf(pos, "unexpected character %q", c)
+				return nil, nil, diag.Errorf(pos, "unexpected character %q", c)
 			}
 		}
 	}
-	toks = append(toks, Token{EOF, "", diag.Pos{Line: line, Col: col}})
-	return toks, nil
+	toks = append(toks, Token{Kind: EOF, Pos: diag.Pos{Line: line, Col: col, File: file}})
+	return toks, comments, nil
 }
 
 func isLetter(c byte) bool {

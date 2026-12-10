@@ -1,0 +1,20 @@
+// Integer helpers with exact specifications. This file has no 'main':
+// it is a library, checked through the programs that import it.
+
+fn max(a: int, b: int) -> (m: int)
+  ensures m >= a && m >= b && (m == a || m == b)
+= if a >= b { a } else { b }
+
+fn min(a: int, b: int) -> (m: int)
+  ensures m <= a && m <= b && (m == a || m == b)
+= if a <= b { a } else { b }
+
+fn clamp(x: int, lo: int, hi: int) -> (r: int)
+  requires lo <= hi
+  ensures lo <= r && r <= hi
+{
+  min(max(x, lo), hi)
+}
+
+fn abs(x: int) -> (r: nat) ensures r == x || r == -x =
+  if x < 0 { -x } else { x }

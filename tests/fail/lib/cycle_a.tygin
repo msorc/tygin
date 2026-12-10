@@ -1,0 +1,4 @@
+// Part of the import_cycle test: cycle_a and cycle_b import each other.
+import "cycle_b"
+
+fn a_value() -> int = 1

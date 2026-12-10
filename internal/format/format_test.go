@@ -1,0 +1,317 @@
+package format_test
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"sort"
+	"strings"
+	"testing"
+
+	"github.com/misha/tygin/internal/check"
+	"github.com/misha/tygin/internal/diag"
+	"github.com/misha/tygin/internal/format"
+	"github.com/misha/tygin/internal/load"
+	"github.com/misha/tygin/internal/static"
+	"github.com/misha/tygin/internal/syntax"
+)
+
+// corpus is every Tygin file in the repository.
+func corpus(t *testing.T) []string {
+	var files []string
+	for _, pat := range []string{"examples/*.tygin", "apps/*.tygin", "apps/*/*.tygin", "tests/fail/*.tygin", "tests/fail/*/*.tygin"} {
+		fs, err := filepath.Glob(filepath.Join("..", "..", pat))
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, fs...)
+	}
+	if len(files) < 50 {
+		t.Fatalf("found only %d files", len(files))
+	}
+	return files
+}
+
+// dump prints an AST without positions, checker annotations and source
+// layout, so two parses of equivalent programs give the same text.
+func dump(v reflect.Value, b *strings.Builder) {
+	switch v.Kind() {
+	case reflect.Pointer, reflect.Interface:
+		if v.IsNil() {
+			b.WriteString("nil")
+			return
+		}
+		dump(v.Elem(), b)
+	case reflect.Struct:
+		if v.Type() == reflect.TypeOf(diag.Pos{}) {
+			return
+		}
+		b.WriteString(v.Type().Name() + "{")
+		for i := 0; i < v.NumField(); i++ {
+			f := v.Type().Field(i)
+			switch f.Name {
+			case "Pos", "End", "VarPos", "BindPos", "NamePos", "RT", "InstPos",
+				"Imports", "Items", "Comments", "Layout":
+				continue
+			}
+			b.WriteString(f.Name + ":")
+			dump(v.Field(i), b)
+			b.WriteString(" ")
+		}
+		b.WriteString("}")
+	case reflect.Slice:
+		b.WriteString("[")
+		for i := 0; i < v.Len(); i++ {
+			dump(v.Index(i), b)
+			b.WriteString(",")
+		}
+		b.WriteString("]")
+	default:
+		fmt.Fprintf(b, "%#v", v.Interface())
+	}
+}
+
+func dumpProg(p *syntax.Program) string {
+	var b strings.Builder
+	dump(reflect.ValueOf(p), &b)
+	for _, im := range p.Imports {
+		b.WriteString(" import " + im.Path)
+	}
+	return b.String()
+}
+
+func comments(p *syntax.Program) []string {
+	var out []string
+	for _, c := range p.Comments {
+		// Continuation lines of block comments keep their text but may
+		// lose trailing spaces.
+		var lines []string
+		for _, l := range strings.Split(c.Text, "\n") {
+			lines = append(lines, strings.TrimRight(l, " \t\r"))
+		}
+		out = append(out, strings.Join(lines, "\n"))
+	}
+	sort.Strings(out)
+	return out
+}
+
+// tricky exercises comment placement and rarely used syntax.
+const tricky = `/* file
+   header */ // and more
+import "a" ;
+import "b/c.tygin"
+enum E { A, /* inline */ B }
+enum F(ok: bool) { X(int, y: bool) where ok, Z where !ok }
+type t(n) // the type
+  requires n >= 0 // inv
+  requires n < 10
+{
+  // first field
+  a: int(n), // a
+  b: arr(int, n * 2),
+
+  c: &str,
+}
+type u {}
+impl t {
+  fn mk(n: nat) -> t(n) requires n < 10 = t { a: n, b: arr_new(n * 2, 0), c: "x\n\"y\"\\" }
+
+  // drop
+  fn drop(x: t(n)) { let t { a, b: bb, c } = x; free(bb); }
+}
+spec fn sorted(a: arr(int)) -> bool
+spec fn sq(x: int) -> int = x * x
+axiom ax(a: int) requires a > 0 ensures a * a > 0;
+lemma lm(a: nat) ensures a * a >= 0 decreases a { if a > 0 { lm(a - 1) } }
+fn q(a: &arr(int, n)) -> bool requires forall i :: 0 <= i && i < n ==> a[i] >= 0 && (exists j: bool :: j) = true
+fn main() {
+  let x = -(-1) - (2 - 3) * -4 + f[n = 3, T = int](1, (2, 3), ()) /* mid */ + (if true { 1 } else { 2 });
+  let y = { let z = 1; z } // trailing
+  ;
+  var k: nat = 0;
+  if x > 0 { } else if x < 0 { k = 1; } else {
+    // nothing
+  }
+  -1;
+  match e { A => {} B => { k = 2; }, _ => 3 }
+  {
+    k = 1;
+  };
+  while k < 3 // loop
+    invariant k <= 3 decreases 3 - k { k = k + 1; }
+  a[i + 1] = (1, 2).x;
+  let (p, q) = (o.f, V[i = 1]);
+  // end of main
+}
+// end of file
+`
+
+func TestFormatTricky(t *testing.T) {
+	prog, perr := syntax.Parse(tricky)
+	if perr != nil {
+		t.Fatal(perr)
+	}
+	roundTrip(t, "tricky", prog)
+}
+
+func roundTrip(t *testing.T, f string, prog *syntax.Program) {
+	once := format.Program(prog)
+	prog2, perr := syntax.Parse(once)
+	if perr != nil {
+		t.Errorf("%s: formatted output does not parse: %v\n%s", f, perr, once)
+		return
+	}
+	if a, b := dumpProg(prog), dumpProg(prog2); a != b {
+		t.Errorf("%s: formatting changed the AST\n%s", f, firstDiff(a, b))
+	}
+	if a, b := comments(prog), comments(prog2); !reflect.DeepEqual(a, b) {
+		t.Errorf("%s: formatting changed the comments\nbefore %q\nafter  %q", f, a, b)
+	}
+	twice := format.Program(prog2)
+	if once != twice {
+		t.Errorf("%s: formatting is not idempotent\n%s\n%s", f, firstDiff(once, twice), once)
+	}
+	for i, l := range strings.Split(once, "\n") {
+		if strings.TrimRight(l, " \t") != l {
+			t.Errorf("%s:%d: trailing whitespace in formatted output", f, i+1)
+		}
+	}
+	if testing.Verbose() && f == "tricky" {
+		t.Log("\n" + once)
+	}
+}
+
+func TestFormatCorpus(t *testing.T) {
+	for _, f := range corpus(t) {
+		src, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		prog, perr := syntax.Parse(string(src))
+		if perr != nil {
+			continue // a test of a parse error
+		}
+		roundTrip(t, f, prog)
+	}
+}
+
+func firstDiff(a, b string) string {
+	al, bl := strings.Split(a, "\n"), strings.Split(b, "\n")
+	for i := 0; i < len(al) || i < len(bl); i++ {
+		var x, y string
+		if i < len(al) {
+			x = al[i]
+		}
+		if i < len(bl) {
+			y = bl[i]
+		}
+		if x != y {
+			n := 0
+			for n < len(x) && n < len(y) && x[n] == y[n] {
+				n++
+			}
+			from := n - 60
+			if from < 0 {
+				from = 0
+			}
+			cut := func(s string) string {
+				if len(s) > n+60 {
+					return s[from : n+60]
+				}
+				return s[from:]
+			}
+			return fmt.Sprintf("line %d:\n  -%s\n  +%s", i+1, cut(x), cut(y))
+		}
+	}
+	return "(no difference)"
+}
+
+// The formatted examples and apps must still verify.
+func TestFormattedProgramsVerify(t *testing.T) {
+	solver, err := static.NewSolver()
+	if err != nil {
+		t.Skip(err)
+	}
+	defer solver.Close()
+	var files []string
+	for _, pat := range []string{"examples/*.tygin", "apps/*.tygin"} {
+		fs, _ := filepath.Glob(filepath.Join("..", "..", pat))
+		files = append(files, fs...)
+	}
+	read := func(path string) ([]byte, error) {
+		src, err := os.ReadFile(path)
+		if err != nil {
+			return nil, err
+		}
+		out, ferr := format.Source(path, string(src))
+		if ferr != nil {
+			return nil, ferr
+		}
+		return []byte(out), nil
+	}
+	for _, f := range files {
+		src, _ := os.ReadFile(f)
+		check.CheckOverflow = strings.Contains(strings.Join(strings.SplitN(string(src), "\n", 3)[:2], "\n"), "// flags: --check-overflow")
+		res, lerr := load.Load(f, load.Options{ReadFile: read})
+		if lerr != nil {
+			t.Errorf("%s: %v", f, lerr)
+			continue
+		}
+		for _, e := range check.Check(res.Prog, solver) {
+			t.Errorf("%s (formatted): %v %v", f, e, e.Notes)
+		}
+	}
+	check.CheckOverflow = false
+}
+
+func TestFormatStyle(t *testing.T) {
+	src := `// header
+import "lib/x"
+enum  E{A,B}
+fn f(a:&arr(int,n),i:int)->int requires 0<=i&&i<n {a[i]} // get
+fn g(x: int) -> (r: int) requires x > 0 && x < 1000000000 ensures r == x + 1 && r > 1 decreases x { x + 1 }
+fn main() {
+  let x = (1 + 2) * 3;   // nine
+  let y = 1_000;
+  if x > 0 { println(x); } else { println(y) }
+
+
+  var i = 0;
+  while i < 3 invariant i <= 3 decreases 3 - i { i = i + 1; }
+}
+`
+	want := `// header
+import "lib/x"
+enum E { A, B }
+fn f(a: &arr(int, n), i: int) -> int requires 0 <= i && i < n { a[i] }  // get
+fn g(x: int) -> (r: int)
+  requires x > 0 && x < 1000000000
+  ensures r == x + 1 && r > 1
+  decreases x
+{
+  x + 1
+}
+fn main() {
+  let x = (1 + 2) * 3;  // nine
+  let y = 1_000;
+  if x > 0 {
+    println(x);
+  } else {
+    println(y)
+  }
+
+  var i = 0;
+  while i < 3 invariant i <= 3 decreases 3 - i {
+    i = i + 1;
+  }
+}
+`
+	got, err := format.Source("t.tygin", src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != want {
+		t.Errorf("got:\n%s\nwant:\n%s\n%s", got, want, firstDiff(got, want))
+	}
+}

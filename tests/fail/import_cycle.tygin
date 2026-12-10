@@ -1,0 +1,4 @@
+// expect: import cycle
+import "lib/cycle_a"
+
+fn main() { println(a_value()); }

@@ -1,0 +1,192 @@
+# Tooling: packages, formatter, language server
+
+## Files and imports
+
+A program can be split into several files. A file may start with
+`import` lines; each one brings in **every top-level declaration** of
+another file (functions, lemmas, axioms, `spec fn`s, records, enums and
+their variants, `impl` blocks):
+
+```tygin
+import "lib/ints"          // lib/ints.tygin, next to this file
+import "lib/arrays.tygin"  // the extension is optional
+```
+
+The rules:
+
+- A path is relative to the directory of the file that contains the
+  `import` (an absolute path also works). `.tygin` is added if missing.
+- `import` lines come before all declarations; an optional `;` may end
+  them.
+- Imports are transitive: if `app` imports `arrays` and `arrays` imports
+  `ints`, then `app` can also call functions from `ints`.
+- Each file is loaded once, however many files import it.
+- Import cycles are errors (`import cycle: a.tygin imports b.tygin
+  imports a.tygin`), reported at the import that closes the cycle.
+- There are no namespaces: all files share one set of top-level names.
+  A name declared in two files is an error that shows both places:
+
+```
+error: 'twice' is defined twice
+  --> tests/fail/import_duplicate.tygin:6:1
+  |
+6 | fn twice(x: int) -> int = x + x
+  | ^
+  = first definition at tests/fail/lib/dup_lib.tygin:4:1
+  = top-level names are shared by all imported files; rename one of them
+```
+
+The loader puts imported files first (in dependency order) and the
+importing file last, so a lemma may call lemmas from the files it
+imports, and an enum may be used in the payloads of enums declared after
+it. Diagnostics name the file they point into.
+
+A file without `fn main` is a library. `tygin check lib.tygin` checks it
+on its own (and says so); `build` and `run` need a `main`. Library
+files are checked again, as part of the whole program, by everything that
+imports them. [apps/scores.tygin](../apps/scores.tygin) imports
+[apps/lib/ints.tygin](../apps/lib/ints.tygin) and
+[apps/lib/arrays.tygin](../apps/lib/arrays.tygin); the libraries live in
+a subdirectory so `tests/run.sh` does not try to run them as programs.
+
+An `impl T` block may be in a different file from `type T`; the
+encapsulation rule is still "only functions in an `impl T` block", not
+"only functions in T's file".
+
+## Formatter
+
+```sh
+tygin fmt FILE...          # rewrite the files in canonical style
+tygin fmt -check FILE...   # list the files that would change; exit 1 if any
+```
+
+A file that does not parse is left alone and its error is printed (exit
+status 2). The formatter only rearranges whitespace and comments, so the
+formatted program always parses to the same syntax tree, and formatting
+twice gives the same result as formatting once (`go test
+./internal/format` checks both for every file in the repository, and
+checks that the formatted examples still verify).
+
+The style:
+
+- Two spaces of indentation, one space around binary operators and after
+  commas and colons, and one statement per line.
+- Parentheses you wrote are kept. Others are added only where the grammar
+  needs them.
+- **Written on one line, kept on one line.** A block, `if`/`else`,
+  `match` or enum body stays on one line if you wrote it on one line, it
+  has no statements and no comments, and the line fits in 80 columns.
+  Otherwise it is broken: one statement, arm or variant per line. A
+  construct you broke over several lines stays broken.
+- **Function, `type` and `while` headers.** The header with its
+  `requires`, `ensures`, `decreases` and `invariant` clauses stays on one
+  line if you wrote it that way and it fits in 80 columns. Otherwise each
+  clause goes on its own line, indented one level, and the body's `{` (or
+  `= expr`) starts a line of its own:
+
+```tygin
+fn clamp(x: int, lo: int, hi: int) -> (r: int)
+  requires lo <= hi
+  ensures lo <= r && r <= hi
+{
+  if x < lo { lo } else if x > hi { hi } else { x }
+}
+```
+
+- A `= expr` body written on the header line stays there if it fits;
+  otherwise it moves to the next line, indented one level (a `match` or
+  `if` body may instead break after its first line).
+- A long chain of one operator (`a + b + c`, `p && q && r`) in a
+  statement or result is filled onto continuation lines that start with
+  the operator. Other long expressions are not wrapped.
+- Record fields go one per line, with a trailing comma.
+- Comments are kept. A comment on a line of its own stays before the
+  declaration, statement, field or arm that follows it. A comment after
+  code stays at the end of that line, and consecutive end-of-line
+  comments are aligned. A comment in the middle of an expression moves to
+  the end of the line where that expression ends.
+- At most one blank line is kept between items, and none at the start or
+  end of a block.
+
+The repository's examples are not all in this style (several put
+`print(...); println(...);` on one line); they are left as written.
+
+## Language server
+
+`tygin lsp` speaks the Language Server Protocol over stdin and stdout.
+It supports:
+
+- **Diagnostics** for every open file, from the parser, the loader and the
+  checker, published after each change. Edits are debounced (250 ms) and
+  checks run one at a time, so a burst of typing costs one check. The
+  message holds the notes, including the counterexample. An error inside
+  an imported file is shown on the `import` line that brought the file
+  in, with a link (`relatedInformation`) to the real place. In a library
+  file the "no `fn main`" error is not shown. Unsaved changes of open
+  files are used when other open files import them.
+- **Formatting** (`textDocument/formatting`), with the formatter above.
+- **Hover** on a function, lemma, type, enum or variant name shows its
+  declaration (and the file it comes from); on a parameter or a static
+  parameter of the enclosing function it shows its declared type.
+- **Go to definition** for functions, types, enums, variants and
+  parameters, across imported files.
+
+`tygin lsp --check-overflow` checks with [overflow
+checking](language/overflow.md) on.
+
+Not supported yet: incremental sync, completion, references, rename,
+and hover with the *inferred* index type of a local (the checker does not
+keep a position-indexed table of types yet).
+
+### Neovim
+
+With Neovim 0.11 or later:
+
+```lua
+vim.filetype.add({ extension = { tygin = "tygin" } })
+vim.lsp.config("tygin", {
+  cmd = { "tygin", "lsp" },
+  filetypes = { "tygin" },
+  root_markers = { ".git" },
+})
+vim.lsp.enable("tygin")
+```
+
+Then `vim.lsp.buf.format()` formats, `K` hovers and `gd` (or
+`vim.lsp.buf.definition()`) jumps to a definition.
+
+### VS Code and similar editors
+
+Any client that can start a language server from a command works; give
+it the command `tygin lsp` and the file pattern `*.tygin`. In VS Code
+that takes a small extension using `vscode-languageclient`:
+
+```js
+// extension.js
+const { LanguageClient } = require("vscode-languageclient/node");
+let client;
+exports.activate = () => {
+  client = new LanguageClient("tygin", "Tygin",
+    { command: "tygin", args: ["lsp"] },
+    { documentSelector: [{ scheme: "file", language: "tygin" }] });
+  client.start();
+};
+exports.deactivate = () => client && client.stop();
+```
+
+with `"contributes": { "languages": [{ "id": "tygin", "extensions":
+[".tygin"] }] }` in its `package.json`. Helix (`languages.toml`) and
+Emacs (`eglot-server-programs`) need only the command:
+
+```toml
+# ~/.config/helix/languages.toml
+[[language]]
+name = "tygin"
+scope = "source.tygin"
+file-types = ["tygin"]
+language-servers = ["tygin"]
+
+[language-server.tygin]
+command = "tygin"
+args = ["lsp"]
+```

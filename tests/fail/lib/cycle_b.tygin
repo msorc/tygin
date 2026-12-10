@@ -1,0 +1,4 @@
+// Part of the import_cycle test.
+import "cycle_a"
+
+fn b_value() -> int = 2

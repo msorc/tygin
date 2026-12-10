@@ -385,4 +385,56 @@ type Program struct {
 	Enums []*EnumDecl
 	Types []*TypeDecl
 	Decls []*FnDecl
+
+	// The fields below describe the source text. The checker and the
+	// code generator do not use them; the loader, the formatter and the
+	// language server do.
+
+	// Imports are the 'import "path"' lines at the top of the file.
+	Imports []Import
+	// Items are the top-level declarations in source order.
+	Items []Item
+	// Comments are all comments of the file, in order.
+	Comments []Comment
+	// Layout holds source details that the AST itself drops.
+	Layout *Layout
+}
+
+// Import is 'import "path"': all top-level declarations of another file.
+type Import struct {
+	Path string
+	Pos  diag.Pos
+}
+
+// Item is one top-level declaration; exactly one of Enum, Type, Fn and
+// Impl is set. End is the position of its last token.
+type Item struct {
+	Pos, End diag.Pos
+	Enum     *EnumDecl
+	Type     *TypeDecl
+	Fn       *FnDecl
+	Impl     *ImplBlock
+}
+
+// ImplBlock is 'impl T { fns }' as written (each FnDecl also has Owner).
+type ImplBlock struct {
+	Pos, End diag.Pos
+	Type     string
+	Fns      []*FnDecl
+}
+
+// Layout records what the parser sees but the AST does not keep.
+type Layout struct {
+	// Ends maps a node to the position of its last token. Keys are
+	// *FnDecl, *TypeDecl, *EnumDecl, *BlockE, *MatchE, *MatchArm and
+	// every Stmt.
+	Ends map[any]diag.Pos
+	// Parens marks expressions written inside parentheses.
+	Parens map[Expr]bool
+	// IntText is the spelling of integer literals written with '_'.
+	IntText map[*IntE]string
+	// EqBody marks functions whose body was written '= expr'.
+	EqBody map[*FnDecl]bool
+	// Opens maps a *TypeDecl to the position of the '{' of its fields.
+	Opens map[any]diag.Pos
 }

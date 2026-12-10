@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/misha/tygin/internal/check"
+	"github.com/misha/tygin/internal/load"
 	"github.com/misha/tygin/internal/static"
-	"github.com/misha/tygin/internal/syntax"
 )
 
 func run(t *testing.T, path string) []string {
@@ -16,10 +16,11 @@ func run(t *testing.T, path string) []string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	prog, perr := syntax.Parse(string(src))
+	res, perr := load.Load(path, load.Options{})
 	if perr != nil {
-		return []string{perr.Msg}
+		return []string{perr.Msg + " " + strings.Join(perr.Notes, " ")}
 	}
+	prog := res.Prog
 	check.CheckOverflow = false
 	for _, line := range strings.SplitN(string(src), "\n", 3)[:2] {
 		if strings.TrimSpace(line) == "// flags: --check-overflow" {

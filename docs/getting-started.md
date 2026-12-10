@@ -20,8 +20,14 @@ go build -o tygin ./cmd/tygin
 | `tygin emit-c FILE.tygin` | Print the generated C |
 | `tygin build FILE.tygin [-o OUT]` | Compile to a native binary |
 | `tygin run FILE.tygin` | Build into a temporary directory and run |
+| `tygin fmt [-check] FILE...` | Format files in place; with `-check`, list the files that would change and exit 1 ([Tooling](tooling.md#formatter)) |
+| `tygin lsp` | Run the language server on stdin/stdout ([Tooling](tooling.md#language-server)) |
 
-Flags:
+`FILE.tygin` may `import` other files; they are loaded and checked with
+it ([Tooling](tooling.md#files-and-imports)). `tygin check` on a file
+without `fn main` checks it as a library.
+
+Flags (for `check`, `emit-c`, `build` and `run`):
 
 | Flag | Meaning |
 |---|---|

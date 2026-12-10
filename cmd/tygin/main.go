@@ -12,8 +12,10 @@ import (
 	"github.com/misha/tygin/internal/cgen"
 	"github.com/misha/tygin/internal/check"
 	"github.com/misha/tygin/internal/diag"
+	"github.com/misha/tygin/internal/format"
+	"github.com/misha/tygin/internal/load"
+	"github.com/misha/tygin/internal/lsp"
 	"github.com/misha/tygin/internal/static"
-	"github.com/misha/tygin/internal/syntax"
 )
 
 const usage = `tygin — the Tygin compiler
@@ -23,6 +25,9 @@ usage:
   tygin emit-c FILE.tygin          print generated C
   tygin build  FILE.tygin [-o OUT] compile to a native binary
   tygin run    FILE.tygin          build and run
+  tygin fmt    [-check] FILE...    format files in place (-check: list files
+                                   that would change and exit 1)
+  tygin lsp                        language server on stdin/stdout
 
 environment:
   TYGIN_SMT   SMT solver binary (default: z3)
@@ -37,11 +42,29 @@ flags:
 `
 
 func main() {
+	if len(os.Args) >= 2 {
+		switch os.Args[1] {
+		case "fmt":
+			os.Exit(runFmt(os.Args[2:]))
+		case "lsp":
+			fset := flag.NewFlagSet("lsp", flag.ExitOnError)
+			overflow := fset.Bool("check-overflow", false, "prove that int arithmetic never overflows int64")
+			_ = fset.Parse(os.Args[2:])
+			check.CheckOverflow = *overflow
+			os.Exit(lsp.Run(os.Stdin, os.Stdout, os.Stderr))
+		}
+	}
 	if len(os.Args) < 3 {
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(2)
 	}
 	cmd, file := os.Args[1], os.Args[2]
+	switch cmd {
+	case "check", "emit-c", "build", "run":
+	default:
+		fmt.Fprint(os.Stderr, usage)
+		os.Exit(2)
+	}
 	fset := flag.NewFlagSet(cmd, flag.ExitOnError)
 	out := fset.String("o", "", "output binary")
 	noColor := fset.Bool("no-color", false, "disable colored diagnostics")
@@ -50,17 +73,13 @@ func main() {
 	overflow := fset.Bool("check-overflow", false, "prove that int arithmetic never overflows int64")
 	_ = fset.Parse(os.Args[3:])
 
-	src, err := os.ReadFile(file)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
 	color := !*noColor && isTerminal()
-	prog, perr := syntax.Parse(string(src))
-	if perr != nil {
-		fmt.Fprint(os.Stderr, diag.Render(file, string(src), perr, color))
+	res, lerr := load.Load(file, load.Options{})
+	if lerr != nil {
+		fmt.Fprint(os.Stderr, res.Render(lerr, color))
 		os.Exit(1)
 	}
+	prog := res.Prog
 	check.Jobs = *jobs
 	check.CheckOverflow = *overflow
 	solver, err := static.NewSolver()
@@ -68,9 +87,20 @@ func main() {
 		fmt.Fprintln(os.Stderr, "tygin:", err)
 		os.Exit(1)
 	}
-	if errs := check.Check(prog, solver); len(errs) > 0 {
+	errs := check.Check(prog, solver)
+	if cmd == "check" && !hasMain(res.Root) {
+		// A library file: check its declarations, there is nothing to run.
+		var keep []*diag.Error
 		for _, e := range errs {
-			fmt.Fprint(os.Stderr, diag.Render(file, string(src), e, color))
+			if !strings.Contains(e.Msg, "program has no 'fn main()'") {
+				keep = append(keep, e)
+			}
+		}
+		errs = keep
+	}
+	if len(errs) > 0 {
+		for _, e := range errs {
+			fmt.Fprint(os.Stderr, res.Render(e, color))
 			fmt.Fprintln(os.Stderr)
 		}
 		fmt.Fprintf(os.Stderr, "%d error(s)\n", len(errs))
@@ -78,7 +108,14 @@ func main() {
 	}
 	switch cmd {
 	case "check":
-		fmt.Printf("ok: %s verified (%d proof obligations sent to the solver)\n", file, solver.Queries())
+		files := ""
+		if n := len(res.Files); n > 1 {
+			files = fmt.Sprintf(" with %d imported file(s)", n-1)
+		}
+		if !hasMain(res.Root) {
+			files += " as a library (no 'fn main')"
+		}
+		fmt.Printf("ok: %s verified%s (%d proof obligations sent to the solver)\n", file, files, solver.Queries())
 	case "emit-c":
 		fmt.Print(cgen.Generate(prog))
 	case "build", "run":
@@ -106,10 +143,89 @@ func main() {
 				os.Exit(1)
 			}
 		}
-	default:
-		fmt.Fprint(os.Stderr, usage)
-		os.Exit(2)
 	}
+}
+
+// runFmt implements 'tygin fmt [-check] [--no-color] FILE...'.
+func runFmt(args []string) int {
+	checkOnly, color := false, isTerminal()
+	var files []string
+	for _, a := range args {
+		switch a {
+		case "-check", "--check":
+			checkOnly = true
+		case "-no-color", "--no-color":
+			color = false
+		default:
+			if strings.HasPrefix(a, "-") {
+				fmt.Fprintf(os.Stderr, "tygin fmt: unknown flag %s\n", a)
+				return 2
+			}
+			files = append(files, a)
+		}
+	}
+	if len(files) == 0 {
+		fmt.Fprint(os.Stderr, "usage: tygin fmt [-check] FILE...\n")
+		return 2
+	}
+	status := 0
+	for _, f := range files {
+		src, err := os.ReadFile(f)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "tygin fmt:", err)
+			status = 2
+			continue
+		}
+		out, ferr := format.Source("", string(src))
+		if ferr != nil {
+			fmt.Fprint(os.Stderr, diag.Render(f, string(src), ferr, color))
+			status = 2
+			continue
+		}
+		if out == string(src) {
+			continue
+		}
+		if checkOnly {
+			fmt.Println(f)
+			if status == 0 {
+				status = 1
+			}
+			continue
+		}
+		if err := writeFile(f, out); err != nil {
+			fmt.Fprintln(os.Stderr, "tygin fmt:", err)
+			status = 2
+		}
+	}
+	return status
+}
+
+func writeFile(path, content string) error {
+	fi, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".tygin-fmt-*")
+	if err != nil {
+		return err
+	}
+	if _, err := tmp.WriteString(content); err != nil {
+		tmp.Close()
+		os.Remove(tmp.Name())
+		return err
+	}
+	tmp.Close()
+	os.Chmod(tmp.Name(), fi.Mode().Perm())
+	return os.Rename(tmp.Name(), path)
+}
+
+func hasMain(f *load.File) bool {
+	for _, d := range f.Prog.Decls {
+		if d.Name == "main" {
+			return true
+		}
+	}
+	return false
 }
 
 func compileC(csrc, bin, cflags string) error {
