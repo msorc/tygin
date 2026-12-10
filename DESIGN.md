@@ -168,5 +168,12 @@ and assignments pass down (`fs.want`).
    imports, incremental sync and completion.
 7. **Specifications**: done. Array contents in contracts, `old(a)`,
    `forall`/`exists`, `==>`, and `spec fn` (defined or uninterpreted),
-   used by a verified insertion sort and binary search. Next: lemmas over
-   arrays, and multisets for permutation proofs.
+   used by a verified insertion sort and binary search. Lemmas and axioms
+   over array contents (`a: arr(int)`; a call passes an array's current
+   contents, or `old(a)`, or an update `a[i := v]`), spec fns returning
+   contents, and a multiset library (`apps/lib/mset.tygin`: `mset(a, n)`
+   as an `arr(int)` of counts, defined by two recursion axioms, with
+   swap/store/extensionality lemmas proved by induction) with which
+   `examples/permutation.tygin` proves an insertion sort sorted and a
+   permutation of its input. Next: ghost lets to name contents mid-body,
+   multisets of `bool`/enum arrays, and sequence slices.

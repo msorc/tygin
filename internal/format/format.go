@@ -740,6 +740,8 @@ func startsWithMinus(n any) bool {
 			e = x.L
 		case *syntax.IndexE:
 			e = x.Arr
+		case *syntax.UpdE:
+			e = x.Arr
 		case *syntax.FieldE:
 			e = x.X
 		default:
@@ -1019,6 +1021,13 @@ func (p *printer) bare(e syntax.Expr) {
 		p.postfixOperand(e.Arr)
 		p.write("[")
 		p.expr(e.Idx)
+		p.write("]")
+	case *syntax.UpdE:
+		p.postfixOperand(e.Arr)
+		p.write("[")
+		p.expr(e.Idx)
+		p.write(" := ")
+		p.expr(e.Val)
 		p.write("]")
 	case *syntax.FieldE:
 		p.postfixOperand(e.X)

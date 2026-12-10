@@ -95,6 +95,13 @@ type (
 		Arr Expr
 		Idx Expr
 	}
+	// UpdE is the static array update a[i := v]: the contents of a with
+	// element i replaced by v. It is erased (specifications and lemma
+	// arguments only).
+	UpdE struct {
+		Node
+		Arr, Idx, Val Expr
+	}
 	IfE struct {
 		Node
 		Cond       Expr

@@ -676,6 +676,12 @@ func (p *parser) postfix(e Expr) Expr {
 		case p.is("["):
 			t := p.next()
 			idx := p.expr()
+			if p.accept(":=") {
+				val := p.expr()
+				p.expect("]")
+				e = &UpdE{Node: Node{Pos: t.Pos}, Arr: e, Idx: idx, Val: val}
+				continue
+			}
 			p.expect("]")
 			e = &IndexE{Node: Node{Pos: t.Pos}, Arr: e, Idx: idx}
 		case p.is("."):

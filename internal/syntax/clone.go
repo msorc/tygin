@@ -177,6 +177,8 @@ func (c *cloner) expr(e Expr) Expr {
 		return &CallE{Node: node(e.Node), Name: e.Name, StaticArgs: c.sargs(e.StaticArgs), Args: c.exprs(e.Args), Bare: e.Bare}
 	case *IndexE:
 		return &IndexE{Node: node(e.Node), Arr: c.expr(e.Arr), Idx: c.expr(e.Idx)}
+	case *UpdE:
+		return &UpdE{Node: node(e.Node), Arr: c.expr(e.Arr), Idx: c.expr(e.Idx), Val: c.expr(e.Val)}
 	case *IfE:
 		return &IfE{Node: node(e.Node), Cond: c.expr(e.Cond), Then: c.expr(e.Then), Else: c.expr(e.Else)}
 	case *RecE:

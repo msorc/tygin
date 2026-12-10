@@ -1,0 +1,15 @@
+// expect: postcondition may not hold
+// The swap is right, but nothing says swapping keeps the multiset:
+// without a call to mset_swap the solver cannot see it.
+import "../../apps/lib/mset"
+
+fn my_swap(a: &arr(int, n), i: int, j: int)
+  requires 0 <= i && i < n && 0 <= j && j < n
+  ensures perm(a, old(a), n)
+{
+  let t = a[i];
+  a[i] = a[j];
+  a[j] = t;
+}
+
+fn main() { }

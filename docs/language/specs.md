@@ -21,6 +21,22 @@ element at `i` and `a` alone is the whole contents.
 Arrays of `str` and enums have no tracked contents: each read is *some*
 value of the element type.
 
+### Updates: `a[i := v]`
+
+In erased positions, `a[i := v]` is the contents of `a` with element `i`
+replaced by `v` (the array itself is not changed). It is what `a[i] = v`
+does to the contents, so a contract can state a write exactly:
+
+```tygin
+fn bump(a: &arr(int, n)) requires n > 0 ensures a == old(a)[0 := old(a)[0] + 1] {
+  a[0] = a[0] + 1;
+}
+```
+
+`==` between contents (`a == old(a)`, `a == b[i := v]`) means equal at
+every index. Updates chain: `a[i := a[j]][j := a[i]]` is `a` with `i`
+and `j` swapped.
+
 ### Calls and `old(a)`
 
 A function that borrows `a: &arr(int, n)` may or may not write it. The
@@ -88,8 +104,9 @@ spec fn sq(x: int) -> int = x * x
 
 The rules:
 
-- Parameters are `int`, `bool`, `arr(int)` or `arr(bool)` (array
-  contents, without a length), and the result is `int` or `bool`.
+- Parameters and the result are `int`, `bool`, `arr(int)` or
+  `arr(bool)` (array contents, without a length). A spec fn that returns
+  `arr(int)` can be indexed: `mset(a, n)[x]`.
 - **Defined** (`= expr`): uses are expanded, so the solver sees the body.
   A body may call earlier spec fns but not itself.
 - **Uninterpreted** (no body): the solver knows nothing about it except
@@ -132,6 +149,124 @@ fn main() {
 
 Axioms are trusted, so keep them few and obviously true.
 
+## Lemmas over arrays
+
+Lemmas and axioms take array contents as parameters, written like spec
+fn parameters: `a: arr(int)` or `a: arr(bool)`, without `&` or a
+length (pass the length as an int). Such a parameter is a static value,
+so the lemma can read `a[i]`, pass `a` on, and recurse on an index with
+`decreases`.
+
+At a call, an argument for an `arr(int)` parameter can be:
+
+- an array variable: its *current* contents are passed. Nothing is
+  moved or borrowed, since the call is erased; the array must still be
+  alive;
+- `old(a)`, an update like `a[i := v]`, or a spec fn returning
+  `arr(int)`.
+
+The lemma's facts are about the contents at the call. After a write to
+the array they describe the old contents, so call the lemma where the
+contents are the ones you mean (often just before or after the write).
+
+```tygin
+spec fn sum(a: arr(int), n: int) -> int
+axiom sum0(a: arr(int)) ensures sum(a, 0) == 0
+axiom sum_step(a: arr(int), n: int) requires n >= 0 ensures sum(a, n + 1) == sum(a, n) + a[n]
+
+// Proved once by induction, used at any call site.
+lemma sum_nonneg(a: arr(int), n: nat)
+  requires forall k :: 0 <= k && k < n ==> a[k] >= 0
+  ensures sum(a, n) >= 0
+  decreases n
+{
+  if n == 0 {
+    sum0(a);
+  } else {
+    sum_step(a, n - 1);
+    sum_nonneg(a, n - 1);
+  }
+}
+
+fn total(a: &arr(int, n)) -> (s: int) ensures s == sum(a, n) {
+  sum0(a);
+  var i = 0;
+  var s = 0;
+  while i < n invariant 0 <= i && i <= n && s == sum(a, i) decreases n - i {
+    sum_step(a, i);
+    s = s + a[i];
+    i = i + 1;
+  }
+  s
+}
+
+fn main() {
+  let a = arr_new(3, 2);
+  a[1] = 5;
+  sum_nonneg(a, 3);  // about a as it is now: [2, 5, 2]
+  let s = total(a);  // total only reads a, so the fact still holds
+  assert s >= 0;
+  println(s);
+  free(a);
+}
+```
+
+## Multisets and permutations
+
+`apps/lib/mset.tygin` is a small library for proving that a routine
+permutes an array. Import it (the path is relative to your file):
+
+```tygin
+import "../apps/lib/mset"
+```
+
+It defines:
+
+| Name | Meaning |
+|---|---|
+| `mset(a, n)` | the multiset of `a[0..n)` as `arr(int)` from values to counts: `mset(a, n)[x]` is the number of `x`s |
+| `perm(a, b, n)` | `mset(a, n) == mset(b, n)`: `b[0..n)` is a rearrangement of `a[0..n)` |
+| `add_one(m, x)`, `remove_one(m, x)` | `m` with one more, or one less, `x` |
+| `swap(a, i, j)` | a runtime swap that `ensures a == old(a)[i := old(a)[j]][j := old(a)[i]]` and `perm(a, old(a), n)` |
+
+and lemmas, all proved in the file:
+
+| Lemma | Fact |
+|---|---|
+| `mset_swap(a, n, i, j)` | `perm(a[i := a[j]][j := a[i]], a, n)` |
+| `mset_store(a, n, i, v)` | `mset(a[i := v], n) == add_one(remove_one(mset(a, n), a[i]), v)` |
+| `mset_ext(a, b, n)` | arrays equal on `[0, n)` have the same multiset |
+| `mset_replace(a, b, n, i)`, `mset_exchange(a, b, n, i, j)` | the same as the two above, for any `b` that differs from `a` only there |
+| `mset_has(a, n, i)` | `mset(a, n)[a[i]] >= 1` |
+| `mset_nonneg(a, n, x)` | `mset(a, n)[x] >= 0` |
+
+`mset` is an uninterpreted spec fn; its only trusted facts are two
+axioms that define it by recursion on `n`: the empty prefix has count 0
+for every value, and `mset(a, n + 1) == add_one(mset(a, n), a[n])`.
+
+A sort that swaps through `swap` keeps `perm(a, old(a), n)` as a loop
+invariant with no extra work, because equality of multisets is
+transitive. A routine that writes elements directly calls the lemma
+first, about the contents it is about to write:
+
+```tygin
+fn replace_first(a: &arr(int, n), v: int)
+  requires n > 0
+  ensures mset(a, n) == add_one(remove_one(mset(old(a), n), old(a)[0]), v)
+{
+  mset_store(a, n, 0, v);  // about a[0 := v], which is what a becomes
+  a[0] = v;
+}
+```
+
+Everything a caller gets from the library is an equation between
+multisets with no quantifier, which the solver decides quickly. A wrong
+program (a sort that duplicates an element, say) is rejected with a
+counterexample rather than a timeout.
+
+`examples/permutation.tygin` proves an insertion sort sorted *and* a
+permutation of its input, and an in-place reverse a permutation.
+
 ## A full example
 
 `examples/sorted.tygin` has:
@@ -145,9 +280,11 @@ Axioms are trusted, so keep them few and obviously true.
 ## Limits
 
 - Contents are tracked for `int` and `bool` arrays only.
-- Lemmas and axioms cannot take arrays, so a fact about array contents
-  is stated in a `spec fn` and proved in the function that needs it.
-- Sorting proves sortedness but not that the result is a permutation of
-  the input; stating that needs multisets, which are not supported yet.
+- Lemma and axiom parameters are contents, not arrays: a lemma cannot
+  take a `str` or enum array, or one with a length; pass `n` separately.
+- Multisets are for `int` arrays (`mset` takes `arr(int)`).
+- Contents can't be bound to a name in runtime code, so "the contents
+  before this write" can only be named through `old(a)` or by calling the
+  lemma before the write.
 - Quantifier reasoning can fail (or be slow) where a human sees the proof
   at once. Smaller, guarded invariants help.

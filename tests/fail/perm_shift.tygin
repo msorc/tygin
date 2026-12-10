@@ -1,0 +1,16 @@
+// expect: the loop invariant may not be preserved by the loop body
+// An insertion step that shifts instead of swapping: it duplicates
+// a[j - 1] and drops a[j], so the multiset changes. mset_store says
+// exactly how, and that is not a permutation.
+import "../../apps/lib/mset"
+
+fn sort_step(a: &arr(int, n), i: int) requires 0 <= i && i < n ensures perm(a, old(a), n) {
+  var j = i;
+  while j > 0 && a[j - 1] > a[j] invariant 0 <= j && j <= i && perm(a, old(a), n) decreases j {
+    mset_store(a, n, j, a[j - 1]);
+    a[j] = a[j - 1];
+    j = j - 1;
+  }
+}
+
+fn main() { }

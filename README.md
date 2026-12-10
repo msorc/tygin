@@ -69,7 +69,9 @@ go test ./...
 | Tuples | `-> (paid: order(Paid, p), left: nat)`, `(a, b)`, `let (o, b) = pay(o, bal);` |
 | Enums | `enum State { Created, Paid, Shipped }`; `State(s)` is indexed by its variant, and `type order(s: State, p)` uses an enum as an index sort |
 | Payloads and indexed variants | `enum reply(ok: bool) { Fail(code: int) where !ok, Done(value: int) where ok }` |
-| Specifications | `spec fn sorted(a: arr(int), n: int) -> bool = forall i, j :: ...`; `a[i]` and `old(a)` in contracts; a verified sort and binary search |
+| Specifications | `spec fn sorted(a: arr(int), n: int) -> bool = forall i, j :: ...`; `a[i]`, `old(a)` and updates `a[i := v]` in contracts; a verified sort and binary search |
+| Lemmas over arrays | `lemma l(a: arr(int), n: nat) requires ... ensures ... decreases n`, called as `l(xs, n)` with the array's current contents |
+| Permutations | `import "../apps/lib/mset"`; `ensures sorted(a, n) && perm(a, old(a), n)`, proved with `swap` and multiset lemmas |
 | Overflow safety | `tygin check --check-overflow` proves no runtime int arithmetic overflows int64 |
 | Loops | `var i = 0; while i < n invariant i <= n decreases n - i { ...; i = i + 1; }`, with `break` and `continue` |
 | Growing buffers | `var buf = arr_new(4, 0); ... buf = grow(buf);`: a `var` can hold an array, which stays linear |

@@ -48,7 +48,7 @@ func specSort(t syntax.TypeExpr, what string) static.Sort {
 			return static.SBool
 		}
 	case *syntax.TArr:
-		if what != "the result" && t.Len == nil {
+		if t.Len == nil {
 			switch e := t.Elem.(type) {
 			case *syntax.TInt:
 				if e.Idx == nil {
@@ -61,7 +61,7 @@ func specSort(t syntax.TypeExpr, what string) static.Sort {
 			}
 		}
 	}
-	errf(t.TPos(), "%s of a 'spec fn' must be plain 'int', 'bool', or (for a parameter) 'arr(int)' or 'arr(bool)'", what)
+	errf(t.TPos(), "%s must be plain 'int', 'bool', 'arr(int)' or 'arr(bool)' (array contents, without a length)", what)
 	return 0
 }
 
@@ -73,15 +73,15 @@ func (c *checker) elabSpec(d *syntax.FnDecl) *SpecDef {
 		errf(d.Pos, "a 'spec fn' has no requires/ensures/decreases; state facts about it with an axiom or lemma")
 	}
 	if d.Ret == nil || len(d.Ret.Tys) != 1 {
-		errf(d.Pos, "a 'spec fn' must return one 'int' or 'bool'")
+		errf(d.Pos, "a 'spec fn' must return one 'int', 'bool', 'arr(int)' or 'arr(bool)'")
 	}
-	s := &SpecDef{Decl: d, Ret: specSort(d.Ret.Tys[0], "the result")}
+	s := &SpecDef{Decl: d, Ret: specSort(d.Ret.Tys[0], "the result of a 'spec fn'")}
 	names := map[string]sym{}
 	for _, p := range d.Params {
 		if _, dup := names[p.Name]; dup {
 			errf(p.Pos, "parameter '%s' is declared twice", p.Name)
 		}
-		v := c.freshVar(p.Name, specSort(p.Ty, "a parameter"))
+		v := c.freshVar(p.Name, specSort(p.Ty, "a parameter of a 'spec fn'"))
 		s.Params = append(s.Params, v)
 		names[p.Name] = sym{term: v}
 	}
@@ -144,8 +144,11 @@ func (fs *fstate) staticOnly(e syntax.Expr, what string) Ty {
 			Note("use it in requires, ensures, assert, a loop invariant or a lemma"))
 	}
 	t := conv(e, fs.look, nil)
-	if t.Sort() == static.SBool {
+	switch {
+	case t.Sort() == static.SBool:
 		return TyBool{t}
+	case t.Sort().IsArray():
+		return TyData{t}
 	}
 	return TyInt{t}
 }

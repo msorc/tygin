@@ -1,0 +1,6 @@
+// expect: an array update [i := v] can only be used in erased code
+fn main() {
+  let a = arr_new(3, 0);
+  let b = a[0 := 1];
+  free(a);
+}

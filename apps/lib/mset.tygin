@@ -1,0 +1,140 @@
+// Multisets of array prefixes, for permutation proofs.
+//
+// mset(a, n) is the multiset of a[0..n), as a static array from values
+// to counts: mset(a, n)[x] is how many times x occurs in a[0..n).
+// Two prefixes hold the same elements (in any order) exactly when their
+// multisets are equal, which is what perm says.
+//
+// Everything a caller gets from this file is an equation between
+// multisets without quantifiers, which the solver decides quickly,
+// both when a proof holds and when it does not.
+
+spec fn mset(a: arr(int), n: int) -> arr(int)
+
+spec fn perm(a: arr(int), b: arr(int), n: int) -> bool =
+  mset(a, n) == mset(b, n)
+
+// One more x, and one x less.
+spec fn add_one(m: arr(int), x: int) -> arr(int) = m[x := m[x] + 1]
+spec fn remove_one(m: arr(int), x: int) -> arr(int) = m[x := m[x] - 1]
+
+// The definition, by recursion on n: the only trusted facts.
+// The empty prefix holds nothing ...
+axiom mset_empty(a: arr(int)) ensures forall x :: mset(a, 0)[x] == 0
+
+// ... and a[0..n+1) is a[0..n) plus one a[n].
+axiom mset_step(a: arr(int), n: int)
+  requires n >= 0
+  ensures mset(a, n + 1) == add_one(mset(a, n), a[n])
+
+// Arrays that agree on [0, n) have the same multiset there.
+lemma mset_ext(a: arr(int), b: arr(int), n: nat)
+  requires forall k :: 0 <= k && k < n ==> a[k] == b[k]
+  ensures mset(a, n) == mset(b, n)
+  decreases n
+{
+  if n == 0 {
+    mset_empty(a);
+    mset_empty(b);
+  } else {
+    mset_step(a, n - 1);
+    mset_step(b, n - 1);
+    mset_ext(a, b, n - 1);
+  }
+}
+
+// Counts are never negative ...
+lemma mset_nonneg(a: arr(int), n: nat, x: int)
+  ensures mset(a, n)[x] >= 0
+  decreases n
+{
+  if n == 0 {
+    mset_empty(a);
+  } else {
+    mset_step(a, n - 1);
+    mset_nonneg(a, n - 1, x);
+  }
+}
+
+// ... and every element of a[0..n) is counted at least once.
+lemma mset_has(a: arr(int), n: nat, i: int)
+  requires 0 <= i && i < n
+  ensures mset(a, n)[a[i]] >= 1
+  decreases n
+{
+  mset_step(a, n - 1);
+  if i == n - 1 {
+    mset_nonneg(a, n - 1, a[i]);
+  } else {
+    mset_has(a, n - 1, i);
+  }
+}
+
+// If b is a with element i replaced, one a[i] went out and one b[i]
+// came in.
+lemma mset_replace(a: arr(int), b: arr(int), n: nat, i: int)
+  requires 0 <= i && i < n
+  requires forall k :: 0 <= k && k < n && k != i ==> a[k] == b[k]
+  ensures mset(b, n) == add_one(remove_one(mset(a, n), a[i]), b[i])
+  decreases n
+{
+  mset_step(a, n - 1);
+  mset_step(b, n - 1);
+  if i == n - 1 {
+    mset_ext(a, b, n - 1);
+  } else {
+    mset_replace(a, b, n - 1, i);
+  }
+}
+
+// Storing v at i: the old a[i] goes out, v comes in.
+lemma mset_store(a: arr(int), n: nat, i: int, v: int)
+  requires 0 <= i && i < n
+  ensures mset(a[i := v], n) == add_one(remove_one(mset(a, n), a[i]), v)
+{
+  mset_replace(a, a[i := v], n, i);
+}
+
+// If b is a with elements i and j exchanged, the multiset is the same.
+lemma mset_exchange(a: arr(int), b: arr(int), n: nat, i: int, j: int)
+  requires 0 <= i && i < n && 0 <= j && j < n
+  requires b[i] == a[j] && b[j] == a[i]
+  requires forall k :: 0 <= k && k < n && k != i && k != j ==> a[k] == b[k]
+  ensures mset(a, n) == mset(b, n)
+  decreases n
+{
+  if i == j {
+    mset_ext(a, b, n);
+  } else {
+    mset_step(a, n - 1);
+    mset_step(b, n - 1);
+    if j == n - 1 {
+      mset_replace(a, b, n - 1, i);
+    } else if i == n - 1 {
+      mset_replace(a, b, n - 1, j);
+    } else {
+      mset_exchange(a, b, n - 1, i, j);
+    }
+  }
+}
+
+// Swapping two elements keeps the multiset.
+lemma mset_swap(a: arr(int), n: nat, i: int, j: int)
+  requires 0 <= i && i < n && 0 <= j && j < n
+  ensures perm(a[i := a[j]][j := a[i]], a, n)
+{
+  mset_exchange(a, a[i := a[j]][j := a[i]], n, i, j);
+}
+
+// Swaps a[i] and a[j] in place: the result is exactly the swapped
+// contents, and so a permutation of the input.
+fn swap(a: &arr(int, n), i: int, j: int)
+  requires 0 <= i && i < n && 0 <= j && j < n
+  ensures a == old(a)[i := old(a)[j]][j := old(a)[i]]
+  ensures perm(a, old(a), n)
+{
+  mset_swap(a, n, i, j);
+  let t = a[i];
+  a[i] = a[j];
+  a[j] = t;
+}

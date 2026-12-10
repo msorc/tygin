@@ -1,0 +1,3 @@
+// expect: lemmas and axioms take array contents, written 'arr(int)' or 'arr(bool)'
+axiom l(a: &arr(int)) ensures true
+fn main() { }

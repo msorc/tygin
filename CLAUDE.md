@@ -184,6 +184,18 @@ whole programs.
   `c.specs`. A defined one is expanded by substitution (no self-calls); an
   uninterpreted one is a `static.UF`. Quantifiers are `static.Quant`. Both
   are allowed only where `fs.ghost || fs.erased > 0` (`staticOnly`).
+  A spec fn may return `arr(int)`/`arr(bool)`. `a[i := v]` (`syntax.UpdE`)
+  is `static.Store`, erased-only; `==` on contents is SMT array equality
+  (`fs.contents` routes such expressions to `staticOnly`).
+- Lemmas over arrays: a lemma/axiom param `a: arr(int)` (no `&`, no
+  length) is a universal static of an array sort with type `TyData{Idx}`
+  (erased, copyable). `fs.look` maps it to `sym{term}`, so `a[i]` is a
+  select. At a call, `contentsArg` converts the argument with `conv`
+  (an array variable gives its current `TyArr.Data`; `old(a)`, updates
+  and spec fns work too) without moving or borrowing it, then unifies
+  as for ints. The multiset library is Tygin code in `apps/lib/mset.tygin`
+  (`mset` uninterpreted, two defining axioms, quantifier-free lemma
+  ensures so wrong programs get counterexamples, not timeouts).
 - Concurrency (`chan.go`, `cgen/runtime.go`): `TyChan{Elem, Send}` is linear
   (must be `close`d; `leakErr` says so). `spawn f(x)` (`SpawnS`) checks the
   call normally with `fs.spawning` set, and `checkSpawned` rejects borrowed
@@ -221,6 +233,9 @@ enum option[T: type] { None, Some(value: T) }                          // option
 fn unwrap[T: type](o: option[T]) -> T requires o != None = match o { Some(v) => v }
 spec fn sorted(a: arr(int), n: int) -> bool = forall i, j :: 0 <= i && i <= j && j < n ==> a[i] <= a[j]
 fn bump(a: &arr(int, n)) requires n > 0 ensures a[0] == old(a)[0] + 1 { a[0] = a[0] + 1; }   // old(a): contents on entry
+fn set0(a: &arr(int, n)) requires n > 0 ensures a == old(a)[0 := 7] { a[0] = 7; }             // a[i := v]: erased update
+lemma first_le(a: arr(int), n: int, i: int) requires sorted(a, n) && 0 <= i && i < n ensures a[0] <= a[i] { }  // first_le(xs, n, 2)
+import "../apps/lib/mset"   // mset(a, n), perm(a, old(a), n), swap(a, i, j), mset_store(a, n, i, v), ...
 ```
 
 Built-ins: `arr_new(n, v)`, `free(a)`, `len(a)`, `print(x)`, `println(x?)`,
@@ -233,7 +248,11 @@ Built-ins: `arr_new(n, v)`, `free(a)`, `len(a)`, `print(x)`, `println(x?)`,
   without it static ints are mathematical and runtime ints are int64.
   Test files opt in with a second header line `// flags: --check-overflow`.
 - Contents are tracked only for int/bool arrays; str/enum reads are fresh.
-  Arrays can't hold records, and lemmas/axioms can't take arrays.
+  Arrays can't hold records. Lemmas/axioms take array *contents*
+  (`arr(int)`), not arrays, and contents can't be named in runtime code
+  (no ghost lets), so "before this write" is `old(a)` or a lemma call
+  placed before the write. Multisets (`apps/lib/mset.tygin`) are for int
+  arrays only.
 - Record fields and enum payloads are scalars only (int/nat/bool/str/enum).
   Enums and records cannot be recursive; generic ones take scalar type
   arguments only (int/nat/bool/str/enum).
@@ -270,7 +289,8 @@ Built-ins: `arr_new(n, v)`, `free(a)`, `len(a)`, `print(x)`, `println(x?)`,
    see docs/tooling.md. Next: hover with inferred index types of locals,
    namespaced imports); ~~overflow-checking mode~~ (done:
    `--check-overflow`); ~~uninterpreted static functions for properties
-   like `sorted`~~ (done: `spec fn`, quantifiers, array contents).
+   like `sorted`~~ (done: `spec fn`, quantifiers, array contents, lemmas
+   over array contents, `a[i := v]`, multisets in `apps/lib/mset.tygin`).
 
 ## Style
 

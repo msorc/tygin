@@ -392,6 +392,8 @@ func (fs *fstate) look(name string) (sym, bool) {
 			return sym{term: t.Idx}, true
 		case TyArr:
 			return sym{arrLen: t.Len, arrData: t.Data}, true
+		case TyData:
+			return sym{term: t.Idx}, true
 		case TyEnum:
 			return fs.c.enumSym(t), true
 		default:
@@ -537,6 +539,10 @@ func walkExpr(e syntax.Expr, f func(syntax.Expr)) {
 	case *syntax.IndexE:
 		walkExpr(e.Arr, f)
 		walkExpr(e.Idx, f)
+	case *syntax.UpdE:
+		walkExpr(e.Arr, f)
+		walkExpr(e.Idx, f)
+		walkExpr(e.Val, f)
 	case *syntax.FieldE:
 		walkExpr(e.X, f)
 	case *syntax.TupleE:

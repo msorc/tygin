@@ -84,6 +84,21 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 	return nil
 }
 
+// contentsArg converts the argument of a lemma's 'arr(int)' parameter:
+// an array passes its current contents (lemmas are erased, so nothing
+// is moved or borrowed), and old(a), a[i := v] and spec fns work too.
+func (fs *fstate) contentsArg(arg syntax.Expr, sort static.Sort) Ty {
+	if v, ok := arg.(*syntax.VarE); ok && fs.lookupBinding(v.Name) != nil {
+		fs.use(v) // still alive
+	}
+	t := conv(arg, fs.look, nil)
+	if t.Sort() != sort {
+		throw(diag.Errorf(arg.Info().Pos, "expected the contents of an %s here, found %s", sort, t.Sort()).
+			Note("pass an array variable, old(a), an update a[i := v] or a spec fn of that sort"))
+	}
+	return TyData{t}
+}
+
 func (fs *fstate) call(e *syntax.CallE) Ty {
 	if v := fs.c.variants[e.Name]; v != nil {
 		e.Ctor = ctorRef(v)
@@ -191,6 +206,10 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 	if tys == nil {
 		tys = make([]Ty, len(e.Args))
 		for i, p := range callee.Params {
+			if d, ok := p.Ty.(TyData); ok {
+				tys[i] = fs.contentsArg(e.Args[i], d.Idx.Sort())
+				continue
+			}
 			tys[i] = argTy(i, p.Borrow, wantOf(p.Ty))
 		}
 	}
@@ -235,6 +254,12 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 			for k := range want.Idx {
 				unify(want.Idx[k], g.Idx[k], pos, p.Name)
 			}
+		case TyData:
+			g, ok := got.(TyData)
+			if !ok || g.Idx.Sort() != want.Idx.Sort() {
+				errf(pos, "argument '%s' of '%s' should be %s (array contents), found %s", p.Name, e.Name, shape(want), shape(got))
+			}
+			unify(want.Idx, g.Idx, pos, p.Name)
 		case TyUnit:
 			if _, ok := got.(TyUnit); !ok {
 				errf(pos, "argument '%s' should be unit, found %s", p.Name, shape(got))

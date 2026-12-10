@@ -24,6 +24,13 @@ type TyArr struct { // a heap array of Len elements; linear unless borrowed
 	Data static.Term // the contents, for int and bool elements (nil otherwise)
 }
 
+// TyData is the contents of an array (an SMT array term) as a lemma or
+// axiom parameter: 'a: arr(int)' without a length. It is erased and
+// owns nothing, so it is copied freely and only used statically.
+type TyData struct{ Idx static.Term }
+
+func (TyData) isTy() {}
+
 // dataSort reports the sort of an array's contents, if they are tracked.
 func dataSort(el Elem) (static.Sort, bool) {
 	switch el.Kind {
@@ -118,6 +125,8 @@ func tyString(t Ty) string {
 		return "str"
 	case TyArr:
 		return fmt.Sprintf("arr(%s, %s)", elemName(t.Elem), t.Len)
+	case TyData:
+		return t.Idx.Sort().String()
 	case TyRec:
 		return indexed(t.Name, t.Idx)
 	case TyEnum:
@@ -208,6 +217,8 @@ func substTy(t Ty, m map[string]static.Term) Ty {
 		return TyInt{static.Subst(t.Idx, m)}
 	case TyBool:
 		return TyBool{static.Subst(t.Idx, m)}
+	case TyData:
+		return TyData{static.Subst(t.Idx, m)}
 	case TyArr:
 		var data static.Term
 		if t.Data != nil {

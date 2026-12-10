@@ -1,0 +1,3 @@
+// expect: a lemma or axiom parameter must be plain 'int', 'bool', 'arr(int)' or 'arr(bool)'
+lemma l(a: arr(str)) ensures true { }
+fn main() { }

@@ -1,0 +1,7 @@
+// expect: expected the contents of an arr(int) here, found arr(bool)
+lemma l(a: arr(int)) ensures a[0] == a[0] { }
+fn main() {
+  let b = arr_new(3, true);
+  l(b);
+  free(b);
+}

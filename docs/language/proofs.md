@@ -11,8 +11,9 @@ is not allowed.
 
 ## Lemmas
 
-A lemma is a function over ints, bools and enums whose `ensures` is the
-theorem and whose body is the proof. Calling a lemma adds its `ensures` to
+A lemma is a function over ints, bools, enums and array contents
+(`a: arr(int)`, see [lemmas over arrays](specs.md#lemmas-over-arrays))
+whose `ensures` is the theorem and whose body is the proof. Calling a lemma adds its `ensures` to
 the known facts.
 
 ```tygin
@@ -34,7 +35,9 @@ Rules that keep proofs honest:
 
 - A recursive lemma needs `decreases`; lemmas cannot be partial.
 - A lemma may call only earlier lemmas, or itself, which rules out circular proofs.
-- Lemmas cannot call runtime functions, touch arrays, or build records.
+- Lemmas cannot call runtime functions, own, borrow or write arrays, or
+  build records. They can read array contents passed to them as
+  `arr(int)` or `arr(bool)`; a call passes an array's current contents.
 
 ## Axioms
 

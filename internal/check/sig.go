@@ -122,6 +122,16 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 		i := conv(e.Idx, look, implicit)
 		wantSort(e.Idx, i, static.SInt)
 		return static.Select(arr, i)
+	case *syntax.UpdE:
+		arr := conv(e.Arr, look, implicit)
+		if !arr.Sort().IsArray() {
+			errf(e.Arr.Info().Pos, "only the contents of an int or bool array can be updated with [i := v]")
+		}
+		i := conv(e.Idx, look, implicit)
+		wantSort(e.Idx, i, static.SInt)
+		v := conv(e.Val, look, implicit)
+		wantSort(e.Val, v, static.ElemOf(arr.Sort()))
+		return static.Store(arr, i, v)
 	case *syntax.CallE:
 		if e.Name == "old" && len(e.Args) == 1 {
 			if v, ok := e.Args[0].(*syntax.VarE); ok {
@@ -335,7 +345,19 @@ func (c *checker) elabSig(d *syntax.FnDecl, index int) *Sig {
 			}
 		case *syntax.TArr:
 			if d.Kind != syntax.KFn {
-				errf(t.Pos, "lemmas and axioms take only int and bool parameters")
+				// Lemmas and axioms are erased: an array parameter is
+				// just contents, a universal static of an array sort.
+				if borrow || t.Len != nil {
+					throw(diag.Errorf(t.Pos, "lemmas and axioms take array contents, written 'arr(int)' or 'arr(bool)' without '&' or a length").
+						Note("a lemma is erased, so it never owns or borrows an array; pass the length as a separate int parameter"))
+				}
+				sort := specSort(t, "a lemma or axiom parameter")
+				v := c.freshVar(p.Name, sort)
+				s.Statics = append(s.Statics, v)
+				s.Names[p.Name] = v
+				names[p.Name] = sym{term: v}
+				s.Params = append(s.Params, ParamSig{Name: p.Name, Ty: TyData{v}})
+				continue
 			}
 			k := c.elemOf(t.Elem)
 			if t.Len == nil {
@@ -391,6 +413,9 @@ func (c *checker) elabSig(d *syntax.FnDecl, index int) *Sig {
 		ps := ParamSig{Name: p.Name, Ty: et, Borrow: borrow}
 		if a, ok := et.(TyArr); ok && borrow && a.Data != nil && c.writes(d, len(s.Params)) {
 			ps.Post = c.freshVar(p.Name, a.Data.Sort())
+			if v, ok := a.Data.(*static.Var); ok {
+				v.Display = "old(" + p.Name + ")" // so messages tell it from the final contents
+			}
 		}
 		s.Params = append(s.Params, ps)
 	}

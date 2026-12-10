@@ -1,0 +1,16 @@
+// expect: assertion may not hold
+// A lemma call is about the contents at the call: after a write, the
+// fact is about the old contents, not the new ones.
+lemma all_pos(a: arr(int), n: nat)
+  requires forall k :: 0 <= k && k < n ==> a[k] > 0
+  ensures n == 0 || a[0] > 0
+{
+}
+
+fn main() {
+  let a = arr_new(3, 1);
+  all_pos(a, 3);
+  a[0] = -5;
+  assert a[0] > 0;
+  free(a);
+}

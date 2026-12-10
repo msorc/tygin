@@ -12,7 +12,7 @@ then erased. Programs compile to plain C with no runtime checks.
 | [Basics](language/basics.md) | Values, `let`, blocks, `if`, functions, built-ins |
 | [Indexed types](language/indexed-types.md) | `int(n)`, implicit indices, `requires`/`ensures`, existential results, path facts |
 | [Arrays](language/arrays.md) | Linear arrays, borrowing, bounds proofs, element types |
-| [Specifications](language/specs.md) | Array contents in contracts, `old(a)`, `forall`/`exists`, `==>`, `spec fn` |
+| [Specifications](language/specs.md) | Array contents in contracts, `old(a)`, `a[i := v]`, `forall`/`exists`, `==>`, `spec fn`, lemmas over arrays, multisets and permutations |
 | [Loops](language/loops.md) | `var` locals and `var` arrays, `while` with `invariant` and `decreases`, `break`, `continue` |
 | [Proofs](language/proofs.md) | `assert`, lemmas, axioms, termination with `decreases` |
 | [Records](language/records.md) | Linear indexed records, invariants, `impl` encapsulation, tuples |

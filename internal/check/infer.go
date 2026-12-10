@@ -91,10 +91,15 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 		}
 		return TyBool{static.Not(fs.wantBool(e.X, t))}
 	case *syntax.BinE:
+		if (e.Op == "==" || e.Op == "!=") && (fs.contents(e.L, true) || fs.contents(e.R, true)) {
+			return fs.staticOnly(e, "comparing array contents")
+		}
 		return fs.binary(e)
+	case *syntax.UpdE:
+		return fs.staticOnly(e, "an array update [i := v]")
 	case *syntax.IndexE:
-		if c, ok := e.Arr.(*syntax.CallE); ok && c.Name == "old" {
-			return fs.staticOnly(e, "old(...)")
+		if fs.contents(e.Arr, false) {
+			return fs.staticOnly(e, "reading array contents")
 		}
 		a := fs.borrow(e.Arr)
 		i := fs.wantInt(e.Idx, fs.infer(e.Idx))
@@ -146,6 +151,36 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 	}
 	errf(e.Info().Pos, "unsupported expression")
 	return nil
+}
+
+// contents reports whether e denotes static array contents: a lemma's
+// 'arr(int)' parameter, old(a), an update a[i := v] or a spec fn
+// result. With runtime set, an int/bool array variable counts too, but
+// only in erased code, where 'a' alone means its contents.
+func (fs *fstate) contents(e syntax.Expr, runtime bool) bool {
+	switch e := e.(type) {
+	case *syntax.VarE:
+		b := fs.lookupBinding(e.Name)
+		if b == nil {
+			return false
+		}
+		switch t := b.ty.(type) {
+		case TyData:
+			return true
+		case TyArr:
+			return runtime && t.Data != nil && (fs.ghost || fs.erased > 0)
+		}
+	case *syntax.UpdE:
+		return true
+	case *syntax.CallE:
+		if e.Name == "old" {
+			return true
+		}
+		if s := fs.c.specs[e.Name]; s != nil {
+			return s.Ret.IsArray()
+		}
+	}
+	return false
 }
 
 // elemValue is the type of a value read from an array: elements carry

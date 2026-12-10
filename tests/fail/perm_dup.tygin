@@ -1,0 +1,35 @@
+// expect: postcondition may not hold
+// A correct insertion sort, then a[0] = a[1]: still sorted, but the old
+// a[0] is gone and a[1] is there twice. The lemmas are all called, so
+// it is the multiset reasoning that rejects it.
+import "../../apps/lib/mset"
+
+spec fn sorted(a: arr(int), n: int) -> bool =
+  forall i, j :: 0 <= i && i <= j && j < n ==> a[i] <= a[j]
+
+fn sort(a: &arr(int, n)) ensures sorted(a, n) && perm(a, old(a), n) {
+  var i = 0;
+  while i < n
+    invariant 0 <= i && i <= n && sorted(a, i) && perm(a, old(a), n)
+    decreases n - i
+  {
+    var j = i;
+    while j > 0 && a[j - 1] > a[j]
+      invariant 0 <= j && j <= i && i < n && perm(a, old(a), n)
+      invariant forall p, q :: 0 <= p && p <= q && q <= i && p != j && q != j ==> a[p] <= a[q]
+      invariant forall q :: j < q && q <= i ==> a[j] < a[q]
+      invariant forall p, q :: 0 <= p && p < j && j < q && q <= i ==> a[p] <= a[q]
+      decreases j
+    {
+      swap(a, j, j - 1);
+      j = j - 1;
+    }
+    i = i + 1;
+  }
+  if n > 1 {
+    mset_store(a, n, 0, a[1]);
+    a[0] = a[1];
+  }
+}
+
+fn main() { }
