@@ -10,7 +10,7 @@ source ─▶ load   (parse the file and its imports, merge into one program)
 
 | Package | Files | Role |
 |---|---|---|
-| `internal/syntax` | `lexer.go`, `parser.go`, `ast.go`, `clone.go` | Tokens, recursive-descent parser, AST. The checker writes runtime types into `Node.RT`. `clone.go` copies generic functions |
+| `internal/syntax` | `lexer.go`, `parser.go`, `ast.go`, `clone.go`, `rename.go` | Tokens, recursive-descent parser, AST. The checker writes runtime types into `Node.RT`. `clone.go` copies generic functions; `rename.go` renames a file's top-level names for qualified imports |
 | `internal/static` | `term.go`, `smt.go` | Static terms (`Var`, `IntC`, `BoolC`, `EnumC`, `App`) with simplifying constructors, and the Z3 bridge: a pool of `push`/`pop` processes, canonical query renaming, and in-memory and on-disk caches |
 | `internal/check` | `sig.go` | Signatures, records, static expressions (`conv`) |
 | | `check.go` | Driver, per-function state, `prove`, return matching |
@@ -18,11 +18,12 @@ source ─▶ load   (parse the file and its imports, merge into one program)
 | | `enum.go` | Enums, field templates, constructors, `match`, branch joins |
 | | `generic.go` | Type-argument inference and instantiation |
 | | `call.go` | Calls, built-ins, index unification, termination |
+| | `info.go` | Opt-in table of local types and facts by position, for the language server (`CheckWithInfo`) |
 | `internal/cgen` | `cgen.go` | C code generation |
 | `internal/diag` | `diag.go` | Diagnostics rendering. `Pos.File` is empty in the root file and names the file in imported ones |
-| `internal/load` | `load.go` | Reads a file and its `import`s (once each, cycles rejected), reports names declared in two files, merges everything into one `syntax.Program` (imports first) and renders diagnostics against the right file |
+| `internal/load` | `load.go` | Reads a file and its `import`s (once each, cycles rejected), qualifies the names of files imported with `as`, reports names declared in two files, merges everything into one `syntax.Program` (imports first) and renders diagnostics against the right file |
 | `internal/format` | `format.go` | The formatter: prints the AST back as canonical source, using `Program.Comments`, `Items` and `Layout` (comments, source order, end positions, parentheses), which the parser keeps for tools and the checker ignores |
-| `internal/lsp` | `lsp.go` | The language server: JSON-RPC over stdio, debounced serialized checks, diagnostics, formatting, hover, definition |
+| `internal/lsp` | `lsp.go`, `complete.go` | The language server: JSON-RPC over stdio, incremental sync, debounced serialized checks, diagnostics, formatting, hover, definition, completion |
 | `cmd/tygin` | `main.go` | The command line |
 
 ## The checker in one page

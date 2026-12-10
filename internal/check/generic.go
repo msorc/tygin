@@ -200,7 +200,7 @@ func (c *checker) instantiate(g *generic, targs []syntax.TypeExpr, pos diag.Pos)
 func inInstance(d *syntax.FnDecl) {
 	if r := recover(); r != nil {
 		if fl, ok := r.(fail); ok {
-			fl.err.Note("in '%s', needed at line %d:%d", d.Name, d.InstPos.Line, d.InstPos.Col)
+			fl.err.Note("in '%s', needed at %s", d.Name, posRef(fl.err.Pos, d.InstPos))
 		}
 		panic(r)
 	}

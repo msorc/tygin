@@ -1,0 +1,5 @@
+// expect: fail/lib/qual_lib.tygin, which is imported as 'q'
+// With 'as q', the names of the file are only visible as q.name.
+import "lib/qual_lib" as q
+
+fn main() { println(need_pos(1)); }

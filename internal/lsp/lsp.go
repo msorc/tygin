@@ -1,10 +1,11 @@
 // Package lsp is a Language Server Protocol server for Tygin, spoken
 // over stdio with JSON-RPC 2.0 and Content-Length framing.
 //
-// It supports full document sync, diagnostics from the parser, loader
-// and checker (published after each change, debounced, one check at a
-// time), formatting, hover on declaration names and parameters, and
-// go-to-definition for functions, types, enums and variants.
+// It supports incremental document sync, diagnostics from the parser,
+// loader and checker (published after each change, debounced, one check
+// at a time), formatting, hover (the inferred index type of locals from
+// the last check, else the declaration of a name), go-to-definition for
+// functions, types, enums, variants and parameters, and completion.
 package lsp
 
 import (
@@ -63,6 +64,7 @@ type document struct {
 	text    string
 	version int
 	last    *load.Result // last program that loaded, for hover/definition
+	info    *check.Info  // types of locals from the last check of this text or an earlier one
 }
 
 // NewServer makes a server; call Serve to run it.
@@ -190,7 +192,8 @@ func (s *Server) handle(req request) {
 	case "initialize":
 		s.reply(req.ID, map[string]any{
 			"capabilities": map[string]any{
-				"textDocumentSync":           map[string]any{"openClose": true, "change": 1},
+				"textDocumentSync":           map[string]any{"openClose": true, "change": 2, "save": true},
+				"completionProvider":         map[string]any{"triggerCharacters": []string{"."}},
 				"hoverProvider":              true,
 				"definitionProvider":         true,
 				"documentFormattingProvider": true,
@@ -218,12 +221,10 @@ func (s *Server) handle(req request) {
 				URI     string `json:"uri"`
 				Version int    `json:"version"`
 			} `json:"textDocument"`
-			ContentChanges []struct {
-				Text string `json:"text"`
-			} `json:"contentChanges"`
+			ContentChanges []change `json:"contentChanges"`
 		}
 		if json.Unmarshal(req.Params, &p) == nil && len(p.ContentChanges) > 0 {
-			s.update(p.TextDocument.URI, p.ContentChanges[len(p.ContentChanges)-1].Text, p.TextDocument.Version)
+			s.edit(p.TextDocument.URI, p.ContentChanges, p.TextDocument.Version)
 		}
 	case "textDocument/didSave":
 		var p struct {
@@ -255,6 +256,8 @@ func (s *Server) handle(req request) {
 		s.hover(req)
 	case "textDocument/definition":
 		s.definition(req)
+	case "textDocument/completion":
+		s.completion(req)
 	default:
 		if isCall {
 			s.replyErr(req.ID, -32601, "method not supported: "+req.Method)
@@ -318,11 +321,14 @@ func (s *Server) worker() {
 			if d == nil {
 				continue
 			}
-			diags, res := s.diagnose(&snap)
+			diags, res, info := s.diagnose(&snap)
 			s.mu.Lock()
 			stale := s.dirty[uri] || s.docs[uri] != d || d.text != snap.text
 			if res != nil && res.Prog != nil && d.text == snap.text {
 				d.last = res
+			}
+			if info != nil {
+				d.info = info // kept while the text changes: hover checks names
 			}
 			s.mu.Unlock()
 			if !stale {
@@ -379,7 +385,7 @@ type diagnostic struct {
 	Related  []related `json:"relatedInformation,omitempty"`
 }
 
-func (s *Server) diagnose(d *document) (out []diagnostic, res *load.Result) {
+func (s *Server) diagnose(d *document) (out []diagnostic, res *load.Result, info *check.Info) {
 	out = []diagnostic{}
 	defer func() {
 		if r := recover(); r != nil {
@@ -390,23 +396,24 @@ func (s *Server) diagnose(d *document) (out []diagnostic, res *load.Result) {
 	}()
 	res, lerr := load.LoadSource(d.path, d.text, load.Options{ReadFile: s.readFile})
 	if lerr != nil {
-		return append(out, s.toDiag(d, res, lerr)), res
+		return append(out, s.toDiag(d, res, lerr)), res, nil
 	}
 	if s.solver == nil && s.solverErr == nil {
 		s.solver, s.solverErr = static.NewSolver()
 	}
 	if s.solverErr != nil {
 		return append(out, diagnostic{Severity: 2, Source: "tygin",
-			Message: "not verified: " + s.solverErr.Error()}), res
+			Message: "not verified: " + s.solverErr.Error()}), res, nil
 	}
 	library := !hasMain(res.Root.Prog)
-	for _, e := range check.Check(res.Prog, s.solver) {
+	errs, info := check.CheckWithInfo(res.Prog, s.solver)
+	for _, e := range errs {
 		if library && strings.Contains(e.Msg, "program has no 'fn main()'") {
 			continue // a library file: checked through its importers
 		}
 		out = append(out, s.toDiag(d, res, e))
 	}
-	return out, res
+	return out, res, info
 }
 
 func hasMain(p *syntax.Program) bool {
@@ -552,8 +559,30 @@ func (s *Server) formatting(req request) {
 
 // ---- hover and definition ----
 
-// wordAt finds the identifier under an LSP position.
+// wordAt finds the identifier under an LSP position. A qualified name
+// 'm.f' is returned whole when the cursor is on f (the caller decides
+// whether m is an import name).
 func wordAt(text string, pos lspPos) (string, diag.Pos) {
+	w, at := plainWordAt(text, pos)
+	if w == "" {
+		return w, at
+	}
+	l := lineText(text, at.Line)
+	i := at.Col - 1
+	if i >= 2 && l[i-1] == '.' && isWord(l[i-2]) {
+		j := i - 1
+		for j > 0 && isWord(l[j-1]) {
+			j--
+		}
+		if j == 0 || l[j-1] != '.' {
+			return l[j:i-1] + "." + w, diag.Pos{Line: at.Line, Col: j + 1}
+		}
+	}
+	return w, at
+}
+
+// plainWordAt finds the identifier under an LSP position.
+func plainWordAt(text string, pos lspPos) (string, diag.Pos) {
 	l := lineText(text, pos.Line+1)
 	i := byteCol(l, pos.Character)
 	if i > len(l) {
@@ -654,6 +683,73 @@ func param(res *load.Result, name string, at diag.Pos) (string, diag.Pos, bool) 
 	return "", diag.Pos{}, false
 }
 
+// target is what the name under the cursor refers to.
+type target struct {
+	name string   // as written: x, f or m.f
+	at   diag.Pos // where it starts
+	key  string   // the name to look up among the declarations
+	imp  *load.File
+}
+
+// resolve finds the name under the cursor. A qualified name m.f, with m
+// an import name of the file, is looked up as the imported file's
+// prefix + ".f"; the import name m itself refers to the imported file.
+func resolve(res *load.Result, text string, pos lspPos) target {
+	name, at := wordAt(text, pos)
+	if name == "" {
+		return target{}
+	}
+	var aliases map[string]*load.File
+	if res != nil && res.Root != nil {
+		aliases = res.Root.Aliases
+	}
+	if m, rest, ok := strings.Cut(name, "."); ok {
+		if g := aliases[m]; g != nil {
+			return target{name: name, at: at, key: g.Prefix + "." + rest}
+		}
+		name, at = plainWordAt(text, pos) // a field: v.f
+	}
+	t := target{name: name, at: at, key: name}
+	if g := aliases[name]; g != nil {
+		l := lineText(text, at.Line)
+		if end := at.Col - 1 + len(name); end < len(l) && l[end] == '.' {
+			t.imp = g
+		}
+	}
+	return t
+}
+
+// localHover describes a local from the last check, if the name at its
+// position still matches.
+func localHover(info *check.Info, t target) string {
+	if t.name == "" || strings.Contains(t.name, ".") {
+		return ""
+	}
+	var lines, facts []string
+	es := info.At(t.at)
+	for _, e := range es {
+		if e.Name != t.name {
+			continue
+		}
+		l := e.String()
+		if len(es) > 1 {
+			l += "  // in " + e.Decl
+		}
+		lines = append(lines, l)
+		for _, f := range e.Facts {
+			facts = append(facts, "`"+f+"`")
+		}
+	}
+	if len(lines) == 0 {
+		return ""
+	}
+	text := "```tygin\n" + strings.Join(lines, "\n") + "\n```"
+	if len(facts) > 0 {
+		text += "\n\nknown here: " + strings.Join(facts, ", ")
+	}
+	return text
+}
+
 func (s *Server) hover(req request) {
 	var p textDocPos
 	json.Unmarshal(req.Params, &p)
@@ -662,16 +758,20 @@ func (s *Server) hover(req request) {
 		s.reply(req.ID, nil)
 		return
 	}
-	name, at := wordAt(d.text, p.Position)
 	res := s.program(d)
-	if name == "" || res == nil {
+	t := resolve(res, d.text, p.Position)
+	if t.name == "" || res == nil {
 		s.reply(req.ID, nil)
 		return
 	}
-	var text string
-	if t, _, ok := param(res, name, at); ok {
-		text = "```tygin\n" + t + "\n```"
-	} else if f := lookup(res, name); f != nil {
+	text := localHover(d.info, t)
+	if text != "" {
+		// the inferred type, from the checker
+	} else if t.imp != nil {
+		text = "```tygin\nimport \"" + t.imp.Path + "\" as " + t.name + "\n```"
+	} else if ty, _, ok := param(res, t.name, t.at); ok {
+		text = "```tygin\n" + ty + "\n```"
+	} else if f := lookup(res, t.key); f != nil {
 		text = "```tygin\n" + f.text + "\n```"
 		if f.file != res.Root {
 			text += "\n\nfrom `" + f.file.Path + "`"
@@ -680,7 +780,10 @@ func (s *Server) hover(req request) {
 		s.reply(req.ID, nil)
 		return
 	}
-	r := wordRange(d.text, at)
+	r := wordRange(d.text, t.at)
+	if strings.Contains(t.name, ".") {
+		r.End.Character = r.Start.Character + utf16Len(t.name)
+	}
 	s.reply(req.ID, map[string]any{
 		"contents": map[string]any{"kind": "markdown", "value": text},
 		"range":    r,
@@ -695,17 +798,34 @@ func (s *Server) definition(req request) {
 		s.reply(req.ID, nil)
 		return
 	}
-	name, at := wordAt(d.text, p.Position)
 	res := s.program(d)
-	if name == "" || res == nil {
+	t := resolve(res, d.text, p.Position)
+	if t.name == "" || res == nil {
 		s.reply(req.ID, nil)
 		return
 	}
-	if _, pos, ok := param(res, name, at); ok {
+	if t.imp != nil {
+		s.reply(req.ID, location{URI: pathToURI(t.imp.Path)})
+		return
+	}
+	if _, pos, ok := param(res, t.name, t.at); ok {
 		s.reply(req.ID, location{URI: d.uri, Range: wordRange(d.text, pos)})
 		return
 	}
-	f := lookup(res, name)
+	if es := d.info.At(t.at); len(es) > 0 && es[0].Name == t.name {
+		// a local: jump to its binding, the closest one before the use
+		var best *check.Entry
+		for _, b := range d.info.Bindings("") {
+			if b.Name == t.name && b.Decl == es[0].Decl && !t.at.Before(b.Pos) {
+				best = b
+			}
+		}
+		if best != nil {
+			s.reply(req.ID, location{URI: d.uri, Range: wordRange(d.text, best.Pos)})
+			return
+		}
+	}
+	f := lookup(res, t.key)
 	if f == nil {
 		s.reply(req.ID, nil)
 		return
@@ -714,7 +834,11 @@ func (s *Server) definition(req request) {
 	if f.file == res.Root {
 		uri = d.uri
 	}
-	s.reply(req.ID, location{URI: uri, Range: wordRange(f.file.Src, namePos(f.file.Src, f.pos, f.name))})
+	short := t.key
+	if i := strings.LastIndex(short, "."); i >= 0 {
+		short = short[i+1:]
+	}
+	s.reply(req.ID, location{URI: uri, Range: wordRange(f.file.Src, namePos(f.file.Src, f.pos, short))})
 }
 
 // namePos finds name at or after the declaration's first token.

@@ -1,0 +1,5 @@
+// expect: fail/lib/qual_lib.tygin:3) requires x > 0
+// Notes that cite a declaration in another file name that file.
+import "lib/qual_lib" as q
+
+fn main() { println(q.need_pos(0)); }

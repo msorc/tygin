@@ -1,0 +1,10 @@
+// expect: in 'q.first[int]', needed at line 8:11 of the main file
+// The error is in the library's generic body; the note points back at
+// the call in this file that instantiated it.
+import "lib/qual_lib" as q
+
+fn main() {
+  let a = arr_new(3, 7);
+  println(q.first(a));
+  free(a);
+}

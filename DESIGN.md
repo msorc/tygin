@@ -165,15 +165,18 @@ and assignments pass down (`fs.want`).
 5. **Faster checking**: done. There is a pool of persistent Z3 processes
    with push/pop, parallel per-function checking, and a disk cache of
    canonicalized obligations, so re-checking only sends what changed.
-6. **Tooling**: done for the first version. `import "path"` splits a
-   program into files (transitive, loaded once, cycles and names declared
-   in two files are errors; one shared namespace). `tygin fmt` prints the
-   AST back in a canonical style, keeping comments, and is idempotent and
+6. **Tooling**: done. `import "path"` splits a program into files
+   (transitive, loaded once, cycles and names declared in two files are
+   errors; one shared namespace), and `import "path" as m` keeps a file's
+   names behind `m.` (the loader renames them, so the checker and code
+   generator see ordinary names). `tygin fmt` prints the AST back in a
+   canonical style, keeping comments, and is idempotent and
    AST-preserving on every file in the repository. `tygin lsp` publishes
-   diagnostics with counterexamples (debounced, one check at a time) and
-   offers formatting, hover on declarations and go-to-definition. Next:
-   hover with the inferred index of locals, namespaced or qualified
-   imports, incremental sync and completion.
+   diagnostics with counterexamples (debounced, one check at a time),
+   syncs incrementally, and offers formatting, hover (the inferred index
+   type of a local and the facts known there, from an opt-in table the
+   checker fills, or a declaration), go-to-definition and completion.
+   Next: references and rename, and versioned packages.
 7. **Specifications**: done. Array contents in contracts, `old(a)`,
    `forall`/`exists`, `==>`, and `spec fn` (defined or uninterpreted),
    used by a verified insertion sort and binary search. Lemmas and axioms

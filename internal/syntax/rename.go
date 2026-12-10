@@ -1,0 +1,324 @@
+package syntax
+
+import "github.com/misha/tygin/internal/diag"
+
+// Rename rewrites, in place, every top-level name that prog declares or
+// refers to: functions, lemmas, spec fns, records, enums and variants,
+// in declarations, types, calls, constructors, patterns and index
+// sorts. f gets each name with the position where it appears and
+// returns its new spelling. Local names (parameters, lets, match
+// bindings, type parameters...) shadow top-level ones and are not
+// passed to f; neither are field names nor built-in type names.
+//
+// The loader uses it to qualify the declarations of a file imported
+// with 'import "path" as alias'.
+func Rename(prog *Program, f func(name string, pos diag.Pos) string) {
+	r := &renamer{f: f}
+	for _, ed := range prog.Enums {
+		r.locals, r.tparams = staticNames(ed.Params), staticNames(ed.TypeParams)
+		ed.Name = f(ed.Name, ed.Pos)
+		r.statics(ed.Params)
+		for i := range ed.Variants {
+			v := &ed.Variants[i]
+			v.Name = f(v.Name, v.Pos)
+			for j := range v.Fields {
+				v.Fields[j].Ty = r.ty(v.Fields[j].Ty)
+			}
+			r.expr(v.Where)
+		}
+	}
+	for _, td := range prog.Types {
+		r.locals, r.tparams = staticNames(td.Params), staticNames(td.TypeParams)
+		td.Name = f(td.Name, td.Pos)
+		r.statics(td.Params)
+		r.exprs(td.Requires)
+		for i := range td.Fields {
+			td.Fields[i].Ty = r.ty(td.Fields[i].Ty)
+		}
+	}
+	for _, d := range prog.Decls {
+		r.locals, r.tparams = declLocals(d), staticNames(d.TypeParams)
+		d.Name = f(d.Name, d.Pos)
+		if d.Owner != "" {
+			d.Owner = f(d.Owner, d.Pos)
+		}
+		r.statics(d.StaticParams)
+		for i := range d.Params {
+			d.Params[i].Ty = r.ty(d.Params[i].Ty)
+		}
+		if d.Ret != nil {
+			for i := range d.Ret.Tys {
+				d.Ret.Tys[i] = r.ty(d.Ret.Tys[i])
+			}
+		}
+		r.exprs(d.Requires)
+		r.exprs(d.Ensures)
+		r.expr(d.Decreases)
+		r.expr(d.Body)
+	}
+	for _, it := range prog.Items {
+		if it.Impl != nil {
+			it.Impl.Type = f(it.Impl.Type, it.Impl.Pos)
+		}
+	}
+}
+
+type renamer struct {
+	f       func(string, diag.Pos) string
+	locals  map[string]bool // values: parameters, lets, bindings, indices
+	tparams map[string]bool // type parameters
+}
+
+func staticNames(lists ...[]StaticParam) map[string]bool {
+	m := map[string]bool{}
+	for _, l := range lists {
+		for _, sp := range l {
+			m[sp.Name] = true
+		}
+	}
+	return m
+}
+
+// declLocals collects every value name a declaration binds anywhere
+// inside it. A name bound somewhere in a body is treated as local everywhere
+// in that body: top-level names are rarely reused for locals, and when
+// they are, leaving them alone is the safe choice.
+func declLocals(d *FnDecl) map[string]bool {
+	m := staticNames(d.TypeParams, d.StaticParams)
+	for _, p := range d.Params {
+		m[p.Name] = true
+	}
+	if d.Ret != nil {
+		for _, n := range d.Ret.Names {
+			if n != "" {
+				m[n] = true
+			}
+		}
+	}
+	var stmts func(e Expr)
+	stmts = func(e Expr) {
+		walk(e, func(x Expr) {
+			switch x := x.(type) {
+			case *BlockE:
+				for _, s := range x.Stmts {
+					switch s := s.(type) {
+					case *LetS:
+						m[s.Name] = true
+					case *VarS:
+						m[s.Name] = true
+					case *LetTupS:
+						for _, n := range s.Names {
+							m[n] = true
+						}
+					case *LetRecS:
+						for _, fp := range s.Fields {
+							m[fp.Name] = true
+						}
+					}
+				}
+			case *MatchE:
+				for _, a := range x.Arms {
+					for _, b := range a.Binds {
+						m[b] = true
+					}
+				}
+			case *QuantE:
+				for _, v := range x.Vars {
+					m[v] = true
+				}
+			}
+		})
+	}
+	for _, e := range d.Requires {
+		stmts(e)
+	}
+	for _, e := range d.Ensures {
+		stmts(e)
+	}
+	stmts(d.Body)
+	return m
+}
+
+// walk calls f on e and every expression inside it, statements included.
+func walk(e Expr, f func(Expr)) {
+	if e == nil {
+		return
+	}
+	f(e)
+	switch e := e.(type) {
+	case *BinE:
+		walk(e.L, f)
+		walk(e.R, f)
+	case *UnE:
+		walk(e.X, f)
+	case *CallE:
+		for _, a := range e.StaticArgs {
+			walk(a.Val, f)
+		}
+		for _, a := range e.Args {
+			walk(a, f)
+		}
+	case *IndexE:
+		walk(e.Arr, f)
+		walk(e.Idx, f)
+	case *UpdE:
+		walk(e.Arr, f)
+		walk(e.Idx, f)
+		walk(e.Val, f)
+	case *FieldE:
+		walk(e.X, f)
+	case *TupleE:
+		for _, x := range e.Elems {
+			walk(x, f)
+		}
+	case *RecE:
+		for _, a := range e.StaticArgs {
+			walk(a.Val, f)
+		}
+		for _, fi := range e.Fields {
+			walk(fi.Val, f)
+		}
+	case *QuantE:
+		walk(e.Body, f)
+	case *MatchE:
+		walk(e.Scrut, f)
+		for _, a := range e.Arms {
+			walk(a.Body, f)
+		}
+	case *IfE:
+		walk(e.Cond, f)
+		walk(e.Then, f)
+		walk(e.Else, f)
+	case *BlockE:
+		for _, s := range e.Stmts {
+			switch s := s.(type) {
+			case *LetS:
+				walk(s.Val, f)
+			case *AssertS:
+				walk(s.Cond, f)
+			case *AssignIdxS:
+				walk(s.Arr, f)
+				walk(s.Idx, f)
+				walk(s.Val, f)
+			case *ExprS:
+				walk(s.X, f)
+			case *LetTupS:
+				walk(s.Val, f)
+			case *LetRecS:
+				walk(s.Val, f)
+			case *VarS:
+				walk(s.Val, f)
+			case *AssignS:
+				walk(s.Val, f)
+			case *SpawnS:
+				walk(s.Call, f)
+			case *WhileS:
+				walk(s.Cond, f)
+				for _, inv := range s.Invs {
+					walk(inv, f)
+				}
+				walk(s.Decreases, f)
+				walk(s.Body, f)
+			}
+		}
+		walk(e.Result, f)
+	}
+}
+
+// value renames a name used as a value (a payload-free variant, or an
+// enum named as a static argument), unless a local shadows it.
+func (r *renamer) value(n string, pos diag.Pos) string {
+	if r.locals[n] {
+		return n
+	}
+	return r.f(n, pos)
+}
+
+// typeName renames a type, unless it is a type parameter.
+func (r *renamer) typeName(n string, pos diag.Pos) string {
+	if r.tparams[n] {
+		return n
+	}
+	return r.f(n, pos)
+}
+
+// statics renames the enum sorts of index parameters.
+func (r *renamer) statics(sps []StaticParam) {
+	for i := range sps {
+		switch sps[i].Sort {
+		case "int", "bool", "type":
+		default:
+			sps[i].Sort = r.f(sps[i].Sort, sps[i].Pos)
+		}
+	}
+}
+
+func (r *renamer) exprs(es []Expr) {
+	for _, e := range es {
+		r.expr(e)
+	}
+}
+
+func (r *renamer) sargs(sa []StaticArg) {
+	for i := range sa {
+		sa[i].Ty = r.ty(sa[i].Ty)
+	}
+}
+
+func (r *renamer) expr(e Expr) {
+	walk(e, func(x Expr) {
+		switch x := x.(type) {
+		case *VarE:
+			x.Name = r.value(x.Name, x.Pos)
+		case *CallE:
+			x.Name = r.f(x.Name, x.Pos) // functions are not values: a local cannot shadow one
+			r.sargs(x.StaticArgs)
+		case *RecE:
+			x.Type = r.typeName(x.Type, x.Pos)
+			r.sargs(x.StaticArgs)
+		case *MatchE:
+			for _, a := range x.Arms {
+				if a.Variant != "_" {
+					a.Variant = r.f(a.Variant, a.Pos)
+				}
+			}
+		case *BlockE:
+			for _, s := range x.Stmts {
+				switch s := s.(type) {
+				case *LetS:
+					s.Ty = r.ty(s.Ty)
+				case *VarS:
+					s.Ty = r.ty(s.Ty)
+				case *LetRecS:
+					s.Type = r.typeName(s.Type, s.Pos)
+				}
+			}
+		}
+	})
+}
+
+// ty renames the named types in t, in place, and returns it.
+func (r *renamer) ty(t TypeExpr) TypeExpr {
+	switch t := t.(type) {
+	case *TInt:
+		r.expr(t.Idx)
+	case *TBool:
+		r.expr(t.Idx)
+	case *TArr:
+		r.ty(t.Elem)
+		r.expr(t.Len)
+	case *TRef:
+		r.ty(t.Inner)
+	case *TTuple:
+		for _, e := range t.Elems {
+			r.ty(e)
+		}
+	case *TNamed:
+		t.Name = r.typeName(t.Name, t.Pos)
+		for _, a := range t.TypeArgs {
+			r.ty(a)
+		}
+		r.exprs(t.Args)
+	}
+	return t
+}

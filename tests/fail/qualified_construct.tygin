@@ -1,0 +1,8 @@
+// expect: only functions inside 'impl q.box'
+// A qualified record keeps its encapsulation: build it with q.mk.
+import "lib/qual_lib" as q
+
+fn main() {
+  let b = q.box { val: 1 };
+  println(b.val);
+}

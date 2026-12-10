@@ -35,6 +35,8 @@ type checker struct {
 	counter   atomic.Int64
 	// mu guards sigs, insts and pending once bodies are checked in parallel.
 	mu sync.RWMutex
+	// info, when set, records the types of locals for tools (info.go).
+	info *Info
 }
 
 // Jobs is how many declarations are checked at once (0: one per CPU).
@@ -93,7 +95,11 @@ var builtins = map[string]bool{
 // Check type-checks a program. It returns all diagnostics found; at
 // most one per declaration (the first problem in each).
 func Check(prog *syntax.Program, solver *static.Solver) []*diag.Error {
-	c := &checker{solver: solver, sigs: map[string]*Sig{}, recs: newTable[*RecDef](),
+	return checkProgram(prog, solver, nil)
+}
+
+func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*diag.Error {
+	c := &checker{solver: solver, info: info, sigs: map[string]*Sig{}, recs: newTable[*RecDef](),
 		enums: newTable[*EnumDef](), genEnums: map[string]*syntax.EnumDecl{}, genRecs: map[string]*syntax.TypeDecl{},
 		genVariants: map[string]*syntax.EnumDecl{}, variants: map[string]*VariantDef{}, declared: map[string]string{},
 		generics: map[string]*generic{}, insts: map[string]*Sig{}, specs: map[string]*SpecDef{}}
@@ -182,11 +188,11 @@ func Check(prog *syntax.Program, solver *static.Solver) []*diag.Error {
 			}
 			if prev, dup := c.sigs[d.Name]; dup {
 				throw(diag.Errorf(d.Pos, "'%s' is defined twice", d.Name).
-					Note("first definition at line %d", prev.Decl.Pos.Line))
+					Note("first definition at %s", lineRef(d.Pos, prev.Decl.Pos)))
 			}
 			if prev, dup := c.generics[d.Name]; dup {
 				throw(diag.Errorf(d.Pos, "'%s' is defined twice", d.Name).
-					Note("first definition at line %d", prev.decl.Pos.Line))
+					Note("first definition at %s", lineRef(d.Pos, prev.decl.Pos)))
 			}
 			if len(d.TypeParams) > 0 {
 				c.registerGeneric(d, i)
@@ -489,6 +495,7 @@ func (c *checker) checkDecl(sig *Sig) {
 	var params []*binding
 	for i, p := range sig.Params {
 		params = append(params, fs.bind(p.Name, p.Ty, p.Borrow, d.Params[i].Pos))
+		fs.recordParam(params[i])
 	}
 	if d.Kind == syntax.KLemma && sig.Dec == nil && callsSelf(d.Body, d.Name) {
 		errf(d.Pos, "recursive lemma '%s' needs a 'decreases' clause to show it terminates", d.Name)

@@ -1,0 +1,7 @@
+// expect: expected a name, found the qualified name 'q.extra'
+// Declarations cannot be added to another file's namespace.
+import "lib/qual_lib" as q
+
+fn q.extra() -> int = 1
+
+fn main() { println(q.extra()); }

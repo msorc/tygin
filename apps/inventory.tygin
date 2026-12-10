@@ -1,0 +1,37 @@
+// Qualified imports: 'import "path" as name' keeps another file's
+// declarations behind a prefix. This program defines its own max and
+// level next to ints.max and stock.level, without a clash.
+import "lib/stock" as stock
+import "lib/ints" as ints
+
+enum level { Low, High }
+
+fn max(a: int, b: int) -> int = if a > b { a } else { b }
+
+fn describe(l: stock.level) -> str =
+  match l {
+    stock.Empty => "empty",
+    stock.Low => "low",
+    stock.Plenty => "plenty",
+  }
+
+fn mine(x: int) -> level = if x < 100 { Low } else { High }
+
+fn main() {
+  let a = stock.new_item(7, 4);
+  print("item 7: ");
+  println(describe(stock.level_of(a)));
+  let b = stock.restock(a, 20);  // item(24)
+  print("after restock: ");
+  println(describe(stock.level_of(b)));
+  let n = stock.available(b, 30);
+  print("an order for 30 gets ");
+  println(n);
+  let c = stock.take(b, n);
+  print("left: ");
+  println(stock.retire(c));
+  print("max: ");
+  println(max(ints.max(3, 9), ints.clamp(50, 0, 10)));
+  println(mine(150) == High);
+  println(stock.Low);
+}

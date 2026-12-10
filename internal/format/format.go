@@ -60,6 +60,9 @@ func Program(prog *syntax.Program) string {
 	for _, im := range prog.Imports {
 		p.item(im.Pos)
 		p.write("import " + quote(im.Path))
+		if im.Alias != "" {
+			p.write(" as " + im.Alias)
+		}
 		p.lastLine = im.Pos.Line
 	}
 	for _, it := range prog.Items {

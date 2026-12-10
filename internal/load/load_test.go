@@ -1,12 +1,14 @@
 package load_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/misha/tygin/internal/load"
+	"github.com/misha/tygin/internal/syntax"
 )
 
 // memFS serves files from a map, keyed by slash paths.
@@ -95,6 +97,67 @@ func TestLoadErrors(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestQualified(t *testing.T) {
+	opt := memFS(map[string]string{
+		// b imports a under another name; c and a are both imported as u.
+		"app.tygin": "import \"a\" as u\nimport \"b\"\nimport \"c\" as u2x\n" +
+			"fn f() -> int = 1\nfn main() { println(u.f() + f() + g() + u2x.f()); }\n",
+		"a.tygin": "enum E { A, B }\nfn f() -> int = match A { A => 1, B => 2 }\nfn h(e: E) -> E = e\n",
+		"b.tygin": "import \"a\" as w\nimport \"c\" as u\nfn g() -> int = w.f() + u.f()\n",
+		"c.tygin": "fn f() -> int = 3\n",
+	})
+	res, err := load.Load("app.tygin", opt)
+	if err != nil {
+		t.Fatal(res.Render(err, false))
+	}
+	var names []string
+	for _, d := range res.Prog.Decls {
+		names = append(names, d.Name)
+	}
+	if got, want := strings.Join(names, " "), "u.f u.h u2.f g f main"; got != want {
+		t.Errorf("decls: got %q, want %q", got, want)
+	}
+	if got := res.Prog.Enums[0].Variants[1].Name; got != "u.B" {
+		t.Errorf("variant: %q", got)
+	}
+	if p := res.Prog.Decls[1].Params[0].Ty.(*syntax.TNamed).Name; p != "u.E" {
+		t.Errorf("parameter type: %q", p)
+	}
+	// main calls u.f, f, g and u2x.f, which is c's f: u2.f.
+	if got := fmt.Sprint(callNames(res.Prog.Decls[5].Body)); got != "[println u.f f g u2.f]" {
+		t.Errorf("calls in main: %s", got)
+	}
+	if got := fmt.Sprint(callNames(res.Prog.Decls[3].Body)); got != "[u.f u2.f]" {
+		t.Errorf("calls in g: %s", got)
+	}
+}
+
+func callNames(e syntax.Expr) []string {
+	var out []string
+	var walk func(e syntax.Expr)
+	walk = func(e syntax.Expr) {
+		switch e := e.(type) {
+		case *syntax.CallE:
+			out = append(out, e.Name)
+			for _, a := range e.Args {
+				walk(a)
+			}
+		case *syntax.BinE:
+			walk(e.L)
+			walk(e.R)
+		case *syntax.BlockE:
+			for _, s := range e.Stmts {
+				if x, ok := s.(*syntax.ExprS); ok {
+					walk(x.X)
+				}
+			}
+			walk(e.Result)
+		}
+	}
+	walk(e)
+	return out
 }
 
 // Library files in apps/ are checked through the apps that import them.

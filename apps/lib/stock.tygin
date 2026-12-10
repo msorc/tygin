@@ -1,0 +1,44 @@
+// Stock of one warehouse item. Programs import this file with
+// 'import "lib/stock" as stock' and write stock.item, stock.take and
+// stock.Low. It imports ints the same way, so its own code says
+// ints.min, and none of these names clash with the importer's.
+import "ints" as ints
+
+enum level { Empty, Low, Plenty }
+
+// item(q) holds q units; the count can never go negative.
+type item(q) requires q >= 0 {
+  id: int,
+  qty: int(q),
+}
+
+impl item {
+  fn new_item(id: int, qty: nat) -> item(qty) = item { id: id, qty: qty }
+
+  fn restock(it: item(q), n: nat) -> item(q + n) {
+    let item { id, qty } = it;
+    item { id: id, qty: qty + n }
+  }
+
+  // Taking more than there is does not type-check.
+  fn take(it: item(q), n: nat) -> item(q - n) requires n <= q {
+    let item { id, qty } = it;
+    item { id: id, qty: qty - n }
+  }
+
+  // Retire an item; the result is what was left.
+  fn retire(it: item(q)) -> int(q) {
+    let item { qty } = it;
+    qty
+  }
+}
+
+fn level_of(it: &item(q)) -> level =
+  if it.qty == 0 { Empty } else if it.qty < 10 { Low } else { Plenty }
+
+// How many units an order for want units can get.
+fn available(it: &item(q), want: nat) -> (r: nat)
+  ensures r <= q && r <= want
+{
+  ints.min(it.qty, want)
+}

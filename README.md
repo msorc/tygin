@@ -42,6 +42,7 @@ go build -o tygin ./cmd/tygin
 ./tygin check examples/bsearch.tygin     # verify only
 ./tygin emit-c examples/hello.tygin      # inspect the generated C
 ./tygin run apps/scores.tygin           # a program that imports two library files
+./tygin run apps/inventory.tygin        # qualified imports: import "lib/stock" as stock
 ./tygin fmt -check apps/scores.tygin    # canonical formatting (tygin fmt FILE rewrites)
 ./tygin lsp                             # language server for your editor
 tests/run.sh                            # examples + rejection tests
@@ -81,10 +82,11 @@ go test ./...
 | Arrays of enums and strings | `arr_new(n, Red)` has type `arr(Color, n)`; `arr(str, n)` |
 | Recursive enums | `enum list(n: nat) { Nil where n == 0, Cons(head: int, tail: list(m)) where n == m + 1 }`; linear heap values, so `fn append(a: list(n), b: list(k)) -> list(n + k)` is checked for length and for freeing every node |
 | Exhaustive `match` | `match r { Done(v) => v, Fail(_) => 0 }`; a missing arm must be *proved* impossible, so with `r: reply(true)`, `match r { Done(v) => v }` is complete |
-| Files | `import "lib/ints"` at the top of a file brings in every declaration of `lib/ints.tygin` (relative to the importing file); transitive, loaded once, cycles and clashing names are errors |
+| Files | `import "lib/ints"` at the top of a file brings in every declaration of `lib/ints.tygin` (relative to the importing file); transitive, loaded once, cycles and clashing names are errors. `import "lib/stock" as stock` keeps them qualified: `stock.take(it, 3)`, `stock.item(q)`, `stock.Low` |
 
 Tools: `tygin fmt` formats code and `tygin lsp` is a language server with
-diagnostics, formatting, hover and go-to-definition. See
+diagnostics, formatting, hover (showing inferred index types such as
+`k: int(n + 1)`), go-to-definition and completion. See
 [docs/tooling.md](docs/tooling.md).
 
 Built-ins: `arr_new(n, v)`, `free(a)`, `len(a)`, `print(x)`, `println(x)`,

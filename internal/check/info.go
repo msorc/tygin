@@ -1,0 +1,194 @@
+package check
+
+import (
+	"sort"
+	"strings"
+	"sync"
+
+	"github.com/misha/tygin/internal/diag"
+	"github.com/misha/tygin/internal/static"
+	"github.com/misha/tygin/internal/syntax"
+)
+
+// Info is what the checker learned about source positions, for tools
+// such as the language server: the inferred index type of every local
+// where it is bound (parameters, let, var, tuple parts, record and
+// match patterns) and where it is used, with the path facts known
+// there. Only CheckWithInfo fills it; Check pays nothing.
+//
+// Bodies are checked in parallel, so entries are added under mu.
+type Info struct {
+	mu sync.Mutex
+	at map[diag.Pos][]*Entry
+}
+
+// Entry describes a local at one position.
+type Entry struct {
+	Pos     diag.Pos
+	Name    string
+	Type    string   // e.g. "int(n + 1)" or "arr(int, n)"
+	Facts   []string // facts about the type's indices at this point
+	Decl    string   // the declaration (an instance name like "f[int]" for generics)
+	Binding bool     // bound here, rather than used
+}
+
+// String renders the entry as Tygin-like text: "x: int(n + 1)".
+func (e *Entry) String() string {
+	return e.Name + ": " + e.Type
+}
+
+// CheckWithInfo is Check that also returns the position table. A
+// declaration with an error has entries up to the error.
+func CheckWithInfo(prog *syntax.Program, solver *static.Solver) ([]*diag.Error, *Info) {
+	info := &Info{at: map[diag.Pos][]*Entry{}}
+	return checkProgram(prog, solver, info), info
+}
+
+// At returns the entries at a position: usually one, several for the
+// instances of a generic function.
+func (in *Info) At(p diag.Pos) []*Entry {
+	if in == nil {
+		return nil
+	}
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	return append([]*Entry(nil), in.at[p]...)
+}
+
+// Bindings lists the locals bound in a file ("" is the root file), in
+// source order.
+func (in *Info) Bindings(file string) []*Entry {
+	if in == nil {
+		return nil
+	}
+	in.mu.Lock()
+	var out []*Entry
+	for p, es := range in.at {
+		if p.File == file && len(es) > 0 && es[0].Binding {
+			out = append(out, es[0])
+		}
+	}
+	in.mu.Unlock()
+	sort.Slice(out, func(i, j int) bool { return out[i].Pos.Before(out[j].Pos) })
+	return out
+}
+
+func (in *Info) add(e *Entry) {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	for _, old := range in.at[e.Pos] {
+		if old.Decl == e.Decl || (old.Type == e.Type && strings.Join(old.Facts, "") == strings.Join(e.Facts, "")) {
+			return // first wins: a body may be visited more than once
+		}
+	}
+	if len(in.at[e.Pos]) < 4 {
+		in.at[e.Pos] = append(in.at[e.Pos], e)
+	}
+}
+
+// recordBind notes a local bound at pos. shown is the type as inferred
+// (int(n + 1)); bound is the type the binding got (int(x) with x == n + 1).
+func (fs *fstate) recordBind(name string, shown, bound Ty, pos diag.Pos) {
+	if fs.c.info == nil || name == "_" {
+		return
+	}
+	skip := ""
+	if a, ok := shown.(TyInt); ok {
+		_, wasVar := a.Idx.(*static.Var)
+		if b, ok := bound.(TyInt); ok && !wasVar {
+			skip = static.Eq(b.Idx, a.Idx).String() // the definition itself
+		}
+	}
+	fs.c.info.add(&Entry{Pos: pos, Name: name, Type: tyString(shown), Facts: fs.factsAbout(skip, shown, bound),
+		Decl: fs.sig.Decl.Name, Binding: true})
+}
+
+// recordParam notes a parameter.
+func (fs *fstate) recordParam(b *binding) {
+	if fs.c.info == nil {
+		return
+	}
+	fs.c.info.add(&Entry{Pos: b.pos, Name: b.name, Type: bindingType(b), Facts: fs.factsAbout("", b.ty),
+		Decl: fs.sig.Decl.Name, Binding: true})
+}
+
+// recordUse notes a use of a local.
+func (fs *fstate) recordUse(e *syntax.VarE, b *binding) {
+	if fs.c.info == nil {
+		return
+	}
+	fs.c.info.add(&Entry{Pos: e.Pos, Name: e.Name, Type: bindingType(b), Facts: fs.factsAbout("", b.ty),
+		Decl: fs.sig.Decl.Name})
+}
+
+func bindingType(b *binding) string {
+	if b.borrowed {
+		return "&" + tyString(b.ty)
+	}
+	return tyString(b.ty)
+}
+
+const maxFacts = 6
+
+// factsAbout lists the current path facts that mention an index of one
+// of the types, short ones only.
+func (fs *fstate) factsAbout(skip string, tys ...Ty) []string {
+	vs := map[string]*static.Var{}
+	for _, t := range tys {
+		for _, term := range indexTerms(t) {
+			static.FreeVars(term, vs)
+		}
+	}
+	if len(vs) == 0 {
+		return nil
+	}
+	var out []string
+	seen := map[string]bool{skip: true}
+	for _, h := range fs.hyps {
+		hv := map[string]*static.Var{}
+		static.FreeVars(h, hv)
+		hit := false
+		for id := range hv {
+			if vs[id] != nil {
+				hit = true
+				break
+			}
+		}
+		if !hit {
+			continue
+		}
+		s := h.String()
+		if seen[s] || len(s) > 80 || strings.Contains(s, "?") {
+			continue
+		}
+		seen[s] = true
+		out = append(out, s)
+		if len(out) == maxFacts {
+			break
+		}
+	}
+	return out
+}
+
+// indexTerms lists the static indices that appear in a type.
+func indexTerms(t Ty) []static.Term {
+	switch t := t.(type) {
+	case TyInt:
+		return []static.Term{t.Idx}
+	case TyBool:
+		return []static.Term{t.Idx}
+	case TyArr:
+		return []static.Term{t.Len}
+	case TyRec:
+		return t.Idx
+	case TyEnum:
+		return t.Idx
+	case TyTup:
+		var out []static.Term
+		for _, e := range t.Elems {
+			out = append(out, indexTerms(e)...)
+		}
+		return out
+	}
+	return nil
+}

@@ -303,7 +303,7 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 	}
 	for i, h := range callee.Hyps {
 		_ = i
-		note := fmt.Sprintf("'%s' (line %d) requires %s", e.Name, cd.Pos.Line, h)
+		note := fmt.Sprintf("'%s' (%s) requires %s", e.Name, lineRef(e.Pos, cd.Pos), h)
 		fs.prove(static.Subst(h, m), e.Pos, fmt.Sprintf("precondition of '%s' may not hold", e.Name), note)
 	}
 	// Termination of direct recursion.

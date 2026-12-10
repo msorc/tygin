@@ -197,6 +197,12 @@ func TestServer(t *testing.T) {
 	if v, _ := get(hover, "contents", "value").(string); !strings.Contains(v, "a: &arr(int, n)") {
 		t.Errorf("hover on a parameter: %v", hover)
 	}
+	// Hover on a local shows the type the checker inferred, even though
+	// another declaration of the file has an error.
+	hover = c.call("textDocument/hover", map[string]any{"textDocument": map[string]any{"uri": uri}, "position": pos(1, 16)})
+	if v, _ := get(hover, "contents", "value").(string); !strings.Contains(v, "a: arr(int, 3)") {
+		t.Errorf("hover on a local: %v", hover)
+	}
 	def := c.call("textDocument/definition", map[string]any{"textDocument": map[string]any{"uri": uri}, "position": pos(1, 44)})
 	if get(def, "uri") != uri || get(def, "range", "start", "line") != float64(0) || get(def, "range", "start", "character") != float64(3) {
 		t.Errorf("definition: %v", def)

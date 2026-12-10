@@ -216,9 +216,9 @@ func (g *gen) header(d *syntax.FnDecl) string {
 
 func cname(d *syntax.FnDecl) string {
 	if d.CName != "" {
-		return d.CName
+		return cid(d.CName)
 	}
-	return "tl_" + d.Name
+	return "tl_" + cid(d.Name) // cid: a qualified name m.f is not a C identifier
 }
 
 // cid makes a type name usable in C identifiers: an instance name like
@@ -282,7 +282,7 @@ func Generate(prog *syntax.Program) string {
 	for _, ed := range order {
 		var arms, names []string
 		for _, v := range ed.Variants {
-			names = append(names, cstring(v.Name))
+			names = append(names, cstring(v.Name[strings.LastIndex(v.Name, ".")+1:])) // print shows m.V as V
 			if len(v.Fields) == 0 {
 				continue
 			}
@@ -290,7 +290,7 @@ func Generate(prog *syntax.Program) string {
 			for _, f := range v.Fields {
 				fields = append(fields, fmt.Sprintf("%s f_%s;", g.ptype(f.Ty), f.Name))
 			}
-			arms = append(arms, fmt.Sprintf("struct { %s } v_%s;", strings.Join(fields, " "), v.Name))
+			arms = append(arms, fmt.Sprintf("struct { %s } v_%s;", strings.Join(fields, " "), cid(v.Name)))
 		}
 		union := ""
 		if len(arms) > 0 {
@@ -388,9 +388,9 @@ func (g *gen) drops(order []*syntax.EnumDecl) {
 					continue
 				}
 				if j == last {
-					fmt.Fprintf(&b, " next = p->u.v_%s.f_%s;", v.Name, f.Name)
+					fmt.Fprintf(&b, " next = p->u.v_%s.f_%s;", cid(v.Name), f.Name)
 				} else {
-					fmt.Fprintf(&b, " tl_drop_%s(p->u.v_%s.f_%s);", cid(n.Name), v.Name, f.Name)
+					fmt.Fprintf(&b, " tl_drop_%s(p->u.v_%s.f_%s);", cid(n.Name), cid(v.Name), f.Name)
 				}
 			}
 			b.WriteString(" break;\n")
@@ -586,9 +586,9 @@ func (g *gen) stmt(b *strings.Builder, s syntax.Stmt) {
 		if len(fields) == 0 {
 			fields = []string{"tl_unit _none;"}
 		}
-		fn := "tl_" + s.Call.Name
+		fn := "tl_" + cid(s.Call.Name)
 		if s.Call.CName != "" {
-			fn = s.Call.CName
+			fn = cid(s.Call.CName)
 		}
 		fmt.Fprintf(&g.spawns, "struct tlrt_spawn_%d { %s };\nstatic void tlrt_spawned_%d(void *p) { struct tlrt_spawn_%d v = *(struct tlrt_spawn_%d *)p; free(p); (void)v; (void)%s(%s); }\n",
 			n, strings.Join(fields, " "), n, n, n, fn, strings.Join(unpack, ", "))
@@ -633,7 +633,7 @@ func (g *gen) match(e *syntax.MatchE) string {
 			if name == "_" {
 				continue
 			}
-			field := fmt.Sprintf("%s%su.v_%s.f_%s", scrut, dot, arm.Variant, arm.Fields[i])
+			field := fmt.Sprintf("%s%su.v_%s.f_%s", scrut, dot, cid(arm.Variant), arm.Fields[i])
 			fmt.Fprintf(&b, "__typeof__(%s) %s = %s; ", field, g.local(name), field)
 		}
 		if e.Owned && len(arm.Fields) > 0 {
@@ -682,12 +682,12 @@ func (g *gen) call(e *syntax.CallE) string {
 			n := fmt.Sprintf("n_%d", g.counter)
 			fmt.Fprintf(&b, "tl_enum_%s %s = malloc(sizeof *%s); if (!%s) tl_oom(); %s->tag = %d; ", id, n, n, n, n, e.Ctor.Tag)
 			for _, p := range parts {
-				fmt.Fprintf(&b, "%s->u.v_%s%s; ", n, e.Name, p)
+				fmt.Fprintf(&b, "%s->u.v_%s%s; ", n, cid(e.Name), p)
 			}
 			fmt.Fprintf(&b, "%s; })", n)
 			return b.String()
 		}
-		fmt.Fprintf(&b, "(tl_enum_%s){ .tag = %d, .u.v_%s = { %s } }; })", id, e.Ctor.Tag, e.Name, strings.Join(parts, ", "))
+		fmt.Fprintf(&b, "(tl_enum_%s){ .tag = %d, .u.v_%s = { %s } }; })", id, e.Ctor.Tag, cid(e.Name), strings.Join(parts, ", "))
 		return b.String()
 	}
 	args := make([]string, len(e.Args))
@@ -758,7 +758,7 @@ func (g *gen) call(e *syntax.CallE) string {
 		return fmt.Sprintf("(%s(%s)%s)", p, args[0], nl)
 	}
 	if e.CName != "" {
-		return fmt.Sprintf("%s(%s)", e.CName, strings.Join(args, ", "))
+		return fmt.Sprintf("%s(%s)", cid(e.CName), strings.Join(args, ", "))
 	}
-	return fmt.Sprintf("tl_%s(%s)", e.Name, strings.Join(args, ", "))
+	return fmt.Sprintf("tl_%s(%s)", cid(e.Name), strings.Join(args, ", "))
 }

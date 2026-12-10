@@ -316,6 +316,7 @@ func (fs *fstate) use(e *syntax.VarE) *binding {
 		throw(diag.Errorf(e.Pos, "'%s' was already used up at line %d:%d", e.Name, at.Line, at.Col).
 			Note("arrays, records and recursive enums are linear: once freed, matched, returned or passed by value, they are gone"))
 	}
+	fs.recordUse(e, b)
 	return b
 }
 
@@ -724,7 +725,9 @@ func (fs *fstate) letBind(name string, t Ty, pos diag.Pos, mark int) {
 				Note("the previous '%s' (%s) would leak; use it up first or pick another name", name, shape(prev.ty)))
 		}
 	}
-	fs.bind(name, fs.named(name, t, mark), false, pos)
+	nt := fs.named(name, t, mark)
+	fs.recordBind(name, t, nt, pos)
+	fs.bind(name, nt, false, pos)
 }
 
 // named gives the index of a value bound to name a variable of that

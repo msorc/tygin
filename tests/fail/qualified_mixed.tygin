@@ -1,0 +1,6 @@
+// expect: tests/fail/lib/qual_lib.tygin is imported both with and without 'as'
+// qual_mid imports qual_lib without 'as'; this file imports it with 'as'.
+import "lib/qual_mid"
+import "lib/qual_lib" as q
+
+fn main() { println(mid() + q.need_pos(2)); }

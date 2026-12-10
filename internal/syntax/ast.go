@@ -424,9 +424,11 @@ type Program struct {
 }
 
 // Import is 'import "path"': all top-level declarations of another file.
+// With 'as alias' they are qualified: the importer writes alias.name.
 type Import struct {
-	Path string
-	Pos  diag.Pos
+	Path  string
+	Alias string // "" for a plain import
+	Pos   diag.Pos
 }
 
 // Item is one top-level declaration; exactly one of Enum, Type, Fn and

@@ -3,6 +3,7 @@ package syntax
 import (
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/misha/tygin/internal/diag"
 )
@@ -86,11 +87,48 @@ func (p *parser) expect(text string) Token {
 	return p.next()
 }
 func (p *parser) ident(what string) Token {
+	t := p.qident(what)
+	if strings.Contains(t.Text, ".") {
+		p.fail(t, "expected %s, found the qualified name '%s'", what, t.Text)
+	}
+	return t
+}
+
+// qident is ident that also accepts a qualified name 'alias.name'.
+func (p *parser) qident(what string) Token {
 	t := p.peek()
 	if t.Kind != Ident {
 		p.fail(t, "expected %s, found %s", what, t)
 	}
 	return p.next()
+}
+
+// qualify joins 'alias . name' into one identifier token 'alias.name'
+// for every alias of a qualified import, so a qualified name works
+// wherever a plain one does (calls, types, variants, patterns). A name
+// after a '.' is a field and is left alone.
+func (p *parser) qualify(ims []Import) {
+	aliases := map[string]bool{}
+	for _, im := range ims {
+		if im.Alias != "" {
+			aliases[im.Alias] = true
+		}
+	}
+	if len(aliases) == 0 {
+		return
+	}
+	toks := append([]Token(nil), p.toks[:p.i]...)
+	for i := p.i; i < len(p.toks); i++ {
+		t := p.toks[i]
+		afterDot := len(toks) > 0 && toks[len(toks)-1].Kind == Punct && toks[len(toks)-1].Text == "."
+		if t.Kind == Ident && aliases[t.Text] && !afterDot && i+2 < len(p.toks) &&
+			p.toks[i+1].Kind == Punct && p.toks[i+1].Text == "." && p.toks[i+2].Kind == Ident {
+			t.Text += "." + p.toks[i+2].Text
+			i += 2
+		}
+		toks = append(toks, t)
+	}
+	p.toks = toks
 }
 
 func (p *parser) program() (prog *Program, err *diag.Error) {
@@ -111,9 +149,15 @@ func (p *parser) program() (prog *Program, err *diag.Error) {
 			p.fail(path, "expected a file path in quotes after 'import', found %s", path)
 		}
 		p.next()
+		im := Import{Path: path.Text, Pos: t.Pos}
+		if a := p.peek(); a.Kind == Ident && a.Text == "as" {
+			p.next()
+			im.Alias = p.ident("a name for the import after 'as'").Text
+		}
 		p.accept(";")
-		prog.Imports = append(prog.Imports, Import{Path: path.Text, Pos: t.Pos})
+		prog.Imports = append(prog.Imports, im)
 	}
+	p.qualify(prog.Imports)
 	for p.peek().Kind != EOF {
 		start := p.peek().Pos
 		var it Item
@@ -130,7 +174,7 @@ func (p *parser) program() (prog *Program, err *diag.Error) {
 			it.Enum = ed
 		case p.is("impl"):
 			p.next()
-			owner := p.ident("a type name")
+			owner := p.qident("a type name")
 			ib := &ImplBlock{Pos: start, Type: owner.Text}
 			p.expect("{")
 			for !p.is("}") {
@@ -863,7 +907,7 @@ func (p *parser) matchExpr() Expr {
 	p.noStruct = false
 	defer func() { p.noStruct = saved }()
 	for !p.is("}") {
-		vt := p.ident("a variant name or '_'")
+		vt := p.qident("a variant name or '_'")
 		arm := &MatchArm{Pos: vt.Pos, Variant: vt.Text}
 		if p.accept("(") {
 			for !p.is(")") {

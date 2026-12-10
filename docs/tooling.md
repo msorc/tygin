@@ -5,7 +5,8 @@
 A program can be split into several files. A file may start with
 `import` lines; each one brings in **every top-level declaration** of
 another file (functions, lemmas, axioms, `spec fn`s, records, enums and
-their variants, `impl` blocks):
+their variants, `impl` blocks), either sharing the importer's names or,
+with `as`, behind a prefix ([qualified imports](#qualified-imports)):
 
 ```tygin
 import "lib/ints"          // lib/ints.tygin, next to this file
@@ -23,8 +24,9 @@ The rules:
 - Each file is loaded once, however many files import it.
 - Import cycles are errors (`import cycle: a.tygin imports b.tygin
   imports a.tygin`), reported at the import that closes the cycle.
-- There are no namespaces: all files share one set of top-level names.
-  A name declared in two files is an error that shows both places:
+- Files imported this way share one set of top-level names. A name
+  declared in two of them is an error that shows both places (import one
+  of the files with `as`, below, to keep them apart):
 
 ```
 error: 'twice' is defined twice
@@ -33,13 +35,68 @@ error: 'twice' is defined twice
 6 | fn twice(x: int) -> int = x + x
   | ^
   = first definition at tests/fail/lib/dup_lib.tygin:4:1
-  = top-level names are shared by all imported files; rename one of them
+  = files imported without 'as' share their top-level names; rename one, or import with 'as'
 ```
+
+### Qualified imports
+
+`import "path" as name` keeps the file's declarations behind a prefix:
+the importer writes `name.f(...)`, `name.T`, `name.T(i)`, `name.V` (a
+variant, also in `match` arms) and `name.T { ... }`, and nothing of the
+file is visible without the prefix. The importer's own names never clash
+with the file's, so a program can define its own `max` next to
+`ints.max` ([apps/inventory.tygin](../apps/inventory.tygin), with
+[apps/lib/stock.tygin](../apps/lib/stock.tygin)):
+
+```tygin
+import "lib/stock" as stock
+import "lib/ints" as ints
+
+fn max(a: int, b: int) -> int = if a > b { a } else { b }
+
+fn describe(l: stock.level) -> str =
+  match l {
+    stock.Empty => "empty",
+    stock.Low => "low",
+    stock.Plenty => "plenty",
+  }
+```
+
+Inside the imported file nothing changes: it uses its own names without
+a prefix. Diagnostics, hover and generated C name the declarations
+`stock.take`, `stock.item` and so on. The rules:
+
+- A qualified name is an import name, a `.` and a declaration of that
+  file. A name after another `.` is a field (`o.price`), so `v.f` reads
+  a field as before. A local variable that has the name of an import is
+  shadowed by the import in `name.x`.
+- `stock.nope(...)`, where the file declares no `nope`, is an error
+  naming the file, with the closest declared name as a suggestion.
+  Writing `take(...)` for a declaration of a file you imported as
+  `stock` is an error that says to write `stock.take`.
+- Declarations are always written unqualified: `fn stock.extra()` is an
+  error.
+- Qualified imports are not transitive: if `stock` imports `ints` (with
+  or without `as`), the importer of `stock` does not see `stock.ints`.
+  Import `ints` yourself to use it. (A file that `stock` imports
+  *without* `as` is still shared by the whole program, as above.)
+- A file is imported either with `as` everywhere or without it
+  everywhere; mixing the two is an error that shows both imports. Two
+  files may import the same file under different names; it is loaded
+  once, and its declarations are named after the first import name the
+  loader meets (with a number added if another file already uses that
+  name, e.g. `ints2.max`).
+- The same import name twice in one file is an error.
+- `impl stock.item { ... }` in another file is allowed, as for plain
+  imports: the rule is "functions in an `impl` block of the type".
 
 The loader puts imported files first (in dependency order) and the
 importing file last, so a lemma may call lemmas from the files it
 imports, and an enum may be used in the payloads of enums declared after
-it. Diagnostics name the file they point into.
+it. Diagnostics name the file they point into, and so do notes that cite
+a declaration in another file (`'stock.take' (lib/stock.tygin:24)
+requires n <= q`, `in 'first[int]', needed at line 8:11 of the main
+file`).
 
 A file without `fn main` is a library. `tygin check lib.tygin` checks it
 on its own (and says so); `build` and `run` need a `main`. Library
@@ -120,6 +177,8 @@ The repository's examples are not all in this style (several put
 `tygin lsp` speaks the Language Server Protocol over stdin and stdout.
 It supports:
 
+- **Incremental sync**: the client sends only the edited ranges
+  (positions in UTF-16 code units, as LSP requires).
 - **Diagnostics** for every open file, from the parser, the loader and the
   checker, published after each change. Edits are debounced (250 ms) and
   checks run one at a time, so a burst of typing costs one check. The
@@ -129,18 +188,45 @@ It supports:
   file the "no `fn main`" error is not shown. Unsaved changes of open
   files are used when other open files import them.
 - **Formatting** (`textDocument/formatting`), with the formatter above.
+- **Hover on a local** (a parameter, `let`, `var`, tuple part, record or
+  `match` binding, where it is bound or used) shows the type the checker
+  inferred, with its index, and the facts known about that index at that
+  point. In
+
+  ```tygin
+  fn f(a: &arr(int, n), k: nat) -> int requires k < n {
+    let j = k + 1;
+    a[k] + j
+  }
+  ```
+
+  hovering over `j` shows `j: int(k + 1)`, known here: `k >= 0`, `k < n`.
+
+  A `var` shows the type of its value at that point (inside a loop body:
+  any value the invariant allows, so the facts are the invariant and the
+  loop condition). In a generic function each instance is listed. The
+  types come from the last check of the file, so they appear a moment
+  after typing stops; a declaration with an error has types up to the
+  error.
 - **Hover** on a function, lemma, type, enum or variant name shows its
-  declaration (and the file it comes from); on a parameter or a static
-  parameter of the enclosing function it shows its declared type.
-- **Go to definition** for functions, types, enums, variants and
-  parameters, across imported files.
+  declaration (and the file it comes from), also for qualified names
+  like `stock.take`; on an import name it shows the import; on a static
+  parameter of the enclosing function it shows its declared sort.
+- **Go to definition** for functions, types, enums, variants, parameters
+  and locals (the binding the name refers to), across imported files.
+- **Completion** of locals bound earlier in the function (with their
+  inferred types), top-level functions, lemmas, `spec fn`s, types, enums
+  and variants of the program and the files it imports, import names,
+  built-ins and keywords. After `stock.` it offers the declarations of the
+  file imported as `stock`; after `v.`, with `v` a local record, its
+  fields.
 
 `tygin lsp --check-overflow` checks with [overflow
 checking](language/overflow.md) on.
 
-Not supported yet: incremental sync, completion, references, rename,
-and hover with the *inferred* index type of a local (the checker does not
-keep a position-indexed table of types yet).
+Not supported yet: references, rename, and completion that knows block
+scopes (a local bound in an earlier, closed block of the same function is
+still offered).
 
 ### Neovim
 
@@ -156,8 +242,9 @@ vim.lsp.config("tygin", {
 vim.lsp.enable("tygin")
 ```
 
-Then `vim.lsp.buf.format()` formats, `K` hovers and `gd` (or
-`vim.lsp.buf.definition()`) jumps to a definition.
+Then `vim.lsp.buf.format()` formats, `K` hovers, `gd` (or
+`vim.lsp.buf.definition()`) jumps to a definition and `<C-x><C-o>`
+completes.
 
 ### VS Code and similar editors
 

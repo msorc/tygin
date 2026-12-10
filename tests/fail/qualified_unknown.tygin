@@ -1,0 +1,6 @@
+// expect: did you mean 'need_pos'?
+// A qualified name must name a declaration of the imported file; the
+// note suggests the closest one (need_pos).
+import "lib/qual_lib" as q
+
+fn main() { println(q.need_post(1)); }

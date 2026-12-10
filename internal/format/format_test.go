@@ -76,7 +76,7 @@ func dumpProg(p *syntax.Program) string {
 	var b strings.Builder
 	dump(reflect.ValueOf(p), &b)
 	for _, im := range p.Imports {
-		b.WriteString(" import " + im.Path)
+		b.WriteString(" import " + im.Path + " as " + im.Alias)
 	}
 	return b.String()
 }

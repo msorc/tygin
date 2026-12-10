@@ -1,0 +1,5 @@
+// expect: the import name 'q' is used twice
+import "lib/qual_lib" as q
+import "lib/qual_mid" as q
+
+fn main() { println(q.mid()); }

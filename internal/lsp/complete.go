@@ -1,0 +1,270 @@
+package lsp
+
+import (
+	"encoding/json"
+	"sort"
+	"strings"
+
+	"github.com/misha/tygin/internal/diag"
+	"github.com/misha/tygin/internal/format"
+	"github.com/misha/tygin/internal/load"
+	"github.com/misha/tygin/internal/syntax"
+)
+
+// ---- incremental sync ----
+
+// change is one entry of didChange's contentChanges: a range edit, or
+// the whole text when Range is nil.
+type change struct {
+	Range *lspRange `json:"range"`
+	Text  string    `json:"text"`
+}
+
+// edit applies changes, in order, to an open document.
+func (s *Server) edit(uri string, changes []change, version int) {
+	s.mu.Lock()
+	d := s.docs[uri]
+	if d == nil {
+		d = &document{uri: uri, path: uriToPath(uri)}
+		s.docs[uri] = d
+	}
+	for _, c := range changes {
+		d.text = applyChange(d.text, c)
+	}
+	d.version = version
+	s.mu.Unlock()
+	s.schedule(uri)
+}
+
+func applyChange(text string, c change) string {
+	if c.Range == nil {
+		return c.Text
+	}
+	start, end := offset(text, c.Range.Start), offset(text, c.Range.End)
+	if end < start {
+		start, end = end, start
+	}
+	return text[:start] + c.Text + text[end:]
+}
+
+// offset converts an LSP position (0-based line, UTF-16 column) to a
+// byte offset in text, clamped to the text and to the line.
+func offset(text string, p lspPos) int {
+	off := 0
+	for line := 0; line < p.Line; line++ {
+		i := strings.IndexByte(text[off:], '\n')
+		if i < 0 {
+			return len(text)
+		}
+		off += i + 1
+	}
+	l := text[off:]
+	if i := strings.IndexByte(l, '\n'); i >= 0 {
+		l = l[:i]
+	}
+	return off + byteCol(l, p.Character)
+}
+
+// ---- completion ----
+
+// LSP CompletionItemKind values.
+const (
+	kindFunction   = 3
+	kindVariable   = 6
+	kindField      = 5
+	kindModule     = 9
+	kindEnum       = 13
+	kindKeyword    = 14
+	kindEnumMember = 20
+	kindStruct     = 22
+)
+
+var completionKeywords = []string{
+	"fn", "lemma", "axiom", "spec", "let", "var", "if", "else", "match", "while",
+	"invariant", "decreases", "requires", "ensures", "assert", "forall", "exists",
+	"type", "enum", "impl", "where", "import", "spawn", "true", "false",
+	"int", "bool", "nat", "str", "unit", "arr",
+}
+
+var completionBuiltins = map[string]string{
+	"arr_new": "arr_new(n, v)", "free": "free(a)", "len": "len(a)", "print": "print(x)",
+	"println": "println(x)", "read_int": "read_int()", "channel": "channel[T](capacity)",
+	"send": "send(ch, v)", "recv": "recv(ch)", "clone": "clone(ch)", "close": "close(ch)",
+}
+
+type completionItem struct {
+	Label  string `json:"label"`
+	Kind   int    `json:"kind"`
+	Detail string `json:"detail,omitempty"`
+}
+
+func (s *Server) completion(req request) {
+	var p textDocPos
+	json.Unmarshal(req.Params, &p)
+	d := s.doc(p.TextDocument.URI)
+	if d == nil {
+		s.reply(req.ID, nil)
+		return
+	}
+	res := s.program(d)
+	items := complete(res, d, p.Position)
+	if items == nil {
+		items = []completionItem{}
+	}
+	s.reply(req.ID, map[string]any{"isIncomplete": false, "items": items})
+}
+
+// complete lists what may be written at pos. After 'm.' with m an import
+// name it lists that file's declarations; after 'v.' with v a local
+// record, v's fields. Otherwise: locals bound earlier in the enclosing
+// function, top-level declarations, built-ins and keywords.
+func complete(res *load.Result, d *document, pos lspPos) []completionItem {
+	l := lineText(d.text, pos.Line+1)
+	i := byteCol(l, pos.Character)
+	start := i
+	for start > 0 && isWord(l[start-1]) {
+		start--
+	}
+	var items []completionItem
+	seen := map[string]bool{}
+	add := func(label string, kind int, detail string) {
+		if !seen[label] {
+			seen[label] = true
+			items = append(items, completionItem{label, kind, detail})
+		}
+	}
+	at := diag.Pos{Line: pos.Line + 1, Col: start + 1}
+	if start > 0 && l[start-1] == '.' {
+		q := start - 1
+		for q > 0 && isWord(l[q-1]) {
+			q--
+		}
+		before := l[q : start-1]
+		if res != nil && res.Root != nil {
+			if g := res.Root.Aliases[before]; g != nil {
+				declItems(g, add)
+				return items
+			}
+		}
+		// v.field: the fields of a local record, from its inferred type
+		if res != nil {
+			for _, b := range localsBefore(res, d, at) {
+				if b.name == before {
+					for _, f := range fieldsOf(res, b.ty) {
+						add(f.Name, kindField, format.TypeString(f.Ty))
+					}
+				}
+			}
+		}
+		return items
+	}
+	if res != nil {
+		for _, b := range localsBefore(res, d, at) {
+			add(b.name, kindVariable, b.ty)
+		}
+		for _, f := range res.Files {
+			if f.Prefix == "" && f.Prog != nil {
+				declItems(f, add)
+			}
+		}
+		if res.Root != nil {
+			for alias, g := range res.Root.Aliases {
+				add(alias, kindModule, "import \""+g.Path+"\" as "+alias)
+			}
+		}
+	}
+	names := make([]string, 0, len(completionBuiltins))
+	for n := range completionBuiltins {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		add(n, kindFunction, completionBuiltins[n])
+	}
+	for _, k := range completionKeywords {
+		add(k, kindKeyword, "")
+	}
+	return items
+}
+
+// declItems adds the top-level declarations of f. Names of a qualified
+// file are offered without their prefix (the user has typed 'm.').
+func declItems(f *load.File, add func(string, int, string)) {
+	short := func(n string) string {
+		if f.Prefix != "" {
+			return strings.TrimPrefix(n, f.Prefix+".")
+		}
+		return n
+	}
+	for _, it := range f.Prog.Items {
+		switch {
+		case it.Fn != nil:
+			add(short(it.Fn.Name), kindFunction, format.Signature(it.Fn))
+		case it.Impl != nil:
+			for _, fd := range it.Impl.Fns {
+				add(short(fd.Name), kindFunction, format.Signature(fd))
+			}
+		case it.Type != nil:
+			add(short(it.Type.Name), kindStruct, "type "+it.Type.Name)
+		case it.Enum != nil:
+			add(short(it.Enum.Name), kindEnum, "enum "+it.Enum.Name)
+			for _, v := range it.Enum.Variants {
+				add(short(v.Name), kindEnumMember, it.Enum.Name+"."+short(v.Name))
+			}
+		}
+	}
+}
+
+type local struct {
+	name, ty string
+}
+
+// localsBefore lists the locals of the root-file function around at
+// that are bound before it, from the last check (latest binding first),
+// or the function's parameters when there is no check yet.
+func localsBefore(res *load.Result, d *document, at diag.Pos) []local {
+	root := res.Root.Prog
+	if root == nil {
+		return nil
+	}
+	var fn *syntax.FnDecl
+	for _, decl := range root.Decls {
+		if end := root.Layout.Ends[decl]; !at.Before(decl.Pos) && !end.Before(at) {
+			fn = decl
+		}
+	}
+	if fn == nil {
+		return nil
+	}
+	var out []local
+	for _, b := range d.info.Bindings("") {
+		if !b.Pos.Before(at) || b.Pos.Before(fn.Pos) || root.Layout.Ends[fn].Before(b.Pos) {
+			continue
+		}
+		out = append([]local{{b.Name, b.Type}}, out...)
+	}
+	for _, p := range fn.Params {
+		out = append(out, local{p.Name, format.TypeString(p.Ty)})
+	}
+	return out
+}
+
+// fieldsOf finds the record type named by a type string such as
+// "&order(s, 30)" and returns its fields.
+func fieldsOf(res *load.Result, ty string) []syntax.FieldDecl {
+	name := strings.TrimPrefix(ty, "&")
+	if i := strings.IndexAny(name, "(["); i >= 0 {
+		name = name[:i]
+	}
+	for _, f := range res.Files {
+		if f.Prog == nil {
+			continue
+		}
+		for _, td := range f.Prog.Types {
+			if td.Name == name {
+				return td.Fields
+			}
+		}
+	}
+	return nil
+}

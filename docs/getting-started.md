@@ -23,8 +23,10 @@ go build -o tygin ./cmd/tygin
 | `tygin fmt [-check] FILE...` | Format files in place; with `-check`, list the files that would change and exit 1 ([Tooling](tooling.md#formatter)) |
 | `tygin lsp` | Run the language server on stdin/stdout ([Tooling](tooling.md#language-server)) |
 
-`FILE.tygin` may `import` other files; they are loaded and checked with
-it ([Tooling](tooling.md#files-and-imports)). `tygin check` on a file
+`FILE.tygin` may `import` other files, plainly (`import "lib/ints"`) or
+qualified (`import "lib/ints" as ints`, then `ints.max(a, b)`); they are
+loaded and checked with it ([Tooling](tooling.md#files-and-imports)).
+`tygin check` on a file
 without `fn main` checks it as a library.
 
 Flags (for `check`, `emit-c`, `build` and `run`):

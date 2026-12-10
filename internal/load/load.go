@@ -8,6 +8,16 @@
 // are errors, and a name declared in two different files is an error
 // that shows both places.
 //
+// 'import "path" as m' imports qualified: the importer writes m.f, m.T
+// and m.V, and nothing of the file is visible unqualified. The parser
+// joins 'm . f' into the identifier "m.f"; the loader then renames the
+// file's own declarations, and every reference to them inside it, to
+// "m.f" (syntax.Rename), so the checker sees one namespace with
+// qualified names in it. A file has one qualified prefix: the first
+// alias it is imported under (made unique if two files would share
+// it). Other aliases of the same file are rewritten to that prefix. A
+// file cannot be imported both with and without 'as'.
+//
 // The loader merges all files into one syntax.Program, imported files
 // first (in dependency order), so the checker and the code generator see
 // a single program. Positions in the root file have an empty File; in
@@ -18,6 +28,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"github.com/misha/tygin/internal/diag"
@@ -43,6 +54,15 @@ type File struct {
 	// Via is the position, in the root file, of the import through which
 	// this file was first reached (zero for the root itself).
 	Via diag.Pos
+	// Prefix is set for a file imported with 'as': its declarations are
+	// named Prefix + "." + name.
+	Prefix string
+	// Aliases are this file's qualified imports, by the name after 'as'.
+	Aliases map[string]*File
+
+	plain  bool            // imported without 'as' somewhere
+	viaPos diag.Pos        // the import that first set plain or Prefix
+	names  map[string]bool // top-level names as written
 }
 
 // Result is a loaded program.
@@ -67,10 +87,13 @@ func Load(path string, opt Options) (*Result, *diag.Error) {
 // LoadSource is Load with the root file's text given.
 func LoadSource(path, src string, opt Options) (*Result, *diag.Error) {
 	abs, _ := filepath.Abs(path)
-	l := &loader{opt: opt, res: &Result{}, byAbs: map[string]*File{}, active: map[string]bool{}}
+	l := &loader{opt: opt, res: &Result{}, byAbs: map[string]*File{}, active: map[string]bool{}, prefixes: map[string]*File{}}
 	root := &File{Path: path, Abs: abs, Src: src}
 	l.res.Root = root
 	if err := l.visit(root, diag.Pos{}); err != nil {
+		return l.res, err
+	}
+	if err := l.qualify(); err != nil {
 		return l.res, err
 	}
 	if err := l.duplicates(); err != nil {
@@ -88,11 +111,12 @@ func LoadSource(path, src string, opt Options) (*Result, *diag.Error) {
 }
 
 type loader struct {
-	opt    Options
-	res    *Result
-	byAbs  map[string]*File
-	active map[string]bool // files on the current import path
-	stack  []*File
+	opt      Options
+	res      *Result
+	byAbs    map[string]*File
+	active   map[string]bool // files on the current import path
+	stack    []*File
+	prefixes map[string]*File // qualified prefixes in use
 }
 
 func readFile(opt Options, path string) ([]byte, error) {
@@ -161,21 +185,189 @@ func (l *loader) visit(f *File, via diag.Pos) *diag.Error {
 			return diag.Errorf(im.Pos, "import cycle: %s", strings.Join(chain, " imports ")).
 				Note("files cannot import each other; move the shared declarations into a file both can import")
 		}
-		if _, done := l.byAbs[abs]; done {
+		if im.Alias != "" {
+			if f.Aliases == nil {
+				f.Aliases = map[string]*File{}
+			}
+			if prev, dup := f.Aliases[im.Alias]; dup && prev.Abs != abs {
+				return diag.Errorf(im.Pos, "the import name '%s' is used twice", im.Alias).
+					Note("'%s' already names %s; pick another name after 'as'", im.Alias, prev.Path)
+			}
+		}
+		nf, done := l.byAbs[abs]
+		if !done {
+			src, rerr := readFile(l.opt, p)
+			if rerr != nil {
+				return diag.Errorf(im.Pos, "cannot find imported file %q", im.Path).
+					Note("looked for %s (%v); import paths are relative to the importing file's directory", p, unwrap(rerr))
+			}
+			nf = &File{Path: p, Abs: abs, Src: string(src), Via: v}
+		}
+		if err := l.mode(nf, im); err != nil {
+			return err
+		}
+		if im.Alias != "" {
+			f.Aliases[im.Alias] = nf
+		}
+		if done {
 			continue
 		}
-		src, rerr := readFile(l.opt, p)
-		if rerr != nil {
-			return diag.Errorf(im.Pos, "cannot find imported file %q", im.Path).
-				Note("looked for %s (%v); import paths are relative to the importing file's directory", p, unwrap(rerr))
-		}
-		nf := &File{Path: p, Abs: abs, Src: string(src), Via: v}
 		if err := l.visit(nf, v); err != nil {
 			return err
 		}
 	}
 	l.res.Files = append(l.res.Files, f)
 	return nil
+}
+
+// mode records how nf is imported by im: plainly, or qualified under
+// a prefix. One file cannot be both.
+func (l *loader) mode(nf *File, im syntax.Import) *diag.Error {
+	if (im.Alias == "" && nf.Prefix != "") || (im.Alias != "" && nf.plain) {
+		return diag.Errorf(im.Pos, "%s is imported both with and without 'as'", nf.Path).
+			Note("the other import is at %s", l.where(nf.viaPos)).
+			Note("a file's declarations are either shared by all files or qualified; import it the same way everywhere")
+	}
+	if im.Alias == "" {
+		if !nf.plain {
+			nf.plain, nf.viaPos = true, im.Pos
+		}
+		return nil
+	}
+	if nf.Prefix == "" {
+		p := im.Alias
+		for n := 2; l.prefixes[p] != nil; n++ {
+			p = fmt.Sprintf("%s%d", im.Alias, n)
+		}
+		l.prefixes[p] = nf
+		nf.Prefix, nf.viaPos = p, im.Pos
+	}
+	return nil
+}
+
+// where formats a position with the path of its file.
+func (l *loader) where(p diag.Pos) string {
+	path := l.res.Root.Path
+	if p.File != "" {
+		path = p.File
+	}
+	return fmt.Sprintf("%s:%d:%d", path, p.Line, p.Col)
+}
+
+// topNames lists the top-level names a file declares.
+func topNames(prog *syntax.Program) map[string]bool {
+	m := map[string]bool{}
+	for _, ed := range prog.Enums {
+		m[ed.Name] = true
+		for _, v := range ed.Variants {
+			m[v.Name] = true
+		}
+	}
+	for _, td := range prog.Types {
+		m[td.Name] = true
+	}
+	for _, d := range prog.Decls {
+		m[d.Name] = true
+	}
+	return m
+}
+
+// qualify renames the declarations of files imported with 'as' and
+// resolves every qualified name 'alias.x' to the imported file's
+// prefix, reporting names the imported file does not declare.
+func (l *loader) qualify() *diag.Error {
+	any := false
+	for _, f := range l.res.Files {
+		f.names = topNames(f.Prog)
+		any = any || f.Prefix != "" || len(f.Aliases) > 0
+	}
+	if !any {
+		return nil
+	}
+	shared := map[string]bool{} // names visible without a prefix
+	for _, f := range l.res.Files {
+		if f.Prefix == "" {
+			for n := range f.names {
+				shared[n] = true
+			}
+		}
+	}
+	for _, f := range l.res.Files {
+		var err *diag.Error
+		syntax.Rename(f.Prog, func(name string, pos diag.Pos) string {
+			if alias, rest, ok := strings.Cut(name, "."); ok {
+				g := f.Aliases[alias]
+				if g == nil {
+					return name // not produced by the parser; left to the checker
+				}
+				if !g.names[rest] && err == nil {
+					err = diag.Errorf(pos, "'%s' is not declared in %s", rest, g.Path).
+						Note("'%s.' refers to the file imported as '%s'%s", alias, alias, suggest(g.names, rest))
+				}
+				return g.Prefix + "." + rest
+			}
+			if f.Prefix != "" && f.names[name] {
+				return f.Prefix + "." + name
+			}
+			if !shared[name] && err == nil {
+				for _, alias := range sortedKeys(f.Aliases) {
+					if g := f.Aliases[alias]; g.names[name] {
+						err = diag.Errorf(pos, "'%s' is declared in %s, which is imported as '%s'", name, g.Path, alias).
+							Note("write '%s.%s'", alias, name)
+						break
+					}
+				}
+			}
+			return name
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func sortedKeys(m map[string]*File) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+// suggest names a declaration close to want, if there is one.
+func suggest(names map[string]bool, want string) string {
+	best, bestD := "", 3
+	for n := range names {
+		if d := distance(n, want); d < bestD || (d == bestD && best != "" && n < best) {
+			best, bestD = n, d
+		}
+	}
+	if best == "" {
+		return ""
+	}
+	return fmt.Sprintf("; did you mean '%s'?", best)
+}
+
+func distance(a, b string) int {
+	prev := make([]int, len(b)+1)
+	for j := range prev {
+		prev[j] = j
+	}
+	for i := 1; i <= len(a); i++ {
+		cur := make([]int, len(b)+1)
+		cur[0] = i
+		for j := 1; j <= len(b); j++ {
+			c := 1
+			if a[i-1] == b[j-1] {
+				c = 0
+			}
+			cur[j] = min(prev[j]+1, cur[j-1]+1, prev[j-1]+c)
+		}
+		prev = cur
+	}
+	return prev[len(b)]
 }
 
 type def struct {
@@ -192,7 +384,7 @@ func (l *loader) duplicates() *diag.Error {
 			if prev, ok := seen[name]; ok && prev.file != f {
 				return diag.Errorf(pos, "'%s' is defined twice", name).
 					Note("first definition at %s:%d:%d", prev.file.Path, prev.pos.Line, prev.pos.Col).
-					Note("top-level names are shared by all imported files; rename one of them")
+					Note("files imported without 'as' share their top-level names; rename one, or import with 'as'")
 			}
 			if _, ok := seen[name]; !ok {
 				seen[name] = def{f, pos}
