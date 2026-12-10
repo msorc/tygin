@@ -101,6 +101,7 @@ typedef struct tlrt_task {
 	int done;
 	int chan_wait; /* blocked on channels only (counted by the deadlock check) */
 	void *fiber;   /* TSan only */
+	void *afake;   /* ASan only: the task's fake stack while switched out */
 } tlrt_task;
 
 typedef struct {
@@ -118,6 +119,9 @@ typedef struct tlrt_worker {
 	pthread_t th;
 	uint64_t rng; /* xorshift state for select's choice among ready arms */
 	void *fiber;  /* TSan only */
+	void *afake;  /* ASan only: the worker's fake stack while a task runs */
+	const void *abot; /* ASan only: the worker's own stack, to switch back to */
+	size_t asize;
 } tlrt_worker;
 
 static tlrt_worker *tlrt_workers;
@@ -131,6 +135,21 @@ static pthread_mutex_t tlrt_idle_mu = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t tlrt_idle_cv = PTHREAD_COND_INITIALIZER;
 static __thread tlrt_worker *tlrt_self;
 static void tlrt_out_final(void);
+
+/* Stops the program on a runtime error (deadlock, recv with no senders,
+   bad input). Only the first caller goes on: two workers can see the same
+   deadlock at once, and exit must not run twice concurrently; later
+   callers wait for the exit. The stopped program's stuck tasks still own
+   their values, so under ASan it ends with _exit: a leak check of an
+   interrupted program would only report them. */
+static atomic_int tlrt_dying;
+static _Noreturn void tlrt_fatal(int code, const char *msg) {
+	if (atomic_exchange(&tlrt_dying, 1)) for (;;) pause();
+	tlrt_out_final();
+	fputs(msg, stderr);
+	TL_ASAN_DO(_exit(code);)
+	exit(code);
+}
 
 /* A task may resume on another thread, so thread-locals are read through
    a call the compiler cannot fold across a context switch. */
@@ -186,9 +205,11 @@ static tlrt_task *tlrt_steal(tlrt_worker *self) { /* someone else's: oldest firs
 
 static void tlrt_task_entry(void) {
 	tlrt_task *t = tlrt_me()->cur;
+	TL_ASAN_DO(tlrt_worker *aw = tlrt_me(); __sanitizer_finish_switch_fiber(NULL, &aw->abot, &aw->asize);)
 	t->fn(t->arg);
 	t->done = 1;
 	TLRT_FIBER(__tsan_switch_to_fiber(tlrt_me()->fiber, 0));
+	TL_ASAN_DO(aw = tlrt_me(); __sanitizer_start_switch_fiber(NULL, aw->abot, aw->asize);) /* NULL: this stack is done */
 	swapcontext(&t->ctx, &tlrt_me()->sched);
 }
 
@@ -222,7 +243,10 @@ static void tlrt_block(tlrt_lock **ls, int n, int chan_wait) {
 	if (chan_wait) atomic_fetch_add(&tlrt_counts, 1);
 	w->unlock = ls, w->nunlock = n;
 	TLRT_FIBER(__tsan_switch_to_fiber(w->fiber, 0));
+	TL_ASAN_DO(__sanitizer_start_switch_fiber(&t->afake, w->abot, w->asize);)
 	swapcontext(&t->ctx, &w->sched);
+	/* Possibly resumed by another worker: look it up again. */
+	TL_ASAN_DO(tlrt_worker *aw = tlrt_me(); __sanitizer_finish_switch_fiber(t->afake, &aw->abot, &aw->asize);)
 }
 
 /* Makes a blocked task runnable; called with a lock it blocked under. */
@@ -255,9 +279,7 @@ static void *tlrt_worker_main(void *p) {
 			long long live = c >> 32, blocked = c & 0xffffffff;
 			if (live == 0) break;
 			if (live == blocked) {
-				tlrt_out_final();
-				fputs("tygin: deadlock: every task is waiting on a channel\n", stderr);
-				exit(3);
+				tlrt_fatal(3, "tygin: deadlock: every task is waiting on a channel\n");
 			}
 			struct timespec ts;
 			clock_gettime(CLOCK_REALTIME, &ts);
@@ -270,7 +292,9 @@ static void *tlrt_worker_main(void *p) {
 		}
 		w->cur = t;
 		TLRT_FIBER(__tsan_switch_to_fiber(t->fiber, 0));
+		TL_ASAN_DO(__sanitizer_start_switch_fiber(&w->afake, t->stack, t->stack_size);)
 		swapcontext(&w->sched, &t->ctx);
+		TL_ASAN_DO(__sanitizer_finish_switch_fiber(w->afake, NULL, NULL);)
 		w->cur = NULL;
 		int done = t->done; /* read before giving the locks: then t may run, or end, elsewhere */
 		if (w->nunlock) {
@@ -790,9 +814,7 @@ static int tlrt_try_recv(tlrt_chan *c, void *out) {
 }
 
 static void tlrt_recv_dead(void) {
-	tlrt_out_final();
-	fputs("tygin: recv on a channel with no senders left (use a 'closed(rx)' arm in a select to stop)\n", stderr);
-	exit(3);
+	tlrt_fatal(3, "tygin: recv on a channel with no senders left (use a 'closed(rx)' arm in a select to stop)\n");
 }
 
 typedef struct { tlrt_chan *c; int kind; void *buf; } tlrt_selop;
@@ -987,9 +1009,7 @@ static int64_t tl_read_int(void) {
 		tlrt_lock_give(&tlrt_in.mu);
 		tlrt_wait_fd(0, POLLIN);
 	}
-	tlrt_out_final();
-	fputs("tygin: expected an integer on stdin\n", stderr);
-	exit(1);
+	tlrt_fatal(1, "tygin: expected an integer on stdin\n");
 }
 
 static int64_t tl_read_byte(void) {

@@ -13,6 +13,8 @@
 # ticks must print before the read finishes: a task blocked on stdin
 # must not hold up its worker. pipe_full writes into a pipe that nobody
 # reads for 1 s; its output is compared sorted and counted.
+# ASan runs with leak detection and the slow malloc unwinder, so that a
+# leak is reported even if a stack switch was not announced to ASan.
 cd "$(dirname "$0")/../.." || exit 2
 runs=${1:-5}
 cc=${CC:-gcc}
@@ -42,7 +44,7 @@ for src in tests/stress/*.tygin; do
       i=0
       while [ $i -lt "$runs" ]; do
         i=$((i+1))
-        export TYGIN_WORKERS="$w" ASAN_OPTIONS=detect_leaks=1
+        export TYGIN_WORKERS="$w" ASAN_OPTIONS=detect_leaks=1:fast_unwind_on_malloc=0
         case $name in
         io_poll)
           (sleep 0.3; echo 42) | timeout 60 "${b}_$kind" > "$tmp/out" 2> "$tmp/err"

@@ -510,8 +510,15 @@ and they are linked with `-pthread`.
   process fills the same pipe between the check and the write, the
   write may still block that worker for a while.
 
-The runtime supports ThreadSanitizer: building the emitted C with
-`-fsanitize=thread` annotates every context switch.
+The runtime supports ThreadSanitizer and AddressSanitizer: building the
+emitted C with `-fsanitize=thread` or `-fsanitize=address` announces
+every switch between stacks to the sanitizer (main's large stack too).
+For ASan this matters beyond false positives: its fast unwinder only
+walks frames inside the stack it knows, and LeakSanitizer drops a leak
+whose allocation has no stack trace, so without the annotations leaks
+of memory allocated by tasks or main would go unreported. A program the runtime stops on an
+error (a deadlock, a `recv` with no senders left) is not leak-checked:
+its stuck tasks still own their values.
 
 `tests/stress/run.sh [RUNS]` exercises the runtime: a 1000-task ring,
 64 producers selecting over send arms with array producers, timeouts and
@@ -527,6 +534,7 @@ senders that keep sending after their receiver stopped), and a `recv` and a
 plain, with ThreadSanitizer, with AddressSanitizer and UBSan, and with
 the `poll(2)` fallback (`-DTLRT_POLL_FALLBACK`), and run with 1, 2 and
 all workers. Every run must print the expected output and exit with the
-expected status, with no sanitizer report. It takes a few minutes with
+expected status, with no sanitizer report (ASan runs with leak
+detection and `fast_unwind_on_malloc=0`). It takes a few minutes with
 `RUNS=2`, so it is not part of `tests/run.sh`; run it after changing
 `internal/cgen/runtime.go`.

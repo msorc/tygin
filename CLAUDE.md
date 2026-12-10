@@ -286,7 +286,13 @@ whole programs.
   `TYGIN_TASK_STACK` (64M; `tlrt_spawn_on`). gcc/clang `-O2` turn tail
   calls and `1 + f(t)` accumulations into loops (owned `match` frees the
   node before the arm, so arms can end in tail calls); `Cons(h, f(t))` is
-  not a tail call (about 32 bytes of stack per element).
+  not a tail call (about 32 bytes of stack per element). Under ASan
+  (`TL_ASAN`, `TL_ASAN_DO`) every stack switch, main's and the
+  runtime's, is announced with `__sanitizer_start/finish_switch_fiber`
+  (a task resumed on another worker re-reads `tlrt_me()` and records
+  that worker's stack in `abot`/`asize`); without it the fast unwinder
+  gives mallocs on our stacks empty traces and LeakSanitizer drops
+  their leaks.
 - Overflow mode: `fs.noOverflow` runs after each runtime `+ - * / %` and
   unary `-` (not in lemmas, or when `fs.erased > 0`: asserts and lemma
   args). It assumes int64 ranges for the operands and for `runtimeInts` of
@@ -387,7 +393,11 @@ whole programs.
   without the runtime and runtime versions with it: stdout goes through
   two buffers (`tlrt_out`), the task that fills one becomes the flusher
   and writes with `tlrt_write_all` (poll for room, `PIPE_BUF` writes,
-  park on POLLOUT), and every exit path calls `tlrt_out_final`.
+  park on POLLOUT), and every exit path calls `tlrt_out_final`. Runtime
+  error exits (deadlock, a dead plain recv, bad `read_int` input) go
+  through `tlrt_fatal`: one atomic claim (two workers can see the same
+  deadlock; later callers park), and `_exit` under ASan, since an
+  interrupted program's stuck tasks still own their values.
   `println(x)` is one call (`tl_println_int`, ...) so task lines don't
   mix. `tests/stdin/X.tygin` runs with `X.in` on stdin and must print
   `X.out`; `tests/stress/X.code` gives a stress program's exit status.
