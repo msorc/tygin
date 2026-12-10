@@ -310,9 +310,18 @@ type fstate struct {
 	dead bool
 	// refilled is where each var array last got a new array.
 	refilled map[*binding]diag.Pos
-	// errs are the failed proof obligations so far. Each was assumed
-	// afterwards, so later errors hold "if the earlier ones are fixed".
+	// errs are the errors so far. A failed proof obligation was assumed
+	// afterwards, so later errors hold "if the earlier ones are fixed";
+	// after a structural error checking went on from a poisoned state
+	// (recover.go).
 	errs []*diag.Error
+	// Error recovery (recover.go): linear values an error may have used
+	// up, poison variables (by ID), unknown names already reported, and a
+	// counter that moves whenever a poisoned value is touched.
+	lenient map[*binding]bool
+	poison  map[string]bool
+	unknown map[string]bool
+	taint   int
 }
 
 // MaxErrors caps the errors reported for one declaration.
@@ -421,6 +430,11 @@ func (fs *fstate) look(name string) (sym, bool) {
 			return sym{term: t.Idx}, true
 		case TyEnum:
 			return fs.c.enumSym(t), true
+		case TyErr:
+			// Its 'let' failed. (An int: where a bool is wanted, the error
+			// that follows is dropped as a consequence.)
+			fs.taint++
+			return sym{term: fs.poisonVar(static.SInt)}, true
 		default:
 			return sym{other: tyString(b.ty)}, true
 		}
@@ -451,6 +465,9 @@ func (fs *fstate) prove(goal static.Term, pos diag.Pos, msg string, notes ...str
 	if r == static.Valid {
 		return true
 	}
+	if fs.dependsOnPoison(goal) {
+		return false // about a value whose checking failed: not meaningful
+	}
 	e := diag.Errorf(pos, "%s", msg)
 	for _, n := range notes {
 		e.Note("%s", n)
@@ -467,17 +484,7 @@ func (fs *fstate) prove(goal static.Term, pos diag.Pos, msg string, notes ...str
 	}
 	// Report it, assume it, and go on: the rest of the body is checked
 	// as if this obligation held, which finds the next independent error.
-	for _, old := range fs.errs {
-		if old.Pos == e.Pos && old.Msg == e.Msg {
-			fs.assumeIfConsistent(goal)
-			return false
-		}
-	}
-	fs.errs = append(fs.errs, e)
-	if len(fs.errs) >= MaxErrors {
-		e.Note("stopped checking '%s' after %d errors", fs.sig.Decl.Name, MaxErrors)
-		panic(tooMany{})
-	}
+	fs.report(e)
 	fs.assumeIfConsistent(goal)
 	return false
 }
@@ -561,22 +568,25 @@ func (c *checker) checkDecl(sig *Sig) (errs []*diag.Error) {
 		fs.recordParam(params[i])
 	}
 	if d.Kind == syntax.KLemma && sig.Dec == nil && callsSelf(d.Body, d.Name) {
-		errf(d.Pos, "recursive lemma '%s' needs a 'decreases' clause to show it terminates", d.Name)
+		fs.report(diag.Errorf(d.Pos, "recursive lemma '%s' needs a 'decreases' clause to show it terminates", d.Name))
 	}
 	checkJumps(d.Body, false, false)
-	body := fs.inferWant(d.Body, wantOf(sig.RetTy))
+	// Statements and block results recover from their own errors; this
+	// catches the rest (a body written '= expr').
+	var body Ty = TyErr{}
+	fs.recovering(d.Body, nil, func() { body = fs.inferWant(d.Body, wantOf(sig.RetTy)) })
 	// What the function leaves in the arrays it borrowed and may write.
 	for i, p := range sig.Params {
-		if p.Post != nil {
-			fs.assume(static.Eq(p.Post, params[i].ty.(TyArr).Data))
+		if a, ok := params[i].ty.(TyArr); ok && p.Post != nil {
+			fs.assume(static.Eq(p.Post, a.Data))
 		}
 	}
-	fs.checkReturn(body, d.Body)
+	if !hasErr(body) {
+		fs.recovering(nil, nil, func() { fs.checkReturn(body, d.Body) })
+	}
 	for _, b := range params {
-		if b.linear() {
-			if _, ok := fs.consumed[b]; !ok {
-				throw(leakErr(b).Note("or take it as '&%s' to borrow it instead", shape(b.ty)))
-			}
+		if fs.mustUse(b) {
+			fs.report(leakErr(b).Note("or take it as '&%s' to borrow it instead", shape(b.ty)))
 		}
 	}
 	return fs.errs
@@ -679,6 +689,9 @@ func walkExpr(e syntax.Expr, f func(syntax.Expr)) {
 // matchTy checks that got has the shape of want, calling solve on each
 // pair of corresponding indices.
 func matchTy(want, got Ty, pos diag.Pos, solve func(want, have static.Term)) {
+	if _, poisoned := got.(TyErr); poisoned {
+		return // already reported
+	}
 	bad := func() {
 		errf(pos, "expected %s, found %s", shape(want), shape(got))
 	}

@@ -144,6 +144,8 @@ func tyString(t Ty) string {
 			parts[i] = tyString(x)
 		}
 		return "(" + strings.Join(parts, ", ") + ")"
+	case TyErr:
+		return "<error>"
 	}
 	return "?"
 }

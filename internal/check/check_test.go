@@ -1,66 +1,116 @@
 package check_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/misha/tygin/internal/check"
+	"github.com/misha/tygin/internal/diag"
 	"github.com/misha/tygin/internal/load"
 	"github.com/misha/tygin/internal/static"
 )
 
+var (
+	solverOnce sync.Once
+	solver     *static.Solver
+	solverErr  error
+)
+
+// sharedSolver is one solver (one pool of z3 processes and one
+// in-memory cache) for every test in the package.
+func sharedSolver(t *testing.T) *static.Solver {
+	solverOnce.Do(func() { solver, solverErr = static.NewSolver() })
+	if solverErr != nil {
+		t.Skip(solverErr)
+	}
+	return solver
+}
+
+func overflowFlag(src []byte) bool {
+	for _, line := range strings.SplitN(string(src), "\n", 3)[:2] {
+		if strings.TrimSpace(line) == "// flags: --check-overflow" {
+			return true
+		}
+	}
+	return false
+}
+
+// run checks one file and returns its diagnostics as "msg notes...".
+// It sets the global check.CheckOverflow from the file's flags, so only
+// files without flags may be checked in parallel (see forFiles).
 func run(t *testing.T, path string) []string {
+	var msgs []string
+	for _, e := range diags(t, path) {
+		msgs = append(msgs, e.Msg+" "+strings.Join(e.Notes, " "))
+	}
+	return msgs
+}
+
+func diags(t *testing.T, path string) []*diag.Error {
 	src, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	res, perr := load.Load(path, load.Options{})
 	if perr != nil {
-		return []string{perr.Msg + " " + strings.Join(perr.Notes, " ")}
+		return []*diag.Error{perr}
 	}
-	prog := res.Prog
-	check.CheckOverflow = false
-	for _, line := range strings.SplitN(string(src), "\n", 3)[:2] {
-		if strings.TrimSpace(line) == "// flags: --check-overflow" {
-			check.CheckOverflow = true
+	s := sharedSolver(t)
+	if overflowFlag(src) {
+		check.CheckOverflow = true
+		defer func() { check.CheckOverflow = false }()
+	}
+	return check.Check(res.Prog, s)
+}
+
+// forFiles runs f on every file matching pattern, each as a subtest.
+// Files with '// flags:' set a global, so they run first, one at a
+// time; the rest run in parallel.
+func forFiles(t *testing.T, pattern string, f func(t *testing.T, path string, src []byte)) {
+	files, _ := filepath.Glob(pattern)
+	srcs := make([][]byte, len(files))
+	for i, path := range files {
+		src, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		srcs[i] = src
+		if overflowFlag(src) {
+			t.Run(filepath.Base(path), func(t *testing.T) { f(t, path, src) })
 		}
 	}
-	defer func() { check.CheckOverflow = false }()
-	solver, err := static.NewSolver()
-	if err != nil {
-		t.Skip(err)
+	for i, path := range files {
+		if src := srcs[i]; !overflowFlag(src) {
+			t.Run(filepath.Base(path), func(t *testing.T) {
+				t.Parallel()
+				f(t, path, src)
+			})
+		}
 	}
-	defer solver.Close()
-	var msgs []string
-	for _, e := range check.Check(prog, solver) {
-		msgs = append(msgs, e.Msg+" "+strings.Join(e.Notes, " "))
-	}
-	return msgs
 }
 
 func TestExamplesVerify(t *testing.T) {
-	files, _ := filepath.Glob("../../examples/*.tygin")
-	for _, f := range files {
-		if errs := run(t, f); len(errs) > 0 {
-			t.Errorf("%s: %v", f, errs)
+	forFiles(t, "../../examples/*.tygin", func(t *testing.T, path string, _ []byte) {
+		if errs := run(t, path); len(errs) > 0 {
+			t.Errorf("%s: %v", path, errs)
 		}
-	}
+	})
 }
 
 func TestRejected(t *testing.T) {
-	files, _ := filepath.Glob("../../tests/fail/*.tygin")
-	for _, f := range files {
-		src, _ := os.ReadFile(f)
+	forFiles(t, "../../tests/fail/*.tygin", func(t *testing.T, path string, src []byte) {
 		want := strings.TrimPrefix(strings.SplitN(string(src), "\n", 2)[0], "// expect: ")
-		errs := run(t, f)
+		errs := run(t, path)
 		if len(errs) == 0 {
-			t.Errorf("%s: accepted, want error %q", f, want)
+			t.Errorf("%s: accepted, want error %q", path, want)
 		} else if !strings.Contains(strings.Join(errs, "\n"), want) {
-			t.Errorf("%s: got %v, want %q", f, errs, want)
+			t.Errorf("%s: got %v, want %q", path, errs, want)
 		}
-	}
+	})
 }
 
 // A failed proof does not end the check of its declaration: both
@@ -79,3 +129,106 @@ func TestMultipleErrors(t *testing.T) {
 		t.Errorf("got %v", errs)
 	}
 }
+
+// A structural error does not end its declaration either: each statement
+// recovers, and what depends on a failed statement (a poisoned value)
+// adds no follow-on errors. The exact messages are listed, so a cascade
+// (or a lost error) fails the test.
+func TestStructuralRecovery(t *testing.T) {
+	cascade := filepath.Join(t.TempDir(), "cascade.tygin")
+	if err := os.WriteFile(cascade, []byte(cascadeSrc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		path string
+		want []string
+	}{
+		{"../../tests/fail/multi_structural.tygin", []string{
+			"7:21 expected bool, found int",
+			"9:13 unknown variable 'totl'",
+			"11:7 array 'tmp' is never freed",
+		}},
+		{"../../tests/fail/multi_linear.tygin", []string{
+			"11:15 'b' was already used up at line 10:8",
+			"14:11 unknown function 'shrink'",
+			"15:19 array length may be negative",
+		}},
+		{cascade, []string{
+			"9:11 unknown variable 'nosuch'",
+			"11:16 unknown variable 'bad'", // and not again at 13:14
+			"15:21 argument 'x' of 'pair' should be int, found bool",
+			"22:11 unknown function 'make'",
+			"30:10 'a' is used up in the 'then' branch but not in the 'else' branch",
+			"31:9 expected str, found int",
+			"33:13 unknown variable 'zzz'",
+			"42:20 unknown variable 'nope'",
+			"45:13 array index may be out of bounds",
+			"49:28 unknown variable 'oops'",
+		}},
+	} {
+		var got []string
+		for _, e := range diags(t, c.path) {
+			got = append(got, fmt.Sprintf("%d:%d %s", e.Pos.Line, e.Pos.Col, e.Msg))
+		}
+		if strings.Join(got, "\n") != strings.Join(c.want, "\n") {
+			t.Errorf("%s:\ngot:\n  %s\nwant:\n  %s", filepath.Base(c.path), strings.Join(got, "\n  "), strings.Join(c.want, "\n  "))
+		}
+	}
+}
+
+// cascadeSrc poisons values in many ways: a failed 'let' used by a
+// 'match', a generic call, an 'if' and arithmetic; a poisoned length
+// reaching a 'requires' and an 'ensures'; an unknown function taking an
+// owned array; errors inside branches and loop bodies; an '= expr' body.
+const cascadeSrc = `enum State { A, B, C }
+enum option[T: type] { None, Some(value: T) }
+
+fn take(a: arr(int, n)) -> int requires n > 0 { let v = a[0]; free(a); v }
+fn pair(x: int) -> (int, int) { (x, x) }
+fn id[T: type](x: T) -> T = x
+
+fn f1() -> (r: int) ensures r > 0 {
+  let s = nosuch;
+  let t = match s { A => 1, B => 2, C => 3 };
+  let o = Some(bad);
+  let v = match o { Some(x) => x, None => 0 };
+  let k = id(bad);
+  if k > 0 { println(1); } else { println(2); }
+  let (p, q) = pair(true);
+  let a = arr_new(p, 0);
+  let w = take(a);
+  t + v + q + w
+}
+
+fn f2(a: arr(int, n)) -> arr(int, 2) {
+  var b = make(a);
+  b = arr_new(2, 0);
+  b
+}
+
+fn f3(c: bool) -> int {
+  let a = arr_new(2, 0);
+  if c {
+    free(a);
+    let x: str = 1;
+  } else {
+    let y = zzz;
+  }
+  5
+}
+
+fn f4(a: &arr(int, n)) -> int {
+  var i = 0;
+  var s = 0;
+  while i < n invariant 0 <= i && i <= n decreases n - i {
+    s = s + a[i] + nope;
+    i = i + 1;
+  }
+  let v = a[i];
+  s
+}
+
+fn f5(x: int) -> int = x + oops
+
+fn main() {}
+`

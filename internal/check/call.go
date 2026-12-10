@@ -142,7 +142,9 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 	if !ok {
 		g := fs.c.generics[e.Name]
 		if g == nil {
-			errf(e.Pos, "unknown function '%s'", e.Name)
+			// The arguments are not checked: they may be moved or borrowed.
+			fs.lenientIn(e)
+			return fs.unknownName(e.Pos, "function", e.Name)
 		}
 		callee, tys = fs.genericCall(e, g, argTy)
 	}
@@ -222,6 +224,9 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 	for i, p := range callee.Params {
 		pos := e.Args[i].Info().Pos
 		got := tys[i]
+		if hasErr(got) {
+			got = fs.poisonLike(p.Ty) // reported already; go on with unknown indices
+		}
 		switch want := p.Ty.(type) {
 		case TyInt:
 			g, ok := got.(TyInt)
@@ -278,8 +283,9 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 	}
 	for b, at := range fs.consumed {
 		if _, old := before[b]; !old && borrowed[b] {
-			throw(diag.Errorf(at, "'%s' is both moved and borrowed in this call", b.name).
+			fs.report(diag.Errorf(at, "'%s' is both moved and borrowed in this call", b.name).
 				Note("the callee could free it while still reading the borrowed copy"))
+			fs.setLenient(b)
 		}
 	}
 	var missing []string

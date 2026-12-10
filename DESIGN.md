@@ -63,8 +63,15 @@ source ─▶ syntax (lexer, parser, AST)
   assumed, so later obligations are checked "as if it were fixed" (as
   Boogie and Dafny do). A goal the facts refute is not assumed, since that
   would make the rest vacuous. This only affects which errors are shown:
-  a declaration with any error is rejected. Structural errors still end
-  their declaration.
+  a declaration with any error is rejected. A structural error (types,
+  names, arity, linearity) skips the rest of its statement; what the
+  statement would have bound gets the poison type `TyErr`, which every
+  check accepts, the linear values it mentions are exempt from linearity
+  errors, and the vars it assigns become arbitrary poison values. Errors
+  that depend on poison (a structural error after touching a poisoned
+  value, a proof whose goal is tied to a poison variable by the facts)
+  are not reported. Recovery never makes a program pass: it only chooses
+  which of its errors to show.
 - GNU statement expressions are used in the C output, so gcc or clang is required.
 
 ## Records (milestone 2)

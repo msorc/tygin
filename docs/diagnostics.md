@@ -22,15 +22,46 @@ error: precondition of 'get' may not hold
 | `counterexample:` | Values that satisfy everything known but break the goal. Enum indices print as variant names |
 | "the solver gave up" | Z3 timed out or hit nonlinear arithmetic; add an `assert` or a lemma |
 
-A failed proof does not stop the check. Tygin reports it and then
-*assumes* the goal held, so it goes on to find the next independent
-problem: each later error in the same declaration holds "if the earlier
-ones are fixed". (A goal shown to be false, like `assert v == 6` when `v`
-is 5, is not assumed, since that would make everything after it trivially
-true.) Errors are listed in source order, at most 10 per declaration.
-Other errors (a type mismatch, a linear value used twice, an unknown
-name) end the check of their declaration. Errors in different
-declarations are all reported, and the last line counts them all.
+## More than one error
+
+No error stops the check of its declaration, so one run reports every
+independent problem:
+
+- **A failed proof** is reported and then *assumed*, so Tygin goes on to
+  find the next one: each later error in the same declaration holds "if
+  the earlier ones are fixed". (A goal shown to be false, like
+  `assert v == 6` when `v` is 5, is not assumed, since that would make
+  everything after it trivially true.)
+- **A type error or a wrong call** (a mismatch, a wrong number of
+  arguments, a missing field, ...) skips the rest of its *statement*;
+  checking goes on with the next one. A name the statement would have
+  bound (`let x = ...`) stands for "some value": using it later gives no
+  further errors.
+- **An unknown variable or function** is reported once per name; the
+  expression that used it stands for "some value" too.
+- **A linearity error** (a value used after it was moved, a leak, a value
+  both moved and borrowed, branches that use up different values) is
+  reported where it is found, and checking continues as if the use were
+  fine.
+
+Errors that only follow from an earlier one are left out: Tygin does not
+complain about using a broken `let`, about leaking an array that a broken
+statement mentions (it may have been meant to use it up), or about proofs
+that depend on a value whose checking failed. Fixing the reported errors
+may reveal a few more of those.
+
+```
+error: expected bool, found int
+  --> tests/fail/multi_structural.tygin:7:21
+error: unknown variable 'totl'
+  --> tests/fail/multi_structural.tygin:9:13
+error: array 'tmp' is never freed
+  --> tests/fail/multi_structural.tygin:11:7
+```
+
+Errors are listed in source order, at most 10 per declaration. Errors in
+different declarations are all reported, and the last line counts them
+all. The editor (`tygin lsp`) shows all of them.
 
 Common messages:
 

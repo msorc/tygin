@@ -94,6 +94,11 @@ func (fs *fstate) assign(s *syntax.AssignS) {
 	} else {
 		t = fs.inferWant(s.Val, wantOf(b.ty))
 	}
+	if _, poisoned := b.ty.(TyErr); poisoned {
+		b.ty = fs.named(s.Name, t, mark) // its 'var' failed: this is its type now
+		fs.assigns++
+		return
+	}
 	if shape(t) != shape(b.ty) {
 		errf(s.Val.Info().Pos, "cannot assign %s to '%s', which holds %s", shape(t), s.Name, shape(b.ty))
 	}
@@ -105,14 +110,14 @@ func (fs *fstate) assign(s *syntax.AssignS) {
 		// A var array (or list) owns its value: the old one must be gone
 		// (freed, matched or moved, possibly by the right side) before a
 		// new one comes in.
-		if _, gone := fs.consumed[b]; !gone {
+		if fs.mustUse(b) {
 			e := diag.Errorf(s.Pos, "assigning to '%s' would leak the %s it holds", s.Name, kindWord(b.ty))
 			if _, isArr := b.ty.(TyArr); isArr {
 				e.Note("free(%s) or pass it on first, e.g. 'free(%s); %s = ...;' or '%s = grow(%s);'", s.Name, s.Name, s.Name, s.Name, s.Name)
 			} else {
 				e.Note("use it up first: 'match %s { ... }' takes it apart, free(%s) drops it", s.Name, s.Name)
 			}
-			throw(e)
+			fs.report(e)
 		}
 		delete(fs.consumed, b)
 		if fs.refilled == nil {
@@ -246,6 +251,9 @@ func computeWrites(decls []*syntax.FnDecl) map[string][]bool {
 // reassigned; for an enum: its indices, named like 'cur.n', with the
 // enum's invariant).
 func (fs *fstate) havoc(b *binding, reassigned bool) {
+	if _, poisoned := b.ty.(TyErr); poisoned {
+		return
+	}
 	if t, ok := b.ty.(TyEnum); ok {
 		def := fs.c.enums.at(t.Name)
 		idx := make([]static.Term, len(def.Params))
@@ -329,11 +337,10 @@ func (fs *fstate) jump(pos diag.Pos, cont bool) {
 	}
 	// Linear values made inside the body must be gone before leaving it.
 	for s := fs.scope; s != l.scope && s != nil; s = s.up {
-		if s.b.linear() && fs.lookupBinding(s.name) == s.b {
-			if _, ok := fs.consumed[s.b]; !ok {
-				throw(diag.Errorf(pos, "'%s' leaves %s '%s' alive, so it would leak", word, kindWord(s.b.ty), s.name).
-					Note("use up '%s' (for an array: free(%s)) before '%s'", s.name, s.name, word))
-			}
+		if fs.mustUse(s.b) && fs.lookupBinding(s.name) == s.b {
+			fs.report(diag.Errorf(pos, "'%s' leaves %s '%s' alive, so it would leak", word, kindWord(s.b.ty), s.name).
+				Note("use up '%s' (for an array: free(%s)) before '%s'", s.name, s.name, word))
+			fs.setLenient(s.b)
 		}
 	}
 	fs.loopLinear(l, pos)
@@ -356,7 +363,7 @@ func (fs *fstate) jump(pos diag.Pos, cont bool) {
 func (fs *fstate) loopLinear(l *loopCtx, pos diag.Pos) {
 	for s := l.scope; s != nil; s = s.up {
 		b := s.b
-		if !isLinear(b.ty) || b.borrowed || fs.lookupBinding(s.name) != b {
+		if !isLinear(b.ty) || b.borrowed || fs.lookupBinding(s.name) != b || fs.lenient[b] {
 			continue
 		}
 		at, now := fs.consumed[b]
@@ -368,14 +375,16 @@ func (fs *fstate) loopLinear(l *loopCtx, pos diag.Pos) {
 			if b.mutable {
 				e.Note("a 'var' may be used up if it gets a new %s before the iteration ends", kindWord(b.ty))
 			}
-			throw(e)
+			fs.report(e)
+			fs.setLenient(b)
 		case before && !now:
 			p := fs.refilled[b]
 			if p.Line == 0 {
 				p = pos
 			}
-			throw(diag.Errorf(p, "'%s' gets a new %s inside the loop, but it was already used up when the loop started", b.name, kindWord(b.ty)).
+			fs.report(diag.Errorf(p, "'%s' gets a new %s inside the loop, but it was already used up when the loop started", b.name, kindWord(b.ty)).
 				Note("after the loop '%s' must be used up or not on every path; free it inside the loop or fill it before the loop", b.name))
+			fs.setLenient(b)
 		}
 	}
 }

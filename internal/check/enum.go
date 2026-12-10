@@ -775,14 +775,17 @@ func (fs *fstate) branches(bs []branch, note string) []Ty {
 				continue
 			}
 			for _, x := range byPos(final[i]) {
-				if _, ok := final[k][x]; ok || !fs.inScope(x) {
+				if _, ok := final[k][x]; ok || !fs.inScope(x) || fs.lenient[x] {
 					continue
 				}
+				// Report it once; afterwards x may be used up or not.
+				fs.setLenient(x)
 				if _, before := start[x]; before {
-					throw(diag.Errorf(fs.refilled[x], "'%s' gets a new %s in %s but not in %s", x.name, kindWord(x.ty), bs[k].label, bs[i].label).
+					fs.report(diag.Errorf(fs.refilled[x], "'%s' gets a new %s in %s but not in %s", x.name, kindWord(x.ty), bs[k].label, bs[i].label).
 						Note("%s", note))
+					continue
 				}
-				throw(diag.Errorf(final[i][x], "'%s' is used up in %s but not in %s", x.name, bs[i].label, bs[k].label).
+				fs.report(diag.Errorf(final[i][x], "'%s' is used up in %s but not in %s", x.name, bs[i].label, bs[k].label).
 					Note("%s", note))
 			}
 		}

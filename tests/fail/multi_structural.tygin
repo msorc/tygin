@@ -1,0 +1,23 @@
+// expect: unknown variable 'totl'
+// Three independent structural errors in one function, all reported in
+// one check: a type error, an unknown name and a leak. The statements
+// that use the broken values do not add follow-on errors.
+
+fn report(a: &arr(int, n)) -> int requires n > 0 {
+  let flag: bool = a[0];  // error: expected bool, found int
+  let shown = flag && true; // uses 'flag': no second error
+  let sum = totl + 1;     // error: unknown variable 'totl'
+  let twice = sum * 2;    // uses 'sum': no second error
+  let tmp = arr_new(n, 0); // error: array 'tmp' is never freed
+  if shown {
+    twice
+  } else {
+    a[0]
+  }
+}
+
+fn main() {
+  let a = arr_new(3, 1);
+  println(report(a));
+  free(a);
+}

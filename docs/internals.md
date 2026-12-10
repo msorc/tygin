@@ -11,7 +11,7 @@ source ─▶ load   (parse the file and its imports, merge into one program)
 | Package | Files | Role |
 |---|---|---|
 | `internal/syntax` | `lexer.go`, `parser.go`, `ast.go`, `clone.go`, `rename.go` | Tokens, recursive-descent parser, AST. The checker writes runtime types into `Node.RT`. `clone.go` copies generic functions; `rename.go` renames a file's top-level names for qualified imports |
-| `internal/static` | `term.go`, `smt.go` | Static terms (`Var`, `IntC`, `BoolC`, `EnumC`, `App`) with simplifying constructors, and the Z3 bridge: a pool of `push`/`pop` processes, canonical query renaming, and in-memory and on-disk caches |
+| `internal/static` | `term.go`, `smt.go` | Static terms (`Var`, `IntC`, `BoolC`, `EnumC`, `App`) with simplifying constructors, and the Z3 bridge: a pool of `push`/`pop` processes (the most recently used idle one is reused, so a small program starts one process, not one per query; a refuted query is asked again after `(reset)` so its counterexample does not depend on scheduling), canonical query renaming, and in-memory and on-disk caches |
 | `internal/check` | `sig.go` | Signatures, records, static expressions (`conv`) |
 | | `check.go` | Driver, per-function state, `prove`, return matching |
 | | `infer.go` | Expressions, statements, linearity, records |
@@ -19,6 +19,7 @@ source ─▶ load   (parse the file and its imports, merge into one program)
 | | `generic.go` | Type-argument inference and instantiation |
 | | `passthru.go` | Indices through type parameters: the pass-through summaries of generic bodies, stated as `ensures` of each instance |
 | | `call.go` | Calls, built-ins, index unification, termination |
+| | `recover.go` | Error recovery: statement-level recovery from structural errors, the poison type `TyErr`, lenient linear values, poison variables |
 | | `info.go` | Opt-in table of local types and facts by position, for the language server (`CheckWithInfo`) |
 | `internal/cgen` | `cgen.go`, `stack.go`, `runtime.go` | C code generation; `stack.go` is main's large stack, `runtime.go` the green-thread runtime |
 | `internal/diag` | `diag.go` | Diagnostics rendering. `Pos.File` is empty in the root file and names the file in imported ones |
@@ -43,9 +44,23 @@ source ─▶ load   (parse the file and its imports, merge into one program)
   report leaks.
 - **Errors**: a failed proof obligation is recorded in `fstate.errs` and
   then assumed (unless the facts refute it), so checking goes on, up to
-  10 per declaration. Other errors are Go panics carrying a `diag.Error`,
-  recovered per declaration, which end it. Each declaration's errors are
-  sorted by position.
+  10 per declaration (`fs.report`). Structural errors are Go panics
+  carrying a `diag.Error` (`errf`/`throw`); `recovering` (`recover.go`)
+  catches them around every block statement, every block result and the
+  body, so a new error site needs no handling of its own. Recovery puts
+  back the facts, scope, loop and flags of the statement's start, gives
+  the names it binds the poison type `TyErr`, makes the linear values it
+  mentions *lenient* (no use-after-move or leak errors), and havocs the
+  vars it assigns to fresh *poison* variables. `TyErr` is accepted
+  everywhere: `wantInt`/`wantBool` turn it into a poison variable,
+  `matchTy` and `joinTy` accept it, and a call argument of that type
+  becomes a value of the parameter's shape with poison indices. Every
+  touch of a poisoned value bumps `fs.taint`; a structural error raised
+  after the taint moved inside the statement is a consequence and is
+  dropped, and so is a failed proof whose goal reaches a poison variable
+  through the path facts (`dependsOnPoison`). Unknown names and linearity
+  errors are reported in place without a panic. Each declaration's
+  errors are sorted by position.
 - **Generics**: the pass-through analysis (`passthru.go`) runs once over
   the generic bodies before any body is checked, and each instance's
   signature gets its result as extra `ensures`, which the instance's body

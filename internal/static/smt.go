@@ -42,7 +42,12 @@ type Solver struct {
 
 	mu    sync.Mutex
 	cache map[string]cached
-	pool  chan *proc
+	// slots limits how many queries run at once; idle holds the started
+	// processes that are free (guarded by mu). Taking the most recently
+	// used one keeps a few warm processes busy instead of starting a new
+	// one per query.
+	slots chan struct{}
+	idle  []*proc
 	// cacheDir holds proof results between runs ("" disables it).
 	cacheDir string
 	// OneShot disables the process pool: every query starts a solver.
@@ -77,25 +82,18 @@ func NewSolver() (*Solver, error) {
 	default:
 		s.cacheDir = dir
 	}
-	n := runtime.NumCPU()
-	s.pool = make(chan *proc, n)
-	for i := 0; i < n; i++ {
-		s.pool <- nil // started lazily
-	}
+	s.slots = make(chan struct{}, runtime.NumCPU())
 	return s, nil
 }
 
 // Close stops the pooled solver processes.
 func (s *Solver) Close() {
-	for {
-		select {
-		case p := <-s.pool:
-			if p != nil {
-				p.stop()
-			}
-		default:
-			return
-		}
+	s.mu.Lock()
+	idle := s.idle
+	s.idle = nil
+	s.mu.Unlock()
+	for _, p := range idle {
+		p.stop()
 	}
 }
 
@@ -104,6 +102,9 @@ type proc struct {
 	cmd *exec.Cmd
 	in  io.WriteCloser
 	out *bufio.Reader
+	// opts are the options the process starts with (and gets again
+	// after a reset).
+	opts string
 }
 
 const doneMark = "<<tygin-done>>"
@@ -122,8 +123,9 @@ func startProc(path string, timeoutMs int) (*proc, error) {
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
-	p := &proc{cmd: cmd, in: in, out: bufio.NewReader(out)}
-	if _, err := fmt.Fprintf(in, "(set-option :print-success false)\n(set-option :produce-models true)\n(set-option :timeout %d)\n", timeoutMs); err != nil {
+	p := &proc{cmd: cmd, in: in, out: bufio.NewReader(out),
+		opts: fmt.Sprintf("(set-option :print-success false)\n(set-option :produce-models true)\n(set-option :timeout %d)\n", timeoutMs)}
+	if _, err := io.WriteString(in, p.opts); err != nil {
 		p.stop()
 		return nil, err
 	}
@@ -155,14 +157,19 @@ func (p *proc) run(body string, deadline time.Duration) (string, error) {
 	}
 	text := strings.TrimSpace(first)
 	if text == "sat" {
-		if _, err := io.WriteString(p.in, "(get-model)\n(echo \""+doneMark+"\")\n"); err != nil {
+		// The model may depend on what this process solved before, which
+		// depends on scheduling. Ask again from a clean state, so the
+		// counterexample is the same however the queries were spread.
+		// (Refuted goals are rare: proved ones never pay for this.)
+		again := "(pop 1)\n(reset)\n" + p.opts + "(push 1)\n" + body + "(check-sat)\n(get-model)\n(echo \"" + doneMark + "\")\n"
+		if _, err := io.WriteString(p.in, again); err != nil {
 			return "", err
 		}
-		model, err := p.readUntilMark(deadline)
+		out, err := p.readUntilMark(deadline)
 		if err != nil {
 			return "", err
 		}
-		text += "\n" + model
+		text = strings.TrimSpace(out)
 	}
 	if _, err := io.WriteString(p.in, "(pop 1)\n"); err != nil {
 		return "", err
@@ -424,20 +431,29 @@ func (s *Solver) storeDisk(script string, c cached) {
 // one-shot process if the pooled one fails.
 func (s *Solver) ask(script string) string {
 	if !s.OneShot {
-		p := <-s.pool
+		s.slots <- struct{}{}
+		defer func() { <-s.slots }()
+		var p *proc
+		s.mu.Lock()
+		if k := len(s.idle); k > 0 {
+			p = s.idle[k-1]
+			s.idle = s.idle[:k-1]
+		}
+		s.mu.Unlock()
 		var err error
-		if p == nil {
+		if p == nil { // processes start lazily, at most one per slot
 			p, err = startProc(s.Path, s.TimeoutMs)
 		}
 		if err == nil {
 			text, err := p.run(script, time.Duration(s.TimeoutMs)*time.Millisecond+10*time.Second)
 			if err == nil && !strings.Contains(text, "(error") {
-				s.pool <- p
+				s.mu.Lock()
+				s.idle = append(s.idle, p)
+				s.mu.Unlock()
 				return strings.TrimSpace(text)
 			}
-			p.stop()
+			p.stop() // a fresh process next time
 		}
-		s.pool <- nil // a fresh process next time
 	}
 	full := fmt.Sprintf("(set-option :produce-models true)\n(set-option :timeout %d)\n%s(check-sat)\n(get-model)\n", s.TimeoutMs, script)
 	cmd := exec.Command(s.Path, "-in", "-smt2")

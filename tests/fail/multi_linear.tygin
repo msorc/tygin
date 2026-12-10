@@ -1,0 +1,22 @@
+// expect: 'b' was already used up
+// Linearity errors do not end the check: after a use after move the use
+// counts as fine, an unknown function does not make its arguments leak,
+// and the proof error at the end is still found.
+
+fn sum(a: &arr(int, n)) -> int { 0 }
+
+fn work(k: int) -> int {
+  let b = arr_new(4, 0);
+  free(b);
+  let s = sum(b);         // error: 'b' was already used up
+  free(b);                // the same 'b': no second error
+  let c = arr_new(2, 0);
+  let d = shrink(c);      // error: unknown function 'shrink' ('c' is not reported as leaked)
+  let e = arr_new(k, 0);  // error: array length may be negative
+  free(e);
+  s
+}
+
+fn main() {
+  println(work(3));
+}

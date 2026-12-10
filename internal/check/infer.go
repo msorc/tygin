@@ -49,6 +49,9 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 		if ty != nil {
 			e.Info().RT = rtOf(ty)
 		}
+		if _, poisoned := ty.(TyErr); poisoned {
+			fs.taint++ // what uses this value may fail because of it
+		}
 	}()
 	switch e := e.(type) {
 	case *syntax.IntE:
@@ -72,6 +75,9 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 			}
 			if t := fs.recoverStatic(e); t != nil {
 				return t
+			}
+			if _, isStatic := fs.sig.Names[e.Name]; !isStatic {
+				return fs.unknownName(e.Pos, "variable", e.Name)
 			}
 		}
 		b := fs.use(e)
@@ -332,9 +338,10 @@ func (fs *fstate) use(e *syntax.VarE) *binding {
 		}
 		errf(e.Pos, "unknown variable '%s'", e.Name)
 	}
-	if at, gone := fs.consumed[b]; gone {
-		throw(diag.Errorf(e.Pos, "'%s' was already used up at line %d:%d", e.Name, at.Line, at.Col).
-			Note("arrays, records and recursive enums are linear: once freed, matched, returned or passed by value, they are gone"))
+	if at, gone := fs.consumed[b]; gone && !fs.lenient[b] {
+		// Report it and go on as if the use were fine.
+		fs.report(usedUpErr(e.Pos, e.Name, at))
+		fs.setLenient(b)
 	}
 	fs.recordUse(e, b)
 	return b
@@ -354,6 +361,11 @@ func (fs *fstate) borrow(e syntax.Expr) TyArr {
 // borrowAny checks e names a live array or record without consuming it.
 func (fs *fstate) borrowAny(e syntax.Expr) Ty {
 	v, ok := e.(*syntax.VarE)
+	if ok && fs.lookupBinding(v.Name) == nil {
+		if _, isStatic := fs.sig.Names[v.Name]; !isStatic {
+			return fs.unknownName(v.Pos, "variable", v.Name)
+		}
+	}
 	if !ok {
 		t := fs.infer(e)
 		if isLinear(t) {
@@ -363,6 +375,9 @@ func (fs *fstate) borrowAny(e syntax.Expr) Ty {
 	}
 	b := fs.use(v)
 	switch t := b.ty.(type) {
+	case TyErr:
+		fs.taint++
+		return t
 	case TyArr, TyRec, TyChan:
 	case TyEnum:
 		if !t.Lin {
@@ -402,6 +417,9 @@ func (fs *fstate) boundsCheck(pos diag.Pos, arr syntax.Expr, i static.Term, a Ty
 }
 
 func (fs *fstate) wantInt(e syntax.Expr, t Ty) static.Term {
+	if _, poisoned := t.(TyErr); poisoned {
+		return fs.poisonVar(static.SInt)
+	}
 	i, ok := t.(TyInt)
 	if !ok {
 		errf(e.Info().Pos, "expected int, found %s", shape(t))
@@ -410,6 +428,9 @@ func (fs *fstate) wantInt(e syntax.Expr, t Ty) static.Term {
 }
 
 func (fs *fstate) wantBool(e syntax.Expr, t Ty) static.Term {
+	if _, poisoned := t.(TyErr); poisoned {
+		return fs.poisonVar(static.SBool)
+	}
 	b, ok := t.(TyBool)
 	if !ok {
 		errf(e.Info().Pos, "expected bool, found %s", shape(t))
@@ -621,6 +642,9 @@ func (fs *fstate) ifExpr(e *syntax.IfE) Ty {
 
 // joinTy merges branch types, turning differing indices into ite terms.
 func joinTy(c static.Term, x, y Ty) Ty {
+	if hasErr(x) || hasErr(y) {
+		return TyErr{}
+	}
 	switch a := x.(type) {
 	case TyChan:
 		if b, ok := y.(TyChan); ok && a == b {
@@ -692,19 +716,21 @@ func (fs *fstate) inScope(b *binding) bool {
 func (fs *fstate) block(e *syntax.BlockE) Ty {
 	want := fs.want
 	saved := fs.scope
+	// Each statement recovers from its own structural error (recover.go),
+	// so the next one is still checked.
 	for _, s := range e.Stmts {
-		fs.stmt(s)
+		fs.recovering(&syntax.BlockE{Stmts: []syntax.Stmt{s}}, boundBy(s), func() { fs.stmt(s) })
 	}
 	var t Ty = TyUnit{}
 	if e.Result != nil {
-		t = fs.inferWant(e.Result, want)
+		if !fs.recovering(e.Result, nil, func() { t = fs.inferWant(e.Result, want) }) {
+			t = TyErr{}
+		}
 	}
 	for s := fs.scope; s != saved && !fs.dead; s = s.up {
-		b := s.b
-		if b.linear() {
-			if _, ok := fs.consumed[b]; !ok {
-				throw(leakErr(b))
-			}
+		if fs.mustUse(s.b) {
+			fs.report(leakErr(s.b))
+			fs.setLenient(s.b)
 		}
 	}
 	fs.scope = saved
@@ -806,7 +832,7 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 	case *syntax.ExprS:
 		t := fs.infer(s.X)
 		if isLinear(t) {
-			throw(diag.Errorf(s.Pos, "this %s result is dropped and would leak", shape(t)).
+			fs.report(diag.Errorf(s.Pos, "this %s result is dropped and would leak", shape(t)).
 				Note("bind it with 'let' and use it up"))
 		}
 	}
@@ -833,11 +859,10 @@ func (fs *fstate) isNew(v *static.Var, mark int) bool {
 // letBind binds a name, naming its index so counterexamples speak the
 // user's language, and rejects shadowing a live linear value.
 func (fs *fstate) letBind(name string, t Ty, pos diag.Pos, mark int) {
-	if prev := fs.lookupBinding(name); prev != nil && prev.linear() {
-		if _, gone := fs.consumed[prev]; !gone {
-			throw(diag.Errorf(pos, "this 'let' shadows '%s' while it is still live", name).
-				Note("the previous '%s' (%s) would leak; use it up first or pick another name", name, shape(prev.ty)))
-		}
+	if prev := fs.lookupBinding(name); prev != nil && fs.mustUse(prev) {
+		fs.report(diag.Errorf(pos, "this 'let' shadows '%s' while it is still live", name).
+			Note("the previous '%s' (%s) would leak; use it up first or pick another name", name, shape(prev.ty)))
+		fs.setLenient(prev)
 	}
 	nt := fs.named(name, t, mark)
 	fs.recordBind(name, t, nt, pos)

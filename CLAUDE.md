@@ -50,8 +50,8 @@ whole programs.
 | `internal/load` | loads a file and its `import`s (relative paths, once each, cycles and cross-file duplicate names are errors), merges them into one `Program` (imports first); `Result.Render` renders a diagnostic against the file it points into. A file imported `as m` gets `File.Prefix` and its declarations are renamed `m.f` (see invariants) |
 | `internal/format` | `tygin fmt`: prints the AST back as canonical source, keeping comments. Must stay idempotent and AST-preserving (tested on every repository file) |
 | `internal/lsp` | `tygin lsp`: hand-written JSON-RPC/LSP over stdio; incremental sync (UTF-16 ranges); debounced, serialized checks; diagnostics, formatting, hover (inferred types of locals from `check.Info`, else declarations), definition, completion (`complete.go`) |
-| `internal/static` | static terms (`Var`, `IntC`, `BoolC`, `App`), light simplifying constructors, `Subst`; `smt.go` keeps a pool of `z3 -in` processes (each query in push/pop), renames query vars canonically, and caches results in memory and on disk (`TYGIN_CACHE`, `off` to disable), with model parsing for counterexamples |
-| `internal/check` | `sig.go` elaborates signatures and record types; `check.go` holds per-function state, `prove`, return matching and leak errors; `infer.go` handles expressions and statements, linearity, records and fields; `enum.go` handles enums, field templates, constructors, `match`, and the n-way branch join shared with `if`; `generic.go` handles type-argument inference and instantiation; `passthru.go` infers which inputs a generic function's results are (indices through `T`); `gentype.go` handles generic enums/records and the locked type tables; `call.go` handles calls, built-ins, index unification and termination; `chan.go` handles `spawn` and channels; `info.go` is the opt-in position table for tools (`CheckWithInfo`); `pos.go` formats cross-file line references in notes |
+| `internal/static` | static terms (`Var`, `IntC`, `BoolC`, `App`), light simplifying constructors, `Subst`; `smt.go` keeps a pool of `z3 -in` processes (each query in push/pop; idle processes are reused most-recent-first, at most one per CPU; a `sat` answer is re-asked after `(reset)` so models do not depend on scheduling), renames query vars canonically, and caches results in memory and on disk (`TYGIN_CACHE`, `off` to disable), with model parsing for counterexamples |
+| `internal/check` | `sig.go` elaborates signatures and record types; `check.go` holds per-function state, `prove`, return matching and leak errors; `infer.go` handles expressions and statements, linearity, records and fields; `recover.go` holds error recovery (`recovering`, `TyErr`, poison, lenient); `enum.go` handles enums, field templates, constructors, `match`, and the n-way branch join shared with `if`; `generic.go` handles type-argument inference and instantiation; `passthru.go` infers which inputs a generic function's results are (indices through `T`); `gentype.go` handles generic enums/records and the locked type tables; `call.go` handles calls, built-ins, index unification and termination; `chan.go` handles `spawn` and channels; `info.go` is the opt-in position table for tools (`CheckWithInfo`); `pos.go` formats cross-file line references in notes |
 | `internal/cgen` | emits GNU C11 (statement expressions `({ ... })`); erases lemmas, asserts and indices; `runtime.go` is the green-thread runtime (C), included only when a program spawns or uses channels; `stack.go` runs main on a large stack |
 | `internal/diag` | Rust-style diagnostics with source caret and notes. `Pos.File` is "" in the root file and the path in imported files |
 | `examples/`, `apps/` | programs that must verify and run; library files that are imported live in `apps/lib/` (not run on their own) |
@@ -70,9 +70,20 @@ whole programs.
   assumed (`assumeIfConsistent`: not if it contradicts the facts), so
   checking goes on; `prove` returns whether it proved. `checkDecl`
   returns the errors sorted by position, at most `MaxErrors` (10, then
-  `tooMany` stops). Other errors are panics (`throw`/`errf`) that end the
-  declaration; `checkDecl` adds them to the recorded ones, and `parallel`
-  collects a slice per declaration.
+  `tooMany` stops; `fs.report` records any error). Structural errors are
+  panics (`throw`/`errf`); `recovering` (`recover.go`) catches them around
+  each block statement, block result and the body, so new error sites
+  need no handling. It restores hyps/scope/loop/dead/erased, binds the
+  statement's names to the poison type `TyErr`, makes linear values it
+  mentions lenient (`fs.lenient`, `fs.mustUse`: no use-after-move/leak
+  errors) and havocs vars it assigns to poison vars (`fs.poison`).
+  `TyErr` is accepted silently everywhere (`wantInt`/`wantBool` give a
+  poison var; call args become `poisonLike(param)`; `matchTy`/`joinTy`
+  accept it). Touching poison bumps `fs.taint`; a structural error after
+  the taint moved in its statement is dropped as a cascade, and `prove`
+  skips goals that reach a poison var through the facts
+  (`dependsOnPoison`). Unknown names (once per name) and linearity errors
+  are `fs.report`ed in place. `parallel` collects a slice per declaration.
 - Signatures: unbound names in param types become implicit universals
   (`Sig.Statics`, `Sig.Names`). Unbound names in result types become
   existentials (`Sig.RetVars`). Params named `x: int` or `nat` get a static
@@ -395,8 +406,13 @@ send(tx, v) => e, after(ms) => e }`. Comments: `//` and `/* */`. Int literals al
   checked only when instantiated.
 - The disk proof cache is keyed by the canonical query; set `TYGIN_CACHE=off`
   to force fresh proofs when debugging the solver bridge.
-- Only failed proofs are non-fatal; the first structural error (types,
-  linearity, names) still ends its declaration.
+- Recovery is per statement: after a structural error the rest of that
+  statement is not checked (errors inside it are lost until it is fixed),
+  errors after touching a poisoned value are dropped even when they are
+  independent, and a linear value mentioned by a failed statement is
+  never reported as leaked. A poisoned `let` is an int in static
+  expressions, so using a poisoned bool in an invariant drops the whole
+  loop statement.
 - Plain imports share one namespace; `as` imports are qualified but a
   file has one prefix and cannot be imported both ways. Qualified imports
   are not transitive (`m.n.f` does not exist).
