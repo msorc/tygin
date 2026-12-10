@@ -271,6 +271,11 @@ type binding struct {
 	pos      diag.Pos
 	mutable  bool // declared with 'var'
 	nat      bool // a 'var' annotated nat: stays >= 0
+
+	// lent: borrowed from a '&' parameter (directly, through fields
+	// bound by matching it, or by a 'var' stepping through it), so the
+	// value outlives every local of the call.
+	lent bool
 }
 
 func (b *binding) linear() bool {
@@ -552,6 +557,7 @@ func (c *checker) checkDecl(sig *Sig) (errs []*diag.Error) {
 	var params []*binding
 	for i, p := range sig.Params {
 		params = append(params, fs.bind(p.Name, p.Ty, p.Borrow, d.Params[i].Pos))
+		params[len(params)-1].lent = p.Borrow
 		fs.recordParam(params[i])
 	}
 	if d.Kind == syntax.KLemma && sig.Dec == nil && callsSelf(d.Body, d.Name) {

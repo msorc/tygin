@@ -78,8 +78,13 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 		if b.linear() {
 			fs.consumed[b] = e.Pos
 		} else if b.borrowed {
-			throw(diag.Errorf(e.Pos, "cannot move borrowed %s '%s'", kindWord(b.ty), b.name).
-				Note("'%s' is a '&' parameter: you may read it, but the caller still owns it", b.name))
+			e := diag.Errorf(e.Pos, "cannot move borrowed %s '%s'", kindWord(b.ty), b.name)
+			if b.mutable {
+				e.Note("'%s' is a 'var' set from a borrowed %s: you may read it, but the caller still owns it", b.name, kindWord(b.ty))
+			} else {
+				e.Note("'%s' is a '&' parameter: you may read it, but the caller still owns it", b.name)
+			}
+			throw(e)
 		}
 		return b.ty
 	case *syntax.UnE:
@@ -137,6 +142,19 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 		}
 		return TyTup{es}
 	case *syntax.FieldE:
+		if v, ok := e.X.(*syntax.VarE); ok {
+			if b := fs.lookupBinding(v.Name); b != nil {
+				if _, isEnum := b.ty.(TyEnum); isEnum {
+					if s := fs.c.enumSym(b.ty.(TyEnum)); s.idx[e.Field] != nil {
+						if fs.ghost || fs.erased > 0 {
+							return fs.staticOnly(e, "an enum index")
+						}
+						throw(diag.Errorf(e.Pos, "'%s.%s' is an index of '%s': it exists only in proofs", v.Name, e.Field, v.Name).
+							Note("use it in an invariant, 'decreases', 'assert' or lemma argument; at runtime, compute the value or 'match' on '%s'", v.Name))
+					}
+				}
+			}
+		}
 		t := fs.borrowAny(e.X)
 		r, ok := t.(TyRec)
 		if !ok {
@@ -399,6 +417,94 @@ func (fs *fstate) wantBool(e syntax.Expr, t Ty) static.Term {
 	return b.Idx
 }
 
+// tagTest checks 'x == V' or 'x != V', where x is a variable holding an
+// enum with payloads or indices (a list, say) and V one of its variants
+// without a payload. It looks at x's tag without moving it, which is
+// what a loop over a list needs: 'while cur != Nil { ... }'. It returns
+// nil for comparisons it does not handle.
+func (fs *fstate) tagTest(e *syntax.BinE) Ty {
+	x, okx := e.L.(*syntax.VarE)
+	c, okc := e.R.(*syntax.VarE)
+	if !okx || !okc {
+		return nil
+	}
+	if fs.lookupBinding(c.Name) != nil || fs.lookupBinding(x.Name) == nil {
+		return nil
+	}
+	b := fs.lookupBinding(x.Name)
+	et, ok := b.ty.(TyEnum)
+	if !ok {
+		return nil
+	}
+	def := fs.c.enums.at(et.Name)
+	if def.Simple {
+		return nil // an ordinary comparison
+	}
+	v := def.variant(c.Name)
+	if v == nil {
+		if fs.c.variants[c.Name] == nil && fs.c.genVariants[c.Name] == nil {
+			return nil
+		}
+		errf(c.Pos, "'%s' is not a variant of %s", c.Name, def.Name)
+	}
+	if len(v.Fields) > 0 {
+		throw(diag.Errorf(c.Pos, "'%s %s %s' needs a variant without fields, but '%s' has fields", x.Name, e.Op, c.Name, c.Name).
+			Note("use 'match %s { %s => ..., ... }' to look inside", x.Name, patternHint(v)))
+	}
+	fs.use(x) // read, not moved: only the tag is looked at
+	x.RT = rtOf(b.ty)
+	c.Ctor = ctorRef(v)
+	c.RT = x.RT
+	var is static.Term
+	if def.Tagged {
+		is = static.Eq(et.Idx[0], v.tagConst())
+	} else {
+		// The variant is not part of the type. 'is' says it is v: then
+		// v's 'where' holds, and otherwise some other variant's does,
+		// with fresh names for that variant's own indices.
+		iv := fs.fresh(x.Name+" == "+v.Name, static.SBool)
+		is = iv
+		fs.assume(static.Implies(iv, fs.variantFacts(v, def.inst(et.Idx))))
+		var others []static.Term
+		for _, w := range def.Variants {
+			if w == v {
+				continue
+			}
+			m := def.inst(et.Idx)
+			for _, l := range w.Locals {
+				nv := fs.fresh(l.Display, l.S)
+				nv.Names = l.Names
+				m[l.ID] = nv
+			}
+			others = append(others, fs.variantFacts(w, m))
+		}
+		if len(others) > 0 {
+			or := others[0]
+			for _, o := range others[1:] {
+				or = static.Bin("or", or, o)
+			}
+			fs.assume(static.Implies(static.Not(iv), or))
+		}
+	}
+	if e.Op == "!=" {
+		is = static.Not(is)
+	}
+	return TyBool{is}
+}
+
+// variantFacts is what holds of a value of variant v, under m (the
+// enum's indices and v's own): its 'where' and the invariants of its
+// payload types, such as 'm >= 0' for a 'tail: list(m)'.
+func (fs *fstate) variantFacts(v *VariantDef, m map[string]static.Term) static.Term {
+	mark := len(fs.hyps)
+	for _, f := range v.Fields {
+		fs.fieldTyIn(m, f, f.Name)
+	}
+	facts := append([]static.Term{static.Subst(v.Where, m)}, fs.hyps[mark:]...)
+	fs.hyps = fs.hyps[:mark]
+	return static.And(facts...)
+}
+
 func (fs *fstate) binary(e *syntax.BinE) Ty {
 	if e.Op == "&&" || e.Op == "||" || e.Op == "==>" {
 		l := fs.wantBool(e.L, fs.infer(e.L))
@@ -428,6 +534,11 @@ func (fs *fstate) binary(e *syntax.BinE) Ty {
 			return TyBool{static.Implies(l, r)}
 		}
 		return TyBool{static.Bin("or", l, r)}
+	}
+	if e.Op == "==" || e.Op == "!=" {
+		if t := fs.tagTest(e); t != nil {
+			return t
+		}
 	}
 	lt := fs.infer(e.L)
 	rt := fs.infer(e.R)

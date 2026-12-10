@@ -1,0 +1,12 @@
+// expect: cannot prove: n < n
+enum list(n: nat) {
+  Nil where n == 0,
+  Cons(head: int, tail: list(m)) where n == m + 1,
+}
+
+// 'r.n' is the length of the result; it is not smaller than n.
+fn same(l: list(n)) -> (r: list) ensures r.n < n { l }
+
+fn main() {
+  free(same(Cons(1, Nil)));
+}

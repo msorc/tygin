@@ -340,14 +340,15 @@ func Generate(prog *syntax.Program) string {
 		fmt.Fprintf(&g.b, "\n%s {\n\treturn %s;\n}\n", h, g.expr(d.Body))
 	}
 	if !g.threads {
-		g.b.WriteString("\nint main(void) { tl_main(); return 0; }\n")
-		return prelude + ioPlain + "\n" + g.types.String() + "\n" + g.b.String()
+		// main runs tl_main on a large stack (stack.go).
+		g.b.WriteString(mainPlain)
+		return prelude + stackC + ioPlain + "\n" + g.types.String() + "\n" + g.b.String()
 	}
-	// With green threads, main is the first task, and the program ends
-	// when every task has.
+	// With green threads, main is the first task (on a stack as large
+	// as main's), and the program ends when every task has.
 	g.b.WriteString("\nstatic void tlrt_main_task(void *p) { (void)p; tl_main(); }\nint main(void) { tlrt_run(tlrt_main_task); return 0; }\n")
 	body := g.b.String()
-	return prelude + runtimeC + "\n" + g.types.String() + "\n" + body[:protos] + g.spawns.String() + body[protos:]
+	return prelude + stackC + runtimeC + "\n" + g.types.String() + "\n" + body[:protos] + g.spawns.String() + body[protos:]
 }
 
 // drops emits tl_drop_E for each linear enum E: it frees a whole value.
@@ -448,7 +449,10 @@ func (g *gen) expr(e syntax.Expr) string {
 	case *syntax.UnE:
 		return fmt.Sprintf("(%s%s)", e.Op, g.expr(e.X))
 	case *syntax.BinE:
-		if e.L.Info().RT != nil && e.L.Info().RT.Kind == syntax.REnum {
+		if rt := e.L.Info().RT; rt != nil && rt.Kind == syntax.REnum {
+			if g.boxed[rt.Name] { // a heap node: 'cur != Nil' reads its tag
+				return fmt.Sprintf("((%s)->tag %s (%s)->tag)", g.expr(e.L), e.Op, g.expr(e.R))
+			}
 			return fmt.Sprintf("((%s).tag %s (%s).tag)", g.expr(e.L), e.Op, g.expr(e.R))
 		}
 		if e.Op == "==>" {

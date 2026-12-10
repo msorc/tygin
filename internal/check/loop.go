@@ -15,18 +15,48 @@ import (
 // ("havocs") every var it assigns, keeping only its invariant.
 
 func varElem(t Ty) bool {
-	switch t := t.(type) {
+	switch t.(type) {
 	case TyInt, TyBool, TyStr, TyArr:
 		return true
 	case TyEnum:
-		return !t.Lin
+		return true // a linear one (a list) stays linear, like an array
 	}
 	return false
 }
 
+// borrowedSource returns the binding e names if it is a borrowed linear
+// enum lent by the caller: a '&' parameter, a field bound by matching
+// one, or a 'var' that borrows. All of them point into values the
+// caller owns for the whole call, so a 'var' set from one never dangles
+// (nothing in the call can free them).
+func (fs *fstate) borrowedSource(e syntax.Expr) *binding {
+	if v, ok := e.(*syntax.VarE); ok {
+		if b := fs.lookupBinding(v.Name); b != nil && b.borrowed && b.lent {
+			if t, ok := b.ty.(TyEnum); ok && t.Lin {
+				return b
+			}
+		}
+	}
+	return nil
+}
+
+// borrowVal reads a borrowed linear enum without moving it.
+func (fs *fstate) borrowVal(e syntax.Expr) Ty {
+	v := e.(*syntax.VarE)
+	b := fs.use(v)
+	v.RT = rtOf(b.ty)
+	return b.ty
+}
+
 func (fs *fstate) varStmt(s *syntax.VarS) {
 	mark := len(fs.vars)
-	t := fs.inferWant(s.Val, fs.annotWant(&s.Ty))
+	var t Ty
+	borrows := fs.borrowedSource(s.Val) != nil
+	if borrows {
+		t = fs.borrowVal(s.Val)
+	} else {
+		t = fs.inferWant(s.Val, fs.annotWant(&s.Ty))
+	}
 	if !varElem(t) {
 		errf(s.Val.Info().Pos, "a 'var' holds an int, bool, str, enum or array, not %s; records and channels are linear and are passed along instead", shape(t))
 	}
@@ -41,7 +71,7 @@ func (fs *fstate) varStmt(s *syntax.VarS) {
 	}
 	fs.letBind(s.Name, t, s.Pos, mark)
 	b := fs.scope.b
-	b.mutable, b.nat = true, nat
+	b.mutable, b.nat, b.borrowed, b.lent = true, nat, borrows, borrows
 }
 
 func (fs *fstate) assign(s *syntax.AssignS) {
@@ -54,7 +84,16 @@ func (fs *fstate) assign(s *syntax.AssignS) {
 			Note("declare it with 'var %s = ...' to make it mutable", s.Name))
 	}
 	mark := len(fs.vars)
-	t := fs.inferWant(s.Val, wantOf(b.ty))
+	var t Ty
+	if b.borrowed {
+		if fs.borrowedSource(s.Val) == nil {
+			throw(diag.Errorf(s.Val.Info().Pos, "'%s' borrows a %s, so it can only be set to another borrowed %s", s.Name, kindWord(b.ty), kindWord(b.ty)).
+				Note("a borrowed value is a '&' parameter, a field bound by matching one, or a 'var' that borrows; keep owned values in another 'var'"))
+		}
+		t = fs.borrowVal(s.Val)
+	} else {
+		t = fs.inferWant(s.Val, wantOf(b.ty))
+	}
 	if shape(t) != shape(b.ty) {
 		errf(s.Val.Info().Pos, "cannot assign %s to '%s', which holds %s", shape(t), s.Name, shape(b.ty))
 	}
@@ -63,11 +102,17 @@ func (fs *fstate) assign(s *syntax.AssignS) {
 			fmt.Sprintf("'%s' is declared nat but may become negative", s.Name))
 	}
 	if b.linear() {
-		// A var array owns its array: the old one must be gone (freed or
-		// moved, possibly by the right side) before a new one comes in.
+		// A var array (or list) owns its value: the old one must be gone
+		// (freed, matched or moved, possibly by the right side) before a
+		// new one comes in.
 		if _, gone := fs.consumed[b]; !gone {
-			throw(diag.Errorf(s.Pos, "assigning to '%s' would leak the array it holds", s.Name).
-				Note("free(%s) or pass it on first, e.g. 'free(%s); %s = ...;' or '%s = grow(%s);'", s.Name, s.Name, s.Name, s.Name, s.Name))
+			e := diag.Errorf(s.Pos, "assigning to '%s' would leak the %s it holds", s.Name, kindWord(b.ty))
+			if _, isArr := b.ty.(TyArr); isArr {
+				e.Note("free(%s) or pass it on first, e.g. 'free(%s); %s = ...;' or '%s = grow(%s);'", s.Name, s.Name, s.Name, s.Name, s.Name)
+			} else {
+				e.Note("use it up first: 'match %s { ... }' takes it apart, free(%s) drops it", s.Name, s.Name)
+			}
+			throw(e)
 		}
 		delete(fs.consumed, b)
 		if fs.refilled == nil {
@@ -198,8 +243,28 @@ func computeWrites(decls []*syntax.FnDecl) map[string][]bool {
 
 // havoc replaces a var's value by an arbitrary one of the same type
 // (for an array: its contents, and its length when the var is
-// reassigned).
+// reassigned; for an enum: its indices, named like 'cur.n', with the
+// enum's invariant).
 func (fs *fstate) havoc(b *binding, reassigned bool) {
+	if t, ok := b.ty.(TyEnum); ok {
+		def := fs.c.enums.at(t.Name)
+		idx := make([]static.Term, len(def.Params))
+		for i, p := range def.Params {
+			display := b.name
+			if !def.Tagged {
+				display += "." + p.Display
+			}
+			v := fs.fresh(display, p.S)
+			v.Names = p.Names
+			idx[i] = v
+		}
+		t.Idx = idx
+		for _, h := range fs.c.tyInvariants(t) {
+			fs.assume(h)
+		}
+		b.ty = t
+		return
+	}
 	if a, ok := b.ty.(TyArr); ok {
 		if reassigned {
 			n := fs.fresh("len("+b.name+")", static.SInt)
@@ -301,7 +366,7 @@ func (fs *fstate) loopLinear(l *loopCtx, pos diag.Pos) {
 			e := diag.Errorf(at, "'%s' is used up inside the loop, which may run many times", b.name).
 				Note("a loop body may only use up linear values it creates itself")
 			if b.mutable {
-				e.Note("a 'var' array may be used up if it gets a new array before the iteration ends")
+				e.Note("a 'var' may be used up if it gets a new %s before the iteration ends", kindWord(b.ty))
 			}
 			throw(e)
 		case before && !now:
@@ -309,7 +374,7 @@ func (fs *fstate) loopLinear(l *loopCtx, pos diag.Pos) {
 			if p.Line == 0 {
 				p = pos
 			}
-			throw(diag.Errorf(p, "'%s' gets a new array inside the loop, but it was already used up when the loop started", b.name).
+			throw(diag.Errorf(p, "'%s' gets a new %s inside the loop, but it was already used up when the loop started", b.name, kindWord(b.ty)).
 				Note("after the loop '%s' must be used up or not on every path; free it inside the loop or fill it before the loop", b.name))
 		}
 	}

@@ -1,0 +1,16 @@
+// expect: 'p.n' is an index of 'p': it exists only in proofs
+enum list(n: nat) {
+  Nil where n == 0,
+  Cons(head: int, tail: list(m)) where n == m + 1,
+}
+
+fn f(l: &list(n)) -> int {
+  var p = l;
+  p.n  // indices are erased; count the nodes instead
+}
+
+fn main() {
+  let a = Cons(1, Nil);
+  println(f(a));
+  free(a);
+}

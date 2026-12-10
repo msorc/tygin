@@ -1,0 +1,24 @@
+// expect: cannot show this loop terminates
+enum list(n: nat) {
+  Nil where n == 0,
+  Cons(head: int, tail: list(m)) where n == m + 1,
+}
+
+fn total(l: list(n)) -> int {
+  var cur = l;
+  var s = 0;
+  while cur != Nil decreases cur.n {
+    match cur {
+      Cons(h, t) => {
+        s = s + h;
+        cur = Cons(h, t);  // puts the node back: the walk never ends
+      }
+    }
+  }
+  free(cur);
+  s
+}
+
+fn main() {
+  println(total(Cons(1, Nil)));
+}

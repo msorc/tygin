@@ -1,0 +1,24 @@
+// expect: the loop invariant may not be preserved by the loop body
+enum list(n: nat) {
+  Nil where n == 0,
+  Cons(head: int, tail: list(m)) where n == m + 1,
+}
+
+fn count(l: list(n)) -> int(n) {
+  var cur = l;
+  var k = 0;
+  while cur != Nil invariant k + cur.n == n decreases cur.n {
+    match cur {
+      Cons(_, t) => {
+        k = k + 2;  // counts each node twice
+        cur = t;
+      }
+    }
+  }
+  free(cur);
+  k
+}
+
+fn main() {
+  println(count(Cons(1, Nil)));
+}

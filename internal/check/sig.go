@@ -2,6 +2,8 @@ package check
 
 import (
 	"fmt"
+	"sort"
+	"strings"
 
 	"github.com/misha/tygin/internal/diag"
 	"github.com/misha/tygin/internal/static"
@@ -22,6 +24,9 @@ type sym struct {
 	arrLen  static.Term // set if the name is an array
 	arrData static.Term // its contents, for int/bool elements
 	other   string      // non-nil description if unusable statically
+	// idx maps the declared index names of an indexed enum value to
+	// their terms: 'cur.n' for a 'cur: list(n)'.
+	idx map[string]static.Term
 }
 
 type lookupFn func(name string) (sym, bool)
@@ -114,6 +119,23 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 		}
 	case *syntax.QuantE:
 		return quant(e, look, implicit)
+	case *syntax.FieldE:
+		// v.n: the index n of an enum value, e.g. the length of a list
+		// var in a loop invariant.
+		if v, ok := e.X.(*syntax.VarE); ok {
+			if s, ok := look(v.Name); ok && s.idx != nil {
+				if t, ok := s.idx[e.Field]; ok {
+					return t
+				}
+				names := make([]string, 0, len(s.idx))
+				for n := range s.idx {
+					names = append(names, n)
+				}
+				sort.Strings(names)
+				errf(e.Pos, "'%s' has no index '%s' (its indices: %s)", v.Name, e.Field, strings.Join(names, ", "))
+			}
+		}
+		errf(e.Pos, "in a static expression, '.%s' names an index of an enum variable, like 'cur.n' for 'cur: list(n)'", e.Field)
 	case *syntax.IndexE:
 		arr := conv(e.Arr, look, implicit)
 		if !arr.Sort().IsArray() {

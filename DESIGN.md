@@ -160,8 +160,14 @@ and assignments pass down (`fs.want`).
    `match` arm, so indices flow through the recursion and `decreases n`
    proves termination. An owned `match` moves the fields out and frees
    the node; matching a `&list(n)` borrows the fields; `free(l)` frees a
-   whole value iteratively. Next: mutually recursive types, linear
-   payloads in records and arrays, and loops over lists.
+   whole value iteratively. Loops over lists are done: a `var` holds an
+   owned list (refilled only after the old one is used up, with fresh
+   indices at the loop head) or borrows one lent by a `&` parameter;
+   `cur != Nil` tests the variant without moving, and `cur.n` names an
+   index in invariants and `decreases`. `main` runs on a lazily committed
+   1 GiB stack (`TYGIN_STACK`), and the C compiler turns tail calls into
+   jumps, so lists of millions of elements work with recursion too. Next:
+   mutually recursive types, linear payloads in records and arrays.
 3. **`while` loops with invariants**: done. `var` locals are tracked in SSA
    style, the loop head havocs the assigned vars and assumes the invariant,
    and `decreases` proves termination. `break` and `continue` are done

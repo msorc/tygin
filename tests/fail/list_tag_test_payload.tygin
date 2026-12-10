@@ -1,0 +1,13 @@
+// expect: needs a variant without fields, but 'Cons' has fields
+enum list(n: nat) {
+  Nil where n == 0,
+  Cons(head: int, tail: list(m)) where n == m + 1,
+}
+
+fn nonempty(l: &list(n)) -> bool = l == Cons
+
+fn main() {
+  let a = Cons(1, Nil);
+  println(nonempty(a));
+  free(a);
+}

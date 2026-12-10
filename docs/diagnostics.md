@@ -41,6 +41,11 @@ Common messages:
 | `'a' was already used up at line L` | A linear value is used after it was moved or freed |
 | `used up in the 'then' branch but not in the 'else' branch` | The branches consume different linear values |
 | `assigning to 'buf' would leak the array it holds` | A `var` array gets a new array before the old one was freed or moved |
+| `assigning to 'cur' would leak the list it holds` | A `var` list gets a new list before the old one was matched, freed or moved |
+| `'cur' is used up inside the loop, which may run many times` | A loop body matched or freed an outside list or array without giving the `var` a new one |
+| `'p' borrows a list, so it can only be set to another borrowed list` | A `var` set from a `&` parameter was given an owned value |
+| `'cur.n' is an index of 'cur': it exists only in proofs` | An enum index was used as a runtime value |
+| `tygin: stack overflow` (at runtime) | Recursion deeper than `main`'s stack (`TYGIN_STACK`, default 1 GiB) |
 | `'break' leaves array 'tmp' alive, so it would leak` | A linear value made in the loop body is still live at a `break` or `continue` |
 | `cannot show this recursive call terminates` | The `decreases` measure does not shrink |
 | `this 'match' does not cover 'X'` | A missing arm could be reached |

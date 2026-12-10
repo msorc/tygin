@@ -200,10 +200,13 @@ and they are linked with `-pthread`.
 - **Work stealing.** Each worker keeps a deque of runnable tasks. It runs
   its own newest task first; when it has none, it steals the oldest task
   from another worker.
-- **Tasks** are `ucontext` coroutines. Each has a 4 MiB stack reserved
-  with `MAP_NORESERVE`, so memory is committed only as the stack is
-  used, and a guard page that turns overflow into a crash rather than
-  corruption.
+- **Tasks** are `ucontext` coroutines. Each has a stack reserved with
+  `MAP_NORESERVE`, so memory is committed only as the stack is used, and
+  a guard page that turns overflow into a crash rather than corruption.
+  Spawned tasks get `TYGIN_TASK_STACK` (default 64 MiB), and the task
+  running `main` gets `TYGIN_STACK` (default 1 GiB), as `main` does in a
+  program without tasks (see [Deep recursion and the
+  stack](recursive-types.md#deep-recursion-and-the-stack)).
 - **No preemption.** A task keeps its worker until it waits: on a
   channel operation that cannot go ahead, `sleep_ms`, a `read_int` that
   needs more input, or a `select` with nothing ready. A loop that never

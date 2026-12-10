@@ -19,9 +19,11 @@ fn main() {
 ```
 
 - `var x = e;` declares a mutable local holding an `int`, `bool`, `str`,
-  enum or array. A `var` array stays linear: it gets a new array only
-  after the old one was used up (see [Arrays in `var`](arrays.md#arrays-in-var)).
-  Records and channels cannot be stored in a `var`.
+  enum, array or list (a linear enum). A `var` array or list stays
+  linear: it gets a new value only after the old one was used up (see
+  [Arrays in `var`](arrays.md#arrays-in-var) and [Lists in
+  `var`](#lists-in-var)). Records and channels cannot be stored in a
+  `var`.
 - `x = e;` assigns. Assigning to a `let` binding is an error.
 - `var k: nat = 0;` keeps `nat` on every assignment: each new value is
   proved `>= 0`, and loops may assume it.
@@ -90,7 +92,9 @@ Rules:
 
 - The body must produce unit.
 - The body may not use up a linear value created outside the loop,
-  since it may run many times. It may create and use up its own.
+  since it may run many times. It may create and use up its own, and it
+  may use up a `var` array or list that it refills in the same
+  iteration.
 - The condition may not consume linear values or assign vars.
 - A loop without `decreases` may run forever, like a recursive function
   without one. Loops in lemmas must have `decreases`.
@@ -203,6 +207,37 @@ fn main() {
 
 The loop reassigns `win`, so its length is forgotten at the loop head;
 the invariant `used <= len(win)` keeps `win[used] = v` in bounds.
+
+## Lists in `var`
+
+A loop walks a list (a linear enum, see [Recursive
+enums](recursive-types.md#walking-a-list-in-a-loop)) through a `var`:
+
+```tygin
+// an owned walk: sums the list and frees it node by node
+var cur = l;
+var s = 0;
+while cur != Nil decreases cur.n {
+  match cur {
+    Cons(h, t) => {
+      s = s + h;
+      cur = t;
+    }
+  }
+}
+free(cur);  // the final Nil
+```
+
+- `cur != Nil` tests the variant without moving `cur`, and `cur.n` names
+  its index in the invariant and `decreases`.
+- A loop that reassigns a list `var` forgets its index at the loop head,
+  as it forgets an array's length: `cur` is a `list(cur.n)` for some
+  `cur.n >= 0` that only the invariant constrains.
+- Matching `cur` uses it up, so the body must give it a new list (`cur =
+  t;`) before the iteration ends, and `break` and `continue` need it
+  filled too.
+- `var p = l;` with `l: &list(n)` borrows: `p` walks a list the caller
+  owns, is never freed, and can only be set to other borrowed lists.
 
 ## In C
 

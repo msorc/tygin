@@ -1,0 +1,24 @@
+// expect: 'cur' is used up inside the loop, which may run many times
+enum list(n: nat) {
+  Nil where n == 0,
+  Cons(head: int, tail: list(m)) where n == m + 1,
+}
+
+fn total(l: list(n)) -> int {
+  var cur = l;
+  var s = 0;
+  while cur != Nil decreases cur.n {
+    match cur {
+      Cons(h, t) => {
+        s = s + h;
+        free(t);  // 'cur' is gone and gets no new list
+      }
+    }
+  }
+  free(cur);
+  s
+}
+
+fn main() {
+  println(total(Cons(1, Nil)));
+}

@@ -20,7 +20,8 @@ go test ./...                # same checks from Go (skips if z3 is missing)
 ```
 
 Needs Go 1.22+, gcc or clang, and `z3` on PATH (`pip install z3-solver`).
-Env: `TYGIN_SMT` (solver binary), `CC`, `TYGIN_WORKERS` (task threads), `TYGIN_CACHE` (proof cache dir or
+Env: `TYGIN_SMT` (solver binary), `CC`, `TYGIN_WORKERS` (task threads), `TYGIN_STACK` /
+`TYGIN_TASK_STACK` (stack sizes of a compiled program's main and tasks, default 1G / 64M), `TYGIN_CACHE` (proof cache dir or
 `off`), `TYGIN_SMT_ONESHOT`. `-j N` sets parallel checking. Checker code
 that runs while bodies are checked must not write shared state except
 through `checker.mu` or atomics (`go test -race ./...`).
@@ -51,7 +52,7 @@ whole programs.
 | `internal/lsp` | `tygin lsp`: hand-written JSON-RPC/LSP over stdio; incremental sync (UTF-16 ranges); debounced, serialized checks; diagnostics, formatting, hover (inferred types of locals from `check.Info`, else declarations), definition, completion (`complete.go`) |
 | `internal/static` | static terms (`Var`, `IntC`, `BoolC`, `App`), light simplifying constructors, `Subst`; `smt.go` keeps a pool of `z3 -in` processes (each query in push/pop), renames query vars canonically, and caches results in memory and on disk (`TYGIN_CACHE`, `off` to disable), with model parsing for counterexamples |
 | `internal/check` | `sig.go` elaborates signatures and record types; `check.go` holds per-function state, `prove`, return matching and leak errors; `infer.go` handles expressions and statements, linearity, records and fields; `enum.go` handles enums, field templates, constructors, `match`, and the n-way branch join shared with `if`; `generic.go` handles type-argument inference and instantiation; `passthru.go` infers which inputs a generic function's results are (indices through `T`); `gentype.go` handles generic enums/records and the locked type tables; `call.go` handles calls, built-ins, index unification and termination; `chan.go` handles `spawn` and channels; `info.go` is the opt-in position table for tools (`CheckWithInfo`); `pos.go` formats cross-file line references in notes |
-| `internal/cgen` | emits GNU C11 (statement expressions `({ ... })`); erases lemmas, asserts and indices; `runtime.go` is the green-thread runtime (C), included only when a program spawns or uses channels |
+| `internal/cgen` | emits GNU C11 (statement expressions `({ ... })`); erases lemmas, asserts and indices; `runtime.go` is the green-thread runtime (C), included only when a program spawns or uses channels; `stack.go` runs main on a large stack |
 | `internal/diag` | Rust-style diagnostics with source caret and notes. `Pos.File` is "" in the root file and the path in imported files |
 | `examples/`, `apps/` | programs that must verify and run; library files that are imported live in `apps/lib/` (not run on their own) |
 | `tests/fail/` | programs that must be rejected (`tests/fail/lib/` holds files they import) |
@@ -128,8 +129,8 @@ whole programs.
   owned one moves it (`MatchE.Owned`: cgen frees the node in each arm with
   a payload), binds fields owned, leak-checks them at arm end, and rejects
   `_` arms and `_` for linear fields. `match` on a borrowed binding does not
-  move it and binds linear fields as borrowed. Arrays, channels, records,
-  `var`s and lemma params cannot hold linear enums. A generic enum may name
+  move it and binds linear fields as borrowed. Arrays, channels, records
+  and lemma params cannot hold linear enums (`var`s can, see Loops). A generic enum may name
   itself only as `E[T, ...]` with its own params (`checkSelfRefs`);
   `instType` rewrites that to the instance key before resolving fields.
   In C a linear enum is `struct tl_node_E *` (forward-declared), nullary
@@ -213,6 +214,28 @@ whole programs.
   `a` already consumed (after `e` is checked, so `a = grow(a)` works),
   then un-consumes it (`fs.refilled` keeps the position). `fs.branches`
   compares whole consumed sets, so refilling on one path only is caught.
+- List vars (`loop.go`): `var cur = l` with a linear enum works like a
+  var array (`varElem`; leak on reassign, `fs.refilled`, `loopLinear`),
+  and `havoc` gives it fresh indices named `cur.n` plus `tyInvariants`.
+  `var p = l` from a *lent* borrowed binding (`binding.lent`: a `&`
+  param, a field of a borrowed match on a lent binding, or another such
+  var; `borrowedSource`) makes a borrowing var: `borrowed` and `lent`,
+  reassignable only from lent bindings, never moved. Sound because what a
+  `&` param reaches lives for the whole call. `cur.n` in static positions
+  is `conv`'s `FieldE` case (`sym.idx` from `enumSym`); at runtime it is
+  an error. `x == V` / `x != V` for a non-simple enum var and a
+  payload-free variant is `fs.tagTest`: borrows `x`, gives a fresh bool
+  `is` with `is ⇒ facts(V)` and `!is ⇒ ∨ facts(W)` (`variantFacts`:
+  `where` plus payload invariants, also used by `match` for its tag);
+  cgen emits `->tag` for boxed enums.
+- Stacks (`cgen/stack.go`): C `main` runs `tl_main` via `swapcontext` on
+  an `mmap(MAP_NORESERVE)` stack of `TYGIN_STACK` bytes (default 1G,
+  guard page, SIGSEGV handler on a sigaltstack prints "stack overflow");
+  the runtime gives the main task that size and spawned tasks
+  `TYGIN_TASK_STACK` (64M; `tlrt_spawn_on`). gcc/clang `-O2` turn tail
+  calls and `1 + f(t)` accumulations into loops (owned `match` frees the
+  node before the arm, so arms can end in tail calls); `Cons(h, f(t))` is
+  not a tail call (about 32 bytes of stack per element).
 - Overflow mode: `fs.noOverflow` runs after each runtime `+ - * / %` and
   unary `-` (not in lemmas, or when `fs.erased > 0`: asserts and lemma
   args). It assumes int64 ranges for the operands and for `runtimeInts` of
@@ -332,6 +355,8 @@ import "../apps/lib/mset"   // mset(a, n), perm(a, old(a), n), swap(a, i, j), ms
 enum list(n: nat) { Nil where n == 0, Cons(head: int, tail: list(m)) where n == m + 1 }  // linear, on the heap
 fn length(l: &list(n)) -> int(n) decreases n = match l { Nil => 0, Cons(_, t) => 1 + length(t) }  // borrowed match
 fn append(a: list(n), b: list(k)) -> list(n + k) decreases n = match a { Nil => b, Cons(h, t) => Cons(h, append(t, b)) }
+var cur = l; while cur != Nil invariant cur.n + k == n decreases cur.n { match cur { Cons(h, t) => { k = k + 1; cur = t; } } } free(cur);
+var p = l;   // with l: &list(n): a borrowing var, steps with 'p = t' through a borrowed match; never freed
 ```
 
 Built-ins: `arr_new(n, v)`, `free(a)` (arrays and linear enums), `len(a)`, `print(x)`, `println(x?)`,
@@ -355,9 +380,12 @@ send(tx, v) => e, after(ms) => e }`. Comments: `//` and `/* */`. Int literals al
   except that an enum's payload may hold the enum itself or an earlier
   linear enum. Types cannot be mutually recursive, and records cannot be
   recursive. Generic types take int/nat/bool/str/enum type arguments
-  (`option[list]` is linear). Records, arrays, channels and `var`s cannot
-  hold linear enums, and loops cannot walk a list (use recursion).
-- `var` holds scalars and arrays, not records, channels or linear enums.
+  (`option[list]` is linear). Records, arrays and channels cannot hold
+  linear enums.
+- `var` holds scalars, arrays and linear enums, not records or channels.
+  A borrowing list `var` starts only from a `&` parameter (or a field of
+  matching one) and only walks forward. `==` on a linear enum is only the
+  variant test `x == V` with a payload-free `V`.
   `break` and `continue` are statements only (not inside expressions), and
   a `break` cannot use up an outside linear value (free it after the loop).
 - Type arguments carry no indices; indices flow through `T` only when a
@@ -394,8 +422,10 @@ send(tx, v) => e, after(ms) => e }`. Comments: `//` and `/* */`. Int literals al
    option[T: type]`, `type pair[A: type, B: type]`), and recursive enums
    (`enum list(n: nat)`, generic `stack[T]`; `examples/lists.tygin`):
    linear heap values with indices through the recursion, and indices
-   through `T` by inferred pass-through postconditions. Next: mutual
-   recursion, linear payloads in records.
+   through `T` by inferred pass-through postconditions; loops over lists
+   (`var cur = l`, `cur != Nil`, `cur.n`; `examples/list_loops.tygin`) and
+   a 1 GiB lazily committed main stack. Next: mutual recursion, linear
+   payloads in records.
 3. ~~`while` loops with `invariant` and `decreases`~~ (done: `var`, `x = e`,
    `while`).
 4. ~~Green threads~~ (done: `spawn`, `channel/send/recv/clone/close`, M:N

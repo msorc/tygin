@@ -1,0 +1,152 @@
+// Walking lists with 'while' loops: constant stack, so lists of a
+// million elements are no problem.
+//
+// - 'var cur = l;' holds an owned list. Matching it takes the first node
+//   apart, and 'cur = t;' moves on to the tail.
+// - 'var p = l;' with 'l: &list(n)' borrows: 'p' steps through a list
+//   that the caller still owns.
+// - 'cur != Nil' looks at the tag without moving 'cur', and 'cur.n'
+//   names its length in invariants and 'decreases'.
+
+enum list(n: nat) {
+  Nil where n == 0,
+  Cons(head: int, tail: list(m)) where n == m + 1,
+}
+
+// lo, lo + 1, ..., lo + n - 1, built from the back.
+fn range(lo: int, n: nat) -> list(n) {
+  var out = Nil;
+  var k = n;
+  while k > 0 invariant 0 <= k && k <= n && out.n == n - k decreases k {
+    k = k - 1;
+    out = Cons(lo + k, out);
+  }
+  out
+}
+
+// A borrowed walk: the list stays with the caller.
+fn length(l: &list(n)) -> int(n) {
+  var p = l;
+  var k = 0;
+  while p != Nil invariant k + p.n == n decreases p.n {
+    match p {
+      Cons(_, t) => {
+        k = k + 1;
+        p = t;
+      }
+    }
+  }
+  k
+}
+
+fn sum(l: &list(n)) -> int {
+  var p = l;
+  var s = 0;
+  while p != Nil decreases p.n {
+    match p {
+      Cons(h, t) => {
+        s = s + h;
+        p = t;
+      }
+    }
+  }
+  s
+}
+
+// 'break' leaves the walk early.
+fn contains(l: &list(n), x: int) -> bool {
+  var p = l;
+  var found = false;
+  while p != Nil decreases p.n {
+    match p {
+      Cons(h, t) => {
+        if h == x {
+          found = true;
+          break;
+        }
+        p = t;
+      }
+    }
+  }
+  found
+}
+
+// An owned walk: each node is freed as it is matched, and its head moves
+// onto 'out'. After the loop 'cur' is Nil, which 'match' uses up.
+fn rev_onto(a: list(n), b: list(k)) -> list(n + k) {
+  var cur = a;
+  var out = b;
+  while cur != Nil invariant cur.n + out.n == n + k decreases cur.n {
+    match cur {
+      Cons(h, t) => {
+        out = Cons(h, out);
+        cur = t;
+      }
+    }
+  }
+  match cur { Nil => out }
+}
+
+fn reverse(a: list(n)) -> list(n) = rev_onto(a, Nil)
+
+fn append(a: list(n), b: list(k)) -> list(n + k) = rev_onto(reverse(a), b)
+
+// The even elements, in order. The result's length is only bounded:
+// 'r.n' names it in 'ensures'.
+fn evens(a: list(n)) -> (r: list) ensures r.n <= n {
+  var cur = a;
+  var out = Nil;
+  while cur != Nil invariant out.n + cur.n <= n decreases cur.n {
+    match cur {
+      Cons(h, t) => {
+        if h % 2 == 0 {
+          out = Cons(h, out);
+        }
+        cur = t;
+      }
+    }
+  }
+  free(cur);
+  reverse(out)
+}
+
+// Recursion that is not a tail call needs one stack frame per element;
+// main runs on a 1 GiB lazily committed stack, so this is fine too.
+fn range_rec(lo: int, n: nat) -> list(n) decreases n =
+  if n == 0 { Nil } else { Cons(lo, range_rec(lo + 1, n - 1)) }
+
+fn print_list(l: &list(n)) {
+  var p = l;
+  while p != Nil decreases p.n {
+    match p {
+      Cons(h, t) => {
+        print(h);
+        print(" ");
+        p = t;
+      }
+    }
+  }
+  println();
+}
+
+fn main() {
+  let small = append(range(1, 3), range(10, 2));
+  print_list(small);  // 1 2 3 10 11
+  let r = reverse(small);
+  print_list(r);             // 11 10 3 2 1
+  println(contains(r, 10));  // true
+  println(contains(r, 7));   // false
+  let e = evens(r);
+  print_list(e);  // 10 2
+  free(e);
+
+  let big = range(0, 1_000_000);
+  println(length(big));  // 1000000
+  println(sum(big));     // 499999500000
+  let back = reverse(big);
+  println(contains(back, 999_999));  // true
+  let both = append(back, range_rec(0, 1_000_000));
+  println(length(both));  // 2000000
+  println(sum(both));     // 999999000000
+  free(both);
+}

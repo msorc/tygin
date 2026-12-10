@@ -73,13 +73,16 @@ static void tlrt_lock_take(tlrt_lock *l) {
 }
 static void tlrt_lock_give(tlrt_lock *l) { atomic_store_explicit(l, 0, memory_order_release); }
 
-#define TL_STACK ((size_t)4 << 20) /* reserved per task, committed as used */
+/* Stack sizes (stackC): main's task gets TYGIN_STACK, others
+   TYGIN_TASK_STACK; reserved per task, committed as used. */
+static size_t tlrt_task_stack;
 
 typedef struct tlrt_task {
 	ucontext_t ctx;
 	void (*fn)(void *);
 	void *arg;
 	char *stack;
+	size_t stack_size;
 	int done;
 	int chan_wait; /* blocked on channels only (counted by the deadlock check) */
 	void *fiber;   /* TSan only */
@@ -172,16 +175,16 @@ static void tlrt_task_entry(void) {
 	swapcontext(&t->ctx, &tlrt_me()->sched);
 }
 
-static void tlrt_spawn(void (*fn)(void *), void *arg) {
+static void tlrt_spawn_on(void (*fn)(void *), void *arg, size_t stack) {
 	tlrt_task *t = calloc(1, sizeof *t);
 	if (!t) tl_oom();
-	t->stack = mmap(NULL, TL_STACK, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
-	if (t->stack == MAP_FAILED) tl_oom();
-	mprotect(t->stack, 4096, PROT_NONE); /* guard page: overflow faults instead of corrupting */
+	t->stack = tl_stack_alloc(stack);
+	if (!t->stack) tl_oom();
+	t->stack_size = stack;
 	t->fn = fn, t->arg = arg;
 	getcontext(&t->ctx);
 	t->ctx.uc_stack.ss_sp = t->stack;
-	t->ctx.uc_stack.ss_size = TL_STACK;
+	t->ctx.uc_stack.ss_size = stack;
 	t->ctx.uc_link = NULL;
 	makecontext(&t->ctx, tlrt_task_entry, 0);
 	TLRT_FIBER(t->fiber = __tsan_create_fiber(0));
@@ -189,6 +192,8 @@ static void tlrt_spawn(void (*fn)(void *), void *arg) {
 	tlrt_worker *w = tlrt_me();
 	tlrt_push(w ? w : &tlrt_workers[0], t);
 }
+
+static void tlrt_spawn(void (*fn)(void *), void *arg) { tlrt_spawn_on(fn, arg, tlrt_task_stack); }
 
 /* Called by the current task holding the n locks in ls, which guard
    everything that can wake it; returns, with them released, once it was
@@ -251,7 +256,7 @@ static void *tlrt_worker_main(void *p) {
 		}
 		if (done) {
 			TLRT_FIBER(__tsan_destroy_fiber(t->fiber));
-			munmap(t->stack, TL_STACK);
+			munmap(t->stack, t->stack_size);
 			free(t);
 			if (atomic_fetch_sub(&tlrt_counts, TLRT_LIVE) >> 32 == 1) {
 				pthread_mutex_lock(&tlrt_idle_mu);
@@ -272,7 +277,10 @@ static void tlrt_run(void (*entry)(void *)) {
 	tlrt_workers = calloc((size_t)n, sizeof *tlrt_workers);
 	if (!tlrt_workers) tl_oom();
 	for (int i = 0; i < n; i++) pthread_mutex_init(&tlrt_workers[i].q.mu, NULL);
-	tlrt_spawn(entry, NULL);
+	tlrt_task_stack = tl_stack_size("TYGIN_TASK_STACK", TL_TASK_STACK);
+	if (!tlrt_task_stack) tlrt_task_stack = TL_TASK_STACK;
+	size_t main_stack = tl_stack_size("TYGIN_STACK", TL_MAIN_STACK);
+	tlrt_spawn_on(entry, NULL, main_stack ? main_stack : TL_TASK_STACK);
 	for (int i = 1; i < n; i++) pthread_create(&tlrt_workers[i].th, NULL, tlrt_worker_main, &tlrt_workers[i]);
 	tlrt_worker_main(&tlrt_workers[0]);
 	for (int i = 1; i < n; i++) pthread_join(tlrt_workers[i].th, NULL);

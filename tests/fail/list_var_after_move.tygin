@@ -1,0 +1,16 @@
+// expect: 'cur' was already used up
+enum list(n: nat) {
+  Nil where n == 0,
+  Cons(head: int, tail: list(m)) where n == m + 1,
+}
+
+fn f(l: list(n)) {
+  var cur = l;
+  let x = cur;  // moves the list out of 'cur'
+  free(x);
+  free(cur);
+}
+
+fn main() {
+  f(Cons(1, Nil));
+}

@@ -1,0 +1,18 @@
+// expect: 'cur' gets a new list in the 'then' branch but not in the 'else' branch
+enum list(n: nat) {
+  Nil where n == 0,
+  Cons(head: int, tail: list(m)) where n == m + 1,
+}
+
+fn f(l: list(n), again: bool) {
+  var cur = l;
+  free(cur);
+  if again {
+    cur = Cons(1, Nil);  // only on one path
+  }
+  free(cur);
+}
+
+fn main() {
+  f(Nil, true);
+}

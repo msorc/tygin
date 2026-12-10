@@ -1,0 +1,16 @@
+// expect: 'p' borrows a list, so it can only be set to another borrowed list
+enum list(n: nat) {
+  Nil where n == 0,
+  Cons(head: int, tail: list(m)) where n == m + 1,
+}
+
+fn f(l: &list(n)) {
+  var p = l;      // borrows 'l'
+  p = Cons(1, Nil);  // an owned list would never be freed
+}
+
+fn main() {
+  let a = Cons(1, Nil);
+  f(a);
+  free(a);
+}

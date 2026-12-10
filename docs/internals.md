@@ -20,7 +20,7 @@ source ─▶ load   (parse the file and its imports, merge into one program)
 | | `passthru.go` | Indices through type parameters: the pass-through summaries of generic bodies, stated as `ensures` of each instance |
 | | `call.go` | Calls, built-ins, index unification, termination |
 | | `info.go` | Opt-in table of local types and facts by position, for the language server (`CheckWithInfo`) |
-| `internal/cgen` | `cgen.go` | C code generation |
+| `internal/cgen` | `cgen.go`, `stack.go`, `runtime.go` | C code generation; `stack.go` is main's large stack, `runtime.go` the green-thread runtime |
 | `internal/diag` | `diag.go` | Diagnostics rendering. `Pos.File` is empty in the root file and names the file in imported ones |
 | `internal/load` | `load.go` | Reads a file and its `import`s (once each, cycles rejected), qualifies the names of files imported with `as`, reports names declared in two files, merges everything into one `syntax.Program` (imports first) and renders diagnostics against the right file |
 | `internal/format` | `format.go` | The formatter: prints the AST back as canonical source, using `Program.Comments`, `Items` and `Layout` (comments, source order, end positions, parentheses), which the parser keeps for tools and the checker ignores |
@@ -69,3 +69,10 @@ source ─▶ load   (parse the file and its imports, merge into one program)
   `let`s nest freely.
 - There are no runtime checks: bounds, division and exhaustiveness are all
   proved.
+- C `main` runs the program's `main` on a large stack (`stack.go`): an
+  `mmap(MAP_NORESERVE)` region of `TYGIN_STACK` bytes (default 1 GiB)
+  with a guard page, entered with `makecontext`/`swapcontext`. A SIGSEGV
+  handler on an alternate signal stack reports a guard-page hit as
+  "stack overflow". With tasks, the runtime gives the main task the same
+  size and spawned tasks `TYGIN_TASK_STACK`. Tail calls are left to the C
+  compiler, which turns them into jumps at `-O2`.

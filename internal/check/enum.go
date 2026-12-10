@@ -100,7 +100,12 @@ func (c *checker) enumSym(t TyEnum) sym {
 	if c.enums.at(t.Name).Tagged {
 		return sym{term: t.Idx[0]}
 	}
-	return sym{other: "a " + t.Name}
+	def := c.enums.at(t.Name)
+	idx := map[string]static.Term{}
+	for i, p := range def.Params[:len(def.Params)-def.Extra] {
+		idx[p.Display] = t.Idx[i]
+	}
+	return sym{other: "a " + t.Name, idx: idx}
 }
 
 // enumArg rejects a bare integer where an enum-sorted index is expected.
@@ -774,7 +779,7 @@ func (fs *fstate) branches(bs []branch, note string) []Ty {
 					continue
 				}
 				if _, before := start[x]; before {
-					throw(diag.Errorf(fs.refilled[x], "'%s' gets a new array in %s but not in %s", x.name, bs[k].label, bs[i].label).
+					throw(diag.Errorf(fs.refilled[x], "'%s' gets a new %s in %s but not in %s", x.name, kindWord(x.ty), bs[k].label, bs[i].label).
 						Note("%s", note))
 				}
 				throw(diag.Errorf(final[i][x], "'%s' is used up in %s but not in %s", x.name, bs[i].label, bs[k].label).
@@ -819,11 +824,11 @@ func (fs *fstate) match(e *syntax.MatchE) Ty {
 	// A borrowed linear enum is looked into, not moved: its payload
 	// fields are borrowed too. Any other scrutinee is used up.
 	var st Ty
-	borrowed := false
+	borrowed, lent := false, false
 	if v, ok := e.Scrut.(*syntax.VarE); ok {
 		if b := fs.lookupBinding(v.Name); b != nil && b.borrowed && isLinear(b.ty) {
 			fs.use(v)
-			st, borrowed = b.ty, true
+			st, borrowed, lent = b.ty, true, b.lent
 			v.RT = rtOf(b.ty)
 		}
 	}
@@ -858,7 +863,7 @@ func (fs *fstate) match(e *syntax.MatchE) Ty {
 		markTag(tg, def)
 		fs.assume(rangeOf(def, tg))
 		for _, v := range def.Variants {
-			fs.assume(static.Implies(static.Eq(tg, v.tagConst()), static.Subst(v.Where, vmaps[v.Tag])))
+			fs.assume(static.Implies(static.Eq(tg, v.tagConst()), fs.variantFacts(v, vmaps[v.Tag])))
 		}
 		tag = tg
 	}
@@ -931,7 +936,7 @@ func (fs *fstate) match(e *syntax.MatchE) Ty {
 				mark := len(fs.vars)
 				fs.letBind(b, fs.fieldTyIn(vmaps[v.Tag], v.Fields[i], b), arm.BindPos[i], mark)
 				if borrowed && isLinear(fs.scope.b.ty) {
-					fs.scope.b.borrowed = true
+					fs.scope.b.borrowed, fs.scope.b.lent = true, lent
 				}
 			}
 			t := fs.inferWant(arm.Body, want)

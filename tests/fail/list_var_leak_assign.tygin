@@ -1,0 +1,15 @@
+// expect: assigning to 'cur' would leak the list it holds
+enum list(n: nat) {
+  Nil where n == 0,
+  Cons(head: int, tail: list(m)) where n == m + 1,
+}
+
+fn f(l: list(n)) {
+  var cur = l;
+  cur = Nil;  // the old list was never used up
+  free(cur);
+}
+
+fn main() {
+  f(Cons(1, Nil));
+}
