@@ -5,6 +5,11 @@ linear (use-exactly-once) resources and proofs that are checked by Z3 and
 then erased. Programs compile to plain C with no runtime checks, except
 where a program asks for them ([gradual verification](language/gradual.md)).
 
+**Start here: [the tutorial](tutorial/README.md).** Twenty chapters
+that teach the language step by step, with runnable programs, the real
+diagnostics and exercises with solutions. The pages below are the
+reference.
+
 ## Guide
 
 | Page | What it covers |
