@@ -135,7 +135,7 @@ The loader puts imported files first (in dependency order) and the
 importing file last, so a lemma may call lemmas from the files it
 imports, and an enum may be used in the payloads of enums declared after
 it. Diagnostics name the file they point into, and so do notes that cite
-a declaration in another file (`'stock.take' (lib/stock.tgn:24)
+a declaration in another file (`'stock.take' (lib/stock.tgn:25)
 requires n <= q`, `in 'first[int]', needed at line 8:11 of the main
 file`).
 
@@ -562,7 +562,7 @@ times the fastest run):
 solver: Z3 version 4.16.0 - 64 bit; 5 runs (seed 0: plain; seed k: random seeds k, facts shuffled), no disk cache
 seed 0: 172 obligations in 0.25s
 ...
-examples/x.tgn:12:10: brittle: assertion may not hold: proved under seed 0,2,3; timed out under seed 1,4
+shop.tgn:12:10: brittle: assertion may not hold: proved under seed 0,2,3; timed out under seed 1,4
     goal: forall k :: ...
 167 obligations: 1 brittle, 0 slow (longest 5.002s)
 ```

@@ -288,7 +288,7 @@ empty, so reading `map_key(m, 0)` needs a test first:
 
 ```
 error: precondition of 'map_key' may not hold
-  = 'map_key' (std/map.tgn:123) requires 0 <= i && i < n
+  = 'map_key' (std/map.tgn:354) requires 0 <= i && i < n
   = cannot prove: 0 < m.n
   = counterexample: m.n = 0
 ```

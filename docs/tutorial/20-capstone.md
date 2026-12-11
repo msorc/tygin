@@ -752,12 +752,12 @@ error: cannot show this loop terminates
    |               ^
   = each iteration must keep the 'decreases' measure >= 0 and make it smaller
   = cannot prove: n - i >= 0 at the start of the iteration, and n - i smaller at its end than at its start
-  = counterexample: i = 0, n = 1
+  = counterexample: i = 11798, n = 11799
   = the measure n - i is 1 at the start of the iteration and still 1 at its end
   = every path that goes on to the next iteration must make n - i smaller; a path that should end the loop can 'break'
 ```
 
-With `n = 1` and `i = 0`, nothing the checker knows stops `word_end`
+With `i = 11798` and `n = 11799`, nothing the checker knows stops `word_end`
 from returning `0`; the counterexample shows exactly the missing fact.
 
 Keep the verb alive across the `?`s (test `len(verb) == 0` directly and
@@ -765,9 +765,9 @@ free it at the end):
 
 ```text
 error: 'verb' would leak if this '?' returns early
-  --> examples/capstone_kv.tgn:115:16
+  --> examples/capstone_kv.tgn:114:16
     |
-115 |     arity(t, 3)?;
+114 |     arity(t, 3)?;
     |                ^
   = 'verb' (declared on line 106) is linear: use it up before the '?', or take the value apart with 'match' and use up 'verb' in both arms
 ```

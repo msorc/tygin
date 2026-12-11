@@ -415,7 +415,7 @@ error: precondition of 'vec_get' may not hold
   |
 7 |   println(vec_get(rest, 0));
   |           ^
-  = 'vec_get' (std/vec.tgn:103) requires 0 <= i && i < n
+  = 'vec_get' (std/vec.tgn:127) requires 0 <= i && i < n
 ```
 
 A vector of texts:
@@ -426,7 +426,7 @@ error: type 'text' does not satisfy 'Copy' required by 'vec_new'
   |
 9 |   var names = vec_new(text_of("x"));
   |               ^
-  = 'vec_new' declares [T: Copy] at std/vec.tgn:18
+  = 'vec_new' declares [T: Copy] at std/vec.tgn:34
   = texts are linear (each value is used exactly once), so they are not Copy; take them by '&' to use them with Eq, Ord or Show
 ```
 
