@@ -1,0 +1,18 @@
+// expect: array index may be out of bounds
+type order(p) requires p >= 0 { price: int(p), notes: arr(int, p) }
+
+impl order {
+  fn mk(p: nat) -> order(p) = order { price: p, notes: arr_new(p, 0) }
+}
+
+fn main() {
+  let o: option[order] = Some(mk(2));
+  match o {
+    Some(r) => {
+      // len(r.notes) == r.price == 2: index 2 is out of bounds.
+      println(r.notes[2]);
+      free(r);
+    }
+    None => {}
+  }
+}

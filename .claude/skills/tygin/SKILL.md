@@ -330,14 +330,20 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   records, **not channels**. A record `var` changes by `r = add(r, x);`
   (the call uses up the old one); `r.n` names its index `n` in
   invariants.
+- A constructor takes indices its payload and `where` don't fix from the
+  expected type: in `fn p(..) -> pval(i, n)`, `PFail(e)` is a
+  `pval(i, n)`; elsewhere annotate (`let r: pval(i, n) = ...`) or write
+  `PFail[i = i, n = n](e)`.
 - Tuples only as results: `-> (a: int, b: int)`, `let (a, b) = f();`.
   No tuple parameters, no nested tuples.
 - Arrays cannot hold records, texts or arrays directly: use a slot enum
   (`arr(slot, n)`). Array elements and channel messages are written
   without indices (`arr(slot, n)`, `sender[part]`, `sender[arr(int)]`).
 - Generic type arguments are index-free plain types (int, bool, str,
-  enums, records for functions); never arrays (write `arr(T, n)` in the
-  signature). Give type parameters bounds for what the body does:
+  float, enums, records, `text`); never arrays (write `arr(T, n)` in the
+  signature). `option[text]`, `result[order, E]`, `pair[order, int]`
+  are linear like what they hold (free them or match them; no `Copy`),
+  and `vec[order]`/`vec[text]` are rejected (arrays hold neither). Give type parameters bounds for what the body does:
   `[T: Eq]` for `==`, `[T: Ord]` for `<` (int, float, simple enums; not
   str or bool), `[T: Show]` for `print`, `[T: Copy]` to use a value twice
   or drop it; join with `+`. A bounded generic is checked once against

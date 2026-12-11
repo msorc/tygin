@@ -224,6 +224,9 @@ func (c *checker) satisfies(t syntax.TypeExpr, b string) (bool, string) {
 		if t.Name == "sender" || t.Name == "receiver" {
 			return false, "channel endpoints are linear, so they have none of Copy, Eq, Ord and Show"
 		}
+		if isTextType(t) {
+			return false, "texts are linear (each value is used exactly once), so they have none of Copy, Eq, Ord and Show; compare them with text_eq and text_cmp"
+		}
 	}
 	return false, ""
 }

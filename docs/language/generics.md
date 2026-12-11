@@ -173,8 +173,10 @@ with arguments, so `map[bool, int]` is "type 'bool' does not satisfy
 - A generic function is a value only as an instance: `max[T = int]`.
 - When nothing determines one, pass it: `f[T = bool](...)`.
 - A type argument is a plain type without indices: `int`, `nat`, `bool`,
-  `str`, `unit`, an enum, or a record (which stays linear). Arrays can't
-  be type arguments; write `arr(T, n)` in the signature instead.
+  `str`, `float`, `unit`, an enum, a record or `text` (records and texts
+  stay linear: each value of `T` is then used exactly once, and the
+  bounds `Copy`, `Eq`, `Ord` and `Show` reject them). Arrays can't be
+  type arguments; write `arr(T, n)` in the signature instead.
 - A type argument has no index itself, but indices still flow through
   `T`: see [Indices through type parameters](#indices-through-type-parameters).
 
@@ -227,10 +229,15 @@ Declaring your own, as above, replaces the built-in one.
 
   Otherwise write them: `None[T = int]`.
 - **What a type argument can be.** A type argument of a generic enum or
-  record is `int`, `nat`, `bool`, `str` or an enum, including another
-  instance and a linear enum (`option[list]` is then linear). A record or
-  an array can't be one; a non-generic record or enum can hold them as
-  fields instead.
+  record is `int`, `nat`, `bool`, `str`, `float`, an enum (including
+  another instance and a linear enum), a record or `text`. An instance
+  whose payload or field holds something linear is linear itself:
+  `option[list]`, `option[text]`, `result[order, str]` and every generic
+  record are used exactly once, `free`d with everything they hold, and
+  have none of `Copy`, `Eq`, `Ord`, `Show`. An array can't be a type
+  argument, and a type parameter used as an array element (`items:
+  arr(T, n)`) takes only element types (`vec[text]`, `vec[order]` are
+  rejected: arrays hold neither texts nor records).
 - **Variant names** are shared by all instances. In a static expression
   `None` and `Some` are tag constants, as with any enum.
 
@@ -262,6 +269,51 @@ fn main() {
 
 A generic parameter type like `option[T]` takes part in inference:
 calling `unwrap_or(find(a, 7), -1)` with an `option[int]` makes `T = int`.
+
+Texts and records as type arguments read like any other:
+
+```tygin
+type order(p) requires p >= 0 {
+  id: int,
+  price: int(p),
+}
+
+impl order {
+  fn new_order(id: int, price: nat) -> order(price) =
+    order { id: id, price: price }
+  fn close_order(o: order(p)) -> int(p) {
+    let order { id: _, price } = o;
+    price
+  }
+}
+
+// The first k bytes of t, if it has that many.
+fn prefix(t: &text(n), k: int) -> option[text] =
+  if 0 < k && k <= n { Some(slice(t, 0, k)) } else { None }
+
+fn checked(id: int, price: int) -> result[order, str] =
+  if price >= 0 { Ok(new_order(id, price)) } else { Err("negative price") }
+
+fn main() {
+  let t = text_of("hello world");
+  match prefix(t, 5) {
+    Some(w) => {
+      println(w);
+      free(w);
+    }
+    None => println("too short"),
+  }
+  free(t);
+  match checked(1, 40) {
+    Ok(o) => println(close_order(o)),
+    Err(e) => println(e),
+  }
+}
+```
+
+A text's length and a record's indices come through `T` as an int's
+index does (below); a text's bytes do not (each read of a text held in
+a payload or a generic field has unknown contents).
 
 Generic enums can be recursive, as in `enum stack[T: type](n: nat) {
 Empty where n == 0, Push(top: T, rest: stack[T](m)) where n == m + 1 }`:
@@ -302,7 +354,9 @@ Two things make this work:
   like `option[int]`, the payload of `Some(value: T)` becomes an extra
   index of the type, so `Some(3)` is an `option[int]` whose payload is an
   `int(3)`, and `match` gives that `int(3)` back. The same holds for
-  record fields typed by a parameter (`pair[A, B]` with `first: A`). These
+  record fields typed by a parameter (`pair[A, B]` with `first: A`), for
+  the length of a text (`T = text`) and for the indices of a record
+  (`T = order`; the contents of arrays inside it stay unknown). These
   indices are never written; a type written without indices means "some
   payload", as usual.
 - **Each instance gets an inferred postcondition** saying which inputs

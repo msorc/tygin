@@ -1,0 +1,145 @@
+// Texts and records as type arguments: option[text], result[order, E],
+// pair[order, int]. An instance whose payload or field holds a linear
+// value is linear itself: used exactly once, freed with everything it
+// holds. Lengths and record indices still flow through T.
+
+type order(p) requires p >= 0 {
+  id: int,
+  price: int(p),
+  tags: arr(int, 2),
+}
+
+impl order {
+  fn new_order(id: int, price: nat) -> order(price) =
+    order { id: id, price: price, tags: arr_new(2, 0) }
+
+  // close_order uses an order up and returns what it cost.
+  fn close_order(o: order(p)) -> int(p) {
+    let order { id: _, price, tags } = o;
+    free(tags);
+    price
+  }
+}
+
+type pair[A: type, B: type] {
+  first: A,
+  second: B,
+}
+
+impl pair {
+  fn pair_of[A: type, B: type](a: A, b: B) -> pair[A, B] =
+    pair { first: a, second: b }
+
+  fn unpair[A: type, B: type](p: pair[A, B]) -> (A, B) {
+    let pair { first, second } = p;
+    (first, second)
+  }
+}
+
+// The first word of t (up to a space), if there is one.
+fn first_word(t: &text(n)) -> option[text] {
+  var i = 0;
+  while i < n && byte_at(t, i) != 32
+    invariant 0 <= i && i <= n
+    decreases n - i
+  {
+    i = i + 1;
+  }
+  if i == 0 { None } else { Some(slice(t, 0, i)) }
+}
+
+// A generic function over a linear T: each value is used exactly once.
+fn or_else[T: type](o: option[T], d: T) -> T = match o {
+  Some(v) => {
+    free(d);
+    v
+  }
+  None => d,
+}
+
+// A collection of records: a generic stack holds them on the heap, its
+// size an index.
+enum stack[T: type](n: nat) {
+  Empty where n == 0,
+  Push(top: T, rest: stack[T](m)) where n == m + 1,
+}
+
+// close_all closes every order and sums the prices.
+fn close_all(s: stack[order](n)) -> int decreases n = match s {
+  Empty => 0,
+  Push(o, rest) => close_order(o) + close_all(rest),
+}
+
+fn pop[T: type](s: stack[T](n)) -> (T, stack[T]) requires n > 0 = match s {
+  Push(top, rest) => (top, rest),
+}
+
+enum order_error {
+  Negative(price: int),
+  TooBig(price: int),
+}
+
+fn checked_order(id: int, price: int) -> result[order, order_error] {
+  if price < 0 {
+    Err(Negative(price))
+  } else if price > 1000 {
+    Err(TooBig(price))
+  } else {
+    Ok(new_order(id, price))
+  }
+}
+
+fn total(ids: int) -> result[int, order_error] {
+  // An order is linear: close it before the next '?' may return early.
+  let a = close_order(checked_order(ids, 30)?);
+  let b = close_order(checked_order(ids + 1, 12)?);
+  Ok(a + b)
+}
+
+fn main() {
+  let line = text_of("hello world");
+  match first_word(line) {
+    Some(w) => {
+      println(w);
+      free(w);
+    }
+    None => println("(empty)"),
+  }
+  free(line);
+  // A text's length flows through T: or_else gives back a text(3).
+  let t = or_else(Some(text_of("abc")), text_of(""));
+  assert len(t) == 3;
+  println(t);
+  free(t);
+  match checked_order(1, 2000) {
+    Ok(o) => println(close_order(o)),
+    Err(e) => match e {
+      Negative(p) => println(p),
+      TooBig(p) => println(f"too big: {p}"),
+    }
+  }
+  match total(7) {
+    Ok(s) => println(s),
+    Err(_) => println("error"),
+  }
+  // A record's indices flow through a payload: price 25 comes back.
+  let o: option[order] = Some(new_order(3, 25));
+  match o {
+    Some(x) => {
+      assert x.price == 25;
+      let p = close_order(x);
+      println(p);
+    }
+    None => {}
+  }
+  let orders = Push(new_order(5, 10), Push(new_order(6, 20), Empty));
+  let (top, rest) = pop(orders);
+  println(close_order(top));
+  println(close_all(rest));
+  // pair[order, text]: a record holding a record and a text.
+  let p = pair_of(new_order(4, 9), text_of("note"));
+  println(p.first.price + len(p.second));
+  let (a, b) = unpair(p);
+  println(close_order(a));
+  free(b);
+}

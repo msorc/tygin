@@ -1,0 +1,14 @@
+// expect: 'option[order]' is linear
+type order(p) requires p >= 0 { price: int(p) }
+
+impl order {
+  fn mk(p: nat) -> order(p) = order { price: p }
+}
+
+fn keep[T: Copy](x: T) -> T = x
+
+fn main() {
+  // An option holding a record holds something linear: it is linear too.
+  let o = keep(Some(mk(3)));
+  free(o);
+}

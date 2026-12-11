@@ -190,6 +190,17 @@ verified by the instance like any postcondition, and what it does not
 understand gives no fact. Generic enums and records are instantiated the
 same way (`option[int]` is a type name); a payload of type `T` keeps its
 index as an extra index of the instance, so `Some(3)` holds an `int(3)`.
+Type arguments may be linear (records, texts, linear enums): an instance
+whose payload or field holds one is linear itself, so `option[text]` and
+`result[order, E]` follow the same use-exactly-once rules as what they
+hold, and a text's length or a record's indices flow through `T` the same
+way (their array contents do not).
+
+Constructor indices that neither the payload nor a `where` equation fixes
+come from the expected type when the context states it: the function's
+result type (through blocks, branches and arms) or a `let` annotation.
+So `PFail(e)` in a function returning `pval(i, n)` is `pval(i, n)`, and
+only the `where` of the variant is left to prove.
 
 Bounds (`T: Eq`, `Ord`, `Copy`, `Show`, joined with `+`) move capability
 errors out of instances. A call checks each type argument against its

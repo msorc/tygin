@@ -1,0 +1,5 @@
+// expect: is never used up
+fn main() {
+  let o: option[text] = Some(text_of("hello"));
+  println(1);
+}

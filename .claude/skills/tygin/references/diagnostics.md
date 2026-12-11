@@ -136,8 +136,9 @@ error: array index may be out of bounds
 | `arr_new cannot fill an array with a text` | Arrays of texts | A slot enum holding the text |
 | `tuples cannot be parameters; pass the parts separately` | Tuple parameter | Separate parameters |
 | `a channel of the record 'part' is written without its indices: part` | `sender[part(1)]` | `sender[part]` (likewise `sender[arr(int)]`) |
+| `cannot infer the index of this pval` | A variant's payload and `where` equations don't fix every enum index, and no expected type gives them | Return it from a fn whose result type names the indices (`-> pval(i, n)`), annotate `let r: pval(i, n) = ...`, or write `PFail[i = i, n = n](e)` |
 | `cannot pass arr(int, _) as type parameter 'T'` | Arrays are not type arguments | Write `arr(T, n)` in the generic signature |
-| `type 'str' does not satisfy 'Ord' required by 'max'` | The type argument lacks a bound (str has no `==`/`<`, bool no `<`, records and lists have none) | Use another type, or a non-generic function (texts: `text_cmp`) |
+| `type 'str' does not satisfy 'Ord' required by 'max'` | The type argument lacks a bound (str has no `==`/`<`, bool no `<`, records, texts, lists and instances holding them have none) | Use another type, or a non-generic function (texts: `text_cmp`) |
 | `'<' needs the bound 'Ord' on type parameter 'T'` (also `'=='` / Eq, `'println'` / Show) | A bounded generic uses an operation its bounds do not allow | Add the bound: `[T: Eq + Ord]` |
 | `type 'Color' does not implement trait 'Hash', so 'hash' cannot be called on it` | No `impl Hash for Color` (or, for `T`, no `Hash` bound) | Write the impl, or add the bound `[T: Hash]` |
 | `the impl of 'm' may require more than trait 'Tr' allows` / `may not promise what trait 'Tr' does` | An impl's contract is weaker than the trait's | Drop the extra `requires`, or prove the trait's `ensures` in the impl |

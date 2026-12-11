@@ -250,6 +250,10 @@ fn find_first[T: Eq](a: &arr(T, n), x: T) -> option[int] {
 fn unwrap_or[T: type](o: option[T], d: T) -> T =
   match o { Some(v) => v, None => d }
 
+// Texts and records are type arguments too; the instance is linear.
+fn prefix(t: &text(n), k: int) -> option[text] =
+  if 0 < k && k <= n { Some(slice(t, 0, k)) } else { None }
+
 // Bounds: what the body needs from T, checked in the declaration and
 // at each call (max("a", "b") is rejected: str has no order).
 fn larger[T: Ord](a: T, b: T) -> T = if b < a { a } else { b }

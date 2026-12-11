@@ -67,8 +67,8 @@ fn main() {
         None => println("no user"),
         Some(user) => {
           match json_get_string(user, "name") {
-            NoString => println("no name"),
-            GotString(name) => {
+            None => println("no name"),
+            Some(name) => {
               println(f"name: {name}");
               free(name);
             }

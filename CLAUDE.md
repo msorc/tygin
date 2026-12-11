@@ -180,7 +180,8 @@ whole programs.
   which adds the range `0 <= s < k`. With params (`enum reply(ok: bool)
   { Done(v: int) where ok, ... }`) each variant's `where` is proved at
   construction (unsolved indices are solved from payload fields or
-  `i == e`/`b`/`!b` conjuncts, else `V[i = e](...)`) and the invariant is
+  `i == e`/`b`/`!b` conjuncts, then from the expected type
+  (`fs.wantIdx`), else `V[i = e](...)`) and the invariant is
   the disjunction of `where`s. Payloads are scalars, enums (any, in any
   order), arrays or records, and `==`/`<`/`print` work only for simple
   enums (tag-indexed, no payloads). An index may be declared `n: nat`
@@ -341,10 +342,27 @@ whole programs.
   holes promoted to trailing indices of the instance (`promote`,
   `EnumDef.Extra`/`RecDef.Extra`): `Some(3)` is `option[int](Some, 3)`.
   They are never written (`namedType` fills them from `bare`), and a
-  variant without the field leaves them free (`constructPre`).
+  variant without the field leaves them free (`constructPre`). Only
+  int/bool holes are promoted: a text's or record's array contents
+  (`SArr*` holes, record slots) stay holes, fresh per read; passthru's
+  `tyEq` states a text's length only. `checkTypeArg` accepts
+  int/nat/bool/str/float, enums, records and `text` (`typeArg` maps a
+  `TyArr` of `textElem` to `text`; `satisfies` gives texts no bound);
+  linearity of an instance comes from its fields (`enumBody`'s
+  `isLinear`; `group.go`'s `linTE` for uses inside a type group).
   Constructors bind T from the payload (`bindTypeArgs`, `bindNamed`) or
   from `fs.want`, the expected enum instance passed by `inferWant` through
-  results, arguments, lets, assignments and fields. Instances are appended
+  results, arguments, lets, assignments and fields.
+- Expected indices (`expect`, `fs.wantIdx`): `inferExpect` carries the
+  expected enum's indices with `fs.want` where the context fixes them:
+  the function's result type (`expectTy`, minus indices over
+  `Sig.RetVars`) and `let`/`var` annotations (`annotExpect`: every index
+  written as a static expression), passed on through blocks, `if`,
+  `match` and `select` (`fs.expected()`). `constructPre` uses them only
+  for indices still unsolved after the fields and `solveWhere`, then
+  proves the `where` with them, so `PFail(e)` in a `-> pval(i, n)` body
+  needs no `[i = i, n = n]`. Arguments, fields and assignments pass no
+  indices (`inferWant` clears them). Instances are appended
   to `prog.Enums/Types`; cgen orders enums by dependency and makes names
   C-safe with `cid`.
 - Loops (`loop.go`): a `var` binding is `mutable`, and its `ty` is the
@@ -959,6 +977,8 @@ fn sq(k: nat, out: sender[int](k)) { var i = 0; while i < k invariant 0 <= i && 
 let (tx, rx) = channel[T = int, n = 6](2); spawn sq(3, clone[n = 3](tx)); spawn sq(3, tx);   // counted: recv(rx) proved 6 times, close(tx) needs len(tx) == 0
 enum option[T: type] { None, Some(value: T) }                          // option[int]; None typed from context or None[T = int]
 fn unwrap[T: type](o: option[T]) -> T requires o != None = match o { Some(v) => v }
+fn word(t: &text(n)) -> option[text] = if n > 0 { Some(slice(t, 0, 1)) } else { None }   // records/texts as T: instance linear
+fn step(i: int, n: int) -> pval(i, n) = PFail(Oops)   // indices not fixed by payload/where come from the expected type
 spec fn sorted(a: arr(int), n: int) -> bool = forall i, j :: 0 <= i && i <= j && j < n ==> a[i] <= a[j]
 fn bump(a: &arr(int, n)) requires n > 0 ensures a[0] == old(a)[0] + 1 { a[0] = a[0] + 1; }   // old(a): contents on entry
 fn set0(a: &arr(int, n)) requires n > 0 ensures a == old(a)[0 := 7] { a[0] = 7; }             // a[i := v]: erased update
@@ -1039,8 +1059,12 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
   hold after every single write (temporarily breaking it needs taking
   the record apart in its impl). Writes into str/enum arrays in records
   are allowed (nothing tracked). A record can recurse only through an enum. Generic types
-  take int/nat/bool/str/enum type arguments (`option[list]` is linear;
-  no records or arrays). Arrays hold linear enums but not records (use a
+  take int/nat/bool/str/float/enum/record/text type arguments (an
+  instance holding a linear one is linear: `option[list]`,
+  `option[text]`, `result[order, E]`; no arrays, and a `T` used as an
+  array element still takes only element types, so no `vec[text]`).
+  A text or record held through `T` keeps its length/indices (promoted
+  int/bool holes), not its contents. Arrays hold linear enums but not records (use a
   slot enum); channels carry both (as messages written without indices: `sender[part]`,
   not `sender[part(3)]`), and the receiver learns only the invariant.
   `channel[T = pair[int, bool]]` parses only when the first type
@@ -1097,8 +1121,9 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
 - Collections (`std/vec|map|set|deque.tgn`) are library code with
   prefixed names (`vec_push`, `map_insert`: one plain-import
   namespace, no methods). Their element types are `Copy`/`Ord` scalars
-  and simple enums (generic records take no records, arrays, texts or
-  linear-enum-holding arrays as type arguments). Contents of generic
+  and simple enums (`T` is an array element there, and arrays hold no
+  records or texts; `option[order]` or a generic `stack[order]` list
+  work). Contents of generic
   elements are not tracked: only `vec[int]` has `vec_*_int` functions
   with contents specs; maps/sets prove sizes (`n <= p <= n + 1`), not
   membership or sortedness. The hash map trusts that equal keys hash

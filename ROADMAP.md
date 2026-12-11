@@ -12,7 +12,7 @@ in detail today is in the "Known gaps" of [CLAUDE.md](CLAUDE.md).
 | Sum types | tag-indexed and indexed enums, `where` clauses, exhaustive `match` by proof | `apps/orders.tgn` |
 | Recursive types | linear heap enums with indices through the recursion, mutually recursive types, loops over lists, a 1 GiB lazily committed main stack | `examples/lists.tgn`, `examples/list_loops.tgn` |
 | Arrays | contents as SMT arrays, `old(a)`, `slice`, arrays of linear enums (`a[i]` borrows, `replace`) | `apps/order_book.tgn`, `examples/linear_arrays.tgn` |
-| Generics | functions, enums and records by monomorphization; indices through `T` by inferred pass-through postconditions; bounds `T: Eq`/`Ord`/`Copy`/`Show` checked at the call and once in the declaration; bounds on generic enums and records; generic `max`/`min`/`sort` in `std/order.tgn` | `docs/language/generics.md`, `examples/bounds.tgn` |
+| Generics | functions, enums and records by monomorphization; records and texts as type arguments (`option[text]`, `result[order, E]`, linear instances); constructor indices from the expected type; indices through `T` by inferred pass-through postconditions; bounds `T: Eq`/`Ord`/`Copy`/`Show` checked at the call and once in the declaration; bounds on generic enums and records; generic `max`/`min`/`sort` in `std/order.tgn` | `docs/language/generics.md`, `examples/bounds.tgn`, `examples/type_args.tgn` |
 | Traits | user-defined bounds (`trait Hash { fn hash(x: &Self) -> int }`, `impl Hash for point`), contracts that every impl is proved to refine, static dispatch by monomorphization, one impl per trait and type, impls for built-in types, records, enums and generic instances, qualified imports | `examples/traits.tgn`, `docs/language/traits.md` |
 | Function values | `fn(int, int) -> bool` types, top-level functions passed, returned and stored in records and enums, calls through values and fields (`b.on_click(x)`); contracts in function types (`requires`/`ensures`) with each named function proved to fit; closures `\|x\| x + k` that capture small copyable locals by value (inline environment, no allocation), keep the captured facts in their body and prove the expected type's contract from it; conservative writes and termination for unknown callees; one generic instance per type, not per function | `examples/fnvalues.tgn`, `examples/closures.tgn`, `docs/language/functions.md` |
 | Loops | `var` (scalars, arrays, lists and records), `while` with `invariant`/`decreases`, `break`/`continue`, counted `for i in lo..hi`, reverse and stepped ranges (`rev`, `step k`), `for x in a` / `for i, x in a` over arrays and texts | `docs/language/loops.md`, `examples/for_in.tgn` |
@@ -43,8 +43,10 @@ niche language or becomes a general-purpose language that also verifies.
    `map`/`set`, `deque`, `hashmap`) are done; next are specs for the
    contents of generic collections (membership, sortedness, a proved
    `Hash`/`Eq` agreement), generic impls (`impl[T: Hash] Hash for
-   option[T]`), default methods and supertraits, collections of
-   records and linear values.
+   option[T]`), default methods and supertraits, growable collections
+   of records and texts (`vec[order]`; records and texts are type
+   arguments of `option`, `result`, generic records and generic lists
+   already).
 2. **Standard library.** Facts about float values, UTF-8 texts, kqueue on
    macOS, UDP, TLS and read timeouts on sockets, file metadata, a time
    type (dates, formatting).
@@ -55,8 +57,9 @@ niche language or becomes a general-purpose language that also verifies.
 3. **Data structures in the type system.** Contents tracked through enum
    payloads and generic record fields; records directly as array
    elements (with a constructor that does not copy); channels in
-   `var`s (records are done); tuples as parameters and nested tuples; records
-   and arrays as type arguments.
+   `var`s (records are done); tuples as parameters and nested tuples;
+   arrays as type arguments (records and texts are done:
+   `option[text]`, `result[order, E]`, `pair[order, int]`).
 4. **Language polish.** Closures that capture linear values (linear
    themselves: called once, or borrowed), function values and more than
    four words; arrays and messages of function values; `for x in l`

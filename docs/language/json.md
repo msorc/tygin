@@ -71,11 +71,8 @@ other is a `JNum`.
 | `json_get(v, "key")`, `json_get_key(v, k)` | `option[json]`: a **copy** of the member (a `str` or a borrowed text key) |
 | `json_at(v, i)` | `option[json]`: a copy of element `i` of an array |
 | `json_as_int(v)`, `json_as_float(v)`, `json_as_bool(v)` | `option` of the scalar (`json_as_float` also accepts a `JInt`) |
-| `json_as_text(v)`, `json_get_string(v, "key")` | `json_text`: `NoString` or `GotString(t)` with an owned copy |
+| `json_as_text(v)`, `json_get_string(v, "key")` | `option[text]`: `Some(t)` with an owned copy, or `None` |
 | `json_get_int(v, "key")`, `json_get_float`, `json_get_bool` | `option` of the member's scalar |
-
-`json_text` is its own enum because `option[text]` is not available (type
-arguments cannot be texts).
 
 ## Errors
 

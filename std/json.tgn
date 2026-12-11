@@ -773,7 +773,7 @@ fn json_parse(t: &text(n)) -> result[json, json_error] =
 //
 // A json value is linear, so a lookup cannot hand out a reference into
 // it. The lookups return a copy of what they find (option[json],
-// json_text) that the caller owns and frees; the scalar getters
+// option[text]) that the caller owns and frees; the scalar getters
 // (json_get_int, ...) return plain values. To look at a value in place,
 // match on a borrowed one (see docs/language/json.md).
 
@@ -830,17 +830,10 @@ fn json_as_bool(v: &json) -> option[bool] =
   }
 
 // json_as_text is a copy of a string's bytes.
-// option[text] is not available (type arguments are not texts), so a
-// copied text comes in its own enum.
-enum json_text {
-  NoString,
-  GotString(t: text),
-}
-
-fn json_as_text(v: &json) -> json_text =
+fn json_as_text(v: &json) -> option[text] =
   match v {
-    JStr(t) => GotString(slice(t, 0, len(t))),
-    _ => NoString,
+    JStr(t) => Some(slice(t, 0, len(t))),
+    _ => None,
   }
 
 fn jlist_at(l: &jlist(n), k: int) -> option[json] decreases n =
@@ -924,9 +917,9 @@ fn json_get_bool(v: &json, key: str) -> option[bool] =
   }
 
 // json_get_string is a copy of a string member.
-fn json_get_string(v: &json, key: str) -> json_text =
+fn json_get_string(v: &json, key: str) -> option[text] =
   match json_get(v, key) {
-    None => NoString,
+    None => None,
     Some(x) => {
       let r = json_as_text(x);
       free(x);
