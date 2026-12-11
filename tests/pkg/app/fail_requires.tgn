@@ -1,0 +1,7 @@
+// expect: may not hold
+import "example.com/demo/geom/shapes" as geom
+
+fn main() {
+  let r = geom.rect_new(5, 2000000);
+  free(r);
+}

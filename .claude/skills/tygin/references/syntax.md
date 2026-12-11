@@ -46,7 +46,7 @@ Declarations (top level, any order; lemmas may only call earlier lemmas):
 | `spec fn sorted(a: arr(int), n: int) -> bool = ...` | erased; without `= ...` it is uninterpreted |
 | `lemma l(a: nat) requires P ensures Q decreases a { ... }` | proof by calls/induction; erased |
 | `axiom ax(a: int) requires P ensures Q` | trusted fact |
-| `import "lib/ints"` / `import "lib/stock" as stock` / `import "std/vec"` | at file start; path relative to this file; `std/...` is the built-in standard library |
+| `import "lib/ints"` / `import "lib/stock" as stock` / `import "std/vec"` / `import "github.com/u/lib/file"` | at file start; path relative to this file; `std/...` is the built-in standard library; a host-name path is a versioned package (`tygin.pkg`, `tygin pkg get`) |
 | `link "m"` / `link "glue.c"` | at file start, with imports: a C library (`-lm`) or a C file (relative to this file) for the build |
 | `extern fn f(x: int) -> (r: int) requires P ensures Q = "c_f"` | a C function: no body, `requires` proved at calls, `ensures` trusted; `= "..."` names the C symbol (default: `f`) |
 | `extern type session drop "session_close"` | opaque linear C handle (`void *`); `free(c)` calls `session_close` |
@@ -1191,6 +1191,15 @@ imports share one namespace (duplicate names are errors). `std/` has the collect
 `deque`, `hashmap` with the trait `Hash` in `hash`; map and hash map
 keys and set elements may be texts and records), `order` (generic
 `max`, `min`, `sort`) and `mset` (multisets for permutation proofs).
+
+A path starting with a host name is a file of a versioned package
+(`import "github.com/you/geom/shapes" as geom`): it needs a `tygin.pkg`
+manifest in the project (`tygin pkg init`), `tygin pkg get PATH[@vX.Y.Z]`
+to fetch the git tag into the module cache and pin it in `tygin.lock`,
+or a `replace PATH => ../dir` line for a local directory. Loading never
+fetches: a missing package is an error telling to run `tygin pkg get`.
+Diagnostics name package files `github.com/you/geom@v1.2.0/shapes.tgn`.
+See docs/packages.md.
 
 ## Traits
 

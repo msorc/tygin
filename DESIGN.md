@@ -1418,5 +1418,50 @@ compiler we target. Debug builds (`-g`) put `#line` directives into the C at
 each statement, so gdb and lldb step through `.tgn` lines without a
 Tygin-specific debugger.
 
+### Packages
+
+Versioned packages ([docs/packages.md](docs/packages.md), `internal/pkg`)
+follow Go modules in the parts that keep builds simple and
+reproducible, and leave out the rest:
+
+- **No central registry.** A package path is where its git repository
+  lives (`github.com/you/geom`), and a version is a tag `vX.Y.Z`. There
+  is nothing to run, name squatting is the hosts' problem, and a mirror
+  or a directory of local repositories is one variable away
+  (`TYGIN_PKG_GIT`). Fetching shells out to `git` (`ls-remote`, a
+  shallow `clone` of the tag), which already knows proxies and
+  credentials; nothing else in Tygin touches the network or git.
+- **Minimal version selection.** The build list takes, for each package,
+  the highest version some manifest in the graph requires, never the
+  newest one published. It needs no SAT solver, gives one answer that
+  depends only on the manifests (not on the day you build), and a
+  release of a dependency changes nothing until someone asks for it.
+  Only the project's `replace` lines count, so a dependency cannot
+  redirect another package for everyone.
+- **Lock file with hashes.** Under MVS the manifests already determine
+  versions; `tygin.lock` adds what they cannot: the commit and a
+  sha256 over every file of each package (not only `.tgn` files: the C
+  files a `link` names and the package's manifest are part of a build).
+  Tags can be moved and caches edited; the hash makes both an error,
+  checked on every load and again whenever `tygin pkg get` sees a version
+  it has locked. A verified language that compiled unproved code because
+  a tag moved would undercut its own guarantees.
+- **Loading never fetches.** `check`, `run`, the language server and the
+  rest resolve package imports through the manifest and lock file to the
+  read-only module cache, so a check is never slow or different because
+  of the network, and a missing package is an error that says to run
+  `tygin pkg get`.
+- **Packages are just files to the checker.** The loader maps an import
+  to a file in the cache and names it `PATH@VERSION/file.tgn` in
+  diagnostics; qualified imports, `overflow` header lines per file and
+  everything else stay as they were, so packages needed no checker or
+  code generator changes.
+
+A path is a package import when its first element contains a dot and
+some manifest line covers it; otherwise it stays a relative import (a
+directory named `v1.x` keeps working). The project's own files may
+import only what the manifest requires, so the manifest is the honest
+list of direct dependencies that `tygin pkg tidy` keeps.
+
 [docs/reference.md](docs/reference.md) lists every keyword, built-in,
 standard module, command and environment variable on one page.

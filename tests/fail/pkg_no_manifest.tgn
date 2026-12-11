@@ -1,0 +1,4 @@
+// expect: there is no tygin.pkg
+import "example.com/nobody/lib/strings"
+
+fn main() { }

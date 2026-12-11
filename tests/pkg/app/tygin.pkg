@@ -1,0 +1,7 @@
+// tests/run.sh runs main.tgn (it must print main.out), checks that every
+// fail_*.tgn fails with its '// expect:' text, and runs 'tygin pkg verify'.
+package example.com/demo/app
+version 1.0.0
+
+require example.com/demo/geom v0.2.0
+replace example.com/demo/geom => ../geom

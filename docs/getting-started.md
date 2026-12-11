@@ -24,6 +24,7 @@ go build -o tygin ./cmd/tygin
 | `tygin test FILE.tgn [-run PATTERN] [-v]` | Verify, then run each `test fn` of the file in its own process; prints `ok`/`FAIL` per test and exits 1 if any failed ([Testing](tooling.md#testing)) |
 | `tygin bench FILE.tgn [-run PATTERN] [-time 1s]` | Verify, then time each `bench fn` of the file in its own process; prints name, iterations and ns/op ([Benchmarks](tooling.md#benchmarks)) |
 | `tygin lsp` | Run the language server on stdin/stdout ([Tooling](tooling.md#language-server)) |
+| `tygin pkg init\|get\|tidy\|verify` | Versioned packages: the manifest `tygin.pkg`, fetching tagged versions into the module cache, the lock file `tygin.lock` ([Packages](packages.md)) |
 
 `FILE.tgn` may `import` other files, plainly (`import "lib/ints"`) or
 qualified (`import "lib/ints" as ints`, then `ints.max(a, b)`); they are
@@ -66,6 +67,8 @@ Environment:
 | `TYGIN_TASK_STACK` | Stack size of each spawned task, read when the program runs (default `64M`) |
 | `TYGIN_SMT_ONESHOT` | When set, start a solver per query instead of reusing a pool |
 | `TYGIN_STD` | A directory of `.tgn` files that replaces the standard library built into `tygin` (`import "std/vec"` then reads `$TYGIN_STD/vec.tgn`; [Tooling](tooling.md#the-standard-library)) |
+| `TYGIN_PKG` | The module cache of [packages](packages.md) (default `~/.cache/tygin/pkg`) |
+| `TYGIN_PKG_GIT` | Fetch package `PATH` from `$TYGIN_PKG_GIT/PATH` instead of `https://PATH` (a mirror or a directory of repositories) |
 
 All of these, with every keyword and built-in, are listed in the
 [language reference](reference.md).

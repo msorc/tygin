@@ -1,0 +1,3 @@
+// A package that tests/pkg/app uses through a 'replace' line (no network).
+package example.com/demo/geom
+version 0.2.0

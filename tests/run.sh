@@ -42,6 +42,27 @@ for f in tests/fail/*.tgn; do
   out=$($TYGIN_BIN check "$f" --no-color $(flags "$f") 2>&1)
   if [ $? -ne 0 ] && printf '%s' "$out" | grep -qF "$want"; then pass=$((pass+1)); else echo "FAIL (wrong diagnostic): $f"; echo "  want: $want"; printf '%s\n' "$out" | sed 's/^/  /'; failn=$((failn+1)); fi
 done
+# Projects in tests/pkg/ use packages through 'replace' lines to local
+# directories (no network, an empty module cache): X/main.tgn must print
+# X/main.out, X/fail_*.tgn must fail with their '// expect:' text, and
+# 'tygin pkg verify' must pass.
+pkgcache=$(mktemp -d)
+pkgbin=$TYGIN_BIN; case $pkgbin in /*) ;; */*) pkgbin=$PWD/$pkgbin ;; esac
+for m in tests/pkg/*/tygin.pkg; do
+  d=$(dirname "$m")
+  if [ -f "$d/main.tgn" ]; then
+    out=$(TYGIN_PKG=$pkgcache $TYGIN_BIN run "$d/main.tgn" --no-color </dev/null 2>"$ERRF")
+    if [ $? -eq 0 ] && [ "$out" = "$(cat "$d/main.out")" ]; then pass=$((pass+1)); else echo "FAIL (package program): $d/main.tgn"; printf '%s\n' "$out" | sed 's/^/  got: /'; cat "$ERRF"; failn=$((failn+1)); fi
+  fi
+  for f in "$d"/fail_*.tgn; do
+    [ -e "$f" ] || continue
+    want=$(head -1 "$f" | sed 's|^// expect: ||')
+    out=$(TYGIN_PKG=$pkgcache $TYGIN_BIN check "$f" --no-color 2>&1)
+    if [ $? -ne 0 ] && printf '%s' "$out" | grep -qF "$want"; then pass=$((pass+1)); else echo "FAIL (wrong diagnostic): $f"; echo "  want: $want"; printf '%s\n' "$out" | sed 's/^/  /'; failn=$((failn+1)); fi
+  done
+  if (cd "$d" && TYGIN_PKG=$pkgcache "$pkgbin" pkg verify) >/dev/null 2>"$ERRF"; then pass=$((pass+1)); else echo "FAIL (tygin pkg verify): $d"; cat "$ERRF"; failn=$((failn+1)); fi
+done
+rm -rf "$pkgcache"
 # Warnings (default overflow mode): 'tygin check' must succeed, its output must
 # contain the '// warn:' text of the header and not the '// not:' text.
 for f in tests/warn/*.tgn; do
@@ -79,6 +100,6 @@ for f in "$tmpd"/*.tgn "$tmpd"/docs/*.tgn "$tmpd"/docs/*/*.tgn "$tmpd"/skill/*.t
 done
 rm -rf "$tmpd"
 # Examples and apps are kept in canonical 'tygin fmt' style.
-if out=$($TYGIN_BIN fmt -check examples/*.tgn apps/*.tgn apps/lib/*.tgn std/*.tgn tests/stdin/*.tgn tests/test/*.tgn tests/warn/*.tgn tests/warn/lib/*.tgn 2>&1); then pass=$((pass+1)); else echo "FAIL (not formatted; run tygin fmt):"; printf '%s\n' "$out" | sed 's/^/  /'; failn=$((failn+1)); fi
+if out=$($TYGIN_BIN fmt -check examples/*.tgn apps/*.tgn apps/lib/*.tgn std/*.tgn tests/stdin/*.tgn tests/test/*.tgn tests/warn/*.tgn tests/warn/lib/*.tgn tests/pkg/*/*.tgn tests/pkg/*/*/*.tgn 2>&1); then pass=$((pass+1)); else echo "FAIL (not formatted; run tygin fmt):"; printf '%s\n' "$out" | sed 's/^/  /'; failn=$((failn+1)); fi
 echo "$pass passed, $failn failed"
 [ $failn -eq 0 ]

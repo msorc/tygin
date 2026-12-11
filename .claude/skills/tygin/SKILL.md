@@ -449,6 +449,15 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   UDP: `bind_udp`, `send_to(u, host, port, x)`, `recv_from(u, max)`. See
   [references/syntax.md](references/syntax.md#sockets-and-directories).
 
+- **Packages**: `import "github.com/u/lib/file" as lib` reads a file of
+  a versioned package. The project needs a `tygin.pkg` (`tygin pkg init
+  NAME`, then `tygin pkg get github.com/u/lib` or `...@v1.2.0`, which
+  writes `require` lines and `tygin.lock`); `replace PATH => ../dir`
+  uses a local directory. `check`/`run` never fetch: "not in the module
+  cache" or "has no lock file" means run `tygin pkg get`; "do not match
+  tygin.lock" means the cached copy changed. `tygin pkg tidy` drops
+  unused requires, `tygin pkg verify` checks hashes offline.
+
 ## What Tygin does not have (do not fight it)
 
 - No exceptions: failure is a `result`/`option` value, propagated with

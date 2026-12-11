@@ -1,4 +1,4 @@
-# Tooling: packages, formatter, language server, tests
+# Tooling: imports, formatter, language server, tests
 
 ## Files and imports
 
@@ -65,6 +65,19 @@ file to open, so go-to-definition on a std name gives no location (hover
 still works). Inside `std/`, files import each other by plain names
 (`import "hash"`). Relative imports of your own files work as before; a
 path starting with `std/` always means the library.
+
+### Versioned packages
+
+An import path that starts with a host name, such as
+`import "github.com/you/geom/shapes" as geom`, names a file of a
+versioned package: a git repository fetched at a tag `vX.Y.Z` into a
+module cache by `tygin pkg get`, listed in the project's manifest
+`tygin.pkg` and pinned (commit and content hash) in `tygin.lock`.
+Loading never touches the network; it finds `tygin.pkg` by walking up
+from the file, resolves the import to the cache and checks the hash.
+Everything else on this page (`as`, transitivity, diagnostics, `overflow`
+header lines) works the same for package files, which diagnostics name
+`github.com/you/geom@v1.2.0/shapes.tgn`. See [Packages](packages.md).
 
 ### Qualified imports
 
@@ -241,7 +254,9 @@ It supports:
   like `stock.take`; on an import name it shows the import; on a static
   parameter of the enclosing function it shows its declared sort.
 - **Go to definition** for functions, types, enums, variants, parameters
-  and locals (the binding the name refers to), across imported files.
+  and locals (the binding the name refers to), across imported files,
+  [packages](packages.md) included: their definitions open the read-only
+  copy in the module cache.
 - **Completion** of locals bound earlier in the function (with their
   inferred types), top-level functions, lemmas, `spec fn`s, types, enums
   and variants of the program and the files it imports, import names,
@@ -266,7 +281,8 @@ It supports:
   declaration and all references, in every file involved (unsaved
   buffers are used), and keeps the `m.` of qualified uses. It refuses
   keywords and built-ins (`println`, `len`, `option`, ...), `main`, anything
-  declared in the standard library (`std/...`), a new name that is not an
+  declared in the standard library (`std/...`) or in a package from the
+  module cache (`github.com/u/lib@v1.0.0/...`), a new name that is not an
   identifier or is a keyword or built-in, an `extern fn` without a
   `= "symbol"` (renaming it would change the C symbol), a field name
   that several types declare (the server has no types, so it cannot tell

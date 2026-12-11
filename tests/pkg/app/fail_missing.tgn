@@ -1,0 +1,4 @@
+// expect: no package required by
+import "example.com/demo/nothing/lib"
+
+fn main() {}

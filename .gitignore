@@ -10,6 +10,7 @@ coverage.out
 !tests/stdin/*.out
 !tests/test/*.out
 !tests/stress/*.out
+!tests/pkg/*/*.out
 .claude/worktrees/
 .claude/scheduled_tasks.lock
 /site/dist/

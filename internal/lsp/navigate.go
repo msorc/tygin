@@ -154,8 +154,8 @@ func (s *Server) references(req request) {
 	out := []location{}
 	if o != nil && o.key != "" {
 		for _, abs := range ws.order {
-			if ws.files[abs].f.Std {
-				continue // the standard library has no file to open
+			if f := ws.files[abs].f; f.Std && f.Disk == "" {
+				continue // the embedded standard library has no file to open
 			}
 			for _, x := range ws.files[abs].occs {
 				if x.key == o.key && (p.Context.IncludeDeclaration || !x.decl) {
@@ -184,6 +184,11 @@ func (ws *workspace) renamable(o *occ) string {
 	}
 	if strings.Contains(o.key, "|std:") {
 		return fmt.Sprintf("'%s' is declared in the standard library, which cannot be edited", o.name)
+	}
+	for _, abs := range ws.order {
+		if f := ws.files[abs].f; f.Package != "" && strings.Contains(o.key, "|"+abs+"|") {
+			return fmt.Sprintf("'%s' is declared in the package %s, which cannot be edited", o.name, f.Package)
+		}
 	}
 	if o.name == "Self" {
 		return "'Self' is built in and cannot be renamed"
@@ -221,7 +226,7 @@ func (ws *workspace) renamable(o *occ) string {
 		owners := map[string]bool{}
 		for _, r := range ws.roots {
 			if r.stdFields[o.name] {
-				return fmt.Sprintf("'%s' is also a field of a standard library type, which cannot be edited", o.name)
+				return fmt.Sprintf("'%s' is also a field of a standard library or package type, which cannot be edited", o.name)
 			}
 			for ow := range r.fields[o.name] {
 				owners[ow] = true
@@ -331,7 +336,7 @@ func (s *Server) rename(req request) {
 	overlay := map[string]string{}
 	for _, abs := range ws.order {
 		an := ws.files[abs]
-		if an.f.Std {
+		if an.f.ReadOnly() {
 			continue
 		}
 		shorthand := map[int]string{} // token -> the local's name, for 'let T { f }'

@@ -136,6 +136,7 @@ their length (`len(s)`, `s[i..j]`): `sorted(a[lo..hi])` passes `hi - lo` along.
 | Form | Meaning | Page |
 |---|---|---|
 | `import "lib/x"` / `import "std/vec"` / `import "lib/x" as x` | bring in another file, plainly or qualified | [Tooling](tooling.md#files-and-imports) |
+| `import "github.com/u/lib/file"` | a file of a versioned package (through `tygin.pkg` and `tygin.lock`) | [Packages](packages.md) |
 | `link "m"` / `link "glue.c"` | link a C library or file | [Calling C](language/ffi.md) |
 | `overflow off` / `overflow warn` / `overflow check` | this file's int64 overflow mode: no checks / failures are warnings (the default) / failures are errors | [Overflow](language/overflow.md#overflow-checking) |
 | `fn f(x: int, a: &arr(int, n)) -> T requires P ensures Q decreases m { body }` | a function; `= expr` for a one-expression body | [Basics](language/basics.md), [Indexed types](language/indexed-types.md) |
@@ -398,6 +399,10 @@ records whose fields have it), `Copy` (no linear parts), `Show` (`print`,
 | `tygin bench FILE.tgn [-run RE] [-time D] [-v]` | time the `bench fn`s (ns/op), each in its own process; `make bench-check` times `tygin check` over the repository |
 | `tygin fmt [-check] FILE...` | format in place, or list files that would change |
 | `tygin lsp [--check-overflow \| --no-check-overflow]` | language server on stdio ([Tooling](tooling.md#language-server)) |
+| `tygin pkg init [NAME]` | write a `tygin.pkg` manifest here ([Packages](packages.md)) |
+| `tygin pkg get [PATH[@VERSION]...]` | require packages (default: the latest `vX.Y.Z` tag), fetch the build list into the module cache, write `tygin.lock` |
+| `tygin pkg tidy` | drop requires no file imports; rewrite `tygin.lock` |
+| `tygin pkg verify` | check `tygin.lock` against the manifests and the cached files' hashes (no network) |
 
 Flags: `-j N` (parallel checking), `--check-overflow` (overflow is an
 error), `--no-check-overflow` (no overflow checks; the default reports
@@ -408,6 +413,8 @@ with `#line` to the `.tgn` source), `--no-color`.
 Environment: `TYGIN_SMT` (solver binary, default `z3`), `CC` (default
 `cc`), `TYGIN_CACHE` (proof cache directory, `off` to disable),
 `TYGIN_SMT_ONESHOT` (a solver per query), `TYGIN_STD` (standard library
-directory), and for compiled programs `TYGIN_WORKERS` (task threads),
+directory), `TYGIN_PKG` (module cache of [packages](packages.md), default
+`~/.cache/tygin/pkg`), `TYGIN_PKG_GIT` (fetch package `PATH` from
+`$TYGIN_PKG_GIT/PATH` instead of `https://PATH`), and for compiled programs `TYGIN_WORKERS` (task threads),
 `TYGIN_STACK` (main's stack, default `1G`), `TYGIN_TASK_STACK` (each
 task's, default `64M`). Details: [Getting started](getting-started.md#the-tygin-command).

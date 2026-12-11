@@ -264,7 +264,7 @@ func newRootAn(res *load.Result) *rootAn {
 				r.fields[name] = map[string]bool{}
 			}
 			r.fields[name][owner] = true
-			if f.Std {
+			if f.ReadOnly() {
 				r.stdFields[name] = true
 			}
 		}

@@ -479,8 +479,8 @@ func (s *Server) toDiag(d *document, res *load.Result, e *diag.Error) diagnostic
 	if f.Via.Line > 0 {
 		r = wordRange(d.text, f.Via)
 	}
-	if f.Std {
-		rel = f.Path
+	if f.ReadOnly() {
+		rel = f.Path // std/vec.tgn, github.com/u/lib@v1.0.0/f.tgn
 	}
 	dg := diagnostic{
 		Range: r, Severity: severity(e), Source: "tygin",
@@ -494,13 +494,14 @@ func (s *Server) toDiag(d *document, res *load.Result, e *diag.Error) diagnostic
 
 // fileURI is the URI of an imported file. A standard library file
 // embedded in the binary has none (the client cannot open it): with
-// $TYGIN_STD set it is the file on disk, else ok is false.
+// $TYGIN_STD set it is the file on disk, else ok is false. A package
+// file is its copy in the module cache.
 func fileURI(f *load.File) (string, bool) {
-	if f.Std {
-		if f.Disk == "" {
-			return "", false
-		}
+	if f.Disk != "" {
 		return pathToURI(f.Disk), true
+	}
+	if f.Std {
+		return "", false
 	}
 	return pathToURI(f.Path), true
 }

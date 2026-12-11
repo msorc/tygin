@@ -25,6 +25,16 @@
 // Std files show up in diagnostics as "std/vec.tgn", and import each
 // other by plain names ('import "hash"' inside std/hashmap.tgn).
 //
+// An import path whose first element contains a dot
+// ('import "github.com/user/repo/sub/file"') names a file of a versioned
+// package (package pkg): the loader finds the project's tygin.pkg by
+// walking up from the root file's directory, resolves the path through
+// it and its tygin.lock to the read-only module cache (or to the
+// directory of a 'replace' line), and checks the package's content hash
+// against the lock file. It never fetches. Files of a cached package
+// show up in diagnostics as "github.com/user/repo@v1.2.0/sub/file.tgn";
+// their relative imports stay inside the package.
+//
 // The loader merges all files into one syntax.Program, imported files
 // first (in dependency order), so the checker and the code generator see
 // a single program. Positions in the root file have an empty File; in
@@ -34,11 +44,13 @@ package load
 import (
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
 
 	"github.com/misha/tygin/internal/diag"
+	"github.com/misha/tygin/internal/pkg"
 	"github.com/misha/tygin/internal/syntax"
 	"github.com/misha/tygin/std"
 )
@@ -119,16 +131,26 @@ type File struct {
 	// real path when it was read from $TYGIN_STD, "" when embedded.
 	Std  bool
 	Disk string
+	// Package is "PATH@VERSION" for a file of a package in the module
+	// cache (Path is then that prefix and the file's path in the
+	// package, Disk the file in the cache). Such files, like std ones,
+	// are read-only.
+	Package string
 	// Prefix is set for a file imported with 'as': its declarations are
 	// named Prefix + "." + name.
 	Prefix string
 	// Aliases are this file's qualified imports, by the name after 'as'.
 	Aliases map[string]*File
 
+	mod    *pkg.Resolved   // the package of a cached or replaced file (Sub: this file)
 	plain  bool            // imported without 'as' somewhere
 	viaPos diag.Pos        // the import that first set plain or Prefix
 	names  map[string]bool // top-level names as written
 }
+
+// ReadOnly tells whether the file is a standard library or cached
+// package file, which tools must not edit.
+func (f *File) ReadOnly() bool { return f.Std || f.Package != "" }
 
 // Result is a loaded program.
 type Result struct {
@@ -152,7 +174,7 @@ func Load(path string, opt Options) (*Result, *diag.Error) {
 // LoadSource is Load with the root file's text given.
 func LoadSource(path, src string, opt Options) (*Result, *diag.Error) {
 	abs, _ := filepath.Abs(path)
-	l := &loader{opt: opt, res: &Result{}, byAbs: map[string]*File{}, active: map[string]bool{}, prefixes: map[string]*File{}}
+	l := &loader{opt: opt, res: &Result{}, byAbs: map[string]*File{}, active: map[string]bool{}, prefixes: map[string]*File{}, rootDir: filepath.Dir(abs)}
 	root := &File{Path: path, Abs: abs, Src: src}
 	l.res.Root = root
 	if err := l.visit(root, diag.Pos{}); err != nil {
@@ -203,7 +225,11 @@ func (l *loader) resolveLink(f *File, ln syntax.Link) (syntax.Link, *diag.Error)
 	}
 	p := ln.Path
 	if !filepath.IsAbs(p) {
-		p = filepath.Join(filepath.Dir(f.Path), p)
+		base := f.Path
+		if f.Disk != "" {
+			base = f.Disk
+		}
+		p = filepath.Join(filepath.Dir(base), p)
 	}
 	if _, err := os.Stat(p); err != nil { // C files are on disk, never editor buffers
 		return ln, diag.Errorf(ln.Pos, "cannot find the C file %q to link", ln.Path).
@@ -219,6 +245,10 @@ type loader struct {
 	active   map[string]bool // files on the current import path
 	stack    []*File
 	prefixes map[string]*File // qualified prefixes in use
+
+	rootDir  string       // directory of the root file: the manifest is searched from there
+	proj     *pkg.Project // the project's manifest and lock, once looked up
+	projDone bool
 }
 
 func readFile(opt Options, path string) ([]byte, error) {
@@ -270,14 +300,41 @@ func (l *loader) visit(f *File, via diag.Pos) *diag.Error {
 		} else if f.Std && !filepath.IsAbs(p) {
 			sname = filepath.ToSlash(filepath.Clean(p))
 		}
-		var abs string
-		if sname != "" {
+		var abs, disk, pkgName string
+		var mod, rp *pkg.Resolved
+		if sname == "" {
+			var derr *diag.Error
+			if rp, derr = l.pkgImport(f, im); derr != nil {
+				return derr
+			}
+		}
+		switch {
+		case sname != "":
 			p, abs = StdPath+"/"+sname, "std:"+sname
-		} else {
+		case rp != nil:
+			p, abs, disk, pkgName, mod = l.pkgFile(rp)
+		case f.mod != nil && f.mod.Show != "" && !filepath.IsAbs(p):
+			// a relative import inside a cached package stays inside it
+			sub := path.Join(path.Dir(f.mod.Sub), filepath.ToSlash(p))
+			if sub == ".." || strings.HasPrefix(sub, "../") {
+				return diag.Errorf(im.Pos, "the import %q leaves the package %s", im.Path, f.mod.Path).
+					Note("a package's files import each other by paths inside the package")
+			}
+			r := *f.mod
+			r.Sub = sub
+			p, abs, disk, pkgName, mod = l.pkgFile(&r)
+		default:
 			if !filepath.IsAbs(p) {
 				p = filepath.Join(filepath.Dir(f.Path), p)
 			}
 			abs, _ = filepath.Abs(p)
+			if f.mod != nil { // a relative import in a replaced package
+				r := *f.mod
+				if rel, err := filepath.Rel(r.Dir, abs); err == nil {
+					r.Sub = filepath.ToSlash(rel)
+				}
+				mod = &r
+			}
 		}
 		v := via
 		if f == l.res.Root {
@@ -311,20 +368,29 @@ func (l *loader) visit(f *File, via diag.Pos) *diag.Error {
 		if !done {
 			var src []byte
 			var rerr error
-			var disk string
 			if sname != "" {
 				var derr *diag.Error
 				if src, disk, derr = readStd(sname, im); derr != nil {
 					return derr
 				}
+			} else if disk != "" {
+				src, rerr = readFile(l.opt, disk)
 			} else {
 				src, rerr = readFile(l.opt, p)
 			}
 			if rerr != nil {
+				if mod != nil {
+					at := p
+					if disk != "" {
+						at = disk
+					}
+					return diag.Errorf(im.Pos, "cannot find imported file %q", im.Path).
+						Note("the package %s has no file %s (looked for %s: %v)", mod.Path, mod.Sub, at, unwrap(rerr))
+				}
 				return diag.Errorf(im.Pos, "cannot find imported file %q", im.Path).
 					Note("looked for %s (%v); import paths are relative to the importing file's directory", p, unwrap(rerr))
 			}
-			nf = &File{Path: p, Abs: abs, Src: string(src), Via: v, Std: sname != "", Disk: disk}
+			nf = &File{Path: p, Abs: abs, Src: string(src), Via: v, Std: sname != "", Disk: disk, Package: pkgName, mod: mod}
 		}
 		if err := l.mode(nf, im); err != nil {
 			return err
@@ -341,6 +407,127 @@ func (l *loader) visit(f *File, via diag.Pos) *diag.Error {
 	}
 	l.res.Files = append(l.res.Files, f)
 	return nil
+}
+
+// project finds and opens the manifest above the root file's directory,
+// once (nil when there is none).
+func (l *loader) project() (*pkg.Project, *diag.Error) {
+	if l.projDone {
+		return l.proj, nil
+	}
+	l.projDone = true
+	exists := func(p string) bool {
+		_, err := readFile(l.opt, p)
+		return err == nil
+	}
+	mf := pkg.FindManifest(l.rootDir, exists)
+	if mf == "" {
+		return nil, nil
+	}
+	proj, err := pkg.OpenProject(mf, func(p string) ([]byte, error) { return readFile(l.opt, p) })
+	if err != nil {
+		return nil, l.pkgErr(err, diag.Pos{})
+	}
+	l.proj = proj
+	return proj, nil
+}
+
+// pkgErr turns a package error into a diagnostic: at its line of a
+// manifest or lock file (which is then rendered with its source), else
+// at the import.
+func (l *loader) pkgErr(e *pkg.Error, at diag.Pos) *diag.Error {
+	pos := at
+	msg := e.Msg
+	if e.File != "" && e.Line > 0 {
+		show := l.show(e.File)
+		src, _ := readFile(l.opt, e.File)
+		l.res.all = append(l.res.all, &File{Path: show, Abs: e.File, Src: string(src)})
+		pos = diag.Pos{File: show, Line: e.Line, Col: 1}
+	} else if e.File != "" {
+		msg = l.show(e.File) + ": " + msg
+	}
+	d := &diag.Error{Pos: pos, Msg: msg}
+	for _, n := range e.Notes {
+		d.Note("%s", n)
+	}
+	return d
+}
+
+// show names a file on disk in diagnostics: relative to the working
+// directory when the root file was named relatively.
+func (l *loader) show(disk string) string {
+	if filepath.IsAbs(l.res.Root.Path) {
+		return disk
+	}
+	if wd, err := os.Getwd(); err == nil {
+		if r, err := filepath.Rel(wd, disk); err == nil {
+			return r
+		}
+	}
+	return disk
+}
+
+// pkgImport resolves an import of a package file through the project's
+// manifest. It returns nil for an ordinary relative import (also for a
+// path that looks like a package but names an existing relative file
+// that no package of the project covers).
+func (l *loader) pkgImport(f *File, im syntax.Import) (*pkg.Resolved, *diag.Error) {
+	if f.Std || !pkg.LooksLikePackage(im.Path) {
+		return nil, nil
+	}
+	proj, err := l.project()
+	if err != nil {
+		return nil, err
+	}
+	if proj != nil {
+		r, perr := proj.Resolve(im.Path, f.mod == nil)
+		if perr != nil {
+			return nil, l.pkgErr(perr, im.Pos)
+		}
+		if r != nil {
+			return r, nil
+		}
+	}
+	// no package of the project: a relative file of that name is fine
+	rel := im.Path
+	if filepath.Ext(rel) != Ext {
+		rel += Ext
+	}
+	if f.Disk != "" {
+		rel = filepath.Join(filepath.Dir(f.Disk), rel)
+	} else {
+		rel = filepath.Join(filepath.Dir(f.Path), rel)
+	}
+	if _, rerr := readFile(l.opt, rel); rerr == nil {
+		return nil, nil
+	}
+	guess := im.Path
+	if parts := strings.Split(guess, "/"); len(parts) > 3 {
+		guess = strings.Join(parts[:3], "/")
+	}
+	if proj == nil {
+		return nil, diag.Errorf(im.Pos, "no package provides %q: there is no %s", im.Path, pkg.ManifestName).
+			Note("looked in %s and every directory above it", l.rootDir).
+			Note("a path starting with a host name is a package import; create a manifest with 'tygin pkg init', then run 'tygin pkg get %s'", guess)
+	}
+	return nil, diag.Errorf(im.Pos, "no package required by %s provides %q", l.show(proj.Manifest.File), im.Path).
+		Note("add the package with 'tygin pkg get %s' (or a 'replace %s => DIR' line)", guess, guess)
+}
+
+// pkgFile gives the path, identity, disk path, package name and package
+// of a file resolved inside a package.
+func (l *loader) pkgFile(r *pkg.Resolved) (p, abs, disk, name string, mod *pkg.Resolved) {
+	d := filepath.Join(r.Dir, filepath.FromSlash(r.Sub))
+	abs, _ = filepath.Abs(d)
+	if r.Show == "" {
+		// a local directory: the project itself or a 'replace'
+		var m *pkg.Resolved
+		if l.proj == nil || r.Path != l.proj.Manifest.Name {
+			m = r
+		}
+		return l.show(abs), abs, "", "", m
+	}
+	return r.Show + "/" + r.Sub, abs, abs, r.Show, r
 }
 
 // mode records how nf is imported by im: plainly, or qualified under

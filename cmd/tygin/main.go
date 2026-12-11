@@ -35,10 +35,13 @@ usage:
   tygin fmt    [-check] FILE...    format files in place (-check: list files
                                    that would change and exit 1)
   tygin lsp                        language server on stdin/stdout
+  tygin pkg    init|get|tidy|verify  versioned packages (tygin.pkg, tygin.lock;
+                                   'tygin pkg' for details)
 
 environment:
   TYGIN_SMT   SMT solver binary (default: z3)
   CC         C compiler (default: cc)
+  TYGIN_PKG  module cache of packages (default: ~/.cache/tygin/pkg)
 
 flags (before or after FILE):
   -j N              check N declarations in parallel (default: one per CPU)
@@ -57,6 +60,8 @@ func main() {
 		switch os.Args[1] {
 		case "fmt":
 			os.Exit(runFmt(os.Args[2:]))
+		case "pkg":
+			os.Exit(runPkg(os.Args[2:]))
 		case "lsp":
 			fset := flag.NewFlagSet("lsp", flag.ExitOnError)
 			overflow := fset.Bool("check-overflow", false, "overflow is an error")
@@ -123,6 +128,7 @@ func main() {
 		os.Exit(1)
 	}
 	prog := res.Prog
+	setLineFix(res)
 	check.Jobs = *jobs
 	if *overflow && *noOverflow {
 		fmt.Fprintln(os.Stderr, "tygin: --check-overflow and --no-check-overflow contradict each other")
@@ -315,7 +321,7 @@ func compileC(csrc, bin, cflags string, links []syntax.Link, ldflags string) err
 		return err
 	}
 	defer os.Remove(tmp.Name())
-	if _, err := tmp.WriteString(csrc); err != nil {
+	if _, err := tmp.WriteString(fixLines(csrc)); err != nil {
 		return err
 	}
 	tmp.Close()
@@ -357,9 +363,36 @@ func isTerminal() bool {
 // directives that point at the .tgn files.
 func generate(prog *syntax.Program, file string, debug bool) string {
 	if debug {
-		return cgen.GenerateDebug(prog, file)
+		return fixLines(cgen.GenerateDebug(prog, file))
 	}
 	return cgen.GenerateFile(prog, file)
+}
+
+// lineFix maps the #line paths of package files (their display names
+// "github.com/u/lib@v1.0.0/f.tgn", made absolute) to their files in the
+// module cache, so a debugger opens the real source.
+var lineFix *strings.Replacer
+
+func setLineFix(res *load.Result) {
+	var pairs []string
+	for _, f := range res.Files {
+		if f.Package == "" || f.Disk == "" {
+			continue
+		}
+		if a, err := filepath.Abs(f.Path); err == nil {
+			pairs = append(pairs, "\""+a+"\"\n", "\""+f.Disk+"\"\n")
+		}
+	}
+	if len(pairs) > 0 {
+		lineFix = strings.NewReplacer(pairs...)
+	}
+}
+
+func fixLines(csrc string) string {
+	if lineFix == nil {
+		return csrc
+	}
+	return lineFix.Replace(csrc)
 }
 
 // cflagsFor adds -g -O0 for a debug build unless --cflags was given.

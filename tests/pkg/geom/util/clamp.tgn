@@ -1,0 +1,6 @@
+overflow check
+
+fn clamp(x: int, lo: int, hi: int) -> (r: int)
+  requires lo <= hi
+  ensures lo <= r && r <= hi
+= if x < lo { lo } else if x > hi { hi } else { x }
