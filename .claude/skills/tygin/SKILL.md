@@ -253,14 +253,13 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   = forall i, j :: ...`, then `requires sorted(a, n)` /
   `ensures sorted(a, n)`. `old(a)` is the contents on entry in
   `ensures` and invariants. Permutations: import the multiset library
-  `apps/lib/mset.tgn` from the Tygin repository (the import path is
-  relative to the importing file, e.g. `import "../apps/lib/mset"`, or
-  absolute, `import "/path/to/tygin/apps/lib/mset"`) and use
+  `std/mset.tgn` (`import "std/mset"`: `std/...` is the standard
+  library built into `tygin`, found from any directory) and use
   `swap(a, i, j)` and `perm(a, old(a), n)`. A complete verified sort is
   in [references/patterns.md](references/patterns.md#sorting-and-binary-search).
 - **Collections: import them, do not hand-roll them.** For a growable
   list, a dictionary, a set or a queue, import the verified library from
-  the Tygin repository's `apps/lib/` (path relative to your file):
+  the standard library (`import "std/vec"` and so on, from any file; the repository's checks run the skill's programs as if one level inside it, but `std/` needs no path):
   `vec.tgn` (`vec[T](n, c)`: `vec_new(fill)`, `vec_push`, `vec_pop`,
   `vec_try_pop`, `vec_get`, `vec_set`, `vec_len`; `vec_*_int` also state
   contents for `vec[int]`), `map.tgn` (ordered `map[K, V]`: `map_new(k0,
@@ -332,7 +331,7 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   instance (so `==` fails there for str and payload enums). In a bounded
   generic a `T` has no arithmetic, `match` or static value. Generic
   `max`, `min`, `clamp`, `max_of`, `min_of`, `index_of`, `is_sorted`,
-  `sort` are in `apps/lib/order.tgn`.
+  `sort` are in `std/order.tgn`.
 - **Traits** are bounds you define: `trait Shape { fn area(s: &Self) ->
   int ensures result >= 0 }` (no bodies; every method takes a `Self`),
   `impl Shape for rect { fn area(r: &rect(w, h)) -> int ensures result

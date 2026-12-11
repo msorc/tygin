@@ -133,14 +133,14 @@ above, so existing code is unchanged. Write bounds for new code; then
 mistakes surface in the declaration and at the call instead of inside
 an instance.
 
-The library `apps/lib/order.tgn` has bounded helpers: `max`, `min`,
+The library `std/order.tgn` has bounded helpers: `max`, `min`,
 `clamp`, `max_of`, `min_of`, `index_of`, `is_sorted` and an in-place
 insertion `sort`, for any `Ord` (or `Eq`) element type. Import it (the
 path is relative to your file); [examples/bounds.tgn](../../examples/bounds.tgn)
 uses all of them:
 
 ```tygin
-import "../apps/lib/order"
+import "std/order"
 
 fn top(xs: &arr(int, n)) -> int requires n > 0 {
   sort(xs);
@@ -155,7 +155,7 @@ array of a generic `T` are not described (contents are tracked only for
 int and bool arrays, and a bounded declaration cannot mention them).
 
 The [collections](collections.md) (`vec`, `map`, `set`, `deque`,
-`hashmap` in `apps/lib/`) are generic records built the same way: `type
+`hashmap` in `std/`) are generic records built the same way: `type
 vec[T: Copy](n, c) { data: arr(T, c), size: int(n) }` with bounded
 functions in its `impl`.
 

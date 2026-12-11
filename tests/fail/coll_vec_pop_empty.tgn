@@ -1,6 +1,6 @@
 // expect: precondition of 'vec_pop' may not hold
 // vec_pop needs a non-empty vec; vec_try_pop handles the empty case.
-import "../../apps/lib/vec"
+import "std/vec"
 
 fn main() {
   let (x, v) = vec_pop(vec_new(0));

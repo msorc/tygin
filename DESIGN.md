@@ -229,7 +229,7 @@ call of a method is an edge to every impl in the termination call
 graph. Generic enums and records take bounds as well, checked whenever
 a type is written with arguments.
 
-The standard collections (`vec`, `map`, `set`, `deque`, `hashmap` in `apps/lib/`)
+The standard collections (`vec`, `map`, `set`, `deque`, `hashmap` in `std/`)
 are written in Tygin on top of these pieces rather than built in: a
 generic record owning `arr(T, c)` with its size as an index, functions
 that take it and give it back (linearity makes that an in-place update),
@@ -344,7 +344,7 @@ axioms. Quantifiers, `==>`, `old(a)`, array updates `a[i := v]` and
 equality of contents are allowed only in erased positions. Lemmas take
 array *contents* as arguments, not arrays, so they can be called on
 `old(a)` or on an update without moving anything. The multiset library
-is ordinary Tygin (`apps/lib/mset.tgn`): one uninterpreted function, two
+is ordinary Tygin (`std/mset.tgn`): one uninterpreted function, two
 defining axioms, and lemmas proved by induction, kept quantifier-free in
 their `ensures` so wrong programs get counterexamples, not timeouts.
 
@@ -464,7 +464,8 @@ is included only when a program uses it.
 
 ## Tooling
 
-Imports are resolved before checking: the loader merges files into one
+Imports are resolved before checking (`std/...` paths come from the
+standard library embedded in the binary, or `$TYGIN_STD`): the loader merges files into one
 program and implements qualified imports (`as m`) by renaming, so the
 checker and code generator see ordinary names. Proof obligations are
 canonicalized and cached on disk, and checked in parallel per

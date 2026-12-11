@@ -1,4 +1,4 @@
 // expect: type 'bool' does not satisfy 'Ord' required by type 'map'
-import "../../apps/lib/map"
+import "std/map"
 fn size_of(m: &map[bool, int](n, c)) -> int = n
 fn main() {}

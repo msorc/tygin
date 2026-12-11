@@ -1,6 +1,6 @@
 // expect: cannot
 // A 'var' cannot take a borrowed record: it would own what the caller owns.
-import "../../apps/lib/vec"
+import "std/vec"
 
 fn total(v: &vec[int](n, c)) -> int {
   var w = v;

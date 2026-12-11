@@ -2,7 +2,7 @@
 // A correct insertion sort, then a[0] = a[1]: still sorted, but the old
 // a[0] is gone and a[1] is there twice. The lemmas are all called, so
 // it is the multiset reasoning that rejects it.
-import "../../apps/lib/mset"
+import "std/mset"
 
 spec fn sorted(a: arr(int), n: int) -> bool =
   forall i, j :: 0 <= i && i <= j && j < n ==> a[i] <= a[j]

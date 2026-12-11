@@ -1,6 +1,6 @@
 // expect: precondition of 'map_key' may not hold
 // After a removal the map may be empty, so entry 0 may not exist.
-import "../../apps/lib/map"
+import "std/map"
 
 fn main() {
   var m = map_new(0, 0);
