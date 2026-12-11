@@ -1,6 +1,7 @@
 package cgen
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 
@@ -15,6 +16,8 @@ import (
 
 var floatBuiltins = map[string]bool{
 	"to_float": true, "to_int": true, "sqrt": true, "floor": true, "ceil": true, "fabs": true,
+	"pow": true, "exp": true, "log": true, "sin": true, "cos": true, "tan": true, "atan2": true,
+	"round": true, "pi": true, "parse_float": true, "float_to_text": true,
 }
 
 // floatLit spells a float literal for C: shortest round-trip, always
@@ -35,9 +38,18 @@ func (g *gen) floatCall(e *syntax.CallE, args []string) string {
 		return "((double)(" + args[0] + "))"
 	case "to_int":
 		return "tl_to_int(" + args[0] + ")"
+	case "float_to_text":
+		g.text = true
+		return "tl_float_to_text(" + args[0] + ")"
+	case "parse_float":
+		g.text = true
+		g.counter++
+		n := g.counter
+		return fmt.Sprintf("({ double v_%d; tl_parse_float(%s, &v_%d) ? %s : %s; })",
+			n, args[0], n, g.variant("maybe_float", "IsFloat", fmt.Sprintf("v_%d", n)), g.variant("maybe_float", "NotFloat"))
 	}
 	g.libm = true
-	return "tl_" + e.Name + "(" + args[0] + ")"
+	return "tl_" + e.Name + "(" + strings.Join(args, ", ") + ")"
 }
 
 // floatSupport is the C for floats, after the I/O built-ins. The
@@ -50,6 +62,9 @@ func (g *gen) floatSupport() string {
 	if g.libm {
 		s = "\n#include <math.h> /* TYGIN_LIBM */\n" + floatMath + s
 	}
+	if g.text {
+		s += floatText
+	}
 	if g.threads {
 		return s + floatTasks
 	}
@@ -60,6 +75,15 @@ const floatMath = `static double tl_sqrt(double x) { return sqrt(x); }
 static double tl_floor(double x) { return floor(x); }
 static double tl_ceil(double x) { return ceil(x); }
 static double tl_fabs(double x) { return fabs(x); }
+static double tl_pow(double x, double y) { return pow(x, y); }
+static double tl_exp(double x) { return exp(x); }
+static double tl_log(double x) { return log(x); }
+static double tl_sin(double x) { return sin(x); }
+static double tl_cos(double x) { return cos(x); }
+static double tl_tan(double x) { return tan(x); }
+static double tl_atan2(double y, double x) { return atan2(y, x); }
+static double tl_round(double x) { return round(x); }
+static double tl_pi(void) { return 3.14159265358979323846; }
 `
 
 const floatC = `
@@ -92,6 +116,29 @@ static int tl_float_fmt(char *b, size_t n, double x) {
 		if (b[i] == '.') return k;
 	}
 	return k + snprintf(b + k, n - (size_t)k, ".0");
+}
+`
+
+/* Texts are used only when the program calls float_to_text/parse_float. */
+const floatText = `
+static tl_text tl_float_to_text(double x) {
+	char b[40];
+	return tl_text_bytes(b, (int64_t)tl_float_fmt(b, sizeof b, x));
+}
+/* A decimal float, the whole text: [+-] digits [. digits] [e [+-] digits];
+   no spaces, hex, "inf" or "nan", and no overflow to infinity. */
+static bool tl_parse_float(tl_text t, double *out) {
+	if (t.len == 0) return false;
+	for (int64_t i = 0; i < t.len; i++) {
+		uint8_t c = t.data[i];
+		if (!((c >= '0' && c <= '9') || c == '+' || c == '-' || c == '.' || c == 'e' || c == 'E')) return false;
+	}
+	char *end;
+	double v = strtod((const char *)t.data, &end);
+	if (end != (char *)t.data + t.len) return false;
+	if (v == 1.0 / 0.0 || v == -1.0 / 0.0) return false;
+	*out = v;
+	return true;
 }
 `
 

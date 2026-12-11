@@ -61,6 +61,7 @@ type gen struct {
 	loops   []*loopLabels // enclosing loops, innermost last
 	text    bool          // the program uses texts or files (text.go)
 	float   bool          // the program converts or prints floats (float.go)
+	std     bool          // the program uses clocks or random numbers
 	libm    bool          // ... and calls a math built-in
 	edecls  map[string]*syntax.EnumDecl
 	handles map[string]bool // extern types (ffi.go)
@@ -475,13 +476,13 @@ func generate1(prog *syntax.Program, root string, debug bool) string {
 	if !g.threads {
 		// main runs tl_main on a large stack (stack.go).
 		g.b.WriteString(mainPlain)
-		return prelude + stackC + ioPlain + g.textSupport() + g.floatSupport() + "\n" + g.types.String() + "\n" + g.b.String()
+		return prelude + stackC + ioPlain + g.textSupport() + g.floatSupport() + g.stdSupport() + "\n" + g.types.String() + "\n" + g.b.String()
 	}
 	// With green threads, main is the first task (on a stack as large
 	// as main's), and the program ends when every task has.
 	g.b.WriteString("\nstatic void tlrt_main_task(void *p) { (void)p; tl_main(); }\nint main(int argc, char **argv) { tl_argc = argc; tl_argv = argv; tlrt_run(tlrt_main_task); return 0; }\n")
 	body := g.b.String()
-	return prelude + stackC + runtimeC + g.textSupport() + g.floatSupport() + "\n" + g.types.String() + "\n" + body[:protos] + g.spawns.String() + body[protos:]
+	return prelude + stackC + runtimeC + g.textSupport() + g.floatSupport() + g.stdSupport() + "\n" + g.types.String() + "\n" + body[:protos] + g.spawns.String() + body[protos:]
 }
 
 // dropOf is the C statement that frees a value x of type t with
@@ -1000,6 +1001,9 @@ func (g *gen) call(e *syntax.CallE) string {
 	}
 	if textBuiltins[e.Name] {
 		return g.textCall(e, args) // text.go
+	}
+	if stdBuiltins[e.Name] {
+		return g.stdCall(e, args) // stdlib.go
 	}
 	if floatBuiltins[e.Name] {
 		return g.floatCall(e, args) // float.go

@@ -12,8 +12,8 @@ extern fn labs(x: int) -> (r: int)
 extern fn strlen(s: str) -> (r: int) ensures r >= 0
 
 // libm, directly: float is a C double.
-extern fn pow(x: float, y: float) -> float
-extern fn cos(x: float) -> float
+extern fn c_pow(x: float, y: float) -> float = "pow"
+extern fn c_cos(x: float) -> float = "cos"
 
 // From ffi_glue.c, under other C names.
 extern fn isqrt(x: int) -> (r: int)
@@ -64,8 +64,8 @@ fn main() {
   println(k);
   free(t);
   println(is_even(k));
-  println(pow(2.0, 10.0));
-  println(cos(0.0));
+  println(c_pow(2.0, 10.0));
+  println(c_cos(0.0));
   let u = arr_new(3, 1.5);
   let v = arr_new(3, 2.0);
   println(dot(u, v));

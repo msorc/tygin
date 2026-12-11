@@ -32,6 +32,9 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 	if textBuiltins[e.Name] {
 		return fs.textBuiltin(e) // text.go
 	}
+	if stdBuiltins[e.Name] {
+		return fs.stdBuiltin(e) // stdlib.go
+	}
 	if floatBuiltins[e.Name] {
 		return fs.floatBuiltin(e) // float.go
 	}

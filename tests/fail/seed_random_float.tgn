@@ -1,0 +1,2 @@
+// expect: expected int, found float
+fn main() { seed_random(1.5); }

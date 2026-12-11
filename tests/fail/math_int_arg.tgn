@@ -1,0 +1,2 @@
+// expect: expected float, found int
+fn main() { println(sin(1)); }
