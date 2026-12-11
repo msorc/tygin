@@ -5,6 +5,7 @@
 // map_remove takes its key out, and map_has / set_has / map_get_or
 // answer with exactly that. So these facts are proved, not tested.
 import "std/set"
+overflow check
 
 // Every element of a ends up in the set: set_add makes x a member and
 // keeps the members it had, which preserves the invariant.

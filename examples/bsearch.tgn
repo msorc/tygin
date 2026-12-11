@@ -1,3 +1,5 @@
+overflow check
+
 // Binary search over a sorted array. The checker proves every index is
 // in bounds and that the search terminates; the C output has no checks.
 
@@ -22,7 +24,7 @@ fn search(a: &arr(int, n), key: int, lo: nat, hi: int) -> (r: int)
 }
 
 fn fill_odds(a: &arr(int, n), i: nat)
-  requires i <= n
+  requires i <= n && n <= 1_000_000
   decreases n - i
 {
   if i < n {

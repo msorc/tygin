@@ -1,3 +1,4 @@
+overflow off
 // Closures that own what they capture.
 //
 // A closure that captures a linear value (an array, a record, a text, a

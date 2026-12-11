@@ -1,3 +1,5 @@
+overflow check
+
 // Fill an array with pseudo-random numbers, insertion-sort it in place,
 // verify it at runtime, and draw a histogram. Every index is proven safe.
 
@@ -49,7 +51,8 @@ fn is_sorted(a: &arr(int, n), i: nat) -> bool
 
 // Ten buckets of width 10; the bucket index is proven to be in 0..9.
 fn bucket(a: &arr(int, n), hist: &arr(int, 10), i: nat)
-  requires i <= n
+  requires i <= n && n <= 1000000
+  requires forall k :: 0 <= k && k < 10 ==> 0 <= hist[k] && hist[k] <= i
   decreases n - i
 {
   if i < n {

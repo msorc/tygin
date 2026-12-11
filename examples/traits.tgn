@@ -6,6 +6,7 @@
 // The library's Hash trait, qualified: h.Hash, h.hash. Its impls for
 // int and bool come with it.
 import "std/hash" as h
+overflow off
 
 // Something with an area that is never negative.
 trait Shape {

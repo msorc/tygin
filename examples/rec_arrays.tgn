@@ -5,18 +5,20 @@
 // a '&' parameter borrows it, and replace(a, i, v) swaps one out. Each
 // read knows the record's invariant (price >= 0 here).
 import "std/vec"
+overflow check
 
-type order(p) requires p >= 0 {
+type order(p) requires p >= 0 && p <= 1000000 {
   id: int,
-  qty: int,
+  qty: u16,
   price: int(p),
 }
 
 impl order {
-  fn new_order(id: int, qty: int, price: nat) -> order(price) =
-    order { id: id, qty: qty, price: price }
+  fn new_order(id: int, qty: u16, price: nat) -> order(price)
+    requires price <= 1000000
+  = order { id: id, qty: qty, price: price }
 
-  fn reprice(o: order, price: nat) -> order(price) {
+  fn reprice(o: order, price: nat) -> order(price) requires price <= 1000000 {
     let order { id: i, qty: q, price: _p } = o;
     order { id: i, qty: q, price: price }
   }
@@ -25,9 +27,12 @@ impl order {
 fn value(o: &order) -> int = o.qty * o.price
 
 // The sum of the prices of a book: every element is read in place.
-fn total_price(book: &arr(order, n)) -> (s: int) ensures s >= 0 {
+fn total_price(book: &arr(order, n)) -> (s: int)
+  requires n <= 1000000
+  ensures s >= 0
+{
   var s = 0;
-  for i in 0..n invariant s >= 0 {
+  for i in 0..n invariant 0 <= s && s <= i * 1000000 {
     s = s + book[i].price;  // book[i].price >= 0: the invariant of each read
   }
   s
@@ -48,10 +53,10 @@ fn best(book: &arr(order, n)) -> (r: int)
 }
 
 // Builds a book of k orders; nothing is copied, each order is moved in.
-fn build(k: nat) -> arr(order, k) {
+fn build(k: nat) -> arr(order, k) requires k <= 1000 {
   var book = arr_empty[T = order](4);
   for i in 0..k invariant len(book) == i {
-    book = arr_push(book, new_order(i, i + 1, 10 * i));
+    book = arr_push(book, new_order(i, to_u16(i + 1), 10 * i));
   }
   book
 }
@@ -98,8 +103,13 @@ fn main() {
   names = vec_push(names, text_of("ada"));
   names = vec_push(names, text_of("grace"));
   var chars = 0;
-  for i in 0..vec_len(names) invariant names.n == 2 {
-    chars = chars + len(names.data[i]);
+  for i in 0..vec_len(names)
+    invariant names.n == 2 && 0 <= chars && chars <= i * 1000
+  {
+    let l = len(names.data[i]);
+    if l <= 1000 {
+      chars = chars + l;
+    }
   }
   println(chars);
   println(names);

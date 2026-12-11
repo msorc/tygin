@@ -1,3 +1,5 @@
+overflow off
+
 // A TCP echo server with a task per connection, and its clients.
 //
 // main listens on 127.0.0.1 port 0 (the system picks a free port, which

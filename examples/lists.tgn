@@ -1,3 +1,4 @@
+overflow off
 // Recursive enums: lists and trees on the heap, indexed by their size.
 // A recursive enum is linear like an array: every value is used up
 // exactly once, by a 'match' that takes it apart (and frees its node),

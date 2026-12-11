@@ -1,3 +1,4 @@
+overflow check
 // Mutual recursion: functions, types and lemmas that call each other.
 // At every call inside a cycle the checker proves that the callee's
 // 'decreases' measure is smaller than the caller's (and the caller's >= 0).
@@ -23,10 +24,10 @@ enum forest(s: nat) {
   Cons(t: tree(a), rest: forest(b)) where s == a + b && a > 0,
 }
 
-fn size(t: &tree(s)) -> int(s) decreases 2 * s =
+fn size(t: &tree(s)) -> int(s) requires s <= 1000000 decreases 2 * s =
   match t { Node(_, kids) => 1 + count(kids) }
 
-fn count(f: &forest(s)) -> int(s) decreases 2 * s + 1 =
+fn count(f: &forest(s)) -> int(s) requires s <= 1000000 decreases 2 * s + 1 =
   match f { Nil => 0, Cons(t, rest) => size(t) + count(rest) }
 
 // Mutually recursive lemmas: each proves one half of the parity facts,

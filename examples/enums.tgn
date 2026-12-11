@@ -1,3 +1,5 @@
+overflow off
+
 // Sum types: enums indexed by their variant, payloads, indexed variants
 // and exhaustive 'match'.
 

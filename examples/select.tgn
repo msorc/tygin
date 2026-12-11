@@ -1,3 +1,5 @@
+overflow off
+
 // 'select' waits on several channel operations at once, timers put a
 // task to sleep without holding up its worker, and arrays travel over
 // channels by moving: the sender gives the array up, the receiver owns it.

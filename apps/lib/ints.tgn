@@ -1,3 +1,5 @@
+overflow check
+
 // Integer helpers with exact specifications. This file has no 'main':
 // it is a library, checked through the programs that import it.
 
@@ -16,5 +18,7 @@ fn clamp(x: int, lo: int, hi: int) -> (r: int)
   min(max(x, lo), hi)
 }
 
-fn abs(x: int) -> (r: nat) ensures r == x || r == -x =
-  if x < 0 { -x } else { x }
+fn abs(x: int) -> (r: nat)
+  requires x > -9223372036854775807
+  ensures r == x || r == -x
+= if x < 0 { -x } else { x }

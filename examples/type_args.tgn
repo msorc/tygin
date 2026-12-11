@@ -1,16 +1,18 @@
+overflow check
+
 // Texts and records as type arguments: option[text], result[order, E],
 // pair[order, int]. An instance whose payload or field holds a linear
 // value is linear itself: used exactly once, freed with everything it
 // holds. Lengths and record indices still flow through T.
 
-type order(p) requires p >= 0 {
+type order(p) requires p >= 0 && p <= 1000 {
   id: int,
   price: int(p),
   tags: arr(int, 2),
 }
 
 impl order {
-  fn new_order(id: int, price: nat) -> order(price) =
+  fn new_order(id: int, price: nat) -> order(price) requires price <= 1000 =
     order { id: id, price: price, tags: arr_new(2, 0) }
 
   // close_order uses an order up and returns what it cost.
@@ -65,12 +67,16 @@ enum stack[T: type](n: nat) {
 }
 
 // close_all closes every order and sums the prices.
-fn close_all(s: stack[order](n)) -> int decreases n = match s {
+fn close_all(s: stack[order](n)) -> (r: int)
+  requires n <= 1000000
+  ensures 0 <= r && r <= n * 1000
+  decreases n
+= match s {
   Empty => 0,
   Push(o, rest) => close_order(o) + close_all(rest),
 }
 
-fn pop[T: type](s: stack[T](n)) -> (T, stack[T]) requires n > 0 = match s {
+fn pop[T: type](s: stack[T](n)) -> (T, stack[T](n - 1)) requires n > 0 = match s {
   Push(top, rest) => (top, rest),
 }
 
@@ -89,7 +95,9 @@ fn checked_order(id: int, price: int) -> result[order, order_error] {
   }
 }
 
-fn total(ids: int) -> result[int, order_error] {
+fn total(ids: int) -> result[int, order_error]
+  requires -1000000 <= ids && ids <= 1000000
+{
   // An order is linear: close it before the next '?' may return early.
   let a = close_order(checked_order(ids, 30)?);
   let b = close_order(checked_order(ids + 1, 12)?);

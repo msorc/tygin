@@ -1,3 +1,4 @@
+overflow off
 // 'for x in l' walks a list without moving it: x is each element in
 // turn (a copy of an int, a read-only borrow of a text or a list), and
 // 'for i, x in l' also counts: i is the number of elements before x.

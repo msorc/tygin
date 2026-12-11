@@ -339,21 +339,27 @@ of two `u32`s does not fit in int64 and is reported.
 
 ## Why overflow failures are warnings, not errors (yet)
 
-The roadmap asked for overflow checking by default. Measured on this
-repository: with `--check-overflow`, 55 of the 70 programs in
-`examples/`, `apps/`, `tests/stdin/` and `tests/test/` fail, with well
+The roadmap asked for overflow checking by default. Measured at the
+start of phase 2: with `--check-overflow`, 55 of the 70 programs in
+`examples/`, `apps/`, `tests/stdin/` and `tests/test/` failed, with well
 over 260 reported operations (`hello.tgn`'s `n * fact(n - 1)`, sums of
 arrays of unbounded ints, `n * n` lengths, counters of unbounded
-loops). Most are real: a factorial of 30 does overflow. Fixing them
-means bounding nearly every input of every program, so the plan is:
+loops). Most are real: a factorial of 30 does overflow. So the plan is:
 
 1. **Done.** The `--no-check-overflow` flag, the per-file `overflow
    off|warn|check` header line, and the mode that reports failures as
    warnings (the default now). Warnings never fail anything.
-2. Fewer obligations to start with: fixed-width types for data (sums of
-   `u8`/`u32` values are proved without bounds), and loop counters
-   bounded by array lengths are already free. Repository programs get
-   bounds (or `overflow off` where unbounded math is the point).
+2. **Done for `std/`, `examples/` and `apps/`** (`tests/stdin`,
+   `tests/test` and the docs blocks still warn). 49 files are `overflow
+   check` with real bounds (`requires` on sizes, element bounds carried
+   by invariants, saturating counters, guards on `read_int` and received
+   values, `u8`/`u16` fields), so a regression is an error. 29 files
+   are `overflow off`, where the arithmetic is unbounded on purpose or
+   incidental: factorial and Ackermann demos, sums of received channel
+   values or of parsed ints, closure and function-value demos, trait
+   contracts (`ensures result >= 0`) that leave results unbounded,
+   sums over arrays whose contents are not bounded. Several could be
+   tightened with element-bound invariants.
 3. After one release with warnings, `check` becomes the default mode:
    failures are errors, and `overflow off` / `--no-check-overflow`
    remain the opt-outs (`overflow warn` stays for libraries on the way).

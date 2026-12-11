@@ -8,6 +8,7 @@
 // every type it covers whose arguments have the bounds; calls are still
 // resolved at compile time, one instance per type.
 import "std/hashmap"
+overflow off
 
 trait Measure {
   fn weight(x: &Self) -> int ensures result >= 0

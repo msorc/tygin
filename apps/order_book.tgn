@@ -1,3 +1,5 @@
+overflow check
+
 // An order book: up to 100 orders, each a linear, state-indexed record
 // kept in a slot of an array.
 //
@@ -17,7 +19,7 @@
 
 enum State { Created, Paid, Shipped }
 
-type order(s: State, p) requires p >= 0 {
+type order(s: State, p) requires 0 <= p && p <= 1000000000 {
   id: int,
   state: State(s),
   price: int(p),
@@ -26,8 +28,9 @@ type order(s: State, p) requires p >= 0 {
 enum slot { Empty, Full(o: order) }
 
 impl order {
-  fn new_order(id: int, price: nat) -> order(Created, price) =
-    order { id: id, state: Created, price: price }
+  fn new_order(id: int, price: nat) -> order(Created, price)
+    requires price <= 1000000000
+  = order { id: id, state: Created, price: price }
 
   fn pay(o: order(Created, p)) -> order(Paid, p) {
     let order { id, price } = o;
@@ -49,7 +52,7 @@ impl order {
 fn create(book: &arr(slot, n), id: int, price: int) -> bool
   requires 0 <= id && id < n
 {
-  if price < 0 || book[id] != Empty {
+  if price < 0 || price > 1000000000 || book[id] != Empty {
     false
   } else {
     free(replace(book, id, Full(new_order(id, price))));  // the Empty taken out
@@ -78,7 +81,7 @@ fn pay_at(book: &arr(slot, n), id: int) -> bool
 // 3 id: ship a PAID order; the gain is its price.
 fn ship_at(book: &arr(slot, n), id: int) -> (ok: bool, gain: int)
   requires 0 <= id && id < n
-  ensures gain >= 0
+  ensures 0 <= gain && gain <= 1000000000
 {
   match replace(book, id, Empty) {
     Empty => (false, 0),
@@ -114,10 +117,13 @@ fn cancel_at(book: &arr(slot, n), id: int) -> bool
 }
 
 // Counts the orders in state s, looking at each slot in place.
-fn count(book: &arr(slot, n), s: State) -> int {
+fn count(book: &arr(slot, n), s: State) -> (k: int)
+  requires n <= 1000000
+  ensures 0 <= k
+{
   var i = 0;
   var k = 0;
-  while i < n invariant 0 <= i && i <= n decreases n - i {
+  while i < n invariant 0 <= i && i <= n && 0 <= k && k <= i decreases n - i {
     match book[i] {
       Empty => {}
       Full(o) => {
@@ -146,8 +152,10 @@ fn next(dflt: int) -> int {
       c = read_byte();
     }
     var v = 0;
-    while 48 <= c && c <= 57 {
-      v = v * 10 + (c - 48);
+    while 48 <= c && c <= 57 invariant 0 <= v && v <= 1000000000000000009 {
+      if v <= 100000000000000000 {
+        v = v * 10 + (c - 48);
+      }
       c = read_byte();
     }
     if neg { -v } else { v }
@@ -166,7 +174,7 @@ fn main() {
   let book = arr_new(100, Empty);
   var revenue = 0;
   var going = true;
-  while going invariant revenue >= 0 {
+  while going invariant 0 <= revenue && revenue <= 1000000001000000000 {
     let cmd = next(0);  // the end of the input stops too
     if cmd == 0 {
       going = false;
@@ -184,7 +192,9 @@ fn main() {
         report(pay_at(book, id));
       } else if cmd == 3 {
         let (ok, gain) = ship_at(book, id);
-        revenue = revenue + gain;
+        if revenue <= 1000000000000000000 {
+          revenue = revenue + gain;
+        }
         report(ok);
       } else if cmd == 4 {
         report(cancel_at(book, id));

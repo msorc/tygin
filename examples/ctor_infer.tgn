@@ -1,3 +1,5 @@
+overflow check
+
 // Constructor indices from the expected type: a variant whose fields
 // and 'where' do not fix the enum's indices takes them from the result
 // type, a branch or arm leading to it, or a 'let' annotation.
@@ -9,7 +11,9 @@ enum step(i, n) {
 }
 
 // Stop(..) says nothing about i and n: '-> step(i, n)' gives them.
-fn advance(i: int, n: int, c: int) -> step(i, n) requires 0 <= i && i < n {
+fn advance(i: int, n: int, c: int) -> step(i, n)
+  requires 0 <= i && i < n && n <= 1_000_000 && c <= 1_000_000
+{
   if c < 0 {
     Stop(c)
   } else if c == 0 {
@@ -21,10 +25,15 @@ fn advance(i: int, n: int, c: int) -> step(i, n) requires 0 <= i && i < n {
 }
 
 // Walks to the end, one step at a time: Next proves progress.
-fn walk(n: int, c: int) -> int requires n > 0 {
+fn walk(n: int, c: int) -> int
+  requires 0 < n && n <= 1_000_000 && c <= 1_000_000
+{
   var i = 0;
   var stops = 0;
-  while i < n invariant 0 <= i && i <= n decreases n - i {
+  while i < n
+    invariant 0 <= i && i <= n && 0 <= stops && stops <= i
+    decreases n - i
+  {
     match advance(i, n, c) {
       Stop(_) => {
         stops = stops + 1;

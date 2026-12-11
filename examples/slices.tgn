@@ -1,3 +1,4 @@
+overflow check
 // slice(a, i, j) copies elements i..j-1 of a borrowed array into a new
 // owned array of length j - i. The bounds are proved, and the copy's
 // contents are known: element k of the slice is a[i + k].
@@ -11,7 +12,7 @@ spec fn sorted(a: arr(int), n: int) -> bool =
 // Each task gets its own chunk. 'digits' holds for the chunk because it
 // holds for the whole array: that is the contents fact of 'slice'.
 fn work(a: arr(int, n), out: sender[int])
-  requires digits(a, n)
+  requires digits(a, n) && n <= 1_000_000
 {
   var i = 0;
   var s = 0;
@@ -65,7 +66,13 @@ fn main() {
   let (tx, rx) = channel[T = int](2);
   spawn work(slice(a, 0, half), clone(tx));
   spawn work(slice(a, half, len(a)), tx);
-  let total = recv(rx) + recv(rx);
+  let x = recv(rx);
+  let y = recv(rx);
+  let total = if 0 <= x && x <= 1_000_000 && 0 <= y && y <= 1_000_000 {
+    x + y
+  } else {
+    0
+  };
   close(rx);
   print("sum = ");
   println(total);

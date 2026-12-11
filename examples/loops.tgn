@@ -1,3 +1,4 @@
+overflow check
 // 'var' locals and 'while' loops with invariants.
 //
 // A loop is checked once for an arbitrary iteration: the invariant must
@@ -6,11 +7,13 @@
 // invariant and that the condition is false.
 
 // Sum of an array, with the index kept in bounds by the invariant.
-fn sum(a: &arr(int, n)) -> int {
+fn sum(a: &arr(int, n)) -> int
+  requires n <= 1000000 && (forall k :: 0 <= k && k < n ==> -1000 <= a[k] && a[k] <= 1000)
+{
   var i = 0;
   var s = 0;
   while i < n
-    invariant 0 <= i && i <= n
+    invariant 0 <= i && i <= n && -1000 * i <= s && s <= 1000 * i
     decreases n - i
   {
     s = s + a[i];  // proved in bounds: 0 <= i < n
@@ -20,7 +23,10 @@ fn sum(a: &arr(int, n)) -> int {
 }
 
 // Gauss: the invariant carries the closed form through the loop.
-fn triangle(n: nat) -> (r: int) ensures 2 * r == n * (n + 1) {
+fn triangle(n: nat) -> (r: int)
+  requires n <= 1000000
+  ensures 2 * r == n * (n + 1)
+{
   var k = 0;
   var acc = 0;
   while k < n
@@ -34,10 +40,13 @@ fn triangle(n: nat) -> (r: int) ensures 2 * r == n * (n + 1) {
 }
 
 // Integer square root by linear search: the result is pinned down exactly.
-fn isqrt(x: nat) -> (r: nat) ensures r * r <= x && x < (r + 1) * (r + 1) {
+fn isqrt(x: nat) -> (r: nat)
+  requires x <= 1000000000000
+  ensures r * r <= x && x < (r + 1) * (r + 1)
+{
   var r: nat = 0;
   while (r + 1) * (r + 1) <= x
-    invariant r * r <= x
+    invariant r * r <= x && r <= x
     decreases x - r
   {
     r = r + 1;
@@ -74,7 +83,7 @@ fn cycle(steps: nat) -> Light {
 }
 
 // Nested loops: a multiplication table as one flat array.
-fn table(n: nat) -> arr(int, n * n) {
+fn table(n: nat) -> arr(int, n * n) requires n <= 1000 {
   assert n * n >= 0;
   let t = arr_new(n * n, 0);
   var i = 0;
@@ -93,7 +102,10 @@ fn table(n: nat) -> arr(int, n * n) {
 fn main() {
   let a = arr_new(6, 0);
   var i = 0;
-  while i < 6 invariant 0 <= i && i <= 6 decreases 6 - i {
+  while i < 6
+    invariant 0 <= i && i <= 6 && (forall k :: 0 <= k && k < i ==> -1000 <= a[k] && a[k] <= 1000)
+    decreases 6 - i
+  {
     a[i] = i * i;
     i = i + 1;
   }

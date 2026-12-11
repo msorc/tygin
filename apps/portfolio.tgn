@@ -1,3 +1,5 @@
+overflow check
+
 // Business rules over collections. A portfolio record owns a list of
 // customer records and an array of monthly limits; its indices say how
 // many of each there are, so rules over them are proved in bounds. A
@@ -24,6 +26,7 @@ enum roster(n: nat) {
 // The total risk of a roster: at most 100 per customer, because every
 // customer's invariant is known when it is read.
 fn exposure(r: &roster(n)) -> (e: int)
+  requires n <= 1000000
   ensures 0 <= e && e <= 100 * n
   decreases n
 = match r {
@@ -31,12 +34,14 @@ fn exposure(r: &roster(n)) -> (e: int)
   Next(c, rest) => c.score + exposure(rest),
 }
 
-fn count(r: &roster(n)) -> int(n) decreases n =
+fn count(r: &roster(n)) -> int(n) requires n <= 1000000 decreases n =
   match r { Done => 0, Next(_, rest) => 1 + count(rest) }
 
 // A portfolio owns its members and one limit per month. The record's
 // indices are the lengths of the two collections it holds.
-type portfolio(n, k) requires n >= 0 && k > 0 {
+type portfolio(n, k)
+  requires 0 <= n && n <= 1000000 && 0 < k && k <= 1000000 && (forall i :: 0 <= i && i < k ==> limits[i] <= 1000000000)
+{
   owner: str,
   members: roster(n),
   limits: arr(int, k),
@@ -44,22 +49,32 @@ type portfolio(n, k) requires n >= 0 && k > 0 {
 
 impl portfolio {
   fn open(owner: str, months: int, limit: int) -> portfolio(0, months)
-    requires months > 0
+    requires 0 < months && months <= 1000000 && limit <= 1000000000
   = portfolio { owner: owner, members: Done, limits: arr_new(months, limit) }
 
   // Taking the record apart moves its parts out; they go into a new one.
-  fn join(p: portfolio(n, k), c: customer) -> portfolio(n + 1, k) {
+  fn join(p: portfolio(n, k), c: customer) -> portfolio(n + 1, k)
+    requires n < 1000000
+  {
     let portfolio { owner, members, limits } = p;
     portfolio { owner: owner, members: Next(c, members), limits: limits }
   }
 
   // The limits array is owned once the record is taken apart, so it
   // can be written.
-  fn raise(p: portfolio(n, k), by: nat) -> portfolio(n, k) {
+  fn raise(p: portfolio(n, k), by: nat) -> portfolio(n, k)
+    requires by <= 1000000
+  {
     let portfolio { owner, members, limits } = p;
     var i = 0;
-    while i < k invariant 0 <= i && i <= k decreases k - i {
-      limits[i] = limits[i] + by;
+    while i < k
+      invariant 0 <= i && i <= k
+      invariant forall j :: i <= j && j < k ==> limits[j] <= 1000000000
+      invariant forall j :: 0 <= j && j < i ==> limits[j] <= 1000000000
+      decreases k - i
+    {
+      let v = limits[i] + by;
+      limits[i] = if v > 1000000000 { 1000000000 } else { v };
       i = i + 1;
     }
     portfolio { owner: owner, members: members, limits: limits }
@@ -70,7 +85,7 @@ impl portfolio {
 // block too; the array's contents are part of p's type, so the caller
 // learns the new limit (and p's invariant is proved again).
 fn cap_month(p: &portfolio(n, k), month: int, limit: int)
-  requires 0 <= month && month < k
+  requires 0 <= month && month < k && limit <= 1000000000
   ensures p.limits[month] == limit
 {
   p.limits[month] = limit;
@@ -126,10 +141,10 @@ enum teams(s: nat) {
   Teams(first: team(a), rest: teams(b)) where s == a + b,
 }
 
-fn team_size(t: &team(s)) -> int(s) =
+fn team_size(t: &team(s)) -> int(s) requires s <= 1000000 =
   match t { Team(_, subs) => 1 + teams_size(subs) }
 
-fn teams_size(ts: &teams(s)) -> int(s) =
+fn teams_size(ts: &teams(s)) -> int(s) requires s <= 1000000 =
   match ts {
     NoTeams => 0,
     Teams(first, rest) => team_size(first) + teams_size(rest),

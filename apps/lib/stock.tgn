@@ -3,19 +3,21 @@
 // stock.Low. It imports ints the same way, so its own code says
 // ints.min, and none of these names clash with the importer's.
 import "ints" as ints
+overflow check
 
 enum level { Empty, Low, Plenty }
 
 // item(q) holds q units; the count can never go negative.
-type item(q) requires q >= 0 {
+type item(q) requires 0 <= q && q <= 1000000000 {
   id: int,
   qty: int(q),
 }
 
 impl item {
-  fn new_item(id: int, qty: nat) -> item(qty) = item { id: id, qty: qty }
+  fn new_item(id: int, qty: nat) -> item(qty) requires qty <= 1000000000 =
+    item { id: id, qty: qty }
 
-  fn restock(it: item(q), n: nat) -> item(q + n) {
+  fn restock(it: item(q), n: nat) -> item(q + n) requires q + n <= 1000000000 {
     let item { id, qty } = it;
     item { id: id, qty: qty + n }
   }

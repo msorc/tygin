@@ -1,3 +1,4 @@
+overflow check
 // UTF-8 from std/utf8: decoding code points at byte offsets, walking a
 // text boundary by boundary, counting, validating and building texts
 // from code points (proved valid).

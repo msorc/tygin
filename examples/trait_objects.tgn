@@ -1,3 +1,5 @@
+overflow off
+
 // Trait objects: 'dyn Shape' holds a value of any type with an impl of
 // Shape, and calls its methods through a table at run time. Each call
 // knows the trait's contract, which every impl is proved to refine.

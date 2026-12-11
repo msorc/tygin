@@ -1,6 +1,7 @@
 // Dates in UTC from std/time: Unix seconds to a proved-valid date,
 // ISO 8601 text, parsing it back, weekdays and adding days.
 import "std/time"
+overflow check
 
 fn show(d: &date(y, mo, d2, h, mi, s)) {
   let t = date_format(d);

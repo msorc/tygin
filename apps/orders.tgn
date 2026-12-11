@@ -1,3 +1,5 @@
+overflow check
+
 // Orders as a linear, state-indexed resource, plus a wallet balance.
 //
 //   new_order --> CREATED --pay--> PAID --ship--> SHIPPED --deliver--> (done)
@@ -10,8 +12,8 @@
 
 enum State { Created, Paid, Shipped }
 
-type order(s: State, p)  // s ranges over Created, Paid, Shipped
-  requires p >= 0        // invariant: proved at every construction
+type order(s: State, p)               // s ranges over Created, Paid, Shipped
+  requires 0 <= p && p <= 1000000000  // invariant: proved at every construction
 {
   id: int,
   state: State(s),  // runtime copy of the state index
@@ -20,8 +22,9 @@ type order(s: State, p)  // s ranges over Created, Paid, Shipped
 
 impl order {
   // The only entry point: every order starts CREATED.
-  fn new_order(id: int, price: nat) -> order(Created, price) =
-    order { id: id, state: Created, price: price }
+  fn new_order(id: int, price: nat) -> order(Created, price)
+    requires price <= 1000000000
+  = order { id: id, state: Created, price: price }
 
   // CREATED -> PAID. Consumes the old order, returns the new one and the
   // new balance. The caller must prove there is enough money.
@@ -35,6 +38,7 @@ impl order {
 
   // PAID -> CREATED, and the money comes back.
   fn refund(o: order(Paid, p), bal: nat) -> (back: order(Created, p), b: nat)
+    requires bal <= 1000000000
     ensures b == bal + p
   {
     let order { id, price } = o;
@@ -74,7 +78,7 @@ fn can_cancel(o: &order(s, p)) -> bool(s == Created) = o.state == Created
 // ---- one order, start to finish -----------------------------------------
 
 fn one_order(bal: nat) -> (b: nat)
-  requires bal >= 30
+  requires bal >= 30 && bal <= 1000000000
   ensures b == bal - 30
 {
   let o = new_order(1, 30);  // order(Created, 30)
@@ -91,7 +95,7 @@ fn one_order(bal: nat) -> (b: nat)
 // Each price becomes an order. Affordable ones are paid, shipped and
 // delivered; the rest are cancelled. Paying never creates money.
 fn process(prices: &arr(int, n), i: nat, bal: nat) -> (b: nat)
-  requires i <= n
+  requires i <= n && n <= 1000000 && bal <= 1000000000
   ensures b <= bal
   decreases n - i
 {
@@ -99,7 +103,7 @@ fn process(prices: &arr(int, n), i: nat, bal: nat) -> (b: nat)
     bal
   } else {
     let p = prices[i];
-    if p < 0 {
+    if p < 0 || p > 1000000000 {
       process(prices, i + 1, bal)  // bad data: skip it
     } else {
       let o = new_order(100 + i, p);
@@ -119,7 +123,7 @@ fn process(prices: &arr(int, n), i: nat, bal: nat) -> (b: nat)
 // ---- pay, change your mind, cancel -------------------------------------
 
 fn regret(bal: nat) -> (b: nat)
-  requires bal >= 50
+  requires bal >= 50 && bal <= 1000000000
   ensures b == bal  // proved: refund gives it all back
 {
   let o = new_order(7, 50);

@@ -1,3 +1,5 @@
+overflow off
+
 // Error handling with the standard result[T, E] and option[T] enums
 // and the propagation operator '?': 'e?' is the value inside Ok (Some),
 // and on Err (None) the whole function returns that Err (None).

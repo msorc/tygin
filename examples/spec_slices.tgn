@@ -5,13 +5,14 @@
 // perm(a[lo..hi], old(a)[lo..hi], hi - lo). Slices are erased; at run
 // time a copy is slice(a, i, j).
 import "std/mset"
+overflow check
 
 spec fn sorted(a: arr(int), n: int) -> bool =
   forall i, j :: 0 <= i && i <= j && j < n ==> a[i] <= a[j]
 
 // A run-time check that establishes a slice fact for later calls.
 fn is_sorted_range(a: &arr(int, n), lo: int, hi: int) -> (ok: bool)
-  requires 0 <= lo && lo <= hi && hi <= n
+  requires 0 <= lo && lo <= hi && hi <= n && n <= 1000000
   ensures ok == sorted(a[lo..hi], hi - lo)
 {
   var ok = true;
@@ -27,7 +28,7 @@ fn is_sorted_range(a: &arr(int, n), lo: int, hi: int) -> (ok: bool)
 
 // Binary search in a sorted part of an array.
 fn find(a: &arr(int, n), lo: int, hi: int, x: int) -> (r: int)
-  requires 0 <= lo && lo <= hi && hi <= n && sorted(a[lo..hi], hi - lo)
+  requires 0 <= lo && lo <= hi && hi <= n && n <= 1000000 && sorted(a[lo..hi], hi - lo)
   ensures lo <= r && r <= hi
   ensures forall k :: lo <= k && k < r ==> a[k] < x
   ensures forall k :: r <= k && k < hi ==> a[k] >= x
@@ -53,7 +54,7 @@ fn find(a: &arr(int, n), lo: int, hi: int, x: int) -> (r: int)
 // Reverses a[lo..hi) by swaps. The part keeps its elements (a
 // permutation of the slice), and the rest of the array is untouched.
 fn reverse_range(a: &arr(int, n), lo: int, hi: int)
-  requires 0 <= lo && lo <= hi && hi <= n
+  requires 0 <= lo && lo <= hi && hi <= n && n <= 1000000
   ensures perm(a[lo..hi], old(a)[lo..hi], hi - lo)
   ensures forall k :: 0 <= k && k < lo ==> a[k] == old(a)[k]
   ensures forall k :: hi <= k && k < n ==> a[k] == old(a)[k]

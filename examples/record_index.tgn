@@ -1,3 +1,5 @@
+overflow check
+
 // A record's int index is a runtime value when a field carries it, and
 // 'unit' is an ordinary name (it is only a type in type position).
 type tag(n) requires n >= 0 {
@@ -8,7 +10,7 @@ impl tag {
   fn mk(k: nat) -> tag(k) = tag { id: k }
 }
 
-fn count(t: &tag(n)) -> int {
+fn count(t: &tag(n)) -> int requires n <= 1000000 {
   var total = 0;
   for i in 0..n invariant 0 <= total && total == i {
     total = total + 1;
@@ -16,7 +18,7 @@ fn count(t: &tag(n)) -> int {
   total
 }
 
-fn bump(unit: int) -> int = unit + 1
+fn bump(unit: int) -> int requires unit < 1000000 = unit + 1
 
 fn main() {
   let t = mk(4);

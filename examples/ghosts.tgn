@@ -3,6 +3,7 @@
 // writes change a, never s. Ghosts are erased (no code) and runtime
 // code cannot read them.
 import "std/mset"
+overflow check
 
 // Two passes. The first clamps negatives to zero; the second reverses
 // the array by swaps. 'mid' names the contents between the passes, so
@@ -39,7 +40,10 @@ fn clamp_reverse(a: &arr(int, n))
 }
 
 // A ghost int remembers where a var started.
-fn count_up(a: &arr(int, n), start: int) -> (r: int) ensures r == start + n {
+fn count_up(a: &arr(int, n), start: int) -> (r: int)
+  requires n <= 1000000 && -1000000 <= start && start <= 1000000
+  ensures r == start + n
+{
   var c = start;
   ghost let c0 = c;
   for i in 0..n invariant c == c0 + i {

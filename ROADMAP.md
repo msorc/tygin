@@ -31,12 +31,14 @@ or becomes a general-purpose language that also verifies.
    conversions between function kinds (a `fn` where an `own fn` is
    expected); overflow checking
    as an error by default: phase 1 is done (warnings by default,
-   `--no-check-overflow`, `overflow off|warn|check` per file); what
-   remains is bounds for the 55 of 70 repository programs (the standard library is done: every `std/*.tgn` is `overflow check`) that fail
-   `--check-overflow` (260+ operations; or `overflow off` where
-   unbounded math is the point), a release with warnings, then `check`
-   as the default (`docs/language/overflow.md`); `u64` (unsigned 64-bit
-   arithmetic of its own, not a range); identities of `x & y` between two unknowns
+   `--no-check-overflow`, `overflow off|warn|check` per file); phase 2 is done for
+   `std/`, `examples/` and `apps/` (49 files `overflow check`, 29
+   `overflow off` where unbounded sums/factorials/received values are
+   the point; `tests/stdin` and `tests/test` programs and the docs
+   blocks are not yet clean); what remains is a release with warnings,
+   then `check` as the default (`docs/language/overflow.md`); `u64` (unsigned 64-bit
+   arithmetic of its own, not a range);
+   identities of `x & y` between two unknowns
    (only facts today: bounds and signs).
 5. **Specifications.** Counterexamples for failing goals about an
    uninterpreted spec fn of a slice (`perm(a[i..j], ...)`, `mset` of a

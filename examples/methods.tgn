@@ -9,17 +9,18 @@
 import "std/vec"
 import "std/order"
 import "../apps/lib/geom" as g
+overflow check
 
 trait Shape {
-  fn area(s: &Self) -> int ensures result >= 0
+  fn area(s: &Self) -> int ensures result >= 0 && result <= 3000000000000
 }
 
-type circle(r) requires r >= 0 {
+type circle(r) requires r >= 0 && r <= 1000000 {
   r: int(r),
 }
 
 impl circle {
-  fn circle_new(r: nat) -> circle(r) = circle { r: r }
+  fn circle_new(r: nat) -> circle(r) requires r <= 1000000 = circle { r: r }
 }
 
 impl Shape for circle {
@@ -39,7 +40,8 @@ fn below(a: &arr(int, n), m: int) -> bool ensures result == a.all_below(n, m) {
   ok
 }
 
-fn double(x: int) -> int(2 * x) = x + x
+fn double(x: int) -> int(2 * x) requires -1000000000 <= x && x <= 1000000000 =
+  x + x
 
 fn total[T: Shape](a: &T, b: &T) -> int = a.area() + b.area()
 

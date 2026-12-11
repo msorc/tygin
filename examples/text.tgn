@@ -1,3 +1,5 @@
+overflow check
+
 // Owned texts: build, concatenate and slice them, with every byte index
 // and slice bound proved; free(t) is required, like for arrays.
 
@@ -31,7 +33,7 @@ fn swap_ends(t: &text(n)) -> text(n) requires n >= 2 {
 }
 
 // Prints the comma-separated fields of t, one per line.
-fn print_fields(t: &text(n)) {
+fn print_fields(t: &text(n)) requires n <= 1000000 {
   var start = 0;
   while start <= n
     invariant 0 <= start && start <= n + 1
@@ -94,7 +96,11 @@ fn main() {
   // int_to_text and parse_int: parsing gives a 'maybe_int' to match on.
   let n = int_to_text(-1234);
   match parse_int(n) {
-    IsInt(v) => println(v * 2),
+    IsInt(v) => if -1000000 <= v && v <= 1000000 {
+      println(v * 2);
+    } else {
+      println("too big");
+    },
     NotInt => println("not a number"),
   }
   match parse_int(hello) {

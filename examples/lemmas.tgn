@@ -1,3 +1,4 @@
+overflow check
 // Proofs are ordinary-looking code that is checked and then erased.
 
 // Axioms are trusted facts. Keep them few and obviously true.
@@ -16,6 +17,7 @@ lemma mul_mono(a: nat, b: nat, c: nat)
 
 // Sum 0 + 1 + ... + n, with Gauss's formula as a checked postcondition.
 fn sum_to(n: nat) -> (r: int)
+  requires n <= 1000000
   ensures 2 * r == n * (n + 1)
   decreases n
 {
@@ -24,7 +26,9 @@ fn sum_to(n: nat) -> (r: int)
 
 // Area of a w*h grid as an array length: the lemma lets the checker
 // know the product is non-negative, so arr_new accepts it.
-fn grid(w: nat, h: nat) -> arr(int, w * h) {
+fn grid(w: nat, h: nat) -> arr(int, w * h)
+  requires w <= 1000000 && h <= 1000000
+{
   mul_nonneg(w, h);
   arr_new(w * h, 0)
 }

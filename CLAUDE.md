@@ -699,9 +699,11 @@ whole programs.
   `CheckWithInfo` return errors only; `CheckWarn` and `Info.Warnings`
   return the (de-duplicated, `diag.Split`) warnings, which cmd/tygin
   prints (three in full, then a count, never failing) and the LSP
-  publishes with severity 2. 55 of the 70 repository programs would fail
-  it as errors (260+ operations), so errors-by-default is phase 2 of the
-  plan in `docs/language/overflow.md`. `tests/warn/*.tgn` (header
+  publishes with severity 2. every `std/`, `examples/` and `apps/` file carries an
+  `overflow check` header (49 files; real bounds) or `overflow off` (29
+  files: unbounded sums, factorials, received values), while docs blocks
+  and `tests/stdin|test` programs still warn, so errors-by-default is the
+  last step of the plan in `docs/language/overflow.md`. `tests/warn/*.tgn` (header
   `// warn: TEXT` that `tygin check` must print, optional `// not: TEXT`)
   cover the default; the other test scripts do not look at warnings.
 - Fixed-width integers (`check/fixed.go`, `cgen/fixed.go`,

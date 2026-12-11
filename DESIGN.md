@@ -71,8 +71,8 @@ source ─▶ load   (file and its imports ─▶ one program)
   a failure is a *warning* unless the file or the command line asks
   for an error (`overflow check`, `--check-overflow`) or no check
   (`overflow off`, `--no-check-overflow`); warnings never fail a
-  check. They are not errors yet because 55 of 70 repository programs
-  would fail, mostly on real overflows of unbounded inputs.
+  check. They are not errors yet: the library, `examples/` and `apps/` are
+  clean or opted out, but docs blocks and some test programs still warn.
 - **Fixed-width integers** (`u8` ... `i32`) are refinements, not new
   arithmetic: a value is an int whose range is a fact where it is
   received and an obligation where it is stored, exactly like `nat`

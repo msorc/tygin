@@ -1,3 +1,5 @@
+overflow check
+
 // args: alpha beta gamma
 // Command-line arguments and environment variables. Run with
 //   tygin run examples/args.tgn -- alpha beta gamma

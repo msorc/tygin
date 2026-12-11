@@ -1,3 +1,5 @@
+overflow off
+
 // 'break', 'continue' and 'var' arrays.
 //
 // After a loop with 'break', the checker knows: either the loop ended

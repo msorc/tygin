@@ -1,3 +1,5 @@
+overflow off
+
 // Counted channels: the checker proves that every 'recv' finds a
 // message, so none of these programs can stop with "recv on a channel
 // with no senders left". channel[T = int, n = k](cap) promises exactly

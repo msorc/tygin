@@ -2,6 +2,7 @@
 // the input. perm and swap come from the multiset library, whose
 // lemmas are proved there from two defining axioms.
 import "std/mset"
+overflow check
 
 spec fn sorted(a: arr(int), n: int) -> bool =
   forall i, j :: 0 <= i && i <= j && j < n ==> a[i] <= a[j]

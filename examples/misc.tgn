@@ -1,8 +1,9 @@
+overflow check
 // Short-circuit facts, bool arrays, explicit static arguments, 'if' as
 // an expression with path-sensitive indices.
 
 fn count_pos(a: &arr(int, n), i: nat, acc: nat) -> nat
-  requires i <= n
+  requires i <= n && n <= 1000000 && acc <= i
   decreases n - i
 {
   // 'i < n &&' guards the read: a[i] is only checked under i < n.
@@ -18,7 +19,7 @@ fn count_pos(a: &arr(int, n), i: nat, acc: nat) -> nat
 fn three[k]() -> int(k) requires k == 3 = 3
 
 fn sieve_mark(s: &arr(bool, n), p: nat, j: nat)
-  requires p >= 2
+  requires p >= 2 && p <= 1000 && n <= 1000 && j <= 1000000
   decreases n - j
 {
   if j < n {
@@ -28,7 +29,7 @@ fn sieve_mark(s: &arr(bool, n), p: nat, j: nat)
 }
 
 fn sieve(s: &arr(bool, n), p: nat)
-  requires p >= 2
+  requires p >= 2 && n <= 1000 && p <= n
   decreases n - p
 {
   if p < n {

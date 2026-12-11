@@ -1,11 +1,17 @@
 // Array statistics. Imports are transitive: a program that imports this
 // file can also call max and min from ints.
 import "ints"
+overflow check
 
-fn sum(a: &arr(int, n)) -> int {
+fn sum(a: &arr(int, n)) -> int
+  requires n <= 1000000 && (forall k :: 0 <= k && k < n ==> -1000000 <= a[k] && a[k] <= 1000000)
+{
   var i = 0;
   var s = 0;
-  while i < n invariant 0 <= i && i <= n decreases n - i {
+  while i < n
+    invariant 0 <= i && i <= n && -i * 1000000 <= s && s <= i * 1000000
+    decreases n - i
+  {
     s = s + a[i];
     i = i + 1;
   }

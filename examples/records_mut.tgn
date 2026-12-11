@@ -1,3 +1,5 @@
+overflow check
+
 // Writes through record fields. A record owns its arrays, so their
 // contents are part of its type: 'b.limits[i]' reads them, a write
 // 'b.limits[i] = v' changes them in place, and the record's invariant
@@ -8,7 +10,7 @@ spec fn sorted(a: arr(int), n: int) -> bool =
 
 // A customer's monthly credit limits: never negative.
 type book(k)
-  requires k > 0 && (forall i :: 0 <= i && i < k ==> limits[i] >= 0)
+  requires k > 0 && (forall i :: 0 <= i && i < k ==> limits[i] >= 0 && limits[i] <= 1000000000)
 {
   owner: str,
   limits: arr(int, k),
@@ -16,7 +18,7 @@ type book(k)
 
 impl book {
   fn open(owner: str, months: int, limit: nat) -> book(months)
-    requires months > 0
+    requires months > 0 && limit <= 1000000000
     ensures forall i :: 0 <= i && i < months ==> result.limits[i] == limit
   = book { owner: owner, limits: arr_new(months, limit) }
 }
@@ -24,7 +26,7 @@ impl book {
 // Update one limit in place. Outside 'impl book' too: the write keeps
 // the invariant (v is a nat), and the caller learns the new contents.
 fn set_limit(b: &book(k), month: int, v: nat)
-  requires 0 <= month && month < k
+  requires 0 <= month && month < k && v <= 1000000000
   ensures b.limits == old(b.limits)[month := v]
 {
   b.limits[month] = v;
@@ -33,6 +35,7 @@ fn set_limit(b: &book(k), month: int, v: nat)
 // A function that writes a plain array, given a field: afterwards the
 // book's invariant is proved from its 'ensures'.
 fn raise_all(a: &arr(int, n), by: nat)
+  requires forall j :: 0 <= j && j < n ==> a[j] + by <= 1000000000
   ensures forall i :: 0 <= i && i < n ==> a[i] == old(a)[i] + by
 {
   var i = 0;

@@ -1,3 +1,5 @@
+overflow off
+
 // Function values: top-level functions passed as arguments, stored in
 // records and enums, returned, sent to tasks, and called through a
 // local name. A function type may carry a contract, which every function

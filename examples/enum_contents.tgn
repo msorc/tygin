@@ -5,6 +5,7 @@
 import "std/map"
 import "std/set"
 import "std/mset"
+overflow check
 
 enum Light { Off, Dim, Bright }
 

@@ -1,3 +1,5 @@
+overflow check
+
 // Structural '==' and print: records and enums with payloads compare
 // field by field and print as source-like text. Both sides of '==' and
 // the argument of print are only looked at, never moved, so a record or

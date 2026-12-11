@@ -1,3 +1,5 @@
+overflow off
+
 // Closures: function values written in place that capture the locals
 // they use. A closure copies each captured value when it is built, so
 // it is copied, stored and sent like any function value.

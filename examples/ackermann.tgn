@@ -1,3 +1,5 @@
+overflow off
+
 // Lexicographic measures: 'decreases a, b' shrinks when the first
 // component that changes shrinks (and is >= 0 before).
 

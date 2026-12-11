@@ -1,3 +1,5 @@
+overflow check
+
 // Standard library odds and ends: float math, parsing and formatting
 // floats, clocks, and random numbers. Floats and the values of clocks
 // and random generators are unknown to the solver, except for the

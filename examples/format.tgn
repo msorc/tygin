@@ -1,3 +1,5 @@
+overflow check
+
 // Interpolated texts: f"..." holes, escapes, width and precision.
 enum State { Created, Paid, Shipped }
 

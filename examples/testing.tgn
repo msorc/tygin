@@ -4,6 +4,7 @@
 // and expect_eq test what it cannot know: floats, strs, input, extern
 // calls, values built at run time.
 import "std/vec"
+overflow check
 
 enum Color { Red, Green, Blue }
 
@@ -20,15 +21,17 @@ fn next(c: Color) -> Color = match c {
   Blue => Red,
 }
 
-fn mean(a: &arr(int, n)) -> float requires n > 0 {
+fn mean(a: &arr(int, n)) -> float
+  requires 0 < n && n <= 1000 && (forall k :: 0 <= k && k < n ==> -1000000 <= a[k] && a[k] <= 1000000)
+{
   var s = 0;
-  for i in 0..n invariant true {
+  for i in 0..n invariant -i * 1000000 <= s && s <= i * 1000000 {
     s = s + a[i];
   }
   to_float(s) / to_float(n)
 }
 
-fn worker(out: sender[int], k: int) {
+fn worker(out: sender[int], k: int) requires -1000 <= k && k <= 1000 {
   send(out, k * k);
   close(out);
 }

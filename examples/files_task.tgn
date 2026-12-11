@@ -1,6 +1,10 @@
+overflow check
+
 // Files in a program with tasks: a task writes a file and sends its
 // path back over a channel of texts; main reads the file and deletes it.
-fn writer(path: text, lines: int, done: sender[text]) {
+fn writer(path: text, lines: int, done: sender[text])
+  requires lines <= 1_000_000 && lines >= 0
+{
   match open_write(path) {
     OpenFailed(code) => {
       print("cannot create the file, errno ");
@@ -8,7 +12,7 @@ fn writer(path: text, lines: int, done: sender[text]) {
     }
     Opened(f) => {
       var i = 0;
-      while i < lines decreases lines - i {
+      while i < lines invariant 0 <= i && i <= lines decreases lines - i {
         let t = int_to_text(i);
         write_text(f, t);
         write_text(f, " squared is ");

@@ -1,3 +1,5 @@
+overflow check
+
 // flags: --check-overflow
 // Bitwise operators: & | ^ ~ << >> on ints, hex and binary literals,
 // and fixed-width ints that keep their range in a plain 'var'.

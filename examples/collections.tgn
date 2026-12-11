@@ -1,3 +1,5 @@
+overflow off
+
 // The collection libraries: vec (growable vector), map (ordered map),
 // set (ordered set), deque (double-ended queue) and hashmap (hash map),
 // in std/. Each is a linear record: functions take it and give it

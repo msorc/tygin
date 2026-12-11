@@ -1,3 +1,5 @@
+overflow check
+
 // Tuples as parameters, nested tuples and tuples holding linear values;
 // channel endpoints in 'var's; arrays as type arguments.
 
@@ -17,7 +19,9 @@ impl pair {
 }
 
 // A tuple parameter: each part keeps its index.
-fn span(r: (int(lo), int(hi))) -> int(hi - lo) requires lo <= hi {
+fn span(r: (int(lo), int(hi))) -> int(hi - lo)
+  requires lo <= hi && -1000000000 <= lo && hi <= 1000000000
+{
   let (a, b) = r;
   b - a
 }
@@ -26,7 +30,10 @@ fn span(r: (int(lo), int(hi))) -> int(hi - lo) requires lo <= hi {
 fn bounds(a: &arr(int, n)) -> ((int(0), int(n)), bool(n > 0)) = ((0, n), n > 0)
 
 // A linear tuple: the list and the array must both be used up.
-fn sizes(p: (list(k), arr(int, m))) -> (int(k), int(m)) decreases k {
+fn sizes(p: (list(k), arr(int, m))) -> (int(k), int(m))
+  requires k <= 1000000
+  decreases k
+{
   let (l, a) = p;
   match l {
     Nil => {
@@ -53,7 +60,7 @@ fn put(tx: sender[int](k), x: int) -> sender[int](k - 1) requires k > 0 {
   tx
 }
 
-fn squares(k: nat, out: sender[int](k)) {
+fn squares(k: nat, out: sender[int](k)) requires k <= 1000 {
   var tx = out;
   for i in 0..k invariant len(tx) == k - i {
     tx = put(tx, i * i);
@@ -88,8 +95,11 @@ fn main() {
   spawn squares(5, tx);
   var r = rx;
   var s = 0;
-  for j in 0..5 invariant len(r) == 5 - j {
-    s = s + recv(r);
+  for j in 0..5 invariant len(r) == 5 - j && 0 <= s && s <= j * 1000000 {
+    let x = recv(r);
+    if 0 <= x && x <= 1000000 {
+      s = s + x;
+    }
   }
   close(r);
   println(s);

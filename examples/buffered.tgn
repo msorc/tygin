@@ -1,3 +1,5 @@
+overflow off
+
 // Buffered file writes and directories.
 //
 // write_text on a file collects small writes in a buffer; flush(f)

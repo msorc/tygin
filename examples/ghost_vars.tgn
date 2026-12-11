@@ -3,6 +3,7 @@
 // a loop forgets it except for its invariant. It holds an int, a bool
 // or int/bool contents, and has no code: runtime code cannot read it.
 import "std/mset"
+overflow check
 
 // Clamps negatives to zero. 'clamped' counts the writes, which the
 // program never needs at run time, and the invariant ties the count to
@@ -10,12 +11,14 @@ import "std/mset"
 fn clamp(a: &arr(int, n))
   ensures mset(a, n)[0] >= mset(old(a), n)[0]
   ensures forall k :: 0 <= k && k < n ==> a[k] >= 0
+  ensures forall k :: 0 <= k && k < n ==> a[k] == old(a)[k] || a[k] == 0
 {
   ghost var clamped = 0;
   for i in 0..n
     invariant 0 <= clamped && clamped <= i
     invariant mset(a, n)[0] == mset(old(a), n)[0] + clamped
     invariant forall k :: 0 <= k && k < i ==> a[k] >= 0
+    invariant forall k :: 0 <= k && k < i ==> a[k] == old(a)[k] || a[k] == 0
     invariant forall k :: i <= k && k < n ==> a[k] == old(a)[k]
   {
     if a[i] < 0 {
@@ -52,6 +55,7 @@ fn index_of(a: &arr(int, n), x: int) -> (r: int)
 // is updated with [i := v] next to each write, and the invariant says
 // the copy is what was planned.
 fn doubled(a: &arr(int, n)) -> arr(int, n)
+  requires forall k :: 0 <= k && k < n ==> -1000000 <= a[k] && a[k] <= 1000000
   ensures forall k :: 0 <= k && k < n ==> result[k] == 2 * a[k]
 {
   let b = arr_new(n, 0);

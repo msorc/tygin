@@ -1,3 +1,5 @@
+overflow check
+
 // UDP and read timeouts without tasks: two sockets on the loopback
 // interface, one thread. A datagram sent to a bound socket waits in its
 // buffer, so the blocking calls below never wait for each other.

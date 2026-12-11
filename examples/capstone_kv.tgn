@@ -4,6 +4,7 @@
 // clients one after another, and client tasks reporting over counted
 // channels. Run the tests with: tygin test examples/capstone_kv.tgn
 import "std/hashmap"
+overflow check
 
 // ---- The protocol ----
 
@@ -69,7 +70,7 @@ fn word_count(t: &text(n)) -> int {
   var count = 0;
   var i = skip_spaces(t, 0);
   while i < n
-    invariant 0 <= i && i <= n && count >= 0
+    invariant 0 <= i && i <= n && 0 <= count && count <= i
     invariant i == n || t[i] != 32
     decreases n - i
   {
@@ -230,14 +231,16 @@ fn client(name: str, port: int, script: str, done: sender[int](1))
       write_text(c, script);
       var replies = 0;
       var going = true;
-      while going invariant replies >= 0 {
+      while going invariant 0 <= replies && replies <= 1_000_000_000 {
         match read_line_from(c) {
           Eof => {
             going = false;
           }
           Line(t) => {
             println(f"{name} <- {t}");
-            replies = replies + 1;
+            if replies < 1_000_000_000 {
+              replies = replies + 1;
+            }
             free(t);
           }
         }

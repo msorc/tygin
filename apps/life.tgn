@@ -1,3 +1,5 @@
+overflow check
+
 // Conway's Game of Life on a wrapping (torus) grid.
 // The grid is one linear bool array of length w*h. Each generation is
 // a new array; the old one is freed exactly once (checked statically).
@@ -10,19 +12,20 @@ fn wrap(v: int, m: nat) -> (r: nat)
 }
 
 fn idx(w: nat, h: nat, x: nat, y: nat) -> (r: int)
-  requires x < w && y < h
+  requires x < w && y < h && w <= 1000 && h <= 1000
   ensures 0 <= r && r < w * h
 = y * w + x
 
-fn alive(g: &arr(bool, n), w: nat, h: nat, x: int, y: int) -> int
-  requires n == w * h && w > 0 && h > 0
+fn alive(g: &arr(bool, n), w: nat, h: nat, x: int, y: int) -> (r: int)
+  requires w <= 1000 && h <= 1000 && n == w * h && w > 0 && h > 0
   requires x >= -1 && x <= w && y >= -1 && y <= h
+  ensures 0 <= r && r <= 1
 {
   if g[idx(w, h, wrap(x, w), wrap(y, h))] { 1 } else { 0 }
 }
 
 fn neighbours(g: &arr(bool, n), w: nat, h: nat, x: nat, y: nat) -> int
-  requires n == w * h && x < w && y < h
+  requires w <= 1000 && h <= 1000 && n == w * h && x < w && y < h
 {
   alive(g, w, h, x - 1, y - 1) + alive(g, w, h, x, y - 1)
     + alive(g, w, h, x + 1, y - 1) + alive(g, w, h, x - 1, y)
@@ -31,7 +34,7 @@ fn neighbours(g: &arr(bool, n), w: nat, h: nat, x: nat, y: nat) -> int
 }
 
 fn step_row(g: &arr(bool, n), ng: &arr(bool, n), w: nat, h: nat, x: nat, y: nat)
-  requires n == w * h && x <= w && y < h
+  requires w <= 1000 && h <= 1000 && n == w * h && x <= w && y < h
   decreases w - x
 {
   if x < w {
@@ -43,7 +46,7 @@ fn step_row(g: &arr(bool, n), ng: &arr(bool, n), w: nat, h: nat, x: nat, y: nat)
 }
 
 fn step(g: &arr(bool, n), ng: &arr(bool, n), w: nat, h: nat, y: nat)
-  requires n == w * h && y <= h
+  requires w <= 1000 && h <= 1000 && n == w * h && y <= h
   decreases h - y
 {
   if y < h {
@@ -53,7 +56,7 @@ fn step(g: &arr(bool, n), ng: &arr(bool, n), w: nat, h: nat, y: nat)
 }
 
 fn show_row(g: &arr(bool, n), w: nat, h: nat, x: nat, y: nat)
-  requires n == w * h && x <= w && y < h
+  requires w <= 1000 && h <= 1000 && n == w * h && x <= w && y < h
   decreases w - x
 {
   if x < w {
@@ -65,7 +68,7 @@ fn show_row(g: &arr(bool, n), w: nat, h: nat, x: nat, y: nat)
 }
 
 fn show(g: &arr(bool, n), w: nat, h: nat, y: nat)
-  requires n == w * h && y <= h
+  requires w <= 1000 && h <= 1000 && n == w * h && y <= h
   decreases h - y
 {
   if y < h {
@@ -76,7 +79,7 @@ fn show(g: &arr(bool, n), w: nat, h: nat, y: nat)
 
 // Takes ownership of the grid; hands each new generation to itself.
 fn life(g: arr(bool, n), w: nat, h: nat, gen: nat, left: nat)
-  requires n == w * h
+  requires w <= 1000 && h <= 1000 && n == w * h && gen + left <= 1000000
   decreases left
 {
   print("generation ");
@@ -93,7 +96,7 @@ fn life(g: arr(bool, n), w: nat, h: nat, gen: nat, left: nat)
 }
 
 fn set(g: &arr(bool, n), w: nat, h: nat, x: nat, y: nat)
-  requires n == w * h && x < w && y < h
+  requires w <= 1000 && h <= 1000 && n == w * h && x < w && y < h
 {
   g[idx(w, h, x, y)] = true;
 }

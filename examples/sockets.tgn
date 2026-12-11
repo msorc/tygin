@@ -1,3 +1,5 @@
+overflow check
+
 // Sockets without tasks: one thread is both the client and the server.
 // The client's connect completes as soon as the listener's backlog takes
 // it, before 'accept', and a short message fits the socket's buffer, so
@@ -5,10 +7,10 @@
 
 // Reads from c until 'want' bytes came (or the peer closed); returns how
 // many came. read_text gives at most 'max' bytes at a time, at least 1.
-fn drain(c: &conn, want: nat) -> int {
+fn drain(c: &conn, want: nat) -> int requires want <= 1000 {
   var got = 0;
   var going = true;
-  while going && got < want invariant got >= 0 {
+  while going && got < want invariant 0 <= got && got <= want + 3 {
     match read_text(c, 4) {
       Closed => {
         going = false;
@@ -53,7 +55,9 @@ fn main() {
                 }
                 Line(t) => {
                   println(f"client got '{t}'");
-                  lines = lines + 1;
+                  if lines < 1000000 {
+                    lines = lines + 1;
+                  }
                   free(t);
                 }
               }

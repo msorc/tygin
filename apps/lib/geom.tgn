@@ -1,17 +1,21 @@
+overflow check
+
 // Points and boxes, imported by examples/methods.tgn as 'g'. The file
 // calls its own functions with method syntax (b.width()); qualified
 // importing renames those calls with the rest of the file.
 
-type box(w, h) requires w >= 0 && h >= 0 {
+type box(w, h) requires 0 <= w && w <= 1000000000 && 0 <= h && h <= 1000000000 {
   w: int(w),
   h: int(h),
 }
 
 impl box {
-  fn box_new(w: nat, h: nat) -> box(w, h) = box { w: w, h: h }
+  fn box_new(w: nat, h: nat) -> box(w, h)
+    requires w <= 1000000000 && h <= 1000000000
+  = box { w: w, h: h }
 
   // Grows a box: it is used up, a new one comes back.
-  fn widen(b: box(w, h), k: nat) -> box(w + k, h) {
+  fn widen(b: box(w, h), k: nat) -> box(w + k, h) requires w + k <= 1000000000 {
     let box { w, h } = b;
     box { w: w + k, h: h }
   }
