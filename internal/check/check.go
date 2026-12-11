@@ -391,16 +391,17 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 // ---- per-function state ----
 
 type binding struct {
-	name     string
-	ty       Ty // for a 'var', its current value's type
-	borrowed bool
-	pos      diag.Pos
-	mutable  bool         // declared with 'var'
-	nat      *syntax.TNat // a 'var' annotated nat (stays >= 0) or u8, i32, ... (stays in range)
-	view     bool         // a payload bound by a borrowed 'match': read-only
-	counter  bool         // the counter of a 'for' loop: immutable, stepped by the loop
-	captured bool         // a closure's copy of a local of the enclosing function (closure.go)
-	ghost    bool         // bound by 'ghost let': a static value, only for erased code (spec.go)
+	name        string
+	ty          Ty // for a 'var', its current value's type
+	borrowed    bool
+	pos         diag.Pos
+	mutable     bool         // declared with 'var'
+	nat         *syntax.TNat // a 'var' annotated nat (stays >= 0) or u8, i32, ... (stays in range)
+	natInferred bool         // nat is the initial value's fixed-width type, not an annotation
+	view        bool         // a payload bound by a borrowed 'match': read-only
+	counter     bool         // the counter of a 'for' loop: immutable, stepped by the loop
+	captured    bool         // a closure's copy of a local of the enclosing function (closure.go)
+	ghost       bool         // bound by 'ghost let': a static value, only for erased code (spec.go)
 
 	// lent: borrowed from a '&' parameter (directly, through fields
 	// bound by matching it, or by a 'var' stepping through it), so the

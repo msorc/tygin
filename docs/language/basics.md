@@ -4,7 +4,7 @@
 
 | Type | Values | Notes |
 |---|---|---|
-| `int` | 64-bit integers: `42`, `-7`, `1_000_000` | Statically treated as mathematical integers; `--check-overflow` proves int64 safety ([Overflow](overflow.md)) |
+| `int` | 64-bit integers: `42`, `-7`, `1_000_000`, `0xff`, `0b1010` | Statically treated as mathematical integers; `--check-overflow` proves int64 safety ([Overflow](overflow.md)) |
 | `nat` | an `int` known to be `>= 0` | A parameter or field typed `nat` must be proved non-negative |
 | `u8`, `u16`, `u32`, `i8`, `i16`, `i32` | an `int` in the type's range (`0..255` for `u8`) | Fixed-width: the range is proved where a value is stored as one and known where it is received; arrays and fields store them compactly; `to_u8(x)` checks, `wrap_u8(x)` wraps ([Integers](overflow.md#fixed-width-integers)) |
 | `bool` | `true`, `false` | |
@@ -59,8 +59,10 @@ fn f(x: int) -> int {
 - `let` cannot be reassigned; write `let x = ...` again to shadow it, or
   use a `var` ([Loops](loops.md)).
 - Operators: `+ - * / %` (C semantics: division truncates toward zero, and
-  the divisor must be proved non-zero), `== != < <= > >=`, `&& || !`.
-  Comparisons do not chain. On floats, `+ - * /` and comparisons are IEEE
+  the divisor must be proved non-zero), `== != < <= > >=`, `&& || !`, and
+  on ints the bitwise `& | ^ ~ << >>` ([Bitwise operators](overflow.md#bitwise-operators)).
+  Comparisons do not chain. Int literals may be hex or binary
+  (`0xff`, `0b1010`). On floats, `+ - * /` and comparisons are IEEE
   ([Floats](floats.md)), with nothing to prove.
 
 ## Built-ins

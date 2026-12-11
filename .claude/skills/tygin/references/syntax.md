@@ -66,9 +66,12 @@ Expressions: blocks `{ s; s; e }` (last expression is the value),
 `if c { a } else if d { b } else { c }`, `match e { V(x, _) => e, W => { ... } _ => e }`,
 `select { ... }`, calls, `a[i]`, `r.f`, `len(a)`, `e?` (propagate Err/None),
 `+ - * / %` (C truncation; divisor proved `!= 0`), `== != < <= > >=`,
-`&& || !`, `==>`; erased only: `forall i, j :: P`, `exists i :: P`,
+`&& || !`, `==>`, bitwise on ints `& | ^ ~ << >>` (Rust precedence:
+tighter than comparisons, looser than `+`, so `x & 1 == 0` is `(x & 1)
+== 0`; shift amounts proved in `0..63`; `x & 0xff` is exactly `x mod
+256`, `0 <= x & m <= m` for `m >= 0`); erased only: `forall i, j :: P`, `exists i :: P`,
 `old(a)`, `a[i := v]`, `cur.n` (an enum variable's index), `len(tx)`.
-Literals: `42`, `1_000_000`, `1.5`, `2.0e10`, `1e-3`, `true`, `"text\n"`, `()`. Comments `//`, `/* */`.
+Literals: `42`, `1_000_000`, `0xff`, `0b1010`, `1.5`, `2.0e10`, `1e-3`, `true`, `"text\n"`, `()`. Comments `//`, `/* */`.
 
 Built-ins:
 
@@ -80,7 +83,7 @@ Built-ins:
 | `replace(a, i, v)` | arrays of linear enums: puts `v` at `i`, returns the old element (owned) |
 | `try_get(a, i)`, `try_set(a, i, v)`, `try_div(a, b)` | no proof needed: `maybe[T]` (`Just(value)` / `Nothing`), `bool` (written iff in bounds), `maybe[int]` (`Nothing` for `b == 0`) |
 | `print(x)`, `println(x)`, `println()` | int, bool, float, str, text, simple enum |
-| `to_u8(x)`, `wrap_u8(x)` (also `_u16`, `_u32`, `_i8`, `_i16`, `_i32`) | `x` as a u8, proved `0 <= x <= 255`; `x` reduced modulo 2^8 on purpose (hashes, checksums) |
+| `to_u8(x)`, `wrap_u8(x)` (also `_u16`, `_u32`, `_i8`, `_i16`, `_i32`) | `x` as a u8, proved `0 <= x <= 255`; `x` reduced modulo 2^8 on purpose (hashes, checksums); both also in specs (`ensures r == wrap_u8(x)`) |
 | `arr_new[T = u8](n, v)` | a compact `arr(u8, n)` (or annotate: `let a: arr(u8, n) = arr_new(n, 0);`) |
 | `to_float(i)`, `to_int(x)`, `sqrt(x)`, `floor(x)`, `ceil(x)`, `fabs(x)` | floats; `to_int` truncates toward zero, saturates, NaN gives 0; the result is an unknown int |
 | `pow(x, y)`, `exp`, `log`, `sin`, `cos`, `tan`, `atan2(y, x)`, `round`, `pi()` | float math, no facts; names reserved (an `extern fn` binds C `pow` as `c_pow`) |

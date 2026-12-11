@@ -154,5 +154,5 @@ func (fs *fstate) staticOnly(e syntax.Expr, what string) Ty {
 	case t.Sort().IsArray():
 		return TyData{t}
 	}
-	return TyInt{t}
+	return TyInt{Idx: t}
 }

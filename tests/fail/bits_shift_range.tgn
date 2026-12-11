@@ -1,0 +1,2 @@
+// expect: the shift amount k may be out of range (0..63)
+fn shift(x: int, k: int) -> int = x << k

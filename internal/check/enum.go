@@ -282,17 +282,17 @@ func (c *checker) elabField(f syntax.FieldDecl, look lookupFn, implicit implicit
 	switch t := f.Ty.(type) {
 	case *syntax.TInt:
 		if t.Idx == nil {
-			fd.Ty = TyInt{hole(static.SInt)}
+			fd.Ty = TyInt{Idx: hole(static.SInt)}
 		} else {
 			idx := conv(t.Idx, look, implicit)
 			wantSort(t.Idx, idx, static.SInt)
-			fd.Ty = TyInt{idx}
+			fd.Ty = TyInt{Idx: idx}
 		}
 	case *syntax.TNat:
 		v := hole(static.SInt)
 		fd.Hyps = append(fd.Hyps, natRange(t, v))
 		fd.Fixed = t.Fixed
-		fd.Ty = TyInt{v}
+		fd.Ty = TyInt{Idx: v, Fixed: t.Fixed}
 	case *syntax.TBool:
 		if t.Idx == nil {
 			fd.Ty = TyBool{hole(static.SBool)}

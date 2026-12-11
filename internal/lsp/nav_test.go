@@ -202,6 +202,34 @@ func TestReferencesAndRename(t *testing.T) {
 	}
 }
 
+// A binary '|' or '&' is an operator, not a closure's parameter list or a
+// borrow: the names after it are the locals they look like.
+func TestReferencesBitwise(t *testing.T) {
+	needZ3(t)
+	const prog = `type mask { bits: int }
+fn mix(flags: int, mask: int) -> int {
+  let f = |x: int| x | mask;
+  let g = flags & mask;
+  f(g) | flags
+}
+fn main() { println(mix(6, 3)); }
+`
+	dir := t.TempDir()
+	uri := pathToURI(filepath.Join(dir, "main.tgn"))
+	c, _ := startServer(t)
+	c.call("initialize", map[string]any{"capabilities": map[string]any{}})
+	c.open(uri, prog)
+	eq := func(what string, got []string, want ...string) {
+		t.Helper()
+		if strings.Join(got, " ") != strings.Join(want, " ") {
+			t.Errorf("%s: got %v, want %v", what, got, want)
+		}
+	}
+	eq("parameter after '&'", c.refs(uri, at(t, prog, "flags: int", 0, 0), true), "main.tgn:1:7", "main.tgn:3:10", "main.tgn:4:9")
+	eq("parameter after '|'", c.refs(uri, at(t, prog, "mask: int", 0, 0), true), "main.tgn:1:19", "main.tgn:2:23", "main.tgn:3:18")
+	eq("closure parameter", c.refs(uri, at(t, prog, "|x", 0, 1), true), "main.tgn:2:11", "main.tgn:2:19")
+}
+
 func TestRenameQualifiedImport(t *testing.T) {
 	needZ3(t)
 	dir := t.TempDir()

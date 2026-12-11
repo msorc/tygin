@@ -1,0 +1,3 @@
+// expect: array index may be out of bounds
+// h & m is in 0..m only for m >= 0
+fn pick(t: &arr(int, n), h: int, m: int) -> int requires m < n = t[h & m]

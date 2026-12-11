@@ -31,10 +31,10 @@ or becomes a general-purpose language that also verifies.
    on by default: measured, 55 of the 70 repository programs fail
    `--check-overflow` (260+ operations), so the plan in
    `docs/language/overflow.md` comes first (`--no-check-overflow`, a
-   per-file opt-out, warnings for a release); `u64`; bitwise operators
-   on fixed-width ints; conversions between `arr(u8)`, `arr(int)` and
-   `text`; `to_u8`/`wrap_u8` in static expressions; a plain `var` of a
-   `u8` expression keeping its range (today it is an int).
+   per-file opt-out, warnings for a release); `u64` (unsigned 64-bit
+   arithmetic of its own, not a range); conversions between `arr(u8)`,
+   `arr(int)` and `text`; identities of `x & y` between two unknowns
+   (only facts today: bounds and signs).
 5. **Specifications.** Sequence slices in specs (`sorted(a[i..j])`,
    kept stable for the solver), `ghost var`s, multisets of enum arrays
    (needs tracked enum contents).
@@ -46,5 +46,4 @@ or becomes a general-purpose language that also verifies.
    goal mixing `r` and `result`; a failed call also reporting a leak of
    its result; a float in `requires` hides other errors (a signature
    error stops body checking, since callers need the signature); hover
-   of a named result shadowed by a `var`; `std/vec` fails
-   `--check-overflow` (`2 * c`, line 79).
+   of a named result shadowed by a `var`.

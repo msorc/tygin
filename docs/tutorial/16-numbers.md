@@ -184,6 +184,44 @@ Two built-ins per type make intent explicit:
 element type from the annotation (`let d: arr(u8, 5) = ...`) or from
 `arr_new[T = u8](5, 0)`. There is no `u64`: `int` is the 64-bit type.
 
+A plain `var` set from a `u8` is a `u8` too: `var m = d[0];` keeps its
+range through a loop without an invariant (each assignment must fit),
+and `var m: int = d[0];` makes it an ordinary int.
+
+## Bits
+
+`& | ^ ~ << >>` work on ints, with hex and binary literals for masks.
+They bind tighter than comparisons and looser than arithmetic, so
+`x & 1 == 0` means `(x & 1) == 0`:
+
+```tygin
+// Bit k of 'flags' says whether option k is on.
+fn set(flags: int, k: int) -> int requires 0 <= k && k < 8 = flags | 1 << k
+fn is_set(flags: int, k: int) -> bool requires 0 <= k && k < 8 = flags >> k & 1 == 1
+
+// The checker knows x & 0xff exactly: it is wrap_u8(x).
+fn low(x: int) -> u8 = x & 0xff
+
+fn main() {
+  var f = 0b0000_0001;
+  f = set(f, 3);
+  println(f);             // 9
+  println(is_set(f, 3));  // true
+  println(low(0x1234));   // 52
+}
+```
+
+```text
+9
+true
+52
+```
+
+A shift amount must be proved to be in `0..63` (C leaves other shifts
+undefined), `x >> k` rounds down (`-7 >> 1` is `-4`), and `x & m` with a
+mask `m` that is a variable is known to be in `0..m` when `m >= 0`,
+which is what indexing a table with `h & (n - 1)` needs.
+
 ## Overflow: `--check-overflow`
 
 By default the checker treats `int` as a mathematical integer while the

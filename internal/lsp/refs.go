@@ -368,6 +368,22 @@ func (a *fileAn) isIdent(i int) bool {
 	return i >= 0 && i < len(a.toks) && a.toks[i].Kind == syntax.Ident
 }
 
+// endsOperand reports whether the token at i ends an operand, so that a
+// '|' or '&' after it is the binary (bitwise) operator, not a closure's
+// parameter list or a borrow in a type.
+func (a *fileAn) endsOperand(i int) bool {
+	if i < 0 || i >= len(a.toks) {
+		return false
+	}
+	switch t := a.toks[i]; t.Kind {
+	case syntax.Ident, syntax.IntLit, syntax.FloatLit, syntax.StrLit, syntax.FmtLit:
+		return true
+	case syntax.Keyword:
+		return t.Text == "true" || t.Text == "false"
+	}
+	return a.isP(i, ")") || a.isP(i, "]") || a.isP(i, "?")
+}
+
 func (a *fileAn) isCloser(i int) bool {
 	return a.isP(i, ")") || a.isP(i, "]") || a.isP(i, "}")
 }
@@ -597,7 +613,7 @@ func (a *fileAn) collect(r *rootAn) {
 			claimed[in] = true
 		case t.Kind == syntax.Keyword && (t.Text == "match" || t.Text == "select") && u.kind == "fn":
 			a.arms(i, t.Text == "select", u, claimed)
-		case t.Kind == syntax.Punct && t.Text == "|" && u.kind == "fn":
+		case t.Kind == syntax.Punct && t.Text == "|" && u.kind == "fn" && !a.endsOperand(i-1):
 			q := i + 1
 			for q < n && !a.isP(q, "|") {
 				q = a.skip(q) + 1

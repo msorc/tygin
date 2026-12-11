@@ -86,7 +86,7 @@ func (fs *fstate) floatBuiltin(e *syntax.CallE) Ty {
 		// result is always in int64's range, but nothing else is known.
 		v := fs.fresh("to_int("+srcText(arg)+")", static.SInt)
 		fs.assume(inInt64(v))
-		return TyInt{v}
+		return TyInt{Idx: v}
 	}
 	fs.wantFloat(arg, t)
 	return TyFloat{}
@@ -120,6 +120,9 @@ func (fs *fstate) floatBinary(e *syntax.BinE, lt, rt Ty) Ty {
 	case "<", "<=", ">", ">=", "==", "!=":
 		// Opaque: the result is some bool (NaN compares false, except !=).
 		return TyBool{fs.fresh("("+srcText(e)+")", static.SBool)}
+	case "&", "|", "^", "<<", ">>":
+		throw(diag.Errorf(e.Pos, "'%s' works on ints only, not floats", e.Op).
+			Note("convert first with to_int(x)"))
 	case "%":
 		throw(diag.Errorf(e.Pos, "'%%' works on ints only, not floats").
 			Note("for a float remainder write x - y * floor(x / y)"))

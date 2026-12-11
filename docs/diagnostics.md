@@ -204,7 +204,14 @@ error: 'b' is annotated 'u8' but may not fit in 0..255
 | `field 'level' is u8 but the value may not fit in 0..255` | Prove the range first (`if`, `requires`), convert with `to_u8(x)` (which proves it) or reduce on purpose with `wrap_u8(x)` |
 | `the initial value may not fit in u8 (0..255)` / `build it with arr_new[T = u8](n, v)` | A compact array is made with an explicit element type |
 | `'v' is declared u16 but the new value may not fit in 0..65535` | Each assignment to a fixed-width `var` is a store |
+| `'m' is a u8 (from its initial value) but the new value may not fit in 0..255` (`fixed_var_keeps_range.tgn`) | A `var` set from a `u8` is a `u8`: bound the new value, or declare `var m: int = ...` to hold any int |
 | `this '*' may overflow int64` (with `--check-overflow`) | Bound the operands, or leave the mode off |
+| `the shift amount k may be out of range (0..63)` (`bits_shift_range.tgn`) | Shifting by a negative amount or by 64 or more is undefined in C: test `k` first, or mask it (`k & 63`) |
+| `this '<<' may overflow int64` (with `--check-overflow`, `bits_shl_overflow.tgn`) | `x << k` is `x * 2^k`: bound `x` and `k` |
+| `'&' works on ints, not bools` (`bits_on_bools.tgn`), `'~' works on ints, not bools` | Bitwise operators are for ints; for bools write `&&`, `\|\|`, `!=`, `!` |
+| `'^' works on ints only, not floats` (`bits_on_floats.tgn`) | Convert with `to_int(x)` first |
+| `integer literal 0x8000_0000_0000_0000 out of range` (`hex_out_of_range.tgn`) | Ints are signed 64-bit: the largest literal is `0x7fff_ffff_ffff_ffff` |
+| `cannot prove: x & y >= 0` with a huge counterexample | Without a literal mask `x & y` is known only through facts (signs, `0 <= x & y <= y` for `y >= 0`); state a sign with `requires`, or use a literal mask |
 
 ### Errors as values: `result`, `option` and `?` ([page](language/errors.md))
 

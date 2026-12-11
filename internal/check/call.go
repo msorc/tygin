@@ -57,7 +57,7 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 			return t
 		}
 		a := fs.borrow(e.Args[0])
-		return TyInt{a.Len}
+		return TyInt{Idx: a.Len}
 	case "arr_new":
 		fs.noGhost(e)
 		w := fs.arrNewWidth(e) // fixed.go: arr_new[T = u8](n, 0)
@@ -146,7 +146,7 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 	case "read_int":
 		fs.noGhost(e)
 		fs.arity(e, 0)
-		return TyInt{fs.fresh("input", static.SInt)}
+		return TyInt{Idx: fs.fresh("input", static.SInt)}
 	case "read_byte":
 		// The next byte of stdin, or -1 at the end of the input.
 		fs.noGhost(e)
@@ -154,7 +154,7 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 		b := fs.fresh("byte", static.SInt)
 		fs.assume(static.Bin(">=", b, static.Int(-1)))
 		fs.assume(static.Bin("<=", b, static.Int(255)))
-		return TyInt{b}
+		return TyInt{Idx: b}
 	}
 	errf(e.Pos, "unknown built-in %s", e.Name)
 	return nil

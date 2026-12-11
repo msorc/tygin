@@ -100,7 +100,7 @@ func (EnumC) Sort() Sort  { return SInt }
 func (BoolC) Sort() Sort  { return SBool }
 func (a *App) Sort() Sort {
 	switch a.Op {
-	case "+", "-", "*", "div", "mod", "neg", "/", "%":
+	case "+", "-", "*", "div", "mod", "neg", "/", "%", "&", "|", "^", "~", "<<", ">>":
 		return SInt
 	case "ite":
 		return a.Args[1].Sort()
@@ -110,6 +110,9 @@ func (a *App) Sort() Sort {
 		return a.Args[0].Sort()
 	case "const":
 		return ArrayOf(a.Args[0].Sort())
+	}
+	if IsWrapOp(a.Op) {
+		return SInt
 	}
 	return SBool
 }
@@ -303,6 +306,9 @@ func (a *App) SMT() string {
 	if op == "/" || op == "%" {
 		return a.expand().SMT()
 	}
+	if op == "~" || BitOps[op] || IsWrapOp(op) {
+		return a.bitSMT() // bits.go
+	}
 	parts := make([]string, len(a.Args))
 	for i, x := range a.Args {
 		parts[i] = x.SMT()
@@ -331,7 +337,7 @@ var surface = map[string]string{
 
 // Terms print like Tygin source, with parentheses only where its
 // precedence needs them (as in the parser: ==> < || < && < comparisons <
-// + - < * / % < unary). 'if' and quantifiers reach as far right as they
+// | < ^ < & < << >> < + - < * / % < unary). 'if' and quantifiers reach as far right as they
 // can, so they are wrapped wherever they are an operand.
 const (
 	precOpen = iota - 1
@@ -339,6 +345,10 @@ const (
 	precOr
 	precAnd
 	precCmp
+	precBor
+	precBxor
+	precBand
+	precShift
 	precAdd
 	precMul
 	precUnary
@@ -365,11 +375,19 @@ func prec(t Term) int {
 		return precAnd
 	case "=", "distinct", "<", "<=", ">", ">=":
 		return precCmp
+	case "|":
+		return precBor
+	case "^":
+		return precBxor
+	case "&":
+		return precBand
+	case "<<", ">>":
+		return precShift
 	case "+", "-":
 		return precAdd
 	case "*", "/", "%", "div", "mod":
 		return precMul
-	case "neg", "not":
+	case "neg", "not", "~":
 		return precUnary
 	case "ite":
 		return precOpen
@@ -386,6 +404,8 @@ func (a *App) String() string {
 		return "-" + wrap(a.Args[0], precUnary)
 	case "not":
 		return "!" + wrap(a.Args[0], precUnary)
+	case "~":
+		return "~" + wrap(a.Args[0], precUnary)
 	case "ite":
 		return fmt.Sprintf("if %s { %s } else { %s }", a.Args[0], a.Args[1], a.Args[2])
 	case "select":
@@ -394,6 +414,9 @@ func (a *App) String() string {
 		return wrap(a.Args[0], precAtom) + "[" + a.Args[1].String() + " := " + a.Args[2].String() + "]"
 	case "const":
 		return "[" + a.Args[0].String() + ", ...]"
+	}
+	if IsWrapOp(a.Op) {
+		return a.Op + "(" + a.Args[0].String() + ")"
 	}
 	op := a.Op
 	if s, ok := surface[op]; ok {
@@ -659,6 +682,14 @@ func rebuild(op string, args []Term) Term {
 		return TruncDiv(args[0], args[1])
 	case "%":
 		return TruncMod(args[0], args[1])
+	case "~":
+		return BitNot(args[0])
+	}
+	if BitOps[op] {
+		return BitBin(op, args[0], args[1])
+	}
+	if IsWrapOp(op) {
+		return Wrap(op, args[0])
 	}
 	if len(args) == 2 {
 		return Bin(op, args[0], args[1])

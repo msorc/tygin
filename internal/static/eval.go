@@ -53,6 +53,9 @@ func Eval(t Term, model map[string]string) (int64, bool) {
 }
 
 func evalOp(op string, a []int64) (int64, bool) {
+	if op == "~" || BitOps[op] || IsWrapOp(op) {
+		return evalBit(op, a) // bits.go
+	}
 	switch op {
 	case "neg":
 		return -a[0], true

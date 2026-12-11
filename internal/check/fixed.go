@@ -91,25 +91,42 @@ func init() {
 }
 
 // fixedBuiltin checks to_W(x) (x proved to fit; the value is x) and
-// wrap_W(x) (x reduced modulo 2^bits into W's range).
+// wrap_W(x) (x reduced modulo 2^bits into W's range). Both are pure, so
+// erased code (asserts) and lemmas may use them too; there to_W(x) is
+// just x, as in specs (conv), and nothing is proved.
 func (fs *fstate) fixedBuiltin(e *syntax.CallE) Ty {
-	fs.noGhost(e)
 	fs.arity(e, 1)
 	conv, w, _ := strings.Cut(e.Name, "_")
 	arg := e.Args[0]
 	x := fs.wantInt(arg, fs.infer(arg))
 	if conv == "to" {
-		fs.prove(fixedRange(w, x), arg.Info().Pos, fmt.Sprintf("%s may not fit in %s (%s)", srcText(arg), w, rangeText(w)),
-			fmt.Sprintf("test the range first, or use wrap_%s(x) to reduce it modulo 2^%d", w, fixedBits(w)))
-		return TyInt{x}
+		if !fs.ghost && fs.erased == 0 {
+			fs.prove(fixedRange(w, x), arg.Info().Pos, fmt.Sprintf("%s may not fit in %s (%s)", srcText(arg), w, rangeText(w)),
+				fmt.Sprintf("test the range first, or use wrap_%s(x) to reduce it modulo 2^%d", w, fixedBits(w)))
+		}
+		return TyInt{Idx: x, Fixed: w}
 	}
-	// wrap: r = x - 2^bits * q for some q, with r in range. This pins r
-	// down without a modulo term, so the solver stays linear.
-	r := fs.fresh(e.Name+"("+srcText(arg)+")", static.SInt)
-	q := fs.fresh("", static.SInt)
-	fs.assume(static.Eq(r, static.Bin("-", x, static.Bin("*", static.Int(int64(1)<<fixedBits(w)), q))))
-	fs.assume(fixedRange(w, r))
-	return TyInt{r}
+	// wrap: x mod 2^bits, shifted into the range (static/bits.go): an
+	// exact term, linear for the solver, and the same term a spec gets.
+	return TyInt{Idx: static.Wrap(e.Name, x), Fixed: w}
+}
+
+// fixedStatic converts to_W(x) and wrap_W(x) in a static expression
+// (conv): to_W(x) is x (a spec states facts, it does not check them),
+// wrap_W(x) the exact reduction. ok is false for other names.
+func fixedStatic(e *syntax.CallE, look lookupFn, implicit implicitFn) (static.Term, bool) {
+	if !fixedBuiltins[e.Name] || len(e.Args) != 1 {
+		return nil, false
+	}
+	if _, user := look(e.Name); user {
+		return nil, false
+	}
+	x := conv(e.Args[0], look, implicit)
+	wantSort(e.Args[0], x, static.SInt)
+	if strings.HasPrefix(e.Name, "to_") {
+		return x, true
+	}
+	return static.Wrap(e.Name, x), true
 }
 
 // fixedBits is the width of a fixed-width type in bits.

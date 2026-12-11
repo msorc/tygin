@@ -58,8 +58,8 @@ whole programs.
 | `internal/load` | loads a file and its `import`s (relative paths, once each, cycles and cross-file duplicate names are errors), merges them into one `Program` (imports first; `link` files resolved against their file's directory, a missing one is an error at its line); `Result.Render` renders a diagnostic against the file it points into. A file imported `as m` gets `File.Prefix` and its declarations are renamed `m.f` (see invariants) |
 | `internal/format` | `tygin fmt`: prints the AST back as canonical source, keeping comments. Must stay idempotent and AST-preserving (tested on every repository file) |
 | `internal/lsp` | `tygin lsp`: hand-written JSON-RPC/LSP over stdio; incremental sync (UTF-16 ranges); debounced, serialized checks; diagnostics, formatting, hover (inferred types of locals from `check.Info`, else declarations), definition, completion (`complete.go`), references, rename + prepareRename, document/workspace symbols and quick-fix code actions. References and rename (`refs.go`, `refs_resolve.go`, `refs_ctx.go`, `navigate.go`) do not use the checker: each file's token stream (f-text holes included) is resolved lexically to *keys* (`top\|file\|name`, `field\|name`, `arg\|declkey\|name` for parameters and `f[n = e]` labels, `local\|file\|pos\|name`, `imp\|...` for implicit indices, `""` for built-ins) with scopes from braces, `;`, arm bodies, closures and quantifiers; qualified `m.f` goes through `File.Aliases`. A workspace is the current document's program plus every open document's program that shares a file with it. Rename edits the occurrences, reloads the program with the edits as an overlay (`ReadFile`) and requires the partition of occurrences by key to be unchanged (so clashes and captures are errors); it refuses built-ins, `main`, `Self`, extern fns without a symbol, fields declared by several types, and indices also read as `r.n`. `symbols.go` has the outline, `actions.go` the quick fixes (leak: `free(x);` after the block's last `;`; unknown name: nearest names; index bounds: `invariant` skeleton) |
-| `internal/static` | static terms (`Var`, `IntC`, `BoolC`, `App`), light simplifying constructors, `Subst`, printing as Tygin source; `eval.go` evaluates a term in a counterexample model; `smt.go` keeps a pool of `z3 -in` processes (each query starts with `(reset)`, the options and `(push 1)`, so its answer and model never depend on what the process solved before, that is on scheduling: Z3 state that survives `pop` once decided whether a borderline quantified proof went through; the one-shot fallback also asks inside `(push 1)`, so Z3 uses the same incremental solver; idle processes are reused most-recent-first, at most one per CPU; `TestAnswerIndependentOfHistory` and `TestExamplesVerifyUncached` (skipped in `-short`) guard this), renames query vars canonically, and caches results in memory and on disk (`TYGIN_CACHE`, `off` to disable), with model parsing for counterexamples |
-| `internal/check` | `bounds.go` handles bounds on type parameters (call-site checks, archetype instances); `traits.go` handles traits (method templates, impls and their renaming, coherence, the refinement check, dispatch, bounds on generic types, default methods, supertraits); `genimpl.go` handles generic impls (patterns, matching, on-demand instances, overlap); `dyn.go` handles trait objects (`dyn Tr` types, object safety, packing, method tables, dispatch); `sig.go` elaborates signatures; `slots.go` elaborates record types and handles array contents inside records (slots, writes through fields, aliasing at calls); `group.go` elaborates all enums and records as one group (shells, indices, linearity, then fields) so they may refer to each other; `check.go` holds per-function state, `prove`, return matching and leak errors; `infer.go` handles expressions and statements, linearity, records and fields; `recover.go` holds error recovery (`recovering`, `TyErr`, poison, lenient); `enum.go` handles enums, field templates, constructors, `match`, and the n-way branch join shared with `if`; `generic.go` handles type-argument inference and instantiation; `passthru.go` infers which inputs a generic function's results are (indices through `T`); `gentype.go` handles generic enums/records and the locked type tables; `call.go` handles calls, built-ins, index unification and termination; `linarr.go` handles arrays of linear enums (element places, `replace`, `arr_new` of a payload-free variant, element tag tests, the borrowed-element `match` rule); `scc.go` builds the recursive groups (SCCs of the call graph) and checks measures across them; `chan.go` handles `spawn` and channels; `opaque.go` drops contents clauses of generic instances whose contents are not tracked there; `hashagree.go` checks that `Hash` impls hash equal keys alike; `testing.go` checks `test fn` declarations and `expect`/`expect_eq`; `info.go` is the opt-in position table for tools (`CheckWithInfo`); `pos.go` formats cross-file line references in notes; `explain.go` explains failed proofs in user terms (measure values, failing loop paths); `ghost.go` handles `ghost let`; `text.go` handles owned texts, files, their built-ins and the built-in enums `line`/`opened`/`maybe_int`/`env` (and the generic `result`/`option`); `try.go` desugars `e?` into `match` (an early return in loops and statement branches) and checks it; `forin.go` desugars `for x in a`, checks `for x in l` over lists (`forList`) and builds the counter facts of `rev`/`step` ranges; `float.go` handles floats (mixed-operand errors, `to_float`/`to_int`/math built-ins); `fixed.go` handles fixed-width ints (ranges, `fitsElem`, `to_u8`/`wrap_u8`, `arr_new[T = u8]`); `ffi.go` handles extern types (`TyHandle`) and the shape check of `extern fn` signatures; `fnval.go` handles function values (types, refinement, indirect calls); `closure.go` handles closures (type, captures, the body checked in an fstate of its own) and calls through fields; `gradual.go` handles `try_get`/`try_set`/`try_div` (built-in enum `maybe[T]`), runtime checks in checked/trusted fns (`proveCheck`), the trusted-fn contract skip and `assume` |
+| `internal/static` | static terms (`Var`, `IntC`, `BoolC`, `App`), light simplifying constructors, `Subst`, printing as Tygin source; `bits.go` bitwise operators and `wrap_W` (their SMT encodings, `tg_band` facts); `eval.go` evaluates a term in a counterexample model; `smt.go` keeps a pool of `z3 -in` processes (each query starts with `(reset)`, the options and `(push 1)`, so its answer and model never depend on what the process solved before, that is on scheduling: Z3 state that survives `pop` once decided whether a borderline quantified proof went through; the one-shot fallback also asks inside `(push 1)`, so Z3 uses the same incremental solver; idle processes are reused most-recent-first, at most one per CPU; `TestAnswerIndependentOfHistory` and `TestExamplesVerifyUncached` (skipped in `-short`) guard this), renames query vars canonically, and caches results in memory and on disk (`TYGIN_CACHE`, `off` to disable), with model parsing for counterexamples |
+| `internal/check` | `bits.go` handles the bitwise operators; `bounds.go` handles bounds on type parameters (call-site checks, archetype instances); `dyn.go` handles trait objects (`dyn Tr` types, object safety, packing, method tables, dispatch); `traits.go` handles traits (method templates, impls and their renaming, coherence, the refinement check, dispatch, bounds on generic types, default methods, supertraits); `genimpl.go` handles generic impls (patterns, matching, on-demand instances, overlap); `sig.go` elaborates signatures; `slots.go` elaborates record types and handles array contents inside records (slots, writes through fields, aliasing at calls); `group.go` elaborates all enums and records as one group (shells, indices, linearity, then fields) so they may refer to each other; `check.go` holds per-function state, `prove`, return matching and leak errors; `infer.go` handles expressions and statements, linearity, records and fields; `recover.go` holds error recovery (`recovering`, `TyErr`, poison, lenient); `enum.go` handles enums, field templates, constructors, `match`, and the n-way branch join shared with `if`; `generic.go` handles type-argument inference and instantiation; `passthru.go` infers which inputs a generic function's results are (indices through `T`); `gentype.go` handles generic enums/records and the locked type tables; `call.go` handles calls, built-ins, index unification and termination; `linarr.go` handles arrays of linear enums (element places, `replace`, `arr_new` of a payload-free variant, element tag tests, the borrowed-element `match` rule); `scc.go` builds the recursive groups (SCCs of the call graph) and checks measures across them; `chan.go` handles `spawn` and channels; `opaque.go` drops contents clauses of generic instances whose contents are not tracked there; `hashagree.go` checks that `Hash` impls hash equal keys alike; `testing.go` checks `test fn` declarations and `expect`/`expect_eq`; `info.go` is the opt-in position table for tools (`CheckWithInfo`); `pos.go` formats cross-file line references in notes; `explain.go` explains failed proofs in user terms (measure values, failing loop paths); `ghost.go` handles `ghost let`; `text.go` handles owned texts, files, their built-ins and the built-in enums `line`/`opened`/`maybe_int`/`env` (and the generic `result`/`option`); `try.go` desugars `e?` into `match` (an early return in loops and statement branches) and checks it; `forin.go` desugars `for x in a`, checks `for x in l` over lists (`forList`) and builds the counter facts of `rev`/`step` ranges; `float.go` handles floats (mixed-operand errors, `to_float`/`to_int`/math built-ins); `fixed.go` handles fixed-width ints (ranges, `fitsElem`, `to_u8`/`wrap_u8`, `arr_new[T = u8]`); `ffi.go` handles extern types (`TyHandle`) and the shape check of `extern fn` signatures; `fnval.go` handles function values (types, refinement, indirect calls); `closure.go` handles closures (type, captures, the body checked in an fstate of its own) and calls through fields; `gradual.go` handles `try_get`/`try_set`/`try_div` (built-in enum `maybe[T]`), runtime checks in checked/trusted fns (`proveCheck`), the trusted-fn contract skip and `assume` |
 | `internal/cgen` | emits GNU C11 (statement expressions `({ ... })`); `GenerateDebug` (`-g`) adds `#line N "abs/path.tgn"` on its own line at each function, statement, block result and match arm (`gen.line`), and maps the code after each function back to `generated.c` (`resetMarker`); erases lemmas, asserts and indices; `runtime.go` is the green-thread runtime (C), included only when a program spawns or uses channels; `text.go` is texts and files (`tl_text`, `tl_file`), included only when used; `stack.go` runs main on a large stack; `testing.go` is the test dispatcher and `expect`/`expect_eq`; `float.go` is float literals, `tl_to_int`, float printing and the math wrappers, included only when used; `fixed.go` is the narrow storage types of fixed-width ints (`stype`, reads converted to `int64_t`) and `wrap_u8`; `ffi.go` emits extern fn prototypes (asm-labelled `tlx_` names), their `tl_` wrappers and extern types' drop functions; `gradual.go` emits runtime checks (`RTCheck` nodes, `tl_check_*`, exit 4) and the `try_` built-ins; `closure.go` emits function values (`tl_fn`, thunks), indirect calls and closures; `dyn.go` emits trait objects (`tl_dyn`: box + table, the per-(trait, type) tables of thunks, `tl_dyn_drop`, calls through a table) |
 | `internal/diag` | Rust-style diagnostics with source caret and notes. `Pos.File` is "" in the root file and the path in imported files |
 | `examples/`, `apps/` | programs that must verify and run; library files of the apps that are imported live in `apps/lib/` (not run on their own) |
@@ -635,7 +635,7 @@ whole programs.
   that worker's stack in `abot`/`asize`); without it the fast unwinder
   gives mallocs on our stacks empty traces and LeakSanitizer drops
   their leaks.
-- Overflow mode: `fs.noOverflow` runs after each runtime `+ - * / %` and
+- Overflow mode: `fs.noOverflow` runs after each runtime `+ - * / % <<` and
   unary `-` (not in lemmas, or when `fs.erased > 0`: asserts and lemma
   args). It assumes int64 ranges for the operands and for `runtimeInts` of
   every binding in scope, proves the result's range, and then keeps that
@@ -649,8 +649,14 @@ whole programs.
   the range instead of `>= 0`: param `Hyps`, result `Ens`, field
   `FieldDef.Hyps` (+ `Fixed` for messages), `checkAnnot`, `var`
   (`binding.nat` is the `*TNat`: proved on assignment, assumed at loop
-  havoc). Values are plain `TyInt` (no width in the value), so
-  arithmetic is mathematical and mixes with int. Arrays carry the width
+  havoc). Values are plain `TyInt`, so arithmetic is mathematical and
+  mixes with int; `TyInt.Fixed` only remembers the width a value was
+  received as (param, result, field, element via `index`/`elemValue`,
+  `to_W`/`wrap_W`, a read of a fixed-width `var`; kept by `substTy` and
+  an `if` join of equal widths; arithmetic gives ""), so `varStmt`
+  makes a plain `var m = px[0]` a `u8` (`binding.nat`, with
+  `natInferred` for the message "'m' is a u8 (from its initial value)").
+  Arrays carry the width
   in `Elem{RInt, Name: "u8"}` (`elemOf`, `elemName`, `fixedElem`): reads
   (`index`, `elemValue`, `try_get`) assume the range; writes (`a[i] =
   v`, `writeField`, `try_set`, `arr_new`, scalar `send`) go through
@@ -661,8 +667,11 @@ whole programs.
   (`bindTypeArgs`' `record`) lets a scalar `int` agree with a `TNat`
   binding (explicit `T = u8` or from `arr(u8)`); `explicitTypeArg` reads
   `T = u8`; `elemTypeArg` gives `TNat`. `to_u8(x)` proves the range and
-  is `x`; `wrap_u8(x)` is a fresh `r` with `r == x - 2^w * q` (fresh
-  `q`) and the range, linear for the solver. cgen: a scalar is
+  is `x`; `wrap_u8(x)` is the static term `static.Wrap` (`x mod 256`,
+  `(x + 128) mod 256 - 128` for i8; prints as `wrap_u8(x)`). Both are
+  pure: `pure` allows them in asserts, lemmas may call them (no proof in
+  erased code), and `conv` maps them (`fixedStatic`: `to_W(x)` is `x`).
+  cgen: a scalar is
   `int64_t` everywhere (ctype ignores `RType.Name` on `RInt`; `mangle`
   gives `i`, so tuples and fn types are unchanged); `stype` gives the
   narrow C type for array elements (`tl_arr_wu8`, `mangle` "aw"+name),
@@ -671,6 +680,30 @@ whole programs.
   storage converts to `int64_t` (`IndexE`, `FieldE`, `let T { .. }`,
   match binds), so no arithmetic runs in a narrow or unsigned C type;
   `wrap_u8` is `(int64_t)(uint8_t)(x)`.
+- Bitwise operators (`check/bits.go`, `static/bits.go`): `& | ^ << >>`
+  are binary ops (`syntax.Precedence`, shared with the formatter: Rust's
+  order, `|` 4 < `^` 5 < `&` 6 < `<< >>` 7 < `+ -` 8 < `* / %` 9, above
+  comparisons 3), `~` is unary; `&` and `|` are infix only after an
+  operand, so borrows (types) and closures (operand start) never clash
+  (the LSP's `endsOperand` makes the same split). Hex/binary literals
+  (`0xff`, `0b1010`) are lexed to decimal `Text` with `Raw` kept for
+  fmt. `binary` sends them to `bitBinary` (bools get `bitBoolNote`,
+  floats `floatBinary`'s error); shifts prove `0 <= k < 64`; `<<` goes
+  through `noOverflow`, the rest only assume int64 under
+  `--check-overflow` (`inRange`). Terms: `static.BitBin`/`BitNot`
+  (constant-folded, also by `rebuild`), App ops `& | ^ ~ << >>`. SMT
+  (`bitSMT`): no bit-vectors (int2bv timed out at 10 s on `0 <= x & y
+  <= y`); `~x = -x - 1`; shifts `x * 2^k` / `div x 2^k` (literal `k`,
+  else the define-fun `tg_pow2`); `x & m` with a literal `m` is exact
+  (`maskSMT`: per run of ones `mod x 2^j - mod x 2^i`; negative `m` is
+  `x - (x & ~m)`); `|`/`^` are `x + y - (x&y)` / `x + y - 2(x&y)`; `&`
+  of two non-literals is the UF `tg_band` (operands sorted), and
+  `Check` adds `bitSupport`: its declaration and `bandFacts` for every
+  pair applied in the query (not under a quantifier binding its
+  operands): signs, `r <= x` / `r <= y`, `x & x`, 0/-1, int64 closure
+  of `&`, `|`, `^`. `Eval` computes them in int64. cgen: `<<` on
+  `uint64_t`, `>>` as `x < 0 ? ~(~x >> k) : x >> k` in a statement
+  expression (`sx_N`, `sk_N`), so no UB or implementation-defined shift.
 - Array contents: int/bool arrays carry `TyArr.Data` (an SMT array term).
   `a[i]` reads `select`, `a[i] = v` rebinds the array to `store`, and
   `arr_new` gives `const`. A borrowed array param has a universal for its
@@ -1254,6 +1287,8 @@ match read_line() { Eof => 0, Line(t) => { let k = len(t); free(t); k } }   // l
 match get_env("HOME") { Unset => 0, Set(v) => { let k = len(v); free(v); k } }   // env; arg_count(), and arg(i) when i < arg_count() (an owned text; arg 0 is the program)
 fn mean(a: &arr(float, n)) -> float requires n > 0 { var s = 0.0; for i in 0..n invariant true { s = s + a[i]; } s / to_float(n) }   // floats: opaque, no facts
 fn luma(r: u8, g: u8, b: u8) -> u8 = (r + g + b) / 3   // u8..i32: range proved when stored, known when received; arithmetic is on ints
+fn low(x: int) -> u8 ensures result == wrap_u8(x) = x & 0xff   // & | ^ ~ << >> (Rust precedence: x & 1 == 0 is (x & 1) == 0); 0xff, 0b1010; shift amounts proved in 0..63
+var m = px[0]; for p in px { if p > m { m = p; } }   // px: &arr(u8, n): m is a u8 (each assignment proved to fit, range known after the loop)
 let buf = arr_new[T = u8](n, 0); buf[0] = wrap_u8(x + 1); let b: u8 = to_u8(y);   // compact array; wrap on purpose; to_u8 proves the fit
 match open_read(path) { OpenFailed(code) => code, Opened(f) => { read_line_from(f) ...; close_file(f); 0 } }  // file is linear
 match open_write(path) { OpenFailed(c) => {}  Opened(f) => { write_text(f, "x\n"); flush(f); close_file(f); } }   // writes buffered; close_file flushes
@@ -1269,7 +1304,7 @@ trusted fn isqrt(x: nat) -> (r: int) ensures r * r <= x { ... }   // checked fn 
 ```
 
 Built-ins: `arr_new(n, v)`, `replace(a, i, v)` (arrays of linear enums), `try_get(a, i)`, `try_set(a, i, v)`, `try_div(a, b)` (checked: no proof needed), `free(a)` (arrays, records, linear enums, extern handles and trait objects), `len(a)`, `slice(a, i, j)` (arrays and texts), `print(x)`, `println(x?)`,
-`read_int()`, `read_byte()` (`-1..255`, -1 at EOF), `sleep_ms(ms)`; fixed widths: `to_u8(x)`, `wrap_u8(x)` (and `_u16 _u32 _i8 _i16 _i32`), `arr_new[T = u8](n, v)`; floats: `to_float(i)`, `to_int(x)`
+`read_int()`, `read_byte()` (`-1..255`, -1 at EOF), `sleep_ms(ms)`; fixed widths: `to_u8(x)`, `wrap_u8(x)` (and `_u16 _u32 _i8 _i16 _i32`; also in specs), `arr_new[T = u8](n, v)`; floats: `to_float(i)`, `to_int(x)`
 (truncating, saturating, NaN is 0), `sqrt(x)`, `floor(x)`, `ceil(x)`, `fabs(x)`, `pow(x, y)`, `exp`, `log`, `sin`, `cos`, `tan`, `atan2(y, x)`, `round`, `pi()`,
 `parse_float(t)` (`IsFloat(v)` | `NotFloat`), `float_to_text(x)`; clocks and random: `now_ms()`, `wall_time_s()`,
 `random_int(lo, hi)` (needs `lo < hi`; result in `[lo, hi)`), `random_float()`, `seed_random(s)`; texts: `text_of(s)`, `concat(a, b)`,
@@ -1298,14 +1333,20 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
   Test files opt in with a second header line `// flags: --check-overflow`.
   Default-on is planned (`--no-check-overflow`, a per-file opt-out) but
   most repository programs would need bounds first.
-- Fixed-width ints: no `u64`/`i64` (int is the 64-bit type), no
-  bitwise operators, no width in values (a `let` or a plain `var` of a
-  `u8` expression is an int: annotate `var m: T` in generic loops to
-  keep the range), `arr_new` without `[T = u8]` or an expected
+- Fixed-width ints: no `u64`/`i64` (int is the 64-bit type; a `u64`
+  needs unsigned arithmetic of its own), arithmetic on a `u8` gives an
+  int (`var s = b + 1` is a plain int), `arr_new` without `[T = u8]` or an expected
   `arr(u8, ..)` type makes an `arr(int)`, and an `arr(u8)` is not an
-  `arr(int)` (no conversion between them). `to_u8` and friends are
-  runtime calls, not usable in static expressions. Texts stay
+  `arr(int)` (no conversion between them). In static expressions
+  `to_u8(x)` is just `x` (nothing proved there). Texts stay
   `text(n)`, not `arr(u8, n)`.
+- Bitwise operators: `x & y` (and `|`, `^`) with neither operand a
+  literal is known only through facts (signs, `0 <= x & y <= y` for
+  `y >= 0`, `x & x == x`, int64 closure), so identities like `(x ^ y) ^
+  y == x` are not provable and their counterexamples may be spurious.
+  A shift by a non-literal amount is a nonlinear `x * 2^k`. No
+  compound assignment (`x = x | m;`), no `>>>` (logical shift), and no
+  bit operations on bools.
 - Contents are tracked only for int/bool arrays; str/enum reads are fresh.
   Arrays can't hold records directly (use a slot enum: no built-in
   builds an array of records). An element of a linear-enum array is
@@ -1420,7 +1461,10 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
   loop invariants and asserts only (not lemma calls or `ghost let`s),
   and silently drops a template's clause about a concrete untracked
   array too.
-  Each constructor takes a fill value. Lookups return the built-in
+  Each constructor takes a fill value. A `vec`'s capacity is at most
+  2^48 and a hash map's 2^40 (so `--check-overflow` holds for them; a
+  full `vec` of 2^48 elements would print a message and hang in
+  `vec_grown`, unreachable in practice). Lookups return the built-in
   `option` (a program's own `option` replaces it for the libraries too).
   In a `checked fn` library preconditions (`vec_get`'s `i < n`) are
   still proved; `v.data[i]` is runtime-checked against the capacity

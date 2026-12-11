@@ -233,6 +233,10 @@ func (s *Solver) Check(vars []*Var, hyps []Term, goal Term) (Result, map[string]
 		}
 		fmt.Fprintf(&body, "(assert %s)\n", h.SMT())
 	}
+	decls, facts := bitSupport(append(append([]Term(nil), hyps...), goal)) // bits.go
+	for _, f := range facts {
+		fmt.Fprintf(&body, "(assert %s)\n", f)
+	}
 	fmt.Fprintf(&body, "(assert (not %s))\n", goal.SMT())
 	// Rename variables by first appearance, so the same obligation gets
 	// the same script however its variables were numbered: that is what
@@ -272,6 +276,9 @@ func (s *Solver) Check(vars []*Var, hyps []Term, goal Term) (Result, map[string]
 	sort.Strings(fnames)
 	for _, n := range fnames {
 		b.WriteString(funs[n] + "\n")
+	}
+	for _, d := range decls {
+		b.WriteString(d + "\n")
 	}
 	for k, id := range order {
 		if _, isBound := bound[id]; isBound {

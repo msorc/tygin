@@ -22,7 +22,7 @@ func (a *fileAn) typeContext(i int) bool {
 	if a.isP(i-1, ":") && a.labels[i-2] && a.unitOf[i] >= 0 && a.units[a.unitOf[i]].kind == "fn" {
 		return false // 'T { f: v }': a value
 	}
-	if a.isP(i-1, ":") || a.isP(i-1, "&") || a.isP(i-1, "->") {
+	if a.isP(i-1, ":") || a.isP(i-1, "&") && !a.endsOperand(i-2) || a.isP(i-1, "->") {
 		return true
 	}
 	return (a.isP(i-1, "[") || a.isP(i-1, ",")) && a.encl[i] >= 0 && a.isP(a.encl[i], "[") && (a.isP(i+1, "]") || a.isP(i+1, ","))

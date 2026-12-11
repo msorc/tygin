@@ -107,7 +107,7 @@ func (fs *fstate) netBuiltin(e *syntax.CallE) Ty {
 		fs.handleArg(e.Args[0], e.Name, false, "listener", "conn", "udp")
 		v := fs.fresh("local_port(...)", static.SInt)
 		fs.assume(static.And(static.Bin(">=", v, static.Int(0)), static.Bin("<=", v, static.Int(65535))))
-		return TyInt{v}
+		return TyInt{Idx: v}
 	case "read_text":
 		// read_text(c, max): Data(t) with 1 <= len(t) <= max, or Closed.
 		fs.arity(e, 2)

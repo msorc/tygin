@@ -224,7 +224,7 @@ func (fs *fstate) poisonVar(s static.Sort) *static.Var {
 func (fs *fstate) poisonLike(t Ty) Ty {
 	switch t := t.(type) {
 	case TyInt:
-		return TyInt{fs.poisonVar(static.SInt)}
+		return TyInt{Idx: fs.poisonVar(static.SInt)}
 	case TyBool:
 		return TyBool{fs.poisonVar(static.SBool)}
 	case TyData:

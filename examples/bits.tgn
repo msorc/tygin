@@ -1,0 +1,84 @@
+// flags: --check-overflow
+// Bitwise operators: & | ^ ~ << >> on ints, hex and binary literals,
+// and fixed-width ints that keep their range in a plain 'var'.
+
+// A literal mask gives an exact fact: x & 0xff is x mod 256.
+fn low_byte(x: int) -> u8 ensures result == wrap_u8(x) = x & 0xff
+
+// A mask that is a variable gives bounds: 0 <= h & m <= m when m >= 0,
+// enough to index a table whose size is m + 1.
+fn slot(t: &arr(int, n), h: int) -> int requires n > 0 = t[h & (n - 1) % n]
+
+// x >> k is floor(x / 2^k): for a nonnegative x it shrinks, so it can
+// drive a loop.
+fn popcount(x: int) -> (r: int) requires x >= 0 ensures r >= 0 {
+  var v = x;
+  var r = 0;
+  while v > 0 invariant v >= 0 && r >= 0 && r + v <= x decreases v {
+    r = r + (v & 1);
+    v = v >> 1;
+  }
+  r
+}
+
+// x & (x - 1) clears the lowest set bit: zero exactly for powers of two.
+fn is_pow2(x: int) -> bool requires x > 0 = x & (x - 1) == 0
+
+// A set of small ints in one int: bit k is set when k is in the set.
+fn add(set: int, k: int) -> int requires 0 <= k && k < 62 = set | 1 << k
+fn has(set: int, k: int) -> bool requires 0 <= k && k < 62 = set >> k & 1 == 1
+fn remove(set: int, k: int) -> int requires 0 <= k && k < 62 = set & ~(1 << k)
+
+// Packing three bytes into an int and back. The specs use wrap_u8.
+fn pack(r: u8, g: u8, b: u8) -> int = r << 16 | g << 8 | b
+fn red(c: int) -> u8 ensures result == wrap_u8(c >> 16) = c >> 16 & 0xff
+
+// FNV-1a style hashing over bytes, kept in 32 bits by a mask.
+fn hash(t: &text(n)) -> (h: int) ensures 0 <= h && h <= 0xffff_ffff {
+  var h = 0x811c_9dc5;
+  for b in t invariant 0 <= h && h <= 0xffff_ffff {
+    h = (h ^ b) * 16_777_619 & 0xffff_ffff;
+  }
+  h
+}
+
+// A 'var' set from a u8 is a u8: its range is checked at each assignment
+// and known after the loop without an invariant.
+fn brightest(px: &arr(u8, n)) -> u8 requires n > 0 {
+  var m = px[0];
+  for p in px {
+    if p > m {
+      m = p;
+    }
+  }
+  m
+}
+
+fn main() {
+  println(low_byte(0x1234));       // 52
+  println(low_byte(-1));           // 255
+  println(popcount(0b1011_0110));  // 5
+  println(is_pow2(64));
+  println(is_pow2(96));
+  var s = 0;
+  s = add(s, 3);
+  s = add(s, 10);
+  s = remove(s, 3);
+  println(has(s, 10));
+  println(has(s, 3));
+  let c = pack(200, 100, 50);
+  println(c);
+  println(red(c));
+  println(-20 >> 2);  // -5: rounds down
+  println(~0);        // -1
+  let t = text_of("abc");
+  println(hash(t));
+  free(t);
+  let px = arr_new[T = u8](3, 7);
+  px[1] = 250;
+  println(brightest(px));
+  free(px);
+  let table = arr_new(8, 1);
+  println(slot(table, 12345));
+  free(table);
+}

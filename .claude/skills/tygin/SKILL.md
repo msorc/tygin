@@ -61,7 +61,12 @@ it maps each message to its usual fix and lists debugging moves
   same way: the range is proved where a value is stored as one
   (argument, result, field, annotated `let`/`var`, array write) and
   known where it is received; `a + b` on two `u8`s is an int that may be
-  510, and nothing wraps unless you write `wrap_u8(x)`.
+  510, and nothing wraps unless you write `wrap_u8(x)`. A `var` set
+  from a `u8` (`var m = px[0];`) is a `u8`: its assignments must fit
+  (write `var m: int = ...` otherwise). Bitwise `& | ^ ~ << >>` work on
+  ints (`x & 0xff == wrap_u8(x)` is known exactly; `h & (n - 1)` is in
+  `0..n-1` for `n >= 1`; shift amounts must be proved in `0..63`;
+  `x & 1 == 0` parses as `(x & 1) == 0`); literals `0xff`, `0b1010`.
   A parameter `x: int` names its value, so `requires 0 <= x` works, and
   any other unbound name in a parameter type (`n` in `a: &arr(int, n)`)
   is an implicit universal fixed by the caller. In code, `n` then means

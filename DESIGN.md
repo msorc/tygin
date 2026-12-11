@@ -75,10 +75,30 @@ source ─▶ load   (file and its imports ─▶ one program)
   (`syntax.TNat` with a width). Arithmetic is mathematical, so there is
   no wraparound to reason about and no runtime check; wrapping is an
   explicit `wrap_u8(x)`, whose value the solver knows linearly
-  (`x - 256 q`, in range). C keeps scalars in `int64_t` and only stores
+  (`x mod 256`, the same term in specs and code). C keeps scalars in `int64_t` and only stores
   narrow (arrays, fields, FFI), converting back on every read, so no
   operation ever runs in a narrow or unsigned C type. `u64` is left
-  out: its upper half has no int64 representation.
+  out: its upper half has no int64 representation, so it would need
+  unsigned arithmetic of its own rather than a range. The width of a
+  value travels in its type (`TyInt.Fixed`) only so that a plain `var`
+  set from one keeps the range, which makes loops over byte arrays need
+  no range invariant.
+- **Bitwise operators** keep ints mathematical: they are two's
+  complement on infinitely many bits, which is int64's behavior on int64
+  operands. Bit-vectors were measured and rejected: Z3's `int2bv`
+  bridge timed out (10 s) on `0 <= x & y <= y` and on `x & 255 == x mod
+  256` over 64 bits, and so did an exact bit-by-bit encoding. What the
+  solver gets instead is linear where it can be exact (`~x = -x - 1`,
+  shifts by a literal are `* 2^k` and `div 2^k`, a literal mask is a sum
+  of `mod 2^j` terms per run of ones, `|` and `^` are `+`/`-` of `&`)
+  and an uninterpreted `tg_band` with true facts (signs, bounds, int64
+  closure) for `&` of two unknowns, added per query for each pair it is
+  applied to. That is sound (the facts hold of the real operator) and
+  as fast as ordinary arithmetic; the price is that identities between
+  two unknowns (`(x ^ y) ^ y == x`) are not provable. Rust's precedence
+  (bitwise between comparisons and arithmetic) avoids C's `x & 1 == 0`
+  trap; `&`/`|` stay unambiguous because a borrow is only in types and a
+  closure only where an operand starts.
 
 ## Errors and recovery
 

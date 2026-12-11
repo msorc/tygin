@@ -6,8 +6,14 @@
 // Element types are those of arrays (int, nat, bool, str, float, simple
 // enums) with Copy. The generic functions know lengths; the vec_*_int
 // functions also describe contents, for vec[int].
+//
+// The capacity is at most 2^48 (the address space of today's machines,
+// so no real vector is larger), which keeps the arithmetic on sizes in
+// int64 (--check-overflow holds).
 
-type vec[T: Copy](n, c) requires 0 <= n && n <= c && c > 0 {
+type vec[T: Copy](n, c)
+  requires 0 <= n && n <= c && c > 0 && c <= 0x1_0000_0000_0000
+{
   data: arr(T, c),
   size: int(n),
 }
@@ -19,8 +25,9 @@ impl vec {
     vec { data: arr_new(8, fill), size: 0 }
 
   // vec_with makes an empty vector with room for cap elements.
-  fn vec_with[T: Copy](cap: int, fill: T) -> vec[T](0, cap) requires cap > 0 =
-    vec { data: arr_new(cap, fill), size: 0 }
+  fn vec_with[T: Copy](cap: int, fill: T) -> vec[T](0, cap)
+    requires cap > 0 && cap <= 0x1_0000_0000_0000
+  = vec { data: arr_new(cap, fill), size: 0 }
 
   // vec_push adds x at the end. When the array is full it is replaced by one
   // twice as large (amortized O(1)).
@@ -30,7 +37,7 @@ impl vec {
       d[s] = x;
       vec { data: d, size: s + 1 }
     } else {
-      let e = arr_new(2 * c, x);
+      let e = arr_new(vec_grown(c), x);
       for i in 0..c invariant true {
         e[i] = d[i];
       }
@@ -76,7 +83,7 @@ impl vec {
       d[s] = x;
       vec { data: d, size: s + 1 }
     } else {
-      let e = arr_new(2 * c, x);
+      let e = arr_new(vec_grown(c), x);
       for i in 0..c
         invariant (forall k :: 0 <= k && k < i ==> e[k] == d[k]) && e[c] == x
       {
@@ -96,6 +103,25 @@ impl vec {
     let vec { data: d, size: s } = v;
     let x = d[s - 1];
     (x, vec { data: d, size: s - 1 })
+  }
+}
+
+// vec_grown is the capacity after c: twice c, at most 2^48. A full vector
+// of 2^48 elements cannot be in memory, so the last branch never runs; if
+// it did, it would print a message and never return, not a wrong size.
+fn vec_grown(c: int) -> (r: int)
+  requires 0 < c && c <= 0x1_0000_0000_0000
+  ensures c < r && r <= 0x1_0000_0000_0000
+{
+  if c <= 0x8000_0000_0000 {
+    2 * c
+  } else if c < 0x1_0000_0000_0000 {
+    0x1_0000_0000_0000
+  } else {
+    println("tygin: a vec cannot grow past 2^48 elements");
+    while true {
+    }
+    c + 1
   }
 }
 

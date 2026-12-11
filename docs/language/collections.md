@@ -81,7 +81,7 @@ is never read back, and it fixes the element type, so `vec_new("")` is a
 | Function | Type | Notes |
 |---|---|---|
 | `vec_new(fill)` | `-> vec[T](0, 8)` | empty, room for 8 |
-| `vec_with(cap, fill)` | `-> vec[T](0, cap)` | requires `cap > 0` |
+| `vec_with(cap, fill)` | `-> vec[T](0, cap)` | requires `0 < cap <= 2^48` (the largest capacity, which keeps sizes in int64) |
 | `vec_push(v, x)` | `vec[T](n, c), T -> vec[T](n + 1, _)` | doubles the array when full (amortized O(1)) |
 | `vec_pop(v)` | `vec[T](n, c) -> (T, vec[T](n - 1, c))` | requires `n > 0` |
 | `vec_try_pop(v)` | `vec[T](n, c) -> (option[T], vec[T](m, c))` | `None` and `m == 0` when empty, else `Some` and `m == n - 1` |

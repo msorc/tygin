@@ -1,0 +1,2 @@
+// expect: '&' works on ints, not bools
+fn both(a: bool, b: bool) -> bool = a & b

@@ -274,7 +274,7 @@ func (fs *fstate) chanLen(e syntax.Expr) (Ty, bool) {
 			Note("use it in invariants, 'assert', 'requires' and 'ensures' of a counted endpoint; the running program keeps no count"))
 	}
 	fs.use(v) // still alive
-	return TyInt{ch.Count}, true
+	return TyInt{Idx: ch.Count}, true
 }
 
 // chanOpTarget names the endpoint whose count a channel operation may

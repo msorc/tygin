@@ -1049,12 +1049,23 @@ func isBlockLike(e Expr) bool {
 	return false
 }
 
-var precedence = map[string]int{
+// Precedence gives the binding strength of each binary operator, from
+// '==>' (loosest) to '*' (tightest). The bitwise operators sit between
+// comparisons and '+', as in Rust, so 'x & 1 == 0' is '(x & 1) == 0'
+// and 'a + b << 2' is '(a + b) << 2'. Comparisons are level 3 (they do
+// not chain). The formatter reads the same table.
+var Precedence = map[string]int{
 	"==>": 0, "||": 1, "&&": 2,
 	"==": 3, "!=": 3, "<": 3, "<=": 3, ">": 3, ">=": 3,
-	"+": 4, "-": 4,
-	"*": 5, "/": 5, "%": 5,
+	"|": 4, "^": 5, "&": 6, "<<": 7, ">>": 7,
+	"+": 8, "-": 8,
+	"*": 9, "/": 9, "%": 9,
 }
+
+// compoundOps are the operators that a '=' right after them would turn
+// into a compound assignment, which Tygin does not have.
+var compoundOps = map[string]bool{"+": true, "-": true, "*": true, "/": true, "%": true,
+	"&": true, "|": true, "^": true, "<<": true, ">>": true}
 
 func (p *parser) expr() Expr { return p.binary(0) }
 
@@ -1062,12 +1073,12 @@ func (p *parser) binary(minPrec int) Expr {
 	left := p.unary()
 	for {
 		t := p.peek()
-		prec, ok := precedence[t.Text]
+		prec, ok := Precedence[t.Text]
 		if t.Kind != Punct || !ok || prec < minPrec {
 			return left
 		}
 		p.next()
-		if strings.Contains("+-*/%", t.Text) && p.is("=") {
+		if compoundOps[t.Text] && p.is("=") {
 			x := "x"
 			if v, ok := left.(*VarE); ok {
 				x = v.Name
@@ -1081,7 +1092,7 @@ func (p *parser) binary(minPrec int) Expr {
 		right := p.binary(next)
 		left = &BinE{Node: Node{Pos: left.Info().Pos}, Op: t.Text, L: left, R: right}
 		if prec == 3 {
-			if nt := p.peek(); nt.Kind == Punct && precedence[nt.Text] == 3 {
+			if nt := p.peek(); nt.Kind == Punct && Precedence[nt.Text] == 3 {
 				p.fail(nt, "comparisons do not chain; write 'a < b && b < c'")
 			}
 		}
@@ -1090,7 +1101,7 @@ func (p *parser) binary(minPrec int) Expr {
 
 func (p *parser) unary() Expr {
 	t := p.peek()
-	if t.Kind == Punct && (t.Text == "-" || t.Text == "!") {
+	if t.Kind == Punct && (t.Text == "-" || t.Text == "!" || t.Text == "~") {
 		p.next()
 		return &UnE{Node: Node{Pos: t.Pos}, Op: t.Text, X: p.unary()}
 	}

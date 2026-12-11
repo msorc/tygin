@@ -41,12 +41,12 @@ func (fs *fstate) stdBuiltin(e *syntax.CallE) Ty {
 		fs.arity(e, 0)
 		v := fs.fresh("now_ms()", static.SInt)
 		fs.assume(static.And(static.Bin(">=", v, static.Int(0)), inInt64(v)))
-		return TyInt{v}
+		return TyInt{Idx: v}
 	case "wall_time_s":
 		fs.arity(e, 0)
 		v := fs.fresh("wall_time_s()", static.SInt)
 		fs.assume(inInt64(v))
-		return TyInt{v}
+		return TyInt{Idx: v}
 	case "file_info":
 		fs.arity(e, 1)
 		fs.strOrText(e.Args[0], e.Name)
@@ -72,5 +72,5 @@ func (fs *fstate) stdBuiltin(e *syntax.CallE) Ty {
 		"prove lo < hi before the call (an 'if' or a 'requires')")
 	r := fs.fresh("random_int(...)", static.SInt)
 	fs.assume(static.And(static.Bin("<=", lo, r), static.Bin("<", r, hi)))
-	return TyInt{r}
+	return TyInt{Idx: r}
 }

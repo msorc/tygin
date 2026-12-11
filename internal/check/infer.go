@@ -140,7 +140,7 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 	}()
 	switch e := e.(type) {
 	case *syntax.IntE:
-		return TyInt{static.Int(e.Val)}
+		return TyInt{Idx: static.Int(e.Val)}
 	case *syntax.BoolE:
 		return TyBool{static.Bool(e.Val)}
 	case *syntax.StrE:
@@ -187,6 +187,10 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 			fs.borrowNote(e, b)
 			throw(e)
 		}
+		if ti, ok := b.ty.(TyInt); ok && b.nat != nil && b.nat.Fixed != "" {
+			ti.Fixed = b.nat.Fixed // a u8 'var' reads as a u8 whatever it was last set to
+			return ti
+		}
 		return b.ty
 	case *syntax.UnE:
 		t := fs.infer(e.X)
@@ -196,7 +200,10 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 		if e.Op == "-" {
 			i := fs.wantInt(e.X, t)
 			fs.noOverflow(e.Pos, "-", static.Neg(i), i)
-			return TyInt{static.Neg(i)}
+			return TyInt{Idx: static.Neg(i)}
+		}
+		if e.Op == "~" {
+			return fs.bitNot(e, t) // bits.go
 		}
 		return TyBool{static.Not(fs.wantBool(e.X, t))}
 	case *syntax.BinE:
@@ -299,7 +306,7 @@ func (fs *fstate) index(e *syntax.IndexE) Ty {
 	case a.Data != nil && a.Elem.Kind == syntax.RBool:
 		t = TyBool{static.Select(a.Data, i)}
 	case a.Data != nil:
-		t = TyInt{static.Select(a.Data, i)}
+		t = TyInt{Idx: static.Select(a.Data, i), Fixed: fixedElem(a.Elem)}
 		if w := fixedElem(a.Elem); w != "" {
 			fs.assume(fixedRange(w, t.(TyInt).Idx)) // stored in that width
 		}
@@ -370,7 +377,7 @@ func (fs *fstate) elemValue(el Elem, display string) Ty {
 	if w := fixedElem(el); w != "" {
 		fs.assume(fixedRange(w, v))
 	}
-	return TyInt{v}
+	return TyInt{Idx: v, Fixed: fixedElem(el)}
 }
 
 // recoverStatic lets code use a static array length at runtime when
@@ -393,7 +400,7 @@ func (fs *fstate) recoverStatic(e *syntax.VarE) Ty {
 			} else {
 				e.LenOf = s.name + strings.TrimSuffix(path, ".") // "a", or "p.items" for an array field
 			}
-			return TyInt{v}
+			return TyInt{Idx: v}
 		}
 	}
 	if fs.erased > 0 {
@@ -401,7 +408,7 @@ func (fs *fstate) recoverStatic(e *syntax.VarE) Ty {
 		// as in a closure's assert about the enclosing function's indices.
 		switch v.S {
 		case static.SInt:
-			return TyInt{v}
+			return TyInt{Idx: v}
 		case static.SBool:
 			return TyBool{v}
 		}
@@ -938,12 +945,15 @@ func (fs *fstate) binary(e *syntax.BinE) Ty {
 			return fs.enumOrder(e, a, rt)
 		}
 	}
+	if static.BitOps[e.Op] {
+		bitBoolNote(e, lt, rt) // bits.go
+	}
 	l, r := fs.wantInt(e.L, lt), fs.wantInt(e.R, rt)
 	switch e.Op {
 	case "+", "-", "*":
 		t := static.Bin(e.Op, l, r)
 		fs.noOverflow(e.Pos, e.Op, t, l, r)
-		return TyInt{t}
+		return TyInt{Idx: t}
 	case "/", "%":
 		fs.proveCheck(static.Bin("distinct", r, static.Int(0)), e.R.Info().Pos, "possible division by zero", &e.RTCheck)
 		t := TruncMod(l, r)
@@ -953,9 +963,11 @@ func (fs *fstate) binary(e *syntax.BinE) Ty {
 		// INT64_MIN / -1 is the only quotient out of range (and C makes
 		// INT64_MIN % -1 undefined too).
 		fs.noOverflow(e.Pos, e.Op, TruncDiv(l, r), l, r)
-		return TyInt{t}
+		return TyInt{Idx: t}
 	case "<", "<=", ">", ">=":
 		return TyBool{static.Bin(e.Op, l, r)}
+	case "&", "|", "^", "<<", ">>":
+		return fs.bitBinary(e, l, r) // bits.go
 	}
 	errf(e.Pos, "unknown operator %s", e.Op)
 	return nil
@@ -1020,7 +1032,11 @@ func joinTy(c static.Term, x, y Ty) Ty {
 		}
 	case TyInt:
 		if b, ok := y.(TyInt); ok {
-			return TyInt{static.Ite(c, a.Idx, b.Idx)}
+			w := ""
+			if a.Fixed == b.Fixed {
+				w = a.Fixed // both branches give a u8: so does the 'if'
+			}
+			return TyInt{Idx: static.Ite(c, a.Idx, b.Idx), Fixed: w}
 		}
 	case TyBool:
 		if b, ok := y.(TyBool); ok {
@@ -1309,7 +1325,7 @@ func (fs *fstate) named(name string, t Ty, mark int) Ty {
 		if v, isVar := tt.Idx.(*static.Var); !isVar {
 			nv := fs.fresh(name, static.SInt)
 			fs.assume(static.Eq(nv, tt.Idx))
-			t = TyInt{nv}
+			t = TyInt{Idx: nv}
 		} else if fs.isNew(v, mark) {
 			v.Display = name
 		}
@@ -1429,7 +1445,7 @@ func (fs *fstate) pure(e syntax.Expr) {
 		if t, ok := x.(*syntax.TryE); ok && t.Bad != nil {
 			throw(t.Bad) // try.go
 		}
-		if c, ok := x.(*syntax.CallE); ok && c.Name != "len" && c.Name != "byte_at" && c.Name != "arg_count" && c.Name != "old" && fs.c.variants[c.Name] == nil && fs.c.genVariants[c.Name] == nil && fs.c.specs[c.Name] == nil {
+		if c, ok := x.(*syntax.CallE); ok && c.Name != "len" && c.Name != "byte_at" && c.Name != "arg_count" && c.Name != "old" && !fixedBuiltins[c.Name] && fs.c.variants[c.Name] == nil && fs.c.genVariants[c.Name] == nil && fs.c.specs[c.Name] == nil {
 			if sig, ok := fs.c.sig(c.Name); !ok || sig.Decl.Kind == syntax.KFn {
 				if ok && sig.Decl.Extern {
 					throw(diag.Errorf(c.Pos, "the extern fn '%s' cannot be called in erased code (asserts, lemma arguments)", c.Name).

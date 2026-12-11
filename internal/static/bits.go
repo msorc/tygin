@@ -1,0 +1,377 @@
+package static
+
+import (
+	"fmt"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+// Bitwise operators on ints: x & y, x | y, x ^ y, ~x, x << k, x >> k,
+// and the reductions wrap_u8(x) ... wrap_i32(x).
+//
+// Ints are mathematical, and these are the operators of two's
+// complement with infinitely many bits, which agree with C's int64_t
+// whenever the operands are int64 values (the result is one then too).
+// The solver never sees bit-vectors: Z3's int2bv/bv2int bridge times
+// out even on small goals over 64 bits. Instead:
+//
+//   - ~x is -x - 1, and x << k / x >> k are x * 2^k and floor(x / 2^k)
+//     (exact; linear for a literal k, else 2^k is the function tg_pow2,
+//     a table of 2^0 .. 2^63);
+//   - x & m with a literal m is exact and linear: each run of ones from
+//     bit i to bit j - 1 in m keeps (x mod 2^j) - (x mod 2^i) of x, and a
+//     negative m is x - (x & ~m);
+//   - x | y is x + y - (x & y) and x ^ y is x + y - 2 * (x & y), so they
+//     are exact whenever & is;
+//   - x & y for two non-literal operands is the uninterpreted function
+//     tg_band, and every query that mentions it gets the facts of
+//     bandFacts for each pair it is applied to (signs, bounds such as
+//     0 <= x & y <= y for y >= 0, x & x == x, the int64 range). Those
+//     facts are true of the real operator, so proofs stay sound; what
+//     they do not imply is unknown.
+//
+// wrap_u8(x) is x mod 256 (Euclidean, so in 0..255), wrap_i8(x) is
+// (x + 128) mod 256 - 128, and so on: exact and linear.
+
+// BitOps are the binary bitwise operators, as written.
+var BitOps = map[string]bool{"&": true, "|": true, "^": true, "<<": true, ">>": true}
+
+// IsWrapOp reports whether op is a wrap_W reduction.
+func IsWrapOp(op string) bool {
+	_, _, ok := wrapRange(op)
+	return ok
+}
+
+// wrapRange gives the low end and size of wrap_W's range.
+func wrapRange(op string) (lo int64, size int64, ok bool) {
+	switch op {
+	case "wrap_u8":
+		return 0, 1 << 8, true
+	case "wrap_u16":
+		return 0, 1 << 16, true
+	case "wrap_u32":
+		return 0, 1 << 32, true
+	case "wrap_i8":
+		return -1 << 7, 1 << 8, true
+	case "wrap_i16":
+		return -1 << 15, 1 << 16, true
+	case "wrap_i32":
+		return -1 << 31, 1 << 32, true
+	}
+	return 0, 0, false
+}
+
+// Wrap is wrap_W(x) for op "wrap_W".
+func Wrap(op string, x Term) Term {
+	lo, size, _ := wrapRange(op)
+	if c, ok := x.(IntC); ok {
+		r := (c.V - lo) % size
+		if r < 0 {
+			r += size
+		}
+		return IntC{r + lo}
+	}
+	return &App{Op: op, Args: []Term{x}}
+}
+
+// BitNot is ~x.
+func BitNot(x Term) Term {
+	if c, ok := x.(IntC); ok {
+		return IntC{^c.V}
+	}
+	return &App{Op: "~", Args: []Term{x}}
+}
+
+// BitBin builds x op y for a bitwise operator, folding literals.
+func BitBin(op string, x, y Term) Term {
+	a, aok := x.(IntC)
+	b, bok := y.(IntC)
+	if aok && bok {
+		switch op {
+		case "&":
+			return IntC{a.V & b.V}
+		case "|":
+			return IntC{a.V | b.V}
+		case "^":
+			return IntC{a.V ^ b.V}
+		case ">>":
+			if b.V >= 0 && b.V < 64 {
+				return IntC{a.V >> uint(b.V)}
+			}
+		case "<<":
+			if b.V >= 0 && b.V < 63 {
+				if r := a.V << uint(b.V); r>>uint(b.V) == a.V {
+					return IntC{r} // no bits lost: the mathematical x * 2^k
+				}
+			}
+		}
+	}
+	switch op {
+	case "&":
+		if aok && a.V == 0 || bok && b.V == 0 {
+			return IntC{0}
+		}
+		if aok && a.V == -1 {
+			return y
+		}
+		if bok && b.V == -1 {
+			return x
+		}
+	case "|", "^":
+		if aok && a.V == 0 {
+			return y
+		}
+		if bok && b.V == 0 {
+			return x
+		}
+	case "<<", ">>":
+		if bok && b.V == 0 {
+			return x
+		}
+	}
+	return &App{Op: op, Args: []Term{x, y}}
+}
+
+// pow2 spells 2^k as an SMT literal (0 <= k <= 63).
+func pow2(k int64) string { return strconv.FormatUint(uint64(1)<<uint(k), 10) }
+
+// bitSMT expands a bitwise or wrap App (see the package comment above).
+func (a *App) bitSMT() string {
+	switch a.Op {
+	case "~":
+		return fmt.Sprintf("(- (- %s) 1)", a.Args[0].SMT())
+	case "&":
+		return bandSMT(a.Args[0], a.Args[1])
+	case "|":
+		x, y := a.Args[0].SMT(), a.Args[1].SMT()
+		return fmt.Sprintf("(- (+ %s %s) %s)", x, y, bandSMT(a.Args[0], a.Args[1]))
+	case "^":
+		x, y := a.Args[0].SMT(), a.Args[1].SMT()
+		return fmt.Sprintf("(- (+ %s %s) (* 2 %s))", x, y, bandSMT(a.Args[0], a.Args[1]))
+	case "<<", ">>":
+		x := a.Args[0].SMT()
+		p := fmt.Sprintf("(tg_pow2 %s)", a.Args[1].SMT())
+		if k, ok := a.Args[1].(IntC); ok && k.V >= 0 && k.V < 64 {
+			p = pow2(k.V)
+		}
+		if a.Op == "<<" {
+			return fmt.Sprintf("(* %s %s)", x, p)
+		}
+		return fmt.Sprintf("(div %s %s)", x, p)
+	}
+	lo, size, _ := wrapRange(a.Op)
+	x := a.Args[0].SMT()
+	if lo == 0 {
+		return fmt.Sprintf("(mod %s %d)", x, size)
+	}
+	return fmt.Sprintf("(- (mod (+ %s %d) %d) %d)", x, -lo, size, -lo)
+}
+
+// bandSMT is x & y: exact with a literal operand, else tg_band (with the
+// operands in a canonical order, as & commutes).
+func bandSMT(x, y Term) string {
+	if c, ok := y.(IntC); ok {
+		return maskSMT(x.SMT(), c.V)
+	}
+	if c, ok := x.(IntC); ok {
+		return maskSMT(y.SMT(), c.V)
+	}
+	a, b := x.SMT(), y.SMT()
+	if b < a {
+		a, b = b, a
+	}
+	return fmt.Sprintf("(tg_band %s %s)", a, b)
+}
+
+// maskSMT is x & m for a literal m.
+func maskSMT(x string, m int64) string {
+	switch {
+	case m == 0:
+		return "0"
+	case m == -1:
+		return x
+	case m < 0:
+		return fmt.Sprintf("(- %s %s)", x, maskSMT(x, ^m))
+	}
+	var parts []string
+	for i := 0; i < 63; {
+		if m>>uint(i)&1 == 0 {
+			i++
+			continue
+		}
+		j := i
+		for j < 63 && m>>uint(j)&1 == 1 {
+			j++
+		}
+		hi := fmt.Sprintf("(mod %s %s)", x, pow2(int64(j)))
+		if i == 0 {
+			parts = append(parts, hi)
+		} else {
+			parts = append(parts, fmt.Sprintf("(- %s (mod %s %s))", hi, x, pow2(int64(i))))
+		}
+		i = j
+	}
+	if len(parts) == 1 {
+		return parts[0]
+	}
+	return "(+ " + strings.Join(parts, " ") + ")"
+}
+
+const int64Min, int64Max = "(- 9223372036854775808)", "9223372036854775807"
+
+// bandFacts are true facts about r = x & y (x, y, r in SMT syntax), for
+// the uninterpreted tg_band.
+func bandFacts(x, y string) []string {
+	r := fmt.Sprintf("(tg_band %s %s)", x, y)
+	in64 := func(t string) string { return fmt.Sprintf("(and (<= %s %s) (<= %s %s))", int64Min, t, t, int64Max) }
+	or := fmt.Sprintf("(- (+ %s %s) %s)", x, y, r)
+	xor := fmt.Sprintf("(- (+ %s %s) (* 2 %s))", x, y, r)
+	xn, yn := fmt.Sprintf("(< %s 0)", x), fmt.Sprintf("(< %s 0)", y)
+	return []string{
+		fmt.Sprintf("(=> (or (not %s) (not %s)) (<= 0 %s))", xn, yn, r),
+		fmt.Sprintf("(=> (and %s %s) (and (< %s 0) (<= (+ %s %s 1) %s)))", xn, yn, r, x, y, r),
+		fmt.Sprintf("(=> (or (not %s) %s) (<= %s %s))", xn, yn, r, x),
+		fmt.Sprintf("(=> (or (not %s) %s) (<= %s %s))", yn, xn, r, y),
+		fmt.Sprintf("(=> (or %s %s) (< %s 0))", xn, yn, or),
+		fmt.Sprintf("(= (= %s %s) (<= 0 %s))", xn, yn, xor),
+		fmt.Sprintf("(=> (= %s %s) (= %s %s))", x, y, r, x),
+		fmt.Sprintf("(=> (or (= %s 0) (= %s 0)) (= %s 0))", x, y, r),
+		fmt.Sprintf("(=> (= %s (- 1)) (= %s %s))", x, r, y),
+		fmt.Sprintf("(=> (= %s (- 1)) (= %s %s))", y, r, x),
+		fmt.Sprintf("(=> (and %s %s) (and %s %s %s))", in64(x), in64(y), in64(r), in64(or), in64(xor)),
+	}
+}
+
+// pow2Def defines tg_pow2(k) = 2^k for 0 <= k <= 63 (0 elsewhere: a
+// shift amount is proved in range before it runs).
+func pow2Def() string {
+	var b strings.Builder
+	b.WriteString("(define-fun tg_pow2 ((k Int)) Int ")
+	for k := 0; k < 64; k++ {
+		fmt.Fprintf(&b, "(ite (= k %d) %s ", k, pow2(int64(k)))
+	}
+	b.WriteString("0")
+	b.WriteString(strings.Repeat(")", 64))
+	b.WriteString(")")
+	return b.String()
+}
+
+// bitSupport lists what a query over ts needs for its bitwise terms:
+// declarations (tg_band, tg_pow2) and the facts of each tg_band
+// application. An application under a quantifier that mentions the
+// quantifier's variables gets no facts (they could not be stated
+// outside it).
+func bitSupport(ts []Term) (decls, facts []string) {
+	band, shift := false, false
+	pairs := map[string][2]string{}
+	var visit func(t Term, bound map[string]bool)
+	visit = func(t Term, bound map[string]bool) {
+		switch t := t.(type) {
+		case *App:
+			switch t.Op {
+			case "&", "|", "^":
+				_, c1 := t.Args[0].(IntC)
+				_, c2 := t.Args[1].(IntC)
+				if !c1 && !c2 {
+					band = true
+					if !mentions(t, bound) {
+						a, b := t.Args[0].SMT(), t.Args[1].SMT()
+						if b < a {
+							a, b = b, a
+						}
+						pairs[a+"\x00"+b] = [2]string{a, b}
+					}
+				}
+			case "<<", ">>":
+				if k, ok := t.Args[1].(IntC); !ok || k.V < 0 || k.V >= 64 {
+					shift = true
+				}
+			}
+			for _, a := range t.Args {
+				visit(a, bound)
+			}
+		case *UF:
+			for _, a := range t.Args {
+				visit(a, bound)
+			}
+		case *Quant:
+			inner := map[string]bool{}
+			for k := range bound {
+				inner[k] = true
+			}
+			for _, v := range t.Vars {
+				inner[v.ID] = true
+			}
+			visit(t.Body, inner)
+		}
+	}
+	for _, t := range ts {
+		visit(t, map[string]bool{})
+	}
+	if band {
+		decls = append(decls, "(declare-fun tg_band (Int Int) Int)")
+	}
+	if shift {
+		decls = append(decls, pow2Def())
+	}
+	keys := make([]string, 0, len(pairs))
+	for k := range pairs {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		p := pairs[k]
+		facts = append(facts, bandFacts(p[0], p[1])...)
+	}
+	return decls, facts
+}
+
+// mentions reports whether t has a free variable in bound.
+func mentions(t Term, bound map[string]bool) bool {
+	if len(bound) == 0 {
+		return false
+	}
+	free := map[string]*Var{}
+	FreeVars(t, free)
+	for id := range free {
+		if bound[id] {
+			return true
+		}
+	}
+	return false
+}
+
+// evalBit computes a bitwise or wrap operator for Eval (int64, as C does).
+func evalBit(op string, a []int64) (int64, bool) {
+	if IsWrapOp(op) {
+		if c, ok := Wrap(op, IntC{a[0]}).(IntC); ok {
+			return c.V, true
+		}
+		return 0, false
+	}
+	if op == "~" {
+		return ^a[0], true
+	}
+	if len(a) != 2 {
+		return 0, false
+	}
+	x, y := a[0], a[1]
+	switch op {
+	case "&":
+		return x & y, true
+	case "|":
+		return x | y, true
+	case "^":
+		return x ^ y, true
+	case "<<", ">>":
+		if y < 0 || y >= 64 {
+			return 0, false
+		}
+		if op == "<<" {
+			return int64(uint64(x) << uint(y)), true
+		}
+		return x >> uint(y), true
+	}
+	return 0, false
+}

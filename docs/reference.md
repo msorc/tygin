@@ -44,6 +44,7 @@ Comments are `// ...` and `/* ... */`.
 | Form | Type |
 |---|---|
 | `42`, `-7`, `1_000_000` | `int(42)`: the literal's value is its index |
+| `0xff`, `0x811c_9dc5`, `0b1010` | hex and binary ints (the formatter keeps the spelling; at most `0x7fff_ffff_ffff_ffff`) |
 | `1.5`, `2.0e10`, `1e-3` | `float` ([Floats](language/floats.md)) |
 | `true`, `false` | `bool(true)`, `bool(false)` |
 | `"text\n"` (escapes `\n \t \" \\`) | `str`, an immutable literal |
@@ -90,14 +91,20 @@ From loosest to tightest:
 | `\|\|` | or (the right side is checked knowing the left is false) |
 | `&&` | and (the right side is checked knowing the left is true) |
 | `==` `!=` `<` `<=` `>` `>=` | comparisons; `==`/`print` work structurally on records and enums ([Equality](language/enums.md#equality-and-printing)); `<` needs `Ord` |
+| `\|` | bitwise or (ints) |
+| `^` | bitwise exclusive or |
+| `&` | bitwise and (`x & 0xff` is exactly `x mod 256`; `0 <= x & m <= m` for `m >= 0`) |
+| `<<` `>>` | shifts: `x * 2^k`, `x / 2^k` rounded down; `k` proved in `0..63` ([Bitwise operators](language/overflow.md#bitwise-operators)) |
 | `+` `-` | add, subtract |
 | `*` `/` `%` | multiply, divide and remainder with C truncation; a divisor is proved `!= 0`; `%` is for ints only |
-| `-x`, `!b` | negation, not |
+| `-x`, `!b`, `~x` | negation, not, bitwise complement (`-x - 1`) |
 | `e?` | unwrap a `result`/`option`, or return its `Err`/`None` ([Errors](language/errors.md)) |
 | `a[i]`, `v.f`, `f(x)` | index (proved in bounds), field (borrows), call |
 
-Comparisons do not chain (`a < b && b < c`). There are no bitwise
-operators and no compound assignment (`s = s + 1;`).
+The table goes from loosest to tightest. Comparisons do not chain (`a <
+b && b < c`); bitwise operators bind tighter than comparisons and looser
+than arithmetic, as in Rust (`x & 1 == 0` is `(x & 1) == 0`). There is no
+compound assignment (`s = s + 1;`).
 In static expressions (contracts, invariants, asserts) also:
 `forall i, j :: P`, `exists k :: P`, `a[i := v]` (an array with one
 element replaced), `old(a)`, `len(a)`, and calls to `spec fn`s.
@@ -246,7 +253,10 @@ Page: [Networking](language/network.md).
 ### Fixed-width integers
 
 `to_u8(x)` ... `to_i32(x)`: `x`, proved to fit; `wrap_u8(x)` ...
-`wrap_i32(x)`: `x` reduced into the range on purpose. Page:
+`wrap_i32(x)`: `x` reduced into the range on purpose (`x mod 256` for
+`u8`). Both also work in static expressions (specs, invariants,
+asserts). A `var` set from a fixed-width value keeps its type (`var m =
+px[0];` is a `u8` for `px: &arr(u8, n)`). Page:
 [Integers](language/overflow.md#fixed-width-integers).
 
 ### Channels and tasks

@@ -230,7 +230,7 @@ func (fs *fstate) forList(s *syntax.ForS) {
 		startNote: "when the loop starts '" + s.Var + "' is 0 (no element walked yet)",
 		step:      "one larger",
 	}
-	b := fs.bind(s.Var, TyInt{zero}, false, s.VarPos)
+	b := fs.bind(s.Var, TyInt{Idx: zero}, false, s.VarPos)
 	b.counter = true
 	if hiddenIndex(s.Var) {
 		rb.startNote = "when the loop starts no element has been walked yet"

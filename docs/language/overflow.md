@@ -1,10 +1,11 @@
-# Integers: fixed widths and overflow
+# Integers: fixed widths, bits and overflow
 
 By default the checker treats `int` as a mathematical integer while the
 compiled program uses `int64_t`. Proofs about values that stay well inside
 int64 are exact, but a program that overflows at runtime may still verify.
 Fixed-width types (`u8`, `i32`, ...) bound values in the types; the
-`--check-overflow` mode bounds every operation.
+`--check-overflow` mode bounds every operation. [Bitwise
+operators](#bitwise-operators) work on ints with an exact meaning.
 
 ## Fixed-width integers
 
@@ -29,6 +30,32 @@ never done in the narrow width, and nothing wraps implicitly.
   an argument, a function's result, a field of a record or a variant,
   an annotated `let` or `var` (and every later assignment of the `var`),
   an array element write, `arr_new`'s value, a message sent.
+- A **`var` set from a fixed-width value** (`var m = px[0];` with `px:
+  &arr(u8, n)`, a `u8` parameter, field or result, `to_u8(x)`,
+  `wrap_u8(x)`) is a `u8` itself: every assignment must fit, and the
+  range is known after a loop without an invariant. Write `var m: int =
+  px[0];` for a `var` that may leave the range. Arithmetic gives a plain
+  int (`var s = b + 1;` is an int), and an `if` whose branches are both
+  `u8` is a `u8`.
+
+```tygin
+fn brightest(px: &arr(u8, n)) -> u8 requires n > 0 {
+  var m = px[0];  // a u8
+  for p in px {
+    if p > m {
+      m = p;
+    }
+  }
+  m  // still a u8 after the loop
+}
+
+fn main() {
+  let px = arr_new[T = u8](3, 7);
+  px[1] = 250;
+  println(brightest(px));
+  free(px);
+}
+```
 
 ```tygin
 type rgb {
@@ -57,7 +84,24 @@ write `-> u16`, or decide what should happen above 255:
 | Built-in | Meaning |
 |---|---|
 | `to_u8(x)` (`to_u16`, `to_u32`, `to_i8`, `to_i16`, `to_i32`) | `x` itself, after proving that it fits: for a value checked by an `if` first |
-| `wrap_u8(x)` (`wrap_u16`, ..., `wrap_i32`) | `x` reduced modulo 2^8 (2^16, 2^32) into the type's range, on purpose: checksums, hashes, two's complement. The checker knows the exact value (`x - 256 * q` for some `q`, in range) |
+| `wrap_u8(x)` (`wrap_u16`, ..., `wrap_i32`) | `x` reduced modulo 2^8 (2^16, 2^32) into the type's range, on purpose: checksums, hashes, two's complement. The checker knows the exact value (`x mod 256` for `u8`, `(x + 128) mod 256 - 128` for `i8`) |
+
+Both are also allowed in static expressions (`requires`, `ensures`,
+invariants, `assert`, `spec fn` bodies and lemmas): `wrap_u8(x)` means
+the same exact value there, and `to_u8(x)` means `x` (a specification
+states the fact; it is proved where the program calls `to_u8`).
+
+```tygin
+spec fn low(x: int) -> int = wrap_u8(x)
+
+fn last_byte(x: int) -> (r: u8) ensures r == low(x) && r == x & 0xff = wrap_u8(x)
+
+fn main() {
+  let b = last_byte(300);
+  assert b == 44;
+  println(b);
+}
+```
 
 ```tygin
 // djb2: h * 33 + c, wrapping at 2^32 like the C original.
@@ -92,8 +136,8 @@ works for a `var` (whose arrays have no annotation).
 **Generics.** `T = u8` is a type argument like `int` (`f[T = u8](x)`,
 or found from an `arr(u8, n)` argument), and fixed-width types satisfy
 `Eq`, `Ord`, `Copy` and `Show`; a trait impl for `int` serves them too.
-Inside a generic function a `var m: T = ...` keeps T's range across
-loop iterations (a `var` without the annotation is a plain int).
+Inside a generic function's `u8` instance a `var m = a[0]` with `a:
+&arr(T, n)` keeps T's range across loop iterations, like `var m: T`.
 
 **In C** a scalar of any of these types is an `int64_t` (so `a * b` on
 two `u32`s computes the full product), and only stored values are
@@ -102,7 +146,95 @@ parameters and results ([Calling C](ffi.md)). A read converts back to
 `int64_t`. `wrap_u8(x)` is the C conversion `(uint8_t)x`.
 
 `u64` and `i64` do not exist: `int` is the signed 64-bit type, and
-values above `2^63 - 1` have no runtime representation in Tygin.
+values above `2^63 - 1` have no runtime representation in Tygin. A
+`u64` would need its own arithmetic (unsigned 64-bit operations
+throughout the generated C, and conversions wherever it meets an
+`int`), not just a range, so it is left out; hashes that want 64 bits
+use the full `int` with `&`, `^` and shifts, which wrap the same way in
+two's complement.
+
+## Bitwise operators
+
+| Operator | Meaning | Precedence |
+|---|---|---|
+| `~x` | complement, `-x - 1` | unary, like `-x` and `!b` |
+| `x << k` | `x * 2^k`; `k` proved in `0..63` | below `+ -` |
+| `x >> k` | `x / 2^k` rounded down (arithmetic shift: `-7 >> 1` is `-4`); `k` proved in `0..63` | below `+ -` |
+| `x & y` | and | below `<< >>` |
+| `x ^ y` | exclusive or | below `&` |
+| `x \| y` | or | below `^`, above comparisons |
+
+The order is Rust's: all of them bind tighter than comparisons, so `x &
+1 == 0` is `(x & 1) == 0`, and looser than arithmetic, so `a + b << 2`
+is `(a + b) << 2` and `set | 1 << k` is `set | (1 << k)`. They work on
+ints (fixed-width ones included), not on bools (`&&`, `||`, `!=`, `!`)
+or floats. `&` and `|` between two operands are these operators; a `&`
+in a type is a borrow and a `|` where an expression starts opens a
+closure (`|x| x | 1` is a closure returning `x | 1`). There is no
+compound assignment (`x = x | m;`).
+
+Number literals may be written in hex and binary: `0xff`, `0x811c_9dc5`,
+`0b1011_0110` (with `_` between digits). The formatter keeps the
+spelling. The largest is `0x7fff_ffff_ffff_ffff`.
+
+**What the checker knows.** Ints are mathematical; the operators are
+those of two's complement with infinitely many bits, which agree with
+C's `int64_t` on int64 operands (and the result is one then too).
+
+- `~x`, shifts and `&` with a literal mask are **exact**: `x & 0xff` is
+  `x mod 256` (so it equals `wrap_u8(x)`), `x & -8` clears the low three
+  bits, `x >> 4` is `x / 16` rounded down. `|` and `^` with a literal are
+  exact too (`x | y` is `x + y - (x & y)`, `x ^ y` is `x + y - 2 * (x & y)`).
+- `x & y` with **neither operand a literal** is known through facts: `0
+  <= x & y <= y` when `y >= 0` (and likewise for `x`), negative when both
+  are, `x & x == x`, `x & 0 == 0`, `x & -1 == x`, the signs of `x | y`
+  and `x ^ y`, and that int64 operands give int64 results. That covers
+  masks that are variables (`h & (n - 1)` is a valid index of an array of
+  length `n >= 1`), not identities such as `(x ^ y) ^ y == x`: such a
+  goal is reported with a counterexample that may not be a real one.
+
+```tygin
+// A literal mask: exact.
+fn low_byte(x: int) -> u8 ensures result == wrap_u8(x) = x & 0xff
+
+// A variable mask: 0 <= h & m <= m.
+fn slot(t: &arr(int, n), h: int) -> int requires n > 0 = t[h & (n - 1) % n]
+
+// x >> 1 shrinks a positive x, so it can be a loop's measure.
+fn popcount(x: int) -> (r: int) requires x >= 0 ensures r >= 0 {
+  var v = x;
+  var r = 0;
+  while v > 0 invariant v >= 0 && r >= 0 decreases v {
+    r = r + (v & 1);
+    v = v >> 1;
+  }
+  r
+}
+
+fn main() {
+  println(low_byte(-1));           // 255
+  println(popcount(0b1011_0110));  // 5
+  let t = arr_new(8, 1);
+  println(slot(t, 12345));
+  free(t);
+}
+```
+
+**Shifts.** A shift amount outside `0..63` is undefined in C, so it is
+proved in range ("the shift amount k may be out of range (0..63)"):
+test it first or mask it (`k & 63`). `x << k` is a multiplication, so
+`--check-overflow` checks it like `*`; the other operators cannot leave
+int64. In C, `<<` is done on `uint64_t` and `>>` rounds down for negative
+values without relying on the compiler, so neither has undefined
+behavior.
+
+**Cost.** Nothing here uses the solver's bit-vectors: Z3's bridge
+between ints and 64-bit vectors times out even on small goals. The
+encodings above are linear for literal masks and shift amounts (`mod`
+and `div` by a power of two), and `x & y` is an uninterpreted function
+with its facts added to each query that mentions it, so bit-twiddling
+code verifies about as fast as ordinary arithmetic
+(`examples/bits.tgn`: a few milliseconds per obligation).
 
 ## `--check-overflow`
 
@@ -111,7 +243,7 @@ tygin check --check-overflow prog.tgn
 tygin run --check-overflow prog.tgn
 ```
 
-In this mode every runtime `+`, `-`, `*`, `/`, `%` and unary `-` must be
+In this mode every runtime `+`, `-`, `*`, `/`, `%`, `<<` and unary `-` must be
 proved to produce a result in `[-2^63, 2^63 - 1]`. The proof may use the
 facts that are always true at runtime:
 

@@ -1,0 +1,2 @@
+// expect: malformed number
+fn f() -> int = 0b102

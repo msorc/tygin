@@ -102,6 +102,10 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 		errf(e.Pos, "unknown name '%s' in static expression", e.Name)
 	case *syntax.UnE:
 		x := conv(e.X, look, implicit)
+		if e.Op == "~" {
+			wantSort(e.X, x, static.SInt)
+			return static.BitNot(x)
+		}
 		if e.Op == "-" {
 			wantSort(e.X, x, static.SInt)
 			return static.Neg(x)
@@ -127,6 +131,10 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 			wantSort(e.L, l, static.SInt)
 			wantSort(e.R, r, static.SInt)
 			return static.Bin(e.Op, l, r)
+		case "&", "|", "^", "<<", ">>":
+			wantSort(e.L, l, static.SInt)
+			wantSort(e.R, r, static.SInt)
+			return static.BitBin(e.Op, l, r) // a shift amount outside 0..63 has no meaning here
 		case "==", "!=":
 			if l.Sort() != r.Sort() {
 				errf(e.Pos, "cannot compare %s with %s", l.Sort(), r.Sort())
@@ -220,6 +228,9 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 			if _, user := look(e.Name); !user {
 				return argcVar // the same value as at runtime
 			}
+		}
+		if t, ok := fixedStatic(e, look, implicit); ok { // fixed.go
+			return t
 		}
 		if s, ok := look(e.Name); ok && s.spec != nil {
 			return specCall(e, s.spec, look, implicit)
@@ -455,15 +466,15 @@ func (c *checker) elabSig(d *syntax.FnDecl, index int) *Sig {
 		switch t := ty.(type) {
 		case *syntax.TInt:
 			if t.Idx == nil {
-				et = TyInt{s.Names[p.Name]}
+				et = TyInt{Idx: s.Names[p.Name]}
 			} else {
 				idx := conv(t.Idx, look, implicit)
 				wantSort(t.Idx, idx, static.SInt)
-				et = TyInt{idx}
+				et = TyInt{Idx: idx}
 				names[p.Name] = sym{term: idx}
 			}
 		case *syntax.TNat:
-			et = TyInt{s.Names[p.Name]}
+			et = TyInt{Idx: s.Names[p.Name], Fixed: t.Fixed}
 		case *syntax.TBool:
 			if t.Idx == nil {
 				et = TyBool{s.Names[p.Name]}
@@ -700,12 +711,12 @@ func (c *checker) retComp(s *Sig, d *syntax.FnDecl, name string, single bool, rt
 		if t.Idx == nil {
 			v := addExist(static.SInt)
 			bind(sym{term: v})
-			return TyInt{v}
+			return TyInt{Idx: v}
 		}
 		idx := conv(t.Idx, look, existential)
 		wantSort(t.Idx, idx, static.SInt)
 		bind(sym{term: idx})
-		return TyInt{idx}
+		return TyInt{Idx: idx}
 	case *syntax.TNat:
 		v := addExist(static.SInt)
 		s.Ens = append(s.Ens, natRange(t, v))
@@ -718,7 +729,7 @@ func (c *checker) retComp(s *Sig, d *syntax.FnDecl, name string, single bool, rt
 		}
 		s.EnsWhy[s.Ens[len(s.Ens)-1].String()] = fmt.Sprintf("the result is declared '%s', so it must be %s", ty, rangePhrase(t.Fixed))
 		bind(sym{term: v})
-		return TyInt{v}
+		return TyInt{Idx: v, Fixed: t.Fixed}
 	case *syntax.TBool:
 		if t.Idx == nil {
 			v := addExist(static.SBool)

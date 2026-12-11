@@ -15,7 +15,15 @@ import (
 // Ty is an internal (elaborated) type.
 type Ty interface{ isTy() }
 
-type TyInt struct{ Idx static.Term }  // an int equal to Idx
+// TyInt is an int equal to Idx. Fixed names the fixed-width type
+// ("u8", ...) the value was received as (a parameter, result, field or
+// element of that type, to_W/wrap_W), so a plain 'var' of it keeps the
+// range; arithmetic gives a plain int ("").
+type TyInt struct {
+	Idx   static.Term
+	Fixed string
+}
+
 type TyBool struct{ Idx static.Term } // a bool equal to Idx
 type TyUnit struct{}
 type TyStr struct{}
@@ -282,7 +290,7 @@ func rtOf(t Ty) *syntax.RType {
 func substTy(t Ty, m map[string]static.Term) Ty {
 	switch t := t.(type) {
 	case TyInt:
-		return TyInt{static.Subst(t.Idx, m)}
+		return TyInt{Idx: static.Subst(t.Idx, m), Fixed: t.Fixed}
 	case TyBool:
 		return TyBool{static.Subst(t.Idx, m)}
 	case TyData:

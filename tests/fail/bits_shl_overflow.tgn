@@ -1,0 +1,3 @@
+// expect: this '<<' may overflow int64
+// flags: --check-overflow
+fn scale(x: int) -> int requires 0 <= x = x << 8

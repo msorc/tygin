@@ -1,0 +1,8 @@
+// expect: 'm' is a u8 (from its initial value) but the new value may not fit in 0..255
+fn total(px: &arr(u8, n)) -> int requires n > 0 {
+  var m = px[0];
+  for p in px {
+    m = m + p;
+  }
+  m
+}

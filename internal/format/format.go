@@ -1031,12 +1031,7 @@ func (p *printer) forLoop(s *syntax.ForS) {
 
 // ---- expressions ----
 
-var precedence = map[string]int{
-	"==>": 0, "||": 1, "&&": 2,
-	"==": 3, "!=": 3, "<": 3, "<=": 3, ">": 3, ">=": 3,
-	"+": 4, "-": 4,
-	"*": 5, "/": 5, "%": 5,
-}
+var precedence = syntax.Precedence
 
 func (p *printer) expr(e syntax.Expr) {
 	if _, tup := e.(*syntax.TupleE); p.lay.Parens[e] && !tup {

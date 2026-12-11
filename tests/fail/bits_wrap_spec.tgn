@@ -1,0 +1,3 @@
+// expect: postcondition may not hold
+// x & 127 is wrap_u8(x) only when bit 7 is clear
+fn low(x: int) -> int ensures result == wrap_u8(x) = x & 127

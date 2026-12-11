@@ -162,7 +162,7 @@ func (fs *fstate) textByte(a TyArr, i static.Term) Ty {
 	}
 	fs.assume(static.Bin(">=", v, static.Int(0)))
 	fs.assume(static.Bin("<=", v, static.Int(255)))
-	return TyInt{v}
+	return TyInt{Idx: v}
 }
 
 // newText is a new owned text of length n (fresh if nil) with the given
@@ -493,7 +493,7 @@ func (fs *fstate) textBuiltin(e *syntax.CallE) Ty {
 		r := fs.fresh("text_cmp(...)", static.SInt)
 		fs.assume(static.And(static.Bin(">=", r, static.Int(-1)), static.Bin("<=", r, static.Int(1))))
 		fs.assume(static.Implies(static.Eq(r, static.Int(0)), static.Eq(a.Len, b.Len)))
-		return TyInt{r}
+		return TyInt{Idx: r}
 	case "int_to_text":
 		fs.arity(e, 1)
 		fs.intArg(e.Args[0])
@@ -533,7 +533,7 @@ func (fs *fstate) textBuiltin(e *syntax.CallE) Ty {
 		// and 'if i < arg_count() { arg(i) }' verify.
 		fs.arity(e, 0)
 		fs.assume(static.Bin(">=", argcVar, static.Int(1)))
-		return TyInt{argcVar}
+		return TyInt{Idx: argcVar}
 	case "arg":
 		fs.arity(e, 1)
 		i := fs.intArg(e.Args[0])
@@ -551,7 +551,7 @@ func (fs *fstate) textBuiltin(e *syntax.CallE) Ty {
 		fs.arity(e, 0)
 		v := fs.fresh("pid", static.SInt)
 		fs.assume(static.Bin(">=", v, static.Int(1)))
-		return TyInt{v}
+		return TyInt{Idx: v}
 	}
 	errf(e.Pos, "unknown built-in %s", e.Name)
 	return nil

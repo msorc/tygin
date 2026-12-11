@@ -769,6 +769,18 @@ func (g *gen) expr(e syntax.Expr) string {
 		if e.RTCheck {
 			return g.checkedDiv(e) // gradual.go
 		}
+		switch e.Op {
+		case "<<":
+			// in uint64_t: a signed left shift of a negative value is
+			// undefined in C (the checker proved 0 <= k < 64)
+			return fmt.Sprintf("((int64_t)((uint64_t)(%s) << (%s)))", g.expr(e.L), g.expr(e.R))
+		case ">>":
+			// floor(x / 2^k) without relying on how C shifts negative values
+			g.counter++
+			x, k := fmt.Sprintf("sx_%d", g.counter), fmt.Sprintf("sk_%d", g.counter)
+			return fmt.Sprintf("({ int64_t %s = %s; int64_t %s = %s; %s < 0 ? ~(~%s >> %s) : %s >> %s; })",
+				x, g.expr(e.L), k, g.expr(e.R), x, x, k, x, k)
+		}
 		return fmt.Sprintf("(%s %s %s)", g.expr(e.L), e.Op, g.expr(e.R))
 	case *syntax.IndexE:
 		if rt := e.Arr.Info().RT; rt != nil && rt.Elem != nil && narrowed(rt.Elem) {

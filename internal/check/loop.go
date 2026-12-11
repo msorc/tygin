@@ -69,10 +69,15 @@ func (fs *fstate) varStmt(s *syntax.VarS) {
 		}
 		fs.checkAnnot(&syntax.LetS{Pos: s.Pos, Name: s.Name, Ty: s.Ty, Val: s.Val}, t)
 		nat, _ = s.Ty.(*syntax.TNat)
+	} else if ti, ok := t.(TyInt); ok && ti.Fixed != "" {
+		// 'var m = a[0]' with a: arr(u8): m is a u8, so its range is
+		// proved at each assignment and known after a loop havocs it.
+		nat = &syntax.TNat{Pos: s.Pos, Fixed: ti.Fixed}
 	}
 	fs.letBind(s.Name, t, s.Pos, mark)
 	b := fs.scope.b
 	b.mutable, b.nat, b.borrowed, b.lent = true, nat, borrows, borrows
+	b.natInferred = s.Ty == nil && nat != nil
 	if borrows {
 		b.loan = src.loan
 	}
@@ -134,9 +139,15 @@ func (fs *fstate) assign(s *syntax.AssignS) {
 			fmt.Sprintf("'%s' is declared nat but may become negative", s.Name))
 	} else if b.nat != nil {
 		w := b.nat.Fixed
-		fs.prove(natRange(b.nat, t.(TyInt).Idx), s.Val.Info().Pos,
-			fmt.Sprintf("'%s' is declared %s but the new value may not fit in %s", s.Name, w, rangeText(w)),
-			fmt.Sprintf("bound it, or reduce it on purpose with wrap_%s(x)", w))
+		if b.natInferred {
+			fs.prove(natRange(b.nat, t.(TyInt).Idx), s.Val.Info().Pos,
+				fmt.Sprintf("'%s' is a %s (from its initial value) but the new value may not fit in %s", s.Name, w, rangeText(w)),
+				fmt.Sprintf("bound it, reduce it on purpose with wrap_%s(x), or declare 'var %s: int = ...' to hold any int", w, s.Name))
+		} else {
+			fs.prove(natRange(b.nat, t.(TyInt).Idx), s.Val.Info().Pos,
+				fmt.Sprintf("'%s' is declared %s but the new value may not fit in %s", s.Name, w, rangeText(w)),
+				fmt.Sprintf("bound it, or reduce it on purpose with wrap_%s(x)", w))
+		}
 	}
 	if b.linear() {
 		// A var array (or list) owns its value: the old one must be gone
@@ -565,7 +576,7 @@ func (fs *fstate) forLoop(s *syntax.ForS) {
 	outer := fs.scope
 	defer func() { fs.scope = outer }()
 	rb := rangeBounds(s.Var, lo, hi, k, k1, s.Rev)
-	b := fs.bind(s.Var, TyInt{rb.start}, false, s.VarPos)
+	b := fs.bind(s.Var, TyInt{Idx: rb.start}, false, s.VarPos)
 	b.counter = true
 	fs.loopStmt(nil, s.Invs, nil, s.Body, &forCtr{b: b, forBounds: rb})
 }
@@ -604,7 +615,7 @@ func (fs *fstate) loopStmt(cond func() static.Term, invs []syntax.Expr, decs []s
 	if ctr != nil {
 		// The counter at the head: lo <= i <= max(lo, hi) for lo..hi.
 		iv = fs.fresh(ctr.b.name, static.SInt)
-		ctr.b.ty = TyInt{iv}
+		ctr.b.ty = TyInt{Idx: iv}
 		fs.assume(ctr.head(iv))
 	}
 	for _, inv := range invs {
@@ -651,8 +662,8 @@ func (fs *fstate) loopStmt(cond func() static.Term, invs []syntax.Expr, decs []s
 		var notes []string
 		if ctr != nil {
 			// The loop steps the counter before the next iteration.
-			ctr.b.ty = TyInt{ctr.next(iv)}
-			defer func() { ctr.b.ty = TyInt{iv} }()
+			ctr.b.ty = TyInt{Idx: ctr.next(iv)}
+			defer func() { ctr.b.ty = TyInt{Idx: iv} }()
 			if hiddenIndex(ctr.b.name) {
 				notes = append(notes, "the next iteration takes the next element")
 			} else {

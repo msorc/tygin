@@ -3,6 +3,7 @@ package syntax
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/misha/tygin/internal/diag"
@@ -50,9 +51,9 @@ var keywords = map[string]bool{
 }
 
 var puncts = []string{
-	"==>", "::", "->", "..", "=>", "==", "!=", "<=", ">=", "&&", "||", ":=",
+	"==>", "::", "->", "..", "=>", "==", "!=", "<<", ">>", "<=", ">=", "&&", "||", ":=",
 	"(", ")", "{", "}", "[", "]", ",", ":", ";", "=", "<", ">",
-	"+", "-", "*", "/", "%", "!", "&", ".", "?", "|",
+	"+", "-", "*", "/", "%", "!", "&", ".", "?", "|", "^", "~",
 }
 
 // Comment is a source comment. The checker ignores comments; tools such
@@ -142,6 +143,35 @@ func LexFile(file, src string) ([]Token, []Comment, *diag.Error) {
 				k = Keyword
 			}
 			toks = append(toks, Token{Kind: k, Text: word, Pos: pos})
+			adv(j - i)
+		case c == '0' && i+1 < len(src) && (src[i+1] == 'x' || src[i+1] == 'b'):
+			// 0xff, 0b1010 (with '_' allowed): Text is the decimal value,
+			// Raw the spelling, which the formatter keeps.
+			base, j := 16, i+2
+			if src[i+1] == 'b' {
+				base = 2
+			}
+			digit := func(ch byte) bool {
+				if base == 2 {
+					return ch == '0' || ch == '1'
+				}
+				return isDigit(ch) || ch >= 'a' && ch <= 'f' || ch >= 'A' && ch <= 'F'
+			}
+			for j < len(src) && (digit(src[j]) || src[j] == '_') {
+				j++
+			}
+			if j < len(src) && (isLetter(src[j]) || isDigit(src[j])) || j == i+2 {
+				end := j
+				if end < len(src) {
+					end++
+				}
+				return nil, nil, diag.Errorf(pos, "malformed number %q", src[i:end])
+			}
+			v, err := strconv.ParseUint(strings.ReplaceAll(src[i+2:j], "_", ""), base, 64)
+			if err != nil || v > 1<<63-1 {
+				return nil, nil, diag.Errorf(pos, "integer literal %s out of range (the largest int is 0x7fff_ffff_ffff_ffff)", src[i:j])
+			}
+			toks = append(toks, Token{Kind: IntLit, Text: strconv.FormatUint(v, 10), Pos: pos, Raw: src[i:j]})
 			adv(j - i)
 		case isDigit(c):
 			j := i
