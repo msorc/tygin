@@ -45,6 +45,31 @@ its declared name and a note says what it is: `'m' is the index of that
 name in the declaration of variant 'Two', for 'p' matched on line 8;
 'r.n' is m + 1`.
 
+### Calls to functions without `ensures`
+
+A caller sees only a function's contract. When a goal fails on the
+result of a call to a function with no `ensures`, a note says so:
+
+```
+error: assertion may not hold
+  --> tests/fail/no_ensures_note.tygin:6:10
+  |
+6 |   assert r == 4;
+  |          ^
+  = 'assert' is checked at compile time and erased from the program
+  = cannot prove: r == 4
+  = 'inc' (called on line 5) has no 'ensures' about its result, so the caller knows nothing of it; add 'ensures' to 'inc' (like '-> (r: int) ensures r == ...') or give the result an index ('-> int(x + 1)')
+  = counterexample: r = 2
+```
+
+### Habits from other languages
+
+`return`, compound assignment (`s += 1`), `==` on `str` and
+redefining a built-in (`fn close`) each get a message that says what to
+write instead: the result is the body's last expression; `s = s + 1;`;
+`text_eq` on texts; another name, since built-in names (`free`, `len`,
+`close`, `send`, `recv`, `slice`, `replace`, `print`, ...) are reserved.
+
 ### Termination
 
 A `decreases` failure names the measure's two values apart, and in a

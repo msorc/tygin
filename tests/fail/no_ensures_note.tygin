@@ -1,0 +1,8 @@
+// expect: has no 'ensures' about its result, so the caller knows nothing of it
+fn inc(x: int) -> int = x + 1
+
+fn main() {
+  let r = inc(3);
+  assert r == 4;
+  println(r);
+}

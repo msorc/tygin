@@ -383,6 +383,13 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 		nv := fs.fresh(disp, v.S)
 		nv.Names = v.Names
 		m[v.ID] = nv
+		if len(callee.Ens) == 0 && (v.S == static.SInt || v.S == static.SBool) {
+			// A caller sees only the contract: say so when a goal fails
+			// on a result the callee promises nothing about.
+			fs.explain(nv, fmt.Sprintf("'%s' (called on line %d) has no 'ensures' about its result, so the caller knows nothing of it; "+
+				"add 'ensures' to '%s' (like '-> (r: int) ensures r == ...') or give the result an index ('-> int(x + 1)')",
+				e.Name, e.Pos.Line, e.Name))
+		}
 	}
 	// A borrowed array (or record) the callee may write holds new
 	// contents; the records holding it must still satisfy their

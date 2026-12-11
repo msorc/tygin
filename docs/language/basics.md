@@ -61,7 +61,7 @@ fn f(x: int) -> int {
 | Built-in | Meaning |
 |---|---|
 | `print(x)`, `println(x)`, `println()` | Print an int, bool, str, text (borrowed) or simple enum. In a program with tasks, a task writing into a full pipe does not hold up a worker ([Concurrency](concurrency.md#input-and-output)) |
-| `read_int()` | Read an integer from stdin (any value: nothing is known about it). In a program with tasks, a task waiting for input does not hold up a worker ([Concurrency](concurrency.md#input-and-output)) |
+| `read_int()` | Read an integer from stdin (any value: nothing is known about it). At the end of the input, or when the next word is not an integer, the program stops with status 1 and `tygin: expected an integer on stdin`; to stop cleanly at the end, end the input with a sentinel (such as a `0` command), or read lines with `read_line()` and `parse_int` ([Texts](text-and-files.md#lines-read_line)). In a program with tasks, a task waiting for input does not hold up a worker ([Concurrency](concurrency.md#input-and-output)) |
 | `read_byte()` | Read one byte of stdin: `0..255`, or `-1` at the end of the input (the checker knows this range) |
 | `read_line()` | Read a line of stdin: `Line(t)` with an owned `text`, or `Eof` ([Texts and files](text-and-files.md)) |
 | `text_of(s)`, `concat`, `append_text`, `append_byte`, `slice`, `byte_at`, `text_eq`, `text_cmp`, `int_to_text`, `parse_int` | Owned texts with proved bounds ([Texts and files](text-and-files.md)) |
@@ -71,3 +71,14 @@ fn f(x: int) -> int {
 | `replace(a, i, v)` | Put `v` into slot `i` of an array of a linear enum and return the old element ([Arrays of linear values](arrays.md#arrays-of-linear-values)) |
 | `len(a)` | The length of an array |
 | `free(a)` | Release an array (with its elements, if they are linear) |
+
+Built-in names (these and the others on the language pages: `send`,
+`recv`, `close`, `clone`, `spawn`, ...) are reserved: a function named
+like one is an error, so call a transition `close_account`, not
+`close`.
+
+Coming from other languages: there is no `return` (a function's result
+is the last expression of its body, written without `;`), no compound
+assignment (`s = s + 1;`, not `s += 1;`), and `==` does not compare
+`str` values (compare texts with `text_eq`). Each gets a diagnostic that
+says so.

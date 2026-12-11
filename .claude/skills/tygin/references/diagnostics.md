@@ -111,7 +111,7 @@ error: array index may be out of bounds
 | `calls to 'f' are not allowed here: this expression is erased at compile time` | A runtime function in `assert`/contracts | Bind its result with `let` first; use a `spec fn` for properties |
 | `the 'spec fn' sq can only be used in erased code` / `a quantifier can only be used in erased code` | Spec-only feature in runtime code | Compute it with a runtime function |
 | `old(...) is only allowed in 'ensures', on a borrowed array parameter` | `old` on a scalar or an owned value | Name the old value differently (scalars do not change) |
-| `'==' compares ints, bools or enums, not str` | No string equality | `text_eq` on texts, or an enum |
+| `'==' compares ints, bools or enums, not str` | No string equality | `let ta = text_of(a); let tb = text_of(b);` then `text_eq(ta, tb)`, free both; or an enum |
 | `a 'var' holds an int, bool, str, enum or array, not box` | Records/channels cannot be `var`s | Rebind with `let r = f(r);` or keep it in a slot enum |
 | `arrays cannot hold records directly in this version` | `arr(box, n)` | `enum slot { Empty, Full(x: box) }`, `arr(slot, n)` |
 | `arr_new cannot fill an array with a text` | Arrays of texts | A slot enum holding the text |
@@ -119,7 +119,9 @@ error: array index may be out of bounds
 | `a channel of the record 'part' is written without its indices: part` | `sender[part(1)]` | `sender[part]` (likewise `sender[arr(int)]`) |
 | `cannot pass arr(int, _) as type parameter 'T'` | Arrays are not type arguments | Write `arr(T, n)` in the generic signature |
 | `cannot tell which 'option' this 'None' is` | No expected type | `None[T = int]` or a type annotation |
-| `expected ';' or '}' after expression, found ...` at `return` | `return` does not exist | Make the body an expression; use `var` + `break` in loops |
+| `Tygin has no 'return': ...` | `return` does not exist | Make the body an expression; use `var` + `break` in loops |
+| `Tygin has no compound assignment '+=': write 's = s + e;'` | No `+=`, `-=`, ... | `s = s + e;` |
+| `... 'f' (called on line N) has no 'ensures' about its result, so the caller knows nothing of it` (a note on a failed proof) | Callers see only contracts, not bodies | Add `ensures` to `f`, or give its result an index (`-> int(x + 1)`) |
 | `'cur.n' is an index of 'cur': it exists only in proofs` (or `list has no fields`) | An enum index used at runtime | Count at runtime with a `var`, or call `length` |
 
 ## Runtime messages

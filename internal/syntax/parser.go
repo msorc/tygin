@@ -643,6 +643,9 @@ func (p *parser) block() *BlockE {
 			p.expect(";")
 			b.Stmts = append(b.Stmts, s)
 		default:
+			if t.Kind == Ident && t.Text == "return" && p.peekN(1).Text != "=" {
+				p.fail(t, "Tygin has no 'return': a function's result is the last expression of its body, written without ';' (choose it with if/else or match, or end a loop with 'break')")
+			}
 			e := p.expr()
 			if p.is("=") {
 				eq := p.next()
@@ -717,6 +720,13 @@ func (p *parser) binary(minPrec int) Expr {
 			return left
 		}
 		p.next()
+		if strings.Contains("+-*/%", t.Text) && p.is("=") {
+			x := "x"
+			if v, ok := left.(*VarE); ok {
+				x = v.Name
+			}
+			p.fail(t, "Tygin has no compound assignment '%s=': write '%s = %s %s e;'", t.Text, x, x, t.Text)
+		}
 		next := prec + 1
 		if t.Text == "==>" {
 			next = prec // right-associative: a ==> b ==> c is a ==> (b ==> c)

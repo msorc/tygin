@@ -1,0 +1,11 @@
+// expect: Tygin has no 'return'
+fn abs(x: int) -> int {
+  if x < 0 {
+    return -x;
+  }
+  x
+}
+
+fn main() {
+  println(abs(-3));
+}

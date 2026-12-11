@@ -29,7 +29,9 @@ loaded and checked with it ([Tooling](tooling.md#files-and-imports)).
 `tygin check` on a file
 without `fn main` checks it as a library.
 
-Flags (for `check`, `emit-c`, `build` and `run`):
+Flags (for `check`, `emit-c`, `build` and `run`; they may come before or
+after the file, as in `tygin check --no-color f.tygin` or
+`tygin build f.tygin -o f`):
 
 | Flag | Meaning |
 |---|---|

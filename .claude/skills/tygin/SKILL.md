@@ -31,7 +31,7 @@ checker; the diagnostics are designed to tell you the fix.
 5. `tygin fmt prog.tygin` formats in place (`fmt -check` lists files
    that would change). Keep code fmt-clean.
 
-Flags go **after** the file: `tygin check prog.tygin --check-overflow`
+Flags go before or after the file: `tygin check prog.tygin --check-overflow`
 (also proves int64 arithmetic never overflows), `-j N`, `--no-color`.
 
 When stuck on a proof, see [references/diagnostics.md](references/diagnostics.md):
@@ -166,9 +166,10 @@ and `parse_int(t)`, or parse bytes until `read_byte()` is `-1`
 | `arrays cannot hold records directly` | Wrap them: `enum slot { Empty, Full(o: order) }`, `arr_new(n, Empty)`, `replace(a, i, Full(o))` |
 | `cannot move an element out of the array` | `a[i]` of a linear enum borrows; `match replace(a, i, Empty) { ... }` takes it out |
 | `calls to 'f' are not allowed here` | `assert`/contracts cannot call runtime functions: bind the result with `let` first, or state the property with a `spec fn` |
-| `'==' compares ints, bools or enums, not str` | Strings cannot be compared; use `text_eq(a, b)` on texts, or an enum |
+| `'==' compares ints, bools or enums, not str` | Strings cannot be compared: `let ta = text_of(a); let tb = text_of(b);`, then `text_eq(ta, tb)` and free both; or use an enum |
 | `expected index Paid, got Created` | A typed transition was skipped: call the transition function first (this is the point of state-indexed records) |
-| The `return` keyword gives a parse error | There is no `return`: make the body an `if`/`match` expression, or use a `var` and `break` |
+| `Tygin has no 'return'` / `Tygin has no compound assignment '+='` | Make the body an `if`/`match` expression, or use a `var` and `break`; write `x = x + e;` |
+| `cannot prove: r == 4` with `'f' (called on line N) has no 'ensures' about its result` | Callers see only contracts: add `ensures` to `f`, or an index on its result (`-> int(x + 1)`) |
 
 The full message table is in [references/diagnostics.md](references/diagnostics.md).
 

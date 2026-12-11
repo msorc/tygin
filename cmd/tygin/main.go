@@ -33,7 +33,7 @@ environment:
   TYGIN_SMT   SMT solver binary (default: z3)
   CC         C compiler (default: cc)
 
-flags:
+flags (before or after FILE):
   -j N              check N declarations in parallel (default: one per CPU)
   --check-overflow  prove that int arithmetic never overflows int64
   -o OUT      output binary for build
@@ -58,7 +58,7 @@ func main() {
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(2)
 	}
-	cmd, file := os.Args[1], os.Args[2]
+	cmd := os.Args[1]
 	switch cmd {
 	case "check", "emit-c", "build", "run":
 	default:
@@ -71,7 +71,23 @@ func main() {
 	cflags := fset.String("cflags", "-O2", "extra C compiler flags")
 	jobs := fset.Int("j", 0, "declarations to check in parallel (0: one per CPU)")
 	overflow := fset.Bool("check-overflow", false, "prove that int arithmetic never overflows int64")
-	_ = fset.Parse(os.Args[3:])
+	// Flags may come before or after the file: the flag package stops at
+	// the first non-flag, so parse again after each file name.
+	var files []string
+	for args := os.Args[2:]; ; {
+		_ = fset.Parse(args)
+		if fset.NArg() == 0 {
+			break
+		}
+		files = append(files, fset.Arg(0))
+		args = fset.Args()[1:]
+	}
+	if len(files) != 1 {
+		fmt.Fprintf(os.Stderr, "tygin %s: expected one FILE.tygin, got %d: %s\n\n", cmd, len(files), strings.Join(files, " "))
+		fmt.Fprint(os.Stderr, usage)
+		os.Exit(2)
+	}
+	file := files[0]
 
 	color := !*noColor && isTerminal()
 	res, lerr := load.Load(file, load.Options{})

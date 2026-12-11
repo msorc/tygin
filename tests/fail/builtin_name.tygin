@@ -1,0 +1,6 @@
+// expect: are reserved; pick another
+fn close(x: int) -> int = x
+
+fn main() {
+  println(close(1));
+}

@@ -1,0 +1,7 @@
+// expect: compare texts with text_eq
+fn main() {
+  let a = "x";
+  if a == "x" {
+    println(1);
+  }
+}

@@ -191,7 +191,12 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 				}
 			}
 			if builtins[d.Name] {
-				errf(d.Pos, "'%s' is a built-in and cannot be redefined", d.Name)
+				hint := "a name that says what it does"
+				if d.Owner != "" {
+					hint = fmt.Sprintf("'%s_%s'", d.Name, d.Owner)
+				}
+				throw(diag.Errorf(d.Pos, "'%s' is a built-in and cannot be redefined", d.Name).
+					Note("built-in names (free, len, close, send, recv, slice, replace, print, ...) are reserved; pick another, such as %s", hint))
 			}
 			if v := c.variants[d.Name]; v != nil {
 				errf(d.Pos, "'%s' is already a variant of enum '%s'", d.Name, v.Enum.Name)

@@ -723,7 +723,13 @@ func (fs *fstate) binary(e *syntax.BinE) Ty {
 			}
 			l, r = a.Idx[0], b.Idx[0]
 		default:
-			errf(e.Pos, "'%s' compares ints, bools or enums, not %s", e.Op, shape(lt))
+			err := diag.Errorf(e.Pos, "'%s' compares ints, bools or enums, not %s", e.Op, shape(lt))
+			if _, ok := lt.(TyStr); ok {
+				err = err.Note("str values cannot be compared; compare texts with text_eq: 'let ta = text_of(a); let tb = text_of(b);', then 'text_eq(ta, tb)', then free(ta) and free(tb)")
+			} else if isText(lt) {
+				err = err.Note("compare texts with text_eq(a, b) (same bytes) or text_cmp(a, b) (order); both borrow their arguments")
+			}
+			throw(err)
 		}
 		if e.Op == "==" {
 			return TyBool{static.Eq(l, r)}
