@@ -273,7 +273,7 @@ type WhileS struct {
 	Pos       diag.Pos
 	Cond      Expr
 	Invs      []Expr
-	Decreases Expr // nil: the loop may run forever
+	Decreases []Expr // empty: the loop may run forever; several: a lexicographic tuple
 	Body      *BlockE
 }
 
@@ -404,8 +404,8 @@ type FnDecl struct {
 	Ret          *Ret // nil: unit
 	Requires     []Expr
 	Ensures      []Expr
-	Decreases    Expr
-	Body         Expr // nil for axioms and extern fns
+	Decreases    []Expr // a tuple of measures, compared lexicographically
+	Body         Expr   // nil for axioms and extern fns
 	// Extern marks 'extern fn': a C function with no body, called as
 	// CSym (the name as written when no '= "symbol"' is given; it is
 	// not renamed by qualified imports).

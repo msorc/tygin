@@ -363,7 +363,9 @@ fn main() {
   prove a lemma (`lemma mul_mono(a: nat, b: nat, c: nat) requires a <= b
   ensures a * c <= b * c decreases c { if c > 0 { mul_mono(a, b, c - 1) } }`).
 - Mutual recursion: either every function in the cycle has `decreases`
-  or none; offset measures (`2 * s`, `2 * s + 1`) to order calls.
+  or none, all with tuples of the same length; offset measures
+  (`2 * s`, `2 * s + 1`) or use a tuple (`decreases m, n`, compared
+  lexicographically) to order calls.
 
 ## Tasks and channels
 

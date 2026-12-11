@@ -142,6 +142,9 @@ and `parse_int(t)`, or parse bytes until `read_byte()` is `-1`
   `>= 0` and shrink on **every** path that goes on to the next
   iteration: an early exit uses `break`, never a path that leaves the
   counter unchanged. Count up with `decreases n - i`, not `decreases i`.
+  `decreases a, b` is a lexicographic tuple (Ackermann: `decreases m, n`):
+  the first component that changes must shrink and be `>= 0`; members of
+  a mutually recursive group need tuples of equal length.
   A `while` without `decreases` is allowed but unproved to terminate
   (fine for input loops like `while b >= 0`).
 - State bounds in the invariant (`0 <= i && i <= n`) and every fact about

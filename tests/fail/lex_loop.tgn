@@ -1,0 +1,10 @@
+// expect: cannot show this loop terminates
+fn f(n: nat) {
+  var i = n;
+  var j = 0;
+  while i > 0 invariant i >= 0 && j >= 0 decreases i, j {
+    j = j + 1;
+  }
+}
+
+fn main() { f(1); }

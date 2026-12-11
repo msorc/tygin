@@ -60,8 +60,8 @@ func (c *checker) checkExtern(d *syntax.FnDecl) {
 	if len(d.TypeParams) > 0 {
 		errf(d.Pos, "an extern fn cannot be generic: C has one function per symbol")
 	}
-	if d.Decreases != nil {
-		throw(diag.Errorf(d.Decreases.Info().Pos, "an extern fn has no 'decreases': it is trusted to terminate").
+	if len(d.Decreases) > 0 {
+		throw(diag.Errorf(d.Decreases[0].Info().Pos, "an extern fn has no 'decreases': it is trusted to terminate").
 			Note("remove the clause; C code is not checked"))
 	}
 	if d.Name == "main" {

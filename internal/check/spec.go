@@ -69,7 +69,7 @@ func (c *checker) elabSpec(d *syntax.FnDecl) *SpecDef {
 	if len(d.TypeParams) > 0 || len(d.StaticParams) > 0 {
 		errf(d.Pos, "a 'spec fn' cannot have type or index parameters")
 	}
-	if len(d.Requires) > 0 || len(d.Ensures) > 0 || d.Decreases != nil {
+	if len(d.Requires) > 0 || len(d.Ensures) > 0 || len(d.Decreases) > 0 {
 		errf(d.Pos, "a 'spec fn' has no requires/ensures/decreases; state facts about it with an axiom or lemma")
 	}
 	if d.Ret == nil || len(d.Ret.Tys) != 1 {
