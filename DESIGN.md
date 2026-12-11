@@ -93,7 +93,10 @@ syntactic call graph, computed before bodies are checked (a generic
 function and its instances are one node; `spawn` is not an edge). At
 each call inside a group the checker proves `measure_caller >= 0 &&
 measure_callee(args) < measure_caller`, so an endless call chain is
-impossible. Either all members of a group have `decreases` or none do; a
+impossible. A measure is a tuple (`decreases a, b`), compared
+lexicographically: some component i must shrink and be `>= 0` with all
+earlier components equal (`lexDecreases`); one int is a tuple of length
+one, and a group's tuples must have equal length. Either all members of a group have `decreases` or none do; a
 group without measures is allowed but partial, and its `ensures` are
 then partial-correctness facts. Lemmas must terminate, and may call only
 earlier lemmas or lemmas of their own group, which rules out circular

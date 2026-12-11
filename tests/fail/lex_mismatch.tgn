@@ -1,0 +1,10 @@
+// expect: has a 'decreases' tuple of
+fn a(m: nat, n: nat) -> int decreases m, n {
+  if m == 0 { 0 } else { b(m - 1) }
+}
+
+fn b(m: nat) -> int decreases m {
+  if m == 0 { 0 } else { a(m - 1, 0) }
+}
+
+fn main() { println(a(1, 1)); }

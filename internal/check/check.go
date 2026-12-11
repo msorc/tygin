@@ -635,7 +635,7 @@ func (c *checker) checkDecl(sig *Sig) (errs []*diag.Error) {
 		params[len(params)-1].lent = p.Borrow
 		fs.recordParam(params[i])
 	}
-	if d.Kind == syntax.KLemma && sig.Dec == nil && callsSelf(d.Body, d.Name) {
+	if d.Kind == syntax.KLemma && len(sig.Dec) == 0 && callsSelf(d.Body, d.Name) {
 		fs.report(diag.Errorf(d.Pos, "recursive lemma '%s' needs a 'decreases' clause to show it terminates", d.Name))
 	}
 	checkJumps(d.Body, false, false)
@@ -753,7 +753,9 @@ func walkExpr(e syntax.Expr, f func(syntax.Expr)) {
 				for _, inv := range s.Invs {
 					walkExpr(inv, f)
 				}
-				walkExpr(s.Decreases, f)
+				for _, m := range s.Decreases {
+					walkExpr(m, f)
+				}
 				walkExpr(s.Body, f)
 			case *syntax.ForS:
 				walkExpr(s.Lo, f)

@@ -56,7 +56,7 @@ verifies.
    channels in `var`s; tuples as parameters and nested tuples; records
    and arrays as type arguments.
 7. **Language polish.** `for x in a` over arrays and lists, reverse and
-   stepped ranges; lexicographic `decreases`; method-call syntax;
+   stepped ranges; method-call syntax;
    `==`/`print` on records and enums with payloads; fixed-width integers
    (`u8`, `i32`) and overflow checking on by default.
 8. **Specifications.** Ghost lets to name contents mid-body, multisets

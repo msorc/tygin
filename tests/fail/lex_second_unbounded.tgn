@@ -1,0 +1,6 @@
+// expect: the component that shrinks is negative on entry
+fn bad(m: nat, n: int) -> int decreases m, n {
+  if m == 0 { 0 } else { bad(m, n - 1) }
+}
+
+fn main() { println(bad(1, 1)); }

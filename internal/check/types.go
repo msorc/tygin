@@ -463,7 +463,7 @@ type Sig struct {
 	RetTy   Ty
 	RetVars []*static.Var
 	Ens     []static.Term
-	Dec     static.Term
+	Dec     []static.Term // lexicographic measure tuple; empty: none
 	// Inferred counts the clauses of Ens, just before the user's
 	// 'ensures', that an instance of a generic gets from passThrough.
 	Inferred int

@@ -96,6 +96,10 @@ Rules:
   may use up a `var` array or list that it refills in the same
   iteration.
 - The condition may not consume linear values or assign vars.
+- `decreases a, b` is a tuple compared lexicographically (see
+  [Proofs](proofs.md#lexicographic-measures)): on each path to the next
+  iteration the first component that changes must shrink and be `>= 0`.
+  The counted `for` needs none.
 - A loop without `decreases` may run forever, like a recursive function
   without one. Loops in lemmas must have `decreases`.
 

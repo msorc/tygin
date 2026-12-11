@@ -46,7 +46,9 @@ func checkJumps(e syntax.Expr, inLoop, stmt bool) {
 				for _, inv := range s.Invs {
 					sub(inv)
 				}
-				sub(s.Decreases)
+				for _, m := range s.Decreases {
+					sub(m)
+				}
 				checkJumps(s.Body, true, true)
 			case *syntax.ForS:
 				sub(s.Lo)

@@ -538,10 +538,12 @@ func (c *checker) elabSig(d *syntax.FnDecl, index int) *Sig {
 		wantSort(r, t, static.SBool)
 		s.Hyps = append(s.Hyps, t)
 	}
-	if d.Decreases != nil {
-		t := conv(d.Decreases, look, nil)
-		wantSort(d.Decreases, t, static.SInt)
-		s.Dec = t
+	if len(d.Decreases) > 0 {
+		for _, m := range d.Decreases {
+			t := conv(m, look, nil)
+			wantSort(m, t, static.SInt)
+			s.Dec = append(s.Dec, t)
+		}
 	}
 
 	// Results: unknown names become existentials.

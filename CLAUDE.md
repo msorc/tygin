@@ -109,7 +109,12 @@ whole programs.
   members have `decreases` and some don't is an error naming the
   missing one; a group with none is partial. Lemmas must have
   `decreases` if recursive (also mutually), and may call only earlier
-  lemmas or lemmas of their own group.
+  lemmas or lemmas of their own group. A measure is a tuple
+  (`Decreases []Expr`, `Sig.Dec []static.Term`): `lexDecreases` proves
+  `OR_i (a'_i < a_i && a_i >= 0 && a'_j == a_j for j < i)`; loops use
+  the same (`loopStmt`). Members of a mutually recursive group must
+  have tuples of equal length (`mismatchedMeasures`; no padding).
+  Explanations (`whyNoDescent`, `whyNoProgress`) print tuples of values.
 - Linearity: `fstate.consumed` maps binding to the position where it was
   consumed. Using a variable by value moves it. `&T` params borrow. Both `if`
   branches must consume the same pre-existing bindings. A value can't be both
@@ -604,6 +609,7 @@ import "lib/ints"   // file start only: all declarations of lib/ints.tgn (relati
 import "lib/stock" as stock   // qualified: stock.item, stock.take(it, 3), stock.Low
 fn get(a: &arr(int, n), i: int) -> int requires 0 <= i && i < n { a[i] }
 fn fact(n: nat) -> (r: int) ensures r >= 1 decreases n { if n == 0 { 1 } else { n * fact(n - 1) } }
+fn ack(m: nat, n: nat) -> int decreases m, n { if m == 0 { n + 1 } else if n == 0 { ack(m - 1, 1) } else { ack(m - 1, ack(m, n - 1)) } }   // lexicographic tuple
 fn is_even(n: nat) -> bool decreases n { if n == 0 { true } else { is_odd(n - 1) } }   // is_odd likewise: mutual, each call shrinks
 lemma l(a: nat, b: nat, c: nat) requires a <= b ensures a * c <= b * c decreases c { if c > 0 { l(a, b, c - 1) } }
 axiom ax(a: int, b: int) requires a >= 0 && b >= 0 ensures a * b >= 0
@@ -761,8 +767,8 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`. Comments:
   being written by a flusher when the program stops on an error may be
   cut. kqueue is not used, macOS gets poll(2). Tasks are not preempted:
   a loop that never waits keeps its worker.
-- Termination measures are single ints (no lexicographic `decreases a,
-  b`; offset them instead, e.g. `2 * s` and `2 * s + 1`). The call graph
+- Measures in one group must be tuples of the same length (no
+  padding). The call graph
   is syntactic, so a call in a branch that never runs still joins a
   group. Calls out of a group are not compared: a terminating group may
   still call a partial function or run a loop without `decreases`.

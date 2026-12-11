@@ -1,0 +1,6 @@
+// expect: cannot show this recursive call terminates
+fn bad(m: nat, n: nat) -> int decreases m, n {
+  if m == 0 { 0 } else { bad(m, n) }
+}
+
+fn main() { println(bad(1, 1)); }

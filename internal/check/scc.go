@@ -78,6 +78,7 @@ func (c *checker) buildGroups(prog *syntax.Program) []*diag.Error {
 		}
 		if len(comp) > 1 {
 			errs = append(errs, g.missingDecreases()...)
+			errs = append(errs, g.mismatchedMeasures()...)
 		}
 	}
 	return errs
@@ -90,7 +91,7 @@ func (c *checker) buildGroups(prog *syntax.Program) []*diag.Error {
 func (g *recGroup) missingDecreases() []*diag.Error {
 	var with, without []*syntax.FnDecl
 	for _, d := range g.members {
-		if d.Decreases != nil {
+		if len(d.Decreases) > 0 {
 			with = append(with, d)
 		} else {
 			without = append(without, d)
@@ -107,6 +108,26 @@ func (g *recGroup) missingDecreases() []*diag.Error {
 			errs = append(errs, diag.Errorf(d.Pos, "mutually recursive lemma '%s' needs a 'decreases' clause to show it terminates", d.Name).
 				Note("it calls itself through %s; a circular proof proves nothing", others).
 				Note("give every lemma in the cycle a measure that shrinks at each call between them"))
+		}
+	}
+	return errs
+}
+
+// mismatchedMeasures reports members of a mutually recursive group whose
+// 'decreases' tuple has a different length from the first member's that
+// has one: tuples of different lengths cannot be compared at a call.
+func (g *recGroup) mismatchedMeasures() []*diag.Error {
+	var first *syntax.FnDecl
+	var errs []*diag.Error
+	for _, d := range g.members {
+		if len(d.Decreases) == 0 {
+			continue
+		}
+		if first == nil {
+			first = d
+		} else if len(d.Decreases) != len(first.Decreases) {
+			errs = append(errs, diag.Errorf(d.Pos, "'%s' has a 'decreases' tuple of %d, but '%s', mutually recursive with it, has %d", d.Name, len(d.Decreases), first.Name, len(first.Decreases)).
+				Note("the measures are compared at every call between them, so every function in the cycle needs the same number of components (pad with 0 if one needs fewer)"))
 		}
 	}
 	return errs
@@ -130,27 +151,90 @@ func (c *checker) sameGroup(caller, callee *Sig) bool {
 	return g != nil && g.recursive && g == c.groups[callee.Index]
 }
 
+// lexDecreases is the lexicographic descent from cur to next: some
+// component i is smaller (and, when nonneg, >= 0 before) while the
+// components before it are equal. For one component it is
+// 'cur >= 0 && next < cur'.
+func lexDecreases(cur, next []static.Term, nonneg bool) static.Term {
+	var alts []static.Term
+	for i := range cur {
+		conj := []static.Term{static.Bin("<", next[i], cur[i])}
+		if nonneg {
+			conj = append(conj, static.Bin(">=", cur[i], static.Int(0)))
+		}
+		for j := 0; j < i; j++ {
+			conj = append(conj, static.Eq(next[j], cur[j]))
+		}
+		alts = append(alts, static.And(conj...))
+	}
+	return static.Or(alts...)
+}
+
+// tupleText prints a measure: one component as is, several as a tuple.
+func tupleText(parts []string) string {
+	if len(parts) == 1 {
+		return parts[0]
+	}
+	return "(" + strings.Join(parts, ", ") + ")"
+}
+
+func termsText(ts []static.Term) string {
+	parts := make([]string, len(ts))
+	for i, t := range ts {
+		parts[i] = t.String()
+	}
+	return tupleText(parts)
+}
+
+func measureShown(src string, tuple bool) string {
+	if tuple {
+		return fmt.Sprintf("the measure %s is lexicographically smaller at its end than at its start (the first component that changes must shrink and be >= 0)", src)
+	}
+	return fmt.Sprintf("%s >= 0 at the start of the iteration, and %s smaller at its end than at its start", src, src)
+}
+
+func lexHint(tuple bool) string {
+	if tuple {
+		return " (compared lexicographically: the first component that changes must shrink and be >= 0 before)"
+	}
+	return ""
+}
+
 // terminates proves, at a call that stays inside a recursive group, that
 // the callee's measure (with the call's static arguments m) is smaller
-// than the caller's, and that the caller's is >= 0. Groups without
-// measures may not terminate; a group where only some members have
-// one was reported by buildGroups.
+// than the caller's, and that the caller's is >= 0. Measures are tuples
+// compared lexicographically. Groups without measures may not terminate;
+// a group where only some members have one, or where lengths differ, was
+// reported by buildGroups.
 func (fs *fstate) terminates(e *syntax.CallE, callee *Sig, m map[string]static.Term) {
-	if fs.sig.Dec == nil || callee.Dec == nil || !fs.c.sameGroup(fs.sig, callee) {
+	if len(fs.sig.Dec) == 0 || len(callee.Dec) == 0 || !fs.c.sameGroup(fs.sig, callee) || len(fs.sig.Dec) != len(callee.Dec) {
 		return
 	}
-	next := static.Subst(callee.Dec, m)
+	next := make([]static.Term, len(callee.Dec))
+	for i, t := range callee.Dec {
+		next[i] = static.Subst(t, m)
+	}
 	cur := fs.sig.Dec
+	curS, nextS := termsText(cur), termsText(next)
+	tuple := len(cur) > 1
 	// The measure appears twice, on entry and for the call, often with
 	// the same text ('n' and 'n'), so the two are named apart.
-	note := fmt.Sprintf("at each recursive call the 'decreases' measure must be >= 0 and shrink: its value for the call, %s, must be less than its value on entry, %s", next, cur)
-	if callee.Decl.Name != fs.sig.Decl.Name {
-		note = fmt.Sprintf("'%s' and '%s' are mutually recursive: at each call between them the caller's 'decreases' measure must be >= 0 and the callee's smaller: '%s' measures %s for this call, which must be less than '%s''s %s on entry",
-			fs.sig.Decl.Name, callee.Decl.Name, callee.Decl.Name, next, fs.sig.Decl.Name, cur)
+	what := ">= 0 and shrink"
+	if tuple {
+		what = "shrink lexicographically (the first component that changes must shrink and be >= 0)"
 	}
-	fs.proveWhy(static.And(static.Bin(">=", cur, static.Int(0)), static.Bin("<", next, cur)), e.Pos,
+	note := fmt.Sprintf("at each recursive call the 'decreases' measure must %s: its value for the call, %s, must be less than its value on entry, %s", what, nextS, curS)
+	if callee.Decl.Name != fs.sig.Decl.Name {
+		note = fmt.Sprintf("'%s' and '%s' are mutually recursive: at each call between them the caller's 'decreases' measure must be %s and the callee's smaller: '%s' measures %s for this call, which must be less than '%s''s %s on entry",
+			fs.sig.Decl.Name, callee.Decl.Name, what, callee.Decl.Name, nextS, fs.sig.Decl.Name, curS)
+	}
+	shown := fmt.Sprintf("%s >= 0 on entry, and %s for this call < %s on entry", curS, nextS, curS)
+	if tuple {
+		shown = fmt.Sprintf("the measure %s for this call is lexicographically less than %s on entry", nextS, curS)
+	}
+	fs.proveWhy(lexDecreases(cur, next, true), e.Pos,
 		"cannot show this recursive call terminates",
-		&failure{shown: fmt.Sprintf("%s >= 0 on entry, and %s for this call < %s on entry", cur, next, cur), explain: func(model map[string]string) []string {
-			return whyNoDescent(cur, next, cur.String(), next.String(), model)
+		&failure{shown: shown, explain: func(model map[string]string) []string {
+			return whyNoDescent(cur, next, curS, nextS, model)
 		}}, note)
 }

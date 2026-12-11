@@ -443,7 +443,7 @@ func (p *parser) decl1() *FnDecl {
 			if d.Decreases != nil {
 				p.fail(kt, "only one 'decreases' clause is allowed")
 			}
-			d.Decreases = p.clause()
+			d.Decreases = p.measures()
 		default:
 			goto body
 		}
@@ -499,6 +499,16 @@ func (p *parser) clause() Expr {
 	p.noStruct = true
 	defer func() { p.noStruct = saved }()
 	return p.expr()
+}
+
+// measures parses the expressions of a 'decreases' clause: one measure,
+// or several separated by commas (compared lexicographically).
+func (p *parser) measures() []Expr {
+	es := []Expr{p.clause()}
+	for p.accept(",") {
+		es = append(es, p.clause())
+	}
+	return es
 }
 
 func (p *parser) typ() TypeExpr {
@@ -678,7 +688,7 @@ func (p *parser) block() *BlockE {
 					if s.Decreases != nil {
 						p.fail(kt, "only one 'decreases' clause is allowed")
 					}
-					s.Decreases = p.clause()
+					s.Decreases = p.measures()
 				} else {
 					break
 				}
