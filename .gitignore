@@ -12,3 +12,4 @@ coverage.out
 !tests/stress/*.out
 .claude/worktrees/
 .claude/scheduled_tasks.lock
+/site/dist/

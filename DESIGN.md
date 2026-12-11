@@ -341,8 +341,9 @@ error rather than an implicit drop: every use stays written.
 A function value owns nothing, so it is copied freely and needs no
 linearity rules: a top-level function, or a closure that captured small
 copyable values (see below). Its
-type is a signature without a name, `fn(x: int) -> (r: int) requires x
-> 0 ensures r > x`, elaborated exactly like a declaration's signature,
+type is a signature without a name,
+`fn(x: int) -> (r: int) requires x > 0 ensures r > x`, elaborated exactly
+like a declaration's signature,
 so a call through a value is checked by the same code as a direct call:
 the type's `requires` is proved, its `ensures` assumed. The soundness
 burden moves to the place where a named function becomes a value: there

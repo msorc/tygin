@@ -1,7 +1,7 @@
 .DEFAULT_GOAL := help
 BIN := tygin
 
-.PHONY: help build test test-go vet fmt fmt-check lint check run install clean
+.PHONY: help build test test-go vet fmt fmt-check lint check run install site site-serve clean
 
 help: ## Show this help
 	@awk 'BEGIN{FS=":.*## "} /^[a-zA-Z_-]+:.*## /{printf "  \033[36m%-10s\033[0m %s\n",$$1,$$2}' $(MAKEFILE_LIST)
@@ -34,5 +34,11 @@ run: build ## Run a program: make run FILE=examples/hello.tgn
 install: ## Install tygin into GOBIN
 	go install ./cmd/tygin
 
-clean: ## Remove the built binary
-	rm -f ./$(BIN)
+site: ## Generate the web site from docs/ into site/dist
+	go run ./site -out site/dist
+
+site-serve: ## Generate the site and serve it: make site-serve ADDR=:8080
+	go run ./site -out site/dist -serve $(or $(ADDR),:8080)
+
+clean: ## Remove the built binary and the generated site
+	rm -rf ./$(BIN) site/dist

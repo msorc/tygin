@@ -1,0 +1,79 @@
+{{define "head"}}<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{if .Page.Title}}{{.Page.Title}} · {{end}}Tygin</title>
+<meta name="description" content="Tygin: a small systems language with dependent types over integers, linear arrays and proofs checked by Z3 and erased.">
+<script>try{var t=localStorage.getItem("tygin-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="{{.Root}}style.css">
+<script src="{{.Root}}search-index.js" defer></script>
+<script src="{{.Root}}site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="titlebar">
+  <a class="logo" href="{{.Root}}index.html"><span class="logo-mark">$&nbsp;</span>tygin<span class="logo-sub"> &mdash; verified systems language</span></a>
+  <form class="search" role="search" onsubmit="return false">
+    <input id="q" type="search" placeholder="Search the docs ( / )" autocomplete="off" aria-label="Search the documentation">
+    <ol id="results" hidden></ol>
+  </form>
+  <button id="theme" class="btn" type="button" title="Switch colour scheme">theme</button>
+</header>
+<nav class="topnav" aria-label="Main">
+  <a href="{{.Root}}index.html">Home</a>
+  <a href="{{.Root}}docs/getting-started.html">Getting started</a>
+  <a href="{{.Root}}docs/tutorial/index.html">Tutorial</a>
+  <a href="{{.Root}}docs/index.html">Docs</a>
+  <a href="{{.Root}}docs/reference.html">Reference</a>
+  <a href="{{.Root}}docs/design.html">Design</a>
+</nav>
+{{end}}
+
+{{define "foot"}}
+<footer class="foot">
+  <hr>
+  <p>Tygin is MIT-licensed, clean-room software. This site is generated from the Markdown in <code>docs/</code> by <code>make site</code> on {{.Built}}.</p>
+  <p class="best">Plain HTML, one stylesheet, one small script. No cookies, no trackers, no counters.</p>
+</footer>
+</body>
+</html>
+{{end}}
+
+{{define "page.html"}}{{template "head" .}}
+<div class="layout">
+  <aside class="side window">
+    <div class="wtitle">Contents</div>
+    <details class="sidebody" open>
+      <summary>Menu</summary>
+      {{$cur := .Page}}{{$root := .Root}}
+      {{range .Nav}}
+      <h2>{{.Title}}</h2>
+      <ul>
+        {{range .Items}}<li><a href="{{$root}}{{.Out}}"{{if eq .Out $cur.Out}} class="cur" aria-current="page"{{end}}>{{.NavTitle}}</a></li>
+        {{end}}
+      </ul>
+      {{end}}
+    </details>
+  </aside>
+  <main id="main" class="window doc">
+    <div class="wtitle">{{.Page.Title}}</div>
+    <article class="prose">
+{{.Page.Body}}
+    </article>
+    <nav class="pager" aria-label="Previous and next page">
+      {{if .Prev}}<a class="prev" href="{{.Root}}{{.Prev.Out}}" rel="prev">&laquo; {{.Prev.NavTitle}}</a>{{else}}<span></span>{{end}}
+      {{if .Next}}<a class="next" href="{{.Root}}{{.Next.Out}}" rel="next">{{.Next.NavTitle}} &raquo;</a>{{end}}
+    </nav>
+  </main>
+  {{if .Page.TOC}}
+  <aside class="toc window">
+    <div class="wtitle">On this page</div>
+    <ul>
+      {{range .Page.TOC}}<li class="l{{.Level}}"><a href="#{{.ID}}">{{.Text}}</a></li>
+      {{end}}
+    </ul>
+  </aside>
+  {{end}}
+</div>
+{{template "foot" .}}{{end}}

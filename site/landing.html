@@ -1,0 +1,51 @@
+{{define "landing.html"}}{{template "head" .}}
+<div class="landing">
+  <section class="window hero">
+    <div class="wtitle">tygin(1)</div>
+    <div class="herobody">
+      <pre class="banner" aria-hidden="true">
+ _____ __   __ ____ ___ _   _
+|_   _|\ \ / // ___|_ _| \ | |
+  | |   \ V /| |  _ | ||  \| |
+  | |    | | | |_| || || |\  |
+  |_|    |_|  \____|___|_| \_|</pre>
+      <h1>Prove it, then ship plain C.</h1>
+      <div class="intro">{{.Intro}}</div>
+      <p class="cta">
+        <a class="bigbtn" href="docs/getting-started.html">Get started</a>
+        <a class="bigbtn" href="docs/tutorial/index.html">Read the tutorial</a>
+        <a class="bigbtn" href="docs/reference.html">Language reference</a>
+      </p>
+    </div>
+  </section>
+
+  <section class="cols">
+    <div class="window">
+      <div class="wtitle">Features</div>
+      <ul class="feat">
+        <li><b>Dependent types over integers.</b> <code>arr(int, n)</code>, <code>int(n + 1)</code>: lengths and values live in the types.</li>
+        <li><b>Z3 does the arithmetic.</b> Bounds, loop invariants and termination are checked at compile time, with counterexamples when they fail.</li>
+        <li><b>Linear resources.</b> Arrays, records and lists are used exactly once; forgetting to <code>free</code> is a compile error.</li>
+        <li><b>Proofs are erased.</b> The output is plain GNU C with no runtime checks, unless you ask for them.</li>
+        <li><b>Real programs.</b> Tasks and channels, TCP, files, JSON, traits, closures, a C FFI, a formatter and a language server.</li>
+      </ul>
+    </div>
+    <div class="window">
+      <div class="wtitle">Synopsis</div>
+      <div class="code" data-lang="sh"><pre><code>go build -o tygin ./cmd/tygin
+pip install z3-solver
+./tygin run examples/arrays.tgn
+./tygin check examples/bsearch.tgn</code></pre></div>
+      <p>You need Go, a C compiler and <code>z3</code> on your <code>PATH</code>. See <a href="docs/getting-started.html">Getting started</a>.</p>
+    </div>
+  </section>
+
+  <section class="window">
+    <div class="wtitle">Example</div>
+    <div class="tastebody">
+    {{.Taste}}
+    <p>The array read <code>a[i]</code> is proved in bounds, the recursion is proved to end, and <code>match</code> needs no <code>Shipped</code> arm because the signature rules it out. Leave out <code>free(a)</code> and the program does not compile.</p>
+    </div>
+  </section>
+</div>
+{{template "foot" .}}{{end}}

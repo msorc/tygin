@@ -17,6 +17,7 @@ go build -o tygin ./cmd/tygin
 ./tygin test FILE.tgn [-run RE] [-v]  # run the file's `test fn`s, one process each; exit 1 if any fails
 ./tygin lsp                   # language server on stdio (docs/tooling.md)
 tests/run.sh                 # examples/ and apps/ must run (a header line `// args: a b c` gives the program its arguments); tests/fail/ must fail with the expected text; tests/test/X.tgn run with `tygin test` must print X.out and exit with X.code (default 0), and a file in examples/ or apps/ with `test fn`s must also pass `tygin test`; tests/stdin/X.tgn must print X.out given X.in (and exit with X.code, default 0; stderr must contain the line in X.err if present)
+make site                    # generate the web site from docs/, DESIGN.md and ROADMAP.md into site/dist (make site-serve ADDR=:8080 serves it)
 tests/stress/run.sh [RUNS]   # runtime stress under TSan, ASan+UBSan and the poll fallback (slow; run after runtime.go changes)
 go test ./...                # same checks from Go (skips if z3 is missing)
 ```
@@ -65,6 +66,7 @@ whole programs.
 | `std/` | the standard library, Tygin code: `time` (`date(y, mo, d, h, mi, s)` record whose invariant `valid_date` is a real UTC moment; `date_from_unix`/`date_unix` proved inverse through the closed form `dty`, lemmas `dty_step`/`before_step`, `date_format`/`date_parse`; docs/language/time.md; `examples/time.tgn`), collections `vec`, `map`, `set`, `deque`, `hashmap` (with the trait `Hash` in `hash`), whose lookups give the built-in `option` (docs/language/collections.md; `examples/collections.tgn`), `order` (generic `max`/`min`/`sort`), `mset` and `json` (a linear `json(s)` enum with `jlist`/`jfields`, `json_parse` returning `result[json, json_error]`, printers, accessors; docs/language/json.md; `examples/json.tgn`). `std/std.go` embeds `*.tgn` (`std.FS`); `import "std/vec"` anywhere reads the embedded copy, or `$TYGIN_STD/vec.tgn` when set (`internal/load`: `readStd`, `File.Std`/`File.Disk`; diagnostics name `std/vec.tgn`; the LSP gives no definition link into an embedded file). Inside std, files import each other by plain names. New std files are picked up by `go build` (the embed pattern) and must be listed nowhere else |
 | `tests/fail/` | programs that must be rejected (`tests/fail/lib/` holds files they import) |
 | `DESIGN.md`, `ROADMAP.md` | the design and its reasons (by area); the agreed order of what is next (open work only) |
+| `site/` | the web site generator (`go run ./site`, stdlib only): `markdown.go` (renders the docs' Markdown subset), `highlight.go` (Tygin and diagnostic highlighting), `main.go` (pages, nav taken from the groups of `docs/README.md`, links to `.tgn`/`.c` files become source pages, search index), `page.html`/`landing.html`, `static/` (CSS, JS). Output `site/dist` is git-ignored |
 | `docs/` | user documentation: `README.md` (index), `getting-started.md`, `reference.md` (one-page cheat sheet of every keyword, built-in, std module, command and env var), `language/*.md` (one page per feature area), `tooling.md` (imports, fmt, lsp), `diagnostics.md`, `internals.md` |
 
 ## How the checker works (key invariants)
