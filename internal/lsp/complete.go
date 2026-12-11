@@ -82,7 +82,7 @@ const (
 var completionKeywords = []string{
 	"fn", "lemma", "axiom", "spec", "let", "var", "if", "else", "match", "while", "for", "in",
 	"invariant", "decreases", "requires", "ensures", "assert", "forall", "exists",
-	"type", "enum", "impl", "where", "import", "spawn", "true", "false",
+	"type", "enum", "impl", "where", "import", "spawn", "true", "false", "extern", "link", "drop",
 	"int", "bool", "nat", "str", "unit", "arr", "text", "file",
 }
 
@@ -213,6 +213,8 @@ func declItems(f *load.File, add func(string, int, string)) {
 			}
 		case it.Type != nil:
 			add(short(it.Type.Name), kindStruct, "type "+it.Type.Name)
+		case it.Extern != nil:
+			add(short(it.Extern.Name), kindStruct, format.ExternType(it.Extern))
 		case it.Enum != nil:
 			add(short(it.Enum.Name), kindEnum, "enum "+it.Enum.Name)
 			for _, v := range it.Enum.Variants {

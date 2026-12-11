@@ -243,6 +243,26 @@ Operations that can fail return enums declared in Tygin source (`opened`,
 failure is handled where it happens, with no runtime checks beyond the OS
 calls.
 
+## Foreign functions
+
+An `extern fn` is a C function with a Tygin signature and no body. What
+is checked and what is trusted is the same split as for lemmas and
+axioms: its `requires` is an obligation at every call, its `ensures` is
+assumed afterwards without proof, it is trusted to terminate (it calls
+no Tygin code, so it never joins a recursive group), and it is trusted
+not to write what it borrows (it has no body, so the write analysis
+finds no writes). Erased code cannot call it. Only types with one fixed
+C form cross the boundary (int64_t, bool, const char *, pointer plus
+length for arrays and texts, void * for handles), and cgen declares the
+C function itself under a private name bound to the symbol with an asm
+label, so no header is needed and none can conflict. An `extern type` is
+an opaque `void *` that is linear like a file; its declared drop
+function is what `free` and the drops of records and enums holding it
+call, so ownership rules are unchanged at the boundary: a handle passed
+by value belongs to C from then on. `link` lines name C libraries and
+glue files for the build; the loader resolves files relative to their
+`.tgn` file.
+
 ## Code generation
 
 The C output uses GNU statement expressions (gcc or clang). Lemmas,

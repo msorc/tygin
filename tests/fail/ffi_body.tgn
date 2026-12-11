@@ -1,0 +1,3 @@
+// expect: an extern fn has no body
+extern fn f(x: int) -> int { x }
+fn main() {}

@@ -95,6 +95,7 @@ error: array index may be out of bounds
 | `a '_' arm would drop this list without freeing it` / `'_' would drop the field 'tail'` | `_` on an owned linear enum | Name every variant and field; `free` the parts |
 | `this temporary text would be leaked; bind it with 'let' first` | A temporary passed where the callee only borrows | `let s = text_of("x");` then pass `s`, then `free(s)` |
 | `'sum' borrows 'a', so it cannot be spawned` | Spawned function has a `&` parameter | Take it by value and use it up in the task |
+| `conn 'c' is never released` | An `extern type` handle reaches the end of its scope | `free(c)` (calls its drop function), or pass it by value to an extern fn that takes it over |
 
 ## Structure and types
 
@@ -109,6 +110,10 @@ error: array index may be out of bounds
 | `a 'for' loop needs no 'decreases'` | `for` always terminates | Remove the `decreases` |
 | `'break' cannot be used inside an expression` / `this code never runs: it comes after 'break'` | `break` placement | `break;` as the last statement of its block |
 | `calls to 'f' are not allowed here: this expression is erased at compile time` | A runtime function in `assert`/contracts | Bind its result with `let` first; use a `spec fn` for properties |
+| `the extern fn 'f' cannot be called in erased code` / `... in a static expression` | A C function in an `assert`, lemma, contract or `spec fn` | Call it with `let` first; to name what C computes, declare an uninterpreted `spec fn g` and write `ensures r == g(x)` on the extern fn |
+| `extern fn 'f' cannot take a parameter of type T` / `cannot return T` | Only int, nat, bool, str, texts, int/bool arrays and extern types cross to C (results: int, nat, bool, str, unit, extern type) | Pass the parts as ints, or wrap the C function in glue C code |
+| `an extern fn has no body` | `extern fn f(..) { ... }` | End the declaration after its clauses, optionally `= "c_symbol"`; write a normal `fn` around it for Tygin code |
+| `cannot find the C file "x.c" to link` | `link "x.c"` is relative to the `.tgn` file | Fix the path; libraries are `link "m"` (no extension) |
 | `the 'spec fn' sq can only be used in erased code` / `a quantifier can only be used in erased code` | Spec-only feature in runtime code | Compute it with a runtime function |
 | `old(...) is only allowed in 'ensures', on a borrowed array parameter` | `old` on a scalar or an owned value | Name the old value differently (scalars do not change) |
 | `'==' compares ints, bools or enums, not str` | No string equality | `let ta = text_of(a); let tb = text_of(b);` then `text_eq(ta, tb)`, free both; or an enum |

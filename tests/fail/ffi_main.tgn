@@ -1,0 +1,2 @@
+// expect: 'main' cannot be an extern fn
+extern fn main()

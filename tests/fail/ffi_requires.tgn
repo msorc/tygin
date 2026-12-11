@@ -1,0 +1,6 @@
+// expect: precondition of 'isqrt' may not hold
+extern fn isqrt(x: int) -> (r: int) requires x >= 0 ensures r >= 0
+fn main() {
+  let r = isqrt(-4);
+  println(r);
+}

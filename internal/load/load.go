@@ -100,14 +100,44 @@ func LoadSource(path, src string, opt Options) (*Result, *diag.Error) {
 		return l.res, err
 	}
 	merged := &syntax.Program{}
+	linked := map[string]bool{}
 	for _, f := range l.res.Files {
 		merged.Enums = append(merged.Enums, f.Prog.Enums...)
 		merged.Types = append(merged.Types, f.Prog.Types...)
 		merged.Decls = append(merged.Decls, f.Prog.Decls...)
+		merged.Externs = append(merged.Externs, f.Prog.Externs...)
 		merged.Items = append(merged.Items, f.Prog.Items...)
+		for _, ln := range f.Prog.Links {
+			r, err := l.resolveLink(f, ln)
+			if err != nil {
+				return l.res, err
+			}
+			if !linked[r.Path] {
+				linked[r.Path] = true
+				merged.Links = append(merged.Links, r)
+			}
+		}
 	}
 	l.res.Prog = merged
 	return l.res, nil
+}
+
+// resolveLink resolves the path of a 'link "file.c"' line against the
+// directory of its file and checks that the file exists. A library
+// name ('link "m"') is kept as it is: the C compiler finds it.
+func (l *loader) resolveLink(f *File, ln syntax.Link) (syntax.Link, *diag.Error) {
+	if !ln.IsFile() {
+		return ln, nil
+	}
+	p := ln.Path
+	if !filepath.IsAbs(p) {
+		p = filepath.Join(filepath.Dir(f.Path), p)
+	}
+	if _, err := os.Stat(p); err != nil { // C files are on disk, never editor buffers
+		return ln, diag.Errorf(ln.Pos, "cannot find the C file %q to link", ln.Path).
+			Note("looked for %s (%v); link paths are relative to the directory of the file that names them", p, unwrap(err))
+	}
+	return syntax.Link{Path: p, Pos: ln.Pos}, nil
 }
 
 type loader struct {
@@ -269,6 +299,9 @@ func topNames(prog *syntax.Program) map[string]bool {
 	for _, d := range prog.Decls {
 		m[d.Name] = true
 	}
+	for _, xd := range prog.Externs {
+		m[xd.Name] = true
+	}
 	return m
 }
 
@@ -403,6 +436,8 @@ func (l *loader) duplicates() *diag.Error {
 				}
 			case it.Type != nil:
 				err = add(it.Type.Name, it.Type.Pos)
+			case it.Extern != nil:
+				err = add(it.Extern.Name, it.Extern.Pos)
 			case it.Fn != nil:
 				err = add(it.Fn.Name, it.Fn.Pos)
 			case it.Impl != nil:

@@ -16,9 +16,10 @@ const (
 	RRec
 	RTup
 	REnum
-	RChan // a channel endpoint: Elem is the element, Name "send" or "recv"
-	RByte // an element of a text: a text is an RArr of RByte
-	RFile // an open file handle
+	RChan   // a channel endpoint: Elem is the element, Name "send" or "recv"
+	RByte   // an element of a text: a text is an RArr of RByte
+	RFile   // an open file handle
+	RHandle // a handle of an 'extern type' (Name): a C pointer
 )
 
 type RType struct {
@@ -394,7 +395,12 @@ type FnDecl struct {
 	Requires     []Expr
 	Ensures      []Expr
 	Decreases    Expr
-	Body         Expr // nil for axioms
+	Body         Expr // nil for axioms and extern fns
+	// Extern marks 'extern fn': a C function with no body, called as
+	// CSym (the name as written when no '= "symbol"' is given; it is
+	// not renamed by qualified imports).
+	Extern bool
+	CSym   string
 	// Set on an instance of a generic function, made by the checker.
 	CName   string   // C name, unique per instance
 	InstPos diag.Pos // the call that first needed it
@@ -437,10 +443,40 @@ type VariantDecl struct {
 	Where  Expr        // nil: no constraint
 }
 
+// ExternTypeDecl declares an opaque linear handle owned by C code:
+// 'extern type conn drop "conn_close"'. In C its values are 'void *',
+// and free(h) calls the drop function.
+type ExternTypeDecl struct {
+	Pos  diag.Pos
+	Name string
+	Drop string // the C function that releases a handle
+}
+
+// Link is 'link "m"' (a C library: -lm) or 'link "glue.c"' (a C
+// source, object or archive file, relative to the file that names it).
+type Link struct {
+	Path string
+	Pos  diag.Pos
+}
+
+// IsFile tells whether a link names a file rather than a library.
+func (l Link) IsFile() bool {
+	for _, ext := range []string{".c", ".o", ".a", ".so", ".dylib"} {
+		if len(l.Path) > len(ext) && l.Path[len(l.Path)-len(ext):] == ext {
+			return true
+		}
+	}
+	return false
+}
+
 type Program struct {
-	Enums []*EnumDecl
-	Types []*TypeDecl
-	Decls []*FnDecl
+	Enums   []*EnumDecl
+	Types   []*TypeDecl
+	Decls   []*FnDecl
+	Externs []*ExternTypeDecl
+	// Links are the 'link' lines; in a program merged by the loader,
+	// file paths are resolved against the directory of their file.
+	Links []Link
 
 	// The fields below describe the source text. The checker and the
 	// code generator do not use them; the loader, the formatter and the
@@ -464,14 +500,15 @@ type Import struct {
 	Pos   diag.Pos
 }
 
-// Item is one top-level declaration; exactly one of Enum, Type, Fn and
-// Impl is set. End is the position of its last token.
+// Item is one top-level declaration; exactly one of Enum, Type, Fn,
+// Impl and Extern is set. End is the position of its last token.
 type Item struct {
 	Pos, End diag.Pos
 	Enum     *EnumDecl
 	Type     *TypeDecl
 	Fn       *FnDecl
 	Impl     *ImplBlock
+	Extern   *ExternTypeDecl
 }
 
 // ImplBlock is 'impl T { fns }' as written (each FnDecl also has Owner).

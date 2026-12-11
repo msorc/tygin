@@ -467,7 +467,7 @@ func (fs *fstate) borrowAny(e syntax.Expr) Ty {
 	if fe, ok := e.(*syntax.FieldE); ok {
 		t := fs.fieldPlace(fe)
 		switch t := t.(type) {
-		case TyArr, TyRec, TyFile:
+		case TyArr, TyRec, TyFile, TyHandle:
 		case TyEnum:
 			if !t.Lin {
 				errf(fe.Pos, "'%s' is %s, which is copied rather than borrowed", describe(fe), shape(t))
@@ -503,7 +503,7 @@ func (fs *fstate) borrowAny(e syntax.Expr) Ty {
 	case TyErr:
 		fs.taint++
 		return t
-	case TyArr, TyRec, TyChan, TyFile:
+	case TyArr, TyRec, TyChan, TyFile, TyHandle:
 	case TyEnum:
 		if !t.Lin {
 			errf(v.Pos, "'%s' is %s, which is copied rather than borrowed", v.Name, shape(b.ty))
@@ -533,6 +533,8 @@ func kindWord(t Ty) string {
 		return t.Name
 	case TyFile:
 		return "file"
+	case TyHandle:
+		return t.Name
 	case TyArr:
 		if t.Elem.Kind == syntax.RByte {
 			return "text"
@@ -804,6 +806,10 @@ func joinTy(c static.Term, x, y Ty) Ty {
 		}
 	case TyFile:
 		if _, ok := y.(TyFile); ok {
+			return a
+		}
+	case TyHandle:
+		if b, ok := y.(TyHandle); ok && b.Name == a.Name {
 			return a
 		}
 	case TyInt:
@@ -1172,6 +1178,10 @@ func (fs *fstate) pure(e syntax.Expr) {
 	walkExpr(e, func(x syntax.Expr) {
 		if c, ok := x.(*syntax.CallE); ok && c.Name != "len" && c.Name != "byte_at" && c.Name != "old" && fs.c.variants[c.Name] == nil && fs.c.genVariants[c.Name] == nil && fs.c.specs[c.Name] == nil {
 			if sig, ok := fs.c.sig(c.Name); !ok || sig.Decl.Kind == syntax.KFn {
+				if ok && sig.Decl.Extern {
+					throw(diag.Errorf(c.Pos, "the extern fn '%s' cannot be called in erased code (asserts, lemma arguments)", c.Name).
+						Note("C code runs only at run time; call it with 'let' first and state facts about the result"))
+				}
 				errf(c.Pos, "calls to '%s' are not allowed here: this expression is erased at compile time", c.Name)
 			}
 		}

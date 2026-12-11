@@ -55,6 +55,50 @@ func TestDiamondLoadsOnce(t *testing.T) {
 	}
 }
 
+// 'link' files are relative to the file that names them; libraries are
+// kept as named, and each link is listed once.
+func TestLinks(t *testing.T) {
+	// C files are looked up on disk.
+	dir := t.TempDir()
+	for name, src := range map[string]string{
+		"app.tgn":    "import \"lib/c\" as c\nlink \"m\"\nfn main() { }\n",
+		"lib/c.tgn":  "link \"glue.c\"\nlink \"m\"\nextern type h drop \"h_free\"\nextern fn mk() -> h = \"h_new\"\n",
+		"lib/glue.c": "",
+		"bad.tgn":    "link \"nope.c\"\nfn main() { }\n",
+	} {
+		p := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	opt := load.Options{}
+	res, err := load.Load(filepath.Join(dir, "app.tgn"), opt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var links []string
+	for _, ln := range res.Prog.Links {
+		links = append(links, filepath.ToSlash(strings.TrimPrefix(ln.Path, dir)))
+	}
+	if got, want := strings.Join(links, " "), "/lib/glue.c m"; got != want {
+		t.Errorf("links: got %q, want %q", got, want)
+	}
+	if x := res.Prog.Externs; len(x) != 1 || x[0].Name != "c.h" || x[0].Drop != "h_free" {
+		t.Errorf("extern types: %+v", x)
+	}
+	for _, d := range res.Prog.Decls {
+		if d.Extern && (d.Name != "c.mk" || d.CSym != "h_new") {
+			t.Errorf("extern fn: %s = %q", d.Name, d.CSym)
+		}
+	}
+	if _, err := load.Load(filepath.Join(dir, "bad.tgn"), opt); err == nil || !strings.Contains(err.Msg, "cannot find the C file") {
+		t.Errorf("missing link file: %v", err)
+	}
+}
+
 func TestLoadErrors(t *testing.T) {
 	cases := []struct {
 		name  string

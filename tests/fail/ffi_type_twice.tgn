@@ -1,0 +1,4 @@
+// expect: type 'conn' is defined twice
+extern type conn drop "a"
+type conn { x: int }
+fn main() {}

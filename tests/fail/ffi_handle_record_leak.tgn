@@ -1,0 +1,10 @@
+// expect: tally 't' is never used up
+extern type conn drop "conn_close"
+extern fn conn_open(port: int) -> conn requires port > 0 = "conn_open"
+extern fn conn_send(c: &conn, x: int) -> bool
+extern fn conn_finish(c: conn) -> int
+type tally { c: conn }
+impl tally { fn mk() -> tally = tally { c: conn_open(1) } }
+fn main() {
+  let t = mk();
+}

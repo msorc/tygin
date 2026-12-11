@@ -1,0 +1,8 @@
+// expect: array index may be out of bounds
+// The ensures is assumed, but it says nothing about the upper bound.
+extern fn pick(n: int) -> (r: int) requires n > 0 ensures r >= 0
+fn main() {
+  let a = arr_new(4, 0);
+  println(a[pick(4)]);
+  free(a);
+}

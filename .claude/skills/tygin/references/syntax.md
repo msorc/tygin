@@ -12,6 +12,7 @@ section for the feature you need.
 5. [Tasks and channels](#tasks-and-channels)
 6. [Texts and files](#texts-and-files)
 7. [Imports](#imports)
+8. [Calling C](#calling-c)
 
 ## Quick reference
 
@@ -33,6 +34,9 @@ Declarations (top level, any order; lemmas may only call earlier lemmas):
 | `lemma l(a: nat) requires P ensures Q decreases a { ... }` | proof by calls/induction; erased |
 | `axiom ax(a: int) requires P ensures Q` | trusted fact |
 | `import "lib/ints"` / `import "lib/stock" as stock` | at file start; path relative to this file |
+| `link "m"` / `link "glue.c"` | at file start, with imports: a C library (`-lm`) or a C file (relative to this file) for the build |
+| `extern fn f(x: int) -> (r: int) requires P ensures Q = "c_f"` | a C function: no body, `requires` proved at calls, `ensures` trusted; `= "..."` names the C symbol (default: `f`) |
+| `extern type conn drop "conn_close"` | opaque linear C handle (`void *`); `free(c)` calls `conn_close` |
 
 Types: `int`, `nat`, `bool`, `str`, `unit`, `int(e)`, `bool(e)`,
 `arr(T, n)`, `&arr(T, n)` (borrow), `text(n)`, `&text(n)`, `file`,
@@ -59,7 +63,7 @@ Built-ins:
 | Built-in | Notes |
 |---|---|
 | `arr_new(n, v)` | needs `n >= 0`; for a linear enum, `v` must be a variant without fields |
-| `len(a)`, `free(x)` | `free` takes arrays, records, linear enums, texts (with everything inside) |
+| `len(a)`, `free(x)` | `free` takes arrays, records, linear enums, texts (with everything inside) and extern handles |
 | `slice(a, i, j)` | owned copy of `a[i..j)`, needs `0 <= i <= j <= len(a)`; arrays and texts |
 | `replace(a, i, v)` | arrays of linear enums: puts `v` at `i`, returns the old element (owned) |
 | `print(x)`, `println(x)`, `println()` | int, bool, str, text, simple enum |
@@ -517,3 +521,39 @@ import "lib/stock" as stock  // qualified: stock.item, stock.take(it, 3), stock.
 
 Paths are relative to the importing file. Imports come first. Plain
 imports share one namespace (duplicate names are errors).
+
+## Calling C
+
+```tygin
+// labs comes from the C library; a glue file would add 'link "glue.c"'.
+extern fn labs(x: int) -> (r: int)
+  requires x > -9_223_372_036_854_775_807
+  ensures r >= 0 && (r == x || r == -x)
+
+fn main() {
+  let d = labs(-7);           // requires proved here; ensures assumed
+  let a = arr_new(d + 1, 0);  // d >= 0 from the ensures
+  println(a[d]);
+  free(a);
+}
+```
+
+- C sees `int` as `int64_t`, `bool` as `bool`, `str` as `const char *`,
+  `&text(n)` / `&arr(int, n)` as a `const` pointer plus an `int64_t`
+  length (owned ones as a pointer C must `free`), an extern type as
+  `void *`. Results: int, nat, bool, str, unit or an extern type.
+- The `ensures` is trusted, like an axiom: state only what the C code
+  guarantees. Extern fns need no `decreases`, cannot be generic, cannot
+  be in `impl`, and cannot be called from asserts, lemmas or specs.
+- Extern handles are linear like files:
+
+```
+extern type counter drop "tg_counter_free"
+extern fn counter_new(start: int) -> counter = "tg_counter_new"
+extern fn counter_add(c: &counter, k: int) = "tg_counter_add"   // &: borrowed
+extern fn counter_finish(c: counter) -> int = "tg_counter_finish"   // by value: C takes it over
+type tally { name: str, hits: counter }   // records and payloads may hold handles; free(t) drops them
+```
+
+  Handles cannot be `var`s, messages or type arguments; arrays hold them
+  through a slot enum.

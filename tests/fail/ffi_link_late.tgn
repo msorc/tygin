@@ -1,0 +1,4 @@
+// expect: 'link' must come before all declarations
+fn f() {}
+link "m"
+fn main() {}

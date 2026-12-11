@@ -199,6 +199,11 @@ The full message table is in [references/diagnostics.md](references/diagnostics.
   absolute, `import "/path/to/tygin/apps/lib/mset"`) and use
   `swap(a, i, j)` and `perm(a, old(a), n)`. A complete verified sort is
   in [references/patterns.md](references/patterns.md#sorting-and-binary-search).
+- **C libraries**: `extern fn f(x: int) -> (r: int) requires P ensures Q
+  = "c_symbol"` binds a C function (requires proved, ensures trusted);
+  `extern type conn drop "conn_close"` is a linear handle; `link "m"` /
+  `link "glue.c"` at the top adds a library or C file to the build. See
+  [references/syntax.md](references/syntax.md#calling-c).
 - **Concurrency**: `spawn f(args);` moves owned values into a task.
   Use a *counted* channel `channel[T = int, n = k](cap)` when the number
   of messages is known: then every `recv` is proved to get a message.
@@ -235,7 +240,7 @@ The full message table is in [references/diagnostics.md](references/diagnostics.
 
 - [references/syntax.md](references/syntax.md): the language in complete,
   verified programs: declarations, types, statements, built-ins,
-  enums, generics, records, proofs, tasks, texts and files. Read it
+  enums, generics, records, proofs, tasks, texts and files, calling C. Read it
   before using a feature you have not used yet.
 - [references/patterns.md](references/patterns.md): verified idioms:
   input validation, binary search, sorting with `sorted` + `perm`, lists

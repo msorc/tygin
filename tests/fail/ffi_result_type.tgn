@@ -1,0 +1,3 @@
+// expect: cannot return
+extern fn f(n: nat) -> arr(int, n)
+fn main() {}

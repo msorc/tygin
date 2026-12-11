@@ -1,0 +1,10 @@
+// expect: already used up
+extern type conn drop "conn_close"
+extern fn conn_open(port: int) -> conn requires port > 0 = "conn_open"
+extern fn conn_send(c: &conn, x: int) -> bool
+extern fn conn_finish(c: conn) -> int
+fn main() {
+  let c = conn_open(80);
+  println(conn_finish(c));
+  free(c);
+}

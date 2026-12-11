@@ -1,0 +1,6 @@
+// expect: an extern fn cannot be inside
+type box { v: int }
+impl box {
+  extern fn f(x: int) -> int
+}
+fn main() {}

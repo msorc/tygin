@@ -1,0 +1,70 @@
+// Calling C: functions of the C library directly, and a glue file
+// (ffi_glue.c, next to this one) that uses libm and keeps a counter
+// behind an opaque handle. Contracts of extern fns are trusted: each
+// 'requires' is proved at every call, each 'ensures' is assumed.
+link "ffi_glue.c"
+link "m"
+
+// From the C library (no glue needed).
+extern fn labs(x: int) -> (r: int)
+  requires x > -9_223_372_036_854_775_807
+  ensures r >= 0 && (r == x || r == -x)
+extern fn strlen(s: str) -> (r: int) ensures r >= 0
+
+// From ffi_glue.c, under other C names.
+extern fn isqrt(x: int) -> (r: int)
+  requires x >= 0
+  ensures 0 <= r && r <= x
+  = "tg_isqrt"
+extern fn sum_c(a: &arr(int, n)) -> int = "tg_sum"
+extern fn sum_free(a: arr(int, n)) -> int = "tg_sum_free"
+extern fn count_byte(t: &text(n), b: int) -> (r: int)
+  requires 0 <= b && b <= 255
+  ensures 0 <= r && r <= n
+  = "tg_count_byte"
+extern fn is_even(x: int) -> bool = "tg_is_even"
+
+// An opaque handle: linear, released by its drop function.
+extern type counter drop "tg_counter_free"
+extern fn counter_new(start: int) -> counter = "tg_counter_new"
+extern fn counter_add(c: &counter, k: int) = "tg_counter_add"
+extern fn counter_get(c: &counter) -> int = "tg_counter_get"
+extern fn counter_finish(c: counter) -> int = "tg_counter_finish"
+
+// A record can hold a handle; freeing the record drops it.
+type tally {
+  name: str,
+  hits: counter,
+}
+
+impl tally {
+  fn new_tally(name: str) -> tally = tally { name: name, hits: counter_new(0) }
+}
+
+fn main() {
+  // labs's ensures gives r >= 0, which isqrt requires.
+  let d = labs(-50);
+  let r = isqrt(d);
+  let squares = arr_new(51, 0);
+  println(squares[r]);  // r <= 50: in bounds, from isqrt's ensures
+  free(squares);
+  println(r);
+  println(strlen("hello"));
+  let xs = arr_new(4, 5);
+  xs[0] = 1;
+  println(sum_c(xs));
+  println(sum_free(xs));  // xs moves into C, which frees it
+  let t = text_of("banana");
+  let k = count_byte(t, 97);
+  println(k);
+  free(t);
+  println(is_even(k));
+  let c = counter_new(10);
+  counter_add(c, 5);
+  println(counter_get(c));
+  println(counter_finish(c));
+  let tl = new_tally("visits");
+  counter_add(tl.hits, 3);
+  println(counter_get(tl.hits));
+  free(tl);
+}

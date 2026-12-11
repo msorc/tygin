@@ -18,54 +18,51 @@ in detail today is in the "Known gaps" of [CLAUDE.md](CLAUDE.md).
 | Texts and files | owned `text(n)`, `read_line`, linear files, fallible built-ins returning enums | `docs/language/text-and-files.md` |
 | Specifications | `spec fn`, quantifiers, lemmas over array contents, `a[i := v]`, multisets | `examples/permutation.tgn`, `apps/lib/mset.tgn` |
 | Checking | Z3 process pool with push/pop, parallel per-function checking, disk proof cache, error recovery, explained counterexamples, `--check-overflow` | `docs/diagnostics.md` |
+| Foreign functions | `extern fn` bound to C symbols with `requires` proved and `ensures` trusted, linear `extern type` handles with a drop function, `link` for C libraries and glue files | `examples/ffi.tgn`, `docs/language/ffi.md` |
 | Tooling | `import` / `import ... as m`, `tygin fmt`, `tygin lsp` (diagnostics, hover with inferred indices, definition, completion), a Claude Code skill | `docs/tooling.md` |
 
 ## Next (agreed order)
 
-The first four items decide whether Tygin stays a verified niche language
-or becomes a general-purpose language that also verifies.
+With C FFI done, the first three items decide whether Tygin stays a
+verified niche language or becomes a general-purpose language that also
+verifies.
 
-1. **C FFI with trusted contracts.** `extern fn` declarations bound to C
-   symbols, whose `requires`/`ensures` are assumed like an `axiom`'s.
-   The C backend makes this cheap, and it opens every C library. Linear
-   handles (`extern type`) with a declared drop function cover resources
-   such as sockets or database connections.
-2. **Constrained generics and standard collections.** Bounds on type
+1. **Constrained generics and standard collections.** Bounds on type
    parameters (`T: Ord`, `T: Eq`, `T: Hash`, `T: Show`), still resolved by
    monomorphization, so a generic `sort`, `max[T]` or `map[K, V]` can be
    written. Then growable vectors, hash maps, sets and deques in a
    standard library, with specs for their contents.
-3. **Function values.** Plain function pointers first (no captures:
+2. **Function values.** Plain function pointers first (no captures:
    comparators, callbacks, `map`/`filter`), then closures. A closure that
    captures a linear value is linear itself (called once, or borrowed).
-4. **Gradual verification.** A path for code that is not proved: checked
+3. **Gradual verification.** A path for code that is not proved: checked
    operations (`get(a, i) -> option`, run-time bounds-checked indexing as
    an opt-in), an explicit trust escape per function, and loops without
    invariants where nothing needs proving. Verification becomes
    something added step by step, not a price of entry. This relaxes "no
    runtime checks" only where the program asks for it.
-5. **Floating point.** `float` (C `double`), opaque to the solver at
+4. **Floating point.** `float` (C `double`), opaque to the solver at
    first (no facts beyond what comparisons give), with conversions and a
    math library.
-6. **Error handling.** A standard `result[T, E]` and a propagation
+5. **Error handling.** A standard `result[T, E]` and a propagation
    operator (`?`), so a chain of fallible calls is not a nest of
    `match`es.
-7. **Standard library.** Command-line arguments, environment, time,
+6. **Standard library.** Command-line arguments, environment, time,
    randomness, math, string formatting and interpolation, parsing, UTF-8
    texts, directories, buffered file writes, sockets (and kqueue on
    macOS), JSON.
-8. **Data structures in the type system.** Contents tracked through enum
+7. **Data structures in the type system.** Contents tracked through enum
    payloads and generic record fields; records directly as array
    elements (with a constructor that does not copy); records and
    channels in `var`s; tuples as parameters and nested tuples; records
    and arrays as type arguments.
-9. **Language polish.** `for x in a` over arrays and lists, reverse and
+8. **Language polish.** `for x in a` over arrays and lists, reverse and
    stepped ranges; lexicographic `decreases`; method-call syntax;
    `==`/`print` on records and enums with payloads; fixed-width integers
    (`u8`, `i32`) and overflow checking on by default.
-10. **Specifications.** Ghost lets to name contents mid-body, multisets
-    of `bool`/enum arrays, sequence slices in specs.
-11. **Tooling.** Versioned packages (manifest, lock file); references,
+9. **Specifications.** Ghost lets to name contents mid-body, multisets
+   of `bool`/enum arrays, sequence slices in specs.
+10. **Tooling.** Versioned packages (manifest, lock file); references,
     rename and quick-fixes in the LSP ("add this invariant"); a test
     runner (`test fn`) and benchmarks; source-level debugging (`#line`
     directives in the C output); proofs stable across solver versions,

@@ -1,0 +1,116 @@
+package cgen
+
+// Foreign functions (extern fn) and handles (extern type).
+//
+// An extern fn is declared to C under the name tlx_<name>, bound to
+// its symbol with an asm label (TL_SYM), so the prototype never clashes
+// with one a system header gives the same symbol. A static wrapper
+// tl_<name> with the usual Tygin signature converts the arguments, so
+// calls are compiled like any other call. Across the boundary:
+//
+//	int, nat          int64_t
+//	bool              bool (stdbool.h)
+//	str               const char * (NUL-terminated, never freed)
+//	unit result       void
+//	&text(n)          const char *data, int64_t len (data[len] == 0)
+//	text(n)           char *data, int64_t len: C owns it, free(data)
+//	&arr(int, n)      const int64_t *data, int64_t len (bool: const bool *)
+//	arr(int, n)       int64_t *data, int64_t len: C owns it, free(data)
+//	an extern type    void * (owned or borrowed alike)
+//
+// An extern type's drop function is 'void drop(void *)', declared as
+// tlx_drop_<type>; free(h) and the drops of records and enums holding a
+// handle call it.
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/misha/tygin/internal/syntax"
+)
+
+func dropName(typ string) string { return "tlx_drop_" + cid(typ) }
+
+// externTypes declares the drop function of every extern type.
+func (g *gen) externTypes(xs []*syntax.ExternTypeDecl) {
+	for _, xd := range xs {
+		g.handles[xd.Name] = true
+		fmt.Fprintf(&g.types, "extern void %s(void *) TL_SYM(%s);\n", dropName(xd.Name), cstring(xd.Drop))
+	}
+}
+
+func externName(d *syntax.FnDecl) string { return "tlx_" + cid(d.Name) }
+
+// externParams is the C parameter list of an extern fn.
+func (g *gen) externParams(d *syntax.FnDecl) []string {
+	var ps []string
+	for _, p := range d.Params {
+		t, borrowed := p.Ty, false
+		if r, ok := t.(*syntax.TRef); ok {
+			t, borrowed = r.Inner, true
+		}
+		rt := g.surfRT(t)
+		if rt.Kind != syntax.RArr {
+			ps = append(ps, g.ctype(rt))
+			continue
+		}
+		el := "int64_t"
+		switch rt.Elem.Kind {
+		case syntax.RBool:
+			el = "bool"
+		case syntax.RByte:
+			el = "char"
+		}
+		if borrowed {
+			el = "const " + el
+		}
+		ps = append(ps, el+" *", "int64_t")
+	}
+	if len(ps) == 0 {
+		ps = []string{"void"}
+	}
+	return ps
+}
+
+// externRet is the C result type of an extern fn.
+func (g *gen) externRet(d *syntax.FnDecl) string {
+	if d.Ret == nil {
+		return "void"
+	}
+	if _, ok := d.Ret.Tys[0].(*syntax.TUnit); ok {
+		return "void"
+	}
+	return g.ptype(d.Ret.Tys[0])
+}
+
+// externProto declares the C function itself.
+func (g *gen) externProto(d *syntax.FnDecl) string {
+	return fmt.Sprintf("extern %s %s(%s) TL_SYM(%s);\n", g.externRet(d), externName(d), strings.Join(g.externParams(d), ", "), cstring(d.CSym))
+}
+
+// externWrapper defines tl_<name>, which calls the C function.
+func (g *gen) externWrapper(d *syntax.FnDecl) string {
+	h := g.header(d)
+	var args []string
+	for _, p := range d.Params {
+		v := g.lookup(p.Name)
+		t := p.Ty
+		if r, ok := t.(*syntax.TRef); ok {
+			t = r.Inner
+		}
+		rt := g.surfRT(t)
+		switch {
+		case rt.Kind == syntax.RArr && rt.Elem.Kind == syntax.RByte:
+			args = append(args, fmt.Sprintf("(char *)%s.data", v), v+".len")
+		case rt.Kind == syntax.RArr:
+			args = append(args, v+".data", v+".len")
+		default:
+			args = append(args, v)
+		}
+	}
+	call := fmt.Sprintf("%s(%s)", externName(d), strings.Join(args, ", "))
+	if g.externRet(d) == "void" {
+		return fmt.Sprintf("\n%s {\n\t%s;\n\treturn 0;\n}\n", h, call)
+	}
+	return fmt.Sprintf("\n%s {\n\treturn %s;\n}\n", h, call)
+}

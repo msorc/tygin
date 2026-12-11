@@ -17,6 +17,9 @@ The rules:
 
 - A path is relative to the directory of the file that contains the
   `import` (an absolute path also works). `.tgn` is added if missing.
+- `link "m"` and `link "glue.c"` lines (C libraries and C files for the
+  build, [Calling C](language/ffi.md)) go with the imports, before all
+  declarations; a `link` path is also relative to its file.
 - `import` lines come before all declarations; an optional `;` may end
   them.
 - Imports are transitive: if `app` imports `arrays` and `arrays` imports

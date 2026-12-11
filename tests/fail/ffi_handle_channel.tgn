@@ -1,0 +1,11 @@
+// expect: channels cannot carry
+extern type conn drop "conn_close"
+extern fn conn_open(port: int) -> conn requires port > 0 = "conn_open"
+extern fn conn_send(c: &conn, x: int) -> bool
+extern fn conn_finish(c: conn) -> int
+fn main() {
+  let (tx, rx) = channel[T = int](1);
+  close(tx);
+  close(rx);
+}
+fn f(tx: sender[conn]) { close(tx); }

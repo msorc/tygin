@@ -1,0 +1,11 @@
+// expect: should be conn, found file
+extern type conn drop "conn_close"
+extern fn conn_open(port: int) -> conn requires port > 0 = "conn_open"
+extern fn conn_send(c: &conn, x: int) -> bool
+extern fn conn_finish(c: conn) -> int
+fn main() {
+  match open_read("x") {
+    OpenFailed(_) => {}
+    Opened(f) => { println(conn_finish(f)); }
+  }
+}

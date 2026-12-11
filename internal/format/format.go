@@ -57,13 +57,25 @@ func Source(file, src string) (string, *diag.Error) {
 func Program(prog *syntax.Program) string {
 	p := newPrinter(prog.Layout, prog.Comments)
 	p.lastLine = 0
-	for _, im := range prog.Imports {
-		p.item(im.Pos)
-		p.write("import " + quote(im.Path))
-		if im.Alias != "" {
-			p.write(" as " + im.Alias)
+	// Imports and links, in source order.
+	ims, lns := prog.Imports, prog.Links
+	for len(ims) > 0 || len(lns) > 0 {
+		if len(lns) == 0 || len(ims) > 0 && ims[0].Pos.Before(lns[0].Pos) {
+			im := ims[0]
+			ims = ims[1:]
+			p.item(im.Pos)
+			p.write("import " + quote(im.Path))
+			if im.Alias != "" {
+				p.write(" as " + im.Alias)
+			}
+			p.lastLine = im.Pos.Line
+			continue
 		}
-		p.lastLine = im.Pos.Line
+		ln := lns[0]
+		lns = lns[1:]
+		p.item(ln.Pos)
+		p.write("link " + quote(ln.Path))
+		p.lastLine = ln.Pos.Line
 	}
 	for _, it := range prog.Items {
 		p.item(it.Pos)
@@ -76,6 +88,8 @@ func Program(prog *syntax.Program) string {
 			p.fnDecl(it.Fn)
 		case it.Impl != nil:
 			p.impl(it.Impl)
+		case it.Extern != nil:
+			p.write(ExternType(it.Extern))
 		}
 		p.lastLine = it.End.Line
 	}
@@ -100,6 +114,11 @@ func Decl(td *syntax.TypeDecl, ed *syntax.EnumDecl) string {
 		p.enumDecl(ed)
 	}
 	return strings.TrimRight(p.render(), "\n")
+}
+
+// ExternType prints an extern type declaration.
+func ExternType(xd *syntax.ExternTypeDecl) string {
+	return "extern type " + xd.Name + " drop " + quote(xd.Drop)
 }
 
 // ExprString prints an expression on one line where possible.
@@ -480,6 +499,9 @@ func (p *printer) impl(ib *syntax.ImplBlock) {
 // fnHead returns the header ('fn f[..](..) -> T') and the clauses.
 func (p *printer) fnHead(d *syntax.FnDecl) (string, []string) {
 	var b strings.Builder
+	if d.Extern {
+		b.WriteString("extern ")
+	}
 	b.WriteString(d.Kind.String() + " " + d.Name)
 	if sp := append(append([]syntax.StaticParam(nil), d.TypeParams...), d.StaticParams...); len(sp) > 0 {
 		b.WriteString("[" + staticParams(sp) + "]")
@@ -539,6 +561,11 @@ func (p *printer) fnDecl(d *syntax.FnDecl) {
 		bodyPos = d.Body.Info().Pos
 	}
 	oneHead := strings.Join(append([]string{head}, cl...), " ")
+	sym := "" // an extern fn's '= "c_symbol"'
+	if d.Extern && d.CSym != d.Name {
+		sym = "= " + quote(d.CSym)
+		oneHead += " " + sym
+	}
 	broken := len(cl) > 0 && (!p.fits(oneHead+" {") || p.hasComment(exprs[0].Info().Pos, bodyPos) ||
 		exprs[0].Info().Pos.Line > d.Pos.Line)
 	if broken {
@@ -548,6 +575,10 @@ func (p *printer) fnDecl(d *syntax.FnDecl) {
 			p.flush(exprs[i].Info().Pos)
 			p.nl()
 			p.write(c)
+		}
+		if sym != "" {
+			p.nl()
+			p.write(sym)
 		}
 		p.indent--
 		if d.Body == nil {

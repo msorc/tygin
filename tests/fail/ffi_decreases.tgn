@@ -1,0 +1,3 @@
+// expect: an extern fn has no 'decreases'
+extern fn f(x: nat) -> int decreases x
+fn main() {}

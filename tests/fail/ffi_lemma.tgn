@@ -1,0 +1,4 @@
+// expect: lemmas cannot call runtime function
+extern fn f(x: int) -> (r: int) ensures r > x
+lemma l(x: int) ensures x + 1 > x { let y = f(x); }
+fn main() {}

@@ -21,10 +21,13 @@ type checker struct {
 	enums    *table[*EnumDef] // enums, including instances of generic ones
 	variants map[string]*VariantDef
 	declared map[string]string // every user type name: "type" or "enum"
-	generics map[string]*generic
-	insts    map[string]*Sig // instances of generics, by "f[int, State]"
-	pending  []*Sig          // instances whose bodies still need checking
-	specs    map[string]*SpecDef
+	externs  map[string]*syntax.ExternTypeDecl
+	// externFns are the names of extern fns (read-only once set).
+	externFns map[string]bool
+	generics  map[string]*generic
+	insts     map[string]*Sig // instances of generics, by "f[int, State]"
+	pending   []*Sig          // instances whose bodies still need checking
+	specs     map[string]*SpecDef
 	// Generic types, by name, and the variants of generic enums. These
 	// are written before bodies are checked; instances go to enums/recs.
 	genEnums    map[string]*syntax.EnumDecl
@@ -114,7 +117,7 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 	c := &checker{solver: solver, info: info, sigs: map[string]*Sig{}, recs: newTable[*RecDef](),
 		enums: newTable[*EnumDef](), genEnums: map[string]*syntax.EnumDecl{}, genRecs: map[string]*syntax.TypeDecl{},
 		genVariants: map[string]*syntax.EnumDecl{}, variants: map[string]*VariantDef{}, declared: map[string]string{},
-		generics: map[string]*generic{}, insts: map[string]*Sig{}, specs: map[string]*SpecDef{}}
+		externs: map[string]*syntax.ExternTypeDecl{}, generics: map[string]*generic{}, insts: map[string]*Sig{}, specs: map[string]*SpecDef{}}
 	var errs []*diag.Error
 	if err := addTextPrelude(prog); err != nil { // text.go: line, opened, maybe_int
 		return []*diag.Error{err}
@@ -141,6 +144,7 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 			c.declared[td.Name] = "type"
 		}
 	}
+	guard(func() { c.registerExterns(prog) }) // ffi.go
 	guard(func() { c.registerGenericTypes(prog) })
 	if len(errs) > 0 {
 		return errs
@@ -208,6 +212,9 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 			if prev, dup := c.generics[d.Name]; dup {
 				throw(diag.Errorf(d.Pos, "'%s' is defined twice", d.Name).
 					Note("first definition at %s", lineRef(d.Pos, prev.decl.Pos)))
+			}
+			if d.Extern {
+				c.checkExtern(d) // ffi.go
 			}
 			if len(d.TypeParams) > 0 {
 				c.registerGeneric(d, i)
@@ -597,8 +604,8 @@ func copyConsumed(m map[*binding]diag.Pos) map[*binding]diag.Pos {
 // failed proof obligations, then perhaps the error that ended the check.
 func (c *checker) checkDecl(sig *Sig) (errs []*diag.Error) {
 	d := sig.Decl
-	if d.Kind == syntax.KAxiom {
-		return nil
+	if d.Kind == syntax.KAxiom || d.Extern {
+		return nil // trusted: an axiom, or a C function (ffi.go)
 	}
 	fs := &fstate{c: c, sig: sig, ghost: d.Kind == syntax.KLemma, consumed: map[*binding]diag.Pos{}}
 	defer func() {
@@ -809,6 +816,10 @@ func matchTy(want, got Ty, pos diag.Pos, solve func(want, have static.Term)) {
 		if _, ok := got.(TyFile); !ok {
 			bad()
 		}
+	case TyHandle:
+		if g, ok := got.(TyHandle); !ok || g.Name != w.Name {
+			bad()
+		}
 	case TyRec:
 		g, ok := got.(TyRec)
 		if !ok || g.Name != w.Name {
@@ -852,6 +863,10 @@ func leakErr(b *binding) *diag.Error {
 	}
 	if e := textLeak(b); e != nil { // text.go
 		return e
+	}
+	if h, ok := b.ty.(TyHandle); ok {
+		return diag.Errorf(b.pos, "%s '%s' is never released", h.Name, b.name).
+			Note("'%s' is an extern handle and linear: free(%s) calls its drop function; or pass it to an extern fn that takes it, or return it", h.Name, b.name)
 	}
 	return diag.Errorf(b.pos, "array '%s' is never freed", b.name).
 		Note("owned arrays are linear: call free(%s), return it, or pass it on before it goes out of scope", b.name)

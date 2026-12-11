@@ -16,6 +16,7 @@ import (
 	"github.com/misha/tygin/internal/load"
 	"github.com/misha/tygin/internal/lsp"
 	"github.com/misha/tygin/internal/static"
+	"github.com/misha/tygin/internal/syntax"
 )
 
 const usage = `tygin — the Tygin compiler
@@ -38,6 +39,7 @@ flags (before or after FILE):
   --check-overflow  prove that int arithmetic never overflows int64
   -o OUT      output binary for build
   --cflags F  C compiler flags (default: -O2)
+  --ldflags F extra linker arguments, after the sources (e.g. "-L/opt/lib -lfoo")
   --no-color  plain diagnostics
 `
 
@@ -69,6 +71,7 @@ func main() {
 	out := fset.String("o", "", "output binary")
 	noColor := fset.Bool("no-color", false, "disable colored diagnostics")
 	cflags := fset.String("cflags", "-O2", "extra C compiler flags")
+	ldflags := fset.String("ldflags", "", "extra linker arguments, after the sources")
 	jobs := fset.Int("j", 0, "declarations to check in parallel (0: one per CPU)")
 	overflow := fset.Bool("check-overflow", false, "prove that int arithmetic never overflows int64")
 	// Flags may come before or after the file: the flag package stops at
@@ -144,7 +147,7 @@ func main() {
 				bin = filepath.Join(tmp, "prog")
 			}
 		}
-		if err := compileC(cgen.Generate(prog), bin, *cflags); err != nil {
+		if err := compileC(cgen.Generate(prog), bin, *cflags, prog.Links, *ldflags); err != nil {
 			fmt.Fprintln(os.Stderr, "tygin:", err)
 			os.Exit(1)
 		}
@@ -244,7 +247,9 @@ func hasMain(f *load.File) bool {
 	return false
 }
 
-func compileC(csrc, bin, cflags string) error {
+// compileC compiles the generated C with the program's 'link' files
+// (C sources, objects, archives) and libraries (-lname).
+func compileC(csrc, bin, cflags string, links []syntax.Link, ldflags string) error {
 	cc := os.Getenv("CC")
 	if cc == "" {
 		cc = "cc"
@@ -263,6 +268,17 @@ func compileC(csrc, bin, cflags string) error {
 		args = append(args, "-pthread") // green threads
 	}
 	args = append(args, "-o", bin, tmp.Name())
+	for _, ln := range links {
+		if ln.IsFile() {
+			args = append(args, ln.Path)
+		}
+	}
+	for _, ln := range links {
+		if !ln.IsFile() {
+			args = append(args, "-l"+ln.Path)
+		}
+	}
+	args = append(args, strings.Fields(ldflags)...)
 	c := exec.Command(cc, args...)
 	c.Stdout, c.Stderr = os.Stderr, os.Stderr
 	if err := c.Run(); err != nil {

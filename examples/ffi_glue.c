@@ -1,0 +1,62 @@
+/* C side of examples/ffi.tgn. Tygin passes int as int64_t, bool as
+   bool, str as const char *, a text or an array as a pointer and a
+   length, and an extern type as void *. */
+#include <math.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdlib.h>
+
+/* floor(sqrt(x)), through libm (the program says link "m"). */
+int64_t tg_isqrt(int64_t x) {
+	int64_t r = (int64_t)sqrt((double)x);
+	while (r > 0 && r * r > x) r--;
+	while ((r + 1) * (r + 1) <= x) r++;
+	return r;
+}
+
+/* A borrowed array: read it, never write or free it. */
+int64_t tg_sum(const int64_t *a, int64_t n) {
+	int64_t s = 0;
+	for (int64_t i = 0; i < n; i++) s += a[i];
+	return s;
+}
+
+/* An owned array: C now owns the buffer and frees it. */
+int64_t tg_sum_free(int64_t *a, int64_t n) {
+	int64_t s = tg_sum(a, n);
+	free(a);
+	return s;
+}
+
+/* A borrowed text: n bytes (and a NUL after them). */
+int64_t tg_count_byte(const char *t, int64_t n, int64_t b) {
+	int64_t k = 0;
+	for (int64_t i = 0; i < n; i++) k += (unsigned char)t[i] == b;
+	return k;
+}
+
+bool tg_is_even(int64_t x) { return x % 2 == 0; }
+
+/* An opaque handle: Tygin sees 'extern type counter'. */
+struct counter { int64_t value; };
+
+void *tg_counter_new(int64_t start) {
+	struct counter *c = malloc(sizeof *c);
+	if (!c) abort();
+	c->value = start;
+	return c;
+}
+
+void tg_counter_add(void *c, int64_t k) { ((struct counter *)c)->value += k; }
+
+int64_t tg_counter_get(void *c) { return ((struct counter *)c)->value; }
+
+/* The drop function: free(c) in Tygin calls it. */
+void tg_counter_free(void *c) { free(c); }
+
+/* Takes the handle by value: uses it up. */
+int64_t tg_counter_finish(void *c) {
+	int64_t v = tg_counter_get(c);
+	free(c);
+	return v;
+}

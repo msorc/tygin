@@ -1,0 +1,5 @@
+// expect: cannot be called in erased code
+extern fn f(x: int) -> (r: int) ensures r > x
+fn main() {
+  assert f(1) > 1;
+}

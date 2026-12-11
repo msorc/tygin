@@ -1,0 +1,3 @@
+// expect: is not a C identifier
+extern fn f(x: int) -> int = "not-a-name"
+fn main() {}

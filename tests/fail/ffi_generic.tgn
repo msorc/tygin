@@ -1,0 +1,3 @@
+// expect: an extern fn cannot be generic
+extern fn f[T: type](x: T) -> int
+fn main() {}

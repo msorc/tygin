@@ -1,0 +1,3 @@
+// expect: cannot find the C file
+link "no_such_glue.c"
+fn main() {}

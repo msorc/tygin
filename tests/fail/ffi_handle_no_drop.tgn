@@ -1,0 +1,3 @@
+// expect: expected 'drop "c_function"'
+extern type conn
+fn main() {}

@@ -20,6 +20,7 @@ func errf(p diag.Pos, format string, args ...any) {
 // sym is what a name means inside a static expression.
 type sym struct {
 	spec    *SpecDef    // set if the name is a spec fn
+	extern  bool        // set if the name is an extern fn (never static)
 	term    static.Term // int/bool value
 	arrLen  static.Term // set if the name is an array
 	arrData static.Term // its contents, for int/bool elements
@@ -194,6 +195,10 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 		}
 		if s, ok := look(e.Name); ok && s.spec != nil {
 			return specCall(e, s.spec, look, implicit)
+		}
+		if s, ok := look(e.Name); ok && s.extern {
+			throw(diag.Errorf(e.Pos, "the extern fn '%s' cannot be called in a static expression", e.Name).
+				Note("C code runs only at run time; specifications use 'spec fn's (declare an uninterpreted 'spec fn' and relate it to the extern fn's result in its 'ensures')"))
 		}
 		errf(e.Pos, "'%s' cannot be called in a static expression (only len(a) and 'spec fn's)", e.Name)
 	case *syntax.IfE:
@@ -477,6 +482,11 @@ func (c *checker) elabSig(d *syntax.FnDecl, index int) *Sig {
 					errf(t.Pos, "lemmas and axioms take only int, bool and enum parameters")
 				}
 				names[p.Name] = textSym(nt)
+			case TyHandle:
+				if d.Kind != syntax.KFn {
+					errf(t.Pos, "lemmas and axioms take only int, bool and enum parameters")
+				}
+				names[p.Name] = sym{other: "an extern handle"}
 			}
 			et = nt
 			s.Hyps = append(s.Hyps, c.tyInvariants(nt)...)

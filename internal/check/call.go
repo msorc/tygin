@@ -72,8 +72,9 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 		}
 		switch t.(type) {
 		case TyArr, TyRec: // a record goes with everything it holds
+		case TyHandle: // calls the extern type's drop function
 		default:
-			errf(e.Args[0].Info().Pos, "free expects an array, a record or a linear enum, found %s", shape(t))
+			errf(e.Args[0].Info().Pos, "free expects an array, a record, a linear enum or an extern handle, found %s", shape(t))
 		}
 		return TyUnit{}
 	case "print", "println":
@@ -337,6 +338,10 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 		case TyFile:
 			if _, ok := got.(TyFile); !ok {
 				errf(pos, "argument '%s' should be file, found %s", p.Name, shape(got))
+			}
+		case TyHandle:
+			if g, ok := got.(TyHandle); !ok || g.Name != want.Name {
+				errf(pos, "argument '%s' of '%s' should be %s, found %s", p.Name, e.Name, want.Name, shape(got))
 			}
 		}
 	}

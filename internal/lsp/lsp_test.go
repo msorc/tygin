@@ -253,6 +253,47 @@ func TestServer(t *testing.T) {
 	}
 }
 
+// Extern fns and types: no diagnostics, hover on a handle local and on
+// an extern type and fn, formatting.
+func TestServerExtern(t *testing.T) {
+	if _, err := exec.LookPath("z3"); err != nil && os.Getenv("TYGIN_SMT") == "" {
+		t.Skip("z3 not found")
+	}
+	dir := t.TempDir()
+	c, _ := startServer(t)
+	c.call("initialize", map[string]any{"capabilities": map[string]any{}})
+	c.notify("initialized", map[string]any{})
+	uri := pathToURI(filepath.Join(dir, "main.tgn"))
+	text := "link \"m\"\nextern type conn drop \"conn_close\"\n" +
+		"extern fn conn_open(port: int) -> conn requires port > 0 = \"c_open\"\n" +
+		"fn main() { let c = conn_open(80); free(c); }\n"
+	c.notify("textDocument/didOpen", map[string]any{"textDocument": map[string]any{
+		"uri": uri, "languageId": "tygin", "version": 1, "text": text,
+	}})
+	if ds := c.diagnostics(uri); len(ds) != 0 {
+		t.Fatalf("want no diagnostics, got %v", ds)
+	}
+	for _, h := range []struct {
+		line, char int
+		want       string
+	}{
+		{3, 16, "c: conn"},
+		{3, 21, "extern fn conn_open(port: int) -> conn requires port > 0"},
+		{2, 35, "extern type conn drop \"conn_close\""},
+	} {
+		hover := c.call("textDocument/hover", map[string]any{"textDocument": map[string]any{"uri": uri}, "position": pos(h.line, h.char)})
+		if v, _ := get(hover, "contents", "value").(string); !strings.Contains(v, h.want) {
+			t.Errorf("hover at %d:%d: %v, want %q", h.line, h.char, hover, h.want)
+		}
+	}
+	edits := c.call("textDocument/formatting", map[string]any{
+		"textDocument": map[string]any{"uri": uri}, "options": map[string]any{"tabSize": 2, "insertSpaces": true},
+	})
+	if newText, _ := get(edits, 0, "newText").(string); !strings.Contains(newText, "fn main() {\n  let c = conn_open(80);\n") {
+		t.Errorf("formatting: %q", newText)
+	}
+}
+
 func TestFraming(t *testing.T) {
 	r := bufio.NewReader(strings.NewReader("Content-Length: 2\r\nContent-Type: x\r\n\r\n{}Content-Length: 3\r\n\r\n[1]"))
 	for _, want := range []string{"{}", "[1]"} {

@@ -88,7 +88,7 @@ func (TyTup) isTy()  {}
 
 func isLinear(t Ty) bool {
 	switch t := t.(type) {
-	case TyArr, TyRec, TyChan, TyFile:
+	case TyArr, TyRec, TyChan, TyFile, TyHandle:
 		return true
 	case TyEnum:
 		return t.Lin
@@ -149,6 +149,8 @@ func tyString(t Ty) string {
 		return fmt.Sprintf("arr(%s, %s)", elemName(t.Elem), t.Len)
 	case TyFile:
 		return "file"
+	case TyHandle:
+		return t.Name
 	case TyData:
 		return t.Idx.Sort().String()
 	case TyRec:
@@ -230,6 +232,8 @@ func rtOf(t Ty) *syntax.RType {
 		return &syntax.RType{Kind: syntax.RArr, Elem: &syntax.RType{Kind: t.Elem.Kind, Name: t.Elem.Name}}
 	case TyFile:
 		return &syntax.RType{Kind: syntax.RFile}
+	case TyHandle:
+		return &syntax.RType{Kind: syntax.RHandle, Name: t.Name}
 	case TyRec:
 		return &syntax.RType{Kind: syntax.RRec, Name: t.Name}
 	case TyEnum:

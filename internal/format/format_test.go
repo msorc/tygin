@@ -101,6 +101,12 @@ const tricky = `/* file
    header */ // and more
 import "a" ;
 import "b/c.tgn"
+link "m" // libm
+link "glue.c";
+extern type h drop "h_free" ;
+extern fn ef(x: int, t: &text(n)) -> (r: int) requires x > 0 ensures r >= x // c
+  = "c_ef";
+extern fn eg(c: &h)
 enum E { A, /* inline */ B }
 enum F(ok: bool) { X(int, y: bool) where ok, Z where !ok }
 type t(n) // the type

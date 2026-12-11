@@ -17,7 +17,7 @@ func (c *checker) checkTypeName(pos diag.Pos, name string) {
 	case "int", "bool", "nat", "unit", "str", "arr", "sender", "receiver", "text", "file":
 		errf(pos, "'%s' is a built-in type", name)
 	}
-	if c.recs.at(name) != nil || c.enums.at(name) != nil {
+	if c.recs.at(name) != nil || c.enums.at(name) != nil || c.externs[name] != nil {
 		errf(pos, "type '%s' is defined twice", name)
 	}
 }
@@ -71,6 +71,9 @@ func (c *checker) scoped(names map[string]sym) lookupFn {
 func (c *checker) constSym(n string) (sym, bool) {
 	if s := c.specs[n]; s != nil {
 		return sym{spec: s}, true
+	}
+	if c.externFns[n] {
+		return sym{extern: true, other: "an extern fn"}, true
 	}
 	v := c.variants[n]
 	if g := c.genVariants[n]; g != nil && v == nil {
@@ -134,6 +137,9 @@ func (c *checker) namedType(t *syntax.TNamed, look lookupFn, implicit implicitFn
 	}
 	if t.Name == "text" || t.Name == "file" {
 		return c.textType(t, look, implicit, bare) // text.go
+	}
+	if c.externs[t.Name] != nil {
+		return handleType(t) // ffi.go
 	}
 	// The last 'extra' indices are never written: they come from bare.
 	indices := func(kind string, params []*static.Var, pes []*EnumDef, extra int) []static.Term {

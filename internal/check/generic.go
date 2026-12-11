@@ -111,6 +111,9 @@ func (c *checker) explicitTypeArg(sa syntax.StaticArg) syntax.TypeExpr {
 		if len(t.TypeArgs) > 0 && len(t.Args) == 0 {
 			return c.resolveType(t)
 		}
+		if c.externs[t.Name] != nil {
+			errf(t.Pos, "the extern type '%s' cannot be a type argument; wrap it in a record", t.Name)
+		}
 		if c.declared[t.Name] == "" {
 			errf(t.Pos, "unknown type '%s'", t.Name)
 		}

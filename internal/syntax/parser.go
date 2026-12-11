@@ -142,7 +142,17 @@ func (p *parser) program() (prog *Program, err *diag.Error) {
 		}
 	}()
 	prog = &Program{}
-	for p.is("import") {
+	for p.is("import") || p.isLink() {
+		if p.isLink() {
+			t := p.next()
+			path := p.next()
+			if path.Text == "" || path.Text[0] == '-' || strings.ContainsAny(path.Text, " \t\n") {
+				p.fail(path, "'link' takes a library name like \"m\" or a file like \"glue.c\", found %s", path)
+			}
+			p.accept(";")
+			prog.Links = append(prog.Links, Link{Path: path.Text, Pos: t.Pos})
+			continue
+		}
 		t := p.next()
 		path := p.peek()
 		if path.Kind != StrLit {
@@ -164,6 +174,12 @@ func (p *parser) program() (prog *Program, err *diag.Error) {
 		switch {
 		case p.is("import"):
 			p.fail(p.peek(), "'import' must come before all declarations")
+		case p.isLink():
+			p.fail(p.peek(), "'link' must come before all declarations (with the imports)")
+		case p.is("extern") && p.peekN(1).Text == "type":
+			xd := p.externType()
+			prog.Externs = append(prog.Externs, xd)
+			it.Extern = xd
 		case p.is("type"):
 			td := p.typeDecl()
 			prog.Types = append(prog.Types, td)
@@ -180,6 +196,9 @@ func (p *parser) program() (prog *Program, err *diag.Error) {
 			for !p.is("}") {
 				if p.peek().Kind == EOF {
 					p.fail(p.peek(), "unterminated 'impl' block")
+				}
+				if p.is("extern") {
+					p.fail(p.peek(), "an extern fn cannot be inside 'impl'; declare it at the top level and call it from the impl's functions")
 				}
 				d := p.decl()
 				d.Owner = owner.Text
@@ -198,6 +217,43 @@ func (p *parser) program() (prog *Program, err *diag.Error) {
 		prog.Items = append(prog.Items, it)
 	}
 	return prog, nil
+}
+
+// isLink tells whether a 'link "..."' line starts here ('link' is not
+// a keyword: it is one only before a string at the top level).
+func (p *parser) isLink() bool {
+	t := p.peek()
+	return t.Kind == Ident && t.Text == "link" && p.peekN(1).Kind == StrLit
+}
+
+// externType parses 'extern type name drop "c_function"'.
+func (p *parser) externType() *ExternTypeDecl {
+	t := p.expect("extern")
+	p.expect("type")
+	name := p.ident("a type name")
+	xd := &ExternTypeDecl{Pos: t.Pos, Name: name.Text}
+	if d := p.peek(); d.Kind != Ident || d.Text != "drop" || p.peekN(1).Kind != StrLit {
+		panic(bail{diag.Errorf(d.Pos, "expected 'drop \"c_function\"' after 'extern type %s', found %s", name.Text, d).
+			Note("a handle is linear and free(h) must release it: name the C function 'void f(void *)' that does, e.g. extern type %s drop \"%s_free\"", name.Text, name.Text)})
+	}
+	p.next()
+	xd.Drop = p.next().Text
+	if !cIdent(xd.Drop) {
+		p.fail(p.toks[p.i-1], "the drop function %q is not a C identifier", xd.Drop)
+	}
+	p.accept(";")
+	p.end(xd)
+	return xd
+}
+
+// cIdent tells whether s is a C identifier.
+func cIdent(s string) bool {
+	for i, c := range s {
+		if !(c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || i > 0 && c >= '0' && c <= '9') {
+			return false
+		}
+	}
+	return s != ""
 }
 
 // typeParams parses '[T: type, U: type]' after the '[' of a type declaration.
@@ -314,6 +370,12 @@ func (p *parser) decl1() *FnDecl {
 	t := p.next()
 	d := &FnDecl{Pos: t.Pos}
 	switch {
+	case t.Kind == Keyword && t.Text == "extern":
+		if !p.is("fn") {
+			p.fail(p.peek(), "expected 'fn' or 'type' after 'extern', found %s", p.peek())
+		}
+		p.next()
+		d.Kind, d.Extern = KFn, true
 	case t.Kind == Keyword && t.Text == "fn":
 		d.Kind = KFn
 	case t.Kind == Keyword && t.Text == "lemma":
@@ -324,7 +386,7 @@ func (p *parser) decl1() *FnDecl {
 		p.expect("fn")
 		d.Kind = KSpec
 	default:
-		p.fail(t, "expected 'fn', 'lemma', 'axiom' or 'spec fn' at top level, found %s", t)
+		p.fail(t, "expected 'fn', 'lemma', 'axiom', 'spec fn' or 'extern fn' at top level, found %s", t)
 	}
 	d.Name = p.ident("a name").Text
 	if p.accept("[") {
@@ -387,6 +449,22 @@ func (p *parser) decl1() *FnDecl {
 		}
 	}
 body:
+	if d.Extern {
+		d.CSym = d.Name
+		if p.is("{") || p.is("=") && p.peekN(1).Kind != StrLit {
+			panic(bail{diag.Errorf(p.peek().Pos, "an extern fn has no body; it is implemented in C").
+				Note("end the declaration after its clauses, optionally with '= \"c_symbol\"' to name the C function")})
+		}
+		if p.accept("=") {
+			sym := p.next()
+			if !cIdent(sym.Text) {
+				p.fail(sym, "the C symbol %q is not a C identifier", sym.Text)
+			}
+			d.CSym = sym.Text
+		}
+		p.accept(";")
+		return d
+	}
 	if d.Kind == KAxiom {
 		if p.is("{") || p.is("=") {
 			p.fail(p.peek(), "an axiom has no body; it is trusted as stated")

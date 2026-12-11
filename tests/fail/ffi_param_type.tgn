@@ -1,0 +1,4 @@
+// expect: cannot take
+enum color { Red, Green }
+extern fn f(c: color) -> int
+fn main() {}

@@ -1,0 +1,4 @@
+// expect: cannot be called in a static expression
+extern fn f(x: int) -> (r: int) ensures r > x
+spec fn g(x: int) -> int = f(x)
+fn main() {}

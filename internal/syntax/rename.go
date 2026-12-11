@@ -36,6 +36,9 @@ func Rename(prog *Program, f func(name string, pos diag.Pos) string) {
 			td.Fields[i].Ty = r.ty(td.Fields[i].Ty)
 		}
 	}
+	for _, xd := range prog.Externs {
+		xd.Name = f(xd.Name, xd.Pos)
+	}
 	for _, d := range prog.Decls {
 		r.locals, r.tparams = declLocals(d), staticNames(d.TypeParams)
 		d.Name = f(d.Name, d.Pos)

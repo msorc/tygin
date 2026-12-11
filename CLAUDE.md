@@ -51,12 +51,12 @@ whole programs.
 |---|---|
 | `cmd/tygin` | CLI: check / emit-c / build / run / fmt / lsp. Every subcommand loads programs through `internal/load` |
 | `internal/syntax` | lexer, AST, recursive-descent parser. `Node.RT` = runtime type filled by checker. `clone.go` copies a generic function with its type parameters substituted; `rename.go` (`Rename`) rewrites a file's top-level names in place (for qualified imports). The parser joins `alias . name` into one identifier `alias.name` for the aliases of the file's `import ... as alias` lines. `ParseFile(file, src)` also fills `Program.Imports`, `Items` (source order, `impl` blocks), `Comments` and `Layout` (end positions, parentheses, `= expr` bodies, `_` literals) for tools; the checker ignores them |
-| `internal/load` | loads a file and its `import`s (relative paths, once each, cycles and cross-file duplicate names are errors), merges them into one `Program` (imports first); `Result.Render` renders a diagnostic against the file it points into. A file imported `as m` gets `File.Prefix` and its declarations are renamed `m.f` (see invariants) |
+| `internal/load` | loads a file and its `import`s (relative paths, once each, cycles and cross-file duplicate names are errors), merges them into one `Program` (imports first; `link` files resolved against their file's directory, a missing one is an error at its line); `Result.Render` renders a diagnostic against the file it points into. A file imported `as m` gets `File.Prefix` and its declarations are renamed `m.f` (see invariants) |
 | `internal/format` | `tygin fmt`: prints the AST back as canonical source, keeping comments. Must stay idempotent and AST-preserving (tested on every repository file) |
 | `internal/lsp` | `tygin lsp`: hand-written JSON-RPC/LSP over stdio; incremental sync (UTF-16 ranges); debounced, serialized checks; diagnostics, formatting, hover (inferred types of locals from `check.Info`, else declarations), definition, completion (`complete.go`) |
 | `internal/static` | static terms (`Var`, `IntC`, `BoolC`, `App`), light simplifying constructors, `Subst`, printing as Tygin source; `eval.go` evaluates a term in a counterexample model; `smt.go` keeps a pool of `z3 -in` processes (each query in push/pop; idle processes are reused most-recent-first, at most one per CPU; a `sat` answer is re-asked after `(reset)` so models do not depend on scheduling), renames query vars canonically, and caches results in memory and on disk (`TYGIN_CACHE`, `off` to disable), with model parsing for counterexamples |
-| `internal/check` | `sig.go` elaborates signatures; `slots.go` elaborates record types and handles array contents inside records (slots, writes through fields, aliasing at calls); `group.go` elaborates all enums and records as one group (shells, indices, linearity, then fields) so they may refer to each other; `check.go` holds per-function state, `prove`, return matching and leak errors; `infer.go` handles expressions and statements, linearity, records and fields; `recover.go` holds error recovery (`recovering`, `TyErr`, poison, lenient); `enum.go` handles enums, field templates, constructors, `match`, and the n-way branch join shared with `if`; `generic.go` handles type-argument inference and instantiation; `passthru.go` infers which inputs a generic function's results are (indices through `T`); `gentype.go` handles generic enums/records and the locked type tables; `call.go` handles calls, built-ins, index unification and termination; `linarr.go` handles arrays of linear enums (element places, `replace`, `arr_new` of a payload-free variant, element tag tests, the borrowed-element `match` rule); `scc.go` builds the recursive groups (SCCs of the call graph) and checks measures across them; `chan.go` handles `spawn` and channels; `info.go` is the opt-in position table for tools (`CheckWithInfo`); `pos.go` formats cross-file line references in notes; `explain.go` explains failed proofs in user terms (measure values, failing loop paths); `text.go` handles owned texts, files, their built-ins and the built-in enums `line`/`opened`/`maybe_int` |
-| `internal/cgen` | emits GNU C11 (statement expressions `({ ... })`); erases lemmas, asserts and indices; `runtime.go` is the green-thread runtime (C), included only when a program spawns or uses channels; `text.go` is texts and files (`tl_text`, `tl_file`), included only when used; `stack.go` runs main on a large stack |
+| `internal/check` | `sig.go` elaborates signatures; `slots.go` elaborates record types and handles array contents inside records (slots, writes through fields, aliasing at calls); `group.go` elaborates all enums and records as one group (shells, indices, linearity, then fields) so they may refer to each other; `check.go` holds per-function state, `prove`, return matching and leak errors; `infer.go` handles expressions and statements, linearity, records and fields; `recover.go` holds error recovery (`recovering`, `TyErr`, poison, lenient); `enum.go` handles enums, field templates, constructors, `match`, and the n-way branch join shared with `if`; `generic.go` handles type-argument inference and instantiation; `passthru.go` infers which inputs a generic function's results are (indices through `T`); `gentype.go` handles generic enums/records and the locked type tables; `call.go` handles calls, built-ins, index unification and termination; `linarr.go` handles arrays of linear enums (element places, `replace`, `arr_new` of a payload-free variant, element tag tests, the borrowed-element `match` rule); `scc.go` builds the recursive groups (SCCs of the call graph) and checks measures across them; `chan.go` handles `spawn` and channels; `info.go` is the opt-in position table for tools (`CheckWithInfo`); `pos.go` formats cross-file line references in notes; `explain.go` explains failed proofs in user terms (measure values, failing loop paths); `text.go` handles owned texts, files, their built-ins and the built-in enums `line`/`opened`/`maybe_int`; `ffi.go` handles extern types (`TyHandle`) and the shape check of `extern fn` signatures |
+| `internal/cgen` | emits GNU C11 (statement expressions `({ ... })`); erases lemmas, asserts and indices; `runtime.go` is the green-thread runtime (C), included only when a program spawns or uses channels; `text.go` is texts and files (`tl_text`, `tl_file`), included only when used; `stack.go` runs main on a large stack; `ffi.go` emits extern fn prototypes (asm-labelled `tlx_` names), their `tl_` wrappers and extern types' drop functions |
 | `internal/diag` | Rust-style diagnostics with source caret and notes. `Pos.File` is "" in the root file and the path in imported files |
 | `examples/`, `apps/` | programs that must verify and run; library files that are imported live in `apps/lib/` (not run on their own) |
 | `tests/fail/` | programs that must be rejected (`tests/fail/lib/` holds files they import) |
@@ -543,6 +543,33 @@ whole programs.
   facts about the type's indices) are keyed by `diag.Pos` and added under
   `Info.mu`, since bodies are checked in parallel; the first entry per
   position and declaration wins (generic instances add one each).
+- FFI (`check/ffi.go`, `cgen/ffi.go`): `extern fn f(..) -> T requires
+  P ensures Q = "sym"` is a `FnDecl` with `Kind == KFn`, `Extern`,
+  `CSym` (the written symbol, else the name as parsed, so qualified
+  renaming does not change it) and `Body == nil`. `checkExtern` allows
+  only params int/nat/bool/str, `text(n)`/`&text(n)`, `arr(int|bool,
+  n)` owned or `&`, extern types owned or `&`, and results
+  int/nat/bool/str/unit/extern type; no type params, no `decreases`,
+  not `main`; the parser rejects bodies and `extern` inside `impl`.
+  The signature is elaborated as usual (calls prove `requires`, assume
+  `ensures`); `checkDecl` skips it like an axiom, so the contract is
+  trusted. It has no body, so it is never in a recursive group and
+  `computeWrites` finds no writes (C must not write borrowed arrays).
+  Erased code cannot call it: `pure` and `conv` (via `c.externFns` in
+  `constSym`, `sym.extern`) give FFI-specific errors. `extern type h
+  drop "f"` (`Program.Externs`, `c.externs`) is `TyHandle{Name}`
+  (`namedType` -> `handleType`): linear, borrowable (`&h`, field
+  places), freed by `free` (cgen calls the drop), allowed in record
+  fields and payloads (makes an enum linear in `group.go`), rejected as
+  a channel message, type argument, `var` or lemma param. cgen: a
+  handle is `void *` (`RHandle`); each extern fn gets `extern RET
+  tlx_f(CPARAMS) TL_SYM("sym")` (an asm label with
+  `__USER_LABEL_PREFIX__`, so no clash with headers) and a static
+  wrapper `tl_f` with the Tygin signature that passes arrays/texts as
+  `data, len`; `dropOf`/`free` call `tlx_drop_<type>`. `link "m"` /
+  `link "x.c"` (`Program.Links`, header only, `link` is contextual)
+  are added by `cmd/tygin` to the cc command (files after the
+  generated C, then `-lname`, then `--ldflags`).
 - Notes that cite another place use `lineRef`/`posRef` (`pos.go`): "line
   N" in the same file, `path:N` in another, "line N of the main file"
   for the root.
@@ -601,9 +628,12 @@ fn initial(t: &text(n)) -> int requires n > 0 = byte_at(t, 0)   // text(n): owne
 let s = concat(text_of("ab"), t);   // text(2 + n); also append_text(s, u), append_byte(s, b), slice(s, i, j), int_to_text(x)
 match read_line() { Eof => 0, Line(t) => { let k = len(t); free(t); k } }   // line; parse_int(t): IsInt(v) | NotInt
 match open_read(path) { OpenFailed(code) => code, Opened(f) => { read_line_from(f) ...; close_file(f); 0 } }  // file is linear
+link "glue.c"  link "m"   // file start, with imports: a C file (relative to this file) or a library (-lm)
+extern fn isqrt(x: int) -> (r: int) requires x >= 0 ensures 0 <= r && r <= x = "tg_isqrt"   // requires proved, ensures trusted
+extern type conn drop "conn_close"   extern fn conn_send(c: &conn, x: int) -> bool   // linear void* handle; free(c) calls conn_close
 ```
 
-Built-ins: `arr_new(n, v)`, `replace(a, i, v)` (arrays of linear enums), `free(a)` (arrays, records and linear enums), `len(a)`, `slice(a, i, j)` (arrays and texts), `print(x)`, `println(x?)`,
+Built-ins: `arr_new(n, v)`, `replace(a, i, v)` (arrays of linear enums), `free(a)` (arrays, records, linear enums and extern handles), `len(a)`, `slice(a, i, j)` (arrays and texts), `print(x)`, `println(x?)`,
 `read_int()`, `read_byte()` (`-1..255`, -1 at EOF), `sleep_ms(ms)`; texts: `text_of(s)`, `concat(a, b)`,
 `append_text(a, b)`, `append_byte(t, b)`, `slice(t, i, j)`, `byte_at(t, i)`, `text_eq`, `text_cmp`, `int_to_text(x)`,
 `parse_int(t)`, `read_line()`; files: `open_read(path)`, `open_write(path)`, `read_line_from(f)`, `write_text(f, x)`,
@@ -705,6 +735,14 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`. Comments:
   is syntactic, so a call in a branch that never runs still joins a
   group. Calls out of a group are not compared: a terminating group may
   still call a partial function or run a loop without `decreases`.
+- FFI: extern fn contracts are trusted (nothing checks the C side,
+  including that it does not write borrowed arrays or keep borrowed
+  handles). No callbacks into Tygin, no variadic functions, no C structs
+  by value, no floats (wrap in glue), and results cannot be arrays,
+  texts or records. Extern handles have no indices, cannot be messages,
+  `var`s or type arguments, and are always "live" (a C `NULL` must be
+  handled by the C side). A blocking C call blocks its worker thread;
+  C writes to stdout bypass Tygin's task output buffer.
 - The formatter does not wrap long expressions other than chains of one
   binary operator, and moves comments inside an expression to the end of
   its line.
@@ -712,8 +750,8 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`. Comments:
 ## Roadmap
 
 `ROADMAP.md` holds what is done and the agreed order of what is next
-(FFI, constrained generics and collections, function values, gradual
-verification, floats, ...). `DESIGN.md` explains the design and why;
+(constrained generics and collections, function values, gradual
+verification, floats, ...; C FFI is done). `DESIGN.md` explains the design and why;
 keep both in step with features.
 
 ## Style

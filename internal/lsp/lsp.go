@@ -636,6 +636,8 @@ func lookup(res *load.Result, name string) *found {
 				}
 			case it.Type != nil && it.Type.Name == name:
 				return &found{f, it.Type.Pos, name, format.Decl(it.Type, nil)}
+			case it.Extern != nil && it.Extern.Name == name:
+				return &found{f, it.Extern.Pos, name, format.ExternType(it.Extern)}
 			case it.Enum != nil:
 				if it.Enum.Name == name {
 					return &found{f, it.Enum.Pos, name, format.Decl(nil, it.Enum)}
