@@ -4,6 +4,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -39,7 +40,8 @@ environment:
 
 flags (before or after FILE):
   -j N              check N declarations in parallel (default: one per CPU)
-  --check-overflow  prove that int arithmetic never overflows int64
+  --check-overflow  int arithmetic overflowing int64 is an error (default: a warning)
+  --no-check-overflow  do not check int arithmetic for overflow at all
   -o OUT      output binary for build
   --cflags F  C compiler flags (default: -O2)
   --ldflags F extra linker arguments, after the sources (e.g. "-L/opt/lib -lfoo")
@@ -55,9 +57,10 @@ func main() {
 			os.Exit(runFmt(os.Args[2:]))
 		case "lsp":
 			fset := flag.NewFlagSet("lsp", flag.ExitOnError)
-			overflow := fset.Bool("check-overflow", false, "prove that int arithmetic never overflows int64")
+			overflow := fset.Bool("check-overflow", false, "overflow is an error")
+			noOverflow := fset.Bool("no-check-overflow", false, "no overflow checks")
 			_ = fset.Parse(os.Args[2:])
-			check.CheckOverflow = *overflow
+			check.CheckOverflow, check.NoCheckOverflow = *overflow, *noOverflow
 			os.Exit(lsp.Run(os.Stdin, os.Stdout, os.Stderr))
 		}
 	}
@@ -79,7 +82,8 @@ func main() {
 	ldflags := fset.String("ldflags", "", "extra linker arguments, after the sources")
 	debug := fset.Bool("g", false, "debug info: #line directives to the Tygin source, and -g -O0")
 	jobs := fset.Int("j", 0, "declarations to check in parallel (0: one per CPU)")
-	overflow := fset.Bool("check-overflow", false, "prove that int arithmetic never overflows int64")
+	overflow := fset.Bool("check-overflow", false, "int arithmetic overflowing int64 is an error (default: a warning)")
+	noOverflow := fset.Bool("no-check-overflow", false, "do not check int arithmetic for overflow")
 	runPat := fset.String("run", "", "test: run only the tests whose name matches this regular expression")
 	verbose := fset.Bool("v", false, "test: show the output of passing tests too")
 	timeout := fset.Duration("timeout", time.Minute, "test: time limit of each test")
@@ -117,13 +121,17 @@ func main() {
 	}
 	prog := res.Prog
 	check.Jobs = *jobs
-	check.CheckOverflow = *overflow
+	if *overflow && *noOverflow {
+		fmt.Fprintln(os.Stderr, "tygin: --check-overflow and --no-check-overflow contradict each other")
+		os.Exit(2)
+	}
+	check.CheckOverflow, check.NoCheckOverflow = *overflow, *noOverflow
 	solver, err := static.NewSolver()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "tygin:", err)
 		os.Exit(1)
 	}
-	errs := check.Check(prog, solver)
+	errs, warns := check.CheckWarn(prog, solver)
 	if (cmd == "check" || cmd == "test") && !hasMain(res.Root) {
 		// A library file: check its declarations, there is nothing to run.
 		var keep []*diag.Error
@@ -134,6 +142,7 @@ func main() {
 		}
 		errs = keep
 	}
+	printWarnings(os.Stderr, res, warns, color)
 	if len(errs) > 0 {
 		for _, e := range errs {
 			fmt.Fprint(os.Stderr, res.Render(e, color))
@@ -181,6 +190,29 @@ func main() {
 				os.Exit(1)
 			}
 		}
+	}
+}
+
+// maxShownWarnings is how many warnings are printed in full; the rest
+// are counted, so a program with hundreds of possible overflows does not
+// drown its output.
+const maxShownWarnings = 3
+
+// printWarnings prints the first warnings in full and a summary line.
+func printWarnings(w io.Writer, res *load.Result, warns []*diag.Error, color bool) {
+	for i, e := range warns {
+		if i == maxShownWarnings {
+			break
+		}
+		fmt.Fprint(w, res.Render(e, color))
+		fmt.Fprintln(w)
+	}
+	if n := len(warns); n > 0 {
+		more := ""
+		if n > maxShownWarnings {
+			more = fmt.Sprintf(" (%d shown)", maxShownWarnings)
+		}
+		fmt.Fprintf(w, "%d warning(s)%s; '--check-overflow' lists them as errors, 'overflow off' in the file header or '--no-check-overflow' silences them\n", n, more)
 	}
 }
 

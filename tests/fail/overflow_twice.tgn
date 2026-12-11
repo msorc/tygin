@@ -1,0 +1,4 @@
+// expect: already has an 'overflow' line
+overflow off
+overflow warn
+fn main() { }

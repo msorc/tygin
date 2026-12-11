@@ -205,7 +205,8 @@ error: 'b' is annotated 'u8' but may not fit in 0..255
 | `the initial value may not fit in u8 (0..255)` / `build it with arr_new[T = u8](n, v)` | A compact array is made with an explicit element type |
 | `'v' is declared u16 but the new value may not fit in 0..65535` | Each assignment to a fixed-width `var` is a store |
 | `'m' is a u8 (from its initial value) but the new value may not fit in 0..255` (`fixed_var_keeps_range.tgn`) | A `var` set from a `u8` is a `u8`: bound the new value, or declare `var m: int = ...` to hold any int |
-| `this '*' may overflow int64` (with `--check-overflow`) | Bound the operands, or leave the mode off |
+| `warning: this '*' may overflow int64` (default; an error with `--check-overflow` or `overflow check`) | Bound the operands with `requires`, or opt out: `overflow off` in the file header, `--no-check-overflow` |
+| `this file already has an 'overflow' line` | A file has one `overflow off\|warn\|check` line |
 | `the shift amount k may be out of range (0..63)` (`bits_shift_range.tgn`) | Shifting by a negative amount or by 64 or more is undefined in C: test `k` first, or mask it (`k & 63`) |
 | `this '<<' may overflow int64` (with `--check-overflow`, `bits_shl_overflow.tgn`) | `x << k` is `x * 2^k`: bound `x` and `k` |
 | `'&' works on ints, not bools` (`bits_on_bools.tgn`), `'~' works on ints, not bools` | Bitwise operators are for ints; for bools write `&&`, `\|\|`, `!=`, `!` |

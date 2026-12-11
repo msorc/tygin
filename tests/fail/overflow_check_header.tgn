@@ -1,0 +1,4 @@
+// expect: this '*' may overflow int64
+overflow check
+fn sq(x: int) -> int = x * x
+fn main() { println(sq(3)); }

@@ -20,6 +20,8 @@ import (
 type Info struct {
 	mu sync.Mutex
 	at map[diag.Pos][]*Entry
+	// Warnings are the diagnostics that do not fail the check (CheckWarn).
+	Warnings []*diag.Error
 }
 
 // Entry describes a local at one position.
@@ -45,7 +47,9 @@ func (e *Entry) String() string {
 // declaration with an error has entries up to the error.
 func CheckWithInfo(prog *syntax.Program, solver *static.Solver) ([]*diag.Error, *Info) {
 	info := &Info{at: map[diag.Pos][]*Entry{}}
-	return checkProgram(prog, solver, info), info
+	var errs []*diag.Error
+	errs, info.Warnings = diag.Split(checkProgram(prog, solver, info))
+	return errs, info
 }
 
 // BuiltinNames lists the names the checker defines itself: built-in

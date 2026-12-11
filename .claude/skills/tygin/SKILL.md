@@ -46,7 +46,10 @@ the program.
    `tygin test`.
 
 Flags go before or after the file: `tygin check prog.tgn --check-overflow`
-(also proves int64 arithmetic never overflows), `-j N`, `--no-color`.
+(int64 overflow becomes an error instead of the default warning),
+`--no-check-overflow` (no overflow checks), `-j N`, `--no-color`. A file
+header line `overflow off` (or `warn`, `check`) sets the mode per file.
+Overflow warnings do not fail the check; bound operands with `requires`.
 
 When stuck on a proof, see [references/diagnostics.md](references/diagnostics.md):
 it maps each message to its usual fix and lists debugging moves

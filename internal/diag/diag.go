@@ -31,6 +31,9 @@ type Error struct {
 	Pos   Pos
 	Msg   string
 	Notes []string
+	// Warning marks a diagnostic that does not fail the check (rendered
+	// "warning:"; the language server gives it severity Warning).
+	Warning bool
 }
 
 func (e *Error) Error() string { return e.Pos.String() + ": " + e.Msg }
@@ -53,7 +56,14 @@ func Render(file, src string, e *Error, color bool) string {
 		red, blue, bold, reset = "\x1b[31;1m", "\x1b[34;1m", "\x1b[1m", "\x1b[0m"
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "%serror%s%s: %s%s\n", red, reset, bold, e.Msg, reset)
+	kind := "error"
+	if e.Warning {
+		kind = "warning"
+		if color {
+			red = "\x1b[33;1m"
+		}
+	}
+	fmt.Fprintf(&b, "%s%s%s%s: %s%s\n", red, kind, reset, bold, e.Msg, reset)
 	fmt.Fprintf(&b, "  %s-->%s %s:%d:%d\n", blue, reset, file, e.Pos.Line, e.Pos.Col)
 	lines := strings.Split(src, "\n")
 	if src != "" && e.Pos.Line >= 1 && e.Pos.Line <= len(lines) {
@@ -78,4 +88,22 @@ func Render(file, src string, e *Error, color bool) string {
 		}
 	}
 	return b.String()
+}
+
+// Split separates warnings from errors, dropping warnings that repeat
+// (the same position and text, as in several instances of a generic).
+func Split(all []*Error) (errs, warns []*Error) {
+	seen := map[string]bool{}
+	for _, e := range all {
+		if !e.Warning {
+			errs = append(errs, e)
+			continue
+		}
+		k := e.Pos.String() + "\x00" + e.Msg
+		if !seen[k] {
+			seen[k] = true
+			warns = append(warns, e)
+		}
+	}
+	return errs, warns
 }

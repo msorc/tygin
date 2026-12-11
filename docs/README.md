@@ -27,7 +27,7 @@ reference.
 | [Basics](language/basics.md) | Values, `let`, blocks, `if`, functions, built-ins |
 | [Indexed types](language/indexed-types.md) | `int(n)`, implicit indices, `requires`/`ensures`, existential results, path facts |
 | [Loops](language/loops.md) | `var` locals, `var` arrays and records, `while` with `invariant` and `decreases`, counted `for i in lo..hi`, `break`, `continue` |
-| [Integers: fixed widths, bits and overflow](language/overflow.md) | `u8`, `u16`, `u32`, `i8`, `i16`, `i32` (ranges proved where values are stored, compact arrays and fields, `to_u8`/`wrap_u8`); bitwise operators `& \| ^ ~ << >>`, hex and binary literals; `--check-overflow`: proving arithmetic fits in int64, and why it is not the default |
+| [Integers: fixed widths, bits and overflow](language/overflow.md) | `u8`, `u16`, `u32`, `i8`, `i16`, `i32` (ranges proved where values are stored, compact arrays and fields, `to_u8`/`wrap_u8`); bitwise operators `& \| ^ ~ << >>`, hex and binary literals; overflow checking: proving arithmetic fits in int64 (warnings by default, `--check-overflow`, `--no-check-overflow`, the `overflow` header line) and the plan to make it an error |
 | [Floats](language/floats.md) | `float` (C double): literals, IEEE arithmetic, opaque to the solver, `to_float`/`to_int`, `sqrt`, `pow`, trigonometry, `parse_float`, clocks and random numbers, how floats print |
 
 ### Proofs

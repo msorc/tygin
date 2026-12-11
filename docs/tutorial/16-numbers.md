@@ -224,10 +224,11 @@ which is what indexing a table with `h & (n - 1)` needs.
 
 ## Overflow: `--check-overflow`
 
-By default the checker treats `int` as a mathematical integer while the
-program computes in int64. A program that overflows at run time can
-still verify. With `--check-overflow` every runtime `+ - * / %` must
-also be proved to stay in int64:
+The checker treats `int` as a mathematical integer while the program
+computes in int64. A program that overflows at run time can still
+verify, so every runtime `+ - * / %` is also checked to stay in int64:
+a failure is a warning by default, and an error with `--check-overflow`
+(`--no-check-overflow`, or `overflow off` in a file, turns the check off):
 
 ```sh
 tygin check --check-overflow prog.tgn
@@ -295,10 +296,10 @@ fn main() {
   cannot, and the checker sees why.
 - `brighten`: an `i16` step makes `v + k` small, with no `requires`.
 
-Why is the mode not on by default? Most programs would need bounds on
-nearly every input: a factorial of 30 really does overflow. Turn it on
-for code that handles untrusted sizes, money or hashes; the
-[overflow page](../language/overflow.md#why-overflow-checking-is-not-on-by-default)
+Why are failures only warnings? Most programs would need bounds on
+nearly every input: a factorial of 30 really does overflow. Make them
+errors for code that handles untrusted sizes, money or hashes; the
+[overflow page](../language/overflow.md#why-overflow-failures-are-warnings-not-errors-yet)
 has the numbers and the plan. A test file in this repository asks for it
 with a second header line `// flags: --check-overflow`.
 

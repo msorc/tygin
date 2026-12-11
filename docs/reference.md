@@ -21,6 +21,7 @@ ordinary names):
 | Word | Where | Meaning |
 |---|---|---|
 | `as` | `import "lib/x" as x` | qualified import ([Tooling](tooling.md#qualified-imports)) |
+| `overflow` | `overflow off`, `overflow warn`, `overflow check` at the top of a file | the file's overflow mode ([Overflow](language/overflow.md#overflow-checking)) |
 | `link` | `link "m"`, `link "glue.c"` at the top of a file | add a C library or C file to the build ([Calling C](language/ffi.md#linking-link)) |
 | `drop` | `extern type h drop "c_free"` | the C function `free(h)` calls ([Calling C](language/ffi.md)) |
 | `trait` | `trait Name: Super { fn m(x: &Self) -> int }` | a user-defined bound, with optional supertraits ([Traits](language/traits.md)) |
@@ -115,6 +116,7 @@ element replaced), `old(a)`, `len(a)`, and calls to `spec fn`s.
 |---|---|---|
 | `import "lib/x"` / `import "std/vec"` / `import "lib/x" as x` | bring in another file, plainly or qualified | [Tooling](tooling.md#files-and-imports) |
 | `link "m"` / `link "glue.c"` | link a C library or file | [Calling C](language/ffi.md) |
+| `overflow off` / `overflow warn` / `overflow check` | this file's int64 overflow mode: no checks / failures are warnings (the default) / failures are errors | [Overflow](language/overflow.md#overflow-checking) |
 | `fn f(x: int, a: &arr(int, n)) -> T requires P ensures Q decreases m { body }` | a function; `= expr` for a one-expression body | [Basics](language/basics.md), [Indexed types](language/indexed-types.md) |
 | `fn f[T: type](..)`, `fn f[T: Ord + Show](..)` | generic function, with bounds `Eq`, `Ord`, `Copy`, `Show` or a trait | [Generics](language/generics.md) |
 | `decreases a, b` | lexicographic measure | [Proofs](language/proofs.md#lexicographic-measures) |
@@ -336,9 +338,11 @@ linear parts), `Show` (`print`, `f"{x}"`); see [Generics](language/generics.md#b
 | `tygin emit-c FILE.tgn` | print the generated C |
 | `tygin test FILE.tgn [-run RE] [-v] [-timeout D]` | run the `test fn`s, each in its own process |
 | `tygin fmt [-check] FILE...` | format in place, or list files that would change |
-| `tygin lsp [--check-overflow]` | language server on stdio ([Tooling](tooling.md#language-server)) |
+| `tygin lsp [--check-overflow \| --no-check-overflow]` | language server on stdio ([Tooling](tooling.md#language-server)) |
 
-Flags: `-j N` (parallel checking), `--check-overflow`, `-o OUT`,
+Flags: `-j N` (parallel checking), `--check-overflow` (overflow is an
+error), `--no-check-overflow` (no overflow checks; the default reports
+possible overflows as warnings), `-o OUT`,
 `--cflags "..."` (default `-O2`), `--ldflags "..."`, `-g` (debug build
 with `#line` to the `.tgn` source), `--no-color`.
 

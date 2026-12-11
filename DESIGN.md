@@ -67,8 +67,12 @@ source ─▶ load   (file and its imports ─▶ one program)
   divisor. **Overflow**: static ints are mathematical and runtime ints
   int64; `--check-overflow` proves every runtime operation stays in
   range, assuming in-scope ints are int64 (true at run time), so checked
-  results are exact. It stays opt-in: 55 of 70 repository programs
-  fail it, mostly on real overflows of unbounded inputs.
+  results are exact. Phase 1 of the plan to make it the default is in:
+  a failure is a *warning* unless the file or the command line asks
+  for an error (`overflow check`, `--check-overflow`) or no check
+  (`overflow off`, `--no-check-overflow`); warnings never fail a
+  check. They are not errors yet because 55 of 70 repository programs
+  would fail, mostly on real overflows of unbounded inputs.
 - **Fixed-width integers** (`u8` ... `i32`) are refinements, not new
   arithmetic: a value is an int whose range is a fact where it is
   received and an obligation where it is stored, exactly like `nat`

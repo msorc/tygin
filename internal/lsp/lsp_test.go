@@ -12,8 +12,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/misha/tygin/internal/check"
 	"github.com/misha/tygin/internal/diag"
 )
+
+// TestMain turns the overflow warnings off: most tests expect no
+// diagnostics at all from ordinary arithmetic.
+func TestMain(m *testing.M) {
+	check.NoCheckOverflow = true
+	os.Exit(m.Run())
+}
 
 type client struct {
 	t      *testing.T
@@ -291,6 +299,28 @@ func TestServerExtern(t *testing.T) {
 	})
 	if newText, _ := get(edits, 0, "newText").(string); !strings.Contains(newText, "fn main() {\n  let c = session_open(80);\n") {
 		t.Errorf("formatting: %q", newText)
+	}
+}
+
+// An overflow that cannot be ruled out is a Warning (severity 2) in the
+// default mode, and not an error.
+func TestServerOverflowWarning(t *testing.T) {
+	if _, err := exec.LookPath("z3"); err != nil && os.Getenv("TYGIN_SMT") == "" {
+		t.Skip("z3 not found")
+	}
+	check.NoCheckOverflow = false
+	defer func() { check.NoCheckOverflow = true }()
+	c, _ := startServer(t)
+	c.call("initialize", map[string]any{"capabilities": map[string]any{}})
+	c.notify("initialized", map[string]any{})
+	uri := pathToURI(filepath.Join(t.TempDir(), "main.tgn"))
+	c.notify("textDocument/didOpen", map[string]any{"textDocument": map[string]any{
+		"uri": uri, "languageId": "tygin", "version": 1,
+		"text": "fn sq(x: int) -> int = x * x\nfn main() { println(sq(2)); }\n",
+	}})
+	ds := c.diagnostics(uri)
+	if len(ds) != 1 || get(ds[0], "severity") != float64(2) {
+		t.Fatalf("want one warning, got %v", ds)
 	}
 }
 

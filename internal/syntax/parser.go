@@ -153,7 +153,17 @@ func (p *parser) program() (prog *Program, err *diag.Error) {
 		}
 	}()
 	prog = &Program{}
-	for p.is("import") || p.isLink() {
+	for p.is("import") || p.isLink() || p.isOverflow() {
+		if p.isOverflow() {
+			t := p.next()
+			m := p.next()
+			if prog.Overflow != "" {
+				p.fail(t, "this file already has an 'overflow' line")
+			}
+			p.accept(";")
+			prog.Overflow, prog.OverflowPos = m.Text, t.Pos
+			continue
+		}
 		if p.isLink() {
 			t := p.next()
 			path := p.next()
@@ -308,6 +318,14 @@ func (p *parser) traitDecl() *TraitDecl {
 func (p *parser) isLink() bool {
 	t := p.peek()
 	return t.Kind == Ident && t.Text == "link" && p.peekN(1).Kind == StrLit
+}
+
+// isOverflow tells whether an 'overflow off|warn|check' line starts here
+// (a contextual word, only in the header, only before one of the three).
+func (p *parser) isOverflow() bool {
+	t, m := p.peek(), p.peekN(1)
+	return t.Kind == Ident && t.Text == "overflow" && m.Kind == Ident &&
+		(m.Text == "off" || m.Text == "warn" || m.Text == "check")
 }
 
 // externType parses 'extern type name drop "c_function"'.

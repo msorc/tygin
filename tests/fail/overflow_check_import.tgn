@@ -1,0 +1,3 @@
+// expect: this '*' may overflow int64
+import "lib/ovcheck"
+fn main() { println(cube(2)); }

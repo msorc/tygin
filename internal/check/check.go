@@ -15,13 +15,15 @@ import (
 )
 
 type checker struct {
-	solver   *static.Solver
-	sigs     map[string]*Sig
-	recs     *table[*RecDef]  // records, including instances of generic ones
-	enums    *table[*EnumDef] // enums, including instances of generic ones
-	variants map[string]*VariantDef
-	declared map[string]string // every user type name: "type" or "enum"
-	externs  map[string]*syntax.ExternTypeDecl
+	// overflowFiles: each file's 'overflow' header line (read-only).
+	overflowFiles map[string]string
+	solver        *static.Solver
+	sigs          map[string]*Sig
+	recs          *table[*RecDef]  // records, including instances of generic ones
+	enums         *table[*EnumDef] // enums, including instances of generic ones
+	variants      map[string]*VariantDef
+	declared      map[string]string // every user type name: "type" or "enum"
+	externs       map[string]*syntax.ExternTypeDecl
 	// externFns are the names of extern fns (read-only once set).
 	externFns map[string]bool
 	generics  map[string]*generic
@@ -132,11 +134,19 @@ var builtins = map[string]bool{
 // checking goes on (up to MaxErrors per declaration); any other error
 // ends the declaration.
 func Check(prog *syntax.Program, solver *static.Solver) []*diag.Error {
-	return checkProgram(prog, solver, nil)
+	errs, _ := CheckWarn(prog, solver)
+	return errs
+}
+
+// CheckWarn is Check that also returns the warnings (overflow proofs
+// that failed in warn mode; see CheckOverflow). Warnings do not make a
+// program wrong.
+func CheckWarn(prog *syntax.Program, solver *static.Solver) (errs, warns []*diag.Error) {
+	return diag.Split(checkProgram(prog, solver, nil))
 }
 
 func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*diag.Error {
-	c := &checker{solver: solver, info: info, sigs: map[string]*Sig{}, recs: newTable[*RecDef](),
+	c := &checker{overflowFiles: prog.OverflowFiles, solver: solver, info: info, sigs: map[string]*Sig{}, recs: newTable[*RecDef](),
 		enums: newTable[*EnumDef](), genEnums: map[string]*syntax.EnumDecl{}, genRecs: map[string]*syntax.TypeDecl{},
 		genVariants: map[string]*syntax.EnumDecl{}, variants: map[string]*VariantDef{}, declared: map[string]string{},
 		externs: map[string]*syntax.ExternTypeDecl{}, generics: map[string]*generic{}, insts: map[string]*Sig{}, specs: map[string]*SpecDef{},
@@ -426,6 +436,8 @@ type scope struct {
 
 type fstate struct {
 	c *checker
+	// warning makes the next failed proof a warning (noOverflow).
+	warning bool
 	// placeOK is a field or element expression that may be linear
 	// because it is only looked at (placeArg, structural.go).
 	placeOK syntax.Expr
@@ -490,8 +502,38 @@ const MaxErrors = 10
 type tooMany struct{}
 
 // CheckOverflow makes every runtime +, -, *, / and % prove that its
-// result fits in int64 (the --check-overflow mode).
-var CheckOverflow bool
+// result fits in int64 and reports failures as errors in every file
+// (the --check-overflow mode). NoCheckOverflow turns the checks off in
+// every file (--no-check-overflow). With neither, a file's own
+// 'overflow off|warn|check' header line decides, and a file without one
+// is in warn mode: a failed proof is a warning, which does not fail the
+// check (overflow.md has the plan to make errors the default).
+var CheckOverflow, NoCheckOverflow bool
+
+type overflowMode int
+
+const (
+	overflowWarn overflowMode = iota
+	overflowError
+	overflowOff
+)
+
+// overflowModeAt is the mode for an operation in the file of pos.
+func (c *checker) overflowModeAt(pos diag.Pos) overflowMode {
+	switch {
+	case CheckOverflow:
+		return overflowError
+	case NoCheckOverflow:
+		return overflowOff
+	}
+	switch c.overflowFiles[pos.File] {
+	case "off":
+		return overflowOff
+	case "check":
+		return overflowError
+	}
+	return overflowWarn
+}
 
 const (
 	minInt64 = -1 << 63
@@ -505,7 +547,11 @@ func inInt64(t static.Term) static.Term {
 // noOverflow proves, in --check-overflow mode, that result fits in
 // int64. Operands are runtime values, so they are in range already.
 func (fs *fstate) noOverflow(pos diag.Pos, op string, result static.Term, operands ...static.Term) {
-	if !CheckOverflow || fs.ghost || fs.erased > 0 {
+	if fs.ghost || fs.erased > 0 {
+		return
+	}
+	mode := fs.c.overflowModeAt(pos)
+	if mode == overflowOff {
 		return
 	}
 	mark := len(fs.hyps)
@@ -519,9 +565,18 @@ func (fs *fstate) noOverflow(pos diag.Pos, op string, result static.Term, operan
 			fs.assume(inInt64(t))
 		}
 	}
-	fs.prove(inInt64(result), pos, fmt.Sprintf("this '%s' may overflow int64", op),
-		"--check-overflow requires every runtime result to fit in [-2^63, 2^63 - 1]",
-		"bound the operands with 'requires' or a runtime check")
+	msg := fmt.Sprintf("this '%s' may overflow int64", op)
+	if mode == overflowWarn {
+		fs.warning = true
+		fs.prove(inInt64(result), pos, msg,
+			"every runtime result should fit in [-2^63, 2^63 - 1]; this will be an error in a future release",
+			"bound the operands with 'requires' or a runtime check")
+		fs.warning = false
+	} else {
+		fs.prove(inInt64(result), pos, msg,
+			"--check-overflow requires every runtime result to fit in [-2^63, 2^63 - 1]",
+			"bound the operands with 'requires' or a runtime check")
+	}
 	fs.hyps = fs.hyps[:mark]
 	fs.assume(inInt64(result)) // a checked result is a runtime value from now on
 }
@@ -658,6 +713,7 @@ func (fs *fstate) proveWhy(goal static.Term, pos diag.Pos, msg string, why *fail
 		return false // about a value whose checking failed: not meaningful
 	}
 	e := diag.Errorf(pos, "%s", msg)
+	e.Warning = fs.warning
 	for _, n := range notes {
 		e.Note("%s", n)
 	}

@@ -37,6 +37,15 @@ for f in tests/fail/*.tgn; do
   out=$($TYGIN_BIN check "$f" --no-color $(flags "$f") 2>&1)
   if [ $? -ne 0 ] && printf '%s' "$out" | grep -qF "$want"; then pass=$((pass+1)); else echo "FAIL (wrong diagnostic): $f"; echo "  want: $want"; printf '%s\n' "$out" | sed 's/^/  /'; failn=$((failn+1)); fi
 done
+# Warnings (default overflow mode): 'tygin check' must succeed, its output must
+# contain the '// warn:' text of the header and not the '// not:' text.
+for f in tests/warn/*.tgn; do
+  want=$(sed -n '1s|^// warn: ||p' "$f"); not=$(sed -n '2,3s|^// not: ||p' "$f")
+  out=$($TYGIN_BIN check "$f" --no-color 2>&1); rc=$?
+  if [ $rc -eq 0 ] && printf '%s' "$out" | grep -qF "$want" && { [ -z "$not" ] || ! printf '%s' "$out" | grep -qF "$not"; }; then pass=$((pass+1)); else echo "FAIL (warnings): $f"; printf '%s\n' "$out" | sed 's/^/  /'; failn=$((failn+1)); fi
+  # --no-check-overflow silences every warning, --check-overflow makes them errors.
+  if $TYGIN_BIN check "$f" --no-color --no-check-overflow 2>&1 | grep -q warning; then echo "FAIL (--no-check-overflow warns): $f"; failn=$((failn+1)); else pass=$((pass+1)); fi
+done
 # Every complete program (a ```tygin block with 'fn main') in docs/ must verify.
 # Each is checked from a directory mirroring its page's, next to a link to
 # apps/, so an import relative to the page ("std/vec") works.
@@ -65,6 +74,6 @@ for f in "$tmpd"/*.tgn "$tmpd"/docs/*.tgn "$tmpd"/docs/*/*.tgn "$tmpd"/skill/*.t
 done
 rm -rf "$tmpd"
 # Examples and apps are kept in canonical 'tygin fmt' style.
-if out=$($TYGIN_BIN fmt -check examples/*.tgn apps/*.tgn apps/lib/*.tgn std/*.tgn tests/stdin/*.tgn tests/test/*.tgn 2>&1); then pass=$((pass+1)); else echo "FAIL (not formatted; run tygin fmt):"; printf '%s\n' "$out" | sed 's/^/  /'; failn=$((failn+1)); fi
+if out=$($TYGIN_BIN fmt -check examples/*.tgn apps/*.tgn apps/lib/*.tgn std/*.tgn tests/stdin/*.tgn tests/test/*.tgn tests/warn/*.tgn tests/warn/lib/*.tgn 2>&1); then pass=$((pass+1)); else echo "FAIL (not formatted; run tygin fmt):"; printf '%s\n' "$out" | sed 's/^/  /'; failn=$((failn+1)); fi
 echo "$pass passed, $failn failed"
 [ $failn -eq 0 ]

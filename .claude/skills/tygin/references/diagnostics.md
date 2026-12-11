@@ -75,7 +75,7 @@ error: array index may be out of bounds
 | `possible division by zero` | Divisor not proved `!= 0` | Guard or `requires b != 0` |
 | `'k' is declared nat but may become negative` / `field 'r' is nat but may be negative` | A `nat` gets a possibly negative value | Guard the subtraction |
 | `writing 'b.limits' may break the invariant of 'b' (book)` | A write through a field breaks the record's `requires` | Write only values that keep it; for multi-step changes take the record apart in its impl |
-| `this '+' may overflow int64` | Only with `--check-overflow` | Bound the operands with `requires` / invariants |
+| `this '+' may overflow int64` | A warning by default (an error with `--check-overflow` or `overflow check`) | Bound the operands with `requires` / invariants; or `overflow off` in the file header |
 | `'b' is annotated 'u8' but may not fit in 0..255` / `field 'r' is u8 but the value may not fit` / `x may not fit in u8 (0..255)` / postcondition `cannot prove: r >= 0 && r <= 255` | A value stored as a fixed-width int is not proved in range (arithmetic on `u8`s gives an int, which may be 256) | Bound it (`if x <= 255`), widen the type (`-> u16`), or wrap on purpose: `wrap_u8(x)` |
 | `'m' is a u8 (from its initial value) but the new value may not fit in 0..255` | A `var` set from a `u8` value is a `u8` | Keep it in range, `wrap_u8(...)` on purpose, or declare `var m: int = ...` |
 | `the shift amount k may be out of range (0..63)` | `x << k` / `x >> k` with `k` not proved in `0..63` (undefined in C) | Guard (`if 0 <= k && k < 64`), `requires`, or mask: `x << (k & 63)` |

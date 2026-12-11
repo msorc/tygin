@@ -58,7 +58,16 @@ func (fs *fstate) report(e *diag.Error) bool {
 		}
 	}
 	fs.errs = append(fs.errs, e)
-	if len(fs.errs) >= MaxErrors {
+	if e.Warning {
+		return true // warnings do not count towards the limit
+	}
+	n := 0
+	for _, old := range fs.errs {
+		if !old.Warning {
+			n++
+		}
+	}
+	if n >= MaxErrors {
 		e.Note("stopped checking '%s' after %d errors", fs.sig.Decl.Name, MaxErrors)
 		panic(tooMany{})
 	}

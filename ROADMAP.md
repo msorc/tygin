@@ -29,10 +29,12 @@ or becomes a general-purpose language that also verifies.
    four words; arrays and messages of function values; method-call
    syntax; error conversion between error types
    for `?`, `?` in loops inside closures; overflow checking
-   on by default: measured, 55 of the 70 repository programs fail
-   `--check-overflow` (260+ operations), so the plan in
-   `docs/language/overflow.md` comes first (`--no-check-overflow`, a
-   per-file opt-out, warnings for a release); `u64` (unsigned 64-bit
+   as an error by default: phase 1 is done (warnings by default,
+   `--no-check-overflow`, `overflow off|warn|check` per file); what
+   remains is bounds for the 55 of 70 repository programs that fail
+   `--check-overflow` (260+ operations; or `overflow off` where
+   unbounded math is the point), a release with warnings, then `check`
+   as the default (`docs/language/overflow.md`); `u64` (unsigned 64-bit
    arithmetic of its own, not a range); conversions between `arr(u8)`,
    `arr(int)` and `text`; identities of `x & y` between two unknowns
    (only facts today: bounds and signs).

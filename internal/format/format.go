@@ -59,7 +59,15 @@ func Program(prog *syntax.Program) string {
 	p.lastLine = 0
 	// Imports and links, in source order.
 	ims, lns := prog.Imports, prog.Links
-	for len(ims) > 0 || len(lns) > 0 {
+	ov := prog.Overflow
+	for len(ims) > 0 || len(lns) > 0 || ov != "" {
+		if ov != "" && (len(ims) == 0 || prog.OverflowPos.Before(ims[0].Pos)) && (len(lns) == 0 || prog.OverflowPos.Before(lns[0].Pos)) {
+			p.item(prog.OverflowPos)
+			p.write("overflow " + ov)
+			p.lastLine = prog.OverflowPos.Line
+			ov = ""
+			continue
+		}
 		if len(lns) == 0 || len(ims) > 0 && ims[0].Pos.Before(lns[0].Pos) {
 			im := ims[0]
 			ims = ims[1:]

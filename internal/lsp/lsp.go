@@ -433,6 +433,9 @@ func (s *Server) diagnose(d *document) (out []diagnostic, res *load.Result, info
 		}
 		out = append(out, s.toDiag(d, res, e))
 	}
+	for _, e := range info.Warnings { // overflow warnings: shown, but not failures
+		out = append(out, s.toDiag(d, res, e))
+	}
 	return out, res, info
 }
 
@@ -443,6 +446,14 @@ func hasMain(p *syntax.Program) bool {
 		}
 	}
 	return false
+}
+
+// severity is the LSP DiagnosticSeverity: 1 Error, 2 Warning.
+func severity(e *diag.Error) int {
+	if e.Warning {
+		return 2
+	}
+	return 1
 }
 
 func message(e *diag.Error) string {
@@ -457,7 +468,7 @@ func message(e *diag.Error) string {
 // on the import that brought the file in, with a link to the real place.
 func (s *Server) toDiag(d *document, res *load.Result, e *diag.Error) diagnostic {
 	if e.Pos.File == "" {
-		return diagnostic{Range: wordRange(d.text, e.Pos), Severity: 1, Source: "tygin", Message: message(e)}
+		return diagnostic{Range: wordRange(d.text, e.Pos), Severity: severity(e), Source: "tygin", Message: message(e)}
 	}
 	f := res.File(e.Pos.File)
 	rel := f.Path
@@ -472,7 +483,7 @@ func (s *Server) toDiag(d *document, res *load.Result, e *diag.Error) diagnostic
 		rel = f.Path
 	}
 	dg := diagnostic{
-		Range: r, Severity: 1, Source: "tygin",
+		Range: r, Severity: severity(e), Source: "tygin",
 		Message: fmt.Sprintf("in %s:%d:%d: %s", rel, e.Pos.Line, e.Pos.Col, message(e)),
 	}
 	if uri, ok := fileURI(f); ok {

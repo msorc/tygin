@@ -1,10 +1,11 @@
 # Integers: fixed widths, bits and overflow
 
-By default the checker treats `int` as a mathematical integer while the
-compiled program uses `int64_t`. Proofs about values that stay well inside
-int64 are exact, but a program that overflows at runtime may still verify.
-Fixed-width types (`u8`, `i32`, ...) bound values in the types; the
-`--check-overflow` mode bounds every operation. [Bitwise
+The checker treats `int` as a mathematical integer while the compiled
+program uses `int64_t`. Proofs about values that stay well inside int64
+are exact, but a program that overflows at runtime may still verify, so
+every operation that may overflow is reported (as a warning for now, see
+[Overflow checking](#overflow-checking)).
+Fixed-width types (`u8`, `i32`, ...) bound values in the types. [Bitwise
 operators](#bitwise-operators) work on ints with an exact meaning.
 
 ## Fixed-width integers
@@ -236,16 +237,54 @@ with its facts added to each query that mentions it, so bit-twiddling
 code verifies about as fast as ordinary arithmetic
 (`examples/bits.tgn`: a few milliseconds per obligation).
 
-## `--check-overflow`
+## Overflow checking
+
+Every runtime `+`, `-`, `*`, `/`, `%`, `<<` and unary `-` is checked to
+produce a result in `[-2^63, 2^63 - 1]`. There are three modes:
+
+| Mode | A failed proof is | How to ask |
+|---|---|---|
+| `warn` (the default) | a **warning**: printed, never fails `check`, `run` or `test` | nothing, or `overflow warn` in a file |
+| `check` | an error | `--check-overflow` (all files), `overflow check` (one file) |
+| `off` | not checked | `--no-check-overflow` (all files), `overflow off` (one file) |
 
 ```sh
-tygin check --check-overflow prog.tgn
-tygin run --check-overflow prog.tgn
+tygin check prog.tgn                      # warnings
+tygin check --check-overflow prog.tgn     # errors
+tygin run --no-check-overflow prog.tgn    # not checked
 ```
 
-In this mode every runtime `+`, `-`, `*`, `/`, `%`, `<<` and unary `-` must be
-proved to produce a result in `[-2^63, 2^63 - 1]`. The proof may use the
-facts that are always true at runtime:
+A file chooses for itself with one line in its header, next to `import`
+and `link` (`overflow` is a word only there, before `off`, `warn` or
+`check`):
+
+```tygin
+overflow off
+// This file keeps the mathematical mode: no checks, no warnings.
+
+fn fact(n: nat) -> int decreases n = if n == 0 { 1 } else { n * fact(n - 1) }
+
+fn main() {
+  println(fact(10));
+}
+```
+
+The setting is per file: an operation is checked in the mode of the file
+it is written in, so a library with `overflow off` stays quiet when
+imported, and a program can say `overflow check` for its own code only.
+The command-line flags win over every header (`--check-overflow` shows
+what a quiet library would report). `--check-overflow` and
+`--no-check-overflow` together are an error.
+
+Warnings are meant to be skimmed, not to fill the screen: `tygin` prints
+the first three in full and then a count (`12 warning(s) (3 shown)`),
+the language server shows all of them as Warning diagnostics, and a
+warning is dropped when it repeats (the same operation in several
+instances of a generic). A failed obligation is assumed afterwards, as
+for errors, so one overflow does not cascade.
+
+The proof of an operation may use the facts that are always true at
+runtime:
 
 - the operands are int64 values;
 - every int bound to a name, every array length and every int field of a
@@ -270,7 +309,8 @@ arguments. Float arithmetic is not checked either: it is IEEE and
 overflows to infinity, which is defined ([Floats](floats.md)). A result
 of `to_int(x)` is known to be in int64's range, since it saturates.
 
-A failure looks like this:
+A failure in `check` mode looks like this (in `warn` mode the first word
+is `warning` and the first note says that it will become an error):
 
 ```
 error: this '*' may overflow int64
@@ -290,14 +330,14 @@ Ways to fix it:
 undefined in C for `x = INT64_MIN`; both are caught.
 
 A test file can ask for the mode with a second header line,
-`// flags: --check-overflow`.
+`// flags: --check-overflow` (`tests/run.sh` passes it on).
 
 Fixed-width types help here: a value received as `u32` is below 2^32,
 so sums and products of a few of them are proved to fit without any
 `requires` (`examples/fixed_width.tgn` runs in this mode). The product
 of two `u32`s does not fit in int64 and is reported.
 
-## Why overflow checking is not on by default
+## Why overflow failures are warnings, not errors (yet)
 
 The roadmap asked for overflow checking by default. Measured on this
 repository: with `--check-overflow`, 55 of the 70 programs in
@@ -305,15 +345,15 @@ repository: with `--check-overflow`, 55 of the 70 programs in
 over 260 reported operations (`hello.tgn`'s `n * fact(n - 1)`, sums of
 arrays of unbounded ints, `n * n` lengths, counters of unbounded
 loops). Most are real: a factorial of 30 does overflow. Fixing them
-means bounding nearly every input of every program, so the mode stays
-opt-in for now. The plan for turning it on:
+means bounding nearly every input of every program, so the plan is:
 
-1. a `--no-check-overflow` flag and a per-file header (`// flags:` in a
-   file, or a `#![...]`-like attribute) so a program can keep the
-   mathematical mode;
-2. default-on for new code first: `tygin check` reports overflow
-   failures as warnings for one release, then as errors;
-3. fewer obligations to start with: fixed-width types for data (sums of
+1. **Done.** The `--no-check-overflow` flag, the per-file `overflow
+   off|warn|check` header line, and the mode that reports failures as
+   warnings (the default now). Warnings never fail anything.
+2. Fewer obligations to start with: fixed-width types for data (sums of
    `u8`/`u32` values are proved without bounds), and loop counters
-   bounded by array lengths are already free.
-
+   bounded by array lengths are already free. Repository programs get
+   bounds (or `overflow off` where unbounded math is the point).
+3. After one release with warnings, `check` becomes the default mode:
+   failures are errors, and `overflow off` / `--no-check-overflow`
+   remain the opt-outs (`overflow warn` stays for libraries on the way).

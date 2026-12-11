@@ -1,0 +1,2 @@
+overflow off
+fn cube(x: int) -> int = x * x * x

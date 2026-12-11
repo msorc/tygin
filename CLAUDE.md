@@ -16,7 +16,7 @@ go build -o tygin ./cmd/tygin
 ./tygin fmt [-check] FILE...  # format in place (-check: list files that would change, exit 1)
 ./tygin test FILE.tgn [-run RE] [-v]  # run the file's `test fn`s, one process each; exit 1 if any fails
 ./tygin lsp                   # language server on stdio (docs/tooling.md)
-tests/run.sh                 # examples/ and apps/ must run (a header line `// args: a b c` gives the program its arguments); tests/fail/ must fail with the expected text; tests/test/X.tgn run with `tygin test` must print X.out and exit with X.code (default 0), and a file in examples/ or apps/ with `test fn`s must also pass `tygin test`; tests/stdin/X.tgn must print X.out given X.in (and exit with X.code, default 0; stderr must contain the line in X.err if present)
+tests/run.sh                 # tests/warn/ (default-mode overflow warnings: `check` passes and prints `// warn:` text); examples/ and apps/ must run (a header line `// args: a b c` gives the program its arguments); tests/fail/ must fail with the expected text; tests/test/X.tgn run with `tygin test` must print X.out and exit with X.code (default 0), and a file in examples/ or apps/ with `test fn`s must also pass `tygin test`; tests/stdin/X.tgn must print X.out given X.in (and exit with X.code, default 0; stderr must contain the line in X.err if present)
 make site                    # generate the web site from docs/, DESIGN.md and ROADMAP.md into site/dist (make site-serve ADDR=:8080 serves it)
 tests/stress/run.sh [RUNS]   # runtime stress under TSan, ASan+UBSan and the poll fallback (slow; run after runtime.go changes)
 go test ./...                # same checks from Go (skips if z3 is missing)
@@ -673,9 +673,23 @@ whole programs.
   unary `-` (not in lemmas, or when `fs.erased > 0`: asserts and lemma
   args). It assumes int64 ranges for the operands and for `runtimeInts` of
   every binding in scope, proves the result's range, and then keeps that
-  range as a fact. It is opt-in: 55 of the 70 repository programs fail
-  it (260+ operations, mostly real overflows of unbounded inputs), so
-  the default-on plan is in `docs/language/overflow.md`.
+  range as a fact. The mode is per operation, by the file its position is
+  in (`checker.overflowModeAt`): `check.CheckOverflow` (`--check-overflow`)
+  means error everywhere, `check.NoCheckOverflow` (`--no-check-overflow`)
+  off everywhere, else the file's header line `overflow off|warn|check`
+  (`Program.Overflow`, parsed with `import`/`link` as a contextual word,
+  merged by the loader into `Program.OverflowFiles` keyed by `Pos.File`,
+  printed back by fmt), else **warn**, the default: `fs.warning` makes
+  the failed proof a `diag.Error{Warning: true}` (assumed afterwards like
+  an error, not counted towards `MaxErrors`). `check.Check` and
+  `CheckWithInfo` return errors only; `CheckWarn` and `Info.Warnings`
+  return the (de-duplicated, `diag.Split`) warnings, which cmd/tygin
+  prints (three in full, then a count, never failing) and the LSP
+  publishes with severity 2. 55 of the 70 repository programs would fail
+  it as errors (260+ operations), so errors-by-default is phase 2 of the
+  plan in `docs/language/overflow.md`. `tests/warn/*.tgn` (header
+  `// warn: TEXT` that `tygin check` must print, optional `// not: TEXT`)
+  cover the default; the other test scripts do not look at warnings.
 - Fixed-width integers (`check/fixed.go`, `cgen/fixed.go`,
   `syntax/fixed.go`): `u8 u16 u32 i8 i16 i32` parse (in type position
   only, not keywords; `u8(..)` is a parse error) to `syntax.TNat{Fixed}`,
@@ -1364,11 +1378,14 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
   enums are related). A generic taking `T: Eq` by value cannot be used
   with linear types (use `&T`).
 
-- Overflow checking is opt-in (`--check-overflow`, `check.CheckOverflow`):
-  without it static ints are mathematical and runtime ints are int64.
-  Test files opt in with a second header line `// flags: --check-overflow`.
-  Default-on is planned (`--no-check-overflow`, a per-file opt-out) but
-  most repository programs would need bounds first.
+- Overflow checking is warnings-only by default (`overflow warn`); it is
+  an error with `--check-overflow`, `overflow check` or a test file's
+  second header line `// flags: --check-overflow`, and off with
+  `--no-check-overflow` or `overflow off`. Errors-by-default (phase 2)
+  waits until most repository programs have bounds; every program prints
+  its overflow warnings (three in full, then a count) on stderr.
+  A header line is per file: an imported library's own line decides
+  for the operations in it, unless the command line overrides all files.
 - Fixed-width ints: no `u64`/`i64` (int is the 64-bit type; a `u64`
   needs unsigned arithmetic of its own), arithmetic on a `u8` gives an
   int (`var s = b + 1` is a plain int), `arr_new` without `[T = u8]` or an expected

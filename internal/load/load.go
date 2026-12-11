@@ -167,6 +167,12 @@ func LoadSource(path, src string, opt Options) (*Result, *diag.Error) {
 	merged := &syntax.Program{}
 	linked := map[string]bool{}
 	for _, f := range l.res.Files {
+		if f.Prog.Overflow != "" {
+			if merged.OverflowFiles == nil {
+				merged.OverflowFiles = map[string]string{}
+			}
+			merged.OverflowFiles[l.posFile(f)] = f.Prog.Overflow
+		}
 		merged.Enums = append(merged.Enums, f.Prog.Enums...)
 		merged.Types = append(merged.Types, f.Prog.Types...)
 		merged.Decls = append(merged.Decls, f.Prog.Decls...)

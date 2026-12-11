@@ -277,3 +277,34 @@ fn f5(x: int) -> int = x + oops
 
 fn main() {}
 `
+
+// TestOverflowWarnings: the default mode reports a possible overflow as
+// a warning (no error), a file's 'overflow off' silences it and
+// --no-check-overflow silences every file. Not parallel: it sets globals.
+func TestOverflowWarnings(t *testing.T) {
+	s := sharedSolver(t)
+	count := func(path string) (errs, warns int) {
+		res, perr := load.Load(path, load.Options{})
+		if perr != nil {
+			t.Fatal(perr)
+		}
+		e, w := check.CheckWarn(res.Prog, s)
+		return len(e), len(w)
+	}
+	if e, w := count("../../tests/warn/default.tgn"); e != 0 || w != 1 {
+		t.Errorf("default: %d errors, %d warnings; want 0 and 1", e, w)
+	}
+	if e, w := count("../../tests/warn/off.tgn"); e != 0 || w != 0 {
+		t.Errorf("overflow off: %d errors, %d warnings; want 0 and 0", e, w)
+	}
+	check.NoCheckOverflow = true
+	if e, w := count("../../tests/warn/default.tgn"); e != 0 || w != 0 {
+		t.Errorf("--no-check-overflow: %d errors, %d warnings; want 0 and 0", e, w)
+	}
+	check.NoCheckOverflow = false
+	check.CheckOverflow = true
+	if e, w := count("../../tests/warn/default.tgn"); e != 1 || w != 0 {
+		t.Errorf("--check-overflow: %d errors, %d warnings; want 1 and 0", e, w)
+	}
+	check.CheckOverflow = false
+}

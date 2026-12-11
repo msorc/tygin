@@ -661,6 +661,13 @@ type Program struct {
 	// Links are the 'link' lines; in a program merged by the loader,
 	// file paths are resolved against the directory of their file.
 	Links []Link
+	// Overflow is the file's 'overflow off|warn|check' header line ("" if
+	// there is none; the loader gives a merged program OverflowFiles).
+	Overflow    string
+	OverflowPos diag.Pos
+	// OverflowFiles maps a file (diag.Pos.File: "" is the root) to its
+	// Overflow line, in a program merged by the loader.
+	OverflowFiles map[string]string
 
 	// The fields below describe the source text. The checker and the
 	// code generator do not use them; the loader, the formatter and the
