@@ -1,0 +1,9 @@
+// expect: 'break' outside of a loop
+fn main() {
+  for i in 0..3 invariant true {
+    let f = |x: int| {
+      break;
+    };
+    f(i);
+  }
+}

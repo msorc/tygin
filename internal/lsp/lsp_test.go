@@ -327,6 +327,50 @@ func TestServerFnValues(t *testing.T) {
 	}
 }
 
+// Closures: hover shows a closure's type, its parameter's type from the
+// expected function type, and a captured local inside the body.
+func TestServerClosures(t *testing.T) {
+	if _, err := exec.LookPath("z3"); err != nil && os.Getenv("TYGIN_SMT") == "" {
+		t.Skip("z3 not found")
+	}
+	dir := t.TempDir()
+	c, _ := startServer(t)
+	c.call("initialize", map[string]any{"capabilities": map[string]any{}})
+	c.notify("initialized", map[string]any{})
+	uri := pathToURI(filepath.Join(dir, "main.tgn"))
+	text := "fn up(f: fn(x: int) -> (r: int) ensures r > x) -> int = f(1)\n" +
+		"fn main() {\n" +
+		"  let k = 3;\n" +
+		"  let add = |x: int| x + k;\n" +
+		"  println(add(1) + up(|y| y + k));\n" +
+		"}\n"
+	c.notify("textDocument/didOpen", map[string]any{"textDocument": map[string]any{
+		"uri": uri, "languageId": "tygin", "version": 1, "text": text,
+	}})
+	if ds := c.diagnostics(uri); len(ds) != 0 {
+		t.Fatalf("want no diagnostics, got %v", ds)
+	}
+	for _, h := range []struct {
+		line, char int
+		want       string
+	}{
+		{3, 6, "add: fn(x: int) -> int"},
+		{3, 13, "x: int"},
+		{3, 25, "known here: `k == 3`"},
+		{4, 23, "y: int"},
+	} {
+		hover := c.call("textDocument/hover", map[string]any{"textDocument": map[string]any{"uri": uri}, "position": pos(h.line, h.char)})
+		if v, _ := get(hover, "contents", "value").(string); !strings.Contains(v, h.want) {
+			t.Errorf("hover at %d:%d: %v, want %q", h.line, h.char, hover, h.want)
+		}
+	}
+	// A captured local's definition is its 'let' in the function around.
+	def := c.call("textDocument/definition", map[string]any{"textDocument": map[string]any{"uri": uri}, "position": pos(3, 25)})
+	if get(def, "range", "start", "line") != float64(2) || get(def, "range", "start", "character") != float64(6) {
+		t.Errorf("definition of a captured local: %v", def)
+	}
+}
+
 func TestFraming(t *testing.T) {
 	r := bufio.NewReader(strings.NewReader("Content-Length: 2\r\nContent-Type: x\r\n\r\n{}Content-Length: 3\r\n\r\n[1]"))
 	for _, want := range []string{"{}", "[1]"} {

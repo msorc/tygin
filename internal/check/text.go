@@ -564,6 +564,16 @@ func addTextPrelude(prog *syntax.Program) *diag.Error {
 					}
 				}
 				return
+			case *syntax.ClosureE:
+				for _, p := range x.Params {
+					types(p.Ty)
+				}
+				if x.Ret != nil {
+					for _, t := range x.Ret.Tys {
+						types(t)
+					}
+				}
+				return
 			case *syntax.CallE:
 				for _, a := range x.StaticArgs {
 					types(a.Ty)

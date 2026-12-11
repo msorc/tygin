@@ -1,0 +1,9 @@
+// expect: 'total' cannot be assigned in the closure: the closure has its own copy of it
+fn main() {
+  var total = 0;
+  let add = |x: int| {
+    total = total + x;
+    total
+  };
+  println(add(1));
+}

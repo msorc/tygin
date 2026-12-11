@@ -28,7 +28,7 @@ where a program asks for them ([gradual verification](language/gradual.md)).
 | [Business rules](language/business-rules.md) | KYC state machines, eligibility decisions and validated input as types |
 | [Recursive enums](language/recursive-types.md) | Lists and trees: linear heap enums with indices through the recursion |
 | [Generics](language/generics.md) | Generic functions, enums and records by monomorphization; bounds (`T: Ord`, `Eq`, `Copy`, `Show`) |
-| [Function values](language/functions.md) | `fn(int) -> bool` types, passing and storing functions, contracts in function types and what a function must fit, calls through values |
+| [Function values](language/functions.md) | `fn(int) -> bool` types, passing and storing functions, closures (`\|x\| x + k`) and what they capture, contracts in function types and what a function must fit, calls through values and fields |
 | [Collections](language/collections.md) | The standard collections in `apps/lib/`: growable `vec`, ordered `map` and `set`, `deque`, `option`; API tables and what is proved |
 | [Tooling](tooling.md) | `import` and multi-file programs, `tygin fmt`, the language server (`tygin lsp`) and editor setup |
 | [Diagnostics](diagnostics.md) | Reading errors and counterexamples |

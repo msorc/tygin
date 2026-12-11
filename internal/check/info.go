@@ -100,7 +100,7 @@ func (fs *fstate) recordBind(name string, shown, bound Ty, pos diag.Pos) {
 		}
 	}
 	fs.c.info.add(&Entry{Pos: pos, Name: name, Type: tyString(shown), Facts: fs.factsAbout(skip, shown, bound),
-		Decl: fs.sig.Decl.Name, Binding: true})
+		Decl: fs.fnName(), Binding: true})
 }
 
 // recordParam notes a parameter.
@@ -109,7 +109,7 @@ func (fs *fstate) recordParam(b *binding) {
 		return
 	}
 	fs.c.info.add(&Entry{Pos: b.pos, Name: b.name, Type: bindingType(b), Facts: fs.factsAbout("", b.ty),
-		Decl: fs.sig.Decl.Name, Binding: true})
+		Decl: fs.fnName(), Binding: true})
 }
 
 // recordUse notes a use of a local.
@@ -118,7 +118,7 @@ func (fs *fstate) recordUse(e *syntax.VarE, b *binding) {
 		return
 	}
 	fs.c.info.add(&Entry{Pos: e.Pos, Name: e.Name, Type: bindingType(b), Facts: fs.factsAbout("", b.ty),
-		Decl: fs.sig.Decl.Name})
+		Decl: fs.fnName()})
 }
 
 func bindingType(b *binding) string {

@@ -244,24 +244,7 @@ func (c *checker) wantFn(want string) (TyFn, bool) {
 // function type is expected: its parameter and result types without
 // indices or contract.
 func plainFnType(d *syntax.FnDecl) *syntax.TFn {
-	var strip func(t syntax.TypeExpr) syntax.TypeExpr
-	strip = func(t syntax.TypeExpr) syntax.TypeExpr {
-		switch t := t.(type) {
-		case *syntax.TInt:
-			return &syntax.TInt{Pos: t.Pos}
-		case *syntax.TBool:
-			return &syntax.TBool{Pos: t.Pos}
-		case *syntax.TArr:
-			return &syntax.TArr{Pos: t.Pos, Elem: t.Elem}
-		case *syntax.TRef:
-			return &syntax.TRef{Pos: t.Pos, Inner: strip(t.Inner)}
-		case *syntax.TNamed:
-			n := *t
-			n.Args = nil
-			return &n
-		}
-		return t
-	}
+	strip := stripIdx
 	ft := &syntax.TFn{Pos: d.Pos}
 	for _, p := range d.Params {
 		ft.Params = append(ft.Params, syntax.Param{Ty: strip(p.Ty), Pos: p.Pos})
@@ -274,6 +257,25 @@ func plainFnType(d *syntax.FnDecl) *syntax.TFn {
 		ft.Ret = r
 	}
 	return ft
+}
+
+// stripIdx is a parameter or result type without its indices.
+func stripIdx(t syntax.TypeExpr) syntax.TypeExpr {
+	switch t := t.(type) {
+	case *syntax.TInt:
+		return &syntax.TInt{Pos: t.Pos}
+	case *syntax.TBool:
+		return &syntax.TBool{Pos: t.Pos}
+	case *syntax.TArr:
+		return &syntax.TArr{Pos: t.Pos, Elem: t.Elem}
+	case *syntax.TRef:
+		return &syntax.TRef{Pos: t.Pos, Inner: stripIdx(t.Inner)}
+	case *syntax.TNamed:
+		n := *t
+		n.Args = nil
+		return &n
+	}
+	return t
 }
 
 // fnRef checks a top-level function g used as a value (name, at pos):

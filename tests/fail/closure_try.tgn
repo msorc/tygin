@@ -1,0 +1,10 @@
+// expect: '?' in a closure needs the closure's result type written as result[T, E] or option[T]
+enum bad { Negative }
+fn check(x: int) -> result[int, bad] = if x < 0 { Err(Negative) } else { Ok(x) }
+fn run(f: fn(int) -> result[int, bad]) -> result[int, bad] = f(1)
+fn main() {
+  match run(|x| Ok(check(x)? + 1)) {
+    Ok(v) => println(v),
+    Err(_) => println("bad"),
+  }
+}

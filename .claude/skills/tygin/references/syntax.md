@@ -341,13 +341,12 @@ fn main() {
   println(h(9));
   println(climb(grow, 0));
   let b = new_button("ok", double);
-  let f = b.on_click;  // call a field through a local
-  println(f(5));
+  println(b.on_click(5));  // call through a field
   free(b);
 }
 ```
 
-- A function value is a top-level function, copied freely (no closures),
+- A function value is a top-level function or a closure, copied freely,
   and may be stored in fields, payloads, `let`/`var`, returned, or passed
   to a spawned task. Not in arrays or channels, not a type argument.
 - A function fits a type only if its `requires` follows from the type's
@@ -357,6 +356,53 @@ fn main() {
   (`let f: fn(nat) -> int = if c { half } else { double };`).
 - A call through a value may write every borrowed argument; lemmas,
   `assert` and contracts cannot use function values.
+
+### Closures
+
+```tygin
+import "../apps/lib/vec"
+
+fn climb(step: fn(x: int) -> (r: int) ensures r > x, v: int) -> (r: int) ensures r > v =
+  step(v)
+
+fn adder(k: int) -> fn(int) -> int = |x| x + k
+
+fn main() {
+  let k = 10;
+  let add = |x: int| x + k;                // fn(x: int) -> int; k copied in
+  println(add(1));                         // 11
+  println(climb(|x| x + k, 0));            // proves x + k > x from k == 10
+  let ratio = |d: int| -> int requires d != 0 { 100 / d };
+  println(ratio(4));                       // callers prove d != 0
+  var v = vec_new(0);
+  v = vec_push(v, 3);
+  v = vec_push(v, 1);
+  vec_map(v, |x| x * k);
+  vec_sort_by(v, |a, b| a < b);
+  println(vec_get(v, 0));                  // 10
+  free(v);
+  let add5 = adder(5);
+  println(add5(1));                        // 6
+}
+```
+
+- `|x: int| e`, `|x| e` (parameter types from the expected function
+  type), `|x: int| -> R requires .. ensures .. { .. }` (a block body),
+  `|| e`. The body runs to the end of the expression: parenthesize a
+  closure inside a larger one.
+- With an expected function type, the closure has that type and its body
+  must prove the type's `ensures` under its `requires`. Without one,
+  every parameter needs a type; the result type is inferred if not
+  written. A closure's own clauses mention only its parameters.
+- Captures: locals the body uses are copied when the closure is built
+  (later assignments do not change the copy) and keep their facts in the
+  body; callers see only the type. At most four, each an int, nat, bool,
+  float, str or payload-free enum. Arrays, texts, records, lists,
+  channels, other function values and enums with payloads cannot be
+  captured; a captured local cannot be assigned in the body.
+- `?` in a closure needs its result type written (`-> result[int, E]`);
+  `break`/`continue` cannot leave it; a recursive call in it must shrink
+  the enclosing function's `decreases` measure.
 
 ## Errors: result, option and ?
 

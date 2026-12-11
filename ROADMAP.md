@@ -13,7 +13,7 @@ in detail today is in the "Known gaps" of [CLAUDE.md](CLAUDE.md).
 | Recursive types | linear heap enums with indices through the recursion, mutually recursive types, loops over lists, a 1 GiB lazily committed main stack | `examples/lists.tgn`, `examples/list_loops.tgn` |
 | Arrays | contents as SMT arrays, `old(a)`, `slice`, arrays of linear enums (`a[i]` borrows, `replace`) | `apps/order_book.tgn`, `examples/linear_arrays.tgn` |
 | Generics | functions, enums and records by monomorphization; indices through `T` by inferred pass-through postconditions; bounds `T: Eq`/`Ord`/`Copy`/`Show` checked at the call and once in the declaration; generic `max`/`min`/`sort` in `apps/lib/order.tgn` | `docs/language/generics.md`, `examples/bounds.tgn` |
-| Function values | `fn(int, int) -> bool` types, top-level functions passed, returned and stored in records and enums, calls through values; contracts in function types (`requires`/`ensures`) with each named function proved to fit; conservative writes and termination for unknown callees; one generic instance per type, not per function | `examples/fnvalues.tgn`, `docs/language/functions.md` |
+| Function values | `fn(int, int) -> bool` types, top-level functions passed, returned and stored in records and enums, calls through values and fields (`b.on_click(x)`); contracts in function types (`requires`/`ensures`) with each named function proved to fit; closures `\|x\| x + k` that capture small copyable locals by value (inline environment, no allocation), keep the captured facts in their body and prove the expected type's contract from it; conservative writes and termination for unknown callees; one generic instance per type, not per function | `examples/fnvalues.tgn`, `examples/closures.tgn`, `docs/language/functions.md` |
 | Loops | `var` (scalars, arrays, lists and records), `while` with `invariant`/`decreases`, `break`/`continue`, counted `for i in lo..hi` | `docs/language/loops.md` |
 | Collections | verified library code in `apps/lib/`: growable `vec[T]` (doubling, proved length, contents specs for `vec[int]`), ordered `map[K, V]` (sorted arrays, binary search) and `set[T]`, ring-buffer `deque[T]`, lookups returning the built-in `option[T]`; held in `var`s, sizes as indices (`v.n`) | `examples/collections.tgn`, `docs/language/collections.md` |
 | Concurrency | M:N work-stealing green threads, linear channels, fair `select` with timeouts and `closed` arms, an epoll/poll(2) poller, arrays/records/lists as messages, counted channels whose `recv` never meets "no senders left" | `examples/counted.tgn`, `examples/messages.tgn` |
@@ -51,10 +51,10 @@ niche language or becomes a general-purpose language that also verifies.
    elements (with a constructor that does not copy); channels in
    `var`s (records are done); tuples as parameters and nested tuples; records
    and arrays as type arguments.
-4. **Language polish.** Closures (function values that capture locals;
-   one that captures a linear value is linear itself: called once, or
-   borrowed), `f.g(x)` calls through fields, arrays and messages of
-   function values; `for x in a` over arrays and lists, reverse and
+4. **Language polish.** Closures that capture linear values (linear
+   themselves: called once, or borrowed), function values and more than
+   four words; arrays and messages of function values; `for x in a`
+   over arrays and lists, reverse and
    stepped ranges; method-call syntax;
    `==`/`print` on records and enums with payloads; `?` inside loops
    and error conversion between error types; fixed-width integers

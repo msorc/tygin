@@ -1,0 +1,11 @@
+// expect: 'b.size' is int, not a function, so it cannot be called
+type box { size: int, f: fn(int) -> int }
+impl box {
+  fn new_box(f: fn(int) -> int) -> box = box { size: 1, f: f }
+}
+fn inc(x: int) -> int = x + 1
+fn main() {
+  let b = new_box(inc);
+  println(b.size(2));
+  free(b);
+}

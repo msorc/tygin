@@ -334,6 +334,7 @@ type binding struct {
 	nat      bool // a 'var' annotated nat: stays >= 0
 	view     bool // a payload bound by a borrowed 'match': read-only
 	counter  bool // the counter of a 'for' loop: immutable, stepped by the loop
+	captured bool // a closure's copy of a local of the enclosing function (closure.go)
 
 	// lent: borrowed from a '&' parameter (directly, through fields
 	// bound by matching it, or by a 'var' stepping through it), so the
@@ -395,6 +396,9 @@ type fstate struct {
 	// indices and 'ensures', checked while contract is set) is not proved.
 	checked, trusted bool
 	contract         bool
+	// clo is set in the body of a closure: names not bound in it are
+	// looked up in the enclosing function and captured (closure.go).
+	clo *closureCtx
 }
 
 // MaxErrors caps the errors reported for one declaration.
@@ -486,6 +490,9 @@ func (fs *fstate) lookupBinding(name string) *binding {
 		if s.name == name {
 			return s.b
 		}
+	}
+	if fs.clo != nil {
+		return fs.clo.capture(fs, name)
 	}
 	return nil
 }
@@ -745,6 +752,13 @@ func walkExpr(e syntax.Expr, f func(syntax.Expr)) {
 		for _, a := range e.Args {
 			walkExpr(a, f)
 		}
+		if e.Field != nil {
+			walkExpr(e.Field, f)
+		}
+	case *syntax.ClosureE:
+		// A closure's body is code of the function it is written in: its
+		// calls are edges of the call graph, its '?'s and writes count.
+		walkExpr(e.Body, f)
 	case *syntax.IndexE:
 		walkExpr(e.Arr, f)
 		walkExpr(e.Idx, f)
@@ -1014,6 +1028,10 @@ func (fs *fstate) checkReturn(got Ty, body syntax.Expr) {
 		p := pos
 		note := "postcondition"
 		off := len(sig.Ens) - len(sig.Decl.Ensures)
+		if fs.clo != nil {
+			fs.prove(static.Subst(e, m), p, "the closure's result may not satisfy the 'ensures' of its type", fs.closureNote())
+			continue
+		}
 		if i >= off {
 			p = sig.Decl.Ensures[i-off].Info().Pos
 			note = "the 'ensures' clause"

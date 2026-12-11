@@ -196,6 +196,8 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 		return t
 	case *syntax.RecE:
 		return fs.record(e)
+	case *syntax.ClosureE:
+		return fs.closure(e) // closure.go
 	}
 	errf(e.Info().Pos, "unsupported expression")
 	return nil
@@ -303,6 +305,16 @@ func (fs *fstate) recoverStatic(e *syntax.VarE) Ty {
 		if path := fs.c.lenPath(s.b.ty, v, 0); path != "" {
 			e.LenOf = s.name + strings.TrimSuffix(path, ".") // "a", or "p.items" for an array field
 			return TyInt{v}
+		}
+	}
+	if fs.erased > 0 {
+		// Erased code (an assert) never runs: a static index is fine there,
+		// as in a closure's assert about the enclosing function's indices.
+		switch v.S {
+		case static.SInt:
+			return TyInt{v}
+		case static.SBool:
+			return TyBool{v}
 		}
 	}
 	return nil
@@ -1140,7 +1152,7 @@ func (fs *fstate) isNew(v *static.Var, mark int) bool {
 // letBind binds a name, naming its index so counterexamples speak the
 // user's language, and rejects shadowing a live linear value.
 func (fs *fstate) letBind(name string, t Ty, pos diag.Pos, mark int) {
-	if prev := fs.lookupBinding(name); prev != nil && fs.mustUse(prev) {
+	if prev := fs.lookupOwn(name); prev != nil && fs.mustUse(prev) {
 		fs.report(diag.Errorf(pos, "this 'let' shadows '%s' while it is still live", name).
 			Note("the previous '%s' (%s) would leak; use it up first or pick another name", name, shape(prev.ty)))
 		fs.setLenient(prev)

@@ -131,6 +131,17 @@ func declLocals(d *FnDecl) map[string]bool {
 				for _, v := range x.Vars {
 					m[v] = true
 				}
+			case *ClosureE:
+				for _, p := range x.Params {
+					m[p.Name] = true
+				}
+				if x.Ret != nil {
+					for _, n := range x.Ret.Names {
+						if n != "" {
+							m[n] = true
+						}
+					}
+				}
 			case *SelectE:
 				for _, a := range x.Arms {
 					if a.Bind != "" {
@@ -169,6 +180,17 @@ func walk(e Expr, f func(Expr)) {
 		for _, a := range e.Args {
 			walk(a, f)
 		}
+		if e.Field != nil {
+			walk(e.Field, f)
+		}
+	case *ClosureE:
+		for _, x := range e.Requires {
+			walk(x, f)
+		}
+		for _, x := range e.Ensures {
+			walk(x, f)
+		}
+		walk(e.Body, f)
 	case *IndexE:
 		walk(e.Arr, f)
 		walk(e.Idx, f)
@@ -300,8 +322,19 @@ func (r *renamer) expr(e Expr) {
 		case *VarE:
 			x.Name = r.value(x.Name, x.Pos)
 		case *CallE:
-			x.Name = r.value(x.Name, x.Pos) // a local function value shadows a function
+			if x.Field == nil {
+				x.Name = r.value(x.Name, x.Pos) // a local function value shadows a function
+			}
 			r.sargs(x.StaticArgs)
+		case *ClosureE:
+			for _, p := range x.Params {
+				r.ty(p.Ty)
+			}
+			if x.Ret != nil {
+				for _, t := range x.Ret.Tys {
+					r.ty(t)
+				}
+			}
 		case *RecE:
 			x.Type = r.typeName(x.Type, x.Pos)
 			r.sargs(x.StaticArgs)

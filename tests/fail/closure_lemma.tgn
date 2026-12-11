@@ -1,0 +1,7 @@
+// expect: a closure cannot be used here: closures are function values, which exist only at run time
+lemma shift(k: int) ensures k + 1 > k {
+  let f = |x: int| x + k;
+}
+fn main() {
+  shift(1);
+}

@@ -1061,7 +1061,7 @@ func (p *printer) paren(e syntax.Expr, need bool) {
 
 func (p *printer) postfixOperand(e syntax.Expr) {
 	switch e.(type) {
-	case *syntax.BinE, *syntax.UnE, *syntax.QuantE:
+	case *syntax.BinE, *syntax.UnE, *syntax.QuantE, *syntax.ClosureE:
 		p.paren(e, true)
 	default:
 		p.expr(e)
@@ -1093,14 +1093,14 @@ func (p *printer) bare(e syntax.Expr) {
 		case *syntax.BinE:
 			lp := precedence[l.Op]
 			needL = lp < prec || (lp == prec && (e.Op == "==>" || prec == 3))
-		case *syntax.QuantE:
+		case *syntax.QuantE, *syntax.ClosureE:
 			needL = true
 		}
 		switch r := e.R.(type) {
 		case *syntax.BinE:
 			rp := precedence[r.Op]
 			needR = rp < prec || (rp == prec && e.Op != "==>")
-		case *syntax.QuantE:
+		case *syntax.QuantE, *syntax.ClosureE:
 			needR = true
 		}
 		p.paren(e.L, needL)
@@ -1114,8 +1114,14 @@ func (p *printer) bare(e syntax.Expr) {
 		default:
 			p.expr(e.X)
 		}
+	case *syntax.ClosureE:
+		p.closure(e)
 	case *syntax.CallE:
-		p.write(e.Name)
+		if e.Field != nil {
+			p.expr(e.Field)
+		} else {
+			p.write(e.Name)
+		}
 		p.staticArgs(e.StaticArgs)
 		if !e.Bare {
 			p.write("(")
@@ -1205,6 +1211,39 @@ func (p *printer) bare(e syntax.Expr) {
 	default:
 		p.write("?")
 	}
+}
+
+// closure prints |x: int, y| body, or with a result type and clauses
+// |x: int| -> int requires ... { body }.
+func (p *printer) closure(e *syntax.ClosureE) {
+	var ps []string
+	for _, prm := range e.Params {
+		if prm.Ty != nil {
+			ps = append(ps, prm.Name+": "+p.typ(prm.Ty))
+		} else {
+			ps = append(ps, prm.Name)
+		}
+	}
+	if len(ps) == 0 {
+		p.write("||")
+	} else {
+		p.write("|" + strings.Join(ps, ", ") + "|")
+	}
+	if e.Ret != nil {
+		p.write(" -> " + p.ret(e.Ret))
+	}
+	for _, r := range e.Requires {
+		p.write(" requires " + p.flatExpr(r))
+	}
+	for _, en := range e.Ensures {
+		p.write(" ensures " + p.flatExpr(en))
+	}
+	p.write(" ")
+	if b, ok := e.Body.(*syntax.BlockE); ok && !p.lay.Parens[b] {
+		p.block(b, false)
+		return
+	}
+	p.expr(e.Body)
 }
 
 func (p *printer) staticArgs(sas []syntax.StaticArg) {

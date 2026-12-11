@@ -285,10 +285,13 @@ Then add invariants and `requires` until `tygin emit-c` shows no
 - No exceptions: failure is a `result`/`option` value, propagated with
   `?`.
 - No `return`, `+=`, `loop`, globals or constants (write `fn cap() ->
-  int(100) = 100`), closures, methods or traits. Function values exist
-  (`f: fn(int) -> int`, pass a top-level function by name) but capture
-  nothing; call a field's function through a local
-  (`let f = b.on_click; f(x)`). Floats exist but
+  int(100) = 100`), methods or traits. Function values exist
+  (`f: fn(int) -> int`, pass a top-level function by name, or a closure
+  `|x| x + k`), and `b.on_click(x)` calls a field's function. A closure
+  captures at most four small copyable locals (ints, bools, floats,
+  strs, payload-free enums) by value: never an array, record, text or
+  other function value (make it a parameter of the closure, or compute
+  `let n = len(a);` first). Floats exist but
   nothing is proved about them (no `%`, no float indices or contracts). A `str` is a
   literal only: to compare or build strings use `text` (`text_eq`,
   `append_text`). No assignment to scalar fields (`r.f = v`): rebuild

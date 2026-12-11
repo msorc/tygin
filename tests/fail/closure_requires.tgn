@@ -1,0 +1,5 @@
+// expect: precondition of 'f' may not hold
+fn main() {
+  let f = |x: int| -> int requires x > 0 { 100 / x };
+  println(f(0));
+}

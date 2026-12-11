@@ -181,7 +181,7 @@ func (fs *fstate) lenientIn(node syntax.Expr) {
 		}
 	})
 	for name := range names {
-		if b := fs.lookupBinding(name); b != nil && isLinear(b.ty) {
+		if b := fs.lookupOwn(name); b != nil && isLinear(b.ty) {
 			fs.setLenient(b)
 		}
 	}

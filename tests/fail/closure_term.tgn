@@ -1,0 +1,8 @@
+// expect: cannot show this recursive call terminates
+fn countdown(n: nat) -> int decreases n {
+  let again = |x: int| countdown(n);
+  if n == 0 { 0 } else { again(0) }
+}
+fn main() {
+  println(countdown(3));
+}
