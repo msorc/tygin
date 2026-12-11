@@ -33,6 +33,7 @@ extern fn dot(a: &arr(float, n), b: &arr(float, n)) -> float = "tg_dot"
 // u32 is uint32_t, and arr(u8, n) is a uint8_t buffer.
 extern fn c_abs(x: i32) -> i32 requires x > -2_147_483_648 = "abs"
 extern fn crc32(a: &arr(u8, n)) -> u32 = "tg_crc32"
+extern fn c_isdigit(c: i32) -> bool requires -1 <= c && c <= 255 = "isdigit"  // a nonzero int, not 0 or 1
 
 // An opaque handle: linear, released by its drop function.
 extern type counter drop "tg_counter_free"
@@ -91,4 +92,9 @@ fn main() {
   counter_add(tl.hits, 3);
   println(counter_get(tl.hits));
   free(tl);
+}
+
+test fn bool_from_c_int() {
+  expect(c_isdigit(55));
+  expect(!c_isdigit(65));
 }

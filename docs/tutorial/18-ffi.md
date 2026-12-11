@@ -313,17 +313,11 @@ The first is C's undefined behaviour caught at compile time; tighten
 the test to `x <= 255`. The second is a resource leak; add `free(f);`.
 
 Some mistakes the checker **cannot** catch, because they are about the
-C side. The most common is a wrong type in the binding. `isdigit`
-returns a C `int` that is non-zero for digits (often 2048), not a
-`bool`. Declared as
-
-```
-extern fn c_isdigit(c: i32) -> bool requires -1 <= c && c <= 255 = "isdigit"
-```
-
-the program compiles and `digits(t)` above prints `0`: the caller reads
-only the low byte of the result, which is zero. Bind C `int` results as
-`i32` and compare with `!= 0`. Likewise a wrong `ensures`, a C function
+C side. The most common is a wrong type in the binding: a C function
+that returns `long` declared `-> i32` loses the high bits. (A `bool`
+result is safe: it is read as a C `int` and is true when nonzero, so
+`isdigit`, which returns 2048 for a digit, works as `-> bool`, though
+`i32` with `!= 0` says the same.) Likewise a wrong `ensures`, a C function
 that writes a borrowed array, or a drop function that does not free
 breaks the guarantees of the whole program. Keep extern declarations
 together, check them against the C headers, and test them

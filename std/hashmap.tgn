@@ -8,6 +8,9 @@
 // remove take it and give it back, a 'var' can hold it, free(m) drops
 // it. In a loop invariant, m.n is its size.
 //
+// The capacity is at most 2^40 slots (so that --check-overflow holds); a
+// map that large stops growing.
+//
 // Keys need Hash (hash.tgn: int, bool, and the types you write an impl
 // for) and Eq; values need Copy. The size is tracked: an insert adds at
 // most one entry, a removal takes at most one. Which keys are present
@@ -17,12 +20,14 @@
 
 import "hash"
 
-type hashmap[K: Hash + Eq, V: Copy](n, c) requires 0 <= n && n <= c && c > 0 {
+type hashmap[K: Hash + Eq, V: Copy](n, c)
+  requires 0 <= n && n <= c && c > 0 && c <= 1099511627776
+{
   keys: arr(K, c),
   vals: arr(V, c),
   state: arr(int, c),  // per slot: 0 empty, 1 full, 2 removed
   size: int(n),
-  gone: int,  // how many slots are removed marks
+  gone: u32,  // how many slots are removed marks
 }
 
 impl hashmap {
@@ -79,7 +84,7 @@ impl hashmap {
       m.vals[hole] = v;
       m.state[hole] = 1;
       let hashmap { keys: ks, vals: vs, state: st, size: s, gone: g } = m;
-      hashmap { keys: ks, vals: vs, state: st, size: s + 1, gone: if reused {
+      hashmap { keys: ks, vals: vs, state: st, size: s + 1, gone: if reused && g > 0 {
         g - 1
       } else {
         g
@@ -93,7 +98,7 @@ impl hashmap {
   // marks: twice as many slots, or as many if most slots were marks.
   fn hashmap_grow[K: Hash + Eq, V: Copy](m: hashmap[K, V](n, c)) -> hashmap[K, V](n, _) {
     let hashmap { keys: ks, vals: vs, state: st, size: s, gone: _g } = m;
-    let nc = if 4 * (s + 1) <= c { c } else { 2 * c };
+    let nc = if 4 * (s + 1) <= c || c > 549755813888 { c } else { 2 * c };
     let nk = arr_new(nc, ks[0]);
     let nv = arr_new(nc, vs[0]);
     let ns = arr_new(nc, 0);
@@ -126,7 +131,11 @@ impl hashmap {
     if at >= 0 && m.size > 0 {
       m.state[at] = 2;
       let hashmap { keys: ks, vals: vs, state: st, size: s, gone: g } = m;
-      hashmap { keys: ks, vals: vs, state: st, size: s - 1, gone: g + 1 }
+      hashmap { keys: ks, vals: vs, state: st, size: s - 1, gone: if g < 4294967295 {
+        g + 1
+      } else {
+        g
+      } }
     } else {
       m
     }

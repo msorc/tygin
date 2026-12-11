@@ -11,7 +11,7 @@ package cgen
 //	int, nat          int64_t
 //	u8, u16, u32      uint8_t, uint16_t, uint32_t (also in arrays)
 //	i8, i16, i32      int8_t, int16_t, int32_t (also in arrays)
-//	bool              bool (stdbool.h)
+//	bool              int (C's int; any nonzero result is true)
 //	float             double
 //	str               const char * (NUL-terminated, never freed)
 //	unit result       void
@@ -53,6 +53,10 @@ func (g *gen) externParams(d *syntax.FnDecl) []string {
 			t, borrowed = r.Inner, true
 		}
 		rt := g.surfRT(t)
+		if rt.Kind == syntax.RBool {
+			ps = append(ps, "int") // C's int, like isdigit: not a one-byte bool
+			continue
+		}
 		if rt.Kind != syntax.RArr {
 			ps = append(ps, g.stype(rt)) // u8 is uint8_t, ...
 			continue
@@ -85,6 +89,9 @@ func (g *gen) externRet(d *syntax.FnDecl) string {
 	if _, ok := d.Ret.Tys[0].(*syntax.TUnit); ok {
 		return "void"
 	}
+	if rt := g.surfRT(d.Ret.Tys[0]); rt.Kind == syntax.RBool {
+		return "int" // read all of C's int (isdigit returns 0 or nonzero), then != 0
+	}
 	return g.stype(g.surfRT(d.Ret.Tys[0])) // u8 is uint8_t, ...
 }
 
@@ -116,6 +123,9 @@ func (g *gen) externWrapper(d *syntax.FnDecl) string {
 	call := fmt.Sprintf("%s(%s)", externName(d), strings.Join(args, ", "))
 	if g.externRet(d) == "void" {
 		return fmt.Sprintf("\n%s {\n\t%s;\n\treturn 0;\n}\n", h, call)
+	}
+	if g.surfRT(d.Ret.Tys[0]).Kind == syntax.RBool {
+		call = "(" + call + " != 0)"
 	}
 	return fmt.Sprintf("\n%s {\n\treturn %s;\n}\n", h, call)
 }

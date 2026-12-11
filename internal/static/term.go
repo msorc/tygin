@@ -174,15 +174,69 @@ func (q *Quant) SMT() string {
 	return fmt.Sprintf("(%s (%s) %s)", k, strings.Join(parts, " "), q.Body.SMT())
 }
 func (q *Quant) String() string {
-	parts := make([]string, len(q.Vars))
-	for i, v := range q.Vars {
+	vars, body := q.renamed()
+	parts := make([]string, len(vars))
+	for i, v := range vars {
 		parts[i] = v.String()
 	}
 	k := "exists"
 	if q.All {
 		k = "forall"
 	}
-	return fmt.Sprintf("%s %s :: %s", k, strings.Join(parts, ", "), q.Body) // in parentheses as an operand (wrap)
+	return fmt.Sprintf("%s %s :: %s", k, strings.Join(parts, ", "), body) // in parentheses as an operand (wrap)
+}
+
+// renamed gives the bound variables and body for printing. A bound
+// variable must not print like a free variable of the body (a loop
+// counter 'i' next to a spec fn's 'forall i, j'): such a variable is
+// renamed ('i2'); printing only, the solver sees the unique IDs.
+func (q *Quant) renamed() ([]*Var, Term) {
+	free := map[string]*Var{}
+	FreeVars(q.Body, free)
+	for _, v := range q.Vars {
+		delete(free, v.ID)
+	}
+	taken := map[string]bool{}
+	for _, v := range free {
+		taken[v.String()] = true
+	}
+	for _, v := range q.Vars {
+		taken[v.String()] = true
+	}
+	vars := append([]*Var(nil), q.Vars...)
+	var ren map[string]Term
+	for i, v := range vars {
+		if !clashes(free, v.String()) {
+			continue
+		}
+		for k := 2; ; k++ {
+			n := fmt.Sprintf("%s%d", v.String(), k)
+			if taken[n] {
+				continue
+			}
+			taken[n] = true
+			nv := &Var{ID: v.ID, Display: n, S: v.S}
+			if ren == nil {
+				ren = map[string]Term{}
+			}
+			ren[v.ID] = nv
+			vars[i] = nv
+			break
+		}
+	}
+	if ren == nil {
+		return q.Vars, q.Body
+	}
+	return vars, Subst(q.Body, ren)
+}
+
+func clashes(free map[string]*Var, name string) bool {
+	for _, f := range free {
+		if f.String() == name {
+			return true
+		}
+	}
+	return false
 }
 
 // UF applies an uninterpreted static function (a 'spec fn' without a body).

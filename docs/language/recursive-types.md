@@ -269,8 +269,8 @@ Two things keep deep recursion from crashing:
   bytes at `-O2`, so a million elements need some 32 MiB. The program
   runs `main` on a stack reserved with `mmap(MAP_NORESERVE)`, which costs
   address space but memory only for the pages it uses. Its size is
-  `TYGIN_STACK` (bytes, or `512M`, `4G`; default `1G`; `0` runs on the
-  system's 8 MiB stack). A guard page below it turns an overflow into
+  `TYGIN_STACK` (bytes, or `512M`, `4G`; default `1G`; `0` or a malformed value gives the default; no
+  8 MiB system-stack mode). A guard page below it turns an overflow into
   "tygin: stack overflow" and a crash, never corruption. Spawned tasks
   get `TYGIN_TASK_STACK` (default `64M`), and `main` keeps `TYGIN_STACK`
   when the program uses tasks.

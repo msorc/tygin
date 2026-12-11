@@ -8,8 +8,8 @@ package cgen
 // address space, and memory only for the pages the program touches. A
 // guard page at its bottom makes an overflow fault instead of
 // corrupting memory. TYGIN_STACK sets the size of main's stack (bytes,
-// or with a K, M or G suffix; default 1G; 0 runs main on the system
-// stack). TYGIN_TASK_STACK sets the size of each spawned task's stack
+// or with a K, M or G suffix; default 1G; 0 or malformed: the default).
+// TYGIN_TASK_STACK sets the size of each spawned task's stack
 // (default 64M), used by the green-thread runtime.
 const stackC = `
 /* ---- stacks (TYGIN_STACK, TYGIN_TASK_STACK) ---- */
@@ -43,7 +43,7 @@ static char **tl_argv;
 #define TL_TASK_STACK ((size_t)64 << 20)
 
 /* A size from the environment: "65536", "512K", "256M" or "1G". Unset or
-   malformed: def. 0 is kept (main: use the system stack). */
+   malformed or 0: def (the 8M system stack would overflow silently). */
 static size_t tl_stack_size(const char *name, size_t def) {
 	const char *s = getenv(name);
 	if (!s || !*s) return def;
@@ -55,7 +55,8 @@ static size_t tl_stack_size(const char *name, size_t def) {
 	case 'g': case 'G': v <<= 30, end++; break;
 	}
 	if (*end || end == s) return def;
-	if (v != 0 && v < 65536) v = 65536;
+	if (v == 0) return def;
+	if (v < 65536) v = 65536;
 	return (size_t)v;
 }
 
@@ -99,8 +100,8 @@ int main(int argc, char **argv) {
 	tl_argc = argc;
 	tl_argv = argv;
 	size_t size = tl_stack_size("TYGIN_STACK", TL_MAIN_STACK);
-	char *stack = size ? tl_stack_alloc(size) : NULL;
-	if (!stack) { /* TYGIN_STACK=0, or no address space for it */
+	char *stack = tl_stack_alloc(size);
+	if (!stack) { /* no address space for it */
 		tl_main();
 		return 0;
 	}

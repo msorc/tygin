@@ -483,7 +483,11 @@ func parseModel(s string) map[string]string {
 			}
 			_, j = readSexp(toks, j) // the sort, possibly (Array Int Int)
 			val, _ := readSexp(toks, j)
-			m[name] = prettyValue(val)
+			pv := prettyValue(val)
+			if strings.ContainsAny(pv, "()") { // raw SMT ((lambda ...), as-array ...): not shown
+				continue
+			}
+			m[name] = pv
 		}
 	}
 	return m

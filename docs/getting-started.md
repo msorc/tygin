@@ -58,7 +58,7 @@ Environment:
 | `CC` | C compiler (default `cc`) |
 | `TYGIN_CACHE` | Directory for the proof cache (default: your user cache dir, e.g. `~/.cache/tygin/smt`); `off` disables it |
 | `TYGIN_WORKERS` | Worker threads for programs that `spawn` (default: one per CPU) |
-| `TYGIN_STACK` | Stack size of a compiled program's `main`, read when it runs: bytes or `512M`, `4G` (default `1G`, reserved lazily; `0`: the system stack) |
+| `TYGIN_STACK` | Stack size of a compiled program's `main`, read when it runs: bytes or `512M`, `4G` (default `1G`, reserved lazily; `0` or a malformed value: the default) |
 | `TYGIN_TASK_STACK` | Stack size of each spawned task, read when the program runs (default `64M`) |
 | `TYGIN_SMT_ONESHOT` | When set, start a solver per query instead of reusing a pool |
 | `TYGIN_STD` | A directory of `.tgn` files that replaces the standard library built into `tygin` (`import "std/vec"` then reads `$TYGIN_STD/vec.tgn`; [Tooling](tooling.md#the-standard-library)) |
