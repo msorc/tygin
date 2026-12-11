@@ -7,7 +7,11 @@ import "std/mset"
 // Two passes. The first clamps negatives to zero; the second reverses
 // the array by swaps. 'mid' names the contents between the passes, so
 // the second loop's invariants are the plain reversal invariants about
-// mid, with no mention of the clamping.
+// mid, with no mention of the clamping. The swapped ends are two
+// invariants, each about a[k]: the solver instantiates a 'forall' on the
+// terms it sees, and the goals read a[k], never a[n - 1 - k] (one
+// invariant saying 'a[k] == .. && a[n - 1 - k] == ..' left the
+// postcondition to the solver's luck).
 fn clamp_reverse(a: &arr(int, n))
   ensures forall k :: 0 <= k && k < n ==> a[k] >= 0
   ensures forall k :: 0 <= k && k < n ==> a[k] == old(a)[n - 1 - k] || a[k] == 0
@@ -24,7 +28,8 @@ fn clamp_reverse(a: &arr(int, n))
   var i = 0;
   while i < n / 2
     invariant 0 <= i && i <= n / 2 && perm(a, mid, n)
-    invariant forall k :: 0 <= k && k < i ==> a[k] == mid[n - 1 - k] && a[n - 1 - k] == mid[k]
+    invariant forall k :: 0 <= k && k < i ==> a[k] == mid[n - 1 - k]
+    invariant forall k :: n - i <= k && k < n ==> a[k] == mid[n - 1 - k]
     invariant forall k :: i <= k && k < n - i ==> a[k] == mid[k]
     decreases n / 2 - i
   {

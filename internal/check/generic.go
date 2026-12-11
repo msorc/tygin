@@ -138,7 +138,7 @@ func (c *checker) explicitTypeArg(sa syntax.StaticArg) syntax.TypeExpr {
 			return c.resolveType(t)
 		}
 	}
-	errf(sa.Pos, "a type argument is a plain type without indices: int, nat, u8 (or another fixed-width int), bool, str, unit, an enum, a record or text")
+	errf(sa.Pos, "a type argument is a plain type without indices: int, nat, u8 (or another fixed-width int), float, bool, str, unit, an enum, a record or text")
 	return nil
 }
 
