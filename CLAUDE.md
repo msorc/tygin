@@ -349,18 +349,30 @@ whole programs.
   (`mset` uninterpreted, two defining axioms, quantifier-free lemma
   ensures so wrong programs get counterexamples, not timeouts).
 - Concurrency (`chan.go`, `cgen/runtime.go`): `TyChan{Elem, Arr, Send, Count}` is linear
-  (must be `close`d; `leakErr` says so). `spawn f(x)` (`SpawnS`) checks the
+  (must be `close`d; `leakErr` says so). `TyChan.Lin` marks record or
+  linear-enum messages (`Elem{RRec, R}` / `Elem{REnum, E}`; `msgOf`
+  rejects indices: `sender[part(3)]`, and files/endpoints): `moves()`
+  (`Arr || Lin`) selects the array rules below, `msgFits` checks a sent
+  value, and `received` gives a record fresh vars for every `Params`
+  entry (slots too) plus `tyInvariants`, a linear enum `elemValue`.
+  cgen copies the struct/pointer into the ring buffer and passes
+  `tlrt_chan_new` a drop function (`msgDrop`: `tlrt_drop_arr`, or a
+  `tlrt_dropmsg_<mangle>` wrapper of `tl_drop_rec_R`/`tl_drop_E`
+  emitted with the spawn trampolines) that the runtime calls on
+  messages nobody can receive (`c->drop`, NULL for scalars). `spawn f(x)` (`SpawnS`) checks the
   call normally with `fs.spawning` set, and `checkSpawned` rejects borrowed
-  params and non-unit results. Messages are scalar `Elem`s, or arrays of
+  params and non-unit results. Messages are scalar `Elem`s, arrays of
   them when `Arr` (`sender[arr(int)]`, `channel[T = arr(int)]`, length left
-  out): `send` moves the array (`sendValue`), `recv` gives an owned
-  `TyArr` with a fresh length `>= 0` and fresh contents (`received`), and
-  `tlrt_chan_close` frees arrays still buffered. `select` (`SelectE`,
+  out), records or linear enums when `Lin`: `send` moves the value
+  (`sendValue`), `recv` gives an owned `TyArr` with a fresh length `>= 0`
+  and fresh contents (`received`), or a record/enum with fresh indices,
+  and `tlrt_chan_close` drops messages still buffered. `select` (`SelectE`,
   `selectE`) evaluates every operation first (endpoints borrowed, scalar
   messages and the `after(ms)` timeout computed), then joins the arms with
   `fs.branches` under a fresh `select arm` index; a recv arm binds its
-  message (arrays must be named and used up in the arm), and an array sent
-  in an arm must be a name, moved only in that arm's branch. A
+  message (arrays, records and linear enums must be named and used up in
+  the arm), and such a value sent in an arm must be a name, moved only in
+  that arm's branch. A
   `closed(ep)` arm borrows an endpoint of either direction and binds
   nothing (cgen: op kind `TLRT_RCLOSED`/`TLRT_SCLOSED`). `walkExpr`
   visits select arms (loop havoc depends on it). cgen moves
@@ -498,6 +510,7 @@ type ranks(k) requires k > 0 && sorted(top, k) { top: arr(int, k) }   // invaria
 fn bump_last(r: &ranks(k)) ensures r.top[k - 1] == old(r.top)[k - 1] + 1 { r.top[k - 1] = r.top[k - 1] + 1; }  // write in place, invariant re-proved
 fn work(a: arr(int, n), out: sender[int]) { free(a); send(out, n); close(out); }   // spawn work(xs, clone(tx));
 fn give(a: arr(int, n), out: &sender[arr(int)]) { send(out, a); }      // arrays move; recv(rx) gives arr(int, m), m >= 0
+let (tx, rx) = channel[T = part, n = 4](4); ... let p = recv(rx); parts[p.k] = p.sum; free(p);   // records/lists move; fresh indices + invariant
 fn wait(a: &receiver[int], stop: &receiver[bool]) -> int = select { x = recv(a) => x, _ = recv(stop) => 0, after(100) => -1 }  // fair among ready arms
 fn drain(rx: &receiver[int]) -> int { var s = 0; var go = true; while go { select { x = recv(rx) => { s = s + x; } closed(rx) => { go = false; } } } s }  // closed(tx): receiver gone
 fn sq(k: nat, out: sender[int](k)) { var i = 0; while i < k invariant 0 <= i && i <= k && len(out) == k - i decreases k - i { send(out, i); i = i + 1; } close(out); }
@@ -545,7 +558,8 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`. Comments:
   (no ghost lets), so "before this write" is `old(a)` or a lemma call
   placed before the write. Multisets (`apps/lib/mset.tygin`) are for int
   arrays only.
-- Fields and payloads cannot hold channels. Arrays inside records are
+- Fields and payloads cannot hold channels (so records sent over
+  channels never hold endpoints or files). Arrays inside records are
   written in place only when their contents are tracked: not inside an
   enum payload or a generic record held by a field (fresh per read,
   read-only), nor through a borrowed `match`. A record's invariant must
@@ -553,8 +567,12 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`. Comments:
   the record apart in its impl). Writes into str/enum arrays in records
   are allowed (nothing tracked). A record can recurse only through an enum. Generic types
   take int/nat/bool/str/enum type arguments (`option[list]` is linear;
-  no records or arrays). Arrays and channels cannot hold linear enums or
-  records.
+  no records or arrays). Arrays cannot hold linear enums or records;
+  channels can (as messages written without indices: `sender[part]`,
+  not `sender[part(3)]`), and the receiver learns only the invariant.
+  `channel[T = pair[int, bool]]` parses only when the first type
+  argument is a built-in type (`T = option[State]` would be an index
+  expression; use a signature `sender[option[State]]` there).
 - `var` holds scalars, arrays and linear enums, not records or channels.
   A borrowing list `var` starts only from a `&` parameter (or a field of
   matching one) and only walks forward. `==` on a linear enum is only the
@@ -639,7 +657,8 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`. Comments:
    arms, arrays over channels, counted channels `sender[int](k)` whose
    `recv` is proved never to meet "no senders left";
    `examples/counted.tygin`), owned texts `text(n)`, `read_line` and
-   linear files (`docs/language/text-and-files.md`). Next: sockets,
+   linear files (`docs/language/text-and-files.md`), records and linear
+   enums as messages (`examples/messages.tygin`). Next: sockets,
    buffered file writes, kqueue.
 5. ~~A persistent z3 process with push/pop, and parallel per-function checking~~
    (done, plus a disk proof cache; `-j N`).

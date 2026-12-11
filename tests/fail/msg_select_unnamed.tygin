@@ -1,0 +1,12 @@
+// expect: the record received here must be named
+type part { k: int, sum: int }
+impl part { fn mk(k: int, s: int) -> part = part { k: k, sum: s } }
+fn main() {
+  let (tx, rx) = channel[T = part](1);
+  close(tx);
+  select {
+    _ = recv(rx) => {}
+    after(10) => {}
+  }
+  close(rx);
+}

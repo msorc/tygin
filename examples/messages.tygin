@@ -1,0 +1,189 @@
+// Records and linear enums as messages: 'send' moves the value into the
+// channel and 'recv' gives back an owned one with "some indices" and
+// its type's invariant.
+
+// One worker's result: which chunk, and its sum. The invariant travels
+// with every message, so the receiver may index with p.k unchecked.
+type part(k) requires 0 <= k && k < 4 {
+  k: int(k),
+  sum: int,
+}
+
+impl part {
+  fn mk(k: int, s: int) -> part(k) requires 0 <= k && k < 4 =
+    part { k: k, sum: s }
+}
+
+fn sum_of(c: &arr(int, m)) -> int {
+  var i = 0;
+  var s = 0;
+  while i < m invariant 0 <= i && i <= m decreases m - i {
+    s = s + c[i];
+    i = i + 1;
+  }
+  s
+}
+
+fn worker(k: int, c: arr(int, m), out: sender[part](1))
+  requires 0 <= k && k < 4
+{
+  let s = sum_of(c);
+  free(c);
+  send(out, mk(k, s));
+  close(out);
+}
+
+fn chunk(from: int, m: nat) -> arr(int, m) {
+  var a = arr_new(m, 0);
+  var i = 0;
+  while i < m invariant 0 <= i && i <= m && len(a) == m decreases m - i {
+    a[i] = from + i;
+    i = i + 1;
+  }
+  a
+}
+
+// A parallel sum: four workers report (chunk, sum) on one counted
+// channel, in whatever order they finish.
+fn parallel_sum() -> int {
+  let (tx, rx) = channel[T = part, n = 4](4);
+  var k = 0;
+  while k < 4 invariant 0 <= k && k <= 4 && len(tx) == 4 - k decreases 4 - k {
+    spawn worker(k, chunk(k * 100, 100), clone[n = 1](tx));
+    k = k + 1;
+  }
+  close(tx);
+  var parts = arr_new(4, 0);
+  var got = 0;
+  while got < 4
+    invariant 0 <= got && got <= 4 && len(rx) == 4 - got && len(parts) == 4
+    decreases 4 - got
+  {
+    let p = recv(rx);
+    parts[p.k] = p.sum;  // 0 <= p.k < 4: the record's invariant
+    free(p);
+    got = got + 1;
+  }
+  close(rx);
+  let total = sum_of(parts);
+  free(parts);
+  total
+}
+
+// A record that owns an array moves as a whole.
+type batch(n) requires n > 0 {
+  id: int,
+  items: arr(int, n),
+}
+
+impl batch {
+  fn new_batch(id: int, items: arr(int, n)) -> batch(n) requires n > 0 =
+    batch { id: id, items: items }
+}
+
+fn summer(inp: receiver[batch], out: sender[part]) {
+  var go = true;
+  while go {
+    select {
+      b = recv(inp) => {
+        send(out, mk(0, b.id * 1000 + b.items[0] + sum_of(b.items)));  // n > 0, so items[0] exists
+        free(b);
+      }
+      closed(inp) => {
+        go = false;
+      }
+    }
+  }
+  close(inp);
+  close(out);
+}
+
+fn batches() -> int {
+  let (btx, brx) = channel[T = batch](2);
+  let (ptx, prx) = channel[T = part](2);
+  spawn summer(brx, ptx);
+  var i = 1;
+  while i <= 3 invariant 1 <= i && i <= 4 decreases 4 - i {
+    let b = new_batch(i, chunk(i, 2));
+    select {
+      send(btx, b) => {}
+      after(1000) => {
+        free(b);  // not sent: still ours
+      }
+    }
+    i = i + 1;
+  }
+  close(btx);
+  var total = 0;
+  var go = true;
+  while go {
+    select {
+      p = recv(prx) => {
+        total = total + p.sum;
+        free(p);
+      }
+      closed(prx) => {
+        go = false;
+      }
+    }
+  }
+  close(prx);
+  total
+}
+
+// Linear enums move the same way.
+enum list(n: nat) {
+  Nil where n == 0,
+  Cons(head: int, tail: list(m)) where n == m + 1,
+}
+
+fn length(l: &list(n)) -> int(n) decreases n = match l {
+  Nil => 0,
+  Cons(_, t) => 1 + length(t),
+}
+
+fn count_to(k: nat) -> list(k) decreases k =
+  if k == 0 { Nil } else { Cons(k, count_to(k - 1)) }
+
+fn lists() -> int {
+  let (tx, rx) = channel[T = list, n = 2](2);
+  send(tx, count_to(3));
+  send(tx, count_to(4));
+  close(tx);
+  let a = recv(rx);
+  let b = recv(rx);
+  close(rx);
+  let n = length(a) + length(b);
+  free(a);
+  free(b);
+  n
+}
+
+// Generic record instances are records too.
+type pair[A: type, B: type] {
+  first: A,
+  second: B,
+}
+
+impl pair {
+  fn mk_pair[A: type, B: type](a: A, b: B) -> pair[A, B] =
+    pair { first: a, second: b }
+}
+
+fn pairs() -> int {
+  let (tx, rx) = channel[T = pair[int, bool]](1);
+  send(tx, mk_pair(7, true));
+  close(tx);
+  let p = recv(rx);
+  close(rx);
+  let r = if p.second { p.first } else { 0 };
+  free(p);
+  r
+}
+
+fn main() {
+  println(parallel_sum());  // 0 + 1 + ... + 399
+  println(batches());
+  println(lists());
+  println(pairs());
+}

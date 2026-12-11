@@ -1,0 +1,13 @@
+// expect: every arm must use up the same linear values
+type part { k: int, sum: int }
+impl part { fn mk(k: int, s: int) -> part = part { k: k, sum: s } }
+fn main() {
+  let (tx, rx) = channel[T = part](1);
+  let p = mk(1, 2);
+  select {
+    send(tx, p) => {}
+    after(10) => {}
+  }
+  close(tx);
+  close(rx);
+}

@@ -58,9 +58,12 @@ The program ends when `main` and every task it started have finished.
 | `sleep_ms(ms)` | `ms >= 0` (proved) | Puts the task to sleep; its worker runs other tasks meanwhile |
 
 - Messages are copyable scalars: `int`, `bool`, `str` or an enum
-  (including instances like `option[int]`), or arrays of those (see
-  below), or owned texts (`channel[T = text](n)`, moved like arrays;
-  [Texts and files](text-and-files.md)).
+  (including instances like `option[int]`), or linear values, which are
+  moved: arrays of those scalars ([Sending arrays](#sending-arrays)),
+  owned texts (`channel[T = text](n)`; [Texts and
+  files](text-and-files.md)), records and linear enums ([Sending records
+  and lists](#sending-records-and-lists)). Files and endpoints cannot be
+  sent.
 - Endpoints are linear. Every `sender[T]` and `receiver[T]` must be
   closed exactly once, or handed to a task that closes it. A forgotten one
   is a compile error ("channel endpoint 'rx' (receiver[int]) is never
@@ -146,8 +149,8 @@ cannot come back. Nothing is known statically about which arm runs.
 Plain `send` and `recv` cannot return "closed", so they handle the end
 like this:
 
-- **`send` with no receiver drops the message** (an array message is
-  freed) and returns. A sender waiting on a full channel when the
+- **`send` with no receiver drops the message** (an array, text, record
+  or list message is freed with everything it owns) and returns. A sender waiting on a full channel when the
   receiver closes wakes up and drops its message too. So a consumer can
   stop early ("the first answer wins") without its producers getting
   stuck, and a producer that must stop when nobody listens selects on
@@ -325,6 +328,76 @@ fn main() {
 }
 ```
 
+## Sending records and lists
+
+A channel can carry records (`channel[T = part]`, `sender[part]`) and
+linear enums such as lists (`channel[T = list]`). They move exactly like
+arrays:
+
+- The message type is written **without indices**, since every message
+  has indices of its own: `sender[part]`, not `sender[part(3)]` (an
+  error: "a channel of the record 'part' is written without its
+  indices"). Generic instances work too: `channel[T = pair[int, bool]]`.
+- `send(tx, r)` **moves** `r`, with everything it owns (arrays, texts,
+  lists and records in its fields).
+- `recv(rx)` gives an **owned** value with fresh indices, "some
+  indices", and the type's invariant: a record received from a
+  `sender[part]` with `type part(k) requires 0 <= k && k < 4` has a
+  `p.k` known to be in `0..3`, and arrays inside it have unknown
+  contents. It must be freed (`free(p)`), taken apart in its `impl`
+  (`let part { .. } = p`), returned or passed on.
+- A value still in a channel when its last endpoint is closed, or sent
+  after the receiver closed, is freed with everything it owns.
+
+A parallel sum where each worker reports which chunk it summed and the
+sum, over one counted channel:
+
+```tygin
+type part(k) requires 0 <= k && k < 4 {
+  k: int(k),
+  sum: int,
+}
+
+impl part {
+  fn mk(k: int, s: int) -> part(k) requires 0 <= k && k < 4 =
+    part { k: k, sum: s }
+}
+
+fn worker(k: int, from: int, out: sender[part](1))
+  requires 0 <= k && k < 4
+{
+  send(out, mk(k, from + from + 1));  // sums of two numbers, for brevity
+  close(out);
+}
+
+fn main() {
+  let (tx, rx) = channel[T = part, n = 4](4);
+  var k = 0;
+  while k < 4 invariant 0 <= k && k <= 4 && len(tx) == 4 - k decreases 4 - k {
+    spawn worker(k, 10 * k, clone[n = 1](tx));
+    k = k + 1;
+  }
+  close(tx);
+  var sums = arr_new(4, 0);
+  var got = 0;
+  while got < 4
+    invariant 0 <= got && got <= 4 && len(rx) == 4 - got && len(sums) == 4
+    decreases 4 - got
+  {
+    let p = recv(rx);
+    sums[p.k] = p.sum;  // in bounds: the invariant came with the message
+    free(p);
+    got = got + 1;
+  }
+  close(rx);
+  println(sums[3]);  // 61
+  free(sums);
+}
+```
+
+More (a record that owns an array, lists, a generic record, `select`
+arms) is in [examples/messages.tygin](../../examples/messages.tygin).
+
 ## `select`
 
 `select` waits for the first of several channel operations that can go
@@ -371,9 +444,10 @@ fn first_of(a: &receiver[int], b: &receiver[int], stop: &receiver[bool]) -> int 
       }
     }
   ```
-- An array message must be named: `a = recv(rx) => ...` owns `a` and must
-  use it up in the arm. `send(tx, a)` moves `a` only if that arm runs,
-  so every other arm must use `a` up too:
+- An array, text, record or list message must be named: `a = recv(rx)
+  => ...` owns `a` and must use it up in the arm. `send(tx, a)` takes a
+  name (not an expression) and moves `a` only if that arm runs, so every
+  other arm must use `a` up too:
 
 ```tygin
 fn offer(tx: &sender[arr(int)], a: arr(int, n)) -> bool =
@@ -490,6 +564,12 @@ and they are linked with `-pthread`.
   needed. On waking, the task removes its remaining waiters. The scan
   over the arms starts at a random arm (a per-worker xorshift
   generator); the locks are still taken in address order.
+- **Messages** are copied by value into the channel's ring buffer (an
+  array or text is its length and data pointer, a record its struct, a
+  list its node pointer), so a move costs no allocation. A channel of
+  messages that own memory keeps a drop function (freeing an array's
+  data, or calling the record's or enum's `tl_drop_*`) for messages
+  that nobody can receive any more.
 - **Close.** `close` updates the endpoint counts under the channel's
   lock and, under the same lock, wakes the waiters the close lets go:
   `closed` arms, plain sends (dropping their messages) and plain recvs
@@ -529,8 +609,10 @@ between always-ready arms (each must win at least 30% of 10000
 selects), a printer filling a pipe nobody reads for a second while a
 ticker on the same single worker finishes first, counted channels (a
 300-worker fan-in, a 100-stage pipeline, a `select` merge, and counted
-senders that keep sending after their receiver stopped), and a `recv` and a
-`select` that can never complete (exit status 3). Each program is built
+senders that keep sending after their receiver stopped), records owning arrays and lists sent by plain
+sends and `select` arms, many of them dropped or left buffered when the
+receiver closes, and a `recv` and a `select` that can never complete
+(exit status 3). Each program is built
 plain, with ThreadSanitizer, with AddressSanitizer and UBSan, and with
 the `poll(2)` fallback (`-DTLRT_POLL_FALLBACK`), and run with 1, 2 and
 all workers. Every run must print the expected output and exit with the

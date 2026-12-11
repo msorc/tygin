@@ -1,0 +1,10 @@
+// expect: cannot send other on a channel of part
+type part { k: int }
+type other { k: int }
+impl other { fn mk(k: int) -> other = other { k: k } }
+fn main() {
+  let (tx, rx) = channel[T = part](1);
+  send(tx, mk(1));
+  close(tx);
+  close(rx);
+}

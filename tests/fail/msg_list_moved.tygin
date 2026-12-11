@@ -1,0 +1,10 @@
+// expect: 'l' was already used up
+enum list { Nil, Cons(head: int, tail: list) }
+fn main() {
+  let (tx, rx) = channel[T = list](1);
+  let l = Cons(1, Nil);
+  send(tx, l);
+  free(l);
+  close(tx);
+  close(rx);
+}

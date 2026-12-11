@@ -303,9 +303,11 @@ instances under it. A linear enum can also be a type argument:
 
 ## Restrictions
 
-- Arrays and channels cannot hold linear enums. Records can (a field
+- Arrays cannot hold linear enums. Records can (a field
   read borrows it; see [Records](records.md#records-that-own-values)),
   and so can a `var` (see [Walking a list in a loop](#walking-a-list-in-a-loop)).
+  Channels carry them as messages, moved like arrays (`channel[T = list]`;
+  see [Concurrency](concurrency.md#sending-records-and-lists)).
 - Parts of a borrowed value are read-only: an array bound by a borrowed
   `match` cannot be written or passed to a function that writes it.
 - Mutually recursive functions are checked to terminate only when all

@@ -1,4 +1,4 @@
-// expect: an array sent in a 'select' must be a named array
+// expect: the array sent in a 'select' must be bound to a name
 fn main() {
   let (tx, rx) = channel[T = arr(int)](1);
   select { send(tx, arr_new(2, 0)) => (), after(0) => () }

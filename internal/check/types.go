@@ -102,7 +102,7 @@ func elemName(e Elem) string {
 		return "bool"
 	case syntax.RStr:
 		return "str"
-	case syntax.REnum:
+	case syntax.REnum, syntax.RRec:
 		return e.Name
 	case syntax.RByte:
 		return "byte"

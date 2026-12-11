@@ -80,7 +80,7 @@ func elemTypeArg(e Elem) syntax.TypeExpr {
 		return &syntax.TBool{}
 	case syntax.RStr:
 		return &syntax.TStr{}
-	case syntax.REnum:
+	case syntax.REnum, syntax.RRec: // a record only as a channel's message
 		return &syntax.TNamed{Name: e.Name}
 	}
 	return &syntax.TInt{}
