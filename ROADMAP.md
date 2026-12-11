@@ -36,40 +36,28 @@ in detail today is in the "Known gaps" of [CLAUDE.md](CLAUDE.md).
 
 ## Next (agreed order)
 
-With C FFI, floats, gradual verification, error handling and function
-values done, the first two items decide whether Tygin stays a verified
-niche language or becomes a general-purpose language that also verifies.
+The first two items decide whether Tygin stays a verified niche language
+or becomes a general-purpose language that also verifies.
 
-1. **The rest of the collections.** Bounds (built-in and traits), bounds
-   on generic types and the collection library (`vec`, ordered
-   `map`/`set`, `deque`, `hashmap`) are done; next are specs for the
+1. **The rest of the collections.** Specs for the
    contents of generic collections (membership, sortedness, a proved
    `Hash`/`Eq` agreement), generic impls (`impl[T: Hash] Hash for
    option[T]`), default methods and supertraits, trait objects
    (dynamic dispatch, e.g. a mixed array of shapes), growable collections
-   of records and texts (`vec[order]`; records and texts are type
-   arguments of `option`, `result`, generic records and generic lists
-   already).
+   of records and texts (`vec[order]`).
 2. **Standard library.** Facts about float values, UTF-8 texts, kqueue on
    macOS, UDP, TLS and read timeouts on sockets, file metadata, a time
    type (dates, formatting).
-   (Done: `f"..."` interpolation with width and float precision,
-   command-line arguments, environment, float math, `parse_float`,
-   clocks and random numbers, TCP sockets, buffered file writes,
-   directories.)
 3. **Data structures in the type system.** Contents tracked through enum
    payloads and generic record fields; records directly as array
    elements (with a constructor that does not copy); channels in
-   `var`s (records are done); tuples as parameters and nested tuples;
-   arrays as type arguments (records and texts are done:
-   `option[text]`, `result[order, E]`, `pair[order, int]`).
+   `var`s; tuples as parameters and nested tuples; arrays as type
+   arguments.
 4. **Language polish.** Closures that capture linear values (linear
    themselves: called once, or borrowed), function values and more than
    four words; arrays and messages of function values; `for x in l`
-   over lists (arrays, `rev` and `step` are done); method-call syntax;
-   error conversion
-   between error types for `?` (`?` inside loops is done), `?` in loops
-   inside closures (fixed-width integers are done); overflow checking
+   over lists; method-call syntax; error conversion between error types
+   for `?`, `?` in loops inside closures; overflow checking
    on by default: measured, 55 of the 70 repository programs fail
    `--check-overflow` (260+ operations), so the plan in
    `docs/language/overflow.md` comes first (`--no-check-overflow`, a
@@ -77,8 +65,7 @@ niche language or becomes a general-purpose language that also verifies.
    on fixed-width ints; conversions between `arr(u8)`, `arr(int)` and
    `text`; `to_u8`/`wrap_u8` in static expressions; a plain `var` of a
    `u8` expression keeping its range (today it is an int).
-   **List iteration** (`for x in l`; arrays, `rev` and `step` are
-   done): rewrite to the existing borrowing-cursor loop (`var p = l;
+   **List iteration** (`for x in l`): rewrite to the existing borrowing-cursor loop (`var p = l;
    while p != Nil decreases p.n { match p { Cons(x, t) => { body; p = t; } } }`).
    Needs: recognising a list-shaped user enum (one nullary variant, one
    variant with exactly one self-typed field) and rejecting others
@@ -90,7 +77,7 @@ niche language or becomes a general-purpose language that also verifies.
    otherwise the loop is partial.
 5. **Specifications.** Sequence slices in specs (`sorted(a[i..j])`,
    kept stable for the solver), `ghost var`s, multisets of enum arrays
-   (needs tracked enum contents). (Done: ghost lets, `bool` multisets.)
+   (needs tracked enum contents).
 6. **Tooling.** Versioned packages (manifest, lock file); benchmarks; proofs stable across solver versions,
    with clear timeout messages and proof hints; Windows and
    cross-compilation.

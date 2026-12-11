@@ -1333,6 +1333,15 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
 verification, error handling with `result`/`?`, function values and closures, TCP sockets, buffered file writes, directories and ghost lets are done). `DESIGN.md` explains the design and why;
 keep both in step with features.
 
+## Git history
+
+Squash the work of a branch (or of a background agent / worktree) into
+**one commit** before it lands on `master`, so a scoped task is a single
+entry in the history: `git merge --squash BRANCH` then one `git commit`,
+or `git rebase -i` to fold the branch's commits. No merge commits and no
+"fix typo" / "address review" follow-ups; the message names the whole
+task (what and why, the body lists the parts).
+
 ## Style
 
 - `.tgn` files in `examples/` and `apps/` are kept `tygin fmt`-clean
