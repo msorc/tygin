@@ -745,6 +745,11 @@ func (fs *fstate) constructPre(v *VariantDef, pos diag.Pos, args []syntax.Expr, 
 	idx := make([]static.Term, len(def.Params))
 	for i, p := range def.Params {
 		t, ok := m[p.ID]
+		if !ok && fs.want == def.Name && i < len(fs.wantIdx) && fs.wantIdx[i] != nil {
+			// The expected type gives it: '-> pval(i, n)', 'let r: pval(i, n) = ...'.
+			t, ok = fs.wantIdx[i], true
+			m[p.ID] = t
+		}
 		if !ok && i >= len(def.Params)-def.Extra {
 			// The payload index of another variant: unconstrained.
 			v := fs.fresh(p.Display, p.S)
@@ -763,7 +768,7 @@ func (fs *fstate) constructPre(v *VariantDef, pos diag.Pos, args []syntax.Expr, 
 			paren = ""
 		}
 		throw(diag.Errorf(pos, "cannot infer the index of this %s", def.Name).
-			Note("give it explicitly: %s[%s]%s", v.Name, strings.Join(missing, ", "), paren))
+			Note("give it explicitly: %s[%s]%s, or annotate the binding with its indices: let x: %s(...) = ...", v.Name, strings.Join(missing, ", "), paren, def.Name))
 	}
 	fs.proveFields(def.Name, m, vals, eqs)
 	fs.prove(static.Subst(v.Where, m), pos, fmt.Sprintf("variant '%s' cannot be built with these indices", v.Name),
@@ -909,7 +914,7 @@ func patternHint(v *VariantDef) string {
 }
 
 func (fs *fstate) match(e *syntax.MatchE) Ty {
-	want := fs.want
+	want := fs.expected()
 	// A borrowed linear enum is looked into, not moved: its payload
 	// fields are borrowed too. Any other scrutinee is used up.
 	var st Ty
@@ -1074,7 +1079,7 @@ func (fs *fstate) match(e *syntax.MatchE) Ty {
 					fs.scope.b.view = true
 				}
 			}
-			t := fs.inferWant(arm.Body, want)
+			t := fs.inferExpect(arm.Body, want)
 			for s := fs.scope; s != saved; s = s.up {
 				if s.b.linear() {
 					if _, ok := fs.consumed[s.b]; !ok {

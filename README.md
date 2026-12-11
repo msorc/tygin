@@ -74,7 +74,8 @@ go test ./...
 | Payloads and indexed variants | `enum reply(ok: bool) { Fail(code: int) where !ok, Done(value: int) where ok }` |
 | Specifications | `spec fn sorted(a: arr(int), n: int) -> bool = forall i, j :: ...`; `a[i]`, `old(a)` and updates `a[i := v]` in contracts; a verified sort and binary search |
 | Lemmas over arrays | `lemma l(a: arr(int), n: nat) requires ... ensures ... decreases n`, called as `l(xs, n)` with the array's current contents |
-| Permutations | `import "std/mset"`; `ensures sorted(a, n) && perm(a, old(a), n)`, proved with `swap` and multiset lemmas |
+| Permutations | `import "std/mset"`; `ensures sorted(a, n) && perm(a, old(a), n)`, proved with `swap` and multiset lemmas; `bperm`/`trues` for bool arrays |
+| Ghost lets | `ghost let s = a;` names a's contents here (a snapshot later writes don't change), `ghost let k = n + 1;` an int, for asserts, invariants and lemma arguments; erased |
 | Floats | `fn mean(a: &arr(float, n)) -> float requires n > 0`; `1.5`, `2.0e10`, `sqrt(x)`, `to_float(n)`, `to_int(x)` (truncating, saturating); IEEE doubles, opaque to the solver: no facts about their values, never indices, no implicit int/float mixing |
 | Fixed-width integers | `fn luma(c: &rgb) -> u8 = (c.r + c.g + c.b) / 3`: `u8`, `u16`, `u32`, `i8`, `i16`, `i32` are ints with a range, proved where a value is stored as one and known where it is received; arithmetic is on ints and never wraps unless asked (`wrap_u32(h * 33 + c)`; `to_u8(x)` proves the fit); `arr(u8, n)` and fields are stored compactly, and the FFI passes them as `uint8_t`, `int32_t`, ... ([docs/language/overflow.md](docs/language/overflow.md)) |
 | Overflow safety | `tygin check --check-overflow` proves no runtime int arithmetic overflows int64 (opt-in: see why in [docs/language/overflow.md](docs/language/overflow.md#why-overflow-checking-is-not-on-by-default)) |
@@ -93,7 +94,7 @@ go test ./...
 | Counted channels | `channel[T = int, n = w * k](4)` gives `sender[int](w * k)` and `receiver[int](w * k)`: each `send`/`recv` proves a message is left, `clone[n = k](tx)` splits the count, and a sender closes only at 0, so a plain `recv` provably never finds the channel empty with no sender left |
 | Arrays over channels | `channel[T = arr(int)](4)`: `send(tx, a)` moves `a`, `recv(rx)` gives an owned array of some length; workers return results in arrays |
 | Records and lists over channels | `channel[T = part, n = 4](4)`: `send(tx, mk(k, s))` moves a record (with the arrays and lists it owns), `recv(rx)` gives an owned one with fresh indices and the record's invariant, so `parts[p.k] = p.sum` needs no check; linear enums (`channel[T = list]`) move the same way |
-| Generic types | `enum option[T: type] { None, Some(value: T) }`, `type pair[A: type, B: type] { ... }`; `None` typed from context |
+| Generic types | `enum option[T: type] { None, Some(value: T) }`, `type pair[A: type, B: type] { ... }`; `None` typed from context; records and texts as type arguments (`option[text]`, `result[order, E]`: linear like what they hold) |
 | Errors as values | `fn sum(a: &text(i), b: &text(j)) -> result[int, parse_error] { let x = number(a)?; let y = number(b)?; Ok(x + y) }`: `result[T, E]` and `option[T]` are built in, `e?` returns the `Err` (`None`) from the function, also from inside loops; an owned linear value alive at a `?` is an error ("'buf' would leak if this '?' returns early") ([docs/language/errors.md](docs/language/errors.md)) |
 | Indices through `T` | a result that is one of the inputs keeps its index: `id(5)` is an `int(5)`, `unwrap_or(Some(3), 0)` is an `int(3)` (inferred from the body, then proved per instance) |
 | Array slices | `spawn work(slice(a, 0, n / 2), clone(tx));`: `slice(a, i, j)` copies a range of a borrowed array into a new `arr(T, j - i)`, with `0 <= i <= j <= n` proved and element `k` known to be `a[i + k]` |
@@ -105,7 +106,8 @@ go test ./...
 | Writes through fields | `p.limits[i] = v` changes an array inside a record in place (an owned record or a `&` parameter); the contents are part of the record's type, so `type ranks(k) requires sorted(top, k) { top: arr(int, k) }` is an invariant over them, proved again after each write; calls cannot get overlapping places (`f(p, p.limits)`) when they may write one |
 | Exhaustive `match` | `match r { Done(v) => v, Fail(_) => 0 }`; a missing arm must be *proved* impossible, so with `r: reply(true)`, `match r { Done(v) => v }` is complete |
 | Owned texts | `fn initial(t: &text(n)) -> int requires n > 0 = byte_at(t, 0)`: `text(n)` is a linear byte string indexed by its length; `concat(a, b)` is a `text(n + m)`, `slice(t, i, j)` needs `0 <= i <= j <= n` proved; `parse_int(t)` gives `IsInt(v)` or `NotInt` |
-| Formatted text | `println(f"{name}: {price} at {ratio:.2}, state {s}")`: `f"..."` is an owned `text` with `{expr}` holes (int, float, bool, str, a borrowed text, a simple enum), `{n:5}` / `{s:<8}` width, `{x:.3}` float precision, `{{` `}}` braces; `print`/`println`/`write_text` free the temporary themselves ([docs/language/text-and-files.md](docs/language/text-and-files.md)) |
+| Formatted text | `println(f"{name}: {price} at {ratio:.2}, state {s}")`: `f"..."` is an owned `text` with `{expr}` holes (int, float, bool, str, a borrowed text, a simple enum, a record or payload enum), `{n:5}` / `{s:<8}` width, `{x:.3}` float precision, `{{` `}}` braces; `print`/`println`/`write_text` free the temporary themselves ([docs/language/text-and-files.md](docs/language/text-and-files.md)) |
+| Equality and printing | `a == b`, `println(x)` and `f"{x}"` on records and enums with payloads, field by field and borrowed: `println(order)` shows `order { id: 3, price: 10 }`, a list `Cons(1, Cons(2, Nil))`; `Eq` and `Show` bounds hold for such types ([docs/language/enums.md](docs/language/enums.md#equality-and-printing)) |
 | Lines and file I/O | `match read_line() { Eof => ..., Line(t) => ... }`; `match open_read(path) { OpenFailed(code) => ..., Opened(f) => ... }`: a failed open must be handled, and a `file` must be closed (`file 'f' is never closed`); writes are buffered (`flush(f)`, and `close_file` flushes); `list_dir(path)` gives the sorted names as a linear list `entries(n)` ([docs/language/text-and-files.md](docs/language/text-and-files.md)) |
 | TCP sockets | `match accept(l) { AcceptFailed(code) => ..., Accepted(c) => { spawn serve(c); } }`: `listen_tcp`, `connect_tcp`, `read_text(c, max)` (`Data(t)` with `1 <= len(t) <= max` known), `read_line_from(c)`, `write_text(c, x)`; `conn` and `listener` are linear handles (`conn 'c' is never closed`), moved into tasks, and in tasks every wait parks on the poller ([docs/language/network.md](docs/language/network.md)) |
 | Calling C | `extern fn isqrt(x: int) -> (r: int) requires x >= 0 ensures r <= x = "tg_isqrt"`: `requires` proved at each call, `ensures` trusted like an axiom; `extern type session drop "session_close"` is an opaque linear handle released by `free`; `link "m"` / `link "glue.c"` adds a library or C file to the build ([docs/language/ffi.md](docs/language/ffi.md)) |
@@ -115,7 +117,8 @@ go test ./...
 
 Tools: `tygin test` runs `test fn`s (`expect`, `expect_eq`), `tygin fmt` formats code and `tygin lsp` is a language server with
 diagnostics, formatting, hover (showing inferred index types such as
-`k: int(n + 1)`), go-to-definition and completion. See
+`k: int(n + 1)`), go-to-definition, completion, references, rename,
+outline and quick fixes. See
 [docs/tooling.md](docs/tooling.md).
 
 Built-ins: `arr_new(n, v)`, `replace(a, i, v)`, `try_get(a, i)`, `try_set(a, i, v)`, `try_div(a, b)`, `free(a)`, `len(a)`, `slice(a, i, j)` (a copy of

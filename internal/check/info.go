@@ -30,10 +30,14 @@ type Entry struct {
 	Facts   []string // facts about the type's indices at this point
 	Decl    string   // the declaration (an instance name like "f[int]" for generics)
 	Binding bool     // bound here, rather than used
+	Ghost   bool     // a 'ghost let': exists only in proofs
 }
 
 // String renders the entry as Tygin-like text: "x: int(n + 1)".
 func (e *Entry) String() string {
+	if e.Ghost {
+		return "ghost " + e.Name + ": " + e.Type
+	}
 	return e.Name + ": " + e.Type
 }
 
@@ -42,6 +46,23 @@ func (e *Entry) String() string {
 func CheckWithInfo(prog *syntax.Program, solver *static.Solver) ([]*diag.Error, *Info) {
 	info := &Info{at: map[diag.Pos][]*Entry{}}
 	return checkProgram(prog, solver, info), info
+}
+
+// BuiltinNames lists the names the checker defines itself: built-in
+// functions, the built-in enums and their variants, and reserved type
+// names. The language server never renames or resolves these.
+func BuiltinNames() []string {
+	var out []string
+	for n := range builtins {
+		out = append(out, n)
+	}
+	for n := range textPrelude {
+		out = append(out, n)
+	}
+	for n := range preludeVariants {
+		out = append(out, n)
+	}
+	return append(out, "conn", "listener", "text", "file", "sender", "receiver")
 }
 
 // At returns the entries at a position: usually one, several for the
@@ -118,7 +139,7 @@ func (fs *fstate) recordUse(e *syntax.VarE, b *binding) {
 		return
 	}
 	fs.c.info.add(&Entry{Pos: e.Pos, Name: e.Name, Type: bindingType(b), Facts: fs.factsAbout("", b.ty),
-		Decl: fs.fnName()})
+		Decl: fs.fnName(), Ghost: b.ghost})
 }
 
 func bindingType(b *binding) string {

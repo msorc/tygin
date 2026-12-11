@@ -1,0 +1,95 @@
+// Structural '==' and print: records and enums with payloads compare
+// field by field and print as source-like text. Both sides of '==' and
+// the argument of print are only looked at, never moved, so a record or
+// a list can be compared and printed and then used again.
+
+enum shape { Dot, Circle(r: int), Rect(w: int, h: int) }
+
+enum list(n: nat) {
+  Nil where n == 0,
+  Cons(head: int, tail: list(m)) where n == m + 1,
+}
+
+type item {
+  id: int,
+  price: float,
+  tags: arr(int),
+  label: text,
+}
+
+type line_item {
+  it: item,
+  qty: int,
+  shape: shape,
+}
+
+impl item {
+  fn new_item(id: int, price: float, label: text) -> item =
+    item { id: id, price: price, tags: arr_new(2, id), label: label }
+}
+
+impl line_item {
+  fn new_line(it: item, qty: int) -> line_item =
+    line_item { it: it, qty: qty, shape: Rect(2, 3) }
+}
+
+fn range(k: nat) -> list(k) decreases k =
+  if k == 0 { Nil } else { Cons(k, range(k - 1)) }
+
+// Eq and Show bounds are satisfied by such types too; a linear value is
+// passed by '&'.
+fn same[T: Eq](a: &T, b: &T) -> bool = a == b
+
+fn show_twice[T: Show](x: &T) {
+  println(x);
+  println(x);
+}
+
+fn main() {
+  // copyable enums with payloads
+  let c = Circle(2);
+  println(c);
+  println(Rect(4, 5));
+  println(Dot);
+  println(c == Circle(2));
+  println(c == Circle(3));
+  println(c != Rect(2, 2));
+
+  // lists: borrowed, so the same list is used afterwards
+  let a = range(3);
+  let b = range(3);
+  println(a);
+  println(a == b);
+  println(a == Nil);
+  println(same(a, b));
+  show_twice(b);
+  free(a);
+  free(b);
+
+  // records nest records, arrays, texts, floats, enums
+  let x = new_item(1, 2.5, text_of("pen"));
+  let y = new_item(1, 2.5, text_of("pen"));
+  let z = new_item(1, 2.5, text_of("ink"));
+  println(x);
+  println(x == y);
+  println(x == z);
+  let li = new_line(x, 7);
+  println(li);
+  println(li.it == y);
+  println(li.shape == Rect(2, 3));
+  let s = f"[{y}] and [{li.shape}]";
+  println(s);
+  free(s);
+  free(li);
+  free(y);
+  free(z);
+}
+
+test fn structural_eq() {
+  let a = range(2);
+  let b = range(2);
+  expect_eq(a, b);
+  free(a);
+  free(b);
+  expect_eq(Circle(1), Circle(1));
+}

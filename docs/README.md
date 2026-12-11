@@ -15,7 +15,7 @@ where a program asks for them ([gradual verification](language/gradual.md)).
 | [Arrays](language/arrays.md) | Linear arrays, borrowing, bounds proofs, element types |
 | [Specifications](language/specs.md) | Array contents in contracts, `old(a)`, `a[i := v]`, `forall`/`exists`, `==>`, `spec fn`, lemmas over arrays, multisets and permutations |
 | [Loops](language/loops.md) | `var` locals, `var` arrays and records, `while` with `invariant` and `decreases`, counted `for i in lo..hi`, `break`, `continue` |
-| [Proofs](language/proofs.md) | `assert`, lemmas, axioms, termination with `decreases` |
+| [Proofs](language/proofs.md) | `assert`, ghost lets (`ghost let s = a;`), lemmas, axioms, termination with `decreases` |
 | [Records](language/records.md) | Linear indexed records, invariants, `impl` encapsulation, tuples |
 | [Texts and files](language/text-and-files.md) | Owned strings `text(n)` with proved byte and slice bounds, `read_line`, linear `file` handles, failed opens as values, buffered writes and `flush`, directories (`list_dir`, `make_dir`, `remove_dir`) |
 | [Networking](language/network.md) | TCP sockets: linear `conn` and `listener` handles, `listen_tcp`/`accept`/`connect_tcp` results as enums, `read_text` with a proved length bound, a task per connection, non-blocking I/O on the poller |

@@ -125,6 +125,9 @@ error: array index may be out of bounds
 | `an extern fn has no body` | `extern fn f(..) { ... }` | End the declaration after its clauses, optionally `= "c_symbol"`; write a normal `fn` around it for Tygin code |
 | `cannot find the C file "x.c" to link` | `link "x.c"` is relative to the `.tgn` file | Fix the path; libraries are `link "m"` (no extension) |
 | `the 'spec fn' sq can only be used in erased code` / `a quantifier can only be used in erased code` | Spec-only feature in runtime code | Compute it with a runtime function |
+| `'s' is a ghost: it exists only in proofs` | A `ghost let` read by runtime code | Use it only in asserts, invariants and lemma arguments; for a runtime value use plain `let` |
+| `a ghost cannot hold 'l' (...)` | `ghost let` of a list, record, file or str/enum array | Name an index or `len(a)` instead; ghosts are ints, bools and int/bool array contents |
+| `'g' cannot be assigned: it is a ghost` | Assigning a ghost | Bind a new ghost (`ghost let g2 = ...;`) |
 | `old(...) is only allowed in 'ensures', on a borrowed array parameter` | `old` on a scalar or an owned value | Name the old value differently (scalars do not change) |
 | `'==' compares ints, bools or enums, not str` | No string equality | `let ta = text_of(a); let tb = text_of(b);` then `text_eq(ta, tb)`, free both; or an enum |
 | `'*' on float and int: ints and floats do not mix implicitly` / `expected float, found int` | No implicit conversion | `to_float(i)`, or `to_int(x)` the other way |
@@ -138,8 +141,9 @@ error: array index may be out of bounds
 | `arr_new cannot fill an array with a text` | Arrays of texts | A slot enum holding the text |
 | `tuples cannot be parameters; pass the parts separately` | Tuple parameter | Separate parameters |
 | `a channel of the record 'part' is written without its indices: part` | `sender[part(1)]` | `sender[part]` (likewise `sender[arr(int)]`) |
+| `cannot infer the index of this pval` | A variant's payload and `where` equations don't fix every enum index, and no expected type gives them | Return it from a fn whose result type names the indices (`-> pval(i, n)`), annotate `let r: pval(i, n) = ...`, or write `PFail[i = i, n = n](e)` |
 | `cannot pass arr(int, _) as type parameter 'T'` | Arrays are not type arguments | Write `arr(T, n)` in the generic signature |
-| `type 'str' does not satisfy 'Ord' required by 'max'` | The type argument lacks a bound (str has no `==`/`<`, bool no `<`, records and lists have none) | Use another type, or a non-generic function (texts: `text_cmp`) |
+| `type 'str' does not satisfy 'Ord' required by 'max'` | The type argument lacks a bound (str has no `==`/`<`, bool no `<`, records, texts, lists and instances holding them have none) | Use another type, or a non-generic function (texts: `text_cmp`) |
 | `'<' needs the bound 'Ord' on type parameter 'T'` (also `'=='` / Eq, `'println'` / Show) | A bounded generic uses an operation its bounds do not allow | Add the bound: `[T: Eq + Ord]` |
 | `type 'Color' does not implement trait 'Hash', so 'hash' cannot be called on it` | No `impl Hash for Color` (or, for `T`, no `Hash` bound) | Write the impl, or add the bound `[T: Hash]` |
 | `the impl of 'm' may require more than trait 'Tr' allows` / `may not promise what trait 'Tr' does` | An impl's contract is weaker than the trait's | Drop the extra `requires`, or prove the trait's `ensures` in the impl |

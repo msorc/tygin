@@ -83,6 +83,9 @@ type (
 		// trusted fn whose divisor could not be proved nonzero: the C
 		// code tests it at run time (gradual verification).
 		RTCheck bool
+		// StructEq is set by the checker on a '==' or '!=' that compares
+		// records or enums with payloads field by field (not by tag).
+		StructEq bool
 	}
 	UnE struct {
 		Node
@@ -283,6 +286,9 @@ type (
 		Name string
 		Ty   TypeExpr // optional
 		Val  Expr
+		// Ghost: 'ghost let x = e;' names a static value (an int, a bool
+		// or array contents) for proofs. Val is erased; no code.
+		Ghost bool
 	}
 	// AssertS is 'assert e;' (proved) or, with Assume, 'assume e;'
 	// (taken as a fact without proof; only in a trusted fn). Both are

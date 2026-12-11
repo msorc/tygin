@@ -284,7 +284,8 @@ func (c *checker) elemOf(t syntax.TypeExpr) Elem {
 			errf(t.Pos, "arrays cannot hold records in this version (records are linear)")
 		}
 	}
-	errf(t.TPos(), "array elements must be plain int, a fixed-width int (u8, i32, ...), bool, float, str or an enum (without indices) in this version")
+	throw(diag.Errorf(t.TPos(), "array elements must be plain int, bool, str or an enum (without indices) in this version").
+		Note("float and the fixed-width ints (u8, u16, u32, i8, i16, i32) are elements too"))
 	return Elem{}
 }
 

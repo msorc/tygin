@@ -1,0 +1,9 @@
+// expect: 'a' was already used up
+type pt { x: int, y: int }
+impl pt { fn mk() -> pt = pt { x: 1, y: 2 } }
+fn main() {
+  let a = mk();
+  let b = a;
+  println(a == b);
+  free(b);
+}

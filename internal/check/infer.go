@@ -16,10 +16,54 @@ func (fs *fstate) infer(e syntax.Expr) Ty { return fs.inferWant(e, "") }
 // inferWant infers e where a value of the enum instance want is
 // expected. Only result positions (blocks, branches, arms) pass it on.
 func (fs *fstate) inferWant(e syntax.Expr, want string) Ty {
-	saved := fs.want
-	fs.want = want
-	defer func() { fs.want = saved }()
+	return fs.inferExpect(e, expect{name: want})
+}
+
+// expect is what a result position expects: the enum instance (or
+// function type key) and, when the context gives them, its indices
+// (a result type, an annotation), so a constructor whose indices its
+// fields do not fix can take them from there.
+type expect struct {
+	name string
+	idx  []static.Term
+}
+
+// expected is the current expectation, for passing on to sub-results.
+func (fs *fstate) expected() expect { return expect{fs.want, fs.wantIdx} }
+
+// inferExpect infers e where x is expected.
+func (fs *fstate) inferExpect(e syntax.Expr, x expect) Ty {
+	saved, savedIdx := fs.want, fs.wantIdx
+	fs.want, fs.wantIdx = x.name, x.idx
+	defer func() { fs.want, fs.wantIdx = saved, savedIdx }()
 	return fs.infer0(e)
+}
+
+// expectTy expects a value of type t. Indices mentioning a var in skip
+// (a result's existentials) are not passed on.
+func expectTy(t Ty, skip []*static.Var) expect {
+	x := expect{name: wantOf(t)}
+	en, ok := t.(TyEnum)
+	if !ok {
+		return x
+	}
+	bad := map[string]bool{}
+	for _, v := range skip {
+		bad[v.ID] = true
+	}
+	x.idx = make([]static.Term, len(en.Idx))
+	for i, t := range en.Idx {
+		fv := map[string]*static.Var{}
+		static.FreeVars(t, fv)
+		for id := range fv {
+			if bad[id] {
+				t = nil
+				break
+			}
+		}
+		x.idx[i] = t
+	}
+	return x
 }
 
 // annotWant resolves an annotation in place and returns the enum
@@ -43,6 +87,34 @@ func (fs *fstate) annotWant(t *syntax.TypeExpr) string {
 		return fs.c.fnType(f).key
 	}
 	return ""
+}
+
+// annotExpect is annotWant with the annotation's indices, when it
+// writes them all as static expressions over names in scope.
+func (fs *fstate) annotExpect(t *syntax.TypeExpr) (x expect) {
+	x.name = fs.annotWant(t)
+	if x.name == "" {
+		return x
+	}
+	n, ok := (*t).(*syntax.TNamed)
+	def, isEnum := fs.c.enums.get(x.name)
+	if !ok || !isEnum || def.Tagged || len(n.Args) == 0 || len(n.Args) != len(def.Params)-def.Extra {
+		return x
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			if _, isFail := r.(fail); !isFail {
+				panic(r)
+			}
+			x.idx = nil // not a plain expression: the annotation check reports it
+		}
+	}()
+	idx := make([]static.Term, len(def.Params))
+	for i, a := range n.Args {
+		idx[i] = convAt(a, fs.look, nil, def.Params[i].S)
+	}
+	x.idx = idx
+	return x
 }
 
 func wantOf(t Ty) string {
@@ -105,6 +177,9 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 			}
 		}
 		b := fs.use(e)
+		if b.ghost && !fs.ghost && fs.erased == 0 {
+			throw(ghostAtRuntime(e.Pos, e.Name))
+		}
 		if b.linear() {
 			fs.consumed[b] = e.Pos
 		} else if b.borrowed {
@@ -137,7 +212,7 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 		return fs.staticOnly(e, "an array update [i := v]")
 	case *syntax.IndexE:
 		t := fs.index(e)
-		if isLinear(t) {
+		if isLinear(t) && fs.placeOK != syntax.Expr(e) {
 			throw(diag.Errorf(e.Pos, "cannot move an element out of the array '%s': reading '%s' only borrows it", describe(e.Arr), describe(e)).
 				Note("use it in place: match on %s, test it with '%s == V' or pass it to a '&' parameter", describe(e), describe(e)).
 				Note("to own it, swap it out: 'let x = replace(%s, i, v);' puts v in its place and gives you the old element", describe(e.Arr)))
@@ -194,7 +269,7 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 			}
 		}
 		t := fs.fieldPlace(e)
-		if isLinear(t) {
+		if isLinear(t) && fs.placeOK != syntax.Expr(e) {
 			rec := e.X.Info().RT.Name
 			throw(diag.Errorf(e.Pos, "cannot move the field '%s' out of '%s': reading a field only borrows it", describe(e), describe(e.X)).
 				Note("use it in place: pass %s to a '&' parameter, index it or match on it", describe(e)).
@@ -804,8 +879,8 @@ func (fs *fstate) binary(e *syntax.BinE) Ty {
 			return t
 		}
 	}
-	lt := fs.infer(e.L)
-	rt := fs.infer(e.R)
+	lt := fs.placeArg(e.L)
+	rt := fs.placeArg(e.R)
 	_, lf := lt.(TyFloat)
 	_, rf := rt.(TyFloat)
 	if lf || rf {
@@ -830,9 +905,11 @@ func (fs *fstate) binary(e *syntax.BinE) Ty {
 				return TyBool{fs.fresh("("+srcText(e)+")", static.SBool)}
 			}
 			if !fs.c.enums.at(a.Name).Simple {
-				errf(e.Pos, "'%s' compares only enums without payloads or indices; use 'match' to look inside a %s", e.Op, a.Name)
+				return fs.structEq(e, lt, rt) // structural.go
 			}
 			l, r = a.Idx[0], b.Idx[0]
+		case TyRec:
+			return fs.structEq(e, lt, rt)
 		default:
 			err := diag.Errorf(e.Pos, "'%s' compares ints, bools or enums, not %s", e.Op, shape(lt))
 			if _, ok := lt.(TyStr); ok {
@@ -877,17 +954,17 @@ func (fs *fstate) binary(e *syntax.BinE) Ty {
 }
 
 func (fs *fstate) ifExpr(e *syntax.IfE) Ty {
-	want := fs.want
+	want := fs.expected()
 	c := fs.wantBool(e.Cond, fs.infer(e.Cond))
 	src := srcText(e.Cond)
 	tys := fs.branches([]branch{
 		{cond: c, label: "the 'then' branch", path: fmt.Sprintf("where %s (line %d)", src, e.Cond.Info().Pos.Line),
-			run: func() Ty { return fs.inferWant(e.Then, want) }},
+			run: func() Ty { return fs.inferExpect(e.Then, want) }},
 		{cond: static.Not(c), label: "the 'else' branch", path: fmt.Sprintf("where not %s (line %d)", src, e.Cond.Info().Pos.Line), run: func() Ty {
 			if e.Else == nil {
 				return TyUnit{}
 			}
-			return fs.inferWant(e.Else, want)
+			return fs.inferExpect(e.Else, want)
 		}},
 	}, "both branches must use up the same linear values (use it in the other branch too)")
 	tt, et := tys[0], tys[1]
@@ -1005,7 +1082,7 @@ func (fs *fstate) inScope(b *binding) bool {
 }
 
 func (fs *fstate) block(e *syntax.BlockE) Ty {
-	want := fs.want
+	want := fs.expected()
 	saved := fs.scope
 	// Each statement recovers from its own structural error (recover.go),
 	// so the next one is still checked.
@@ -1014,7 +1091,7 @@ func (fs *fstate) block(e *syntax.BlockE) Ty {
 	}
 	var t Ty = TyUnit{}
 	if e.Result != nil {
-		if !fs.recovering(e.Result, nil, func() { t = fs.inferWant(e.Result, want) }) {
+		if !fs.recovering(e.Result, nil, func() { t = fs.inferExpect(e.Result, want) }) {
 			t = TyErr{}
 		}
 	}
@@ -1031,8 +1108,12 @@ func (fs *fstate) block(e *syntax.BlockE) Ty {
 func (fs *fstate) stmt(s syntax.Stmt) {
 	switch s := s.(type) {
 	case *syntax.LetS:
+		if s.Ghost {
+			fs.ghostLet(s) // spec.go
+			return
+		}
 		mark := len(fs.vars)
-		t := fs.inferWant(s.Val, fs.annotWant(&s.Ty))
+		t := fs.inferExpect(s.Val, fs.annotExpect(&s.Ty))
 		if _, isTup := t.(TyTup); isTup {
 			errf(s.Pos, "'%s' would hold a tuple; take it apart with 'let (a, b) = ...'", s.Name)
 		}
@@ -1189,7 +1270,7 @@ func (fs *fstate) isNew(v *static.Var, mark int) bool {
 
 // letBind binds a name, naming its index so counterexamples speak the
 // user's language, and rejects shadowing a live linear value.
-func (fs *fstate) letBind(name string, t Ty, pos diag.Pos, mark int) {
+func (fs *fstate) letBind(name string, t Ty, pos diag.Pos, mark int) *binding {
 	if prev := fs.lookupOwn(name); prev != nil && fs.mustUse(prev) {
 		fs.report(diag.Errorf(pos, "this 'let' shadows '%s' while it is still live", name).
 			Note("the previous '%s' (%s) would leak; use it up first or pick another name", name, shape(prev.ty)))
@@ -1197,7 +1278,7 @@ func (fs *fstate) letBind(name string, t Ty, pos diag.Pos, mark int) {
 	}
 	nt := fs.named(name, t, mark)
 	fs.recordBind(name, t, nt, pos)
-	fs.bind(name, nt, false, pos)
+	return fs.bind(name, nt, false, pos)
 }
 
 // named gives the index of a value bound to name a variable of that

@@ -66,6 +66,10 @@ func typeArg(t Ty) (syntax.TypeExpr, bool) {
 		return &syntax.TNamed{Name: t.Name}, true
 	case TyRec:
 		return &syntax.TNamed{Name: t.Name}, true
+	case TyArr:
+		if t.Elem == textElem { // a text, of any length
+			return &syntax.TNamed{Name: "text"}, true
+		}
 	case TyChan:
 		name := "receiver"
 		if t.Send {
@@ -124,6 +128,9 @@ func (c *checker) explicitTypeArg(sa syntax.StaticArg) syntax.TypeExpr {
 		if c.externs[t.Name] != nil {
 			errf(t.Pos, "the extern type '%s' cannot be a type argument; wrap it in a record", t.Name)
 		}
+		if isTextType(t) {
+			return t
+		}
 		if c.declared[t.Name] == "" {
 			errf(t.Pos, "unknown type '%s'", t.Name)
 		}
@@ -131,7 +138,7 @@ func (c *checker) explicitTypeArg(sa syntax.StaticArg) syntax.TypeExpr {
 			return c.resolveType(t)
 		}
 	}
-	errf(sa.Pos, "a type argument is a plain type without indices: int, nat, u8 (or another fixed-width int), bool, str, unit, an enum or a record")
+	errf(sa.Pos, "a type argument is a plain type without indices: int, nat, u8 (or another fixed-width int), bool, str, unit, an enum, a record or text")
 	return nil
 }
 
@@ -178,7 +185,7 @@ func (c *checker) bindTypeArgs(pt syntax.TypeExpr, got Ty, isTP map[string]bool,
 		if isTP[pt.Name] {
 			te, ok := typeArg(got)
 			if !ok {
-				errf(pos, "cannot pass %s as type parameter '%s' of '%s'; type parameters stand for int, bool, str, unit, enums and records", shape(got), pt.Name, fn)
+				errf(pos, "cannot pass %s as type parameter '%s' of '%s'; type parameters stand for int, bool, str, unit, enums, records and texts", shape(got), pt.Name, fn)
 			}
 			record(pt.Name, te)
 		}

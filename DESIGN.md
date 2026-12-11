@@ -201,6 +201,17 @@ verified by the instance like any postcondition, and what it does not
 understand gives no fact. Generic enums and records are instantiated the
 same way (`option[int]` is a type name); a payload of type `T` keeps its
 index as an extra index of the instance, so `Some(3)` holds an `int(3)`.
+Type arguments may be linear (records, texts, linear enums): an instance
+whose payload or field holds one is linear itself, so `option[text]` and
+`result[order, E]` follow the same use-exactly-once rules as what they
+hold, and a text's length or a record's indices flow through `T` the same
+way (their array contents do not).
+
+Constructor indices that neither the payload nor a `where` equation fixes
+come from the expected type when the context states it: the function's
+result type (through blocks, branches and arms) or a `let` annotation.
+So `PFail(e)` in a function returning `pval(i, n)` is `pval(i, n)`, and
+only the `where` of the variant is left to prove.
 
 Bounds (`T: Eq`, `Ord`, `Copy`, `Show`, joined with `+`) move capability
 errors out of instances. A call checks each type argument against its
@@ -367,6 +378,17 @@ array *contents* as arguments, not arrays, so they can be called on
 is ordinary Tygin (`std/mset.tgn`): one uninterpreted function, two
 defining axioms, and lemmas proved by induction, kept quantifier-free in
 their `ensures` so wrong programs get counterexamples, not timeouts.
+Bool arrays get the same through a count of trues.
+
+`ghost let x = e;` binds a name to a static value mid-body: `e` is
+checked as erased code and `x` is bound to its index term (a fresh
+variable equal to it, for contents). Because array writes rebind the
+array's contents to a new term (SSA style), a ghost of an array is a
+snapshot for free; nothing is copied, at compile time or at runtime. A
+ghost is immutable and readable only in erased code. Not yet: slices of
+contents in specs (a shifted array needs a quantified definition, which
+turns failing proofs into timeouts) and facts about floats, which stay
+opaque.
 
 ## Concurrency
 

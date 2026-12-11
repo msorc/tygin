@@ -38,7 +38,7 @@ the program.
    `test fn name() { ... }` in its own process (`ok name` / `FAIL name`,
    exit 1 on a failure). **Write `test fn`s for the code you write**, next
    to it, and run them. In a test, `expect_eq(got, want)` (ints, bools,
-   floats, strs, payload-free enums) and `expect(cond)` check at run time
+   floats, strs, records, enums) and `expect(cond)` check at run time
    what the solver cannot know (floats, `extern fn` results, input);
    prove what you can with `assert` instead. A test takes no parameters,
    returns unit, cannot be called, is verified like any fn (free what it
@@ -76,7 +76,8 @@ it maps each message to its usual fix and lists debugging moves
 - **Formatting**: `println(f"total {n}, mean {m:.2}")`. `f"..."` is an
   owned `text` (free it, or pass it straight to `print`/`println`/
   `write_text`, which free it); holes take int, float, bool, str,
-  borrowed texts and simple enums, not records or arrays.
+  borrowed texts, enums and records (shown like `print` does), not
+  bare arrays.
 - **Contracts are the only interface.** A caller knows a callee's
   `requires` (which it must prove), its `ensures` and its result type,
   and nothing about its body. `fn inc(x: int) -> int = x + 1` tells the
@@ -93,9 +94,9 @@ it maps each message to its usual fix and lists debugging moves
   the caller keeps ownership). Both branches of every `if`/`match` must
   use up the same values.
 - **Proofs are erased**: `assert`, `requires`, `ensures`, `invariant`,
-  `decreases`, `spec fn`, `lemma`, `axiom`, `forall`/`exists`, `old(a)`
-  and `a[i := v]` cost nothing at runtime and cannot call runtime
-  functions.
+  `decreases`, `spec fn`, `lemma`, `axiom`, `forall`/`exists`, `old(a)`,
+  `a[i := v]` and `ghost let` cost nothing at runtime and cannot call
+  runtime functions.
 - **Untrusted input** (`read_int()`, `read_byte()`, `read_line()`,
   `recv`, files) has no known value. Check it with an `if` and the
   branch knows the condition. For a property of a whole array, write a
@@ -265,8 +266,17 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   `ensures` and invariants. Permutations: import the multiset library
   `std/mset.tgn` (`import "std/mset"`: `std/...` is the standard
   library built into `tygin`, found from any directory) and use
-  `swap(a, i, j)` and `perm(a, old(a), n)`. A complete verified sort is
+  `swap(a, i, j)` and `perm(a, old(a), n)` (`swap_bool` and `bperm`
+  for bool arrays). A complete verified sort is
   in [references/patterns.md](references/patterns.md#sorting-and-binary-search).
+- **Naming a value mid-body**: `ghost let s = a;` is a snapshot of `a`'s
+  contents (later writes change `a`, not `s`); `ghost let k = i + 1;`
+  names an int. Use ghosts in asserts, invariants and lemma arguments
+  (never in runtime code): `invariant perm(a, s, n)` for a loop that
+  rearranges what an earlier step left, `assert perm(a, input, n)` in
+  `main` (which has no `old`), or `mset_store(s, n, i, v)` after the
+  write `a[i] = v`. Ghosts hold ints, bools and int/bool array contents
+  only, and cannot be assigned.
 - **Collections: import them, do not hand-roll them.** For a growable
   list, a dictionary, a set or a queue, import the verified library from
   the standard library (`import "std/vec"` and so on, from any file; the repository's checks run the skill's programs as if one level inside it, but `std/` needs no path):
@@ -335,19 +345,27 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   records, **not channels**. A record `var` changes by `r = add(r, x);`
   (the call uses up the old one); `r.n` names its index `n` in
   invariants.
+- A constructor takes indices its payload and `where` don't fix from the
+  expected type: in `fn p(..) -> pval(i, n)`, `PFail(e)` is a
+  `pval(i, n)`; elsewhere annotate (`let r: pval(i, n) = ...`) or write
+  `PFail[i = i, n = n](e)`.
 - Tuples only as results: `-> (a: int, b: int)`, `let (a, b) = f();`.
   No tuple parameters, no nested tuples.
 - Arrays cannot hold records, texts or arrays directly: use a slot enum
   (`arr(slot, n)`). Array elements and channel messages are written
   without indices (`arr(slot, n)`, `sender[part]`, `sender[arr(int)]`).
 - Generic type arguments are index-free plain types (int, bool, str,
-  enums, records for functions); never arrays (write `arr(T, n)` in the
-  signature). Give type parameters bounds for what the body does:
+  float, enums, records, `text`); never arrays (write `arr(T, n)` in the
+  signature). `option[text]`, `result[order, E]`, `pair[order, int]`
+  are linear like what they hold (free them or match them; no `Copy`),
+  and `vec[order]`/`vec[text]` are rejected (arrays hold neither). Give type parameters bounds for what the body does:
   `[T: Eq]` for `==`, `[T: Ord]` for `<` (int, float, simple enums; not
   str or bool), `[T: Show]` for `print`, `[T: Copy]` to use a value twice
   or drop it; join with `+`. A bounded generic is checked once against
   its bounds and at each call; with only `T: type` it is checked per
-  instance (so `==` fails there for str and payload enums). In a bounded
+  instance (so `==` fails there for str and enums or records holding one).
+  Records and enums whose fields have `Eq`/`Show` satisfy those bounds;
+  they are linear, so take `&T`. In a bounded
   generic a `T` has no arithmetic, `match` or static value. Generic
   `max`, `min`, `clamp`, `max_of`, `min_of`, `index_of`, `is_sorted`,
   `sort` are in `std/order.tgn`.
@@ -366,7 +384,8 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   separate length, never arrays or lists.
 - A loop body cannot use up a linear value created outside the loop
   (unless it is a `var` refilled in the same iteration).
-- `print` works on ints, bools, floats, strs, texts and simple enums only.
+- `print` works on ints, bools, floats, strs, texts, enums and records
+  whose fields can all be shown (not files, conns, functions or a bare array).
 - Built-in names (`close`, `free`, `len`, `send`, `recv`, `slice`,
   `replace`, `print`, `try_get`, `try_set`, `try_div`, ...) cannot be redefined: name a transition
   `close_account`, not `close`.

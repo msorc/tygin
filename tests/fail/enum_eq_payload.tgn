@@ -1,3 +1,3 @@
-// expect: compares only enums without payloads or indices
-enum shape { Circle(r: int), Dot }
-fn main() { println(Circle(1) == Dot); }
+// expect: not every part of it has '=='
+enum shape { Circle(r: str), Dot }
+fn main() { println(Circle("a") == Dot); }

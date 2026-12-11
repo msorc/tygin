@@ -705,6 +705,8 @@ func hasIndex(t Ty) bool {
 		return len(t.Idx) > 0
 	case TyRec:
 		return len(t.Idx) > 0
+	case TyArr:
+		return t.Elem == textElem // T = text: its length
 	}
 	return false
 }
@@ -756,8 +758,12 @@ func (c *checker) matSrc(target Ty, s src, params map[string]Ty) (static.Term, b
 	// (locals, like m in tail: list(m)) has no type in terms of t's
 	// indices alone, so it gives no fact.
 	fieldAt := func(fd FieldDef, ps []*static.Var, idx []static.Term, locals ...*static.Var) (Ty, bool) {
-		if len(fd.Holes) > 0 {
-			return nil, false
+		for _, h := range fd.Holes {
+			// A text's contents stay a hole (promote); tyEq never
+			// states them, so only its length is used.
+			if _, isText := fd.Ty.(TyArr); !isText || h.S == static.SInt || h.S == static.SBool {
+				return nil, false
+			}
 		}
 		ft := substTy(fd.Ty, inst(ps, idx))
 		if len(locals) > 0 {
@@ -928,6 +934,11 @@ func tyEq(a, b Ty) (static.Term, bool) {
 	case TyUnit:
 		if _, ok := b.(TyUnit); ok {
 			return static.Bool(true), true
+		}
+	case TyArr:
+		// Texts (T = text): the same length. Contents are not stated.
+		if b, ok := b.(TyArr); ok && a.Elem == textElem && b.Elem == textElem {
+			return static.Eq(a.Len, b.Len), true
 		}
 	}
 	return nil, false

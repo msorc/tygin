@@ -87,6 +87,11 @@ type gen struct {
 	nclo     int
 	tests    bool // 'tygin test': test fns are compiled (testing.go)
 	expects  bool // the program calls expect or expect_eq (testing.go)
+	// structural == and print (structural.go)
+	needed      map[string]bool
+	needList    []structNeed
+	eqText      bool
+	expectShown bool
 }
 
 // resetMarker is a line that Generate (in debug mode) rewrites to a
@@ -565,6 +570,7 @@ func generate1(prog *syntax.Program, root string, debug, tests bool) string {
 		g.b.WriteString(g.testMain(prog)) // testing.go
 		entry = "tl_testmain"
 	}
+	g.structuralC() // structural.go
 	if !g.threads {
 		// main runs tl_main on a large stack (stack.go).
 		g.b.WriteString(strings.ReplaceAll(mainPlain, "tl_main()", entry+"()"))
@@ -734,6 +740,9 @@ func (g *gen) expr(e syntax.Expr) string {
 	case *syntax.UnE:
 		return fmt.Sprintf("(%s%s)", e.Op, g.expr(e.X))
 	case *syntax.BinE:
+		if e.StructEq {
+			return g.structEq(e) // structural.go
+		}
 		if rt := e.L.Info().RT; rt != nil && rt.Kind == syntax.REnum {
 			if g.boxed[rt.Name] { // a heap node: 'cur != Nil' reads its tag
 				return fmt.Sprintf("((%s)->tag %s (%s)->tag)", g.expr(e.L), e.Op, g.expr(e.R))
@@ -831,6 +840,9 @@ func (g *gen) expr(e syntax.Expr) string {
 func (g *gen) stmt(b *strings.Builder, s syntax.Stmt) {
 	switch s := s.(type) {
 	case *syntax.LetS:
+		if s.Ghost {
+			return // erased, like an assert
+		}
 		val := g.expr(s.Val) // before binding: the name is not in scope yet
 		fmt.Fprintf(b, "%s %s = %s; ", g.ctype(s.Val.Info().RT), g.local(s.Name), val)
 	case *syntax.LetTupS:
@@ -1256,6 +1268,11 @@ func (g *gen) call(e *syntax.CallE) string {
 		// println(x) is one call, so that tasks printing lines at the
 		// same time do not mix them up.
 		p := "tl_" + e.Name + "_"
+		if rt := e.Args[0].Info().RT; g.structured(rt) {
+			g.counter++
+			n := g.counter
+			return fmt.Sprintf("({ char *s_%d = %s; tl_unit r_%d = %sstr(s_%d); free(s_%d); r_%d; })", n, g.showString(rt, args[0]), n, p, n, n, n)
+		}
 		switch rt := e.Args[0].Info().RT; rt.Kind {
 		case syntax.REnum:
 			return fmt.Sprintf("%sstr(tl_names_%s[(%s).tag])", p, cid(rt.Name), args[0])

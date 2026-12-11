@@ -366,8 +366,11 @@ fn main() {
 - **Hash maps trust their impls**: that equal keys hash alike is not
   proved (a hash that breaks it makes lookups miss), and which keys a
   hash map holds is not tracked, only its size.
-- **Elements are `Copy` types**: records, arrays, texts and linear
-  enums cannot be type arguments of generic records, so a `vec` of
-  records needs a slot enum in a plain array instead (see
+- **Elements are `Copy` types**: the collections keep their elements in
+  arrays, which hold neither records nor texts, so `vec[order]` and
+  `vec[text]` are rejected (by the `Copy` bound). Records and texts can
+  be type arguments elsewhere (`option[order]`, `result[text, E]`, a
+  generic list `stack[order]` as in `examples/type_args.tgn`), and a
+  growable array of records is a slot enum in a plain array (see
   [Arrays of linear values](arrays.md#arrays-of-linear-values)).
 - **A fill value is needed** to create each collection.

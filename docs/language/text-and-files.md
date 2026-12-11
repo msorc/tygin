@@ -113,9 +113,14 @@ fn main() {
 
 - **Holes** hold any expression, including one with strings and braces
   (`{f(x, "}")}`). A hole may be an int or nat, a float, a bool, a str, a
-  text (a variable or a field: borrowed, not moved) or an enum without
-  payloads (its variant name, like `print`). Records, arrays, linear
-  enums and enums with payloads are errors ("an f-text cannot show ...").
+  text (a variable or a field: borrowed, not moved), an enum without
+  payloads (its variant name, like `print`), or a record or an enum with
+  payloads whose fields can all be shown (borrowed; the text is the one
+  `print` writes, such as `pt { x: 1, y: 2 }`, see
+  [Enums](enums.md#equality-and-printing)). Arrays and values holding
+  files, connections or functions are errors ("... not every part of it
+  has print"); a linear value that is not a name would be leaked and is
+  rejected.
 - **Escapes:** `{{` and `}}` are literal braces; `\n`, `\t`, `\"`, `\\`
   as in other strings. An unterminated `{`, a single `}`, an empty hole
   and an unknown escape are errors. A literal stays on one line.

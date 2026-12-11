@@ -358,6 +358,7 @@ type binding struct {
 	view     bool         // a payload bound by a borrowed 'match': read-only
 	counter  bool         // the counter of a 'for' loop: immutable, stepped by the loop
 	captured bool         // a closure's copy of a local of the enclosing function (closure.go)
+	ghost    bool         // bound by 'ghost let': a static value, only for erased code (spec.go)
 
 	// lent: borrowed from a '&' parameter (directly, through fields
 	// bound by matching it, or by a 'var' stepping through it), so the
@@ -377,9 +378,15 @@ type scope struct {
 
 type fstate struct {
 	c *checker
+	// placeOK is a field or element expression that may be linear
+	// because it is only looked at (placeArg, structural.go).
+	placeOK syntax.Expr
 	// want is the enum instance a value is expected to have ("" if
 	// unknown), so a bare None of a generic enum can find its type.
 	want string
+	// wantIdx are the expected indices of a want enum, where known (nil
+	// entries: unknown), for constructors (constructPre).
+	wantIdx []static.Term
 	// spawning is set while the call of a 'spawn' statement is checked.
 	spawning bool
 	sig      *Sig
@@ -731,7 +738,7 @@ func (c *checker) checkDecl(sig *Sig) (errs []*diag.Error) {
 	// Statements and block results recover from their own errors; this
 	// catches the rest (a body written '= expr').
 	var body Ty = TyErr{}
-	fs.recovering(d.Body, nil, func() { body = fs.inferWant(d.Body, wantOf(sig.RetTy)) })
+	fs.recovering(d.Body, nil, func() { body = fs.inferExpect(d.Body, expectTy(sig.RetTy, sig.RetVars)) })
 	fs.assumePosts()
 	if !hasErr(body) && !fs.dead {
 		fs.recovering(nil, nil, func() { fs.checkReturn(body, d.Body) })
@@ -773,7 +780,7 @@ func (fs *fstate) earlyReturn(s *syntax.ReturnS) {
 	if fs.clo != nil || fs.params == nil && len(fs.sig.Params) > 0 {
 		errf(s.Pos, "'?' cannot return early here")
 	}
-	t := fs.inferWant(s.Val, wantOf(fs.sig.RetTy))
+	t := fs.inferExpect(s.Val, expectTy(fs.sig.RetTy, fs.sig.RetVars))
 	fs.assumePosts()
 	fs.early = s.Pos
 	defer func() { fs.early = diag.Pos{} }()

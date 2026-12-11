@@ -189,23 +189,7 @@ const maxLiteralFacts = 256
 
 // printArg infers the argument of print or of a call that takes a str
 // or a text: a text variable or field is borrowed, not moved.
-func (fs *fstate) printArg(e syntax.Expr) Ty {
-	switch x := e.(type) {
-	case *syntax.VarE:
-		if b := fs.lookupBinding(x.Name); b != nil && isText(b.ty) {
-			return fs.borrowAny(x)
-		}
-	case *syntax.FieldE:
-		if t := fs.fieldPlace(x); !isLinear(t) || isText(t) {
-			return t
-		}
-	}
-	t := fs.infer(e)
-	if isText(t) {
-		errf(e.Info().Pos, "this temporary text would be leaked; bind it with 'let' first")
-	}
-	return t
-}
+func (fs *fstate) printArg(e syntax.Expr) Ty { return fs.placeArg(e) }
 
 func isFmt(e syntax.Expr) bool {
 	c, ok := e.(*syntax.CallE)
@@ -230,17 +214,18 @@ func (fs *fstate) fmtText(e *syntax.CallE) Ty {
 		case TyFloat:
 		case TyArr:
 			if t.Elem.Kind != syntax.RByte {
-				throw(diag.Errorf(pos, "an f-text cannot show %s", shape(t)).Note("holes take int, bool, float, str, text or an enum without payloads"))
+				throw(diag.Errorf(pos, "an f-text cannot show %s", shape(t)).Note("holes take int, bool, float, str, text, a record or an enum"))
 			}
 		case TyEnum:
 			if arch := fs.c.archOf(t); arch != nil {
 				fs.needCap(arch, "Show", pos, "an f-text")
 			} else if !fs.c.enums.at(t.Name).Simple {
-				throw(diag.Errorf(pos, "an f-text shows only enums without payloads or indices, not %s", t.Name).
-					Note("use 'match' to pick the words to show"))
+				fs.needStruct(t, "Show", pos, "an f-text")
 			}
+		case TyRec:
+			fs.needStruct(t, "Show", pos, "an f-text")
 		default:
-			throw(diag.Errorf(pos, "an f-text cannot show %s", shape(t)).Note("holes take int, bool, float, str, text or an enum without payloads"))
+			throw(diag.Errorf(pos, "an f-text cannot show %s", shape(t)).Note("holes take int, bool, float, str, text, a record or an enum"))
 		}
 		if strings.Contains(part.Spec, ".") {
 			if _, ok := t.(TyFloat); !ok && !hasErr(t) {

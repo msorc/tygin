@@ -826,6 +826,22 @@ func (p *parser) block() *BlockE {
 			s.Val = p.expr()
 			p.expect(";")
 			b.Stmts = append(b.Stmts, s)
+		case t.Kind == Ident && t.Text == "ghost" && p.peekN(1).Kind == Keyword && (p.peekN(1).Text == "let" || p.peekN(1).Text == "var"):
+			// 'ghost' is not a keyword: only before 'let'.
+			p.next()
+			if p.is("var") {
+				p.fail(p.peek(), "a ghost cannot be a 'var': write 'ghost let' (a ghost names one value; bind a new ghost for a later one)")
+			}
+			p.next()
+			name := p.ident("a variable name")
+			s := &LetS{Pos: name.Pos, Name: name.Text, Ghost: true}
+			if p.accept(":") {
+				s.Ty = p.typ()
+			}
+			p.expect("=")
+			s.Val = p.expr()
+			p.expect(";")
+			b.Stmts = append(b.Stmts, s)
 		case p.accept("let"):
 			name := p.ident("a variable name")
 			s := &LetS{Pos: name.Pos, Name: name.Text}

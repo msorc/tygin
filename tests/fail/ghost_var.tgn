@@ -1,0 +1,4 @@
+// expect: a ghost cannot be a 'var'
+fn main() {
+  ghost var g = 1;
+}

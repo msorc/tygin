@@ -25,7 +25,7 @@ Declarations (top level, any order; lemmas may only call earlier lemmas):
 | Form | Notes |
 |---|---|
 | `fn f(x: int, a: &arr(int, n)) -> (r: int) requires P ensures Q decreases m { body }` | `= expr` instead of `{ body }`; no `->` means unit; `result` names an unnamed result |
-| `test fn name() { expect_eq(f(1), 2); expect(ok); }` | a test, run by `tygin test`; no params or result; not called, not emitted by `run`; `expect_eq(got, want)` for int/bool/float/str/simple enum |
+| `test fn name() { expect_eq(f(1), 2); expect(ok); }` | a test, run by `tygin test`; no params or result; not called, not emitted by `run`; `expect_eq(got, want)` for int/bool/float/str/enum/record (records and payload enums compare field by field and are borrowed) |
 | `fn f[T: type](x: T) -> T` | generic; `f[T = int](...)` to give `T` |
 | `fn max[T: Ord](a: T, b: T) -> T` | bounded: `Eq` (`==`), `Ord` (`<`, implies Eq), `Show` (`print`), `Copy` (use twice or drop); `T: Ord + Show`; a trait: `T: Hash + Eq` |
 | `fn sort_by[T: Copy](a: &arr(T, n), before: fn(T, T) -> bool)` | function type; pass a top-level function by name: `sort_by(xs, less)`; a generic one as `max[T = int]` |
@@ -58,7 +58,7 @@ Lemma/spec-fn parameters: `int`, `bool`, `arr(int)`, `arr(bool)` (contents).
 
 Statements: `let x = e;` `let x: T = e;` `let (a, b) = f();`
 `var x = e;` `var k: nat = e;` `x = e;` `a[i] = e;` `r.f[i] = e;`
-`assert P;` `assume P;` (trusted fns only) `while c invariant P decreases m { }`
+`assert P;` `assume P;` (trusted fns only) `ghost let s = a;` (erased name for an int, bool or array contents) `while c invariant P decreases m { }`
 `for i in lo..hi invariant P { }` `for i in lo..hi rev step 2 { }` `for x in a { }` `for i, x in a { }` `break;` `continue;` `spawn f(args);`
 an expression followed by `;`.
 
@@ -252,6 +252,10 @@ fn find_first[T: Eq](a: &arr(T, n), x: T) -> option[int] {
 fn unwrap_or[T: type](o: option[T], d: T) -> T =
   match o { Some(v) => v, None => d }
 
+// Texts and records are type arguments too; the instance is linear.
+fn prefix(t: &text(n), k: int) -> option[text] =
+  if 0 < k && k <= n { Some(slice(t, 0, k)) } else { None }
+
 // Bounds: what the body needs from T, checked in the declaration and
 // at each call (max("a", "b") is rejected: str has no order).
 fn larger[T: Ord](a: T, b: T) -> T = if b < a { a } else { b }
@@ -311,6 +315,11 @@ fn main() {
 ```
 
 - Simple enums and enums with only copyable payloads are copied freely.
+- `==`, `!=`, `print`, `println` and `f"{x}"` work on records and enums
+  with payloads when all fields do (not `str` for `==`; not files, conns,
+  functions): `order { id: 3, price: 10 }`, `Cons(1, Cons(2, Nil))`,
+  arrays `[1, 2]`, texts quoted. Operands are borrowed, never moved, but
+  a linear temporary (`l == make()`) is rejected as a leak: bind it.
   An enum that holds an array, record, text or linear enum, or is
   recursive, is linear.
 - `match` must cover every variant that is not *proved* impossible; `_`
@@ -574,8 +583,10 @@ fn set_first(a: &arr(int, n), v: int)
 fn main() {
   let a = arr_new(4, 0);
   fill(a, 3);
+  ghost let filled = a;           // a snapshot of the contents, erased
   set_first(a, 5);
   assert a[0] == 5 && a[3] == 3;  // from the two ensures
+  assert filled[0] == 3;          // the snapshot did not change
   total_nonneg(a, 4);             // facts about a's contents right now
   let s = sum(a);                 // sum only reads a: the fact survives
   assert s >= 0;
@@ -588,7 +599,14 @@ fn main() {
   and then assumed, so later errors are "assuming the earlier ones are
   fixed".
 - Lemma facts are about the array contents *at the call*: call the
-  lemma where the contents are the ones you mean.
+  lemma where the contents are the ones you mean, or name them first
+  with a ghost and pass the ghost later.
+- `ghost let x = e;` names an int, a bool or array contents at this
+  point, for erased code only (asserts, invariants, `decreases`, lemma
+  arguments). A ghost of an array is a snapshot: `ghost let s = a;
+  a[0] = 9; assert s[0] == 0;` holds for a zeroed `a`. It cannot be
+  assigned, read at runtime, or hold a list, record, file or str/enum
+  array.
 - Nonlinear arithmetic can make Z3 give up: split it with `assert`s or
   prove a lemma (`lemma mul_mono(a: nat, b: nat, c: nat) requires a <= b
   ensures a * c <= b * c decreases c { if c > 0 { mul_mono(a, b, c - 1) } }`).

@@ -176,7 +176,9 @@ func (c *checker) resolveType(t syntax.TypeExpr) syntax.TypeExpr {
 }
 
 // checkTypeArg accepts what a generic type's parameter may stand for:
-// payloads and fields are scalars, so int, nat, bool, str or an enum.
+// int, nat, bool, str, float, an enum, a record or text. An instance
+// whose payload or field holds a linear one (a record, a text, a linear
+// enum) is linear itself (enumBody, recBody).
 func (c *checker) checkTypeArg(t syntax.TypeExpr, of string) {
 	switch t := t.(type) {
 	case *syntax.TInt:
@@ -190,19 +192,19 @@ func (c *checker) checkTypeArg(t syntax.TypeExpr, of string) {
 	case *syntax.TNat, *syntax.TStr, *syntax.TFloat:
 		return
 	case *syntax.TNamed:
-		if len(t.Args) == 0 {
+		if len(t.Args) == 0 && len(t.TypeArgs) == 0 {
 			if _, ok := c.enums.get(t.Name); ok {
 				return
 			}
-			if _, ok := c.recs.get(t.Name); ok || c.declared[t.Name] == "type" {
-				errf(t.Pos, "'%s' cannot take the record '%s' as a type argument: fields and payloads hold scalars only", of, t.Name)
+			if _, ok := c.recs.get(t.Name); ok || c.declared[t.Name] == "type" || t.Name == "text" {
+				return
 			}
 			if c.declared[t.Name] == "" {
 				errf(t.Pos, "unknown type '%s'", t.Name)
 			}
 		}
 	}
-	errf(t.TPos(), "a type argument of '%s' is a plain int, nat, bool, str or enum, without indices", of)
+	errf(t.TPos(), "a type argument of '%s' is a plain int, nat, bool, str, float, enum, record or text, without indices", of)
 }
 
 // instType instantiates a generic enum or record for the (unresolved)
@@ -326,13 +328,22 @@ func isTypeParam(t syntax.TypeExpr, tps []syntax.StaticParam) bool {
 // index flow: Some(3) is an option[int](Some, 3), and matching it gives
 // back an int(3). Constructors solve these indices from the payload; a
 // variant without the field leaves them free.
+//
+// Only int and bool holes are promoted: the contents of a text (or of
+// an array inside a record) held this way stay a hole, fresh at every
+// read, as for any array in a payload.
 func promote(fd *FieldDef, params []*static.Var, pes []*EnumDef, extra *int) ([]*static.Var, []*EnumDef) {
+	var keep []*static.Var
 	for _, h := range fd.Holes {
+		if h.S != static.SInt && h.S != static.SBool {
+			keep = append(keep, h)
+			continue
+		}
 		params = append(params, h)
 		pes = append(pes, nil)
 		*extra++
 	}
-	fd.Holes = nil
+	fd.Holes = keep
 	return params, pes
 }
 

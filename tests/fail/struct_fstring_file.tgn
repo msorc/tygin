@@ -1,0 +1,5 @@
+// expect: not every part of it has print
+type log { name: int, out: file }
+impl log { fn mk(f: file) -> log = log { name: 1, out: f } }
+fn show(a: &log) -> int { let s = f"{a}"; let n = len(s); free(s); n }
+fn main() {}

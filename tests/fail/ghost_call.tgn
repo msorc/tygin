@@ -1,0 +1,11 @@
+// expect: calls to 'next' are not allowed here
+// A ghost's value is never computed, so it cannot call runtime
+// functions (they could have effects).
+fn next(x: int) -> int {
+  println(x);
+  x + 1
+}
+
+fn main() {
+  ghost let g = next(1);
+}

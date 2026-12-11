@@ -1,0 +1,5 @@
+// expect: not every part of it has '=='
+type log { name: int, out: file }
+impl log { fn mk(f: file) -> log = log { name: 1, out: f } }
+fn same(a: &log, b: &log) -> bool = a == b
+fn main() {}

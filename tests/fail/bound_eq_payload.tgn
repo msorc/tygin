@@ -1,6 +1,6 @@
 // expect: type 'shape' does not satisfy 'Eq' required by 'same'
-enum shape { Circle(r: int), Square(side: int) }
+enum shape { Circle(r: str), Square(side: int) }
 fn same[T: Eq](a: T, b: T) -> bool = a == b
 fn main() {
-  println(same(Circle(1), Square(1)));
+  println(same(Circle("a"), Square(1)));
 }

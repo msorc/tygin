@@ -457,21 +457,21 @@ fn parse_string(t: &text(n), i: int) -> pstr(i, n) requires 0 <= i && i <= n {
   }
   if code == 6 {
     free(s);
-    SFail[i = i, n = n](ControlChar(at))
+    SFail(ControlChar(at))
   } else if code == 5 {
     free(s);
-    SFail[i = i, n = n](BadUnicode(at))
+    SFail(BadUnicode(at))
   } else if code == 4 {
     free(s);
-    SFail[i = i, n = n](BadEscape(at))
+    SFail(BadEscape(at))
   } else if code == 1 {
     free(s);
-    SFail[i = i, n = n](UnexpectedEnd(at))
+    SFail(UnexpectedEnd(at))
   } else if closed {
-    SOk[i = i, n = n](s, j)
+    SOk(s, j)
   } else {
     free(s);
-    SFail[i = i, n = n](UnexpectedEnd(n))
+    SFail(UnexpectedEnd(n))
   }
 }
 
@@ -485,7 +485,7 @@ fn parse_number(t: &text(n), i: int) -> pval(i, n) requires 0 <= i && i < n {
     j = j + 1;
   }
   if j >= n || !is_digit(byte_at(t, j)) {
-    PFail[i = i, n = n](BadNumber(j))
+    PFail(BadNumber(j))
   } else {
     if byte_at(t, j) == 48 {
       j = j + 1;
@@ -515,20 +515,20 @@ fn parse_number(t: &text(n), i: int) -> pval(i, n) requires 0 <= i && i < n {
       j = e;
     }
     if bad {
-      PFail[i = i, n = n](BadNumber(j))
+      PFail(BadNumber(j))
     } else {
       let lit = slice(t, i, j);
-      let r = if real {
+      let r: pval(i, n) = if real {
         match parse_float(lit) {
-          IsFloat(x) => POk[i = i, n = n](JNum(x), j),
-          NotFloat => PFail[i = i, n = n](BadNumber(i)),
+          IsFloat(x) => POk(JNum(x), j),
+          NotFloat => PFail(BadNumber(i)),
         }
       } else {
         match parse_int(lit) {
-          IsInt(x) => POk[i = i, n = n](JInt(x), j),
+          IsInt(x) => POk(JInt(x), j),
           NotInt => match parse_float(lit) {
-            IsFloat(x) => POk[i = i, n = n](JNum(x), j),
-            NotFloat => PFail[i = i, n = n](BadNumber(i)),
+            IsFloat(x) => POk(JNum(x), j),
+            NotFloat => PFail(BadNumber(i)),
           }
         }
       };
@@ -566,60 +566,60 @@ fn parse_value(t: &text(n), i: int, d: int) -> pval(i, n)
 {
   let j = skip_ws(t, i);
   if j >= n {
-    PFail[i = i, n = n](UnexpectedEnd(n))
+    PFail(UnexpectedEnd(n))
   } else {
     let c = byte_at(t, j);
     if c == 34 {
       match parse_string(t, j + 1) {
-        SFail(e) => PFail[i = i, n = n](e),
-        SOk(s, m) => POk[i = i, n = n](JStr(s), m),
+        SFail(e) => PFail(e),
+        SOk(s, m) => POk(JStr(s), m),
       }
     } else if c == 91 {
       if d >= json_max_depth() {
-        PFail[i = i, n = n](TooDeep(j))
+        PFail(TooDeep(j))
       } else {
         match parse_array(t, j + 1, d + 1) {
-          LFail(e) => PFail[i = i, n = n](e),
-          LOk(l, m) => POk[i = i, n = n](JArr(l), m),
+          LFail(e) => PFail(e),
+          LOk(l, m) => POk(JArr(l), m),
         }
       }
     } else if c == 123 {
       if d >= json_max_depth() {
-        PFail[i = i, n = n](TooDeep(j))
+        PFail(TooDeep(j))
       } else {
         match parse_object(t, j + 1, d + 1) {
-          OFail(e) => PFail[i = i, n = n](e),
-          OOk(l, m) => POk[i = i, n = n](JObj(l), m),
+          OFail(e) => PFail(e),
+          OOk(l, m) => POk(JObj(l), m),
         }
       }
     } else if c == 45 || is_digit(c) {
       match parse_number(t, j) {
-        PFail(e) => PFail[i = i, n = n](e),
-        POk(v, m) => POk[i = i, n = n](v, m),
+        PFail(e) => PFail(e),
+        POk(v, m) => POk(v, m),
       }
     } else if c == 116 {
       let e = word_end(t, j, "true");
       if e < 0 {
-        PFail[i = i, n = n](UnexpectedChar(j))
+        PFail(UnexpectedChar(j))
       } else {
-        POk[i = i, n = n](JBool(true), e)
+        POk(JBool(true), e)
       }
     } else if c == 102 {
       let e = word_end(t, j, "false");
       if e < 0 {
-        PFail[i = i, n = n](UnexpectedChar(j))
+        PFail(UnexpectedChar(j))
       } else {
-        POk[i = i, n = n](JBool(false), e)
+        POk(JBool(false), e)
       }
     } else if c == 110 {
       let e = word_end(t, j, "null");
       if e < 0 {
-        PFail[i = i, n = n](UnexpectedChar(j))
+        PFail(UnexpectedChar(j))
       } else {
-        POk[i = i, n = n](JNull, e)
+        POk(JNull, e)
       }
     } else {
-      PFail[i = i, n = n](UnexpectedChar(j))
+      PFail(UnexpectedChar(j))
     }
   }
 }
@@ -631,13 +631,13 @@ fn parse_array(t: &text(n), i: int, d: int) -> plist(i, n)
 {
   let j = skip_ws(t, i);
   if j >= n {
-    LFail[i = i, n = n](UnexpectedEnd(n))
+    LFail(UnexpectedEnd(n))
   } else if byte_at(t, j) == 93 {
-    LOk[i = i, n = n](JNil, j + 1)
+    LOk(JNil, j + 1)
   } else {
     match parse_elems(t, j, d) {
-      LFail(e) => LFail[i = i, n = n](e),
-      LOk(l, m) => LOk[i = i, n = n](l, m),
+      LFail(e) => LFail(e),
+      LOk(l, m) => LOk(l, m),
     }
   }
 }
@@ -648,27 +648,27 @@ fn parse_elems(t: &text(n), i: int, d: int) -> plist(i, n)
   decreases n - i, 1
 {
   match parse_value(t, i, d) {
-    PFail(e) => LFail[i = i, n = n](e),
+    PFail(e) => LFail(e),
     POk(v, m) => {
       let j = skip_ws(t, m);
       if j >= n {
         free(v);
-        LFail[i = i, n = n](UnexpectedEnd(n))
+        LFail(UnexpectedEnd(n))
       } else {
         let c = byte_at(t, j);
         if c == 44 {
           match parse_elems(t, j + 1, d) {
             LFail(e) => {
               free(v);
-              LFail[i = i, n = n](e)
+              LFail(e)
             }
-            LOk(rest, k) => LOk[i = i, n = n](JCons(v, rest), k),
+            LOk(rest, k) => LOk(JCons(v, rest), k),
           }
         } else if c == 93 {
-          LOk[i = i, n = n](JCons(v, JNil), j + 1)
+          LOk(JCons(v, JNil), j + 1)
         } else {
           free(v);
-          LFail[i = i, n = n](UnexpectedChar(j))
+          LFail(UnexpectedChar(j))
         }
       }
     }
@@ -682,13 +682,13 @@ fn parse_object(t: &text(n), i: int, d: int) -> pfields(i, n)
 {
   let j = skip_ws(t, i);
   if j >= n {
-    OFail[i = i, n = n](UnexpectedEnd(n))
+    OFail(UnexpectedEnd(n))
   } else if byte_at(t, j) == 125 {
-    OOk[i = i, n = n](JFNil, j + 1)
+    OOk(JFNil, j + 1)
   } else {
     match parse_members(t, j, d) {
-      OFail(e) => OFail[i = i, n = n](e),
-      OOk(l, m) => OOk[i = i, n = n](l, m),
+      OFail(e) => OFail(e),
+      OOk(l, m) => OOk(l, m),
     }
   }
 }
@@ -700,32 +700,32 @@ fn parse_members(t: &text(n), i: int, d: int) -> pfields(i, n)
 {
   let j = skip_ws(t, i);
   if j >= n {
-    OFail[i = i, n = n](UnexpectedEnd(n))
+    OFail(UnexpectedEnd(n))
   } else if byte_at(t, j) != 34 {
-    OFail[i = i, n = n](UnexpectedChar(j))
+    OFail(UnexpectedChar(j))
   } else {
     match parse_string(t, j + 1) {
-      SFail(e) => OFail[i = i, n = n](e),
+      SFail(e) => OFail(e),
       SOk(key, m) => {
         let c = skip_ws(t, m);
         if c >= n {
           free(key);
-          OFail[i = i, n = n](UnexpectedEnd(n))
+          OFail(UnexpectedEnd(n))
         } else if byte_at(t, c) != 58 {
           free(key);
-          OFail[i = i, n = n](UnexpectedChar(c))
+          OFail(UnexpectedChar(c))
         } else {
           match parse_value(t, c + 1, d) {
             PFail(e) => {
               free(key);
-              OFail[i = i, n = n](e)
+              OFail(e)
             }
             POk(v, m2) => {
               let k = skip_ws(t, m2);
               if k >= n {
                 free(key);
                 free(v);
-                OFail[i = i, n = n](UnexpectedEnd(n))
+                OFail(UnexpectedEnd(n))
               } else {
                 let ch = byte_at(t, k);
                 if ch == 44 {
@@ -733,16 +733,16 @@ fn parse_members(t: &text(n), i: int, d: int) -> pfields(i, n)
                     OFail(e) => {
                       free(key);
                       free(v);
-                      OFail[i = i, n = n](e)
+                      OFail(e)
                     }
-                    OOk(rest, q) => OOk[i = i, n = n](JFCons(key, v, rest), q),
+                    OOk(rest, q) => OOk(JFCons(key, v, rest), q),
                   }
                 } else if ch == 125 {
-                  OOk[i = i, n = n](JFCons(key, v, JFNil), k + 1)
+                  OOk(JFCons(key, v, JFNil), k + 1)
                 } else {
                   free(key);
                   free(v);
-                  OFail[i = i, n = n](UnexpectedChar(k))
+                  OFail(UnexpectedChar(k))
                 }
               }
             }
@@ -773,7 +773,7 @@ fn json_parse(t: &text(n)) -> result[json, json_error] =
 //
 // A json value is linear, so a lookup cannot hand out a reference into
 // it. The lookups return a copy of what they find (option[json],
-// json_text) that the caller owns and frees; the scalar getters
+// option[text]) that the caller owns and frees; the scalar getters
 // (json_get_int, ...) return plain values. To look at a value in place,
 // match on a borrowed one (see docs/language/json.md).
 
@@ -830,17 +830,10 @@ fn json_as_bool(v: &json) -> option[bool] =
   }
 
 // json_as_text is a copy of a string's bytes.
-// option[text] is not available (type arguments are not texts), so a
-// copied text comes in its own enum.
-enum json_text {
-  NoString,
-  GotString(t: text),
-}
-
-fn json_as_text(v: &json) -> json_text =
+fn json_as_text(v: &json) -> option[text] =
   match v {
-    JStr(t) => GotString(slice(t, 0, len(t))),
-    _ => NoString,
+    JStr(t) => Some(slice(t, 0, len(t))),
+    _ => None,
   }
 
 fn jlist_at(l: &jlist(n), k: int) -> option[json] decreases n =
@@ -924,9 +917,9 @@ fn json_get_bool(v: &json, key: str) -> option[bool] =
   }
 
 // json_get_string is a copy of a string member.
-fn json_get_string(v: &json, key: str) -> json_text =
+fn json_get_string(v: &json, key: str) -> option[text] =
   match json_get(v, key) {
-    None => NoString,
+    None => None,
     Some(x) => {
       let r = json_as_text(x);
       free(x);

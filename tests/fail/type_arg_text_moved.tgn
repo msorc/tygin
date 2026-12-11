@@ -1,0 +1,16 @@
+// expect: was already used
+fn first_or(o: option[text], d: text) -> text = match o {
+  Some(t) => {
+    free(d);
+    t
+  }
+  None => d,
+}
+
+fn main() {
+  let o: option[text] = Some(text_of("a"));
+  let a = first_or(o, text_of("x"));
+  let b = first_or(o, text_of("y"));
+  free(a);
+  free(b);
+}
