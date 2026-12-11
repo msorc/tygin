@@ -185,6 +185,130 @@ as `0 <= n` is known. With bounds that may be crossed (`lo..hi` for any
 ints) only `P(max(lo, hi))` is known: state facts over `hi` in a form
 that also holds when the range is empty, or check `lo <= hi` first.
 
+### Reverse and stepped ranges
+
+Two words after the range change how `i` moves; `rev` comes first when
+both are written:
+
+| Loop | Values of `i` | Invariants proved on entry at | Known at the loop head | After a normal exit |
+|---|---|---|---|---|
+| `for i in lo..hi` | `lo, lo+1, ..., hi-1` | `i == lo` | `lo <= i <= max(lo, hi)` | `i == max(lo, hi)` |
+| `for i in lo..hi step k` | `lo, lo+k, ...` while `i < hi` | `i == lo` | `lo <= i` and (`i == lo` or `i < hi + k`) | that, and `i >= hi` |
+| `for i in lo..hi rev` | `hi-1, hi-2, ..., lo` | `i == hi - 1` | `i <= hi - 1` and (`i == hi - 1` or `i >= lo - 1`) | `i == lo - 1` when `lo < hi` |
+| `for i in lo..hi rev step k` | `hi-1, hi-1-k, ...` while `i >= lo` | `i == hi - 1` | `i <= hi - 1` and (`i == hi - 1` or `i > lo - 1 - k`) | that, and `i < lo` |
+
+- `k` is an int expression, evaluated once after `lo` and `hi`, and must
+  be proved `> 0` ("the step of a 'for' loop must be positive, and this
+  one may not be"). To count down, write `rev`, never a negative step.
+- With a literal step (`step 2`) the checker also knows that `i` stays a
+  multiple of `k` away from where it started: `(i - lo) % k == 0`
+  (`(hi - 1 - i) % k == 0` with `rev`). With a computed step it does
+  not (that fact is nonlinear and makes the solver slow), so state what
+  you need in an invariant.
+- At the end of the body and at each `continue` the invariants are
+  proved for the next value: `i + k`, or `i - k` with `rev`.
+- So a `rev` loop's invariant says what holds *before* visiting `i`:
+  "everything above `i` is done" is `forall k :: i < k && k < n ==> ...`,
+  and after the loop it holds at `lo - 1`, i.e. for the whole range.
+
+```tygin
+fn clear_from_end(a: &arr(int, n))
+  ensures forall k :: 0 <= k && k < n ==> a[k] == 0
+{
+  for i in 0..n rev invariant forall k :: i < k && k < n ==> a[k] == 0 {
+    a[i] = 0;
+  }
+}
+
+fn halves(n: nat) -> (c: int) requires n % 2 == 0 ensures c == n / 2 {
+  var c = 0;
+  for i in 0..n step 2 invariant 2 * c == i {
+    c = c + 1;
+  }
+  c  // on exit i >= n, i < n + 2 and i is even, so i == n
+}
+
+fn main() {
+  let a = arr_new(3, 5);
+  clear_from_end(a);
+  println(a[0]);
+  free(a);
+  println(halves(8));
+  for i in 1..10 rev step 3 {
+    print(i);  // 9, 6, 3
+  }
+  println();
+}
+```
+
+### Over arrays: `for x in a`
+
+`for x in a { ... }` runs the body once per element, first to last; `x`
+is an immutable copy of the element. `for i, x in a` names the index
+too. Both take `rev` and `step k` like a range.
+
+```tygin
+fn max_of(a: &arr(int, n)) -> (m: int)
+  requires n > 0
+  ensures forall k :: 0 <= k && k < n ==> a[k] <= m
+{
+  var m = a[0];
+  for i, x in a invariant forall k :: 0 <= k && k < i ==> a[k] <= m {
+    if x > m {
+      m = x;
+    }
+  }
+  m
+}
+
+fn double(a: &arr(int, n))
+  ensures forall k :: 0 <= k && k < n ==> a[k] == 2 * old(a)[k]
+{
+  for i, x in a
+    invariant forall k :: 0 <= k && k < i ==> a[k] == 2 * old(a)[k]
+    invariant forall k :: i <= k && k < n ==> a[k] == old(a)[k]
+  {
+    a[i] = 2 * x;  // writing the array being walked is fine
+  }
+}
+
+fn main() {
+  let a = arr_new(3, 4);
+  a[1] = 9;
+  double(a);
+  println(max_of(a));
+  var s = 0;
+  for x in a {
+    s = s + x;
+  }
+  println(s);
+  free(a);
+}
+```
+
+It is exactly the counted loop
+
+```
+for i in 0..len(a) [rev] [step k] invariant I { let x = a[i]; body }
+```
+
+with `len(a)` evaluated once. With `for x in a` the index is hidden
+(invariants cannot name it; use `for i, x in a` for that). So:
+
+- `a` is a variable or a field path (`for m in s.marks`), an int, bool,
+  str, enum or float array, or a text (`x` is then a byte). A computed
+  value is an error ("walks an array named by a variable or a field,
+  not a computed value": bind it, loop, free it); so are arrays of
+  linear enums ("cannot copy the elements of this array"; walk the
+  indices and `match a[i]`, which borrows in place).
+- For int and bool arrays `x == a[i]` is known from the contents.
+- The body may write into `a` (`a[i] = ...`, or pass it to a function
+  that writes it): `x` was read before. It may not use `a` up ("'a' is
+  used up inside the loop") or give a `var` array a new one ("'a' cannot
+  be given a new array inside a loop over it"), since the length was read
+  once.
+- Lists have no `for`: walk them with a `var` (see "Lists in `var`").
+
 ## `break` and `continue`
 
 `break;` leaves the innermost loop, and `continue;` goes on to its next
@@ -328,7 +452,7 @@ A `var` can hold a record, so a loop can grow a collection (see
 [Collections](collections.md)):
 
 ```tygin
-import "../../apps/lib/vec"
+import "std/vec"
 
 fn evens(k: nat) -> vec[int] {
   var v = vec_new(0);
@@ -369,7 +493,11 @@ fn main() {
 
 `var` is a C local, assignment is C assignment (for an array: the
 pointer and length), `while` is a C `while` loop, and `for i in lo..hi`
-is `for (i = lo; i < hi; i++)` with `hi` computed once before it. `break` and
+is `for (i = lo; i < hi; i++)` with `hi` computed once before it. With
+`step` or `rev` the C loop runs only when `lo < hi` and stops when the
+distance left to the end (computed unsigned) is at most the step, so the
+counter never overflows. `for x in a` reads `a[i]` at the top of the
+body. `break` and
 `continue` become `goto`s to labels after the loop and at the end of its
 body (a `match` compiles to a C `switch`, where a C `break` would mean
 something else). Invariants and measures are erased.

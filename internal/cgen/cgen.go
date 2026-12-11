@@ -66,6 +66,7 @@ type gen struct {
 	nspawn  int
 	loops   []*loopLabels // enclosing loops, innermost last
 	text    bool          // the program uses texts or files (text.go)
+	net     bool          // the program uses sockets or directories (net.go)
 	float   bool          // the program converts or prints floats (float.go)
 	std     bool          // the program uses clocks or random numbers
 	libm    bool          // ... and calls a math built-in
@@ -253,6 +254,8 @@ func (g *gen) surfRT(t syntax.TypeExpr) *syntax.RType {
 			return &syntax.RType{Kind: syntax.RArr, Elem: &syntax.RType{Kind: syntax.RByte}}
 		case "file":
 			return &syntax.RType{Kind: syntax.RFile}
+		case "conn", "listener":
+			return &syntax.RType{Kind: syntax.RFile, Name: t.Name}
 		}
 		if g.handles[t.Name] {
 			return &syntax.RType{Kind: syntax.RHandle, Name: t.Name}
@@ -575,7 +578,7 @@ func (g *gen) dropOf(t syntax.TypeExpr, x string) string {
 		switch t.Name {
 		case "text":
 			return fmt.Sprintf(" free(%s.data);", x)
-		case "file":
+		case "file", "conn", "listener":
 			return fmt.Sprintf(" tl_close_file(%s);", x)
 		}
 		if g.handles[t.Name] {
@@ -852,6 +855,10 @@ func (g *gen) stmt(b *strings.Builder, s syntax.Stmt) {
 		l := &loopLabels{n: g.counter}
 		ct := g.ctype(s.Lo.Info().RT)
 		lo, hi := g.expr(s.Lo), g.expr(s.Hi)
+		step := ""
+		if s.Step != nil {
+			step = g.expr(s.Step)
+		}
 		saved := g.env
 		i := g.local(s.Var)
 		g.loops = append(g.loops, l)
@@ -862,8 +869,22 @@ func (g *gen) stmt(b *strings.Builder, s syntax.Stmt) {
 		if l.cont {
 			cont = fmt.Sprintf(" tl_cont_%d:;", l.n)
 		}
-		fmt.Fprintf(b, "{ %s lo_%d = %s; %s hi_%d = %s; for (%s %s = lo_%d; %s < hi_%d; %s++) { (void)%s;%s } } ",
-			ct, l.n, lo, ct, l.n, hi, ct, i, l.n, i, l.n, i, body, cont)
+		if step == "" && !s.Rev {
+			fmt.Fprintf(b, "{ %s lo_%d = %s; %s hi_%d = %s; for (%s %s = lo_%d; %s < hi_%d; %s++) { (void)%s;%s } } ",
+				ct, l.n, lo, ct, l.n, hi, ct, i, l.n, i, l.n, i, body, cont)
+		} else {
+			// A step or 'rev': the loop stops before the counter would pass
+			// the end, so it never overflows (the distance is unsigned).
+			if step == "" {
+				step = "1"
+			}
+			start, last, next := fmt.Sprintf("lo_%d", l.n), fmt.Sprintf("(uint64_t)hi_%d - (uint64_t)%s <= (uint64_t)k_%d", l.n, i, l.n), "+"
+			if s.Rev {
+				start, last, next = fmt.Sprintf("hi_%d - 1", l.n), fmt.Sprintf("(uint64_t)%s - (uint64_t)lo_%d < (uint64_t)k_%d", i, l.n, l.n), "-"
+			}
+			fmt.Fprintf(b, "{ %s lo_%d = %s; %s hi_%d = %s; %s k_%d = %s; if (lo_%d < hi_%d) for (%s %s = %s; ; %s = %s %s k_%d) { (void)%s;%s if (%s) break; } } ",
+				ct, l.n, lo, ct, l.n, hi, ct, l.n, step, l.n, l.n, ct, i, start, i, i, next, l.n, body, cont, last)
+		}
 		if l.brk {
 			fmt.Fprintf(b, "tl_brk_%d:; ", l.n)
 		}
@@ -875,6 +896,10 @@ func (g *gen) stmt(b *strings.Builder, s syntax.Stmt) {
 		l := g.loops[len(g.loops)-1]
 		l.cont = true
 		fmt.Fprintf(b, "goto tl_cont_%d; ", l.n)
+	case *syntax.ReturnS:
+		// The early return of a '?' (GNU C allows 'return' inside a
+		// statement expression); nothing owned is left to free.
+		fmt.Fprintf(b, "return %s; ", g.expr(s.Val))
 	case *syntax.SpawnS:
 		// The arguments are moved into a heap block that the new task
 		// unpacks and frees before running the call.
@@ -1115,6 +1140,9 @@ func (g *gen) call(e *syntax.CallE) string {
 	}
 	if stdBuiltins[e.Name] {
 		return g.stdCall(e, args) // stdlib.go
+	}
+	if netBuiltins[e.Name] {
+		return g.netCall(e, args) // net.go
 	}
 	if floatBuiltins[e.Name] {
 		return g.floatCall(e, args) // float.go

@@ -1,0 +1,9 @@
+// expect: cannot copy the elements of this array: they are linear (slot)
+enum slot { Empty, Full(a: arr(int, 3)) }
+fn main() {
+    let b = arr_new(2, Empty);
+    for s in b {
+        print(1);
+    }
+    free(b);
+}

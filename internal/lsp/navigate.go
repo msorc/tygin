@@ -154,6 +154,9 @@ func (s *Server) references(req request) {
 	out := []location{}
 	if o != nil && o.key != "" {
 		for _, abs := range ws.order {
+			if ws.files[abs].f.Std {
+				continue // the standard library has no file to open
+			}
 			for _, x := range ws.files[abs].occs {
 				if x.key == o.key && (p.Context.IncludeDeclaration || !x.decl) {
 					out = append(out, location{URI: ws.uri(abs), Range: ws.occRange(abs, x)})
@@ -178,6 +181,9 @@ func (ws *workspace) renamable(o *occ) string {
 	}
 	if o.key == "" {
 		return fmt.Sprintf("'%s' is a built-in or cannot be resolved here, so it cannot be renamed", o.name)
+	}
+	if strings.Contains(o.key, "|std:") {
+		return fmt.Sprintf("'%s' is declared in the standard library, which cannot be edited", o.name)
 	}
 	if o.name == "Self" {
 		return "'Self' is built in and cannot be renamed"
@@ -214,6 +220,9 @@ func (ws *workspace) renamable(o *occ) string {
 	case strings.HasPrefix(o.key, "field|"):
 		owners := map[string]bool{}
 		for _, r := range ws.roots {
+			if r.stdFields[o.name] {
+				return fmt.Sprintf("'%s' is also a field of a standard library type, which cannot be edited", o.name)
+			}
 			for ow := range r.fields[o.name] {
 				owners[ow] = true
 			}
@@ -322,6 +331,9 @@ func (s *Server) rename(req request) {
 	overlay := map[string]string{}
 	for _, abs := range ws.order {
 		an := ws.files[abs]
+		if an.f.Std {
+			continue
+		}
 		shorthand := map[int]string{} // token -> the local's name, for 'let T { f }'
 		for _, x := range an.occs {
 			if x.sh != "" {

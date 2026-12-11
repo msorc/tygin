@@ -150,6 +150,9 @@ func declLocals(d *FnDecl) map[string]bool {
 						m[s.Name] = true
 					case *ForS:
 						m[s.Var] = true
+						if s.Elem != "" {
+							m[s.Elem] = true
+						}
 					case *LetTupS:
 						for _, n := range s.Names {
 							m[n] = true
@@ -293,6 +296,8 @@ func walk(e Expr, f func(Expr)) {
 				walk(s.Val, f)
 			case *SpawnS:
 				walk(s.Call, f)
+			case *ReturnS:
+				walk(s.Val, f)
 			case *WhileS:
 				walk(s.Cond, f)
 				for _, inv := range s.Invs {
@@ -303,8 +308,10 @@ func walk(e Expr, f func(Expr)) {
 				}
 				walk(s.Body, f)
 			case *ForS:
+				walk(s.Iter, f)
 				walk(s.Lo, f)
 				walk(s.Hi, f)
+				walk(s.Step, f)
 				for _, inv := range s.Invs {
 					walk(inv, f)
 				}

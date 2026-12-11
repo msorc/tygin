@@ -1,0 +1,8 @@
+// expect: 'a' is used up inside the loop, which may run many times
+// The array is borrowed for the whole loop: the body cannot use it up.
+fn main() {
+    let a = arr_new(3, 1);
+    for x in a {
+        free(a);
+    }
+}

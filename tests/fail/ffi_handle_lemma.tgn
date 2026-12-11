@@ -1,7 +1,7 @@
 // expect: lemmas and axioms take only
-extern type conn drop "conn_close"
-extern fn conn_open(port: int) -> conn requires port > 0 = "conn_open"
-extern fn conn_send(c: &conn, x: int) -> bool
-extern fn conn_finish(c: conn) -> int
-lemma l(c: conn) ensures true { }
+extern type session drop "session_close"
+extern fn session_open(port: int) -> session requires port > 0 = "session_open"
+extern fn session_send(c: &session, x: int) -> bool
+extern fn session_finish(c: session) -> int
+lemma l(c: session) ensures true { }
 fn main() {}

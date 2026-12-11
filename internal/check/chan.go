@@ -150,7 +150,7 @@ func (c *checker) msgOf(t syntax.TypeExpr) TyChan {
 			return TyChan{Elem: Elem{Kind: syntax.REnum, Name: n.Name}, Lin: true}
 		}
 		switch {
-		case n.Name == "file" || n.Name == "sender" || n.Name == "receiver" || c.externs[n.Name] != nil:
+		case isHandleName(n.Name) || n.Name == "sender" || n.Name == "receiver" || c.externs[n.Name] != nil:
 			throw(diag.Errorf(n.Pos, "channels cannot carry %s", syntax.TypeString(n)).
 				Note("messages are int, bool, str, enums, arrays of those (arr(int)), texts, records and linear enums"))
 		case !isEnum && c.declared[n.Name] == "":

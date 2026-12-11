@@ -1,0 +1,5 @@
+echo: client 0 line 0
+echo: client 0 line 1
+echo: client 0 line 2
+accepted 3 connections
+echoed 315 bytes

@@ -1,7 +1,7 @@
 // Closures: function values written in place that capture the locals
 // they use. A closure copies each captured value when it is built, so
 // it is copied, stored and sent like any function value.
-import "../apps/lib/vec"
+import "std/vec"
 
 fn apply(f: fn(int) -> int, x: int) -> int = f(x)
 

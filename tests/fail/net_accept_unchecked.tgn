@@ -1,0 +1,19 @@
+// expect: this 'match' does not cover 'AcceptFailed'
+// A failed accept must be handled: there is no connection then.
+fn serve(l: &listener) {
+  match accept(l) {
+    Accepted(c) => {
+      close_conn(c);
+    }
+  }
+}
+
+fn main() {
+  match listen_tcp("", 0) {
+    ListenFailed(code) => println(code),
+    Listening(l) => {
+      serve(l);
+      close_listener(l);
+    }
+  }
+}

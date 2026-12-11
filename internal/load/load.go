@@ -18,6 +18,13 @@
 // it). Other aliases of the same file are rewritten to that prefix. A
 // file cannot be imported both with and without 'as'.
 //
+// An import path starting with "std/" names a module of the standard
+// library ('import "std/vec"'), whatever the importing file's
+// directory is. The module comes from the copy embedded in the binary
+// (package std), or from the directory $TYGIN_STD when that is set.
+// Std files show up in diagnostics as "std/vec.tgn", and import each
+// other by plain names ('import "hash"' inside std/hashmap.tgn).
+//
 // The loader merges all files into one syntax.Program, imported files
 // first (in dependency order), so the checker and the code generator see
 // a single program. Positions in the root file have an empty File; in
@@ -33,10 +40,64 @@ import (
 
 	"github.com/misha/tygin/internal/diag"
 	"github.com/misha/tygin/internal/syntax"
+	"github.com/misha/tygin/std"
 )
 
 // Ext is the extension of Tygin source files.
 const Ext = ".tgn"
+
+// StdPath is the directory name of standard library files in diagnostics
+// and in import paths.
+const StdPath = "std"
+
+// readStd reads the std module file name ("vec.tgn"): from $TYGIN_STD if
+// set, else from the embedded library. disk is the real path in the
+// first case.
+func readStd(name string, im syntax.Import) (src []byte, disk string, err *diag.Error) {
+	mod := strings.TrimSuffix(name, Ext)
+	if mod == "" || strings.ContainsAny(mod, "/\\") || strings.HasPrefix(mod, ".") {
+		return nil, "", diag.Errorf(im.Pos, "malformed standard library import %q", im.Path).
+			Note("write import \"std/<module>\", one of: %s", strings.Join(StdModules(), ", "))
+	}
+	if dir := os.Getenv("TYGIN_STD"); dir != "" {
+		disk = filepath.Join(dir, name)
+		b, rerr := os.ReadFile(disk)
+		if rerr == nil {
+			return b, disk, nil
+		}
+		return nil, "", diag.Errorf(im.Pos, "unknown standard library module %q", mod).
+			Note("looked for %s (%v) because TYGIN_STD is set; available: %s", disk, unwrap(rerr), strings.Join(StdModules(), ", "))
+	}
+	b, rerr := std.FS.ReadFile(name)
+	if rerr != nil {
+		return nil, "", diag.Errorf(im.Pos, "unknown standard library module %q", mod).
+			Note("available: %s", strings.Join(StdModules(), ", "))
+	}
+	return b, "", nil
+}
+
+// StdModules lists the module names of the standard library
+// ($TYGIN_STD's directory when set), sorted.
+func StdModules() []string {
+	var names []string
+	if dir := os.Getenv("TYGIN_STD"); dir != "" {
+		es, _ := os.ReadDir(dir)
+		for _, e := range es {
+			if n := e.Name(); !e.IsDir() && strings.HasSuffix(n, Ext) {
+				names = append(names, strings.TrimSuffix(n, Ext))
+			}
+		}
+	} else {
+		es, _ := std.FS.ReadDir(".")
+		for _, e := range es {
+			if n := e.Name(); strings.HasSuffix(n, Ext) {
+				names = append(names, strings.TrimSuffix(n, Ext))
+			}
+		}
+	}
+	sort.Strings(names)
+	return names
+}
 
 // Options configures Load.
 type Options struct {
@@ -54,6 +115,10 @@ type File struct {
 	// Via is the position, in the root file, of the import through which
 	// this file was first reached (zero for the root itself).
 	Via diag.Pos
+	// Std marks a standard library file ("std/vec.tgn"). Disk is its
+	// real path when it was read from $TYGIN_STD, "" when embedded.
+	Std  bool
+	Disk string
 	// Prefix is set for a file imported with 'as': its declarations are
 	// named Prefix + "." + name.
 	Prefix string
@@ -193,10 +258,21 @@ func (l *loader) visit(f *File, via diag.Pos) *diag.Error {
 		if filepath.Ext(p) != Ext {
 			p += Ext
 		}
-		if !filepath.IsAbs(p) {
-			p = filepath.Join(filepath.Dir(f.Path), p)
+		var sname string // module file name when this is a std import
+		if rest, ok := strings.CutPrefix(filepath.ToSlash(p), StdPath+"/"); ok && !filepath.IsAbs(p) {
+			sname = rest
+		} else if f.Std && !filepath.IsAbs(p) {
+			sname = filepath.ToSlash(filepath.Clean(p))
 		}
-		abs, _ := filepath.Abs(p)
+		var abs string
+		if sname != "" {
+			p, abs = StdPath+"/"+sname, "std:"+sname
+		} else {
+			if !filepath.IsAbs(p) {
+				p = filepath.Join(filepath.Dir(f.Path), p)
+			}
+			abs, _ = filepath.Abs(p)
+		}
 		v := via
 		if f == l.res.Root {
 			v = im.Pos
@@ -227,12 +303,22 @@ func (l *loader) visit(f *File, via diag.Pos) *diag.Error {
 		}
 		nf, done := l.byAbs[abs]
 		if !done {
-			src, rerr := readFile(l.opt, p)
+			var src []byte
+			var rerr error
+			var disk string
+			if sname != "" {
+				var derr *diag.Error
+				if src, disk, derr = readStd(sname, im); derr != nil {
+					return derr
+				}
+			} else {
+				src, rerr = readFile(l.opt, p)
+			}
 			if rerr != nil {
 				return diag.Errorf(im.Pos, "cannot find imported file %q", im.Path).
 					Note("looked for %s (%v); import paths are relative to the importing file's directory", p, unwrap(rerr))
 			}
-			nf = &File{Path: p, Abs: abs, Src: string(src), Via: v}
+			nf = &File{Path: p, Abs: abs, Src: string(src), Via: v, Std: sname != "", Disk: disk}
 		}
 		if err := l.mode(nf, im); err != nil {
 			return err

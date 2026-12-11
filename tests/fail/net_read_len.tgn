@@ -1,0 +1,15 @@
+// expect: assertion may not hold
+// read_text(c, 4) gives 1 to 4 bytes, not exactly 4.
+fn get(c: &conn) -> int {
+  match read_text(c, 4) {
+    Closed => 0,
+    Data(t) => {
+      assert len(t) == 4;
+      let k = len(t);
+      free(t);
+      k
+    }
+  }
+}
+
+fn main() { }

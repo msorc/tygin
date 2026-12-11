@@ -229,7 +229,7 @@ call of a method is an edge to every impl in the termination call
 graph. Generic enums and records take bounds as well, checked whenever
 a type is written with arguments.
 
-The standard collections (`vec`, `map`, `set`, `deque`, `hashmap` in `apps/lib/`)
+The standard collections (`vec`, `map`, `set`, `deque`, `hashmap` in `std/`)
 are written in Tygin on top of these pieces rather than built in: a
 generic record owning `arr(T, c)` with its size as an index, functions
 that take it and give it back (linearity makes that an in-place update),
@@ -252,10 +252,14 @@ over `match`: before checking, a statement with a `?` and the rest of
 its block become the `Ok` arm, and the `Err` arm rebuilds the error.
 Proofs, linearity and C are then those of a hand-written `match`, and
 the formatter keeps the sugar because it never sees the rewrite. That
-is why `?` is allowed only where the rest of the block is the rest of
-the function (the body and branches in tail position, not loops or
-branches whose value is used later), and why its operands run before
-the rest of their statement. The early path would skip the code that
+is why `?` turns into a `match` only where the rest of the block is the
+rest of the function (the body and branches in tail position), and why
+its operands run before the rest of their statement. In loop bodies and
+in branches of statement `if`/`match`es the `Err` arm is instead an
+internal early return (no surface `return` exists): the checker checks
+its value as the function's result and marks the path dead, as a
+`break` does, so loops need no new exit state. Branches whose value is
+used later still reject `?`. The early path would skip the code that
 uses up linear values, so an owned linear value alive at a `?` is an
 error rather than an implicit drop: every use stays written.
 
@@ -328,7 +332,12 @@ and the measure step, and keeps only `!cond` and the invariant
 afterwards. `break` records its path's facts and `continue` proves the
 invariant; after the loop a fresh exit index picks the normal exit or one
 of the breaks. `for i in lo..hi` is the same machinery with an immutable
-counter and an implicit measure.
+counter and an implicit measure; `rev` and `step k` only change the
+counter's start, step and head fact (`k > 0` proved, with the
+congruence modulo a literal `k`). `for x in a` / `for i, x in a` is
+desugared before checking into `for i in 0..len(a) { let x = a[i]; ...
+}` with a hidden index, so array loops need no rules of their own
+beyond "the loop never gives `a` a new array".
 
 A `var` may hold an array, a list or a record; all three stay linear (a
 new value only after the old one is used up), and a loop that reassigns
@@ -344,7 +353,7 @@ axioms. Quantifiers, `==>`, `old(a)`, array updates `a[i := v]` and
 equality of contents are allowed only in erased positions. Lemmas take
 array *contents* as arguments, not arrays, so they can be called on
 `old(a)` or on an update without moving anything. The multiset library
-is ordinary Tygin (`apps/lib/mset.tgn`): one uninterpreted function, two
+is ordinary Tygin (`std/mset.tgn`): one uninterpreted function, two
 defining axioms, and lemmas proved by induction, kept quantifier-free in
 their `ensures` so wrong programs get counterexamples, not timeouts.
 
@@ -388,6 +397,26 @@ calls. Interpolation `f"... {x} ..."` is a text built by appending the
 pieces; it parses to an ordinary call whose arguments are the holes, so
 the checker's borrow and leak rules apply unchanged, and only the print
 built-ins take one as a temporary and free it.
+
+File writes are buffered in the C support code; the buffer goes out
+when full, at `flush` and at `close_file`. Linearity makes this safe
+without an exit hook: a verified program closes every file it opens on
+every path, so only the runtime's error exits can drop buffered bytes.
+
+TCP sockets reuse the file handle: `conn` and `listener` are the same
+`TyFile` type with a kind, the same C `tl_file` (a descriptor and a read
+buffer), so `read_line_from`, `write_text`, records holding them and
+their drop come for free; only the checker keeps the three apart (a
+`conn` cannot be passed where a `file` is expected). Their results
+(`listened`, `accepted`, `connected`, `chunk(max)`) are prelude enums like
+`opened`. `chunk(max)`'s `Data(t: text(n)) where 1 <= n && n <= max`
+gives a read's length bound as an ordinary variant fact. With tasks the
+sockets are non-blocking, and every wait (accept, connect completion,
+read, write) is `tlrt_wait_fd` on the poller; the poller updates an
+fd's epoll registration before it wakes the fd's waiters, since a
+woken task may close the fd at once and its number be reused. A
+directory listing is a prelude linear list `entries(n)` built in C from
+the sorted names.
 
 ## Foreign functions
 
@@ -464,7 +493,8 @@ is included only when a program uses it.
 
 ## Tooling
 
-Imports are resolved before checking: the loader merges files into one
+Imports are resolved before checking (`std/...` paths come from the
+standard library embedded in the binary, or `$TYGIN_STD`): the loader merges files into one
 program and implements qualified imports (`as m`) by renaming, so the
 checker and code generator see ordinary names. Proof obligations are
 canonicalized and cached on disk, and checked in parallel per

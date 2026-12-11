@@ -468,14 +468,30 @@ func (s *Server) toDiag(d *document, res *load.Result, e *diag.Error) diagnostic
 	if f.Via.Line > 0 {
 		r = wordRange(d.text, f.Via)
 	}
-	return diagnostic{
+	if f.Std {
+		rel = f.Path
+	}
+	dg := diagnostic{
 		Range: r, Severity: 1, Source: "tygin",
 		Message: fmt.Sprintf("in %s:%d:%d: %s", rel, e.Pos.Line, e.Pos.Col, message(e)),
-		Related: []related{{
-			Location: location{URI: pathToURI(f.Path), Range: wordRange(f.Src, e.Pos)},
-			Message:  e.Msg,
-		}},
 	}
+	if uri, ok := fileURI(f); ok {
+		dg.Related = []related{{Location: location{URI: uri, Range: wordRange(f.Src, e.Pos)}, Message: e.Msg}}
+	}
+	return dg
+}
+
+// fileURI is the URI of an imported file. A standard library file
+// embedded in the binary has none (the client cannot open it): with
+// $TYGIN_STD set it is the file on disk, else ok is false.
+func fileURI(f *load.File) (string, bool) {
+	if f.Std {
+		if f.Disk == "" {
+			return "", false
+		}
+		return pathToURI(f.Disk), true
+	}
+	return pathToURI(f.Path), true
 }
 
 func lineText(text string, line int) string {
@@ -843,7 +859,11 @@ func (s *Server) definition(req request) {
 		return
 	}
 	if t.imp != nil {
-		s.reply(req.ID, location{URI: pathToURI(t.imp.Path)})
+		if uri, ok := fileURI(t.imp); ok {
+			s.reply(req.ID, location{URI: uri})
+		} else {
+			s.reply(req.ID, nil)
+		}
 		return
 	}
 	if _, pos, ok := param(res, t.name, t.at); ok {
@@ -868,9 +888,13 @@ func (s *Server) definition(req request) {
 		s.reply(req.ID, nil)
 		return
 	}
-	uri := pathToURI(f.file.Path)
+	uri, ok := fileURI(f.file)
 	if f.file == res.Root {
-		uri = d.uri
+		uri, ok = d.uri, true
+	}
+	if !ok {
+		s.reply(req.ID, nil)
+		return
 	}
 	short := t.key
 	if i := strings.LastIndex(short, "."); i >= 0 {

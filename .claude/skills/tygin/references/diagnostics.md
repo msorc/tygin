@@ -80,7 +80,10 @@ error: array index may be out of bounds
 
 | Message | Meaning | Usual fix |
 |---|---|---|
-| `array 'a' is never freed` (`text 't' is never freed`, `list 'l' is never used up`, `customer 'c' is never used up`, `file 'f' is never closed`, `channel endpoint 'rx' (receiver[int]) is never closed`) | An owned value reaches the end of its scope on some path | `free(a)` / `close(rx)` / `close_file(f)` / return it / pass it by value / take it apart |
+| `array 'a' is never freed` (`text 't' is never freed`, `list 'l' is never used up`, `customer 'c' is never used up`, `file 'f' is never closed`, `conn 'c' is never closed`, `listener 'l' is never closed`, `channel endpoint 'rx' (receiver[int]) is never closed`) | An owned value reaches the end of its scope on some path | `free(a)` / `close(rx)` / `close_file(f)` / `close_conn(c)` / `close_listener(l)` / return it / pass it by value / take it apart |
+| `a TCP port must be in 0..65535` (`1..65535` for `connect_tcp`) | The port argument is not known to be in range | Check it first (`if 1 <= p && p <= 65535 { ... }`) or add a `requires` |
+| `read_text needs max >= 1` | `read_text(c, max)` with a `max` that may be 0 or negative | Pass a positive literal or prove `max >= 1` |
+| `'close_file' expects a file, found conn` | Sockets have their own closers | `close_conn(c)` / `close_listener(l)`; `flush` is for files only |
 | `'a' was already used up at line L` | Moved earlier (passed by value, freed, matched, sent) | Make the earlier use borrow (`&` parameter), or use the value returned by that call |
 | `'a' is used up in the 'then' branch but not in the 'else' branch` (also `in the 'X' arm but not in the 'Y' arm`) | Branches consume different linear values | Use it up in every branch (or in none, and after the `if`) |
 | `'a' is both moved and borrowed in this call` | Same value passed by value and by `&` | Pass it once |
@@ -96,7 +99,7 @@ error: array index may be out of bounds
 | `this temporary text would be leaked; bind it with 'let' first` | A temporary passed where the callee only borrows | `let s = text_of("x");` then pass `s`, then `free(s)` |
 | `'sum' borrows 'a', so it cannot be spawned` | Spawned function has a `&` parameter | Take it by value and use it up in the task |
 | `'buf' would leak if this '?' returns early` | An owned linear value is alive where `?` may return `Err`/`None` | Use it up before the `?` (`free(buf);`), or `match` the value by hand and use it up in both arms |
-| `conn 'c' is never released` | An `extern type` handle reaches the end of its scope | `free(c)` (calls its drop function), or pass it by value to an extern fn that takes it over |
+| `session 'c' is never released` | An `extern type` handle reaches the end of its scope | `free(c)` (calls its drop function), or pass it by value to an extern fn that takes it over |
 
 ## Structure and types
 
@@ -160,7 +163,9 @@ error: array index may be out of bounds
 | `cannot tell which 'option' this 'None' is` | No expected type | `None[T = int]` or a type annotation |
 | `'?' can only be used in a function that returns result[T, E] or option[T], but 'f' returns int` | `?` returns early from the function, so the function must return the same kind | Change the result type to `result[..]`/`option[..]`, or `match` the value |
 | `'?' would return an error of type low, but 'f' returns errors of type high` / `'?' needs result[T, E] here ... but this is option[int]` | Error types (or result vs option) differ | Convert first with a function that matches and wraps: `Err(e) => Err(Wrap(e))` |
-| `'?' cannot be used inside a loop` / `'?' cannot be used here: ...` / `... in an 'assert'` / `... in a lemma` | `?` only works where the rest of its block is the rest of the function | `let v = e?;` before the loop or expression; in a loop, `match` and `break` |
+| `'?' cannot be used in a loop's condition, invariant or measure` / `'?' cannot be used here: ...` / `... inside a loop in a closure` / `... in an 'assert'` / `... in a lemma` | `?` works in statements, tail branches, loop bodies and branches of statement `if`/`match`, not where a value is still needed | `let v = e?;` before the loop or expression |
+| `the step of a 'for' loop must be positive, and this one may not be` | `step k` needs `k > 0` proved | `requires k > 0`, or `rev` to count down |
+| `'for x in ...' walks an array named by a variable or a field` / `... cannot copy the elements of this array` / `'a' cannot be given a new array inside a loop over it` | `for x in a` reads `len(a)` once and copies elements | bind the array first; for linear elements `for i in 0..len(a) { match a[i] { ... } }`; use `while` if the loop reassigns `a` |
 | `'Ok' is a variant of the built-in enum 'result', which this program uses` | Your enum has a variant `Ok`/`Err`/`Some`/`None` and the program uses the built-in `result`/`option` | Rename your variant, or declare your own `result`/`option` |
 | `Tygin has no 'return': ...` | `return` does not exist | Make the body an expression; use `var` + `break` in loops |
 | `Tygin has no compound assignment '+=': write 's = s + e;'` | No `+=`, `-=`, ... | `s = s + e;` |

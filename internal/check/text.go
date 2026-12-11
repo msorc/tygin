@@ -29,11 +29,36 @@ import (
 // textElem is the element of a text.
 var textElem = Elem{Kind: syntax.RByte}
 
-// TyFile is an open file: linear, borrowed by reads and writes, used up
-// by close_file.
-type TyFile struct{}
+// TyFile is an open file, or a socket (net.go): linear, borrowed by
+// reads and writes, used up by close_file (close_conn, close_listener).
+// Kind is "" for a file, "conn" for a TCP connection and "listener" for
+// a listening TCP socket; all three are a tl_file in C.
+type TyFile struct{ Kind string }
 
 func (TyFile) isTy() {}
+
+// Name is the type's name: file, conn or listener.
+func (t TyFile) Name() string {
+	if t.Kind == "" {
+		return "file"
+	}
+	return t.Kind
+}
+
+// handleNames are the built-in handle types and their TyFile kinds.
+var handleNames = map[string]string{"file": "", "conn": "conn", "listener": "listener"}
+
+// isHandleName tells whether name is file, conn or listener.
+func isHandleName(name string) bool {
+	_, ok := handleNames[name]
+	return ok
+}
+
+// sameHandle tells whether got is the handle type want.
+func sameHandle(want TyFile, got Ty) bool {
+	g, ok := got.(TyFile)
+	return ok && g.Kind == want.Kind
+}
 
 func isText(t Ty) bool {
 	a, ok := t.(TyArr)
@@ -75,11 +100,11 @@ func (c *checker) textType(t *syntax.TNamed, look lookupFn, implicit implicitFn,
 	if len(t.TypeArgs) > 0 {
 		errf(t.Pos, "'%s' takes no type arguments", t.Name)
 	}
-	if t.Name == "file" {
+	if kind, ok := handleNames[t.Name]; ok {
 		if len(t.Args) > 0 {
-			errf(t.Pos, "'file' has no indices")
+			errf(t.Pos, "'%s' has no indices", t.Name)
 		}
-		return TyFile{}
+		return TyFile{Kind: kind}
 	}
 	var n static.Term
 	switch {
@@ -105,6 +130,9 @@ func textSym(t Ty) sym {
 	if a, ok := t.(TyArr); ok {
 		return sym{arrLen: a.Len, arrData: a.Data}
 	}
+	if f, ok := t.(TyFile); ok {
+		return sym{other: article(f.Name()) + " " + f.Name()}
+	}
 	return sym{other: "a file"}
 }
 
@@ -115,9 +143,11 @@ func textLeak(b *binding) *diag.Error {
 		return diag.Errorf(b.pos, "text '%s' is never freed", b.name).
 			Note("texts are linear: call free(%s), return it, or pass it on before it goes out of scope", b.name)
 	}
-	if _, ok := b.ty.(TyFile); ok {
-		return diag.Errorf(b.pos, "file '%s' is never closed", b.name).
-			Note("files are linear: call close_file(%s), return it, or pass it on before it goes out of scope", b.name)
+	if f, ok := b.ty.(TyFile); ok {
+		closer := map[string]string{"": "close_file", "conn": "close_conn", "listener": "close_listener"}[f.Kind]
+		what := map[string]string{"": "files", "conn": "connections", "listener": "listeners"}[f.Kind]
+		return diag.Errorf(b.pos, "%s '%s' is never closed", f.Name(), b.name).
+			Note("%s are linear: call %s(%s), return it, or pass it on before it goes out of scope", what, closer, b.name)
 	}
 	return nil
 }
@@ -342,12 +372,36 @@ func (fs *fstate) strOrText(e syntax.Expr, fn string) {
 	errf(e.Info().Pos, "'%s' expects a str or a text, found %s", fn, shape(t))
 }
 
-// fileRef borrows a file argument of fn.
+// fileRef borrows a file argument of fn (or a conn, when conn is set).
 func (fs *fstate) fileRef(e syntax.Expr, fn string) {
-	t := fs.borrowAny(e)
-	if _, ok := t.(TyFile); !ok && !hasErr(t) {
-		errf(e.Info().Pos, "'%s' expects a file, found %s", fn, shape(t))
+	fs.handleArg(e, fn, false, "", "conn")
+}
+
+// handleArg checks a handle argument of fn whose kind is one of kinds
+// (TyFile.Kind): borrowed, or used up when owned is set.
+func (fs *fstate) handleArg(e syntax.Expr, fn string, owned bool, kinds ...string) {
+	var t Ty
+	if owned {
+		t = fs.infer(e)
+	} else {
+		t = fs.borrowAny(e)
 	}
+	if hasErr(t) {
+		return
+	}
+	if f, ok := t.(TyFile); ok {
+		for _, k := range kinds {
+			if f.Kind == k {
+				return
+			}
+		}
+	}
+	var names []string
+	for _, k := range kinds {
+		w := TyFile{Kind: k}.Name()
+		names = append(names, article(w)+" "+w)
+	}
+	errf(e.Info().Pos, "'%s' expects %s, found %s", fn, strings.Join(names, " or "), shape(t))
 }
 
 func (fs *fstate) intArg(e syntax.Expr) static.Term {
@@ -483,11 +537,7 @@ func (fs *fstate) textBuiltin(e *syntax.CallE) Ty {
 		return TyBool{fs.freshBool("write_text(...)")}
 	case "close_file":
 		fs.arity(e, 1)
-		if t := fs.infer(e.Args[0]); !hasErr(t) {
-			if _, ok := t.(TyFile); !ok {
-				errf(e.Args[0].Info().Pos, "'close_file' expects a file, found %s", shape(t))
-			}
-		}
+		fs.handleArg(e.Args[0], e.Name, true, "")
 		return TyBool{fs.freshBool("close_file(...)")}
 	case "remove_file":
 		fs.arity(e, 1)
@@ -675,6 +725,13 @@ func addTextPrelude(prog *syntax.Program) *diag.Error {
 		for _, v := range ed.Variants {
 			for _, f := range v.Fields {
 				types(f.Ty)
+			}
+		}
+	}
+	for n, at := range need {
+		for _, d := range preludeDeps[n] {
+			if _, ok := need[d]; !ok {
+				need[d] = at
 			}
 		}
 	}

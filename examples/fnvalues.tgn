@@ -2,7 +2,7 @@
 // records and enums, returned, sent to tasks, and called through a
 // local name. A function type may carry a contract, which every function
 // stored under it must fit.
-import "../apps/lib/vec"
+import "std/vec"
 
 fn double(x: int) -> int = 2 * x
 fn negate(x: int) -> int = -x

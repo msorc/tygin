@@ -1,0 +1,6 @@
+// expect: 'close_file' expects a file, found conn
+fn done(c: conn) {
+  close_file(c);
+}
+
+fn main() { }

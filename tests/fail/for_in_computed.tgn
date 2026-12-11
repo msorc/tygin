@@ -1,0 +1,6 @@
+// expect: walks an array named by a variable or a field, not a computed value
+fn main() {
+    for x in arr_new(3, 0) {
+        print(x);
+    }
+}

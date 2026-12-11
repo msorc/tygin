@@ -1,0 +1,4 @@
+// expect: unknown standard library module "vecs"
+import "std/vecs"
+
+fn main() { }

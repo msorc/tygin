@@ -11,8 +11,8 @@ package check
 // runtime function, so erased code (lemmas, asserts, specs) cannot call
 // it.
 //
-// 'extern type conn drop "conn_close"' declares an opaque handle (a C
-// pointer): linear like a file, borrowed with '&conn', used up by
+// 'extern type session drop "session_close"' declares an opaque handle (a C
+// pointer): linear like a file, borrowed with '&session', used up by
 // passing it to an extern fn that takes it by value or by free(h),
 // which calls the drop function. Records and payloads may hold one.
 
@@ -36,7 +36,7 @@ func (c *checker) registerExterns(prog *syntax.Program) {
 	}
 	for _, xd := range prog.Externs {
 		switch xd.Name {
-		case "int", "bool", "nat", "unit", "str", "arr", "sender", "receiver", "text", "file":
+		case "int", "bool", "nat", "unit", "str", "arr", "sender", "receiver", "text", "file", "conn", "listener":
 			errf(xd.Pos, "'%s' is a built-in type", xd.Name)
 		}
 		if prev := c.externs[xd.Name]; prev != nil {

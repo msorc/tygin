@@ -122,6 +122,9 @@ func StripFns(t TypeExpr) TypeExpr {
 // CloneType copies a type (with the expressions inside it).
 func CloneType(t TypeExpr) TypeExpr { return (&cloner{}).ty(t) }
 
+// CloneExpr copies an expression.
+func CloneExpr(e Expr) Expr { return (&cloner{}).expr(e) }
+
 // TypeString renders an index-free type, for naming instances.
 func TypeString(t TypeExpr) string {
 	switch t := t.(type) {
@@ -306,7 +309,10 @@ func (c *cloner) stmt(s Stmt) Stmt {
 	case *WhileS:
 		return &WhileS{Pos: s.Pos, Cond: c.expr(s.Cond), Invs: c.exprs(s.Invs), Decreases: c.exprs(s.Decreases), Body: c.expr(s.Body).(*BlockE)}
 	case *ForS:
-		return &ForS{Pos: s.Pos, Var: s.Var, VarPos: s.VarPos, Lo: c.expr(s.Lo), Hi: c.expr(s.Hi), Invs: c.exprs(s.Invs), Body: c.expr(s.Body).(*BlockE)}
+		return &ForS{Pos: s.Pos, Var: s.Var, VarPos: s.VarPos, Elem: s.Elem, ElemPos: s.ElemPos, Iter: c.expr(s.Iter),
+			Lo: c.expr(s.Lo), Hi: c.expr(s.Hi), Rev: s.Rev, Step: c.expr(s.Step), Invs: c.exprs(s.Invs), Body: c.expr(s.Body).(*BlockE)}
+	case *ReturnS:
+		return &ReturnS{Pos: s.Pos, Val: c.expr(s.Val)}
 	case *LetRecS:
 		return &LetRecS{Pos: s.Pos, Type: s.Type, Fields: append([]FieldPat(nil), s.Fields...), Val: c.expr(s.Val)}
 	}

@@ -1,0 +1,126 @@
+// Loops over arrays ('for x in a', 'for i, x in a'), reverse ranges
+// ('rev') and steps ('step k').
+
+// x is a copy of a[i] read at the start of each iteration.
+fn sum(a: &arr(int, n)) -> int {
+  var s = 0;
+  for x in a {
+    s = s + x;
+  }
+  s
+}
+
+// With the index: the invariant can speak of the part already seen,
+// and x == a[i] is known from the array's contents.
+fn max_of(a: &arr(int, n)) -> (m: int)
+  requires n > 0
+  ensures forall k :: 0 <= k && k < n ==> a[k] <= m
+{
+  var m = a[0];
+  for i, x in a invariant forall k :: 0 <= k && k < i ==> a[k] <= m {
+    if x > m {
+      m = x;
+    }
+  }
+  m
+}
+
+// The body may write into the array it walks: x was read before.
+fn double(a: &arr(int, n))
+  ensures forall k :: 0 <= k && k < n ==> a[k] == 2 * old(a)[k]
+{
+  for i, x in a
+    invariant forall k :: 0 <= k && k < i ==> a[k] == 2 * old(a)[k]
+    invariant forall k :: i <= k && k < n ==> a[k] == old(a)[k]
+  {
+    a[i] = 2 * x;
+  }
+}
+
+// Texts are arrays of bytes.
+fn spaces(t: &text(n)) -> int {
+  var c = 0;
+  for b in t {
+    if b == 32 {
+      c = c + 1;
+    }
+  }
+  c
+}
+
+type scores(k) requires k > 0 {
+  name: str,
+  marks: arr(int, k),
+}
+
+impl scores {
+  fn new_scores(name: str, k: int) -> scores(k) requires k > 0 =
+    scores { name: name, marks: arr_new(k, 0) }
+}
+
+// A field of a record is walked in place.
+fn best(s: &scores(k)) -> int {
+  var b = 0;
+  for m in s.marks {
+    if m > b {
+      b = m;
+    }
+  }
+  b
+}
+
+// 'rev' runs from hi - 1 down to lo; the invariant holds before each
+// step, so after the loop it holds at lo - 1.
+fn clear_from_end(a: &arr(int, n))
+  ensures forall k :: 0 <= k && k < n ==> a[k] == 0
+{
+  for i in 0..n rev invariant forall k :: i < k && k < n ==> a[k] == 0 {
+    a[i] = 0;
+  }
+}
+
+// 'step 2' visits lo, lo + 2, ... below hi. With a literal step the
+// counter is known to stay a multiple of the step away from lo, so on
+// exit i == n here (n is even).
+fn halves(n: nat) -> (c: int) requires n % 2 == 0 ensures c == n / 2 {
+  var c = 0;
+  for i in 0..n step 2 invariant 2 * c == i {
+    c = c + 1;
+  }
+  c
+}
+
+fn main() {
+  let a = arr_new(5, 1);
+  a[3] = 7;
+  println(sum(a));
+  println(max_of(a));
+  double(a);
+  for i, x in a {
+    print(f"{i}:{x} ");
+  }
+  println();
+  for x in a rev step 2 {
+    print(f"{x} ");
+  }
+  println();
+  clear_from_end(a);
+  println(sum(a));
+  free(a);
+  let t = text_of("a b c d");
+  println(spaces(t));
+  free(t);
+  let s = new_scores("ann", 3);
+  s.marks[1] = 9;
+  println(best(s));
+  free(s);
+  println(halves(10));
+  for i in 3..20 step 5 {
+    print(f"{i} ");
+  }
+  println();
+  for i in 0..4 rev {
+    print(f"{i} ");
+  }
+  println();
+}

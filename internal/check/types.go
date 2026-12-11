@@ -158,7 +158,7 @@ func tyString(t Ty) string {
 		}
 		return fmt.Sprintf("arr(%s, %s)", elemName(t.Elem), t.Len)
 	case TyFile:
-		return "file"
+		return t.Name()
 	case TyHandle:
 		return t.Name
 	case TyData:
@@ -247,7 +247,7 @@ func rtOf(t Ty) *syntax.RType {
 	case TyArr:
 		return &syntax.RType{Kind: syntax.RArr, Elem: &syntax.RType{Kind: t.Elem.Kind, Name: t.Elem.Name}}
 	case TyFile:
-		return &syntax.RType{Kind: syntax.RFile}
+		return &syntax.RType{Kind: syntax.RFile, Name: t.Kind}
 	case TyHandle:
 		return &syntax.RType{Kind: syntax.RHandle, Name: t.Name}
 	case TyRec:

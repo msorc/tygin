@@ -1,0 +1,7 @@
+// expect: 'for x in ...' walks an array or a text, but this is int
+fn main() {
+    let n = 4;
+    for x in n {
+        print(x);
+    }
+}

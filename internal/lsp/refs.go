@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/misha/tygin/internal/check"
 	"github.com/misha/tygin/internal/diag"
 	"github.com/misha/tygin/internal/load"
 	"github.com/misha/tygin/internal/syntax"
@@ -72,18 +73,22 @@ type unit struct {
 
 // rootAn is what is known about one loaded program.
 type rootAn struct {
-	res    *load.Result
-	plain  map[string]*load.File // top-level name -> the file without a prefix that declares it
-	decl   map[*load.File]map[string]string
-	fields map[string]map[string]bool // field name -> owners
-	kinds  map[string]string          // top key -> kind
-	venum  map[string]string          // variant key -> its enum's key
-	files  []*fileAn
+	res       *load.Result
+	plain     map[string]*load.File // top-level name -> the file without a prefix that declares it
+	decl      map[*load.File]map[string]string
+	fields    map[string]map[string]bool // field name -> owners
+	kinds     map[string]string          // top key -> kind
+	venum     map[string]string          // variant key -> its enum's key
+	stdFields map[string]bool            // field names a standard library type declares
+	files     []*fileAn
 }
 
 var builtinNames = func() map[string]bool {
 	m := map[string]bool{}
 	for n := range completionBuiltins {
+		m[n] = true
+	}
+	for _, n := range check.BuiltinNames() {
 		m[n] = true
 	}
 	for _, n := range []string{"Eq", "Ord", "Copy", "Show", "Self", "sender", "receiver", "text", "file", "line", "opened",
@@ -227,7 +232,7 @@ func declaredNames(f *load.File) map[string]string {
 
 func newRootAn(res *load.Result) *rootAn {
 	r := &rootAn{res: res, plain: map[string]*load.File{}, decl: map[*load.File]map[string]string{},
-		fields: map[string]map[string]bool{}, kinds: map[string]string{}, venum: map[string]string{}}
+		fields: map[string]map[string]bool{}, kinds: map[string]string{}, venum: map[string]string{}, stdFields: map[string]bool{}}
 	for _, f := range res.Files {
 		d := declaredNames(f)
 		r.decl[f] = d
@@ -247,6 +252,9 @@ func newRootAn(res *load.Result) *rootAn {
 				r.fields[name] = map[string]bool{}
 			}
 			r.fields[name][owner] = true
+			if f.Std {
+				r.stdFields[name] = true
+			}
 		}
 		for _, it := range f.Prog.Items {
 			switch {
@@ -541,21 +549,34 @@ func (a *fileAn) collect(r *rootAn) {
 		case claimed[i]:
 		case t.Kind == syntax.Keyword && (t.Text == "let" || t.Text == "var") && u.kind == "fn":
 			a.letPattern(i, enclosing, u, claimed, fieldOcc)
-		case t.Kind == syntax.Keyword && t.Text == "for" && u.kind == "fn" && a.isIdent(i+1) && a.toks[i+2].Text == "in":
-			body := i + 3
+		case t.Kind == syntax.Keyword && t.Text == "for" && u.kind == "fn" && a.isIdent(i+1) &&
+			(a.toks[i+2].Text == "in" || (a.isP(i+2, ",") && a.isIdent(i+3) && a.toks[i+4].Text == "in")):
+			// for i in lo..hi [rev] [step e], for x in a, for i, x in a
+			vars := []int{i + 1}
+			in := i + 2
+			if a.isP(i+2, ",") {
+				vars, in = append(vars, i+3), i+4
+			}
+			body := in + 1
 			for body < n && !a.isP(body, "{") {
 				body = a.skip(body) + 1
 			}
-			from := i + 3
+			from := in + 1
 			for from < n && !a.isP(from, "{") && !a.isK(from, "invariant") {
+				if a.isIdent(from) && (a.toks[from].Text == "rev" || a.toks[from].Text == "step") {
+					claimed[from] = true // contextual words of the loop header
+				}
 				from = a.skip(from) + 1
 			}
 			to := u.end
 			if body < n && a.match[body] >= 0 {
 				to = a.match[body]
 			}
-			a.addBinder(i+1, from, to, a.localKey(i+1), "")
-			claimed[i+1] = true
+			for _, v := range vars {
+				a.addBinder(v, from, to, a.localKey(v), "")
+				claimed[v] = true
+			}
+			claimed[in] = true
 		case t.Kind == syntax.Keyword && (t.Text == "match" || t.Text == "select") && u.kind == "fn":
 			a.arms(i, t.Text == "select", u, claimed)
 		case t.Kind == syntax.Punct && t.Text == "|" && u.kind == "fn":

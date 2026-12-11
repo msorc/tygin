@@ -1,0 +1,13 @@
+// expect: read_text needs max >= 1
+fn get(c: &conn, max: int) -> int {
+  match read_text(c, max) {
+    Closed => 0,
+    Data(t) => {
+      let k = len(t);
+      free(t);
+      k
+    }
+  }
+}
+
+fn main() { }

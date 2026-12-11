@@ -1,0 +1,4 @@
+// expect: malformed standard library import
+import "std/a/b"
+
+fn main() { }

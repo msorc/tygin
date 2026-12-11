@@ -164,7 +164,7 @@ func (s *Server) workspaceSymbol(req request) {
 			continue
 		}
 		for _, f := range res.Files {
-			if seen[f.Abs] {
+			if seen[f.Abs] || f.Std {
 				continue
 			}
 			seen[f.Abs] = true

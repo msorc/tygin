@@ -3,7 +3,7 @@
 // like any fn, so what the solver proves needs no runtime check; expect
 // and expect_eq test what it cannot know: floats, strs, input, extern
 // calls, values built at run time.
-import "../apps/lib/vec"
+import "std/vec"
 
 enum Color { Red, Green, Blue }
 

@@ -51,8 +51,10 @@ func checkJumps(e syntax.Expr, inLoop, stmt bool) {
 				}
 				checkJumps(s.Body, true, true)
 			case *syntax.ForS:
+				sub(s.Iter)
 				sub(s.Lo)
 				sub(s.Hi)
+				sub(s.Step)
 				for _, inv := range s.Invs {
 					sub(inv)
 				}
@@ -75,6 +77,8 @@ func checkJumps(e syntax.Expr, inLoop, stmt bool) {
 				sub(s.Val)
 			case *syntax.SpawnS:
 				sub(s.Call)
+			case *syntax.ReturnS:
+				sub(s.Val)
 			}
 		}
 		checkJumps(e.Result, inLoop, stmt && blockLike(e.Result))

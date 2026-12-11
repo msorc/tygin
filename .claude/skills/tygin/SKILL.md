@@ -155,7 +155,11 @@ and `parse_int(t)`, or parse bytes until `read_byte()` is `-1`
 - Prefer `for i in lo..hi invariant P { }` for counted loops: it supplies
   `lo <= i < hi` in the body and the termination measure, and after the
   loop `P` holds with `i == hi` (when `lo <= hi`). It takes no
-  `decreases`, and `i` cannot be assigned.
+  `decreases`, and `i` cannot be assigned. `for x in a` / `for i, x in a`
+  walk an array or text (x is a copy, `x == a[i]` known; the body may
+  write `a` but not free or reassign it); `for i in lo..hi rev` runs
+  `hi-1` down to `lo` (invariant proved first at `i == hi - 1`; write it
+  as "all above `i` done"), `step k` needs `k > 0`.
 - `while c invariant P decreases m { }` for everything else. `m` must be
   `>= 0` and shrink on **every** path that goes on to the next
   iteration: an early exit uses `break`, never a path that leaves the
@@ -187,7 +191,7 @@ and `parse_int(t)`, or parse bytes until `read_byte()` is `-1`
 | `... may not hold` after calling your own helper | The caller sees only contracts: add an `ensures` (or an index in the result type) to the helper |
 | `assertion may not hold` after a loop | Put the fact in the loop `invariant` |
 | `cannot show this loop terminates` | Change the counter on every path that continues, or `break` on that path |
-| `array 'a' is never freed`, `list 'l' is never used up`, `channel endpoint ... is never closed`, `file 'f' is never closed` | Use it up on every path: `free(a)`, `close(tx)`, `close_file(f)`, return it, or pass it by value |
+| `array 'a' is never freed`, `list 'l' is never used up`, `channel endpoint ... is never closed`, `file 'f' is never closed`, `conn 'c' is never closed` | Use it up on every path: `free(a)`, `close(tx)`, `close_file(f)`, `close_conn(c)`, return it, or pass it by value |
 | `'a' was already used up` | It was moved (passed by value, sent, matched, freed). Borrow instead: make the callee take `&arr(...)`/`&T` |
 | `this temporary text would be leaked` | An argument to a borrowing parameter must be a name: `let s = text_of("x"); f(s); free(s);` |
 | `only functions inside 'impl T' can create a T` | Build and destructure records only in `impl T { }` functions; elsewhere read fields (`r.f`, a borrow) and call impl functions |
@@ -198,7 +202,8 @@ and `parse_int(t)`, or parse bytes until `read_byte()` is `-1`
 | `'==' compares ints, bools or enums, not str` | Strings cannot be compared: `let ta = text_of(a); let tb = text_of(b);`, then `text_eq(ta, tb)` and free both; or use an enum |
 | `expected index Paid, got Created` | A typed transition was skipped: call the transition function first (this is the point of state-indexed records) |
 | `'x' would leak if this '?' returns early` | Free (or hand on) owned arrays/texts/records before the `?`, or `match` by hand and use them up in both arms |
-| `'?' cannot be used inside a loop` | `match` the result in the loop and `break` on `Err`, or move the `?` before/after the loop |
+| `'?' cannot be used in a loop's condition, invariant or measure` | bind the value with `let v = e?;` before the loop or in the body |
+| `'x' would leak if this '?' returns early` (in a loop) | a `?` in a loop returns from the function: values owned before the loop leak too; borrow them (`&` param) or `match` and `break` on `Err`, free after the loop |
 | `Tygin has no 'return'` / `Tygin has no compound assignment '+='` | Make the body an `if`/`match` expression, or use a `var` and `break`; write `x = x + e;` |
 | `cannot prove: r == 4` with `'f' (called on line N) has no 'ensures' about its result` | Callers see only contracts: add `ensures` to `f`, or an index on its result (`-> int(x + 1)`) |
 
@@ -253,14 +258,13 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   = forall i, j :: ...`, then `requires sorted(a, n)` /
   `ensures sorted(a, n)`. `old(a)` is the contents on entry in
   `ensures` and invariants. Permutations: import the multiset library
-  `apps/lib/mset.tgn` from the Tygin repository (the import path is
-  relative to the importing file, e.g. `import "../apps/lib/mset"`, or
-  absolute, `import "/path/to/tygin/apps/lib/mset"`) and use
+  `std/mset.tgn` (`import "std/mset"`: `std/...` is the standard
+  library built into `tygin`, found from any directory) and use
   `swap(a, i, j)` and `perm(a, old(a), n)`. A complete verified sort is
   in [references/patterns.md](references/patterns.md#sorting-and-binary-search).
 - **Collections: import them, do not hand-roll them.** For a growable
   list, a dictionary, a set or a queue, import the verified library from
-  the Tygin repository's `apps/lib/` (path relative to your file):
+  the standard library (`import "std/vec"` and so on, from any file; the repository's checks run the skill's programs as if one level inside it, but `std/` needs no path):
   `vec.tgn` (`vec[T](n, c)`: `vec_new(fill)`, `vec_push`, `vec_pop`,
   `vec_try_pop`, `vec_get`, `vec_set`, `vec_len`; `vec_*_int` also state
   contents for `vec[int]`), `map.tgn` (ordered `map[K, V]`: `map_new(k0,
@@ -281,14 +285,16 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   [references/patterns.md](references/patterns.md#collections-vec-map-set-deque).
 - **C libraries**: `extern fn f(x: int) -> (r: int) requires P ensures Q
   = "c_symbol"` binds a C function (requires proved, ensures trusted);
-  `extern type conn drop "conn_close"` is a linear handle; `link "m"` /
+  `extern type session drop "session_close"` is a linear handle; `link "m"` /
   `link "glue.c"` at the top adds a library or C file to the build. See
   [references/syntax.md](references/syntax.md#calling-c).
 - **Fallible steps**: return `result[T, E]` (built in: `Ok(v)`,
   `Err(e)`, with your own error enum `E`) or `option[T]`, and chain with
   `let x = step(a)?;`: on `Err` the function returns it at once. The
   function's `E` must equal each operand's; no owned linear value may be
-  alive at a `?` (free it first); no `?` inside loops. See
+  alive at a `?` (free it first, and in a loop nothing owned from before
+  the loop either); `?` works in loop bodies, not in loop conditions or
+  invariants. See
   [references/syntax.md](references/syntax.md#errors-result-option-and-).
 - **Unproved code**: `checked fn` (runtime checks where proofs fail),
   `try_get`/`try_set`/`try_div`, and `trusted fn` + `assume` as the
@@ -296,6 +302,13 @@ Then add invariants and `requires` until `tygin emit-c` shows no
 - **Concurrency**: `spawn f(args);` moves owned values into a task.
   Use a *counted* channel `channel[T = int, n = k](cap)` when the number
   of messages is known: then every `recv` is proved to get a message.
+- **Files, directories, sockets**: `file`, `conn` and `listener` are
+  linear handles (`close_file`, `close_conn`, `close_listener`); every
+  fallible call returns an enum to `match` (`Opened(f)`, `Listed(names)`,
+  `Listening(l)`, `Accepted(c)`, `Connected(c)`, `Data(t)`). File writes
+  are buffered (`flush(f)`; `close_file` flushes). A server spawns a task
+  per connection: `Accepted(c) => { spawn serve(c); }`. See
+  [references/syntax.md](references/syntax.md#sockets-and-directories).
 
 ## What Tygin does not have (do not fight it)
 
@@ -332,7 +345,7 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   instance (so `==` fails there for str and payload enums). In a bounded
   generic a `T` has no arithmetic, `match` or static value. Generic
   `max`, `min`, `clamp`, `max_of`, `min_of`, `index_of`, `is_sorted`,
-  `sort` are in `apps/lib/order.tgn`.
+  `sort` are in `std/order.tgn`.
 - **Traits** are bounds you define: `trait Shape { fn area(s: &Self) ->
   int ensures result >= 0 }` (no bodies; every method takes a `Self`),
   `impl Shape for rect { fn area(r: &rect(w, h)) -> int ensures result
@@ -364,6 +377,7 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   input validation, binary search, sorting with `sorted` + `perm`, lists
   with lengths in their types, a state machine kept in a slot array,
   word count over `read_byte`, line input into a growing buffer, a
-  parallel sum over a counted channel of records.
+  parallel sum over a counted channel of records, parsing and printing
+  JSON (`std/json.tgn`).
 - [references/diagnostics.md](references/diagnostics.md): every common
   error message, what it means, and the usual fix; how to debug a proof.

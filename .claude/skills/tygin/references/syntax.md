@@ -12,6 +12,7 @@ section for the feature you need.
 4. [Proofs: spec fn, quantifiers, old, lemmas, axioms](#proofs)
 5. [Tasks and channels](#tasks-and-channels)
 6. [Texts and files](#texts-and-files)
+   - [Sockets and directories](#sockets-and-directories)
 7. [Floats](#floats)
 8. [Imports](#imports)
 9. [Calling C](#calling-c)
@@ -36,16 +37,16 @@ Declarations (top level, any order; lemmas may only call earlier lemmas):
 | `enum list(n: nat) { Nil where n == 0, Cons(head: int, tail: list(m)) where n == m + 1 }` | recursive: linear, heap |
 | `enum option[T: type] { None, Some(value: T) }` | generic enum; `None[T = int]` if the type is not clear |
 | `result[T, E]` (`Ok(value)`, `Err(error)`), `option[T]` (`Some(value)`, `None`) | built in, no declaration needed; a program's own `option`/`result` replaces them |
-| `let x = f(a)?;` | in a fn returning `result[U, E]` (same `E`) or `option[U]`: the Ok/Some value, else the function returns the Err/None at once; not in loops or non-tail branches; no owned linear value may be alive at the `?` |
+| `let x = f(a)?;` | in a fn returning `result[U, E]` (same `E`) or `option[U]`: the Ok/Some value, else the function returns the Err/None at once (also from loop bodies and statement `if`/`match` branches); not in loop conditions/invariants or in branches whose value is used; no owned linear value may be alive at the `?` |
 | `type order(s: State, p) requires p >= 0 { state: State(s), price: int(p) }` | record: linear; built only in its impl |
 | `impl order { fn ... }` | the only place to write `order { .. }` and `let order { .. } = o;` |
 | `spec fn sorted(a: arr(int), n: int) -> bool = ...` | erased; without `= ...` it is uninterpreted |
 | `lemma l(a: nat) requires P ensures Q decreases a { ... }` | proof by calls/induction; erased |
 | `axiom ax(a: int) requires P ensures Q` | trusted fact |
-| `import "lib/ints"` / `import "lib/stock" as stock` | at file start; path relative to this file |
+| `import "lib/ints"` / `import "lib/stock" as stock` / `import "std/vec"` | at file start; path relative to this file; `std/...` is the built-in standard library |
 | `link "m"` / `link "glue.c"` | at file start, with imports: a C library (`-lm`) or a C file (relative to this file) for the build |
 | `extern fn f(x: int) -> (r: int) requires P ensures Q = "c_f"` | a C function: no body, `requires` proved at calls, `ensures` trusted; `= "..."` names the C symbol (default: `f`) |
-| `extern type conn drop "conn_close"` | opaque linear C handle (`void *`); `free(c)` calls `conn_close` |
+| `extern type session drop "session_close"` | opaque linear C handle (`void *`); `free(c)` calls `session_close` |
 | `checked fn f(...) ...` | unproved indices, divisors and `match` coverage become runtime checks (exit status 4); everything else is proved |
 | `trusted fn f(...) ensures Q { ... }` | a checked fn whose own `ensures` and result indices are not proved (callers trust them); all other obligations proved; `assume P;` allowed only here |
 
@@ -58,7 +59,7 @@ Lemma/spec-fn parameters: `int`, `bool`, `arr(int)`, `arr(bool)` (contents).
 Statements: `let x = e;` `let x: T = e;` `let (a, b) = f();`
 `var x = e;` `var k: nat = e;` `x = e;` `a[i] = e;` `r.f[i] = e;`
 `assert P;` `assume P;` (trusted fns only) `while c invariant P decreases m { }`
-`for i in lo..hi invariant P { }` `break;` `continue;` `spawn f(args);`
+`for i in lo..hi invariant P { }` `for i in lo..hi rev step 2 { }` `for x in a { }` `for i, x in a { }` `break;` `continue;` `spawn f(args);`
 an expression followed by `;`.
 
 Expressions: blocks `{ s; s; e }` (last expression is the value),
@@ -156,6 +157,18 @@ fn count_even(n: nat) -> (c: int) ensures 0 <= c && c <= n {
   c
 }
 
+// for x in a: x is a copy of a[i]; 'for i, x in a' names the index.
+// 'rev' runs from hi - 1 down; 'step k' (k > 0) skips.
+fn last_neg(a: &arr(int, n)) -> int {
+  var r = -1;
+  for i, x in a rev {
+    if x < 0 && r < 0 {
+      r = i;
+    }
+  }
+  r
+}
+
 fn main() {
   println(twice(21));
   println(fact(5));
@@ -168,6 +181,9 @@ fn main() {
   println(r);
   println(triangle(10));
   println(count_even(7));
+  let neg = arr_new(3, -1);
+  println(last_neg(neg));  // 2
+  free(neg);
   let cap = limit();
   assert cap == 100;  // known from the result type
   var k: nat = 3;     // an annotated var keeps nat on every assignment
@@ -362,7 +378,7 @@ fn main() {
 ### Closures
 
 ```tygin
-import "../apps/lib/vec"
+import "std/vec"
 
 fn climb(step: fn(x: int) -> (r: int) ensures r > x, v: int) -> (r: int) ensures r > v =
   step(v)
@@ -449,6 +465,16 @@ fn scaled(t: &text(n), k: int) -> result[int, bad] {
   Ok(v * f)
 }
 
+// In a loop a '?' returns from the whole function; nothing owned from
+// before the loop may be alive there (borrow it instead).
+fn all_digits(t: &text(n)) -> option[int] {
+  var v = 0;
+  for b in t {
+    v = v * 10 + digit(b)?;
+  }
+  Some(v)
+}
+
 fn main() {
   let a = text_of("12");
   let b = text_of("-3");
@@ -471,13 +497,17 @@ fn main() {
     Ok(v) => println(v),  // 24
     Err(_) => println("error"),
   }
+  match all_digits(b) {
+    Some(v) => println(v),
+    None => println("none"),  // '-' is not a digit
+  }
   free(a);
   free(b);
 }
 ```
 
-No `?` inside loops (match and `break` instead), in a branch whose value
-is used later (`let v = if c { f()? } else { 0 };`), right of `&&`/`||`,
+No `?` in a loop's condition, invariant or measure, in a loop inside a
+closure, in a branch whose value is used later (`let v = if c { f()? } else { 0 };`), right of `&&`/`||`,
 or in `assert`/contracts/lemmas. To change the error type, write a
 function that matches and wraps (`Err(e) => Err(Parse(e))`). `maybe[T]`
 from `try_get`/`try_div` is not an `option`: convert it with
@@ -714,6 +744,68 @@ fn main() {
   `write_text`/`print` accept either.
 - Arguments to borrowing parameters must be names, not temporaries
   (`concat(text_of("a"), t)` is an error).
+- File writes are buffered: `flush(f)` writes them out early, and
+  `close_file(f)` always does.
+
+### Sockets and directories
+
+```tygin
+// A TCP echo: the server task owns the conn and closes it.
+fn serve(c: conn) {
+  match read_text(c, 64) {
+    Closed => {}
+    Data(t) => {
+      assert len(t) <= 64;  // 1 <= len(t) <= max is known
+      write_text(c, t);
+      free(t);
+    }
+  }
+  close_conn(c);
+}
+
+fn main() {
+  match listen_tcp("127.0.0.1", 0) {  // port 0: the system picks one
+    ListenFailed(code) => println(code),
+    Listening(l) => {
+      let port = local_port(l);  // 0..65535
+      if port >= 1 {
+        match connect_tcp("127.0.0.1", port) {  // port proved in 1..65535
+          ConnectFailed(code) => println(code),
+          Connected(c) => {
+            match accept(l) {
+              AcceptFailed(code) => println(code),
+              Accepted(s) => {
+                spawn serve(s);  // conns move into tasks; never over channels
+              }
+            }
+            write_text(c, "hi\n");
+            match read_line_from(c) {  // lines work on conns as on files
+              Eof => println("closed"),
+              Line(t) => {
+                println(t);  // hi
+                free(t);
+              }
+            }
+            close_conn(c);
+          }
+        }
+      }
+      close_listener(l);
+    }
+  }
+  match list_dir("/") {  // sorted names, a linear list entries(n)
+    ListFailed(code) => println(code),
+    Listed(names) => free(names),  // frees every name too
+  }
+}
+```
+
+- `conn`/`listener` must be closed on every path (`conn 'c' is never
+  closed`); `close_file` does not take them, and `flush` is for files
+  (conn writes are not buffered).
+- Walk `entries(n)` with `match` (`NoEntry`, `Entry(name, rest)`) and
+  `decreases n`, freeing each `name`.
+- `make_dir(path)`, `remove_dir(path)` return `bool`.
 
 ## Floats
 
@@ -777,9 +869,9 @@ import "lib/ints"            // every declaration of lib/ints.tgn, unqualified
 import "lib/stock" as stock  // qualified: stock.item, stock.take(it, 3), stock.Low
 ```
 
-Paths are relative to the importing file. Imports come first. Plain
-imports share one namespace (duplicate names are errors). The
-repository's `apps/lib/` has the collections (`vec`, `map`, `set`,
+Paths are relative to the importing file, except `std/...`, the
+standard library built into `tygin`. Imports come first. Plain
+imports share one namespace (duplicate names are errors). `std/` has the collections (`vec`, `map`, `set`,
 `deque`, `hashmap` with the trait `Hash` in `hash`), `order` (generic
 `max`, `min`, `sort`) and `mset` (multisets for permutation proofs).
 

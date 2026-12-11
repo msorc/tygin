@@ -1,0 +1,11 @@
+// expect: 'chunk' is the name of a built-in type
+enum chunk { Small, Big }
+
+fn get(c: &conn) {
+  match read_text(c, 10) {
+    Closed => {}
+    Data(t) => free(t),
+  }
+}
+
+fn main() { }

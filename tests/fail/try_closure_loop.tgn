@@ -1,0 +1,14 @@
+// expect: '?' cannot be used inside a loop in a closure
+enum oops { Bad }
+fn g(x: int) -> result[int, oops] = if x < 5 { Ok(x) } else { Err(Bad) }
+fn run(f: fn(int) -> result[int, oops]) -> result[int, oops] = f(3)
+fn main() {
+    let r = run(|n: int| -> result[int, oops] {
+        var s = 0;
+        for i in 0..n {
+            s = s + g(i)?;
+        }
+        Ok(s)
+    });
+    match r { Ok(v) => println(v), Err(_) => println("error") }
+}

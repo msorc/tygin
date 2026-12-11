@@ -102,6 +102,37 @@ fn ack(m: nat, n: nat) -> result[int, app_error] decreases m, n {
   }
 }
 
+// '?' inside a loop returns the Err from the whole function at once.
+// The first percentage out of range ends the loop and the function.
+fn all_percent(a: &arr(int, n)) -> result[int, parse_error] {
+  var total = 0;
+  for i, v in a {
+    let p = in_range(v, i + 1)?;
+    total = total + p;
+  }
+  Ok(total)
+}
+
+fn in_range(v: int, line: int) -> result[int, parse_error] =
+  if v < 0 || v > 100 { Err(OutOfRange(line, v)) } else { Ok(v) }
+
+// In a 'while' and in a statement 'if', too. Values owned before the
+// loop would leak on the early return, so the input is borrowed.
+fn first_digits(t: &text(n)) -> option[int] {
+  var i = 0;
+  var v = 0;
+  while i < n && byte_at(t, i) != 32
+    invariant 0 <= i && i <= n
+    decreases n - i
+  {
+    if i < 3 {
+      v = v * 10 + digit(byte_at(t, i))?;
+    }
+    i = i + 1;
+  }
+  Some(v)
+}
+
 fn describe(e: parse_error) {
   match e {
     Empty => println("an empty line"),
@@ -153,7 +184,22 @@ fn main() {
   a[2] = 80;
   report(spread(a, 0, 2));
   report(spread(a, 0, 7));
+  report(lift(all_percent(a)));
+  a[1] = 120;
+  report(lift(all_percent(a)));
   free(a);
+  let d = text_of("1234 5");
+  match first_digits(d) {
+    Some(v) => println(v),
+    None => println("no digits"),
+  }
+  free(d);
+  let d2 = text_of("1x");
+  match first_digits(d2) {
+    Some(v) => println(v),
+    None => println("no digits"),
+  }
+  free(d2);
   report(both(Some(1), Some(2)));
   report(ack(2, 3));
   let t = text_of("42x");

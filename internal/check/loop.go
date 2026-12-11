@@ -503,10 +503,10 @@ func (fs *fstate) while(s *syntax.WhileS) {
 	fs.loopStmt(cond, s.Invs, s.Decreases, s.Body, nil)
 }
 
-// forCtr is the counter of a 'for' loop: its binding and its bounds.
+// forCtr is the counter of a 'for' loop: its binding and its range.
 type forCtr struct {
-	b      *binding
-	lo, hi static.Term
+	b *binding
+	forBounds
 }
 
 // forLoop checks 'for i in lo..hi invariant I { body }' as the loop
@@ -519,10 +519,26 @@ type forCtr struct {
 // i and i < hi holds in the body. On a normal exit i == max(lo, hi), so
 // the user invariant holds at hi when the range is not empty; when it
 // is empty, it holds at lo (it is proved there on entry), and the vars
-// keep only what the invariant says, as after a 'while'.
+// keep only what the invariant says, as after a 'while'. 'rev' and
+// 'step k' change where i starts, how it moves and what holds at the
+// loop head (rangeBounds in forin.go); 'for x in a' is desugared to a
+// range over the indices of a (forin.go).
 func (fs *fstate) forLoop(s *syntax.ForS) {
+	if s.Iter != nil {
+		fs.forIn(s)
+	}
 	lo := fs.wantInt(s.Lo, fs.infer(s.Lo))
 	hi := fs.wantInt(s.Hi, fs.infer(s.Hi))
+	k, k1 := static.Term(static.Int(1)), int64(1)
+	if s.Step != nil {
+		k = fs.wantInt(s.Step, fs.infer(s.Step))
+		k1 = 0
+		if lit, ok := s.Step.(*syntax.IntE); ok {
+			k1 = lit.Val
+		}
+		fs.prove(static.Bin(">", k, static.Int(0)), s.Step.Info().Pos, "the step of a 'for' loop must be positive, and this one may not be",
+			"'step k' needs k > 0; for a loop that counts down write 'for i in lo..hi rev step k'")
+	}
 	if prev := fs.lookupOwn(s.Var); prev != nil && fs.mustUse(prev) {
 		fs.report(diag.Errorf(s.VarPos, "this 'for' shadows '%s' while it is still live", s.Var).
 			Note("the previous '%s' (%s) would leak; use it up first or pick another name", s.Var, shape(prev.ty)))
@@ -530,9 +546,10 @@ func (fs *fstate) forLoop(s *syntax.ForS) {
 	}
 	outer := fs.scope
 	defer func() { fs.scope = outer }()
-	b := fs.bind(s.Var, TyInt{lo}, false, s.VarPos)
+	rb := rangeBounds(s.Var, lo, hi, k, k1, s.Rev)
+	b := fs.bind(s.Var, TyInt{rb.start}, false, s.VarPos)
 	b.counter = true
-	fs.loopStmt(nil, s.Invs, nil, s.Body, &forCtr{b: b, lo: lo, hi: hi})
+	fs.loopStmt(nil, s.Invs, nil, s.Body, &forCtr{b: b, forBounds: rb})
 }
 
 // loopStmt checks a loop: a 'while' (cond evaluates its condition) or a
@@ -546,7 +563,7 @@ func (fs *fstate) loopStmt(cond func() static.Term, invs []syntax.Expr, decs []s
 	}
 	var entryNotes []string
 	if ctr != nil {
-		entryNotes = []string{fmt.Sprintf("when the loop starts '%s' is the lower bound, %s", ctr.b.name, ctr.lo)}
+		entryNotes = []string{ctr.startNote}
 	}
 	// 1. The invariant holds on entry.
 	for _, inv := range invs {
@@ -564,11 +581,10 @@ func (fs *fstate) loopStmt(cond func() static.Term, invs []syntax.Expr, decs []s
 	}
 	var iv static.Term
 	if ctr != nil {
-		// The counter at the head: lo <= i <= max(lo, hi).
+		// The counter at the head: lo <= i <= max(lo, hi) for lo..hi.
 		iv = fs.fresh(ctr.b.name, static.SInt)
 		ctr.b.ty = TyInt{iv}
-		top := static.Ite(static.Bin("<=", ctr.lo, ctr.hi), ctr.hi, ctr.lo)
-		fs.assume(static.And(static.Bin("<=", ctr.lo, iv), static.Bin("<=", iv, top)))
+		fs.assume(ctr.head(iv))
 	}
 	for _, inv := range invs {
 		fs.assume(conv(inv))
@@ -576,7 +592,7 @@ func (fs *fstate) loopStmt(cond func() static.Term, invs []syntax.Expr, decs []s
 	start := copyConsumed(fs.consumed)
 	var c static.Term
 	if ctr != nil {
-		c = static.Bin("<", iv, ctr.hi)
+		c = ctr.cond(iv)
 	} else {
 		c = cond()
 	}
@@ -589,7 +605,7 @@ func (fs *fstate) loopStmt(cond func() static.Term, invs []syntax.Expr, decs []s
 		saved[k] = b.ty
 	}
 	fs.assume(c)
-	if ctr != nil {
+	if ctr != nil && !strings.HasPrefix(ctr.b.name, "index of ") { // the hidden index of 'for x in a' (forin.go)
 		fs.recordBind(ctr.b.name, ctr.b.ty, ctr.b.ty, ctr.b.pos)
 	}
 	var before []static.Term
@@ -614,9 +630,9 @@ func (fs *fstate) loopStmt(cond func() static.Term, invs []syntax.Expr, decs []s
 		var notes []string
 		if ctr != nil {
 			// The loop steps the counter before the next iteration.
-			ctr.b.ty = TyInt{static.Bin("+", iv, static.Int(1))}
+			ctr.b.ty = TyInt{ctr.next(iv)}
 			defer func() { ctr.b.ty = TyInt{iv} }()
-			notes = append(notes, fmt.Sprintf("the next iteration has '%s' one larger", ctr.b.name))
+			notes = append(notes, fmt.Sprintf("the next iteration has '%s' %s", ctr.b.name, ctr.step))
 		}
 		for _, inv := range invs {
 			fs.prove(conv(inv), inv.Info().Pos, "the loop invariant may not be preserved by the loop body",
@@ -658,9 +674,9 @@ func (fs *fstate) loopStmt(cond func() static.Term, invs []syntax.Expr, decs []s
 	fs.consumed = start
 	fs.dead = wasDead
 	done := static.Not(c)
-	if ctr != nil {
-		// A normal exit leaves the counter at max(lo, hi).
-		done = static.Eq(iv, static.Ite(static.Bin("<=", ctr.lo, ctr.hi), ctr.hi, ctr.lo))
+	if ctr != nil && ctr.exact != nil {
+		// A normal exit of lo..hi leaves the counter at max(lo, hi).
+		done = ctr.exact(iv)
 	}
 	if len(l.exits) == 0 {
 		for k, b := range muts {
