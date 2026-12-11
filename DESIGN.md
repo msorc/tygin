@@ -131,8 +131,41 @@ source ─▶ load   (file and its imports ─▶ one program)
   and an uninterpreted `tg_band` with true facts (signs, bounds, int64
   closure) for `&` of two unknowns, added per query for each pair it is
   applied to. That is sound (the facts hold of the real operator) and
-  as fast as ordinary arithmetic; the price is that identities between
-  two unknowns (`(x ^ y) ^ y == x`) are not provable. Rust's precedence
+  as fast as ordinary arithmetic, but identities between two unknowns
+  (`(x ^ y) ^ y == x`) do not follow from facts, and a counterexample
+  to such a goal could be spurious. So a goal that mentions `tg_band`
+  or `tg_pow2` and is not proved is **asked again over bit-vectors**
+  (`static/bitvec.go`), as a targeted retry rather than in the main
+  query (where `int2bv` was the problem): the goal (a `forall` in it
+  skolemized) and the facts in its cone (sharing variables with it,
+  transitively) that use only ints, bools, `+ - *`, `div`/`mod`, the
+  bitwise operators, `wrap_W`, `ite` and connectives are translated to
+  `(_ BitVec W)`, every int variable confined to `-2^63 .. 2^64 - 1`
+  (int64 and u64), every non-literal shift amount to `0..63` and divisor
+  to nonzero (the conditions C). W is computed from the terms (a
+  variable 65 bits, `+` one more, `*` the sum, `<< k` k more, ...), so no
+  subterm can overflow and the bit-vector operators compute exactly the
+  integer ones under C: no `bvadd` overflow side conditions are needed.
+  Unsat means no counterexample satisfies C; the query is then valid
+  when the facts imply C (or the goal or C: a guarded quantified
+  variable), an ordinary integer query. Sat gives values satisfying C,
+  hence a real counterexample, used when no fact of the cone was left
+  out. Runtime bitwise operators now assume their operands are int64
+  (`bitOperands`, unless `overflow off`), as `noOverflow` assumes its
+  result's range, so the range part is free in code; a lemma must state
+  it (the error says so: `static.BitsRange`). Measured with
+  `TYGIN_CACHE=off`: `examples/bit_identities.tgn` (xor swap, De
+  Morgan, absorption, `x + y == (x ^ y) + 2 * (x & y)`, bits of `s | 1
+  << k`, Gray code neighbours, xorshift64 keeping a nonzero state,
+  popcount) verifies in about 1 s with 10 retries of 10 to 80 ms each;
+  wrong identities fail as fast with real counterexamples; no other
+  example, app or std file reaches the retry, and `make bench-check`
+  is unchanged (21.1 s before, 21.8 s after, within noise).
+  More axioms on `tg_band` (absorption, xor involution through a
+  `tg_bxor`) were not taken: each identity needs its own axiom with
+  E-matching triggers over nested applications, and the retry proves
+  all of them, refutes the wrong ones, and leaves queries without bit
+  operations untouched. Rust's precedence
   (bitwise between comparisons and arithmetic) avoids C's `x & 1 == 0`
   trap; `&`/`|` stay unambiguous because a borrow is only in types and a
   closure only where an operand starts.

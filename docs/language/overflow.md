@@ -325,13 +325,46 @@ C's `int64_t` on int64 operands (and the result is one then too).
   `x mod 256` (so it equals `wrap_u8(x)`), `x & -8` clears the low three
   bits, `x >> 4` is `x / 16` rounded down. `|` and `^` with a literal are
   exact too (`x | y` is `x + y - (x & y)`, `x ^ y` is `x + y - 2 * (x & y)`).
-- `x & y` with **neither operand a literal** is known through facts: `0
-  <= x & y <= y` when `y >= 0` (and likewise for `x`), negative when both
-  are, `x & x == x`, `x & 0 == 0`, `x & -1 == x`, the signs of `x | y`
-  and `x ^ y`, and that int64 operands give int64 results. That covers
-  masks that are variables (`h & (n - 1)` is a valid index of an array of
-  length `n >= 1`), not identities such as `(x ^ y) ^ y == x`: such a
-  goal is reported with a counterexample that may not be a real one.
+- `x & y` with **neither operand a literal** is first known through
+  facts: `0 <= x & y <= y` when `y >= 0` (and likewise for `x`),
+  negative when both are, `x & x == x`, `x & 0 == 0`, `x & -1 == x`, the
+  signs of `x | y` and `x ^ y`, and that int64 operands give int64
+  results. That covers masks that are variables (`h & (n - 1)` is a valid
+  index of an array of length `n >= 1`).
+- **Identities** between unknowns (`(x ^ y) ^ y == x`, `x | (x & y) ==
+  x`, `~(~x | ~y) == x & y`, the xor swap, bit `k` of `s | 1 << k` with
+  a mask built at run time, `x + y == (x ^ y) + 2 * (x & y)`, xorshift
+  keeping a u64 state nonzero) are proved by a second try over 64-bit
+  vectors, for values in the int64 and u64 ranges. Every operand of a
+  runtime bitwise operator is an int64 (unless `overflow off`), so in
+  code these goals just verify; a wrong one gets a real counterexample
+  (`(x ^ y) | y == x`: `x = 0, y = 1`). In a lemma or other erased code
+  an int is any int, so state the range (`requires -9223372036854775808
+  <= x && x <= 9223372036854775807`); without it the error says the
+  goal holds for 64-bit values but the facts do not show the range.
+
+```tygin
+overflow check
+
+// Three xors swap two ints.
+fn xor_swap(a: int, b: int) -> (p: int, q: int) ensures p == b && q == a {
+  let a1 = a ^ b;
+  let b1 = a1 ^ b;
+  (a1 ^ b1, b1)
+}
+
+// Setting bit k with a mask built at run time.
+fn add(s: int, k: int) -> (r: int)
+  requires 0 <= k && k < 62
+  ensures (r >> k) & 1 == 1
+= s | 1 << k
+
+fn main() {
+  let (p, q) = xor_swap(3, -7);
+  println(f"{p} {q}");   // -7 3
+  println(add(0, 4));    // 16
+}
+```
 
 ```tygin
 overflow off
@@ -370,13 +403,17 @@ int64. In C, `<<` is done on `uint64_t` and `>>` rounds down for negative
 values without relying on the compiler, so neither has undefined
 behavior.
 
-**Cost.** Nothing here uses the solver's bit-vectors: Z3's bridge
-between ints and 64-bit vectors times out even on small goals. The
-encodings above are linear for literal masks and shift amounts (`mod`
-and `div` by a power of two), and `x & y` is an uninterpreted function
-with its facts added to each query that mentions it, so bit-twiddling
-code verifies about as fast as ordinary arithmetic
-(`examples/bits.tgn`: a few milliseconds per obligation).
+**Cost.** The main encoding uses no bit-vectors: Z3's bridge between
+ints and 64-bit vectors times out even on small goals. It is linear for
+literal masks and shift amounts (`mod` and `div` by a power of two), and
+`x & y` is an uninterpreted function with its facts added to each query
+that mentions it, so bit-twiddling code verifies about as fast as
+ordinary arithmetic (`examples/bits.tgn`: a few milliseconds per
+obligation). Only a goal with `x & y` of two unknowns or a shift by a
+variable that this does not prove is asked again over bit-vectors, with
+the facts that share variables with it (no arrays, quantified facts or
+spec fns); that costs tens of milliseconds per goal
+(`examples/bit_identities.tgn` verifies in about a second).
 
 ## Overflow checking
 

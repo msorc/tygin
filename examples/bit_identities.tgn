@@ -1,0 +1,103 @@
+overflow check
+// Identities of bitwise operators between two unknowns. The solver
+// proves them over 64-bit vectors when its integer encoding cannot
+// (static/bitvec.go): every runtime int is an int64 and every u64 in
+// 0..2^64 - 1, so a fact that holds for all such values holds here.
+
+// Swapping two ints with three xors, without a temporary.
+fn xor_swap(a: int, b: int) -> (p: int, q: int) ensures p == b && q == a {
+  let a1 = a ^ b;
+  let b1 = a1 ^ b;
+  let a2 = a1 ^ b1;
+  (a2, b1)
+}
+
+// Absorption, commutativity and De Morgan.
+fn absorb(x: int, y: int) -> int ensures result == x = x | (x & y)
+fn de_morgan(x: int, y: int) -> int ensures result == ~(~x | ~y) = x & y
+
+// Addition without carries: the xor is the sum bit by bit and the and
+// the carries. (The bounds keep x + y an int64.)
+fn add_bits(x: int, y: int) -> int
+  requires 0 <= x && x <= 0xffff_ffff && 0 <= y && y <= 0xffff_ffff
+  ensures result == x + y
+= (x ^ y) + 2 * (x & y)
+
+// x & -x is the lowest set bit; clearing it is x & (x - 1).
+fn lowest(x: int) -> int
+  requires x > 0
+  ensures result > 0 && result & (result - 1) == 0
+= x & -x
+fn clear_lowest(x: int) -> int
+  requires x > 0
+  ensures result == x - (x & -x) && result < x
+= x & (x - 1)
+
+// A set of small ints in one int, with masks built at run time.
+fn add(s: int, k: int) -> (r: int)
+  requires 0 <= k && k < 62
+  ensures (r >> k) & 1 == 1
+  ensures forall j :: 0 <= j && j < 62 && j != k ==> (r >> j) & 1 == (s >> j) & 1
+= s | 1 << k
+fn remove(s: int, k: int) -> (r: int)
+  requires 0 <= k && k < 62
+  ensures (r >> k) & 1 == 0
+= s & ~(1 << k)
+fn has(s: int, k: int) -> bool requires 0 <= k && k < 62 = (s >> k) & 1 == 1
+
+// Counting set bits: v & (v - 1) has one bit fewer, so it drives the
+// loop down to 0.
+fn popcount(x: int) -> (r: int) requires x >= 0 ensures 0 <= r && r <= x {
+  var v = x;
+  var r = 0;
+  while v != 0 invariant 0 <= v && 0 <= r && r + v <= x decreases v {
+    v = v & (v - 1);
+    r = r + 1;
+  }
+  r
+}
+
+// Gray code: neighbours differ in exactly one bit.
+fn gray(i: int) -> int(i ^ (i >> 1)) requires i >= 0 = i ^ (i >> 1)
+fn gray_step(i: int) -> (d: int)
+  requires 0 <= i && i < 0xffff_ffff
+  ensures d > 0 && d & (d - 1) == 0
+= gray(i) ^ gray(i + 1)
+
+// u64 hashing: xorshift64 keeps a nonzero state nonzero (so the
+// generator never falls into 0), and xoring a byte into a hash changes
+// only its low 8 bits.
+fn xorshift(x: u64) -> u64 ensures x != 0 ==> result != 0 {
+  let a = x ^ wrap_u64(x << 13);
+  let b = a ^ (a >> 7);
+  b ^ wrap_u64(b << 17)
+}
+fn mix_byte(h: u64, b: u8) -> (r: u64)
+  ensures r >> 8 == h >> 8 && (r ^ to_u64(b)) == h
+= h ^ to_u64(b)
+
+fn main() {
+  let (p, q) = xor_swap(3, -7);
+  println(f"{p} {q}");
+  println(absorb(12, 10));
+  println(de_morgan(12, 10));
+  println(add_bits(0xffff_ffff, 1));
+  println(lowest(40));
+  println(clear_lowest(40));
+  var s = 0;
+  s = add(s, 3);
+  s = add(s, 10);
+  s = remove(s, 3);
+  println(f"{has(s, 10)} {has(s, 3)}");
+  println(popcount(0b1011_0110));
+  for i in 0..8 {
+    print(f"{gray(i)} ");
+  }
+  println(gray_step(7));
+  var x: u64 = 88172645463325252;
+  for i in 0..3 {
+    x = xorshift(x);
+  }
+  println(x);
+  println(mix_byte(0xcbf2_9ce4_8422_2325, 0x61));
+}

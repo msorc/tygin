@@ -33,9 +33,7 @@ or becomes a general-purpose language that also verifies.
    where unbounded sums/factorials/received values are the point), and
    the docs blocks that warned (149 of 254) start with `overflow off`;
    what remains is bounding more of those examples, a release with warnings,
-   then `check` as the default (`docs/language/overflow.md`);
-   identities of `x & y` between two unknowns
-   (only facts today: bounds and signs).
+   then `check` as the default (`docs/language/overflow.md`).
 6. **Tooling.** Versioned packages (manifest, lock file); proofs stable across solver versions,
    with proof hints; Windows and
    cross-compilation.

@@ -40,6 +40,7 @@ func (fs *fstate) bitBinary(e *syntax.BinE, l, r static.Term) Ty {
 			fmt.Sprintf("the shift amount %s may be out of range (0..63)", srcText(e.R)),
 			"C leaves shifts by a negative amount or by 64 or more undefined; test the amount first, or mask it: 'k & 63'")
 	}
+	fs.bitOperands(e.Pos, l, r)
 	if e.Op == "<<" {
 		fs.noOverflow(e.Pos, e.Op, t, l, r)
 	} else {
@@ -53,7 +54,9 @@ func (fs *fstate) bitNot(e *syntax.UnE, t Ty) Ty {
 	if _, ok := t.(TyBool); ok {
 		throw(diag.Errorf(e.Pos, "'~' works on ints, not bools").Note("for bools write '!'"))
 	}
-	r := static.BitNot(fs.wantInt(e.X, t))
+	x := fs.wantInt(e.X, t)
+	fs.bitOperands(e.Pos, x)
+	r := static.BitNot(x)
 	fs.inRange(r)
 	return TyInt{Idx: r}
 }
@@ -66,3 +69,25 @@ func (fs *fstate) inRange(t static.Term) {
 		fs.assume(inInt64(t))
 	}
 }
+
+// bitOperands assumes, unless overflow checking is off where the
+// operator is, that the operands of a runtime bitwise operator are
+// int64 values: they are (C's int64_t), and the bit-vector retry of the
+// solver (static/bitvec.go) proves identities such as (x ^ y) ^ y == x
+// only for int64 and u64 values. It keeps them, like noOverflow keeps a
+// result's range.
+func (fs *fstate) bitOperands(pos diag.Pos, ops ...static.Term) {
+	if fs.ghost || fs.erased > 0 || fs.c.overflowModeAt(pos) == overflowOff {
+		return
+	}
+	for _, o := range ops {
+		if _, lit := o.(static.IntC); !lit {
+			fs.assume(inInt64(o))
+		}
+	}
+}
+
+// bitsRangeNote explains a goal over bitwise operators that holds for
+// every int64 and u64 value, when the facts do not bound its variables
+// (static.BitsRange).
+const bitsRangeNote = "this holds whenever its variables are in -2^63 .. 2^64 - 1 (int64 and u64 values) and its shift amounts in 0..63, but the facts do not show that (bitwise identities are proved over 64 bits): add bounds such as 'requires -9223372036854775808 <= x && x <= 9223372036854775807' (in a lemma or ghost code), or use the values in runtime code, where they are int64"

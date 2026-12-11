@@ -1,0 +1,4 @@
+// expect: counterexample: x = 0, y = 1
+// A wrong identity between two unknowns gets a real counterexample
+// (from the bit-vector retry): (0 ^ 1) | 1 is 1.
+fn f(x: int, y: int) -> int ensures result == x = (x ^ y) | y

@@ -228,6 +228,27 @@ func (s *Solver) Check(vars []*Var, hyps []Term, goal Term) (Result, map[string]
 	if b, ok := goal.(BoolC); ok && b.V {
 		return Valid, nil, nil
 	}
+	r, m, err := s.checkSeg(vars, hyps, goal)
+	if err != nil || r == Valid {
+		return r, m, err
+	}
+	if needsBits(hyps, goal) {
+		return s.bitRetry(vars, lowerAll(hyps), lowerSeg(goal), r, m) // bitvec.go
+	}
+	return r, m, err
+}
+
+// lowerAll is lowerSeg of every term.
+func lowerAll(ts []Term) []Term {
+	out := make([]Term, len(ts))
+	for i, t := range ts {
+		out[i] = lowerSeg(t)
+	}
+	return out
+}
+
+// checkSeg is Check without the bit-vector retry.
+func (s *Solver) checkSeg(vars []*Var, hyps []Term, goal Term) (Result, map[string]string, error) {
 	if !hasSeg(goal) && !hasSegAny(hyps) {
 		return s.check(vars, hyps, goal)
 	}
@@ -362,7 +383,12 @@ func (s *Solver) check(vars []*Var, hyps []Term, goal Term) (Result, map[string]
 		fmt.Fprintf(&b, "(declare-const v%d %s)\n", k, used[id].S.smt())
 	}
 	b.WriteString(canon)
-	script := b.String()
+	return s.answer(b.String(), order)
+}
+
+// answer asks a canonical script (variables v0, v1, ... standing for
+// the IDs in order), through the caches, and maps the model back to IDs.
+func (s *Solver) answer(script string, order []string) (Result, map[string]string, error) {
 	back := func(c cached) (Result, map[string]string, error) {
 		if c.m == nil {
 			return c.r, nil, nil

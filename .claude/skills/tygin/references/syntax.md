@@ -72,7 +72,9 @@ Expressions: blocks `{ s; s; e }` (last expression is the value),
 `&& || !`, `==>`, bitwise on ints `& | ^ ~ << >>` (Rust precedence:
 tighter than comparisons, looser than `+`, so `x & 1 == 0` is `(x & 1)
 == 0`; shift amounts proved in `0..63`; `x & 0xff` is exactly `x mod
-256`, `0 <= x & m <= m` for `m >= 0`); erased only: `forall i, j :: P`, `exists i :: P`,
+256`, `0 <= x & m <= m` for `m >= 0`; identities between unknowns such as
+`(x ^ y) ^ y == x` or bit `k` of `s | 1 << k` are proved for int64/u64
+values, so a lemma needs `requires` bounds on its ints); erased only: `forall i, j :: P`, `exists i :: P`,
 `old(a)`, `a[i := v]`, `cur.n` (an enum variable's index), `len(tx)`.
 Literals: `42`, `1_000_000`, `0xff`, `0b1010`, `1.5`, `2.0e10`, `1e-3`, `true`, `"text\n"`, `()`. Comments `//`, `/* */`.
 

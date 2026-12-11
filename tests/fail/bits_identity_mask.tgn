@@ -1,0 +1,6 @@
+// expect: counterexample: j = 0, k = 0
+// Setting bit k keeps every other bit, but not bit j when j == k.
+fn keep(s: int, k: int, j: int) -> (r: int)
+  requires 0 <= k && k < 63 && 0 <= j && j < 63
+  ensures (r >> j) & 1 == (s >> j) & 1
+= s | 1 << k

@@ -108,7 +108,7 @@ From loosest to tightest:
 | `==` `!=` `<` `<=` `>` `>=` | comparisons; `==`/`print` work structurally on records and enums ([Equality](language/enums.md#equality-and-printing)); `<` needs `Ord`; texts compare by bytes (`a == b`, `a < b`, borrowed), records with `<` field by field |
 | `\|` | bitwise or (ints) |
 | `^` | bitwise exclusive or |
-| `&` | bitwise and (`x & 0xff` is exactly `x mod 256`; `0 <= x & m <= m` for `m >= 0`) |
+| `&` | bitwise and (`x & 0xff` is exactly `x mod 256`; `0 <= x & m <= m` for `m >= 0`; identities such as `(x ^ y) ^ y == x` proved over 64 bits) |
 | `<<` `>>` | shifts: `x * 2^k`, `x / 2^k` rounded down (logical on `u64`); `k` proved in `0..63` ([Bitwise operators](language/overflow.md#bitwise-operators)) |
 | `+` `-` | add, subtract |
 | `*` `/` `%` | multiply, divide and remainder with C truncation; a divisor is proved `!= 0`; `%` is for ints only |

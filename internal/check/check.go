@@ -791,7 +791,9 @@ func (fs *fstate) proveWhy(goal static.Term, pos diag.Pos, msg string, why *fail
 			e.Note("%s", n)
 		}
 	}
-	if r == static.Invalid {
+	if _, ok := model[static.BitsRange]; ok && r == static.Invalid {
+		e.Note("%s", bitsRangeNote)
+	} else if r == static.Invalid {
 		if cx := formatModel(goal, fs.hyps, model); cx != "" {
 			if _, partial := model[static.PartialModel]; partial {
 				e.Note("counterexample, ignoring the facts that apply spec fns to slices a[i..j]: %s", cx)

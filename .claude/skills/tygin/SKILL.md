@@ -75,7 +75,10 @@ it maps each message to its usual fix and lists debugging moves
   from a `u8` (`var m = px[0];`) is a `u8`: its assignments must fit
   (write `var m: int = ...` otherwise). Bitwise `& | ^ ~ << >>` work on
   ints (`x & 0xff == wrap_u8(x)` is known exactly; `h & (n - 1)` is in
-  `0..n-1` for `n >= 1`; shift amounts must be proved in `0..63`;
+  `0..n-1` for `n >= 1`; identities between unknowns such as `(x ^ y)
+  ^ y == x`, the xor swap or bit `k` of `s | 1 << k` are proved for
+  int64/u64 values, so in a lemma bound its ints in `requires`;
+  shift amounts must be proved in `0..63`;
   `x & 1 == 0` parses as `(x & 1) == 0`); literals `0xff`, `0b1010`.
   `u64` is different: unsigned 64-bit (`0..2^64 - 1`) with C's own
   arithmetic, never mixed with `int` (`to_u64(x)` proves `x >= 0`,

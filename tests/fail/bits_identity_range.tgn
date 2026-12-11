@@ -1,0 +1,4 @@
+// expect: the facts do not show that (bitwise identities are proved over 64 bits)
+// A lemma's ints are any ints: the identity is proved only for int64
+// and u64 values, so the lemma needs bounds in its requires.
+lemma xor_inv(x: int, y: int) ensures (x ^ y) ^ y == x { }
