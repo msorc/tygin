@@ -100,7 +100,7 @@ var completionBuiltins = map[string]string{
 	"arg_count": "arg_count()", "arg": "arg(i)", "get_env": "get_env(name)",
 	"flush": "flush(f)", "listen_tcp": "listen_tcp(host, port)", "accept": "accept(l)",
 	"connect_tcp": "connect_tcp(host, port)", "local_port": "local_port(l)", "read_text": "read_text(c, max)",
-	"close_conn": "close_conn(c)", "close_listener": "close_listener(l)", "list_dir": "list_dir(path)",
+	"close_conn": "close_conn(c)", "close_listener": "close_listener(l)", "list_dir": "list_dir(path)", "file_info": "file_info(path)", "file_exists": "file_exists(path)",
 	"make_dir": "make_dir(path)", "remove_dir": "remove_dir(path)",
 	"sleep_ms": "sleep_ms(ms)", "to_float": "to_float(i)", "to_int": "to_int(x)", "sqrt": "sqrt(x)",
 	"floor": "floor(x)", "ceil": "ceil(x)", "fabs": "fabs(x)",

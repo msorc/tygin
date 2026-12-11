@@ -1,0 +1,8 @@
+// expect: precondition of 'date_new' may not hold
+import "std/time"
+
+fn main() {
+  // 2023 is not a leap year: there is no February 29th.
+  let d = date_new(2023, 2, 29, 0, 0, 0);
+  free(d);
+}

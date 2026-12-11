@@ -62,7 +62,7 @@ whole programs.
 | `internal/cgen` | emits GNU C11 (statement expressions `({ ... })`); `GenerateDebug` (`-g`) adds `#line N "abs/path.tgn"` on its own line at each function, statement, block result and match arm (`gen.line`), and maps the code after each function back to `generated.c` (`resetMarker`); erases lemmas, asserts and indices; `runtime.go` is the green-thread runtime (C), included only when a program spawns or uses channels; `text.go` is texts and files (`tl_text`, `tl_file`), included only when used; `stack.go` runs main on a large stack; `testing.go` is the test dispatcher and `expect`/`expect_eq`; `float.go` is float literals, `tl_to_int`, float printing and the math wrappers, included only when used; `fixed.go` is the narrow storage types of fixed-width ints (`stype`, reads converted to `int64_t`) and `wrap_u8`; `ffi.go` emits extern fn prototypes (asm-labelled `tlx_` names), their `tl_` wrappers and extern types' drop functions; `gradual.go` emits runtime checks (`RTCheck` nodes, `tl_check_*`, exit 4) and the `try_` built-ins; `closure.go` emits function values (`tl_fn`, thunks), indirect calls and closures |
 | `internal/diag` | Rust-style diagnostics with source caret and notes. `Pos.File` is "" in the root file and the path in imported files |
 | `examples/`, `apps/` | programs that must verify and run; library files of the apps that are imported live in `apps/lib/` (not run on their own) |
-| `std/` | the standard library, Tygin code: collections `vec`, `map`, `set`, `deque`, `hashmap` (with the trait `Hash` in `hash`), whose lookups give the built-in `option` (docs/language/collections.md; `examples/collections.tgn`), `order` (generic `max`/`min`/`sort`), `mset` and `json` (a linear `json(s)` enum with `jlist`/`jfields`, `json_parse` returning `result[json, json_error]`, printers, accessors; docs/language/json.md; `examples/json.tgn`). `std/std.go` embeds `*.tgn` (`std.FS`); `import "std/vec"` anywhere reads the embedded copy, or `$TYGIN_STD/vec.tgn` when set (`internal/load`: `readStd`, `File.Std`/`File.Disk`; diagnostics name `std/vec.tgn`; the LSP gives no definition link into an embedded file). Inside std, files import each other by plain names. New std files are picked up by `go build` (the embed pattern) and must be listed nowhere else |
+| `std/` | the standard library, Tygin code: `time` (`date(y, mo, d, h, mi, s)` record whose invariant `valid_date` is a real UTC moment; `date_from_unix`/`date_unix` proved inverse through the closed form `dty`, lemmas `dty_step`/`before_step`, `date_format`/`date_parse`; docs/language/time.md; `examples/time.tgn`), collections `vec`, `map`, `set`, `deque`, `hashmap` (with the trait `Hash` in `hash`), whose lookups give the built-in `option` (docs/language/collections.md; `examples/collections.tgn`), `order` (generic `max`/`min`/`sort`), `mset` and `json` (a linear `json(s)` enum with `jlist`/`jfields`, `json_parse` returning `result[json, json_error]`, printers, accessors; docs/language/json.md; `examples/json.tgn`). `std/std.go` embeds `*.tgn` (`std.FS`); `import "std/vec"` anywhere reads the embedded copy, or `$TYGIN_STD/vec.tgn` when set (`internal/load`: `readStd`, `File.Std`/`File.Disk`; diagnostics name `std/vec.tgn`; the LSP gives no definition link into an embedded file). Inside std, files import each other by plain names. New std files are picked up by `go build` (the embed pattern) and must be listed nowhere else |
 | `tests/fail/` | programs that must be rejected (`tests/fail/lib/` holds files they import) |
 | `DESIGN.md`, `ROADMAP.md` | the design and its reasons (by area); the agreed order of what is next (open work only) |
 | `docs/` | user documentation: `README.md` (index), `getting-started.md`, `reference.md` (one-page cheat sheet of every keyword, built-in, std module, command and env var), `language/*.md` (one page per feature area), `tooling.md` (imports, fmt, lsp), `diagnostics.md`, `internals.md` |
@@ -881,6 +881,9 @@ whole programs.
   `maybe_float { NotFloat, IsFloat(value: float) }`, strict decimal in
   `tl_parse_float`) and `float_to_text` (owned text, `tl_float_fmt`).
   `stdlib.go` (check and cgen): `now_ms` (`>= 0`), `wall_time_s`,
+  `file_info(path)` (prelude enums `file_stat { InfoFailed(code), Info(size: nat, kind: file_kind, mtime_s) }` and
+  `file_kind`, registered in stdlib.go's `init` into `textPrelude`/`preludeUsers`/`preludeVariants`/`preludeDeps`; C `tl_file_info` is `stat(2)`),
+  `file_exists` (`access`),
   `random_int(lo, hi)` (proves `lo < hi`, result in `[lo, hi)`),
   `random_float`, `seed_random`; the C generator is one atomic
   splitmix64 state seeded from /dev/urandom on first use, so it is
@@ -1213,7 +1216,7 @@ Built-ins: `arr_new(n, v)`, `replace(a, i, v)` (arrays of linear enums), `try_ge
 `random_int(lo, hi)` (needs `lo < hi`; result in `[lo, hi)`), `random_float()`, `seed_random(s)`; texts: `text_of(s)`, `concat(a, b)`,
 `append_text(a, b)`, `append_byte(t, b)`, `slice(t, i, j)`, `byte_at(t, i)`, `text_eq`, `text_cmp`, `int_to_text(x)`,
 `parse_int(t)`, `read_line()`, `f"..{x:5}.."` (interpolated owned text); files: `open_read(path)`, `open_write(path)`, `read_line_from(f)`, `write_text(f, x)`,
-`close_file(f)`, `flush(f)`, `remove_file(path)`, `process_id()`; directories: `list_dir(path)` (`Listed(e: entries(n))` | `ListFailed(code)`), `make_dir(path)`, `remove_dir(path)`;
+`close_file(f)`, `flush(f)`, `remove_file(path)`, `file_info(path)`, `file_exists(path)`, `process_id()`; directories: `list_dir(path)` (`Listed(e: entries(n))` | `ListFailed(code)`), `make_dir(path)`, `remove_dir(path)`;
 sockets: `listen_tcp(host, port)`, `local_port(l)`, `accept(l)`, `connect_tcp(host, port)`, `read_text(c, max)` (`Data(t)` | `Closed`), `read_line_from(c)`, `write_text(c, x)`, `close_conn(c)`, `close_listener(l)`; program: `arg_count()`, `arg(i)` (owned text, `0 <= i < arg_count()`), `get_env(name)` (`Unset` | `Set(value)`); and for tasks `channel[T = int](cap)`
 (or `T = arr(int)`, `T = text`), `send(tx, v)` (dropped if the receiver is closed), `recv(rx)` (exit 3 if no
 sender is left and it is empty), `clone(tx)`, `close(e)`; counted: `channel[T = int, n = k](cap)`,
@@ -1401,7 +1404,7 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
   Fair select is random, not round-robin; priority needs a nested
   `select` under `after(0)`. Language-level I/O is stdin
   (`read_int`/`read_byte`/`read_line`), stdout (`print`), files
-  opened by path, directories and TCP sockets (no seek, file metadata,
+  opened by path, directories and TCP sockets (no seek, permissions or owners,
   binary reads, UDP, TLS or read timeouts; a read error looks like
   EOF/`Closed`; regular-file reads and writes in tasks run on the worker
   since the kernel reports them always ready; name resolution blocks

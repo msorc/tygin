@@ -1,0 +1,7 @@
+// expect: file_info
+fn main() {
+  match file_info(5) {
+    InfoFailed(c) => println(c),
+    Info(size, kind, mtime) => println(size),
+  }
+}

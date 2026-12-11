@@ -1,0 +1,8 @@
+// expect: InfoFailed
+fn main() {
+  // a failed stat is a value: the arm for it is required
+  let n = match file_info("x") {
+    Info(size, kind, mtime) => size,
+  };
+  println(n);
+}

@@ -1,0 +1,8 @@
+// expect: precondition of 'date_from_unix' may not hold
+import "std/time"
+
+fn main() {
+  // a clock reading can be negative: check it before converting
+  let d = date_from_unix(wall_time_s());
+  free(d);
+}

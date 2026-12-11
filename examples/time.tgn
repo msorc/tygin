@@ -1,0 +1,101 @@
+// Dates in UTC from std/time: Unix seconds to a proved-valid date,
+// ISO 8601 text, parsing it back, weekdays and adding days.
+import "std/time"
+
+fn show(d: &date(y, mo, d2, h, mi, s)) {
+  let t = date_format(d);
+  println(f"{t} is a {weekday_name(date_weekday(d))}, unix {date_unix(d)}");
+  free(t);
+}
+
+fn main() {
+  let d = date_from_unix(1796983200);
+  show(d);
+  let later = date_add_days(d, 100);
+  show(later);
+  free(later);
+
+  // 2024 is a leap year: February 29th exists, in 2023 it does not.
+  match date_check(2024, 2, 29, 0, 0, 0) {
+    Ok(x) => {
+      show(x);
+      free(x);
+    }
+    Err(e) => println("no"),
+  }
+  match date_check(2023, 2, 29, 0, 0, 0) {
+    Ok(x) => {
+      show(x);
+      free(x);
+    }
+    Err(e) => println("2023-02-29 is not a date"),
+  }
+
+  let text = text_of("1999-12-31T23:59:59Z");
+  match date_parse(text) {
+    Ok(x) => {
+      show(x);
+      free(x);
+    }
+    Err(e) => println("bad"),
+  }
+  free(text);
+  let bad = text_of("1999-12-31 23:59:59");
+  match date_parse(bad) {
+    Ok(x) => {
+      free(x);
+    }
+    Err(e) => println("not ISO 8601"),
+  }
+  free(bad);
+  let secs = wall_time_s();
+  if 0 <= secs && secs < 253402300800 {
+    let now = date_from_unix(secs);
+    show(now);
+    free(now);
+  }
+}
+
+// is_iso: the date prints as want.
+fn is_iso(d: &date(y, mo, d2, h, mi, s), want: str) -> bool {
+  let t = date_format(d);
+  let w = text_of(want);
+  let r = text_eq(t, w);
+  free(t);
+  free(w);
+  r
+}
+
+test fn epoch() {
+  let d = date_from_unix(0);
+  expect(is_iso(d, "1970-01-01T00:00:00Z"));
+  expect_eq(date_weekday(d), 3);
+  free(d);
+}
+
+test fn roundtrip() {
+  var t = 0;
+  while t < 253402300800 invariant 0 <= t decreases 253402300800 - t {
+    let d = date_from_unix(t);
+    let s = date_format(d);
+    match date_parse(s) {
+      Ok(x) => {
+        expect_eq(date_unix(x), t);
+        free(x);
+      }
+      Err(e) => expect(false),
+    }
+    free(s);
+    free(d);
+    t = t + 7919 * 86400 + 12345;
+  }
+}
+
+test fn known_dates() {
+  let a = date_from_unix(951782400);
+  expect(is_iso(a, "2000-02-29T00:00:00Z"));
+  free(a);
+  let b = date_from_unix(253402300799);
+  expect(is_iso(b, "9999-12-31T23:59:59Z"));
+  free(b);
+}

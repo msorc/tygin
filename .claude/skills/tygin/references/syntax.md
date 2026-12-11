@@ -813,6 +813,11 @@ fn main() {
       close_listener(l);
     }
   }
+  match file_info("/") {  // InfoFailed(code) | Info(size, kind, mtime_s); kind: RegularFile | Directory | OtherFile
+    InfoFailed(code) => println(code),
+    Info(size, kind, mtime) => println(size),
+  }
+  println(file_exists("/tmp"));
   match list_dir("/") {  // sorted names, a linear list entries(n)
     ListFailed(code) => println(code),
     Listed(names) => free(names),  // frees every name too

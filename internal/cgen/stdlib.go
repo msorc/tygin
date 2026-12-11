@@ -12,6 +12,7 @@ import (
 
 var stdBuiltins = map[string]bool{
 	"now_ms": true, "wall_time_s": true, "random_int": true, "random_float": true, "seed_random": true,
+	"file_info": true, "file_exists": true,
 }
 
 func (g *gen) stdCall(e *syntax.CallE, args []string) string {
@@ -21,6 +22,22 @@ func (g *gen) stdCall(e *syntax.CallE, args []string) string {
 		return "tl_now_ms()"
 	case "wall_time_s":
 		return "((int64_t)time(NULL))"
+	}
+	switch e.Name {
+	case "file_info":
+		g.text = true
+		g.counter++
+		n := g.counter
+		return fmt.Sprintf("({ int64_t sz_%d, kd_%d, mt_%d; int e_%d = tl_file_info(%s, &sz_%d, &kd_%d, &mt_%d); "+
+			"e_%d ? %s : %s; })", n, n, n, n, cstr(e.Args[0], args[0]), n, n, n, n,
+			g.variant("file_stat", "InfoFailed", fmt.Sprintf("(int64_t)e_%d", n)),
+			g.variant("file_stat", "Info", fmt.Sprintf("sz_%d", n),
+				fmt.Sprintf("(kd_%d == 0 ? %s : kd_%d == 1 ? %s : %s)", n, g.variant("file_kind", "RegularFile"), n,
+					g.variant("file_kind", "Directory"), g.variant("file_kind", "OtherFile")),
+				fmt.Sprintf("mt_%d", n)))
+	case "file_exists":
+		g.text = true
+		return fmt.Sprintf("(access(%s, F_OK) == 0)", cstr(e.Args[0], args[0]))
 	}
 	return fmt.Sprintf("tl_%s(%s)", e.Name, joinArgs(args))
 }
@@ -34,6 +51,17 @@ func (g *gen) stdSupport() string {
 
 const stdC = `
 #include <stdatomic.h>
+#include <sys/stat.h>
+/* stat(2): 0 and size, kind (0 regular, 1 directory, 2 other), mtime in
+   Unix seconds; or the errno. */
+static int tl_file_info(const char *path, int64_t *size, int64_t *kind, int64_t *mtime) {
+	struct stat st;
+	if (stat(path, &st) != 0) return errno ? errno : EIO;
+	*size = (int64_t)st.st_size;
+	*kind = S_ISREG(st.st_mode) ? 0 : S_ISDIR(st.st_mode) ? 1 : 2;
+	*mtime = (int64_t)st.st_mtime;
+	return 0;
+}
 static int64_t tl_now_ms(void) {
 	struct timespec ts;
 	clock_gettime(CLOCK_MONOTONIC, &ts);

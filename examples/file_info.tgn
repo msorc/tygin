@@ -1,0 +1,25 @@
+// File metadata: size, kind and modification time through stat(2).
+fn kind_name(k: file_kind) -> str = match k {
+  RegularFile => "file",
+  Directory => "directory",
+  OtherFile => "other",
+}
+
+fn main() {
+  match file_info("examples/file_info.tgn") {
+    InfoFailed(c) => println("no such file"),
+    Info(size, kind, mtime) => {
+      println(f"{kind_name(kind)}, {size > 0}, mtime ok: {mtime > 0}");
+    }
+  }
+  match file_info(".") {
+    InfoFailed(c) => println("no cwd"),
+    Info(size, kind, mtime) => println(kind_name(kind)),
+  }
+  println(file_exists("examples/file_info.tgn"));
+  println(file_exists("no/such/file"));
+  match file_info("no/such/file") {
+    InfoFailed(c) => println(c > 0),
+    Info(s, k, m) => println("??"),
+  }
+}

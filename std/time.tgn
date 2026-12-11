@@ -1,0 +1,362 @@
+// Dates and times in UTC (the proleptic Gregorian calendar), proved.
+//
+// A date(y, mo, d, h, mi, s) is a record whose invariant says it is a real
+// moment: year 1..9999, month 1..12, a day that exists in that month
+// (leap years included), hour 0..23, minute and second 0..59. Every
+// construction proves it, so a date is never invalid. Dates are linear
+// like every record: free(d) when done, or pass them on.
+//
+// Unix seconds (0 = 1970-01-01T00:00:00Z) convert to dates and back:
+//   date_from_unix(t)  for 0 <= t < 253402300800 (up to 9999-12-31)
+//   date_unix(&d)      the inverse, proved to round-trip
+// date_format(&d) writes "2026-12-11T10:00:00Z" (a text(20)) and
+// date_parse(&t) reads it back as result[date, time_error].
+
+// leap(y): y is a leap year.
+spec fn leap(y: int) -> bool = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0)
+
+// ydays(y): the number of days in year y.
+spec fn ydays(y: int) -> int = if leap(y) { 366 } else { 365 }
+
+// dim(y, m): the number of days in month m of year y.
+spec fn dim(y: int, m: int) -> int =
+  if m == 2 {
+    if leap(y) { 29 } else { 28 }
+  } else if m == 4 || m == 6 || m == 9 || m == 11 {
+    30
+  } else {
+    31
+  }
+
+// before(y, m): the days of year y before month m starts.
+spec fn before(y: int, m: int) -> int =
+  (if m <= 1 {
+    0
+  } else if m == 2 {
+    31
+  } else if m == 3 {
+    59
+  } else if m == 4 {
+    90
+  } else if m == 5 {
+    120
+  } else if m == 6 {
+    151
+  } else if m == 7 {
+    181
+  } else if m == 8 {
+    212
+  } else if m == 9 {
+    243
+  } else if m == 10 {
+    273
+  } else if m == 11 {
+    304
+  } else {
+    334
+  }) + (if m > 2 && leap(y) { 1 } else { 0 })
+
+// dty(y): the days from 1970-01-01 to January 1st of year y (y >= 1).
+spec fn dty(y: int) -> int =
+  365 * (y - 1970) + ((y - 1) / 4 - (y - 1) / 100 + (y - 1) / 400) - 477
+
+// unix_of: the Unix seconds of a moment (valid or not, it is a formula).
+spec fn unix_of(y: int, mo: int, d: int, h: int, mi: int, s: int) -> int =
+  (dty(y) + before(y, mo) + d - 1) * 86400 + h * 3600 + mi * 60 + s
+
+// valid_date: the invariant of date.
+spec fn valid_date(y: int, mo: int, d: int, h: int, mi: int, s: int) -> bool =
+  1 <= y && y <= 9999 && 1 <= mo && mo <= 12 && 1 <= d && d <= dim(y, mo)
+    && 0 <= h && h <= 23 && 0 <= mi && mi <= 59 && 0 <= s && s <= 59
+
+// One year later starts ydays(y) days later.
+lemma dty_step(y: int) requires y >= 1 ensures dty(y + 1) == dty(y) + ydays(y) {}
+
+// A month later starts dim(y, m) days later (m < 12), and December ends
+// the year.
+lemma before_step(y: int, m: int)
+  requires 1 <= m && m <= 11
+  ensures before(y, m + 1) == before(y, m) + dim(y, m)
+{
+}
+
+lemma before_year(y: int) ensures before(y, 12) + 31 == ydays(y) {}
+
+// dty grows with the year.
+lemma dty_mono(a: int, b: int)
+  requires 1 <= a && a <= b
+  ensures dty(a) <= dty(b)
+  decreases b - a
+{
+  if a < b {
+    dty_step(a);
+    dty_mono(a + 1, b);
+  }
+}
+
+// days_in_month(y, m) at run time.
+fn days_in_month(y: int, m: int) -> (r: int)
+  requires 1 <= m && m <= 12
+  ensures r == dim(y, m)
+{
+  if m == 2 {
+    if y % 4 == 0 && (y % 100 != 0 || y % 400 == 0) { 29 } else { 28 }
+  } else if m == 4 || m == 6 || m == 9 || m == 11 {
+    30
+  } else {
+    31
+  }
+}
+
+// year_days(y): the days in year y.
+fn year_days(y: int) -> (r: int)
+  ensures r == ydays(y)
+{
+  if y % 4 == 0 && (y % 100 != 0 || y % 400 == 0) { 366 } else { 365 }
+}
+
+// civil_from_days: the year, month and day n days after 1970-01-01,
+// proved to be a real day that is n days from the epoch.
+fn civil_from_days(n: int) -> (y: int, m: int, d: int)
+  requires 0 <= n && n < dty(10000)
+  ensures 1970 <= y && y <= 9999 && 1 <= m && m <= 12 && 1 <= d && d <= dim(y, m)
+  ensures dty(y) + before(y, m) + d - 1 == n
+{
+  var y = 1970;
+  var r = n;
+  while r >= year_days(y)
+    invariant 1970 <= y && y <= 10000 && 0 <= r && n == dty(y) + r
+    decreases r
+  {
+    dty_step(y);
+    r = r - year_days(y);
+    y = y + 1;
+  }
+  dty_mono(y, 10000);
+  var m = 1;
+  var d = r;
+  while m < 12 && d >= days_in_month(y, m)
+    invariant 1 <= m && m <= 12 && 0 <= d && r == before(y, m) + d && r < ydays(y)
+    decreases 12 - m
+  {
+    before_step(y, m);
+    d = d - days_in_month(y, m);
+    m = m + 1;
+  }
+  before_year(y);
+  (y, m, d + 1)
+}
+
+// days_from_civil: the days from 1970-01-01 to a real day of 1970 or later.
+fn days_from_civil(y: int, m: int, d: int) -> (r: int)
+  requires 1 <= y && y <= 9999 && 1 <= m && m <= 12 && 1 <= d
+  ensures r == dty(y) + before(y, m) + d - 1
+{
+  let q = (y - 1) / 4 - (y - 1) / 100 + (y - 1) / 400;
+  let b = if m == 1 {
+    0
+  } else if m == 2 {
+    31
+  } else if m == 3 {
+    59
+  } else if m == 4 {
+    90
+  } else if m == 5 {
+    120
+  } else if m == 6 {
+    151
+  } else if m == 7 {
+    181
+  } else if m == 8 {
+    212
+  } else if m == 9 {
+    243
+  } else if m == 10 {
+    273
+  } else if m == 11 {
+    304
+  } else {
+    334
+  };
+  let l = if m > 2 && y % 4 == 0 && (y % 100 != 0 || y % 400 == 0) {
+    1
+  } else {
+    0
+  };
+  365 * (y - 1970) + q - 477 + b + l + d - 1
+}
+
+// Why a text is not a date.
+enum time_error { BadFormat, BadValue }
+
+type date(y, mo, d, h, mi, s) requires valid_date(y, mo, d, h, mi, s) {
+  year: int(y),
+  month: int(mo),
+  day: int(d),
+  hour: int(h),
+  minute: int(mi),
+  second: int(s),
+}
+
+impl date {
+  // date_new builds a date from parts that are proved to be one.
+  fn date_new(y: int, mo: int, d: int, h: int, mi: int, s: int) -> date(y, mo, d, h, mi, s)
+    requires valid_date(y, mo, d, h, mi, s)
+  {
+    date { year: y, month: mo, day: d, hour: h, minute: mi, second: s }
+  }
+
+  // date_check builds a date from any parts: BadValue if they are not one.
+  fn date_check(y: int, mo: int, d: int, h: int, mi: int, s: int) -> result[date, time_error] {
+    if 1 <= y && y <= 9999 && 1 <= mo && mo <= 12 && 1 <= d && d <= days_in_month(y, mo) && 0 <= h && h <= 23 && 0 <= mi && mi <= 59 && 0 <= s && s <= 59 {
+      Ok(date { year: y, month: mo, day: d, hour: h, minute: mi, second: s })
+    } else {
+      Err(BadValue)
+    }
+  }
+
+  // date_from_unix converts Unix seconds (1970-01-01T00:00:00Z onwards,
+  // before the year 10000) to the date, proved to be that moment.
+  fn date_from_unix(t: int) -> date(y, mo, d, h, mi, s)
+    requires 0 <= t && t < 253402300800
+    ensures unix_of(y, mo, d, h, mi, s) == t
+  {
+    let (y, mo, d) = civil_from_days(t / 86400);
+    let sod = t % 86400;
+    date { year: y, month: mo, day: d, hour: sod / 3600, minute: sod % 3600 / 60, second: sod % 60 }
+  }
+
+  // date_unix is the Unix seconds of a date.
+  fn date_unix(x: &date(y, mo, d, h, mi, s)) -> (r: int)
+    ensures r == unix_of(y, mo, d, h, mi, s)
+  {
+    days_from_civil(x.year, x.month, x.day) * 86400 + x.hour * 3600
+      + x.minute * 60 + x.second
+  }
+
+  // date_weekday: 0 is Monday, 6 is Sunday.
+  fn date_weekday(x: &date(y, mo, d, h, mi, s)) -> (r: int)
+    ensures 0 <= r && r < 7
+  {
+    // 1970-01-01 was a Thursday; days before it make the remainder negative.
+    let w = (days_from_civil(x.year, x.month, x.day) + 3) % 7;
+    if w < 0 { w + 7 } else { w }
+  }
+
+  // date_add_seconds moves a date by n seconds, as long as the result is
+  // still a date in range.
+  fn date_add_seconds(x: date(y, mo, d, h, mi, s), n: int) -> date(y2, mo2, d2, h2, mi2, s2)
+    requires 0 <= unix_of(y, mo, d, h, mi, s) + n && unix_of(y, mo, d, h, mi, s) + n < 253402300800
+    ensures unix_of(y2, mo2, d2, h2, mi2, s2) == unix_of(y, mo, d, h, mi, s) + n
+  {
+    let t = date_unix(x) + n;
+    free(x);
+    date_from_unix(t)
+  }
+
+  // date_add_days moves a date by n days.
+  fn date_add_days(x: date(y, mo, d, h, mi, s), n: int) -> date(y2, mo2, d2, h2, mi2, s2)
+    requires 0 <= unix_of(y, mo, d, h, mi, s) + n * 86400 && unix_of(y, mo, d, h, mi, s) + n * 86400 < 253402300800
+    ensures unix_of(y2, mo2, d2, h2, mi2, s2) == unix_of(y, mo, d, h, mi, s) + n * 86400
+  {
+    date_add_seconds(x, n * 86400)
+  }
+}
+
+// weekday_name: "Monday" .. "Sunday" for 0..6.
+fn weekday_name(w: int) -> str
+  requires 0 <= w && w < 7
+{
+  if w == 0 {
+    "Monday"
+  } else if w == 1 {
+    "Tuesday"
+  } else if w == 2 {
+    "Wednesday"
+  } else if w == 3 {
+    "Thursday"
+  } else if w == 4 {
+    "Friday"
+  } else if w == 5 {
+    "Saturday"
+  } else {
+    "Sunday"
+  }
+}
+
+// time_digits2 and time_digits4 append v as zero-padded digits.
+fn time_digits2(t: text(n), v: int) -> text(n + 2)
+  requires 0 <= v && v <= 99
+{
+  append_byte(append_byte(t, 48 + v / 10), 48 + v % 10)
+}
+
+fn time_digits4(t: text(n), v: int) -> text(n + 4)
+  requires 0 <= v && v <= 9999
+{
+  time_digits2(time_digits2(t, v / 100), v % 100)
+}
+
+// date_format writes the ISO 8601 form "2026-12-11T10:00:00Z".
+fn date_format(x: &date(y, mo, d, h, mi, s)) -> text(20) {
+  var t = time_digits4(text_of(""), x.year);
+  t = append_byte(t, 45);
+  t = time_digits2(t, x.month);
+  t = append_byte(t, 45);
+  t = time_digits2(t, x.day);
+  t = append_byte(t, 84);
+  t = time_digits2(t, x.hour);
+  t = append_byte(t, 58);
+  t = time_digits2(t, x.minute);
+  t = append_byte(t, 58);
+  t = time_digits2(t, x.second);
+  append_byte(t, 90)
+}
+
+fn time_pow10(k: int) -> (r: int)
+  requires k >= 0
+  ensures r >= 1
+  decreases k
+{
+  if k == 0 { 1 } else { 10 * time_pow10(k - 1) }
+}
+
+// time_num reads k digits of t at i: -1 if one is not a digit.
+fn time_num(t: &text(n), i: int, k: int) -> (r: int)
+  requires 0 <= i && 0 <= k && i + k <= n
+  ensures r >= -1
+  decreases k
+{
+  if k == 0 {
+    0
+  } else {
+    let b = byte_at(t, i);
+    let rest = time_num(t, i + 1, k - 1);
+    if b < 48 || b > 57 || rest < 0 {
+      -1
+    } else {
+      (b - 48) * time_pow10(k - 1) + rest
+    }
+  }
+}
+
+// date_parse reads "YYYY-MM-DDTHH:MM:SSZ" (exactly that shape).
+fn date_parse(t: &text(n)) -> result[date, time_error] {
+  if n != 20 {
+    Err(BadFormat)
+  } else if byte_at(t, 4) != 45 || byte_at(t, 7) != 45 || byte_at(t, 10) != 84 || byte_at(t, 13) != 58 || byte_at(t, 16) != 58 || byte_at(t, 19) != 90 {
+    Err(BadFormat)
+  } else {
+    let y = time_num(t, 0, 4);
+    let mo = time_num(t, 5, 2);
+    let d = time_num(t, 8, 2);
+    let h = time_num(t, 11, 2);
+    let mi = time_num(t, 14, 2);
+    let s = time_num(t, 17, 2);
+    if y < 0 || mo < 0 || d < 0 || h < 0 || mi < 0 || s < 0 {
+      Err(BadFormat)
+    } else {
+      date_check(y, mo, d, h, mi, s)
+    }
+  }
+}

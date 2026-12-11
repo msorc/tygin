@@ -327,6 +327,15 @@ Then add invariants and `requires` until `tygin emit-c` shows no
 - **Concurrency**: `spawn f(args);` moves owned values into a task.
   Use a *counted* channel `channel[T = int, n = k](cap)` when the number
   of messages is known: then every `recv` is proved to get a message.
+- **Dates**: `import "std/time"`: `date(y, mo, d, h, mi, s)` is a linear
+  record that is always a real UTC moment (leap years proved).
+  `date_from_unix(t)` needs `0 <= t < 253402300800` (check
+  `wall_time_s()` or a file's `mtime_s` first), `date_unix(&d)` is its
+  inverse, `date_format(&d)` is `2026-12-11T10:00:00Z`, `date_parse(&t)`
+  gives `result[date, time_error]`, `date_check(y, mo, ...)` validates
+  parts, `date_add_days(d, n)` uses `d` up. `free(d)` when done.
+  `file_info(path)` gives `Info(size, kind, mtime_s)` or `InfoFailed(code)`;
+  `file_exists(path)` a bool.
 - **Files, directories, sockets**: `file`, `conn` and `listener` are
   linear handles (`close_file`, `close_conn`, `close_listener`); every
   fallible call returns an enum to `match` (`Opened(f)`, `Listed(names)`,

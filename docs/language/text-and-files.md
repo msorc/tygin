@@ -318,6 +318,38 @@ fn main() {
 `free(l)` frees a whole list, names included. See
 [`examples/buffered.tgn`](../../examples/buffered.tgn).
 
+## File metadata
+
+| Built-in | Result | Notes |
+|---|---|---|
+| `file_info(path)` | `file_stat` | `stat(2)`: `Info(size, kind, mtime_s)`, or `InfoFailed(code)` (the errno) |
+| `file_exists(path)` | `bool` | `true` if the path can be reached (`access(F_OK)`) |
+
+```
+enum file_kind { RegularFile, Directory, OtherFile }
+enum file_stat { InfoFailed(code: int), Info(size: nat, kind: file_kind, mtime_s: int) }
+```
+
+`size` is in bytes (and proved `>= 0`), `mtime_s` is the modification
+time in Unix seconds (see [Dates and times](time.md) to turn it into a
+date), and symbolic links are followed. Nothing else is known about the
+result: the file may change before the next call.
+
+```tygin
+fn main() {
+  match file_info("/") {
+    InfoFailed(code) => println(f"stat failed ({code})"),
+    Info(size, kind, mtime) => match kind {
+      Directory => println("a directory"),
+      _ => println("something else"),
+    },
+  }
+  println(file_exists("/no/such/path"));
+}
+```
+
+See [`examples/file_info.tgn`](../../examples/file_info.tgn).
+
 ## Arguments and environment
 
 | Call | Result | Meaning |
@@ -383,6 +415,7 @@ See [`examples/text.tgn`](../../examples/text.tgn),
   (`vec[text]`). Type parameters can stand for texts elsewhere:
   `option[text]`, `result[text, E]`, `id(t)` with `fn id[T: type](x: T) -> T`
   (see [Generics](generics.md)).
-- Files are opened by path only; there is no seek, no file metadata
-  (size, kind, times) and no binary read. A read error looks like the
+- Files are opened by path only; there is no seek and no binary read
+  (`file_info` gives size, kind and modification time, nothing else:
+  no permissions or owner). A read error looks like the
   end of the file.

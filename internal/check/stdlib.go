@@ -13,12 +13,24 @@ import (
 
 var stdBuiltins = map[string]bool{
 	"now_ms": true, "wall_time_s": true, "random_int": true, "random_float": true, "seed_random": true,
+	"file_info": true, "file_exists": true,
 }
 
+// File metadata: file_info(path) returns the built-in enum file_stat
+// (Info(size, kind, mtime_s) or InfoFailed(code)); file_exists(path) is
+// a plain bool. Nothing about the file is known statically but size >= 0.
 func init() {
 	for n := range stdBuiltins {
 		builtins[n] = true
 	}
+	textPrelude["file_kind"] = "enum file_kind { RegularFile, Directory, OtherFile }"
+	textPrelude["file_stat"] = "enum file_stat { InfoFailed(code: int), Info(size: nat, kind: file_kind, mtime_s: int) }"
+	preludeUsers["file_info"] = "file_stat"
+	for v, en := range map[string]string{"RegularFile": "file_kind", "Directory": "file_kind", "OtherFile": "file_kind",
+		"InfoFailed": "file_stat", "Info": "file_stat"} {
+		preludeVariants[v] = en
+	}
+	preludeDeps["file_stat"] = []string{"file_kind"}
 }
 
 // stdBuiltin checks the time and random built-ins.
@@ -35,6 +47,14 @@ func (fs *fstate) stdBuiltin(e *syntax.CallE) Ty {
 		v := fs.fresh("wall_time_s()", static.SInt)
 		fs.assume(inInt64(v))
 		return TyInt{v}
+	case "file_info":
+		fs.arity(e, 1)
+		fs.strOrText(e.Args[0], e.Name)
+		return fs.someValue("file_stat")
+	case "file_exists":
+		fs.arity(e, 1)
+		fs.strOrText(e.Args[0], e.Name)
+		return TyBool{fs.freshBool("file_exists(...)")}
 	case "random_float":
 		fs.arity(e, 0)
 		return TyFloat{}

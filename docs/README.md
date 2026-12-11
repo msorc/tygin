@@ -68,6 +68,7 @@ reference.
 | Page | What it covers |
 |---|---|
 | [Texts and files](language/text-and-files.md) | Owned strings `text(n)` with proved byte and slice bounds, `read_line`, linear `file` handles, failed opens as values, buffered writes and `flush`, directories (`list_dir`, `make_dir`, `remove_dir`) |
+| [Dates and times](language/time.md) | `std/time`: UTC dates whose validity (leap years included) is proved, Unix seconds to date and back with a proved round trip, weekdays, adding days, ISO 8601 formatting and parsing; `file_info` metadata is in Texts and files |
 | [JSON](language/json.md) | `std/json`: a verified parser with error positions, compact and pretty printers, accessors and the linear `json` value |
 | [Networking](language/network.md) | TCP sockets: linear `conn` and `listener` handles, `listen_tcp`/`accept`/`connect_tcp` results as enums, `read_text` with a proved length bound, a task per connection, non-blocking I/O on the poller |
 

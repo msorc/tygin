@@ -211,6 +211,8 @@ Page: [Texts and files](language/text-and-files.md).
 | `remove_file(path)` | `bool` |
 | `list_dir(path)` | `listing`: `Listed(e)` with a sorted linear list `entries(n)` (`Entry(name, rest)`/`NoEntry`), or `ListFailed(code)` |
 | `make_dir(path)`, `remove_dir(path)` | `bool` |
+| `file_info(path)` | `file_stat`: `Info(size, kind, mtime_s)` (`kind` is `RegularFile`, `Directory` or `OtherFile`) or `InfoFailed(code)` |
+| `file_exists(path)` | `bool` |
 
 Page: [Texts and files](language/text-and-files.md#files).
 
@@ -274,6 +276,7 @@ otherwise.
 | `listing`, `entries(n)` | `ListFailed(code)`, `Listed(e: entries)`; `NoEntry`, `Entry(name: text, rest: entries(m))` | `list_dir` |
 | `listened` | `ListenFailed(code)`, `Listening(l: listener)` | `listen_tcp` |
 | `accepted` | `AcceptFailed(code)`, `Accepted(c: conn)` | `accept` |
+| `file_stat`, `file_kind` | `InfoFailed(code)`, `Info(size: nat, kind: file_kind, mtime_s: int)`; `RegularFile`, `Directory`, `OtherFile` | `file_info` |
 | `connected` | `ConnectFailed(code)`, `Connected(c: conn)` | `connect_tcp` |
 | `chunk(max)` | `Closed`, `Data(t: text(n))` with `1 <= n <= max` | `read_text` |
 
@@ -295,6 +298,7 @@ linear parts), `Show` (`print`, `f"{x}"`); see [Generics](language/generics.md#b
 | `std/hash` | `trait Hash` (every impl is checked to hash equal keys alike: deterministic, no floats), impls for `int`, `bool` and `option[T]`, `hash_slot(h, c)` | [Traits](language/traits.md#hashing) |
 | `std/order` | `max`, `min`, `clamp`, `max_of`, `min_of`, `index_of`, `is_sorted`, `sort` (generic over `Ord`/`Eq`) | [Generics](language/generics.md#bounds) |
 | `std/mset` | `mset`, `perm`, `swap` and multiset lemmas; `trues`, `bperm`, `swap_bool` for bool arrays | [Specs](language/specs.md#multisets-and-permutations) |
+| `std/time` | `date(y, mo, d, h, mi, s)` (proved valid), `date_new`, `date_check`, `date_from_unix`, `date_unix`, `date_weekday`, `date_add_days`, `date_add_seconds`, `date_format`, `date_parse`, `time_error`, `civil_from_days`, `days_from_civil`, specs `leap`, `dim`, `dty`, `unix_of` | [Dates and times](language/time.md) |
 | `std/json` | `json`, `json_parse`, `json_to_text`, `json_to_pretty`, `json_get`, `json_get_int`, ..., `json_free` | [JSON](language/json.md) |
 
 ## The `tygin` command

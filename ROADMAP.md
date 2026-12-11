@@ -17,8 +17,8 @@ or becomes a general-purpose language that also verifies.
    (dynamic dispatch, e.g. a mixed array of shapes), growable collections
    of records and texts (`vec[order]`).
 2. **Standard library.** Facts about float values, UTF-8 texts, kqueue on
-   macOS, UDP, TLS and read timeouts on sockets, file metadata, a time
-   type (dates, formatting).
+   macOS, UDP, TLS and read timeouts on sockets; time zones and
+   dates before 1970 in `std/time`.
 3. **Data structures in the type system.** Contents tracked through enum
    payloads and generic record fields; records directly as array
    elements (with a constructor that does not copy); channels in
