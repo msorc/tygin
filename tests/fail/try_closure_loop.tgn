@@ -1,4 +1,5 @@
 // expect: 't' would leak if this '?' returns early
+overflow off
 enum oops { Bad }
 fn g(x: int) -> result[int, oops] = if x < 5 { Ok(x) } else { Err(Bad) }
 fn run(f: once fn(int) -> result[int, oops]) -> result[int, oops] = f(3)

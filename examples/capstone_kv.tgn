@@ -4,7 +4,6 @@
 // clients one after another, and client tasks reporting over counted
 // channels. Run the tests with: tygin test examples/capstone_kv.tgn
 import "std/hashmap"
-overflow check
 
 // ---- The protocol ----
 

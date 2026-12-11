@@ -58,6 +58,7 @@ fn snap(a: &arr(int, n)) requires n > 0 {
 	if perr != nil {
 		t.Fatal(perr)
 	}
+	prog.Overflow = "off" // the sums are unbounded; this test is about hover info
 	solver, err := static.NewSolver()
 	if err != nil {
 		t.Skip(err)
@@ -121,6 +122,7 @@ fn snap(a: &arr(int, n)) requires n > 0 {
 	}
 	// Check records nothing and costs nothing.
 	prog2, _ := syntax.Parse(src)
+	prog2.Overflow = "off"
 	if errs := check.Check(prog2, solver); len(errs) > 0 {
 		t.Fatal(errs)
 	}
@@ -133,6 +135,7 @@ func TestInfoForIn(t *testing.T) {
 	if perr != nil {
 		t.Fatal(perr)
 	}
+	prog.Overflow = "off" // the sums are unbounded; this test is about hover info
 	solver, err := static.NewSolver()
 	if err != nil {
 		t.Skip(err)

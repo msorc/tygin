@@ -1,5 +1,3 @@
-overflow check
-
 // Gradual verification: code that is not (yet) proved, kept safe.
 //
 // - try_get / try_set / try_div test their precondition at run time and

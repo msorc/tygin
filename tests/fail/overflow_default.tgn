@@ -1,0 +1,5 @@
+// expect: may overflow
+// No 'overflow' header line: the file is in check mode, so a possible
+// overflow is an error.
+fn sq(x: int) -> int = x * x
+fn main() { println(sq(3)); }

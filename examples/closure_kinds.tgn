@@ -1,4 +1,3 @@
-overflow check
 // More closures: state kept between calls, conversions between function
 // kinds, function types as type arguments, and '?' in a closure's loop.
 //

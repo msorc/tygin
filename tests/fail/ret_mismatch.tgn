@@ -1,3 +1,4 @@
 // expect: the result does not match the declared return type
+overflow off
 fn inc(x: int) -> int(x + 1) = x + 2
 fn main() { println(inc(1)); }

@@ -1,5 +1,3 @@
-overflow check
-
 // Fill an array with pseudo-random numbers, insertion-sort it in place,
 // verify it at runtime, and draw a histogram. Every index is proven safe.
 

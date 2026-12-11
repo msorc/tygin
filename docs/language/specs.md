@@ -186,8 +186,6 @@ checker works this out from the code, including through other calls:
   function's loop invariants and asserts.
 
 ```tygin
-overflow check
-
 fn fill(a: &arr(int, n), v: int)
   ensures forall k :: 0 <= k && k < n ==> a[k] == v
 {
@@ -346,8 +344,6 @@ or name the contents with a [ghost let](proofs.md#ghost-lets) and pass
 the ghost later: `ghost let s = a; a[i] = v; mset_store(s, n, i, v);`.
 
 ```tygin
-overflow check
-
 spec fn sum(a: arr(int), n: int) -> int
 axiom sum0(a: arr(int)) ensures sum(a, 0) == 0
 axiom sum_step(a: arr(int), n: int)

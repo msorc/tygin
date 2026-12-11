@@ -1,4 +1,3 @@
-overflow check
 // Identities of bitwise operators between two unknowns. The solver
 // proves them over 64-bit vectors when its integer encoding cannot
 // (static/bitvec.go): every runtime int is an int64 and every u64 in

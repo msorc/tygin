@@ -256,8 +256,6 @@ needs induction, which Z3 does not do by itself. A **lemma** is a
 function whose `ensures` is the theorem and whose body is the proof:
 
 ```tygin
-overflow check
-
 lemma cube_minus(n: nat)
   ensures (n * n * n - n) % 3 == 0
   decreases n
@@ -322,10 +320,9 @@ Two kinds of obligation come from arithmetic:
 - **Division by zero.** Every `/` and `%` needs its divisor proved
   `!= 0` ("possible division by zero"). Division truncates toward zero,
   as in C, and the checker uses exactly that rule (`-7 / 2 == -3`).
-- **Overflow.** By default the checker treats ints as mathematical
-  integers, and at run time they are 64-bit. `tygin check
-  --check-overflow` also proves that no runtime arithmetic leaves the
-  int64 range:
+- **Overflow.** The checker treats ints as mathematical integers, and
+  at run time they are 64-bit, so it also proves that no runtime
+  arithmetic leaves the int64 range:
 
   ```text
   error: this '*' may overflow int64
@@ -333,15 +330,17 @@ Two kinds of obligation come from arithmetic:
     |
   1 | fn cart_total(price: int, qty: int) -> int = price * qty
     |                                              ^
-    = --check-overflow requires every runtime result to fit in [-2^63, 2^63 - 1]
+    = every runtime result must fit in [-2^63, 2^63 - 1] ('overflow off' at the top of the file turns the check off)
     = bound the operands with 'requires' or a runtime check
     = cannot prove: price * qty >= -9223372036854775808 && price * qty <= 9223372036854775807
     = counterexample: price = -9223372036854775807, qty = 2
   ```
 
   Bounding the inputs (`requires 0 <= price && price <= 1_000_000_000`
-  and the same for `qty`) fixes it. [Chapter 16](16-numbers.md) covers
-  overflow checking and fixed-width integers in depth.
+  and the same for `qty`) fixes it. A file that starts with `overflow
+  off` skips these proofs (`overflow warn` makes them warnings).
+  [Chapter 16](16-numbers.md) covers overflow checking and fixed-width
+  integers in depth.
 
 ## When it goes wrong
 
@@ -378,8 +377,6 @@ would make everything after it trivially true.
    doubles to something bigger.
 
 ```tygin
-overflow check
-
 fn grow(p: int, n: nat) -> (r: int)
   requires 1 <= p && p <= 1000000000 && n <= 500000000
   ensures r >= n && r >= 1

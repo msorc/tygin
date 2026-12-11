@@ -1,4 +1,5 @@
 // expect: 'q' was already used up
+overflow off
 // A linear tuple moves as a whole.
 fn take(p: (arr(int, n), int)) -> int {
   let (a, k) = p;

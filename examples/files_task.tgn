@@ -1,5 +1,3 @@
-overflow check
-
 // Files in a program with tasks: a task writes a file and sends its
 // path back over a channel of texts; main reads the file and deletes it.
 fn writer(path: text, lines: int, done: sender[text])

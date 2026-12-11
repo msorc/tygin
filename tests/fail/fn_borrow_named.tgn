@@ -1,4 +1,5 @@
 // expect: 'double' is a function, but a '&' parameter borrows a value held in a variable
+overflow off
 fn apply(f: &own fn(int) -> int, x: int) -> int = f(x)
 fn double(x: int) -> int = 2 * x
 fn main() {

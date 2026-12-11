@@ -1,4 +1,3 @@
-overflow check
 // 'var' locals and 'while' loops with invariants.
 //
 // A loop is checked once for an arbitrary iteration: the invariant must

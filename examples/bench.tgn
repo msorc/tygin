@@ -1,5 +1,3 @@
-overflow check
-
 // Tail recursion compiles to a plain loop in C (gcc/clang -O2).
 fn sum_sq(i: nat, n: int, acc: int) -> int
   requires i <= n + 1 && n <= 1_000_000_000 && 0 <= acc && acc <= 6 * i

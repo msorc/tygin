@@ -1,4 +1,5 @@
 // expect: it calls 'now_ms', whose result does not depend on its arguments alone
+overflow off
 // The rule follows calls: mix reads the clock, so the impl may not be deterministic.
 import "std/hashmap"
 

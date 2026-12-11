@@ -1,5 +1,3 @@
-overflow check
-
 // Array contents in specifications: a[i] in requires/ensures/invariants
 // is the element at i, 'spec fn' names a property, and forall states it
 // for every index. old(a) is a borrowed array's contents on entry.

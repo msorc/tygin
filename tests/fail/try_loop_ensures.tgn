@@ -1,4 +1,5 @@
-// expect: here: the early return of the '?' on line 8
+// expect: here: the early return of the '?' on line 9
+overflow off
 // The 'ensures' must hold for the Err a '?' in a loop returns too.
 enum oops { Bad }
 fn g(x: int) -> result[int, oops] = if x < 5 { Ok(x) } else { Err(Bad) }

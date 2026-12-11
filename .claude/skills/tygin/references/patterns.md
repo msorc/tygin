@@ -30,7 +30,6 @@ property, and `requires` it where it is needed. The `if` around the call
 is what makes the precondition provable.
 
 ```tygin
-overflow check
 // Check untrusted input once, prove the check, then rely on it.
 
 spec fn digits(a: arr(int), n: int) -> bool =
@@ -287,7 +286,6 @@ an array of a slot enum. `book[i]` borrows an element in place;
 `replace(book, i, v)` swaps one out (owned) and must be used up.
 
 ```tygin
-overflow check
 // An order state machine. The state is an index of the record type, and
 // each transition is an impl function whose types forbid illegal moves:
 // ship(o) on an unpaid order is a type error, not a runtime check.

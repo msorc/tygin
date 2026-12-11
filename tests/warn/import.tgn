@@ -1,9 +1,13 @@
 // warn: 1 warning(s)
-// A file in the default mode: its product may overflow (a warning); the
-// imported file says "overflow off" and has none.
+// A file in 'overflow warn' mode: its product may overflow (a warning);
+// the imported file says "overflow off" and has none.
 import "lib/quiet"
+overflow warn
+
 fn sq(x: int) -> int requires x >= 0 && x < 100 ensures result >= 0 = x * x
+
 fn bad(x: int) -> int = x * x
+
 fn main() {
   println(sq(3));
   println(cube(2));

@@ -1,5 +1,3 @@
-overflow check
-
 // Files: write a temporary file, read it back line by line, delete it.
 // A failed open is a value the program must match on, and a file that
 // is never closed is a compile error.

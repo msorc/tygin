@@ -1,3 +1,2 @@
 // expect: does not match its annotation u64(8)
-overflow check
 fn f(x: u64) { let y: u64(8) = x; }

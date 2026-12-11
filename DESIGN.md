@@ -65,14 +65,25 @@ source ─▶ load   (file and its imports ─▶ one program)
   twice.
 - **Division** uses C truncation semantics in SMT, with a proved non-zero
   divisor. **Overflow**: static ints are mathematical and runtime ints
-  int64; `--check-overflow` proves every runtime operation stays in
-  range, assuming in-scope ints are int64 (true at run time), so checked
-  results are exact. Phase 1 of the plan to make it the default is in:
-  a failure is a *warning* unless the file or the command line asks
-  for an error (`overflow check`, `--check-overflow`) or no check
-  (`overflow off`, `--no-check-overflow`); warnings never fail a
-  check. They are not errors yet: the library, `examples/` and `apps/` are
-  clean or opted out, but docs blocks and some test programs still warn.
+  int64; every runtime operation is proved to stay in range, assuming
+  in-scope ints are int64 (true at run time), so checked results are
+  exact. A failure is an *error* by default, like any other unproved
+  obligation: a verified program that overflows would make every other
+  proof about it worthless. A file opts out with its header line
+  (`overflow warn`: failures are warnings that never fail a check;
+  `overflow off`: no checks, for demos whose arithmetic is unbounded on
+  purpose), a run with `--warn-overflow` / `--no-check-overflow`, and
+  `--check-overflow` makes every file's failures errors whatever its
+  header says (to audit quiet libraries). The default came last, after
+  a release with warnings by default in which the library, `examples/`,
+  `apps/`, the tests and the documentation's programs were given bounds
+  or an explicit `overflow off` (`docs/language/overflow.md` has the
+  steps and the numbers). The repository's `overflow check` header
+  lines were then *deleted* rather than kept: with `check` the default
+  they say nothing, and a file that names the default invites the
+  reader to look for a difference that is not there; the line stays
+  accepted (and printed back by `tygin fmt`), so older code and a file
+  that wants to state it explicitly still work.
 - **Fixed-width integers** (`u8` ... `i32`) are refinements, not new
   arithmetic: a value is an int whose range is a fact where it is
   received and an obligation where it is stored, exactly like `nat`

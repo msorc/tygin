@@ -1,5 +1,3 @@
-overflow check
-
 // Counted loops: 'for i in lo..hi { ... }' runs i = lo, lo + 1, ...,
 // hi - 1. The bounds are computed once, i cannot be assigned, and the
 // checker supplies 'lo <= i < hi' in the body and the termination

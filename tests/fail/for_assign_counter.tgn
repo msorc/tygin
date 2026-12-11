@@ -1,4 +1,5 @@
 // expect: 'i' cannot be assigned: it is the counter of a 'for' loop
+overflow off
 fn main() {
   var s = 0;
   for i in 0..10 {

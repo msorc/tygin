@@ -1,3 +1,4 @@
 // expect: this '*' may overflow int64
+overflow warn
 import "lib/ovcheck"
 fn main() { println(cube(2)); }

@@ -1,5 +1,3 @@
-overflow check
-
 // An order book: up to 100 orders, each a linear, state-indexed record
 // kept in a slot of an array.
 //

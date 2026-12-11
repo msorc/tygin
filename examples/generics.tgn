@@ -1,4 +1,3 @@
-overflow check
 // Generic functions, checked and compiled once per type they are used
 // with (monomorphization), over arrays of any element type.
 

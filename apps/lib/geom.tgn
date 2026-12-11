@@ -1,5 +1,3 @@
-overflow check
-
 // Points and boxes, imported by examples/methods.tgn as 'g'. The file
 // calls its own functions with method syntax (b.width()); qualified
 // importing renames those calls with the rest of the file.

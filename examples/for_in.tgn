@@ -1,5 +1,3 @@
-overflow check
-
 // Loops over arrays ('for x in a', 'for i, x in a'), reverse ranges
 // ('rev') and steps ('step k').
 

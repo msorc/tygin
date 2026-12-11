@@ -52,11 +52,20 @@ the program.
    them (the checker then knows nothing about the value: guard
    preconditions with an `if`).
 
-Flags go before or after the file: `tygin check prog.tgn --check-overflow`
-(int64 overflow becomes an error instead of the default warning),
-`--no-check-overflow` (no overflow checks), `-j N`, `--no-color`. A file
-header line `overflow off` (or `warn`, `check`) sets the mode per file.
-Overflow warnings do not fail the check; bound operands with `requires`. Many examples in this skill and in `references/` start with `overflow off` to stay on their topic; in your own code, bound the arithmetic instead (`requires` on sizes, element bounds in invariants).
+**Overflow is an error by default**: every runtime `+ - * / % <<` must be
+proved to stay in int64 ("this '+' may overflow int64"). Bound the
+arithmetic: `requires` on sizes and inputs, element bounds and running
+sums in loop invariants (`s <= 1000 * i`), guards on input (`if 0 <= x
+&& x <= 1000000`), fixed-width types (`u8`, `u32`), or `wrap_u32`/
+`wrap_u64` where wrapping is meant. No header line is needed for this
+(an `overflow check` line is the default and redundant). A file header
+line `overflow off` turns the checks off for that file (demos with
+unbounded arithmetic: many examples in this skill and in `references/`
+start with it to stay on their topic; do not use it to silence real
+code), `overflow warn` makes failures warnings. Flags go before or after
+the file: `--warn-overflow` / `--no-check-overflow` (every file),
+`--check-overflow` (errors even in files that say `off`/`warn`), `-j N`,
+`--no-color`.
 
 When stuck on a proof, see [references/diagnostics.md](references/diagnostics.md):
 it maps each message to its usual fix and lists debugging moves

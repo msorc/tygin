@@ -28,7 +28,7 @@
 // at most one, and hashmap_put / hashmap_take tell by their option
 // whether the key was there. That equal keys hash alike is proved for
 // every impl of Hash (hash.tgn). The table has at most 2^40 slots (so
-// that --check-overflow holds).
+// that its overflow checks hold).
 //
 // For int keys (and nat, u8 .. i32, u64), bool keys and simple-enum keys the
 // contents are specified too, as two functions of the entry arrays: the
@@ -51,8 +51,6 @@
 // every slot on an entry's probe sequence, from the slot of its hash up
 // to the entry's slot, is full or removed. So a lookup that meets an
 // empty slot has passed every place its key could be.
-
-overflow check
 
 import "hash"
 

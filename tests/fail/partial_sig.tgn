@@ -1,4 +1,5 @@
 // expect: array index may be out of bounds
+overflow off
 // An error in a 'requires', 'ensures' or 'decreases' clause drops only
 // that clause: the body and the callers are still checked, and nothing
 // that could depend on the dropped clause is reported.

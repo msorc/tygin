@@ -475,8 +475,6 @@ must be taken apart with `let (...)` so that each part is used up.
 `_` may drop a copyable part, not a linear one:
 
 ```tygin
-overflow check
-
 fn total(p: (arr(int, n), int)) -> int
   requires 0 <= p.1 && p.1 <= 1000000 && n <= 1000000
 {
@@ -506,10 +504,13 @@ value) before it is reassigned. A loop that reassigns it forgets its
 parts except what the invariant says about `t.0`, `t.1`:
 
 ```tygin
+overflow off
+// fib(92) is above 2^63: this example leaves the sum unchecked.
+
 fn fib(n: nat) -> (r: int) ensures r >= 0 {
   var st = (0, 1);
   for i in 0..n invariant st.0 >= 0 && st.1 >= 1 {
-    st = (st.1, st.0 + st.1);  // may overflow for n > 91 (a warning)
+    st = (st.1, st.0 + st.1);
   }
   st.0
 }

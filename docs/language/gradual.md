@@ -122,7 +122,7 @@ error as anywhere else, with a note saying the function is checked:
 - the `requires` of the functions it calls (a callee's own safety rests
   on them; test the condition with `if` first);
 - slice and byte bounds (`slice`, `byte_at`, `arg`), array lengths of
-  `arr_new`, counted channels, and `--check-overflow`;
+  `arr_new`, counted channels, and overflow checking;
 - termination of recursive calls and loops with `decreases` (loops
   without `decreases` are allowed, as everywhere);
 - linearity, borrowing and types.
@@ -138,8 +138,6 @@ every index that depends on it is tested. Write an invariant (or use
 ## `trusted fn`
 
 ```tygin
-overflow check
-
 trusted fn isqrt(x: nat) -> (r: int)
   requires x <= 1000000000000
   ensures r >= 0 && r * r <= x && x < (r + 1) * (r + 1)
@@ -243,7 +241,7 @@ have caught it: the program may then read out of bounds.
   still be proved in a checked fn (use `try_` operations or `if` tests).
 - `try_set` writes array variables and `&` parameters, not fields.
 - `try_get`/`try_set` do not work on arrays of linear enums.
-- `--check-overflow` stays a proof in checked fns (no overflow checks at
+- Overflow checking stays a proof in checked fns (no overflow checks at
   run time).
 - A trusted fn's skipped contract proofs are not reported as warnings;
   search for `trusted fn` and `assume`.

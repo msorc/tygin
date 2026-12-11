@@ -109,5 +109,5 @@ A rule over a collection can live in a record: a record can own an array
 and a list of customer records, with the collections' sizes as its
 indices. [apps/portfolio.tgn](../../apps/portfolio.tgn) proves rules
 over such a portfolio (see [Records that own
-values](records.md#records-that-own-values)). Run with `--check-overflow`
-to prove money arithmetic fits in int64.
+values](records.md#records-that-own-values)), and like every program
+it proves that its money arithmetic fits in int64.

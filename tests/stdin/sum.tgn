@@ -1,4 +1,3 @@
-overflow check
 // Reads a count and then that many ints on stdin, inside a task, while
 // another task keeps working: a task waiting for input parks on the
 // runtime's poller instead of holding up a worker thread.

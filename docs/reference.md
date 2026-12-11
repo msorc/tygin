@@ -140,7 +140,7 @@ their length (`len(s)`, `s[i..j]`): `sorted(a[lo..hi])` passes `hi - lo` along.
 | `import "lib/x"` / `import "std/vec"` / `import "lib/x" as x` | bring in another file, plainly or qualified | [Tooling](tooling.md#files-and-imports) |
 | `import "github.com/u/lib/file"` | a file of a versioned package (through `tygin.pkg` and `tygin.lock`) | [Packages](packages.md) |
 | `link "m"` / `link "glue.c"` | link a C library or file | [Calling C](language/ffi.md) |
-| `overflow off` / `overflow warn` / `overflow check` | this file's int64 overflow mode: no checks / failures are warnings (the default) / failures are errors | [Overflow](language/overflow.md#overflow-checking) |
+| `overflow off` / `overflow warn` / `overflow check` | this file's int64 overflow mode: no checks / failures are warnings / failures are errors (the default, also without the line) | [Overflow](language/overflow.md#overflow-checking) |
 | `fn f(x: int, a: &arr(int, n)) -> T requires P ensures Q decreases m { body }` | a function; `= expr` for a one-expression body | [Basics](language/basics.md), [Indexed types](language/indexed-types.md) |
 | `fn f[T: type](..)`, `fn f[T: Ord + Show](..)` | generic function, with bounds `Eq`, `Ord`, `Copy`, `Show` or a trait | [Generics](language/generics.md) |
 | `decreases a, b` | lexicographic measure | [Proofs](language/proofs.md#lexicographic-measures) |
@@ -406,15 +406,17 @@ records whose fields have it), `Copy` (no linear parts), `Show` (`print`,
 | `tygin test FILE.tgn [-run RE] [-v] [-timeout D]` | run the `test fn`s, each in its own process |
 | `tygin bench FILE.tgn [-run RE] [-time D] [-v]` | time the `bench fn`s (ns/op), each in its own process; `make bench-check` times `tygin check` over the repository |
 | `tygin fmt [-check] FILE...` | format in place, or list files that would change |
-| `tygin lsp [--check-overflow \| --no-check-overflow]` | language server on stdio ([Tooling](tooling.md#language-server)) |
+| `tygin lsp [--check-overflow \| --warn-overflow \| --no-check-overflow]` | language server on stdio ([Tooling](tooling.md#language-server)) |
 | `tygin pkg init [NAME]` | write a `tygin.pkg` manifest here ([Packages](packages.md)) |
 | `tygin pkg get [PATH[@VERSION]...]` | require packages (default: the latest `vX.Y.Z` tag), fetch the build list into the module cache, write `tygin.lock` |
 | `tygin pkg tidy` | drop requires no file imports; rewrite `tygin.lock` |
 | `tygin pkg verify` | check `tygin.lock` against the manifests and the cached files' hashes (no network) |
 
-Flags: `-j N` (parallel checking), `--check-overflow` (overflow is an
-error), `--no-check-overflow` (no overflow checks; the default reports
-possible overflows as warnings), `-o OUT`,
+Flags: `-j N` (parallel checking), `--warn-overflow` (possible
+overflows are warnings in every file; by default they are errors),
+`--no-check-overflow` (no overflow checks), `--check-overflow`
+(overflow is an error in every file, whatever its header says),
+`-o OUT`,
 `--cflags "..."` (default `-O2`), `--ldflags "..."`, `-g` (debug build
 with `#line` to the `.tgn` source), `--no-color`.
 

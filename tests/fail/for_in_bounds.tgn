@@ -1,4 +1,5 @@
 // expect: array index may be out of bounds
+overflow off
 // The index of 'for i, x in a' is below len(a), not below len(b).
 fn f(a: &arr(int, n), b: &arr(int, m)) -> int {
     var s = 0;

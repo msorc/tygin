@@ -8,8 +8,6 @@
 // terminates because every call moves the position forward
 // (decreases n - i).
 
-overflow check
-
 enum json(s: nat) {
   JNull where s == 0,
   JBool(b: bool) where s == 0,

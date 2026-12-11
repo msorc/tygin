@@ -1,3 +1,2 @@
 // expect: the shift amount k may be out of range (0..63)
-overflow check
 fn f(a: u64, k: int) -> u64 = a >> k

@@ -1,4 +1,5 @@
 // expect: cannot show this recursive call terminates
+overflow off
 // A trusted fn skips only its own contract; termination is proved.
 trusted fn down(n: int) -> int decreases n = if n == 0 { 0 } else { down(n + 1) }
 fn main() { println(down(3)); }

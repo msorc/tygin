@@ -1,4 +1,5 @@
 // expect: unknown variable 'i'
+overflow off
 fn main() {
   var s = 0;
   for i in 0..3 {

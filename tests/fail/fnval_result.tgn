@@ -1,4 +1,5 @@
 // expect: promises nothing about its result
+overflow off
 fn incr(x: int) -> int = x + 1
 fn main() {
   let f = incr;

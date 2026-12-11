@@ -1,5 +1,3 @@
-overflow check
-
 // Field assignment everywhere a record can be changed:
 //   - a '&' record parameter's own fields ('a.balance = v'): C passes a
 //     borrowed record by pointer, so the caller sees the write;

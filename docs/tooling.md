@@ -313,10 +313,13 @@ It supports:
     `invariant true`, for you to strengthen.
 
 Possible int64 overflows ([overflow checking](language/overflow.md))
-show as **warnings** (severity Warning, so they do not mark the file as
-failing); `tygin lsp --check-overflow` makes them errors and
-`tygin lsp --no-check-overflow` hides them. A file can choose with its
-`overflow off|warn|check` header line.
+are **errors** by default, like any other failed proof. In a file whose
+header says `overflow warn` they show as **warnings** (severity
+Warning, so they do not mark the file as failing), and `overflow off`
+hides them. `tygin lsp --warn-overflow` makes them warnings in every
+file, `tygin lsp --no-check-overflow` hides them everywhere and
+`tygin lsp --check-overflow` makes them errors even in files that say
+`off` or `warn`.
 
 References and rename resolve names from the token stream of each file
 (scopes by braces, statement ends and arm bodies) instead of from checker
@@ -456,7 +459,7 @@ the test's name), so a test that crashes, deadlocks (exit status 3) or runs
 too long (`-timeout`, default one minute) fails only itself, leaks do not
 carry over, and tests may use tasks and channels, `extern fn`s and the
 collections (`import "std/vec"`). Output of a passing test is
-hidden unless `-v`. The other flags (`-j`, `--check-overflow`, `--no-check-overflow`, `--cflags`,
+hidden unless `-v`. The other flags (`-j`, `--check-overflow`, `--warn-overflow`, `--no-check-overflow`, `--cflags`,
 `--ldflags`, `-g`) work as for `run`.
 
 In this repository, `tests/run.sh` runs `tygin test` on every file of
@@ -469,8 +472,6 @@ whose standard output must be `X.out` and exit status `X.code` (default 0).
 -bench`:
 
 ```tygin
-overflow check
-
 fn sum_to(n: int) -> int requires 0 <= n && n <= 1000000 {
   var s = 0;
   for i in 0..n invariant 0 <= s && s <= 1000000 * i {

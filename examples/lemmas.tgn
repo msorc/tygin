@@ -1,4 +1,3 @@
-overflow check
 // Proofs are ordinary-looking code that is checked and then erased.
 
 // Axioms are trusted facts. Keep them few and obviously true.

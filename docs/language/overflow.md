@@ -3,8 +3,8 @@
 The checker treats `int` as a mathematical integer while the compiled
 program uses `int64_t`. Proofs about values that stay well inside int64
 are exact, but a program that overflows at runtime may still verify, so
-every operation that may overflow is reported (as a warning for now, see
-[Overflow checking](#overflow-checking)).
+every operation that may overflow is an error unless it is proved to
+fit ([Overflow checking](#overflow-checking); a file can opt out).
 Fixed-width types (`u8`, `i32`, ...) bound values in the types, and
 [`u64`](#u64-unsigned-64-bit-integers) is unsigned 64-bit arithmetic of
 its own. [Bitwise operators](#bitwise-operators) work on ints with an
@@ -160,8 +160,6 @@ unsigned 64-bit arithmetic. Hashes, random number generators, checksums
 and C interfaces that use the full 64 bits need it.
 
 ```tygin
-overflow check
-
 // FNV-1a: the multiplication wraps on purpose, and the contract says so.
 fn fnv_step(h: u64, b: int) -> (r: u64)
   requires 0 <= b && b <= 255
@@ -215,8 +213,6 @@ text, a sign (`-1` and `+1` are both `NotU64`), a space, a letter or
 `18446744073709551616` is `NotU64`.
 
 ```tygin
-overflow check
-
 fn read_u64(t: &text(n)) -> u64 = match parse_u64(t) {
   NotU64 => 0,
   IsU64(v) => v,
@@ -251,9 +247,10 @@ error.
 1`. Then:
 
 - `+`, `-`, `*` and `<<` are checked like int overflow, in the file's
-  [overflow mode](#overflow-checking): proved to stay in range in
-  `check` mode ("this '+' may overflow u64", "this '-' may go below 0:
-  a u64 has no negative values"), a warning in the default `warn` mode.
+  [overflow mode](#overflow-checking): proved to stay in range in the
+  default `check` mode ("this '+' may overflow u64", "this '-' may go
+  below 0: a u64 has no negative values"), a warning in `overflow warn`
+  mode.
   In `overflow off` mode the value is what C computes: the result
   modulo `2^64` (so `ensures r == a + b` fails there, and
   `ensures r == wrap_u64(a + b)` holds).
@@ -344,8 +341,6 @@ C's `int64_t` on int64 operands (and the result is one then too).
   goal holds for 64-bit values but the facts do not show the range.
 
 ```tygin
-overflow check
-
 // Three xors swap two ints.
 fn xor_swap(a: int, b: int) -> (p: int, q: int) ensures p == b && q == a {
   let a1 = a ^ b;
@@ -398,7 +393,7 @@ fn main() {
 **Shifts.** A shift amount outside `0..63` is undefined in C, so it is
 proved in range ("the shift amount k may be out of range (0..63)"):
 test it first or mask it (`k & 63`). `x << k` is a multiplication, so
-`--check-overflow` checks it like `*`; the other operators cannot leave
+it is checked for overflow like `*`; the other operators cannot leave
 int64. In C, `<<` is done on `uint64_t` and `>>` rounds down for negative
 values without relying on the compiler, so neither has undefined
 behavior.
@@ -420,17 +415,18 @@ spec fns); that costs tens of milliseconds per goal
 Every runtime `+`, `-`, `*`, `/`, `%`, `<<` and unary `-` is checked to
 produce a result in `[-2^63, 2^63 - 1]`, and every `u64` `+`, `-`, `*`
 and `<<` one in `[0, 2^64 - 1]` (unless it is inside a `wrap_u64`; with
-`overflow off` a u64 result wraps, and the checker knows it does). There are three modes:
+`overflow off` a u64 result wraps, and the checker knows it does). A
+failed proof is an **error** by default. There are three modes:
 
 | Mode | A failed proof is | How to ask |
 |---|---|---|
-| `warn` (the default) | a **warning**: printed, never fails `check`, `run` or `test` | nothing, or `overflow warn` in a file |
-| `check` | an error | `--check-overflow` (all files), `overflow check` (one file) |
-| `off` | not checked | `--no-check-overflow` (all files), `overflow off` (one file) |
+| `check` (the default) | an error | nothing; `overflow check` in a file says it explicitly; `--check-overflow` for all files, whatever their headers say |
+| `warn` | a **warning**: printed, never fails `check`, `run` or `test` | `overflow warn` (one file), `--warn-overflow` (all files) |
+| `off` | not checked | `overflow off` (one file), `--no-check-overflow` (all files) |
 
 ```sh
-tygin check prog.tgn                      # warnings
-tygin check --check-overflow prog.tgn     # errors
+tygin check prog.tgn                      # errors
+tygin check --warn-overflow prog.tgn      # warnings
 tygin run --no-check-overflow prog.tgn    # not checked
 ```
 
@@ -451,17 +447,22 @@ fn main() {
 
 The setting is per file: an operation is checked in the mode of the file
 it is written in, so a library with `overflow off` stays quiet when
-imported, and a program can say `overflow check` for its own code only.
-The command-line flags win over every header (`--check-overflow` shows
-what a quiet library would report). `--check-overflow` and
-`--no-check-overflow` together are an error.
+imported, a library without a header (or with `overflow check`) reports
+its overflows as errors in every program that imports it, and a program
+that says `overflow warn` gets warnings for its own code only. The
+command-line flags win over every header: `--check-overflow` makes every
+file's overflows errors, even in files that say `overflow off` or
+`overflow warn` (so it shows what a quiet library would report);
+`--warn-overflow` makes them warnings and `--no-check-overflow` turns
+the checks off everywhere. At most one of the three may be given.
 
-Warnings are meant to be skimmed, not to fill the screen: `tygin` prints
-the first three in full and then a count (`12 warning(s) (3 shown)`),
-the language server shows all of them as Warning diagnostics, and a
-warning is dropped when it repeats (the same operation in several
-instances of a generic). A failed obligation is assumed afterwards, as
-for errors, so one overflow does not cascade.
+Warnings (in `warn` mode) are meant to be skimmed, not to fill the
+screen: `tygin` prints the first three in full and then a count (`12
+warning(s) (3 shown)`), the language server shows all of them as
+Warning diagnostics (and errors as Error diagnostics), and a warning is
+dropped when it repeats (the same operation in several instances of a
+generic). A failed obligation is assumed afterwards, as for any error,
+so one overflow does not cascade.
 
 The proof of an operation may use the facts that are always true at
 runtime:
@@ -489,12 +490,13 @@ arguments. Float arithmetic is not checked either: it is IEEE and
 overflows to infinity, which is defined ([Floats](floats.md)). A result
 of `to_int(x)` is known to be in int64's range, since it saturates.
 
-A failure in `check` mode looks like this (in `warn` mode the first word
-is `warning` and the first note says that it will become an error):
+A failure looks like this (in `warn` mode the first word is `warning`
+and the first note says that the file's `overflow warn` made it one):
 
 ```
 error: this '*' may overflow int64
-  = --check-overflow requires every runtime result to fit in [-2^63, 2^63 - 1]
+  = every runtime result must fit in [-2^63, 2^63 - 1] ('overflow off' at the top of the file turns the check off)
+  = bound the operands with 'requires' or a runtime check
   = cannot prove: n * r >= -9223372036854775808 && n * r <= 9223372036854775807
   = counterexample: n = 2, r = 4611686018427387904
 ```
@@ -504,48 +506,62 @@ Ways to fix it:
 - bound the inputs with `requires`;
 - test the bound at runtime and handle the big case separately (see
   `add_sat` in `examples/overflow.tgn`);
-- carry a bound in a loop invariant or an `ensures`.
+- carry a bound in a loop invariant or an `ensures`;
+- wrap on purpose where the arithmetic is meant to wrap (`wrap_u32(h *
+  33 + c)`, `wrap_u64(x * p)`);
+- when the arithmetic is unbounded on purpose (a factorial demo), say
+  `overflow off` at the top of the file.
 
 `INT64_MIN / -1` is the one quotient that overflows, and `x % -1` is also
 undefined in C for `x = INT64_MIN`; both are caught.
 
-A test file can ask for the mode with a second header line,
-`// flags: --check-overflow` (`tests/run.sh` passes it on).
+A test file in `tests/` can ask for a mode for all its files with a
+second header line, `// flags: --check-overflow` (or `--warn-overflow`,
+`--no-check-overflow`; `tests/run.sh` passes it on).
 
 Fixed-width types help here: a value received as `u32` is below 2^32,
 so sums and products of a few of them are proved to fit without any
-`requires` (`examples/fixed_width.tgn` runs in this mode). The product
-of two `u32`s does not fit in int64 and is reported.
+`requires` (`examples/fixed_width.tgn`). The product of two `u32`s does
+not fit in int64 and is reported.
 
-## Why overflow failures are warnings, not errors (yet)
+## Migrating code written for the warning default
 
-The roadmap asked for overflow checking by default. Measured at the
-start of phase 2: with `--check-overflow`, 55 of the 70 programs in
-`examples/`, `apps/`, `tests/stdin/` and `tests/test/` failed, with well
-over 260 reported operations (`hello.tgn`'s `n * fact(n - 1)`, sums of
-arrays of unbounded ints, `n * n` lengths, counters of unbounded
-loops). Most are real: a factorial of 30 does overflow. So the plan is:
+Before this release a file without an `overflow` line was in `warn`
+mode: possible overflows were warnings that never failed a check. Now
+such a file is in `check` mode, so the same program may fail with
+"this '+' may overflow int64". To get the old behaviour back for one
+file, put a line at its top (next to its `import`s):
 
-1. **Done.** The `--no-check-overflow` flag, the per-file `overflow
-   off|warn|check` header line, and the mode that reports failures as
-   warnings (the default now). Warnings never fail anything.
-2. **Done.** `std/`, `examples/`, `apps/`, `tests/stdin` and `tests/test`
-   are `overflow check` with real bounds (`requires` on sizes, element bounds carried
-   by invariants, saturating counters, guards on `read_int` and received
-   values, `u8`/`u16` fields), so a regression is an error. 18 `examples/` files
-   are `overflow off` (each has a comment under the header saying why), where the arithmetic is unbounded on purpose or
-   incidental: factorial and Ackermann demos, sums of received channel
-   values or of parsed ints, closure and function-value demos, trait
-   contracts (`ensures result >= 0`) that leave results unbounded,
-   sums over arrays whose contents are not bounded. Several could be
-   tightened further with element-bound invariants (`examples/buffers.tgn`
-   and `examples/sorted.tgn` were: sizes in `requires`, a `small` spec fn
-   for element bounds carried through `sort`, sums with `s <= 1000000 * i`
-   invariants). Of the complete
-   programs in the docs and the skill, 150 warned in the default mode;
-   115 of them still start with `overflow off` so that the example stays about its
-   topic (real programs should bound their arithmetic as described above); the other
-   35 were given bounds (`requires` on sizes and elements, counters in invariants).
-3. After one release with warnings, `check` becomes the default mode:
-   failures are errors, and `overflow off` / `--no-check-overflow`
-   remain the opt-outs (`overflow warn` stays for libraries on the way).
+- `overflow warn`: the old default, failures are warnings;
+- `overflow off`: no overflow checks at all.
+
+`--warn-overflow` does the same for a whole run without editing files.
+The better fix is the one above: bound the arithmetic (`requires` on
+sizes, element bounds in invariants, saturating counters, guards on
+input), so that the program is proved free of overflow. An `overflow
+check` line, which earlier releases needed to make overflows errors, is
+now the default and may be deleted (it is still accepted).
+
+How the default changed, in three steps:
+
+1. The `--no-check-overflow` flag, the per-file `overflow off|warn|check`
+   header line, and a `warn` default that reported failures as warnings.
+   Measured then, with `--check-overflow`, 55 of the 70 programs in
+   `examples/`, `apps/`, `tests/stdin/` and `tests/test/` failed, with
+   well over 260 reported operations (`hello.tgn`'s `n * fact(n - 1)`,
+   sums of arrays of unbounded ints, `n * n` lengths, counters of
+   unbounded loops). Most were real: a factorial of 30 does overflow.
+2. `std/`, `examples/`, `apps/`, `tests/stdin` and `tests/test` got real
+   bounds (`requires` on sizes, element bounds carried by invariants,
+   saturating counters, guards on `read_int` and received values,
+   `u8`/`u16` fields), so a regression is an error. A few `examples/`
+   files say `overflow off` (each has a comment under the header saying
+   why): the arithmetic is unbounded on purpose or incidental
+   (factorial and Ackermann demos, sums of received channel values or
+   of parsed ints, closure and function-value demos). Of the complete
+   programs in the docs and the skill, most were given bounds; the rest
+   start with `overflow off` so that the example stays about its topic.
+3. `check` became the default mode: a file without a header line is
+   checked, failures are errors, and `overflow warn`/`--warn-overflow`
+   and `overflow off`/`--no-check-overflow` are the opt-outs. The
+   repository's `overflow check` lines were deleted, as redundant.

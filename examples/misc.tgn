@@ -1,4 +1,3 @@
-overflow check
 // Short-circuit facts, bool arrays, explicit static arguments, 'if' as
 // an expression with path-sensitive indices.
 

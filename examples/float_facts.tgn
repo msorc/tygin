@@ -1,5 +1,3 @@
-overflow check
-
 // Facts about floats. Comparisons, NaN and infinities follow IEEE, and
 // arithmetic rounds to nearest, so contracts may speak about float
 // values: signs, bounds, clamping, exact small integers, and to_int of a

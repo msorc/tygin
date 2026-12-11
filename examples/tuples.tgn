@@ -1,5 +1,3 @@
-overflow check
-
 // Tuples as parameters, nested tuples and tuples holding linear values;
 // channel endpoints in 'var's; arrays as type arguments.
 

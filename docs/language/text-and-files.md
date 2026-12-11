@@ -379,8 +379,6 @@ goes to the program) or run a built binary directly. In `tests/run.sh`, a
 header line `// args: a b c` in an example gives its arguments.
 
 ```tygin
-overflow check
-
 fn main() {
   var i = 1;
   let argc = arg_count();

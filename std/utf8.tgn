@@ -26,8 +26,6 @@
 // utf8_append's ensures (round trip), and utf8_keep_valid extends it to
 // the whole text.
 
-overflow check
-
 // c is a Unicode scalar value: a code point that is not a surrogate.
 spec fn utf8_scalar(c: int) -> bool =
   0 <= c && c <= 0x10FFFF && (c < 0xD800 || c > 0xDFFF)

@@ -1,5 +1,3 @@
-overflow check
-
 // Constructor indices from the expected type: a variant whose fields
 // and 'where' do not fix the enum's indices takes them from the result
 // type, a branch or arm leading to it, or a 'let' annotation.

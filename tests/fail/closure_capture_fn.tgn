@@ -1,4 +1,5 @@
 // expect: the closure cannot capture the function value 'g'
+overflow off
 fn double(x: int) -> int = 2 * x
 fn main() {
   let g = double;

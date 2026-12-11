@@ -1,4 +1,5 @@
 // expect: field 'items' does not match the bag's index
+overflow off
 type bag(n) { size: int(n), items: arr(int, n) }
 
 impl bag {

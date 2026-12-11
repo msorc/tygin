@@ -441,7 +441,6 @@ fn main() {
 ### u64
 
 ```tygin
-overflow check
 // u64 is 0..2^64 - 1 with C's unsigned arithmetic. It never mixes with
 // int: convert with to_u64 / to_int / wrap_u64.
 fn xorshift(x: u64) -> u64 {
@@ -470,7 +469,8 @@ fn main() {
 
 - A `u64` with an `int` in one operation is an error; literals adapt.
 - In `overflow off` mode u64 `+ - *` wrap (the checker knows it); in
-  `check`/`warn` they are proved in range unless inside `wrap_u64(..)`.
+  `check` (the default) and `warn` they are proved in range unless
+  inside `wrap_u64(..)`.
 - In contracts a u64 is a plain integer: `ensures r == wrap_u64(a + b)`,
   `carry == (a + b > 18446744073709551615)`.
 - `vec[u64]`, `map[u64, V]`, `hashmap[u64, V]`, fields, payloads,
@@ -757,7 +757,6 @@ then use `?`. `?` works in `checked fn` and `trusted fn` too.
 ## Proofs
 
 ```tygin
-overflow check
 // spec fns, quantifiers, old(a), a[i := v], lemmas and axioms.
 
 // A defined spec fn is expanded where it is used (erased code only).
@@ -871,7 +870,6 @@ When a quantified proof is slow, flaky or times out, give the solver
 less to search:
 
 ```tygin
-overflow check
 // Triggers, opaque spec fns with reveal, and assert ... by.
 
 // opaque: an unknown fact except after 'reveal sorted;'. The trigger

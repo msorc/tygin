@@ -1,5 +1,3 @@
-overflow check
-
 // Sockets without tasks: one thread is both the client and the server.
 // The client's connect completes as soon as the listener's backlog takes
 // it, before 'accept', and a short message fits the socket's buffer, so

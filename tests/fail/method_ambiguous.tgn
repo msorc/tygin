@@ -1,4 +1,5 @@
 // expect: 'b.on(...)' is ambiguous: 'on' is a function, and a field of 'button'
+overflow off
 // x.f(args) never picks between a field of function type and a function.
 type button { on: fn(int) -> int }
 impl button {

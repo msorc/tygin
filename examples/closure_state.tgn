@@ -1,5 +1,3 @@
-overflow check
-
 // Closures that change what they own between calls, and function types
 // with contracts as type arguments.
 

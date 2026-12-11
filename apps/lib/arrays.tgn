@@ -1,7 +1,6 @@
 // Array statistics. Imports are transitive: a program that imports this
 // file can also call max and min from ints.
 import "ints"
-overflow check
 
 fn sum(a: &arr(int, n)) -> int
   requires n <= 1000000 && (forall k :: 0 <= k && k < n ==> -1000000 <= a[k] && a[k] <= 1000000)

@@ -1,4 +1,5 @@
 // expect: array index may be out of bounds
+overflow off
 fn get(a: &arr(int, n), k: int) -> int requires 0 <= k && k < n {
   // In the body k < n is known, but a caller of the closure knows only
   // its type: fn(int) -> int promises nothing about the result.

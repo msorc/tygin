@@ -1,3 +1,4 @@
 // expect: remove the trailing ';'
+overflow off
 fn f(x: int) -> int { x + 1; }
 fn main() { }

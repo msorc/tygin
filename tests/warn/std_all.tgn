@@ -1,7 +1,8 @@
 // warn: ok:
 // not: warning
-// Every standard library module, imported and used: the library code has
-// no overflow warnings (each std file says "overflow check").
+// Every standard library module, imported and used, from a file in
+// 'overflow warn' mode: the library code has no overflow warnings (the std
+// files have no header, so they are in check mode: their own line decides).
 import "std/vec"
 import "std/map"
 import "std/set"
@@ -12,6 +13,7 @@ import "std/mset"
 import "std/json"
 import "std/time"
 import "std/hash"
+overflow warn
 
 fn main() {
   var v = vec_new(0);

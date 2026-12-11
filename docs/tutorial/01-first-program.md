@@ -243,8 +243,6 @@ fn main(){println(discount(2000,15));}
 `tygin fmt discount.tgn` produces
 
 ```tygin
-overflow check
-
 fn discount(price: int, percent: int) -> int
   requires 0 <= percent && percent <= 100
   requires 0 <= price && price <= 1000000000
@@ -336,8 +334,6 @@ fn main() {
 2.
 
 ```tygin
-overflow check
-
 fn vat(net: nat) -> (gross: int)
   requires net <= 1000000000
   ensures gross >= net

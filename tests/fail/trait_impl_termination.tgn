@@ -1,4 +1,5 @@
 // expect: cannot show this recursive call terminates
+overflow off
 // A call through a trait method can reach the impl itself.
 trait Size {
   fn size(x: &Self) -> int

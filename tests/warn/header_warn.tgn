@@ -1,0 +1,11 @@
+// warn: 1 warning(s)
+// not: error(s)
+// 'overflow warn' in the header: a possible overflow is a warning, not
+// an error (without the line it is an error: tests/fail/overflow_default.tgn).
+overflow warn
+
+fn sq(x: int) -> int = x * x
+
+fn main() {
+  println(sq(3));
+}

@@ -1,5 +1,3 @@
-overflow check
-
 // Owned texts: build, concatenate and slice them, with every byte index
 // and slice bound proved; free(t) is required, like for arrays.
 

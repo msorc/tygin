@@ -1,5 +1,3 @@
-overflow check
-
 // Contracts that name the arrays in a payload.
 //
 // An array inside a payload is tracked by the enum value: its contents

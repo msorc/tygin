@@ -1,4 +1,5 @@
 // expect: 'd' was already used up
+overflow off
 trait Shape {
   fn area(s: &Self) -> int ensures result >= 0
 }

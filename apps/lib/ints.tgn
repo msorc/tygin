@@ -1,5 +1,3 @@
-overflow check
-
 // Integer helpers with exact specifications. This file has no 'main':
 // it is a library, checked through the programs that import it.
 

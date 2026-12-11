@@ -5,7 +5,6 @@
 // a '&' parameter borrows it, and replace(a, i, v) swaps one out. Each
 // read knows the record's invariant (price >= 0 here).
 import "std/vec"
-overflow check
 
 type order(p) requires p >= 0 && p <= 1000000 {
   id: int,

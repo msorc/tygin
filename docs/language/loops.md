@@ -3,8 +3,6 @@
 ## `var`
 
 ```tygin
-overflow check
-
 fn count_down(n: nat) -> int {
   var k = n;  // a mutable local
   var steps = 0;
@@ -42,8 +40,6 @@ fn main() {
 ## `while`
 
 ```tygin
-overflow check
-
 fn sum(a: &arr(int, n)) -> int
   requires n <= 1000
   requires forall k :: 0 <= k && k < n ==> 0 <= a[k] && a[k] <= 1000000
@@ -82,8 +78,6 @@ A loop is checked once, for an arbitrary iteration:
 So **whatever you need after the loop must be in the invariant**:
 
 ```tygin
-overflow check
-
 fn triangle(n: nat) -> (r: int)
   requires n <= 1000000
   ensures 2 * r == n * (n + 1)
@@ -267,8 +261,6 @@ is an immutable copy of the element. `for i, x in a` names the index
 too. Both take `rev` and `step k` like a range.
 
 ```tygin
-overflow check
-
 fn max_of(a: &arr(int, n)) -> (m: int)
   requires n > 0
   ensures forall k :: 0 <= k && k < n ==> a[k] <= m

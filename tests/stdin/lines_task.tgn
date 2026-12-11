@@ -1,4 +1,3 @@
-overflow check
 // read_line from a task (the runtime's stdin buffer and poller), with
 // the lines sent to main as owned texts over a channel.
 // A counter that stops at the top of int64 instead of overflowing.

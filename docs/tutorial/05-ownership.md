@@ -158,7 +158,6 @@ A `var` can hold an array, and get a new array once the old one is
 used up. The classic use is a buffer that grows:
 
 ```tygin
-overflow check
 // Doubles the capacity, keeping the first 'used' entries.
 fn grow(a: arr(int, n), used: int) -> arr(int, 2 * n + 1)
   requires 0 <= used && used <= n && n <= 1000000

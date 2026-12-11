@@ -96,7 +96,6 @@ the body or after the loop must be in it. Here is the index of the best
 sales day, where the `ensures` says exactly what "best" means:
 
 ```tygin
-overflow check
 // A week of sales, in euros.
 fn total(sales: &arr(int, n)) -> int
   requires n <= 1000

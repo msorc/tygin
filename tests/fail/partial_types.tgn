@@ -1,4 +1,5 @@
 // expect: a float cannot be an index
+overflow off
 // A type error in a parameter or result type drops only that type: the
 // bodies are checked and the callers accept anything for it.
 fn bad_len(a: &arr(int, 1.5), i: int) -> int {

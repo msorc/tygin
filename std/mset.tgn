@@ -21,8 +21,6 @@
 // length), so proofs cost the same; the length form stays for contents
 // that have none (a 'ghost let' snapshot, a lemma's arr(int)).
 
-overflow check
-
 spec fn mset(a: arr(int), n: int) -> arr(int)
 
 spec fn perm(a: arr(int), b: arr(int), n: int) -> bool =

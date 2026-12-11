@@ -1,4 +1,3 @@
-overflow check
 // User functions whose names match generated or runtime C helpers
 // (tl_drop_pair, tl_drop_rec_box, tl_main_entry, tl_testmain) compile:
 // user functions are tf_<name> in C.

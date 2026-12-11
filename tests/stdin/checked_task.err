@@ -1,1 +1,1 @@
-tygin: runtime check failed at tests/stdin/checked_task.tgn:6:11: division by zero
+tygin: runtime check failed at tests/stdin/checked_task.tgn:5:11: division by zero

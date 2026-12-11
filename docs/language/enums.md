@@ -110,7 +110,6 @@ enum (`s.top.xs`) and generic enums (`o.value` of an
 `option[arr(int)]`). So the arrays cross function boundaries:
 
 ```tygin
-overflow check
 spec fn all_eq(a: arr(int), n: int, v: int) -> bool =
   forall i :: 0 <= i && i < n ==> a[i] == v
 

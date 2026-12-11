@@ -1,0 +1,6 @@
+// expect: this '*' may overflow int64
+// flags: --check-overflow
+// --check-overflow wins over a file's 'overflow warn' (and 'overflow off').
+overflow warn
+fn sq(x: int) -> int = x * x
+fn main() { println(sq(3)); }

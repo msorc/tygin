@@ -1,4 +1,5 @@
 // expect: assertion may not hold
+overflow off
 fn main() {
   var x = 0;
   var i = 0;

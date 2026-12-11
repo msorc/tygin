@@ -1,5 +1,4 @@
 // expect: cannot prove: len(a) == 4
-overflow check
 fn h(o: option[arr(int)]) {
     match o {
         Some(a) => {

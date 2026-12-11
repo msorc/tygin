@@ -1,4 +1,5 @@
 // expect: the type's 'ensures' may not hold
+overflow off
 fn incr(x: int) -> int = x + 1
 fn run(f: fn(x: int) -> (r: int) ensures r > x) -> int = f(1)
 fn main() {

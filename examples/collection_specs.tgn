@@ -9,7 +9,6 @@
 // values hashmap_at(m.keys, m.vals, n): an insert adds
 // its key, a removal takes it out, the other entries stay.
 import "std/set"
-overflow check
 import "std/hashmap"
 
 // Every element of a ends up in the set: set_add makes x a member and

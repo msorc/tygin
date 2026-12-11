@@ -1,6 +1,5 @@
 // expect: counterexample:
 // Two borrowed hash maps: whether b has k says nothing about a.
-overflow check
 import "std/hashmap"
 
 fn has_in_a(a: &hashmap[int, int](n, c), b: &hashmap[int, int](m, d), k: int) -> bool

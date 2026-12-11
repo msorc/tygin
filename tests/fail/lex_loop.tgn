@@ -1,4 +1,5 @@
 // expect: cannot show this loop terminates
+overflow off
 fn f(n: nat) {
   var i = n;
   var j = 0;

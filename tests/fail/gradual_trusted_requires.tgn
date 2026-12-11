@@ -1,4 +1,5 @@
 // expect: precondition of 'get' may not hold
+overflow off
 // A trusted fn trusts only its own 'ensures': the 'requires' of what it
 // calls protect verified code and are proved as anywhere.
 fn get(a: &arr(int, n), i: int) -> int requires 0 <= i && i < n { a[i] }

@@ -3,7 +3,6 @@
 // level next to ints.max and stock.level, without a clash.
 import "lib/stock" as stock
 import "lib/ints" as ints
-overflow check
 
 enum level { Low, High }
 

@@ -1,12 +1,8 @@
-overflow check
-
-// flags: --check-overflow
 // Fixed-width integers: u8, u16, u32, i8, i16, i32. A value is an int
 // with a known range; storing one (an argument, a result, a field, an
 // array element) proves the range, and arithmetic never wraps unless
 // asked to with wrap_u32(x) and friends. Arrays of u8 are compact byte
-// buffers. With --check-overflow every int operation is also proved to
-// fit in int64.
+// buffers. Every int operation is also proved to fit in int64.
 
 // A colour stored in three bytes.
 type rgb {

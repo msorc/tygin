@@ -715,10 +715,11 @@ Not proved, and covered by tests instead:
   theorem.
 - The exact text of replies and the parse of particular lines
   (`parses_commands`, `rejects_bad_lines`).
-- Overflow: the program is checked in the default mode, where ints are
-  mathematical. `--check-overflow` reports the unbounded counters
-  (`count`, `replies`) and also code inside `std/hashmap`, so it is not
-  used here ([chapter 16](16-numbers.md)).
+- Overflow is proved, as in every file by default: counters carry
+  bounds in their invariants (`count <= i` in `word_count`), so no
+  runtime `+` can leave int64 ([chapter 16](16-numbers.md)). What the
+  proof does not cover is a server that runs long enough to count past
+  2^63 requests: counters of an unbounded loop must saturate or stop.
 - Liveness: a client that never sends `QUIT` keeps the server in its
   session. Deadlock freedom is not proved, only that no `recv` meets a
   closed, empty channel.
@@ -781,8 +782,8 @@ error: 'verb' would leak if this '?' returns early
 3. Make `server` report how many sessions it actually served (an
    `accept` can fail) along with the size, over a counted channel with
    two messages.
-4. Make `word_count` pass `--check-overflow`. (Hint: what bounds
-   `count`?)
+4. Delete `count <= i` from `word_count`'s invariant. Which error do you
+   get, and why does the bound fix it? (Hint: what bounds `count`?)
 
 <details><summary>Solution</summary>
 
@@ -826,8 +827,10 @@ Exercise 3: change the parameter to `done: sender[int](2)`, count
 0`), and end with `send(done, served); send(done, hashmap_size(m));`. In
 `main`, create the channel with `n = 2` and `recv` twice.
 
-Exercise 4: a word is at least one byte, so there are never more words
-than bytes scanned: add `count <= i` to the invariant. Then `count + 1`
+Exercise 4: without the bound, `count + 1` "may overflow int64": the
+loop forgets everything about `count` but its invariant. A word is at
+least one byte, so there are never more words than bytes scanned:
+`count <= i` in the invariant. Then `count + 1`
 is at most `n`, which fits because `n` is the length of a text in
 memory.
 

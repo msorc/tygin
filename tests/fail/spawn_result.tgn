@@ -1,3 +1,4 @@
 // expect: a spawned function must return nothing
+overflow off
 fn f(x: int) -> int = x + 1
 fn main() { spawn f(1); }

@@ -1,5 +1,3 @@
-overflow check
-
 // A UDP echo server in a task, and clients with timeouts. A task that
 // waits for a datagram (or for the timeout) parks on the poller, so
 // the other tasks run meanwhile.

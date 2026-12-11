@@ -1,4 +1,3 @@
-overflow check
 // Mutual recursion: functions, types and lemmas that call each other.
 // At every call inside a cycle the checker proves that the callee's
 // 'decreases' measure is smaller than the caller's (and the caller's >= 0).

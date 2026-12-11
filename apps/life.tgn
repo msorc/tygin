@@ -1,5 +1,3 @@
-overflow check
-
 // Conway's Game of Life on a wrapping (torus) grid.
 // The grid is one linear bool array of length w*h. Each generation is
 // a new array; the old one is freed exactly once (checked statically).

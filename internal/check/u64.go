@@ -242,7 +242,7 @@ func (fs *fstate) u64Result(e *syntax.BinE, t static.Term, operands ...static.Te
 	if mode == overflowWarn {
 		fs.warning = true
 		fs.prove(u64Range(t), e.Pos, msg,
-			"every u64 result should fit in 0..2^64 - 1; this will be an error in a future release", wrapNote)
+			"every u64 result should fit in 0..2^64 - 1; this is a warning only because of 'overflow warn' (or --warn-overflow)", wrapNote)
 		fs.warning = false
 	} else {
 		fs.prove(u64Range(t), e.Pos, msg, wrapNote)

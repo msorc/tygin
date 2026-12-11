@@ -1,4 +1,5 @@
 // expect: 'out' may still owe messages when it is closed
+overflow off
 fn worker(k: nat, out: sender[int](k)) {
   if k > 0 {
     send(out, 1);

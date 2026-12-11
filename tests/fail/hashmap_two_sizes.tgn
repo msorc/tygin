@@ -1,7 +1,6 @@
 // expect: cannot prove: a2.n == b2.n
 // Inserting the same key into two maps of the same size need not keep
 // the sizes equal: one map may have the key already.
-overflow check
 import "std/hashmap"
 
 fn same(a: hashmap[int, int](n, c), b: hashmap[int, int](n, d), k: int) {

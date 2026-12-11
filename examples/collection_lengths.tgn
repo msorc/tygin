@@ -1,5 +1,3 @@
-overflow check
-
 // Bool keys and values in hash maps, and the lengths of texts and
 // arrays kept in collections.
 //

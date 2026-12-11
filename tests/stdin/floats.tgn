@@ -1,4 +1,3 @@
-// flags: --check-overflow
 // How floats print (shortest round-trip, '.0' on integral values) and
 // convert; overflow checking does not apply to floats.
 fn main() {

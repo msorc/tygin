@@ -1,6 +1,5 @@
 import "example.com/demo/geom/shapes" as geom
 import "example.com/demo/app/lib/show"
-overflow check
 
 fn main() {
   let r = geom.rect_new(geom.side(3), geom.side(4000000));

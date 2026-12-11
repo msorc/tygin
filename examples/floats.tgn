@@ -1,5 +1,3 @@
-overflow check
-
 // Floats: C doubles, opaque to the solver. Indices, lengths and loop
 // bounds stay ints and are proved as usual; the float values themselves
 // carry no facts, so nothing about them needs (or gets) a proof.

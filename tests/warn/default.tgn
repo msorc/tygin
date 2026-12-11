@@ -1,6 +1,0 @@
-// warn: 1 warning(s)
-// not: error(s)
-fn sq(x: int) -> int = x * x
-fn main() {
-  println(sq(3));
-}

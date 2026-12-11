@@ -1,7 +1,6 @@
 // JSON (std/json.tgn): parse, look inside, build, print. Errors say
 // where. 'tygin test examples/json.tgn' runs the test fns below.
 import "std/json"
-overflow check
 
 // show parses src and prints the compact form, or the error.
 fn show(src: str) {

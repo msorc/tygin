@@ -21,7 +21,7 @@ go build -o tygin ./cmd/tygin
 make bench-check             # tests/bench_check.sh: `tygin check` time of every example, app and std file, proof cache off, slowest first
 ./tygin lsp                   # language server on stdio (docs/tooling.md)
 ./tygin pkg init|get [PATH[@vX.Y.Z]]|tidy|verify  # versioned packages: tygin.pkg, tygin.lock, module cache (docs/packages.md)
-tests/run.sh                 # tests/warn/ (default-mode overflow warnings: `check` passes and prints `// warn:` text); examples/ and apps/ must run (a header line `// args: a b c` gives the program its arguments); tests/fail/ must fail with the expected text; tests/test/X.tgn run with `tygin test` must print X.out and exit with X.code (default 0), and a file in examples/ or apps/ with `test fn`s must also pass `tygin test`, and one with `bench fn`s `tygin bench -time 5ms`; tests/stdin/X.tgn must print X.out given X.in (and exit with X.code, default 0; stderr must contain the line in X.err if present); tests/pkg/X/ is a project (tygin.pkg with 'replace' lines, empty module cache): X/main.tgn must print X/main.out, X/fail_*.tgn fail with their '// expect:', 'tygin pkg verify' passes
+tests/run.sh                 # tests/warn/ (overflow warnings of `overflow warn` files or `// flags: --warn-overflow`: `check` passes and prints `// warn:` text); examples/ and apps/ must run (a header line `// args: a b c` gives the program its arguments); tests/fail/ must fail with the expected text; tests/test/X.tgn run with `tygin test` must print X.out and exit with X.code (default 0), and a file in examples/ or apps/ with `test fn`s must also pass `tygin test`, and one with `bench fn`s `tygin bench -time 5ms`; tests/stdin/X.tgn must print X.out given X.in (and exit with X.code, default 0; stderr must contain the line in X.err if present); tests/pkg/X/ is a project (tygin.pkg with 'replace' lines, empty module cache): X/main.tgn must print X/main.out, X/fail_*.tgn fail with their '// expect:', 'tygin pkg verify' passes
 make site                    # generate the web site from docs/, DESIGN.md and ROADMAP.md into site/dist (make site-serve ADDR=:8080 serves it)
 tests/stress/run.sh [RUNS]   # runtime stress under TSan, ASan+UBSan and the poll fallback (slow; run after runtime.go changes)
 go test ./...                # same checks from Go (skips if z3 is missing)
@@ -946,23 +946,28 @@ whole programs.
   range as a fact. The mode is per operation, by the file its position is
   in (`checker.overflowModeAt`): `check.CheckOverflow` (`--check-overflow`)
   means error everywhere, `check.NoCheckOverflow` (`--no-check-overflow`)
-  off everywhere, else the file's header line `overflow off|warn|check`
-  (`Program.Overflow`, parsed with `import`/`link` as a contextual word,
-  merged by the loader into `Program.OverflowFiles` keyed by `Pos.File`,
-  printed back by fmt), else **warn**, the default: `fs.warning` makes
-  the failed proof a `diag.Error{Warning: true}` (assumed afterwards like
-  an error, not counted towards `MaxErrors`). `check.Check` and
-  `CheckWithInfo` return errors only; `CheckWarn` and `Info.Warnings`
-  return the (de-duplicated, `diag.Split`) warnings, which cmd/tygin
-  prints (three in full, then a count, never failing) and the LSP
-  publishes with severity 2. every `std/`, `examples/`, `apps/` and `tests/stdin|test` file carries an
-  `overflow check` header (real bounds) or, in 18 `examples/` files,
-  `overflow off` (unbounded sums, factorials, received values); docs and
-  skill blocks that would warn (115, of 150 before they were bounded) start with `overflow off`, so
-  none warns and errors-by-default is the last step of the plan in
-  `docs/language/overflow.md`. `tests/warn/*.tgn` (header
-  `// warn: TEXT` that `tygin check` must print, optional `// not: TEXT`)
-  cover the default; the other test scripts do not look at warnings.
+  off everywhere, `check.WarnOverflow` (`--warn-overflow`) warn
+  everywhere (the CLI and `tygin lsp` reject more than one of the three:
+  `overflowFlagsClash`), else the file's header line `overflow
+  off|warn|check` (`Program.Overflow`, parsed with `import`/`link` as a
+  contextual word, merged by the loader into `Program.OverflowFiles`
+  keyed by `Pos.File`; a program from `syntax.Parse` alone uses its own
+  `Overflow` for file ""; printed back by fmt), else **check**, the
+  default: a failed proof is an error. In warn mode `fs.warning` makes
+  it a `diag.Error{Warning: true}` (assumed afterwards like an error,
+  not counted towards `MaxErrors`). `check.Check` and `CheckWithInfo`
+  return errors only; `CheckWarn` and `Info.Warnings` return the
+  (de-duplicated, `diag.Split`) warnings, which cmd/tygin prints (three
+  in full, then a count, never failing) and the LSP publishes with
+  severity 2. The repository writes no `overflow check` lines (the
+  default; deleted when it became one, DESIGN.md says why; only
+  `tests/fail/overflow_check_header.tgn` keeps one); 18 `examples/`
+  files and the docs/skill blocks whose arithmetic is unbounded on
+  purpose say `overflow off`, as do `tests/fail` cases where overflow is
+  beside the point. `tests/warn/*.tgn` (header `// warn: TEXT` that
+  `tygin check` must print, optional `// flags:` on line 2 and `// not:
+  TEXT`) say `overflow warn` or use `--warn-overflow`;
+  `tests/fail/overflow_default.tgn` is the header-less error.
 - Fixed-width integers (`check/fixed.go`, `cgen/fixed.go`,
   `syntax/fixed.go`): `u8 u16 u32 i8 i16 i32` parse (in type position
   only, not keywords; `u8(..)` is a parse error) to `syntax.TNat{Fixed}`,
@@ -1040,7 +1045,7 @@ whole programs.
   fmt. `binary` sends them to `bitBinary` (bools get `bitBoolNote`,
   floats `floatBinary`'s error); shifts prove `0 <= k < 64`; `<<` goes
   through `noOverflow`, the rest only assume int64 under
-  `--check-overflow` (`inRange`). Terms: `static.BitBin`/`BitNot`
+  `--check-overflow` (`inRange`; not in the default check mode). Terms: `static.BitBin`/`BitNot`
   (constant-folded, also by `rebuild`), App ops `& | ^ ~ << >>`. SMT
   (`bitSMT`): no bit-vectors (int2bv timed out at 10 s on `0 <= x & y
   <= y`); `~x = -x - 1`; shifts `x * 2^k` / `div x 2^k` (literal `k`,
@@ -1907,6 +1912,7 @@ whole programs.
 import "lib/ints"   // file start only: all declarations of lib/ints.tgn (relative to this file)
 import "lib/stock" as stock   // qualified: stock.item, stock.take(it, 3), stock.Low
 import "std/vec" as v   // 'std/...' is the standard library built into tygin (any file, any directory; $TYGIN_STD overrides)
+overflow off   // file header: no overflow checks here (default: every runtime + - * / % << proved to fit in int64, an error if not; 'overflow warn': warnings)
 import "github.com/u/geom/shapes" as geom   // a versioned package: tygin.pkg 'require github.com/u/geom v1.2.0' + tygin.lock; 'tygin pkg get github.com/u/geom'
 fn get(a: &arr(int, n), i: int) -> int requires 0 <= i && i < n { a[i] }
 fn fact(n: nat) -> (r: int) ensures r >= 1 decreases n { if n == 0 { 1 } else { n * fact(n - 1) } }
@@ -2103,14 +2109,13 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
   not in the declaration's own check, where every built-in bound still
   implies `Copy`.
 
-- Overflow checking is warnings-only by default (`overflow warn`); it is
-  an error with `--check-overflow`, `overflow check` or a test file's
-  second header line `// flags: --check-overflow`, and off with
-  `--no-check-overflow` or `overflow off`. Errors-by-default (phase 2)
-  waits until most repository programs have bounds; every program prints
-  its overflow warnings (three in full, then a count) on stderr.
-  A header line is per file: an imported library's own line decides
-  for the operations in it, unless the command line overrides all files.
+- Overflow checking is an error by default (`check` mode); a file opts
+  out with `overflow warn` (warnings, three printed in full, then a
+  count; they never fail) or `overflow off`, a run with `--warn-overflow`
+  or `--no-check-overflow`. A header line is per file: an imported
+  library's own line decides for the operations in it, unless the
+  command line overrides all files. Code written for the old warning
+  default needs `overflow warn` (or bounds) to check again.
 - u64: no `to_u8` of a u64 (go through
   `to_int`), `~` in specs is int's (`-x - 1`;
   write `18446744073709551615 - x`), and no `i64` (int is it).
@@ -2320,8 +2325,8 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
   `hashmap_empty[K, V]()` need no value (`map_new(k0, v0)`,
   `set_new(fill)`, `hashmap_new(k0, v0)` drop theirs). A `vec`'s capacity is at most 2^48, a
   map's (and so a set's) and a deque's length 2^48 (`map_room`,
-  `deque_room`) and a hash map's 2^40. Every `std/*.tgn` file says `overflow
-  check`, so an overflow in library code is an error, never a warning
+  `deque_room`) and a hash map's 2^40. Every `std/*.tgn` file is in the
+  default `check` mode, so an overflow in library code is an error, never a warning
   in a user's program (`tests/warn/std_all.tgn`); a full collection at
   its maximum would stop with `abort` in `vec_grown`/`map_room`/
   `deque_room`, unreachable in practice. `std/time` bounds `days_from_civil`'s
@@ -2474,7 +2479,7 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
 - Gradual verification: only array indices, divisors and `match`
   coverage become runtime checks in a checked fn; callee `requires`,
   `slice`/`byte_at`/`arg` bounds, `arr_new` lengths, invariants and
-  `ensures` must still be proved (`--check-overflow` too). `try_set`
+  `ensures` must still be proved (overflow too). `try_set`
   does not write fields; `try_get`/`try_set` reject arrays of linear
   enums. A trusted fn's unproved contract is not reported (no warnings).
 - The formatter does not wrap long expressions other than chains of one

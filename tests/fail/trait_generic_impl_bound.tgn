@@ -1,4 +1,5 @@
 // expect: type 'option[Color]' does not implement trait 'Code', so 'code' cannot be called on it
+overflow off
 trait Code {
   fn code(x: &Self) -> int
 }

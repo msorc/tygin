@@ -1,4 +1,5 @@
 // expect: '?' cannot be used in a 'ghost let'
+overflow off
 // A ghost is never computed, so it cannot return early either.
 fn half(x: int) -> option[int] = if x % 2 == 0 { Some(x / 2) } else { None }
 

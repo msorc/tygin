@@ -1,4 +1,3 @@
-overflow check
 // Collections of records and texts: a map from ids to orders, a queue of
 // orders, a set of names and a map from names to counts (texts are keys
 // like ints: Ord compares their bytes). Records and texts are linear, so

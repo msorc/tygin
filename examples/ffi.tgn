@@ -3,7 +3,6 @@
 // behind an opaque handle. Contracts of extern fns are trusted: each
 // 'requires' is proved at every call, each 'ensures' is assumed.
 link "ffi_glue.c"
-overflow check
 link "m"
 
 // From the C library (no glue needed).

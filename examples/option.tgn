@@ -1,4 +1,3 @@
-overflow check
 // Generic enums and records: 'enum option[T: type]' is checked and
 // compiled once per type it is used at (option[int], option[State], ...).
 

@@ -138,7 +138,7 @@ the goal may still hold. Strengthen the contract (exclude NaN or
 infinities with `is_nan`/`is_finite`, give bounds), or test the value at
 run time with an `if`.
 
-`--check-overflow` does not apply to floats (they overflow to infinity,
+Overflow checking does not apply to floats (they overflow to infinity,
 which is defined behaviour; a contract may exclude it with
 `is_finite(x)`).
 

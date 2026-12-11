@@ -1,5 +1,3 @@
-overflow check
-
 // Linear arrays: every array is freed exactly once, and every index
 // is proven in bounds at compile time — so no runtime checks remain.
 

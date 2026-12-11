@@ -354,8 +354,6 @@ but this call leaves it used up" otherwise, also at an early return of
 a `?`.
 
 ```tygin
-overflow check
-
 import "std/vec"
 
 fn feed(f: &own fn(int) -> int, n: nat) -> int {

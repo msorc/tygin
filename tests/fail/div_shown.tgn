@@ -1,4 +1,5 @@
 // expect: cannot prove: 0 <= 3 * n / 4 && 3 * n / 4 <= n - 1 && n - 1 <= n
+overflow off
 // Division and remainder are shown as written, not as their SMT expansion.
 fn copy(a: &arr(int, n), lo: int, hi: int) -> arr(int, hi - lo) requires 0 <= lo && lo <= hi && hi <= n {
   arr_new(hi - lo, 0)

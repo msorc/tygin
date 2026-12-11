@@ -3,7 +3,6 @@
 // a loop forgets it except for its invariant. It holds an int, a bool
 // or int/bool contents, and has no code: runtime code cannot read it.
 import "std/mset"
-overflow check
 
 // Clamps negatives to zero. 'clamped' counts the writes, which the
 // program never needs at run time, and the invariant ties the count to

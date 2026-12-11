@@ -1,7 +1,10 @@
 // warn: this '*' may overflow u64
 // not: error(s)
-// By default (overflow warn) a u64 overflow is a warning, like an int64 one.
+// In 'overflow warn' mode a u64 overflow is a warning, like an int64 one.
+overflow warn
+
 fn sq(x: u64) -> u64 = x * x
+
 fn main() {
   println(sq(3));
 }

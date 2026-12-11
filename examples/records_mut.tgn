@@ -1,5 +1,3 @@
-overflow check
-
 // Writes through record fields. A record owns its arrays, so their
 // contents are part of its type: 'b.limits[i]' reads them, a write
 // 'b.limits[i] = v' changes them in place, and the record's invariant

@@ -1,4 +1,3 @@
-overflow check
 // Benchmarks: 'bench fn' declarations are timed by
 // 'tygin bench examples/benchmarks.tgn [-run RE] [-time 1s]' (each in its
 // own process; 'tygin run' ignores them). The body runs again and again

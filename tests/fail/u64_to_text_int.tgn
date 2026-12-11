@@ -1,3 +1,2 @@
 // expect: expected u64, found int
-overflow check
 fn f(k: int) -> u64 { u64_to_text(k); 0 }

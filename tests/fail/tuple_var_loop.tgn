@@ -1,4 +1,5 @@
 // expect: assertion may not hold
+overflow off
 // A loop that reassigns a tuple var forgets its parts except what the invariant says.
 fn main() {
   var st = (0, 1);

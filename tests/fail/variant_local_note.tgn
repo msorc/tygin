@@ -1,4 +1,5 @@
-// expect: 'm' is the index of that name in the declaration of variant 'Two', for 'p' matched on line 8; 'r.n' is m + 1
+// expect: 'm' is the index of that name in the declaration of variant 'Two', for 'p' matched on line 9; 'r.n' is m + 1
+overflow off
 // No field carries m itself, so a note explains it.
 enum pairs(n: nat) { Empty where n == 0, Two(a: int, rest: pairs(m + 1)) where n == m + 3 }
 

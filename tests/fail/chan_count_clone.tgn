@@ -1,4 +1,5 @@
 // expect: 'clone' may split off more messages than 'tx' has left
+overflow off
 fn two(out: sender[int](2)) {
   send(out, 1);
   send(out, 2);

@@ -1,4 +1,3 @@
-overflow check
 // Conversions between text, arr(u8) and arr(int): copies with equal contents.
 
 fn sum(a: &arr(int, n)) -> int

@@ -330,8 +330,6 @@ type is written with arguments, so a `leader[str]` is rejected before
 any of its functions are called:
 
 ```tygin
-overflow check
-
 enum Level { Low, Mid, High }
 
 // A running maximum: the bound is on the type, so 'leader[str]' is rejected.

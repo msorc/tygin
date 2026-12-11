@@ -3,7 +3,6 @@
 // vec's contents through the generic vec_push / vec_get / vec_set /
 // vec_pop, at every element type whose contents are tracked (int,
 // bool, simple enums).
-overflow check
 import "std/vec"
 import "std/map"
 import "std/hashmap"

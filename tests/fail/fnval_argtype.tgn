@@ -1,4 +1,5 @@
 // expect: should be int, found bool
+overflow off
 fn add(a: int, b: int) -> int = a + b
 fn main() {
   let f = add;

@@ -1,4 +1,5 @@
 // expect: 'if' branches have different function types
+overflow off
 fn half(x: nat) -> int = x / 2
 fn neg(x: int) -> int = -x
 fn main() {

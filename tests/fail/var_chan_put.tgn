@@ -1,4 +1,5 @@
 // expect: precondition of 'put' may not hold
+overflow off
 // A counted 'var' endpoint keeps its count: one send too many is caught.
 fn put(tx: sender[int](k), x: int) -> sender[int](k - 1) requires k > 0 {
   send(tx, x);

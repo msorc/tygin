@@ -4,7 +4,7 @@
 
 | Type | Values | Notes |
 |---|---|---|
-| `int` | 64-bit integers: `42`, `-7`, `1_000_000`, `0xff`, `0b1010` | Statically treated as mathematical integers; `--check-overflow` proves int64 safety ([Overflow](overflow.md)) |
+| `int` | 64-bit integers: `42`, `-7`, `1_000_000`, `0xff`, `0b1010` | Statically treated as mathematical integers; every runtime operation is proved to stay in int64 ([Overflow](overflow.md)) |
 | `nat` | an `int` known to be `>= 0` | A parameter or field typed `nat` must be proved non-negative |
 | `u8`, `u16`, `u32`, `i8`, `i16`, `i32` | an `int` in the type's range (`0..255` for `u8`) | Fixed-width: the range is proved where a value is stored as one and known where it is received; arrays and fields store them compactly; `to_u8(x)` checks, `wrap_u8(x)` wraps ([Integers](overflow.md#fixed-width-integers)) |
 | `bool` | `true`, `false` | |
@@ -52,7 +52,6 @@ generics, library functions and built-ins, and calls chain left to
 right.
 
 ```tygin
-overflow check
 import "std/vec"
 
 fn twice(x: int) -> int(2 * x) requires -1000000000 <= x && x <= 1000000000 =

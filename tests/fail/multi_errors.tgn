@@ -1,4 +1,5 @@
 // expect: array index may be out of bounds
+overflow off
 // A failed proof is reported and then assumed, so checking goes on and
 // the independent division error below is reported too (see
 // TestMultipleErrors).

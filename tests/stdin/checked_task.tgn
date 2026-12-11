@@ -1,4 +1,3 @@
-overflow check
 // A runtime check that fails inside a task: the program stops with
 // status 4 after the output printed so far, as with any runtime error.
 checked fn share(total: int, parts: int) -> int

@@ -32,8 +32,6 @@
 
 import "time"
 
-overflow check
-
 // off_ok: a UTC offset in seconds that a zone may hold (+-18 hours).
 spec fn off_ok(o: int) -> bool = -64800 <= o && o <= 64800
 

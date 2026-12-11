@@ -1,4 +1,5 @@
 // expect: it calls 'f', a function value
+overflow off
 // A function value could be anything, so a Hash impl may not call one.
 import "std/hash"
 

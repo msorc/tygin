@@ -1,5 +1,3 @@
-overflow check
-
 // Arrays of arrays and tuples in 'var's.
 //
 // arr(arr(int), n) holds rows of any lengths. Rows are linear elements

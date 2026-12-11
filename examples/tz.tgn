@@ -1,4 +1,3 @@
-overflow check
 // Time zones with daylight saving from TZif files (std/tz).
 // Run from the repository root: the fixtures are in examples/data/
 // (copies of the system's Europe/Berlin and Australia/Sydney files).

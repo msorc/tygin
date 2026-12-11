@@ -12,7 +12,7 @@ import (
 // solver): x & y, x | y, x ^ y, ~x, x << k, x >> k. Values stay
 // mathematical ints; the operators are two's complement ones, which
 // agree with C's int64_t on int64 operands. A shift amount is proved to
-// be in 0..63. '<<' is multiplication by 2^k, so '--check-overflow'
+// be in 0..63. '<<' is multiplication by 2^k, so overflow checking
 // checks it like '*'; the others cannot leave int64 when their operands
 // are int64.
 
@@ -61,7 +61,7 @@ func (fs *fstate) bitNot(e *syntax.UnE, t Ty) Ty {
 	return TyInt{Idx: r}
 }
 
-// inRange assumes, under --check-overflow, that the result of an
+// inRange assumes, under --check-overflow only, that the result of an
 // operator that cannot overflow is an int64 (its operands are runtime
 // values, so they are); noOverflow assumes the same after its proof.
 func (fs *fstate) inRange(t static.Term) {

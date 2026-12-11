@@ -3,7 +3,6 @@
 // writes change a, never s. Ghosts are erased (no code) and runtime
 // code cannot read them.
 import "std/mset"
-overflow check
 
 // Two passes. The first clamps negatives to zero; the second reverses
 // the array by swaps. 'mid' names the contents between the passes, so

@@ -1,4 +1,3 @@
-overflow check
 // Texts and records as keys of the ordered map and set. Texts have Eq,
 // Ord and Show: '==' and '<' compare their bytes (a proper prefix
 // first), borrowing both sides. A record has '<' when all its fields

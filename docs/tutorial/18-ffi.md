@@ -26,7 +26,6 @@ The C standard library has plenty of functions with sharp edges. The
 `labs` overflows on the most negative int64:
 
 ```tygin
-overflow check
 // <ctype.h>: the argument must be EOF (-1) or an unsigned char value;
 // anything else is undefined behaviour in C. The 'requires' makes that
 // a proof obligation at every call.

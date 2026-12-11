@@ -1,5 +1,3 @@
-overflow check
-
 fn clamp(x: int, lo: int, hi: int) -> (r: int)
   requires lo <= hi
   ensures lo <= r && r <= hi

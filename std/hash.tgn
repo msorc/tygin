@@ -18,8 +18,6 @@
 // on equal keys hashing alike; std/hashmap.tgn states its probe
 // sequences with it.
 
-overflow check
-
 trait Hash {
   fn hash(x: &Self) -> int
 }

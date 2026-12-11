@@ -107,7 +107,7 @@ Things to notice:
   `NotFloat`; `float_to_text(x)` is the reverse.
 
 There is no `%` on floats (write `x - y * floor(x / y)`), and
-`--check-overflow` does not apply to them: float overflow is a defined
+overflow checking does not apply to them: float overflow is a defined
 infinity.
 
 ## Fixed-width integers
@@ -128,7 +128,6 @@ Arrays of them are compact (`arr(u8, n)` is a `uint8_t` buffer), which
 makes them the natural type for bytes, pixels and wire formats:
 
 ```tygin
-overflow check
 // Fletcher-16: two running sums modulo 255, packed into 16 bits.
 // Every range below is proved; nothing is tested at run time.
 fn fletcher16(d: &arr(u8, n)) -> u16 {
@@ -229,17 +228,19 @@ undefined), `x >> k` rounds down (`-7 >> 1` is `-4`), and `x & m` with a
 mask `m` that is a variable is known to be in `0..m` when `m >= 0`,
 which is what indexing a table with `h & (n - 1)` needs.
 
-## Overflow: `--check-overflow`
+## Overflow checking
 
 The checker treats `int` as a mathematical integer while the program
-computes in int64. A program that overflows at run time can still
-verify, so every runtime `+ - * / %` is also checked to stay in int64:
-a failure is a warning by default, and an error with `--check-overflow`
-(`--no-check-overflow`, or `overflow off` in a file, turns the check off):
+computes in int64. A program that overflows at run time could still
+verify, so every runtime `+ - * / %` is also checked to stay in int64,
+and a failure is an error like any other. A file can opt out with a
+header line: `overflow off` turns the check off, `overflow warn` makes
+failures warnings that never fail the check. The flags
+`--no-check-overflow` and `--warn-overflow` do the same for a whole run:
 
 ```sh
-tygin check --check-overflow prog.tgn
-tygin run --check-overflow prog.tgn
+tygin check prog.tgn                    # possible overflows are errors
+tygin check --warn-overflow prog.tgn    # ... warnings
 ```
 
 Our `brighten` above takes `k: int`, so `v + k` can overflow when `k` is
@@ -251,7 +252,7 @@ error: this '+' may overflow int64
    |
 15 |   if v + k > 255 { 255 } else if v + k < 0 { 0 } else { v + k }
    |      ^
-  = --check-overflow requires every runtime result to fit in [-2^63, 2^63 - 1]
+  = every runtime result must fit in [-2^63, 2^63 - 1] ('overflow off' at the top of the file turns the check off)
   = bound the operands with 'requires' or a runtime check
   = cannot prove: v + k >= -9223372036854775808 && v + k <= 9223372036854775807
   = counterexample: k = 9223372036854775807, v = 1
@@ -259,7 +260,8 @@ error: this '+' may overflow int64
 
 The fixes are always one of: bound the inputs (a `requires`, or a
 narrower type), test at run time and handle the big case, or carry a
-bound through a loop invariant. This program verifies in both modes:
+bound through a loop invariant. This program verifies with every
+overflow proved:
 
 ```tygin
 // A sum of u32s fits as long as there are not too many of them.
@@ -303,12 +305,14 @@ fn main() {
   cannot, and the checker sees why.
 - `brighten`: an `i16` step makes `v + k` small, with no `requires`.
 
-Why are failures only warnings? Most programs would need bounds on
-nearly every input: a factorial of 30 really does overflow. Make them
-errors for code that handles untrusted sizes, money or hashes; the
-[overflow page](../language/overflow.md#why-overflow-failures-are-warnings-not-errors-yet)
-has the numbers and the plan. A test file in this repository asks for it
-with a second header line `// flags: --check-overflow`.
+Some programs are about something else and compute with unbounded ints
+on purpose (a factorial demo: a factorial of 30 really does overflow).
+Such a file starts with `overflow off`; code that handles untrusted
+sizes, money or hashes should bound its arithmetic instead. Code written
+when overflows were only warnings gets the old behaviour back with an
+`overflow warn` line; the
+[overflow page](../language/overflow.md#migrating-code-written-for-the-warning-default)
+has the details.
 
 ## Randomness and time
 
@@ -324,7 +328,6 @@ Because `random_int`'s result is known to be in range, a random number
 can index an array with no check:
 
 ```tygin
-overflow check
 // Roll two dice many times and count the sums; estimate pi by throwing
 // points at a square. seed_random makes the run repeatable.
 fn main() {
@@ -433,8 +436,7 @@ error: '*' on float and int: ints and floats do not mix implicitly
   = convert the int with to_float(n), or the float with to_int(x) (truncates toward zero)
 ```
 
-Forgetting the size bound in `total` only shows up in overflow mode, at
-the `+`:
+Forgetting the size bound in `total` shows up at the `+`:
 
 ```text
 error: this '+' may overflow int64
@@ -442,7 +444,7 @@ error: this '+' may overflow int64
   |
 7 |     s = s + x;
   |         ^
-  = --check-overflow requires every runtime result to fit in [-2^63, 2^63 - 1]
+  = every runtime result must fit in [-2^63, 2^63 - 1] ('overflow off' at the top of the file turns the check off)
   = bound the operands with 'requires' or a runtime check
   = cannot prove: s + x >= -9223372036854775808 && s + x <= 9223372036854775807
   = counterexample: s = 9223372032559808513, x = 4294967295
@@ -454,8 +456,8 @@ error: this '+' may overflow int64
    one decimal, right-aligned.
 2. Write `to_byte(x: int) -> u8` that saturates below 0 and above 255,
    without `to_u8` or `wrap_u8`.
-3. Write `avg(a: u32, b: u32) -> u32`. Does it need a `requires`? Does
-   it pass `--check-overflow`?
+3. Write `avg(a: u32, b: u32) -> u32`. Does it need a `requires` for
+   its result to fit, and for `a + b` to fit in int64?
 4. Write a Fisher-Yates `shuffle(a: &arr(int, n))` with `random_int` and
    prove (with `std/mset`, [chapter 15](15-specifications.md)) that it
    returns a permutation of its input.
@@ -514,8 +516,8 @@ fn main() {
 ```
 
 `avg` needs no `requires`: `a + b` is computed as an int (up to about
-2^33, far inside int64), and half of it fits a `u32`. The whole program
-also verifies with `--check-overflow`.
+2^33, far inside int64), and half of it fits a `u32`, so every overflow
+proof of the program goes through.
 
 </details>
 

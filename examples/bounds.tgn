@@ -2,7 +2,6 @@
 // is checked once against that, and each call is checked to pass a
 // type that has it.
 import "std/order"
-overflow check
 
 enum Level { Low, Mid, High }
 enum option[T: type] { None, Some(value: T) }

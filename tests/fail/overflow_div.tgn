@@ -1,4 +1,3 @@
 // expect: this '/' may overflow int64
-// flags: --check-overflow
 fn q(a: int, b: int) -> int requires b != 0 = a / b
 fn main() { println(q(7, 2)); }

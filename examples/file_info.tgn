@@ -1,4 +1,3 @@
-overflow check
 // File metadata: size, kind and modification time through stat(2).
 fn kind_name(k: file_kind) -> str = match k {
   RegularFile => "file",

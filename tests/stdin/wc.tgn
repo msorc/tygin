@@ -1,4 +1,3 @@
-overflow check
 // Counts lines, words and bytes of stdin with read_byte (no tasks: the
 // plain stdio path).
 // A counter that stops at the top of int64 instead of overflowing.

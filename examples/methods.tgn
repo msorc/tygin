@@ -9,7 +9,6 @@
 import "std/vec"
 import "std/order"
 import "../apps/lib/geom" as g
-overflow check
 
 trait Shape {
   fn area(s: &Self) -> int ensures result >= 0 && result <= 3000000000000

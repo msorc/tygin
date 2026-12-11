@@ -1,5 +1,3 @@
-overflow check
-
 fn show(label: str, x: int) {
   println(f"{label}: {x}");
 }

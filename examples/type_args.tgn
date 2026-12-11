@@ -1,5 +1,3 @@
-overflow check
-
 // Texts and records as type arguments: option[text], result[order, E],
 // pair[order, int]. An instance whose payload or field holds a linear
 // value is linear itself: used exactly once, freed with everything it

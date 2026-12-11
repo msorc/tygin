@@ -53,13 +53,13 @@ result of a call to a function with no `ensures`, a note says so:
 
 ```
 error: assertion may not hold
-  --> tests/fail/no_ensures_note.tgn:6:10
+  --> tests/fail/no_ensures_note.tgn:7:10
   |
-6 |   assert r == 4;
+7 |   assert r == 4;
   |          ^
   = 'assert' is checked at compile time and erased from the program
   = cannot prove: r == 4
-  = 'inc' (called on line 5) has no 'ensures' about its result, so the caller knows nothing of it; add 'ensures' to 'inc' (like '-> (r: int) ensures r == ...') or give the result an index ('-> int(x + 1)')
+  = 'inc' (called on line 6) has no 'ensures' about its result, so the caller knows nothing of it; add 'ensures' to 'inc' (like '-> (r: int) ensures r == ...') or give the result an index ('-> int(x + 1)')
   = counterexample: r = 2
 ```
 
@@ -217,9 +217,9 @@ what `tygin check` prints today.
 
 ```
 error: 'b' is annotated 'u8' but may not fit in 0..255
-  --> tests/fail/fixed_annot.tgn:4:7
+  --> tests/fail/fixed_annot.tgn:5:7
   |
-4 |   let b: u8 = x + 1;
+5 |   let b: u8 = x + 1;
   |       ^
   = bound it, or reduce it on purpose with wrap_u8(x)
   = cannot prove: x + 1 >= 0 && x + 1 <= 255
@@ -232,10 +232,13 @@ error: 'b' is annotated 'u8' but may not fit in 0..255
 | `the initial value may not fit in u8 (0..255)` / `build it with arr_new[T = u8](n, v)` | A compact array is made with an explicit element type |
 | `'v' is declared u16 but the new value may not fit in 0..65535` | Each assignment to a fixed-width `var` is a store |
 | `'m' is a u8 (from its initial value) but the new value may not fit in 0..255` (`fixed_var_keeps_range.tgn`) | A `var` set from a `u8` is a `u8`: bound the new value, or declare `var m: int = ...` to hold any int |
-| `warning: this '*' may overflow int64` (default; an error with `--check-overflow` or `overflow check`) | Bound the operands with `requires`, or opt out: `overflow off` in the file header, `--no-check-overflow` |
+| `this '*' may overflow int64` (also `+ - / %` and unary `-`; `overflow_default.tgn`) | An error by default: every runtime result must fit in int64. Bound the operands with `requires`, an invariant or a runtime test, wrap on purpose (`wrap_u32`, `wrap_u64`), or opt out for the file: `overflow off` (no checks) or `overflow warn` (warnings) in its header; `--no-check-overflow` / `--warn-overflow` for a whole run ([Overflow checking](language/overflow.md#overflow-checking)) |
+| `warning: this '*' may overflow int64` | The same in a file that says `overflow warn` (or with `--warn-overflow`): printed, never fails the check |
+| `this '+' may overflow u64 (above 18446744073709551615)` / `this '-' may go below 0: a u64 has no negative values` (`u64_overflow.tgn`, `u64_underflow.tgn`) | Bound the operands, or wrap on purpose: `wrap_u64(a + b)` |
+| `--check-overflow and --warn-overflow contradict each other` | Give at most one of `--check-overflow`, `--warn-overflow`, `--no-check-overflow` |
 | `this file already has an 'overflow' line` | A file has one `overflow off\|warn\|check` line |
 | `the shift amount k may be out of range (0..63)` (`bits_shift_range.tgn`) | Shifting by a negative amount or by 64 or more is undefined in C: test `k` first, or mask it (`k & 63`) |
-| `this '<<' may overflow int64` (with `--check-overflow`, `bits_shl_overflow.tgn`) | `x << k` is `x * 2^k`: bound `x` and `k` |
+| `this '<<' may overflow int64` (`bits_shl_overflow.tgn`) | `x << k` is `x * 2^k`: bound `x` and `k` |
 | `'&' works on ints, not bools` (`bits_on_bools.tgn`), `'~' works on ints, not bools` | Bitwise operators are for ints; for bools write `&&`, `\|\|`, `!=`, `!` |
 | `'^' works on ints only, not floats` (`bits_on_floats.tgn`) | Convert with `to_int(x)` first |
 | `integer literal 0x8000_0000_0000_0000 out of range` (`hex_out_of_range.tgn`) | Ints are signed 64-bit: the largest literal is `0x7fff_ffff_ffff_ffff` |

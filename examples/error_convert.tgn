@@ -1,5 +1,3 @@
-overflow check
-
 // Error conversion for '?': a parser has its own error type, the
 // program has a larger one. 'convert fn' declares how a parse error
 // becomes a program error; every '?' on a result[_, perr] inside a

@@ -3,7 +3,6 @@
 // lib/arrays imports lib/ints too, and ints is still loaded only once.
 import "lib/ints"
 import "lib/arrays"
-overflow check
 
 fn main() {
   let scores = arr_new(6, 0);

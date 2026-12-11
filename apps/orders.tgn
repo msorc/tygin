@@ -1,5 +1,3 @@
-overflow check
-
 // Orders as a linear, state-indexed resource, plus a wallet balance.
 //
 //   new_order --> CREATED --pay--> PAID --ship--> SHIPPED --deliver--> (done)

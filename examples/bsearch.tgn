@@ -1,5 +1,3 @@
-overflow check
-
 // Binary search over a sorted array. The checker proves every index is
 // in bounds and that the search terminates; the C output has no checks.
 

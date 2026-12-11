@@ -1,2 +1,1 @@
-overflow check
 fn cube(x: int) -> int = x * x * x

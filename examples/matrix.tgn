@@ -1,5 +1,3 @@
-overflow check
-
 // Matrices as arrays of arrays, with their contents tracked.
 //
 // arr(arr(int), h) holds h rows. The checker tracks every row's length

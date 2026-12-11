@@ -1,5 +1,3 @@
-overflow check
-
 // Hash maps with text keys and linear values. std/hashmap keeps its
 // entries dense (n keys and n values, in no particular order) behind an
 // index table, so keys and values may be texts, records and other

@@ -1,4 +1,5 @@
 // expect: cannot move an element out of the array 'hs'
+overflow off
 fn main() {
   let a = arr_new(2, 5);
   var hs = arr_empty[T = own fn(int) -> int](1);

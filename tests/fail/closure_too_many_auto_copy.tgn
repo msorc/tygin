@@ -1,4 +1,5 @@
 // expect: this closure captures 5 values ('a', 'b', 'c', 'd', 'e'), but a copyable 'fn' holds at most 4
+overflow off
 fn apply(f: fn(int) -> int, x: int) -> int = f(x)
 fn main() {
   let a = 1;

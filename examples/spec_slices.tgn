@@ -7,7 +7,6 @@
 // (0 <= lo <= hi <= n). Slices are erased; at run time a copy is
 // slice(a, i, j).
 import "std/mset"
-overflow check
 
 spec fn sorted(s: seq(int)) -> bool =
   forall i, j :: 0 <= i && i <= j && j < len(s) ==> s[i] <= s[j]

@@ -1,3 +1,2 @@
 // expect: may be negative, so it is not a u64
-overflow check
 fn f(a: int) -> u64 = to_u64(a)

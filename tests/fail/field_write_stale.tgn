@@ -1,4 +1,5 @@
 // expect: assertion may not hold
+overflow off
 type bag(n) requires n > 0 { items: arr(int, n) }
 
 impl bag {

@@ -49,7 +49,9 @@ flags (before or after FILE):
   -stability N      check: prove every obligation under N solver seeds (no disk
                     cache) and report those whose answer (brittle) or time varies
   -v                check: print the solver's version; test/bench: show all output
-  --check-overflow  int arithmetic overflowing int64 is an error (default: a warning)
+  --check-overflow  overflow is an error in every file, whatever its 'overflow'
+                    header says (without a header it is an error already)
+  --warn-overflow   overflow is a warning in every file (does not fail the check)
   --no-check-overflow  do not check int arithmetic for overflow at all
   -o OUT      output binary for build
   --cflags F  C compiler flags (default: -O2)
@@ -70,10 +72,14 @@ func main() {
 			os.Exit(runVersion(os.Stdout)) // stability.go
 		case "lsp":
 			fset := flag.NewFlagSet("lsp", flag.ExitOnError)
-			overflow := fset.Bool("check-overflow", false, "overflow is an error")
+			overflow := fset.Bool("check-overflow", false, "overflow is an error in every file")
+			warnOverflow := fset.Bool("warn-overflow", false, "overflow is a warning in every file")
 			noOverflow := fset.Bool("no-check-overflow", false, "no overflow checks")
 			_ = fset.Parse(os.Args[2:])
-			check.CheckOverflow, check.NoCheckOverflow = *overflow, *noOverflow
+			if overflowFlagsClash(*overflow, *warnOverflow, *noOverflow) {
+				os.Exit(2)
+			}
+			check.CheckOverflow, check.WarnOverflow, check.NoCheckOverflow = *overflow, *warnOverflow, *noOverflow
 			os.Exit(lsp.Run(os.Stdin, os.Stdout, os.Stderr))
 		}
 	}
@@ -95,7 +101,8 @@ func main() {
 	ldflags := fset.String("ldflags", "", "extra linker arguments, after the sources")
 	debug := fset.Bool("g", false, "debug info: #line directives to the Tygin source, and -g -O0")
 	jobs := fset.Int("j", 0, "declarations to check in parallel (0: one per CPU)")
-	overflow := fset.Bool("check-overflow", false, "int arithmetic overflowing int64 is an error (default: a warning)")
+	overflow := fset.Bool("check-overflow", false, "int arithmetic overflowing int64 is an error in every file, whatever its header says")
+	warnOverflow := fset.Bool("warn-overflow", false, "int arithmetic overflowing int64 is a warning in every file")
 	noOverflow := fset.Bool("no-check-overflow", false, "do not check int arithmetic for overflow")
 	runPat := fset.String("run", "", "test: run only the tests whose name matches this regular expression")
 	verbose := fset.Bool("v", false, "test: show the output of passing tests too")
@@ -137,11 +144,10 @@ func main() {
 	prog := res.Prog
 	setLineFix(res)
 	check.Jobs = *jobs
-	if *overflow && *noOverflow {
-		fmt.Fprintln(os.Stderr, "tygin: --check-overflow and --no-check-overflow contradict each other")
+	if overflowFlagsClash(*overflow, *warnOverflow, *noOverflow) {
 		os.Exit(2)
 	}
-	check.CheckOverflow, check.NoCheckOverflow = *overflow, *noOverflow
+	check.CheckOverflow, check.WarnOverflow, check.NoCheckOverflow = *overflow, *warnOverflow, *noOverflow
 	if *stability > 0 {
 		if cmd != "check" {
 			fmt.Fprintln(os.Stderr, "tygin: -stability works with 'tygin check' only")
@@ -240,8 +246,28 @@ func printWarnings(w io.Writer, res *load.Result, warns []*diag.Error, color boo
 		if n > maxShownWarnings {
 			more = fmt.Sprintf(" (%d shown)", maxShownWarnings)
 		}
-		fmt.Fprintf(w, "%d warning(s)%s; '--check-overflow' lists them as errors, 'overflow off' in the file header or '--no-check-overflow' silences them\n", n, more)
+		fmt.Fprintf(w, "%d warning(s)%s; without 'overflow warn' (or '--warn-overflow') they are errors, 'overflow off' in the file header or '--no-check-overflow' silences them\n", n, more)
 	}
+}
+
+// overflowFlagsClash reports (on stderr) when more than one of
+// --check-overflow, --warn-overflow and --no-check-overflow is given.
+func overflowFlagsClash(check, warn, off bool) bool {
+	var given []string
+	if check {
+		given = append(given, "--check-overflow")
+	}
+	if warn {
+		given = append(given, "--warn-overflow")
+	}
+	if off {
+		given = append(given, "--no-check-overflow")
+	}
+	if len(given) > 1 {
+		fmt.Fprintf(os.Stderr, "tygin: %s contradict each other: give one overflow mode\n", strings.Join(given, " and "))
+		return true
+	}
+	return false
 }
 
 // runFmt implements 'tygin fmt [-check] [--no-color] FILE...'.

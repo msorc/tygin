@@ -1,4 +1,3 @@
-overflow check
 // Proof hints: ways to keep a proof easy for the solver, and stable
 // across solver versions (docs/language/specs.md, "Proof hints").
 

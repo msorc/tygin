@@ -1,4 +1,3 @@
-overflow check
 // slice(a, i, j) copies elements i..j-1 of a borrowed array into a new
 // owned array of length j - i. The bounds are proved, and the copy's
 // contents are known: element k of the slice is a[i + k].

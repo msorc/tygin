@@ -1,4 +1,5 @@
 // expect: recv on 'rx', which may have no message left to receive
+overflow off
 fn two(out: sender[int](2)) {
   send(out, 1);
   send(out, 2);

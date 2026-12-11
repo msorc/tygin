@@ -63,13 +63,14 @@ for m in tests/pkg/*/tygin.pkg; do
   if (cd "$d" && TYGIN_PKG=$pkgcache "$pkgbin" pkg verify) >/dev/null 2>"$ERRF"; then pass=$((pass+1)); else echo "FAIL (tygin pkg verify): $d"; cat "$ERRF"; failn=$((failn+1)); fi
 done
 rm -rf "$pkgcache"
-# Warnings (default overflow mode): 'tygin check' must succeed, its output must
-# contain the '// warn:' text of the header and not the '// not:' text.
+# Warnings ('overflow warn' header or '--warn-overflow'): 'tygin check' must
+# succeed, its output must contain the '// warn:' text of the header and not
+# the '// not:' text. A '// flags:' line (line 2) gives checker flags.
 for f in tests/warn/*.tgn; do
   want=$(sed -n '1s|^// warn: ||p' "$f"); not=$(sed -n '2,3s|^// not: ||p' "$f")
-  out=$($TYGIN_BIN check "$f" --no-color 2>&1); rc=$?
+  out=$($TYGIN_BIN check "$f" --no-color $(flags "$f") 2>&1); rc=$?
   if [ $rc -eq 0 ] && printf '%s' "$out" | grep -qF "$want" && { [ -z "$not" ] || ! printf '%s' "$out" | grep -qF "$not"; }; then pass=$((pass+1)); else echo "FAIL (warnings): $f"; printf '%s\n' "$out" | sed 's/^/  /'; failn=$((failn+1)); fi
-  # --no-check-overflow silences every warning, --check-overflow makes them errors.
+  # --no-check-overflow silences every warning.
   if $TYGIN_BIN check "$f" --no-color --no-check-overflow 2>&1 | grep -q warning; then echo "FAIL (--no-check-overflow warns): $f"; failn=$((failn+1)); else pass=$((pass+1)); fi
 done
 # Every complete program (a ```tygin block with 'fn main') in docs/ must verify.

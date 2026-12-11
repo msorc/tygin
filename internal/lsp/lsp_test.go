@@ -302,8 +302,9 @@ func TestServerExtern(t *testing.T) {
 	}
 }
 
-// An overflow that cannot be ruled out is a Warning (severity 2) in the
-// default mode, and not an error.
+// An overflow that cannot be ruled out is an Error (severity 1) in the
+// default mode, and a Warning (severity 2) in a file that says
+// 'overflow warn'.
 func TestServerOverflowWarning(t *testing.T) {
 	if _, err := exec.LookPath("z3"); err != nil && os.Getenv("TYGIN_SMT") == "" {
 		t.Skip("z3 not found")
@@ -319,6 +320,14 @@ func TestServerOverflowWarning(t *testing.T) {
 		"text": "fn sq(x: int) -> int = x * x\nfn main() { println(sq(2)); }\n",
 	}})
 	ds := c.diagnostics(uri)
+	if len(ds) != 1 || get(ds[0], "severity") != float64(1) {
+		t.Fatalf("want one error, got %v", ds)
+	}
+	c.notify("textDocument/didChange", map[string]any{
+		"textDocument":   map[string]any{"uri": uri, "version": 2},
+		"contentChanges": []any{map[string]any{"text": "overflow warn\nfn sq(x: int) -> int = x * x\nfn main() { println(sq(2)); }\n"}},
+	})
+	ds = c.diagnosticsAt(uri, 2)
 	if len(ds) != 1 || get(ds[0], "severity") != float64(2) {
 		t.Fatalf("want one warning, got %v", ds)
 	}

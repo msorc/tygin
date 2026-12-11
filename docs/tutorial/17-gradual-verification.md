@@ -309,7 +309,6 @@ just out of reach for now (nonlinear arithmetic is the usual case). A
 `trusted fn` is a checked fn whose **own contract is not proved**:
 
 ```tygin
-overflow check
 // The integer square root. The loop invariant only bounds r, so the
 // 'ensures' is not proved: callers take it on trust.
 trusted fn isqrt(x: nat) -> (r: int)
@@ -390,8 +389,6 @@ Trust is a debt. Revisit it: often the proof is one invariant away. For
 other half:
 
 ```tygin
-overflow check
-
 fn isqrt(x: nat) -> (r: int)
   requires x <= 1000000000000
   ensures r >= 0 && r * r <= x && x < (r + 1) * (r + 1)

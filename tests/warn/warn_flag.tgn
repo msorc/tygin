@@ -1,0 +1,10 @@
+// warn: 1 warning(s)
+// flags: --warn-overflow
+// not: error(s)
+// No header: an overflow is an error by default, and '--warn-overflow'
+// makes it a warning in every file.
+fn sq(x: int) -> int = x * x
+
+fn main() {
+  println(sq(3));
+}

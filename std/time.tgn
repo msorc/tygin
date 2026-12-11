@@ -20,7 +20,6 @@
 // "...Z" or "...+hh:mm" / "...-hh:mm" to Unix seconds.
 
 // leap(y): y is a leap year.
-overflow check
 
 spec fn leap(y: int) -> bool = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0)
 

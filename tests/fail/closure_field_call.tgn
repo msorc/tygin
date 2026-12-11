@@ -1,4 +1,5 @@
 // expect: 'size' is a field of 'box', but not of function type
+overflow off
 type box { size: int, f: fn(int) -> int }
 impl box {
   fn new_box(f: fn(int) -> int) -> box = box { size: 1, f: f }

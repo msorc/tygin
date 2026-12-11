@@ -159,7 +159,11 @@ func CheckWarn(prog *syntax.Program, solver *static.Solver) (errs, warns []*diag
 }
 
 func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*diag.Error {
-	c := &checker{overflowFiles: prog.OverflowFiles, solver: solver, info: info, sigs: map[string]*Sig{}, recs: newTable[*RecDef](),
+	ovf := prog.OverflowFiles
+	if ovf == nil && prog.Overflow != "" {
+		ovf = map[string]string{"": prog.Overflow} // a single parsed file, not loaded
+	}
+	c := &checker{overflowFiles: ovf, solver: solver, info: info, sigs: map[string]*Sig{}, recs: newTable[*RecDef](),
 		enums: newTable[*EnumDef](), genEnums: map[string]*syntax.EnumDecl{}, genRecs: map[string]*syntax.TypeDecl{},
 		genVariants: map[string]*syntax.EnumDecl{}, variants: map[string]*VariantDef{}, declared: map[string]string{},
 		externs: map[string]*syntax.ExternTypeDecl{}, generics: map[string]*generic{}, insts: map[string]*Sig{}, specs: map[string]*SpecDef{},
@@ -555,13 +559,14 @@ const MaxErrors = 10
 type tooMany struct{}
 
 // CheckOverflow makes every runtime +, -, *, / and % prove that its
-// result fits in int64 and reports failures as errors in every file
-// (the --check-overflow mode). NoCheckOverflow turns the checks off in
-// every file (--no-check-overflow). With neither, a file's own
-// 'overflow off|warn|check' header line decides, and a file without one
-// is in warn mode: a failed proof is a warning, which does not fail the
-// check (overflow.md has the plan to make errors the default).
-var CheckOverflow, NoCheckOverflow bool
+// result fits in int64 and reports failures as errors in every file,
+// whatever its header says (the --check-overflow mode). NoCheckOverflow
+// turns the checks off in every file (--no-check-overflow), and
+// WarnOverflow reports failures as warnings in every file
+// (--warn-overflow). With none of them, a file's own 'overflow
+// off|warn|check' header line decides, and a file without one is in
+// check mode: a failed proof is an error.
+var CheckOverflow, NoCheckOverflow, WarnOverflow bool
 
 type overflowMode int
 
@@ -578,14 +583,16 @@ func (c *checker) overflowModeAt(pos diag.Pos) overflowMode {
 		return overflowError
 	case NoCheckOverflow:
 		return overflowOff
+	case WarnOverflow:
+		return overflowWarn
 	}
 	switch c.overflowFiles[pos.File] {
 	case "off":
 		return overflowOff
-	case "check":
-		return overflowError
+	case "warn":
+		return overflowWarn
 	}
-	return overflowWarn
+	return overflowError
 }
 
 const (
@@ -597,8 +604,8 @@ func inInt64(t static.Term) static.Term {
 	return static.And(static.Bin(">=", t, static.Int(minInt64)), static.Bin("<=", t, static.Int(maxInt64)))
 }
 
-// noOverflow proves, in --check-overflow mode, that result fits in
-// int64. Operands are runtime values, so they are in range already.
+// noOverflow proves, unless overflow checking is off where the
+// operation is, that result fits in int64. Operands are runtime values, so they are in range already.
 func (fs *fstate) noOverflow(pos diag.Pos, op string, result static.Term, operands ...static.Term) {
 	if fs.ghost || fs.erased > 0 {
 		return
@@ -622,12 +629,12 @@ func (fs *fstate) noOverflow(pos diag.Pos, op string, result static.Term, operan
 	if mode == overflowWarn {
 		fs.warning = true
 		fs.prove(inInt64(result), pos, msg,
-			"every runtime result should fit in [-2^63, 2^63 - 1]; this will be an error in a future release",
+			"every runtime result should fit in [-2^63, 2^63 - 1]; this is a warning only because of 'overflow warn' (or --warn-overflow)",
 			"bound the operands with 'requires' or a runtime check")
 		fs.warning = false
 	} else {
 		fs.prove(inInt64(result), pos, msg,
-			"--check-overflow requires every runtime result to fit in [-2^63, 2^63 - 1]",
+			"every runtime result must fit in [-2^63, 2^63 - 1] ('overflow off' at the top of the file turns the check off)",
 			"bound the operands with 'requires' or a runtime check")
 	}
 	fs.hyps = fs.hyps[:mark]

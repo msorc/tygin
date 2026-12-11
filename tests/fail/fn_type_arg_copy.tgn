@@ -1,4 +1,5 @@
 // expect: an 'own fn' value is linear
+overflow off
 fn dup[T: Copy](x: T) -> T = x
 fn main() {
   let a = arr_new(2, 1);

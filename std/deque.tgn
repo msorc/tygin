@@ -9,10 +9,8 @@
 // Linear like every record: the push and pop functions take it and give
 // it back, and free(d) drops it with its elements. In a loop invariant,
 // d.n is its length. The length is at most 2^48 (no real deque is
-// larger), which keeps the index arithmetic in int64 (--check-overflow
-// holds).
-
-overflow check
+// larger), which keeps the index arithmetic in int64 (its overflow
+// checks hold).
 
 type deque[T: type](n, f)
   requires 0 <= f && f <= n && n <= 0x1_0000_0000_0000

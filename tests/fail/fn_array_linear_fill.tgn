@@ -1,4 +1,5 @@
 // expect: arr_new cannot fill an array with own fn(int) -> int: one value cannot fill every slot
+overflow off
 fn main() {
   let a = arr_new(2, 5);
   let f = |i: int| a[0] + i;

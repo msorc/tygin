@@ -15,8 +15,8 @@ length:
 | `std/deque.tgn` | `deque[T](n, f)` | double-ended queue: two stacks; also of records and texts |
 | `std/hashmap.tgn` | `hashmap[K, V](n, c)` | hash map: `n` dense entries behind an index table of `c` slots, open addressing; keys need the trait `Hash` (`std/hash.tgn`), also texts and records; values of any type |
 
-Every library file is checked with `overflow check`, so no library
-arithmetic overflows: capacities are bounded in the type's invariant
+Every library file is checked in the default `check` overflow mode,
+so no library arithmetic overflows: capacities are bounded in the type's invariant
 (`vec`, `map`, `set` and `deque` at most 2^48,
 `hashmap` at most 2^40). A collection that is full at its maximum capacity stops the
 program with an error when it would grow; no machine holds that many
@@ -140,7 +140,6 @@ length: `vec_push`, `vec_pop`, `vec_try_pop` and `vec_replace` state
 [the value inside `Some`](#the-value-inside-some)).
 
 ```tygin
-overflow check
 import "std/vec"
 
 // The squares 0, 1, 4, ...: the loop invariant says what is inside,

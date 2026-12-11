@@ -1,3 +1,2 @@
 // expect: may be above the largest int (2^63 - 1)
-overflow check
 fn f(a: u64) -> int = to_int(a)

@@ -1,4 +1,5 @@
 // expect: assertion may not hold
+overflow off
 // An impl that writes through '&Self': callers forget the old contents.
 import "lib/bump" as w
 

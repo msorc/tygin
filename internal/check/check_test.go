@@ -201,23 +201,23 @@ func TestStructuralRecovery(t *testing.T) {
 		// Errors in clauses drop only the clause (Sig.Partial): the
 		// body and callers are checked, without cascades.
 		{"../../tests/fail/partial_sig.tgn", []string{
-			"7:80 unknown name 'nosuch' in static expression",
-			"12:57 'read_int' cannot be called in a static expression (only len(a) and 'spec fn's)",
-			"17:47 expected a static int here, found bool",
-			"22:70 expected a static bool here, found int",
-			"27:38 unknown name 'result' in static expression",
-			"33:5 array index may be out of bounds",
+			"8:80 unknown name 'nosuch' in static expression",
+			"13:57 'read_int' cannot be called in a static expression (only len(a) and 'spec fn's)",
+			"18:47 expected a static int here, found bool",
+			"23:70 expected a static bool here, found int",
+			"28:38 unknown name 'result' in static expression",
+			"34:5 array index may be out of bounds",
 		}},
 		// Errors in parameter and result types make that parameter (or
 		// the result) poison: bodies and calls are still checked.
 		{"../../tests/fail/partial_types.tgn", []string{
-			"4:25 '1.5' is a float: a float cannot be an index, a length or a measure",
-			"8:17 unknown type 'nosuch_type'",
-			"13:35 '2.5' is a float: a float cannot be an index, a length or a measure",
-			"17:24 '1.5' is a float: a float cannot be an index, a length or a measure",
-			"5:9 unknown variable 'nosuch'",
-			"10:9 unknown variable 'undefined_var'",
-			"22:7 array index may be out of bounds",
+			"5:25 '1.5' is a float: a float cannot be an index, a length or a measure",
+			"9:17 unknown type 'nosuch_type'",
+			"14:35 '2.5' is a float: a float cannot be an index, a length or a measure",
+			"18:24 '1.5' is a float: a float cannot be an index, a length or a measure",
+			"6:9 unknown variable 'nosuch'",
+			"11:9 unknown variable 'undefined_var'",
+			"23:7 array index may be out of bounds",
 		}},
 		{"../../tests/fail/partial_types_unknown.tgn", []string{
 			"3:10 unknown type 'nosuch_type'",
@@ -257,8 +257,8 @@ func TestStructuralRecovery(t *testing.T) {
 // 'match', a generic call, an 'if' and arithmetic; a poisoned length
 // reaching a 'requires' and an 'ensures'; an unknown function taking an
 // owned array; errors inside branches and loop bodies; an '= expr' body.
-const cascadeSrc = `enum State { A, B, C }
-enum option[T: type] { None, Some(value: T) }
+const cascadeSrc = `overflow off
+enum State { A, B, C } enum option[T: type] { None, Some(value: T) }
 
 fn take(a: arr(int, n)) -> int requires n > 0 { let v = a[0]; free(a); v }
 fn pair(x: int) -> (int, int) { (x, x) }
@@ -311,8 +311,10 @@ fn main() {}
 `
 
 // TestOverflowWarnings: the default mode reports a possible overflow as
-// a warning (no error), a file's 'overflow off' silences it and
-// --no-check-overflow silences every file. Not parallel: it sets globals.
+// an error, a file's 'overflow warn' as a warning, its 'overflow off'
+// silences it, --no-check-overflow silences every file, --warn-overflow
+// makes every file warn and --check-overflow makes every file an error.
+// Not parallel: it sets globals.
 func TestOverflowWarnings(t *testing.T) {
 	s := sharedSolver(t)
 	count := func(path string) (errs, warns int) {
@@ -323,20 +325,32 @@ func TestOverflowWarnings(t *testing.T) {
 		e, w := check.CheckWarn(res.Prog, s)
 		return len(e), len(w)
 	}
-	if e, w := count("../../tests/warn/default.tgn"); e != 0 || w != 1 {
-		t.Errorf("default: %d errors, %d warnings; want 0 and 1", e, w)
+	if e, w := count("../../tests/fail/overflow_default.tgn"); e != 1 || w != 0 {
+		t.Errorf("default: %d errors, %d warnings; want 1 and 0", e, w)
+	}
+	if e, w := count("../../tests/warn/header_warn.tgn"); e != 0 || w != 1 {
+		t.Errorf("overflow warn: %d errors, %d warnings; want 0 and 1", e, w)
 	}
 	if e, w := count("../../tests/warn/off.tgn"); e != 0 || w != 0 {
 		t.Errorf("overflow off: %d errors, %d warnings; want 0 and 0", e, w)
 	}
 	check.NoCheckOverflow = true
-	if e, w := count("../../tests/warn/default.tgn"); e != 0 || w != 0 {
-		t.Errorf("--no-check-overflow: %d errors, %d warnings; want 0 and 0", e, w)
+	for _, f := range []string{"../../tests/warn/header_warn.tgn", "../../tests/fail/overflow_default.tgn"} {
+		if e, w := count(f); e != 0 || w != 0 {
+			t.Errorf("--no-check-overflow, %s: %d errors, %d warnings; want 0 and 0", f, e, w)
+		}
 	}
 	check.NoCheckOverflow = false
+	check.WarnOverflow = true
+	if e, w := count("../../tests/fail/overflow_default.tgn"); e != 0 || w != 1 {
+		t.Errorf("--warn-overflow: %d errors, %d warnings; want 0 and 1", e, w)
+	}
+	check.WarnOverflow = false
 	check.CheckOverflow = true
-	if e, w := count("../../tests/warn/default.tgn"); e != 1 || w != 0 {
-		t.Errorf("--check-overflow: %d errors, %d warnings; want 1 and 0", e, w)
+	for _, f := range []string{"../../tests/warn/header_warn.tgn", "../../tests/warn/off.tgn"} {
+		if e, w := count(f); e != 1 || w != 0 {
+			t.Errorf("--check-overflow, %s: %d errors, %d warnings; want 1 and 0", f, e, w)
+		}
 	}
 	check.CheckOverflow = false
 }

@@ -1,6 +1,5 @@
 // Rectangles of bounded sides, for the package test.
 import "util/clamp"
-overflow check
 
 type rect(w, h) requires 0 <= w && w <= 1000000 && 0 <= h && h <= 1000000 {
   w: int(w),

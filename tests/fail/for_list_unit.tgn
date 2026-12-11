@@ -1,4 +1,5 @@
 // expect: a loop body must produce unit
+overflow off
 enum list(n: nat) {
   Nil where n == 0,
   Cons(head: int, tail: list(m)) where n == m + 1,

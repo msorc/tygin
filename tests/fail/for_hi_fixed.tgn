@@ -1,4 +1,5 @@
 // expect: assertion may not hold
+overflow off
 // hi is evaluated once: growing n in the body does not extend the loop.
 fn main() {
   var n = 2;

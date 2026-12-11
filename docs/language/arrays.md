@@ -184,8 +184,6 @@ A `var` can hold an array, so a loop can replace the array it works on,
 for example to grow a buffer:
 
 ```tygin
-overflow check
-
 fn grow(a: arr(int, n)) -> arr(int, 2 * n + 1) requires n <= 1000000 {
   let b = arr_new(2 * n + 1, 0);
   free(a);
@@ -390,8 +388,6 @@ exists, so a read never sees a missing one. Elements are linear and
 follow the rules above:
 
 ```tygin
-overflow check
-
 type order(p) requires 0 <= p && p <= 1000000 {
   id: int,
   price: int(p),
@@ -552,7 +548,6 @@ over a matrix state their progress with `forall i, j` and transposes
 prove where each cell went (`examples/matrix.tgn` has more):
 
 ```tygin
-overflow check
 // Every row of g has w cells, all v.
 spec fn filled_with(g: arr(arr(int)), h: int, w: int, v: int) -> bool =
   forall i, j :: 0 <= i && i < h && 0 <= j && j < w ==> len(g[i]) == w && g[i][j] == v
@@ -645,7 +640,6 @@ function that takes the row as a `&` parameter knows its contents for
 the whole call:
 
 ```tygin
-overflow check
 fn words(n: nat) -> (r: arr(text, n)) {
   var r = arr_empty[T = text](n);
   for i in 0..n invariant len(r) == i {

@@ -39,8 +39,9 @@ after the file, as in `tygin check --no-color f.tgn` or
 | Flag | Meaning |
 |---|---|
 | `-j N` | Check N declarations in parallel (default: one per CPU) |
-| `--check-overflow` | Int arithmetic that may overflow int64 is an error (by default it is a warning; [Overflow](language/overflow.md)) |
+| `--warn-overflow` | Int arithmetic that may overflow int64 is a warning in every file, not an error (by default it is an error; [Overflow](language/overflow.md)) |
 | `--no-check-overflow` | Do not check int arithmetic for overflow at all, in any file |
+| `--check-overflow` | A possible overflow is an error in every file, even in one whose header says `overflow off` or `overflow warn` |
 | `-o OUT` | Output binary for `build` |
 | `--cflags "..."` | C compiler flags (default `-O2`; `-std=gnu11 -ffp-contract=off` always come first, so floats compute what the checker assumes: never add `-ffast-math`) |
 | `--ldflags "..."` | extra linker arguments after the sources, e.g. `-L/opt/lib` (C files and libraries named by `link` lines are added automatically; see [Calling C](language/ffi.md)) |
@@ -51,9 +52,12 @@ after the file, as in `tygin check --no-color f.tgn` or
 | `-timeout D` | `test` only: time limit of each test (default `1m`) |
 | `-- ARGS...` | `run` only: everything after `--` goes to the program |
 
-`tygin fmt` takes `-check`; `tygin lsp` takes `--check-overflow` and
-`--no-check-overflow`. Overflow warnings never fail `check`, `run` or `test`;
-at most three are printed in full, then a count.
+`tygin fmt` takes `-check`; `tygin lsp` takes `--check-overflow`,
+`--warn-overflow` and `--no-check-overflow`. A possible int64 overflow is
+an error by default; a file whose header says `overflow warn` (or a run
+with `--warn-overflow`) gets warnings instead, which never fail `check`,
+`run` or `test` (at most three are printed in full, then a count), and
+`overflow off` turns the checks off for that file.
 
 Environment:
 

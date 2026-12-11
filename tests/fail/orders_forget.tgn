@@ -1,4 +1,5 @@
 // expect: used up in the 'then' branch but not in the 'else'
+overflow off
 // Orders as a linear, state-indexed resource, plus a wallet balance.
 //
 //   new_order --> CREATED --pay--> PAID --ship--> SHIPPED --deliver--> (done)

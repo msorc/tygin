@@ -1,3 +1,2 @@
 // expect: expected int, found u64
-overflow check
 fn f(a: u64) -> int = a

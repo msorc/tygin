@@ -1,4 +1,5 @@
 // expect: 'b' is annotated 'u8' but may not fit in 0..255
+overflow off
 fn main() {
   let x = read_int();
   let b: u8 = x + 1;

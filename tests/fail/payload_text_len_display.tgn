@@ -1,5 +1,4 @@
 // expect: cannot prove: len(t) == 4
-overflow check
 fn g(o: option[text]) {
     match o {
         Some(t) => {

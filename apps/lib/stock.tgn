@@ -3,7 +3,6 @@
 // stock.Low. It imports ints the same way, so its own code says
 // ints.min, and none of these names clash with the importer's.
 import "ints" as ints
-overflow check
 
 enum level { Empty, Low, Plenty }
 

@@ -1,3 +1,4 @@
 // expect: 'x.add(...)' is the call add(x, ...): the value before the '.' is its first argument
+overflow off
 fn add(a: int, b: int) -> int = a + b
 fn main() { println(2.add(3, 4)); }

@@ -1,4 +1,3 @@
-overflow check
 // 'tygin test' must report each failure and exit with status 1.
 enum Color { Red, Green }
 

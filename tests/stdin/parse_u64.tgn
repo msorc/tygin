@@ -1,5 +1,4 @@
 // parse_u64 reads digits only, up to 2^64 - 1; u64_to_text prints it back
-overflow check
 fn main() {
   var go = true;
   while go {

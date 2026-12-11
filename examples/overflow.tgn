@@ -1,5 +1,4 @@
-// flags: --check-overflow
-// With --check-overflow, every runtime +, -, *, / and % must be proved
+// Every runtime +, -, *, / and % must be proved
 // to fit in int64. Values in scope are known to be int64 already, so
 // the proofs are about the operations, not the inputs.
 

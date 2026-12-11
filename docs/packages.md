@@ -75,9 +75,9 @@ error: precondition of 'clamp' may not hold
 ```
 
 A package's `overflow` header line applies to its own files, as for any
-imported file ([overflow](language/overflow.md)): a library that says
-`overflow check` reports its overflows as errors in every program that
-uses it.
+imported file ([overflow](language/overflow.md)): a library without
+one (or with `overflow check`) reports its overflows as errors in every
+program that uses it, and one that says `overflow off` stays quiet.
 
 ## Versions: minimal version selection
 

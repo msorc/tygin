@@ -1,4 +1,5 @@
 // expect: array index may be out of bounds
+overflow off
 fn total(a: &arr(int, n)) -> int {
   var s = 0;
   for i in 0..n + 1 {

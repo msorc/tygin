@@ -1,4 +1,3 @@
-overflow check
 // Business rules as types: KYC, credit eligibility, input validation.
 
 enum Kyc { Unverified, Pending, Verified }

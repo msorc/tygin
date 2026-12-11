@@ -13,15 +13,5 @@ or becomes a general-purpose language that also verifies.
    per instance).
 2. **Standard library.** kqueue on
    macOS, TLS on sockets.
-3. **Language polish.** Overflow checking
-   as an error by default: phase 1 is done (warnings by default,
-   `--no-check-overflow`, `overflow off|warn|check` per file); phase 2 is done: `std/`,
-   `examples/`, `apps/`, `tests/stdin` and `tests/test` are `overflow
-   check` (real bounds) or `overflow off` (18 files in `examples/`
-   where unbounded sums/factorials/received values are the point, each
-   with a comment saying why), and 115 of the docs and skill programs
-   (of 150 at the start of this round) still start with `overflow off`;
-   what remains is bounding more of those, a release with warnings,
-   then `check` as the default (`docs/language/overflow.md`).
-4. **Tooling.** Windows and
+3. **Tooling.** Windows and
    cross-compilation.

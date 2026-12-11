@@ -8,7 +8,6 @@
 // record holding an array, a record or such an enum tracks them too,
 // and a record field of a generic record type keeps the arrays inside
 // it writable in place.
-overflow check
 
 type order(p) requires p >= 0 {
   price: int(p),
