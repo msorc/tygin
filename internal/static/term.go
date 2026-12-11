@@ -135,6 +135,11 @@ func (a *App) Sort() Sort {
 		return a.Args[0].Sort()
 	case "const":
 		return ArrayOf(a.Args[0].Sort())
+	case "b2i":
+		if a.Args[0].Sort() == SBool {
+			return SInt
+		}
+		return SArrInt
 	}
 	if IsWrapOp(a.Op) {
 		return SInt
@@ -338,6 +343,9 @@ func (a *App) SMT() string {
 	if op == "seg" {
 		op = segFun(a.Args[0].Sort())
 	}
+	if op == "b2i" {
+		return a.b2iSMT() // b2i.go
+	}
 	if op == "~" || BitOps[op] || IsWrapOp(op) {
 		return a.bitSMT() // bits.go
 	}
@@ -429,6 +437,8 @@ func prec(t Term) int {
 		return precUnary
 	case "ite":
 		return precOpen
+	case "b2i":
+		return prec(a.Args[0]) // printed as its argument
 	}
 	return precAtom // select, store, const
 }
@@ -459,6 +469,8 @@ func (a *App) String() string {
 		return wrap(a.Args[0], precAtom) + "[" + a.Args[1].String() + ".." + a.Args[2].String() + "]"
 	case "const":
 		return "[" + a.Args[0].String() + ", ...]"
+	case "b2i":
+		return a.Args[0].String() // the same value, read as an int (b2i.go)
 	}
 	if IsWrapOp(a.Op) {
 		return a.Op + "(" + a.Args[0].String() + ")"

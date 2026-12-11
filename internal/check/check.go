@@ -691,6 +691,9 @@ func (fs *fstate) lookupBinding(name string) *binding {
 }
 
 func (fs *fstate) look(name string) (sym, bool) {
+	if name == boolIntKey {
+		return sym{}, fs.sig != nil && inInstanceOf(fs.sig.Decl) // boolint.go
+	}
 	if b := fs.lookupBinding(name); b != nil {
 		switch t := b.ty.(type) {
 		case TyInt:

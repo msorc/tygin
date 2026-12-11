@@ -30,17 +30,19 @@
 // every impl of Hash (hash.tgn). The table has at most 2^40 slots (so
 // that --check-overflow holds).
 //
-// For int keys (and nat, u8 .. i32, u64) and simple-enum keys the
+// For int keys (and nat, u8 .. i32, u64), bool keys and simple-enum keys the
 // contents are specified too, as two functions of the entry arrays: the
 // set of keys, hashmap_dom(m.keys, n)[k] (also written hashmap_in(m.keys,
 // n, k)), and the value of a key, hashmap_at(m.keys, m.vals, n)[k] (for
-// int and simple-enum values). hashmap_insert adds its key with its
+// int, bool and simple-enum values; at bools these int spec fns read
+// each bool as 0 or 1). hashmap_insert adds its key with its
 // value and keeps the other entries, hashmap_remove takes its key out
 // and keeps the others, hashmap_has / hashmap_get tell whether a key is
 // in the set, and hashmap_get_or gives its value; so sizes are exact
 // (an insert adds an entry exactly when its key is new). For other key
-// or value types these clauses are dropped (bool and float contents do
-// not fit them, the contents of other arrays are not tracked).
+// or value types these clauses are dropped (float contents do not fit
+// them, the contents of other arrays are not tracked). Text and array
+// values keep their lengths (len(m.vals[e]), len(o.value)).
 //
 // Why this is right: the type's invariant says that the full slots and
 // the entries correspond one to one (slots[pos[i]] == i + 1), that the
@@ -160,6 +162,9 @@ impl hashmap {
     ensures hashmap_dom(r.keys, p) == hashmap_dom(m.keys, n)[k := true]
     ensures hashmap_at(r.keys, r.vals, p)[k] == v
     ensures forall x :: hashmap_dom(m.keys, n)[x] && x != k ==> hashmap_at(r.keys, r.vals, p)[x] == hashmap_at(m.keys, m.vals, n)[x]
+    ensures forall e :: 0 <= e && e < p && r.keys[e] == k ==> len(r.vals[e]) == len(v)
+    ensures exists e :: 0 <= e && e < p && r.keys[e] == k && len(r.vals[e]) == len(v)
+    ensures forall e :: 0 <= e && e < n && m.keys[e] != k ==> (exists j :: 0 <= j && j < p && r.keys[j] == m.keys[e] && len(r.vals[j]) == len(m.vals[e]))
   {
     let (o, r) = hashmap_put(m, k, v);
     free(o);
@@ -177,6 +182,10 @@ impl hashmap {
     ensures hashmap_dom(r.keys, p) == hashmap_dom(m.keys, n)[k := true]
     ensures hashmap_at(r.keys, r.vals, p)[k] == v
     ensures forall x :: hashmap_dom(m.keys, n)[x] && x != k ==> hashmap_at(r.keys, r.vals, p)[x] == hashmap_at(m.keys, m.vals, n)[x]
+    ensures forall e :: 0 <= e && e < p && r.keys[e] == k ==> len(r.vals[e]) == len(v)
+    ensures exists e :: 0 <= e && e < p && r.keys[e] == k && len(r.vals[e]) == len(v)
+    ensures forall e :: 0 <= e && e < n && m.keys[e] == k ==> len(o.value) == len(m.vals[e])
+    ensures forall e :: 0 <= e && e < n && m.keys[e] != k ==> (exists j :: 0 <= j && j < p && r.keys[j] == m.keys[e] && len(r.vals[j]) == len(m.vals[e]))
   {
     hashmap_dom_def(m.keys, n);
     hashmap_at_def(m.keys, m.vals, n);
@@ -204,6 +213,8 @@ impl hashmap {
     ensures r.vals[n] == v
     ensures forall e :: 0 <= e && e < n ==> r.keys[e] == m.keys[e]
     ensures forall e :: 0 <= e && e < n ==> r.vals[e] == m.vals[e]
+    ensures len(r.vals[n]) == len(v)
+    ensures forall e :: 0 <= e && e < n ==> len(r.vals[e]) == len(m.vals[e])
   {
     let hk = hash(k);
     let hashmap { keys: ks, vals: vs, hs: hv, pos: ps, slots: sl, gone: g } = m;
@@ -218,6 +229,7 @@ impl hashmap {
     ensures (p == n - 1) == hashmap_dom(m.keys, n)[k]
     ensures hashmap_dom(r.keys, p) == hashmap_dom(m.keys, n)[k := false]
     ensures forall x :: hashmap_dom(r.keys, p)[x] ==> hashmap_at(r.keys, r.vals, p)[x] == hashmap_at(m.keys, m.vals, n)[x]
+    ensures forall e :: 0 <= e && e < n && m.keys[e] != k ==> (exists j :: 0 <= j && j < p && r.keys[j] == m.keys[e] && len(r.vals[j]) == len(m.vals[e]))
   {
     let (key, o, r) = hashmap_take_entry(m, k);
     free(key);
@@ -234,6 +246,8 @@ impl hashmap {
     ensures hashmap_dom(m.keys, n)[k] ==> o.value == hashmap_at(m.keys, m.vals, n)[k]
     ensures hashmap_dom(r.keys, p) == hashmap_dom(m.keys, n)[k := false]
     ensures forall x :: hashmap_dom(r.keys, p)[x] ==> hashmap_at(r.keys, r.vals, p)[x] == hashmap_at(m.keys, m.vals, n)[x]
+    ensures forall e :: 0 <= e && e < n && m.keys[e] == k ==> len(o.value) == len(m.vals[e])
+    ensures forall e :: 0 <= e && e < n && m.keys[e] != k ==> (exists j :: 0 <= j && j < p && r.keys[j] == m.keys[e] && len(r.vals[j]) == len(m.vals[e]))
   {
     let (key, o, r) = hashmap_take_entry(m, k);
     free(key);
@@ -251,6 +265,8 @@ impl hashmap {
     ensures hashmap_dom(m.keys, n)[k] ==> o.value == hashmap_at(m.keys, m.vals, n)[k]
     ensures hashmap_dom(r.keys, p) == hashmap_dom(m.keys, n)[k := false]
     ensures forall x :: hashmap_dom(r.keys, p)[x] ==> hashmap_at(r.keys, r.vals, p)[x] == hashmap_at(m.keys, m.vals, n)[x]
+    ensures forall e :: 0 <= e && e < n && m.keys[e] == k ==> len(o.value) == len(m.vals[e])
+    ensures forall e :: 0 <= e && e < n && m.keys[e] != k ==> (exists j :: 0 <= j && j < p && r.keys[j] == m.keys[e] && len(r.vals[j]) == len(m.vals[e]))
   {
     hashmap_dom_def(m.keys, n);
     hashmap_at_def(m.keys, m.vals, n);
@@ -278,6 +294,9 @@ impl hashmap {
     ensures forall i :: 0 <= i && i < n - 1 && i != e ==> r.vals[i] == m.vals[i]
     ensures e < n - 1 ==> r.keys[e] == m.keys[n - 1]
     ensures e < n - 1 ==> r.vals[e] == m.vals[n - 1]
+    ensures len(val) == len(m.vals[e])
+    ensures forall i :: 0 <= i && i < n - 1 && i != e ==> len(r.vals[i]) == len(m.vals[i])
+    ensures e < n - 1 ==> len(r.vals[e]) == len(m.vals[n - 1])
   {
     let hashmap { keys: ks, vals: vs, hs: hv, pos: ps, slots: sl, gone: g } = m;
     let (hv2, ps2) = hashmap_unlink(hv, ps, sl, e);

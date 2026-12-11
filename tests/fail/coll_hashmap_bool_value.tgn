@@ -1,0 +1,10 @@
+// expect: cannot prove: !hashmap_get_or(...)
+// A hash map with bool values states them: key 3 was set to true.
+import "std/hashmap"
+
+fn main() {
+  let h = hashmap_insert(hashmap_new(0, false), 3, true);
+  let v = hashmap_get_or(h, 3, false);
+  assert !v;
+  free(h);
+}

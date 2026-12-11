@@ -78,7 +78,7 @@ func convAt(e syntax.Expr, look lookupFn, implicit implicitFn, s static.Sort) st
 			return implicit(v.Name, v.Pos, s)
 		}
 	}
-	t := conv(e, look, implicit)
+	t := coerceTo(conv(e, look, implicit), s, look) // boolint.go
 	wantSort(e, t, s)
 	return t
 }
@@ -169,6 +169,7 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 			wantSort(e.R, r, static.SInt)
 			return static.BitBin(e.Op, l, r) // a shift amount outside 0..63 has no meaning here
 		case "==", "!=":
+			l, r = coerceTo(l, r.Sort(), look), coerceTo(r, l.Sort(), look) // boolint.go
 			if l.Sort() != r.Sort() {
 				errf(e.Pos, "cannot compare %s with %s", l.Sort(), r.Sort())
 			}
@@ -232,7 +233,7 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 		if !arr.Sort().IsArray() && !arr.Sort().Is2D() {
 			errf(e.Arr.Info().Pos, "only arrays of int, bool or a simple enum can be indexed in a static expression")
 		}
-		i := conv(e.Idx, look, implicit)
+		i := coerceTo(conv(e.Idx, look, implicit), static.SInt, look)
 		wantSort(e.Idx, i, static.SInt)
 		return static.Select(arr, i)
 	case *syntax.UpdE:
@@ -240,9 +241,9 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 		if !arr.Sort().IsArray() {
 			errf(e.Arr.Info().Pos, "only the contents of an int, bool or simple-enum array can be updated with [i := v]")
 		}
-		i := conv(e.Idx, look, implicit)
+		i := coerceTo(conv(e.Idx, look, implicit), static.SInt, look)
 		wantSort(e.Idx, i, static.SInt)
-		v := conv(e.Val, look, implicit)
+		v := coerceTo(conv(e.Val, look, implicit), static.ElemOf(arr.Sort()), look)
 		wantSort(e.Val, v, static.ElemOf(arr.Sort()))
 		return static.Store(arr, i, v)
 	case *syntax.SliceE:
@@ -296,7 +297,10 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 				}
 				return f.arrLen
 			}
-			errf(e.Pos, "len(...) in a static expression needs an array or a counted channel endpoint")
+			// Opaque: in an instance of a generic, len(x) of a value that
+			// is an array or a text at some T (len(o.value), len(a[i])) and
+			// a scalar at this one drops the clause (opaque.go).
+			throwIf(true, diag.Errorf(e.Pos, "len(...) in a static expression needs an array or a counted channel endpoint"))
 		}
 		if e.Name == "arg_count" && len(e.Args) == 0 {
 			if _, user := look(e.Name); !user {
@@ -635,6 +639,9 @@ func (c *checker) elabSigPartial(d *syntax.FnDecl, index int) *Sig {
 	s := &Sig{Decl: d, Index: index, Names: map[string]*static.Var{}}
 	names := map[string]sym{}
 	look := c.scoped(names)
+	if inInstanceOf(d) {
+		look = withBoolInt(look) // boolint.go
+	}
 	addStatic := func(name string, sort static.Sort) *static.Var {
 		v := c.freshVar(name, sort)
 		s.Statics = append(s.Statics, v)

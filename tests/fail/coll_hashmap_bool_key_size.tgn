@@ -1,0 +1,13 @@
+// expect: cannot prove: h3.n == 3
+// A hash map with bool keys has at most two entries, and its size is
+// exact: inserting true again replaces the first entry.
+import "std/hashmap"
+
+fn main() {
+  let h = hashmap_insert(hashmap_new(true, 0), true, 1);
+  let h2 = hashmap_insert(h, false, 2);
+  let h3 = hashmap_insert(h2, true, 3);
+  let n = hashmap_size(h3);
+  assert n == 3;
+  free(h3);
+}

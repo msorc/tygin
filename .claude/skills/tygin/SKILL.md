@@ -356,14 +356,18 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   `Some` (`match map_get(m, k) { Some(v) => ..` knows `v`, for int, bool
   and simple-enum values; contracts name it `o.value`), and the keys are sorted (`map_key(m, i) <
   map_key(m, i + 1)`); with float keys only sizes are proved. Hash maps
-  with int or simple-enum keys state theirs through the key set
+  with int, bool or simple-enum keys state theirs through the key set
   `hashmap_dom(m.keys, n)` (an array indexed by key):
   `hashmap_has(m, k) == hashmap_dom(..)[k]`, `hashmap_insert` gives
   `dom(r) == dom(m)[k := true]`, `hashmap_remove` `[k := false]`,
   `hashmap_get_or` the value `hashmap_at(m.keys, m.vals, n)[k]` (so
   does `hashmap_get`'s `Some`), other keys keep theirs, and sizes are
   exact (`(p == n) == dom(m)[k]` for an insert; `h.n` is a var map's
-  size). They
+  size); bool values are stated like int ones. A text or array kept in
+  a `vec`, `map` or `hashmap` keeps its length: `len(v.data[i])` after
+  `vec_push`, `len(o.value)` inside the `Some` of `map_take`/`map_put`/
+  `hashmap_take`/`hashmap_put` (so `a[15]` of an `arr(int)` taken back
+  needs no check); its contents are not stated. They
   are linear records: `var v = vec_new(0); v = vec_push(v, x); ...
   free(v);`, with `v.n` (the length index) in loop invariants. Map keys
   and set elements are `Ord`: scalars, simple enums, texts (by bytes) and

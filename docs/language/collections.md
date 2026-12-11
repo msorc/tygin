@@ -120,7 +120,10 @@ also say what the elements are, in terms of the field `v.data` (an
 `arr(T, n)` of exactly the elements). At other element types (floats,
 strs, records, texts, arrays) these clauses are dropped
 ([contents specs in generics](generics.md#contents-specs-in-generic-code)) and
-only lengths are proved:
+only lengths are proved (for texts and arrays also each element's
+length: `vec_push`, `vec_pop`, `vec_try_pop` and `vec_replace` state
+`len(v.data[i])` and the length of what goes in or comes out, so
+`len(x)` after `vec_pop` is the length the text had when pushed):
 
 | Function | Guarantees (tracked contents) |
 |---|---|
@@ -249,7 +252,7 @@ a text key is lent (`map_has(m, t)`, `t` stays yours).
 | `map_find(m, k)` | `-> int` | where `k` is or would go: `0 <= i <= n` |
 | `map_index(m, k)` | `&map[K, V](n), &K -> int` | the index of `k` (then `m.keys[i] == k`), or `-1` when `k` is missing |
 | `map_put(m, k, v)` | `map[K, V](n), K, V -> (option[V], map[K, V](p))` | moves `k` and `v` in; gives back the value `k` had (`None` exactly when `k` is new) |
-| `map_take(m, k)` | `map[K, V](n), &K -> (option[V], map[K, V](p))` | moves the value of `k` out and drops the entry (`None` and `p == n` when `k` is missing); for int, bool and simple-enum values `o.value` is the value `k` had, and the other keys keep theirs |
+| `map_take(m, k)` | `map[K, V](n), &K -> (option[V], map[K, V](p))` | moves the value of `k` out and drops the entry (`None` and `p == n` when `k` is missing); for int, bool and simple-enum values `o.value` is the value `k` had (for texts and arrays its length, `len(o.value)`), and the other keys keep theirs |
 | `map_take_entry(m, k)` | `map[K, V](n), &K -> (option[K], option[V], map[K, V](p))` | moves the stored key and value out |
 
 `map_insert`, `map_get`, `map_get_or` and `map_val` copy values, so they
@@ -421,6 +424,43 @@ means its contents, as for any payload array). For other payloads (a
 record, an archetype in a bounded generic's own check) such a clause is
 dropped in generic code and an error elsewhere ("'o.value' is a payload
 with no static value here").
+
+For **text and array values** the collections state the *length*:
+`len(o.value)` is the length of the text or array inside `Some`.
+`vec_push`, `vec_pop`, `vec_try_pop` and `vec_replace` keep the lengths
+of the elements (`len(v.data[i])`); `map_put` records the length of the
+value it moves in, `map_take` and `map_put` give it back
+(`len(o.value) == len(m.vals[i])` for the key's index `i`), and every
+other key keeps its value's length; `hashmap_insert`, `hashmap_put` and
+`hashmap_take` do the same (with `hashmap_index` to find the entry). So
+an array taken back out of a map can be indexed without a check:
+
+```tygin
+import "std/map"
+
+fn main() {
+  let (o1, m1) = map_put(map_empty[K = int, V = arr(int)](), 1, arr_new(16, 0));
+  free(o1);
+  let (o2, m2) = map_put(m1, 2, arr_new(4, 0));
+  free(o2);
+  let (o, m3) = map_take(m2, 1);
+  match o {
+    Some(a) => {
+      a[15] = 1;  // proved in bounds: a has the 16 elements it went in with
+      println(a[15]);
+      free(a);
+    }
+    None => {}
+  }
+  free(m3);
+}
+```
+
+The contents of such a value are not stated (`o.value == m.vals[i]` is
+dropped for them): see the limitations below. The length clauses are
+stated per index of a key, so they hold for int, bool and simple-enum
+keys (with text or record keys, whose comparisons are not static, they
+are dropped like the other key clauses).
 
 A loop that builds a map states what it knows in its invariant with
 `map_in_keys` over the `var`'s fields (`examples/collection_specs.tgn`):
@@ -683,14 +723,21 @@ error: this Hash impl may not be deterministic: it calls 'now_ms', whose result 
 
 ### What a hash map proves
 
-For **int keys** (and `nat`, `u8` .. `i32`, `u64`) and **simple-enum
-keys** the contents are specified as two functions of the entry arrays:
+For **int keys** (and `nat`, `u8` .. `i32`, `u64`), **bool keys** and
+**simple-enum keys** the contents are specified as two functions of the
+entry arrays:
 
 - `hashmap_dom(m.keys, n)`: the set of keys, an array indexed by key
   (`dom[k]` is true when `k` is a key); `hashmap_in(m.keys, n, k)` is
   `dom[k]`.
 - `hashmap_at(m.keys, m.vals, n)`: the value of each key (`at[k]`,
-  meaningful when `k` is a key), for int and simple-enum values.
+  meaningful when `k` is a key), for int, bool and simple-enum values.
+
+Both are spec fns over `arr(int)` contents; at a bool key or value
+type each bool reads as 0 or 1 (in an instance of a generic the checker
+converts bool contents passed for int contents, a bool index and the
+sides of `==`), which means the same thing, so a `hashmap[bool, V]` or
+a `hashmap[K, bool]` proves what an int one does.
 
 `hashmap_insert` gives `dom(r) == dom(m)[k := true]`, `at(r)[k] == v`
 and the old value for every other key; `hashmap_remove` gives `dom(r)
@@ -889,14 +936,20 @@ fn main() {
   float keys, only the sizes are proved and membership is a run-time
   answer (`map_has`), since the checker tracks no contents of float
   arrays. The value inside `map_get`'s `Some` is stated only for int,
-  bool and simple-enum values (`o.value`), not for records.
-- **Hash maps prove their contents for int and simple-enum keys
-  only**: with bool, record, text or `option` keys (and for float, bool,
-  str, record or text values) the membership or value clauses are
-  dropped, and the size is not exact for them (an insert adds at most
-  one entry; `hashmap_put` and `hashmap_take` still say through their
-  `option` whether the key was there). Every `impl Hash` is still
-  checked to hash equal keys alike.
+  bool and simple-enum values (`o.value`); for text and array values
+  only its length (`len(o.value)`), and for records nothing: a record's
+  indices are not named by a generic contract, and a text's or array's
+  contents are not comparable to a stored one inside generic code (an
+  array of texts or arrays keeps its rows' contents with their lengths
+  at index -1, a plain array does not, see DESIGN.md).
+- **Hash maps prove their contents for int, bool and simple-enum keys
+  only**: with record, text or `option` keys (and for float, str,
+  record or text values) the membership or value clauses are dropped,
+  and the size is not exact for them (an insert adds at most one entry;
+  `hashmap_put` and `hashmap_take` still say through their `option`
+  whether the key was there). Text and array values keep their lengths
+  (above). Every `impl Hash` is still checked to hash equal keys
+  alike.
 - **Records and texts as keys**: `vec`, `deque`, `map` and `hashmap`
   values hold any type, and map and hash map keys and set elements may
   be texts and records (with an order, or an `impl Hash`), but their

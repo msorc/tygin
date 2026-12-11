@@ -209,7 +209,7 @@ func (fs *fstate) contentsArg(arg syntax.Expr, sort static.Sort, seq bool, calle
 		}
 		return TyData{Idx: data, Len: n}
 	}
-	t := conv(arg, fs.look, nil)
+	t := coerceTo(conv(arg, fs.look, nil), sort, fs.look) // boolint.go
 	if t.Sort() != sort {
 		// Contents of another array sort: opaque, so that an instance of a
 		// generic skips the lemma call (opaque.go).

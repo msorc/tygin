@@ -165,7 +165,7 @@ func specCall(e *syntax.CallE, s *SpecDef, look lookupFn, implicit implicitFn) s
 			// Contents of another sort (bool contents for an arr(int)
 			// parameter): in an instance of a generic, where the sort comes
 			// from a type argument, the clause is dropped (opaque.go).
-			t := conv(a, look, implicit)
+			t := coerceTo(conv(a, look, implicit), p.S, look) // boolint.go
 			if t.Sort().IsArray() && t.Sort() != p.S {
 				throwIf(true, diag.Errorf(a.Info().Pos, "'%s' takes the contents of an %s here, found %s", e.Name, p.S, t.Sort()))
 			}

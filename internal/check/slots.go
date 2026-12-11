@@ -459,6 +459,9 @@ func (c *checker) recInv(def *RecDef) {
 		}
 		return def.look(n)
 	}
+	if def.instance {
+		look = withBoolInt(look) // boolint.go
+	}
 	for _, r := range def.Decl.Requires {
 		keepTracked(def.instance, r, func(r syntax.Expr) {
 			t := conv(r, look, nil)

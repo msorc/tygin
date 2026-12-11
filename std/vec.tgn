@@ -14,7 +14,8 @@
 // contents: vec_push puts x at index n and keeps the elements before it,
 // vec_get gives v.data[i], vec_set leaves old(v.data)[i := x], and so on.
 // At other element types (floats, strs, records, texts) those clauses are
-// dropped (see docs/language/collections.md).
+// dropped (see docs/language/collections.md); for texts and arrays the
+// elements' lengths are stated instead (len(v.data[k]), len(x)).
 //
 // The capacity is at most 2^48 (the address space of today's machines,
 // so no real vector is larger), which keeps the arithmetic on sizes in
@@ -56,6 +57,8 @@ impl vec {
   fn vec_push[T: type](v: vec[T](n, c), x: T) -> (r: vec[T](n + 1, _))
     ensures forall k :: 0 <= k && k < n ==> r.data[k] == v.data[k]
     ensures r.data[n] == x
+    ensures forall k :: 0 <= k && k < n ==> len(r.data[k]) == len(v.data[k])
+    ensures len(r.data[n]) == len(x)
   {
     let vec { data: d, cap: k } = v;
     if len(d) < k {
@@ -71,6 +74,8 @@ impl vec {
     requires n > 0
     ensures forall k :: 0 <= k && k < n - 1 ==> r.data[k] == v.data[k]
     ensures v.data[n - 1] == x
+    ensures forall k :: 0 <= k && k < n - 1 ==> len(r.data[k]) == len(v.data[k])
+    ensures len(v.data[n - 1]) == len(x)
   {
     let vec { data: d, cap: k } = v;
     let (x, e) = arr_pop(d);
@@ -82,6 +87,8 @@ impl vec {
     ensures (n == 0 && m == 0 && o == None) || (n > 0 && m == n - 1 && o != None)
     ensures forall k :: 0 <= k && k < m ==> r.data[k] == v.data[k]
     ensures n > 0 ==> o.value == v.data[n - 1]
+    ensures forall k :: 0 <= k && k < m ==> len(r.data[k]) == len(v.data[k])
+    ensures n > 0 ==> len(o.value) == len(v.data[n - 1])
   {
     let vec { data: d, cap: k } = v;
     if len(d) == 0 {
@@ -147,6 +154,9 @@ fn vec_replace[T: type](v: &vec[T](n, c), i: int, x: T) -> (r: T)
   requires 0 <= i && i < n
   ensures old(v.data)[i] == r
   ensures v.data == old(v.data)[i := x]
+  ensures len(old(v.data)[i]) == len(r)
+  ensures len(v.data[i]) == len(x)
+  ensures forall k :: 0 <= k && k < n && k != i ==> len(v.data[k]) == len(old(v.data)[k])
 = replace(v.data, i, x)
 
 // vec_last reads the last element of a non-empty vector.

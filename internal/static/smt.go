@@ -228,6 +228,10 @@ func (s *Solver) Check(vars []*Var, hyps []Term, goal Term) (Result, map[string]
 	if b, ok := goal.(BoolC); ok && b.V {
 		return Valid, nil, nil
 	}
+	if hasB2I(goal) || hasB2IAny(hyps) { // b2i.go
+		hyps = mapTerms(hyps, lowerB2I)
+		goal = lowerB2I(goal)
+	}
 	r, m, err := s.checkSeg(vars, hyps, goal)
 	if err != nil || r == Valid {
 		return r, m, err
@@ -326,6 +330,7 @@ func (s *Solver) check(vars []*Var, hyps []Term, goal Term) (Result, map[string]
 	fdecls, ffacts := floatSupport(all, used) // float.go
 	decls, facts := bitSupport(all)           // bits.go
 	decls = append(decls, segSupport(all)...) // seg.go
+	decls = append(decls, b2iSupport(all)...) // b2i.go
 	facts = append(facts, ffacts...)
 	for _, f := range facts {
 		fmt.Fprintf(&body, "(assert %s)\n", f)

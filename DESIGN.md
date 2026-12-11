@@ -646,6 +646,34 @@ indices, which `o.value` would misdescribe, so there (and at an
 archetype) `o.value` is opaque and the clause is dropped like
 untracked contents.
 
+For a text or an array value the collections state its *length* and not
+its contents. `len(o.value)` is the payload's promoted length, and
+`len(m.vals[i])` the tracked length of a row of an array of texts or
+arrays, which an instance has (rows' lengths are tracked through
+`arr_push`, `arr_pop` and `replace`); so `map_take` says `len(o.value)
+== len(m.vals[i])` for the key's index, `map_put` records `len(v)` at
+the key, and every function that moves entries keeps the other lengths
+(`map_insert_at`/`map_remove_at` carry them in their loop invariants,
+`vec_push`/`vec_pop`/`vec_replace` and the hash map's `hashmap_add`/
+`hashmap_remove_entry` state them). At an int or record value such a
+clause names `len` of a non-array, which is opaque (dropped there). The
+contents are not stated, because in an instance a row's contents and a
+plain array's contents are different things: a row of a
+two-dimensional array carries its length at index -1 (rows.go), a text
+or array value does not, so `o.value == m.vals[i]` as an equality of
+contents would be false or would say something else than meant. That
+is why rows' contents are not usable as contents in instances (`sym.grid`
+off), and the clause is dropped. Making it mean "same length and same
+elements in range" (an equality of `store(a, -1, len(a))` with the
+row) is sound only where the value moved: a stored key compared with a
+looked-up one (`m.keys[i] == k`, from a run-time `==` on texts, whose
+static result knows equal lengths, not equal arrays: the contents
+outside the range are unconstrained) could not be proved, and every
+`map`/`hashmap` clause about text keys would have to be told apart
+from those about values. A record value has no static value at all
+(its indices are not named by a generic contract), so nothing is
+stated for it.
+
 Collections of records and texts avoid fill values the same way `vec`
 does: no array slot is ever empty. A map keeps its keys in an `arr(K,
 n)` and its values in an `arr(V, n)` of exactly its entries, so its only
@@ -742,12 +770,26 @@ insert is then `dom(r) == dom(m)[k := true]`, quantifier-free, and user
 proofs about keys are fast both ways (stating the effect as "for every
 old entry there is a new one with its key, and the reverse" makes two
 existential facts that feed each other, and Z3 loops on them). The
-functions take `arr(int)`, so bool keys or values (whose contents are
-`arr(bool)`) drop those clauses like untracked contents: a spec fn or
-lemma argument of another contents sort is opaque in an instance; text
-and record keys drop them too (their contents are not tracked), keeping
-size bounds and, through `hashmap_put`/`hashmap_take`'s `option`,
-whether the key was there.
+functions take `arr(int)`; at bool keys or values (whose contents are
+`arr(bool)`) an instance reads each bool as the int 0 or 1
+(`check/boolint.go`, `static/b2i.go`): bool contents passed for int
+contents become `((_ map tg_b2i) a)` (Z3's array map of `ite(b, 1,
+0)`), a bool index or a bool on one side of `==` with an int becomes
+`(tg_b2i b)`. The reading is injective, so membership and equalities
+mean at bool what they mean at int, and like any instance clause it is
+proved by the instance's body and assumed by its callers in the same
+form. Only instances convert (the lookup function carries the mode):
+in ordinary code a bool where an int is expected stays an error. Array
+map rather than a lambda: Z3 gives up on a failing proof that applies
+an uninterpreted function (`hashmap_dom`) to a lambda (no model, like
+a slice, seg.go), while the map is part of its array theory and gives
+counterexamples; reads of a converted array are lowered to converted
+reads (`b2i(a)[i]` is `b2i(a[i])`) so quantifiers over the bool array
+are instantiated from the goal's terms. Measured: files importing
+`std/hashmap`, `std/map` or `std/vec` check within 1% of before. Text
+and record keys still drop these clauses (their contents are not
+tracked), keeping size bounds and, through `hashmap_put`/
+`hashmap_take`'s `option`, whether the key was there.
 
 ## Errors as values
 

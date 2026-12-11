@@ -61,6 +61,8 @@ func evalOp(op string, a []int64) (int64, bool) {
 		return -a[0], true
 	case "not":
 		return 1 - a[0], true
+	case "b2i":
+		return a[0], true // bools evaluate to 0 or 1 (b2i.go)
 	case "and", "or":
 		r := a[0]
 		for _, x := range a[1:] {

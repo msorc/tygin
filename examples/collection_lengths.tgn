@@ -1,0 +1,116 @@
+overflow check
+
+// Bool keys and values in hash maps, and the lengths of texts and
+// arrays kept in collections.
+//
+// std/hashmap states its key set and values with spec fns over int
+// contents (hashmap_dom, hashmap_at); at a bool key or value type they
+// read each bool as 0 or 1, so a hashmap[bool, V] or hashmap[K, bool]
+// keeps its membership, values and exact sizes like an int one.
+//
+// A text or an array held in a vec, a map or a hash map keeps its
+// length: vec_push, map_put and hashmap_insert record it, and vec_pop,
+// vec_replace, map_take and hashmap_take give it back with the value
+// (len(o.value) inside Some), so the length of what comes out is known.
+import "std/hashmap"
+import "std/map"
+import "std/vec"
+
+// Flags by bool key: which answer was seen how often.
+fn tally() {
+  var seen = hashmap_empty[K = bool, V = int]();
+  seen = hashmap_insert(seen, true, 3);
+  seen = hashmap_insert(seen, false, 1);
+  seen = hashmap_insert(seen, true, 4);
+  let yes = hashmap_get_or(seen, true, 0);
+  let no = hashmap_get_or(seen, false, 0);
+  let both = hashmap_size(seen);
+  assert yes == 4 && no == 1 && both == 2;
+  println(f"yes {yes}, no {no}, {both} keys");
+  free(seen);
+}
+
+// Bool values: which ids are done.
+fn done_ids() {
+  var done = hashmap_new(0, false);
+  done = hashmap_insert(done, 7, true);
+  done = hashmap_insert(done, 9, false);
+  let a = hashmap_get_or(done, 7, false);
+  let b = hashmap_get_or(done, 9, true);
+  let c = hashmap_has(done, 8);
+  assert a && !b && !c;
+  match hashmap_get(done, 7) {
+    Some(v) => {
+      assert v;
+      println("7 is done");
+    }
+    None => {
+      assert false;
+    }
+  }
+  free(done);
+}
+
+// Texts in a vec: their lengths are known after push, replace and pop.
+fn words() {
+  var v = vec_empty[T = text]();
+  v = vec_push(v, text_of("tygin"));
+  v = vec_push(v, text_of("is"));
+  let old = vec_replace(v, 1, text_of("verifies"));
+  assert len(old) == 2 && len(v.data[1]) == 8;
+  free(old);
+  let (last, rest) = vec_pop(v);
+  assert len(last) == 8 && len(rest.data[0]) == 5;
+  println(f"{last} ({len(last)} bytes)");
+  free(last);
+  free(rest);
+}
+
+// A map of arrays: the array taken out has the length it went in with.
+fn buffers() {
+  var m = map_empty[K = int, V = arr(int)]();
+  let (o1, m1) = map_put(m, 1, arr_new(16, 0));
+  free(o1);
+  let (o2, m2) = map_put(m1, 2, arr_new(4, 0));
+  free(o2);
+  let (o, m3) = map_take(m2, 1);
+  match o {
+    Some(a) => {
+      assert len(a) == 16;
+      a[15] = 1;  // in bounds: the length is known
+      println(a[15]);
+      free(a);
+    }
+    None => {}
+  }
+  free(m3);
+}
+
+// A hash map of texts: the value an insert replaces comes back whole.
+fn names() {
+  var h = hashmap_empty[K = int, V = text]();
+  h = hashmap_insert(h, 1, text_of("ada"));
+  h = hashmap_insert(h, 2, text_of("grace"));
+  let i = hashmap_index(h, 2);
+  if i >= 0 {
+    assert len(h.vals[i]) == 5;
+  }
+  let (o, h2) = hashmap_put(h, 1, text_of("alan"));
+  match o {
+    Some(t) => {
+      assert len(t) == 3;
+      println(f"replaced {t}");
+      free(t);
+    }
+    None => {}
+  }
+  free(h2);
+}
+
+fn main() {
+  tally();
+  done_ids();
+  words();
+  buffers();
+  names();
+}

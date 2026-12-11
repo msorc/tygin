@@ -260,6 +260,17 @@ one (an array or text payload names its contents); at a record or the
 archetype a clause naming it is dropped like untracked contents
 ([Collections](collections.md#the-value-inside-some)).
 
+A contract written over int contents (a spec fn taking `arr(int)`,
+like `std/hashmap`'s `hashmap_dom(keys, n)`) also means something at
+`T = bool`: in an instance, bool contents passed where int contents are
+expected, a bool used as an index, and a bool compared with an int read
+each bool as 0 or 1. The reading is one to one, so `hashmap_dom(m.keys,
+n)[k]` at bool keys says exactly whether `k` is a key. Ordinary code
+keeps the error ("expected a static int here, found bool"). Likewise
+`len(x)` of a value that is a text or an array at one `T` and a scalar
+at another is dropped at the scalar, so a generic may state
+`len(o.value) == len(v.data[i])` for the texts and arrays it holds.
+
 ## Type arguments
 
 - They are inferred from arguments whose parameter type is `T`, `&T`,

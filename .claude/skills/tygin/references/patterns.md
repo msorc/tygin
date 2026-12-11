@@ -783,11 +783,12 @@ fn main() {
   values `hashmap_put`/`hashmap_take` (moving values in and out) and
   `hashmap_index(m, k)` then `m.vals[i]` in place; walk with `for i in
   0..hashmap_size(m) { .. m.keys[i] .. m.vals[i] .. }`; sizes proved;
-  for int and simple-enum keys also the key set
+  for int, bool and simple-enum keys also the key set
   `hashmap_dom(m.keys, n)`: `hashmap_has(m, k) ==
   hashmap_dom(..)[k]`, an insert is `dom(r) == dom(m)[k := true]`,
   `hashmap_get_or` gives `hashmap_at(m.keys, m.vals, n)[k]`,
-  other keys keep their values). Its keys need the trait `Hash`
+  other keys keep their values; bool values too; text and array values
+  keep their lengths, `len(o.value)` after `hashmap_take`). Its keys need the trait `Hash`
   (from `hash.tgn`, which it imports; impls for int, u64, bool, text and
   option[T]) and `Eq`, so texts and records (with an impl) are keys too.
   The checker proves every impl hashes equal keys alike: `hash` may

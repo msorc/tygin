@@ -27,7 +27,9 @@
 // map_get_or state which keys are present (map_in_keys) and, for int,
 // bool or simple-enum values, which value a key has. For float, text
 // and record keys these clauses are dropped: contents of such arrays are
-// not tracked (see docs/language/collections.md).
+// not tracked (see docs/language/collections.md). Text and array values
+// keep their lengths: map_put records len(v), map_take gives it back
+// (len(o.value)), and the other entries keep theirs.
 //
 // The size is at most 2^48 (no real map is larger), which keeps the
 // arithmetic on sizes in int64 (--check-overflow holds).
@@ -86,6 +88,9 @@ impl map {
     ensures map_in_keys(m.keys, n, k) == (p == n)
     ensures (o != None) == (p == n)
     ensures forall i :: 0 <= i && i < n ==> map_in_keys(r.keys, p, m.keys[i])
+    ensures forall i :: 0 <= i && i < p && r.keys[i] == k ==> len(r.vals[i]) == len(v)
+    ensures forall i :: 0 <= i && i < n && m.keys[i] == k ==> len(o.value) == len(m.vals[i])
+    ensures forall i :: 0 <= i && i < n && m.keys[i] != k ==> (exists j :: 0 <= j && j < p && r.keys[j] == m.keys[i] && len(r.vals[j]) == len(m.vals[i]))
   {
     let i = map_find(m, k);
     if i < len(m.keys) && m.keys[i] == k {
@@ -107,8 +112,13 @@ impl map {
     requires forall j :: i <= j && j < n ==> k < m.keys[j]
     ensures r.keys[i] == k
     ensures r.vals[i] == v
-    ensures forall j :: 0 <= j && j < i ==> r.keys[j] == m.keys[j] && r.vals[j] == m.vals[j]
-    ensures forall j :: i <= j && j < n ==> r.keys[j + 1] == m.keys[j] && r.vals[j + 1] == m.vals[j]
+    ensures forall j :: 0 <= j && j < i ==> r.keys[j] == m.keys[j]
+    ensures forall j :: 0 <= j && j < i ==> r.vals[j] == m.vals[j]
+    ensures forall j :: i <= j && j < n ==> r.keys[j + 1] == m.keys[j]
+    ensures forall j :: i <= j && j < n ==> r.vals[j + 1] == m.vals[j]
+    ensures len(r.vals[i]) == len(v)
+    ensures forall j :: 0 <= j && j < i ==> len(r.vals[j]) == len(m.vals[j])
+    ensures forall j :: i <= j && j < n ==> len(r.vals[j + 1]) == len(m.vals[j])
     ensures forall j :: 0 <= j && j < n ==> map_in_keys(r.keys, n + 1, m.keys[j])
   {
     let map { keys: ks, vals: vs } = m;
@@ -129,6 +139,7 @@ impl map {
     ensures map_in_keys(m.keys, n, k) == (p == n - 1)
     ensures forall i :: 0 <= i && i < n && m.keys[i] != k ==> map_in_keys(r.keys, p, m.keys[i])
     ensures forall i :: 0 <= i && i < n && m.keys[i] != k ==> (exists j :: 0 <= j && j < p && r.keys[j] == m.keys[i] && r.vals[j] == m.vals[i])
+    ensures forall i :: 0 <= i && i < n && m.keys[i] != k ==> (exists j :: 0 <= j && j < p && r.keys[j] == m.keys[i] && len(r.vals[j]) == len(m.vals[i]))
   {
     let (key, o, r) = map_take_entry(m, k);
     free(key);
@@ -146,6 +157,8 @@ impl map {
     ensures forall i :: 0 <= i && i < n && m.keys[i] != k ==> map_in_keys(r.keys, p, m.keys[i])
     ensures forall i :: 0 <= i && i < n && m.keys[i] != k ==> (exists j :: 0 <= j && j < p && r.keys[j] == m.keys[i] && r.vals[j] == m.vals[i])
     ensures forall i :: 0 <= i && i < n && m.keys[i] == k ==> o.value == m.vals[i]
+    ensures forall i :: 0 <= i && i < n && m.keys[i] == k ==> len(o.value) == len(m.vals[i])
+    ensures forall i :: 0 <= i && i < n && m.keys[i] != k ==> (exists j :: 0 <= j && j < p && r.keys[j] == m.keys[i] && len(r.vals[j]) == len(m.vals[i]))
   {
     let (key, o, r) = map_take_entry(m, k);
     free(key);
@@ -164,6 +177,8 @@ impl map {
     ensures forall i :: 0 <= i && i < n && m.keys[i] != k ==> map_in_keys(r.keys, p, m.keys[i])
     ensures forall i :: 0 <= i && i < n && m.keys[i] != k ==> (exists j :: 0 <= j && j < p && r.keys[j] == m.keys[i] && r.vals[j] == m.vals[i])
     ensures forall i :: 0 <= i && i < n && m.keys[i] == k ==> o.value == m.vals[i]
+    ensures forall i :: 0 <= i && i < n && m.keys[i] == k ==> len(o.value) == len(m.vals[i])
+    ensures forall i :: 0 <= i && i < n && m.keys[i] != k ==> (exists j :: 0 <= j && j < p && r.keys[j] == m.keys[i] && len(r.vals[j]) == len(m.vals[i]))
   {
     let i = map_find(m, k);
     if i < len(m.keys) && m.keys[i] == k {
@@ -188,6 +203,9 @@ fn map_insert_at[T: type](a: arr(T, n), i: int, x: T) -> (r: arr(T, n + 1))
   ensures forall q :: 0 <= q && q < i ==> r[q] == a[q]
   ensures forall q :: i < q && q <= n ==> r[q] == a[q - 1]
   ensures forall q :: i <= q && q < n ==> r[q + 1] == a[q]
+  ensures len(r[i]) == len(x)
+  ensures forall q :: 0 <= q && q < i ==> len(r[q]) == len(a[q])
+  ensures forall q :: i <= q && q < n ==> len(r[q + 1]) == len(a[q])
 {
   let k = len(a);
   var b = a;
@@ -201,6 +219,12 @@ fn map_insert_at[T: type](a: arr(T, n), i: int, x: T) -> (r: arr(T, n + 1))
     invariant forall q :: i < q && q < j ==> b[q] == a[q - 1]
     invariant j == i ==> carry == x
     invariant j > i ==> carry == a[j - 1]
+    invariant forall q :: 0 <= q && q < i ==> len(b[q]) == len(a[q])
+    invariant forall q :: j <= q && q < n ==> len(b[q]) == len(a[q])
+    invariant j > i ==> len(b[i]) == len(x)
+    invariant forall q :: i < q && q < j ==> len(b[q]) == len(a[q - 1])
+    invariant j == i ==> len(carry) == len(x)
+    invariant j > i ==> len(carry) == len(a[j - 1])
     decreases n - j
   {
     carry = replace(b, j, carry);
@@ -213,9 +237,12 @@ fn map_insert_at[T: type](a: arr(T, n), i: int, x: T) -> (r: arr(T, n + 1))
 fn map_remove_at[T: type](a: arr(T, n), i: int) -> (x: T, r: arr(T, n - 1))
   requires 0 <= i && i < n
   ensures x == a[i]
+  ensures len(x) == len(a[i])
   ensures forall q :: 0 <= q && q < i ==> r[q] == a[q]
   ensures forall q :: i <= q && q < n - 1 ==> r[q] == a[q + 1]
   ensures forall q :: i < q && q < n ==> r[q - 1] == a[q]
+  ensures forall q :: 0 <= q && q < i ==> len(r[q]) == len(a[q])
+  ensures forall q :: i <= q && q < n - 1 ==> len(r[q]) == len(a[q + 1])
 {
   let (last, b0) = arr_pop(a);
   var b = b0;
@@ -226,6 +253,9 @@ fn map_remove_at[T: type](a: arr(T, n), i: int) -> (x: T, r: arr(T, n - 1))
     invariant forall q :: 0 <= q && q < j ==> b[q] == a[q]
     invariant forall q :: j <= q && q < n - 1 ==> b[q] == a[q + 1]
     invariant carry == a[j]
+    invariant forall q :: 0 <= q && q < j ==> len(b[q]) == len(a[q])
+    invariant forall q :: j <= q && q < n - 1 ==> len(b[q]) == len(a[q + 1])
+    invariant len(carry) == len(a[j])
     decreases j - i
   {
     j = j - 1;

@@ -1,0 +1,17 @@
+// expect: assertion may not hold
+// A text taken out of a map has the length it was put in with (3).
+import "std/map"
+
+fn main() {
+  let (o0, m) = map_put(map_empty[K = int, V = text](), 1, text_of("abc"));
+  free(o0);
+  let (o, m2) = map_take(m, 1);
+  match o {
+    Some(t) => {
+      assert len(t) == 4;
+      free(t);
+    }
+    None => {}
+  }
+  free(m2);
+}
