@@ -1,0 +1,312 @@
+// The capstone of the tutorial (docs/tutorial/20-capstone.md): a
+// key-value store served over TCP. A line protocol parsed with result
+// and ?, a std hashmap that one task owns, a server task that serves
+// clients one after another, and client tasks reporting over counted
+// channels. Run the tests with: tygin test examples/capstone_kv.tgn
+import "std/hashmap"
+
+// ---- The protocol ----
+
+enum command {
+  Set(key: int, value: int),
+  Get(key: int),
+  Del(key: int),
+  Count,
+  Quit,
+}
+
+enum bad_input {
+  Empty,
+  UnknownVerb,
+  WrongArity(want: int),
+  NotANumber,
+}
+
+// ---- Words ----
+
+// The first position at or after i that is not a space.
+fn skip_spaces(t: &text(n), i: int) -> (r: int)
+  requires 0 <= i && i <= n
+  ensures i <= r && r <= n
+  ensures r == n || t[r] != 32
+{
+  var r = i;
+  while r < n && byte_at(t, r) == 32
+    invariant i <= r && r <= n
+    decreases n - r
+  {
+    r = r + 1;
+  }
+  r
+}
+
+// The end of the word that starts at i: the next space, or n.
+fn word_end(t: &text(n), i: int) -> (r: int)
+  requires 0 <= i && i <= n
+  ensures i <= r && r <= n
+  ensures i < n && t[i] != 32 ==> i < r
+{
+  var r = i;
+  while r < n && byte_at(t, r) != 32
+    invariant i <= r && r <= n
+    decreases n - r
+  {
+    r = r + 1;
+  }
+  r
+}
+
+// The k-th word of t (counting from 0), or an empty text.
+fn word(t: &text(n), k: nat) -> text {
+  var i = skip_spaces(t, 0);
+  for w in 0..k invariant 0 <= i && i <= n {
+    i = skip_spaces(t, word_end(t, i));
+  }
+  slice(t, i, word_end(t, i))  // proved: 0 <= i <= end <= n
+}
+
+fn word_count(t: &text(n)) -> int {
+  var count = 0;
+  var i = skip_spaces(t, 0);
+  while i < n
+    invariant 0 <= i && i <= n && count >= 0
+    invariant i == n || t[i] != 32
+    decreases n - i
+  {
+    count = count + 1;
+    i = skip_spaces(t, word_end(t, i));
+  }
+  count
+}
+
+// Is the word w exactly s?
+fn is(w: &text(k), s: str) -> bool {
+  let l = text_of(s);
+  let r = text_eq(w, l);
+  free(l);
+  r
+}
+
+// ---- Parsing ----
+
+fn number(t: &text(n), k: nat) -> result[int, bad_input] {
+  let w = word(t, k);
+  let r: result[int, bad_input] = match parse_int(w) {
+    IsInt(v) => Ok(v),
+    NotInt => Err(NotANumber),
+  };
+  free(w);
+  r
+}
+
+fn arity(t: &text(n), want: int) -> result[int, bad_input] =
+  if word_count(t) == want { Ok(want) } else { Err(WrongArity(want)) }
+
+fn parse(t: &text(n)) -> result[command, bad_input] {
+  let verb = word(t, 0);
+  let set = is(verb, "SET");
+  let get = is(verb, "GET");
+  let del = is(verb, "DEL");
+  let count = is(verb, "COUNT");
+  let quit = is(verb, "QUIT");
+  let empty = len(verb) == 0;
+  free(verb);
+  if empty {
+    Err(Empty)
+  } else if set {
+    arity(t, 3)?;
+    Ok(Set(number(t, 1)?, number(t, 2)?))
+  } else if get {
+    arity(t, 2)?;
+    Ok(Get(number(t, 1)?))
+  } else if del {
+    arity(t, 2)?;
+    Ok(Del(number(t, 1)?))
+  } else if count {
+    arity(t, 1)?;
+    Ok(Count)
+  } else if quit {
+    arity(t, 1)?;
+    Ok(Quit)
+  } else {
+    Err(UnknownVerb)
+  }
+}
+
+// ---- The store ----
+
+// One command against the map: the new map and the reply. A command
+// adds or removes at most one entry.
+fn apply(m: hashmap[int, int](n, c), cmd: command) -> (m2: hashmap[int, int](p, d), reply: text)
+  ensures n - 1 <= p && p <= n + 1
+{
+  match cmd {
+    Set(k, v) => (hashmap_insert(m, k, v), f"OK"),
+    Get(k) => {
+      let r = match hashmap_get(m, k) {
+        Some(v) => f"{v}",
+        None => f"(none)",
+      };
+      (m, r)
+    }
+    Del(k) => {
+      let had = hashmap_has(m, k);
+      (hashmap_remove(m, k), if had { f"1" } else { f"0" })
+    }
+    Count => {
+      let r = f"{hashmap_size(m)}";
+      (m, r)
+    }
+    Quit => (m, f"BYE"),
+  }
+}
+
+// ---- The server ----
+
+// Serves one connection until QUIT or the end of its input; gives the
+// map back with this client's changes.
+fn session(store: hashmap[int, int](n0, c0), c: &conn) -> hashmap[int, int] {
+  var m = store;
+  var going = true;
+  while going {
+    match read_line_from(c) {
+      Eof => {
+        going = false;
+      }
+      Line(t) => {
+        match parse(t) {
+          Ok(cmd) => {
+            if cmd == Quit {
+              going = false;
+            }
+            let (m2, reply) = apply(m, cmd);
+            m = m2;
+            write_text(c, f"{reply}\n");
+            free(reply);
+          }
+          Err(e) => {
+            write_text(c, f"ERR {e}\n");
+          }
+        }
+        free(t);
+      }
+    }
+  }
+  m
+}
+
+// Accepts 'clients' connections one after another, all on one map, then
+// reports how many entries are left.
+fn server(l: listener, clients: nat, done: sender[int](1)) {
+  var m = hashmap_new(0, 0);
+  for i in 0..clients {
+    match accept(l) {
+      AcceptFailed(code) => println(f"accept failed ({code})"),
+      Accepted(c) => {
+        m = session(m, c);
+        close_conn(c);
+      }
+    }
+  }
+  send(done, hashmap_size(m));
+  close(done);
+  free(m);
+  close_listener(l);
+}
+
+// ---- A client ----
+
+// Sends a script of commands, prints every reply, reports how many
+// replies came.
+fn client(name: str, port: int, script: str, done: sender[int](1))
+  requires 1 <= port && port <= 65535
+{
+  match connect_tcp("127.0.0.1", port) {
+    ConnectFailed(code) => {
+      println(f"{name}: cannot connect ({code})");
+      send(done, 0);
+    }
+    Connected(c) => {
+      write_text(c, script);
+      var replies = 0;
+      var going = true;
+      while going invariant replies >= 0 {
+        match read_line_from(c) {
+          Eof => {
+            going = false;
+          }
+          Line(t) => {
+            println(f"{name} <- {t}");
+            replies = replies + 1;
+            free(t);
+          }
+        }
+      }
+      close_conn(c);
+      send(done, replies);
+    }
+  }
+  close(done);
+}
+
+fn main() {
+  match listen_tcp("127.0.0.1", 0) {
+    ListenFailed(code) => println(f"cannot listen ({code})"),
+    Listening(l) => {
+      let port = local_port(l);
+      if port < 1 {
+        close_listener(l);
+      } else {
+        let (stx, srx) = channel[T = int, n = 1](1);
+        spawn server(l, 2, stx);
+        let (atx, arx) = channel[T = int, n = 1](1);
+        spawn client("alice", port, "SET 1 100\nSET 2 200\nGET 1\nSET 1 150\nCOUNT\nQUIT\n", atx);
+        println(f"alice got {recv(arx)} replies");
+        close(arx);
+        let (btx, brx) = channel[T = int, n = 1](1);
+        spawn client("bob", port, "GET 1\nDEL 2\nDEL 2\nGET 2\nPUT 3 4\nSET 3\nSET x 1\nCOUNT\nQUIT\n", btx);
+        println(f"bob got {recv(brx)} replies");
+        close(brx);
+        println(f"entries left: {recv(srx)}");
+        close(srx);
+      }
+    }
+  }
+}
+
+// ---- Tests ----
+
+fn parses_to(line: str, want: result[command, bad_input]) {
+  let t = text_of(line);
+  expect_eq(parse(t), want);
+  free(t);
+}
+
+test fn parses_commands() {
+  parses_to("SET 7 -3", Ok(Set(7, -3)));
+  parses_to("  GET   42 ", Ok(Get(42)));
+  parses_to("COUNT", Ok(Count));
+}
+
+test fn rejects_bad_lines() {
+  parses_to("", Err(Empty));
+  parses_to("PUT 1 2", Err(UnknownVerb));
+  parses_to("GET", Err(WrongArity(2)));
+  parses_to("SET 1 2 3", Err(WrongArity(3)));
+  parses_to("DEL one", Err(NotANumber));
+}
+
+test fn store_counts_entries() {
+  let m0 = hashmap_new(0, 0);
+  let (m1, r1) = apply(m0, Set(1, 10));
+  let (m2, r2) = apply(m1, Set(1, 11));
+  let (m3, r3) = apply(m2, Get(1));
+  let want = text_of("11");
+  expect(text_eq(r3, want));
+  expect_eq(hashmap_size(m3), 1);
+  free(want);
+  free(r1);
+  free(r2);
+  free(r3);
+  free(m3);
+}
