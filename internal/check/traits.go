@@ -73,6 +73,9 @@ func (c *checker) registerTraits(prog *syntax.Program, guard func(func())) {
 				if prev := c.methodOf[d.Name]; prev != "" {
 					errf(d.Pos, "'%s' is already a method of trait '%s'; method names are global, like function names", d.Name, prev)
 				}
+				if len(d.Decreases) > 0 {
+					errf(d.Pos, "a trait method has no 'decreases'; each impl gives its own")
+				}
 				if !mentionsSelf(d) {
 					throw(diag.Errorf(d.Pos, "trait method '%s' must take a 'Self' value", d.Name).
 						Note("a call 'f(x)' finds the impl from the type of its 'Self' argument; add a parameter like 'x: &Self'"))

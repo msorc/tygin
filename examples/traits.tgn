@@ -3,6 +3,10 @@
 // [T: Trait] lets a generic function call them. Calls are resolved at
 // compile time (each instance calls its type's impl directly).
 
+// The library's Hash trait, qualified: h.Hash, h.hash. Its impls for
+// int and bool come with it.
+import "../apps/lib/hash" as h
+
 // Something with an area that is never negative.
 trait Shape {
   fn area(s: &Self) -> int ensures result >= 0
@@ -47,6 +51,11 @@ impl Code for Tile {
   fn code(t: &Tile) -> int = sides(t)
 }
 
+// An impl of an imported trait keeps the method's short name.
+impl h.Hash for Tile {
+  fn hash(t: &Tile) -> int = code(t) * 31
+}
+
 impl Code for option[int] {
   fn code(o: &option[int]) -> int = match o { None => 0, Some(v) => code(v) }
 }
@@ -83,5 +92,6 @@ fn main() {
   println(code(o));  // 41
   // A method for one type is a function value like any other.
   let f = code[Self = Tile];
-  println(f(Hexagon));  // 6
+  println(f(Hexagon));                    // 6
+  println(h.hash(Triangle) + h.hash(7));  // 93 + 7 = 100
 }
