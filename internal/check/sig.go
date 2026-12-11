@@ -391,6 +391,14 @@ func (c *checker) elabSig(d *syntax.FnDecl, index int) *Sig {
 		case *syntax.TNat:
 			v := addStatic(p.Name, static.SInt)
 			s.Hyps = append(s.Hyps, natRange(t, v))
+			if s.HypWhy == nil {
+				s.HypWhy = map[int]string{}
+			}
+			ty := "nat"
+			if t.Fixed != "" {
+				ty = t.Fixed
+			}
+			s.HypWhy[len(s.Hyps)-1] = fmt.Sprintf("'%s: %s' must be %s", p.Name, ty, rangePhrase(t.Fixed))
 		case *syntax.TBool:
 			if t.Idx == nil {
 				addStatic(p.Name, static.SBool)
@@ -669,6 +677,14 @@ func (c *checker) retComp(s *Sig, d *syntax.FnDecl, name string, single bool, rt
 	case *syntax.TNat:
 		v := addExist(static.SInt)
 		s.Ens = append(s.Ens, natRange(t, v))
+		if s.EnsWhy == nil {
+			s.EnsWhy = map[string]string{}
+		}
+		ty := "nat"
+		if t.Fixed != "" {
+			ty = t.Fixed
+		}
+		s.EnsWhy[s.Ens[len(s.Ens)-1].String()] = fmt.Sprintf("the result is declared '%s', so it must be %s", ty, rangePhrase(t.Fixed))
 		bind(sym{term: v})
 		return TyInt{v}
 	case *syntax.TBool:

@@ -46,7 +46,7 @@ fn insert(t: tree(s), x: int) -> tree(s + 1) decreases s =
       Node(insert(l, x), k, r)
     } else {
       Node(l, k, insert(r, x))
-    }
+    },
   }
 
 fn size(t: &tree(s)) -> int(s) decreases s =

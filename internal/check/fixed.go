@@ -43,6 +43,14 @@ func rangeText(name string) string {
 	return fmt.Sprintf("%d..%d", lo, hi)
 }
 
+// rangePhrase is rangeText for a sentence: ">= 0" or "in 0..255".
+func rangePhrase(name string) string {
+	if _, _, _, ok := syntax.FixedRange(name); ok {
+		return "in " + rangeText(name)
+	}
+	return rangeText(name)
+}
+
 // fixedElem reports the fixed-width type of an array element (or
 // channel message) type, "" if it is not one.
 func fixedElem(el Elem) string {

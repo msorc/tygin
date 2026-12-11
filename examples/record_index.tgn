@@ -1,0 +1,26 @@
+// A record's int index is a runtime value when a field carries it, and
+// 'unit' is an ordinary name (it is only a type in type position).
+type tag(n) requires n >= 0 {
+  id: int(n),
+}
+
+impl tag {
+  fn mk(k: nat) -> tag(k) = tag { id: k }
+}
+
+fn count(t: &tag(n)) -> int {
+  var total = 0;
+  for i in 0..n invariant 0 <= total && total == i {
+    total = total + 1;
+  }
+  total
+}
+
+fn bump(unit: int) -> int = unit + 1
+
+fn main() {
+  let t = mk(4);
+  println(count(t));
+  println(bump(1));
+  free(t);
+}

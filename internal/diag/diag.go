@@ -56,7 +56,7 @@ func Render(file, src string, e *Error, color bool) string {
 	fmt.Fprintf(&b, "%serror%s%s: %s%s\n", red, reset, bold, e.Msg, reset)
 	fmt.Fprintf(&b, "  %s-->%s %s:%d:%d\n", blue, reset, file, e.Pos.Line, e.Pos.Col)
 	lines := strings.Split(src, "\n")
-	if e.Pos.Line >= 1 && e.Pos.Line <= len(lines) {
+	if src != "" && e.Pos.Line >= 1 && e.Pos.Line <= len(lines) {
 		line := strings.ReplaceAll(lines[e.Pos.Line-1], "\t", "    ")
 		num := fmt.Sprintf("%d", e.Pos.Line)
 		pad := strings.Repeat(" ", len(num))

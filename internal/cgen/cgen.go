@@ -724,9 +724,13 @@ func (g *gen) expr(e syntax.Expr) string {
 		return "((tl_unit)0)"
 	case *syntax.VarE:
 		if e.LenOf != "" {
-			root, fields, _ := strings.Cut(e.LenOf, ".") // p.items: an array field
+			val := strings.HasPrefix(e.LenOf, "=") // an int field or variable whose index is the name
+			root, fields, _ := strings.Cut(strings.TrimPrefix(e.LenOf, "="), ".") // p.items: an array field
 			if fields != "" {
 				fields = "." + fields
+			}
+			if val {
+				return "(" + g.lookup(root) + fields + ")"
 			}
 			return "(" + g.lookup(root) + fields + ".len)"
 		}

@@ -1,4 +1,4 @@
-// expect: cannot move borrowed list 'p'
+// expect: cannot free borrowed list
 enum list(n: nat) {
   Nil where n == 0,
   Cons(head: int, tail: list(m)) where n == m + 1,

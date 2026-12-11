@@ -51,18 +51,9 @@ or becomes a general-purpose language that also verifies.
    with clear timeout messages and proof hints; Windows and
    cross-compilation.
 7. **Diagnostics and rough edges found while writing the tutorial.**
-   Messages: a fixed-width extern param reports its range
-   instead of the written `requires`; `-> u8` results should name the
-   range; the `Ok`/`Err` hint should say `result[int, E]` and
-   `Ok[E = ...]` the error type; a field bound by a borrowed `match` is
-   called "a '&' parameter"; `free` of a borrowed value says "cannot
-   move"; "pass the function itself" is wrong advice for a closure;
-   note and goal mix `r` and `result`; some precondition failures
-   (`vec_get`, constant-false) print no counterexample; a failed call
-   also reports a leak of its result; a float in `requires` hides other
-   errors; `tygin check` of a missing file shows a caret on an empty
-   line. Hover: `index of x` and a named result shadowed by a `var`
-   leak internal names. Small: `unit` cannot be a parameter name; fmt
-   drops the comma after a `match` arm whose body is `if ... else`;
-   `for i in 0..n` over a record index `n` (an array's is rewritten to
-   `len(a)`).
+   Messages still open (not reproduced or deep): note and
+   goal mixing `r` and `result`; a failed call also reporting a leak of
+   its result; a float in `requires` hides other errors (a signature
+   error stops body checking, since callers need the signature); hover
+   of a named result shadowed by a `var`; `std/vec` fails
+   `--check-overflow` (`2 * c`, line 79).

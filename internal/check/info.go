@@ -110,8 +110,8 @@ func (in *Info) add(e *Entry) {
 // recordBind notes a local bound at pos. shown is the type as inferred
 // (int(n + 1)); bound is the type the binding got (int(x) with x == n + 1).
 func (fs *fstate) recordBind(name string, shown, bound Ty, pos diag.Pos) {
-	if fs.c.info == nil || name == "_" || strings.Contains(name, "?") {
-		return // '?' marks a name made by desugaring 'e?' (try.go)
+	if fs.c.info == nil || name == "_" || strings.Contains(name, "?") || strings.HasPrefix(name, "index of ") {
+		return // 'index of x' is the hidden counter of 'for x in a'; '?' marks a name made by desugaring 'e?' (try.go)
 	}
 	skip := ""
 	if a, ok := shown.(TyInt); ok {
@@ -120,7 +120,13 @@ func (fs *fstate) recordBind(name string, shown, bound Ty, pos diag.Pos) {
 			skip = static.Eq(b.Idx, a.Idx).String() // the definition itself
 		}
 	}
-	fs.c.info.add(&Entry{Pos: pos, Name: name, Type: tyString(shown), Facts: fs.factsAbout(skip, shown, bound),
+	ts := tyString(shown)
+	if strings.Contains(ts, "index of ") { // the hidden counter of 'for x in a': say only the kind
+		if i := strings.Index(ts, "("); i > 0 {
+			ts = ts[:i]
+		}
+	}
+	fs.c.info.add(&Entry{Pos: pos, Name: name, Type: ts, Facts: fs.factsAbout(skip, shown, bound),
 		Decl: fs.fnName(), Binding: true})
 }
 
@@ -135,7 +141,7 @@ func (fs *fstate) recordParam(b *binding) {
 
 // recordUse notes a use of a local.
 func (fs *fstate) recordUse(e *syntax.VarE, b *binding) {
-	if fs.c.info == nil || strings.Contains(e.Name, "?") {
+	if fs.c.info == nil || strings.Contains(e.Name, "?") || strings.HasPrefix(e.Name, "index of ") {
 		return
 	}
 	fs.c.info.add(&Entry{Pos: e.Pos, Name: e.Name, Type: bindingType(b), Facts: fs.factsAbout("", b.ty),
@@ -179,7 +185,7 @@ func (fs *fstate) factsAbout(skip string, tys ...Ty) []string {
 			continue
 		}
 		s := h.String()
-		if seen[s] || len(s) > 80 || strings.Contains(s, "?") {
+		if seen[s] || len(s) > 80 || strings.Contains(s, "?") || strings.Contains(s, "index of ") {
 			continue
 		}
 		seen[s] = true

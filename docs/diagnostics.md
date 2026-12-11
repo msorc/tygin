@@ -62,6 +62,26 @@ error: assertion may not hold
   = counterexample: r = 2
 ```
 
+### Ranges, constant calls and borrowed frees
+
+A `nat` or fixed-width (`u8`, `i32`, ...) parameter has its own message
+apart from the written `requires`, and a `-> u8` result names its range:
+
+```
+error: argument of 'lw' may be outside the range of its type
+  --> tests/fail/fixed_arg_range_requires.tgn:3:21
+  |
+3 | fn main() { println(lw(300)); }
+  |                     ^
+  = 'lw' (line 2): 'x: u8' must be in 0..255; in this call x = 300, so it is false
+```
+
+When a call's `requires` is false for the values at hand there is nothing
+to take a counterexample from; the note shows the values instead. `free`
+of a borrowed value says "cannot free borrowed array 'a'", and a part
+bound by a borrowed `match` says so rather than calling itself a `&`
+parameter. A missing file is reported without a source line.
+
 ### Habits from other languages
 
 `return`, compound assignment (`s += 1`), `==` on `str` and

@@ -184,11 +184,7 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 			fs.consumed[b] = e.Pos
 		} else if b.borrowed {
 			e := diag.Errorf(e.Pos, "cannot move borrowed %s '%s'", kindWord(b.ty), b.name)
-			if b.mutable {
-				e.Note("'%s' is a 'var' set from a borrowed %s: you may read it, but the caller still owns it", b.name, kindWord(b.ty))
-			} else {
-				e.Note("'%s' is a '&' parameter: you may read it, but the caller still owns it", b.name)
-			}
+			fs.borrowNote(e, b)
 			throw(e)
 		}
 		return b.ty
@@ -392,7 +388,11 @@ func (fs *fstate) recoverStatic(e *syntax.VarE) Ty {
 			continue
 		}
 		if path := fs.c.lenPath(s.b.ty, v, 0); path != "" {
-			e.LenOf = s.name + strings.TrimSuffix(path, ".") // "a", or "p.items" for an array field
+			if strings.HasPrefix(path, "=") { // an int field or variable of index v: its value is v
+				e.LenOf = "=" + s.name + strings.TrimSuffix(strings.TrimPrefix(path, "="), ".")
+			} else {
+				e.LenOf = s.name + strings.TrimSuffix(path, ".") // "a", or "p.items" for an array field
+			}
 			return TyInt{v}
 		}
 	}
@@ -409,10 +409,15 @@ func (fs *fstate) recoverStatic(e *syntax.VarE) Ty {
 	return nil
 }
 
-// lenPath finds an array of length v in a value of type t: "." for t
+// lenPath finds an array of length v in a value of type t, or an int
+// whose index is v (the path starts with "="): "." for t
 // itself, or ".f.g." for the field path to it ("" if there is none).
 func (c *checker) lenPath(t Ty, v *static.Var, depth int) string {
 	switch t := t.(type) {
+	case TyInt:
+		if iv, ok := t.Idx.(*static.Var); ok && iv.ID == v.ID && v.S == static.SInt {
+			return "=."
+		}
 	case TyArr:
 		if lv, ok := t.Len.(*static.Var); ok && lv.ID == v.ID {
 			return "."
@@ -425,6 +430,9 @@ func (c *checker) lenPath(t Ty, v *static.Var, depth int) string {
 		m := def.inst(t.Idx)
 		for _, f := range def.Fields {
 			if p := c.lenPath(substTy(f.Ty, m), v, depth+1); p != "" {
+				if strings.HasPrefix(p, "=") {
+					return "=." + f.Name + strings.TrimPrefix(p, "=.")
+				}
 				return "." + f.Name + p
 			}
 		}
@@ -1428,4 +1436,16 @@ func (fs *fstate) pure(e syntax.Expr) {
 			}
 		}
 	})
+}
+
+// borrowNote explains why a borrowed binding cannot be moved or freed.
+func (fs *fstate) borrowNote(e *diag.Error, b *binding) {
+	switch {
+	case b.mutable:
+		e.Note("'%s' is a 'var' set from a borrowed %s: you may read it, but the caller still owns it", b.name, kindWord(b.ty))
+	case b.view:
+		e.Note("'%s' was bound by matching a borrowed value: you may read it, but its owner still owns it", b.name)
+	default:
+		e.Note("'%s' is a '&' parameter: you may read it, but the caller still owns it", b.name)
+	}
 }

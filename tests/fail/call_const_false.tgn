@@ -1,0 +1,3 @@
+// expect: requires x < 100; in this call x = 300
+fn lw(x: int) -> int requires x < 100 { x }
+fn main() { println(lw(300)); }

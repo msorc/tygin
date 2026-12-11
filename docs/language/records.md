@@ -129,7 +129,7 @@ The rules:
 - **Indices flow through fields.** A field `amounts: arr(int, n)` ties
   the record's `n` to the array's length: reading `l.amounts` gives an
   `arr(int, n)`, and a static `n` can be used at runtime (it becomes the
-  field's length). An array field written `arr(int)` has some length,
+  field's length; likewise an `int` field written `id: int(n)` carries `n`, so `for i in 0..n` runs to `v.id`). An array field written `arr(int)` has some length,
   fresh at every read. The record's invariant, and those of records
   inside it, are known whenever a field is read.
 - **Array contents are tracked through fields.** The contents of an

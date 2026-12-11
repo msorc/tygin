@@ -1,0 +1,3 @@
+// expect: 'unit' is a type name and cannot name a function
+fn unit(x: int) -> int = x
+fn main() { println(unit(1)); }

@@ -91,6 +91,13 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 	case "free":
 		fs.noGhost(e)
 		fs.arity(e, 1)
+		if v, ok := e.Args[0].(*syntax.VarE); ok {
+			if b := fs.lookupBinding(v.Name); b != nil && b.borrowed {
+				err := diag.Errorf(v.Pos, "cannot free borrowed %s '%s'", kindWord(b.ty), b.name)
+				fs.borrowNote(err, b)
+				throw(err)
+			}
+		}
 		t := fs.infer(e.Args[0])
 		if arch := fs.c.archOf(t); arch != nil {
 			throw(diag.Errorf(e.Args[0].Info().Pos, "cannot free a value of type parameter '%s'", arch.param).
@@ -429,7 +436,7 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 			if g, ok := got.(TyFn); !ok || g.key != want.key {
 				err := diag.Errorf(pos, "argument '%s' of '%s' should be %s, found %s", p.Name, e.Name, tyString(want), tyString(got))
 				if ok {
-					err.Note("function types match only exactly; a named function converts to any type it fits, so pass the function itself rather than a value of another type")
+					err.Note("function types match only exactly; a named function converts to any type it fits, so pass the function itself; a closure bound with 'let' keeps the type of its annotations, so write it inline as the argument (the expected type then fits it) or give it exactly this type")
 				}
 				throw(err)
 			}
@@ -462,9 +469,30 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 			fmt.Sprintf("expected index %s, got %s", static.Subst(q.want, m), q.have))
 	}
 	for i, h := range callee.Hyps {
-		_ = i
 		note := fmt.Sprintf("'%s' (%s) requires %s", e.Name, lineRef(e.Pos, cd.Pos), h)
-		fs.prove(static.Subst(h, m), e.Pos, fmt.Sprintf("precondition of '%s' may not hold", e.Name), note)
+		msg := fmt.Sprintf("precondition of '%s' may not hold", e.Name)
+		if why, ok := callee.HypWhy[i]; ok {
+			msg = fmt.Sprintf("argument of '%s' may be outside the range of its type", e.Name)
+			note = fmt.Sprintf("'%s' (%s): %s", e.Name, lineRef(e.Pos, cd.Pos), why)
+		}
+		sub := static.Subst(h, m)
+		if b, ok := sub.(static.BoolC); ok && !b.V {
+			// Nothing to take a counterexample from: show the values.
+			fv := map[string]*static.Var{}
+			static.FreeVars(h, fv)
+			var vals []string
+			for _, v := range callee.Statics {
+				if _, used := fv[v.ID]; used && m[v.ID] != nil {
+					vals = append(vals, fmt.Sprintf("%s = %s", v.Display, m[v.ID]))
+				}
+			}
+			if len(vals) > 0 {
+				note += fmt.Sprintf("; in this call %s, so it is false", strings.Join(vals, ", "))
+			} else {
+				note += "; it is false for this call"
+			}
+		}
+		fs.prove(sub, e.Pos, msg, note)
 	}
 	// Termination of direct and mutual recursion (scc.go).
 	if !spawned {

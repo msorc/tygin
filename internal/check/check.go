@@ -218,6 +218,10 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 					errf(d.Pos, "'impl %s': no such type", d.Owner)
 				}
 			}
+			if d.Name == "unit" {
+				throw(diag.Errorf(d.Pos, "'unit' is a type name and cannot name a function").
+					Note("it is fine as a parameter or variable name; pick another name for the function"))
+			}
 			if builtins[d.Name] {
 				hint := "a name that says what it does"
 				if d.Owner != "" {
@@ -1110,6 +1114,9 @@ func (fs *fstate) checkReturn(got Ty, body syntax.Expr) {
 			note = "the fact inferred for this generic function (its result is one of its inputs, as the body shows)"
 		}
 		notes := []string{fmt.Sprintf("%s must hold for every value the function returns", note)}
+		if why, ok := sig.EnsWhy[e.String()]; ok && i < off {
+			notes = []string{why}
+		}
 		if fs.early.Line > 0 {
 			notes = append(notes, fmt.Sprintf("here: the early return of the '?' on line %d", fs.early.Line))
 		}

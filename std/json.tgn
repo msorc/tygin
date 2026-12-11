@@ -170,7 +170,7 @@ fn write_int(out: text, x: int) -> text {
 fn write_scalar(out: text, v: &json(s)) -> text =
   match v {
     JNull => put(out, "null"),
-    JBool(b) => if b { put(out, "true") } else { put(out, "false") }
+    JBool(b) => if b { put(out, "true") } else { put(out, "false") },
     JInt(n) => write_int(out, n),
     JNum(x) => write_float(out, x),
     JStr(t) => write_escaped(out, t),
@@ -224,12 +224,12 @@ fn write_pretty(out: text, v: &json(s), lvl: int) -> text decreases s =
       put(out, "[]")
     } else {
       write_pitems(put(out, "["), items, lvl, true)
-    }
+    },
     JObj(fields) => if fields == JFNil {
       put(out, "{}")
     } else {
       write_pmembers(put(out, "{"), fields, lvl, true)
-    }
+    },
     _ => write_scalar(out, v),
   }
 
@@ -839,7 +839,7 @@ fn json_as_text(v: &json) -> option[text] =
 fn jlist_at(l: &jlist(n), k: int) -> option[json] decreases n =
   match l {
     JNil => None,
-    JCons(h, t) => if k == 0 { Some(json_clone(h)) } else { jlist_at(t, k - 1) }
+    JCons(h, t) => if k == 0 { Some(json_clone(h)) } else { jlist_at(t, k - 1) },
   }
 
 // json_at is a copy of element k of an array (None for a bad index or
@@ -857,7 +857,7 @@ fn jfields_find(l: &jfields(n), key: &text(m)) -> option[json] decreases n =
       Some(json_clone(x))
     } else {
       jfields_find(r, key)
-    }
+    },
   }
 
 // json_get_key is a copy of the member named key (the first one, if the

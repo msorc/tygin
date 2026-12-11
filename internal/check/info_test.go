@@ -126,6 +126,35 @@ fn snap(a: &arr(int, n)) requires n > 0 {
 	}
 }
 
+// The hidden counter of 'for x in a' ('index of x') never shows in hover.
+func TestInfoForIn(t *testing.T) {
+	src := "fn total(a: &arr(int, n)) -> int {\n  var s = 0;\n  for x in a {\n    s = s + x;\n  }\n  s\n}\nfn main() {\n}\n"
+	prog, perr := syntax.Parse(src)
+	if perr != nil {
+		t.Fatal(perr)
+	}
+	solver, err := static.NewSolver()
+	if err != nil {
+		t.Skip(err)
+	}
+	defer solver.Close()
+	errs, info := check.CheckWithInfo(prog, solver)
+	if len(errs) > 0 {
+		t.Fatal(errs)
+	}
+	for _, p := range [][2]int{{3, 7}, {4, 13}} {
+		es := info.At(diag.Pos{Line: p[0], Col: p[1]})
+		if len(es) == 0 {
+			t.Errorf("%v: no entry", p)
+		}
+		for _, e := range es {
+			if got := e.String() + strings.Join(e.Facts, ";"); strings.Contains(got, "index of") || !strings.HasPrefix(got, "x: int") {
+				t.Errorf("%v: %q", p, got)
+			}
+		}
+	}
+}
+
 func TestInfoFixed(t *testing.T) {
 	src := `fn f(b: u8, a: &arr(i16, n)) -> int requires n > 0 {
   let x = a[0];

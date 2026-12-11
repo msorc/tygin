@@ -1256,9 +1256,11 @@ func (p *parser) isTypeStart() bool {
 	switch {
 	case t.Kind == Keyword:
 		switch t.Text {
-		case "int", "bool", "str", "float", "unit", "nat", "arr", "fn":
+		case "int", "bool", "str", "float", "nat", "arr", "fn":
 			return true
 		}
+	case t.Kind == Ident && t.Text == "unit": // not a keyword: also a fine name
+		return true
 	case t.Kind == Punct && t.Text == "&":
 		return true
 	}
@@ -1273,6 +1275,9 @@ func (p *parser) isGenericTypeStart() bool {
 		return false
 	}
 	t := p.peekN(2)
+	if t.Kind == Ident && t.Text == "unit" {
+		return true
+	}
 	if t.Kind != Keyword {
 		return false
 	}

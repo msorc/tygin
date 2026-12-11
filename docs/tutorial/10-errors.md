@@ -350,7 +350,7 @@ error: cannot tell which 'result' this 'Ok' is
    |
 11 |         Just(v) => Ok(v),
    |                    ^
-  = annotate the binding (let x: result[int] = Ok) or write Ok[E = int]
+  = annotate the binding (let x: result[int, E] = Ok) or write Ok[E = ...], giving the missing type(s)
 ```
 
 `Ok(v)` fixes `T` but not `E`. Annotate the binding with both type

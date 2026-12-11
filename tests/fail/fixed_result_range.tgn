@@ -1,0 +1,3 @@
+// expect: the result is declared 'u8', so it must be in 0..255
+fn g(y: int) -> u8 { y }
+fn main() { println(g(1)); }

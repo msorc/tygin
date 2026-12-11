@@ -1,0 +1,3 @@
+// expect: cannot tell which 'result' this 'Err' is
+fn g() -> int { let r = Err(3); 1 }
+fn main() { println(g()); }

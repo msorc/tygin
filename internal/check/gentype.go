@@ -449,18 +449,20 @@ func (fs *fstate) genericVariant(ed *syntax.EnumDecl, name string, pos diag.Pos,
 		}
 	}
 	var list []syntax.TypeExpr
-	var missing []string
+	var missing, shown []string
 	for _, tp := range ed.TypeParams {
 		t, ok := targs[tp.Name]
 		if !ok {
-			missing = append(missing, tp.Name+" = int")
+			missing = append(missing, tp.Name+" = ...")
+			shown = append(shown, tp.Name)
 			continue
 		}
 		list = append(list, t)
+		shown = append(shown, syntax.TypeString(t))
 	}
 	if len(missing) > 0 {
 		throw(diag.Errorf(pos, "cannot tell which '%s' this '%s' is", ed.Name, name).
-			Note("annotate the binding (let x: %s[int] = %s) or write %s[%s]", ed.Name, name, name, strings.Join(missing, ", ")))
+			Note("annotate the binding (let x: %s[%s] = %s) or write %s[%s], giving the missing type(s)", ed.Name, strings.Join(shown, ", "), name, name, strings.Join(missing, ", ")))
 	}
 	key := fs.c.instType(&syntax.TNamed{Pos: pos, Name: ed.Name, TypeArgs: list})
 	def := fs.c.enums.at(key)

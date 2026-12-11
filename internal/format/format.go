@@ -1444,8 +1444,9 @@ func (p *printer) match(m *syntax.MatchE) {
 		p.item(a.Pos)
 		p.write(p.arm(a))
 		p.expr(a.Body)
-		if !isBlockLike(a.Body) || p.lay.Parens[a.Body] {
-			p.write(",")
+		_, isIf := a.Body.(*syntax.IfE)
+		if !isBlockLike(a.Body) || isIf || p.lay.Parens[a.Body] {
+			p.write(",") // an 'if' is an expression: it keeps its comma, unlike a block or a nested match
 		}
 		p.lastLine = p.end(a).Line
 	}

@@ -1,4 +1,4 @@
-// expect: requires x >= -128 && x <= 127
+// expect: must be in -128..127
 fn twice(x: i8) -> int = 2 * x
 
 fn main() {
