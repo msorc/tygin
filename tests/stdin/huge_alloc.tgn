@@ -1,0 +1,13 @@
+// an array too large for the address space is a runtime error (status 2), not a short buffer
+fn main() {
+  let n = read_int();
+  if n < 1 {
+    println("too small");
+  } else {
+    println("allocating");
+    let a = arr_new(n, 0);
+    a[n - 1] = 1;
+    println("not reached");
+    free(a);
+  }
+}

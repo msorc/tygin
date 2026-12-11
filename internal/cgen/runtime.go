@@ -826,7 +826,7 @@ static void __attribute__((unused)) tlrt_drop_arr(void *m) { free(((tlrt_anyarr 
 static tlrt_chan *tlrt_chan_new(int64_t cap, size_t esz, void (*drop)(void *)) {
 	tlrt_chan *c = calloc(1, sizeof *c);
 	if (!c) tl_oom();
-	c->buf = malloc(esz * (size_t)cap);
+	c->buf = malloc(tl_bytes(esz, cap));
 	if (!c->buf) tl_oom();
 	c->esz = esz, c->cap = cap, c->senders = 1, c->receiver = 1, c->drop = drop;
 	return c;

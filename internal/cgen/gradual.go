@@ -45,6 +45,11 @@ static _Noreturn void tl_check_div(const char *at) {
 	snprintf(msg, sizeof msg, "tygin: runtime check failed at %s: division by zero\n", at);
 	tl_check_stop(msg);
 }
+static _Noreturn void tl_abort(const char *why) {
+	char msg[512];
+	snprintf(msg, sizeof msg, "tygin: aborted: %s\n", why);
+	tl_check_stop(msg);
+}
 static _Noreturn void tl_check_match(const char *at, const char *variant) {
 	char msg[512];
 	snprintf(msg, sizeof msg, "tygin: runtime check failed at %s: no arm of this 'match' covers '%s'\n", at, variant);

@@ -250,6 +250,7 @@ typedef struct tl_file { int fd; int eof; int kind; int werr; long start, end; c
 
 static size_t tl_text_cap(int64_t n) {
 	size_t c = 16;
+	if (n < 0 || n > INT64_MAX / 2) tl_bytes(SIZE_MAX, 2);
 	while (c < (size_t)n + 1) c *= 2;
 	return c;
 }

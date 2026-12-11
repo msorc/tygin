@@ -193,6 +193,7 @@ element replaced), `old(a)`, `len(a)`, and calls to `spec fn`s.
 | `process_id()` | `>= 1` |
 | `sleep_ms(ms)` | wait (`ms >= 0` proved; parks only the task) |
 | `now_ms()`, `wall_time_s()` | monotonic milliseconds (`>= 0`), Unix seconds |
+| `abort(msg)` | stop the program: prints `tygin: aborted: msg`, exit status 4; what follows is unreachable (the checker assumes false), so it ends a branch that cannot happen |
 | `random_int(lo, hi)`, `random_float()`, `seed_random(s)` | uniform in `[lo, hi)` (`lo < hi` proved), in `[0, 1)`; fix the seed |
 
 Pages: [Basics](language/basics.md#built-ins), [Texts and files](language/text-and-files.md#arguments-and-environment), [Floats](language/floats.md#time-and-randomness).

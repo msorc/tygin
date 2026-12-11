@@ -109,7 +109,7 @@ tygin: runtime check failed at prog.tgn:3:59: division by zero
 tygin: runtime check failed at prog.tgn:5:39: no arm of this 'match' covers 'Circle'
 ```
 
-(Status 1 is bad input to `read_int`, 2 out of memory, 3 a deadlock or
+(Status 1 is bad input to `read_int`, 2 out of memory (or an array too large for memory), 3 a deadlock or
 a `recv` with no sender left; see [concurrency](concurrency.md).)
 
 Everything else is still proved in a checked fn, and a failure is an

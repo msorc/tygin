@@ -109,7 +109,7 @@ var completionBuiltins = map[string]string{
 	"pow": "pow(x, y)", "exp": "exp(x)", "log": "log(x)", "sin": "sin(x)", "cos": "cos(x)", "tan": "tan(x)",
 	"atan2": "atan2(y, x)", "round": "round(x)", "pi": "pi()", "parse_float": "parse_float(t)",
 	"float_to_text": "float_to_text(x)", "now_ms": "now_ms()", "wall_time_s": "wall_time_s()",
-	"random_int": "random_int(lo, hi)", "random_float": "random_float()", "seed_random": "seed_random(s)",
+	"random_int": "random_int(lo, hi)", "random_float": "random_float()", "seed_random": "seed_random(s)", "abort": "abort(msg)",
 }
 
 func init() {

@@ -40,14 +40,20 @@ typedef struct { int64_t len; int64_t *data; int64_t cap; } tl_arr_int;
 typedef struct { int64_t len; bool *data; int64_t cap; } tl_arr_bool;
 ` + dynSupport + `
 static void tl_oom(void) { fputs("tygin: out of memory\n", stderr); exit(2); }
+/* Byte size of n elements of size sz; an overflowing size is an out-of-memory exit, not a short buffer. */
+static size_t tl_bytes(size_t sz, int64_t n) {
+	size_t r;
+	if (n < 0 || __builtin_mul_overflow(sz, (size_t)n, &r)) { fputs("tygin: out of memory: array too large\n", stderr); exit(2); }
+	return r;
+}
 static tl_arr_int tl_arr_new_int(int64_t n, int64_t v) {
-	tl_arr_int a = { n, malloc(sizeof(int64_t) * (size_t)(n ? n : 1)) };
+	tl_arr_int a = { n, malloc(tl_bytes(sizeof(int64_t), n ? n : 1)) };
 	if (!a.data) tl_oom();
 	for (int64_t i = 0; i < n; i++) a.data[i] = v;
 	return a;
 }
 static tl_arr_bool tl_arr_new_bool(int64_t n, bool v) {
-	tl_arr_bool a = { n, malloc(sizeof(bool) * (size_t)(n ? n : 1)) };
+	tl_arr_bool a = { n, malloc(tl_bytes(sizeof(bool), n ? n : 1)) };
 	if (!a.data) tl_oom();
 	for (int64_t i = 0; i < n; i++) a.data[i] = v;
 	return a;
@@ -1235,7 +1241,7 @@ func (g *gen) call(e *syntax.CallE) string {
 		n := g.counter
 		at := g.ctype(e.Args[0].Info().RT)
 		return fmt.Sprintf("({ %s s_%d = %s; int64_t i_%d = %s; int64_t l_%d = (%s) - i_%d; "+
-			"%s a_%d = { l_%d, malloc(sizeof *a_%d.data * (size_t)(l_%d ? l_%d : 1)) }; if (!a_%d.data) tl_oom(); "+
+			"%s a_%d = { l_%d, malloc(tl_bytes(sizeof *a_%d.data, l_%d ? l_%d : 1)) }; if (!a_%d.data) tl_oom(); "+
 			"__builtin_memcpy(a_%d.data, s_%d.data + i_%d, sizeof *a_%d.data * (size_t)l_%d); a_%d; })",
 			at, n, args[0], n, args[1], n, args[2], n,
 			at, n, n, n, n, n, n,
@@ -1295,7 +1301,7 @@ func (g *gen) call(e *syntax.CallE) string {
 		if !narrowed(el) {
 			et = g.ctype(e.Args[1].Info().RT)
 		}
-		return fmt.Sprintf("({ int64_t n_%d = %s; %s v_%d = %s; %s a_%d = { n_%d, malloc(sizeof(%s) * (size_t)(n_%d ? n_%d : 1)) }; "+
+		return fmt.Sprintf("({ int64_t n_%d = %s; %s v_%d = %s; %s a_%d = { n_%d, malloc(tl_bytes(sizeof(%s), n_%d ? n_%d : 1)) }; "+
 			"if (!a_%d.data) tl_oom(); for (int64_t i_%d = 0; i_%d < n_%d; i_%d++) a_%d.data[i_%d] = v_%d; a_%d; })",
 			n, args[0], et, n, args[1], g.ctype(e.RT), n, n, et, n, n, n, n, n, n, n, n, n, n, n)
 	case "free":
@@ -1317,7 +1323,7 @@ func (g *gen) call(e *syntax.CallE) string {
 		g.counter++
 		n := g.counter
 		at := g.ctype(e.RT)
-		return fmt.Sprintf("({ int64_t c_%d = %s; %s a_%d = { 0, malloc(sizeof *a_%d.data * (size_t)(c_%d ? c_%d : 1)), c_%d }; if (!a_%d.data) tl_oom(); a_%d; })",
+		return fmt.Sprintf("({ int64_t c_%d = %s; %s a_%d = { 0, malloc(tl_bytes(sizeof *a_%d.data, c_%d ? c_%d : 1)), c_%d }; if (!a_%d.data) tl_oom(); a_%d; })",
 			n, args[0], at, n, n, n, n, n, n, n)
 	case "arr_push":
 		// The value first (the checker reads it before the array moves);
@@ -1325,7 +1331,7 @@ func (g *gen) call(e *syntax.CallE) string {
 		g.counter++
 		n := g.counter
 		return fmt.Sprintf("({ %s v_%d = %s; %s a_%d = %s; "+
-			"if (a_%d.len >= a_%d.cap) { a_%d.cap = a_%d.len ? 2 * a_%d.len : 4; a_%d.data = realloc(a_%d.data, sizeof *a_%d.data * (size_t)a_%d.cap); if (!a_%d.data) tl_oom(); } "+
+			"if (a_%d.len >= a_%d.cap) { a_%d.cap = a_%d.len ? 2 * a_%d.len : 4; a_%d.data = realloc(a_%d.data, tl_bytes(sizeof *a_%d.data, a_%d.cap)); if (!a_%d.data) tl_oom(); } "+
 			"a_%d.data[a_%d.len++] = v_%d; a_%d; })",
 			g.stype(e.RT.Elem), n, args[1], g.ctype(e.RT), n, args[0],
 			n, n, n, n, n, n, n, n, n, n,

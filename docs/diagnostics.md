@@ -341,7 +341,7 @@ error: the impl of 'inv' may require more than trait 'Inv' allows
 | `this 'match' does not cover 'OpenFailed'` / `... 'AcceptFailed'` | A failed open, listen, accept or connect is a value that must be handled |
 | `file 'f' is never closed` / `conn 'c' is never closed` / `listener 'l' is never closed` | `close_file`, `close_conn`, `close_listener` |
 | `entries 'names' is never used up` | A `list_dir` result is a linear list: walk it with `match` or `free` it |
-| `a TCP port must be in 1..65535` | Prove the port's range (`connect_tcp`; `listen_tcp` also takes 0) |
+| `a TCP port must be in 1..65535` (`a UDP port ...` for `bind_udp`, 0..65535, and `send_to`, 1..65535) | Prove the port's range (`connect_tcp`; `listen_tcp` also takes 0) |
 | `read_text needs max >= 1` (`read_text_within`, `recv_from`) | Read at least one byte at a time |
 | `read_text_within needs a timeout >= 0` | Prove `ms >= 0` (a `nat` parameter does) |
 | `udp 'u' is never closed` | `close_udp(u)` |
@@ -367,6 +367,8 @@ it:
 |---|---|---|
 | `tygin: stack overflow (set TYGIN_STACK to a larger size, e.g. TYGIN_STACK=4G)` | killed by SIGSEGV | Recursion deeper than `main`'s stack |
 | `tygin: out of memory` | 2 | `malloc` failed |
+| `tygin: out of memory: array too large` | 2 | An array, text or buffer size does not fit in the address space (the byte count overflows); never a short buffer |
+| `tygin: aborted: <message>` | 4 | The program called `abort("<message>")` |
 | `tygin: expected an integer on stdin` | 1 | `read_int` met something else |
 | `tygin: recv on a channel with no senders left ...` | 3 | A plain `recv` on an uncounted channel after every sender closed |
 | `tygin: deadlock: every task is waiting on a channel` | 3 | No task can go on |

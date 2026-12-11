@@ -381,7 +381,7 @@ static int tl_list_dir(const char *path, tl_text **out, int64_t *n) {
 		if (strcmp(e->d_name, ".") == 0 || strcmp(e->d_name, "..") == 0) continue;
 		if (k == cap) {
 			cap = cap ? 2 * cap : 16;
-			v = realloc(v, sizeof *v * (size_t)cap);
+			v = realloc(v, tl_bytes(sizeof *v, cap));
 			if (!v) tl_oom();
 		}
 		v[k++] = tl_text_of(e->d_name);

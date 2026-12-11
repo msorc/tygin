@@ -1,0 +1,11 @@
+// expect: a UDP port must be in 0..65535
+fn open(port: int) {
+  match bind_udp("127.0.0.1", port) {
+    BindFailed(c) => {}
+    Bound(u) => {
+      close_udp(u);
+    }
+  }
+}
+
+fn main() {}

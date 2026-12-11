@@ -1,0 +1,15 @@
+// abort(msg) stops the program with status 4; what follows it is unreachable
+fn pick(n: int) -> (r: int) ensures r == 7 {
+  if n > 0 {
+    7
+  } else {
+    abort("no positive number");
+    0 - 1
+  }
+}
+
+fn main() {
+  println(pick(read_int()));
+  println(pick(read_int()));
+  println("not reached");
+}

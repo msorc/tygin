@@ -11,11 +11,15 @@ import (
 // seeded from the OS on first use, or by seed_random.
 
 var stdBuiltins = map[string]bool{
-	"now_ms": true, "wall_time_s": true, "random_int": true, "random_float": true, "seed_random": true,
+	"now_ms": true, "wall_time_s": true, "random_int": true, "random_float": true, "seed_random": true, "abort": true,
 	"file_info": true, "file_exists": true,
 }
 
 func (g *gen) stdCall(e *syntax.CallE, args []string) string {
+	if e.Name == "abort" {
+		g.checks = true
+		return fmt.Sprintf("({ tl_abort(%s); (tl_unit)0; })", cstr(e.Args[0], args[0]))
+	}
 	g.std = true
 	switch e.Name {
 	case "now_ms":

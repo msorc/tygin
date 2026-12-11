@@ -72,11 +72,11 @@ func init() {
 	}
 }
 
-// portArg checks a TCP port argument: an int proved in lo..65535.
-func (fs *fstate) portArg(e syntax.Expr, lo int64) {
+// portArg checks a port argument (proto "TCP" or "UDP"): an int proved in lo..65535.
+func (fs *fstate) portArg(e syntax.Expr, lo int64, proto string) {
 	p := fs.intArg(e)
 	fs.prove(static.And(static.Bin("<=", static.Int(lo), p), static.Bin("<=", p, static.Int(65535))),
-		e.Info().Pos, "a TCP port must be in "+static.Int(lo).String()+"..65535",
+		e.Info().Pos, "a "+proto+" port must be in "+static.Int(lo).String()+"..65535",
 		"the port is "+p.String())
 }
 
@@ -91,12 +91,12 @@ func (fs *fstate) netBuiltin(e *syntax.CallE) Ty {
 		// Port 0 asks the system for a free port: local_port(l) tells it.
 		fs.arity(e, 2)
 		fs.strOrText(e.Args[0], e.Name)
-		fs.portArg(e.Args[1], 0)
+		fs.portArg(e.Args[1], 0, "TCP")
 		return fs.someValue("listened")
 	case "connect_tcp":
 		fs.arity(e, 2)
 		fs.strOrText(e.Args[0], e.Name)
-		fs.portArg(e.Args[1], 1)
+		fs.portArg(e.Args[1], 1, "TCP")
 		return fs.someValue("connected")
 	case "accept":
 		fs.arity(e, 1)
@@ -143,13 +143,13 @@ func (fs *fstate) netBuiltin(e *syntax.CallE) Ty {
 	case "bind_udp":
 		fs.arity(e, 2)
 		fs.strOrText(e.Args[0], e.Name)
-		fs.portArg(e.Args[1], 0)
+		fs.portArg(e.Args[1], 0, "UDP")
 		return fs.someValue("bound")
 	case "send_to":
 		fs.arity(e, 4)
 		fs.handleArg(e.Args[0], e.Name, false, "udp")
 		fs.strOrText(e.Args[1], e.Name)
-		fs.portArg(e.Args[2], 1)
+		fs.portArg(e.Args[2], 1, "UDP")
 		fs.strOrTextOut(e.Args[3], e.Name)
 		return TyBool{fs.freshBool("send_to(...)")}
 	case "recv_from":

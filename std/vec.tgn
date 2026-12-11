@@ -110,7 +110,7 @@ impl vec {
 
 // vec_grown is the capacity after c: twice c, at most 2^48. A full vector
 // of 2^48 elements cannot be in memory, so the last branch never runs; if
-// it did, it would print a message and never return, not a wrong size.
+// it did, it would stop the program with an error, not give a wrong size.
 fn vec_grown(c: int) -> (r: int)
   requires 0 < c && c <= 0x1_0000_0000_0000
   ensures c < r && r <= 0x1_0000_0000_0000
@@ -120,9 +120,7 @@ fn vec_grown(c: int) -> (r: int)
   } else if c < 0x1_0000_0000_0000 {
     0x1_0000_0000_0000
   } else {
-    println("tygin: a vec cannot grow past 2^48 elements");
-    while true {
-    }
+    abort("a vec cannot grow past 2^48 elements");
     c + 1
   }
 }
