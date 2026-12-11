@@ -35,6 +35,9 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 	if stdBuiltins[e.Name] {
 		return fs.stdBuiltin(e) // stdlib.go
 	}
+	if netBuiltins[e.Name] {
+		return fs.netBuiltin(e) // net.go
+	}
 	if floatBuiltins[e.Name] {
 		return fs.floatBuiltin(e) // float.go
 	}
@@ -397,8 +400,8 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 				errf(pos, "argument '%s' should be float, found %s", p.Name, shape(got))
 			}
 		case TyFile:
-			if _, ok := got.(TyFile); !ok {
-				errf(pos, "argument '%s' should be file, found %s", p.Name, shape(got))
+			if !sameHandle(want, got) {
+				errf(pos, "argument '%s' should be %s, found %s", p.Name, want.Name(), shape(got))
 			}
 		case TyHandle:
 			if g, ok := got.(TyHandle); !ok || g.Name != want.Name {

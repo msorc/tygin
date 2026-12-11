@@ -608,7 +608,7 @@ func kindWord(t Ty) string {
 	case TyEnum:
 		return t.Name
 	case TyFile:
-		return "file"
+		return t.Name()
 	case TyHandle:
 		return t.Name
 	case TyArr:
@@ -912,7 +912,7 @@ func joinTy(c static.Term, x, y Ty) Ty {
 			return a
 		}
 	case TyFile:
-		if _, ok := y.(TyFile); ok {
+		if sameHandle(a, y) {
 			return a
 		}
 	case TyHandle:

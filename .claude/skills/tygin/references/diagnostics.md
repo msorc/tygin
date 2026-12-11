@@ -80,7 +80,10 @@ error: array index may be out of bounds
 
 | Message | Meaning | Usual fix |
 |---|---|---|
-| `array 'a' is never freed` (`text 't' is never freed`, `list 'l' is never used up`, `customer 'c' is never used up`, `file 'f' is never closed`, `channel endpoint 'rx' (receiver[int]) is never closed`) | An owned value reaches the end of its scope on some path | `free(a)` / `close(rx)` / `close_file(f)` / return it / pass it by value / take it apart |
+| `array 'a' is never freed` (`text 't' is never freed`, `list 'l' is never used up`, `customer 'c' is never used up`, `file 'f' is never closed`, `conn 'c' is never closed`, `listener 'l' is never closed`, `channel endpoint 'rx' (receiver[int]) is never closed`) | An owned value reaches the end of its scope on some path | `free(a)` / `close(rx)` / `close_file(f)` / `close_conn(c)` / `close_listener(l)` / return it / pass it by value / take it apart |
+| `a TCP port must be in 0..65535` (`1..65535` for `connect_tcp`) | The port argument is not known to be in range | Check it first (`if 1 <= p && p <= 65535 { ... }`) or add a `requires` |
+| `read_text needs max >= 1` | `read_text(c, max)` with a `max` that may be 0 or negative | Pass a positive literal or prove `max >= 1` |
+| `'close_file' expects a file, found conn` | Sockets have their own closers | `close_conn(c)` / `close_listener(l)`; `flush` is for files only |
 | `'a' was already used up at line L` | Moved earlier (passed by value, freed, matched, sent) | Make the earlier use borrow (`&` parameter), or use the value returned by that call |
 | `'a' is used up in the 'then' branch but not in the 'else' branch` (also `in the 'X' arm but not in the 'Y' arm`) | Branches consume different linear values | Use it up in every branch (or in none, and after the `if`) |
 | `'a' is both moved and borrowed in this call` | Same value passed by value and by `&` | Pass it once |
@@ -96,7 +99,7 @@ error: array index may be out of bounds
 | `this temporary text would be leaked; bind it with 'let' first` | A temporary passed where the callee only borrows | `let s = text_of("x");` then pass `s`, then `free(s)` |
 | `'sum' borrows 'a', so it cannot be spawned` | Spawned function has a `&` parameter | Take it by value and use it up in the task |
 | `'buf' would leak if this '?' returns early` | An owned linear value is alive where `?` may return `Err`/`None` | Use it up before the `?` (`free(buf);`), or `match` the value by hand and use it up in both arms |
-| `conn 'c' is never released` | An `extern type` handle reaches the end of its scope | `free(c)` (calls its drop function), or pass it by value to an extern fn that takes it over |
+| `session 'c' is never released` | An `extern type` handle reaches the end of its scope | `free(c)` (calls its drop function), or pass it by value to an extern fn that takes it over |
 
 ## Structure and types
 

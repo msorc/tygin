@@ -164,7 +164,7 @@ through a slot enum (`enum slot { Empty, Full(c: counter) }`, see
 A C function that can fail usually returns `NULL`. A Tygin handle is
 always "live", so let the drop function accept `NULL` and add an extern
 fn that tells whether the handle is usable, e.g.
-`extern fn conn_ok(c: &conn) -> bool`.
+`extern fn session_ok(c: &session) -> bool`.
 
 ## Linking: `link`
 

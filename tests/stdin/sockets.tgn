@@ -1,0 +1,75 @@
+// Sockets without tasks: one thread is both the client and the server.
+// The client's connect completes as soon as the listener's backlog takes
+// it, before 'accept', and a short message fits the socket's buffer, so
+// the blocking calls below never wait for each other.
+
+// Reads from c until 'want' bytes came (or the peer closed); returns how
+// many came. read_text gives at most 'max' bytes at a time, at least 1.
+fn drain(c: &conn, want: nat) -> int {
+  var got = 0;
+  var going = true;
+  while going && got < want invariant got >= 0 {
+    match read_text(c, 4) {
+      Closed => {
+        going = false;
+      }
+      Data(t) => {
+        assert 1 <= len(t) && len(t) <= 4;  // proved from read_text's result
+        print(f"[{t}]");
+        got = got + len(t);
+        free(t);
+      }
+    }
+  }
+  println();
+  got
+}
+
+fn main() {
+  match listen_tcp("127.0.0.1", 0) {
+    ListenFailed(code) => println(f"cannot listen ({code})"),
+    Listening(l) => {
+      let port = local_port(l);
+      if port >= 1 {
+        match connect_tcp("localhost", port) {
+          ConnectFailed(code) => println(f"cannot connect ({code})"),
+          Connected(client) => {
+            write_text(client, "ping, ping\n");
+            match accept(l) {
+              AcceptFailed(code) => println(f"accept failed ({code})"),
+              Accepted(server) => {
+                let n = drain(server, 11);
+                println(f"server got {n} bytes");
+                write_text(server, "pong\n");
+                close_conn(server);  // the client then reads to the end
+              }
+            }
+            var lines = 0;
+            var going = true;
+            while going {
+              match read_line_from(client) {
+                Eof => {
+                  going = false;
+                }
+                Line(t) => {
+                  println(f"client got '{t}'");
+                  lines = lines + 1;
+                  free(t);
+                }
+              }
+            }
+            println(f"{lines} line, then the end");
+            close_conn(client);
+          }
+        }
+      }
+      close_listener(l);
+    }
+  }
+  match connect_tcp("127.0.0.1", 1) {
+    ConnectFailed(code) => println("nobody listens on port 1"),
+    Connected(c) => {
+      close_conn(c);
+    }
+  }
+}

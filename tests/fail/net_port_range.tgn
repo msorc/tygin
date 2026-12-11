@@ -1,0 +1,13 @@
+// expect: a TCP port must be in 0..65535
+fn open(port: int) {
+  match listen_tcp("127.0.0.1", port) {
+    ListenFailed(code) => println(code),
+    Listening(l) => {
+      close_listener(l);
+    }
+  }
+}
+
+fn main() {
+  open(8080);
+}

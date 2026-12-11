@@ -700,7 +700,7 @@ func (c *checker) retComp(s *Sig, d *syntax.FnDecl, name string, single bool, rt
 		case TyRec:
 			bind(sym{other: "a " + t.Name, fields: c.fieldSyms(c.recs.at(nt.Name), nt.Idx)})
 		default:
-			if t.Name == "text" || t.Name == "file" {
+			if t.Name == "text" || isHandleName(t.Name) {
 				bind(textSym(nt))
 				break
 			}

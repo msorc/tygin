@@ -389,6 +389,26 @@ pieces; it parses to an ordinary call whose arguments are the holes, so
 the checker's borrow and leak rules apply unchanged, and only the print
 built-ins take one as a temporary and free it.
 
+File writes are buffered in the C support code; the buffer goes out
+when full, at `flush` and at `close_file`. Linearity makes this safe
+without an exit hook: a verified program closes every file it opens on
+every path, so only the runtime's error exits can drop buffered bytes.
+
+TCP sockets reuse the file handle: `conn` and `listener` are the same
+`TyFile` type with a kind, the same C `tl_file` (a descriptor and a read
+buffer), so `read_line_from`, `write_text`, records holding them and
+their drop come for free; only the checker keeps the three apart (a
+`conn` cannot be passed where a `file` is expected). Their results
+(`listened`, `accepted`, `connected`, `chunk(max)`) are prelude enums like
+`opened`. `chunk(max)`'s `Data(t: text(n)) where 1 <= n && n <= max`
+gives a read's length bound as an ordinary variant fact. With tasks the
+sockets are non-blocking, and every wait (accept, connect completion,
+read, write) is `tlrt_wait_fd` on the poller; the poller updates an
+fd's epoll registration before it wakes the fd's waiters, since a
+woken task may close the fd at once and its number be reused. A
+directory listing is a prelude linear list `entries(n)` built in C from
+the sorted names.
+
 ## Foreign functions
 
 An `extern fn` is a C function with a Tygin signature and no body. What

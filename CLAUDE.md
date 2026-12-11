@@ -600,7 +600,33 @@ whole programs.
   bytes (so `append_byte`/`append_text` grow in place); `g.text` adds
   the support code after `ioPlain`/`runtimeC`. With tasks, files are
   opened `O_NONBLOCK` and EAGAIN parks on `tlrt_wait_fd`; `read_line`
-  takes whole lines from `tlrt_in`.
+  takes whole lines from `tlrt_in`. File writes are buffered in
+  `tl_file.wbuf` (8 KiB, lazily allocated; `tl_flush`, `flush(f)`;
+  `tl_close_file` flushes first; `werr` sticks once a write failed).
+  Linearity means every file is closed on every path, so only runtime
+  error exits (`tlrt_fatal`, exit 4, stack overflow) lose buffered bytes.
+- Sockets and directories (`net.go`, `cgen/net.go`): `conn` and
+  `listener` are `TyFile{Kind: "conn"/"listener"}` (`handleNames`,
+  `isHandleName`; reserved type names like `file`); `sameHandle`
+  compares kinds in `matchTy`/`joinTy`/calls, `handleArg(e, fn, owned,
+  kinds...)` checks built-in args, `fileRef` takes a file or a conn
+  (`read_line_from`, `write_text`). `netPrelude` adds `listened`,
+  `accepted`, `connected`, `chunk(max: int) { Closed, Data(t: text(n))
+  where 1 <= n && n <= max }` (`read_text` builds `chunk(max)` directly
+  and assumes `tyInvariants`), `listing` and `entries(n: nat)` (a linear
+  list; `preludeDeps` adds it with `listing`) to `textPrelude` in
+  `init`. Ports are proved in `0..65535` (`listen_tcp`) / `1..65535`
+  (`connect_tcp`). In C all three are `tl_file *` (`kind` TL_FILE,
+  TL_CONN, TL_LISTENER; `RType{RFile, Name: kind}`); conn writes are
+  unbuffered `send(MSG_NOSIGNAL)`; `netC` (after `textC`, when `g.net`)
+  has `tl_listen_tcp`/`tl_accept`/`tl_connect_tcp` (connect waits for
+  POLLOUT, then `SO_ERROR`), `tl_read_text`, `tl_list_dir` (sorted
+  C array; cgen builds the `entries` list back to front with
+  `g.variant`, which takes several payload values). With tasks sockets
+  are `O_NONBLOCK` and every EAGAIN/EINPROGRESS parks on
+  `tlrt_wait_fd`. The epoll poller updates an fd's registration
+  (`tlrt_fd_take`, then `epoll_ctl`, then `tlrt_fd_wake_all`) before
+  waking its waiters, since a woken task may close the fd at once.
 - Interpolated texts (`syntax/fmtlit.go`): the lexer makes one `FmtLit`
   token for `f"..."` (an `f` directly before `"`; `scanFmt`/`holeEnd`
   find the end, nesting braces and strings inside holes). The parser
@@ -923,9 +949,13 @@ match read_line() { Eof => 0, Line(t) => { let k = len(t); free(t); k } }   // l
 match get_env("HOME") { Unset => 0, Set(v) => { let k = len(v); free(v); k } }   // env; arg_count(), and arg(i) when i < arg_count() (an owned text; arg 0 is the program)
 fn mean(a: &arr(float, n)) -> float requires n > 0 { var s = 0.0; for i in 0..n invariant true { s = s + a[i]; } s / to_float(n) }   // floats: opaque, no facts
 match open_read(path) { OpenFailed(code) => code, Opened(f) => { read_line_from(f) ...; close_file(f); 0 } }  // file is linear
+match open_write(path) { OpenFailed(c) => {}  Opened(f) => { write_text(f, "x\n"); flush(f); close_file(f); } }   // writes buffered; close_file flushes
+match list_dir(dir) { ListFailed(code) => 0, Listed(l) => { free(l); 1 } }   // l: entries(n), linear list of sorted names (NoEntry | Entry(name, rest))
+match listen_tcp("127.0.0.1", 0) { ListenFailed(c) => {}  Listening(l) => { let p = local_port(l); match accept(l) { AcceptFailed(c) => {}  Accepted(c) => { spawn serve(c); } } close_listener(l); } }
+fn serve(c: conn) { match read_text(c, 512) { Closed => {}  Data(t) => { write_text(c, t); free(t); } } close_conn(c); }   // Data(t): 1 <= len(t) <= 512; connect_tcp(host, port) -> Connected(c) | ConnectFailed(code)
 link "glue.c"  link "m"   // file start, with imports: a C file (relative to this file) or a library (-lm)
 extern fn isqrt(x: int) -> (r: int) requires x >= 0 ensures 0 <= r && r <= x = "tg_isqrt"   // requires proved, ensures trusted
-extern type conn drop "conn_close"   extern fn conn_send(c: &conn, x: int) -> bool   // linear void* handle; free(c) calls conn_close
+extern type session drop "session_close"   extern fn session_send(c: &session, x: int) -> bool   // linear void* handle; free(c) calls session_close
 match try_get(a, i) { Just(v) => v, Nothing => 0 }   // maybe[T]; try_set(a, i, v) -> bool (written iff in bounds); try_div(a, b) -> maybe[int]
 checked fn total(a: &arr(int, n), k: int) -> int { var s = 0; var i = 0; while i < k { s = s + a[i]; i = i + 1; } s }   // a[i] unproved: tested at run time (exit 4)
 trusted fn isqrt(x: nat) -> (r: int) ensures r * r <= x { ... }   // checked fn whose own ensures/result indices are not proved (callers trust them); 'assume e;' only here
@@ -938,7 +968,8 @@ Built-ins: `arr_new(n, v)`, `replace(a, i, v)` (arrays of linear enums), `try_ge
 `random_int(lo, hi)` (needs `lo < hi`; result in `[lo, hi)`), `random_float()`, `seed_random(s)`; texts: `text_of(s)`, `concat(a, b)`,
 `append_text(a, b)`, `append_byte(t, b)`, `slice(t, i, j)`, `byte_at(t, i)`, `text_eq`, `text_cmp`, `int_to_text(x)`,
 `parse_int(t)`, `read_line()`, `f"..{x:5}.."` (interpolated owned text); files: `open_read(path)`, `open_write(path)`, `read_line_from(f)`, `write_text(f, x)`,
-`close_file(f)`, `remove_file(path)`, `process_id()`; program: `arg_count()`, `arg(i)` (owned text, `0 <= i < arg_count()`), `get_env(name)` (`Unset` | `Set(value)`); and for tasks `channel[T = int](cap)`
+`close_file(f)`, `flush(f)`, `remove_file(path)`, `process_id()`; directories: `list_dir(path)` (`Listed(e: entries(n))` | `ListFailed(code)`), `make_dir(path)`, `remove_dir(path)`;
+sockets: `listen_tcp(host, port)`, `local_port(l)`, `accept(l)`, `connect_tcp(host, port)`, `read_text(c, max)` (`Data(t)` | `Closed`), `read_line_from(c)`, `write_text(c, x)`, `close_conn(c)`, `close_listener(l)`; program: `arg_count()`, `arg(i)` (owned text, `0 <= i < arg_count()`), `get_env(name)` (`Unset` | `Set(value)`); and for tasks `channel[T = int](cap)`
 (or `T = arr(int)`, `T = text`), `send(tx, v)` (dropped if the receiver is closed), `recv(rx)` (exit 3 if no
 sender is left and it is empty), `clone(tx)`, `close(e)`; counted: `channel[T = int, n = k](cap)`,
 `clone[n = j](tx)`, `len(tx)` (static only);
@@ -1069,11 +1100,14 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
   do the sends in the loop itself. Counts are not runtime values.
   Fair select is random, not round-robin; priority needs a nested
   `select` under `after(0)`. Language-level I/O is stdin
-  (`read_int`/`read_byte`/`read_line`), stdout (`print`) and files
-  opened by path (no sockets, seek, directories or binary reads; a read
-  error looks like EOF; regular-file reads and writes in tasks run on
-  the worker since the kernel reports them always ready; `write_text`
-  is unbuffered). An f-text has an unknown length and unknown bytes, only
+  (`read_int`/`read_byte`/`read_line`), stdout (`print`), files
+  opened by path, directories and TCP sockets (no seek, file metadata,
+  binary reads, UDP, TLS or read timeouts; a read error looks like
+  EOF/`Closed`; regular-file reads and writes in tasks run on the worker
+  since the kernel reports them always ready; name resolution blocks
+  the worker; buffered file bytes are lost on runtime error exits;
+  channels cannot carry a `conn`, so a connection reaches a task only
+  through `spawn`). An f-text has an unknown length and unknown bytes, only
   `print`/`println`/`write_text` take one as a temporary (bind it with
   `let` elsewhere), a hole is one expression (no `{x:?}`, no nested
   f-text temporaries, no records/arrays/payload enums) and specs are only
@@ -1121,7 +1155,7 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
 
 `ROADMAP.md` holds what is done and the agreed order of what is next
 (constrained generics and collections, ...; C FFI, floats, gradual
-verification, error handling with `result`/`?`, function values and closures are done). `DESIGN.md` explains the design and why;
+verification, error handling with `result`/`?`, function values and closures, TCP sockets, buffered file writes and directories are done). `DESIGN.md` explains the design and why;
 keep both in step with features.
 
 ## Style

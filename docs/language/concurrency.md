@@ -521,6 +521,10 @@ for the terminal or a pipe parks and its worker runs other tasks:
   on the poller. Regular files never report "would block", so their
   reads and writes run on the worker (briefly blocking it on a slow
   disk).
+- TCP sockets ([Networking](network.md)) are non-blocking in programs
+  with tasks: `accept`, `connect_tcp`, `read_text`, `read_line_from`
+  and `write_text` on a `conn` park the task on the poller until the
+  socket is ready, so a server can run a task per connection.
 - Texts are messages too: `channel[T = text](n)` moves owned texts
   between tasks, like arrays.
 

@@ -1,9 +1,9 @@
-// expect: precondition of 'conn_open' may not hold
-extern type conn drop "conn_close"
-extern fn conn_open(port: int) -> conn requires port > 0 = "conn_open"
-extern fn conn_send(c: &conn, x: int) -> bool
-extern fn conn_finish(c: conn) -> int
+// expect: precondition of 'session_open' may not hold
+extern type session drop "session_close"
+extern fn session_open(port: int) -> session requires port > 0 = "session_open"
+extern fn session_send(c: &session, x: int) -> bool
+extern fn session_finish(c: session) -> int
 fn main() {
-  let c = conn_open(0);
+  let c = session_open(0);
   free(c);
 }

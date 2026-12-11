@@ -915,7 +915,7 @@ func matchTy(want, got Ty, pos diag.Pos, solve func(want, have static.Term)) {
 			solve(w.Count, g.Count)
 		}
 	case TyFile:
-		if _, ok := got.(TyFile); !ok {
+		if !sameHandle(w, got) {
 			bad()
 		}
 	case TyHandle:

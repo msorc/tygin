@@ -105,8 +105,9 @@ go test ./...
 | Exhaustive `match` | `match r { Done(v) => v, Fail(_) => 0 }`; a missing arm must be *proved* impossible, so with `r: reply(true)`, `match r { Done(v) => v }` is complete |
 | Owned texts | `fn initial(t: &text(n)) -> int requires n > 0 = byte_at(t, 0)`: `text(n)` is a linear byte string indexed by its length; `concat(a, b)` is a `text(n + m)`, `slice(t, i, j)` needs `0 <= i <= j <= n` proved; `parse_int(t)` gives `IsInt(v)` or `NotInt` |
 | Formatted text | `println(f"{name}: {price} at {ratio:.2}, state {s}")`: `f"..."` is an owned `text` with `{expr}` holes (int, float, bool, str, a borrowed text, a simple enum), `{n:5}` / `{s:<8}` width, `{x:.3}` float precision, `{{` `}}` braces; `print`/`println`/`write_text` free the temporary themselves ([docs/language/text-and-files.md](docs/language/text-and-files.md)) |
-| Lines and file I/O | `match read_line() { Eof => ..., Line(t) => ... }`; `match open_read(path) { OpenFailed(code) => ..., Opened(f) => ... }`: a failed open must be handled, and a `file` must be closed (`file 'f' is never closed`) |
-| Calling C | `extern fn isqrt(x: int) -> (r: int) requires x >= 0 ensures r <= x = "tg_isqrt"`: `requires` proved at each call, `ensures` trusted like an axiom; `extern type conn drop "conn_close"` is an opaque linear handle released by `free`; `link "m"` / `link "glue.c"` adds a library or C file to the build ([docs/language/ffi.md](docs/language/ffi.md)) |
+| Lines and file I/O | `match read_line() { Eof => ..., Line(t) => ... }`; `match open_read(path) { OpenFailed(code) => ..., Opened(f) => ... }`: a failed open must be handled, and a `file` must be closed (`file 'f' is never closed`); writes are buffered (`flush(f)`, and `close_file` flushes); `list_dir(path)` gives the sorted names as a linear list `entries(n)` ([docs/language/text-and-files.md](docs/language/text-and-files.md)) |
+| TCP sockets | `match accept(l) { AcceptFailed(code) => ..., Accepted(c) => { spawn serve(c); } }`: `listen_tcp`, `connect_tcp`, `read_text(c, max)` (`Data(t)` with `1 <= len(t) <= max` known), `read_line_from(c)`, `write_text(c, x)`; `conn` and `listener` are linear handles (`conn 'c' is never closed`), moved into tasks, and in tasks every wait parks on the poller ([docs/language/network.md](docs/language/network.md)) |
+| Calling C | `extern fn isqrt(x: int) -> (r: int) requires x >= 0 ensures r <= x = "tg_isqrt"`: `requires` proved at each call, `ensures` trusted like an axiom; `extern type session drop "session_close"` is an opaque linear handle released by `free`; `link "m"` / `link "glue.c"` adds a library or C file to the build ([docs/language/ffi.md](docs/language/ffi.md)) |
 | Gradual verification | `match try_get(a, i) { Just(v) => v, Nothing => 0 }`, `try_set(a, i, v)`, `try_div(a, b)` test at run time instead of needing a proof; in a `checked fn` an index, divisor or `match` whose proof fails gets a runtime check (exit status 4) and proved ones cost nothing; `trusted fn` (with `assume e;`) is a checked fn whose own `ensures` and result indices are not proved, and callers rely on them ([docs/language/gradual.md](docs/language/gradual.md)) |
 | Files | `import "lib/ints"` at the top of a file brings in every declaration of `lib/ints.tgn` (relative to the importing file); transitive, loaded once, cycles and clashing names are errors. `import "lib/stock" as stock` keeps them qualified: `stock.take(it, 3)`, `stock.item(q)`, `stock.Low` |
 
@@ -118,8 +119,8 @@ diagnostics, formatting, hover (showing inferred index types such as
 Built-ins: `arr_new(n, v)`, `replace(a, i, v)`, `try_get(a, i)`, `try_set(a, i, v)`, `try_div(a, b)`, `free(a)`, `len(a)`, `slice(a, i, j)` (a copy of
 elements `i..j-1`, whose contents are known), `print(x)`, `println(x)`,
 `read_int()`, `read_byte()` (`-1` at the end of the input), `read_line()`, `sleep_ms(ms)`, `to_float(i)`, `to_int(x)`,
-`sqrt(x)`, `floor(x)`, `ceil(x)`, `fabs(x)` ([docs/language/floats.md](docs/language/floats.md)), texts and files
-([docs/language/text-and-files.md](docs/language/text-and-files.md))
+`sqrt(x)`, `floor(x)`, `ceil(x)`, `fabs(x)` ([docs/language/floats.md](docs/language/floats.md)), texts, files and directories
+([docs/language/text-and-files.md](docs/language/text-and-files.md)), TCP sockets ([docs/language/network.md](docs/language/network.md))
 (in tasks, these and a `print` into a full pipe park the task, not its
 worker thread).
 

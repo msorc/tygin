@@ -1,0 +1,89 @@
+// Buffered file writes and directories.
+//
+// write_text on a file collects small writes in a buffer; flush(f)
+// writes it out (so another reader sees it), and close_file always does.
+// list_dir gives the names in a directory as a linear list, sorted.
+
+// Prints the names of a listing, one per line; the list's length is its
+// index, so the loop terminates.
+fn show(l: entries(n)) -> int(n) decreases n =
+  match l {
+    NoEntry => 0,
+    Entry(name, rest) => {
+      println(f"  {name}");
+      free(name);
+      1 + show(rest)
+    }
+  }
+
+// The number of lines in the file at path (-1 if it cannot be opened).
+fn count_lines(path: &text(n)) -> int {
+  match open_read(path) {
+    OpenFailed(code) => -1,
+    Opened(f) => {
+      var k = 0;
+      var going = true;
+      while going {
+        match read_line_from(f) {
+          Eof => {
+            going = false;
+          }
+          Line(t) => {
+            k = k + 1;
+            free(t);
+          }
+        }
+      }
+      close_file(f);
+      k
+    }
+  }
+}
+
+fn main() {
+  let dir = f"/tmp/tygin_buffered_{process_id()}";
+  if make_dir(dir) {
+    let path = f"{dir}/squares.txt";
+    match open_write(path) {
+      OpenFailed(code) => println(f"cannot create the file ({code})"),
+      Opened(f) => {
+        for i in 0..1000 invariant true {
+          write_text(f, f"{i} {i * i}\n");  // into the buffer
+        }
+        // About 11 KB: more than one buffer went out, the rest waits.
+        println(f"before flush: {count_lines(path)} lines visible");
+        flush(f);
+        println(f"after flush: {count_lines(path)} lines visible");
+        write_text(f, "the end\n");
+        close_file(f);  // flushes
+        println(f"after close: {count_lines(path)} lines");
+      }
+    }
+    let other = f"{dir}/b_empty.txt";
+    match open_write(other) {
+      OpenFailed(code) => {}
+      Opened(f) => {
+        close_file(f);
+      }
+    }
+    match list_dir(dir) {
+      ListFailed(code) => println(f"cannot list ({code})"),
+      Listed(names) => {
+        println("names:");
+        println(f"{show(names)} files");
+      }
+    }
+    remove_file(path);
+    remove_file(other);
+    free(path);
+    free(other);
+    println(f"removed: {remove_dir(dir)}");
+  }
+  match list_dir("/no/such/dir") {
+    ListFailed(code) => println(f"no such dir: errno {code}"),
+    Listed(names) => {
+      free(names);
+    }
+  }
+  free(dir);
+}

@@ -1,0 +1,11 @@
+// expect: 'f' was already used up
+fn main() {
+  match open_write("/tmp/tygin_flush_closed") {
+    OpenFailed(code) => println(code),
+    Opened(f) => {
+      write_text(f, "x");
+      close_file(f);
+      flush(f);
+    }
+  }
+}

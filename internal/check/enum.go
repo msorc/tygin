@@ -14,7 +14,7 @@ import (
 
 func (c *checker) checkTypeName(pos diag.Pos, name string) {
 	switch name {
-	case "int", "bool", "nat", "unit", "str", "float", "arr", "sender", "receiver", "text", "file":
+	case "int", "bool", "nat", "unit", "str", "float", "arr", "sender", "receiver", "text", "file", "conn", "listener":
 		errf(pos, "'%s' is a built-in type", name)
 	}
 	if c.recs.at(name) != nil || c.enums.at(name) != nil || c.externs[name] != nil {
@@ -136,7 +136,7 @@ func (c *checker) namedType(t *syntax.TNamed, look lookupFn, implicit implicitFn
 	if t.Name == "sender" || t.Name == "receiver" {
 		return c.chanType(t, look, implicit)
 	}
-	if t.Name == "text" || t.Name == "file" {
+	if t.Name == "text" || isHandleName(t.Name) {
 		return c.textType(t, look, implicit, bare) // text.go
 	}
 	if c.externs[t.Name] != nil {

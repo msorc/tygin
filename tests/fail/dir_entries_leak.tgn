@@ -1,0 +1,7 @@
+// expect: entries 'names' is never used up
+fn main() {
+  match list_dir("/tmp") {
+    ListFailed(code) => println(code),
+    Listed(names) => println("listed"),
+  }
+}

@@ -66,6 +66,7 @@ type gen struct {
 	nspawn  int
 	loops   []*loopLabels // enclosing loops, innermost last
 	text    bool          // the program uses texts or files (text.go)
+	net     bool          // the program uses sockets or directories (net.go)
 	float   bool          // the program converts or prints floats (float.go)
 	std     bool          // the program uses clocks or random numbers
 	libm    bool          // ... and calls a math built-in
@@ -253,6 +254,8 @@ func (g *gen) surfRT(t syntax.TypeExpr) *syntax.RType {
 			return &syntax.RType{Kind: syntax.RArr, Elem: &syntax.RType{Kind: syntax.RByte}}
 		case "file":
 			return &syntax.RType{Kind: syntax.RFile}
+		case "conn", "listener":
+			return &syntax.RType{Kind: syntax.RFile, Name: t.Name}
 		}
 		if g.handles[t.Name] {
 			return &syntax.RType{Kind: syntax.RHandle, Name: t.Name}
@@ -575,7 +578,7 @@ func (g *gen) dropOf(t syntax.TypeExpr, x string) string {
 		switch t.Name {
 		case "text":
 			return fmt.Sprintf(" free(%s.data);", x)
-		case "file":
+		case "file", "conn", "listener":
 			return fmt.Sprintf(" tl_close_file(%s);", x)
 		}
 		if g.handles[t.Name] {
@@ -1115,6 +1118,9 @@ func (g *gen) call(e *syntax.CallE) string {
 	}
 	if stdBuiltins[e.Name] {
 		return g.stdCall(e, args) // stdlib.go
+	}
+	if netBuiltins[e.Name] {
+		return g.netCall(e, args) // net.go
 	}
 	if floatBuiltins[e.Name] {
 		return g.floatCall(e, args) // float.go

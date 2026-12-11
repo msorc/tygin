@@ -187,7 +187,7 @@ and `parse_int(t)`, or parse bytes until `read_byte()` is `-1`
 | `... may not hold` after calling your own helper | The caller sees only contracts: add an `ensures` (or an index in the result type) to the helper |
 | `assertion may not hold` after a loop | Put the fact in the loop `invariant` |
 | `cannot show this loop terminates` | Change the counter on every path that continues, or `break` on that path |
-| `array 'a' is never freed`, `list 'l' is never used up`, `channel endpoint ... is never closed`, `file 'f' is never closed` | Use it up on every path: `free(a)`, `close(tx)`, `close_file(f)`, return it, or pass it by value |
+| `array 'a' is never freed`, `list 'l' is never used up`, `channel endpoint ... is never closed`, `file 'f' is never closed`, `conn 'c' is never closed` | Use it up on every path: `free(a)`, `close(tx)`, `close_file(f)`, `close_conn(c)`, return it, or pass it by value |
 | `'a' was already used up` | It was moved (passed by value, sent, matched, freed). Borrow instead: make the callee take `&arr(...)`/`&T` |
 | `this temporary text would be leaked` | An argument to a borrowing parameter must be a name: `let s = text_of("x"); f(s); free(s);` |
 | `only functions inside 'impl T' can create a T` | Build and destructure records only in `impl T { }` functions; elsewhere read fields (`r.f`, a borrow) and call impl functions |
@@ -281,7 +281,7 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   [references/patterns.md](references/patterns.md#collections-vec-map-set-deque).
 - **C libraries**: `extern fn f(x: int) -> (r: int) requires P ensures Q
   = "c_symbol"` binds a C function (requires proved, ensures trusted);
-  `extern type conn drop "conn_close"` is a linear handle; `link "m"` /
+  `extern type session drop "session_close"` is a linear handle; `link "m"` /
   `link "glue.c"` at the top adds a library or C file to the build. See
   [references/syntax.md](references/syntax.md#calling-c).
 - **Fallible steps**: return `result[T, E]` (built in: `Ok(v)`,
@@ -296,6 +296,13 @@ Then add invariants and `requires` until `tygin emit-c` shows no
 - **Concurrency**: `spawn f(args);` moves owned values into a task.
   Use a *counted* channel `channel[T = int, n = k](cap)` when the number
   of messages is known: then every `recv` is proved to get a message.
+- **Files, directories, sockets**: `file`, `conn` and `listener` are
+  linear handles (`close_file`, `close_conn`, `close_listener`); every
+  fallible call returns an enum to `match` (`Opened(f)`, `Listed(names)`,
+  `Listening(l)`, `Accepted(c)`, `Connected(c)`, `Data(t)`). File writes
+  are buffered (`flush(f)`; `close_file` flushes). A server spawns a task
+  per connection: `Accepted(c) => { spawn serve(c); }`. See
+  [references/syntax.md](references/syntax.md#sockets-and-directories).
 
 ## What Tygin does not have (do not fight it)
 

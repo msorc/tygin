@@ -18,7 +18,8 @@ in detail today is in the "Known gaps" of [CLAUDE.md](CLAUDE.md).
 | Loops | `var` (scalars, arrays, lists and records), `while` with `invariant`/`decreases`, `break`/`continue`, counted `for i in lo..hi` | `docs/language/loops.md` |
 | Collections | verified library code in `apps/lib/`: growable `vec[T]` (doubling, proved length, contents specs for `vec[int]`), ordered `map[K, V]` (sorted arrays, binary search) and `set[T]`, ring-buffer `deque[T]`, `hashmap[K: Hash + Eq, V]` (open addressing), lookups returning the built-in `option[T]`; held in `var`s, sizes as indices (`v.n`) | `examples/collections.tgn`, `docs/language/collections.md` |
 | Concurrency | M:N work-stealing green threads, linear channels, fair `select` with timeouts and `closed` arms, an epoll/poll(2) poller, arrays/records/lists as messages, counted channels whose `recv` never meets "no senders left" | `examples/counted.tgn`, `examples/messages.tgn` |
-| Texts and files | owned `text(n)`, `read_line`, linear files, fallible built-ins returning enums, command-line arguments (`arg_count`, `arg`) and `get_env` | `docs/language/text-and-files.md`, `examples/args.tgn` |
+| Texts and files | owned `text(n)`, `read_line`, linear files, fallible built-ins returning enums, command-line arguments (`arg_count`, `arg`) and `get_env`, buffered file writes (`flush`, flushed by `close_file`), directories (`list_dir` as a linear list `entries(n)`, `make_dir`, `remove_dir`) | `docs/language/text-and-files.md`, `examples/args.tgn`, `examples/buffered.tgn` |
+| Networking | TCP sockets as linear `conn`/`listener` handles, `listen_tcp`/`accept`/`connect_tcp` results as enums, `read_text` with a proved length bound, `read_line_from`/`write_text` on connections, a task per connection with every wait parked on the poller (blocking calls without tasks) | `examples/echo.tgn`, `docs/language/network.md` |
 | Formatting | `f"total {n}, mean {m:.2}"` interpolated owned texts (int, float, bool, str, borrowed text, simple enum holes; width, `<` and float precision specs); `print`/`println`/`write_text` free the temporary | `examples/format.tgn`, `docs/language/text-and-files.md` |
 | Floats | `float` (C double), opaque to the solver; IEEE arithmetic, `to_float`/`to_int` (truncating, saturating), `sqrt`, `floor`, `ceil`, `fabs`, `pow`/`exp`/`log`/trigonometry/`round`/`pi`, `parse_float`/`float_to_text`, shortest round-trip printing | `examples/floats.tgn`, `docs/language/floats.md` |
 | Time and randomness | `now_ms` (monotonic, `>= 0`), `wall_time_s`, `random_int(lo, hi)` (proved `lo < hi`, result in `[lo, hi)`), `random_float`, `seed_random`; thread-safe | `examples/stdlib.tgn`, `docs/language/floats.md` |
@@ -43,11 +44,13 @@ niche language or becomes a general-purpose language that also verifies.
    option[T]`), default methods and supertraits, collections of
    records and linear values, and a standard-library import path
    (`import "std/vec"`).
-2. **Standard library.** Facts about float values, UTF-8 texts, directories, buffered file writes,
-   sockets (and kqueue on macOS), JSON, a time type (dates, formatting).
+2. **Standard library.** Facts about float values, UTF-8 texts, kqueue on
+   macOS, UDP, TLS and read timeouts on sockets, file metadata, JSON, a
+   time type (dates, formatting).
    (Done: `f"..."` interpolation with width and float precision,
    command-line arguments, environment, float math, `parse_float`,
-   clocks and random numbers.)
+   clocks and random numbers, TCP sockets, buffered file writes,
+   directories.)
 3. **Data structures in the type system.** Contents tracked through enum
    payloads and generic record fields; records directly as array
    elements (with a constructor that does not copy); channels in

@@ -1,0 +1,8 @@
+// expect: 'flush' expects a file, found conn
+// Writes to a conn are not buffered: there is nothing to flush.
+fn send_all(c: &conn) {
+  write_text(c, "x");
+  flush(c);
+}
+
+fn main() { }
