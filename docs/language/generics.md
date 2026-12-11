@@ -248,7 +248,9 @@ facts); a `ghost let` is not.
 - When nothing determines one, pass it: `f[T = bool](...)`.
 - A type argument is a plain type without indices: `int`, `nat`, a
   fixed-width int like `u8` (its range is proved where the instance
-  stores a `T`), `bool`, `str`, `float`, `unit`, an enum, a record, `text`
+  stores a `T`), `bool`, `str`, `float`, `unit`, an enum, a record, `text`,
+  a function type without a contract (`fn(int) -> int`, `own fn() ->
+  int`; a plain `fn` is `Copy`, see [Function values](functions.md#generics))
   or an array written without its length, `arr(int)` (records, texts and
   arrays stay linear: each value of `T` is then used exactly once, and
   the bounds `Copy`, `Eq`, `Ord` and `Show` reject them). With `T =
@@ -308,8 +310,9 @@ Declaring your own, as above, replaces the built-in one.
   Otherwise write them: `None[T = int]`.
 - **What a type argument can be.** A type argument of a generic enum or
   record is `int`, `nat`, `bool`, `str`, `float`, an enum (including
-  another instance and a linear enum), a record, `text` or an array
-  without its length (`option[arr(int)]`, `pair[arr(bool), int]`). An
+  another instance and a linear enum), a record, `text`, a function type
+  without a contract (`option[fn() -> int]`, `vec[own fn(int) -> int]`)
+  or an array without its length (`option[arr(int)]`, `pair[arr(bool), int]`). An
   instance whose payload or field holds something linear is linear itself:
   `option[list]`, `option[text]`, `option[arr(int)]`, `result[order, str]`
   and every generic record are used exactly once, `free`d with everything

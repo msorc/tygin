@@ -1,0 +1,8 @@
+// expect: an 'own fn' value is linear
+fn dup[T: Copy](x: T) -> T = x
+fn main() {
+  let a = arr_new(2, 1);
+  let f: own fn(int) -> int = |i: int| i + len(a);
+  let g = dup(f);
+  free(g);
+}

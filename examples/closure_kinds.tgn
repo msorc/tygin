@@ -1,0 +1,136 @@
+overflow check
+// More closures: state kept between calls, conversions between function
+// kinds, function types as type arguments, and '?' in a closure's loop.
+//
+// An 'own fn' closure may assign a captured 'var': it keeps its own
+// copy (starting from the var's value where the closure is written)
+// and changes it from call to call; the outer var stays as it is.
+// Nothing about that state is known at a call, only its type.
+//
+// A plain 'fn' value fits where an 'own fn' or a 'once fn' is
+// expected, and an 'own fn' where a 'once fn' is: each direction only
+// takes uses away. Function types are type arguments like any plain
+// type: option[fn() -> int], vec[own fn(int) -> int].
+import "std/vec"
+
+enum oops { TooBig(at: int) }
+
+fn check_small(x: int) -> result[int, oops] =
+  if x < 100 { Ok(x) } else { Err(TooBig(x)) }
+
+fn twice(x: int) -> int = if -1000 <= x && x <= 1000 { x * 2 } else { 0 }
+
+// Calls a stateful function n times through a borrow.
+fn drive(f: &own fn(int) -> int, n: nat) -> int {
+  var last = 0;
+  for i in 0..n {
+    last = f(i);
+  }
+  last
+}
+
+// Takes any function value as an 'own fn' (a plain 'fn' converts).
+fn total(f: own fn(int) -> int) -> int {
+  let s = f(2);
+  free(f);
+  s
+}
+
+fn finish(job: once fn() -> int) -> int = job()
+
+fn pick(b: bool) -> option[fn(int) -> int] = if b {
+  Some(|x: int| if -1000 <= x && x <= 1000 { x * 3 } else { 0 })
+} else {
+  None
+}
+
+fn apply_or(o: option[fn(int) -> int], x: int) -> int = match o {
+  Some(f) => f(x),
+  None => x,
+}
+
+fn call1(f: &own fn(int) -> int, x: int) -> int = f(x)
+
+fn call_at(v: &vec[own fn(int) -> int](n, c), i: int, x: int) -> int
+  requires 0 <= i && i < n
+= call1(v.data[i], x)
+
+fn show(r: result[int, oops]) {
+  match r {
+    Ok(v) => println(v),
+    Err(e) => match e {
+      TooBig(at) => println(f"too big: {at}"),
+    }
+  }
+}
+
+fn main() {
+  // State: a counter and a running total.
+  var count = 0;
+  let next: own fn() -> int = || {
+    if count < 1000 {
+      count = count + 1;
+    }
+    count
+  };
+  println(next());
+  println(next());
+  println(next());
+  println(count);  // still 0: the closure counted its own copy
+  free(next);
+  var sum: nat = 0;
+  let acc: own fn(int) -> int = |x: int| {
+    if 0 <= x && x <= 1000 && sum <= 1000000 {
+      sum = sum + x;
+    }
+    sum
+  };
+  println(drive(acc, 5));  // 0 + 1 + 2 + 3 + 4
+  println(drive(acc, 3));  // 10 more: 0 + 1 + 2
+  free(acc);
+
+  // Conversions between kinds.
+  let k = 7;
+  let add: fn(int) -> int = |x: int| if -1000 <= x && x <= 1000 {
+    x + k
+  } else {
+    0
+  };
+  println(total(add));  // the 'fn' boxed as an 'own fn'
+  println(total(twice));
+  let z: fn() -> int = || k;
+  println(finish(z));  // a 'fn' as a 'once fn', still usable
+  println(finish(z));
+  let a = arr_new(3, 5);
+  let g: own fn() -> int = || a[0] + len(a);
+  println(finish(g));  // an 'own fn' used up as a 'once fn'
+
+  // Function types as type arguments.
+  println(apply_or(pick(true), 4));
+  println(apply_or(pick(false), 4));
+  let b = arr_new(2, 1);
+  var hs = vec_empty[T = own fn(int) -> int]();
+  hs = vec_push(hs, |x: int| if -1000 <= x && x <= 1000 {
+    x + len(b)
+  } else {
+    0
+  });
+  hs = vec_push(hs, twice);
+  println(call_at(hs, 0, 10));
+  println(call_at(hs, 1, 10));
+  free(hs);
+
+  // '?' in a loop of a closure returns from the closure.
+  let sum_small = |n: int| -> result[int, oops] requires 0 <= n && n <= 1000 {
+    var s = 0;
+    for i in 0..n invariant 0 <= s && s <= 100 * i {
+      let v = check_small(i * 30)?;
+      if 0 <= v && v < 100 {
+        s = s + v;
+      }
+    }
+    Ok(s)
+  };
+  show(sum_small(3));
+  show(sum_small(5));
+}

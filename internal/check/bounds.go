@@ -207,6 +207,14 @@ func (c *checker) satisfies(t syntax.TypeExpr, b string) (bool, string) {
 			return true, ""
 		}
 		return false, "unit has no '==', '<' or print"
+	case *syntax.TFn:
+		if b != "Copy" {
+			return false, "function values have no '==', '<' or print"
+		}
+		if t.Kind != "" {
+			return false, "an '" + t.Kind + " fn' value is linear (it owns what its closure captured), so it is not Copy; take it by '&' or use a generic without the bound"
+		}
+		return true, ""
 	case *syntax.TNamed:
 		if def, ok := c.enums.get(t.Name); ok {
 			switch {

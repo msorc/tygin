@@ -98,6 +98,7 @@ type gen struct {
 	fdecls   map[string]*syntax.FnDecl
 	thunks   strings.Builder
 	thunked  map[string]bool
+	convs    map[string]string // fnConv: thunk per signature and kinds
 	closures strings.Builder
 	nclo     int
 	tests    bool // 'tygin test' / 'tygin bench': test fns are compiled (testing.go)
@@ -434,7 +435,7 @@ func generateWith(prog *syntax.Program, root string, debug, tests, bench bool) s
 
 func generate1(prog *syntax.Program, root string, debug, tests, bench bool) string {
 	g := &gen{debug: debug, tests: tests, bench: bench, root: root, paths: map[string]string{}, tuples: map[string]bool{}, enums: map[string]bool{}, boxed: map[string]bool{}, recs: map[string]*syntax.TypeDecl{},
-		handles: map[string]bool{}, narrow: map[string]bool{}, fdecls: map[string]*syntax.FnDecl{}, thunked: map[string]bool{}}
+		handles: map[string]bool{}, narrow: map[string]bool{}, fdecls: map[string]*syntax.FnDecl{}, thunked: map[string]bool{}, convs: map[string]string{}}
 	for _, d := range prog.Decls {
 		if d.Kind == syntax.KFn && len(d.TypeParams) == 0 {
 			g.fdecls[d.Name] = d
@@ -758,6 +759,13 @@ func cstring(s string) string {
 }
 
 func (g *gen) expr(e syntax.Expr) string {
+	if k := e.Info().FnConv; k != "" {
+		return g.fnConv(g.expr0(e), e.Info().RT, k) // closure.go
+	}
+	return g.expr0(e)
+}
+
+func (g *gen) expr0(e syntax.Expr) string {
 	switch e := e.(type) {
 	case *syntax.IntE:
 		if e.Val == -1<<63 {

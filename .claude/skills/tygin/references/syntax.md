@@ -515,7 +515,19 @@ fn main() {
   expected (parameter, `let f: once fn() -> int = || ...`, field,
   message). `free(f)` drops an uncalled one.
 - `fn`, `own fn` and `once fn` are different types: write the closure
-  where the type is expected. A named function fits any kind.
+  where the type is expected. A named function fits any kind. A `fn`
+  value converts to `own fn`/`once fn`, and an `own fn` to `once fn`
+  (it is moved; boxed at run time); never the other way.
+- State between calls: an `own fn` (given that type: `let next: own
+  fn() -> int = || { count = count + 1; count };`) may assign a captured
+  scalar `var`. It changes its own copy (the outer var stays); the body
+  knows nothing about the copy's value but its type, callers nothing.
+- Function types are type arguments when plain (no contract or
+  indices): `option[fn() -> int]`, `vec_empty[T = own fn(int) -> int]()`
+  (`vec_push`, call `v.data[i]` through a `&own fn` parameter, free the
+  vec); a plain `fn` is `Copy`.
+- `?` in a closure (result type written) works in its loops too and
+  returns from the closure.
 - Both kinds go in `var`s, fields (`free(r)` frees them), payloads,
   arrays (`arr_empty`/`arr_push`, `replace`, read in place) and channels
   (`channel[T = once fn() -> int](4)` moves jobs to worker tasks).

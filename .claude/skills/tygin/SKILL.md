@@ -431,7 +431,13 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   int` (its one call uses it up; its body owns and must use up what it
   captured: a job for a task). Arrays and channels hold function values
   (`arr_new(n, double)`; `arr_empty[T = own fn(int) -> int](k)` +
-  `arr_push`; `channel[T = once fn() -> int](4)`). Floats exist but
+  `arr_push`; `channel[T = once fn() -> int](4)`), and so do generic
+  types (`option[fn() -> int]`, `vec_empty[T = own fn(int) -> int]()`;
+  plain types only, no contract). A `fn` value fits where an `own fn` or
+  `once fn` is expected, an `own fn` where a `once fn` is. State between
+  calls: `let next: own fn() -> int = || { n = n + 1; n };` with `var
+  n` changes the closure's own copy of `n` (nothing is known about it
+  at a call; the outer `n` stays). Floats exist but
   nothing is proved about them (no `%`, no float indices or contracts). A `str` is a
   literal only: to compare or build strings use `text` (`text_eq`,
   `append_text`). Field assignment `x.f = v` works on copyable fields:

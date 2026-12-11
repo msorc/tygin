@@ -970,7 +970,7 @@ func (fs *fstate) earlyReturn(s *syntax.ReturnS) {
 	if fs.dead {
 		return
 	}
-	if fs.clo != nil || fs.params == nil && len(fs.sig.Params) > 0 {
+	if fs.params == nil && len(fs.sig.Params) > 0 {
 		errf(s.Pos, "'?' cannot return early here")
 	}
 	t := fs.inferExpect(s.Val, expectTy(fs.sig.RetTy, fs.sig.RetVars))

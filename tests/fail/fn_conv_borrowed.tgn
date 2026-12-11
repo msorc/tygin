@@ -1,0 +1,9 @@
+// expect: cannot move borrowed function value 'f'
+fn finish(job: once fn() -> int) -> int = job()
+fn run(f: &own fn() -> int) -> int = finish(f)
+fn main() {
+  let a = arr_new(1, 1);
+  let g: own fn() -> int = || len(a);
+  println(run(g));
+  free(g);
+}

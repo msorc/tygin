@@ -95,7 +95,7 @@ func (fs *fstate) assign(s *syntax.AssignS) {
 	if fs.erased > 0 {
 		errf(s.Pos, "erased code (an assert or a lemma argument) cannot assign to '%s': it never runs", s.Name)
 	}
-	if b.captured {
+	if b.captured && !b.mutable {
 		throw(diag.Errorf(s.Pos, "'%s' cannot be assigned in the closure: the closure has its own copy of it", s.Name).
 			Note("a closure captures the value '%s' has where the closure is written; to change '%s', return the new value from the closure and assign it outside", s.Name, s.Name))
 	}

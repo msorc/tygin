@@ -1,9 +1,6 @@
-// expect: type parameter 'T' of 'first' cannot be the function type fn(int) -> int
+// expect: the function type fn(x: int) -> int requires x > 0 cannot be a type argument
 fn first[T: type](a: &arr(T, n)) -> T requires n > 0 = a[0]
-fn double(x: int) -> int = 2 * x
-fn main() {
-  let fs = arr_new(2, double);
+fn apply_first(fs: &arr(fn(x: int) -> int requires x > 0, n)) -> int requires n > 0 {
   let f = first(fs);
-  println(f(3));
-  free(fs);
+  f(3)
 }

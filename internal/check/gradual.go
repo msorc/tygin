@@ -100,6 +100,8 @@ func (fs *fstate) gradualBuiltin(e *syntax.CallE) Ty {
 			elem = &syntax.TFloat{Pos: e.Pos}
 		case syntax.REnum:
 			elem = &syntax.TNamed{Pos: e.Pos, Name: a.Elem.Name}
+		case syntax.RFn: // copyable here: maybe[fn(int) -> int]
+			elem = fs.c.elemTypeArgFor(a.Elem, e.Args[0].Info().Pos)
 		default:
 			errf(e.Args[0].Info().Pos, "try_get reads arrays and texts, not %s", shape(a))
 		}

@@ -40,6 +40,10 @@ type RType struct {
 type Node struct {
 	Pos diag.Pos
 	RT  *RType // set by the checker
+	// FnConv is set by the checker on a function value of kind RT.Name
+	// used where a value of kind FnConv ("own" or "once") is expected:
+	// cgen wraps it (see cgen/closure.go).
+	FnConv string
 }
 
 func (n *Node) Info() *Node { return n }
@@ -275,6 +279,7 @@ type Capture struct {
 	Name string
 	RT   *RType
 	Move bool // a linear value moved into the closure (freed with it)
+	Mut  bool // the body assigns it: state kept between calls (an 'own fn')
 }
 
 // TryInfo marks a 'match' made from 'e?': Kind is "result" or

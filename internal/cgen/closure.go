@@ -30,6 +30,55 @@ import (
 // body of a 'once fn' owns them (its call uses the value up), so it
 // frees the struct right after copying them out.
 
+// A value converted to another kind (the checker's Node.FnConv: a 'fn'
+// where an 'own fn' or a 'once fn' is expected, an 'own fn' where a
+// 'once fn' is) is boxed: env[0] points to a struct tl_fnbox holding a
+// drop function and the original value, and the code is a thunk that
+// calls the original through the box. The box's drop frees it (and
+// drops an 'own fn' inside); a 'once fn' thunk does that itself after
+// the call, which used the value up.
+
+// fnConv boxes the function value x of runtime type rt (its kind in
+// rt.Name) as a value of kind to.
+func (g *gen) fnConv(x string, rt *syntax.RType, to string) string {
+	from := rt.Name
+	ptr := g.fnPtr(rt)
+	key := ptr + "|" + from + "|" + to
+	thunk := g.convs[key]
+	if len(g.convs) == 0 {
+		g.thunks.WriteString("struct tl_fnbox { void (*drop)(void *); tl_fn in; };\n" +
+			"static void __attribute__((unused)) tl_fnbox_free(void *p) { free(p); }\n" +
+			"static void __attribute__((unused)) tl_fnbox_drop(void *p) { tl_fn_drop(((struct tl_fnbox *)p)->in); free(p); }\n")
+	}
+	if thunk == "" {
+		thunk = fmt.Sprintf("tl_fnconv_%d", len(g.convs)+1)
+		g.convs[key] = thunk
+		ps := []string{"const tl_fn *self"}
+		args := []string{"&b->in"}
+		for i, p := range rt.Elems {
+			ps = append(ps, fmt.Sprintf("%s a%d", g.ctype(p), i))
+			args = append(args, fmt.Sprintf("a%d", i))
+		}
+		after := ""
+		if to == "once" {
+			after = "free(b); "
+			if from == "own" {
+				after = "tl_fn_drop(b->in); free(b); "
+			}
+		}
+		fmt.Fprintf(&g.thunks, "static %s %s(%s) { struct tl_fnbox *b = (struct tl_fnbox *)(uintptr_t)self->env[0]; %s r = ((%s)b->in.code)(%s); %sreturn r; }\n",
+			g.ctype(rt.Elem), thunk, strings.Join(ps, ", "), g.ctype(rt.Elem), ptr, strings.Join(args, ", "), after)
+	}
+	drop := "tl_fnbox_free"
+	if from == "own" {
+		drop = "tl_fnbox_drop"
+	}
+	g.counter++
+	n := g.counter
+	return fmt.Sprintf("({ tl_fn in_%d = %s; struct tl_fnbox *b_%d = malloc(sizeof *b_%d); if (!b_%d) tl_oom(); b_%d->drop = %s; b_%d->in = in_%d; "+
+		"(tl_fn){ (void (*)(void))%s, { (uint64_t)(uintptr_t)b_%d } }; })", n, x, n, n, n, n, drop, n, n, thunk, n)
+}
+
 // fnValue is the tl_fn of the function named name (its declaration
 // name, or an instance's C name).
 func (g *gen) fnValue(name string) string {
@@ -116,6 +165,11 @@ func (g *gen) closure(e *syntax.ClosureE) string {
 		fmt.Fprintf(&unpack, "%s *ce = (%s *)(uintptr_t)self->env[0]; ", envT, envT)
 	}
 	for i, c := range e.Captures {
+		if heap && c.Mut && e.Kind == "own" {
+			// State kept between calls: read and written in place.
+			g.env = &env{name: c.Name, c: fmt.Sprintf("ce->c%d", i), up: g.env}
+			continue
+		}
 		v := g.local(c.Name)
 		if heap {
 			fmt.Fprintf(&unpack, "%s %s = ce->c%d; ", g.ctype(c.RT), v, i)

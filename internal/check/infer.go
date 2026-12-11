@@ -37,7 +37,14 @@ func (fs *fstate) inferExpect(e syntax.Expr, x expect) Ty {
 	saved, savedIdx := fs.want, fs.wantIdx
 	fs.want, fs.wantIdx = x.name, x.idx
 	defer func() { fs.want, fs.wantIdx = saved, savedIdx }()
-	return fs.infer0(e)
+	t := fs.infer0(e)
+	if f, ok := t.(TyFn); ok && x.name != "" && x.name != f.key {
+		if w, ok := fs.c.wantFn(x.name); ok && fnConverts(f, w) {
+			e.Info().FnConv = w.kind() // closure.go
+			return w
+		}
+	}
+	return t
 }
 
 // expectTy expects a value of type t. Indices mentioning a var in skip

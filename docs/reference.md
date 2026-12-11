@@ -76,6 +76,9 @@ Comments are `// ...` and `/* ... */`.
 | `G[A, B]` (`option[int]`, `result[text, E]`, `option[arr(int)]`) | an instance of a generic type; a type argument is a plain type, `text` or `arr(T)` | [Generics](language/generics.md) |
 | `fn(T, U) -> V`, `fn(x: T) -> (r: V) requires .. ensures ..` | a function value, with an optional contract | [Function values](language/functions.md) |
 | `own fn(T) -> V`, `&own fn(..)`, `once fn() -> V` | a linear function value (a closure owning its captures): called through a borrow any number of times, or used up by its one call | [Linear closures](language/functions.md#linear-closures-own-fn-and-once-fn) |
+| `let f: own fn() -> int = \|\| { n = n + 1; n };` | an `own fn` may assign a captured scalar `var`: its own copy, kept between calls (nothing known about it at a call) | [State between calls](language/functions.md#state-between-calls) |
+| a `fn` where `own fn`/`once fn` is expected, an `own fn` where `once fn` is | converted (boxed); never the other way | [Converting between kinds](language/functions.md#converting-between-kinds) |
+| `option[fn() -> int]`, `vec[own fn(int) -> int]`, `keep[T = fn(int) -> int]` | function types as type arguments (plain: no indices or contract); `fn` is `Copy`, `own`/`once` make the instance linear | [Generics](language/functions.md#generics) |
 | `(T, U)`, `(a: T, b: U)` | a tuple: a result, a parameter or a `let`; nests; linear if a part is (named parts in results only) | [Records](language/records.md#tuples) |
 | extern `h` | an opaque linear C handle (`extern type h drop "f"`) | [Calling C](language/ffi.md) |
 | `Self` | the impl's type, in a trait | [Traits](language/traits.md) |

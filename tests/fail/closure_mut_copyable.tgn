@@ -1,0 +1,9 @@
+// expect: the expected type fn() -> int is a copyable 'fn'
+fn main() {
+  var count = 0;
+  let next: fn() -> int = || {
+    count = count + 1;
+    count
+  };
+  println(next());
+}

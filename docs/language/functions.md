@@ -171,9 +171,10 @@ where the closure is written. What is known about the value there is
 known in the body (a captured `k` with `0 <= k < n` keeps those facts),
 but a caller of the closure knows only the closure's type. A captured
 local cannot be assigned in the body ("'total' cannot be assigned in the
-closure: the closure has its own copy of it"), and assigning the local
-later does not change the closure's copy. What may be captured depends
-on the closure's kind:
+closure: the closure has its own copy of it"), unless the closure is an
+`own fn` that keeps state (see [State between calls](#state-between-calls)),
+and assigning the local later does not change the closure's copy. What
+may be captured depends on the closure's kind:
 
 - a copyable `fn` keeps at most four values that fit in one machine
   word each: ints, `nat`s, bools, floats, `str`s and enums without
@@ -197,7 +198,9 @@ not captures: a closure may call any function.
 **Everything else** is as in a function body: `?` returns from the
 closure, so it needs the closure's result type written as `result[T,
 E]` or `option[T]` (`|x: int| -> result[int, E] { let y = f(x)?; Ok(y)
-}`); in a `checked fn` the closure's unproved index, divisor and match
+}`), and works in the closure's loops and statement branches too (a
+`once fn` must not own anything still alive there: "'t' would leak if
+this '?' returns early"); in a `checked fn` the closure's unproved index, divisor and match
 proofs become runtime checks; `break` and `continue` cannot leave the
 closure. Closures cannot appear in lemmas, asserts, contracts or spec
 fns. A recursive call inside a closure is a call of the enclosing
@@ -279,6 +282,99 @@ free or move them) can be called once. The facts about a captured value
 where the closure is written stay true in the body in both cases,
 since nobody else can change it: an `own fn` only reads it, and a
 `once fn` runs once.
+
+## State between calls
+
+```tygin
+fn drive(f: &own fn(int) -> int, n: nat) -> int {
+  var last = 0;
+  for i in 0..n {
+    last = f(i);
+  }
+  last
+}
+
+fn main() {
+  var count = 0;
+  let next: own fn() -> int = || {
+    if count < 1000 {
+      count = count + 1;
+    }
+    count
+  };
+  println(next());  // 1
+  println(next());  // 2
+  println(count);   // 0: the closure counted its own copy
+  free(next);
+  var sum: nat = 0;
+  let acc: own fn(int) -> int = |x: int| {
+    if 0 <= x && x <= 1000 && sum <= 1000000 {
+      sum = sum + x;
+    }
+    sum
+  };
+  println(drive(acc, 5));  // 10
+  println(drive(acc, 3));  // 13: the state carries over
+  free(acc);
+}
+```
+
+An `own fn` closure may assign a captured `var` of a scalar type (int,
+`nat`, fixed-width ints, bool, float, `str`, an enum without payloads).
+The closure keeps its own copy, which starts as the var's value where
+the closure is written and changes from call to call; the outer var
+does not change. Since any number of calls may have run before, the
+body knows nothing about the copy but its type (`nat`, `u8`, ... ranges
+are kept and proved on every assignment): "assertion may not hold" for
+an `assert count == 0` in the body, and callers know nothing about the
+state either (a closure's contract cannot mention it).
+
+The state needs one owner, so the closure must be given an `own fn`
+type (an annotation, a parameter, a field): a closure with no expected
+type that assigns a capture is "'total' cannot be assigned in the
+closure: the closure has its own copy of it" with a note, since the
+copy, not the outer var, would change; a copyable `fn` type is
+"... a copyable 'fn', whose copies would each change their own
+state". A `once fn` may assign its copies too (they are just its
+locals). Arrays, records and other linear captures stay read-only
+in an `own fn`.
+
+## Converting between kinds
+
+```tygin
+fn total(f: own fn(int) -> int) -> int {
+  let s = f(2);
+  free(f);
+  s
+}
+
+fn finish(job: once fn() -> int) -> int = job()
+
+fn main() {
+  let k = 7;
+  let add: fn(int) -> int = |x: int| if x < 1000 { x + k } else { 0 };
+  println(total(add));  // 9: the fn is boxed as an own fn
+  println(total(add));  // add is copyable: still ours
+  let z: fn() -> int = || k;
+  println(finish(z));  // a fn where a once fn is expected
+  let a = arr_new(3, 5);
+  let g: own fn() -> int = || a[0] + len(a);
+  println(finish(g));  // an own fn used up as a once fn
+}
+```
+
+A value fits where a function type of the same signature but another
+kind is expected when that only takes uses away: a `fn` where an `own
+fn` or a `once fn` is expected, and an `own fn` where a `once fn` is
+(the `own fn` is moved). The other directions are errors ("argument
+'f' of 'apply' should be fn(int) -> int, found own fn(int) -> int"): a
+linear value cannot be copied, and a `once fn` cannot be called twice.
+Converting allocates a small box holding the value (freed by the call
+of a `once fn`, or with the `own fn`), so it costs one allocation; a
+closure or named function written where the type is expected needs no
+conversion. A `&own fn` parameter takes only an `own fn` (a borrow
+cannot box). Contracts must match exactly, as between any two function
+types.
 
 ## Arrays and channels of function values
 
@@ -399,7 +495,41 @@ fn main() {
 
 Arguments of function type are inferred last, so the other arguments fix
 `T` first and a named function is checked against the instance's
-function type. A generic function itself becomes a value only as an
+function type.
+
+A function type is also a type argument: `option[fn() -> int]`,
+`vec[own fn(int) -> int]`, `keep[T = fn(int) -> int](f)`, and a `T`
+inferred from a function value. Like every type argument it is plain:
+no indices and no contract ("the function type fn(x: int) -> int
+requires x > 0 cannot be a type argument"; write such a type in the
+parameter or field itself). A plain `fn` is `Copy` (so `vec_new(f)`,
+`vec_get` and `[T: Copy]` generics take it) and has no `Eq`, `Ord` or
+`Show`; an `own fn` or `once fn` makes the instance linear, like a
+record (`vec_empty[T = own fn(int) -> int]()`, `vec_push`, free the
+vec). `try_get` works on arrays of plain `fn` values.
+
+```tygin
+import "std/vec"
+
+fn pick(b: bool) -> option[fn(int) -> int] =
+  if b { Some(|x: int| x / 2) } else { None }
+
+fn apply_or(o: option[fn(int) -> int], x: int) -> int = match o {
+  Some(f) => f(x),
+  None => x,
+}
+
+fn call1(f: &own fn(int) -> int, x: int) -> int = f(x)
+
+fn main() {
+  println(apply_or(pick(true), 8));  // 4
+  let base = arr_new(1, 100);
+  var hs = vec_empty[T = own fn(int) -> int]();
+  hs = vec_push(hs, |x: int| if x < 1000 { x + base[0] } else { 0 });
+  println(call1(hs.data[0], 1));  // 101
+  free(hs);                       // frees the closure and base
+}
+``` A generic function itself becomes a value only as an
 instance: `let m = max[T = int];` (plain `max` is "'max' is generic: name
 the instance to use it as a value").
 
@@ -476,16 +606,14 @@ Nothing is reference-counted: each environment has exactly one owner.
 
 ## Not yet
 
-- Mutable captures: an `own fn` only reads what it captured (no state
-  kept between calls; return the new state instead). A copyable `fn`
-  value does not convert to an `own fn` (only a closure or a named
-  function written where the type is expected gets it).
+- State kept between calls is scalar only: an `own fn` reads, but does
+  not change or replace, the arrays, records and other linear values it
+  captured, and nothing about its state is known at a call.
 - A closure's own `requires`/`ensures` cannot mention the locals it
   captures (they are part of its type).
-- Function values as type arguments (a generic `T` never stands for a
-  function type, so `try_get` and the generic collections do not take
-  arrays of them), and conversions between two different function types
-  of values (only named functions convert; a closure converts to the
-  type expected where it is written).
+- Function types with indices or contracts as type arguments, and
+  conversions between function types that differ in more than the kind
+  (only named functions convert; a closure converts to the type
+  expected where it is written).
 - Calling an expression that is not a name or a field (`(|x| x)(1)`,
   `f(1)(2)`): bind it with `let` first.

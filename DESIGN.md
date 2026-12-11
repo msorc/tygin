@@ -646,6 +646,41 @@ captured, since the closure could outlive the borrow; captures move at
 creation, not at the first call, so the outer binding is used up at the
 closure.
 
+State between calls: an `own fn` may assign a captured scalar `var`
+(int, bool, float, str, payload-free enum). The closure changes its own
+copy, kept in its heap environment and written in place, so the next
+call sees it. Only an `own fn` keeps such state: a copyable `fn` would
+duplicate it at every copy, and the closure must be *given* an `own fn`
+type (a closure without an expected type that assigns a capture is an
+error), because the change goes to the copy and never to the outer var,
+which would surprise a reader who did not ask for it. Soundness needs
+nothing new from the caller: a closure's contract mentions only its
+parameters, so callers know nothing about the state anyway, and the
+body starts each call knowing only the copy's type (its value is
+havocked, like a loop's vars at the head; a `nat` or `u8` range is kept
+and proved at every assignment), since any number of calls may have
+run. Linear captures stay read-only: replacing an array the closure
+holds could free memory that a reentrant call (`h(h)` through two
+borrows) still reads; scalars written in place cannot.
+
+Conversions between kinds go only where uses are taken away: a `fn`
+(any number of copies and calls, owns nothing) fits an `own fn` (one
+owner, many calls) and a `once fn` (one call), and an `own fn` fits a
+`once fn`. The value is boxed: the box is a heap environment whose drop
+frees it (dropping the `own fn` inside), and whose code calls the value
+inside; for a `once fn` the code then frees the box. The checker marks
+the converted expression (`Node.FnConv`) where a value of one kind
+meets an expected type of the other with the same key otherwise, so
+every place that passes an expected function type (arguments, results,
+annotations, fields, payloads, elements, messages) converts.
+
+Function types as type arguments: a type argument is a plain type, and
+instance names are spelled without contracts, so a function type with
+indices or a contract is rejected as a type argument (two such types of
+the same shape would share an instance). A plain `fn` is `Copy` and has
+no `Eq`, `Ord` or `Show`; an `own fn`/`once fn` instance is linear
+through the ordinary rule (its fields' linearity).
+
 ## Loops
 
 `var` bindings are tracked SSA-style: a binding's type is the type of its

@@ -77,6 +77,112 @@ type closureCtx struct {
 	// src maps a captured linear value to the outer binding it moves out
 	// of when the closure is built.
 	src map[*binding]*binding
+	// mut names the captures the body assigns (mutCaptures): state the
+	// closure keeps between calls.
+	mut map[string]bool
+}
+
+// mutCaptures are the names the closure body assigns ('x = e;') without
+// declaring them: captured 'var's whose copy the closure changes.
+func mutCaptures(e *syntax.ClosureE) map[string]bool {
+	local := syntax.DeclLocals(&syntax.FnDecl{Params: e.Params, Body: e.Body})
+	out := map[string]bool{}
+	walkExpr(e.Body, func(x syntax.Expr) {
+		if b, ok := x.(*syntax.BlockE); ok {
+			for _, s := range b.Stmts {
+				if a, ok := s.(*syntax.AssignS); ok && !a.Ghost && !local[a.Name] {
+					out[a.Name] = true
+				}
+			}
+		}
+	})
+	return out
+}
+
+// onceOwned are the linear values a 'once fn' body owns and has not
+// used up: those captured so far, and those it names later (captured
+// now, so an early return can say they would leak).
+func (cc *closureCtx) onceOwned(fs *fstate) []*binding {
+	local := syntax.DeclLocals(&syntax.FnDecl{Params: cc.e.Params, Body: cc.e.Body})
+	var names []string
+	seen := map[string]bool{}
+	walkExpr(cc.e.Body, func(x syntax.Expr) {
+		name := ""
+		switch x := x.(type) {
+		case *syntax.VarE:
+			name = x.Name
+		case *syntax.CallE: // a captured function value, called
+			if x.Field == nil {
+				name = x.Name
+			}
+		}
+		if name != "" && !local[name] && !seen[name] {
+			seen[name] = true
+			names = append(names, name)
+		}
+	})
+	for _, n := range names {
+		if _, done := cc.caps[n]; done {
+			continue
+		}
+		if ob := cc.outer.lookupBinding(n); ob != nil && isLinear(ob.ty) && !ob.ghost {
+			cc.capture(fs, n)
+		}
+	}
+	var out []*binding
+	for _, b := range cc.list {
+		if fs.mustUse(b) {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
+// mutErr explains why the closure cannot keep and change its own copy
+// of the local ob (nil if it can): only an 'own fn' (or a 'once fn')
+// keeps state, and only of scalar 'var's.
+func (cc *closureCtx) mutErr(name string, ob *binding) *diag.Error {
+	pos := firstAssign(cc.e.Body, name, cc.e.Pos)
+	if !ob.mutable {
+		return diag.Errorf(pos, "'%s' cannot be assigned in the closure: it is not a 'var'", name).
+			Note("a closure that changes what it captured keeps its own copy of a 'var' (declare it with 'var %s = ...;'); or return the new value from the closure and assign it outside", name)
+	}
+	if !cc.outer.c.inlineCap(ob.ty) || isLinear(ob.ty) {
+		return diag.Errorf(pos, "'%s' cannot be assigned in the closure: it is %s, and a closure keeps changing copies only of ints, bools, floats, strs and enums without payloads", name, shape(ob.ty)).
+			Note("return the new value from the closure and assign it outside")
+	}
+	if cc.kind == "auto" {
+		// Asked for explicitly: the closure changes a copy, never the
+		// outer 'var', which surprises if it is not what was meant.
+		return diag.Errorf(pos, "'%s' cannot be assigned in the closure: the closure has its own copy of it", name).
+			Note("to keep state between calls, give the closure an 'own fn' type (let f: own fn(...) -> R = |...| ...): it then changes its own copy of '%s', starting from its value here, and the outer '%s' stays as it is", name, name).
+			Note("to change the outer '%s', return the new value from the closure and assign it outside", name)
+	}
+	if cc.kind == "" {
+		return diag.Errorf(pos, "'%s' cannot be assigned in the closure: the expected type %s is a copyable 'fn', whose copies would each change their own state", name, cc.ty.text).
+			Note("expect an 'own fn' instead (its value is linear, so its state has one owner); or return the new value and assign it outside")
+	}
+	return nil
+}
+
+// firstAssign is where body first assigns name (else def).
+func firstAssign(body syntax.Expr, name string, def diag.Pos) diag.Pos {
+	var found *diag.Pos
+	walkExpr(body, func(x syntax.Expr) {
+		if b, ok := x.(*syntax.BlockE); ok {
+			for _, s := range b.Stmts {
+				if a, ok := s.(*syntax.AssignS); ok && a.Name == name {
+					if p := a.Pos; found == nil || p.Line < found.Line || p.Line == found.Line && p.Col < found.Col {
+						found = &p
+					}
+				}
+			}
+		}
+	})
+	if found == nil {
+		return def
+	}
+	return *found
 }
 
 // capture is lookupBinding's fallback in a closure body: a local of
@@ -98,6 +204,17 @@ func (cc *closureCtx) capture(fs *fstate, name string) *binding {
 		b.ty = TyErr{} // reported; its uses are not errors of their own
 		fs.report(err)
 		return b
+	}
+	if cc.mut[name] {
+		if err := cc.mutErr(name, ob); err != nil {
+			b.ty, b.mutable = TyErr{}, true // reported: its assignments are not errors of their own
+			fs.report(err)
+			return b
+		}
+		// The closure's own copy: it starts as ob's value, but a call
+		// sees what earlier calls left, so nothing but its type is known.
+		b.mutable, b.nat, b.natInferred = true, ob.nat, ob.natInferred
+		fs.havoc(b, true)
 	}
 	if isLinear(ob.ty) {
 		if at, gone := cc.outer.consumed[ob]; gone && !cc.outer.lenient[ob] {
@@ -488,7 +605,7 @@ func (fs *fstate) closureSig(e *syntax.ClosureE, t TyFn) *Sig {
 // signature cs, starting from the facts where it is written, and
 // returns the body's type. Its errors become the enclosing function's.
 func (fs *fstate) checkClosure(e *syntax.ClosureE, t TyFn, cs *Sig, inferRet bool, kind string) (body Ty) {
-	cc := &closureCtx{outer: fs, e: e, ty: t, kind: kind, caps: map[string]*binding{}, src: map[*binding]*binding{}}
+	cc := &closureCtx{outer: fs, e: e, ty: t, kind: kind, caps: map[string]*binding{}, src: map[*binding]*binding{}, mut: mutCaptures(e)}
 	in := &fstate{c: fs.c, sig: cs, consumed: map[*binding]diag.Pos{}, clo: cc,
 		checked: fs.checked, trusted: fs.trusted,
 		vars: append([]*static.Var(nil), fs.vars...), hyps: append([]static.Term(nil), fs.hyps...)}
@@ -525,29 +642,19 @@ func (fs *fstate) checkClosure(e *syntax.ClosureE, t TyFn, cs *Sig, inferRet boo
 			in.recordParam(b)
 			params = append(params, b)
 		}
+		in.params = params // an early '?' (try.go) returns from the closure
 		checkJumps(e.Body, false, false)
 		want := ""
 		if !inferRet {
 			want = wantOf(cs.RetTy)
 		}
 		in.recovering(e.Body, nil, func() { body = in.inferWant(e.Body, want) })
-		for i, p := range cs.Params {
-			if a, ok := params[i].ty.(TyArr); ok && p.Post != nil {
-				in.assume(static.Eq(p.Post, a.Data))
-			}
-			if r, ok := params[i].ty.(TyRec); ok && p.PostIdx != nil {
-				for j, v := range p.PostIdx {
-					if v != nil {
-						in.assume(static.Eq(v, r.Idx[j]))
-					}
-				}
-			}
-		}
-		if !inferRet && !hasErr(body) {
+		in.assumePosts()
+		if !inferRet && !hasErr(body) && !in.dead {
 			in.recovering(nil, nil, func() { in.checkReturn(body, e.Body) })
 		}
 		for _, b := range params {
-			if in.mustUse(b) {
+			if in.mustUse(b) && !in.dead {
 				in.report(paramLeakErr(b))
 			}
 		}
@@ -582,7 +689,7 @@ func (fs *fstate) checkClosure(e *syntax.ClosureE, t TyFn, cs *Sig, inferRet boo
 	e.Kind = kind
 	e.Captures = nil
 	for _, b := range cc.list {
-		e.Captures = append(e.Captures, syntax.Capture{Name: b.name, RT: rtOf(b.ty), Move: cc.src[b] != nil})
+		e.Captures = append(e.Captures, syntax.Capture{Name: b.name, RT: rtOf(b.ty), Move: cc.src[b] != nil, Mut: b.mutable})
 	}
 	// Linear values move into the closure when it is built.
 	for _, b := range cc.list {
@@ -677,9 +784,28 @@ func (fs *fstate) fieldFnCall(e *syntax.CallE) TyFn {
 	return ft
 }
 
+// fnConverts reports whether a value of function type f may be used
+// where one of type w is expected: the same type but for the kind, in
+// a direction that gives the value no use it did not have. A copyable
+// 'fn' may be called any number of times and owns nothing, so it fits
+// an 'own fn' (called through borrows, freed once) and a 'once fn'
+// (called once); an 'own fn' fits a 'once fn' (its one call then drops
+// what it owns). The other directions would copy a linear value or
+// call a 'once fn' twice. cgen boxes the value (Node.FnConv).
+func fnConverts(f, w TyFn) bool {
+	fk, wk := f.kind(), w.kind()
+	if fk == wk || wk == "" || fk == "once" {
+		return false
+	}
+	return strings.TrimPrefix(f.key, syntax.FnKindPrefix(fk)) == strings.TrimPrefix(w.key, syntax.FnKindPrefix(wk))
+}
+
 // fnKindNote explains a mismatch between function types of different
 // kinds (copyable 'fn', 'own fn', 'once fn').
 func fnKindNote(got, want TyFn) string {
+	if got.kind() == "once" {
+		return "a 'once fn' is called at most once, so it fits no other kind; expect a 'once fn' there"
+	}
 	if got.kind() != "" && want.kind() == "" {
 		return "the value is linear: a closure that captures linear values, function values, enums with payloads or more than four values owns them; write the closure where the value is expected (it then gets that type and must fit it), or expect an 'own fn'"
 	}

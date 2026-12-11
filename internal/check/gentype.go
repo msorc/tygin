@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/misha/tygin/internal/diag"
+	"github.com/misha/tygin/internal/format"
 	"github.com/misha/tygin/internal/static"
 	"github.com/misha/tygin/internal/syntax"
 )
@@ -195,6 +196,14 @@ func (c *checker) checkTypeArg(t syntax.TypeExpr, of string) {
 		}
 	case *syntax.TNat, *syntax.TStr, *syntax.TFloat:
 		return
+	case *syntax.TFn:
+		// A function type of any kind: 'fn' values are copied, 'own fn'
+		// and 'once fn' ones make the instance linear. Plain, like every
+		// type argument (fnTypeArg).
+		if _, ok := fnTypeArg(t); !ok {
+			throw(fnTypeArgErr(t.Pos, format.TypeString(t)))
+		}
+		return
 	case *syntax.TArr:
 		// arr(int): an array of any length, like text. The instance
 		// promotes the length to an index; contents are not tracked.
@@ -217,7 +226,7 @@ func (c *checker) checkTypeArg(t syntax.TypeExpr, of string) {
 			}
 		}
 	}
-	errf(t.TPos(), "a type argument of '%s' is a plain int, nat, bool, str, float, enum, record, text or arr(T), without indices", of)
+	errf(t.TPos(), "a type argument of '%s' is a plain int, nat, bool, str, float, enum, record, text, arr(T) or function type, without indices", of)
 }
 
 // instType instantiates a generic enum or record for the (unresolved)
@@ -398,6 +407,19 @@ func (c *checker) bindNamed(pt *syntax.TNamed, have string, isTP map[string]bool
 	}
 }
 
+// typeArgWant is the want key of a known type argument t (nil: none):
+// an enum or record instance's name, or a function type's key, so a
+// closure given for T = own fn(int) -> int gets that type.
+func (c *checker) typeArgWant(t syntax.TypeExpr) string {
+	switch t := t.(type) {
+	case *syntax.TNamed:
+		return t.Name
+	case *syntax.TFn:
+		return c.fnType(t).key
+	}
+	return ""
+}
+
 // genericVariant builds a variant of a generic enum: Some(5) finds
 // T = int from the payload; None needs the expected type (fs.want, from
 // an annotation, a parameter, a result type, ...) or None[T = int].
@@ -452,9 +474,7 @@ func (fs *fstate) genericVariant(ed *syntax.EnumDecl, name string, pos diag.Pos,
 				w = n.Name
 				if isTP[n.Name] { // T: expected only if T is known already
 					w = ""
-					if tn, ok := targs[n.Name].(*syntax.TNamed); ok {
-						w = tn.Name
-					}
+					w = fs.c.typeArgWant(targs[n.Name])
 				}
 			}
 			pre[i] = fs.inferWant(a, w)

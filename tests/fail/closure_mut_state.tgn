@@ -1,0 +1,12 @@
+// expect: assertion may not hold
+fn main() {
+  var count = 0;
+  let next: own fn() -> int = || {
+    assert count == 0;
+    count = count + 1;
+    count
+  };
+  println(next());
+  println(next());
+  free(next);
+}

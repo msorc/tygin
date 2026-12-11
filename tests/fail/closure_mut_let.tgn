@@ -1,0 +1,10 @@
+// expect: 'count' cannot be assigned in the closure: it is not a 'var'
+fn main() {
+  let count = 0;
+  let next: own fn() -> int = || {
+    count = count + 1;
+    count
+  };
+  println(next());
+  free(next);
+}

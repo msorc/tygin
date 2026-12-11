@@ -121,6 +121,37 @@ func fnKey(t *syntax.TFn) string {
 	return format.TypeString(k)
 }
 
+// fnTypeArg is the function type t as a type argument (option[fn() ->
+// int], vec_push[T = own fn(int) -> int]): its kind, parameter and
+// result types, without names. A type argument is a plain type, so ok
+// is false when t has indices or a contract: two such types with the
+// same shape would otherwise share one instance.
+func fnTypeArg(t *syntax.TFn) (*syntax.TFn, bool) {
+	k := syntax.CloneType(t).(*syntax.TFn)
+	if len(k.Requires) > 0 || len(k.Ensures) > 0 {
+		return nil, false
+	}
+	for i := range k.Params {
+		k.Params[i].Name = ""
+	}
+	if k.Ret != nil {
+		for i := range k.Ret.Names {
+			k.Ret.Names[i] = ""
+		}
+	}
+	if format.TypeString(k) != syntax.TypeString(k) {
+		return nil, false // indices somewhere: fn(int) -> int(5)
+	}
+	return k, true
+}
+
+// fnTypeArgErr is the error for a function type with indices or a
+// contract used as a type argument.
+func fnTypeArgErr(pos diag.Pos, text string) *diag.Error {
+	return diag.Errorf(pos, "the function type %s cannot be a type argument: type arguments are plain types, without indices or contracts", text).
+		Note("use the plain type (like fn(int) -> int) as the type argument, or write the function type with its contract in a parameter or field instead")
+}
+
 // fnRT is the runtime type of a function value of type t.
 func (c *checker) fnRT(t *syntax.TFn) *syntax.RType {
 	rt := &syntax.RType{Kind: syntax.RFn, Name: t.Kind}

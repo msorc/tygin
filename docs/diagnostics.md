@@ -303,7 +303,9 @@ error: the closure cannot capture 'a': it is arr(int, _), which is linear, and t
 |---|---|
 | `'half' cannot be used as a value of type fn(int) -> int: its precondition may not hold` | The function must accept every argument the type allows; give the type a `requires` or use a function with a weaker one |
 | `'id' is generic: name the instance to use it as a value` | Write `id[T = int]` |
-| `'total' cannot be assigned in the closure: the closure has its own copy of it` | Return the new value instead |
+| `'total' cannot be assigned in the closure: the closure has its own copy of it` | Return the new value instead, or give the closure an `own fn` type to keep its own changing copy (the outer var does not change) |
+| `'count' cannot be assigned in the closure: it is not a 'var'` / `... a closure keeps changing copies only of ints, ...` / `... a copyable 'fn', whose copies would each change their own state` | An `own fn` keeps state only in captured scalar `var`s: declare it `var`, keep arrays read-only, expect an `own fn` |
+| `the function type fn(x: int) -> int requires x > 0 cannot be a type argument` | Type arguments are plain: use `fn(int) -> int`, or put the contract in the parameter or field type |
 | `this closure captures 5 values (...), but a copyable 'fn' holds at most 4` | Expect an `own fn` instead, group them in a parameter or compute them inside |
 | `function value 'f' (own fn(int) -> int) is never used up` | A closure that captured linear values owns them: `free(f)` when done (a `once fn` is used up by its call) |
 | `cannot write into this array: 'a' is captured by an 'own fn' closure, which only reads it` | An `own fn` is called many times and keeps `a` for each call; return the new values instead, or make it a `once fn` |

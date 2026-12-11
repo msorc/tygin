@@ -29,8 +29,8 @@ import (
 // are hoisted), except where they would run conditionally: in
 // branches, on the right of '&&'/'||', in nested blocks, loop
 // conditions and invariants; a '?' there gets an error (TryE.Bad), as
-// does one in a function that returns something else, in a lemma, in
-// erased code, or in a loop of a closure.
+// does one in a function that returns something else, in a lemma or in
+// erased code. In a closure, a '?' returns from the closure.
 
 // tryKind is "result" or "option" when d's declared result allows '?'.
 func tryKind(d *syntax.FnDecl) string {
@@ -132,6 +132,7 @@ func desugarClosures(d *syntax.FnDecl) {
 					Note("'?' returns the Err (or None) from the closure: write it like |x: int| -> result[int, E] { ... }")
 			}
 		} else {
+			ds.ret = true // an early '?' returns from the closure
 			c.Body = ds.tail(c.Body)
 		}
 		walkExpr(c.Body, func(x syntax.Expr) {
@@ -176,7 +177,7 @@ type desugarer struct {
 	kind     string
 	used     map[string]int
 	why      func(t *syntax.TryE) *diag.Error // set when no '?' is allowed
-	ret      bool                             // a '?' may return at once (ReturnS): a function, not a closure
+	ret      bool                             // a '?' may return at once (ReturnS) from the function or closure
 	stmtMode bool                             // the Err arm returns at once (in a loop body or a statement's branches)
 }
 
@@ -324,15 +325,9 @@ func (ds *desugarer) inLoop(e syntax.Expr) {
 }
 
 // loopBody rewrites the '?'s of a loop body: each returns at once from
-// the function. In a closure, a '?' in a loop is an error.
+// the function (or closure).
 func (ds *desugarer) loopBody(b *syntax.BlockE) {
 	if !ds.ret {
-		walkExpr(b, func(x syntax.Expr) {
-			if t, ok := x.(*syntax.TryE); ok && t.Bad == nil {
-				t.Bad = diag.Errorf(t.Pos, "'?' cannot be used inside a loop in a closure").
-					Note("take the value apart with 'match' in the loop (and 'break' on an error), or use '?' before or after the loop")
-			}
-		})
 		return
 	}
 	saved := ds.stmtMode
@@ -512,5 +507,14 @@ func (fs *fstate) tryCheck(e *syntax.MatchE, et TyEnum) {
 		}
 		fs.report(e)
 		fs.setLenient(b)
+	}
+	// A 'once fn' owns what it captures, also what it names only after
+	// the '?': an early return leaves that behind too.
+	if cc := fs.clo; cc != nil && cc.kind == "once" {
+		for _, b := range cc.onceOwned(fs) {
+			fs.report(diag.Errorf(t.Pos, "'%s' would leak if this '?' returns early", b.name).
+				Note("the 'once fn' closure owns '%s', which it captured: use it up before the '?', or take the value apart with 'match' and use up '%s' in both arms", b.name, b.name))
+			fs.setLenient(b)
+		}
 	}
 }

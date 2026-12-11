@@ -1,0 +1,7 @@
+// expect: a 'once fn' is called at most once, so it fits no other kind
+fn total(f: own fn(int) -> int) -> int { let s = f(1); free(f); s }
+fn main() {
+  let a = arr_new(2, 3);
+  let g: once fn(int) -> int = |x: int| { let n = len(a); free(a); n + x };
+  println(total(g));
+}

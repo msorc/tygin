@@ -308,9 +308,10 @@ only because it is a record.
 
 ## Limits
 
-- Function values cannot be type arguments (`vec[fn(int) -> int]`);
-  use `arr(fn(int) -> int, n)`.
-- An `own fn` only reads what it captured: no state kept between calls.
+- Function types with a contract or indices cannot be type arguments
+  (`option[fn(int) -> int]` and `vec[own fn(int) -> int]` are fine).
+- An `own fn` keeps state between calls only in captured scalar `var`s
+  (its own copies); arrays and records it captured stay read-only.
 - A call needs a name or a field before the parentheses: `(|x| x)(1)` and
   `f(1)(2)` are errors; bind the function with `let` first.
 - A call through a value is assumed to write every array and record it

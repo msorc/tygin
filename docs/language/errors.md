@@ -92,8 +92,7 @@ The rules:
   with `let` first when the order matters.
 - **Not** in a branch whose value is used afterwards
   (`let v = if c { f()? } else { 0 };`), not on the right of `&&`/`||`,
-  not in a loop's condition, invariant or `decreases`, not in a loop of
-  a closure, and not in erased code (`assert`, `requires`, `ensures`,
+  not in a loop's condition, invariant or `decreases`, and not in erased code (`assert`, `requires`, `ensures`,
   lemmas): each is an error saying so. Move the `?` into a `let` before
   the expression.
 - **Facts flow.** On the `Ok` path the checker knows the value came

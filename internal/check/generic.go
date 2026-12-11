@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/misha/tygin/internal/diag"
+	"github.com/misha/tygin/internal/format"
 	"github.com/misha/tygin/internal/static"
 	"github.com/misha/tygin/internal/syntax"
 )
@@ -71,6 +72,10 @@ func typeArg(t Ty) (syntax.TypeExpr, bool) {
 			return &syntax.TNamed{Name: "text"}, true
 		}
 		return &syntax.TArr{Elem: elemTypeArg(t.Elem)}, true // arr(int): any length
+	case TyFn:
+		if a, ok := fnTypeArg(t.syn); ok {
+			return a, true
+		}
 	case TyChan:
 		name := "receiver"
 		if t.Send {
@@ -100,18 +105,27 @@ func elemTypeArg(e Elem) syntax.TypeExpr {
 	return &syntax.TInt{}
 }
 
-// noFnTypeArg rejects binding the type parameter tp of fn to the
-// function type of an array's or a channel's elements.
-func noFnTypeArg(el Elem, tp, fn string, pos diag.Pos) {
+// elemTypeArgFor is the type argument for elements el of an array or
+// a channel: a function type's comes from its key (and must be plain,
+// fnTypeArg).
+func (c *checker) elemTypeArgFor(el Elem, pos diag.Pos) syntax.TypeExpr {
 	if el.Kind == syntax.RFn {
-		throw(diag.Errorf(pos, "type parameter '%s' of '%s' cannot be the function type %s", tp, fn, el.Name).
-			Note("type parameters stand for int, bool, str, unit, enums, records and texts; write the function type in the signature (arr(fn(int) -> int, n))"))
+		v, ok := c.fnWants.Load(el.Name)
+		if !ok {
+			panic("check: unknown function element type " + el.Name)
+		}
+		a, ok := fnTypeArg(v.(TyFn).syn)
+		if !ok {
+			throw(fnTypeArgErr(pos, v.(TyFn).text))
+		}
+		return a
 	}
+	return elemTypeArg(el)
 }
 
 // elemTypeArgOf reads the element type of arr_empty[T = ...] or
-// channel[T = ...]: a type argument, or a function type (which a
-// generic function cannot take, but an array or a channel holds).
+// channel[T = ...]: a type argument, or any function type (an array or
+// a channel holds one with a contract too).
 func (c *checker) elemTypeArgOf(sa syntax.StaticArg) syntax.TypeExpr {
 	if f, ok := sa.Ty.(*syntax.TFn); ok {
 		return c.resolveType(syntax.CloneType(f))
@@ -143,6 +157,13 @@ func (c *checker) explicitTypeArg(sa syntax.StaticArg) syntax.TypeExpr {
 		}
 	case *syntax.TNat, *syntax.TStr, *syntax.TFloat, *syntax.TUnit:
 		return t
+	case *syntax.TFn: // T = own fn(int) -> int
+		a, ok := fnTypeArg(c.resolveType(syntax.CloneType(t)).(*syntax.TFn))
+		if !ok {
+			throw(fnTypeArgErr(t.Pos, format.TypeString(t)))
+		}
+		c.fnType(a) // known by its key from now on (elements, wants)
+		return a
 	case *syntax.TArr:
 		if t.Len == nil { // arr(int): an array of any length
 			c.arrElemOf(t.Elem)
@@ -168,7 +189,7 @@ func (c *checker) explicitTypeArg(sa syntax.StaticArg) syntax.TypeExpr {
 			return c.resolveType(t)
 		}
 	}
-	errf(sa.Pos, "a type argument is a plain type without indices: int, nat, u8 (or another fixed-width int), float, bool, str, unit, an enum, a record, text or arr(T)")
+	errf(sa.Pos, "a type argument is a plain type without indices: int, nat, u8 (or another fixed-width int), float, bool, str, unit, an enum, a record, text, arr(T) or a function type")
 	return nil
 }
 
@@ -200,8 +221,7 @@ func (c *checker) bindTypeArgs(pt syntax.TypeExpr, got Ty, isTP map[string]bool,
 	case *syntax.TNamed:
 		if ch, ok := got.(TyChan); ok && len(pt.TypeArgs) == 1 && (pt.Name == "sender" || pt.Name == "receiver") {
 			if n, ok := pt.TypeArgs[0].(*syntax.TNamed); ok && isTP[n.Name] && !ch.Arr {
-				noFnTypeArg(ch.Elem, n.Name, fn, pos)
-				record(n.Name, elemTypeArg(ch.Elem))
+				record(n.Name, c.elemTypeArgFor(ch.Elem, pos))
 			}
 			return
 		}
@@ -215,16 +235,18 @@ func (c *checker) bindTypeArgs(pt syntax.TypeExpr, got Ty, isTP map[string]bool,
 		}
 		if isTP[pt.Name] {
 			te, ok := typeArg(got)
+			if f, isFn := got.(TyFn); !ok && isFn {
+				throw(fnTypeArgErr(pos, f.text))
+			}
 			if !ok {
-				errf(pos, "cannot pass %s as type parameter '%s' of '%s'; type parameters stand for int, bool, str, unit, enums, records, texts and arrays", shape(got), pt.Name, fn)
+				errf(pos, "cannot pass %s as type parameter '%s' of '%s'; type parameters stand for int, bool, str, unit, enums, records, texts, arrays and function types", shape(got), pt.Name, fn)
 			}
 			record(pt.Name, te)
 		}
 	case *syntax.TArr:
 		if a, ok := got.(TyArr); ok {
 			if n, ok := pt.Elem.(*syntax.TNamed); ok && isTP[n.Name] {
-				noFnTypeArg(a.Elem, n.Name, fn, pos)
-				record(n.Name, elemTypeArg(a.Elem))
+				record(n.Name, c.elemTypeArgFor(a.Elem, pos))
 			}
 		}
 	case *syntax.TTuple:
@@ -376,6 +398,10 @@ func (fs *fstate) genericCall(e *syntax.CallE, g *generic, argTy func(i int, bor
 			want := ""
 			if isFn {
 				want = fs.c.fnWantIn(p.Ty.(*syntax.TFn), targs, isTP)
+			} else if n, ok := p.Ty.(*syntax.TNamed); ok && isTP[n.Name] {
+				if f, ok := targs[n.Name].(*syntax.TFn); ok {
+					want = fs.c.typeArgWant(f) // keep[T = own fn() -> int](|| ..)
+				}
 			}
 			tys[i] = argTy(i, ref, copyOK, want)
 			fs.c.bindTypeArgs(p.Ty, tys[i], isTP, targs, e.Args[i].Info().Pos, d.Name)

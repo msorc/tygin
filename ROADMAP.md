@@ -29,12 +29,9 @@ or becomes a general-purpose language that also verifies.
    records or enums with payloads (a field `t: tagged[order]` whose
    `tagged` also holds an `arr(int)`); borrowed tuples and tuples in
    `var`s; arrays of arrays (`vec[arr(int)]`).
-4. **Language polish.** Closures that change what they captured
-   between calls (mutable captures; an `own fn` only reads its
-   captures); `?` in loops inside closures; function types as generic
-   type arguments (`vec[own fn(int) -> int]`, `option[fn() -> int]`);
-   conversions between function kinds (a `fn` where an `own fn` is
-   expected); overflow checking
+4. **Language polish.** Closures that change the linear values they
+   captured (an `own fn` keeps state only in scalar `var` copies);
+   function types with contracts as type arguments; overflow checking
    as an error by default: phase 1 is done (warnings by default,
    `--no-check-overflow`, `overflow off|warn|check` per file); phase 2 is done: `std/`,
    `examples/`, `apps/`, `tests/stdin` and `tests/test` are `overflow
