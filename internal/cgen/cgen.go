@@ -267,7 +267,7 @@ func (g *gen) surfRT(t syntax.TypeExpr) *syntax.RType {
 			return &syntax.RType{Kind: syntax.RArr, Elem: &syntax.RType{Kind: syntax.RByte}}
 		case "file":
 			return &syntax.RType{Kind: syntax.RFile}
-		case "conn", "listener":
+		case "conn", "listener", "udp":
 			return &syntax.RType{Kind: syntax.RFile, Name: t.Name}
 		}
 		if g.handles[t.Name] {
@@ -596,7 +596,7 @@ func (g *gen) dropOf(t syntax.TypeExpr, x string) string {
 		switch t.Name {
 		case "text":
 			return fmt.Sprintf(" free(%s.data);", x)
-		case "file", "conn", "listener":
+		case "file", "conn", "listener", "udp":
 			return fmt.Sprintf(" tl_close_file(%s);", x)
 		}
 		if g.handles[t.Name] {

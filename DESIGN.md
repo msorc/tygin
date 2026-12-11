@@ -521,7 +521,16 @@ gives a read's length bound as an ordinary variant fact. With tasks the
 sockets are non-blocking, and every wait (accept, connect completion,
 read, write) is `tlrt_wait_fd` on the poller; the poller updates an
 fd's epoll registration before it wakes the fd's waiters, since a
-woken task may close the fd at once and its number be reused. A
+woken task may close the fd at once and its number be reused. A UDP
+socket is a third kind of the same handle (`bind_udp`, `send_to`,
+`recv_from`; datagrams are texts, the sender comes back as an owned host
+text and a port). A timed wait (`read_text_within`, `wait_readable`) is
+one select of two events: the fd's wait node and a timer share a
+`tlrt_sel` word, claimed by one CAS, so whichever fires first wakes the
+task once and the task unlinks the other from the poller's lists
+(`tlrt_wait_fd_until`); without tasks it is poll(2) with the time left.
+It is a separate result enum (`timed_chunk`) so that programs without
+timeouts need no `TimedOut` arm. A
 directory listing is a prelude linear list `entries(n)` built in C from
 the sorted names.
 

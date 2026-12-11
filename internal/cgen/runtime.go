@@ -347,6 +347,7 @@ typedef struct tlrt_fdwait {
 	short events;
 	tlrt_task *task;
 	struct tlrt_fdwait *next;
+	tlrt_sel *sel; /* with a deadline: the wait is one select of the fd (idx 0) and the timer (idx 1) */
 } tlrt_fdwait;
 
 /* Guarded by mu: the timer heap and the tasks waiting on fds. Lock order:
@@ -445,13 +446,28 @@ static tlrt_fdwait *tlrt_fd_take(int fd, short rev) {
 static void tlrt_fd_wake_all(tlrt_fdwait *w) {
 	while (w) {
 		tlrt_fdwait *next = w->next;
-		tlrt_wake(w->task); /* last: the node lives on the task's stack */
+		/* A timed wait wakes once: the timer may have claimed it first. */
+		if (!w->sel || tlrt_claim(w->sel, 0)) tlrt_wake(w->task); /* last: the node lives on the task's stack */
 		w = next;
 	}
 }
 
 #ifdef TLRT_EPOLL
 static unsigned tlrt_ep_events(short m) { return (m & POLLIN ? EPOLLIN : 0) | (m & POLLOUT ? EPOLLOUT : 0); }
+#endif
+
+#ifdef TLRT_EPOLL
+/* Registers fd for the events m with epoll, given that the waiters
+   wanted old. A timed wait that timed out leaves its registration
+   behind (the poller drops it at the next event), so with no waiters
+   the fd may already be registered: modify it then. */
+static int tlrt_ep_set(int fd, short old, short m) {
+	struct epoll_event ev = { .events = tlrt_ep_events(m), .data.fd = fd };
+	int r = epoll_ctl(tlrt_io.ep, old ? EPOLL_CTL_MOD : EPOLL_CTL_ADD, fd, &ev);
+	if (r != 0 && errno == EEXIST) r = epoll_ctl(tlrt_io.ep, EPOLL_CTL_MOD, fd, &ev);
+	else if (r != 0 && errno == ENOENT) r = epoll_ctl(tlrt_io.ep, EPOLL_CTL_ADD, fd, &ev);
+	return r == 0;
+}
 #endif
 
 static void *tlrt_poller(void *arg) {
@@ -489,6 +505,9 @@ static void *tlrt_poller(void *arg) {
 				while (read(fd, buf, sizeof buf) > 0) {}
 				continue;
 			}
+			/* Nobody waits on fd any more (a timed wait gave up after the
+			   event was harvested): it may be closed already, so leave it alone. */
+			if (!tlrt_fd_mask(fd)) continue;
 			unsigned e = ev[i].events;
 			tlrt_fdwait *woken = tlrt_fd_take(fd, (short)((e & EPOLLIN ? POLLIN : 0) | (e & EPOLLOUT ? POLLOUT : 0) | (e & EPOLLERR ? POLLERR : 0) | (e & EPOLLHUP ? POLLHUP : 0)));
 			/* Update the registration before waking anyone: a woken task
@@ -555,8 +574,7 @@ static void tlrt_wait_fd(int fd, short events) {
 	short old = tlrt_fd_mask(fd);
 	if ((old | events) != old) {
 #ifdef TLRT_EPOLL
-		struct epoll_event ev = { .events = tlrt_ep_events(old | events), .data.fd = fd };
-		if (epoll_ctl(tlrt_io.ep, old ? EPOLL_CTL_MOD : EPOLL_CTL_ADD, fd, &ev) != 0) {
+		if (!tlrt_ep_set(fd, old, old | events)) {
 			tlrt_lock_give(&tlrt_io.mu); /* not pollable (a regular file): always ready */
 			return;
 		}
@@ -568,6 +586,54 @@ static void tlrt_wait_fd(int fd, short events) {
 	tlrt_io.fds = &me;
 	tlrt_lock *ls[1] = { &tlrt_io.mu };
 	tlrt_block(ls, 1, 0);
+}
+
+/* tlrt_wait_fd with a deadline: also wakes at at (CLOCK_MONOTONIC, ns).
+   Returns 1 if the deadline passed, else 0 (fd ready, or woken early:
+   the caller checks again). The fd and the timer share one fired word,
+   claimed by one CAS, so the task is woken exactly once, by whichever
+   comes first; afterwards it takes the node and the timer out of the
+   poller's lists (both are on its stack) under mu. */
+static int tlrt_wait_fd_until(int fd, short events, int64_t at) {
+	if (tlrt_now() >= at) return 1;
+	tlrt_lock_take(&tlrt_io.mu);
+	tlrt_io_start();
+	short old = tlrt_fd_mask(fd);
+	if ((old | events) != old) {
+#ifdef TLRT_EPOLL
+		if (!tlrt_ep_set(fd, old, old | events)) {
+			tlrt_lock_give(&tlrt_io.mu); /* not pollable: always ready */
+			return tlrt_now() >= at;
+		}
+#else
+		tlrt_poke();
+#endif
+	}
+	tlrt_sel sel;
+	atomic_init(&sel.fired, -1);
+	sel.task = tlrt_me()->cur;
+	tlrt_fdwait me = { fd, events, sel.task, tlrt_io.fds, &sel };
+	tlrt_io.fds = &me;
+	tlrt_timer tm = { .at = at, .sel = &sel, .idx = 1 };
+	tlrt_heap_add(&tm);
+	tlrt_lock *ls[1] = { &tlrt_io.mu };
+	tlrt_block(ls, 1, 0);
+	tlrt_lock_take(&tlrt_io.mu);
+	if (tm.heap >= 0) tlrt_heap_remove(&tm);
+	for (tlrt_fdwait **p = &tlrt_io.fds; *p; p = &(*p)->next)
+		if (*p == &me) {
+			*p = me.next;
+			break;
+		}
+	int timed_out = atomic_load(&sel.fired) == 1;
+#ifdef TLRT_EPOLL
+	/* The timer won, so the poller has not updated the registration:
+	   drop it now if nobody else waits on fd, before the caller can
+	   close fd and its number be reused. */
+	if (timed_out && !tlrt_fd_mask(fd)) epoll_ctl(tlrt_io.ep, EPOLL_CTL_DEL, fd, NULL);
+#endif
+	tlrt_lock_give(&tlrt_io.mu);
+	return timed_out;
 }
 
 /* Whether fd is ready for events now (or has an error to report). */

@@ -36,7 +36,7 @@ func (c *checker) registerExterns(prog *syntax.Program) {
 	}
 	for _, xd := range prog.Externs {
 		switch xd.Name {
-		case "int", "bool", "nat", "unit", "str", "arr", "sender", "receiver", "text", "file", "conn", "listener":
+		case "int", "bool", "nat", "unit", "str", "arr", "sender", "receiver", "text", "file", "conn", "listener", "udp":
 			errf(xd.Pos, "'%s' is a built-in type", xd.Name)
 		}
 		if prev := c.externs[xd.Name]; prev != nil {

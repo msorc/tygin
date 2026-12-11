@@ -1,0 +1,13 @@
+// expect: does not cover 'TimedOut'
+fn get(c: &conn) -> int {
+  match read_text_within(c, 8, 10) {
+    TimedClosed => 0,
+    TimedData(t) => {
+      let k = len(t);
+      free(t);
+      k
+    }
+  }
+}
+
+fn main() { }

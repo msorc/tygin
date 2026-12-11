@@ -1,0 +1,13 @@
+// expect: recv_from needs max >= 1
+fn get(u: &udp, max: int) -> int {
+  match recv_from(u, max) {
+    RecvFailed(code) => code,
+    Datagram(t, host, port) => {
+      free(t);
+      free(host);
+      port
+    }
+  }
+}
+
+fn main() { }

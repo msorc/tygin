@@ -19,22 +19,28 @@ var netBuiltins = map[string]bool{
 	"flush": true, "listen_tcp": true, "accept": true, "connect_tcp": true, "local_port": true,
 	"read_text": true, "close_conn": true, "close_listener": true,
 	"list_dir": true, "make_dir": true, "remove_dir": true,
+	"read_text_within": true, "wait_readable": true,
+	"bind_udp": true, "send_to": true, "recv_from": true, "close_udp": true,
 }
 
 // netPrelude declares the enums the socket and directory built-ins
 // return (see textPrelude).
 var netPrelude = map[string]string{
-	"listened":  "enum listened { ListenFailed(code: int), Listening(l: listener) }",
-	"accepted":  "enum accepted { AcceptFailed(code: int), Accepted(c: conn) }",
-	"connected": "enum connected { ConnectFailed(code: int), Connected(c: conn) }",
-	"chunk":     "enum chunk(max: int) { Closed, Data(t: text(n)) where 1 <= n && n <= max }",
-	"listing":   "enum listing { ListFailed(code: int), Listed(e: entries) }",
-	"entries":   "enum entries(n: nat) { NoEntry where n == 0, Entry(name: text, rest: entries(m)) where n == m + 1 }",
+	"listened":    "enum listened { ListenFailed(code: int), Listening(l: listener) }",
+	"accepted":    "enum accepted { AcceptFailed(code: int), Accepted(c: conn) }",
+	"connected":   "enum connected { ConnectFailed(code: int), Connected(c: conn) }",
+	"chunk":       "enum chunk(max: int) { Closed, Data(t: text(n)) where 1 <= n && n <= max }",
+	"timed_chunk": "enum timed_chunk(max: int) { TimedOut, TimedClosed, TimedData(t: text(n)) where 1 <= n && n <= max }",
+	"bound":       "enum bound { BindFailed(code: int), Bound(u: udp) }",
+	"datagram":    "enum datagram(max: int) { RecvFailed(code: int), Datagram(t: text(n), host: text, port: int) where 0 <= n && n <= max }",
+	"listing":     "enum listing { ListFailed(code: int), Listed(e: entries) }",
+	"entries":     "enum entries(n: nat) { NoEntry where n == 0, Entry(name: text, rest: entries(m)) where n == m + 1 }",
 }
 
 var netUsers = map[string]string{
 	"listen_tcp": "listened", "accept": "accepted", "connect_tcp": "connected",
 	"read_text": "chunk", "list_dir": "listing",
+	"read_text_within": "timed_chunk", "bind_udp": "bound", "recv_from": "datagram",
 }
 
 var netVariants = map[string]string{
@@ -42,6 +48,8 @@ var netVariants = map[string]string{
 	"AcceptFailed": "accepted", "Accepted": "accepted",
 	"ConnectFailed": "connected", "Connected": "connected",
 	"Closed": "chunk", "Data": "chunk",
+	"TimedOut": "timed_chunk", "TimedClosed": "timed_chunk", "TimedData": "timed_chunk",
+	"BindFailed": "bound", "Bound": "bound", "RecvFailed": "datagram", "Datagram": "datagram",
 	"ListFailed": "listing", "Listed": "listing",
 	"NoEntry": "entries", "Entry": "entries",
 }
@@ -96,7 +104,7 @@ func (fs *fstate) netBuiltin(e *syntax.CallE) Ty {
 		return fs.someValue("accepted")
 	case "local_port":
 		fs.arity(e, 1)
-		fs.handleArg(e.Args[0], e.Name, false, "listener", "conn")
+		fs.handleArg(e.Args[0], e.Name, false, "listener", "conn", "udp")
 		v := fs.fresh("local_port(...)", static.SInt)
 		fs.assume(static.And(static.Bin(">=", v, static.Int(0)), static.Bin("<=", v, static.Int(65535))))
 		return TyInt{v}
@@ -116,6 +124,45 @@ func (fs *fstate) netBuiltin(e *syntax.CallE) Ty {
 			fs.assume(h)
 		}
 		return t
+	case "read_text_within":
+		// read_text_within(c, max, ms): like read_text, or TimedOut after ms.
+		fs.arity(e, 3)
+		fs.handleArg(e.Args[0], e.Name, false, "conn")
+		m := fs.intArg(e.Args[1])
+		fs.prove(static.Bin(">=", m, static.Int(1)), e.Args[1].Info().Pos,
+			"read_text_within needs max >= 1", "max is "+m.String())
+		fs.msArg(e.Args[2], e.Name)
+		return fs.indexedEnum("timed_chunk", m, e)
+	case "wait_readable":
+		// wait_readable(h, ms): true when h can be read (or accepted from)
+		// without waiting, false after ms milliseconds.
+		fs.arity(e, 2)
+		fs.handleArg(e.Args[0], e.Name, false, "conn", "listener", "udp")
+		fs.msArg(e.Args[1], e.Name)
+		return TyBool{fs.freshBool("wait_readable(...)")}
+	case "bind_udp":
+		fs.arity(e, 2)
+		fs.strOrText(e.Args[0], e.Name)
+		fs.portArg(e.Args[1], 0)
+		return fs.someValue("bound")
+	case "send_to":
+		fs.arity(e, 4)
+		fs.handleArg(e.Args[0], e.Name, false, "udp")
+		fs.strOrText(e.Args[1], e.Name)
+		fs.portArg(e.Args[2], 1)
+		fs.strOrTextOut(e.Args[3], e.Name)
+		return TyBool{fs.freshBool("send_to(...)")}
+	case "recv_from":
+		fs.arity(e, 2)
+		fs.handleArg(e.Args[0], e.Name, false, "udp")
+		m := fs.intArg(e.Args[1])
+		fs.prove(static.Bin(">=", m, static.Int(1)), e.Args[1].Info().Pos,
+			"recv_from needs max >= 1", "max is "+m.String())
+		return fs.indexedEnum("datagram", m, e)
+	case "close_udp":
+		fs.arity(e, 1)
+		fs.handleArg(e.Args[0], e.Name, true, "udp")
+		return TyBool{fs.freshBool("close_udp(...)")}
 	case "close_conn":
 		fs.arity(e, 1)
 		fs.handleArg(e.Args[0], e.Name, true, "conn")
@@ -135,4 +182,25 @@ func (fs *fstate) netBuiltin(e *syntax.CallE) Ty {
 	}
 	errf(e.Pos, "unknown built-in %s", e.Name)
 	return nil
+}
+
+// msArg checks a timeout in milliseconds: an int proved >= 0.
+func (fs *fstate) msArg(e syntax.Expr, fn string) {
+	ms := fs.intArg(e)
+	fs.prove(static.Bin(">=", ms, static.Int(0)), e.Info().Pos,
+		fn+" needs a timeout >= 0", "the timeout is "+ms.String())
+}
+
+// indexedEnum is a value of the built-in enum name(max) with its
+// invariant assumed.
+func (fs *fstate) indexedEnum(name string, max static.Term, e *syntax.CallE) Ty {
+	def := fs.c.enums.at(name)
+	if def == nil {
+		errf(e.Pos, "internal error: built-in enum '%s' is missing", name)
+	}
+	t := TyEnum{name, []static.Term{max}, def.Linear}
+	for _, h := range fs.c.tyInvariants(t) {
+		fs.assume(h)
+	}
+	return t
 }

@@ -1,0 +1,14 @@
+// expect: read_text_within needs a timeout >= 0
+fn get(c: &conn, ms: int) -> int {
+  match read_text_within(c, 8, ms) {
+    TimedOut => 0,
+    TimedClosed => 0,
+    TimedData(t) => {
+      let k = len(t);
+      free(t);
+      k
+    }
+  }
+}
+
+fn main() { }

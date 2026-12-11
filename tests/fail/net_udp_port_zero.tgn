@@ -1,0 +1,4 @@
+// expect: a TCP port must be in 1..65535
+fn send_it(u: &udp, port: int) -> bool = send_to(u, "127.0.0.1", port, "x")
+
+fn main() { }

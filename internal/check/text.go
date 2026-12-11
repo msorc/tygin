@@ -31,13 +31,13 @@ var textElem = Elem{Kind: syntax.RByte}
 
 // TyFile is an open file, or a socket (net.go): linear, borrowed by
 // reads and writes, used up by close_file (close_conn, close_listener).
-// Kind is "" for a file, "conn" for a TCP connection and "listener" for
-// a listening TCP socket; all three are a tl_file in C.
+// Kind is "" for a file, "conn" for a TCP connection, "listener" for
+// a listening TCP socket and "udp" for a UDP socket; all are a tl_file in C.
 type TyFile struct{ Kind string }
 
 func (TyFile) isTy() {}
 
-// Name is the type's name: file, conn or listener.
+// Name is the type's name: file, conn, listener or udp.
 func (t TyFile) Name() string {
 	if t.Kind == "" {
 		return "file"
@@ -46,9 +46,9 @@ func (t TyFile) Name() string {
 }
 
 // handleNames are the built-in handle types and their TyFile kinds.
-var handleNames = map[string]string{"file": "", "conn": "conn", "listener": "listener"}
+var handleNames = map[string]string{"file": "", "conn": "conn", "listener": "listener", "udp": "udp"}
 
-// isHandleName tells whether name is file, conn or listener.
+// isHandleName tells whether name is file, conn, listener or udp.
 func isHandleName(name string) bool {
 	_, ok := handleNames[name]
 	return ok
@@ -144,8 +144,8 @@ func textLeak(b *binding) *diag.Error {
 			Note("texts are linear: call free(%s), return it, or pass it on before it goes out of scope", b.name)
 	}
 	if f, ok := b.ty.(TyFile); ok {
-		closer := map[string]string{"": "close_file", "conn": "close_conn", "listener": "close_listener"}[f.Kind]
-		what := map[string]string{"": "files", "conn": "connections", "listener": "listeners"}[f.Kind]
+		closer := map[string]string{"": "close_file", "conn": "close_conn", "listener": "close_listener", "udp": "close_udp"}[f.Kind]
+		what := map[string]string{"": "files", "conn": "connections", "listener": "listeners", "udp": "UDP sockets"}[f.Kind]
 		return diag.Errorf(b.pos, "%s '%s' is never closed", f.Name(), b.name).
 			Note("%s are linear: call %s(%s), return it, or pass it on before it goes out of scope", what, closer, b.name)
 	}

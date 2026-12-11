@@ -7,7 +7,7 @@ import (
 )
 
 // TCP sockets and directories. A conn or listener is a tl_file (text.go)
-// whose kind is TL_CONN or TL_LISTENER, so read_line_from, write_text,
+// whose kind is TL_CONN, TL_LISTENER or TL_UDP, so read_line_from, write_text,
 // close and the drop of a record holding one are the file's. In a
 // program with tasks sockets are non-blocking, and accept, connect,
 // reads and writes that would block park the task on the poller
@@ -19,6 +19,8 @@ var netBuiltins = map[string]bool{
 	"flush": true, "listen_tcp": true, "accept": true, "connect_tcp": true, "local_port": true,
 	"read_text": true, "close_conn": true, "close_listener": true,
 	"list_dir": true, "make_dir": true, "remove_dir": true,
+	"read_text_within": true, "wait_readable": true,
+	"bind_udp": true, "send_to": true, "recv_from": true, "close_udp": true,
 }
 
 // netSupport is the C code for sockets and directories, or "" if the
@@ -57,7 +59,31 @@ func (g *gen) netCall(e *syntax.CallE, args []string) string {
 	case "read_text":
 		return fmt.Sprintf("({ tl_text t_%d; tl_read_text(%s, %s, &t_%d) ? %s : %s; })",
 			n, args[0], args[1], n, g.variant("chunk", "Data", fmt.Sprintf("t_%d", n)), g.variant("chunk", "Closed"))
-	case "close_conn", "close_listener":
+	case "read_text_within":
+		return fmt.Sprintf("({ tl_text t_%d; int r_%d = tl_read_text_within(%s, %s, %s, &t_%d); r_%d == 1 ? %s : r_%d == 0 ? %s : %s; })",
+			n, n, args[0], args[1], args[2], n, n, g.variant("timed_chunk", "TimedData", fmt.Sprintf("t_%d", n)), n,
+			g.variant("timed_chunk", "TimedClosed"), g.variant("timed_chunk", "TimedOut"))
+	case "wait_readable":
+		return fmt.Sprintf("tl_wait_readable(%s, %s)", args[0], args[1])
+	case "bind_udp":
+		return handle("bound", "BindFailed", "Bound",
+			fmt.Sprintf("tl_bind_udp(%s, %s, &h_%d)", cstr(e.Args[0], args[0]), args[1], n))
+	case "send_to":
+		host := cstr(e.Args[1], args[1])
+		if isFmt(e.Args[3]) { // a temporary: freed after the send
+			return fmt.Sprintf("({ tl_text w_%d = %s; bool r_%d = tl_send_to(%s, %s, %s, w_%d.data, w_%d.len); free(w_%d.data); r_%d; })",
+				n, args[3], n, args[0], host, args[2], n, n, n, n)
+		}
+		if isTextRT(e.Args[3].Info().RT) {
+			return fmt.Sprintf("({ tl_text w_%d = %s; tl_send_to(%s, %s, %s, w_%d.data, w_%d.len); })", n, args[3], args[0], host, args[2], n, n)
+		}
+		return fmt.Sprintf("({ const char *w_%d = %s; tl_send_to(%s, %s, %s, w_%d, (int64_t)strlen(w_%d)); })", n, args[3], args[0], host, args[2], n, n)
+	case "recv_from":
+		return fmt.Sprintf("({ tl_text t_%d, h_%d; int64_t p_%d; int e_%d = tl_recv_from(%s, %s, &t_%d, &h_%d, &p_%d); e_%d ? %s : %s; })",
+			n, n, n, n, args[0], args[1], n, n, n, n,
+			g.variant("datagram", "RecvFailed", fmt.Sprintf("(int64_t)e_%d", n)),
+			g.variant("datagram", "Datagram", fmt.Sprintf("t_%d", n), fmt.Sprintf("h_%d", n), fmt.Sprintf("p_%d", n)))
+	case "close_conn", "close_listener", "close_udp":
 		return fmt.Sprintf("tl_close_file(%s)", args[0])
 	case "list_dir":
 		// The names come sorted in a C array; the list is built from the
@@ -79,6 +105,7 @@ func (g *gen) netCall(e *syntax.CallE, args []string) string {
 
 const netC = `
 /* ---- sockets and directories (TYGIN_NET) ---- */
+#include <time.h>
 #include <netdb.h>
 #include <netinet/in.h>
 #include <dirent.h>
@@ -96,13 +123,13 @@ static void tl_sock_init(int fd) {
 }
 /* The addresses of host:port. 0, an errno, or a negative resolver error
    (EAI_*). An empty host is every local address (listen) or this host. */
-static int tl_resolve(const char *host, int64_t port, int passive, struct addrinfo **res) {
+static int tl_resolve(const char *host, int64_t port, int passive, int socktype, struct addrinfo **res) {
 	char ps[8];
 	snprintf(ps, sizeof ps, "%d", (int)port);
 	struct addrinfo h;
 	memset(&h, 0, sizeof h);
 	h.ai_family = AF_UNSPEC;
-	h.ai_socktype = SOCK_STREAM;
+	h.ai_socktype = socktype;
 	h.ai_flags = AI_NUMERICSERV | (passive ? AI_PASSIVE : 0);
 	int r = getaddrinfo(*host ? host : NULL, ps, &h, res);
 	if (r == 0) return 0;
@@ -111,7 +138,7 @@ static int tl_resolve(const char *host, int64_t port, int passive, struct addrin
 }
 static int tl_listen_tcp(const char *host, int64_t port, tl_file **out) {
 	struct addrinfo *res;
-	int e = tl_resolve(host, port, 1, &res);
+	int e = tl_resolve(host, port, 1, SOCK_STREAM, &res);
 	if (e) return e;
 	e = EADDRNOTAVAIL;
 	for (struct addrinfo *a = res; a; a = a->ai_next) {
@@ -152,7 +179,7 @@ static int tl_accept(tl_file *l, tl_file **out) {
 }
 static int tl_connect_tcp(const char *host, int64_t port, tl_file **out) {
 	struct addrinfo *res;
-	int e = tl_resolve(host, port, 0, &res);
+	int e = tl_resolve(host, port, 0, SOCK_STREAM, &res);
 	if (e) return e;
 	e = ECONNREFUSED;
 	for (struct addrinfo *a = res; a; a = a->ai_next) {
@@ -197,34 +224,149 @@ static int64_t tl_local_port(tl_file *f) {
 	return 0;
 }
 /* Up to max bytes (at least 1) of what has arrived: bytes buffered by
-   read_line_from first. false once the peer has closed (or on an error). */
-static bool tl_read_text(tl_file *f, int64_t max, tl_text *out) {
+   read_line_from first. 1 with out set; 0 once the peer has closed (or
+   on an error); 2 if the deadline at (TL_MONO_NS, ns; INT64_MAX: none)
+   passed first. A read with a deadline polls before it reads, so it
+   cannot block even where the socket is blocking. */
+static int tl_read_text_until(tl_file *f, int64_t max, int64_t at, tl_text *out) {
 	if (f->start < f->end) {
 		long k = f->end - f->start;
 		if (k > max) k = (long)max;
 		*out = tl_text_bytes(f->buf + f->start, k);
 		f->start += k;
-		return true;
+		return 1;
 	}
-	if (f->eof) return false;
+	if (f->eof) return 0;
 	int64_t cap = max < 65536 ? max : 65536;
 	tl_text t = tl_text_new(cap);
 	for (;;) {
+		if (at != INT64_MAX) {
+			struct pollfd p = { f->fd, POLLIN, 0 };
+			if (poll(&p, 1, 0) == 0) {
+				if (TL_WAIT_FD_UNTIL(f->fd, POLLIN, at)) {
+					free(t.data);
+					return 2;
+				}
+				continue;
+			}
+		}
 		ssize_t r = read(f->fd, t.data, (size_t)cap);
 		if (r > 0) {
 			t.len = r;
 			t.data[r] = 0;
 			*out = t;
-			return true;
+			return 1;
 		}
 		if (r < 0 && errno == EINTR) continue;
 		if (r < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
-			TL_WAIT_FD(f->fd, POLLIN);
+			if (at == INT64_MAX) TL_WAIT_FD(f->fd, POLLIN);
+			else if (TL_WAIT_FD_UNTIL(f->fd, POLLIN, at)) {
+				free(t.data);
+				return 2;
+			}
 			continue;
 		}
 		f->eof = 1;
 		free(t.data);
-		return false;
+		return 0;
+	}
+}
+static bool tl_read_text(tl_file *f, int64_t max, tl_text *out) { return tl_read_text_until(f, max, INT64_MAX, out) == 1; }
+/* The deadline ms from now. */
+static int64_t tl_deadline(int64_t ms) {
+	if (ms > ((int64_t)1 << 40)) ms = (int64_t)1 << 40;
+	return TL_MONO_NS() + ms * 1000000;
+}
+static int tl_read_text_within(tl_file *f, int64_t max, int64_t ms, tl_text *out) {
+	return tl_read_text_until(f, max, tl_deadline(ms), out);
+}
+/* Whether f can be read (or accepted from) without waiting: bytes
+   buffered, an arrived byte or datagram or connection, end of stream or
+   an error. false after ms milliseconds. */
+static bool tl_wait_readable(tl_file *f, int64_t ms) {
+	if (f->start < f->end || f->eof) return true;
+	int64_t at = tl_deadline(ms);
+	for (;;) {
+		struct pollfd p = { f->fd, POLLIN, 0 };
+		if (poll(&p, 1, 0) != 0) return true;
+		if (TL_WAIT_FD_UNTIL(f->fd, POLLIN, at)) return false;
+	}
+}
+/* A UDP socket bound to host:port (port 0: any free one). */
+static int tl_bind_udp(const char *host, int64_t port, tl_file **out) {
+	struct addrinfo *res;
+	int e = tl_resolve(host, port, 1, SOCK_DGRAM, &res);
+	if (e) return e;
+	e = EADDRNOTAVAIL;
+	for (struct addrinfo *a = res; a; a = a->ai_next) {
+		int fd = socket(a->ai_family, a->ai_socktype, a->ai_protocol);
+		if (fd < 0) {
+			e = errno;
+			continue;
+		}
+		if (bind(fd, a->ai_addr, a->ai_addrlen) == 0) {
+			tl_sock_init(fd);
+			freeaddrinfo(res);
+			*out = tl_file_new(fd, TL_UDP);
+			return 0;
+		}
+		e = errno;
+		close(fd);
+	}
+	freeaddrinfo(res);
+	return e;
+}
+/* One datagram of n bytes to host:port: true if it was sent (to the
+   first address of host that takes it). */
+static bool tl_send_to(tl_file *f, const char *host, int64_t port, const void *p, int64_t n) {
+	struct addrinfo *res;
+	if (tl_resolve(host, port, 0, SOCK_DGRAM, &res) != 0) return false;
+	bool ok = false;
+	for (struct addrinfo *a = res; a && !ok; a = a->ai_next) {
+		for (;;) {
+			ssize_t r = sendto(f->fd, p, (size_t)n, MSG_NOSIGNAL, a->ai_addr, a->ai_addrlen);
+			if (r >= 0) {
+				ok = r == n;
+				break;
+			}
+			if (errno == EINTR) continue;
+			if (errno == EAGAIN || errno == EWOULDBLOCK) {
+				TL_WAIT_FD(f->fd, POLLOUT);
+				continue;
+			}
+			break;
+		}
+	}
+	freeaddrinfo(res);
+	return ok;
+}
+/* The next datagram, at most max bytes of it (the rest is dropped), and
+   the sender's numeric address and port. 0, or an errno. */
+static int tl_recv_from(tl_file *f, int64_t max, tl_text *out, tl_text *host, int64_t *port) {
+	int64_t cap = max < 65535 ? max : 65535;
+	tl_text t = tl_text_new(cap);
+	struct sockaddr_storage s;
+	for (;;) {
+		socklen_t sl = sizeof s;
+		ssize_t r = recvfrom(f->fd, t.data, (size_t)cap, 0, (struct sockaddr *)&s, &sl);
+		if (r >= 0) {
+			t.len = r;
+			t.data[r] = 0;
+			char h[NI_MAXHOST], sv[NI_MAXSERV];
+			if (getnameinfo((struct sockaddr *)&s, sl, h, sizeof h, sv, sizeof sv, NI_NUMERICHOST | NI_NUMERICSERV) != 0) h[0] = sv[0] = 0;
+			*out = t;
+			*host = tl_text_of(h);
+			*port = atoi(sv);
+			return 0;
+		}
+		if (errno == EINTR) continue;
+		if (errno == EAGAIN || errno == EWOULDBLOCK) {
+			TL_WAIT_FD(f->fd, POLLIN);
+			continue;
+		}
+		int e = errno ? errno : EIO;
+		free(t.data);
+		return e;
 	}
 }
 static int tl_name_cmp(const void *a, const void *b) { return (int)tl_text_cmp(*(const tl_text *)a, *(const tl_text *)b); }

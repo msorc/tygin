@@ -84,7 +84,7 @@ var completionKeywords = []string{
 	"fn", "lemma", "axiom", "spec", "let", "var", "if", "else", "match", "while", "for", "in",
 	"invariant", "decreases", "requires", "ensures", "assert", "assume", "ghost", "checked", "trusted", "test", "forall", "exists",
 	"type", "enum", "impl", "trait", "Self", "where", "import", "spawn", "true", "false", "extern", "link", "drop",
-	"int", "bool", "nat", "u8", "u16", "u32", "i8", "i16", "i32", "str", "float", "unit", "arr", "text", "file", "conn", "listener",
+	"int", "bool", "nat", "u8", "u16", "u32", "i8", "i16", "i32", "str", "float", "unit", "arr", "text", "file", "conn", "listener", "udp",
 }
 
 var completionBuiltins = map[string]string{
@@ -100,7 +100,9 @@ var completionBuiltins = map[string]string{
 	"arg_count": "arg_count()", "arg": "arg(i)", "get_env": "get_env(name)",
 	"flush": "flush(f)", "listen_tcp": "listen_tcp(host, port)", "accept": "accept(l)",
 	"connect_tcp": "connect_tcp(host, port)", "local_port": "local_port(l)", "read_text": "read_text(c, max)",
-	"close_conn": "close_conn(c)", "close_listener": "close_listener(l)", "list_dir": "list_dir(path)", "file_info": "file_info(path)", "file_exists": "file_exists(path)",
+	"close_conn": "close_conn(c)", "close_listener": "close_listener(l)", "close_udp": "close_udp(u)",
+	"read_text_within": "read_text_within(c, max, ms)", "wait_readable": "wait_readable(h, ms)", "bind_udp": "bind_udp(host, port)",
+	"send_to": "send_to(u, host, port, x)", "recv_from": "recv_from(u, max)", "list_dir": "list_dir(path)", "file_info": "file_info(path)", "file_exists": "file_exists(path)",
 	"make_dir": "make_dir(path)", "remove_dir": "remove_dir(path)",
 	"sleep_ms": "sleep_ms(ms)", "to_float": "to_float(i)", "to_int": "to_int(x)", "sqrt": "sqrt(x)",
 	"floor": "floor(x)", "ceil": "ceil(x)", "fabs": "fabs(x)",

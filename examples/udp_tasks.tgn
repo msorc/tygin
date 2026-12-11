@@ -1,0 +1,71 @@
+// A UDP echo server in a task, and clients with timeouts. A task that
+// waits for a datagram (or for the timeout) parks on the poller, so
+// the other tasks run meanwhile.
+
+// Echoes 'rounds' datagrams back to whoever sent them, then closes u.
+fn echo(u: udp, rounds: nat) {
+  var i = 0;
+  while i < rounds invariant 0 <= i decreases rounds - i {
+    match recv_from(u, 64) {
+      RecvFailed(code) => {
+        i = rounds;
+      }
+      Datagram(t, host, port) => {
+        if 1 <= port && port <= 65535 {
+          send_to(u, host, port, t);
+        }
+        free(t);
+        free(host);
+        i = i + 1;
+      }
+    }
+  }
+  close_udp(u);
+}
+
+// Sends 'msg' to port and waits up to 2 s for the answer.
+fn ask(u: &udp, port: int, msg: &text(n)) {
+  if 1 <= port && port <= 65535 {
+    send_to(u, "127.0.0.1", port, msg);
+    if wait_readable(u, 2000) {
+      match recv_from(u, 64) {
+        RecvFailed(code) => println(f"receive failed ({code})"),
+        Datagram(t, host, p) => {
+          println(f"answer: '{t}'");
+          free(t);
+          free(host);
+        }
+      }
+    } else {
+      println("no answer");
+    }
+  }
+}
+
+fn main() {
+  match bind_udp("127.0.0.1", 0) {
+    BindFailed(code) => println(f"cannot bind ({code})"),
+    Bound(server) => {
+      let port = local_port(server);
+      spawn echo(server, 2);
+      match bind_udp("127.0.0.1", 0) {
+        BindFailed(code) => println(f"cannot bind ({code})"),
+        Bound(client) => {
+          let a = text_of("first");
+          ask(client, port, a);
+          free(a);
+          // Nobody writes to this socket: the wait ends by its timer.
+          if wait_readable(client, 30) {
+            println("unexpected datagram");
+          } else {
+            println("quiet for 30 ms");
+          }
+          let b = text_of("second");
+          ask(client, port, b);
+          free(b);
+          close_udp(client);
+        }
+      }
+    }
+  }
+}

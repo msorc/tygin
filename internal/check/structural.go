@@ -66,7 +66,7 @@ func (c *checker) fieldSat(t syntax.TypeExpr, b string, seen map[string]bool) (b
 		switch t.Name {
 		case "text":
 			return true, ""
-		case "file", "conn", "listener":
+		case "file", "conn", "listener", "udp":
 			return false, what("'" + t.Name + "'")
 		case "sender", "receiver":
 			return false, what("a channel endpoint")

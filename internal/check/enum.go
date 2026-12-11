@@ -14,7 +14,7 @@ import (
 
 func (c *checker) checkTypeName(pos diag.Pos, name string) {
 	switch name {
-	case "int", "bool", "nat", "unit", "str", "float", "arr", "sender", "receiver", "text", "file", "conn", "listener":
+	case "int", "bool", "nat", "unit", "str", "float", "arr", "sender", "receiver", "text", "file", "conn", "listener", "udp":
 		errf(pos, "'%s' is a built-in type", name)
 	}
 	if syntax.IsFixed(name) {

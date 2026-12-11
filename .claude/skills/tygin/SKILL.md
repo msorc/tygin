@@ -336,12 +336,14 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   parts, `date_add_days(d, n)` uses `d` up. `free(d)` when done.
   `file_info(path)` gives `Info(size, kind, mtime_s)` or `InfoFailed(code)`;
   `file_exists(path)` a bool.
-- **Files, directories, sockets**: `file`, `conn` and `listener` are
-  linear handles (`close_file`, `close_conn`, `close_listener`); every
+- **Files, directories, sockets**: `file`, `conn`, `listener` and `udp` are
+  linear handles (`close_file`, `close_conn`, `close_listener`, `close_udp`); every
   fallible call returns an enum to `match` (`Opened(f)`, `Listed(names)`,
   `Listening(l)`, `Accepted(c)`, `Connected(c)`, `Data(t)`). File writes
   are buffered (`flush(f)`; `close_file` flushes). A server spawns a task
-  per connection: `Accepted(c) => { spawn serve(c); }`. See
+  per connection: `Accepted(c) => { spawn serve(c); }`. Timeouts:
+  `read_text_within(c, max, ms)` (`TimedOut`) and `wait_readable(h, ms)`;
+  UDP: `bind_udp`, `send_to(u, host, port, x)`, `recv_from(u, max)`. See
   [references/syntax.md](references/syntax.md#sockets-and-directories).
 
 ## What Tygin does not have (do not fight it)

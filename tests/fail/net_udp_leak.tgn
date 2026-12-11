@@ -1,0 +1,9 @@
+// expect: udp 'u' is never closed
+fn main() {
+  match bind_udp("127.0.0.1", 0) {
+    BindFailed(code) => println(code),
+    Bound(u) => {
+      println(local_port(u));
+    }
+  }
+}

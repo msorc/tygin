@@ -1,0 +1,113 @@
+// Timed waits on sockets racing with the data they wait for: a receiver
+// task waits with a 1..4 ms timeout and retries, a sender task sends
+// after about as long, so the timer and the fd become ready within the
+// same poll round. Every wakeup must happen exactly once (no hang from
+// a lost one, no crash or sanitizer report from a double one). UDP with
+// wait_readable, TCP with read_text_within.
+fn udp_receiver(u: udp, k: nat, done: sender[int]) {
+  var tries = 0;
+  var ready = false;
+  while !ready {
+    ready = wait_readable(u, k % 4 + 1);
+    tries = tries + 1;
+  }
+  var got = 0;
+  match recv_from(u, 16) {
+    RecvFailed(code) => {}
+    Datagram(t, host, port) => {
+      got = 1;
+      free(t);
+      free(host);
+    }
+  }
+  close_udp(u);
+  send(done, got);
+  close(done);
+}
+
+fn udp_sender(port: int, k: nat) {
+  sleep_ms(k % 6);
+  match bind_udp("127.0.0.1", 0) {
+    BindFailed(code) => {}
+    Bound(u) => {
+      if 1 <= port && port <= 65535 {
+        send_to(u, "127.0.0.1", port, "ping");
+      }
+      close_udp(u);
+    }
+  }
+}
+
+fn tcp_receiver(c: conn, k: nat, done: sender[int]) {
+  var got = 0;
+  var going = true;
+  while going {
+    match read_text_within(c, 8, k % 3 + 1) {
+      TimedOut => {}
+      TimedClosed => {
+        going = false;
+      }
+      TimedData(t) => {
+        got = got + len(t);
+        free(t);
+      }
+    }
+  }
+  close_conn(c);
+  send(done, got);
+  close(done);
+}
+
+fn tcp_sender(port: int, k: nat) {
+  sleep_ms(k % 5);
+  if 1 <= port && port <= 65535 {
+    match connect_tcp("127.0.0.1", port) {
+      ConnectFailed(code) => {}
+      Connected(c) => {
+        write_text(c, "abc");
+        sleep_ms(k % 3);
+        write_text(c, "de");
+        close_conn(c);
+      }
+    }
+  }
+}
+
+fn main() {
+  let (tx, rx) = channel[T = int](8);
+  for k in 0..60 invariant true {
+    match bind_udp("127.0.0.1", 0) {
+      BindFailed(code) => println(f"cannot bind ({code})"),
+      Bound(u) => {
+        let port = local_port(u);
+        spawn udp_receiver(u, k, clone(tx));
+        spawn udp_sender(port, k);
+      }
+    }
+  }
+  match listen_tcp("127.0.0.1", 0) {
+    ListenFailed(code) => println(f"cannot listen ({code})"),
+    Listening(l) => {
+      let port = local_port(l);
+      for k in 0..30 invariant true {
+        spawn tcp_sender(port, k);
+      }
+      for k in 0..30 invariant true {
+        match accept(l) {
+          AcceptFailed(code) => println(f"accept failed ({code})"),
+          Accepted(c) => {
+            spawn tcp_receiver(c, k, clone(tx));
+          }
+        }
+      }
+      close_listener(l);
+    }
+  }
+  close(tx);
+  var total = 0;
+  for k in 0..90 invariant true {
+    total = total + recv(rx);
+  }
+  close(rx);
+  println(f"udp datagrams and tcp bytes: {total}");
+}

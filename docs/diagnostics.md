@@ -330,7 +330,9 @@ error: the impl of 'inv' may require more than trait 'Inv' allows
 | `file 'f' is never closed` / `conn 'c' is never closed` / `listener 'l' is never closed` | `close_file`, `close_conn`, `close_listener` |
 | `entries 'names' is never used up` | A `list_dir` result is a linear list: walk it with `match` or `free` it |
 | `a TCP port must be in 1..65535` | Prove the port's range (`connect_tcp`; `listen_tcp` also takes 0) |
-| `read_text needs max >= 1` | Read at least one byte at a time |
+| `read_text needs max >= 1` (`read_text_within`, `recv_from`) | Read at least one byte at a time |
+| `read_text_within needs a timeout >= 0` | Prove `ms >= 0` (a `nat` parameter does) |
+| `udp 'u' is never closed` | `close_udp(u)` |
 | `'serve' borrows 'c', so it cannot be spawned` | Move the connection into the task: `fn serve(c: conn)` |
 | `argument index may be out of range` | `arg(i)` needs `0 <= i < arg_count()` |
 | `text 't' is never freed` | Texts from `f"..."`, `float_to_text`, `get_env`, `arg` are owned; `print`/`println`/`write_text` free an `f"..."` argument themselves |

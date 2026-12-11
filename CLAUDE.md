@@ -834,9 +834,14 @@ whole programs.
   where 1 <= n && n <= max }` (`read_text` builds `chunk(max)` directly
   and assumes `tyInvariants`), `listing` and `entries(n: nat)` (a linear
   list; `preludeDeps` adds it with `listing`) to `textPrelude` in
-  `init`. Ports are proved in `0..65535` (`listen_tcp`) / `1..65535`
+  `init`; also `timed_chunk(max)` (`TimedOut`, `TimedClosed`,
+  `TimedData(t)`, from `read_text_within`), `bound` and `datagram(max)`
+  (`Datagram(t: text(n), host: text, port: int) where 0 <= n <= max`).
+  `udp` is a fourth `TyFile` kind (`bind_udp`, `send_to`, `recv_from`,
+  `close_udp`, `local_port`; `fileRef` rejects it, so `write_text` does
+  too); `wait_readable(h, ms)` takes a conn, listener or udp. Ports are proved in `0..65535` (`listen_tcp`) / `1..65535`
   (`connect_tcp`). In C all three are `tl_file *` (`kind` TL_FILE,
-  TL_CONN, TL_LISTENER; `RType{RFile, Name: kind}`); conn writes are
+  TL_CONN, TL_LISTENER, TL_UDP; `RType{RFile, Name: kind}`); conn writes are
   unbuffered `send(MSG_NOSIGNAL)`; `netC` (after `textC`, when `g.net`)
   has `tl_listen_tcp`/`tl_accept`/`tl_connect_tcp` (connect waits for
   POLLOUT, then `SO_ERROR`), `tl_read_text`, `tl_list_dir` (sorted
@@ -846,6 +851,18 @@ whole programs.
   `tlrt_wait_fd`. The epoll poller updates an fd's registration
   (`tlrt_fd_take`, then `epoll_ctl`, then `tlrt_fd_wake_all`) before
   waking its waiters, since a woken task may close the fd at once.
+  Read timeouts: `tl_read_text_until(f, max, at, &t)` (1 data, 0
+  closed, 2 timed out; a deadline in `TL_MONO_NS()` ns, `INT64_MAX`
+  none) polls with timeout 0 before each read, then waits with
+  `TL_WAIT_FD_UNTIL(fd, ev, at)`: without tasks poll(2) with the time
+  left (`tl_wait_plain_until`), with tasks `tlrt_wait_fd_until`, where
+  the `tlrt_fdwait` (its `sel` field) and a `tlrt_timer` share one
+  `tlrt_sel`; the poller's `tlrt_fd_wake_all` and its timer pass both
+  `tlrt_claim` it (idx 0 fd, idx 1 timer), so the task wakes once, then
+  unlinks the other under `tlrt_io.mu` (a timed-out task also drops the
+  fd's epoll registration if nobody else waits, and the poller ignores
+  events for fds without waiters, since the fd may be closed). `tests/stress/timed_wait.tgn`
+  races them.
 - Interpolated texts (`syntax/fmtlit.go`): the lexer makes one `FmtLit`
   token for `f"..."` (an `f` directly before `"`; `scanFmt`/`holeEnd`
   find the end, nesting braces and strings inside holes). The parser
@@ -1219,7 +1236,7 @@ Built-ins: `arr_new(n, v)`, `replace(a, i, v)` (arrays of linear enums), `try_ge
 `append_text(a, b)`, `append_byte(t, b)`, `slice(t, i, j)`, `byte_at(t, i)`, `text_eq`, `text_cmp`, `int_to_text(x)`,
 `parse_int(t)`, `read_line()`, `f"..{x:5}.."` (interpolated owned text); files: `open_read(path)`, `open_write(path)`, `read_line_from(f)`, `write_text(f, x)`,
 `close_file(f)`, `flush(f)`, `remove_file(path)`, `file_info(path)`, `file_exists(path)`, `process_id()`; directories: `list_dir(path)` (`Listed(e: entries(n))` | `ListFailed(code)`), `make_dir(path)`, `remove_dir(path)`;
-sockets: `listen_tcp(host, port)`, `local_port(l)`, `accept(l)`, `connect_tcp(host, port)`, `read_text(c, max)` (`Data(t)` | `Closed`), `read_line_from(c)`, `write_text(c, x)`, `close_conn(c)`, `close_listener(l)`; program: `arg_count()`, `arg(i)` (owned text, `0 <= i < arg_count()`), `get_env(name)` (`Unset` | `Set(value)`); and for tasks `channel[T = int](cap)`
+sockets: `listen_tcp(host, port)`, `local_port(l)`, `accept(l)`, `connect_tcp(host, port)`, `read_text(c, max)` (`Data(t)` | `Closed`), `read_text_within(c, max, ms)` (`TimedData(t)` | `TimedClosed` | `TimedOut`), `wait_readable(h, ms)`, `read_line_from(c)`, `write_text(c, x)`, `close_conn(c)`, `close_listener(l)`; UDP: `bind_udp(host, port)` (`Bound(u)` | `BindFailed(code)`), `send_to(u, host, port, x)`, `recv_from(u, max)` (`Datagram(t, host, port)` | `RecvFailed(code)`), `close_udp(u)`; program: `arg_count()`, `arg(i)` (owned text, `0 <= i < arg_count()`), `get_env(name)` (`Unset` | `Set(value)`); and for tasks `channel[T = int](cap)`
 (or `T = arr(int)`, `T = text`), `send(tx, v)` (dropped if the receiver is closed), `recv(rx)` (exit 3 if no
 sender is left and it is empty), `clone(tx)`, `close(e)`; counted: `channel[T = int, n = k](cap)`,
 `clone[n = j](tx)`, `len(tx)` (static only); tests: `expect(b)`, `expect_eq(a, b)` (runtime, exit 1; in `test fn`s);
@@ -1407,7 +1424,7 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
   `select` under `after(0)`. Language-level I/O is stdin
   (`read_int`/`read_byte`/`read_line`), stdout (`print`), files
   opened by path, directories and TCP sockets (no seek, permissions or owners,
-  binary reads, UDP, TLS or read timeouts; a read error looks like
+  binary reads, TLS, connected UDP sockets or multicast; a read error looks like
   EOF/`Closed`; regular-file reads and writes in tasks run on the worker
   since the kernel reports them always ready; name resolution blocks
   the worker; buffered file bytes are lost on runtime error exits;

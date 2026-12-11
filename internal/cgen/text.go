@@ -38,10 +38,17 @@ func (g *gen) textSupport() string {
 		return ""
 	}
 	if g.threads {
-		return "\n#define TL_OPEN_NONBLOCK O_NONBLOCK\n#define TL_WAIT_FD(fd, ev) tlrt_wait_fd(fd, ev)\n" + textC + textTasks + g.netSupport()
+		return "\n#define TL_OPEN_NONBLOCK O_NONBLOCK\n#define TL_WAIT_FD(fd, ev) tlrt_wait_fd(fd, ev)\n#define TL_WAIT_FD_UNTIL(fd, ev, at) tlrt_wait_fd_until(fd, ev, at)\n#define TL_MONO_NS() tlrt_now()\n" + textC + textTasks + g.netSupport()
 	}
 	return "\n#include <poll.h>\n#define TL_OPEN_NONBLOCK 0\n#define TL_WAIT_FD(fd, ev) tl_wait_plain(fd, ev)\n" +
-		"static void tl_wait_plain(int fd, short ev) { struct pollfd p = { fd, ev, 0 }; poll(&p, 1, -1); }\n" + textC + textPlain + g.netSupport()
+		"static void tl_wait_plain(int fd, short ev) { struct pollfd p = { fd, ev, 0 }; poll(&p, 1, -1); }\n" +
+		"static int64_t tl_mono_ns(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return (int64_t)ts.tv_sec * 1000000000 + ts.tv_nsec; }\n" +
+		"#define TL_MONO_NS() tl_mono_ns()\n" +
+		"/* poll(2) with the time left; 1 once the deadline has passed. */\n" +
+		"static int tl_wait_plain_until(int fd, short ev, int64_t at) {\n" +
+		"\tint64_t now = tl_mono_ns();\n\tif (now >= at) return 1;\n\tint64_t ms = (at - now + 999999) / 1000000;\n" +
+		"\tstruct pollfd p = { fd, ev, 0 };\n\treturn poll(&p, 1, ms > 1000000000 ? 1000000000 : (int)ms) == 0;\n}\n" +
+		"#define TL_WAIT_FD_UNTIL(fd, ev, at) tl_wait_plain_until(fd, ev, at)\n" + textC + textPlain + g.netSupport()
 }
 
 // variant builds a value of a built-in enum (line, opened, maybe_int)
@@ -233,11 +240,11 @@ const textC = `
 /* A text owns len bytes and a 0 after them. Its buffer holds at least
    tl_text_cap(len) bytes, so appending grows it in place, doubling. */
 typedef struct { int64_t len; uint8_t *data; } tl_text;
-/* A file, or a socket (kind TL_CONN, TL_LISTENER; net.go). Reads go
+/* A file, or a socket (kind TL_CONN, TL_LISTENER, TL_UDP; net.go). Reads go
    through buf; writes to a file collect in wbuf (allocated on the first
    write) and go out when it fills, on flush and on close. werr sticks
    once a write failed. Writes to a conn are not buffered. */
-enum { TL_FILE, TL_CONN, TL_LISTENER };
+enum { TL_FILE, TL_CONN, TL_LISTENER, TL_UDP };
 #define TL_WBUF 8192
 typedef struct tl_file { int fd; int eof; int kind; int werr; long start, end; char *wbuf; long wlen; char buf[4096]; } tl_file;
 

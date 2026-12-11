@@ -1,0 +1,87 @@
+// UDP and read timeouts without tasks: two sockets on the loopback
+// interface, one thread. A datagram sent to a bound socket waits in its
+// buffer, so the blocking calls below never wait for each other.
+
+// Waits up to 'ms' for a datagram on u and prints it.
+fn show(u: &udp, from: int, ms: nat) {
+  if wait_readable(u, ms) {
+    match recv_from(u, 64) {
+      RecvFailed(code) => println(f"receive failed ({code})"),
+      Datagram(t, host, port) => {
+        assert 0 <= len(t) && len(t) <= 64;  // proved from recv_from's result
+        println(f"{host}: '{t}', from the expected port: {port == from}");
+        free(t);
+        free(host);
+      }
+    }
+  } else {
+    println(f"nothing within {ms} ms");
+  }
+}
+
+// A TCP connection that stays silent: read_text_within gives TimedOut.
+fn silent_peer() {
+  match listen_tcp("127.0.0.1", 0) {
+    ListenFailed(code) => println(f"cannot listen ({code})"),
+    Listening(l) => {
+      let port = local_port(l);
+      if port >= 1 {
+        match connect_tcp("127.0.0.1", port) {
+          ConnectFailed(code) => println(f"cannot connect ({code})"),
+          Connected(client) => {
+            match accept(l) {
+              AcceptFailed(code) => println(f"accept failed ({code})"),
+              Accepted(server) => {
+                match read_text_within(server, 16, 50) {
+                  TimedOut => println("tcp: no bytes within 50 ms"),
+                  TimedClosed => println("tcp: closed"),
+                  TimedData(t) => {
+                    println("tcp: unexpected data");
+                    free(t);
+                  }
+                }
+                write_text(client, "late");
+                match read_text_within(server, 16, 1000) {
+                  TimedOut => println("tcp: timed out"),
+                  TimedClosed => println("tcp: closed"),
+                  TimedData(t) => {
+                    println(f"tcp: got '{t}'");
+                    free(t);
+                  }
+                }
+                close_conn(server);
+              }
+            }
+            close_conn(client);
+          }
+        }
+      }
+      close_listener(l);
+    }
+  }
+}
+
+fn main() {
+  match bind_udp("127.0.0.1", 0) {
+    BindFailed(code) => println(f"cannot bind ({code})"),
+    Bound(a) => {
+      match bind_udp("127.0.0.1", 0) {
+        BindFailed(code) => println(f"cannot bind ({code})"),
+        Bound(b) => {
+          let pa = local_port(a);
+          let pb = local_port(b);
+          if pb >= 1 {
+            send_to(a, "127.0.0.1", pb, "hello, udp");
+            show(b, pa, 1000);
+            show(b, pa, 50);
+            send_to(b, "127.0.0.1", pb, f"to myself");
+            show(b, pb, 1000);
+          }
+          close_udp(b);
+        }
+      }
+      close_udp(a);
+    }
+  }
+  silent_peer();
+}

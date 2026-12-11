@@ -88,6 +88,7 @@ error: array index may be out of bounds
 |---|---|---|
 | `array 'a' is never freed` (`text 't' is never freed`, `list 'l' is never used up`, `customer 'c' is never used up`, `file 'f' is never closed`, `conn 'c' is never closed`, `listener 'l' is never closed`, `channel endpoint 'rx' (receiver[int]) is never closed`) | An owned value reaches the end of its scope on some path | `free(a)` / `close(rx)` / `close_file(f)` / `close_conn(c)` / `close_listener(l)` / return it / pass it by value / take it apart |
 | `a TCP port must be in 0..65535` (`1..65535` for `connect_tcp`) | The port argument is not known to be in range | Check it first (`if 1 <= p && p <= 65535 { ... }`) or add a `requires` |
+| `read_text_within needs a timeout >= 0` / `udp 'u' is never closed` | `ms` may be negative / a `bind_udp` socket not closed | Prove `ms >= 0` (take a `nat`) / `close_udp(u)` |
 | `read_text needs max >= 1` | `read_text(c, max)` with a `max` that may be 0 or negative | Pass a positive literal or prove `max >= 1` |
 | `'close_file' expects a file, found conn` | Sockets have their own closers | `close_conn(c)` / `close_listener(l)`; `flush` is for files only |
 | `'a' was already used up at line L` | Moved earlier (passed by value, freed, matched, sent) | Make the earlier use borrow (`&` parameter), or use the value returned by that call |

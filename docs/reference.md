@@ -225,7 +225,12 @@ Page: [Texts and files](language/text-and-files.md#files).
 | `connect_tcp(host, port)` | `connected`: `Connected(c)` / `ConnectFailed(code)`; `port` in `1..65535` |
 | `local_port(x)` | the bound port of a listener or conn |
 | `read_text(c, max)` | `chunk(max)`: `Data(t)` with `1 <= len(t) <= max`, or `Closed` |
-| `close_conn(c)`, `close_listener(l)` | `bool` |
+| `read_text_within(c, max, ms)` | `timed_chunk(max)`: `TimedData(t)` with `1 <= len(t) <= max`, `TimedClosed`, or `TimedOut` after `ms >= 0` milliseconds |
+| `wait_readable(h, ms)` | `bool`: `h` (conn, listener, udp) can be read or accepted from within `ms` ms |
+| `bind_udp(host, port)` | `bound`: `Bound(u)` / `BindFailed(code)`; `port` in `0..65535` |
+| `send_to(u, host, port, x)` | `bool`; one datagram, `port` in `1..65535` |
+| `recv_from(u, max)` | `datagram(max)`: `Datagram(t, host, port)` with `0 <= len(t) <= max`, or `RecvFailed(code)` |
+| `close_conn(c)`, `close_listener(l)`, `close_udp(u)` | `bool` |
 
 Page: [Networking](language/network.md).
 
@@ -279,6 +284,9 @@ otherwise.
 | `file_stat`, `file_kind` | `InfoFailed(code)`, `Info(size: nat, kind: file_kind, mtime_s: int)`; `RegularFile`, `Directory`, `OtherFile` | `file_info` |
 | `connected` | `ConnectFailed(code)`, `Connected(c: conn)` | `connect_tcp` |
 | `chunk(max)` | `Closed`, `Data(t: text(n))` with `1 <= n <= max` | `read_text` |
+| `timed_chunk(max)` | `TimedOut`, `TimedClosed`, `TimedData(t: text(n))` with `1 <= n <= max` | `read_text_within` |
+| `bound` | `BindFailed(code)`, `Bound(u: udp)` | `bind_udp` |
+| `datagram(max)` | `RecvFailed(code)`, `Datagram(t: text(n), host: text, port: int)` with `0 <= n <= max` | `recv_from` |
 
 Built-in bounds: `Eq` (`==`), `Ord` (`<` and the rest), `Copy` (no
 linear parts), `Show` (`print`, `f"{x}"`); see [Generics](language/generics.md#bounds).
