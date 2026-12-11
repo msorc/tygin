@@ -263,6 +263,9 @@ func compileC(csrc, bin, cflags string) error {
 		args = append(args, "-pthread") // green threads
 	}
 	args = append(args, "-o", bin, tmp.Name())
+	if strings.Contains(csrc, "TYGIN_LIBM") {
+		args = append(args, "-lm") // float math built-ins
+	}
 	c := exec.Command(cc, args...)
 	c.Stdout, c.Stderr = os.Stderr, os.Stderr
 	if err := c.Run(); err != nil {

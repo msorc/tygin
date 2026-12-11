@@ -40,6 +40,10 @@ fn total(a: &arr(int, n)) -> int {
   }
   s
 }
+fn half(x: float) -> float {
+  let h = x / 2.0;
+  h
+}
 `
 	prog, perr := syntax.Parse(src)
 	if perr != nil {
@@ -74,6 +78,8 @@ fn total(a: &arr(int, n)) -> int {
 		{6, 18, "x: int(x)"},        // each instance of a generic
 		{6, 18, "x: bool(x)"},
 		{8, 7, "a: arr(int, 4)"},
+		{30, 9, "x: float"},
+		{31, 7, "h: float"},
 	} {
 		if got := at(c.line, c.col); !strings.Contains(got, c.want) {
 			t.Errorf("%d:%d: got %q, want %q", c.line, c.col, got, c.want)

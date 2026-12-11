@@ -16,7 +16,7 @@ import (
 
 func varElem(t Ty) bool {
 	switch t.(type) {
-	case TyInt, TyBool, TyStr, TyArr:
+	case TyInt, TyBool, TyStr, TyFloat, TyArr:
 		return true
 	case TyEnum:
 		return true // a linear one (a list) stays linear, like an array

@@ -83,7 +83,7 @@ var completionKeywords = []string{
 	"fn", "lemma", "axiom", "spec", "let", "var", "if", "else", "match", "while", "for", "in",
 	"invariant", "decreases", "requires", "ensures", "assert", "forall", "exists",
 	"type", "enum", "impl", "where", "import", "spawn", "true", "false",
-	"int", "bool", "nat", "str", "unit", "arr", "text", "file",
+	"int", "bool", "nat", "str", "float", "unit", "arr", "text", "file",
 }
 
 var completionBuiltins = map[string]string{
@@ -96,7 +96,8 @@ var completionBuiltins = map[string]string{
 	"parse_int": "parse_int(t)", "read_line": "read_line()", "read_line_from": "read_line_from(f)",
 	"open_read": "open_read(path)", "open_write": "open_write(path)", "write_text": "write_text(f, t)",
 	"close_file": "close_file(f)", "remove_file": "remove_file(path)", "process_id": "process_id()",
-	"sleep_ms": "sleep_ms(ms)",
+	"sleep_ms": "sleep_ms(ms)", "to_float": "to_float(i)", "to_int": "to_int(x)", "sqrt": "sqrt(x)",
+	"floor": "floor(x)", "ceil": "ceil(x)", "fabs": "fabs(x)",
 }
 
 type completionItem struct {

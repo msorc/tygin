@@ -1,0 +1,7 @@
+// expect: assertion may not hold
+// to_int gives some int: nothing is known about its value.
+fn main() {
+  let n = to_int(2.5);
+  assert n == 2;
+  println(n);
+}

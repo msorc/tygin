@@ -1,0 +1,32 @@
+// flags: --check-overflow
+// How floats print (shortest round-trip, '.0' on integral values) and
+// convert; overflow checking does not apply to floats.
+fn main() {
+  println(1.5);
+  println(0.1 + 0.2);
+  println(100.0);
+  println(1e-3);
+  println(0.00001);
+  println(2.0e10);
+  println(1e16);
+  println(123456789012345.0);
+  println(-0.0);
+  println(1.0 / 0.0);
+  println(-1.0 / 0.0);
+  println(0.0 / 0.0);
+  println(1e308 * 10.0);
+  println(to_int(0.0 / 0.0));
+  println(to_int(1e300));
+  println(to_int(-1e300));
+  println(to_int(2.9));
+  println(to_int(-2.9));
+  println(to_float(-3));
+  println(sqrt(16.0));
+  println(floor(-0.5));
+  println(ceil(0.5));
+  println(fabs(-2.5));
+  print(0.5);
+  print(" ");
+  print(2.0);
+  println();
+}

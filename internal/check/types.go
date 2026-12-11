@@ -18,6 +18,11 @@ type TyInt struct{ Idx static.Term }  // an int equal to Idx
 type TyBool struct{ Idx static.Term } // a bool equal to Idx
 type TyUnit struct{}
 type TyStr struct{}
+
+// TyFloat is a C double. Floats are opaque to the solver: a float value
+// carries no index, so nothing is proved about it, and comparisons give
+// fresh bools.
+type TyFloat struct{}
 type TyArr struct { // a heap array of Len elements; linear unless borrowed
 	Elem Elem
 	Len  static.Term
@@ -47,7 +52,7 @@ func dataSort(el Elem) (static.Sort, bool) {
 // linear enum never copy an element: a[i] is a place that borrows it,
 // and replace(a, i, v) swaps one out (linarr.go).
 type Elem struct {
-	Kind syntax.RKind // RInt, RBool, RStr or REnum
+	Kind syntax.RKind // RInt, RBool, RStr, RFloat or REnum
 	Name string       // for REnum
 }
 
@@ -102,11 +107,12 @@ func isLinear(t Ty) bool {
 	return false
 }
 
-func (TyInt) isTy()  {}
-func (TyBool) isTy() {}
-func (TyUnit) isTy() {}
-func (TyStr) isTy()  {}
-func (TyArr) isTy()  {}
+func (TyInt) isTy()   {}
+func (TyBool) isTy()  {}
+func (TyUnit) isTy()  {}
+func (TyStr) isTy()   {}
+func (TyFloat) isTy() {}
+func (TyArr) isTy()   {}
 
 func elemName(e Elem) string {
 	switch e.Kind {
@@ -114,6 +120,8 @@ func elemName(e Elem) string {
 		return "bool"
 	case syntax.RStr:
 		return "str"
+	case syntax.RFloat:
+		return "float"
 	case syntax.REnum, syntax.RRec:
 		return e.Name
 	case syntax.RByte:
@@ -126,7 +134,7 @@ func elemName(e Elem) string {
 // arrays can hold such values.
 func elemOfRT(rt *syntax.RType) (Elem, bool) {
 	switch rt.Kind {
-	case syntax.RInt, syntax.RBool, syntax.RStr, syntax.REnum:
+	case syntax.RInt, syntax.RBool, syntax.RStr, syntax.RFloat, syntax.REnum:
 		return Elem{rt.Kind, rt.Name}, true
 	}
 	return Elem{}, false
@@ -142,6 +150,8 @@ func tyString(t Ty) string {
 		return "unit"
 	case TyStr:
 		return "str"
+	case TyFloat:
+		return "float"
 	case TyArr:
 		if t.Elem.Kind == syntax.RByte {
 			return fmt.Sprintf("text(%s)", t.Len)
@@ -226,6 +236,8 @@ func rtOf(t Ty) *syntax.RType {
 		return &syntax.RType{Kind: syntax.RUnit}
 	case TyStr:
 		return &syntax.RType{Kind: syntax.RStr}
+	case TyFloat:
+		return &syntax.RType{Kind: syntax.RFloat}
 	case TyArr:
 		return &syntax.RType{Kind: syntax.RArr, Elem: &syntax.RType{Kind: t.Elem.Kind, Name: t.Elem.Name}}
 	case TyFile:

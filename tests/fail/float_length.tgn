@@ -1,0 +1,3 @@
+// expect: floats are opaque to the solver
+fn zeros(x: float, a: &arr(int, x)) -> int = 0
+fn main() { }

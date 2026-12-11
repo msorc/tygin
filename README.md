@@ -73,6 +73,7 @@ go test ./...
 | Specifications | `spec fn sorted(a: arr(int), n: int) -> bool = forall i, j :: ...`; `a[i]`, `old(a)` and updates `a[i := v]` in contracts; a verified sort and binary search |
 | Lemmas over arrays | `lemma l(a: arr(int), n: nat) requires ... ensures ... decreases n`, called as `l(xs, n)` with the array's current contents |
 | Permutations | `import "../apps/lib/mset"`; `ensures sorted(a, n) && perm(a, old(a), n)`, proved with `swap` and multiset lemmas |
+| Floats | `fn mean(a: &arr(float, n)) -> float requires n > 0`; `1.5`, `2.0e10`, `sqrt(x)`, `to_float(n)`, `to_int(x)` (truncating, saturating); IEEE doubles, opaque to the solver: no facts about their values, never indices, no implicit int/float mixing |
 | Overflow safety | `tygin check --check-overflow` proves no runtime int arithmetic overflows int64 |
 | Loops | `var i = 0; while i < n invariant i <= n decreases n - i { ...; i = i + 1; }`, with `break` and `continue` |
 | Counted loops | `for i in 0..n invariant s >= 0 { ... }`: bounds evaluated once, `i` immutable and stepped by the loop, bounds invariant and termination supplied; after the loop the invariants hold at `i == n` (for `n >= 0`) |
@@ -105,7 +106,8 @@ diagnostics, formatting, hover (showing inferred index types such as
 
 Built-ins: `arr_new(n, v)`, `replace(a, i, v)`, `free(a)`, `len(a)`, `slice(a, i, j)` (a copy of
 elements `i..j-1`, whose contents are known), `print(x)`, `println(x)`,
-`read_int()`, `read_byte()` (`-1` at the end of the input), `read_line()`, `sleep_ms(ms)`, texts and files
+`read_int()`, `read_byte()` (`-1` at the end of the input), `read_line()`, `sleep_ms(ms)`, `to_float(i)`, `to_int(x)`,
+`sqrt(x)`, `floor(x)`, `ceil(x)`, `fabs(x)` ([docs/language/floats.md](docs/language/floats.md)), texts and files
 ([docs/language/text-and-files.md](docs/language/text-and-files.md))
 (in tasks, these and a `print` into a full pipe park the task, not its
 worker thread).

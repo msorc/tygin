@@ -53,6 +53,8 @@ type gen struct {
 	nspawn  int
 	loops   []*loopLabels // enclosing loops, innermost last
 	text    bool          // the program uses texts or files (text.go)
+	float   bool          // the program converts or prints floats (float.go)
+	libm    bool          // ... and calls a math built-in
 	edecls  map[string]*syntax.EnumDecl
 }
 
@@ -93,6 +95,8 @@ func mangle(t *syntax.RType) string {
 		return "b"
 	case syntax.RStr:
 		return "s"
+	case syntax.RFloat:
+		return "f"
 	case syntax.RArr:
 		return "a" + mangle(t.Elem)
 	case syntax.RChan:
@@ -123,6 +127,8 @@ func (g *gen) ctype(t *syntax.RType) string {
 		return "bool"
 	case syntax.RStr:
 		return "const char *"
+	case syntax.RFloat:
+		return "double"
 	case syntax.RArr:
 		switch t.Elem.Kind {
 		case syntax.RInt:
@@ -173,6 +179,8 @@ func (g *gen) surfRT(t syntax.TypeExpr) *syntax.RType {
 		return &syntax.RType{Kind: syntax.RBool}
 	case *syntax.TStr:
 		return &syntax.RType{Kind: syntax.RStr}
+	case *syntax.TFloat:
+		return &syntax.RType{Kind: syntax.RFloat}
 	case *syntax.TRef:
 		return g.surfRT(t.Inner)
 	case *syntax.TArr:
@@ -385,13 +393,13 @@ func Generate(prog *syntax.Program) string {
 	if !g.threads {
 		// main runs tl_main on a large stack (stack.go).
 		g.b.WriteString(mainPlain)
-		return prelude + stackC + ioPlain + g.textSupport() + "\n" + g.types.String() + "\n" + g.b.String()
+		return prelude + stackC + ioPlain + g.textSupport() + g.floatSupport() + "\n" + g.types.String() + "\n" + g.b.String()
 	}
 	// With green threads, main is the first task (on a stack as large
 	// as main's), and the program ends when every task has.
 	g.b.WriteString("\nstatic void tlrt_main_task(void *p) { (void)p; tl_main(); }\nint main(void) { tlrt_run(tlrt_main_task); return 0; }\n")
 	body := g.b.String()
-	return prelude + stackC + runtimeC + g.textSupport() + "\n" + g.types.String() + "\n" + body[:protos] + g.spawns.String() + body[protos:]
+	return prelude + stackC + runtimeC + g.textSupport() + g.floatSupport() + "\n" + g.types.String() + "\n" + body[:protos] + g.spawns.String() + body[protos:]
 }
 
 // dropOf is the C statement that frees a value x of type t with
@@ -523,6 +531,8 @@ func (g *gen) expr(e syntax.Expr) string {
 		return "false"
 	case *syntax.StrE:
 		return cstring(e.Val)
+	case *syntax.FloatE:
+		return floatLit(e.Val)
 	case *syntax.UnitE:
 		return "((tl_unit)0)"
 	case *syntax.VarE:
@@ -905,6 +915,9 @@ func (g *gen) call(e *syntax.CallE) string {
 	if textBuiltins[e.Name] {
 		return g.textCall(e, args) // text.go
 	}
+	if floatBuiltins[e.Name] {
+		return g.floatCall(e, args) // float.go
+	}
 	switch e.Name {
 	case "channel":
 		g.threads = true
@@ -975,6 +988,9 @@ func (g *gen) call(e *syntax.CallE) string {
 			p += "bool"
 		case syntax.RStr:
 			p += "str"
+		case syntax.RFloat:
+			g.float = true
+			p += "float"
 		case syntax.RArr:
 			p += "text"
 		default:

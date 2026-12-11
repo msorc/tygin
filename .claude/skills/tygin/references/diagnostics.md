@@ -112,6 +112,10 @@ error: array index may be out of bounds
 | `the 'spec fn' sq can only be used in erased code` / `a quantifier can only be used in erased code` | Spec-only feature in runtime code | Compute it with a runtime function |
 | `old(...) is only allowed in 'ensures', on a borrowed array parameter` | `old` on a scalar or an owned value | Name the old value differently (scalars do not change) |
 | `'==' compares ints, bools or enums, not str` | No string equality | `let ta = text_of(a); let tb = text_of(b);` then `text_eq(ta, tb)`, free both; or an enum |
+| `'*' on float and int: ints and floats do not mix implicitly` / `expected float, found int` | No implicit conversion | `to_float(i)`, or `to_int(x)` the other way |
+| `expected int, found float` | A float as an index, length or int argument | `to_int(x)` (truncates toward zero) |
+| `'x' is a float: floats are opaque to the solver, so they cannot appear in a static expression` | A float in `requires`/`ensures`/invariant/`assert`/a type | Test it at run time with `if`; contracts are over ints and bools |
+| `'%' works on ints only, not floats` | Float remainder | `x - y * floor(x / y)` |
 | `a 'var' holds an int, bool, str, enum or array, not box` | Records/channels cannot be `var`s | Rebind with `let r = f(r);` or keep it in a slot enum |
 | `arrays cannot hold records directly in this version` | `arr(box, n)` | `enum slot { Empty, Full(x: box) }`, `arr(slot, n)` |
 | `arr_new cannot fill an array with a text` | Arrays of texts | A slot enum holding the text |

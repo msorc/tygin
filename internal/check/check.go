@@ -776,6 +776,10 @@ func matchTy(want, got Ty, pos diag.Pos, solve func(want, have static.Term)) {
 		if _, ok := got.(TyStr); !ok {
 			bad()
 		}
+	case TyFloat:
+		if _, ok := got.(TyFloat); !ok {
+			bad()
+		}
 	case TyInt:
 		g, ok := got.(TyInt)
 		if !ok {
