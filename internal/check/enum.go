@@ -323,8 +323,10 @@ func (c *checker) elabField(f syntax.FieldDecl, look lookupFn, implicit implicit
 			errf(t.Pos, "%s cannot hold channel endpoints in this version", what)
 		}
 		fd.Ty = c.namedType(t, look, implicit, func(_ string, s static.Sort) *static.Var { return hole(s) })
+	case *syntax.TFn:
+		fd.Ty = c.fnType(t) // a function value: copied, holds nothing
 	default:
-		errf(f.Ty.TPos(), "%s must be int, nat, bool, str, an array, an enum or a record", what)
+		errf(f.Ty.TPos(), "%s must be int, nat, bool, str, an array, an enum, a record or a function type", what)
 	}
 	return fd
 }
@@ -575,11 +577,7 @@ func (fs *fstate) fillFields(owner string, params []*static.Var, m map[string]st
 		}
 		got := fv.pre
 		if got == nil {
-			want := ""
-			if et, ok := fv.fd.Ty.(TyEnum); ok {
-				want = et.Name
-			}
-			got = fs.inferWant(fv.val, want)
+			got = fs.inferWant(fv.val, wantOf(fv.fd.Ty))
 		}
 		pos := fv.val.Info().Pos
 		if shape(got) != shape(fv.fd.Ty) {

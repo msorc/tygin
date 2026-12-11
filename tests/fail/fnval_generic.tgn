@@ -1,0 +1,6 @@
+// expect: 'id' is generic: name the instance to use it as a value
+fn id[T: Copy](x: T) -> T = x
+fn main() {
+  let f = id;
+  println(f(3));
+}

@@ -143,23 +143,42 @@ func (fs *fstate) contentsArg(arg syntax.Expr, sort static.Sort) Ty {
 }
 
 func (fs *fstate) call(e *syntax.CallE) Ty {
-	if v := fs.c.variants[e.Name]; v != nil {
-		e.Ctor = ctorRef(v)
-		return fs.construct(v, e.Pos, e.Args, e.StaticArgs)
+	// A local function value shadows functions and built-ins (fnval.go).
+	var indirect *Sig
+	if b := fs.lookupBinding(e.Name); b != nil {
+		if ft, ok := b.ty.(TyFn); ok {
+			indirect = fs.fnValueCall(e, b, ft)
+		} else if _, poisoned := b.ty.(TyErr); poisoned && !builtins[e.Name] && fs.c.generics[e.Name] == nil {
+			if _, fn := fs.c.sig(e.Name); !fn {
+				// Its 'let' failed (reported): perhaps a function value.
+				fs.lenientIn(e)
+				fs.taint++
+				return TyErr{}
+			}
+		}
 	}
-	if g := fs.c.genVariants[e.Name]; g != nil {
-		t, v := fs.genericVariant(g, e.Name, e.Pos, e.Args, e.StaticArgs)
-		e.Ctor = ctorRef(v)
-		return t
-	}
-	if e.Bare {
-		errf(e.Pos, "expected '(' after the static arguments of '%s'", e.Name)
-	}
-	if builtins[e.Name] {
-		return fs.builtin(e)
-	}
-	if fs.c.specs[e.Name] != nil {
-		return fs.staticOnly(e, fmt.Sprintf("the 'spec fn' %s", e.Name))
+	if indirect == nil {
+		if v := fs.c.variants[e.Name]; v != nil {
+			e.Ctor = ctorRef(v)
+			return fs.construct(v, e.Pos, e.Args, e.StaticArgs)
+		}
+		if g := fs.c.genVariants[e.Name]; g != nil {
+			t, v := fs.genericVariant(g, e.Name, e.Pos, e.Args, e.StaticArgs)
+			e.Ctor = ctorRef(v)
+			return t
+		}
+		if e.Bare {
+			if g := fs.c.generics[e.Name]; g != nil {
+				return fs.fnInstanceValue(e, g) // max[T = int] as a value (fnval.go)
+			}
+			errf(e.Pos, "expected '(' after the static arguments of '%s'", e.Name)
+		}
+		if builtins[e.Name] {
+			return fs.builtin(e)
+		}
+		if fs.c.specs[e.Name] != nil {
+			return fs.staticOnly(e, fmt.Sprintf("the 'spec fn' %s", e.Name))
+		}
 	}
 	borrowed := map[*binding]bool{}
 	before := copyConsumed(fs.consumed)
@@ -179,6 +198,9 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 	}
 	var tys []Ty // argument types, when a generic call computed them already
 	callee, ok := fs.c.sig(e.Name)
+	if indirect != nil {
+		callee, ok = indirect, true
+	}
 	if !ok {
 		g := fs.c.generics[e.Name]
 		if g == nil {
@@ -359,6 +381,14 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 			if g, ok := got.(TyHandle); !ok || g.Name != want.Name {
 				errf(pos, "argument '%s' of '%s' should be %s, found %s", p.Name, e.Name, want.Name, shape(got))
 			}
+		case TyFn:
+			if g, ok := got.(TyFn); !ok || g.key != want.key {
+				err := diag.Errorf(pos, "argument '%s' of '%s' should be %s, found %s", p.Name, e.Name, tyString(want), tyString(got))
+				if ok {
+					err.Note("function types match only exactly; a named function converts to any type it fits, so pass the function itself rather than a value of another type")
+				}
+				throw(err)
+			}
 		}
 	}
 	for b, at := range fs.consumed {
@@ -404,7 +434,10 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 		nv := fs.fresh(disp, v.S)
 		nv.Names = v.Names
 		m[v.ID] = nv
-		if len(callee.Ens) == 0 && (v.S == static.SInt || v.S == static.SBool) {
+		if indirect != nil && len(callee.Ens) == 0 && (v.S == static.SInt || v.S == static.SBool) {
+			fs.explain(nv, fmt.Sprintf("'%s' (called on line %d) is a function value of type %s, which promises nothing about its result; "+
+				"give the type an 'ensures' (like 'fn(x: int) -> (r: int) ensures r >= x') to know more", e.Name, e.Pos.Line, tyString(fs.lookupBinding(e.Name).ty)))
+		} else if len(callee.Ens) == 0 && (v.S == static.SInt || v.S == static.SBool) {
 			// A caller sees only the contract: say so when a goal fails
 			// on a result the callee promises nothing about.
 			fs.explain(nv, fmt.Sprintf("'%s' (called on line %d) has no 'ensures' about its result, so the caller knows nothing of it; "+
@@ -428,5 +461,22 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 			fs.wrote = append(fs.wrote, pl.b)
 		}
 	}
-	return substTy(callee.RetTy, m)
+	ret := substTy(callee.RetTy, m)
+	if indirect != nil {
+		// A function type's own 'ensures' may lack the invariants of
+		// types elaborated after it; every value satisfies them anyway.
+		for _, h := range fs.c.tyInvariants(ret) {
+			fs.assume(h)
+		}
+		parts := []Ty{ret}
+		if tup, ok := ret.(TyTup); ok {
+			parts = tup.Elems
+		}
+		for _, p := range parts {
+			if a, ok := p.(TyArr); ok {
+				fs.assume(static.Bin(">=", a.Len, static.Int(0)))
+			}
+		}
+	}
+	return ret
 }

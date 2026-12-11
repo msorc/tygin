@@ -224,7 +224,10 @@ The full message table is in [references/diagnostics.md](references/diagnostics.
 ## What Tygin does not have (do not fight it)
 
 - No `return`, `+=`, `loop`, globals or constants (write `fn cap() ->
-  int(100) = 100`), closures, methods or traits. Floats exist but
+  int(100) = 100`), closures, methods or traits. Function values exist
+  (`f: fn(int) -> int`, pass a top-level function by name) but capture
+  nothing; call a field's function through a local
+  (`let f = b.on_click; f(x)`). Floats exist but
   nothing is proved about them (no `%`, no float indices or contracts). A `str` is a
   literal only: to compare or build strings use `text` (`text_eq`,
   `append_text`). No assignment to scalar fields (`r.f = v`): rebuild
@@ -262,7 +265,7 @@ The full message table is in [references/diagnostics.md](references/diagnostics.
 
 - [references/syntax.md](references/syntax.md): the language in complete,
   verified programs: declarations, types, statements, built-ins,
-  enums, generics, records, proofs, tasks, texts and files, calling C. Read it
+  enums, generics, records, function values, proofs, tasks, texts and files, calling C. Read it
   before using a feature you have not used yet.
 - [references/patterns.md](references/patterns.md): verified idioms:
   input validation, binary search, sorting with `sorted` + `perm`, lists

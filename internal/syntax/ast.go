@@ -21,6 +21,7 @@ const (
 	RFile // an open file handle
 	RFloat
 	RHandle // a handle of an 'extern type' (Name): a C pointer
+	RFn     // a function value: Elems are the parameters, Elem the result
 )
 
 type RType struct {
@@ -70,6 +71,9 @@ type (
 		LenOf string
 		// Ctor is set by the checker when Name is a payload-free variant.
 		Ctor *CtorRef
+		// Fn is set by the checker when Name is a top-level function used
+		// as a value: the function's name.
+		Fn string
 	}
 	BinE struct {
 		Node
@@ -101,6 +105,12 @@ type (
 		// CName is set by the checker for calls to an instance of a
 		// generic function.
 		CName string
+		// Indirect is set by the checker for a call through a function
+		// value (Name is a local): the value's runtime type (RFn).
+		Indirect *RType
+		// FnValue is set by the checker for 'f[T = int]' written without
+		// arguments: the instance as a function value (CName).
+		FnValue bool
 	}
 	IndexE struct {
 		Node
@@ -347,9 +357,20 @@ type (
 		Pos   diag.Pos
 		Elems []TypeExpr
 	}
+	// TFn is a function type: fn(int, &arr(int)) -> bool. Parameter
+	// names are optional ("" when not written); with them the type may
+	// carry a contract: fn(x: int) -> (r: int) requires x >= 0 ensures r >= x.
+	TFn struct {
+		Pos      diag.Pos
+		Params   []Param
+		Ret      *Ret // nil: unit
+		Requires []Expr
+		Ensures  []Expr
+	}
 )
 
 func (t *TNamed) TPos() diag.Pos { return t.Pos }
+func (t *TFn) TPos() diag.Pos    { return t.Pos }
 func (t *TTuple) TPos() diag.Pos { return t.Pos }
 
 func (t *TInt) TPos() diag.Pos   { return t.Pos }

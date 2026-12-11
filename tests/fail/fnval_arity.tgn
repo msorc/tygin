@@ -1,0 +1,6 @@
+// expect: 'f' takes 2 argument(s), got 1
+fn add(a: int, b: int) -> int = a + b
+fn main() {
+  let f = add;
+  println(f(1));
+}

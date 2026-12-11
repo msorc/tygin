@@ -1,0 +1,8 @@
+// expect: 'if' branches have different function types
+fn half(x: nat) -> int = x / 2
+fn neg(x: int) -> int = -x
+fn main() {
+  let c = read_int() > 0;
+  let f = if c { half } else { neg };
+  println(f(4));
+}

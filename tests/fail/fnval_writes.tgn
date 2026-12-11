@@ -1,0 +1,5 @@
+// expect: postcondition may not hold
+fn keep(a: &arr(int, n), f: fn(&arr(int)) -> unit) ensures a == old(a) {
+  f(a);
+}
+fn main() {}

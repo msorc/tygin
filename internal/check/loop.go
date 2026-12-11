@@ -16,7 +16,7 @@ import (
 
 func varElem(t Ty) bool {
 	switch t.(type) {
-	case TyInt, TyBool, TyStr, TyFloat, TyArr:
+	case TyInt, TyBool, TyStr, TyFloat, TyArr, TyFn:
 		return true
 	case TyEnum:
 		return true // a linear one (a list) stays linear, like an array
@@ -109,6 +109,9 @@ func (fs *fstate) assign(s *syntax.AssignS) {
 	if shape(t) != shape(b.ty) {
 		errf(s.Val.Info().Pos, "cannot assign %s to '%s', which holds %s", shape(t), s.Name, shape(b.ty))
 	}
+	if f, ok := b.ty.(TyFn); ok && t.(TyFn).key != f.key {
+		errf(s.Val.Info().Pos, "cannot assign %s to '%s', which holds %s", tyString(t), s.Name, tyString(b.ty))
+	}
 	if b.nat {
 		fs.prove(static.Bin(">=", t.(TyInt).Idx, static.Int(0)), s.Val.Info().Pos,
 			fmt.Sprintf("'%s' is declared nat but may become negative", s.Name))
@@ -194,6 +197,12 @@ func baseName(n string) string {
 // writes reports whether d may write to the array it borrows as
 // parameter i.
 func (c *checker) writes(d *syntax.FnDecl, i int) bool {
+	if d.Name == fnDeclName {
+		// A function type: any function may stand behind it, so it may
+		// write every array or record it borrows (fnval.go).
+		_, ref := d.Params[i].Ty.(*syntax.TRef)
+		return ref
+	}
 	w := c.writeSets[baseName(d.Name)]
 	return i < len(w) && w[i]
 }
@@ -230,6 +239,9 @@ func computeWrites(decls []*syntax.FnDecl) map[string][]bool {
 					index[p.Name] = i
 				}
 			}
+			// A call through a local may be through a function value, which
+			// may write every argument it borrows.
+			locals := syntax.DeclLocals(d)
 			mark := func(name string) {
 				if i, ok := index[name]; ok && !out[d.Name][i] {
 					out[d.Name][i] = true
@@ -254,7 +266,7 @@ func computeWrites(decls []*syntax.FnDecl) map[string][]bool {
 					}
 					w := out[x.Name]
 					for j, a := range x.Args {
-						if v := rootVar(a); v != nil && j < len(w) && w[j] {
+						if v := rootVar(a); v != nil && (j < len(w) && w[j] || locals[x.Name]) {
 							mark(v.Name)
 						}
 					}
@@ -328,6 +340,9 @@ func (fs *fstate) havoc(b *binding, reassigned bool) {
 			b.ty = ch
 		}
 		return
+	}
+	if _, ok := b.ty.(TyFn); ok {
+		return // a function value carries no indices: its type stays
 	}
 	el, _ := elemOfRT(rtOf(b.ty))
 	b.ty = fs.elemValue(el, b.name)

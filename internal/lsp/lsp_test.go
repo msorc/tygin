@@ -294,6 +294,39 @@ func TestServerExtern(t *testing.T) {
 	}
 }
 
+// Function values: hover shows a local's and a parameter's function type.
+func TestServerFnValues(t *testing.T) {
+	if _, err := exec.LookPath("z3"); err != nil && os.Getenv("TYGIN_SMT") == "" {
+		t.Skip("z3 not found")
+	}
+	dir := t.TempDir()
+	c, _ := startServer(t)
+	c.call("initialize", map[string]any{"capabilities": map[string]any{}})
+	c.notify("initialized", map[string]any{})
+	uri := pathToURI(filepath.Join(dir, "main.tgn"))
+	text := "fn inc(x: int) -> (r: int) ensures r > x = x + 1\n" +
+		"fn up(f: fn(x: int) -> (r: int) ensures r > x) -> int = f(1)\n" +
+		"fn main() { let g = inc; println(g(2) + up(inc)); }\n"
+	c.notify("textDocument/didOpen", map[string]any{"textDocument": map[string]any{
+		"uri": uri, "languageId": "tygin", "version": 1, "text": text,
+	}})
+	if ds := c.diagnostics(uri); len(ds) != 0 {
+		t.Fatalf("want no diagnostics, got %v", ds)
+	}
+	for _, h := range []struct {
+		line, char int
+		want       string
+	}{
+		{2, 16, "g: fn(int) -> int"},
+		{1, 6, "f: fn(x: int) -> (r: int) ensures r > x"},
+	} {
+		hover := c.call("textDocument/hover", map[string]any{"textDocument": map[string]any{"uri": uri}, "position": pos(h.line, h.char)})
+		if v, _ := get(hover, "contents", "value").(string); !strings.Contains(v, h.want) {
+			t.Errorf("hover at %d:%d: %v, want %q", h.line, h.char, hover, h.want)
+		}
+	}
+}
+
 func TestFraming(t *testing.T) {
 	r := bufio.NewReader(strings.NewReader("Content-Length: 2\r\nContent-Type: x\r\n\r\n{}Content-Length: 3\r\n\r\n[1]"))
 	for _, want := range []string{"{}", "[1]"} {

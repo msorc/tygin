@@ -1,0 +1,151 @@
+// Function values: top-level functions passed as arguments, stored in
+// records and enums, returned, sent to tasks, and called through a
+// local name. A function type may carry a contract, which every function
+// stored under it must fit.
+
+fn double(x: int) -> int = 2 * x
+fn negate(x: int) -> int = -x
+fn less(a: int, b: int) -> bool = a < b
+fn greater(a: int, b: int) -> bool = a > b
+
+// Generic over the element type, one instance per T: the function value
+// is a C function pointer.
+fn map_arr[T: Copy](a: &arr(T, n), f: fn(T) -> T) {
+  for i in 0..n invariant true {
+    a[i] = f(a[i]);
+  }
+}
+
+// Insertion sort with a comparator.
+fn sort_by[T: Copy](a: &arr(T, n), before: fn(T, T) -> bool) {
+  for i in 1..n invariant true {
+    var j = i;
+    while j > 0 && before(a[j], a[j - 1])
+      invariant 0 <= j && j <= i
+      decreases j
+    {
+      let t = a[j];
+      a[j] = a[j - 1];
+      a[j - 1] = t;
+      j = j - 1;
+    }
+  }
+}
+
+fn twice[T: Copy](f: fn(T) -> T, x: T) -> T = f(f(x))
+
+// A function type with a contract: callers may rely on the 'ensures',
+// and only functions that promise it can be passed.
+fn grow(x: int) -> (r: int) ensures r > x = x + 1
+fn jump(x: int) -> (r: int) ensures r >= x + 10 = x + 10
+
+fn climb(step: fn(x: int) -> (r: int) ensures r > x, start: int, times: nat) -> (r: int)
+  ensures r >= start
+{
+  var v = start;
+  for i in 0..times invariant v >= start {
+    v = step(v);
+  }
+  v
+}
+
+// A requires in the type: the caller of 'f' proves it, so a function
+// with that precondition fits.
+fn safe_div(x: int, d: int) -> int requires d != 0 = x / d
+
+fn apply_div(f: fn(x: int, d: int) -> int requires d != 0, x: int) -> int =
+  f(x, 3)
+
+// Callbacks held by a record and an enum.
+type button {
+  label: str,
+  on_click: fn(int) -> int,
+}
+
+impl button {
+  fn new_button(label: str, f: fn(int) -> int) -> button =
+    button { label: label, on_click: f }
+}
+
+fn press(b: &button, x: int) -> int {
+  let f = b.on_click;
+  f(x)
+}
+
+enum action { Skip, Run(f: fn(int) -> int) }
+
+fn perform(a: action, x: int) -> int = match a {
+  Skip => x,
+  Run(f) => f(x),
+}
+
+// Choosing a function at run time.
+fn order(ascending: bool) -> fn(int, int) -> bool =
+  if ascending { less } else { greater }
+
+enum step { Up, Down }
+
+fn step_fn(s: step) -> fn(int) -> int = match s {
+  Up => double,
+  Down => negate,
+}
+
+// A function value goes to a task like any copyable value.
+fn worker(f: fn(int) -> int, x: int, out: sender[int]) {
+  send(out, f(x));
+  close(out);
+}
+
+fn show(a: &arr(int, n)) {
+  for i in 0..n invariant true {
+    print(a[i]);
+    print(" ");
+  }
+  println();
+}
+
+fn main() {
+  let a = arr_new(6, 0);
+  a[0] = 5;
+  a[1] = -3;
+  a[2] = 8;
+  a[3] = 1;
+  a[4] = 0;
+  a[5] = 4;
+  map_arr(a, double);
+  show(a);  // 10 -6 16 2 0 8
+  sort_by(a, order(true));
+  show(a);  // -6 0 2 8 10 16
+  sort_by(a, greater);
+  show(a);  // 16 10 8 2 0 -6
+  free(a);
+
+  println(twice(negate, 7));  // 7
+  let inc = twice[T = int];
+  println(inc(double, 5));  // 20
+
+  println(climb(grow, 0, 3));        // 3
+  println(climb(jump, 0, 3));        // 30
+  println(apply_div(safe_div, 10));  // 3
+
+  let b = new_button("ok", double);
+  println(press(b, 21));  // 42
+  free(b);
+  println(perform(Run(negate), 5));  // -5
+  println(perform(Skip, 5));         // 5
+
+  var f = step_fn(Up);
+  var x = 1;
+  for i in 0..4 invariant true {
+    x = f(x);
+    if i == 1 {
+      f = step_fn(Down);
+    }
+  }
+  println(x);  // 4
+
+  let (tx, rx) = channel[T = int](1);
+  spawn worker(double, 50, tx);
+  println(recv(rx));  // 100
+  close(rx);
+}

@@ -298,7 +298,7 @@ func (r *renamer) expr(e Expr) {
 		case *VarE:
 			x.Name = r.value(x.Name, x.Pos)
 		case *CallE:
-			x.Name = r.f(x.Name, x.Pos) // functions are not values: a local cannot shadow one
+			x.Name = r.value(x.Name, x.Pos) // a local function value shadows a function
 			r.sargs(x.StaticArgs)
 		case *RecE:
 			x.Type = r.typeName(x.Type, x.Pos)
@@ -346,6 +346,42 @@ func (r *renamer) ty(t TypeExpr) TypeExpr {
 			r.ty(a)
 		}
 		r.exprs(t.Args)
+	case *TFn:
+		for _, p := range t.Params {
+			r.ty(p.Ty)
+		}
+		if t.Ret != nil {
+			for _, rt := range t.Ret.Tys {
+				r.ty(rt)
+			}
+		}
+		// The type's own parameter and result names shadow top-level ones
+		// in its contract.
+		saved := r.locals
+		r.locals = map[string]bool{}
+		for n := range saved {
+			r.locals[n] = true
+		}
+		for _, p := range t.Params {
+			if p.Name != "" {
+				r.locals[p.Name] = true
+			}
+		}
+		if t.Ret != nil {
+			for _, n := range t.Ret.Names {
+				if n != "" {
+					r.locals[n] = true
+				}
+			}
+		}
+		r.locals["result"] = true
+		r.exprs(t.Requires)
+		r.exprs(t.Ensures)
+		r.locals = saved
 	}
 	return t
 }
+
+// DeclLocals is every value name d binds anywhere inside it (parameters,
+// lets, vars, match and select bindings, ...).
+func DeclLocals(d *FnDecl) map[string]bool { return declLocals(d) }

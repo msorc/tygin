@@ -1,0 +1,6 @@
+// expect: calls to 'f' are not allowed here
+fn pos(x: int) -> bool = x > 0
+fn main() {
+  let f = pos;
+  assert f(3);
+}

@@ -50,6 +50,10 @@ type checker struct {
 	mu sync.RWMutex
 	// info, when set, records the types of locals for tools (info.go).
 	info *Info
+	// fnWants maps the key of every function type met so far to one
+	// TyFn of that type, so an expected type can travel as a want key
+	// (fnval.go).
+	fnWants sync.Map
 }
 
 // Jobs is how many declarations are checked at once (0: one per CPU).
@@ -879,6 +883,10 @@ func matchTy(want, got Ty, pos diag.Pos, solve func(want, have static.Term)) {
 		}
 		for i := range w.Idx {
 			solve(w.Idx[i], g.Idx[i])
+		}
+	case TyFn:
+		if g, ok := got.(TyFn); !ok || g.key != w.key {
+			errf(pos, "expected %s, found %s", tyString(want), tyString(got))
 		}
 	case TyTup:
 		g, ok := got.(TyTup)

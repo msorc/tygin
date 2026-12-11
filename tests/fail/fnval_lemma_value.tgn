@@ -1,0 +1,5 @@
+// expect: 'l' is a lemma; only functions ('fn') can be used as values
+lemma l(x: int) ensures x == x {}
+fn main() {
+  let f = l;
+}

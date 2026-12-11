@@ -7,7 +7,7 @@ section for the feature you need.
 
 1. [Quick reference](#quick-reference)
 2. [Basics: functions, contracts, loops, tuples](#basics)
-3. [Types: enums, indexed enums, generics, records](#types)
+3. [Types: enums, indexed enums, generics, records, function values](#types)
 4. [Proofs: spec fn, quantifiers, old, lemmas, axioms](#proofs)
 5. [Tasks and channels](#tasks-and-channels)
 6. [Texts and files](#texts-and-files)
@@ -24,6 +24,8 @@ Declarations (top level, any order; lemmas may only call earlier lemmas):
 | `fn f(x: int, a: &arr(int, n)) -> (r: int) requires P ensures Q decreases m { body }` | `= expr` instead of `{ body }`; no `->` means unit; `result` names an unnamed result |
 | `fn f[T: type](x: T) -> T` | generic; `f[T = int](...)` to give `T` |
 | `fn max[T: Ord](a: T, b: T) -> T` | bounded: `Eq` (`==`), `Ord` (`<`, implies Eq), `Show` (`print`), `Copy` (use twice or drop); `T: Ord + Show` |
+| `fn sort_by[T: Copy](a: &arr(T, n), before: fn(T, T) -> bool)` | function type; pass a top-level function by name: `sort_by(xs, less)`; a generic one as `max[T = int]` |
+| `fn climb(step: fn(x: int) -> (r: int) ensures r > x, v: int) -> int` | contract in a function type: callers of `step` prove its `requires` and learn its `ensures`; each function passed is proved to fit |
 | `fn three[k]() -> int(k) requires k == 3 = 3` | static parameter, given as `three[k = 3]()` |
 | `enum State { Created, Paid }` | simple: indexed by variant; `==`, `print` work |
 | `enum shape { Circle(r: nat), Rect(w: nat, h: nat) }` | payloads, named or positional |
@@ -295,6 +297,59 @@ fn main() {
   re-proved at once. Scalar fields cannot be assigned.
 - Generic records: `type pair[A: type, B: type] { first: A, second: B }`
   with constructors in `impl pair`.
+
+### Function values
+
+```tygin
+fn double(x: int) -> int = 2 * x
+fn half(x: nat) -> int = x / 2
+fn grow(x: int) -> (r: int) ensures r > x = x + 1
+
+type button {
+  label: str,
+  on_click: fn(int) -> int,
+}
+
+impl button {
+  fn new_button(label: str, f: fn(int) -> int) -> button =
+    button { label: label, on_click: f }
+}
+
+fn map_arr[T: Copy](a: &arr(T, n), f: fn(T) -> T) {
+  for i in 0..n invariant true {
+    a[i] = f(a[i]);
+  }
+}
+
+fn climb(step: fn(x: int) -> (r: int) ensures r > x, v: int) -> (r: int)
+  ensures r > v + 1
+= step(step(v))
+
+fn main() {
+  let a = arr_new(3, 4);
+  map_arr(a, double);
+  println(a[0]);  // 8
+  free(a);
+  let h: fn(nat) -> int = half;  // half needs x >= 0: fits fn(nat), not fn(int)
+  println(h(9));
+  println(climb(grow, 0));
+  let b = new_button("ok", double);
+  let f = b.on_click;  // call a field through a local
+  println(f(5));
+  free(b);
+}
+```
+
+- A function value is a top-level function, copied freely (no closures),
+  and may be stored in fields, payloads, `let`/`var`, returned, or passed
+  to a spawned task. Not in arrays or channels, not a type argument.
+- A function fits a type only if its `requires` follows from the type's
+  (`nat` params count) and its `ensures` gives the type's. Without
+  `ensures` in the type, a call's result is unknown.
+- Values of two different function types never convert; annotate
+  (`let f: fn(nat) -> int = if c { half } else { double };`).
+- A call through a value may write every borrowed argument; lemmas,
+  `assert` and contracts cannot use function values.
 
 ## Proofs
 

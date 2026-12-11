@@ -131,6 +131,8 @@ spec fn sq(x: int) -> int = x * x
 axiom ax(a: int) requires a > 0 ensures a * a > 0;
 lemma lm(a: nat) ensures a * a >= 0 decreases a { if a > 0 { lm(a - 1) } }
 fn q(a: &arr(int, n)) -> bool requires forall i :: 0 <= i && i < n ==> a[i] >= 0 && (exists j: bool :: j) = true
+fn hof(f: fn(int, &arr(int)) -> bool, g: fn(x: int) -> (r: int) requires x > 0 ensures r > x) -> (fn(y: int) -> int requires y != 0) requires true = h
+type cb { f: fn(), g: fn(int) -> (fn(int) -> int ensures result > 0), h: fn(int) -> (int, bool) }
 fn main() {
   let w = (1.5e3, 0.0, 2E-1) /* floats */;
   let x = -(-1) - (2 - 3) * -4 + f[n = 3, T = int](1, (2, 3), ()) /* mid */ + (if true { 1 } else { 2 });

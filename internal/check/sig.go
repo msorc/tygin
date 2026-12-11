@@ -514,6 +514,13 @@ func (c *checker) elabSig(d *syntax.FnDecl, index int) *Sig {
 			names[p.Name] = sym{other: "float"}
 		case *syntax.TRef:
 			errf(t.Pos, "'&&' types are not allowed")
+		case *syntax.TFn:
+			if d.Kind != syntax.KFn {
+				throw(diag.Errorf(t.Pos, "lemmas and axioms cannot take function values").
+					Note("a lemma is erased, so there is nothing to call; state the fact about a specific function instead"))
+			}
+			et = c.fnType(t) // fnval.go
+			names[p.Name] = sym{other: "a function value"}
 		}
 		ps := ParamSig{Name: p.Name, Ty: et, Borrow: borrow}
 		if a, ok := et.(TyArr); ok && borrow && a.Data != nil && c.writes(d, len(s.Params)) {
@@ -700,6 +707,9 @@ func (c *checker) retComp(s *Sig, d *syntax.FnDecl, name string, single bool, rt
 		errf(t.Pos, "nested tuples are not supported")
 	case *syntax.TRef:
 		errf(t.Pos, "functions cannot return borrowed values; return the owned value instead")
+	case *syntax.TFn:
+		bind(sym{other: "a function value"})
+		return c.fnType(t)
 	}
 	return nil
 }

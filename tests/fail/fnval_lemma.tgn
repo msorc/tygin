@@ -1,0 +1,6 @@
+// expect: cannot be used as a value here: function values exist only at run time
+fn id(x: int) -> int = x
+lemma l(x: int) ensures x == x {
+  let f = id;
+}
+fn main() {}

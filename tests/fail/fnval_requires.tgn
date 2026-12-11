@@ -1,0 +1,8 @@
+// expect: 'get' cannot be used as a value of type fn(&arr(int), int) -> int: its precondition may not hold
+fn get(a: &arr(int, n), i: int) -> int requires 0 <= i && i < n = a[i]
+fn apply(f: fn(&arr(int), int) -> int, a: &arr(int, n)) -> int = f(a, 7)
+fn main() {
+  let a = arr_new(3, 0);
+  println(apply(get, a));
+  free(a);
+}

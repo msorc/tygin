@@ -156,9 +156,11 @@ that need them. User-defined bounds (traits) are not there yet.
 
 ## Type arguments
 
-- They are inferred from arguments whose parameter type is `T`, `&T` or
-  `arr(T, n)`. Two arguments that disagree are an error: "would be both
-  int and bool".
+- They are inferred from arguments whose parameter type is `T`, `&T`,
+  `arr(T, n)` or a function type mentioning `T` (`fn(T, T) -> bool`;
+  such arguments are inferred last, see [Function values](functions.md#generics)).
+  Two arguments that disagree are an error: "would be both int and bool".
+- A generic function is a value only as an instance: `max[T = int]`.
 - When nothing determines one, pass it: `f[T = bool](...)`.
 - A type argument is a plain type without indices: `int`, `nat`, `bool`,
   `str`, `unit`, an enum, or a record (which stays linear). Arrays can't

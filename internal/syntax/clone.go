@@ -90,9 +90,37 @@ func MapTypes(t TypeExpr, f func(TypeExpr) TypeExpr) TypeExpr {
 			n.TypeArgs = append(n.TypeArgs, MapTypes(a, f))
 		}
 		t = &n
+	case *TFn:
+		n := *x
+		n.Params = make([]Param, len(x.Params))
+		for i, p := range x.Params {
+			n.Params[i] = Param{Name: p.Name, Ty: MapTypes(p.Ty, f), Pos: p.Pos}
+		}
+		if x.Ret != nil {
+			r := &Ret{Names: x.Ret.Names}
+			for _, rt := range x.Ret.Tys {
+				r.Tys = append(r.Tys, MapTypes(rt, f))
+			}
+			n.Ret = r
+		}
+		t = &n
 	}
 	return f(t)
 }
+
+// StripFns replaces every function type inside t by unit: what a
+// function value's parameters mention is not held by the value.
+func StripFns(t TypeExpr) TypeExpr {
+	return MapTypes(t, func(x TypeExpr) TypeExpr {
+		if f, ok := x.(*TFn); ok {
+			return &TUnit{Pos: f.Pos}
+		}
+		return x
+	})
+}
+
+// CloneType copies a type (with the expressions inside it).
+func CloneType(t TypeExpr) TypeExpr { return (&cloner{}).ty(t) }
 
 // TypeString renders an index-free type, for naming instances.
 func TypeString(t TypeExpr) string {
@@ -120,6 +148,26 @@ func TypeString(t TypeExpr) string {
 		return t.Name + "[" + strings.Join(parts, ", ") + "]"
 	case *TRef:
 		return "&" + TypeString(t.Inner)
+	case *TArr:
+		return "arr(" + TypeString(t.Elem) + ")"
+	case *TFn:
+		parts := make([]string, len(t.Params))
+		for i, p := range t.Params {
+			parts[i] = TypeString(p.Ty)
+		}
+		s := "fn(" + strings.Join(parts, ", ") + ")"
+		if t.Ret != nil {
+			rs := make([]string, len(t.Ret.Tys))
+			for i, r := range t.Ret.Tys {
+				rs[i] = TypeString(r)
+			}
+			if len(rs) == 1 {
+				s += " -> " + rs[0]
+			} else {
+				s += " -> (" + strings.Join(rs, ", ") + ")"
+			}
+		}
+		return s
 	}
 	return "?"
 }
@@ -286,6 +334,19 @@ func (c *cloner) ty(t TypeExpr) TypeExpr {
 		n := &TTuple{Pos: t.Pos}
 		for _, e := range t.Elems {
 			n.Elems = append(n.Elems, c.ty(e))
+		}
+		return n
+	case *TFn:
+		n := &TFn{Pos: t.Pos, Requires: c.exprs(t.Requires), Ensures: c.exprs(t.Ensures)}
+		for _, p := range t.Params {
+			n.Params = append(n.Params, Param{Name: p.Name, Ty: c.ty(p.Ty), Pos: p.Pos})
+		}
+		if t.Ret != nil {
+			r := &Ret{Names: append([]string(nil), t.Ret.Names...)}
+			for _, rt := range t.Ret.Tys {
+				r.Tys = append(r.Tys, c.ty(rt))
+			}
+			n.Ret = r
 		}
 		return n
 	}

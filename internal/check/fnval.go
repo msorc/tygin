@@ -1,0 +1,545 @@
+package check
+
+import (
+	"fmt"
+	"strings"
+	"sync"
+
+	"github.com/misha/tygin/internal/diag"
+	"github.com/misha/tygin/internal/format"
+	"github.com/misha/tygin/internal/static"
+	"github.com/misha/tygin/internal/syntax"
+)
+
+// TyFn is a function value: a pointer to a top-level function, with no
+// captured state, so it is copied freely. Its type is closed: the
+// names inside 'fn(x: int) -> int requires x >= 0' are its own. The
+// contract (the parameter types and any requires/ensures) is elaborated
+// lazily into a Sig, as if the type were a function declaration, and an
+// indirect call is checked against that Sig like a direct call.
+type TyFn struct{ *fnInfo }
+
+func (TyFn) isTy() {}
+
+type fnInfo struct {
+	syn   *syntax.TFn
+	key   string        // canonical spelling: two types are equal iff their keys are
+	text  string        // as written, for messages
+	shape string        // without indices, names or clauses
+	rt    *syntax.RType // RFn: parameters and result at run time
+	once  sync.Once
+	sig   *Sig
+	err   *diag.Error
+}
+
+// fnDeclName names the declaration a function type is elaborated as; it
+// is not an identifier, so it never clashes with a user's function.
+const fnDeclName = "#fn"
+
+// fnType elaborates a function type as written (its contract is
+// elaborated on first use, see fnSig).
+func (c *checker) fnType(t *syntax.TFn) TyFn {
+	resolved := c.resolveType(syntax.CloneType(t)).(*syntax.TFn)
+	f := &fnInfo{syn: resolved, text: format.TypeString(t), shape: syntax.TypeString(t)}
+	f.key = fnKey(resolved)
+	f.rt = c.fnRT(resolved)
+	ft := TyFn{f}
+	c.fnWants.LoadOrStore(f.key, ft)
+	return ft
+}
+
+// fnKey spells a function type canonically: its own parameter and result
+// names become positional, so 'fn(x: int) -> int requires x > 0' and
+// 'fn(y: int) -> int requires y > 0' are the same type.
+func fnKey(t *syntax.TFn) string {
+	k := syntax.CloneType(t).(*syntax.TFn)
+	ren := map[string]string{}
+	for i := range k.Params {
+		if k.Params[i].Name != "" {
+			ren[k.Params[i].Name] = fmt.Sprintf("p%d", i+1)
+			k.Params[i].Name = ren[k.Params[i].Name]
+		}
+	}
+	if k.Ret != nil {
+		for i, n := range k.Ret.Names {
+			if n != "" {
+				ren[n] = fmt.Sprintf("r%d", i+1)
+				k.Ret.Names[i] = ren[n]
+			}
+		}
+		if len(k.Ret.Tys) == 1 && k.Ret.Names[0] == "" {
+			ren["result"] = "r1"
+		}
+	}
+	rename := func(e syntax.Expr) {
+		walkExpr(e, func(x syntax.Expr) {
+			if v, ok := x.(*syntax.VarE); ok && ren[v.Name] != "" {
+				v.Name = ren[v.Name]
+			}
+		})
+	}
+	var types func(t syntax.TypeExpr)
+	types = func(t syntax.TypeExpr) {
+		switch t := t.(type) {
+		case *syntax.TInt:
+			rename(t.Idx)
+		case *syntax.TBool:
+			rename(t.Idx)
+		case *syntax.TArr:
+			rename(t.Len)
+		case *syntax.TRef:
+			types(t.Inner)
+		case *syntax.TNamed:
+			for _, a := range t.Args {
+				rename(a)
+			}
+		}
+	}
+	for _, p := range k.Params {
+		types(p.Ty)
+	}
+	if k.Ret != nil {
+		for _, r := range k.Ret.Tys {
+			types(r)
+		}
+	}
+	for _, e := range k.Requires {
+		rename(e)
+	}
+	for _, e := range k.Ensures {
+		rename(e)
+	}
+	return format.TypeString(k)
+}
+
+// fnRT is the runtime type of a function value of type t.
+func (c *checker) fnRT(t *syntax.TFn) *syntax.RType {
+	rt := &syntax.RType{Kind: syntax.RFn}
+	for _, p := range t.Params {
+		rt.Elems = append(rt.Elems, c.surfRT(p.Ty))
+	}
+	switch {
+	case t.Ret == nil:
+		rt.Elem = &syntax.RType{Kind: syntax.RUnit}
+	case len(t.Ret.Tys) == 1:
+		rt.Elem = c.surfRT(t.Ret.Tys[0])
+	default:
+		rt.Elem = c.surfRT(&syntax.TTuple{Elems: t.Ret.Tys})
+	}
+	return rt
+}
+
+// surfRT is the runtime representation of a (resolved) surface type.
+func (c *checker) surfRT(t syntax.TypeExpr) *syntax.RType {
+	switch t := t.(type) {
+	case *syntax.TInt, *syntax.TNat:
+		return &syntax.RType{Kind: syntax.RInt}
+	case *syntax.TBool:
+		return &syntax.RType{Kind: syntax.RBool}
+	case *syntax.TStr:
+		return &syntax.RType{Kind: syntax.RStr}
+	case *syntax.TFloat:
+		return &syntax.RType{Kind: syntax.RFloat}
+	case *syntax.TRef:
+		return c.surfRT(t.Inner)
+	case *syntax.TArr:
+		return &syntax.RType{Kind: syntax.RArr, Elem: c.surfRT(t.Elem)}
+	case *syntax.TFn:
+		return c.fnRT(t)
+	case *syntax.TTuple:
+		r := &syntax.RType{Kind: syntax.RTup}
+		for _, e := range t.Elems {
+			r.Elems = append(r.Elems, c.surfRT(e))
+		}
+		return r
+	case *syntax.TNamed:
+		switch {
+		case t.Name == "text":
+			return &syntax.RType{Kind: syntax.RArr, Elem: &syntax.RType{Kind: syntax.RByte}}
+		case t.Name == "file":
+			return &syntax.RType{Kind: syntax.RFile}
+		case c.externs[t.Name] != nil:
+			return &syntax.RType{Kind: syntax.RHandle, Name: t.Name}
+		case (t.Name == "sender" || t.Name == "receiver") && len(t.TypeArgs) == 1:
+			return &syntax.RType{Kind: syntax.RChan, Name: t.Name[:4], Elem: c.surfRT(t.TypeArgs[0])}
+		case c.declared[t.Name] == "enum":
+			return &syntax.RType{Kind: syntax.REnum, Name: t.Name}
+		}
+		if _, ok := c.enums.get(t.Name); ok {
+			return &syntax.RType{Kind: syntax.REnum, Name: t.Name}
+		}
+		return &syntax.RType{Kind: syntax.RRec, Name: t.Name}
+	}
+	return &syntax.RType{Kind: syntax.RUnit}
+}
+
+// fnSig is the contract of a function type, elaborated once.
+func (c *checker) fnSig(t TyFn) *Sig {
+	f := t.fnInfo
+	f.once.Do(func() {
+		defer func() {
+			if r := recover(); r != nil {
+				fl, ok := r.(fail)
+				if !ok {
+					panic(r)
+				}
+				f.err = fl.err
+			}
+		}()
+		f.sig = c.elabSig(fnDecl(f.syn), -1)
+	})
+	if f.err != nil {
+		throw(f.err)
+	}
+	return f.sig
+}
+
+// fnDecl is the declaration a function type stands for: unnamed
+// parameters are named by position, and arrays written without a
+// length get a length of their own.
+func fnDecl(t *syntax.TFn) *syntax.FnDecl {
+	d := &syntax.FnDecl{Pos: t.Pos, Kind: syntax.KFn, Name: fnDeclName, Requires: t.Requires, Ensures: t.Ensures}
+	var fill func(t syntax.TypeExpr, n string) syntax.TypeExpr
+	fill = func(t syntax.TypeExpr, n string) syntax.TypeExpr {
+		switch x := t.(type) {
+		case *syntax.TArr:
+			if x.Len == nil {
+				return &syntax.TArr{Pos: x.Pos, Elem: x.Elem, Len: &syntax.VarE{Node: syntax.Node{Pos: x.Pos}, Name: n}}
+			}
+		case *syntax.TRef:
+			return &syntax.TRef{Pos: x.Pos, Inner: fill(x.Inner, n)}
+		}
+		return t
+	}
+	for i, p := range t.Params {
+		name := p.Name
+		if name == "" {
+			name = fmt.Sprintf("_%d", i+1)
+		}
+		d.Params = append(d.Params, syntax.Param{Name: name, Ty: fill(p.Ty, fmt.Sprintf("len_%d", i+1)), Pos: p.Pos})
+	}
+	if t.Ret != nil {
+		r := &syntax.Ret{Names: append([]string(nil), t.Ret.Names...)}
+		for j, rt := range t.Ret.Tys {
+			r.Tys = append(r.Tys, fill(rt, fmt.Sprintf("len_r%d", j+1)))
+		}
+		d.Ret = r
+	}
+	return d
+}
+
+// wantFn is the function type a want key names, if any.
+func (c *checker) wantFn(want string) (TyFn, bool) {
+	if !strings.HasPrefix(want, "fn(") {
+		return TyFn{}, false
+	}
+	v, ok := c.fnWants.Load(want)
+	if !ok {
+		return TyFn{}, false
+	}
+	return v.(TyFn), true
+}
+
+// plainFnType is the type of a function used as a value where no
+// function type is expected: its parameter and result types without
+// indices or contract.
+func plainFnType(d *syntax.FnDecl) *syntax.TFn {
+	var strip func(t syntax.TypeExpr) syntax.TypeExpr
+	strip = func(t syntax.TypeExpr) syntax.TypeExpr {
+		switch t := t.(type) {
+		case *syntax.TInt:
+			return &syntax.TInt{Pos: t.Pos}
+		case *syntax.TBool:
+			return &syntax.TBool{Pos: t.Pos}
+		case *syntax.TArr:
+			return &syntax.TArr{Pos: t.Pos, Elem: t.Elem}
+		case *syntax.TRef:
+			return &syntax.TRef{Pos: t.Pos, Inner: strip(t.Inner)}
+		case *syntax.TNamed:
+			n := *t
+			n.Args = nil
+			return &n
+		}
+		return t
+	}
+	ft := &syntax.TFn{Pos: d.Pos}
+	for _, p := range d.Params {
+		ft.Params = append(ft.Params, syntax.Param{Ty: strip(p.Ty), Pos: p.Pos})
+	}
+	if d.Ret != nil {
+		r := &syntax.Ret{Names: make([]string, len(d.Ret.Tys))}
+		for _, t := range d.Ret.Tys {
+			r.Tys = append(r.Tys, strip(t))
+		}
+		ft.Ret = r
+	}
+	return ft
+}
+
+// fnRef checks a top-level function g used as a value (name, at pos):
+// of the expected function type if there is one, else of g's plain type.
+// Either way g must fit the type (refines).
+func (fs *fstate) fnRef(name string, pos diag.Pos, g *Sig) TyFn {
+	if fs.ghost || fs.erased > 0 {
+		throw(diag.Errorf(pos, "'%s' cannot be used as a value here: function values exist only at run time", name).
+			Note("lemmas, asserts and other erased code cannot hold or call function values"))
+	}
+	if g.Decl.Kind != syntax.KFn {
+		throw(diag.Errorf(pos, "'%s' is a %s; only functions ('fn') can be used as values", name, g.Decl.Kind).
+			Note("a %s is erased: there is nothing to call at run time", g.Decl.Kind))
+	}
+	t, ok := fs.c.wantFn(fs.want)
+	if !ok {
+		t = fs.c.fnType(plainFnType(g.Decl))
+	}
+	fs.refines(g, name, t, pos)
+	return t
+}
+
+// refines checks that the function g can be called wherever its value
+// of type t is: for any arguments t admits (its parameter types and
+// 'requires'), g's parameters match and g's 'requires' hold; and g's
+// result, with g's 'ensures', has t's result type and satisfies t's
+// 'ensures'. The facts used stay local to the check.
+func (fs *fstate) refines(g *Sig, name string, t TyFn, pos diag.Pos) {
+	ts := fs.c.fnSig(t)
+	tt := t.text
+	if len(g.Params) != len(ts.Params) {
+		errf(pos, "'%s' takes %d argument(s), but the function type %s takes %d", name, len(g.Params), tt, len(ts.Params))
+	}
+	mark := len(fs.hyps)
+	defer func() { fs.hyps = fs.hyps[:mark] }()
+	mt := map[string]static.Term{}
+	for _, v := range ts.Statics {
+		nv := fs.fresh(v.Display, v.S)
+		nv.Names = v.Names
+		mt[v.ID] = nv
+	}
+	for _, h := range ts.Hyps {
+		fs.assume(static.Subst(h, mt))
+	}
+	args := make([]Ty, len(ts.Params))
+	for i, p := range ts.Params {
+		args[i] = substTy(p.Ty, mt)
+		for _, h := range fs.c.tyInvariants(args[i]) {
+			fs.assume(h) // (record invariants may be elaborated after the type)
+		}
+	}
+	universal := map[string]bool{}
+	for _, v := range g.Statics {
+		universal[v.ID] = true
+	}
+	mg := map[string]static.Term{}
+	type pending struct {
+		want, have static.Term
+		param      string
+	}
+	var eqs []pending
+	for i, p := range g.Params {
+		tp := ts.Params[i]
+		if p.Borrow != tp.Borrow {
+			how := func(b bool) string {
+				if b {
+					return "borrows it ('&')"
+				}
+				return "takes it by value"
+			}
+			errf(pos, "parameter '%s' of '%s' does not fit the function type %s: '%s' %s, the type %s", p.Name, name, tt, name, how(p.Borrow), how(tp.Borrow))
+		}
+		if shape(p.Ty) != shape(args[i]) {
+			errf(pos, "parameter '%s' of '%s' is %s, but the function type %s passes %s", p.Name, name, shape(p.Ty), tt, shape(args[i]))
+		}
+		matchTy(p.Ty, args[i], pos, func(w, h static.Term) {
+			if v, ok := w.(*static.Var); ok && universal[v.ID] {
+				if _, done := mg[v.ID]; !done {
+					mg[v.ID] = h
+					return
+				}
+			}
+			eqs = append(eqs, pending{w, h, p.Name})
+		})
+	}
+	var missing []string
+	for _, v := range g.Statics {
+		if _, ok := mg[v.ID]; !ok {
+			missing = append(missing, v.Display)
+		}
+	}
+	if len(missing) > 0 {
+		throw(diag.Errorf(pos, "'%s' cannot be a value of type %s: its static parameter(s) %s are not determined by its arguments", name, tt, strings.Join(missing, ", ")).
+			Note("wrap it in a function whose parameters determine them"))
+	}
+	// The type's unnamed parameters ('_2', 'len_1') read better under
+	// the names g gives them.
+	ours := map[*static.Var]bool{}
+	for _, x := range mt {
+		if v, ok := x.(*static.Var); ok {
+			ours[v] = true
+		}
+	}
+	for _, v := range g.Statics {
+		if h, ok := mg[v.ID].(*static.Var); ok && ours[h] && (strings.HasPrefix(h.Display, "_") || strings.HasPrefix(h.Display, "len_")) {
+			h.Display = v.Display
+		}
+	}
+	for _, q := range eqs {
+		fs.prove(static.Eq(static.Subst(q.want, mg), q.have), pos,
+			fmt.Sprintf("'%s' does not fit the function type %s: parameter '%s' needs an index the type does not promise", name, tt, q.param),
+			fmt.Sprintf("expected index %s, the type gives %s", static.Subst(q.want, mg), q.have))
+	}
+	for _, h := range g.Hyps {
+		fs.prove(static.Subst(h, mg), pos,
+			fmt.Sprintf("'%s' cannot be used as a value of type %s: its precondition may not hold", name, tt),
+			fmt.Sprintf("'%s' (%s) requires %s", name, lineRef(pos, g.Decl.Pos), h),
+			"a function value may be called with any arguments its type allows; put the precondition in the type, like fn(x: int) -> int requires x >= 0")
+	}
+	// After the call: what g leaves in borrowed arrays and records is what
+	// the type's caller sees.
+	for i, p := range g.Params {
+		if p.Post != nil {
+			mg[p.Post.ID] = fs.fresh(p.Name, p.Post.S)
+		}
+		for _, v := range p.PostIdx {
+			if v != nil {
+				mg[v.ID] = fs.fresh(v.Display, v.S)
+			}
+		}
+		tp := ts.Params[i]
+		if tp.Post != nil {
+			if p.Post != nil {
+				mt[tp.Post.ID] = mg[p.Post.ID]
+			} else if a, ok := args[i].(TyArr); ok {
+				mt[tp.Post.ID] = a.Data
+			}
+		}
+		for j, v := range tp.PostIdx {
+			if v == nil {
+				continue
+			}
+			if j < len(p.PostIdx) && p.PostIdx[j] != nil {
+				mt[v.ID] = mg[p.PostIdx[j].ID]
+			} else if r, ok := args[i].(TyRec); ok {
+				mt[v.ID] = r.Idx[j]
+			}
+		}
+	}
+	for _, v := range g.RetVars {
+		nv := fs.fresh(v.Display, v.S)
+		nv.Names = v.Names
+		mg[v.ID] = nv
+	}
+	for _, en := range g.Ens {
+		fs.assume(static.Subst(en, mg))
+	}
+	got := substTy(g.RetTy, mg)
+	if shape(got) != shape(ts.RetTy) {
+		errf(pos, "'%s' returns %s, but the function type %s returns %s", name, shape(got), tt, shape(ts.RetTy))
+	}
+	exist := map[string]bool{}
+	for _, v := range ts.RetVars {
+		exist[v.ID] = true
+	}
+	var reqs [][2]static.Term
+	matchTy(ts.RetTy, got, pos, func(w, h static.Term) {
+		if v, ok := w.(*static.Var); ok && exist[v.ID] {
+			if _, done := mt[v.ID]; !done {
+				mt[v.ID] = h
+				return
+			}
+		}
+		reqs = append(reqs, [2]static.Term{w, h})
+	})
+	for _, v := range ts.RetVars {
+		if _, ok := mt[v.ID]; !ok {
+			mt[v.ID] = fs.fresh(v.Display, v.S)
+		}
+	}
+	for _, q := range reqs {
+		fs.prove(static.Eq(static.Subst(q[0], mt), q[1]), pos,
+			fmt.Sprintf("'%s' does not fit the function type %s: its result may not have the type's index", name, tt))
+	}
+	for _, en := range ts.Ens {
+		fs.prove(static.Subst(en, mt), pos,
+			fmt.Sprintf("'%s' cannot be used as a value of type %s: the type's 'ensures' may not hold", name, tt),
+			fmt.Sprintf("the type promises %s; '%s' must promise it too (in its own 'ensures' or result type)", en, name))
+	}
+}
+
+// fnValueCall prepares a call through the function value bound to
+// e.Name and returns its contract; call() then checks it like any call.
+func (fs *fstate) fnValueCall(e *syntax.CallE, b *binding, ft TyFn) *Sig {
+	if fs.ghost {
+		errf(e.Pos, "lemmas cannot call the function value '%s': function values exist only at run time", e.Name)
+	}
+	if fs.spawning {
+		throw(diag.Errorf(e.Pos, "'spawn' needs a named function, but '%s' is a function value", e.Name).
+			Note("spawn a function that takes the value as a parameter and calls it: spawn run(%s, ...)", e.Name))
+	}
+	if len(e.StaticArgs) > 0 || e.Bare {
+		errf(e.Pos, "'%s' is a function value; it takes no static arguments", e.Name)
+	}
+	fs.use(&syntax.VarE{Node: syntax.Node{Pos: e.Pos}, Name: e.Name})
+	e.Indirect = ft.rt
+	return fs.c.fnSig(ft)
+}
+
+// fnInstanceValue is 'f[T = int]' without arguments: an instance of a
+// generic function as a value.
+func (fs *fstate) fnInstanceValue(e *syntax.CallE, g *generic) Ty {
+	if fs.ghost || fs.erased > 0 {
+		throw(diag.Errorf(e.Pos, "'%s' cannot be used as a value here: function values exist only at run time", e.Name).
+			Note("lemmas, asserts and other erased code cannot hold or call function values"))
+	}
+	isTP := map[string]bool{}
+	for _, tp := range g.decl.TypeParams {
+		isTP[tp.Name] = true
+	}
+	targs := map[string]syntax.TypeExpr{}
+	for _, sa := range e.StaticArgs {
+		if !isTP[sa.Name] {
+			errf(sa.Pos, "'%s' used as a value takes only its type arguments, not '%s'", e.Name, sa.Name)
+		}
+		targs[sa.Name] = fs.c.explicitTypeArg(sa)
+	}
+	var list []syntax.TypeExpr
+	var missing []string
+	for _, tp := range g.decl.TypeParams {
+		t, ok := targs[tp.Name]
+		if !ok {
+			missing = append(missing, tp.Name+" = ...")
+			continue
+		}
+		list = append(list, t)
+	}
+	if len(missing) > 0 {
+		throw(diag.Errorf(e.Pos, "'%s' is generic: name the instance to use as a value", e.Name).
+			Note("give its type arguments: %s[%s]", e.Name, strings.Join(missing, ", ")))
+	}
+	fs.c.checkBounds(g.decl, list, e.Pos)
+	sig := fs.c.instantiate(g, list, e.Pos)
+	e.CName = sig.Decl.CName
+	e.FnValue = true
+	return fs.fnRef(sig.Decl.Name, e.Pos, sig)
+}
+
+// fnWantIn is the key of a generic function's parameter type t with the
+// type arguments found so far, or "" if t mentions a type parameter
+// that is not known yet.
+func (c *checker) fnWantIn(t *syntax.TFn, targs map[string]syntax.TypeExpr, isTP map[string]bool) string {
+	known := true
+	syntax.MapTypes(t, func(x syntax.TypeExpr) syntax.TypeExpr {
+		if n, ok := x.(*syntax.TNamed); ok && isTP[n.Name] && targs[n.Name] == nil {
+			known = false
+		}
+		return x
+	})
+	if !known {
+		return ""
+	}
+	sub := map[string]syntax.TypeExpr{}
+	for k, v := range targs {
+		sub[k] = v
+	}
+	inst := syntax.Instantiate(&syntax.FnDecl{Params: []syntax.Param{{Ty: t}}}, sub).Params[0].Ty.(*syntax.TFn)
+	return c.fnType(inst).key
+}

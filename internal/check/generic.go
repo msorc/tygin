@@ -169,6 +169,19 @@ func (c *checker) bindTypeArgs(pt syntax.TypeExpr, got Ty, isTP map[string]bool,
 				record(n.Name, elemTypeArg(a.Elem))
 			}
 		}
+	case *syntax.TFn:
+		// fn(T) -> T against a function value's type.
+		f, ok := got.(TyFn)
+		if !ok || len(f.syn.Params) != len(pt.Params) {
+			return
+		}
+		gs := c.fnSig(f)
+		for i, p := range pt.Params {
+			c.bindTypeArgs(p.Ty, gs.Params[i].Ty, isTP, out, pos, fn)
+		}
+		if pt.Ret != nil && len(pt.Ret.Tys) == 1 {
+			c.bindTypeArgs(pt.Ret.Tys[0], gs.RetTy, isTP, out, pos, fn)
+		}
 	}
 }
 
@@ -280,10 +293,23 @@ func (fs *fstate) genericCall(e *syntax.CallE, g *generic, argTy func(i int, bor
 	}
 	e.StaticArgs = rest
 	tys := make([]Ty, len(e.Args))
-	for i, p := range d.Params {
-		_, ref := p.Ty.(*syntax.TRef)
-		tys[i] = argTy(i, ref, "")
-		fs.c.bindTypeArgs(p.Ty, tys[i], isTP, targs, e.Args[i].Info().Pos, d.Name)
+	// Function-typed arguments go last: once the other arguments fixed
+	// the type parameters, a named function gets the instance's type
+	// (fn(T) -> T as fn(int) -> int) rather than its own plain one.
+	for pass := 0; pass < 2; pass++ {
+		for i, p := range d.Params {
+			_, isFn := p.Ty.(*syntax.TFn)
+			if isFn != (pass == 1) {
+				continue
+			}
+			_, ref := p.Ty.(*syntax.TRef)
+			want := ""
+			if isFn {
+				want = fs.c.fnWantIn(p.Ty.(*syntax.TFn), targs, isTP)
+			}
+			tys[i] = argTy(i, ref, want)
+			fs.c.bindTypeArgs(p.Ty, tys[i], isTP, targs, e.Args[i].Info().Pos, d.Name)
+		}
 	}
 	var list []syntax.TypeExpr
 	var missing []string

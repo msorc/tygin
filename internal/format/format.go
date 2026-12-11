@@ -556,6 +556,10 @@ func (p *printer) ret(r *syntax.Ret) string {
 	if named || len(parts) > 1 {
 		return "(" + strings.Join(parts, ", ") + ")"
 	}
+	if f, ok := r.Tys[0].(*syntax.TFn); ok && len(f.Requires)+len(f.Ensures) > 0 {
+		// Its clauses would otherwise read as the enclosing function's.
+		return "(" + parts[0] + ")"
+	}
 	return parts[0]
 }
 
@@ -708,6 +712,26 @@ func (p *printer) typ(t syntax.TypeExpr) string {
 			es = append(es, p.typ(e))
 		}
 		return "(" + strings.Join(es, ", ") + ")"
+	case *syntax.TFn:
+		var ps []string
+		for _, pr := range t.Params {
+			if pr.Name != "" {
+				ps = append(ps, pr.Name+": "+p.typ(pr.Ty))
+			} else {
+				ps = append(ps, p.typ(pr.Ty))
+			}
+		}
+		s := "fn(" + strings.Join(ps, ", ") + ")"
+		if t.Ret != nil {
+			s += " -> " + p.ret(t.Ret)
+		}
+		for _, r := range t.Requires {
+			s += " requires " + p.flatExpr(r)
+		}
+		for _, e := range t.Ensures {
+			s += " ensures " + p.flatExpr(e)
+		}
+		return s
 	}
 	return "?"
 }

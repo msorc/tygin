@@ -1,0 +1,8 @@
+// expect: 'spawn' needs a named function, but 'f' is a function value
+fn work(x: int) {
+  println(x);
+}
+fn main() {
+  let f = work;
+  spawn f(3);
+}

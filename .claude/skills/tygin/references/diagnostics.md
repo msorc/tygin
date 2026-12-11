@@ -131,6 +131,13 @@ error: array index may be out of bounds
 | `'<' needs the bound 'Ord' on type parameter 'T'` (also `'=='` / Eq, `'println'` / Show) | A bounded generic uses an operation its bounds do not allow | Add the bound: `[T: Eq + Ord]` |
 | `'x' of type parameter 'V' is never used up` / `'x' was already used up` in a bounded generic | A `V: type` parameter there may be linear | Give it a bound (`V: Copy`), or return/pass the value on |
 | `expected int, found T` / `'match' cannot take apart a value of type parameter 'T'` | Arithmetic or `match` on a bounded `T` | Make the function non-generic, or take an `int` |
+| `'half' cannot be used as a value of type fn(int) -> int: its precondition may not hold` | A function with a `requires` (or `nat` param) passed where the function type promises less | Use a type that requires as much (`fn(nat) -> int`, `fn(x: int) -> int requires x > 0`), or drop the precondition |
+| `'grow' cannot be used as a value of type ...: the type's 'ensures' may not hold` | The function does not promise the type's `ensures` | Add that `ensures` to the function |
+| `... is a function value of type fn(int) -> int, which promises nothing about its result` (a note) | Calls through a value know only the type's contract | Put an `ensures` in the function type |
+| `argument 'f' of 'apply' should be fn(int) -> int, found fn(nat) -> int` / `'if' branches have different function types` | Values of different function types never convert | Pass the named function directly, or annotate one type for both branches |
+| `'id' is generic: name the instance to use it as a value` | A generic function used as a value | `id[T = int]` |
+| `lemmas and axioms cannot take function values` / `... function values exist only at run time` | Function values in erased code | Keep them in runtime code |
+| `'spawn' needs a named function, but 'f' is a function value` | `spawn f(x)` with a value | Spawn a named function that takes `f` and calls it |
 | `cannot tell which 'option' this 'None' is` | No expected type | `None[T = int]` or a type annotation |
 | `Tygin has no 'return': ...` | `return` does not exist | Make the body an expression; use `var` + `break` in loops |
 | `Tygin has no compound assignment '+=': write 's = s + e;'` | No `+=`, `-=`, ... | `s = s + e;` |

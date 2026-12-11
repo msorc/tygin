@@ -434,6 +434,9 @@ func (a *passAn) match(e *syntax.MatchE, env passEnv, n int) []val {
 }
 
 func (a *passAn) call(e *syntax.CallE, env passEnv, n int) []val {
+	if _, local := env[e.Name]; local {
+		return unknowns(n) // a call through a function value
+	}
 	if a.isVariant(e.Name) {
 		if n != 1 {
 			return unknowns(n)

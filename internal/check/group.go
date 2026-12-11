@@ -128,7 +128,9 @@ func (c *checker) linearity(enums []*syntax.EnumDecl, recs []*syntax.TypeDecl) {
 	for _, n := range nodes {
 		seen := map[string]bool{}
 		for _, f := range fieldsOf(n) {
-			syntax.MapTypes(f.Ty, func(x syntax.TypeExpr) syntax.TypeExpr {
+			// A function value holds nothing: the types its parameters
+			// mention are not part of it.
+			syntax.MapTypes(syntax.StripFns(f.Ty), func(x syntax.TypeExpr) syntax.TypeExpr {
 				if t, ok := x.(*syntax.TNamed); ok && (isEnum[t.Name] != nil || isRec[t.Name] != nil) && !seen[t.Name] {
 					seen[t.Name] = true
 					edges[n] = append(edges[n], t.Name)

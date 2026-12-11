@@ -37,6 +37,10 @@ Functions may call each other in any order. Loop with recursion (tail
 calls become loops in C at `-O2`) or with `while` ([Loops](loops.md)). See [Proofs](proofs.md) for
 proving that recursion terminates.
 
+A function's name without parentheses is a value of a function type
+like `fn(int) -> int`, which can be passed, stored and called: see
+[Function values](functions.md).
+
 ## Blocks, `let` and `if`
 
 ```tygin

@@ -12,7 +12,11 @@ type parser struct {
 	toks     []Token
 	i        int
 	noStruct bool // inside an 'if' condition: 'x {' starts the block
-	lay      *Layout
+	// noClauses is set while a function's result type is parsed: a
+	// 'requires' there belongs to the function, not to a function type
+	// (a result fn type with a contract is written in parentheses).
+	noClauses bool
+	lay       *Layout
 }
 
 // Parse lexes and parses a whole program.
@@ -434,28 +438,10 @@ func (p *parser) decl1() *FnDecl {
 	}
 	p.expect(")")
 	if p.accept("->") {
-		d.Ret = &Ret{}
-		if p.is("(") && p.peekN(1).Kind == Ident && p.peekN(2).Text == ":" {
-			p.next()
-			for !p.is(")") {
-				name := p.ident("a result name").Text
-				p.expect(":")
-				d.Ret.Names = append(d.Ret.Names, name)
-				d.Ret.Tys = append(d.Ret.Tys, p.typ())
-				if !p.accept(",") {
-					break
-				}
-			}
-			p.expect(")")
-		} else {
-			t := p.typ()
-			if tt, ok := t.(*TTuple); ok {
-				d.Ret.Tys = tt.Elems
-			} else {
-				d.Ret.Tys = []TypeExpr{t}
-			}
-			d.Ret.Names = make([]string, len(d.Ret.Tys))
-		}
+		saved := p.noClauses
+		p.noClauses = true
+		d.Ret = p.ret()
+		p.noClauses = saved
 	}
 	for {
 		switch {
@@ -517,6 +503,81 @@ body:
 	return d
 }
 
+// ret parses a result after '->': one type, a tuple of types, or named
+// results '(r: T, ...)'.
+func (p *parser) ret() *Ret {
+	r := &Ret{}
+	if p.is("(") && p.peekN(1).Kind == Ident && p.peekN(2).Text == ":" {
+		p.next()
+		saved := p.noClauses
+		p.noClauses = false
+		for !p.is(")") {
+			name := p.ident("a result name").Text
+			p.expect(":")
+			r.Names = append(r.Names, name)
+			r.Tys = append(r.Tys, p.typ())
+			if !p.accept(",") {
+				break
+			}
+		}
+		p.noClauses = saved
+		p.expect(")")
+		return r
+	}
+	t := p.typ()
+	if tt, ok := t.(*TTuple); ok {
+		r.Tys = tt.Elems
+	} else {
+		r.Tys = []TypeExpr{t}
+	}
+	r.Names = make([]string, len(r.Tys))
+	return r
+}
+
+// fnType parses a function type after 'fn': (params) [-> result]
+// [requires e]* [ensures e]*. Parameters are types, or 'name: type'.
+func (p *parser) fnType(t Token) *TFn {
+	ft := &TFn{Pos: t.Pos}
+	saved := p.noClauses
+	p.noClauses = false
+	p.expect("(")
+	for !p.is(")") {
+		var prm Param
+		if p.peek().Kind == Ident && p.peekN(1).Kind == Punct && p.peekN(1).Text == ":" {
+			nt := p.next()
+			p.next()
+			prm.Name, prm.Pos = nt.Text, nt.Pos
+		} else {
+			prm.Pos = p.peek().Pos
+		}
+		prm.Ty = p.typ()
+		ft.Params = append(ft.Params, prm)
+		if !p.accept(",") {
+			break
+		}
+	}
+	p.expect(")")
+	p.noClauses = saved
+	if p.accept("->") {
+		ft.Ret = p.ret()
+	}
+	if p.noClauses {
+		return ft
+	}
+	for {
+		switch {
+		case p.accept("requires"):
+			ft.Requires = append(ft.Requires, p.clause())
+		case p.accept("ensures"):
+			ft.Ensures = append(ft.Ensures, p.clause())
+		case p.is("decreases"):
+			p.fail(p.peek(), "a function type has no 'decreases'; termination is not part of a function's type")
+		default:
+			return ft
+		}
+	}
+}
+
 // clause parses a requires/ensures/decreases expression; a following
 // '{' is the body, never a record literal.
 func (p *parser) clause() Expr {
@@ -543,6 +604,10 @@ func (p *parser) typ() TypeExpr {
 		if t.Kind == Punct {
 			return &TRef{Pos: t.Pos, Inner: p.typ()}
 		}
+	case "fn":
+		if t.Kind == Keyword {
+			return p.fnType(t)
+		}
 	case "int":
 		ty := &TInt{Pos: t.Pos}
 		if p.accept("(") {
@@ -568,12 +633,15 @@ func (p *parser) typ() TypeExpr {
 	case "(":
 		if t.Kind == Punct {
 			var elems []TypeExpr
+			saved := p.noClauses
+			p.noClauses = false
 			for !p.is(")") {
 				elems = append(elems, p.typ())
 				if !p.accept(",") {
 					break
 				}
 			}
+			p.noClauses = saved
 			p.expect(")")
 			if len(elems) == 1 {
 				return elems[0]
@@ -1040,7 +1108,7 @@ func (p *parser) isTypeStart() bool {
 	switch {
 	case t.Kind == Keyword:
 		switch t.Text {
-		case "int", "bool", "str", "float", "unit", "nat", "arr":
+		case "int", "bool", "str", "float", "unit", "nat", "arr", "fn":
 			return true
 		}
 	case t.Kind == Punct && t.Text == "&":

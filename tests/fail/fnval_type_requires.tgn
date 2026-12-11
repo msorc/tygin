@@ -1,0 +1,3 @@
+// expect: precondition of 'f' may not hold
+fn run(f: fn(x: int) -> int requires x > 0) -> int = f(0)
+fn main() {}

@@ -183,6 +183,8 @@ func tyString(t Ty) string {
 			parts[i] = tyString(x)
 		}
 		return "(" + strings.Join(parts, ", ") + ")"
+	case TyFn:
+		return t.text
 	case TyErr:
 		return "<error>"
 	}
@@ -218,6 +220,8 @@ func shape(t Ty) string {
 		return archDisplay(t.Name)
 	case TyChan:
 		return t.shape()
+	case TyFn:
+		return t.shape
 	case TyTup:
 		parts := make([]string, len(t.Elems))
 		for i, x := range t.Elems {
@@ -262,6 +266,8 @@ func rtOf(t Ty) *syntax.RType {
 			r.Elems = append(r.Elems, rtOf(e))
 		}
 		return r
+	case TyFn:
+		return t.rt
 	}
 	return &syntax.RType{}
 }

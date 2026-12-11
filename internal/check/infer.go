@@ -34,12 +34,18 @@ func (fs *fstate) annotWant(t *syntax.TypeExpr) string {
 			return n.Name
 		}
 	}
+	if f, ok := (*t).(*syntax.TFn); ok {
+		return fs.c.fnType(f).key
+	}
 	return ""
 }
 
 func wantOf(t Ty) string {
-	if e, ok := t.(TyEnum); ok {
-		return e.Name
+	switch t := t.(type) {
+	case TyEnum:
+		return t.Name
+	case TyFn:
+		return t.key // a function used as a value gets this type (fnval.go)
 	}
 	return ""
 }
@@ -79,6 +85,15 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 				return t
 			}
 			if _, isStatic := fs.sig.Names[e.Name]; !isStatic {
+				if g, ok := fs.c.sig(e.Name); ok {
+					t := fs.fnRef(e.Name, e.Pos, g) // a function as a value (fnval.go)
+					e.Fn = e.Name
+					return t
+				}
+				if fs.c.generics[e.Name] != nil {
+					throw(diag.Errorf(e.Pos, "'%s' is generic: name the instance to use it as a value", e.Name).
+						Note("give its type arguments, like %s[T = int]", e.Name))
+				}
 				return fs.unknownName(e.Pos, "variable", e.Name)
 			}
 		}
@@ -822,6 +837,12 @@ func (fs *fstate) ifExpr(e *syntax.IfE) Ty {
 	if t := joinTy(c, tt, et); t != nil {
 		return t
 	}
+	_, f1 := tt.(TyFn)
+	_, f2 := et.(TyFn)
+	if f1 && f2 {
+		throw(diag.Errorf(pos, "'if' branches have different function types: %s and %s", tyString(tt), tyString(et)).
+			Note("annotate the value with one function type that both functions fit, 'let f: <type> = if ...'; each is then checked against it"))
+	}
 	errf(pos, "'if' branches have different types: %s and %s", shape(tt), shape(et))
 	return nil
 }
@@ -878,6 +899,10 @@ func joinTy(c static.Term, x, y Ty) Ty {
 				idx[i] = static.Ite(c, a.Idx[i], b.Idx[i])
 			}
 			return TyEnum{a.Name, idx, a.Lin}
+		}
+	case TyFn:
+		if b, ok := y.(TyFn); ok && b.key == a.key {
+			return a
 		}
 	case TyTup:
 		if b, ok := y.(TyTup); ok && len(a.Elems) == len(b.Elems) {
@@ -1213,6 +1238,11 @@ func (fs *fstate) checkAnnot(s *syntax.LetS, t Ty) {
 		})
 	case *syntax.TRef:
 		errf(s.Pos, "local variables cannot be borrowed references")
+	case *syntax.TFn:
+		want := fs.c.fnType(a)
+		if g, ok := t.(TyFn); !ok || g.key != want.key {
+			errf(s.Pos, "'%s' is annotated as %s but the value is %s", s.Name, tyString(want), tyString(t))
+		}
 	}
 }
 

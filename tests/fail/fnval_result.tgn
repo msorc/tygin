@@ -1,0 +1,7 @@
+// expect: promises nothing about its result
+fn incr(x: int) -> int = x + 1
+fn main() {
+  let f = incr;
+  let y = f(3);
+  assert y == 4;
+}

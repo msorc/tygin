@@ -1,0 +1,7 @@
+// expect: argument 'f' of 'apply' should be fn(int) -> int, found fn(nat) -> int
+fn half(x: nat) -> int = x / 2
+fn apply(f: fn(int) -> int) -> int = f(-3)
+fn main() {
+  let g: fn(nat) -> int = half;
+  println(apply(g));
+}

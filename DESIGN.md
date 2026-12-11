@@ -199,6 +199,37 @@ reported are not repeated. All bounds imply `Copy`, because only
 copyable types have them today; user-defined bounds would change that.
 Unbounded generics (`T: type` only) keep the template-style checking.
 
+## Function values
+
+A function value is a pointer to a top-level function: no closure, no
+environment, so it is copied freely and needs no linearity rules. Its
+type is a signature without a name, `fn(x: int) -> (r: int) requires x
+> 0 ensures r > x`, elaborated exactly like a declaration's signature,
+so a call through a value is checked by the same code as a direct call:
+the type's `requires` is proved, its `ensures` assumed. The soundness
+burden moves to the place where a named function becomes a value: there
+the checker proves the function *refines* the type (for arguments the
+type admits, the function's preconditions hold; its postconditions imply
+the type's). With no contract in the type, a function with a
+precondition simply does not fit, and the caller of the value learns
+nothing about the result, which is the sound default. Values of
+different function types never convert into each other (types compare
+by their canonical spelling), so refinement is only ever checked against
+a named function's own, known contract, with no subtyping between
+contracts to get right.
+
+What the checker cannot know about an unknown callee it assumes the
+worst of: a call through a value may write every array and record it
+borrows (the write analysis treats a call through any local name that
+way), and the call graph has no edge for it, so `decreases` proves
+termination modulo the values called, like a call out of a recursive
+group. That is safe because erased code never sees a function value:
+lemmas cannot take, name or call one, so no proof depends on a run-time
+function terminating. Generic functions stay monomorphized per type
+argument, not per function passed; in C a value is a `void (*)(void)`
+cast back to its real type at each call, so struct ordering never
+depends on function types.
+
 ## Loops
 
 `var` bindings are tracked SSA-style: a binding's type is the type of its

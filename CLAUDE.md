@@ -592,6 +592,33 @@ whole programs.
   by another file). cgen passes every function, instance and variant name
   through `cid`, so dotted names become valid C identifiers; `print` of
   an enum shows the bare variant name.
+- Function values (`fnval.go`): `syntax.TFn` (`fn(T, x: U) -> R requires
+  .. ensures ..`; `p.ret` with `noClauses` keeps a declaration's own
+  clauses off a result fn type, which then needs parentheses) resolves
+  to `TyFn{*fnInfo}`: `key` is `format.TypeString` of a clone with
+  param names `p1..`, results `r1..` (`result` -> `r1`), so types compare
+  by spelling (`matchTy`, `joinTy`, `assign`, call args); `fnSig`
+  elaborates the type lazily (once) as a synthetic `FnDecl` named `#fn`
+  (`elabSig(.., -1)`; unnamed params `_k`, lengthless arrays `len_k`),
+  after records' late invariants. A top-level name used as a value
+  (`VarE.Fn`) goes through `fs.fnRef`: rejected in ghost/erased code and
+  for lemmas, generics (need `f[T = int]`, `fnInstanceValue`, `CallE.FnValue`)
+  and non-fns; it takes the expected type (want key -> `c.fnWants`) or
+  `plainFnType` (indices and contract stripped), and `fs.refines`
+  proves type `requires` + param invariants => the function's `Hyps`, and
+  its `Ens` => the type's result index and `Ens`. A call `f(x)` with a
+  local `TyFn` binding (`fnValueCall`, `CallE.Indirect`) is checked
+  against `fnSig` like a direct call (Index -1: never `sameGroup`, so
+  termination is modulo values), then assumes the result's
+  `tyInvariants` and array lengths `>= 0`. `writes()` is true for every
+  `&` param of `#fn`; `computeWrites` treats a call of any local name
+  (`syntax.DeclLocals`) as writing all its args. Lemma params cannot be
+  `TFn`; `spawn` of a value and static args on it are rejected.
+  `linearity` ignores fn types (`StripFns`); `havoc` keeps a fn var's
+  type. Generic inference (`bindTypeArgs` TFn case) runs fn-typed params
+  last with want from `fnWantIn`. cgen: a value is `tl_fn` (`void
+  (*)(void)`), `((tl_fn)tl_f)`; an indirect call casts with `fnPtr(rt)`;
+  `mangle` gives `p`.
 - Tool info (`check.CheckWithInfo`): `checker.info` is nil for `Check`,
   so every hook (`recordBind` in `letBind` and for params, `recordUse` in
   `use`) returns at once. With it, entries (`name: type` plus short path
@@ -653,6 +680,8 @@ for i in 0..n invariant forall k :: 0 <= k && k < i ==> a[k] == 0 { a[i] = 0; } 
 var buf = arr_new(4, 0); ... if size == len(buf) { buf = grow(buf); } ... free(buf);   // var arrays stay linear
 spawn work(slice(a, 0, n / 2), clone(tx));   // slice(a, i, j): owned copy arr(T, j - i), 0 <= i <= j <= n proved, r[k] == a[i + k]
 fn last[T: type](a: &arr(T, n)) -> T requires n > 0 = a[n - 1]       // last(colors), last[T = int](xs)
+fn sort_by[T: Copy](a: &arr(T, n), before: fn(T, T) -> bool) { ... before(a[j], a[j - 1]) ... }   // sort_by(xs, less); let m = max[T = int];
+fn climb(step: fn(x: int) -> (r: int) ensures r > x, v: int) -> int = step(v)   // climb(grow, 0): grow proved to fit; type { on: fn(int) -> int }
 fn max[T: Ord](a: T, b: T) -> T = if b < a { a } else { b }            // bounds: Eq, Ord, Copy, Show; T: Ord + Show
 type ranks(k) requires k > 0 && sorted(top, k) { top: arr(int, k) }   // invariant over a field's contents
 fn bump_last(r: &ranks(k)) ensures r.top[k - 1] == old(r.top)[k - 1] + 1 { r.top[k - 1] = r.top[k - 1] + 1; }  // write in place, invariant re-proved
@@ -747,6 +776,15 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`. Comments:
   over arrays or lists). Its invariants are proved at `lo` even when the
   range is empty, and after the loop they are known at `max(lo, hi)`;
   vars it assigns are havocked even when it runs no iteration.
+- Function values are top-level functions only (no closures). They are
+  called only through a local name (`let f = b.on_click; f(x)`), cannot
+  be array elements, channel messages or type arguments, and a value of
+  one function type never converts to another (only a named function is
+  checked against a type). A call through a value may write every
+  borrowed argument; a type without `ensures` tells nothing about the
+  result. `decreases` proves termination modulo the values called. A
+  result fn type with clauses needs parentheses: `-> (fn(int) -> int
+  ensures result > 0)`.
 - Type arguments carry no indices; indices flow through `T` only when a
   result is (syntactically) one of the inputs, a payload/field of one, or
   built from them (`passthru.go`). Computed results (`x + 1`), array
@@ -824,8 +862,8 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`. Comments:
 ## Roadmap
 
 `ROADMAP.md` holds what is done and the agreed order of what is next
-(constrained generics and collections, function values, gradual
-verification, floats, ...; C FFI is done). `DESIGN.md` explains the design and why;
+(constrained generics and collections, gradual verification, error
+handling, ...; C FFI, floats and function values are done). `DESIGN.md` explains the design and why;
 keep both in step with features.
 
 ## Style

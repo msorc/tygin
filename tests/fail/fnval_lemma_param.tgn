@@ -1,0 +1,3 @@
+// expect: lemmas and axioms cannot take function values
+lemma l(f: fn(int) -> int) ensures true {}
+fn main() {}
