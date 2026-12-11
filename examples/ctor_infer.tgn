@@ -1,0 +1,61 @@
+// Constructor indices from the expected type: a variant whose fields
+// and 'where' do not fix the enum's indices takes them from the result
+// type, a branch or arm leading to it, or a 'let' annotation.
+
+// A scan step from position i in a text of n bytes.
+enum step(i, n) {
+  Stop(code: int),
+  Next(at: int(m)) where i < m && m <= n,
+}
+
+// Stop(..) says nothing about i and n: '-> step(i, n)' gives them.
+fn advance(i: int, n: int, c: int) -> step(i, n) requires 0 <= i && i < n {
+  if c < 0 {
+    Stop(c)
+  } else if c == 0 {
+    Next(i + 1)
+  } else {
+    let s: step(i, n) = if i + c <= n { Next(i + c) } else { Stop(1) };
+    s
+  }
+}
+
+// Walks to the end, one step at a time: Next proves progress.
+fn walk(n: int, c: int) -> int requires n > 0 {
+  var i = 0;
+  var stops = 0;
+  while i < n invariant 0 <= i && i <= n decreases n - i {
+    match advance(i, n, c) {
+      Stop(_) => {
+        stops = stops + 1;
+        i = i + 1;
+      }
+      Next(m) => {
+        i = m;
+      }
+    }
+  }
+  stops
+}
+
+enum parsed(ok: bool, n) {
+  Bad(code: int) where !ok,
+  Good(v: int(n)) where ok && 0 <= n && n <= 100,
+}
+
+// Bad: ok from its 'where', n from the result type.
+fn percent(x: int) -> parsed(0 <= x && x <= 100, x) {
+  if 0 <= x && x <= 100 { Good(x) } else { Bad(1) }
+}
+
+fn main() {
+  println(walk(10, 0));
+  println(walk(10, 3));
+  println(walk(10, -1));
+  match percent(42) {
+    Good(v) => println(v),
+  }
+  match percent(420) {
+    Bad(code) => println(code),
+  }
+}

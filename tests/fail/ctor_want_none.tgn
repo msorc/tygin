@@ -1,0 +1,14 @@
+// expect: cannot infer the index of this step
+enum step(i, n) {
+  Stop(code: int),
+  Next(at: int(m)) where i < m && m <= n,
+}
+
+fn main() {
+  // No expected type: nothing says what i and n are.
+  let s = Stop(1);
+  match s {
+    Stop(c) => println(c),
+    Next(m) => println(m),
+  }
+}

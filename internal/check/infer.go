@@ -16,10 +16,54 @@ func (fs *fstate) infer(e syntax.Expr) Ty { return fs.inferWant(e, "") }
 // inferWant infers e where a value of the enum instance want is
 // expected. Only result positions (blocks, branches, arms) pass it on.
 func (fs *fstate) inferWant(e syntax.Expr, want string) Ty {
-	saved := fs.want
-	fs.want = want
-	defer func() { fs.want = saved }()
+	return fs.inferExpect(e, expect{name: want})
+}
+
+// expect is what a result position expects: the enum instance (or
+// function type key) and, when the context gives them, its indices
+// (a result type, an annotation), so a constructor whose indices its
+// fields do not fix can take them from there.
+type expect struct {
+	name string
+	idx  []static.Term
+}
+
+// expected is the current expectation, for passing on to sub-results.
+func (fs *fstate) expected() expect { return expect{fs.want, fs.wantIdx} }
+
+// inferExpect infers e where x is expected.
+func (fs *fstate) inferExpect(e syntax.Expr, x expect) Ty {
+	saved, savedIdx := fs.want, fs.wantIdx
+	fs.want, fs.wantIdx = x.name, x.idx
+	defer func() { fs.want, fs.wantIdx = saved, savedIdx }()
 	return fs.infer0(e)
+}
+
+// expectTy expects a value of type t. Indices mentioning a var in skip
+// (a result's existentials) are not passed on.
+func expectTy(t Ty, skip []*static.Var) expect {
+	x := expect{name: wantOf(t)}
+	en, ok := t.(TyEnum)
+	if !ok {
+		return x
+	}
+	bad := map[string]bool{}
+	for _, v := range skip {
+		bad[v.ID] = true
+	}
+	x.idx = make([]static.Term, len(en.Idx))
+	for i, t := range en.Idx {
+		fv := map[string]*static.Var{}
+		static.FreeVars(t, fv)
+		for id := range fv {
+			if bad[id] {
+				t = nil
+				break
+			}
+		}
+		x.idx[i] = t
+	}
+	return x
 }
 
 // annotWant resolves an annotation in place and returns the enum
@@ -38,6 +82,34 @@ func (fs *fstate) annotWant(t *syntax.TypeExpr) string {
 		return fs.c.fnType(f).key
 	}
 	return ""
+}
+
+// annotExpect is annotWant with the annotation's indices, when it
+// writes them all as static expressions over names in scope.
+func (fs *fstate) annotExpect(t *syntax.TypeExpr) (x expect) {
+	x.name = fs.annotWant(t)
+	if x.name == "" {
+		return x
+	}
+	n, ok := (*t).(*syntax.TNamed)
+	def, isEnum := fs.c.enums.get(x.name)
+	if !ok || !isEnum || def.Tagged || len(n.Args) == 0 || len(n.Args) != len(def.Params)-def.Extra {
+		return x
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			if _, isFail := r.(fail); !isFail {
+				panic(r)
+			}
+			x.idx = nil // not a plain expression: the annotation check reports it
+		}
+	}()
+	idx := make([]static.Term, len(def.Params))
+	for i, a := range n.Args {
+		idx[i] = convAt(a, fs.look, nil, def.Params[i].S)
+	}
+	x.idx = idx
+	return x
 }
 
 func wantOf(t Ty) string {
@@ -863,17 +935,17 @@ func (fs *fstate) binary(e *syntax.BinE) Ty {
 }
 
 func (fs *fstate) ifExpr(e *syntax.IfE) Ty {
-	want := fs.want
+	want := fs.expected()
 	c := fs.wantBool(e.Cond, fs.infer(e.Cond))
 	src := srcText(e.Cond)
 	tys := fs.branches([]branch{
 		{cond: c, label: "the 'then' branch", path: fmt.Sprintf("where %s (line %d)", src, e.Cond.Info().Pos.Line),
-			run: func() Ty { return fs.inferWant(e.Then, want) }},
+			run: func() Ty { return fs.inferExpect(e.Then, want) }},
 		{cond: static.Not(c), label: "the 'else' branch", path: fmt.Sprintf("where not %s (line %d)", src, e.Cond.Info().Pos.Line), run: func() Ty {
 			if e.Else == nil {
 				return TyUnit{}
 			}
-			return fs.inferWant(e.Else, want)
+			return fs.inferExpect(e.Else, want)
 		}},
 	}, "both branches must use up the same linear values (use it in the other branch too)")
 	tt, et := tys[0], tys[1]
@@ -991,7 +1063,7 @@ func (fs *fstate) inScope(b *binding) bool {
 }
 
 func (fs *fstate) block(e *syntax.BlockE) Ty {
-	want := fs.want
+	want := fs.expected()
 	saved := fs.scope
 	// Each statement recovers from its own structural error (recover.go),
 	// so the next one is still checked.
@@ -1000,7 +1072,7 @@ func (fs *fstate) block(e *syntax.BlockE) Ty {
 	}
 	var t Ty = TyUnit{}
 	if e.Result != nil {
-		if !fs.recovering(e.Result, nil, func() { t = fs.inferWant(e.Result, want) }) {
+		if !fs.recovering(e.Result, nil, func() { t = fs.inferExpect(e.Result, want) }) {
 			t = TyErr{}
 		}
 	}
@@ -1018,7 +1090,7 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 	switch s := s.(type) {
 	case *syntax.LetS:
 		mark := len(fs.vars)
-		t := fs.inferWant(s.Val, fs.annotWant(&s.Ty))
+		t := fs.inferExpect(s.Val, fs.annotExpect(&s.Ty))
 		if _, isTup := t.(TyTup); isTup {
 			errf(s.Pos, "'%s' would hold a tuple; take it apart with 'let (a, b) = ...'", s.Name)
 		}

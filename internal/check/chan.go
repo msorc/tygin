@@ -505,7 +505,7 @@ func (fs *fstate) selectE(e *syntax.SelectE) Ty {
 	if fs.ghost {
 		errf(e.Pos, "lemmas cannot wait on channels")
 	}
-	want := fs.want
+	want := fs.expected()
 	if len(e.Arms) == 0 {
 		errf(e.Pos, "'select' needs at least one arm")
 	}
@@ -639,7 +639,7 @@ func (fs *fstate) selectE(e *syntax.SelectE) Ty {
 					fs.assume(static.Eq(cur.Count, static.Int(0)))
 				}
 			}
-			t := fs.inferWant(arm.Body, want)
+			t := fs.inferExpect(arm.Body, want)
 			for s := fs.scope; s != saved; s = s.up {
 				if b := s.b; b.linear() {
 					if _, ok := fs.consumed[b]; !ok {

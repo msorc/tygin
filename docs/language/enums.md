@@ -59,8 +59,22 @@ fn safe_div(a: int, b: int) -> reply(b != 0) =
 - Each variant's `where` clause is proved when the variant is built and
   known inside its `match` arm.
 - Indices are inferred from payload fields (`Many(count: int(n))` fixes
-  `n`) or from `where` conjuncts like `n == e`, `ok` or `!ok`.
-  Otherwise give them: `None[some = false]`.
+  `n`) or from `where` conjuncts like `n == e`, `ok` or `!ok`. An index
+  still unknown is taken from the expected type, when the value is the
+  function's result (or a branch, arm or block result leading to it) or
+  a `let x: T(...) = ...` with indices written out:
+
+  ```tygin
+  enum step(i, n) {
+    Stop(code: int),
+    Next(at: int(m)) where i < m && m <= n,
+  }
+
+  fn advance(i: int, n: int) -> step(i, n) requires i < n =
+    if i + 1 < n { Next(i + 1) } else { Stop(0) }   // i, n from '-> step(i, n)'
+  ```
+
+  Otherwise give them: `None[some = false]`, `Stop[i = 0, n = 5](1)`.
 - A name in a payload type that is not an index of the enum is the
   variant's own index: in `Pair(a: int(x), b: int(y)) where n == x + y`,
   `x` and `y` come from the fields when the value is built, and are fresh

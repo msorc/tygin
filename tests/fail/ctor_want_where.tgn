@@ -1,0 +1,15 @@
+// expect: variant 'Next' cannot be built with these indices
+enum step(i, n) {
+  Stop(code: int),
+  Next(at: int(m)) where i < m && m <= n,
+}
+
+// i and n come from the result type, so Next(i) must prove i < i.
+fn stay(i: int, n: int) -> step(i, n) requires i < n = Next(i)
+
+fn main() {
+  match stay(0, 2) {
+    Stop(c) => println(c),
+    Next(m) => println(m),
+  }
+}

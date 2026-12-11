@@ -92,7 +92,7 @@ enum parsed(ok: bool, n) {
 }
 
 fn parse_score(x: int) -> parsed(300 <= x && x <= 850, x) {
-  if 300 <= x && x <= 850 { Good(x) } else { Bad[n = x](1) }
+  if 300 <= x && x <= 850 { Good(x) } else { Bad(1) }
 }
 
 fn tier_of(x: int) -> int {

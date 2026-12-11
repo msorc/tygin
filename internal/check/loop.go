@@ -55,7 +55,7 @@ func (fs *fstate) varStmt(s *syntax.VarS) {
 	if borrows {
 		t = fs.borrowVal(s.Val)
 	} else {
-		t = fs.inferWant(s.Val, fs.annotWant(&s.Ty))
+		t = fs.inferExpect(s.Val, fs.annotExpect(&s.Ty))
 	}
 	if !varElem(t) {
 		errf(s.Val.Info().Pos, "a 'var' holds an int, bool, str, enum, array or record, not %s; channels are passed along instead", shape(t))
