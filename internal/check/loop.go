@@ -447,7 +447,7 @@ func (fs *fstate) loopLinear(l *loopCtx, pos diag.Pos) {
 }
 
 func (fs *fstate) while(s *syntax.WhileS) {
-	if fs.ghost && s.Decreases == nil {
+	if fs.ghost && len(s.Decreases) == 0 {
 		errf(s.Pos, "a loop in a lemma needs a 'decreases' clause to show it terminates")
 	}
 	cond := func() static.Term {
@@ -501,7 +501,7 @@ func (fs *fstate) forLoop(s *syntax.ForS) {
 
 // loopStmt checks a loop: a 'while' (cond evaluates its condition) or a
 // 'for' (ctr is its counter, in scope, bound to lo).
-func (fs *fstate) loopStmt(cond func() static.Term, invs []syntax.Expr, dec syntax.Expr, body *syntax.BlockE, ctr *forCtr) {
+func (fs *fstate) loopStmt(cond func() static.Term, invs []syntax.Expr, decs []syntax.Expr, body *syntax.BlockE, ctr *forCtr) {
 	conv := func(e syntax.Expr) static.Term {
 		fs.pure(e)
 		t := conv(e, fs.look, nil)
@@ -556,9 +556,9 @@ func (fs *fstate) loopStmt(cond func() static.Term, invs []syntax.Expr, dec synt
 	if ctr != nil {
 		fs.recordBind(ctr.b.name, ctr.b.ty, ctr.b.ty, ctr.b.pos)
 	}
-	var before static.Term
-	if dec != nil {
-		before = conv0(dec, fs)
+	var before []static.Term
+	for _, dec := range decs {
+		before = append(before, conv0(dec, fs))
 	}
 	headTy := make([]Ty, len(muts)) // each var at the start of the iteration
 	for k, b := range muts {
@@ -586,18 +586,23 @@ func (fs *fstate) loopStmt(cond func() static.Term, invs []syntax.Expr, dec synt
 			fs.prove(conv(inv), inv.Info().Pos, "the loop invariant may not be preserved by the loop body",
 				append([]string{"it must hold again at the end of every iteration" + at}, notes...)...)
 		}
-		if dec != nil {
-			after := conv0(dec, fs)
-			src := srcText(dec)
-			fs.proveWhy(static.And(static.Bin(">=", before, static.Int(0)), static.Bin("<", after, before)), dec.Info().Pos,
+		if len(decs) > 0 {
+			var after []static.Term
+			var srcs []string
+			for _, dec := range decs {
+				after = append(after, conv0(dec, fs))
+				srcs = append(srcs, srcText(dec))
+			}
+			src := tupleText(srcs)
+			fs.proveWhy(lexDecreases(before, after, true), decs[0].Info().Pos,
 				"cannot show this loop terminates",
 				&failure{
-					shown: fmt.Sprintf("%s >= 0 at the start of the iteration, and %s smaller at its end than at its start", src, src),
+					shown: measureShown(src, len(decs) > 1),
 					explain: func(model map[string]string) []string {
-						return fs.whyNoProgress(l, dec, src, cont, before, after, headTy, model)
+						return fs.whyNoProgress(l, decs, src, cont, before, after, headTy, model)
 					},
 				},
-				"each iteration must keep the 'decreases' measure >= 0 and make it smaller"+at)
+				"each iteration must keep the 'decreases' measure >= 0 and make it smaller"+lexHint(len(decs) > 1)+at)
 		}
 	}
 	outer, wasDead := fs.loop, fs.dead

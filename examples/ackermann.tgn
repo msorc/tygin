@@ -1,0 +1,55 @@
+// Lexicographic measures: 'decreases a, b' shrinks when the first
+// component that changes shrinks (and is >= 0 before).
+
+fn ack(m: nat, n: nat) -> (r: int) ensures r >= 0 decreases m, n {
+  if m == 0 {
+    n + 1
+  } else if n == 0 {
+    ack(m - 1, 1)
+  } else {
+    ack(m - 1, ack(m, n - 1))
+  }
+}
+
+// Mutual recursion: both members use tuples of the same length.
+fn even_pair(a: nat, b: nat) -> bool decreases a, b {
+  if a == 0 { b == 0 } else { odd_pair(a - 1, b + 5) }
+}
+
+fn odd_pair(a: nat, b: nat) -> bool decreases a, b {
+  if a == 0 { false } else { even_pair(a - 1, b) }
+}
+
+// A lemma with a lexicographic measure.
+lemma mono(m: nat, n: nat) ensures m + n >= 0 decreases m, n {
+  if m > 0 {
+    mono(m - 1, n + 1);
+  } else if n > 0 {
+    mono(m, n - 1);
+  }
+}
+
+// A loop with two counters: j counts down, and when it runs out it is
+// refilled while i shrinks.
+fn drain(n: nat) -> int {
+  var i = n;
+  var j = 0;
+  var steps = 0;
+  while i > 0 || j > 0 invariant i >= 0 && j >= 0 decreases i, j {
+    if j > 0 {
+      j = j - 1;
+    } else {
+      i = i - 1;
+      j = 3;
+    }
+    steps = steps + 1;
+  }
+  steps
+}
+
+fn main() {
+  println(ack(2, 3));
+  println(even_pair(4, 1));
+  mono(2, 2);
+  println(drain(4));
+}

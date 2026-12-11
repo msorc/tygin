@@ -12,11 +12,12 @@ in detail today is in the "Known gaps" of [CLAUDE.md](CLAUDE.md).
 | Sum types | tag-indexed and indexed enums, `where` clauses, exhaustive `match` by proof | `apps/orders.tgn` |
 | Recursive types | linear heap enums with indices through the recursion, mutually recursive types, loops over lists, a 1 GiB lazily committed main stack | `examples/lists.tgn`, `examples/list_loops.tgn` |
 | Arrays | contents as SMT arrays, `old(a)`, `slice`, arrays of linear enums (`a[i]` borrows, `replace`) | `apps/order_book.tgn`, `examples/linear_arrays.tgn` |
-| Generics | functions, enums and records by monomorphization; indices through `T` by inferred pass-through postconditions | `docs/language/generics.md` |
+| Generics | functions, enums and records by monomorphization; indices through `T` by inferred pass-through postconditions; bounds `T: Eq`/`Ord`/`Copy`/`Show` checked at the call and once in the declaration; generic `max`/`min`/`sort` in `apps/lib/order.tgn` | `docs/language/generics.md`, `examples/bounds.tgn` |
 | Loops | `var`, `while` with `invariant`/`decreases`, `break`/`continue`, counted `for i in lo..hi` | `docs/language/loops.md` |
 | Concurrency | M:N work-stealing green threads, linear channels, fair `select` with timeouts and `closed` arms, an epoll/poll(2) poller, arrays/records/lists as messages, counted channels whose `recv` never meets "no senders left" | `examples/counted.tgn`, `examples/messages.tgn` |
 | Texts and files | owned `text(n)`, `read_line`, linear files, fallible built-ins returning enums, command-line arguments (`arg_count`, `arg`) and `get_env` | `docs/language/text-and-files.md`, `examples/args.tgn` |
-| Floats | `float` (C double), opaque to the solver; IEEE arithmetic, `to_float`/`to_int` (truncating, saturating), `sqrt`, `floor`, `ceil`, `fabs`, shortest round-trip printing | `examples/floats.tgn`, `docs/language/floats.md` |
+| Floats | `float` (C double), opaque to the solver; IEEE arithmetic, `to_float`/`to_int` (truncating, saturating), `sqrt`, `floor`, `ceil`, `fabs`, `pow`/`exp`/`log`/trigonometry/`round`/`pi`, `parse_float`/`float_to_text`, shortest round-trip printing | `examples/floats.tgn`, `docs/language/floats.md` |
+| Time and randomness | `now_ms` (monotonic, `>= 0`), `wall_time_s`, `random_int(lo, hi)` (proved `lo < hi`, result in `[lo, hi)`), `random_float`, `seed_random`; thread-safe | `examples/stdlib.tgn`, `docs/language/floats.md` |
 | Specifications | `spec fn`, quantifiers, lemmas over array contents, `a[i := v]`, multisets | `examples/permutation.tgn`, `apps/lib/mset.tgn` |
 | Checking | Z3 process pool with push/pop, parallel per-function checking, disk proof cache, error recovery, explained counterexamples, `--check-overflow` | `docs/diagnostics.md` |
 | Foreign functions | `extern fn` bound to C symbols with `requires` proved and `ensures` trusted, linear `extern type` handles with a drop function, `link` for C libraries and glue files | `examples/ffi.tgn`, `docs/language/ffi.md` |
@@ -29,29 +30,30 @@ With C FFI, floats and gradual verification done, the first two items
 decide whether Tygin stays a verified niche language or becomes a
 general-purpose language that also verifies.
 
-1. **Constrained generics and standard collections.** Bounds on type
-   parameters (`T: Ord`, `T: Eq`, `T: Hash`, `T: Show`), still resolved by
-   monomorphization, so a generic `sort`, `max[T]` or `map[K, V]` can be
-   written. Then growable vectors, hash maps, sets and deques in a
-   standard library, with specs for their contents.
+1. **Standard collections and user-defined bounds.** Built-in bounds
+   (`T: Eq`, `Ord`, `Copy`, `Show`) are done; next are user-defined
+   bounds (`trait Hash { ... }`, `impl Hash for point`, resolved by
+   monomorphization), bounds on generic types, then growable vectors,
+   hash maps, sets and deques in a standard library, with specs for
+   their contents.
 2. **Function values.** Plain function pointers first (no captures:
    comparators, callbacks, `map`/`filter`), then closures. A closure that
    captures a linear value is linear itself (called once, or borrowed).
 3. **Error handling.** A standard `result[T, E]` and a propagation
    operator (`?`), so a chain of fallible calls is not a nest of
    `match`es.
-4. **Standard library.** Time, randomness, more math (`pow`, `exp`,
-   `log`, trigonometry, `parse_float`, facts about float values), string
-   formatting and interpolation, parsing, UTF-8 texts, directories,
-   buffered file writes, sockets (and kqueue on macOS), JSON.
-   (Command-line arguments and environment are done.)
+4. **Standard library.** Facts about float values, string formatting
+   and interpolation, UTF-8 texts, directories, buffered file writes,
+   sockets (and kqueue on macOS), JSON, a time type (dates, formatting).
+   (Done: command-line arguments, environment, float math, `parse_float`,
+   clocks and random numbers.)
 5. **Data structures in the type system.** Contents tracked through enum
    payloads and generic record fields; records directly as array
    elements (with a constructor that does not copy); records and
    channels in `var`s; tuples as parameters and nested tuples; records
    and arrays as type arguments.
 6. **Language polish.** `for x in a` over arrays and lists, reverse and
-   stepped ranges; lexicographic `decreases`; method-call syntax;
+   stepped ranges; method-call syntax;
    `==`/`print` on records and enums with payloads; fixed-width integers
    (`u8`, `i32`) and overflow checking on by default.
 7. **Specifications.** Ghost lets to name contents mid-body, multisets

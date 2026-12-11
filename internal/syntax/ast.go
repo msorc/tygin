@@ -295,7 +295,7 @@ type WhileS struct {
 	Pos       diag.Pos
 	Cond      Expr
 	Invs      []Expr
-	Decreases Expr // nil: the loop may run forever
+	Decreases []Expr // empty: the loop may run forever; several: a lexicographic tuple
 	Body      *BlockE
 }
 
@@ -398,9 +398,15 @@ func (k DeclKind) String() string {
 
 type StaticParam struct {
 	Name string
-	Sort string // "int", "bool" or the name of an enum
+	Sort string // "int", "bool", "type" or the name of an enum
 	Pos  diag.Pos
+	// Bounds of a type parameter ('T: Ord + Show'): the built-in bound
+	// names in source order. Sort is then "type"; 'T: type' has none.
+	Bounds []string
 }
+
+// BoundNames are the built-in bounds a type parameter may have.
+var BoundNames = map[string]bool{"Eq": true, "Ord": true, "Copy": true, "Show": true}
 
 type Param struct {
 	Name string
@@ -426,8 +432,8 @@ type FnDecl struct {
 	Ret          *Ret // nil: unit
 	Requires     []Expr
 	Ensures      []Expr
-	Decreases    Expr
-	Body         Expr // nil for axioms and extern fns
+	Decreases    []Expr // a tuple of measures, compared lexicographically
+	Body         Expr   // nil for axioms and extern fns
 	// Extern marks 'extern fn': a C function with no body, called as
 	// CSym (the name as written when no '= "symbol"' is given; it is
 	// not renamed by qualified imports).

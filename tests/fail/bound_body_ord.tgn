@@ -1,0 +1,5 @@
+// expect: '<' needs the bound 'Ord' on type parameter 'T'
+fn smaller[T: Eq](a: T, b: T) -> bool = a < b
+fn main() {
+  println(smaller(1, 2));
+}

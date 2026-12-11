@@ -27,7 +27,7 @@ func Instantiate(d *FnDecl, sub map[string]TypeExpr) *FnDecl {
 	}
 	n.Requires = c.exprs(d.Requires)
 	n.Ensures = c.exprs(d.Ensures)
-	n.Decreases = c.expr(d.Decreases)
+	n.Decreases = c.exprs(d.Decreases)
 	n.Body = c.expr(d.Body)
 	return &n
 }
@@ -244,7 +244,7 @@ func (c *cloner) stmt(s Stmt) Stmt {
 	case *SpawnS:
 		return &SpawnS{Pos: s.Pos, Call: c.expr(s.Call).(*CallE)}
 	case *WhileS:
-		return &WhileS{Pos: s.Pos, Cond: c.expr(s.Cond), Invs: c.exprs(s.Invs), Decreases: c.expr(s.Decreases), Body: c.expr(s.Body).(*BlockE)}
+		return &WhileS{Pos: s.Pos, Cond: c.expr(s.Cond), Invs: c.exprs(s.Invs), Decreases: c.exprs(s.Decreases), Body: c.expr(s.Body).(*BlockE)}
 	case *ForS:
 		return &ForS{Pos: s.Pos, Var: s.Var, VarPos: s.VarPos, Lo: c.expr(s.Lo), Hi: c.expr(s.Hi), Invs: c.exprs(s.Invs), Body: c.expr(s.Body).(*BlockE)}
 	case *LetRecS:

@@ -356,6 +356,8 @@ func staticParams(ps []syntax.StaticParam) string {
 	for _, sp := range ps {
 		if sp.Sort == "int" {
 			parts = append(parts, sp.Name)
+		} else if len(sp.Bounds) > 0 {
+			parts = append(parts, sp.Name+": "+strings.Join(sp.Bounds, " + "))
 		} else {
 			parts = append(parts, sp.Name+": "+sp.Sort)
 		}
@@ -419,6 +421,14 @@ func (p *printer) variant(v syntax.VariantDecl) string {
 
 // flatExpr prints e on one line even if it has blocks (used inside
 // types and clauses, which are short in practice).
+func (p *printer) flatExprs(es []syntax.Expr) string {
+	parts := make([]string, len(es))
+	for i, e := range es {
+		parts[i] = p.flatExpr(e)
+	}
+	return strings.Join(parts, ", ")
+}
+
 func (p *printer) flatExpr(e syntax.Expr) string {
 	if s, ok := p.sub(func(q *printer) { q.expr(e) }); ok {
 		return s
@@ -527,17 +537,15 @@ func (p *printer) fnHead(d *syntax.FnDecl) (string, []string) {
 	for _, e := range d.Ensures {
 		cl = append(cl, "ensures "+p.flatExpr(e))
 	}
-	if d.Decreases != nil {
-		cl = append(cl, "decreases "+p.flatExpr(d.Decreases))
+	if len(d.Decreases) > 0 {
+		cl = append(cl, "decreases "+p.flatExprs(d.Decreases))
 	}
 	return b.String(), cl
 }
 
 func (p *printer) clauseExprs(d *syntax.FnDecl) []syntax.Expr {
 	out := append(append([]syntax.Expr(nil), d.Requires...), d.Ensures...)
-	if d.Decreases != nil {
-		out = append(out, d.Decreases)
-	}
+	out = append(out, d.Decreases...)
 	return out
 }
 
@@ -877,9 +885,9 @@ func (p *printer) while(s *syntax.WhileS) {
 		cl = append(cl, "invariant "+p.flatExpr(inv))
 		exprs = append(exprs, inv)
 	}
-	if s.Decreases != nil {
-		cl = append(cl, "decreases "+p.flatExpr(s.Decreases))
-		exprs = append(exprs, s.Decreases)
+	if len(s.Decreases) > 0 {
+		cl = append(cl, "decreases "+p.flatExprs(s.Decreases))
+		exprs = append(exprs, s.Decreases...)
 	}
 	one := strings.Join(append([]string{"while " + cond}, cl...), " ")
 	if len(cl) == 0 || (p.fits(one+" {") && !p.hasComment(exprs[0].Info().Pos, s.Body.Pos) &&

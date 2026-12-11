@@ -66,6 +66,38 @@ fn sum_to(n: nat) -> (r: int) ensures 2 * r == n * (n + 1) decreases n {
 Functions without `decreases` are allowed but may not terminate. Lemmas
 must terminate.
 
+### Lexicographic measures
+
+`decreases a, b, c` is a tuple of ints compared lexicographically: the
+call (or loop iteration) must make some component smaller, that
+component must be `>= 0` before, and all components before it must be
+unchanged. Later components may grow when an earlier one shrinks.
+Ackermann's function needs this:
+
+```tygin
+fn ack(m: nat, n: nat) -> (r: int) ensures r >= 0 decreases m, n {
+  if m == 0 {
+    n + 1
+  } else if n == 0 {
+    ack(m - 1, 1)
+  } else {
+    ack(m - 1, ack(m, n - 1))
+  }
+}
+
+fn main() {
+  println(ack(2, 3));
+}
+```
+
+`while` loops and lemmas take tuples too (`while i > 0 || j > 0
+invariant i >= 0 && j >= 0 decreases i, j { ... }`; see
+`examples/ackermann.tgn`). A single int is a tuple of length one. In a
+mutually recursive group every member's tuple must have the same length
+(it is an error otherwise: pad a shorter one with a constant `0`). When
+a proof fails, the message shows the tuple on entry and for the call,
+for example `(1, 0) on entry and still (1, 0) for this call`.
+
 ### Mutual recursion
 
 Functions that call each other in a cycle form a *recursive group* (a

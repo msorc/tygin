@@ -1,0 +1,259 @@
+package check
+
+import (
+	"strings"
+
+	"github.com/misha/tygin/internal/diag"
+	"github.com/misha/tygin/internal/static"
+	"github.com/misha/tygin/internal/syntax"
+)
+
+// Bounds on type parameters ('fn max[T: Ord](a: T, b: T) -> T').
+//
+// A call checks that each type argument satisfies its parameter's
+// bounds (checkBounds), so a wrong type is reported where it is passed.
+// A generic function with at least one bound is also checked once on
+// its own, against its bounds: it is instantiated with an *archetype*
+// for each type parameter, a placeholder enum named 'T@f' (shown as
+// 'T') that has no variants and no indices, is linear unless the bounds
+// allow copying, and supports '==', '<' and 'print' only as far as the
+// bounds say (the hooks call needCap). That instance is never compiled;
+// its errors point into the declaration itself. Real instances are
+// still checked per type as before, so a proof the archetype cannot
+// state is still verified for every concrete type.
+//
+// A generic whose type parameters all say 'type' has no archetype
+// instance: it keeps the per-instance checking (backwards compatible).
+
+// caps is what a type parameter's bounds allow.
+type caps struct{ eq, ord, copy, show bool }
+
+// capsOf normalizes a list of bounds: Ord implies Eq, and every bound
+// implies Copy, since every type that has one is copyable today.
+func capsOf(bounds []string) caps {
+	var k caps
+	for _, b := range bounds {
+		switch b {
+		case "Eq":
+			k.eq = true
+		case "Ord":
+			k.eq, k.ord = true, true
+		case "Show":
+			k.show = true
+		}
+	}
+	k.copy = len(bounds) > 0
+	return k
+}
+
+func (k caps) has(bound string) bool {
+	switch bound {
+	case "Eq":
+		return k.eq
+	case "Ord":
+		return k.ord
+	case "Copy":
+		return k.copy
+	case "Show":
+		return k.show
+	}
+	return false
+}
+
+// archInfo marks the EnumDef of an archetype.
+type archInfo struct {
+	param  string   // T
+	fn     string   // the generic function declaring it
+	bounds []string // as written
+	caps   caps
+	pos    diag.Pos // of the type parameter
+}
+
+// bounded tells whether some type parameter of d has a bound.
+func bounded(d *syntax.FnDecl) bool {
+	for _, tp := range d.TypeParams {
+		if len(tp.Bounds) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// isArch tells whether a type name is, or is built from, an archetype.
+func isArch(name string) bool { return strings.Contains(name, "@") }
+
+// archDisplay removes the '@f' parts of archetype names: 'option[T@f]'
+// shows as 'option[T]'.
+func archDisplay(s string) string {
+	if !strings.Contains(s, "@") {
+		return s
+	}
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] != '@' {
+			b.WriteByte(s[i])
+			continue
+		}
+		for i+1 < len(s) && isNameByte(s[i+1]) {
+			i++
+		}
+	}
+	return b.String()
+}
+
+func isNameByte(c byte) bool {
+	return c == '_' || c == '.' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
+}
+
+// archClean shows archetypes by their parameter names in an error.
+func archClean(e *diag.Error) {
+	e.Msg = archDisplay(e.Msg)
+	for i, n := range e.Notes {
+		e.Notes[i] = archDisplay(n)
+	}
+}
+
+// boundsText writes a type parameter's bounds as in a declaration.
+func boundsText(param string, bounds []string) string {
+	if len(bounds) == 0 {
+		return param + ": type"
+	}
+	return param + ": " + strings.Join(bounds, " + ")
+}
+
+// archetypes creates (once) the archetype of each type parameter of g
+// and returns them as type arguments.
+func (c *checker) archetypes(g *generic) []syntax.TypeExpr {
+	d := g.decl
+	out := make([]syntax.TypeExpr, len(d.TypeParams))
+	for i, tp := range d.TypeParams {
+		name := tp.Name + "@" + d.Name
+		k := capsOf(tp.Bounds)
+		def := &EnumDef{
+			Decl:   &syntax.EnumDecl{Pos: tp.Pos, Name: name},
+			Name:   name,
+			Linear: !k.copy,
+			Arch:   &archInfo{param: tp.Name, fn: d.Name, bounds: tp.Bounds, caps: k, pos: tp.Pos},
+		}
+		c.enums.putNew(name, def)
+		out[i] = &syntax.TNamed{Pos: tp.Pos, Name: name}
+	}
+	return out
+}
+
+// archOf returns the archetype info of t, if t is a type parameter's
+// archetype.
+func (c *checker) archOf(t Ty) *archInfo {
+	if et, ok := t.(TyEnum); ok && isArch(et.Name) {
+		if def, ok := c.enums.get(et.Name); ok && def.Arch != nil {
+			return def.Arch
+		}
+	}
+	return nil
+}
+
+// needCap reports an operation on a value of a type parameter that its
+// bounds do not allow.
+func (fs *fstate) needCap(a *archInfo, bound string, pos diag.Pos, what string) {
+	if a.caps.has(bound) {
+		return
+	}
+	throw(diag.Errorf(pos, "%s needs the bound '%s' on type parameter '%s'", what, bound, a.param).
+		Note("'%s' declares [%s] at %s; add it: [%s]", a.fn, boundsText(a.param, a.bounds), lineRef(pos, a.pos),
+			boundsText(a.param, append(append([]string(nil), a.bounds...), bound))))
+}
+
+// satisfies tells whether the type argument t has bound b, and if not,
+// why.
+func (c *checker) satisfies(t syntax.TypeExpr, b string) (bool, string) {
+	switch t := t.(type) {
+	case *syntax.TInt, *syntax.TNat, *syntax.TFloat:
+		return true, ""
+	case *syntax.TBool:
+		if b == "Ord" {
+			return false, "bools have '==' but no order ('<')"
+		}
+		return true, ""
+	case *syntax.TStr:
+		if b == "Eq" || b == "Ord" {
+			return false, "str values cannot be compared; texts can, with text_eq and text_cmp"
+		}
+		return true, ""
+	case *syntax.TUnit:
+		if b == "Copy" {
+			return true, ""
+		}
+		return false, "unit has no '==', '<' or print"
+	case *syntax.TNamed:
+		if def, ok := c.enums.get(t.Name); ok {
+			switch {
+			case def.Arch != nil:
+				if def.Arch.caps.has(b) {
+					return true, ""
+				}
+				return false, "'" + def.Arch.fn + "' declares [" + boundsText(def.Arch.param, def.Arch.bounds) + "]; add '" + b + "' there"
+			case def.Linear:
+				return false, "'" + archDisplay(t.Name) + "' is linear (each value is used exactly once), so it has none of Copy, Eq, Ord and Show"
+			case def.Simple:
+				return true, ""
+			case b == "Copy":
+				return true, ""
+			}
+			return false, "'" + archDisplay(t.Name) + "' has payloads or indices; only enums like 'enum Color { Red, Green }' have '==', '<' and print"
+		}
+		if _, ok := c.recs.get(t.Name); ok {
+			return false, "records are linear (each value is used exactly once), so they have none of Copy, Eq, Ord and Show"
+		}
+		if t.Name == "sender" || t.Name == "receiver" {
+			return false, "channel endpoints are linear, so they have none of Copy, Eq, Ord and Show"
+		}
+	}
+	return false, ""
+}
+
+// checkBounds checks the type arguments of a call to the generic d.
+func (c *checker) checkBounds(d *syntax.FnDecl, targs []syntax.TypeExpr, pos diag.Pos) {
+	for i, tp := range d.TypeParams {
+		for _, b := range tp.Bounds {
+			ok, why := c.satisfies(targs[i], b)
+			if ok {
+				continue
+			}
+			name := archDisplay(syntax.TypeString(targs[i]))
+			err := diag.Errorf(pos, "type '%s' does not satisfy '%s' required by '%s'", name, b, d.Name).
+				Note("'%s' declares [%s] at %s", d.Name, boundsText(tp.Name, tp.Bounds), lineRef(pos, tp.Pos))
+			if why != "" {
+				err = err.Note("%s", why)
+			}
+			throw(err)
+		}
+	}
+}
+
+// noBoundName rejects a user type named like a built-in bound: '[s: Ord]'
+// would read as a bounded type parameter.
+func noBoundName(name string, pos diag.Pos) {
+	if syntax.BoundNames[name] {
+		errf(pos, "'%s' is the name of a built-in bound (Eq, Ord, Copy, Show); pick another name", name)
+	}
+}
+
+// enumOrder checks '<', '<=', '>' or '>=' on enum values: a simple enum
+// is ordered by declaration (its tags), an archetype needs 'Ord'.
+func (fs *fstate) enumOrder(e *syntax.BinE, a TyEnum, rt Ty) Ty {
+	if hasErr(rt) {
+		return TyBool{fs.fresh("", static.SBool)}
+	}
+	b, ok := rt.(TyEnum)
+	if !ok || b.Name != a.Name {
+		errf(e.R.Info().Pos, "cannot compare %s with %s", shape(a), shape(rt))
+	}
+	if arch := fs.c.archOf(a); arch != nil {
+		fs.needCap(arch, "Ord", e.Pos, "'"+e.Op+"'")
+		return TyBool{fs.fresh("("+srcText(e)+")", static.SBool)}
+	}
+	if !fs.c.enums.at(a.Name).Simple {
+		errf(e.Pos, "'%s' orders only enums without payloads or indices (by declaration order); use 'match' to look inside a %s", e.Op, archDisplay(a.Name))
+	}
+	return TyBool{static.Bin(e.Op, a.Idx[0], b.Idx[0])}
+}

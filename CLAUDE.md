@@ -56,7 +56,7 @@ whole programs.
 | `internal/format` | `tygin fmt`: prints the AST back as canonical source, keeping comments. Must stay idempotent and AST-preserving (tested on every repository file) |
 | `internal/lsp` | `tygin lsp`: hand-written JSON-RPC/LSP over stdio; incremental sync (UTF-16 ranges); debounced, serialized checks; diagnostics, formatting, hover (inferred types of locals from `check.Info`, else declarations), definition, completion (`complete.go`) |
 | `internal/static` | static terms (`Var`, `IntC`, `BoolC`, `App`), light simplifying constructors, `Subst`, printing as Tygin source; `eval.go` evaluates a term in a counterexample model; `smt.go` keeps a pool of `z3 -in` processes (each query in push/pop; idle processes are reused most-recent-first, at most one per CPU; a `sat` answer is re-asked after `(reset)` so models do not depend on scheduling), renames query vars canonically, and caches results in memory and on disk (`TYGIN_CACHE`, `off` to disable), with model parsing for counterexamples |
-| `internal/check` | `sig.go` elaborates signatures; `slots.go` elaborates record types and handles array contents inside records (slots, writes through fields, aliasing at calls); `group.go` elaborates all enums and records as one group (shells, indices, linearity, then fields) so they may refer to each other; `check.go` holds per-function state, `prove`, return matching and leak errors; `infer.go` handles expressions and statements, linearity, records and fields; `recover.go` holds error recovery (`recovering`, `TyErr`, poison, lenient); `enum.go` handles enums, field templates, constructors, `match`, and the n-way branch join shared with `if`; `generic.go` handles type-argument inference and instantiation; `passthru.go` infers which inputs a generic function's results are (indices through `T`); `gentype.go` handles generic enums/records and the locked type tables; `call.go` handles calls, built-ins, index unification and termination; `linarr.go` handles arrays of linear enums (element places, `replace`, `arr_new` of a payload-free variant, element tag tests, the borrowed-element `match` rule); `scc.go` builds the recursive groups (SCCs of the call graph) and checks measures across them; `chan.go` handles `spawn` and channels; `info.go` is the opt-in position table for tools (`CheckWithInfo`); `pos.go` formats cross-file line references in notes; `explain.go` explains failed proofs in user terms (measure values, failing loop paths); `text.go` handles owned texts, files, their built-ins and the built-in enums `line`/`opened`/`maybe_int`/`env`; `float.go` handles floats (mixed-operand errors, `to_float`/`to_int`/math built-ins); `ffi.go` handles extern types (`TyHandle`) and the shape check of `extern fn` signatures; `gradual.go` handles `try_get`/`try_set`/`try_div` (built-in enum `maybe[T]`), runtime checks in checked/trusted fns (`proveCheck`), the trusted-fn proof skip and `assume` |
+| `internal/check` | `bounds.go` handles bounds on type parameters (call-site checks, archetype instances); `sig.go` elaborates signatures; `slots.go` elaborates record types and handles array contents inside records (slots, writes through fields, aliasing at calls); `group.go` elaborates all enums and records as one group (shells, indices, linearity, then fields) so they may refer to each other; `check.go` holds per-function state, `prove`, return matching and leak errors; `infer.go` handles expressions and statements, linearity, records and fields; `recover.go` holds error recovery (`recovering`, `TyErr`, poison, lenient); `enum.go` handles enums, field templates, constructors, `match`, and the n-way branch join shared with `if`; `generic.go` handles type-argument inference and instantiation; `passthru.go` infers which inputs a generic function's results are (indices through `T`); `gentype.go` handles generic enums/records and the locked type tables; `call.go` handles calls, built-ins, index unification and termination; `linarr.go` handles arrays of linear enums (element places, `replace`, `arr_new` of a payload-free variant, element tag tests, the borrowed-element `match` rule); `scc.go` builds the recursive groups (SCCs of the call graph) and checks measures across them; `chan.go` handles `spawn` and channels; `info.go` is the opt-in position table for tools (`CheckWithInfo`); `pos.go` formats cross-file line references in notes; `explain.go` explains failed proofs in user terms (measure values, failing loop paths); `text.go` handles owned texts, files, their built-ins and the built-in enums `line`/`opened`/`maybe_int`/`env`; `float.go` handles floats (mixed-operand errors, `to_float`/`to_int`/math built-ins); `ffi.go` handles extern types (`TyHandle`) and the shape check of `extern fn` signatures; `gradual.go` handles `try_get`/`try_set`/`try_div` (built-in enum `maybe[T]`), runtime checks in checked/trusted fns (`proveCheck`), the trusted-fn contract skip and `assume` |
 | `internal/cgen` | emits GNU C11 (statement expressions `({ ... })`); `GenerateDebug` (`-g`) adds `#line N "abs/path.tgn"` on its own line at each function, statement, block result and match arm (`gen.line`), and maps the code after each function back to `generated.c` (`resetMarker`); erases lemmas, asserts and indices; `runtime.go` is the green-thread runtime (C), included only when a program spawns or uses channels; `text.go` is texts and files (`tl_text`, `tl_file`), included only when used; `stack.go` runs main on a large stack; `float.go` is float literals, `tl_to_int`, float printing and the math wrappers, included only when used; `ffi.go` emits extern fn prototypes (asm-labelled `tlx_` names), their `tl_` wrappers and extern types' drop functions; `gradual.go` emits runtime checks (`RTCheck` nodes, `tl_check_*`, exit 4) and the `try_` built-ins |
 | `internal/diag` | Rust-style diagnostics with source caret and notes. `Pos.File` is "" in the root file and the path in imported files |
 | `examples/`, `apps/` | programs that must verify and run; library files that are imported live in `apps/lib/` (not run on their own) |
@@ -109,7 +109,12 @@ whole programs.
   members have `decreases` and some don't is an error naming the
   missing one; a group with none is partial. Lemmas must have
   `decreases` if recursive (also mutually), and may call only earlier
-  lemmas or lemmas of their own group.
+  lemmas or lemmas of their own group. A measure is a tuple
+  (`Decreases []Expr`, `Sig.Dec []static.Term`): `lexDecreases` proves
+  `OR_i (a'_i < a_i && a_i >= 0 && a'_j == a_j for j < i)`; loops use
+  the same (`loopStmt`). Members of a mutually recursive group must
+  have tuples of equal length (`mismatchedMeasures`; no padding).
+  Explanations (`whyNoDescent`, `whyNoProgress`) print tuples of values.
 - Linearity: `fstate.consumed` maps binding to the position where it was
   consumed. Using a variable by value moves it. `&T` params borrow. Both `if`
   branches must consume the same pre-existing bindings. A value can't be both
@@ -174,7 +179,7 @@ whole programs.
   construction (unsolved indices are solved from payload fields or
   `i == e`/`b`/`!b` conjuncts, else `V[i = e](...)`) and the invariant is
   the disjunction of `where`s. Payloads are scalars, enums (any, in any
-  order), arrays or records, and `==`/`print` work only for simple
+  order), arrays or records, and `==`/`<`/`print` work only for simple
   enums (tag-indexed, no payloads). An index may be declared `n: nat`
   (adds `n >= 0` to `EnumDef.Inv`; enums only).
 - Variant-own indices (`VariantDef.Locals`): unbound names in payload
@@ -253,6 +258,24 @@ whole programs.
   templates and emits instances as `ti_f_N` (`FnDecl.CName`, `CallE.CName`).
   So proofs and linearity are checked per instance, and an unused generic
   body is never checked. Errors get a note `in 'f[int]', needed at ...`.
+- Bounds (`bounds.go`): `[T: Ord + Show]` parses to `StaticParam{Sort:
+  "type", Bounds}` (`syntax.BoundNames`: Eq, Ord, Copy, Show; reserved as
+  type names, `noBoundName`; rejected on generic types by the parser).
+  `capsOf` normalizes: Ord => Eq, every bound => Copy. `genericCall`
+  calls `checkBounds` (`satisfies` per type argument, with a "why" note)
+  before `instantiate`. A generic with any bound (`bounded`) gets an
+  *archetype* instance: `archetypes` registers per type parameter an
+  `EnumDef{Arch: archInfo}` named `T@f` (no variants, no params, `Linear`
+  unless Copy; `tyInvariants` nil), and `instantiateAs(.., root)` queues
+  `f[T@f]` (`Sig.ArchRoot`; any instance whose key mentions `@` is
+  `Sig.Arch`). Hooks: `==`/`!=` (Eq), `enumOrder` for `<`.. (Ord; also
+  orders simple enums by tag), `print` (Show), `free`/`match` (never),
+  `wantInt` note, `leakErr`/`usedUpErr` notes; each calls `needCap` or
+  `archOf`. Arch instances are not appended to `prog.Decls` (nor `@`
+  enum/record instances to `prog.Enums/Types`); their errors are cleaned
+  (`archClean`/`archDisplay`: `T@f` shows as `T`, also in `tyString`,
+  `shape`), and a concrete instance's error with the same position and
+  message as an arch one is dropped. Unbounded generics get no archetype.
 - Indices through `T` (`passthru.go`): before bodies are checked,
   `passSummaries` analyses every generic body (syntactically, a
   deterministic fixpoint over recursion) for what each result can be: a
@@ -538,8 +561,17 @@ whole programs.
   reach the solver (requires, invariants, lengths, indices). Built-ins
   (`floatBuiltins`, added to `builtins`): `to_float(i)`, `to_int(x)`
   (a fresh int with `inInt64`; C `tl_to_int` truncates, saturates, NaN
-  is 0), `sqrt`/`floor`/`ceil`/`fabs` (`tl_sqrt` ... over math.h; the
-  `TYGIN_LIBM` marker makes the CLI link `-lm`). The lexer reads `1.5`,
+  is 0), `sqrt`/`floor`/`ceil`/`fabs`/`pow`/`exp`/`log`/`sin`/`cos`/`tan`/`atan2`/`round`/`pi`
+  (`tl_sqrt` ... over math.h, `mathArity`; the `TYGIN_LIBM` marker makes
+  the CLI link `-lm`), `parse_float` (borrows a text; prelude enum
+  `maybe_float { NotFloat, IsFloat(value: float) }`, strict decimal in
+  `tl_parse_float`) and `float_to_text` (owned text, `tl_float_fmt`).
+  `stdlib.go` (check and cgen): `now_ms` (`>= 0`), `wall_time_s`,
+  `random_int(lo, hi)` (proves `lo < hi`, result in `[lo, hi)`),
+  `random_float`, `seed_random`; the C generator is one atomic
+  splitmix64 state seeded from /dev/urandom on first use, so it is
+  safe with and without tasks. These names are reserved: an `extern fn`
+  uses `c_pow = "pow"`. The lexer reads `1.5`,
   `1e-3`, `2.0E+10` (a digit must follow `.`, so `0..n` stays a range;
   a letter right after a number is "malformed number"); `FloatE.Text`
   keeps the spelling for `fmt`, cgen prints the shortest round-trip
@@ -641,6 +673,7 @@ import "lib/ints"   // file start only: all declarations of lib/ints.tgn (relati
 import "lib/stock" as stock   // qualified: stock.item, stock.take(it, 3), stock.Low
 fn get(a: &arr(int, n), i: int) -> int requires 0 <= i && i < n { a[i] }
 fn fact(n: nat) -> (r: int) ensures r >= 1 decreases n { if n == 0 { 1 } else { n * fact(n - 1) } }
+fn ack(m: nat, n: nat) -> int decreases m, n { if m == 0 { n + 1 } else if n == 0 { ack(m - 1, 1) } else { ack(m - 1, ack(m, n - 1)) } }   // lexicographic tuple
 fn is_even(n: nat) -> bool decreases n { if n == 0 { true } else { is_odd(n - 1) } }   // is_odd likewise: mutual, each call shrinks
 lemma l(a: nat, b: nat, c: nat) requires a <= b ensures a * c <= b * c decreases c { if c > 0 { l(a, b, c - 1) } }
 axiom ax(a: int, b: int) requires a >= 0 && b >= 0 ensures a * b >= 0
@@ -657,6 +690,7 @@ for i in 0..n invariant forall k :: 0 <= k && k < i ==> a[k] == 0 { a[i] = 0; } 
 var buf = arr_new(4, 0); ... if size == len(buf) { buf = grow(buf); } ... free(buf);   // var arrays stay linear
 spawn work(slice(a, 0, n / 2), clone(tx));   // slice(a, i, j): owned copy arr(T, j - i), 0 <= i <= j <= n proved, r[k] == a[i + k]
 fn last[T: type](a: &arr(T, n)) -> T requires n > 0 = a[n - 1]       // last(colors), last[T = int](xs)
+fn max[T: Ord](a: T, b: T) -> T = if b < a { a } else { b }            // bounds: Eq, Ord, Copy, Show; T: Ord + Show
 type ranks(k) requires k > 0 && sorted(top, k) { top: arr(int, k) }   // invariant over a field's contents
 fn bump_last(r: &ranks(k)) ensures r.top[k - 1] == old(r.top)[k - 1] + 1 { r.top[k - 1] = r.top[k - 1] + 1; }  // write in place, invariant re-proved
 fn work(a: arr(int, n), out: sender[int]) { free(a); send(out, n); close(out); }   // spawn work(xs, clone(tx));
@@ -700,7 +734,9 @@ trusted fn isqrt(x: nat) -> (r: int) ensures r * r <= x { ... }   // checked fn 
 
 Built-ins: `arr_new(n, v)`, `replace(a, i, v)` (arrays of linear enums), `try_get(a, i)`, `try_set(a, i, v)`, `try_div(a, b)` (checked: no proof needed), `free(a)` (arrays, records, linear enums and extern handles), `len(a)`, `slice(a, i, j)` (arrays and texts), `print(x)`, `println(x?)`,
 `read_int()`, `read_byte()` (`-1..255`, -1 at EOF), `sleep_ms(ms)`; floats: `to_float(i)`, `to_int(x)`
-(truncating, saturating, NaN is 0), `sqrt(x)`, `floor(x)`, `ceil(x)`, `fabs(x)`; texts: `text_of(s)`, `concat(a, b)`,
+(truncating, saturating, NaN is 0), `sqrt(x)`, `floor(x)`, `ceil(x)`, `fabs(x)`, `pow(x, y)`, `exp`, `log`, `sin`, `cos`, `tan`, `atan2(y, x)`, `round`, `pi()`,
+`parse_float(t)` (`IsFloat(v)` | `NotFloat`), `float_to_text(x)`; clocks and random: `now_ms()`, `wall_time_s()`,
+`random_int(lo, hi)` (needs `lo < hi`; result in `[lo, hi)`), `random_float()`, `seed_random(s)`; texts: `text_of(s)`, `concat(a, b)`,
 `append_text(a, b)`, `append_byte(t, b)`, `slice(t, i, j)`, `byte_at(t, i)`, `text_eq`, `text_cmp`, `int_to_text(x)`,
 `parse_int(t)`, `read_line()`; files: `open_read(path)`, `open_write(path)`, `read_line_from(f)`, `write_text(f, x)`,
 `close_file(f)`, `remove_file(path)`, `process_id()`; program: `arg_count()`, `arg(i)` (owned text, `0 <= i < arg_count()`), `get_env(name)` (`Unset` | `Set(value)`); and for tasks `channel[T = int](cap)`
@@ -755,12 +791,19 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`. Comments:
   result is (syntactically) one of the inputs, a payload/field of one, or
   built from them (`passthru.go`). Computed results (`x + 1`), array
   reads and `var`s give no fact. Generic bodies (functions and types) are
-  checked only when instantiated.
+  checked only when instantiated, except functions with a bound, which
+  are also checked once against their bounds. Bounds are the built-in
+  Eq, Ord, Copy and Show only (no user traits, no bounds on generic
+  types); every bound implies Copy; a bounded declaration cannot use a
+  `T` value in static expressions (`requires x < y` over `T`), `match`
+  on it or free it, and its `T: type` parameters are treated as linear.
 - Floats are opaque to the solver: no facts about float values (a
   comparison is an unknown bool, `to_int(x)` an unknown int64), no
   floats in static expressions, no `%` on floats, no float literals for
-  inf/NaN, no `parse_float` or float-to-text conversion, and only
-  `sqrt`/`floor`/`ceil`/`fabs` as math.
+  inf/NaN, no facts about float values (`sin(x)` is just a float), and no
+  float hex/`inf`/`nan` parsing. Random numbers come from one shared
+  atomic state: with several tasks drawing, a seed fixes the stream
+  but not which task gets which number.
 - The disk proof cache is keyed by the canonical query; set `TYGIN_CACHE=off`
   to force fresh proofs when debugging the solver bridge.
 - Recovery is per statement: after a structural error the rest of that
@@ -801,8 +844,8 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`. Comments:
   being written by a flusher when the program stops on an error may be
   cut. kqueue is not used, macOS gets poll(2). Tasks are not preempted:
   a loop that never waits keeps its worker.
-- Termination measures are single ints (no lexicographic `decreases a,
-  b`; offset them instead, e.g. `2 * s` and `2 * s + 1`). The call graph
+- Measures in one group must be tuples of the same length (no
+  padding). The call graph
   is syntactic, so a call in a branch that never runs still joins a
   group. Calls out of a group are not compared: a terminating group may
   still call a partial function or run a loop without `decreases`.

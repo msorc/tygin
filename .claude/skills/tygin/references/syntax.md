@@ -24,6 +24,7 @@ Declarations (top level, any order; lemmas may only call earlier lemmas):
 |---|---|
 | `fn f(x: int, a: &arr(int, n)) -> (r: int) requires P ensures Q decreases m { body }` | `= expr` instead of `{ body }`; no `->` means unit; `result` names an unnamed result |
 | `fn f[T: type](x: T) -> T` | generic; `f[T = int](...)` to give `T` |
+| `fn max[T: Ord](a: T, b: T) -> T` | bounded: `Eq` (`==`), `Ord` (`<`, implies Eq), `Show` (`print`), `Copy` (use twice or drop); `T: Ord + Show` |
 | `fn three[k]() -> int(k) requires k == 3 = 3` | static parameter, given as `three[k = 3]()` |
 | `enum State { Created, Paid }` | simple: indexed by variant; `==`, `print` work |
 | `enum shape { Circle(r: nat), Rect(w: nat, h: nat) }` | payloads, named or positional |
@@ -73,6 +74,10 @@ Built-ins:
 | `try_get(a, i)`, `try_set(a, i, v)`, `try_div(a, b)` | no proof needed: `maybe[T]` (`Just(value)` / `Nothing`), `bool` (written iff in bounds), `maybe[int]` (`Nothing` for `b == 0`) |
 | `print(x)`, `println(x)`, `println()` | int, bool, float, str, text, simple enum |
 | `to_float(i)`, `to_int(x)`, `sqrt(x)`, `floor(x)`, `ceil(x)`, `fabs(x)` | floats; `to_int` truncates toward zero, saturates, NaN gives 0; the result is an unknown int |
+| `pow(x, y)`, `exp`, `log`, `sin`, `cos`, `tan`, `atan2(y, x)`, `round`, `pi()` | float math, no facts; names reserved (an `extern fn` binds C `pow` as `c_pow`) |
+| `parse_float(t)`, `float_to_text(x)` | `IsFloat(v)` / `NotFloat` (whole text, decimal only); owned text |
+| `now_ms()`, `wall_time_s()` | monotonic ms (`>= 0`), Unix seconds |
+| `random_int(lo, hi)`, `random_float()`, `seed_random(s)` | needs `lo < hi`, result in `[lo, hi)`; float in `[0, 1)`; seed for repeatable runs |
 | `read_int()` | any int, unknown; the program stops with an error at end of input or on a non-number |
 | `read_byte()` | `-1..255`, `-1` at end of input |
 | `read_line()`, `read_line_from(f)` | `Eof` or `Line(t)` (owned text) |
@@ -208,7 +213,7 @@ fn div_nz(a: int, b: int) -> int requires b != 0 =
 // Generics: monomorphized; T is inferred from the arguments.
 enum option[T: type] { None, Some(value: T) }
 
-fn find_first[T: type](a: &arr(T, n), x: T) -> option[int] {
+fn find_first[T: Eq](a: &arr(T, n), x: T) -> option[int] {
   var r = -1;
   for i in 0..n {
     if a[i] == x {
@@ -221,6 +226,10 @@ fn find_first[T: type](a: &arr(T, n), x: T) -> option[int] {
 
 fn unwrap_or[T: type](o: option[T], d: T) -> T =
   match o { Some(v) => v, None => d }
+
+// Bounds: what the body needs from T, checked in the declaration and
+// at each call (max("a", "b") is rejected: str has no order).
+fn larger[T: Ord](a: T, b: T) -> T = if b < a { a } else { b }
 
 // A record owning an array; its index is the array's length, and its
 // invariant may talk about the array's contents by field name.
@@ -264,7 +273,8 @@ fn main() {
   println(div_nz(7, 2));
   let cs = arr_new(3, Red);
   cs[2] = Blue;
-  println(unwrap_or(find_first(cs, Blue), -1));  // 2 (== works on ints, bools, simple enums; not str)
+  println(unwrap_or(find_first(cs, Blue), -1));  // 2 (Eq: ints, bools, simple enums; not str)
+  println(larger(Red, Blue));  // Blue: simple enums are Ord by declaration order
   free(cs);
   let s = open("ann", 3);
   set_score(s, 1, 40);
@@ -367,7 +377,9 @@ fn main() {
   prove a lemma (`lemma mul_mono(a: nat, b: nat, c: nat) requires a <= b
   ensures a * c <= b * c decreases c { if c > 0 { mul_mono(a, b, c - 1) } }`).
 - Mutual recursion: either every function in the cycle has `decreases`
-  or none; offset measures (`2 * s`, `2 * s + 1`) to order calls.
+  or none, all with tuples of the same length; offset measures
+  (`2 * s`, `2 * s + 1`) or use a tuple (`decreases m, n`, compared
+  lexicographically) to order calls.
 
 ## Tasks and channels
 
@@ -605,8 +617,8 @@ fn main() {
   `const` pointer plus an `int64_t` length (owned ones as a pointer C
   must `free`), an extern type as `void *`. Results: int, nat, bool,
   float, str, unit or an extern type. libm: `link "m"` and
-  `extern fn pow(x: float, y: float) -> float`; a built-in name needs
-  another Tygin name: `extern fn c_sqrt(x: float) -> float = "sqrt"`.
+  `extern fn c_gamma(x: float) -> float = "tgamma"`; a built-in name (`pow`, `sqrt`) needs
+  another Tygin name: `extern fn c_pow(x: float, y: float) -> float = "pow"`.
 - The `ensures` is trusted, like an axiom: state only what the C code
   guarantees. Extern fns need no `decreases`, cannot be generic, cannot
   be in `impl`, and cannot be called from asserts, lemmas or specs.

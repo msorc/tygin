@@ -15,44 +15,58 @@ import (
 // value at the start and the end of the iteration in the counterexample,
 // the paths through the body on which it does not shrink, the vars of
 // the measure those paths leave unchanged, and the fix.
-func (fs *fstate) whyNoProgress(l *loopCtx, dec syntax.Expr, src, at string, before, after static.Term, headTy []Ty, model map[string]string) []string {
+func (fs *fstate) whyNoProgress(l *loopCtx, decs []syntax.Expr, src, at string, before, after []static.Term, headTy []Ty, model map[string]string) []string {
 	var notes []string
 	end, span := "at its end", "by the iteration"
 	if at != "" {
 		end, span = "at "+at, "before "+at
 	}
 	if model != nil {
-		bv, ok1 := static.Eval(before, model)
-		av, ok2 := static.Eval(after, model)
+		bv, ok1 := evalAll(before, model)
+		av, ok2 := evalAll(after, model)
+		d := 0 // first component that changes
+		if ok1 && ok2 {
+			for d < len(bv)-1 && av[d] == bv[d] {
+				d++
+			}
+		}
+		bs, as := tupleVals(bv), tupleVals(av)
 		switch {
-		case ok1 && bv < 0:
+		case ok1 && len(bv) == 1 && bv[0] < 0:
 			return []string{
-				fmt.Sprintf("the measure %s is %d at the start of the iteration, but it must stay >= 0 while the loop runs", src, bv),
+				fmt.Sprintf("the measure %s is %d at the start of the iteration, but it must stay >= 0 while the loop runs", src, bv[0]),
 				fmt.Sprintf("add an invariant that keeps %s >= 0 (such as a bound on the loop variable)", src),
 			}
-		case ok1 && ok2 && av == bv:
-			notes = append(notes, fmt.Sprintf("the measure %s is %d at the start of the iteration and still %d %s", src, bv, av, end))
-		case ok1 && ok2 && av > bv:
-			notes = append(notes, fmt.Sprintf("the measure %s is %d at the start of the iteration and grows to %d %s", src, bv, av, end),
+		case ok1 && ok2 && av[d] == bv[d] && d == len(bv)-1:
+			notes = append(notes, fmt.Sprintf("the measure %s is %s at the start of the iteration and still %s %s", src, bs, as, end))
+		case ok1 && ok2 && av[d] > bv[d]:
+			notes = append(notes, fmt.Sprintf("the measure %s is %s at the start of the iteration and grows to %s %s", src, bs, as, end),
 				"a measure counts down to 0: for a loop that counts up to a bound, use the distance left (like 'n - i')")
 			return notes
+		case ok1 && ok2 && len(bv) > 1 && bv[d] < 0:
+			return []string{
+				fmt.Sprintf("the measure %s is %s at the start of the iteration and %s %s, but the component that shrinks is negative before", src, bs, as, end),
+				"add an invariant that keeps the component that shrinks >= 0",
+			}
 		case ok1 && ok2:
-			notes = append(notes, fmt.Sprintf("the measure %s is %d at the start of the iteration and %d %s", src, bv, av, end))
+			notes = append(notes, fmt.Sprintf("the measure %s is %s at the start of the iteration and %s %s", src, bs, as, end))
 		}
 	}
-	shrink := static.Bin("<", after, before)
+	shrink := lexDecreases(before, after, false)
 	// The vars the measure mentions, as they were at the head and are now.
 	inMeasure := map[string]bool{}
-	walkExpr(dec, func(e syntax.Expr) {
-		switch e := e.(type) {
-		case *syntax.VarE:
-			inMeasure[e.Name] = true
-		case *syntax.FieldE:
-			if v := rootVar(e); v != nil {
-				inMeasure[v.Name] = true
+	for _, dec := range decs {
+		walkExpr(dec, func(e syntax.Expr) {
+			switch e := e.(type) {
+			case *syntax.VarE:
+				inMeasure[e.Name] = true
+			case *syntax.FieldE:
+				if v := rootVar(e); v != nil {
+					inMeasure[v.Name] = true
+				}
 			}
-		}
-	})
+		})
+	}
 	valid := func(extra, goal static.Term) bool {
 		hyps := append(fs.hyps[:len(fs.hyps):len(fs.hyps)], extra)
 		r, _, err := fs.c.solver.Check(fs.vars, hyps, goal)
@@ -115,31 +129,61 @@ func (fs *fstate) whyNoProgress(l *loopCtx, dec syntax.Expr, src, at string, bef
 
 // whyNoDescent explains a failed measure step at a recursive call: the
 // caller's measure on entry and the callee's at this call.
-func whyNoDescent(cur, next static.Term, curSrc, nextSrc string, model map[string]string) []string {
+func whyNoDescent(cur, next []static.Term, curSrc, nextSrc string, model map[string]string) []string {
 	if model == nil {
 		return nil
 	}
-	cv, ok1 := static.Eval(cur, model)
-	nv, ok2 := static.Eval(next, model)
+	cv, ok1 := evalAll(cur, model)
+	nv, ok2 := evalAll(next, model)
 	if !ok1 {
 		return nil
 	}
-	if cv < 0 {
-		return []string{fmt.Sprintf("the measure %s is %d on entry, but it must be >= 0 where the function recurses", curSrc, cv)}
+	if len(cv) == 1 && cv[0] < 0 {
+		return []string{fmt.Sprintf("the measure %s is %d on entry, but it must be >= 0 where the function recurses", curSrc, cv[0])}
 	}
 	if !ok2 {
 		return nil
+	}
+	d := 0 // first component that changes
+	for d < len(cv)-1 && nv[d] == cv[d] {
+		d++
+	}
+	if len(cv) > 1 && nv[d] < cv[d] && cv[d] < 0 {
+		return []string{fmt.Sprintf("the measure %s is %s on entry and %s for this call, but the component that shrinks is negative on entry", curSrc, tupleVals(cv), tupleVals(nv)),
+			"keep that component >= 0 with a 'requires'"}
 	}
 	call := ""
 	if nextSrc != curSrc {
 		call = " (" + nextSrc + ")"
 	}
 	still := ""
-	if nv == cv {
+	if nv[d] == cv[d] && d == len(cv)-1 {
 		still = "still "
 	}
-	return []string{fmt.Sprintf("the measure %s is %d on entry and %s%d for this call%s", curSrc, cv, still, nv, call),
+	return []string{fmt.Sprintf("the measure %s is %s on entry and %s%s for this call%s", curSrc, tupleVals(cv), still, tupleVals(nv), call),
 		"each recursive call must pass arguments that make the measure smaller, or the call must be on a path that stops recursing"}
+}
+
+// evalAll evaluates every term in the model.
+func evalAll(ts []static.Term, model map[string]string) ([]int64, bool) {
+	out := make([]int64, len(ts))
+	for i, t := range ts {
+		v, ok := static.Eval(t, model)
+		if !ok {
+			return nil, false
+		}
+		out[i] = v
+	}
+	return out, true
+}
+
+// tupleVals prints measure values: one as is, several as a tuple.
+func tupleVals(vs []int64) string {
+	parts := make([]string, len(vs))
+	for i, v := range vs {
+		parts[i] = fmt.Sprint(v)
+	}
+	return tupleText(parts)
 }
 
 // sameIndex says that the var name, of type h before and t now, has the

@@ -56,7 +56,7 @@ func Rename(prog *Program, f func(name string, pos diag.Pos) string) {
 		}
 		r.exprs(d.Requires)
 		r.exprs(d.Ensures)
-		r.expr(d.Decreases)
+		r.exprs(d.Decreases)
 		r.expr(d.Body)
 	}
 	for _, it := range prog.Items {
@@ -235,7 +235,9 @@ func walk(e Expr, f func(Expr)) {
 				for _, inv := range s.Invs {
 					walk(inv, f)
 				}
-				walk(s.Decreases, f)
+				for _, m := range s.Decreases {
+					walk(m, f)
+				}
 				walk(s.Body, f)
 			case *ForS:
 				walk(s.Lo, f)

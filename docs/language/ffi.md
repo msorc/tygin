@@ -89,11 +89,11 @@ Math functions of libm can be called directly with `link "m"`:
 ```tygin
 link "m"
 
-extern fn pow(x: float, y: float) -> float
-extern fn c_sqrt(x: float) -> float = "sqrt"  // sqrt is a built-in name
+extern fn c_pow(x: float, y: float) -> float = "pow"  // pow is a built-in name
+extern fn c_sqrt(x: float) -> float = "sqrt"
 
 fn main() {
-  println(pow(2.0, 10.0));
+  println(c_pow(2.0, 10.0));
   println(c_sqrt(2.0));
 }
 ```

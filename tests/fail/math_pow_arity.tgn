@@ -1,0 +1,2 @@
+// expect: takes 2 argument(s)
+fn main() { println(pow(2.0)); }

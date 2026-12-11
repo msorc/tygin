@@ -20,13 +20,13 @@ where a program asks for them ([gradual verification](language/gradual.md)).
 | [Texts and files](language/text-and-files.md) | Owned strings `text(n)` with proved byte and slice bounds, `read_line`, linear `file` handles, failed opens as values |
 | [Concurrency](language/concurrency.md) | `spawn`, channels, counted channels (a proved number of messages), arrays, records and lists as messages, `select` and timeouts, the M:N work-stealing runtime and its I/O poller, why there are no data races |
 | [Calling C](language/ffi.md) | `extern fn` with trusted contracts, linear `extern type` handles with a drop function, `link` for C libraries and glue files |
-| [Floats](language/floats.md) | `float` (C double): literals, IEEE arithmetic, opaque to the solver, `to_float`/`to_int`, `sqrt` and friends, how floats print |
+| [Floats](language/floats.md) | `float` (C double): literals, IEEE arithmetic, opaque to the solver, `to_float`/`to_int`, `sqrt`, `pow`, trigonometry, `parse_float`, clocks and random numbers, how floats print |
 | [Gradual verification](language/gradual.md) | Code that is not proved yet: `try_get`/`try_set`/`try_div`, `checked fn` (runtime checks where proofs fail), `trusted fn` and `assume` |
 | [Integer overflow](language/overflow.md) | `--check-overflow`: proving arithmetic fits in int64 |
 | [Enums and match](language/enums.md) | Sum types, indexed variants, exhaustive `match` |
 | [Business rules](language/business-rules.md) | KYC state machines, eligibility decisions and validated input as types |
 | [Recursive enums](language/recursive-types.md) | Lists and trees: linear heap enums with indices through the recursion |
-| [Generics](language/generics.md) | Generic functions, enums and records by monomorphization |
+| [Generics](language/generics.md) | Generic functions, enums and records by monomorphization; bounds (`T: Ord`, `Eq`, `Copy`, `Show`) |
 | [Tooling](tooling.md) | `import` and multi-file programs, `tygin fmt`, the language server (`tygin lsp`) and editor setup |
 | [Diagnostics](diagnostics.md) | Reading errors and counterexamples |
 | [Internals](internals.md) | How the compiler is put together |

@@ -100,7 +100,10 @@ syntactic call graph, computed before bodies are checked (a generic
 function and its instances are one node; `spawn` is not an edge). At
 each call inside a group the checker proves `measure_caller >= 0 &&
 measure_callee(args) < measure_caller`, so an endless call chain is
-impossible. Either all members of a group have `decreases` or none do; a
+impossible. A measure is a tuple (`decreases a, b`), compared
+lexicographically: some component i must shrink and be `>= 0` with all
+earlier components equal (`lexDecreases`); one int is a tuple of length
+one, and a group's tuples must have equal length. Either all members of a group have `decreases` or none do; a
 group without measures is allowed but partial, and its `ensures` are
 then partial-correctness facts. Lemmas must terminate, and may call only
 earlier lemmas or lemmas of their own group, which rules out circular
@@ -187,6 +190,21 @@ verified by the instance like any postcondition, and what it does not
 understand gives no fact. Generic enums and records are instantiated the
 same way (`option[int]` is a type name); a payload of type `T` keeps its
 index as an extra index of the instance, so `Some(3)` holds an `int(3)`.
+
+Bounds (`T: Eq`, `Ord`, `Copy`, `Show`, joined with `+`) move capability
+errors out of instances. A call checks each type argument against its
+bounds. A function with any bound is also instantiated once with an
+*archetype* per type parameter: a placeholder enum without variants or
+indices, linear unless a bound allows copying, on which `==`, `<` and
+`print` are allowed only as the bounds say (and `match`, arithmetic and
+`free` never). That instance is checked like any other and never
+compiled, so the body is checked against its bounds once, even if never
+called, by the same checker code rather than a second type system.
+Concrete instances are still checked, which keeps the proofs that need
+the real type (indices through `T`); errors the archetype already
+reported are not repeated. All bounds imply `Copy`, because only
+copyable types have them today; user-defined bounds would change that.
+Unbounded generics (`T: type` only) keep the template-style checking.
 
 ## Loops
 

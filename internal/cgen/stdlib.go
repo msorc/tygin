@@ -1,0 +1,84 @@
+package cgen
+
+import (
+	"fmt"
+
+	"github.com/misha/tygin/internal/syntax"
+)
+
+// Clocks and randomness. The random state is one atomic 64-bit counter
+// hashed by splitmix64, so tasks on any worker can draw from it; it is
+// seeded from the OS on first use, or by seed_random.
+
+var stdBuiltins = map[string]bool{
+	"now_ms": true, "wall_time_s": true, "random_int": true, "random_float": true, "seed_random": true,
+}
+
+func (g *gen) stdCall(e *syntax.CallE, args []string) string {
+	g.std = true
+	switch e.Name {
+	case "now_ms":
+		return "tl_now_ms()"
+	case "wall_time_s":
+		return "((int64_t)time(NULL))"
+	}
+	return fmt.Sprintf("tl_%s(%s)", e.Name, joinArgs(args))
+}
+
+func (g *gen) stdSupport() string {
+	if !g.std {
+		return ""
+	}
+	return stdC
+}
+
+const stdC = `
+#include <stdatomic.h>
+static int64_t tl_now_ms(void) {
+	struct timespec ts;
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+static _Atomic uint64_t tl_rng_state;
+static atomic_int tl_rng_seeded; /* 0 no, 2 being seeded, 1 yes */
+static uint64_t tl_rng_os_seed(void) {
+	uint64_t s = 0;
+	FILE *f = fopen("/dev/urandom", "rb");
+	if (f) {
+		if (fread(&s, sizeof s, 1, f) != 1) s = 0;
+		fclose(f);
+	}
+	if (!s) {
+		struct timespec ts;
+		clock_gettime(CLOCK_REALTIME, &ts);
+		s = (uint64_t)ts.tv_nsec * 0x9e3779b97f4a7c15ULL ^ (uint64_t)ts.tv_sec;
+	}
+	return s;
+}
+static tl_unit tl_seed_random(int64_t s) {
+	atomic_store(&tl_rng_state, (uint64_t)s);
+	atomic_store(&tl_rng_seeded, 1);
+	return 0;
+}
+static uint64_t tl_rng_next(void) {
+	while (atomic_load(&tl_rng_seeded) != 1) {
+		int exp = 0;
+		if (atomic_compare_exchange_strong(&tl_rng_seeded, &exp, 2)) {
+			atomic_store(&tl_rng_state, tl_rng_os_seed());
+			atomic_store(&tl_rng_seeded, 1);
+		}
+	}
+	uint64_t z = atomic_fetch_add(&tl_rng_state, 0x9e3779b97f4a7c15ULL) + 0x9e3779b97f4a7c15ULL;
+	z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
+	z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
+	return z ^ (z >> 31);
+}
+/* Uniform in [lo, hi), lo < hi proved: rejection sampling. */
+static int64_t tl_random_int(int64_t lo, int64_t hi) {
+	uint64_t span = (uint64_t)hi - (uint64_t)lo;
+	uint64_t min = (0 - span) % span, r;
+	do r = tl_rng_next(); while (r < min);
+	return (int64_t)((uint64_t)lo + r % span);
+}
+static double tl_random_float(void) { return (double)(tl_rng_next() >> 11) * (1.0 / 9007199254740992.0); }
+`

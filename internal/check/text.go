@@ -467,25 +467,26 @@ const PreludeFile = "<builtin>"
 // added to a program that uses it (see addTextPrelude), so programs that
 // do not are free to use these names.
 var textPrelude = map[string]string{
-	"line":      "enum line { Eof, Line(t: text) }",
-	"opened":    "enum opened { OpenFailed(code: int), Opened(f: file) }",
-	"maybe_int": "enum maybe_int { NotInt, IsInt(value: int) }",
-	"env":       "enum env { Unset, Set(value: text) }",
-	"maybe":     "enum maybe[T: type] { Nothing, Just(value: T) }", // gradual.go
+	"line":        "enum line { Eof, Line(t: text) }",
+	"opened":      "enum opened { OpenFailed(code: int), Opened(f: file) }",
+	"maybe_int":   "enum maybe_int { NotInt, IsInt(value: int) }",
+	"maybe_float": "enum maybe_float { NotFloat, IsFloat(value: float) }",
+	"env":         "enum env { Unset, Set(value: text) }",
+	"maybe":       "enum maybe[T: type] { Nothing, Just(value: T) }", // gradual.go
 }
 
 // preludeUsers maps each built-in to the enum it returns.
 var preludeUsers = map[string]string{
 	"read_line": "line", "read_line_from": "line",
 	"open_read": "opened", "open_write": "opened",
-	"parse_int": "maybe_int", "get_env": "env",
+	"parse_int": "maybe_int", "get_env": "env", "parse_float": "maybe_float",
 	"try_get": "maybe", "try_div": "maybe",
 }
 
 var preludeVariants = map[string]string{
 	"Eof": "line", "Line": "line",
 	"OpenFailed": "opened", "Opened": "opened",
-	"NotInt": "maybe_int", "IsInt": "maybe_int",
+	"NotInt": "maybe_int", "IsInt": "maybe_int", "NotFloat": "maybe_float", "IsFloat": "maybe_float",
 	"Unset": "env", "Set": "env",
 	"Nothing": "maybe", "Just": "maybe",
 }

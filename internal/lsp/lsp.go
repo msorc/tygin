@@ -671,6 +671,13 @@ func param(res *load.Result, name string, at diag.Pos) (string, diag.Pos, bool) 
 		}
 		for _, sp := range append(append([]syntax.StaticParam(nil), d.TypeParams...), d.StaticParams...) {
 			if sp.Name == name {
+				if sp.Sort == "type" {
+					sort := "type"
+					if len(sp.Bounds) > 0 {
+						sort = strings.Join(sp.Bounds, " + ")
+					}
+					return "type parameter " + sp.Name + ": " + sort, sp.Pos, true
+				}
 				return "static " + sp.Name + ": " + sp.Sort, sp.Pos, true
 			}
 		}

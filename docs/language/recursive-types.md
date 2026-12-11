@@ -313,8 +313,7 @@ instances under it. A linear enum can also be a type argument:
 - Parts of a borrowed value are read-only: an array bound by a borrowed
   `match` cannot be written or passed to a function that writes it.
 - Mutually recursive functions are checked to terminate only when all
-  of them have `decreases`; measures are single ints (no lexicographic
-  tuples).
+  of them have `decreases` (tuples must have the same length in a group).
 - Lemmas and axioms cannot take linear enums. State facts about their
   indices instead.
 - A borrowing `var` can start only from a `&` parameter or from a field

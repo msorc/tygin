@@ -55,7 +55,9 @@ it maps each message to its usual fix and lists debugging moves
   IEEE arithmetic, no facts about values, comparisons give an unknown
   bool, and floats never appear in `requires`/`ensures`/invariants or as
   indices. Ints and floats never mix implicitly: `to_float(i)`,
-  `to_int(x)` (truncates, saturates, NaN is 0).
+  `to_int(x)` (truncates, saturates, NaN is 0). Math: `sqrt`, `pow`, `exp`,
+  `log`, `sin`, `cos`, `tan`, `atan2`, `round`, `pi()`, `parse_float(t)`,
+  `float_to_text(x)`; `random_int(lo, hi)` needs `lo < hi` proved.
 - **Contracts are the only interface.** A caller knows a callee's
   `requires` (which it must prove), its `ensures` and its result type,
   and nothing about its body. `fn inc(x: int) -> int = x + 1` tells the
@@ -144,6 +146,9 @@ and `parse_int(t)`, or parse bytes until `read_byte()` is `-1`
   `>= 0` and shrink on **every** path that goes on to the next
   iteration: an early exit uses `break`, never a path that leaves the
   counter unchanged. Count up with `decreases n - i`, not `decreases i`.
+  `decreases a, b` is a lexicographic tuple (Ackermann: `decreases m, n`):
+  the first component that changes must shrink and be `>= 0`; members of
+  a mutually recursive group need tuples of equal length.
   A `while` without `decreases` is allowed but unproved to terminate
   (fine for input loops like `while b >= 0`).
 - State bounds in the invariant (`0 <= i && i <= n`) and every fact about
@@ -267,7 +272,15 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   without indices (`arr(slot, n)`, `sender[part]`, `sender[arr(int)]`).
 - Generic type arguments are index-free plain types (int, bool, str,
   enums, records for functions); never arrays (write `arr(T, n)` in the
-  signature). `==` in generic code fails for str and payload enums.
+  signature). Give type parameters bounds for what the body does:
+  `[T: Eq]` for `==`, `[T: Ord]` for `<` (int, float, simple enums; not
+  str or bool), `[T: Show]` for `print`, `[T: Copy]` to use a value twice
+  or drop it; join with `+`. A bounded generic is checked once against
+  its bounds and at each call; with only `T: type` it is checked per
+  instance (so `==` fails there for str and payload enums). In a bounded
+  generic a `T` has no arithmetic, `match` or static value. Generic
+  `max`, `min`, `clamp`, `max_of`, `min_of`, `index_of`, `is_sorted`,
+  `sort` are in `apps/lib/order.tgn`.
 - Contents are tracked only for `int`/`bool` arrays; a read from a str
   or enum array is "some value". Lemmas take contents `arr(int)` plus a
   separate length, never arrays or lists.

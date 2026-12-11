@@ -1,0 +1,62 @@
+// Standard library odds and ends: float math, parsing and formatting
+// floats, clocks, and random numbers. Floats and the values of clocks
+// and random generators are unknown to the solver, except for the
+// bounds the built-ins state: now_ms() >= 0, and
+// random_int(lo, hi) is in [lo, hi) once lo < hi is proved.
+
+fn show(s: str, t: text) {
+  print(s);
+  println(t);
+  free(t);
+}
+
+fn parse(s: str) -> float {
+  let t = text_of(s);
+  let r = match parse_float(t) {
+    IsFloat(v) => v,
+    NotFloat => -1.0,
+  };
+  free(t);
+  r
+}
+
+// A roll is always a valid index: random_int(0, n) is in [0, n).
+fn pick(a: &arr(int, n)) -> int requires n > 0 = a[random_int(0, n)]
+
+fn main() {
+  println(pow(2.0, 10.0));
+  println(round(2.5));
+  println(floor(exp(0.0)));
+  println(log(1.0));
+  println(sin(0.0));
+  println(cos(0.0));
+  println(tan(0.0));
+  println(round(atan2(1.0, 1.0) * 4.0 * 1000.0) / 1000.0);
+  println(round(pi() * 100.0) / 100.0);
+
+  println(parse("3.25"));
+  println(parse("-1e3"));
+  println(parse("1.5x"));
+  println(parse(""));
+  println(parse(" 2"));
+  show("float_to_text: ", float_to_text(0.1 + 0.2));
+  show("float_to_text: ", float_to_text(100.0));
+
+  let t0 = now_ms();
+  println(t0 >= 0);
+  println(wall_time_s() > 1_000_000_000);
+
+  seed_random(42);
+  let a = random_int(10, 20);
+  seed_random(42);
+  let b = random_int(10, 20);
+  println(a == b);
+  println(a >= 10 && a < 20);
+  let f = random_float();
+  println(f >= 0.0 && f < 1.0);
+
+  let xs = arr_new(3, 7);
+  println(pick(xs));
+  free(xs);
+  println(now_ms() >= t0);
+}
