@@ -1,0 +1,3 @@
+// expect: unknown bound 'Hash'
+fn h[T: Eq + Hash](x: T) -> T = x
+fn main() {}

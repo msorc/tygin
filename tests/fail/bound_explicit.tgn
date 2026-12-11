@@ -1,0 +1,5 @@
+// expect: type 'str' does not satisfy 'Eq' required by 'same'
+fn same[T: Eq](a: T, b: T) -> bool = a == b
+fn main() {
+  println(same[T = str]("a", "b"));
+}

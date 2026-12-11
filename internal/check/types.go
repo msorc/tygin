@@ -174,7 +174,7 @@ func tyString(t Ty) string {
 		}
 		return indexed(t.Name, idx)
 	case TyEnum:
-		return indexed(t.Name, t.Idx)
+		return indexed(archDisplay(t.Name), t.Idx)
 	case TyChan:
 		return t.String()
 	case TyTup:
@@ -215,7 +215,7 @@ func shape(t Ty) string {
 	case TyRec:
 		return t.Name
 	case TyEnum:
-		return t.Name
+		return archDisplay(t.Name)
 	case TyChan:
 		return t.shape()
 	case TyTup:
@@ -371,7 +371,7 @@ type EnumDef struct {
 	ParamEnums []*EnumDef
 	Tagged     bool
 	Variants   []*VariantDef
-	// Simple enums (tag-indexed, no payloads) support == and print.
+	// Simple enums (tag-indexed, no payloads) support ==, < (by tag) and print.
 	Simple bool
 	// Inv constrains the declared indices (ranges of enum-sorted ones,
 	// and n >= 0 for an index declared 'n: nat').
@@ -384,6 +384,9 @@ type EnumDef struct {
 	// Extra counts the trailing Params that are not declared: the
 	// indices of payloads whose type is a type parameter (see promote).
 	Extra int
+	// Arch is set for the archetype of a bounded type parameter
+	// (bounds.go): no variants, no indices.
+	Arch *archInfo
 }
 
 type VariantDef struct {
@@ -467,4 +470,8 @@ type Sig struct {
 	// Inferred counts the clauses of Ens, just before the user's
 	// 'ensures', that an instance of a generic gets from passThrough.
 	Inferred int
+	// Arch: an instance whose type arguments mention archetypes
+	// (bounds.go); it is checked but never compiled. ArchRoot: the
+	// instance that checks a bounded generic against its bounds.
+	Arch, ArchRoot bool
 }

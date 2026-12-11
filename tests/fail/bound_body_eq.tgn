@@ -1,0 +1,4 @@
+// expect: '==' needs the bound 'Eq' on type parameter 'T'
+// Never called: the body is still checked against its bounds.
+fn same[T: Copy](a: T, b: T) -> bool = a == b
+fn main() {}

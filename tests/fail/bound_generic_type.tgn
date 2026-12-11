@@ -1,0 +1,3 @@
+// expect: the type parameters of generic types cannot have bounds yet
+enum box[T: Ord] { Box(v: T) }
+fn main() {}

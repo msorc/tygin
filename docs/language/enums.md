@@ -18,7 +18,8 @@ An enum without index parameters is **indexed by its variant**:
   `fn f[s: State](...)`. This brings the fact that `s` is one of the
   variants, and writing a bare number where a `State` is expected is an
   error.
-- Simple enums support `==`, `!=` and `print` (which prints the variant name).
+- Simple enums support `==`, `!=` and `print` (which prints the variant
+  name), and `<`, `<=`, `>`, `>=` by declaration order (`Created < Paid`).
 
 Enum values are copied freely; they are not linear (unless the enum is
 [recursive](recursive-types.md)).

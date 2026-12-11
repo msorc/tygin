@@ -1,0 +1,5 @@
+// expect: expected int, found T
+fn next[T: Ord](x: T) -> T = x + 1
+fn main() {
+  println(next(1));
+}

@@ -1,0 +1,8 @@
+// expect: type 'list' does not satisfy 'Copy' required by 'twice'
+enum list(n: nat) { Nil where n == 0, Cons(head: int, tail: list(m)) where n == m + 1 }
+fn twice[T: Copy](x: T) -> (T, T) = (x, x)
+fn main() {
+  let (a, b) = twice(Nil);
+  free(a);
+  free(b);
+}

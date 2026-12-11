@@ -234,7 +234,15 @@ The full message table is in [references/diagnostics.md](references/diagnostics.
   without indices (`arr(slot, n)`, `sender[part]`, `sender[arr(int)]`).
 - Generic type arguments are index-free plain types (int, bool, str,
   enums, records for functions); never arrays (write `arr(T, n)` in the
-  signature). `==` in generic code fails for str and payload enums.
+  signature). Give type parameters bounds for what the body does:
+  `[T: Eq]` for `==`, `[T: Ord]` for `<` (int, float, simple enums; not
+  str or bool), `[T: Show]` for `print`, `[T: Copy]` to use a value twice
+  or drop it; join with `+`. A bounded generic is checked once against
+  its bounds and at each call; with only `T: type` it is checked per
+  instance (so `==` fails there for str and payload enums). In a bounded
+  generic a `T` has no arithmetic, `match` or static value. Generic
+  `max`, `min`, `clamp`, `max_of`, `min_of`, `index_of`, `is_sorted`,
+  `sort` are in `apps/lib/order.tgn`.
 - Contents are tracked only for `int`/`bool` arrays; a read from a str
   or enum array is "some value". Lemmas take contents `arr(int)` plus a
   separate length, never arrays or lists.

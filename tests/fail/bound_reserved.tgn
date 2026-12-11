@@ -1,0 +1,3 @@
+// expect: 'Ord' is the name of a built-in bound
+enum Ord { Less, Same, More }
+fn main() {}

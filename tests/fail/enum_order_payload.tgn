@@ -1,0 +1,5 @@
+// expect: orders only enums without payloads or indices
+enum shape { Circle(r: int), Square(side: int) }
+fn main() {
+  println(Circle(1) < Square(2));
+}

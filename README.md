@@ -80,6 +80,7 @@ go test ./...
 | Counted loops | `for i in 0..n invariant s >= 0 { ... }`: bounds evaluated once, `i` immutable and stepped by the loop, bounds invariant and termination supplied; after the loop the invariants hold at `i == n` (for `n >= 0`) |
 | Growing buffers | `var buf = arr_new(4, 0); ... buf = grow(buf);`: a `var` can hold an array, which stays linear |
 | Generics | `fn last[T: type](a: &arr(T, n)) -> T requires n > 0`, with `T` inferred, or `last[T = int](a)`; checked and compiled once per type (monomorphization) |
+| Bounds | `fn max[T: Ord](a: T, b: T) -> T`, `[T: Eq]`, `[T: Copy]`, `[T: Ord + Show]`: a bounded generic is checked once against its bounds (`<` on a `T: Eq` is an error in the declaration), and `max("a", "b")` is rejected at the call: "type 'str' does not satisfy 'Ord'". `apps/lib/order.tgn` has generic `max`, `min`, `clamp`, `max_of`, `sort` |
 | Green threads | `spawn worker(chunk, clone(tx));` with linear `sender[T]`/`receiver[T]` channels; arrays move into tasks, so no data races; M:N work-stealing runtime |
 | `select` | `select { x = recv(rx) => x, send(tx, v) => 0, after(100) => -1 }`: a fair choice among the operations that are ready; arms join like `match` arms |
 | Closing | `select { x = recv(rx) => x, closed(rx) => 0 }`: `closed(rx)` is ready once every sender is closed and nothing is left, `closed(tx)` once the receiver is gone; a plain `send` with no receiver drops its message |

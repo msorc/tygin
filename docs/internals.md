@@ -17,6 +17,7 @@ source ─▶ load   (parse the file and its imports, merge into one program)
 | | `infer.go` | Expressions, statements, linearity, records |
 | | `enum.go` | Enums, field templates, constructors, `match`, branch joins |
 | | `generic.go` | Type-argument inference and instantiation |
+| | `bounds.go` | Bounds on type parameters: checks at the call, and the archetype instance that checks a bounded generic once |
 | | `passthru.go` | Indices through type parameters: the pass-through summaries of generic bodies, stated as `ensures` of each instance |
 | | `call.go` | Calls, built-ins, index unification, termination |
 | | `linarr.go` | Arrays of linear enums: `a[i]` as a borrowed place, `replace(a, i, v)`, `arr_new` with a variant without fields, `a[i] == V`, and the rule that a borrowed `match` on an element may not change its array |
@@ -70,7 +71,10 @@ source ─▶ load   (parse the file and its imports, merge into one program)
   the generic bodies before any body is checked, and each instance's
   signature gets its result as extra `ensures`, which the instance's body
   then proves. Payloads and fields typed by a type parameter become extra
-  indices of the type's instances (`promote`).
+  indices of the type's instances (`promote`). A generic with a bound
+  (`T: Ord`) is also instantiated with *archetypes* (`bounds.go`):
+  placeholder enums `T@f` without variants that allow only what the
+  bounds say; that instance is checked but never compiled.
 - **Parallelism**: signatures are elaborated sequentially, and then bodies
   are checked on `Jobs` workers. Shared state written while checking is
   limited to the variable counter (atomic) and generic instantiation (under

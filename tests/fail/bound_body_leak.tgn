@@ -1,0 +1,3 @@
+// expect: 'x' of type parameter 'V' is never used up
+fn ignore[K: Eq, V: type](k: K, x: V) -> int = 0
+fn main() {}

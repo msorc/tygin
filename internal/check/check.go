@@ -135,11 +135,13 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 		f()
 	}
 	for _, ed := range prog.Enums {
+		guard(func() { noBoundName(ed.Name, ed.Pos) }) // bounds.go
 		if c.declared[ed.Name] == "" {
 			c.declared[ed.Name] = "enum"
 		}
 	}
 	for _, td := range prog.Types {
+		guard(func() { noBoundName(td.Name, td.Pos) })
 		if c.declared[td.Name] == "" {
 			c.declared[td.Name] = "type"
 		}
@@ -231,6 +233,13 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 	}
 	errs = append(errs, c.buildGroups(prog)...)
 	c.passSums = c.passSummaries()
+	// A bounded generic is checked once against its bounds (bounds.go):
+	// its archetype instance is queued like any instance.
+	for _, d := range prog.Decls {
+		if g := c.generics[d.Name]; g != nil && g.decl == d && bounded(d) {
+			guard(func() { c.instantiateAs(g, c.archetypes(g), d.Pos, true) })
+		}
+	}
 	// Bodies are independent: check them in parallel, reporting errors
 	// in declaration order.
 	var todo []*Sig
@@ -244,32 +253,58 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 	}
 	// Check instances of generics, in rounds: checking one may queue more.
 	// Each becomes an ordinary declaration for the code generator.
+	// Instances that only check bounded generics (Sig.Arch) are not
+	// compiled, and the errors they find are not repeated by the
+	// concrete instances.
+	type found struct {
+		err  *diag.Error
+		arch bool
+	}
+	var inst []found
+	archSeen := map[string]bool{}
+	errKey := func(e *diag.Error) string { return e.Pos.String() + "\x00" + e.Msg }
 	for len(c.pending) > 0 {
 		round := c.pending
 		c.pending = nil
 		sort.Slice(round, func(i, j int) bool { return round[i].Decl.Name < round[j].Decl.Name })
-		for _, es := range parallel(len(round), func(i int) []*diag.Error {
+		for i, es := range parallel(len(round), func(i int) []*diag.Error {
 			es := c.checkDecl(round[i])
 			for _, e := range es {
-				noteInstance(round[i].Decl, e)
+				if round[i].ArchRoot {
+					archClean(e)
+				} else {
+					noteInstance(round[i].Decl, e)
+				}
 			}
 			return es
 		}) {
-			errs = append(errs, es...)
+			for _, e := range es {
+				if round[i].Arch {
+					archSeen[errKey(e)] = true
+				}
+				inst = append(inst, found{e, round[i].Arch})
+			}
 		}
 		for _, s := range round {
-			prog.Decls = append(prog.Decls, s.Decl)
+			if !s.Arch {
+				prog.Decls = append(prog.Decls, s.Decl)
+			}
+		}
+	}
+	for _, f := range inst {
+		if f.arch || !archSeen[errKey(f.err)] {
+			errs = append(errs, f.err)
 		}
 	}
 	// Instances of generic types become ordinary declarations too (the
 	// C generator orders them by dependency).
 	for _, k := range c.enums.keys() {
-		if def := c.enums.at(k); def.Generic != "" {
+		if def := c.enums.at(k); def.Generic != "" && !isArch(k) {
 			prog.Enums = append(prog.Enums, def.Decl)
 		}
 	}
 	for _, k := range c.recs.keys() {
-		if def := c.recs.at(k); def.Generic != "" {
+		if def := c.recs.at(k); def.Generic != "" && !isArch(k) {
 			prog.Types = append(prog.Types, def.Decl)
 		}
 	}
@@ -859,6 +894,11 @@ func leakErr(b *binding) *diag.Error {
 	if ch, ok := b.ty.(TyChan); ok {
 		return diag.Errorf(b.pos, "channel endpoint '%s' (%s) is never closed", b.name, ch).
 			Note("endpoints are linear: call close(%s), or pass it to a task that closes it", b.name)
+	}
+	if en, ok := b.ty.(TyEnum); ok && isArch(en.Name) {
+		p := archDisplay(en.Name)
+		return diag.Errorf(b.pos, "'%s' of type parameter '%s' is never used up", b.name, p).
+			Note("without a bound, '%s' may be linear, so its values must be returned or passed on; with [%s: Copy] (or any bound) they can be dropped", p, p)
 	}
 	if en, ok := b.ty.(TyEnum); ok {
 		return diag.Errorf(b.pos, "%s '%s' is never used up", en.Name, b.name).

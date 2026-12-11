@@ -1,0 +1,3 @@
+// expect: 'match' cannot take apart a value of type parameter 'T'
+fn kind[T: Eq](x: T) -> int = match x { _ => 0 }
+fn main() {}

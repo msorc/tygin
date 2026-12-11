@@ -1,0 +1,71 @@
+// Bounds on type parameters: a generic states what it needs from T,
+// is checked once against that, and each call is checked to pass a
+// type that has it.
+import "../apps/lib/order"
+
+enum Level { Low, Mid, High }
+enum option[T: type] { None, Some(value: T) }
+
+// Eq: '==' and '!='.
+fn count[T: Eq](a: &arr(T, n), x: T) -> (k: int) ensures 0 <= k && k <= n {
+  var k = 0;
+  for i in 0..n invariant 0 <= k && k <= i {
+    if a[i] == x {
+      k = k + 1;
+    }
+  }
+  k
+}
+
+// Copy: values may be duplicated and dropped.
+fn twice[T: Copy](x: T) -> (T, T) = (x, x)
+
+fn or_else[T: Copy](o: option[T], d: T) -> T =
+  match o { Some(v) => v, None => d }
+
+// Show: print and println. Bounds combine with '+'.
+fn show_max[T: Ord + Show](a: T, b: T) {
+  println(max(a, b));
+}
+
+fn main() {
+  // ints: the result of max is known to be one of the arguments.
+  let m = max(3, 9);
+  assert m == 9;
+  println(m);
+  println(min(Mid, Low));
+  println(clamp(15, 0, 10));
+  show_max(2.5, 1.5);
+  show_max(High, Mid);
+
+  let xs = arr_new(5, 0);
+  xs[0] = 4;
+  xs[1] = 1;
+  xs[2] = 3;
+  xs[4] = 1;
+  println(max_of(xs));
+  println(min_of(xs));
+  println(count(xs, 1));
+  println(index_of(xs, 3));
+  sort(xs);
+  println(is_sorted(xs));
+  for i in 0..5 invariant true {
+    print(xs[i]);
+    print(" ");
+  }
+  println();
+  free(xs);
+
+  let ls = arr_new(3, High);
+  ls[1] = Low;
+  sort(ls);
+  println(ls[0]);
+  println(count(ls, High));
+  free(ls);
+
+  let (a, b) = twice("hi");
+  println(a);
+  println(b);
+  println(or_else(Some(7), 0));
+  println(or_else(None[T = Level], Mid));
+}

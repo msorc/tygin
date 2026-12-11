@@ -1,0 +1,5 @@
+// expect: 'println' needs the bound 'Show' on type parameter 'T'
+fn show[T: Eq](a: T) {
+  println(a);
+}
+fn main() {}

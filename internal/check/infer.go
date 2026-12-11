@@ -390,7 +390,12 @@ func (fs *fstate) use(e *syntax.VarE) *binding {
 	}
 	if at, gone := fs.consumed[b]; gone && !fs.lenient[b] {
 		// Report it and go on as if the use were fine.
-		fs.report(usedUpErr(e.Pos, e.Name, at))
+		err := usedUpErr(e.Pos, e.Name, at)
+		if et, ok := b.ty.(TyEnum); ok && isArch(et.Name) {
+			p := archDisplay(et.Name)
+			err.Notes = []string{fmt.Sprintf("without a bound, '%s' may be linear, so a value is used once; to copy it, declare [%s: Copy]", p, p)}
+		}
+		fs.report(err)
 		fs.setLenient(b)
 	}
 	fs.recordUse(e, b)
@@ -566,6 +571,10 @@ func (fs *fstate) wantInt(e syntax.Expr, t Ty) static.Term {
 			throw(diag.Errorf(e.Info().Pos, "expected int, found float").
 				Note("floats are never indices, lengths or counts; convert with to_int(%s) (truncates toward zero)", srcText(e)))
 		}
+		if a := fs.c.archOf(t); a != nil {
+			throw(diag.Errorf(e.Info().Pos, "expected int, found %s", shape(t)).
+				Note("'%s' is a type parameter: it may stand for any type with its bounds (==, <, print, copying), so it has no arithmetic and no static value", a.param))
+		}
 		errf(e.Info().Pos, "expected int, found %s", shape(t))
 	}
 	return i.Idx
@@ -736,6 +745,10 @@ func (fs *fstate) binary(e *syntax.BinE) Ty {
 			if !ok || b.Name != a.Name {
 				errf(e.R.Info().Pos, "cannot compare %s with %s", shape(lt), shape(rt))
 			}
+			if arch := fs.c.archOf(a); arch != nil {
+				fs.needCap(arch, "Eq", e.Pos, "'"+e.Op+"'")
+				return TyBool{fs.fresh("("+srcText(e)+")", static.SBool)}
+			}
 			if !fs.c.enums.at(a.Name).Simple {
 				errf(e.Pos, "'%s' compares only enums without payloads or indices; use 'match' to look inside a %s", e.Op, a.Name)
 			}
@@ -753,6 +766,12 @@ func (fs *fstate) binary(e *syntax.BinE) Ty {
 			return TyBool{static.Eq(l, r)}
 		}
 		return TyBool{static.Bin("distinct", l, r)}
+	}
+	if a, ok := lt.(TyEnum); ok {
+		switch e.Op {
+		case "<", "<=", ">", ">=":
+			return fs.enumOrder(e, a, rt)
+		}
 	}
 	l, r := fs.wantInt(e.L, lt), fs.wantInt(e.R, rt)
 	switch e.Op {

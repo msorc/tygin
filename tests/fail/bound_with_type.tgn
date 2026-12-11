@@ -1,0 +1,3 @@
+// expect: write bounds without 'type'
+fn h[T: type + Eq](x: T) -> T = x
+fn main() {}

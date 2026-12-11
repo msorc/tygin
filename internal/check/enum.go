@@ -37,7 +37,8 @@ func (c *checker) staticSort(sp syntax.StaticParam) (static.Sort, *EnumDef) {
 	}
 	ed, ok := c.enums.get(sp.Sort)
 	if !ok {
-		errf(sp.Pos, "unknown sort '%s' for index '%s'; use int, bool or an enum declared earlier", sp.Sort, sp.Name)
+		throw(diag.Errorf(sp.Pos, "unknown sort '%s' for index '%s'; use int, bool or an enum declared earlier", sp.Sort, sp.Name).
+			Note("for a type parameter write '%s: type', or give it bounds: Eq, Ord, Copy, Show", sp.Name))
 	}
 	if !ed.Tagged {
 		errf(sp.Pos, "'%s' has its own indices, so it cannot be used as a sort; only enums like 'enum State { A, B }' can", sp.Sort)
@@ -228,6 +229,9 @@ func (c *checker) tyInvariants(t Ty) []static.Term {
 		return out
 	case TyEnum:
 		def := c.enums.at(t.Name)
+		if def.Arch != nil {
+			return nil
+		}
 		if def.Tagged {
 			return []static.Term{rangeOf(def, t.Idx[0])}
 		}
@@ -938,6 +942,9 @@ func (fs *fstate) match(e *syntax.MatchE) Ty {
 		errf(e.Scrut.Info().Pos, "'match' takes apart an enum value, but this is %s", shape(st))
 	}
 	def := fs.c.enums.at(et.Name)
+	if def.Arch != nil {
+		errf(e.Scrut.Info().Pos, "'match' cannot take apart a value of type parameter '%s'; it may be any type", def.Arch.param)
+	}
 	owned := et.Lin && !borrowed
 	e.Owned = owned
 	// Each variant's own indices are fresh for this match.

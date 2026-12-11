@@ -1,0 +1,3 @@
+// expect: bound 'Ord' is given twice
+fn h[T: Ord + Ord](x: T) -> T = x
+fn main() {}

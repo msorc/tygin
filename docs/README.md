@@ -24,7 +24,7 @@ then erased. Programs compile to plain C with no runtime checks.
 | [Enums and match](language/enums.md) | Sum types, indexed variants, exhaustive `match` |
 | [Business rules](language/business-rules.md) | KYC state machines, eligibility decisions and validated input as types |
 | [Recursive enums](language/recursive-types.md) | Lists and trees: linear heap enums with indices through the recursion |
-| [Generics](language/generics.md) | Generic functions, enums and records by monomorphization |
+| [Generics](language/generics.md) | Generic functions, enums and records by monomorphization; bounds (`T: Ord`, `Eq`, `Copy`, `Show`) |
 | [Tooling](tooling.md) | `import` and multi-file programs, `tygin fmt`, the language server (`tygin lsp`) and editor setup |
 | [Diagnostics](diagnostics.md) | Reading errors and counterexamples |
 | [Internals](internals.md) | How the compiler is put together |

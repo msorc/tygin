@@ -356,6 +356,8 @@ func staticParams(ps []syntax.StaticParam) string {
 	for _, sp := range ps {
 		if sp.Sort == "int" {
 			parts = append(parts, sp.Name)
+		} else if len(sp.Bounds) > 0 {
+			parts = append(parts, sp.Name+": "+strings.Join(sp.Bounds, " + "))
 		} else {
 			parts = append(parts, sp.Name+": "+sp.Sort)
 		}
