@@ -45,7 +45,7 @@ func tryKind(d *syntax.FnDecl) string {
 
 // desugarTry rewrites the '?'s of every function of prog (see above).
 func desugarTry(prog *syntax.Program) {
-	for _, d := range prog.Decls {
+	for _, d := range withTraitMethods(prog) {
 		desugarFors(d) // forin.go: 'for x in a' becomes a counted loop
 		desugarClosures(d)
 		if !hasTry(d) {

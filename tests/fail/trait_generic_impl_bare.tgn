@@ -1,0 +1,10 @@
+// expect: a generic impl is for a generic type with type arguments
+trait Code {
+  fn code(x: &Self) -> int
+}
+
+impl[T: Copy] Code for T {
+  fn code(x: T) -> int = 0
+}
+
+fn main() {}

@@ -23,8 +23,8 @@ ordinary names):
 | `as` | `import "lib/x" as x` | qualified import ([Tooling](tooling.md#qualified-imports)) |
 | `link` | `link "m"`, `link "glue.c"` at the top of a file | add a C library or C file to the build ([Calling C](language/ffi.md#linking-link)) |
 | `drop` | `extern type h drop "c_free"` | the C function `free(h)` calls ([Calling C](language/ffi.md)) |
-| `trait` | `trait Name { fn m(x: &Self) -> int }` | a user-defined bound ([Traits](language/traits.md)) |
-| `for` (in `impl`) | `impl Hash for point { ... }` | an impl of a trait for a type ([Traits](language/traits.md)) |
+| `trait` | `trait Name: Super { fn m(x: &Self) -> int }` | a user-defined bound, with optional supertraits ([Traits](language/traits.md)) |
+| `for` (in `impl`) | `impl Hash for point { ... }`, `impl[T: Hash] Hash for option[T]` | an impl of a trait for a type, or a generic impl ([Traits](language/traits.md#generic-impls)) |
 | `test` | `test fn name() { ... }` | a test run by `tygin test` ([Testing](tooling.md#testing)) |
 | `checked` | `checked fn f(...)` | unproved indices, divisors and `match` coverage become runtime checks ([Gradual](language/gradual.md)) |
 | `trusted` | `trusted fn f(...)` | a checked fn whose own contract is not proved; may use `assume` ([Gradual](language/gradual.md)) |
@@ -121,7 +121,10 @@ element replaced), `old(a)`, `len(a)`, and calls to `spec fn`s.
 | `type R(i, ..) requires Inv { f: T, .. }` | an indexed linear record with an invariant | [Records](language/records.md) |
 | `impl R { fn .. }` | functions that may build and take apart `R` | [Records](language/records.md#encapsulation-with-impl) |
 | `trait Tr { fn m(x: &Self) -> int ensures .. }` | a trait | [Traits](language/traits.md) |
+| `trait Tr { fn m(x: &Self) -> int = .. }` | a default method, used by impls that leave `m` out | [Traits](language/traits.md#default-methods) |
+| `trait Sub: Tr + Eq { .. }` | supertraits: every impl's type also has them; `T: Sub` gives them | [Traits](language/traits.md#supertraits) |
 | `impl Tr for R { fn m(..) .. }` | an impl, proved to refine the trait's contract | [Traits](language/traits.md) |
+| `impl[T: Hash] Hash for option[T] { .. }` | a generic impl, instantiated per covered type; impls may not overlap | [Traits](language/traits.md#generic-impls) |
 | `extern fn f(x: int) -> int requires P ensures Q = "c_name"` | a C function with a trusted contract | [Calling C](language/ffi.md) |
 | `extern type h drop "c_free"` | an opaque linear C handle | [Calling C](language/ffi.md) |
 
@@ -289,7 +292,7 @@ linear parts), `Show` (`print`, `f"{x}"`); see [Generics](language/generics.md#b
 | `std/set` | `set[T: Ord](n, c)`: `set_new`, `set_add`, `set_remove`, `set_has`, `set_size`, `set_at`; for int elements, membership `map_in_keys(s.items.keys, n, x)` | [Collections](language/collections.md#set-ordered-sets) |
 | `std/deque` | `deque[T](n, c)`: `deque_new`, `deque_push_back`/`_front`, `deque_pop_front`/`_back`, `deque_get`, `deque_front`, `deque_back`, `deque_len` | [Collections](language/collections.md#deque-double-ended-queues) |
 | `std/hashmap` | `hashmap[K: Hash + Eq, V](n, c)`: `hashmap_new`, `hashmap_insert`, `hashmap_remove`, `hashmap_get`, `hashmap_get_or`, `hashmap_has`, `hashmap_size`, ... | [Collections](language/collections.md#hashmap-hash-maps) |
-| `std/hash` | `trait Hash` (every impl is checked to hash equal keys alike: deterministic, no floats), impls for `int` and `bool`, `hash_slot(h, c)` | [Traits](language/traits.md#hashing) |
+| `std/hash` | `trait Hash` (every impl is checked to hash equal keys alike: deterministic, no floats), impls for `int`, `bool` and `option[T]`, `hash_slot(h, c)` | [Traits](language/traits.md#hashing) |
 | `std/order` | `max`, `min`, `clamp`, `max_of`, `min_of`, `index_of`, `is_sorted`, `sort` (generic over `Ord`/`Eq`) | [Generics](language/generics.md#bounds) |
 | `std/mset` | `mset`, `perm`, `swap` and multiset lemmas; `trues`, `bperm`, `swap_bool` for bool arrays | [Specs](language/specs.md#multisets-and-permutations) |
 | `std/json` | `json`, `json_parse`, `json_to_text`, `json_to_pretty`, `json_get`, `json_get_int`, ..., `json_free` | [JSON](language/json.md) |

@@ -49,7 +49,8 @@ fn main() {
 ## Declaring a trait
 
 `trait Name { fn m(x: &Self, ...) -> T requires ... ensures ... }` lists
-methods without bodies (a `;` after each is optional). `Self` stands for
+methods (a `;` after each is optional); a method may have a body, its
+[default](#default-methods). `Self` stands for
 the type that implements the trait. Every method takes at least one
 parameter that mentions `Self` (`x: Self`, `x: &Self`, `a: arr(Self,
 n)`, ...): a call finds the impl from that argument's type.
@@ -74,7 +75,8 @@ functions of `impl T` do.
 
 There is at most one impl of a trait for a type, anywhere in the
 program (impls in imported files count). An impl lacking a method of the
-trait, or giving one the trait does not declare, is an error.
+trait (that has no default body), or giving one the trait does not
+declare, is an error.
 
 ### What an impl must promise
 
@@ -127,6 +129,144 @@ add `Copy`, `Eq`, `Ord` or `Show`, which all imply `Copy`).
 A method for one type can be used as a [function value](functions.md):
 `let f = area[Self = Tile];`.
 
+## Default methods
+
+A trait method with a body is a *default*: an impl that leaves the
+method out uses the body, with `Self` its own type; an impl that gives
+the method overrides it (and must refine its contract, as usual).
+
+```tygin
+trait Measure {
+  fn weight(x: &Self) -> int ensures result >= 0
+  fn heavier(x: &Self, limit: int) -> bool ensures limit < 0 ==> result =
+    limit < weight(x)
+}
+
+enum Fruit { Apple, Melon }
+
+impl Measure for Fruit {
+  fn weight(f: &Fruit) -> int ensures result > 0 =
+    match f { Apple => 2, Melon => 30 }
+}
+
+fn main() {
+  println(heavier(Melon, 10));  // true
+}
+```
+
+The body is verified once on its own, knowing only the trait's
+contracts (`weight(x) >= 0` here, not Fruit's `> 0`), like a
+[bounded generic](generics.md#bounds) whose `Self` is bounded by the
+trait. Each impl that uses it gets its own copy, compiled for its type
+and checked again there; an error the copy shares with the default's
+own check is reported once, at the trait. A default may recurse through
+the trait's methods with a `decreases` clause (a method without a body
+cannot have one).
+
+## Supertraits
+
+`trait Sized2: Measure { ... }` makes `Measure` a *supertrait* of
+`Sized2`: every type with an impl of `Sized2` must also have an impl of
+`Measure` ("the impl of trait 'Sized2' for 'crate' needs 'Measure' for
+'crate' too"). In return, a bound `T: Sized2` gives `T` the methods of
+`Measure` as well, and so do default bodies of `Sized2`:
+
+```tygin
+trait Measure {
+  fn weight(x: &Self) -> int ensures result >= 0
+}
+
+trait Sized2: Measure {
+  fn count(x: &Self) -> int ensures result >= 0
+  fn mean(x: &Self) -> int ensures result >= 0 {
+    let k = count(x);
+    if k == 0 { 0 } else { weight(x) / k }
+  }
+}
+
+type crate(n) requires n >= 0 {
+  items: int(n),
+}
+
+impl crate {
+  fn crate_new(n: nat) -> crate(n) = crate { items: n }
+}
+
+impl Measure for crate {
+  fn weight(c: &crate(n)) -> int ensures result >= 0 = c.items * 5
+}
+
+impl Sized2 for crate {
+  fn count(c: &crate(n)) -> int ensures result == n = c.items
+}
+
+fn report[T: Sized2](x: &T) -> int ensures result >= 0 = weight(x) + mean(x)
+
+fn main() {
+  let c = crate_new(3);
+  println(report(c));  // 15 + 5
+  free(c);
+}
+```
+
+Supertraits are traits or the built-in bounds (`trait Key: Hash + Eq`),
+transitively; a trait cannot require itself.
+
+## Generic impls
+
+`impl[T: Hash] Hash for option[T] { ... }` implements a trait for every
+instance of a generic type at once. The impl's type parameters (with
+bounds, like a generic function's) must all appear in its type, which
+is a generic type applied to them (`option[T]`, `pair[K, int]`); an impl
+for a bare `T` is not allowed.
+
+```tygin
+trait Size {
+  fn size(x: &Self) -> int ensures result >= 0
+}
+
+impl Size for int {
+  fn size(x: int) -> int(1) = 1
+}
+
+enum stack[T: type](n: nat) {
+  Bottom where n == 0,
+  Push(top: T, rest: stack[T](m)) where n == m + 1,
+}
+
+impl[T: Size + Copy] Size for stack[T] {
+  fn size(s: &stack[T](n)) -> int ensures result >= n decreases n =
+    match s { Bottom => 0, Push(t, r) => 1 + size(t) + size(r) }
+}
+
+fn main() {
+  let s: stack[int] = Push(1, Push(2, Bottom));
+  let k = size(s);
+  assert k >= 2;  // the generic impl's own 'ensures', at stack[int]
+  println(k);     // 4
+  free(s);
+}
+```
+
+A type has the trait when a generic impl covers it and its type
+arguments have the impl's bounds: `stack[int]` has `Size`,
+`stack[Color]` does not unless `Color` has `Size` ("'impl[T: Size +
+Copy] Size for stack[T]' (line N) needs 'Size' for T = Color"). A call
+on such a type instantiates the impl's method for it, as a generic
+function would be, and uses that instance's own contract.
+
+The impl is checked once on its own, with `T` known only through its
+bounds (its methods' bodies, and that they refine the trait's
+contracts); each instance is checked again at its type. Recursion
+through the trait (`size(r)` above) is proved to terminate with
+`decreases`, like any recursion.
+
+Impls of one trait must not overlap: `impl[T: Hash] Hash for
+option[T]` and `impl Hash for option[int]` both cover `option[int]`
+("trait 'Hash' is implemented twice for 'option[int]'"), and so do
+`pair[A, int]` and `pair[int, B]` (both cover `pair[int, int]`), whatever
+their bounds.
+
 ## Bounds on generic types
 
 Generic enums and records take bounds too, checked wherever the type is
@@ -152,7 +292,8 @@ fn main() {
 ## Hashing
 
 `std/hash.tgn` declares the trait the hash map uses, with impls for
-`int` and `bool`, and `hash_slot(h, c)`, which maps any hash `h` to a
+`int`, `bool` and (a generic impl) `option[T]` of a hashable `T`, and
+`hash_slot(h, c)`, which maps any hash `h` to a
 slot `0 <= i < c` of a table of `c > 0` slots (proved; for your own
 tables):
 
@@ -198,11 +339,16 @@ file are found, whichever file the trait is in.
 
 - Dispatch is static only: no trait objects (a value of "some type that
   implements Shape"), and no arrays of mixed types.
-- No default method bodies, no associated types or constants, no traits
-  that require other traits (write `T: Hash + Eq` instead), and no
-  methods generic over more than `Self`.
-- Impls are for concrete types: `impl Hash for option[int]` works, a
-  generic `impl[T: Hash] Hash for option[T]` does not.
+- No associated types or constants, and no methods generic over more
+  than `Self`.
+- A generic impl is for a generic type applied to its parameters, never
+  for a bare `T` (no blanket impls), and overlap is decided by the
+  types alone: two impls whose types unify are rejected even when their
+  bounds could never both hold. There is no specialization.
+- The call graph is syntactic: a call of a trait method may reach every
+  impl of it, so one impl that recurses through the method puts every
+  impl calling that method in its recursive group (which then needs
+  `decreases` clauses).
 - A trait method takes a `Self` argument; there are no constructors like
   `fn zero() -> Self` (no argument to find the impl from).
 - Method names are global, so two traits cannot share a method name.

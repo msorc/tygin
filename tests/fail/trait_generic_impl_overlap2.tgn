@@ -1,0 +1,16 @@
+// expect: the impls of trait 'Code' for 'pair[A, int]' and 'pair[int, B]' overlap
+trait Code {
+  fn code(x: &Self) -> int
+}
+
+type pair[A: type, B: type] { a: A, b: B }
+
+impl[A: Copy] Code for pair[A, int] {
+  fn code(p: &pair[A, int]) -> int = p.b
+}
+
+impl[B: Copy] Code for pair[int, B] {
+  fn code(p: &pair[int, B]) -> int = p.a
+}
+
+fn main() {}

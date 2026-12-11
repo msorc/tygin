@@ -691,7 +691,7 @@ fn main() {
 - `hashmap.tgn` is a hash map with the same shape (`hashmap_new(k0, v0)`,
   `hashmap_insert`, `hashmap_get_or`, `hashmap_has`, `hashmap_remove`,
   sizes proved, not which keys it holds). Its keys need the trait `Hash`
-  (from `hash.tgn`, which it imports; impls for int and bool) and `Eq`.
+  (from `hash.tgn`, which it imports; impls for int, bool and option[T]) and `Eq`.
   The checker proves every impl hashes equal keys alike: `hash` may
   compute only from its argument (no input, clocks, random numbers,
   files, channels, extern fns or function values) and the key type may

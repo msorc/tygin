@@ -1,0 +1,21 @@
+// expect: postcondition may not hold
+// A default body is checked against the trait's contract once, with Self
+// abstract: 'area' is only known to be >= 0, so 'area(s) - 1' may be -1.
+trait Shape {
+  fn area(s: &Self) -> int ensures result >= 0
+  fn smaller(s: &Self) -> int ensures result >= 0 = area(s) - 1
+}
+
+enum Tile { Square, Triangle }
+
+impl Shape for Tile {
+  fn area(t: &Tile) -> int ensures result > 0 = match t { Square => 4, Triangle => 2 }
+}
+
+impl Shape for int {
+  fn area(x: int) -> int(1) = 1
+}
+
+fn main() {
+  println(smaller(Square));
+}

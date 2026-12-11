@@ -567,14 +567,21 @@ type FnDecl struct {
 	// method's name as written; the checker renames it 'm[T]'.
 	Trait string
 	For   TypeExpr
+	// ImplParams are the type parameters of a generic impl ('impl[T:
+	// Hash] Hash for option[T]'), copied to each of its methods; For
+	// then mentions them.
+	ImplParams []StaticParam
 }
 
 // TraitDecl is 'trait Name { fn m(x: &Self) -> int ... }': a bound that
 // types satisfy by an 'impl Name for T' giving every method.
 type TraitDecl struct {
-	Pos     diag.Pos
-	Name    string
-	Methods []*FnDecl // no bodies; each has Trait == Name
+	Pos  diag.Pos
+	Name string
+	// Supers are the supertraits ('trait Ord2: Eq2 + Show'): traits
+	// or built-in bounds every impl's type must also have.
+	Supers  []string
+	Methods []*FnDecl // each has Trait == Name; a Body is a default method
 }
 
 type FieldDecl struct {
@@ -692,7 +699,9 @@ type ImplBlock struct {
 	Type     string
 	Trait    string
 	For      TypeExpr
-	Fns      []*FnDecl
+	// TypeParams of a generic impl: 'impl[T: Hash] Hash for option[T]'.
+	TypeParams []StaticParam
+	Fns        []*FnDecl
 }
 
 // Layout records what the parser sees but the AST does not keep.

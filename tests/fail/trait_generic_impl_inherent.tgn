@@ -1,0 +1,8 @@
+// expect: only an impl of a trait takes type parameters
+type box[T: type] { v: T }
+
+impl[T: Copy] box[T] {
+  fn get(b: &box[T]) -> T = b.v
+}
+
+fn main() {}

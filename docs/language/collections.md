@@ -310,7 +310,7 @@ removed mark that lookups step over and inserts reuse; the map grows
 (doubling, or rehashing at the same size when most slots are marks)
 before it gets half full, so inserts and lookups take O(1) expected
 time. Keys need `Hash + Eq`: `std/hash.tgn` (imported by
-`hashmap.tgn`) has the trait and impls for `int` and `bool`; give your
+`hashmap.tgn`) has the trait and impls for `int`, `bool` and `option[T]`; give your
 key types an `impl Hash`. Walking the map visits slots in no particular
 order.
 

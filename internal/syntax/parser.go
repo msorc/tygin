@@ -205,8 +205,17 @@ func (p *parser) program() (prog *Program, err *diag.Error) {
 			it.Trait = td
 		case p.is("impl"):
 			p.next()
+			var tps []StaticParam
+			if p.accept("[") {
+				// 'impl[T: Hash] Hash for option[T]': a generic impl.
+				tps = p.typeParams()
+			}
 			owner := p.qident("a type name")
-			ib := &ImplBlock{Pos: start, Type: owner.Text}
+			ib := &ImplBlock{Pos: start, Type: owner.Text, TypeParams: tps}
+			if tps != nil && !p.is("for") {
+				panic(bail{diag.Errorf(p.peek().Pos, "only an impl of a trait takes type parameters, like 'impl[T: Hash] Hash for box[T]'").
+					Note("the functions of 'impl %s' are generic one by one: 'fn get[T: Copy](b: &%s[T]) -> T'", owner.Text, owner.Text)})
+			}
 			if p.accept("for") {
 				// 'impl Tr for T': the trait's methods for type T.
 				ib.Trait, ib.Type = owner.Text, ""
@@ -227,6 +236,7 @@ func (p *parser) program() (prog *Program, err *diag.Error) {
 				d.Owner = ib.Type
 				if ib.Trait != "" {
 					d.Trait, d.For = ib.Trait, CloneType(ib.For)
+					d.ImplParams = CloneParams(ib.TypeParams)
 				}
 				prog.Decls = append(prog.Decls, d)
 				ib.Fns = append(ib.Fns, d)
@@ -249,15 +259,30 @@ func (p *parser) program() (prog *Program, err *diag.Error) {
 // keyword: it is one only at the top level, before a name and '{').
 func (p *parser) isTrait() bool {
 	t := p.peek()
-	return t.Kind == Ident && t.Text == "trait" && p.peekN(1).Kind == Ident && p.peekN(2).Text == "{"
+	return t.Kind == Ident && t.Text == "trait" && p.peekN(1).Kind == Ident && (p.peekN(2).Text == "{" || p.peekN(2).Text == ":")
 }
 
-// traitDecl parses 'trait Name { fn m(x: &Self, ...) -> T requires ..
-// ensures ..; ... }': method signatures without bodies.
+// traitDecl parses 'trait Name: Super + Other { fn m(x: &Self, ...) ->
+// T requires .. ensures ..; ... }': method signatures, each with an
+// optional default body.
 func (p *parser) traitDecl() *TraitDecl {
 	t := p.next()
 	name := p.ident("a trait name")
 	td := &TraitDecl{Pos: t.Pos, Name: name.Text}
+	if p.accept(":") {
+		for {
+			st := p.qident("a supertrait (a trait, or Eq, Ord, Copy, Show)")
+			for _, s := range td.Supers {
+				if s == st.Text {
+					p.fail(st, "supertrait '%s' is given twice", st.Text)
+				}
+			}
+			td.Supers = append(td.Supers, st.Text)
+			if !p.accept("+") {
+				break
+			}
+		}
+	}
 	p.expect("{")
 	for !p.is("}") {
 		if p.peek().Kind == EOF {
@@ -533,15 +558,14 @@ func (p *parser) decl1() *FnDecl {
 	}
 body:
 	if p.inTrait {
-		if p.is("{") || p.is("=") {
-			panic(bail{diag.Errorf(p.peek().Pos, "a trait method has no body; each impl of the trait gives one").
-				Note("end the signature after its clauses (optionally with ';')")})
-		}
 		if len(d.TypeParams)+len(d.StaticParams) > 0 {
 			p.fail(Token{Pos: d.Pos, Text: d.Name}, "a trait method cannot have type or static parameters; it is generic over 'Self' only")
 		}
-		p.accept(";")
-		return d
+		if !p.is("{") && !p.is("=") {
+			p.accept(";")
+			return d
+		}
+		// A body: the default method, used by impls that do not give one.
 	}
 	if d.Extern {
 		d.CSym = d.Name

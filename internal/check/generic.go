@@ -361,7 +361,7 @@ func (fs *fstate) genericCall(e *syntax.CallE, g *generic, argTy func(i int, bor
 	if d.Trait != "" {
 		// A trait method: the impl for Self (traits.go), unless Self is
 		// an archetype, which knows only the trait's contract.
-		if s := fs.c.traitImpl(d, list[0]); s != nil {
+		if s := fs.c.traitImpl(d, list[0], e.Pos); s != nil {
 			e.CName = s.Decl.CName
 			return s, tys
 		}

@@ -898,8 +898,8 @@ imports share one namespace (duplicate names are errors). `std/` has the collect
 ## Traits
 
 ```tygin
-// A trait: method signatures with contracts, no bodies. Self is the
-// type that implements it; every method takes a Self argument.
+// A trait: method signatures with contracts. Self is the type that
+// implements it; every method takes a Self argument.
 trait Shape {
   fn area(s: &Self) -> int ensures result >= 0
   fn sides(s: &Self) -> int
@@ -953,8 +953,59 @@ fn main() {
 
 Calls resolve at compile time (no vtables). Method names are global
 (like functions); with `import "f" as m` write `m.Shape`, `m.area(x)`,
-and inside `impl m.Shape for T` keep the short `fn area`. No default
-bodies, supertraits or generic impls (`impl[T] ...`).
+and inside `impl m.Shape for T` keep the short `fn area`.
+
+Default methods, supertraits and generic impls:
+
+```tygin
+trait Measure {
+  fn weight(x: &Self) -> int ensures result >= 0
+  // A default body: used by impls that leave 'heavier' out. Proved once,
+  // knowing only the trait's contracts.
+  fn heavier(x: &Self, limit: int) -> bool ensures limit < 0 ==> result =
+    limit < weight(x)
+}
+
+// Measure is a supertrait: every Counted type must also be a Measure,
+// and T: Counted can call weight.
+trait Counted: Measure {
+  fn count(x: &Self) -> int ensures result >= 0
+}
+
+enum stack[T: type](n: nat) {
+  Bottom where n == 0,
+  Push(top: T, rest: stack[T](m)) where n == m + 1,
+}
+
+impl Measure for int {
+  fn weight(x: int) -> int ensures result >= 0 = if x < 0 { 0 - x } else { x }
+}
+
+// A generic impl: every stack[T] whose T is Measure + Copy. Its type is
+// a generic type applied to the impl's parameters (never a bare T), and
+// two impls of a trait may not cover the same type.
+impl[T: Measure + Copy] Measure for stack[T] {
+  fn weight(s: &stack[T](n)) -> int ensures result >= 0 decreases n =
+    match s { Bottom => 0, Push(t, r) => weight(t) + weight(r) }
+}
+
+impl[T: Measure + Copy] Counted for stack[T] {
+  fn count(s: &stack[T](n)) -> int ensures result == n decreases n =
+    match s { Bottom => 0, Push(_, r) => 1 + count(r) }
+}
+
+fn per_item[T: Counted](x: &T) -> int {
+  let k = count(x);
+  if k == 0 { 0 } else { weight(x) / k }
+}
+
+fn main() {
+  let s: stack[int] = Push(-3, Push(5, Bottom));
+  println(heavier(s, 7));  // true: the default body
+  println(per_item(s));    // 4
+  free(s);
+}
+```
 
 ## Calling C
 

@@ -251,6 +251,33 @@ call of a method is an edge to every impl in the termination call
 graph. Generic enums and records take bounds as well, checked whenever
 a type is written with arguments.
 
+The three extensions reuse the same machinery. A *default method* (a
+trait method with a body) is copied into every impl that leaves it out,
+with `Self` replaced, so it compiles and dispatches like a written
+method; its body is also checked once as a bounded generic whose `Self`
+is an archetype bounded by the trait, which is what makes a default
+sound for any future impl: it uses only the trait's contracts, and
+every impl refines them. Errors the copies share with that check are
+reported once. A *supertrait* (`trait Sub: Super`) is a bound that every
+impl's type must have, checked where the impl is written; in return a
+bound `T: Sub` expands to its supertraits (transitively) when the
+archetype's capabilities are computed, so no call site changes. A
+*generic impl* (`impl[T: Hash] Hash for option[T]`) is a family of
+impls: its type is a pattern (a generic type applied to the impl's
+parameters), a type has the trait when the pattern matches it and the
+bindings satisfy the parameters' bounds, and a call instantiates the
+impl's method for the type on demand, the way a generic function is
+instantiated (same locking, same queue, same per-instance refinement
+check and error notes). The method templates stay in the declaration
+list, so the call graph and the write sets treat a generic impl like a
+generic function, and its instances share its recursive group. The
+impl is also checked once with archetypes for its parameters, like a
+bounded generic. Coherence stays global and is decided on types only:
+two impls overlap when their patterns unify, whatever their bounds.
+That rules out specialization and blanket `impl[T] Tr for T` impls, but
+keeps the question "which impl" a syntactic one, answered before any
+body is checked.
+
 The standard collections (`vec`, `map`, `set`, `deque`, `hashmap` in `std/`)
 are written in Tygin on top of these pieces rather than built in: a
 generic record owning `arr(T, c)` with its size as an index, functions

@@ -1,0 +1,20 @@
+// expect: trait 'Code' is implemented twice for 'option[int]'
+trait Code {
+  fn code(x: &Self) -> int
+}
+
+impl Code for int {
+  fn code(x: int) -> int = x
+}
+
+impl[T: Code] Code for option[T] {
+  fn code(o: &option[T]) -> int = match o { None => 0, Some(v) => code(v) + 1 }
+}
+
+impl Code for option[int] {
+  fn code(o: &option[int]) -> int = 5
+}
+
+fn main() {
+  println(code(Some(3)));
+}

@@ -53,12 +53,17 @@ type checker struct {
 	// Traits (traits.go): written before bodies are checked, read-only
 	// afterwards. methodOf maps a method to its trait; impls maps a
 	// trait and a type to its impl; implFor maps an impl method to its
-	// type, implSpec to the trait's method at that type.
-	traits   map[string]*traitDef
-	methodOf map[string]string
-	impls    map[string]map[string]*implDef
-	implFor  map[string]syntax.TypeExpr
-	implSpec map[string]*Sig
+	// type, implSpec to the trait's method at that type (also written,
+	// under mu, for instances of generic impls). genImpls are the
+	// generic impls of each trait; defaultCopies maps an impl method
+	// copied from a trait's default body to that trait.
+	traits        map[string]*traitDef
+	methodOf      map[string]string
+	impls         map[string]map[string]*implDef
+	implFor       map[string]syntax.TypeExpr
+	implSpec      map[string]*Sig
+	genImpls      map[string][]*genImpl
+	defaultCopies map[string]string
 	// fnWants maps the key of every function type met so far to one
 	// TyFn of that type, so an expected type can travel as a want key
 	// (fnval.go).
@@ -132,7 +137,8 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 		genVariants: map[string]*syntax.EnumDecl{}, variants: map[string]*VariantDef{}, declared: map[string]string{},
 		externs: map[string]*syntax.ExternTypeDecl{}, generics: map[string]*generic{}, insts: map[string]*Sig{}, specs: map[string]*SpecDef{},
 		traits: map[string]*traitDef{}, methodOf: map[string]string{}, impls: map[string]map[string]*implDef{},
-		implFor: map[string]syntax.TypeExpr{}, implSpec: map[string]*Sig{}}
+		implFor: map[string]syntax.TypeExpr{}, implSpec: map[string]*Sig{}, genImpls: map[string][]*genImpl{},
+		defaultCopies: map[string]string{}}
 	var errs []*diag.Error
 	if err := addTextPrelude(prog); err != nil { // text.go: line, opened, maybe_int, result, option
 		return []*diag.Error{err}
@@ -142,6 +148,13 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 		defer func() {
 			if r := recover(); r != nil {
 				if fl, ok := r.(fail); ok {
+					// A trait's signature is elaborated for every impl
+					// that copies a default: report its error once.
+					for _, e := range errs {
+						if e.Pos == fl.err.Pos && e.Msg == fl.err.Msg {
+							return
+						}
+					}
 					errs = append(errs, fl.err)
 					return
 				}
@@ -210,6 +223,9 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 			continue
 		}
 		guard(func() {
+			if d.For != nil && len(d.TypeParams) > 0 {
+				return // a method of a generic impl (traits.go): instantiated per type
+			}
 			if c.specs[d.Name] != nil {
 				errf(d.Pos, "'%s' is already defined as a 'spec fn'", d.Name)
 			}
@@ -271,6 +287,9 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 			guard(func() { c.instantiateAs(g, c.archetypes(g), d.Pos, true) })
 		}
 	}
+	// So are default methods and generic impls (traits.go).
+	c.checkDefaults(guard)
+	c.checkGenericImpls(guard)
 	// Bodies are independent: check them in parallel, reporting errors
 	// in declaration order.
 	var todo []*Sig
@@ -279,7 +298,16 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 			todo = append(todo, c.sigs[d.Name])
 		}
 	}
-	for _, es := range parallel(len(todo), func(i int) []*diag.Error { return c.checkDecl(todo[i]) }) {
+	// Errors in an impl's copy of a trait's default method are dropped
+	// when the default's own check (against the trait) found the same.
+	var copies []*diag.Error
+	for i, es := range parallel(len(todo), func(i int) []*diag.Error { return c.checkDecl(todo[i]) }) {
+		if tr := c.defaultCopies[todo[i].Decl.Name]; tr != "" {
+			for _, e := range es {
+				copies = append(copies, c.noteDefault(todo[i].Decl, tr, e))
+			}
+			continue
+		}
 		errs = append(errs, es...)
 	}
 	// Check instances of generics, in rounds: checking one may queue more.
@@ -292,6 +320,9 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 		arch bool
 	}
 	var inst []found
+	for _, e := range copies {
+		inst = append(inst, found{e, false})
+	}
 	archSeen := map[string]bool{}
 	// An archetype error stands for every instance: a concrete instance's
 	// error at the same place is the same mistake, seen at one type.

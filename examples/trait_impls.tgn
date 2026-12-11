@@ -1,0 +1,120 @@
+// Traits, continued: default methods, supertraits and generic impls.
+//
+// A trait method with a body is a default: impls that leave the method
+// out use it. 'trait Sized2: Measure' makes Measure a supertrait: every
+// impl of Sized2 needs an impl of Measure for the same type, and a
+// bound 'T: Sized2' can call Measure's methods too. A generic impl
+// 'impl[T: Measure + Copy] Measure for stack[T]' gives the trait to
+// every type it covers whose arguments have the bounds; calls are still
+// resolved at compile time, one instance per type.
+import "std/hashmap"
+
+trait Measure {
+  fn weight(x: &Self) -> int ensures result >= 0
+  // A default, proved once from the contracts alone (weight >= 0).
+  fn heavier(x: &Self, limit: int) -> bool ensures limit < 0 ==> result =
+    limit < weight(x)
+}
+
+// Every Sized2 type is also a Measure.
+trait Sized2: Measure {
+  fn count(x: &Self) -> int ensures result >= 0
+  // Uses a method of the supertrait.
+  fn mean(x: &Self) -> int ensures result >= 0 {
+    let k = count(x);
+    if k == 0 { 0 } else { weight(x) / k }
+  }
+}
+
+enum Fruit { Apple, Melon }
+
+type crate(n) requires n >= 0 {
+  kind: Fruit,
+  items: int(n),
+}
+
+impl crate {
+  fn crate_new(kind: Fruit, n: nat) -> crate(n) = crate { kind: kind, items: n }
+}
+
+impl Measure for Fruit {
+  fn weight(f: &Fruit) -> int ensures result > 0 =
+    match f { Apple => 2, Melon => 30 }
+}
+
+// Overrides the default with a cheaper body of the same contract.
+impl Measure for int {
+  fn weight(x: int) -> int ensures result >= 0 = if x < 0 { 0 - x } else { x }
+  fn heavier(x: int, limit: int) -> bool ensures limit < 0 ==> result =
+    limit < weight(x)
+}
+
+impl Measure for crate {
+  fn weight(c: &crate(n)) -> int ensures result >= 0 = c.items * 5
+}
+
+impl Sized2 for crate {
+  fn count(c: &crate(n)) -> int ensures result == n = c.items
+}
+
+// T: Sized2 gives weight (from Measure) as well as count and mean.
+fn report[T: Sized2](x: &T) -> int ensures result >= 0 =
+  weight(x) + count(x) + mean(x)
+
+// A generic impl: a stack of any measurable things is measurable.
+enum stack[T: type](n: nat) {
+  Bottom where n == 0,
+  Push(top: T, rest: stack[T](m)) where n == m + 1,
+}
+
+impl[T: Measure + Copy] Measure for stack[T] {
+  fn weight(s: &stack[T](n)) -> int ensures result >= 0 decreases n =
+    match s { Bottom => 0, Push(t, r) => weight(t) + weight(r) }
+}
+
+impl[T: Measure + Copy] Sized2 for stack[T] {
+  fn count(s: &stack[T](n)) -> int ensures result == n decreases n =
+    match s { Bottom => 0, Push(_, r) => 1 + count(r) }
+}
+
+fn main() {
+  let c = crate_new(Melon, 3);
+  println(weight(c));       // 15
+  println(heavier(c, 10));  // true (the default body)
+  println(report(c));       // 15 + 3 + 5
+  free(c);
+  println(heavier(-7, 5));  // true (int's own body)
+
+  let s: stack[Fruit] = Push(Apple, Push(Melon, Push(Apple, Bottom)));
+  let k = count(s);
+  assert k == 3;            // the impl's own 'ensures', at stack[Fruit]
+  println(report(s));       // 34 + 3 + 11
+  println(heavier(s, 40));  // false
+  free(s);
+
+  // std/hash has impl[T: Hash] Hash for option[T]: option keys work.
+  var seen = hashmap_new(None[T = int], 0);
+  seen = hashmap_insert(seen, Some(4), 10);
+  seen = hashmap_insert(seen, None[T = int], 3);
+  println(hashmap_get_or(seen, Some(4), 0));        // 10
+  println(hashmap_get_or(seen, None[T = int], 0));  // 3
+  free(seen);
+  let h = hash[Self = option[bool]];  // an instance as a function value
+  println(h(Some(true)));             // 1
+}
+
+test fn defaults_and_supertraits() {
+  let c = crate_new(Apple, 4);
+  expect_eq(report(c), 20 + 4 + 5);
+  expect(heavier(c, 19));
+  free(c);
+}
+
+test fn generic_impls() {
+  let s: stack[int] = Push(-3, Push(4, Bottom));
+  expect_eq(weight(s), 7);
+  expect_eq(mean(s), 3);
+  free(s);
+  expect_eq(hash(Some(5)), 5);
+  expect_eq(hash(None[T = bool]), 7919);
+}

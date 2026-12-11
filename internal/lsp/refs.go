@@ -516,6 +516,24 @@ func (a *fileAn) collect(r *rootAn) {
 		a.occs = append(a.occs, &occ{idx: i, pos: t.Pos, n: len(t.Text), name: t.Text, key: "field|" + t.Text, decl: decl})
 		claimed[i] = true
 	}
+	// the type parameters of a generic impl ('impl[T: Hash] ...') are
+	// bound in the whole block
+	for _, it := range a.f.Prog.Items {
+		if it.Impl == nil || len(it.Impl.TypeParams) == 0 {
+			continue
+		}
+		s, e := a.tokAt(it.Pos), a.tokLast(it.End)
+		if s < 0 || s > e || !a.isP(s+1, "[") || a.match[s+1] < 0 {
+			continue
+		}
+		for t := s + 2; t < a.match[s+1]; t++ {
+			if a.isIdent(t) && (a.isP(t-1, "[") || a.isP(t-1, ",")) {
+				a.addBinder(t, s, e, a.localKey(t), "")
+				claimed[t] = true
+			}
+			t = a.skip(t)
+		}
+	}
 	var stack []int
 	for i := 0; i < n; i++ {
 		t := a.toks[i]

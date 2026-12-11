@@ -1,0 +1,17 @@
+// expect: the impl of 'code' may not promise what trait 'Code' does
+// A generic impl is proved to refine the trait once, for every T.
+trait Code {
+  fn code(x: &Self) -> int ensures result >= 0
+}
+
+impl Code for bool {
+  fn code(b: bool) -> int(1) = 1
+}
+
+impl[T: Code] Code for option[T] {
+  fn code(o: &option[T]) -> int = match o { None => -1, Some(v) => code(v) }
+}
+
+fn main() {
+  println(code(Some(true)));
+}

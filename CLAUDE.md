@@ -58,7 +58,7 @@ whole programs.
 | `internal/format` | `tygin fmt`: prints the AST back as canonical source, keeping comments. Must stay idempotent and AST-preserving (tested on every repository file) |
 | `internal/lsp` | `tygin lsp`: hand-written JSON-RPC/LSP over stdio; incremental sync (UTF-16 ranges); debounced, serialized checks; diagnostics, formatting, hover (inferred types of locals from `check.Info`, else declarations), definition, completion (`complete.go`), references, rename + prepareRename, document/workspace symbols and quick-fix code actions. References and rename (`refs.go`, `refs_resolve.go`, `refs_ctx.go`, `navigate.go`) do not use the checker: each file's token stream (f-text holes included) is resolved lexically to *keys* (`top\|file\|name`, `field\|name`, `arg\|declkey\|name` for parameters and `f[n = e]` labels, `local\|file\|pos\|name`, `imp\|...` for implicit indices, `""` for built-ins) with scopes from braces, `;`, arm bodies, closures and quantifiers; qualified `m.f` goes through `File.Aliases`. A workspace is the current document's program plus every open document's program that shares a file with it. Rename edits the occurrences, reloads the program with the edits as an overlay (`ReadFile`) and requires the partition of occurrences by key to be unchanged (so clashes and captures are errors); it refuses built-ins, `main`, `Self`, extern fns without a symbol, fields declared by several types, and indices also read as `r.n`. `symbols.go` has the outline, `actions.go` the quick fixes (leak: `free(x);` after the block's last `;`; unknown name: nearest names; index bounds: `invariant` skeleton) |
 | `internal/static` | static terms (`Var`, `IntC`, `BoolC`, `App`), light simplifying constructors, `Subst`, printing as Tygin source; `eval.go` evaluates a term in a counterexample model; `smt.go` keeps a pool of `z3 -in` processes (each query starts with `(reset)`, the options and `(push 1)`, so its answer and model never depend on what the process solved before, that is on scheduling: Z3 state that survives `pop` once decided whether a borderline quantified proof went through; the one-shot fallback also asks inside `(push 1)`, so Z3 uses the same incremental solver; idle processes are reused most-recent-first, at most one per CPU; `TestAnswerIndependentOfHistory` and `TestExamplesVerifyUncached` (skipped in `-short`) guard this), renames query vars canonically, and caches results in memory and on disk (`TYGIN_CACHE`, `off` to disable), with model parsing for counterexamples |
-| `internal/check` | `bounds.go` handles bounds on type parameters (call-site checks, archetype instances); `traits.go` handles traits (method templates, impls and their renaming, coherence, the refinement check, dispatch, bounds on generic types); `sig.go` elaborates signatures; `slots.go` elaborates record types and handles array contents inside records (slots, writes through fields, aliasing at calls); `group.go` elaborates all enums and records as one group (shells, indices, linearity, then fields) so they may refer to each other; `check.go` holds per-function state, `prove`, return matching and leak errors; `infer.go` handles expressions and statements, linearity, records and fields; `recover.go` holds error recovery (`recovering`, `TyErr`, poison, lenient); `enum.go` handles enums, field templates, constructors, `match`, and the n-way branch join shared with `if`; `generic.go` handles type-argument inference and instantiation; `passthru.go` infers which inputs a generic function's results are (indices through `T`); `gentype.go` handles generic enums/records and the locked type tables; `call.go` handles calls, built-ins, index unification and termination; `linarr.go` handles arrays of linear enums (element places, `replace`, `arr_new` of a payload-free variant, element tag tests, the borrowed-element `match` rule); `scc.go` builds the recursive groups (SCCs of the call graph) and checks measures across them; `chan.go` handles `spawn` and channels; `opaque.go` drops contents clauses of generic instances whose contents are not tracked there; `hashagree.go` checks that `Hash` impls hash equal keys alike; `testing.go` checks `test fn` declarations and `expect`/`expect_eq`; `info.go` is the opt-in position table for tools (`CheckWithInfo`); `pos.go` formats cross-file line references in notes; `explain.go` explains failed proofs in user terms (measure values, failing loop paths); `ghost.go` handles `ghost let`; `text.go` handles owned texts, files, their built-ins and the built-in enums `line`/`opened`/`maybe_int`/`env` (and the generic `result`/`option`); `try.go` desugars `e?` into `match` (an early return in loops and statement branches) and checks it; `forin.go` desugars `for x in a`, checks `for x in l` over lists (`forList`) and builds the counter facts of `rev`/`step` ranges; `float.go` handles floats (mixed-operand errors, `to_float`/`to_int`/math built-ins); `fixed.go` handles fixed-width ints (ranges, `fitsElem`, `to_u8`/`wrap_u8`, `arr_new[T = u8]`); `ffi.go` handles extern types (`TyHandle`) and the shape check of `extern fn` signatures; `fnval.go` handles function values (types, refinement, indirect calls); `closure.go` handles closures (type, captures, the body checked in an fstate of its own) and calls through fields; `gradual.go` handles `try_get`/`try_set`/`try_div` (built-in enum `maybe[T]`), runtime checks in checked/trusted fns (`proveCheck`), the trusted-fn contract skip and `assume` |
+| `internal/check` | `bounds.go` handles bounds on type parameters (call-site checks, archetype instances); `traits.go` handles traits (method templates, impls and their renaming, coherence, the refinement check, dispatch, bounds on generic types, default methods, supertraits); `genimpl.go` handles generic impls (patterns, matching, on-demand instances, overlap); `sig.go` elaborates signatures; `slots.go` elaborates record types and handles array contents inside records (slots, writes through fields, aliasing at calls); `group.go` elaborates all enums and records as one group (shells, indices, linearity, then fields) so they may refer to each other; `check.go` holds per-function state, `prove`, return matching and leak errors; `infer.go` handles expressions and statements, linearity, records and fields; `recover.go` holds error recovery (`recovering`, `TyErr`, poison, lenient); `enum.go` handles enums, field templates, constructors, `match`, and the n-way branch join shared with `if`; `generic.go` handles type-argument inference and instantiation; `passthru.go` infers which inputs a generic function's results are (indices through `T`); `gentype.go` handles generic enums/records and the locked type tables; `call.go` handles calls, built-ins, index unification and termination; `linarr.go` handles arrays of linear enums (element places, `replace`, `arr_new` of a payload-free variant, element tag tests, the borrowed-element `match` rule); `scc.go` builds the recursive groups (SCCs of the call graph) and checks measures across them; `chan.go` handles `spawn` and channels; `opaque.go` drops contents clauses of generic instances whose contents are not tracked there; `hashagree.go` checks that `Hash` impls hash equal keys alike; `testing.go` checks `test fn` declarations and `expect`/`expect_eq`; `info.go` is the opt-in position table for tools (`CheckWithInfo`); `pos.go` formats cross-file line references in notes; `explain.go` explains failed proofs in user terms (measure values, failing loop paths); `ghost.go` handles `ghost let`; `text.go` handles owned texts, files, their built-ins and the built-in enums `line`/`opened`/`maybe_int`/`env` (and the generic `result`/`option`); `try.go` desugars `e?` into `match` (an early return in loops and statement branches) and checks it; `forin.go` desugars `for x in a`, checks `for x in l` over lists (`forList`) and builds the counter facts of `rev`/`step` ranges; `float.go` handles floats (mixed-operand errors, `to_float`/`to_int`/math built-ins); `fixed.go` handles fixed-width ints (ranges, `fitsElem`, `to_u8`/`wrap_u8`, `arr_new[T = u8]`); `ffi.go` handles extern types (`TyHandle`) and the shape check of `extern fn` signatures; `fnval.go` handles function values (types, refinement, indirect calls); `closure.go` handles closures (type, captures, the body checked in an fstate of its own) and calls through fields; `gradual.go` handles `try_get`/`try_set`/`try_div` (built-in enum `maybe[T]`), runtime checks in checked/trusted fns (`proveCheck`), the trusted-fn contract skip and `assume` |
 | `internal/cgen` | emits GNU C11 (statement expressions `({ ... })`); `GenerateDebug` (`-g`) adds `#line N "abs/path.tgn"` on its own line at each function, statement, block result and match arm (`gen.line`), and maps the code after each function back to `generated.c` (`resetMarker`); erases lemmas, asserts and indices; `runtime.go` is the green-thread runtime (C), included only when a program spawns or uses channels; `text.go` is texts and files (`tl_text`, `tl_file`), included only when used; `stack.go` runs main on a large stack; `testing.go` is the test dispatcher and `expect`/`expect_eq`; `float.go` is float literals, `tl_to_int`, float printing and the math wrappers, included only when used; `fixed.go` is the narrow storage types of fixed-width ints (`stype`, reads converted to `int64_t`) and `wrap_u8`; `ffi.go` emits extern fn prototypes (asm-labelled `tlx_` names), their `tl_` wrappers and extern types' drop functions; `gradual.go` emits runtime checks (`RTCheck` nodes, `tl_check_*`, exit 4) and the `try_` built-ins; `closure.go` emits function values (`tl_fn`, thunks), indirect calls and closures |
 | `internal/diag` | Rust-style diagnostics with source caret and notes. `Pos.File` is "" in the root file and the path in imported files |
 | `examples/`, `apps/` | programs that must verify and run; library files of the apps that are imported live in `apps/lib/` (not run on their own) |
@@ -367,6 +367,52 @@ whole programs.
   `pureBuiltins` (no input, clocks, random, files, sockets, channels),
   no extern fn, no function value (`x.f(..)` or an unknown name), and
   has no `select`. Errors name the call path.
+- Default methods (`traits.go`): a trait method with a body (the parser
+  allows `{`/`=` in a trait; `decreases` only with a body) keeps it in
+  `traitDef.defaults`, its template gets `Body`/`Decreases` nil.
+  `desugarTry`/`addTextPrelude` walk trait methods too
+  (`withTraitMethods`). `addDefaults` (start of `registerImpls`) appends
+  to `prog.Decls`, per impl block (grouped by `For.TPos()`) lacking the
+  method, a clone with the block's `Trait`/`For`/`ImplParams`/`Owner`,
+  processed like a written method; `c.defaultCopies` marks them
+  (`implSpecs` and `implInstance` skip their refinement: same
+  contract). `checkDefaults` checks each default once as a root
+  archetype instance of a generic `m@default[Self: Tr]` (index -1; `For`
+  set so `checkDecl` does not skip it); errors of the concrete copies go
+  through the instance dedupe (`archSeen`) with a `noteDefault` note.
+  `guard` drops an error equal (position, message) to one already
+  reported (a trait's signature elaborated per copy).
+- Supertraits (`TraitDecl.Supers`, parsed `trait A: B + Eq {`):
+  `checkSupers` (known trait or built-in bound, no cycle);
+  `boundClosure` expands bounds transitively and `newArch` builds an
+  archetype's caps from it, so `T: Sub` has Super's methods (and
+  `Eq`/`Copy` from a built-in super). `implSupers` (end of
+  `registerImpls`) requires `satisfies(ty, super)` for every concrete
+  impl (`needSupers`); generic impls in `checkGenericImpls`.
+- Generic impls (`genimpl.go`; `impl[T: B] Tr for g[T]`: parser
+  `ImplBlock.TypeParams`, copied to each method's `FnDecl.ImplParams`;
+  rename treats them as type parameters): `registerGenImpl` requires
+  `For` to be a generic type applied to arguments mentioning every
+  parameter, makes the method `Instantiate(d, Self: For)` with
+  `TypeParams = ImplParams`, named `m[g[T]]`, kept in `prog.Decls[i]`
+  (a template: `checkProgram` skips it, cgen too; one call-graph node,
+  `callTargets` includes it), and records a `genImpl` (`pattern`,
+  `params`, `label` naming archetypes `T@implN`) in `c.genImpls[tr]`.
+  `matchPat` matches a pattern against a resolved type through
+  `instanceOf` (an instance's `Generic`/`TypeArgs`); `genImplFor` finds
+  the impl, `genImplBounds` checks bindings against bounds
+  (`satisfiesTrait` uses both). `traitImpl(d, self, pos)` calls
+  `implInstance` (under `c.mu`, like `instantiateAs`): `Instantiate` with
+  the bindings, name `m[key]`, `tm_` CName, `elabSig` with the template's
+  index (shared group), `c.implSpec` for `implFits` (read under
+  `c.mu.RLock`), registered in `c.insts` too (a template instance at the
+  same archetype key returns it: recursion in the root check knows the
+  impl's own contract) and queued in `c.pending`. `checkGenericImpls`
+  (after bounded generics) makes archetypes, resolves Self, checks
+  supertraits and queues each method as a root instance. `coherence`
+  rejects generic/generic overlaps (`unifyPats`: first-order unification
+  with renamed variables and an occurs check) and concrete impls a
+  pattern matches, ignoring bounds.
 - Indices through `T` (`passthru.go`): before bodies are checked,
   `passSummaries` analyses every generic body (syntactically, a
   deterministic fixpoint over recursion) for what each result can be: a
@@ -1095,7 +1141,9 @@ fn sort_by[T: Copy](a: &arr(T, n), before: fn(T, T) -> bool) { ... before(a[j], 
 fn climb(step: fn(x: int) -> (r: int) ensures r > x, v: int) -> int = step(v)   // climb(grow, 0): grow proved to fit; type { on: fn(int) -> int }
 let k = 10; let add = |x: int| x + k; climb(|x| x + k, 0); vec_map(v, |x| x * k);   // closures: copy k (and its facts); b.on(1) calls a field
 fn max[T: Ord](a: T, b: T) -> T = if b < a { a } else { b }            // bounds: Eq, Ord, Copy, Show; T: Ord + Show
-trait Shape { fn area(s: &Self) -> int ensures result >= 0 }          // methods with contracts, no bodies; Self = the implementing type
+trait Shape { fn area(s: &Self) -> int ensures result >= 0 }          // methods with contracts; Self = the implementing type
+trait Sized2: Shape { fn n(s: &Self) -> int  fn per(s: &Self) -> int = area(s) + n(s) }   // supertrait; 'per' has a default body
+impl[T: Hash] Hash for option[T] { fn hash(o: &option[T]) -> int = match o { None => 0, Some(v) => hash(v) } }  // generic impl (in std/hash)
 impl Shape for rect { fn area(r: &rect(w, h)) -> int ensures result == w * h = r.w * r.h }  // requires less, ensures more (proved)
 fn total[T: Shape + Eq](a: T, b: T) -> int = area(a) + area(b)        // area(r) on a rect calls rect's impl; impls for int, enums, option[int] too
 enum box[T: Ord] { Empty, Full(v: T) }                                 // generic types take bounds: box[bool] is an error
@@ -1250,9 +1298,13 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
   at `max(lo, hi)` (after `rev`/`step` only `!cond` and the head facts);
   vars it assigns are havocked even when it runs no iteration.
 - Traits: dispatch is static only (no trait objects, no mixed arrays);
-  no default methods, supertraits, associated types or generic impls
-  (`impl[T: Hash] Hash for option[T]`); impls are for one concrete type
-  (an instance like `option[int]` is fine). Every method takes a `Self`
+  no associated types. A generic impl is for a generic type applied to
+  its parameters (no blanket `impl[T] Tr for T`), overlap ignores
+  bounds (no specialization), and inside a generic impl's own check a
+  call at an archetype type knows only the trait's contract (except the
+  method's own recursion). A default body is checked against the trait
+  only; an error a copy finds at another type is reported with a note.
+  Every method takes a `Self`
   argument (no `fn zero() -> Self`), method names are global, and a
   trait's contract cannot speak about `Self` values (only ints and
   bools). A trait method's impls share one write set and are all edges

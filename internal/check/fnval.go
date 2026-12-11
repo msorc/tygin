@@ -563,7 +563,7 @@ func (fs *fstate) fnInstanceValue(e *syntax.CallE, g *generic) Ty {
 	}
 	fs.c.checkBounds(g.decl, list, e.Pos)
 	if g.decl.Trait != "" {
-		if s := fs.c.traitImpl(g.decl, list[0]); s != nil { // traits.go
+		if s := fs.c.traitImpl(g.decl, list[0], e.Pos); s != nil { // traits.go
 			e.CName = s.Decl.CName
 			e.FnValue = true
 			return fs.fnRef(s.Decl.Name, e.Pos, s)

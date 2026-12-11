@@ -1,5 +1,5 @@
-// expect: a trait method has no body
+// expect: a trait method without a body has no 'decreases'
 trait Zero {
-  fn zero(x: &Self) -> int = 0
+  fn zero(x: &Self) -> int decreases 1
 }
 fn main() {}

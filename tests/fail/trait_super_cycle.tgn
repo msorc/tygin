@@ -1,0 +1,10 @@
+// expect: trait 'A' requires itself through its supertraits
+trait A: B {
+  fn a(x: &Self) -> int
+}
+
+trait B: A {
+  fn b(x: &Self) -> int
+}
+
+fn main() {}

@@ -4,7 +4,7 @@
 // this trait: hash must be deterministic (compute only from its
 // argument: no input, clocks, random numbers, files, sockets,
 // channels, extern fns or function values) and the type must hold no
-// float (0.0 == -0.0). Impls for int and bool are here; write your own
+// float (0.0 == -0.0). Impls for int, bool and option[T] are here; write your own
 // for an enum or a record:
 //
 //   impl Hash for Color {
@@ -21,6 +21,12 @@ impl Hash for int {
 
 impl Hash for bool {
   fn hash(b: bool) -> int = if b { 1 } else { 0 }
+}
+
+// Options of hashable values are hashable: option[int], option[Color].
+// (No arithmetic on the inner hash, so it cannot overflow.)
+impl[T: Hash] Hash for option[T] {
+  fn hash(o: &option[T]) -> int = match o { None => 7919, Some(v) => hash(v) }
 }
 
 // hash_slot maps a hash to a slot of a table of c slots.

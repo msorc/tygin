@@ -43,6 +43,11 @@ func Rename(prog *Program, f func(name string, pos diag.Pos) string) {
 	}
 	for _, td := range prog.Traits {
 		td.Name = f(td.Name, td.Pos)
+		for i, sup := range td.Supers {
+			if !BoundNames[sup] {
+				td.Supers[i] = f(sup, td.Pos)
+			}
+		}
 		for _, d := range td.Methods {
 			d.Trait = td.Name
 			r.decl(d)
@@ -58,7 +63,8 @@ func Rename(prog *Program, f func(name string, pos diag.Pos) string) {
 			}
 			if ib.Trait != "" {
 				ib.Trait = f(ib.Trait, ib.Pos)
-				r.locals, r.tparams = map[string]bool{}, map[string]bool{}
+				r.locals, r.tparams = map[string]bool{}, staticNames(ib.TypeParams)
+				r.bounds(ib.TypeParams)
 				ib.For = r.ty(ib.For)
 			}
 		}
@@ -68,7 +74,8 @@ func Rename(prog *Program, f func(name string, pos diag.Pos) string) {
 // decl renames inside a function declaration. A method of 'impl Tr for
 // T' keeps its name: it is matched with the trait's method by name.
 func (r *renamer) decl(d *FnDecl) {
-	r.locals, r.tparams = declLocals(d), staticNames(d.TypeParams)
+	r.locals, r.tparams = declLocals(d), staticNames(d.TypeParams, d.ImplParams)
+	r.bounds(d.ImplParams)
 	if d.For == nil {
 		d.Name = r.f(d.Name, d.Pos)
 	} else {

@@ -29,17 +29,32 @@ import (
 // and must ensure at least as much. So whatever a bounded generic proved
 // from the trait's contract holds for every impl; concrete instances
 // are checked again with the impls' own (stronger) contracts.
+//
+// A trait method with a body is a default: an impl that does not give
+// the method gets a copy of the body with Self replaced (addDefaults),
+// an ordinary impl method. The body is also checked once on its own
+// (checkDefaults), with Self an archetype bounded by the trait, so it is
+// verified against the trait's contract alone; the copies' errors at the
+// same places are not repeated.
+//
+// A supertrait ('trait Ord2: Eq2') is a bound every impl's type must
+// also have (checked at the impl), so a bound 'T: Ord2' gives T the
+// supertrait too (boundClosure: archetypes get every implied bound).
+//
+// Generic impls ('impl[T: Hash] Hash for option[T]') are in genimpl.go.
 
 // traitDef is a trait: its declaration and method templates by name.
 type traitDef struct {
-	decl    *syntax.TraitDecl
-	methods map[string]*syntax.FnDecl // templates, by (qualified) name
+	decl     *syntax.TraitDecl
+	methods  map[string]*syntax.FnDecl // templates, by (qualified) name
+	defaults map[string]*syntax.FnDecl // the methods with a body
 }
 
 // implDef is 'impl Tr for T': its methods, by the trait's method names.
 type implDef struct {
 	trait string
 	key   string // the type, as a type argument spells it
+	ty    syntax.TypeExpr
 	pos   diag.Pos
 	fns   map[string]*syntax.FnDecl
 }
@@ -67,14 +82,14 @@ func (c *checker) registerTraits(prog *syntax.Program, guard func(func())) {
 				throw(diag.Errorf(td.Pos, "trait '%s' is defined twice", td.Name).
 					Note("first definition at %s", lineRef(td.Pos, c.traits[td.Name].decl.Pos)))
 			}
-			def := &traitDef{decl: td, methods: map[string]*syntax.FnDecl{}}
+			def := &traitDef{decl: td, methods: map[string]*syntax.FnDecl{}, defaults: map[string]*syntax.FnDecl{}}
 			c.traits[td.Name] = def
 			for _, d := range td.Methods {
 				if prev := c.methodOf[d.Name]; prev != "" {
 					errf(d.Pos, "'%s' is already a method of trait '%s'; method names are global, like function names", d.Name, prev)
 				}
-				if len(d.Decreases) > 0 {
-					errf(d.Pos, "a trait method has no 'decreases'; each impl gives its own")
+				if len(d.Decreases) > 0 && d.Body == nil {
+					errf(d.Pos, "a trait method without a body has no 'decreases'; each impl gives its own")
 				}
 				if !mentionsSelf(d) {
 					throw(diag.Errorf(d.Pos, "trait method '%s' must take a 'Self' value", d.Name).
@@ -82,11 +97,16 @@ func (c *checker) registerTraits(prog *syntax.Program, guard func(func())) {
 				}
 				t := *d
 				t.TypeParams = []syntax.StaticParam{{Name: selfParam, Sort: "type", Pos: d.Pos, Bounds: []string{td.Name}}}
+				t.Body, t.Decreases = nil, nil // the template is the contract
 				def.methods[d.Name] = &t
+				if d.Body != nil {
+					def.defaults[d.Name] = d
+				}
 				c.methodOf[d.Name] = td.Name
 			}
 		})
 	}
+	c.checkSupers(prog, guard)
 	// '[T: Hash]' in a function's brackets is a bound, not an index sort.
 	for _, d := range prog.Decls {
 		var rest []syntax.StaticParam
@@ -115,6 +135,7 @@ func (c *checker) registerTraits(prog *syntax.Program, guard func(func())) {
 	}
 	for _, d := range prog.Decls {
 		guard(func() { known(d.TypeParams) })
+		guard(func() { known(d.ImplParams) })
 	}
 	for _, ed := range prog.Enums {
 		guard(func() { known(ed.TypeParams) })
@@ -189,8 +210,13 @@ func (c *checker) implType(t syntax.TypeExpr) syntax.TypeExpr {
 
 // registerImpls checks every 'impl Tr for T' and renames its methods
 // 'm[T]'. It runs after types are elaborated, before signatures.
+// Methods an impl leaves out get the trait's default bodies first
+// (addDefaults), and the methods of a generic impl become templates
+// (genimpl.go).
 func (c *checker) registerImpls(prog *syntax.Program, guard func(func())) {
+	synth := c.addDefaults(prog)
 	byPos := map[diag.Pos]*implDef{} // one impl block per position of its type
+	genByPos := map[diag.Pos]*genImpl{}
 	for i, d := range prog.Decls {
 		if d.For == nil {
 			continue
@@ -206,8 +232,6 @@ func (c *checker) registerImpls(prog *syntax.Program, guard func(func())) {
 				}
 				errf(d.For.TPos(), "unknown trait '%s'", d.Trait)
 			}
-			ty := c.implType(d.For)
-			key := syntax.TypeString(ty)
 			if d.Kind != syntax.KFn || d.Extern {
 				errf(d.Pos, "an impl of trait '%s' holds functions ('fn'), the trait's methods", d.Trait)
 			}
@@ -219,13 +243,19 @@ func (c *checker) registerImpls(prog *syntax.Program, guard func(func())) {
 				throw(diag.Errorf(d.Pos, "'%s' is not a method of trait '%s'", d.Name, d.Trait).
 					Note("trait '%s' declares %s", d.Trait, methodList(def)))
 			}
+			if len(d.ImplParams) > 0 {
+				c.registerGenImpl(prog, i, d, full, synth[d], genByPos) // genimpl.go
+				return
+			}
+			ty := c.implType(d.For)
+			key := syntax.TypeString(ty)
 			im := byPos[d.For.TPos()]
 			if im == nil {
 				if prev := c.impls[d.Trait][key]; prev != nil {
 					throw(diag.Errorf(d.For.TPos(), "trait '%s' is implemented twice for '%s'", d.Trait, archDisplay(key)).
 						Note("the first impl is at %s; a type has at most one impl of a trait", lineRef(d.For.TPos(), prev.pos)))
 				}
-				im = &implDef{trait: d.Trait, key: key, pos: d.For.TPos(), fns: map[string]*syntax.FnDecl{}}
+				im = &implDef{trait: d.Trait, key: key, ty: ty, pos: d.For.TPos(), fns: map[string]*syntax.FnDecl{}}
 				byPos[d.For.TPos()] = im
 				if c.impls[d.Trait] == nil {
 					c.impls[d.Trait] = map[string]*implDef{}
@@ -251,28 +281,210 @@ func (c *checker) registerImpls(prog *syntax.Program, guard func(func())) {
 			prog.Decls[i] = nd
 			im.fns[full] = nd
 			c.implFor[nd.Name] = ty
+			if synth[d] {
+				c.defaultCopies[nd.Name] = d.Trait
+			}
 		})
 	}
 	// Every method of the trait must be there.
-	var all []*implDef
+	type block struct {
+		trait, key string
+		pos        diag.Pos
+		has        func(string) bool
+	}
+	var all []block
 	for _, im := range byPos {
-		all = append(all, im)
+		all = append(all, block{im.trait, im.key, im.pos, func(m string) bool { return im.fns[m] != nil }})
+	}
+	for _, gi := range genByPos {
+		all = append(all, block{gi.trait, syntax.TypeString(gi.pattern), gi.pos, func(m string) bool { return gi.fns[m] != nil }})
 	}
 	sort.Slice(all, func(i, j int) bool { return all[i].pos.Before(all[j].pos) })
 	for _, im := range all {
 		def := c.traits[im.trait]
 		var missing []string
 		for _, m := range sortedMethods(def) {
-			if im.fns[m] == nil {
+			if !im.has(m) {
 				missing = append(missing, "'"+bareMethod(m)+"'")
 			}
 		}
 		if len(missing) > 0 {
 			guard(func() {
 				throw(diag.Errorf(im.pos, "the impl of trait '%s' for '%s' is missing %s", im.trait, archDisplay(im.key), strings.Join(missing, ", ")).
-					Note("an impl gives every method the trait declares: %s", methodList(def)))
+					Note("an impl gives every method the trait declares, unless the trait gives it a default body: %s", methodList(def)))
 			})
 		}
+	}
+	c.coherence(guard) // genimpl.go
+	c.implSupers(guard)
+}
+
+// addDefaults gives every impl block the trait's default methods it
+// does not define: a copy of the trait's method, as if written in the
+// block. It returns the copies.
+func (c *checker) addDefaults(prog *syntax.Program) map[*syntax.FnDecl]bool {
+	type block struct {
+		first *syntax.FnDecl
+		has   map[string]bool
+	}
+	blocks := map[diag.Pos]*block{}
+	var order []*block
+	for _, d := range prog.Decls {
+		if d.For == nil {
+			continue
+		}
+		b := blocks[d.For.TPos()]
+		if b == nil {
+			b = &block{first: d, has: map[string]bool{}}
+			blocks[d.For.TPos()] = b
+			order = append(order, b)
+		}
+		b.has[qualifiedMethod(d.Trait, d.Name)] = true
+	}
+	synth := map[*syntax.FnDecl]bool{}
+	for _, b := range order {
+		def := c.traits[b.first.Trait]
+		if def == nil {
+			continue // reported by registerImpls
+		}
+		for _, m := range def.decl.Methods {
+			dm := def.defaults[m.Name]
+			if dm == nil || b.has[m.Name] {
+				continue
+			}
+			nd := syntax.Instantiate(dm, map[string]syntax.TypeExpr{})
+			nd.Trait, nd.For = b.first.Trait, syntax.CloneType(b.first.For)
+			nd.ImplParams = syntax.CloneParams(b.first.ImplParams)
+			nd.Owner = b.first.Owner
+			prog.Decls = append(prog.Decls, nd)
+			synth[nd] = true
+		}
+	}
+	return synth
+}
+
+// noteDefault adds to an error in an impl's copy of a default method
+// the impl it was copied into.
+func (c *checker) noteDefault(d *syntax.FnDecl, trait string, e *diag.Error) *diag.Error {
+	ty := syntax.TypeString(c.implFor[d.Name])
+	return e.Note("in the default body of '%s' from trait '%s', used by the impl for '%s'", bareMethod(baseName(d.Name)), trait, archDisplay(ty))
+}
+
+// checkDefaults checks each default method once on its own: Self is an
+// archetype bounded by the trait, so only the trait's contracts (its
+// own and its supertraits') are known. That instance is never compiled;
+// the impls compile their own copies.
+func (c *checker) checkDefaults(guard func(func())) {
+	for _, name := range c.traitNames() {
+		def := c.traits[name]
+		for _, m := range def.decl.Methods {
+			dm := def.defaults[m.Name]
+			if dm == nil {
+				continue
+			}
+			guard(func() {
+				d := syntax.Instantiate(dm, map[string]syntax.TypeExpr{})
+				d.Name = dm.Name + "@default"
+				d.TypeParams = []syntax.StaticParam{{Name: selfParam, Sort: "type", Pos: dm.Pos, Bounds: []string{name}}}
+				d.For = &syntax.TNamed{Pos: dm.Pos, Name: selfParam} // checked like an impl's method
+				g := &generic{d, -1}
+				c.instantiateAs(g, c.archetypes(g), dm.Pos, true)
+			})
+		}
+	}
+}
+
+// traitNames are the traits' names, sorted.
+func (c *checker) traitNames() []string {
+	out := make([]string, 0, len(c.traits))
+	for n := range c.traits {
+		out = append(out, n)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// checkSupers checks the supertraits of every trait: known traits or
+// built-in bounds, and no trait requiring itself.
+func (c *checker) checkSupers(prog *syntax.Program, guard func(func())) {
+	for _, td := range prog.Traits {
+		if def := c.traits[td.Name]; def == nil || def.decl != td {
+			continue
+		}
+		guard(func() {
+			for _, s := range td.Supers {
+				switch {
+				case syntax.BoundNames[s] || c.isTrait(s):
+				case c.declared[s] != "":
+					errf(td.Pos, "'%s' is a type, not a trait; a supertrait is a trait or one of Eq, Ord, Copy, Show", s)
+				default:
+					errf(td.Pos, "unknown supertrait '%s'; a supertrait is a trait or one of Eq, Ord, Copy, Show", s)
+				}
+			}
+			for _, s := range c.boundClosure(td.Supers) {
+				if s == td.Name {
+					errf(td.Pos, "trait '%s' requires itself through its supertraits", td.Name)
+				}
+			}
+		})
+	}
+}
+
+// boundClosure adds to a list of bounds every supertrait they imply,
+// transitively (each once, in order).
+func (c *checker) boundClosure(bounds []string) []string {
+	var out []string
+	seen := map[string]bool{}
+	var add func(b string)
+	add = func(b string) {
+		if seen[b] {
+			return
+		}
+		seen[b] = true
+		out = append(out, b)
+		if def := c.traits[b]; def != nil {
+			for _, s := range def.decl.Supers {
+				add(s)
+			}
+		}
+	}
+	for _, b := range bounds {
+		add(b)
+	}
+	return out
+}
+
+// implSupers checks that the type of every concrete impl has the
+// trait's supertraits (a generic impl's: checkGenericImpls).
+func (c *checker) implSupers(guard func(func())) {
+	for _, tr := range c.traitNames() {
+		def := c.traits[tr]
+		keys := make([]string, 0, len(c.impls[tr]))
+		for k := range c.impls[tr] {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			im := c.impls[tr][k]
+			guard(func() { c.needSupers(def, im.ty, im.pos) })
+		}
+	}
+}
+
+// needSupers reports a supertrait of def that the type ty lacks.
+func (c *checker) needSupers(def *traitDef, ty syntax.TypeExpr, pos diag.Pos) {
+	for _, s := range def.decl.Supers {
+		ok, why := c.satisfies(ty, s)
+		if ok {
+			continue
+		}
+		name := archDisplay(syntax.TypeString(ty))
+		err := diag.Errorf(pos, "the impl of trait '%s' for '%s' needs '%s' for '%s' too", def.decl.Name, name, s, name).
+			Note("'%s: %s' (%s): every type with '%s' has '%s'", def.decl.Name, strings.Join(def.decl.Supers, " + "), lineRef(pos, def.decl.Pos), def.decl.Name, s)
+		if why != "" {
+			err = err.Note("%s", why)
+		}
+		throw(err)
 	}
 }
 
@@ -336,7 +548,7 @@ func methodList(def *traitDef) string {
 func (c *checker) implSpecs(prog *syntax.Program, guard func(func())) {
 	for _, d := range prog.Decls {
 		ty := c.implFor[d.Name]
-		if ty == nil {
+		if ty == nil || c.defaultCopies[d.Name] != "" { // a default copy has the trait's contract
 			continue
 		}
 		guard(func() {
@@ -352,7 +564,9 @@ func (c *checker) implSpecs(prog *syntax.Program, guard func(func())) {
 // implFits checks, at the start of an impl method's body, that its
 // contract refines the trait's (see refinesSig).
 func (fs *fstate) implFits(sig *Sig) {
+	fs.c.mu.RLock() // instances of generic impls add specs while bodies are checked
 	spec := fs.c.implSpec[sig.Decl.Name]
+	fs.c.mu.RUnlock()
 	if spec == nil {
 		return
 	}
@@ -372,14 +586,18 @@ func (fs *fstate) implFits(sig *Sig) {
 
 // traitImpl is the impl method that a call of the trait method template
 // d with Self = self dispatches to, or nil when Self is an archetype
-// (the call then uses the trait's contract).
-func (c *checker) traitImpl(d *syntax.FnDecl, self syntax.TypeExpr) *Sig {
+// (the call then uses the trait's contract). A generic impl that covers
+// Self is instantiated for it (genimpl.go); pos is the call.
+func (c *checker) traitImpl(d *syntax.FnDecl, self syntax.TypeExpr, pos diag.Pos) *Sig {
 	key := implKey(self)
 	if isArch(key) {
 		return nil
 	}
 	im := c.impls[d.Trait][key]
 	if im == nil || im.fns[d.Name] == nil {
+		if gi, targs := c.genImplFor(d.Trait, self); gi != nil {
+			return c.implInstance(gi, d.Name, targs, pos, false)
+		}
 		return nil
 	}
 	s, _ := c.sig(im.fns[d.Name].Name)
@@ -408,6 +626,9 @@ func (c *checker) satisfiesTrait(t syntax.TypeExpr, tr string) (bool, string) {
 	}
 	if c.impls[tr][key] != nil {
 		return true, ""
+	}
+	if gi, targs := c.genImplFor(tr, t); gi != nil {
+		return c.genImplBounds(gi, targs) // genimpl.go
 	}
 	return false, fmt.Sprintf("there is no 'impl %s for %s'; write one, giving %s", tr, archDisplay(key), methodList(c.traits[tr]))
 }
@@ -442,6 +663,11 @@ func (c *checker) callTargets(name string) []string {
 	for _, im := range c.impls[tr] {
 		if d := im.fns[name]; d != nil {
 			out = append(out, d.Name)
+		}
+	}
+	for _, gi := range c.genImpls[tr] { // a generic impl's template is one node
+		if g := gi.fns[name]; g != nil {
+			out = append(out, g.decl.Name)
 		}
 	}
 	sort.Strings(out)

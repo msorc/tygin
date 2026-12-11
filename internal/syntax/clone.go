@@ -65,6 +65,19 @@ func InstantiateType(d *TypeDecl, sub map[string]TypeExpr) *TypeDecl {
 	return &n
 }
 
+// CloneParams copies static parameters with their bounds.
+func CloneParams(sps []StaticParam) []StaticParam {
+	if sps == nil {
+		return nil
+	}
+	out := make([]StaticParam, len(sps))
+	for i, sp := range sps {
+		sp.Bounds = append([]string(nil), sp.Bounds...)
+		out[i] = sp
+	}
+	return out
+}
+
 // MapTypes rewrites, bottom-up, every type inside t with f.
 func MapTypes(t TypeExpr, f func(TypeExpr) TypeExpr) TypeExpr {
 	switch x := t.(type) {

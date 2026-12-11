@@ -1,0 +1,19 @@
+// expect: the impl of trait 'Named' for 'option[T]' needs 'Shape' for 'option[T]' too
+trait Shape {
+  fn area(s: &Self) -> int
+}
+
+trait Named: Shape {
+  fn id(s: &Self) -> int
+}
+
+impl[T: Shape] Shape for option[T] {
+  fn area(o: &option[T]) -> int = 0
+}
+
+// T: Copy is not enough for the Shape impl above, which needs T: Shape.
+impl[T: Copy] Named for option[T] {
+  fn id(o: &option[T]) -> int = 1
+}
+
+fn main() {}

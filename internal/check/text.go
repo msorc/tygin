@@ -640,7 +640,7 @@ func addTextPrelude(prog *syntax.Program) *diag.Error {
 			return x
 		})
 	}
-	for _, d := range prog.Decls {
+	for _, d := range withTraitMethods(prog) {
 		for _, p := range d.Params {
 			types(p.Ty)
 		}

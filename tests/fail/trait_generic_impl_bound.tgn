@@ -1,0 +1,19 @@
+// expect: type 'option[Color]' does not implement trait 'Code', so 'code' cannot be called on it
+trait Code {
+  fn code(x: &Self) -> int
+}
+
+enum Color { Red, Green }
+
+impl Code for int {
+  fn code(x: int) -> int = x
+}
+
+impl[T: Code] Code for option[T] {
+  fn code(o: &option[T]) -> int = match o { None => 0, Some(v) => code(v) + 1 }
+}
+
+fn main() {
+  let o: option[Color] = Some(Red);
+  println(code(o));
+}

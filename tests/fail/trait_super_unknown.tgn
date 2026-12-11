@@ -1,0 +1,6 @@
+// expect: unknown supertrait 'Sized'
+trait A: Sized {
+  fn a(x: &Self) -> int
+}
+
+fn main() {}

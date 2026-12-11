@@ -1,0 +1,10 @@
+// expect: type parameter 'U' of the impl does not appear in 'option[T]'
+trait Code {
+  fn code(x: &Self) -> int
+}
+
+impl[T: Copy, U: Copy] Code for option[T] {
+  fn code(o: &option[T]) -> int = 0
+}
+
+fn main() {}

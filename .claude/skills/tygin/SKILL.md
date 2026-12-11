@@ -292,7 +292,7 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   (`deque_push_back/front`, `deque_pop_front/back`, `deque_get`) and
   `hashmap.tgn` (`hashmap[K, V]`: `hashmap_new(k0, v0)`,
   `hashmap_insert`, `hashmap_get`, `hashmap_get_or`, `hashmap_has`,
-  `hashmap_remove`; keys need `impl Hash`, given for int and bool; an
+  `hashmap_remove`; keys need `impl Hash`, given for int, bool and option[T]; an
   impl must be deterministic and its type hold no float, which the
   checker enforces). With **int keys** maps and sets also prove
   membership: `map_has(m, k)` / `set_has(s, x)` equal
@@ -340,7 +340,7 @@ Then add invariants and `requires` until `tygin emit-c` shows no
 - No exceptions: failure is a `result`/`option` value, propagated with
   `?`.
 - No `return`, `+=`, `loop`, globals or constants (write `fn cap() ->
-  int(100) = 100`), methods or traits. Function values exist
+  int(100) = 100`) or method-call syntax (`x.m()`). Function values exist
   (`f: fn(int) -> int`, pass a top-level function by name, or a closure
   `|x| x + k`), and `b.on_click(x)` calls a field's function. A closure
   captures at most four small copyable locals (ints, bools, floats,
@@ -380,13 +380,18 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   `max`, `min`, `clamp`, `max_of`, `min_of`, `index_of`, `is_sorted`,
   `sort` are in `std/order.tgn`.
 - **Traits** are bounds you define: `trait Shape { fn area(s: &Self) ->
-  int ensures result >= 0 }` (no bodies; every method takes a `Self`),
+  int ensures result >= 0 }` (every method takes a `Self`; a method
+  with a body is a default, used by impls that leave it out),
   `impl Shape for rect { fn area(r: &rect(w, h)) -> int ensures result
   == w * h = r.w * r.h }` (one impl per type; it may require less and
   ensure more than the trait, never the reverse), then `fn total[T:
   Shape](a: &T, b: &T) -> int = area(a) + area(b)`. A call `area(x)`
   picks the impl from `x`'s type at compile time. A trait bound alone is
-  not `Copy`: borrow (`&T`) or add `Eq`/`Copy`. Generic types take
+  not `Copy`: borrow (`&T`) or add `Eq`/`Copy`. `trait Sized2: Measure`
+  makes Measure a supertrait (every impl's type needs both; `T: Sized2`
+  can call Measure's methods). `impl[T: Hash] Hash for option[T] { ... }`
+  is a generic impl for every instance (impls may not overlap; the
+  library already has this one, so option keys hash). Generic types take
   bounds too: `type map[K: Ord, V: Copy]`. See
   [references/syntax.md](references/syntax.md#traits).
 - Contents are tracked only for `int`/`bool` arrays; a read from a str

@@ -13,8 +13,7 @@ or becomes a general-purpose language that also verifies.
    sequences), maps and sets with simple-enum keys (needs tracked enum
    contents, item 5), the value inside `map_get`'s `Some`, and `vec`'s
    contents through the generic functions rather than `vec_*_int`;
-   generic impls (`impl[T: Hash] Hash for
-   option[T]`), default methods and supertraits, trait objects
+   trait objects
    (dynamic dispatch, e.g. a mixed array of shapes), growable collections
    of records and texts (`vec[order]`).
 2. **Standard library.** Facts about float values, UTF-8 texts, kqueue on

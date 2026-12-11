@@ -141,18 +141,24 @@ func (c *checker) archetypes(g *generic) []syntax.TypeExpr {
 	d := g.decl
 	out := make([]syntax.TypeExpr, len(d.TypeParams))
 	for i, tp := range d.TypeParams {
-		name := tp.Name + "@" + d.Name
-		k := capsOf(tp.Bounds)
-		def := &EnumDef{
-			Decl:   &syntax.EnumDecl{Pos: tp.Pos, Name: name},
-			Name:   name,
-			Linear: !k.copy,
-			Arch:   &archInfo{param: tp.Name, fn: d.Name, bounds: tp.Bounds, caps: k, pos: tp.Pos},
-		}
-		c.enums.putNew(name, def)
-		out[i] = &syntax.TNamed{Pos: tp.Pos, Name: name}
+		out[i] = c.newArch(tp, d.Name, d.Name)
 	}
 	return out
+}
+
+// newArch registers the archetype 'T@label' of type parameter tp,
+// declared by fn (as messages name it).
+func (c *checker) newArch(tp syntax.StaticParam, label, fn string) syntax.TypeExpr {
+	name := tp.Name + "@" + label
+	k := capsOf(c.boundClosure(tp.Bounds)) // supertraits too (traits.go)
+	def := &EnumDef{
+		Decl:   &syntax.EnumDecl{Pos: tp.Pos, Name: name},
+		Name:   name,
+		Linear: !k.copy,
+		Arch:   &archInfo{param: tp.Name, fn: fn, bounds: tp.Bounds, caps: k, pos: tp.Pos},
+	}
+	c.enums.putNew(name, def)
+	return &syntax.TNamed{Pos: tp.Pos, Name: name}
 }
 
 // archOf returns the archetype info of t, if t is a type parameter's

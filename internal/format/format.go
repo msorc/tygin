@@ -496,13 +496,25 @@ func (p *printer) typeDecl(td *syntax.TypeDecl) {
 // ImplHead is the first line of an impl block, without the '{'.
 func ImplHead(ib *syntax.ImplBlock) string {
 	if ib.Trait != "" {
-		return "impl " + ib.Trait + " for " + newPrinter(nil, nil).typ(ib.For)
+		head := "impl "
+		if len(ib.TypeParams) > 0 {
+			head = "impl[" + staticParams(ib.TypeParams) + "] "
+		}
+		return head + ib.Trait + " for " + newPrinter(nil, nil).typ(ib.For)
 	}
 	return "impl " + ib.Type
 }
 
+// TraitHead is 'trait Name' with its supertraits, without the '{'.
+func TraitHead(td *syntax.TraitDecl) string {
+	if len(td.Supers) > 0 {
+		return "trait " + td.Name + ": " + strings.Join(td.Supers, " + ")
+	}
+	return "trait " + td.Name
+}
+
 func (p *printer) traitDecl(td *syntax.TraitDecl) {
-	p.write("trait " + td.Name + " {")
+	p.write(TraitHead(td) + " {")
 	p.indent++
 	p.start = true
 	for _, d := range td.Methods {
@@ -519,7 +531,7 @@ func (p *printer) traitDecl(td *syntax.TraitDecl) {
 // Trait prints a trait declaration without comments (for hover text).
 func Trait(td *syntax.TraitDecl) string {
 	var b strings.Builder
-	b.WriteString("trait " + td.Name + " {\n")
+	b.WriteString(TraitHead(td) + " {\n")
 	for _, d := range td.Methods {
 		b.WriteString("  " + Signature(d) + "\n")
 	}
