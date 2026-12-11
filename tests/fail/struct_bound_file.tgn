@@ -1,0 +1,6 @@
+// expect: does not satisfy 'Eq'
+type log { name: int, out: file }
+impl log { fn mk(f: file) -> log = log { name: 1, out: f } }
+fn same[T: Eq](a: &T, b: &T) -> bool = a == b
+fn both(a: &log, b: &log) -> bool = same(a, b)
+fn main() {}

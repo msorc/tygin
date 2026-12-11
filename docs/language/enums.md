@@ -20,9 +20,13 @@ An enum without index parameters is **indexed by its variant**:
   error.
 - Simple enums support `==`, `!=` and `print` (which prints the variant
   name), and `<`, `<=`, `>`, `>=` by declaration order (`Created < Paid`).
+  Enums with payloads compare and print structurally (see below).
 
 Enum values are copied freely; they are not linear (unless the enum is
 [recursive](recursive-types.md)).
+
+Enums with payloads also support `==`, `!=` and `print`, field by field
+([Equality and printing](#equality-and-printing) below).
 
 ## Payloads
 
@@ -106,10 +110,55 @@ For values that may be missing or failed, the generic `option[T]` and
 `result[T, E]` are built in, and `e?` stands for the `match` that passes
 the `None`/`Err` on to the caller: see [Error handling](errors.md).
 
+## Equality and printing
+
+`a == b` and `a != b` work on any enum whose payloads all have `==`: the
+tags are compared first, then the payload fields of that variant, deep
+into nested enums, records and arrays (same length, same elements). Ints,
+bools, floats (IEEE, so a NaN is never equal to anything), texts (same
+bytes), arrays of these, and enums and records built from them can be
+compared; `str` (use a text), `unit`, files, connections and function
+values cannot. A [recursive](recursive-types.md) enum is compared in a
+loop along its last field of the same type, so a long list takes no stack.
+
+Both sides are only *looked at*: a list, record or other linear value
+named by a variable, a field or an array element is borrowed in place,
+not moved, and can be used afterwards. A linear value that is not a name
+(`a == make()`) would be leaked and is rejected: bind it with `let` and
+free it. A nullary variant (`l == Nil`) is fine. Statically the result
+is an unknown `bool`, except that for an enum without indices, equal
+values have equal tags.
+
+`print` and `println` show such a value like source text, again borrowing
+it: `Circle(2)`, `Rect(4, 5)`, `Dot`, `Cons(1, Cons(2, Nil))`. A record
+shows as `order { id: 3, price: 10 }` (`name {}` when it has no fields).
+Inside, ints and bools are written plainly, floats with the shortest
+round-trip digits, `str` and `text` values as double-quoted strings
+(`"` `\` newline and tab escaped, other bytes as `\xNN`), and arrays as
+`[1, 2, 3]`. The same text goes into an f-text hole and into the failure
+message of `expect_eq`. Types with a file, connection or function value
+field cannot be shown.
+
+```tygin
+enum shape { Dot, Circle(r: int), Rect(w: int, h: int) }
+
+fn main() {
+  let c = Circle(2);
+  println(c);                  // Circle(2)
+  println(c == Circle(2));     // true
+  println(c != Rect(2, 2));    // true
+  println(f"shape: {c}");
+}
+```
+
+See `examples/structural.tgn` for lists, nested records, arrays and texts.
+
 ## In C
 
 An enum compiles to a struct holding an `int32_t` tag and a union of
 payload structs. A linear (for example recursive) enum is a pointer to
 such a struct on the heap. `match` becomes a `switch` whose default case is
 `__builtin_unreachable()`, which is safe because the checker proved it can't
-be reached.
+be reached. `==` and `print` on a payload enum are generated functions
+(`tl_eq_<T>`, `tl_show_<T>`), emitted only for the types a program
+compares or prints.

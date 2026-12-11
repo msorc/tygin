@@ -366,9 +366,10 @@ What a test is:
 
 `expect(cond)` and `expect_eq(got, want)` test at run time what the solver
 cannot know: floats, strs, input, results of `extern fn` calls, values of
-tasks. `expect_eq` takes two ints, bools, floats, strs or enums without
-payloads of one type (compare the parts of a record yourself; use
-`expect(text_eq(a, b))` for texts); on a mismatch it prints `expected
+tasks. `expect_eq` takes two ints, bools, floats, strs, records or enums
+of one type (records and enums with payloads are compared field by field
+and shown like `print` does, and are borrowed, so free them afterwards;
+use `expect(text_eq(a, b))` for texts); on a mismatch it prints `expected
 <want>, got <got>`. A failed expectation stops that test. Both can be
 used anywhere outside erased code, not only in tests (outside a test the
 program stops with exit status 1 and `expectation failed at ...`).

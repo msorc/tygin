@@ -39,6 +39,13 @@ func (g *gen) testCall(e *syntax.CallE, args []string) string {
 	if e.Name == "expect" {
 		return fmt.Sprintf("tl_expect(%s, %s, %s)", at, args[0], cstring(srcOf(e.Args[0])))
 	}
+	if rt := e.Args[0].Info().RT; g.structured(rt) {
+		g.expectShown = true
+		g.counter++
+		n := g.counter
+		return fmt.Sprintf("({ __typeof__(%s) ea_%d = %s; __typeof__(%s) eb_%d = %s; if (!%s(ea_%d, eb_%d)) { char *eg_%d = %s; char *ew_%d = %s; tl_expect_shown(%s, eg_%d, ew_%d); } (tl_unit)0; })",
+			args[0], n, args[0], args[1], n, args[1], g.need(rt.Name, false), n, n, n, g.showString(rt, fmt.Sprintf("ea_%d", n)), n, g.showString(rt, fmt.Sprintf("eb_%d", n)), at, n, n)
+	}
 	switch rt := e.Args[0].Info().RT; rt.Kind {
 	case syntax.REnum:
 		names := "tl_names_" + cid(rt.Name)

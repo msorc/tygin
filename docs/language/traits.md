@@ -104,7 +104,8 @@ honour that contract.
 
 ## Bounds and calls
 
-A trait is a bound like `Eq` or `Ord`, and they combine: `[T: Hash +
+A trait is a bound like `Eq` or `Ord` (records and enums whose fields
+have `Eq` or `Show` satisfy those two without an `impl`), and they combine: `[T: Hash +
 Eq]`, `[T: Shape + Show]`. A call `area(x)` (or `area[Self = rect](x)`)
 is resolved at compile time:
 

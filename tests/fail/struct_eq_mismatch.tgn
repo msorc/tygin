@@ -1,0 +1,12 @@
+// expect: cannot compare pt with q
+type pt { x: int, y: int }
+impl pt { fn mk() -> pt = pt { x: 1, y: 2 } }
+type q { x: int, y: int }
+impl q { fn mk2() -> q = q { x: 1, y: 2 } }
+fn main() {
+  let a = mk();
+  let b = mk2();
+  println(a == b);
+  free(a);
+  free(b);
+}

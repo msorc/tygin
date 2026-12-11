@@ -1,0 +1,178 @@
+package check
+
+import (
+	"fmt"
+
+	"github.com/misha/tygin/internal/diag"
+	"github.com/misha/tygin/internal/static"
+	"github.com/misha/tygin/internal/syntax"
+)
+
+// Structural equality and printing: '==' and 'print' work on records and
+// on enums with payloads when every field has the operation. Both sides
+// of '==' and the argument of print are borrowed, never moved (linear
+// values are looked at in place), and a value that is not a name or a
+// place would be leaked, so it is rejected. The satisfaction rules also
+// give such types the bounds Eq and Show (bounds.go).
+
+// structural tells whether the record or enum type t has the bound b
+// ("Eq" or "Show") because all its fields do, and if not, why. A type
+// that refers to itself is assumed to have it while it is examined.
+func (c *checker) structural(t *syntax.TNamed, b string, seen map[string]bool) (bool, string) {
+	if seen[t.Name] {
+		return true, ""
+	}
+	seen[t.Name] = true
+	name := archDisplay(t.Name)
+	if def, ok := c.enums.get(t.Name); ok {
+		for _, v := range def.Decl.Variants {
+			for _, f := range v.Fields {
+				if ok, why := c.fieldSat(f.Ty, b, seen); !ok {
+					return false, fmt.Sprintf("payload '%s' of '%s' in '%s': %s", f.Name, v.Name, name, why)
+				}
+			}
+		}
+		return true, ""
+	}
+	if def, ok := c.recs.get(t.Name); ok {
+		for _, f := range def.Decl.Fields {
+			if ok, why := c.fieldSat(f.Ty, b, seen); !ok {
+				return false, fmt.Sprintf("field '%s' of '%s': %s", f.Name, name, why)
+			}
+		}
+		return true, ""
+	}
+	return false, ""
+}
+
+// fieldSat is structural for the type of one field.
+func (c *checker) fieldSat(t syntax.TypeExpr, b string, seen map[string]bool) (bool, string) {
+	what := func(s string) string { return fmt.Sprintf("%s has no %s", s, opName(b)) }
+	switch t := t.(type) {
+	case *syntax.TInt, *syntax.TNat, *syntax.TBool, *syntax.TFloat:
+		return true, ""
+	case *syntax.TStr:
+		if b == "Eq" {
+			return false, "str values cannot be compared; use a text and text_eq"
+		}
+		return true, ""
+	case *syntax.TUnit:
+		return false, what("unit")
+	case *syntax.TArr:
+		return c.fieldSat(t.Elem, b, seen)
+	case *syntax.TFn:
+		return false, what("a function value")
+	case *syntax.TNamed:
+		switch t.Name {
+		case "text":
+			return true, ""
+		case "file", "conn", "listener":
+			return false, what("'" + t.Name + "'")
+		case "sender", "receiver":
+			return false, what("a channel endpoint")
+		}
+		if def, ok := c.enums.get(t.Name); ok {
+			if def.Arch != nil {
+				if def.Arch.caps.has(b) {
+					return true, ""
+				}
+				return false, "'" + def.Arch.fn + "' declares [" + boundsText(def.Arch.param, def.Arch.bounds) + "]; add '" + b + "' there"
+			}
+			return c.structural(t, b, seen)
+		}
+		if _, ok := c.recs.get(t.Name); ok {
+			return c.structural(t, b, seen)
+		}
+		return false, what("'" + archDisplay(t.Name) + "'")
+	}
+	return false, what("this type")
+}
+
+func opName(b string) string {
+	if b == "Eq" {
+		return "'=='"
+	}
+	return "print"
+}
+
+// needStruct rejects, at pos, an operation ("==", print, ...) on a record
+// or an enum with payloads that lacks the bound b.
+func (fs *fstate) needStruct(t Ty, b string, pos diag.Pos, what string) {
+	var name string
+	switch t := t.(type) {
+	case TyRec:
+		name = t.Name
+	case TyEnum:
+		name = t.Name
+	default:
+		return
+	}
+	ok, why := fs.c.satisfies(&syntax.TNamed{Name: name}, b)
+	if ok {
+		return
+	}
+	err := diag.Errorf(pos, "%s cannot be used on %s: not every part of it has %s", what, shape(t), opName(b))
+	if why != "" {
+		err = err.Note("%s", why)
+	}
+	throw(err.Note("compare or print the parts you need, or use 'match' to look inside"))
+}
+
+// placeArg infers an operand that is only looked at: a linear value
+// named by a variable, a field or an element is borrowed in place.
+// Anything else linear would be leaked.
+func (fs *fstate) placeArg(e syntax.Expr) Ty {
+	switch x := e.(type) {
+	case *syntax.VarE:
+		if b := fs.lookupBinding(x.Name); b != nil && isLinear(b.ty) {
+			return fs.borrowAny(x)
+		}
+	case *syntax.FieldE, *syntax.IndexE:
+		if !fs.ghost && fs.erased == 0 {
+			fs.placeOK = e
+		}
+	}
+	t := fs.infer(e)
+	fs.placeOK = nil
+	if isLinear(t) {
+		_, isPlace := e.(*syntax.FieldE)
+		_, isElem := e.(*syntax.IndexE)
+		_, isVar := e.(*syntax.VarE) // a variant without a payload is a static node
+		if _, isEnum := t.(TyEnum); !(isPlace || isElem || isVar && isEnum) {
+			errf(e.Info().Pos, "this temporary %s would be leaked; bind it with 'let' first", shape(t))
+		}
+	}
+	return t
+}
+
+// structEq checks '==' and '!=' on two records or enums with payloads.
+func (fs *fstate) structEq(e *syntax.BinE, lt, rt Ty) Ty {
+	if hasErr(lt) || hasErr(rt) {
+		return TyBool{fs.fresh("", static.SBool)}
+	}
+	same := false
+	switch a := lt.(type) {
+	case TyRec:
+		b, ok := rt.(TyRec)
+		same = ok && a.Name == b.Name
+	case TyEnum:
+		b, ok := rt.(TyEnum)
+		same = ok && a.Name == b.Name
+	}
+	if !same {
+		errf(e.R.Info().Pos, "cannot compare %s with %s", shape(lt), shape(rt))
+	}
+	fs.needStruct(lt, "Eq", e.Pos, "'"+e.Op+"'")
+	e.StructEq = true
+	res := fs.fresh("("+srcText(e)+")", static.SBool)
+	if a, ok := lt.(TyEnum); ok {
+		if def := fs.c.enums.at(a.Name); def.Tagged {
+			// equal values have equal tags
+			fs.assume(static.Implies(res, static.Eq(a.Idx[0], rt.(TyEnum).Idx[0])))
+		}
+	}
+	if e.Op == "!=" {
+		return TyBool{static.Not(res)}
+	}
+	return TyBool{res}
+}

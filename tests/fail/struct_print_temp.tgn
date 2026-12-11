@@ -1,0 +1,5 @@
+// expect: this temporary list would be leaked
+enum list(n: nat) { Nil where n == 0, Cons(head: int, tail: list(m)) where n == m + 1 }
+fn main() {
+  println(Cons(1, Nil));
+}

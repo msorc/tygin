@@ -20,6 +20,7 @@ in detail today is in the "Known gaps" of [CLAUDE.md](CLAUDE.md).
 | Concurrency | M:N work-stealing green threads, linear channels, fair `select` with timeouts and `closed` arms, an epoll/poll(2) poller, arrays/records/lists as messages, counted channels whose `recv` never meets "no senders left" | `examples/counted.tgn`, `examples/messages.tgn` |
 | Texts and files | owned `text(n)`, `read_line`, linear files, fallible built-ins returning enums, command-line arguments (`arg_count`, `arg`) and `get_env`, buffered file writes (`flush`, flushed by `close_file`), directories (`list_dir` as a linear list `entries(n)`, `make_dir`, `remove_dir`) | `docs/language/text-and-files.md`, `examples/args.tgn`, `examples/buffered.tgn` |
 | Networking | TCP sockets as linear `conn`/`listener` handles, `listen_tcp`/`accept`/`connect_tcp` results as enums, `read_text` with a proved length bound, `read_line_from`/`write_text` on connections, a task per connection with every wait parked on the poller (blocking calls without tasks) | `examples/echo.tgn`, `docs/language/network.md` |
+| Structural equality and printing | `==`/`!=` and `print`/`println`/`f"{x}"`/`expect_eq` on records and enums with payloads (deep, borrowed, iterative on the last field of a recursive enum), `Eq`/`Show` satisfied by types whose fields have them | `examples/structural.tgn`, `docs/language/enums.md` |
 | Formatting | `f"total {n}, mean {m:.2}"` interpolated owned texts (int, float, bool, str, borrowed text, simple enum holes; width, `<` and float precision specs); `print`/`println`/`write_text` free the temporary | `examples/format.tgn`, `docs/language/text-and-files.md` |
 | Floats | `float` (C double), opaque to the solver; IEEE arithmetic, `to_float`/`to_int` (truncating, saturating), `sqrt`, `floor`, `ceil`, `fabs`, `pow`/`exp`/`log`/trigonometry/`round`/`pi`, `parse_float`/`float_to_text`, shortest round-trip printing | `examples/floats.tgn`, `docs/language/floats.md` |
 | Time and randomness | `now_ms` (monotonic, `>= 0`), `wall_time_s`, `random_int(lo, hi)` (proved `lo < hi`, result in `[lo, hi)`), `random_float`, `seed_random`; thread-safe | `examples/stdlib.tgn`, `docs/language/floats.md` |
@@ -61,7 +62,7 @@ niche language or becomes a general-purpose language that also verifies.
    themselves: called once, or borrowed), function values and more than
    four words; arrays and messages of function values; `for x in l`
    over lists (arrays, `rev` and `step` are done); method-call syntax;
-   `==`/`print` on records and enums with payloads; error conversion
+   error conversion
    between error types for `?` (`?` inside loops is done), `?` in loops
    inside closures; fixed-width integers
    (`u8`, `i32`) and overflow checking on by default.
