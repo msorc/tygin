@@ -99,7 +99,12 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 			return TyUnit{}
 		}
 		fs.arity(e, 1)
-		t := fs.printArg(e.Args[0]) // text.go: a text is borrowed
+		var t Ty
+		if isFmt(e.Args[0]) {
+			t = fs.infer(e.Args[0]) // an f-text is a temporary, freed after printing
+		} else {
+			t = fs.printArg(e.Args[0]) // text.go: a text is borrowed
+		}
 		switch t := t.(type) {
 		case TyInt, TyBool, TyStr, TyFloat:
 		case TyArr:

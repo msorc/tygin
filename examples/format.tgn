@@ -1,0 +1,50 @@
+// Interpolated texts: f"..." holes, escapes, width and precision.
+enum State { Created, Paid, Shipped }
+
+type order(p) requires p >= 0 {
+  id: int,
+  price: int(p),
+  note: text,
+}
+
+impl order {
+  fn open_order(id: int, price: nat) -> order(price) =
+    order { id: id, price: price, note: text_of("rush") }
+  fn close_order(o: order(p)) {
+    let order { id, price, note } = o;
+    free(note);
+  }
+}
+
+fn describe(o: &order(p)) -> text = f"order {o.id} costs {o.price} ({o.note})"
+
+fn main() {
+  let n = 3;
+  let m = 2.5;
+  let s = Paid;
+  let name = "tygin";
+  println(f"total: {n} items, mean {m}");
+  println(f"{name} is {true}; state {s}; sum {n + 4 * 2}");
+  println(f"pi is about {3.14159:.2} and {m:.0}");
+  println(f"[{n:5}] [{name:<8}] [{name:8}]");
+  println(f"braces {{n}} stay, quote \" and tab\tdone");
+  let o = open_order(7, 120);
+  let d = describe(o);
+  println(f"described: {d}");
+  println(f"len {len(d)}, bytes {d:3}");
+  free(d);
+  close_order(o);
+  let t = f"x={n}";
+  println(t);
+  free(t);
+  match open_write("/tmp/tygin_format_out.txt") {
+    OpenFailed(c) => {
+      println(f"cannot open: {c}");
+    }
+    Opened(file) => {
+      write_text(file, f"line {n}\n");
+      close_file(file);
+    }
+  }
+  remove_file("/tmp/tygin_format_out.txt");
+}

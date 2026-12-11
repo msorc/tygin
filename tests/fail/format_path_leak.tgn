@@ -1,0 +1,8 @@
+// expect: this temporary text would be leaked
+fn main() {
+	let n = 1;
+	match open_read(f"/tmp/x{n}") {
+		OpenFailed(c) => { println(c); }
+		Opened(f) => { close_file(f); }
+	}
+}

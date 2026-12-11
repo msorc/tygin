@@ -166,6 +166,20 @@ func TestFormatTricky(t *testing.T) {
 	roundTrip(t, "tricky", prog)
 }
 
+// f-texts print back as written: escapes, braces, holes with strings and
+// braces inside, specs.
+func TestFormatFmtLiterals(t *testing.T) {
+	src := "fn main() {\n  println(f\"a\\n{{x}}\\t\\\"q\\\" {n + 1:5} {m:.2} {\"}\"} {p.f:<8}\");\n}\n"
+	prog, perr := syntax.Parse(src)
+	if perr != nil {
+		t.Fatal(perr)
+	}
+	if got := format.Program(prog); got != src {
+		t.Errorf("f-text changed:\n%s\nwant\n%s", got, src)
+	}
+	roundTrip(t, "fmt", prog)
+}
+
 func roundTrip(t *testing.T, f string, prog *syntax.Program) {
 	once := format.Program(prog)
 	prog2, perr := syntax.Parse(once)

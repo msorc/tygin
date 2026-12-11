@@ -564,6 +564,23 @@ whole programs.
   the support code after `ioPlain`/`runtimeC`. With tasks, files are
   opened `O_NONBLOCK` and EAGAIN parks on `tlrt_wait_fd`; `read_line`
   takes whole lines from `tlrt_in`.
+- Interpolated texts (`syntax/fmtlit.go`): the lexer makes one `FmtLit`
+  token for `f"..."` (an `f` directly before `"`; `scanFmt`/`holeEnd`
+  find the end, nesting braces and strings inside holes). The parser
+  builds a `CallE{Name: "$fmt", Fmt: parts, Args: hole exprs}`, so every
+  pass that walks call args (clone, rename, `walkExpr`, info, LSP) sees
+  the holes; each hole is parsed by a sub-parser over re-lexed text with
+  positions shifted into the file. `{{`/`}}` and escapes are decoded into
+  `FmtPart.Lit`; `Spec` is `[<]width[.prec]` (`ValidFmtSpec`). The
+  checker (`fmtText`) borrows text holes via `printArg`, accepts int,
+  bool, float, str, text and simple enums, rejects `.prec` on non-floats,
+  and returns a fresh owned text (length `>= 0`, unknown). `print`,
+  `println` and `write_text` accept an f-text as a temporary
+  (`isFmt`; `strOrTextOut`), and cgen frees it after the call; any other
+  temporary text stays a "would be leaked" error. cgen (`fmtText`)
+  appends pieces with `tl_fmt_lit`/`tl_fmt_put` (padding), floats with a
+  precision use `snprintf("%.Nf")`. The formatter re-prints holes from the
+  AST with `fmtLit` (re-escaping `{`/`}`).
 - Floats (`float.go`, `cgen/float.go`): `TyFloat{}` carries no index
   (like `TyStr`), `RFloat` at runtime (C `double`; mangled `f`), and
   works wherever scalars do (vars, joins, fields, payloads, `arr(float,
@@ -818,6 +835,7 @@ enum slot { Empty, Full(o: order) }  let book = arr_new(100, Empty);   // array 
 match replace(book, i, Empty) { Empty => false, Full(o) => { free(replace(book, i, Full(pay(o)))); true } }   // swap out, change, put back
 match book[i] { Empty => 0, Full(o) => o.price }   // a[i] borrows in place; book[i] == Empty, f(book[i]) for '&slot'; free(book) frees all
 fn initial(t: &text(n)) -> int requires n > 0 = byte_at(t, 0)   // text(n): owned bytes, linear like arrays; t[i] too
+println(f"{name}: {n:5} at {x:.2}, state {s}");   // f-text: owned text; print/println/write_text free the temporary
 let s = concat(text_of("ab"), t);   // text(2 + n); also append_text(s, u), append_byte(s, b), slice(s, i, j), int_to_text(x)
 test fn clamps() { expect_eq(clamp(15, 0, 10), 10); expect(mean(xs) > 2.5); }   // 'tygin test f.tgn': verified, then each test runs in a process; expect/expect_eq test at run time
 match read_line() { Eof => 0, Line(t) => { let k = len(t); free(t); k } }   // line; parse_int(t): IsInt(v) | NotInt
@@ -838,7 +856,7 @@ Built-ins: `arr_new(n, v)`, `replace(a, i, v)` (arrays of linear enums), `try_ge
 `parse_float(t)` (`IsFloat(v)` | `NotFloat`), `float_to_text(x)`; clocks and random: `now_ms()`, `wall_time_s()`,
 `random_int(lo, hi)` (needs `lo < hi`; result in `[lo, hi)`), `random_float()`, `seed_random(s)`; texts: `text_of(s)`, `concat(a, b)`,
 `append_text(a, b)`, `append_byte(t, b)`, `slice(t, i, j)`, `byte_at(t, i)`, `text_eq`, `text_cmp`, `int_to_text(x)`,
-`parse_int(t)`, `read_line()`; files: `open_read(path)`, `open_write(path)`, `read_line_from(f)`, `write_text(f, x)`,
+`parse_int(t)`, `read_line()`, `f"..{x:5}.."` (interpolated owned text); files: `open_read(path)`, `open_write(path)`, `read_line_from(f)`, `write_text(f, x)`,
 `close_file(f)`, `remove_file(path)`, `process_id()`; program: `arg_count()`, `arg(i)` (owned text, `0 <= i < arg_count()`), `get_env(name)` (`Unset` | `Set(value)`); and for tasks `channel[T = int](cap)`
 (or `T = arr(int)`, `T = text`), `send(tx, v)` (dropped if the receiver is closed), `recv(rx)` (exit 3 if no
 sender is left and it is empty), `clone(tx)`, `close(e)`; counted: `channel[T = int, n = k](cap)`,
@@ -959,7 +977,11 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`. Comments:
   opened by path (no sockets, seek, directories or binary reads; a read
   error looks like EOF; regular-file reads and writes in tasks run on
   the worker since the kernel reports them always ready; `write_text`
-  is unbuffered). Texts are bytes (no UTF-8); only `text_of` literals
+  is unbuffered). An f-text has an unknown length and unknown bytes, only
+  `print`/`println`/`write_text` take one as a temporary (bind it with
+  `let` elsewhere), a hole is one expression (no `{x:?}`, no nested
+  f-text temporaries, no records/arrays/payload enums) and specs are only
+  width, `<` and a float precision. Texts are bytes (no UTF-8); only `text_of` literals
   and `append_byte` results have known contents, and arrays cannot hold
   texts. stdout stays blocking (shared with
   other processes), so a pipe filled by another process between the

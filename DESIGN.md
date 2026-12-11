@@ -330,7 +330,10 @@ linear handle with no indices, so a forgotten close is a compile error.
 Operations that can fail return enums declared in Tygin source (`opened`,
 `line`, `maybe_int`) and added only to programs that use them, so every
 failure is handled where it happens, with no runtime checks beyond the OS
-calls.
+calls. Interpolation `f"... {x} ..."` is a text built by appending the
+pieces; it parses to an ordinary call whose arguments are the holes, so
+the checker's borrow and leak rules apply unchanged, and only the print
+built-ins take one as a temporary and free it.
 
 ## Foreign functions
 
