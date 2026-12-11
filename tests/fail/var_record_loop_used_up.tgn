@@ -1,0 +1,10 @@
+// expect: 'v' is used up inside the loop
+// A 'var' record used up in a loop body must be refilled in it.
+import "../../apps/lib/vec"
+
+fn main() {
+  var v = vec_new(0);
+  for i in 0..4 invariant true {
+    free(v);
+  }
+}

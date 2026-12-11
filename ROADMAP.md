@@ -14,57 +14,54 @@ in detail today is in the "Known gaps" of [CLAUDE.md](CLAUDE.md).
 | Arrays | contents as SMT arrays, `old(a)`, `slice`, arrays of linear enums (`a[i]` borrows, `replace`) | `apps/order_book.tgn`, `examples/linear_arrays.tgn` |
 | Generics | functions, enums and records by monomorphization; indices through `T` by inferred pass-through postconditions; bounds `T: Eq`/`Ord`/`Copy`/`Show` checked at the call and once in the declaration; generic `max`/`min`/`sort` in `apps/lib/order.tgn` | `docs/language/generics.md`, `examples/bounds.tgn` |
 | Function values | `fn(int, int) -> bool` types, top-level functions passed, returned and stored in records and enums, calls through values; contracts in function types (`requires`/`ensures`) with each named function proved to fit; conservative writes and termination for unknown callees; one generic instance per type, not per function | `examples/fnvalues.tgn`, `docs/language/functions.md` |
-| Loops | `var`, `while` with `invariant`/`decreases`, `break`/`continue`, counted `for i in lo..hi` | `docs/language/loops.md` |
+| Loops | `var` (scalars, arrays, lists and records), `while` with `invariant`/`decreases`, `break`/`continue`, counted `for i in lo..hi` | `docs/language/loops.md` |
+| Collections | verified library code in `apps/lib/`: growable `vec[T]` (doubling, proved length, contents specs for `vec[int]`), ordered `map[K, V]` (sorted arrays, binary search) and `set[T]`, ring-buffer `deque[T]`, lookups returning the built-in `option[T]`; held in `var`s, sizes as indices (`v.n`) | `examples/collections.tgn`, `docs/language/collections.md` |
 | Concurrency | M:N work-stealing green threads, linear channels, fair `select` with timeouts and `closed` arms, an epoll/poll(2) poller, arrays/records/lists as messages, counted channels whose `recv` never meets "no senders left" | `examples/counted.tgn`, `examples/messages.tgn` |
 | Texts and files | owned `text(n)`, `read_line`, linear files, fallible built-ins returning enums, command-line arguments (`arg_count`, `arg`) and `get_env` | `docs/language/text-and-files.md`, `examples/args.tgn` |
 | Floats | `float` (C double), opaque to the solver; IEEE arithmetic, `to_float`/`to_int` (truncating, saturating), `sqrt`, `floor`, `ceil`, `fabs`, `pow`/`exp`/`log`/trigonometry/`round`/`pi`, `parse_float`/`float_to_text`, shortest round-trip printing | `examples/floats.tgn`, `docs/language/floats.md` |
 | Time and randomness | `now_ms` (monotonic, `>= 0`), `wall_time_s`, `random_int(lo, hi)` (proved `lo < hi`, result in `[lo, hi)`), `random_float`, `seed_random`; thread-safe | `examples/stdlib.tgn`, `docs/language/floats.md` |
+| Error handling | built-in generic `result[T, E]` and `option[T]` (added when used; a program's own `option` wins), the propagation operator `e?` (desugared to `match`; same error type required; no owned linear value may be alive at a `?`) | `examples/errors.tgn`, `docs/language/errors.md` |
 | Specifications | `spec fn`, quantifiers, lemmas over array contents, `a[i := v]`, multisets | `examples/permutation.tgn`, `apps/lib/mset.tgn` |
 | Checking | Z3 process pool with push/pop, parallel per-function checking, disk proof cache, error recovery, explained counterexamples, `--check-overflow` | `docs/diagnostics.md` |
 | Foreign functions | `extern fn` bound to C symbols with `requires` proved and `ensures` trusted, linear `extern type` handles with a drop function, `link` for C libraries and glue files | `examples/ffi.tgn`, `docs/language/ffi.md` |
+| Gradual verification | checked operations `try_get`/`try_set`/`try_div` returning `maybe[T]` or `bool`; `checked fn` (failed index, divisor and `match` proofs become runtime checks, exit status 4); `trusted fn` with `assume` as the explicit trust escape; loops without invariants where nothing needs proving | `examples/checked.tgn`, `docs/language/gradual.md` |
 | Tooling | `import` / `import ... as m`, `tygin fmt`, `tygin lsp` (diagnostics, hover with inferred indices, definition, completion), source-level debugging (`-g`), a Claude Code skill | `docs/tooling.md` |
 
 ## Next (agreed order)
 
-With C FFI, floats and function values done, the first three items decide whether Tygin stays a
-verified niche language or becomes a general-purpose language that also
-verifies.
+With C FFI, floats, gradual verification, error handling and function
+values done, the first two items decide whether Tygin stays a verified
+niche language or becomes a general-purpose language that also verifies.
 
-1. **Standard collections and user-defined bounds.** Built-in bounds
-   (`T: Eq`, `Ord`, `Copy`, `Show`) are done; next are user-defined
+1. **User-defined bounds and the rest of the collections.** Built-in
+   bounds (`T: Eq`, `Ord`, `Copy`, `Show`) and the collection library
+   (`vec`, ordered `map`/`set`, `deque`) are done; next are user-defined
    bounds (`trait Hash { ... }`, `impl Hash for point`, resolved by
-   monomorphization), bounds on generic types, then growable vectors,
-   hash maps, sets and deques in a standard library, with specs for
-   their contents.
-2. **Gradual verification.** A path for code that is not proved: checked
-   operations (`get(a, i) -> option`, run-time bounds-checked indexing as
-   an opt-in), an explicit trust escape per function, and loops without
-   invariants where nothing needs proving. Verification becomes
-   something added step by step, not a price of entry. This relaxes "no
-   runtime checks" only where the program asks for it.
-3. **Error handling.** A standard `result[T, E]` and a propagation
-   operator (`?`), so a chain of fallible calls is not a nest of
-   `match`es.
-4. **Standard library.** Facts about float values, string formatting
+   monomorphization), bounds on generic types, then a hash map, specs
+   for the contents of generic collections (membership, sortedness),
+   collections of records and linear values, and a standard-library
+   import path (`import "std/vec"`).
+2. **Standard library.** Facts about float values, string formatting
    and interpolation, UTF-8 texts, directories, buffered file writes,
    sockets (and kqueue on macOS), JSON, a time type (dates, formatting).
    (Done: command-line arguments, environment, float math, `parse_float`,
    clocks and random numbers.)
-5. **Data structures in the type system.** Contents tracked through enum
+3. **Data structures in the type system.** Contents tracked through enum
    payloads and generic record fields; records directly as array
-   elements (with a constructor that does not copy); records and
-   channels in `var`s; tuples as parameters and nested tuples; records
+   elements (with a constructor that does not copy); channels in
+   `var`s (records are done); tuples as parameters and nested tuples; records
    and arrays as type arguments.
-6. **Language polish.** Closures (function values that capture locals;
+4. **Language polish.** Closures (function values that capture locals;
    one that captures a linear value is linear itself: called once, or
    borrowed), `f.g(x)` calls through fields, arrays and messages of
    function values; `for x in a` over arrays and lists, reverse and
    stepped ranges; method-call syntax;
-   `==`/`print` on records and enums with payloads; fixed-width integers
+   `==`/`print` on records and enums with payloads; `?` inside loops
+   and error conversion between error types; fixed-width integers
    (`u8`, `i32`) and overflow checking on by default.
-7. **Specifications.** Ghost lets to name contents mid-body, multisets
+5. **Specifications.** Ghost lets to name contents mid-body, multisets
    of `bool`/enum arrays, sequence slices in specs.
-8. **Tooling.** Versioned packages (manifest, lock file); references,
+6. **Tooling.** Versioned packages (manifest, lock file); references,
    rename and quick-fixes in the LSP ("add this invariant"); a test
    runner (`test fn`) and benchmarks; proofs stable across solver versions,
    with clear timeout messages and proof hints; Windows and

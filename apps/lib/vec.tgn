@@ -1,0 +1,183 @@
+// Growable vectors. A vec[T](n, c) holds n elements of T in an array of
+// capacity c (0 <= n <= c, c > 0). It is a record, so it is linear: it is
+// passed along (vec_push and vec_pop take it and give it back), held in a 'var',
+// and freed with free(v). In a loop invariant, v.n is its length.
+//
+// Element types are those of arrays (int, nat, bool, str, float, simple
+// enums) with Copy. The generic functions know lengths; the vec_*_int
+// functions also describe contents, for vec[int].
+
+type vec[T: type](n, c) requires 0 <= n && n <= c && c > 0 {
+  data: arr(T, c),
+  size: int(n),
+}
+
+impl vec {
+  // vec_new makes an empty vector with room for 8. fill is what the
+  // unused slots hold; it is never read back.
+  fn vec_new[T: Copy](fill: T) -> vec[T](0, 8) =
+    vec { data: arr_new(8, fill), size: 0 }
+
+  // vec_with makes an empty vector with room for cap elements.
+  fn vec_with[T: Copy](cap: int, fill: T) -> vec[T](0, cap) requires cap > 0 =
+    vec { data: arr_new(cap, fill), size: 0 }
+
+  // vec_push adds x at the end. When the array is full it is replaced by one
+  // twice as large (amortized O(1)).
+  fn vec_push[T: Copy](v: vec[T](n, c), x: T) -> vec[T](n + 1, _) {
+    let vec { data: d, size: s } = v;
+    if s < c {
+      d[s] = x;
+      vec { data: d, size: s + 1 }
+    } else {
+      let e = arr_new(2 * c, x);
+      for i in 0..c invariant true {
+        e[i] = d[i];
+      }
+      free(d);
+      vec { data: e, size: s + 1 }
+    }
+  }
+
+  // vec_pop takes the last element off a non-empty vector.
+  fn vec_pop[T: Copy](v: vec[T](n, c)) -> (T, vec[T](n - 1, c)) requires n > 0 {
+    let vec { data: d, size: s } = v;
+    let x = d[s - 1];
+    (x, vec { data: d, size: s - 1 })
+  }
+
+  // vec_try_pop is vec_pop for any vector: None (and the same vector) if empty.
+  fn vec_try_pop[T: Copy](v: vec[T](n, c)) -> (o: option[T], r: vec[T](m, c))
+    ensures (n == 0 && m == 0 && o == None) || (n > 0 && m == n - 1 && o != None)
+  {
+    let vec { data: d, size: s } = v;
+    if s == 0 {
+      let none: option[T] = None;
+      (none, vec { data: d, size: s })
+    } else {
+      let x = d[s - 1];
+      (Some(x), vec { data: d, size: s - 1 })
+    }
+  }
+
+  // vec_clear empties the vector, keeping its capacity.
+  fn vec_clear[T: Copy](v: vec[T](n, c)) -> vec[T](0, c) {
+    let vec { data: d, size: _s } = v;
+    vec { data: d, size: 0 }
+  }
+
+  // vec_push_int is vec_push for vec[int], with its contents: x is at index n,
+  // and the elements before it are unchanged.
+  fn vec_push_int(v: vec[int](n, c), x: int) -> (r: vec[int](n + 1, _))
+    ensures r.data[n] == x && (forall k :: 0 <= k && k < n ==> r.data[k] == v.data[k])
+  {
+    let vec { data: d, size: s } = v;
+    if s < c {
+      d[s] = x;
+      vec { data: d, size: s + 1 }
+    } else {
+      let e = arr_new(2 * c, x);
+      for i in 0..c
+        invariant (forall k :: 0 <= k && k < i ==> e[k] == d[k]) && e[c] == x
+      {
+        e[i] = d[i];
+      }
+      free(d);
+      vec { data: e, size: s + 1 }
+    }
+  }
+
+  // vec_pop_int is vec_pop for vec[int]: x is the last element, and the rest
+  // keep their values.
+  fn vec_pop_int(v: vec[int](n, c)) -> (x: int, r: vec[int](n - 1, c))
+    requires n > 0
+    ensures x == v.data[n - 1] && r.data == v.data
+  {
+    let vec { data: d, size: s } = v;
+    let x = d[s - 1];
+    (x, vec { data: d, size: s - 1 })
+  }
+}
+
+// vec_get reads element i.
+fn vec_get[T: Copy](v: &vec[T](n, c), i: int) -> T requires 0 <= i && i < n =
+  v.data[i]
+
+// vec_try_get reads element i, or gives None when i is out of range.
+fn vec_try_get[T: Copy](v: &vec[T](n, c), i: int) -> (o: option[T])
+  ensures (0 <= i && i < n) == (o != None)
+{
+  if 0 <= i && i < v.size { Some(v.data[i]) } else { None }
+}
+
+// vec_set writes element i in place.
+fn vec_set[T: Copy](v: &vec[T](n, c), i: int, x: T) requires 0 <= i && i < n {
+  v.data[i] = x;
+}
+
+// vec_last reads the last element of a non-empty vector.
+fn vec_last[T: Copy](v: &vec[T](n, c)) -> T requires n > 0 =
+  v.data[v.size - 1]
+
+// vec_map replaces every element x by f(x), in place.
+fn vec_map[T: Copy](v: &vec[T](n, c), f: fn(T) -> T) {
+  for i in 0..vec_len(v) invariant true {
+    vec_set(v, i, f(vec_get(v, i)));
+  }
+}
+
+// vec_sort_by sorts in place (insertion sort, stable) so that no element
+// comes 'before' the one in front of it.
+fn vec_sort_by[T: Copy](v: &vec[T](n, c), before: fn(T, T) -> bool) {
+  for i in 1..vec_len(v) invariant true {
+    var j = i;
+    while j > 0 && before(vec_get(v, j), vec_get(v, j - 1))
+      invariant 0 <= j && j <= i
+      decreases j
+    {
+      let t = vec_get(v, j);
+      vec_set(v, j, vec_get(v, j - 1));
+      vec_set(v, j - 1, t);
+      j = j - 1;
+    }
+  }
+}
+
+// vec_len is the number of elements, vec_cap the capacity.
+fn vec_len[T: Copy](v: &vec[T](n, c)) -> int(n) = v.size
+
+fn vec_cap[T: Copy](v: &vec[T](n, c)) -> int(c) = len(v.data)
+
+// vec_find gives the first index of x, or -1.
+fn vec_find[T: Eq](v: &vec[T](n, c), x: T) -> (r: int)
+  ensures -1 <= r && r < n
+{
+  var r = -1;
+  var i = 0;
+  while r < 0 && i < v.size
+    invariant 0 <= i && i <= n && -1 <= r && r < n
+    decreases n - i
+  {
+    if v.data[i] == x {
+      r = i;
+    }
+    i = i + 1;
+  }
+  r
+}
+
+// vec_get_int is vec_get for vec[int], with the value it reads.
+fn vec_get_int(v: &vec[int](n, c), i: int) -> (r: int)
+  requires 0 <= i && i < n
+  ensures r == v.data[i]
+{
+  v.data[i]
+}
+
+// vec_set_int is vec_set for vec[int], with the contents it leaves.
+fn vec_set_int(v: &vec[int](n, c), i: int, x: int)
+  requires 0 <= i && i < n
+  ensures v.data == old(v.data)[i := x]
+{
+  v.data[i] = x;
+}

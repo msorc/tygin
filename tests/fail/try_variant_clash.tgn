@@ -1,0 +1,4 @@
+// expect: 'Ok' is a variant of the built-in enum 'result', which this program uses
+enum status { Ok, Failed }
+fn f(x: int) -> result[int, status] = if x > 0 { Ok(x) } else { Err(Failed) }
+fn main() { }

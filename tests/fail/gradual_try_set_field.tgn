@@ -1,0 +1,4 @@
+// expect: try_set writes into an array variable or a '&' parameter
+type box(n) { items: arr(int, n) }
+fn f(b: &box(n)) -> bool = try_set(b.items, 0, 1)
+fn main() { }

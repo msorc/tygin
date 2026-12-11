@@ -1,0 +1,16 @@
+// expect: 'v' would leak if this '?' returns early
+// A record 'var' still holding a vec at a '?' would leak on the early return.
+import "../../apps/lib/vec"
+
+fn first(o: option[int]) -> option[int] {
+  var v = vec_new(0);
+  let x = o?;
+  v = vec_push(v, x);
+  let r = vec_try_get(v, 0);
+  free(v);
+  r
+}
+
+fn main() {
+  match first(Some(3)) { Some(x) => println(x), None => println("none") }
+}

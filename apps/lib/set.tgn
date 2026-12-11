@@ -1,0 +1,41 @@
+// Ordered sets: a set[T](n, c) holds n distinct elements in a map from
+// T to bool of capacity c (see map.tgn). Elements need Ord. It is linear
+// like the map: set_add and set_remove take it and give it back, and
+// free(s) drops it. In a loop invariant, s.n is its size.
+import "map"
+
+type set[T: type](n, c) {
+  items: map[T, bool](n, c),
+}
+
+impl set {
+  // set_new makes an empty set. fill is for unused slots, never read.
+  fn set_new[T: Ord](fill: T) -> set[T](0, 8) =
+    set { items: map_new(fill, false) }
+
+  // set_add adds x (nothing changes if it is already there).
+  fn set_add[T: Ord](s: set[T](n, c), x: T) -> set[T](p, _)
+    ensures n <= p && p <= n + 1 && p > 0
+  {
+    let set { items: m } = s;
+    set { items: map_insert(m, x, true) }
+  }
+
+  // set_remove takes x out, if it is there.
+  fn set_remove[T: Ord](s: set[T](n, c), x: T) -> set[T](p, c)
+    ensures p == n || p == n - 1
+  {
+    let set { items: m } = s;
+    set { items: map_remove(m, x) }
+  }
+}
+
+// set_has tells whether x is in the set.
+fn set_has[T: Ord](s: &set[T](n, c), x: T) -> bool = map_has(s.items, x)
+
+// set_size is the number of elements.
+fn set_size[T: Ord](s: &set[T](n, c)) -> int(n) = map_size(s.items)
+
+// set_at is the i-th element in increasing order, to walk a set.
+fn set_at[T: Ord](s: &set[T](n, c), i: int) -> T requires 0 <= i && i < n =
+  map_key(s.items, i)

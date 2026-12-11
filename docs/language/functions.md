@@ -134,6 +134,19 @@ built-ins of the same name.
   that calls a value proves termination *provided the values it calls
   terminate*. Lemmas never call values, so proofs do not depend on it.
 
+## Gradual verification, `?` and collections
+
+- A `checked fn` or `trusted fn` can be a value. What fitting a type
+  needs is the same as for direct calls: its `requires` must follow
+  from the type's (a trusted fn's `requires` is proved at calls like any
+  other), and its `ensures`, which a trusted fn does not prove, is what
+  it contributes to the type's `ensures`, just as callers rely on it
+  directly. Calls through values inside checked and trusted fns prove
+  the type's `requires` like any call (no run-time test stands in).
+- `f(x)?` works when the value's result type is a `result` or `option`.
+- `apps/lib/vec.tgn` has `vec_map(v, f)` and `vec_sort_by(v, before)`
+  ([Collections](collections.md)).
+
 ## Generics
 
 A type parameter may appear inside a function type. The instance is per

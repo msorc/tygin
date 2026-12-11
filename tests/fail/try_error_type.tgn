@@ -1,0 +1,9 @@
+// expect: '?' would return an error of type low, but 'f' returns errors of type high
+enum low { Bad }
+enum high { Worse }
+fn g(x: int) -> result[int, low] = if x > 0 { Ok(x) } else { Err(Bad) }
+fn f(x: int) -> result[int, high] {
+    let v = g(x)?;
+    Ok(v + 1)
+}
+fn main() { match f(1) { Ok(v) => println(v), Err(_) => println("error") } }

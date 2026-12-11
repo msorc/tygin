@@ -14,6 +14,7 @@ proof needs and where it comes from.
 6. [Byte input: word count](#byte-input-word-count)
 7. [Ints until the end of input](#ints-until-the-end-of-input)
 8. [Line input into a growing buffer](#line-input-into-a-growing-buffer)
+9. [Collections: vec, map, set, deque](#collections-vec-map-set-deque)
 
 The stdin skeleton (read `n`, then `n` ints; `argmax` with a `forall`
 ensures) is in SKILL.md.
@@ -616,3 +617,55 @@ fn main() {
   free(suffix);
 }
 ```
+
+## Collections: vec, map, set, deque
+
+Do not write a growable array or a dictionary by hand: import the
+verified library (`apps/lib/` in the Tygin repository; the path is
+relative to your file). Each collection is a linear record held in a
+`var`; functions that change its size take it and give it back.
+
+```tygin
+import "../apps/lib/vec"
+import "../apps/lib/map"
+
+// Read n, then n ints; print each distinct value with its count, in
+// increasing order, and the values in input order.
+fn main() {
+  let n = read_int();
+  var seen = vec_new(0);
+  var counts = map_new(0, 0);
+  for i in 0..n invariant seen.n == i {
+    let x = read_int();
+    seen = vec_push(seen, x);
+    let k = map_get_or(counts, x, 0);  // read before the insert moves counts
+    counts = map_insert(counts, x, k + 1);
+  }
+  for i in 0..map_size(counts) invariant true {
+    print(map_key(counts, i));
+    print(" ");
+    println(map_val(counts, i));  // i < map_size: in bounds
+  }
+  for i in 0..vec_len(seen) invariant true {
+    println(vec_get(seen, i));
+  }
+  free(seen);
+  free(counts);
+}
+```
+
+- `seen.n == i` in the invariant is what makes `vec_get(seen, j)` with
+  `j < i` provable later; without it the loop forgets the length.
+- `map_insert` proves only sizes (`n <= p <= n + 1`, `p > 0`) and
+  `map_remove` `p == n || p == n - 1`: after a removal, test
+  `map_size(m) > 0` before `map_key(m, 0)`.
+- For facts about values, use `vec[int]` with `vec_push_int`,
+  `vec_get_int` and `vec_set_int`, whose `ensures` speak about the field
+  `v.data`: `invariant forall j :: 0 <= j && j < v.n ==> v.data[j] >= 0`.
+- `vec_try_pop(v)` and `map_get(m, k)` give the built-in `option`
+  (`None` / `Some(x)`), so `let x = map_get(m, k)?;` works in a function
+  returning an `option` (no owned collection may be alive at the `?`);
+  `vec_pop` requires `n > 0`.
+- `set.tgn` (`set_add`, `set_has`, `set_size`, `set_at`) and `deque.tgn`
+  (`deque_push_back`, `deque_pop_front`, ...) work the same way; the full
+  API is in `docs/language/collections.md`.

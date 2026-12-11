@@ -1,0 +1,6 @@
+// expect: '?' needs option[T] here, since 'first' returns option[int], but this is maybe[int]
+fn first(a: &arr(int, n)) -> option[int] {
+  let v = try_get(a, 0)?;
+  Some(v)
+}
+fn main() { }

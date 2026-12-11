@@ -1,0 +1,9 @@
+// expect: the loop invariant may not hold when the loop starts
+// Loop invariants are assumed at the loop head, so they are proved in
+// trusted fns too: an unproved one could remove runtime checks.
+trusted fn f(a: &arr(int, n)) -> int {
+  var i = n;
+  while i > 0 invariant i < n decreases i { i = i - 1; }
+  a[i]
+}
+fn main() { let a = arr_new(2, 1); println(f(a)); free(a); }

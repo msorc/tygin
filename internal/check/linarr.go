@@ -105,7 +105,7 @@ func (fs *fstate) replace(e *syntax.CallE) Ty {
 	}
 	_, gone := fs.consumed[root]
 	i := fs.wantInt(e.Args[1], fs.infer(e.Args[1]))
-	fs.boundsCheck(e.Args[1].Info().Pos, arr, i, a)
+	fs.boundsCheck(e.Args[1].Info().Pos, arr, i, a, &e.RTCheck)
 	vt := fs.inferWant(e.Args[2], a.Elem.Name)
 	if et, ok := vt.(TyEnum); !hasErr(vt) && (!ok || et.Name != a.Elem.Name) {
 		errf(e.Args[2].Info().Pos, "cannot put %s into an array of %s", shape(vt), elemName(a.Elem))

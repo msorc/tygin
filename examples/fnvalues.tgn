@@ -2,6 +2,7 @@
 // records and enums, returned, sent to tasks, and called through a
 // local name. A function type may carry a contract, which every function
 // stored under it must fit.
+import "../apps/lib/vec"
 
 fn double(x: int) -> int = 2 * x
 fn negate(x: int) -> int = -x
@@ -90,6 +91,18 @@ fn step_fn(s: step) -> fn(int) -> int = match s {
   Down => negate,
 }
 
+// '?' works on a call through a value like on any call.
+enum bad { Negative(v: int) }
+
+fn non_neg(x: int) -> result[int, bad] =
+  if x < 0 { Err(Negative(x)) } else { Ok(x) }
+
+fn both(check: fn(int) -> result[int, bad], x: int, y: int) -> result[int, bad] {
+  let a = check(x)?;
+  let b = check(y)?;
+  Ok(a + b)
+}
+
 // A function value goes to a task like any copyable value.
 fn worker(f: fn(int) -> int, x: int, out: sender[int]) {
   send(out, f(x));
@@ -143,6 +156,29 @@ fn main() {
     }
   }
   println(x);  // 4
+
+  match both(non_neg, 2, 3) {
+    Ok(v) => println(v),  // 5
+    Err(_) => println("negative"),
+  }
+  match both(non_neg, 2, -3) {
+    Ok(v) => println(v),
+    Err(e) => match e { Negative(v) => println(v) }  // -3
+  }
+
+  // The collection library takes function values too.
+  var v = vec_new(0);
+  v = vec_push(v, 3);
+  v = vec_push(v, -7);
+  v = vec_push(v, 5);
+  vec_map(v, double);
+  vec_sort_by(v, less);
+  for i in 0..vec_len(v) invariant true {
+    print(vec_get(v, i));
+    print(" ");
+  }
+  println();  // -14 6 10
+  free(v);
 
   let (tx, rx) = channel[T = int](1);
   spawn worker(double, 50, tx);

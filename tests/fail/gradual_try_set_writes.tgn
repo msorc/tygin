@@ -1,0 +1,10 @@
+// expect: assertion may not hold
+// try_set writes its array, also through a function: the caller's
+// contents are forgotten.
+fn poke(a: &arr(int, n)) { let _ = try_set(a, 0, 9); }
+fn main() {
+  let a = arr_new(2, 1);
+  poke(a);
+  assert a[0] == 1;
+  free(a);
+}

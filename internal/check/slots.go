@@ -200,6 +200,19 @@ func (c *checker) recInv(def *RecDef) {
 	}
 }
 
+// recSym is what a variable of record type means in a static
+// expression: the contents of its arrays by field path (p.items), and
+// its declared indices by name (v.n for v: vec(n, c)), so that a loop
+// invariant can speak about a 'var' record whose indices change.
+func (c *checker) recSym(t TyRec) sym {
+	def := c.recs.at(t.Name)
+	idx := map[string]static.Term{}
+	for i, p := range def.Params[:len(def.Params)-def.Extra] {
+		idx[p.Display] = t.Idx[i]
+	}
+	return sym{other: tyString(t), fields: c.fieldSyms(def, t.Idx), idx: idx}
+}
+
 // fieldSyms is what the fields of a record value with indices idx mean
 // in a static expression: its arrays' contents, by field, nested for
 // fields holding records (nil if it has no slots).
@@ -322,6 +335,9 @@ func convField(e syntax.Expr, look lookupFn, old bool) (sym, bool) {
 	}
 	f, ok := lookField(s, parts)
 	if !ok || f.arrData == nil {
+		if _, isIdx := s.idx[parts[0]]; isIdx && len(parts) == 1 && !old {
+			return sym{}, false // v.n: an index of a record, like cur.n for a list
+		}
 		throw(diag.Errorf(e.Info().Pos, "'%s' is not an int or bool array inside '%s'", describe(e), root.Name).
 			Note("in a static expression, a field path names the contents of an array field, like sorted(p.items, n)"))
 	}
@@ -457,7 +473,7 @@ func (fs *fstate) writeField(s *syntax.AssignIdxS, fe *syntax.FieldE) {
 		j = fs.slotOf(b, parts, fe, what)
 	}
 	i := fs.wantInt(s.Idx, fs.infer(s.Idx))
-	fs.boundsCheck(s.Idx.Info().Pos, s.Arr, i, a)
+	fs.boundsCheck(s.Idx.Info().Pos, s.Arr, i, a, &s.RTCheck)
 	vt := fs.infer(s.Val)
 	if el, ok := elemOfRT(rtOf(vt)); !ok || el != a.Elem {
 		errf(s.Val.Info().Pos, "cannot store %s in an array of %s", shape(vt), elemName(a.Elem))

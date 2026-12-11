@@ -1,0 +1,7 @@
+// expect: array 'a' is never freed
+// Linearity is checked in trusted fns too.
+trusted fn f(n: nat) -> int {
+  let a = arr_new(n, 0);
+  a[0]
+}
+fn main() { println(f(3)); }

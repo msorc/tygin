@@ -398,6 +398,16 @@ func (p *parser) decl() *FnDecl {
 func (p *parser) decl1() *FnDecl {
 	t := p.next()
 	d := &FnDecl{Pos: t.Pos}
+	// 'checked fn' / 'trusted fn' (gradual verification): the words are
+	// keywords only here, before 'fn'.
+	if t.Kind == Ident && (t.Text == "checked" || t.Text == "trusted") {
+		if !p.is("fn") {
+			panic(bail{diag.Errorf(p.peek().Pos, "'%s' applies only to 'fn', found %s", t.Text, p.peek()).
+				Note("write '%s fn name(...)'; lemmas, axioms, spec fns and extern fns have no runtime checks to add", t.Text)})
+		}
+		d.Checked, d.Trusted = t.Text == "checked", t.Text == "trusted"
+		t = p.next()
+	}
 	switch {
 	case t.Kind == Keyword && t.Text == "extern":
 		if !p.is("fn") {
@@ -821,13 +831,13 @@ func (p *parser) block() *BlockE {
 		case p.accept("continue"):
 			p.expect(";")
 			b.Stmts = append(b.Stmts, &ContinueS{Pos: t.Pos})
-		case p.accept("assert"):
-			s := &AssertS{Pos: t.Pos, Cond: p.expr()}
+		case p.is("assert") || p.is("assume"):
+			s := &AssertS{Pos: t.Pos, Assume: p.next().Text == "assume", Cond: p.expr()}
 			p.expect(";")
 			b.Stmts = append(b.Stmts, s)
 		default:
 			if t.Kind == Ident && t.Text == "return" && p.peekN(1).Text != "=" {
-				p.fail(t, "Tygin has no 'return': a function's result is the last expression of its body, written without ';' (choose it with if/else or match, or end a loop with 'break')")
+				p.fail(t, "Tygin has no 'return': a function's result is the last expression of its body, written without ';' (choose it with if/else or match, end a loop with 'break', or pass an Err on early with '?')")
 			}
 			e := p.expr()
 			if p.is("=") {
@@ -951,6 +961,9 @@ func (p *parser) postfix(e Expr) Expr {
 			p.next()
 			f := p.ident("a field name")
 			e = &FieldE{Node: Node{Pos: e.Info().Pos}, X: e, Field: f.Text}
+		case p.is("?"):
+			t := p.next()
+			e = &TryE{Node: Node{Pos: t.Pos}, X: e}
 		default:
 			return e
 		}

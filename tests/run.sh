@@ -12,9 +12,13 @@ for f in examples/*.tgn apps/*.tgn; do
   if $TYGIN_BIN run "$f" --no-color $(flags "$f") -- $(pargs "$f") </dev/null >/dev/null 2>/tmp/tygin_err; then pass=$((pass+1)); else echo "FAIL (should pass): $f"; cat /tmp/tygin_err; failn=$((failn+1)); fi
 done
 # Programs in tests/stdin/ read X.in on stdin and must print exactly X.out.
+# An optional X.code gives the expected exit status (default 0), and an
+# optional X.err a line that must appear on stderr (runtime checks).
 for f in tests/stdin/*.tgn; do
   base=${f%.tgn}
-  if out=$($TYGIN_BIN run "$f" --no-color $(flags "$f") <"$base.in" 2>/tmp/tygin_err) && [ "$out" = "$(cat "$base.out")" ]; then pass=$((pass+1)); else echo "FAIL (stdin program): $f"; printf '%s\n' "$out" | sed 's/^/  got: /'; cat /tmp/tygin_err; failn=$((failn+1)); fi
+  code=0; [ -f "$base.code" ] && code=$(cat "$base.code")
+  out=$($TYGIN_BIN run "$f" --no-color $(flags "$f") <"$base.in" 2>/tmp/tygin_err); got=$?
+  if [ $got -eq "$code" ] && [ "$out" = "$(cat "$base.out")" ] && { [ ! -f "$base.err" ] || grep -qF "$(cat "$base.err")" /tmp/tygin_err; }; then pass=$((pass+1)); else echo "FAIL (stdin program, exit $got, want $code): $f"; printf '%s\n' "$out" | sed 's/^/  got: /'; cat /tmp/tygin_err; failn=$((failn+1)); fi
 done
 for f in tests/fail/*.tgn; do
   want=$(head -1 "$f" | sed 's|^// expect: ||')
@@ -22,16 +26,20 @@ for f in tests/fail/*.tgn; do
   if [ $? -ne 0 ] && printf '%s' "$out" | grep -qF "$want"; then pass=$((pass+1)); else echo "FAIL (wrong diagnostic): $f"; echo "  want: $want"; printf '%s\n' "$out" | sed 's/^/  /'; failn=$((failn+1)); fi
 done
 # Every complete program (a ```tygin block with 'fn main') in docs/ must verify.
+# Each is checked from a directory mirroring its page's, next to a link to
+# apps/, so an import relative to the page ("../../apps/lib/vec") works.
 tmpd=$(mktemp -d)
+ln -s "$PWD/apps" "$tmpd/apps"
 for f in README.md docs/*.md docs/*/*.md; do
-  awk -v out="$tmpd/$(echo "$f" | tr '/' '_')" '
+  mkdir -p "$tmpd/$(dirname "$f")"
+  awk -v out="$tmpd/$(dirname "$f")/$(echo "$f" | tr '/' '_')" '
     /^```tygin/ { inb=1; buf=""; next }
     /^```/ && inb { inb=0; if (buf ~ /fn main/) { n++; print buf > (out "_" n ".tgn"); close(out "_" n ".tgn") } next }
     inb { buf = buf $0 "\n" }' "$f"
 done
 # The same for the Claude Code skill; its programs import "../apps/lib/..."
 # as if they sat one level inside the repository.
-mkdir -p "$tmpd/skill" && ln -s "$PWD/apps" "$tmpd/apps"
+mkdir -p "$tmpd/skill"
 for f in .claude/skills/tygin/*.md .claude/skills/tygin/references/*.md; do
   [ -e "$f" ] || continue
   awk -v out="$tmpd/skill/$(basename "$f" .md)" '
@@ -39,7 +47,7 @@ for f in .claude/skills/tygin/*.md .claude/skills/tygin/references/*.md; do
     /^```/ && inb { inb=0; if (buf ~ /fn main/) { n++; print buf > (out "_" n ".tgn"); close(out "_" n ".tgn") } next }
     inb { buf = buf $0 "\n" }' "$f"
 done
-for f in "$tmpd"/*.tgn "$tmpd"/skill/*.tgn; do
+for f in "$tmpd"/*.tgn "$tmpd"/docs/*.tgn "$tmpd"/docs/*/*.tgn "$tmpd"/skill/*.tgn; do
   [ -e "$f" ] || continue
   if $TYGIN_BIN check "$f" --no-color >/dev/null 2>/tmp/tygin_err; then pass=$((pass+1)); else echo "FAIL (docs example): $(basename "$f")"; cat /tmp/tygin_err; failn=$((failn+1)); fi
 done

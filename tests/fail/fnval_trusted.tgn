@@ -1,0 +1,9 @@
+// expect: 'half' cannot be used as a value of type fn(int) -> int: its precondition may not hold
+// A trusted fn's own contract is trusted, but its 'requires' must still
+// follow from the function type's.
+trusted fn half(x: int) -> int requires x >= 0 = x / 2
+
+fn main() {
+  let f: fn(int) -> int = half;
+  println(f(-4));
+}

@@ -1,0 +1,14 @@
+// expect: cannot
+// A 'var' cannot take a borrowed record: it would own what the caller owns.
+import "../../apps/lib/vec"
+
+fn total(v: &vec[int](n, c)) -> int {
+  var w = v;
+  vec_len(w)
+}
+
+fn main() {
+  let v = vec_push(vec_new(0), 1);
+  println(total(v));
+  free(v);
+}

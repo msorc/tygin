@@ -89,8 +89,8 @@ func (in *Info) add(e *Entry) {
 // recordBind notes a local bound at pos. shown is the type as inferred
 // (int(n + 1)); bound is the type the binding got (int(x) with x == n + 1).
 func (fs *fstate) recordBind(name string, shown, bound Ty, pos diag.Pos) {
-	if fs.c.info == nil || name == "_" {
-		return
+	if fs.c.info == nil || name == "_" || strings.Contains(name, "?") {
+		return // '?' marks a name made by desugaring 'e?' (try.go)
 	}
 	skip := ""
 	if a, ok := shown.(TyInt); ok {
@@ -114,7 +114,7 @@ func (fs *fstate) recordParam(b *binding) {
 
 // recordUse notes a use of a local.
 func (fs *fstate) recordUse(e *syntax.VarE, b *binding) {
-	if fs.c.info == nil {
+	if fs.c.info == nil || strings.Contains(e.Name, "?") {
 		return
 	}
 	fs.c.info.add(&Entry{Pos: e.Pos, Name: e.Name, Type: bindingType(b), Facts: fs.factsAbout("", b.ty),

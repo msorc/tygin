@@ -1,0 +1,8 @@
+// expect: 'a' would leak if this '?' returns early
+fn g(x: int) -> option[int] = if x > 0 { Some(x) } else { None }
+fn f(a: arr(int, n), x: int) -> option[int] {
+    let v = g(x)?;
+    free(a);
+    Some(v)
+}
+fn main() { match f(arr_new(2, 0), 1) { Some(v) => println(v), None => println("none") } }

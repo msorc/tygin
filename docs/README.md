@@ -2,7 +2,8 @@
 
 Tygin is a small systems language with dependent types over integers,
 linear (use-exactly-once) resources and proofs that are checked by Z3 and
-then erased. Programs compile to plain C with no runtime checks.
+then erased. Programs compile to plain C with no runtime checks, except
+where a program asks for them ([gradual verification](language/gradual.md)).
 
 ## Guide
 
@@ -13,19 +14,22 @@ then erased. Programs compile to plain C with no runtime checks.
 | [Indexed types](language/indexed-types.md) | `int(n)`, implicit indices, `requires`/`ensures`, existential results, path facts |
 | [Arrays](language/arrays.md) | Linear arrays, borrowing, bounds proofs, element types |
 | [Specifications](language/specs.md) | Array contents in contracts, `old(a)`, `a[i := v]`, `forall`/`exists`, `==>`, `spec fn`, lemmas over arrays, multisets and permutations |
-| [Loops](language/loops.md) | `var` locals and `var` arrays, `while` with `invariant` and `decreases`, counted `for i in lo..hi`, `break`, `continue` |
+| [Loops](language/loops.md) | `var` locals, `var` arrays and records, `while` with `invariant` and `decreases`, counted `for i in lo..hi`, `break`, `continue` |
 | [Proofs](language/proofs.md) | `assert`, lemmas, axioms, termination with `decreases` |
 | [Records](language/records.md) | Linear indexed records, invariants, `impl` encapsulation, tuples |
 | [Texts and files](language/text-and-files.md) | Owned strings `text(n)` with proved byte and slice bounds, `read_line`, linear `file` handles, failed opens as values |
 | [Concurrency](language/concurrency.md) | `spawn`, channels, counted channels (a proved number of messages), arrays, records and lists as messages, `select` and timeouts, the M:N work-stealing runtime and its I/O poller, why there are no data races |
 | [Calling C](language/ffi.md) | `extern fn` with trusted contracts, linear `extern type` handles with a drop function, `link` for C libraries and glue files |
 | [Floats](language/floats.md) | `float` (C double): literals, IEEE arithmetic, opaque to the solver, `to_float`/`to_int`, `sqrt`, `pow`, trigonometry, `parse_float`, clocks and random numbers, how floats print |
+| [Gradual verification](language/gradual.md) | Code that is not proved yet: `try_get`/`try_set`/`try_div`, `checked fn` (runtime checks where proofs fail), `trusted fn` and `assume` |
 | [Integer overflow](language/overflow.md) | `--check-overflow`: proving arithmetic fits in int64 |
 | [Enums and match](language/enums.md) | Sum types, indexed variants, exhaustive `match` |
+| [Error handling](language/errors.md) | The built-in `result[T, E]` and `option[T]`, the `?` operator, linear values at an early return |
 | [Business rules](language/business-rules.md) | KYC state machines, eligibility decisions and validated input as types |
 | [Recursive enums](language/recursive-types.md) | Lists and trees: linear heap enums with indices through the recursion |
 | [Generics](language/generics.md) | Generic functions, enums and records by monomorphization; bounds (`T: Ord`, `Eq`, `Copy`, `Show`) |
 | [Function values](language/functions.md) | `fn(int) -> bool` types, passing and storing functions, contracts in function types and what a function must fit, calls through values |
+| [Collections](language/collections.md) | The standard collections in `apps/lib/`: growable `vec`, ordered `map` and `set`, `deque`, `option`; API tables and what is proved |
 | [Tooling](tooling.md) | `import` and multi-file programs, `tygin fmt`, the language server (`tygin lsp`) and editor setup |
 | [Diagnostics](diagnostics.md) | Reading errors and counterexamples |
 | [Internals](internals.md) | How the compiler is put together |

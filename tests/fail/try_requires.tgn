@@ -1,0 +1,4 @@
+// expect: '?' cannot be used in a 'requires' clause
+fn g(x: int) -> option[int] = if x > 0 { Some(x) } else { None }
+fn f(x: int) -> option[int] requires g(x)? > 0 = Some(x)
+fn main() { }

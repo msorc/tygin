@@ -63,6 +63,11 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 		return static.Bool(e.Val)
 	case *syntax.FloatE:
 		throw(floatStatic(e.Pos, "'"+e.Text+"' is a float"))
+	case *syntax.TryE:
+		if e.Bad != nil {
+			throw(e.Bad)
+		}
+		errf(e.Pos, "'?' cannot be used in a static (compile-time) position")
 	case *syntax.VarE:
 		if s, ok := look(e.Name); ok {
 			switch {
@@ -152,7 +157,7 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 				errf(e.Pos, "'%s' has no index '%s' (its indices: %s)", v.Name, e.Field, strings.Join(names, ", "))
 			}
 		}
-		errf(e.Pos, "in a static expression, '.%s' names an index of an enum variable, like 'cur.n' for 'cur: list(n)'", e.Field)
+		errf(e.Pos, "in a static expression, '.%s' names an index of an enum or record variable, like 'cur.n' for 'cur: list(n)'", e.Field)
 	case *syntax.IndexE:
 		arr := conv(e.Arr, look, implicit)
 		if !arr.Sort().IsArray() {

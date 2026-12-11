@@ -1,0 +1,128 @@
+// Ordered maps. A map[K, V](n, c) holds n entries with distinct keys,
+// sorted by key, in two arrays of capacity c (0 <= n <= c, c > 0).
+// Lookups are binary searches (O(log n)); inserts and removals shift
+// the entries after the key (O(n)). Like every record it is linear:
+// map_insert and map_remove take it and give it back, a 'var' can hold
+// it, and free(m) drops it. In a loop invariant, m.n is its size.
+//
+// Keys need Ord (int, nat, float, simple enums), values Copy. The size
+// is tracked: an insert adds at most one entry, a removal takes at most
+// one. Which keys are present is not (contents of generic arrays are
+// not tracked); map_has and map_get answer at run time.
+
+type map[K: type, V: type](n, c) requires 0 <= n && n <= c && c > 0 {
+  keys: arr(K, c),
+  vals: arr(V, c),
+  size: int(n),
+}
+
+impl map {
+  // map_new makes an empty map with room for 8 entries. k0 and v0 fill
+  // the unused slots; they are never read back.
+  fn map_new[K: Ord, V: Copy](k0: K, v0: V) -> map[K, V](0, 8) =
+    map { keys: arr_new(8, k0), vals: arr_new(8, v0), size: 0 }
+
+  // map_insert sets the value of k, adding the entry if k is new.
+  fn map_insert[K: Ord, V: Copy](m: map[K, V](n, c), k: K, v: V) -> map[K, V](p, _)
+    ensures n <= p && p <= n + 1 && p > 0
+  {
+    let i = map_find(m, k);
+    if i < m.size && m.keys[i] == k {
+      m.vals[i] = v;
+      m
+    } else {
+      let map { keys: ks, vals: vs, size: s } = m;
+      if s < c {
+        var j = s;
+        while j > i invariant i <= j && j <= s decreases j - i {
+          ks[j] = ks[j - 1];
+          vs[j] = vs[j - 1];
+          j = j - 1;
+        }
+        ks[i] = k;
+        vs[i] = v;
+        map { keys: ks, vals: vs, size: s + 1 }
+      } else {
+        let nk = arr_new(2 * c, k);
+        let nv = arr_new(2 * c, v);
+        for j in 0..i invariant true {
+          nk[j] = ks[j];
+          nv[j] = vs[j];
+        }
+        for j in i..s invariant true {
+          nk[j + 1] = ks[j];
+          nv[j + 1] = vs[j];
+        }
+        free(ks);
+        free(vs);
+        map { keys: nk, vals: nv, size: s + 1 }
+      }
+    }
+  }
+
+  // map_remove drops the entry of k, if there is one.
+  fn map_remove[K: Ord, V: Copy](m: map[K, V](n, c), k: K) -> map[K, V](p, c)
+    ensures p == n || p == n - 1
+  {
+    let i = map_find(m, k);
+    if i < m.size && m.keys[i] == k {
+      let map { keys: ks, vals: vs, size: s } = m;
+      for j in i..s - 1 invariant true {
+        ks[j] = ks[j + 1];
+        vs[j] = vs[j + 1];
+      }
+      map { keys: ks, vals: vs, size: s - 1 }
+    } else {
+      m
+    }
+  }
+}
+
+// map_find is where k is or would go: the first index whose key is not
+// below k (n if there is none).
+fn map_find[K: Ord, V: Copy](m: &map[K, V](n, c), k: K) -> (i: int)
+  ensures 0 <= i && i <= n
+{
+  var lo = 0;
+  var hi = m.size;
+  while lo < hi invariant 0 <= lo && lo <= hi && hi <= n decreases hi - lo {
+    let mid = lo + (hi - lo) / 2;
+    if m.keys[mid] < k {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  lo
+}
+
+// map_get gives the value of k, or None.
+fn map_get[K: Ord, V: Copy](m: &map[K, V](n, c), k: K) -> option[V] {
+  let i = map_find(m, k);
+  if i < m.size && m.keys[i] == k { Some(m.vals[i]) } else { None }
+}
+
+// map_get_or gives the value of k, or d.
+fn map_get_or[K: Ord, V: Copy](m: &map[K, V](n, c), k: K, d: V) -> V {
+  let i = map_find(m, k);
+  if i < m.size && m.keys[i] == k { m.vals[i] } else { d }
+}
+
+// map_has tells whether k has an entry.
+fn map_has[K: Ord, V: Copy](m: &map[K, V](n, c), k: K) -> bool {
+  let i = map_find(m, k);
+  i < m.size && m.keys[i] == k
+}
+
+// map_size is the number of entries.
+fn map_size[K: Ord, V: Copy](m: &map[K, V](n, c)) -> int(n) = m.size
+
+// map_key and map_val read the i-th entry in key order, to walk a map:
+// for i in 0..map_size(m) { ... map_key(m, i) ... }.
+fn map_key[K: Ord, V: Copy](m: &map[K, V](n, c), i: int) -> K
+  requires 0 <= i && i < n
+= m.keys[i]
+
+fn map_val[K: Ord, V: Copy](m: &map[K, V](n, c), i: int) -> V
+  requires 0 <= i && i < n
+= m.vals[i]

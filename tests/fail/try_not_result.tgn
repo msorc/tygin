@@ -1,0 +1,8 @@
+// expect: '?' can only be used in a function that returns result[T, E] or option[T], but 'f' returns int
+enum oops { Bad }
+fn g(x: int) -> result[int, oops] = if x > 0 { Ok(x) } else { Err(Bad) }
+fn f(x: int) -> int {
+    let v = g(x)?;
+    v
+}
+fn main() { println(f(1)); }

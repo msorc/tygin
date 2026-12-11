@@ -3,7 +3,7 @@
 Tygin is a small systems language with dependent
 types over integers, linear (use-exactly-once) arrays, and proofs that
 are checked and then erased. Programs compile to plain C with no runtime
-checks. Proof obligations go to an SMT solver (Z3), so most of the
+checks (unless you ask for them in code that is not proved yet). Proof obligations go to an SMT solver (Z3), so most of the
 arithmetic proofs happen automatically.
 
 Tygin is an independent, clean-room implementation and is
@@ -79,6 +79,7 @@ go test ./...
 | Loops | `var i = 0; while i < n invariant i <= n decreases n - i { ...; i = i + 1; }`, with `break` and `continue` |
 | Counted loops | `for i in 0..n invariant s >= 0 { ... }`: bounds evaluated once, `i` immutable and stepped by the loop, bounds invariant and termination supplied; after the loop the invariants hold at `i == n` (for `n >= 0`) |
 | Growing buffers | `var buf = arr_new(4, 0); ... buf = grow(buf);`: a `var` can hold an array, which stays linear |
+| Collections | `import "apps/lib/vec"`; `var v = vec_new(0); for i in 0..n invariant v.n == i { v = vec_push(v, i); }`: a growable `vec[T](n, c)`, an ordered `map[K, V]`, `set[T]` and a `deque[T]` in `apps/lib/`, verified Tygin code with proved sizes (`vec_get(v, i)` needs `i < n`); a `var` holds the record, `v.n` names its length ([docs/language/collections.md](docs/language/collections.md)) |
 | Generics | `fn last[T: type](a: &arr(T, n)) -> T requires n > 0`, with `T` inferred, or `last[T = int](a)`; checked and compiled once per type (monomorphization) |
 | Function values | `fn sort_by[T: Copy](a: &arr(T, n), before: fn(T, T) -> bool)`, called as `sort_by(xs, less)`; values are top-level functions (no closures), copied freely, stored in records and enums, sent to tasks. A type may carry a contract, `fn(x: int) -> (r: int) requires x > 0 ensures r > x`, and a named function becomes a value only where it is proved to fit: `let f: fn(int) -> int = half;` is rejected when `half` takes a `nat` ([docs/language/functions.md](docs/language/functions.md)) |
 | Bounds | `fn max[T: Ord](a: T, b: T) -> T`, `[T: Eq]`, `[T: Copy]`, `[T: Ord + Show]`: a bounded generic is checked once against its bounds (`<` on a `T: Eq` is an error in the declaration), and `max("a", "b")` is rejected at the call: "type 'str' does not satisfy 'Ord'". `apps/lib/order.tgn` has generic `max`, `min`, `clamp`, `max_of`, `sort` |
@@ -89,6 +90,7 @@ go test ./...
 | Arrays over channels | `channel[T = arr(int)](4)`: `send(tx, a)` moves `a`, `recv(rx)` gives an owned array of some length; workers return results in arrays |
 | Records and lists over channels | `channel[T = part, n = 4](4)`: `send(tx, mk(k, s))` moves a record (with the arrays and lists it owns), `recv(rx)` gives an owned one with fresh indices and the record's invariant, so `parts[p.k] = p.sum` needs no check; linear enums (`channel[T = list]`) move the same way |
 | Generic types | `enum option[T: type] { None, Some(value: T) }`, `type pair[A: type, B: type] { ... }`; `None` typed from context |
+| Errors as values | `fn sum(a: &text(i), b: &text(j)) -> result[int, parse_error] { let x = number(a)?; let y = number(b)?; Ok(x + y) }`: `result[T, E]` and `option[T]` are built in, `e?` returns the `Err` (`None`) from the function; an owned linear value alive at a `?` is an error ("'buf' would leak if this '?' returns early") ([docs/language/errors.md](docs/language/errors.md)) |
 | Indices through `T` | a result that is one of the inputs keeps its index: `id(5)` is an `int(5)`, `unwrap_or(Some(3), 0)` is an `int(3)` (inferred from the body, then proved per instance) |
 | Array slices | `spawn work(slice(a, 0, n / 2), clone(tx));`: `slice(a, i, j)` copies a range of a borrowed array into a new `arr(T, j - i)`, with `0 <= i <= j <= n` proved and element `k` known to be `a[i + k]` |
 | Arrays of enums and strings | `arr_new(n, Red)` has type `arr(Color, n)`; `arr(str, n)` |
@@ -101,6 +103,7 @@ go test ./...
 | Owned texts | `fn initial(t: &text(n)) -> int requires n > 0 = byte_at(t, 0)`: `text(n)` is a linear byte string indexed by its length; `concat(a, b)` is a `text(n + m)`, `slice(t, i, j)` needs `0 <= i <= j <= n` proved; `parse_int(t)` gives `IsInt(v)` or `NotInt` |
 | Lines and file I/O | `match read_line() { Eof => ..., Line(t) => ... }`; `match open_read(path) { OpenFailed(code) => ..., Opened(f) => ... }`: a failed open must be handled, and a `file` must be closed (`file 'f' is never closed`) |
 | Calling C | `extern fn isqrt(x: int) -> (r: int) requires x >= 0 ensures r <= x = "tg_isqrt"`: `requires` proved at each call, `ensures` trusted like an axiom; `extern type conn drop "conn_close"` is an opaque linear handle released by `free`; `link "m"` / `link "glue.c"` adds a library or C file to the build ([docs/language/ffi.md](docs/language/ffi.md)) |
+| Gradual verification | `match try_get(a, i) { Just(v) => v, Nothing => 0 }`, `try_set(a, i, v)`, `try_div(a, b)` test at run time instead of needing a proof; in a `checked fn` an index, divisor or `match` whose proof fails gets a runtime check (exit status 4) and proved ones cost nothing; `trusted fn` (with `assume e;`) is a checked fn whose own `ensures` and result indices are not proved, and callers rely on them ([docs/language/gradual.md](docs/language/gradual.md)) |
 | Files | `import "lib/ints"` at the top of a file brings in every declaration of `lib/ints.tgn` (relative to the importing file); transitive, loaded once, cycles and clashing names are errors. `import "lib/stock" as stock` keeps them qualified: `stock.take(it, 3)`, `stock.item(q)`, `stock.Low` |
 
 Tools: `tygin fmt` formats code and `tygin lsp` is a language server with
@@ -108,7 +111,7 @@ diagnostics, formatting, hover (showing inferred index types such as
 `k: int(n + 1)`), go-to-definition and completion. See
 [docs/tooling.md](docs/tooling.md).
 
-Built-ins: `arr_new(n, v)`, `replace(a, i, v)`, `free(a)`, `len(a)`, `slice(a, i, j)` (a copy of
+Built-ins: `arr_new(n, v)`, `replace(a, i, v)`, `try_get(a, i)`, `try_set(a, i, v)`, `try_div(a, b)`, `free(a)`, `len(a)`, `slice(a, i, j)` (a copy of
 elements `i..j-1`, whose contents are known), `print(x)`, `println(x)`,
 `read_int()`, `read_byte()` (`-1` at the end of the input), `read_line()`, `sleep_ms(ms)`, `to_float(i)`, `to_int(x)`,
 `sqrt(x)`, `floor(x)`, `ceil(x)`, `fabs(x)` ([docs/language/floats.md](docs/language/floats.md)), texts and files

@@ -312,7 +312,7 @@ func generate(prog *syntax.Program, file string, debug bool) string {
 	if debug {
 		return cgen.GenerateDebug(prog, file)
 	}
-	return cgen.Generate(prog)
+	return cgen.GenerateFile(prog, file)
 }
 
 // cflagsFor adds -g -O0 for a debug build unless --cflags was given.

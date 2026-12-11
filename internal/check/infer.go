@@ -142,6 +142,11 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 		return fs.staticOnly(e, "a quantifier")
 	case *syntax.MatchE:
 		return fs.match(e)
+	case *syntax.TryE:
+		if e.Bad != nil {
+			throw(e.Bad)
+		}
+		throw(misplacedTry(e.Pos)) // try.go
 	case *syntax.SelectE:
 		return fs.selectE(e)
 	case *syntax.BlockE:
@@ -173,6 +178,12 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 							Note("use it in an invariant, 'decreases', 'assert' or lemma argument; at runtime, compute the value or 'match' on '%s'", v.Name))
 					}
 				}
+				if r, isRec := b.ty.(TyRec); isRec && (fs.ghost || fs.erased > 0) {
+					_, isField := fs.c.recs.at(r.Name).field(e.Field)
+					if s := fs.c.recSym(r); !isField && s.idx[e.Field] != nil {
+						return fs.staticOnly(e, "a record index")
+					}
+				}
 			}
 		}
 		t := fs.fieldPlace(e)
@@ -200,7 +211,7 @@ func (fs *fstate) index(e *syntax.IndexE) Ty {
 	}
 	a := fs.borrow(e.Arr)
 	i := fs.wantInt(e.Idx, fs.infer(e.Idx))
-	fs.boundsCheck(e.Idx.Info().Pos, e.Arr, i, a)
+	fs.boundsCheck(e.Idx.Info().Pos, e.Arr, i, a, &e.RTCheck)
 	var t Ty
 	switch {
 	case a.Elem.Kind == syntax.RByte:
@@ -445,6 +456,10 @@ func (fs *fstate) fieldPlace(e *syntax.FieldE) Ty {
 	def := fs.c.recs.at(r.Name)
 	fd, ok := def.field(e.Field)
 	if !ok {
+		if v, isVar := e.X.(*syntax.VarE); isVar && fs.c.recSym(r).idx[e.Field] != nil {
+			throw(diag.Errorf(e.Pos, "'%s.%s' is an index of '%s': it exists only in proofs", v.Name, e.Field, v.Name).
+				Note("use it in an invariant, 'decreases', 'assert' or lemma argument; at runtime, read a field or call a function that gives it"))
+		}
 		errf(e.Pos, "%s has no field '%s'", r.Name, e.Field)
 	}
 	ft := fs.fieldTy(def.Params, r.Idx, fd, describe(e))
@@ -570,9 +585,11 @@ func kindWord(t Ty) string {
 	return "array"
 }
 
-func (fs *fstate) boundsCheck(pos diag.Pos, arr syntax.Expr, i static.Term, a TyArr) {
+// boundsCheck proves 0 <= i < len; in a checked or trusted fn a failed
+// proof sets *rt instead, for a runtime test (gradual.go).
+func (fs *fstate) boundsCheck(pos diag.Pos, arr syntax.Expr, i static.Term, a TyArr, rt *bool) {
 	goal := static.And(static.Bin("<=", static.Int(0), i), static.Bin("<", i, a.Len))
-	fs.prove(goal, pos, "array index may be out of bounds",
+	fs.proveCheck(goal, pos, "array index may be out of bounds", rt,
 		fmt.Sprintf("'%s' has length %s", exprName(arr), a.Len))
 }
 
@@ -795,7 +812,7 @@ func (fs *fstate) binary(e *syntax.BinE) Ty {
 		fs.noOverflow(e.Pos, e.Op, t, l, r)
 		return TyInt{t}
 	case "/", "%":
-		fs.prove(static.Bin("distinct", r, static.Int(0)), e.R.Info().Pos, "possible division by zero")
+		fs.proveCheck(static.Bin("distinct", r, static.Int(0)), e.R.Info().Pos, "possible division by zero", &e.RTCheck)
 		t := TruncMod(l, r)
 		if e.Op == "/" {
 			t = TruncDiv(l, r)
@@ -1035,6 +1052,10 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 	case *syntax.SpawnS:
 		fs.spawn(s)
 	case *syntax.AssertS:
+		if s.Assume {
+			fs.assumeStmt(s) // gradual.go
+			return
+		}
 		fs.pure(s.Cond)
 		fs.erased++
 		c := fs.wantBool(s.Cond, fs.infer(s.Cond))
@@ -1067,7 +1088,7 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 			throw(linStoreErr(s, a))
 		}
 		i := fs.wantInt(s.Idx, fs.infer(s.Idx))
-		fs.boundsCheck(s.Idx.Info().Pos, s.Arr, i, a)
+		fs.boundsCheck(s.Idx.Info().Pos, s.Arr, i, a, &s.RTCheck)
 		vt := fs.infer(s.Val)
 		if el, ok := elemOfRT(rtOf(vt)); !ok || el != a.Elem {
 			errf(s.Val.Info().Pos, "cannot store %s in an array of %s", shape(vt), elemName(a.Elem))
@@ -1163,6 +1184,15 @@ func (fs *fstate) named(name string, t Ty, mark int) Ty {
 			tt.Count = nv
 			t = tt
 		}
+	case TyRec:
+		// Indices and contents made by this statement are shown as
+		// fields of the name: 'v.n', 'v.data'.
+		def := fs.c.recs.at(tt.Name)
+		for i, x := range tt.Idx {
+			if v, isVar := x.(*static.Var); isVar && fs.isNew(v, mark) && i < len(def.Params) {
+				v.Display = name + "." + def.Params[i].Display
+			}
+		}
 	case TyEnum:
 		if def := fs.c.enums.at(tt.Name); def.Tagged {
 			switch v := tt.Idx[0].(type) {
@@ -1249,6 +1279,9 @@ func (fs *fstate) checkAnnot(s *syntax.LetS, t Ty) {
 // pure rejects runtime effects in erased positions (asserts, lemma args).
 func (fs *fstate) pure(e syntax.Expr) {
 	walkExpr(e, func(x syntax.Expr) {
+		if t, ok := x.(*syntax.TryE); ok && t.Bad != nil {
+			throw(t.Bad) // try.go
+		}
 		if c, ok := x.(*syntax.CallE); ok && c.Name != "len" && c.Name != "byte_at" && c.Name != "arg_count" && c.Name != "old" && fs.c.variants[c.Name] == nil && fs.c.genVariants[c.Name] == nil && fs.c.specs[c.Name] == nil {
 			if sig, ok := fs.c.sig(c.Name); !ok || sig.Decl.Kind == syntax.KFn {
 				if ok && sig.Decl.Extern {

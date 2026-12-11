@@ -1,0 +1,8 @@
+// expect: array index may be out of bounds
+// Erased code never runs, so it cannot be tested at run time: an index
+// in an 'assert' must be proved even in a checked fn.
+checked fn f(a: &arr(int, n), k: int) -> int {
+  assert a[k] == a[k];
+  0
+}
+fn main() { let a = arr_new(2, 1); println(f(a, 1)); free(a); }

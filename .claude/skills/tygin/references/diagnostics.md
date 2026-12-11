@@ -95,6 +95,7 @@ error: array index may be out of bounds
 | `a '_' arm would drop this list without freeing it` / `'_' would drop the field 'tail'` | `_` on an owned linear enum | Name every variant and field; `free` the parts |
 | `this temporary text would be leaked; bind it with 'let' first` | A temporary passed where the callee only borrows | `let s = text_of("x");` then pass `s`, then `free(s)` |
 | `'sum' borrows 'a', so it cannot be spawned` | Spawned function has a `&` parameter | Take it by value and use it up in the task |
+| `'buf' would leak if this '?' returns early` | An owned linear value is alive where `?` may return `Err`/`None` | Use it up before the `?` (`free(buf);`), or `match` the value by hand and use it up in both arms |
 | `conn 'c' is never released` | An `extern type` handle reaches the end of its scope | `free(c)` (calls its drop function), or pass it by value to an extern fn that takes it over |
 
 ## Structure and types
@@ -110,6 +111,10 @@ error: array index may be out of bounds
 | `a 'for' loop needs no 'decreases'` | `for` always terminates | Remove the `decreases` |
 | `'break' cannot be used inside an expression` / `this code never runs: it comes after 'break'` | `break` placement | `break;` as the last statement of its block |
 | `calls to 'f' are not allowed here: this expression is erased at compile time` | A runtime function in `assert`/contracts | Bind its result with `let` first; use a `spec fn` for properties |
+| `'assume' is allowed only in a 'trusted fn'` | `assume` outside a trusted fn (in a lemma: use an `axiom`) | Prove it with `assert`/lemmas, or mark the function `trusted fn` |
+| `'checked' applies only to 'fn'` | `checked`/`trusted` before `lemma`, `spec`, `extern` or each other | Put it before `fn` only |
+| `... 'f' is a checked fn: only array indices, divisors and 'match' coverage become runtime checks` (a note) | A checked fn still proves contracts, invariants and callee `requires` | Prove it, test it with `if`, or (as a last resort) make the fn `trusted` |
+| `try_get copies an element out, but the elements of 'a' are linear` | `try_get`/`try_set` on an array of linear enums | Test `i < len(a)` and `match a[i]` / `replace` |
 | `the extern fn 'f' cannot be called in erased code` / `... in a static expression` | A C function in an `assert`, lemma, contract or `spec fn` | Call it with `let` first; to name what C computes, declare an uninterpreted `spec fn g` and write `ensures r == g(x)` on the extern fn |
 | `extern fn 'f' cannot take a parameter of type T` / `cannot return T` | Only int, nat, bool, float, str, texts, int/bool/float arrays and extern types cross to C (results: int, nat, bool, float, str, unit, extern type) | Pass the parts as ints, or wrap the C function in glue C code |
 | `an extern fn has no body` | `extern fn f(..) { ... }` | End the declaration after its clauses, optionally `= "c_symbol"`; write a normal `fn` around it for Tygin code |
@@ -121,7 +126,9 @@ error: array index may be out of bounds
 | `expected int, found float` | A float as an index, length or int argument | `to_int(x)` (truncates toward zero) |
 | `'x' is a float: floats are opaque to the solver, so they cannot appear in a static expression` | A float in `requires`/`ensures`/invariant/`assert`/a type | Test it at run time with `if`; contracts are over ints and bools |
 | `'%' works on ints only, not floats` | Float remainder | `x - y * floor(x / y)` |
-| `a 'var' holds an int, bool, str, enum or array, not box` | Records/channels cannot be `var`s | Rebind with `let r = f(r);` or keep it in a slot enum |
+| `a 'var' holds an int, bool, str, enum, array or record, not sender[int]` | Channel endpoints cannot be `var`s | Pass the endpoint along, or rebind with `let` |
+| `assigning to 'v' would leak the vec[int] it holds` | A record `var` reassigned while it still holds one | Use the old one up in the new value: `v = vec_push(v, x);`, or `free(v)` first |
+| `'v.n' is an index of 'v': it exists only in proofs` | A record's index used at run time | `vec_len(v)` (or another function/field that gives it); `v.n` is for invariants and `assert` |
 | `arrays cannot hold records directly in this version` | `arr(box, n)` | `enum slot { Empty, Full(x: box) }`, `arr(slot, n)` |
 | `arr_new cannot fill an array with a text` | Arrays of texts | A slot enum holding the text |
 | `tuples cannot be parameters; pass the parts separately` | Tuple parameter | Separate parameters |
@@ -139,6 +146,10 @@ error: array index may be out of bounds
 | `lemmas and axioms cannot take function values` / `... function values exist only at run time` | Function values in erased code | Keep them in runtime code |
 | `'spawn' needs a named function, but 'f' is a function value` | `spawn f(x)` with a value | Spawn a named function that takes `f` and calls it |
 | `cannot tell which 'option' this 'None' is` | No expected type | `None[T = int]` or a type annotation |
+| `'?' can only be used in a function that returns result[T, E] or option[T], but 'f' returns int` | `?` returns early from the function, so the function must return the same kind | Change the result type to `result[..]`/`option[..]`, or `match` the value |
+| `'?' would return an error of type low, but 'f' returns errors of type high` / `'?' needs result[T, E] here ... but this is option[int]` | Error types (or result vs option) differ | Convert first with a function that matches and wraps: `Err(e) => Err(Wrap(e))` |
+| `'?' cannot be used inside a loop` / `'?' cannot be used here: ...` / `... in an 'assert'` / `... in a lemma` | `?` only works where the rest of its block is the rest of the function | `let v = e?;` before the loop or expression; in a loop, `match` and `break` |
+| `'Ok' is a variant of the built-in enum 'result', which this program uses` | Your enum has a variant `Ok`/`Err`/`Some`/`None` and the program uses the built-in `result`/`option` | Rename your variant, or declare your own `result`/`option` |
 | `Tygin has no 'return': ...` | `return` does not exist | Make the body an expression; use `var` + `break` in loops |
 | `Tygin has no compound assignment '+=': write 's = s + e;'` | No `+=`, `-=`, ... | `s = s + e;` |
 | `... 'f' (called on line N) has no 'ensures' about its result, so the caller knows nothing of it` (a note on a failed proof) | Callers see only contracts, not bodies | Add `ensures` to `f`, or give its result an index (`-> int(x + 1)`) |
@@ -152,3 +163,4 @@ error: array index may be out of bounds
 | `tygin: stack overflow` | Non-tail recursion too deep for the 1 GiB main stack (`TYGIN_STACK`); use a loop or a tail call |
 | `tygin: recv on a channel with no senders left` (status 3) | Plain `recv` on an uncounted channel after every sender closed; use `closed(rx)` arms or a counted channel |
 | `tygin: deadlock: every task is waiting on a channel` (status 3) | Every task blocked; not ruled out statically |
+| `tygin: runtime check failed at f.tgn:L:C: index I is out of bounds for length N` / `division by zero` / `no arm of this 'match' covers 'V'` (status 4) | A runtime check of a `checked fn`/`trusted fn` failed; fix the logic, or prove the index so the check goes away |

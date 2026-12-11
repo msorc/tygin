@@ -11,7 +11,9 @@ and termination go to the Z3 solver, and arrays, records, lists, texts,
 files and channel endpoints are **linear** (each owned value is used up
 exactly once). The generated C has no runtime checks, so anything the
 checker cannot prove is a compile error. Expect to iterate with the
-checker; the diagnostics are designed to tell you the fix.
+checker; the diagnostics are designed to tell you the fix. When a proof
+is out of reach, use gradual verification (below) instead of weakening
+the program.
 
 ## Workflow
 
@@ -181,10 +183,40 @@ and `parse_int(t)`, or parse bytes until `read_byte()` is `-1`
 | `calls to 'f' are not allowed here` | `assert`/contracts cannot call runtime functions: bind the result with `let` first, or state the property with a `spec fn` |
 | `'==' compares ints, bools or enums, not str` | Strings cannot be compared: `let ta = text_of(a); let tb = text_of(b);`, then `text_eq(ta, tb)` and free both; or use an enum |
 | `expected index Paid, got Created` | A typed transition was skipped: call the transition function first (this is the point of state-indexed records) |
+| `'x' would leak if this '?' returns early` | Free (or hand on) owned arrays/texts/records before the `?`, or `match` by hand and use them up in both arms |
+| `'?' cannot be used inside a loop` | `match` the result in the loop and `break` on `Err`, or move the `?` before/after the loop |
 | `Tygin has no 'return'` / `Tygin has no compound assignment '+='` | Make the body an `if`/`match` expression, or use a `var` and `break`; write `x = x + e;` |
 | `cannot prove: r == 4` with `'f' (called on line N) has no 'ensures' about its result` | Callers see only contracts: add `ensures` to `f`, or an index on its result (`-> int(x + 1)`) |
 
 The full message table is in [references/diagnostics.md](references/diagnostics.md).
+
+## When a proof is out of reach: checked and trusted
+
+Prefer real proofs. When the task needs working code now (a port, a
+prototype, input whose shape is not worth proving), keep it safe with:
+
+- `try_get(a, i)` → `maybe[T]` (`Just(v)` / `Nothing`), `try_set(a, i,
+  v)` → `bool` (wrote or not), `try_div(a, b)` → `maybe[int]`: tested at
+  run time, no proof needed, usable anywhere. Where the index is proved,
+  `match try_get(a, i) { Just(v) => v }` needs no `Nothing` arm.
+- `checked fn f(...)`: indices, divisors and `match` coverage that the
+  checker cannot prove get a runtime check (status 4 with
+  `tygin: runtime check failed at file:line:col: ...`); proved ones cost
+  nothing, and loops need no invariant for them. Everything else
+  (`ensures`, written invariants, callee `requires`, `slice` bounds,
+  termination, linearity) is still proved. **Default choice** for
+  unverified code.
+- `trusted fn f(...) ensures Q`: a checked fn whose own `ensures` and
+  result-type indices are not proved; callers rely on them, like an
+  axiom. Everything else (callee `requires`, record invariants, loop
+  invariants, termination) is still proved. `assume e;` is allowed
+  only here and removes runtime checks. Use only for a contract you are
+  sure of (often nonlinear arithmetic), keep it small, and say so to the
+  user: a wrong `ensures` breaks safety elsewhere.
+
+Then add invariants and `requires` until `tygin emit-c` shows no
+`tl_check_` calls in the function, and drop `checked`. See
+[references/syntax.md](references/syntax.md#gradual-verification).
 
 ## Modelling domain rules
 
@@ -212,17 +244,46 @@ The full message table is in [references/diagnostics.md](references/diagnostics.
   absolute, `import "/path/to/tygin/apps/lib/mset"`) and use
   `swap(a, i, j)` and `perm(a, old(a), n)`. A complete verified sort is
   in [references/patterns.md](references/patterns.md#sorting-and-binary-search).
+- **Collections: import them, do not hand-roll them.** For a growable
+  list, a dictionary, a set or a queue, import the verified library from
+  the Tygin repository's `apps/lib/` (path relative to your file):
+  `vec.tgn` (`vec[T](n, c)`: `vec_new(fill)`, `vec_push`, `vec_pop`,
+  `vec_try_pop`, `vec_get`, `vec_set`, `vec_len`; `vec_*_int` also state
+  contents for `vec[int]`), `map.tgn` (ordered `map[K, V]`: `map_new(k0,
+  v0)`, `map_insert`, `map_get` -> `option[V]`, `map_get_or`, `map_has`,
+  `map_remove`, `map_size`, `map_key(m, i)`), `set.tgn` (`set_add`,
+  `set_has`, `set_remove`, `set_size`, `set_at`) and `deque.tgn`
+  (`deque_push_back/front`, `deque_pop_front/back`, `deque_get`). They
+  are linear records: `var v = vec_new(0); v = vec_push(v, x); ...
+  free(v);`, with `v.n` (the length index) in loop invariants. Keys and
+  elements are `Copy`/`Ord` scalars and simple enums. `vec_try_pop`,
+  `vec_try_get` and `map_get` give the built-in `option`, so `?` works
+  on them (free any collection still alive before the `?`). In a
+  `checked fn` their preconditions are still proved: use the `try`
+  functions there. See
+  [references/patterns.md](references/patterns.md#collections-vec-map-set-deque).
 - **C libraries**: `extern fn f(x: int) -> (r: int) requires P ensures Q
   = "c_symbol"` binds a C function (requires proved, ensures trusted);
   `extern type conn drop "conn_close"` is a linear handle; `link "m"` /
   `link "glue.c"` at the top adds a library or C file to the build. See
   [references/syntax.md](references/syntax.md#calling-c).
+- **Fallible steps**: return `result[T, E]` (built in: `Ok(v)`,
+  `Err(e)`, with your own error enum `E`) or `option[T]`, and chain with
+  `let x = step(a)?;`: on `Err` the function returns it at once. The
+  function's `E` must equal each operand's; no owned linear value may be
+  alive at a `?` (free it first); no `?` inside loops. See
+  [references/syntax.md](references/syntax.md#errors-result-option-and-).
+- **Unproved code**: `checked fn` (runtime checks where proofs fail),
+  `try_get`/`try_set`/`try_div`, and `trusted fn` + `assume` as the
+  explicit, loud trust escape; see the section above.
 - **Concurrency**: `spawn f(args);` moves owned values into a task.
   Use a *counted* channel `channel[T = int, n = k](cap)` when the number
   of messages is known: then every `recv` is proved to get a message.
 
 ## What Tygin does not have (do not fight it)
 
+- No exceptions: failure is a `result`/`option` value, propagated with
+  `?`.
 - No `return`, `+=`, `loop`, globals or constants (write `fn cap() ->
   int(100) = 100`), closures, methods or traits. Function values exist
   (`f: fn(int) -> int`, pass a top-level function by name) but capture
@@ -232,9 +293,10 @@ The full message table is in [references/diagnostics.md](references/diagnostics.
   literal only: to compare or build strings use `text` (`text_eq`,
   `append_text`). No assignment to scalar fields (`r.f = v`): rebuild
   the record in its impl.
-- `var` holds ints, bools, strs, enums, arrays, texts and lists, **not
-  records or channels**: thread records through function results
-  (`let r = add(r, x);` rebinding with `let` is fine).
+- `var` holds ints, bools, strs, enums, arrays, texts, lists and
+  records, **not channels**. A record `var` changes by `r = add(r, x);`
+  (the call uses up the old one); `r.n` names its index `n` in
+  invariants.
 - Tuples only as results: `-> (a: int, b: int)`, `let (a, b) = f();`.
   No tuple parameters, no nested tuples.
 - Arrays cannot hold records, texts or arrays directly: use a slot enum
@@ -258,14 +320,15 @@ The full message table is in [references/diagnostics.md](references/diagnostics.
   (unless it is a `var` refilled in the same iteration).
 - `print` works on ints, bools, floats, strs, texts and simple enums only.
 - Built-in names (`close`, `free`, `len`, `send`, `recv`, `slice`,
-  `replace`, `print`, ...) cannot be redefined: name a transition
+  `replace`, `print`, `try_get`, `try_set`, `try_div`, ...) cannot be redefined: name a transition
   `close_account`, not `close`.
 
 ## References
 
 - [references/syntax.md](references/syntax.md): the language in complete,
   verified programs: declarations, types, statements, built-ins,
-  enums, generics, records, function values, proofs, tasks, texts and files, calling C. Read it
+  enums, generics, records, function values, proofs, tasks, texts and files,
+  calling C, gradual verification (checked/trusted fns). Read it
   before using a feature you have not used yet.
 - [references/patterns.md](references/patterns.md): verified idioms:
   input validation, binary search, sorting with `sorted` + `perm`, lists

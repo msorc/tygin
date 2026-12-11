@@ -1,0 +1,9 @@
+// expect: assigning to 'v' would leak the vec[int] it holds
+// The old vec must be used up before the 'var' gets a new one.
+import "../../apps/lib/vec"
+
+fn main() {
+  var v = vec_new(0);
+  v = vec_new(1);
+  free(v);
+}

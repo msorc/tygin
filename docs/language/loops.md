@@ -19,11 +19,11 @@ fn main() {
 ```
 
 - `var x = e;` declares a mutable local holding an `int`, `bool`, `str`,
-  enum, array or list (a linear enum). A `var` array or list stays
-  linear: it gets a new value only after the old one was used up (see
-  [Arrays in `var`](arrays.md#arrays-in-var) and [Lists in
-  `var`](#lists-in-var)). Records and channels cannot be stored in a
-  `var`.
+  enum, array, list (a linear enum) or record. A `var` array, list or
+  record stays linear: it gets a new value only after the old one was
+  used up (see [Arrays in `var`](arrays.md#arrays-in-var), [Lists in
+  `var`](#lists-in-var) and [Records in `var`](#records-in-var)).
+  Channels cannot be stored in a `var`.
 - `x = e;` assigns. Assigning to a `let` binding is an error.
 - `var k: nat = 0;` keeps `nat` on every assignment: each new value is
   proved `>= 0`, and loops may assume it.
@@ -321,6 +321,49 @@ free(cur);  // the final Nil
   filled too.
 - `var p = l;` with `l: &list(n)` borrows: `p` walks a list the caller
   owns, is never freed, and can only be set to other borrowed lists.
+
+## Records in `var`
+
+A `var` can hold a record, so a loop can grow a collection (see
+[Collections](collections.md)):
+
+```tygin
+import "../../apps/lib/vec"
+
+fn evens(k: nat) -> vec[int] {
+  var v = vec_new(0);
+  for i in 0..k invariant v.n == i {
+    v = vec_push(v, 2 * i);  // takes v and gives back a longer one
+  }
+  v
+}
+
+fn main() {
+  let v = evens(5);
+  println(vec_len(v));  // 5
+  free(v);
+}
+```
+
+- `v = f(v);` is how a record `var` changes: the call uses up the old
+  record and the assignment refills the `var`. Assigning while the old
+  record is still there is "assigning to 'v' would leak the vec[int] it
+  holds"; a record `var` used up in a loop body must be refilled before
+  the iteration ends, like a `var` array.
+- `v.n` names the record's index `n` (for `v: vec[int](n, c)`) in an
+  invariant, `decreases` or `assert`, as `cur.n` does for a list (give
+  fields and indices different names: an `assert` reads a field of the
+  same name instead). At run time it is an error ("'v.n' is
+  an index of 'v': it exists only in proofs"); read a field or call a
+  function such as `vec_len(v)` instead.
+- A loop that reassigns a record `var` forgets its indices and the
+  contents of its arrays at the loop head, keeping only the type's
+  invariant and the loop's. One that only writes through its fields
+  (`v.data[i] = x`) forgets just the contents.
+- Writes through fields, borrowing (`f(v)` for a `&` parameter) and
+  field reads work on a record `var` as on a `let`. A `var` cannot take
+  a borrowed record (a `&` parameter): it would own what the caller
+  owns.
 
 ## In C
 
