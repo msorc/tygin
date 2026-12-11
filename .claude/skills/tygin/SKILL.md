@@ -53,7 +53,9 @@ it maps each message to its usual fix and lists debugging moves
   IEEE arithmetic, no facts about values, comparisons give an unknown
   bool, and floats never appear in `requires`/`ensures`/invariants or as
   indices. Ints and floats never mix implicitly: `to_float(i)`,
-  `to_int(x)` (truncates, saturates, NaN is 0).
+  `to_int(x)` (truncates, saturates, NaN is 0). Math: `sqrt`, `pow`, `exp`,
+  `log`, `sin`, `cos`, `tan`, `atan2`, `round`, `pi()`, `parse_float(t)`,
+  `float_to_text(x)`; `random_int(lo, hi)` needs `lo < hi` proved.
 - **Contracts are the only interface.** A caller knows a callee's
   `requires` (which it must prove), its `ensures` and its result type,
   and nothing about its body. `fn inc(x: int) -> int = x + 1` tells the

@@ -1,0 +1,5 @@
+// expect: text 't' is never freed
+fn main() {
+  let t = float_to_text(1.5);
+  println(1);
+}

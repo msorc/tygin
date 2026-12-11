@@ -1,0 +1,7 @@
+// expect: does not cover
+fn main() {
+  let t = text_of("1.5");
+  let x = match parse_float(t) { IsFloat(v) => v };
+  free(t);
+  println(x);
+}

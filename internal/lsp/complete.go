@@ -99,6 +99,10 @@ var completionBuiltins = map[string]string{
 	"arg_count": "arg_count()", "arg": "arg(i)", "get_env": "get_env(name)",
 	"sleep_ms": "sleep_ms(ms)", "to_float": "to_float(i)", "to_int": "to_int(x)", "sqrt": "sqrt(x)",
 	"floor": "floor(x)", "ceil": "ceil(x)", "fabs": "fabs(x)",
+	"pow": "pow(x, y)", "exp": "exp(x)", "log": "log(x)", "sin": "sin(x)", "cos": "cos(x)", "tan": "tan(x)",
+	"atan2": "atan2(y, x)", "round": "round(x)", "pi": "pi()", "parse_float": "parse_float(t)",
+	"float_to_text": "float_to_text(x)", "now_ms": "now_ms()", "wall_time_s": "wall_time_s()",
+	"random_int": "random_int(lo, hi)", "random_float": "random_float()", "seed_random": "seed_random(s)",
 }
 
 type completionItem struct {

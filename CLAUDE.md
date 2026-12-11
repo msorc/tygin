@@ -543,8 +543,17 @@ whole programs.
   reach the solver (requires, invariants, lengths, indices). Built-ins
   (`floatBuiltins`, added to `builtins`): `to_float(i)`, `to_int(x)`
   (a fresh int with `inInt64`; C `tl_to_int` truncates, saturates, NaN
-  is 0), `sqrt`/`floor`/`ceil`/`fabs` (`tl_sqrt` ... over math.h; the
-  `TYGIN_LIBM` marker makes the CLI link `-lm`). The lexer reads `1.5`,
+  is 0), `sqrt`/`floor`/`ceil`/`fabs`/`pow`/`exp`/`log`/`sin`/`cos`/`tan`/`atan2`/`round`/`pi`
+  (`tl_sqrt` ... over math.h, `mathArity`; the `TYGIN_LIBM` marker makes
+  the CLI link `-lm`), `parse_float` (borrows a text; prelude enum
+  `maybe_float { NotFloat, IsFloat(value: float) }`, strict decimal in
+  `tl_parse_float`) and `float_to_text` (owned text, `tl_float_fmt`).
+  `stdlib.go` (check and cgen): `now_ms` (`>= 0`), `wall_time_s`,
+  `random_int(lo, hi)` (proves `lo < hi`, result in `[lo, hi)`),
+  `random_float`, `seed_random`; the C generator is one atomic
+  splitmix64 state seeded from /dev/urandom on first use, so it is
+  safe with and without tasks. These names are reserved: an `extern fn`
+  uses `c_pow = "pow"`. The lexer reads `1.5`,
   `1e-3`, `2.0E+10` (a digit must follow `.`, so `0..n` stays a range;
   a letter right after a number is "malformed number"); `FloatE.Text`
   keeps the spelling for `fmt`, cgen prints the shortest round-trip
@@ -666,7 +675,9 @@ extern type conn drop "conn_close"   extern fn conn_send(c: &conn, x: int) -> bo
 
 Built-ins: `arr_new(n, v)`, `replace(a, i, v)` (arrays of linear enums), `free(a)` (arrays, records, linear enums and extern handles), `len(a)`, `slice(a, i, j)` (arrays and texts), `print(x)`, `println(x?)`,
 `read_int()`, `read_byte()` (`-1..255`, -1 at EOF), `sleep_ms(ms)`; floats: `to_float(i)`, `to_int(x)`
-(truncating, saturating, NaN is 0), `sqrt(x)`, `floor(x)`, `ceil(x)`, `fabs(x)`; texts: `text_of(s)`, `concat(a, b)`,
+(truncating, saturating, NaN is 0), `sqrt(x)`, `floor(x)`, `ceil(x)`, `fabs(x)`, `pow(x, y)`, `exp`, `log`, `sin`, `cos`, `tan`, `atan2(y, x)`, `round`, `pi()`,
+`parse_float(t)` (`IsFloat(v)` | `NotFloat`), `float_to_text(x)`; clocks and random: `now_ms()`, `wall_time_s()`,
+`random_int(lo, hi)` (needs `lo < hi`; result in `[lo, hi)`), `random_float()`, `seed_random(s)`; texts: `text_of(s)`, `concat(a, b)`,
 `append_text(a, b)`, `append_byte(t, b)`, `slice(t, i, j)`, `byte_at(t, i)`, `text_eq`, `text_cmp`, `int_to_text(x)`,
 `parse_int(t)`, `read_line()`; files: `open_read(path)`, `open_write(path)`, `read_line_from(f)`, `write_text(f, x)`,
 `close_file(f)`, `remove_file(path)`, `process_id()`; program: `arg_count()`, `arg(i)` (owned text, `0 <= i < arg_count()`), `get_env(name)` (`Unset` | `Set(value)`); and for tasks `channel[T = int](cap)`
@@ -725,8 +736,10 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`. Comments:
 - Floats are opaque to the solver: no facts about float values (a
   comparison is an unknown bool, `to_int(x)` an unknown int64), no
   floats in static expressions, no `%` on floats, no float literals for
-  inf/NaN, no `parse_float` or float-to-text conversion, and only
-  `sqrt`/`floor`/`ceil`/`fabs` as math.
+  inf/NaN, no facts about float values (`sin(x)` is just a float), and no
+  float hex/`inf`/`nan` parsing. Random numbers come from one shared
+  atomic state: with several tasks drawing, a seed fixes the stream
+  but not which task gets which number.
 - The disk proof cache is keyed by the canonical query; set `TYGIN_CACHE=off`
   to force fresh proofs when debugging the solver bridge.
 - Recovery is per statement: after a structural error the rest of that

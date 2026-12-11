@@ -69,6 +69,10 @@ fn f(x: int) -> int {
 | `text_of(s)`, `concat`, `append_text`, `append_byte`, `slice`, `byte_at`, `text_eq`, `text_cmp`, `int_to_text`, `parse_int` | Owned texts with proved bounds ([Texts and files](text-and-files.md)) |
 | `open_read(path)`, `open_write(path)`, `read_line_from(f)`, `write_text(f, x)`, `close_file(f)`, `remove_file(path)`, `process_id()`, `arg_count()`, `arg(i)`, `get_env(name)` | Files and program arguments: linear handles, a failed open is `OpenFailed(code)` ([Texts and files](text-and-files.md)) |
 | `to_float(i)`, `to_int(x)`, `sqrt(x)`, `floor(x)`, `ceil(x)`, `fabs(x)` | Float conversions (`to_int` truncates and saturates, NaN is 0) and math ([Floats](floats.md)) |
+| `pow`, `exp`, `log`, `sin`, `cos`, `tan`, `atan2`, `round`, `pi()` | More float math ([Floats](floats.md)) |
+| `parse_float(t)`, `float_to_text(x)` | Float parsing (`IsFloat(v)` / `NotFloat`) and formatting ([Floats](floats.md), [Texts](text-and-files.md)) |
+| `now_ms()`, `wall_time_s()` | Monotonic milliseconds (`>= 0`) and Unix seconds |
+| `random_int(lo, hi)`, `random_float()`, `seed_random(s)` | Uniform random numbers; `random_int` needs `lo < hi` and returns a value in `[lo, hi)` ([Floats](floats.md#time-and-randomness)) |
 | `sleep_ms(ms)` | Wait `ms >= 0` milliseconds (proved); in a task, other tasks run meanwhile |
 | `arr_new(n, v)` | A new array of `n` copies of `v` ([Arrays](arrays.md)) |
 | `replace(a, i, v)` | Put `v` into slot `i` of an array of a linear enum and return the old element ([Arrays of linear values](arrays.md#arrays-of-linear-values)) |

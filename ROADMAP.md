@@ -16,7 +16,8 @@ in detail today is in the "Known gaps" of [CLAUDE.md](CLAUDE.md).
 | Loops | `var`, `while` with `invariant`/`decreases`, `break`/`continue`, counted `for i in lo..hi` | `docs/language/loops.md` |
 | Concurrency | M:N work-stealing green threads, linear channels, fair `select` with timeouts and `closed` arms, an epoll/poll(2) poller, arrays/records/lists as messages, counted channels whose `recv` never meets "no senders left" | `examples/counted.tgn`, `examples/messages.tgn` |
 | Texts and files | owned `text(n)`, `read_line`, linear files, fallible built-ins returning enums, command-line arguments (`arg_count`, `arg`) and `get_env` | `docs/language/text-and-files.md`, `examples/args.tgn` |
-| Floats | `float` (C double), opaque to the solver; IEEE arithmetic, `to_float`/`to_int` (truncating, saturating), `sqrt`, `floor`, `ceil`, `fabs`, shortest round-trip printing | `examples/floats.tgn`, `docs/language/floats.md` |
+| Floats | `float` (C double), opaque to the solver; IEEE arithmetic, `to_float`/`to_int` (truncating, saturating), `sqrt`, `floor`, `ceil`, `fabs`, `pow`/`exp`/`log`/trigonometry/`round`/`pi`, `parse_float`/`float_to_text`, shortest round-trip printing | `examples/floats.tgn`, `docs/language/floats.md` |
+| Time and randomness | `now_ms` (monotonic, `>= 0`), `wall_time_s`, `random_int(lo, hi)` (proved `lo < hi`, result in `[lo, hi)`), `random_float`, `seed_random`; thread-safe | `examples/stdlib.tgn`, `docs/language/floats.md` |
 | Specifications | `spec fn`, quantifiers, lemmas over array contents, `a[i := v]`, multisets | `examples/permutation.tgn`, `apps/lib/mset.tgn` |
 | Checking | Z3 process pool with push/pop, parallel per-function checking, disk proof cache, error recovery, explained counterexamples, `--check-overflow` | `docs/diagnostics.md` |
 | Foreign functions | `extern fn` bound to C symbols with `requires` proved and `ensures` trusted, linear `extern type` handles with a drop function, `link` for C libraries and glue files | `examples/ffi.tgn`, `docs/language/ffi.md` |
@@ -45,11 +46,11 @@ verifies.
 4. **Error handling.** A standard `result[T, E]` and a propagation
    operator (`?`), so a chain of fallible calls is not a nest of
    `match`es.
-5. **Standard library.** Time, randomness, more math (`pow`, `exp`,
-   `log`, trigonometry, `parse_float`, facts about float values), string
-   formatting and interpolation, parsing, UTF-8 texts, directories,
-   buffered file writes, sockets (and kqueue on macOS), JSON.
-   (Command-line arguments and environment are done.)
+5. **Standard library.** Facts about float values, string formatting
+   and interpolation, UTF-8 texts, directories, buffered file writes,
+   sockets (and kqueue on macOS), JSON, a time type (dates, formatting).
+   (Done: command-line arguments, environment, float math, `parse_float`,
+   clocks and random numbers.)
 6. **Data structures in the type system.** Contents tracked through enum
    payloads and generic record fields; records directly as array
    elements (with a constructor that does not copy); records and

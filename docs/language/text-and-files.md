@@ -43,6 +43,8 @@ and these read texts without using them up:
 | `byte_at(t, i)`, `t[i]` | the byte, in `0..255` |
 | `text_eq(a, b)` | `bool`: same bytes (true only if `n == m`) |
 | `text_cmp(a, b)` | `-1`, `0` or `1`: byte-wise order, a prefix first |
+| `parse_float(t)` | `maybe_float`: `IsFloat(value)` or `NotFloat`, for a decimal number filling the whole text ([Floats](floats.md)) |
+| `float_to_text(x)` | `text` (length `>= 1`): the digits `print` writes for a float |
 | `parse_int(t)` | `maybe_int`: `IsInt(value)` for an optional sign and decimal digits in int64 range, else `NotInt` |
 | `print(t)`, `println(t)` | prints the bytes |
 

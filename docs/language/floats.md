@@ -87,11 +87,46 @@ fn argmax(a: &arr(float, n)) -> (r: int)
 | `sqrt(x)` | Square root (NaN for a negative `x`) |
 | `floor(x)`, `ceil(x)` | Round down, round up (still floats; `to_int(floor(x))` rounds toward minus infinity) |
 | `fabs(x)` | Absolute value |
+| `pow(x, y)`, `exp(x)`, `log(x)` | Power, `e^x`, natural logarithm (NaN or an infinity where C gives one) |
+| `sin(x)`, `cos(x)`, `tan(x)`, `atan2(y, x)` | Trigonometry, in radians |
+| `round(x)` | Nearest integral value, halves away from zero (`round(2.5)` is `3.0`) |
+| `pi()` | The constant 3.14159... |
+| `float_to_text(x)` | An owned `text` with the digits `print` would write (shortest round-trip); free it |
+| `parse_float(t)` | Borrows a text; `maybe_float`: `IsFloat(value)` or `NotFloat`. Strict: the whole text must be an optional sign, digits, an optional `.digits` and an optional exponent (`3.25`, `-1e3`); no spaces, hex, `inf`/`nan`, or values that overflow |
 
-A program that calls `sqrt`, `floor`, `ceil` or `fabs` is linked with
-`-lm`. The rest of libm (`pow`, `exp`, `cos`, ...) is one `extern fn`
-away: `link "m"` and `extern fn pow(x: float, y: float) -> float`
-([Calling C](ffi.md)).
+All math built-ins take and return floats (an int is an error: write
+`to_float(i)`), give no facts about their results, and link the program
+with `-lm`. The names are reserved, so to call another libm function
+or your own wrapper, bind it under another name:
+`extern fn c_gamma(x: float) -> float = "tgamma"` ([Calling C](ffi.md)).
+
+```tygin
+fn main() {
+  println(pow(2.0, 10.0));
+  let t = text_of("2.5");
+  match parse_float(t) {
+    IsFloat(v) => { println(round(v)); }
+    NotFloat => { println(0.0); }
+  }
+  free(t);
+}
+```
+
+## Time and randomness
+
+| Built-in | Meaning |
+|---|---|
+| `now_ms()` | Milliseconds on a monotonic clock, `>= 0` (proved). For measuring durations; the starting point is unspecified |
+| `wall_time_s()` | Unix time in seconds |
+| `random_int(lo, hi)` | Uniform int in `[lo, hi)`. Needs `lo < hi` (proved at the call); the result is known to satisfy `lo <= r < hi`, so `a[random_int(0, n)]` is a safe index when `n > 0` |
+| `random_float()` | Uniform float in `[0, 1)` |
+| `seed_random(s)` | Fixes the generator's state, so a sequence repeats |
+
+The generator is seeded from the operating system on first use, and is
+safe to call from any task (one atomic state shared by all; with a
+seed and several tasks the interleaving, so the split of numbers between
+tasks, is not fixed). It is not suitable for cryptography. These work with and without
+tasks. Clock values are unknown to the solver apart from `now_ms() >= 0`.
 
 ## Printing
 

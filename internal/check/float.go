@@ -15,6 +15,14 @@ import (
 
 var floatBuiltins = map[string]bool{
 	"to_float": true, "to_int": true, "sqrt": true, "floor": true, "ceil": true, "fabs": true,
+	"pow": true, "exp": true, "log": true, "sin": true, "cos": true, "tan": true, "atan2": true,
+	"round": true, "pi": true, "parse_float": true, "float_to_text": true,
+}
+
+// mathArity is the argument count of the float -> float math built-ins.
+var mathArity = map[string]int{
+	"sqrt": 1, "floor": 1, "ceil": 1, "fabs": 1, "exp": 1, "log": 1, "sin": 1, "cos": 1,
+	"tan": 1, "round": 1, "pow": 2, "atan2": 2, "pi": 0,
 }
 
 func init() {
@@ -45,7 +53,19 @@ func (fs *fstate) wantFloat(e syntax.Expr, t Ty) {
 // floatBuiltin checks to_float, to_int, sqrt, floor, ceil and fabs.
 func (fs *fstate) floatBuiltin(e *syntax.CallE) Ty {
 	fs.noGhost(e)
+	if n, ok := mathArity[e.Name]; ok {
+		fs.arity(e, n)
+		for _, a := range e.Args {
+			fs.wantFloat(a, fs.infer(a))
+		}
+		return TyFloat{}
+	}
 	fs.arity(e, 1)
+	if e.Name == "parse_float" {
+		// Borrows the text. Strict: the whole text must be a number.
+		fs.textRef(e.Args[0], e.Name)
+		return fs.someValue("maybe_float")
+	}
 	arg := e.Args[0]
 	t := fs.infer(arg)
 	switch e.Name {
@@ -55,6 +75,11 @@ func (fs *fstate) floatBuiltin(e *syntax.CallE) Ty {
 		}
 		fs.wantInt(arg, t)
 		return TyFloat{}
+	case "float_to_text":
+		fs.wantFloat(arg, t)
+		r := fs.newText(nil, nil)
+		fs.assume(static.Bin(">=", r.Len, static.Int(1)))
+		return r
 	case "to_int":
 		fs.wantFloat(arg, t)
 		// Truncates toward zero and saturates (NaN gives 0), so the

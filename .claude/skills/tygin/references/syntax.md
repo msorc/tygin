@@ -69,6 +69,10 @@ Built-ins:
 | `replace(a, i, v)` | arrays of linear enums: puts `v` at `i`, returns the old element (owned) |
 | `print(x)`, `println(x)`, `println()` | int, bool, float, str, text, simple enum |
 | `to_float(i)`, `to_int(x)`, `sqrt(x)`, `floor(x)`, `ceil(x)`, `fabs(x)` | floats; `to_int` truncates toward zero, saturates, NaN gives 0; the result is an unknown int |
+| `pow(x, y)`, `exp`, `log`, `sin`, `cos`, `tan`, `atan2(y, x)`, `round`, `pi()` | float math, no facts; names reserved (an `extern fn` binds C `pow` as `c_pow`) |
+| `parse_float(t)`, `float_to_text(x)` | `IsFloat(v)` / `NotFloat` (whole text, decimal only); owned text |
+| `now_ms()`, `wall_time_s()` | monotonic ms (`>= 0`), Unix seconds |
+| `random_int(lo, hi)`, `random_float()`, `seed_random(s)` | needs `lo < hi`, result in `[lo, hi)`; float in `[0, 1)`; seed for repeatable runs |
 | `read_int()` | any int, unknown; the program stops with an error at end of input or on a non-number |
 | `read_byte()` | `-1..255`, `-1` at end of input |
 | `read_line()`, `read_line_from(f)` | `Eof` or `Line(t)` (owned text) |
@@ -603,8 +607,8 @@ fn main() {
   `const` pointer plus an `int64_t` length (owned ones as a pointer C
   must `free`), an extern type as `void *`. Results: int, nat, bool,
   float, str, unit or an extern type. libm: `link "m"` and
-  `extern fn pow(x: float, y: float) -> float`; a built-in name needs
-  another Tygin name: `extern fn c_sqrt(x: float) -> float = "sqrt"`.
+  `extern fn c_gamma(x: float) -> float = "tgamma"`; a built-in name (`pow`, `sqrt`) needs
+  another Tygin name: `extern fn c_pow(x: float, y: float) -> float = "pow"`.
 - The `ensures` is trusted, like an axiom: state only what the C code
   guarantees. Extern fns need no `decreases`, cannot be generic, cannot
   be in `impl`, and cannot be called from asserts, lemmas or specs.
