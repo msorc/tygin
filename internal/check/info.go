@@ -208,6 +208,11 @@ func indexTerms(t Ty) []static.Term {
 		return []static.Term{t.Idx}
 	case TyBool:
 		return []static.Term{t.Idx}
+	case TyFloat:
+		if t.Idx != nil {
+			return []static.Term{t.Idx}
+		}
+		return nil
 	case TyArr:
 		return []static.Term{t.Len}
 	case TyRec:

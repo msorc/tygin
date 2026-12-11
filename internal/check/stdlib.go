@@ -57,7 +57,10 @@ func (fs *fstate) stdBuiltin(e *syntax.CallE) Ty {
 		return TyBool{fs.freshBool("file_exists(...)")}
 	case "random_float":
 		fs.arity(e, 0)
-		return TyFloat{}
+		r := fs.someFloat("random_float()") // (k >> 11) * 2^-53: in [0, 1)
+		fs.assume(static.FBin("<=", static.Float(0, ""), r.Idx, nil))
+		fs.assume(static.FBin("<", r.Idx, static.Float(1, ""), nil))
+		return r
 	case "abort":
 		// The program stops here (exit status 4), so what follows is
 		// unreachable: assume false, which proves anything after it.

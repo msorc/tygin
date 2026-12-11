@@ -154,7 +154,7 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 	case *syntax.StrE:
 		return TyStr{}
 	case *syntax.FloatE:
-		return TyFloat{}
+		return TyFloat{static.Float(e.Val, e.Text)}
 	case *syntax.UnitE:
 		return TyUnit{}
 	case *syntax.VarE:
@@ -203,7 +203,7 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 	case *syntax.UnE:
 		t := fs.infer(e.X)
 		if _, ok := t.(TyFloat); ok && e.Op == "-" {
-			return TyFloat{}
+			return TyFloat{static.FCall("fneg", fs.fval(t, srcText(e.X)))}
 		}
 		if e.Op == "-" {
 			i := fs.wantInt(e.X, t)
@@ -435,7 +435,7 @@ func (fs *fstate) elemValue(el Elem, display string) Ty {
 	case syntax.RStr:
 		return TyStr{}
 	case syntax.RFloat:
-		return TyFloat{}
+		return fs.someFloat(display)
 	case syntax.RFn: // a function value carries no indices
 		if f, ok := fs.c.fnWants.Load(el.Name); ok {
 			return f.(TyFn)
@@ -1233,8 +1233,11 @@ func joinTy(c static.Term, x, y Ty) Ty {
 			return a
 		}
 	case TyFloat:
-		if _, ok := y.(TyFloat); ok {
-			return a
+		if b, ok := y.(TyFloat); ok {
+			if a.Idx == nil || b.Idx == nil {
+				return TyFloat{} // some float (never one branch's value)
+			}
+			return TyFloat{static.Ite(c, a.Idx, b.Idx)}
 		}
 	}
 	return nil
@@ -1516,6 +1519,16 @@ func (fs *fstate) named(name string, t Ty, mark int) Ty {
 			fs.assume(static.Eq(nv, tt.Idx))
 			t = TyBool{nv}
 		}
+	case TyFloat:
+		if v, isVar := tt.Idx.(*static.Var); !isVar {
+			nv := fs.fresh(name, static.SFloat)
+			if tt.Idx != nil {
+				fs.assume(static.Eq(nv, tt.Idx))
+			}
+			t = TyFloat{nv}
+		} else if fs.isNew(v, mark) {
+			v.Display = name
+		}
 	case TyData:
 		// Ghost contents: a variable of its own, so messages and
 		// counterexamples say 's' (not the array's name, which later
@@ -1643,7 +1656,7 @@ func (fs *fstate) pure(e syntax.Expr) {
 		if t, ok := x.(*syntax.TryE); ok && t.Bad != nil {
 			throw(t.Bad) // try.go
 		}
-		if c, ok := x.(*syntax.CallE); ok && c.Name != "len" && c.Name != "byte_at" && c.Name != "arg_count" && c.Name != "old" && !fixedBuiltins[c.Name] && fs.c.variants[c.Name] == nil && fs.c.genVariants[c.Name] == nil && fs.c.specs[c.Name] == nil && !fs.c.isHashSpec(c.Name) {
+		if c, ok := x.(*syntax.CallE); ok && c.Name != "len" && c.Name != "byte_at" && c.Name != "arg_count" && c.Name != "old" && !fixedBuiltins[c.Name] && !static.FloatCalls[c.Name] && fs.c.variants[c.Name] == nil && fs.c.genVariants[c.Name] == nil && fs.c.specs[c.Name] == nil && !fs.c.isHashSpec(c.Name) {
 			if sig, ok := fs.c.sig(c.Name); !ok || sig.Decl.Kind == syntax.KFn {
 				if ok && sig.Decl.Extern {
 					throw(diag.Errorf(c.Pos, "the extern fn '%s' cannot be called in erased code (asserts, lemma arguments)", c.Name).

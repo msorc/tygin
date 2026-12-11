@@ -200,6 +200,10 @@ func sameIndex(h, t Ty, name string) (static.Term, string) {
 		if t, ok := t.(TyBool); ok {
 			return static.Eq(h.Idx, t.Idx), q
 		}
+	case TyFloat:
+		if t, ok := t.(TyFloat); ok && h.Idx != nil && t.Idx != nil {
+			return static.Eq(h.Idx, t.Idx), q
+		}
 	case TyArr:
 		if t, ok := t.(TyArr); ok {
 			return static.Eq(h.Len, t.Len), "the length of " + q

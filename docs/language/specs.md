@@ -488,7 +488,9 @@ read is some value of the element type), so they have no multisets.
   uninterpreted spec fn of a slice (`mset`, so `perm`) show slices of at
   most 6 elements, and none when a slice's bounds are a quantifier's
   variable.
-- Floats are opaque to the solver: a spec cannot state facts about
-  `float` values (see [Floats](floats.md)).
+- Floats are values in contracts and lemmas (`requires x >= 0.0`), but
+  `spec fn`s and quantifiers range over ints, bools and contents only, and
+  the solver knows rounding only by its error bounds (see
+  [Floats](floats.md#what-the-checker-knows-about-floats)).
 - Quantifier reasoning can fail (or be slow) where a human sees the proof
   at once. Smaller, guarded invariants help.

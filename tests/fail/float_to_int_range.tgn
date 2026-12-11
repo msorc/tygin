@@ -1,0 +1,7 @@
+// expect: counterexample: x = 10.0
+// to_int(10.0) is 10: the bound must be strict.
+fn bucket(x: float) -> int
+  requires 0.0 <= x && x <= 10.0
+  ensures 0 <= result && result < 10
+= to_int(x)
+fn main() { println(bucket(2.5)); }

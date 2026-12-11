@@ -1,0 +1,7 @@
+// expect: counterexample: x = inf, y = inf
+// inf / inf is NaN, which is not <= x.
+fn ratio(x: float, y: float) -> float
+  requires x >= 1.0 && y >= 1.0
+  ensures result <= x
+= x / y
+fn main() { println(ratio(4.0, 2.0)); }

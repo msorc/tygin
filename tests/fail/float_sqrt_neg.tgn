@@ -1,0 +1,4 @@
+// expect: cannot prove: sqrt(x) >= 0.0
+// sqrt of a negative number is NaN.
+fn root(x: float) -> float ensures result >= 0.0 = sqrt(x)
+fn main() { println(root(4.0)); }

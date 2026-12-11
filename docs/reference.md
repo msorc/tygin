@@ -62,7 +62,7 @@ Comments are `// ...` and `/* ... */`.
 | `nat` | an `int` that is `>= 0` | [Basics](language/basics.md) |
 | `u8` `u16` `u32` `i8` `i16` `i32` | an `int` in that range, stored compactly | [Integers](language/overflow.md) |
 | `bool`, `bool(e)` | a boolean; with an index, one equal to `e` | [Indexed types](language/indexed-types.md) |
-| `float` | IEEE double, opaque to the solver | [Floats](language/floats.md) |
+| `float` | IEEE double; contracts may compare floats (NaN, infinities and rounding as IEEE) | [Floats](language/floats.md) |
 | `str` | string literal, copyable | [Basics](language/basics.md) |
 | `unit` | no value (`()`) | [Basics](language/basics.md) |
 | `arr(T, n)`, `arr(T)` | linear array of `n` elements of `T` (int, bool, float, str, a fixed-width int, an enum, also a linear one, a record or `text`); without a length: any length | [Arrays](language/arrays.md) |
@@ -275,9 +275,13 @@ Page: [Networking](language/network.md).
 
 ### Floats
 
-`to_float(i)`, `to_int(x)` (truncating, saturating, NaN is 0), `sqrt`,
-`floor`, `ceil`, `fabs`, `round`, `pow(x, y)`, `exp`, `log`, `sin`,
-`cos`, `tan`, `atan2(y, x)`, `pi()`. Page: [Floats](language/floats.md).
+`to_float(i)`, `to_int(x)` (truncating, saturating, NaN is 0), `is_nan(x)`,
+`is_finite(x)`, `sqrt`, `floor`, `ceil`, `fabs`, `round`, `pow(x, y)`,
+`exp`, `log`, `sin`, `cos`, `tan`, `atan2(y, x)`, `pi()`. In contracts,
+floats compare as IEEE (`requires x >= 0.0 && !is_nan(y)`), and
+`to_float`, `to_int`, `is_nan`, `is_finite`, `sqrt`, `floor`, `ceil`,
+`fabs`, `round` may be used; `pow` ... `atan2` give no facts. Page:
+[Floats](language/floats.md#what-the-checker-knows-about-floats).
 
 ### Fixed-width integers
 

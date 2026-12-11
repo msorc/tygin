@@ -1,3 +1,0 @@
-// expect: floats are opaque to the solver
-fn inv(x: float) -> float requires x != 0.0 = 1.0 / x
-fn main() { println(inv(2.0)); }

@@ -458,8 +458,12 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 				errf(pos, "argument '%s' should be str, found %s", pname, shape(got))
 			}
 		case TyFloat:
-			if _, ok := got.(TyFloat); !ok {
+			g, ok := got.(TyFloat)
+			if !ok {
 				errf(pos, "argument '%s' should be float, found %s", pname, shape(got))
+			}
+			if want.Idx != nil {
+				unify(want.Idx, fs.fval(g, pname), pos, pname)
 			}
 		case TyFile:
 			if !sameHandle(want, got) {

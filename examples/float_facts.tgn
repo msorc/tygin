@@ -1,0 +1,100 @@
+overflow check
+
+// Facts about floats. Comparisons, NaN and infinities follow IEEE, and
+// arithmetic rounds to nearest, so contracts may speak about float
+// values: signs, bounds, clamping, exact small integers, and to_int of a
+// bounded float as an index. Rounding is never assumed away, so a
+// contract that holds only for exact reals fails with a counterexample.
+
+// NaN compares false with everything: without !is_nan(x) the clamp
+// could return NaN, which is not between lo and hi.
+fn clamp(x: float, lo: float, hi: float) -> (r: float)
+  requires lo <= hi && !is_nan(x)
+  ensures lo <= r && r <= hi
+{
+  if x < lo {
+    lo
+  } else if x > hi {
+    hi
+  } else {
+    x
+  }
+}
+
+// x * n is below n for exact reals, but it may round up to n itself:
+// the 'if' keeps the bucket in range.
+fn bucket(x: float, n: int) -> (k: int)
+  requires 0.0 <= x && x < 1.0 && 0 < n && n <= 1000000
+  ensures 0 <= k && k < n
+{
+  let k = to_int(x * to_float(n));
+  if k < n {
+    k
+  } else {
+    n - 1
+  }
+}
+
+// A sum of squares is never negative (an infinite or NaN element may
+// make it inf or NaN), so its square root is not NaN unless it is.
+fn rms(a: &arr(float, n)) -> (r: float)
+  requires n > 0 && n <= 1000000
+  ensures r >= 0.0 || is_nan(r)
+{
+  var s = 0.0;
+  for x in a invariant s >= 0.0 || is_nan(s) {
+    s = s + x * x;
+  }
+  sqrt(s / to_float(n))
+}
+
+// Absolute zero: a value at or above it converts to a non-negative
+// temperature in kelvin (the sum is rounded, never below 0.0).
+fn to_kelvin(c: float) -> (k: float)
+  requires c >= -273.15
+  ensures k >= 0.0
+= c + 273.15
+
+// Integers up to 2^53 are exact doubles, so a float counter stays equal
+// to the int one.
+fn count_up(n: int) -> (c: float)
+  requires 0 <= n && n <= 1000000
+  ensures c == to_float(n)
+{
+  var c = 0.0;
+  for i in 0..n invariant c == to_float(i) {
+    c = c + 1.0;
+  }
+  c
+}
+
+fn main() {
+  let xs = arr_new(6, 0.0);
+  xs[0] = 0.05;
+  xs[1] = 0.5;
+  xs[2] = 0.55;
+  xs[3] = 0.999;
+  xs[4] = clamp(1.5, 0.0, 0.75);
+  xs[5] = clamp(-3.0, 0.0, 0.75);
+  let counts = arr_new(4, 0);
+  for i, x in xs
+    invariant forall j :: 0 <= j && j < 4 ==> 0 <= counts[j] && counts[j] <= i
+  {
+    if 0.0 <= x && x < 1.0 {
+      let k = bucket(x, 4);
+      counts[k] = counts[k] + 1;
+    }
+  }
+  for i, c in counts {
+    println(f"bucket {i}: {c}");
+  }
+  println(f"rms {rms(xs):.4}");
+  println(to_kelvin(-273.15));
+  println(count_up(10));
+  let r = random_float();
+  assert 0.0 <= r && r < 1.0;
+  let b = bucket(r, 10);
+  assert 0 <= b && b < 10;
+  free(counts);
+  free(xs);
+}

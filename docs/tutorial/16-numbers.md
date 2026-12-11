@@ -14,13 +14,17 @@ chapter covers the rest of the number story, and where proofs stop.
 the point (`1.5`, `0.25`, `2.0e10`), arithmetic is the usual IEEE
 arithmetic, and the math functions you expect are built in (`sqrt`,
 `pow`, `exp`, `log`, `sin`, `cos`, `atan2`, `floor`, `round`, `pi()`,
-...). The one big difference from ints:
+...). The checker knows float values the way the hardware computes
+them, which is not the way algebra does:
 
-> **Floats are opaque to the solver.** A float has no static index. The
-> checker knows nothing about its value, so a float never appears in a
-> `requires`, `ensures`, `invariant`, `assert`, array length or index.
+> **Floats are IEEE doubles, also for the checker.** Comparisons with
+> NaN are false, `inf` is above every number, and every `+ - * /` is
+> rounded; the checker knows bounds of the rounding error but never
+> assumes it away. Floats may appear in `requires`, `ensures`,
+> invariants and `assert` (`requires x >= 0.0`), never as an array
+> length, an index or a measure (convert with `to_int(x)`).
 
-The ints around the floats are still proved as usual:
+The ints around the floats are proved as usual:
 
 ```tygin
 // Mean and standard deviation of some measurements.
@@ -41,8 +45,8 @@ fn stddev(a: &arr(float, n)) -> float requires n > 0 {
   sqrt(s / to_float(n))
 }
 
-// The index of the largest value: the comparison is opaque to the
-// solver, the index is still proved in bounds.
+// The index of the largest value: whatever the comparisons give (NaN
+// makes them all false), the index is proved in bounds.
 fn argmax(a: &arr(float, n)) -> (r: int)
   requires n > 0
   ensures 0 <= r && r < n
@@ -85,14 +89,16 @@ Things to notice:
 - `s / to_float(n)`: ints and floats never mix implicitly. `to_float(i)`
   converts an int; `to_int(x)` truncates toward zero and *saturates*
   (a huge value gives the largest int64, NaN gives 0), so it is never
-  undefined behaviour. The checker knows only that `to_int`'s result
-  is an int64.
+  undefined behaviour. The checker knows `to_int` exactly: from `0.0 <=
+  x && x < 10.0` it knows `0 <= to_int(x) && to_int(x) < 10`, so a
+  bounded float can pick an array slot.
 - Division by `0.0` is allowed: IEEE gives an infinity or NaN, so there
   is nothing to prove. `mean` still `requires n > 0`, because an
   average of nothing is a bug, not a NaN we want to print.
-- In `argmax`, `a[i] > a[best]` is a `bool` the solver knows nothing
-  about. That does not matter: whichever branch runs, `best` stays in
-  `0..n`, and that is what the invariant and the `ensures` say.
+- In `argmax`, nothing is known about the elements, so nothing is known
+  about `a[i] > a[best]`. That does not matter: whichever branch runs,
+  `best` stays in `0..n`, and that is what the invariant and the
+  `ensures` say.
 - Printing: `print` writes the shortest decimal that reads back as the
   same double (hence `0.30000000000000004`), and integral values get a
   `.0`. In an f-string, `{m:.2}` fixes the number of decimals and
@@ -393,21 +399,30 @@ The result type `u8` is a promise, proved like an `ensures`. Decide what
 should happen above 255: return a `u16`, saturate (`brighten`), or wrap
 on purpose (`wrap_u8(a + b)`).
 
-Asking the solver about a float:
+Promising something about a float that IEEE does not give:
 
 ```
-fn positive(x: float) -> float requires x > 0.0 = sqrt(x)
+fn root(x: float) -> float ensures result >= 0.0 = sqrt(x)
 ```
 
 ```text
-error: 'x' is a float: floats are opaque to the solver, so they cannot appear in a static expression
-  --> roots.tgn:1:41
+error: postcondition may not hold
+  --> roots.tgn:1:36
   |
-1 | fn positive(x: float) -> float requires x > 0.0 = sqrt(x)
-  |                                         ^
-  = requires, ensures, invariants, assert and indices are over int and bool only
-  = test a float at run time with 'if', or convert it with to_int(x) first
+1 | fn root(x: float) -> float ensures result >= 0.0 = sqrt(x)
+  |                                    ^
+  = the 'ensures' clause must hold for every value the function returns
+  = cannot prove: sqrt(x) >= 0.0
+  = counterexample: x = -0.5
 ```
+
+`sqrt` of a negative number is NaN, and NaN is not `>= 0.0`: add
+`requires x >= 0.0` (written with a float literal; `x >= 0` is "'>=' on
+float and int: ints and floats do not mix implicitly", with the note
+"write the literal as a float: 0.0"). Counterexamples show floats as
+`print` does, plus `nan`, `inf` and `-inf`; a value with a `~` in front
+is not a double but an exact real the checker picked, so the
+counterexample may come from rounding it does not know.
 
 and mixing an int into float arithmetic (`0.5 * n` with `n: int`) says:
 

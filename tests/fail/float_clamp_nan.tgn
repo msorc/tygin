@@ -1,0 +1,9 @@
+// expect: x = nan
+// NaN compares false with everything: the clamp passes it through.
+fn clamp(x: float, lo: float, hi: float) -> (r: float)
+  requires lo <= hi
+  ensures lo <= r && r <= hi
+{
+  if x < lo { lo } else if x > hi { hi } else { x }
+}
+fn main() { println(clamp(1.0, 0.0, 2.0)); }

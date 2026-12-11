@@ -591,6 +591,11 @@ func (fs *fstate) closureSig(e *syntax.ClosureE, t TyFn) *Sig {
 				v.Display = name
 				cs.Names[name] = v
 			}
+		case TyFloat:
+			if v, ok := pt.Idx.(*static.Var); ok {
+				v.Display = name
+				cs.Names[name] = v
+			}
 		}
 		cs.Params = append(cs.Params, np)
 	}

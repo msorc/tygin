@@ -89,8 +89,9 @@ Built-ins:
 | `to_u8(x)`, `wrap_u8(x)` (also `_u16`, `_u32`, `_i8`, `_i16`, `_i32`) | `x` as a u8, proved `0 <= x <= 255`; `x` reduced modulo 2^8 on purpose (hashes, checksums); both also in specs (`ensures r == wrap_u8(x)`) |
 | `text_to_bytes(t)`, `bytes_to_text(a)`, `bytes_to_ints(a)`, `ints_to_bytes(a)` | borrow and copy, same length and contents: `text(n)` <-> `arr(u8, n)` <-> `arr(int, n)`; `ints_to_bytes` proves every element in `0..255` (loop invariant or clamp first) |
 | `arr_new[T = u8](n, v)` | a compact `arr(u8, n)` (or annotate: `let a: arr(u8, n) = arr_new(n, 0);`) |
-| `to_float(i)`, `to_int(x)`, `sqrt(x)`, `floor(x)`, `ceil(x)`, `fabs(x)` | floats; `to_int` truncates toward zero, saturates, NaN gives 0; the result is an unknown int |
-| `pow(x, y)`, `exp`, `log`, `sin`, `cos`, `tan`, `atan2(y, x)`, `round`, `pi()` | float math, no facts; names reserved (an `extern fn` binds C `pow` as `c_pow`) |
+| `to_float(i)`, `to_int(x)`, `sqrt(x)`, `floor(x)`, `ceil(x)`, `fabs(x)` | floats; `to_int` truncates toward zero, saturates, NaN gives 0 (exact for the checker: a bounded float gives a bounded int); all usable in contracts |
+| `is_nan(x)`, `is_finite(x)` | bools (NaN; neither NaN nor infinite), at run time and in contracts |
+| `pow(x, y)`, `exp`, `log`, `sin`, `cos`, `tan`, `atan2(y, x)`, `round`, `pi()` | float math; `round` and `pi()` are exact for the checker, the others give no facts; names reserved (an `extern fn` binds C `pow` as `c_pow`) |
 | `f"a {x} b {y:5} {z:.2} {t:<8}"` | interpolated owned `text` (free it); holes: int, float, bool, str, borrowed text, simple enum; `{{`/`}}` braces; `:5` width, `:<5` left-aligned, `:.N` float precision; `print`/`println`/`write_text` take it as a temporary and free it, so `println(f"n = {n}")` needs no `let` (anywhere else a temporary is a leak) |
 | `parse_float(t)`, `float_to_text(x)` | `IsFloat(v)` / `NotFloat` (whole text, decimal only); owned text |
 | `now_ms()`, `wall_time_s()` | monotonic ms (`>= 0`), Unix seconds |
@@ -1005,7 +1006,27 @@ fn main() {
 ## Floats
 
 ```tygin
-// float is a C double, opaque to the solver: values carry no facts.
+// float is a C double. The checker knows IEEE: NaN compares false,
+// arithmetic is rounded (by a small error, never assumed zero).
+
+fn clamp(x: float, lo: float, hi: float) -> (r: float)
+  requires lo <= hi && !is_nan(x)  // a NaN x would come back unclamped
+  ensures lo <= r && r <= hi
+{
+  if x < lo {
+    lo
+  } else if x > hi {
+    hi
+  } else {
+    x
+  }
+}
+
+// to_int of a bounded float is a proved index.
+fn slot(x: float) -> (k: int)
+  requires 0.0 <= x && x < 4.0
+  ensures 0 <= k && k < 4
+= to_int(x)
 
 fn variance(a: &arr(float, n)) -> float requires n > 0 {
   var s = 0.0;
@@ -1044,13 +1065,28 @@ fn main() {
   println(sqrt(2.0));            // 1.4142135623730951
   println(to_int(floor(-2.5)));  // -3
   println(1.0 / 0.0);            // inf (no proof obligation)
+  let counts = arr_new(4, 0);
+  counts[slot(clamp(7.5, 0.0, 3.5))] = 1;
+  println(counts[3]);  // 1
+  free(counts);
 }
 ```
 
-- A float comparison gives a bool the solver knows nothing about, so
-  `assert x < 2.0` cannot be proved, and floats are rejected in
-  `requires`, `ensures`, invariants, array lengths and indices
-  (`'x' is a float: floats are opaque to the solver`).
+- Floats may appear in `requires`, `ensures`, invariants and `assert`,
+  with float literals (`x >= 0.0`; `x >= 0` mixes int and float). The
+  checker knows: comparisons are IEEE (NaN: all false but `!=`;
+  `-inf`/`inf` at the ends); `+ - * /` round with a small error, are
+  monotone and exact on integers up to 2^53; `x / 0.0` is an infinity of
+  unknown sign; `inf - inf`, `0.0 * inf`, `inf / inf` are NaN; `sqrt` of
+  a negative is NaN, else `>= 0.0`; `floor`, `ceil`, `round`, `fabs`,
+  `to_int` are exact; `pow`, `exp`, `log`, trigonometry give no facts;
+  `random_float()` is in `[0.0, 1.0)`. Float fields, payloads and array
+  elements carry no facts (each read is some float). A float is never an
+  array length, index or measure (`'x' is a float: a float cannot be an
+  index, a length or a measure`).
+- A counterexample prints floats like `print` (`nan`, `inf`, `1.5`); a
+  `~` marks a real the checker picked that is not a double (the goal may
+  still hold: rounding is known only by bounds).
 - No `%` on floats (`x - y * floor(x / y)`); no float literal for
   infinity or NaN (`1.0 / 0.0`, `0.0 / 0.0`).
 - Floats go in `var`s, fields, payloads, `arr(float, n)`, `option[float]`

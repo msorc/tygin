@@ -1,0 +1,3 @@
+// expect: write the literal as a float: 0.0
+fn f(x: float) -> float requires x >= 0 = x
+fn main() { println(f(1.0)); }

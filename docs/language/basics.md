@@ -8,7 +8,7 @@
 | `nat` | an `int` known to be `>= 0` | A parameter or field typed `nat` must be proved non-negative |
 | `u8`, `u16`, `u32`, `i8`, `i16`, `i32` | an `int` in the type's range (`0..255` for `u8`) | Fixed-width: the range is proved where a value is stored as one and known where it is received; arrays and fields store them compactly; `to_u8(x)` checks, `wrap_u8(x)` wraps ([Integers](overflow.md#fixed-width-integers)) |
 | `bool` | `true`, `false` | |
-| `float` | 64-bit doubles: `1.5`, `2.0e10`, `1e-3` | Opaque to the solver: no facts, never an index; no implicit mixing with `int` ([Floats](floats.md)) |
+| `float` | 64-bit doubles: `1.5`, `2.0e10`, `1e-3` | IEEE values for the solver too (NaN, infinities, rounding), so contracts may compare them; never an index; no implicit mixing with `int` ([Floats](floats.md)) |
 | `str` | `"text"`, with escapes `\n \t \" \\` | An immutable literal; can be printed and stored. For strings a program builds or reads, see `text(n)` ([Texts and files](text-and-files.md)) |
 | `unit` | `()` | What a function returns when it has no result |
 

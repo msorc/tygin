@@ -659,6 +659,9 @@ func (fs *fstate) assume(t static.Term) {
 }
 
 func (fs *fstate) bind(name string, ty Ty, borrowed bool, pos diag.Pos) *binding {
+	if f, ok := ty.(TyFloat); ok && f.Idx == nil {
+		ty = fs.someFloat(name) // a name stands for one value
+	}
 	b := &binding{name: name, ty: ty, borrowed: borrowed, pos: pos}
 	fs.scope = &scope{name: name, b: b, up: fs.scope}
 	return b
@@ -683,6 +686,11 @@ func (fs *fstate) look(name string) (sym, bool) {
 			return sym{term: t.Idx}, true
 		case TyBool:
 			return sym{term: t.Idx}, true
+		case TyFloat:
+			if t.Idx != nil {
+				return sym{term: t.Idx}, true
+			}
+			return sym{other: "float"}, true
 		case TyArr:
 			return sym{arrLen: t.Len, arrData: t.Data, opaque: t.Data == nil, rows: isRow(t.Elem)}, true
 		case TyData:
@@ -1132,8 +1140,12 @@ func matchTy(want, got Ty, pos diag.Pos, solve func(want, have static.Term)) {
 			bad()
 		}
 	case TyFloat:
-		if _, ok := got.(TyFloat); !ok {
+		g, ok := got.(TyFloat)
+		if !ok {
 			bad()
+		}
+		if w.Idx != nil && g.Idx != nil {
+			solve(w.Idx, g.Idx)
 		}
 	case TyInt:
 		g, ok := got.(TyInt)

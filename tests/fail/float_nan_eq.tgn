@@ -1,0 +1,4 @@
+// expect: counterexample: x = nan
+// == on floats is IEEE's: NaN is not equal to itself.
+fn id(x: float) -> (r: float) ensures r == x = x
+fn main() { println(id(1.0)); }

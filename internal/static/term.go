@@ -23,6 +23,8 @@ func (s Sort) String() string {
 		return "arr(int)"
 	case SArrBool:
 		return "arr(bool)"
+	case SFloat:
+		return "float"
 	}
 	return "int"
 }
@@ -35,6 +37,8 @@ func (s Sort) smt() string {
 		return "(Array Int Int)"
 	case SArrBool:
 		return "(Array Int Bool)"
+	case SFloat:
+		return "TgF"
 	}
 	return "Int"
 }
@@ -99,6 +103,9 @@ func (IntC) Sort() Sort   { return SInt }
 func (EnumC) Sort() Sort  { return SInt }
 func (BoolC) Sort() Sort  { return SBool }
 func (a *App) Sort() Sort {
+	if s, ok := floatOps[a.Op]; ok {
+		return s
+	}
 	switch a.Op {
 	case "+", "-", "*", "div", "mod", "neg", "/", "%", "&", "|", "^", "~", "<<", ">>":
 		return SInt
@@ -316,6 +323,9 @@ func (a *App) SMT() string {
 	if op == "~" || BitOps[op] || IsWrapOp(op) {
 		return a.bitSMT() // bits.go
 	}
+	if IsFloatOp(op) {
+		return a.floatSMT() // float.go
+	}
 	parts := make([]string, len(a.Args))
 	for i, x := range a.Args {
 		parts[i] = x.SMT()
@@ -368,6 +378,9 @@ func prec(t Term) int {
 	}
 	a, ok := t.(*App)
 	if !ok {
+		if c, ok := t.(FloatC); ok && (c.V < 0 || c.Text != "" && c.Text[0] == '-') {
+			return precUnary
+		}
 		if c, ok := t.(IntC); ok && c.V < 0 {
 			return precUnary // -1 prints like a negation
 		}
@@ -380,7 +393,7 @@ func prec(t Term) int {
 		return precOr
 	case "and":
 		return precAnd
-	case "=", "distinct", "<", "<=", ">", ">=":
+	case "=", "distinct", "<", "<=", ">", ">=", "f<", "f<=", "f>", "f>=", "f==":
 		return precCmp
 	case "|":
 		return precBor
@@ -390,11 +403,11 @@ func prec(t Term) int {
 		return precBand
 	case "<<", ">>":
 		return precShift
-	case "+", "-":
+	case "+", "-", "f+", "f-":
 		return precAdd
-	case "*", "/", "%", "div", "mod":
+	case "*", "/", "%", "div", "mod", "f*", "f/":
 		return precMul
-	case "neg", "not", "~":
+	case "neg", "not", "~", "fneg":
 		return precUnary
 	case "ite":
 		return precOpen
@@ -426,6 +439,9 @@ func (a *App) String() string {
 	}
 	if IsWrapOp(a.Op) {
 		return a.Op + "(" + a.Args[0].String() + ")"
+	}
+	if IsFloatOp(a.Op) {
+		return a.floatString() // float.go
 	}
 	op := a.Op
 	if s, ok := surface[op]; ok {

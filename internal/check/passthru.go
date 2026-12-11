@@ -888,6 +888,12 @@ func (c *checker) condTerm(e syntax.Expr, params map[string]Ty) (t static.Term) 
 			names[n] = sym{term: ty.Idx}
 		case TyBool:
 			names[n] = sym{term: ty.Idx}
+		case TyFloat:
+			if ty.Idx != nil {
+				names[n] = sym{term: ty.Idx}
+			} else {
+				names[n] = sym{other: "float"}
+			}
 		case TyEnum:
 			names[n] = c.enumSym(ty)
 		default:

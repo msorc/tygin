@@ -1,0 +1,4 @@
+// expect: cannot prove: x - 1.0 >= 0.0
+// x - 1.0 may be negative even though x is not.
+fn sub1(x: float) -> float requires x >= 0.0 ensures result >= 0.0 = x - 1.0
+fn main() { println(sub1(2.0)); }

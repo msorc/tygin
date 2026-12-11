@@ -302,8 +302,10 @@ func (s *Solver) check(vars []*Var, hyps []Term, goal Term) (Result, map[string]
 		fmt.Fprintf(&body, "(assert %s)\n", h.SMT())
 	}
 	all := append(append([]Term(nil), hyps...), goal)
+	fdecls, ffacts := floatSupport(all, used) // float.go
 	decls, facts := bitSupport(all)           // bits.go
 	decls = append(decls, segSupport(all)...) // seg.go
+	facts = append(facts, ffacts...)
 	for _, f := range facts {
 		fmt.Fprintf(&body, "(assert %s)\n", f)
 	}
@@ -339,6 +341,9 @@ func (s *Solver) check(vars []*Var, hyps []Term, goal Term) (Result, map[string]
 	}
 	canon, order := canonicalize(body.String(), names)
 	var b strings.Builder
+	for _, d := range fdecls { // the float sort, before functions over it
+		b.WriteString(d + "\n")
+	}
 	fnames := make([]string, 0, len(funs))
 	for n := range funs {
 		fnames = append(fnames, n)
@@ -623,6 +628,14 @@ func readSexp(toks []string, i int) (string, int) {
 }
 
 func prettyValue(v string) string {
+	if strings.Contains(v, "tgf_") {
+		toks := strings.Fields(strings.NewReplacer("(", " ( ", ")", " ) ").Replace(v))
+		if tree, _ := parseTree(toks, 0); tree != nil {
+			if s, ok := floatValue(expandLets(tree, nil)); ok { // float.go
+				return s
+			}
+		}
+	}
 	if strings.Contains(v, "store") || strings.Contains(v, "as const") {
 		toks := strings.Fields(strings.NewReplacer("(", " ( ", ")", " ) ").Replace(v))
 		if tree, _ := parseTree(toks, 0); tree != nil {

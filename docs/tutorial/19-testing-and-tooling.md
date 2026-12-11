@@ -101,7 +101,8 @@ The rules:
   prints both values on a mismatch.
 - **Prove what you can, test what you cannot.** `assert lo <= hi` is
   checked once, at compile time, for all inputs; `expect_eq(mean(a),
-  3.5)` is needed because the solver knows nothing about floats.
+  3.5)` is needed because the solver knows only bounds of rounding, not
+  the exact result of a float sum.
 - Each test runs in its own process, so a test that crashes, deadlocks
   or hits a runtime check (exit 4, [chapter 17](17-gradual-verification.md))
   fails only itself. `-timeout` (default one minute) bounds each test.

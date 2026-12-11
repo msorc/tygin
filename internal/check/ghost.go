@@ -178,7 +178,7 @@ func ghostShape(t Ty) string {
 // ghostable: the types a ghost may name.
 func ghostable(t Ty) bool {
 	switch t.(type) {
-	case TyInt, TyBool, TyData:
+	case TyInt, TyBool, TyData, TyFloat:
 		return true
 	}
 	return false

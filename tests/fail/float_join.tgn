@@ -1,0 +1,8 @@
+// expect: counterexample: y = 2.0
+// After an 'if', a float is one branch's value or the other's.
+fn main() {
+  let y = if read_int() > 0 { 1.0 } else { 2.0 };
+  assert y >= 1.0 && y <= 2.0;
+  assert y == 1.0;
+  println(y);
+}

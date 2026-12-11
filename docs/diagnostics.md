@@ -233,6 +233,22 @@ error: 'b' is annotated 'u8' but may not fit in 0..255
 | `integer literal 0x8000_0000_0000_0000 out of range` (`hex_out_of_range.tgn`) | Ints are signed 64-bit: the largest literal is `0x7fff_ffff_ffff_ffff` |
 | `cannot prove: x & y >= 0` with a huge counterexample | Without a literal mask `x & y` is known only through facts (signs, `0 <= x & y <= y` for `y >= 0`); state a sign with `requires`, or use a literal mask |
 
+### Floats ([page](language/floats.md#what-the-checker-knows-about-floats))
+
+| Message | Fix |
+|---|---|
+| `counterexample: ... x = nan` (`float_clamp_nan.tgn`, `float_nan_eq.tgn`) | Every comparison with NaN is false (`x == x` too): add `requires !is_nan(x)`, or test `is_nan(x)` at run time |
+| `counterexample: x = inf, y = inf` (`float_inf_div.tgn`) | `inf / inf`, `inf - inf` and `0.0 * inf` are NaN: exclude infinities with `is_finite(x)` |
+| `cannot prove: x - 1.0 >= 0.0` (`float_sub_sign.tgn`), `cannot prove: x * y <= 1.0` (`float_prod_bound.tgn`) | The arithmetic does not give it: strengthen the `requires` |
+| `cannot prove: sqrt(x) >= 0.0` (`float_sqrt_neg.tgn`) | `sqrt` of a negative number is NaN: `requires x >= 0.0` |
+| `cannot prove: 1.0 / x > 0.0` (`float_static_division.tgn`) | Division by `0.0` is an infinity of either sign (the sign of the zero): `requires x > 0.0` |
+| a counterexample with `~` (`x = ~0.3333333333333333`) | The checker picked an exact real that is not a double; it knows rounding only by its error bound, so the goal may still hold. Strengthen the contract, or test at run time |
+| `counterexample: x = 10.0` for `to_int(x) < 10` (`float_to_int_range.tgn`) | `to_int` truncates: bound `x` strictly (`x < 10.0`) |
+| `'>=' on float and int: ints and floats do not mix implicitly` / `write the literal as a float: 0.0` (`float_int_literal.tgn`) | In a contract too, compare a float with a float literal |
+| `'x' is a float: a float cannot be an index, a length or a measure` (`float_length.tgn`) | Lengths, indices and `decreases` are ints: convert with `to_int(x)` |
+| `assertion may not hold` about a float field or array element (`float_field_unknown.tgn`) | Fields, payloads and elements of type `float` carry no facts (fresh at each read): bind the value with `let` and test it, or keep it in a parameter |
+| `assertion may not hold` after a loop (`float_loop_havoc.tgn`) | A loop forgets a float `var` it assigns: state what you need in the `invariant` (`invariant s >= 0.0`) |
+
 ### Errors as values: `result`, `option` and `?` ([page](language/errors.md))
 
 ```

@@ -20,7 +20,7 @@ or becomes a general-purpose language that also verifies.
    own scalar fields (a borrowed record is a copy of its struct in C)
    and an indexed field of a local record (its type would change);
    calls that write an array inside an array element.
-2. **Standard library.** Facts about float values, kqueue on
+2. **Standard library.** kqueue on
    macOS, TLS on sockets; time zones: abbreviations, wall-clock to
    instant conversion and Julian-day footer rules (`std/tz` has offsets
    and dates).
@@ -47,3 +47,6 @@ or becomes a general-purpose language that also verifies.
 6. **Tooling.** Versioned packages (manifest, lock file); proofs stable across solver versions,
    with proof hints; Windows and
    cross-compilation.
+7. **Diagnostics.** An error in a parameter or result type (a float
+   as a length, say) still stops body checking: callers need the
+   signature (clause errors no longer do; see `docs/diagnostics.md`).

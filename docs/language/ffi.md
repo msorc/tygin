@@ -73,7 +73,7 @@ type has one C representation:
 | `u8`, `u16`, `u32` | `uint8_t`, `uint16_t`, `uint32_t` | a parameter's range is proved at the call; a result's range holds by its C type ([fixed-width integers](overflow.md#fixed-width-integers)) |
 | `i8`, `i16`, `i32` | `int8_t`, `int16_t`, `int32_t` | so a C `int` parameter or result is `i32` |
 | `bool` | `int` | C's `int`: the result is true when nonzero, so `isdigit`, `isalpha` work as `-> bool`; a C function declared with `bool` or `_Bool` is fine too (0 or 1) |
-| `float` | `double` | carries no facts, so an `ensures` cannot mention it (see [Floats](floats.md)) |
+| `float` | `double` | an `ensures` may state facts about it (`ensures result >= 0.0`), trusted like any other (see [Floats](floats.md)) |
 | `str` | `const char *` | NUL-terminated; a returned `str` must stay valid for the whole run and is never freed |
 | unit result (or none) | `void` | |
 | `&text(n)` | `const char *data, int64_t len` | two C parameters; `data[len]` is `0` |

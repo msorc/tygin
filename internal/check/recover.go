@@ -263,6 +263,8 @@ func (fs *fstate) poisonLike(t Ty) Ty {
 		return TyInt{Idx: fs.poisonVar(static.SInt)}
 	case TyBool:
 		return TyBool{fs.poisonVar(static.SBool)}
+	case TyFloat:
+		return TyFloat{fs.poisonVar(static.SFloat)}
 	case TyData:
 		return TyData{Idx: fs.poisonVar(t.Idx.Sort())}
 	case TyArr:

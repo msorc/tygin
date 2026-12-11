@@ -64,8 +64,8 @@ it maps each message to its usual fix and lists debugging moves
 
 ## Mental model
 
-- **Every int and bool has a static index** (a `float` has none: floats
-  are opaque to the solver). `int(n + 1)` is an int equal
+- **Every int and bool has a static index** (a `float` has a static
+  value too, but is never an index). `int(n + 1)` is an int equal
   to `n + 1`; `nat` is an int proved `>= 0`; `bool(x < y)` equals `x < y`.
   `u8`, `u16`, `u32`, `i8`, `i16`, `i32` are ints with a range in the
   same way: the range is proved where a value is stored as one
@@ -81,11 +81,20 @@ it maps each message to its usual fix and lists debugging moves
   any other unbound name in a parameter type (`n` in `a: &arr(int, n)`)
   is an implicit universal fixed by the caller. In code, `n` then means
   `len(a)`.
-- **Floats are runtime-only.** `float` is a C double (`1.5`, `2.0e10`):
-  IEEE arithmetic, no facts about values, comparisons give an unknown
-  bool, and floats never appear in `requires`/`ensures`/invariants or as
-  indices. Ints and floats never mix implicitly: `to_float(i)`,
-  `to_int(x)` (truncates, saturates, NaN is 0). Math: `sqrt`, `pow`, `exp`,
+- **Floats are IEEE doubles, for the checker too.** `float` is a C
+  double (`1.5`, `2.0e10`). Contracts may compare floats (`requires x >=
+  0.0 && !is_nan(y)`, `ensures lo <= r && r <= hi`), with IEEE rules:
+  every comparison with NaN is false (`x == x` too), `inf` is above every
+  number, and every `+ - * /` is rounded: the checker knows the rounding
+  error is small and monotone, never that it is zero. So `x - 1.0 >=
+  0.0` does not follow from `x >= 0.0`, `x + y >= 0.0` does from both
+  non-negative, and a clamp needs `!is_nan(x)`. `to_int(x)` is exact
+  (`0.0 <= x && x < 10.0` gives an index in `0..9`); floats themselves
+  are never indices, lengths or measures. Float fields and array
+  elements carry no facts. Ints and floats never mix implicitly (also
+  in contracts: `x >= 0.0`, not `x >= 0`): `to_float(i)`,
+  `to_int(x)` (truncates, saturates, NaN is 0); `is_nan(x)`,
+  `is_finite(x)`. Math: `sqrt`, `pow`, `exp`,
   `log`, `sin`, `cos`, `tan`, `atan2`, `round`, `pi()`, `parse_float(t)`,
   `float_to_text(x)`; `random_int(lo, hi)` needs `lo < hi` proved.
 - **Formatting**: `println(f"total {n}, mean {m:.2}")`. `f"..."` is an
@@ -437,8 +446,9 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   `once fn` is expected, an `own fn` where a `once fn` is. State between
   calls: `let next: own fn() -> int = || { n = n + 1; n };` with `var
   n` changes the closure's own copy of `n` (nothing is known about it
-  at a call; the outer `n` stays). Floats exist but
-  nothing is proved about them (no `%`, no float indices or contracts). A `str` is a
+  at a call; the outer `n` stays). Floats follow
+  IEEE in proofs too (NaN, infinities, rounding; no `%`, no float
+  indices). A `str` is a
   literal only: to compare or build strings use `text` (`text_eq`,
   `append_text`). Field assignment `x.f = v` works on copyable fields:
   in an element of an array of records (`a[i].price = 5`, invariant

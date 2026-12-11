@@ -28,10 +28,9 @@ type TyBool struct{ Idx static.Term } // a bool equal to Idx
 type TyUnit struct{}
 type TyStr struct{}
 
-// TyFloat is a C double. Floats are opaque to the solver: a float value
-// carries no index, so nothing is proved about it, and comparisons give
-// fresh bools.
-type TyFloat struct{}
+// TyFloat is a C double. Idx is its value, a term of sort SFloat, or nil
+// for "some float" (float.go; types in signatures and field templates).
+type TyFloat struct{ Idx static.Term }
 type TyArr struct { // a heap array of Len elements; linear unless borrowed
 	Elem Elem
 	Len  static.Term
@@ -408,6 +407,11 @@ func substTy(t Ty, m map[string]static.Term) Ty {
 		return TyInt{Idx: static.Subst(t.Idx, m), Fixed: t.Fixed}
 	case TyBool:
 		return TyBool{static.Subst(t.Idx, m)}
+	case TyFloat:
+		if t.Idx != nil {
+			return TyFloat{static.Subst(t.Idx, m)}
+		}
+		return t
 	case TyData:
 		var n static.Term
 		if t.Len != nil {

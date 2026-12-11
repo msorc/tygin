@@ -8,8 +8,12 @@ import (
 	"github.com/misha/tygin/internal/syntax"
 )
 
-// Floats are C doubles. The checker proves nothing about them, and
-// nothing about them needs a runtime check: IEEE arithmetic has no
+// Floats are C doubles, and the checker's model of them (static/float.go)
+// is IEEE binary64 with round-to-nearest-even, operation by operation: the
+// C must compute exactly that, so it is built without -ffast-math and
+// with -ffp-contract=off (no fused multiply-add; cmd/tygin), and for
+// x86-64, whose SSE2 doubles have no excess precision (not the x87).
+// Nothing about floats needs a runtime check: IEEE arithmetic has no
 // undefined behaviour, and the one conversion that would have some in C
 // (double to int64 out of range, or NaN) goes through tl_to_int, which
 // saturates and maps NaN to 0.
@@ -18,6 +22,7 @@ var floatBuiltins = map[string]bool{
 	"to_float": true, "to_int": true, "sqrt": true, "floor": true, "ceil": true, "fabs": true,
 	"pow": true, "exp": true, "log": true, "sin": true, "cos": true, "tan": true, "atan2": true,
 	"round": true, "pi": true, "parse_float": true, "float_to_text": true,
+	"is_nan": true, "is_finite": true,
 }
 
 // floatLit spells a float literal for C: shortest round-trip, always
@@ -38,6 +43,10 @@ func (g *gen) floatCall(e *syntax.CallE, args []string) string {
 		return "((double)(" + args[0] + "))"
 	case "to_int":
 		return "tl_to_int(" + args[0] + ")"
+	case "is_nan":
+		return "(__builtin_isnan(" + args[0] + ") != 0)"
+	case "is_finite":
+		return "(__builtin_isfinite(" + args[0] + ") != 0)"
 	case "float_to_text":
 		g.text = true
 		return "tl_float_to_text(" + args[0] + ")"

@@ -1,0 +1,8 @@
+// expect: assertion may not hold
+// A loop forgets a float var it assigns, like any var.
+fn main() {
+  var x = 1.0;
+  for i in 0..3 invariant true { x = x * 2.0; }
+  assert x == 1.0;
+  println(x);
+}

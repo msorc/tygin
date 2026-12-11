@@ -148,7 +148,12 @@ error: array index may be out of bounds
 | `'==' compares ints, bools or enums, not str` | No string equality | `let ta = text_of(a); let tb = text_of(b);` then `text_eq(ta, tb)`, free both; or an enum |
 | `'*' on float and int: ints and floats do not mix implicitly` / `expected float, found int` | No implicit conversion | `to_float(i)`, or `to_int(x)` the other way |
 | `expected int, found float` | A float as an index, length or int argument | `to_int(x)` (truncates toward zero) |
-| `'x' is a float: floats are opaque to the solver, so they cannot appear in a static expression` | A float in `requires`/`ensures`/invariant/`assert`/a type | Test it at run time with `if`; contracts are over ints and bools |
+| `'x' is a float: a float cannot be an index, a length or a measure` | A float as an array length, index or `decreases` | Convert with `to_int(x)`; floats may appear in contracts as values (`x >= 0.0`) |
+| `'>=' on float and int: ints and floats do not mix implicitly` with `write the literal as a float: 0.0` | `requires x >= 0` on a float | Write float literals: `x >= 0.0` |
+| `counterexample: x = nan` on a float contract | NaN compares false with everything (`x == x` fails) | `requires !is_nan(x)`, or test `is_nan(x)` at run time |
+| `counterexample: x = inf, ...` | `inf - inf`, `inf / inf`, `0.0 * inf` are NaN; sums overflow to `inf` | `requires is_finite(x)` |
+| `cannot prove: x - 1.0 >= 0.0` (or another bound on rounded arithmetic) | The arithmetic does not give it, or only exact reals would | Strengthen the `requires`; leave room for rounding (`<=` rather than `<`); test at run time |
+| a counterexample value with `~` (`x = ~0.333`) | The checker picked a real that is not a double; rounding is known only by bounds, so the goal may hold | Strengthen the contract, or test at run time |
 | `'%' works on ints only, not floats` | Float remainder | `x - y * floor(x / y)` |
 | `a 'var' holds an int, bool, str, enum, array or record, not sender[int]` | Channel endpoints cannot be `var`s | Pass the endpoint along, or rebind with `let` |
 | `assigning to 'v' would leak the vec[int] it holds` | A record `var` reassigned while it still holds one | Use the old one up in the new value: `v = vec_push(v, x);`, or `free(v)` first |

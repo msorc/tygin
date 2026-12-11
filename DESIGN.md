@@ -853,8 +853,8 @@ formula under the guards on the way.
 
 A goal the solver cannot decide says whether it ran out of time (it may
 hold; split it) or gave up at once (quantifiers, nonlinear arithmetic):
-the solver's `:reason-unknown` tells them apart. Facts about floats stay
-opaque.
+the solver's `:reason-unknown` tells them apart. Floats get their own
+sort and per-query facts about rounding (see Floats below).
 
 ## Concurrency
 
@@ -956,18 +956,96 @@ glue files for the build; the loader resolves files relative to their
 
 ## Floats
 
-`float` is a C double that the checker does not reason about: a float
-carries no index, arithmetic on floats builds no term, and a float
-comparison gives a fresh bool with no facts. Floats are rejected in
-static expressions, so they never reach the solver, and there is nothing
-to prove about them either: IEEE arithmetic has no undefined behaviour
-(division by zero gives an infinity or NaN), and the one C conversion
-that has some (double to int64 out of range, or NaN) goes through a
-helper that truncates, saturates and maps NaN to 0. Keeping floats out of
-the solver keeps every proof in decidable integer arithmetic; int and
-float never mix implicitly, so an index is always an int. Reasoning about
-float values (ranges, an interval domain, or Z3's floating-point theory)
-is a later step.
+`float` is a C double, and the checker knows its value the way the
+hardware computes it, so contracts may speak about floats (`requires x
+>= 0.0`, `ensures lo <= r && r <= hi`, `to_int(x)` of a bounded float as
+an index) without ever assuming rounding away. A float has a static
+term of its own sort; there is still nothing to prove about floats
+themselves: IEEE arithmetic has no undefined behaviour (division by zero
+gives an infinity or NaN), and the one C conversion that has some
+(double to int64 out of range, or NaN) goes through a helper that
+truncates, saturates and maps NaN to 0, which the model states exactly.
+Ints and floats never mix implicitly, and a float is never an index, a
+length or a measure.
+
+**The model.** A float is a value of an SMT datatype `num(r: Real) |
+inf(positive: Bool) | nan`, both zeros being `num(0)`. Comparisons are
+IEEE's (with NaN all false but `!=`; `-inf < num < inf`). An operation on
+two numbers is the exact real result passed through `round`, an
+uninterpreted function, with the IEEE rules for NaN and the infinities
+around it (`inf - inf`, `0 * inf`, `0 / 0`, `inf / inf` are NaN). `round`
+gets, per application in a query, only facts that are true of
+round-to-nearest-even: never NaN; finite exactly below the overflow
+threshold `2^1024 - 2^970`, infinite with the argument's sign above it;
+within `|a| * 2^-53 + 2^-1074` of its argument; monotone between any two
+applications; a fixed point at every double the query names (literals,
+float variables and other rounded results, whose values are all
+doubles: `a <= d` gives `round(a) <= d`); and exact on integers up to
+`2^53`. `fabs`, `floor`, `ceil`, `round` and `to_int` are exact
+definitions; `sqrt` is NaN below zero and otherwise an uninterpreted
+real with its own facts (non-negative, monotone, fixed at 0 and 1,
+between 1 and `x` above 1); `pow`, `exp`, `log` and the trigonometric
+functions are fresh (C does not round them correctly). The facts are
+generated per query, like those of `x & y` (bits.go), so the solver
+never sees a quantifier for them. The abstraction is sound because every
+concrete run maps to a model value: doubles are reals, and every fact is
+true of the real rounding. Two places need care. The sign of a zero is
+not in the model, so `x / 0.0` is an infinity whose sign is a fresh bool
+at each runtime division (a static `1.0 / x` uses an uninterpreted sign
+of `x` and `y`, a fixed meaning that runtime values never claim to
+match). And a value with no term (a float field, payload or array
+element) is "some float", fresh at each read; a name always stands for
+one value, joins take the branches' values or none, and loops forget
+float `var`s they assign, like ints.
+
+**Why not Z3's FloatingPoint theory.** Exact IEEE semantics
+(`(_ FloatingPoint 11 53)`, RNE) was the first option, and it is too
+slow: Z3 bit-blasts every operation. Measured with Z3 4.16.0 on single
+small queries over doubles: `x * y == y * x` (refuted by a NaN) took
+7.4 s, `x + y == y + x` 7.9 s and associativity of `+` 8.7 s to find
+that NaN; `x, y >= 1 ==> x * y >= x` and `x * y / y == x` ran into a
+10 s timeout; `sqrt(x) >= 0` for `x >= 0` took 0.3 s alone but timed
+out at 5 s in incremental mode (`push`), which is how every Tygin query
+runs; conversions between ints and doubles (`to_fp` of an int,
+`fp.to_real` for `to_int`) answered `unknown`. A dedicated tactic
+(`fpa2bv`, `bit-blast`, `sat`) brought `+` to 0.1 s but `*` stayed at 3 s
+and monotonicity of `*` still timed out. One float multiplication in a
+contract would have cost seconds, and failing proofs (the case that
+matters while writing code) timeouts instead of counterexamples.
+
+The datatype model answers the same kinds of queries in 0.1 to 0.2 s per
+Z3 process including its start, proved or refuted, with linear real
+arithmetic unless the program multiplies two unknowns (then Z3's
+nonlinear real arithmetic, still fast for these sizes). In the checker:
+`examples/float_facts.tgn` (24 obligations: clamp, a `to_int` bucket, a
+root mean square, exact float counting) verifies in 0.06 s with
+`TYGIN_CACHE=off`; a file of six wrong float contracts (NaN through a
+clamp, `inf / inf`, a strict bound on `to_int`, a rounding-sensitive
+counter beyond `2^53`, an overflowing `lerp`) fails in 0.10 s with a
+counterexample for each; all of `examples/` and `apps/`, uncached, took
+19.8 s against 19.5 s before (noise: queries without floats get no
+float declarations at all). The cost is completeness: facts about
+rounding are bounds, so `x / 2.0 < x` or `w + 1.0 < 11.0` from `w <
+10.0` are not proved even where they hold, and a counterexample may pick
+a real that is not a double (shown with a `~`) or a rounding the
+hardware would not do. Both err on the side of rejecting. Nonlinear
+terms are the expensive part: a generated chain of 30 statements
+`x = x * a + b * 0.5` with an assert every ten took 29 s (three
+timeouts) with every fact, and the error bound and the pairwise facts
+over products of two unknowns were what Z3's nonlinear arithmetic
+choked on; those roundings now get only the range facts, which leaves
+one timeout on that chain (17 s) and changes nothing in the examples.
+
+**The C side must match.** The model is one IEEE operation per
+operator, rounded to nearest even, which is what x86-64 SSE2 computes
+for C doubles (no excess precision, unlike the x87). The build passes
+`-ffp-contract=off` so that the C compiler never fuses `a * b + c` into
+one FMA (one rounding instead of two; GCC contracts by default on
+targets with FMA, clang within expressions), and never uses
+`-ffast-math` (which would reorder operations, flush subnormals and
+assume no NaN). Literals are the doubles Go's `strconv` reads, which C
+reads the same; `pi()` is the double nearest to pi; `sqrt` is correctly
+rounded in C as in IEEE; `round` is half away from zero in both.
 
 ## Gradual verification
 

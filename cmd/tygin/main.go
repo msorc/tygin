@@ -319,7 +319,9 @@ func compileC(csrc, bin, cflags string, links []syntax.Link, ldflags string) err
 		return err
 	}
 	tmp.Close()
-	args := append([]string{"-std=gnu11", "-w"}, strings.Fields(cflags)...)
+	// -ffp-contract=off: no fused multiply-add, so every float operation
+	// rounds once, as the checker's model of floats says (static/float.go).
+	args := append([]string{"-std=gnu11", "-w", "-ffp-contract=off"}, strings.Fields(cflags)...)
 	if strings.Contains(csrc, "TYGIN_RUNTIME") {
 		args = append(args, "-pthread") // green threads
 	}

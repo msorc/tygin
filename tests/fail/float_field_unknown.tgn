@@ -1,0 +1,9 @@
+// expect: assertion may not hold
+// A float field carries no facts: each read is some float.
+type pt { x: float }
+impl pt { fn mk(x: float) -> pt = pt { x: x } }
+fn main() {
+  let p = mk(2.0);
+  assert p.x == 2.0;
+  free(p);
+}
