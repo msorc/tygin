@@ -1,4 +1,4 @@
-// expect: cannot prove: a[0] == 5
+// expect: cannot prove: b[0] == 5
 // An array changed after an owned match goes back with its new contents.
 enum parcel { Nothing, Numbers(a: arr(int)) }
 

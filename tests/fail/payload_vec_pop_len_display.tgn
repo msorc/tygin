@@ -1,0 +1,15 @@
+// expect: cannot prove: len(t) == 4
+overflow check
+import "std/vec"
+fn g(v: vec[text]) {
+    let (o, v2) = vec_try_pop(v);
+    match o {
+        Some(t) => {
+            assert len(t) == 4;
+            free(t);
+        }
+        None => {}
+    }
+    free(v2);
+}
+fn main() {}

@@ -1,0 +1,12 @@
+// expect: cannot prove: len(t) == 4
+overflow check
+fn g(o: option[text]) {
+    match o {
+        Some(t) => {
+            assert len(t) == 4;
+            free(t);
+        }
+        None => {}
+    }
+}
+fn main() {}

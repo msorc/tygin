@@ -1190,7 +1190,7 @@ func (fs *fstate) match(e *syntax.MatchE) Ty {
 				}
 				seen[b] = true
 				mark := len(fs.vars)
-				fs.letBind(b, fs.fieldTyIn(vmaps[v.Tag], v.Fields[i], b), arm.BindPos[i], mark)
+				fs.letBind(b, fs.aliasPayload(b, et, fs.fieldTyIn(vmaps[v.Tag], v.Fields[i], b)), arm.BindPos[i], mark)
 				if borrowed && isLinear(fs.scope.b.ty) {
 					fs.scope.b.borrowed, fs.scope.b.lent, fs.scope.b.loan = true, lent, loan
 					fs.scope.b.view = true
@@ -1396,4 +1396,41 @@ func describe(e syntax.Expr) string {
 		return describe(e.Arr) + "[" + i + "]"
 	}
 	return "value"
+}
+
+// aliasPayload gives an array or text payload bound by a match arm
+// ('Some(t)' of an 'option[text]') its own length and contents
+// variables, equal to the ones the scrutinee's promoted indices hold, so
+// messages say 'len(t)' and 't[0]' rather than 'value' or 'o.value'.
+// Other types and parts that are not the scrutinee's indices are left as
+// they are.
+func (fs *fstate) aliasPayload(name string, et TyEnum, t Ty) Ty {
+	a, ok := t.(TyArr)
+	if !ok {
+		return t
+	}
+	own := func(x static.Term) *static.Var {
+		v, isVar := x.(*static.Var)
+		if !isVar {
+			return nil
+		}
+		for _, i := range et.Idx {
+			if j, ok := i.(*static.Var); ok && j == v {
+				return v
+			}
+		}
+		return nil
+	}
+	if v := own(a.Len); v != nil {
+		nv := fs.fresh("len("+name+")", static.SInt)
+		fs.assume(static.Eq(nv, v))
+		a.Len = nv
+	}
+	if v := own(a.Data); v != nil {
+		nv := fs.fresh(name, v.S)
+		fs.c.markElems(nv, a.Elem)
+		fs.assume(static.Eq(nv, v))
+		a.Data = nv
+	}
+	return a
 }
