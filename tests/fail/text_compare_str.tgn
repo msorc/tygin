@@ -1,0 +1,6 @@
+// expect: cannot compare text with str
+fn main() {
+  let t = text_of("x");
+  println(t == "x");
+  free(t);
+}

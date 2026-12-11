@@ -927,7 +927,7 @@ fn main() {
   remove_file(path);
   let mid = slice(path, 5, 10);  // needs 0 <= 5 <= 10 <= len(path)
   println(mid);                  // tygin
-  if !text_eq(mid, base) {       // compare texts with text_eq / text_cmp, not ==
+  if !text_eq(mid, base) {       // or mid != base; mid < base orders by bytes
     println("different");
   }
   free(mid);
@@ -1117,8 +1117,8 @@ import "lib/stock" as stock  // qualified: stock.item, stock.take(it, 3), stock.
 Paths are relative to the importing file, except `std/...`, the
 standard library built into `tygin`. Imports come first. Plain
 imports share one namespace (duplicate names are errors). `std/` has the collections (`vec`, `map`, `set`,
-`deque`, `hashmap` with the trait `Hash` in `hash`, `textmap` and
-`textset` keyed by texts), `order` (generic
+`deque`, `hashmap` with the trait `Hash` in `hash`; map keys and set
+elements may be texts and records), `order` (generic
 `max`, `min`, `sort`) and `mset` (multisets for permutation proofs).
 
 ## Traits

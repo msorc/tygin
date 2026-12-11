@@ -1,5 +1,0 @@
-// expect: cannot free a value of type parameter 'T'
-fn drop[K: Eq, T: type](k: K, x: T) {
-  free(x);
-}
-fn main() {}

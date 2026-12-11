@@ -19,24 +19,30 @@ import (
 type structNeed struct {
 	name string
 	show bool // else: equality
+	cmp  bool // the order (records only): tl_cmp_rec_<R>, -1, 0 or 1
 }
 
 // need queues the function for a type and returns its C name.
 func (g *gen) need(name string, show bool) string {
-	key := name
-	if show {
-		key = "show:" + name
+	return g.needFn(structNeed{name: name, show: show})
+}
+
+func (g *gen) needFn(nd structNeed) string {
+	key := nd.name
+	pre := "tl_eq_"
+	switch {
+	case nd.show:
+		key, pre = "show:"+nd.name, "tl_show_"
+	case nd.cmp:
+		key, pre = "cmp:"+nd.name, "tl_cmp_"
 	}
+	name := nd.name
 	if !g.needed[key] {
 		if g.needed == nil {
 			g.needed = map[string]bool{}
 		}
 		g.needed[key] = true
-		g.needList = append(g.needList, structNeed{name, show})
-	}
-	pre := "tl_eq_"
-	if show {
-		pre = "tl_show_"
+		g.needList = append(g.needList, nd)
 	}
 	if g.recs[name] != nil {
 		pre += "rec_"
@@ -54,14 +60,51 @@ func fieldless(ed *syntax.EnumDecl) bool {
 	return true
 }
 
-// structEq compiles a '==' that compares field by field.
+// structEq compiles a '==' that compares field by field (or texts).
 func (g *gen) structEq(e *syntax.BinE) string {
 	rt := e.L.Info().RT
 	not := ""
 	if e.Op == "!=" {
 		not = "!"
 	}
+	if isTextRT(rt) {
+		g.eqText = true
+		return fmt.Sprintf("(%stl_eq_text(%s, %s))", not, g.expr(e.L), g.expr(e.R))
+	}
 	return fmt.Sprintf("(%s%s(%s, %s))", not, g.need(rt.Name, false), g.expr(e.L), g.expr(e.R))
+}
+
+// structOrd compiles a '<', '<=', '>' or '>=' on texts or records: the
+// comparison function gives -1, 0 or 1.
+func (g *gen) structOrd(e *syntax.BinE) string {
+	rt := e.L.Info().RT
+	fn := "tl_cmp_text"
+	if isTextRT(rt) {
+		g.cmpText = true
+	} else {
+		fn = g.needFn(structNeed{name: rt.Name, cmp: true})
+	}
+	return fmt.Sprintf("(%s(%s, %s) %s 0)", fn, g.expr(e.L), g.expr(e.R), e.Op)
+}
+
+// cmpExpr is a C expression of type int: -1, 0 or 1 as a is below,
+// equal to or above b, of type t (a field of a record with an order).
+func (g *gen) cmpExpr(t syntax.TypeExpr, a, b string) string {
+	switch t := t.(type) {
+	case *syntax.TInt, *syntax.TNat, *syntax.TFloat:
+		return fmt.Sprintf("(((%s) > (%s)) - ((%s) < (%s)))", a, b, a, b)
+	case *syntax.TNamed:
+		if t.Name == "text" {
+			g.cmpText = true
+			return fmt.Sprintf("tl_cmp_text(%s, %s)", a, b)
+		}
+		if g.recs[t.Name] != nil {
+			return fmt.Sprintf("%s(%s, %s)", g.needFn(structNeed{name: t.Name, cmp: true}), a, b)
+		}
+		// a simple enum: by declaration order (its tag)
+		return fmt.Sprintf("(((%s).tag > (%s).tag) - ((%s).tag < (%s).tag))", a, b, a, b)
+	}
+	panic(fmt.Sprintf("cgen: cannot order %T", t))
 }
 
 // showString is a C expression for the text form of the value x of the
@@ -147,6 +190,15 @@ func (g *gen) eqExpr(t syntax.TypeExpr, a, b string) string {
 // types the program compares or shows.
 func (g *gen) structuralC() {
 	if len(g.needList) == 0 {
+		if g.eqText || g.cmpText {
+			g.types.WriteString("#include <string.h>\n")
+		}
+		if g.eqText {
+			g.types.WriteString(eqTextC)
+		}
+		if g.cmpText {
+			g.types.WriteString(cmpTextC)
+		}
 		return
 	}
 	var protos, bodies strings.Builder
@@ -155,6 +207,15 @@ func (g *gen) structuralC() {
 		id := cid(nd.name)
 		if td := g.recs[nd.name]; td != nil {
 			ct := "tl_rec_" + id
+			if nd.cmp {
+				fmt.Fprintf(&protos, "static int tl_cmp_rec_%s(%s a, %s b);\n", id, ct, ct)
+				fmt.Fprintf(&bodies, "static int tl_cmp_rec_%s(%s a, %s b) {\n\t(void)a; (void)b;\n\tint c;\n", id, ct, ct)
+				for _, f := range td.Fields {
+					fmt.Fprintf(&bodies, "\tif ((c = %s) != 0) return c;\n", g.cmpExpr(f.Ty, "a."+f.Name, "b."+f.Name))
+				}
+				bodies.WriteString("\treturn 0;\n}\n")
+				continue
+			}
 			if nd.show {
 				fmt.Fprintf(&protos, "static void tl_show_rec_%s(tl_sb *sb, %s v);\n", id, ct)
 				fmt.Fprintf(&bodies, "static void tl_show_rec_%s(tl_sb *sb, %s v) {\n\ttl_sb_str(sb, %s);", id, ct, cstring(bareName(td.Name)+" {"))
@@ -253,6 +314,9 @@ func (g *gen) structuralC() {
 	if g.eqText {
 		g.types.WriteString(eqTextC)
 	}
+	if g.cmpText {
+		g.types.WriteString(cmpTextC)
+	}
 	if g.expectShown {
 		g.types.WriteString(expectShownC)
 	}
@@ -269,6 +333,14 @@ static void tl_expect_shown(const char *at, char *got, char *want) {
 `
 
 const eqTextC = `static bool tl_eq_text(tl_text a, tl_text b) { return a.len == b.len && (a.len == 0 || memcmp(a.data, b.data, (size_t)a.len) == 0); }
+`
+
+const cmpTextC = `static int tl_cmp_text(tl_text a, tl_text b) {
+	int64_t n = a.len < b.len ? a.len : b.len;
+	int c = n > 0 ? memcmp(a.data, b.data, (size_t)n) : 0;
+	if (c != 0) return c < 0 ? -1 : 1;
+	return (a.len > b.len) - (a.len < b.len);
+}
 `
 
 const structSupport = `

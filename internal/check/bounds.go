@@ -33,8 +33,12 @@ type caps struct {
 }
 
 // capsOf normalizes a list of bounds: Ord implies Eq, and every built-in
-// bound implies Copy, since every type that has one is copyable today.
-// A trait alone does not: records may implement traits.
+// bound implies Copy for the archetype. Linear types have Eq, Ord and
+// Show too (texts, records whose fields have them), so a generic used at
+// one is checked for linearity in that instance: a body meant for them
+// takes values by '&T' (copied when T is copyable), moves each owned
+// value once and drops one with free(x). A trait alone does not imply
+// Copy: records may implement traits.
 func capsOf(bounds []string) caps {
 	var k caps
 	for _, b := range bounds {
@@ -237,16 +241,19 @@ func (c *checker) satisfies(t syntax.TypeExpr, b string) (bool, string) {
 			return false, "'" + archDisplay(t.Name) + "' has payloads or indices; only enums like 'enum Color { Red, Green }' have '<'"
 		}
 		if _, ok := c.recs.get(t.Name); ok {
-			if b == "Eq" || b == "Show" {
+			if b == "Eq" || b == "Show" || b == "Ord" {
 				return c.structural(t, b, map[string]bool{})
 			}
-			return false, "records are linear (each value is used exactly once), so they are not Copy and have no order; take them by '&' to use them with Eq or Show"
+			return false, "records are linear (each value is used exactly once), so they are not Copy; take them by '&' to use them with Eq, Ord or Show"
 		}
 		if t.Name == "sender" || t.Name == "receiver" {
 			return false, "channel endpoints are linear, so they have none of Copy, Eq, Ord and Show"
 		}
 		if isTextType(t) {
-			return false, "texts are linear (each value is used exactly once), so they have none of Copy, Eq, Ord and Show; compare them with text_eq and text_cmp"
+			if b == "Copy" {
+				return false, "texts are linear (each value is used exactly once), so they are not Copy; take them by '&' to use them with Eq, Ord or Show"
+			}
+			return true, "" // '==' and '<' compare bytes, print shows them
 		}
 	}
 	return false, ""

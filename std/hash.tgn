@@ -4,7 +4,7 @@
 // this trait: hash must be deterministic (compute only from its
 // argument: no input, clocks, random numbers, files, sockets,
 // channels, extern fns or function values) and the type must hold no
-// float (0.0 == -0.0). Impls for int, bool and option[T] are here; write your own
+// float (0.0 == -0.0). Impls for int, bool, text and option[T] are here; write your own
 // for an enum or a record:
 //
 //   impl Hash for Color {
@@ -30,6 +30,20 @@ impl Hash for int {
 
 impl Hash for bool {
   fn hash(b: bool) -> int = if b { 1 } else { 0 }
+}
+
+// Texts hash their bytes (FNV-1a, kept to 48 bits so that no step
+// overflows): equal texts hash alike. A record holding texts can hash
+// them in its own impl: hash(r.name) + r.id % 1000, say (the range
+// below keeps such sums in int64).
+impl Hash for text {
+  fn hash(t: &text) -> (r: int) ensures 0 <= r && r < 0x1_0000_0000_0000 {
+    var h = 0xcbf2_9ce4_8422;
+    for b in t invariant 0 <= h && h < 0x1_0000_0000_0000 {
+      h = ((h ^ b) * 0x1b3) & 0xffff_ffff_ffff;
+    }
+    h
+  }
 }
 
 // Options of hashable values are hashable: option[int], option[Color].

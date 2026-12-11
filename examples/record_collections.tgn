@@ -1,13 +1,14 @@
 overflow check
 // Collections of records and texts: a map from ids to orders, a queue of
-// orders, a set of names and a map from names to counts. Records and
-// texts are linear, so they are moved in (map_put, deque_push_back,
-// textset_add) and out (map_take, deque_pop_front), and changed in place
+// orders, a set of names and a map from names to counts (texts are keys
+// like ints: Ord compares their bytes). Records and texts are linear, so
+// they are moved in (map_put, map_insert, deque_push_back, set_add) and
+// out (map_take, deque_pop_front), and changed in place
 // through the collection's array: m.vals[i].price = 5 writes one field of
 // one element, and the record's invariant is proved for it.
 import "std/map"
 import "std/deque"
-import "std/textset"
+import "std/set"
 
 type order(p) requires p >= 0 {
   id: int,
@@ -41,8 +42,8 @@ fn discount(a: &arr(order, n), by: nat) {
 }
 
 // count adds one to the count of word w.
-fn count(m: textmap[int](n), w: text) -> textmap[int](p) {
-  let i = textmap_index(m, w);
+fn count(m: map[text, int](n), w: text) -> map[text, int](p) {
+  let i = map_index(m, w);
   if i >= 0 {
     free(w);
     let c = m.vals[i];
@@ -51,8 +52,7 @@ fn count(m: textmap[int](n), w: text) -> textmap[int](p) {
     }
     m
   } else {
-    let (_, m2) = textmap_put(m, w, 1);
-    m2
+    map_insert(m, w, 1)  // w is moved in as the key
   }
 }
 
@@ -62,7 +62,7 @@ fn word(k: int) -> str =
 
 fn main() {
   // A map from ids to orders.
-  var book = map_empty[K = int, V = order](0);
+  var book = map_empty[K = int, V = order]();
   for i in 1..6 invariant true {
     let (old, b) = map_put(book, i, new_order(i, 10 * i));
     book = b;
@@ -98,18 +98,18 @@ fn main() {
   free(q);
 
   // Words: the distinct ones in a set, and how often each occurs.
-  var seen = textset_new();
-  var counts = textmap_new[V = int]();
+  var seen = set_empty[T = text]();
+  var counts = map_empty[K = text, V = int]();
   for k in 0..6 invariant true {
     let w = word(k);
-    seen = textset_add(seen, text_of(w));
+    seen = set_add(seen, text_of(w));
     counts = count(counts, text_of(w));
   }
-  for k in 0..textset_size(seen) invariant true {
+  for k in 0..set_size(seen) invariant true {
     println(seen.items.keys[k]);  // apple, fig, pear
   }
   let pear = text_of("pear");
-  match textmap_get(counts, pear) {
+  match map_get(counts, pear) {
     Some(c) => println(c),  // 3
     None => println(0),
   }

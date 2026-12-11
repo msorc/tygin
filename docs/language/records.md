@@ -265,7 +265,7 @@ The rules:
   `&T` parameter, counts as a write too. Parts bound by a borrowed `match`
   are read-only ("a part of a borrowed value"), and so are arrays inside
   an enum payload. Arrays inside a generic record held by a field
-  (`m: map[int, int](n, c)`, `s: stack[int](k)`, `t: tagged[order]`,
+  (`m: map[int, int](n)`, `s: stack[int](k)`, `t: tagged[order]`,
   whatever the type arguments) are tracked like any other:
   `h.s.items[0] = 1` is a write, and the outer record's invariant may
   speak about `m.keys`.

@@ -107,9 +107,12 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 			}
 		}
 		t := fs.infer(e.Args[0])
-		if arch := fs.c.archOf(t); arch != nil {
-			throw(diag.Errorf(e.Args[0].Info().Pos, "cannot free a value of type parameter '%s'", arch.param).
-				Note("'%s' may stand for a type that is not freed, like int; return the value or pass it on", arch.param))
+		if fs.c.archOf(t) != nil || !isLinear(t) {
+			// A value of a type parameter is dropped as its type needs
+			// (the instance decides); a copyable value has nothing to
+			// free, so free(x) drops any value: generic code over
+			// copyable and linear types alike.
+			return TyUnit{}
 		}
 		if et, ok := t.(TyEnum); ok && et.Lin {
 			return TyUnit{} // frees every node of the value
@@ -121,7 +124,7 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 		case TyArr, TyRec: // a record goes with everything it holds
 		case TyHandle: // calls the extern type's drop function
 		default:
-			errf(e.Args[0].Info().Pos, "free expects an array, a record, a linear enum, a linear function value or an extern handle, found %s", shape(t))
+			errf(e.Args[0].Info().Pos, "free expects an array, a record, a linear enum, a linear function value, an extern handle or a copyable value, found %s", shape(t))
 		}
 		return TyUnit{}
 	case "print", "println":

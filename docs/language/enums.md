@@ -257,6 +257,15 @@ free it. A nullary variant (`l == Nil`) is fine. Statically the result
 is an unknown `bool`, except that for an enum without indices, equal
 values have equal tags.
 
+`<`, `<=`, `>` and `>=` order simple enums by declaration, texts by
+their bytes (a proper prefix first: `"ab" < "abc" < "b"`) and records
+whose fields all have an order (int, nat, float, simple enums, texts and
+such records; not bool, str, arrays or enums with payloads) field by
+field in declaration order, the first difference deciding. Both sides
+are borrowed, as for `==`; that is the `Ord` that makes texts and
+records keys of a `map` ([Collections](collections.md)). Enums with
+payloads have no order.
+
 `print` and `println` show such a value like source text, again borrowing
 it: `Circle(2)`, `Rect(4, 5)`, `Dot`, `Cons(1, Cons(2, Nil))`. A record
 shows as `order { id: 3, price: 10 }` (`name {}` when it has no fields).

@@ -107,7 +107,11 @@ call, the type argument is checked against the bounds, so
 order; see [When it goes wrong](#when-it-goes-wrong)).
 
 Notice `for x in a` in `largest`: it copies each element into `x`, which
-is fine for an `Ord` type, since every built-in bound implies `Copy`.
+is fine for an `Ord` type: in the declaration's own check every
+built-in bound implies `Copy`. (Texts and records have `Ord` too but are
+linear; `largest` at a text is then rejected in that instance, where
+`x` would be a copy. A generic meant for them takes `&T` and moves each
+value once; see [Generics](../language/generics.md#bounds).)
 
 ### `T: type` and linear types
 

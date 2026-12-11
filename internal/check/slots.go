@@ -449,7 +449,7 @@ func (c *checker) recSym(t TyRec) sym {
 	for i, p := range def.Params[:len(def.Params)-def.Extra] {
 		idx[p.Display] = t.Idx[i]
 	}
-	return sym{other: tyString(t), fields: c.fieldSyms(def, t.Idx), idx: idx}
+	return sym{other: tyString(t), fields: c.fieldSyms(def, t.Idx), idx: idx, opaqueVal: true} // a whole record: dropped in an instance (opaque.go)
 }
 
 // fieldSyms is what the fields of a record value with indices idx mean

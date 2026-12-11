@@ -2,8 +2,7 @@
 
 Tygin's standard collections are ordinary Tygin code in `std/`,
 verified like any program: a growable vector, an ordered map, an
-ordered set, a double-ended queue, a hash map, and a map and a set
-keyed by texts. Lookups that may find nothing
+ordered set, a double-ended queue and a hash map. Lookups that may find nothing
 give the built-in [`option[T]`](errors.md) (`None` / `Some(value)`). Import the ones you need
 (`import "std/vec"`: the standard library, found wherever your file is) instead of hand-rolling arrays with a
 length:
@@ -11,16 +10,14 @@ length:
 | Module | Type | What |
 |---|---|---|
 | `std/vec.tgn` | `vec[T](n, c)` | growable vector: `n` elements, capacity `c`; also of records and texts |
-| `std/map.tgn` | `map[K, V](n, c)` | ordered map: `n` entries with distinct keys, sorted, binary search; values also records and texts |
-| `std/set.tgn` | `set[T](n, c)` | ordered set of `n` elements, on top of `map` |
+| `std/map.tgn` | `map[K, V](n)` | ordered map: `n` entries with distinct keys, sorted, binary search; keys also texts and records, values of any type |
+| `std/set.tgn` | `set[T](n)` | ordered set of `n` elements (also texts and records), on top of `map` |
 | `std/deque.tgn` | `deque[T](n, f)` | double-ended queue: two stacks; also of records and texts |
-| `std/textmap.tgn` | `textmap[V](n)` | ordered map keyed by owned texts (by `text_cmp`); values of any type |
-| `std/textset.tgn` | `textset(n)` | ordered set of owned texts, on top of `textmap` |
 | `std/hashmap.tgn` | `hashmap[K, V](n, c)` | hash map: `n` entries in `c` slots, open addressing; keys need the trait `Hash` (`std/hash.tgn`) |
 
 Every library file is checked with `overflow check`, so no library
 arithmetic overflows: capacities are bounded in the type's invariant
-(`vec`, `map`, `set`, `deque`, `textmap` and `textset` at most 2^48,
+(`vec`, `map`, `set` and `deque` at most 2^48,
 `hashmap` at most 2^40). A collection that is full at its maximum capacity stops the
 program with an error when it would grow; no machine holds that many
 elements.
@@ -67,27 +64,32 @@ yours afterwards.
 The indices are part of the type: `vec[int](n, c)` has `n` elements
 and room for `c`, with `0 <= n <= c` and `c > 0`. Inside a loop
 invariant, `assert` or `decreases`, `v.n` names the length of a `var`
-or parameter `v` (`m.n`, `s.n`, `d.n` likewise). Signatures write the
+or parameter `v` (`m.n`, `s.n`, `d.n` likewise). A `map[K, V](n)` and a
+`set[T](n)` have only their size as an index: their arrays hold exactly
+the entries. Signatures write the
 indices like any record: `fn total(v: &vec[int](n, c)) -> int`, or leave
 them out to mean "some": `fn make() -> vec[int]`. A result whose size
 is computed uses `_` for the capacity: `-> vec[T](n + 1, _)`.
 
 The element types are those an array can hold, with the bounds each
 collection needs, declared on the types themselves (`type map[K: Ord,
-V: Copy]`): `Copy` for elements and values (int, nat, bool, str, float,
-simple enums), `Ord` for map keys and set elements (int, nat, float,
-simple enums by declaration order), `Hash + Eq` for hash map keys (int,
-bool, and simple enums with an `impl Hash`; see [Traits](traits.md)).
-`vec` alone also holds records, texts and linear enums
-([below](#vectors-of-records-and-texts)); arrays cannot be elements.
+V: type]`): `Copy` for the functions that copy elements and values
+(int, nat, bool, str, float, simple enums), `Ord` for map keys and set
+elements (int, nat, float, simple enums by declaration order, texts by
+their bytes, and records whose fields all have an order, field by
+field; see [Generics](generics.md#bounds)), `Hash + Eq + Copy` for hash
+map keys (int, bool, and simple enums with an `impl Hash`; see
+[Traits](traits.md)). `vec`, `deque` and map values also hold records,
+texts and linear enums ([below](#vectors-of-records-and-texts)), map
+keys and set elements texts and records; rows of arrays are elements of
+a `vec` only.
 
-Each constructor of the copying collections takes a *fill* value
-(`vec_new(0)`, `map_new(0, "")`): it fixes the element type, so
-`vec_new("")` is a `vec[str]`. For maps, sets and deques arrays are
-created full and the fill is what unused capacity holds; it is never
-read back. A `vec` grows its array with `arr_push` instead
-([Growable arrays](arrays.md#growable-arrays)), so its fill is unused, and
-`vec_empty[T = order]()` needs none.
+Some constructors take a *fill* value (`vec_new(0)`, `map_new(0, "")`,
+`set_new(0)`): it fixes the element type, so `vec_new("")` is a
+`vec[str]`; it is dropped (a `hashmap` keeps it in unused slots, never
+read back). The `_empty` constructors name the types instead and need
+no value: `vec_empty[T = order]()`, `map_empty[K = text, V = int]()`,
+`set_empty[T = text]()`.
 
 ## `vec`: growable vectors
 
@@ -210,30 +212,38 @@ fn main() {
 
 ## `map`: ordered maps
 
-Keys are kept sorted in one array and values in another, so a lookup is
-a binary search (O(log n)) and an insert or removal shifts the entries
-after it (O(n)). Walking the map by index gives the keys in increasing
-order.
+Keys are kept sorted in one array and values in another, both of
+exactly the `n` entries, so a lookup is a binary search (O(log n)) and
+an insert or removal shifts the entries after it (O(n)). Walking the
+map by index gives the keys in increasing order.
+
+A key is **moved in** by `map_insert`/`map_put` (if the map has an equal
+key already, the new one is dropped); every lookup and removal
+**borrows** the key it looks for (`&K`). For copyable keys that changes
+nothing at the call (`map_has(m, 7)`: an `&int` parameter takes an int);
+a text key is lent (`map_has(m, t)`, `t` stays yours).
 
 | Function | Type | Notes |
 |---|---|---|
-| `map_new(k0, v0)` | `-> map[K, V](0, 8)` | `k0` fills unused key slots, `v0` names the value type |
-| `map_empty[V = order](k0)` | `-> map[K, V](0, 8)` | for values of any type (`V: type`) |
-| `map_insert(m, k, v)` | `map[K, V](n, c), K, V -> map[K, V](p, _)` | sets or adds; `n <= p <= n + 1`, `p > 0`; `p == n` exactly when `k` was there |
-| `map_remove(m, k)` | `map[K, V](n, c), K -> map[K, V](p, c)` | `p == n` or `p == n - 1`, the latter exactly when `k` was there |
-| `map_get(m, k)` | `&map[K, V](n, c), K -> option[V]` | `None` exactly when `k` is missing |
-| `map_get_or(m, k, d)` | `&map[K, V](n, c), K, V -> V` | `d` when `k` is missing |
+| `map_new(k0, v0)` | `-> map[K, V](0)` | `k0` and `v0` name the types (both dropped) |
+| `map_empty[K = text, V = order]()` | `-> map[K, V](0)` | any key and value types |
+| `map_insert(m, k, v)` | `map[K, V](n), K, V -> map[K, V](p)` | sets or adds; `n <= p <= n + 1`, `p > 0`; `p == n` exactly when `k` was there |
+| `map_remove(m, k)` | `map[K, V](n), &K -> map[K, V](p)` | `p == n` or `p == n - 1`, the latter exactly when `k` was there; drops the key and value |
+| `map_get(m, k)` | `&map[K, V](n), &K -> option[V]` | `None` exactly when `k` is missing |
+| `map_get_or(m, k, d)` | `&map[K, V](n), &K, V -> V` | `d` when `k` is missing |
 | `map_has(m, k)` | `-> bool` | `map_in_keys(m.keys, n, k)` |
 | `map_size(m)` | `-> int(n)` | |
-| `map_key(m, i)`, `map_val(m, i)` | `&map[K, V](n, c), int -> K` / `V` | the `i`-th entry in key order; requires `0 <= i < n` |
+| `map_key(m, i)`, `map_val(m, i)` | `&map[K, V](n), int -> K` / `V` | the `i`-th entry in key order; requires `0 <= i < n` (`K: Copy` / `V: Copy`; else read `m.keys[i]`, `m.vals[i]` in place) |
 | `map_find(m, k)` | `-> int` | where `k` is or would go: `0 <= i <= n` |
-| `map_index(m, k)` | `&map[K, V](n, c), K -> int` | the index of `k` (then `m.keys[i] == k`), or `-1` when `k` is missing |
-| `map_put(m, k, v)` | `map[K, V](n, c), K, V -> (option[V], map[K, V](p, _))` | moves `v` in; gives back the value `k` had (`None` exactly when `k` is new) |
-| `map_take(m, k)` | `map[K, V](n, c), K -> (option[V], map[K, V](p, c))` | moves the value of `k` out and drops the entry (`None` and `p == n` when `k` is missing) |
+| `map_index(m, k)` | `&map[K, V](n), &K -> int` | the index of `k` (then `m.keys[i] == k`), or `-1` when `k` is missing |
+| `map_put(m, k, v)` | `map[K, V](n), K, V -> (option[V], map[K, V](p))` | moves `k` and `v` in; gives back the value `k` had (`None` exactly when `k` is new) |
+| `map_take(m, k)` | `map[K, V](n), &K -> (option[V], map[K, V](p))` | moves the value of `k` out and drops the entry (`None` and `p == n` when `k` is missing) |
+| `map_take_entry(m, k)` | `map[K, V](n), &K -> (option[K], option[V], map[K, V](p))` | moves the stored key and value out |
 
-`map_insert`, `map_remove`, `map_get`, `map_get_or` and `map_val` copy
-or drop values, so they need `V: Copy`; the others work for every value
-type.
+`map_insert`, `map_get`, `map_get_or` and `map_val` copy values, so they
+need `V: Copy`, and `map_key` needs `K: Copy`; the others work for
+every key and value type (`free(x)` drops a value of any type, so the
+library drops a key or value it no longer needs whatever it is).
 
 ```tygin
 import "std/map"
@@ -276,8 +286,8 @@ The values of a map may be records and texts (`map[int, order]`,
 `map_take`, and in between they live in `m.vals`, an `arr(V, n)` of
 exactly the values in key order. `map_index` finds a key's index, and
 `m.vals[i]` is then read, lent (`f(m.vals[i])`) or changed in place
-(`m.vals[i].price = 5`, `replace(m.vals, i, v)`). Keys stay `Ord`
-scalars; for text keys use `textmap` (below).
+(`m.vals[i].price = 5`, `replace(m.vals, i, v)`). Keys may be texts and
+records too ([below](#maps-and-sets-keyed-by-texts-or-records)).
 
 ```tygin
 import "std/map"
@@ -301,7 +311,7 @@ fn drop(o: option[order]) {
 }
 
 fn main() {
-  var book = map_empty[K = int, V = order](0);
+  var book = map_empty[K = int, V = order]();
   for i in 0..5 invariant true {
     let (old, b) = map_put(book, 10 - i, new_order(i, 3 * i));
     book = b;
@@ -397,8 +407,9 @@ fn main() {
 }
 ```
 
-For **other key types** (floats) and for values other than ints, bools
-and simple enums, these clauses say nothing: their arrays' contents
+For **other key types** (floats, texts, records) and for values other
+than ints, bools and simple enums, these clauses say nothing: their
+arrays' contents
 are not tracked, so in those instances of the generic functions the
 clauses are dropped (see [Generics](generics.md#contents-specs-in-generic-code)).
 A `map[float, int]` still proves its sizes, and `map_has` still answers
@@ -407,17 +418,19 @@ there.
 
 ## `set`: ordered sets
 
-A `set[T](n, c)` is a `map[T, bool]` inside: the same costs, elements in
-increasing order by index.
+A `set[T](n)` is a `map[T, bool]` inside: the same costs, elements in
+increasing order by index (`s.items.keys[i]`). `set_add` moves its
+element in; `set_has` and `set_remove` borrow theirs.
 
 | Function | Type | Notes |
 |---|---|---|
-| `set_new(fill)` | `-> set[T](0, 8)` | |
-| `set_add(s, x)` | `set[T](n, c), T -> set[T](p, _)` | `n <= p <= n + 1`, `p > 0`; `x` a member, the others kept |
-| `set_remove(s, x)` | `set[T](n, c), T -> set[T](p, c)` | `p == n` or `p == n - 1`; `x` not a member, the others kept |
-| `set_has(s, x)` | `-> bool` | `map_in_keys(s.items.keys, n, x)` |
+| `set_new(fill)` | `-> set[T](0)` | `fill` names the element type (dropped) |
+| `set_empty[T = text]()` | `-> set[T](0)` | any element type |
+| `set_add(s, x)` | `set[T](n), T -> set[T](p)` | `n <= p <= n + 1`, `p > 0`; `x` a member, the others kept |
+| `set_remove(s, x)` | `set[T](n), &T -> set[T](p)` | `p == n` or `p == n - 1`; `x` not a member, the others kept |
+| `set_has(s, x)` | `&set[T](n), &T -> bool` | `map_in_keys(s.items.keys, n, x)` |
 | `set_size(s)` | `-> int(n)` | |
-| `set_at(s, i)` | `&set[T](n, c), int -> T` | the `i`-th smallest (`s.items.keys[i]`); requires `0 <= i < n` |
+| `set_at(s, i)` | `&set[T](n), int -> T` | the `i`-th smallest (`s.items.keys[i]`); requires `0 <= i < n` (`T: Copy`) |
 
 As for maps, membership is specified for int elements: the set's
 members are `s.items.keys[0 .. n)`, strictly increasing (the set's
@@ -475,50 +488,56 @@ fn main() {
 }
 ```
 
-## `textmap` and `textset`: keyed by texts
+## Maps and sets keyed by texts or records
 
-A `textmap[V](n)` maps owned texts to values of any type, keys kept
-sorted by `text_cmp`, so a lookup is a binary search; `textset(n)` is a
-set of owned texts on top of it. Keys are moved in (and freed when
-their entry goes, or at once when the key was already there); lookups
-borrow the text they look for. Text contents are not tracked, so only
-sizes are specified.
-
-| Function | Type | Notes |
-|---|---|---|
-| `textmap_new[V = int]()` | `-> textmap[V](0)` | |
-| `textmap_put(m, k, v)` | `textmap[V](n), text, V -> (option[V], textmap[V](p))` | moves `k` and `v` in; the old value back (`None` exactly when `k` is new, `p == n + 1`) |
-| `textmap_take(m, k)` | `textmap[V](n), &text -> (option[V], textmap[V](p))` | moves the value out and frees the key |
-| `textmap_index(m, k)` | `&textmap[V](n), &text -> int` | index of `k`, or `-1`: `m.vals[i]` is its value, `m.keys[i]` its key, in place |
-| `textmap_get(m, k)` | `-> option[V]` | `V: Copy` |
-| `textmap_has(m, k)`, `textmap_size(m)` | `-> bool`, `-> int(n)` | |
-| `textset_new()` | `-> textset(0)` | |
-| `textset_add(s, t)` | `textset(n), text -> textset(p)` | `n <= p <= n + 1`; `t` moved in (freed if already there) |
-| `textset_remove(s, t)` | `textset(n), &text -> textset(p)` | `p == n` or `p == n - 1` |
-| `textset_has(s, t)`, `textset_size(s)` | `-> bool`, `-> int(n)` | members in order: `s.items.keys[i]` |
+Texts have `Ord` (their bytes, a proper prefix first: `"ab" < "b"`),
+and so do records whose fields all have one (compared field by field,
+in declaration order), so the same `map` and `set` hold them as keys.
+Keys are moved in (and dropped when their entry goes, or at once when
+an equal key was already there); lookups borrow the key they look for.
+Their contents are not tracked, so only sizes are specified. Keys are
+read in place: `m.keys[i]`, `s.items.keys[i]`; `map_take_entry` gives
+the stored key back.
 
 ```tygin
-import "std/textset"
+import "std/map"
+import "std/set"
+
+type pt { x: int, y: int }
+
+impl pt {
+  fn pt_new(x: int, y: int) -> pt = pt { x: x, y: y }
+}
 
 fn main() {
-  var seen = textset_new();
-  seen = textset_add(seen, text_of("pear"));
-  seen = textset_add(seen, text_of("fig"));
-  seen = textset_add(seen, text_of("pear"));  // already there: freed
-  for i in 0..textset_size(seen) invariant true {
+  var seen = set_empty[T = text]();
+  seen = set_add(seen, text_of("pear"));
+  seen = set_add(seen, text_of("fig"));
+  seen = set_add(seen, text_of("pear"));  // already there: dropped
+  for i in 0..set_size(seen) invariant true {
     println(seen.items.keys[i]);  // fig, pear
   }
-  var ages = textmap_new[V = int]();
-  let (_, a) = textmap_put(ages, text_of("ada"), 36);
-  ages = a;
+  var ages = map_empty[K = text, V = int]();
+  ages = map_insert(ages, text_of("ada"), 36);
   let k = text_of("ada");
-  match textmap_get(ages, k) {
+  match map_get(ages, k) {
     Some(n) => println(n),  // 36
     None => println("none"),
   }
   free(k);
   free(ages);
   free(seen);
+
+  var names = map_empty[K = pt, V = text]();
+  let (o, m) = map_put(names, pt_new(1, 2), text_of("a"));
+  free(o);  // None: the key is new
+  let q = pt_new(1, 2);
+  let i = map_index(m, q);
+  if i >= 0 {
+    println(m.vals[i]);  // a
+  }
+  free(q);
+  free(m);
 }
 ```
 
@@ -529,10 +548,13 @@ and a state per slot: empty, full or removed). Removing leaves a
 removed mark that lookups step over and inserts reuse; the map grows
 (doubling, or rehashing at the same size when most slots are marks)
 before it gets half full, so inserts and lookups take O(1) expected
-time. Keys need `Hash + Eq`: `std/hash.tgn` (imported by
-`hashmap.tgn`) has the trait and impls for `int`, `bool` and `option[T]`; give your
-key types an `impl Hash`. Walking the map visits slots in no particular
-order.
+time. Keys need `Hash + Eq + Copy` and values `Copy` (every slot holds
+a key and a value, unused ones a copy of the fill): `std/hash.tgn`
+(imported by `hashmap.tgn`) has the trait and impls for `int`, `bool`,
+`text` and `option[T]`; give your key types an `impl Hash`. (The `text`
+impl serves records holding texts, whose own impls call `hash(r.name)`;
+texts and records are not `Copy`, so they are keys of a `map`, not of a
+`hashmap`.) Walking the map visits slots in no particular order.
 
 Every `impl Hash` must make equal keys hash alike, and the checker
 proves it from two rules (a trait's contract cannot state it, since it
@@ -673,7 +695,7 @@ import "std/vec"
 import "std/map"
 
 // The last element of v plus the value stored under that key, if any.
-fn last_lookup(v: vec[int](n, c), m: &map[int, int](p, q)) -> option[int] {
+fn last_lookup(v: vec[int](n, c), m: &map[int, int](p)) -> option[int] {
   let (last, rest) = vec_try_pop(v);
   free(rest);  // no owned value may be alive at a '?'
   let k = last?;
@@ -745,11 +767,10 @@ fn main() {
   size is not exact (an insert adds at most one entry, not exactly one
   for a new key). Every `impl Hash` is still checked to hash equal keys
   alike.
-- **Records and texts as keys**: `vec`, `deque`, `map` values and
-  `textmap` values hold any type, but keys and set elements are `Ord`
-  scalars, or texts in `textmap`/`textset`; a set or hash map of records
-  is not there (records have no order or hash). Hash maps keep `Copy`
-  keys and values.
-- **A fill value is needed** for the keys of a `map` (`map_empty(k0)`),
-  for `set` and for `hashmap`; `vec`, `deque`, `textmap` and `textset`
-  need none.
+- **Records and texts as keys**: `vec`, `deque` and `map` values hold
+  any type, and map keys and set elements may be texts and records with
+  an order, but their contents are not tracked, so only sizes are
+  proved. Hash maps keep `Copy` keys and values (every slot holds one:
+  a fill value is needed); records and texts go in a `map`.
+- **A fill value is needed** for `hashmap`; `vec`, `deque`, `map` and
+  `set` have `_empty` constructors that need none.

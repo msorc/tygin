@@ -14,9 +14,10 @@ or becomes a general-purpose language that also verifies.
    keys/values, the value inside `map_get`'s (and `hashmap_get`'s)
    `Some`, and `vec`'s
    contents through the generic functions rather than `vec_*_int`;
-   hash maps with record or text values, and keys that are texts in the
-   generic `map`/`set`/`hashmap` (an order bound for linear types, so
-   `textmap`/`textset` need not be separate).
+   hash maps with text or record keys and values (`map`/`set` take them;
+   the hash map's slot arrays are filled, so it needs dense entries
+   behind an index table); `Ord` without `Copy` in a generic's own check
+   (today linearity at a text or record is checked per instance).
 2. **Standard library.** kqueue on
    macOS, TLS on sockets; time zones: abbreviations, wall-clock to
    instant conversion and Julian-day footer rules (`std/tz` has offsets

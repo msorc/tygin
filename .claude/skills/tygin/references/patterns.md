@@ -758,16 +758,18 @@ fn main() {
 - `set.tgn` (`set_add`, `set_has`, `set_size`, `set_at`) and `deque.tgn`
   (`deque_push_back`, `deque_pop_front`, ...) work the same way; the full
   API is in `docs/language/collections.md`.
-- Records and texts as values: `var b = map_empty[K = int, V = order](0);`,
+- Records and texts as values: `var b = map_empty[K = int, V = order]();`,
   `let (old, b2) = map_put(b, k, o);` (moves `o` in, gives the old value
   as an `option`, free it or match it), `let i = map_index(b, k);` then
   `b.vals[i].price` / `b.vals[i].price = 5` in place, `let (x, b3) =
   map_take(b, k);`. A queue of records: `var q = deque_empty[T =
-  order]();`, `deque_push_back`, `deque_pop_front` (moves out). Texts as
-  keys: `std/textmap` (`textmap_new[V = int]()`, `textmap_put(m, t, v)`,
-  `textmap_index(m, &t)`, `textmap_get`, `textmap_take`) and
-  `std/textset` (`textset_add(s, t)`, `textset_has(s, &t)`); members in
-  order are `s.items.keys[i]`. Sizes only are proved for texts.
+  order]();`, `deque_push_back`, `deque_pop_front` (moves out). Texts
+  (and records) as keys: the same `map` and `set` (`map_empty[K = text,
+  V = int]()`, `map_insert(m, t, v)` moves `t` in, `map_index(m, t)`,
+  `map_get`, `map_take` and `map_has` borrow `t`; `set_empty[T =
+  text]()`, `set_add(s, t)`, `set_has(s, t)`); keys in order are
+  `m.keys[i]` / `s.items.keys[i]`, read in place. Sizes only are proved
+  for them.
 - `hashmap.tgn` is a hash map with the same shape (`hashmap_new(k0, v0)`,
   `hashmap_insert`, `hashmap_get_or`, `hashmap_has`, `hashmap_remove`,
   sizes proved; for int and simple-enum keys also the key set

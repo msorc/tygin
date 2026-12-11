@@ -233,7 +233,7 @@ and `parse_int(t)`, or parse bytes until `read_byte()` is `-1`
 | `arr_new cannot fill an array with order: one value cannot fill every slot` | Records and texts start empty and grow: `var a = arr_empty[T = order](n); a = arr_push(a, x);` (or `vec_empty[T = order]()`) |
 | `cannot move an element out of the array` | `a[i]` of a linear enum borrows; `match replace(a, i, Empty) { ... }` takes it out |
 | `calls to 'f' are not allowed here` | `assert`/contracts cannot call runtime functions: bind the result with `let` first, or state the property with a `spec fn` |
-| `'==' compares ints, bools or enums, not str` | Strings cannot be compared: `let ta = text_of(a); let tb = text_of(b);`, then `text_eq(ta, tb)` and free both; or use an enum |
+| `'==' compares ints, bools, enums, texts or records, not str` | Strings cannot be compared: `let ta = text_of(a); let tb = text_of(b);`, then `ta == tb` and free both; or use an enum |
 | `expected index Paid, got Created` | A typed transition was skipped: call the transition function first (this is the point of state-indexed records) |
 | `'x' would leak if this '?' returns early` | Free (or hand on) owned arrays/texts/records before the `?`, or `match` by hand and use them up in both arms |
 | `'?' cannot be used in a loop's condition, invariant or measure` | bind the value with `let v = e?;` before the loop or in the body |
@@ -349,17 +349,23 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   `hashmap_get_or` the value `hashmap_at(m.keys, m.vals, m.state,
   c)[k]`, other keys keep theirs (`h.c` is a var map's capacity). They
   are linear records: `var v = vec_new(0); v = vec_push(v, x); ...
-  free(v);`, with `v.n` (the length index) in loop invariants. Keys and
-  set elements are `Copy`/`Ord` scalars and simple enums, but a `vec`, a
-  `deque` and map values also hold records and texts: `var v =
+  free(v);`, with `v.n` (the length index) in loop invariants. Map keys
+  and set elements are `Ord`: scalars, simple enums, texts (by bytes) and
+  records (field by field); a `vec`, a `deque` and map values hold any
+  type, records and texts too: `var v =
   vec_empty[T = order](); v = vec_push(v, o);`, read in place with
   `v.data[i].price`, written in place with `v.data[i].price = 5` (or
   pass `v.data[i]` to a `&` parameter), taken out with `vec_pop` /
   `vec_replace(v, i, x)`; `vec_get` and `vec_set` need `Copy`. A map of
-  records: `map_empty[K = int, V = order](0)`, `map_put(m, k, o)` and
+  records: `map_empty[K = int, V = order]()`, `map_put(m, k, o)` and
   `map_take(m, k)` (both give `(option[V], map)`), `map_index(m, k)`
-  then `m.vals[i]`; `deque_empty[T = order]()`; text keys:
-  `std/textmap` (`textmap[V](n)`) and `std/textset`. `vec_try_pop`,
+  then `m.vals[i]`; `deque_empty[T = order]()`; text keys: `var m =
+  map_empty[K = text, V = int](); m = map_insert(m, t, 1);` (moves `t`
+  in), `map_has(m, u)` / `map_index(m, u)` / `map_remove(m, u)` borrow
+  `u`, keys read in place `m.keys[i]`, `set_empty[T = text]()`;
+  `free(x)` drops a value of any type (copyable ones: nothing to do).
+  Hash map keys and values stay `Copy` (`impl Hash for text` exists for
+  records' own impls). `vec_try_pop`,
   `vec_try_get` and `map_get` give the built-in `option`, so `?` works
   on them (free any collection still alive before the `?`). In a
   `checked fn` their preconditions are still proved: use the `try`
@@ -510,13 +516,16 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   `option[text]`, `option[arr(int)]`, `result[order, E]`, `pair[order, int]`
   are linear like what they hold (free them or match them; no `Copy`),
   and so are `vec[order]`/`vec[text]`. Give type parameters bounds for what the body does:
-  `[T: Eq]` for `==`, `[T: Ord]` for `<` (int, float, simple enums; not
-  str or bool), `[T: Show]` for `print`, `[T: Copy]` to use a value twice
-  or drop it; join with `+`. A bounded generic is checked once against
-  its bounds and at each call; with only `T: type` it is checked per
-  instance (so `==` fails there for str and enums or records holding one).
-  Records and enums whose fields have `Eq`/`Show` satisfy those bounds;
-  they are linear, so take `&T`. In a bounded
+  `[T: Eq]` for `==`, `[T: Ord]` for `<` (int, float, simple enums,
+  texts by bytes, records field by field; not str or bool), `[T: Show]`
+  for `print`, `[T: Copy]` to use a value twice; join with `+`. A
+  bounded generic is checked once against its bounds and at each call;
+  with only `T: type` it is checked per instance (so `==` fails there for
+  str and enums or records holding one). Texts, and records and enums
+  whose fields have `Eq`/`Ord`/`Show`, satisfy those bounds; they are
+  linear, so take `&T` (a plain copy at an int) and drop a `T` you no
+  longer need with `free(x)` (any type; nothing happens for a copyable
+  one). In a bounded
   generic a `T` has no arithmetic, `match` or static value. Generic
   `max`, `min`, `clamp`, `max_of`, `min_of`, `index_of`, `is_sorted`,
   `sort` are in `std/order.tgn`.

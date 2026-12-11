@@ -11,7 +11,7 @@ import "std/order"
 import "std/mset"
 import "std/json"
 import "std/time"
-import "std/textset"
+import "std/hash"
 
 fn main() {
   var v = vec_new(0);
@@ -48,7 +48,7 @@ fn main() {
   println(o1);
   println(o2);
   free(m2);
-  var mt = map_empty[K = int, V = text](0);
+  var mt = map_empty[K = int, V = text]();
   let (o3, mt1) = map_put(mt, 1, text_of("x"));
   match o3 { Some(q) => free(q), None => {} }
   free(mt1);
@@ -74,21 +74,23 @@ fn main() {
   let (t1, dq1) = deque_pop_back(dq);
   free(t1);
   free(dq1);
-  var tm = textmap_new[V = int]();
-  let (o4, tm1) = textmap_put(tm, text_of("k"), 1);
+  var tm = map_empty[K = text, V = int]();
+  let (o4, tm1) = map_put(tm, text_of("k"), 1);
   let key = text_of("k");
-  println(textmap_index(tm1, key));
-  println(textmap_has(tm1, key));
-  println(textmap_size(tm1));
-  match textmap_get(tm1, key) { Some(q) => println(q), None => println(0) }
-  let (o5, tm2) = textmap_take(tm1, key);
+  println(map_index(tm1, key));
+  println(map_has(tm1, key));
+  println(map_size(tm1));
+  match map_get(tm1, key) { Some(q) => println(q), None => println(0) }
+  let (k5, o5, tm2) = map_take_entry(tm1, key);
+  free(k5);
   free(tm2);
-  var ts = textset_new();
-  ts = textset_add(ts, text_of("k"));
-  println(textset_has(ts, key));
-  println(textset_size(ts));
-  ts = textset_remove(ts, key);
+  var ts = set_empty[T = text]();
+  ts = set_add(ts, text_of("k"));
+  println(set_has(ts, key));
+  println(set_size(ts));
+  ts = set_remove(ts, key);
   free(ts);
+  println(hash(key));
   free(key);
   var h = hashmap_new(0, 0);
   h = hashmap_insert(h, 1, 2);

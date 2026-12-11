@@ -104,7 +104,7 @@ From loosest to tightest:
 | `==>` | implication (static expressions only) |
 | `\|\|` | or (the right side is checked knowing the left is false) |
 | `&&` | and (the right side is checked knowing the left is true) |
-| `==` `!=` `<` `<=` `>` `>=` | comparisons; `==`/`print` work structurally on records and enums ([Equality](language/enums.md#equality-and-printing)); `<` needs `Ord` |
+| `==` `!=` `<` `<=` `>` `>=` | comparisons; `==`/`print` work structurally on records and enums ([Equality](language/enums.md#equality-and-printing)); `<` needs `Ord`; texts compare by bytes (`a == b`, `a < b`, borrowed), records with `<` field by field |
 | `\|` | bitwise or (ints) |
 | `^` | bitwise exclusive or |
 | `&` | bitwise and (`x & 0xff` is exactly `x mod 256`; `0 <= x & m <= m` for `m >= 0`) |
@@ -202,7 +202,7 @@ their length (`len(s)`, `s[i..j]`): `sorted(a[lo..hi])` passes `hi - lo` along.
 | `arr_push(a, x)` | moves `a` and `x` in: `arr(T, n + 1)` with `x` at index `n` (the buffer doubles when full) |
 | `arr_pop(a)` | `(x, rest)`: the last element, moved out, and `arr(T, n - 1)` (`n > 0` proved) |
 | `len(a)` | the length (of arrays and texts; `len(tx)` of a counted endpoint in proofs) |
-| `free(x)` | release an array, text, record, linear enum, extern handle, trait object, linear function value (`own fn`, `once fn`) or collection, with everything it owns |
+| `free(x)` | release an array, text, record, linear enum, extern handle, trait object, linear function value (`own fn`, `once fn`) or collection, with everything it owns; a copyable value (or a `T` in generic code) is dropped too (for a copyable one, nothing happens) |
 | `slice(a, i, j)` | an owned copy of elements `i..j-1` (`0 <= i <= j <= n` proved), contents known |
 | `replace(a, i, v)` | swap `v` into slot `i` of an array (of linear values: linear enums, records, texts; or of copyable ones, like `a[i] = v`); returns the old element |
 | `try_get(a, i)` / `try_set(a, i, v)` / `try_div(a, b)` | runtime-tested: `maybe[T]` (`Just(v)`/`Nothing`), `bool`, `maybe[int]` ([Gradual](language/gradual.md)) |
@@ -234,7 +234,7 @@ Pages: [Basics](language/basics.md#built-ins), [Texts and files](language/text-a
 | `append_text(a, b)`, `append_byte(a, b)` | `text(n + m)`, `text(n + 1)`; use up `a`, grow in place |
 | `byte_at(t, i)`, `t[i]` | `0..255`, `0 <= i < n` proved |
 | `slice(t, i, j)` | `text(j - i)` |
-| `text_eq(a, b)`, `text_cmp(a, b)` | `bool`; `-1`, `0`, `1` |
+| `text_eq(a, b)`, `text_cmp(a, b)` | `bool`; `-1`, `0`, `1` (also `a == b`, `a < b`) |
 | `int_to_text(x)`, `float_to_text(x)` | owned digits |
 | `parse_int(t)`, `parse_float(t)` | `maybe_int` (`IsInt(v)`/`NotInt`), `maybe_float` (`IsFloat(v)`/`NotFloat`) |
 
@@ -345,8 +345,9 @@ otherwise.
 | `bound` | `BindFailed(code)`, `Bound(u: udp)` | `bind_udp` |
 | `datagram(max)` | `RecvFailed(code)`, `Datagram(t: text(n), host: text, port: int)` with `0 <= n <= max` | `recv_from` |
 
-Built-in bounds: `Eq` (`==`), `Ord` (`<` and the rest), `Copy` (no
-linear parts), `Show` (`print`, `f"{x}"`); see [Generics](language/generics.md#bounds).
+Built-in bounds: `Eq` (`==`), `Ord` (`<` and the rest: also texts and
+records whose fields have it), `Copy` (no linear parts), `Show` (`print`,
+`f"{x}"`); see [Generics](language/generics.md#bounds).
 
 ## Standard library
 
@@ -356,12 +357,11 @@ linear parts), `Show` (`print`, `f"{x}"`); see [Generics](language/generics.md#b
 | Module | Main contents | Page |
 |---|---|---|
 | `std/vec` | `vec[T](n, c)` (also of records and texts): `vec_new`, `vec_with`, `vec_empty`, `vec_empty_with`, `vec_replace`, `vec_push`, `vec_pop`, `vec_try_pop`, `vec_get`, `vec_try_get`, `vec_set`, `vec_last`, `vec_len`, `vec_cap`, `vec_find`, `vec_clear`, `vec_map`, `vec_sort_by`; `vec_push_int` ... with contents | [Collections](language/collections.md#vec-growable-vectors) |
-| `std/map` | `map[K: Ord, V](n, c)` (values also records and texts): `map_new`, `map_empty`, `map_insert`, `map_remove`, `map_put`, `map_take`, `map_index`, `map_get`, `map_get_or`, `map_has`, `map_size`, `map_key`, `map_val`, `map_find`; for int and simple-enum keys, specs over `map_in_keys(m.keys, n, k)` and the invariant `map_sorted_keys(keys, n)` | [Collections](language/collections.md#map-ordered-maps) |
-| `std/set` | `set[T: Ord](n, c)`: `set_new`, `set_add`, `set_remove`, `set_has`, `set_size`, `set_at`; for int elements, membership `map_in_keys(s.items.keys, n, x)` | [Collections](language/collections.md#set-ordered-sets) |
+| `std/map` | `map[K: Ord, V](n)` (keys also texts and records, values of any type; lookups borrow the key): `map_new`, `map_empty`, `map_insert`, `map_remove`, `map_put`, `map_take`, `map_take_entry`, `map_index`, `map_get`, `map_get_or`, `map_has`, `map_size`, `map_key`, `map_val`, `map_find`; for int and simple-enum keys, specs over `map_in_keys(m.keys, n, k)` and the invariant `map_sorted_keys(keys, n)` | [Collections](language/collections.md#map-ordered-maps) |
+| `std/set` | `set[T: Ord](n)` (also of texts and records): `set_new`, `set_empty`, `set_add`, `set_remove`, `set_has`, `set_size`, `set_at`; for int elements, membership `map_in_keys(s.items.keys, n, x)` | [Collections](language/collections.md#set-ordered-sets) |
 | `std/deque` | `deque[T](n, f)` (also of records and texts): `deque_new`, `deque_empty`, `deque_push_back`/`_front`, `deque_pop_front`/`_back`, `deque_get`, `deque_at`, `deque_front`, `deque_back`, `deque_len` | [Collections](language/collections.md#deque-double-ended-queues) |
-| `std/textmap`, `std/textset` | `textmap[V](n)` keyed by owned texts: `textmap_new`, `textmap_put`, `textmap_take`, `textmap_index`, `textmap_get`, `textmap_has`, `textmap_size`; `textset(n)`: `textset_new`, `textset_add`, `textset_remove`, `textset_has`, `textset_size` | [Collections](language/collections.md#textmap-and-textset-keyed-by-texts) |
-| `std/hashmap` | `hashmap[K: Hash + Eq, V](n, c)`: `hashmap_new`, `hashmap_insert`, `hashmap_remove`, `hashmap_get`, `hashmap_get_or`, `hashmap_has`, `hashmap_size`, ...; for int and simple-enum keys `hashmap_dom(m.keys, m.state, c)` (the key set) and `hashmap_at(..)` (the values) | [Collections](language/collections.md#hashmap-hash-maps) |
-| `std/hash` | `trait Hash` (every impl is checked to hash equal keys alike: deterministic, no floats), impls for `int`, `bool` and `option[T]`, `hash_slot(h, c)` | [Traits](language/traits.md#hashing) |
+| `std/hashmap` | `hashmap[K: Hash + Eq + Copy, V: Copy](n, c)`: `hashmap_new`, `hashmap_insert`, `hashmap_remove`, `hashmap_get`, `hashmap_get_or`, `hashmap_has`, `hashmap_size`, ...; for int and simple-enum keys `hashmap_dom(m.keys, m.state, c)` (the key set) and `hashmap_at(..)` (the values) | [Collections](language/collections.md#hashmap-hash-maps) |
+| `std/hash` | `trait Hash` (every impl is checked to hash equal keys alike: deterministic, no floats), impls for `int`, `bool`, `text` and `option[T]`, `hash_slot(h, c)` | [Traits](language/traits.md#hashing) |
 | `std/order` | `max`, `min`, `clamp`, `max_of`, `min_of`, `index_of`, `is_sorted`, `sort` (generic over `Ord`/`Eq`) | [Generics](language/generics.md#bounds) |
 | `std/mset` | `mset`, `perm`, `swap` and multiset lemmas; `trues`, `bperm`, `swap_bool` for bool arrays | [Specs](language/specs.md#multisets-and-permutations) |
 | `std/tz` | `zone(k)` (linear), `tz_load(name)`, `tz_load_file(path)`, `tz_parse(&t)` (TZif v1-v4 with the POSIX footer, validated on load), `tz_offset(&z, t)` (seconds, +-18h), `date_in_zone(&z, t)`, `tz_count`, `tz_error`, specs `tz_time_ok`, `off_ok` | [Time zones](language/time.md#time-zones-and-daylight-saving) |

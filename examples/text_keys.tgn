@@ -1,0 +1,127 @@
+overflow check
+// Texts and records as keys of the ordered map and set. Texts have Eq,
+// Ord and Show: '==' and '<' compare their bytes (a proper prefix
+// first), borrowing both sides. A record has '<' when all its fields
+// have an order: field by field, in declaration order. Keys are moved
+// in by map_insert / map_put / set_add (and dropped if an equal key is
+// there); lookups and removals borrow the key they look for, and
+// map_take_entry gives the stored key back.
+import "std/map"
+import "std/set"
+import "std/hash"
+
+type pt {
+  x: int,
+  y: int,
+}
+
+impl pt {
+  fn pt_new(x: int, y: int) -> pt = pt { x: x, y: y }
+}
+
+// A record whose own Hash impl hashes its text field (std/hash has
+// impl Hash for text; its result is below 2^48).
+type user {
+  name: text,
+  id: u16,
+}
+
+impl user {
+  fn user_new(name: str, id: u16) -> user = user { name: text_of(name), id: id }
+}
+
+impl Hash for user {
+  fn hash(u: &user) -> int = hash(u.name) + u.id
+}
+
+// count adds one to the count of word w (w is moved in, or freed).
+fn count(m: map[text, int](n), w: text) -> map[text, int](p) {
+  let i = map_index(m, w);
+  if i >= 0 {
+    let c = m.vals[i];
+    if c < 1_000_000_000 {
+      m.vals[i] = c + 1;
+    }
+    free(w);
+    m
+  } else {
+    map_insert(m, w, 1)
+  }
+}
+
+// word is the k-th word of a short text.
+fn word(k: int) -> str =
+  if k % 3 == 0 { "pear" } else if k % 3 == 1 { "apple" } else { "fig" }
+
+// smaller tells whether a is below b, for any ordered type (borrowed).
+fn smaller[T: Ord](a: &T, b: &T) -> bool = a < b
+
+fn main() {
+  let a = text_of("ab");
+  let b = text_of("abc");
+  println(a < b);          // true: a proper prefix comes first
+  println(a == b);         // false
+  println(smaller(b, a));  // false
+  free(a);
+  free(b);
+
+  var counts = map_empty[K = text, V = int]();
+  for k in 0..7 invariant true {
+    counts = count(counts, text_of(word(k)));
+  }
+  for i in 0..map_size(counts) invariant true {
+    println(f"{counts.keys[i]}: {counts.vals[i]}");  // apple: 2, fig: 2, pear: 3
+  }
+  let pear = text_of("pear");
+  println(map_get_or(counts, pear, 0));  // 3
+  let (key, o, rest) = map_take_entry(counts, pear);
+  println(key);  // Some("pear")
+  println(o);    // Some(3)
+  free(key);
+  println(map_size(rest));  // 2
+  free(pear);
+  free(rest);
+
+  var seen = set_empty[T = text]();
+  seen = set_add(seen, text_of("b"));
+  seen = set_add(seen, text_of("a"));
+  seen = set_add(seen, text_of("b"));  // already there: dropped
+  println(set_size(seen));             // 2
+  let t = text_of("a");
+  println(set_has(seen, t));  // true
+  seen = set_remove(seen, t);
+  free(t);
+  if set_size(seen) > 0 {         // only sizes are proved for texts: n is 0 or 1 here
+    println(seen.items.keys[0]);  // b
+  }
+  free(seen);
+
+  var names = map_empty[K = pt, V = text]();
+  let (o1, n1) = map_put(names, pt_new(2, 1), text_of("east"));
+  free(o1);
+  let (o2, n2) = map_put(n1, pt_new(1, 5), text_of("north"));
+  free(o2);
+  println(n2.keys[0]);  // pt { x: 1, y: 5 }: ordered by x, then y
+  let q = pt_new(2, 1);
+  let j = map_index(n2, q);
+  if j >= 0 {
+    println(n2.vals[j]);  // east
+  }
+  free(q);
+  free(n2);
+
+  let u = user_new("ada", 7);
+  let v = user_new("ada", 7);
+  println(hash(u) == hash(v));  // true: equal users hash alike
+  free(u);
+  free(v);
+}
+
+test fn text_order() {
+  let a = text_of("b");
+  let b = text_of("ab");
+  expect(b < a);
+  expect(a != b);
+  free(a);
+  free(b);
+}

@@ -1,0 +1,8 @@
+// expect: type 'text' does not satisfy 'Copy' required by 'map_key'
+import "std/map"
+fn main() {
+  var m = map_empty[K = text, V = int]();
+  m = map_insert(m, text_of("a"), 1);
+  let k = map_key(m, 0);
+  free(m);
+}

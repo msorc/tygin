@@ -297,13 +297,15 @@ fn main() {
 ```
 
 `ranked[bool]` is "type 'bool' does not satisfy 'Ord' required by type
-'ranked'". The collections use this: `map[K: Ord, V: Copy]`,
-`hashmap[K: Hash + Eq, V: Copy]` ([Collections](collections.md)).
+'ranked'". The collections use this: `map[K: Ord, V: type]`,
+`hashmap[K: Hash + Eq + Copy, V: Copy]` ([Collections](collections.md)).
 
 ## Hashing
 
 `std/hash.tgn` declares the trait the hash map uses, with impls for
-`int`, `bool` and (a generic impl) `option[T]` of a hashable `T`, and
+`int`, `bool`, `text` (its bytes; the result is in `0 .. 2^48`, so a
+record's impl may add a few such hashes without overflow) and (a
+generic impl) `option[T]` of a hashable `T`, and
 `hash_slot(h, c)`, which maps any hash `h` to a
 slot `0 <= i < c` of a table of `c > 0` slots (proved; for your own
 tables):

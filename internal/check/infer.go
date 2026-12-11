@@ -1082,11 +1082,12 @@ func (fs *fstate) binary(e *syntax.BinE) Ty {
 		case TyRec:
 			return fs.structEq(e, lt, rt)
 		default:
-			err := diag.Errorf(e.Pos, "'%s' compares ints, bools or enums, not %s", e.Op, shape(lt))
+			if isText(lt) {
+				return fs.textCompare(e, lt, rt) // structural.go
+			}
+			err := diag.Errorf(e.Pos, "'%s' compares ints, bools, enums, texts or records, not %s", e.Op, shape(lt))
 			if _, ok := lt.(TyStr); ok {
-				err = err.Note("str values cannot be compared; compare texts with text_eq: 'let ta = text_of(a); let tb = text_of(b);', then 'text_eq(ta, tb)', then free(ta) and free(tb)")
-			} else if isText(lt) {
-				err = err.Note("compare texts with text_eq(a, b) (same bytes) or text_cmp(a, b) (order); both borrow their arguments")
+				err = err.Note("str values cannot be compared; texts can: 'let ta = text_of(a); let tb = text_of(b);', then 'ta == tb', then free(ta) and free(tb)")
 			}
 			throw(err)
 		}
@@ -1095,10 +1096,16 @@ func (fs *fstate) binary(e *syntax.BinE) Ty {
 		}
 		return TyBool{static.Bin("distinct", l, r)}
 	}
-	if a, ok := lt.(TyEnum); ok {
-		switch e.Op {
-		case "<", "<=", ">", ">=":
+	switch e.Op {
+	case "<", "<=", ">", ">=":
+		if a, ok := lt.(TyEnum); ok {
 			return fs.enumOrder(e, a, rt)
+		}
+		if isText(lt) {
+			return fs.textCompare(e, lt, rt) // structural.go
+		}
+		if _, ok := lt.(TyRec); ok {
+			return fs.structOrder(e, lt, rt) // structural.go
 		}
 	}
 	if static.BitOps[e.Op] {

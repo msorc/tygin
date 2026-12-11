@@ -44,6 +44,7 @@ and these read texts without using them up:
 | `byte_at(t, i)`, `t[i]` | the byte, in `0..255` |
 | `text_eq(a, b)` | `bool`: same bytes (true only if `n == m`) |
 | `text_cmp(a, b)` | `-1`, `0` or `1`: byte-wise order, a prefix first |
+| `a == b`, `a != b`, `a < b`, `a <= b`, ... | the same comparisons as operators (both borrowed: names, fields or elements); texts have `Eq`, `Ord` and `Show`, so they are keys of a `map` and elements of a `set` ([Collections](collections.md)) |
 | `parse_float(t)` | `maybe_float`: `IsFloat(value)` or `NotFloat`, for a decimal number filling the whole text ([Floats](floats.md)) |
 | `float_to_text(x)` | `text` (length `>= 1`): the digits `print` writes for a float |
 | `f"... {x} ..."` | `text`: interpolation, see [Formatting](#formatting-f) |
@@ -432,7 +433,8 @@ Each result is owned and must be freed.
   points is `std/utf8` ([UTF-8](utf8.md)).
 - The contents of a `concat`, `int_to_text` or read line are not
   tracked, only their lengths (a `slice` has the bytes of its source); equality and order are runtime
-  functions (`text_eq`, `text_cmp`), not static facts.
+  functions (`==`, `<`, `text_eq`, `text_cmp`), not static facts (only
+  that equal texts have equal lengths).
 - An array of texts (`arr(text, n)`) starts empty and grows with
   `arr_push` (`arr_new` has no single value to fill every slot with),
   and a `vec[text]` does the same; elements are borrowed in place

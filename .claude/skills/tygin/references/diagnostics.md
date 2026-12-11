@@ -148,7 +148,7 @@ error: array index may be out of bounds
 | `'ghost x = ...' assigns only a ghost var` | `ghost x = e;` on a runtime `var` | Drop `ghost`, or keep the value in a `ghost var` |
 | `the slice 'a[0..2]' is a contents value for specifications` | `a[i..j]` in runtime code | Use `slice(a, i, j)` for an owned copy at run time |
 | `old(...) is only allowed in 'ensures', on a borrowed array parameter` | `old` on a scalar or an owned value | Name the old value differently (scalars do not change) |
-| `'==' compares ints, bools or enums, not str` | No string equality | `let ta = text_of(a); let tb = text_of(b);` then `text_eq(ta, tb)`, free both; or an enum |
+| `'==' compares ints, bools, enums, texts or records, not str` | No string equality | `let ta = text_of(a); let tb = text_of(b);` then `ta == tb` (or `text_eq(ta, tb)`), free both; or an enum |
 | `'*' on float and int: ints and floats do not mix implicitly` / `expected float, found int` | No implicit conversion | `to_float(i)`, or `to_int(x)` the other way |
 | `expected int, found float` | A float as an index, length or int argument | `to_int(x)` (truncates toward zero) |
 | `'x' is a float: a float cannot be an index, a length or a measure` | A float as an array length, index or `decreases` | Convert with `to_int(x)`; floats may appear in contracts as values (`x >= 0.0`) |
@@ -177,7 +177,7 @@ error: array index may be out of bounds
 | `a channel of the record 'part' is written without its indices: part` | `sender[part(1)]` | `sender[part]` (likewise `sender[arr(int)]`) |
 | `cannot infer the index of this pval` | A variant's payload and `where` equations don't fix every enum index, and no expected type gives them | Return it from a fn whose result type names the indices (`-> pval(i, n)`), annotate `let r: pval(i, n) = ...`, or write `PFail[i = i, n = n](e)` |
 | `cannot pass arr(int, _) as type parameter 'T'` | Arrays are not type arguments | Write `arr(T, n)` in the generic signature |
-| `type 'str' does not satisfy 'Ord' required by 'max'` | The type argument lacks a bound (str has no `==`/`<`, bool no `<`, records, texts, lists and instances holding them have none) | Use another type, or a non-generic function (texts: `text_cmp`) |
+| `type 'str' does not satisfy 'Ord' required by 'max'` | The type argument lacks a bound (str has no `==`/`<`, bool no `<`; texts and records have `Eq`/`Ord`/`Show` but no `Copy`; lists and payload enums have no `<`) | Use another type (a `text` instead of a `str`), or for `Copy` take `&T` |
 | `'<' needs the bound 'Ord' on type parameter 'T'` (also `'=='` / Eq, `'println'` / Show) | A bounded generic uses an operation its bounds do not allow | Add the bound: `[T: Eq + Ord]` |
 | `type 'Color' does not implement trait 'Hash', so 'hash' cannot be called on it` | No `impl Hash for Color` (or, for `T`, no `Hash` bound) | Write the impl, or add the bound `[T: Hash]` |
 | `this Hash impl may not be deterministic: it calls 'now_ms' ...` / `a type that holds a float cannot implement Hash` | Equal keys must hash alike: `hash` may compute only from its argument, and floats break `==` (`0.0 == -0.0`) | Hash only the key's own fields with pure code (no input, clocks, random, files, extern fns, function values); use a key type without floats |

@@ -64,7 +64,7 @@ fn squares(n: nat) -> vec[int] {
 // is missing. vec_try_pop and map_get give the built-in option, so '?'
 // passes a None on (rest is freed first: no owned value may be alive at
 // a '?').
-fn last_times(n: nat, counts: &map[Fruit, int](p, q), f: Fruit) -> option[int] {
+fn last_times(n: nat, counts: &map[Fruit, int](p), f: Fruit) -> option[int] {
   let (last, rest) = vec_try_pop(primes(n));
   free(rest);
   let x = last?;

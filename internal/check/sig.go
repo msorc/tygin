@@ -41,7 +41,7 @@ type sym struct {
 	// contents of the array, 'b.book.limits' a nested one (see recSlots).
 	fields map[string]sym
 	// opaque: an array whose contents are not tracked (its elements
-	// are not int or bool); opaqueVal: a value of an archetype type.
+	// are not int or bool); opaqueVal: a value of an archetype type or a whole record.
 	// In an instance of a generic, a clause that needs either is
 	// dropped (opaque.go).
 	opaque, opaqueVal bool
@@ -818,10 +818,10 @@ func (c *checker) elabSigPartial(d *syntax.FnDecl, index int) *Sig {
 		// function leaves satisfying the record's invariant.
 		if r, ok := p.Ty.(TyRec); ok && p.Borrow {
 			def := c.recs.at(r.Name)
-			names["old "+p.Name] = sym{other: "a " + r.Name, fields: c.fieldSyms(def, r.Idx)}
+			names["old "+p.Name] = sym{other: "a " + r.Name, fields: c.fieldSyms(def, r.Idx), opaqueVal: true}
 			if p.PostIdx != nil {
 				post := postRec(p)
-				names[p.Name] = sym{other: "a " + r.Name, fields: c.fieldSyms(def, post.Idx)}
+				names[p.Name] = sym{other: "a " + r.Name, fields: c.fieldSyms(def, post.Idx), opaqueVal: true}
 				s.Ens = append(s.Ens, c.tyInvariants(post)...)
 			}
 		}
@@ -989,7 +989,7 @@ func (c *checker) elabParam(s *Sig, d *syntax.FnDecl, p syntax.Param, names map[
 			if d.Kind != syntax.KFn {
 				errf(t.Pos, "lemmas and axioms take only int, bool and enum parameters")
 			}
-			names[p.Name] = sym{other: "a " + t.Name, fields: c.fieldSyms(c.recs.at(nt.Name), nt.Idx)}
+			names[p.Name] = sym{other: "a " + t.Name, fields: c.fieldSyms(c.recs.at(nt.Name), nt.Idx), opaqueVal: true}
 		case TyEnum:
 			if tr, ok := dynOf(nt); ok && d.Kind != syntax.KFn {
 				errf(t.Pos, "lemmas and axioms cannot take the trait object 'dyn %s': it is a runtime value with no indices", tr)
@@ -1210,7 +1210,7 @@ func (c *checker) retComp(s *Sig, d *syntax.FnDecl, name string, single bool, rt
 		if sort, ok := c.dataSort(k); ok {
 			data = addExist(sort)
 		}
-		bind(sym{arrLen: n, arrData: data, rows: isRow(k)})
+		bind(sym{arrLen: n, arrData: data, opaque: data == nil, rows: isRow(k)})
 		return TyArr{k, n, data}
 	case *syntax.TNamed:
 		nt := c.namedType(t, look, existential, func(_ string, sort static.Sort) *static.Var { return addExist(sort) })
@@ -1221,7 +1221,7 @@ func (c *checker) retComp(s *Sig, d *syntax.FnDecl, name string, single bool, rt
 		case TyChan:
 			bind(sym{other: "a channel endpoint", chanLeft: nt.Count})
 		case TyRec:
-			bind(sym{other: "a " + t.Name, fields: c.fieldSyms(c.recs.at(nt.Name), nt.Idx)})
+			bind(sym{other: "a " + t.Name, fields: c.fieldSyms(c.recs.at(nt.Name), nt.Idx), opaqueVal: true})
 		default:
 			if t.Name == "text" || isHandleName(t.Name) {
 				bind(textSym(nt))

@@ -1,4 +1,4 @@
-// expect: texts are linear (each value is used exactly once), so they have none of Copy
+// expect: texts are linear (each value is used exactly once), so they are not Copy
 fn twice[T: Copy](x: T) -> T = x
 
 fn main() {

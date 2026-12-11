@@ -1,0 +1,9 @@
+// expect: 'k' was already used up
+import "std/map"
+fn main() {
+  let k = text_of("a");
+  var m = map_empty[K = text, V = int]();
+  m = map_insert(m, k, 1);
+  println(map_has(m, k));
+  free(m);
+}

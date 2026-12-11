@@ -71,15 +71,15 @@ fn first_light(r: &room(n)) -> (l: Light) ensures l != Off = r.lights[0]
 
 // A record holding a map (a generic record): the map's key array is
 // tracked through the field, so the invariant can say Off is a key.
-type panel(n, c) requires map_in_keys(m.keys, n, Off) {
-  m: map[Light, int](n, c),
+type panel(n) requires map_in_keys(m.keys, n, Off) {
+  m: map[Light, int](n),
 }
 
 impl panel {
   fn new_panel() -> panel = panel { m: map_insert(map_new(Off, 0), Off, 0) }
 }
 
-fn knows_off(p: &panel(n, c)) -> bool {
+fn knows_off(p: &panel(n)) -> bool {
   let h = map_has(p.m, Off);
   assert h;  // from the invariant
   h

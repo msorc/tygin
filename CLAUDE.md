@@ -65,7 +65,7 @@ whole programs.
 | `internal/cgen` | emits GNU C11 (statement expressions `({ ... })`); `GenerateDebug` (`-g`) adds `#line N "abs/path.tgn"` on its own line at each function, statement, block result and match arm (`gen.line`), and maps the code after each function back to `generated.c` (`resetMarker`); erases lemmas, asserts and indices; `runtime.go` is the green-thread runtime (C), included only when a program spawns or uses channels; `text.go` is texts and files (`tl_text`, `tl_file`), included only when used; `stack.go` runs main on a large stack; `testing.go` is the test dispatcher and `expect`/`expect_eq`; `float.go` is float literals, `tl_to_int`, float printing and the math wrappers, included only when used; `fixed.go` is the narrow storage types of fixed-width ints (`stype`, reads converted to `int64_t`) and `wrap_u8`; `ffi.go` emits extern fn prototypes (asm-labelled `tlx_` names), their `tl_` wrappers and extern types' drop functions; `gradual.go` emits runtime checks (`RTCheck` nodes, `tl_check_*`, exit 4) and the `try_` built-ins; `closure.go` emits function values (`tl_fn`, thunks), indirect calls and closures (inline or heap environments, `tl_cenv_N`/`tl_cdrop_N`); `dyn.go` emits trait objects (`tl_dyn`: box + table, the per-(trait, type) tables of thunks, `tl_dyn_drop`, calls through a table) |
 | `internal/diag` | Rust-style diagnostics with source caret and notes. `Pos.File` is "" in the root file and the path in imported files |
 | `examples/`, `apps/` | programs that must verify and run; library files of the apps that are imported live in `apps/lib/` (not run on their own) |
-| `std/` | the standard library, Tygin code: `time` (`date(y, mo, d, h, mi, s)` record whose invariant `valid_date` is a real UTC moment; `date_from_unix`/`date_unix` proved inverse through the closed form `dty`, lemmas `dty_step`/`before_step`, `date_format`/`date_parse`; docs/language/time.md; `examples/time.tgn`), `tz` (IANA zones from TZif files: linear `zone(k)` record whose invariant `tsorted`/`offs_ok`/`foot_ok` is checked on load by `tz_sorted`/`tz_offs_check`/`foot_check` (checking functions with `ensures ok ==> P`), so `tz_offset` (offset within +-18h, `requires tz_time_ok(t)`) and `date_in_zone` need no run-time checks; parses v1 and the 64-bit block of v2+, the POSIX footer `Mm.w.d[/t]` rules by `p_footer`; reads files with `read_text(file, max)`; docs/language/time.md; `examples/tz.tgn` with fixtures in `examples/data/`), collections `vec`, `map`, `set`, `deque`, `hashmap` (with the trait `Hash` in `hash`), `textmap`/`textset` (keyed by owned texts), whose lookups give the built-in `option` (docs/language/collections.md; `examples/collections.tgn`), `order` (generic `max`/`min`/`sort`), `mset`, `utf8` (UTF-8 over texts: per-position quantifier-free specs `utf8_width_bytes`/`utf8_cp_bytes` named by uninterpreted `utf8_width`/`utf8_cp` with defining axioms `utf8_width_def`/`utf8_cp_def`, so failed goals print as calls; `utf8_valid_from`/`utf8_count_from` defined by recursion on `n - i` through the axioms `utf8_valid_step`/`utf8_count_step`; `utf8_decode` -> `utf8_decoded(w, c)` (`Char(cp)`/`Invalid`), `utf8_next`, `utf8_check`, `utf8_count`, `utf8_append` (round trip and kept validity in its ensures, via the lemma `utf8_keep_valid`); no built-ins: literals are already UTF-8 bytes; docs/language/utf8.md; `examples/utf8.tgn`) and `json` (a linear `json(s)` enum with `jlist`/`jfields`, `json_parse` returning `result[json, json_error]`, printers, accessors; docs/language/json.md; `examples/json.tgn`). `std/std.go` embeds `*.tgn` (`std.FS`); `import "std/vec"` anywhere reads the embedded copy, or `$TYGIN_STD/vec.tgn` when set (`internal/load`: `readStd`, `File.Std`/`File.Disk`; diagnostics name `std/vec.tgn`; the LSP gives no definition link into an embedded file). Inside std, files import each other by plain names. New std files are picked up by `go build` (the embed pattern) and must be listed nowhere else |
+| `std/` | the standard library, Tygin code: `time` (`date(y, mo, d, h, mi, s)` record whose invariant `valid_date` is a real UTC moment; `date_from_unix`/`date_unix` proved inverse through the closed form `dty`, lemmas `dty_step`/`before_step`, `date_format`/`date_parse`; docs/language/time.md; `examples/time.tgn`), `tz` (IANA zones from TZif files: linear `zone(k)` record whose invariant `tsorted`/`offs_ok`/`foot_ok` is checked on load by `tz_sorted`/`tz_offs_check`/`foot_check` (checking functions with `ensures ok ==> P`), so `tz_offset` (offset within +-18h, `requires tz_time_ok(t)`) and `date_in_zone` need no run-time checks; parses v1 and the 64-bit block of v2+, the POSIX footer `Mm.w.d[/t]` rules by `p_footer`; reads files with `read_text(file, max)`; docs/language/time.md; `examples/tz.tgn` with fixtures in `examples/data/`), collections `vec`, `map`, `set` (keys also texts and records), `deque`, `hashmap` (with the trait `Hash` in `hash`, impls for int, bool, text, option), whose lookups give the built-in `option` (docs/language/collections.md; `examples/collections.tgn`), `order` (generic `max`/`min`/`sort`), `mset`, `utf8` (UTF-8 over texts: per-position quantifier-free specs `utf8_width_bytes`/`utf8_cp_bytes` named by uninterpreted `utf8_width`/`utf8_cp` with defining axioms `utf8_width_def`/`utf8_cp_def`, so failed goals print as calls; `utf8_valid_from`/`utf8_count_from` defined by recursion on `n - i` through the axioms `utf8_valid_step`/`utf8_count_step`; `utf8_decode` -> `utf8_decoded(w, c)` (`Char(cp)`/`Invalid`), `utf8_next`, `utf8_check`, `utf8_count`, `utf8_append` (round trip and kept validity in its ensures, via the lemma `utf8_keep_valid`); no built-ins: literals are already UTF-8 bytes; docs/language/utf8.md; `examples/utf8.tgn`) and `json` (a linear `json(s)` enum with `jlist`/`jfields`, `json_parse` returning `result[json, json_error]`, printers, accessors; docs/language/json.md; `examples/json.tgn`). `std/std.go` embeds `*.tgn` (`std.FS`); `import "std/vec"` anywhere reads the embedded copy, or `$TYGIN_STD/vec.tgn` when set (`internal/load`: `readStd`, `File.Std`/`File.Disk`; diagnostics name `std/vec.tgn`; the LSP gives no definition link into an embedded file). Inside std, files import each other by plain names. New std files are picked up by `go build` (the embed pattern) and must be listed nowhere else |
 | `tests/fail/` | programs that must be rejected (`tests/fail/lib/` holds files they import) |
 | `DESIGN.md`, `ROADMAP.md` | the design and its reasons (by area); the agreed order of what is next (open work only) |
 | `site/` | the web site generator (`go run ./site`, stdlib only): `markdown.go` (renders the docs' Markdown subset), `highlight.go` (Tygin and diagnostic highlighting), `main.go` (pages, nav taken from the groups of `docs/README.md`, links to `.tgn`/`.c` files become source pages, search index), `page.html`/`landing.html`, `static/` (CSS, JS). Output `site/dist` is git-ignored |
@@ -293,7 +293,15 @@ whole programs.
   records/enums of these; `str` is Show-only; unit, files, conns, channels
   and fns have neither; self-reference is assumed fine; archetype fields
   need the bound). `c.satisfies` uses the same rule, so such types satisfy
-  `Eq`/`Show` (not `Ord`, and `Copy` unchanged). Operands go through
+  `Eq`/`Show` (`Copy` unchanged). `<`/`<=`/`>`/`>=` work on records whose
+  fields all have `Ord` (`fieldSat` with "Ord": int, nat, float, text,
+  simple enums, such records; no bool, str, arrays, payload enums;
+  `structOrder`, `BinE.StructOrd`, cgen `tl_cmp_rec_<R>` gives -1/0/1 field
+  by field in declaration order), so such records satisfy `Ord`. Texts
+  have `==`/`<` too (`textCompare`: `StructEq`/`StructOrd` on a text;
+  cgen `tl_eq_text`/`tl_cmp_text`, bytes, a proper prefix first; the
+  static result is a fresh bool, `==` implies equal lengths) and satisfy
+  `Eq`/`Ord`/`Show` (not `Copy`). Operands go through
   `fs.placeArg` (also `printArg`): a linear variable is `borrowAny`'d, a
   linear field/element is a place (`fs.placeOK` lets `infer` skip its
   "cannot move" error for that one expression), any other linear
@@ -441,7 +449,10 @@ whole programs.
   function's brackets parses as an index sort and `registerTraits` moves
   it to `TypeParams`; in a generic type's brackets every non-index sort
   is a bound. Unknown bound names are errors there.
-  `capsOf` normalizes: Ord => Eq, every built-in bound => Copy; traits
+  `capsOf` normalizes: Ord => Eq, every built-in bound => Copy for the
+  archetype, although texts and records also satisfy Eq/Ord/Show: their
+  linearity is checked per instance (so generic code meant for them
+  takes `&T`, copied at a copyable `T`, and drops with `free`); traits
   go to `caps.traits` (no Copy). `genericCall`
   calls `checkBounds` (`satisfies` per type argument, with a "why" note)
   before `instantiate`. A generic with any bound (`bounded`) gets an
@@ -450,7 +461,9 @@ whole programs.
   unless Copy; `tyInvariants` nil), and `instantiateAs(.., root)` queues
   `f[T@f]` (`Sig.ArchRoot`; any instance whose key mentions `@` is
   `Sig.Arch`). Hooks: `==`/`!=` (Eq), `enumOrder` for `<`.. (Ord; also
-  orders simple enums by tag), `print` (Show), `free`/`match` (never),
+  orders simple enums by tag), `print` (Show), `match` (never), `free`
+  (always: `free(x)` drops a value of any type, a copyable one is a
+  no-op, cgen `copyable`),
   `wantInt` note, `leakErr`/`usedUpErr` notes; each calls `needCap` or
   `archOf`. Arch instances are not appended to `prog.Decls` (nor `@`
   enum/record instances to `prog.Enums/Types`); their errors are cleaned
@@ -1751,12 +1764,12 @@ ghost var steps = 0; for i in 0..n invariant steps == i { ghost steps = steps + 
 requires sorted(a[lo..hi], hi - lo) ensures perm(a[lo..hi], old(a)[lo..hi], hi - lo)   // erased slices: a[lo + k] at k, length passed; mset_swap(a[lo..hi], hi - lo, p - lo, q - lo)
 import "std/vec"    // vec[T](n, c): vec_new(fill), vec_push(v, x), vec_pop(v), vec_get(v, i), vec_set(v, i, x), vec_len(v); *_int track contents
 var v = vec_new(0); for i in 0..k invariant v.n == i { v = vec_push(v, i); } ... free(v);   // a var holds a record; v.n is its index n
-import "std/map"    // map[K: Ord, V](n, c): map_new(k0, v0), map_insert(m, k, v), map_get(m, k) -> option[V], map_has, map_remove, map_size, map_key(m, i); int keys: map_in_keys(m.keys, n, k) specs, sorted keys
+import "std/map"    // map[K: Ord, V](n): map_new(k0, v0), map_empty[K = text, V = int](), map_insert(m, k, v), map_get(m, &k) -> option[V], map_has, map_remove, map_size, map_key(m, i); int keys: map_in_keys(m.keys, n, k) specs, sorted keys
 let m2 = map_insert(m, 7, 70); let got = map_get_or(m2, 7, 0); assert got == 70;   // proved for int keys (unknown for enum/float keys)
-import "std/set"    // set[T: Ord](n, c): set_new(fill), set_add, set_has, set_remove, set_size, set_at;  deque.tgn: deque_push_back/front, deque_pop_front/back (any T: deque_empty[T = order]())
+import "std/set"    // set[T: Ord](n): set_new(fill), set_empty[T = text](), set_add, set_has, set_remove, set_size, set_at;  deque.tgn: deque_push_back/front, deque_pop_front/back (any T: deque_empty[T = order]())
 import "std/utf8"   // match utf8_decode(t, i) { Char(c) => .., Invalid => .. }; i = utf8_next(t, i); utf8_check(t) == utf8_valid(t, n); utf8_count; utf8_append(t, c) requires utf8_scalar(c)
-var b = map_empty[K = int, V = order](0); let (old, b2) = map_put(b, 7, o); ... let i = map_index(b, 7); b.vals[i].price = 5; let (x, b3) = map_take(b, 7);   // map values of any type
-import "std/textset"  // textset(n): textset_add(s, t) moves t in, textset_has(s, &t); textmap[V](n): textmap_put(m, k, v), textmap_take, textmap_index, textmap_get
+var b = map_empty[K = int, V = order](); let (old, b2) = map_put(b, 7, o); ... let i = map_index(b, 7); b.vals[i].price = 5; let (x, b3) = map_take(b, 7);   // map values of any type
+var w = map_empty[K = text, V = int](); w = map_insert(w, t, 1); let i = map_index(w, u); println(w.keys[0]);   // text (and record) keys: moved in, looked up by borrow; t < u, t == u compare bytes
 a[i].price = p - 1;  a[i].items[0] = 5;  o.id = 7;  o.state = Paid;  fill(a[i].items, 0);   // field writes (invariant proved): an element or a local takes new indices (o: order(Paid, p)); a '&' record's unindexed fields too
 import "std/hashmap"  // hashmap[K: Hash + Eq, V](n, c): hashmap_new(k0, v0), hashmap_insert, hashmap_get, hashmap_get_or, hashmap_has, hashmap_remove; impl Hash for your keys
 assert hashmap_has(h, k);  // int/simple-enum keys: has == hashmap_dom(h.keys, h.state, h.c)[k]; insert: dom(r) == dom(m)[k := true]; get_or: hashmap_at(..)[k]
@@ -1804,7 +1817,7 @@ checked fn total(a: &arr(int, n), k: int) -> int { var s = 0; var i = 0; while i
 trusted fn isqrt(x: nat) -> (r: int) ensures r * r <= x { ... }   // checked fn whose own ensures/result indices are not proved (callers trust them); 'assume e;' only here
 ```
 
-Built-ins: `arr_new(n, v)`, `arr_empty[T = E](cap)`, `arr_push(a, x)`, `arr_pop(a)` (growable arrays, any element type), `replace(a, i, v)` (swap: arrays of linear enums, records, texts, trait objects, and of copyable values), `try_get(a, i)`, `try_set(a, i, v)`, `try_div(a, b)` (checked: no proof needed), `free(a)` (arrays, records, linear enums, extern handles, trait objects and linear function values), `len(a)`, `slice(a, i, j)` (arrays and texts), `print(x)`, `println(x?)`,
+Built-ins: `arr_new(n, v)`, `arr_empty[T = E](cap)`, `arr_push(a, x)`, `arr_pop(a)` (growable arrays, any element type), `replace(a, i, v)` (swap: arrays of linear enums, records, texts, trait objects, and of copyable values), `try_get(a, i)`, `try_set(a, i, v)`, `try_div(a, b)` (checked: no proof needed), `free(a)` (arrays, records, linear enums, extern handles, trait objects and linear function values; any copyable value or a `T` value too: a no-op when copyable, so generic code drops any value), `len(a)`, `slice(a, i, j)` (arrays and texts), `print(x)`, `println(x?)`,
 `read_int()`, `read_byte()` (`-1..255`, -1 at EOF), `sleep_ms(ms)`; fixed widths: `to_u8(x)`, `wrap_u8(x)` (and `_u16 _u32 _i8 _i16 _i32`; also in specs), `arr_new[T = u8](n, v)`; floats: `to_float(i)`, `to_int(x)`
 (truncating, saturating, NaN is 0), `is_nan(x)`, `is_finite(x)`, `sqrt(x)`, `floor(x)`, `ceil(x)`, `fabs(x)`, `pow(x, y)`, `exp`, `log`, `sin`, `cos`, `tan`, `atan2(y, x)`, `round`, `pi()`,
 `parse_float(t)` (`IsFloat(v)` | `NotFloat`), `float_to_text(x)`; clocks and random: `now_ms()`, `wall_time_s()`,
@@ -1847,12 +1860,16 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
   0..len(g[i])`), `g` itself is not contents in static expressions
   (only `len(g[i])`), and a channel message cannot be an array of
   arrays.
-- `==`/`print` on records and enums with payloads: no `<` on them, `str`
-  fields cannot be compared (texts can), and a bare array (not a text)
-  cannot be compared or printed whole (only inside a record or enum),
-  and the static result is an unknown bool (only tags of tag-indexed
-  enums are related). A generic taking `T: Eq` by value cannot be used
-  with linear types (use `&T`).
+- `==`/`print` on records and enums with payloads: `<` only on records
+  (field by field; not on payload enums, nor on records with bool, str,
+  array or payload-enum fields), `str` fields cannot be compared (texts
+  can), and a bare array (not a text) cannot be compared or printed
+  whole (only inside a record or enum), and the static result is an
+  unknown bool (only tags of tag-indexed enums are related; equal texts
+  have equal lengths). A generic taking `T: Eq`/`T: Ord` by value cannot
+  be used with linear types (use `&T`); that is found in the instance,
+  not in the declaration's own check, where every built-in bound still
+  implies `Copy`.
 
 - Overflow checking is warnings-only by default (`overflow warn`); it is
   an error with `--check-overflow`, `overflow check` or a test file's
@@ -2006,10 +2023,13 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
   reads and `var`s give no fact. Generic bodies (functions and types) are
   checked only when instantiated, except functions with a bound, which
   are also checked once against their bounds. Every built-in bound
-  implies Copy (a trait does not); a bounded declaration cannot use a
-  `T` value in static expressions (`requires x < y` over `T`), `match`
-  on it or free it, and its `T: type` parameters are treated as linear.
-- Collections (`std/vec|map|set|deque|textmap|textset.tgn`) are library code with
+  implies Copy in the declaration's own check (a trait does not), so a
+  generic used at a text or record (which have Eq/Ord/Show, not Copy) is
+  checked for linearity only in that instance; a bounded declaration
+  cannot use a `T` value in static expressions (`requires x < y` over
+  `T`) or `match` on it, and its `T: type` parameters are treated as
+  linear.
+- Collections (`std/vec|map|set|deque|hashmap.tgn`) are library code with
   prefixed names (`vec_push`, `map_insert`: one plain-import
   namespace, no methods). `vec[T]` holds any array element (records,
   texts and linear enums too: `vec_empty`, `vec_push`, `vec_pop`,
@@ -2018,15 +2038,20 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
   `vec_new(fill)`, ...) need `T: Copy`. `deque[T: type](n, f)` (two
   stacks, `f` elements in the reversed front half) and `map` values
   (`vals: arr(V, n)`, moved by `map_put`/`map_take`, found by
-  `map_index`) hold any type too, and `textmap[V](n)`/`textset(n)` key
-  by owned texts (`text_cmp`, sizes only). Map keys, set elements and
-  hash maps keep `Copy`/`Ord` scalars and simple enums: no set of
-  records, no `Ord` for texts (`Ord` implies `Copy`). A value moved in
-  or out of a map in the middle pops and re-pushes the values after it
-  (`map_insert_at`/`map_remove_at`, O(n) like the key shift). Contents specs hold only where contents are tracked: maps and
+  `map_index`) hold any type too. `map[K: Ord, V](n)` keeps `keys:
+  arr(K, n)` and `vals: arr(V, n)` of exactly its entries (no capacity
+  index), so keys may be texts and records (`Ord` by bytes / field by
+  field): moved in by `map_insert`/`map_put` (freed when equal to a
+  stored one), lookups and removals take `k: &K` (a plain `K` at a
+  copyable `K`, so `map_has(m, 7)`), `map_take_entry` gives the stored
+  key back; `map_key`/`set_at` need `Copy`. Entries go in and out at an
+  index by carrying elements with `replace` (`map_insert_at`/
+  `map_remove_at`, O(n), contents stated for tracked elements). Hash
+  maps keep `Copy` keys and values (filled slot arrays): no
+  `hashmap[text, V]`. Contents specs hold only where contents are tracked: maps and
   sets state sortedness (the type's invariant) and membership
   (`map_in_keys`) for int and simple-enum keys, int/bool/simple-enum
-  values; with float keys those clauses are dropped (`opaque.go`) and
+  values; with float, text or record keys those clauses are dropped (`opaque.go`) and
   only sizes are proved. `map_get` says whether a value exists, not which (use
   `map_get_or`). `vec` keeps its separate `vec_*_int` functions. The
   hash map proves equal keys hash alike (`hashagree.go`) and, for int
@@ -2042,15 +2067,15 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
   loop invariants and asserts only (not lemma calls or `ghost let`s),
   and silently drops a template's clause about a concrete untracked
   array too.
-  A map (its keys), a set and a hash map take a fill value; `vec_empty`,
-  `deque_empty`, `map_empty(k0)`, `textmap_new` need no value. A `vec`'s
-  capacity is at most 2^48, a map's (and so a set's) 2^48, a deque's,
-  textmap's and textset's length 2^48 (`deque_room`, `textmap_room`) and
-  a hash map's 2^40. Every `std/*.tgn` file says `overflow
+  A hash map takes a fill value; `vec_empty`, `deque_empty`,
+  `map_empty[K, V]()`, `set_empty[T]()` need none (`map_new(k0, v0)`,
+  `set_new(fill)` drop theirs). A `vec`'s capacity is at most 2^48, a
+  map's (and so a set's) and a deque's length 2^48 (`map_room`,
+  `deque_room`) and a hash map's 2^40. Every `std/*.tgn` file says `overflow
   check`, so an overflow in library code is an error, never a warning
   in a user's program (`tests/warn/std_all.tgn`); a full collection at
-  its maximum would stop with `abort` in `vec_grown`/`map_grown`/
-  `deque_room`/`textmap_room`, unreachable in practice. `std/time` bounds `days_from_civil`'s
+  its maximum would stop with `abort` in `vec_grown`/`map_room`/
+  `deque_room`, unreachable in practice. `std/time` bounds `days_from_civil`'s
   day (`d <= 31`) and `time_num`'s digit count (`k <= 4`); `std/json`'s
   pretty printer takes a nesting level `<= 2^32` (`json_deeper`) and
   list lengths count with `json_succ`. Lookups return the built-in

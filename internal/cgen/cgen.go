@@ -108,6 +108,7 @@ type gen struct {
 	needed      map[string]bool
 	needList    []structNeed
 	eqText      bool
+	cmpText     bool
 	expectShown bool
 }
 
@@ -706,6 +707,26 @@ func (g *gen) dropOf(t syntax.TypeExpr, x string) string {
 	return ""
 }
 
+// copyable tells whether a value of runtime type t owns nothing.
+func (g *gen) copyable(t *syntax.RType) bool {
+	switch t.Kind {
+	case syntax.RInt, syntax.RBool, syntax.RUnit, syntax.RStr, syntax.RByte, syntax.RFloat:
+		return true
+	case syntax.REnum:
+		return !g.boxed[t.Name]
+	case syntax.RFn:
+		return t.Name == ""
+	case syntax.RTup:
+		for _, e := range t.Elems {
+			if !g.copyable(e) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
 // arrDrop frees an array x whose elements have runtime type el: the
 // elements first if they are linear (nodes, records, texts), then the
 // buffer.
@@ -870,6 +891,9 @@ func (g *gen) expr0(e syntax.Expr) string {
 	case *syntax.BinE:
 		if e.StructEq {
 			return g.structEq(e) // structural.go
+		}
+		if e.StructOrd {
+			return g.structOrd(e) // structural.go
 		}
 		if rt := e.L.Info().RT; rt != nil && rt.Kind == syntax.REnum {
 			if g.boxed[rt.Name] { // a heap node: 'cur != Nil' reads its tag
@@ -1427,6 +1451,9 @@ func (g *gen) call(e *syntax.CallE) string {
 			"if (!a_%d.data) tl_oom(); for (int64_t i_%d = 0; i_%d < n_%d; i_%d++) a_%d.data[i_%d] = v_%d; a_%d; })",
 			n, args[0], et, n, args[1], g.ctype(e.RT), n, n, et, n, n, n, n, n, n, n, n, n, n, n)
 	case "free":
+		if rt := e.Args[0].Info().RT; g.copyable(rt) { // free(x) of a copyable value drops nothing
+			return fmt.Sprintf("({ (void)(%s); (tl_unit)0; })", args[0])
+		}
 		if rt := e.Args[0].Info().RT; rt.Kind == syntax.REnum {
 			return fmt.Sprintf("({ tl_drop_%s(%s); (tl_unit)0; })", cid(rt.Name), args[0])
 		}

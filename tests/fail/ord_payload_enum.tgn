@@ -1,0 +1,6 @@
+// expect: 'shape' has payloads or indices
+enum shape { Dot, Box(w: int) }
+fn smaller[T: Ord](a: &T, b: &T) -> bool = a < b
+fn main() {
+  println(smaller(Dot, Box(2)));
+}

@@ -28,17 +28,17 @@ The sizes are indices: a `vec[int](n, c)` has `n` elements and room for
 use it: `vec_get(v, i)` requires `0 <= i < n`, proved like an array
 index.
 
-Every constructor takes a *fill* value (`vec_new(0)`, `map_new(0, 0)`):
-the arrays inside are created full, and the fill fixes the element type.
+The `_new` constructors take a value that fixes the element type
+(`vec_new(0)`, `map_new(0, 0)`); the `_empty` ones name the types
+instead (`map_empty[K = text, V = int]()`).
 
 | Module | Type | What | Costs |
 |---|---|---|---|
 | `std/vec` | `vec[T](n, c)` | growable array | push/pop at the end O(1) amortized, index O(1) |
-| `std/map` | `map[K, V](n, c)` | ordered map, sorted keys | lookup O(log n), insert/remove O(n), walk in key order |
-| `std/set` | `set[T](n, c)` | ordered set (a map inside) | as map |
+| `std/map` | `map[K, V](n)` | ordered map, sorted keys | lookup O(log n), insert/remove O(n), walk in key order |
+| `std/set` | `set[T](n)` | ordered set (a map inside) | as map |
 | `std/deque` | `deque[T](n, f)` | two stacks | push/pop at both ends O(1) amortized |
 | `std/hashmap` | `hashmap[K, V](n, c)` | hash map, open addressing | insert/lookup O(1) expected, no order |
-| `std/textmap`, `std/textset` | `textmap[V](n)`, `textset(n)` | keyed by owned texts, sorted | as map |
 
 Elements and values are `Copy` types (ints, floats, bools, strs,
 simple enums); map and set keys are `Ord`; hash map keys need
@@ -46,9 +46,11 @@ simple enums); map and set keys are `Ord`; hash map keys need
 [chapter 9](09-generics-and-traits.md#traits-bounds-you-define)). A
 `vec` and a `deque` also hold texts, records and lists
 (`vec_empty[T = order]()`, read in place through `v.data[i]`), and so
-do a map's values (`map_empty[K = int, V = order](0)`, moved in and out
-by `map_put` and `map_take`); `textmap` and `textset` take texts as
-keys.
+do a map's values (`map_empty[K = int, V = order]()`, moved in and out
+by `map_put` and `map_take`). Map keys and set elements may be texts
+and records too: they have `Ord` (bytes; fields in order), are moved in
+by `map_insert`/`set_add`, and lookups borrow them
+(`map_has(m, t)`).
 
 ## A map: counting status codes
 
@@ -424,7 +426,7 @@ error: type 'text' does not satisfy 'Copy' required by 'vec_new'
 9 |   var names = vec_new(text_of("x"));
   |               ^
   = 'vec_new' declares [T: Copy] at std/vec.tgn:18
-  = texts are linear (each value is used exactly once), so they have none of Copy, Eq, Ord and Show; compare them with text_eq and text_cmp
+  = texts are linear (each value is used exactly once), so they are not Copy; take them by '&' to use them with Eq, Ord or Show
 ```
 
 An index used as a run-time value:

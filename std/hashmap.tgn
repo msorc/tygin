@@ -72,7 +72,7 @@ axiom hashmap_at_def(keys: arr(int), vals: arr(int), state: arr(int), c: int)
   requires forall u, w :: 0 <= u && u < w && w < c && state[u] == 1 && state[w] == 1 ==> keys[u] != keys[w]
   ensures forall u :: 0 <= u && u < c && state[u] == 1 ==> hashmap_at(keys, vals, state, c)[keys[u]] == vals[u]
 
-type hashmap[K: Hash + Eq, V: Copy](n, c)
+type hashmap[K: Hash + Eq + Copy, V: Copy](n, c)
   requires 0 <= n && n <= c && c > 0 && c <= 1099511627776
   requires forall u, w :: 0 <= u && u < w && w < c && state[u] == 1 && state[w] == 1 ==> keys[u] != keys[w]
   requires forall s, j :: 0 <= s && s < c && 0 <= j && j < c && state[s] == 1 && hashmap_before(hash[Self = K](keys[s]), j, s, c) ==> state[j] != 0

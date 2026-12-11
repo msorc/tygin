@@ -1,4 +1,4 @@
-// expect: compare texts with text_eq
+// expect: str values cannot be compared; texts can
 fn main() {
   let a = "x";
   if a == "x" {

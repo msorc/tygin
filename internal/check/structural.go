@@ -8,15 +8,18 @@ import (
 	"github.com/misha/tygin/internal/syntax"
 )
 
-// Structural equality and printing: '==' and 'print' work on records and
-// on enums with payloads when every field has the operation. Both sides
+// Structural equality, order and printing: '==' and 'print' work on
+// records and on enums with payloads when every field has the operation,
+// '<' (and '<=', '>', '>=') on records whose fields all have an order
+// (compared field by field, in declaration order), and '==' and '<' on
+// texts (bytes; a proper prefix comes first). Both sides
 // of '==' and the argument of print are borrowed, never moved (linear
 // values are looked at in place), and a value that is not a name or a
 // place would be leaked, so it is rejected. The satisfaction rules also
 // give such types the bounds Eq and Show (bounds.go).
 
 // structural tells whether the record or enum type t has the bound b
-// ("Eq" or "Show") because all its fields do, and if not, why. A type
+// ("Eq", "Ord" or "Show") because all its fields do, and if not, why. A type
 // that refers to itself is assumed to have it while it is examined.
 func (c *checker) structural(t *syntax.TNamed, b string, seen map[string]bool) (bool, string) {
 	if seen[t.Name] {
@@ -27,6 +30,12 @@ func (c *checker) structural(t *syntax.TNamed, b string, seen map[string]bool) (
 	if def, ok := c.enums.get(t.Name); ok {
 		if def.Dyn != "" { // dyn.go: any type with an impl may be inside
 			return false, fmt.Sprintf("'%s' has no %s: it may hold any type with an impl of '%s'", name, opName(b), def.Dyn)
+		}
+		if b == "Ord" {
+			if def.Simple {
+				return true, ""
+			}
+			return false, fmt.Sprintf("'%s' has payloads or indices; only records and enums like 'enum Color { Red, Green }' have '<'", name)
 		}
 		for _, v := range def.Decl.Variants {
 			for _, f := range v.Fields {
@@ -52,16 +61,24 @@ func (c *checker) structural(t *syntax.TNamed, b string, seen map[string]bool) (
 func (c *checker) fieldSat(t syntax.TypeExpr, b string, seen map[string]bool) (bool, string) {
 	what := func(s string) string { return fmt.Sprintf("%s has no %s", s, opName(b)) }
 	switch t := t.(type) {
-	case *syntax.TInt, *syntax.TNat, *syntax.TBool, *syntax.TFloat:
+	case *syntax.TInt, *syntax.TNat, *syntax.TFloat:
+		return true, ""
+	case *syntax.TBool:
+		if b == "Ord" {
+			return false, "bools have '==' but no order ('<')"
+		}
 		return true, ""
 	case *syntax.TStr:
-		if b == "Eq" {
+		if b == "Eq" || b == "Ord" {
 			return false, "str values cannot be compared; use a text and text_eq"
 		}
 		return true, ""
 	case *syntax.TUnit:
 		return false, what("unit")
 	case *syntax.TArr:
+		if b == "Ord" {
+			return false, what("an array")
+		}
 		return c.fieldSat(t.Elem, b, seen)
 	case *syntax.TFn:
 		return false, what("a function value")
@@ -92,8 +109,11 @@ func (c *checker) fieldSat(t syntax.TypeExpr, b string, seen map[string]bool) (b
 }
 
 func opName(b string) string {
-	if b == "Eq" {
+	switch b {
+	case "Eq":
 		return "'=='"
+	case "Ord":
+		return "'<'"
 	}
 	return "print"
 }
@@ -182,4 +202,44 @@ func (fs *fstate) structEq(e *syntax.BinE, lt, rt Ty) Ty {
 		return TyBool{static.Not(res)}
 	}
 	return TyBool{res}
+}
+
+// textCompare checks '==', '!=', '<', '<=', '>' and '>=' on two texts:
+// both are borrowed in place (placeArg), and the result is a bool the
+// checker knows little about (equal texts have equal lengths).
+func (fs *fstate) textCompare(e *syntax.BinE, lt, rt Ty) Ty {
+	if hasErr(lt) || hasErr(rt) {
+		return TyBool{fs.fresh("", static.SBool)}
+	}
+	if !isText(rt) {
+		errf(e.R.Info().Pos, "cannot compare %s with %s", shape(lt), shape(rt))
+	}
+	res := fs.fresh("("+srcText(e)+")", static.SBool)
+	a, b := lt.(TyArr), rt.(TyArr)
+	switch e.Op {
+	case "==", "!=":
+		e.StructEq = true
+		fs.assume(static.Implies(res, static.Eq(a.Len, b.Len)))
+		if e.Op == "!=" {
+			return TyBool{static.Not(res)}
+		}
+		return TyBool{res}
+	}
+	e.StructOrd = true
+	return TyBool{res}
+}
+
+// structOrder checks '<', '<=', '>' and '>=' on two records of one type
+// whose fields all have an order: compared field by field.
+func (fs *fstate) structOrder(e *syntax.BinE, lt, rt Ty) Ty {
+	if hasErr(lt) || hasErr(rt) {
+		return TyBool{fs.fresh("", static.SBool)}
+	}
+	a := lt.(TyRec)
+	if b, ok := rt.(TyRec); !ok || b.Name != a.Name {
+		errf(e.R.Info().Pos, "cannot compare %s with %s", shape(lt), shape(rt))
+	}
+	fs.needStruct(lt, "Ord", e.Pos, "'"+e.Op+"'")
+	e.StructOrd = true
+	return TyBool{fs.fresh("("+srcText(e)+")", static.SBool)}
 }

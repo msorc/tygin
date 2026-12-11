@@ -1,0 +1,10 @@
+// expect: '<' cannot be used on flag: not every part of it has '<'
+type flag { on: bool, n: int }
+impl flag { fn mk(n: int) -> flag = flag { on: true, n: n } }
+fn main() {
+  let a = mk(1);
+  let b = mk(2);
+  println(a < b);
+  free(a);
+  free(b);
+}

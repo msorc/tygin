@@ -110,6 +110,9 @@ type (
 		// StructEq is set by the checker on a '==' or '!=' that compares
 		// records or enums with payloads field by field (not by tag).
 		StructEq bool
+		// StructOrd is set on a '<', '<=', '>' or '>=' that compares
+		// texts (bytes) or records (field by field).
+		StructOrd bool
 	}
 	UnE struct {
 		Node

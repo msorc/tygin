@@ -517,8 +517,8 @@ the termination graph's measure check (like function values, a
 every impl for the write sets and recursive groups, as static calls of
 the method are.
 
-The standard collections (`vec`, `map`, `set`, `deque`, `hashmap`,
-`textmap`, `textset` in `std/`) are written in Tygin on top of these
+The standard collections (`vec`, `map`, `set`, `deque`, `hashmap` in
+`std/`) are written in Tygin on top of these
 pieces rather than built in: a generic record owning `arr(T, c)` with
 its size as an index, functions
 that take it and give it back (linearity makes that an in-place update),
@@ -545,19 +545,40 @@ fn `map_in_keys`), and `set` inherits them, at int and simple-enum
 keys.
 
 Collections of records and texts avoid fill values the same way `vec`
-does: no array slot is ever empty. A map keeps its values in an `arr(V,
-n)` of exactly its entries (keys stay in a filled `arr(K, c)`, since
-`K: Ord` is copyable), so `map_put`/`map_take` move a value in or out at
-an index by popping the values after it and pushing them back (O(n),
-like the shift of the keys); copyable values still shift in place, so
-`map_insert` keeps its contents spec at `V = int`. A deque is two
-stacks (the front half reversed) instead of a ring buffer, whose unused
-slots would need a value; a pop from an empty half first moves half of
-the other over, which keeps pops amortized O(1). Text keys need an
-order, and `Ord` implies `Copy`, which a text is not; rather than a
-second, linear order bound, `textmap`/`textset` are their own small
-modules comparing with `text_cmp` on borrowed keys, and specify sizes
-only (text contents are not tracked).
+does: no array slot is ever empty. A map keeps its keys in an `arr(K,
+n)` and its values in an `arr(V, n)` of exactly its entries, so its only
+index is its size; an entry goes in or out at an index by carrying
+elements along with `replace` (`map_insert_at`/`map_remove_at`: each
+element is swapped with the one carried from below, O(n), no second
+array), which works for every element type and, on copyable ones, is a
+tracked write, so the same generic function states the shifted
+contents at `K = int`. A deque is two stacks (the front half reversed)
+instead of a ring buffer, whose unused slots would need a value; a pop
+from an empty half first moves half of the other over, which keeps pops
+amortized O(1).
+
+Keys that are texts or records needed an order on linear values. The
+choice was between a second, trait-based order (`trait Order { fn
+cmp(a: &Self, b: &Self) -> int }`, with impls per type) and widening the
+built-in bounds. Tygin widens them: `Eq`, `Ord` and `Show` are
+operations that only look at their operands, so `==`, `<` and `print`
+borrow linear operands in place (texts compare by bytes, records field
+by field in declaration order, like Rust's derived `PartialOrd`), and
+texts and such records satisfy the bounds. A trait would have made
+every simple enum key need an impl and given the solver nothing more
+(its contract cannot relate two `Self` values). The price is that a
+built-in bound still implies `Copy` in a generic's own check (so
+existing `T: Ord` code that copies values keeps working), and
+linearity is checked per instance at a linear type: a generic meant for
+linear arguments takes `&T` (a copied `T` when `T` is copyable, so
+`map_has(m, 7)` still works), moves each owned value once and drops one
+with `free(x)`, which takes a value of any type (nothing to do for a
+copyable one). Making `Ord` alone linear (only `Ord + Copy` copyable)
+would have checked that once, in the declaration, but broken every
+`T: Ord` generic that copies; it may come with a migration later. The
+hash map keeps `Copy` keys and values: its slots are filled arrays
+(unused slots hold the fill value), and texts and records belong in a
+`map` until it keeps entries densely behind an index table.
 
 The hash map takes its hash function from a trait (`K: Hash + Eq`).
 That equal keys hash alike cannot be a trait contract (contracts

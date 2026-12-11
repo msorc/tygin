@@ -1,28 +1,33 @@
-// Ordered sets: a set[T](n, c) holds n distinct elements in a map from
-// T to bool of capacity c (see map.tgn). Elements need Ord. It is linear
-// like the map: set_add and set_remove take it and give it back, and
-// free(s) drops it. In a loop invariant, s.n is its size.
+// Ordered sets: a set[T](n) holds n distinct elements in a map from T
+// to bool (see map.tgn). Elements need Ord: ints, floats, simple enums,
+// texts and records with an order. It is linear like the map: set_add
+// and set_remove take it and give it back, and free(s) drops it with
+// its elements. set_add moves an element in (and drops it if an equal
+// one is there); set_has and set_remove borrow the one they look for.
+// In a loop invariant, s.n is its size; the members in order are
+// s.items.keys[i] for 0 <= i < n, read in place.
 //
-// For int elements (and nat, u8 .. i32) membership is specified:
-// set_has(s, x) is map_in_keys(s.items.keys, n, x), set_add makes x a
-// member and keeps the others, set_remove takes x out and keeps the
-// others, and set_at walks the members in strictly increasing order
-// (see map.tgn; for other element types these clauses are dropped).
+// For int elements (and nat, u8 .. i32) and simple enums membership is
+// specified: set_has(s, x) is map_in_keys(s.items.keys, n, x), set_add
+// makes x a member and keeps the others, set_remove takes x out and
+// keeps the others, and set_at walks the members in strictly increasing
+// order (see map.tgn; for other element types these clauses are
+// dropped).
 overflow check
 
 import "map"
 
-type set[T: Ord](n, c) requires map_sorted_keys(items.keys, n) {
-  items: map[T, bool](n, c),
+type set[T: Ord](n) requires map_sorted_keys(items.keys, n) {
+  items: map[T, bool](n),
 }
 
 impl set {
-  // set_new makes an empty set. fill is for unused slots, never read.
-  fn set_new[T: Ord](fill: T) -> set[T](0, 8) =
-    set { items: map_new(fill, false) }
+  // set_empty makes an empty set: set_empty[T = text]().
+  fn set_empty[T: Ord]() -> set[T](0) =
+    set { items: map_empty[K = T, V = bool]() }
 
   // set_add adds x (nothing changes if it is already there).
-  fn set_add[T: Ord](s: set[T](n, c), x: T) -> (r: set[T](p, _))
+  fn set_add[T: Ord](s: set[T](n), x: T) -> (r: set[T](p))
     ensures n <= p && p <= n + 1 && p > 0
     ensures map_in_keys(r.items.keys, p, x)
     ensures map_in_keys(s.items.keys, n, x) == (p == n)
@@ -33,7 +38,7 @@ impl set {
   }
 
   // set_remove takes x out, if it is there.
-  fn set_remove[T: Ord](s: set[T](n, c), x: T) -> (r: set[T](p, c))
+  fn set_remove[T: Ord](s: set[T](n), x: &T) -> (r: set[T](p))
     ensures p == n || p == n - 1
     ensures !map_in_keys(r.items.keys, p, x)
     ensures map_in_keys(s.items.keys, n, x) == (p == n - 1)
@@ -44,16 +49,24 @@ impl set {
   }
 }
 
+// set_new makes an empty set, its element type given by fill (dropped):
+// set_new(0) is a set[int].
+fn set_new[T: Ord](fill: T) -> set[T](0) {
+  free(fill);
+  set_empty[T = T]()
+}
+
 // set_has tells whether x is in the set.
-fn set_has[T: Ord](s: &set[T](n, c), x: T) -> (r: bool)
+fn set_has[T: Ord](s: &set[T](n), x: &T) -> (r: bool)
   ensures r == map_in_keys(s.items.keys, n, x)
 = map_has(s.items, x)
 
 // set_size is the number of elements.
-fn set_size[T: Ord](s: &set[T](n, c)) -> int(n) = map_size(s.items)
+fn set_size[T: Ord](s: &set[T](n)) -> int(n) = map_size(s.items)
 
-// set_at is the i-th element in increasing order, to walk a set.
-fn set_at[T: Ord](s: &set[T](n, c), i: int) -> (r: T)
+// set_at is the i-th element in increasing order, to walk a set (with
+// elements that are not Copy, read s.items.keys[i] in place).
+fn set_at[T: Ord + Copy](s: &set[T](n), i: int) -> (r: T)
   requires 0 <= i && i < n
   ensures r == s.items.keys[i]
 = map_key(s.items, i)
