@@ -207,10 +207,45 @@ files are always "ready" to the kernel: their reads and writes may
 block the worker for the duration of the disk access. Writes are not
 buffered: each `write_text` is one or more `write(2)` calls.
 
+## Arguments and environment
+
+| Call | Result | Meaning |
+|---|---|---|
+| `arg_count()` | `int`, `>= 1` | the number of arguments, the program name included |
+| `arg(i)` | owned `text` | argument `i`; argument 0 is the program name. Needs `0 <= i < arg_count()`, proved at the call |
+| `get_env(name)` | `env` | `Unset`, or `Set(value)` with an owned `text` (`name` is a str or a borrowed text) |
+
+`arg_count()` is one fixed value for the whole run, so the checker knows
+two calls agree: `if i < arg_count() { arg(i) }` and
+`for i in 0..arg_count()` verify. It may also appear in `invariant`s,
+`assert`s and other erased code. The text `arg(i)` returns is a copy that
+the caller owns and must `free`, like `Line(t)`; so is the value in
+`Set(v)`.
+
+Pass arguments with `tygin run FILE.tgn -- a b c` (everything after `--`
+goes to the program) or run a built binary directly. In `tests/run.sh`, a
+header line `// args: a b c` in an example gives its arguments.
+
+```tygin
+fn main() {
+  var i = 1;
+  while i < arg_count() invariant 1 <= i decreases arg_count() - i {
+    let a = arg(i);
+    println(a);
+    free(a);
+    i = i + 1;
+  }
+  match get_env("HOME") {
+    Set(h) => { println(h); free(h); }
+    Unset => { println("no HOME"); }
+  }
+}
+```
+
 ## Built-in enums
 
-`line`, `opened` and `maybe_int` (and their variants `Eof`, `Line`,
-`OpenFailed`, `Opened`, `NotInt`, `IsInt`) are declared only in programs
+`line`, `opened`, `maybe_int` and `env` (and their variants `Eof`, `Line`,
+`OpenFailed`, `Opened`, `NotInt`, `IsInt`, `Unset`, `Set`) are declared only in programs
 that use them: a call to a built-in that returns one, or a use of one of
 these names. A program that does not may use the names for its own
 types. A program that declares its own `line` and also calls
@@ -218,6 +253,7 @@ types. A program that declares its own `line` and also calls
 
 See [`examples/text.tgn`](../../examples/text.tgn),
 [`examples/files.tgn`](../../examples/files.tgn),
+[`examples/args.tgn`](../../examples/args.tgn),
 [`examples/files_task.tgn`](../../examples/files_task.tgn) and
 [`tests/stdin/lines.tgn`](../../tests/stdin/lines.tgn).
 

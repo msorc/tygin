@@ -389,7 +389,7 @@ func Generate(prog *syntax.Program) string {
 	}
 	// With green threads, main is the first task (on a stack as large
 	// as main's), and the program ends when every task has.
-	g.b.WriteString("\nstatic void tlrt_main_task(void *p) { (void)p; tl_main(); }\nint main(void) { tlrt_run(tlrt_main_task); return 0; }\n")
+	g.b.WriteString("\nstatic void tlrt_main_task(void *p) { (void)p; tl_main(); }\nint main(int argc, char **argv) { tl_argc = argc; tl_argv = argv; tlrt_run(tlrt_main_task); return 0; }\n")
 	body := g.b.String()
 	return prelude + stackC + runtimeC + g.textSupport() + "\n" + g.types.String() + "\n" + body[:protos] + g.spawns.String() + body[protos:]
 }

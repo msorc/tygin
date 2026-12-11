@@ -1170,7 +1170,7 @@ func (fs *fstate) checkAnnot(s *syntax.LetS, t Ty) {
 // pure rejects runtime effects in erased positions (asserts, lemma args).
 func (fs *fstate) pure(e syntax.Expr) {
 	walkExpr(e, func(x syntax.Expr) {
-		if c, ok := x.(*syntax.CallE); ok && c.Name != "len" && c.Name != "byte_at" && c.Name != "old" && fs.c.variants[c.Name] == nil && fs.c.genVariants[c.Name] == nil && fs.c.specs[c.Name] == nil {
+		if c, ok := x.(*syntax.CallE); ok && c.Name != "len" && c.Name != "byte_at" && c.Name != "arg_count" && c.Name != "old" && fs.c.variants[c.Name] == nil && fs.c.genVariants[c.Name] == nil && fs.c.specs[c.Name] == nil {
 			if sig, ok := fs.c.sig(c.Name); !ok || sig.Decl.Kind == syntax.KFn {
 				errf(c.Pos, "calls to '%s' are not allowed here: this expression is erased at compile time", c.Name)
 			}

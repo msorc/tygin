@@ -22,6 +22,7 @@ var textBuiltins = map[string]bool{
 	"byte_at": true, "text_eq": true, "text_cmp": true, "int_to_text": true, "parse_int": true,
 	"read_line": true, "open_read": true, "open_write": true, "read_line_from": true,
 	"write_text": true, "close_file": true, "remove_file": true, "process_id": true,
+	"arg_count": true, "arg": true, "get_env": true,
 }
 
 func isTextRT(t *syntax.RType) bool {
@@ -120,6 +121,13 @@ func (g *gen) textCall(e *syntax.CallE, args []string) string {
 		return fmt.Sprintf("tl_remove_file(%s)", cstr(e.Args[0], args[0]))
 	case "process_id":
 		return "((int64_t)getpid())"
+	case "arg_count":
+		return "((int64_t)tl_argc)"
+	case "arg":
+		return fmt.Sprintf("tl_text_of(tl_argv[%s])", args[0])
+	case "get_env":
+		return fmt.Sprintf("({ const char *v_%d = getenv(%s); v_%d ? %s : %s; })", n, cstr(e.Args[0], args[0]), n,
+			g.variant("env", "Set", fmt.Sprintf("tl_text_of(v_%d)", n)), g.variant("env", "Unset"))
 	}
 	panic("cgen: unknown text built-in " + e.Name)
 }

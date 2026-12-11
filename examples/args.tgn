@@ -1,0 +1,54 @@
+// args: alpha beta gamma
+// Command-line arguments and environment variables. Run with
+//   tygin run examples/args.tgn -- alpha beta gamma
+// arg(i) needs 0 <= i < arg_count(); argument 0 is the program name.
+
+// Print arguments from..arg_count(), one per line, numbered.
+fn show_from(from: nat) {
+  for i in from..arg_count() invariant from <= i || from >= arg_count() {
+    let a = arg(i);
+    print(i);
+    print(": ");
+    println(a);
+    free(a);
+  }
+}
+
+// The length of argument i, or -1 if there is none.
+fn arg_len(i: int) -> int {
+  if 0 <= i && i < arg_count() {
+    let a = arg(i);
+    let n = len(a);
+    free(a);
+    n
+  } else {
+    -1
+  }
+}
+
+// The value of an environment variable, or the fallback.
+fn env_or(name: str, fallback: str) -> text {
+  match get_env(name) {
+    Set(v) => v,
+    Unset => text_of(fallback),
+  }
+}
+
+fn main() {
+  println(arg_count() - 1);
+  show_from(1);
+  println(arg_len(2));
+  println(arg_len(99));
+  let v = env_or("TYGIN_NO_SUCH_VARIABLE", "fallback");
+  println(v);
+  free(v);
+  match get_env("PATH") {
+    Set(p) => {
+      println("PATH is set");
+      free(p);
+    }
+    Unset => {
+      println("PATH is unset");
+    }
+  }
+}

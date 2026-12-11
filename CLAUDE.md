@@ -10,11 +10,11 @@ Misha (Go backend developer). **Keep the code clean-room and MIT.**
 ```sh
 go build -o tygin ./cmd/tygin
 ./tygin check FILE.tgn      # verify only
-./tygin run FILE.tgn        # build with cc -O2 and run
+./tygin run FILE.tgn [-- ARGS]  # build with cc -O2 and run (ARGS go to arg_count/arg)
 ./tygin emit-c FILE.tgn     # inspect generated C
 ./tygin fmt [-check] FILE...  # format in place (-check: list files that would change, exit 1)
 ./tygin lsp                   # language server on stdio (docs/tooling.md)
-tests/run.sh                 # examples/ and apps/ must run; tests/fail/ must fail with the expected text; tests/stdin/X.tgn must print X.out given X.in
+tests/run.sh                 # examples/ and apps/ must run (a header line `// args: a b c` gives the program its arguments); tests/fail/ must fail with the expected text; tests/stdin/X.tgn must print X.out given X.in
 tests/stress/run.sh [RUNS]   # runtime stress under TSan, ASan+UBSan and the poll fallback (slow; run after runtime.go changes)
 go test ./...                # same checks from Go (skips if z3 is missing)
 ```
@@ -55,7 +55,7 @@ whole programs.
 | `internal/format` | `tygin fmt`: prints the AST back as canonical source, keeping comments. Must stay idempotent and AST-preserving (tested on every repository file) |
 | `internal/lsp` | `tygin lsp`: hand-written JSON-RPC/LSP over stdio; incremental sync (UTF-16 ranges); debounced, serialized checks; diagnostics, formatting, hover (inferred types of locals from `check.Info`, else declarations), definition, completion (`complete.go`) |
 | `internal/static` | static terms (`Var`, `IntC`, `BoolC`, `App`), light simplifying constructors, `Subst`, printing as Tygin source; `eval.go` evaluates a term in a counterexample model; `smt.go` keeps a pool of `z3 -in` processes (each query in push/pop; idle processes are reused most-recent-first, at most one per CPU; a `sat` answer is re-asked after `(reset)` so models do not depend on scheduling), renames query vars canonically, and caches results in memory and on disk (`TYGIN_CACHE`, `off` to disable), with model parsing for counterexamples |
-| `internal/check` | `sig.go` elaborates signatures; `slots.go` elaborates record types and handles array contents inside records (slots, writes through fields, aliasing at calls); `group.go` elaborates all enums and records as one group (shells, indices, linearity, then fields) so they may refer to each other; `check.go` holds per-function state, `prove`, return matching and leak errors; `infer.go` handles expressions and statements, linearity, records and fields; `recover.go` holds error recovery (`recovering`, `TyErr`, poison, lenient); `enum.go` handles enums, field templates, constructors, `match`, and the n-way branch join shared with `if`; `generic.go` handles type-argument inference and instantiation; `passthru.go` infers which inputs a generic function's results are (indices through `T`); `gentype.go` handles generic enums/records and the locked type tables; `call.go` handles calls, built-ins, index unification and termination; `linarr.go` handles arrays of linear enums (element places, `replace`, `arr_new` of a payload-free variant, element tag tests, the borrowed-element `match` rule); `scc.go` builds the recursive groups (SCCs of the call graph) and checks measures across them; `chan.go` handles `spawn` and channels; `info.go` is the opt-in position table for tools (`CheckWithInfo`); `pos.go` formats cross-file line references in notes; `explain.go` explains failed proofs in user terms (measure values, failing loop paths); `text.go` handles owned texts, files, their built-ins and the built-in enums `line`/`opened`/`maybe_int` |
+| `internal/check` | `sig.go` elaborates signatures; `slots.go` elaborates record types and handles array contents inside records (slots, writes through fields, aliasing at calls); `group.go` elaborates all enums and records as one group (shells, indices, linearity, then fields) so they may refer to each other; `check.go` holds per-function state, `prove`, return matching and leak errors; `infer.go` handles expressions and statements, linearity, records and fields; `recover.go` holds error recovery (`recovering`, `TyErr`, poison, lenient); `enum.go` handles enums, field templates, constructors, `match`, and the n-way branch join shared with `if`; `generic.go` handles type-argument inference and instantiation; `passthru.go` infers which inputs a generic function's results are (indices through `T`); `gentype.go` handles generic enums/records and the locked type tables; `call.go` handles calls, built-ins, index unification and termination; `linarr.go` handles arrays of linear enums (element places, `replace`, `arr_new` of a payload-free variant, element tag tests, the borrowed-element `match` rule); `scc.go` builds the recursive groups (SCCs of the call graph) and checks measures across them; `chan.go` handles `spawn` and channels; `info.go` is the opt-in position table for tools (`CheckWithInfo`); `pos.go` formats cross-file line references in notes; `explain.go` explains failed proofs in user terms (measure values, failing loop paths); `text.go` handles owned texts, files, their built-ins and the built-in enums `line`/`opened`/`maybe_int`/`env` |
 | `internal/cgen` | emits GNU C11 (statement expressions `({ ... })`); erases lemmas, asserts and indices; `runtime.go` is the green-thread runtime (C), included only when a program spawns or uses channels; `text.go` is texts and files (`tl_text`, `tl_file`), included only when used; `stack.go` runs main on a large stack |
 | `internal/diag` | Rust-style diagnostics with source caret and notes. `Pos.File` is "" in the root file and the path in imported files |
 | `examples/`, `apps/` | programs that must verify and run; library files that are imported live in `apps/lib/` (not run on their own) |
@@ -500,6 +500,7 @@ whole programs.
   with count `> 0` always has a buffered message or an open sender; the
   runtime's exit-3 path cannot fire. Counts are erased: cgen and the
   runtime are unchanged (the checker clears `StaticArgs`).
+- Arguments and environment (`text.go`): `arg_count()` is the one static var `argcVar` (ID `argc`, shared by all calls, `>= 1` assumed at each call; `conv` maps it too, so invariants and asserts may use it). `arg(i)` proves `0 <= i < argc` and gives a fresh owned text; `get_env` returns the `env` prelude enum. cgen: `tl_argc`/`tl_argv` globals in `stackC`, set by both C `main`s; `tygin run f.tgn -- args` passes them (`tests/run.sh`: header `// args:`).
 - Texts and files (`text.go`, `cgen/text.go`): `text(n)` is
   `TyArr{Elem: textElem (RByte), Len: n, Data}`, so linearity, borrows,
   `var`, fields, payloads, joins, havoc and channels (`sender[text]` is
@@ -512,7 +513,7 @@ whole programs.
   closed"), borrowed by reads/writes, used up by `close_file`. Built-ins
   that can fail return enums declared in Tygin source (`textPrelude`):
   `line { Eof, Line(t: text) }`, `opened { OpenFailed(code: int),
-  Opened(f: file) }`, `maybe_int { NotInt, IsInt(value: int) }`;
+  Opened(f: file) }`, `maybe_int { NotInt, IsInt(value: int) }`, `env { Unset, Set(value: text) }`;
   `addTextPrelude` adds each (Pos.File `<builtin>`) only to programs
   that call its built-ins or mention its names, and reports a user type
   or variant of the same name. `print`, paths and `write_text` take a str
@@ -600,6 +601,7 @@ match book[i] { Empty => 0, Full(o) => o.price }   // a[i] borrows in place; boo
 fn initial(t: &text(n)) -> int requires n > 0 = byte_at(t, 0)   // text(n): owned bytes, linear like arrays; t[i] too
 let s = concat(text_of("ab"), t);   // text(2 + n); also append_text(s, u), append_byte(s, b), slice(s, i, j), int_to_text(x)
 match read_line() { Eof => 0, Line(t) => { let k = len(t); free(t); k } }   // line; parse_int(t): IsInt(v) | NotInt
+match get_env("HOME") { Unset => 0, Set(v) => { let k = len(v); free(v); k } }   // env; arg_count(), and arg(i) when i < arg_count() (an owned text; arg 0 is the program)
 match open_read(path) { OpenFailed(code) => code, Opened(f) => { read_line_from(f) ...; close_file(f); 0 } }  // file is linear
 ```
 
@@ -607,7 +609,7 @@ Built-ins: `arr_new(n, v)`, `replace(a, i, v)` (arrays of linear enums), `free(a
 `read_int()`, `read_byte()` (`-1..255`, -1 at EOF), `sleep_ms(ms)`; texts: `text_of(s)`, `concat(a, b)`,
 `append_text(a, b)`, `append_byte(t, b)`, `slice(t, i, j)`, `byte_at(t, i)`, `text_eq`, `text_cmp`, `int_to_text(x)`,
 `parse_int(t)`, `read_line()`; files: `open_read(path)`, `open_write(path)`, `read_line_from(f)`, `write_text(f, x)`,
-`close_file(f)`, `remove_file(path)`, `process_id()`; and for tasks `channel[T = int](cap)`
+`close_file(f)`, `remove_file(path)`, `process_id()`; program: `arg_count()`, `arg(i)` (owned text, `0 <= i < arg_count()`), `get_env(name)` (`Unset` | `Set(value)`); and for tasks `channel[T = int](cap)`
 (or `T = arr(int)`, `T = text`), `send(tx, v)` (dropped if the receiver is closed), `recv(rx)` (exit 3 if no
 sender is left and it is empty), `clone(tx)`, `close(e)`; counted: `channel[T = int, n = k](cap)`,
 `clone[n = j](tx)`, `len(tx)` (static only);

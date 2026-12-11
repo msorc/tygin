@@ -19,7 +19,7 @@ go build -o tygin ./cmd/tygin
 | `tygin check FILE.tgn` | Type-check and prove; prints how many proof obligations went to the solver |
 | `tygin emit-c FILE.tgn` | Print the generated C |
 | `tygin build FILE.tgn [-o OUT]` | Compile to a native binary |
-| `tygin run FILE.tgn` | Build into a temporary directory and run |
+| `tygin run FILE.tgn [-- ARGS...]` | Build into a temporary directory and run; `ARGS` go to the program ([arguments](language/text-and-files.md#arguments-and-environment)) |
 | `tygin fmt [-check] FILE...` | Format files in place; with `-check`, list the files that would change and exit 1 ([Tooling](tooling.md#formatter)) |
 | `tygin lsp` | Run the language server on stdin/stdout ([Tooling](tooling.md#language-server)) |
 

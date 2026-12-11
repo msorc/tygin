@@ -1,0 +1,7 @@
+// expect: text 'v' is never freed
+fn main() {
+  match get_env("HOME") {
+    Set(v) => { println("set"); }
+    Unset => { println("unset"); }
+  }
+}

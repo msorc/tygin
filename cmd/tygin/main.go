@@ -24,7 +24,7 @@ usage:
   tygin check  FILE.tgn          type-check and prove (no output)
   tygin emit-c FILE.tgn          print generated C
   tygin build  FILE.tgn [-o OUT] compile to a native binary
-  tygin run    FILE.tgn          build and run
+  tygin run    FILE.tgn [-- ARGS...]  build and run (ARGS go to the program)
   tygin fmt    [-check] FILE...    format files in place (-check: list files
                                    that would change and exit 1)
   tygin lsp                        language server on stdin/stdout
@@ -73,8 +73,16 @@ func main() {
 	overflow := fset.Bool("check-overflow", false, "prove that int arithmetic never overflows int64")
 	// Flags may come before or after the file: the flag package stops at
 	// the first non-flag, so parse again after each file name.
+	// Arguments after "--" belong to the program ('tygin run f.tgn -- a b').
+	cliArgs, progArgs := os.Args[2:], []string(nil)
+	for i, a := range cliArgs {
+		if a == "--" {
+			cliArgs, progArgs = cliArgs[:i], cliArgs[i+1:]
+			break
+		}
+	}
 	var files []string
-	for args := os.Args[2:]; ; {
+	for args := cliArgs; ; {
 		_ = fset.Parse(args)
 		if fset.NArg() == 0 {
 			break
@@ -149,7 +157,7 @@ func main() {
 			os.Exit(1)
 		}
 		if cmd == "run" {
-			c := exec.Command(bin)
+			c := exec.Command(bin, progArgs...)
 			c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
 			if err := c.Run(); err != nil {
 				if ee, ok := err.(*exec.ExitError); ok {
