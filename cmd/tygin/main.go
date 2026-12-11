@@ -30,6 +30,8 @@ usage:
   tygin run    FILE.tgn [-- ARGS...]  build and run (ARGS go to the program)
   tygin test   FILE.tgn [-run PATTERN] [-v]  run the file's 'test fn's, each in its
                                    own process; exit 1 if any fails
+  tygin bench  FILE.tgn [-run PATTERN] [-time 1s] [-v]  time the file's 'bench fn's (ns/op),
+                                   each in its own process
   tygin fmt    [-check] FILE...    format files in place (-check: list files
                                    that would change and exit 1)
   tygin lsp                        language server on stdin/stdout
@@ -70,7 +72,7 @@ func main() {
 	}
 	cmd := os.Args[1]
 	switch cmd {
-	case "check", "emit-c", "build", "run", "test":
+	case "check", "emit-c", "build", "run", "test", "bench":
 	default:
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(2)
@@ -87,6 +89,7 @@ func main() {
 	runPat := fset.String("run", "", "test: run only the tests whose name matches this regular expression")
 	verbose := fset.Bool("v", false, "test: show the output of passing tests too")
 	timeout := fset.Duration("timeout", time.Minute, "test: time limit of each test")
+	benchTime := fset.Duration("time", time.Second, "bench: time to spend on each benchmark")
 	// Flags may come before or after the file: the flag package stops at
 	// the first non-flag, so parse again after each file name.
 	// Arguments after "--" belong to the program ('tygin run f.tgn -- a b').
@@ -132,7 +135,7 @@ func main() {
 		os.Exit(1)
 	}
 	errs, warns := check.CheckWarn(prog, solver)
-	if (cmd == "check" || cmd == "test") && !hasMain(res.Root) {
+	if (cmd == "check" || cmd == "test" || cmd == "bench") && !hasMain(res.Root) {
 		// A library file: check its declarations, there is nothing to run.
 		var keep []*diag.Error
 		for _, e := range errs {
@@ -161,6 +164,8 @@ func main() {
 			files += " as a library (no 'fn main')"
 		}
 		fmt.Printf("ok: %s verified%s (%d proof obligations sent to the solver)\n", file, files, solver.Queries())
+	case "bench":
+		os.Exit(runBench(prog, file, *runPat, *verbose, *timeout, *benchTime, *debug, *cflags, *ldflags))
 	case "test":
 		os.Exit(runTests(prog, file, *runPat, *verbose, *timeout, *debug, *cflags, *ldflags))
 	case "emit-c":

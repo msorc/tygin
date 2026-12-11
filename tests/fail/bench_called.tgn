@@ -1,0 +1,6 @@
+// expect: test 'b' cannot be called
+bench fn b() {
+}
+fn main() {
+  b();
+}

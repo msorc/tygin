@@ -44,7 +44,7 @@ or becomes a general-purpose language that also verifies.
    up" at once); slices that carry their length (`sorted(a[i..j])`
    without `j - i`); bounds of a slice proved where it is written
    (`0 <= i <= j <= n`; today the spec must state them).
-6. **Tooling.** Versioned packages (manifest, lock file); benchmarks; proofs stable across solver versions,
+6. **Tooling.** Versioned packages (manifest, lock file); proofs stable across solver versions,
    with proof hints; Windows and
    cross-compilation.
 7. **Diagnostics and rough edges found while writing the tutorial.**

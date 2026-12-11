@@ -16,7 +16,7 @@ import (
 // expect and expect_eq test at run time; a failure prints
 // "test 'name' failed at file:line: ..." and exits with status 1.
 
-var testBuiltins = map[string]bool{"expect": true, "expect_eq": true}
+var testBuiltins = map[string]bool{"expect": true, "expect_eq": true, "black_box": true}
 
 // testMain is the dispatcher: one 'if' per test of the root file.
 func (g *gen) testMain(prog *syntax.Program) string {
@@ -24,7 +24,7 @@ func (g *gen) testMain(prog *syntax.Program) string {
 	var b strings.Builder
 	b.WriteString("\nstatic tl_unit tl_testmain(void) {\n\tconst char *want = tl_argc > 1 ? tl_argv[1] : \"\";\n")
 	for _, d := range prog.Decls {
-		if d.Test && d.Pos.File == "" && d.Kind == syntax.KFn {
+		if d.Test && !d.Bench && d.Pos.File == "" && d.Kind == syntax.KFn {
 			fmt.Fprintf(&b, "\tif (!strcmp(want, %s)) { tl_test_name = %s; %s(); return 0; }\n", cstring(d.Name), cstring(d.Name), cname(d))
 		}
 	}
@@ -34,6 +34,12 @@ func (g *gen) testMain(prog *syntax.Program) string {
 
 // testCall emits expect(cond) and expect_eq(got, want).
 func (g *gen) testCall(e *syntax.CallE, args []string) string {
+	if e.Name == "black_box" {
+		// An empty asm that "changes" the value: the optimizer must
+		// compute x and cannot assume anything about the result.
+		g.counter++
+		return fmt.Sprintf("({ __typeof__(%s) bb_%d = %s; __asm__ volatile(\"\" : \"+m\"(bb_%d) : : \"memory\"); bb_%d; })", args[0], g.counter, args[0], g.counter, g.counter)
+	}
 	g.expects = true
 	at := g.at(e.Pos)
 	if e.Name == "expect" {

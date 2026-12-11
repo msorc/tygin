@@ -1,0 +1,3 @@
+// expect: 'bench' applies only to 'fn'
+bench let x = 1;
+fn main() {}

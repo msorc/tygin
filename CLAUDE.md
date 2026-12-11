@@ -15,8 +15,10 @@ go build -o tygin ./cmd/tygin
 ./tygin run -g FILE.tgn     # also build/emit-c: #line directives to the .tgn source, cc -g -O0 (debug with gdb)
 ./tygin fmt [-check] FILE...  # format in place (-check: list files that would change, exit 1)
 ./tygin test FILE.tgn [-run RE] [-v]  # run the file's `test fn`s, one process each; exit 1 if any fails
+./tygin bench FILE.tgn [-run RE] [-time 1s] [-v]  # time the file's `bench fn`s (ns/op), one process each
+make bench-check             # tests/bench_check.sh: `tygin check` time of every example, app and std file, proof cache off, slowest first
 ./tygin lsp                   # language server on stdio (docs/tooling.md)
-tests/run.sh                 # tests/warn/ (default-mode overflow warnings: `check` passes and prints `// warn:` text); examples/ and apps/ must run (a header line `// args: a b c` gives the program its arguments); tests/fail/ must fail with the expected text; tests/test/X.tgn run with `tygin test` must print X.out and exit with X.code (default 0), and a file in examples/ or apps/ with `test fn`s must also pass `tygin test`; tests/stdin/X.tgn must print X.out given X.in (and exit with X.code, default 0; stderr must contain the line in X.err if present)
+tests/run.sh                 # tests/warn/ (default-mode overflow warnings: `check` passes and prints `// warn:` text); examples/ and apps/ must run (a header line `// args: a b c` gives the program its arguments); tests/fail/ must fail with the expected text; tests/test/X.tgn run with `tygin test` must print X.out and exit with X.code (default 0), and a file in examples/ or apps/ with `test fn`s must also pass `tygin test`, and one with `bench fn`s `tygin bench -time 5ms`; tests/stdin/X.tgn must print X.out given X.in (and exit with X.code, default 0; stderr must contain the line in X.err if present)
 make site                    # generate the web site from docs/, DESIGN.md and ROADMAP.md into site/dist (make site-serve ADDR=:8080 serves it)
 tests/stress/run.sh [RUNS]   # runtime stress under TSan, ASan+UBSan and the poll fallback (slow; run after runtime.go changes)
 go test ./...                # same checks from Go (skips if z3 is missing)
@@ -1385,6 +1387,20 @@ whole programs.
   that prove and assume nothing; a failure goes through
   `tl_expect_stop` (`test 'name' failed at file:line:col: expected W,
   got G`, exit 1; `tlrt_fatal` with tasks).
+- Benchmarks (`cgen/bench.go`, `cmd/tygin/bench.go`): `bench fn name() { }`
+  parses (`bench` before `fn`, like `test`) to a `FnDecl` with `Test` and
+  `Bench` both set, so the checker, `testNotCallable` and the generators
+  treat it as a test; `tygin test` and `testMain` skip `Bench`.
+  `GenerateBench` emits `tl_testmain` as `benchMain`: argv[1] is the name,
+  argv[2] the budget in ms; `tl_bench_run` (`benchC`) warms up, then
+  doubles-ish `n` (predicted from the last batch, 1.2x to 100x) until a
+  batch of `n` calls takes the budget, and prints `TYGIN-BENCH name n ns`
+  on stderr, which the CLI turns into the `name n ns/op` table (the
+  benchmark's own stdout shows with `-v`). `black_box(x)` (in `testBuiltins`
+  of both packages) is a fresh unconstrained int/bool (or the same float)
+  for the checker and an empty `asm volatile` with a `+m` operand in C.
+  `tests/bench_check.sh` (`make bench-check`) is the toolchain benchmark:
+  `tygin check` per file with `TYGIN_CACHE=off`.
 - Notes that cite another place use `lineRef`/`posRef` (`pos.go`): "line
   N" in the same file, `path:N` in another, "line N of the main file"
   for the root.
@@ -1485,6 +1501,7 @@ fn initial(t: &text(n)) -> int requires n > 0 = byte_at(t, 0)   // text(n): owne
 println(f"{name}: {n:5} at {x:.2}, state {s}");   // f-text: owned text; print/println/write_text free the temporary
 let s = concat(text_of("ab"), t);   // text(2 + n); also append_text(s, u), append_byte(s, b), slice(s, i, j), int_to_text(x)
 test fn clamps() { expect_eq(clamp(15, 0, 10), 10); expect(mean(xs) > 2.5); }   // 'tygin test f.tgn': verified, then each test runs in a process; expect/expect_eq test at run time
+bench fn sum_1000() { let n = black_box(1000); if n >= 0 { black_box(sum_to(n)); } }   // 'tygin bench f.tgn -time 200ms': ns/op; black_box(x) = opaque int/bool/float
 println(order);  println(l == m);  println(f"{p}");   // records and payload enums: structural, borrowed: order { id: 3, price: 10 }, Cons(1, Nil)
 match read_line() { Eof => 0, Line(t) => { let k = len(t); free(t); k } }   // line; parse_int(t): IsInt(v) | NotInt
 match get_env("HOME") { Unset => 0, Set(v) => { let k = len(v); free(v); k } }   // env; arg_count(), and arg(i) when i < arg_count() (an owned text; arg 0 is the program)

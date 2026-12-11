@@ -2,6 +2,7 @@ package check
 
 import (
 	"github.com/misha/tygin/internal/diag"
+	"github.com/misha/tygin/internal/static"
 	"github.com/misha/tygin/internal/syntax"
 )
 
@@ -15,7 +16,11 @@ import (
 // cannot know (results of extern fns, floats, input). A failed one
 // stops the test. They prove nothing and assume nothing.
 
-var testBuiltins = map[string]bool{"expect": true, "expect_eq": true}
+// black_box(x) (benchmarks, docs/tooling.md) is x as far as the checker
+// knows, except that nothing is known about its value (a fresh int or
+// bool); the C compiler cannot see through it either, so work feeding
+// into it is not optimized away.
+var testBuiltins = map[string]bool{"expect": true, "expect_eq": true, "black_box": true}
 
 func init() {
 	for n := range testBuiltins {
@@ -25,35 +30,56 @@ func init() {
 
 // checkTestDecl checks the shape of a 'test fn'.
 func (c *checker) checkTestDecl(d *syntax.FnDecl) {
+	word, runner := "test", "tygin test"
+	if d.Bench {
+		word, runner = "bench", "tygin bench"
+	}
 	if d.Kind != syntax.KFn || d.Extern {
-		errf(d.Pos, "only a plain 'fn' can be a test")
+		errf(d.Pos, "only a plain 'fn' can be a %s", word)
 	}
 	if d.Name == "main" {
-		errf(d.Pos, "'main' cannot be a test")
+		errf(d.Pos, "'main' cannot be a %s", word)
 	}
 	if len(d.Params) > 0 || len(d.TypeParams) > 0 || len(d.StaticParams) > 0 {
-		throw(diag.Errorf(d.Pos, "test '%s' cannot take parameters", d.Name).
-			Note("a test is run by 'tygin test' with no arguments; build its inputs in the body"))
+		throw(diag.Errorf(d.Pos, "%s '%s' cannot take parameters", word, d.Name).
+			Note("a %s is run by '%s' with no arguments; build its inputs in the body", word, runner))
 	}
 	if d.Ret != nil {
-		throw(diag.Errorf(d.Pos, "test '%s' cannot return a value", d.Name).
-			Note("a test returns unit; report failures with expect(cond) or expect_eq(a, b)"))
+		throw(diag.Errorf(d.Pos, "%s '%s' cannot return a value", word, d.Name).
+			Note("a %s returns unit; pass a result to black_box(x) to keep the work it did", word))
 	}
 	if len(d.Requires) > 0 || len(d.Ensures) > 0 || len(d.Decreases) > 0 {
-		throw(diag.Errorf(d.Pos, "test '%s' has no contract", d.Name).
-			Note("a test is not called, so 'requires', 'ensures' and 'decreases' have no use; use 'assert' in the body"))
+		throw(diag.Errorf(d.Pos, "%s '%s' has no contract", word, d.Name).
+			Note("a %s is not called, so 'requires', 'ensures' and 'decreases' have no use; use 'assert' in the body", word))
 	}
 }
 
 // testNotCallable is the error for a call (or spawn) of a test.
 func (fs *fstate) testNotCallable(pos diag.Pos, name string) {
 	throw(diag.Errorf(pos, "test '%s' cannot be called", name).
-		Note("tests are run only by 'tygin test'; move shared code into an ordinary fn and call that from the tests"))
+		Note("tests and benchmarks are run only by 'tygin test' / 'tygin bench'; move shared code into an ordinary fn and call that"))
 }
 
 // testBuiltin checks expect and expect_eq.
 func (fs *fstate) testBuiltin(e *syntax.CallE) Ty {
 	fs.noGhost(e)
+	if e.Name == "black_box" {
+		fs.arity(e, 1)
+		arg := e.Args[0]
+		switch t := fs.infer(arg).(type) {
+		case TyInt:
+			v := fs.fresh("black_box("+srcText(arg)+")", static.SInt)
+			fs.assume(inInt64(v))
+			return TyInt{Idx: v}
+		case TyBool:
+			return TyBool{Idx: fs.freshBool("black_box(" + srcText(arg) + ")")}
+		case TyFloat:
+			return t
+		default:
+			throw(diag.Errorf(arg.Info().Pos, "black_box takes an int, bool or float, not %s", shape(t)).
+				Note("reduce the result to a scalar first (for example the length or one element) and pass that"))
+		}
+	}
 	if e.Name == "expect" {
 		fs.arity(e, 1)
 		fs.wantBool(e.Args[0], fs.infer(e.Args[0]))

@@ -88,7 +88,7 @@ reference.
 
 | Page | What it covers |
 |---|---|
-| [Tooling](tooling.md) | `import` and multi-file programs, `tygin fmt`, `tygin test` (`test fn`, `expect`), the language server (`tygin lsp`) and editor setup |
+| [Tooling](tooling.md) | `import` and multi-file programs, `tygin fmt`, `tygin test` (`test fn`, `expect`), `tygin bench` (`bench fn`, `black_box`), the language server (`tygin lsp`) and editor setup |
 | [Diagnostics](diagnostics.md) | Reading errors and counterexamples; representative messages of every feature with their fixes; runtime messages and exit statuses |
 | [Internals](internals.md) | How the compiler is put together |
 

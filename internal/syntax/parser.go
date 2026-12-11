@@ -498,12 +498,13 @@ func (p *parser) decl1() *FnDecl {
 	d := &FnDecl{Pos: t.Pos}
 	// 'checked fn' / 'trusted fn' (gradual verification): the words are
 	// keywords only here, before 'fn'.
-	if t.Kind == Ident && t.Text == "test" {
+	if t.Kind == Ident && (t.Text == "test" || t.Text == "bench") {
 		if !p.is("fn") {
-			panic(bail{diag.Errorf(p.peek().Pos, "'test' applies only to 'fn', found %s", p.peek()).
-				Note("write 'test fn name() { ... }'")})
+			panic(bail{diag.Errorf(p.peek().Pos, "'%s' applies only to 'fn', found %s", t.Text, p.peek()).
+				Note("write '%s fn name() { ... }'", t.Text)})
 		}
 		d.Test = true
+		d.Bench = t.Text == "bench"
 		t = p.next()
 	} else if t.Kind == Ident && t.Text == "convert" {
 		if !p.is("fn") {

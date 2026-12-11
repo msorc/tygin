@@ -44,6 +44,13 @@ the program.
    returns unit, cannot be called, is verified like any fn (free what it
    allocates), and `run`/`build` ignore it; `main` is optional for
    `tygin test`.
+   `bench fn name() { ... }` (same shape as a test) is timed by
+   `tygin bench prog.tgn [-run RE] [-time 1s]`: the body repeats until the
+   time is used and `ns/op` is printed. Pass the result of the work to
+   `black_box(x)` (int, bool or float; opaque to checker and optimizer),
+   and write constant inputs as `black_box(1000)` so `-O2` cannot fold
+   them (the checker then knows nothing about the value: guard
+   preconditions with an `if`).
 
 Flags go before or after the file: `tygin check prog.tgn --check-overflow`
 (int64 overflow becomes an error instead of the default warning),

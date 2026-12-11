@@ -846,7 +846,13 @@ function (so a test cannot pass by reading out of bounds), and
 `expect`/`expect_eq` are runtime checks for what proofs do not cover
 (floats, strings, input, C results). `tygin test` builds one binary
 and starts it once per test, so a crash, deadlock or timeout fails only
-that test. Debug builds (`-g`) put `#line` directives into the C at
+that test. Benchmarks reuse the same machinery: a `bench fn` is a test
+fn (`Test` and `Bench` both set) that `tygin test` skips, compiled by
+`GenerateBench` with a C harness that calibrates the iteration count
+inside the process (the way Go's testing does), so timing includes no
+process start and no checker overhead; `black_box` is an empty `asm`
+with a memory operand, the cheapest barrier that works on every C
+compiler we target. Debug builds (`-g`) put `#line` directives into the C at
 each statement, so gdb and lldb step through `.tgn` lines without a
 Tygin-specific debugger.
 

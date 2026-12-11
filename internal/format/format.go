@@ -568,7 +568,9 @@ func (p *printer) fnHead(d *syntax.FnDecl) (string, []string) {
 	if d.Extern {
 		b.WriteString("extern ")
 	}
-	if d.Test {
+	if d.Bench {
+		b.WriteString("bench ")
+	} else if d.Test {
 		b.WriteString("test ")
 	}
 	if d.Convert {

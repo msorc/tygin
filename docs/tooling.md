@@ -446,6 +446,84 @@ In this repository, `tests/run.sh` runs `tygin test` on every file of
 `examples/` and `apps/` that has a `test fn`, and on each `tests/test/X.tgn`,
 whose standard output must be `X.out` and exit status `X.code` (default 0).
 
+## Benchmarks
+
+`tygin bench FILE.tgn` times the `bench fn`s of a file, like `go test
+-bench`:
+
+```tygin
+fn sum_to(n: int) -> int requires n >= 0 {
+  var s = 0;
+  for i in 0..n invariant true {
+    s = s + i;
+  }
+  s
+}
+
+fn main() {
+  println(sum_to(10));
+}
+
+bench fn sum_1000() {
+  let n = black_box(1000);
+  if n >= 0 {
+    black_box(sum_to(n));
+  }
+}
+```
+
+```sh
+tygin bench file.tgn                 # every benchmark, about 1 s each
+tygin bench file.tgn -run sum        # only names matching the regexp
+tygin bench file.tgn -time 200ms     # time to spend on each benchmark
+tygin bench file.tgn -v              # show the output of the benchmarks too
+```
+
+```text
+sum_1000             813539  294.7 ns/op
+array_fill_1000      330690  725.1 ns/op
+```
+
+The columns are the name, the number of times the body ran in the timed
+batch, and the time per run. The program is built once with `cc -O2`
+(`--cflags` changes it) and started once per benchmark, so one benchmark
+cannot disturb another. Inside the process the harness calls the body
+once to warm up, then in batches of `n` calls: `n` starts at 1 and grows
+(by the predicted ratio, at most 100 times per step) until a batch takes
+at least `-time`; that batch is reported. A benchmark is shaped like a
+test: no parameters, no result, no contract, never called, verified like
+any `fn` (so free what it allocates), not emitted by `run` and `build`,
+and only the root file's benchmarks run. Setup that should not be timed
+has no place yet: everything in the body is timed, so keep it small.
+
+`black_box(x)` takes an int, bool or float and gives it back, but the
+checker knows nothing about the result (a fresh value, no facts) and the C
+compiler cannot see through it (an empty `asm` that may change the
+value). Without it `-O2` deletes work whose result is unused, or folds a
+loop over constants into a number: pass a result you must compute to
+`black_box`, and an input you do not want folded as `black_box(1000)`.
+Because the result is unknown to the checker, a precondition on it needs
+an `if` (as above). `black_box` works anywhere outside erased code.
+
+### Verification time of the repository
+
+`make bench-check` (or `tests/bench_check.sh`) runs `tygin check` on every
+file of `examples/`, `apps/` and `std/` with the proof cache off
+(`TYGIN_CACHE=off`, so every proof goes to the solver), and prints the
+milliseconds per file, slowest first, and the total:
+
+```text
+   27262 ms  examples/collections.tgn
+   10065 ms  examples/slices.tgn
+    ...
+   61260 ms  total over 90 files (wall 61694 ms, 0 failed)
+```
+
+`tests/bench_check.sh -u` keeps the directory order, and files named on
+the command line are timed alone (`tests/bench_check.sh examples/sorted.tgn`).
+Compare the numbers before and after a change to the checker, the solver
+options or the library; times vary with the machine, so look at ratios.
+
 ## Debugging
 
 `tygin build -g FILE.tgn` and `tygin run -g FILE.tgn` compile with

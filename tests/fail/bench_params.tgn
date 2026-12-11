@@ -1,0 +1,4 @@
+// expect: bench 'b' cannot take parameters
+bench fn b(x: int) {
+}
+fn main() {}

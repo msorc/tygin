@@ -25,6 +25,10 @@ done
 for f in $(grep -l '^test fn' examples/*.tgn apps/*.tgn 2>/dev/null); do
   if $TYGIN_BIN test "$f" --no-color </dev/null >/dev/null 2>"$ERRF"; then pass=$((pass+1)); else echo "FAIL (tygin test should pass): $f"; cat "$ERRF"; failn=$((failn+1)); fi
 done
+# Programs with 'bench fn's must run under 'tygin bench' (quick: 5 ms each).
+for f in $(grep -l '^bench fn' examples/*.tgn apps/*.tgn 2>/dev/null); do
+  if $TYGIN_BIN bench "$f" -time 5ms --no-color </dev/null >/dev/null 2>/tmp/tygin_err; then pass=$((pass+1)); else echo "FAIL (tygin bench should pass): $f"; cat /tmp/tygin_err; failn=$((failn+1)); fi
+done
 # Files in tests/test/ run with 'tygin test': stdout must be exactly X.out
 # and the exit status X.code (default 0).
 for f in tests/test/*.tgn; do

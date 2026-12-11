@@ -1,0 +1,6 @@
+// expect: black_box takes an int, bool or float
+fn main() {
+  let a = arr_new(3, 0);
+  black_box(a);
+  free(a);
+}

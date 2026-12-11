@@ -628,6 +628,9 @@ type FnDecl struct {
 	// Test marks 'test fn': run by 'tygin test', not part of the program
 	// (docs/tooling.md, "Testing").
 	Test bool
+	// Bench marks 'bench fn' (which is also a Test: verified, uncallable,
+	// not part of the program): run by 'tygin bench' (docs/tooling.md).
+	Bench bool
 	// Set on an instance of a generic function, made by the checker.
 	CName   string   // C name, unique per instance
 	InstPos diag.Pos // the call that first needed it

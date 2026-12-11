@@ -32,7 +32,7 @@ func runTests(prog *syntax.Program, file, pattern string, verbose bool, timeout 
 	var names []string
 	total := 0
 	for _, d := range prog.Decls {
-		if d.Test && d.Pos.File == "" {
+		if d.Test && !d.Bench && d.Pos.File == "" {
 			total++
 			if re == nil || re.MatchString(d.Name) {
 				names = append(names, d.Name)

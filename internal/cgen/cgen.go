@@ -100,7 +100,8 @@ type gen struct {
 	thunked  map[string]bool
 	closures strings.Builder
 	nclo     int
-	tests    bool // 'tygin test': test fns are compiled (testing.go)
+	tests    bool // 'tygin test' / 'tygin bench': test fns are compiled (testing.go)
+	bench    bool // 'tygin bench': the entry times a bench fn (bench.go)
 	expects  bool // the program calls expect or expect_eq (testing.go)
 	// structural == and print (structural.go)
 	needed      map[string]bool
@@ -402,15 +403,22 @@ func GenerateDebug(prog *syntax.Program, root string) string { return generate(p
 // are compiled in and C main runs the one named by its first argument.
 // A program without 'fn main' is fine.
 func GenerateTests(prog *syntax.Program, root string, debug bool) string {
-	return generateWith(prog, root, debug, true)
+	return generateWith(prog, root, debug, true, false)
+}
+
+// GenerateBench is Generate for 'tygin bench': the benchmarks of the root
+// file are compiled in and C main times the one named by its first
+// argument for the milliseconds given by its second (bench.go).
+func GenerateBench(prog *syntax.Program, root string, debug bool) string {
+	return generateWith(prog, root, debug, true, true)
 }
 
 func generate(prog *syntax.Program, root string, debug bool) string {
-	return generateWith(prog, root, debug, false)
+	return generateWith(prog, root, debug, false, false)
 }
 
-func generateWith(prog *syntax.Program, root string, debug, tests bool) string {
-	out := generate1(prog, root, debug, tests)
+func generateWith(prog *syntax.Program, root string, debug, tests, bench bool) string {
+	out := generate1(prog, root, debug, tests, bench)
 	if !debug {
 		return out
 	}
@@ -424,8 +432,8 @@ func generateWith(prog *syntax.Program, root string, debug, tests bool) string {
 	return strings.Join(lines, "\n")
 }
 
-func generate1(prog *syntax.Program, root string, debug, tests bool) string {
-	g := &gen{debug: debug, tests: tests, root: root, paths: map[string]string{}, tuples: map[string]bool{}, enums: map[string]bool{}, boxed: map[string]bool{}, recs: map[string]*syntax.TypeDecl{},
+func generate1(prog *syntax.Program, root string, debug, tests, bench bool) string {
+	g := &gen{debug: debug, tests: tests, bench: bench, root: root, paths: map[string]string{}, tuples: map[string]bool{}, enums: map[string]bool{}, boxed: map[string]bool{}, recs: map[string]*syntax.TypeDecl{},
 		handles: map[string]bool{}, narrow: map[string]bool{}, fdecls: map[string]*syntax.FnDecl{}, thunked: map[string]bool{}}
 	for _, d := range prog.Decls {
 		if d.Kind == syntax.KFn && len(d.TypeParams) == 0 {
@@ -589,7 +597,11 @@ func generate1(prog *syntax.Program, root string, debug, tests bool) string {
 	}
 	entry := "tl_main"
 	if g.tests {
-		g.b.WriteString(g.testMain(prog)) // testing.go
+		if g.bench {
+			g.b.WriteString(g.benchMain(prog)) // bench.go
+		} else {
+			g.b.WriteString(g.testMain(prog)) // testing.go
+		}
 		entry = "tl_testmain"
 	}
 	g.structuralC() // structural.go
@@ -597,14 +609,14 @@ func generate1(prog *syntax.Program, root string, debug, tests bool) string {
 		// main runs tl_main on a large stack (stack.go).
 		g.b.WriteString(strings.ReplaceAll(mainPlain, "tl_main()", entry+"()"))
 		body := g.b.String()
-		return prelude + stackC + ioPlain + g.textSupport() + g.floatSupport() + g.stdSupport() + "\n" + g.types.String() + g.checkSupport() + g.testSupport() + "\n" +
+		return prelude + stackC + ioPlain + g.textSupport() + g.floatSupport() + g.stdSupport() + "\n" + g.types.String() + g.checkSupport() + g.testSupport() + g.benchSupport() + "\n" +
 			body[:protos] + g.spawns.String() + g.thunks.String() + g.closures.String() + body[protos:]
 	}
 	// With green threads, main is the first task (on a stack as large
 	// as main's), and the program ends when every task has.
 	g.b.WriteString("\nstatic void tlrt_main_task(void *p) { (void)p; " + entry + "(); }\nint main(int argc, char **argv) { tl_argc = argc; tl_argv = argv; tlrt_run(tlrt_main_task); return 0; }\n")
 	body := g.b.String()
-	return prelude + stackC + runtimeC + g.textSupport() + g.floatSupport() + g.stdSupport() + "\n" + g.types.String() + g.checkSupport() + g.testSupport() + "\n" +
+	return prelude + stackC + runtimeC + g.textSupport() + g.floatSupport() + g.stdSupport() + "\n" + g.types.String() + g.checkSupport() + g.testSupport() + g.benchSupport() + "\n" +
 		body[:protos] + g.spawns.String() + g.thunks.String() + g.closures.String() + body[protos:]
 }
 

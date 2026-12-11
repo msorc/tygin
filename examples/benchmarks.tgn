@@ -1,0 +1,54 @@
+overflow off
+// Benchmarks: 'bench fn' declarations are timed by
+// 'tygin bench examples/benchmarks.tgn [-run RE] [-time 1s]' (each in its
+// own process; 'tygin run' ignores them). The body runs again and again
+// until the time is used up and the report gives ns per call. They are
+// verified like any fn. black_box(x) keeps the optimizer from deleting
+// work whose result is not used: pass the result to it.
+fn sum_to(n: int) -> int requires n >= 0 {
+  var s = 0;
+  for i in 0..n invariant true {
+    s = s + i;
+  }
+  s
+}
+
+fn fill_and_sum(n: int) -> int requires n >= 0 {
+  let a = arr_new(n, 1);
+  for i in 0..n invariant true {
+    a[i] = i;
+  }
+  var s = 0;
+  for i in 0..n invariant true {
+    s = s + a[i];
+  }
+  free(a);
+  s
+}
+
+// black_box(1000) hides the constant, so the compiler cannot fold the loop.
+bench fn sum_1000() {
+  let n = black_box(1000);
+  if n >= 0 {
+    black_box(sum_to(n));
+  }
+}
+
+bench fn array_fill_1000() {
+  let n = black_box(1000);
+  if n >= 0 {
+    black_box(fill_and_sum(n));
+  }
+}
+
+bench fn float_math() {
+  var x = 1.5;
+  for i in 0..100 invariant true {
+    x = black_box(sqrt(x + to_float(i)));
+  }
+}
+
+fn main() {
+  println(sum_to(10));
+  println(fill_and_sum(10));
+}

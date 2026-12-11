@@ -28,6 +28,7 @@ ordinary names):
 | `for` (in `impl`) | `impl Hash for point { ... }`, `impl[T: Hash] Hash for option[T]` | an impl of a trait for a type, or a generic impl ([Traits](language/traits.md#generic-impls)) |
 | `dyn` | `dyn Shape` (a type), `dyn Shape(x)` (packs `x`) | a trait object: some type with an impl, methods dispatched at run time ([Traits](language/traits.md#trait-objects)) |
 | `test` | `test fn name() { ... }` | a test run by `tygin test` ([Testing](tooling.md#testing)) |
+| `bench` | `bench fn name() { ... }` | a benchmark run by `tygin bench` ([Benchmarks](tooling.md#benchmarks)) |
 | `checked` | `checked fn f(...)` | unproved indices, divisors and `match` coverage become runtime checks ([Gradual](language/gradual.md)) |
 | `trusted` | `trusted fn f(...)` | a checked fn whose own contract is not proved; may use `assume` ([Gradual](language/gradual.md)) |
 | `convert` | `convert fn f(e: E1) -> E2 = ..` | the conversion `?` applies from errors of type `E1` to `E2` ([Errors](language/errors.md#converting-errors)) |
@@ -128,6 +129,7 @@ index 0), `old(a)`, `len(a)`, and calls to `spec fn`s.
 | `checked fn`, `trusted fn` | runtime checks where proofs fail; unproved own contract | [Gradual](language/gradual.md) |
 | `convert fn f(e: E1) -> E2 = ..` | how `?` turns an `Err(e)` of type `E1` into one of type `E2`; one per pair, no `requires` | [Errors](language/errors.md#converting-errors) |
 | `test fn t() { .. }` | a test | [Testing](tooling.md#testing) |
+| `bench fn b() { .. }` | a benchmark (same shape as a test) | [Benchmarks](tooling.md#benchmarks) |
 | `lemma l(..) requires P ensures Q { .. }` | a proved, erased fact; called like a function | [Proofs](language/proofs.md#lemmas) |
 | `axiom a(..) requires P ensures Q` | a trusted fact | [Proofs](language/proofs.md#axioms) |
 | `spec fn sorted(a: arr(int), n: int) -> bool = ..` | a proof-only function; without `=`, uninterpreted | [Specs](language/specs.md#spec-fn) |
@@ -295,6 +297,10 @@ Page: [Concurrency](language/concurrency.md).
 `expect(b)`, `expect_eq(a, b)`: runtime checks in `test fn`s (and
 anywhere at run time). Page: [Testing](tooling.md#testing).
 
+`black_box(x)`: an int, bool or float returned unchanged but opaque to the
+checker (a fresh value) and to the C optimizer; keeps benchmarked work from
+being deleted or folded. Page: [Benchmarks](tooling.md#benchmarks).
+
 ## Built-in enums
 
 Each is added to a program only when it uses it, so the names are free
@@ -350,6 +356,7 @@ linear parts), `Show` (`print`, `f"{x}"`); see [Generics](language/generics.md#b
 | `tygin build FILE.tgn [-o OUT]` | verify and build a binary |
 | `tygin emit-c FILE.tgn` | print the generated C |
 | `tygin test FILE.tgn [-run RE] [-v] [-timeout D]` | run the `test fn`s, each in its own process |
+| `tygin bench FILE.tgn [-run RE] [-time D] [-v]` | time the `bench fn`s (ns/op), each in its own process; `make bench-check` times `tygin check` over the repository |
 | `tygin fmt [-check] FILE...` | format in place, or list files that would change |
 | `tygin lsp [--check-overflow \| --no-check-overflow]` | language server on stdio ([Tooling](tooling.md#language-server)) |
 
