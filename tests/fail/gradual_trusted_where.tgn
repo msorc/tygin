@@ -1,0 +1,4 @@
+// expect: variant 'Done' cannot be built with these indices
+enum reply(ok: bool) { Fail(code: int) where !ok, Done(value: int) where ok }
+trusted fn lie(x: int) -> reply(false) = Done[ok = false](x)
+fn main() { match lie(1) { Fail(c) => println(c) } }

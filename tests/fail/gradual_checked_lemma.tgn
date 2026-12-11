@@ -1,0 +1,3 @@
+// expect: 'checked' applies only to 'fn'
+checked lemma l(x: int) ensures x == x { }
+fn main() { }

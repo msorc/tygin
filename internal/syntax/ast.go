@@ -75,6 +75,10 @@ type (
 		Node
 		Op   string
 		L, R Expr
+		// RTCheck is set by the checker on a '/' or '%' in a checked or
+		// trusted fn whose divisor could not be proved nonzero: the C
+		// code tests it at run time (gradual verification).
+		RTCheck bool
 	}
 	UnE struct {
 		Node
@@ -101,11 +105,19 @@ type (
 		// CName is set by the checker for calls to an instance of a
 		// generic function.
 		CName string
+		// RTCheck is set by the checker on a replace(a, i, v) in a
+		// checked or trusted fn whose index could not be proved in
+		// bounds: the C code tests it at run time.
+		RTCheck bool
 	}
 	IndexE struct {
 		Node
 		Arr Expr
 		Idx Expr
+		// RTCheck is set by the checker on an index in a checked or
+		// trusted fn that could not be proved in bounds: the C code
+		// tests it at run time (gradual verification).
+		RTCheck bool
 	}
 	// UpdE is the static array update a[i := v]: the contents of a with
 	// element i replaced by v. It is erased (specifications and lemma
@@ -163,6 +175,21 @@ type (
 		// Owned is set by the checker when the match takes apart an owned
 		// value of a linear enum: each arm with a payload frees the node.
 		Owned bool
+		// RTCheck is set by the checker on a match in a checked or
+		// trusted fn whose missing arms could not be proved unreachable:
+		// the C switch stops the program in its default case.
+		RTCheck bool
+		// Try is set for a match the checker made from 'e?' (try.go).
+		Try *TryInfo
+	}
+	// TryE is the propagation operator 'e?': the value inside Ok (Some),
+	// or else the whole function returns the Err (None). The checker
+	// desugars it into a 'match' before checking (try.go); Bad holds
+	// the error for a '?' it cannot desugar.
+	TryE struct {
+		Node
+		X   Expr
+		Bad *diag.Error
 	}
 	// SelectE waits until one of several channel operations is
 	// ready, does it, and runs its arm:
@@ -181,6 +208,13 @@ type SelectArm struct {
 	BindPos diag.Pos
 	Op      *CallE
 	Body    Expr
+}
+
+// TryInfo marks a 'match' made from 'e?': Kind is "result" or
+// "option", Pos is the '?'.
+type TryInfo struct {
+	Kind string
+	Pos  diag.Pos
 }
 
 // CtorRef tells the code generator which variant a constructor builds.
@@ -212,13 +246,19 @@ type (
 		Ty   TypeExpr // optional
 		Val  Expr
 	}
+	// AssertS is 'assert e;' (proved) or, with Assume, 'assume e;'
+	// (taken as a fact without proof; only in a trusted fn). Both are
+	// erased.
 	AssertS struct {
-		Pos  diag.Pos
-		Cond Expr
+		Pos    diag.Pos
+		Cond   Expr
+		Assume bool
 	}
 	AssignIdxS struct {
 		Pos           diag.Pos
 		Arr, Idx, Val Expr
+		// RTCheck: as IndexE.RTCheck, for a write a[i] = v.
+		RTCheck bool
 	}
 	ExprS struct {
 		Pos diag.Pos
@@ -417,6 +457,13 @@ type FnDecl struct {
 	// not renamed by qualified imports).
 	Extern bool
 	CSym   string
+	// Checked marks 'checked fn': an array index, divisor or 'match'
+	// whose proof fails becomes a runtime check instead of an error.
+	// Trusted marks 'trusted fn': the same, and no other proof
+	// obligation of the body is reported (callers rely on its 'ensures'
+	// unproved). See docs/language/gradual.md.
+	Checked bool
+	Trusted bool
 	// Set on an instance of a generic function, made by the checker.
 	CName   string   // C name, unique per instance
 	InstPos diag.Pos // the call that first needed it

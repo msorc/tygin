@@ -1,0 +1,7 @@
+// expect: the loop invariant may not be preserved by the loop body
+checked fn f(a: &arr(int, n)) -> int {
+  var i = 0;
+  while i < n invariant i == 0 { i = i + 1; }
+  a[i]
+}
+fn main() { let a = arr_new(2, 1); println(f(a)); free(a); }

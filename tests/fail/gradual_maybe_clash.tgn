@@ -1,0 +1,7 @@
+// expect: 'Just' is a variant of the built-in enum 'maybe'
+enum opt { Nope, Just(v: int) }
+fn main() {
+  let a = arr_new(2, 1);
+  match try_get(a, 0) { Nothing => {}, _ => {} }
+  free(a);
+}

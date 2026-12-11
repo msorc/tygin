@@ -102,6 +102,10 @@ Errors you may see:
 - "variant 'Done' cannot be built with these indices" when a `where`
   clause fails.
 
+For values that may be missing or failed, the generic `option[T]` and
+`result[T, E]` are built in, and `e?` stands for the `match` that passes
+the `None`/`Err` on to the caller: see [Error handling](errors.md).
+
 ## In C
 
 An enum compiles to a struct holding an `int32_t` tag and a union of

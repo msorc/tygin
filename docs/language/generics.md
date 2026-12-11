@@ -200,6 +200,11 @@ fn main() {
 }
 ```
 
+`option` and `result` declared like this are also built in: a program
+that uses them without declaring them gets exactly these two, and the
+`?` operator propagates their `Err`/`None` ([Error handling](errors.md)).
+Declaring your own, as above, replaces the built-in one.
+
 - **Instances.** Each instance (`option[int]`, `option[option[int]]`,
   `result[int, str]`) is a separate enum, checked and compiled on its own,
   just like generic function instances.

@@ -175,6 +175,11 @@ func (c *checker) assignedIn(e syntax.Expr, out map[string]bool) {
 			if n := chanOpTarget(x); n != "" {
 				out[n] = true // a counted endpoint gets a new count
 			}
+			if x.Name == "try_set" && len(x.Args) > 0 {
+				if v := rootVar(x.Args[0]); v != nil {
+					out[v.Name] = true
+				}
+			}
 			w := c.writeSets[baseName(x.Name)]
 			for j, a := range x.Args {
 				if v := rootVar(a); v != nil && j < len(w) && w[j] {
@@ -249,9 +254,9 @@ func computeWrites(decls []*syntax.FnDecl) map[string][]bool {
 						}
 					}
 				case *syntax.CallE:
-					if x.Name == "replace" && len(x.Args) > 0 {
+					if (x.Name == "replace" || x.Name == "try_set") && len(x.Args) > 0 {
 						if v := rootVar(x.Args[0]); v != nil {
-							mark(v.Name) // replace(a, i, v) writes a
+							mark(v.Name) // replace(a, i, v) and try_set(a, i, v) write a
 						}
 					}
 					w := out[x.Name]

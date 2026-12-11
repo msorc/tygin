@@ -1,0 +1,7 @@
+// expect: cannot show this loop terminates
+trusted fn f(n: int) -> int {
+  var i = 0;
+  while i < n decreases n - i { i = i - 1; }
+  i
+}
+fn main() { println(f(3)); }

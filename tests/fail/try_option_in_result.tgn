@@ -1,0 +1,8 @@
+// expect: '?' needs result[T, E] here, since 'f' returns result[int, oops], but this is option[int]
+enum oops { Bad }
+fn g(x: int) -> option[int] = if x > 0 { Some(x) } else { None }
+fn f(x: int) -> result[int, oops] {
+    let v = g(x)?;
+    Ok(v)
+}
+fn main() { match f(1) { Ok(v) => println(v), Err(_) => println("error") } }

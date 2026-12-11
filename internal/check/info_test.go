@@ -44,6 +44,10 @@ fn half(x: float) -> float {
   let h = x / 2.0;
   h
 }
+fn twice(o: option[int]) -> option[int] {
+  let v = o?;
+  Some(v + v)
+}
 `
 	prog, perr := syntax.Parse(src)
 	if perr != nil {
@@ -80,6 +84,8 @@ fn half(x: float) -> float {
 		{8, 7, "a: arr(int, 4)"},
 		{30, 9, "x: float"},
 		{31, 7, "h: float"},
+		{35, 7, "v: int"}, // bound from the Ok value of 'o?'
+		{36, 8, "v: int"},
 	} {
 		if got := at(c.line, c.col); !strings.Contains(got, c.want) {
 			t.Errorf("%d:%d: got %q, want %q", c.line, c.col, got, c.want)
@@ -103,8 +109,8 @@ fn half(x: float) -> float {
 	for _, b := range info.Bindings("") {
 		names = append(names, b.Name)
 	}
-	if got := strings.Join(names, " "); !strings.HasPrefix(got, "a k j s") {
-		t.Errorf("bindings: %q", got)
+	if got := strings.Join(names, " "); !strings.HasPrefix(got, "a k j s") || strings.Contains(got, "?") {
+		t.Errorf("bindings: %q", got) // names made for 'e?' are not shown
 	}
 	// Check records nothing and costs nothing.
 	prog2, _ := syntax.Parse(src)

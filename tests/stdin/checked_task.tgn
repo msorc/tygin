@@ -1,0 +1,17 @@
+// A runtime check that fails inside a task: the program stops with
+// status 4 after the output printed so far, as with any runtime error.
+checked fn share(total: int, parts: int) -> int = total / parts
+
+fn worker(parts: int, out: sender[int]) {
+  send(out, share(100, parts));
+  close(out);
+}
+
+fn main() {
+  let (tx, rx) = channel[T = int](1);
+  spawn worker(read_int(), clone(tx));
+  println(recv(rx));
+  spawn worker(read_int(), tx);
+  println(recv(rx));
+  close(rx);
+}

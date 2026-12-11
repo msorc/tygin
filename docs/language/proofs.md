@@ -155,3 +155,7 @@ group without `decreases` the facts hold only for calls that return
 
 Nonlinear arithmetic can make Z3 give up ("the solver gave up"). Break
 the step into an `assert`, or call a lemma that states the fact you need.
+When a proof is out of reach for now, [gradual verification](gradual.md)
+lets the code run anyway: a `checked fn` tests the indices and divisors
+it could not prove, and a `trusted fn` (where `assume e;` is allowed)
+states a contract without proving it.

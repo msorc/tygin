@@ -472,6 +472,11 @@ var textPrelude = map[string]string{
 	"maybe_int":   "enum maybe_int { NotInt, IsInt(value: int) }",
 	"maybe_float": "enum maybe_float { NotFloat, IsFloat(value: float) }",
 	"env":         "enum env { Unset, Set(value: text) }",
+	"maybe":       "enum maybe[T: type] { Nothing, Just(value: T) }", // gradual.go
+	// The standard generic enums (errors.md): added only to programs
+	// that use them and do not declare a type of the same name.
+	"result": "enum result[T: type, E: type] { Ok(value: T), Err(error: E) }",
+	"option": "enum option[T: type] { None, Some(value: T) }",
 }
 
 // preludeUsers maps each built-in to the enum it returns.
@@ -479,6 +484,7 @@ var preludeUsers = map[string]string{
 	"read_line": "line", "read_line_from": "line",
 	"open_read": "opened", "open_write": "opened",
 	"parse_int": "maybe_int", "get_env": "env", "parse_float": "maybe_float",
+	"try_get": "maybe", "try_div": "maybe",
 }
 
 var preludeVariants = map[string]string{
@@ -486,6 +492,16 @@ var preludeVariants = map[string]string{
 	"OpenFailed": "opened", "Opened": "opened",
 	"NotInt": "maybe_int", "IsInt": "maybe_int", "NotFloat": "maybe_float", "IsFloat": "maybe_float",
 	"Unset": "env", "Set": "env",
+	"Nothing": "maybe", "Just": "maybe",
+	"Ok": "result", "Err": "result", "None": "option", "Some": "option",
+}
+
+// usedBy says why a built-in enum is part of the program.
+func usedBy(at diag.Pos) string {
+	if at.Line == 0 {
+		return "which this program uses"
+	}
+	return fmt.Sprintf("used by the call at line %d", at.Line)
 }
 
 // addTextPrelude adds the built-in enums that prog uses: those returned
@@ -538,7 +554,20 @@ func addTextPrelude(prog *syntax.Program) *diag.Error {
 			var name string
 			var pos diag.Pos
 			switch x := x.(type) {
+			case *syntax.BlockE:
+				for _, s := range x.Stmts {
+					switch s := s.(type) {
+					case *syntax.LetS:
+						types(s.Ty)
+					case *syntax.VarS:
+						types(s.Ty)
+					}
+				}
+				return
 			case *syntax.CallE:
+				for _, a := range x.StaticArgs {
+					types(a.Ty)
+				}
 				name, pos = x.Name, x.Pos
 			case *syntax.VarE:
 				name, pos = x.Name, x.Pos
@@ -587,7 +616,7 @@ func addTextPrelude(prog *syntax.Program) *diag.Error {
 		}
 		at := need[name]
 		if pos, clash := userType[name]; clash {
-			return diag.Errorf(pos, "'%s' is the name of a built-in type, used by the call at line %d", name, at.Line).
+			return diag.Errorf(pos, "'%s' is the name of a built-in type, %s", name, usedBy(at)).
 				Note("rename this type")
 		}
 		p, err := syntax.ParseFile(PreludeFile, textPrelude[name])
@@ -597,7 +626,7 @@ func addTextPrelude(prog *syntax.Program) *diag.Error {
 		ed := p.Enums[0]
 		for _, v := range ed.Variants {
 			if pos, clash := userVariant[v.Name]; clash {
-				return diag.Errorf(pos, "'%s' is a variant of the built-in enum '%s', used by the call at line %d", v.Name, name, at.Line).
+				return diag.Errorf(pos, "'%s' is a variant of the built-in enum '%s', %s", v.Name, name, usedBy(at)).
 					Note("rename this variant")
 			}
 		}

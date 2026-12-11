@@ -512,6 +512,12 @@ func (p *printer) fnHead(d *syntax.FnDecl) (string, []string) {
 	if d.Extern {
 		b.WriteString("extern ")
 	}
+	if d.Checked {
+		b.WriteString("checked ")
+	}
+	if d.Trusted {
+		b.WriteString("trusted ")
+	}
 	b.WriteString(d.Kind.String() + " " + d.Name)
 	if sp := append(append([]syntax.StaticParam(nil), d.TypeParams...), d.StaticParams...); len(sp) > 0 {
 		b.WriteString("[" + staticParams(sp) + "]")
@@ -786,6 +792,8 @@ func startsWithMinus(n any) bool {
 			e = x.Arr
 		case *syntax.UpdE:
 			e = x.Arr
+		case *syntax.TryE:
+			e = x.X
 		case *syntax.FieldE:
 			e = x.X
 		default:
@@ -824,7 +832,11 @@ func (p *printer) stmt(s syntax.Stmt, lastNoResult bool, nxt any) {
 		p.exprWrap(s.Val)
 		p.write(";")
 	case *syntax.AssertS:
-		p.write("assert ")
+		if s.Assume {
+			p.write("assume ")
+		} else {
+			p.write("assert ")
+		}
 		p.expr(s.Cond)
 		p.write(";")
 	case *syntax.ExprS:
@@ -1106,6 +1118,13 @@ func (p *printer) bare(e syntax.Expr) {
 	case *syntax.FieldE:
 		p.postfixOperand(e.X)
 		p.write("." + e.Field)
+	case *syntax.TryE:
+		if isBlockLike(e.X) {
+			p.paren(e.X, true)
+		} else {
+			p.postfixOperand(e.X)
+		}
+		p.write("?")
 	case *syntax.RecE:
 		p.write(e.Type)
 		p.staticArgs(e.StaticArgs)

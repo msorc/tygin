@@ -473,7 +473,7 @@ func (fs *fstate) writeField(s *syntax.AssignIdxS, fe *syntax.FieldE) {
 		j = fs.slotOf(b, parts, fe, what)
 	}
 	i := fs.wantInt(s.Idx, fs.infer(s.Idx))
-	fs.boundsCheck(s.Idx.Info().Pos, s.Arr, i, a)
+	fs.boundsCheck(s.Idx.Info().Pos, s.Arr, i, a, &s.RTCheck)
 	vt := fs.infer(s.Val)
 	if el, ok := elemOfRT(rtOf(vt)); !ok || el != a.Elem {
 		errf(s.Val.Info().Pos, "cannot store %s in an array of %s", shape(vt), elemName(a.Elem))

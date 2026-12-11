@@ -8,12 +8,14 @@ section for the feature you need.
 1. [Quick reference](#quick-reference)
 2. [Basics: functions, contracts, loops, tuples](#basics)
 3. [Types: enums, indexed enums, generics, records](#types)
+   - [Errors: result, option and ?](#errors-result-option-and-)
 4. [Proofs: spec fn, quantifiers, old, lemmas, axioms](#proofs)
 5. [Tasks and channels](#tasks-and-channels)
 6. [Texts and files](#texts-and-files)
 7. [Floats](#floats)
 8. [Imports](#imports)
 9. [Calling C](#calling-c)
+10. [Gradual verification](#gradual-verification)
 
 ## Quick reference
 
@@ -30,6 +32,8 @@ Declarations (top level, any order; lemmas may only call earlier lemmas):
 | `enum reply(ok: bool) { Fail(code: int) where !ok, Done(value: int) where ok }` | indexed; `where` proved at construction |
 | `enum list(n: nat) { Nil where n == 0, Cons(head: int, tail: list(m)) where n == m + 1 }` | recursive: linear, heap |
 | `enum option[T: type] { None, Some(value: T) }` | generic enum; `None[T = int]` if the type is not clear |
+| `result[T, E]` (`Ok(value)`, `Err(error)`), `option[T]` (`Some(value)`, `None`) | built in, no declaration needed; a program's own `option`/`result` replaces them |
+| `let x = f(a)?;` | in a fn returning `result[U, E]` (same `E`) or `option[U]`: the Ok/Some value, else the function returns the Err/None at once; not in loops or non-tail branches; no owned linear value may be alive at the `?` |
 | `type order(s: State, p) requires p >= 0 { state: State(s), price: int(p) }` | record: linear; built only in its impl |
 | `impl order { fn ... }` | the only place to write `order { .. }` and `let order { .. } = o;` |
 | `spec fn sorted(a: arr(int), n: int) -> bool = ...` | erased; without `= ...` it is uninterpreted |
@@ -39,6 +43,8 @@ Declarations (top level, any order; lemmas may only call earlier lemmas):
 | `link "m"` / `link "glue.c"` | at file start, with imports: a C library (`-lm`) or a C file (relative to this file) for the build |
 | `extern fn f(x: int) -> (r: int) requires P ensures Q = "c_f"` | a C function: no body, `requires` proved at calls, `ensures` trusted; `= "..."` names the C symbol (default: `f`) |
 | `extern type conn drop "conn_close"` | opaque linear C handle (`void *`); `free(c)` calls `conn_close` |
+| `checked fn f(...) ...` | unproved indices, divisors and `match` coverage become runtime checks (exit status 4); everything else is proved |
+| `trusted fn f(...) ensures Q { ... }` | a checked fn whose own `ensures` and result indices are not proved (callers trust them); all other obligations proved; `assume P;` allowed only here |
 
 Types: `int`, `nat`, `bool`, `float`, `str`, `unit`, `int(e)`, `bool(e)`,
 `arr(T, n)`, `&arr(T, n)` (borrow), `text(n)`, `&text(n)`, `file`,
@@ -48,13 +54,13 @@ Lemma/spec-fn parameters: `int`, `bool`, `arr(int)`, `arr(bool)` (contents).
 
 Statements: `let x = e;` `let x: T = e;` `let (a, b) = f();`
 `var x = e;` `var k: nat = e;` `x = e;` `a[i] = e;` `r.f[i] = e;`
-`assert P;` `while c invariant P decreases m { }`
+`assert P;` `assume P;` (trusted fns only) `while c invariant P decreases m { }`
 `for i in lo..hi invariant P { }` `break;` `continue;` `spawn f(args);`
 an expression followed by `;`.
 
 Expressions: blocks `{ s; s; e }` (last expression is the value),
 `if c { a } else if d { b } else { c }`, `match e { V(x, _) => e, W => { ... } _ => e }`,
-`select { ... }`, calls, `a[i]`, `r.f`, `len(a)`,
+`select { ... }`, calls, `a[i]`, `r.f`, `len(a)`, `e?` (propagate Err/None),
 `+ - * / %` (C truncation; divisor proved `!= 0`), `== != < <= > >=`,
 `&& || !`, `==>`; erased only: `forall i, j :: P`, `exists i :: P`,
 `old(a)`, `a[i := v]`, `cur.n` (an enum variable's index), `len(tx)`.
@@ -68,6 +74,7 @@ Built-ins:
 | `len(a)`, `free(x)` | `free` takes arrays, records, linear enums, texts (with everything inside) and extern handles |
 | `slice(a, i, j)` | owned copy of `a[i..j)`, needs `0 <= i <= j <= len(a)`; arrays and texts |
 | `replace(a, i, v)` | arrays of linear enums: puts `v` at `i`, returns the old element (owned) |
+| `try_get(a, i)`, `try_set(a, i, v)`, `try_div(a, b)` | no proof needed: `maybe[T]` (`Just(value)` / `Nothing`), `bool` (written iff in bounds), `maybe[int]` (`Nothing` for `b == 0`) |
 | `print(x)`, `println(x)`, `println()` | int, bool, float, str, text, simple enum |
 | `to_float(i)`, `to_int(x)`, `sqrt(x)`, `floor(x)`, `ceil(x)`, `fabs(x)` | floats; `to_int` truncates toward zero, saturates, NaN gives 0; the result is an unknown int |
 | `pow(x, y)`, `exp`, `log`, `sin`, `cos`, `tan`, `atan2(y, x)`, `round`, `pi()` | float math, no facts; names reserved (an `extern fn` binds C `pow` as `c_pow`) |
@@ -295,6 +302,84 @@ fn main() {
   re-proved at once. Scalar fields cannot be assigned.
 - Generic records: `type pair[A: type, B: type] { first: A, second: B }`
   with constructors in `impl pair`.
+
+## Errors: result, option and ?
+
+```tygin
+// result[T, E] and option[T] are built in. 'e?' gives the Ok (Some)
+// value; on Err (None) the whole function returns it at once.
+enum bad { Empty, NotNumber, Negative(v: int) }
+
+fn number(t: &text(n)) -> result[int, bad] {
+  if n == 0 {
+    Err(Empty)
+  } else {
+    match parse_int(t) {
+      NotInt => Err(NotNumber),
+      IsInt(v) => if v < 0 { Err(Negative(v)) } else { Ok(v) }
+    }
+  }
+}
+
+// Same error type E as the operands; Ok's type may differ.
+fn sum(a: &text(i), b: &text(j)) -> result[int, bad] {
+  let x = number(a)?;
+  let y = number(b)?;
+  Ok(x + y)
+}
+
+// '?' may nest inside an expression; operands run first, left to right.
+fn digit(b: int) -> option[int] =
+  if 48 <= b && b <= 57 { Some(b - 48) } else { None }
+
+fn two_digits(t: &text(n)) -> option[int] {
+  if n < 2 { None } else { Some(digit(byte_at(t, 0))? * 10 + digit(byte_at(t, 1))?) }
+}
+
+// Owned linear values must be used up before a '?' (else: "'buf' would
+// leak if this '?' returns early"); borrowed ones are fine.
+fn scaled(t: &text(n), k: int) -> result[int, bad] {
+  let buf = arr_new(2, k);
+  let f = buf[0];
+  free(buf);
+  let v = number(t)?;
+  Ok(v * f)
+}
+
+fn main() {
+  let a = text_of("12");
+  let b = text_of("-3");
+  match sum(a, a) {
+    Ok(v) => println(v),  // 24
+    Err(_) => println("error"),
+  }
+  match sum(a, b) {
+    Ok(v) => println(v),
+    Err(e) => match e {
+      Negative(v) => println(v),  // -3
+      _ => println("other"),
+    }
+  }
+  match two_digits(a) {
+    Some(v) => println(v),  // 12
+    None => println("none"),
+  }
+  match scaled(a, 2) {
+    Ok(v) => println(v),  // 24
+    Err(_) => println("error"),
+  }
+  free(a);
+  free(b);
+}
+```
+
+No `?` inside loops (match and `break` instead), in a branch whose value
+is used later (`let v = if c { f()? } else { 0 };`), right of `&&`/`||`,
+or in `assert`/contracts/lemmas. To change the error type, write a
+function that matches and wraps (`Err(e) => Err(Parse(e))`). `maybe[T]`
+from `try_get`/`try_div` is not an `option`: convert it with
+`match try_get(a, i) { Just(v) => Ok(v), Nothing => Err(Missing) }`,
+then use `?`. `?` works in `checked fn` and `trusted fn` too.
 
 ## Proofs
 
@@ -633,3 +718,74 @@ type tally { name: str, hits: counter }   // records and payloads may hold handl
 
   Handles cannot be `var`s, messages or type arguments; arrays hold them
   through a slot enum.
+
+## Gradual verification
+
+```tygin
+enum Shape { Dot, Square, Circle }
+
+// Unproved a[i] and '/ n' are tested at run time; proved ones are not.
+checked fn mean_first(a: &arr(int, n), k: int) -> int {
+  var s = 0;
+  var i = 0;
+  while i < k {  // no invariant needed
+    s = s + a[i];
+    i = i + 1;
+  }
+  s / n
+}
+
+// A missing arm stops the program if it is ever reached.
+checked fn corners(s: Shape) -> int = match s {
+  Dot => 0,
+  Square => 4,
+}
+
+// The ensures is not proved (only it); callers trust it.
+trusted fn isqrt(x: nat) -> (r: int) ensures r >= 0 && r * r <= x {
+  var r = 0;
+  while (r + 1) * (r + 1) <= x {
+    r = r + 1;
+  }
+  r
+}
+
+trusted fn at(a: &arr(int, n), i: int) -> int {
+  assume 0 <= i && i < n;  // only in trusted fns; removes the check
+  a[i]
+}
+
+fn main() {
+  let a = arr_new(4, 3);
+  println(mean_first(a, 4));
+  println(corners(Square));
+  println(isqrt(20));
+  println(at(a, 3));
+  match try_get(a, 9) {
+    Just(v) => println(v),
+    Nothing => println("out of range"),
+  }
+  if !try_set(a, 9, 1) {
+    println("not written");
+  }
+  match try_div(7, 0) {
+    Just(q) => println(q),
+    Nothing => println("no quotient"),
+  }
+  free(a);
+}
+```
+
+- A failed runtime check prints `tygin: runtime check failed at
+  file:line:col: index 4 is out of bounds for length 4` (or `division by
+  zero`, or `no arm of this 'match' covers 'Circle'`) and exits with
+  status 4.
+- In a `checked fn`, still proved: its `ensures`, written invariants,
+  `assert`s (and any index inside them), callee `requires`, `slice` /
+  `byte_at` / `arg` bounds, `arr_new` lengths, termination, linearity.
+- `checked`/`trusted` go before `fn` only (also in `impl`), not on
+  lemmas, axioms, spec fns or extern fns, and not both.
+- `try_set` needs an array variable or a `&` param (not a field);
+  `try_get`/`try_set` reject arrays of linear enums.
+- `maybe`, `Nothing` and `Just` are reserved in programs that use these
+  built-ins.
