@@ -1014,11 +1014,13 @@ func (fs *fstate) letBind(name string, t Ty, pos diag.Pos, mark int) {
 func (fs *fstate) named(name string, t Ty, mark int) Ty {
 	switch tt := t.(type) {
 	case TyArr:
-		if _, isVar := tt.Data.(*static.Var); tt.Data != nil && !isVar {
+		if v, isVar := tt.Data.(*static.Var); tt.Data != nil && !isVar {
 			nv := fs.fresh(name, tt.Data.Sort())
 			fs.assume(static.Eq(nv, tt.Data))
 			tt.Data = nv
 			t = tt
+		} else if isVar && fs.isNew(v, mark) {
+			v.Display = name
 		}
 	case TyInt:
 		if v, isVar := tt.Idx.(*static.Var); !isVar {

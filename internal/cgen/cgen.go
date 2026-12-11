@@ -855,6 +855,18 @@ func (g *gen) call(e *syntax.CallE) string {
 	for i, a := range e.Args {
 		args[i] = g.expr(a)
 	}
+	if e.Name == "slice" && !isTextRT(e.Args[0].Info().RT) {
+		// A copy of elements i..j-1 into a new array (bounds are proved).
+		g.counter++
+		n := g.counter
+		at := g.ctype(e.Args[0].Info().RT)
+		return fmt.Sprintf("({ %s s_%d = %s; int64_t i_%d = %s; int64_t l_%d = (%s) - i_%d; "+
+			"%s a_%d = { l_%d, malloc(sizeof *a_%d.data * (size_t)(l_%d ? l_%d : 1)) }; if (!a_%d.data) tl_oom(); "+
+			"__builtin_memcpy(a_%d.data, s_%d.data + i_%d, sizeof *a_%d.data * (size_t)l_%d); a_%d; })",
+			at, n, args[0], n, args[1], n, args[2], n,
+			at, n, n, n, n, n, n,
+			n, n, n, n, n, n)
+	}
 	if textBuiltins[e.Name] {
 		return g.textCall(e, args) // text.go
 	}

@@ -1,0 +1,7 @@
+// expect: slice bounds may be out of range
+fn main() {
+  let a = arr_new(5, 0);
+  let s = slice(a, 2, 6);  // only 5 elements
+  free(s);
+  free(a);
+}

@@ -197,6 +197,62 @@ func (fs *fstate) textRef(e syntax.Expr, fn string) TyArr {
 	return a
 }
 
+// sliceRef borrows the array or text that 'slice' copies from; false if
+// it is poisoned.
+func (fs *fstate) sliceRef(e syntax.Expr) (TyArr, bool) {
+	notArr := func(what string) {
+		throw(diag.Errorf(e.Info().Pos, "'slice' expects an array or a text, found %s", what).
+			Note("make a text from a str with text_of(...)"))
+	}
+	switch x := e.(type) {
+	case *syntax.StrE:
+		notArr("a str literal")
+	case *syntax.VarE:
+		if b := fs.lookupBinding(x.Name); b != nil {
+			if _, isStr := b.ty.(TyStr); isStr {
+				notArr("the str '" + x.Name + "'")
+			}
+		}
+	}
+	t := fs.borrowAny(e)
+	if hasErr(t) {
+		return TyArr{}, false
+	}
+	a, ok := t.(TyArr)
+	if !ok {
+		errf(e.Info().Pos, "'slice' expects an array or a text, found %s", shape(t))
+	}
+	return a, true
+}
+
+// sliceData is the contents of slice(a, i, j), of length l = j - i: a
+// fresh array r with r[k] == a[i + k] for 0 <= k < l (nil if a's
+// elements are not tracked). A slice from 0 simply has a's contents.
+//
+// The fact is one guarded quantifier, 'forall k :: 0 <= k && k < l ==>
+// r[k] == a[i + k]'. Its trigger is the read r[k], so each read of the
+// slice brings in the matching read of a and queries that never read the
+// slice do not pay for it. The guard matters for failing proofs: with it
+// Z3's model-based instantiation finds counterexamples at once, while the
+// unguarded form (or a lambda) makes the incremental solver answer
+// 'unknown' after the timeout.
+func (fs *fstate) sliceData(a TyArr, i, l static.Term) static.Term {
+	sort, ok := dataSort(a.Elem)
+	if !ok {
+		return nil
+	}
+	r := fs.fresh("slice", sort)
+	if c, ok := i.(static.IntC); ok && c.V == 0 && a.Data != nil {
+		fs.assume(static.Eq(r, a.Data)) // r[k] == a[k] for every k
+	} else if a.Data != nil {
+		k := &static.Var{ID: fmt.Sprintf("q_%d", boundCounter.Add(1)), Display: "k", S: static.SInt}
+		fs.assume(&static.Quant{All: true, Vars: []*static.Var{k}, Body: static.Implies(
+			static.And(static.Bin("<=", static.Int(0), k), static.Bin("<", k, l)),
+			static.Eq(static.Select(r, k), static.Select(a.Data, static.Bin("+", i, k))))})
+	}
+	return r
+}
+
 // ownedText checks a text argument that fn uses up.
 func (fs *fstate) ownedText(e syntax.Expr, fn string) TyArr {
 	t := fs.infer(e)
@@ -288,15 +344,24 @@ func (fs *fstate) textBuiltin(e *syntax.CallE) Ty {
 		}
 		return fs.newText(static.Bin("+", a.Len, static.Int(1)), data)
 	case "slice":
-		// slice(t, i, j) copies bytes i..j-1.
+		// slice(a, i, j) copies elements (or bytes) i..j-1 of a borrowed
+		// array or text into a new owned one.
 		fs.arity(e, 3)
-		a := fs.textRef(e.Args[0], e.Name)
+		a, ok := fs.sliceRef(e.Args[0])
 		i := fs.intArg(e.Args[1])
 		j := fs.intArg(e.Args[2])
+		if !ok {
+			return TyErr{}
+		}
+		what, name := "t", "len(t)"
+		if !isText(a) {
+			what, name = "a", "len(a)"
+		}
 		fs.prove(static.And(static.Bin("<=", static.Int(0), i), static.Bin("<=", i, j), static.Bin("<=", j, a.Len)),
 			e.Pos, "slice bounds may be out of range",
-			fmt.Sprintf("slice(t, i, j) needs 0 <= i <= j <= len(t); '%s' has length %s", exprName(e.Args[0]), a.Len))
-		return fs.newText(static.Bin("-", j, i), nil)
+			fmt.Sprintf("slice(%s, i, j) needs 0 <= i <= j <= %s; '%s' has length %s", what, name, exprName(e.Args[0]), a.Len))
+		l := static.Bin("-", j, i)
+		return TyArr{a.Elem, l, fs.sliceData(a, i, l)}
 	case "byte_at":
 		fs.arity(e, 2)
 		a := fs.textRef(e.Args[0], e.Name)

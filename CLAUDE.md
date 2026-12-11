@@ -318,7 +318,12 @@ whole programs.
   (`computeWrites`, a syntactic fixed point), `ParamSig.Post`. The callee
   assumes `Post == final contents` before proving `ensures`, and the caller
   rebinds the argument to fresh contents. In `ensures` and in the body,
-  `old(a)` is the entry contents (`"old a"` in `fs.look`). Arrays are in
+  `old(a)` is the entry contents (`"old a"` in `fs.look`). `slice(a, i, j)`
+  (`text.go`, arrays and texts, `a` borrowed) gives contents `r`, a fresh
+  var with the guarded `forall k :: 0 <= k < j - i ==> r[k] == a[i + k]`
+  (`sliceData`; `r == a` when `i` is the literal 0). Keep the guard: an
+  unguarded or lambda form makes the incremental z3 answer `unknown` at
+  the timeout for failing proofs. cgen: `malloc` + `memcpy` for arrays. Arrays are in
   `fs.mutables()`, so joins and loop havoc cover them. Erased code
   (`fs.erased > 0`) cannot write arrays or assign vars, and a loop
   condition cannot write arrays (`fs.wrote`, a log of written bindings).
@@ -507,6 +512,7 @@ fn sum(a: &arr(int, n)) -> int { var i = 0; var s = 0; while i < n invariant 0 <
 while i < n invariant 0 <= i && i <= n decreases n - i { if a[i] == x { break; } i = i + 1; }   // after: !(i < n) or a[i] == x
 for i in 0..n invariant forall k :: 0 <= k && k < i ==> a[k] == 0 { a[i] = 0; }   // after (n >= 0): the invariant at i == n
 var buf = arr_new(4, 0); ... if size == len(buf) { buf = grow(buf); } ... free(buf);   // var arrays stay linear
+spawn work(slice(a, 0, n / 2), clone(tx));   // slice(a, i, j): owned copy arr(T, j - i), 0 <= i <= j <= n proved, r[k] == a[i + k]
 fn last[T: type](a: &arr(T, n)) -> T requires n > 0 = a[n - 1]       // last(colors), last[T = int](xs)
 type ranks(k) requires k > 0 && sorted(top, k) { top: arr(int, k) }   // invariant over a field's contents
 fn bump_last(r: &ranks(k)) ensures r.top[k - 1] == old(r.top)[k - 1] + 1 { r.top[k - 1] = r.top[k - 1] + 1; }  // write in place, invariant re-proved
@@ -537,7 +543,7 @@ match read_line() { Eof => 0, Line(t) => { let k = len(t); free(t); k } }   // l
 match open_read(path) { OpenFailed(code) => code, Opened(f) => { read_line_from(f) ...; close_file(f); 0 } }  // file is linear
 ```
 
-Built-ins: `arr_new(n, v)`, `free(a)` (arrays, records and linear enums), `len(a)`, `print(x)`, `println(x?)`,
+Built-ins: `arr_new(n, v)`, `free(a)` (arrays, records and linear enums), `len(a)`, `slice(a, i, j)` (arrays and texts), `print(x)`, `println(x?)`,
 `read_int()`, `read_byte()` (`-1..255`, -1 at EOF), `sleep_ms(ms)`; texts: `text_of(s)`, `concat(a, b)`,
 `append_text(a, b)`, `append_byte(t, b)`, `slice(t, i, j)`, `byte_at(t, i)`, `text_eq`, `text_cmp`, `int_to_text(x)`,
 `parse_int(t)`, `read_line()`; files: `open_read(path)`, `open_write(path)`, `read_line_from(f)`, `write_text(f, x)`,

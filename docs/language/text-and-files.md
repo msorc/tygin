@@ -31,7 +31,7 @@ of these:
 | `concat(a, b)` | `text(n + m)` | borrows both |
 | `append_text(a, b)` | `text(n + m)` | uses up `a` and grows its buffer in place; borrows `b` |
 | `append_byte(a, b)` | `text(n + 1)` | uses up `a`; `b` must be proved in `0..255`; the new byte is known |
-| `slice(t, i, j)` | `text(j - i)` | a copy of bytes `i..j-1`; needs `0 <= i <= j <= n` |
+| `slice(t, i, j)` | `text(j - i)` | a copy of bytes `i..j-1`; needs `0 <= i <= j <= n`; byte `k` is known to be `t[i + k]` (the same built-in slices arrays, see [Arrays](arrays.md#slices)) |
 | `int_to_text(x)` | `text(k)` | decimal digits, `1 <= k <= 20` |
 | `read_line()`, `read_line_from(f)` | `line` | see below |
 
@@ -83,9 +83,9 @@ fn main() {
 
 In `requires`, `ensures` and invariants, `len(t)` and `t[i]` work as for
 int arrays, and `n` names the length of a `t: &text(n)`. The checker
-knows the contents of `text_of` literals and of `append_byte` results;
-`concat`, `slice` and the others give texts whose length is known but
-whose bytes are not.
+knows the contents of `text_of` literals, of `append_byte` results and
+of a `slice` (byte `k` of `slice(t, i, j)` is `t[i + k]`); `concat` and
+the others give texts whose length is known but whose bytes are not.
 
 ## Lines: `read_line`
 
@@ -225,8 +225,8 @@ See [`examples/text.tygin`](../../examples/text.tygin),
 
 - Texts are byte strings: there is no UTF-8 decoding, and `len` counts
   bytes.
-- The contents of a `concat`, `slice`, `int_to_text` or read line are
-  not tracked, only their lengths; equality and order are runtime
+- The contents of a `concat`, `int_to_text` or read line are not
+  tracked, only their lengths (a `slice` has the bytes of its source); equality and order are runtime
   functions (`text_eq`, `text_cmp`), not static facts.
 - Arrays cannot hold texts (`arr(text, n)`), and type parameters cannot
   stand for texts.

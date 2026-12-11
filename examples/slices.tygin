@@ -1,0 +1,103 @@
+// slice(a, i, j) copies elements i..j-1 of a borrowed array into a new
+// owned array of length j - i. The bounds are proved, and the copy's
+// contents are known: element k of the slice is a[i + k].
+
+spec fn digits(a: arr(int), n: int) -> bool =
+  forall k :: 0 <= k && k < n ==> 0 <= a[k] && a[k] <= 9
+
+spec fn sorted(a: arr(int), n: int) -> bool =
+  forall i, j :: 0 <= i && i <= j && j < n ==> a[i] <= a[j]
+
+// Each task gets its own chunk. 'digits' holds for the chunk because it
+// holds for the whole array: that is the contents fact of 'slice'.
+fn work(a: arr(int, n), out: sender[int])
+  requires digits(a, n)
+{
+  var i = 0;
+  var s = 0;
+  while i < n
+    invariant 0 <= i && i <= n && 0 <= s && s <= 9 * i
+    decreases n - i
+  {
+    s = s + a[i];
+    i = i + 1;
+  }
+  free(a);
+  send(out, s);
+  close(out);
+}
+
+fn fill(a: &arr(int, n))
+  ensures digits(a, n)
+{
+  var i = 0;
+  while i < n
+    invariant 0 <= i && i <= n && digits(a, i)
+    decreases n - i
+  {
+    a[i] = i % 10;
+    i = i + 1;
+  }
+}
+
+// Any window of a sorted array is sorted.
+fn window(a: &arr(int, n), i: int, j: int) -> (r: arr(int, j - i))
+  requires 0 <= i && i <= j && j <= n && sorted(a, n)
+  ensures sorted(r, j - i) && (i < j ==> r[0] == a[i])
+{
+  slice(a, i, j)
+}
+
+fn show(a: &arr(int, n)) {
+  var i = 0;
+  while i < n invariant 0 <= i && i <= n decreases n - i {
+    print(a[i]);
+    print(" ");
+    i = i + 1;
+  }
+  println();
+}
+
+fn main() {
+  let a = arr_new(1000, 0);
+  fill(a);
+  let half = len(a) / 2;
+  let (tx, rx) = channel[T = int](2);
+  spawn work(slice(a, 0, half), clone(tx));
+  spawn work(slice(a, half, len(a)), tx);
+  let total = recv(rx) + recv(rx);
+  close(rx);
+  print("sum = ");
+  println(total);
+
+  let mid = slice(a, 3, 7);
+  assert mid[0] == a[3] && len(mid) == 4;
+  show(mid);
+  free(mid);
+
+  let s = arr_new(6, 0);
+  s[0] = 1;
+  s[1] = 2;
+  s[2] = 2;
+  s[3] = 5;
+  s[4] = 8;
+  s[5] = 9;
+  let w = window(s, 2, 5);
+  show(w);
+  free(w);
+  free(s);
+
+  let t = text_of("hello");
+  let el = slice(t, 1, 3);  // texts too: byte k is t[1 + k]
+  assert el[0] == 101 && el[1] == 108;
+  println(el);
+  free(el);
+  free(t);
+
+  let words = arr_new(3, "tygin");
+  let tail = slice(words, 1, 3);
+  println(tail[0]);
+  free(tail);
+  free(words);
+  free(a);
+}

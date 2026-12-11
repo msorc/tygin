@@ -91,7 +91,7 @@ var completionBuiltins = map[string]string{
 	"println": "println(x)", "read_int": "read_int()", "read_byte": "read_byte()", "channel": "channel[T, n?](capacity)",
 	"send": "send(ch, v)", "recv": "recv(ch)", "clone": "clone[n?](ch)", "close": "close(ch)",
 	"text_of": "text_of(s)", "concat": "concat(a, b)", "append_text": "append_text(t, u)",
-	"append_byte": "append_byte(t, b)", "slice": "slice(t, i, j)", "byte_at": "byte_at(t, i)",
+	"append_byte": "append_byte(t, b)", "slice": "slice(a, i, j)", "byte_at": "byte_at(t, i)",
 	"text_eq": "text_eq(a, b)", "text_cmp": "text_cmp(a, b)", "int_to_text": "int_to_text(x)",
 	"parse_int": "parse_int(t)", "read_line": "read_line()", "read_line_from": "read_line_from(f)",
 	"open_read": "open_read(path)", "open_write": "open_write(path)", "write_text": "write_text(f, t)",

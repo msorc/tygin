@@ -1,0 +1,9 @@
+// expect: assertion may not hold
+fn main() {
+  let a = arr_new(5, 0);
+  a[2] = 7;
+  let s = slice(a, 1, 4);
+  assert s[0] == 7;  // s[0] is a[1], s[1] is a[2]
+  free(s);
+  free(a);
+}
