@@ -225,6 +225,28 @@ func (fs *fstate) markPoison(v *static.Var) {
 	fs.poison[v.ID] = true
 }
 
+// errCount counts the errors reported so far (not warnings).
+func (fs *fstate) errCount() int {
+	n := 0
+	for _, e := range fs.errs {
+		if !e.Warning {
+			n++
+		}
+	}
+	return n
+}
+
+// lenientAfter makes b, just bound by a 'let', lenient when computing
+// its value reported an error (since errCount was before): a call that
+// failed a check would otherwise also report its result as leaked, ahead
+// of (and in place of attention to) the call's own error. The leak is
+// reported once the call is fixed.
+func (fs *fstate) lenientAfter(before int, b *binding) {
+	if b != nil && isLinear(b.ty) && fs.errCount() > before {
+		fs.setLenient(b)
+	}
+}
+
 // poisonVar is a fresh variable standing for a value whose checking
 // failed. Goals that depend on it are not reported.
 func (fs *fstate) poisonVar(s static.Sort) *static.Var {

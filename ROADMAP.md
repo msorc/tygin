@@ -54,9 +54,3 @@ or becomes a general-purpose language that also verifies.
 6. **Tooling.** Versioned packages (manifest, lock file); proofs stable across solver versions,
    with proof hints; Windows and
    cross-compilation.
-7. **Diagnostics and rough edges found while writing the tutorial.**
-   Messages still open (not reproduced or deep): note and
-   goal mixing `r` and `result`; a failed call also reporting a leak of
-   its result; a float in `requires` hides other errors (a signature
-   error stops body checking, since callers need the signature); hover
-   of a named result shadowed by a `var`.

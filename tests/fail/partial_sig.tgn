@@ -1,0 +1,45 @@
+// expect: array index may be out of bounds
+// An error in a 'requires', 'ensures' or 'decreases' clause drops only
+// that clause: the body and the callers are still checked, and nothing
+// that could depend on the dropped clause is reported.
+
+// The dropped 'requires' said what makes a[i] safe: not reported.
+fn get(a: &arr(int, n), i: int, w: int) -> int requires 0 <= i && i < n && w > nosuch {
+  a[i]
+}
+
+// Callers know nothing from the dropped 'ensures' (10 / p below).
+fn pos(x: int, w: int) -> (r: int) ensures r > 0 && w > read_int() {
+  if x > 0 { x } else { 1 }
+}
+
+// No termination check for a dropped measure.
+fn down(n: nat, w: bool) -> int decreases n + w {
+  if n == 0 { 0 } else { down(n - 1, w) }
+}
+
+// Contents written by a call whose 'ensures' was dropped are unknown.
+fn fill(a: &arr(int, n), w: int) requires n > 0 ensures a[0] == 5 && w {
+  a[0] = 5;
+}
+
+// 'result' with a named result: the note names it.
+fn twice(x: int) -> (r: int) ensures result == x + x {
+  x + x
+}
+
+// An independent error in a body: still reported.
+fn second(a: &arr(int, n)) -> int {
+  a[1]
+}
+
+fn main() {
+  let a = arr_new(3, 0);
+  let v = get(a, 7, 1);
+  let p = pos(v, 2);
+  let q = 10 / p;
+  fill(a, 1);
+  assert a[0] == 5;
+  println(q + down(3, true) + second(a) + twice(2));
+  free(a);
+}

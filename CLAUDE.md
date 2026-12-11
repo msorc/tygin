@@ -97,6 +97,24 @@ whole programs.
   skips goals that reach a poison var through the facts
   (`dependsOnPoison`). Unknown names (once per name) and linearity errors
   are `fs.report`ed in place. `parallel` collects a slice per declaration.
+  A `let` whose value reported an error (`fs.errCount` moved) binds a
+  lenient value (`lenientAfter`): a failed call's result is not also
+  reported as leaked.
+- Partial signatures (`sig.go`): top-level declarations are elaborated
+  with `elabSigPartial`; each `requires`/`ensures`/`decreases` clause runs
+  under `Sig.clause`, which catches its error into `Sig.Partial` (errs,
+  dropped, not thrown) so the program goes on to bodies (other signature
+  errors still stop before bodies). Callers neither prove nor assume a
+  dropped clause. A dropped `requires` poisons the statics it names
+  (`poisonClause`: `s.Names`, or a named param's index/contents vars) in
+  the body (`checkDecl` `markPoison`); a dropped `ensures` poisons every
+  var a call makes (`fs.vars[mark:]` in `call`: results, written
+  contents); a dropped measure drops all of `Sig.Dec` (no termination
+  check); `refinesSig` skips a partial sig. `elabSig` (instances, fn
+  types, trait specs) throws the first clause error as before. An
+  unknown `result` in a function with named results gets a note
+  (`resultNamedNote`). At a call, a single named result displays as
+  `f(...)` like an unnamed one (`singleNamedResult`).
 - Signatures: unbound names in param types become implicit universals
   (`Sig.Statics`, `Sig.Names`). Unbound names in result types become
   existentials (`Sig.RetVars`). Params named `x: int` or `nat` get a static
@@ -1828,9 +1846,13 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
   statement is not checked (errors inside it are lost until it is fixed),
   errors after touching a poisoned value are dropped even when they are
   independent, and a linear value mentioned by a failed statement is
-  never reported as leaked. A poisoned `let` is an int in static
+  never reported as leaked, nor is a `let` bound to a call that failed
+  a check (until the call is fixed). A poisoned `let` is an int in static
   expressions, so using a poisoned bool in an invariant drops the whole
-  loop statement.
+  loop statement. A clause with an error is dropped whole (all of a
+  `decreases` tuple), and the goals it could affect are not reported, so
+  real errors near it may show only once it is fixed; errors in
+  parameter or result types still stop the check before bodies.
 - The embedded standard library has no per-file definition link in the
   LSP (the client cannot open it; set `TYGIN_STD` to get one), and a
   user directory named `std` cannot be imported by a relative path

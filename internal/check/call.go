@@ -185,6 +185,11 @@ func (fs *fstate) contentsArg(arg syntax.Expr, sort static.Sort) Ty {
 	return TyData{t}
 }
 
+// singleNamedResult reports whether d has one result, named name.
+func singleNamedResult(d *syntax.FnDecl, name string) bool {
+	return d != nil && d.Ret != nil && len(d.Ret.Tys) == 1 && d.Ret.Names[0] != "" && d.Ret.Names[0] == name
+}
+
 func (fs *fstate) call(e *syntax.CallE) Ty {
 	// A local function value shadows functions and built-ins (fnval.go).
 	var indirect *Sig
@@ -534,9 +539,14 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 	if !spawned {
 		fs.terminates(e, callee, m)
 	}
+	// What this call makes fresh (results, written contents), when the
+	// callee's 'ensures' had an error and was dropped, is poison.
+	mark := len(fs.vars)
 	for _, v := range callee.RetVars {
 		disp := v.Display
-		if disp == "result" {
+		if disp == "result" || singleNamedResult(callee.Decl, disp) {
+			// The callee's result name ('r' in '-> (r: int)') means
+			// nothing at the caller: show the call.
 			disp = e.Name + "(...)"
 		}
 		nv := fs.fresh(disp, v.S)
@@ -562,6 +572,11 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 	reprove := fs.writtenArgs(e, callee, m)
 	for _, en := range callee.Ens {
 		fs.assume(static.Subst(en, m))
+	}
+	if callee.Partial != nil && callee.Partial.ens {
+		for _, v := range fs.vars[mark:] {
+			fs.markPoison(v)
+		}
 	}
 	reprove()
 	fs.hashFact(callee, m, substTy(callee.RetTy, m)) // hashspec.go

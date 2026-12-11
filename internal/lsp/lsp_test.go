@@ -471,3 +471,48 @@ func TestPositions(t *testing.T) {
 }
 
 func diagPos(line, col int) diag.Pos { return diag.Pos{Line: line, Col: col} }
+
+// A named result shadowed by a 'var' of the same name: hover in the body
+// (also in an invariant, which the checker records no use for) shows the
+// local, in the 'ensures' the result; a text parameter's contents are
+// shown by the parameter's name.
+func TestServerShadowedResult(t *testing.T) {
+	if _, err := exec.LookPath("z3"); err != nil && os.Getenv("TYGIN_SMT") == "" {
+		t.Skip("z3 not found")
+	}
+	dir := t.TempDir()
+	c, _ := startServer(t)
+	c.call("initialize", map[string]any{"capabilities": map[string]any{}})
+	c.notify("initialized", map[string]any{})
+	uri := pathToURI(filepath.Join(dir, "main.tgn"))
+	loop := "  while r < n && byte_at(t, r) != 32 invariant 0 <= r && r <= n decreases n - r {\n"
+	text := "fn first(t: &text(n)) -> (r: int) ensures r >= 0 {\n" +
+		"  var r = 0;\n" +
+		loop +
+		"    r = r + 1;\n" +
+		"  }\n" +
+		"  r\n" +
+		"}\n" +
+		"fn main() {\n}\n"
+	c.notify("textDocument/didOpen", map[string]any{"textDocument": map[string]any{
+		"uri": uri, "languageId": "tygin", "version": 1, "text": text,
+	}})
+	if ds := c.diagnostics(uri); len(ds) != 0 {
+		t.Fatalf("want no diagnostics, got %v", ds)
+	}
+	inv := strings.Index(loop, "0 <= r") + 5
+	for _, h := range []struct {
+		line, char int
+		want, not  string
+	}{
+		{0, 43, "result r: int", "int(0)"},
+		{2, inv, "r: int(0)", "result"},
+		{5, 2, "t[r]", "text["},
+	} {
+		hover := c.call("textDocument/hover", map[string]any{"textDocument": map[string]any{"uri": uri}, "position": pos(h.line, h.char)})
+		v, _ := get(hover, "contents", "value").(string)
+		if !strings.Contains(v, h.want) || strings.Contains(v, h.not) {
+			t.Errorf("hover at %d:%d: %q, want %q and no %q", h.line, h.char, v, h.want, h.not)
+		}
+	}
+}

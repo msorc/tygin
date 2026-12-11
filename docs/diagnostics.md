@@ -137,12 +137,30 @@ independent problem:
   both moved and borrowed, branches that use up different values) is
   reported where it is found, and checking continues as if the use were
   fine.
+- **An error in a `requires`, `ensures` or `decreases` clause** (an
+  unknown name, a float, a call of a runtime function, `result` in a
+  function whose result has a name) drops that clause only: the rest of
+  the signature, the function's body and its callers are still checked.
+  Callers neither prove nor assume a dropped clause, so they see no
+  errors because of it: goals in the body that depend on what a dropped
+  `requires` was about, and goals at a call that depend on what a
+  dropped `ensures` was about (the result, arrays the call writes), are
+  not reported; a dropped measure skips the termination check of its
+  recursive calls. Other errors in a signature (in a parameter or
+  result type) still stop the check before bodies, since every caller
+  needs the types.
 
 Errors that only follow from an earlier one are left out: Tygin does not
 complain about using a broken `let`, about leaking an array that a broken
-statement mentions (it may have been meant to use it up), or about proofs
-that depend on a value whose checking failed. Fixing the reported errors
-may reveal a few more of those.
+statement mentions (it may have been meant to use it up), about leaking
+the result of a call that failed a check (`let d = deliver(p);` with `p`
+in the wrong state: fix the call, and the leak, if any, shows on the next
+check), or about proofs that depend on a value whose checking failed.
+Fixing the reported errors may reveal a few more of those.
+
+In a counterexample, the result of a call is shown as the call
+(`pos(...) = 1`), also when the callee names its result (`-> (r:
+int)`): that name means nothing where the call is.
 
 ```
 error: expected bool, found int

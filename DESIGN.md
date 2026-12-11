@@ -112,7 +112,12 @@ structural error (types, names, linearity) skips the rest of its
 statement: the names it binds get a poison type that every check
 accepts, the linear values it mentions are exempt from leak and move
 errors, and errors that depend on poison are dropped as cascades.
-Recovery only chooses which errors to show; a declaration with any error
+Signatures are needed by every caller, so an error in a type stops the
+check before bodies; but an error in a `requires`, `ensures` or
+`decreases` clause drops just that clause, which callers then neither
+prove nor assume, and what it could have spoken about (the body's
+parameters, a call's results) becomes poison, so the rest of the
+program is still checked without cascades. Recovery only chooses which errors to show; a declaration with any error
 is rejected. Counterexamples are re-explained in user terms: the values
 of a loop's measure, the paths on which an invariant fails, the measure
 of a recursive call.

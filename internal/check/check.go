@@ -248,6 +248,7 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 		return errs
 	}
 	c.writeSets = computeWrites(prog.Decls) // after impls get their names
+	var clauseErrs []*diag.Error
 	for i, d := range prog.Decls {
 		if d.Kind == syntax.KSpec {
 			continue
@@ -300,13 +301,24 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 				c.registerGeneric(d, i)
 				return
 			}
-			c.sigs[d.Name] = c.elabSig(d, i)
+			sig := c.elabSigPartial(d, i)
+			c.sigs[d.Name] = sig
+			if sig.Partial != nil {
+				for _, e := range sig.Partial.errs {
+					if !hasDiag(clauseErrs, e) {
+						clauseErrs = append(clauseErrs, e)
+					}
+				}
+			}
 		})
 	}
 	c.implSpecs(prog, guard) // traits.go
 	if len(errs) > 0 {
-		return errs
+		return append(errs, clauseErrs...)
 	}
+	// An error in a clause drops only that clause (Sig.Partial): bodies
+	// and callers are still checked.
+	errs = append(errs, clauseErrs...)
 	errs = append(errs, c.buildGroups(prog)...)
 	c.hashAgreement(prog, guard) // hashagree.go: equal keys hash alike
 	c.passSums = c.passSummaries()
@@ -412,6 +424,16 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 		errs = append(errs, diag.Errorf(m.Decl.Pos, "'main' must return unit and have no 'requires'"))
 	}
 	return errs
+}
+
+// hasDiag reports whether errs has an error with e's position and message.
+func hasDiag(errs []*diag.Error, e *diag.Error) bool {
+	for _, x := range errs {
+		if x.Pos == e.Pos && x.Msg == e.Msg {
+			return true
+		}
+	}
+	return false
 }
 
 // ---- per-function state ----
@@ -878,13 +900,20 @@ func (c *checker) checkDecl(sig *Sig) (errs []*diag.Error) {
 	for _, h := range sig.Hyps {
 		fs.assume(h)
 	}
+	if sig.Partial != nil {
+		// A dropped 'requires' may have said anything about these: goals
+		// that depend on them are not reported (recover.go).
+		for _, v := range sig.Partial.req {
+			fs.markPoison(v)
+		}
+	}
 	var params []*binding
 	for i, p := range sig.Params {
 		params = append(params, fs.bind(p.Name, p.Ty, p.Borrow, d.Params[i].Pos))
 		params[len(params)-1].lent = p.Borrow
 		fs.recordParam(params[i])
 	}
-	if d.Kind == syntax.KLemma && len(sig.Dec) == 0 && callsSelf(d.Body, d.Name) {
+	if d.Kind == syntax.KLemma && len(d.Decreases) == 0 && callsSelf(d.Body, d.Name) {
 		fs.report(diag.Errorf(d.Pos, "recursive lemma '%s' needs a 'decreases' clause to show it terminates", d.Name))
 	}
 	fs.params = params

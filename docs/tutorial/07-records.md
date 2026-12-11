@@ -349,13 +349,6 @@ fn main() {
 ```
 
 ```text
-error: parcel 'd' is never used up
-  --> parcels.tgn:48:7
-   |
-48 |   let d = deliver(p);
-   |       ^
-  = 'parcel' values are linear: pass 'd' to a function that consumes it, return it, or free(d)
-
 error: argument 'p' of 'deliver' has the wrong index
   --> parcels.tgn:48:19
    |
@@ -375,9 +368,12 @@ error: precondition of 'pack' may not hold
    |
 50 |   let r = pack(9, 40_000);
    |           ^
-  = 'pack' (line 14) requires 0 < grams && grams <= 30000
+  = 'pack' (line 14) requires 0 < grams && grams <= 30000; in this call grams = 40000, so it is false
 ```
 
+- `d` is never used up either, but a value whose call failed a check
+  is not reported as leaked: fix the call first, and the leak shows
+  up on the next check.
 - Delivering a parcel that was never shipped is a *type* error:
   `expected index Shipped, got Packed`.
 - Forging a shipped parcel outside the impl is not allowed.

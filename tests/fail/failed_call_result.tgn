@@ -1,0 +1,30 @@
+// expect: cannot prove: pos(...) > 3
+// A call that fails a check does not also report its result as leaked
+// (the leak shows once the call is fixed), and a callee's result name
+// ('r' in '-> (r: int)') is shown as the call at the caller.
+enum Stage { Packed, Shipped }
+
+type parcel(s: Stage) { id: int, stage: Stage(s) }
+
+impl parcel {
+  fn pack(id: int) -> parcel(Packed) = parcel { id: id, stage: Packed }
+  fn ship(p: parcel(Packed)) -> parcel(Shipped) {
+    let parcel { id } = p;
+    parcel { id: id, stage: Shipped }
+  }
+}
+
+fn pos(x: int) -> (r: int) ensures r > 0 {
+  if x > 0 { x } else { 1 }
+}
+
+fn need(x: int) -> int requires x > 3 {
+  x
+}
+
+fn main() {
+  let p = pack(1);
+  let q = ship(p);
+  let d = ship(q);
+  println(need(pos(3)));
+}

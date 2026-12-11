@@ -709,8 +709,11 @@ func lookup(res *load.Result, name string) *found {
 	return nil
 }
 
-// param finds a parameter of the root-file function around pos.
-func param(res *load.Result, name string, at diag.Pos) (string, diag.Pos, bool) {
+// param finds a parameter of the root-file function around pos. A named
+// result is shadowed by a local of the same name bound before pos (a
+// 'var r' in a function '-> (r: int)'): then it is that local, as the
+// last check saw it at its binding.
+func param(res *load.Result, info *check.Info, name string, at diag.Pos) (string, diag.Pos, bool) {
 	root := res.Root.Prog
 	if root == nil {
 		return "", diag.Pos{}, false
@@ -740,6 +743,15 @@ func param(res *load.Result, name string, at diag.Pos) (string, diag.Pos, bool) 
 		if d.Ret != nil {
 			for i, n := range d.Ret.Names {
 				if n == name {
+					var local *check.Entry
+					for _, b := range info.Bindings("") {
+						if b.Name == n && d.Pos.Before(b.Pos) && b.Pos.Before(at) {
+							local = b
+						}
+					}
+					if local != nil {
+						return local.String(), local.Pos, true
+					}
 					return "result " + n + ": " + format.TypeString(d.Ret.Tys[i]), at, true
 				}
 			}
@@ -834,7 +846,7 @@ func (s *Server) hover(req request) {
 		// the inferred type, from the checker
 	} else if t.imp != nil {
 		text = "```tygin\nimport \"" + t.imp.Path + "\" as " + t.name + "\n```"
-	} else if ty, _, ok := param(res, t.name, t.at); ok {
+	} else if ty, _, ok := param(res, d.info, t.name, t.at); ok {
 		text = "```tygin\n" + ty + "\n```"
 	} else if f := lookup(res, t.key); f != nil {
 		text = "```tygin\n" + f.text + "\n```"
@@ -877,7 +889,7 @@ func (s *Server) definition(req request) {
 		}
 		return
 	}
-	if _, pos, ok := param(res, t.name, t.at); ok {
+	if _, pos, ok := param(res, d.info, t.name, t.at); ok {
 		s.reply(req.ID, location{URI: d.uri, Range: wordRange(d.text, pos)})
 		return
 	}

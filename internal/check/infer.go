@@ -1249,12 +1249,13 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 			fs.ghostLet(s) // spec.go
 			return
 		}
-		mark := len(fs.vars)
+		mark, errs := len(fs.vars), fs.errCount()
 		t := fs.inferExpect(s.Val, fs.annotExpect(&s.Ty))
 		if s.Ty != nil {
 			fs.checkAnnot(s, t)
 		}
-		fs.letBind(s.Name, t, s.Pos, mark)
+		b := fs.letBind(s.Name, t, s.Pos, mark)
+		fs.lenientAfter(errs, b)
 	case *syntax.LetTupS:
 		fs.letTup(s)
 	case *syntax.LetRecS:
@@ -1425,14 +1426,14 @@ func (fs *fstate) isNew(v *static.Var, mark int) bool {
 // bound to its generated name first and then taken apart in turn, so
 // a linear part is moved out exactly once.
 func (fs *fstate) letTup(s *syntax.LetTupS) {
-	mark := len(fs.vars)
+	mark, errs := len(fs.vars), fs.errCount()
 	t := fs.infer(s.Val)
 	tup, ok := t.(TyTup)
 	if !ok || len(tup.Elems) != len(s.Names) {
 		errf(s.Pos, "cannot unpack %s into %d names", shape(t), len(s.Names))
 	}
 	for i, n := range s.Names {
-		fs.letBind(n, tup.Elems[i], s.NamePos[i], mark)
+		fs.lenientAfter(errs, fs.letBind(n, tup.Elems[i], s.NamePos[i], mark))
 	}
 	for _, sub := range s.Sub {
 		if sub != nil {

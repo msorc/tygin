@@ -198,6 +198,21 @@ func TestStructuralRecovery(t *testing.T) {
 			"14:11 unknown function 'shrink'",
 			"15:19 array length may be negative",
 		}},
+		// Errors in clauses drop only the clause (Sig.Partial): the
+		// body and callers are checked, without cascades.
+		{"../../tests/fail/partial_sig.tgn", []string{
+			"7:80 unknown name 'nosuch' in static expression",
+			"12:57 'read_int' cannot be called in a static expression (only len(a) and 'spec fn's)",
+			"17:47 expected a static int here, found bool",
+			"22:70 expected a static bool here, found int",
+			"27:38 unknown name 'result' in static expression",
+			"33:5 array index may be out of bounds",
+		}},
+		// A failed call's result is not also reported as leaked.
+		{"../../tests/fail/failed_call_result.tgn", []string{
+			"28:16 argument 'p' of 'ship' has the wrong index",
+			"29:11 precondition of 'need' may not hold",
+		}},
 		{cascade, []string{
 			"9:11 unknown variable 'nosuch'",
 			"11:16 unknown variable 'bad'", // and not again at 13:14

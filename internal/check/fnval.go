@@ -331,6 +331,9 @@ func (fs *fstate) refinesSig(g *Sig, name string, ts *Sig, tt, tr string, pos di
 		}
 		errf(pos, "'%s' takes %d argument(s), but the function type %s takes %d", name, len(g.Params), tt, len(ts.Params))
 	}
+	if g.Partial != nil {
+		return // a clause of g had an error (reported with g): nothing sound to compare
+	}
 	mark := len(fs.hyps)
 	defer func() { fs.hyps = fs.hyps[:mark] }()
 	mt := map[string]static.Term{}

@@ -608,4 +608,24 @@ type Sig struct {
 	// (bounds.go); it is checked but never compiled. ArchRoot: the
 	// instance that checks a bounded generic against its bounds.
 	Arch, ArchRoot bool
+	// Partial: some 'requires', 'ensures' or 'decreases' clause had an
+	// error and was left out (nil: none). See partialSig.
+	Partial *partialSig
+}
+
+// partialSig records the clauses of a signature that had errors
+// (sig.go). The errors are reported once, with the declaration; the
+// clauses are dropped, so callers neither prove nor assume them, and
+// the goals that could depend on them are not reported (poison).
+type partialSig struct {
+	errs []*diag.Error
+	// req: the statics a dropped 'requires' may constrain; the body
+	// treats them as poison.
+	req []*static.Var
+	// ens: an 'ensures' was dropped; what a call learns about its
+	// results and written arguments is poison at the caller.
+	ens bool
+	// dec: the 'decreases' measure was dropped (all of it): calls in the
+	// recursive group are not checked for termination.
+	dec bool
 }

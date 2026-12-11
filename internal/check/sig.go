@@ -392,7 +392,98 @@ func (c *checker) freshVar(display string, s static.Sort) *static.Var {
 	return &static.Var{ID: fmt.Sprintf("%s_%d", clean, n), Display: display, S: s}
 }
 
+// elabSig elaborates d's signature; any error is thrown.
 func (c *checker) elabSig(d *syntax.FnDecl, index int) *Sig {
+	s := c.elabSigPartial(d, index)
+	if s.Partial != nil {
+		panic(fail{err: s.Partial.errs[0]})
+	}
+	return s
+}
+
+// clause runs f on one 'requires', 'ensures' or 'decreases' clause. An
+// error in it is recorded in s.Partial instead of thrown, so the rest of
+// the signature, the body and the callers are still checked; it reports
+// whether f succeeded.
+func (s *Sig) clause(f func()) (ok bool) {
+	defer func() {
+		if r := recover(); r != nil {
+			fl, isFail := r.(fail)
+			if !isFail {
+				panic(r)
+			}
+			if s.Partial == nil {
+				s.Partial = &partialSig{}
+			}
+			s.Partial.errs = append(s.Partial.errs, fl.err)
+			ok = false
+		}
+	}()
+	f()
+	return true
+}
+
+// poisonClause records, for a dropped 'requires', the statics it may
+// speak about: those of the names it mentions (a parameter's own index,
+// or the indices of its type).
+func (s *Sig) poisonClause(e syntax.Expr) {
+	vars := map[string]*static.Var{}
+	walkExpr(e, func(x syntax.Expr) {
+		v, ok := x.(*syntax.VarE)
+		if !ok {
+			return
+		}
+		if sv := s.Names[v.Name]; sv != nil {
+			vars[sv.ID] = sv
+		}
+		for _, p := range s.Params {
+			if p.Name != v.Name {
+				continue
+			}
+			ts := indexTerms(p.Ty)
+			if a, ok := p.Ty.(TyArr); ok && a.Data != nil {
+				ts = append(ts, a.Data)
+			}
+			for _, t := range ts {
+				if t != nil {
+					static.FreeVars(t, vars)
+				}
+			}
+		}
+	})
+	for _, v := range vars {
+		s.Partial.req = append(s.Partial.req, v)
+	}
+	sort.Slice(s.Partial.req, func(i, j int) bool { return s.Partial.req[i].ID < s.Partial.req[j].ID })
+}
+
+// resultNamedNote explains an unknown 'result' in the 'ensures' of a
+// function whose results have names: they are what 'ensures' uses.
+func resultNamedNote(err *diag.Error, d *syntax.FnDecl) {
+	if d.Ret == nil {
+		return
+	}
+	var names []string
+	for _, n := range d.Ret.Names {
+		if n != "" {
+			names = append(names, "'"+n+"'")
+		}
+	}
+	switch {
+	case len(names) == 1 && len(d.Ret.Tys) == 1:
+		err.Note("the result is named %s here: write %s for it ('result' names only an unnamed result)", names[0], names[0])
+	case len(names) > 0:
+		err.Note("the results are named %s: write those ('result' names only a single unnamed result)", strings.Join(names, ", "))
+	case len(d.Ret.Tys) > 1:
+		err.Note("a function with several results has no 'result': name them, as in '-> (q: int, r: int)', and use the names")
+	}
+}
+
+// elabSigPartial is elabSig that keeps going past errors in the
+// 'requires', 'ensures' and 'decreases' clauses: it drops such a clause
+// and records the error in Sig.Partial (top-level declarations; see
+// checkProgram). Any other error is thrown.
+func (c *checker) elabSigPartial(d *syntax.FnDecl, index int) *Sig {
 	// Generic type uses become instance names, in place, since the C
 	// generator reads these types too.
 	for i := range d.Params {
@@ -574,6 +665,16 @@ func (c *checker) elabSig(d *syntax.FnDecl, index int) *Sig {
 					delete(tagOf, name) // the tag; payload indices come after it
 					return v
 				}
+				if t.Name == "text" {
+					// A text's contents and unwritten length (textType)
+					// are shown as the parameter's, not as "text".
+					switch display {
+					case "text":
+						display = name
+					case "len":
+						display = "len(" + name + ")"
+					}
+				}
 				v := c.freshVar(display, sort) // an unnamed universal index
 				s.Statics = append(s.Statics, v)
 				return v
@@ -659,18 +760,27 @@ func (c *checker) elabSig(d *syntax.FnDecl, index int) *Sig {
 	}
 	inst := d.InstPos != (diag.Pos{})
 	for _, r := range d.Requires {
-		keepTracked(inst, r, func(r syntax.Expr) {
-			t := conv(r, look, nil)
-			wantSort(r, t, static.SBool)
-			s.Hyps = append(s.Hyps, t)
-		})
+		if !s.clause(func() {
+			keepTracked(inst, r, func(r syntax.Expr) {
+				t := conv(r, look, nil)
+				wantSort(r, t, static.SBool)
+				s.Hyps = append(s.Hyps, t)
+			})
+		}) {
+			s.poisonClause(r)
+		}
 	}
-	if len(d.Decreases) > 0 {
-		for _, m := range d.Decreases {
+	for _, m := range d.Decreases {
+		if !s.clause(func() {
 			t := conv(m, look, nil)
 			wantSort(m, t, static.SInt)
 			s.Dec = append(s.Dec, t)
+		}) {
+			s.Partial.dec = true
 		}
+	}
+	if s.Partial != nil && s.Partial.dec {
+		s.Dec = nil // a tuple with a part left out would compare the wrong parts
 	}
 
 	// Results: unknown names become existentials.
@@ -730,13 +840,20 @@ func (c *checker) elabSig(d *syntax.FnDecl, index int) *Sig {
 		}
 	}
 	for _, e := range d.Ensures {
-		if keepTracked(inst, e, func(e syntax.Expr) {
-			t := conv(e, look, nil)
-			wantSort(e, t, static.SBool)
-			s.Ens = append(s.Ens, t)
-			s.EnsPos = append(s.EnsPos, e.Info().Pos)
+		if !s.clause(func() {
+			if keepTracked(inst, e, func(e syntax.Expr) {
+				t := conv(e, look, nil)
+				wantSort(e, t, static.SBool)
+				s.Ens = append(s.Ens, t)
+				s.EnsPos = append(s.EnsPos, e.Info().Pos)
+			}) {
+				s.Dropped = true
+			}
 		}) {
-			s.Dropped = true
+			s.Partial.ens = true
+			if err := s.Partial.errs[len(s.Partial.errs)-1]; err.Msg == "unknown name 'result' in static expression" {
+				resultNamedNote(err, d)
+			}
 		}
 	}
 	return s
