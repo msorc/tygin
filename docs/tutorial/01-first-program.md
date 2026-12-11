@@ -122,7 +122,7 @@ The proof is *erased*: look at the C with `tygin emit-c` and the
 function is just an `if`, with no trace of the `ensures`:
 
 ```c
-static int64_t tl_shipping_fee(int64_t v_grams_1) {
+static int64_t tf_shipping_fee(int64_t v_grams_1) {
 	return ({ ((v_grams_1 <= INT64_C(1000)) ? ({ INT64_C(500); }) : ({ (INT64_C(500) + (((v_grams_1 - INT64_C(1000)) / INT64_C(100)) * INT64_C(25))); })); });
 }
 ```

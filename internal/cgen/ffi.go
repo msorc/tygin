@@ -5,7 +5,7 @@ package cgen
 // An extern fn is declared to C under the name tlx_<name>, bound to
 // its symbol with an asm label (TL_SYM), so the prototype never clashes
 // with one a system header gives the same symbol. A static wrapper
-// tl_<name> with the usual Tygin signature converts the arguments, so
+// tf_<name> with the usual Tygin signature converts the arguments, so
 // calls are compiled like any other call. Across the boundary:
 //
 //	int, nat          int64_t
@@ -100,7 +100,7 @@ func (g *gen) externProto(d *syntax.FnDecl) string {
 	return fmt.Sprintf("extern %s %s(%s) TL_SYM(%s);\n", g.externRet(d), externName(d), strings.Join(g.externParams(d), ", "), cstring(d.CSym))
 }
 
-// externWrapper defines tl_<name>, which calls the C function.
+// externWrapper defines tf_<name>, which calls the C function.
 func (g *gen) externWrapper(d *syntax.FnDecl) string {
 	h := g.header(d)
 	var args []string

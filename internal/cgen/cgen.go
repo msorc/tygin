@@ -413,7 +413,9 @@ func cname(d *syntax.FnDecl) string {
 	if d.CName != "" {
 		return cid(d.CName)
 	}
-	return "tl_" + cid(d.Name) // cid: a qualified name m.f is not a C identifier
+	// tf_, not tl_: a user function drop_pair or main_entry must not
+	// meet a generated tl_drop_pair or runtime tl_main_entry.
+	return "tf_" + cid(d.Name) // cid: a qualified name m.f is not a C identifier
 }
 
 // localC makes a local's name usable in C: the names that desugaring
@@ -655,7 +657,7 @@ func generate1(prog *syntax.Program, root string, debug, tests, bench bool) stri
 			g.b.WriteString(resetMarker + "\n")
 		}
 	}
-	entry := "tl_main"
+	entry := "tf_main"
 	if g.tests {
 		if g.bench {
 			g.b.WriteString(g.benchMain(prog)) // bench.go
@@ -666,8 +668,8 @@ func generate1(prog *syntax.Program, root string, debug, tests, bench bool) stri
 	}
 	g.structuralC() // structural.go
 	if !g.threads {
-		// main runs tl_main on a large stack (stack.go).
-		g.b.WriteString(strings.ReplaceAll(mainPlain, "tl_main()", entry+"()"))
+		// main runs tf_main on a large stack (stack.go).
+		g.b.WriteString(strings.ReplaceAll(mainPlain, "tf_main()", entry+"()"))
 		body := g.b.String()
 		return prelude + stackC + ioPlain + g.textSupport() + g.floatSupport() + g.stdSupport() + "\n" + g.types.String() + g.checkSupport() + g.testSupport() + g.benchSupport() + "\n" +
 			body[:protos] + g.spawns.String() + g.thunks.String() + g.closures.String() + body[protos:]
@@ -1167,7 +1169,7 @@ func (g *gen) stmt(b *strings.Builder, s syntax.Stmt) {
 		if len(fields) == 0 {
 			fields = []string{"tl_unit _none;"}
 		}
-		fn := "tl_" + cid(s.Call.Name)
+		fn := "tf_" + cid(s.Call.Name)
 		if s.Call.CName != "" {
 			fn = cid(s.Call.CName)
 		}
@@ -1567,5 +1569,5 @@ func (g *gen) call(e *syntax.CallE) string {
 	if e.CName != "" {
 		return fmt.Sprintf("%s(%s)", cid(e.CName), strings.Join(args, ", "))
 	}
-	return fmt.Sprintf("tl_%s(%s)", cid(e.Name), strings.Join(args, ", "))
+	return fmt.Sprintf("tf_%s(%s)", cid(e.Name), strings.Join(args, ", "))
 }

@@ -1,0 +1,26 @@
+overflow check
+// User functions whose names match generated or runtime C helpers
+// (tl_drop_pair, tl_drop_rec_box, tl_main_entry, tl_testmain) compile:
+// user functions are tf_<name> in C.
+enum pair { P(a: arr(int)) }
+type box {
+  n: int,
+}
+fn drop_pair(p: pair) -> int = match p {
+  P(a) => {
+    let k = len(a);
+    free(a);
+    k
+  }
+}
+fn drop_rec_box(b: box) -> int {
+  let n = b.n;
+  free(b);
+  n
+}
+fn main_entry() -> int(3) = 3
+fn testmain() -> int(4) = 4
+fn main() {
+  println(drop_pair(P(arr_new(2, 0))));
+  println(main_entry() + testmain());
+}

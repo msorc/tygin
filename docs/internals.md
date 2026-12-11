@@ -32,7 +32,7 @@ source ─▶ load   (parse the file and its imports, merge into one program)
 | | `float.go` | Floats (`TyFloat`, no index): operators on floats, int/float mixing errors, floats rejected in static expressions, `to_float`/`to_int` and the math built-ins |
 | | `recover.go` | Error recovery: statement-level recovery from structural errors, the poison type `TyErr`, lenient linear values, poison variables |
 | | `info.go` | Opt-in table of local types and facts by position, for the language server (`CheckWithInfo`) |
-| `internal/cgen` | `cgen.go`, `stack.go`, `runtime.go`, `text.go`, `float.go`, `ffi.go`, `gradual.go` | C code generation; `gradual.go` the runtime checks of checked and trusted fns and the `try_` built-ins (`tl_check_*`, exit status 4, through `tlrt_fatal` with tasks); `stack.go` is main's large stack, `runtime.go` the green-thread runtime, `text.go` texts and files (`tl_text`, `tl_file` with a buffered writer; included only when used, with stdin, stdout and fd waits through the runtime in programs with tasks), `net.go` sockets and directories on the same `tl_file` (non-blocking with tasks, parking on the poller), `float.go` float literals, `tl_to_int`, float printing and math (included only when used; `-lm` when a math built-in is called), `ffi.go` extern fns (a `tlx_` prototype bound to the C symbol by an asm label, and a `tl_` wrapper that converts the arguments) and the drop functions of extern types; `dyn.go` trait objects (`tl_dyn`, per-type tables of thunks) |
+| `internal/cgen` | `cgen.go`, `stack.go`, `runtime.go`, `text.go`, `float.go`, `ffi.go`, `gradual.go` | C code generation; `gradual.go` the runtime checks of checked and trusted fns and the `try_` built-ins (`tl_check_*`, exit status 4, through `tlrt_fatal` with tasks); `stack.go` is main's large stack, `runtime.go` the green-thread runtime, `text.go` texts and files (`tl_text`, `tl_file` with a buffered writer; included only when used, with stdin, stdout and fd waits through the runtime in programs with tasks), `net.go` sockets and directories on the same `tl_file` (non-blocking with tasks, parking on the poller), `float.go` float literals, `tl_to_int`, float printing and math (included only when used; `-lm` when a math built-in is called), `ffi.go` extern fns (a `tlx_` prototype bound to the C symbol by an asm label, and a `tf_` wrapper that converts the arguments) and the drop functions of extern types; `dyn.go` trait objects (`tl_dyn`, per-type tables of thunks) |
 | `internal/diag` | `diag.go` | Diagnostics rendering. `Pos.File` is empty in the root file and names the file in imported ones |
 | `internal/load` | `load.go` | Reads a file and its `import`s (once each, cycles rejected), qualifies the names of files imported with `as`, reports names declared in two files, merges everything into one `syntax.Program` (imports first, `link` files resolved against their file's directory) and renders diagnostics against the right file |
 | `internal/format` | `format.go` | The formatter: prints the AST back as canonical source, using `Program.Comments`, `Items` and `Layout` (comments, source order, end positions, parentheses), which the parser keeps for tools and the checker ignores |
@@ -101,6 +101,10 @@ source ─▶ load   (parse the file and its imports, merge into one program)
 ## Code generation
 
 - Indices, static parameters, lemmas, axioms and asserts are erased.
+- A function `f` becomes C `tf_f`; everything the generator and the
+  runtime add is named `tl_`, `tlrt_`, `tlx_`, `tlv`.. or `ti_`/`tm_`,
+  so a user function such as `drop_pair` or `main_entry` never meets a
+  generated `tl_drop_pair` or the runtime's `tl_main_entry`.
 - Arrays are `{ len, data }` structs, records are structs, tuples are
   generated structs, and enums are a tag plus a union. A linear
   (recursive) enum is a pointer to such a node on the heap; payload-free

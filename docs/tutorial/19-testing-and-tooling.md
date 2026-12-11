@@ -235,7 +235,7 @@ fn get(a: &arr(int, n), i: int) -> int requires 0 <= i && i < n = a[i]
 becomes
 
 ```c
-static int64_t tl_get(tl_arr_int v_a_1, int64_t v_i_2) {
+static int64_t tf_get(tl_arr_int v_a_1, int64_t v_i_2) {
 	return v_a_1.data[v_i_2];
 }
 ```
@@ -255,7 +255,7 @@ $ gdb -batch -ex 'break stats.tgn:11' -ex run -ex bt -ex 'info locals' ./stats
 Breakpoint 1, tl_range (v_a_1=...) at stats.tgn:11
 11	    lo = order.min(lo, x);
 #0  tl_range (v_a_1=...) at stats.tgn:11
-#1  0x0000555555557fcd in tl_main () at stats.tgn:36
+#1  0x0000555555557fcd in tf_main () at stats.tgn:36
 ...
 v_x_6 = 3
 v_lo_2 = 3

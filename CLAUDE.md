@@ -823,7 +823,7 @@ whole programs.
   of 'v'". `named` renames fresh record indices and slots made by a
   `let`/`var`/assignment to `v.n`, `v.data`. A var cannot borrow a
   record (no `borrowedSource` for records: "cannot move borrowed").
-- Stacks (`cgen/stack.go`): C `main` runs `tl_main` via `swapcontext` on
+- Stacks (`cgen/stack.go`): C `main` runs `tf_main` via `swapcontext` on
   an `mmap(MAP_NORESERVE)` stack of `TYGIN_STACK` bytes (default 1G,
   guard page, SIGSEGV handler on a sigaltstack prints "stack overflow");
   the runtime gives the main task that size and spawned tasks
@@ -1162,7 +1162,7 @@ whole programs.
   spawn args into a heap struct with a trampoline (`g.spawns`, placed after
   the prototypes) and, when `g.threads`, appends `runtimeC` and makes C
   `main` call `tlrt_run`; runtime names use `tlrt_` so they never clash with
-  user `tl_<name>` functions. The CLI adds `-pthread` when the C source
+  user `tf_<name>` functions. The CLI adds `-pthread` when the C source
   contains `TYGIN_RUNTIME`. Runtime protocol: every wait is `tlrt_select`
   (plain send/recv are one-op selects); a waiter node per op sits on the
   channel's queue, the task's `tlrt_sel.fired` is claimed by one CAS, and
@@ -1667,7 +1667,7 @@ whole programs.
   handle is `void *` (`RHandle`); each extern fn gets `extern RET
   tlx_f(CPARAMS) TL_SYM("sym")` (an asm label with
   `__USER_LABEL_PREFIX__`, so no clash with headers) and a static
-  wrapper `tl_f` with the Tygin signature that passes arrays/texts as
+  wrapper `tf_f` with the Tygin signature that passes arrays/texts as
   `data, len`; `dropOf`/`free` call `tlx_drop_<type>`. `link "m"` /
   `link "x.c"` (`Program.Links`, header only, `link` is contextual)
   are added by `cmd/tygin` to the cc command (files after the
@@ -1679,7 +1679,7 @@ whole programs.
   contract, type params) and uncallable (`testNotCallable`: calls,
   `spawn`, function values). `Generate*` skip it like a lemma (no
   prototype, no body). `GenerateTests` (used by `tygin test`) compiles
-  the tests and emits `tl_testmain`, run in place of `tl_main` (in
+  the tests and emits `tl_testmain`, run in place of `tf_main` (in
   `mainPlain` and the task main): it runs the root-file test named by
   `argv[1]` (`Pos.File == ""`; imported tests are verified, not run).
   The CLI starts the one binary once per test (isolation: crash, exit 3

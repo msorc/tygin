@@ -70,7 +70,7 @@ static char *tl_stack_alloc(size_t size) {
 `
 
 // mainPlain is C main for a program without tasks: it switches to a
-// large stack (stackC), runs tl_main there and comes back to return.
+// large stack (stackC), runs tf_main (or the test entry) there and comes back to return.
 //
 // A fault in the guard page (or just below it) prints "stack overflow"
 // before the program dies of the SIGSEGV as before; the handler runs on
@@ -84,7 +84,7 @@ static char *tl_main_stack;
 TL_ASAN_DO(static void *tl_back_fake; static const void *tl_sys_bot; static size_t tl_sys_size;)
 static void tl_main_entry(void) {
 	TL_ASAN_DO(__sanitizer_finish_switch_fiber(NULL, &tl_sys_bot, &tl_sys_size));
-	tl_main();
+	tf_main();
 	TL_ASAN_DO(__sanitizer_start_switch_fiber(NULL, tl_sys_bot, tl_sys_size)); /* back to main for good */
 }
 static void tl_on_segv(int sig, siginfo_t *si, void *uc) {
@@ -102,7 +102,7 @@ int main(int argc, char **argv) {
 	size_t size = tl_stack_size("TYGIN_STACK", TL_MAIN_STACK);
 	char *stack = tl_stack_alloc(size);
 	if (!stack) { /* no address space for it */
-		tl_main();
+		tf_main();
 		return 0;
 	}
 	tl_main_stack = stack;
