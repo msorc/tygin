@@ -1,4 +1,5 @@
 overflow off
+// (kept off: received values are unbounded ints)
 
 // Green threads: 'spawn f(args)' runs a call as a task on a pool of
 // worker threads (one per core), and tasks talk over channels.

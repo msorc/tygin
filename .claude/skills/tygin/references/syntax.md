@@ -757,7 +757,7 @@ then use `?`. `?` works in `checked fn` and `trusted fn` too.
 ## Proofs
 
 ```tygin
-overflow off
+overflow check
 // spec fns, quantifiers, old(a), a[i := v], lemmas and axioms.
 
 // A defined spec fn is expanded where it is used (erased code only).
@@ -786,10 +786,14 @@ lemma total_nonneg(a: arr(int), n: nat)
 }
 
 // Runtime code proved equal to the spec: call the axiom each step.
-fn sum(a: &arr(int, n)) -> (s: int) ensures s == total(a, n) {
+fn sum(a: &arr(int, n)) -> (s: int)
+  requires n <= 1000
+  requires forall k :: 0 <= k && k < n ==> 0 <= a[k] && a[k] <= 1000000
+  ensures s == total(a, n)
+{
   total0(a);
   var s = 0;
-  for i in 0..n invariant s == total(a, i) {
+  for i in 0..n invariant s == total(a, i) && 0 <= s && s <= 1000000 * i {
     total_step(a, i);
     s = s + a[i];
   }
@@ -813,7 +817,7 @@ fn set_first(a: &arr(int, n), v: int)
 fn main() {
   let a = arr_new(4, 0);
   fill(a, 3);
-  ghost let filled = a;           // a snapshot of the contents, erased
+  ghost let filled = a;  // a snapshot of the contents, erased
   set_first(a, 5);
   assert a[0] == 5 && a[3] == 3;  // from the two ensures
   assert filled[0] == 3;          // the snapshot did not change

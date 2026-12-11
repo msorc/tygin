@@ -128,7 +128,7 @@ Arrays of them are compact (`arr(u8, n)` is a `uint8_t` buffer), which
 makes them the natural type for bytes, pixels and wire formats:
 
 ```tygin
-overflow off
+overflow check
 // Fletcher-16: two running sums modulo 255, packed into 16 bits.
 // Every range below is proved; nothing is tested at run time.
 fn fletcher16(d: &arr(u8, n)) -> u16 {
@@ -142,7 +142,7 @@ fn fletcher16(d: &arr(u8, n)) -> u16 {
 }
 
 // Brighten a pixel value, saturating at the ends of the range.
-fn brighten(v: u8, k: int) -> u8 =
+fn brighten(v: u8, k: int) -> u8 requires -1000000 <= k && k <= 1000000 =
   if v + k > 255 { 255 } else if v + k < 0 { 0 } else { v + k }
 
 fn main() {
@@ -324,14 +324,16 @@ Because `random_int`'s result is known to be in range, a random number
 can index an array with no check:
 
 ```tygin
-overflow off
+overflow check
 // Roll two dice many times and count the sums; estimate pi by throwing
 // points at a square. seed_random makes the run repeatable.
 fn main() {
   seed_random(42);
   let start = now_ms();
   let counts = arr_new(13, 0);
-  for t in 0..6000 {
+  for t in 0..6000
+    invariant forall k :: 0 <= k && k < 13 ==> 0 <= counts[k] && counts[k] <= t
+  {
     let s = random_int(1, 7) + random_int(1, 7);  // each in 1..6, proved
     counts[s] = counts[s] + 1;                    // so 2 <= s <= 12
   }
@@ -341,7 +343,7 @@ fn main() {
   free(counts);
   var inside = 0;
   let throws = 100_000;
-  for t in 0..throws {
+  for t in 0..throws invariant 0 <= inside && inside <= t {
     let x = random_float();
     let y = random_float();
     if x * x + y * y < 1.0 {

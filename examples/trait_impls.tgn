@@ -9,6 +9,7 @@
 // resolved at compile time, one instance per type.
 import "std/hashmap"
 overflow off
+// (kept off: trait methods over unbounded ints; the example is about impls)
 
 trait Measure {
   fn weight(x: &Self) -> int ensures result >= 0

@@ -219,7 +219,7 @@ Two more ways names get into indices:
   stands for "whatever value the argument has", fixed by each call.
 
 ```tygin
-overflow off
+overflow check
 // Splits an amount in cents into whole euros and the cents left over.
 fn split_cents(amount: nat) -> (euros: int, cents: int)
   ensures amount == 100 * euros + cents
@@ -236,7 +236,8 @@ fn show_price(amount: nat) {
   println(c);
 }
 
-fn twice(x: int(n)) -> int(2 * n) = x + x
+fn twice(x: int(n)) -> int(2 * n) requires -1000000000 <= n && n <= 1000000000 =
+  x + x
 
 fn is_bulk(quantity: int) -> bool(quantity >= 100) = quantity >= 100
 
@@ -346,7 +347,7 @@ parameter is a `requires price >= 0`); declare `n` with `var`.
 <details><summary>Solution</summary>
 
 ```tygin
-overflow off
+overflow check
 
 fn loyalty_points(amount: nat) -> int(amount / 1000) = amount / 1000
 
@@ -357,8 +358,9 @@ fn max(a: int, b: int) -> (r: int)
 
 // The 'if' gives the else branch the fact whole != 0, so the division
 // is proved safe without asking anything of the caller.
-fn safe_ratio(part: int, whole: int) -> int =
-  if whole == 0 { 0 } else { part * 100 / whole }
+fn safe_ratio(part: int, whole: int) -> int
+  requires -1000000000 <= part && part <= 1000000000
+= if whole == 0 { 0 } else { part * 100 / whole }
 
 fn minutes_to_hm(m: nat) -> (h: int, min: int)
   ensures m == 60 * h + min && 0 <= min && min < 60

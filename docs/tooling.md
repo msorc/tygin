@@ -453,11 +453,11 @@ whose standard output must be `X.out` and exit status `X.code` (default 0).
 -bench`:
 
 ```tygin
-overflow off
+overflow check
 
-fn sum_to(n: int) -> int requires n >= 0 {
+fn sum_to(n: int) -> int requires 0 <= n && n <= 1000000 {
   var s = 0;
-  for i in 0..n invariant true {
+  for i in 0..n invariant 0 <= s && s <= 1000000 * i {
     s = s + i;
   }
   s
@@ -469,7 +469,7 @@ fn main() {
 
 bench fn sum_1000() {
   let n = black_box(1000);
-  if n >= 0 {
+  if 0 <= n && n <= 1000000 {
     black_box(sum_to(n));
   }
 }

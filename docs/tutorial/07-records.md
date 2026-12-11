@@ -47,7 +47,7 @@ program was shipped first. The type checker enforces your business
 process.
 
 ```tygin
-overflow off
+overflow check
 // A parcel's life: Packed -> Shipped -> Delivered, with its weight in grams.
 enum Stage { Packed, Shipped, Delivered }
 
@@ -91,7 +91,8 @@ fn label(p: &parcel(s, w)) -> str =
   }
 
 // The invariant is known for every parcel: w > 0, so no division by zero.
-fn price_per_kg(p: &parcel(s, w), fee: nat) -> int = fee * 1000 / p.grams
+fn price_per_kg(p: &parcel(s, w), fee: nat) -> int requires fee <= 1000000000 =
+  fee * 1000 / p.grams
 
 fn main() {
   let p = pack(7, 2_500);
@@ -140,7 +141,7 @@ owns it, and an index of the record can be the array's length. The
 invariant can even talk about the array's contents:
 
 ```tygin
-overflow off
+overflow check
 // A shopping cart owns an array of quantities, one slot per product.
 // Its invariant: no quantity is negative or above 10.
 type cart(n)
@@ -174,9 +175,9 @@ fn add_one(c: &cart(n), product: int) requires 0 <= product && product < n {
   }
 }
 
-fn items(c: &cart(n)) -> (t: int) ensures t >= 0 {
+fn items(c: &cart(n)) -> (t: int) requires n <= 1000 ensures t >= 0 {
   var t = 0;
-  for x in c.qty invariant t >= 0 {
+  for i, x in c.qty invariant 0 <= t && t <= 10 * i {
     t = t + x;  // x >= 0: the cart's invariant
   }
   t
@@ -443,7 +444,7 @@ write: a quantity of 11. Guard the write, as the real `add_one` does.
 2. and 3.:
 
 ```tygin
-overflow off
+overflow check
 
 type cart(n)
   requires n > 0
@@ -465,7 +466,7 @@ fn clear(c: &cart(n)) ensures forall k :: 0 <= k && k < n ==> c.qty[k] == 0 {
   }
 }
 
-type account(b) requires b >= 0 {
+type account(b) requires 0 <= b && b <= 1000000000 {
   owner: int,
   balance: int(b),
 }
@@ -474,7 +475,9 @@ impl account {
   fn open_account(owner: int) -> account(0) =
     account { owner: owner, balance: 0 }
 
-  fn deposit(a: account(b), x: nat) -> account(b + x) {
+  fn deposit(a: account(b), x: nat) -> account(b + x)
+    requires b + x <= 1000000000
+  {
     let account { owner, balance } = a;
     account { owner: owner, balance: balance + x }
   }

@@ -1,4 +1,5 @@
 overflow off
+// (kept off: this file demonstrates the mathematical mode)
 // A file that keeps the mathematical mode: no overflow checks, no warnings.
 // 'overflow off' goes in the header with 'import' and 'link'; 'overflow
 // check' makes the file's failures errors, 'overflow warn' is the default.

@@ -1,4 +1,5 @@
 overflow off
+// (kept off: list elements and lengths are unbounded ints; the example is about the types)
 // Recursive enums: lists and trees on the heap, indexed by their size.
 // A recursive enum is linear like an array: every value is used up
 // exactly once, by a 'match' that takes it apart (and frees its node),

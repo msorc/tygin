@@ -1,10 +1,12 @@
-overflow off
+overflow check
 
 // Linear arrays: every array is freed exactly once, and every index
 // is proven in bounds at compile time — so no runtime checks remain.
 
+// Every element stays in 0..10^6 (n <= 1000), so no sum or product overflows.
 fn fill(a: &arr(int, n), i: nat)
-  requires i <= n
+  requires i <= n && n <= 1000 && (forall k :: 0 <= k && k < n ==> 0 <= a[k] && a[k] <= 1000000)
+  ensures forall k :: 0 <= k && k < n ==> 0 <= a[k] && a[k] <= 1000000
   decreases n - i
 {
   if i < n {
@@ -14,7 +16,8 @@ fn fill(a: &arr(int, n), i: nat)
 }
 
 fn sum_from(a: &arr(int, n), i: nat, acc: int) -> int
-  requires i <= n
+  requires i <= n && n <= 1000 && (forall k :: 0 <= k && k < n ==> 0 <= a[k] && a[k] <= 1000000)
+  requires 0 <= acc && acc <= 1000000 * i
   decreases n - i
 {
   if i == n { acc } else { sum_from(a, i + 1, acc + a[i]) }
@@ -22,7 +25,8 @@ fn sum_from(a: &arr(int, n), i: nat, acc: int) -> int
 
 // In-place reverse: lo and hi walk toward each other.
 fn reverse(a: &arr(int, n), lo: nat, hi: int)
-  requires hi < n && lo <= hi + 1
+  requires hi < n && lo <= hi + 1 && (forall k :: 0 <= k && k < n ==> 0 <= a[k] && a[k] <= 1000000)
+  ensures forall k :: 0 <= k && k < n ==> 0 <= a[k] && a[k] <= 1000000
   decreases hi - lo + 1
 {
   if lo < hi {
@@ -47,7 +51,9 @@ fn show(a: &arr(int, n), i: nat)
 }
 
 // Ownership can be passed in and handed back with a new length.
-fn grow(a: arr(int, n), extra: nat) -> arr(int, n + extra) {
+fn grow(a: arr(int, n), extra: nat) -> arr(int, n + extra)
+  requires n <= 1000000 && extra <= 1000000
+{
   let b = arr_new(n + extra, 0);
   copy(a, b, 0);
   free(a);

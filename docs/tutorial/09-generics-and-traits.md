@@ -330,12 +330,12 @@ type is written with arguments, so a `leader[str]` is rejected before
 any of its functions are called:
 
 ```tygin
-overflow off
+overflow check
 
 enum Level { Low, Mid, High }
 
 // A running maximum: the bound is on the type, so 'leader[str]' is rejected.
-type leader[T: Ord](k) requires k >= 1 {
+type leader[T: Ord](k) requires 1 <= k && k <= 1000000 {
   top: T,
   seen: int(k),
 }
@@ -343,7 +343,9 @@ type leader[T: Ord](k) requires k >= 1 {
 impl leader {
   fn lead[T: Ord](x: T) -> leader[T](1) = leader { top: x, seen: 1 }
 
-  fn offer[T: Ord](l: leader[T](k), x: T) -> leader[T](k + 1) {
+  fn offer[T: Ord](l: leader[T](k), x: T) -> leader[T](k + 1)
+    requires k < 1000000
+  {
     let leader { top, seen } = l;
     leader { top: if top < x { x } else { top }, seen: seen + 1 }
   }

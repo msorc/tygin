@@ -1,4 +1,5 @@
 overflow off
+// (kept off: list elements and lengths are unbounded ints; the example is about linear elements)
 // Arrays of linear values: every element is a list (a heap value),
 // owned by the array. a[i] borrows an element in place; replace(a, i, v)
 // swaps one out; free(a) frees every element and then the array.

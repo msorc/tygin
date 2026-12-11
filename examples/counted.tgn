@@ -1,4 +1,5 @@
 overflow off
+// (kept off: received values are unbounded ints; the example is about counted channels)
 
 // Counted channels: the checker proves that every 'recv' finds a
 // message, so none of these programs can stop with "recv on a channel

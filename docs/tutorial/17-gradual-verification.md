@@ -309,21 +309,28 @@ just out of reach for now (nonlinear arithmetic is the usual case). A
 `trusted fn` is a checked fn whose **own contract is not proved**:
 
 ```tygin
-overflow off
-// The integer square root. The loop has no invariant, so the 'ensures'
-// is not proved: callers take it on trust.
+overflow check
+// The integer square root. The loop invariant only bounds r, so the
+// 'ensures' is not proved: callers take it on trust.
 trusted fn isqrt(x: nat) -> (r: int)
+  requires x <= 1000000000000
   ensures r >= 0 && r * r <= x && x < (r + 1) * (r + 1)
 {
   var r = 0;
-  while (r + 1) * (r + 1) <= x {
+  while (r + 1) * (r + 1) <= x
+    invariant 0 <= r && r <= 1000000
+    decreases x - r
+  {
     r = r + 1;
   }
   r
 }
 
 // Lay out n cells on a square grid just big enough to hold them.
-fn grid_side(n: nat) -> (s: int) ensures s >= 0 && s * s >= n {
+fn grid_side(n: nat) -> (s: int)
+  requires n <= 1000000000000
+  ensures s >= 0 && s * s >= n
+{
   let r = isqrt(n);
   if r * r == n { r } else { r + 1 }
 }
@@ -383,13 +390,17 @@ Trust is a debt. Revisit it: often the proof is one invariant away. For
 other half:
 
 ```tygin
-overflow off
+overflow check
 
 fn isqrt(x: nat) -> (r: int)
+  requires x <= 1000000000000
   ensures r >= 0 && r * r <= x && x < (r + 1) * (r + 1)
 {
   var r = 0;
-  while (r + 1) * (r + 1) <= x invariant r >= 0 && r * r <= x decreases x - r {
+  while (r + 1) * (r + 1) <= x
+    invariant 0 <= r && r <= 1000000 && r * r <= x
+    decreases x - r
+  {
     r = r + 1;
   }
   r

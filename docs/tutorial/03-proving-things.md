@@ -256,7 +256,7 @@ needs induction, which Z3 does not do by itself. A **lemma** is a
 function whose `ensures` is the theorem and whose body is the proof:
 
 ```tygin
-overflow off
+overflow check
 
 lemma cube_minus(n: nat)
   ensures (n * n * n - n) % 3 == 0
@@ -269,7 +269,7 @@ lemma cube_minus(n: nat)
 
 // Items are packed three to a box; a cube of n * n * n items, minus one
 // row of n, always fills whole boxes.
-fn boxes(n: nat) -> int {
+fn boxes(n: nat) -> int requires n <= 1000000 {
   cube_minus(n);  // now (n * n * n - n) % 3 == 0 is a fact
   assert (n * n * n - n) % 3 == 0;
   (n * n * n - n) / 3
@@ -378,18 +378,20 @@ would make everything after it trivially true.
    doubles to something bigger.
 
 ```tygin
-overflow off
+overflow check
 
 fn grow(p: int, n: nat) -> (r: int)
-  requires p >= 1
+  requires 1 <= p && p <= 1000000000 && n <= 500000000
   ensures r >= n && r >= 1
   decreases n - p
 {
   if p >= n { p } else { grow(2 * p, n) }
 }
 
-fn power_of_two_at_least(n: nat) -> (p: int) ensures p >= n && p >= 1 =
-  grow(1, n)
+fn power_of_two_at_least(n: nat) -> (p: int)
+  requires n <= 500000000
+  ensures p >= n && p >= 1
+= grow(1, n)
 
 fn main() {
   println(power_of_two_at_least(1000));

@@ -1,4 +1,5 @@
 overflow off
+// (kept off: function values over unbounded ints; the example is about their types)
 
 // Function values: top-level functions passed as arguments, stored in
 // records and enums, returned, sent to tasks, and called through a

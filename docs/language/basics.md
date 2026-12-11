@@ -52,10 +52,11 @@ generics, library functions and built-ins, and calls chain left to
 right.
 
 ```tygin
-overflow off
+overflow check
 import "std/vec"
 
-fn twice(x: int) -> int(2 * x) = x + x
+fn twice(x: int) -> int(2 * x) requires -1000000000 <= x && x <= 1000000000 =
+  x + x
 
 fn first(a: &arr(int, n)) -> int requires n > 0 = a[0]
 

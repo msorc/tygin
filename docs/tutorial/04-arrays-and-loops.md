@@ -96,11 +96,14 @@ the body or after the loop must be in it. Here is the index of the best
 sales day, where the `ensures` says exactly what "best" means:
 
 ```tygin
-overflow off
+overflow check
 // A week of sales, in euros.
-fn total(sales: &arr(int, n)) -> int {
+fn total(sales: &arr(int, n)) -> int
+  requires n <= 1000
+  requires forall k :: 0 <= k && k < n ==> 0 <= sales[k] && sales[k] <= 1000000
+{
   var s = 0;
-  for i in 0..n {
+  for i in 0..n invariant 0 <= s && s <= 1000000 * i {
     s = s + sales[i];
   }
   s

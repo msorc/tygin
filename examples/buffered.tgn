@@ -1,4 +1,4 @@
-overflow off
+overflow check
 
 // Buffered file writes and directories.
 //
@@ -7,16 +7,19 @@ overflow off
 // list_dir gives the names in a directory as a linear list, sorted.
 
 // Prints the names of a listing, one per line; the list's length is its
-// index, so the loop terminates.
-fn show(l: entries(n)) -> int(n) decreases n =
-  match l {
-    NoEntry => 0,
-    Entry(name, rest) => {
-      println(f"  {name}");
-      free(name);
-      1 + show(rest)
-    }
+// index, so the loop terminates. It returns the count, saturating at 10^9.
+fn show(l: entries(n), k: int) -> (r: int)
+  requires 0 <= k && k <= 1000000000
+  ensures 0 <= r && r <= 1000000000
+  decreases n
+= match l {
+  NoEntry => k,
+  Entry(name, rest) => {
+    println(f"  {name}");
+    free(name);
+    show(rest, if k < 1000000000 { k + 1 } else { k })
   }
+}
 
 // The number of lines in the file at path (-1 if it cannot be opened).
 fn count_lines(path: &text(n)) -> int {
@@ -25,13 +28,15 @@ fn count_lines(path: &text(n)) -> int {
     Opened(f) => {
       var k = 0;
       var going = true;
-      while going {
+      while going invariant 0 <= k && k <= 1000000000 {
         match read_line_from(f) {
           Eof => {
             going = false;
           }
           Line(t) => {
-            k = k + 1;
+            if k < 1000000000 {
+              k = k + 1;
+            }
             free(t);
           }
         }
@@ -72,7 +77,7 @@ fn main() {
       ListFailed(code) => println(f"cannot list ({code})"),
       Listed(names) => {
         println("names:");
-        println(f"{show(names)} files");
+        println(f"{show(names, 0)} files");
       }
     }
     remove_file(path);

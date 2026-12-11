@@ -1,4 +1,4 @@
-overflow off
+overflow check
 
 // Error conversion for '?': a parser has its own error type, the
 // program has a larger one. 'convert fn' declares how a parse error
@@ -12,7 +12,9 @@ enum app_error { Parse(e: perr), TooBig(n: int) }
 // One conversion per pair of types, no 'requires': every error converts.
 convert fn from_perr(e: perr) -> app_error = Parse(e)
 
-fn digit(t: &text(n), i: int) -> result[int, perr] {
+fn digit(t: &text(n), i: int) -> (r: result[int, perr])
+  ensures r == Ok ==> 0 <= r.value && r.value <= 9
+{
   if i < 0 || i >= n {
     Err(Empty)
   } else {
@@ -21,8 +23,9 @@ fn digit(t: &text(n), i: int) -> result[int, perr] {
   }
 }
 
-fn small(x: int) -> result[int, app_error] =
-  if x > 5 { Err(TooBig(x)) } else { Ok(x) }
+fn small(x: int) -> (r: result[int, app_error])
+  ensures r == Ok ==> r.value == x && x <= 5
+= if x > 5 { Err(TooBig(x)) } else { Ok(x) }
 
 // Both error types meet here: digit's are converted, small's pass as they are.
 fn sum2(t: &text(n)) -> result[int, app_error] {
@@ -32,9 +35,11 @@ fn sum2(t: &text(n)) -> result[int, app_error] {
 }
 
 // A '?' in a loop returns from the function, converted the same way.
-fn total(t: &text(n)) -> result[int, app_error] {
+fn total(t: &text(n)) -> result[int, app_error]
+  requires n <= 1000
+{
   var s = 0;
-  for i in 0..n {
+  for i in 0..n invariant 0 <= s && s <= 9 * i {
     s = s + digit(t, i)?;
   }
   Ok(s)

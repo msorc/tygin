@@ -185,7 +185,7 @@ plus axioms that state the recursion. A *lemma* then proves a general
 fact once, by induction, and any caller can use it:
 
 ```tygin
-overflow off
+overflow check
 // count(a, n, x): how many of a[0..n) equal x. No body: two axioms
 // define it by recursion on n.
 spec fn count(a: arr(int), n: int, x: int) -> int
@@ -214,7 +214,7 @@ fn occurrences(a: &arr(int, n), x: int) -> (c: int)
 {
   count_empty(a, x);
   var c = 0;
-  for i in 0..n invariant c == count(a, i, x) {
+  for i in 0..n invariant c == count(a, i, x) && 0 <= c && c <= i {
     count_step(a, i, x);
     if a[i] == x {
       c = c + 1;

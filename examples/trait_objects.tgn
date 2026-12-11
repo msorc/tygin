@@ -1,4 +1,4 @@
-overflow off
+overflow check
 
 // Trait objects: 'dyn Shape' holds a value of any type with an impl of
 // Shape, and calls its methods through a table at run time. Each call
@@ -9,21 +9,24 @@ trait Named {
 }
 
 trait Shape: Named {
-  fn area(s: &Self) -> int ensures result >= 0
-  fn sides(s: &Self) -> int ensures result >= 0
+  // bounded results keep every sum below in int64
+  fn area(s: &Self) -> int ensures 0 <= result && result <= 1000000
+  fn sides(s: &Self) -> int ensures 0 <= result && result <= 1000000
   // a default method: impls that leave it out get this body
-  fn scaled(s: &Self, k: nat) -> int ensures result >= 0 = area(s) * k
+  fn scaled(s: &Self, k: nat) -> int requires k <= 1000 ensures result >= 0 =
+    area(s) * k
   // takes the shape by value: a call uses the trait object up
-  fn retire(s: Self) -> int ensures result >= 0
+  fn retire(s: Self) -> int ensures 0 <= result && result <= 1000000
 }
 
-type rect(w, h) requires w >= 0 && h >= 0 {
+type rect(w, h) requires 0 <= w && w <= 1000 && 0 <= h && h <= 1000 {
   w: int(w),
   h: int(h),
 }
 
 impl rect {
-  fn rect_new(w: nat, h: nat) -> rect(w, h) = rect { w: w, h: h }
+  fn rect_new(w: nat, h: nat) -> rect(w, h) requires w <= 1000 && h <= 1000 =
+    rect { w: w, h: h }
 }
 
 impl Named for rect {
@@ -33,7 +36,7 @@ impl Named for rect {
 impl Shape for rect {
   fn area(r: &rect(w, h)) -> int ensures result == w * h = r.w * r.h
   fn sides(r: &rect) -> int(4) = 4
-  fn retire(r: rect) -> int ensures result >= 0 {
+  fn retire(r: rect) -> int ensures 0 <= result && result <= 1000000 {
     let a = area(r);
     free(r);
     a
@@ -47,11 +50,11 @@ impl Named for Tile {
 }
 
 impl Shape for Tile {
-  fn area(t: &Tile) -> int ensures result > 0 =
+  fn area(t: &Tile) -> int ensures 0 < result && result <= 1000000 =
     match t { Square => 4, Triangle => 2 }
-  fn sides(t: &Tile) -> int ensures result >= 3 =
+  fn sides(t: &Tile) -> int ensures 3 <= result && result <= 1000000 =
     match t { Square => 4, Triangle => 3 }
-  fn retire(t: Tile) -> int ensures result >= 0 = 0
+  fn retire(t: Tile) -> int ensures 0 <= result && result <= 1000000 = 0
 }
 
 // A shape made of shapes: a list of trait objects, itself a Shape.
@@ -62,21 +65,25 @@ impl Named for group {
 }
 
 impl Shape for group {
-  fn area(g: &group) -> int ensures result >= 0 {
+  fn area(g: &group) -> int ensures 0 <= result && result <= 1000000 {
     var s = 0;
-    for x in g invariant s >= 0 {
-      s = s + area(x);
+    for x in g invariant 0 <= s && s <= 1000000 {
+      // saturates, so the sum stays in range for any length
+      let v = area(x);
+      s = if s + v > 1000000 { 1000000 } else { s + v };
     }
     s
   }
-  fn sides(g: &group) -> int ensures result >= 0 {
+  fn sides(g: &group) -> int ensures 0 <= result && result <= 1000000 {
     var s = 0;
-    for x in g invariant s >= 0 {
-      s = s + sides(x);
+    for x in g invariant 0 <= s && s <= 1000000 {
+      // saturates, so the sum stays in range for any length
+      let v = sides(x);
+      s = if s + v > 1000000 { 1000000 } else { s + v };
     }
     s
   }
-  fn retire(g: group) -> int ensures result >= 0 {
+  fn retire(g: group) -> int ensures 0 <= result && result <= 1000000 {
     free(g);
     0
   }
@@ -84,9 +91,12 @@ impl Shape for group {
 
 // The mixed array: every element is some shape. It starts empty
 // (arr_empty) and grows with arr_push; a[i] is read in place.
-fn total_area(shapes: &arr(dyn Shape, n)) -> (r: int) ensures r >= 0 {
+fn total_area(shapes: &arr(dyn Shape, n)) -> (r: int)
+  requires n <= 1000
+  ensures 0 <= r && r <= 1000000000
+{
   var s = 0;
-  for i in 0..n invariant s >= 0 {
+  for i in 0..n invariant 0 <= s && s <= 1000000 * i {
     s = s + area(shapes[i]);
   }
   s

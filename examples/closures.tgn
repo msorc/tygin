@@ -1,4 +1,5 @@
 overflow off
+// (kept off: closures over unbounded ints; the example is about captures)
 
 // Closures: function values written in place that capture the locals
 // they use. A closure copies each captured value when it is built, so

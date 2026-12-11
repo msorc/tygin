@@ -906,9 +906,9 @@ whole programs.
   return the (de-duplicated, `diag.Split`) warnings, which cmd/tygin
   prints (three in full, then a count, never failing) and the LSP
   publishes with severity 2. every `std/`, `examples/`, `apps/` and `tests/stdin|test` file carries an
-  `overflow check` header (real bounds) or, in 24 `examples/` files,
+  `overflow check` header (real bounds) or, in 18 `examples/` files,
   `overflow off` (unbounded sums, factorials, received values); docs and
-  skill blocks that would warn (149 of 254) start with `overflow off`, so
+  skill blocks that would warn (115, of 150 before they were bounded) start with `overflow off`, so
   none warns and errors-by-default is the last step of the plan in
   `docs/language/overflow.md`. `tests/warn/*.tgn` (header
   `// warn: TEXT` that `tygin check` must print, optional `// not: TEXT`)

@@ -1,4 +1,5 @@
 overflow off
+// (kept off: Ackermann values are unbounded; the example is about measures)
 
 // Lexicographic measures: 'decreases a, b' shrinks when the first
 // component that changes shrinks (and is >= 0 before).

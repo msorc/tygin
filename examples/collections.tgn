@@ -1,4 +1,5 @@
 overflow off
+// (kept off: collection values and counts are unbounded ints; the example is the library API)
 
 // The collection libraries: vec (growable vector), map (ordered map),
 // set (ordered set), deque (double-ended queue) and hashmap (hash map),

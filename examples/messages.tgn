@@ -1,4 +1,5 @@
 overflow off
+// (kept off: received values are unbounded ints)
 // Records and linear enums as messages: 'send' moves the value into the
 // channel and 'recv' gives back an owned one with "some indices" and
 // its type's invariant.

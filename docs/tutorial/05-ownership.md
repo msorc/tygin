@@ -158,10 +158,10 @@ A `var` can hold an array, and get a new array once the old one is
 used up. The classic use is a buffer that grows:
 
 ```tygin
-overflow off
+overflow check
 // Doubles the capacity, keeping the first 'used' entries.
 fn grow(a: arr(int, n), used: int) -> arr(int, 2 * n + 1)
-  requires 0 <= used && used <= n
+  requires 0 <= used && used <= n && n <= 1000000
 {
   let b = arr_new(2 * n + 1, 0);
   for i in 0..used {
@@ -172,10 +172,12 @@ fn grow(a: arr(int, n), used: int) -> arr(int, 2 * n + 1)
 }
 
 // Collects the order ids that need review.
-fn flagged(orders: &arr(int, n)) -> int {
+fn flagged(orders: &arr(int, n)) -> int requires n <= 100000 {
   var buf = arr_new(1, 0);
   var used = 0;
-  for x in orders invariant 0 <= used && used <= len(buf) {
+  for i, x in orders
+    invariant 0 <= used && used <= len(buf) && used <= i && len(buf) <= 2 * i + 1
+  {
     if x % 7 == 0 {
       if used == len(buf) {
         buf = grow(buf, used);  // moves the old buffer in, stores the new one

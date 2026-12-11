@@ -137,12 +137,13 @@ only lengths are proved:
 [the value inside `Some`](#the-value-inside-some)).
 
 ```tygin
-overflow off
+overflow check
 import "std/vec"
 
 // The squares 0, 1, 4, ...: the loop invariant says what is inside,
 // and the 'ensures' passes it on.
 fn squares(k: nat) -> (r: vec[int](k, _))
+  requires k <= 1000000
   ensures forall j :: 0 <= j && j < k ==> r.data[j] == j * j
 {
   var v = vec_new(0);

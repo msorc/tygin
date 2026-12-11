@@ -138,13 +138,17 @@ every index that depends on it is tested. Write an invariant (or use
 ## `trusted fn`
 
 ```tygin
-overflow off
+overflow check
 
 trusted fn isqrt(x: nat) -> (r: int)
+  requires x <= 1000000000000
   ensures r >= 0 && r * r <= x && x < (r + 1) * (r + 1)
 {
   var r = 0;
-  while (r + 1) * (r + 1) <= x {
+  while (r + 1) * (r + 1) <= x
+    invariant 0 <= r && r <= 1000000
+    decreases x - r
+  {
     r = r + 1;
   }
   r

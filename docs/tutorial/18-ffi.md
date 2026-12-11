@@ -26,7 +26,7 @@ The C standard library has plenty of functions with sharp edges. The
 `labs` overflows on the most negative int64:
 
 ```tygin
-overflow off
+overflow check
 // <ctype.h>: the argument must be EOF (-1) or an unsigned char value;
 // anything else is undefined behaviour in C. The 'requires' makes that
 // a proof obligation at every call.
@@ -51,7 +51,7 @@ fn shout(t: &text(n)) -> text(n) {
 
 fn digits(t: &text(n)) -> int {
   var k = 0;
-  for i in 0..n {
+  for i in 0..n invariant 0 <= k && k <= i {
     if c_isdigit(byte_at(t, i)) != 0 {
       k = k + 1;
     }

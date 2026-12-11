@@ -475,9 +475,11 @@ must be taken apart with `let (...)` so that each part is used up.
 `_` may drop a copyable part, not a linear one:
 
 ```tygin
-overflow off
+overflow check
 
-fn total(p: (arr(int, n), int)) -> int {
+fn total(p: (arr(int, n), int)) -> int
+  requires 0 <= p.1 && p.1 <= 1000000 && n <= 1000000
+{
   let (a, k) = p;
   let s = len(a) + k;
   free(a);
@@ -486,7 +488,7 @@ fn total(p: (arr(int, n), int)) -> int {
 
 fn main() {
   let q = (arr_new(3, 0), 2);
-  println(total(q));     // 5; q is used up
+  println(total(q));  // 5; q is used up
 }
 ```
 

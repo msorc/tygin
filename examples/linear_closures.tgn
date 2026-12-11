@@ -1,4 +1,5 @@
 overflow off
+// (kept off: closures over unbounded ints; the example is about linear captures)
 // Closures that own what they capture.
 //
 // A closure that captures a linear value (an array, a record, a text, a

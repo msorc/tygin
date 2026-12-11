@@ -30,7 +30,7 @@ property, and `requires` it where it is needed. The `if` around the call
 is what makes the precondition provable.
 
 ```tygin
-overflow off
+overflow check
 // Check untrusted input once, prove the check, then rely on it.
 
 spec fn digits(a: arr(int), n: int) -> bool =
@@ -63,7 +63,9 @@ fn all_digits_fast(a: &arr(int, n)) -> (ok: bool) ensures ok ==> digits(a, n) {
 // Needs the fact: a[i] is used as an index into counts.
 fn histogram(a: &arr(int, n)) -> arr(int, 10) requires digits(a, n) {
   let counts = arr_new(10, 0);
-  for i in 0..n {
+  for i in 0..n
+    invariant forall k :: 0 <= k && k < 10 ==> 0 <= counts[k] && counts[k] <= i
+  {
     let d = a[i];
     counts[d] = counts[d] + 1;  // in bounds: digits(a, n)
   }
@@ -285,7 +287,7 @@ an array of a slot enum. `book[i]` borrows an element in place;
 `replace(book, i, v)` swaps one out (owned) and must be used up.
 
 ```tygin
-overflow off
+overflow check
 // An order state machine. The state is an index of the record type, and
 // each transition is an impl function whose types forbid illegal moves:
 // ship(o) on an unpaid order is a type error, not a runtime check.
@@ -359,7 +361,7 @@ fn ship_at(book: &arr(slot, n), i: int) -> (ok: bool, gain: int)
 // book[i] borrows the element in place: a read-only look.
 fn count(book: &arr(slot, n), s: State) -> int {
   var k = 0;
-  for i in 0..n {
+  for i in 0..n invariant 0 <= k && k <= i {
     match book[i] {
       Empty => {}
       Full(o) => {

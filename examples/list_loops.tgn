@@ -1,4 +1,5 @@
 overflow off
+// (kept off: list elements and lengths are unbounded ints; the example is about while loops)
 // Walking lists with 'while' loops: constant stack, so lists of a
 // million elements are no problem.
 //

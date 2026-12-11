@@ -1,4 +1,5 @@
 overflow off
+// (kept off: factorial grows past int64; the example shows a recursion proof)
 // Factorial with a proven postcondition and a termination measure.
 fn fact(n: nat) -> (r: int)
   ensures r >= 1

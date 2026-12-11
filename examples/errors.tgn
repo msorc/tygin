@@ -1,4 +1,5 @@
 overflow off
+// (kept off: scores, digits and Ackermann values are unbounded ints; the example is about ?)
 
 // Error handling with the standard result[T, E] and option[T] enums
 // and the propagation operator '?': 'e?' is the value inside Ok (Some),

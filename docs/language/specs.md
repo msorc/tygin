@@ -186,7 +186,7 @@ checker works this out from the code, including through other calls:
   function's loop invariants and asserts.
 
 ```tygin
-overflow off
+overflow check
 
 fn fill(a: &arr(int, n), v: int)
   ensures forall k :: 0 <= k && k < n ==> a[k] == v
@@ -202,7 +202,7 @@ fn fill(a: &arr(int, n), v: int)
 }
 
 fn bump_first(a: &arr(int, n))
-  requires n > 0
+  requires n > 0 && a[0] < 1000000000
   ensures a[0] == old(a)[0] + 1 && (forall k :: 1 <= k && k < n ==> a[k] == old(a)[k])
 {
   a[0] = a[0] + 1;
@@ -346,11 +346,13 @@ or name the contents with a [ghost let](proofs.md#ghost-lets) and pass
 the ghost later: `ghost let s = a; a[i] = v; mset_store(s, n, i, v);`.
 
 ```tygin
-overflow off
+overflow check
 
 spec fn sum(a: arr(int), n: int) -> int
 axiom sum0(a: arr(int)) ensures sum(a, 0) == 0
-axiom sum_step(a: arr(int), n: int) requires n >= 0 ensures sum(a, n + 1) == sum(a, n) + a[n]
+axiom sum_step(a: arr(int), n: int)
+  requires n >= 0
+  ensures sum(a, n + 1) == sum(a, n) + a[n]
 
 // Proved once by induction, used at any call site.
 lemma sum_nonneg(a: arr(int), n: nat)
@@ -366,11 +368,18 @@ lemma sum_nonneg(a: arr(int), n: nat)
   }
 }
 
-fn total(a: &arr(int, n)) -> (s: int) ensures s == sum(a, n) {
+fn total(a: &arr(int, n)) -> (s: int)
+  requires n <= 1000
+  requires forall k :: 0 <= k && k < n ==> 0 <= a[k] && a[k] <= 1000000
+  ensures s == sum(a, n)
+{
   sum0(a);
   var i = 0;
   var s = 0;
-  while i < n invariant 0 <= i && i <= n && s == sum(a, i) decreases n - i {
+  while i < n
+    invariant 0 <= i && i <= n && s == sum(a, i) && 0 <= s && s <= 1000000 * i
+    decreases n - i
+  {
     sum_step(a, i);
     s = s + a[i];
     i = i + 1;

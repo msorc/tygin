@@ -184,9 +184,9 @@ A `var` can hold an array, so a loop can replace the array it works on,
 for example to grow a buffer:
 
 ```tygin
-overflow off
+overflow check
 
-fn grow(a: arr(int, n)) -> arr(int, 2 * n + 1) {
+fn grow(a: arr(int, n)) -> arr(int, 2 * n + 1) requires n <= 1000000 {
   let b = arr_new(2 * n + 1, 0);
   free(a);
   b
@@ -196,7 +196,7 @@ fn main() {
   var buf = arr_new(2, 0);
   var size = 0;
   while size < 10
-    invariant 0 <= size && size <= len(buf) && size <= 10
+    invariant 0 <= size && size <= len(buf) && size <= 10 && len(buf) <= 21
     decreases 10 - size
   {
     if size == len(buf) {
@@ -390,21 +390,21 @@ exists, so a read never sees a missing one. Elements are linear and
 follow the rules above:
 
 ```tygin
-overflow off
+overflow check
 
-type order(p) requires p >= 0 {
+type order(p) requires 0 <= p && p <= 1000000 {
   id: int,
   price: int(p),
 }
 
 impl order {
-  fn new_order(id: int, price: nat) -> order(price) =
+  fn new_order(id: int, price: nat) -> order(price) requires price <= 1000000 =
     order { id: id, price: price }
 }
 
-fn total(book: &arr(order, n)) -> (s: int) ensures s >= 0 {
+fn total(book: &arr(order, n)) -> (s: int) requires n <= 1000 ensures s >= 0 {
   var s = 0;
-  for i in 0..n invariant s >= 0 {
+  for i in 0..n invariant 0 <= s && s <= 1000000 * i {
     s = s + book[i].price;  // in place; each read knows price >= 0
   }
   s

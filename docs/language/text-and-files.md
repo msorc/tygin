@@ -379,19 +379,25 @@ goes to the program) or run a built binary directly. In `tests/run.sh`, a
 header line `// args: a b c` in an example gives its arguments.
 
 ```tygin
-overflow off
+overflow check
 
 fn main() {
   var i = 1;
-  while i < arg_count() invariant 1 <= i decreases arg_count() - i {
+  let argc = arg_count();
+  while i < argc invariant 1 <= i && i <= argc decreases argc - i {
     let a = arg(i);
     println(a);
     free(a);
     i = i + 1;
   }
   match get_env("HOME") {
-    Set(h) => { println(h); free(h); }
-    Unset => { println("no HOME"); }
+    Set(h) => {
+      println(h);
+      free(h);
+    }
+    Unset => {
+      println("no HOME");
+    }
   }
 }
 ```
