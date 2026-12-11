@@ -1,0 +1,14 @@
+// expect: 'l' cannot be given a new value inside a loop over it
+enum list(n: nat) {
+  Nil where n == 0,
+  Cons(head: int, tail: list(m)) where n == m + 1,
+}
+
+fn main() {
+  var l = Cons(1, Nil);
+  for x in l {
+    free(l);
+    l = Nil;
+  }
+  free(l);
+}

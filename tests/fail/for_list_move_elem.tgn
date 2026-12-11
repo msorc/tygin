@@ -1,0 +1,10 @@
+// expect: 'x' is a part of a borrowed value
+enum strs { SNil, SCons(s: text, rest: strs) }
+
+fn main() {
+  let l = SCons(text_of("a"), SNil);
+  for x in l {
+    free(x);
+  }
+  free(l);
+}

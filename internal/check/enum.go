@@ -919,12 +919,13 @@ func (fs *fstate) match(e *syntax.MatchE) Ty {
 	// fields are borrowed too. Any other scrutinee is used up.
 	var st Ty
 	borrowed, lent := false, false
+	var loan *binding // what a lent scrutinee is lent from (forin.go)
 	var root *binding // for a field: the variable that owns it
 	var rootGone bool
 	if v, ok := e.Scrut.(*syntax.VarE); ok {
 		if b := fs.lookupBinding(v.Name); b != nil && b.borrowed && isLinear(b.ty) {
 			fs.use(v)
-			st, borrowed, lent = b.ty, true, b.lent
+			st, borrowed, lent, loan = b.ty, true, b.lent, b.loan
 			v.RT = rtOf(b.ty)
 		}
 	}
@@ -1075,7 +1076,7 @@ func (fs *fstate) match(e *syntax.MatchE) Ty {
 				mark := len(fs.vars)
 				fs.letBind(b, fs.fieldTyIn(vmaps[v.Tag], v.Fields[i], b), arm.BindPos[i], mark)
 				if borrowed && isLinear(fs.scope.b.ty) {
-					fs.scope.b.borrowed, fs.scope.b.lent = true, lent
+					fs.scope.b.borrowed, fs.scope.b.lent, fs.scope.b.loan = true, lent, loan
 					fs.scope.b.view = true
 				}
 			}

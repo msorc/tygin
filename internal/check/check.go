@@ -368,6 +368,11 @@ type binding struct {
 	// bound by matching it, or by a 'var' stepping through it), so the
 	// value outlives every local of the call.
 	lent bool
+	// loan: for a lent binding that points into a value owned by a
+	// local, that local (the list a 'for x in l' loop walks, forin.go):
+	// the binding is valid only while the loop runs, so it may not flow
+	// into a borrowing 'var' that lives longer. nil: lent for the call.
+	loan *binding
 }
 
 func (b *binding) linear() bool {

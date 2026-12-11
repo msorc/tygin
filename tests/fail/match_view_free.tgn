@@ -1,4 +1,4 @@
-// expect: was bound by matching a borrowed value
+// expect: is a part of a borrowed value
 enum e { A(a: arr(int)), B }
 fn f(x: &e) { match x { A(a) => { free(a); } B => {} } }
 fn main() { }

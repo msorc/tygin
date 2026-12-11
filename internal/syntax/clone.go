@@ -310,7 +310,7 @@ func (c *cloner) stmt(s Stmt) Stmt {
 		return &WhileS{Pos: s.Pos, Cond: c.expr(s.Cond), Invs: c.exprs(s.Invs), Decreases: c.exprs(s.Decreases), Body: c.expr(s.Body).(*BlockE)}
 	case *ForS:
 		return &ForS{Pos: s.Pos, Var: s.Var, VarPos: s.VarPos, Elem: s.Elem, ElemPos: s.ElemPos, Iter: c.expr(s.Iter),
-			Lo: c.expr(s.Lo), Hi: c.expr(s.Hi), Rev: s.Rev, Step: c.expr(s.Step), Invs: c.exprs(s.Invs), Body: c.expr(s.Body).(*BlockE)}
+			Lo: c.expr(s.Lo), Hi: c.expr(s.Hi), Rev: s.Rev, Step: c.expr(s.Step), Invs: c.exprs(s.Invs), Body: c.expr(s.Body).(*BlockE), Cursor: s.Cursor}
 	case *ReturnS:
 		return &ReturnS{Pos: s.Pos, Val: c.expr(s.Val)}
 	case *LetRecS:

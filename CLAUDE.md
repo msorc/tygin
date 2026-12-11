@@ -58,7 +58,7 @@ whole programs.
 | `internal/format` | `tygin fmt`: prints the AST back as canonical source, keeping comments. Must stay idempotent and AST-preserving (tested on every repository file) |
 | `internal/lsp` | `tygin lsp`: hand-written JSON-RPC/LSP over stdio; incremental sync (UTF-16 ranges); debounced, serialized checks; diagnostics, formatting, hover (inferred types of locals from `check.Info`, else declarations), definition, completion (`complete.go`), references, rename + prepareRename, document/workspace symbols and quick-fix code actions. References and rename (`refs.go`, `refs_resolve.go`, `refs_ctx.go`, `navigate.go`) do not use the checker: each file's token stream (f-text holes included) is resolved lexically to *keys* (`top\|file\|name`, `field\|name`, `arg\|declkey\|name` for parameters and `f[n = e]` labels, `local\|file\|pos\|name`, `imp\|...` for implicit indices, `""` for built-ins) with scopes from braces, `;`, arm bodies, closures and quantifiers; qualified `m.f` goes through `File.Aliases`. A workspace is the current document's program plus every open document's program that shares a file with it. Rename edits the occurrences, reloads the program with the edits as an overlay (`ReadFile`) and requires the partition of occurrences by key to be unchanged (so clashes and captures are errors); it refuses built-ins, `main`, `Self`, extern fns without a symbol, fields declared by several types, and indices also read as `r.n`. `symbols.go` has the outline, `actions.go` the quick fixes (leak: `free(x);` after the block's last `;`; unknown name: nearest names; index bounds: `invariant` skeleton) |
 | `internal/static` | static terms (`Var`, `IntC`, `BoolC`, `App`), light simplifying constructors, `Subst`, printing as Tygin source; `eval.go` evaluates a term in a counterexample model; `smt.go` keeps a pool of `z3 -in` processes (each query starts with `(reset)`, the options and `(push 1)`, so its answer and model never depend on what the process solved before, that is on scheduling: Z3 state that survives `pop` once decided whether a borderline quantified proof went through; the one-shot fallback also asks inside `(push 1)`, so Z3 uses the same incremental solver; idle processes are reused most-recent-first, at most one per CPU; `TestAnswerIndependentOfHistory` and `TestExamplesVerifyUncached` (skipped in `-short`) guard this), renames query vars canonically, and caches results in memory and on disk (`TYGIN_CACHE`, `off` to disable), with model parsing for counterexamples |
-| `internal/check` | `bounds.go` handles bounds on type parameters (call-site checks, archetype instances); `traits.go` handles traits (method templates, impls and their renaming, coherence, the refinement check, dispatch, bounds on generic types); `sig.go` elaborates signatures; `slots.go` elaborates record types and handles array contents inside records (slots, writes through fields, aliasing at calls); `group.go` elaborates all enums and records as one group (shells, indices, linearity, then fields) so they may refer to each other; `check.go` holds per-function state, `prove`, return matching and leak errors; `infer.go` handles expressions and statements, linearity, records and fields; `recover.go` holds error recovery (`recovering`, `TyErr`, poison, lenient); `enum.go` handles enums, field templates, constructors, `match`, and the n-way branch join shared with `if`; `generic.go` handles type-argument inference and instantiation; `passthru.go` infers which inputs a generic function's results are (indices through `T`); `gentype.go` handles generic enums/records and the locked type tables; `call.go` handles calls, built-ins, index unification and termination; `linarr.go` handles arrays of linear enums (element places, `replace`, `arr_new` of a payload-free variant, element tag tests, the borrowed-element `match` rule); `scc.go` builds the recursive groups (SCCs of the call graph) and checks measures across them; `chan.go` handles `spawn` and channels; `testing.go` checks `test fn` declarations and `expect`/`expect_eq`; `info.go` is the opt-in position table for tools (`CheckWithInfo`); `pos.go` formats cross-file line references in notes; `explain.go` explains failed proofs in user terms (measure values, failing loop paths); `ghost.go` handles `ghost let`; `text.go` handles owned texts, files, their built-ins and the built-in enums `line`/`opened`/`maybe_int`/`env` (and the generic `result`/`option`); `try.go` desugars `e?` into `match` (an early return in loops and statement branches) and checks it; `forin.go` desugars `for x in a` and builds the counter facts of `rev`/`step` ranges; `float.go` handles floats (mixed-operand errors, `to_float`/`to_int`/math built-ins); `fixed.go` handles fixed-width ints (ranges, `fitsElem`, `to_u8`/`wrap_u8`, `arr_new[T = u8]`); `ffi.go` handles extern types (`TyHandle`) and the shape check of `extern fn` signatures; `fnval.go` handles function values (types, refinement, indirect calls); `closure.go` handles closures (type, captures, the body checked in an fstate of its own) and calls through fields; `gradual.go` handles `try_get`/`try_set`/`try_div` (built-in enum `maybe[T]`), runtime checks in checked/trusted fns (`proveCheck`), the trusted-fn contract skip and `assume` |
+| `internal/check` | `bounds.go` handles bounds on type parameters (call-site checks, archetype instances); `traits.go` handles traits (method templates, impls and their renaming, coherence, the refinement check, dispatch, bounds on generic types); `sig.go` elaborates signatures; `slots.go` elaborates record types and handles array contents inside records (slots, writes through fields, aliasing at calls); `group.go` elaborates all enums and records as one group (shells, indices, linearity, then fields) so they may refer to each other; `check.go` holds per-function state, `prove`, return matching and leak errors; `infer.go` handles expressions and statements, linearity, records and fields; `recover.go` holds error recovery (`recovering`, `TyErr`, poison, lenient); `enum.go` handles enums, field templates, constructors, `match`, and the n-way branch join shared with `if`; `generic.go` handles type-argument inference and instantiation; `passthru.go` infers which inputs a generic function's results are (indices through `T`); `gentype.go` handles generic enums/records and the locked type tables; `call.go` handles calls, built-ins, index unification and termination; `linarr.go` handles arrays of linear enums (element places, `replace`, `arr_new` of a payload-free variant, element tag tests, the borrowed-element `match` rule); `scc.go` builds the recursive groups (SCCs of the call graph) and checks measures across them; `chan.go` handles `spawn` and channels; `testing.go` checks `test fn` declarations and `expect`/`expect_eq`; `info.go` is the opt-in position table for tools (`CheckWithInfo`); `pos.go` formats cross-file line references in notes; `explain.go` explains failed proofs in user terms (measure values, failing loop paths); `ghost.go` handles `ghost let`; `text.go` handles owned texts, files, their built-ins and the built-in enums `line`/`opened`/`maybe_int`/`env` (and the generic `result`/`option`); `try.go` desugars `e?` into `match` (an early return in loops and statement branches) and checks it; `forin.go` desugars `for x in a`, checks `for x in l` over lists (`forList`) and builds the counter facts of `rev`/`step` ranges; `float.go` handles floats (mixed-operand errors, `to_float`/`to_int`/math built-ins); `fixed.go` handles fixed-width ints (ranges, `fitsElem`, `to_u8`/`wrap_u8`, `arr_new[T = u8]`); `ffi.go` handles extern types (`TyHandle`) and the shape check of `extern fn` signatures; `fnval.go` handles function values (types, refinement, indirect calls); `closure.go` handles closures (type, captures, the body checked in an fstate of its own) and calls through fields; `gradual.go` handles `try_get`/`try_set`/`try_div` (built-in enum `maybe[T]`), runtime checks in checked/trusted fns (`proveCheck`), the trusted-fn contract skip and `assume` |
 | `internal/cgen` | emits GNU C11 (statement expressions `({ ... })`); `GenerateDebug` (`-g`) adds `#line N "abs/path.tgn"` on its own line at each function, statement, block result and match arm (`gen.line`), and maps the code after each function back to `generated.c` (`resetMarker`); erases lemmas, asserts and indices; `runtime.go` is the green-thread runtime (C), included only when a program spawns or uses channels; `text.go` is texts and files (`tl_text`, `tl_file`), included only when used; `stack.go` runs main on a large stack; `testing.go` is the test dispatcher and `expect`/`expect_eq`; `float.go` is float literals, `tl_to_int`, float printing and the math wrappers, included only when used; `fixed.go` is the narrow storage types of fixed-width ints (`stype`, reads converted to `int64_t`) and `wrap_u8`; `ffi.go` emits extern fn prototypes (asm-labelled `tlx_` names), their `tl_` wrappers and extern types' drop functions; `gradual.go` emits runtime checks (`RTCheck` nodes, `tl_check_*`, exit 4) and the `try_` built-ins; `closure.go` emits function values (`tl_fn`, thunks), indirect calls and closures |
 | `internal/diag` | Rust-style diagnostics with source caret and notes. `Pos.File` is "" in the root file and the path in imported files |
 | `examples/`, `apps/` | programs that must verify and run; library files of the apps that are imported live in `apps/lib/` (not run on their own) |
@@ -433,6 +433,37 @@ whole programs.
   in `reassignedIn(body)` (len was read once). Writes into `a` in the
   body are fine (x was read first); using `a` up is `loopLinear`'s
   error. fmt prints `Iter` (never sees the desugaring).
+- `for x in l` / `for i, x in l` over a list (`forList`, forin.go):
+  `forIn` sends a linear enum there (the type decides, so this rewrite
+  is at check time). `listShape`: two variants, one without fields, one
+  with exactly two fields, one of the enum's own type (tail) and one not
+  (the element); else "is not shaped like one". Rejects `rev`/`step`
+  and a root in `reassignedIn(body)`. The first time it drops
+  desugarFors' `let x = l[i];` and replaces `ForS.Body` with `match
+  x?rest { Nil => { break; } Cons(x, x?tail) => { x?rest = x?tail;
+  ExprS(user body) } }` and sets `ForS.Cursor` (a second check of the
+  node reuses it; afterwards it reports a non-unit user body by its
+  `RT`). The cursor `x?rest` is a hidden borrowed, lent, mutable binding
+  of the iterated place's type (`borrowAny(s.Iter)`, so `l` is never
+  moved); its `loan` is the root's `loan` when the root is lent, else
+  the root itself. `binding.loan` (nil: lent for the whole call)
+  flows through borrowed `match`es and `var`s like `lent`; `assign`
+  rejects setting a borrowing var to a source whose loan is set and
+  differs from the var's ("'x' points into 'l', which a 'for' loop
+  borrows only while it runs"), so nothing into an owned `l` outlives
+  the loop. It runs `loopStmt` with a `forCtr` (`i` from 0, `cond`
+  true, `next` i + 1, so `continue` steps it and the Nil arm's `break`
+  is the only normal exit). `listLength` asks the solver whether a
+  declared int index `n` has `Nil ==> n == 0` and `Cons ==> n ==
+  tail.n + 1` (`variantFacts`, `fs.valid`); then the head fact is `i +
+  x?rest.n == n0 && x?rest.n >= 0` (`n0` = l's index at the start;
+  true of every list by induction, not proved per loop), which gives
+  `i < n0` in the body and `i == n0` at the break. Without it the loop
+  is partial (an error in a lemma). The element binds as a borrowed
+  match field (`view`, read-only if linear). cgen: `{ T cur = l; for
+  (int64_t i = 0; ; i++) { body; cont:; } } brk:;`. A hidden index
+  (`index of x`, `hiddenIndex`) gets the note "the next iteration takes
+  the next element".
 - `break`/`continue` (`fs.jump`, `fs.loop` = `loopCtx`): `checkJumps`
   first rejects them outside loops, inside expressions and before dead
   code. A `break` records `exitState` (the facts `fs.hyps[l.mark:]` and
@@ -1027,6 +1058,7 @@ while i < n invariant 0 <= i && i <= n decreases n - i { if a[i] == x { break; }
 for i in 0..n invariant forall k :: 0 <= k && k < i ==> a[k] == 0 { a[i] = 0; }   // after (n >= 0): the invariant at i == n
 for i in 0..n rev invariant forall k :: i < k && k < n ==> a[k] == 0 { a[i] = 0; }  // i = n-1 down to 0; also 'step 2', 'rev step 3'
 for x in a { s = s + x; }   for i, x in a invariant m >= 0 { if x > m { m = x; } }   // x == a[i]; a borrowed, may be written
+for x in l { s = s + x; }   for i, x in l invariant c == i { c = c + 1; }   // lists: l borrowed (owned or &); with list(n): i < n inside, i == n after, no decreases
 for i in 0..n { let v = parse(t, i)?; ... }   // '?' in a loop returns the Err from the function (nothing owned alive)
 var buf = arr_new(4, 0); ... if size == len(buf) { buf = grow(buf); } ... free(buf);   // var arrays stay linear
 spawn work(slice(a, 0, n / 2), clone(tx));   // slice(a, i, j): owned copy arr(T, j - i), 0 <= i <= j <= n proved, r[k] == a[i + k]
@@ -1170,13 +1202,19 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
 - `var` holds scalars, arrays, linear enums and records, not channels;
   a record `var` cannot borrow (no `var w = v` from `v: &vec[int]`).
   A borrowing list `var` starts only from a `&` parameter (or a field of
-  matching one) and only walks forward. `==` on a linear enum is only the
+  matching one, or the element of a `for x in l`; one from an owned
+  list's loop stays inside that loop) and only walks forward. `==` on a linear enum is only the
   variant test `x == V` with a payload-free `V`.
   `break` and `continue` are statements only (not inside expressions), and
   a `break` cannot use up an outside linear value (free it after the loop).
-  `for` steps by a positive amount (`step k`, down with `rev`); there is
-  no iteration over lists, `for x in a` needs a named array (a variable
-  or field) with copyable elements (not linear enums), and with a
+  `for` steps by a positive amount (`step k`, down with `rev`);
+  `for x in a` needs a named array (a variable or field) with copyable
+  elements (not linear enums); `for x in l` walks only list-shaped enums
+  (one empty variant, one element + rest variant: no trees, no several
+  element fields), only forward, without taking nodes apart (an owned
+  walk that frees as it goes needs a `var`), and invariants name the
+  rest of the list only through the counter `i` (no name for the rest
+  itself; without a length index the loop is partial); and with a
   computed step the counter's congruence modulo `k` is not known. Its
   invariants are proved at the first value (`lo`, `hi - 1` with `rev`)
   even when the range is empty, and after a plain range they are known

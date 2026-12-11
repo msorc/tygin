@@ -1,0 +1,13 @@
+// expect: a loop body must produce unit
+enum list(n: nat) {
+  Nil where n == 0,
+  Cons(head: int, tail: list(m)) where n == m + 1,
+}
+
+fn main() {
+  let l = Cons(1, Nil);
+  for x in l {
+    x + 1
+  }
+  free(l);
+}

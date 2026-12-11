@@ -59,7 +59,7 @@ Lemma/spec-fn parameters: `int`, `bool`, `arr(int)`, `arr(bool)` (contents).
 Statements: `let x = e;` `let x: T = e;` `let (a, b) = f();`
 `var x = e;` `var k: nat = e;` `x = e;` `a[i] = e;` `r.f[i] = e;`
 `assert P;` `assume P;` (trusted fns only) `ghost let s = a;` (erased name for an int, bool or array contents) `while c invariant P decreases m { }`
-`for i in lo..hi invariant P { }` `for i in lo..hi rev step 2 { }` `for x in a { }` `for i, x in a { }` `break;` `continue;` `spawn f(args);`
+`for i in lo..hi invariant P { }` `for i in lo..hi rev step 2 { }` `for x in a { }` `for i, x in a { }` `for x in l { }` (lists) `break;` `continue;` `spawn f(args);`
 an expression followed by `;`.
 
 Expressions: blocks `{ s; s; e }` (last expression is the value),

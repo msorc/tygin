@@ -219,6 +219,24 @@ cursor is the list with `i` nodes dropped. Inside the loop, `i < k <= n`
 means `cur.n > 0`, so `cur` cannot be `Nil` and the `match` needs one
 arm only.
 
+A loop that only reads every element needs no cursor of its own:
+`for x in l` walks a list like an array, borrowing it (owned or not)
+for the loop. `for i, x in l` also counts, and since `list(n)` carries
+its length the loop knows `i < n` inside and `i == n` after it, with no
+`decreases`:
+
+```
+fn length(l: &list(n)) -> int(n) {
+  var k = 0;
+  for i, x in l invariant k == i {
+    k = k + 1;
+  }
+  k
+}
+```
+
+The details are in [Loops: over lists](../language/loops.md#over-lists-for-x-in-l).
+
 ## Trees
 
 The same idea gives trees. A binary search tree whose index counts its
@@ -378,7 +396,7 @@ error: cannot move borrowed list 't'
   |
 6 | fn tail_of(l: &list(n)) -> list = match l { Nil => Nil, Cons(_, t) => t }
   |                                                                       ^
-  = 't' is a '&' parameter: you may read it, but the caller still owns it
+  = 't' is a part of a borrowed value (bound by a borrowed 'match' or a 'for' over a list): you may read it, but its owner keeps it
 ```
 
 `t` is part of a value the caller owns. Take `l: list(n)` by value

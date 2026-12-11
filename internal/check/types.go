@@ -472,7 +472,7 @@ type Sig struct {
 	Statics []*static.Var
 	Names   map[string]*static.Var // user-visible static names (for f[n = e] and assertions)
 	Hyps    []static.Term
-	HypWhy  map[int]string // Hyps entries that come from a parameter's type (nat, u8, ...), for messages
+	HypWhy  map[int]string    // Hyps entries that come from a parameter's type (nat, u8, ...), for messages
 	EnsWhy  map[string]string // range facts of a result type (nat, u8, ...) by term text, for messages
 	Params  []ParamSig
 	RetTy   Ty

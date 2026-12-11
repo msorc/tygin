@@ -1,0 +1,110 @@
+// 'for x in l' walks a list without moving it: x is each element in
+// turn (a copy of an int, a read-only borrow of a text or a list), and
+// 'for i, x in l' also counts: i is the number of elements before x.
+//
+// A list is an enum with one variant without fields and one with the
+// element and the rest of the list. When the enum has a length index
+// (n == 0 for the empty list, the tail's n plus 1 for a node), the loop
+// knows i < n in the body and i == n after it, and needs no 'decreases'.
+
+enum list(n: nat) {
+  Nil where n == 0,
+  Cons(head: int, tail: list(m)) where n == m + 1,
+}
+
+// No index: the loop still walks it, but proves nothing about i.
+enum words { WNil, WCons(w: text, rest: words) }
+
+type bag(k) {
+  label: str,
+  items: list(k),
+}
+
+impl bag {
+  fn new_bag(label: str, items: list(k)) -> bag(k) =
+    bag { label: label, items: items }
+}
+
+fn range(lo: int, n: nat) -> list(n) {
+  var out = Nil;
+  var k = n;
+  while k > 0 invariant 0 <= k && k <= n && out.n == n - k decreases k {
+    k = k - 1;
+    out = Cons(lo + k, out);
+  }
+  out
+}
+
+fn sum(l: &list(n)) -> int {
+  var s = 0;
+  for x in l {
+    s = s + x;
+  }
+  s
+}
+
+// The counter's invariant gives the length: after the loop i == n.
+fn length(l: &list(n)) -> int(n) {
+  var c = 0;
+  for i, x in l invariant c == i {
+    c = c + 1;
+  }
+  c
+}
+
+// 'break' and 'continue' work as in any loop; i < n is known inside.
+fn index_of(l: &list(n), x: int) -> (r: int) ensures -1 <= r && r < n {
+  var at = -1;
+  for i, y in l invariant -1 <= at && at < n {
+    if y != x {
+      continue;
+    }
+    at = i;
+    break;
+  }
+  at
+}
+
+// Linear elements are borrowed: read them, pass them to '&' parameters.
+fn total_len(ws: &words) -> int {
+  var t = 0;
+  for w in ws {
+    t = t + len(w);
+  }
+  t
+}
+
+fn main() {
+  let l = range(1, 5);
+  println(sum(l));          // 15
+  println(length(l));       // 5
+  println(index_of(l, 4));  // 3
+  println(index_of(l, 9));  // -1
+  // An owned list is borrowed for the loop and still owned after it.
+  var odd = 0;
+  for x in l {
+    if x % 2 == 1 {
+      odd = odd + 1;
+    }
+  }
+  println(odd);  // 3
+  free(l);
+
+  let ws = WCons(text_of("verified"), WCons(text_of("lists"), WNil));
+  println(total_len(ws));  // 13
+  for i, w in ws {
+    println(f"{i}: {w}");
+  }
+  free(ws);
+
+  // A list in a record field: walk the field in place.
+  let b = new_bag("small", range(10, 3));
+  var big = 0;
+  for x in b.items {
+    if x > big {
+      big = x;
+    }
+  }
+  println(big);  // 12
+  free(b);
+}

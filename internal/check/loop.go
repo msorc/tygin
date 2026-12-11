@@ -51,7 +51,8 @@ func (fs *fstate) borrowVal(e syntax.Expr) Ty {
 func (fs *fstate) varStmt(s *syntax.VarS) {
 	mark := len(fs.vars)
 	var t Ty
-	borrows := fs.borrowedSource(s.Val) != nil
+	src := fs.borrowedSource(s.Val)
+	borrows := src != nil
 	if borrows {
 		t = fs.borrowVal(s.Val)
 	} else {
@@ -72,6 +73,9 @@ func (fs *fstate) varStmt(s *syntax.VarS) {
 	fs.letBind(s.Name, t, s.Pos, mark)
 	b := fs.scope.b
 	b.mutable, b.nat, b.borrowed, b.lent = true, nat, borrows, borrows
+	if borrows {
+		b.loan = src.loan
+	}
 }
 
 func (fs *fstate) assign(s *syntax.AssignS) {
@@ -101,9 +105,14 @@ func (fs *fstate) assign(s *syntax.AssignS) {
 	mark := len(fs.vars)
 	var t Ty
 	if b.borrowed {
-		if fs.borrowedSource(s.Val) == nil {
+		src := fs.borrowedSource(s.Val)
+		if src == nil {
 			throw(diag.Errorf(s.Val.Info().Pos, "'%s' borrows a %s, so it can only be set to another borrowed %s", s.Name, kindWord(b.ty), kindWord(b.ty)).
 				Note("a borrowed value is a '&' parameter, a field bound by matching one, or a 'var' that borrows; keep owned values in another 'var'"))
+		}
+		if src.loan != nil && src.loan != b.loan {
+			throw(diag.Errorf(s.Val.Info().Pos, "'%s' points into '%s', which a 'for' loop borrows only while it runs, so '%s' (declared outside that loop) cannot keep it", src.name, src.loan.name, s.Name).
+				Note("'%s' could still point into '%s' after the loop frees or moves it; declare the 'var' inside the loop, or borrow '%s' with a '&' parameter", s.Name, src.loan.name, src.loan.name))
 		}
 		t = fs.borrowVal(s.Val)
 	} else {
@@ -533,8 +542,8 @@ type forCtr struct {
 // loop head (rangeBounds in forin.go); 'for x in a' is desugared to a
 // range over the indices of a (forin.go).
 func (fs *fstate) forLoop(s *syntax.ForS) {
-	if s.Iter != nil {
-		fs.forIn(s)
+	if s.Iter != nil && fs.forIn(s) {
+		return // a list: checked by forList (forin.go)
 	}
 	lo := fs.wantInt(s.Lo, fs.infer(s.Lo))
 	hi := fs.wantInt(s.Hi, fs.infer(s.Hi))
@@ -614,7 +623,7 @@ func (fs *fstate) loopStmt(cond func() static.Term, invs []syntax.Expr, decs []s
 		saved[k] = b.ty
 	}
 	fs.assume(c)
-	if ctr != nil && !strings.HasPrefix(ctr.b.name, "index of ") { // the hidden index of 'for x in a' (forin.go)
+	if ctr != nil && !hiddenIndex(ctr.b.name) { // the hidden index of 'for x in a' (forin.go)
 		fs.recordBind(ctr.b.name, ctr.b.ty, ctr.b.ty, ctr.b.pos)
 	}
 	var before []static.Term
@@ -641,7 +650,11 @@ func (fs *fstate) loopStmt(cond func() static.Term, invs []syntax.Expr, decs []s
 			// The loop steps the counter before the next iteration.
 			ctr.b.ty = TyInt{ctr.next(iv)}
 			defer func() { ctr.b.ty = TyInt{iv} }()
-			notes = append(notes, fmt.Sprintf("the next iteration has '%s' %s", ctr.b.name, ctr.step))
+			if hiddenIndex(ctr.b.name) {
+				notes = append(notes, "the next iteration takes the next element")
+			} else {
+				notes = append(notes, fmt.Sprintf("the next iteration has '%s' %s", ctr.b.name, ctr.step))
+			}
 		}
 		for _, inv := range invs {
 			fs.prove(conv(inv), inv.Info().Pos, "the loop invariant may not be preserved by the loop body",

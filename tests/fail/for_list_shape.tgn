@@ -1,0 +1,10 @@
+// expect: walks a list, but tree is not shaped like one
+enum tree { Leaf, Node(l: tree, v: int, r: tree) }
+
+fn main() {
+  let t = Node(Leaf, 1, Leaf);
+  for x in t {
+    println(x);
+  }
+  free(t);
+}

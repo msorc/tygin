@@ -383,6 +383,11 @@ type ForS struct {
 	Step    Expr // 'step k'; nil: 1
 	Invs    []Expr
 	Body    *BlockE
+	// Cursor is set by the checker for 'for x in l' over a list: the
+	// hidden borrowing variable that walks l. Body is then the checker's
+	// 'match cursor { Nil => break, Cons(x, t) => { cursor = t; body } }'
+	// (check/forin.go), and Lo, Hi are unused.
+	Cursor string
 }
 
 // ReturnS returns Val from the function at once. It has no syntax: the

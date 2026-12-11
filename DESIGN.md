@@ -361,6 +361,28 @@ desugared before checking into `for i in 0..len(a) { let x = a[i]; ...
 }` with a hidden index, so array loops need no rules of their own
 beyond "the loop never gives `a` a new array".
 
+`for x in l` over a list cannot be desugared that early: only the type
+says whether `l` is an array or a list. The checker (`forList`) rewrites
+the loop when it meets it into a counted loop over a hidden borrowing
+cursor, `match cursor { Nil => break, Cons(x, t) => { cursor = t; body
+} }`, so the element binds exactly like a field in a borrowed `match`,
+and the cursor steps before the body, so `continue` needs nothing. Two
+choices make it more than sugar. First, the remaining list has no name
+of its own: the counter `i` (the elements already walked) is the name
+invariants use, and when the enum has a length index (checked once per
+loop with the solver from the variants' `where`s: `Nil ==> n == 0`,
+`Cons ==> n == tail.n + 1`) the loop head knows `i + rest == n`, which
+holds of every finite list by induction, so the loop is total without a
+`decreases` and its exit gives `i == n`. A user-chosen name for the
+rest (`for x in l rest r`) would add syntax for a fact the counter
+already carries; enums without a length index give partial loops, as a
+`while` without `decreases` is. Second, an owned list must be borrowed
+for the loop only: a cursor into it is not lent for the call the way a
+`&` parameter is. Such bindings carry a *loan* (the owner), and a
+borrowing `var` declared outside the loop cannot take one, so nothing
+that points into the list survives the loop; the body may not use the
+list up or reassign it (the rules for `for x in a`).
+
 A `var` may hold an array, a list or a record; all three stay linear (a
 new value only after the old one is used up), and a loop that reassigns
 one forgets its indices, keeping the type's invariant. In invariants

@@ -257,6 +257,11 @@ fn main() {
 
 - `decreases n` works because the `Cons` arm knows `n == m + 1` and
   `n: nat` gives `n >= 0`.
+- A walk that only reads is shortest as `for x in l { ... }` (or
+  `for i, x in l invariant k == i { ... }`): the list is borrowed for
+  the loop (owned or `&`), `x` is the head (borrowed if linear), and
+  with a length index `i < n` holds in the body and `i == n` after it;
+  no `decreases`.
 - In a loop over a `var` holding a list, `cur.n` (or `p.n`) names its
   index in invariants and `decreases`; it is not a runtime value.
 - `cur != Nil` tests the variant without moving `cur`, so the `match`

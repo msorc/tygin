@@ -1,6 +1,8 @@
 package check
 
 import (
+	"strings"
+
 	"github.com/misha/tygin/internal/diag"
 	"github.com/misha/tygin/internal/static"
 	"github.com/misha/tygin/internal/syntax"
@@ -49,31 +51,41 @@ func desugarFors(d *syntax.FnDecl) {
 
 // forIn checks the array of 'for x in a' before the loop: it must be a
 // place (a variable or a field path), an array whose elements can be
-// copied, and the body may not give it a new array.
-func (fs *fstate) forIn(s *syntax.ForS) {
+// copied, and the body may not give it a new array. A list (a linear
+// enum) goes to forList instead, which checks the whole loop; forIn
+// then reports true.
+func (fs *fstate) forIn(s *syntax.ForS) bool {
 	what := "for " + s.Elem + " in ..."
+	if s.Cursor != "" {
+		fs.forList(s) // already rewritten (a body checked again)
+		return true
+	}
 	if root := rootVar(s.Iter); root == nil || !placeExpr(s.Iter) {
-		throw(diag.Errorf(s.Iter.Info().Pos, "'%s' walks an array named by a variable or a field, not a computed value", what).
-			Note("bind the array first and free it after the loop: 'let a = ...; for %s in a { ... } free(a);'", s.Elem))
+		throw(diag.Errorf(s.Iter.Info().Pos, "'%s' walks an array or a list named by a variable or a field, not a computed value", what).
+			Note("bind it first and free it after the loop: 'let a = ...; for %s in a { ... } free(a);'", s.Elem))
 	}
 	var t Ty
 	if v, ok := s.Iter.(*syntax.VarE); ok {
 		if b := fs.lookupBinding(v.Name); b != nil {
 			if _, arr := b.ty.(TyArr); !arr {
-				t = b.ty // not an array: say so below
+				t = b.ty // not an array: a list, or an error below
 			}
 		}
 	}
 	if t == nil {
 		t = fs.borrowAny(syntax.CloneExpr(s.Iter))
 	}
+	if et, ok := t.(TyEnum); ok && et.Lin {
+		fs.forList(s)
+		return true
+	}
 	a, ok := t.(TyArr)
 	if !ok {
 		if _, poisoned := t.(TyErr); poisoned {
-			return
+			return false
 		}
-		throw(diag.Errorf(s.Iter.Info().Pos, "'%s' walks an array or a text, but this is %s", what, shape(t)).
-			Note("for a range of numbers write 'for i in lo..hi'; for a list, use a 'var' and 'match' (see docs/language/loops.md)"))
+		throw(diag.Errorf(s.Iter.Info().Pos, "'%s' walks an array, a text or a list, but this is %s", what, shape(t)).
+			Note("for a range of numbers write 'for i in lo..hi'"))
 	}
 	if a.Elem.Kind == syntax.REnum && fs.c.linElem(a.Elem) {
 		throw(diag.Errorf(s.Iter.Info().Pos, "'%s' cannot copy the elements of this array: they are linear (%s)", what, a.Elem.Name).
@@ -85,6 +97,231 @@ func (fs *fstate) forIn(s *syntax.ForS) {
 		throw(diag.Errorf(s.Iter.Info().Pos, "'%s' cannot be given a new array inside a loop over it", root.Name).
 			Note("the loop reads len(%s) once; walk the indices with a 'while' loop instead", root.Name))
 	}
+	return false
+}
+
+// 'for x in l' and 'for i, x in l' also walk a list: a linear enum of
+// list shape, one variant without fields and one with exactly two, the
+// element and the rest of the list (of the enum's own type):
+//
+//	enum list(n: nat) { Nil where n == 0, Cons(head: int, tail: list(m)) where n == m + 1 }
+//
+// Whether the iterated value is a list is known only from its type, so
+// the rewrite happens here, at check time, rather than in desugarFors
+// (whose array read 'let x = l[i];' is taken out again). The loop is
+// checked as
+//
+//	cursor = l;  // borrowed for the loop: l is not moved
+//	for i in 0.. invariant I {
+//	  match cursor { Nil => { break; } Cons(x, t) => { cursor = t; body } }
+//	}
+//
+// with a hidden borrowing cursor ('x?rest') and tail ('x?tail'); cgen
+// emits the same (ForS.Cursor). The cursor steps before the body, so a
+// 'continue' needs nothing more; i counts the elements before x and is
+// stepped by the loop, like the counter of a range. x binds like a field
+// of a borrowed 'match': a copy of a scalar head, a read-only borrow of
+// a linear one.
+//
+// When the enum has a length index (Nil where n == 0, Cons where n is
+// the tail's n plus 1; listLength), the loop head knows
+// 'i + cursor.n == n0' and 'cursor.n >= 0' (n0 is l's length at the
+// start). Both hold of every list value by induction over it, and they
+// give the body 'i < n0' and the exit 'i == n0', so the loop is total
+// with no 'decreases'. Without a length index the loop is partial (like
+// a 'while' without 'decreases'), which a lemma does not allow.
+//
+// l stays borrowed: the body may not use it up (loopLinear) or give it
+// a new value (reassignedIn). When l is owned (or borrowed only for a
+// part of the function), the cursor and every binding taken from it
+// carry binding.loan = l's root: they may not flow into a borrowing
+// 'var' declared outside the loop, which could outlive l.
+func (fs *fstate) forList(s *syntax.ForS) {
+	what := "for " + s.Elem + " in ..."
+	if s.Rev || s.Step != nil {
+		throw(diag.Errorf(s.Iter.Info().Pos, "'%s' walks a list from its first element: 'rev' and 'step' are for ranges and arrays", what).
+			Note("reverse the list first, or walk it with a 'while' loop"))
+	}
+	first := s.Cursor == ""
+	if first {
+		re := map[string]bool{}
+		reassignedIn(s.Body, re)
+		if root := rootVar(s.Iter); re[root.Name] {
+			throw(diag.Errorf(s.Iter.Info().Pos, "'%s' cannot be given a new value inside a loop over it", root.Name).
+				Note("the loop walks the list '%s' held when it started; use a 'while' loop with a 'var' to step through another one", root.Name))
+		}
+	}
+	t := fs.borrowAny(s.Iter) // the place itself: it gets its runtime type
+	if _, poisoned := t.(TyErr); poisoned {
+		return
+	}
+	cur, ok := t.(TyEnum)
+	if !ok || !cur.Lin {
+		errf(s.Iter.Info().Pos, "'%s' walks an array, a text or a list, but this is %s", what, shape(t))
+	}
+	def := fs.c.enums.at(cur.Name)
+	nilV, consV, elem, tail := listShape(def)
+	if nilV == nil {
+		throw(diag.Errorf(s.Iter.Info().Pos, "'%s' walks a list, but %s is not shaped like one", what, def.Name).
+			Note("a list enum has one variant without fields and one with exactly two: the element and the rest, of type %s (like 'Cons(head: int, tail: %s)')", def.Name, def.Name).
+			Note("walk other enums with a 'var' and 'match' (docs/language/loops.md)"))
+	}
+	root := fs.lookupBinding(rootVar(s.Iter).Name)
+	cursorName, tailName := s.Elem+"?rest", s.Elem+"?tail"
+	if first {
+		// Take out desugarFors' array read and wrap the body.
+		body := s.Body
+		if len(body.Stmts) > 0 {
+			if l, ok := body.Stmts[0].(*syntax.LetS); ok && l.Name == s.Elem {
+				if _, read := l.Val.(*syntax.IndexE); read {
+					body = &syntax.BlockE{Node: body.Node, Stmts: body.Stmts[1:], Result: body.Result}
+				}
+			}
+		}
+		pos := s.ElemPos
+		binds := []string{"_", "_"}
+		binds[elem], binds[tail] = s.Elem, tailName
+		cons := &syntax.MatchArm{Pos: pos, Variant: consV.Name, Binds: binds, BindPos: []diag.Pos{pos, pos},
+			Body: &syntax.BlockE{Node: syntax.Node{Pos: body.Pos}, Stmts: []syntax.Stmt{
+				&syntax.AssignS{Pos: pos, Name: cursorName, Val: &syntax.VarE{Node: syntax.Node{Pos: pos}, Name: tailName}},
+				&syntax.ExprS{Pos: body.Pos, X: body},
+			}}}
+		empty := &syntax.MatchArm{Pos: pos, Variant: nilV.Name,
+			Body: &syntax.BlockE{Node: syntax.Node{Pos: pos}, Stmts: []syntax.Stmt{&syntax.BreakS{Pos: pos}}}}
+		m := &syntax.MatchE{Node: syntax.Node{Pos: pos}, Scrut: &syntax.VarE{Node: syntax.Node{Pos: pos}, Name: cursorName},
+			Arms: []*syntax.MatchArm{empty, cons}}
+		s.Body = &syntax.BlockE{Node: syntax.Node{Pos: body.Pos}, Result: m}
+		s.Cursor = cursorName
+	}
+	if prev := fs.lookupOwn(s.Var); prev != nil && fs.mustUse(prev) {
+		fs.report(diag.Errorf(s.VarPos, "this 'for' shadows '%s' while it is still live", s.Var).
+			Note("the previous '%s' (%s) would leak; use it up first or pick another name", s.Var, shape(prev.ty)))
+		fs.setLenient(prev)
+	}
+	j := fs.listLength(def, nilV, consV, tail)
+	if j < 0 && fs.ghost {
+		errf(s.Pos, "a loop in a lemma must terminate, but %s has no length index", def.Name)
+	}
+	outer := fs.scope
+	defer func() { fs.scope = outer }()
+	c := fs.bind(cursorName, cur, true, s.ElemPos)
+	c.mutable, c.lent = true, true
+	if root != nil && root.borrowed && root.lent {
+		c.loan = root.loan // lent for the call (nil), or for an outer loop
+	} else {
+		c.loan = root // owned here: only while this loop runs
+	}
+	var n0 static.Term
+	if j >= 0 {
+		n0 = cur.Idx[j]
+	}
+	zero := static.Int(0)
+	rb := forBounds{
+		start: zero,
+		head: func(iv static.Term) static.Term {
+			f := static.Bin("<=", zero, iv)
+			if ct, ok := c.ty.(TyEnum); ok && j >= 0 {
+				f = static.And(f, static.Bin(">=", ct.Idx[j], zero), static.Eq(static.Bin("+", iv, ct.Idx[j]), n0))
+			}
+			return f
+		},
+		cond:      func(static.Term) static.Term { return static.Bool(true) },
+		next:      func(iv static.Term) static.Term { return static.Bin("+", iv, static.Int(1)) },
+		startNote: "when the loop starts '" + s.Var + "' is 0 (no element walked yet)",
+		step:      "one larger",
+	}
+	b := fs.bind(s.Var, TyInt{zero}, false, s.VarPos)
+	b.counter = true
+	if hiddenIndex(s.Var) {
+		rb.startNote = "when the loop starts no element has been walked yet"
+	}
+	fs.loopStmt(nil, s.Invs, nil, s.Body, &forCtr{b: b, forBounds: rb})
+	// The body is a statement of the checker's 'match' arm: say here
+	// what loopStmt says of other loop bodies.
+	arm := s.Body.Result.(*syntax.MatchE).Arms[1].Body.(*syntax.BlockE)
+	if user := arm.Stmts[1].(*syntax.ExprS).X; user.Info().RT != nil && user.Info().RT.Kind != syntax.RUnit {
+		errf(user.Info().Pos, "a loop body must produce unit, but this one produces a value")
+	}
+}
+
+// hiddenIndex reports whether name is the hidden counter of 'for x in a'.
+func hiddenIndex(name string) bool { return strings.HasPrefix(name, "index of ") }
+
+// listShape finds the variants of a list-shaped enum: one without
+// fields, one with exactly two fields of which one (tail) has the enum's
+// own type and the other (elem) does not. nilV is nil for other enums.
+func listShape(def *EnumDef) (nilV, consV *VariantDef, elem, tail int) {
+	if len(def.Variants) != 2 {
+		return nil, nil, 0, 0
+	}
+	for _, v := range def.Variants {
+		switch len(v.Fields) {
+		case 0:
+			nilV = v
+		case 2:
+			consV = v
+		}
+	}
+	if nilV == nil || consV == nil {
+		return nil, nil, 0, 0
+	}
+	self := func(f FieldDef) bool {
+		t, ok := f.Ty.(TyEnum)
+		return ok && t.Name == def.Name
+	}
+	switch {
+	case self(consV.Fields[1]) && !self(consV.Fields[0]):
+		return nilV, consV, 0, 1
+	case self(consV.Fields[0]) && !self(consV.Fields[1]):
+		return nilV, consV, 1, 0
+	}
+	return nil, nil, 0, 0
+}
+
+// listLength is the position of a list enum's length index, or -1: a
+// declared int index n with 'Nil ==> n == 0' and 'Cons ==> n == the
+// tail's n + 1' (from the variants' 'where's and payload types).
+func (fs *fstate) listLength(def *EnumDef, nilV, consV *VariantDef, tail int) int {
+	if def.Tagged {
+		return -1
+	}
+	tt, ok := consV.Fields[tail].Ty.(TyEnum)
+	if !ok {
+		return -1
+	}
+	for j := 0; j < len(def.Params)-def.Extra && j < len(tt.Idx); j++ {
+		if def.Params[j].S != static.SInt || def.Params[j].Names != nil {
+			continue // a bool or an enum-sorted index
+		}
+		idx := make([]static.Term, len(def.Params))
+		for k, p := range def.Params {
+			idx[k] = fs.fresh(p.Display, p.S)
+		}
+		var hyps []static.Term
+		for _, h := range def.Inv {
+			hyps = append(hyps, static.Subst(h, def.inst(idx)))
+		}
+		empty := append(hyps[:len(hyps):len(hyps)], fs.variantFacts(nilV, def.inst(idx)))
+		if !fs.valid(empty, static.Eq(idx[j], static.Int(0))) {
+			continue
+		}
+		m := def.inst(idx)
+		for _, l := range consV.Locals {
+			m[l.ID] = fs.fresh(l.Display, l.S)
+		}
+		next := static.Bin("+", static.Subst(tt.Idx[j], m), static.Int(1))
+		if fs.valid(append(hyps, fs.variantFacts(consV, m)), static.Eq(idx[j], next)) {
+			return j
+		}
+	}
+	return -1
+}
+
+// valid asks the solver whether hyps imply goal (without the path
+// facts; nothing is reported).
+func (fs *fstate) valid(hyps []static.Term, goal static.Term) bool {
+	r, _, err := fs.c.solver.Check(fs.vars, hyps, goal)
+	return err == nil && r == static.Valid
 }
 
 // placeExpr reports whether e is a variable or a field path of one.

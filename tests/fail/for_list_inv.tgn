@@ -1,0 +1,15 @@
+// expect: the loop invariant may not be preserved by the loop body
+enum list(n: nat) {
+  Nil where n == 0,
+  Cons(head: int, tail: list(m)) where n == m + 1,
+}
+
+fn count(l: &list(n)) -> int {
+  var c = 0;
+  for i, x in l invariant c == i {
+    c = c + 2;
+  }
+  c
+}
+
+fn main() { }

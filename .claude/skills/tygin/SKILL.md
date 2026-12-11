@@ -163,7 +163,10 @@ and `parse_int(t)`, or parse bytes until `read_byte()` is `-1`
   loop `P` holds with `i == hi` (when `lo <= hi`). It takes no
   `decreases`, and `i` cannot be assigned. `for x in a` / `for i, x in a`
   walk an array or text (x is a copy, `x == a[i]` known; the body may
-  write `a` but not free or reassign it); `for i in lo..hi rev` runs
+  write `a` but not free or reassign it); `for x in l` / `for i, x in l`
+  walk a list (an enum like `Nil | Cons(head, tail)`), borrowing it,
+  with `i` the count so far (`i < n` known and no `decreases` needed when
+  the enum is `list(n)` with `n` its length); `for i in lo..hi rev` runs
   `hi-1` down to `lo` (invariant proved first at `i == hi - 1`; write it
   as "all above `i` done"), `step k` needs `k > 0`.
 - `while c invariant P decreases m { }` for everything else. `m` must be

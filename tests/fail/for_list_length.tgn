@@ -1,0 +1,16 @@
+// expect: the result does not match the declared return type
+enum list(n: nat) {
+  Nil where n == 0,
+  Cons(head: int, tail: list(m)) where n == m + 1,
+}
+
+// Without the invariant the loop forgets what it did to 'c'.
+fn count(l: &list(n)) -> int(n) {
+  var c = 0;
+  for x in l {
+    c = c + 1;
+  }
+  c
+}
+
+fn main() { }

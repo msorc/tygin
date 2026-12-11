@@ -297,7 +297,7 @@ with `len(a)` evaluated once. With `for x in a` the index is hidden
 
 - `a` is a variable or a field path (`for m in s.marks`), an int, bool,
   str, enum or float array, or a text (`x` is then a byte). A computed
-  value is an error ("walks an array named by a variable or a field,
+  value is an error ("walks an array or a list named by a variable or a field,
   not a computed value": bind it, loop, free it); so are arrays of
   linear enums ("cannot copy the elements of this array"; walk the
   indices and `match a[i]`, which borrows in place).
@@ -307,7 +307,71 @@ with `len(a)` evaluated once. With `for x in a` the index is hidden
   used up inside the loop") or give a `var` array a new one ("'a' cannot
   be given a new array inside a loop over it"), since the length was read
   once.
-- Lists have no `for`: walk them with a `var` (see "Lists in `var`").
+- Lists have their own `for` (next section).
+
+### Over lists: `for x in l`
+
+`for x in l` and `for i, x in l` walk a list from its first element,
+without moving it. A list is any enum shaped like one: a variant without
+fields and a variant with exactly two, the element and the rest of the
+list (of the enum's own type, in either order).
+
+```tygin
+enum list(n: nat) {
+  Nil where n == 0,
+  Cons(head: int, tail: list(m)) where n == m + 1,
+}
+
+fn length(l: &list(n)) -> int(n) {
+  var c = 0;
+  for i, x in l invariant c == i {
+    c = c + 1;
+  }
+  c
+}
+
+fn main() {
+  let l = Cons(3, Cons(4, Nil));
+  var s = 0;
+  for x in l {
+    s = s + x;
+  }
+  println(s);          // 7
+  println(length(l));  // 2
+  free(l);             // still owned: the loop only borrowed it
+}
+```
+
+- `x` binds like a field in a borrowed `match`: a copy of an int, bool,
+  float, str or simple enum, a read-only borrow of a text, array or list
+  (read it, pass it to `&` parameters; it cannot be freed or kept).
+- `i` counts the elements before `x` (0 for the first). Invariants
+  speak about the loop through it: at the loop head `i` elements have
+  been walked, and at the end of the body the invariant is proved for
+  `i + 1`.
+- **Length index.** When the enum has an index that is its length
+  (`n == 0` for the empty variant, the tail's index plus 1 for the
+  other, as in `list(n)` above), the loop knows that `i` plus the length
+  of the rest is `n`: `i < n` in the body and `i == n` after a normal
+  exit. Such a loop always ends and takes no `decreases`. Without a
+  length index (`enum words { WNil, WCons(w: text, rest: words) }`) the
+  loop still runs over every element, but like a `while` without
+  `decreases` it is not proved to end, and `i` is only known `>= 0`.
+- `l` is a variable or a field path (`for x in b.items`), owned or
+  borrowed. The loop borrows it for its whole run, so the body may read
+  it but may not use it up ("'l' is used up inside the loop") or give a
+  `var` a new list ("'l' cannot be given a new value inside a loop over
+  it"). An owned `l` is still owned after the loop.
+- A borrowing `var` declared outside the loop cannot be set to `x` (or
+  to a part of it) when `l` is owned by the function: it would outlive
+  the loop and could point into `l` after `l` is freed ("'x' points into
+  'l', which a 'for' loop borrows only while it runs"). When `l` is a
+  `&` parameter (or a part of one), it can: the caller keeps `l` alive
+  for the whole call.
+- `break` and `continue` work as in other loops; `rev` and `step` do
+  not apply. To take a list apart while walking it (an owned walk that
+  frees each node), or to walk an enum of another shape (a tree), use a
+  `var` and `match` (see [Lists in `var`](#lists-in-var)).
 
 ## `break` and `continue`
 
@@ -497,7 +561,9 @@ is `for (i = lo; i < hi; i++)` with `hi` computed once before it. With
 `step` or `rev` the C loop runs only when `lo < hi` and stops when the
 distance left to the end (computed unsigned) is at most the step, so the
 counter never overflows. `for x in a` reads `a[i]` at the top of the
-body. `break` and
+body. `for x in l` over a list is a C `for` with a cursor pointer: a
+`switch` on the cursor's tag leaves at the empty variant, and otherwise
+binds `x`, moves the cursor to the tail and runs the body. `break` and
 `continue` become `goto`s to labels after the loop and at the end of its
 body (a `match` compiles to a C `switch`, where a C `break` would mean
 something else). Invariants and measures are erased.

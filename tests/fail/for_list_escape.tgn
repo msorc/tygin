@@ -1,0 +1,19 @@
+// expect: 'x' points into 'l', which a 'for' loop borrows only while it runs, so 'last' (declared outside that loop) cannot keep it
+enum list(n: nat) {
+  Nil where n == 0,
+  Cons(head: int, tail: list(m)) where n == m + 1,
+}
+
+enum lists { LNil, LCons(first: list, rest: lists) }
+
+// 'last' would still point into 'l' after free(l).
+fn last_bad(start: &list(k), l: lists) -> bool {
+  var last = start;
+  for x in l {
+    last = x;
+  }
+  free(l);
+  last == Nil
+}
+
+fn main() { }

@@ -724,7 +724,7 @@ func (g *gen) expr(e syntax.Expr) string {
 		return "((tl_unit)0)"
 	case *syntax.VarE:
 		if e.LenOf != "" {
-			val := strings.HasPrefix(e.LenOf, "=") // an int field or variable whose index is the name
+			val := strings.HasPrefix(e.LenOf, "=")                                // an int field or variable whose index is the name
 			root, fields, _ := strings.Cut(strings.TrimPrefix(e.LenOf, "="), ".") // p.items: an array field
 			if fields != "" {
 				fields = "." + fields
@@ -896,6 +896,28 @@ func (g *gen) stmt(b *strings.Builder, s syntax.Stmt) {
 		// the counter is still stepped.
 		g.counter++
 		l := &loopLabels{n: g.counter}
+		if s.Cursor != "" {
+			// A list: the checker's body matches the cursor, breaks at
+			// the end of the list and steps the cursor (check/forin.go).
+			val := g.expr(s.Iter)
+			saved := g.env
+			i := g.local(s.Var)
+			cur := g.local(s.Cursor)
+			g.loops = append(g.loops, l)
+			body := g.expr(s.Body)
+			g.loops = g.loops[:len(g.loops)-1]
+			g.env = saved
+			cont := ""
+			if l.cont {
+				cont = fmt.Sprintf(" tl_cont_%d:;", l.n)
+			}
+			fmt.Fprintf(b, "{ %s %s = %s; for (int64_t %s = 0; ; %s++) { (void)%s;%s } } ",
+				g.ctype(s.Iter.Info().RT), cur, val, i, i, body, cont)
+			if l.brk {
+				fmt.Fprintf(b, "tl_brk_%d:; ", l.n)
+			}
+			break
+		}
 		ct := g.ctype(s.Lo.Info().RT)
 		lo, hi := g.expr(s.Lo), g.expr(s.Hi)
 		step := ""

@@ -254,6 +254,21 @@ The full set, with `sum`, `contains` (with `break`), `append`, a filter
 and lists of a million elements, is
 [examples/list_loops.tgn](../../examples/list_loops.tgn).
 
+A walk that only reads the list is shorter as a `for` loop, which
+borrows the list (owned or not) for the loop and needs no `var`,
+`match` or `decreases` ([Loops: over
+lists](loops.md#over-lists-for-x-in-l)):
+
+```
+fn length(l: &list(n)) -> int(n) {
+  var k = 0;
+  for i, x in l invariant k == i {
+    k = k + 1;
+  }
+  k
+}
+```
+
 ## Deep recursion and the stack
 
 Two things keep deep recursion from crashing:

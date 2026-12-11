@@ -1,0 +1,12 @@
+// expect: 'l' is used up inside the loop
+enum list(n: nat) {
+  Nil where n == 0,
+  Cons(head: int, tail: list(m)) where n == m + 1,
+}
+
+fn main() {
+  let l = Cons(1, Cons(2, Nil));
+  for x in l {
+    free(l);
+  }
+}

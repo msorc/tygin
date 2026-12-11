@@ -1444,7 +1444,7 @@ func (fs *fstate) borrowNote(e *diag.Error, b *binding) {
 	case b.mutable:
 		e.Note("'%s' is a 'var' set from a borrowed %s: you may read it, but the caller still owns it", b.name, kindWord(b.ty))
 	case b.view:
-		e.Note("'%s' was bound by matching a borrowed value: you may read it, but its owner still owns it", b.name)
+		e.Note("'%s' is a part of a borrowed value (bound by a borrowed 'match' or a 'for' over a list): you may read it, but its owner keeps it", b.name)
 	default:
 		e.Note("'%s' is a '&' parameter: you may read it, but the caller still owns it", b.name)
 	}

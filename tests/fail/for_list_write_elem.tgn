@@ -1,0 +1,12 @@
+// expect: 'x' is part of a borrowed value, which is read-only
+enum boxes { BNil, BCons(a: arr(int), rest: boxes) }
+
+fn main() {
+  let l = BCons(arr_new(2, 0), BNil);
+  for x in l {
+    if len(x) > 0 {
+      x[0] = 1;
+    }
+  }
+  free(l);
+}
