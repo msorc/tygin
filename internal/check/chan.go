@@ -385,7 +385,7 @@ func (fs *fstate) chanBuiltin(e *syntax.CallE) Ty {
 		e.StaticArgs = nil
 		fs.arity(e, 1)
 		n := fs.wantInt(e.Args[0], fs.infer(e.Args[0]))
-		fs.prove(static.Bin(">=", n, static.Int(1)), e.Args[0].Info().Pos, "a channel's capacity must be at least 1")
+		fs.proveStrict(static.Bin(">=", n, static.Int(1)), e.Args[0].Info().Pos, "a channel's capacity must be at least 1")
 		tx, rx := *msg, *msg
 		tx.Send = true
 		tx.Count, rx.Count = count, count

@@ -1,0 +1,18 @@
+// A checked fn reads past the end of an array: the runtime check stops
+// the program with status 4 and says where, after what was printed.
+checked fn sum_first(a: &arr(int, n), k: int) -> int {
+  var s = 0;
+  var i = 0;
+  while i < k {
+    s = s + a[i];
+    i = i + 1;
+  }
+  s
+}
+
+fn main() {
+  let a = arr_new(3, 5);
+  println(sum_first(a, read_int()));
+  println(sum_first(a, read_int()));
+  free(a);
+}

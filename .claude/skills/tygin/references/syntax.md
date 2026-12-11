@@ -14,6 +14,7 @@ section for the feature you need.
 7. [Floats](#floats)
 8. [Imports](#imports)
 9. [Calling C](#calling-c)
+10. [Gradual verification](#gradual-verification)
 
 ## Quick reference
 
@@ -38,6 +39,8 @@ Declarations (top level, any order; lemmas may only call earlier lemmas):
 | `link "m"` / `link "glue.c"` | at file start, with imports: a C library (`-lm`) or a C file (relative to this file) for the build |
 | `extern fn f(x: int) -> (r: int) requires P ensures Q = "c_f"` | a C function: no body, `requires` proved at calls, `ensures` trusted; `= "..."` names the C symbol (default: `f`) |
 | `extern type conn drop "conn_close"` | opaque linear C handle (`void *`); `free(c)` calls `conn_close` |
+| `checked fn f(...) ...` | unproved indices, divisors and `match` coverage become runtime checks (exit status 4); everything else is proved |
+| `trusted fn f(...) ensures Q { ... }` | body's proofs skipped except termination (runtime checks as in `checked`); callers trust `Q`; `assume P;` allowed only here |
 
 Types: `int`, `nat`, `bool`, `float`, `str`, `unit`, `int(e)`, `bool(e)`,
 `arr(T, n)`, `&arr(T, n)` (borrow), `text(n)`, `&text(n)`, `file`,
@@ -47,7 +50,7 @@ Lemma/spec-fn parameters: `int`, `bool`, `arr(int)`, `arr(bool)` (contents).
 
 Statements: `let x = e;` `let x: T = e;` `let (a, b) = f();`
 `var x = e;` `var k: nat = e;` `x = e;` `a[i] = e;` `r.f[i] = e;`
-`assert P;` `while c invariant P decreases m { }`
+`assert P;` `assume P;` (trusted fns only) `while c invariant P decreases m { }`
 `for i in lo..hi invariant P { }` `break;` `continue;` `spawn f(args);`
 an expression followed by `;`.
 
@@ -67,6 +70,7 @@ Built-ins:
 | `len(a)`, `free(x)` | `free` takes arrays, records, linear enums, texts (with everything inside) and extern handles |
 | `slice(a, i, j)` | owned copy of `a[i..j)`, needs `0 <= i <= j <= len(a)`; arrays and texts |
 | `replace(a, i, v)` | arrays of linear enums: puts `v` at `i`, returns the old element (owned) |
+| `try_get(a, i)`, `try_set(a, i, v)`, `try_div(a, b)` | no proof needed: `maybe[T]` (`Just(value)` / `Nothing`), `bool` (written iff in bounds), `maybe[int]` (`Nothing` for `b == 0`) |
 | `print(x)`, `println(x)`, `println()` | int, bool, float, str, text, simple enum |
 | `to_float(i)`, `to_int(x)`, `sqrt(x)`, `floor(x)`, `ceil(x)`, `fabs(x)` | floats; `to_int` truncates toward zero, saturates, NaN gives 0; the result is an unknown int |
 | `read_int()` | any int, unknown; the program stops with an error at end of input or on a non-number |
@@ -618,3 +622,74 @@ type tally { name: str, hits: counter }   // records and payloads may hold handl
 
   Handles cannot be `var`s, messages or type arguments; arrays hold them
   through a slot enum.
+
+## Gradual verification
+
+```tygin
+enum Shape { Dot, Square, Circle }
+
+// Unproved a[i] and '/ n' are tested at run time; proved ones are not.
+checked fn mean_first(a: &arr(int, n), k: int) -> int {
+  var s = 0;
+  var i = 0;
+  while i < k {  // no invariant needed
+    s = s + a[i];
+    i = i + 1;
+  }
+  s / n
+}
+
+// A missing arm stops the program if it is ever reached.
+checked fn corners(s: Shape) -> int = match s {
+  Dot => 0,
+  Square => 4,
+}
+
+// Proofs skipped (termination still proved); callers trust the ensures.
+trusted fn isqrt(x: nat) -> (r: int) ensures r >= 0 && r * r <= x {
+  var r = 0;
+  while (r + 1) * (r + 1) <= x {
+    r = r + 1;
+  }
+  r
+}
+
+trusted fn at(a: &arr(int, n), i: int) -> int {
+  assume 0 <= i && i < n;  // only in trusted fns; removes the check
+  a[i]
+}
+
+fn main() {
+  let a = arr_new(4, 3);
+  println(mean_first(a, 4));
+  println(corners(Square));
+  println(isqrt(20));
+  println(at(a, 3));
+  match try_get(a, 9) {
+    Just(v) => println(v),
+    Nothing => println("out of range"),
+  }
+  if !try_set(a, 9, 1) {
+    println("not written");
+  }
+  match try_div(7, 0) {
+    Just(q) => println(q),
+    Nothing => println("no quotient"),
+  }
+  free(a);
+}
+```
+
+- A failed runtime check prints `tygin: runtime check failed at
+  file:line:col: index 4 is out of bounds for length 4` (or `division by
+  zero`, or `no arm of this 'match' covers 'Circle'`) and exits with
+  status 4.
+- In a `checked fn`, still proved: its `ensures`, written invariants,
+  `assert`s (and any index inside them), callee `requires`, `slice` /
+  `byte_at` / `arg` bounds, `arr_new` lengths, termination, linearity.
+- `checked`/`trusted` go before `fn` only (also in `impl`), not on
+  lemmas, axioms, spec fns or extern fns, and not both.
+- `try_set` needs an array variable or a `&` param (not a field);
+  `try_get`/`try_set` reject arrays of linear enums.
+- `maybe`, `Nothing` and `Just` are reserved in programs that use these
+  built-ins.

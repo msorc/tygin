@@ -1,0 +1,16 @@
+// A checked fn's 'match' without an arm for Circle: reaching it stops
+// the program (status 4) and names the variant.
+enum Shape { Dot, Square, Circle }
+
+checked fn corners(s: Shape) -> int = match s {
+  Dot => 0,
+  Square => 4,
+}
+
+fn shape(k: int) -> Shape =
+  if k == 0 { Dot } else if k == 1 { Square } else { Circle }
+
+fn main() {
+  println(corners(shape(read_int())));
+  println(corners(shape(read_int())));
+}

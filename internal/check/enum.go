@@ -1072,8 +1072,8 @@ func (fs *fstate) match(e *syntax.MatchE) Ty {
 	if !wildcard {
 		for _, v := range def.Variants {
 			if !covered[v.Tag] {
-				fs.prove(static.Bin("distinct", tag, v.tagConst()), e.Pos,
-					fmt.Sprintf("this 'match' does not cover '%s'", v.Name),
+				fs.proveCheck(static.Bin("distinct", tag, v.tagConst()), e.Pos,
+					fmt.Sprintf("this 'match' does not cover '%s'", v.Name), &e.RTCheck,
 					fmt.Sprintf("add an arm '%s => ...' or a catch-all '_ => ...', or make sure this case cannot happen", patternHint(v)))
 			}
 		}

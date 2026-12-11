@@ -1,7 +1,8 @@
 // Package cgen emits C (GNU C11, for statement expressions) from a
 // checked Tygin program. All indices, proofs, lemmas and asserts are
 // erased; array accesses carry no runtime bounds checks because the
-// checker has proved them safe.
+// checker has proved them safe, except where the program asks for them
+// (checked operations and checked/trusted fns: gradual.go).
 package cgen
 
 import (
@@ -67,6 +68,7 @@ type gen struct {
 	debug   bool            // emit #line directives that point at the Tygin source
 	root    string          // the root file's path, for positions with Pos.File == ""
 	paths   map[string]string
+	checks  bool // the program has runtime checks (gradual.go)
 }
 
 // resetMarker is a line that Generate (in debug mode) rewrites to a
@@ -305,6 +307,10 @@ func cid(name string) string {
 // Generate returns a complete C translation unit.
 func Generate(prog *syntax.Program) string { return generate(prog, "", false) }
 
+// GenerateFile is Generate for a program whose root file is root, which
+// runtime check messages name (gradual.go).
+func GenerateFile(prog *syntax.Program, root string) string { return generate(prog, root, false) }
+
 // GenerateDebug is Generate plus #line directives at each function and
 // statement, so debuggers and compiler messages show Tygin source lines.
 // root is the path of the root file (the positions of the main file).
@@ -475,13 +481,13 @@ func generate1(prog *syntax.Program, root string, debug bool) string {
 	if !g.threads {
 		// main runs tl_main on a large stack (stack.go).
 		g.b.WriteString(mainPlain)
-		return prelude + stackC + ioPlain + g.textSupport() + g.floatSupport() + "\n" + g.types.String() + "\n" + g.b.String()
+		return prelude + stackC + ioPlain + g.textSupport() + g.floatSupport() + "\n" + g.types.String() + g.checkSupport() + "\n" + g.b.String()
 	}
 	// With green threads, main is the first task (on a stack as large
 	// as main's), and the program ends when every task has.
 	g.b.WriteString("\nstatic void tlrt_main_task(void *p) { (void)p; tl_main(); }\nint main(int argc, char **argv) { tl_argc = argc; tl_argv = argv; tlrt_run(tlrt_main_task); return 0; }\n")
 	body := g.b.String()
-	return prelude + stackC + runtimeC + g.textSupport() + g.floatSupport() + "\n" + g.types.String() + "\n" + body[:protos] + g.spawns.String() + body[protos:]
+	return prelude + stackC + runtimeC + g.textSupport() + g.floatSupport() + "\n" + g.types.String() + g.checkSupport() + "\n" + body[:protos] + g.spawns.String() + body[protos:]
 }
 
 // dropOf is the C statement that frees a value x of type t with
@@ -644,8 +650,14 @@ func (g *gen) expr(e syntax.Expr) string {
 		if e.Op == "==>" {
 			return fmt.Sprintf("(!%s || %s)", g.expr(e.L), g.expr(e.R))
 		}
+		if e.RTCheck {
+			return g.checkedDiv(e) // gradual.go
+		}
 		return fmt.Sprintf("(%s %s %s)", g.expr(e.L), e.Op, g.expr(e.R))
 	case *syntax.IndexE:
+		if e.RTCheck {
+			return g.checkedIndex(e) // gradual.go
+		}
 		return fmt.Sprintf("%s.data[%s]", g.expr(e.Arr), g.expr(e.Idx))
 	case *syntax.IfE:
 		c := g.expr(e.Cond)
@@ -809,6 +821,10 @@ func (g *gen) stmt(b *strings.Builder, s syntax.Stmt) {
 	case *syntax.AssertS:
 		// checked statically; erased
 	case *syntax.AssignIdxS:
+		if s.RTCheck {
+			g.checkedStore(b, s) // gradual.go
+			return
+		}
 		fmt.Fprintf(b, "%s.data[%s] = %s; ", g.expr(s.Arr), g.expr(s.Idx), g.expr(s.Val))
 	case *syntax.ExprS:
 		if c, ok := s.X.(*syntax.CallE); ok && c.Erased {
@@ -855,7 +871,11 @@ func (g *gen) match(e *syntax.MatchE) string {
 		fmt.Fprintf(&b, "%s%s = %s; break; } ", g.line(arm.Pos), res, g.expr(arm.Body))
 		g.env = saved
 	}
-	if !wildcard {
+	if !wildcard && e.RTCheck {
+		// gradual.go: a missing arm was not proved unreachable.
+		g.checks = true
+		fmt.Fprintf(&b, "default: tl_check_match(%s, tl_names_%s[%s%stag]); ", g.at(e.Pos), cid(e.Scrut.Info().RT.Name), scrut, dot)
+	} else if !wildcard {
 		b.WriteString("default: __builtin_unreachable(); ")
 	}
 	fmt.Fprintf(&b, "} %s; })", res)
@@ -986,6 +1006,9 @@ func (g *gen) call(e *syntax.CallE) string {
 	for i, a := range e.Args {
 		args[i] = g.expr(a)
 	}
+	if s := g.gradualCall(e, args); s != "" {
+		return s // gradual.go
+	}
 	if e.Name == "slice" && !isTextRT(e.Args[0].Info().RT) {
 		// A copy of elements i..j-1 into a new array (bounds are proved).
 		g.counter++
@@ -1055,8 +1078,13 @@ func (g *gen) call(e *syntax.CallE) string {
 		// through a copy writes the variable's elements.
 		g.counter++
 		n := g.counter
-		return fmt.Sprintf("({ __typeof__(%s) ra_%d = %s; int64_t ri_%d = %s; %s rv_%d = %s; %s ro_%d = ra_%d.data[ri_%d]; ra_%d.data[ri_%d] = rv_%d; ro_%d; })",
-			args[0], n, args[0], n, args[1], g.ctype(e.RT), n, args[2], g.ctype(e.RT), n, n, n, n, n, n, n)
+		check := ""
+		if e.RTCheck { // gradual.go
+			g.checks = true
+			check = fmt.Sprintf("if ((uint64_t)ri_%d >= (uint64_t)ra_%d.len) tl_check_index(%s, ri_%d, ra_%d.len); ", n, n, g.at(e.Args[1].Info().Pos), n, n)
+		}
+		return fmt.Sprintf("({ __typeof__(%s) ra_%d = %s; int64_t ri_%d = %s; %s rv_%d = %s; %s%s ro_%d = ra_%d.data[ri_%d]; ra_%d.data[ri_%d] = rv_%d; ro_%d; })",
+			args[0], n, args[0], n, args[1], g.ctype(e.RT), n, args[2], check, g.ctype(e.RT), n, n, n, n, n, n, n)
 	case "read_int":
 		return "tl_read_int()"
 	case "read_byte":

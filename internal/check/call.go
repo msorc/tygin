@@ -35,6 +35,9 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 	if floatBuiltins[e.Name] {
 		return fs.floatBuiltin(e) // float.go
 	}
+	if gradualBuiltins[e.Name] {
+		return fs.gradualBuiltin(e) // gradual.go
+	}
 	switch e.Name {
 	case "len":
 		fs.arity(e, 1)
@@ -47,7 +50,7 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 		fs.noGhost(e)
 		fs.arity(e, 2)
 		n := fs.wantInt(e.Args[0], fs.infer(e.Args[0]))
-		fs.prove(static.Bin(">=", n, static.Int(0)), e.Args[0].Info().Pos, "array length may be negative")
+		fs.proveStrict(static.Bin(">=", n, static.Int(0)), e.Args[0].Info().Pos, "array length may be negative")
 		vt := fs.infer(e.Args[1])
 		k, ok := elemOfRT(rtOf(vt))
 		if isLinear(vt) {

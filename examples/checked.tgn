@@ -1,0 +1,99 @@
+// Gradual verification: code that is not (yet) proved, kept safe.
+//
+// - try_get / try_set / try_div test their precondition at run time and
+//   say whether it held, so they need no proof at all.
+// - In a 'checked fn', an array index, a divisor or a 'match' whose
+//   proof fails becomes a runtime check (the program stops with status 4
+//   if it fails); proofs that succeed cost nothing at run time.
+// - A 'trusted fn' is checked the same way, but its other proof
+//   obligations (its 'ensures', invariants, preconditions of the calls
+//   it makes) are not proved: callers rely on its 'ensures' as stated.
+
+enum Shape { Dot, Square, Circle }
+
+// No invariant, no bounds proof: every a[i] is tested at run time.
+checked fn sum_first(a: &arr(int, n), k: int) -> int {
+  var s = 0;
+  var i = 0;
+  while i < k {
+    s = s + a[i];
+    i = i + 1;
+  }
+  s
+}
+
+// Here the 'for' range proves every index, so no test is emitted; the
+// division is tested (n may be 0).
+checked fn mean(a: &arr(int, n)) -> int {
+  var s = 0;
+  for i in 0..n invariant true {
+    s = s + a[i];
+  }
+  s / n
+}
+
+// 'Circle' has no arm: if one reaches this match, the program stops
+// with a message instead of running into undefined behaviour.
+checked fn corners(s: Shape) -> int = match s {
+  Dot => 0,
+  Square => 4,
+}
+
+// The checked operations work in any function.
+fn first_or(a: &arr(int, n), d: int) -> int = match try_get(a, 0) {
+  Just(v) => v,
+  Nothing => d,
+}
+
+// When the index is proved, the facts are there: no 'Nothing' arm.
+fn second(a: &arr(int, n)) -> int requires n >= 2 = match try_get(a, 1) {
+  Just(v) => v,
+}
+
+// A trusted fn: the 'ensures' is not proved (the loop has no invariant),
+// callers rely on it. 'decreases' is still proved.
+trusted fn isqrt(x: nat) -> (r: int)
+  ensures r >= 0 && r * r <= x && x < (r + 1) * (r + 1)
+{
+  var r = 0;
+  while (r + 1) * (r + 1) <= x {
+    r = r + 1;
+  }
+  r
+}
+
+// 'assume' (trusted fns only) states a fact without proof; here it
+// removes the runtime test of a[i].
+trusted fn at(a: &arr(int, n), i: int) -> int {
+  assume 0 <= i && i < n;
+  a[i]
+}
+
+fn main() {
+  let a = arr_new(5, 2);
+  println(sum_first(a, 3));
+  println(mean(a));
+  println(corners(Square));
+  println(first_or(a, -1));
+  println(second(a));
+  let r = isqrt(17);
+  assert r * r <= 17;  // from the trusted 'ensures'
+  println(r);
+  println(at(a, 4));
+  if try_set(a, 1, 10) {
+    println(a[1]);
+  }
+  println(try_set(a, 7, 1));
+  match try_div(7, 2) {
+    Just(q) => {
+      assert q == 3;
+      println(q);
+    }
+    Nothing => println("no quotient"),
+  }
+  match try_div(7, 0) {
+    Just(q) => println(q),
+    Nothing => println("no quotient"),
+  }
+  free(a);
+}

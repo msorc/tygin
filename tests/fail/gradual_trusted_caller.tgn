@@ -1,0 +1,9 @@
+// expect: assertion may not hold
+// Callers rely on a trusted fn's 'ensures' only; the caller's own claims
+// are still proved.
+trusted fn half(x: int) -> (r: int) ensures r <= x = x / 2
+fn main() {
+  let h = half(7);
+  assert h == 3;
+  println(h);
+}

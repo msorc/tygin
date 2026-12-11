@@ -226,7 +226,7 @@ func (c *cloner) stmt(s Stmt) Stmt {
 	case *LetS:
 		return &LetS{Pos: s.Pos, Name: s.Name, Ty: c.ty(s.Ty), Val: c.expr(s.Val)}
 	case *AssertS:
-		return &AssertS{Pos: s.Pos, Cond: c.expr(s.Cond)}
+		return &AssertS{Pos: s.Pos, Cond: c.expr(s.Cond), Assume: s.Assume}
 	case *AssignIdxS:
 		return &AssignIdxS{Pos: s.Pos, Arr: c.expr(s.Arr), Idx: c.expr(s.Idx), Val: c.expr(s.Val)}
 	case *ExprS:

@@ -1,0 +1,8 @@
+// expect: assertion may not hold
+fn main() {
+  let a = arr_new(4, 0);
+  var i = 0;
+  while i < 4 { let _ = try_set(a, i, 7); i = i + 1; }
+  assert a[1] == 0;
+  free(a);
+}

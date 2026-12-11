@@ -1,0 +1,11 @@
+// expect: slice bounds may be out of range
+// Bounds that guard memory without a runtime check (slice, byte_at,
+// arg, arr_new lengths, channel capacities) are proved even in a
+// trusted fn.
+trusted fn head(a: &arr(int, n), k: int) -> arr(int, k) = slice(a, 0, k)
+fn main() {
+  let a = arr_new(3, 1);
+  let h = head(a, 2);
+  free(h);
+  free(a);
+}

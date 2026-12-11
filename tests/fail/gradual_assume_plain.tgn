@@ -1,0 +1,6 @@
+// expect: 'assume' is allowed only in a 'trusted fn'
+fn pick(a: &arr(int, n), i: int) -> int {
+  assume 0 <= i && i < n;
+  a[i]
+}
+fn main() { let a = arr_new(2, 1); println(pick(a, 0)); free(a); }

@@ -3,7 +3,8 @@
 Tygin is a language where an int or bool value can appear in a type,
 where Z3 proves what the types claim, where owned values are used exactly
 once, and where none of this exists at run time: proofs and indices are
-erased, and the output is plain C with no runtime checks. This file
+erased, and the output is plain C with no runtime checks (except where
+a program asks for them: see Gradual verification). This file
 explains why the language is shaped the way it is. The package layout is
 in [docs/internals.md](docs/internals.md), the plans are in
 [ROADMAP.md](ROADMAP.md), and the implementation invariants are in
@@ -20,7 +21,12 @@ source ─▶ load   (file and its imports ─▶ one program)
 
 1. **Safety comes from proofs, not from checks.** An index is in bounds,
    a divisor is non-zero and a `match` is exhaustive because the checker
-   proved it. The generated C never tests these at run time.
+   proved it. The generated C never tests these at run time, except
+   where the program asks: the checked operations (`try_get`, `try_set`,
+   `try_div`) and the failed proofs of a `checked fn` or `trusted fn`.
+   Safety is never silently dropped: a proof that is skipped is replaced
+   by a runtime check, or the program says it trusts the claim
+   (`trusted fn`, `assume`, `axiom`, `extern fn`).
 2. **Proofs look like code.** Specifications are ordinary expressions
    over program variables; lemmas are functions; induction is recursion
    with `decreases`. Z3 does the arithmetic that other dependently typed
@@ -35,8 +41,9 @@ source ─▶ load   (file and its imports ─▶ one program)
    independent error.
 5. **Small trusted base.** Features are lowered onto a few mechanisms
    (index terms, path facts, linear bindings) so new features rarely add
-   new soundness arguments. What is trusted: Z3, user `axiom`s, the C
-   compiler and the C runtime.
+   new soundness arguments. What is trusted: Z3, user `axiom`s, `extern
+   fn` contracts, `trusted fn`s and their `assume`s, the C compiler and
+   the C runtime.
 
 ## Indices and facts
 
@@ -278,13 +285,37 @@ float never mix implicitly, so an index is always an int. Reasoning about
 float values (ranges, an interval domain, or Z3's floating-point theory)
 is a later step.
 
+## Gradual verification
+
+Proving everything is the goal, not the price of entry. Three levels
+let unproved code in without losing safety. The checked operations
+`try_get`, `try_set` and `try_div` test their precondition and return
+it as a value (`maybe[T]`, a built-in generic enum, or a bool) together
+with the facts the test gives, so they need no proof and lose nothing
+where a proof exists. In a `checked fn` the proofs that guard the
+operation itself (an index in bounds, a divisor non-zero, a `match`
+covering its value) become runtime checks *only where they fail*: the
+checker marks that one node, cgen emits a test that stops the program
+with status 4, and the fact is assumed afterwards. Everything else
+(contracts, invariants, callee preconditions, termination, linearity)
+stays a proof, because those are what other code relies on. A `trusted
+fn` keeps the runtime checks and skips its other obligations without
+reporting them; callers rely on its `ensures` as they do on an axiom.
+Skipped claims are not assumed, so they never remove a runtime check by
+themselves; only `assume e;` does, and it is allowed only in a trusted
+fn, so every unproved fact sits in a function whose signature says so.
+Termination, and the memory guards that have no runtime check (slice
+bounds, array lengths), are proved even in trusted fns. See
+[docs/language/gradual.md](docs/language/gradual.md).
+
 ## Code generation
 
 The C output uses GNU statement expressions (gcc or clang). Lemmas,
 `assert`s, indices and counts produce no code. Records and tuples are C
 structs passed by value; enums are a tag plus a union; linear enums are
 pointers to nodes, with shared static nodes for variants without fields;
-`match` is a `switch` whose default is `__builtin_unreachable()`. Every
+`match` is a `switch` whose default is `__builtin_unreachable()` (a
+runtime stop in checked and trusted fns when coverage was not proved). Every
 linear type gets a generated drop function, emitted in dependency order
 so mutually recursive types free each other. `main` runs on a lazily
 committed 1 GiB stack, and `-O2` turns tail calls and accumulations into

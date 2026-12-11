@@ -1,0 +1,4 @@
+// expect: cannot show this recursive call terminates
+// A trusted fn skips its proofs, but not termination.
+trusted fn down(n: int) -> int decreases n = if n == 0 { 0 } else { down(n + 1) }
+fn main() { println(down(3)); }

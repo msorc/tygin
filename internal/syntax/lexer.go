@@ -42,7 +42,7 @@ func (t Token) String() string {
 var keywords = map[string]bool{
 	"fn": true, "lemma": true, "axiom": true, "let": true, "if": true, "else": true,
 	"true": true, "false": true, "requires": true, "ensures": true, "decreases": true,
-	"assert": true, "int": true, "bool": true, "unit": true, "nat": true, "arr": true,
+	"assert": true, "assume": true, "int": true, "bool": true, "unit": true, "nat": true, "arr": true,
 	"str": true, "float": true, "type": true, "impl": true, "enum": true, "match": true, "where": true,
 	"var": true, "while": true, "invariant": true, "forall": true, "exists": true, "spec": true, "spawn": true,
 	"import": true, "break": true, "continue": true, "select": true, "for": true, "extern": true,

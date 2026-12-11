@@ -3,7 +3,7 @@
 Tygin is a small systems language with dependent
 types over integers, linear (use-exactly-once) arrays, and proofs that
 are checked and then erased. Programs compile to plain C with no runtime
-checks. Proof obligations go to an SMT solver (Z3), so most of the
+checks (unless you ask for them in code that is not proved yet). Proof obligations go to an SMT solver (Z3), so most of the
 arithmetic proofs happen automatically.
 
 Tygin is an independent, clean-room implementation and is
@@ -99,6 +99,7 @@ go test ./...
 | Owned texts | `fn initial(t: &text(n)) -> int requires n > 0 = byte_at(t, 0)`: `text(n)` is a linear byte string indexed by its length; `concat(a, b)` is a `text(n + m)`, `slice(t, i, j)` needs `0 <= i <= j <= n` proved; `parse_int(t)` gives `IsInt(v)` or `NotInt` |
 | Lines and file I/O | `match read_line() { Eof => ..., Line(t) => ... }`; `match open_read(path) { OpenFailed(code) => ..., Opened(f) => ... }`: a failed open must be handled, and a `file` must be closed (`file 'f' is never closed`) |
 | Calling C | `extern fn isqrt(x: int) -> (r: int) requires x >= 0 ensures r <= x = "tg_isqrt"`: `requires` proved at each call, `ensures` trusted like an axiom; `extern type conn drop "conn_close"` is an opaque linear handle released by `free`; `link "m"` / `link "glue.c"` adds a library or C file to the build ([docs/language/ffi.md](docs/language/ffi.md)) |
+| Gradual verification | `match try_get(a, i) { Just(v) => v, Nothing => 0 }`, `try_set(a, i, v)`, `try_div(a, b)` test at run time instead of needing a proof; in a `checked fn` an index, divisor or `match` whose proof fails gets a runtime check (exit status 4) and proved ones cost nothing; `trusted fn` (with `assume e;`) skips its proofs except termination, and callers rely on its `ensures` ([docs/language/gradual.md](docs/language/gradual.md)) |
 | Files | `import "lib/ints"` at the top of a file brings in every declaration of `lib/ints.tgn` (relative to the importing file); transitive, loaded once, cycles and clashing names are errors. `import "lib/stock" as stock` keeps them qualified: `stock.take(it, 3)`, `stock.item(q)`, `stock.Low` |
 
 Tools: `tygin fmt` formats code and `tygin lsp` is a language server with
@@ -106,7 +107,7 @@ diagnostics, formatting, hover (showing inferred index types such as
 `k: int(n + 1)`), go-to-definition and completion. See
 [docs/tooling.md](docs/tooling.md).
 
-Built-ins: `arr_new(n, v)`, `replace(a, i, v)`, `free(a)`, `len(a)`, `slice(a, i, j)` (a copy of
+Built-ins: `arr_new(n, v)`, `replace(a, i, v)`, `try_get(a, i)`, `try_set(a, i, v)`, `try_div(a, b)`, `free(a)`, `len(a)`, `slice(a, i, j)` (a copy of
 elements `i..j-1`, whose contents are known), `print(x)`, `println(x)`,
 `read_int()`, `read_byte()` (`-1` at the end of the input), `read_line()`, `sleep_ms(ms)`, `to_float(i)`, `to_int(x)`,
 `sqrt(x)`, `floor(x)`, `ceil(x)`, `fabs(x)` ([docs/language/floats.md](docs/language/floats.md)), texts and files
