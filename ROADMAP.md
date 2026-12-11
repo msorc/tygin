@@ -15,15 +15,16 @@ in detail today is in the "Known gaps" of [CLAUDE.md](CLAUDE.md).
 | Generics | functions, enums and records by monomorphization; indices through `T` by inferred pass-through postconditions | `docs/language/generics.md` |
 | Loops | `var`, `while` with `invariant`/`decreases`, `break`/`continue`, counted `for i in lo..hi` | `docs/language/loops.md` |
 | Concurrency | M:N work-stealing green threads, linear channels, fair `select` with timeouts and `closed` arms, an epoll/poll(2) poller, arrays/records/lists as messages, counted channels whose `recv` never meets "no senders left" | `examples/counted.tgn`, `examples/messages.tgn` |
-| Texts and files | owned `text(n)`, `read_line`, linear files, fallible built-ins returning enums | `docs/language/text-and-files.md` |
+| Texts and files | owned `text(n)`, `read_line`, linear files, fallible built-ins returning enums, command-line arguments (`arg_count`, `arg`) and `get_env` | `docs/language/text-and-files.md`, `examples/args.tgn` |
+| Floats | `float` (C double), opaque to the solver; IEEE arithmetic, `to_float`/`to_int` (truncating, saturating), `sqrt`, `floor`, `ceil`, `fabs`, shortest round-trip printing | `examples/floats.tgn`, `docs/language/floats.md` |
 | Specifications | `spec fn`, quantifiers, lemmas over array contents, `a[i := v]`, multisets | `examples/permutation.tgn`, `apps/lib/mset.tgn` |
 | Checking | Z3 process pool with push/pop, parallel per-function checking, disk proof cache, error recovery, explained counterexamples, `--check-overflow` | `docs/diagnostics.md` |
 | Foreign functions | `extern fn` bound to C symbols with `requires` proved and `ensures` trusted, linear `extern type` handles with a drop function, `link` for C libraries and glue files | `examples/ffi.tgn`, `docs/language/ffi.md` |
-| Tooling | `import` / `import ... as m`, `tygin fmt`, `tygin lsp` (diagnostics, hover with inferred indices, definition, completion), a Claude Code skill | `docs/tooling.md` |
+| Tooling | `import` / `import ... as m`, `tygin fmt`, `tygin lsp` (diagnostics, hover with inferred indices, definition, completion), source-level debugging (`-g`), a Claude Code skill | `docs/tooling.md` |
 
 ## Next (agreed order)
 
-With C FFI done, the first three items decide whether Tygin stays a
+With C FFI and floats done, the first three items decide whether Tygin stays a
 verified niche language or becomes a general-purpose language that also
 verifies.
 
@@ -41,30 +42,27 @@ verifies.
    invariants where nothing needs proving. Verification becomes
    something added step by step, not a price of entry. This relaxes "no
    runtime checks" only where the program asks for it.
-4. **Floating point.** `float` (C `double`), opaque to the solver at
-   first (no facts beyond what comparisons give), with conversions and a
-   math library.
-5. **Error handling.** A standard `result[T, E]` and a propagation
+4. **Error handling.** A standard `result[T, E]` and a propagation
    operator (`?`), so a chain of fallible calls is not a nest of
    `match`es.
-6. **Standard library.** Command-line arguments, environment, time,
-   randomness, math, string formatting and interpolation, parsing, UTF-8
-   texts, directories, buffered file writes, sockets (and kqueue on
-   macOS), JSON.
-7. **Data structures in the type system.** Contents tracked through enum
+5. **Standard library.** Time, randomness, more math (`pow`, `exp`,
+   `log`, trigonometry, `parse_float`, facts about float values), string
+   formatting and interpolation, parsing, UTF-8 texts, directories,
+   buffered file writes, sockets (and kqueue on macOS), JSON.
+   (Command-line arguments and environment are done.)
+6. **Data structures in the type system.** Contents tracked through enum
    payloads and generic record fields; records directly as array
    elements (with a constructor that does not copy); records and
    channels in `var`s; tuples as parameters and nested tuples; records
    and arrays as type arguments.
-8. **Language polish.** `for x in a` over arrays and lists, reverse and
+7. **Language polish.** `for x in a` over arrays and lists, reverse and
    stepped ranges; lexicographic `decreases`; method-call syntax;
    `==`/`print` on records and enums with payloads; fixed-width integers
    (`u8`, `i32`) and overflow checking on by default.
-9. **Specifications.** Ghost lets to name contents mid-body, multisets
+8. **Specifications.** Ghost lets to name contents mid-body, multisets
    of `bool`/enum arrays, sequence slices in specs.
-10. **Tooling.** Versioned packages (manifest, lock file); references,
-    rename and quick-fixes in the LSP ("add this invariant"); a test
-    runner (`test fn`) and benchmarks; source-level debugging (`#line`
-    directives in the C output); proofs stable across solver versions,
-    with clear timeout messages and proof hints; Windows and
-    cross-compilation.
+9. **Tooling.** Versioned packages (manifest, lock file); references,
+   rename and quick-fixes in the LSP ("add this invariant"); a test
+   runner (`test fn`) and benchmarks; proofs stable across solver versions,
+   with clear timeout messages and proof hints; Windows and
+   cross-compilation.

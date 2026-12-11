@@ -1,0 +1,7 @@
+// expect: text 'a' is never freed
+fn main() {
+  if 1 < arg_count() {
+    let a = arg(1);
+    println(a);
+  }
+}

@@ -7,8 +7,10 @@ package cgen
 import (
 	"fmt"
 	"hash/fnv"
+	"path/filepath"
 	"strings"
 
+	"github.com/misha/tygin/internal/diag"
 	"github.com/misha/tygin/internal/syntax"
 )
 
@@ -58,8 +60,38 @@ type gen struct {
 	nspawn  int
 	loops   []*loopLabels // enclosing loops, innermost last
 	text    bool          // the program uses texts or files (text.go)
+	float   bool          // the program converts or prints floats (float.go)
+	libm    bool          // ... and calls a math built-in
 	edecls  map[string]*syntax.EnumDecl
 	handles map[string]bool // extern types (ffi.go)
+	debug   bool            // emit #line directives that point at the Tygin source
+	root    string          // the root file's path, for positions with Pos.File == ""
+	paths   map[string]string
+}
+
+// resetMarker is a line that Generate (in debug mode) rewrites to a
+// #line directive that maps the following lines to the C file itself.
+const resetMarker = "#line TLRESET"
+
+// line is a #line directive (on its own lines, so it also works inside a
+// statement expression) for a position, or "" when not debugging.
+func (g *gen) line(p diag.Pos) string {
+	if !g.debug || p.Line <= 0 {
+		return ""
+	}
+	f := p.File
+	if f == "" {
+		f = g.root
+	}
+	abs, ok := g.paths[f]
+	if !ok {
+		abs = f
+		if a, err := filepath.Abs(f); err == nil {
+			abs = a
+		}
+		g.paths[f] = abs
+	}
+	return fmt.Sprintf("\n#line %d %s\n", p.Line, cstring(abs))
 }
 
 // loopLabels names the labels a loop's 'break' and 'continue' jump to.
@@ -99,6 +131,8 @@ func mangle(t *syntax.RType) string {
 		return "b"
 	case syntax.RStr:
 		return "s"
+	case syntax.RFloat:
+		return "f"
 	case syntax.RArr:
 		return "a" + mangle(t.Elem)
 	case syntax.RChan:
@@ -131,6 +165,8 @@ func (g *gen) ctype(t *syntax.RType) string {
 		return "bool"
 	case syntax.RStr:
 		return "const char *"
+	case syntax.RFloat:
+		return "double"
 	case syntax.RArr:
 		switch t.Elem.Kind {
 		case syntax.RInt:
@@ -183,6 +219,8 @@ func (g *gen) surfRT(t syntax.TypeExpr) *syntax.RType {
 		return &syntax.RType{Kind: syntax.RBool}
 	case *syntax.TStr:
 		return &syntax.RType{Kind: syntax.RStr}
+	case *syntax.TFloat:
+		return &syntax.RType{Kind: syntax.RFloat}
 	case *syntax.TRef:
 		return g.surfRT(t.Inner)
 	case *syntax.TArr:
@@ -265,8 +303,30 @@ func cid(name string) string {
 }
 
 // Generate returns a complete C translation unit.
-func Generate(prog *syntax.Program) string {
-	g := &gen{tuples: map[string]bool{}, enums: map[string]bool{}, boxed: map[string]bool{}, recs: map[string]*syntax.TypeDecl{},
+func Generate(prog *syntax.Program) string { return generate(prog, "", false) }
+
+// GenerateDebug is Generate plus #line directives at each function and
+// statement, so debuggers and compiler messages show Tygin source lines.
+// root is the path of the root file (the positions of the main file).
+func GenerateDebug(prog *syntax.Program, root string) string { return generate(prog, root, true) }
+
+func generate(prog *syntax.Program, root string, debug bool) string {
+	out := generate1(prog, root, debug)
+	if !debug {
+		return out
+	}
+	// Map every line after user code back to the C file.
+	lines := strings.Split(out, "\n")
+	for i, l := range lines {
+		if l == resetMarker {
+			lines[i] = fmt.Sprintf("#line %d \"generated.c\"", i+2)
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+func generate1(prog *syntax.Program, root string, debug bool) string {
+	g := &gen{debug: debug, root: root, paths: map[string]string{}, tuples: map[string]bool{}, enums: map[string]bool{}, boxed: map[string]bool{}, recs: map[string]*syntax.TypeDecl{},
 		handles: map[string]bool{}}
 	g.externTypes(prog.Externs) // ffi.go
 	for _, ed := range prog.Enums {
@@ -402,18 +462,22 @@ func Generate(prog *syntax.Program) string {
 			continue
 		}
 		h := g.header(d)
-		fmt.Fprintf(&g.b, "\n%s {\n\treturn %s;\n}\n", h, g.expr(d.Body))
+		body := g.expr(d.Body)
+		fmt.Fprintf(&g.b, "\n%s%s {\n\treturn %s;\n}\n", g.line(d.Pos), h, body)
+		if g.debug {
+			g.b.WriteString(resetMarker + "\n")
+		}
 	}
 	if !g.threads {
 		// main runs tl_main on a large stack (stack.go).
 		g.b.WriteString(mainPlain)
-		return prelude + stackC + ioPlain + g.textSupport() + "\n" + g.types.String() + "\n" + g.b.String()
+		return prelude + stackC + ioPlain + g.textSupport() + g.floatSupport() + "\n" + g.types.String() + "\n" + g.b.String()
 	}
 	// With green threads, main is the first task (on a stack as large
 	// as main's), and the program ends when every task has.
-	g.b.WriteString("\nstatic void tlrt_main_task(void *p) { (void)p; tl_main(); }\nint main(void) { tlrt_run(tlrt_main_task); return 0; }\n")
+	g.b.WriteString("\nstatic void tlrt_main_task(void *p) { (void)p; tl_main(); }\nint main(int argc, char **argv) { tl_argc = argc; tl_argv = argv; tlrt_run(tlrt_main_task); return 0; }\n")
 	body := g.b.String()
-	return prelude + stackC + runtimeC + g.textSupport() + "\n" + g.types.String() + "\n" + body[:protos] + g.spawns.String() + body[protos:]
+	return prelude + stackC + runtimeC + g.textSupport() + g.floatSupport() + "\n" + g.types.String() + "\n" + body[:protos] + g.spawns.String() + body[protos:]
 }
 
 // dropOf is the C statement that frees a value x of type t with
@@ -548,6 +612,8 @@ func (g *gen) expr(e syntax.Expr) string {
 		return "false"
 	case *syntax.StrE:
 		return cstring(e.Val)
+	case *syntax.FloatE:
+		return floatLit(e.Val)
 	case *syntax.UnitE:
 		return "((tl_unit)0)"
 	case *syntax.VarE:
@@ -592,10 +658,11 @@ func (g *gen) expr(e syntax.Expr) string {
 		var b strings.Builder
 		b.WriteString("({ ")
 		for _, s := range e.Stmts {
+			b.WriteString(g.line(s.StmtPos()))
 			g.stmt(&b, s)
 		}
 		if e.Result != nil {
-			b.WriteString(g.expr(e.Result) + "; ")
+			b.WriteString(g.line(e.Result.Info().Pos) + g.expr(e.Result) + "; ")
 		} else {
 			b.WriteString("(tl_unit)0; ")
 		}
@@ -781,7 +848,7 @@ func (g *gen) match(e *syntax.MatchE) string {
 			// The payload has been moved out: the node itself goes.
 			fmt.Fprintf(&b, "free(%s); ", scrut)
 		}
-		fmt.Fprintf(&b, "%s = %s; break; } ", res, g.expr(arm.Body))
+		fmt.Fprintf(&b, "%s%s = %s; break; } ", g.line(arm.Pos), res, g.expr(arm.Body))
 		g.env = saved
 	}
 	if !wildcard {
@@ -930,6 +997,9 @@ func (g *gen) call(e *syntax.CallE) string {
 	if textBuiltins[e.Name] {
 		return g.textCall(e, args) // text.go
 	}
+	if floatBuiltins[e.Name] {
+		return g.floatCall(e, args) // float.go
+	}
 	switch e.Name {
 	case "channel":
 		g.threads = true
@@ -1003,6 +1073,9 @@ func (g *gen) call(e *syntax.CallE) string {
 			p += "bool"
 		case syntax.RStr:
 			p += "str"
+		case syntax.RFloat:
+			g.float = true
+			p += "float"
 		case syntax.RArr:
 			p += "text"
 		default:

@@ -32,6 +32,9 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 	if textBuiltins[e.Name] {
 		return fs.textBuiltin(e) // text.go
 	}
+	if floatBuiltins[e.Name] {
+		return fs.floatBuiltin(e) // float.go
+	}
 	switch e.Name {
 	case "len":
 		fs.arity(e, 1)
@@ -51,7 +54,7 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 			return fs.arrNewLinear(e, n, vt) // linarr.go
 		}
 		if !ok {
-			errf(e.Args[1].Info().Pos, "array elements must be int, bool, str or an enum, found %s", shape(vt))
+			errf(e.Args[1].Info().Pos, "array elements must be int, bool, float, str or an enum, found %s", shape(vt))
 		}
 		var data static.Term
 		switch v := vt.(type) {
@@ -85,10 +88,10 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 		fs.arity(e, 1)
 		t := fs.printArg(e.Args[0]) // text.go: a text is borrowed
 		switch t := t.(type) {
-		case TyInt, TyBool, TyStr:
+		case TyInt, TyBool, TyStr, TyFloat:
 		case TyArr:
 			if t.Elem.Kind != syntax.RByte {
-				errf(e.Args[0].Info().Pos, "%s prints int, bool, str or text, not %s", e.Name, shape(t))
+				errf(e.Args[0].Info().Pos, "%s prints int, bool, float, str or text, not %s", e.Name, shape(t))
 			}
 		case TyEnum:
 			if !fs.c.enums.at(t.Name).Simple {
@@ -334,6 +337,10 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 		case TyStr:
 			if _, ok := got.(TyStr); !ok {
 				errf(pos, "argument '%s' should be str, found %s", p.Name, shape(got))
+			}
+		case TyFloat:
+			if _, ok := got.(TyFloat); !ok {
+				errf(pos, "argument '%s' should be float, found %s", p.Name, shape(got))
 			}
 		case TyFile:
 			if _, ok := got.(TyFile); !ok {

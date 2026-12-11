@@ -1,0 +1,102 @@
+// Floats: C doubles, opaque to the solver. Indices, lengths and loop
+// bounds stay ints and are proved as usual; the float values themselves
+// carry no facts, so nothing about them needs (or gets) a proof.
+
+// Newton's method for the square root: a fixed number of steps.
+fn newton_sqrt(x: float) -> float {
+  if x <= 0.0 {
+    0.0
+  } else {
+    var g = x / 2.0 + 0.5;
+    for i in 0..30 invariant true {
+      g = (g + x / g) / 2.0;
+    }
+    g
+  }
+}
+
+fn sum(a: &arr(float, n)) -> float {
+  var s = 0.0;
+  for i in 0..n invariant true {
+    s = s + a[i];
+  }
+  s
+}
+
+fn mean(a: &arr(float, n)) -> float requires n > 0 = sum(a) / to_float(n)
+
+// The population variance, in two passes.
+fn variance(a: &arr(float, n)) -> float requires n > 0 {
+  let m = mean(a);
+  var s = 0.0;
+  for i in 0..n invariant true {
+    let d = a[i] - m;
+    s = s + d * d;
+  }
+  s / to_float(n)
+}
+
+// The index of the largest element: the index is proved in bounds even
+// though the comparison tells the solver nothing.
+fn argmax(a: &arr(float, n)) -> (r: int)
+  requires n > 0
+  ensures 0 <= r && r < n
+{
+  var best = 0;
+  for i in 1..n invariant 0 <= best && best < n {
+    if a[i] > a[best] {
+      best = i;
+    }
+  }
+  best
+}
+
+enum shape { Circle(r: float), Rect(w: float, h: float) }
+
+fn area(s: shape) -> float =
+  match s {
+    Circle(r) => 3.141592653589793 * r * r,
+    Rect(w, h) => w * h,
+  }
+
+type point {
+  x: float,
+  y: float,
+}
+
+impl point {
+  fn at(x: float, y: float) -> point = point { x: x, y: y }
+}
+
+fn dist(p: &point, q: &point) -> float {
+  let dx = p.x - q.x;
+  let dy = p.y - q.y;
+  sqrt(dx * dx + dy * dy)
+}
+
+fn main() {
+  println(newton_sqrt(2.0));
+  println(sqrt(2.0));
+  let xs = arr_new(5, 0.0);
+  xs[0] = 2.0;
+  xs[1] = 4.0;
+  xs[2] = 4.0;
+  xs[3] = 5.0;
+  xs[4] = 1e1;
+  println(mean(xs));
+  println(variance(xs));
+  println(argmax(xs));
+  free(xs);
+  println(area(Circle(1.0)) + area(Rect(2.0, 0.25)));
+  let p = at(0.0, 0.0);
+  let q = at(3.0, 4.0);
+  println(dist(p, q));
+  free(p);
+  free(q);
+  // Conversions: to_int truncates toward zero and saturates; NaN is 0.
+  println(to_int(-2.75));
+  println(to_int(floor(-2.75)));
+  println(to_int(1.0 / 0.0));
+  println(to_int(0.0 / 0.0));
+  println(to_float(7) / 2.0);
+}

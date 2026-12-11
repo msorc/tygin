@@ -1,0 +1,5 @@
+// expect: argument index may be out of range
+fn main() {
+  let a = arg(1);
+  free(a);
+}

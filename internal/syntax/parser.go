@@ -528,6 +528,8 @@ func (p *parser) typ() TypeExpr {
 		return &TUnit{Pos: t.Pos}
 	case "str":
 		return &TStr{Pos: t.Pos}
+	case "float":
+		return &TFloat{Pos: t.Pos}
 	case "(":
 		if t.Kind == Punct {
 			var elems []TypeExpr
@@ -884,6 +886,17 @@ func (p *parser) primary() Expr {
 			p.lay.IntText[ie] = t.Raw
 		}
 		return ie
+	case t.Kind == FloatLit:
+		p.next()
+		v, err := strconv.ParseFloat(t.Text, 64)
+		if err != nil {
+			p.fail(t, "float literal out of range")
+		}
+		spelling := t.Text
+		if t.Raw != "" {
+			spelling = t.Raw
+		}
+		return &FloatE{Node: Node{Pos: t.Pos}, Val: v, Text: spelling}
 	case t.Kind == StrLit:
 		p.next()
 		return &StrE{Node: Node{Pos: t.Pos}, Val: t.Text}
@@ -992,7 +1005,7 @@ func (p *parser) isTypeStart() bool {
 	switch {
 	case t.Kind == Keyword:
 		switch t.Text {
-		case "int", "bool", "str", "unit", "nat", "arr":
+		case "int", "bool", "str", "float", "unit", "nat", "arr":
 			return true
 		}
 	case t.Kind == Punct && t.Text == "&":
@@ -1013,7 +1026,7 @@ func (p *parser) isGenericTypeStart() bool {
 		return false
 	}
 	switch t.Text {
-	case "int", "bool", "str", "unit", "nat", "arr":
+	case "int", "bool", "str", "float", "unit", "nat", "arr":
 		return true
 	}
 	return false

@@ -668,6 +668,8 @@ func (p *printer) typ(t syntax.TypeExpr) string {
 		return "unit"
 	case *syntax.TStr:
 		return "str"
+	case *syntax.TFloat:
+		return "float"
 	case *syntax.TArr:
 		if t.Len == nil {
 			return "arr(" + p.typ(t.Elem) + ")"
@@ -1034,6 +1036,8 @@ func (p *printer) bare(e syntax.Expr) {
 		p.write(strconv.FormatBool(e.Val))
 	case *syntax.StrE:
 		p.write(quote(e.Val))
+	case *syntax.FloatE:
+		p.write(e.Text)
 	case *syntax.UnitE:
 		p.write("()")
 	case *syntax.VarE:

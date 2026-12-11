@@ -1,0 +1,6 @@
+// expect: ints and floats do not mix implicitly
+fn main() {
+  let n = 3;
+  let x = 1.5 * n;
+  println(x);
+}

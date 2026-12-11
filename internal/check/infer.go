@@ -60,6 +60,8 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 		return TyBool{static.Bool(e.Val)}
 	case *syntax.StrE:
 		return TyStr{}
+	case *syntax.FloatE:
+		return TyFloat{}
 	case *syntax.UnitE:
 		return TyUnit{}
 	case *syntax.VarE:
@@ -95,6 +97,9 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 		return b.ty
 	case *syntax.UnE:
 		t := fs.infer(e.X)
+		if _, ok := t.(TyFloat); ok && e.Op == "-" {
+			return TyFloat{}
+		}
 		if e.Op == "-" {
 			i := fs.wantInt(e.X, t)
 			fs.noOverflow(e.Pos, "-", static.Neg(i), i)
@@ -236,6 +241,8 @@ func (fs *fstate) elemValue(el Elem, display string) Ty {
 		return TyBool{fs.fresh("", static.SBool)}
 	case syntax.RStr:
 		return TyStr{}
+	case syntax.RFloat:
+		return TyFloat{}
 	case syntax.REnum:
 		def := fs.c.enums.at(el.Name)
 		idx := make([]static.Term, len(def.Params))
@@ -555,6 +562,10 @@ func (fs *fstate) wantInt(e syntax.Expr, t Ty) static.Term {
 	}
 	i, ok := t.(TyInt)
 	if !ok {
+		if _, isFloat := t.(TyFloat); isFloat {
+			throw(diag.Errorf(e.Info().Pos, "expected int, found float").
+				Note("floats are never indices, lengths or counts; convert with to_int(%s) (truncates toward zero)", srcText(e)))
+		}
 		errf(e.Info().Pos, "expected int, found %s", shape(t))
 	}
 	return i.Idx
@@ -706,6 +717,11 @@ func (fs *fstate) binary(e *syntax.BinE) Ty {
 	}
 	lt := fs.infer(e.L)
 	rt := fs.infer(e.R)
+	_, lf := lt.(TyFloat)
+	_, rf := rt.(TyFloat)
+	if lf || rf {
+		return fs.floatBinary(e, lt, rt) // float.go
+	}
 	switch e.Op {
 	case "==", "!=":
 		var l, r static.Term
@@ -860,6 +876,10 @@ func joinTy(c static.Term, x, y Ty) Ty {
 		}
 	case TyStr:
 		if _, ok := y.(TyStr); ok {
+			return a
+		}
+	case TyFloat:
+		if _, ok := y.(TyFloat); ok {
 			return a
 		}
 	}
@@ -1151,6 +1171,10 @@ func (fs *fstate) checkAnnot(s *syntax.LetS, t Ty) {
 		if _, ok := t.(TyStr); !ok {
 			errf(s.Pos, "expected str, found %s", shape(t))
 		}
+	case *syntax.TFloat:
+		if _, ok := t.(TyFloat); !ok {
+			errf(s.Pos, "expected float, found %s", shape(t))
+		}
 	case *syntax.TNamed:
 		bare := map[*static.Var]bool{}
 		want := fs.c.namedType(a, look, nil, func(display string, sort static.Sort) *static.Var {
@@ -1176,7 +1200,7 @@ func (fs *fstate) checkAnnot(s *syntax.LetS, t Ty) {
 // pure rejects runtime effects in erased positions (asserts, lemma args).
 func (fs *fstate) pure(e syntax.Expr) {
 	walkExpr(e, func(x syntax.Expr) {
-		if c, ok := x.(*syntax.CallE); ok && c.Name != "len" && c.Name != "byte_at" && c.Name != "old" && fs.c.variants[c.Name] == nil && fs.c.genVariants[c.Name] == nil && fs.c.specs[c.Name] == nil {
+		if c, ok := x.(*syntax.CallE); ok && c.Name != "len" && c.Name != "byte_at" && c.Name != "arg_count" && c.Name != "old" && fs.c.variants[c.Name] == nil && fs.c.genVariants[c.Name] == nil && fs.c.specs[c.Name] == nil {
 			if sig, ok := fs.c.sig(c.Name); !ok || sig.Decl.Kind == syntax.KFn {
 				if ok && sig.Decl.Extern {
 					throw(diag.Errorf(c.Pos, "the extern fn '%s' cannot be called in erased code (asserts, lemma arguments)", c.Name).

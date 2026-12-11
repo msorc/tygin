@@ -6,8 +6,10 @@ TYGIN_BIN=${TYGIN_BIN:-./tygin}
 pass=0; failn=0
 # A file may ask for checker flags with a line '// flags: ...' in its header.
 flags() { sed -n '1,2s|^// flags: ||p' "$1"; }
+# A line '// args: a b c' in the header gives the program's arguments.
+pargs() { sed -n '1,3s|^// args: ||p' "$1"; }
 for f in examples/*.tgn apps/*.tgn; do
-  if $TYGIN_BIN run "$f" --no-color $(flags "$f") </dev/null >/dev/null 2>/tmp/tygin_err; then pass=$((pass+1)); else echo "FAIL (should pass): $f"; cat /tmp/tygin_err; failn=$((failn+1)); fi
+  if $TYGIN_BIN run "$f" --no-color $(flags "$f") -- $(pargs "$f") </dev/null >/dev/null 2>/tmp/tygin_err; then pass=$((pass+1)); else echo "FAIL (should pass): $f"; cat /tmp/tygin_err; failn=$((failn+1)); fi
 done
 # Programs in tests/stdin/ read X.in on stdin and must print exactly X.out.
 for f in tests/stdin/*.tgn; do

@@ -26,8 +26,10 @@ checker; the diagnostics are designed to tell you the fix.
    (in your names) that break it. Fix the cause the counterexample
    shows, then check again. All independent errors are reported at once,
    so fix them in order and re-check.
-4. `tygin run prog.tgn < input.txt` builds with `cc -O2` and runs.
-   `tygin emit-c` shows the C.
+4. `tygin run prog.tgn < input.txt` builds with `cc -O2` and runs
+   (`tygin run prog.tgn -- a b` passes `a b` to `arg(i)`).
+   `tygin emit-c` shows the C; `-g` (`run -g`, `build -g`)
+   builds for gdb/lldb with breakpoints on `.tgn` lines.
 5. `tygin fmt prog.tgn` formats in place (`fmt -check` lists files
    that would change). Keep code fmt-clean.
 
@@ -40,12 +42,18 @@ it maps each message to its usual fix and lists debugging moves
 
 ## Mental model
 
-- **Every int and bool has a static index.** `int(n + 1)` is an int equal
+- **Every int and bool has a static index** (a `float` has none: floats
+  are opaque to the solver). `int(n + 1)` is an int equal
   to `n + 1`; `nat` is an int proved `>= 0`; `bool(x < y)` equals `x < y`.
   A parameter `x: int` names its value, so `requires 0 <= x` works, and
   any other unbound name in a parameter type (`n` in `a: &arr(int, n)`)
   is an implicit universal fixed by the caller. In code, `n` then means
   `len(a)`.
+- **Floats are runtime-only.** `float` is a C double (`1.5`, `2.0e10`):
+  IEEE arithmetic, no facts about values, comparisons give an unknown
+  bool, and floats never appear in `requires`/`ensures`/invariants or as
+  indices. Ints and floats never mix implicitly: `to_float(i)`,
+  `to_int(x)` (truncates, saturates, NaN is 0).
 - **Contracts are the only interface.** A caller knows a callee's
   `requires` (which it must prove), its `ensures` and its result type,
   and nothing about its body. `fn inc(x: int) -> int = x + 1` tells the
@@ -211,7 +219,8 @@ The full message table is in [references/diagnostics.md](references/diagnostics.
 ## What Tygin does not have (do not fight it)
 
 - No `return`, `+=`, `loop`, globals or constants (write `fn cap() ->
-  int(100) = 100`), closures, methods, traits or floats. A `str` is a
+  int(100) = 100`), closures, methods or traits. Floats exist but
+  nothing is proved about them (no `%`, no float indices or contracts). A `str` is a
   literal only: to compare or build strings use `text` (`text_eq`,
   `append_text`). No assignment to scalar fields (`r.f = v`): rebuild
   the record in its impl.
@@ -231,7 +240,7 @@ The full message table is in [references/diagnostics.md](references/diagnostics.
   separate length, never arrays or lists.
 - A loop body cannot use up a linear value created outside the loop
   (unless it is a `var` refilled in the same iteration).
-- `print` works on ints, bools, strs, texts and simple enums only.
+- `print` works on ints, bools, floats, strs, texts and simple enums only.
 - Built-in names (`close`, `free`, `len`, `send`, `recv`, `slice`,
   `replace`, `print`, ...) cannot be redefined: name a transition
   `close_account`, not `close`.

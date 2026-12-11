@@ -1,0 +1,7 @@
+// expect: assertion may not hold
+// Float comparisons give a bool the solver knows nothing about.
+fn main() {
+  let b = 1.0 < 2.0;
+  assert b;
+  println(b);
+}

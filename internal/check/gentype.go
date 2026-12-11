@@ -187,7 +187,7 @@ func (c *checker) checkTypeArg(t syntax.TypeExpr, of string) {
 		if t.Idx == nil {
 			return
 		}
-	case *syntax.TNat, *syntax.TStr:
+	case *syntax.TNat, *syntax.TStr, *syntax.TFloat:
 		return
 	case *syntax.TNamed:
 		if len(t.Args) == 0 {

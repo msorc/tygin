@@ -34,7 +34,9 @@ fn main() {
 ```
 
 Code that is erased is not checked: asserts, lemma bodies and lemma
-arguments.
+arguments. Float arithmetic is not checked either: it is IEEE and
+overflows to infinity, which is defined ([Floats](floats.md)). A result
+of `to_int(x)` is known to be in int64's range, since it saturates.
 
 A failure looks like this:
 

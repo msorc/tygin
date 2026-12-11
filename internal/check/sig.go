@@ -61,6 +61,8 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 		return static.Int(e.Val)
 	case *syntax.BoolE:
 		return static.Bool(e.Val)
+	case *syntax.FloatE:
+		throw(floatStatic(e.Pos, "'"+e.Text+"' is a float"))
 	case *syntax.VarE:
 		if s, ok := look(e.Name); ok {
 			switch {
@@ -72,6 +74,8 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 				errf(e.Pos, "'%s' is an array; in a static expression write len(%s) for its length", e.Name, e.Name)
 			case s.chanLeft != nil:
 				errf(e.Pos, "'%s' is a counted channel endpoint; in a static expression write len(%s) for the messages it has left", e.Name, e.Name)
+			case s.other == "float":
+				throw(floatStatic(e.Pos, fmt.Sprintf("'%s' is a float", e.Name)))
 			default:
 				errf(e.Pos, "'%s' (%s) cannot appear in a static expression", e.Name, s.other)
 			}
@@ -193,6 +197,11 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 			}
 			errf(e.Pos, "len(...) in a static expression needs an array or a counted channel endpoint")
 		}
+		if e.Name == "arg_count" && len(e.Args) == 0 {
+			if _, user := look(e.Name); !user {
+				return argcVar // the same value as at runtime
+			}
+		}
 		if s, ok := look(e.Name); ok && s.spec != nil {
 			return specCall(e, s.spec, look, implicit)
 		}
@@ -253,6 +262,8 @@ func (c *checker) elemOf(t syntax.TypeExpr) Elem {
 		}
 	case *syntax.TStr:
 		return Elem{Kind: syntax.RStr}
+	case *syntax.TFloat:
+		return Elem{Kind: syntax.RFloat}
 	case *syntax.TNamed:
 		if ed, ok := c.enums.get(t.Name); ok && len(t.Args) == 0 {
 			if ed.Linear {
@@ -498,6 +509,9 @@ func (c *checker) elabSig(d *syntax.FnDecl, index int) *Sig {
 		case *syntax.TStr:
 			et = TyStr{}
 			names[p.Name] = sym{other: "str"}
+		case *syntax.TFloat:
+			et = TyFloat{}
+			names[p.Name] = sym{other: "float"}
 		case *syntax.TRef:
 			errf(t.Pos, "'&&' types are not allowed")
 		}
@@ -678,6 +692,8 @@ func (c *checker) retComp(s *Sig, d *syntax.FnDecl, name string, single bool, rt
 		return TyUnit{}
 	case *syntax.TStr:
 		return TyStr{}
+	case *syntax.TFloat:
+		return TyFloat{}
 	case *syntax.TTuple:
 		errf(t.Pos, "nested tuples are not supported")
 	case *syntax.TRef:

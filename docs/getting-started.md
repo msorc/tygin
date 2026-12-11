@@ -19,7 +19,7 @@ go build -o tygin ./cmd/tygin
 | `tygin check FILE.tgn` | Type-check and prove; prints how many proof obligations went to the solver |
 | `tygin emit-c FILE.tgn` | Print the generated C |
 | `tygin build FILE.tgn [-o OUT]` | Compile to a native binary |
-| `tygin run FILE.tgn` | Build into a temporary directory and run |
+| `tygin run FILE.tgn [-- ARGS...]` | Build into a temporary directory and run; `ARGS` go to the program ([arguments](language/text-and-files.md#arguments-and-environment)) |
 | `tygin fmt [-check] FILE...` | Format files in place; with `-check`, list the files that would change and exit 1 ([Tooling](tooling.md#formatter)) |
 | `tygin lsp` | Run the language server on stdin/stdout ([Tooling](tooling.md#language-server)) |
 
@@ -40,6 +40,7 @@ after the file, as in `tygin check --no-color f.tgn` or
 | `-o OUT` | Output binary for `build` |
 | `--cflags "..."` | C compiler flags (default `-O2`) |
 | `--ldflags "..."` | extra linker arguments after the sources, e.g. `-L/opt/lib` (C files and libraries named by `link` lines are added automatically; see [Calling C](language/ffi.md)) |
+| `-g` | Debug build: `#line` directives to the `.tgn` source and `-g -O0` ([Debugging](tooling.md#debugging)) |
 | `--no-color` | Plain diagnostics |
 
 Environment:

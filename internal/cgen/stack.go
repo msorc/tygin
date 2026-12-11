@@ -35,6 +35,10 @@ void __sanitizer_finish_switch_fiber(void *fake_stack_save, const void **bottom_
 #define TL_ASAN_DO(...)
 #endif
 
+/* Command-line arguments, set by C main. */
+static int tl_argc;
+static char **tl_argv;
+
 #define TL_MAIN_STACK ((size_t)1 << 30)
 #define TL_TASK_STACK ((size_t)64 << 20)
 
@@ -91,7 +95,9 @@ static void tl_on_segv(int sig, siginfo_t *si, void *uc) {
 	}
 	signal(sig, SIG_DFL); /* returning re-runs the access, which now kills the program */
 }
-int main(void) {
+int main(int argc, char **argv) {
+	tl_argc = argc;
+	tl_argv = argv;
 	size_t size = tl_stack_size("TYGIN_STACK", TL_MAIN_STACK);
 	char *stack = size ? tl_stack_alloc(size) : NULL;
 	if (!stack) { /* TYGIN_STACK=0, or no address space for it */

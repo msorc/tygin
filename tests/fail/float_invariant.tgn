@@ -1,0 +1,7 @@
+// expect: is a float: floats are opaque to the solver
+fn main() {
+  let x = 2.0;
+  let a = arr_new(4, 0);
+  for i in 0..4 invariant x > 1.0 { a[i] = i; }
+  free(a);
+}

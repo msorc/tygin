@@ -11,8 +11,9 @@ section for the feature you need.
 4. [Proofs: spec fn, quantifiers, old, lemmas, axioms](#proofs)
 5. [Tasks and channels](#tasks-and-channels)
 6. [Texts and files](#texts-and-files)
-7. [Imports](#imports)
-8. [Calling C](#calling-c)
+7. [Floats](#floats)
+8. [Imports](#imports)
+9. [Calling C](#calling-c)
 
 ## Quick reference
 
@@ -38,7 +39,7 @@ Declarations (top level, any order; lemmas may only call earlier lemmas):
 | `extern fn f(x: int) -> (r: int) requires P ensures Q = "c_f"` | a C function: no body, `requires` proved at calls, `ensures` trusted; `= "..."` names the C symbol (default: `f`) |
 | `extern type conn drop "conn_close"` | opaque linear C handle (`void *`); `free(c)` calls `conn_close` |
 
-Types: `int`, `nat`, `bool`, `str`, `unit`, `int(e)`, `bool(e)`,
+Types: `int`, `nat`, `bool`, `float`, `str`, `unit`, `int(e)`, `bool(e)`,
 `arr(T, n)`, `&arr(T, n)` (borrow), `text(n)`, `&text(n)`, `file`,
 `sender[T]`, `receiver[T]`, `sender[T](k)` (counted), enum and record
 names with or without indices (`order(Paid, p)`, `order` = some indices).
@@ -56,7 +57,7 @@ Expressions: blocks `{ s; s; e }` (last expression is the value),
 `+ - * / %` (C truncation; divisor proved `!= 0`), `== != < <= > >=`,
 `&& || !`, `==>`; erased only: `forall i, j :: P`, `exists i :: P`,
 `old(a)`, `a[i := v]`, `cur.n` (an enum variable's index), `len(tx)`.
-Literals: `42`, `1_000_000`, `true`, `"text\n"`, `()`. Comments `//`, `/* */`.
+Literals: `42`, `1_000_000`, `1.5`, `2.0e10`, `1e-3`, `true`, `"text\n"`, `()`. Comments `//`, `/* */`.
 
 Built-ins:
 
@@ -66,13 +67,15 @@ Built-ins:
 | `len(a)`, `free(x)` | `free` takes arrays, records, linear enums, texts (with everything inside) and extern handles |
 | `slice(a, i, j)` | owned copy of `a[i..j)`, needs `0 <= i <= j <= len(a)`; arrays and texts |
 | `replace(a, i, v)` | arrays of linear enums: puts `v` at `i`, returns the old element (owned) |
-| `print(x)`, `println(x)`, `println()` | int, bool, str, text, simple enum |
+| `print(x)`, `println(x)`, `println()` | int, bool, float, str, text, simple enum |
+| `to_float(i)`, `to_int(x)`, `sqrt(x)`, `floor(x)`, `ceil(x)`, `fabs(x)` | floats; `to_int` truncates toward zero, saturates, NaN gives 0; the result is an unknown int |
 | `read_int()` | any int, unknown; the program stops with an error at end of input or on a non-number |
 | `read_byte()` | `-1..255`, `-1` at end of input |
 | `read_line()`, `read_line_from(f)` | `Eof` or `Line(t)` (owned text) |
 | `text_of(s)`, `concat(a, b)`, `append_text(a, b)`, `append_byte(t, b)`, `byte_at(t, i)`, `t[i]`, `text_eq`, `text_cmp`, `int_to_text(x)`, `parse_int(t)` | texts; `parse_int` gives `IsInt(value)` or `NotInt` |
 | `open_read(p)`, `open_write(p)` | `OpenFailed(code)` or `Opened(f)` |
 | `write_text(f, x)`, `close_file(f)`, `remove_file(p)`, `process_id()` | files |
+| `arg_count()`, `arg(i)`, `get_env(name)` | `arg_count() >= 1` (argument 0 is the program name); `arg(i)` needs `0 <= i < arg_count()` and gives an owned `text` to free; `get_env` gives `Unset` or `Set(value)` (owned text). `tygin run f.tgn -- a b` |
 | `channel[T = int](cap)`, `channel[T = int, n = k](cap)` | `(sender, receiver)`; `T = arr(int)`, `text`, a record or a linear enum also work |
 | `send(tx, v)`, `recv(rx)`, `clone(tx)`, `clone[n = j](tx)`, `close(e)` | endpoints are linear |
 | `sleep_ms(ms)` | `ms >= 0` |
@@ -511,6 +514,61 @@ fn main() {
   `write_text`/`print` accept either.
 - Arguments to borrowing parameters must be names, not temporaries
   (`concat(text_of("a"), t)` is an error).
+
+## Floats
+
+```tygin
+// float is a C double, opaque to the solver: values carry no facts.
+
+fn variance(a: &arr(float, n)) -> float requires n > 0 {
+  var s = 0.0;
+  for i in 0..n invariant true {
+    s = s + a[i];
+  }
+  let m = s / to_float(n);  // no implicit int -> float
+  var v = 0.0;
+  for i in 0..n invariant true {
+    let d = a[i] - m;
+    v = v + d * d;
+  }
+  v / to_float(n)
+}
+
+// Ints around floats are still proved: best stays in bounds.
+fn argmax(a: &arr(float, n)) -> (r: int)
+  requires n > 0
+  ensures 0 <= r && r < n
+{
+  var best = 0;
+  for i in 1..n invariant 0 <= best && best < n {
+    if a[i] > a[best] {
+      best = i;
+    }
+  }
+  best
+}
+
+fn main() {
+  let xs = arr_new(4, 1.5);
+  xs[3] = 3.5;
+  println(variance(xs));  // 0.75
+  println(argmax(xs));    // 3
+  free(xs);
+  println(sqrt(2.0));            // 1.4142135623730951
+  println(to_int(floor(-2.5)));  // -3
+  println(1.0 / 0.0);            // inf (no proof obligation)
+}
+```
+
+- A float comparison gives a bool the solver knows nothing about, so
+  `assert x < 2.0` cannot be proved, and floats are rejected in
+  `requires`, `ensures`, invariants, array lengths and indices
+  (`'x' is a float: floats are opaque to the solver`).
+- No `%` on floats (`x - y * floor(x / y)`); no float literal for
+  infinity or NaN (`1.0 / 0.0`, `0.0 / 0.0`).
+- Floats go in `var`s, fields, payloads, `arr(float, n)`, `option[float]`
+  and `sender[float]`. `println` prints the shortest round-trip decimal
+  (`0.30000000000000004`, `100.0`, `1e-05`).
 
 ## Imports
 

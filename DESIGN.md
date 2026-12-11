@@ -263,6 +263,21 @@ by value belongs to C from then on. `link` lines name C libraries and
 glue files for the build; the loader resolves files relative to their
 `.tgn` file.
 
+## Floats
+
+`float` is a C double that the checker does not reason about: a float
+carries no index, arithmetic on floats builds no term, and a float
+comparison gives a fresh bool with no facts. Floats are rejected in
+static expressions, so they never reach the solver, and there is nothing
+to prove about them either: IEEE arithmetic has no undefined behaviour
+(division by zero gives an infinity or NaN), and the one C conversion
+that has some (double to int64 out of range, or NaN) goes through a
+helper that truncates, saturates and maps NaN to 0. Keeping floats out of
+the solver keeps every proof in decidable integer arithmetic; int and
+float never mix implicitly, so an index is always an int. Reasoning about
+float values (ranges, an interval domain, or Z3's floating-point theory)
+is a later step.
+
 ## Code generation
 
 The C output uses GNU statement expressions (gcc or clang). Lemmas,

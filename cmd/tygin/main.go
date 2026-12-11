@@ -25,7 +25,7 @@ usage:
   tygin check  FILE.tgn          type-check and prove (no output)
   tygin emit-c FILE.tgn          print generated C
   tygin build  FILE.tgn [-o OUT] compile to a native binary
-  tygin run    FILE.tgn          build and run
+  tygin run    FILE.tgn [-- ARGS...]  build and run (ARGS go to the program)
   tygin fmt    [-check] FILE...    format files in place (-check: list files
                                    that would change and exit 1)
   tygin lsp                        language server on stdin/stdout
@@ -40,6 +40,8 @@ flags (before or after FILE):
   -o OUT      output binary for build
   --cflags F  C compiler flags (default: -O2)
   --ldflags F extra linker arguments, after the sources (e.g. "-L/opt/lib -lfoo")
+  -g          debug build: #line directives to the .tgn source, -g -O0
+              (for emit-c, build and run)
   --no-color  plain diagnostics
 `
 
@@ -72,12 +74,21 @@ func main() {
 	noColor := fset.Bool("no-color", false, "disable colored diagnostics")
 	cflags := fset.String("cflags", "-O2", "extra C compiler flags")
 	ldflags := fset.String("ldflags", "", "extra linker arguments, after the sources")
+	debug := fset.Bool("g", false, "debug info: #line directives to the Tygin source, and -g -O0")
 	jobs := fset.Int("j", 0, "declarations to check in parallel (0: one per CPU)")
 	overflow := fset.Bool("check-overflow", false, "prove that int arithmetic never overflows int64")
 	// Flags may come before or after the file: the flag package stops at
 	// the first non-flag, so parse again after each file name.
+	// Arguments after "--" belong to the program ('tygin run f.tgn -- a b').
+	cliArgs, progArgs := os.Args[2:], []string(nil)
+	for i, a := range cliArgs {
+		if a == "--" {
+			cliArgs, progArgs = cliArgs[:i], cliArgs[i+1:]
+			break
+		}
+	}
 	var files []string
-	for args := os.Args[2:]; ; {
+	for args := cliArgs; ; {
 		_ = fset.Parse(args)
 		if fset.NArg() == 0 {
 			break
@@ -136,7 +147,7 @@ func main() {
 		}
 		fmt.Printf("ok: %s verified%s (%d proof obligations sent to the solver)\n", file, files, solver.Queries())
 	case "emit-c":
-		fmt.Print(cgen.Generate(prog))
+		fmt.Print(generate(prog, file, *debug))
 	case "build", "run":
 		bin := *out
 		if bin == "" {
@@ -147,12 +158,12 @@ func main() {
 				bin = filepath.Join(tmp, "prog")
 			}
 		}
-		if err := compileC(cgen.Generate(prog), bin, *cflags, prog.Links, *ldflags); err != nil {
+		if err := compileC(generate(prog, file, *debug), bin, cflagsFor(*cflags, *debug), prog.Links, *ldflags); err != nil {
 			fmt.Fprintln(os.Stderr, "tygin:", err)
 			os.Exit(1)
 		}
 		if cmd == "run" {
-			c := exec.Command(bin)
+			c := exec.Command(bin, progArgs...)
 			c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
 			if err := c.Run(); err != nil {
 				if ee, ok := err.(*exec.ExitError); ok {
@@ -278,6 +289,9 @@ func compileC(csrc, bin, cflags string, links []syntax.Link, ldflags string) err
 			args = append(args, "-l"+ln.Path)
 		}
 	}
+	if strings.Contains(csrc, "TYGIN_LIBM") {
+		args = append(args, "-lm") // float math built-ins
+	}
 	args = append(args, strings.Fields(ldflags)...)
 	c := exec.Command(cc, args...)
 	c.Stdout, c.Stderr = os.Stderr, os.Stderr
@@ -290,4 +304,21 @@ func compileC(csrc, bin, cflags string, links []syntax.Link, ldflags string) err
 func isTerminal() bool {
 	fi, err := os.Stderr.Stat()
 	return err == nil && fi.Mode()&os.ModeCharDevice != 0
+}
+
+// generate emits C for the program; with debug it carries #line
+// directives that point at the .tgn files.
+func generate(prog *syntax.Program, file string, debug bool) string {
+	if debug {
+		return cgen.GenerateDebug(prog, file)
+	}
+	return cgen.Generate(prog)
+}
+
+// cflagsFor adds -g -O0 for a debug build unless --cflags was given.
+func cflagsFor(cflags string, debug bool) string {
+	if debug && cflags == "-O2" {
+		return "-g -O0"
+	}
+	return cflags
 }

@@ -902,6 +902,10 @@ func tyEq(a, b Ty) (static.Term, bool) {
 		if _, ok := b.(TyStr); ok {
 			return static.Bool(true), true
 		}
+	case TyFloat:
+		if _, ok := b.(TyFloat); ok {
+			return static.Bool(true), true
+		}
 	case TyUnit:
 		if _, ok := b.(TyUnit); ok {
 			return static.Bool(true), true
