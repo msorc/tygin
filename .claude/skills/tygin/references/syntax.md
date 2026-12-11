@@ -42,7 +42,7 @@ Declarations (top level, any order; lemmas may only call earlier lemmas):
 | `spec fn sorted(a: arr(int), n: int) -> bool = ...` | erased; without `= ...` it is uninterpreted |
 | `lemma l(a: nat) requires P ensures Q decreases a { ... }` | proof by calls/induction; erased |
 | `axiom ax(a: int) requires P ensures Q` | trusted fact |
-| `import "lib/ints"` / `import "lib/stock" as stock` | at file start; path relative to this file |
+| `import "lib/ints"` / `import "lib/stock" as stock` / `import "std/vec"` | at file start; path relative to this file; `std/...` is the built-in standard library |
 | `link "m"` / `link "glue.c"` | at file start, with imports: a C library (`-lm`) or a C file (relative to this file) for the build |
 | `extern fn f(x: int) -> (r: int) requires P ensures Q = "c_f"` | a C function: no body, `requires` proved at calls, `ensures` trusted; `= "..."` names the C symbol (default: `f`) |
 | `extern type conn drop "conn_close"` | opaque linear C handle (`void *`); `free(c)` calls `conn_close` |
@@ -362,7 +362,7 @@ fn main() {
 ### Closures
 
 ```tygin
-import "../apps/lib/vec"
+import "std/vec"
 
 fn climb(step: fn(x: int) -> (r: int) ensures r > x, v: int) -> (r: int) ensures r > v =
   step(v)
@@ -777,9 +777,9 @@ import "lib/ints"            // every declaration of lib/ints.tgn, unqualified
 import "lib/stock" as stock  // qualified: stock.item, stock.take(it, 3), stock.Low
 ```
 
-Paths are relative to the importing file. Imports come first. Plain
-imports share one namespace (duplicate names are errors). The
-repository's `apps/lib/` has the collections (`vec`, `map`, `set`,
+Paths are relative to the importing file, except `std/...`, the
+standard library built into `tygin`. Imports come first. Plain
+imports share one namespace (duplicate names are errors). `std/` has the collections (`vec`, `map`, `set`,
 `deque`, `hashmap` with the trait `Hash` in `hash`), `order` (generic
 `max`, `min`, `sort`) and `mset` (multisets for permutation proofs).
 

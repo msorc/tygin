@@ -1,6 +1,6 @@
-// JSON (apps/lib/json.tgn): parse, look inside, build, print. Errors say
+// JSON (std/json.tgn): parse, look inside, build, print. Errors say
 // where. 'tygin test examples/json.tgn' runs the test fns below.
-import "../apps/lib/json"
+import "std/json"
 
 // show parses src and prints the compact form, or the error.
 fn show(src: str) {

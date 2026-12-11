@@ -1,6 +1,6 @@
 // expect: 'v.n' is an index of 'v': it exists only in proofs
 // v.n names the length index of a vec in proofs; at runtime use vec_len.
-import "../../apps/lib/vec"
+import "std/vec"
 
 fn main() {
   var v = vec_push(vec_new(0), 1);

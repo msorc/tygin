@@ -98,8 +98,7 @@ Bad(code: int) where !ok, Good(v: int(n)) where ok && 300 <= n && n <=
 ## Sorting and binary search
 
 `sorted` is a `spec fn`; `perm` and `swap` come from the multiset
-library in the Tygin repository (`apps/lib/mset.tgn`; the import path
-is relative to the importing file, `.tgn` optional). Doing every write
+library of the standard library (`std/mset.tgn`, `import "std/mset"`). Doing every write
 through `swap` keeps `perm(a, old(a), n)` invariant for free. The
 selection sort's second invariant ("everything sorted so far is <=
 everything left") is what lets the new minimum extend the sorted prefix.
@@ -107,7 +106,7 @@ everything left") is what lets the new minimum extend the sorted prefix.
 ```tygin
 // Selection sort proved sorted AND a permutation, then a binary search
 // whose answer is exact. The mset library path is relative to this file.
-import "../apps/lib/mset"
+import "std/mset"
 
 spec fn sorted(a: arr(int), n: int) -> bool =
   forall i, j :: 0 <= i && i <= j && j < n ==> a[i] <= a[j]
@@ -622,13 +621,13 @@ fn main() {
 ## Collections: vec, map, set, deque
 
 Do not write a growable array or a dictionary by hand: import the
-verified library (`apps/lib/` in the Tygin repository; the path is
-relative to your file). Each collection is a linear record held in a
+verified library (`std/` in the Tygin repository, built into `tygin`:
+`import "std/vec"`, from any file). Each collection is a linear record held in a
 `var`; functions that change its size take it and give it back.
 
 ```tygin
-import "../apps/lib/vec"
-import "../apps/lib/map"
+import "std/vec"
+import "std/map"
 
 // Read n, then n ints; print each distinct value with its count, in
 // increasing order, and the values in input order.
@@ -677,7 +676,7 @@ fn main() {
   the impl:
 
 ```tygin
-import "../apps/lib/hashmap"
+import "std/hashmap"
 
 enum Color { Red, Green, Blue }
 
@@ -700,7 +699,7 @@ fn main() {
 
 ## Parsing and printing JSON
 
-`apps/lib/json.tgn` (`docs/language/json.md`) has a linear `json` value
+`std/json.tgn` (`docs/language/json.md`) has a linear `json` value
 (`JNull`, `JBool`, `JInt`, `JNum`, `JStr`, `JArr(jlist)`, `JObj(jfields)`),
 `json_parse(&text) -> result[json, json_error]`, `json_to_text`,
 `json_to_pretty`, `json_get(v, "key")` (an `option[json]` **copy** to
@@ -710,7 +709,7 @@ write a function over `&json` / `&jlist(n)` and `match` on the borrowed
 value (recursion `decreases n`).
 
 ```tygin
-import "../apps/lib/json"
+import "std/json"
 
 fn main() {
   let t = text_of("{\"items\": [1, 2, 3], \"ok\": true}");

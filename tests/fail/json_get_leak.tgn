@@ -1,5 +1,5 @@
 // expect: json 'x' is never used up
-import "../../apps/lib/json"
+import "std/json"
 
 // json_get gives a copy that the caller owns.
 fn main() {

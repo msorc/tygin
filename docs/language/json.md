@@ -1,12 +1,12 @@
 # JSON
 
-`apps/lib/json.tgn` parses, inspects, builds and prints JSON. It is
+`std/json.tgn` parses, inspects, builds and prints JSON. It is
 ordinary Tygin code, verified like the rest: every byte read is proved in
 bounds, the parser and the printers are proved to terminate, and a
 parsed value is linear, so it is freed exactly once.
 
 ```tygin
-import "../../apps/lib/json"
+import "std/json"
 
 fn main() {
   let src = text_of("{\"name\": \"Ana\", \"tags\": [\"a\", \"b\"], \"age\": 31}");
@@ -101,7 +101,7 @@ borrowed value: `match` on a borrowed `json` binds the parts as borrowed
 too.
 
 ```tygin
-import "../../apps/lib/json"
+import "std/json"
 
 // The sum of the ints of an array, reading the elements in place.
 fn total(l: &jlist(n)) -> int decreases n =

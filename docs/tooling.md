@@ -41,6 +41,30 @@ error: 'twice' is defined twice
   = files imported without 'as' share their top-level names; rename one, or import with 'as'
 ```
 
+### The standard library
+
+An import path that starts with `std/` names a module of the standard
+library: `import "std/vec"`, `import "std/hashmap" as hm`. It works
+from any file in any directory, because the library (the `.tgn` files of
+the repository's [std/](../std) directory) is embedded in the `tygin`
+binary. The modules are `vec`, `map`, `set`, `deque`, `hashmap`, `hash`,
+`order` and `mset` ([collections](language/collections.md)). Diagnostics
+inside them name the file `std/vec.tgn`. An unknown module is an error
+that lists the available ones:
+
+```
+error: unknown standard library module "vecs"
+  = available: deque, hash, hashmap, map, mset, order, set, vec
+```
+
+`TYGIN_STD=/path/to/dir` replaces the embedded library by a directory of
+`.tgn` files (to try a modified library). The language server then
+links definitions into that directory; with the embedded copy it has no
+file to open, so go-to-definition on a std name gives no location (hover
+still works). Inside `std/`, files import each other by plain names
+(`import "hash"`). Relative imports of your own files work as before; a
+path starting with `std/` always means the library.
+
 ### Qualified imports
 
 `import "path" as name` keeps the file's declarations behind a prefix:
@@ -355,7 +379,7 @@ Each test runs in its own process (one binary, started once per test with
 the test's name), so a test that crashes, deadlocks (exit status 3) or runs
 too long (`-timeout`, default one minute) fails only itself, leaks do not
 carry over, and tests may use tasks and channels, `extern fn`s and the
-collections (`import "../apps/lib/vec"`). Output of a passing test is
+collections (`import "std/vec"`). Output of a passing test is
 hidden unless `-v`. The other flags (`-j`, `--check-overflow`, `--cflags`,
 `--ldflags`, `-g`) work as for `run`.
 

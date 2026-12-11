@@ -1,5 +1,5 @@
 // expect: json 'v' is never used up
-import "../../apps/lib/json"
+import "std/json"
 
 // A parsed value owns its texts and children: dropping it leaks them.
 fn main() {

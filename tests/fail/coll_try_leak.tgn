@@ -1,6 +1,6 @@
 // expect: 'v' would leak if this '?' returns early
 // A record 'var' still holding a vec at a '?' would leak on the early return.
-import "../../apps/lib/vec"
+import "std/vec"
 
 fn first(o: option[int]) -> option[int] {
   var v = vec_new(0);

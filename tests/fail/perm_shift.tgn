@@ -2,7 +2,7 @@
 // An insertion step that shifts instead of swapping: it duplicates
 // a[j - 1] and drops a[j], so the multiset changes. mset_store says
 // exactly how, and that is not a permutation.
-import "../../apps/lib/mset"
+import "std/mset"
 
 fn sort_step(a: &arr(int, n), i: int) requires 0 <= i && i < n ensures perm(a, old(a), n) {
   var j = i;

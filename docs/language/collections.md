@@ -1,23 +1,23 @@
 # Collections
 
-Tygin's standard collections are ordinary Tygin code in `apps/lib/`,
+Tygin's standard collections are ordinary Tygin code in `std/`,
 verified like any program: a growable vector, an ordered map, an
 ordered set, a double-ended queue and a hash map. Lookups that may find nothing
-give the built-in [`option[T]`](errors.md) (`None` / `Some(value)`). Import the ones you need (the
-path is relative to your file) instead of hand-rolling arrays with a
+give the built-in [`option[T]`](errors.md) (`None` / `Some(value)`). Import the ones you need
+(`import "std/vec"`: the standard library, found wherever your file is) instead of hand-rolling arrays with a
 length:
 
-| File | Type | What |
+| Module | Type | What |
 |---|---|---|
-| `apps/lib/vec.tgn` | `vec[T](n, c)` | growable vector: `n` elements, capacity `c` |
-| `apps/lib/map.tgn` | `map[K, V](n, c)` | ordered map: `n` entries with distinct keys, sorted, binary search |
-| `apps/lib/set.tgn` | `set[T](n, c)` | ordered set of `n` elements, on top of `map` |
-| `apps/lib/deque.tgn` | `deque[T](n, c)` | double-ended queue: a ring buffer |
-| `apps/lib/hashmap.tgn` | `hashmap[K, V](n, c)` | hash map: `n` entries in `c` slots, open addressing; keys need the trait `Hash` (`apps/lib/hash.tgn`) |
+| `std/vec.tgn` | `vec[T](n, c)` | growable vector: `n` elements, capacity `c` |
+| `std/map.tgn` | `map[K, V](n, c)` | ordered map: `n` entries with distinct keys, sorted, binary search |
+| `std/set.tgn` | `set[T](n, c)` | ordered set of `n` elements, on top of `map` |
+| `std/deque.tgn` | `deque[T](n, c)` | double-ended queue: a ring buffer |
+| `std/hashmap.tgn` | `hashmap[K, V](n, c)` | hash map: `n` entries in `c` slots, open addressing; keys need the trait `Hash` (`std/hash.tgn`) |
 
 ```tygin
-import "../../apps/lib/vec"
-import "../../apps/lib/set"
+import "std/vec"
+import "std/set"
 
 fn main() {
   var v = vec_new(0);
@@ -108,7 +108,7 @@ first `n` elements are the vector):
 | `vec_set_int(v, i, x)` | `v.data == old(v.data)[i := x]` |
 
 ```tygin
-import "../../apps/lib/vec"
+import "std/vec"
 
 // The squares 0, 1, 4, ...: the loop invariant says what is inside,
 // and the 'ensures' passes it on.
@@ -155,7 +155,7 @@ order.
 | `map_find(m, k)` | `-> int` | where `k` is or would go: `0 <= i <= n` |
 
 ```tygin
-import "../../apps/lib/map"
+import "std/map"
 
 enum Fruit { Apple, Pear, Plum }
 
@@ -183,7 +183,7 @@ empty, so reading `map_key(m, 0)` needs a test first:
 
 ```
 error: precondition of 'map_key' may not hold
-  = 'map_key' (apps/lib/map.tgn:123) requires 0 <= i && i < n
+  = 'map_key' (std/map.tgn:123) requires 0 <= i && i < n
   = cannot prove: 0 < m.n
   = counterexample: m.n = 0
 ```
@@ -217,7 +217,7 @@ the buffer doubles.
 | `deque_len(d)` | `-> int(n)` | |
 
 ```tygin
-import "../../apps/lib/deque"
+import "std/deque"
 
 // The sum of the last three values seen, with a sliding window.
 fn main() {
@@ -244,7 +244,7 @@ and a state per slot: empty, full or removed). Removing leaves a
 removed mark that lookups step over and inserts reuse; the map grows
 (doubling, or rehashing at the same size when most slots are marks)
 before it gets half full, so inserts and lookups take O(1) expected
-time. Keys need `Hash + Eq`: `apps/lib/hash.tgn` (imported by
+time. Keys need `Hash + Eq`: `std/hash.tgn` (imported by
 `hashmap.tgn`) has the trait and impls for `int` and `bool`; give your
 key types an `impl Hash`. Walking the map visits slots in no particular
 order.
@@ -262,7 +262,7 @@ order.
 | `hashmap_full(m, i)`, `hashmap_key(m, i)`, `hashmap_val(m, i)` | `&hashmap[K, V](n, c), int -> bool` / `K` / `V` | slot `i`; require `0 <= i < c` |
 
 ```tygin
-import "../../apps/lib/hashmap"
+import "std/hashmap"
 
 enum Fruit { Apple, Pear, Plum }
 
@@ -297,8 +297,8 @@ fn main() {
 `option`, `?` passes a `None` on:
 
 ```tygin
-import "../../apps/lib/vec"
-import "../../apps/lib/map"
+import "std/vec"
+import "std/map"
 
 // The last element of v plus the value stored under that key, if any.
 fn last_lookup(v: vec[int](n, c), m: &map[int, int](p, q)) -> option[int] {
@@ -331,7 +331,7 @@ at run time against the capacity, not the length: prefer
 `vec_try_get`.
 
 ```tygin
-import "../../apps/lib/vec"
+import "std/vec"
 
 checked fn fourth(k: int) -> int {
   var v = vec_new(0);
@@ -355,7 +355,7 @@ fn main() {
 
 - **Names are prefixed** (`vec_push`, `map_insert`, ...): plain imports
   share one namespace and there are no methods yet. The libraries can
-  also be imported with `as` (`import "../../apps/lib/vec" as v` gives
+  also be imported with `as` (`import "std/vec" as v` gives
   `v.vec_push`). `option` is the built-in one; a program that declares
   its own `option` replaces it for the libraries too, so keep the shape
   `enum option[T: type] { None, Some(value: T) }` if you do.

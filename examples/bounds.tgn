@@ -1,7 +1,7 @@
 // Bounds on type parameters: a generic states what it needs from T,
 // is checked once against that, and each call is checked to pass a
 // type that has it.
-import "../apps/lib/order"
+import "std/order"
 
 enum Level { Low, Mid, High }
 enum option[T: type] { None, Some(value: T) }
