@@ -324,7 +324,13 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   `map_in_keys(m.keys, n, k)` / `map_in_keys(s.items.keys, n, x)`,
   inserts add and keep keys, removals take one out, `map_get_or` gives
   the stored value, and the keys are sorted (`map_key(m, i) <
-  map_key(m, i + 1)`); with float keys only sizes are proved. They
+  map_key(m, i + 1)`); with float keys only sizes are proved. Hash maps
+  with int or simple-enum keys state theirs through the key set
+  `hashmap_dom(m.keys, m.state, c)` (an array indexed by key):
+  `hashmap_has(m, k) == hashmap_dom(..)[k]`, `hashmap_insert` gives
+  `dom(r) == dom(m)[k := true]`, `hashmap_remove` `[k := false]`,
+  `hashmap_get_or` the value `hashmap_at(m.keys, m.vals, m.state,
+  c)[k]`, other keys keep theirs (`h.c` is a var map's capacity). They
   are linear records: `var v = vec_new(0); v = vec_push(v, x); ...
   free(v);`, with `v.n` (the length index) in loop invariants. Keys and
   set elements are `Copy`/`Ord` scalars and simple enums, but a `vec`, a

@@ -308,6 +308,30 @@ trait Hash {
 }
 ```
 
+For int, bool and simple-enum types the hash is also a function in
+specifications: `hash[Self = T](x)` is the hash of `x`, and every call
+of the impl gives exactly that value. The solver knows nothing else
+about it (not that `hash` of an int is the int, nor which slot it
+picks), so a proof may rely only on equal keys hashing alike; the hash
+map's invariant states its probe sequences with it. A specification
+must name the type (`hash(x)` alone is an error there), and other key
+types have no static hash.
+
+```tygin
+import "std/hash"
+
+fn same(a: int, b: int) -> bool requires a == b {
+  let x = hash(a);
+  let y = hash(b);
+  assert x == hash[Self = int](a);
+  x == y  // proved true: equal keys hash alike
+}
+
+fn main() {
+  println(same(4, 4));  // true
+}
+```
+
 Implement it for your own keys. Equal values must hash alike, and the
 checker proves it for every impl of this trait: `hash` must be
 deterministic (it, and everything it calls, computes only from its

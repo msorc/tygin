@@ -551,14 +551,79 @@ error: this Hash impl may not be deterministic: it calls 'now_ms', whose result 
   = reached from the impl at line 12 through mix -> salt
 ```
 
+### What a hash map proves
+
+For **int keys** (and `nat`, `u8` .. `i32`) and **simple-enum keys**
+the contents are specified as two functions of the map's arrays:
+
+- `hashmap_dom(m.keys, m.state, c)`: the set of keys, an array indexed
+  by key (`dom[k]` is true when `k` is a key); `hashmap_in(m.keys,
+  m.state, c, k)` is `dom[k]`.
+- `hashmap_at(m.keys, m.vals, m.state, c)`: the value of each key
+  (`at[k]`, meaningful when `k` is a key), for int and simple-enum
+  values.
+
+`hashmap_insert` gives `dom(r) == dom(m)[k := true]`, `at(r)[k] == v`
+and the old value for every other key; `hashmap_remove` gives `dom(r)
+== dom(m)[k := false]` and keeps the values of the keys left;
+`hashmap_has` and `hashmap_get` (`Some` or not) answer `dom(m)[k]`;
+`hashmap_get_or` gives `at(m)[k]` for a key and `d` otherwise;
+`hashmap_new` has no keys; `hashmap_key(m, i)`/`hashmap_val(m, i)` of
+a full slot give a key and its value. These are quantifier-free facts
+about two arrays, so a program reasons about keys without looking at
+slots, and a wrong claim gets a counterexample:
+
+```tygin
+import "std/hashmap"
+
+fn swap_values(m: hashmap[int, int](n, c), a: int, b: int) -> int requires a != b {
+  let m1 = hashmap_insert(m, a, 10);
+  let m2 = hashmap_insert(m1, b, 20);
+  let x = hashmap_get_or(m2, a, 0);
+  assert x == 10;  // without 'a != b' this fails: x may be 20
+  let m3 = hashmap_remove(m2, a);
+  let gone = hashmap_has(m3, a);
+  let kept = hashmap_get_or(m3, b, 0);
+  assert !gone && kept == 20;
+  free(m3);
+  x
+}
+
+fn main() {
+  println(swap_values(hashmap_new(0, 0), 1, 2));  // 10
+}
+```
+
+In a loop over a `var` map, `h.c` names its capacity:
+`invariant forall j :: 0 <= j && j < i ==> hashmap_in(h.keys, h.state,
+h.c, a[j])`.
+
+Why the implementation is right: the type's invariant says that the
+full slots hold distinct keys and that every slot on a key's probe
+sequence, from the slot of its hash up to the key, is full or removed,
+so a lookup that meets an empty slot has passed every place its key
+could be. The hash there is `hash[Self = K](x)`, the hash as a static
+function: every `impl Hash` is deterministic (below), so for int, bool
+and simple-enum keys each call of the impl gives `hash[Self = T](x)`, an
+uninterpreted function of `x` that specifications may name too. Nothing
+else is known about it (not even that `hash` of an int is the int), so
+no proof depends on what an impl computes.
+
+With other key types (records, texts, `option[T]`) or float, bool or
+str values, the clauses that need their contents are dropped (bool and
+float contents do not fit the `arr(int)` functions; other contents are
+not tracked) and only sizes are proved. Neither are sizes exact: an
+insert adds at most one entry (`n <= p <= n + 1`), but not "exactly
+when the key is new".
+
 | Function | Type | Notes |
 |---|---|---|
-| `hashmap_new(k0, v0)` | `-> hashmap[K, V](0, 8)` | `k0`, `v0` fill unused slots |
-| `hashmap_insert(m, k, v)` | `hashmap[K, V](n, c), K, V -> hashmap[K, V](p, _)` | sets or adds; `n <= p <= n + 1` |
-| `hashmap_remove(m, k)` | `hashmap[K, V](n, c), K -> hashmap[K, V](p, c)` | `p == n` or `p == n - 1` |
-| `hashmap_get(m, k)` | `&hashmap[K, V](n, c), K -> option[V]` | |
-| `hashmap_get_or(m, k, d)` | `&hashmap[K, V](n, c), K, V -> V` | `d` when `k` is missing |
-| `hashmap_has(m, k)` | `-> bool` | |
+| `hashmap_new(k0, v0)` | `-> hashmap[K, V](0, 8)` | `k0`, `v0` fill unused slots; no keys |
+| `hashmap_insert(m, k, v)` | `hashmap[K, V](n, c), K, V -> hashmap[K, V](p, q)` | sets or adds; `n <= p <= n + 1`; `dom(r) == dom(m)[k := true]`, `at(r)[k] == v`, other values kept |
+| `hashmap_remove(m, k)` | `hashmap[K, V](n, c), K -> hashmap[K, V](p, c)` | `p == n` or `p == n - 1`; `dom(r) == dom(m)[k := false]`, values kept |
+| `hashmap_get(m, k)` | `&hashmap[K, V](n, c), K -> option[V]` | `Some` exactly when `dom(m)[k]` |
+| `hashmap_get_or(m, k, d)` | `&hashmap[K, V](n, c), K, V -> V` | `at(m)[k]` for a key, `d` when `k` is missing |
+| `hashmap_has(m, k)` | `-> bool` | `dom(m)[k]` |
 | `hashmap_size(m)` | `-> int(n)` | |
 | `hashmap_cap(m)` | `-> int(c)` | the number of slots |
 | `hashmap_full(m, i)`, `hashmap_key(m, i)`, `hashmap_val(m, i)` | `&hashmap[K, V](n, c), int -> bool` / `K` / `V` | slot `i`; require `0 <= i < c` |
@@ -668,10 +733,12 @@ fn main() {
   proved and membership is a run-time answer (`map_has`), since the
   checker tracks no contents of float arrays. `map_get` states whether a value exists, not which one
   (use `map_get_or` for that).
-- **Hash maps prove the agreement, not their contents**: every `impl
-  Hash` is checked to hash equal keys alike, but which keys a hash map
-  holds is not tracked, only its size (a proof of lookups after inserts
-  would need an invariant over probe sequences).
+- **Hash maps prove their contents for int and simple-enum keys
+  only**: with bool, record, text or `option` keys (and for float, bool
+  or str values) the membership or value clauses are dropped, and the
+  size is not exact (an insert adds at most one entry, not exactly one
+  for a new key). Every `impl Hash` is still checked to hash equal keys
+  alike.
 - **Records and texts as keys**: `vec`, `deque`, `map` values and
   `textmap` values hold any type, but keys and set elements are `Ord`
   scalars, or texts in `textmap`/`textset`; a set or hash map of records

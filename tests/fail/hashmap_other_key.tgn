@@ -1,0 +1,17 @@
+// expect: cannot prove: x == 10
+// A hash map keeps the value of a key only while no insert of the same
+// key replaces it: here b may equal a, so the value of a may be 20.
+import "std/hashmap"
+
+fn two(m: hashmap[int, int](n, c), a: int, b: int) -> int {
+  let m1 = hashmap_insert(m, a, 10);
+  let m2 = hashmap_insert(m1, b, 20);
+  let x = hashmap_get_or(m2, a, 0);
+  assert x == 10;
+  free(m2);
+  x
+}
+
+fn main() {
+  println(two(hashmap_new(0, 0), 1, 2));
+}

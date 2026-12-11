@@ -118,12 +118,33 @@ func specCall(e *syntax.CallE, s *SpecDef, look lookupFn, implicit implicitFn) s
 	}
 	args := make([]static.Term, len(e.Args))
 	for i, a := range e.Args {
-		args[i] = convAt(a, look, implicit, s.Params[i].S)
+		want := s.Params[i].S
+		if want.IsArray() {
+			// Contents of another sort (bool contents for an arr(int)
+			// parameter): in an instance of a generic, where the sort comes
+			// from a type argument, the clause is dropped (opaque.go).
+			t := conv(a, look, implicit)
+			if t.Sort().IsArray() && t.Sort() != want {
+				throwIf(true, diag.Errorf(a.Info().Pos, "'%s' takes the contents of an %s here, found %s", e.Name, want, t.Sort()))
+			}
+			wantSort(a, t, want)
+			args[i] = t
+			continue
+		}
+		args[i] = convAt(a, look, implicit, want)
 	}
 	return s.apply(args)
 }
 
 var boundCounter atomic.Int64
+
+// boundID names a variable bound by a quantifier. Free variables are
+// named "<name>_N" from each check's own counter (freshVar), so a bound
+// one must use a character they never contain: "q_N" from this
+// process-wide counter once met a program variable named 'q' when
+// several programs were checked in one process, and the canonical
+// renaming then took a free variable for a bound one.
+func boundID() string { return fmt.Sprintf("q!%d", boundCounter.Add(1)) }
 
 // quant converts forall/exists. Bound names shadow outer ones.
 func quant(e *syntax.QuantE, look lookupFn, implicit implicitFn) static.Term {
@@ -134,7 +155,7 @@ func quant(e *syntax.QuantE, look lookupFn, implicit implicitFn) static.Term {
 		if e.Sorts[i] == "bool" {
 			s = static.SBool
 		}
-		vars[i] = &static.Var{ID: fmt.Sprintf("q_%d", boundCounter.Add(1)), Display: n, S: s}
+		vars[i] = &static.Var{ID: boundID(), Display: n, S: s}
 		inner[n] = sym{term: vars[i]}
 	}
 	body := conv(e.Body, func(n string) (sym, bool) {

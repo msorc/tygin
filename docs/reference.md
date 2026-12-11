@@ -114,7 +114,9 @@ compound assignment (`s = s + 1;`).
 In static expressions (contracts, invariants, asserts) also:
 `forall i, j :: P`, `exists k :: P`, `a[i := v]` (an array with one
 element replaced), `a[i..j]` (the slice `a[i]`, ..., `a[j - 1]` from
-index 0), `old(a)`, `len(a)`, and calls to `spec fn`s.
+index 0), `old(a)`, `len(a)`, calls to `spec fn`s, and `hash[Self =
+T](x)`, the hash of an int, bool or simple-enum `x` as a function
+([Traits](language/traits.md#hashing)).
 
 ## Declarations
 
@@ -342,7 +344,7 @@ linear parts), `Show` (`print`, `f"{x}"`); see [Generics](language/generics.md#b
 | `std/set` | `set[T: Ord](n, c)`: `set_new`, `set_add`, `set_remove`, `set_has`, `set_size`, `set_at`; for int elements, membership `map_in_keys(s.items.keys, n, x)` | [Collections](language/collections.md#set-ordered-sets) |
 | `std/deque` | `deque[T](n, f)` (also of records and texts): `deque_new`, `deque_empty`, `deque_push_back`/`_front`, `deque_pop_front`/`_back`, `deque_get`, `deque_at`, `deque_front`, `deque_back`, `deque_len` | [Collections](language/collections.md#deque-double-ended-queues) |
 | `std/textmap`, `std/textset` | `textmap[V](n)` keyed by owned texts: `textmap_new`, `textmap_put`, `textmap_take`, `textmap_index`, `textmap_get`, `textmap_has`, `textmap_size`; `textset(n)`: `textset_new`, `textset_add`, `textset_remove`, `textset_has`, `textset_size` | [Collections](language/collections.md#textmap-and-textset-keyed-by-texts) |
-| `std/hashmap` | `hashmap[K: Hash + Eq, V](n, c)`: `hashmap_new`, `hashmap_insert`, `hashmap_remove`, `hashmap_get`, `hashmap_get_or`, `hashmap_has`, `hashmap_size`, ... | [Collections](language/collections.md#hashmap-hash-maps) |
+| `std/hashmap` | `hashmap[K: Hash + Eq, V](n, c)`: `hashmap_new`, `hashmap_insert`, `hashmap_remove`, `hashmap_get`, `hashmap_get_or`, `hashmap_has`, `hashmap_size`, ...; for int and simple-enum keys `hashmap_dom(m.keys, m.state, c)` (the key set) and `hashmap_at(..)` (the values) | [Collections](language/collections.md#hashmap-hash-maps) |
 | `std/hash` | `trait Hash` (every impl is checked to hash equal keys alike: deterministic, no floats), impls for `int`, `bool` and `option[T]`, `hash_slot(h, c)` | [Traits](language/traits.md#hashing) |
 | `std/order` | `max`, `min`, `clamp`, `max_of`, `min_of`, `index_of`, `is_sorted`, `sort` (generic over `Ord`/`Eq`) | [Generics](language/generics.md#bounds) |
 | `std/mset` | `mset`, `perm`, `swap` and multiset lemmas; `trues`, `bperm`, `swap_bool` for bool arrays | [Specs](language/specs.md#multisets-and-permutations) |

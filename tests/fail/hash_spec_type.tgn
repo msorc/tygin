@@ -1,0 +1,7 @@
+// expect: hash[Self = option[int]] has no static meaning
+// Only the hash of an int, a bool or a simple enum is a static function.
+import "std/hash"
+
+fn f(x: int) -> int ensures result == hash[Self = option[int]](x) = 0
+
+fn main() {}

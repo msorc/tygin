@@ -761,7 +761,11 @@ fn main() {
   order are `s.items.keys[i]`. Sizes only are proved for texts.
 - `hashmap.tgn` is a hash map with the same shape (`hashmap_new(k0, v0)`,
   `hashmap_insert`, `hashmap_get_or`, `hashmap_has`, `hashmap_remove`,
-  sizes proved, not which keys it holds). Its keys need the trait `Hash`
+  sizes proved; for int and simple-enum keys also the key set
+  `hashmap_dom(m.keys, m.state, c)`: `hashmap_has(m, k) ==
+  hashmap_dom(..)[k]`, an insert is `dom(r) == dom(m)[k := true]`,
+  `hashmap_get_or` gives `hashmap_at(m.keys, m.vals, m.state, c)[k]`,
+  other keys keep their values). Its keys need the trait `Hash`
   (from `hash.tgn`, which it imports; impls for int, bool and option[T]) and `Eq`.
   The checker proves every impl hashes equal keys alike: `hash` may
   compute only from its argument (no input, clocks, random numbers,

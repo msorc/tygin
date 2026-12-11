@@ -1,0 +1,11 @@
+// expect: cannot prove: h == 3
+// The hash is a static function the solver knows nothing about, beyond
+// equal keys hashing alike: not even that the int impl returns its key.
+import "std/hash"
+
+fn main() {
+  let h = hash(3);
+  assert h == hash[Self = int](3);
+  assert h == 3;
+  println(h);
+}

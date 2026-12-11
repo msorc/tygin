@@ -9,8 +9,10 @@ The first two items decide whether Tygin stays a verified niche language
 or becomes a general-purpose language that also verifies.
 
 1. **The rest of the collections.** Contents specs where they are
-   still missing: the hash map's membership (an invariant over probe
-   sequences), the value inside `map_get`'s `Some`, and `vec`'s
+   still missing: the hash map's exact size (an insert adds one entry
+   exactly when the key is new: a count of full slots) and its bool
+   keys/values, the value inside `map_get`'s (and `hashmap_get`'s)
+   `Some`, and `vec`'s
    contents through the generic functions rather than `vec_*_int`;
    hash maps with record or text values, and keys that are texts in the
    generic `map`/`set`/`hashmap` (an order bound for linear types, so

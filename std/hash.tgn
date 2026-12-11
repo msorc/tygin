@@ -10,6 +10,13 @@
 //   impl Hash for Color {
 //     fn hash(c: &Color) -> int = match c { Red => 1, Green => 2, Blue => 3 }
 //   }
+//
+// For int, bool and simple-enum keys the hash is also a static function:
+// in specifications hash[Self = T](x) is the hash of x at type T, and
+// every call of the impl gives exactly that value. Nothing else is known
+// about it (not even what the impl computes), so a proof may rely only
+// on equal keys hashing alike; std/hashmap.tgn states its probe
+// sequences with it.
 
 overflow check
 
@@ -31,11 +38,22 @@ impl[T: Hash] Hash for option[T] {
   fn hash(o: &option[T]) -> int = match o { None => 7919, Some(v) => hash(v) }
 }
 
+// hash_slot_of(h, c) is the slot of a table of c slots that the hash h
+// maps to. It is uninterpreted, with its definition in an axiom, so the
+// solver sees the remainder only where a proof calls the axiom (the hash
+// map's invariants mention the slot of every key).
+spec fn hash_slot_of(h: int, c: int) -> int
+
+axiom hash_slot_of_def(h: int, c: int)
+  requires c > 0
+  ensures hash_slot_of(h, c) == (if h % c < 0 { h % c + c } else { h % c })
+
 // hash_slot maps a hash to a slot of a table of c slots.
 fn hash_slot(h: int, c: int) -> (i: int)
   requires c > 0
-  ensures 0 <= i && i < c
+  ensures 0 <= i && i < c && i == hash_slot_of(h, c)
 {
+  hash_slot_of_def(h, c);
   let r = h % c;
   if r < 0 { r + c } else { r }
 }

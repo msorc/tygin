@@ -462,8 +462,35 @@ it calls use only built-ins whose result depends on their arguments,
 no extern fn, no function value, no `select`; Tygin has no global
 state), and the key type holds no float, the one `Eq` type whose `==`
 is not identity (`0.0 == -0.0`). Together they give the agreement for
-every key type. The hash map's own contents (which keys it holds) are
-not specified: that needs an invariant over probe sequences.
+every key type.
+
+The agreement also makes the hash a function the solver may name: for
+a key type whose values are static terms (int, bool, simple enums by
+tag), `hash[Self = T](x)` in a specification is an uninterpreted
+function, and each runtime call of the impl assumes its result equals
+it (`check/hashspec.go`). This is sound because the impl is
+deterministic and `==` on such keys is equality of the terms; it
+promises nothing about the value, so no proof depends on what an impl
+computes. With it the hash map's type invariant states the probe
+discipline: full slots hold distinct keys, and every slot from the
+slot of a key's hash (`hash_slot_of`, defined by an axiom so its `%`
+stays out of other proofs) up to the key is full or removed. That is
+what makes "an empty slot ends the search" a proof. The proofs of
+insert, rehash and remove move keys between slots (a rehash with ghost
+arrays mapping old slots to new and back), and stating their effect as
+"for every old slot there is a new one with its key, and the reverse"
+makes two existential facts that feed each other: Z3 instantiates them
+in a loop, and a wrong claim times out instead of getting a
+counterexample. So the public contracts speak about two uninterpreted
+functions of the arrays instead: the key set `hashmap_dom(keys, state,
+c)` (an array indexed by key) and the values `hashmap_at(keys, vals,
+state, c)`, related to the slots by two axioms that only the library
+calls (the value one requires distinct keys, so it never defines two
+values for a key). An insert is then `dom(r) == dom(m)[k := true]`,
+quantifier-free, and user proofs about keys are fast both ways. The
+functions take `arr(int)`, so bool keys or values (whose contents are
+`arr(bool)`) drop those clauses like untracked contents: a spec fn or
+lemma argument of another contents sort is opaque in an instance.
 
 ## Errors as values
 

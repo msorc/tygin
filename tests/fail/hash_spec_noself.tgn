@@ -1,0 +1,8 @@
+// expect: write hash[Self = T](x)
+// In a specification the hash names its key type.
+import "std/hash"
+
+fn main() {
+  let h = hash(3);
+  assert h == hash(3);
+}

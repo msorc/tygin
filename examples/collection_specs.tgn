@@ -4,8 +4,13 @@
 // map type's invariant), map_insert adds its key and keeps the others,
 // map_remove takes its key out, and map_has / set_has / map_get_or
 // answer with exactly that. So these facts are proved, not tested.
+// std/hashmap states the same for int and simple-enum keys through the
+// set of keys hashmap_dom(m.keys, m.state, c) (an array indexed by key)
+// and the values hashmap_at(m.keys, m.vals, m.state, c): an insert adds
+// its key, a removal takes it out, the other entries stay.
 import "std/set"
 overflow check
+import "std/hashmap"
 
 // Every element of a ends up in the set: set_add makes x a member and
 // keeps the members it had, which preserves the invariant.
@@ -50,6 +55,42 @@ fn increasing(s: &set[int](n, c)) -> bool {
   ok
 }
 
+// Every element of a becomes a key of the hash map, with the index of
+// its last occurrence as its value.
+fn positions(a: &arr(int, n)) -> (h: hashmap[int, int](p, q))
+  ensures forall j :: 0 <= j && j < n ==> hashmap_in(h.keys, h.state, q, a[j])
+{
+  var h = hashmap_new(0, 0);
+  for i in 0..n
+    invariant forall j :: 0 <= j && j < i ==> hashmap_in(h.keys, h.state, h.c, a[j])
+  {
+    h = hashmap_insert(h, a[i], i);
+  }
+  h
+}
+
+enum Coin { Penny, Nickel, Dime }
+
+impl Hash for Coin {
+  fn hash(c: &Coin) -> int = match c { Penny => 1, Nickel => 5, Dime => 10 }
+}
+
+// A hash map keyed by an enum: what is written is read back, a removed
+// key is gone and the others keep their values.
+fn wallet() -> int {
+  var w = hashmap_new(Penny, 0);
+  w = hashmap_insert(w, Dime, 3);
+  w = hashmap_insert(w, Penny, 7);
+  w = hashmap_insert(w, Dime, 4);  // replaces 3
+  w = hashmap_remove(w, Penny);
+  let dimes = hashmap_get_or(w, Dime, 0);
+  let pennies = hashmap_has(w, Penny);
+  let nickels = hashmap_get_or(w, Nickel, 0);
+  assert dimes == 4 && !pennies && nickels == 0;
+  free(w);
+  dimes
+}
+
 fn main() {
   let a = arr_new(6, 0);
   for i in 0..6 invariant true {
@@ -61,7 +102,14 @@ fn main() {
   println(h);              // true
   println(set_size(s));    // 3: 0 1 4
   println(increasing(s));  // true
+  let pos = positions(a);
+  let has0 = hashmap_has(pos, a[5]);
+  assert has0;                          // proved by positions' ensures
+  println(has0);                        // true
+  println(hashmap_get_or(pos, 4, -1));  // 3: a is 0 1 4 4 1 0
+  free(pos);
   free(a);
   free(s);
   println(roundtrip(7, 42, 3));  // 42
+  println(wallet());             // 4
 }

@@ -331,7 +331,7 @@ func (fs *fstate) sliceData(a TyArr, i, l static.Term) static.Term {
 	if c, ok := i.(static.IntC); ok && c.V == 0 && a.Data != nil {
 		fs.assume(static.Eq(r, a.Data)) // r[k] == a[k] for every k
 	} else if a.Data != nil {
-		k := &static.Var{ID: fmt.Sprintf("q_%d", boundCounter.Add(1)), Display: "k", S: static.SInt}
+		k := &static.Var{ID: boundID(), Display: "k", S: static.SInt}
 		fs.assume(&static.Quant{All: true, Vars: []*static.Var{k}, Body: static.Implies(
 			static.And(static.Bin("<=", static.Int(0), k), static.Bin("<", k, l)),
 			static.Eq(static.Select(r, k), static.Select(a.Data, static.Bin("+", i, k))))})

@@ -14,16 +14,68 @@
 // Keys need Hash (hash.tgn: int, bool, and the types you write an impl
 // for) and Eq; values need Copy. The size is tracked: an insert adds at
 // most one entry, a removal takes at most one. That equal keys hash
-// alike is proved for every impl of Hash (hash.tgn); which keys are
-// present is not specified (it would need an invariant over probe
-// sequences): hashmap_has and hashmap_get answer at run time.
+// alike is proved for every impl of Hash (hash.tgn).
+//
+// For int keys (and nat, u8 .. i32) and simple-enum keys the contents
+// are specified too, as two functions of the arrays: the set of keys,
+// hashmap_dom(m.keys, m.state, c)[k] (also written hashmap_in(m.keys,
+// m.state, c, k)), and the value of a key, hashmap_at(m.keys, m.vals,
+// m.state, c)[k] (for int and simple-enum values).
+// hashmap_insert adds its key with its value and keeps the other
+// entries, hashmap_remove takes its key out and keeps the others,
+// hashmap_has / hashmap_get tell whether a key is in the set, and
+// hashmap_get_or gives its value. For other key or value types these
+// clauses are dropped (bool and float contents do not fit them, the
+// contents of other arrays are not tracked); only sizes are proved.
+//
+// Why this is right: the type's invariant says that the full slots
+// hold distinct keys and that every slot on a key's probe sequence,
+// from the slot of its hash (hash[Self = K], the hash as a static
+// function: hash.tgn) up to the key, is full or removed. So a lookup
+// that meets an empty slot has passed every place its key could be.
 
 overflow check
 
 import "hash"
 
+// hashmap_dist is how many steps the probe sequence from slot h takes
+// to reach slot s in a table of c slots (it wraps around at c).
+spec fn hashmap_dist(h: int, s: int, c: int) -> int =
+  if h <= s { s - h } else { s + c - h }
+
+// hashmap_before: slot j comes before slot s on the probe sequence of a
+// key with hash h.
+spec fn hashmap_before(h: int, j: int, s: int, c: int) -> bool =
+  hashmap_dist(hash_slot_of(h, c), j, c) < hashmap_dist(hash_slot_of(h, c), s, c)
+
+// hashmap_dom(m.keys, m.state, c) is the set of keys of a map m of c
+// slots, as an array indexed by key: dom[k] is true when k is a key. The
+// functions below state their effect on it (hashmap_insert adds k:
+// dom(r) == dom(m)[k := true]), so a program reasons about keys without
+// looking at slots. It is uninterpreted; the axiom below defines it,
+// and only this file calls the axiom.
+spec fn hashmap_dom(keys: arr(int), state: arr(int), c: int) -> arr(bool)
+
+// hashmap_at(m.keys, m.vals, m.state, c)[k] is the value of the key k
+// (when k is a key).
+spec fn hashmap_at(keys: arr(int), vals: arr(int), state: arr(int), c: int) -> arr(int)
+
+// hashmap_in: k is a key of the map.
+spec fn hashmap_in(keys: arr(int), state: arr(int), c: int, k: int) -> bool =
+  hashmap_dom(keys, state, c)[k]
+
+axiom hashmap_dom_def(keys: arr(int), state: arr(int), c: int)
+  ensures forall x :: hashmap_dom(keys, state, c)[x] == (exists u :: 0 <= u && u < c && state[u] == 1 && keys[u] == x)
+
+// The value is well defined since a map's keys are distinct.
+axiom hashmap_at_def(keys: arr(int), vals: arr(int), state: arr(int), c: int)
+  requires forall u, w :: 0 <= u && u < w && w < c && state[u] == 1 && state[w] == 1 ==> keys[u] != keys[w]
+  ensures forall u :: 0 <= u && u < c && state[u] == 1 ==> hashmap_at(keys, vals, state, c)[keys[u]] == vals[u]
+
 type hashmap[K: Hash + Eq, V: Copy](n, c)
   requires 0 <= n && n <= c && c > 0 && c <= 1099511627776
+  requires forall u, w :: 0 <= u && u < w && w < c && state[u] == 1 && state[w] == 1 ==> keys[u] != keys[w]
+  requires forall s, j :: 0 <= s && s < c && 0 <= j && j < c && state[s] == 1 && hashmap_before(hash[Self = K](keys[s]), j, s, c) ==> state[j] != 0
 {
   keys: arr(K, c),
   vals: arr(V, c),
@@ -35,30 +87,51 @@ type hashmap[K: Hash + Eq, V: Copy](n, c)
 impl hashmap {
   // hashmap_new makes an empty map with room for 8 slots. k0 and v0 fill
   // the unused slots; they are never read back.
-  fn hashmap_new[K: Hash + Eq, V: Copy](k0: K, v0: V) -> hashmap[K, V](0, 8) =
-    hashmap { keys: arr_new(8, k0), vals: arr_new(8, v0), state: arr_new(8, 0), size: 0, gone: 0 }
-
-  // hashmap_insert sets the value of k, adding the entry if k is new.
-  fn hashmap_insert[K: Hash + Eq, V: Copy](m: hashmap[K, V](n, c), k: K, v: V) -> hashmap[K, V](p, _)
-    ensures n <= p && p <= n + 1
+  fn hashmap_new[K: Hash + Eq, V: Copy](k0: K, v0: V) -> (r: hashmap[K, V](0, 8))
+    ensures forall x :: !hashmap_dom(r.keys, r.state, 8)[x]
   {
-    if 2 * (m.size + m.gone + 1) > c {
-      hashmap_put(hashmap_grow(m), k, v)
-    } else {
-      hashmap_put(m, k, v)
-    }
+    let r = hashmap { keys: arr_new(8, k0), vals: arr_new(8, v0), state: arr_new(8, 0), size: 0, gone: 0 };
+    hashmap_dom_def(r.keys, r.state, 8);
+    r
+  }
+
+  // hashmap_insert sets the value of k, adding the entry if k is new. The
+  // other entries stay, and no other entry appears.
+  fn hashmap_insert[K: Hash + Eq, V: Copy](m: hashmap[K, V](n, c), k: K, v: V) -> (r: hashmap[K, V](p, q))
+    ensures n <= p && p <= n + 1
+    ensures hashmap_dom(r.keys, r.state, q) == hashmap_dom(m.keys, m.state, c)[k := true]
+    ensures hashmap_at(r.keys, r.vals, r.state, q)[k] == v
+    ensures forall x :: hashmap_dom(m.keys, m.state, c)[x] && x != k ==> hashmap_at(r.keys, r.vals, r.state, q)[x] == hashmap_at(m.keys, m.vals, m.state, c)[x]
+  {
+    hashmap_dom_def(m.keys, m.state, c);
+    hashmap_at_def(m.keys, m.vals, m.state, c);
+    let r = hashmap_put(hashmap_grow(m), k, v);
+    hashmap_dom_def(r.keys, r.state, len(r.state));
+    hashmap_at_def(r.keys, r.vals, r.state, len(r.state));
+    r
   }
 
   // hashmap_put stores k in its slot, or in the first free slot of its
   // probe sequence. The map has a free slot: hashmap_insert grows it first.
-  fn hashmap_put[K: Hash + Eq, V: Copy](m: hashmap[K, V](n, c), k: K, v: V) -> hashmap[K, V](p, c)
+  fn hashmap_put[K: Hash + Eq, V: Copy](m: hashmap[K, V](n, c), k: K, v: V) -> (r: hashmap[K, V](p, c))
     ensures n <= p && p <= n + 1
+    ensures exists u :: 0 <= u && u < c && r.state[u] == 1 && r.keys[u] == k
+    ensures forall u :: 0 <= u && u < c && r.state[u] == 1 && r.keys[u] == k ==> r.vals[u] == v
+    ensures forall s :: 0 <= s && s < c && m.state[s] == 1 && m.keys[s] != k ==> r.state[s] == 1 && r.keys[s] == m.keys[s]
+    ensures forall s :: 0 <= s && s < c && m.state[s] == 1 && m.keys[s] != k ==> r.vals[s] == m.vals[s]
+    ensures forall s :: 0 <= s && s < c && r.state[s] == 1 && r.keys[s] != k ==> m.state[s] == 1 && m.keys[s] == r.keys[s]
+    ensures forall s :: 0 <= s && s < c && r.state[s] == 1 && r.keys[s] != k ==> m.vals[s] == r.vals[s]
   {
-    var i = hash_slot(hash(k), c);
+    let h = hash_slot(hash(k), c);
+    var i = h;
     var hole = -1;  // the first empty or removed slot met
     var at = -1;    // the slot holding k
     for t in 0..c
-      invariant 0 <= i && i < c && -1 <= hole && hole < c && -1 <= at && at < c
+      invariant 0 <= i && i < c && i == (if h + t < c { h + t } else { h + t - c })
+      invariant at == -1
+      invariant hole == -1 || (0 <= hole && hole < c && m.state[hole] != 1 && hashmap_dist(h, hole, c) < t)
+      invariant forall j :: 0 <= j && j < c && hashmap_dist(h, j, c) < t ==> m.state[j] != 0
+      invariant forall s :: 0 <= s && s < c && m.state[s] == 1 && m.keys[s] == k ==> hashmap_dist(h, s, c) >= t
     {
       let s = m.state[i];
       if s == 0 {
@@ -67,7 +140,7 @@ impl hashmap {
         }
         break;
       }
-      if s == 2 {
+      if s != 1 {
         if hole < 0 {
           hole = i;
         }
@@ -81,59 +154,126 @@ impl hashmap {
       m.vals[at] = v;
       m
     } else if hole >= 0 && m.size < c {
-      let reused = m.state[hole] == 2;
-      m.keys[hole] = k;
-      m.vals[hole] = v;
-      m.state[hole] = 1;
-      let hashmap { keys: ks, vals: vs, state: st, size: s, gone: g } = m;
-      hashmap { keys: ks, vals: vs, state: st, size: s + 1, gone: if reused && g > 0 {
+      let hashmap { keys: ks, vals: vs, state: st, size: sz, gone: g } = m;
+      let reused = st[hole] == 2;
+      ks[hole] = k;
+      vs[hole] = v;
+      st[hole] = 1;
+      hashmap { keys: ks, vals: vs, state: st, size: sz + 1, gone: if reused && g > 0 {
         g - 1
       } else {
         g
       } }
     } else {
-      m  // no free slot: does not happen, the map grows before it is full
+      // A map has fewer entries than slots (it grows before it is half
+      // full), so k or a free slot is on its probe sequence.
+      abort("hashmap_put: no free slot");
+      m
     }
   }
 
-  // hashmap_grow moves the entries into fresh arrays, dropping removed
+  // hashmap_grow makes room for one more entry: when the map would get
+  // half full it moves the entries into fresh arrays, dropping removed
+  // marks (twice as many slots, or as many if most slots were marks).
+  fn hashmap_grow[K: Hash + Eq, V: Copy](m: hashmap[K, V](n, c)) -> (r: hashmap[K, V](n, q))
+    ensures forall s :: 0 <= s && s < c && m.state[s] == 1 ==> (exists u :: 0 <= u && u < q && r.state[u] == 1 && r.keys[u] == m.keys[s])
+    ensures forall s :: 0 <= s && s < q && r.state[s] == 1 ==> (exists u :: 0 <= u && u < c && m.state[u] == 1 && m.keys[u] == r.keys[s])
+    ensures forall s, t :: 0 <= s && s < c && 0 <= t && t < q && m.state[s] == 1 && r.state[t] == 1 && m.keys[s] == r.keys[t] ==> m.vals[s] == r.vals[t]
+  {
+    if 2 * (m.size + m.gone + 1) > c { hashmap_rehash(m) } else { m }
+  }
+
+  // hashmap_rehash moves the entries into fresh arrays, dropping removed
   // marks: twice as many slots, or as many if most slots were marks.
-  fn hashmap_grow[K: Hash + Eq, V: Copy](m: hashmap[K, V](n, c)) -> hashmap[K, V](n, _) {
-    let hashmap { keys: ks, vals: vs, state: st, size: s, gone: _g } = m;
-    let nc = if 4 * (s + 1) <= c || c > 549755813888 { c } else { 2 * c };
+  fn hashmap_rehash[K: Hash + Eq, V: Copy](m: hashmap[K, V](n, c)) -> (r: hashmap[K, V](n, q))
+    ensures forall s :: 0 <= s && s < c && m.state[s] == 1 ==> (exists u :: 0 <= u && u < q && r.state[u] == 1 && r.keys[u] == m.keys[s])
+    ensures forall s :: 0 <= s && s < q && r.state[s] == 1 ==> (exists u :: 0 <= u && u < c && m.state[u] == 1 && m.keys[u] == r.keys[s])
+    ensures forall s, t :: 0 <= s && s < c && 0 <= t && t < q && m.state[s] == 1 && r.state[t] == 1 && m.keys[s] == r.keys[t] ==> m.vals[s] == r.vals[t]
+  {
+    let hashmap { keys: ks, vals: vs, state: st, size: sz, gone: _g } = m;
+    let nc = if 4 * (sz + 1) <= c || c > 549755813888 { c } else { 2 * c };
     let nk = arr_new(nc, ks[0]);
     let nv = arr_new(nc, vs[0]);
     let ns = arr_new(nc, 0);
-    for j in 0..c invariant true {
+    // from[s]: the old slot of the entry in new slot s; to[j]: the new
+    // slot of the entry in old slot j.
+    ghost var from = ns;
+    ghost var to = ns;
+    for j in 0..c
+      invariant forall u, w :: 0 <= u && u < w && w < nc && ns[u] == 1 && ns[w] == 1 ==> nk[u] != nk[w]
+      invariant forall s, i :: 0 <= s && s < nc && 0 <= i && i < nc && ns[s] == 1 && hashmap_before(hash[Self = K](nk[s]), i, s, nc) ==> ns[i] != 0
+      invariant forall s :: 0 <= s && s < nc && ns[s] == 1 ==> 0 <= from[s] && from[s] < j && st[from[s]] == 1 && nk[s] == ks[from[s]]
+      invariant forall s :: 0 <= s && s < nc && ns[s] == 1 ==> 0 <= from[s] && from[s] < j && st[from[s]] == 1 && nk[s] == ks[from[s]] && nv[s] == vs[from[s]]
+      invariant forall i :: 0 <= i && i < j && st[i] == 1 ==> 0 <= to[i] && to[i] < nc && ns[to[i]] == 1 && nk[to[i]] == ks[i]
+      invariant forall i :: 0 <= i && i < j && st[i] == 1 ==> 0 <= to[i] && to[i] < nc && ns[to[i]] == 1 && nk[to[i]] == ks[i] && nv[to[i]] == vs[i]
+    {
       if st[j] == 1 {
         let key = ks[j];
-        var i = hash_slot(hash(key), nc);
-        for t in 0..nc invariant 0 <= i && i < nc {
+        let h = hash_slot(hash(key), nc);
+        var i = h;
+        var at = -1;
+        for t in 0..nc
+          invariant 0 <= i && i < nc && i == (if h + t < nc { h + t } else { h + t - nc })
+          invariant at == -1
+          invariant forall s :: 0 <= s && s < nc && hashmap_dist(h, s, nc) < t ==> ns[s] != 0
+        {
           if ns[i] == 0 {
-            nk[i] = key;
-            nv[i] = vs[j];
-            ns[i] = 1;
+            at = i;
             break;
           }
           i = if i + 1 == nc { 0 } else { i + 1 };
         }
+        if at < 0 {
+          // The new arrays have at least as many slots as the old ones,
+          // so they have room for every entry.
+          abort("hashmap_grow: no free slot");
+        }
+        nk[at] = key;
+        nv[at] = vs[j];
+        ns[at] = 1;
+        ghost from = from[at := j];
+        ghost to = to[j := at];
       }
     }
     free(ks);
     free(vs);
     free(st);
-    hashmap { keys: nk, vals: nv, state: ns, size: s, gone: 0 }
+    hashmap { keys: nk, vals: nv, state: ns, size: sz, gone: 0 }
   }
 
-  // hashmap_remove drops the entry of k, if there is one.
-  fn hashmap_remove[K: Hash + Eq, V: Copy](m: hashmap[K, V](n, c), k: K) -> hashmap[K, V](p, c)
+  // hashmap_remove drops the entry of k, if there is one. The other
+  // entries stay.
+  fn hashmap_remove[K: Hash + Eq, V: Copy](m: hashmap[K, V](n, c), k: K) -> (r: hashmap[K, V](p, c))
     ensures p == n || p == n - 1
+    ensures hashmap_dom(r.keys, r.state, c) == hashmap_dom(m.keys, m.state, c)[k := false]
+    ensures forall x :: hashmap_dom(r.keys, r.state, c)[x] ==> hashmap_at(r.keys, r.vals, r.state, c)[x] == hashmap_at(m.keys, m.vals, m.state, c)[x]
+  {
+    hashmap_dom_def(m.keys, m.state, c);
+    hashmap_at_def(m.keys, m.vals, m.state, c);
+    let r = hashmap_take(m, k);
+    hashmap_dom_def(r.keys, r.state, c);
+    hashmap_at_def(r.keys, r.vals, r.state, c);
+    r
+  }
+
+  // hashmap_take marks the slot of k removed, if k is a key.
+  fn hashmap_take[K: Hash + Eq, V: Copy](m: hashmap[K, V](n, c), k: K) -> (r: hashmap[K, V](p, c))
+    ensures p == n || p == n - 1
+    ensures !(exists u :: 0 <= u && u < c && r.state[u] == 1 && r.keys[u] == k)
+    ensures r.keys == m.keys
+    ensures r.vals == m.vals
+    ensures forall s :: 0 <= s && s < c && m.keys[s] != k ==> r.state[s] == m.state[s]
+    ensures forall s :: 0 <= s && s < c && r.state[s] == 1 ==> m.state[s] == 1
   {
     let at = hashmap_find(m, k);
-    if at >= 0 && m.size > 0 {
-      m.state[at] = 2;
+    if at >= 0 {
       let hashmap { keys: ks, vals: vs, state: st, size: s, gone: g } = m;
-      hashmap { keys: ks, vals: vs, state: st, size: s - 1, gone: if g < 4294967295 {
+      st[at] = 2;
+      hashmap { keys: ks, vals: vs, state: st, size: if s > 0 {
+        s - 1
+      } else {
+        0
+      }, gone: if g < 4294967295 {
         g + 1
       } else {
         g
@@ -144,13 +284,21 @@ impl hashmap {
   }
 }
 
-// hashmap_find is the slot holding k, or -1.
+// hashmap_find is the slot holding k, or -1 when k is not a key.
 fn hashmap_find[K: Hash + Eq, V: Copy](m: &hashmap[K, V](n, c), k: K) -> (r: int)
   ensures -1 <= r && r < c
+  ensures r >= 0 ==> m.state[r] == 1
+  ensures r >= 0 ==> m.keys[r] == k
+  ensures r < 0 ==> !(exists u :: 0 <= u && u < c && m.state[u] == 1 && m.keys[u] == k)
 {
-  var i = hash_slot(hash(k), c);
+  let h = hash_slot(hash(k), c);
+  var i = h;
   var r = -1;
-  for t in 0..c invariant 0 <= i && i < c && -1 <= r && r < c {
+  for t in 0..c
+    invariant 0 <= i && i < c && i == (if h + t < c { h + t } else { h + t - c })
+    invariant r == -1
+    invariant forall s :: 0 <= s && s < c && m.state[s] == 1 && m.keys[s] == k ==> hashmap_dist(h, s, c) >= t
+  {
     let s = m.state[i];
     if s == 0 {
       break;
@@ -165,38 +313,62 @@ fn hashmap_find[K: Hash + Eq, V: Copy](m: &hashmap[K, V](n, c), k: K) -> (r: int
 }
 
 // hashmap_get gives the value of k, or None.
-fn hashmap_get[K: Hash + Eq, V: Copy](m: &hashmap[K, V](n, c), k: K) -> option[V] {
+fn hashmap_get[K: Hash + Eq, V: Copy](m: &hashmap[K, V](n, c), k: K) -> (o: option[V])
+  ensures (o != None) == hashmap_dom(m.keys, m.state, c)[k]
+{
+  hashmap_dom_def(m.keys, m.state, c);
   let i = hashmap_find(m, k);
   if i >= 0 { Some(m.vals[i]) } else { None }
 }
 
 // hashmap_get_or gives the value of k, or d.
-fn hashmap_get_or[K: Hash + Eq, V: Copy](m: &hashmap[K, V](n, c), k: K, d: V) -> V {
+fn hashmap_get_or[K: Hash + Eq, V: Copy](m: &hashmap[K, V](n, c), k: K, d: V) -> (r: V)
+  ensures hashmap_dom(m.keys, m.state, c)[k] ==> r == hashmap_at(m.keys, m.vals, m.state, c)[k]
+  ensures !hashmap_dom(m.keys, m.state, c)[k] ==> r == d
+{
+  hashmap_dom_def(m.keys, m.state, c);
+  hashmap_at_def(m.keys, m.vals, m.state, c);
   let i = hashmap_find(m, k);
   if i >= 0 { m.vals[i] } else { d }
 }
 
 // hashmap_has tells whether k has an entry.
-fn hashmap_has[K: Hash + Eq, V: Copy](m: &hashmap[K, V](n, c), k: K) -> bool =
+fn hashmap_has[K: Hash + Eq, V: Copy](m: &hashmap[K, V](n, c), k: K) -> (r: bool)
+  ensures r == hashmap_dom(m.keys, m.state, c)[k]
+{
+  hashmap_dom_def(m.keys, m.state, c);
   hashmap_find(m, k) >= 0
+}
 
 // hashmap_size is the number of entries.
 fn hashmap_size[K: Hash + Eq, V: Copy](m: &hashmap[K, V](n, c)) -> int(n) =
   m.size
 
 // To walk a map, visit its slots 0 .. hashmap_cap(m) and read those for
-// which hashmap_full is true (in no particular order).
+// which hashmap_full is true (in no particular order): each such slot
+// holds a key and its value.
 fn hashmap_cap[K: Hash + Eq, V: Copy](m: &hashmap[K, V](n, c)) -> int(c) =
   len(m.state)
 
-fn hashmap_full[K: Hash + Eq, V: Copy](m: &hashmap[K, V](n, c), i: int) -> bool
+fn hashmap_full[K: Hash + Eq, V: Copy](m: &hashmap[K, V](n, c), i: int) -> (r: bool)
   requires 0 <= i && i < c
+  ensures r == (m.state[i] == 1)
 = m.state[i] == 1
 
-fn hashmap_key[K: Hash + Eq, V: Copy](m: &hashmap[K, V](n, c), i: int) -> K
+fn hashmap_key[K: Hash + Eq, V: Copy](m: &hashmap[K, V](n, c), i: int) -> (r: K)
   requires 0 <= i && i < c
-= m.keys[i]
+  ensures r == m.keys[i]
+  ensures m.state[i] == 1 ==> hashmap_dom(m.keys, m.state, c)[r]
+{
+  hashmap_dom_def(m.keys, m.state, c);
+  m.keys[i]
+}
 
-fn hashmap_val[K: Hash + Eq, V: Copy](m: &hashmap[K, V](n, c), i: int) -> V
+fn hashmap_val[K: Hash + Eq, V: Copy](m: &hashmap[K, V](n, c), i: int) -> (r: V)
   requires 0 <= i && i < c
-= m.vals[i]
+  ensures r == m.vals[i]
+  ensures m.state[i] == 1 ==> hashmap_at(m.keys, m.vals, m.state, c)[m.keys[i]] == r
+{
+  hashmap_at_def(m.keys, m.vals, m.state, c);
+  m.vals[i]
+}

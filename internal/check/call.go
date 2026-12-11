@@ -177,7 +177,9 @@ func (fs *fstate) contentsArg(arg syntax.Expr, sort static.Sort) Ty {
 	}
 	t := conv(arg, fs.look, nil)
 	if t.Sort() != sort {
-		throw(diag.Errorf(arg.Info().Pos, "expected the contents of an %s here, found %s", sort, t.Sort()).
+		// Contents of another array sort: opaque, so that an instance of a
+		// generic skips the lemma call (opaque.go).
+		throwIf(t.Sort().IsArray() && sort.IsArray(), diag.Errorf(arg.Info().Pos, "expected the contents of an %s here, found %s", sort, t.Sort()).
 			Note("pass an array variable, old(a), an update a[i := v] or a spec fn of that sort"))
 	}
 	return TyData{t}
@@ -232,6 +234,9 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 		}
 		if fs.c.specs[e.Name] != nil {
 			return fs.staticOnly(e, fmt.Sprintf("the 'spec fn' %s", e.Name))
+		}
+		if fs.c.isHashSpec(e.Name) && (fs.erased > 0 || fs.ghost) && fs.lookupBinding(e.Name) == nil {
+			return fs.staticOnly(e, "the static hash") // hashspec.go
 		}
 	}
 	borrowed := map[*binding]bool{}
@@ -559,6 +564,7 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 		fs.assume(static.Subst(en, m))
 	}
 	reprove()
+	fs.hashFact(callee, m, substTy(callee.RetTy, m)) // hashspec.go
 	for _, pl := range places {
 		if pl.write {
 			// Logged even when no contents are tracked (an array of a

@@ -1,0 +1,12 @@
+// expect: assertion may not hold
+// After hashmap_remove the key is gone: claiming it is still there fails.
+import "std/hashmap"
+
+fn main() {
+  var m = hashmap_new(0, 0);
+  m = hashmap_insert(m, 3, 30);
+  m = hashmap_remove(m, 3);
+  let h = hashmap_has(m, 3);
+  assert h;
+  free(m);
+}

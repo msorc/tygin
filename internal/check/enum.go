@@ -79,6 +79,9 @@ func (c *checker) constSym(n string) (sym, bool) {
 	if c.externFns[n] {
 		return sym{extern: true, other: "an extern fn"}, true
 	}
+	if c.isHashSpec(n) {
+		return sym{other: "a function", call: c.hashSpec}, true
+	}
 	v := c.variants[n]
 	if g := c.genVariants[n]; g != nil && v == nil {
 		// A variant of a generic enum: its tag is the same in every

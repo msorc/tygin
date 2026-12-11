@@ -73,6 +73,9 @@ type checker struct {
 	implSpec      map[string]*Sig
 	genImpls      map[string][]*genImpl
 	defaultCopies map[string]string
+	// hashTrait and hashName name the standard Hash trait and its method
+	// (hashspec.go), "" when the program has none.
+	hashTrait, hashName string
 	// fnWants maps the key of every function type met so far to one
 	// TyFn of that type, so an expected type can travel as a want key
 	// (fnval.go).
@@ -198,7 +201,11 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 			c.declared[td.Name] = "type"
 		}
 	}
-	c.registerTraits(prog, guard)             // traits.go
+	c.registerTraits(prog, guard)  // traits.go
+	c.hashName = c.stdHashMethod() // hashspec.go
+	if c.hashName != "" {
+		c.hashTrait = c.methodOf[c.hashName]
+	}
 	guard(func() { c.registerExterns(prog) }) // ffi.go
 	guard(func() { c.registerGenericTypes(prog) })
 	if len(errs) > 0 {

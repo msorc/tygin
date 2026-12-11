@@ -45,6 +45,9 @@ type sym struct {
 	// In an instance of a generic, a clause that needs either is
 	// dropped (opaque.go).
 	opaque, opaqueVal bool
+	// call converts a call of a runtime function that has a static
+	// meaning: the standard hash (hashspec.go).
+	call func(e *syntax.CallE, look lookupFn, implicit implicitFn) static.Term
 }
 
 type lookupFn func(name string) (sym, bool)
@@ -244,6 +247,9 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 		}
 		if s, ok := look(e.Name); ok && s.spec != nil {
 			return specCall(e, s.spec, look, implicit)
+		}
+		if s, ok := look(e.Name); ok && s.call != nil {
+			return s.call(e, look, implicit)
 		}
 		if s, ok := look(e.Name); ok && s.extern {
 			throw(diag.Errorf(e.Pos, "the extern fn '%s' cannot be called in a static expression", e.Name).

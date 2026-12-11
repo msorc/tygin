@@ -51,7 +51,7 @@ func (fs *fstate) convArg(e syntax.Expr, fn string, elem Elem, what string) (TyA
 
 // allBytes is 'forall k :: 0 <= k < n ==> 0 <= d[k] <= 255'.
 func allBytes(d, n static.Term) static.Term {
-	k := &static.Var{ID: fmt.Sprintf("q_%d", boundCounter.Add(1)), Display: "k", S: static.SInt}
+	k := &static.Var{ID: boundID(), Display: "k", S: static.SInt}
 	v := static.Select(d, k)
 	return &static.Quant{All: true, Vars: []*static.Var{k}, Body: static.Implies(
 		static.And(static.Bin("<=", static.Int(0), k), static.Bin("<", k, n)),
