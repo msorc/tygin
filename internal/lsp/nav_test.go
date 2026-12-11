@@ -230,6 +230,36 @@ fn main() { println(mix(6, 3)); }
 	eq("closure parameter", c.refs(uri, at(t, prog, "|x", 0, 1), true), "main.tgn:2:11", "main.tgn:2:19")
 }
 
+// Tuple parameters and nested tuple patterns bind plain locals; the
+// implicit indices inside a tuple type are the function's.
+func TestReferencesTuples(t *testing.T) {
+	needZ3(t)
+	const prog = `fn add(p: (int(a), int(b))) -> int(a + b) {
+  let (x, y) = p;
+  x + y
+}
+fn main() {
+  let ((u, v), w) = ((1, 2), 3);
+  println(add((u, v)) + w);
+}
+`
+	dir := t.TempDir()
+	uri := pathToURI(filepath.Join(dir, "main.tgn"))
+	c, _ := startServer(t)
+	c.call("initialize", map[string]any{"capabilities": map[string]any{}})
+	c.open(uri, prog)
+	eq := func(what string, got []string, want ...string) {
+		t.Helper()
+		if strings.Join(got, " ") != strings.Join(want, " ") {
+			t.Errorf("%s: got %v, want %v", what, got, want)
+		}
+	}
+	eq("tuple parameter", c.refs(uri, at(t, prog, "p:", 0, 0), true), "main.tgn:0:7", "main.tgn:1:15")
+	eq("index in a tuple type", c.refs(uri, at(t, prog, "a)", 0, 0), true), "main.tgn:0:15", "main.tgn:0:35")
+	eq("nested pattern", c.refs(uri, at(t, prog, "v)", 0, 0), true), "main.tgn:5:11", "main.tgn:6:18")
+	eq("outer pattern", c.refs(uri, at(t, prog, "w)", 0, 0), true), "main.tgn:5:15", "main.tgn:6:24")
+}
+
 func TestRenameQualifiedImport(t *testing.T) {
 	needZ3(t)
 	dir := t.TempDir()

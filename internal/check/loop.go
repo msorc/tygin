@@ -16,8 +16,8 @@ import (
 
 func varElem(t Ty) bool {
 	switch t.(type) {
-	case TyInt, TyBool, TyStr, TyFloat, TyArr, TyRec, TyFn:
-		return true // records and arrays stay linear in a 'var'
+	case TyInt, TyBool, TyStr, TyFloat, TyArr, TyRec, TyFn, TyChan:
+		return true // records, arrays and endpoints stay linear in a 'var'
 	case TyEnum:
 		return true // a linear one (a list) stays linear, like an array
 	}
@@ -59,7 +59,11 @@ func (fs *fstate) varStmt(s *syntax.VarS) {
 		t = fs.inferExpect(s.Val, fs.annotExpect(&s.Ty))
 	}
 	if !varElem(t) {
-		errf(s.Val.Info().Pos, "a 'var' holds an int, bool, str, enum, array or record, not %s; channels are passed along instead", shape(t))
+		err := diag.Errorf(s.Val.Info().Pos, "a 'var' holds an int, bool, str, float, enum, array, record, channel endpoint or function value, not %s", shape(t))
+		if _, tup := t.(TyTup); tup {
+			err.Note("take the tuple apart with 'let (a, b) = ...;' and keep the parts in 'var's")
+		}
+		throw(err)
 	}
 	var nat *syntax.TNat
 	if s.Ty != nil {
@@ -157,6 +161,8 @@ func (fs *fstate) assign(s *syntax.AssignS) {
 			e := diag.Errorf(s.Pos, "assigning to '%s' would leak the %s it holds", s.Name, kindWord(b.ty))
 			if _, isArr := b.ty.(TyArr); isArr {
 				e.Note("free(%s) or pass it on first, e.g. 'free(%s); %s = ...;' or '%s = grow(%s);'", s.Name, s.Name, s.Name, s.Name, s.Name)
+			} else if _, isChan := b.ty.(TyChan); isChan {
+				e.Note("close(%s) or pass it on first, e.g. 'close(%s); %s = ...;' or '%s = put(%s);'", s.Name, s.Name, s.Name, s.Name, s.Name)
 			} else if _, isRec := b.ty.(TyRec); isRec {
 				e.Note("free(%s) or pass it on first, e.g. '%s = update(%s);'", s.Name, s.Name, s.Name)
 			} else {

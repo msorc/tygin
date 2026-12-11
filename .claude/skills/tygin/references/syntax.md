@@ -130,11 +130,17 @@ fn succ(x: int) -> int(x + 1) = x + 1
 // No globals or constants: a function whose result type is its value.
 fn limit() -> int(100) = 100
 
-// Tuples: results only. Build with (a, b), take apart with let (a, b).
+// Tuples: build with (a, b), take apart with let (a, b) (nested too).
 fn divmod(a: nat, b: int) -> (q: int, r: int)
   requires b > 0
   ensures a == q * b + r && 0 <= r && r < b
 = (a / b, a % b)
+
+// A tuple parameter: each part has its own index.
+fn span(r: (int(lo), int(hi))) -> int(hi - lo) requires lo <= hi {
+  let (a, b) = r;
+  b - a
+}
 
 // while: invariant + decreases. Anything needed after the loop must be
 // in the invariant: the loop's vars are forgotten except for it.
@@ -186,6 +192,7 @@ fn main() {
   print(q);
   print(" ");
   println(r);
+  println(span((3, 10)));  // 7
   println(triangle(10));
   println(count_even(7));
   let neg = arr_new(3, -1);

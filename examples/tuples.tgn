@@ -1,0 +1,103 @@
+// Tuples as parameters, nested tuples and tuples holding linear values;
+// channel endpoints in 'var's; arrays as type arguments.
+
+enum list(n: nat) {
+  Nil where n == 0,
+  Cons(head: int, tail: list(m)) where n == m + 1,
+}
+
+type pair[A: type, B: type] {
+  first: A,
+  second: B,
+}
+
+impl pair {
+  fn mk_pair[A: type, B: type](a: A, b: B) -> pair[A, B] =
+    pair { first: a, second: b }
+}
+
+// A tuple parameter: each part keeps its index.
+fn span(r: (int(lo), int(hi))) -> int(hi - lo) requires lo <= hi {
+  let (a, b) = r;
+  b - a
+}
+
+// Nested tuples in a result, with indices per part.
+fn bounds(a: &arr(int, n)) -> ((int(0), int(n)), bool(n > 0)) = ((0, n), n > 0)
+
+// A linear tuple: the list and the array must both be used up.
+fn sizes(p: (list(k), arr(int, m))) -> (int(k), int(m)) decreases k {
+  let (l, a) = p;
+  match l {
+    Nil => {
+      let s = len(a);
+      free(a);
+      (0, s)
+    }
+    Cons(_, t) => {
+      let (j, s) = sizes((t, a));
+      (j + 1, s)
+    }
+  }
+}
+
+fn swap[A: type, B: type](p: (A, B)) -> (B, A) {
+  let (a, b) = p;
+  (b, a)
+}
+
+// A helper that takes a counted endpoint and returns it with one message
+// less, called in a loop on a 'var'.
+fn put(tx: sender[int](k), x: int) -> sender[int](k - 1) requires k > 0 {
+  send(tx, x);
+  tx
+}
+
+fn squares(k: nat, out: sender[int](k)) {
+  var tx = out;
+  for i in 0..k invariant len(tx) == k - i {
+    tx = put(tx, i * i);
+  }
+  close(tx);
+}
+
+// An array inside an option: the length is an index of the instance.
+fn head_or(o: option[arr(int)], d: int) -> int {
+  match o {
+    None => d,
+    Some(a) => {
+      let h = if len(a) > 0 { a[0] } else { d };
+      free(a);
+      h
+    }
+  }
+}
+
+fn main() {
+  println(span((3, 10)));
+  let xs = arr_new(4, 7);
+  let ((lo, hi), some) = bounds(xs);
+  assert lo == 0 && hi == 4 && some;
+  let (k, m) = sizes((Cons(1, Cons(2, Nil)), xs));
+  assert k == 2 && m == 4;
+  println(k + m);
+  let (b, i) = swap((5, true));
+  println(b);
+  println(i);
+  let (tx, rx) = channel[T = int, n = 5](5);
+  spawn squares(5, tx);
+  var r = rx;
+  var s = 0;
+  for j in 0..5 invariant len(r) == 5 - j {
+    s = s + recv(r);
+  }
+  close(r);
+  println(s);
+  let o: option[arr(int)] = Some(arr_new(3, 9));
+  println(head_or(o, 0));
+  println(head_or(None, -1));
+  let p = mk_pair(arr_new(2, 1), "two");
+  assert len(p.first) == 2;
+  println(p.first[1]);
+  free(p);
+}

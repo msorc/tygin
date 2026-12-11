@@ -71,9 +71,9 @@ Comments are `// ...` and `/* ... */`.
 | `sender[T](k)`, `receiver[T](k)` | counted endpoints: `k` messages left | [Counted channels](language/concurrency.md#counted-channels) |
 | `E`, `E(s)`, `E(i, ..)` | an enum; a simple enum is indexed by its variant | [Enums](language/enums.md) |
 | `R(i, ..)` | an indexed, linear record | [Records](language/records.md) |
-| `G[A, B]` (`option[int]`, `result[text, E]`, `map[int, bool]`) | an instance of a generic type | [Generics](language/generics.md) |
+| `G[A, B]` (`option[int]`, `result[text, E]`, `option[arr(int)]`) | an instance of a generic type; a type argument is a plain type, `text` or `arr(T)` | [Generics](language/generics.md) |
 | `fn(T, U) -> V`, `fn(x: T) -> (r: V) requires .. ensures ..` | a function value, with an optional contract | [Function values](language/functions.md) |
-| `(T, U)`, `(a: T, b: U)` | a tuple, as a result only | [Records](language/records.md#tuples) |
+| `(T, U)`, `(a: T, b: U)` | a tuple: a result, a parameter or a `let`; nests; linear if a part is (named parts in results only) | [Records](language/records.md#tuples) |
 | extern `h` | an opaque linear C handle (`extern type h drop "f"`) | [Calling C](language/ffi.md) |
 | `Self` | the impl's type, in a trait | [Traits](language/traits.md) |
 | `dyn Tr` | a trait object: linear, a value of any type with an impl of the (object-safe) trait `Tr`; `&dyn Tr` borrows | [Traits](language/traits.md#trait-objects) |
@@ -147,10 +147,10 @@ element replaced), `old(a)`, `len(a)`, and calls to `spec fn`s.
 | Form | Meaning | Page |
 |---|---|---|
 | `let x = e;`, `let x: T = e;` | bind (an annotation can state indices or a fixed width) | [Basics](language/basics.md) |
-| `let (a, b) = e;` | take a tuple apart | [Records](language/records.md#tuples) |
+| `let (a, b) = e;`, `let ((a, b), c) = e;` | take a tuple apart (nested patterns too) | [Records](language/records.md#tuples) |
 | `let R { f, g: x } = r;` | take a record apart (inside `impl R`) | [Records](language/records.md) |
 | `R { f: e, .. }` | build a record (inside `impl R`) | [Records](language/records.md) |
-| `var x = e; x = e2;` | a mutable local: scalars, arrays, lists, records | [Loops](language/loops.md#var) |
+| `var x = e; x = e2;` | a mutable local: scalars, arrays, lists, records, channel endpoints | [Loops](language/loops.md#var) |
 | `a[i] = v;`, `r.f[i] = v;` | write an element, also through fields | [Arrays](language/arrays.md), [Records](language/records.md#writing-through-fields) |
 | `ghost let s = e;` | proof-only snapshot or value | [Proofs](language/proofs.md#ghost-lets) |
 | `assert P;` | proved, erased | [Proofs](language/proofs.md#assert) |

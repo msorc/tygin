@@ -1,0 +1,14 @@
+// expect: assigning to 'cur' would leak the channel endpoint it holds
+// A 'var' endpoint must be closed (or passed on) before it is replaced.
+fn relay(a: sender[int], b: sender[int]) {
+  var cur = a;
+  send(cur, 1);
+  cur = b;
+  close(cur);
+}
+
+fn main() {
+  let (tx, rx) = channel[T = int](4);
+  relay(clone(tx), tx);
+  close(rx);
+}

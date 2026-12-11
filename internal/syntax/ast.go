@@ -1,6 +1,10 @@
 package syntax
 
-import "github.com/misha/tygin/internal/diag"
+import (
+	"strings"
+
+	"github.com/misha/tygin/internal/diag"
+)
 
 // RKind is the runtime representation kind, filled in by the checker
 // and consumed by the code generator. Proofs and indices are erased.
@@ -313,12 +317,17 @@ type (
 		Pos diag.Pos
 		X   Expr
 	}
-	// LetTupS: let (a, b) = e;
+	// LetTupS: let (a, b) = e; or, nested, let ((a, b), c) = e;
 	LetTupS struct {
 		Pos     diag.Pos
 		Names   []string
 		NamePos []diag.Pos
 		Val     Expr
+		// Sub[i] is set when component i is itself a pattern: Names[i]
+		// is then a generated name (ending in '?', see TupName) and
+		// Sub[i] takes it apart (its Val is a VarE of that name). Sub
+		// is nil when no component is nested.
+		Sub []*LetTupS
 	}
 	FieldPat struct {
 		Field, Name string
@@ -422,6 +431,30 @@ func (s *WhileS) StmtPos() diag.Pos  { return s.Pos }
 func (s *ForS) StmtPos() diag.Pos    { return s.Pos }
 
 func (s *LetTupS) StmtPos() diag.Pos { return s.Pos }
+
+// AllNames lists the names a tuple pattern binds, nested ones included
+// (and the generated names of nested parts).
+func (s *LetTupS) AllNames() []string {
+	out := append([]string(nil), s.Names...)
+	for _, sub := range s.Sub {
+		if sub != nil {
+			out = append(out, sub.AllNames()...)
+		}
+	}
+	return out
+}
+
+// Pattern prints a tuple pattern as written: (a, (b, c)).
+func (s *LetTupS) Pattern() string {
+	parts := make([]string, len(s.Names))
+	for i, n := range s.Names {
+		if i < len(s.Sub) && s.Sub[i] != nil {
+			n = s.Sub[i].Pattern()
+		}
+		parts[i] = n
+	}
+	return "(" + strings.Join(parts, ", ") + ")"
+}
 func (s *LetRecS) StmtPos() diag.Pos { return s.Pos }
 
 func (s *LetS) StmtPos() diag.Pos       { return s.Pos }

@@ -1,0 +1,10 @@
+// expect: the result does not match the declared return type
+// Each part of a tuple parameter keeps its own index.
+fn second(p: (int(a), int(b))) -> int(a) {
+  let (x, y) = p;
+  y
+}
+
+fn main() {
+  println(second((1, 2)));
+}

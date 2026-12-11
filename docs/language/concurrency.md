@@ -228,7 +228,41 @@ fn main() {
   `fn put(tx: sender[int](k)) -> sender[int](k - 1) requires k > 0`.
 - Counted endpoints are passed by value. They cannot be borrowed
   (`&sender[int](k)` is an error), since every send or recv changes the
-  count the caller holds.
+  count the caller holds. To call such a helper in a loop, keep the
+  endpoint in a `var` and state its count in the invariant:
+
+```tygin
+fn put(tx: sender[int](k), x: int) -> sender[int](k - 1) requires k > 0 {
+  send(tx, x);
+  tx
+}
+
+fn squares(k: nat, out: sender[int](k)) {
+  var tx = out;
+  for i in 0..k invariant len(tx) == k - i {
+    tx = put(tx, i * i);  // the call uses tx up; the result refills it
+  }
+  close(tx);
+}
+
+fn main() {
+  let (tx, rx) = channel[T = int, n = 3](3);
+  spawn squares(3, tx);
+  var r = rx;
+  var s = 0;
+  for i in 0..3 invariant len(r) == 3 - i {
+    s = s + recv(r);
+  }
+  close(r);
+  println(s);  // 5
+}
+```
+
+- A `var` holds an endpoint, counted or not, like an array: assigning a
+  new one needs the old one closed or passed on first, and a loop
+  forgets a counted endpoint's count unless its invariant states it.
+  Counted and uncounted endpoints are different types, so a `var` keeps
+  its kind.
 - `sender[int]` without a count is uncounted, not "some count": the two
   kinds never mix, because an uncounted sender may close with messages
   still owed. A counted endpoint cannot stand for a type parameter `T`

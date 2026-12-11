@@ -374,16 +374,24 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   literal only: to compare or build strings use `text` (`text_eq`,
   `append_text`). No assignment to scalar fields (`r.f = v`): rebuild
   the record in its impl.
-- `var` holds ints, bools, strs, enums, arrays, texts, lists and
-  records, **not channels**. A record `var` changes by `r = add(r, x);`
-  (the call uses up the old one); `r.n` names its index `n` in
-  invariants.
+- `var` holds ints, bools, strs, enums, arrays, texts, lists, records
+  and channel endpoints (not tuples). A record `var` changes by `r =
+  add(r, x);` (the call uses up the old one); `r.n` names its index `n`
+  in invariants. A counted endpoint in a `var` keeps its count:
+  `var tx = out; for i in 0..k invariant len(tx) == k - i { tx =
+  put(tx, i); }` with `fn put(tx: sender[int](k), x: int) ->
+  sender[int](k - 1) requires k > 0`.
 - A constructor takes indices its payload and `where` don't fix from the
   expected type: in `fn p(..) -> pval(i, n)`, `PFail(e)` is a
   `pval(i, n)`; elsewhere annotate (`let r: pval(i, n) = ...`) or write
   `PFail[i = i, n = n](e)`.
-- Tuples only as results: `-> (a: int, b: int)`, `let (a, b) = f();`.
-  No tuple parameters, no nested tuples.
+- Tuples: `-> (a: int, b: int)`, `let (a, b) = f();`, parameters
+  `fn span(r: (int(lo), int(hi))) -> int(hi - lo)` (unbound names in the
+  parts are implicit indices), nested `((a, b), c)` and `let ((a, b), c)
+  = e;`. A tuple holding an array/record/list is linear: take it apart
+  with `let (..)` and use each part up (`_` drops only copyable parts).
+  No `var` tuples, no `&` tuples, no tuples in fields, arrays or
+  channels.
 - Arrays hold records and texts (`arr(order, n)`, `arr(text, n)`), but
   no value can fill every slot, so they start empty and grow:
   `var a = arr_empty[T = order](8); a = arr_push(a, new_order(1, 30));`,
@@ -395,8 +403,10 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   messages are written without indices (`arr(order, n)`, `sender[part]`,
   `sender[arr(int)]`); a message cannot be an array of records or texts.
 - Generic type arguments are index-free plain types (int, bool, str,
-  float, enums, records, `text`); never arrays (write `arr(T, n)` in the
-  signature). `option[text]`, `result[order, E]`, `pair[order, int]`
+  float, enums, records, `text`, and arrays written without a length:
+  `option[arr(int)]`, `keep[T = arr(int)]`; the length comes through as
+  an index, contents do not; no `vec[arr(int)]`: arrays hold no arrays).
+  `option[text]`, `option[arr(int)]`, `result[order, E]`, `pair[order, int]`
   are linear like what they hold (free them or match them; no `Copy`),
   and so are `vec[order]`/`vec[text]`. Give type parameters bounds for what the body does:
   `[T: Eq]` for `==`, `[T: Ord]` for `<` (int, float, simple enums; not

@@ -871,7 +871,7 @@ func (c *checker) checkDecl(sig *Sig) (errs []*diag.Error) {
 	}
 	for _, b := range params {
 		if fs.mustUse(b) && !fs.dead {
-			fs.report(leakErr(b).Note("or take it as '&%s' to borrow it instead", shape(b.ty)))
+			fs.report(paramLeakErr(b))
 		}
 	}
 	return fs.errs
@@ -1124,6 +1124,16 @@ func matchTy(want, got Ty, pos diag.Pos, solve func(want, have static.Term)) {
 }
 
 // leakErr explains a linear value that was never used up.
+// paramLeakErr is leakErr for an owned parameter, which could have
+// been borrowed instead (not a tuple: tuples are not borrowed).
+func paramLeakErr(b *binding) *diag.Error {
+	err := leakErr(b)
+	if _, tup := b.ty.(TyTup); !tup {
+		err.Note("or take it as '&%s' to borrow it instead", shape(b.ty))
+	}
+	return err
+}
+
 func leakErr(b *binding) *diag.Error {
 	if ch, ok := b.ty.(TyChan); ok {
 		return diag.Errorf(b.pos, "channel endpoint '%s' (%s) is never closed", b.name, ch).
@@ -1145,6 +1155,14 @@ func leakErr(b *binding) *diag.Error {
 	if r, ok := b.ty.(TyRec); ok {
 		return diag.Errorf(b.pos, "%s '%s' is never used up", r.Name, b.name).
 			Note("'%s' values are linear: pass '%s' to a function that consumes it, return it, or free(%s)", r.Name, b.name, b.name)
+	}
+	if t, ok := b.ty.(TyTup); ok && b.name == "_" {
+		return diag.Errorf(b.pos, "the part '_' is a tuple %s with linear parts, which would be lost", shape(t)).
+			Note("take it apart with a nested pattern, e.g. 'let (x, (a, b)) = ...;', and use each part up")
+	}
+	if t, ok := b.ty.(TyTup); ok {
+		return diag.Errorf(b.pos, "tuple '%s' %s is never used up", b.name, shape(t)).
+			Note("it holds linear parts: take it apart with 'let (...) = %s;' and use each part up, pass it on or return it", b.name)
 	}
 	if e := textLeak(b); e != nil { // text.go
 		return e

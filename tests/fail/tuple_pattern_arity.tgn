@@ -1,0 +1,5 @@
+// expect: cannot unpack (int, (int, int)) into 3 names
+fn main() {
+  let (a, b, c) = (1, (2, 3));
+  println(a + b + c);
+}

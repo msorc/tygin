@@ -353,29 +353,27 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 		}
 	}
 	fs.noOverlap(e, places)
-	for i, p := range callee.Params {
-		pos := e.Args[i].Info().Pos
-		got := tys[i]
-		if hasErr(got) {
-			got = fs.poisonLike(p.Ty) // reported already; go on with unknown indices
-		}
-		switch want := p.Ty.(type) {
+	// argMatch matches an argument's type against its parameter's,
+	// solving the callee's statics; tuples part by part.
+	var argMatch func(pname string, want, got Ty, pos diag.Pos)
+	argMatch = func(pname string, want, got Ty, pos diag.Pos) {
+		switch want := want.(type) {
 		case TyInt:
 			g, ok := got.(TyInt)
 			if !ok {
-				errf(pos, "argument '%s' of '%s' should be int, found %s", p.Name, e.Name, shape(got))
+				errf(pos, "argument '%s' of '%s' should be int, found %s", pname, e.Name, shape(got))
 			}
-			unify(want.Idx, g.Idx, pos, p.Name)
+			unify(want.Idx, g.Idx, pos, pname)
 		case TyBool:
 			g, ok := got.(TyBool)
 			if !ok {
-				errf(pos, "argument '%s' of '%s' should be bool, found %s", p.Name, e.Name, shape(got))
+				errf(pos, "argument '%s' of '%s' should be bool, found %s", pname, e.Name, shape(got))
 			}
-			unify(want.Idx, g.Idx, pos, p.Name)
+			unify(want.Idx, g.Idx, pos, pname)
 		case TyArr:
 			g, ok := got.(TyArr)
 			if !ok || g.Elem != want.Elem {
-				err := diag.Errorf(pos, "argument '%s' of '%s' should be %s, found %s", p.Name, e.Name, shape(want), shape(got))
+				err := diag.Errorf(pos, "argument '%s' of '%s' should be %s, found %s", pname, e.Name, shape(want), shape(got))
 				if w := fixedElem(want.Elem); ok && w != "" {
 					err.Note("an array of %s is stored in that width, so it is a different array: build it with arr_new[T = %s](n, v)", w, w)
 				} else if w := fixedElem(g.Elem); ok && w != "" {
@@ -383,69 +381,85 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 				}
 				throw(err)
 			}
-			unify(want.Len, g.Len, pos, p.Name)
+			unify(want.Len, g.Len, pos, pname)
 			if want.Data != nil && g.Data != nil {
-				unify(want.Data, g.Data, pos, p.Name)
+				unify(want.Data, g.Data, pos, pname)
 			}
 		case TyRec:
 			g, ok := got.(TyRec)
 			if !ok || g.Name != want.Name {
-				errf(pos, "argument '%s' of '%s' should be %s, found %s", p.Name, e.Name, want.Name, shape(got))
+				errf(pos, "argument '%s' of '%s' should be %s, found %s", pname, e.Name, want.Name, shape(got))
 			}
 			for k := range want.Idx {
-				unify(want.Idx[k], g.Idx[k], pos, p.Name)
+				unify(want.Idx[k], g.Idx[k], pos, pname)
 			}
 		case TyEnum:
 			g, ok := got.(TyEnum)
 			if !ok || g.Name != want.Name {
-				errf(pos, "argument '%s' of '%s' should be %s, found %s", p.Name, e.Name, want.Name, shape(got))
+				errf(pos, "argument '%s' of '%s' should be %s, found %s", pname, e.Name, want.Name, shape(got))
 			}
 			for k := range want.Idx {
-				unify(want.Idx[k], g.Idx[k], pos, p.Name)
+				unify(want.Idx[k], g.Idx[k], pos, pname)
 			}
 		case TyChan:
 			g, ok := got.(TyChan)
 			if !ok || !sameChan(want, g) {
-				errf(pos, "argument '%s' of '%s' should be %s, found %s", p.Name, e.Name, shape(want), shape(got))
+				errf(pos, "argument '%s' of '%s' should be %s, found %s", pname, e.Name, shape(want), shape(got))
 			}
 			if want.Count != nil {
-				unify(want.Count, g.Count, pos, p.Name)
+				unify(want.Count, g.Count, pos, pname)
 			}
 		case TyData:
 			g, ok := got.(TyData)
 			if !ok || g.Idx.Sort() != want.Idx.Sort() {
-				errf(pos, "argument '%s' of '%s' should be %s (array contents), found %s", p.Name, e.Name, shape(want), shape(got))
+				errf(pos, "argument '%s' of '%s' should be %s (array contents), found %s", pname, e.Name, shape(want), shape(got))
 			}
-			unify(want.Idx, g.Idx, pos, p.Name)
+			unify(want.Idx, g.Idx, pos, pname)
 		case TyUnit:
 			if _, ok := got.(TyUnit); !ok {
-				errf(pos, "argument '%s' should be unit, found %s", p.Name, shape(got))
+				errf(pos, "argument '%s' should be unit, found %s", pname, shape(got))
 			}
 		case TyStr:
 			if _, ok := got.(TyStr); !ok {
-				errf(pos, "argument '%s' should be str, found %s", p.Name, shape(got))
+				errf(pos, "argument '%s' should be str, found %s", pname, shape(got))
 			}
 		case TyFloat:
 			if _, ok := got.(TyFloat); !ok {
-				errf(pos, "argument '%s' should be float, found %s", p.Name, shape(got))
+				errf(pos, "argument '%s' should be float, found %s", pname, shape(got))
 			}
 		case TyFile:
 			if !sameHandle(want, got) {
-				errf(pos, "argument '%s' should be %s, found %s", p.Name, want.Name(), shape(got))
+				errf(pos, "argument '%s' should be %s, found %s", pname, want.Name(), shape(got))
 			}
 		case TyHandle:
 			if g, ok := got.(TyHandle); !ok || g.Name != want.Name {
-				errf(pos, "argument '%s' of '%s' should be %s, found %s", p.Name, e.Name, want.Name, shape(got))
+				errf(pos, "argument '%s' of '%s' should be %s, found %s", pname, e.Name, want.Name, shape(got))
 			}
 		case TyFn:
 			if g, ok := got.(TyFn); !ok || g.key != want.key {
-				err := diag.Errorf(pos, "argument '%s' of '%s' should be %s, found %s", p.Name, e.Name, tyString(want), tyString(got))
+				err := diag.Errorf(pos, "argument '%s' of '%s' should be %s, found %s", pname, e.Name, tyString(want), tyString(got))
 				if ok {
 					err.Note("function types match only exactly; a named function converts to any type it fits, so pass the function itself; a closure bound with 'let' keeps the type of its annotations, so write it inline as the argument (the expected type then fits it) or give it exactly this type")
 				}
 				throw(err)
 			}
+		case TyTup:
+			g, ok := got.(TyTup)
+			if !ok || len(g.Elems) != len(want.Elems) {
+				errf(pos, "argument '%s' of '%s' should be %s, found %s", pname, e.Name, shape(want), shape(got))
+			}
+			for k := range want.Elems {
+				argMatch(pname, want.Elems[k], g.Elems[k], pos)
+			}
 		}
+	}
+	for i, p := range callee.Params {
+		pos := e.Args[i].Info().Pos
+		got := tys[i]
+		if hasErr(got) {
+			got = fs.poisonLike(p.Ty) // reported already; go on with unknown indices
+		}
+		argMatch(p.Name, p.Ty, got, pos)
 	}
 	for b, at := range fs.consumed {
 		if _, old := before[b]; !old && borrowed[b] {

@@ -308,7 +308,16 @@ func (c *cloner) stmt(s Stmt) Stmt {
 	case *ExprS:
 		return &ExprS{Pos: s.Pos, X: c.expr(s.X)}
 	case *LetTupS:
-		return &LetTupS{Pos: s.Pos, Names: append([]string(nil), s.Names...), NamePos: append([]diag.Pos(nil), s.NamePos...), Val: c.expr(s.Val)}
+		n := &LetTupS{Pos: s.Pos, Names: append([]string(nil), s.Names...), NamePos: append([]diag.Pos(nil), s.NamePos...), Val: c.expr(s.Val)}
+		if s.Sub != nil {
+			n.Sub = make([]*LetTupS, len(s.Sub))
+			for i, sub := range s.Sub {
+				if sub != nil {
+					n.Sub[i] = c.stmt(sub).(*LetTupS)
+				}
+			}
+		}
+		return n
 	case *VarS:
 		return &VarS{Pos: s.Pos, Name: s.Name, Ty: c.ty(s.Ty), Val: c.expr(s.Val)}
 	case *AssignS:
@@ -330,6 +339,34 @@ func (c *cloner) stmt(s Stmt) Stmt {
 		return &LetRecS{Pos: s.Pos, Type: s.Type, Fields: append([]FieldPat(nil), s.Fields...), Val: c.expr(s.Val)}
 	}
 	panic("syntax: cannot clone statement")
+}
+
+// atPos gives a substituted type argument inferred at a call (which has
+// no position) the position of the type parameter it replaces, so
+// errors about it point into the declaration.
+func atPos(t TypeExpr, at diag.Pos) TypeExpr {
+	if t.TPos() != (diag.Pos{}) {
+		return t
+	}
+	switch t := t.(type) {
+	case *TInt:
+		t.Pos = at
+	case *TBool:
+		t.Pos = at
+	case *TNat:
+		t.Pos = at
+	case *TStr:
+		t.Pos = at
+	case *TFloat:
+		t.Pos = at
+	case *TUnit:
+		t.Pos = at
+	case *TArr:
+		t.Pos = at
+	case *TNamed:
+		t.Pos = at
+	}
+	return t
 }
 
 func (c *cloner) ty(t TypeExpr) TypeExpr {
@@ -354,7 +391,7 @@ func (c *cloner) ty(t TypeExpr) TypeExpr {
 		return &TRef{Pos: t.Pos, Inner: c.ty(t.Inner)}
 	case *TNamed:
 		if r, ok := c.sub[t.Name]; ok && len(t.Args) == 0 && len(t.TypeArgs) == 0 {
-			return (&cloner{}).ty(r)
+			return atPos((&cloner{}).ty(r), t.Pos)
 		}
 		n := &TNamed{Pos: t.Pos, Name: t.Name, Args: c.exprs(t.Args)}
 		for _, a := range t.TypeArgs {

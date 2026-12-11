@@ -192,6 +192,17 @@ record's own slots are made, so the instance's slots become the outer
 record's; this is done when its type arguments are scalars or simple
 enums, whose meaning the type group's shells already fix.
 
+Tuples are anonymous products with no invariant and no owner, so
+anything may build or take one apart. Each part keeps its own index:
+a tuple type in a parameter is elaborated part by part like separate
+parameters (unbound names are implicit universals), in a result like
+separate results (existentials). A tuple with a linear part is linear
+as a whole, and the only way to use it up is to take it apart
+(`let (a, b) = p;`, nested patterns desugar to one `let` per level), so
+each part is still used exactly once. Tuples are not borrowed or held
+in `var`s: a borrow of a tuple would need a place for each part, and
+taking it apart into `var`s already gives that.
+
 ## Enums and match
 
 An enum without index parameters is *tag-indexed*: `State(s)` is a value
@@ -264,11 +275,17 @@ verified by the instance like any postcondition, and what it does not
 understand gives no fact. Generic enums and records are instantiated the
 same way (`option[int]` is a type name); a payload of type `T` keeps its
 index as an extra index of the instance, so `Some(3)` holds an `int(3)`.
-Type arguments may be linear (records, texts, linear enums): an instance
-whose payload or field holds one is linear itself, so `option[text]` and
-`result[order, E]` follow the same use-exactly-once rules as what they
-hold, and a text's length or a record's indices flow through `T` the same
-way (their array contents do not).
+Type arguments may be linear (records, texts, arrays, linear enums): an
+instance whose payload or field holds one is linear itself, so
+`option[text]`, `option[arr(int)]` and `result[order, E]` follow the
+same use-exactly-once rules as what they hold, and a text's or an
+array's length or a record's indices flow through `T` the same way
+(their array contents do not). An array type argument is written
+without its length (`arr(int)`, like `text`): the length is a property
+of each value, so it becomes an index of the instance, and inside a
+generic function's instance a lengthless array type means "some length".
+Arrays still hold no arrays, so an instance that uses such a `T` as an
+element (`vec[arr(int)]`) is rejected, not given a representation.
 
 Constructor indices that neither the payload nor a `where` equation fixes
 come from the expected type when the context states it: the function's
@@ -589,6 +606,14 @@ and `recv` prove it positive and decrement it, `clone` splits it and a
 sender closes only at zero. With linearity, `n = sent + open sender
 counts`, so a `recv` on a counted receiver never finds no sender and no
 message. Deadlock freedom is not claimed.
+
+An endpoint may live in a `var`, like an array: it is linear, so the
+old one must be closed or passed on before the `var` is reassigned, and
+a loop havocs a counted endpoint's count to a fresh `len(tx) >= 0` that
+its invariant pins down. This is what lets a helper that takes and
+returns a counted endpoint (`tx = put(tx, x)`) run in a loop; the
+counting argument is unchanged, since the `var` still holds exactly one
+endpoint.
 
 ## Texts and files
 

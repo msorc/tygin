@@ -328,6 +328,51 @@ fn main() {
 }
 ```
 
-Tuples appear only as results. Build them with `(x, y)` and take them
-apart with `let (a, b) = e;`. They cannot be nested or passed as
-parameters.
+Build a tuple with `(x, y)` and take it apart with `let (a, b) = e;`.
+A tuple is a value like any other: a `let` may hold it, a function may
+take it as a parameter, and tuples nest. Each part keeps its own index,
+so unbound names in a tuple parameter's parts are implicit indices of
+the function, as in any parameter type:
+
+```tygin
+fn span(r: (int(lo), int(hi))) -> int(hi - lo) requires lo <= hi {
+  let (a, b) = r;
+  b - a
+}
+
+fn bounds(a: &arr(int, n)) -> ((int(0), int(n)), bool(n > 0)) = ((0, n), n > 0)
+
+fn main() {
+  let r = (3, 10);
+  println(span(r));      // 7
+  let xs = arr_new(4, 0);
+  let ((lo, hi), some) = bounds(xs);   // a nested pattern
+  assert lo == 0 && hi == 4 && some;
+  free(xs);
+}
+```
+
+A tuple that holds a linear part (an array, a record, a list, a text, a
+channel endpoint) is linear itself: passing it by value moves it, and it
+must be taken apart with `let (...)` so that each part is used up.
+`_` may drop a copyable part, not a linear one:
+
+```tygin
+fn total(p: (arr(int, n), int)) -> int {
+  let (a, k) = p;
+  let s = len(a) + k;
+  free(a);
+  s
+}
+
+fn main() {
+  let q = (arr_new(3, 0), 2);
+  println(total(q));     // 5; q is used up
+}
+```
+
+Tuples are not borrowed (`&(int, arr(int, n))` and a borrowed part are
+errors), cannot be held in a `var`, and cannot be record fields, payloads,
+array elements, channel messages or type arguments. Inside a tuple
+parameter, an array's length is a static index but not a runtime value:
+read it with `len(a)` after taking the tuple apart.

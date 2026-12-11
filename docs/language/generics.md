@@ -248,10 +248,13 @@ facts); a `ghost let` is not.
 - When nothing determines one, pass it: `f[T = bool](...)`.
 - A type argument is a plain type without indices: `int`, `nat`, a
   fixed-width int like `u8` (its range is proved where the instance
-  stores a `T`), `bool`, `str`, `float`, `unit`, an enum, a record or `text` (records and texts
-  stay linear: each value of `T` is then used exactly once, and the
-  bounds `Copy`, `Eq`, `Ord` and `Show` reject them). Arrays can't be
-  type arguments; write `arr(T, n)` in the signature instead.
+  stores a `T`), `bool`, `str`, `float`, `unit`, an enum, a record, `text`
+  or an array written without its length, `arr(int)` (records, texts and
+  arrays stay linear: each value of `T` is then used exactly once, and
+  the bounds `Copy`, `Eq`, `Ord` and `Show` reject them). With `T =
+  arr(int)` a parameter `x: T` is an array of any length; a body that
+  puts a `T` where an array element goes (`arr(T, n)`) is rejected for
+  that instance, since arrays do not hold arrays.
 - A type argument has no index itself, but indices still flow through
   `T`: see [Indices through type parameters](#indices-through-type-parameters).
 
@@ -305,15 +308,17 @@ Declaring your own, as above, replaces the built-in one.
   Otherwise write them: `None[T = int]`.
 - **What a type argument can be.** A type argument of a generic enum or
   record is `int`, `nat`, `bool`, `str`, `float`, an enum (including
-  another instance and a linear enum), a record or `text`. An instance
-  whose payload or field holds something linear is linear itself:
-  `option[list]`, `option[text]`, `result[order, str]` and every generic
-  record are used exactly once, `free`d with everything they hold, and
-  have none of `Copy`, `Eq`, `Ord`, `Show`. An array can't be a type
-  argument; a type parameter used as an array element (`items:
-  arr(T, n)`) takes any element type, records and texts included
-  (`vec[order]`, `vec[text]`), and a body that copies such an element
-  is rejected for that instance.
+  another instance and a linear enum), a record, `text` or an array
+  without its length (`option[arr(int)]`, `pair[arr(bool), int]`). An
+  instance whose payload or field holds something linear is linear itself:
+  `option[list]`, `option[text]`, `option[arr(int)]`, `result[order, str]`
+  and every generic record are used exactly once, `free`d with everything
+  they hold, and have none of `Copy`, `Eq`, `Ord`, `Show`. A type
+  parameter used as an array element (`items: arr(T, n)`) takes any
+  element type, records and texts included (`vec[order]`, `vec[text]`),
+  but not an array (`vec[arr(int)]` is an error: arrays do not hold
+  arrays), and a body that copies such an element is rejected for that
+  instance.
 - **Variant names** are shared by all instances. In a static expression
   `None` and `Some` are tag constants, as with any enum.
 
@@ -387,9 +392,37 @@ fn main() {
 }
 ```
 
-A text's length and a record's indices come through `T` as an int's
-index does (below); a text's bytes do not (each read of a text held in
-a payload or a generic field has unknown contents).
+A text's or an array's length and a record's indices come through `T`
+as an int's index does (below); a text's bytes and an array's contents
+do not (each read of a text or an array held in a payload or a generic
+field has unknown contents, and such an array is read-only in place):
+
+```tygin
+fn head_or(o: option[arr(int)], d: int) -> int {
+  match o {
+    None => d,
+    Some(a) => {
+      let h = if len(a) > 0 { a[0] } else { d };
+      free(a);
+      h
+    }
+  }
+}
+
+fn main() {
+  let o = Some(arr_new(3, 9));
+  let k = match o {
+    None => 0,
+    Some(a) => {
+      let n = len(a);
+      free(a);
+      n
+    }
+  };
+  assert k == 3;  // the length came through option
+  println(head_or(Some(arr_new(2, 4)), 0));
+}
+```
 
 Generic enums can be recursive, as in `enum stack[T: type](n: nat) {
 Empty where n == 0, Push(top: T, rest: stack[T](m)) where n == m + 1 }`:
@@ -431,7 +464,7 @@ Two things make this work:
   index of the type, so `Some(3)` is an `option[int]` whose payload is an
   `int(3)`, and `match` gives that `int(3)` back. The same holds for
   record fields typed by a parameter (`pair[A, B]` with `first: A`), for
-  the length of a text (`T = text`) and for the indices of a record
+  the length of a text or an array (`T = text`, `T = arr(int)`) and for the indices of a record
   (`T = order`; the contents of arrays inside it stay unknown). These
   indices are never written; a type written without indices means "some
   payload", as usual.

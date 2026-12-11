@@ -1,0 +1,11 @@
+// expect: a type argument of 'option' is an array written without its length
+// An array type argument has no length: the instance carries it as an index.
+fn f(o: option[arr(int, 3)]) -> int {
+  match o {
+    None => 0,
+    Some(a) => {
+      free(a);
+      1
+    }
+  }
+}

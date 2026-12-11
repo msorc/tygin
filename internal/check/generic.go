@@ -70,6 +70,7 @@ func typeArg(t Ty) (syntax.TypeExpr, bool) {
 		if t.Elem == textElem { // a text, of any length
 			return &syntax.TNamed{Name: "text"}, true
 		}
+		return &syntax.TArr{Elem: elemTypeArg(t.Elem)}, true // arr(int): any length
 	case TyChan:
 		name := "receiver"
 		if t.Send {
@@ -123,6 +124,11 @@ func (c *checker) explicitTypeArg(sa syntax.StaticArg) syntax.TypeExpr {
 		}
 	case *syntax.TNat, *syntax.TStr, *syntax.TFloat, *syntax.TUnit:
 		return t
+	case *syntax.TArr:
+		if t.Len == nil { // arr(int): an array of any length
+			c.arrElemOf(t.Elem)
+			return c.resolveType(t)
+		}
 	case *syntax.TNamed:
 		if len(t.TypeArgs) > 0 && len(t.Args) == 0 {
 			return c.resolveType(t)
@@ -143,7 +149,7 @@ func (c *checker) explicitTypeArg(sa syntax.StaticArg) syntax.TypeExpr {
 			return c.resolveType(t)
 		}
 	}
-	errf(sa.Pos, "a type argument is a plain type without indices: int, nat, u8 (or another fixed-width int), float, bool, str, unit, an enum, a record or text")
+	errf(sa.Pos, "a type argument is a plain type without indices: int, nat, u8 (or another fixed-width int), float, bool, str, unit, an enum, a record, text or arr(T)")
 	return nil
 }
 
@@ -190,7 +196,7 @@ func (c *checker) bindTypeArgs(pt syntax.TypeExpr, got Ty, isTP map[string]bool,
 		if isTP[pt.Name] {
 			te, ok := typeArg(got)
 			if !ok {
-				errf(pos, "cannot pass %s as type parameter '%s' of '%s'; type parameters stand for int, bool, str, unit, enums, records and texts", shape(got), pt.Name, fn)
+				errf(pos, "cannot pass %s as type parameter '%s' of '%s'; type parameters stand for int, bool, str, unit, enums, records, texts and arrays", shape(got), pt.Name, fn)
 			}
 			record(pt.Name, te)
 		}
@@ -198,6 +204,12 @@ func (c *checker) bindTypeArgs(pt syntax.TypeExpr, got Ty, isTP map[string]bool,
 		if a, ok := got.(TyArr); ok {
 			if n, ok := pt.Elem.(*syntax.TNamed); ok && isTP[n.Name] {
 				record(n.Name, elemTypeArg(a.Elem))
+			}
+		}
+	case *syntax.TTuple:
+		if tup, ok := got.(TyTup); ok && len(tup.Elems) == len(pt.Elems) {
+			for i, e := range pt.Elems {
+				c.bindTypeArgs(e, tup.Elems[i], isTP, out, pos, fn)
 			}
 		}
 	case *syntax.TFn:

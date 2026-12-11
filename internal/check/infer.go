@@ -244,11 +244,7 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 		}
 		var es []Ty
 		for _, x := range e.Elems {
-			t := fs.infer(x)
-			if _, nested := t.(TyTup); nested {
-				errf(x.Info().Pos, "nested tuples are not supported")
-			}
-			es = append(es, t)
+			es = append(es, fs.infer(x))
 		}
 		return TyTup{es}
 	case *syntax.FieldE:
@@ -790,6 +786,8 @@ func kindWord(t Ty) string {
 		return t.Name()
 	case TyHandle:
 		return t.Name
+	case TyChan:
+		return "channel endpoint"
 	case TyArr:
 		if t.Elem.Kind == syntax.RByte {
 			return "text"
@@ -1216,23 +1214,12 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 		}
 		mark := len(fs.vars)
 		t := fs.inferExpect(s.Val, fs.annotExpect(&s.Ty))
-		if _, isTup := t.(TyTup); isTup {
-			errf(s.Pos, "'%s' would hold a tuple; take it apart with 'let (a, b) = ...'", s.Name)
-		}
 		if s.Ty != nil {
 			fs.checkAnnot(s, t)
 		}
 		fs.letBind(s.Name, t, s.Pos, mark)
 	case *syntax.LetTupS:
-		mark := len(fs.vars)
-		t := fs.infer(s.Val)
-		tup, ok := t.(TyTup)
-		if !ok || len(tup.Elems) != len(s.Names) {
-			errf(s.Pos, "cannot unpack %s into %d names", shape(t), len(s.Names))
-		}
-		for i, n := range s.Names {
-			fs.letBind(n, tup.Elems[i], s.NamePos[i], mark)
-		}
+		fs.letTup(s)
 	case *syntax.LetRecS:
 		if fs.ghost {
 			errf(s.Pos, "lemmas cannot take records apart")
@@ -1378,6 +1365,26 @@ func (fs *fstate) isNew(v *static.Var, mark int) bool {
 
 // letBind binds a name, naming its index so counterexamples speak the
 // user's language, and rejects shadowing a live linear value.
+// letTup takes a tuple apart: 'let (a, (b, c)) = e;'. A nested part is
+// bound to its generated name first and then taken apart in turn, so
+// a linear part is moved out exactly once.
+func (fs *fstate) letTup(s *syntax.LetTupS) {
+	mark := len(fs.vars)
+	t := fs.infer(s.Val)
+	tup, ok := t.(TyTup)
+	if !ok || len(tup.Elems) != len(s.Names) {
+		errf(s.Pos, "cannot unpack %s into %d names", shape(t), len(s.Names))
+	}
+	for i, n := range s.Names {
+		fs.letBind(n, tup.Elems[i], s.NamePos[i], mark)
+	}
+	for _, sub := range s.Sub {
+		if sub != nil {
+			fs.letTup(sub)
+		}
+	}
+}
+
 func (fs *fstate) letBind(name string, t Ty, pos diag.Pos, mark int) *binding {
 	if prev := fs.lookupOwn(name); prev != nil && fs.mustUse(prev) {
 		fs.report(diag.Errorf(pos, "this 'let' shadows '%s' while it is still live", name).
@@ -1425,6 +1432,12 @@ func (fs *fstate) named(name string, t Ty, mark int) Ty {
 			tt.Count = nv
 			t = tt
 		}
+	case TyTup:
+		es := make([]Ty, len(tt.Elems))
+		for i, x := range tt.Elems {
+			es[i] = fs.named(fmt.Sprintf("%s.%d", name, i), x, mark)
+		}
+		t = TyTup{es}
 	case TyRec:
 		// Indices and contents made by this statement are shown as
 		// fields of the name: 'v.n', 'v.data'.

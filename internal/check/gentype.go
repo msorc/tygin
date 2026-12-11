@@ -195,6 +195,15 @@ func (c *checker) checkTypeArg(t syntax.TypeExpr, of string) {
 		}
 	case *syntax.TNat, *syntax.TStr, *syntax.TFloat:
 		return
+	case *syntax.TArr:
+		// arr(int): an array of any length, like text. The instance
+		// promotes the length to an index; contents are not tracked.
+		if t.Len == nil {
+			c.arrElemOf(t.Elem)
+			return
+		}
+		throw(diag.Errorf(t.Pos, "a type argument of '%s' is an array written without its length: arr(T)", of).
+			Note("the length becomes an index of the instance, so it is known where the value is"))
 	case *syntax.TNamed:
 		if len(t.Args) == 0 && len(t.TypeArgs) == 0 {
 			if _, ok := c.enums.get(t.Name); ok {
@@ -208,7 +217,7 @@ func (c *checker) checkTypeArg(t syntax.TypeExpr, of string) {
 			}
 		}
 	}
-	errf(t.TPos(), "a type argument of '%s' is a plain int, nat, bool, str, float, enum, record or text, without indices", of)
+	errf(t.TPos(), "a type argument of '%s' is a plain int, nat, bool, str, float, enum, record, text or arr(T), without indices", of)
 }
 
 // instType instantiates a generic enum or record for the (unresolved)

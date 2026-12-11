@@ -371,6 +371,11 @@ func (a *passAn) stmt(s syntax.Stmt, env passEnv) {
 		for i, n := range s.Names {
 			env[n] = entry{v: vs[i]}
 		}
+		for _, sub := range s.Sub {
+			if sub != nil {
+				a.stmt(sub, env)
+			}
+		}
 	case *syntax.LetRecS:
 		p := ""
 		if x, ok := s.Val.(*syntax.VarE); ok {
@@ -706,7 +711,7 @@ func hasIndex(t Ty) bool {
 	case TyRec:
 		return len(t.Idx) > 0
 	case TyArr:
-		return t.Elem == textElem // T = text: its length
+		return true // T = text or arr(int): its length
 	}
 	return false
 }
@@ -759,8 +764,8 @@ func (c *checker) matSrc(target Ty, s src, params map[string]Ty) (static.Term, b
 	// indices alone, so it gives no fact.
 	fieldAt := func(fd FieldDef, ps []*static.Var, idx []static.Term, locals ...*static.Var) (Ty, bool) {
 		for _, h := range fd.Holes {
-			// A text's contents stay a hole (promote); tyEq never
-			// states them, so only its length is used.
+			// A text's or an array's contents stay a hole (promote);
+			// tyEq never states them, so only its length is used.
 			if _, isText := fd.Ty.(TyArr); !isText || h.S == static.SInt || h.S == static.SBool {
 				return nil, false
 			}
@@ -936,8 +941,9 @@ func tyEq(a, b Ty) (static.Term, bool) {
 			return static.Bool(true), true
 		}
 	case TyArr:
-		// Texts (T = text): the same length. Contents are not stated.
-		if b, ok := b.(TyArr); ok && a.Elem == textElem && b.Elem == textElem {
+		// Texts and arrays (T = text, T = arr(int)): the same length.
+		// Contents are not stated.
+		if b, ok := b.(TyArr); ok && a.Elem == b.Elem {
 			return static.Eq(a.Len, b.Len), true
 		}
 	}

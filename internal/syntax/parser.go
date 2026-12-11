@@ -628,6 +628,44 @@ body:
 	return d
 }
 
+// tuplePat parses a tuple pattern '(a, (b, c), d)' after 'let', at '('.
+func (p *parser) tuplePat(pos diag.Pos) *LetTupS {
+	p.expect("(")
+	s := &LetTupS{Pos: pos}
+	for !p.is(")") {
+		if p.is("(") && p.peek().Kind == Punct {
+			at := p.peek().Pos
+			sub := p.tuplePat(at)
+			name := TupName(at)
+			sub.Val = &VarE{Node: Node{Pos: at}, Name: name}
+			if s.Sub == nil {
+				s.Sub = make([]*LetTupS, len(s.Names))
+			}
+			s.Names = append(s.Names, name)
+			s.NamePos = append(s.NamePos, at)
+			s.Sub = append(s.Sub, sub)
+		} else {
+			nt := p.ident("a variable name")
+			s.Names = append(s.Names, nt.Text)
+			s.NamePos = append(s.NamePos, nt.Pos)
+			if s.Sub != nil {
+				s.Sub = append(s.Sub, nil)
+			}
+		}
+		if !p.accept(",") {
+			break
+		}
+	}
+	p.expect(")")
+	if len(s.Names) < 2 {
+		p.fail(p.peek(), "a tuple pattern needs at least two parts")
+	}
+	return s
+}
+
+// TupName is the generated name of a nested tuple pattern's value.
+func TupName(at diag.Pos) string { return fmt.Sprintf("tuple?%d_%d", at.Line, at.Col) }
+
 // ret parses a result after '->': one type, a tuple of types, or named
 // results '(r: T, ...)'.
 func (p *parser) ret() *Ret {
@@ -840,17 +878,7 @@ func (p *parser) block() *BlockE {
 		switch {
 		case p.is("let") && p.peekN(1).Text == "(" && p.peekN(1).Kind == Punct:
 			p.next()
-			p.next()
-			s := &LetTupS{Pos: t.Pos}
-			for !p.is(")") {
-				nt := p.ident("a variable name")
-				s.Names = append(s.Names, nt.Text)
-				s.NamePos = append(s.NamePos, nt.Pos)
-				if !p.accept(",") {
-					break
-				}
-			}
-			p.expect(")")
+			s := p.tuplePat(t.Pos)
 			p.expect("=")
 			s.Val = p.expr()
 			p.expect(";")

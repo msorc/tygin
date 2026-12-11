@@ -150,7 +150,8 @@ error: array index may be out of bounds
 | `cannot move an element out of the array` | `let x = a[i];` on an array of records, texts or linear enums | read in place (`a[i].f`, `f(a[i])` for a `&` param), or `replace(a, i, v)` / `arr_pop(a)` to own it |
 | `... is inside the array element 'a[i]', which is read-only in place` | writing an array inside a record element | take it out with `replace`, change it, put it back |
 | `arr_pop needs a non-empty array` | `arr_pop(a)` with `len(a)` unknown | test `len(a) > 0` first or `requires n > 0` |
-| `tuples cannot be parameters; pass the parts separately` | Tuple parameter | Separate parameters |
+| `tuple 'p' (...) is never used up` | A tuple holding an array, record or list was not taken apart | `let (a, b) = p;` and use each part up |
+| `a part of a tuple cannot be borrowed` | `(&arr(int, n), int)` | Pass the borrowed value as a parameter of its own |
 | `a channel of the record 'part' is written without its indices: part` | `sender[part(1)]` | `sender[part]` (likewise `sender[arr(int)]`) |
 | `cannot infer the index of this pval` | A variant's payload and `where` equations don't fix every enum index, and no expected type gives them | Return it from a fn whose result type names the indices (`-> pval(i, n)`), annotate `let r: pval(i, n) = ...`, or write `PFail[i = i, n = n](e)` |
 | `cannot pass arr(int, _) as type parameter 'T'` | Arrays are not type arguments | Write `arr(T, n)` in the generic signature |

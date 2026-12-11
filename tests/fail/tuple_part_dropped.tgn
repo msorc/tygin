@@ -1,0 +1,8 @@
+// expect: the part '_' is a tuple (int, arr(int, _)) with linear parts, which would be lost
+// '_' in a tuple pattern may not drop a nested tuple that holds an array.
+fn mk() -> (int, (int, arr(int, 3))) = (1, (2, arr_new(3, 0)))
+
+fn main() {
+  let (a, _) = mk();
+  println(a);
+}

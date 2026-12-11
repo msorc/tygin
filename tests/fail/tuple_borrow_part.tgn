@@ -1,0 +1,9 @@
+// expect: a part of a tuple cannot be borrowed
+fn f(p: (&arr(int, n), int)) -> int {
+  let (a, k) = p;
+  k
+}
+
+fn main() {
+  println(1);
+}

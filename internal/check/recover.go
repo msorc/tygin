@@ -104,6 +104,11 @@ func boundBy(s syntax.Stmt) []boundName {
 		for i, n := range s.Names {
 			out[i] = boundName{n, s.NamePos[i], false}
 		}
+		for _, sub := range s.Sub {
+			if sub != nil {
+				out = append(out, boundBy(sub)...)
+			}
+		}
 		return out
 	case *syntax.LetRecS:
 		out := make([]boundName, len(s.Fields))

@@ -161,7 +161,7 @@ func declLocals(d *FnDecl) map[string]bool {
 							m[s.Elem] = true
 						}
 					case *LetTupS:
-						for _, n := range s.Names {
+						for _, n := range s.AllNames() {
 							m[n] = true
 						}
 					case *LetRecS:

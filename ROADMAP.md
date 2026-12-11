@@ -22,9 +22,8 @@ or becomes a general-purpose language that also verifies.
 3. **Data structures in the type system.** Contents tracked through enum
    payloads and through generic records whose type arguments are
    records or enums with payloads (a field `t: tagged[order]` whose
-   `tagged` also holds an `arr(int)`); channels in
-   `var`s; tuples as parameters and nested tuples; arrays as type
-   arguments.
+   `tagged` also holds an `arr(int)`); borrowed tuples and tuples in
+   `var`s; arrays of arrays (`vec[arr(int)]`).
 4. **Language polish.** Closures that capture linear values (linear
    themselves: called once, or borrowed), function values and more than
    four words; arrays and messages of function values; method-call

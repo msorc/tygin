@@ -313,7 +313,10 @@ whole programs.
   A generic decl is never elaborated itself. Each call infers type
   arguments from the argument types (`bindTypeArgs`; `T`, `&T`,
   `arr(T, n)`) or takes them explicitly (`f[T = int]`). Type arguments
-  are index-free (int, nat, bool, str, unit, enum or record, never arrays).
+  are index-free (int, nat, bool, str, unit, enum, record, text or
+  `arr(T)` without a length: in an instance (`isInstance`) an array type
+  without a length is any length, a fresh universal in params
+  (`lenless`) and an existential in results).
   `instantiate` clones the decl (`syntax.Instantiate`), names it
   `f[int]`, elaborates it, and queues it in `c.pending`. `Check` checks
   queued instances and appends them to `prog.Decls`, and cgen skips
@@ -515,9 +518,13 @@ whole programs.
   variant without the field leaves them free (`constructPre`). Only
   int/bool holes are promoted: a text's or record's array contents
   (`SArr*` holes, record slots) stay holes, fresh per read; passthru's
-  `tyEq` states a text's length only. `checkTypeArg` accepts
-  int/nat/bool/str/float, enums, records and `text` (`typeArg` maps a
-  `TyArr` of `textElem` to `text`; `satisfies` gives texts no bound);
+  `tyEq` states a text's or array's length only (`hasIndex` counts
+  arrays). `checkTypeArg` accepts int/nat/bool/str/float, enums, records,
+  `text` and `arr(T)` without a length (`typeArg` maps a `TyArr` of
+  `textElem` to `text`, any other to `arr(T)`; `satisfies` gives texts
+  and arrays no bound; an instance using `T` as an array element is
+  `arrElemOf`'s "an array cannot hold arrays", positioned at the `T` by
+  `syntax.atPos`);
   linearity of an instance comes from its fields (`enumBody`'s
   `isLinear`; `group.go`'s `linTE` for uses inside a type group).
   Constructors bind T from the payload (`bindTypeArgs`, `bindNamed`) or
@@ -646,6 +653,11 @@ whole programs.
   reassign, `fs.refilled`, `loopLinear`). `havoc` of a *reassigned*
   record var gives every index fresh (`v.n`, `v.c`) plus fresh slots and
   `tyInvariants`; one only written through fields gets fresh slots.
+  `varElem` accepts `TyChan` too: an endpoint `var` is linear like an
+  array (`kindWord` "channel endpoint", close-first note on reassign),
+  `shape` keeps counted and uncounted apart (`sender[int](_)`), and
+  `havoc` gives a counted one a fresh `len(tx) >= 0`, so `tx = put(tx,
+  x)` runs in a loop with `len(tx)` in the invariant.
   `recSym` (`slots.go`) is a record's static meaning: `fields` (slot
   contents) and `idx` (declared indices by name, not `Extra`), so `v.n`
   works in static positions through `conv`'s `FieldE` case
@@ -1055,9 +1067,25 @@ whole programs.
   keeps the spelling for `fmt`, cgen prints the shortest round-trip
   literal. `print` uses `tl_float_fmt`: shortest round-trip `%.*g`,
   fixed below 1e16, `.0` on integral values, `inf`/`-inf`/`nan`.
-- Tuples: results only (`-> (a: T, b: U)` or `-> (T, U)`), built with
-  `(x, y)`, consumed with `let (x, y) = e;`. No nested tuples, no tuple
-  params.
+- Tuples: `TyTup{Elems}`, linear when a part is (`isLinear`). Results
+  (`-> (a: T, b: U)` or `-> (T, U)`), parameters (`p: (int(a), arr(int,
+  n))`) and parts of either may be tuples: `tupleType` (`sig.go`)
+  elaborates each part with written indices through `implicit`
+  (universals in params, existentials in results) and unwritten ones as
+  fresh vars named `p.0` (added to `Statics`/`RetVars`), facts (nat
+  ranges, lengths `>= 0`, `tyInvariants`) to `Hyps`/`Ens`; the param's
+  `sym` is `other: "a tuple"` (no runtime `n` recovery from a tuple part).
+  A `&` part or a borrowed tuple is an error. `call`'s `argMatch` unifies
+  part by part; `bindTypeArgs` has a `TTuple` case. Built with `(x, y)`
+  (nested freely); a `let` may hold one (`named` names parts `q.0`),
+  `var` may not (`varElem`). `let (a, (b, c)) = e;`: the parser's
+  `tuplePat` gives `LetTupS.Sub[i]` for a nested part, whose `Names[i]`
+  is the generated `TupName` (`tuple?L_C`) and whose `Sub[i].Val` is a
+  `VarE` of it; `letTup`, cgen, passthru, `boundBy`, clone and rename
+  recurse (`AllNames`, `Pattern` for fmt). A linear tuple left over is
+  `leakErr`'s "tuple 'p' ... is never used up" (a `_` part: "would be
+  lost"); `paramLeakErr` adds the `&` hint only for non-tuples. cgen: one
+  `tl_tup_<mangle>` struct per shape (inner shapes typedef'd first).
 - Qualified imports (`import "lib/ints" as ints`): the checker knows
   nothing about them. The parser turns `ints.max` into the identifier
   `ints.max` (never after a `.`, so `v.f` stays a field read), and the
@@ -1291,6 +1319,8 @@ enum reply(ok: bool) { Fail(code: int) where !ok, Done(value: int) where ok }
 fn div(a: int, b: int) -> reply(b != 0) = if b == 0 { Fail(1) } else { Done(a / b) }
 fn div_nz(a: int, b: int) -> int requires b != 0 = match div(a, b) { Done(v) => v }  // no Fail arm needed
 fn sum(a: &text(i), b: &text(j)) -> result[int, perr] { let x = number(a)?; let y = number(b)?; Ok(x + y) }  // result/option built in; '?' returns the Err
+fn span(r: (int(lo), int(hi))) -> int(hi - lo) requires lo <= hi { let (a, b) = r; b - a }   // tuple params; nested: let ((a, b), c) = e; linear if a part is
+fn head_or(o: option[arr(int)], d: int) -> int = match o { None => d, Some(a) => { let h = if len(a) > 0 { a[0] } else { d }; free(a); h } }   // arrays as type arguments
 fn sum(a: &arr(int, n)) -> int { var i = 0; var s = 0; while i < n invariant 0 <= i && i <= n decreases n - i { s = s + a[i]; i = i + 1; } s }
 while i < n invariant 0 <= i && i <= n decreases n - i { if a[i] == x { break; } i = i + 1; }   // after: !(i < n) or a[i] == x
 for i in 0..n invariant forall k :: 0 <= k && k < i ==> a[k] == 0 { a[i] = 0; }   // after (n >= 0): the invariant at i == n
@@ -1322,6 +1352,7 @@ fn wait(a: &receiver[int], stop: &receiver[bool]) -> int = select { x = recv(a) 
 fn drain(rx: &receiver[int]) -> int { var s = 0; var go = true; while go { select { x = recv(rx) => { s = s + x; } closed(rx) => { go = false; } } } s }  // closed(tx): receiver gone
 fn sq(k: nat, out: sender[int](k)) { var i = 0; while i < k invariant 0 <= i && i <= k && len(out) == k - i decreases k - i { send(out, i); i = i + 1; } close(out); }
 let (tx, rx) = channel[T = int, n = 6](2); spawn sq(3, clone[n = 3](tx)); spawn sq(3, tx);   // counted: recv(rx) proved 6 times, close(tx) needs len(tx) == 0
+var tx = out; for i in 0..k invariant len(tx) == k - i { tx = put(tx, i); } close(tx);   // a var endpoint; put(tx: sender[int](k), x: int) -> sender[int](k - 1)
 enum option[T: type] { None, Some(value: T) }                          // option[int]; None typed from context or None[T = int]
 fn unwrap[T: type](o: option[T]) -> T requires o != None = match o { Some(v) => v }
 fn word(t: &text(n)) -> option[text] = if n > 0 { Some(slice(t, 0, 1)) } else { None }   // records/texts as T: instance linear
@@ -1395,6 +1426,18 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
 
 ## Known gaps
 
+- Tuples cannot be borrowed (`&(..)`, or a `&` part), held in a `var`,
+  compared, printed, captured by closures, or be fields, payloads, array
+  elements, channel messages or type arguments; only results name their
+  parts (`-> (q: int, r: int)`), so contracts reach a tuple parameter's
+  parts only through the indices written in its type, and an array
+  length inside a tuple parameter is static only (`len(a)` after
+  `let`). Indices through `T` do not follow a tuple taken apart from a
+  parameter in a generic body (`swap[A, B](p: (A, B))` gives no facts).
+- Arrays as type arguments: the contents are not tracked through `T`,
+  an array held by a generic payload or field is read-only in place,
+  and `vec[arr(int)]`/`map[K, arr(int)]` are errors (arrays hold no
+  arrays).
 - `==`/`print` on records and enums with payloads: no `<` on them, `str`
   fields cannot be compared (texts can), and a bare array (not a text)
   cannot be compared or printed whole (only inside a record or enum),
@@ -1454,17 +1497,18 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
   are allowed (nothing tracked). A record can recurse only through an enum. Generic types
   take int/nat/bool/str/float/enum/record/text type arguments (an
   instance holding a linear one is linear: `option[list]`,
-  `option[text]`, `result[order, E]`, `vec[order]`; no arrays).
-  A text or record held through `T` keeps its length/indices (promoted
-  int/bool holes), not its contents. Channels carry records and linear
+  `option[text]`, `result[order, E]`, `vec[order]`, `option[arr(int)]`;
+  no `vec[arr(int)]`: arrays hold no arrays). A text, array or record
+  held through `T` keeps its length/indices (promoted int/bool holes),
+  not its contents (an array there is read-only in place). Channels carry records and linear
   enums (as messages written without indices: `sender[part]`,
   not `sender[part(3)]`), but not arrays of records or texts, and the
   receiver learns only the invariant.
   `channel[T = pair[int, bool]]` parses only when the first type
   argument is a built-in type (`T = option[State]` would be an index
   expression; use a signature `sender[option[State]]` there).
-- `var` holds scalars, arrays, linear enums and records, not channels;
-  a record `var` cannot borrow (no `var w = v` from `v: &vec[int]`).
+- `var` holds scalars, arrays, linear enums, records and channel
+  endpoints, not tuples or files; a record `var` cannot borrow (no `var w = v` from `v: &vec[int]`).
   A borrowing list `var` starts only from a `&` parameter (or a field of
   matching one, or the element of a `for x in l`; one from an owned
   list's loop stays inside that loop) and only walks forward. `==` on a linear enum is only the
@@ -1594,10 +1638,9 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
   with no senders) just never fires (the deadlock check catches it only
   if every task is stuck). Counted channels rule out the status-3 recv,
   but not deadlock or a sender task that never runs to its sends.
-  Counted endpoints cannot be borrowed or held in a `var`, so a helper
-  that takes and returns one (`fn put(tx: sender[int](k)) ->
-  sender[int](k - 1)`) cannot be called on the same endpoint in a loop;
-  do the sends in the loop itself. Counts are not runtime values.
+  Counted endpoints cannot be borrowed (keep one in a `var` and pass it
+  through a helper that returns it: `tx = put(tx, x)`). Counts are not
+  runtime values. Fields and payloads still cannot hold endpoints.
   Fair select is random, not round-robin; priority needs a nested
   `select` under `after(0)`. Language-level I/O is stdin
   (`read_int`/`read_byte`/`read_line`), stdout (`print`), files

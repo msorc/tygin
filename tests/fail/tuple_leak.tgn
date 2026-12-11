@@ -1,0 +1,9 @@
+// expect: tuple 'p' (arr(int, _), int) is never used up
+// A tuple holding an array is linear: it must be taken apart and the array used up.
+fn size(p: (arr(int, n), int)) -> int {
+  7
+}
+
+fn main() {
+  println(size((arr_new(2, 0), 1)));
+}

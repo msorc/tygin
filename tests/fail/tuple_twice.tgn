@@ -1,0 +1,14 @@
+// expect: 'q' was already used up
+// A linear tuple moves as a whole.
+fn take(p: (arr(int, n), int)) -> int {
+  let (a, k) = p;
+  free(a);
+  k
+}
+
+fn main() {
+  let q = (arr_new(2, 0), 1);
+  let x = take(q);
+  let y = take(q);
+  println(x + y);
+}

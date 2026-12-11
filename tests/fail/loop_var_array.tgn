@@ -1,8 +1,7 @@
-// expect: a 'var' holds an int, bool, str, enum, array or record, not
-// Channel endpoints cannot be held in a 'var'.
+// expect: a 'var' holds an int, bool, str, float, enum, array, record, channel endpoint or function value, not (int, int)
+// A tuple cannot be held in a 'var': take it apart first.
 fn main() {
-  let (tx, rx) = channel[T = int](1);
-  var t = tx;
-  close(t);
-  close(rx);
+  var t = (1, 2);
+  let (a, b) = t;
+  println(a + b);
 }

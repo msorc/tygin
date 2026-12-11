@@ -1,0 +1,12 @@
+// expect: cannot assign sender[int] to 'tx', which holds sender[int](_)
+// A counted endpoint and an uncounted one are different types, in a 'var' too.
+fn main() {
+  let (t1, r1) = channel[T = int, n = 0](1);
+  let (t2, r2) = channel[T = int](1);
+  var tx = t1;
+  close(tx);
+  tx = t2;
+  close(tx);
+  close(r1);
+  close(r2);
+}

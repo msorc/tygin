@@ -898,6 +898,11 @@ func (g *gen) stmt(b *strings.Builder, s syntax.Stmt) {
 		for i, n := range s.Names {
 			fmt.Fprintf(b, "%s %s = %s.f%d; ", g.ctype(rt.Elems[i]), g.local(n), tmp, i)
 		}
+		for _, sub := range s.Sub {
+			if sub != nil {
+				g.stmt(b, sub)
+			}
+		}
 	case *syntax.LetRecS:
 		val := g.expr(s.Val)
 		g.counter++

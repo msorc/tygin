@@ -931,7 +931,7 @@ func (p *printer) stmt(s syntax.Stmt, lastNoResult bool, nxt any) {
 			p.write(";")
 		}
 	case *syntax.LetTupS:
-		p.write("let (" + strings.Join(s.Names, ", ") + ") = ")
+		p.write("let " + s.Pattern() + " = ")
 		p.exprWrap(s.Val)
 		p.write(";")
 	case *syntax.LetRecS:

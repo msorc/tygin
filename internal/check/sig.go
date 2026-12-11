@@ -398,6 +398,9 @@ func (c *checker) elabSig(d *syntax.FnDecl, index int) *Sig {
 		return addStatic(name, sort)
 	}
 
+	// In an instance of a generic function, a type parameter that stood
+	// for arr(int) leaves an array type without a length: any length.
+	lenless := isInstance(d)
 	for _, sp := range d.StaticParams {
 		if _, dup := names[sp.Name]; dup {
 			errf(sp.Pos, "duplicate static parameter '%s'", sp.Name)
@@ -509,11 +512,19 @@ func (c *checker) elabSig(d *syntax.FnDecl, index int) *Sig {
 				continue
 			}
 			k := c.arrElemOf(t.Elem)
-			if t.Len == nil {
-				errf(t.Pos, "an array type needs a length here: arr(T, n)")
+			var n static.Term
+			if t.Len == nil && lenless {
+				// A type parameter stood for arr(int): any length.
+				v := c.freshVar("len("+p.Name+")", static.SInt)
+				s.Statics = append(s.Statics, v)
+				n = v
+			} else {
+				if t.Len == nil {
+					errf(t.Pos, "an array type needs a length here: arr(T, n)")
+				}
+				n = conv(t.Len, look, implicit)
+				wantSort(t.Len, n, static.SInt)
 			}
-			n := conv(t.Len, look, implicit)
-			wantSort(t.Len, n, static.SInt)
 			var data static.Term
 			if sort, ok := c.dataSort(k); ok {
 				v := c.freshVar(p.Name, sort) // the contents on entry: a universal
@@ -567,7 +578,15 @@ func (c *checker) elabSig(d *syntax.FnDecl, index int) *Sig {
 			et = nt
 			s.Hyps = append(s.Hyps, c.tyInvariants(nt)...)
 		case *syntax.TTuple:
-			errf(t.Pos, "tuples cannot be parameters; pass the parts separately")
+			if d.Kind != syntax.KFn {
+				errf(t.Pos, "lemmas and axioms cannot take tuples; pass the parts separately")
+			}
+			et = c.tupleType(t, p.Name, lenless, look, implicit, func(display string, sort static.Sort) *static.Var {
+				v := c.freshVar(display, sort) // an unnamed universal index
+				s.Statics = append(s.Statics, v)
+				return v
+			}, func(f static.Term) { s.Hyps = append(s.Hyps, f) })
+			names[p.Name] = sym{other: "a tuple"}
 		case *syntax.TUnit:
 			et = TyUnit{}
 			names[p.Name] = sym{other: "unit"}
@@ -690,6 +709,84 @@ func (c *checker) elabSig(d *syntax.FnDecl, index int) *Sig {
 	return s
 }
 
+// tupleType elaborates a tuple type in a parameter or a result: each
+// part is a type of its own, with written indices converted through
+// implicit (universals in parameters, existentials in results) and
+// unwritten ones made by fresh. Facts about the parts (nat ranges, array
+// lengths, invariants) go to fact: hypotheses of a parameter, ensures of
+// a result. name is the parameter's (or result's) display name.
+func (c *checker) tupleType(t *syntax.TTuple, name string, lenless bool, look lookupFn, implicit implicitFn,
+	fresh func(display string, sort static.Sort) *static.Var, fact func(static.Term)) Ty {
+	es := make([]Ty, len(t.Elems))
+	for i, et := range t.Elems {
+		part := fmt.Sprintf("%s.%d", name, i)
+		switch et := et.(type) {
+		case *syntax.TInt:
+			if et.Idx == nil {
+				es[i] = TyInt{Idx: fresh(part, static.SInt)}
+			} else {
+				idx := conv(et.Idx, look, implicit)
+				wantSort(et.Idx, idx, static.SInt)
+				es[i] = TyInt{Idx: idx}
+			}
+		case *syntax.TNat:
+			v := fresh(part, static.SInt)
+			fact(natRange(et, v))
+			es[i] = TyInt{Idx: v, Fixed: et.Fixed}
+		case *syntax.TBool:
+			if et.Idx == nil {
+				es[i] = TyBool{fresh(part, static.SBool)}
+			} else {
+				idx := conv(et.Idx, look, implicit)
+				wantSort(et.Idx, idx, static.SBool)
+				es[i] = TyBool{idx}
+			}
+		case *syntax.TArr:
+			k := c.arrElemOf(et.Elem)
+			var n static.Term
+			if et.Len == nil && lenless {
+				n = fresh("len("+part+")", static.SInt)
+			} else {
+				if et.Len == nil {
+					errf(et.Pos, "an array type needs a length here: arr(T, n)")
+				}
+				n = conv(et.Len, look, implicit)
+				wantSort(et.Len, n, static.SInt)
+			}
+			var data static.Term
+			if sort, ok := c.dataSort(k); ok {
+				data = fresh(part, sort)
+			}
+			fact(static.Bin(">=", n, static.Int(0)))
+			es[i] = TyArr{k, n, data}
+		case *syntax.TNamed:
+			nt := c.namedType(et, look, implicit, func(_ string, sort static.Sort) *static.Var { return fresh(part, sort) })
+			for _, f := range c.tyInvariants(nt) {
+				fact(f)
+			}
+			es[i] = nt
+		case *syntax.TUnit:
+			es[i] = TyUnit{}
+		case *syntax.TStr:
+			es[i] = TyStr{}
+		case *syntax.TFloat:
+			es[i] = TyFloat{}
+		case *syntax.TTuple:
+			es[i] = c.tupleType(et, part, lenless, look, implicit, fresh, fact)
+		case *syntax.TFn:
+			es[i] = c.fnType(et)
+		case *syntax.TRef:
+			errf(et.Pos, "a part of a tuple cannot be borrowed; pass the borrowed value as a parameter of its own")
+		default:
+			errf(et.TPos(), "this type cannot be a part of a tuple")
+		}
+	}
+	return TyTup{es}
+}
+
+// isInstance reports whether d is an instance of a generic function.
+func isInstance(d *syntax.FnDecl) bool { return d.InstPos != (diag.Pos{}) }
+
 // retComp elaborates one result component and binds its name (or
 // 'result' for a single unnamed result) for use in 'ensures'.
 func (c *checker) retComp(s *Sig, d *syntax.FnDecl, name string, single bool, rty syntax.TypeExpr,
@@ -751,11 +848,16 @@ func (c *checker) retComp(s *Sig, d *syntax.FnDecl, name string, single bool, rt
 		return TyBool{idx}
 	case *syntax.TArr:
 		k := c.arrElemOf(t.Elem)
-		if t.Len == nil {
-			errf(t.Pos, "an array type needs a length here: arr(T, n)")
+		var n static.Term
+		if t.Len == nil && isInstance(d) {
+			n = addExist(static.SInt) // a type parameter stood for arr(int): some length
+		} else {
+			if t.Len == nil {
+				errf(t.Pos, "an array type needs a length here: arr(T, n)")
+			}
+			n = conv(t.Len, look, existential)
+			wantSort(t.Len, n, static.SInt)
 		}
-		n := conv(t.Len, look, existential)
-		wantSort(t.Len, n, static.SInt)
 		var data static.Term
 		if sort, ok := c.dataSort(k); ok {
 			data = addExist(sort)
@@ -787,7 +889,9 @@ func (c *checker) retComp(s *Sig, d *syntax.FnDecl, name string, single bool, rt
 	case *syntax.TFloat:
 		return TyFloat{}
 	case *syntax.TTuple:
-		errf(t.Pos, "nested tuples are not supported")
+		bind(sym{other: "a tuple"})
+		return c.tupleType(t, display, isInstance(d), look, existential, func(_ string, sort static.Sort) *static.Var { return addExist(sort) },
+			func(f static.Term) { s.Ens = append(s.Ens, f) })
 	case *syntax.TRef:
 		errf(t.Pos, "functions cannot return borrowed values; return the owned value instead")
 	case *syntax.TFn:

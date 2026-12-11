@@ -421,7 +421,7 @@ func (fs *fstate) checkClosure(e *syntax.ClosureE, t TyFn, cs *Sig, inferRet boo
 		}
 		for _, b := range params {
 			if in.mustUse(b) {
-				in.report(leakErr(b).Note("or take it as '&%s' to borrow it instead", shape(b.ty)))
+				in.report(paramLeakErr(b))
 			}
 		}
 	}()
