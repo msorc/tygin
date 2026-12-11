@@ -1,0 +1,16 @@
+// expect: type 'text' does not satisfy 'Copy' required by 'hashmap_get'
+// hashmap_get copies the value out: a map of texts lends them in place
+// (hashmap_index, then m.vals[i]) or moves them out (hashmap_take).
+import "std/hashmap"
+
+fn main() {
+  var m = hashmap_empty[K = int, V = text]();
+  m = hashmap_insert(m, 1, text_of("one"));
+  match hashmap_get(m, 1) {
+    None => {}
+    Some(t) => {
+      free(t);
+    }
+  }
+  free(m);
+}

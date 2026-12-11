@@ -776,13 +776,18 @@ fn main() {
   `m.keys[i]` / `s.items.keys[i]`, read in place. Sizes only are proved
   for them.
 - `hashmap.tgn` is a hash map with the same shape (`hashmap_new(k0, v0)`,
-  `hashmap_insert`, `hashmap_get_or`, `hashmap_has`, `hashmap_remove`,
-  sizes proved; for int and simple-enum keys also the key set
-  `hashmap_dom(m.keys, m.state, c)`: `hashmap_has(m, k) ==
+  `hashmap_empty[K = text, V = order]()`, `hashmap_insert`,
+  `hashmap_get_or`, `hashmap_has`, `hashmap_remove`, and for linear
+  values `hashmap_put`/`hashmap_take` (moving values in and out) and
+  `hashmap_index(m, k)` then `m.vals[i]` in place; walk with `for i in
+  0..hashmap_size(m) { .. m.keys[i] .. m.vals[i] .. }`; sizes proved;
+  for int and simple-enum keys also the key set
+  `hashmap_dom(m.keys, n)`: `hashmap_has(m, k) ==
   hashmap_dom(..)[k]`, an insert is `dom(r) == dom(m)[k := true]`,
-  `hashmap_get_or` gives `hashmap_at(m.keys, m.vals, m.state, c)[k]`,
+  `hashmap_get_or` gives `hashmap_at(m.keys, m.vals, n)[k]`,
   other keys keep their values). Its keys need the trait `Hash`
-  (from `hash.tgn`, which it imports; impls for int, bool and option[T]) and `Eq`.
+  (from `hash.tgn`, which it imports; impls for int, u64, bool, text and
+  option[T]) and `Eq`, so texts and records (with an impl) are keys too.
   The checker proves every impl hashes equal keys alike: `hash` may
   compute only from its argument (no input, clocks, random numbers,
   files, channels, extern fns or function values) and the key type may

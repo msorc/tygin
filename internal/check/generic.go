@@ -181,8 +181,13 @@ func (c *checker) explicitTypeArg(sa syntax.StaticArg) syntax.TypeExpr {
 		if isTextType(t) {
 			return t
 		}
-		if _, arch := c.enums.get(t.Name); c.declared[t.Name] == "" && !(arch && strings.Contains(t.Name, "@")) {
-			errf(t.Pos, "unknown type '%s'", t.Name) // a type parameter's archetype (T@f) is known
+		// A type parameter's archetype (T@f) is known, and so is a generic
+		// type's instance substituted for T (arr_empty[T = K] at K =
+		// option[int]).
+		_, isEnum := c.enums.get(t.Name)
+		_, isRec := c.recs.get(t.Name)
+		if c.declared[t.Name] == "" && !(isEnum && strings.Contains(t.Name, "@")) && !((isEnum || isRec) && strings.Contains(t.Name, "[")) {
+			errf(t.Pos, "unknown type '%s'", t.Name)
 		}
 		if len(t.Args) == 0 {
 			return c.resolveType(t)

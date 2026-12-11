@@ -332,7 +332,9 @@ whole programs.
   every `Params` entry fresh, slots too, plus `tyInvariants`, shared
   with channel `received`; a text a length `>= 0` and fresh bytes).
 - Growable arrays (`grow.go`): `arr_empty[T = E](cap)` (element type
-  from the static arg via `explicitTypeArg`/`arrElemOf`; `cap >= 0`
+  from the static arg via `explicitTypeArg`/`arrElemOf`, which also
+  accepts a generic type's instance substituted for `T` in an instance,
+  `arr_empty[T = K]` at `K = option[int]`; `cap >= 0`
   proved) is `TyArr{E, 0, fresh}`;
   `arr_push(a, x)` infers `x` first, then moves `a` (`growArr`: owned,
   not a text), `fitsElem`, gives length `n + 1` and contents `store(d,
@@ -547,25 +549,36 @@ whole programs.
   lemma argument whose contents sort differs from the parameter's
   (`arr(bool)` for `arr(int)`: `specCall`, `contentsArg`) is also
   opaque, so bool keys/values drop the hash map's `arr(int)` clauses.
-- The hash map (`std/hashmap.tgn`): the type's invariant is distinct
-  full keys plus the probe rule over `hash_slot_of` (an uninterpreted
-  spec fn with the defining axiom `hash_slot_of_def`, called only in
-  `hash_slot`, so `%` stays out of other queries) and `hashmap_dist`.
-  Internal functions (`hashmap_put`, `hashmap_grow`, `hashmap_rehash`
-  with ghost `from`/`to` arrays, `hashmap_take`, `hashmap_find`) state
-  slot-level or `exists`-slot facts; the public contracts speak only of
-  the uninterpreted `hashmap_dom(keys, state, c)` (key set, `arr(bool)`)
-  and `hashmap_at(keys, vals, state, c)` (values), linked by the axioms
-  `hashmap_dom_def` / `hashmap_at_def` (requires distinct keys) that
-  each public function calls on its argument and result. This keeps
-  users' queries quantifier-light: two-way `exists` facts between maps
-  made Z3 loop (timeouts on wrong claims instead of counterexamples).
-  The invariant also has `n == hashmap_count(state, c)` (full slots;
-  uninterpreted, axioms `hashmap_count_empty`/`hashmap_count_step`,
-  lemmas `_above`, `_store`, `_bounds`, `_none`), at every key type, so
-  `hashmap_insert`/`hashmap_remove` state `(p == n) == dom(m)[k]` /
-  `(p == n - 1) == dom(m)[k]` (via `hashmap_put`/`hashmap_take`'s
-  `exists`-slot forms).
+- The hash map (`std/hashmap.tgn`): `hashmap[K: Hash + Eq, V](n, c)`
+  keeps dense entries `keys: arr(K, n)`, `vals: arr(V, n)` (pushed by
+  inserts; a removal moves the last entry into the hole with
+  `replace`/`arr_pop`), with `hs: arr(int, n)` (each key's hash) and
+  `pos: arr(int, n)` (each entry's slot), behind `slots: arr(int, c)`
+  (0 empty, -1 removed mark, i + 1 entry i; `n < c`). The invariant is
+  `hashmap_table_ok(hs, pos, slots, n, c)` (an uninterpreted spec fn
+  with the defining axiom `hashmap_table_def`, called only in the file:
+  slots and entries correspond one to one, and every slot before an
+  entry's slot on its probe sequence, over `hash_slot_of(hs[i], c)` and
+  `hashmap_dist`, is nonzero), `hs[i] == hash[Self = K](keys[i])` and
+  distinct keys (both dropped at untracked keys). `hash_slot_of` is
+  uninterpreted with `hash_slot_of_def`, called only in `hash_slot`,
+  so `%` stays out of other queries. The table work needs only hashes,
+  so it is in non-generic functions (`hashmap_free_slot`,
+  `hashmap_link` (grows via `hashmap_table`, then links entry n),
+  `hashmap_table`, `hashmap_unlink`), checked once per program instead
+  of per instance and per bounded archetype; the generic ones
+  (`hashmap_add`, `hashmap_remove_entry`, `hashmap_find`, ...) only move
+  keys/values and (de)construct. Hiding the table behind the predicate
+  keeps users' queries quantifier-light (a wrong claim gets a
+  counterexample). The public contracts speak of the uninterpreted
+  `hashmap_dom(keys, n)` (key set, `arr(bool)`) and
+  `hashmap_at(keys, vals, n)` (values), linked by the axioms
+  `hashmap_dom_def` / `hashmap_at_def` (requires distinct keys) and the
+  lemmas `hashmap_dom_add` / `hashmap_dom_del` (extensionality steps
+  for an added entry and for swap-with-last), so sizes are exact
+  (`(p == n) == dom(m)[k]`) wherever dom is kept. Keys go in by value
+  and lookups take `&K` (`m.keys[e] == k` compares in place: `placeArg`
+  restores the outer `placeOK` after a nested comparison in the index).
 - Default methods (`traits.go`): a trait method with a body (the parser
   allows `{`/`=` in a trait; `decreases` only with a body) keeps it in
   `traitDef.defaults`, its template gets `Body`/`Decreases` nil.
@@ -1858,8 +1871,8 @@ import "std/utf8"   // match utf8_decode(t, i) { Char(c) => .., Invalid => .. };
 var b = map_empty[K = int, V = order](); let (old, b2) = map_put(b, 7, o); ... let i = map_index(b, 7); b.vals[i].price = 5; let (x, b3) = map_take(b, 7);   // map values of any type
 var w = map_empty[K = text, V = int](); w = map_insert(w, t, 1); let i = map_index(w, u); println(w.keys[0]);   // text (and record) keys: moved in, looked up by borrow; t < u, t == u compare bytes
 a[i].price = p - 1;  a[i].items[0] = 5;  o.id = 7;  o.state = Paid;  fill(a[i].items, 0);   // field writes (invariant proved): an element or a local takes new indices (o: order(Paid, p)); a '&' record's unindexed fields too
-import "std/hashmap"  // hashmap[K: Hash + Eq, V](n, c): hashmap_new(k0, v0), hashmap_insert, hashmap_get, hashmap_get_or, hashmap_has, hashmap_remove; impl Hash for your keys
-assert hashmap_has(h, k);  // int/simple-enum keys: has == hashmap_dom(h.keys, h.state, h.c)[k]; insert: dom(r) == dom(m)[k := true]; get_or: hashmap_at(..)[k]
+import "std/hashmap"  // hashmap[K: Hash + Eq, V](n, c): hashmap_new(k0, v0), hashmap_empty[K = text, V = order](), hashmap_insert, hashmap_get, hashmap_get_or, hashmap_has, hashmap_remove; put/take/take_entry/index for linear values; impl Hash for your keys
+assert hashmap_has(h, k);  // int/simple-enum keys: has == hashmap_dom(h.keys, h.n)[k]; insert: dom(r) == dom(m)[k := true]; get_or: hashmap_at(h.keys, h.vals, h.n)[k]; walk: for i in 0..hashmap_size(h) { h.keys[i] .. h.vals[i] }
 ensures result == hash[Self = int](x)   // the hash of an int/bool/simple-enum key as a static function (equal keys hash alike; nothing else known)
 enum list(n: nat) { Nil where n == 0, Cons(head: int, tail: list(m)) where n == m + 1 }  // linear, on the heap
 fn length(l: &list(n)) -> int(n) decreases n = match l { Nil => 0, Cons(_, t) => 1 + length(t) }  // borrowed match
@@ -2142,8 +2155,12 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
   key back; `map_key`/`set_at` need `Copy`. Entries go in and out at an
   index by carrying elements with `replace` (`map_insert_at`/
   `map_remove_at`, O(n), contents stated for tracked elements). Hash
-  maps keep `Copy` keys and values (filled slot arrays): no
-  `hashmap[text, V]`. Contents specs hold only where contents are tracked: maps and
+  maps take the same kinds of keys (with `Hash + Eq`: texts, records)
+  and values (any type) with the same moves (`hashmap_put`,
+  `hashmap_take`, `hashmap_take_entry`, `hashmap_index` for in-place
+  `m.vals[i]`; `hashmap_get`/`_get_or`/`_val` need `V: Copy`,
+  `hashmap_key` `K: Copy`); an index is valid until the next removal
+  (swap-with-last). Contents specs hold only where contents are tracked: maps and
   sets state sortedness (the type's invariant) and membership
   (`map_in_keys`) for int and simple-enum keys, int/bool/simple-enum
   values; with float, text or record keys those clauses are dropped (`opaque.go`) and
@@ -2156,7 +2173,7 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
   (`hashmap_dom`, `hashmap_at`; int/simple-enum values only); bool
   keys or values drop those clauses (`arr(bool)` contents), so
   record/text/option/bool keys keep only size bounds (`n <= p <= n +
-  1`), and a key type holding a
+  1`, and `(o != None) == (p == n)` from `hashmap_put`/`_take`), and a key type holding a
   float cannot implement `Hash` at all. `hash[Self = T](x)` in specs
   exists only for int, bool and simple enums, and says nothing about
   the value. Contents
@@ -2164,9 +2181,9 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
   loop invariants and asserts only (not lemma calls or `ghost let`s),
   and silently drops a template's clause about a concrete untracked
   array too.
-  A hash map takes a fill value; `vec_empty`, `deque_empty`,
-  `map_empty[K, V]()`, `set_empty[T]()` need none (`map_new(k0, v0)`,
-  `set_new(fill)` drop theirs). A `vec`'s capacity is at most 2^48, a
+  `vec_empty`, `deque_empty`, `map_empty[K, V]()`, `set_empty[T]()`,
+  `hashmap_empty[K, V]()` need no value (`map_new(k0, v0)`,
+  `set_new(fill)`, `hashmap_new(k0, v0)` drop theirs). A `vec`'s capacity is at most 2^48, a
   map's (and so a set's) and a deque's length 2^48 (`map_room`,
   `deque_room`) and a hash map's 2^40. Every `std/*.tgn` file says `overflow
   check`, so an overflow in library code is an error, never a warning

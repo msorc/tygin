@@ -12,9 +12,7 @@ or becomes a general-purpose language that also verifies.
    still missing: the hash map's bool keys/values (its `arr(int)` spec
    fns drop them, so sizes are exact only for int and simple-enum
    keys) and the value inside `Some` for record, text and array values;
-   hash maps with text or record keys and values (`map`/`set` take them;
-   the hash map's slot arrays are filled, so it needs dense entries
-   behind an index table); `Ord` without `Copy` in a generic's own check
+   `Ord` without `Copy` in a generic's own check
    (today linearity at a text or record is checked per instance).
 2. **Standard library.** kqueue on
    macOS, TLS on sockets.

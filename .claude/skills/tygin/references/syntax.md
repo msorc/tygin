@@ -1171,8 +1171,8 @@ import "lib/stock" as stock  // qualified: stock.item, stock.take(it, 3), stock.
 Paths are relative to the importing file, except `std/...`, the
 standard library built into `tygin`. Imports come first. Plain
 imports share one namespace (duplicate names are errors). `std/` has the collections (`vec`, `map`, `set`,
-`deque`, `hashmap` with the trait `Hash` in `hash`; map keys and set
-elements may be texts and records), `order` (generic
+`deque`, `hashmap` with the trait `Hash` in `hash`; map and hash map
+keys and set elements may be texts and records), `order` (generic
 `max`, `min`, `sort`) and `mset` (multisets for permutation proofs).
 
 ## Traits

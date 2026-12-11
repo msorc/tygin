@@ -168,10 +168,8 @@ fn main() {
   println(hashmap_get_or(t, 1, 0));  // 4: 1, 81, 121, 361
   println(hashmap_has(t, 2));        // false
   var sum = 0;
-  for i in 0..hashmap_cap(t) invariant true {
-    if hashmap_full(t, i) {
-      sum = sum + hashmap_val(t, i);
-    }
+  for i in 0..hashmap_size(t) invariant true {
+    sum = sum + hashmap_val(t, i);  // entry i, in no particular order
   }
   println(sum);  // 20
   free(t);

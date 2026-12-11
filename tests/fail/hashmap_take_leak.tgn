@@ -1,0 +1,20 @@
+// expect: is never used up
+// hashmap_take moves a record out of the map: the caller owns it and
+// must free it (or hand it on).
+import "std/hashmap"
+
+type item(p) requires p >= 0 {
+  price: int(p),
+}
+
+impl item {
+  fn item_of(p: nat) -> item(p) = item { price: p }
+}
+
+fn main() {
+  var m = hashmap_empty[K = int, V = item]();
+  m = hashmap_insert(m, 7, item_of(30));
+  let (o, rest) = hashmap_take(m, 7);
+  println(hashmap_size(rest));
+  free(rest);
+}

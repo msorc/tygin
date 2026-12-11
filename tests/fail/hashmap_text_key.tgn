@@ -1,6 +1,0 @@
-// expect: type 'text' does not satisfy 'Copy' required by type 'hashmap'
-import "std/hashmap"
-fn main() {
-  var m = hashmap_new(text_of("a"), 0);
-  free(m);
-}

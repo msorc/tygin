@@ -5,8 +5,8 @@
 // map_remove takes its key out, and map_has / set_has / map_get_or
 // answer with exactly that. So these facts are proved, not tested.
 // std/hashmap states the same for int and simple-enum keys through the
-// set of keys hashmap_dom(m.keys, m.state, c) (an array indexed by key)
-// and the values hashmap_at(m.keys, m.vals, m.state, c): an insert adds
+// set of keys hashmap_dom(m.keys, n) (an array indexed by key) and the
+// values hashmap_at(m.keys, m.vals, n): an insert adds
 // its key, a removal takes it out, the other entries stay.
 import "std/set"
 overflow check
@@ -58,11 +58,11 @@ fn increasing(s: &set[int](n)) -> bool {
 // Every element of a becomes a key of the hash map, with the index of
 // its last occurrence as its value.
 fn positions(a: &arr(int, n)) -> (h: hashmap[int, int](p, q))
-  ensures forall j :: 0 <= j && j < n ==> hashmap_in(h.keys, h.state, q, a[j])
+  ensures forall j :: 0 <= j && j < n ==> hashmap_in(h.keys, p, a[j])
 {
   var h = hashmap_new(0, 0);
   for i in 0..n
-    invariant forall j :: 0 <= j && j < i ==> hashmap_in(h.keys, h.state, h.c, a[j])
+    invariant forall j :: 0 <= j && j < i ==> hashmap_in(h.keys, h.n, a[j])
   {
     h = hashmap_insert(h, a[i], i);
   }

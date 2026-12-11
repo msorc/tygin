@@ -298,7 +298,7 @@ fn main() {
 
 `ranked[bool]` is "type 'bool' does not satisfy 'Ord' required by type
 'ranked'". The collections use this: `map[K: Ord, V: type]`,
-`hashmap[K: Hash + Eq + Copy, V: Copy]` ([Collections](collections.md)).
+`hashmap[K: Hash + Eq, V: type]` ([Collections](collections.md)).
 
 ## Hashing
 

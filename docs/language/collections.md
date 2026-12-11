@@ -13,7 +13,7 @@ length:
 | `std/map.tgn` | `map[K, V](n)` | ordered map: `n` entries with distinct keys, sorted, binary search; keys also texts and records, values of any type |
 | `std/set.tgn` | `set[T](n)` | ordered set of `n` elements (also texts and records), on top of `map` |
 | `std/deque.tgn` | `deque[T](n, f)` | double-ended queue: two stacks; also of records and texts |
-| `std/hashmap.tgn` | `hashmap[K, V](n, c)` | hash map: `n` entries in `c` slots, open addressing; keys need the trait `Hash` (`std/hash.tgn`) |
+| `std/hashmap.tgn` | `hashmap[K, V](n, c)` | hash map: `n` dense entries behind an index table of `c` slots, open addressing; keys need the trait `Hash` (`std/hash.tgn`), also texts and records; values of any type |
 
 Every library file is checked with `overflow check`, so no library
 arithmetic overflows: capacities are bounded in the type's invariant
@@ -77,19 +77,20 @@ V: type]`): `Copy` for the functions that copy elements and values
 (int, nat, bool, str, float, simple enums), `Ord` for map keys and set
 elements (int, nat, float, simple enums by declaration order, texts by
 their bytes, and records whose fields all have an order, field by
-field; see [Generics](generics.md#bounds)), `Hash + Eq + Copy` for hash
-map keys (int, bool, and simple enums with an `impl Hash`; see
-[Traits](traits.md)). `vec`, `deque` and map values also hold records,
-texts and linear enums ([below](#vectors-of-records-and-texts)), map
-keys and set elements texts and records; rows of arrays are elements of
-a `vec` only.
+field; see [Generics](generics.md#bounds)), `Hash + Eq` for hash map
+keys (int, bool, texts, `option[T]`, and enums and records with an
+`impl Hash`; see [Traits](traits.md)). `vec`, `deque`, and map and
+hash map values also hold records, texts and linear enums
+([below](#vectors-of-records-and-texts)), map and hash map keys and set
+elements texts and records; rows of arrays are elements of a `vec`
+only.
 
 Some constructors take a *fill* value (`vec_new(0)`, `map_new(0, "")`,
 `set_new(0)`): it fixes the element type, so `vec_new("")` is a
-`vec[str]`; it is dropped (a `hashmap` keeps it in unused slots, never
-read back). The `_empty` constructors name the types instead and need
-no value: `vec_empty[T = order]()`, `map_empty[K = text, V = int]()`,
-`set_empty[T = text]()`.
+`vec[str]`; it is dropped. The `_empty` constructors name the types
+instead and need no value: `vec_empty[T = order]()`, `map_empty[K =
+text, V = int]()`, `set_empty[T = text]()`, `hashmap_empty[K = text, V
+= int]()`.
 
 ## `vec`: growable vectors
 
@@ -590,18 +591,74 @@ fn main() {
 
 ## `hashmap`: hash maps
 
-Open addressing with linear probing over three arrays (keys, values,
-and a state per slot: empty, full or removed). Removing leaves a
-removed mark that lookups step over and inserts reuse; the map grows
-(doubling, or rehashing at the same size when most slots are marks)
-before it gets half full, so inserts and lookups take O(1) expected
-time. Keys need `Hash + Eq + Copy` and values `Copy` (every slot holds
-a key and a value, unused ones a copy of the fill): `std/hash.tgn`
-(imported by `hashmap.tgn`) has the trait and impls for `int`, `bool`,
-`text` and `option[T]`; give your key types an `impl Hash`. (The `text`
-impl serves records holding texts, whose own impls call `hash(r.name)`;
-texts and records are not `Copy`, so they are keys of a `map`, not of a
-`hashmap`.) Walking the map visits slots in no particular order.
+The entries are dense: `m.keys` and `m.vals` hold exactly the `n` keys
+and values (in no particular order), behind an index table of `c`
+slots (open addressing with linear probing; each slot is empty, a
+removed mark, or the number of an entry). Removing an entry marks its
+slot removed, which lookups step over and inserts reuse, and moves the
+last entry into its place; the table is rebuilt (twice as large, or as
+large when most slots are marks) before it gets half full, so inserts
+and lookups take O(1) expected time. Keys need `Hash + Eq`:
+`std/hash.tgn` (imported by `hashmap.tgn`) has the trait and impls for
+`int`, `u64`, `bool`, `text` and `option[T]`; give your own key types
+(enums, records) an `impl Hash`. Values may be of any type.
+
+Like `map`, a hash map moves keys and values in and lends what it
+holds: `hashmap_insert(m, k, v)` moves `k` and `v` in (and drops the
+old value, and the new `k`, when the key was there), lookups and
+removals borrow the key they look for (`hashmap_has(m, t)` with a text
+`t`; an int key is passed as it is, `hashmap_has(m, 7)`),
+`hashmap_put` gives back the value it replaces, `hashmap_take` moves a
+value out, `hashmap_take_entry` the key and the value, and
+`hashmap_index(m, k)` finds the entry `i` of a key so that `m.vals[i]`
+is read, lent or changed in place (`m.keys[i]` is its key). The
+functions that copy a value out (`hashmap_get`, `hashmap_get_or`,
+`hashmap_val`) need `V: Copy`; `hashmap_key` needs `K: Copy`. To walk a
+map, visit its entries: `for i in 0..hashmap_size(m) { .. m.keys[i] ..
+m.vals[i] .. }`.
+
+```tygin
+import "std/hashmap"
+
+type account(b) requires b >= 0 {
+  owner: text,
+  balance: int(b),
+}
+
+impl account {
+  fn open(owner: text, b: nat) -> account(b) =
+    account { owner: owner, balance: b }
+}
+
+fn main() {
+  var count = hashmap_empty[K = text, V = int]();
+  count = hashmap_insert(count, text_of("pear"), 1);
+  count = hashmap_insert(count, text_of("fig"), 4);
+  let pear = text_of("pear");
+  println(hashmap_get_or(count, pear, 0));  // 1
+  count = hashmap_remove(count, pear);
+  println(hashmap_has(count, pear));  // false
+  free(pear);
+  free(count);
+
+  var accounts = hashmap_empty[K = int, V = account]();
+  accounts = hashmap_insert(accounts, 17, open(text_of("ann"), 50));
+  let i = hashmap_index(accounts, 17);
+  if i >= 0 {
+    accounts.vals[i].balance = 80;    // in place
+    println(accounts.vals[i].owner);  // ann
+  }
+  let (o, rest) = hashmap_take(accounts, 17);
+  match o {
+    Some(a) => {
+      println(a.balance);  // 80
+      free(a);
+    }
+    None => {}
+  }
+  free(rest);
+}
+```
 
 Every `impl Hash` must make equal keys hash alike, and the checker
 proves it from two rules (a trait's contract cannot state it, since it
@@ -625,28 +682,28 @@ error: this Hash impl may not be deterministic: it calls 'now_ms', whose result 
 
 ### What a hash map proves
 
-For **int keys** (and `nat`, `u8` .. `i32`) and **simple-enum keys**
-the contents are specified as two functions of the map's arrays:
+For **int keys** (and `nat`, `u8` .. `i32`, `u64`) and **simple-enum
+keys** the contents are specified as two functions of the entry arrays:
 
-- `hashmap_dom(m.keys, m.state, c)`: the set of keys, an array indexed
-  by key (`dom[k]` is true when `k` is a key); `hashmap_in(m.keys,
-  m.state, c, k)` is `dom[k]`.
-- `hashmap_at(m.keys, m.vals, m.state, c)`: the value of each key
-  (`at[k]`, meaningful when `k` is a key), for int and simple-enum
-  values.
+- `hashmap_dom(m.keys, n)`: the set of keys, an array indexed by key
+  (`dom[k]` is true when `k` is a key); `hashmap_in(m.keys, n, k)` is
+  `dom[k]`.
+- `hashmap_at(m.keys, m.vals, n)`: the value of each key (`at[k]`,
+  meaningful when `k` is a key), for int and simple-enum values.
 
 `hashmap_insert` gives `dom(r) == dom(m)[k := true]`, `at(r)[k] == v`
 and the old value for every other key; `hashmap_remove` gives `dom(r)
 == dom(m)[k := false]` and keeps the values of the keys left; both
 say whether the size changed (`(p == n) == dom(m)[k]` for an insert,
 `(p == n - 1) == dom(m)[k]` for a removal), so sizes are exact;
-`hashmap_has` and `hashmap_get` (`Some` or not) answer `dom(m)[k]`, and
-`hashmap_get`'s `Some` holds `at(m)[k]` (`o.value`);
+`hashmap_has`, `hashmap_index` and `hashmap_get` (`Some` or not) answer
+`dom(m)[k]`, and `hashmap_get`'s `Some` holds `at(m)[k]` (`o.value`), so
+do `hashmap_put`'s and `hashmap_take`'s for the value they give back;
 `hashmap_get_or` gives `at(m)[k]` for a key and `d` otherwise;
-`hashmap_new` has no keys; `hashmap_key(m, i)`/`hashmap_val(m, i)` of
-a full slot give a key and its value. These are quantifier-free facts
-about two arrays, so a program reasons about keys without looking at
-slots, and a wrong claim gets a counterexample:
+`hashmap_new` and `hashmap_empty` have no keys; `hashmap_key(m,
+i)`/`hashmap_val(m, i)` give an entry's key and its value. These are
+quantifier-free facts about two arrays, so a program reasons about keys
+without looking at the table, and a wrong claim gets a counterexample:
 
 ```tygin
 import "std/hashmap"
@@ -669,42 +726,54 @@ fn main() {
 }
 ```
 
-In a loop over a `var` map, `h.c` names its capacity:
-`invariant forall j :: 0 <= j && j < i ==> hashmap_in(h.keys, h.state,
-h.c, a[j])`.
+In a loop over a `var` map, `h.n` names its size:
+`invariant forall j :: 0 <= j && j < i ==> hashmap_in(h.keys, h.n,
+a[j])`.
 
 Why the implementation is right: the type's invariant says that the
-full slots hold distinct keys and that every slot on a key's probe
-sequence, from the slot of its hash up to the key, is full or removed,
-so a lookup that meets an empty slot has passed every place its key
-could be. The hash there is `hash[Self = K](x)`, the hash as a static
-function: every `impl Hash` is deterministic (below), so for int, bool
-and simple-enum keys each call of the impl gives `hash[Self = T](x)`, an
-uninterpreted function of `x` that specifications may name too. Nothing
-else is known about it (not even that `hash` of an int is the int), so
-no proof depends on what an impl computes. The invariant also says
-that the size is the number of full slots (`n ==
-hashmap_count(state, c)`, a count defined by two axioms in the file),
-which is what makes sizes exact.
+keys are distinct, that each entry's stored hash is the hash of its
+key, that the full slots and the entries correspond one to one (entry
+`i` sits in slot `pos[i]`, which holds `i + 1`), and that every slot on
+an entry's probe sequence, from the slot of its hash up to the entry's
+slot, is full or removed; so a lookup that meets an empty slot has
+passed every place its key could be. The hash there is `hash[Self =
+K](x)`, the hash as a static function: every `impl Hash` is
+deterministic (above), so for int, bool and simple-enum keys each call
+of the impl gives `hash[Self = T](x)`, an uninterpreted function of `x`
+that specifications may name too. Nothing else is known about it (not
+even that `hash` of an int is the int), so no proof depends on what an
+impl computes. The table part of the invariant is one uninterpreted
+predicate, `hashmap_table_ok`, defined by an axiom that only the
+library calls: the work on the table (finding a free slot, rebuilding,
+unlinking an entry) is done by functions that are not generic, since
+they need only the stored hashes, so a program checks them once, and a
+program's own proofs never see the table's quantifiers. The size is the
+length of the entry arrays, which is what makes sizes exact.
 
-With other key types (records, texts, `option[T]`) or float, bool or
-str values, the clauses that need their contents are dropped (bool and
-float contents do not fit the `arr(int)` functions; other contents are
-not tracked) and only sizes are proved, and not exactly: an insert
-adds at most one entry (`n <= p <= n + 1`), but "exactly when the key
-is new" is stated through `dom`.
+With other key types (records, texts, `option[T]`) or float, bool, str,
+record or text values, the clauses that need their contents are
+dropped (bool and float contents do not fit the `arr(int)` functions;
+other contents are not tracked) and only sizes are proved, and not
+exactly: an insert adds at most one entry (`n <= p <= n + 1`), but
+"exactly when the key is new" is stated through `dom`. (`hashmap_put`
+and `hashmap_take` still say through their `option` whether the key
+was there: `(o != None) == (p == n)`.)
 
 | Function | Type | Notes |
 |---|---|---|
-| `hashmap_new(k0, v0)` | `-> hashmap[K, V](0, 8)` | `k0`, `v0` fill unused slots; no keys |
-| `hashmap_insert(m, k, v)` | `hashmap[K, V](n, c), K, V -> hashmap[K, V](p, q)` | sets or adds; `n <= p <= n + 1`, `p == n` exactly when `dom(m)[k]`; `dom(r) == dom(m)[k := true]`, `at(r)[k] == v`, other values kept |
-| `hashmap_remove(m, k)` | `hashmap[K, V](n, c), K -> hashmap[K, V](p, c)` | `p == n` or `p == n - 1`, `p == n - 1` exactly when `dom(m)[k]`; `dom(r) == dom(m)[k := false]`, values kept |
-| `hashmap_get(m, k)` | `&hashmap[K, V](n, c), K -> option[V]` | `Some` exactly when `dom(m)[k]`, holding `at(m)[k]` (`o.value`) |
-| `hashmap_get_or(m, k, d)` | `&hashmap[K, V](n, c), K, V -> V` | `at(m)[k]` for a key, `d` when `k` is missing |
-| `hashmap_has(m, k)` | `-> bool` | `dom(m)[k]` |
+| `hashmap_empty[K = .., V = ..]()` | `-> hashmap[K, V](0, 8)` | no keys |
+| `hashmap_new(k0, v0)` | `K, V -> hashmap[K, V](0, 8)` | `k0`, `v0` give the types (dropped); no keys |
+| `hashmap_insert(m, k, v)` | `hashmap[K, V](n, c), K, V -> hashmap[K, V](p, q)` | moves `k`, `v` in; sets or adds; `n <= p <= n + 1`, `p == n` exactly when `dom(m)[k]`; `dom(r) == dom(m)[k := true]`, `at(r)[k] == v`, other values kept |
+| `hashmap_put(m, k, v)` | `hashmap[K, V](n, c), K, V -> (option[V], hashmap[K, V](p, q))` | as `hashmap_insert`, giving back the old value (`None` for a new key) |
+| `hashmap_remove(m, k)` | `hashmap[K, V](n, c), &K -> hashmap[K, V](p, c)` | `p == n` or `p == n - 1`, `p == n - 1` exactly when `dom(m)[k]`; `dom(r) == dom(m)[k := false]`, values kept |
+| `hashmap_take(m, k)` | `hashmap[K, V](n, c), &K -> (option[V], hashmap[K, V](p, c))` | as `hashmap_remove`, moving the value out |
+| `hashmap_take_entry(m, k)` | `-> (option[K], option[V], hashmap[K, V](p, c))` | the stored key too |
+| `hashmap_index(m, k)` | `&hashmap[K, V](n, c), &K -> int` | the entry of `k` (`m.keys[i] == k`), or -1; `(i >= 0) == dom(m)[k]` |
+| `hashmap_get(m, k)` | `&hashmap[K, V](n, c), &K -> option[V]` | `V: Copy`; `Some` exactly when `dom(m)[k]`, holding `at(m)[k]` (`o.value`) |
+| `hashmap_get_or(m, k, d)` | `&hashmap[K, V](n, c), &K, V -> V` | `V: Copy`; `at(m)[k]` for a key, `d` when `k` is missing |
+| `hashmap_has(m, k)` | `&hashmap[K, V](n, c), &K -> bool` | `dom(m)[k]` |
 | `hashmap_size(m)` | `-> int(n)` | |
-| `hashmap_cap(m)` | `-> int(c)` | the number of slots |
-| `hashmap_full(m, i)`, `hashmap_key(m, i)`, `hashmap_val(m, i)` | `&hashmap[K, V](n, c), int -> bool` / `K` / `V` | slot `i`; require `0 <= i < c` |
+| `hashmap_key(m, i)`, `hashmap_val(m, i)` | `&hashmap[K, V](n, c), int -> K` / `V` | entry `i`; require `0 <= i < n`; `K: Copy` / `V: Copy` (else read `m.keys[i]`, `m.vals[i]` in place) |
 
 ```tygin
 overflow off
@@ -724,6 +793,11 @@ fn main() {
     seen = hashmap_insert(seen, k, c + 1);
   }
   println(hashmap_size(seen));  // 6: the squares mod 11
+  var total = 0;
+  for i in 0..hashmap_size(seen) invariant true {
+    total = total + hashmap_val(seen, i);  // the entries, in no particular order
+  }
+  println(total);  // 30
   free(seen);
 
   var price = hashmap_new(Apple, 0);
@@ -816,15 +890,17 @@ fn main() {
   arrays. The value inside `map_get`'s `Some` is stated only for int,
   bool and simple-enum values (`o.value`), not for records.
 - **Hash maps prove their contents for int and simple-enum keys
-  only**: with bool, record, text or `option` keys (and for float, bool
-  or str values) the membership or value clauses are dropped, and the
-  size is not exact for them (an insert adds at most one entry, not
-  exactly one for a new key). Every `impl Hash` is still checked to hash equal keys
-  alike.
-- **Records and texts as keys**: `vec`, `deque` and `map` values hold
-  any type, and map keys and set elements may be texts and records with
-  an order, but their contents are not tracked, so only sizes are
-  proved. Hash maps keep `Copy` keys and values (every slot holds one:
-  a fill value is needed); records and texts go in a `map`.
-- **A fill value is needed** for `hashmap`; `vec`, `deque`, `map` and
-  `set` have `_empty` constructors that need none.
+  only**: with bool, record, text or `option` keys (and for float, bool,
+  str, record or text values) the membership or value clauses are
+  dropped, and the size is not exact for them (an insert adds at most
+  one entry; `hashmap_put` and `hashmap_take` still say through their
+  `option` whether the key was there). Every `impl Hash` is still
+  checked to hash equal keys alike.
+- **Records and texts as keys**: `vec`, `deque`, `map` and `hashmap`
+  values hold any type, and map and hash map keys and set elements may
+  be texts and records (with an order, or an `impl Hash`), but their
+  contents are not tracked, so only sizes are proved.
+- **Hash map entries move when one is removed**: the last entry takes
+  the removed one's place, so an index from `hashmap_index` is valid
+  only until the next insert or removal, and a walk over the entries
+  sees them in no particular order.

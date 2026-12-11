@@ -149,6 +149,9 @@ func (fs *fstate) needStruct(t Ty, b string, pos diag.Pos, what string) {
 // named by a variable, a field or an element is borrowed in place.
 // Anything else linear would be leaked.
 func (fs *fstate) placeArg(e syntax.Expr) Ty {
+	// A comparison inside the index (a[s - 1] == k) runs placeArg again:
+	// the outer place stays allowed after it.
+	prev := fs.placeOK
 	switch x := e.(type) {
 	case *syntax.VarE:
 		if b := fs.lookupBinding(x.Name); b != nil && isLinear(b.ty) {
@@ -160,7 +163,7 @@ func (fs *fstate) placeArg(e syntax.Expr) Ty {
 		}
 	}
 	t := fs.infer(e)
-	fs.placeOK = nil
+	fs.placeOK = prev
 	if isLinear(t) {
 		_, isPlace := e.(*syntax.FieldE)
 		_, isElem := e.(*syntax.IndexE)

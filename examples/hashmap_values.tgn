@@ -1,0 +1,140 @@
+overflow check
+
+// Hash maps with text keys and linear values. std/hashmap keeps its
+// entries dense (n keys and n values, in no particular order) behind an
+// index table, so keys and values may be texts, records and other
+// linear values: an insert moves the key and the value in, lookups
+// borrow the key they look for, hashmap_take moves a value out, and
+// hashmap_index finds an entry to read or change in place.
+import "std/hashmap"
+
+type account(b) requires b >= 0 && b <= 1000000 {
+  owner: text,
+  balance: int(b),
+}
+
+impl account {
+  fn open(owner: text, b: int) -> account(b) requires b >= 0 && b <= 1000000 =
+    account { owner: owner, balance: b }
+}
+
+// Counts the words of a line (split at spaces) in a map keyed by text.
+fn word_counts(line: &text(n)) -> hashmap[text, int] requires n < 1000000 {
+  var m = hashmap_empty[K = text, V = int]();
+  var start = 0;
+  for i in 0..n + 1 invariant 0 <= start && start <= i {
+    if i == n || byte_at(line, i) == 32 {
+      if start < i {
+        let w = slice(line, start, i);
+        let c = hashmap_get_or(m, w, 0);
+        m = hashmap_insert(m, w, if c < 1000000 { c + 1 } else { c });
+      }
+      start = i + 1;
+    }
+  }
+  m
+}
+
+fn main() {
+  // Text keys: hashmap_get_or and hashmap_has borrow the key.
+  let line = text_of("to be or not to be");
+  let counts = word_counts(line);
+  free(line);
+  let to = text_of("to");
+  println(hashmap_get_or(counts, to, 0));  // 2
+  free(to);
+  println(hashmap_size(counts));  // 4
+  var total = 0;
+  for i in 0..hashmap_size(counts)
+    invariant 0 <= total && total <= 1000000 * i
+  {
+    let c = counts.vals[i];  // entry i, in no particular order
+    total = total + (if c >= 0 && c <= 1000000 { c } else { 0 });
+  }
+  println(total);  // 6
+  free(counts);
+
+  // Record values, keyed by an int: hashmap_put moves one in,
+  // hashmap_index finds it to change in place, hashmap_take moves it out.
+  var accounts = hashmap_empty[K = int, V = account]();
+  let (none, a1) = hashmap_put(accounts, 17, open(text_of("ann"), 50));
+  free(none);
+  accounts = hashmap_insert(a1, 42, open(text_of("bob"), 70));
+  let i = hashmap_index(accounts, 17);
+  if i >= 0 {
+    accounts.vals[i].balance = 80;                                     // in place: the invariant is proved for 80
+    println(f"{accounts.vals[i].owner}: {accounts.vals[i].balance}");  // ann: 80
+  }
+  let (out, rest) = hashmap_take(accounts, 42);
+  match out {
+    None => {
+      println("no account 42");
+    }
+    Some(acc) => {
+      println(f"closed {acc.owner} with {acc.balance}");  // closed bob with 70
+      free(acc);
+    }
+  }
+  println(hashmap_size(rest));  // 1
+  free(rest);
+
+  // Text keys and text values: a second insert of a key replaces (and
+  // drops) the old value and the new key.
+  var names = hashmap_empty[K = text, V = text]();
+  names = hashmap_insert(names, text_of("fr"), text_of("France"));
+  names = hashmap_insert(names, text_of("de"), text_of("Germany"));
+  names = hashmap_insert(names, text_of("fr"), text_of("la France"));
+  let fr = text_of("fr");
+  let j = hashmap_index(names, fr);
+  if j >= 0 {
+    println(names.vals[j]);  // la France
+  }
+  names = hashmap_remove(names, fr);
+  println(hashmap_has(names, fr));  // false
+  free(fr);
+  println(hashmap_size(names));  // 1
+  free(names);
+}
+
+test fn replaces_a_text_value() {
+  var m = hashmap_empty[K = text, V = text]();
+  m = hashmap_insert(m, text_of("k"), text_of("a"));
+  m = hashmap_insert(m, text_of("k"), text_of("b"));
+  expect_eq(hashmap_size(m), 1);
+  let k = text_of("k");
+  let (o, rest) = hashmap_take(m, k);
+  free(k);
+  match o {
+    None => {
+      expect(false);
+    }
+    Some(v) => {
+      let b = text_of("b");
+      expect(v == b);
+      free(b);
+      free(v);
+    }
+  }
+  expect_eq(hashmap_size(rest), 0);
+  free(rest);
+}
+
+test fn many_text_keys() {
+  var m = hashmap_empty[K = text, V = int]();
+  for i in 0..1000 invariant true {
+    m = hashmap_insert(m, int_to_text(i), i);
+  }
+  for i in 0..1000 step 3 invariant true {
+    let k = int_to_text(i);
+    m = hashmap_remove(m, k);
+    free(k);
+  }
+  expect_eq(hashmap_size(m), 666);
+  let k = int_to_text(500);
+  expect_eq(hashmap_get_or(m, k, -1), 500);
+  free(k);
+  let gone = int_to_text(501);
+  expect(!hashmap_has(m, gone));
+  free(gone);
+  free(m);
+}

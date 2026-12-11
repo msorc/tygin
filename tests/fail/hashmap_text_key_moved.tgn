@@ -1,0 +1,12 @@
+// expect: 'word' was already used up
+// hashmap_insert moves a text key into the map: look it up with
+// another text, or read it in place through hashmap_index.
+import "std/hashmap"
+
+fn main() {
+  var m = hashmap_empty[K = text, V = int]();
+  let word = text_of("pear");
+  m = hashmap_insert(m, word, 3);
+  println(hashmap_has(m, word));
+  free(m);
+}

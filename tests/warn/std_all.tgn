@@ -97,10 +97,23 @@ fn main() {
   println(hashmap_get_or(h, 1, 0));
   println(hashmap_has(h, 1));
   println(hashmap_size(h));
-  println(hashmap_cap(h));
+  println(hashmap_index(h, 1));
+  println(hashmap_key(h, 0));
+  println(hashmap_val(h, 0));
   match hashmap_get(h, 1) { Some(q) => println(q), None => println(0) }
   h = hashmap_remove(h, 1);
   free(h);
+  var ht = hashmap_empty[K = text, V = text]();
+  let (old, ht2) = hashmap_put(ht, text_of("k"), text_of("v"));
+  free(old);
+  let tk = text_of("k");
+  let (gone, ht3) = hashmap_take(ht2, tk);
+  free(gone);
+  let (gk, gv, ht4) = hashmap_take_entry(ht3, tk);
+  free(gk);
+  free(gv);
+  free(tk);
+  free(ht4);
   let xs = arr_new(4, 1);
   println(max(1, 2));
   println(min(1, 2));

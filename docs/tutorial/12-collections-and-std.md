@@ -38,7 +38,7 @@ instead (`map_empty[K = text, V = int]()`).
 | `std/map` | `map[K, V](n)` | ordered map, sorted keys | lookup O(log n), insert/remove O(n), walk in key order |
 | `std/set` | `set[T](n)` | ordered set (a map inside) | as map |
 | `std/deque` | `deque[T](n, f)` | two stacks | push/pop at both ends O(1) amortized |
-| `std/hashmap` | `hashmap[K, V](n, c)` | hash map, open addressing | insert/lookup O(1) expected, no order |
+| `std/hashmap` | `hashmap[K, V](n, c)` | hash map: dense entries behind an index table, open addressing; text and record keys, values of any type | insert/lookup O(1) expected, no order |
 
 Elements and values are `Copy` types (ints, floats, bools, strs,
 simple enums); map and set keys are `Ord`; hash map keys need
@@ -313,7 +313,8 @@ borrowed `&json` and `match` it: see the
   a recursive enum ([chapter 8](08-lists-and-recursion.md)), or an
   `arr(order, n)` built with `arr_empty`/`arr_push`
   ([Arrays of records and texts](../language/arrays.md#arrays-of-records-and-texts)).
-  The other collections take `Copy` elements only.
+  `deque` elements, `map` and `hashmap` values and keys (texts,
+  records) may be linear too ([Collections](../language/collections.md#maps-of-records-and-texts)).
 - **Contents you want to prove things about:** an `arr(int, n)` with
   `spec fn`s, or the `vec_*_int` functions, which state contents for
   `vec[int]` ([Collections](../language/collections.md#vec-growable-vectors)).

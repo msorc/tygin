@@ -343,10 +343,11 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   `map_remove`, `map_size`, `map_key(m, i)`), `set.tgn` (`set_add`,
   `set_has`, `set_remove`, `set_size`, `set_at`), `deque.tgn`
   (`deque_push_back/front`, `deque_pop_front/back`, `deque_get`) and
-  `hashmap.tgn` (`hashmap[K, V]`: `hashmap_new(k0, v0)`,
-  `hashmap_insert`, `hashmap_get`, `hashmap_get_or`, `hashmap_has`,
-  `hashmap_remove`; keys need `impl Hash`, given for int, bool and option[T]; an
-  impl must be deterministic and its type hold no float, which the
+  `hashmap.tgn` (`hashmap[K, V]`: `hashmap_new(k0, v0)` or
+  `hashmap_empty[K = text, V = order]()`, `hashmap_insert`,
+  `hashmap_get`, `hashmap_get_or`, `hashmap_has`, `hashmap_remove`;
+  keys need `impl Hash`, given for int, u64, bool, text and option[T];
+  an impl must be deterministic and its type hold no float, which the
   checker enforces). With **int or simple-enum keys** maps and sets also prove
   membership: `map_has(m, k)` / `set_has(s, x)` equal
   `map_in_keys(m.keys, n, k)` / `map_in_keys(s.items.keys, n, x)`,
@@ -356,13 +357,13 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   and simple-enum values; contracts name it `o.value`), and the keys are sorted (`map_key(m, i) <
   map_key(m, i + 1)`); with float keys only sizes are proved. Hash maps
   with int or simple-enum keys state theirs through the key set
-  `hashmap_dom(m.keys, m.state, c)` (an array indexed by key):
+  `hashmap_dom(m.keys, n)` (an array indexed by key):
   `hashmap_has(m, k) == hashmap_dom(..)[k]`, `hashmap_insert` gives
   `dom(r) == dom(m)[k := true]`, `hashmap_remove` `[k := false]`,
-  `hashmap_get_or` the value `hashmap_at(m.keys, m.vals, m.state,
-  c)[k]` (so does `hashmap_get`'s `Some`), other keys keep theirs, and
-  sizes are exact (`(p == n) == dom(m)[k]` for an insert; `h.c` is a
-  var map's capacity). They
+  `hashmap_get_or` the value `hashmap_at(m.keys, m.vals, n)[k]` (so
+  does `hashmap_get`'s `Some`), other keys keep theirs, and sizes are
+  exact (`(p == n) == dom(m)[k]` for an insert; `h.n` is a var map's
+  size). They
   are linear records: `var v = vec_new(0); v = vec_push(v, x); ...
   free(v);`, with `v.n` (the length index) in loop invariants. Map keys
   and set elements are `Ord`: scalars, simple enums, texts (by bytes) and
@@ -379,8 +380,14 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   in), `map_has(m, u)` / `map_index(m, u)` / `map_remove(m, u)` borrow
   `u`, keys read in place `m.keys[i]`, `set_empty[T = text]()`;
   `free(x)` drops a value of any type (copyable ones: nothing to do).
-  Hash map keys and values stay `Copy` (`impl Hash for text` exists for
-  records' own impls). `vec_try_pop`,
+  Hash maps take the same: `hashmap_empty[K = text, V = order]()`,
+  `hashmap_insert(m, t, o)` moves both in, lookups and
+  `hashmap_remove`/`hashmap_take` borrow the key, `hashmap_put`/
+  `hashmap_take` give `(option[V], map)`, `hashmap_index(m, k)` then
+  `m.vals[i]` in place (valid until the next removal: the last entry
+  moves into a removed one's place); walk the entries with `for i in
+  0..hashmap_size(m) { .. m.keys[i] .. m.vals[i] .. }`; `hashmap_get`,
+  `hashmap_get_or` need `V: Copy`. `vec_try_pop`,
   `vec_try_get` and `map_get` give the built-in `option`, so `?` works
   on them (free any collection still alive before the `?`). In a
   `checked fn` their preconditions are still proved: use the `try`

@@ -653,10 +653,7 @@ linear arguments takes `&T` (a copied `T` when `T` is copyable, so
 with `free(x)`, which takes a value of any type (nothing to do for a
 copyable one). Making `Ord` alone linear (only `Ord + Copy` copyable)
 would have checked that once, in the declaration, but broken every
-`T: Ord` generic that copies; it may come with a migration later. The
-hash map keeps `Copy` keys and values: its slots are filled arrays
-(unused slots hold the fill value), and texts and records belong in a
-`map` until it keeps entries densely behind an index table.
+`T: Ord` generic that copies; it may come with a migration later.
 
 The hash map takes its hash function from a trait (`K: Hash + Eq`).
 That equal keys hash alike cannot be a trait contract (contracts
@@ -676,32 +673,57 @@ function, and each runtime call of the impl assumes its result equals
 it (`check/hashspec.go`). This is sound because the impl is
 deterministic and `==` on such keys is equality of the terms; it
 promises nothing about the value, so no proof depends on what an impl
-computes. With it the hash map's type invariant states the probe
-discipline: full slots hold distinct keys, and every slot from the
-slot of a key's hash (`hash_slot_of`, defined by an axiom so its `%`
-stays out of other proofs) up to the key is full or removed. That is
-what makes "an empty slot ends the search" a proof. The proofs of
-insert, rehash and remove move keys between slots (a rehash with ghost
-arrays mapping old slots to new and back), and stating their effect as
-"for every old slot there is a new one with its key, and the reverse"
-makes two existential facts that feed each other: Z3 instantiates them
-in a loop, and a wrong claim times out instead of getting a
-counterexample. So the public contracts speak about two uninterpreted
-functions of the arrays instead: the key set `hashmap_dom(keys, state,
-c)` (an array indexed by key) and the values `hashmap_at(keys, vals,
-state, c)`, related to the slots by two axioms that only the library
-calls (the value one requires distinct keys, so it never defines two
-values for a key). An insert is then `dom(r) == dom(m)[k := true]`,
-quantifier-free, and user proofs about keys are fast both ways. The
+computes.
+
+The hash map keeps its entries dense, like Python's dict: `keys:
+arr(K, n)` and `vals: arr(V, n)` hold exactly the entries, so keys and
+values may be linear (texts, records, lists): no slot has to be filled
+with a value that is never read, which is what kept the first,
+slot-array map at `Copy` keys and values. Entries are pushed by
+inserts; a removal moves the last entry into the hole (`arr_pop` and
+`replace`), so an entry's index is stable only until the next removal.
+An index table `slots: arr(int, c)` (0 empty, -1 a removed mark, i + 1
+entry i) is probed; each entry also stores its key's hash (`hs`, so
+rebuilding the table never hashes a text again, and a probe compares
+hashes before keys) and its slot (`pos`, so a removal finds its slot
+without a search). The type's invariant states the probe discipline:
+slots and entries correspond one to one (`slots[pos[i]] == i + 1`),
+every slot on an entry's probe sequence before its slot, from the slot
+of its hash (`hash_slot_of`, defined by an axiom so its `%` stays out
+of other proofs), is full or removed, each stored hash is
+`hash[Self = K](keys[i])`, and the keys are distinct. That is what
+makes "an empty slot ends the search" a proof. Sizes are exact for
+free: the size is the length of the entry arrays.
+
+Two choices keep it cheap. The table part of the invariant is one
+uninterpreted predicate, `hashmap_table_ok(hs, pos, slots, n, c)`,
+defined by an axiom only the library calls: a user's queries carry it
+as an opaque fact, so they stay quantifier-light and a wrong claim gets
+a counterexample (with the quantifiers in every map value's invariant,
+the failing claims of `tests/fail` timed out). And all the table work
+(finding a free slot, rebuilding, linking and unlinking an entry) needs
+only the hashes, so it lives in functions that are not generic: a
+bounded generic is checked once at its archetypes and again in every
+instance, a plain function once per program. A first dense version
+with the probing inside the generic functions took twice the
+obligations of the slot-array map; this one takes fewer than it did.
+
+The public contracts speak about two uninterpreted functions of the
+entry arrays: the key set `hashmap_dom(keys, n)` (an array indexed by
+key) and the values `hashmap_at(keys, vals, n)`, defined by two axioms
+that only the library calls (the value one requires distinct keys, so
+it never defines two values for a key), and two lemmas that do the
+extensionality steps for an added entry and for swap-with-last. An
+insert is then `dom(r) == dom(m)[k := true]`, quantifier-free, and user
+proofs about keys are fast both ways (stating the effect as "for every
+old entry there is a new one with its key, and the reverse" makes two
+existential facts that feed each other, and Z3 loops on them). The
 functions take `arr(int)`, so bool keys or values (whose contents are
 `arr(bool)`) drop those clauses like untracked contents: a spec fn or
-lemma argument of another contents sort is opaque in an instance.
-Sizes are exact because the invariant counts the full slots, `n ==
-hashmap_count(state, c)`, a count defined like `mset` (two axioms, by
-recursion on the prefix, plus a store lemma proved in the file); the
-state array is an `arr(int)` at every key type, so this part of the
-invariant holds in every instance, and an insert states `(p == n) ==
-dom(m)[k]` through it.
+lemma argument of another contents sort is opaque in an instance; text
+and record keys drop them too (their contents are not tracked), keeping
+size bounds and, through `hashmap_put`/`hashmap_take`'s `option`,
+whether the key was there.
 
 ## Errors as values
 
