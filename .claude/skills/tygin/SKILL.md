@@ -199,10 +199,10 @@ prototype, input whose shape is not worth proving), keep it safe with:
   (`ensures`, written invariants, callee `requires`, `slice` bounds,
   termination, linearity) is still proved. **Default choice** for
   unverified code.
-- `trusted fn f(...) ensures Q`: the body's proofs are skipped (except
-  termination and `slice`/`arr_new` bounds; indices and divisors still
-  get runtime checks) and
-  callers rely on `Q` unproved, like an axiom. `assume e;` is allowed
+- `trusted fn f(...) ensures Q`: a checked fn whose own `ensures` and
+  result-type indices are not proved; callers rely on them, like an
+  axiom. Everything else (callee `requires`, record invariants, loop
+  invariants, termination) is still proved. `assume e;` is allowed
   only here and removes runtime checks. Use only for a contract you are
   sure of (often nonlinear arithmetic), keep it small, and say so to the
   user: a wrong `ensures` breaks safety elsewhere.

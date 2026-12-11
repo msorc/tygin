@@ -351,10 +351,10 @@ type fstate struct {
 	explains map[string]string
 	// Gradual verification (gradual.go): checked is set in a checked or
 	// trusted fn (failed index, divisor and match proofs become runtime
-	// checks); trusted in a trusted fn (other failed proofs are skipped
-	// unless strict > 0, as for termination).
+	// checks); trusted in a trusted fn, whose own contract (result type
+	// indices and 'ensures', checked while contract is set) is not proved.
 	checked, trusted bool
-	strict           int
+	contract         bool
 }
 
 // MaxErrors caps the errors reported for one declaration.
@@ -515,8 +515,8 @@ type failure struct {
 
 // proveWhy is prove with a failure to explain a failed goal (may be nil).
 func (fs *fstate) proveWhy(goal static.Term, pos diag.Pos, msg string, why *failure, notes ...string) bool {
-	if fs.trusted && fs.strict == 0 {
-		return false // a trusted fn: not proved, not reported, not assumed
+	if fs.trusted && fs.contract {
+		return false // a trusted fn's own contract: not proved, not reported, trusted by callers
 	}
 	r, model, err := fs.c.solver.Check(fs.vars, fs.hyps, goal)
 	if err != nil {
@@ -950,6 +950,8 @@ func (fs *fstate) checkReturn(got Ty, body syntax.Expr) {
 			m[v.ID] = fs.fresh(v.Display, v.S) // unconstrained existential
 		}
 	}
+	fs.contract = true // a trusted fn skips these (gradual.go)
+	defer func() { fs.contract = false }()
 	for _, eq := range eqs {
 		fs.prove(static.Subst(eq, m), pos, "the result does not match the declared return type",
 			fmt.Sprintf("declared: %s", tyString(substTy(sig.RetTy, m))),

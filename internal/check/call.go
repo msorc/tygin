@@ -50,7 +50,7 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 		fs.noGhost(e)
 		fs.arity(e, 2)
 		n := fs.wantInt(e.Args[0], fs.infer(e.Args[0]))
-		fs.proveStrict(static.Bin(">=", n, static.Int(0)), e.Args[0].Info().Pos, "array length may be negative")
+		fs.prove(static.Bin(">=", n, static.Int(0)), e.Args[0].Info().Pos, "array length may be negative")
 		vt := fs.infer(e.Args[1])
 		k, ok := elemOfRT(rtOf(vt))
 		if isLinear(vt) {

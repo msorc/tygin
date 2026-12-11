@@ -5,9 +5,9 @@
 // - In a 'checked fn', an array index, a divisor or a 'match' whose
 //   proof fails becomes a runtime check (the program stops with status 4
 //   if it fails); proofs that succeed cost nothing at run time.
-// - A 'trusted fn' is checked the same way, but its other proof
-//   obligations (its 'ensures', invariants, preconditions of the calls
-//   it makes) are not proved: callers rely on its 'ensures' as stated.
+// - A 'trusted fn' is checked the same way, except that its own
+//   contract (its 'ensures' and result indices) is not proved: callers
+//   rely on it as stated. Everything else in it is still proved.
 
 enum Shape { Dot, Square, Circle }
 

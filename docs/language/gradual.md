@@ -9,7 +9,7 @@ Gradual verification gives such code a way in without giving up safety:
 |---|---|---|
 | `try_get(a, i)`, `try_set(a, i, v)`, `try_div(a, b)` | the index or divisor | the operation tests it at run time and tells you |
 | `checked fn` | array indices, divisors and `match` coverage | a runtime check where the proof failed |
-| `trusted fn` | its contracts: `ensures`, invariants, callee `requires`, `assert`s | runtime checks as in a checked fn; **you** vouch for the rest |
+| `trusted fn` | its own `ensures` and result-type indices (everything else as in a checked fn) | **you** vouch for its contract; callers rely on it |
 | `assume e;` (trusted fns only) | `e` | **you** do |
 
 Verification is then something you add step by step: write a `checked
@@ -149,34 +149,43 @@ fn main() {
 }
 ```
 
-**A trusted fn is an escape hatch, and it is loud on purpose.** Its body
-is type-checked, linearity-checked and compiled as usual, and indices,
-divisors and `match` coverage get runtime checks exactly as in a checked
-fn. But no other proof obligation of its body is checked, and none is
-reported: not its `ensures`, not its loop invariants, not the `requires`
-of what it calls, not its `assert`s. Callers then rely on its `ensures`
-as stated, the way they rely on an [axiom](proofs.md) or an
-[extern fn](ffi.md).
+**A trusted fn is an escape hatch, and it is loud on purpose.** It is
+a checked fn whose **own contract is not proved**: exactly two kinds of
+obligation are skipped, without a report:
+
+1. its `ensures` clauses, and
+2. the indices of its result type (`-> arr(int, k)`, `-> reply(true)`,
+   `-> int(x + 1)`), which are a contract in the same way.
+
+Callers rely on both as stated, the way they rely on an
+[axiom](proofs.md) or an [extern fn](ffi.md). Everything else in the
+body is checked as in a checked fn: indices, divisors and `match`
+coverage get runtime checks where unproved, and every other obligation
+is proved, with an error if it fails:
+
+- the `requires` of every function it calls (the callee was verified
+  assuming them, so skipping one could break memory safety inside
+  verified code);
+- record invariants at construction and after writes through fields,
+  and enum `where` clauses (other code reads those values relying on
+  them);
+- loop invariants (they are assumed at the loop head, so an unproved
+  one could remove a runtime check), `assert`s and annotations;
+- counted channels, `slice`/`byte_at`/`arg` bounds, `arr_new` lengths;
+- termination (a recursive call or a loop with `decreases`), linearity,
+  borrowing and types.
 
 What that means:
 
-- A wrong `ensures` on a trusted fn makes the checker believe something
-  false about every call. The caller's array accesses proved from it are
-  then unchecked and may be out of bounds. That is the trust.
-- A call from a trusted fn whose `requires` does not hold can break the
-  callee, which was verified assuming it.
-- The `requires` of the trusted fn itself is still assumed in its body
-  and proved at each call, as for any function.
-- An unproved claim (a failed `assert`, a callee's `requires`) is not
-  assumed afterwards, so it never removes a runtime check by itself.
-  Loop invariants are assumed at the loop head, as always: in a trusted
-  fn they are trusted too.
-- **Termination is still proved**: a recursive call or a loop with
-  `decreases` must shrink its measure, so a trusted fn cannot hide an
-  infinite recursion.
-- **Memory guards without a runtime check are still proved**: `slice`,
-  `byte_at` and `arg` bounds, `arr_new` lengths and channel capacities.
-  Linearity, borrowing and types are checked as everywhere.
+- **A wrong `ensures` or result index on a trusted fn makes the checker
+  believe something false about every call.** Callers' array accesses
+  and `match`es proved from it are then unchecked and may go out of
+  bounds or reach a missing arm. That is the whole trust, and the only
+  way a trusted fn can harm code outside it.
+- Inside the body, the only other unproved facts are the `assume`s you
+  write (below).
+- The `requires` of the trusted fn itself is assumed in its body and
+  proved at each call, as for any function.
 
 Prefer `checked fn` when the goal is safety; use `trusted fn` for code
 whose contract you are sure of but cannot prove yet (nonlinear
@@ -224,5 +233,5 @@ have caught it: the program may then read out of bounds.
 - `try_get`/`try_set` do not work on arrays of linear enums.
 - `--check-overflow` stays a proof in checked fns (no overflow checks at
   run time).
-- A trusted fn's skipped proofs are not listed anywhere; search for
-  `trusted fn`.
+- A trusted fn's skipped contract proofs are not reported as warnings;
+  search for `trusted fn` and `assume`.

@@ -40,7 +40,7 @@ Declarations (top level, any order; lemmas may only call earlier lemmas):
 | `extern fn f(x: int) -> (r: int) requires P ensures Q = "c_f"` | a C function: no body, `requires` proved at calls, `ensures` trusted; `= "..."` names the C symbol (default: `f`) |
 | `extern type conn drop "conn_close"` | opaque linear C handle (`void *`); `free(c)` calls `conn_close` |
 | `checked fn f(...) ...` | unproved indices, divisors and `match` coverage become runtime checks (exit status 4); everything else is proved |
-| `trusted fn f(...) ensures Q { ... }` | body's proofs skipped except termination (runtime checks as in `checked`); callers trust `Q`; `assume P;` allowed only here |
+| `trusted fn f(...) ensures Q { ... }` | a checked fn whose own `ensures` and result indices are not proved (callers trust them); all other obligations proved; `assume P;` allowed only here |
 
 Types: `int`, `nat`, `bool`, `float`, `str`, `unit`, `int(e)`, `bool(e)`,
 `arr(T, n)`, `&arr(T, n)` (borrow), `text(n)`, `&text(n)`, `file`,
@@ -645,7 +645,7 @@ checked fn corners(s: Shape) -> int = match s {
   Square => 4,
 }
 
-// Proofs skipped (termination still proved); callers trust the ensures.
+// The ensures is not proved (only it); callers trust it.
 trusted fn isqrt(x: nat) -> (r: int) ensures r >= 0 && r * r <= x {
   var r = 0;
   while (r + 1) * (r + 1) <= x {

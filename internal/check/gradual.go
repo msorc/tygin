@@ -19,12 +19,14 @@ import (
 // or a 'match' whose proof fails is not an error: the node is marked
 // (RTCheck) and the C code tests it at run time, stopping the program
 // with exit status 4 when the test fails. After the test the goal holds,
-// so it is assumed. A 'trusted fn' does the same, and every other proof
-// obligation of its body is skipped without a report and without being
-// assumed (so an unproved claim never removes a runtime check);
-// termination ('decreases') and the memory guards without a runtime
-// check (proveStrict) are still proved (fs.strict). 'assume e;' is
-// allowed only in a trusted fn.
+// so it is assumed. A 'trusted fn' does the same, and in addition its
+// own contract is not proved: the indices of its result type and its
+// 'ensures' (fs.contract, set by checkReturn), which callers then rely
+// on like an axiom's. Everything else in its body (callee 'requires',
+// record invariants, enum 'where's, loop invariants, asserts,
+// termination, counted channels, every memory guard) is proved as in
+// any function, so a trusted fn cannot break code outside it except
+// through that contract. 'assume e;' is allowed only in a trusted fn.
 
 var gradualBuiltins = map[string]bool{"try_get": true, "try_set": true, "try_div": true}
 
@@ -52,23 +54,6 @@ func (fs *fstate) proveCheck(goal static.Term, pos diag.Pos, msg string, flag *b
 	*flag = true
 	fs.assume(goal) // the program stops when the test fails
 	return true
-}
-
-// proveStrict is prove, also in trusted fns: for the guards of memory
-// that have no runtime check (array lengths, slice, byte and argument
-// bounds, channel capacities).
-func (fs *fstate) proveStrict(goal static.Term, pos diag.Pos, msg string, notes ...string) bool {
-	ok := true
-	fs.strictly(func() { ok = fs.prove(goal, pos, msg, notes...) })
-	return ok
-}
-
-// strictly runs f with trusted-fn skipping off: termination proofs (and
-// proveStrict's) are made in every function.
-func (fs *fstate) strictly(f func()) {
-	fs.strict++
-	defer func() { fs.strict-- }()
-	f()
 }
 
 // assumeStmt checks 'assume e;'.
@@ -236,6 +221,9 @@ func (fs *fstate) justValue(t TyEnum) static.Term {
 func gradualNote(d *syntax.FnDecl) string {
 	if d.Checked {
 		return fmt.Sprintf("'%s' is a checked fn: only array indices, divisors and 'match' coverage become runtime checks; this must still be proved", d.Name)
+	}
+	if d.Trusted {
+		return fmt.Sprintf("'%s' is a trusted fn: only its own 'ensures' and result type are trusted, and indices, divisors and 'match' coverage become runtime checks; this must still be proved (or stated with 'assume')", d.Name)
 	}
 	return ""
 }

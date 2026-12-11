@@ -589,17 +589,15 @@ func (fs *fstate) loopStmt(cond func() static.Term, invs []syntax.Expr, dec synt
 		if dec != nil {
 			after := conv0(dec, fs)
 			src := srcText(dec)
-			fs.strictly(func() { // proved in trusted fns too
-				fs.proveWhy(static.And(static.Bin(">=", before, static.Int(0)), static.Bin("<", after, before)), dec.Info().Pos,
-					"cannot show this loop terminates",
-					&failure{
-						shown: fmt.Sprintf("%s >= 0 at the start of the iteration, and %s smaller at its end than at its start", src, src),
-						explain: func(model map[string]string) []string {
-							return fs.whyNoProgress(l, dec, src, cont, before, after, headTy, model)
-						},
+			fs.proveWhy(static.And(static.Bin(">=", before, static.Int(0)), static.Bin("<", after, before)), dec.Info().Pos,
+				"cannot show this loop terminates",
+				&failure{
+					shown: fmt.Sprintf("%s >= 0 at the start of the iteration, and %s smaller at its end than at its start", src, src),
+					explain: func(model map[string]string) []string {
+						return fs.whyNoProgress(l, dec, src, cont, before, after, headTy, model)
 					},
-					"each iteration must keep the 'decreases' measure >= 0 and make it smaller"+at)
-			})
+				},
+				"each iteration must keep the 'decreases' measure >= 0 and make it smaller"+at)
 		}
 	}
 	outer, wasDead := fs.loop, fs.dead

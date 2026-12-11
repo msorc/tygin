@@ -594,16 +594,17 @@ whole programs.
   ...)` (`at` = `path:line:col`, root file from `GenerateFile`), which
   flush stdout, print `tygin: runtime check failed at ...` and exit 4
   (through `tlrt_fatal` with the runtime); `checkSupport` is added only
-  when `g.checks`. In a trusted fn `proveWhy` returns false at once
-  unless `fs.strict > 0` (`strictly`, around the termination proofs in
-  `scc.go` and `loop.go`, and `proveStrict` for memory guards without a
-  runtime check: `arr_new` length, `slice`/`byte_at`/`arg` bounds,
-  channel capacity): nothing is reported *or assumed*, so an
-  unproved claim never removes a runtime check; only `assume e;`
-  (`AssertS.Assume`, a keyword; `assumeStmt`, rejected outside trusted
-  fns) and loop invariants (assumed at the head as always) add unproved
-  facts. Other errors in a checked fn get a note naming the rule
-  (`gradualNote`). `try_get(a, i)` borrows (no linear elements) and
+  when `g.checks`. A trusted fn skips **only its own contract**:
+  `checkReturn` sets `fs.contract` around the result-type index
+  equalities and `sig.Ens`, and there `proveWhy` returns false at once
+  (not reported, not assumed; callers assume `ensures` as always).
+  Every other obligation (callee `requires`, record invariants, enum
+  `where`s, loop invariants, asserts, counted channels, slice/length
+  bounds, termination) is proved as in a checked fn: anything else
+  could break verified code outside it. `assume e;` (`AssertS.Assume`,
+  a keyword; `assumeStmt`, rejected outside trusted fns) is the only
+  other unproved fact. Other errors in checked and trusted fns get a
+  note naming the rule (`gradualNote`). `try_get(a, i)` borrows (no linear elements) and
   returns `maybe[T]` (`maybeValue`: `instType` of the prelude generic
   enum `maybe[T: type] { Nothing, Just(value: T) }` from `textPrelude`,
   then `(tag == Just) == (0 <= i < n)`, and for int/bool arrays `in ⇒
@@ -694,7 +695,7 @@ extern fn isqrt(x: int) -> (r: int) requires x >= 0 ensures 0 <= r && r <= x = "
 extern type conn drop "conn_close"   extern fn conn_send(c: &conn, x: int) -> bool   // linear void* handle; free(c) calls conn_close
 match try_get(a, i) { Just(v) => v, Nothing => 0 }   // maybe[T]; try_set(a, i, v) -> bool (written iff in bounds); try_div(a, b) -> maybe[int]
 checked fn total(a: &arr(int, n), k: int) -> int { var s = 0; var i = 0; while i < k { s = s + a[i]; i = i + 1; } s }   // a[i] unproved: tested at run time (exit 4)
-trusted fn isqrt(x: nat) -> (r: int) ensures r * r <= x { ... }   // body's proofs skipped (not termination); callers trust ensures; 'assume e;' only here
+trusted fn isqrt(x: nat) -> (r: int) ensures r * r <= x { ... }   // checked fn whose own ensures/result indices are not proved (callers trust them); 'assume e;' only here
 ```
 
 Built-ins: `arr_new(n, v)`, `replace(a, i, v)` (arrays of linear enums), `try_get(a, i)`, `try_set(a, i, v)`, `try_div(a, b)` (checked: no proof needed), `free(a)` (arrays, records, linear enums and extern handles), `len(a)`, `slice(a, i, j)` (arrays and texts), `print(x)`, `println(x?)`,
@@ -818,7 +819,7 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`. Comments:
   `slice`/`byte_at`/`arg` bounds, `arr_new` lengths, invariants and
   `ensures` must still be proved (`--check-overflow` too). `try_set`
   does not write fields; `try_get`/`try_set` reject arrays of linear
-  enums. A trusted fn's skipped obligations are not listed (no warnings).
+  enums. A trusted fn's unproved contract is not reported (no warnings).
 - The formatter does not wrap long expressions other than chains of one
   binary operator, and moves comments inside an expression to the end of
   its line.

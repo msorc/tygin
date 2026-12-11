@@ -362,7 +362,7 @@ func (fs *fstate) textBuiltin(e *syntax.CallE) Ty {
 		if !isText(a) {
 			what, name = "a", "len(a)"
 		}
-		fs.proveStrict(static.And(static.Bin("<=", static.Int(0), i), static.Bin("<=", i, j), static.Bin("<=", j, a.Len)),
+		fs.prove(static.And(static.Bin("<=", static.Int(0), i), static.Bin("<=", i, j), static.Bin("<=", j, a.Len)),
 			e.Pos, "slice bounds may be out of range",
 			fmt.Sprintf("slice(%s, i, j) needs 0 <= i <= j <= %s; '%s' has length %s", what, name, exprName(e.Args[0]), a.Len))
 		l := static.Bin("-", j, i)
@@ -371,7 +371,7 @@ func (fs *fstate) textBuiltin(e *syntax.CallE) Ty {
 		fs.arity(e, 2)
 		a := fs.textRef(e.Args[0], e.Name)
 		i := fs.intArg(e.Args[1])
-		fs.proveStrict(static.And(static.Bin("<=", static.Int(0), i), static.Bin("<", i, a.Len)),
+		fs.prove(static.And(static.Bin("<=", static.Int(0), i), static.Bin("<", i, a.Len)),
 			e.Args[1].Info().Pos, "byte index may be out of bounds",
 			fmt.Sprintf("'%s' has length %s", exprName(e.Args[0]), a.Len))
 		return fs.textByte(a, i)
@@ -439,7 +439,7 @@ func (fs *fstate) textBuiltin(e *syntax.CallE) Ty {
 		fs.arity(e, 1)
 		i := fs.intArg(e.Args[0])
 		fs.assume(static.Bin(">=", argcVar, static.Int(1)))
-		fs.proveStrict(static.And(static.Bin("<=", static.Int(0), i), static.Bin("<", i, argcVar)),
+		fs.prove(static.And(static.Bin("<=", static.Int(0), i), static.Bin("<", i, argcVar)),
 			e.Args[0].Info().Pos, "argument index may be out of range",
 			fmt.Sprintf("arg(i) needs 0 <= i < arg_count(); the index is %s", i),
 			"compare with arg_count() first: if i < arg_count() { arg(i) ... }")

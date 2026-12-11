@@ -299,13 +299,14 @@ checker marks that one node, cgen emits a test that stops the program
 with status 4, and the fact is assumed afterwards. Everything else
 (contracts, invariants, callee preconditions, termination, linearity)
 stays a proof, because those are what other code relies on. A `trusted
-fn` keeps the runtime checks and skips its other obligations without
-reporting them; callers rely on its `ensures` as they do on an axiom.
-Skipped claims are not assumed, so they never remove a runtime check by
-themselves; only `assume e;` does, and it is allowed only in a trusted
-fn, so every unproved fact sits in a function whose signature says so.
-Termination, and the memory guards that have no runtime check (slice
-bounds, array lengths), are proved even in trusted fns. See
+fn` is a checked fn that skips exactly its own contract: its `ensures`
+and the indices of its result type, which callers rely on as they do on
+an axiom's. Every obligation that protects code outside it (callee
+`requires`, record invariants, enum `where`s, counted channels) and
+every fact it would assume itself (loop invariants) is still proved, so
+a trusted fn can mislead other code only through its stated contract.
+The one other escape is `assume e;`, allowed only in a trusted fn, so
+every unproved fact sits in a function whose signature says so. See
 [docs/language/gradual.md](docs/language/gradual.md).
 
 ## Code generation
