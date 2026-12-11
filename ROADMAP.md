@@ -59,12 +59,22 @@ niche language or becomes a general-purpose language that also verifies.
    and arrays as type arguments.
 4. **Language polish.** Closures that capture linear values (linear
    themselves: called once, or borrowed), function values and more than
-   four words; arrays and messages of function values; `for x in l`
-   over lists (arrays, `rev` and `step` are done); method-call syntax;
+   four words; arrays and messages of function values; method-call syntax;
    `==`/`print` on records and enums with payloads; error conversion
    between error types for `?` (`?` inside loops is done), `?` in loops
    inside closures; fixed-width integers
    (`u8`, `i32`) and overflow checking on by default.
+   **List iteration** (`for x in l`; arrays, `rev` and `step` are
+   done): rewrite to the existing borrowing-cursor loop (`var p = l;
+   while p != Nil decreases p.n { match p { Cons(x, t) => { body; p = t; } } }`).
+   Needs: recognising a list-shaped user enum (one nullary variant, one
+   variant with exactly one self-typed field) and rejecting others
+   clearly, or a trait-based iterator instead; borrowing an *owned*
+   local for the whole loop (today a borrowing `var` starts only from a
+   `&` parameter or a field reached through one); stepping the cursor
+   at `continue`; a name for the remaining list in invariants (like
+   `rest.n`); termination only when the enum has a length index,
+   otherwise the loop is partial.
 5. **Specifications.** Ghost lets to name contents mid-body, multisets
    of `bool`/enum arrays, sequence slices in specs.
 6. **Tooling.** Versioned packages (manifest, lock file); benchmarks; proofs stable across solver versions,
