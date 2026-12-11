@@ -1,0 +1,4 @@
+// expect: type 'T' does not satisfy 'Ord' required by 'max'
+fn max[T: Ord](a: T, b: T) -> T = if b < a { a } else { b }
+fn pick[T: Eq](a: T, b: T) -> T = max(a, b)
+fn main() {}

@@ -12,7 +12,7 @@ in detail today is in the "Known gaps" of [CLAUDE.md](CLAUDE.md).
 | Sum types | tag-indexed and indexed enums, `where` clauses, exhaustive `match` by proof | `apps/orders.tgn` |
 | Recursive types | linear heap enums with indices through the recursion, mutually recursive types, loops over lists, a 1 GiB lazily committed main stack | `examples/lists.tgn`, `examples/list_loops.tgn` |
 | Arrays | contents as SMT arrays, `old(a)`, `slice`, arrays of linear enums (`a[i]` borrows, `replace`) | `apps/order_book.tgn`, `examples/linear_arrays.tgn` |
-| Generics | functions, enums and records by monomorphization; indices through `T` by inferred pass-through postconditions | `docs/language/generics.md` |
+| Generics | functions, enums and records by monomorphization; indices through `T` by inferred pass-through postconditions; bounds `T: Eq`/`Ord`/`Copy`/`Show` checked at the call and once in the declaration; generic `max`/`min`/`sort` in `apps/lib/order.tgn` | `docs/language/generics.md`, `examples/bounds.tgn` |
 | Loops | `var`, `while` with `invariant`/`decreases`, `break`/`continue`, counted `for i in lo..hi` | `docs/language/loops.md` |
 | Concurrency | M:N work-stealing green threads, linear channels, fair `select` with timeouts and `closed` arms, an epoll/poll(2) poller, arrays/records/lists as messages, counted channels whose `recv` never meets "no senders left" | `examples/counted.tgn`, `examples/messages.tgn` |
 | Texts and files | owned `text(n)`, `read_line`, linear files, fallible built-ins returning enums, command-line arguments (`arg_count`, `arg`) and `get_env` | `docs/language/text-and-files.md`, `examples/args.tgn` |
@@ -29,11 +29,12 @@ With C FFI and floats done, the first three items decide whether Tygin stays a
 verified niche language or becomes a general-purpose language that also
 verifies.
 
-1. **Constrained generics and standard collections.** Bounds on type
-   parameters (`T: Ord`, `T: Eq`, `T: Hash`, `T: Show`), still resolved by
-   monomorphization, so a generic `sort`, `max[T]` or `map[K, V]` can be
-   written. Then growable vectors, hash maps, sets and deques in a
-   standard library, with specs for their contents.
+1. **Standard collections and user-defined bounds.** Built-in bounds
+   (`T: Eq`, `Ord`, `Copy`, `Show`) are done; next are user-defined
+   bounds (`trait Hash { ... }`, `impl Hash for point`, resolved by
+   monomorphization), bounds on generic types, then growable vectors,
+   hash maps, sets and deques in a standard library, with specs for
+   their contents.
 2. **Function values.** Plain function pointers first (no captures:
    comparators, callbacks, `map`/`filter`), then closures. A closure that
    captures a linear value is linear itself (called once, or borrowed).

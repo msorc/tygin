@@ -1,0 +1,5 @@
+// expect: 'x' was already used up
+// K has a bound, so the whole declaration is checked; V has none, so
+// a V may be linear and cannot be copied.
+fn both[K: Eq, V: type](k: K, x: V) -> (V, V) = (x, x)
+fn main() {}

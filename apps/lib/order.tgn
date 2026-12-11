@@ -1,0 +1,79 @@
+// Generic ordering helpers over any type with 'Ord': int, nat, float
+// and simple enums (by declaration order). Each is checked once
+// against its bounds, then per type at each use.
+
+// max returns the larger argument (b when they are equal). For ints
+// the result is known to be one of them: max(3, 9) is int(9).
+fn max[T: Ord](a: T, b: T) -> T = if b < a { a } else { b }
+
+// min returns the smaller argument (a when they are equal).
+fn min[T: Ord](a: T, b: T) -> T = if b < a { b } else { a }
+
+// clamp keeps x between lo and hi (given lo <= hi).
+fn clamp[T: Ord](x: T, lo: T, hi: T) -> T =
+  if x < lo { lo } else if hi < x { hi } else { x }
+
+// max_of returns the largest element of a non-empty array.
+fn max_of[T: Ord](a: &arr(T, n)) -> T requires n > 0 {
+  var best = a[0];
+  for i in 1..n invariant true {
+    if best < a[i] {
+      best = a[i];
+    }
+  }
+  best
+}
+
+// min_of returns the smallest element of a non-empty array.
+fn min_of[T: Ord](a: &arr(T, n)) -> T requires n > 0 {
+  var best = a[0];
+  for i in 1..n invariant true {
+    if a[i] < best {
+      best = a[i];
+    }
+  }
+  best
+}
+
+// index_of finds x in a: its first index, or -1.
+fn index_of[T: Eq](a: &arr(T, n), x: T) -> (r: int) ensures -1 <= r && r < n {
+  var r = -1;
+  var i = 0;
+  while r < 0 && i < n
+    invariant 0 <= i && i <= n && -1 <= r && r < n
+    decreases n - i
+  {
+    if a[i] == x {
+      r = i;
+    }
+    i = i + 1;
+  }
+  r
+}
+
+// is_sorted tells whether a is in non-decreasing order.
+fn is_sorted[T: Ord](a: &arr(T, n)) -> bool {
+  var ok = true;
+  for i in 1..n invariant true {
+    if a[i] < a[i - 1] {
+      ok = false;
+    }
+  }
+  ok
+}
+
+// sort puts a in non-decreasing order (insertion sort, in place).
+fn sort[T: Ord](a: &arr(T, n)) {
+  for i in 1..n invariant true {
+    var j = i;
+    while j > 0 && a[j] < a[j - 1]
+      invariant 0 <= j && j <= i && i < n
+      decreases j
+    {
+      let t = a[j];
+      a[j] = a[j - 1];
+      a[j - 1] = t;
+      j = j - 1;
+    }
+  }
+}

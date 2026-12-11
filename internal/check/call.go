@@ -73,6 +73,10 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 		fs.noGhost(e)
 		fs.arity(e, 1)
 		t := fs.infer(e.Args[0])
+		if arch := fs.c.archOf(t); arch != nil {
+			throw(diag.Errorf(e.Args[0].Info().Pos, "cannot free a value of type parameter '%s'", arch.param).
+				Note("'%s' may stand for a type that is not freed, like int; return the value or pass it on", arch.param))
+		}
 		if et, ok := t.(TyEnum); ok && et.Lin {
 			return TyUnit{} // frees every node of the value
 		}
@@ -97,7 +101,9 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 				errf(e.Args[0].Info().Pos, "%s prints int, bool, float, str or text, not %s", e.Name, shape(t))
 			}
 		case TyEnum:
-			if !fs.c.enums.at(t.Name).Simple {
+			if arch := fs.c.archOf(t); arch != nil {
+				fs.needCap(arch, "Show", e.Args[0].Info().Pos, "'"+e.Name+"'")
+			} else if !fs.c.enums.at(t.Name).Simple {
 				errf(e.Args[0].Info().Pos, "%s shows only enums without payloads or indices; use 'match' to print a %s", e.Name, t.Name)
 			}
 		default:

@@ -175,11 +175,20 @@ func (c *checker) bindTypeArgs(pt syntax.TypeExpr, got Ty, isTP map[string]bool,
 // instantiate returns the signature of gen applied to targs, creating
 // and queueing the instance the first time.
 func (c *checker) instantiate(g *generic, targs []syntax.TypeExpr, pos diag.Pos) (sig *Sig) {
+	return c.instantiateAs(g, targs, pos, false)
+}
+
+// instantiateAs is instantiate; root makes the instance that checks a
+// bounded generic against its bounds (bounds.go), whose errors are the
+// declaration's own.
+func (c *checker) instantiateAs(g *generic, targs []syntax.TypeExpr, pos diag.Pos, root bool) (sig *Sig) {
 	names := make([]string, len(targs))
 	sub := map[string]syntax.TypeExpr{}
+	arch := false
 	for i, t := range targs {
 		names[i] = syntax.TypeString(t)
 		sub[g.decl.TypeParams[i].Name] = t
+		arch = arch || isArch(names[i])
 	}
 	key := g.decl.Name + "[" + strings.Join(names, ", ") + "]"
 	c.mu.Lock()
@@ -195,8 +204,13 @@ func (c *checker) instantiate(g *generic, targs []syntax.TypeExpr, pos diag.Pos)
 	h.Write([]byte(key))
 	d.CName = fmt.Sprintf("ti_%s_%08x", g.decl.Name, h.Sum32())
 	d.InstPos = pos
-	defer inInstance(d)
+	if root {
+		defer archErr()
+	} else {
+		defer inInstance(d)
+	}
 	sig = c.elabSig(d, g.index)
+	sig.Arch, sig.ArchRoot = arch, root
 	// Indices flow through T: the instance states which inputs its
 	// results are, before its own 'ensures' (see passthru.go).
 	if pt := c.passThrough(g, sig); len(pt) > 0 {
@@ -216,6 +230,18 @@ func inInstance(d *syntax.FnDecl) {
 	if r := recover(); r != nil {
 		if fl, ok := r.(fail); ok {
 			fl.err.Note("in '%s', needed at %s", d.Name, posRef(fl.err.Pos, d.InstPos))
+			archClean(fl.err)
+		}
+		panic(r)
+	}
+}
+
+// archErr shows archetypes by their names in an error raised while
+// elaborating a bounded generic's own check.
+func archErr() {
+	if r := recover(); r != nil {
+		if fl, ok := r.(fail); ok {
+			archClean(fl.err)
 		}
 		panic(r)
 	}
@@ -273,6 +299,7 @@ func (fs *fstate) genericCall(e *syntax.CallE, g *generic, argTy func(i int, bor
 		throw(diag.Errorf(e.Pos, "cannot infer the type parameter(s) of '%s' from its arguments", e.Name).
 			Note("pass them explicitly: %s[%s](...)", e.Name, strings.Join(missing, ", ")))
 	}
+	fs.c.checkBounds(d, list, e.Pos) // bounds.go
 	sig := fs.c.instantiate(g, list, e.Pos)
 	e.CName = sig.Decl.CName
 	return sig, tys

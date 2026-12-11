@@ -1,0 +1,5 @@
+// expect: type 'bool' does not satisfy 'Ord'
+fn max[T: Ord](a: T, b: T) -> T = if b < a { a } else { b }
+fn main() {
+  println(max(true, false));
+}

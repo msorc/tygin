@@ -23,6 +23,7 @@ Declarations (top level, any order; lemmas may only call earlier lemmas):
 |---|---|
 | `fn f(x: int, a: &arr(int, n)) -> (r: int) requires P ensures Q decreases m { body }` | `= expr` instead of `{ body }`; no `->` means unit; `result` names an unnamed result |
 | `fn f[T: type](x: T) -> T` | generic; `f[T = int](...)` to give `T` |
+| `fn max[T: Ord](a: T, b: T) -> T` | bounded: `Eq` (`==`), `Ord` (`<`, implies Eq), `Show` (`print`), `Copy` (use twice or drop); `T: Ord + Show` |
 | `fn three[k]() -> int(k) requires k == 3 = 3` | static parameter, given as `three[k = 3]()` |
 | `enum State { Created, Paid }` | simple: indexed by variant; `==`, `print` work |
 | `enum shape { Circle(r: nat), Rect(w: nat, h: nat) }` | payloads, named or positional |
@@ -208,7 +209,7 @@ fn div_nz(a: int, b: int) -> int requires b != 0 =
 // Generics: monomorphized; T is inferred from the arguments.
 enum option[T: type] { None, Some(value: T) }
 
-fn find_first[T: type](a: &arr(T, n), x: T) -> option[int] {
+fn find_first[T: Eq](a: &arr(T, n), x: T) -> option[int] {
   var r = -1;
   for i in 0..n {
     if a[i] == x {
@@ -221,6 +222,10 @@ fn find_first[T: type](a: &arr(T, n), x: T) -> option[int] {
 
 fn unwrap_or[T: type](o: option[T], d: T) -> T =
   match o { Some(v) => v, None => d }
+
+// Bounds: what the body needs from T, checked in the declaration and
+// at each call (max("a", "b") is rejected: str has no order).
+fn larger[T: Ord](a: T, b: T) -> T = if b < a { a } else { b }
 
 // A record owning an array; its index is the array's length, and its
 // invariant may talk about the array's contents by field name.
@@ -264,7 +269,8 @@ fn main() {
   println(div_nz(7, 2));
   let cs = arr_new(3, Red);
   cs[2] = Blue;
-  println(unwrap_or(find_first(cs, Blue), -1));  // 2 (== works on ints, bools, simple enums; not str)
+  println(unwrap_or(find_first(cs, Blue), -1));  // 2 (Eq: ints, bools, simple enums; not str)
+  println(larger(Red, Blue));  // Blue: simple enums are Ord by declaration order
   free(cs);
   let s = open("ann", 3);
   set_score(s, 1, 40);

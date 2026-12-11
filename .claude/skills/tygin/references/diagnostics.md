@@ -127,6 +127,10 @@ error: array index may be out of bounds
 | `tuples cannot be parameters; pass the parts separately` | Tuple parameter | Separate parameters |
 | `a channel of the record 'part' is written without its indices: part` | `sender[part(1)]` | `sender[part]` (likewise `sender[arr(int)]`) |
 | `cannot pass arr(int, _) as type parameter 'T'` | Arrays are not type arguments | Write `arr(T, n)` in the generic signature |
+| `type 'str' does not satisfy 'Ord' required by 'max'` | The type argument lacks a bound (str has no `==`/`<`, bool no `<`, records and lists have none) | Use another type, or a non-generic function (texts: `text_cmp`) |
+| `'<' needs the bound 'Ord' on type parameter 'T'` (also `'=='` / Eq, `'println'` / Show) | A bounded generic uses an operation its bounds do not allow | Add the bound: `[T: Eq + Ord]` |
+| `'x' of type parameter 'V' is never used up` / `'x' was already used up` in a bounded generic | A `V: type` parameter there may be linear | Give it a bound (`V: Copy`), or return/pass the value on |
+| `expected int, found T` / `'match' cannot take apart a value of type parameter 'T'` | Arithmetic or `match` on a bounded `T` | Make the function non-generic, or take an `int` |
 | `cannot tell which 'option' this 'None' is` | No expected type | `None[T = int]` or a type annotation |
 | `Tygin has no 'return': ...` | `return` does not exist | Make the body an expression; use `var` + `break` in loops |
 | `Tygin has no compound assignment '+=': write 's = s + e;'` | No `+=`, `-=`, ... | `s = s + e;` |

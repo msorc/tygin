@@ -13,7 +13,8 @@ fn main() {
 
 `[T: type]` declares a type parameter. It can appear wherever a type can:
 `x: T`, `&T`, `arr(T, n)`, or in results and tuples. Type and static
-parameters can be mixed: `[T: type, k: int]`.
+parameters can be mixed: `[T: type, k: int]`. A type parameter can also
+say what it needs from its type, with [bounds](#bounds): `[T: Ord]`.
 
 ## How it works: monomorphization
 
@@ -30,6 +31,128 @@ function. As a result:
 - **An unused generic is never checked**, just like a C++ template.
 - **Errors point into the generic body**, with a note such as
   `in 'dup[tok]', needed at line 7:16`.
+
+That is what `T: type` means. Bounds, next, move the capability checks
+to the declaration and to the call.
+
+## Bounds
+
+```tygin
+enum Level { Low, Mid, High }
+
+fn max[T: Ord](a: T, b: T) -> T = if b < a { a } else { b }
+
+fn count[T: Eq](a: &arr(T, n), x: T) -> (k: int) ensures 0 <= k && k <= n {
+  var k = 0;
+  for i in 0..n invariant 0 <= k && k <= i {
+    if a[i] == x {
+      k = k + 1;
+    }
+  }
+  k
+}
+
+fn twice[T: Copy](x: T) -> (T, T) = (x, x)
+
+fn show_max[T: Ord + Show](a: T, b: T) {
+  println(max(a, b));
+}
+
+fn main() {
+  let m = max(3, 9);
+  assert m == 9; // indices still flow through T
+  show_max(High, Mid);
+  show_max(2.5, 1.5);
+  let xs = arr_new(4, 1);
+  println(count(xs, 1));
+  free(xs);
+  let (a, b) = twice("hi");
+  println(a);
+  println(b);
+}
+```
+
+A bound names what the body may do with values of the parameter. Several
+are joined with `+`:
+
+| Bound | Allows | Satisfied by |
+|---|---|---|
+| `Eq` | `==`, `!=` | int, nat, float, bool, simple enums |
+| `Ord` | `<`, `<=`, `>`, `>=`, and `==` (Ord implies Eq) | int, nat, float, simple enums (by declaration order) |
+| `Show` | `print`, `println` | int, nat, float, bool, str, simple enums |
+| `Copy` | using a value more than once, or not at all | int, nat, float, bool, str, unit, enums that are not linear |
+
+A *simple enum* is one without payloads or indices, like `Level` above.
+Every bound implies `Copy`, since every type that has one is copyable.
+Floats are `Ord`, with IEEE comparisons: with a NaN, `<` is false both
+ways. `str` has `Show` and `Copy` only (strs cannot be compared; texts
+can, with `text_eq` and `text_cmp`); `bool` has no order. Records,
+arrays, texts, files, channel endpoints and linear enums have no bound.
+`Eq`, `Ord`, `Copy` and `Show` are reserved: no enum or record may use
+these names.
+
+**At the call.** Each type argument is checked against its parameter's
+bounds, whether inferred or given (`max[T = str]`), and the error is at
+the call:
+
+```
+error: type 'str' does not satisfy 'Ord' required by 'max'
+  --> shop.tgn:9:11
+  = 'max' declares [T: Ord] at line 1
+  = str values cannot be compared; texts can, with text_eq and text_cmp
+```
+
+**In the declaration.** A generic with at least one bound is also checked
+once on its own, even if it is never called, against its bounds: inside
+it a value of type `T` supports exactly what the bounds say. Using `<` on
+a `T: Eq`, printing a `T: Ord` without `Show`, doing arithmetic on a `T`,
+`match`ing on it, or calling another generic whose bounds `T` lacks are
+errors in the declaration, with a note on what to add:
+
+```
+error: '<' needs the bound 'Ord' on type parameter 'T'
+  = 'smaller' declares [T: Eq] at line 1; add it: [T: Eq + Ord]
+```
+
+In such a declaration a parameter written `T: type` has no capability
+at all: its values may be linear, so each must be used exactly once
+(returned or passed on), and it cannot be freed, compared or printed.
+
+Each instance is still checked per type as well, so proofs that depend
+on the concrete type (indices through `T`, array contents for ints)
+work as before, and an error that the declaration's own check already
+reported is not repeated for its instances.
+
+**Unbounded generics.** A generic whose parameters all say `T: type` is
+not checked on its own: it keeps the per-instance checking described
+above, so existing code is unchanged. Write bounds for new code; then
+mistakes surface in the declaration and at the call instead of inside
+an instance.
+
+The library `apps/lib/order.tgn` has bounded helpers: `max`, `min`,
+`clamp`, `max_of`, `min_of`, `index_of`, `is_sorted` and an in-place
+insertion `sort`, for any `Ord` (or `Eq`) element type. Import it (the
+path is relative to your file); [examples/bounds.tgn](../../examples/bounds.tgn)
+uses all of them:
+
+```tygin
+import "../apps/lib/order"
+
+fn top(xs: &arr(int, n)) -> int requires n > 0 {
+  sort(xs);
+  max_of(xs)
+}
+```
+
+Their specs are modest: for ints, `max` and `min` give back one of
+their arguments with its index, through the inferred pass-through facts;
+`index_of` returns `-1` or an index in bounds; the contents of a sorted
+array of a generic `T` are not described (contents are tracked only for
+int and bool arrays, and a bounded declaration cannot mention them).
+
+Bounds are not allowed on the type parameters of generic enums and
+records yet (`enum box[T: Ord]` is an error); put them on the functions
+that need them. User-defined bounds (traits) are not there yet.
 
 ## Type arguments
 

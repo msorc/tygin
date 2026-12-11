@@ -263,6 +263,9 @@ func (p *parser) typeParams() []StaticParam {
 		if sp.Sort != "type" {
 			p.fail(Token{Pos: sp.Pos, Text: sp.Name}, "a generic type takes type parameters only ('%s: type'); index parameters go in parentheses", sp.Name)
 		}
+		if len(sp.Bounds) > 0 {
+			p.fail(Token{Pos: sp.Pos, Text: sp.Name}, "the type parameters of generic types cannot have bounds yet; write '%s: type' and put the bound on the functions that need it", sp.Name)
+		}
 	}
 	return sps
 }
@@ -307,6 +310,28 @@ func (p *parser) staticParams(close, what string) []StaticParam {
 				p.fail(st, "an index has sort 'int', 'bool', 'nat' or an enum type, found %s", st)
 			}
 			sp.Sort = st.Text
+			if st.Kind == Ident && BoundNames[st.Text] || p.is("+") {
+				// A bounded type parameter: 'T: Ord + Show'.
+				if st.Text == "type" {
+					p.fail(st, "write bounds without 'type': '%s: Ord + Show'", sp.Name)
+				}
+				if !BoundNames[st.Text] {
+					p.fail(st, "unknown bound '%s'; the bounds are Eq, Ord, Copy and Show", st.Text)
+				}
+				sp.Sort, sp.Bounds = "type", []string{st.Text}
+				for p.accept("+") {
+					bt := p.next()
+					if !BoundNames[bt.Text] || bt.Kind != Ident {
+						p.fail(bt, "unknown bound %s; the bounds are Eq, Ord, Copy and Show", bt)
+					}
+					for _, b := range sp.Bounds {
+						if b == bt.Text {
+							p.fail(bt, "bound '%s' is given twice", bt.Text)
+						}
+					}
+					sp.Bounds = append(sp.Bounds, bt.Text)
+				}
+			}
 		}
 		out = append(out, sp)
 		if !p.accept(",") {
