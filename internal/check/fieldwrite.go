@@ -276,7 +276,8 @@ func (fs *fstate) placeRoot(x syntax.Expr, what string) *binding {
 }
 
 // notUsedUpBy rejects a value that used up the root of the place it is
-// written into.
+// written into. Without it 'a[i] = f(a)' or 'r.f = g(r)' would compile
+// to a store into memory the value had already freed (or given away).
 func (fs *fstate) notUsedUpBy(root *binding, gone bool, place string) {
 	if root == nil || gone {
 		return

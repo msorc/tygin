@@ -7,8 +7,8 @@ erased, and the output is plain C with no runtime checks (except where
 a program asks for them: see Gradual verification). This file
 explains why the language is shaped the way it is. The package layout is
 in [docs/internals.md](docs/internals.md), the plans are in
-[ROADMAP.md](ROADMAP.md), and the implementation invariants are in
-[CLAUDE.md](CLAUDE.md).
+[ROADMAP.md](ROADMAP.md), and what is missing is in
+[docs/limitations.md](docs/limitations.md).
 
 ```
 source ─▶ load   (file and its imports ─▶ one program)

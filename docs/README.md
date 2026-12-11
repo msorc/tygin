@@ -92,6 +92,7 @@ reference.
 | [Tooling](tooling.md) | `import` and multi-file programs, `tygin fmt`, `tygin test` (`test fn`, `expect`), `tygin bench` (`bench fn`, `black_box`), the language server (`tygin lsp`) and editor setup |
 | [Packages](packages.md) | Versioned packages from git repositories: the manifest `tygin.pkg`, the lock file `tygin.lock` (commits and content hashes), `import "github.com/you/lib/file"`, minimal version selection, `replace`, the module cache, `tygin pkg init/get/tidy/verify` |
 | [Diagnostics](diagnostics.md) | Reading errors and counterexamples; representative messages of every feature with their fixes; runtime messages and exit statuses |
+| [Limitations](limitations.md) | What Tygin does not do yet, by area, with the ways around it |
 | [Internals](internals.md) | How the compiler is put together |
 
 See [DESIGN.md](../DESIGN.md) for the rationale and [ROADMAP.md](../ROADMAP.md) for the plans.

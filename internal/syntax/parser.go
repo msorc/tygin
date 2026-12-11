@@ -616,6 +616,8 @@ body:
 		// A body: the default method, used by impls that do not give one.
 	}
 	if d.Extern {
+		// The name as written: a qualified import later renames d.Name to
+		// 'm.f', which must not change the C symbol.
 		d.CSym = d.Name
 		if p.is("{") || p.is("=") && p.peekN(1).Kind != StrLit {
 			panic(bail{diag.Errorf(p.peek().Pos, "an extern fn has no body; it is implemented in C").

@@ -278,7 +278,10 @@ func (c *checker) implInstance(gi *genImpl, full string, targs []syntax.TypeExpr
 		spec.Name = full
 		c.implSpec[name] = c.elabSig(spec, -1)
 	}
-	// A call of the trait's method at this type is this instance.
+	// A call of the trait's method at this type is this instance. A
+	// template instance at the same archetype key finds it too, so a
+	// recursive call in the impl's own (root) check gets the impl's
+	// contract, not only the trait's.
 	c.insts[name] = sig
 	c.sigs[name] = sig
 	c.pending = append(c.pending, sig)

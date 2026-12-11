@@ -42,7 +42,10 @@ static void __attribute__((unused)) tl_fn_drop(tl_fn f) {
 #define TL_STR(x) TL_STR1(x)
 #define TL_SYM(s) __asm__(TL_STR(__USER_LABEL_PREFIX__) s)
 /* An array: len elements at data, in a buffer with room for cap of
-   them (0 when it is exactly len; arr_push grows it). */
+   them (0 when it is exactly len; arr_push grows it). cap stays last:
+   every other constructor uses a positional { len, data } initialiser,
+   which leaves it 0, and tlrt_anyarr (runtime.go) reads only the
+   { len, data } prefix. */
 typedef struct { int64_t len; int64_t *data; int64_t cap; } tl_arr_int;
 typedef struct { int64_t len; bool *data; int64_t cap; } tl_arr_bool;
 ` + dynSupport + `
@@ -1246,7 +1249,10 @@ func (g *gen) match(e *syntax.MatchE) string {
 			fmt.Fprintf(&b, "__typeof__(%s) %s = %s; ", field, g.local(name), field)
 		}
 		if e.Owned && len(arm.Fields) > 0 {
-			// The payload has been moved out: the node itself goes.
+			// The payload has been moved out: the node itself goes. It is
+			// freed before the arm's body, not after it, so an arm can end
+			// in a tail call (cc -O2 then turns a walk down a list into a
+			// loop instead of a stack frame per node).
 			fmt.Fprintf(&b, "free(%s); ", scrut)
 		}
 		fmt.Fprintf(&b, "%s%s = %s; break; } ", g.line(arm.Pos), res, g.expr(arm.Body))

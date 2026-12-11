@@ -1,0 +1,440 @@
+# Limitations
+
+What Tygin does not do yet, by area. Each item says what is missing and,
+where there is one, the way around it. [ROADMAP.md](../ROADMAP.md) lists
+the work that is planned.
+
+## Values and types
+
+- **Tuples** ([Records](language/records.md)) cannot be borrowed (`&(..)`,
+  or a `&` part: a tuple is not a place, and there is no borrowed
+  `let (..)`), compared, printed, captured by closures, or be fields,
+  payloads, array elements, channel messages or type arguments. A tuple
+  `var` changes only as a whole (no `t.0 = v`), `t.0` reads only copyable
+  parts at run time, part paths go two levels deep at most (`t.0.1`;
+  `t.0.1.2` is a malformed number), and an array length inside a tuple
+  parameter is static only (`len(a)` after `let`). Indices through `T` do
+  not follow a tuple taken apart from a parameter in a generic body
+  (`swap[A, B](p: (A, B))` gives no facts).
+- **`==`, `<` and `print` on records and enums**
+  ([Records](language/records.md)): `<` works only on records (field by
+  field; not on payload enums, nor on records with bool, str, array or
+  payload-enum fields), `str` fields cannot be compared (texts can), and
+  a bare array (not a text) cannot be compared or printed whole (only
+  inside a record or enum). The checker knows nothing about the result
+  of a structural comparison, except that equal tag-indexed enums have
+  equal tags and equal texts equal lengths.
+- **`var`** ([Loops](language/loops.md)) holds scalars, arrays, linear
+  enums, records, function values, tuples and channel endpoints, not
+  files; a record `var` cannot borrow (no `var w = v` from
+  `v: &vec[int]`). A borrowing list `var` starts only from a `&`
+  parameter (or a field of matching one, or the element of a
+  `for x in l`; one from an owned list's loop stays inside that loop) and
+  only walks forward. `==` on a linear enum is only the variant test
+  `x == V` with a payload-free `V`.
+
+## Integers and floats
+
+See [Integers](language/overflow.md) and [Floats](language/floats.md).
+
+- **Overflow** checking is an error by default; a file opts out with
+  `overflow warn` (warnings, three printed in full, then a count; they
+  never fail) or `overflow off`, a run with `--warn-overflow` or
+  `--no-check-overflow`. A header line is per file: an imported
+  library's own line decides for the operations in it, unless the
+  command line overrides all files.
+- **u64**: no `to_u8` of a u64 (go through `to_int`), `~` in specs is
+  int's (`-x - 1`; write `18446744073709551615 - x`), and no `i64` (int
+  is it).
+- **Fixed-width ints**: arithmetic on a `u8` gives an int
+  (`var s = b + 1` is a plain int), `arr_new` without `[T = u8]` or an
+  expected `arr(u8, ..)` type makes an `arr(int)`, and an `arr(u8)` is
+  not an `arr(int)` (convert with `bytes_to_ints`/`ints_to_bytes`, which
+  copy; `text_to_bytes`/`bytes_to_text` for texts). In static
+  expressions `to_u8(x)` is just `x` (nothing proved there). Texts stay
+  `text(n)`, not `arr(u8, n)`.
+- **Bitwise operators**: identities between unknowns (`(x ^ y) ^ y ==
+  x`) are proved only for int64/u64 values (a lemma or ghost code must
+  bound its ints) and only with the facts that have no arrays,
+  quantifiers, spec fns or floats; a goal with a quantifier other than a
+  positive `forall`, an array read or a spec fn is not tried that way
+  (its counterexample may be spurious), and neither are products nested
+  past 512 bits. No compound assignment (`x = x | m;`), no `>>>`
+  (logical shift), and no bit operations on bools.
+- **Floats**: rounding is known only by facts (error bound, monotone,
+  fixed points at the doubles a proof names, exact small integers), so
+  `x / 2.0 < x` or `w + 1.0 < 11.0` from `w < 10.0` are not proved, and a
+  counterexample may pick a real that is not a double (`~0.333..`) or a
+  rounding the hardware would not do. A product of two unknown floats
+  gets only range facts (no error bound), and long chains of such
+  products can still run into the solver's timeout. The sign of a zero
+  is not modelled (`x / 0.0` has an unknown sign each time). Float
+  fields, payloads and array elements carry no facts (fresh per read),
+  and `spec fn`s and quantifiers do not take floats (lemmas do).
+  `pow`/`exp`/`log`/trigonometry give unknown values. The C compiler must
+  give IEEE binary64 round-to-nearest per operation (x86-64 SSE2; no x87,
+  no `-ffast-math`; tygin passes `-ffp-contract=off`). No `%` on floats,
+  no literals for inf/NaN, and no hex/`inf`/`nan` parsing.
+- **Random numbers** come from one shared state: with several tasks
+  drawing, a seed fixes the stream but not which task gets which number.
+
+## Arrays
+
+See [Arrays](language/arrays.md) and [Specifications](language/specs.md).
+
+- **Contents** are tracked only for int, bool and simple-enum arrays (and
+  arrays of rows: their lengths, and the contents of int rows); reads of
+  str, float, payload-enum, record and text arrays are unknown values. In
+  a lemma or spec fn an `arr(Color)` is an int array with no tag range
+  (state it in `requires`).
+- Arrays of records and texts start empty (`arr_empty`) and grow with
+  `arr_push`: there is no `arr_from(n, f)` and no in-place swap of two
+  elements. A record cannot hold an array of itself (put the recursion
+  in an enum: `enum tree { Node(v: int, kids: arr(tree)) }`).
+- An element of a linear-enum array is read-only in place: change it by
+  `replace`. A record element is written in place (`a[i].price = v`,
+  `a[i].items[k] = v`), but nothing is known about it afterwards (each
+  read is fresh), so `a[i].items[k]` with `k` past what the invariant
+  promises needs a check. `a[i] == V` works only when `a` is a variable;
+  a borrowed `match` on `a[i]` may not change `a` at all in its arms,
+  even at another index.
+- **Arrays of arrays**: the rows' contents are tracked only for rows of
+  ints, fixed widths, u64s, simple enums and texts (their lengths); rows
+  of bools, floats, strs, payload enums, records and rows are known by
+  their lengths only (lend such a row to a `&` parameter to work on it),
+  and a text's bytes in an `arr(text)` are not tracked. In a generic
+  instance (`vec[arr(int)]`) the rows' contents cannot be named in
+  contracts, and a non-generic function cannot name `v.data[i][j]` of a
+  `vec[arr(int)]` there either (reads at run time are tracked). A loop
+  or callee that writes into rows forgets the contents of every row
+  (lengths kept). Spec fns and lemmas take `arr(arr(int))` but not
+  slices of it (`g[a..b]`), nor `[i := r]` updates of rows. No rows of
+  function values, no `for x in g[i]` (iterate `for j in 0..len(g[i])`),
+  `g` itself is not contents in contracts (only `len(g[i])`), and a
+  channel message cannot be an array of arrays.
+- **Arrays as type arguments**: an array held by a generic payload is
+  read-only in place (a generic record's array field is writable).
+  `map[K, arr(int)]` holds arrays through `map_put`/`map_take`/
+  `map_index` only (the copying `map_insert`/`map_get` need `V: Copy`).
+
+## Proofs
+
+See [Proofs](language/proofs.md) and [Specifications](language/specs.md).
+
+- Lemmas and axioms take array *contents* (`arr(int)`), not arrays.
+  Ghosts (`ghost let`, `ghost var`) hold only ints, bools and
+  int/bool/simple-enum contents; a ghost var's contents change as a
+  whole (`ghost s = s[i := v];`). Multisets (`std/mset`) are for int and
+  simple-enum (`mset`) and bool (`trues`) arrays.
+- Slices `a[i..j]` passed as plain contents (`mset`, `perm`: `arr(int)`
+  params) need their length written (`j - i`); only `seq(T)` params of
+  spec fns, lemmas and axioms take it along (no seq results; `ghost let`
+  keeps a length but has no seq type). Slice bounds in a `requires` are
+  proved under the whole precondition (not left to right).
+  Counterexamples for an uninterpreted spec fn of a slice show slices of
+  at most 6 elements, and none when a slice's bounds are a quantifier's
+  variable.
+- **Proof hints**: triggers are only array reads and uninterpreted or
+  opaque spec fn calls (with `+ - *` inside; no comparisons, `if`, `/`,
+  `%`, bit operators or defined spec fns), and are dropped silently
+  around slices; a `reveal` lasts to the end of its path (scope it with
+  `assert .. by`), opaque definitions are not visible inside other spec
+  fns' bodies, and an `assert .. by` block cannot hold runtime
+  statements, `ghost var`s or `assume`.
+- `tygin check -stability` perturbs seeds and fact order only (not the
+  solver version), keys obligations by position, message and goal text
+  (instances of one generic at one position collapse to the worst), and
+  its times include the machine's load.
+- **Termination**: measures in one recursive group must be tuples of the
+  same length (no padding). The call graph is syntactic, so a call in a
+  branch that never runs still joins a group. Calls out of a group are
+  not compared: a terminating group may still call a partial function or
+  run a loop without `decreases`.
+- **Error recovery** is per statement: after a structural error the rest
+  of that statement is not checked, errors after touching a value that
+  already failed are dropped even when they are independent, and a
+  linear value mentioned by a failed statement is never reported as
+  leaked, nor is a `let` bound to a call that failed a check (until the
+  call is fixed). Using a failed bool `let` in an invariant drops the
+  whole loop statement. A clause with an error is dropped whole (all of
+  a `decreases` tuple), and the goals it could affect are not reported,
+  so errors near it may show only once it is fixed; errors in parameter
+  or result types stop the check before bodies.
+- The proof cache on disk is keyed by the query and the solver's
+  version; `TYGIN_CACHE=off` forces fresh proofs.
+
+## Records and enums
+
+See [Records](language/records.md), [Enums](language/enums.md) and
+[Recursive enums](language/recursive-types.md).
+
+- Fields and payloads cannot hold channels (so records sent over
+  channels never hold endpoints or files).
+- Arrays inside records are written in place only when their contents
+  are tracked: not inside an enum payload (tracked there, but read-only:
+  change it by an owned `match` and a new value), nor through a borrowed
+  `match`. Writes into str/enum arrays in records are allowed (nothing
+  tracked).
+- A payload's arrays are named in contracts by a path (`c.xs`,
+  `c.Full.xs`) that does not test the variant (write `c == Full` beside
+  it; an indexed enum's tag is not static, use a `where`), reaches only
+  what the value's indices hold (no length for `Boxed(b: box)` without
+  an index), and is not allowed at run time (match instead). An enum
+  field without an index for its variant may be any variant at each
+  read (its payload contents are still known per variant).
+- Field assignment changes the type only of a local variable written
+  directly (`o.price = v`): a `&` record's indexed fields and a field of
+  a field (`b.o.price = v`) keep their value, and a loop that assigns a
+  field forgets the indices only that field carries (invariants restate
+  them). Unindexed scalar fields are unknown at each read, so
+  `o.id = 7; assert o.id == 7` is not provable.
+- A record's invariant must hold after every single write (temporarily
+  breaking it needs taking the record apart in its impl). A record can
+  recurse only through an enum.
+
+## Loops
+
+See [Loops](language/loops.md).
+
+- `break` and `continue` are statements only (not inside expressions),
+  and a `break` cannot use up an outside linear value (free it after the
+  loop).
+- `for` steps by a positive amount (`step k`, down with `rev`), and with
+  a computed step the counter's congruence modulo `k` is not known. Its
+  invariants are proved at the first value (`lo`, `hi - 1` with `rev`)
+  even when the range is empty; after a plain range they are known at
+  `max(lo, hi)` (after `rev`/`step` only the negated condition and the
+  counter's bounds); vars it assigns are unknown afterwards even when it
+  runs no iteration.
+- `for x in a` needs a named array (a variable or field) with copyable
+  elements. `for x in l` walks only list-shaped enums (one empty variant,
+  one element + rest variant: no trees, no several element fields), only
+  forward, without taking nodes apart (an owned walk that frees as it
+  goes needs a `var`); invariants name the rest of the list only through
+  the counter `i`, and without a length index the loop does not prove
+  termination.
+
+## Generics, traits and functions
+
+See [Generics](language/generics.md), [Traits](language/traits.md) and
+[Function values](language/functions.md).
+
+- **Type arguments** carry no indices; indices flow through `T` only when
+  a result is (syntactically) one of the inputs, a payload/field of one,
+  or built from them. Computed results (`x + 1`), array reads and `var`s
+  give no fact. Generic types take int/nat/bool/str/float/enum/record/
+  text/array/function type arguments; a text, array or record held
+  through `T` keeps its length, indices and contents, but an array there
+  is read-only in place.
+- Generic bodies are checked only when instantiated, except functions
+  with a bound, which are also checked once against their bounds. Only
+  `Copy` lets a generic copy or drop a `T` value (Eq/Ord/Show and traits
+  do not), so a generic that copies needs `T: Ord + Copy` and then
+  rejects texts and records at the call; to work with linear types it
+  takes `&T` or frees what it drops. A bounded declaration cannot use a
+  `T` value in contracts (`requires x < y` over `T`) or `match` on it,
+  and its `T: type` parameters are treated as linear.
+- **Traits**: no associated types. Every method takes a `Self` argument
+  (no `fn zero() -> Self`), method names are global, and a trait's
+  contract cannot speak about `Self` values (only ints and bools). A
+  generic impl is for a generic type applied to its parameters (no
+  blanket `impl[T] Tr for T`), overlap ignores bounds (no
+  specialization), and inside a generic impl's own check a call at a
+  parameter type knows only the trait's contract (except the method's
+  own recursion). A default body is checked against the trait only; an
+  error a copy finds at another type is reported with a note. A trait
+  method's impls are treated together, so one impl that writes a
+  borrowed argument (or recurses) makes every call of that method count
+  as writing (or recursive).
+- **Trait objects** (`dyn Tr`) need object-safe traits (each method
+  takes `Self` once, first), are always boxed and linear (even holding an
+  int), are array elements only through `arr_empty`/`arr_push`, cannot be
+  channel messages, are never packed again (no upcast from `dyn Sub` to
+  `dyn Super`: pack the value as the one you need), and have no
+  `==`/print/match. A method called through one cannot be a function
+  value or spawned, and such calls are outside the termination check.
+- **Function values** are called only through a local name or a field
+  (`f(x)`, `b.on_click(x)`; not `f(1)(2)` or `(|x| x)(1)`), and a value
+  of one function type never converts to another; between kinds only
+  `fn` -> `own`/`once` and `own` -> `once` (a `&own fn` parameter takes
+  no `fn`). A call through a value may write every borrowed argument; a
+  type without `ensures` tells nothing about the result. `decreases`
+  proves termination modulo the values called. A result fn type with
+  clauses needs parentheses: `-> (fn(int) -> int ensures result > 0)`.
+- **Closures**: a copyable `fn` closure captures at most four word-sized
+  copyable values; anything more makes it an `own fn`. Nothing is known
+  about a closure's state at a call, and a closure with state takes no
+  `own fn`/`once fn`/`dyn` parameters (no reentry). Closures cannot
+  capture channel endpoints or borrowed values. A closure's own
+  `requires`/`ensures` mention only its parameters, so captured facts
+  help the body but never callers. `?` in a closure needs its result
+  type written.
+- **Method calls**: `x.f(..)` is decided by the name `f` program-wide (a
+  field of function type anywhere makes it a field call), not by `x`'s
+  type; a name that is both is an error. Functions of a file imported
+  with `as` cannot be called as methods, type arguments cannot be
+  written (`x.f[T = int]()` parses as an index), and there is no lookup
+  by receiver type (`v.push` for `vec_push`).
+
+## Errors
+
+See [Error handling](language/errors.md).
+
+- `?` works only in a `fn` whose result is written `result[..]` or
+  `option[..]`, with the same error type or one `convert fn` between the
+  two (no chaining of conversions), and only in statements of the body,
+  tail branches, loop bodies and branches of statement `if`/`match`es:
+  not in branches whose value is used, loop conditions or invariants,
+  `&&`/`||` right sides or erased code. Its operands run before the rest
+  of their statement. No owned linear value may be alive at a `?` (no
+  automatic drops). A structural error in a `?` operand hides errors in
+  the rest of the function.
+
+## Gradual verification
+
+See [Gradual verification](language/gradual.md).
+
+- Only array indices, divisors and `match` coverage become runtime
+  checks in a checked fn; callee `requires`, `slice`/`byte_at`/`arg`
+  bounds, `arr_new` lengths, invariants, `ensures` and overflow must
+  still be proved. `try_set` does not write fields; `try_get`/`try_set`
+  reject arrays of linear enums. A trusted fn's unproved contract is not
+  reported.
+
+## Standard library
+
+See [Collections](language/collections.md),
+[Dates and times](language/time.md) and [UTF-8](language/utf8.md).
+
+- **Collections** are library code with prefixed names (`vec_push`,
+  `map_insert`; no lookup by receiver type). The copying functions
+  (`vec_get`, `vec_set`, `vec_new(fill)`, `map_insert`/`map_get` on
+  values, `map_key`, `set_at`, `hashmap_get`/`_get_or`/`_val`,
+  `hashmap_key`) need `Copy`; the moving ones (`vec_push`, `vec_pop`,
+  `vec_replace`, `map_put`, `map_take`, `map_take_entry`, `hashmap_put`,
+  `hashmap_take`, ...) take any type. `map_insert_at`/`map_remove_at`
+  are O(n). A hash map index is valid until the next removal
+  (swap-with-last).
+- What is proved depends on the element types: maps and sets state
+  sortedness and membership only for int and simple-enum keys and
+  int/bool/simple-enum values; with float, text or record keys only
+  sizes are proved. `map_get`/`hashmap_get`/`vec_try_get` state the
+  value inside `Some` only for int/bool/float/simple-enum values; for
+  text and array values only lengths, for records nothing. A hash map
+  states its key set, values and exact size changes (`hashmap_dom`,
+  `hashmap_at`) only for int, bool and simple-enum keys; other keys get
+  size bounds. A key type holding a float cannot implement `Hash`. A
+  program's own proofs do not see that a hash map's keys are distinct;
+  `hashmap_dom`/`hashmap_at` say what they need. `hash[Self = T](x)` in
+  specs exists only for int, bool and simple enums, and says nothing
+  about the value.
+- Contract clauses about contents a generic instance does not track are
+  dropped per top-level `&&` conjunct, in contracts, record invariants,
+  loop invariants and asserts (not lemma calls or `ghost let`s), and
+  this also drops a template's clause about a concrete untracked array.
+- A `vec`'s capacity, a map's, set's and deque's length are at most
+  2^48, a hash map's 2^40 (a full collection would stop with `abort`).
+  Lookups return the built-in `option` (a program's own `option`
+  replaces it for the libraries too). In a `checked fn` library
+  preconditions (`vec_get`'s `i < n`) are still proved; `v.data[i]` is
+  runtime-checked against the capacity only.
+- `std/json`'s pretty printer takes a nesting level up to 2^32.
+- **`std/time`**: dates cover years 1..9999 (Unix
+  `-62135596800 <= t < 253402300800`); fixed UTC offsets are `-840..840`
+  minutes. `std/tz` reads the system tz database (offsets up to ±18h;
+  abbreviations of 1..7 letters, digits, `+`, `-`; a longer footer
+  abbreviation makes the footer ignored, a longer or odd one in the file
+  is `BadData`); `instant_in_zone` reports at most the two earliest
+  instants of a wall-clock time in odd files with several changes within
+  a day; a footer without rules makes the last transition's offset last
+  forever; transition times beyond ±2^40 s are clamped. No leap seconds,
+  and the text round trip of offsets is tested rather than proved.
+- **Texts are bytes**: `len`/`slice`/`byte_at` count bytes, and UTF-8 is
+  `std/utf8` (decoding forward only, no normalization or case mapping, no
+  `\u{..}` escapes, and validity is proved kept by `utf8_append` only,
+  not by `slice`/`concat`). Only `text_of` literals and `append_byte`
+  results have known contents, and an `arr(text, n)` knows only each
+  element's length.
+- An **f-text** has an unknown length and unknown bytes; only
+  `print`/`println`/`write_text` take one as a temporary (bind it with
+  `let` elsewhere), a hole is one expression (no `{x:?}`, no nested
+  f-text temporaries) and specs are only width, `<` and a float
+  precision.
+
+## Concurrency and I/O
+
+See [Concurrency](language/concurrency.md),
+[Texts and files](language/text-and-files.md) and
+[Networking](language/network.md).
+
+- For uncounted channels closing is a runtime matter, not proved: a
+  plain `recv` with no senders left stops the program (status 3), and a
+  `select` arm that can never go ahead (send to a closed receiver, recv
+  with no senders) just never fires (the deadlock check catches it only
+  if every task is stuck). Counted channels rule out the status-3 recv,
+  but not deadlock or a sender task that never runs to its sends.
+  Counted endpoints cannot be borrowed (keep one in a `var` and pass it
+  through a helper that returns it: `tx = put(tx, x)`). Counts are not
+  runtime values.
+- Channels carry records and linear enums written without indices
+  (`sender[part]`, not `sender[part(3)]`), but not arrays of records or
+  texts, nor a `conn` (a connection reaches a task only through
+  `spawn`); the receiver learns only the invariant.
+  `channel[T = pair[int, bool]]` parses only when the first type
+  argument is a built-in type (use a signature `sender[option[State]]`
+  otherwise).
+- Fair `select` is random, not round-robin; priority needs a nested
+  `select` under `after(0)`. Tasks are not preempted: a loop that never
+  waits keeps its worker.
+- I/O is stdin, stdout, files opened by path, directories, TCP, TLS and
+  UDP sockets: no seek, permissions or owners, binary reads, connected
+  UDP sockets or multicast. TLS has no client certificates, ALPN,
+  session resumption, version/cipher choice or handshake timeout for
+  `connect_tls`, and is untested on macOS. A read error looks like
+  EOF/`Closed`.
+- Regular-file reads and writes in tasks run on the worker (the kernel
+  reports them always ready); name resolution blocks the worker; a
+  blocking C call blocks its worker. stdout stays blocking (shared with
+  other processes), so a pipe filled by another process can still block
+  a worker. Buffered file bytes are lost on runtime error exits, and
+  output being written when the program stops on an error may be cut.
+  macOS uses poll(2) (no kqueue).
+
+## Calling C
+
+See [Calling C](language/ffi.md).
+
+- `extern fn` contracts are trusted (nothing checks the C side, including
+  that it does not write borrowed arrays or keep borrowed handles). No
+  callbacks into Tygin, no variadic functions, no C structs by value
+  (wrap in glue), no facts about float results, and results cannot be
+  arrays, texts or records. Extern handles have no indices, cannot be
+  messages, `var`s or type arguments, and are always live (a C `NULL`
+  must be handled by the C side). C writes to stdout bypass Tygin's task
+  output buffer.
+
+## Modules, packages and tools
+
+See [Tooling](tooling.md) and [Packages](packages.md).
+
+- Plain imports share one namespace; `as` imports are qualified, but a
+  file has one prefix and cannot be imported both ways. Qualified
+  imports are not transitive (`m.n.f` does not exist). A user directory
+  named `std` cannot be imported by a relative path `std/...` from the
+  root (the path always means the library).
+- Packages: versions are `vX.Y.Z` tags only (no pre-releases, branches
+  or commits, no major-version suffixes), a package is a whole
+  repository (manifest at its root), private repositories work only as
+  far as `git clone` does without prompts, `tidy` sees only `.tgn` files
+  under the manifest's directory, only the root manifest's `replace`
+  lines apply, and the language server has no command to fetch.
+- Language server: hover comes from the last check of a document, so it
+  may be missing while the text is being edited; completion of locals is
+  by declaration and position, not by block scope. References and
+  rename resolve names without types: a field name declared by several
+  types, an import alias and the built-in enums cannot be renamed, and
+  `x.f` is a field by name only. The embedded standard library has no
+  definition link (set `TYGIN_STD` to get one).
+- The formatter does not wrap long expressions other than chains of one
+  binary operator, and moves comments inside an expression to the end of
+  its line.

@@ -1,7 +1,7 @@
 # Tygin roadmap
 
 How the language is built is in [DESIGN.md](DESIGN.md); what is missing
-in detail today is in the "Known gaps" of [CLAUDE.md](CLAUDE.md).
+in detail today is in [docs/limitations.md](docs/limitations.md).
 
 ## Next (agreed order)
 

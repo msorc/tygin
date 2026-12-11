@@ -819,7 +819,7 @@ typedef struct {
 	void (*drop)(void *msg);
 } tlrt_chan;
 
-typedef struct { int64_t len; void *data; } tlrt_anyarr; /* the layout of every tl_arr_* */
+typedef struct { int64_t len; void *data; } tlrt_anyarr; /* the { len, data } prefix of every tl_arr_* (cap follows) */
 
 static void __attribute__((unused)) tlrt_drop_arr(void *m) { free(((tlrt_anyarr *)m)->data); }
 
