@@ -100,7 +100,7 @@ func (EnumC) Sort() Sort  { return SInt }
 func (BoolC) Sort() Sort  { return SBool }
 func (a *App) Sort() Sort {
 	switch a.Op {
-	case "+", "-", "*", "div", "mod", "neg":
+	case "+", "-", "*", "div", "mod", "neg", "/", "%":
 		return SInt
 	case "ite":
 		return a.Args[1].Sort()
@@ -121,6 +121,38 @@ func Store(arr, i, v Term) Term {
 	return &App{Op: "store", Args: []Term{arr, i, v}}
 }
 func Const(v Term) Term { return &App{Op: "const", Args: []Term{v}} }
+
+// TruncDiv is C's truncating division a / b. Messages show "a / b"; the
+// solver sees its expansion over SMT's Euclidean div (see expand).
+func TruncDiv(a, b Term) Term {
+	if l, ok := a.(IntC); ok {
+		if r, ok := b.(IntC); ok && r.V != 0 && (l.V != -1<<63 || r.V != -1) {
+			return IntC{l.V / r.V}
+		}
+	}
+	return &App{Op: "/", Args: []Term{a, b}}
+}
+
+// TruncMod is C's a % b (a - b*trunc(a/b)); messages show "a % b".
+func TruncMod(a, b Term) Term {
+	if l, ok := a.(IntC); ok {
+		if r, ok := b.(IntC); ok && r.V != 0 && (l.V != -1<<63 || r.V != -1) {
+			return IntC{l.V % r.V}
+		}
+	}
+	return &App{Op: "%", Args: []Term{a, b}}
+}
+
+// expand rewrites a source-level "/" or "%" into SMT-LIB operators:
+// trunc(a/b) = if a >= 0 then a div b else -((-a) div b).
+func (a *App) expand() Term {
+	x, y := a.Args[0], a.Args[1]
+	q := Ite(Bin(">=", x, Int(0)), Bin("div", x, y), Neg(Bin("div", Neg(x), y)))
+	if a.Op == "/" {
+		return q
+	}
+	return Bin("-", x, Bin("*", y, q))
+}
 
 // Quant is forall (All) or exists over Vars.
 type Quant struct {
@@ -150,7 +182,7 @@ func (q *Quant) String() string {
 	if q.All {
 		k = "forall"
 	}
-	return fmt.Sprintf("(%s %s :: %s)", k, strings.Join(parts, ", "), q.Body)
+	return fmt.Sprintf("%s %s :: %s", k, strings.Join(parts, ", "), q.Body) // in parentheses as an operand (wrap)
 }
 
 // UF applies an uninterpreted static function (a 'spec fn' without a body).
@@ -214,6 +246,9 @@ func (a *App) SMT() string {
 	if op == "const" {
 		return fmt.Sprintf("((as const %s) %s)", a.Sort().smt(), a.Args[0].SMT())
 	}
+	if op == "/" || op == "%" {
+		return a.expand().SMT()
+	}
 	parts := make([]string, len(a.Args))
 	for i, x := range a.Args {
 		parts[i] = x.SMT()
@@ -240,18 +275,69 @@ var surface = map[string]string{
 	"div": "/", "mod": "%", "=": "==", "distinct": "!=", "and": "&&", "or": "||", "=>": "==>",
 }
 
+// Terms print like Tygin source, with parentheses only where its
+// precedence needs them (as in the parser: ==> < || < && < comparisons <
+// + - < * / % < unary). 'if' and quantifiers reach as far right as they
+// can, so they are wrapped wherever they are an operand.
+const (
+	precOpen = iota - 1
+	precImplies
+	precOr
+	precAnd
+	precCmp
+	precAdd
+	precMul
+	precUnary
+	precAtom
+)
+
+func prec(t Term) int {
+	if _, ok := t.(*Quant); ok {
+		return precOpen
+	}
+	a, ok := t.(*App)
+	if !ok {
+		if c, ok := t.(IntC); ok && c.V < 0 {
+			return precUnary // -1 prints like a negation
+		}
+		return precAtom
+	}
+	switch a.Op {
+	case "=>":
+		return precImplies
+	case "or":
+		return precOr
+	case "and":
+		return precAnd
+	case "=", "distinct", "<", "<=", ">", ">=":
+		return precCmp
+	case "+", "-":
+		return precAdd
+	case "*", "/", "%", "div", "mod":
+		return precMul
+	case "neg", "not":
+		return precUnary
+	case "ite":
+		return precOpen
+	}
+	return precAtom // select, store, const
+}
+
 func (a *App) String() string {
 	switch a.Op {
 	case "neg":
-		return "-" + paren(a.Args[0])
+		if s := a.Args[0].String(); strings.HasPrefix(s, "-") {
+			return "-(" + s + ")" // not "--x"
+		}
+		return "-" + wrap(a.Args[0], precUnary)
 	case "not":
-		return "!" + paren(a.Args[0])
+		return "!" + wrap(a.Args[0], precUnary)
 	case "ite":
-		return fmt.Sprintf("(if %s then %s else %s)", a.Args[0], a.Args[1], a.Args[2])
+		return fmt.Sprintf("if %s { %s } else { %s }", a.Args[0], a.Args[1], a.Args[2])
 	case "select":
-		return paren(a.Args[0]) + "[" + a.Args[1].String() + "]"
+		return wrap(a.Args[0], precAtom) + "[" + a.Args[1].String() + "]"
 	case "store":
-		return paren(a.Args[0]) + "[" + a.Args[1].String() + " := " + a.Args[2].String() + "]"
+		return wrap(a.Args[0], precAtom) + "[" + a.Args[1].String() + " := " + a.Args[2].String() + "]"
 	case "const":
 		return "[" + a.Args[0].String() + ", ...]"
 	}
@@ -259,16 +345,33 @@ func (a *App) String() string {
 	if s, ok := surface[op]; ok {
 		op = s
 	}
+	p := prec(a)
 	parts := make([]string, len(a.Args))
 	for i, x := range a.Args {
-		parts[i] = paren(x)
+		// Operands bind tighter than the operator; same-level operands
+		// are fine on the left of a left-associative operator, on the
+		// right of ==>, and anywhere in an n-ary && or ||.
+		min := p + 1
+		switch {
+		case p == precCmp:
+		case a.Op == "=>" && i == len(a.Args)-1:
+			min = p
+		case a.Op == "and" || a.Op == "or":
+			if xa, ok := x.(*App); ok && xa.Op == a.Op {
+				min = p
+			}
+		case a.Op != "=>" && i == 0:
+			min = p
+		}
+		parts[i] = wrap(x, min)
 	}
 	return strings.Join(parts, " "+op+" ")
 }
 
-func paren(t Term) string {
-	if a, ok := t.(*App); ok && a.Op != "ite" && a.Op != "select" && a.Op != "store" && a.Op != "const" {
-		return "(" + a.String() + ")"
+// wrap prints t, in parentheses if it binds less tightly than min.
+func wrap(t Term, min int) string {
+	if prec(t) < min {
+		return "(" + t.String() + ")"
 	}
 	return t.String()
 }
@@ -343,6 +446,18 @@ func Bin(op string, l, r Term) Term {
 	}
 	if (op == "=") && l.SMT() == r.SMT() {
 		return BoolC{true}
+	}
+	if op == "=" || op == "distinct" {
+		// x == true is x, x == false is !x (and != the other way).
+		if _, ok := r.(BoolC); ok {
+			l, r = r, l
+		}
+		if b, ok := l.(BoolC); ok && r.Sort() == SBool {
+			if b.V == (op == "=") {
+				return r
+			}
+			return Not(r)
+		}
 	}
 	return &App{Op: op, Args: []Term{l, r}}
 }
@@ -486,6 +601,10 @@ func rebuild(op string, args []Term) Term {
 		return Or(args...)
 	case "=>":
 		return Implies(args[0], args[1])
+	case "/":
+		return TruncDiv(args[0], args[1])
+	case "%":
+		return TruncMod(args[0], args[1])
 	}
 	if len(args) == 2 {
 		return Bin(op, args[0], args[1])

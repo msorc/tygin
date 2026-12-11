@@ -595,9 +595,7 @@ func (fs *fstate) tagTest(e *syntax.BinE) Ty {
 			}
 			m := def.inst(et.Idx)
 			for _, l := range w.Locals {
-				nv := fs.fresh(l.Display, l.S)
-				nv.Names = l.Names
-				m[l.ID] = nv
+				m[l.ID] = fs.localVar(w, l, x.Name, fmt.Sprintf("'%s' tested on line %d", x.Name, x.Pos.Line))
 			}
 			others = append(others, fs.variantFacts(w, m))
 		}
@@ -717,9 +715,11 @@ func (fs *fstate) binary(e *syntax.BinE) Ty {
 func (fs *fstate) ifExpr(e *syntax.IfE) Ty {
 	want := fs.want
 	c := fs.wantBool(e.Cond, fs.infer(e.Cond))
+	src := srcText(e.Cond)
 	tys := fs.branches([]branch{
-		{cond: c, label: "the 'then' branch", run: func() Ty { return fs.inferWant(e.Then, want) }},
-		{cond: static.Not(c), label: "the 'else' branch", run: func() Ty {
+		{cond: c, label: "the 'then' branch", path: fmt.Sprintf("where %s (line %d)", src, e.Cond.Info().Pos.Line),
+			run: func() Ty { return fs.inferWant(e.Then, want) }},
+		{cond: static.Not(c), label: "the 'else' branch", path: fmt.Sprintf("where not %s (line %d)", src, e.Cond.Info().Pos.Line), run: func() Ty {
 			if e.Else == nil {
 				return TyUnit{}
 			}

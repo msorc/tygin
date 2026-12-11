@@ -50,8 +50,8 @@ whole programs.
 | `internal/load` | loads a file and its `import`s (relative paths, once each, cycles and cross-file duplicate names are errors), merges them into one `Program` (imports first); `Result.Render` renders a diagnostic against the file it points into. A file imported `as m` gets `File.Prefix` and its declarations are renamed `m.f` (see invariants) |
 | `internal/format` | `tygin fmt`: prints the AST back as canonical source, keeping comments. Must stay idempotent and AST-preserving (tested on every repository file) |
 | `internal/lsp` | `tygin lsp`: hand-written JSON-RPC/LSP over stdio; incremental sync (UTF-16 ranges); debounced, serialized checks; diagnostics, formatting, hover (inferred types of locals from `check.Info`, else declarations), definition, completion (`complete.go`) |
-| `internal/static` | static terms (`Var`, `IntC`, `BoolC`, `App`), light simplifying constructors, `Subst`; `smt.go` keeps a pool of `z3 -in` processes (each query in push/pop; idle processes are reused most-recent-first, at most one per CPU; a `sat` answer is re-asked after `(reset)` so models do not depend on scheduling), renames query vars canonically, and caches results in memory and on disk (`TYGIN_CACHE`, `off` to disable), with model parsing for counterexamples |
-| `internal/check` | `sig.go` elaborates signatures; `slots.go` elaborates record types and handles array contents inside records (slots, writes through fields, aliasing at calls); `group.go` elaborates all enums and records as one group (shells, indices, linearity, then fields) so they may refer to each other; `check.go` holds per-function state, `prove`, return matching and leak errors; `infer.go` handles expressions and statements, linearity, records and fields; `recover.go` holds error recovery (`recovering`, `TyErr`, poison, lenient); `enum.go` handles enums, field templates, constructors, `match`, and the n-way branch join shared with `if`; `generic.go` handles type-argument inference and instantiation; `passthru.go` infers which inputs a generic function's results are (indices through `T`); `gentype.go` handles generic enums/records and the locked type tables; `call.go` handles calls, built-ins, index unification and termination; `scc.go` builds the recursive groups (SCCs of the call graph) and checks measures across them; `chan.go` handles `spawn` and channels; `info.go` is the opt-in position table for tools (`CheckWithInfo`); `pos.go` formats cross-file line references in notes; `text.go` handles owned texts, files, their built-ins and the built-in enums `line`/`opened`/`maybe_int` |
+| `internal/static` | static terms (`Var`, `IntC`, `BoolC`, `App`), light simplifying constructors, `Subst`, printing as Tygin source; `eval.go` evaluates a term in a counterexample model; `smt.go` keeps a pool of `z3 -in` processes (each query in push/pop; idle processes are reused most-recent-first, at most one per CPU; a `sat` answer is re-asked after `(reset)` so models do not depend on scheduling), renames query vars canonically, and caches results in memory and on disk (`TYGIN_CACHE`, `off` to disable), with model parsing for counterexamples |
+| `internal/check` | `sig.go` elaborates signatures; `slots.go` elaborates record types and handles array contents inside records (slots, writes through fields, aliasing at calls); `group.go` elaborates all enums and records as one group (shells, indices, linearity, then fields) so they may refer to each other; `check.go` holds per-function state, `prove`, return matching and leak errors; `infer.go` handles expressions and statements, linearity, records and fields; `recover.go` holds error recovery (`recovering`, `TyErr`, poison, lenient); `enum.go` handles enums, field templates, constructors, `match`, and the n-way branch join shared with `if`; `generic.go` handles type-argument inference and instantiation; `passthru.go` infers which inputs a generic function's results are (indices through `T`); `gentype.go` handles generic enums/records and the locked type tables; `call.go` handles calls, built-ins, index unification and termination; `scc.go` builds the recursive groups (SCCs of the call graph) and checks measures across them; `chan.go` handles `spawn` and channels; `info.go` is the opt-in position table for tools (`CheckWithInfo`); `pos.go` formats cross-file line references in notes; `explain.go` explains failed proofs in user terms (measure values, failing loop paths); `text.go` handles owned texts, files, their built-ins and the built-in enums `line`/`opened`/`maybe_int` |
 | `internal/cgen` | emits GNU C11 (statement expressions `({ ... })`); erases lemmas, asserts and indices; `runtime.go` is the green-thread runtime (C), included only when a program spawns or uses channels; `text.go` is texts and files (`tl_text`, `tl_file`), included only when used; `stack.go` runs main on a large stack |
 | `internal/diag` | Rust-style diagnostics with source caret and notes. `Pos.File` is "" in the root file and the path in imported files |
 | `examples/`, `apps/` | programs that must verify and run; library files that are imported live in `apps/lib/` (not run on their own) |
@@ -112,7 +112,18 @@ whole programs.
 - Runtime use of a static array length `n` is rewritten to `len(a)`
   (`VarE.LenOf`).
 - Division uses C truncation semantics in SMT (`TruncDiv`/`TruncMod`), with
-  a divisor `!= 0` obligation.
+  a divisor `!= 0` obligation. They are the static ops `/` and `%`:
+  `String()` prints them as written, `SMT()` expands them over `div`.
+  Terms print as Tygin source (precedence-aware `wrap`, `if c { a } else
+  { b }` for `ite`, `x == true` simplified away), so messages never show
+  SMT spellings.
+- Failure explanations (`explain.go`): `fs.proveWhy(goal, .., &failure{shown,
+  explain})` replaces the printed goal and adds notes from the
+  counterexample (`static.Eval` evaluates int/bool terms in it). A loop's
+  measure step names the measure's start/end values, and the paths
+  (`loopCtx.paths`, recorded by `fs.branches` with each `branch.path`)
+  on which it fails, by re-asking the solver per path; recursive calls
+  name the measure on entry and for the call.
 - Records (`type T(i..) requires Inv { fields }`): linear, indexed. Field
   types may mention indices (`price: int(p)`), and construction infers
   indices from fields. The invariant is proved at construction and assumed for
@@ -166,7 +177,10 @@ whole programs.
   `solveWhere`); `match` gives each variant fresh copies (`vmaps`,
   `fieldTyIn`) and assumes `tag == V => where`. `tyInvariants` drops the
   `where` disjunction when any variant has locals (an existential would be
-  weaker but hard for Z3).
+  weaker but hard for Z3). The fresh copies (`fs.localVar`) display as
+  the field carrying them (`cur.tail.n`, then `t.n` once an arm binds
+  `t`; `localName`), else keep `m` with an `fs.explain` note that `prove`
+  prints when the goal mentions them.
 - Recursive / linear enums: a payload naming the enum itself
   (`selfField`), any cycle of types, or a linear payload sets `EnumDef.Linear` (and
   `EnumDecl.Linear` for cgen), and every `TyEnum` carries `Lin`, which

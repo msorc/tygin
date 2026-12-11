@@ -1,0 +1,17 @@
+// expect: cannot prove: 0 <= n % 3 + 1 && n % 3 + 1 <= n
+fn copy(a: &arr(int, n), lo: int, hi: int) -> arr(int, hi - lo) requires 0 <= lo && lo <= hi && hi <= n {
+  arr_new(hi - lo, 0)
+}
+
+fn head(a: &arr(int, n)) -> int {
+  let b = copy(a, 0, n % 3 + 1);
+  let k = len(b);
+  free(b);
+  k
+}
+
+fn main() {
+  let a = arr_new(10, 1);
+  println(head(a));
+  free(a);
+}

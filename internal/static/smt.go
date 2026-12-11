@@ -285,7 +285,7 @@ func (s *Solver) Check(vars []*Var, hyps []Term, goal Term) (Result, map[string]
 		m := map[string]string{}
 		for k, id := range order {
 			if v, ok := c.m[fmt.Sprintf("v%d", k)]; ok {
-				m[id] = v
+				m[id] = prettyValue(v) // again: older disk caches kept raw values
 			}
 		}
 		return c.r, m, nil
@@ -536,7 +536,7 @@ func prettyValue(v string) string {
 	if strings.Contains(v, "store") || strings.Contains(v, "as const") {
 		toks := strings.Fields(strings.NewReplacer("(", " ( ", ")", " ) ").Replace(v))
 		if tree, _ := parseTree(toks, 0); tree != nil {
-			if s, ok := arrayValue(tree); ok {
+			if s, ok := arrayValue(expandLets(tree, nil)); ok {
 				return s
 			}
 		}
@@ -547,6 +547,34 @@ func prettyValue(v string) string {
 		return "-" + strings.TrimSuffix(strings.TrimPrefix(v, "(- "), ")")
 	}
 	return v
+}
+
+// expandLets replaces Z3's (let ((a!1 v) ...) body) in a model value by
+// the body with each name replaced by its value.
+func expandLets(s *sexp, env map[string]*sexp) *sexp {
+	if s.list == nil {
+		if v, ok := env[s.atom]; ok {
+			return v
+		}
+		return s
+	}
+	if len(s.list) == 3 && s.list[0].atom == "let" && s.list[0].list == nil && s.list[1].list != nil {
+		inner := map[string]*sexp{}
+		for k, v := range env {
+			inner[k] = v
+		}
+		for _, b := range s.list[1].list {
+			if len(b.list) == 2 && b.list[0].list == nil {
+				inner[b.list[0].atom] = expandLets(b.list[1], env) // let binds in parallel
+			}
+		}
+		return expandLets(s.list[2], inner)
+	}
+	out := &sexp{list: make([]*sexp, len(s.list))}
+	for i, c := range s.list {
+		out.list[i] = expandLets(c, env)
+	}
+	return out
 }
 
 // sexp is a parsed model value: an atom or a list.

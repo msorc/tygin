@@ -1,0 +1,23 @@
+// expect: the measure n - i is 1 at the start of the iteration and still 1 at its end
+spec fn sorted(a: arr(int), n: int) -> bool = forall i, j :: 0 <= i && i <= j && j < n ==> a[i] <= a[j]
+
+fn check_sorted(a: &arr(int, n)) -> (ok: bool) ensures ok ==> sorted(a, n) {
+  var i = 1;
+  var ok = true;
+  while i < n && ok
+    invariant 1 <= i && (n == 0 || i <= n) && (ok ==> sorted(a, i))
+    decreases n - i {
+    if a[i - 1] > a[i] {
+      ok = false;
+    } else {
+      i = i + 1;
+    }
+  }
+  ok
+}
+
+fn main() {
+  let a = arr_new(3, 0);
+  println(check_sorted(a));
+  free(a);
+}

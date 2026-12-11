@@ -1,0 +1,27 @@
+// expect: cannot prove: t.n + 1 == n
+// The tail's length index (m in Cons's declaration) is shown as 't.n',
+// through the name the match binds.
+enum list(n: nat) {
+  Nil where n == 0,
+  Cons(head: int, tail: list(m)) where n == m + 1,
+}
+
+fn reverse(l: list(n)) -> list(n) {
+  var cur = l;
+  var acc = Nil;
+  while cur != Nil invariant cur.n + acc.n == n decreases cur.n {
+    match cur {
+      Cons(h, t) => {
+        acc = Cons(h, Nil);
+        cur = t;
+      }
+    }
+  }
+  free(cur);
+  acc
+}
+
+fn main() {
+  let l = reverse(Cons(1, Cons(2, Nil)));
+  free(l);
+}

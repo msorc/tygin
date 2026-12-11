@@ -330,6 +330,9 @@ type fstate struct {
 	poison  map[string]bool
 	unknown map[string]bool
 	taint   int
+	// explains holds notes for vars the user never wrote and that have
+	// no readable name (by var ID); see fs.explain.
+	explains map[string]string
 }
 
 // MaxErrors caps the errors reported for one declaration.
@@ -476,6 +479,20 @@ func (fs *fstate) look(name string) (sym, bool) {
 // whether the goal was proved; a failed goal is assumed afterwards
 // unless that contradicts the facts.
 func (fs *fstate) prove(goal static.Term, pos diag.Pos, msg string, notes ...string) bool {
+	return fs.proveWhy(goal, pos, msg, nil, notes...)
+}
+
+// failure tells a proof that failed more about why, in user terms:
+// shown replaces the goal in the "cannot prove" note (if not ""), and
+// explain, given the counterexample (nil if the solver gave up), adds
+// notes after it.
+type failure struct {
+	shown   string
+	explain func(model map[string]string) []string
+}
+
+// proveWhy is prove with a failure to explain a failed goal (may be nil).
+func (fs *fstate) proveWhy(goal static.Term, pos diag.Pos, msg string, why *failure, notes ...string) bool {
 	r, model, err := fs.c.solver.Check(fs.vars, fs.hyps, goal)
 	if err != nil {
 		throw(diag.Errorf(pos, "SMT solver error: %v", err))
@@ -491,13 +508,30 @@ func (fs *fstate) prove(goal static.Term, pos diag.Pos, msg string, notes ...str
 		e.Note("%s", n)
 	}
 	if b, ok := goal.(static.BoolC); !ok || b.V {
-		e.Note("cannot prove: %s", goal)
+		if why != nil && why.shown != "" {
+			e.Note("cannot prove: %s", why.shown)
+		} else {
+			e.Note("cannot prove: %s", goal)
+		}
+		for _, n := range fs.explainNotes(goal) {
+			e.Note("%s", n)
+		}
 	}
 	if r == static.Invalid {
 		if cx := formatModel(goal, fs.hyps, model); cx != "" {
 			e.Note("counterexample: %s", cx)
 		}
-	} else {
+	}
+	if why != nil && why.explain != nil {
+		var m map[string]string
+		if r == static.Invalid {
+			m = model
+		}
+		for _, n := range why.explain(m) {
+			e.Note("%s", n)
+		}
+	}
+	if r != static.Invalid {
 		e.Note("the solver gave up (timeout or nonlinear arithmetic); an 'assert' or a lemma call may help")
 	}
 	// Report it, assume it, and go on: the rest of the body is checked

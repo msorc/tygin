@@ -402,17 +402,12 @@ func (v *VariantDef) fieldNames() []string {
 	return out
 }
 
-// TruncDiv models C's truncating division in SMT (whose div is Euclidean).
-func TruncDiv(a, b static.Term) static.Term {
-	return static.Ite(static.Bin(">=", a, static.Int(0)),
-		static.Bin("div", a, b),
-		static.Neg(static.Bin("div", static.Neg(a), b)))
-}
+// TruncDiv models C's truncating division (static.TruncDiv: shown as
+// "a / b", expanded over SMT's Euclidean div for the solver).
+func TruncDiv(a, b static.Term) static.Term { return static.TruncDiv(a, b) }
 
-// TruncMod is C's % : a - b*trunc(a/b).
-func TruncMod(a, b static.Term) static.Term {
-	return static.Bin("-", a, static.Bin("*", b, TruncDiv(a, b)))
-}
+// TruncMod is C's % : a - b*trunc(a/b), shown as "a % b".
+func TruncMod(a, b static.Term) static.Term { return static.TruncMod(a, b) }
 
 // ParamSig is an elaborated parameter.
 type ParamSig struct {
