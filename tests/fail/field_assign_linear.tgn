@@ -1,0 +1,7 @@
+// expect: cannot assign the field 'b.items': it holds arr(int, _)
+type bag(n) { items: arr(int, n) }
+fn f(b: bag(n)) {
+  b.items = arr_new(1, 0);
+  free(b);
+}
+fn main() {}

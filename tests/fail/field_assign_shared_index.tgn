@@ -1,0 +1,6 @@
+// expect: this one is shared with another field
+type span(p) { lo: int(p), hi: int(p) }
+fn f(a: &arr(span, n)) requires n > 0 {
+  a[0].lo = 5;
+}
+fn main() {}

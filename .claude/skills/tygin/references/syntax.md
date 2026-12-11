@@ -345,7 +345,15 @@ fn main() {
   may be left out. `v.f` reads (borrows) anywhere.
 - Writes through fields (`s.items[i] = v`) are allowed outside the impl
   when the root is owned or a `&` parameter; the record invariant is
-  re-proved at once. Scalar fields cannot be assigned.
+  re-proved at once.
+- Copyable fields are assigned with `x.f = v`. In an element of an
+  array of records (`a[i].price = v`, `v.data[i].price = v`,
+  `m.vals[i].price = v`) any index only that field carries takes the
+  new value, and the invariant is proved; `a[i].items[k] = v` writes an
+  array inside an element. On a local record (`o.id = 7`) the type
+  stays, so an indexed field (`price: int(p)`) keeps its value; a `&`
+  record's own fields cannot be assigned (write its arrays or elements,
+  or take it by value and return it); a linear field never.
 - Generic records: `type pair[A: type, B: type] { first: A, second: B }`
   with constructors in `impl pair`.
 
@@ -986,7 +994,8 @@ import "lib/stock" as stock  // qualified: stock.item, stock.take(it, 3), stock.
 Paths are relative to the importing file, except `std/...`, the
 standard library built into `tygin`. Imports come first. Plain
 imports share one namespace (duplicate names are errors). `std/` has the collections (`vec`, `map`, `set`,
-`deque`, `hashmap` with the trait `Hash` in `hash`), `order` (generic
+`deque`, `hashmap` with the trait `Hash` in `hash`, `textmap` and
+`textset` keyed by texts), `order` (generic
 `max`, `min`, `sort`) and `mset` (multisets for permutation proofs).
 
 ## Traits

@@ -251,9 +251,26 @@ n)` grown by `arr_push`, with the capacity `c` a field kept for the type
 (it tracks the C capacity exactly: the vector starts with room for `c`
 and doubles when full, as `arr_push` does). An element
 read gets fresh indices and the record's invariant (like a channel
-message); contents of arrays inside an element are not tracked, so they
-are read-only in place (take the element out with `replace`). A record
-cannot hold an array of itself: C lays out an array of records as their
+message); contents of arrays inside an element are not tracked.
+
+Since nothing about an element survives its read, writing into one in
+place is cheap to make sound: `a[i].price = v` and `a[i].items[k] = v`
+read the element once (fresh indices plus its invariant), give it the
+new value (for a field, any index that no other field carries takes
+the value's), and prove its invariant, and that of every record on the
+path, for the result; nothing is recorded, as the next read is fresh
+anyway. The array must be one that may be written (owned, a `&`
+parameter or a field of one, not a part of a borrowed value), and the
+write counts as a write of its root (`computeWrites`). The same
+statement on a record variable (`o.id = v`) cannot change the type,
+which joins, loops and callers rely on, so there a field that carries
+an index must keep its value and only unindexed fields (`id: int`, a
+hole, fresh at each read) change freely; and a `&` record's own fields
+are not assignable at all, because C passes a borrowed record as a
+copy of its struct (its arrays share their buffers, its scalars do
+not). `replace(a, i, v)` was widened to copyable elements for the same
+generic code: `map[K, V: type]` swaps a value with it whatever `V` is.
+A record cannot hold an array of itself: C lays out an array of records as their
 structs, and anonymous struct typedefs cannot refer to themselves.
 
 ## Generics
@@ -394,9 +411,10 @@ the termination graph's measure check (like function values, a
 every impl for the write sets and recursive groups, as static calls of
 the method are.
 
-The standard collections (`vec`, `map`, `set`, `deque`, `hashmap` in `std/`)
-are written in Tygin on top of these pieces rather than built in: a
-generic record owning `arr(T, c)` with its size as an index, functions
+The standard collections (`vec`, `map`, `set`, `deque`, `hashmap`,
+`textmap`, `textset` in `std/`) are written in Tygin on top of these
+pieces rather than built in: a generic record owning `arr(T, c)` with
+its size as an index, functions
 that take it and give it back (linearity makes that an in-place update),
 and bounds for what the elements must support. The library is checked
 like user code, so its specs are proved, not trusted. What a generic
@@ -419,6 +437,21 @@ sortedness in the type's invariant and membership in the contracts of
 `map_insert`, `map_remove`, `map_has` and `map_get_or` (over the spec
 fn `map_in_keys`), and `set` inherits them, at int and simple-enum
 keys.
+
+Collections of records and texts avoid fill values the same way `vec`
+does: no array slot is ever empty. A map keeps its values in an `arr(V,
+n)` of exactly its entries (keys stay in a filled `arr(K, c)`, since
+`K: Ord` is copyable), so `map_put`/`map_take` move a value in or out at
+an index by popping the values after it and pushing them back (O(n),
+like the shift of the keys); copyable values still shift in place, so
+`map_insert` keeps its contents spec at `V = int`. A deque is two
+stacks (the front half reversed) instead of a ring buffer, whose unused
+slots would need a value; a pop from an empty half first moves half of
+the other over, which keeps pops amortized O(1). Text keys need an
+order, and `Ord` implies `Copy`, which a text is not; rather than a
+second, linear order bound, `textmap`/`textset` are their own small
+modules comparing with `text_cmp` on borrowed keys, and specify sizes
+only (text contents are not tracked).
 
 The hash map takes its hash function from a trait (`K: Hash + Eq`).
 That equal keys hash alike cannot be a trait contract (contracts

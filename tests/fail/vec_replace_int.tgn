@@ -1,9 +1,0 @@
-// expect: replace swaps elements of arrays of linear values
-import "std/vec"
-fn main() {
-  var v = vec_new(0);
-  v = vec_push(v, 3);
-  let x = vec_replace(v, 0, 4);
-  println(x);
-  free(v);
-}

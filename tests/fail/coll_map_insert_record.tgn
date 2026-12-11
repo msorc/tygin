@@ -1,0 +1,9 @@
+// expect: type 'order' does not satisfy 'Copy' required by 'map_insert'
+import "std/map"
+type order(p) requires p >= 0 { id: int, price: int(p) }
+impl order { fn mk(id: int) -> order(0) = order { id: id, price: 0 } }
+fn main() {
+  var m = map_empty[K = int, V = order](0);
+  m = map_insert(m, 1, mk(1));  // would drop the old value: map_put moves it out
+  free(m);
+}

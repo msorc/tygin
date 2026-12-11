@@ -48,7 +48,8 @@ library: `import "std/vec"`, `import "std/hashmap" as hm`. It works
 from any file in any directory, because the library (the `.tgn` files of
 the repository's [std/](../std) directory) is embedded in the `tygin`
 binary. The modules are `vec`, `map`, `set`, `deque`, `hashmap`, `hash`,
-`order` and `mset` ([collections](language/collections.md)). Diagnostics
+`textmap`, `textset`, `order` and `mset`
+([collections](language/collections.md)). Diagnostics
 inside them name the file `std/vec.tgn`. An unknown module is an error
 that lists the available ones:
 

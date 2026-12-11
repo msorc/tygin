@@ -301,6 +301,9 @@ func walk(e Expr, f func(Expr)) {
 				walk(s.Arr, f)
 				walk(s.Idx, f)
 				walk(s.Val, f)
+			case *AssignFieldS:
+				walk(s.Place, f)
+				walk(s.Val, f)
 			case *ExprS:
 				walk(s.X, f)
 			case *LetTupS:

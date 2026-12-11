@@ -215,6 +215,10 @@ func (c *checker) assignedIn(e syntax.Expr, out map[string]bool) {
 					if v := rootVar(s.Arr); v != nil {
 						out[v.Name] = true
 					}
+				case *syntax.AssignFieldS:
+					if v := rootVar(s.Place); v != nil {
+						out[v.Name] = true
+					}
 				}
 			}
 		case *syntax.CallE:
@@ -312,6 +316,11 @@ func computeWrites(decls []*syntax.FnDecl) map[string][]bool {
 						if a, ok := s.(*syntax.AssignIdxS); ok {
 							if v := rootVar(a.Arr); v != nil {
 								mark(v.Name)
+							}
+						}
+						if a, ok := s.(*syntax.AssignFieldS); ok {
+							if v := rootVar(a.Place); v != nil {
+								mark(v.Name) // a[i].price = v, r.id = v
 							}
 						}
 					}

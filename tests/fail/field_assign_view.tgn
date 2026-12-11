@@ -1,0 +1,10 @@
+// expect: is part of a borrowed value, which is read-only
+type order(p) requires p >= 0 { id: int, price: int(p) }
+enum slot { Empty, Full(o: order) }
+fn f(s: &slot) {
+  match s {
+    Empty => {}
+    Full(o) => { o.id = 1; }
+  }
+}
+fn main() {}

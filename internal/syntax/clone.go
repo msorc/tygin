@@ -328,6 +328,8 @@ func (c *cloner) stmt(s Stmt) Stmt {
 		return &AssertS{Pos: s.Pos, Cond: c.expr(s.Cond), Assume: s.Assume}
 	case *AssignIdxS:
 		return &AssignIdxS{Pos: s.Pos, Arr: c.expr(s.Arr), Idx: c.expr(s.Idx), Val: c.expr(s.Val)}
+	case *AssignFieldS:
+		return &AssignFieldS{Pos: s.Pos, Place: c.expr(s.Place).(*FieldE), Val: c.expr(s.Val)}
 	case *ExprS:
 		return &ExprS{Pos: s.Pos, X: c.expr(s.X)}
 	case *LetTupS:

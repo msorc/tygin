@@ -157,7 +157,8 @@ index 0), `old(a)`, `len(a)`, and calls to `spec fn`s.
 | `let R { f, g: x } = r;` | take a record apart (inside `impl R`) | [Records](language/records.md) |
 | `R { f: e, .. }` | build a record (inside `impl R`) | [Records](language/records.md) |
 | `var x = e; x = e2;` | a mutable local: scalars, arrays, lists, records, channel endpoints | [Loops](language/loops.md#var) |
-| `a[i] = v;`, `r.f[i] = v;` | write an element, also through fields | [Arrays](language/arrays.md), [Records](language/records.md#writing-through-fields) |
+| `a[i] = v;`, `r.f[i] = v;` | write an element, also through fields (`a[i].items[k] = v` inside an element of an array of records) | [Arrays](language/arrays.md), [Records](language/records.md#writing-through-fields) |
+| `x.f = v;` | assign a copyable field in place: `a[i].price = v` (an element: may change the indices only `f` carries; invariant proved), `o.id = v` (a local record: its type stays); not a `&` record's own fields | [Records](language/records.md#assigning-fields) |
 | `ghost let s = e;` | proof-only snapshot or value | [Proofs](language/proofs.md#ghost-lets) |
 | `ghost var k = e; ghost k = e2;` | a proof-only var and its (erased) assignment | [Proofs](language/proofs.md#ghost-vars) |
 | `assert P;` | proved, erased | [Proofs](language/proofs.md#assert) |
@@ -189,7 +190,7 @@ index 0), `old(a)`, `len(a)`, and calls to `spec fn`s.
 | `len(a)` | the length (of arrays and texts; `len(tx)` of a counted endpoint in proofs) |
 | `free(x)` | release an array, text, record, linear enum, extern handle, trait object, linear function value (`own fn`, `once fn`) or collection, with everything it owns |
 | `slice(a, i, j)` | an owned copy of elements `i..j-1` (`0 <= i <= j <= n` proved), contents known |
-| `replace(a, i, v)` | swap `v` into slot `i` of an array of linear values (linear enums, records, texts); returns the old element |
+| `replace(a, i, v)` | swap `v` into slot `i` of an array (of linear values: linear enums, records, texts; or of copyable ones, like `a[i] = v`); returns the old element |
 | `try_get(a, i)` / `try_set(a, i, v)` / `try_div(a, b)` | runtime-tested: `maybe[T]` (`Just(v)`/`Nothing`), `bool`, `maybe[int]` ([Gradual](language/gradual.md)) |
 
 ### Console and process
@@ -337,9 +338,10 @@ linear parts), `Show` (`print`, `f"{x}"`); see [Generics](language/generics.md#b
 | Module | Main contents | Page |
 |---|---|---|
 | `std/vec` | `vec[T](n, c)` (also of records and texts): `vec_new`, `vec_with`, `vec_empty`, `vec_empty_with`, `vec_replace`, `vec_push`, `vec_pop`, `vec_try_pop`, `vec_get`, `vec_try_get`, `vec_set`, `vec_last`, `vec_len`, `vec_cap`, `vec_find`, `vec_clear`, `vec_map`, `vec_sort_by`; `vec_push_int` ... with contents | [Collections](language/collections.md#vec-growable-vectors) |
-| `std/map` | `map[K: Ord, V](n, c)`: `map_new`, `map_insert`, `map_remove`, `map_get`, `map_get_or`, `map_has`, `map_size`, `map_key`, `map_val`, `map_find`; for int and simple-enum keys, specs over `map_in_keys(m.keys, n, k)` and the invariant `map_sorted_keys(keys, n)` | [Collections](language/collections.md#map-ordered-maps) |
+| `std/map` | `map[K: Ord, V](n, c)` (values also records and texts): `map_new`, `map_empty`, `map_insert`, `map_remove`, `map_put`, `map_take`, `map_index`, `map_get`, `map_get_or`, `map_has`, `map_size`, `map_key`, `map_val`, `map_find`; for int and simple-enum keys, specs over `map_in_keys(m.keys, n, k)` and the invariant `map_sorted_keys(keys, n)` | [Collections](language/collections.md#map-ordered-maps) |
 | `std/set` | `set[T: Ord](n, c)`: `set_new`, `set_add`, `set_remove`, `set_has`, `set_size`, `set_at`; for int elements, membership `map_in_keys(s.items.keys, n, x)` | [Collections](language/collections.md#set-ordered-sets) |
-| `std/deque` | `deque[T](n, c)`: `deque_new`, `deque_push_back`/`_front`, `deque_pop_front`/`_back`, `deque_get`, `deque_front`, `deque_back`, `deque_len` | [Collections](language/collections.md#deque-double-ended-queues) |
+| `std/deque` | `deque[T](n, f)` (also of records and texts): `deque_new`, `deque_empty`, `deque_push_back`/`_front`, `deque_pop_front`/`_back`, `deque_get`, `deque_at`, `deque_front`, `deque_back`, `deque_len` | [Collections](language/collections.md#deque-double-ended-queues) |
+| `std/textmap`, `std/textset` | `textmap[V](n)` keyed by owned texts: `textmap_new`, `textmap_put`, `textmap_take`, `textmap_index`, `textmap_get`, `textmap_has`, `textmap_size`; `textset(n)`: `textset_new`, `textset_add`, `textset_remove`, `textset_has`, `textset_size` | [Collections](language/collections.md#textmap-and-textset-keyed-by-texts) |
 | `std/hashmap` | `hashmap[K: Hash + Eq, V](n, c)`: `hashmap_new`, `hashmap_insert`, `hashmap_remove`, `hashmap_get`, `hashmap_get_or`, `hashmap_has`, `hashmap_size`, ... | [Collections](language/collections.md#hashmap-hash-maps) |
 | `std/hash` | `trait Hash` (every impl is checked to hash equal keys alike: deterministic, no floats), impls for `int`, `bool` and `option[T]`, `hash_slot(h, c)` | [Traits](language/traits.md#hashing) |
 | `std/order` | `max`, `min`, `clamp`, `max_of`, `min_of`, `index_of`, `is_sorted`, `sort` (generic over `Ord`/`Eq`) | [Generics](language/generics.md#bounds) |

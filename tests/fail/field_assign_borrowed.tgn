@@ -1,0 +1,6 @@
+// expect: 'o' is borrowed, and a borrowed record's own fields cannot be assigned
+type order(p) requires p >= 0 { id: int, price: int(p) }
+fn f(o: &order(p)) {
+  o.id = 3;
+}
+fn main() {}

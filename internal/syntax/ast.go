@@ -330,6 +330,13 @@ type (
 		// RTCheck: as IndexE.RTCheck, for a write a[i] = v.
 		RTCheck bool
 	}
+	// AssignFieldS sets a copyable field in place: a[i].price = 5;
+	// r.id = 7; (the place is always a field read).
+	AssignFieldS struct {
+		Pos   diag.Pos
+		Place *FieldE
+		Val   Expr
+	}
 	ExprS struct {
 		Pos diag.Pos
 		X   Expr
@@ -479,10 +486,11 @@ func (s *LetTupS) Pattern() string {
 }
 func (s *LetRecS) StmtPos() diag.Pos { return s.Pos }
 
-func (s *LetS) StmtPos() diag.Pos       { return s.Pos }
-func (s *AssertS) StmtPos() diag.Pos    { return s.Pos }
-func (s *AssignIdxS) StmtPos() diag.Pos { return s.Pos }
-func (s *ExprS) StmtPos() diag.Pos      { return s.Pos }
+func (s *LetS) StmtPos() diag.Pos         { return s.Pos }
+func (s *AssertS) StmtPos() diag.Pos      { return s.Pos }
+func (s *AssignIdxS) StmtPos() diag.Pos   { return s.Pos }
+func (s *AssignFieldS) StmtPos() diag.Pos { return s.Pos }
+func (s *ExprS) StmtPos() diag.Pos        { return s.Pos }
 
 // TypeExpr is a surface type.
 type TypeExpr interface{ TPos() diag.Pos }

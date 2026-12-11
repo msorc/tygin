@@ -11,6 +11,7 @@ import "std/order"
 import "std/mset"
 import "std/json"
 import "std/time"
+import "std/textset"
 
 fn main() {
   var v = vec_new(0);
@@ -41,7 +42,16 @@ fn main() {
   println(map_key(m, 0));
   println(map_val(m, 0));
   m = map_remove(m, 1);
-  free(m);
+  let (o1, m1) = map_put(m, 4, 5);
+  let (o2, m2) = map_take(m1, 4);
+  println(map_index(m2, 4));
+  println(o1);
+  println(o2);
+  free(m2);
+  var mt = map_empty[K = int, V = text](0);
+  let (o3, mt1) = map_put(mt, 1, text_of("x"));
+  match o3 { Some(q) => free(q), None => {} }
+  free(mt1);
   var s = set_new(0);
   s = set_add(s, 3);
   s = set_remove(s, 3);
@@ -58,6 +68,28 @@ fn main() {
   let (a1, d1) = deque_pop_front(d);
   let (a2, d2) = deque_pop_back(d1);
   free(d2);
+  var dq = deque_empty[T = text]();
+  dq = deque_push_front(dq, text_of("x"));
+  let (inf, j) = deque_at(dq, 0);
+  let (t1, dq1) = deque_pop_back(dq);
+  free(t1);
+  free(dq1);
+  var tm = textmap_new[V = int]();
+  let (o4, tm1) = textmap_put(tm, text_of("k"), 1);
+  let key = text_of("k");
+  println(textmap_index(tm1, key));
+  println(textmap_has(tm1, key));
+  println(textmap_size(tm1));
+  match textmap_get(tm1, key) { Some(q) => println(q), None => println(0) }
+  let (o5, tm2) = textmap_take(tm1, key);
+  free(tm2);
+  var ts = textset_new();
+  ts = textset_add(ts, text_of("k"));
+  println(textset_has(ts, key));
+  println(textset_size(ts));
+  ts = textset_remove(ts, key);
+  free(ts);
+  free(key);
   var h = hashmap_new(0, 0);
   h = hashmap_insert(h, 1, 2);
   println(hashmap_get_or(h, 1, 0));

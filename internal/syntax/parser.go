@@ -1075,9 +1075,15 @@ func (p *parser) block() *BlockE {
 					b.Stmts = append(b.Stmts, &AssignS{Pos: v.Pos, Name: v.Name, Val: val})
 					continue
 				}
+				if fe, ok := e.(*FieldE); ok {
+					v := p.expr()
+					p.expect(";")
+					b.Stmts = append(b.Stmts, &AssignFieldS{Pos: eq.Pos, Place: fe, Val: v})
+					continue
+				}
 				ix, ok := e.(*IndexE)
 				if !ok {
-					p.fail(eq, "only 'var' locals and array elements can be assigned")
+					p.fail(eq, "only 'var' locals, array elements and fields can be assigned")
 				}
 				v := p.expr()
 				p.expect(";")

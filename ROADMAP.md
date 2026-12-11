@@ -12,10 +12,12 @@ or becomes a general-purpose language that also verifies.
    still missing: the hash map's membership (an invariant over probe
    sequences), the value inside `map_get`'s `Some`, and `vec`'s
    contents through the generic functions rather than `vec_*_int`;
-   maps, sets and
-   deques of records and texts (`vec[order]` exists; a deque needs a
-   ring buffer without fill values, a map values moved in and out by
-   key); writing in place into an element of an array of records.
+   hash maps with record or text values, and keys that are texts in the
+   generic `map`/`set`/`hashmap` (an order bound for linear types, so
+   `textmap`/`textset` need not be separate); assigning a `&` record's
+   own scalar fields (a borrowed record is a copy of its struct in C)
+   and an indexed field of a local record (its type would change);
+   calls that write an array inside an array element.
 2. **Standard library.** Facts about float values, kqueue on
    macOS, TLS on sockets; IANA time zones with daylight saving
    (`std/time` has fixed UTC offsets only).

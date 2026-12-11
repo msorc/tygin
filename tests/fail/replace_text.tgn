@@ -1,0 +1,6 @@
+// expect: cannot replace a byte of the text 't': texts are immutable
+fn main() {
+  let t = text_of("abc");
+  let x = replace(t, 0, 65);
+  free(t);
+}

@@ -1,6 +1,8 @@
-// expect: replace swaps elements of arrays of linear values (linear enums, records, texts), but 'a' holds int
+// expect: cannot prove: a[0] == 4
 fn main() {
   let a = arr_new(3, 0);
-  let x = replace(a, 0, 5);
+  let x = replace(a, 0, 5);  // ints too: x is the old element, a[0] the new one
+  assert x == 0 && a[0] == 5;
+  assert a[0] == 4;
   free(a);
 }

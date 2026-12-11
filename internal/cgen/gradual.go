@@ -88,6 +88,27 @@ func (g *gen) checkedIndex(e *syntax.IndexE) string {
 		g.expr(e.Arr), n, g.expr(e.Arr), n, g.expr(e.Idx), n, n, g.at(e.Idx.Info().Pos), n, n, n, n)
 }
 
+// lvalue is a place written by 'x.f = v': a local record, a field of
+// one, or an element of an array (in its buffer, so the write stays
+// when the array struct is a copy). A checked index takes the
+// element's address after its bounds test.
+func (g *gen) lvalue(e syntax.Expr) string {
+	switch e := e.(type) {
+	case *syntax.FieldE:
+		return fmt.Sprintf("(%s).%s", g.lvalue(e.X), e.Field)
+	case *syntax.IndexE:
+		if e.RTCheck {
+			g.checks = true
+			g.counter++
+			n := g.counter
+			return fmt.Sprintf("(*({ __typeof__(%s) ca_%d = %s; int64_t ci_%d = %s; if ((uint64_t)ci_%d >= (uint64_t)ca_%d.len) tl_check_index(%s, ci_%d, ca_%d.len); &ca_%d.data[ci_%d]; }))",
+				g.expr(e.Arr), n, g.expr(e.Arr), n, g.expr(e.Idx), n, n, g.at(e.Idx.Info().Pos), n, n, n, n)
+		}
+		return fmt.Sprintf("%s.data[%s]", g.expr(e.Arr), g.expr(e.Idx))
+	}
+	return g.expr(e)
+}
+
 // checkedStore is a[i] = v with a bounds test (index before value, as
 // in the unchecked store's evaluation by the checker).
 func (g *gen) checkedStore(b *strings.Builder, s *syntax.AssignIdxS) {

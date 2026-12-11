@@ -94,11 +94,12 @@ func (fs *fstate) replace(e *syntax.CallE) Ty {
 	}
 	arr := e.Args[0]
 	a := fs.borrow(arr)
-	if !fs.c.linElem(a.Elem) {
-		throw(diag.Errorf(e.Pos, "replace swaps elements of arrays of linear values (linear enums, records, texts), but '%s' holds %s", describe(arr), elemName(a.Elem)).
-			Note("write the element directly: %s[i] = v", describe(arr)))
+	if a.Elem.Kind == syntax.RByte {
+		throw(diag.Errorf(e.Pos, "cannot replace a byte of the text '%s': texts are immutable", describe(arr)).
+			Note("build a new one with append_byte, append_text, concat or slice"))
 	}
 	var root *binding
+	var parts []string
 	switch x := arr.(type) {
 	case *syntax.VarE:
 		if fs.readOnly(x) {
@@ -106,7 +107,7 @@ func (fs *fstate) replace(e *syntax.CallE) Ty {
 		}
 		root = fs.lookupBinding(x.Name)
 	case *syntax.FieldE:
-		root, _ = fs.fieldTarget(x, what)
+		root, parts = fs.fieldTarget(x, what)
 	}
 	_, gone := fs.consumed[root]
 	i := fs.wantInt(e.Args[1], fs.infer(e.Args[1]))
@@ -122,7 +123,55 @@ func (fs *fstate) replace(e *syntax.CallE) Ty {
 	if root != nil {
 		fs.wrote = append(fs.wrote, root)
 	}
-	return fs.elemValue(a.Elem, fmt.Sprintf("%s[...]", exprName(arr)))
+	display := fmt.Sprintf("%s[...]", exprName(arr))
+	if !fs.c.linElem(a.Elem) {
+		return fs.replaceCopy(e, root, parts, i, vt, display)
+	}
+	return fs.elemValue(a.Elem, display)
+}
+
+// replaceCopy finishes replace(a, i, v) on an array of copyable values
+// (a generic function over T: type swaps ints too): the old element is
+// read after v was computed (v may have written a), and for tracked
+// contents the store is recorded like 'a[i] = v' (in a record's slot,
+// whose invariants are proved again).
+func (fs *fstate) replaceCopy(e *syntax.CallE, root *binding, parts []string, i static.Term, vt Ty, display string) Ty {
+	arr := e.Args[0]
+	var cur TyArr
+	if fe, ok := arr.(*syntax.FieldE); ok {
+		t, ok := fs.fieldPlace(fe).(TyArr)
+		if !ok {
+			return TyErr{}
+		}
+		cur = t
+	} else if root != nil {
+		t, ok := root.ty.(TyArr)
+		if !ok {
+			return TyErr{}
+		}
+		cur = t
+	}
+	old := fs.readElem(cur, i, display)
+	if cur.Data == nil || root == nil || hasErr(vt) {
+		return old
+	}
+	v := elemIdx(vt)
+	if v == nil {
+		return old
+	}
+	if _, isField := arr.(*syntax.FieldE); isField {
+		before, ok := root.ty.(TyRec)
+		if !ok {
+			return old
+		}
+		j := fs.slotOf(root, parts, arr, "cannot replace an element of this array")
+		fs.setSlots(root, map[int]static.Term{j: static.Store(before.Idx[j], i, v)})
+		fs.reprove(root, before, parts, e.Pos)
+		return old
+	}
+	cur.Data = static.Store(cur.Data, i, v)
+	root.ty = fs.named(root.name, cur, len(fs.vars))
+	return old
 }
 
 // arrNewLinear checks arr_new(n, v) for a linear v: only a variant

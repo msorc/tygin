@@ -1020,6 +1020,9 @@ func walkExpr(e syntax.Expr, f func(syntax.Expr)) {
 				walkExpr(s.Arr, f)
 				walkExpr(s.Idx, f)
 				walkExpr(s.Val, f)
+			case *syntax.AssignFieldS:
+				walkExpr(s.Place, f)
+				walkExpr(s.Val, f)
 			case *syntax.ExprS:
 				walkExpr(s.X, f)
 			case *syntax.LetTupS:

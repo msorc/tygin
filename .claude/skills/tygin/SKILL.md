@@ -327,11 +327,16 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   map_key(m, i + 1)`); with float keys only sizes are proved. They
   are linear records: `var v = vec_new(0); v = vec_push(v, x); ...
   free(v);`, with `v.n` (the length index) in loop invariants. Keys and
-  elements are `Copy`/`Ord` scalars and simple enums, except that a
-  `vec` also holds records and texts: `var v = vec_empty[T = order]();
-  v = vec_push(v, o);`, read in place with `v.data[i].price` (or pass
-  `v.data[i]` to a `&` parameter), taken out with `vec_pop` /
-  `vec_replace(v, i, x)`; `vec_get` and `vec_set` need `Copy`. `vec_try_pop`,
+  set elements are `Copy`/`Ord` scalars and simple enums, but a `vec`, a
+  `deque` and map values also hold records and texts: `var v =
+  vec_empty[T = order](); v = vec_push(v, o);`, read in place with
+  `v.data[i].price`, written in place with `v.data[i].price = 5` (or
+  pass `v.data[i]` to a `&` parameter), taken out with `vec_pop` /
+  `vec_replace(v, i, x)`; `vec_get` and `vec_set` need `Copy`. A map of
+  records: `map_empty[K = int, V = order](0)`, `map_put(m, k, o)` and
+  `map_take(m, k)` (both give `(option[V], map)`), `map_index(m, k)`
+  then `m.vals[i]`; `deque_empty[T = order]()`; text keys:
+  `std/textmap` (`textmap[V](n)`) and `std/textset`. `vec_try_pop`,
   `vec_try_get` and `map_get` give the built-in `option`, so `?` works
   on them (free any collection still alive before the `?`). In a
   `checked fn` their preconditions are still proved: use the `try`
@@ -415,7 +420,11 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   `arr_push`; `channel[T = once fn() -> int](4)`). Floats exist but
   nothing is proved about them (no `%`, no float indices or contracts). A `str` is a
   literal only: to compare or build strings use `text` (`text_eq`,
-  `append_text`). No assignment to scalar fields (`r.f = v`): rebuild
+  `append_text`). Field assignment `x.f = v` works on copyable fields:
+  in an element of an array of records (`a[i].price = 5`, invariant
+  proved, may change the indices only that field carries), and on a
+  local record when the field is not an index (`o.id = 7`); not on a
+  `&` record's own fields. Otherwise rebuild
   the record in its impl.
 - `var` holds ints, bools, strs, enums, arrays, texts, lists, records,
   function values (`own fn` too) and channel endpoints (not tuples). A record `var` changes by `r =
@@ -440,6 +449,8 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   `var a = arr_empty[T = order](8); a = arr_push(a, new_order(1, 30));`,
   `let (last, rest) = arr_pop(a);` (needs `len(a) > 0`). Elements are
   linear: `a[i].price` and `f(a[i])` (a `&` param) borrow in place,
+  `a[i].price = 5` and `a[i].items[k] = v` write in place (the record's
+  invariant proved for the new value),
   `let x = a[i];` is an error, `replace(a, i, v)` swaps one out, and
   `free(a)` frees all. Each read knows the record's invariant, not which
   indices it had. Arrays cannot hold arrays. Array elements and channel

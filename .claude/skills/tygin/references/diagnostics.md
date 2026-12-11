@@ -153,7 +153,12 @@ error: array index may be out of bounds
 | `'v.n' is an index of 'v': it exists only in proofs` | A record's index used at run time | `vec_len(v)` (or another function/field that gives it); `v.n` is for invariants and `assert` |
 | `arr_new cannot fill an array with box: one value cannot fill every slot` | `arr_new(n, mk())` for a record or text | `var a = arr_empty[T = box](n);` then `a = arr_push(a, mk());` |
 | `cannot move an element out of the array` | `let x = a[i];` on an array of records, texts or linear enums | read in place (`a[i].f`, `f(a[i])` for a `&` param), or `replace(a, i, v)` / `arr_pop(a)` to own it |
-| `... is inside the array element 'a[i]', which is read-only in place` | writing an array inside a record element | take it out with `replace`, change it, put it back |
+| `... is inside the array element 'a[i]', which a call cannot change through a field` | passing `a[i].items` to a function that writes it | write it directly (`a[i].items[k] = v`) or pass the whole element `a[i]` |
+| `'o' is borrowed, and a borrowed record's own fields cannot be assigned` | `o.id = v` on a `&` record parameter | write its arrays or elements, or take the record by value and return it |
+| `the type of 'o' is fixed, so a field it indexes keeps its value` | `o.price = v` where `price: int(p)` on a local record | build a new record in its impl (an array element, `a[i].price = v`, may change it) |
+| `the value of field 'lo' does not match ...; this one is shared with another field` | `a[i].lo = v` where another field carries the same index | write both through a new record (`replace`) |
+| `writing 'a[i].price' may break the invariant of order` | a field write in an element that breaks `requires` | check the value first (`if v >= 0 { a[i].price = v; }`) |
+| `cannot assign the field 'b.items': it holds arr(int, _)` | assigning a linear field | write into it (`b.items[k] = v`) or rebuild the record in its impl |
 | `arr_pop needs a non-empty array` | `arr_pop(a)` with `len(a)` unknown | test `len(a) > 0` first or `requires n > 0` |
 | `tuple 'p' (...) is never used up` | A tuple holding an array, record or list was not taken apart | `let (a, b) = p;` and use each part up |
 | `a part of a tuple cannot be borrowed` | `(&arr(int, n), int)` | Pass the borrowed value as a parameter of its own |

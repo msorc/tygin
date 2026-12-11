@@ -1066,6 +1066,12 @@ func (g *gen) stmt(b *strings.Builder, s syntax.Stmt) {
 			n, n, n, n, strings.Join(sets, ""), n, n)
 	case *syntax.AssertS:
 		// checked statically; erased
+	case *syntax.AssignFieldS:
+		// the place first, then the value (as the checker reads them)
+		g.counter++
+		n := g.counter
+		lv := g.lvalue(s.Place)
+		fmt.Fprintf(b, "{ __typeof__(%s) *pl_%d = &(%s); *pl_%d = %s; } ", lv, n, lv, n, g.expr(s.Val))
 	case *syntax.AssignIdxS:
 		if s.RTCheck {
 			g.checkedStore(b, s) // gradual.go

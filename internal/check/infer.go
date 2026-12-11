@@ -1332,6 +1332,8 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 			"'assert' is checked at compile time and erased from the program") {
 			fs.assume(c) // (a failed one is assumed by prove, if consistent)
 		}
+	case *syntax.AssignFieldS:
+		fs.assignField(s) // fieldwrite.go
 	case *syntax.AssignIdxS:
 		if fs.ghost {
 			errf(s.Pos, "lemmas cannot modify arrays")
@@ -1340,6 +1342,12 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 			errf(s.Pos, "erased code (an assert or a lemma argument) cannot write into an array: it never runs")
 		}
 		if fe, ok := s.Arr.(*syntax.FieldE); ok {
+			if root, _ := fieldPath(fe); root == nil {
+				if ie := elemRoot(fe); ie != nil {
+					fs.writeElemField(s, fe, ie) // fieldwrite.go
+					return
+				}
+			}
 			fs.writeField(s, fe)
 			return
 		}
@@ -1355,12 +1363,15 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 		if fs.c.linElem(a.Elem) {
 			throw(linStoreErr(s, a))
 		}
+		root := fs.arrBinding(s.Arr)
+		_, gone := fs.consumed[root]
 		i := fs.wantInt(s.Idx, fs.infer(s.Idx))
 		fs.boundsCheck(s.Idx.Info().Pos, s.Arr, i, a, &s.RTCheck)
 		vt := fs.infer(s.Val)
 		if !fs.fitsElem(vt, a.Elem, s.Val.Info().Pos, "the value") {
 			errf(s.Val.Info().Pos, "cannot store %s in an array of %s", shape(vt), elemName(a.Elem))
 		}
+		fs.notUsedUpBy(root, gone, describe(s.Arr)+"[...]") // fieldwrite.go
 		if a.Data != nil {
 			v := elemIdx(vt)
 			if v == nil { // a poisoned value: anything

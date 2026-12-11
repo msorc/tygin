@@ -1,0 +1,6 @@
+// expect: 'a' is used up while 'a[...]' is being written
+fn g(a: arr(int, n)) -> int { free(a); 1 }
+fn f(a: arr(int, n)) requires n > 0 {
+  a[0] = g(a);  // would write into freed memory
+}
+fn main() {}

@@ -1,0 +1,6 @@
+// expect: field 'qty' is u8 but the value may not fit in 0..255
+type line(p) { qty: u8, price: int(p) }
+fn f(a: &arr(line, n)) requires n > 0 {
+  a[0].qty = 300;
+}
+fn main() {}

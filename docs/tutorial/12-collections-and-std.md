@@ -36,15 +36,19 @@ the arrays inside are created full, and the fill fixes the element type.
 | `std/vec` | `vec[T](n, c)` | growable array | push/pop at the end O(1) amortized, index O(1) |
 | `std/map` | `map[K, V](n, c)` | ordered map, sorted keys | lookup O(log n), insert/remove O(n), walk in key order |
 | `std/set` | `set[T](n, c)` | ordered set (a map inside) | as map |
-| `std/deque` | `deque[T](n, c)` | ring buffer | push/pop at both ends O(1) amortized |
+| `std/deque` | `deque[T](n, f)` | two stacks | push/pop at both ends O(1) amortized |
 | `std/hashmap` | `hashmap[K, V](n, c)` | hash map, open addressing | insert/lookup O(1) expected, no order |
+| `std/textmap`, `std/textset` | `textmap[V](n)`, `textset(n)` | keyed by owned texts, sorted | as map |
 
 Elements and values are `Copy` types (ints, floats, bools, strs,
 simple enums); map and set keys are `Ord`; hash map keys need
 `Hash + Eq` (`impl Hash` for your own enums, see
 [chapter 9](09-generics-and-traits.md#traits-bounds-you-define)). A
-`vec` also holds texts, records and lists (`vec_empty[T = order]()`,
-read in place through `v.data[i]`); the other collections don't.
+`vec` and a `deque` also hold texts, records and lists
+(`vec_empty[T = order]()`, read in place through `v.data[i]`), and so
+do a map's values (`map_empty[K = int, V = order](0)`, moved in and out
+by `map_put` and `map_take`); `textmap` and `textset` take texts as
+keys.
 
 ## A map: counting status codes
 

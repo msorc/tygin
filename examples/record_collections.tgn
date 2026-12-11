@@ -1,0 +1,119 @@
+overflow check
+// Collections of records and texts: a map from ids to orders, a queue of
+// orders, a set of names and a map from names to counts. Records and
+// texts are linear, so they are moved in (map_put, deque_push_back,
+// textset_add) and out (map_take, deque_pop_front), and changed in place
+// through the collection's array: m.vals[i].price = 5 writes one field of
+// one element, and the record's invariant is proved for it.
+import "std/map"
+import "std/deque"
+import "std/textset"
+
+type order(p) requires p >= 0 {
+  id: int,
+  price: int(p),
+  qty: u8,
+}
+
+impl order {
+  fn new_order(id: int, price: nat) -> order(price) =
+    order { id: id, price: price, qty: 1 }
+}
+
+// drop frees an order that may be there.
+fn drop(o: option[order]) {
+  match o {
+    Some(x) => free(x),
+    None => {}
+  }
+}
+
+// discount lowers every price in place, never below 0.
+fn discount(a: &arr(order, n), by: nat) {
+  for i in 0..n {
+    let p = a[i].price;
+    if p >= by {
+      a[i].price = p - by;  // proved: the new price keeps p >= 0
+    } else {
+      a[i].price = 0;
+    }
+  }
+}
+
+// count adds one to the count of word w.
+fn count(m: textmap[int](n), w: text) -> textmap[int](p) {
+  let i = textmap_index(m, w);
+  if i >= 0 {
+    free(w);
+    let c = m.vals[i];
+    if c < 1_000_000_000 {
+      m.vals[i] = c + 1;  // an int value: written in place
+    }
+    m
+  } else {
+    let (_, m2) = textmap_put(m, w, 1);
+    m2
+  }
+}
+
+// word is the k-th word of a short text.
+fn word(k: int) -> str =
+  if k % 2 == 0 { "pear" } else if k == 3 { "apple" } else { "fig" }
+
+fn main() {
+  // A map from ids to orders.
+  var book = map_empty[K = int, V = order](0);
+  for i in 1..6 invariant true {
+    let (old, b) = map_put(book, i, new_order(i, 10 * i));
+    book = b;
+    drop(old);
+  }
+  let i = map_index(book, 3);
+  if i >= 0 {
+    book.vals[i].qty = 5;
+    println(book.vals[i]);  // order { id: 3, price: 30, qty: 5 }
+  }
+  discount(book.vals, 15);
+  let (gone, b2) = map_take(book, 2);
+  book = b2;
+  println(gone);  // Some(order { id: 2, price: 5, qty: 1 })
+  drop(gone);
+  println(map_size(book));  // 4
+  free(book);
+
+  // A first-in first-out queue of orders.
+  var q = deque_empty[T = order]();
+  for k in 0..4 invariant q.n == k {
+    q = deque_push_back(q, new_order(k, 1));
+  }
+  q = deque_push_front(q, new_order(99, 2));
+  while deque_len(q) > 0 invariant q.n >= 0 decreases q.n {
+    let (o, rest) = deque_pop_front(q);
+    q = rest;
+    print(o.id);
+    print(" ");
+    free(o);
+  }
+  println("");  // 99 0 1 2 3
+  free(q);
+
+  // Words: the distinct ones in a set, and how often each occurs.
+  var seen = textset_new();
+  var counts = textmap_new[V = int]();
+  for k in 0..6 invariant true {
+    let w = word(k);
+    seen = textset_add(seen, text_of(w));
+    counts = count(counts, text_of(w));
+  }
+  for k in 0..textset_size(seen) invariant true {
+    println(seen.items.keys[k]);  // apple, fig, pear
+  }
+  let pear = text_of("pear");
+  match textmap_get(counts, pear) {
+    Some(c) => println(c),  // 3
+    None => println(0),
+  }
+  free(pear);
+  free(seen);
+  free(counts);
+}

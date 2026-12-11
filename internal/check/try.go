@@ -279,6 +279,8 @@ func (ds *desugarer) stmt(s syntax.Stmt, bs *[]tryBind) {
 	case *syntax.AssignIdxS:
 		s.Idx = ds.hoist(s.Idx, bs)
 		s.Val = ds.hoist(s.Val, bs)
+	case *syntax.AssignFieldS:
+		s.Val = ds.hoist(s.Val, bs)
 	case *syntax.SpawnS:
 		for i, a := range s.Call.Args {
 			s.Call.Args[i] = ds.hoist(a, bs)

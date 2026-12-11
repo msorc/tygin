@@ -47,7 +47,7 @@ reference.
 | [Enums and match](language/enums.md) | Sum types, indexed variants, exhaustive `match` |
 | [Recursive enums](language/recursive-types.md) | Lists and trees: linear heap enums with indices through the recursion |
 | [Business rules](language/business-rules.md) | KYC state machines, eligibility decisions and validated input as types |
-| [Collections](language/collections.md) | The standard collections in `std/`: growable `vec`, ordered `map` and `set`, `deque`, `hashmap`, `option`; API tables and what is proved |
+| [Collections](language/collections.md) | The standard collections in `std/`: growable `vec`, ordered `map` and `set`, `deque`, `hashmap`, `textmap` and `textset`, `option`; collections of records and texts; API tables and what is proved |
 
 ### Generics, traits and functions
 

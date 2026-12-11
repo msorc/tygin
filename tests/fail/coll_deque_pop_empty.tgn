@@ -1,0 +1,11 @@
+// expect: precondition of 'deque_pop_front' may not hold
+import "std/deque"
+fn main() {
+  var q = deque_empty[T = text]();
+  q = deque_push_back(q, text_of("a"));
+  let (t, r) = deque_pop_front(q);
+  free(t);
+  let (u, s) = deque_pop_front(r);  // r may be empty: n - 1 == 0
+  free(u);
+  free(s);
+}

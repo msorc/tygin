@@ -435,8 +435,8 @@ func (fs *fstate) fieldTarget(fe *syntax.FieldE, what string) (*binding, []strin
 	root, parts := fieldPath(fe)
 	if root == nil {
 		if ie := elemRoot(fe); ie != nil {
-			throw(diag.Errorf(fe.Pos, "%s: '%s' is inside the array element '%s', which is read-only in place", what, describe(fe), describe(ie)).
-				Note("an element's contents are not tracked; take it out with 'let x = replace(%s, i, v);', change it and put it back", describe(ie.Arr)))
+			throw(diag.Errorf(fe.Pos, "%s: '%s' is inside the array element '%s', which a call cannot change through a field", what, describe(fe), describe(ie)).
+				Note("write it directly ('%s[k] = v'), pass the whole element '%s', or take it out with 'let x = replace(%s, i, v);', change it and put it back", describe(fe), describe(ie), describe(ie.Arr)))
 		}
 		errf(fe.Pos, "%s: '%s' is not inside a variable", what, describe(fe))
 	}
@@ -540,12 +540,14 @@ func (fs *fstate) writeField(s *syntax.AssignIdxS, fe *syntax.FieldE) {
 	if a.Data != nil {
 		j = fs.slotOf(b, parts, fe, what)
 	}
+	_, gone := fs.consumed[b]
 	i := fs.wantInt(s.Idx, fs.infer(s.Idx))
 	fs.boundsCheck(s.Idx.Info().Pos, s.Arr, i, a, &s.RTCheck)
 	vt := fs.infer(s.Val)
 	if !fs.fitsElem(vt, a.Elem, s.Val.Info().Pos, "the value") {
 		errf(s.Val.Info().Pos, "cannot store %s in an array of %s", shape(vt), elemName(a.Elem))
 	}
+	fs.notUsedUpBy(b, gone, describe(fe)+"[...]")
 	if j < 0 {
 		return // contents not tracked (str or enum elements)
 	}

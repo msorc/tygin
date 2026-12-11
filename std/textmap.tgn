@@ -1,0 +1,123 @@
+// Maps keyed by texts: a textmap[V](n) holds n entries whose keys are
+// distinct owned texts, sorted by text_cmp, and whose values are of any
+// type (ints, enums, records, texts). Keys are moved in by textmap_put
+// and freed when their entry goes; lookups borrow the key they look
+// for. Lookups are binary searches (O(log n) comparisons); a put or a
+// take moves the entries after the key (O(n)). Like every record it is
+// linear: textmap_put and textmap_take take it and give it back, a
+// 'var' can hold it, and free(m) drops it with its keys and values.
+//
+// Texts are bytes whose contents are not tracked, so only sizes are
+// specified: a put adds one entry exactly when the key is new, a take
+// removes one exactly when it was there (and then gives its value).
+// textmap_index finds a key's index i, and m.vals[i] is its value, read
+// or written in place (m.vals[i].price = 5); m.keys[i] is the key.
+//
+// The size is at most 2^48 (no real map is larger), which keeps the
+// arithmetic on sizes in int64 (--check-overflow holds).
+
+overflow check
+
+import "map"
+
+type textmap[V: type](n) requires n <= 0x1_0000_0000_0000 {
+  keys: arr(text, n),
+  vals: arr(V, n),
+}
+
+impl textmap {
+  // textmap_new makes an empty map: textmap_new[V = int]().
+  fn textmap_new[V: type]() -> textmap[V](0) =
+    textmap { keys: arr_empty[T = text](8), vals: arr_empty[T = V](8) }
+
+  // textmap_put moves v in as the value of k and gives back the value k
+  // had (None if k is new; then k is moved in as the key, else freed).
+  fn textmap_put[V: type](m: textmap[V](n), k: text, v: V) -> (o: option[V], r: textmap[V](p))
+    ensures n <= p && p <= n + 1 && p > 0
+    ensures (o != None) == (p == n)
+  {
+    let i = textmap_find(m, k);
+    if i < len(m.keys) && text_eq(m.keys[i], k) {
+      free(k);
+      let old = replace(m.vals, i, v);
+      (Some(old), m)
+    } else {
+      let textmap { keys: ks, vals: vs } = m;
+      textmap_room(len(ks));
+      let none: option[V] = None;
+      (none, textmap { keys: map_insert_at(ks, i, k), vals: map_insert_at(vs, i, v) })
+    }
+  }
+
+  // textmap_take moves the value of k out and drops its entry (None
+  // and the same map if k has none).
+  fn textmap_take[V: type](m: textmap[V](n), k: &text) -> (o: option[V], r: textmap[V](p))
+    ensures p == n || p == n - 1
+    ensures (o != None) == (p == n - 1)
+  {
+    let i = textmap_index(m, k);
+    if i >= 0 {
+      let textmap { keys: ks, vals: vs } = m;
+      let (key, ks2) = map_remove_at(ks, i);
+      free(key);
+      let (x, vs2) = map_remove_at(vs, i);
+      (Some(x), textmap { keys: ks2, vals: vs2 })
+    } else {
+      let none: option[V] = None;
+      (none, m)
+    }
+  }
+}
+
+// textmap_room stops the program if a map of n entries cannot grow:
+// past 2^48 entries it could not be in memory anyway, so this never
+// happens; it keeps the sizes in int64.
+fn textmap_room(n: int) ensures n < 0x1_0000_0000_0000 {
+  if n >= 0x1_0000_0000_0000 {
+    abort("a textmap cannot grow past 2^48 entries");
+  }
+}
+
+// textmap_find is where k is or would go: the first index whose key
+// is not below k (n if there is none).
+fn textmap_find[V: type](m: &textmap[V](n), k: &text) -> (i: int)
+  ensures 0 <= i && i <= n
+{
+  var lo = 0;
+  var hi = len(m.keys);
+  while lo < hi
+    invariant 0 <= lo && lo <= hi && hi <= n
+    decreases hi - lo
+  {
+    let mid = lo + (hi - lo) / 2;
+    if text_cmp(m.keys[mid], k) < 0 {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  lo
+}
+
+// textmap_index is the index of k's entry, or -1: m.vals[i] is its
+// value (read, borrowed or written in place, or swapped with
+// replace(m.vals, i, v)), m.keys[i] its key.
+fn textmap_index[V: type](m: &textmap[V](n), k: &text) -> (i: int)
+  ensures -1 <= i && i < n
+{
+  let i = textmap_find(m, k);
+  if i < len(m.keys) && text_eq(m.keys[i], k) { i } else { -1 }
+}
+
+// textmap_has tells whether k has an entry.
+fn textmap_has[V: type](m: &textmap[V](n), k: &text) -> bool =
+  textmap_index(m, k) >= 0
+
+// textmap_get gives the value of k, or None (copyable values).
+fn textmap_get[V: Copy](m: &textmap[V](n), k: &text) -> option[V] {
+  let i = textmap_index(m, k);
+  if i >= 0 { Some(m.vals[i]) } else { None }
+}
+
+// textmap_size is the number of entries.
+fn textmap_size[V: type](m: &textmap[V](n)) -> int(n) = len(m.keys)

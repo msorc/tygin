@@ -71,6 +71,9 @@ func checkJumps(e syntax.Expr, inLoop, stmt bool) {
 				sub(s.Arr)
 				sub(s.Idx)
 				sub(s.Val)
+			case *syntax.AssignFieldS:
+				sub(s.Place)
+				sub(s.Val)
 			case *syntax.LetTupS:
 				sub(s.Val)
 			case *syntax.LetRecS:

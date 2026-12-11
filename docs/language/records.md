@@ -282,6 +282,81 @@ The rules:
   `f(b.limits, b.other)`, are fine. An argument also cannot write into an
   array that an earlier argument of the same call borrowed.
 
+## Assigning fields
+
+A field that holds a copyable value (an int, a `u8` .. `i32`, a bool, a
+float, a `str`, an enum without linear payloads, a function value) can
+be assigned in place with `x.f = v`, inside or outside the impl block:
+
+```tygin
+type order(p) requires p >= 0 {
+  id: int,
+  price: int(p),
+  qty: u8,
+}
+
+impl order {
+  fn new_order(id: int, price: nat) -> order(price) =
+    order { id: id, price: price, qty: 1 }
+}
+
+// Every element of an array of records is a place that may be written.
+fn discount(book: &arr(order, n), by: nat) {
+  for i in 0..n {
+    let p = book[i].price;
+    if p >= by {
+      book[i].price = p - by;  // the invariant p >= 0 is proved for the new price
+    }
+    book[i].qty = 2;  // and 2 fits in a u8
+  }
+}
+
+fn main() {
+  let o = new_order(1, 30);
+  o.id = 7;    // a field the type does not index: any int
+  println(o);  // order { id: 7, price: 30, qty: 1 }
+  free(o);
+  var book = arr_empty[T = order](2);
+  book = arr_push(book, new_order(1, 10));
+  book = arr_push(book, new_order(2, 20));
+  discount(book, 5);
+  println(book[1]);  // order { id: 2, price: 15, qty: 2 }
+  free(book);
+}
+```
+
+- **Elements of arrays of records** (`a[i].price = v`, also
+  `v.data[i].price = v` in a `vec[order]` and `m.vals[i].price = v` in a
+  `map[int, order]`) may be written when the array may: it is owned, a
+  `&` parameter or a field of one, never a part of a borrowed value. An
+  element's indices are fresh at each read, so a write may change any
+  index that only this field carries (`price: int(p)` gives the element
+  a new `p`); the record's invariant is proved for the new values
+  ("writing 'a[i].price' may break the invariant of order"). An index
+  that another field also carries must keep its value.
+- **Arrays inside an element** are written the same way:
+  `a[i].items[k] = v` proves the element's invariant (and that of every
+  record on the path) for the new contents. Nothing is remembered about
+  the element afterwards, so its length is known only from its
+  invariant: `a[i].items[k]` with `k` beyond what the invariant promises
+  needs a check (`checked fn`) or a `requires` on the type.
+- **A local record** (`let o = ...` or a `var`) may be assigned too, but
+  its type stays: a field the type does not index (`id: int`) takes any
+  value, and a field that carries an index (`price: int(p)`) only the
+  value it has ("the type of 'o' is fixed, so a field it indexes keeps
+  its value"). Build a new record in its impl block to change an index.
+- **A `&` record parameter's own fields cannot be assigned**: a borrowed
+  record reaches the callee as a copy of its fields (the arrays it holds
+  are shared). Write the arrays it holds (`b.limits[i] = v`) or the
+  elements of an array it holds (`b.items[i].price = v`), or take the
+  record by value and return it.
+- **A field holding a linear value** (an array, a record, a text, a list)
+  cannot be assigned, since the old value would be dropped without being
+  freed: change it in place, or take the record apart in its impl block.
+- Fixed-width fields are proved to fit (`qty = 300` is "field 'qty' is u8
+  but the value may not fit in 0..255"), and the value may not use up
+  the variable being written (`a[0].price = g(a)` with `g` taking `a`).
+
 ## Equality and printing
 
 `==`, `!=`, `print` and `println` work on records whose fields all have

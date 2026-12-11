@@ -2,7 +2,8 @@
 
 Tygin's standard collections are ordinary Tygin code in `std/`,
 verified like any program: a growable vector, an ordered map, an
-ordered set, a double-ended queue and a hash map. Lookups that may find nothing
+ordered set, a double-ended queue, a hash map, and a map and a set
+keyed by texts. Lookups that may find nothing
 give the built-in [`option[T]`](errors.md) (`None` / `Some(value)`). Import the ones you need
 (`import "std/vec"`: the standard library, found wherever your file is) instead of hand-rolling arrays with a
 length:
@@ -10,15 +11,17 @@ length:
 | Module | Type | What |
 |---|---|---|
 | `std/vec.tgn` | `vec[T](n, c)` | growable vector: `n` elements, capacity `c`; also of records and texts |
-| `std/map.tgn` | `map[K, V](n, c)` | ordered map: `n` entries with distinct keys, sorted, binary search |
+| `std/map.tgn` | `map[K, V](n, c)` | ordered map: `n` entries with distinct keys, sorted, binary search; values also records and texts |
 | `std/set.tgn` | `set[T](n, c)` | ordered set of `n` elements, on top of `map` |
-| `std/deque.tgn` | `deque[T](n, c)` | double-ended queue: a ring buffer |
+| `std/deque.tgn` | `deque[T](n, f)` | double-ended queue: two stacks; also of records and texts |
+| `std/textmap.tgn` | `textmap[V](n)` | ordered map keyed by owned texts (by `text_cmp`); values of any type |
+| `std/textset.tgn` | `textset(n)` | ordered set of owned texts, on top of `textmap` |
 | `std/hashmap.tgn` | `hashmap[K, V](n, c)` | hash map: `n` entries in `c` slots, open addressing; keys need the trait `Hash` (`std/hash.tgn`) |
 
 Every library file is checked with `overflow check`, so no library
 arithmetic overflows: capacities are bounded in the type's invariant
-(`vec`, `map` and `set` at most 2^48, `deque` at most 2^32, `hashmap` at
-most 2^40). A collection that is full at its maximum capacity stops the
+(`vec`, `map`, `set`, `deque`, `textmap` and `textset` at most 2^48,
+`hashmap` at most 2^40). A collection that is full at its maximum capacity stops the
 program with an error when it would grow; no machine holds that many
 elements.
 
@@ -159,7 +162,11 @@ They are linear, so they move in (`vec_push`) and out (`vec_pop`,
 parameter, `println(v.data[i])` shows it. Each read knows the record's
 invariant, not which indices it had when it was pushed. The functions
 that copy an element (`vec_get`, `vec_set`, `vec_last`, `vec_new`, ...)
-need `T: Copy`; `free(v)` and `vec_clear(v)` free the elements.
+need `T: Copy`; `free(v)` and `vec_clear(v)` free the elements. An
+element is also written in place: `v.data[i].price = 5` assigns a field
+(the record's invariant is proved for the new value) and
+`v.data[i].items[k] = x` writes an array inside it
+([Assigning fields](records.md#assigning-fields)).
 
 ```tygin
 import "std/vec"
@@ -184,6 +191,7 @@ fn main() {
     sum = sum + v.data[i].price;  // price >= 0: the invariant of each read
   }
   println(sum);  // 950
+  v.data[3].price = 0;  // in place: the new price keeps p >= 0
   let first = vec_replace(v, 0, new_order(99, 1));
   free(first);
   let (last, rest) = vec_pop(v);
@@ -207,7 +215,8 @@ order.
 
 | Function | Type | Notes |
 |---|---|---|
-| `map_new(k0, v0)` | `-> map[K, V](0, 8)` | `k0`, `v0` fill unused slots |
+| `map_new(k0, v0)` | `-> map[K, V](0, 8)` | `k0` fills unused key slots, `v0` names the value type |
+| `map_empty[V = order](k0)` | `-> map[K, V](0, 8)` | for values of any type (`V: type`) |
 | `map_insert(m, k, v)` | `map[K, V](n, c), K, V -> map[K, V](p, _)` | sets or adds; `n <= p <= n + 1`, `p > 0`; `p == n` exactly when `k` was there |
 | `map_remove(m, k)` | `map[K, V](n, c), K -> map[K, V](p, c)` | `p == n` or `p == n - 1`, the latter exactly when `k` was there |
 | `map_get(m, k)` | `&map[K, V](n, c), K -> option[V]` | `None` exactly when `k` is missing |
@@ -216,6 +225,13 @@ order.
 | `map_size(m)` | `-> int(n)` | |
 | `map_key(m, i)`, `map_val(m, i)` | `&map[K, V](n, c), int -> K` / `V` | the `i`-th entry in key order; requires `0 <= i < n` |
 | `map_find(m, k)` | `-> int` | where `k` is or would go: `0 <= i <= n` |
+| `map_index(m, k)` | `&map[K, V](n, c), K -> int` | the index of `k` (then `m.keys[i] == k`), or `-1` when `k` is missing |
+| `map_put(m, k, v)` | `map[K, V](n, c), K, V -> (option[V], map[K, V](p, _))` | moves `v` in; gives back the value `k` had (`None` exactly when `k` is new) |
+| `map_take(m, k)` | `map[K, V](n, c), K -> (option[V], map[K, V](p, c))` | moves the value of `k` out and drops the entry (`None` and `p == n` when `k` is missing) |
+
+`map_insert`, `map_remove`, `map_get`, `map_get_or` and `map_val` copy
+or drop values, so they need `V: Copy`; the others work for every value
+type.
 
 ```tygin
 import "std/map"
@@ -249,6 +265,57 @@ error: precondition of 'map_key' may not hold
   = 'map_key' (std/map.tgn:123) requires 0 <= i && i < n
   = cannot prove: 0 < m.n
   = counterexample: m.n = 0
+```
+
+### Maps of records and texts
+
+The values of a map may be records and texts (`map[int, order]`,
+`map[Fruit, text]`): they are moved in by `map_put` and out by
+`map_take`, and in between they live in `m.vals`, an `arr(V, n)` of
+exactly the values in key order. `map_index` finds a key's index, and
+`m.vals[i]` is then read, lent (`f(m.vals[i])`) or changed in place
+(`m.vals[i].price = 5`, `replace(m.vals, i, v)`). Keys stay `Ord`
+scalars; for text keys use `textmap` (below).
+
+```tygin
+import "std/map"
+
+type order(p) requires p >= 0 {
+  id: int,
+  price: int(p),
+}
+
+impl order {
+  fn new_order(id: int, price: nat) -> order(price) =
+    order { id: id, price: price }
+}
+
+// drop frees an order that may be there.
+fn drop(o: option[order]) {
+  match o {
+    Some(x) => free(x),
+    None => {}
+  }
+}
+
+fn main() {
+  var book = map_empty[K = int, V = order](0);
+  for i in 0..5 invariant true {
+    let (old, b) = map_put(book, 10 - i, new_order(i, 3 * i));
+    book = b;
+    drop(old);  // None: every key is new
+  }
+  let i = map_index(book, 8);
+  if i >= 0 {
+    book.vals[i].price = 100;  // in place
+    println(book.vals[i]);     // order { id: 2, price: 100 }
+  }
+  let (o, rest) = map_take(book, 9);
+  println(o);  // Some(order { id: 1, price: 3 })
+  drop(o);
+  println(map_size(rest));  // 4
+  free(rest);  // frees the orders left
+}
 ```
 
 ### What a map promises about its contents
@@ -356,16 +423,24 @@ invariant), and `map_in_keys(s.items.keys, n, x)` says that `x` is one.
 
 ## `deque`: double-ended queues
 
-A ring buffer: pushes and pops at both ends are O(1), amortized when
-the buffer doubles.
+Two stacks: the front half (its first element on top) and the back half
+(its last element on top). A push at either end is an `arr_push`
+(amortized O(1)); a pop takes from its own half, and when that one is
+empty it first moves half of the other over, so pops are amortized O(1)
+too. No slot is ever empty, so a deque holds any element type, records
+and texts too, and needs no fill value. `deque[T](n, f)` holds `n`
+elements, `f` of them in the front half (an index you rarely need:
+write `deque[T](n, f)` in a signature and leave `f` free).
 
 | Function | Type | Notes |
 |---|---|---|
-| `deque_new(fill)` | `-> deque[T](0, 8)` | |
-| `deque_push_back(d, x)`, `deque_push_front(d, x)` | `deque[T](n, c), T -> deque[T](n + 1, _)` | |
-| `deque_pop_front(d)`, `deque_pop_back(d)` | `deque[T](n, c) -> (T, deque[T](n - 1, c))` | require `n > 0` |
-| `deque_get(d, i)` | `&deque[T](n, c), int -> T` | `i`-th from the front; requires `0 <= i < n` |
-| `deque_front(d)`, `deque_back(d)` | `&deque[T](n, c) -> T` | require `n > 0` |
+| `deque_new(fill)` | `-> deque[T](0, 0)` | `fill` names the element type (`T: Copy`) |
+| `deque_empty[T = order]()` | `-> deque[T](0, 0)` | any element type |
+| `deque_push_back(d, x)`, `deque_push_front(d, x)` | `deque[T](n, f), T -> deque[T](n + 1, _)` | `x` moved in |
+| `deque_pop_front(d)`, `deque_pop_back(d)` | `deque[T](n, f) -> (T, deque[T](n - 1, _))` | require `n > 0`; the element moved out |
+| `deque_get(d, i)` | `&deque[T](n, f), int -> T` | `i`-th from the front (`T: Copy`); requires `0 <= i < n` |
+| `deque_at(d, i)` | `&deque[T](n, f), int -> (bool, int)` | where the `i`-th is: `(true, j)` for `d.front[j]`, `(false, j)` for `d.back[j]`, read or written in place |
+| `deque_front(d)`, `deque_back(d)` | `&deque[T](n, f) -> T` | require `n > 0` (`T: Copy`) |
 | `deque_len(d)` | `-> int(n)` | |
 
 ```tygin
@@ -386,6 +461,61 @@ fn main() {
   }
   println(total);  // 24
   free(win);
+
+  var jobs = deque_empty[T = text]();
+  jobs = deque_push_back(jobs, text_of("build"));
+  jobs = deque_push_front(jobs, text_of("fetch"));
+  let (first, rest) = deque_pop_front(jobs);
+  println(first);  // fetch
+  free(first);
+  free(rest);
+}
+```
+
+## `textmap` and `textset`: keyed by texts
+
+A `textmap[V](n)` maps owned texts to values of any type, keys kept
+sorted by `text_cmp`, so a lookup is a binary search; `textset(n)` is a
+set of owned texts on top of it. Keys are moved in (and freed when
+their entry goes, or at once when the key was already there); lookups
+borrow the text they look for. Text contents are not tracked, so only
+sizes are specified.
+
+| Function | Type | Notes |
+|---|---|---|
+| `textmap_new[V = int]()` | `-> textmap[V](0)` | |
+| `textmap_put(m, k, v)` | `textmap[V](n), text, V -> (option[V], textmap[V](p))` | moves `k` and `v` in; the old value back (`None` exactly when `k` is new, `p == n + 1`) |
+| `textmap_take(m, k)` | `textmap[V](n), &text -> (option[V], textmap[V](p))` | moves the value out and frees the key |
+| `textmap_index(m, k)` | `&textmap[V](n), &text -> int` | index of `k`, or `-1`: `m.vals[i]` is its value, `m.keys[i]` its key, in place |
+| `textmap_get(m, k)` | `-> option[V]` | `V: Copy` |
+| `textmap_has(m, k)`, `textmap_size(m)` | `-> bool`, `-> int(n)` | |
+| `textset_new()` | `-> textset(0)` | |
+| `textset_add(s, t)` | `textset(n), text -> textset(p)` | `n <= p <= n + 1`; `t` moved in (freed if already there) |
+| `textset_remove(s, t)` | `textset(n), &text -> textset(p)` | `p == n` or `p == n - 1` |
+| `textset_has(s, t)`, `textset_size(s)` | `-> bool`, `-> int(n)` | members in order: `s.items.keys[i]` |
+
+```tygin
+import "std/textset"
+
+fn main() {
+  var seen = textset_new();
+  seen = textset_add(seen, text_of("pear"));
+  seen = textset_add(seen, text_of("fig"));
+  seen = textset_add(seen, text_of("pear"));  // already there: freed
+  for i in 0..textset_size(seen) invariant true {
+    println(seen.items.keys[i]);  // fig, pear
+  }
+  var ages = textmap_new[V = int]();
+  let (_, a) = textmap_put(ages, text_of("ada"), 36);
+  ages = a;
+  let k = text_of("ada");
+  match textmap_get(ages, k) {
+    Some(n) => println(n),  // 36
+    None => println("none"),
+  }
+  free(k);
+  free(ages);
+  free(seen);
 }
 ```
 
@@ -542,15 +672,11 @@ fn main() {
   Hash` is checked to hash equal keys alike, but which keys a hash map
   holds is not tracked, only its size (a proof of lookups after inserts
   would need an invariant over probe sequences).
-- **Only `vec` holds records and texts**: maps, sets, deques and hash
-  maps keep `Copy` elements, keys and values (`map[int, order]` is
-  rejected by the bound). A deque is a ring buffer whose unused slots
-  must hold something, which a record array cannot (every element of an
-  `arr(order, n)` exists); a map of records needs values moved in and
-  out by key. Use a `vec[order]` and keep the key in the record, or an
-  index into it as the map's value.
-- **Elements of a `vec[order]` are read-only in place**: an array
-  inside one cannot be written through `v.data[i]`; take the element
-  out with `vec_replace` (or `vec_pop`), change it, and put it back.
-- **A fill value is needed** to create each collection other than
-  `vec` (which has `vec_empty`).
+- **Records and texts as keys**: `vec`, `deque`, `map` values and
+  `textmap` values hold any type, but keys and set elements are `Ord`
+  scalars, or texts in `textmap`/`textset`; a set or hash map of records
+  is not there (records have no order or hash). Hash maps keep `Copy`
+  keys and values.
+- **A fill value is needed** for the keys of a `map` (`map_empty(k0)`),
+  for `set` and for `hashmap`; `vec`, `deque`, `textmap` and `textset`
+  need none.

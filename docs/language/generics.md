@@ -395,7 +395,7 @@ fn main() {
 A text's or an array's length and a record's indices come through `T`
 as an int's index does (below); a text's bytes and an array's contents
 do not (each read of a text or an array held in a payload or a generic
-field has unknown contents, and such an array is read-only in place):
+field has unknown contents, and an array held in a payload is read-only in place):
 
 ```tygin
 fn head_or(o: option[arr(int)], d: int) -> int {

@@ -1,0 +1,7 @@
+// expect: 'a' is used up while 'a[0].price' is being written
+type order(p) requires p >= 0 { id: int, price: int(p) }
+fn g(a: arr(order, n)) -> nat { free(a); 1 }
+fn f(a: arr(order, n)) requires n > 0 {
+  a[0].price = g(a);
+}
+fn main() {}

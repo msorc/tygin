@@ -1,0 +1,6 @@
+// expect: writing 'a[0].price' may break the invariant of order
+type order(p) requires p >= 0 { id: int, price: int(p) }
+fn f(a: &arr(order, n)) requires n > 0 {
+  a[0].price = -1;
+}
+fn main() {}

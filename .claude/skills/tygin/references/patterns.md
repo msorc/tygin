@@ -749,6 +749,16 @@ fn main() {
 - `set.tgn` (`set_add`, `set_has`, `set_size`, `set_at`) and `deque.tgn`
   (`deque_push_back`, `deque_pop_front`, ...) work the same way; the full
   API is in `docs/language/collections.md`.
+- Records and texts as values: `var b = map_empty[K = int, V = order](0);`,
+  `let (old, b2) = map_put(b, k, o);` (moves `o` in, gives the old value
+  as an `option`, free it or match it), `let i = map_index(b, k);` then
+  `b.vals[i].price` / `b.vals[i].price = 5` in place, `let (x, b3) =
+  map_take(b, k);`. A queue of records: `var q = deque_empty[T =
+  order]();`, `deque_push_back`, `deque_pop_front` (moves out). Texts as
+  keys: `std/textmap` (`textmap_new[V = int]()`, `textmap_put(m, t, v)`,
+  `textmap_index(m, &t)`, `textmap_get`, `textmap_take`) and
+  `std/textset` (`textset_add(s, t)`, `textset_has(s, &t)`); members in
+  order are `s.items.keys[i]`. Sizes only are proved for texts.
 - `hashmap.tgn` is a hash map with the same shape (`hashmap_new(k0, v0)`,
   `hashmap_insert`, `hashmap_get_or`, `hashmap_has`, `hashmap_remove`,
   sizes proved, not which keys it holds). Its keys need the trait `Hash`

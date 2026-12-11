@@ -923,6 +923,11 @@ func (p *printer) stmt(s syntax.Stmt, lastNoResult bool, nxt any) {
 		p.write(s.Name + " = ")
 		p.exprWrap(s.Val)
 		p.write(";")
+	case *syntax.AssignFieldS:
+		p.expr(s.Place)
+		p.write(" = ")
+		p.exprWrap(s.Val)
+		p.write(";")
 	case *syntax.AssignIdxS:
 		p.postfixOperand(s.Arr)
 		p.write("[")
