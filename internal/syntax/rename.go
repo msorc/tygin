@@ -12,8 +12,13 @@ import "github.com/misha/tygin/internal/diag"
 //
 // The loader uses it to qualify the declarations of a file imported
 // with 'import "path" as alias'.
-func Rename(prog *Program, f func(name string, pos diag.Pos) string) {
-	r := &renamer{f: f}
+//
+// method, when not nil, renames the name f of each x.f(args)
+// (CallE.Method): it may be a method call f(x, args) or a call through
+// a field, which the checker decides, so it gets its own function (one
+// that reports nothing).
+func Rename(prog *Program, f func(name string, pos diag.Pos) string, method func(name string) string) {
+	r := &renamer{f: f, method: method}
 	for _, ed := range prog.Enums {
 		r.locals, r.tparams = staticNames(ed.Params), staticNames(ed.TypeParams)
 		ed.Name = f(ed.Name, ed.Pos)
@@ -114,6 +119,7 @@ func (r *renamer) bounds(sps []StaticParam) {
 
 type renamer struct {
 	f       func(string, diag.Pos) string
+	method  func(string) string
 	locals  map[string]bool // values: parameters, lets, bindings, indices
 	tparams map[string]bool // type parameters
 }
@@ -383,6 +389,9 @@ func (r *renamer) expr(e Expr) {
 		case *CallE:
 			if x.Field == nil {
 				x.Name = r.value(x.Name, x.Pos) // a local function value shadows a function
+			}
+			if x.Method != "" && r.method != nil && !r.locals[x.Method] {
+				x.Method = r.method(x.Method)
 			}
 			r.sargs(x.StaticArgs)
 		case *ClosureE:

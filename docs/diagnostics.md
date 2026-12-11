@@ -228,7 +228,9 @@ error: 'buf' would leak if this '?' returns early
 | Message | Fix |
 |---|---|
 | `'?' can only be used in a function that returns result[T, E] or option[T], but 'f' returns int` | Change the result type, or `match` the value |
-| `'?' would return an error of type low, but 'f' returns errors of type high` | Convert the error with `match` first |
+| `'?' would return an error of type low, but 'f' returns errors of type high` | Declare `convert fn low_to_high(e: low) -> high = ...` (then `?` applies it), or convert with `match` first |
+| `'b.on(...)' is ambiguous: 'on' is a function, and a field of 'button' that holds a function value` | Call the function as `on(b, ..)`, or the field through `let g = b.on; g(..)`, or rename one |
+| `unknown function 'f' in the method call '.f(...)'` | `x.f(a)` is `f(x, a)`: declare `f`, fix the name, read a plain field without `(...)`, or call a qualified import's function as `m.f(x)` |
 | `'?' needs option[T] here, since 'first' returns option[int], but this is maybe[int]` | `try_get` gives a `maybe`: `match` it |
 | `'?' cannot be used in a loop's condition, invariant or measure` (also `assert`, `requires`, lemmas, `ghost let`) | `?` returns at run time; it can only stand in a statement of the body |
 

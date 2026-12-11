@@ -1,0 +1,18 @@
+// expect: 'up' needs a 'decreases' clause: it is mutually recursive with 'count'
+// A '?' may call any conversion, so a conversion that calls back into
+// a function with '?' joins its recursive group (and needs 'decreases').
+enum low { Bad(n: int) }
+enum high { Worse(n: int) }
+
+fn step(n: nat) -> result[int, low] = if n == 0 { Err(Bad(0)) } else { Ok(n) }
+
+fn count(n: nat) -> result[int, high] decreases n {
+  let v = step(n)?;
+  if n > 1 { count(n - 1) } else { Ok(v) }
+}
+
+convert fn up(e: low) -> high = match e {
+  Bad(n) => if n > 0 { match count(n) { Ok(v) => Worse(v), Err(h) => h } } else { Worse(0) },
+}
+
+fn main() { println(count(3)); }

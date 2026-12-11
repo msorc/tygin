@@ -453,6 +453,40 @@ used later still reject `?`. The early path would skip the code that
 uses up linear values, so an owned linear value alive at a `?` is an
 error rather than an implicit drop: every use stays written.
 
+When the operand's error type differs from the function's, `?` applies
+a *conversion*, declared as `convert fn f(e: E1) -> E2`. Rust's answer,
+`impl From<E1> for E2`, needs traits with type parameters, which Tygin's
+traits do not have (a method's result cannot vary with the impl), and a
+trait per target type would make `?` search every trait for a method of
+the right shape. A marked function is explicit, needs no new type
+machinery and stays an ordinary verified function. The rules keep the
+choice out of the checker's hands: one conversion per pair of types
+(compared as written, like the error types of `result`), no chaining, a
+by-value parameter (the error is moved) and no `requires` (every error
+must convert, there is nothing to prove at a `?`). The operand's type
+is known only while the body is checked, so the desugared `Err` arm is
+completed there; the call graph, built earlier, has an edge from every
+function with a `?` to every conversion, so a conversion that calls
+back into a recursive function cannot escape the termination check.
+
+## Method calls
+
+`x.f(a, b)` is sugar for `f(x, a, b)`, rewritten before anything walks
+bodies (the prelude scan, `?`, the call graph, write sets), so every
+later pass and the C code see a plain call and the receiver follows
+`f`'s first parameter (borrowed, moved or copied) with no new rule. The
+same spelling already called a function value held in a record field;
+fields keep it, decided by the name alone: a field of function type
+named `f` anywhere in the program makes `x.f(..)` a field call, and a
+name that is both such a field and a function is an error, since a
+silent choice would change meaning when a record gains a field. A
+syntactic rule (rather than the receiver's type) is what lets the
+rewrite run before type checking, and the language server, which
+resolves names without types, applies the same rule. There is no lookup
+by receiver type (`v.push(x)` finding `vec_push`): without overloading
+or namespaces per type, a short name could not say which collection it
+means, and the full names keep calls greppable.
+
 ## Function values
 
 A function value owns nothing, so it is copied freely and needs no

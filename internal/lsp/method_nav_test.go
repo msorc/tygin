@@ -1,0 +1,54 @@
+package lsp
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const methodNav = `type button { on: fn(int) -> int, size: int }
+impl button {
+  fn mk(f: fn(int) -> int) -> button = button { on: f, size: 2 }
+}
+fn twice(x: int) -> int = x + x
+fn size(b: &button) -> int = b.size
+fn main() {
+  let b = mk(twice);
+  println(b.on(1) + b.size() + b.size + 3.twice().twice());
+  free(b);
+}
+`
+
+// Method calls: 'f' in x.f(args) is the function f unless f is a field
+// of function type; a field read x.f stays a field.
+func TestMethodReferences(t *testing.T) {
+	needZ3(t)
+	dir := t.TempDir()
+	uri := pathToURI(filepath.Join(dir, "main.tgn"))
+	c, _ := startServer(t)
+	c.call("initialize", map[string]any{"capabilities": map[string]any{}})
+	c.open(uri, methodNav)
+	eq := func(what string, got []string, want ...string) {
+		t.Helper()
+		if strings.Join(got, " ") != strings.Join(want, " ") {
+			t.Errorf("%s: got %v, want %v", what, got, want)
+		}
+	}
+	eq("twice", c.refs(uri, at(t, methodNav, "twice", 0, 1), true), "main.tgn:4:3", "main.tgn:7:13", "main.tgn:8:42", "main.tgn:8:50")
+	eq("fn size", c.refs(uri, at(t, methodNav, "size(b", 0, 1), true), "main.tgn:5:3", "main.tgn:8:22")
+	eq("field size", c.refs(uri, at(t, methodNav, "size: int", 0, 1), true), "main.tgn:0:34", "main.tgn:2:55", "main.tgn:5:31", "main.tgn:8:33")
+	eq("field on", c.refs(uri, at(t, methodNav, "on:", 0, 0), true), "main.tgn:0:14", "main.tgn:2:48", "main.tgn:8:12")
+	res := c.call("textDocument/rename", map[string]any{"textDocument": map[string]any{"uri": uri},
+		"position": at(t, methodNav, "twice", 1, 1), "newName": "dbl"})
+	if out := applyEdits(t, methodNav, get(res, "changes", uri)); out != strings.ReplaceAll(methodNav, "twice", "dbl") {
+		t.Errorf("after rename:\n%s", out)
+	}
+	def := c.call("textDocument/definition", tdp(uri, at(t, methodNav, "twice()", 0, 1)))
+	if l := get(def, "range", "start", "line"); l != float64(4) {
+		t.Errorf("definition of twice in 3.twice(): line %v, want 4", l)
+	}
+	hov := c.call("textDocument/hover", tdp(uri, at(t, methodNav, "twice()", 0, 1)))
+	if v, _ := get(hov, "contents", "value").(string); !strings.Contains(v, "fn twice(x: int) -> int") {
+		t.Errorf("hover of twice in 3.twice(): %q", v)
+	}
+}

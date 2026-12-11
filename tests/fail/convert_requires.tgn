@@ -1,0 +1,7 @@
+// expect: 'convert fn up' cannot have 'requires': '?' converts every error of its type
+enum low { Bad(code: int) }
+enum high { Worse(code: int) }
+
+convert fn up(e: low) -> high requires e != Bad(0) = match e { Bad(c) => Worse(c) }
+
+fn main() { println(up(Bad(1))); }

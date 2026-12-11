@@ -1,0 +1,78 @@
+// Method-call syntax: x.f(a, b) is the call f(x, a, b). The value
+// before the '.' is the first argument, passed exactly as f's first
+// parameter says: borrowed by a '&' parameter, moved by an owned one.
+// It works for any function: your own, trait methods, generics,
+// library functions and built-ins, and in contracts and invariants too.
+// A record field that holds a function value is still called as
+// b.on_click(x) (see examples/closures.tgn).
+
+import "std/vec"
+import "std/order"
+import "../apps/lib/geom" as g
+
+trait Shape {
+  fn area(s: &Self) -> int ensures result >= 0
+}
+
+type circle(r) requires r >= 0 {
+  r: int(r),
+}
+
+impl circle {
+  fn circle_new(r: nat) -> circle(r) = circle { r: r }
+}
+
+impl Shape for circle {
+  fn area(c: &circle(r)) -> int ensures result == 3 * r * r = 3 * c.r * c.r
+}
+
+spec fn all_below(a: arr(int), n: int, m: int) -> bool =
+  forall i :: 0 <= i && i < n ==> a[i] < m
+
+fn below(a: &arr(int, n), m: int) -> bool ensures result == a.all_below(n, m) {
+  var ok = true;
+  for i in 0..n invariant ok == a.all_below(i, m) {
+    if a[i] >= m {
+      ok = false;
+    }
+  }
+  ok
+}
+
+fn double(x: int) -> int(2 * x) = x + x
+
+fn total[T: Shape](a: &T, b: &T) -> int = a.area() + b.area()
+
+fn main() {
+  // Your own functions, chained: 5.double().double() is double(double(5)).
+  println(5.double().double());
+  // A trait method picks the impl from the receiver's type.
+  let c = circle_new(2);
+  let d = circle_new(1);
+  println(c.area());
+  println(total(c, d));
+  free(c);
+  free(d);
+  // Built-ins and generics from std/order.
+  let a = arr_new(4, 1);
+  a[2] = 7;
+  println(a.len());
+  println(a.max_of());
+  println(a.below(8));
+  a.sort();
+  println(a[3]);
+  a.free();
+  // A var record: vec_push uses v up and returns the new vec.
+  var v = vec_new(0);
+  for i in 0..3 invariant v.n == i {
+    v = v.vec_push(i * 10);
+  }
+  println(v.vec_len());
+  free(v);
+  // A qualified import: its functions are called as g.area(b); inside
+  // the library, its own method calls (b.width()) are renamed with it.
+  let b = g.box_new(3, 4);
+  let w = g.widen(b, 2);
+  println(g.area(w));
+  free(w);
+}

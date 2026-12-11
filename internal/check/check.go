@@ -26,10 +26,17 @@ type checker struct {
 	externs       map[string]*syntax.ExternTypeDecl
 	// externFns are the names of extern fns (read-only once set).
 	externFns map[string]bool
-	generics  map[string]*generic
-	insts     map[string]*Sig // instances of generics, by "f[int, State]"
-	pending   []*Sig          // instances whose bodies still need checking
-	specs     map[string]*SpecDef
+	// fnFields maps the names of record fields of function type to a
+	// record declaring one (method.go; read-only).
+	fnFields map[string]string
+	fields   map[string]string // every record field name, the same way
+	// converts maps "E1 -> E2" to the 'convert fn' '?' applies
+	// (convert.go; read-only once set).
+	converts map[string]*syntax.FnDecl
+	generics map[string]*generic
+	insts    map[string]*Sig // instances of generics, by "f[int, State]"
+	pending  []*Sig          // instances whose bodies still need checking
+	specs    map[string]*SpecDef
 	// Generic types, by name, and the variants of generic enums. These
 	// are written before bodies are checked; instances go to enums/recs.
 	genEnums    map[string]*syntax.EnumDecl
@@ -154,10 +161,12 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 		implFor: map[string]syntax.TypeExpr{}, implSpec: map[string]*Sig{}, genImpls: map[string][]*genImpl{},
 		defaultCopies: map[string]string{}, dynLayouts: map[string][]dynEntry{}}
 	var errs []*diag.Error
-	if err := addTextPrelude(prog); err != nil { // text.go: line, opened, maybe_int, result, option
+	c.fnFields, c.fields = desugarMethods(prog), fieldNames(prog, false) // method.go: x.f(a) becomes f(x, a)
+	if err := addTextPrelude(prog); err != nil {                         // text.go: line, opened, maybe_int, result, option
 		return []*diag.Error{err}
 	}
-	desugarTry(prog) // try.go: 'e?' becomes a match
+	desugarTry(prog)                                 // try.go: 'e?' becomes a match
+	errs = append(errs, c.registerConverts(prog)...) // convert.go
 	guard := func(f func()) {
 		defer func() {
 			if r := recover(); r != nil {

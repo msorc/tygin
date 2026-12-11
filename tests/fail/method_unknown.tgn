@@ -1,0 +1,6 @@
+// expect: unknown function 'lenght' in the method call '.lenght(...)'
+fn main() {
+  let a = arr_new(3, 0);
+  println(a.lenght());
+  free(a);
+}

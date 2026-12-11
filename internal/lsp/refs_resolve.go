@@ -41,6 +41,15 @@ func (a *fileAn) resolve(r *rootAn) {
 			return best
 		}
 		switch {
+		case a.isP(i-1, ".") && a.methodCall(r, i):
+			// x.f(args) is the call f(x, args): f resolves like a call's name
+			if b := bound(); b != nil {
+				key = b.key
+			} else if own[name] != "" {
+				key = topKey(a.abs, name)
+			} else if g := r.plain[name]; g != nil {
+				key = topKey(g.Abs, name)
+			}
 		case a.isP(i-1, "."):
 			key = a.afterDot(r, i)
 		case a.f.Aliases[name] != nil && a.isP(i+1, ".") && bound() == nil:
@@ -91,6 +100,19 @@ func (a *fileAn) declSite(i int, u *unit, kind string) bool {
 	}
 	return kind == "variant" && u != nil && u.kind == "enum" && (a.isP(i-1, "{") || a.isP(i-1, ",")) &&
 		(a.isP(i+1, "(") || a.isP(i+1, ",") || a.isP(i+1, "}") || a.isK(i+1, "where"))
+}
+
+// methodCall tells whether the identifier at i, after a '.', names the
+// function of a method call x.f(args): followed by '(', not a member of
+// a qualified import, and not a field of function type (check/method.go).
+func (a *fileAn) methodCall(r *rootAn, i int) bool {
+	if !a.isP(i+1, "(") || r.fnFields[a.toks[i].Text] {
+		return false
+	}
+	if a.isIdent(i-2) && !a.isP(i-3, ".") && a.f.Aliases[a.toks[i-2].Text] != nil {
+		return false
+	}
+	return true
 }
 
 // afterDot resolves the identifier after a '.': a member of a qualified

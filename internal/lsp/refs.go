@@ -77,6 +77,7 @@ type rootAn struct {
 	plain     map[string]*load.File // top-level name -> the file without a prefix that declares it
 	decl      map[*load.File]map[string]string
 	fields    map[string]map[string]bool // field name -> owners
+	fnFields  map[string]bool            // fields of function type: x.f(args) calls the field, else f(x, args)
 	kinds     map[string]string          // top key -> kind
 	venum     map[string]string          // variant key -> its enum's key
 	stdFields map[string]bool            // field names a standard library type declares
@@ -232,7 +233,7 @@ func declaredNames(f *load.File) map[string]string {
 
 func newRootAn(res *load.Result) *rootAn {
 	r := &rootAn{res: res, plain: map[string]*load.File{}, decl: map[*load.File]map[string]string{},
-		fields: map[string]map[string]bool{}, kinds: map[string]string{}, venum: map[string]string{}, stdFields: map[string]bool{}}
+		fields: map[string]map[string]bool{}, fnFields: map[string]bool{}, kinds: map[string]string{}, venum: map[string]string{}, stdFields: map[string]bool{}}
 	for _, f := range res.Files {
 		d := declaredNames(f)
 		r.decl[f] = d
@@ -261,6 +262,9 @@ func newRootAn(res *load.Result) *rootAn {
 			case it.Type != nil:
 				for _, fd := range it.Type.Fields {
 					addField(fd.Name, it.Type.Name)
+					if _, ok := fd.Ty.(*syntax.TFn); ok {
+						r.fnFields[fd.Name] = true
+					}
 				}
 			case it.Enum != nil:
 				for _, v := range it.Enum.Variants {

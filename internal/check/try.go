@@ -477,9 +477,9 @@ func (fs *fstate) tryCheck(e *syntax.MatchE, et TyEnum) {
 		if g != nil && len(g.TypeParams) > 0 {
 			p := g.TypeParams[len(g.TypeParams)-1].Name
 			have, need := syntax.TypeString(def.TypeArgs[p]), syntax.TypeString(rdef.TypeArgs[p])
-			if have != need {
+			if have != need && !fs.convertErr(e, have, need) { // convert.go
 				throw(diag.Errorf(t.Pos, "'?' would return an error of type %s, but '%s' returns errors of type %s", have, fs.sig.Decl.Name, need).
-					Note("convert the error first, e.g. with a function that matches the result and wraps the error: Err(e) => Err(Wrapped(e))"))
+					Note("declare the conversion '?' should apply: convert fn %s_to_%s(e: %s) -> %s = ...", ident(have), ident(need), have, need))
 			}
 		}
 	}

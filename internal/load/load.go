@@ -453,6 +453,12 @@ func (l *loader) qualify() *diag.Error {
 				}
 			}
 			return name
+		}, func(name string) string {
+			// x.f(args): f may be a method; only the file's own names change.
+			if f.Prefix != "" && f.names[name] {
+				return f.Prefix + "." + name
+			}
+			return name
 		})
 		if err != nil {
 			return err

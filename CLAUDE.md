@@ -59,7 +59,7 @@ whole programs.
 | `internal/format` | `tygin fmt`: prints the AST back as canonical source, keeping comments. Must stay idempotent and AST-preserving (tested on every repository file) |
 | `internal/lsp` | `tygin lsp`: hand-written JSON-RPC/LSP over stdio; incremental sync (UTF-16 ranges); debounced, serialized checks; diagnostics, formatting, hover (inferred types of locals from `check.Info`, else declarations), definition, completion (`complete.go`), references, rename + prepareRename, document/workspace symbols and quick-fix code actions. References and rename (`refs.go`, `refs_resolve.go`, `refs_ctx.go`, `navigate.go`) do not use the checker: each file's token stream (f-text holes included) is resolved lexically to *keys* (`top\|file\|name`, `field\|name`, `arg\|declkey\|name` for parameters and `f[n = e]` labels, `local\|file\|pos\|name`, `imp\|...` for implicit indices, `""` for built-ins) with scopes from braces, `;`, arm bodies, closures and quantifiers; qualified `m.f` goes through `File.Aliases`. A workspace is the current document's program plus every open document's program that shares a file with it. Rename edits the occurrences, reloads the program with the edits as an overlay (`ReadFile`) and requires the partition of occurrences by key to be unchanged (so clashes and captures are errors); it refuses built-ins, `main`, `Self`, extern fns without a symbol, fields declared by several types, and indices also read as `r.n`. `symbols.go` has the outline, `actions.go` the quick fixes (leak: `free(x);` after the block's last `;`; unknown name: nearest names; index bounds: `invariant` skeleton) |
 | `internal/static` | static terms (`Var`, `IntC`, `BoolC`, `App`), light simplifying constructors, `Subst`, printing as Tygin source; `bits.go` bitwise operators and `wrap_W` (their SMT encodings, `tg_band` facts); `eval.go` evaluates a term in a counterexample model; `smt.go` keeps a pool of `z3 -in` processes (each query starts with `(reset)`, the options and `(push 1)`, so its answer and model never depend on what the process solved before, that is on scheduling: Z3 state that survives `pop` once decided whether a borderline quantified proof went through; the one-shot fallback also asks inside `(push 1)`, so Z3 uses the same incremental solver; idle processes are reused most-recent-first, at most one per CPU; `TestAnswerIndependentOfHistory` and `TestExamplesVerifyUncached` (skipped in `-short`) guard this), renames query vars canonically, and caches results in memory and on disk (`TYGIN_CACHE`, `off` to disable), with model parsing for counterexamples |
-| `internal/check` | `bits.go` handles the bitwise operators; `bounds.go` handles bounds on type parameters (call-site checks, archetype instances); `dyn.go` handles trait objects (`dyn Tr` types, object safety, packing, method tables, dispatch); `traits.go` handles traits (method templates, impls and their renaming, coherence, the refinement check, dispatch, bounds on generic types, default methods, supertraits); `genimpl.go` handles generic impls (patterns, matching, on-demand instances, overlap); `sig.go` elaborates signatures; `slots.go` elaborates record types and handles array contents inside records (slots, writes through fields, aliasing at calls); `group.go` elaborates all enums and records as one group (shells, indices, linearity, then fields) so they may refer to each other; `check.go` holds per-function state, `prove`, return matching and leak errors; `infer.go` handles expressions and statements, linearity, records and fields; `recover.go` holds error recovery (`recovering`, `TyErr`, poison, lenient); `enum.go` handles enums, field templates, constructors, `match`, and the n-way branch join shared with `if`; `generic.go` handles type-argument inference and instantiation; `passthru.go` infers which inputs a generic function's results are (indices through `T`); `gentype.go` handles generic enums/records and the locked type tables; `call.go` handles calls, built-ins, index unification and termination; `linarr.go` handles arrays of linear values: linear enums, records, texts, trait objects (element places, `replace`, `arr_new` of a payload-free variant, element tag tests, the borrowed-element `match` rule); `grow.go` handles growable arrays (`arr_empty`, `arr_push`, `arr_pop`); `scc.go` builds the recursive groups (SCCs of the call graph) and checks measures across them; `chan.go` handles `spawn` and channels; `opaque.go` drops contents clauses of generic instances whose contents are not tracked there; `hashagree.go` checks that `Hash` impls hash equal keys alike; `testing.go` checks `test fn` declarations and `expect`/`expect_eq`; `info.go` is the opt-in position table for tools (`CheckWithInfo`); `pos.go` formats cross-file line references in notes; `explain.go` explains failed proofs in user terms (measure values, failing loop paths); `ghost.go` handles `ghost let`; `text.go` handles owned texts, files, their built-ins and the built-in enums `line`/`opened`/`maybe_int`/`env` (and the generic `result`/`option`); `try.go` desugars `e?` into `match` (an early return in loops and statement branches) and checks it; `forin.go` desugars `for x in a`, checks `for x in l` over lists (`forList`) and builds the counter facts of `rev`/`step` ranges; `float.go` handles floats (mixed-operand errors, `to_float`/`to_int`/math built-ins); `fixed.go` handles fixed-width ints (ranges, `fitsElem`, `to_u8`/`wrap_u8`, `arr_new[T = u8]`); `ffi.go` handles extern types (`TyHandle`) and the shape check of `extern fn` signatures; `fnval.go` handles function values (types, refinement, indirect calls); `closure.go` handles closures (type, captures, the body checked in an fstate of its own) and calls through fields; `gradual.go` handles `try_get`/`try_set`/`try_div` (built-in enum `maybe[T]`), runtime checks in checked/trusted fns (`proveCheck`), the trusted-fn contract skip and `assume` |
+| `internal/check` | `bits.go` handles the bitwise operators; `bounds.go` handles bounds on type parameters (call-site checks, archetype instances); `dyn.go` handles trait objects (`dyn Tr` types, object safety, packing, method tables, dispatch); `traits.go` handles traits (method templates, impls and their renaming, coherence, the refinement check, dispatch, bounds on generic types, default methods, supertraits); `genimpl.go` handles generic impls (patterns, matching, on-demand instances, overlap); `sig.go` elaborates signatures; `slots.go` elaborates record types and handles array contents inside records (slots, writes through fields, aliasing at calls); `group.go` elaborates all enums and records as one group (shells, indices, linearity, then fields) so they may refer to each other; `check.go` holds per-function state, `prove`, return matching and leak errors; `infer.go` handles expressions and statements, linearity, records and fields; `recover.go` holds error recovery (`recovering`, `TyErr`, poison, lenient); `enum.go` handles enums, field templates, constructors, `match`, and the n-way branch join shared with `if`; `generic.go` handles type-argument inference and instantiation; `passthru.go` infers which inputs a generic function's results are (indices through `T`); `gentype.go` handles generic enums/records and the locked type tables; `call.go` handles calls, built-ins, index unification and termination; `linarr.go` handles arrays of linear values: linear enums, records, texts, trait objects (element places, `replace`, `arr_new` of a payload-free variant, element tag tests, the borrowed-element `match` rule); `grow.go` handles growable arrays (`arr_empty`, `arr_push`, `arr_pop`); `scc.go` builds the recursive groups (SCCs of the call graph) and checks measures across them; `chan.go` handles `spawn` and channels; `opaque.go` drops contents clauses of generic instances whose contents are not tracked there; `hashagree.go` checks that `Hash` impls hash equal keys alike; `testing.go` checks `test fn` declarations and `expect`/`expect_eq`; `info.go` is the opt-in position table for tools (`CheckWithInfo`); `pos.go` formats cross-file line references in notes; `explain.go` explains failed proofs in user terms (measure values, failing loop paths); `ghost.go` handles `ghost let`; `text.go` handles owned texts, files, their built-ins and the built-in enums `line`/`opened`/`maybe_int`/`env` (and the generic `result`/`option`); `try.go` desugars `e?` into `match` (an early return in loops and statement branches) and checks it; `convert.go` handles `convert fn` (registration, the `Err` arm's conversion call); `method.go` desugars method calls `x.f(a)` into `f(x, a)` and reports ambiguous/unknown ones; `forin.go` desugars `for x in a`, checks `for x in l` over lists (`forList`) and builds the counter facts of `rev`/`step` ranges; `float.go` handles floats (mixed-operand errors, `to_float`/`to_int`/math built-ins); `fixed.go` handles fixed-width ints (ranges, `fitsElem`, `to_u8`/`wrap_u8`, `arr_new[T = u8]`); `ffi.go` handles extern types (`TyHandle`) and the shape check of `extern fn` signatures; `fnval.go` handles function values (types, refinement, indirect calls); `closure.go` handles closures (type, captures, the body checked in an fstate of its own) and calls through fields; `gradual.go` handles `try_get`/`try_set`/`try_div` (built-in enum `maybe[T]`), runtime checks in checked/trusted fns (`proveCheck`), the trusted-fn contract skip and `assume` |
 | `internal/cgen` | emits GNU C11 (statement expressions `({ ... })`); `GenerateDebug` (`-g`) adds `#line N "abs/path.tgn"` on its own line at each function, statement, block result and match arm (`gen.line`), and maps the code after each function back to `generated.c` (`resetMarker`); erases lemmas, asserts and indices; `runtime.go` is the green-thread runtime (C), included only when a program spawns or uses channels; `text.go` is texts and files (`tl_text`, `tl_file`), included only when used; `stack.go` runs main on a large stack; `testing.go` is the test dispatcher and `expect`/`expect_eq`; `float.go` is float literals, `tl_to_int`, float printing and the math wrappers, included only when used; `fixed.go` is the narrow storage types of fixed-width ints (`stype`, reads converted to `int64_t`) and `wrap_u8`; `ffi.go` emits extern fn prototypes (asm-labelled `tlx_` names), their `tl_` wrappers and extern types' drop functions; `gradual.go` emits runtime checks (`RTCheck` nodes, `tl_check_*`, exit 4) and the `try_` built-ins; `closure.go` emits function values (`tl_fn`, thunks), indirect calls and closures; `dyn.go` emits trait objects (`tl_dyn`: box + table, the per-(trait, type) tables of thunks, `tl_dyn_drop`, calls through a table) |
 | `internal/diag` | Rust-style diagnostics with source caret and notes. `Pos.File` is "" in the root file and the path in imported files |
 | `examples/`, `apps/` | programs that must verify and run; library files of the apps that are imported live in `apps/lib/` (not run on their own) |
@@ -1094,7 +1094,10 @@ whole programs.
   parameters shadow types), rewrites other aliases of that file to its
   prefix, and rejects `alias.x` when the file has no `x`, an unqualified
   use of a name only reachable through an alias, and a file imported both
-  with and without `as`. The prefix is the first alias (`ints2` if taken
+  with and without `as`. The name of a call `x.f(args)` (`CallE.Method`)
+  goes through `Rename`'s separate `method` function, which only
+  prefixes the file's own names and reports nothing (it may be a field
+  call). The prefix is the first alias (`ints2` if taken
   by another file). cgen passes every function, instance and variant name
   through `cid`, so dotted names become valid C identifiers; `print` of
   an enum shows the bare variant name.
@@ -1123,8 +1126,9 @@ whole programs.
   `linearity` ignores fn types (`StripFns`); `havoc` keeps a fn var's
   type. Generic inference (`bindTypeArgs` TFn case) runs fn-typed params
   last with want from `fnWantIn`. `x.f(args)` parses to a `CallE` with
-  `Field` set and `Name` "" (`fieldFnCall`: the field must be a `TyFn`;
-  `call` names it `x.f` in messages while checking). cgen (`closure.go`):
+  `Field` set, `Name` "" and `Method` "f"; when it stays a field call
+  (see "Method calls") `fieldFnCall` checks it (the field must be a
+  `TyFn`; `call` names it `x.f` in messages while checking). cgen (`closure.go`):
   a value is `tl_fn` = `{ void (*code)(void); uint64_t env[4]; }`; code
   takes `const tl_fn *self` first; a named function's value is
   `{tlfv_<cname>, {0}}`, a thunk ignoring `self` (`fnValue`, by
@@ -1206,7 +1210,31 @@ whole programs.
   the function's (`syntax.TypeString`), and reports every owned linear
   binding still alive (`mustUse`) as "'x' would leak if this '?' returns
   early" and makes it lenient (no implicit drops). Facts: the Ok arm is
-  an ordinary arm, so `tag == Ok` and passthru indices flow.
+  an ordinary arm, so `tag == Ok` and passthru indices flow. When E
+  differs, `convertErr` (`convert.go`) looks up `c.converts["E1 ->
+  E2"]` (filled by `registerConverts` right after `desugarTry`: `convert
+  fn` (`FnDecl.Convert`, contextual before `fn`), one by-value
+  index-free param, one index-free result, no `requires`/type params,
+  one per pair) and rewrites the Err arm's `Err(error?)` (also inside
+  the `ReturnS`) to `Err(conv(error?))` in place (idempotent); without
+  one it is the old error with a `convert fn` note. `buildGroups` adds
+  an edge from every decl with a result `?` match to every conversion.
+- Method calls (`method.go`): the parser gives every `x.f(args)` a
+  `CallE.Method` (`f`) next to `Field`. `desugarMethods` runs first in
+  `checkProgram` (before the prelude scan, `desugarTry`, scc, writes,
+  passthru, generics; over bodies, clauses, closures' clauses, record
+  invariants and `where`s): unless some record of the program declares
+  a field named `f` of `TFn` type (`fieldNames(prog, true)`, stored in
+  `c.fnFields`), the call becomes `CallE{Name: Method, Args: [x,
+  args...]}` with `Field` nil and `Method` kept (cgen and every pass see
+  a plain call; `fmt` prints the parsed `Field` form). A remaining field
+  call whose `Method` is also a function (`isFunctionName`) is the error
+  "'x.f(...)' is ambiguous" (`methodCheck`); an unknown method name gets
+  `unknownMethod` (notes: a non-fn field of that name, a qualified
+  `m.f`); a wrong arity notes the receiver (`argCount`). The LSP applies
+  the same rule lexically (`fileAn.methodCall`, `rootAn.fnFields`): `f`
+  in `x.f(` resolves like a call name (local, own top-level, plain
+  import) unless it is a fn-typed field name or `x` is an import alias.
 - Tool info (`check.CheckWithInfo`): `checker.info` is nil for `Check`,
   so every hook (`recordBind` in `letBind` and for params, `recordUse` in
   `use`) returns at once. With it, entries (`name: type` plus short path
@@ -1321,6 +1349,8 @@ fn div_nz(a: int, b: int) -> int requires b != 0 = match div(a, b) { Done(v) => 
 fn sum(a: &text(i), b: &text(j)) -> result[int, perr] { let x = number(a)?; let y = number(b)?; Ok(x + y) }  // result/option built in; '?' returns the Err
 fn span(r: (int(lo), int(hi))) -> int(hi - lo) requires lo <= hi { let (a, b) = r; b - a }   // tuple params; nested: let ((a, b), c) = e; linear if a part is
 fn head_or(o: option[arr(int)], d: int) -> int = match o { None => d, Some(a) => { let h = if len(a) > 0 { a[0] } else { d }; free(a); h } }   // arrays as type arguments
+convert fn from_perr(e: perr) -> app_error = Parse(e)   // '?' on result[_, perr] in a fn returning result[_, app_error] returns Err(from_perr(e))
+println(r.area()); v = v.vec_push(x); a.free(); 5.twice().twice();   // method calls: x.f(a) is f(x, a) (x borrowed/moved as f's first param says)
 fn sum(a: &arr(int, n)) -> int { var i = 0; var s = 0; while i < n invariant 0 <= i && i <= n decreases n - i { s = s + a[i]; i = i + 1; } s }
 while i < n invariant 0 <= i && i <= n decreases n - i { if a[i] == x { break; } i = i + 1; }   // after: !(i < n) or a[i] == x
 for i in 0..n invariant forall k :: 0 <= k && k < i ==> a[k] == 0 { a[i] = 0; }   // after (n >= 0): the invariant at i == n
@@ -1676,7 +1706,8 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
   handled by the C side). A blocking C call blocks its worker thread;
   C writes to stdout bypass Tygin's task output buffer.
 - `?` works only in a `fn` whose result is written `result[..]` /
-  `option[..]`, with the same error type (no conversion), and only in
+  `option[..]`, with the same error type or one `convert fn` between
+  the two (no chaining of conversions), and only in
   statements of the body, tail branches, loop bodies and branches of
   statement `if`/`match`es: not in branches whose value is used, loop
   conditions/invariants, loops inside closures, `&&`/`||` right sides
@@ -1686,6 +1717,12 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
   desugared `match` is one statement for error recovery, so a
   structural error in a `?` operand hides errors in the rest of the
   function.
+- Method calls: `x.f(..)` is decided by the name `f` program-wide (a
+  field of function type anywhere makes it a field call), not by `x`'s
+  type; a name that is both is an error. Functions of a file imported
+  with `as` cannot be called as methods (`m.f(x)`), static/type
+  arguments cannot be written (`x.f[T = int]()` parses as an index), and
+  there is no lookup by receiver type (`v.push` for `vec_push`).
 - Gradual verification: only array indices, divisors and `match`
   coverage become runtime checks in a checked fn; callee `requires`,
   `slice`/`byte_at`/`arg` bounds, `arr_new` lengths, invariants and

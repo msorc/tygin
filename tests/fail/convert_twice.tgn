@@ -1,0 +1,9 @@
+// expect: a second conversion from low to high: 'up' is one already (line 6)
+// '?' must never choose between two conversions.
+enum low { Bad }
+enum high { Worse, Wrapped }
+
+convert fn up(e: low) -> high = Worse
+convert fn up2(e: low) -> high = Wrapped
+
+fn main() { println(up2(Bad)); }

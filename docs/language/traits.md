@@ -128,6 +128,9 @@ A trait bound alone does not imply `Copy`: records implement traits too,
 so a `T: Shape` value must be used exactly once (borrow it with `&T`, or
 add `Copy`, `Eq`, `Ord` or `Show`, which all imply `Copy`).
 
+With [method-call syntax](basics.md#method-calls) the same call reads
+`x.area()`, resolved the same way.
+
 A method for one type can be used as a [function value](functions.md):
 `let f = area[Self = Tile];`.
 

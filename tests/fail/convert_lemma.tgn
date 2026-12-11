@@ -1,0 +1,6 @@
+// expect: 'convert' applies only to 'fn', found 'lemma'
+enum low { Bad }
+
+convert lemma up(e: low) ensures true { }
+
+fn main() { println(1); }

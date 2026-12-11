@@ -300,7 +300,9 @@ fn main() {
 ```
 
 A field read `b.on_click` gives the value, and `b.on_click(x)` calls
-it (`x.f(...)` is a call through a field, not a method call). A function value in a field or
+it: `x.f(...)` calls the field when some record declares a field `f`
+of function type, and is otherwise the [method call](basics.md#method-calls)
+`f(x, ...)` (a name that is both is an error). A function value in a field or
 payload does not make the record or enum linear and holds nothing for
 `free`. In an `if` or `match` whose branches give different named
 functions, the branches must agree on one type: annotate the value

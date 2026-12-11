@@ -1,0 +1,7 @@
+// expect: the parameter of 'convert fn up' must be an error type written without indices, by value, found &low
+enum low { Bad }
+enum high { Worse }
+
+convert fn up(e: &low) -> high = Worse
+
+fn main() { println(up(Bad)); }

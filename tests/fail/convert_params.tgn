@@ -1,0 +1,7 @@
+// expect: 'convert fn up' takes 2 parameters, but a conversion takes exactly one (the error)
+enum low { Bad }
+enum high { Worse(code: int) }
+
+convert fn up(e: low, code: int) -> high = Worse(code)
+
+fn main() { println(up(Bad, 1)); }

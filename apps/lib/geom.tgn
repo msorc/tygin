@@ -1,0 +1,24 @@
+// Points and boxes, imported by examples/methods.tgn as 'g'. The file
+// calls its own functions with method syntax (b.width()); qualified
+// importing renames those calls with the rest of the file.
+
+type box(w, h) requires w >= 0 && h >= 0 {
+  w: int(w),
+  h: int(h),
+}
+
+impl box {
+  fn box_new(w: nat, h: nat) -> box(w, h) = box { w: w, h: h }
+
+  // Grows a box: it is used up, a new one comes back.
+  fn widen(b: box(w, h), k: nat) -> box(w + k, h) {
+    let box { w, h } = b;
+    box { w: w + k, h: h }
+  }
+}
+
+fn width(b: &box(w, h)) -> int(w) = b.w
+
+fn height(b: &box(w, h)) -> int(h) = b.h
+
+fn area(b: &box(w, h)) -> int(w * h) = b.width() * b.height()

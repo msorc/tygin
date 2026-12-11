@@ -1,0 +1,12 @@
+// expect: 'a' was already used up
+// x.f() passes x as f's first parameter says: by value, it is moved.
+fn total(a: arr(int, n)) -> int {
+  let k = len(a);
+  free(a);
+  k
+}
+fn main() {
+  let a = arr_new(3, 1);
+  println(a.total());
+  println(a.len());
+}

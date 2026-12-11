@@ -30,6 +30,7 @@ ordinary names):
 | `test` | `test fn name() { ... }` | a test run by `tygin test` ([Testing](tooling.md#testing)) |
 | `checked` | `checked fn f(...)` | unproved indices, divisors and `match` coverage become runtime checks ([Gradual](language/gradual.md)) |
 | `trusted` | `trusted fn f(...)` | a checked fn whose own contract is not proved; may use `assume` ([Gradual](language/gradual.md)) |
+| `convert` | `convert fn f(e: E1) -> E2 = ..` | the conversion `?` applies from errors of type `E1` to `E2` ([Errors](language/errors.md#converting-errors)) |
 | `ghost` | `ghost let s = a;` | a proof-only name, erased ([Proofs](language/proofs.md#ghost-lets)) |
 | `in`, `rev`, `step` | `for i in lo..hi rev step 2` | loop ranges ([Loops](language/loops.md#for)) |
 | `result` | in `ensures` | the function's result, when it has no name |
@@ -100,7 +101,7 @@ From loosest to tightest:
 | `<<` `>>` | shifts: `x * 2^k`, `x / 2^k` rounded down; `k` proved in `0..63` ([Bitwise operators](language/overflow.md#bitwise-operators)) |
 | `+` `-` | add, subtract |
 | `*` `/` `%` | multiply, divide and remainder with C truncation; a divisor is proved `!= 0`; `%` is for ints only |
-| `-x`, `!b`, `~x` | negation, not, bitwise complement (`-x - 1`) |
+| `e?` | unwrap a `result`/`option`, or return its `Err`/`None` (an `Err` converted by a `convert fn` when the error types differ) ([Errors](language/errors.md)) |
 | `e?` | unwrap a `result`/`option`, or return its `Err`/`None` ([Errors](language/errors.md)) |
 | `a[i]`, `v.f`, `f(x)` | index (proved in bounds), field (borrows), call |
 
@@ -123,6 +124,7 @@ element replaced), `old(a)`, `len(a)`, and calls to `spec fn`s.
 | `fn f[T: type](..)`, `fn f[T: Ord + Show](..)` | generic function, with bounds `Eq`, `Ord`, `Copy`, `Show` or a trait | [Generics](language/generics.md) |
 | `decreases a, b` | lexicographic measure | [Proofs](language/proofs.md#lexicographic-measures) |
 | `checked fn`, `trusted fn` | runtime checks where proofs fail; unproved own contract | [Gradual](language/gradual.md) |
+| `convert fn f(e: E1) -> E2 = ..` | how `?` turns an `Err(e)` of type `E1` into one of type `E2`; one per pair, no `requires` | [Errors](language/errors.md#converting-errors) |
 | `test fn t() { .. }` | a test | [Testing](tooling.md#testing) |
 | `lemma l(..) requires P ensures Q { .. }` | a proved, erased fact; called like a function | [Proofs](language/proofs.md#lemmas) |
 | `axiom a(..) requires P ensures Q` | a trusted fact | [Proofs](language/proofs.md#axioms) |
@@ -163,6 +165,7 @@ element replaced), `old(a)`, `len(a)`, and calls to `spec fn`s.
 | `for x in a { .. }`, `for i, x in a { .. }` | over an array or text | [Loops](language/loops.md#over-arrays-for-x-in-a) |
 | `for x in l { .. }`, `for i, x in l { .. }` | over a list (an enum with an empty variant and an element + rest variant), borrowed; `i < n` and termination from a length index | [Loops](language/loops.md#over-lists-for-x-in-l) |
 | `break;`, `continue;` | statements only | [Loops](language/loops.md#break-and-continue) |
+| `x.f(a, b)` | the method call `f(x, a, b)` (`x` passed as `f`'s first parameter says); a call through the field when some record has a field `f` of function type | [Basics](language/basics.md#method-calls) |
 | `f[n = e](..)`, `V[i = e](..)`, `f[T = int](..)`, `None[T = int]` | static and type arguments, when they cannot be inferred | [Indexed types](language/indexed-types.md), [Generics](language/generics.md) |
 | `\|x\| x + k`, `\|x: int\| -> int requires x > 0 { .. }`, `\|\| 42` | a closure (copies at most four small captured values) | [Function values](language/functions.md#closures) |
 | `spawn f(args);` | start a task | [Concurrency](language/concurrency.md#spawn) |

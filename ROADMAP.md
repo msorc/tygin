@@ -26,9 +26,8 @@ or becomes a general-purpose language that also verifies.
    `var`s; arrays of arrays (`vec[arr(int)]`).
 4. **Language polish.** Closures that capture linear values (linear
    themselves: called once, or borrowed), function values and more than
-   four words; arrays and messages of function values; method-call
-   syntax; error conversion between error types
-   for `?`, `?` in loops inside closures; overflow checking
+   four words; arrays and messages of function values; `?` in loops
+   inside closures; overflow checking
    as an error by default: phase 1 is done (warnings by default,
    `--no-check-overflow`, `overflow off|warn|check` per file); what
    remains is bounds for the 55 of 70 repository programs that fail

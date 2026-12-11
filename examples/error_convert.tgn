@@ -1,0 +1,62 @@
+// Error conversion for '?': a parser has its own error type, the
+// program has a larger one. 'convert fn' declares how a parse error
+// becomes a program error; every '?' on a result[_, perr] inside a
+// function returning result[_, app_error] then returns Err(from_perr(e)).
+
+enum perr { Empty, NotDigit(at: int) }
+
+enum app_error { Parse(e: perr), TooBig(n: int) }
+
+// One conversion per pair of types, no 'requires': every error converts.
+convert fn from_perr(e: perr) -> app_error = Parse(e)
+
+fn digit(t: &text(n), i: int) -> result[int, perr] {
+  if i < 0 || i >= n {
+    Err(Empty)
+  } else {
+    let b = byte_at(t, i);
+    if b < 48 || b > 57 { Err(NotDigit(i)) } else { Ok(b - 48) }
+  }
+}
+
+fn small(x: int) -> result[int, app_error] =
+  if x > 5 { Err(TooBig(x)) } else { Ok(x) }
+
+// Both error types meet here: digit's are converted, small's pass as they are.
+fn sum2(t: &text(n)) -> result[int, app_error] {
+  let a = digit(t, 0)?;
+  let b = small(digit(t, 1)?)?;
+  Ok(a + b)
+}
+
+// A '?' in a loop returns from the function, converted the same way.
+fn total(t: &text(n)) -> result[int, app_error] {
+  var s = 0;
+  for i in 0..n {
+    s = s + digit(t, i)?;
+  }
+  Ok(s)
+}
+
+fn show(r: result[int, app_error]) {
+  match r {
+    Ok(v) => println(v),
+    Err(e) => println(e),
+  }
+}
+
+fn main() {
+  let a = text_of("34");
+  show(sum2(a));
+  show(total(a));
+  free(a);
+  let b = text_of("3x");
+  show(sum2(b));
+  show(total(b));
+  free(b);
+  let c = text_of("39");
+  show(sum2(c));
+  free(c);
+  // A conversion is an ordinary function too.
+  println(from_perr(Empty));
+}

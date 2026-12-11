@@ -11,7 +11,7 @@ import (
 
 func (fs *fstate) arity(e *syntax.CallE, n int) {
 	if len(e.Args) != n {
-		errf(e.Pos, "'%s' takes %d argument(s), got %d", e.Name, n, len(e.Args))
+		argCount(e, n)
 	}
 	if len(e.StaticArgs) > 0 {
 		errf(e.Pos, "built-in '%s' takes no static arguments", e.Name)
@@ -184,6 +184,7 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 	if e.Field != nil {
 		// x.f(args): through the function value in a field. Messages
 		// name the call 'x.f'.
+		fs.methodCheck(e) // method.go: f must not also be a function
 		indirectTy = fs.fieldFnCall(e)
 		indirect = fs.c.fnSig(indirectTy)
 		e.Name = describe(e.Field)
@@ -253,6 +254,9 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 		if g == nil {
 			// The arguments are not checked: they may be moved or borrowed.
 			fs.lenientIn(e)
+			if e.Method != "" {
+				return fs.unknownMethodCall(e)
+			}
 			return fs.unknownName(e.Pos, "function", e.Name)
 		}
 		callee, tys = fs.genericCall(e, g, argTy)
@@ -287,7 +291,7 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 		}
 	}
 	if len(e.Args) != len(callee.Params) {
-		errf(e.Pos, "'%s' takes %d argument(s), got %d", e.Name, len(callee.Params), len(e.Args))
+		argCount(e, len(callee.Params))
 	}
 
 	m := map[string]static.Term{}

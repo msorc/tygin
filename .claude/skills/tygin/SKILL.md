@@ -328,7 +328,9 @@ Then add invariants and `requires` until `tygin emit-c` shows no
 - **Fallible steps**: return `result[T, E]` (built in: `Ok(v)`,
   `Err(e)`, with your own error enum `E`) or `option[T]`, and chain with
   `let x = step(a)?;`: on `Err` the function returns it at once. The
-  function's `E` must equal each operand's; no owned linear value may be
+  function's `E` must equal each operand's, or a `convert fn from_perr(e:
+  perr) -> app_error = Parse(e)` must exist (one per pair of types, by
+  value, no `requires`), which `?` then applies; no owned linear value may be
   alive at a `?` (free it first, and in a loop nothing owned from before
   the loop either); `?` works in loop bodies, not in loop conditions or
   invariants. See
@@ -363,9 +365,14 @@ Then add invariants and `requires` until `tygin emit-c` shows no
 - No exceptions: failure is a `result`/`option` value, propagated with
   `?`.
 - No `return`, `+=`, `loop`, globals or constants (write `fn cap() ->
-  int(100) = 100`) or method-call syntax (`x.m()`). Function values exist
+  int(100) = 100`). Method-call syntax is sugar: `x.f(a)` is `f(x, a)`
+  (`r.area()`, `a.len()`, `v = v.vec_push(x)`, `a.free()`), `x` passed as
+  `f`'s first parameter says; no lookup by type (`v.push` is not
+  `vec_push`) and not for functions of an `as` import (`m.f(x)`).
+  Function values exist
   (`f: fn(int) -> int`, pass a top-level function by name, or a closure
-  `|x| x + k`), and `b.on_click(x)` calls a field's function. A closure
+  `|x| x + k`), and `b.on_click(x)` calls a field's function (a field of
+  function type wins over a method; a name that is both is an error). A closure
   captures at most four small copyable locals (ints, bools, floats,
   strs, payload-free enums) by value: never an array, record, text or
   other function value (make it a parameter of the closure, or compute

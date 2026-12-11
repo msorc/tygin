@@ -1,0 +1,13 @@
+// expect: 'b.on(...)' is ambiguous: 'on' is a function, and a field of 'button'
+// x.f(args) never picks between a field of function type and a function.
+type button { on: fn(int) -> int }
+impl button {
+  fn mk(f: fn(int) -> int) -> button = button { on: f }
+}
+fn on(b: &button, x: int) -> int = x
+fn inc(x: int) -> int = x + 1
+fn main() {
+  let b = mk(inc);
+  println(b.on(2));
+  free(b);
+}

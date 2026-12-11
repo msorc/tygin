@@ -42,6 +42,58 @@ A function's name without parentheses is a value of a function type
 like `fn(int) -> int`, which can be passed, stored and called, and so is a closure `|x: int| x + k`: see
 [Function values](functions.md).
 
+## Method calls
+
+`x.f(a, b)` is another way to write `f(x, a, b)`: the value before the
+`.` becomes the first argument, passed exactly as `f`'s first parameter
+says (borrowed by a `&` parameter, moved by an owned one, copied when it
+is a scalar). It works for every function: your own, trait methods,
+generics, library functions and built-ins, and calls chain left to
+right.
+
+```tygin
+import "std/vec"
+
+fn twice(x: int) -> int(2 * x) = x + x
+
+fn first(a: &arr(int, n)) -> int requires n > 0 = a[0]
+
+fn main() {
+  println(5.twice().twice());  // twice(twice(5)): 20
+  let a = arr_new(3, 7);
+  println(a.len());    // len(a): 3
+  println(a.first());  // first(a): borrowed, a stays usable
+  a.free();            // free(a)
+  var v = vec_new(0);
+  v = v.vec_push(4);  // vec_push(v, 4) uses v up and returns the new vec
+  println(v.vec_len());
+  free(v);
+}
+```
+
+It is only syntax: proofs, error messages (`'first' takes 1
+argument(s), got 2`, with a note that the value before the `.` counts)
+and the C code are those of the plain call, and it works in contracts and
+invariants too (`ensures result == a.all_below(n, m)`). `tygin fmt`
+keeps the call as written.
+
+Which call `x.f(args)` is depends on the name `f` alone:
+
+- when some record declares a field `f` holding a
+  [function value](functions.md#records-enums-and-vars), it calls that
+  field;
+- otherwise it is the method call `f(x, args)`, with `f` found like any
+  call's name (a local function value, a function, a trait method, a
+  built-in, a variant);
+- when `f` is both such a field and a function, it is an error
+  ("'b.on(...)' is ambiguous"), never a silent choice: write `on(b, x)`
+  for the function, or `let g = b.on; g(x)` for the field.
+
+Functions of a file imported with `as` are called the usual way,
+`m.f(x)`: `x.f()` does not look inside `m`. Library functions keep
+their full names (`v.vec_push(x)`, not `v.push(x)`): there is no
+overloading, so a short name could not say which collection it means.
+
 ## Blocks, `let` and `if`
 
 ```tygin

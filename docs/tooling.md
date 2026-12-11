@@ -256,7 +256,11 @@ It supports:
   are scoped by block, so a shadowing `let x` is a different symbol from
   the `x` it hides. References are searched in the file, the files it
   imports and every other open file that shares a file with it; a
-  qualified use `m.f` counts as a use of `f` in the file imported as `m`.
+  qualified use `m.f` counts as a use of `f` in the file imported as `m`,
+  and the `f` of a method call `x.f(..)` is a use of the function `f`
+  (or of the field, when a record has a field `f` of function type: the
+  checker's rule), so rename, references, definition and hover follow
+  method calls.
 - **Rename** (`textDocument/rename`, with `prepareRename`) changes the
   declaration and all references, in every file involved (unsaved
   buffers are used), and keeps the `m.` of qualified uses. It refuses

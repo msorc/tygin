@@ -71,12 +71,11 @@ The rules:
 
 - **The function must return the same kind.** `?` on a
   `result[T, E]` is allowed in a function that returns `result[U, E]`
-  (any `U`, the *same* `E`), and `?` on an `option[T]` in one that
+  (any `U`, the *same* `E`, or an `E` with a [conversion](#converting-errors)
+  to the function's), and `?` on an `option[T]` in one that
   returns `option[U]`. Anything else is an error: "'?' can only be used
   in a function that returns result[T, E] or option[T]", "'?' would
-  return an error of type low, but 'f' returns errors of type high". To
-  change the error type, write a small function that matches and wraps
-  it (`Err(e) => Err(Parse(e))`; see `examples/errors.tgn`).
+  return an error of type low, but 'f' returns errors of type high".
 - **Where it may appear.** In a statement of the function body (`let`,
   `var`, assignment, expression statement, `spawn`), in the body's
   result, and in the branches of an `if`, `match` or `select` that *is*
@@ -100,6 +99,68 @@ The rules:
   stay known: after `let v = wrap(x)?;` with
   `fn wrap[T: type](v: T) -> option[T] = Some(v)`, `assert v == x`
   holds.
+
+## Converting errors
+
+A parser has its own error type; the program that uses it has a larger
+one. `convert fn` declares how one becomes the other, and every `?`
+whose operand's error type is the parameter's, in a function whose
+error type is the result's, applies it on the way out:
+
+```tygin
+enum perr { Empty, NotDigit(at: int) }
+
+enum app_error { Parse(e: perr), TooBig(n: int) }
+
+convert fn from_perr(e: perr) -> app_error = Parse(e)
+
+fn digit(t: &text(n), i: int) -> result[int, perr] {
+  if i < 0 || i >= n {
+    Err(Empty)
+  } else {
+    let b = byte_at(t, i);
+    if b < 48 || b > 57 { Err(NotDigit(i)) } else { Ok(b - 48) }
+  }
+}
+
+fn small(x: int) -> result[int, app_error] =
+  if x > 5 { Err(TooBig(x)) } else { Ok(x) }
+
+fn sum2(t: &text(n)) -> result[int, app_error] {
+  let a = digit(t, 0)?;          // an Err(e) returns Err(from_perr(e))
+  let b = small(digit(t, 1)?)?;  // small's errors pass as they are
+  Ok(a + b)
+}
+
+fn main() {
+  let t = text_of("3x");
+  match sum2(t) {
+    Ok(v) => println(v),
+    Err(e) => println(e),  // Parse(NotDigit(1))
+  }
+  free(t);
+}
+```
+
+A conversion is an ordinary function (verified, and callable as
+`from_perr(e)` too) with these limits, each an error at its
+declaration:
+
+- exactly one parameter, the error, **by value** and written without
+  indices (`e: perr`), and one result written the same way: the types
+  are compared as written in `result[T, E]`;
+- no `requires`, since every error of the type must convert (`ensures`
+  is fine), no type parameters, not `checked`/`trusted`;
+- **at most one per pair of types**, so a `?` never chooses between
+  functions; there is no chaining (`a -> b` and `b -> c` do not give
+  `a -> c`: declare that one too).
+
+It also works in loops, generic functions and closures whose result is
+`result[.., E]`. Because a `?` may call any conversion, the termination
+check counts a call from every function with a `?` to every conversion:
+a conversion that calls back into a recursive function with `?` joins
+its group and needs `decreases`. `examples/error_convert.tgn` has the
+whole program.
 
 ## `maybe`, checked and trusted functions
 
@@ -206,7 +267,9 @@ so the proofs, the linearity checks and the generated C are those of an
 ordinary `match`. Where the rest of the function is not the rest of the
 block (in a loop body, or a branch of a statement `if`/`match`), the
 `Err` arm is an early return instead: `Err(e) => { return Err(e); }`.
-Tygin has no `return` you can write; this one exists only for `?`. The
+With a [conversion](#converting-errors) the `Err` arm is
+`Err(e) => Err(from_perr(e))`, filled in once the operand's error type
+is known. Tygin has no `return` you can write; this one exists only for `?`. The
 checker checks the returned value as the function's result there and
 treats the rest of that path as never reached, like after a `break`;
 in C it is a plain `return`. `tygin fmt` keeps the `?` as written.

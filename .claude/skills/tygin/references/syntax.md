@@ -37,7 +37,9 @@ Declarations (top level, any order; lemmas may only call earlier lemmas):
 | `enum list(n: nat) { Nil where n == 0, Cons(head: int, tail: list(m)) where n == m + 1 }` | recursive: linear, heap |
 | `enum option[T: type] { None, Some(value: T) }` | generic enum; `None[T = int]` if the type is not clear |
 | `result[T, E]` (`Ok(value)`, `Err(error)`), `option[T]` (`Some(value)`, `None`) | built in, no declaration needed; a program's own `option`/`result` replaces them |
-| `let x = f(a)?;` | in a fn returning `result[U, E]` (same `E`) or `option[U]`: the Ok/Some value, else the function returns the Err/None at once (also from loop bodies and statement `if`/`match` branches); not in loop conditions/invariants or in branches whose value is used; no owned linear value may be alive at the `?` |
+| `x.f(a, b)` | method call: exactly `f(x, a, b)` (`x` borrowed/moved as `f`'s first parameter says); any fn, trait method, generic or built-in: `r.area()`, `a.len()`, `v = v.vec_push(1)`; a record field of function type is called instead (`b.on_click(x)`), a name that is both is an error |
+| `convert fn up(e: low) -> high = Wrapped(e)` | the conversion `?` applies when an operand's error type is `low` and the function's is `high`; one per pair, by value, no `requires` |
+| `let x = f(a)?;` | in a fn returning `result[U, E]` (same `E`, or a `convert fn` from the operand's) or `option[U]`: the Ok/Some value, else the function returns the Err/None at once (also from loop bodies and statement `if`/`match` branches); not in loop conditions/invariants or in branches whose value is used; no owned linear value may be alive at the `?` |
 | `type order(s: State, p) requires p >= 0 { state: State(s), price: int(p) }` | record: linear; built only in its impl |
 | `impl order { fn ... }` | the only place to write `order { .. }` and `let order { .. } = o;` |
 | `spec fn sorted(a: arr(int), n: int) -> bool = ...` | erased; without `= ...` it is uninterpreted |
@@ -531,8 +533,10 @@ fn main() {
 
 No `?` in a loop's condition, invariant or measure, in a loop inside a
 closure, in a branch whose value is used later (`let v = if c { f()? } else { 0 };`), right of `&&`/`||`,
-or in `assert`/contracts/lemmas. To change the error type, write a
-function that matches and wraps (`Err(e) => Err(Parse(e))`). `maybe[T]`
+or in `assert`/contracts/lemmas. To change the error type, declare
+`convert fn from_bad(e: bad) -> app_error = Parse(e)`: every `?` on a
+`result[_, bad]` in a function returning `result[_, app_error]` then
+returns `Err(from_bad(e))`. `maybe[T]`
 from `try_get`/`try_div` is not an `option`: convert it with
 `match try_get(a, i) { Just(v) => Ok(v), Nothing => Err(Missing) }`,
 then use `?`. `?` works in `checked fn` and `trusted fn` too.

@@ -505,6 +505,13 @@ func (p *parser) decl1() *FnDecl {
 		}
 		d.Test = true
 		t = p.next()
+	} else if t.Kind == Ident && t.Text == "convert" {
+		if !p.is("fn") {
+			panic(bail{diag.Errorf(p.peek().Pos, "'convert' applies only to 'fn', found %s", p.peek()).
+				Note("write 'convert fn name(e: E1) -> E2 = ...': the conversion '?' uses from errors of type E1 to E2")})
+		}
+		d.Convert = true
+		t = p.next()
 	} else if t.Kind == Ident && (t.Text == "checked" || t.Text == "trusted") {
 		if !p.is("fn") {
 			panic(bail{diag.Errorf(p.peek().Pos, "'%s' applies only to 'fn', found %s", t.Text, p.peek()).
@@ -1174,9 +1181,10 @@ func (p *parser) postfix(e Expr) Expr {
 			fe := &FieldE{Node: Node{Pos: e.Info().Pos}, X: e, Field: f.Text}
 			e = fe
 			if p.is("(") {
-				// x.f(args): a call through a function value in a field.
+				// x.f(args): a call through a function value in a
+				// field, or the method call f(x, args) (check/method.go).
 				c := p.call(f)
-				c.Name, c.Field = "", fe
+				c.Name, c.Field, c.Method = "", fe, f.Text
 				c.Pos = fe.Pos
 				e = c
 			}

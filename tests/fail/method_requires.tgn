@@ -1,0 +1,7 @@
+// expect: precondition of 'first' may not hold
+fn first(a: &arr(int, n)) -> int requires n > 0 = a[0]
+fn main() {
+  let a = arr_new(0, 1);
+  println(a.first());
+  free(a);
+}

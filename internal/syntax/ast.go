@@ -130,6 +130,12 @@ type (
 		// Field is set for a call through a function value held in a
 		// record field, x.f(args); Name is then "".
 		Field *FieldE
+		// Method is set by the parser for every x.f(args): the name f,
+		// renamed like a call's name by qualified imports. Unless f is a
+		// field that holds a function value, the checker rewrites the
+		// call to the method call f(x, args) (Field nil, Name = Method;
+		// check/method.go), and Method stays set to say so.
+		Method string
 		// Fmt is set for an interpolated text f"...": Name is FmtName and
 		// Args are the holes' expressions, in order.
 		Fmt []FmtPart
@@ -593,6 +599,10 @@ type FnDecl struct {
 	// unproved). See docs/language/gradual.md.
 	Checked bool
 	Trusted bool
+	// Convert marks 'convert fn': the conversion between two error
+	// types that '?' applies when an operand's error type differs from
+	// the function's (check/convert.go).
+	Convert bool
 	// Test marks 'test fn': run by 'tygin test', not part of the program
 	// (docs/tooling.md, "Testing").
 	Test bool

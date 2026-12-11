@@ -56,6 +56,19 @@ func (c *checker) buildGroups(prog *syntax.Program) []*diag.Error {
 						spawned[sp.Call] = true
 					}
 				}
+			case *syntax.MatchE:
+				// A '?' on a result may call any conversion (convert.go).
+				if x.Try != nil && x.Try.Kind == "result" {
+					for _, t := range c.convertNames() {
+						if _, ok := index[t]; ok && !seen[t] {
+							seen[t] = true
+							edges[n] = append(edges[n], t)
+							if t == n {
+								self[n] = true
+							}
+						}
+					}
+				}
 			case *syntax.CallE:
 				if spawned[x] {
 					return

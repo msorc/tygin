@@ -1,0 +1,4 @@
+// expect: a function of a file imported with 'as' cannot be called as a method: write q.need_pos(x, ...)
+import "lib/qual_lib" as q
+
+fn main() { println(5.need_pos()); }
