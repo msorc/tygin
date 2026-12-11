@@ -86,3 +86,11 @@ func TestPrettyLet(t *testing.T) {
 		t.Errorf("got %s, want %s", got, want)
 	}
 }
+
+// The contents of an array of rows: each row without its length (-1).
+func TestPrettyRows(t *testing.T) {
+	v := "(store ((as const (Array Int (Array Int Int))) ((as const (Array Int Int)) 0)) 2 (store (store ((as const (Array Int Int)) 7) (- 1) 3) 0 5))"
+	if got, want := prettyValue(v), "[2: [0: 5, others: 7], others: [others: 0]]"; got != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
+}

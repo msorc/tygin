@@ -13,6 +13,10 @@ const (
 	SBool
 	SArrInt  // the contents of an array of ints (or enum tags)
 	SArrBool // the contents of an array of bools
+	// SArr2Int is the contents of an array of int rows (an array of
+	// arrays): row i is entry i, an int array whose entry -1 holds the
+	// row's length (check/rows.go).
+	SArr2Int
 )
 
 func (s Sort) String() string {
@@ -23,6 +27,8 @@ func (s Sort) String() string {
 		return "arr(int)"
 	case SArrBool:
 		return "arr(bool)"
+	case SArr2Int:
+		return "arr(arr(int))"
 	case SFloat:
 		return "float"
 	}
@@ -37,6 +43,8 @@ func (s Sort) smt() string {
 		return "(Array Int Int)"
 	case SArrBool:
 		return "(Array Int Bool)"
+	case SArr2Int:
+		return "(Array Int (Array Int Int))"
 	case SFloat:
 		return "TgF"
 	}
@@ -45,22 +53,32 @@ func (s Sort) smt() string {
 
 // ArrayOf is the contents sort of an array with elements of sort s.
 func ArrayOf(s Sort) Sort {
-	if s == SBool {
+	switch s {
+	case SBool:
 		return SArrBool
+	case SArrInt:
+		return SArr2Int
 	}
 	return SArrInt
 }
 
 // ElemOf is the element sort of a contents sort.
 func ElemOf(s Sort) Sort {
-	if s == SArrBool {
+	switch s {
+	case SArrBool:
 		return SBool
+	case SArr2Int:
+		return SArrInt
 	}
 	return SInt
 }
 
-// IsArray reports whether s is a contents sort.
+// IsArray reports whether s is a contents sort (of a one-dimensional
+// array; Is2D for an array of rows).
 func (s Sort) IsArray() bool { return s == SArrInt || s == SArrBool }
+
+// Is2D reports whether s is the contents sort of an array of rows.
+func (s Sort) Is2D() bool { return s == SArr2Int }
 
 // Term is a static (compile-time) term. Static terms index runtime
 // types: a value of type int(t) is known to equal t.
@@ -429,6 +447,11 @@ func (a *App) String() string {
 	case "ite":
 		return fmt.Sprintf("if %s { %s } else { %s }", a.Args[0], a.Args[1], a.Args[2])
 	case "select":
+		if c, ok := a.Args[1].(IntC); ok && c.V == -1 {
+			if row, ok := a.Args[0].(*App); ok && row.Op == "select" && row.Args[0].Sort().Is2D() {
+				return "len(" + row.String() + ")" // a row's length (check/rows.go)
+			}
+		}
 		return wrap(a.Args[0], precAtom) + "[" + a.Args[1].String() + "]"
 	case "store":
 		return wrap(a.Args[0], precAtom) + "[" + a.Args[1].String() + " := " + a.Args[2].String() + "]"

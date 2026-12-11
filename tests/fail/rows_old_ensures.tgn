@@ -1,0 +1,10 @@
+// expect: may not hold
+// old(g)[i][j] is the contents on entry: a write into a row is seen.
+fn clear(g: &arr(arr(int), n))
+  requires n > 0 && len(g[0]) > 0
+  ensures g[0][0] == old(g)[0][0]
+{
+  g[0][0] = 0;
+}
+
+fn main() { }

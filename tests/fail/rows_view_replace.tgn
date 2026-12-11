@@ -1,0 +1,11 @@
+// expect: cannot write into this array: 'g' is part of a borrowed value, which is read-only
+// replace on a row of an array bound by a borrowed match would write it.
+enum box { B(g: arr(arr(int))) }
+
+fn poke(b: &box) -> int {
+  match b {
+    B(g) => if len(g) > 0 && len(g[0]) > 0 { replace(g[0], 0, 3) } else { 0 },
+  }
+}
+
+fn main() { }

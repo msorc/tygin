@@ -1,0 +1,22 @@
+// expect: assertion may not hold
+// A vec of rows (vec[arr(int)]) keeps its rows' contents in its slot: a
+// callee writing into one through the vec changes them.
+import "std/vec"
+
+fn poke(v: &vec[arr(int)](n, c)) {
+  if n > 0 && len(v.data[0]) > 0 {
+    v.data[0][0] = 1;
+  }
+}
+
+fn main() {
+  var v = vec_empty[T = arr(int)]();
+  v = vec_push(v, arr_new(2, 5));
+  if len(v.data[0]) > 0 {
+    v.data[0][0] = 5;
+    assert v.data[0][0] == 5;
+    poke(v);
+    assert v.data[0][0] == 5;
+  }
+  free(v);
+}

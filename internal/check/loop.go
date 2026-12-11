@@ -677,12 +677,17 @@ func (fs *fstate) loopStmt(cond func() static.Term, invs []syntax.Expr, decs []s
 	reassignedIn(body, re)
 	fw := map[string]map[string]bool{}
 	fieldWritesIn(body, fw)
+	rw := map[string]bool{}
+	fs.c.rowWritesIn(body, rw)
+	fs.fnValueWritesIn(body, names, rw)
 	for _, b := range fs.mutables() {
 		if names[b.name] {
 			fs.havoc(b, re[b.name])
 			if !re[b.name] {
 				fs.havocFields(b, fw[b.name])
 			}
+		} else if rw[b.name] {
+			fs.havocRows(b) // writes into rows: lengths kept (rows.go)
 		}
 	}
 	var iv static.Term

@@ -94,7 +94,7 @@ func tupPartStatic(e *syntax.FieldE, look lookupFn) (static.Term, bool) {
 	case s.term != nil:
 		return s.term, true
 	case s.arrLen != nil:
-		noRows(s.rows, e.Pos, describe(e))
+		noRows(s, e.Pos, describe(e))
 		if s.arrData != nil {
 			return s.arrData, true // its contents, like an array variable
 		}

@@ -172,9 +172,14 @@ func (fs *fstate) poisonAfter(node syntax.Expr, binds []boundName) {
 		fw := map[string]map[string]bool{}
 		fieldWritesIn(node, fw)
 		mark := len(fs.vars)
+		rw := map[string]bool{}
+		fs.c.rowWritesIn(node, rw)
+		fs.fnValueWritesIn(node, assigned, rw)
 		for _, b := range fs.mutables() {
 			if assigned[b.name] {
 				fs.havoc(b, re[b.name] || fw[b.name] != nil) // a field write may have changed indices
+			} else if rw[b.name] {
+				fs.havocRows(b) // rows.go
 			}
 		}
 		for _, v := range fs.vars[mark:] {

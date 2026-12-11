@@ -82,7 +82,7 @@ Comments are `// ...` and `/* ... */`.
 | `option[fn() -> int]`, `vec[own fn(int) -> int]`, `keep[T = fn(int) -> int]`, `option[fn(x: int) -> int requires x > 0]` | function types as type arguments, with indices and contracts too (an instance of its own; calls through its values use the contract); `fn` is `Copy`, `own`/`once` make the instance linear | [Generics](language/functions.md#generics) |
 | `(T, U)`, `(a: T, b: U)` | a tuple: a result, a parameter, a `let` or a `var` (reassigned whole); nests; linear if a part is (named parts in results only); not borrowed | [Records](language/records.md#tuples) |
 | `t.0`, `t.1.0`, `len(t.1)` | a part of a tuple variable or parameter: a copy of a copyable part at run time, its value in contracts and invariants | [Records](language/records.md#tuples) |
-| `arr(arr(int), n)` | an array of rows of any lengths: `g[i][j]` reads and writes in place, `len(g[i])` is tracked (contents are not) | [Arrays](language/arrays.md#arrays-of-arrays) |
+| `arr(arr(int), n)` | an array of rows of any lengths: `g[i][j]` reads and writes in place, `len(g[i])` is tracked, and for rows of ints, fixed widths, simple enums and texts (their lengths) the contents too (`g[i][j]`, `old(g)[i][j]` in contracts; spec fn and lemma parameters `g: arr(arr(int))`) | [Arrays](language/arrays.md#contents-of-rows) |
 | `arr(arr(text), n)`, `arr(arr(order), n)` | rows of linear values: `g[i][j]` borrows in place, `replace(g[i], j, v)`, `free(g)` frees every element | [Arrays](language/arrays.md#rows-of-linear-values) |
 | extern `h` | an opaque linear C handle (`extern type h drop "f"`) | [Calling C](language/ffi.md) |
 | `Self` | the impl's type, in a trait | [Traits](language/traits.md) |

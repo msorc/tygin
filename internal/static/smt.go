@@ -665,7 +665,7 @@ func prettyValue(v string) string {
 	if strings.Contains(v, "store") || strings.Contains(v, "as const") {
 		toks := strings.Fields(strings.NewReplacer("(", " ( ", ")", " ) ").Replace(v))
 		if tree, _ := parseTree(toks, 0); tree != nil {
-			if s, ok := arrayValue(expandLets(tree, nil)); ok {
+			if s, ok := arrayValue(expandLets(tree, nil), false); ok {
 				return s
 			}
 		}
@@ -742,19 +742,29 @@ func scalarValue(s *sexp) (string, bool) {
 	return "", false
 }
 
+// cellValue is an element of an array value: a scalar, or the row of an
+// array of rows (arrayValue).
+func cellValue(s *sexp) (string, bool) {
+	if v, ok := scalarValue(s); ok {
+		return v, true
+	}
+	return arrayValue(s, true)
+}
+
 // arrayValue renders (store ... ((as const (Array Int Int)) d) ...) as
-// [i: v, ..., others: d].
-func arrayValue(s *sexp) (string, bool) {
+// [i: v, ..., others: d]. In a row of an array of rows (row), entry -1
+// is left out: it holds the row's length (check/rows.go).
+func arrayValue(s *sexp, row bool) (string, bool) {
 	var idx []string
 	vals := map[string]string{}
 	for {
 		if len(s.list) == 4 && s.list[0].atom == "store" {
 			i, ok1 := scalarValue(s.list[2])
-			v, ok2 := scalarValue(s.list[3])
+			v, ok2 := cellValue(s.list[3])
 			if !ok1 || !ok2 {
 				return "", false
 			}
-			if _, seen := vals[i]; !seen { // outer stores win
+			if _, seen := vals[i]; !seen && (!row || i != "-1") { // outer stores win
 				idx = append(idx, i)
 				vals[i] = v
 			}
@@ -762,7 +772,7 @@ func arrayValue(s *sexp) (string, bool) {
 			continue
 		}
 		if len(s.list) == 2 && len(s.list[0].list) == 3 && s.list[0].list[0].atom == "as" && s.list[0].list[1].atom == "const" {
-			d, ok := scalarValue(s.list[1])
+			d, ok := cellValue(s.list[1])
 			if !ok {
 				return "", false
 			}

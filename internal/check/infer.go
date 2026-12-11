@@ -351,6 +351,12 @@ func (fs *fstate) index(e *syntax.IndexE) Ty {
 		t = fs.textByte(a, i) // text.go
 	} else if isRow(a.Elem) {
 		t = fs.readElem(a, i, describe(e)) // len(g[i]) in messages
+		if a.Data != nil && a.Data.Sort().Is2D() {
+			if fs.rowIdx == nil {
+				fs.rowIdx = map[*syntax.IndexE]static.Term{}
+			}
+			fs.rowIdx[e] = i // a write into the row stores it back (rows.go)
+		}
 	} else {
 		t = fs.readElem(a, i, fmt.Sprintf("%s[...]", exprName(e.Arr)))
 	}
@@ -367,8 +373,13 @@ func (fs *fstate) readElem(a TyArr, i static.Term, display string) Ty {
 	}
 	v := static.Select(a.Data, i)
 	switch a.Elem.Kind {
-	case syntax.RArr: // a row: its tracked length, fresh contents (rows.go)
+	case syntax.RArr: // a row: its tracked length, and contents when tracked (rows.go)
 		n := fs.fresh("len("+display+")", static.SInt) // named for messages
+		if v.Sort().IsArray() {
+			fs.assume(static.Eq(n, rowLenTerm(v)))
+			fs.assume(static.Bin(">=", n, static.Int(0)))
+			return TyArr{innerOf(a.Elem), n, v}
+		}
 		fs.assume(static.Eq(n, v))
 		fs.assume(static.Bin(">=", n, static.Int(0)))
 		return fs.rowValue(a.Elem, n, display)
@@ -425,8 +436,8 @@ func elemIdx(v Ty) static.Term {
 		if len(v.Idx) == 1 && !v.Lin {
 			return v.Idx[0]
 		}
-	case TyArr: // a row: its length (rows.go)
-		return v.Len
+	case TyArr: // a row: its contents with its length, or its length (rows.go)
+		return rowEntry(v)
 	}
 	return nil
 }
@@ -452,6 +463,15 @@ func (fs *fstate) contents(e syntax.Expr, runtime bool) bool {
 		return fs.payloadPath(e) || runtime && fs.fieldContents(e)
 	case *syntax.UpdE, *syntax.SliceE:
 		return true
+	case *syntax.IndexE:
+		// A row of the static contents of an array of rows (s[i] of a
+		// ghost snapshot, old(g)[i]) is contents too (rows.go).
+		if fs.contents(e.Arr, runtime) {
+			var t static.Term
+			if fs.c.tryFail(func() { t = conv(e.Arr, fs.look, nil) }) == nil {
+				return t.Sort().Is2D()
+			}
+		}
 	case *syntax.CallE:
 		if e.Name == "old" {
 			return true
@@ -1526,6 +1546,11 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 				a.Data = static.Store(a.Data, i, v)
 				b.ty = fs.named(b.name, a, len(fs.vars))
 				fs.wrote = append(fs.wrote, b)
+			} else if ie, ok := s.Arr.(*syntax.IndexE); ok {
+				// g[r][i] = v: the row's new contents go back into g (rows.go)
+				if rp := fs.storeIntoRow(ie, func(row static.Term) static.Term { return static.Store(row, i, v) }, nil); rp != nil {
+					fs.reprove(rp.b, rp.before, rp.parts, s.Pos)
+				}
 			}
 		}
 	case *syntax.ExprS:

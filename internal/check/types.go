@@ -59,8 +59,11 @@ func (c *checker) dataSort(el Elem) (static.Sort, bool) {
 		if c.tagElem(el.Name) {
 			return static.SArrInt, true
 		}
-	case syntax.RArr: // an array of arrays or texts: the rows' lengths (rows.go)
-		return static.SArrInt, true
+	case syntax.RArr: // an array of arrays or texts: the rows (rows.go)
+		if c.rows2D(el) {
+			return static.SArr2Int, true // contents and lengths
+		}
+		return static.SArrInt, true // the lengths only
 	}
 	return 0, false
 }

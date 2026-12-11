@@ -506,7 +506,11 @@ type fstate struct {
 	// element used as a place 'a[i].f' (fieldPlace): a call that writes
 	// an array inside it re-proves the element's invariant (writtenArgs).
 	elemReads map[*syntax.IndexE]TyRec
-	erased    int // > 0 inside code that is erased (asserts, lemma arguments)
+	// rowIdx is the index of the last read of each row a[i] of an array
+	// whose rows' contents are tracked (rows.go): a write into the row,
+	// or a call that writes it, stores the new row at that index.
+	rowIdx map[*syntax.IndexE]static.Term
+	erased int // > 0 inside code that is erased (asserts, lemma arguments)
 	// loop is the innermost loop being checked (nil outside loops).
 	loop *loopCtx
 	// dead is set after a 'break', a 'continue' or an early return
@@ -701,12 +705,13 @@ func (fs *fstate) look(name string) (sym, bool) {
 			}
 			return sym{other: "float"}, true
 		case TyArr:
-			return sym{arrLen: t.Len, arrData: t.Data, opaque: t.Data == nil, rows: isRow(t.Elem)}, true
+			rows, grid := gridSym(t.Elem, t.Data, inInstanceOf(fs.sig.Decl))
+			return sym{arrLen: t.Len, arrData: t.Data, opaque: t.Data == nil, rows: rows, grid: grid}, true
 		case TyData:
 			if t.Len != nil { // a seq: len(s) and s[i..j] know its length
 				return sym{arrData: t.Idx, arrLen: t.Len}, true
 			}
-			return sym{term: t.Idx}, true
+			return dataSym(t.Idx), true
 		case TyEnum:
 			return fs.c.enumSym(t), true
 		case TyChan:
@@ -733,7 +738,8 @@ func (fs *fstate) look(name string) (sym, bool) {
 	if p, ok := strings.CutPrefix(name, "old "); ok {
 		for _, ps := range fs.sig.Params {
 			if a, isArr := ps.Ty.(TyArr); isArr && ps.Name == p && ps.Borrow {
-				return sym{arrData: a.Data, opaque: a.Data == nil, rows: isRow(a.Elem)}, true // the contents on entry
+				rows, grid := gridSym(a.Elem, a.Data, inInstanceOf(fs.sig.Decl))
+				return sym{arrData: a.Data, opaque: a.Data == nil, rows: rows, grid: grid}, true // the contents on entry
 			}
 			if r, isRec := ps.Ty.(TyRec); isRec && ps.Name == p && ps.Borrow {
 				return sym{other: "a " + r.Name, fields: fs.c.fieldSyms(fs.c.recs.at(r.Name), r.Idx)}, true

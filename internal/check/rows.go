@@ -12,21 +12,35 @@ import (
 // Arrays of arrays. An array may hold arrays, arr(arr(int), n), and
 // texts, arr(text, n): its elements, *rows*, are linear like records
 // (built with arr_empty and arr_push, borrowed in place as a[i], swapped
-// with replace, freed with the array). A row's element is any copyable
-// array element (int, a fixed width, bool, float, str, a copyable enum);
-// rows of linear values (arr(arr(text))) are not supported.
+// with replace, freed with the array). A row's element is any array
+// element but a function value.
 //
-// An array of rows tracks, as its contents (TyArr.Data), the rows'
-// lengths: len(a[i]) is the entry i, so a[i][j] proves j < len(a[i])
-// from what the program checked or stored. Joins, loop havoc, borrowed
-// parameters (Post), record slots and old(a) all carry it as they carry
-// int contents. The rows' own contents are not tracked: each read of a
-// row has fresh contents. Writing into a row (a[i][j] = v, or passing
-// a[i] to a '&' parameter that writes) never changes a length, so it is
-// not a write of the outer array's contents (computeWrites' deep places).
+// An array of rows tracks, as its contents (TyArr.Data), its rows:
 //
-// In static expressions the lengths are reachable only as len(a[i]):
-// the array itself is not contents (sym.rows).
+//   - When a row's own contents are an int array (rows of ints, fixed
+//     widths, u64s, simple enums, and rows of texts, whose contents are
+//     the texts' lengths), the contents are two-dimensional (sort
+//     SArr2Int, rows2D): entry i is row i's contents, and its entry -1
+//     holds row i's length (rowLenTerm). So g[i][j] reads D[i][j], a
+//     write g[i][j] = v stores D[i := D[i][j := v]], and every write into
+//     a row is a write of the outer array's contents that keeps every
+//     row's length.
+//   - Otherwise (texts' bytes, rows of bools, floats, records, rows of
+//     rows) only the rows' lengths: entry i is len(a[i]), and a row read
+//     has fresh contents.
+//
+// Joins, loop havoc, borrowed parameters (Post), record slots and old(a)
+// carry them as they carry int contents. A write through an element (a
+// deep place: a[i][j] = v, a[i] lent to a writing '&' parameter) changes
+// no length, so the write analysis has two modes: computeWrites(..,
+// true) (c.dataWrites) leaves deep writes out and decides whether
+// lengths may change; c.writes counts them too. A two-dimensional array
+// written only deeply gets fresh contents with its lengths kept
+// (keepLens: in loop havoc, havocRows, and in a callee's Post).
+//
+// In static expressions a two-dimensional array is contents (g, g[i],
+// g[i][j], old(g)[i][j]; sym.grid) outside generic instances; the
+// lengths are len(a[i]) for every array of rows.
 
 // rowInner maps a row's Elem.Name to its inner element type, so that
 // Elem stays a comparable pair.
@@ -65,6 +79,29 @@ func (fs *fstate) rowValue(el Elem, n static.Term, display string) TyArr {
 	return TyArr{in, n, data}
 }
 
+// rows2D reports whether the array of rows el tracks its rows' contents
+// as a two-dimensional term: rows whose own contents are an int array
+// (not a text's bytes: those stay untracked, as in arr(text)).
+func (c *checker) rows2D(el Elem) bool {
+	if !isRow(el) || el == textItem {
+		return false
+	}
+	s, ok := c.dataSort(innerOf(el))
+	return ok && s == static.SArrInt
+}
+
+// rowLenTerm is the length stored with a row's contents: entry -1.
+func rowLenTerm(row static.Term) static.Term { return static.Select(row, static.Int(-1)) }
+
+// rowEntry is what an array of rows stores for the row v: its contents
+// with its length at -1 (an array of rows of ints), else its length.
+func rowEntry(v TyArr) static.Term {
+	if v.Elem.Kind != syntax.RByte && v.Data != nil && v.Data.Sort() == static.SArrInt {
+		return static.Store(v.Data, static.Int(-1), v.Len)
+	}
+	return v.Len
+}
+
 // rowLen is the length stored for a row value v (nil if v is not one).
 func rowLen(v Ty) static.Term {
 	if a, ok := v.(TyArr); ok {
@@ -73,28 +110,56 @@ func rowLen(v Ty) static.Term {
 	return nil
 }
 
+// stored is the term the contents of a keep for the value vt: elemIdx,
+// or a fresh one of the right sort when vt has none (a poisoned value).
+func (fs *fstate) stored(a TyArr, vt Ty) static.Term {
+	want := static.ElemOf(a.Data.Sort())
+	if v := elemIdx(vt); v != nil && v.Sort() == want {
+		return v
+	}
+	v := fs.fresh("", want)
+	if n := rowLen(vt); n != nil && want == static.SArrInt && a.Data.Sort().Is2D() {
+		fs.assume(static.Eq(rowLenTerm(v), n))
+	}
+	return v
+}
+
+// keepLens is the fact that the rows of the two-dimensional contents
+// after have the lengths of the rows of before: a write into rows never
+// changes their lengths. n, if known, is the number of rows: the
+// quantifier is guarded by it, so that a goal that does not hold gets a
+// counterexample rather than a timeout.
+func keepLens(after, before, n static.Term) static.Term {
+	k := &static.Var{ID: boundID(), Display: "k", S: static.SInt}
+	body := static.Eq(rowLenTerm(static.Select(after, k)), rowLenTerm(static.Select(before, k)))
+	if n != nil {
+		body = static.Implies(static.And(static.Bin("<=", static.Int(0), k), static.Bin("<", k, n)), body)
+	}
+	return &static.Quant{All: true, Vars: []*static.Var{k}, Body: body}
+}
+
 // storeRow records, after replace(arr, i, v) on an array of rows a, the
-// new row's length n at i: the array variable is rebound, or the
-// record slot of a field place is set and the record's invariants are
-// proved again. It returns the old row, of the length stored before.
-func (fs *fstate) storeRow(arr syntax.Expr, root *binding, a TyArr, i, n static.Term, pos diag.Pos) Ty {
+// new row's entry x (rowEntry) at i: the array variable is rebound, or
+// the record slot of a field place is set and the record's invariants
+// are proved again. It returns the old row, as stored before.
+func (fs *fstate) storeRow(arr syntax.Expr, root *binding, a TyArr, i, x static.Term, pos diag.Pos) Ty {
 	display := exprName(arr) + "[...]"
 	if a.Data == nil || root == nil {
 		return fs.elemValue(a.Elem, display)
 	}
-	switch x := arr.(type) {
+	switch y := arr.(type) {
 	case *syntax.VarE:
 		cur, ok := root.ty.(TyArr)
 		if !ok || cur.Data == nil {
 			return fs.elemValue(a.Elem, display)
 		}
 		old := fs.readElem(cur, i, display)
-		cur.Data = static.Store(cur.Data, i, n)
+		cur.Data = static.Store(cur.Data, i, x)
 		root.ty = fs.named(root.name, cur, len(fs.vars))
 		return old
 	case *syntax.FieldE:
 		before, ok := root.ty.(TyRec)
-		_, parts := fieldPath(x)
+		_, parts := fieldPath(y)
 		if !ok {
 			return fs.elemValue(a.Elem, display)
 		}
@@ -104,11 +169,71 @@ func (fs *fstate) storeRow(arr syntax.Expr, root *binding, a TyArr, i, n static.
 		}
 		cur := before.Idx[j]
 		old := fs.readElem(TyArr{a.Elem, a.Len, cur}, i, display)
-		fs.setSlots(root, map[int]static.Term{j: static.Store(cur, i, n)})
+		fs.setSlots(root, map[int]static.Term{j: static.Store(cur, i, x)})
 		fs.reprove(root, before, parts, pos)
 		return old
 	}
 	return fs.elemValue(a.Elem, display)
+}
+
+// rowPlace is a record to re-prove after a write into a row of an
+// array held in one of its fields.
+type rowPlace struct {
+	b      *binding
+	before TyRec
+	parts  []string
+}
+
+// storeIntoRow writes the row place ie (g[i], read just before with its
+// index kept in fs.rowIdx) of a two-dimensional array: row i becomes
+// f(row i), stored back into g (a variable, or the slot of a record's
+// field; keep, if set, sees the record first). It returns the record to
+// re-prove, if any. A row of an array that is itself inside an element
+// (a[k].rows[i]) or of untracked rows changes nothing tracked.
+func (fs *fstate) storeIntoRow(ie *syntax.IndexE, f func(row static.Term) static.Term, keep func(*binding)) *rowPlace {
+	i, ok := fs.rowIdx[ie]
+	if !ok {
+		return nil
+	}
+	delete(fs.rowIdx, ie)
+	switch x := ie.Arr.(type) {
+	case *syntax.VarE:
+		b := fs.lookupBinding(x.Name)
+		if b == nil {
+			return nil
+		}
+		cur, ok := b.ty.(TyArr)
+		if !ok || cur.Data == nil || !cur.Data.Sort().Is2D() {
+			return nil
+		}
+		cur.Data = static.Store(cur.Data, i, f(static.Select(cur.Data, i)))
+		b.ty = fs.named(b.name, cur, len(fs.vars))
+		fs.wrote = append(fs.wrote, b)
+	case *syntax.FieldE:
+		root, parts := fieldPath(x)
+		if root == nil {
+			return nil
+		}
+		b := fs.lookupBinding(root.Name)
+		if b == nil {
+			return nil
+		}
+		before, ok := b.ty.(TyRec)
+		if !ok {
+			return nil
+		}
+		j, ok := fs.c.recs.at(before.Name).Slots[strings.Join(parts, ".")]
+		if !ok || !before.Idx[j].Sort().Is2D() {
+			return nil
+		}
+		if keep != nil {
+			keep(b)
+		}
+		cur := before.Idx[j]
+		fs.setSlots(b, map[int]static.Term{j: static.Store(cur, i, f(static.Select(cur, i)))})
+		return &rowPlace{b, before, parts}
+	}
+	return nil
 }
 
 // rowWrite checks that the row place e (in 'e[j] = v') may be written:
@@ -131,23 +256,34 @@ func (fs *fstate) rowWrite(e syntax.Expr) {
 	fs.wrote = append(fs.wrote, b)
 }
 
-// rowsStatic is the error for an array of arrays used as contents in a
-// static expression.
+// rowsStatic is the error for an array of rows whose contents are not
+// tracked (or not here) used as contents in a static expression.
 func rowsStatic(pos diag.Pos, name string) *diag.Error {
-	return diag.Errorf(pos, "'%s' is an array of arrays; in a static expression write len(%s[i]) for a row's length", name, name).
-		Note("the rows' contents are not tracked, only their lengths (and len(%s) for the number of rows)", name)
+	return diag.Errorf(pos, "'%s' is an array of arrays whose rows' contents are not tracked here; in a static expression write len(%s[i]) for a row's length", name, name).
+		Note("rows of ints, fixed widths, simple enums and rows of texts (their lengths) are contents outside generic instances; other rows are known by their lengths (and len(%s) for the number of rows)", name)
 }
 
-// noRows throws rowsStatic when rows is set; the error is opaque, so a
-// clause of a generic instance (T = text, T = arr(int)) is dropped there.
-func noRows(rows bool, pos diag.Pos, name string) {
-	if rows {
+// noRows throws rowsStatic when s is an array of rows whose contents
+// are not usable here; the error is opaque, so a clause of a generic
+// instance (T = text, T = arr(int)) is dropped there.
+func noRows(s sym, pos diag.Pos, name string) {
+	if s.rows && !s.grid {
 		throwIf(true, rowsStatic(pos, name))
 	}
 }
 
+// gridSym gives the rows and grid marks of the sym of an array whose
+// element is el and contents data: grid when its rows' contents are
+// tracked and usable as contents, which they are not in a generic
+// instance (a clause about T = arr(int) there is dropped).
+func gridSym(el Elem, data static.Term, inst bool) (rows, grid bool) {
+	rows = isRow(el)
+	grid = rows && !inst && data != nil && data.Sort().Is2D()
+	return
+}
+
 // rowLenStatic converts len(a[i]), len(p.rows[i]) and len(old(a)[i])
-// for an array of arrays: entry i of its tracked lengths.
+// for an array of arrays: the length tracked for row i.
 func rowLenStatic(e syntax.Expr, look lookupFn, implicit implicitFn) (static.Term, bool) {
 	ie, ok := e.(*syntax.IndexE)
 	if !ok {
@@ -176,6 +312,9 @@ func rowLenStatic(e syntax.Expr, look lookupFn, implicit implicitFn) (static.Ter
 	}
 	i := conv(ie.Idx, look, implicit)
 	wantSort(ie.Idx, i, static.SInt)
+	if s.arrData.Sort().Is2D() {
+		return rowLenTerm(static.Select(s.arrData, i)), true
+	}
 	return static.Select(s.arrData, i), true
 }
 
@@ -194,4 +333,147 @@ func deepPlace(e syntax.Expr) bool {
 			return false
 		}
 	}
+}
+
+// replaceInRow finishes replace(g[r], i, v), where the array is the row
+// g[r] (a, read in place): the old element is read from the row as it
+// is after v was computed, and for a two-dimensional g the row with v
+// at i is stored back (storeIntoRow).
+func (fs *fstate) replaceInRow(ie *syntax.IndexE, a TyArr, i static.Term, vt Ty, display string, pos diag.Pos) Ty {
+	var old Ty
+	if a.Data != nil && !hasErr(vt) {
+		x := fs.stored(a, vt)
+		rp := fs.storeIntoRow(ie, func(row static.Term) static.Term {
+			old = fs.readElem(TyArr{a.Elem, a.Len, row}, i, display)
+			return static.Store(row, i, x)
+		}, nil)
+		if rp != nil {
+			fs.reprove(rp.b, rp.before, rp.parts, pos)
+		}
+	}
+	if old == nil {
+		old = fs.readElem(a, i, display) // untracked: the row's contents are fresh per read
+	}
+	return old
+}
+
+// rowWritesIn collects the roots written inside e through an element
+// (deep places, which assignedIn leaves out): a[r][i] = v, p.rows[r][i]
+// = v, replace(a[r], i, v), and a[r] passed to a function that may
+// write it. For a two-dimensional array that changes the rows' contents
+// but not their lengths (havocRows).
+func (c *checker) rowWritesIn(e syntax.Expr, out map[string]bool) {
+	mark := func(x syntax.Expr) {
+		if v := rootVar(x); v != nil && deepPlace(x) {
+			out[v.Name] = true
+		}
+	}
+	walkExpr(e, func(x syntax.Expr) {
+		switch x := x.(type) {
+		case *syntax.BlockE:
+			for _, s := range x.Stmts {
+				if a, ok := s.(*syntax.AssignIdxS); ok {
+					mark(a.Arr)
+				}
+			}
+		case *syntax.CallE:
+			if (x.Name == "replace" || x.Name == "try_set") && len(x.Args) > 0 {
+				mark(x.Args[0])
+			}
+			w := c.writeSets[baseName(x.Name)]
+			for j, a := range x.Args {
+				if j < len(w) && w[j] {
+					mark(a)
+				}
+			}
+		}
+	})
+}
+
+// havocRows forgets what a loop (or a failed statement) may have written
+// into the rows of the two-dimensional arrays b holds: their contents
+// become fresh with every row's length kept (keepLens), and a record's
+// invariant is assumed again.
+func (fs *fstate) havocRows(b *binding) {
+	switch t := b.ty.(type) {
+	case TyArr:
+		if t.Data == nil || !t.Data.Sort().Is2D() {
+			return
+		}
+		v := fs.fresh(b.name, t.Data.Sort())
+		fs.assume(keepLens(v, t.Data, t.Len))
+		t.Data = v
+		b.ty = t
+	case TyRec:
+		def := fs.c.recs.at(t.Name)
+		idx := append([]static.Term(nil), t.Idx...)
+		changed := false
+		for _, q := range def.Paths {
+			j := def.Slots[q]
+			if !idx[j].Sort().Is2D() {
+				continue
+			}
+			v := fs.fresh(b.name+"."+q, idx[j].Sort())
+			fs.assume(keepLens(v, idx[j], fs.c.slotLen(def, t.Idx, strings.Split(q, "."))))
+			idx[j] = v
+			changed = true
+		}
+		if !changed {
+			return
+		}
+		r := TyRec{t.Name, idx}
+		for _, h := range fs.c.tyInvariants(r) {
+			fs.assume(h)
+		}
+		b.ty = r
+	}
+}
+
+// fnValueWritesIn adds to out (and deep, for places through an element)
+// the roots of the arguments of every call through a function value
+// inside e (a bound local of function type, a field call, or a local
+// the function declares that is not bound yet, so declared inside e),
+// which may write every argument it borrows (fnval.go). Loop havoc and
+// poisonAfter need it because assignedIn does not see such writes.
+func (fs *fstate) fnValueWritesIn(e syntax.Expr, out, deep map[string]bool) {
+	var locals map[string]bool // the names the function declares
+	if fs.sig != nil && fs.sig.Decl != nil {
+		locals = syntax.DeclLocals(fs.sig.Decl)
+	}
+	walkExpr(e, func(x syntax.Expr) {
+		call, ok := x.(*syntax.CallE)
+		if !ok {
+			return
+		}
+		if call.Field == nil {
+			if b := fs.lookupBinding(call.Name); b != nil {
+				if _, isFn := b.ty.(TyFn); !isFn {
+					return
+				}
+			} else if locals == nil {
+				return
+			} else if !locals[call.Name] {
+				return // a function, a built-in, a spec fn, old(..)
+			}
+		}
+		for _, a := range call.Args {
+			if v := rootVar(a); v != nil {
+				if deepPlace(a) {
+					deep[v.Name] = true
+				} else {
+					out[v.Name] = true
+				}
+			}
+		}
+	})
+}
+
+// dataSym is the sym of static contents t (a lemma's or spec fn's
+// parameter, a ghost): the contents of an array of rows are reachable
+// as rows (len(g[i]), g[i][j]).
+func dataSym(t static.Term) sym {
+	if t.Sort().Is2D() {
+		return sym{arrData: t, rows: true, grid: true}
+	}
+	return sym{term: t}
 }

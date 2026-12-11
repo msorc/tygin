@@ -412,25 +412,49 @@ whole programs.
   depth-suffixed loop names); `elemOfRT` and
   `elemTypeArg` map both ways (so `vec[arr(int)]` instances work). Rows
   are linear elements (all of `linarr.go` applies). Their tracked
-  contents (`dataSort` gives `SArrInt` for `RArr`) are the **rows'
-  lengths**: `readElem` gives a row of length `select(d, i)` (a fresh
-  var named `len(g[i])`, `>= 0`) with fresh contents (`rowValue`);
-  `elemIdx` of a `TyArr` is its length, so `arr_push` stores it;
-  `replace` calls `storeRow` (rebinds the var, or `setSlots` +
-  `reprove` for a field place; the old row gets the old length); record
-  slots (`recSlots`' `addRows`, `RecDef.Rows`) and generic instances
-  carry them. `sym.rows` marks such data: `conv` rejects `g`, `g[i]`,
-  `old(g)`, `p.rows` as contents (`noRows`, opaque so instance clauses
-  are dropped) and `rowLenStatic` gives `len(g[i])`, `len(p.rows[i])`,
-  `len(old(g)[i])`. `g[i][j] = v` (`AssignIdxS` with an `IndexE` place)
-  goes through `rowWrite` (root not `view`, logged in `fs.wrote`), then
-  the usual borrow/bounds/`fitsElem`; nothing is stored. Writes through
-  an element (`deepPlace`: the place passes an `IndexE`) change no
-  tracked contents, so `computeWrites(.., true)` (`c.dataWrites`,
-  `writesData`) skips them and decides `Post`/`PostIdx` (sig.go) and
-  `assignedIn` (loop havoc; it also counts `replace` now), while
-  `c.writes` (read-only checks) still counts them. cgen: `arrDrop`
-  frees each row's buffer (any `RArr` element).
+  contents depend on the row (`c.rows2D`): rows whose own contents are
+  an int array (ints, fixed widths, u64, simple enums, and rows of texts,
+  `textItem`'s contents being the texts' lengths; not texts' bytes) are
+  **two-dimensional** (`dataSort` gives `static.SArr2Int`, `(Array Int
+  (Array Int Int))`; `Sort.Is2D`, `ElemOf`/`ArrayOf` map to and from
+  `SArrInt`): entry `i` is row `i`'s contents with its length at entry
+  `-1` (`rowLenTerm`, printed `len(g[i])`; models hide `-1` in rows).
+  Other rows keep **lengths only** (`SArrInt`, entry `i` = `len(a[i])`,
+  each row read has fresh contents via `rowValue`). `readElem` gives a
+  row `TyArr{inner, n, select(D, i)}` (n a fresh `len(g[i])` var equal
+  to `rowLenTerm`) or `rowValue`; `elemIdx` of a `TyArr` is `rowEntry`
+  (`store(data, -1, len)` for an int row, else the length);
+  `fs.stored(a, vt)` gives a term of the right sort (`arr_push`,
+  `replace`). `index` keeps the index of each 2-D row read in
+  `fs.rowIdx`, and `storeIntoRow(ie, f, keep)` writes row `i` of the
+  place `ie = g[i]` back as `f(row)` (a variable, rebound with `named`,
+  or a record slot via `setSlots`, returning a `rowPlace` to
+  `reprove`): used by `g[i][j] = v` (AssignIdxS), `replace(g[i], j, v)`
+  (`replaceInRow`; `rowWrite` checks the root is not `view` and logs
+  it) and `writtenArgs` for a row lent to a param with a `Post`
+  (`store(post, -1, old len)`). `replace(g, i, r)` calls `storeRow`;
+  record slots (`recSlots`' `addRows` with `rowsSort`, the syntactic
+  twin of `rows2D`; `RecDef.Rows`) and generic instances carry the 2-D
+  term. Writes through an element (`deepPlace`) change no length, so
+  `computeWrites(.., true)` (`c.dataWrites`, `writesData`) skips them
+  and decides whether lengths may change, `c.writes` counts them. A 2-D
+  `&` param gets a `Post` when `writes` (sig.go), and `writtenArgs`
+  assumes `keepLens(post, pre, n)` (`forall k :: 0 <= k < n ==>
+  len(post[k]) == len(pre[k])`, guarded: unguarded, failing goals timed
+  out) when not `writesData`; a `&` record written only deeply gets
+  `recPost(.., rowsOnly)` (Post for its 2-D slots only; `PostIdx`
+  entries may be nil). Loop havoc and `poisonAfter` add
+  `rowWritesIn` (deep writes) and `havocRows` (fresh 2-D contents with
+  `keepLens`, record invariants assumed) for roots not in `assignedIn`.
+  Static: `sym.rows` marks an array of rows, `sym.grid` (set by
+  `gridSym` outside generic instances (`inInstanceOf`, `RecDef.instance`),
+  and by `dataSym` for 2-D lemma/spec params and ghosts) lets `conv` use
+  the 2-D term as contents (`g`, `g[i]`, `g[i][j]`, `old(g)[i][j]`,
+  `p.rows[i][j]`); otherwise `noRows` throws the opaque `rowsStatic`.
+  `rowLenStatic` gives `len(g[i])` for both kinds. `specSort` takes
+  `arr(arr(int))`/`arr(arr(Color))` (`SArr2Int`); `fs.contents` counts
+  `s[i]` of 2-D static contents. cgen: `arrDrop` frees each row's buffer
+  (any `RArr` element).
 - Generics (`fn f[T: type](...)`): monomorphization at the AST level.
   A generic decl is never elaborated itself. Each call infers type
   arguments from the argument types (`bindTypeArgs`; `T`, `&T`,
@@ -1481,7 +1505,9 @@ whole programs.
   termination is modulo values), then assumes the result's
   `tyInvariants` and array lengths `>= 0`. `writes()` is true for every
   `&` param of `#fn`; `computeWrites` treats a call of any local name
-  (`syntax.DeclLocals`) as writing all its args. Lemma params cannot be
+  (`syntax.DeclLocals`) as writing all its args, and loop havoc and
+  `poisonAfter` do the same through `fnValueWritesIn` (rows.go: a
+  local of fn type, a field call, a local declared in the body). Lemma params cannot be
   `TFn`; `spawn` of a value and static args on it are rejected.
   `linearity` ignores fn types (`StripFns`) for cycles, but `linTE`
   counts a linear fn type (`own`/`once`) as linear; `havoc` keeps a fn
@@ -1803,7 +1829,8 @@ fn div_nz(a: int, b: int) -> int requires b != 0 = match div(a, b) { Done(v) => 
 fn sum(a: &text(i), b: &text(j)) -> result[int, perr] { let x = number(a)?; let y = number(b)?; Ok(x + y) }  // result/option built in; '?' returns the Err
 fn span(r: (int(lo), int(hi))) -> int(hi - lo) requires lo <= hi { let (a, b) = r; b - a }   // tuple params; nested: let ((a, b), c) = e; linear if a part is
 var st = (0, 1); for i in 0..n invariant st.0 >= 0 && st.1 >= 1 { st = (st.1, st.0 + st.1); } println(st.0);   // tuple var (whole); t.0 / len(t.1): a part
-var g = arr_empty[T = arr(int)](h); g = arr_push(g, arr_new(w, 0)); g[i][j] = v; len(g[i]); free(replace(g, i, r)); free(g);   // rows: lengths tracked, contents not
+var g = arr_empty[T = arr(int)](h); g = arr_push(g, arr_new(w, 0)); g[i][j] = v; len(g[i]); free(replace(g, i, r)); free(g);   // rows: lengths and (int rows) contents tracked
+ensures forall i, j :: 0 <= i && i < h && 0 <= j && j < w ==> t[j][i] == g[i][j]   // rows' contents in contracts; old(g)[i][j]; spec fn rect(g: arr(arr(int)), h: int, w: int)
 fn head_or(o: option[arr(int)], d: int) -> int = match o { None => d, Some(a) => { let h = if len(a) > 0 { a[0] } else { d }; free(a); h } }   // arrays as type arguments
 convert fn from_perr(e: perr) -> app_error = Parse(e)   // '?' on result[_, perr] in a fn returning result[_, app_error] returns Err(from_perr(e))
 println(r.area()); v = v.vec_push(x); a.free(); 5.twice().twice();   // method calls: x.f(a) is f(x, a) (x borrowed/moved as f's first param says)
@@ -1950,14 +1977,19 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
   writable).
   `map[K, arr(int)]` holds arrays through `map_put`/`map_take`/
   `map_index` only (the copying `map_insert`/`map_get` need `V: Copy`).
-- Arrays of arrays: only the rows' lengths are tracked, not their
-  contents (each read of a row is unknown; a 2-D SMT array is cheap for
-  the solver but every row write would have to become a write of the
-  outer array, see DESIGN.md). Rows of linear values
-  (`arr(arr(text))`, `arr(arr(order))`, deeper nesting) work, but a
-  row's own contents (its texts' or inner rows' lengths) are fresh at
-  each read of `g[i]` too: lend the row to a `&` parameter to keep
-  them. No rows of function values. `for x in g[i]` is not allowed (iterate `for j in
+- Arrays of arrays: the rows' contents are tracked only for rows of
+  ints, fixed widths, u64s, simple enums and texts (their lengths);
+  rows of bools, floats, strs, payload enums, records and rows are
+  known by their lengths only (each read of such a row is unknown: lend
+  it to a `&` parameter), and a text's bytes in an `arr(text)` are not
+  tracked. In a generic instance (`vec[arr(int)]`) the rows' contents
+  are not contents in static expressions (such clauses are dropped),
+  and a non-generic function cannot name `v.data[i][j]` of a
+  `vec[arr(int)]` statically either (reads at run time are tracked).
+  A loop or callee that writes into rows forgets the contents of every
+  row (lengths kept), like a write anywhere in a plain array. Spec fns
+  and lemmas take `arr(arr(int))` but not slices of it (`g[a..b]`), nor
+  `[i := r]` updates of rows. No rows of function values. `for x in g[i]` is not allowed (iterate `for j in
   0..len(g[i])`), `g` itself is not contents in static expressions
   (only `len(g[i])`), and a channel message cannot be an array of
   arrays.
@@ -2001,7 +2033,7 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
   compound assignment (`x = x | m;`), no `>>>` (logical shift), and no
   bit operations on bools.
 - Contents are tracked only for int, bool and simple-enum arrays (and
-  the rows' lengths of arrays of arrays and texts);
+  arrays of rows: their lengths, and the contents of int rows);
   str/float/payload-enum/record/text reads are fresh. In a lemma or
   spec fn an `arr(Color)` is an int array with no tag range (state it
   in `requires`); a counterexample shows enum contents by variant name

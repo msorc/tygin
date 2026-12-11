@@ -7,7 +7,8 @@ overflow check
 // arr_push; g[i] borrows a row in place, so g[i][j] reads and writes
 // into it, len(g[i]) is its length, replace(g, i, r) swaps one out and
 // free(g) frees them all. The checker tracks every row's length (so
-// g[i][j] is proved in bounds), not the rows' contents.
+// g[i][j] is proved in bounds) and, for rows of ints and of texts, the
+// rows' contents (examples/matrix.tgn shows them in contracts).
 import "std/vec"
 
 // A jagged triangle: row i has i + 1 cells.
@@ -102,16 +103,20 @@ impl order {
     order { id: id, price: price }
 }
 
-fn words(n: nat) -> (r: arr(text, n)) {
+fn words(n: nat) -> (r: arr(text, n))
+  ensures forall k :: 0 <= k && k < n ==> len(r[k]) == 1
+{
   var r = arr_empty[T = text](n);
-  for i in 0..n invariant len(r) == i {
+  for i in 0..n
+    invariant len(r) == i && (forall k :: 0 <= k && k < i ==> len(r[k]) == 1)
+  {
     r = arr_push(r, text_of("w"));
   }
   r
 }
 
-// A row borrowed as a parameter keeps its elements' lengths: a text's
-// length is the row's contents, tracked like int contents.
+// A row of texts keeps its elements' lengths: a text's length is the
+// row's contents, tracked like int contents (in lines[i] too).
 fn first_bytes(line: &arr(text, n)) -> int requires n < 1000000 {
   var s = 0;
   for j in 0..n invariant 0 <= s && s <= j * 255 {
@@ -180,7 +185,7 @@ fn main() {
   var lines = arr_empty[T = arr(text)](2);
   lines = arr_push(lines, words(2));
   lines = arr_push(lines, words(3));
-  assert len(lines[1]) == 3;
+  assert len(lines[1]) == 3 && len(lines[1][2]) == 1;
   println(lines[1][2]);            // w
   println(first_bytes(lines[1]));  // 357
   free(replace(lines, 0, words(1)));

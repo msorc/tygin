@@ -1,0 +1,10 @@
+// expect: assertion may not hold
+// replace(g[r], i, v) writes into the row in place.
+fn main() {
+  var g = arr_empty[T = arr(int)](1);
+  g = arr_push(g, arr_new(2, 5));
+  let x = replace(g[0], 1, 7);
+  assert x == 5;
+  assert g[0][1] == 5;
+  free(g);
+}

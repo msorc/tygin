@@ -1,0 +1,21 @@
+// expect: assertion may not hold
+// A row lent to a '&' parameter that writes it gets the callee's new
+// contents; a loop doing so forgets the old ones.
+fn poke(r: &arr(int, m)) {
+  if m > 0 {
+    r[0] = 1;
+  }
+}
+
+fn main() {
+  var g = arr_empty[T = arr(int)](2);
+  g = arr_push(g, arr_new(2, 5));
+  g = arr_push(g, arr_new(2, 5));
+  poke(g[0]);
+  assert g[1][0] == 5;  // only row 0 changed
+  for i in 0..2 {
+    poke(g[i]);
+  }
+  assert g[1][1] == 5;
+  free(g);
+}

@@ -96,8 +96,8 @@ func (c *checker) recSlots(def *RecDef, visiting map[*RecDef]bool) {
 		def.ParamEnums = append(def.ParamEnums, nil)
 		def.Extra++
 	}
-	addRows := func(path string) {
-		add(path, static.SArrInt, nil, false)
+	addRows := func(path string, s static.Sort) {
+		add(path, s, nil, false)
 		if def.Rows == nil {
 			def.Rows = map[string]bool{}
 		}
@@ -116,9 +116,9 @@ func (c *checker) recSlots(def *RecDef, visiting map[*RecDef]bool) {
 			if s, names, ok := c.slotElem(t.Elem); ok {
 				add(f.Name, s, names, false)
 			} else if e, ok := t.Elem.(*syntax.TNamed); ok && e.Name == "text" && len(e.Args) == 0 {
-				addRows(f.Name) // texts: their lengths (rows.go)
-			} else if _, ok := t.Elem.(*syntax.TArr); ok {
-				addRows(f.Name) // arrays: their lengths (rows.go)
+				addRows(f.Name, static.SArrInt) // texts: their lengths (rows.go)
+			} else if row, ok := t.Elem.(*syntax.TArr); ok {
+				addRows(f.Name, c.rowsSort(row)) // arrays: their rows (rows.go)
 			}
 			if t.Len == nil {
 				// 'arr(int)': its length is fixed for the record's value
@@ -150,7 +150,7 @@ func (c *checker) recSlots(def *RecDef, visiting map[*RecDef]bool) {
 			for _, q := range inner.Paths {
 				p := inner.Params[inner.Slots[q]]
 				if inner.Rows[q] {
-					addRows(f.Name + "." + q)
+					addRows(f.Name+"."+q, p.S)
 				} else {
 					add(f.Name+"."+q, p.S, p.Names, false)
 				}
@@ -167,6 +167,33 @@ func (c *checker) recSlots(def *RecDef, visiting map[*RecDef]bool) {
 // to make while slots are given (earlyArgs).
 func (c *checker) earlyGeneric(t *syntax.TNamed) bool {
 	return len(t.TypeArgs) > 0 && (c.genRecs[t.Name] != nil || c.genEnums[t.Name] != nil) && c.earlyArgs(t)
+}
+
+// rowsSort is the sort of the contents of an array whose rows are of
+// type row, read from the syntax (recSlots runs before types are
+// elaborated); it agrees with dataSort's rows2D: rows of ints, fixed
+// widths, u64s, simple enums and texts are two-dimensional.
+func (c *checker) rowsSort(row *syntax.TArr) static.Sort {
+	switch e := row.Elem.(type) {
+	case *syntax.TInt:
+		if e.Idx == nil {
+			return static.SArr2Int
+		}
+	case *syntax.TNat:
+		if e.Fixed != "" {
+			return static.SArr2Int
+		}
+	case *syntax.TU64:
+		return static.SArr2Int
+	case *syntax.TNamed:
+		if e.Name == "text" && len(e.Args) == 0 && len(e.TypeArgs) == 0 {
+			return static.SArr2Int // the texts' lengths
+		}
+		if _, ok := c.tagElemType(e); ok {
+			return static.SArr2Int
+		}
+	}
+	return static.SArrInt
 }
 
 // slotElem tells whether an array of elem has tracked contents, and
@@ -488,7 +515,9 @@ func (c *checker) fieldSymsAt(def *RecDef, idx []static.Term, depth int) map[str
 	}
 	for _, path := range def.Paths {
 		parts := strings.Split(path, ".")
-		leaf := sym{arrData: idx[def.Slots[path]], arrLen: c.slotLen(def, idx, parts), rows: def.Rows[path]}
+		data := idx[def.Slots[path]]
+		leaf := sym{arrData: data, arrLen: c.slotLen(def, idx, parts), rows: def.Rows[path]}
+		leaf.grid = leaf.rows && !def.instance && data.Sort().Is2D() // rows.go
 		m := out
 		for i, p := range parts {
 			if i == len(parts)-1 {
@@ -1086,6 +1115,21 @@ func (fs *fstate) writtenArgs(e *syntax.CallE, callee *Sig, m map[string]static.
 	}
 	for i, p := range callee.Params {
 		arg := e.Args[i]
+		if ie, ok := arg.(*syntax.IndexE); ok && p.Post != nil {
+			// A row lent in place (f(g[r])): the row of a two-dimensional
+			// g gets the callee's post-state, with its length (rows.go).
+			nv := fs.fresh(describe(arg), p.Post.S)
+			m[p.Post.ID] = nv
+			if nv.S == static.SArrInt {
+				rp := fs.storeIntoRow(ie, func(row static.Term) static.Term {
+					return static.Store(nv, static.Int(-1), rowLenTerm(row))
+				}, keep)
+				if rp != nil {
+					todo = append(todo, redo{rp.b, rp.parts, arg.Info().Pos})
+				}
+			}
+			continue
+		}
 		root, parts := fieldPath(arg)
 		var b *binding
 		if root != nil {
@@ -1096,6 +1140,9 @@ func (fs *fstate) writtenArgs(e *syntax.CallE, callee *Sig, m map[string]static.
 			// then forgotten (the next read of it is fresh).
 			b, parts = fs.elemStandIn(fe, "")
 		}
+		// A callee that writes only into the rows of a two-dimensional
+		// array keeps their lengths (rows.go).
+		lensKept := callee.Decl != nil && !fs.c.writesData(callee.Decl, i)
 		if p.Post != nil {
 			nv := fs.fresh(describe(arg), p.Post.S)
 			m[p.Post.ID] = nv
@@ -1104,6 +1151,9 @@ func (fs *fstate) writtenArgs(e *syntax.CallE, callee *Sig, m map[string]static.
 			}
 			if a, ok := b.ty.(TyArr); ok && len(parts) == 0 {
 				fs.c.markElems(nv, a.Elem)
+				if lensKept && nv.S.Is2D() && a.Data != nil {
+					fs.assume(keepLens(nv, a.Data, a.Len))
+				}
 				a.Data = nv
 				b.ty = a
 				fs.wrote = append(fs.wrote, b)
@@ -1111,6 +1161,9 @@ func (fs *fstate) writtenArgs(e *syntax.CallE, callee *Sig, m map[string]static.
 				j, ok := fs.c.recs.at(r.Name).Slots[strings.Join(parts, ".")]
 				if ok {
 					keep(b)
+					if lensKept && nv.S.Is2D() {
+						fs.assume(keepLens(nv, r.Idx[j], fs.c.slotLen(fs.c.recs.at(r.Name), r.Idx, parts)))
+					}
 					fs.setSlots(b, map[int]static.Term{j: nv})
 					todo = append(todo, redo{b, parts, arg.Info().Pos})
 				}
@@ -1130,6 +1183,9 @@ func (fs *fstate) writtenArgs(e *syntax.CallE, callee *Sig, m map[string]static.
 			}
 			for _, q := range inner.Paths {
 				pv := p.PostIdx[inner.Slots[q]]
+				if pv == nil {
+					continue // not written (rowsOnly, recPost)
+				}
 				nv := fs.fresh(describe(arg)+"."+q, pv.S)
 				m[pv.ID] = nv
 				if rdef == nil {
@@ -1140,6 +1196,9 @@ func (fs *fstate) writtenArgs(e *syntax.CallE, callee *Sig, m map[string]static.
 					path = strings.Join(parts, ".") + "." + q
 				}
 				if j, ok := rdef.Slots[path]; ok {
+					if lensKept && nv.S.Is2D() {
+						fs.assume(keepLens(nv, rt.Idx[j], fs.c.slotLen(rdef, rt.Idx, strings.Split(path, "."))))
+					}
 					upd[j] = nv
 				}
 			}
@@ -1162,14 +1221,30 @@ func (fs *fstate) writtenArgs(e *syntax.CallE, callee *Sig, m map[string]static.
 // recPost adds, for a function that may write the record it borrows as
 // p, a post-state for each slot and the invariant of the record it
 // leaves as a postcondition (added by elabSig).
-func (c *checker) recPost(ps *ParamSig, r TyRec) {
+//
+// With rowsOnly (the function writes the record only through elements
+// of its arrays) only the slots of two-dimensional arrays of rows
+// change (rows.go).
+func (c *checker) recPost(ps *ParamSig, r TyRec, rowsOnly bool) {
 	def := c.recs.at(r.Name)
 	if len(def.Paths) == 0 {
 		return
 	}
+	if rowsOnly {
+		any := false
+		for _, q := range def.Paths {
+			any = any || r.Idx[def.Slots[q]].Sort().Is2D()
+		}
+		if !any {
+			return
+		}
+	}
 	ps.PostIdx = make([]*static.Var, len(r.Idx))
 	for _, q := range def.Paths {
 		j := def.Slots[q]
+		if rowsOnly && !r.Idx[j].Sort().Is2D() {
+			continue
+		}
 		ps.PostIdx[j] = c.freshVar(ps.Name+"."+q, r.Idx[j].Sort())
 		if v, ok := r.Idx[j].(*static.Var); ok {
 			v.Display = "old(" + ps.Name + "." + q + ")"

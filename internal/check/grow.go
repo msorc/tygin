@@ -72,7 +72,9 @@ func (fs *fstate) growBuiltin(e *syntax.CallE) Ty {
 		}
 		var data static.Term
 		if a.Data != nil {
-			if x := elemIdx(vt); x != nil {
+			if isRow(a.Elem) {
+				data = static.Store(a.Data, a.Len, fs.stored(a, vt)) // the row (rows.go)
+			} else if x := elemIdx(vt); x != nil {
 				data = static.Store(a.Data, a.Len, x)
 			}
 		}

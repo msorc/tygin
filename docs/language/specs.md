@@ -22,6 +22,11 @@ element at `i` and `a` alone is the whole contents.
   field name in a record's `requires`, as in
   `type ranks(k) requires sorted(top, k) { top: arr(int, k) }` (see
   [Writing through fields](records.md#writing-through-fields)).
+- So do the rows of an array of arrays of ints (or fixed widths,
+  simple enums, and texts' lengths): `g[i][j]`, `old(g)[i][j]`,
+  `len(g[i])`, and `g[i]` as the contents of one row (`perm(g[i], s,
+  n)`); `g` alone is the contents of all rows (see [Arrays of
+  arrays](arrays.md#contents-of-rows)).
 - So do arrays in enum payloads: `c.xs` (or `c.Full.xs`) names the array
   `xs` of `c`'s `Full` payload, with `len(c.xs)` and `c.xs[i]`;
   meaningful when `c` is `Full`, unconstrained otherwise (see
@@ -269,7 +274,11 @@ The rules:
 
 - Parameters and the result are `int`, `bool`, `arr(int)` or
   `arr(bool)` (array contents, without a length). A spec fn that returns
-  `arr(int)` can be indexed: `mset(a, n)[x]`.
+  `arr(int)` can be indexed: `mset(a, n)[x]`. A parameter may also be
+  the contents of an array of rows, `g: arr(arr(int))` (or
+  `arr(arr(Color))`): the body reads `g[i][j]` and `len(g[i])`, and so
+  may a lemma's (`spec fn rect(g: arr(arr(int)), h: int, w: int) ->
+  bool = forall i :: 0 <= i && i < h ==> len(g[i]) == w`).
 - **Defined** (`= expr`): uses are expanded, so the solver sees the body.
   A body may call earlier spec fns but not itself.
 - **Uninterpreted** (no body): the solver knows nothing about it except

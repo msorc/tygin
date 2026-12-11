@@ -1,0 +1,35 @@
+// expect: assertion may not hold
+// An array of arrays inside a record is a slot of it: a callee that
+// writes into one of its rows through a '&' record changes it.
+type sheet(h) {
+  rows: arr(arr(int), h),
+}
+
+impl sheet {
+  fn sheet_new(h: nat) -> (s: sheet(h))
+    ensures forall i :: 0 <= i && i < h ==> len(s.rows[i]) == 2 && s.rows[i][0] == 5
+  {
+    var g = arr_empty[T = arr(int)](h);
+    for i in 0..h
+      invariant len(g) == i && (forall k :: 0 <= k && k < i ==> len(g[k]) == 2 && g[k][0] == 5)
+    {
+      g = arr_push(g, arr_new(2, 5));
+    }
+    sheet { rows: g }
+  }
+}
+
+fn poke(s: &sheet(h)) {
+  if h > 0 && len(s.rows[0]) > 0 {
+    s.rows[0][0] = 1;
+  }
+}
+
+fn main() {
+  let s = sheet_new(2);
+  assert s.rows[0][0] == 5;
+  poke(s);
+  assert len(s.rows[0]) == 2;  // kept
+  assert s.rows[0][0] == 5;
+  free(s);
+}

@@ -54,9 +54,10 @@ type sym struct {
 	// call converts a call of a runtime function that has a static
 	// meaning: the standard hash (hashspec.go).
 	call func(e *syntax.CallE, look lookupFn, implicit implicitFn) static.Term
-	// rows: arrData is the rows' lengths of an array of arrays or texts,
-	// reachable only as len(a[i]) (rows.go).
-	rows bool
+	// rows: an array of arrays or texts (rows.go). Its arrData is the
+	// rows' lengths, reachable only as len(a[i]), unless grid is set:
+	// then it is the rows' contents (two-dimensional), usable as such.
+	rows, grid bool
 	// tup: the parts of a tuple, named t.0, t.1 (tuples.go).
 	tup []sym
 	// variants: a payload field name that several variants of an enum
@@ -104,7 +105,7 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 			switch {
 			case s.term != nil:
 				return s.term
-			case s.rows:
+			case s.rows && !s.grid:
 				throwIf(true, rowsStatic(e.Pos, e.Name)) // opaque: dropped in an instance
 			case s.arrData != nil:
 				return s.arrData // the contents, e.g. for sorted(a) or a == old(a)
@@ -194,7 +195,7 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 		}
 		// p.items: the contents of an array inside a record.
 		if f, ok := convField(e, look, false); ok {
-			noRows(f.rows, e.Pos, describe(e))
+			noRows(f, e.Pos, describe(e))
 			if f.arrData == nil {
 				throwIf(true, diag.Errorf(e.Pos, "the contents of '%s' are not tracked (only int, bool and simple-enum arrays have contents)", describe(e)).
 					Note("its length is known: len(%s)", describe(e)))
@@ -228,7 +229,7 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 		errf(e.Pos, "in a static expression, '.%s' names an index of an enum or record variable, like 'cur.n' for 'cur: list(n)'", e.Field)
 	case *syntax.IndexE:
 		arr := conv(e.Arr, look, implicit)
-		if !arr.Sort().IsArray() {
+		if !arr.Sort().IsArray() && !arr.Sort().Is2D() {
 			errf(e.Arr.Info().Pos, "only arrays of int, bool or a simple enum can be indexed in a static expression")
 		}
 		i := conv(e.Idx, look, implicit)
@@ -258,7 +259,7 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 		if e.Name == "old" && len(e.Args) == 1 {
 			if v, ok := e.Args[0].(*syntax.VarE); ok {
 				if s, ok := look("old " + v.Name); ok {
-					noRows(s.rows, e.Pos, "old("+v.Name+")")
+					noRows(s, e.Pos, "old("+v.Name+")")
 					if s.arrData == nil {
 						throwIf(s.opaque, diag.Errorf(e.Pos, "old(%s): the contents of '%s' are not tracked (only int, bool and simple-enum arrays have contents)", v.Name, v.Name))
 					}
@@ -266,7 +267,7 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 				}
 			}
 			if f, ok := convField(e.Args[0], look, true); ok {
-				noRows(f.rows, e.Pos, "old("+describe(e.Args[0])+")")
+				noRows(f, e.Pos, "old("+describe(e.Args[0])+")")
 				return f.arrData // old(p.items), for a borrowed record p
 			}
 			errf(e.Pos, "old(...) is only allowed in 'ensures', on a borrowed array parameter")
@@ -839,9 +840,10 @@ func (c *checker) elabSigPartial(d *syntax.FnDecl, index int) *Sig {
 	// contents afterwards, and old(a) its contents on entry.
 	for _, p := range s.Params {
 		if a, ok := p.Ty.(TyArr); ok && a.Data != nil && p.Borrow {
-			names["old "+p.Name] = sym{arrData: a.Data, rows: isRow(a.Elem)}
+			rows, grid := gridSym(a.Elem, a.Data, inInstanceOf(d))
+			names["old "+p.Name] = sym{arrData: a.Data, rows: rows, grid: grid}
 			if p.Post != nil {
-				names[p.Name] = sym{arrLen: a.Len, arrData: p.Post, rows: isRow(a.Elem)}
+				names[p.Name] = sym{arrLen: a.Len, arrData: p.Post, rows: rows, grid: grid}
 			}
 		} else if ok && p.Borrow {
 			names["old "+p.Name] = sym{opaque: true}
@@ -966,7 +968,7 @@ func (c *checker) elabParam(s *Sig, d *syntax.FnDecl, p syntax.Param, names map[
 			v := c.freshVar(p.Name, sort)
 			s.Statics = append(s.Statics, v)
 			s.Names[p.Name] = v
-			names[p.Name] = sym{term: v}
+			names[p.Name] = dataSym(v)
 			s.Params = append(s.Params, ParamSig{Name: p.Name, Ty: TyData{Idx: v}})
 			return
 		}
@@ -992,7 +994,8 @@ func (c *checker) elabParam(s *Sig, d *syntax.FnDecl, p syntax.Param, names map[
 			data = v
 		}
 		et = TyArr{k, n, data}
-		names[p.Name] = sym{arrLen: n, arrData: data, opaque: data == nil, rows: isRow(k)}
+		rows, grid := gridSym(k, data, inInstanceOf(d))
+		names[p.Name] = sym{arrLen: n, arrData: data, opaque: data == nil, rows: rows, grid: grid}
 	case *syntax.TNamed:
 		name := p.Name
 		nt := c.namedType(t, look, implicit, func(display string, sort static.Sort) *static.Var {
@@ -1087,14 +1090,20 @@ func (c *checker) elabParam(s *Sig, d *syntax.FnDecl, p syntax.Param, names map[
 		names[p.Name] = sym{other: "a function value", opaqueVal: true}
 	}
 	ps := ParamSig{Name: p.Name, Ty: et, Borrow: borrow}
-	if a, ok := et.(TyArr); ok && borrow && a.Data != nil && c.writesData(d, len(s.Params)) {
+	// A two-dimensional array (rows.go) changes by writes into its rows
+	// too, which keep its rows' lengths (the caller assumes keepLens).
+	if a, ok := et.(TyArr); ok && borrow && a.Data != nil && (c.writesData(d, len(s.Params)) || a.Data.Sort().Is2D() && c.writes(d, len(s.Params))) {
 		ps.Post = c.freshVar(p.Name, a.Data.Sort())
 		if v, ok := a.Data.(*static.Var); ok {
 			v.Display = "old(" + p.Name + ")" // so messages tell it from the final contents
 		}
 	}
-	if r, ok := et.(TyRec); ok && borrow && c.writesData(d, len(s.Params)) {
-		c.recPost(&ps, r)
+	if r, ok := et.(TyRec); ok && borrow {
+		if c.writesData(d, len(s.Params)) {
+			c.recPost(&ps, r, false)
+		} else if c.writes(d, len(s.Params)) {
+			c.recPost(&ps, r, true) // writes into rows only (rows.go)
+		}
 	}
 	s.Params = append(s.Params, ps)
 }
@@ -1260,7 +1269,8 @@ func (c *checker) retComp(s *Sig, d *syntax.FnDecl, name string, single bool, rt
 		if sort, ok := c.dataSort(k); ok {
 			data = addExist(sort)
 		}
-		bind(sym{arrLen: n, arrData: data, opaque: data == nil, rows: isRow(k)})
+		rows, grid := gridSym(k, data, inInstanceOf(d))
+		bind(sym{arrLen: n, arrData: data, opaque: data == nil, rows: rows, grid: grid})
 		return TyArr{k, n, data}
 	case *syntax.TNamed:
 		nt := c.namedType(t, look, existential, func(_ string, sort static.Sort) *static.Var { return addExist(sort) })

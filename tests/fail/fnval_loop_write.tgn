@@ -1,0 +1,18 @@
+// expect: assertion may not hold
+// A call through a function value may write every array it borrows,
+// also in a loop: the loop forgets the array's contents.
+fn setz(a: &arr(int, n)) {
+  if n > 0 {
+    a[0] = 0;
+  }
+}
+
+fn main() {
+  let f: fn(&arr(int, k)) = setz;
+  let a = arr_new(3, 5);
+  for i in 0..2 {
+    f(a);
+  }
+  assert a[0] == 5;
+  free(a);
+}

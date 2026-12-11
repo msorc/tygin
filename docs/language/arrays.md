@@ -473,8 +473,13 @@ function values.
 
 The checker tracks **every row's length**, so `g[i][j]` is proved in
 bounds from what the program checked or stored, and contracts and
-invariants speak about rows with `len(g[i])`. The rows' *contents* are
-not tracked: each read of a row sees unknown values.
+invariants speak about rows with `len(g[i])`. For rows of ints (fixed
+widths like `u8`, `u64`, simple enums) and rows of texts it also tracks
+the **rows' contents** (for rows of texts: the texts' lengths), like an
+`arr(int)`: `g[i][j] = v` then `g[i][j]` reads `v`, and contracts say
+`g[i][j]`, `old(g)[i][j]` and `forall i, j :: ... ==> g[i][j] == 0`.
+Rows of bools, floats, strs, payload enums, records and rows are known
+by their lengths only: each read of such a row sees unknown values.
 
 ```tygin
 // A jagged triangle: row i has i + 1 cells.
@@ -515,21 +520,112 @@ fn main() {
 ```
 
 - `g[i][j] = v` writes in place when `g` may be changed (owned, a `&`
-  parameter or a field of one; not a part of a borrowed value). It is
-  not a write of `g`'s lengths, so a loop that only writes into rows
-  keeps every `len(g[i])`, and so does a caller of a function that does.
-- `replace(g, i, r)` stores `len(r)` at `i` and gives back the old row
-  with its length; a function that replaces rows of a `&` parameter
-  tells its caller nothing about the new lengths unless its `ensures`
-  says so (`ensures len(g[i]) == k`).
-- In static expressions only `len(g)`, `len(g[i])` and `len(old(g)[i])`
-  are allowed: `g[i]` alone is "an array of arrays" there.
+  parameter or a field of one; not a part of a borrowed value), and so
+  do `replace(g[i], j, v)` and a call that lends the row to a writing
+  `&` parameter (`scale(g[i], 3)`: row `i` gets what the callee's
+  `ensures` say, every other row stays). Such a write never changes a
+  length, so a loop that only writes into rows keeps every `len(g[i])`
+  (and forgets the contents its invariant does not state), and so does
+  a caller of a function that does.
+- `replace(g, i, r)` stores `r` (its length and tracked contents) at
+  `i` and gives back the old row; a function that replaces rows of a
+  `&` parameter tells its caller nothing about the new lengths unless
+  its `ensures` says so (`ensures len(g[i]) == k`).
+- In static expressions `len(g)`, `len(g[i])` and `len(old(g)[i])`
+  work for every array of rows; with tracked contents also `g[i][j]`,
+  `old(g)[i][j]`, `g` and `g[i]` as contents (`ghost let s = g;`, a
+  spec fn or lemma parameter `g: arr(arr(int))`, `perm(g[i], s, n)`).
+  Inside an instance of a generic (`vec[arr(int)]`) a clause that names
+  the rows' contents is dropped. Otherwise `g[i]` alone is "an array of
+  arrays" there.
 - `arr(text, n)` is an array of rows of bytes: `len(names[i])` is
-  tracked the same way.
+  tracked the same way (the bytes are not).
 - Records hold arrays of arrays (`rows: arr(arr(int), h)`, with
   `len(s.rows[i])` in invariants), and `vec[arr(int)]` is a growable
   array of rows ([Collections](collections.md)). A channel message
   cannot be an array of arrays.
+
+### Contents of rows
+
+The contents of rows of ints are tracked like an `arr(int)`'s, so loops
+over a matrix state their progress with `forall i, j` and transposes
+prove where each cell went (`examples/matrix.tgn` has more):
+
+```tygin
+overflow check
+// Every row of g has w cells, all v.
+spec fn filled_with(g: arr(arr(int)), h: int, w: int, v: int) -> bool =
+  forall i, j :: 0 <= i && i < h && 0 <= j && j < w ==> len(g[i]) == w && g[i][j] == v
+
+fn fill(g: &arr(arr(int), h), w: nat, v: int)
+  requires forall i :: 0 <= i && i < h ==> len(g[i]) == w
+  ensures forall i, j :: 0 <= i && i < h && 0 <= j && j < w ==> g[i][j] == v
+{
+  for i in 0..h
+    invariant forall k, j :: 0 <= k && k < i && 0 <= j && j < w ==> g[k][j] == v
+  {
+    for j in 0..w
+      invariant forall m :: 0 <= m && m < j ==> g[i][m] == v
+      invariant forall k, m :: 0 <= k && k < i && 0 <= m && m < w ==> g[k][m] == v
+    {
+      g[i][j] = v;  // the lengths stay: the loops keep len(g[i]) == w
+    }
+  }
+}
+
+// t[j][i] is g[i][j].
+fn transpose(g: &arr(arr(int), h), w: nat) -> (t: arr(arr(int), w))
+  requires forall i :: 0 <= i && i < h ==> len(g[i]) == w
+  ensures forall j :: 0 <= j && j < w ==> len(t[j]) == h
+  ensures forall i, j :: 0 <= i && i < h && 0 <= j && j < w ==> t[j][i] == g[i][j]
+{
+  var t = arr_empty[T = arr(int)](w);
+  for j in 0..w
+    invariant len(t) == j
+    invariant forall k :: 0 <= k && k < j ==> len(t[k]) == h
+    invariant forall i, k :: 0 <= i && i < h && 0 <= k && k < j ==> t[k][i] == g[i][k]
+  {
+    let col = arr_new(h, 0);
+    for i in 0..h invariant forall m :: 0 <= m && m < i ==> col[m] == g[m][j] {
+      col[i] = g[i][j];
+    }
+    t = arr_push(t, col);
+  }
+  t
+}
+
+// A row lent to a '&' parameter: the callee's 'ensures' tell what it holds.
+fn double_first(r: &arr(int, m))
+  requires m > 0 && -1000 <= r[0] && r[0] <= 1000
+  ensures r[0] == 2 * old(r)[0]
+  ensures forall j :: 1 <= j && j < m ==> r[j] == old(r)[j]
+{
+  r[0] = 2 * r[0];
+}
+
+fn main() {
+  var g = arr_empty[T = arr(int)](2);
+  g = arr_push(g, arr_new(3, 0));
+  g = arr_push(g, arr_new(3, 0));
+  fill(g, 3, 4);
+  assert filled_with(g, 2, 3, 4);
+  g[1][2] = 7;
+  double_first(g[1]);  // only row 1 changes
+  assert g[1][0] == 8 && g[1][2] == 7 && g[0][0] == 4;
+  let t = transpose(g, 3);
+  assert t[2][1] == 7;
+  println(t[2][1]);  // 7
+  free(t);
+  free(g);
+}
+```
+
+A write into a row is a write of the array of rows: a loop that writes
+into rows forgets their contents (not their lengths) except what its
+invariant says, and so does a caller of a function that writes into the
+rows of a `&` parameter, except what its `ensures` says. Rows of bools
+are known by their lengths only (lend such a row to a `&arr(bool, m)`
+parameter to reason about it).
 
 ### Rows of linear values
 
@@ -540,11 +636,13 @@ values](#arrays-of-records-and-texts): `g[i][j]` borrows in place
 parameter, `g[i][j].price = 5`), `replace(g[i], j, v)` swaps an element
 out, and `free(g)` frees every element of every row.
 
-What is tracked is unchanged: every row's length. A row's own contents
-(for a row of texts, the texts' lengths; for a row of rows, their
-lengths) are fresh at each read of `g[i]`, so a check of
-`len(g[0][1])` says nothing about the next `g[0][1]`. Lend the row to a
-function, where the parameter's contents are known for the whole call:
+What is tracked is the same as for other rows: every row's length, and
+for rows of texts the texts' lengths too, so a check of
+`len(g[0][1])` holds at the next read of `g[0][1]` until something
+writes into the row. A row of rows of records, enums or rows is known
+by its length only: each read of `g[i]` sees fresh inner lengths. A
+function that takes the row as a `&` parameter knows its contents for
+the whole call:
 
 ```tygin
 overflow check

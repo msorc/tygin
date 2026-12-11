@@ -171,6 +171,16 @@ fn diag_sum(g: &arr(arr(int), n)) -> int
   s
 }
 
+// Rows of ints have tracked contents too: g[i][j] in contracts.
+fn clear_diag(g: &arr(arr(int), n))
+  requires forall i :: 0 <= i && i < n ==> len(g[i]) == n
+  ensures forall i :: 0 <= i && i < n ==> g[i][i] == 0
+{
+  for i in 0..n invariant forall k :: 0 <= k && k < i ==> g[k][k] == 0 {
+    g[i][i] = 0;
+  }
+}
+
 // while: invariant + decreases. Anything needed after the loop must be
 // in the invariant: the loop's vars are forgotten except for it.
 fn triangle(n: nat) -> (r: int) ensures 2 * r == n * (n + 1) {
@@ -231,6 +241,9 @@ fn main() {
   }
   g[0][1] = 5;           // writes into a row in place
   println(diag_sum(g));  // 3
+  clear_diag(g);
+  assert g[1][1] == 0;   // from clear_diag's ensures
+  println(diag_sum(g));  // 0
   free(g);               // frees every row
   println(triangle(10));
   println(count_even(7));

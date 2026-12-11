@@ -1,0 +1,17 @@
+// expect: assertion may not hold
+// A callee that writes into a row of a borrowed array of arrays changes
+// its contents (not its lengths): the caller's old value is gone.
+fn poke(g: &arr(arr(int), n)) {
+  if n > 0 && len(g[0]) > 0 {
+    g[0][0] = 1;
+  }
+}
+
+fn main() {
+  var g = arr_empty[T = arr(int)](1);
+  g = arr_push(g, arr_new(2, 5));
+  poke(g);
+  assert len(g[0]) == 2;  // kept
+  assert g[0][0] == 5;
+  free(g);
+}

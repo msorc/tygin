@@ -59,6 +59,13 @@ func (c *checker) specSort(t syntax.TypeExpr, what string) static.Sort {
 			return static.SInt
 		}
 	case *syntax.TArr:
+		if row, ok := t.Elem.(*syntax.TArr); ok && t.Len == nil && row.Len == nil {
+			// The contents of an array of rows (rows.go): rows of ints or
+			// simple enums, each with its length at -1.
+			if c.specSort(row, what) == static.SArrInt {
+				return static.SArr2Int
+			}
+		}
 		if t.Len == nil {
 			switch e := t.Elem.(type) {
 			case *syntax.TInt:
@@ -120,7 +127,7 @@ func (c *checker) elabSpec(d *syntax.FnDecl) *SpecDef {
 		v := c.freshVar(p.Name, c.specSort(p.Ty, "a parameter of a 'spec fn'"))
 		s.Params = append(s.Params, v)
 		s.Seq = append(s.Seq, false)
-		names[p.Name] = sym{term: v}
+		names[p.Name] = dataSym(v)
 	}
 	if d.Body != nil {
 		walkExpr(d.Body, func(x syntax.Expr) {
@@ -228,6 +235,8 @@ func (fs *fstate) staticOnly(e syntax.Expr, what string) Ty {
 		return TyBool{t}
 	case t.Sort().IsArray():
 		return TyData{Idx: t, Len: lenOf(e, fs.look, nil)}
+	case t.Sort().Is2D():
+		return TyData{Idx: t} // the contents of an array of rows (rows.go)
 	}
 	return TyInt{Idx: t}
 }

@@ -1,0 +1,214 @@
+overflow check
+
+// Matrices as arrays of arrays, with their contents tracked.
+//
+// arr(arr(int), h) holds h rows. The checker tracks every row's length
+// and, for rows of ints (fixed widths, simple enums, texts' lengths),
+// the rows' contents too: g[i][j] = v then g[i][j] reads v, a fill loop
+// proves 'forall i, j :: ... ==> g[i][j] == 0', and contracts speak
+// about g[i][j], old(g)[i][j] and len(g[i]).
+
+// Every row of g has w cells.
+spec fn rect(g: arr(arr(int)), h: int, w: int) -> bool =
+  forall i :: 0 <= i && i < h ==> len(g[i]) == w
+
+// A new h x w matrix of v.
+fn filled(h: nat, w: nat, v: int) -> (g: arr(arr(int), h))
+  ensures forall i :: 0 <= i && i < h ==> len(g[i]) == w
+  ensures forall i, j :: 0 <= i && i < h && 0 <= j && j < w ==> g[i][j] == v
+{
+  var g = arr_empty[T = arr(int)](h);
+  for i in 0..h
+    invariant len(g) == i
+    invariant forall k :: 0 <= k && k < i ==> len(g[k]) == w
+    invariant forall k, j :: 0 <= k && k < i && 0 <= j && j < w ==> g[k][j] == v
+  {
+    g = arr_push(g, arr_new(w, v));
+  }
+  g
+}
+
+// Writes into the rows in place: the lengths stay, the contents change.
+fn fill(g: &arr(arr(int), h), w: nat, v: int)
+  requires forall i :: 0 <= i && i < h ==> len(g[i]) == w
+  ensures forall i, j :: 0 <= i && i < h && 0 <= j && j < w ==> g[i][j] == v
+{
+  for i in 0..h
+    invariant forall k, j :: 0 <= k && k < i && 0 <= j && j < w ==> g[k][j] == v
+  {
+    for j in 0..w
+      invariant forall m :: 0 <= m && m < j ==> g[i][m] == v
+      invariant forall k, m :: 0 <= k && k < i && 0 <= m && m < w ==> g[k][m] == v
+    {
+      g[i][j] = v;
+    }
+  }
+}
+
+// The identity: 1 on the diagonal, 0 elsewhere.
+fn identity(n: nat) -> (g: arr(arr(int), n))
+  ensures forall i :: 0 <= i && i < n ==> len(g[i]) == n
+  ensures forall i, j :: 0 <= i && i < n && 0 <= j && j < n ==> g[i][j] == (if i == j { 1 } else { 0 })
+{
+  let g = filled(n, n, 0);
+  for i in 0..n
+    invariant forall k :: 0 <= k && k < n ==> len(g[k]) == n
+    invariant forall k, j :: 0 <= k && k < n && 0 <= j && j < n ==> g[k][j] == (if k == j && k < i { 1 } else { 0 })
+  {
+    g[i][i] = 1;
+  }
+  g
+}
+
+// An h x w matrix turned on its side: t[j][i] is g[i][j].
+fn transpose(g: &arr(arr(int), h), w: nat) -> (t: arr(arr(int), w))
+  requires forall i :: 0 <= i && i < h ==> len(g[i]) == w
+  ensures forall j :: 0 <= j && j < w ==> len(t[j]) == h
+  ensures forall i, j :: 0 <= i && i < h && 0 <= j && j < w ==> t[j][i] == g[i][j]
+{
+  var t = arr_empty[T = arr(int)](w);
+  for j in 0..w
+    invariant len(t) == j
+    invariant forall k :: 0 <= k && k < j ==> len(t[k]) == h
+    invariant forall i, k :: 0 <= i && i < h && 0 <= k && k < j ==> t[k][i] == g[i][k]
+  {
+    let col = arr_new(h, 0);
+    for i in 0..h invariant forall m :: 0 <= m && m < i ==> col[m] == g[m][j] {
+      col[i] = g[i][j];
+    }
+    t = arr_push(t, col);
+  }
+  t
+}
+
+// A row lent to a '&' parameter: the caller sees what the callee leaves
+// in that row, and every other row unchanged.
+fn scale(r: &arr(int, m), k: int)
+  requires -1000 <= k && k <= 1000
+  requires forall j :: 0 <= j && j < m ==> -1000000 <= r[j] && r[j] <= 1000000
+  ensures forall j :: 0 <= j && j < m ==> r[j] == k * old(r)[j]
+{
+  for j in 0..m
+    invariant forall q :: 0 <= q && q < j ==> r[q] == k * old(r)[q]
+    invariant forall q :: j <= q && q < m ==> r[q] == old(r)[q]
+  {
+    r[j] = k * r[j];
+  }
+}
+
+// old(g)[i][j] is the contents on entry.
+fn negate(g: &arr(arr(int), h), w: nat)
+  requires rect(g, h, w)
+  requires forall i, j :: 0 <= i && i < h && 0 <= j && j < w ==> -1000000 <= g[i][j] && g[i][j] <= 1000000
+  ensures rect(g, h, w)
+  ensures forall i, j :: 0 <= i && i < h && 0 <= j && j < w ==> g[i][j] == -old(g)[i][j]
+{
+  for i in 0..h
+    invariant forall k, j :: 0 <= k && k < i && 0 <= j && j < w ==> g[k][j] == -old(g)[k][j]
+    invariant forall k, j :: i <= k && k < h && 0 <= j && j < w ==> g[k][j] == old(g)[k][j]
+  {
+    for j in 0..w
+      invariant forall m :: 0 <= m && m < j ==> g[i][m] == -old(g)[i][m]
+      invariant forall m :: j <= m && m < w ==> g[i][m] == old(g)[i][m]
+      invariant forall k, m :: 0 <= k && k < i && 0 <= m && m < w ==> g[k][m] == -old(g)[k][m]
+      invariant forall k, m :: i < k && k < h && 0 <= m && m < w ==> g[k][m] == old(g)[k][m]
+    {
+      g[i][j] = -g[i][j];
+    }
+  }
+}
+
+// The sum of a row of small values.
+fn row_sum(r: &arr(int, m)) -> int
+  requires m <= 1000
+  requires forall j :: 0 <= j && j < m ==> -1000 <= r[j] && r[j] <= 1000
+{
+  var s = 0;
+  for j in 0..m invariant -1000 * j <= s && s <= 1000 * j {
+    s = s + r[j];
+  }
+  s
+}
+
+// A matrix as a record: its invariant says it is rectangular, and every
+// write into a cell keeps it (the row lengths do not change).
+type matrix(h, w) requires rect(cells, h, w) {
+  cells: arr(arr(int), h),
+}
+
+impl matrix {
+  fn matrix_new(h: nat, w: nat) -> (m: matrix(h, w))
+    ensures forall i, j :: 0 <= i && i < h && 0 <= j && j < w ==> m.cells[i][j] == 0
+  {
+    matrix[w = w] { cells: filled(h, w, 0) }
+  }
+}
+
+fn set(m: &matrix(h, w), i: int, j: int, v: int)
+  requires 0 <= i && i < h && 0 <= j && j < w
+  ensures m.cells[i][j] == v
+  ensures forall a, b :: 0 <= a && a < h && 0 <= b && b < w && (a != i || b != j) ==> m.cells[a][b] == old(m.cells)[a][b]
+{
+  m.cells[i][j] = v;
+}
+
+fn main() {
+  let g = filled(2, 3, 0);
+  g[0][1] = 5;
+  g[1][2] = 7;
+  assert g[0][1] == 5 && g[1][2] == 7 && g[1][0] == 0;
+
+  let t = transpose(g, 3);
+  assert t[1][0] == 5 && t[2][1] == 7 && t[0][0] == 0;
+  println(t[2][1]);  // 7
+
+  scale(g[1], 3);  // only row 1 changes
+  assert g[1][2] == 21 && g[0][1] == 5;
+  println(row_sum(g[1]));  // 21
+
+  negate(g, 3);
+  assert g[0][1] == -5;
+  println(g[0][1]);  // -5
+
+  fill(t, 2, 4);
+  assert t[2][1] == 4;
+  let old = replace(t, 0, arr_new(2, 9));  // a whole row swapped
+  assert old[0] == 4 && t[0][1] == 9 && len(t[0]) == 2;
+  free(old);
+  let x = replace(t[1], 0, 6);  // one cell swapped in place
+  assert x == 4 && t[1][0] == 6;
+  free(t);
+  free(g);
+
+  let id = identity(3);
+  assert id[1][1] == 1 && id[1][2] == 0;
+  println(f"{id[0][0]} {id[0][1]} {id[2][2]}");  // 1 0 1
+  free(id);
+
+  let m = matrix_new(2, 2);
+  set(m, 1, 0, 8);
+  assert m.cells[1][0] == 8 && m.cells[0][0] == 0;
+  println(m.cells[1][0]);  // 8
+  free(m);
+}
+
+test fn transposed_twice() {
+  let g = filled(2, 3, 1);
+  g[1][2] = 4;
+  let t = transpose(g, 3);
+  let u = transpose(t, 2);
+  assert u[1][2] == 4;
+  expect_eq(u[1][2], 4);
+  expect_eq(t[2][1], 4);
+  free(u);
+  free(t);
+  free(g);
+}
+
+test fn rows_lent() {
+  let g = filled(2, 2, 2);
+  scale(g[0], -1);
+  expect_eq(row_sum(g[0]), -4);
+  expect_eq(row_sum(g[1]), 4);
+  free(g);
+}

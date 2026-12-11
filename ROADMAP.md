@@ -16,13 +16,6 @@ or becomes a general-purpose language that also verifies.
    (today linearity at a text or record is checked per instance).
 2. **Standard library.** kqueue on
    macOS, TLS on sockets.
-3. **Data structures in the type system.** Contents of the rows of an
-   array of arrays (only their lengths are tracked): a 2-D SMT array is
-   cheap for Z3 (DESIGN.md has the measurements), but every write into
-   a row must then become a write of the outer array with lengths kept
-   (write sets, loop havoc, `&` post-states, calls lending a row, record
-   slots, generic instances), and the same would give rows of texts
-   their texts' lengths.
 4. **Language polish.** Overflow checking
    as an error by default: phase 1 is done (warnings by default,
    `--no-check-overflow`, `overflow off|warn|check` per file); phase 2 is done: `std/`,

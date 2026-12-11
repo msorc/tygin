@@ -532,9 +532,15 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   length, `f(g[i])` lends a row to a `&arr(int, m)` param, `replace(g, i,
   r)` swaps a row, `free(g)` frees all. Every row's length is tracked
   (state it as `forall i :: 0 <= i && i < n ==> len(g[i]) == w`; writes
-  into rows keep it), the rows' contents are not (each read is unknown;
-  for a row of texts that includes the texts' lengths: lend the row to a
-  `&arr(text, m)` param to reason about them). `vec[arr(int)]` works too (`vec_empty[T = arr(int)]()`).
+  into rows keep it), and so are the contents of rows of ints, fixed
+  widths, simple enums and texts (their lengths): `g[i][j] = v` then
+  `g[i][j] == v`, `ensures forall i, j :: 0 <= i && i < h && 0 <= j && j
+  < w ==> g[i][j] == 0`, `old(g)[i][j]`, `spec fn rect(g: arr(arr(int)),
+  h: int, w: int) -> bool`. Like a plain array, a loop or a callee that
+  writes into rows forgets their contents (not lengths) except what its
+  invariant or `ensures` states; `f(g[i])` changes only row `i`. Rows of
+  bools, floats, records and rows are unknown at each read (lend the row
+  to a `&` param). `vec[arr(int)]` works too (`vec_empty[T = arr(int)]()`).
 - Generic type arguments are index-free plain types (int, bool, str,
   float, enums, records, `text`, and arrays written without a length:
   `option[arr(int)]`, `keep[T = arr(int)]`; the length comes through as

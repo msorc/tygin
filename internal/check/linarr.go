@@ -108,6 +108,8 @@ func (fs *fstate) replace(e *syntax.CallE) Ty {
 		root = fs.lookupBinding(x.Name)
 	case *syntax.FieldE:
 		root, parts = fs.fieldTarget(x, what)
+	case *syntax.IndexE:
+		fs.rowWrite(arr) // a row in place: replace(g[r], i, v) (rows.go)
 	}
 	_, gone := fs.consumed[root]
 	i := fs.wantInt(e.Args[1], fs.infer(e.Args[1]))
@@ -124,11 +126,14 @@ func (fs *fstate) replace(e *syntax.CallE) Ty {
 		fs.wrote = append(fs.wrote, root)
 	}
 	display := fmt.Sprintf("%s[...]", exprName(arr))
+	if ie, ok := arr.(*syntax.IndexE); ok {
+		return fs.replaceInRow(ie, a, i, vt, display, e.Pos)
+	}
 	if !fs.c.linElem(a.Elem) {
 		return fs.replaceCopy(e, root, parts, i, vt, display)
 	}
-	if n := rowLen(vt); isRow(a.Elem) && n != nil {
-		return fs.storeRow(arr, root, a, i, n, e.Pos) // the rows' lengths (rows.go)
+	if isRow(a.Elem) && a.Data != nil && !hasErr(vt) {
+		return fs.storeRow(arr, root, a, i, fs.stored(a, vt), e.Pos) // the rows (rows.go)
 	}
 	return fs.elemValue(a.Elem, display)
 }

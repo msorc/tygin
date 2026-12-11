@@ -1,0 +1,20 @@
+// expect: assertion may not hold
+// A row lent to a function value in a loop may be written by it: the
+// loop keeps the rows' lengths, not their contents.
+fn setz(a: &arr(int, n)) {
+  if n > 0 {
+    a[0] = 0;
+  }
+}
+
+fn main() {
+  let f: fn(&arr(int, k)) = setz;
+  var g = arr_empty[T = arr(int)](1);
+  g = arr_push(g, arr_new(2, 5));
+  for i in 0..2 {
+    f(g[0]);
+  }
+  assert len(g[0]) == 2;
+  assert g[0][0] == 5;
+  free(g);
+}

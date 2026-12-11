@@ -275,43 +275,67 @@ box(n)) }`). The paths exist only in erased code: at run time the array
 is reached by `match`.
 
 Arrays of arrays (`arr(arr(int), n)`, and `arr(text, n)`) use the same
-machinery with a different meaning: their tracked contents are the
-rows' lengths. A row is a linear element (built with `arr_empty` and
-`arr_push`, borrowed in place, swapped by `replace`), so the int that
-stands for it is its length, and with that one reuse joins, loop havoc,
-`&` parameters' post-states, record slots, generic instances
-(`vec[arr(int)]`) and `old` carry the lengths unchanged; `replace` and
-`arr_push` store `len(v)`. The rows' own contents stay untracked
-(fresh per read). A two-dimensional SMT array (`(Array Int (Array Int
-Int))`) was measured with hand-encoded obligations (Z3 4.16, best of
-5, 7 ms of which is process start): a row write in a nested fill loop
-(inner invariant kept after `store(D, i, store(D[i], j, v))`) 13 ms,
-the outer step 10 ms, a transpose step (`arr_push` of a column with
-`forall k, m :: T[k][m] == G[m][k]`) 14 ms, a wrong transpose (sat,
-with a model) 69 ms; the flat `a[i * w + j]` encoding of the same fill
-14 ms. So the solver is not the obstacle. The obstacle is soundness
-bookkeeping: rows' contents would be a second term next to the lengths
-(a nested-array sort through `static`, models and `Eval`), and every
-write into a row would become a write of the outer array, which today
-is deliberately not one (the write-set analysis's contents mode ignores
-writes through an element: that is what keeps `len(g[i])` across a
-callee that writes rows). Calls that write a lent row (`f(g[i])`),
-loop havoc, `&` parameters' post-states (contents changed, lengths
-kept: a quantified frame per call), record slots and generic instances
-would each need the new term. Until that is done, a row lent to a `&`
-parameter is the way to reason about its contents. Rows may hold linear
-values (`arr(arr(text))`, `arr(arr(order))`): a row's element is a
-place like any linear element (`g[i][j]`), and `free` drops every
-element of every row; the row's own contents (texts' lengths, inner
-rows' lengths) are fresh per read for the same reason. A write into
-a row (`g[i][j] = v`, or a row lent to a writing `&` parameter) changes
-no length, so the write-set analysis has a second, *contents* mode that
-ignores writes through an element; only that mode decides a parameter's
-post-state and loop havoc, and the plain mode still guards read-only
-values. In static expressions the lengths are reachable only as
-`len(g[i])`, never as `g[i]` or `g` (which would read as contents), and
-in a generic instance a clause that names them that way is dropped like
-any clause about untracked contents.
+machinery with a different meaning. A row is a linear element (built
+with `arr_empty` and `arr_push`, borrowed in place, swapped by
+`replace`), and what the array tracks for it depends on the row:
+
+- Rows of ints (fixed widths, `u64`, simple enums) and rows of texts
+  (whose own contents are their texts' lengths) are *two-dimensional*:
+  the contents are an SMT `(Array Int (Array Int Int))` whose entry `i`
+  is row `i`'s contents, with the row's length stored at its entry
+  `-1`. One term holds both, so every place that already carries
+  contents (joins, `old`, `&` parameters' post-states, record slots,
+  generic instances, ghosts) carries rows' contents and lengths with no
+  new plumbing, and a stored row is `store(D, i, store(r, -1, len(r)))`.
+- Other rows (texts' bytes, bools, floats, records, enums, rows of
+  rows) keep only their lengths: entry `i` is `len(a[i])`, and each
+  read of such a row has fresh contents. Bool rows would need a length
+  slot of another sort; a separate lengths term would need its own
+  plumbing everywhere contents go, which is what the single term avoids.
+
+The solver handles the nested sort well. Measured before the
+implementation with hand-encoded obligations (Z3 4.16, best of 5, 7 ms
+of which is process start): a row write in a nested fill loop 13 ms,
+the outer step 10 ms, a transpose step 14 ms, a wrong transpose (sat,
+with a model) 69 ms, against 14 ms for the flat `a[i * w + j]`
+encoding; `examples/matrix.tgn` (fill, identity, transpose, negate with
+`old`, lent rows, a rectangular matrix record; 142 obligations) checks
+in about a quarter of a second.
+
+The cost is soundness bookkeeping: every write into a row is a write of
+the outer array. `g[i][j] = v` stores `D[i := D[i][j := v]]` (the index
+`i` of the place `g[i]` is kept when the row is read, `fs.rowIdx`);
+`replace(g[i], j, v)` likewise; a row lent to a writing `&` parameter
+(`f(g[i])`) gets the callee's post-state with its old length. Such a
+write never changes a length, and the frame says so where contents
+become unknown: the write-set analysis has a plain mode (every write)
+and a *contents* mode that leaves out writes through an element, which
+decides whether lengths may change. A two-dimensional parameter written
+only through elements still gets a post-state, and the caller assumes
+`keepLens` (`forall k :: 0 <= k < n ==> len(post[k]) == len(pre[k])`);
+a loop that only writes into rows havocs their contents with the same
+frame (`havocRows`); a record parameter written only in its rows gets
+post-states for its two-dimensional slots only. The frame is guarded by
+the number of rows: unguarded, a wrong goal timed out instead of getting
+a counterexample. A loop that replaces or pushes rows (the contents
+mode) forgets lengths too, as before. Writing the length at `-1` is
+sound because every write into a row is at an index proved (or, in a
+checked fn, tested) to be in `0..len`.
+
+In static expressions a two-dimensional array is contents: `g[i][j]`,
+`old(g)[i][j]`, `g[i]` as one row's contents (for `arr(int)` spec fns
+and lemmas: `perm(g[i], s, n)`), `g` itself (`ghost let s = g;`, spec
+fn and lemma parameters `g: arr(arr(int))`); `len(g[i])` reads entry
+`-1` (and prints as `len(g[i])`). Inside a generic instance the rows'
+contents are not usable as contents (`sym.grid` is off): a clause there
+about `T = arr(int)` values would compare a row (with its length at
+`-1`) with a plain array, so such clauses are dropped like any clause
+about untracked contents. Lengths-only rows are reachable only as
+`len(g[i])`.
+
+Rows may hold linear values (`arr(arr(text))`, `arr(arr(order))`): a
+row's element is a place like any linear element (`g[i][j]`), and
+`free` drops every element of every row.
 
 ## Records
 
