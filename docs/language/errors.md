@@ -98,6 +98,25 @@ The rules:
   `fn wrap[T: type](v: T) -> option[T] = Some(v)`, `assert v == x`
   holds.
 
+## `maybe`, checked and trusted functions
+
+The checked operations of [gradual verification](gradual.md)
+(`try_get`, `try_div`) return their own built-in `maybe[T]` (`Nothing`,
+`Just(value)`), not `option`, and `?` does not apply to it. One `match`
+turns it into a `result` with a useful error, and `?` takes over from
+there:
+
+```
+fn score(a: &arr(int, n), i: int) -> result[int, app_error] =
+  match try_get(a, i) { Just(v) => Ok(v), Nothing => Err(NoScores) }
+```
+
+`?` works the same in a `checked fn` and a `trusted fn`: the `match` it
+stands for covers both variants, so it never needs a runtime check, and
+everything after the `?` is checked under the function's own rules.
+It also works in generic functions (bounded or not) and in recursive
+functions with any `decreases` (`examples/errors.tgn` has each).
+
 ## Linear values and the early return
 
 Every linear value (array, text, file, record, list, channel endpoint)

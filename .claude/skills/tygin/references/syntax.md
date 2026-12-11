@@ -376,7 +376,10 @@ fn main() {
 No `?` inside loops (match and `break` instead), in a branch whose value
 is used later (`let v = if c { f()? } else { 0 };`), right of `&&`/`||`,
 or in `assert`/contracts/lemmas. To change the error type, write a
-function that matches and wraps (`Err(e) => Err(Parse(e))`).
+function that matches and wraps (`Err(e) => Err(Parse(e))`). `maybe[T]`
+from `try_get`/`try_div` is not an `option`: convert it with
+`match try_get(a, i) { Just(v) => Ok(v), Nothing => Err(Missing) }`,
+then use `?`. `?` works in `checked fn` and `trusted fn` too.
 
 ## Proofs
 

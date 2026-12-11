@@ -62,6 +62,46 @@ fn first_two(t: &text(n)) -> option[int] {
   }
 }
 
+// maybe[T] (from try_get, gradual.md) converts to a result with one match.
+fn score(a: &arr(int, n), i: int) -> result[int, app_error] =
+  match try_get(a, i) {
+    Just(v) => Ok(v),
+    Nothing => Err(NoScores),
+  }
+
+// '?' in a checked fn: a[i] is not proved in bounds, so it is checked
+// at run time; the propagation itself needs no check.
+checked fn spread(a: &arr(int, n), i: int, j: int) -> result[int, app_error] {
+  let lo = score(a, i)?;
+  let hi = score(a, j)?;
+  Ok(hi - lo + a[i] - a[i])
+}
+
+// A bounded generic: T is anything copyable, the error type is fixed.
+fn first_of[T: Copy](o: option[T]) -> result[T, app_error] =
+  match o {
+    Some(v) => Ok(v),
+    None => Err(NoScores),
+  }
+
+fn both[T: Copy](x: option[T], y: option[T]) -> result[T, app_error] {
+  let a = first_of(x)?;  // a T: Copy may be dropped
+  let b = first_of(y)?;
+  Ok(b)
+}
+
+// '?' in a recursive fn with a lexicographic measure (Ackermann).
+fn ack(m: nat, n: nat) -> result[int, app_error] decreases m, n {
+  if m == 0 {
+    Ok(n + 1)
+  } else if n == 0 {
+    ack(m - 1, 1)
+  } else {
+    let k = ack(m, n - 1)?;
+    if k < 0 { Err(NoScores) } else { ack(m - 1, k) }
+  }
+}
+
 fn describe(e: parse_error) {
   match e {
     Empty => println("an empty line"),
@@ -109,6 +149,13 @@ fn main() {
   run("90", "75", "160");
   run("0", "0", "");
   run("0", "0", "0");
+  let a = arr_new(3, 50);
+  a[2] = 80;
+  report(spread(a, 0, 2));
+  report(spread(a, 0, 7));
+  free(a);
+  report(both(Some(1), Some(2)));
+  report(ack(2, 3));
   let t = text_of("42x");
   match first_two(t) {
     Some(v) => println(v),

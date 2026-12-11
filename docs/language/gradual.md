@@ -63,6 +63,10 @@ fn main() {
 `maybe` is added only to programs that use these built-ins or mention
 it; such a program cannot declare its own `maybe`, `Nothing` or `Just`.
 `maybe[int]` can be written in signatures like any generic enum.
+`maybe` is a separate enum from the built-in `option` (`?` works on
+`option` and `result`, not on `maybe`); convert with one `match`:
+`match try_get(a, i) { Just(v) => Ok(v), Nothing => Err(OutOfRange(i)) }`,
+then chain with `?` ([Error handling](errors.md)).
 
 ## `checked fn`
 
