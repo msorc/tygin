@@ -13,8 +13,11 @@ import (
 // may take no borrows, so every array or record a task touches is owned
 // by that task alone: there is no shared mutable state, hence no data
 // races. Messages are scalars (int, bool, str, enums), which are copied,
-// or arrays of scalars ('sender[arr(int)]'), which are moved: send
-// consumes the array and recv gives an owned one of some length.
+// or linear values, which are moved: arrays of scalars and texts
+// ('sender[arr(int)]', 'sender[text]'), records ('sender[part]') and
+// linear enums ('sender[list]'). send consumes the value and recv gives
+// an owned one with fresh indices: an array of some length, a record or
+// enum with "some indices" and its invariant.
 //
 // A counted channel, channel[T = int, n = k](cap), gives endpoints with
 // an index: sender[int](k) owes exactly k sends and receiver[int](k) may
@@ -26,15 +29,34 @@ import (
 // a counted receiver never finds the channel empty with no sender left.
 
 // TyChan is one end of a channel of Elem values, or of arrays of Elem
-// when Arr is set.
+// when Arr is set. Elem may also be a record (Kind RRec) or a linear
+// enum, which only channels hold (arrays cannot): then Lin is set.
 type TyChan struct {
 	Elem Elem
 	Arr  bool
+	Lin  bool // messages are records or linear enums, moved like arrays
 	Send bool // sender[T] if true, receiver[T] otherwise
 	// Count is the number of messages a counted endpoint has left: a
 	// sender owes exactly that many sends, a receiver may receive that
 	// many. It is nil for an uncounted endpoint.
 	Count static.Term
+}
+
+// moves reports whether messages are moved (arrays, texts, records,
+// linear enums) rather than copied (scalars).
+func (t TyChan) moves() bool { return t.Arr || t.Lin }
+
+// msgKind names what kind of value a moved message is, for errors.
+func (t TyChan) msgKind() string {
+	switch {
+	case t.Arr && t.Elem == textElem:
+		return "text"
+	case t.Arr:
+		return "array"
+	case t.Elem.Kind == syntax.RRec:
+		return "record"
+	}
+	return "enum"
 }
 
 func (t TyChan) msgName() string {
@@ -96,20 +118,46 @@ func msgTypeArg(t TyChan) syntax.TypeExpr {
 	return elemTypeArg(t.Elem)
 }
 
-// msgOf elaborates a message type: a scalar, or 'arr(T)', an array of
-// any length (the length is not part of the message type).
-func (c *checker) msgOf(t syntax.TypeExpr) (Elem, bool) {
+// msgOf elaborates a message type: a scalar, 'arr(T)', an array of any
+// length (the length is not part of the message type), a text, or a
+// record or linear enum written without its indices.
+func (c *checker) msgOf(t syntax.TypeExpr) TyChan {
 	if a, ok := t.(*syntax.TArr); ok {
 		if a.Len != nil {
 			throw(diag.Errorf(a.Pos, "a channel of arrays is written without the length: arr(%s)", syntax.TypeString(a.Elem)).
 				Note("each message is an array of its own length; 'recv' gives it back with a fresh length"))
 		}
-		return c.elemOf(a.Elem), true
+		return TyChan{Elem: c.elemOf(a.Elem), Arr: true}
 	}
 	if isTextType(t) { // text.go: a text is moved like an array
-		return textElem, true
+		return TyChan{Elem: textElem, Arr: true}
 	}
-	return c.elemOf(t), false
+	if n, ok := t.(*syntax.TNamed); ok {
+		_, isRec := c.recs.get(n.Name)
+		ed, isEnum := c.enums.get(n.Name)
+		if isRec || (isEnum && ed.Linear) {
+			what := "record"
+			if !isRec {
+				what = "enum"
+			}
+			if len(n.Args) > 0 {
+				throw(diag.Errorf(n.Pos, "a channel of the %s '%s' is written without its indices: %s", what, n.Name, n.Name).
+					Note("each message has indices of its own: 'recv' gives it back with fresh ones and the %s's invariant", what))
+			}
+			if isRec {
+				return TyChan{Elem: Elem{Kind: syntax.RRec, Name: n.Name}, Lin: true}
+			}
+			return TyChan{Elem: Elem{Kind: syntax.REnum, Name: n.Name}, Lin: true}
+		}
+		switch {
+		case n.Name == "file" || n.Name == "sender" || n.Name == "receiver":
+			throw(diag.Errorf(n.Pos, "channels cannot carry %s", syntax.TypeString(n)).
+				Note("messages are int, bool, str, enums, arrays of those (arr(int)), texts, records and linear enums"))
+		case !isEnum && c.declared[n.Name] == "":
+			errf(n.Pos, "unknown type '%s'", n.Name)
+		}
+	}
+	return TyChan{Elem: c.elemOf(t)}
 }
 
 // chanType elaborates sender[T] or receiver[T], or a counted endpoint
@@ -121,8 +169,8 @@ func (c *checker) chanType(t *syntax.TNamed, look lookupFn, implicit implicitFn)
 		throw(diag.Errorf(t.Pos, "'%s' takes one type argument, the message type, and optionally a count: %s[int] or %s[int](k)", t.Name, t.Name, t.Name).
 			Note("a counted %s[int](k) has exactly k messages left", t.Name))
 	}
-	el, arr := c.msgOf(t.TypeArgs[0])
-	ch := TyChan{Elem: el, Arr: arr, Send: t.Name == "sender"}
+	ch := c.msgOf(t.TypeArgs[0])
+	ch.Send = t.Name == "sender"
 	if len(t.Args) == 1 {
 		if look == nil {
 			errf(t.Pos, "a counted endpoint type is not allowed here")
@@ -240,24 +288,53 @@ func chanOpTarget(x *syntax.CallE) string {
 }
 
 // sendValue checks the message of a send on ch. A scalar is copied; an
-// array is moved into the channel.
+// array, record or linear enum is moved into the channel.
 func (fs *fstate) sendValue(ch TyChan, e syntax.Expr) {
 	vt := fs.inferWant(e, enumName(ch.Elem))
-	if ch.Arr {
-		if a, ok := vt.(TyArr); ok && a.Elem == ch.Elem {
-			return
-		}
-	} else if el, ok := elemOfRT(rtOf(vt)); ok && el == ch.Elem {
-		return
+	if !msgFits(ch, vt) {
+		errf(e.Info().Pos, "cannot send %s on a channel of %s", shape(vt), ch.msgName())
 	}
-	errf(e.Info().Pos, "cannot send %s on a channel of %s", shape(vt), ch.msgName())
+}
+
+// msgFits reports whether a value of type vt is a message of ch.
+func msgFits(ch TyChan, vt Ty) bool {
+	switch {
+	case ch.Arr:
+		a, ok := vt.(TyArr)
+		return ok && a.Elem == ch.Elem
+	case ch.Elem.Kind == syntax.RRec:
+		r, ok := vt.(TyRec)
+		return ok && r.Name == ch.Elem.Name
+	}
+	el, ok := elemOfRT(rtOf(vt))
+	return ok && el == ch.Elem
 }
 
 // received is the type of a message taken from ch: a scalar or an owned
-// array, with fresh indices (a length >= 0 and unknown contents).
+// array, record or enum, with fresh indices (a length >= 0 and unknown
+// contents; a record's or enum's indices with its invariant, and fresh
+// contents for the arrays inside a record).
 func (fs *fstate) received(ch TyChan, display string) Ty {
+	if ch.Elem.Kind == syntax.RRec {
+		def := fs.c.recs.at(ch.Elem.Name)
+		idx := make([]static.Term, len(def.Params))
+		for i, p := range def.Params {
+			v := fs.fresh(display+"."+p.Display, p.S)
+			if def.ParamEnums[i] != nil {
+				markTag(v, def.ParamEnums[i])
+			} else {
+				v.Names = p.Names
+			}
+			idx[i] = v
+		}
+		r := TyRec{ch.Elem.Name, idx}
+		for _, h := range fs.c.tyInvariants(r) {
+			fs.assume(h)
+		}
+		return r
+	}
 	if !ch.Arr {
-		return fs.elemValue(ch.Elem, display)
+		return fs.elemValue(ch.Elem, display) // a linear enum gets fresh indices too
 	}
 	n := fs.fresh("len("+display+")", static.SInt)
 	fs.assume(static.Bin(">=", n, static.Int(0)))
@@ -291,17 +368,19 @@ func (fs *fstate) chanBuiltin(e *syntax.CallE) Ty {
 			}
 			var k TyChan
 			if a, ok := sa.Ty.(*syntax.TArr); ok {
-				k.Elem, k.Arr = fs.c.msgOf(fs.c.resolveType(a))
+				k = fs.c.msgOf(fs.c.resolveType(a))
 			} else if textTypeArg(sa) { // text.go
-				k.Elem, k.Arr = textElem, true
+				k = TyChan{Elem: textElem, Arr: true}
+			} else if n, ok := sa.Ty.(*syntax.TNamed); ok && len(n.Args) > 0 {
+				k = fs.c.msgOf(fs.c.resolveType(n)) // an indexed record or enum: rejected
 			} else {
-				k.Elem = fs.c.elemOf(fs.c.resolveType(fs.c.explicitTypeArg(sa)))
+				k = fs.c.msgOf(fs.c.resolveType(fs.c.explicitTypeArg(sa)))
 			}
 			msg = &k
 		}
 		if msg == nil {
 			throw(diag.Errorf(e.Pos, "say what the channel carries: channel[T = int](capacity)").
-				Note("messages are int, bool, str, an enum, or arrays of those: arr(int)"))
+				Note("messages are int, bool, str, an enum, arrays of those (arr(int)), texts, records or linear enums"))
 		}
 		e.StaticArgs = nil
 		fs.arity(e, 1)
@@ -451,8 +530,8 @@ func (fs *fstate) selectE(e *syntax.SelectE) Ty {
 		case "recv":
 			args(1)
 			chans[i], ends[i] = fs.endpoint(op.Args[0], false, "recv")
-			if chans[i].Arr && (arm.Bind == "" || arm.Bind == "_") {
-				throw(diag.Errorf(op.Pos, "the array received here must be named").
+			if chans[i].moves() && (arm.Bind == "" || arm.Bind == "_") {
+				throw(diag.Errorf(op.Pos, "the %s received here must be named", chans[i].msgKind()).
 					Note("write 'a = recv(%s) => ...' and use 'a' up in the arm", describe(op.Args[0])))
 			}
 		case "send":
@@ -465,16 +544,16 @@ func (fs *fstate) selectE(e *syntax.SelectE) Ty {
 				badCount[i] = !fs.prove(static.Bin(">", ch.Count, static.Int(0)), op.Pos,
 					fmt.Sprintf("a 'send' arm on '%s', which may have no message left to send", name), fs.countNotes(name, ch)...)
 			}
-			if !chans[i].Arr {
+			if !chans[i].moves() {
 				fs.sendValue(chans[i], op.Args[1])
 				break
 			}
 			v, ok := op.Args[1].(*syntax.VarE)
 			if !ok {
-				throw(diag.Errorf(op.Args[1].Info().Pos, "an array sent in a 'select' must be a named array").
+				throw(diag.Errorf(op.Args[1].Info().Pos, "the %s sent in a 'select' must be bound to a name", chans[i].msgKind()).
 					Note("bind it with 'let' first: it is moved only if this arm runs"))
 			}
-			if a, ok := fs.borrowAny(v).(TyArr); !ok || a.Elem != chans[i].Elem {
+			if !msgFits(chans[i], fs.borrowAny(v)) {
 				errf(v.Pos, "cannot send %s on a channel of %s", shape(fs.lookupBinding(v.Name).ty), chans[i].msgName())
 			}
 		case "closed":
@@ -550,7 +629,7 @@ func (fs *fstate) selectE(e *syntax.SelectE) Ty {
 				} else if cur.Count != nil {
 					fs.setCount(b, static.Bin("-", cur.Count, static.Int(1)))
 				}
-				if ch.Arr {
+				if ch.moves() {
 					fs.infer(arm.Op.Args[1]) // moved into the channel by this arm only
 				}
 			case "closed":

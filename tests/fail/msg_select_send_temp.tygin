@@ -1,0 +1,12 @@
+// expect: the record sent in a 'select' must be bound to a name
+type part { k: int, sum: int }
+impl part { fn mk(k: int, s: int) -> part = part { k: k, sum: s } }
+fn main() {
+  let (tx, rx) = channel[T = part](1);
+  select {
+    send(tx, mk(1, 2)) => {}
+    after(10) => {}
+  }
+  close(tx);
+  close(rx);
+}

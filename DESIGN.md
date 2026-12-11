@@ -271,7 +271,11 @@ can still hold a worker for a disk access.
    which whoever completes an operation claims the select with one CAS and
    hands the message over (no retries, no lost wakeups); and arrays as
    messages (`sender[arr(int)]`): send moves, recv gives an owned array
-   of a fresh length, and arrays left in a channel are freed with it.
+   of a fresh length, and arrays left in a channel are freed with it;
+   records and linear enums move the same way (`sender[part]`, written
+   without indices: recv gives fresh ones plus the invariant), copied by
+   value into the ring buffer, with a per-channel drop function for
+   messages nobody can receive.
    Also done: closing is observable (`closed(rx)` / `closed(tx)` select
    arms; a plain send with no receiver drops its message, and a plain
    recv with no sender and no message stops the program with status 3),

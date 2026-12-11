@@ -1,0 +1,6 @@
+// expect: a channel of the record 'part' is written without its indices: part
+type part(k) requires k >= 0 { k: int(k) }
+fn f(tx: sender[part(3)]) {
+  close(tx);
+}
+fn main() {}

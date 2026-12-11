@@ -812,7 +812,7 @@ func (p *parser) primary() Expr {
 				nt := p.ident("a static parameter name")
 				p.expect("=")
 				sa := StaticArg{Name: nt.Text, Pos: nt.Pos}
-				if p.isTypeStart() {
+				if p.isTypeStart() || p.isGenericTypeStart() {
 					sa.Ty = p.typ()
 				} else {
 					sa.Val = p.expr()
@@ -908,6 +908,24 @@ func (p *parser) isTypeStart() bool {
 			return true
 		}
 	case t.Kind == Punct && t.Text == "&":
+		return true
+	}
+	return false
+}
+
+// isGenericTypeStart reports whether a generic type with a built-in
+// first argument starts here, like pair[int, bool] in channel[T =
+// pair[int, bool]]: 'a[int' cannot start an expression.
+func (p *parser) isGenericTypeStart() bool {
+	if p.peek().Kind != Ident || !(p.peekN(1).Kind == Punct && p.peekN(1).Text == "[") {
+		return false
+	}
+	t := p.peekN(2)
+	if t.Kind != Keyword {
+		return false
+	}
+	switch t.Text {
+	case "int", "bool", "str", "unit", "nat", "arr":
 		return true
 	}
 	return false

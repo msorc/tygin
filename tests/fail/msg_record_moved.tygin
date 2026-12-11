@@ -1,0 +1,11 @@
+// expect: 'p' was already used up
+type part { k: int, sum: int }
+impl part { fn mk(k: int, s: int) -> part = part { k: k, sum: s } }
+fn main() {
+  let (tx, rx) = channel[T = part](1);
+  let p = mk(1, 2);
+  send(tx, p);
+  println(p.sum);
+  close(tx);
+  close(rx);
+}

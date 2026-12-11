@@ -735,17 +735,21 @@ typedef struct {
 	tlrt_wq closeq[2];    /* waiting closed(rx) arms, waiting closed(tx) arms */
 	long senders;
 	int receiver;
-	int arrays; /* messages are arrays: free the ones left when the channel goes */
+	/* For messages that own memory (arrays, texts, records, linear enums):
+	   frees one that nobody can receive any more. NULL for scalars. */
+	void (*drop)(void *msg);
 } tlrt_chan;
 
 typedef struct { int64_t len; void *data; } tlrt_anyarr; /* the layout of every tl_arr_* */
 
-static tlrt_chan *tlrt_chan_new(int64_t cap, size_t esz, int arrays) {
+static void __attribute__((unused)) tlrt_drop_arr(void *m) { free(((tlrt_anyarr *)m)->data); }
+
+static tlrt_chan *tlrt_chan_new(int64_t cap, size_t esz, void (*drop)(void *)) {
 	tlrt_chan *c = calloc(1, sizeof *c);
 	if (!c) tl_oom();
 	c->buf = malloc(esz * (size_t)cap);
 	if (!c->buf) tl_oom();
-	c->esz = esz, c->cap = cap, c->senders = 1, c->receiver = 1, c->arrays = arrays;
+	c->esz = esz, c->cap = cap, c->senders = 1, c->receiver = 1, c->drop = drop;
 	return c;
 }
 
@@ -830,7 +834,7 @@ static int tlrt_try_op(tlrt_selop *op) {
 	case TLRT_SEND:
 		if (c->receiver) return tlrt_try_send(c, op->buf);
 		if (!(op->kind & TLRT_PLAIN)) return 0;
-		if (c->arrays) free(((tlrt_anyarr *)op->buf)->data); /* nobody can receive it: drop it */
+		if (c->drop) c->drop(op->buf); /* nobody can receive it: drop it */
 		return 1;
 	case TLRT_RCLOSED:
 		return c->senders == 0 && c->len == 0;
@@ -840,8 +844,8 @@ static int tlrt_try_op(tlrt_selop *op) {
 }
 
 /* Wakes the waiters on q that a close lets go (with c->mu held): every
-   'closed' arm, and plain sends and recvs. A send's array message is
-   freed; a recv fires TLRT_DEAD and stops the program. Select arms that
+   'closed' arm, and plain sends and recvs. A send's message is dropped
+   (c->drop frees what it owns); a recv fires TLRT_DEAD and stops the program. Select arms that
    can no longer go ahead stay queued: they just never fire. */
 static void tlrt_wq_release(tlrt_chan *c, tlrt_wq *q) {
 	for (tlrt_waiter *w = q->head, *next; w; w = next) {
@@ -850,7 +854,7 @@ static void tlrt_wq_release(tlrt_chan *c, tlrt_wq *q) {
 		if ((k == TLRT_RECV || k == TLRT_SEND) && !(w->kind & TLRT_PLAIN)) continue;
 		tlrt_wq_remove(q, w);
 		if (!tlrt_claim(w->sel, k == TLRT_RECV ? TLRT_DEAD : w->idx)) continue;
-		if (k == TLRT_SEND && c->arrays) free(((tlrt_anyarr *)w->buf)->data);
+		if (k == TLRT_SEND && c->drop) c->drop(w->buf);
 		tlrt_wake(w->sel->task); /* last: the node lives on the task's stack */
 	}
 }
@@ -948,8 +952,8 @@ static void tlrt_chan_close(tlrt_chan *c, int sender) {
 	int gone = c->senders == 0 && !c->receiver;
 	tlrt_lock_give(&c->mu);
 	if (gone) {
-		if (c->arrays)
-			for (long i = 0; i < c->len; i++) free(((tlrt_anyarr *)(c->buf + c->esz * (size_t)((c->head + i) % c->cap)))->data);
+		if (c->drop)
+			for (long i = 0; i < c->len; i++) c->drop(c->buf + c->esz * (size_t)((c->head + i) % c->cap));
 		free(c->buf);
 		free(c);
 	}

@@ -1,0 +1,5 @@
+// expect: channels cannot carry
+fn f(tx: sender[file]) {
+  close(tx);
+}
+fn main() {}

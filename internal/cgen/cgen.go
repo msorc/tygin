@@ -764,6 +764,31 @@ func (g *gen) nullary(c *syntax.CtorRef) string {
 	return fmt.Sprintf("((tl_enum_%s){ .tag = %d })", cid(c.Enum), c.Tag)
 }
 
+// msgDrop names the C function a channel calls to free a message that
+// nobody can receive any more (buffered when the channel goes, or sent
+// after its receiver closed), or "NULL" for scalar messages. Records and
+// linear enums get a wrapper around their drop function, emitted once
+// with the spawn trampolines (after the drop prototypes).
+func (g *gen) msgDrop(msg *syntax.RType) string {
+	var drop string
+	switch {
+	case msg.Kind == syntax.RArr:
+		return "tlrt_drop_arr"
+	case msg.Kind == syntax.RRec:
+		drop = "tl_drop_rec_" + cid(msg.Name)
+	case msg.Kind == syntax.REnum && g.boxed[msg.Name]:
+		drop = "tl_drop_" + cid(msg.Name)
+	default:
+		return "NULL"
+	}
+	name := "tlrt_dropmsg_" + mangle(msg)
+	if !g.tuples[name] {
+		g.tuples[name] = true
+		fmt.Fprintf(&g.spawns, "static void %s(void *m) { %s(*(%s *)m); }\n", name, drop, g.ctype(msg))
+	}
+	return name
+}
+
 // selectE builds the operations in source order, lets the runtime pick
 // one that can proceed (tlrt_select returns its index, or the number of
 // operations when the timeout passes) and runs that arm. A closed(ep)
@@ -875,11 +900,7 @@ func (g *gen) call(e *syntax.CallE) string {
 		g.threads = true
 		g.counter++
 		msg := e.RT.Elems[0].Elem
-		arrays := 0
-		if msg.Kind == syntax.RArr {
-			arrays = 1
-		}
-		return fmt.Sprintf("({ tlrt_chan *c_%d = tlrt_chan_new(%s, sizeof(%s), %d); (%s){ c_%d, c_%d }; })", g.counter, args[0], g.ctype(msg), arrays, g.ctype(e.RT), g.counter, g.counter)
+		return fmt.Sprintf("({ tlrt_chan *c_%d = tlrt_chan_new(%s, sizeof(%s), %s); (%s){ c_%d, c_%d }; })", g.counter, args[0], g.ctype(msg), g.msgDrop(msg), g.ctype(e.RT), g.counter, g.counter)
 	case "send":
 		g.counter++
 		return fmt.Sprintf("({ %s m_%d = %s; tlrt_chan_send(%s, &m_%d); (tl_unit)0; })", g.ctype(e.Args[1].Info().RT), g.counter, args[1], args[0], g.counter)

@@ -169,7 +169,9 @@ fn main() {
 }
 ```
 
-Records with linear fields cannot be held by arrays, channels or `var`s.
+Records cannot be held by arrays or `var`s. Channels carry them as
+messages, moved with everything they own (see
+[Concurrency](concurrency.md#sending-records-and-lists)).
 `apps/portfolio.tygin` combines all of this: a portfolio owning a list of
 customer records and an array of limits, a record holding a record, and
 business rules proved over the collections.

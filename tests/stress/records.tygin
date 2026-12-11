@@ -1,0 +1,139 @@
+// Stress: records and linear enums as messages. Records that own an
+// array and a list are sent by plain sends and select arms, received,
+// buffered when the receiver goes, and dropped when nobody can receive
+// them: under ASan every one of them must be freed exactly once.
+
+enum list { Nil, Cons(head: int, tail: list) }
+
+fn build(k: int) -> list {
+  var l = Nil;
+  var i = 0;
+  while i < k invariant 0 <= i decreases k - i {
+    l = Cons(i, l);
+    i = i + 1;
+  }
+  l
+}
+
+type msg(n) requires n > 0 {
+  id: int,
+  data: arr(int, n),
+  items: list,
+}
+
+impl msg {
+  fn mk(id: int, n: int, k: int) -> msg(n) requires n > 0 =
+    msg { id: id, data: arr_new(n, id), items: build(k) }
+}
+
+// Plain sends: those after the receiver closed are dropped.
+fn plain(k: nat, out: sender[msg], fin: sender[int]) {
+  var i = 0;
+  while i < 20 invariant 0 <= i && i <= 20 decreases 20 - i {
+    send(out, mk(i, k % 4 + 1, k % 3));
+    i = i + 1;
+  }
+  send(fin, 1);
+  close(out);
+  close(fin);
+}
+
+// Select sends: a record not sent is freed by the other arm.
+fn picky(k: nat, out: sender[msg], fin: sender[int]) {
+  var going = true;
+  var i = 0;
+  while going {
+    let m = mk(i, k % 3 + 1, k % 4);
+    select {
+      send(out, m) => {
+        i = i + 1;
+      }
+      closed(out) => {
+        free(m);
+        going = false;
+      }
+    }
+  }
+  send(fin, 1);
+  close(out);
+  close(fin);
+}
+
+// Lists over a channel, the same way.
+fn lists(k: nat, out: sender[list], fin: sender[int]) {
+  var i = 0;
+  while i < 10 invariant 0 <= i && i <= 10 decreases 10 - i {
+    send(out, build(k % 5));
+    i = i + 1;
+  }
+  send(fin, 1);
+  close(out);
+  close(fin);
+}
+
+fn length(l: &list) -> int {
+  var n = 0;
+  var p = l;
+  while p != Nil {
+    match p {
+      Cons(_, t) => {
+        n = n + 1;
+        p = t;
+      }
+    }
+  }
+  n
+}
+
+fn main() {
+  let (tx, rx) = channel[T = msg](4);
+  let (ltx, lrx) = channel[T = list](2);
+  let (ftx, frx) = channel[T = int](8);
+  var k = 0;
+  while k < 100 invariant 0 <= k && k <= 100 decreases 100 - k {
+    spawn plain(k, clone(tx), clone(ftx));
+    spawn picky(k, clone(tx), clone(ftx));
+    spawn lists(k, clone(ltx), clone(ftx));
+    k = k + 1;
+  }
+  close(tx);
+  close(ltx);
+  close(ftx);
+  var got = 0;
+  var bad = 0;
+  while got < 1000 invariant 0 <= got && got <= 1000 decreases 1000 - got {
+    let m = recv(rx);
+    if m.data[0] != m.id {  // the invariant n > 0 came with the message
+      bad = bad + 1;
+    }
+    free(m);
+    got = got + 1;
+  }
+  close(rx);  // the rest are dropped, buffered or not
+  var items = 0;
+  var j = 0;
+  while j < 300 invariant 0 <= j && j <= 300 decreases 300 - j {
+    let l = recv(lrx);
+    items = items + length(l);
+    free(l);
+    j = j + 1;
+  }
+  close(lrx);
+  var fins = 0;
+  var going = true;
+  while going {
+    select {
+      x = recv(frx) => {
+        fins = fins + x;
+      }
+      closed(frx) => {
+        going = false;
+      }
+    }
+  }
+  close(frx);
+  println(got);
+  println(bad);
+  println(items >= 0);
+  println(fins);  // 300: every task finished
+}
