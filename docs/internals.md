@@ -34,7 +34,7 @@ source ─▶ load   (parse the file and its imports, merge into one program)
 | `internal/diag` | `diag.go` | Diagnostics rendering. `Pos.File` is empty in the root file and names the file in imported ones |
 | `internal/load` | `load.go` | Reads a file and its `import`s (once each, cycles rejected), qualifies the names of files imported with `as`, reports names declared in two files, merges everything into one `syntax.Program` (imports first, `link` files resolved against their file's directory) and renders diagnostics against the right file |
 | `internal/format` | `format.go` | The formatter: prints the AST back as canonical source, using `Program.Comments`, `Items` and `Layout` (comments, source order, end positions, parentheses), which the parser keeps for tools and the checker ignores |
-| `internal/lsp` | `lsp.go`, `complete.go` | The language server: JSON-RPC over stdio, incremental sync, debounced serialized checks, diagnostics, formatting, hover, definition, completion |
+| `internal/lsp` | `lsp.go`, `complete.go`, `refs*.go`, `navigate.go`, `symbols.go`, `actions.go` | The language server: JSON-RPC over stdio, incremental sync, debounced serialized checks, diagnostics, formatting, hover, definition, completion, references and rename (lexical name resolution, rename validated by re-resolving the edited program), outline, workspace symbols, quick fixes |
 | `cmd/tygin` | `main.go` | The command line |
 
 ## The checker in one page

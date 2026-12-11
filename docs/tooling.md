@@ -224,12 +224,58 @@ It supports:
   file imported as `stock`; after `v.`, with `v` a local record, its
   fields.
 
+- **Find references** (`textDocument/references`) for functions, lemmas,
+  spec fns, types, enums, variants, traits and their methods, extern
+  types, record fields, parameters (also the static parameters and result
+  names of a declaration, and the `n` of `f[n = e]`) and locals (`let`,
+  `var`, `for`, `match` and `select` arms, closures, quantifiers). Locals
+  are scoped by block, so a shadowing `let x` is a different symbol from
+  the `x` it hides. References are searched in the file, the files it
+  imports and every other open file that shares a file with it; a
+  qualified use `m.f` counts as a use of `f` in the file imported as `m`.
+- **Rename** (`textDocument/rename`, with `prepareRename`) changes the
+  declaration and all references, in every file involved (unsaved
+  buffers are used), and keeps the `m.` of qualified uses. It refuses
+  keywords and built-ins (`println`, `len`, ...), `main`, a name that is
+  not an identifier or is a keyword or built-in, an `extern fn` without a
+  `= "symbol"` (renaming it would change the C symbol), a field name
+  that several types declare (the server has no types, so it cannot tell
+  which one `x.f` means), and the index of a type or enum that is also
+  read through a value (`r.n`). Every other rename is checked before it
+  is offered: the server reloads the program with the edits and requires
+  that every name still means what it meant, so a new name that clashes
+  with a declaration, or is captured by or captures a local of the same
+  name, is an error and not a broken program. A shorthand pattern
+  `let order { id, price } = o;` becomes `id: new` when the local is
+  renamed and `new: id` when the field is.
+- **Outline** (`textDocument/documentSymbol`: functions, impl and trait
+  methods, enums with their variants, records with their fields, traits,
+  extern types) and **workspace symbols** (`workspace/symbol`: a
+  case-insensitive substring over the open files and what they import).
+- **Quick fixes** (`textDocument/codeAction`), driven by the diagnostics
+  the checker already gives:
+  - "array `a` is never freed" (also texts, records and linear enums:
+    "never used up"; files: "never closed") offers `free(a);` (or
+    `close_file(f);`) after the last statement of the block that holds the
+    `let`/`var`. It is offered only when that statement ends with `;`, so
+    the block has no result expression the new line could get in front of.
+  - "unknown variable/function `coutn`" offers the closest visible names
+    (locals, declarations, built-ins) within an edit distance of 2.
+  - "array index may be out of bounds" in a `while` loop without an
+    `invariant` offers an `invariant` skeleton after the condition: for
+    `while i < n` it is `invariant 0 <= i && i <= n`, else
+    `invariant true`, for you to strengthen.
+
 `tygin lsp --check-overflow` checks with [overflow
 checking](language/overflow.md) on.
 
-Not supported yet: references, rename, and completion that knows block
-scopes (a local bound in an earlier, closed block of the same function is
-still offered).
+References and rename resolve names from the token stream of each file
+(scopes by braces, statement ends and arm bodies) instead of from checker
+results, so they work while the program has errors; they need the file to
+parse and load. Not supported yet: completion that knows block scopes (a
+local bound in an earlier, closed block of the same function is still
+offered), renaming an import alias, a field name shared by several types,
+and renaming through the built-in prelude enums (`option`, `result`, ...).
 
 ### Neovim
 
@@ -246,8 +292,10 @@ vim.lsp.enable("tygin")
 ```
 
 Then `vim.lsp.buf.format()` formats, `K` hovers, `gd` (or
-`vim.lsp.buf.definition()`) jumps to a definition and `<C-x><C-o>`
-completes.
+`vim.lsp.buf.definition()`) jumps to a definition, `grr` (or
+`vim.lsp.buf.references()`) lists references, `grn` (or
+`vim.lsp.buf.rename()`) renames, `gra` (or `vim.lsp.buf.code_action()`)
+offers the quick fixes and `<C-x><C-o>` completes.
 
 ### VS Code and similar editors
 
@@ -269,7 +317,9 @@ exports.deactivate = () => client && client.stop();
 ```
 
 with `"contributes": { "languages": [{ "id": "tygin", "extensions":
-[".tgn"] }] }` in its `package.json`. Helix (`languages.toml`) and
+[".tgn"] }] }` in its `package.json`. The client then offers F12, Shift+F12
+(references), F2 (rename), the outline, Ctrl+T (workspace symbols) and the
+light bulb (quick fixes) from the capabilities the server advertises. Helix (`languages.toml`) and
 Emacs (`eglot-server-programs`) need only the command:
 
 ```toml

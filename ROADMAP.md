@@ -27,7 +27,7 @@ in detail today is in the "Known gaps" of [CLAUDE.md](CLAUDE.md).
 | Checking | Z3 process pool with push/pop, parallel per-function checking, disk proof cache, error recovery, explained counterexamples, `--check-overflow` | `docs/diagnostics.md` |
 | Foreign functions | `extern fn` bound to C symbols with `requires` proved and `ensures` trusted, linear `extern type` handles with a drop function, `link` for C libraries and glue files | `examples/ffi.tgn`, `docs/language/ffi.md` |
 | Gradual verification | checked operations `try_get`/`try_set`/`try_div` returning `maybe[T]` or `bool`; `checked fn` (failed index, divisor and `match` proofs become runtime checks, exit status 4); `trusted fn` with `assume` as the explicit trust escape; loops without invariants where nothing needs proving | `examples/checked.tgn`, `docs/language/gradual.md` |
-| Tooling | `import` / `import ... as m`, `tygin fmt`, `tygin lsp` (diagnostics, hover with inferred indices, definition, completion), source-level debugging (`-g`), a Claude Code skill, `tygin test` (`test fn`, `expect`, `expect_eq`, one process per test) | `docs/tooling.md`, `examples/testing.tgn` |
+| Tooling | `import` / `import ... as m`, `tygin fmt`, `tygin lsp` (diagnostics, hover with inferred indices, definition, completion, references, rename, outline and workspace symbols, quick fixes), source-level debugging (`-g`), a Claude Code skill, `tygin test` (`test fn`, `expect`, `expect_eq`, one process per test) | `docs/tooling.md`, `examples/testing.tgn` |
 
 ## Next (agreed order)
 
@@ -63,7 +63,6 @@ niche language or becomes a general-purpose language that also verifies.
    (`u8`, `i32`) and overflow checking on by default.
 5. **Specifications.** Ghost lets to name contents mid-body, multisets
    of `bool`/enum arrays, sequence slices in specs.
-6. **Tooling.** Versioned packages (manifest, lock file); references,
-   rename and quick-fixes in the LSP ("add this invariant"); benchmarks; proofs stable across solver versions,
+6. **Tooling.** Versioned packages (manifest, lock file); benchmarks; proofs stable across solver versions,
    with clear timeout messages and proof hints; Windows and
    cross-compilation.

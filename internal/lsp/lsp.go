@@ -5,7 +5,10 @@
 // loader and checker (published after each change, debounced, one check
 // at a time), formatting, hover (the inferred index type of locals from
 // the last check, else the declaration of a name), go-to-definition for
-// functions, types, enums, variants and parameters, and completion.
+// functions, types, enums, variants and parameters, completion,
+// references, rename (with prepareRename), document and workspace
+// symbols and quick-fix code actions (refs.go, navigate.go, symbols.go,
+// actions.go).
 package lsp
 
 import (
@@ -197,6 +200,11 @@ func (s *Server) handle(req request) {
 				"hoverProvider":              true,
 				"definitionProvider":         true,
 				"documentFormattingProvider": true,
+				"referencesProvider":         true,
+				"renameProvider":             map[string]any{"prepareProvider": true},
+				"documentSymbolProvider":     true,
+				"workspaceSymbolProvider":    true,
+				"codeActionProvider":         map[string]any{"codeActionKinds": []string{"quickfix"}},
 			},
 			"serverInfo": map[string]any{"name": "tygin"},
 		})
@@ -258,6 +266,18 @@ func (s *Server) handle(req request) {
 		s.definition(req)
 	case "textDocument/completion":
 		s.completion(req)
+	case "textDocument/references":
+		s.references(req)
+	case "textDocument/prepareRename":
+		s.prepareRename(req)
+	case "textDocument/rename":
+		s.rename(req)
+	case "textDocument/documentSymbol":
+		s.documentSymbol(req)
+	case "workspace/symbol":
+		s.workspaceSymbol(req)
+	case "textDocument/codeAction":
+		s.codeAction(req)
 	default:
 		if isCall {
 			s.replyErr(req.ID, -32601, "method not supported: "+req.Method)

@@ -1,0 +1,384 @@
+package lsp
+
+import (
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strings"
+	"testing"
+
+	"github.com/misha/tygin/internal/syntax"
+)
+
+// callRaw is call that returns the error message instead of failing.
+func (c *client) callRaw(method string, params any) (any, string) {
+	c.nextID++
+	id := c.nextID
+	c.send(map[string]any{"id": id, "method": method, "params": params})
+	for {
+		m := c.next()
+		if _, isNote := m["method"]; isNote {
+			c.notes = append(c.notes, m)
+			continue
+		}
+		if m["id"] != float64(id) {
+			c.t.Fatalf("reply to %v, want %d", m["id"], id)
+		}
+		if e, ok := m["error"]; ok {
+			return nil, e.(map[string]any)["message"].(string)
+		}
+		return m["result"], ""
+	}
+}
+
+func (c *client) open(uri, text string) {
+	c.notify("textDocument/didOpen", map[string]any{"textDocument": map[string]any{
+		"uri": uri, "languageId": "tygin", "version": 1, "text": text,
+	}})
+}
+
+// at finds the n-th (from 0) occurrence of needle in text as an LSP position
+// at its start (plus off characters).
+func at(t *testing.T, text, needle string, n, off int) map[string]any {
+	t.Helper()
+	i := -1
+	for k := 0; k <= n; k++ {
+		j := strings.Index(text[i+1:], needle)
+		if j < 0 {
+			t.Fatalf("%q occurs fewer than %d times", needle, n+1)
+		}
+		i += 1 + j
+	}
+	line := strings.Count(text[:i], "\n")
+	col := i - (strings.LastIndex(text[:i], "\n") + 1)
+	return pos(line, col+off)
+}
+
+func tdp(uri string, p map[string]any) map[string]any {
+	return map[string]any{"textDocument": map[string]any{"uri": uri}, "position": p}
+}
+
+func (c *client) refs(uri string, p map[string]any, decl bool) []string {
+	m := tdp(uri, p)
+	m["context"] = map[string]any{"includeDeclaration": decl}
+	res := c.call("textDocument/references", m)
+	var out []string
+	for _, l := range res.([]any) {
+		out = append(out, filepath.Base(get(l, "uri").(string))+":"+
+			itoa(get(l, "range", "start", "line"))+":"+itoa(get(l, "range", "start", "character")))
+	}
+	sort.Strings(out)
+	return out
+}
+
+func itoa(v any) string {
+	b, _ := json.Marshal(v)
+	return string(b)
+}
+
+// applyEdits applies a WorkspaceEdit's edits for uri to text.
+func applyEdits(t *testing.T, text string, edits any) string {
+	t.Helper()
+	b, _ := json.Marshal(edits)
+	var es []textEdit
+	if err := json.Unmarshal(b, &es); err != nil {
+		t.Fatal(err)
+	}
+	sort.Slice(es, func(i, j int) bool {
+		a, b := es[i].Range.Start, es[j].Range.Start
+		return a.Line > b.Line || (a.Line == b.Line && a.Character > b.Character)
+	})
+	for _, e := range es {
+		text = applyChange(text, change{Range: &e.Range, Text: e.NewText})
+	}
+	return text
+}
+
+const navProg = `enum shape { Circle, Square }
+type pt { x: int, y: int }
+impl pt {
+  fn make(a: int, b: int) -> pt = pt { x: a, y: b }
+  fn getx(p: &pt) -> int = p.x
+}
+fn area(s: shape) -> int = match s { Circle => 1, Square => 2 }
+fn shadow(x: int) -> int {
+  let y = x + 1;
+  if y > 0 { let x = y * 2; println(x); }
+  x + y
+}
+fn main() {
+  println(area(Circle));
+  println(shadow(3));
+  let p = make(1, 2);
+  println(getx(p));
+  free(p);
+}
+`
+
+func needZ3(t *testing.T) {
+	if _, err := exec.LookPath("z3"); err != nil && os.Getenv("TYGIN_SMT") == "" {
+		t.Skip("z3 not found")
+	}
+}
+
+func TestReferencesAndRename(t *testing.T) {
+	needZ3(t)
+	dir := t.TempDir()
+	uri := pathToURI(filepath.Join(dir, "main.tgn"))
+	c, _ := startServer(t)
+	c.call("initialize", map[string]any{"capabilities": map[string]any{}})
+	c.open(uri, navProg)
+
+	eq := func(what string, got []string, want ...string) {
+		t.Helper()
+		if strings.Join(got, " ") != strings.Join(want, " ") {
+			t.Errorf("%s: got %v, want %v", what, got, want)
+		}
+	}
+	// a function: declaration and use
+	eq("area", c.refs(uri, at(t, navProg, "area", 0, 1), true), "main.tgn:13:10", "main.tgn:6:3")
+	eq("area without declaration", c.refs(uri, at(t, navProg, "area", 1, 1), false), "main.tgn:13:10")
+	// a variant, from its use: declaration, the match arm, the call
+	eq("Circle", c.refs(uri, at(t, navProg, "Circle", 1, 0), true), "main.tgn:0:13", "main.tgn:13:15", "main.tgn:6:37")
+	// a type: its uses in impl, results and literals
+	eq("pt", c.refs(uri, at(t, navProg, "type pt", 0, 5), true),
+		"main.tgn:1:5", "main.tgn:2:5", "main.tgn:3:29", "main.tgn:3:34", "main.tgn:4:14")
+	// a field: declaration, record literal, read
+	eq("field x", c.refs(uri, at(t, navProg, "x: int", 0, 0), true), "main.tgn:1:10", "main.tgn:3:39", "main.tgn:4:29")
+	// the shadowed local: the inner x and the parameter x are different symbols
+	eq("outer x", c.refs(uri, at(t, navProg, "shadow(x", 0, 7), true), "main.tgn:10:2", "main.tgn:7:10", "main.tgn:8:10")
+	eq("inner x", c.refs(uri, at(t, navProg, "let x", 0, 4), true), "main.tgn:9:17", "main.tgn:9:36")
+	eq("inner x from a use", c.refs(uri, at(t, navProg, "println(x)", 0, 8), true), "main.tgn:9:17", "main.tgn:9:36")
+	eq("local y", c.refs(uri, at(t, navProg, "let y", 0, 4), true), "main.tgn:10:6", "main.tgn:8:6", "main.tgn:9:21", "main.tgn:9:5")
+
+	// rename a function: every use changes, and nothing else
+	res := c.call("textDocument/rename", map[string]any{"textDocument": map[string]any{"uri": uri},
+		"position": at(t, navProg, "area", 0, 1), "newName": "square_area"})
+	out := applyEdits(t, navProg, get(res, "changes", uri))
+	if want := strings.ReplaceAll(navProg, "area", "square_area"); out != want {
+		t.Errorf("rename area:\n%s", out)
+	}
+	// rename the inner local only
+	res = c.call("textDocument/rename", map[string]any{"textDocument": map[string]any{"uri": uri},
+		"position": at(t, navProg, "let x", 0, 4), "newName": "z"})
+	out = applyEdits(t, navProg, get(res, "changes", uri))
+	if !strings.Contains(out, "let z = y * 2; println(z); }\n  x + y") || !strings.Contains(out, "fn shadow(x: int)") {
+		t.Errorf("rename inner x:\n%s", out)
+	}
+	// rename a field: declaration, literal and read
+	res = c.call("textDocument/rename", map[string]any{"textDocument": map[string]any{"uri": uri},
+		"position": at(t, navProg, "p.x", 0, 2), "newName": "left"})
+	out = applyEdits(t, navProg, get(res, "changes", uri))
+	if !strings.Contains(out, "type pt { left: int, y: int }") || !strings.Contains(out, "pt { left: a, y: b }") || !strings.Contains(out, "p.left") {
+		t.Errorf("rename field:\n%s", out)
+	}
+
+	// refusals
+	refuse := func(what, method string, p map[string]any, newName, want string) {
+		t.Helper()
+		m := tdp(uri, p)
+		if newName != "" {
+			m["newName"] = newName
+		}
+		_, msg := c.callRaw(method, m)
+		if !strings.Contains(msg, want) {
+			t.Errorf("%s: error %q, want %q", what, msg, want)
+		}
+	}
+	refuse("built-in", "textDocument/prepareRename", at(t, navProg, "println", 0, 1), "", "built-in")
+	refuse("keyword", "textDocument/prepareRename", at(t, navProg, "fn shadow", 0, 0), "", "no name")
+	refuse("main", "textDocument/prepareRename", at(t, navProg, "main", 0, 1), "", "entry point")
+	refuse("not an identifier", "textDocument/rename", at(t, navProg, "area", 0, 1), "2fast", "not an identifier")
+	refuse("keyword name", "textDocument/rename", at(t, navProg, "area", 0, 1), "match", "keyword")
+	refuse("built-in name", "textDocument/rename", at(t, navProg, "area", 0, 1), "len", "built-in name")
+	refuse("clash with a function", "textDocument/rename", at(t, navProg, "area", 0, 1), "shadow", "clash")
+	refuse("capture", "textDocument/rename", at(t, navProg, "let y", 0, 4), "x", "clash")
+	refuse("clash with a field", "textDocument/rename", at(t, navProg, "p.x", 0, 2), "y", "")
+	ok := c.call("textDocument/prepareRename", tdp(uri, at(t, navProg, "area", 0, 1)))
+	if get(ok, "placeholder") != "area" {
+		t.Errorf("prepareRename: %v", ok)
+	}
+}
+
+func TestRenameQualifiedImport(t *testing.T) {
+	needZ3(t)
+	dir := t.TempDir()
+	lib := "enum color { Red, Blue }\nfn twice(n: int) -> int = n * 2\nfn other(c: color) -> int = match c { Red => twice(1), Blue => 2 }\n"
+	main := "import \"lib\" as m\n\nfn main() {\n  println(m.twice(3));\n  println(m.other(m.Red));\n}\n"
+	libURI, mainURI := pathToURI(filepath.Join(dir, "lib.tgn")), pathToURI(filepath.Join(dir, "main.tgn"))
+	if err := os.WriteFile(filepath.Join(dir, "lib.tgn"), []byte(lib), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c, _ := startServer(t)
+	c.call("initialize", map[string]any{"capabilities": map[string]any{}})
+	c.open(mainURI, main)
+	c.open(libURI, lib)
+
+	// from the use m.twice: the declaration and the unqualified use in lib
+	got := c.refs(mainURI, at(t, main, "twice", 0, 1), true)
+	if want := []string{"lib.tgn:1:3", "lib.tgn:2:45", "main.tgn:3:12"}; strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Errorf("references of m.twice: %v, want %v", got, want)
+	}
+	// from the declaration in the library: the importer's use is found
+	// because main.tgn is open
+	got = c.refs(libURI, at(t, lib, "fn twice", 0, 4), false)
+	if want := []string{"lib.tgn:2:45", "main.tgn:3:12"}; strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Errorf("references of twice from lib: %v, want %v", got, want)
+	}
+	// rename keeps the 'm.' prefix
+	res := c.call("textDocument/rename", map[string]any{"textDocument": map[string]any{"uri": mainURI},
+		"position": at(t, main, "twice", 0, 1), "newName": "double"})
+	if out := applyEdits(t, main, get(res, "changes", mainURI)); out != strings.ReplaceAll(main, "twice", "double") {
+		t.Errorf("main after rename:\n%s", out)
+	}
+	if out := applyEdits(t, lib, get(res, "changes", libURI)); out != strings.ReplaceAll(lib, "twice", "double") {
+		t.Errorf("lib after rename:\n%s", out)
+	}
+	// a variant through the alias
+	res = c.call("textDocument/rename", map[string]any{"textDocument": map[string]any{"uri": mainURI},
+		"position": at(t, main, "m.Red", 0, 3), "newName": "Crimson"})
+	if out := applyEdits(t, main, get(res, "changes", mainURI)); !strings.Contains(out, "m.other(m.Crimson)") {
+		t.Errorf("variant rename in main:\n%s", out)
+	}
+	if out := applyEdits(t, lib, get(res, "changes", libURI)); !strings.Contains(out, "{ Crimson, Blue }") || !strings.Contains(out, "Crimson => twice(1)") {
+		t.Errorf("variant rename in lib:\n%s", out)
+	}
+	// a clash in the library is refused
+	_, msg := c.callRaw("textDocument/rename", map[string]any{"textDocument": map[string]any{"uri": mainURI},
+		"position": at(t, main, "twice", 0, 1), "newName": "other"})
+	if !strings.Contains(msg, "cannot rename") {
+		t.Errorf("clash: %q", msg)
+	}
+}
+
+// TestRenameEverywhere renames every symbol of every example to a fresh
+// name: the server must accept each rename it offers (the re-resolution
+// check passes), and must produce edits that parse.
+func TestRenameEverywhere(t *testing.T) {
+	needZ3(t)
+	if testing.Short() {
+		t.Skip("slow")
+	}
+	files, _ := filepath.Glob("../../examples/*.tgn")
+	more, _ := filepath.Glob("../../apps/*.tgn")
+	files = append(files, more...)
+	c, _ := startServer(t)
+	c.call("initialize", map[string]any{"capabilities": map[string]any{}})
+	for _, f := range files {
+		b, _ := os.ReadFile(f)
+		abs, _ := filepath.Abs(f)
+		uri := pathToURI(abs)
+		c.open(uri, string(b))
+		d := &document{uri: uri, path: abs, text: string(b)}
+		ws, err := NewServer(strings.NewReader(""), os.Stderr, nil).buildWorkspace(d, nil)
+		if err != nil {
+			t.Errorf("%s: %s", f, err.Msg)
+			continue
+		}
+		seen := map[string]bool{}
+		for _, o := range ws.files[abs].occs {
+			if o.key == "" || seen[o.key] || ws.renamable(o) != "" {
+				continue
+			}
+			seen[o.key] = true
+			res, msg := c.callRaw("textDocument/rename", map[string]any{"textDocument": map[string]any{"uri": uri},
+				"position": pos(o.pos.Line-1, o.pos.Col-1), "newName": "zz_renamed"})
+			if msg != "" {
+				t.Errorf("%s:%d: renaming %s: %s", filepath.Base(f), o.pos.Line, o.name, msg)
+				continue
+			}
+			if ch := res.(map[string]any)["changes"].(map[string]any); len(ch) == 1 {
+				out := applyEdits(t, string(b), ch[uri])
+				if _, perr := syntax.ParseFile("", out); perr != nil {
+					t.Errorf("%s:%d: renaming %s gives unparsable text: %s", filepath.Base(f), o.pos.Line, o.name, perr.Msg)
+				}
+			}
+		}
+		c.notify("textDocument/didClose", map[string]any{"textDocument": map[string]any{"uri": uri}})
+	}
+}
+
+func TestDocumentSymbols(t *testing.T) {
+	needZ3(t)
+	dir := t.TempDir()
+	uri := pathToURI(filepath.Join(dir, "main.tgn"))
+	c, _ := startServer(t)
+	c.call("initialize", map[string]any{"capabilities": map[string]any{}})
+	c.open(uri, navProg)
+	res := c.call("textDocument/documentSymbol", map[string]any{"textDocument": map[string]any{"uri": uri}})
+	var names []string
+	for _, s := range res.([]any) {
+		n := get(s, "name").(string)
+		if ch, ok := get(s, "children").([]any); ok {
+			for _, k := range ch {
+				n += " > " + get(k, "name").(string)
+			}
+		}
+		names = append(names, n)
+	}
+	want := "shape > Circle > Square|pt > x > y|impl pt > make > getx|area|shadow|main"
+	if got := strings.Join(names, "|"); got != want {
+		t.Errorf("outline: %s, want %s", got, want)
+	}
+	if get(res, 3, "kind") != float64(symFunction) || get(res, 0, "kind") != float64(symEnum) {
+		t.Errorf("kinds: %v", res)
+	}
+	ws := c.call("workspace/symbol", map[string]any{"query": "AREA"})
+	if len(ws.([]any)) != 1 || get(ws, 0, "name") != "area" {
+		t.Errorf("workspace symbols: %v", ws)
+	}
+	caps := c.call("initialize", map[string]any{"capabilities": map[string]any{}})
+	for _, k := range []string{"referencesProvider", "renameProvider", "documentSymbolProvider", "workspaceSymbolProvider", "codeActionProvider"} {
+		if get(caps, "capabilities", k) == nil {
+			t.Errorf("capability %s not advertised", k)
+		}
+	}
+}
+
+func TestCodeActions(t *testing.T) {
+	needZ3(t)
+	dir := t.TempDir()
+	c, _ := startServer(t)
+	c.call("initialize", map[string]any{"capabilities": map[string]any{}})
+	fix := func(name, text string, want string, title string) {
+		t.Helper()
+		uri := pathToURI(filepath.Join(dir, name))
+		c.open(uri, text)
+		ds := c.diagnostics(uri)
+		if len(ds) == 0 {
+			t.Fatalf("%s: no diagnostics", name)
+		}
+		res := c.call("textDocument/codeAction", map[string]any{"textDocument": map[string]any{"uri": uri},
+			"range": map[string]any{"start": pos(0, 0), "end": pos(0, 0)}, "context": map[string]any{"diagnostics": ds}})
+		acts, _ := res.([]any)
+		if len(acts) == 0 {
+			t.Fatalf("%s: no code action for %v", name, ds)
+		}
+		if got := get(acts, 0, "title"); !strings.Contains(got.(string), title) {
+			t.Errorf("%s: title %q, want %q", name, got, title)
+		}
+		out := applyEdits(t, text, get(acts, 0, "edit", "changes", uri))
+		if out != want {
+			t.Errorf("%s: after the fix:\n%s\nwant:\n%s", name, out, want)
+		}
+	}
+	fix("leak.tgn", "fn main() {\n  let a = arr_new(3, 0);\n  println(a[0]);\n}\n",
+		"fn main() {\n  let a = arr_new(3, 0);\n  println(a[0]);\n  free(a);\n}\n", "free(a)")
+	fix("leak1.tgn", "fn main() { let a = arr_new(3, 0); println(a[0]); }\n",
+		"fn main() { let a = arr_new(3, 0); println(a[0]); free(a); }\n", "free(a)")
+	fix("unknown.tgn", "fn main() {\n  let count = 1;\n  println(coutn);\n}\n",
+		"fn main() {\n  let count = 1;\n  println(count);\n}\n", "Change 'coutn' to 'count'")
+	fix("bounds.tgn", "fn sum(a: &arr(int, n)) -> int {\n  var i = 0;\n  var s = 0;\n  while i < n {\n    s = s + a[i];\n    i = i + 1;\n  }\n  s\n}\nfn main() {}\n",
+		"fn sum(a: &arr(int, n)) -> int {\n  var i = 0;\n  var s = 0;\n  while i < n invariant 0 <= i && i <= n {\n    s = s + a[i];\n    i = i + 1;\n  }\n  s\n}\nfn main() {}\n", "invariant skeleton")
+	// no action when the block ends in a result expression
+	uri := pathToURI(filepath.Join(dir, "tail.tgn"))
+	c.open(uri, "fn f() -> int { let a = arr_new(3, 0); 1 }\nfn main() {}\n")
+	ds := c.diagnostics(uri)
+	res := c.call("textDocument/codeAction", map[string]any{"textDocument": map[string]any{"uri": uri},
+		"range": map[string]any{"start": pos(0, 0), "end": pos(0, 0)}, "context": map[string]any{"diagnostics": ds}})
+	if acts, _ := res.([]any); len(acts) != 0 {
+		t.Errorf("an action for a block with a result: %v", acts)
+	}
+}
