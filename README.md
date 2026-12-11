@@ -117,8 +117,8 @@ error: precondition of 'get' may not hold
   |
 3 | fn main() { let a = arr_new(4, 7); let k = read_int(); println(get(a, k)); free(a); }
   |                                                                ^
-  = 'get' (line 2) requires (0 <= i) && (i < n)
-  = cannot prove: (0 <= k) && (k < 4)
+  = 'get' (line 2) requires 0 <= i && i < n
+  = cannot prove: 0 <= k && k < 4
   = counterexample: k = -1
 ```
 

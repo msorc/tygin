@@ -352,7 +352,15 @@ type loopCtx struct {
 	scope *scope                // the scope outside the body
 	mark  int                   // len(fs.hyps) before the iteration's own facts
 	exits []exitState           // one per 'break'
-	end   func(at string)       // proves the invariant and the measure step
+	end   func(cont string)     // proves the invariant and the measure step (cont: "the 'continue' on line N", or "")
+	paths [][]loopPath          // the alternatives of each if/match/select in the body
+}
+
+// loopPath is one alternative of a branch in a loop body: its condition
+// and how to name it in a note.
+type loopPath struct {
+	cond static.Term
+	desc string
 }
 
 // exitState is the state at a 'break': the facts of its path through
@@ -384,7 +392,7 @@ func (fs *fstate) jump(pos diag.Pos, cont bool) {
 	}
 	fs.loopLinear(l, pos)
 	if cont {
-		l.end(fmt.Sprintf(" (here: at the 'continue' on line %d)", pos.Line))
+		l.end(fmt.Sprintf("the 'continue' on line %d", pos.Line))
 	} else {
 		st := exitState{facts: static.And(fs.hyps[l.mark:]...), tys: make([]Ty, len(l.muts))}
 		for k, b := range l.muts {
@@ -542,8 +550,16 @@ func (fs *fstate) loopStmt(cond func() static.Term, invs []syntax.Expr, dec synt
 	if dec != nil {
 		before = conv0(dec, fs)
 	}
+	headTy := make([]Ty, len(muts)) // each var at the start of the iteration
+	for k, b := range muts {
+		headTy[k] = b.ty
+	}
 	l := &loopCtx{muts: muts, start: start, scope: fs.scope, mark: mark}
-	l.end = func(at string) {
+	l.end = func(cont string) {
+		at := ""
+		if cont != "" {
+			at = " (here: at " + cont + ")"
+		}
 		// The invariant speaks of the names outside the body, even at a
 		// 'continue' in a block that shadows one of them.
 		inner := fs.scope
@@ -562,9 +578,16 @@ func (fs *fstate) loopStmt(cond func() static.Term, invs []syntax.Expr, dec synt
 		}
 		if dec != nil {
 			after := conv0(dec, fs)
-			fs.prove(static.And(static.Bin(">=", before, static.Int(0)), static.Bin("<", after, before)), dec.Info().Pos,
+			src := srcText(dec)
+			fs.proveWhy(static.And(static.Bin(">=", before, static.Int(0)), static.Bin("<", after, before)), dec.Info().Pos,
 				"cannot show this loop terminates",
-				fmt.Sprintf("each iteration must keep the 'decreases' measure >= 0 and shrink it: %s < %s", after, before)+at)
+				&failure{
+					shown: fmt.Sprintf("%s >= 0 at the start of the iteration, and %s smaller at its end than at its start", src, src),
+					explain: func(model map[string]string) []string {
+						return fs.whyNoProgress(l, dec, src, cont, before, after, headTy, model)
+					},
+				},
+				"each iteration must keep the 'decreases' measure >= 0 and make it smaller"+at)
 		}
 	}
 	outer, wasDead := fs.loop, fs.dead

@@ -41,7 +41,7 @@ A failure looks like this:
 ```
 error: this '*' may overflow int64
   = --check-overflow requires every runtime result to fit in [-2^63, 2^63 - 1]
-  = cannot prove: ((n * r) >= -9223372036854775808) && ((n * r) <= 9223372036854775807)
+  = cannot prove: n * r >= -9223372036854775808 && n * r <= 9223372036854775807
   = counterexample: n = 2, r = 4611686018427387904
 ```
 

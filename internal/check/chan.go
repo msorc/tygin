@@ -604,7 +604,7 @@ func (fs *fstate) selectE(e *syntax.SelectE) Ty {
 		case "closed":
 			label = fmt.Sprintf("the 'closed(%s)' arm", describe(arm.Op.Args[0]))
 		}
-		bs = append(bs, branch{cond: cond, label: label, run: func() Ty {
+		bs = append(bs, branch{cond: cond, label: label, path: fmt.Sprintf("through %s of the select on line %d", label, arm.Pos.Line), run: func() Ty {
 			saved := fs.scope
 			b := ends[i] // nil for 'after'
 			var cur TyChan

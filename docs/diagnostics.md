@@ -9,8 +9,8 @@ error: precondition of 'get' may not hold
   |
 3 | fn main() { let a = arr_new(4, 7); let k = read_int(); println(get(a, k)); free(a); }
   |                                                                ^
-  = 'get' (line 2) requires (0 <= i) && (i < n)
-  = cannot prove: (0 <= k) && (k < 4)
+  = 'get' (line 2) requires 0 <= i && i < n
+  = cannot prove: 0 <= k && k < 4
   = counterexample: k = -1
 ```
 
@@ -18,9 +18,57 @@ error: precondition of 'get' may not hold
 |---|---|
 | `error:` | What could not be shown |
 | `=` notes | The rule involved, often with a suggested fix |
-| `cannot prove:` | The exact goal sent to the solver, with your names substituted |
+| `cannot prove:` | The exact goal sent to the solver, with your names substituted, printed as Tygin source |
 | `counterexample:` | Values that satisfy everything known but break the goal. Enum indices print as variant names |
 | "the solver gave up" | Z3 timed out or hit nonlinear arithmetic; add an `assert` or a lemma |
+
+Goals and facts print the way you would write them: `/` and `%` as
+written (the solver sees C's truncating division spelled out), only the
+parentheses precedence needs, a join of two paths as `if c { a } else {
+b }`, and the variant of an indexed enum like the test `l != Nil`.
+
+Names in a goal are yours. An index the checker introduced is shown
+through what it belongs to: `cur.n` for a list `var`, `len(a)` for an
+array's length, and for the own index of a variant (`m` in `Cons(head:
+int, tail: list(m)) where n == m + 1`) the field that carries it, named
+as your `match` binds it:
+
+```
+error: the loop invariant may not be preserved by the loop body
+  = it must hold again at the end of every iteration
+  = cannot prove: t.n + 1 == n
+  = counterexample: t.n = 0, n = 2
+```
+
+When no field carries the index itself (`rest: pairs(m + 1)`), it keeps
+its declared name and a note says what it is: `'m' is the index of that
+name in the declaration of variant 'Two', for 'p' matched on line 8;
+'r.n' is m + 1`.
+
+### Termination
+
+A `decreases` failure names the measure's two values apart, and in a
+loop says which path through the body fails and what it leaves
+unchanged:
+
+```
+error: cannot show this loop terminates
+  --> tests/fail/loop_term_path.tygin:11:15
+   |
+11 |     decreases n - i {
+   |               ^
+  = each iteration must keep the 'decreases' measure >= 0 and make it smaller
+  = cannot prove: n - i >= 0 at the start of the iteration, and n - i smaller at its end than at its start
+  = counterexample: i = 1, n = 2
+  = the measure n - i is 1 at the start of the iteration and still 1 at its end
+  = on the path where a[i - 1] > a[i] (line 12), 'i' is not changed
+  = change 'i' on every path that goes on to the next iteration, or leave the loop on that path with 'break'
+```
+
+A measure that grows (`decreases i` in a loop counting up) gets a note
+to use the distance left, like `n - i`. At a recursive call the note
+compares the measure on entry with its value for the call (`the measure
+n is 1 on entry and still 1 for this call`).
 
 ## More than one error
 

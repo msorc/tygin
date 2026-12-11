@@ -1,0 +1,3 @@
+// expect: the measure n is 1 on entry and still 1 for this call
+fn loop(n: nat) -> int decreases n { if n == 0 { 0 } else { loop(n) } }
+fn main() { println(loop(3)); }

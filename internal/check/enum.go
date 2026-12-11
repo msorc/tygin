@@ -761,6 +761,7 @@ func (fs *fstate) constructPre(v *VariantDef, pos diag.Pos, args []syntax.Expr, 
 type branch struct {
 	cond  static.Term
 	label string // "the 'then' branch", "the 'Paid' arm"
+	path  string // for notes: "where a[i] > 0 (line 6)", "through the 'Paid' arm of the match on line 9"
 	run   func() Ty
 }
 
@@ -804,6 +805,14 @@ func (fs *fstate) branches(bs []branch, note string) []Ty {
 	fs.hyps = fs.hyps[:mark]
 	for i, b := range bs {
 		fs.assume(static.Implies(b.cond, facts[i]))
+	}
+	if l := fs.loop; l != nil && len(bs) > 1 {
+		// Kept so a failed measure step can say which path fails.
+		g := make([]loopPath, len(bs))
+		for i, b := range bs {
+			g[i] = loopPath{cond: b.cond, desc: b.path}
+		}
+		l.paths = append(l.paths, g)
 	}
 	// A 'var' assigned on some path holds, afterwards, whichever value
 	// the path that ran gave it.
@@ -919,9 +928,7 @@ func (fs *fstate) match(e *syntax.MatchE) Ty {
 	for _, v := range def.Variants {
 		m := def.inst(et.Idx)
 		for _, l := range v.Locals {
-			nv := fs.fresh(l.Display, l.S)
-			nv.Names = l.Names
-			m[l.ID] = nv
+			m[l.ID] = fs.localVar(v, l, describe(e.Scrut), fmt.Sprintf("'%s' matched on line %d", describe(e.Scrut), e.Pos.Line))
 		}
 		vmaps[v.Tag] = m
 	}
@@ -931,7 +938,7 @@ func (fs *fstate) match(e *syntax.MatchE) Ty {
 	} else {
 		// The variant of an indexed enum is not part of its type: name
 		// it, and connect each variant to its 'where' clause.
-		tg := fs.fresh("variant("+describe(e.Scrut)+")", static.SInt)
+		tg := fs.fresh(describe(e.Scrut), static.SInt) // shown like the source test 'l != Nil'
 		markTag(tg, def)
 		fs.assume(rangeOf(def, tg))
 		for _, v := range def.Variants {
@@ -990,8 +997,29 @@ func (fs *fstate) match(e *syntax.MatchE) Ty {
 			label = fmt.Sprintf("the '%s' arm", v.Name)
 		}
 		conds = append(conds, cond)
-		bs = append(bs, branch{cond: cond, label: label, run: func() Ty {
+		bs = append(bs, branch{cond: cond, label: label, path: fmt.Sprintf("through %s of the match on line %d", label, arm.Pos.Line), run: func() Ty {
 			saved := fs.scope
+			if v != nil && len(arm.Binds) == len(v.Fields) {
+				// Show the variant's own indices through the names the arm
+				// binds: 't.n' for 'Cons(h, t)', not the declared 'm'.
+				for _, l := range v.Locals {
+					nv, ok := vmaps[v.Tag][l.ID].(*static.Var)
+					if !ok {
+						continue
+					}
+					if d := fs.c.localName(v, l, func(i int) string {
+						if arm.Binds[i] == "_" {
+							return ""
+						}
+						return arm.Binds[i]
+					}); d != "" {
+						nv.Display = d
+						delete(fs.explains, nv.ID)
+					} else if rel := fs.c.localRelation(v, l, arm.Binds, vmaps[v.Tag]); rel != "" && fs.explains[nv.ID] != "" {
+						fs.explains[nv.ID] += "; " + rel
+					}
+				}
+			}
 			seen := map[string]bool{}
 			for i, b := range arm.Binds {
 				if b == "_" {
@@ -1053,6 +1081,139 @@ func (fs *fstate) match(e *syntax.MatchE) Ty {
 }
 
 // describe names an expression briefly for messages.
+// localName says how the user can read the variant-own index l (m in
+// 'Cons(tail: list(m))') of one value: through the field whose type
+// carries it, named by name(i) ("t.n" for 'tail: list(m)' bound as t,
+// "len(a)" for 'a: arr(int, m)'). It is "" when no field carries l
+// directly; the user then only knows it as l's declared name.
+func (c *checker) localName(v *VariantDef, l *static.Var, name func(i int) string) string {
+	isL := func(t static.Term) bool {
+		x, ok := t.(*static.Var)
+		return ok && x.ID == l.ID
+	}
+	for i, f := range v.Fields {
+		n := name(i)
+		if n == "" {
+			continue
+		}
+		switch t := f.Ty.(type) {
+		case TyInt:
+			if isL(t.Idx) {
+				return n
+			}
+		case TyBool:
+			if isL(t.Idx) {
+				return n
+			}
+		case TyArr:
+			if isL(t.Len) {
+				return "len(" + n + ")"
+			}
+		case TyEnum:
+			d := c.enums.at(t.Name)
+			for k, x := range t.Idx {
+				if !isL(x) || d == nil {
+					continue
+				}
+				if d.Tagged {
+					return n
+				}
+				if k < len(d.Params) && d.Params[k].Display != "" {
+					return n + "." + d.Params[k].Display
+				}
+			}
+		case TyRec:
+			d := c.recs.at(t.Name)
+			for k, x := range t.Idx {
+				if isL(x) && d != nil && k < len(d.Params)-d.Extra && d.Params[k].Display != "" {
+					return n + "." + d.Params[k].Display
+				}
+			}
+		}
+	}
+	return ""
+}
+
+// localRelation says how a bound field's index relates to the variant's
+// own index l when it is not l itself ("'r.n' is m + 1"), for the
+// fields bound to names in binds; m maps the variant's indices to this
+// match's copies.
+func (c *checker) localRelation(v *VariantDef, l *static.Var, binds []string, m map[string]static.Term) string {
+	for i, f := range v.Fields {
+		if i >= len(binds) || binds[i] == "_" {
+			continue
+		}
+		var idx []static.Term
+		var names []string
+		switch t := f.Ty.(type) {
+		case TyEnum:
+			if d := c.enums.at(t.Name); d != nil && !d.Tagged {
+				idx = t.Idx
+				for _, p := range d.Params {
+					names = append(names, p.Display)
+				}
+			}
+		case TyArr:
+			idx, names = []static.Term{t.Len}, []string{""}
+		}
+		for k, x := range idx {
+			vs := map[string]*static.Var{}
+			static.FreeVars(x, vs)
+			if _, ok := vs[l.ID]; !ok || k >= len(names) {
+				continue
+			}
+			what := binds[i] + "." + names[k]
+			if names[k] == "" {
+				what = "len(" + binds[i] + ")"
+			}
+			return fmt.Sprintf("'%s' is %s", what, static.Subst(x, m))
+		}
+	}
+	return ""
+}
+
+// localVar makes the fresh copy of variant v's own index l for one
+// value: what is the variable or field the user wrote, where says where
+// it is taken apart ("'cur' matched on line 5"). It is shown as the
+// field that carries it ("cur.tail.n"); otherwise it keeps l's declared
+// name and messages that mention it explain it.
+func (fs *fstate) localVar(v *VariantDef, l *static.Var, what, where string) *static.Var {
+	disp := fs.c.localName(v, l, func(i int) string { return what + "." + v.Fields[i].Name })
+	nv := fs.fresh(l.Display, l.S)
+	nv.Names = l.Names
+	if disp != "" {
+		nv.Display = disp
+	} else {
+		fs.explain(nv, fmt.Sprintf("'%s' is the index of that name in the declaration of variant '%s', for %s", l.Display, v.Name, where))
+	}
+	return nv
+}
+
+// explain records a note for messages whose goal mentions v.
+func (fs *fstate) explain(v *static.Var, note string) {
+	if fs.explains == nil {
+		fs.explains = map[string]string{}
+	}
+	fs.explains[v.ID] = note
+}
+
+// explainNotes gives the notes for the explained vars in t, by display.
+func (fs *fstate) explainNotes(t static.Term) []string {
+	if len(fs.explains) == 0 {
+		return nil
+	}
+	vs := map[string]*static.Var{}
+	static.FreeVars(t, vs)
+	var out []string
+	for id := range vs {
+		if n, ok := fs.explains[id]; ok {
+			out = append(out, n)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
 func describe(e syntax.Expr) string {
 	switch e := e.(type) {
 	case *syntax.VarE:

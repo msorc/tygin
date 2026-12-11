@@ -1,0 +1,18 @@
+// expect: cannot prove: 0 <= 3 * n / 4 && 3 * n / 4 <= n - 1 && n - 1 <= n
+// Division and remainder are shown as written, not as their SMT expansion.
+fn copy(a: &arr(int, n), lo: int, hi: int) -> arr(int, hi - lo) requires 0 <= lo && lo <= hi && hi <= n {
+  arr_new(hi - lo, 0)
+}
+
+fn tail(a: &arr(int, n)) -> int {
+  let b = copy(a, 3 * n / 4, n - 1);
+  let k = len(b);
+  free(b);
+  k
+}
+
+fn main() {
+  let a = arr_new(10, 1);
+  println(tail(a));
+  free(a);
+}

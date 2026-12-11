@@ -141,11 +141,16 @@ func (fs *fstate) terminates(e *syntax.CallE, callee *Sig, m map[string]static.T
 	}
 	next := static.Subst(callee.Dec, m)
 	cur := fs.sig.Dec
-	note := fmt.Sprintf("at each recursive call the 'decreases' measure must be >= 0 and shrink: %s < %s", next, cur)
+	// The measure appears twice, on entry and for the call, often with
+	// the same text ('n' and 'n'), so the two are named apart.
+	note := fmt.Sprintf("at each recursive call the 'decreases' measure must be >= 0 and shrink: its value for the call, %s, must be less than its value on entry, %s", next, cur)
 	if callee.Decl.Name != fs.sig.Decl.Name {
-		note = fmt.Sprintf("'%s' and '%s' are mutually recursive: at each call between them the caller's 'decreases' measure must be >= 0 and the callee's smaller: %s < %s",
-			fs.sig.Decl.Name, callee.Decl.Name, next, cur)
+		note = fmt.Sprintf("'%s' and '%s' are mutually recursive: at each call between them the caller's 'decreases' measure must be >= 0 and the callee's smaller: '%s' measures %s for this call, which must be less than '%s''s %s on entry",
+			fs.sig.Decl.Name, callee.Decl.Name, callee.Decl.Name, next, fs.sig.Decl.Name, cur)
 	}
-	fs.prove(static.And(static.Bin(">=", cur, static.Int(0)), static.Bin("<", next, cur)), e.Pos,
-		"cannot show this recursive call terminates", note)
+	fs.proveWhy(static.And(static.Bin(">=", cur, static.Int(0)), static.Bin("<", next, cur)), e.Pos,
+		"cannot show this recursive call terminates",
+		&failure{shown: fmt.Sprintf("%s >= 0 on entry, and %s for this call < %s on entry", cur, next, cur), explain: func(model map[string]string) []string {
+			return whyNoDescent(cur, next, cur.String(), next.String(), model)
+		}}, note)
 }

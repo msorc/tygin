@@ -1,0 +1,17 @@
+// expect: 'm' is the index of that name in the declaration of variant 'Two', for 'p' matched on line 8; 'r.n' is m + 1
+// No field carries m itself, so a note explains it.
+enum pairs(n: nat) { Empty where n == 0, Two(a: int, rest: pairs(m + 1)) where n == m + 3 }
+
+fn count(p: &pairs(k)) -> int(k) decreases k = match p { Empty => 0, Two(_, r) => count(r) + 2 }
+
+fn size(p: &pairs(n)) -> int {
+  match p {
+    Empty => 0,
+    Two(a, r) => {
+      let c: int(n - 3) = count(r);
+      c
+    }
+  }
+}
+
+fn main() { }
