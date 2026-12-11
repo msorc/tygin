@@ -1,0 +1,355 @@
+package cgen
+
+// TLS on sockets through the system's OpenSSL (libssl, libcrypto). A
+// TLS conn is a tl_file of kind TL_CONN whose ssl field holds its SSL,
+// so read_text, read_text_within, read_line_from, write_text,
+// wait_readable and close_conn work on it unchanged: hooks in textC and
+// netC (under TL_TLS, defined only in programs that use TLS) send its
+// I/O here. A TLS listener carries its SSL_CTX in sslctx, and accept
+// gives each conn an SSL in accept state: the handshake runs at the
+// conn's first read or write, in the task that serves it, so a slow
+// client cannot hold up the accept loop. connect_tls handshakes before
+// it returns and verifies the server's certificate (the system's trust
+// store, or the CA file of connect_tls_ca) and its host name.
+//
+// The socket of a TLS conn is always non-blocking: an OpenSSL call that
+// wants the socket readable or writable (SSL_ERROR_WANT_READ/WRITE)
+// waits with TL_WAIT_FD, which parks the task on the poller with tasks
+// and is poll(2) without them. OpenSSL's error queue is per thread and
+// a task may move between workers while it waits, so every call clears
+// the queue first and reads it before the task can park again. The
+// SSL objects belong to one conn (linear: one task at a time) and the
+// SSL_CTXs are shared, which OpenSSL 1.1 and later allow.
+//
+// The BIO is our own: OpenSSL's socket BIO writes with write(2), which
+// raises SIGPIPE when the peer is gone, and Tygin programs keep the
+// default SIGPIPE action for stdout. Ours sends with MSG_NOSIGNAL.
+//
+// The marker TYGIN_TLS tells the CLI to link with -lssl -lcrypto.
+
+// tlsSupport is the C code for TLS, or "" if the program uses none (it
+// follows netC).
+func (g *gen) tlsSupport() string {
+	if !g.tls {
+		return ""
+	}
+	return tlsC
+}
+
+const tlsC = `
+/* ---- TLS through the system's OpenSSL (TYGIN_TLS) ---- */
+#include <openssl/ssl.h>
+#include <openssl/err.h>
+#include <openssl/x509v3.h>
+#include <arpa/inet.h>
+
+static int tl_bio_fd(BIO *b) { return (int)(intptr_t)BIO_get_data(b); }
+static int tl_bio_write(BIO *b, const char *p, int n) {
+	BIO_clear_retry_flags(b);
+	ssize_t r = send(tl_bio_fd(b), p, (size_t)n, MSG_NOSIGNAL);
+	if (r < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)) BIO_set_retry_write(b);
+	return (int)r;
+}
+static int tl_bio_read(BIO *b, char *p, int n) {
+	BIO_clear_retry_flags(b);
+	ssize_t r = recv(tl_bio_fd(b), p, (size_t)n, 0);
+	if (r < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)) BIO_set_retry_read(b);
+	return (int)r;
+}
+static int tl_bio_puts(BIO *b, const char *s) { return tl_bio_write(b, s, (int)strlen(s)); }
+static long tl_bio_ctrl(BIO *b, int cmd, long num, void *ptr) {
+	(void)b, (void)num, (void)ptr;
+	return cmd == BIO_CTRL_FLUSH;
+}
+static int tl_bio_create(BIO *b) {
+	BIO_set_init(b, 1);
+	return 1;
+}
+static int tl_bio_destroy(BIO *b) { return b != NULL; } /* the fd is the tl_file's */
+/* The BIO method, made once (a race makes two; the loser is freed). */
+static BIO_METHOD *tl_bio_methods;
+static BIO_METHOD *tl_bio_method(void) {
+	BIO_METHOD *m = __atomic_load_n(&tl_bio_methods, __ATOMIC_ACQUIRE);
+	if (m) return m;
+	m = BIO_meth_new(BIO_get_new_index() | BIO_TYPE_SOURCE_SINK, "tygin socket");
+	if (!m) return NULL;
+	BIO_meth_set_write(m, tl_bio_write);
+	BIO_meth_set_read(m, tl_bio_read);
+	BIO_meth_set_puts(m, tl_bio_puts);
+	BIO_meth_set_ctrl(m, tl_bio_ctrl);
+	BIO_meth_set_create(m, tl_bio_create);
+	BIO_meth_set_destroy(m, tl_bio_destroy);
+	BIO_METHOD *had = NULL;
+	if (!__atomic_compare_exchange_n(&tl_bio_methods, &had, m, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+		BIO_meth_free(m);
+		m = had;
+	}
+	return m;
+}
+
+/* Why a TLS step failed, as an owned text: what (a printf format with
+   one %s, arg) and the certificate check's verdict, else OpenSSL's
+   last error, else errno. Clears the error queue. */
+static tl_text tl_tls_why(SSL *s, const char *what, const char *arg) {
+	char head[256], b[512];
+	int en = errno;
+	snprintf(head, sizeof head, what, arg);
+	long v = s ? SSL_get_verify_result(s) : X509_V_OK;
+	/* The queue's first error says most; a system error (a file that
+	   cannot be opened) is said by its errno. */
+	unsigned long e, first = 0;
+	int sys = 0;
+	while ((e = ERR_get_error()) != 0) {
+		if (ERR_GET_LIB(e) == ERR_LIB_SYS) {
+			if (!sys) sys = ERR_GET_REASON(e);
+		} else if (!first) {
+			first = e;
+		}
+	}
+	if (v != X509_V_OK) {
+		snprintf(b, sizeof b, "%s: certificate verify failed: %s", head, X509_verify_cert_error_string(v));
+	} else if (sys) {
+		snprintf(b, sizeof b, "%s: %s", head, strerror(sys));
+	} else if (first) {
+		const char *r = ERR_reason_error_string(first);
+		char eb[256];
+		if (!r) {
+			ERR_error_string_n(first, eb, sizeof eb);
+			r = eb;
+		}
+		snprintf(b, sizeof b, "%s: %s", head, r);
+	} else {
+		snprintf(b, sizeof b, "%s: %s", head, en ? strerror(en) : "the connection was closed");
+	}
+	ERR_clear_error();
+	return tl_text_of(b);
+}
+
+/* A new SSL for conn fd (made non-blocking) with our BIO, or NULL. */
+static SSL *tl_tls_new(SSL_CTX *c, int fd) {
+	fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
+	BIO_METHOD *m = tl_bio_method();
+	if (!m) return NULL;
+	SSL *s = SSL_new(c);
+	if (!s) return NULL;
+	BIO *b = BIO_new(m);
+	if (!b) {
+		SSL_free(s);
+		return NULL;
+	}
+	BIO_set_data(b, (void *)(intptr_t)fd);
+	SSL_set_bio(s, b, b);
+	return s;
+}
+
+/* Waits for what the last call on f's SSL wants (e from SSL_get_error):
+   0 to call again, 1 if the call failed for good, 2 once the deadline
+   at (TL_MONO_NS; INT64_MAX: none) has passed. */
+static int tl_tls_wait(tl_file *f, int e, int64_t at) {
+	short ev = e == SSL_ERROR_WANT_READ ? POLLIN : e == SSL_ERROR_WANT_WRITE ? POLLOUT : 0;
+	if (!ev) return 1;
+	if (at == INT64_MAX) {
+		TL_WAIT_FD(f->fd, ev);
+		return 0;
+	}
+	return TL_WAIT_FD_UNTIL(f->fd, ev, at) ? 2 : 0;
+}
+
+/* A client context: peers must show a certificate that chains to the
+   CA file ca, or to the system's trust store when ca is NULL. */
+static SSL_CTX *tl_tls_client_ctx(const char *ca, tl_text *why) {
+	ERR_clear_error();
+	SSL_CTX *c = SSL_CTX_new(TLS_client_method());
+	if (!c) {
+		*why = tl_tls_why(NULL, "cannot set up TLS%s", "");
+		return NULL;
+	}
+	SSL_CTX_set_min_proto_version(c, TLS1_2_VERSION);
+	SSL_CTX_set_verify(c, SSL_VERIFY_PEER, NULL);
+	SSL_CTX_set_session_cache_mode(c, SSL_SESS_CACHE_OFF);
+	if (ca ? SSL_CTX_load_verify_locations(c, ca, NULL) != 1 : SSL_CTX_set_default_verify_paths(c) != 1) {
+		*why = ca ? tl_tls_why(NULL, "cannot load the CA certificates from %s", ca)
+			: tl_tls_why(NULL, "cannot load the system's CA certificates%s", "");
+		SSL_CTX_free(c);
+		return NULL;
+	}
+	return c;
+}
+/* The shared context of connect_tls, made on first use. */
+static SSL_CTX *tl_tls_system;
+static SSL_CTX *tl_tls_system_ctx(tl_text *why) {
+	SSL_CTX *c = __atomic_load_n(&tl_tls_system, __ATOMIC_ACQUIRE);
+	if (c) return c;
+	if (!(c = tl_tls_client_ctx(NULL, why))) return NULL;
+	SSL_CTX *had = NULL;
+	if (!__atomic_compare_exchange_n(&tl_tls_system, &had, c, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+		SSL_CTX_free(c);
+		c = had;
+	}
+	return c;
+}
+
+/* connect_tls(host, port) (ca NULL) and connect_tls_ca: 0 with *out
+   set, 1 with the errno of the TCP connect in *code, 2 with the reason
+   of a TLS failure in *why. SNI names host, and the certificate must
+   be valid for it (for an IP address: name that address). */
+static int tl_connect_tls(const char *host, int64_t port, const char *ca, tl_file **out, int64_t *code, tl_text *why) {
+	SSL_CTX *c = ca ? tl_tls_client_ctx(ca, why) : tl_tls_system_ctx(why);
+	if (!c) return 2;
+	tl_file *f;
+	int e = tl_connect_tcp(host, port, &f);
+	if (e) {
+		if (ca) SSL_CTX_free(c);
+		*code = e;
+		return 1;
+	}
+	ERR_clear_error();
+	SSL *s = tl_tls_new(c, f->fd);
+	if (ca) SSL_CTX_free(c); /* s holds its own reference */
+	if (!s) {
+		*why = tl_tls_why(NULL, "cannot set up TLS%s", "");
+		tl_close_file(f);
+		return 2;
+	}
+	const char *name = *host ? host : "localhost"; /* "" is this host; never skip the check */
+	unsigned char ip[16];
+	if (inet_pton(AF_INET, name, ip) == 1 || inet_pton(AF_INET6, name, ip) == 1) {
+		X509_VERIFY_PARAM_set1_ip_asc(SSL_get0_param(s), name);
+	} else {
+		SSL_set_tlsext_host_name(s, name);
+		SSL_set1_host(s, name);
+	}
+	for (;;) {
+		ERR_clear_error();
+		errno = 0;
+		int r = SSL_connect(s);
+		if (r == 1) break;
+		if (tl_tls_wait(f, SSL_get_error(s, r), INT64_MAX)) {
+			*why = tl_tls_why(s, "TLS handshake with %s failed", name);
+			SSL_free(s);
+			tl_close_file(f);
+			return 2;
+		}
+	}
+	f->ssl = s;
+	*out = f;
+	return 0;
+}
+
+/* listen_tls(host, port, cert, key): 0 with *out set, 1 with the errno
+   of the listen in *code, 2 with the reason the certificate chain (PEM,
+   leaf first) or the key did not load in *why. */
+static int tl_listen_tls(const char *host, int64_t port, const char *cert, const char *key, tl_file **out, int64_t *code, tl_text *why) {
+	ERR_clear_error();
+	SSL_CTX *c = SSL_CTX_new(TLS_server_method());
+	if (!c) {
+		*why = tl_tls_why(NULL, "cannot set up TLS%s", "");
+		return 2;
+	}
+	SSL_CTX_set_min_proto_version(c, TLS1_2_VERSION);
+	/* No resumption: no session cache and no TLS 1.3 tickets (a client
+	   that closes before reading them would make the server's kernel
+	   reset the connection). */
+	SSL_CTX_set_session_cache_mode(c, SSL_SESS_CACHE_OFF);
+	SSL_CTX_set_num_tickets(c, 0);
+	const char *bad = NULL, *arg = NULL;
+	if (SSL_CTX_use_certificate_chain_file(c, cert) != 1) bad = "cannot load the certificate chain from %s", arg = cert;
+	else if (SSL_CTX_use_PrivateKey_file(c, key, SSL_FILETYPE_PEM) != 1) bad = "cannot load the private key from %s", arg = key;
+	else if (SSL_CTX_check_private_key(c) != 1) bad = "the key in %s does not match the certificate", arg = key;
+	if (bad) {
+		*why = tl_tls_why(NULL, bad, arg);
+		SSL_CTX_free(c);
+		return 2;
+	}
+	int e = tl_listen_tcp(host, port, out);
+	if (e) {
+		SSL_CTX_free(c);
+		*code = e;
+		return 1;
+	}
+	(*out)->sslctx = c;
+	return 0;
+}
+
+/* An accepted conn of a TLS listener gets its SSL (accept state): 0, or
+   -1 if OpenSSL could not make one. */
+static int tl_tls_accepted(tl_file *f, void *ctx) {
+	ERR_clear_error();
+	SSL *s = tl_tls_new(ctx, f->fd);
+	ERR_clear_error();
+	if (!s) return -1;
+	SSL_set_accept_state(s);
+	f->ssl = s;
+	return 0;
+}
+
+/* Up to n decrypted bytes: their count, 0 once the peer has closed (or
+   on any error, a failed handshake too), -2 once the deadline at has
+   passed. Bytes OpenSSL already holds come without waiting. */
+static long tl_tls_read(tl_file *f, void *p, long n, int64_t at) {
+	for (;;) {
+		size_t got = 0;
+		ERR_clear_error();
+		if (SSL_read_ex(f->ssl, p, (size_t)n, &got) == 1) return (long)got;
+		int k = tl_tls_wait(f, SSL_get_error(f->ssl, 0), at);
+		if (k == 1) {
+			ERR_clear_error();
+			return 0;
+		}
+		if (k == 2) return -2;
+	}
+}
+/* Writes all n bytes: false on an error (the peer is gone, the
+   handshake failed). A retried write passes the same bytes, as OpenSSL
+   requires. */
+static bool tl_tls_write(tl_file *f, const void *p, int64_t n) {
+	const char *s = p;
+	while (n > 0) {
+		size_t w = 0;
+		ERR_clear_error();
+		if (SSL_write_ex(f->ssl, s, (size_t)n, &w) == 1) {
+			s += w, n -= (int64_t)w;
+			continue;
+		}
+		if (tl_tls_wait(f, SSL_get_error(f->ssl, 0), INT64_MAX)) {
+			ERR_clear_error();
+			return false;
+		}
+	}
+	return true;
+}
+/* Whether a read would return without waiting: decrypted bytes are
+   held, or the next record carries data, or the conn is closed or
+   failed. A record without data (a handshake message, a ticket) is
+   taken in and the wait goes on. false once the deadline has passed. */
+static bool tl_tls_readable(tl_file *f, int64_t at) {
+	for (;;) {
+		if (SSL_pending(f->ssl) > 0) return true;
+		char c;
+		size_t got = 0;
+		ERR_clear_error();
+		if (SSL_peek_ex(f->ssl, &c, 1, &got) == 1) return true;
+		int k = tl_tls_wait(f, SSL_get_error(f->ssl, 0), at);
+		if (k == 1) {
+			ERR_clear_error();
+			return true;
+		}
+		if (k == 2) return false;
+	}
+}
+/* Before close: a close_notify if the handshake was done (best effort,
+   never waits), then the SSL or the listener's SSL_CTX is freed. */
+static void tl_tls_close(tl_file *f) {
+	ERR_clear_error();
+	if (f->ssl) {
+		if (SSL_is_init_finished((SSL *)f->ssl)) SSL_shutdown(f->ssl);
+		SSL_free(f->ssl);
+		f->ssl = NULL;
+	}
+	if (f->sslctx) {
+		SSL_CTX_free(f->sslctx);
+		f->sslctx = NULL;
+	}
+	ERR_clear_error();
+}
+`

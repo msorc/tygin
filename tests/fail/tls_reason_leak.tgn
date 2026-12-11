@@ -1,0 +1,10 @@
+// expect: text 'why' is never freed
+fn main() {
+  match connect_tls_ca("localhost", 8443, "ca.pem") {
+    ConnectFailed(code) => println(code),
+    TlsFailed(why) => println(why),
+    Connected(c) => {
+      close_conn(c);
+    }
+  }
+}

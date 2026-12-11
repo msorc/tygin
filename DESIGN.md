@@ -1344,6 +1344,38 @@ timeouts need no `TimedOut` arm. A
 directory listing is a prelude linear list `entries(n)` built in C from
 the sorted names.
 
+TLS uses the system's OpenSSL rather than a TLS stack of our own or a
+vendored one: writing TLS is out of scope for a language project, and a
+library the operating system updates gets its security fixes without
+a new Tygin. The Go code stays stdlib-only; the generated C calls
+OpenSSL through hand-written glue (`cgen/tls.go`), included only in
+programs that use TLS, and the CLI links those with `-lssl -lcrypto`
+when it sees the `TYGIN_TLS` marker (a missing libssl gets a message
+naming the development package). Nothing of OpenSSL is copied into
+Tygin; OpenSSL 3 and later is Apache-2.0 and is linked by the user's
+program, not by Tygin, so the compiler stays MIT. A TLS conn *is* a
+`conn` (its `tl_file` carries an `SSL`), so every conn built-in,
+record, payload and task rule applies unchanged; only the I/O hooks in
+the file code branch on it. The new failures did not get new enums:
+`connected` and `listened` gained a `bool` index, and their
+`TlsFailed`/`CertFailed` variants are `where tls`, so a `match` on
+`connect_tcp` proves them unreachable and old programs need no new
+arm. The client verifies by default (trust store, host name, SNI) and
+offers no switch to turn that off; `connect_tls_ca` is for private CAs.
+A server-side handshake runs at the conn's first read or write (as Go's
+`crypto/tls` does), in the task that serves it, so `accept` stays quick
+and a slow client cannot stall the accept loop. TLS sockets are always
+non-blocking and every `SSL_ERROR_WANT_READ/WRITE` waits through the
+same `TL_WAIT_FD` as plain sockets (the poller with tasks, poll(2)
+without). OpenSSL's error queue is per thread and a task may resume on
+another worker, so every call clears it first and reads it before the
+task can park. The BIO is our own, sending with `MSG_NOSIGNAL`:
+OpenSSL's socket BIO writes with write(2), whose SIGPIPE would kill the
+program, and ignoring SIGPIPE process-wide would change what a closed
+stdout does. No resumption (no session cache or TLS 1.3 tickets: a
+client that closes before reading a ticket makes the server's kernel
+reset the connection).
+
 ## Foreign functions
 
 An `extern fn` is a C function with a Tygin signature and no body. What

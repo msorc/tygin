@@ -1,3 +1,6 @@
+overflow off
+// (kept off: counters and sums of a runtime stress test)
+
 // Stress: when several arms are ready, select picks each of them often,
 // and after(0) fires only when nothing else is ready.
 

@@ -1,0 +1,9 @@
+cannot load the certificate chain from tests/tls/missing.pem: No such file or directory
+echo: hello
+timed out
+true
+echo: bye
+connected
+TLS handshake with localhost failed: certificate verify failed: hostname mismatch
+TLS handshake with localhost failed: certificate verify failed: unable to get local issuer certificate
+TLS handshake with localhost failed: certificate verify failed: unable to get local issuer certificate

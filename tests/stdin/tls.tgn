@@ -1,0 +1,144 @@
+// TLS over loopback with the test certificates of tests/tls (run from
+// the repository root): an echo server, a client that verifies it
+// against the test CA, a read that times out, and the failures: a
+// certificate for another name, a CA the client does not trust, the
+// system's trust store (which does not hold the test CA), a missing
+// certificate file.
+fn serve(c: conn) {
+  var going = true;
+  while going {
+    match read_line_from(c) {
+      Eof => {
+        going = false;
+      }
+      Line(t) => {
+        write_text(c, f"echo: {t}\n");
+        free(t);
+      }
+    }
+  }
+  close_conn(c);
+}
+
+// Accepts k conns, a task each; the handshakes run in those tasks.
+fn acceptor(l: listener, k: nat) {
+  for i in 0..k {
+    match accept(l) {
+      AcceptFailed(code) => println(f"accept failed ({code})"),
+      Accepted(c) => {
+        spawn serve(c);
+      }
+    }
+  }
+  close_listener(l);
+}
+
+fn show_line(c: &conn) {
+  match read_line_from(c) {
+    Eof => println("eof"),
+    Line(t) => {
+      println(t);
+      free(t);
+    }
+  }
+}
+
+fn talk(port: int)
+  requires 1 <= port && port <= 65535
+{
+  match connect_tls_ca("localhost", port, "tests/tls/ca.pem") {
+    ConnectFailed(code) => println(f"connect failed ({code})"),
+    TlsFailed(why) => {
+      println(why);
+      free(why);
+    }
+    Connected(c) => {
+      write_text(c, "hello\n");
+      show_line(c);
+      match read_text_within(c, 64, 100) {
+        TimedOut => println("timed out"),
+        TimedClosed => println("closed"),
+        TimedData(t) => {
+          println(t);
+          free(t);
+        }
+      }
+      write_text(c, "bye\n");
+      println(wait_readable(c, 5000));
+      show_line(c);
+      close_conn(c);
+    }
+  }
+}
+
+// Connects and closes, or prints why it could not.
+fn attempt(host: str, port: int, ca: str, system: bool)
+  requires 1 <= port && port <= 65535
+{
+  let r = if system {
+    connect_tls(host, port)
+  } else {
+    connect_tls_ca(host, port, ca)
+  };
+  match r {
+    ConnectFailed(code) => println(f"connect failed ({code})"),
+    TlsFailed(why) => {
+      println(why);
+      free(why);
+    }
+    Connected(c) => {
+      println("connected");
+      close_conn(c);
+    }
+  }
+}
+
+fn main() {
+  match listen_tls("127.0.0.1", 0, "tests/tls/missing.pem", "tests/tls/server.key") {
+    ListenFailed(code) => println(f"cannot listen ({code})"),
+    CertFailed(why) => {
+      println(why);
+      free(why);
+    }
+    Listening(l) => {
+      println("listening?");
+      close_listener(l);
+    }
+  }
+  match listen_tls("127.0.0.1", 0, "tests/tls/server.pem", "tests/tls/server.key") {
+    ListenFailed(code) => println(f"cannot listen ({code})"),
+    CertFailed(why) => {
+      println(why);
+      free(why);
+    }
+    Listening(l) => {
+      let port = local_port(l);
+      match listen_tls("127.0.0.1", 0, "tests/tls/other.pem", "tests/tls/other.key") {
+        ListenFailed(code) => {
+          println(f"cannot listen ({code})");
+          close_listener(l);
+        }
+        CertFailed(why) => {
+          println(why);
+          free(why);
+          close_listener(l);
+        }
+        Listening(l2) => {
+          let port2 = local_port(l2);
+          if port >= 1 && port2 >= 1 {
+            spawn acceptor(l, 4);
+            spawn acceptor(l2, 1);
+            talk(port);
+            attempt("127.0.0.1", port, "tests/tls/ca.pem", false);
+            attempt("localhost", port2, "tests/tls/ca.pem", false);
+            attempt("localhost", port, "tests/tls/rogue_ca.pem", false);
+            attempt("localhost", port, "", true);
+          } else {
+            close_listener(l);
+            close_listener(l2);
+          }
+        }
+      }
+    }
+  }
+}

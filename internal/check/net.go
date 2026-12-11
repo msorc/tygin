@@ -1,6 +1,6 @@
 package check
 
-// TCP sockets, buffered file writes and directories.
+// TCP sockets (plain and TLS), buffered file writes and directories.
 //
 // A conn (a TCP connection) and a listener (a listening TCP socket) are
 // linear handles like a file (TyFile with Kind "conn" or "listener"):
@@ -8,7 +8,10 @@ package check
 // close_listener. A conn shares the file's reader and writer, so
 // read_line_from and write_text work on both. Operations that can fail
 // return enums declared in Tygin source (netPrelude), added to programs
-// that use them, as for files.
+// that use them, as for files. A TLS conn is a conn: connect_tls and
+// listen_tls return connected(true) / listened(true), whose TlsFailed /
+// CertFailed variants (where tls) are unreachable for connect_tcp and
+// listen_tcp, so matches on those need no new arm.
 
 import (
 	"github.com/misha/tygin/internal/static"
@@ -21,14 +24,15 @@ var netBuiltins = map[string]bool{
 	"list_dir": true, "make_dir": true, "remove_dir": true,
 	"read_text_within": true, "wait_readable": true,
 	"bind_udp": true, "send_to": true, "recv_from": true, "close_udp": true,
+	"connect_tls": true, "connect_tls_ca": true, "listen_tls": true,
 }
 
 // netPrelude declares the enums the socket and directory built-ins
 // return (see textPrelude).
 var netPrelude = map[string]string{
-	"listened":    "enum listened { ListenFailed(code: int), Listening(l: listener) }",
+	"listened":    "enum listened(tls: bool) { ListenFailed(code: int), CertFailed(reason: text) where tls, Listening(l: listener) }",
 	"accepted":    "enum accepted { AcceptFailed(code: int), Accepted(c: conn) }",
-	"connected":   "enum connected { ConnectFailed(code: int), Connected(c: conn) }",
+	"connected":   "enum connected(tls: bool) { ConnectFailed(code: int), TlsFailed(reason: text) where tls, Connected(c: conn) }",
 	"chunk":       "enum chunk(max: int) { Closed, Data(t: text(n)) where 1 <= n && n <= max }",
 	"timed_chunk": "enum timed_chunk(max: int) { TimedOut, TimedClosed, TimedData(t: text(n)) where 1 <= n && n <= max }",
 	"bound":       "enum bound { BindFailed(code: int), Bound(u: udp) }",
@@ -41,13 +45,15 @@ var netUsers = map[string]string{
 	"listen_tcp": "listened", "accept": "accepted", "connect_tcp": "connected",
 	"read_text": "chunk", "list_dir": "listing",
 	"read_text_within": "timed_chunk", "bind_udp": "bound", "recv_from": "datagram",
+	"connect_tls": "connected", "connect_tls_ca": "connected", "listen_tls": "listened",
 }
 
 var netVariants = map[string]string{
 	"ListenFailed": "listened", "Listening": "listened",
 	"AcceptFailed": "accepted", "Accepted": "accepted",
-	"ConnectFailed": "connected", "Connected": "connected",
-	"Closed": "chunk", "Data": "chunk",
+	"ConnectFailed": "connected", "Connected": "connected", "TlsFailed": "connected",
+	"CertFailed": "listened",
+	"Closed":     "chunk", "Data": "chunk",
 	"TimedOut": "timed_chunk", "TimedClosed": "timed_chunk", "TimedData": "timed_chunk",
 	"BindFailed": "bound", "Bound": "bound", "RecvFailed": "datagram", "Datagram": "datagram",
 	"ListFailed": "listing", "Listed": "listing",
@@ -92,12 +98,37 @@ func (fs *fstate) netBuiltin(e *syntax.CallE) Ty {
 		fs.arity(e, 2)
 		fs.strOrText(e.Args[0], e.Name)
 		fs.portArg(e.Args[1], 0, "TCP")
-		return fs.someValue("listened")
+		return fs.indexedEnum("listened", static.Bool(false), e)
+	case "listen_tls":
+		// listen_tls(host, port, cert, key): a listener whose accepted
+		// conns speak TLS (cgen/tls.go); CertFailed(reason) when the
+		// certificate chain or key does not load.
+		fs.arity(e, 4)
+		fs.strOrText(e.Args[0], e.Name)
+		fs.portArg(e.Args[1], 0, "TCP")
+		fs.strOrText(e.Args[2], e.Name)
+		fs.strOrText(e.Args[3], e.Name)
+		return fs.indexedEnum("listened", static.Bool(true), e)
 	case "connect_tcp":
 		fs.arity(e, 2)
 		fs.strOrText(e.Args[0], e.Name)
 		fs.portArg(e.Args[1], 1, "TCP")
-		return fs.someValue("connected")
+		return fs.indexedEnum("connected", static.Bool(false), e)
+	case "connect_tls", "connect_tls_ca":
+		// A TLS conn: the server's certificate is verified against the
+		// system's trust store (or the CA file of connect_tls_ca) and
+		// the host name; TlsFailed(reason) when the handshake fails.
+		if e.Name == "connect_tls" {
+			fs.arity(e, 2)
+		} else {
+			fs.arity(e, 3)
+		}
+		fs.strOrText(e.Args[0], e.Name)
+		fs.portArg(e.Args[1], 1, "TCP")
+		if e.Name == "connect_tls_ca" {
+			fs.strOrText(e.Args[2], e.Name)
+		}
+		return fs.indexedEnum("connected", static.Bool(true), e)
 	case "accept":
 		fs.arity(e, 1)
 		fs.handleArg(e.Args[0], e.Name, false, "listener")

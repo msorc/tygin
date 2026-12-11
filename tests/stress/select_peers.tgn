@@ -1,3 +1,6 @@
+overflow off
+// (kept off: counters and sums of a runtime stress test)
+
 // Both ends of every channel select; each task also selects on a
 // channel it both sends to and receives from.
 fn peer(m: nat, out: sender[int], inp: receiver[int], report: sender[int]) {

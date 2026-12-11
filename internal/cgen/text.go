@@ -37,8 +37,18 @@ func (g *gen) textSupport() string {
 	if !g.text {
 		return ""
 	}
+	if g.tls {
+		// The hooks in textC and netC that send a TLS conn's I/O through
+		// OpenSSL (tls.go), whose code follows netC.
+		return "\n#define TL_TLS 1\n" + g.textIO()
+	}
+	return g.textIO()
+}
+
+// textIO is textSupport's code without the TLS switch.
+func (g *gen) textIO() string {
 	if g.threads {
-		return "\n#define TL_OPEN_NONBLOCK O_NONBLOCK\n#define TL_WAIT_FD(fd, ev) tlrt_wait_fd(fd, ev)\n#define TL_WAIT_FD_UNTIL(fd, ev, at) tlrt_wait_fd_until(fd, ev, at)\n#define TL_MONO_NS() tlrt_now()\n" + textC + textTasks + g.netSupport()
+		return "\n#define TL_OPEN_NONBLOCK O_NONBLOCK\n#define TL_WAIT_FD(fd, ev) tlrt_wait_fd(fd, ev)\n#define TL_WAIT_FD_UNTIL(fd, ev, at) tlrt_wait_fd_until(fd, ev, at)\n#define TL_MONO_NS() tlrt_now()\n" + textC + textTasks + g.netSupport() + g.tlsSupport()
 	}
 	return "\n#include <poll.h>\n#define TL_OPEN_NONBLOCK 0\n#define TL_WAIT_FD(fd, ev) tl_wait_plain(fd, ev)\n" +
 		"static void tl_wait_plain(int fd, short ev) { struct pollfd p = { fd, ev, 0 }; poll(&p, 1, -1); }\n" +
@@ -48,7 +58,7 @@ func (g *gen) textSupport() string {
 		"static int tl_wait_plain_until(int fd, short ev, int64_t at) {\n" +
 		"\tint64_t now = tl_mono_ns();\n\tif (now >= at) return 1;\n\tint64_t ms = (at - now + 999999) / 1000000;\n" +
 		"\tstruct pollfd p = { fd, ev, 0 };\n\treturn poll(&p, 1, ms > 1000000000 ? 1000000000 : (int)ms) == 0;\n}\n" +
-		"#define TL_WAIT_FD_UNTIL(fd, ev, at) tl_wait_plain_until(fd, ev, at)\n" + textC + textPlain + g.netSupport()
+		"#define TL_WAIT_FD_UNTIL(fd, ev, at) tl_wait_plain_until(fd, ev, at)\n" + textC + textPlain + g.netSupport() + g.tlsSupport()
 }
 
 // variant builds a value of a built-in enum (line, opened, maybe_int)
@@ -248,10 +258,19 @@ typedef struct { int64_t len; uint8_t *data; } tl_text;
 /* A file, or a socket (kind TL_CONN, TL_LISTENER, TL_UDP; net.go). Reads go
    through buf; writes to a file collect in wbuf (allocated on the first
    write) and go out when it fills, on flush and on close. werr sticks
-   once a write failed. Writes to a conn are not buffered. */
+   once a write failed. Writes to a conn are not buffered. A TLS conn
+   has its OpenSSL SSL in ssl, a TLS listener its SSL_CTX in sslctx
+   (tls.go); both are NULL otherwise. */
 enum { TL_FILE, TL_CONN, TL_LISTENER, TL_UDP };
 #define TL_WBUF 8192
-typedef struct tl_file { int fd; int eof; int kind; int werr; long start, end; char *wbuf; long wlen; char buf[4096]; } tl_file;
+typedef struct tl_file { int fd; int eof; int kind; int werr; long start, end; char *wbuf; long wlen; void *ssl, *sslctx; char buf[4096]; } tl_file;
+#ifdef TL_TLS
+static long tl_tls_read(tl_file *f, void *p, long n, int64_t at);
+static bool tl_tls_write(tl_file *f, const void *p, int64_t n);
+static bool tl_tls_readable(tl_file *f, int64_t at);
+static int tl_tls_accepted(tl_file *c, void *ctx);
+static void tl_tls_close(tl_file *f);
+#endif
 
 static size_t tl_text_cap(int64_t n) {
 	size_t c = 16;
@@ -364,6 +383,7 @@ static tl_file *tl_file_new(int fd, int kind) {
 	tl_file *f = malloc(sizeof *f);
 	if (!f) tl_oom();
 	f->fd = fd, f->eof = 0, f->kind = kind, f->werr = 0, f->start = f->end = 0, f->wbuf = NULL, f->wlen = 0;
+	f->ssl = f->sslctx = NULL;
 	return f;
 }
 /* 0, or the errno of the failed open. */
@@ -377,6 +397,17 @@ static int tl_open(const char *path, int wr, tl_file **out) {
 }
 /* Reads more of f: 1 if bytes came, 0 at the end or on an error. */
 static int tl_file_fill(tl_file *f) {
+#ifdef TL_TLS
+	if (f->ssl) {
+		long r = tl_tls_read(f, f->buf, (long)sizeof f->buf, INT64_MAX);
+		if (r > 0) {
+			f->start = 0, f->end = r;
+			return 1;
+		}
+		f->eof = 1;
+		return 0;
+	}
+#endif
 	for (;;) {
 		ssize_t r = read(f->fd, f->buf, sizeof f->buf);
 		if (r > 0) {
@@ -424,6 +455,9 @@ static bool tl_file_line(tl_file *f, tl_text *out) {
 /* Writes all n bytes of p to f's descriptor: false on an error. A write
    to a conn whose peer is gone fails with EPIPE instead of a signal. */
 static bool tl_write_raw(tl_file *f, const void *p, int64_t n) {
+#ifdef TL_TLS
+	if (f->ssl) return tl_tls_write(f, p, n);
+#endif
 	const char *s = p;
 	while (n > 0) {
 		ssize_t r = f->kind == TL_CONN ? send(f->fd, s, (size_t)n, MSG_NOSIGNAL) : write(f->fd, s, (size_t)n);
@@ -463,6 +497,9 @@ static bool tl_write_bytes(tl_file *f, const void *p, int64_t n) {
 /* Closes f (a file, conn or listener) after writing out its buffer. */
 static bool tl_close_file(tl_file *f) {
 	bool ok = tl_flush(f);
+#ifdef TL_TLS
+	if (f->ssl || f->sslctx) tl_tls_close(f);
+#endif
 	int r = close(f->fd);
 	free(f->wbuf);
 	free(f);

@@ -9,12 +9,15 @@
 # fallback (-DTLRT_POLL_FALLBACK). Every build runs RUNS times with
 # TYGIN_WORKERS=1, 2 and the default (all cores), under a timeout, and
 # must print X.out with no sanitizer report and exit with the status in
-# X.code (0 if there is none). io_poll gets its input 0.3 s late, so its
+# X.code (0 if there is none). TLS programs (TYGIN_TLS in the C) link
+# -lssl -lcrypto and read the certificates of tests/tls. io_poll gets its input 0.3 s late, so its
 # ticks must print before the read finishes: a task blocked on stdin
 # must not hold up its worker. pipe_full writes into a pipe that nobody
 # reads for 1 s; its output is compared sorted and counted.
 # ASan runs with leak detection and the slow malloc unwinder, so that a
 # leak is reported even if a stack switch was not announced to ASan.
+# TSan reads tests/stress/tsan.supp (reports from inside OpenSSL, which
+# is not instrumented).
 cd "$(dirname "$0")/../.." || exit 2
 runs=${1:-5}
 cc=${CC:-gcc}
@@ -33,10 +36,12 @@ for src in tests/stress/*.tgn; do
     fail "$src does not verify"; cat "$tmp/err"; continue
   fi
   b="$tmp/$name"
-  $cc -O2 -pthread -w "$b.c" -o "${b}_plain" &&
-  $cc -O1 -g -pthread -w -fsanitize=thread "$b.c" -o "${b}_tsan" &&
-  $cc -O1 -g -pthread -w -fsanitize=address,undefined "$b.c" -o "${b}_asan" &&
-  $cc -O2 -pthread -w -DTLRT_POLL_FALLBACK "$b.c" -o "${b}_poll" || { fail "$src does not compile"; continue; }
+  libs=""
+  if grep -q TYGIN_TLS "$b.c"; then libs="-lssl -lcrypto"; fi
+  $cc -O2 -pthread -w "$b.c" -o "${b}_plain" $libs &&
+  $cc -O1 -g -pthread -w -fsanitize=thread "$b.c" -o "${b}_tsan" $libs &&
+  $cc -O1 -g -pthread -w -fsanitize=address,undefined "$b.c" -o "${b}_asan" $libs &&
+  $cc -O2 -pthread -w -DTLRT_POLL_FALLBACK "$b.c" -o "${b}_poll" $libs || { fail "$src does not compile"; continue; }
   for kind in plain tsan asan poll; do
     for w in 1 2 ""; do
       # io_poll's ordering check needs a single worker.
@@ -44,7 +49,7 @@ for src in tests/stress/*.tgn; do
       i=0
       while [ $i -lt "$runs" ]; do
         i=$((i+1))
-        export TYGIN_WORKERS="$w" ASAN_OPTIONS=detect_leaks=1:fast_unwind_on_malloc=0
+        export TYGIN_WORKERS="$w" ASAN_OPTIONS=detect_leaks=1:fast_unwind_on_malloc=0 TSAN_OPTIONS=suppressions=$PWD/tests/stress/tsan.supp
         case $name in
         io_poll)
           (sleep 0.3; echo 42) | timeout 60 "${b}_$kind" > "$tmp/out" 2> "$tmp/err"

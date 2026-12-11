@@ -1,0 +1,5 @@
+# OpenSSL is not built with TSan: it publishes shared state with atomics
+# that TSan cannot see, so the interceptors it calls (strcmp, memcpy)
+# report reads of that state. Races in our code are still reported.
+called_from_lib:libcrypto.so
+called_from_lib:libssl.so

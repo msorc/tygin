@@ -1,0 +1,9 @@
+// expect: this 'match' does not cover 'TlsFailed'
+fn main() {
+  match connect_tls("example.com", 443) {
+    ConnectFailed(code) => println(code),
+    Connected(c) => {
+      close_conn(c);
+    }
+  }
+}

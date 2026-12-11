@@ -1,3 +1,6 @@
+overflow off
+// (kept off: counters and sums of a runtime stress test)
+
 // A plain recv on a channel whose last sender closed with nothing
 // buffered stops the program with status 3 and a message; what was
 // printed before is still written out. The waiter blocks in recv before

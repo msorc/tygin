@@ -1,3 +1,6 @@
+overflow off
+// (kept off: counters and sums of a runtime stress test)
+
 // Stress: records and linear enums as messages. Records that own an
 // array and a list are sent by plain sends and select arms, received,
 // buffered when the receiver goes, and dropped when nobody can receive

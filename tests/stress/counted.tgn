@@ -1,3 +1,6 @@
+overflow off
+// (kept off: counters and sums of a runtime stress test)
+
 // Stress: counted channels. Every recv below is proved to find a
 // message or a sender that still owes one, so no run may stop with
 // "recv on a channel with no senders left". 300 workers fan in through a

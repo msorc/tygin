@@ -1,3 +1,6 @@
+overflow off
+// (kept off: counters and sums of a runtime stress test)
+
 // Closures crossing tasks: 'once fn' jobs that own arrays go over a
 // channel to workers, which run them and send the results back; jobs
 // still buffered when the channel closes are freed by the channel, and

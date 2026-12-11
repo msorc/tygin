@@ -1,3 +1,6 @@
+overflow off
+// (kept off: counters and sums of a runtime stress test)
+
 // Texts and files across tasks: each worker writes its own temporary
 // file, reads it back line by line and sends every line to main as an
 // owned text; main checks the totals.

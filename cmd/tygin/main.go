@@ -2,6 +2,7 @@
 package main
 
 import (
+	"bytes"
 	"flag"
 	"fmt"
 	"io"
@@ -388,13 +389,29 @@ func compileC(csrc, bin, cflags string, links []syntax.Link, ldflags string) err
 	if strings.Contains(csrc, "TYGIN_LIBM") {
 		args = append(args, "-lm") // float math built-ins
 	}
+	tls := strings.Contains(csrc, "TYGIN_TLS")
+	if tls {
+		args = append(args, "-lssl", "-lcrypto") // TLS through the system's OpenSSL (cgen/tls.go)
+	}
 	args = append(args, strings.Fields(ldflags)...)
 	c := exec.Command(cc, args...)
-	c.Stdout, c.Stderr = os.Stderr, os.Stderr
+	var out bytes.Buffer
+	c.Stdout, c.Stderr = os.Stderr, io.MultiWriter(os.Stderr, &out)
 	if err := c.Run(); err != nil {
+		if tls && missingOpenSSL(out.String()) {
+			return fmt.Errorf("TLS needs the OpenSSL development files (libssl-dev on Debian/Ubuntu, openssl-devel on Fedora/RHEL, openssl on Arch/macOS Homebrew): %v", err)
+		}
 		return fmt.Errorf("C compiler failed: %v", err)
 	}
 	return nil
+}
+
+// missingOpenSSL tells whether the C compiler's output says that
+// OpenSSL's headers or libraries were not found.
+func missingOpenSSL(msg string) bool {
+	return strings.Contains(msg, "openssl/ssl.h") || strings.Contains(msg, "openssl/err.h") ||
+		strings.Contains(msg, "-lssl") || strings.Contains(msg, "-lcrypto") ||
+		strings.Contains(msg, "library 'ssl' not found") || strings.Contains(msg, "library 'crypto' not found")
 }
 
 func isTerminal() bool {

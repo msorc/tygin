@@ -1,0 +1,107 @@
+overflow off
+// (kept off: counters and sums of a runtime stress test)
+
+// net_echo over TLS (the certificates of tests/tls): many clients
+// handshake at once, each server-side handshake runs in its conn's task
+// at the first read, and every read, write and handshake step that
+// would block parks its task. Some clients read their last echo with
+// read_text_within, so deadlines and OpenSSL's buffered bytes mix.
+fn serve(c: conn) {
+  var going = true;
+  while going {
+    match read_line_from(c) {
+      Eof => {
+        going = false;
+      }
+      Line(t) => {
+        write_text(c, f"echo: {t}\n");
+        free(t);
+      }
+    }
+  }
+  close_conn(c);
+}
+
+fn client(id: int, port: int, lines: nat, done: sender[int])
+  requires 1 <= port && port <= 65535
+{
+  match connect_tls_ca("127.0.0.1", port, "tests/tls/ca.pem") {
+    ConnectFailed(code) => {
+      send(done, -1000000);
+    }
+    TlsFailed(why) => {
+      println(why);
+      free(why);
+      send(done, -1000000);
+    }
+    Connected(c) => {
+      for i in 0..lines {
+        write_text(c, f"client {id} line {i}\n");
+      }
+      var got = 0;
+      for i in 0..lines {
+        match read_line_from(c) {
+          Eof => {}
+          Line(t) => {
+            if id == 0 {
+              println(t);
+            }
+            got = got + 1;
+            free(t);
+          }
+        }
+      }
+      write_text(c, "last\n");
+      if id % 2 == 0 {
+        match read_text_within(c, 6, 10000) {
+          TimedOut => {}
+          TimedClosed => {}
+          TimedData(t) => {
+            got = got + len(t);
+            free(t);
+          }
+        }
+      } else if wait_readable(c, 10000) {
+        got = got + 6;
+      }
+      close_conn(c);
+      send(done, got);
+    }
+  }
+  close(done);
+}
+
+fn main() {
+  match listen_tls("127.0.0.1", 0, "tests/tls/server.pem", "tests/tls/server.key") {
+    ListenFailed(code) => println(f"cannot listen ({code})"),
+    CertFailed(why) => {
+      println(why);
+      free(why);
+    }
+    Listening(l) => {
+      let port = local_port(l);
+      if port >= 1 {
+        let (tx, rx) = channel[T = int](8);
+        for k in 0..40 {
+          spawn client(k, port, 3 + k, clone(tx));
+        }
+        close(tx);
+        for k in 0..40 {
+          match accept(l) {
+            AcceptFailed(code) => println(f"accept failed ({code})"),
+            Accepted(c) => {
+              spawn serve(c);
+            }
+          }
+        }
+        var total = 0;
+        for k in 0..40 {
+          total = total + recv(rx);
+        }
+        close(rx);
+        println(f"echoed {total} lines and bytes");
+      }
+      close_listener(l);
+    }
+  }
+}

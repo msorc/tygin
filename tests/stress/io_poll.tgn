@@ -1,3 +1,6 @@
+overflow off
+// (kept off: counters and sums of a runtime stress test)
+
 fn reader(out: sender[int]) {
   let x = read_int();
   println("read");

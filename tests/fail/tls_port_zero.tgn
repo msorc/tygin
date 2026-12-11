@@ -1,0 +1,12 @@
+// expect: a TCP port must be in 1..65535
+fn main() {
+  match connect_tls("example.com", 0) {
+    ConnectFailed(code) => println(code),
+    TlsFailed(why) => {
+      free(why);
+    }
+    Connected(c) => {
+      close_conn(c);
+    }
+  }
+}

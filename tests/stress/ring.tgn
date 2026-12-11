@@ -1,3 +1,6 @@
+overflow off
+// (kept off: counters and sums of a runtime stress test)
+
 // A ring of n tasks: each adds 1 to the token and passes it on.
 fn relay(input: receiver[int], output: sender[int], rounds: nat) {
   var r = 0;

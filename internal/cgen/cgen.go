@@ -83,6 +83,7 @@ type gen struct {
 	loops   []*loopLabels // enclosing loops, innermost last
 	text    bool          // the program uses texts or files (text.go)
 	net     bool          // the program uses sockets or directories (net.go)
+	tls     bool          // ... and TLS (tls.go: OpenSSL, -lssl -lcrypto)
 	float   bool          // the program converts or prints floats (float.go)
 	std     bool          // the program uses clocks or random numbers
 	libm    bool          // ... and calls a math built-in

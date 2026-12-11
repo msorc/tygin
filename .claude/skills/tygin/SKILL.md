@@ -459,7 +459,11 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   are buffered (`flush(f)`; `close_file` flushes). A server spawns a task
   per connection: `Accepted(c) => { spawn serve(c); }`. Timeouts:
   `read_text_within(c, max, ms)` (`TimedOut`) and `wait_readable(h, ms)`;
-  UDP: `bind_udp`, `send_to(u, host, port, x)`, `recv_from(u, max)`. See
+  UDP: `bind_udp`, `send_to(u, host, port, x)`, `recv_from(u, max)`.
+  TLS (system OpenSSL): `connect_tls(host, port)` (certificate and host
+  name verified; `TlsFailed(why)` arm, free `why`), `connect_tls_ca(host,
+  port, ca_file)`, `listen_tls(host, port, cert, key)` (`CertFailed(why)`);
+  the result is an ordinary `conn`/`listener`. See
   [references/syntax.md](references/syntax.md#sockets-and-directories).
 
 - **Packages**: `import "github.com/u/lib/file" as lib` reads a file of

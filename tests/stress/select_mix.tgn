@@ -1,3 +1,6 @@
+overflow off
+// (kept off: counters and sums of a runtime stress test)
+
 // Stress: many tasks, selects with send and recv arms, timeouts, arrays
 // moved over channels and left in channels at close, sleepers.
 fn prod(id: int, count: nat, a: sender[int], b: sender[int], done: sender[int]) {

@@ -1,3 +1,6 @@
+overflow off
+// (kept off: counters and sums of a runtime stress test)
+
 // Many TCP clients and a task per connection on the server side: every
 // accept, connect, read and write that would block parks its task on
 // the poller. Client 0 prints its echoes; main prints the totals after

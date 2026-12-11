@@ -1,3 +1,6 @@
+overflow off
+// (kept off: counters and sums of a runtime stress test)
+
 // A send arm whose receiver is gone is never ready: a select with only
 // that arm waits forever, which the deadlock check reports (status 3).
 fn main() {

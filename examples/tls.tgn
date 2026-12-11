@@ -1,0 +1,74 @@
+// TLS on sockets through the system's OpenSSL. Run from the repository
+// root: the certificates are the test ones in tests/tls (a test CA and
+// a server certificate for localhost; never use their keys elsewhere).
+//
+// listen_tls loads the server's certificate chain and key; accept gives
+// a conn whose handshake runs at its first read or write. connect_tls
+// checks the server's certificate against the system's trust store and
+// the host name; connect_tls_ca trusts the CA file it is given instead.
+// A TLS conn is a conn: read_line_from, read_text, write_text,
+// wait_readable and close_conn work as on a plain TCP conn.
+
+// Answers one request line, then closes.
+fn serve(c: conn) {
+  match read_line_from(c) {
+    Eof => {}
+    Line(t) => {
+      write_text(c, f"you said '{t}' over TLS ({len(t)} bytes)\n");
+      free(t);
+    }
+  }
+  close_conn(c);
+}
+
+fn accept_one(l: listener) {
+  match accept(l) {
+    AcceptFailed(code) => println(f"accept failed ({code})"),
+    Accepted(c) => {
+      spawn serve(c);
+    }
+  }
+  close_listener(l);
+}
+
+fn ask(port: int, question: str)
+  requires 1 <= port && port <= 65535
+{
+  match connect_tls_ca("localhost", port, "tests/tls/ca.pem") {
+    ConnectFailed(code) => println(f"cannot connect ({code})"),
+    TlsFailed(why) => {
+      println(f"TLS failed: {why}");
+      free(why);
+    }
+    Connected(c) => {
+      write_text(c, f"{question}\n");
+      match read_line_from(c) {
+        Eof => println("no answer"),
+        Line(t) => {
+          println(t);
+          free(t);
+        }
+      }
+      close_conn(c);
+    }
+  }
+}
+
+fn main() {
+  match listen_tls("127.0.0.1", 0, "tests/tls/server.pem", "tests/tls/server.key") {
+    ListenFailed(code) => println(f"cannot listen ({code})"),
+    CertFailed(why) => {
+      println(f"bad certificate: {why}");
+      free(why);
+    }
+    Listening(l) => {
+      let port = local_port(l);
+      if port >= 1 {
+        spawn accept_one(l);
+        ask(port, "hello");
+      } else {
+        close_listener(l);
+      }
+    }
+  }
+}

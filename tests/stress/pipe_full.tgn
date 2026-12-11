@@ -1,3 +1,6 @@
+overflow off
+// (kept off: counters and sums of a runtime stress test)
+
 // Run as 'prog | (sleep 1; cat)': the printer fills the pipe long
 // before anyone reads it. A task that cannot write parks, so its worker
 // runs the ticker meanwhile, and the ticker is done first even with one

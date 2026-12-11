@@ -1,3 +1,6 @@
+overflow off
+// (kept off: counters and sums of a runtime stress test)
+
 // Timed waits on sockets racing with the data they wait for: a receiver
 // task waits with a 1..4 ms timeout and retries, a sender task sends
 // after about as long, so the timer and the fd become ready within the

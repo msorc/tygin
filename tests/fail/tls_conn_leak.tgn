@@ -1,0 +1,13 @@
+// expect: conn 'c' is never closed
+fn main() {
+  match connect_tls("example.com", 443) {
+    ConnectFailed(code) => println(code),
+    TlsFailed(why) => {
+      println(why);
+      free(why);
+    }
+    Connected(c) => {
+      write_text(c, "hello\n");
+    }
+  }
+}

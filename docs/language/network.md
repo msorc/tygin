@@ -1,4 +1,4 @@
-# Networking: TCP and UDP sockets
+# Networking: TCP, TLS and UDP sockets
 
 A TCP connection is a `conn` and a listening socket is a `listener`.
 Both are linear handles like a [`file`](text-and-files.md#files): each
@@ -24,14 +24,17 @@ so a refused connection or a failed `accept` is a value, never a crash.
 | `send_to(u, host, port, x)` | `bool` | sends the str, text or f-text `x` as one datagram; `port` in `1..65535` |
 | `recv_from(u, max)` | `datagram(max)` | the next datagram, cut to `max` bytes (`max >= 1` is proved) |
 | `close_udp(u)` | `bool` | uses up `u` |
+| `connect_tls(host, port)` | `connected` (with `TlsFailed`) | a TLS `conn`: the server's certificate is verified against the system's trust store and `host` ([TLS](#tls)) |
+| `connect_tls_ca(host, port, ca)` | `connected` (with `TlsFailed`) | the same, trusting the CA certificates of the PEM file `ca` instead |
+| `listen_tls(host, port, cert, key)` | `listened` (with `CertFailed`) | a listener whose `accept`ed conns speak TLS; `cert` is a PEM chain (leaf first), `key` its private key |
 
 The result enums are built in, and declared only in programs that use
 them (as `line` and `opened` are):
 
 ```
-enum listened { ListenFailed(code: int), Listening(l: listener) }
+enum listened(tls: bool) { ListenFailed(code: int), CertFailed(reason: text) where tls, Listening(l: listener) }
 enum accepted { AcceptFailed(code: int), Accepted(c: conn) }
-enum connected { ConnectFailed(code: int), Connected(c: conn) }
+enum connected(tls: bool) { ConnectFailed(code: int), TlsFailed(reason: text) where tls, Connected(c: conn) }
 enum chunk(max: int) { Closed, Data(t: text(n)) where 1 <= n && n <= max }
 enum timed_chunk(max: int) { TimedOut, TimedClosed, TimedData(t: text(n)) where 1 <= n && n <= max }
 enum bound { BindFailed(code: int), Bound(u: udp) }
@@ -42,7 +45,9 @@ enum datagram(max: int) { RecvFailed(code: int), Datagram(t: text(n), host: text
 nobody listens), or a negative resolver error (`EAI_*`) when the host
 name cannot be resolved. A `Data(t)` from `read_text(c, max)` holds
 between 1 and `max` bytes, and the checker knows it: `len(t) <= max` is
-a fact in the arm.
+a fact in the arm. `listen_tcp` and `connect_tcp` give `listened(false)`
+and `connected(false)`, so their `CertFailed`/`TlsFailed` variants are
+proved unreachable and a `match` needs no arm for them.
 
 ## A server with a task per connection
 
@@ -231,5 +236,124 @@ In a task a `recv_from` or `send_to` that would wait parks like TCP.
 are complete programs; [`tests/stress/timed_wait.tgn`](../../tests/stress/timed_wait.tgn)
 races timers against data in ninety tasks.
 
-Not covered: TLS (it needs an external library), `connect`ed UDP sockets,
-broadcast and multicast options, and kqueue (macOS uses poll(2)).
+## TLS
+
+TLS runs through the system's OpenSSL (1.1.1 or later; `libssl`): a
+program that calls a TLS built-in is linked with `-lssl -lcrypto`, and
+building it needs OpenSSL's development files (`libssl-dev` on
+Debian/Ubuntu, `openssl-devel` on Fedora/RHEL). Nothing of OpenSSL is
+part of Tygin; programs that use no TLS do not touch it.
+
+A TLS connection **is a `conn`**: `read_text`, `read_text_within`,
+`read_line_from`, `write_text`, `wait_readable`, `local_port` and
+`close_conn` work on it unchanged, and it moves into tasks, records and
+payloads like any `conn`. Only how it is made differs:
+
+- `connect_tls(host, port)` connects and completes the handshake before
+  it returns. The server's certificate must chain to a CA in the
+  system's trust store and be valid for `host` (a name, sent as SNI, or
+  an IP address, checked against the certificate's IP entries; `""`
+  checks `localhost`). `connect_tls_ca(host, port, ca)` trusts the CA
+  certificates in the PEM file `ca` instead (a private CA, tests).
+- `listen_tls(host, port, cert, key)` loads the server's certificate
+  chain and key, then listens. Each `accept` gives a TLS conn whose
+  handshake runs at its first read or write, in the task that serves
+  it, so a slow or broken client never holds up the accept loop; a
+  failed handshake makes that conn's reads `Eof`/`Closed` and its
+  writes `false`.
+
+`TlsFailed(reason)` and `CertFailed(reason)` carry an owned text saying
+why, in OpenSSL's words: `TLS handshake with example.com failed:
+certificate verify failed: hostname mismatch`, `cannot load the
+certificate chain from cert.pem: No such file or directory`. Free it.
+TLS 1.2 is the oldest version accepted.
+
+```tygin
+fn serve(c: conn) {
+  match read_line_from(c) {
+    Eof => {}
+    Line(t) => {
+      write_text(c, f"you said '{t}'\n");
+      free(t);
+    }
+  }
+  close_conn(c);
+}
+
+fn accept_one(l: listener) {
+  match accept(l) {
+    AcceptFailed(code) => println(f"accept failed ({code})"),
+    Accepted(c) => {
+      spawn serve(c);
+    }
+  }
+  close_listener(l);
+}
+
+fn main() {
+  match listen_tls("127.0.0.1", 0, "server.pem", "server.key") {
+    ListenFailed(code) => println(f"cannot listen ({code})"),
+    CertFailed(why) => {
+      println(why);
+      free(why);
+    }
+    Listening(l) => {
+      let port = local_port(l);
+      if port >= 1 {
+        spawn accept_one(l);
+        match connect_tls_ca("localhost", port, "ca.pem") {
+          ConnectFailed(code) => println(f"cannot connect ({code})"),
+          TlsFailed(why) => {
+            println(why);
+            free(why);
+          }
+          Connected(c) => {
+            write_text(c, "hello\n");
+            match read_line_from(c) {
+              Eof => {}
+              Line(t) => {
+                println(t);  // you said 'hello'
+                free(t);
+              }
+            }
+            close_conn(c);
+          }
+        }
+      } else {
+        close_listener(l);
+      }
+    }
+  }
+}
+```
+
+`connect_tls` returns only once the server's side of the handshake has
+run, so a program that is both ends of a TLS connection accepts in
+another task (`accept_one`), unlike the plain TCP program without
+tasks above.
+[`examples/tls.tgn`](../../examples/tls.tgn) is a complete program with
+the test certificates of `tests/tls` (made by `tests/tls/gen.sh`);
+[`tests/stdin/tls.tgn`](../../tests/stdin/tls.tgn) shows the failures
+(a certificate for another name, an untrusted CA, a missing file) and
+[`tests/stress/tls_echo.tgn`](../../tests/stress/tls_echo.tgn) forty
+clients handshaking at once.
+
+Inside, a TLS socket is always non-blocking. When OpenSSL wants the
+socket readable or writable, a task parks on the poller (and on a timer
+for `read_text_within`/`wait_readable`), and a program without tasks
+waits in poll(2). Decrypted bytes OpenSSL already holds are read
+without waiting, and `wait_readable` is true only when application data
+(or the end) is there, not for a bare handshake record. `close_conn`
+sends a close_notify if the handshake was done (best effort, never
+waiting), then closes.
+
+Not supported: client certificates (mutual TLS), ALPN, session
+resumption (no session cache, no TLS 1.3 tickets), choosing protocol
+versions or ciphers, and a handshake timeout for `connect_tls` (a server
+that never answers holds the calling task). A peer that closes without
+a close_notify looks like the end of the stream, as on a plain `conn`.
+
+## Not covered
+
+`connect`ed UDP sockets, broadcast and multicast options, and kqueue
+(macOS uses poll(2); TLS on macOS is untested).

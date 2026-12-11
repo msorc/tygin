@@ -1,0 +1,10 @@
+// expect: text 'why' is never freed
+fn main() {
+  match listen_tls("127.0.0.1", 8443, "cert.pem", "key.pem") {
+    ListenFailed(code) => println(code),
+    CertFailed(why) => {}
+    Listening(l) => {
+      close_listener(l);
+    }
+  }
+}

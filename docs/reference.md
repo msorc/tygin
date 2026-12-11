@@ -282,6 +282,9 @@ Page: [Texts and files](language/text-and-files.md#files).
 | `send_to(u, host, port, x)` | `bool`; one datagram, `port` in `1..65535` |
 | `recv_from(u, max)` | `datagram(max)`: `Datagram(t, host, port)` with `0 <= len(t) <= max`, or `RecvFailed(code)` |
 | `close_conn(c)`, `close_listener(l)`, `close_udp(u)` | `bool` |
+| `connect_tls(host, port)` | `connected(true)`: `Connected(c)` (a TLS conn, certificate verified against the system's trust store and `host`) / `ConnectFailed(code)` / `TlsFailed(reason: text)` |
+| `connect_tls_ca(host, port, ca)` | the same, trusting the CA PEM file `ca` instead |
+| `listen_tls(host, port, cert, key)` | `listened(true)`: `Listening(l)` (accepted conns speak TLS) / `ListenFailed(code)` / `CertFailed(reason: text)`; links OpenSSL (`-lssl -lcrypto`) |
 
 Page: [Networking](language/network.md).
 
@@ -360,10 +363,10 @@ otherwise.
 | `maybe_u64` | `NotU64`, `IsU64(value: u64)` | `parse_u64` |
 | `env` | `Unset`, `Set(value: text)` | `get_env` |
 | `listing`, `entries(n)` | `ListFailed(code)`, `Listed(e: entries)`; `NoEntry`, `Entry(name: text, rest: entries(m))` | `list_dir` |
-| `listened` | `ListenFailed(code)`, `Listening(l: listener)` | `listen_tcp` |
+| `listened(tls)` | `ListenFailed(code)`, `CertFailed(reason: text)` (only when `tls`), `Listening(l: listener)` | `listen_tcp` (`tls` false), `listen_tls` |
 | `accepted` | `AcceptFailed(code)`, `Accepted(c: conn)` | `accept` |
 | `file_stat`, `file_kind` | `InfoFailed(code)`, `Info(size: nat, kind: file_kind, mtime_s: int)`; `RegularFile`, `Directory`, `OtherFile` | `file_info` |
-| `connected` | `ConnectFailed(code)`, `Connected(c: conn)` | `connect_tcp` |
+| `connected(tls)` | `ConnectFailed(code)`, `TlsFailed(reason: text)` (only when `tls`), `Connected(c: conn)` | `connect_tcp` (`tls` false), `connect_tls`, `connect_tls_ca` |
 | `chunk(max)` | `Closed`, `Data(t: text(n))` with `1 <= n <= max` | `read_text` |
 | `timed_chunk(max)` | `TimedOut`, `TimedClosed`, `TimedData(t: text(n))` with `1 <= n <= max` | `read_text_within` |
 | `bound` | `BindFailed(code)`, `Bound(u: udp)` | `bind_udp` |

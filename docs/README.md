@@ -71,7 +71,7 @@ reference.
 | [UTF-8](language/utf8.md) | `std/utf8`: decoding code points at byte offsets (proved in range, no surrogates or overlong forms), validating, counting, walking boundaries and encoding, with per-position specs and a proved round trip |
 | [Dates and times](language/time.md) | `std/time`: UTC dates whose validity (leap years included) is proved, Unix seconds to date and back with a proved round trip, weekdays, adding days, ISO 8601 formatting and parsing; `file_info` metadata is in Texts and files |
 | [JSON](language/json.md) | `std/json`: a verified parser with error positions, compact and pretty printers, accessors and the linear `json` value |
-| [Networking](language/network.md) | TCP and UDP sockets, read timeouts (`read_text_within`, `wait_readable`): linear `conn` and `listener` handles, `listen_tcp`/`accept`/`connect_tcp` results as enums, `read_text` with a proved length bound, a task per connection, non-blocking I/O on the poller |
+| [Networking](language/network.md) | TCP, TLS (`connect_tls`, `listen_tls`, through the system's OpenSSL) and UDP sockets, read timeouts (`read_text_within`, `wait_readable`): linear `conn` and `listener` handles, `listen_tcp`/`accept`/`connect_tcp` results as enums, `read_text` with a proved length bound, a task per connection, non-blocking I/O on the poller |
 
 ### Concurrency
 

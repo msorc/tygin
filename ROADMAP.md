@@ -9,6 +9,6 @@ The first item decides whether Tygin stays a verified niche language
 or becomes a general-purpose language that also verifies.
 
 1. **Standard library.** kqueue on
-   macOS, TLS on sockets.
+   macOS.
 2. **Tooling.** Windows and
    cross-compilation.

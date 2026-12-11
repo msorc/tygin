@@ -12,7 +12,8 @@ import (
 // program with tasks sockets are non-blocking, and accept, connect,
 // reads and writes that would block park the task on the poller
 // (tlrt_wait_fd); without tasks they block. Name resolution
-// (getaddrinfo) always blocks the worker.
+// (getaddrinfo) always blocks the worker. A TLS conn or listener is a
+// tl_file too (tls.go); hooks under TL_TLS route its I/O to OpenSSL.
 
 // netBuiltins are the built-ins compiled by netCall.
 var netBuiltins = map[string]bool{
@@ -21,6 +22,7 @@ var netBuiltins = map[string]bool{
 	"list_dir": true, "make_dir": true, "remove_dir": true,
 	"read_text_within": true, "wait_readable": true,
 	"bind_udp": true, "send_to": true, "recv_from": true, "close_udp": true,
+	"connect_tls": true, "connect_tls_ca": true, "listen_tls": true,
 }
 
 // netSupport is the C code for sockets and directories, or "" if the
@@ -52,6 +54,22 @@ func (g *gen) netCall(e *syntax.CallE, args []string) string {
 	case "connect_tcp":
 		return handle("connected", "ConnectFailed", "Connected",
 			fmt.Sprintf("tl_connect_tcp(%s, %s, &h_%d)", cstr(e.Args[0], args[0]), args[1], n))
+	case "listen_tls":
+		g.tls = true
+		return fmt.Sprintf("({ tl_file *h_%d; int64_t c_%d; tl_text y_%d; int k_%d = tl_listen_tls(%s, %s, %s, %s, &h_%d, &c_%d, &y_%d); k_%d == 0 ? %s : k_%d == 1 ? %s : %s; })",
+			n, n, n, n, cstr(e.Args[0], args[0]), args[1], cstr(e.Args[2], args[2]), cstr(e.Args[3], args[3]), n, n, n,
+			n, g.variant("listened", "Listening", fmt.Sprintf("h_%d", n)),
+			n, g.variant("listened", "ListenFailed", fmt.Sprintf("c_%d", n)), g.variant("listened", "CertFailed", fmt.Sprintf("y_%d", n)))
+	case "connect_tls", "connect_tls_ca":
+		g.tls = true
+		ca := "NULL"
+		if e.Name == "connect_tls_ca" {
+			ca = cstr(e.Args[2], args[2])
+		}
+		return fmt.Sprintf("({ tl_file *h_%d; int64_t c_%d; tl_text y_%d; int k_%d = tl_connect_tls(%s, %s, %s, &h_%d, &c_%d, &y_%d); k_%d == 0 ? %s : k_%d == 1 ? %s : %s; })",
+			n, n, n, n, cstr(e.Args[0], args[0]), args[1], ca, n, n, n,
+			n, g.variant("connected", "Connected", fmt.Sprintf("h_%d", n)),
+			n, g.variant("connected", "ConnectFailed", fmt.Sprintf("c_%d", n)), g.variant("connected", "TlsFailed", fmt.Sprintf("y_%d", n)))
 	case "accept":
 		return handle("accepted", "AcceptFailed", "Accepted", fmt.Sprintf("tl_accept(%s, &h_%d)", args[0], n))
 	case "local_port":
@@ -167,6 +185,13 @@ static int tl_accept(tl_file *l, tl_file **out) {
 		if (fd >= 0) {
 			tl_sock_init(fd);
 			*out = tl_file_new(fd, TL_CONN);
+#ifdef TL_TLS
+			/* The handshake runs at the conn's first read or write. */
+			if (l->sslctx && tl_tls_accepted(*out, l->sslctx) != 0) {
+				tl_close_file(*out);
+				return ENOMEM;
+			}
+#endif
 			return 0;
 		}
 		if (errno == EINTR || errno == ECONNABORTED) continue;
@@ -239,6 +264,21 @@ static int tl_read_text_until(tl_file *f, int64_t max, int64_t at, tl_text *out)
 	if (f->eof) return 0;
 	int64_t cap = max < 65536 ? max : 65536;
 	tl_text t = tl_text_new(cap);
+#ifdef TL_TLS
+	if (f->ssl) {
+		long r = tl_tls_read(f, t.data, (long)cap, at);
+		if (r > 0) {
+			t.len = r;
+			t.data[r] = 0;
+			*out = t;
+			return 1;
+		}
+		free(t.data);
+		if (r == -2) return 2;
+		f->eof = 1;
+		return 0;
+	}
+#endif
 	for (;;) {
 		if (at != INT64_MAX) {
 			struct pollfd p = { f->fd, POLLIN, 0 };
@@ -286,6 +326,9 @@ static int tl_read_text_within(tl_file *f, int64_t max, int64_t ms, tl_text *out
 static bool tl_wait_readable(tl_file *f, int64_t ms) {
 	if (f->start < f->end || f->eof) return true;
 	int64_t at = tl_deadline(ms);
+#ifdef TL_TLS
+	if (f->ssl) return tl_tls_readable(f, at);
+#endif
 	for (;;) {
 		struct pollfd p = { f->fd, POLLIN, 0 };
 		if (poll(&p, 1, 0) != 0) return true;

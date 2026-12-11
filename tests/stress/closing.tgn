@@ -1,3 +1,6 @@
+overflow off
+// (kept off: counters and sums of a runtime stress test)
+
 // Stress: many tasks blocked on channels whose other side closes.
 // Plain sends with no receiver drop their messages (arrays are freed),
 // 'closed(tx)' and 'closed(rx)' arms wake when the last peer goes, with
