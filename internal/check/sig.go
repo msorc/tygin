@@ -10,9 +10,15 @@ import (
 	"github.com/misha/tygin/internal/syntax"
 )
 
-type fail struct{ err *diag.Error }
+// fail is a structural error in flight. opaque marks an error that
+// only says a static expression names something with no static
+// meaning at this instance of a generic (opaque.go).
+type fail struct {
+	err    *diag.Error
+	opaque bool
+}
 
-func throw(e *diag.Error) { panic(fail{e}) }
+func throw(e *diag.Error) { panic(fail{err: e}) }
 func errf(p diag.Pos, format string, args ...any) {
 	throw(diag.Errorf(p, format, args...))
 }
@@ -34,6 +40,11 @@ type sym struct {
 	// (or records with such arrays) to what they mean: 'p.items' is the
 	// contents of the array, 'b.book.limits' a nested one (see recSlots).
 	fields map[string]sym
+	// opaque: an array whose contents are not tracked (its elements
+	// are not int or bool); opaqueVal: a value of an archetype type.
+	// In an instance of a generic, a clause that needs either is
+	// dropped (opaque.go).
+	opaque, opaqueVal bool
 }
 
 type lookupFn func(name string) (sym, bool)
@@ -75,14 +86,14 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 				return s.term
 			case s.arrData != nil:
 				return s.arrData // the contents, e.g. for sorted(a) or a == old(a)
-			case s.arrLen != nil:
-				errf(e.Pos, "'%s' is an array; in a static expression write len(%s) for its length", e.Name, e.Name)
+			case s.arrLen != nil || s.opaque:
+				throwIf(s.opaque, diag.Errorf(e.Pos, "'%s' is an array; in a static expression write len(%s) for its length", e.Name, e.Name))
 			case s.chanLeft != nil:
 				errf(e.Pos, "'%s' is a counted channel endpoint; in a static expression write len(%s) for the messages it has left", e.Name, e.Name)
 			case s.other == "float":
-				throw(floatStatic(e.Pos, fmt.Sprintf("'%s' is a float", e.Name)))
+				throwIf(true, floatStatic(e.Pos, fmt.Sprintf("'%s' is a float", e.Name)))
 			default:
-				errf(e.Pos, "'%s' (%s) cannot appear in a static expression", e.Name, s.other)
+				throwIf(s.opaqueVal, diag.Errorf(e.Pos, "'%s' (%s) cannot appear in a static expression", e.Name, s.other))
 			}
 		}
 		if implicit != nil {
@@ -180,6 +191,9 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 		if e.Name == "old" && len(e.Args) == 1 {
 			if v, ok := e.Args[0].(*syntax.VarE); ok {
 				if s, ok := look("old " + v.Name); ok {
+					if s.arrData == nil {
+						throwIf(s.opaque, diag.Errorf(e.Pos, "old(%s): the contents of '%s' are not tracked (only int and bool arrays have contents)", v.Name, v.Name))
+					}
 					return s.arrData
 				}
 			}
@@ -483,7 +497,7 @@ func (c *checker) elabSig(d *syntax.FnDecl, index int) *Sig {
 				data = v
 			}
 			et = TyArr{k, n, data}
-			names[p.Name] = sym{arrLen: n, arrData: data}
+			names[p.Name] = sym{arrLen: n, arrData: data, opaque: data == nil}
 		case *syntax.TNamed:
 			name := p.Name
 			nt := c.namedType(t, look, implicit, func(display string, sort static.Sort) *static.Var {
@@ -563,10 +577,13 @@ func (c *checker) elabSig(d *syntax.FnDecl, index int) *Sig {
 			s.Hyps = append(s.Hyps, static.Bin(">=", a.Len, static.Int(0)))
 		}
 	}
+	inst := d.InstPos != (diag.Pos{})
 	for _, r := range d.Requires {
-		t := conv(r, look, nil)
-		wantSort(r, t, static.SBool)
-		s.Hyps = append(s.Hyps, t)
+		keepTracked(inst, r, func(r syntax.Expr) {
+			t := conv(r, look, nil)
+			wantSort(r, t, static.SBool)
+			s.Hyps = append(s.Hyps, t)
+		})
 	}
 	if len(d.Decreases) > 0 {
 		for _, m := range d.Decreases {
@@ -617,6 +634,8 @@ func (c *checker) elabSig(d *syntax.FnDecl, index int) *Sig {
 			if p.Post != nil {
 				names[p.Name] = sym{arrLen: a.Len, arrData: p.Post}
 			}
+		} else if ok && p.Borrow {
+			names["old "+p.Name] = sym{opaque: true}
 		}
 		// The same for the arrays inside a borrowed record, which the
 		// function leaves satisfying the record's invariant.
@@ -631,9 +650,14 @@ func (c *checker) elabSig(d *syntax.FnDecl, index int) *Sig {
 		}
 	}
 	for _, e := range d.Ensures {
-		t := conv(e, look, nil)
-		wantSort(e, t, static.SBool)
-		s.Ens = append(s.Ens, t)
+		if keepTracked(inst, e, func(e syntax.Expr) {
+			t := conv(e, look, nil)
+			wantSort(e, t, static.SBool)
+			s.Ens = append(s.Ens, t)
+			s.EnsPos = append(s.EnsPos, e.Info().Pos)
+		}) {
+			s.Dropped = true
+		}
 	}
 	return s
 }

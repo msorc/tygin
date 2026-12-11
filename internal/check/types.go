@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/misha/tygin/internal/diag"
 	"github.com/misha/tygin/internal/static"
 	"github.com/misha/tygin/internal/syntax"
 )
@@ -338,6 +339,9 @@ type RecDef struct {
 	Slots map[string]int
 	Paths []string
 	look  lookupFn // for the invariant, which is elaborated after spec fns
+	// instance: an instance of a generic record, whose invariant drops
+	// conjuncts about contents it does not track (opaque.go).
+	instance bool
 }
 
 // FieldDef is a record field or a variant's payload field. Ty is a
@@ -478,6 +482,12 @@ type Sig struct {
 	RetTy   Ty
 	RetVars []*static.Var
 	Ens     []static.Term
+	// EnsPos are the positions of the user's 'ensures' conjuncts, the
+	// last len(EnsPos) clauses of Ens (in an instance of a generic some
+	// conjuncts may be dropped, opaque.go).
+	EnsPos []diag.Pos
+	// Dropped: some 'ensures' conjunct of this instance was dropped.
+	Dropped bool
 	Dec     []static.Term // lexicographic measure tuple; empty: none
 	// Inferred counts the clauses of Ens, just before the user's
 	// 'ensures', that an instance of a generic gets from passThrough.

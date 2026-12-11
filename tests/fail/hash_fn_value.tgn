@@ -1,0 +1,15 @@
+// expect: it calls 'f', a function value
+// A function value could be anything, so a Hash impl may not call one.
+import "std/hash"
+
+enum Color { Red, Green, Blue }
+
+fn twice(x: int) -> int = 2 * x
+
+fn spin(x: int, f: fn(int) -> int) -> int = f(x)
+
+impl Hash for Color {
+  fn hash(c: &Color) -> int = spin(if c == Red { 1 } else { 0 }, twice)
+}
+
+fn main() {}

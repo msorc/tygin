@@ -285,11 +285,11 @@ linear parts), `Show` (`print`, `f"{x}"`); see [Generics](language/generics.md#b
 | Module | Main contents | Page |
 |---|---|---|
 | `std/vec` | `vec[T](n, c)`: `vec_new`, `vec_with`, `vec_push`, `vec_pop`, `vec_try_pop`, `vec_get`, `vec_try_get`, `vec_set`, `vec_last`, `vec_len`, `vec_cap`, `vec_find`, `vec_clear`, `vec_map`, `vec_sort_by`; `vec_push_int` ... with contents | [Collections](language/collections.md#vec-growable-vectors) |
-| `std/map` | `map[K: Ord, V](n, c)`: `map_new`, `map_insert`, `map_remove`, `map_get`, `map_get_or`, `map_has`, `map_size`, `map_key`, `map_val`, `map_find` | [Collections](language/collections.md#map-ordered-maps) |
-| `std/set` | `set[T: Ord](n, c)`: `set_new`, `set_add`, `set_remove`, `set_has`, `set_size`, `set_at` | [Collections](language/collections.md#set-ordered-sets) |
+| `std/map` | `map[K: Ord, V](n, c)`: `map_new`, `map_insert`, `map_remove`, `map_get`, `map_get_or`, `map_has`, `map_size`, `map_key`, `map_val`, `map_find`; for int keys, specs over `map_in_keys(m.keys, n, k)` and the invariant `map_sorted_keys(keys, n)` | [Collections](language/collections.md#map-ordered-maps) |
+| `std/set` | `set[T: Ord](n, c)`: `set_new`, `set_add`, `set_remove`, `set_has`, `set_size`, `set_at`; for int elements, membership `map_in_keys(s.items.keys, n, x)` | [Collections](language/collections.md#set-ordered-sets) |
 | `std/deque` | `deque[T](n, c)`: `deque_new`, `deque_push_back`/`_front`, `deque_pop_front`/`_back`, `deque_get`, `deque_front`, `deque_back`, `deque_len` | [Collections](language/collections.md#deque-double-ended-queues) |
 | `std/hashmap` | `hashmap[K: Hash + Eq, V](n, c)`: `hashmap_new`, `hashmap_insert`, `hashmap_remove`, `hashmap_get`, `hashmap_get_or`, `hashmap_has`, `hashmap_size`, ... | [Collections](language/collections.md#hashmap-hash-maps) |
-| `std/hash` | `trait Hash`, impls for `int` and `bool`, `hash_slot(h, c)` | [Traits](language/traits.md#hashing) |
+| `std/hash` | `trait Hash` (every impl is checked to hash equal keys alike: deterministic, no floats), impls for `int` and `bool`, `hash_slot(h, c)` | [Traits](language/traits.md#hashing) |
 | `std/order` | `max`, `min`, `clamp`, `max_of`, `min_of`, `index_of`, `is_sorted`, `sort` (generic over `Ord`/`Eq`) | [Generics](language/generics.md#bounds) |
 | `std/mset` | `mset`, `perm`, `swap` and multiset lemmas; `trues`, `bperm`, `swap_bool` for bool arrays | [Specs](language/specs.md#multisets-and-permutations) |
 | `std/json` | `json`, `json_parse`, `json_to_text`, `json_to_pretty`, `json_get`, `json_get_int`, ..., `json_free` | [JSON](language/json.md) |

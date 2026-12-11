@@ -1,0 +1,11 @@
+// expect: assertion may not hold
+// set_remove takes x out: set_has is false afterwards, so asserting it fails.
+import "std/set"
+
+fn main() {
+  let s = set_add(set_add(set_new(0), 4), 9);
+  let s2 = set_remove(s, 4);
+  let b = set_has(s2, 4);
+  assert b;
+  free(s2);
+}

@@ -2,9 +2,15 @@
 // T to bool of capacity c (see map.tgn). Elements need Ord. It is linear
 // like the map: set_add and set_remove take it and give it back, and
 // free(s) drops it. In a loop invariant, s.n is its size.
+//
+// For int elements (and nat, u8 .. i32) membership is specified:
+// set_has(s, x) is map_in_keys(s.items.keys, n, x), set_add makes x a
+// member and keeps the others, set_remove takes x out and keeps the
+// others, and set_at walks the members in strictly increasing order
+// (see map.tgn; for other element types these clauses are dropped).
 import "map"
 
-type set[T: Ord](n, c) {
+type set[T: Ord](n, c) requires map_sorted_keys(items.keys, n) {
   items: map[T, bool](n, c),
 }
 
@@ -14,16 +20,22 @@ impl set {
     set { items: map_new(fill, false) }
 
   // set_add adds x (nothing changes if it is already there).
-  fn set_add[T: Ord](s: set[T](n, c), x: T) -> set[T](p, _)
+  fn set_add[T: Ord](s: set[T](n, c), x: T) -> (r: set[T](p, _))
     ensures n <= p && p <= n + 1 && p > 0
+    ensures map_in_keys(r.items.keys, p, x)
+    ensures map_in_keys(s.items.keys, n, x) == (p == n)
+    ensures forall i :: 0 <= i && i < n ==> map_in_keys(r.items.keys, p, s.items.keys[i])
   {
     let set { items: m } = s;
     set { items: map_insert(m, x, true) }
   }
 
   // set_remove takes x out, if it is there.
-  fn set_remove[T: Ord](s: set[T](n, c), x: T) -> set[T](p, c)
+  fn set_remove[T: Ord](s: set[T](n, c), x: T) -> (r: set[T](p, c))
     ensures p == n || p == n - 1
+    ensures !map_in_keys(r.items.keys, p, x)
+    ensures map_in_keys(s.items.keys, n, x) == (p == n - 1)
+    ensures forall i :: 0 <= i && i < n && s.items.keys[i] != x ==> map_in_keys(r.items.keys, p, s.items.keys[i])
   {
     let set { items: m } = s;
     set { items: map_remove(m, x) }
@@ -31,11 +43,15 @@ impl set {
 }
 
 // set_has tells whether x is in the set.
-fn set_has[T: Ord](s: &set[T](n, c), x: T) -> bool = map_has(s.items, x)
+fn set_has[T: Ord](s: &set[T](n, c), x: T) -> (r: bool)
+  ensures r == map_in_keys(s.items.keys, n, x)
+= map_has(s.items, x)
 
 // set_size is the number of elements.
 fn set_size[T: Ord](s: &set[T](n, c)) -> int(n) = map_size(s.items)
 
 // set_at is the i-th element in increasing order, to walk a set.
-fn set_at[T: Ord](s: &set[T](n, c), i: int) -> T requires 0 <= i && i < n =
-  map_key(s.items, i)
+fn set_at[T: Ord](s: &set[T](n, c), i: int) -> (r: T)
+  requires 0 <= i && i < n
+  ensures r == s.items.keys[i]
+= map_key(s.items, i)

@@ -158,7 +158,7 @@ Their specs are modest: for ints, `max` and `min` give back one of
 their arguments with its index, through the inferred pass-through facts;
 `index_of` returns `-1` or an index in bounds; the contents of a sorted
 array of a generic `T` are not described (contents are tracked only for
-int and bool arrays, and a bounded declaration cannot mention them).
+int and bool arrays; see below for how a generic can still state them).
 
 The [collections](collections.md) (`vec`, `map`, `set`, `deque`,
 `hashmap` in `std/`) are generic records built the same way: `type
@@ -169,6 +169,66 @@ Generic enums and records take bounds too (`enum box[T: Ord]`, `type
 map[K: Ord, V: Copy]`); they are checked wherever the type is written
 with arguments, so `map[bool, int]` is "type 'bool' does not satisfy
 'Ord' required by type 'map'". See [Traits](traits.md#bounds-on-generic-types).
+
+## Contents specs in generic code
+
+Contents are tracked only for int and bool arrays, so a clause about
+the contents of an `arr(T, n)` means something at `T = int` and nothing
+at `T = Color`, a float or the archetype of a bounded declaration. A
+generic may still write such clauses: in each instance, a conjunct of a
+`requires`, `ensures`, record invariant, loop invariant or `assert`
+that names contents not tracked there (or a value of the archetype
+type, or a float) is **dropped**: it is neither proved nor assumed in
+that instance. At `T = int` it is an ordinary clause, proved by the
+body and assumed by callers.
+
+```tygin
+// a[i .. s) moves one place up; the contents clauses hold at T = int.
+fn shift_up[T: Copy](a: &arr(T, c), i: int, s: int)
+  requires 0 <= i && i <= s && s < c
+  ensures forall q :: 0 <= q && q < i ==> a[q] == old(a)[q]
+  ensures forall q :: i < q && q <= s ==> a[q] == old(a)[q - 1]
+{
+  var j = s;
+  while j > i
+    invariant i <= j && j <= s
+    invariant forall q :: 0 <= q && q <= j ==> a[q] == old(a)[q]
+    invariant forall q :: j < q && q <= s ==> a[q] == old(a)[q - 1]
+    decreases j - i
+  {
+    a[j] = a[j - 1];
+    j = j - 1;
+  }
+}
+
+enum Color { Red, Green, Blue }
+
+fn main() {
+  let a = arr_new(4, 0);
+  a[0] = 5;
+  shift_up(a, 0, 3);
+  assert a[1] == 5;  // proved: shift_up[int] keeps its ensures
+  let b = arr_new(4, Red);
+  shift_up(b, 0, 3);  // shift_up[Color]: the contents clauses are dropped
+  println(a[1]);
+  free(a);
+  free(b);
+}
+```
+
+This is sound: a dropped `ensures` or invariant only gives fewer facts,
+and a dropped `requires` asks less of callers while the body, checked
+in the same instance, gets the same fewer facts (and could not have
+used facts about untracked contents anyway). The standard `map` and
+`set` use it to state membership and sortedness for int keys
+([Collections](collections.md#what-a-map-promises-about-its-contents)).
+A call whose result is then unknown says so: "the 'ensures' of
+'map_has[Color, int]' ... speak about array contents that are not
+tracked at this instance". Outside instances of generics (ordinary
+functions and types) such a clause is still an error. Only conjuncts
+at the top level of a clause are dropped one by one (split `&&`s), and
+loop invariants, asserts and contracts are dropped, not lemma calls or
+`ghost let`s.
 
 ## Type arguments
 

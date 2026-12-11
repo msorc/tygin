@@ -1,0 +1,14 @@
+// expect: a type that holds a float cannot implement Hash
+// 0.0 == -0.0, so a hash of a float field could tell equal keys apart.
+import "std/hashmap"
+
+type pt {
+  x: float,
+  y: int,
+}
+
+impl Hash for pt {
+  fn hash(p: &pt) -> int = p.y
+}
+
+fn main() {}

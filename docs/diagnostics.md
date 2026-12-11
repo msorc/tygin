@@ -292,6 +292,9 @@ error: the impl of 'inv' may require more than trait 'Inv' allows
 | `type 'str' does not satisfy 'Ord' required by 'max'` | Call it with a type that has the bound (or implement the trait) |
 | `'<' needs the bound 'Ord' on type parameter 'T'` | Add the bound: `[T: Ord]` |
 | `type 'Color' does not implement trait 'Hash'` | Add `impl Hash for Color { ... }` |
+| `this Hash impl may not be deterministic: it calls '...'` | Equal keys must hash alike: compute the hash from the key alone (no input, clocks, random numbers, files, extern fns or function values) |
+| `a type that holds a float cannot implement Hash` | `0.0 == -0.0`, so a float key could hash two ways: use a key type without floats |
+| `the 'ensures' of 'f[Color]' ... speak about array contents that are not tracked at this instance` | Contents clauses of a generic hold only at int/bool instances; at others they are dropped, so prove with int keys or test at run time |
 | `the impl of 'pos' may not promise what trait 'Pos' does` | The impl's `ensures` must imply the trait's |
 | `the impl of trait 'Two' for 'int' is missing 'two'` | Every trait method needs an impl |
 | `type 'shape' does not satisfy 'Eq' required by 'same'` / `not every part of it has '=='` | Structural `==` and `print` need every field to have them (files, channels and function values do not) |

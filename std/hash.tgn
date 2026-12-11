@@ -1,8 +1,11 @@
 // Hashing. A type is hashable when it has an 'impl Hash for T': the
 // hash map (hashmap.tgn) takes keys with [K: Hash + Eq]. Equal values
-// must have equal hashes; the map relies on it at run time (it is not
-// proved). Impls for int and bool are here; write your own for an
-// enum or a record:
+// must have equal hashes, and the checker proves it for every impl of
+// this trait: hash must be deterministic (compute only from its
+// argument: no input, clocks, random numbers, files, sockets,
+// channels, extern fns or function values) and the type must hold no
+// float (0.0 == -0.0). Impls for int and bool are here; write your own
+// for an enum or a record:
 //
 //   impl Hash for Color {
 //     fn hash(c: &Color) -> int = match c { Red => 1, Green => 2, Blue => 3 }

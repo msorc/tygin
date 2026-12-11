@@ -579,6 +579,9 @@ func (fs *fstate) loopStmt(cond func() static.Term, invs []syntax.Expr, decs []s
 		wantSort(e, t, static.SBool)
 		return t
 	}
+	// In an instance of a generic, drop the conjuncts that need
+	// contents not tracked there (opaque.go).
+	invs = trackedClauses(inInstanceOf(fs.sig.Decl), invs, func(e syntax.Expr) { conv(e) })
 	var entryNotes []string
 	if ctr != nil {
 		entryNotes = []string{ctr.startNote}

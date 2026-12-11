@@ -257,12 +257,36 @@ generic record owning `arr(T, c)` with its size as an index, functions
 that take it and give it back (linearity makes that an in-place update),
 and bounds for what the elements must support. The library is checked
 like user code, so its specs are proved, not trusted. What a generic
-signature can say is limited by the type system: sizes, yes; contents
-only for `vec[int]`, whose `vec_*_int` functions state them over the
-field `v.data`. The hash map takes its hash function from a trait
-(`K: Hash + Eq`); that equal keys hash alike is a run-time assumption,
-not a proved fact, since a trait's contract cannot relate two `Self`
-values.
+signature can say is limited by the type system: sizes always;
+contents only where they are tracked, that is for int and bool
+arrays. A generic may still state contents: in each instance, a
+conjunct of a contract, record invariant, loop invariant or assert
+that names contents not tracked there (an `arr(T, c)` at `T = Color`
+or at an archetype, a float, an archetype value) is dropped, neither
+proved nor assumed (`check/opaque.go`). Dropping is sound because a
+clause about untracked contents could not have been used by the body
+of that instance anyway, and every concrete instance is checked on its
+own, so at `T = int` the clause is proved. The alternative, int-only
+copies of each function (`vec_push_int`, the older approach, kept for
+`vec`), duplicates code and loses the facts as soon as a user calls
+the generic function; tracking contents of enum and float arrays would
+need the solver to see their values, which it cannot for floats and
+for archetypes. With dropping, `map` states its key array's
+sortedness in the type's invariant and membership in the contracts of
+`map_insert`, `map_remove`, `map_has` and `map_get_or` (over the spec
+fn `map_in_keys`), and `set` inherits them, all at int keys.
+
+The hash map takes its hash function from a trait (`K: Hash + Eq`).
+That equal keys hash alike cannot be a trait contract (contracts
+speak about ints and bools, never relate two `Self` values), so it is
+a rule on the impls of `std/hash.tgn`'s `Hash` (`check/hashagree.go`):
+`hash` is deterministic, which is syntactic (its body and everything
+it calls use only built-ins whose result depends on their arguments,
+no extern fn, no function value, no `select`; Tygin has no global
+state), and the key type holds no float, the one `Eq` type whose `==`
+is not identity (`0.0 == -0.0`). Together they give the agreement for
+every key type. The hash map's own contents (which keys it holds) are
+not specified: that needs an invariant over probe sequences.
 
 ## Errors as values
 

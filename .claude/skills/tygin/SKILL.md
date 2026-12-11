@@ -292,7 +292,14 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   (`deque_push_back/front`, `deque_pop_front/back`, `deque_get`) and
   `hashmap.tgn` (`hashmap[K, V]`: `hashmap_new(k0, v0)`,
   `hashmap_insert`, `hashmap_get`, `hashmap_get_or`, `hashmap_has`,
-  `hashmap_remove`; keys need `impl Hash`, given for int and bool). They
+  `hashmap_remove`; keys need `impl Hash`, given for int and bool; an
+  impl must be deterministic and its type hold no float, which the
+  checker enforces). With **int keys** maps and sets also prove
+  membership: `map_has(m, k)` / `set_has(s, x)` equal
+  `map_in_keys(m.keys, n, k)` / `map_in_keys(s.items.keys, n, x)`,
+  inserts add and keep keys, removals take one out, `map_get_or` gives
+  the stored value, and the keys are sorted (`map_key(m, i) <
+  map_key(m, i + 1)`); with enum or float keys only sizes are proved. They
   are linear records: `var v = vec_new(0); v = vec_push(v, x); ...
   free(v);`, with `v.n` (the length index) in loop invariants. Keys and
   elements are `Copy`/`Ord` scalars and simple enums. `vec_try_pop`,

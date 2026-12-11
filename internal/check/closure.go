@@ -352,6 +352,7 @@ func (fs *fstate) closureSig(e *syntax.ClosureE, t TyFn) *Sig {
 	}
 	cs.Hyps = substAll(ts.Hyps, mt)
 	cs.Ens = substAll(ts.Ens, mt)
+	cs.EnsPos = ts.EnsPos
 	cs.RetTy = substTy(ts.RetTy, mt)
 	return cs
 }

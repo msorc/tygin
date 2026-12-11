@@ -8,9 +8,12 @@ in detail today is in the "Known gaps" of [CLAUDE.md](CLAUDE.md).
 The first two items decide whether Tygin stays a verified niche language
 or becomes a general-purpose language that also verifies.
 
-1. **The rest of the collections.** Specs for the
-   contents of generic collections (membership, sortedness, a proved
-   `Hash`/`Eq` agreement), generic impls (`impl[T: Hash] Hash for
+1. **The rest of the collections.** Contents specs where they are
+   still missing: the hash map's membership (an invariant over probe
+   sequences), maps and sets with simple-enum keys (needs tracked enum
+   contents, item 5), the value inside `map_get`'s `Some`, and `vec`'s
+   contents through the generic functions rather than `vec_*_int`;
+   generic impls (`impl[T: Hash] Hash for
    option[T]`), default methods and supertraits, trait objects
    (dynamic dispatch, e.g. a mixed array of shapes), growable collections
    of records and texts (`vec[order]`).

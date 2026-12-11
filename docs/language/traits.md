@@ -162,8 +162,12 @@ trait Hash {
 }
 ```
 
-Implement it for your own keys (equal values must hash alike; that is
-relied on at run time, not proved):
+Implement it for your own keys. Equal values must hash alike, and the
+checker proves it for every impl of this trait: `hash` must be
+deterministic (it, and everything it calls, computes only from its
+arguments: no input, clocks, random numbers, files, sockets, channels,
+`extern fn`s or function values) and the key type must hold no float
+(`0.0 == -0.0`); see [Collections](collections.md#hashmap-hash-maps):
 
 ```tygin
 import "std/hashmap"

@@ -13,10 +13,10 @@
 //
 // Keys need Hash (hash.tgn: int, bool, and the types you write an impl
 // for) and Eq; values need Copy. The size is tracked: an insert adds at
-// most one entry, a removal takes at most one. Which keys are present
-// is not (contents of generic arrays are not tracked), and neither is
-// the rule that equal keys hash alike: hashmap_has and hashmap_get answer
-// at run time.
+// most one entry, a removal takes at most one. That equal keys hash
+// alike is proved for every impl of Hash (hash.tgn); which keys are
+// present is not specified (it would need an invariant over probe
+// sequences): hashmap_has and hashmap_get answer at run time.
 
 import "hash"
 

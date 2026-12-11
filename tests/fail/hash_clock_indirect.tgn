@@ -1,0 +1,15 @@
+// expect: it calls 'now_ms', whose result does not depend on its arguments alone
+// The rule follows calls: mix reads the clock, so the impl may not be deterministic.
+import "std/hashmap"
+
+enum Color { Red, Green, Blue }
+
+fn salt() -> int = now_ms()
+
+fn mix(x: int) -> int = x * 31 + salt()
+
+impl Hash for Color {
+  fn hash(c: &Color) -> int = match c { Red => mix(1), Green => 2, Blue => 3 }
+}
+
+fn main() {}

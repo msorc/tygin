@@ -253,7 +253,7 @@ func (c *checker) instantiateAs(g *generic, targs []syntax.TypeExpr, pos diag.Po
 	// Indices flow through T: the instance states which inputs its
 	// results are, before its own 'ensures' (see passthru.go).
 	if pt := c.passThrough(g, sig); len(pt) > 0 {
-		off := len(sig.Ens) - len(d.Ensures)
+		off := len(sig.Ens) - len(sig.EnsPos)
 		ens := append(append(append([]static.Term{}, sig.Ens[:off]...), pt...), sig.Ens[off:]...)
 		sig.Ens, sig.Inferred = ens, len(pt)
 	}

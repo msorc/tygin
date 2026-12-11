@@ -664,9 +664,20 @@ fn main() {
 
 - `seen.n == i` in the invariant is what makes `vec_get(seen, j)` with
   `j < i` provable later; without it the loop forgets the length.
-- `map_insert` proves only sizes (`n <= p <= n + 1`, `p > 0`) and
+- `map_insert` proves sizes (`n <= p <= n + 1`, `p > 0`) and
   `map_remove` `p == n || p == n - 1`: after a removal, test
   `map_size(m) > 0` before `map_key(m, 0)`.
+- For **int keys** (and int or bool values) maps and sets also prove
+  their contents, through the spec fn `map_in_keys(keys, n, k)` over the
+  field `m.keys` (`s.items.keys` for a set): a key inserted is present,
+  the others stay, a removed key is gone, `map_has`/`set_has` return
+  exactly `map_in_keys`, `map_get_or` returns the stored value, and the
+  keys are strictly sorted (the map's invariant). Bind lookups with
+  `let` before asserting (calls are not allowed in `assert`); in a loop,
+  carry membership in the invariant:
+  `invariant forall j :: 0 <= j && j < i ==> map_in_keys(s.items.keys, s.n, a[j])`.
+  With enum or float keys these facts are absent (contents of such
+  arrays are not tracked), so `assert` on `map_has` fails there.
 - For facts about values, use `vec[int]` with `vec_push_int`,
   `vec_get_int` and `vec_set_int`, whose `ensures` speak about the field
   `v.data`: `invariant forall j :: 0 <= j && j < v.n ==> v.data[j] >= 0`.
@@ -679,9 +690,12 @@ fn main() {
   API is in `docs/language/collections.md`.
 - `hashmap.tgn` is a hash map with the same shape (`hashmap_new(k0, v0)`,
   `hashmap_insert`, `hashmap_get_or`, `hashmap_has`, `hashmap_remove`,
-  sizes proved). Its keys need the trait `Hash` (from `hash.tgn`, which
-  it imports; impls for int and bool) and `Eq`. For an enum key, write
-  the impl:
+  sizes proved, not which keys it holds). Its keys need the trait `Hash`
+  (from `hash.tgn`, which it imports; impls for int and bool) and `Eq`.
+  The checker proves every impl hashes equal keys alike: `hash` may
+  compute only from its argument (no input, clocks, random numbers,
+  files, channels, extern fns or function values) and the key type may
+  hold no float. For an enum key, write the impl:
 
 ```tygin
 import "std/hashmap"

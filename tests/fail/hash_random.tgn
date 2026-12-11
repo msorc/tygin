@@ -1,0 +1,15 @@
+// expect: this Hash impl may not be deterministic: it calls 'random_int'
+// Equal keys must hash alike: a hash computed from random numbers is rejected.
+import "std/hashmap"
+
+enum Color { Red, Green, Blue }
+
+impl Hash for Color {
+  fn hash(c: &Color) -> int = random_int(0, 3)
+}
+
+fn main() {
+  let m = hashmap_insert(hashmap_new(Red, 0), Blue, 3);
+  println(hashmap_get_or(m, Blue, 0));
+  free(m);
+}

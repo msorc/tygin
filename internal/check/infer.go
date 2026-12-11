@@ -1196,6 +1196,9 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 			return
 		}
 		fs.pure(s.Cond)
+		if inInstanceOf(fs.sig.Decl) && !tryTracked(s.Cond, func(e syntax.Expr) { conv(e, fs.look, nil) }) {
+			return // names contents not tracked in this instance (opaque.go)
+		}
 		fs.erased++
 		c := fs.wantBool(s.Cond, fs.infer(s.Cond))
 		fs.erased--

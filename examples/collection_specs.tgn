@@ -1,0 +1,66 @@
+// What the collections promise about their contents. For int keys and
+// elements, std/map and std/set state membership: map_in_keys(m.keys,
+// n, k) says k is one of the n keys, the keys are strictly sorted (the
+// map type's invariant), map_insert adds its key and keeps the others,
+// map_remove takes its key out, and map_has / set_has / map_get_or
+// answer with exactly that. So these facts are proved, not tested.
+import "std/set"
+
+// Every element of a ends up in the set: set_add makes x a member and
+// keeps the members it had, which preserves the invariant.
+fn members(a: &arr(int, n)) -> (s: set[int](p, c))
+  ensures forall j :: 0 <= j && j < n ==> map_in_keys(s.items.keys, p, a[j])
+{
+  var s = set_new(0);
+  for i in 0..n
+    invariant forall j :: 0 <= j && j < i ==> map_in_keys(s.items.keys, s.n, a[j])
+  {
+    s = set_add(s, a[i]);
+  }
+  s
+}
+
+// A map from int to int: a value written is the value read back, and
+// a removed key is gone while the others stay.
+fn roundtrip(k: int, v: int, other: int) -> int requires other != k {
+  let m = map_insert(map_insert(map_new(0, 0), other, 1), k, v);
+  let got = map_get_or(m, k, 0);
+  assert got == v;
+  let m2 = map_remove(m, k);
+  let gone = map_has(m2, k);
+  let kept = map_has(m2, other);
+  assert !gone && kept;
+  assert m2.n == 1;  // two keys, one removed
+  free(m2);
+  got
+}
+
+// The members of a set, walked in order, strictly increase.
+fn increasing(s: &set[int](n, c)) -> bool {
+  var ok = true;
+  for i in 1..set_size(s) invariant ok {
+    let a = set_at(s, i - 1);
+    let b = set_at(s, i);
+    assert a < b;  // from the map's invariant: its keys are sorted
+    if b <= a {
+      ok = false;
+    }
+  }
+  ok
+}
+
+fn main() {
+  let a = arr_new(6, 0);
+  for i in 0..6 invariant true {
+    a[i] = i * i % 5;
+  }
+  let s = members(a);
+  let h = set_has(s, a[3]);
+  assert h;                // proved by members' ensures
+  println(h);              // true
+  println(set_size(s));    // 3: 0 1 4
+  println(increasing(s));  // true
+  free(a);
+  free(s);
+  println(roundtrip(7, 42, 3));  // 42
+}

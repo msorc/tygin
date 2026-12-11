@@ -112,7 +112,7 @@ func (c *checker) enumSym(t TyEnum) sym {
 	for i, p := range def.Params[:len(def.Params)-def.Extra] {
 		idx[p.Display] = t.Idx[i]
 	}
-	return sym{other: "a " + t.Name, idx: idx}
+	return sym{other: "a " + t.Name, idx: idx, opaqueVal: def.Arch != nil}
 }
 
 // enumArg rejects a bare integer where an enum-sorted index is expected.

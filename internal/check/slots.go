@@ -44,7 +44,7 @@ func (c *checker) recShell(td *syntax.TypeDecl, instance bool) (*RecDef, lookupF
 	if !instance {
 		c.checkTypeName(td.Pos, td.Name)
 	}
-	def := &RecDef{Decl: td}
+	def := &RecDef{Decl: td, instance: instance}
 	names := map[string]sym{}
 	look := c.scoped(names)
 	for _, sp := range td.Params {
@@ -194,9 +194,11 @@ func (c *checker) recInv(def *RecDef) {
 		return def.look(n)
 	}
 	for _, r := range def.Decl.Requires {
-		t := conv(r, look, nil)
-		wantSort(r, t, static.SBool)
-		def.Inv = append(def.Inv, t)
+		keepTracked(def.instance, r, func(r syntax.Expr) {
+			t := conv(r, look, nil)
+			wantSort(r, t, static.SBool)
+			def.Inv = append(def.Inv, t)
+		})
 	}
 }
 
@@ -217,10 +219,14 @@ func (c *checker) recSym(t TyRec) sym {
 // in a static expression: its arrays' contents, by field, nested for
 // fields holding records (nil if it has no slots).
 func (c *checker) fieldSyms(def *RecDef, idx []static.Term) map[string]sym {
-	if len(def.Paths) == 0 {
-		return nil
-	}
 	out := map[string]sym{}
+	c.opaqueFields(def, out, 0)
+	if len(def.Paths) == 0 {
+		if len(out) == 0 {
+			return nil
+		}
+		return out
+	}
 	for _, path := range def.Paths {
 		parts := strings.Split(path, ".")
 		leaf := sym{arrData: idx[def.Slots[path]], arrLen: c.slotLen(def, idx, parts)}
@@ -239,6 +245,30 @@ func (c *checker) fieldSyms(def *RecDef, idx []static.Term) map[string]sym {
 		}
 	}
 	return out
+}
+
+// opaqueFields marks the arrays inside a record (nested through record
+// fields) whose contents are not tracked, so that a clause naming one
+// in an instance of a generic is dropped rather than an error
+// (opaque.go). Tracked paths overwrite these entries.
+func (c *checker) opaqueFields(def *RecDef, out map[string]sym, depth int) {
+	if depth > 8 {
+		return
+	}
+	for _, f := range def.Fields {
+		switch t := f.Ty.(type) {
+		case TyArr:
+			if t.Data == nil {
+				out[f.Name] = sym{opaque: true}
+			}
+		case TyRec:
+			inner := map[string]sym{}
+			c.opaqueFields(c.recs.at(t.Name), inner, depth+1)
+			if len(inner) > 0 {
+				out[f.Name] = sym{other: "a record", fields: inner}
+			}
+		}
+	}
 }
 
 // slotLen is the length of the array at path inside a record with
@@ -338,7 +368,7 @@ func convField(e syntax.Expr, look lookupFn, old bool) (sym, bool) {
 		if _, isIdx := s.idx[parts[0]]; isIdx && len(parts) == 1 && !old {
 			return sym{}, false // v.n: an index of a record, like cur.n for a list
 		}
-		throw(diag.Errorf(e.Info().Pos, "'%s' is not an int or bool array inside '%s'", describe(e), root.Name).
+		throwIf(ok && f.opaque, diag.Errorf(e.Info().Pos, "'%s' is not an int or bool array inside '%s'", describe(e), root.Name).
 			Note("in a static expression, a field path names the contents of an array field, like sorted(p.items, n)"))
 	}
 	return f, true

@@ -1,0 +1,11 @@
+// expect: 'a' is an array; in a static expression write len(a) for its length
+// Outside generic instances a clause about untracked contents (an enum
+// array) is still an error: only instances of generics drop it.
+enum Color { Red, Green, Blue }
+
+spec fn all_zero(a: arr(int), n: int) -> bool =
+  forall i :: 0 <= i && i < n ==> a[i] == 0
+
+fn f(a: &arr(Color, n)) -> int requires all_zero(a, n) = n
+
+fn main() {}

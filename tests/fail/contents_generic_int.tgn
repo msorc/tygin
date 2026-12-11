@@ -1,0 +1,15 @@
+// expect: postcondition may not hold
+// A contents clause of a generic is proved at each instance whose
+// contents are tracked: at T = int this wrong 'ensures' is an error.
+fn put[T: Copy](a: &arr(T, n), x: T)
+  requires n > 1
+  ensures a[1] == x
+{
+  a[0] = x;
+}
+
+fn main() {
+  let a = arr_new(3, 0);
+  put(a, 5);
+  free(a);
+}

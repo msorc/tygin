@@ -262,6 +262,7 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 		return errs
 	}
 	errs = append(errs, c.buildGroups(prog)...)
+	c.hashAgreement(prog, guard) // hashagree.go: equal keys hash alike
 	c.passSums = c.passSummaries()
 	// A bounded generic is checked once against its bounds (bounds.go):
 	// its archetype instance is queued like any instance.
@@ -548,7 +549,7 @@ func (fs *fstate) look(name string) (sym, bool) {
 		case TyBool:
 			return sym{term: t.Idx}, true
 		case TyArr:
-			return sym{arrLen: t.Len, arrData: t.Data}, true
+			return sym{arrLen: t.Len, arrData: t.Data, opaque: t.Data == nil}, true
 		case TyData:
 			return sym{term: t.Idx}, true
 		case TyEnum:
@@ -574,8 +575,8 @@ func (fs *fstate) look(name string) (sym, bool) {
 	}
 	if p, ok := strings.CutPrefix(name, "old "); ok {
 		for _, ps := range fs.sig.Params {
-			if a, isArr := ps.Ty.(TyArr); isArr && ps.Name == p && ps.Borrow && a.Data != nil {
-				return sym{arrData: a.Data}, true // the contents on entry
+			if a, isArr := ps.Ty.(TyArr); isArr && ps.Name == p && ps.Borrow {
+				return sym{arrData: a.Data, opaque: a.Data == nil}, true // the contents on entry
 			}
 			if r, isRec := ps.Ty.(TyRec); isRec && ps.Name == p && ps.Borrow {
 				return sym{other: "a " + r.Name, fields: fs.c.fieldSyms(fs.c.recs.at(r.Name), r.Idx)}, true
@@ -1107,13 +1108,13 @@ func (fs *fstate) checkReturn(got Ty, body syntax.Expr) {
 	for i, e := range sig.Ens {
 		p := pos
 		note := "postcondition"
-		off := len(sig.Ens) - len(sig.Decl.Ensures)
+		off := len(sig.Ens) - len(sig.EnsPos)
 		if fs.clo != nil {
 			fs.prove(static.Subst(e, m), p, "the closure's result may not satisfy the 'ensures' of its type", fs.closureNote())
 			continue
 		}
 		if i >= off {
-			p = sig.Decl.Ensures[i-off].Info().Pos
+			p = sig.EnsPos[i-off]
 			note = "the 'ensures' clause"
 		} else if i >= off-sig.Inferred {
 			note = "the fact inferred for this generic function (its result is one of its inputs, as the body shows)"

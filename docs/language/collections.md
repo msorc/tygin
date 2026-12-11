@@ -145,11 +145,11 @@ order.
 | Function | Type | Notes |
 |---|---|---|
 | `map_new(k0, v0)` | `-> map[K, V](0, 8)` | `k0`, `v0` fill unused slots |
-| `map_insert(m, k, v)` | `map[K, V](n, c), K, V -> map[K, V](p, _)` | sets or adds; `n <= p <= n + 1`, `p > 0` |
-| `map_remove(m, k)` | `map[K, V](n, c), K -> map[K, V](p, c)` | `p == n` or `p == n - 1` |
-| `map_get(m, k)` | `&map[K, V](n, c), K -> option[V]` | |
+| `map_insert(m, k, v)` | `map[K, V](n, c), K, V -> map[K, V](p, _)` | sets or adds; `n <= p <= n + 1`, `p > 0`; `p == n` exactly when `k` was there |
+| `map_remove(m, k)` | `map[K, V](n, c), K -> map[K, V](p, c)` | `p == n` or `p == n - 1`, the latter exactly when `k` was there |
+| `map_get(m, k)` | `&map[K, V](n, c), K -> option[V]` | `None` exactly when `k` is missing |
 | `map_get_or(m, k, d)` | `&map[K, V](n, c), K, V -> V` | `d` when `k` is missing |
-| `map_has(m, k)` | `-> bool` | |
+| `map_has(m, k)` | `-> bool` | `map_in_keys(m.keys, n, k)` |
 | `map_size(m)` | `-> int(n)` | |
 | `map_key(m, i)`, `map_val(m, i)` | `&map[K, V](n, c), int -> K` / `V` | the `i`-th entry in key order; requires `0 <= i < n` |
 | `map_find(m, k)` | `-> int` | where `k` is or would go: `0 <= i <= n` |
@@ -188,6 +188,67 @@ error: precondition of 'map_key' may not hold
   = counterexample: m.n = 0
 ```
 
+### What a map promises about its contents
+
+For **int keys** (and `nat`, `u8` .. `i32`) the map's contents are
+specified, in terms of its key array `m.keys` and two spec fns from
+`std/map.tgn`:
+
+```
+spec fn map_sorted_keys(a: arr(int), n: int) -> bool   // the first n keys strictly increase
+spec fn map_in_keys(a: arr(int), n: int, k: int) -> bool   // k is one of the first n keys
+```
+
+- The type's invariant includes `map_sorted_keys(keys, n)`: the keys
+  are strictly sorted, hence distinct, and every map value is known to
+  be so (`map_key(m, i) < map_key(m, i + 1)` is proved, and
+  `map_key(m, i)` is `m.keys[i]`).
+- `map_insert(m, k, v)` makes `k` a key (`map_in_keys(r.keys, p, k)`),
+  keeps every key it had, and has `r.keys[i] == k && r.vals[i] == v`
+  at some index `i`; `map_remove(m, k)` makes `!map_in_keys(r.keys, p,
+  k)` and keeps every other key. Each also says whether the size
+  changed: `map_in_keys(m.keys, n, k) == (p == n)` for an insert.
+- `map_has(m, k)` is `map_in_keys(m.keys, n, k)`; `map_get(m, k)` is
+  `None` exactly when it is false; `map_get_or(m, k, d)` is the value
+  stored with `k` (for int or bool values), or `d` when `k` is missing.
+
+So a value written is the value read back, as a proof rather than a
+test:
+
+```tygin
+import "std/map"
+
+fn main() {
+  let m = map_insert(map_insert(map_new(0, 0), 3, 30), 7, 70);
+  let got = map_get_or(m, 7, 0);
+  assert got == 70;
+  let m2 = map_remove(m, 7);
+  let gone = map_has(m2, 7);
+  let kept = map_has(m2, 3);
+  assert !gone && kept && m2.n == 1;
+  println(got);
+  free(m2);
+}
+```
+
+A loop that builds a map states what it knows in its invariant with
+`map_in_keys` over the `var`'s fields (`examples/collection_specs.tgn`):
+
+```
+var s = set_new(0);
+for i in 0..n invariant forall j :: 0 <= j && j < i ==> map_in_keys(s.items.keys, s.n, a[j]) {
+  s = set_add(s, a[i]);
+}
+```
+
+For **other key types** (simple enums, floats) and for values other
+than ints and bools, these clauses say nothing: their arrays' contents
+are not tracked, so in those instances of the generic functions the
+clauses are dropped (see [Generics](generics.md#contents-specs-in-generic-code)).
+A `map[Fruit, int]` still proves its sizes, and `map_has` still answers
+correctly at run time, but `assert map_has(...)` cannot be proved
+there.
+
 ## `set`: ordered sets
 
 A `set[T](n, c)` is a `map[T, bool]` inside: the same costs, elements in
@@ -196,11 +257,15 @@ increasing order by index.
 | Function | Type | Notes |
 |---|---|---|
 | `set_new(fill)` | `-> set[T](0, 8)` | |
-| `set_add(s, x)` | `set[T](n, c), T -> set[T](p, _)` | `n <= p <= n + 1`, `p > 0` |
-| `set_remove(s, x)` | `set[T](n, c), T -> set[T](p, c)` | `p == n` or `p == n - 1` |
-| `set_has(s, x)` | `-> bool` | |
+| `set_add(s, x)` | `set[T](n, c), T -> set[T](p, _)` | `n <= p <= n + 1`, `p > 0`; `x` a member, the others kept |
+| `set_remove(s, x)` | `set[T](n, c), T -> set[T](p, c)` | `p == n` or `p == n - 1`; `x` not a member, the others kept |
+| `set_has(s, x)` | `-> bool` | `map_in_keys(s.items.keys, n, x)` |
 | `set_size(s)` | `-> int(n)` | |
-| `set_at(s, i)` | `&set[T](n, c), int -> T` | the `i`-th smallest; requires `0 <= i < n` |
+| `set_at(s, i)` | `&set[T](n, c), int -> T` | the `i`-th smallest (`s.items.keys[i]`); requires `0 <= i < n` |
+
+As for maps, membership is specified for int elements: the set's
+members are `s.items.keys[0 .. n)`, strictly increasing (the set's
+invariant), and `map_in_keys(s.items.keys, n, x)` says that `x` is one.
 
 ## `deque`: double-ended queues
 
@@ -248,6 +313,26 @@ time. Keys need `Hash + Eq`: `std/hash.tgn` (imported by
 `hashmap.tgn`) has the trait and impls for `int` and `bool`; give your
 key types an `impl Hash`. Walking the map visits slots in no particular
 order.
+
+Every `impl Hash` must make equal keys hash alike, and the checker
+proves it from two rules (a trait's contract cannot state it, since it
+cannot speak about two `Self` values):
+
+- **`hash` is deterministic**: its body, and everything it may call,
+  computes only from its arguments: no input, clocks, random numbers,
+  files, sockets, channels or `select`, no `extern fn` and no call
+  through a function value. Tygin has no global state, so equal
+  arguments then give equal hashes.
+- **the key type holds no float**: for every other type `Eq` accepts,
+  `==` is equality of the values (ints, bools, simple enums, texts,
+  records and enums field by field). Floats break it (`0.0 == -0.0`,
+  yet `float_to_text` tells them apart), so `impl Hash for` a float or
+  a type holding one is an error.
+
+```
+error: this Hash impl may not be deterministic: it calls 'now_ms', whose result does not depend on its arguments alone
+  = reached from the impl at line 12 through mix -> salt
+```
 
 | Function | Type | Notes |
 |---|---|---|
@@ -359,13 +444,17 @@ fn main() {
   `v.vec_push`). `option` is the built-in one; a program that declares
   its own `option` replaces it for the libraries too, so keep the shape
   `enum option[T: type] { None, Some(value: T) }` if you do.
-- **Contents of generic elements are not tracked**: only `vec[int]`
-  has functions that say what the elements are. Which keys a map holds
-  is a run-time question (`map_has`), and its sortedness is maintained
-  by the code but not stated as a fact; the sizes are proved.
-- **Hash maps trust their impls**: that equal keys hash alike is not
-  proved (a hash that breaks it makes lookups miss), and which keys a
-  hash map holds is not tracked, only its size.
+- **Contents are specified for int and bool arrays only**: maps and
+  sets state membership and sortedness for int keys (and int or bool
+  values); `vec[int]` has the `vec_*_int` functions. With simple-enum
+  or float keys, only the sizes are proved and membership is a run-time
+  answer (`map_has`), since the checker tracks no contents of enum or
+  float arrays. `map_get` states whether a value exists, not which one
+  (use `map_get_or` for that).
+- **Hash maps prove the agreement, not their contents**: every `impl
+  Hash` is checked to hash equal keys alike, but which keys a hash map
+  holds is not tracked, only its size (a proof of lookups after inserts
+  would need an invariant over probe sequences).
 - **Elements are `Copy` types**: the collections keep their elements in
   arrays, which hold neither records nor texts, so `vec[order]` and
   `vec[text]` are rejected (by the `Copy` bound). Records and texts can
