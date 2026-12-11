@@ -34,7 +34,7 @@ gets **all** of:
 1. a passing example (in examples/ or apps/),
 2. `tests/fail/*.tgn` cases, each starting with
    `// expect: <substring of the diagnostic>`,
-3. **documentation in `docs/`**: update the page for that area, or add a
+3. **documentation in `docs/`**: update the page for that area (and `docs/reference.md`), or add a
    page and link it from `docs/README.md`. Keep README.md's language tour,
    this file's cheatsheet and invariants, DESIGN.md (the design and its
    reasons), ROADMAP.md (move the item to "Done") and the
@@ -65,7 +65,7 @@ whole programs.
 | `std/` | the standard library, Tygin code: collections `vec`, `map`, `set`, `deque`, `hashmap` (with the trait `Hash` in `hash`), whose lookups give the built-in `option` (docs/language/collections.md; `examples/collections.tgn`), `order` (generic `max`/`min`/`sort`), `mset` and `json` (a linear `json(s)` enum with `jlist`/`jfields`, `json_parse` returning `result[json, json_error]`, printers, accessors; docs/language/json.md; `examples/json.tgn`). `std/std.go` embeds `*.tgn` (`std.FS`); `import "std/vec"` anywhere reads the embedded copy, or `$TYGIN_STD/vec.tgn` when set (`internal/load`: `readStd`, `File.Std`/`File.Disk`; diagnostics name `std/vec.tgn`; the LSP gives no definition link into an embedded file). Inside std, files import each other by plain names. New std files are picked up by `go build` (the embed pattern) and must be listed nowhere else |
 | `tests/fail/` | programs that must be rejected (`tests/fail/lib/` holds files they import) |
 | `DESIGN.md`, `ROADMAP.md` | the design and its reasons (by area); what is done and the agreed order of what is next |
-| `docs/` | user documentation: `README.md` (index), `getting-started.md`, `language/*.md` (one page per feature area), `tooling.md` (imports, fmt, lsp), `diagnostics.md`, `internals.md` |
+| `docs/` | user documentation: `README.md` (index), `getting-started.md`, `reference.md` (one-page cheat sheet of every keyword, built-in, std module, command and env var), `language/*.md` (one page per feature area), `tooling.md` (imports, fmt, lsp), `diagnostics.md`, `internals.md` |
 
 ## How the checker works (key invariants)
 
@@ -1108,9 +1108,10 @@ Built-ins: `arr_new(n, v)`, `replace(a, i, v)` (arrays of linear enums), `try_ge
 sockets: `listen_tcp(host, port)`, `local_port(l)`, `accept(l)`, `connect_tcp(host, port)`, `read_text(c, max)` (`Data(t)` | `Closed`), `read_line_from(c)`, `write_text(c, x)`, `close_conn(c)`, `close_listener(l)`; program: `arg_count()`, `arg(i)` (owned text, `0 <= i < arg_count()`), `get_env(name)` (`Unset` | `Set(value)`); and for tasks `channel[T = int](cap)`
 (or `T = arr(int)`, `T = text`), `send(tx, v)` (dropped if the receiver is closed), `recv(rx)` (exit 3 if no
 sender is left and it is empty), `clone(tx)`, `close(e)`; counted: `channel[T = int, n = k](cap)`,
-`clone[n = j](tx)`, `len(tx)` (static only);
+`clone[n = j](tx)`, `len(tx)` (static only); tests: `expect(b)`, `expect_eq(a, b)` (runtime, exit 1; in `test fn`s);
 statements `spawn f(args);`, `for i in lo..hi [rev] [step k] invariant I { }`, `for x in a { }`, `for i, x in a { }`; expression `select { x = recv(rx) => e,
 send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures `|x: int| e`, `|x| e` (typed by the expected fn type), `|x: int| -> R requires .. ensures .. { .. }`, `|| e`. Comments: `//` and `/* */`. Number literals allow `_`; float literals `1.5`, `2.0e10`, `1e-3`.
+`docs/reference.md` is the user-facing one-page list of all of these (keep it in step).
 
 ## Known gaps
 

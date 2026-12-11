@@ -1,0 +1,317 @@
+# Language reference
+
+A one-page list of everything in Tygin: keywords, types, operators,
+declarations, statements, built-in functions, built-in enums, the
+standard library, the `tygin` command and its environment. Each entry is
+one line; the linked pages explain the rules and show examples.
+
+## Keywords
+
+Reserved words (cannot name anything):
+
+`fn` `lemma` `axiom` `spec` `let` `var` `if` `else` `match` `where`
+`while` `for` `break` `continue` `invariant` `decreases` `requires`
+`ensures` `assert` `assume` `forall` `exists` `true` `false` `type`
+`impl` `enum` `extern` `import` `spawn` `select` `int` `nat` `bool`
+`float` `str` `unit` `arr`
+
+Contextual words, special only in their position (elsewhere they are
+ordinary names):
+
+| Word | Where | Meaning |
+|---|---|---|
+| `as` | `import "lib/x" as x` | qualified import ([Tooling](tooling.md#qualified-imports)) |
+| `link` | `link "m"`, `link "glue.c"` at the top of a file | add a C library or C file to the build ([Calling C](language/ffi.md#linking-link)) |
+| `drop` | `extern type h drop "c_free"` | the C function `free(h)` calls ([Calling C](language/ffi.md)) |
+| `trait` | `trait Name { fn m(x: &Self) -> int }` | a user-defined bound ([Traits](language/traits.md)) |
+| `for` (in `impl`) | `impl Hash for point { ... }` | an impl of a trait for a type ([Traits](language/traits.md)) |
+| `test` | `test fn name() { ... }` | a test run by `tygin test` ([Testing](tooling.md#testing)) |
+| `checked` | `checked fn f(...)` | unproved indices, divisors and `match` coverage become runtime checks ([Gradual](language/gradual.md)) |
+| `trusted` | `trusted fn f(...)` | a checked fn whose own contract is not proved; may use `assume` ([Gradual](language/gradual.md)) |
+| `ghost` | `ghost let s = a;` | a proof-only name, erased ([Proofs](language/proofs.md#ghost-lets)) |
+| `in`, `rev`, `step` | `for i in lo..hi rev step 2` | loop ranges ([Loops](language/loops.md#for)) |
+| `result` | in `ensures` | the function's result, when it has no name |
+| `old` | `old(a)` in `ensures` and bodies | an array's contents on entry ([Specs](language/specs.md#calls-and-olda)) |
+| `Self` | in a trait | the type an impl is for |
+| `after`, `closed` | `select` arms | a timeout; an endpoint at its end ([Concurrency](language/concurrency.md#select)) |
+| `return` | nowhere | not part of Tygin: the result is the last expression (the parser says so) |
+
+Comments are `// ...` and `/* ... */`.
+
+## Literals
+
+| Form | Type |
+|---|---|
+| `42`, `-7`, `1_000_000` | `int(42)`: the literal's value is its index |
+| `1.5`, `2.0e10`, `1e-3` | `float` ([Floats](language/floats.md)) |
+| `true`, `false` | `bool(true)`, `bool(false)` |
+| `"text\n"` (escapes `\n \t \" \\`) | `str`, an immutable literal |
+| `f"{name}: {x:.2} {n:5} {s:<8} {{}}"` | an owned `text` ([Formatting](language/text-and-files.md#formatting-f)) |
+| `()` | `unit` |
+
+## Types
+
+| Type | Meaning | Page |
+|---|---|---|
+| `int`, `int(e)` | 64-bit integer; with an index, one whose value is `e` | [Indexed types](language/indexed-types.md) |
+| `nat` | an `int` that is `>= 0` | [Basics](language/basics.md) |
+| `u8` `u16` `u32` `i8` `i16` `i32` | an `int` in that range, stored compactly | [Integers](language/overflow.md) |
+| `bool`, `bool(e)` | a boolean; with an index, one equal to `e` | [Indexed types](language/indexed-types.md) |
+| `float` | IEEE double, opaque to the solver | [Floats](language/floats.md) |
+| `str` | string literal, copyable | [Basics](language/basics.md) |
+| `unit` | no value (`()`) | [Basics](language/basics.md) |
+| `arr(T, n)`, `arr(T)` | linear array of `n` elements of `T` (int, bool, float, str, a fixed-width int, an enum, also a linear one); without a length: any length | [Arrays](language/arrays.md) |
+| `&T` | a borrow (parameters, function types) | [Arrays](language/arrays.md#borrowing) |
+| `text(n)`, `text` | linear owned byte string of length `n` | [Texts](language/text-and-files.md) |
+| `file`, `conn`, `listener` | linear I/O handles | [Files](language/text-and-files.md#files), [Network](language/network.md) |
+| `sender[T]`, `receiver[T]` | linear channel endpoints | [Concurrency](language/concurrency.md) |
+| `sender[T](k)`, `receiver[T](k)` | counted endpoints: `k` messages left | [Counted channels](language/concurrency.md#counted-channels) |
+| `E`, `E(s)`, `E(i, ..)` | an enum; a simple enum is indexed by its variant | [Enums](language/enums.md) |
+| `R(i, ..)` | an indexed, linear record | [Records](language/records.md) |
+| `G[A, B]` (`option[int]`, `result[text, E]`, `map[int, bool]`) | an instance of a generic type | [Generics](language/generics.md) |
+| `fn(T, U) -> V`, `fn(x: T) -> (r: V) requires .. ensures ..` | a function value, with an optional contract | [Function values](language/functions.md) |
+| `(T, U)`, `(a: T, b: U)` | a tuple, as a result only | [Records](language/records.md#tuples) |
+| extern `h` | an opaque linear C handle (`extern type h drop "f"`) | [Calling C](language/ffi.md) |
+| `Self` | the impl's type, in a trait | [Traits](language/traits.md) |
+
+A type written without its indices (`r: reply`, `a: arr(int)`) means
+"some indices". In proofs only: `arr(int)`/`arr(bool)` as a lemma, axiom
+or spec fn parameter is array *contents* ([Specs](language/specs.md)).
+
+## Operators
+
+From loosest to tightest:
+
+| Operators | Meaning |
+|---|---|
+| `==>` | implication (static expressions only) |
+| `\|\|` | or (the right side is checked knowing the left is false) |
+| `&&` | and (the right side is checked knowing the left is true) |
+| `==` `!=` `<` `<=` `>` `>=` | comparisons; `==`/`print` work structurally on records and enums ([Equality](language/enums.md#equality-and-printing)); `<` needs `Ord` |
+| `+` `-` | add, subtract |
+| `*` `/` `%` | multiply, divide and remainder with C truncation; a divisor is proved `!= 0`; `%` is for ints only |
+| `-x`, `!b` | negation, not |
+| `e?` | unwrap a `result`/`option`, or return its `Err`/`None` ([Errors](language/errors.md)) |
+| `a[i]`, `v.f`, `f(x)` | index (proved in bounds), field (borrows), call |
+
+Comparisons do not chain (`a < b && b < c`). There are no bitwise
+operators and no compound assignment (`s = s + 1;`).
+In static expressions (contracts, invariants, asserts) also:
+`forall i, j :: P`, `exists k :: P`, `a[i := v]` (an array with one
+element replaced), `old(a)`, `len(a)`, and calls to `spec fn`s.
+
+## Declarations
+
+| Form | Meaning | Page |
+|---|---|---|
+| `import "lib/x"` / `import "std/vec"` / `import "lib/x" as x` | bring in another file, plainly or qualified | [Tooling](tooling.md#files-and-imports) |
+| `link "m"` / `link "glue.c"` | link a C library or file | [Calling C](language/ffi.md) |
+| `fn f(x: int, a: &arr(int, n)) -> T requires P ensures Q decreases m { body }` | a function; `= expr` for a one-expression body | [Basics](language/basics.md), [Indexed types](language/indexed-types.md) |
+| `fn f[T: type](..)`, `fn f[T: Ord + Show](..)` | generic function, with bounds `Eq`, `Ord`, `Copy`, `Show` or a trait | [Generics](language/generics.md) |
+| `decreases a, b` | lexicographic measure | [Proofs](language/proofs.md#lexicographic-measures) |
+| `checked fn`, `trusted fn` | runtime checks where proofs fail; unproved own contract | [Gradual](language/gradual.md) |
+| `test fn t() { .. }` | a test | [Testing](tooling.md#testing) |
+| `lemma l(..) requires P ensures Q { .. }` | a proved, erased fact; called like a function | [Proofs](language/proofs.md#lemmas) |
+| `axiom a(..) requires P ensures Q` | a trusted fact | [Proofs](language/proofs.md#axioms) |
+| `spec fn sorted(a: arr(int), n: int) -> bool = ..` | a proof-only function; without `=`, uninterpreted | [Specs](language/specs.md#spec-fn) |
+| `enum E { A, B }` | a simple enum (tag-indexed) | [Enums](language/enums.md) |
+| `enum E(i: bool, n: nat) { V(x: int) where P, .. }` | an indexed enum with payloads and `where` facts | [Enums](language/enums.md#indexed-enums) |
+| `enum list(n: nat) { Nil where n == 0, Cons(h: int, t: list(m)) where n == m + 1 }` | a recursive (linear, heap) enum | [Recursive enums](language/recursive-types.md) |
+| `enum option[T: type] { .. }`, `type pair[A: type, B: type] { .. }` | generic types | [Generics](language/generics.md#generic-enums-and-records) |
+| `type R(i, ..) requires Inv { f: T, .. }` | an indexed linear record with an invariant | [Records](language/records.md) |
+| `impl R { fn .. }` | functions that may build and take apart `R` | [Records](language/records.md#encapsulation-with-impl) |
+| `trait Tr { fn m(x: &Self) -> int ensures .. }` | a trait | [Traits](language/traits.md) |
+| `impl Tr for R { fn m(..) .. }` | an impl, proved to refine the trait's contract | [Traits](language/traits.md) |
+| `extern fn f(x: int) -> int requires P ensures Q = "c_name"` | a C function with a trusted contract | [Calling C](language/ffi.md) |
+| `extern type h drop "c_free"` | an opaque linear C handle | [Calling C](language/ffi.md) |
+
+## Statements and expressions
+
+| Form | Meaning | Page |
+|---|---|---|
+| `let x = e;`, `let x: T = e;` | bind (an annotation can state indices or a fixed width) | [Basics](language/basics.md) |
+| `let (a, b) = e;` | take a tuple apart | [Records](language/records.md#tuples) |
+| `let R { f, g: x } = r;` | take a record apart (inside `impl R`) | [Records](language/records.md) |
+| `R { f: e, .. }` | build a record (inside `impl R`) | [Records](language/records.md) |
+| `var x = e; x = e2;` | a mutable local: scalars, arrays, lists, records | [Loops](language/loops.md#var) |
+| `a[i] = v;`, `r.f[i] = v;` | write an element, also through fields | [Arrays](language/arrays.md), [Records](language/records.md#writing-through-fields) |
+| `ghost let s = e;` | proof-only snapshot or value | [Proofs](language/proofs.md#ghost-lets) |
+| `assert P;` | proved, erased | [Proofs](language/proofs.md#assert) |
+| `assume P;` | trusted (in a `trusted fn` only) | [Gradual](language/gradual.md) |
+| `if c { .. } else { .. }` | an expression; each branch knows `c` or `!c` | [Basics](language/basics.md) |
+| `match e { V(x) => .., W => .., _ => .. }` | exhaustive: a missing arm must be proved unreachable | [Enums](language/enums.md#match) |
+| `x == V`, `x != V` | variant test (also on linear enums and `a[i]`) | [Recursive enums](language/recursive-types.md) |
+| `while c invariant I decreases m { .. }` | a loop (several `invariant`s allowed) | [Loops](language/loops.md#while) |
+| `for i in lo..hi invariant I { .. }` | a counted loop; `rev`, `step s` | [Loops](language/loops.md#for) |
+| `for x in a { .. }`, `for i, x in a { .. }` | over an array or text | [Loops](language/loops.md#over-arrays-for-x-in-a) |
+| `break;`, `continue;` | statements only | [Loops](language/loops.md#break-and-continue) |
+| `f[n = e](..)`, `V[i = e](..)`, `f[T = int](..)`, `None[T = int]` | static and type arguments, when they cannot be inferred | [Indexed types](language/indexed-types.md), [Generics](language/generics.md) |
+| `\|x\| x + k`, `\|x: int\| -> int requires x > 0 { .. }`, `\|\| 42` | a closure (copies at most four small captured values) | [Function values](language/functions.md#closures) |
+| `spawn f(args);` | start a task | [Concurrency](language/concurrency.md#spawn) |
+| `select { x = recv(rx) => .., send(tx, v) => .., closed(rx) => .., after(ms) => .. }` | wait for the first ready operation | [Concurrency](language/concurrency.md#select) |
+
+## Built-in functions
+
+### Arrays
+
+| Function | Meaning |
+|---|---|
+| `arr_new(n, v)` | `arr(T, n)` filled with `v` (`n >= 0` proved); `arr_new[T = u8](n, v)` for a fixed width; a payload-free variant of a linear enum fills every slot |
+| `len(a)` | the length (of arrays and texts; `len(tx)` of a counted endpoint in proofs) |
+| `free(x)` | release an array, text, record, linear enum, extern handle or collection, with everything it owns |
+| `slice(a, i, j)` | an owned copy of elements `i..j-1` (`0 <= i <= j <= n` proved), contents known |
+| `replace(a, i, v)` | swap `v` into slot `i` of an array of a linear enum; returns the old element |
+| `try_get(a, i)` / `try_set(a, i, v)` / `try_div(a, b)` | runtime-tested: `maybe[T]` (`Just(v)`/`Nothing`), `bool`, `maybe[int]` ([Gradual](language/gradual.md)) |
+
+### Console and process
+
+| Function | Meaning |
+|---|---|
+| `print(x)`, `println(x)`, `println()` | print an int, bool, float, str, text, enum or record (structurally) |
+| `read_int()` | an integer from stdin (status 1 if there is none) |
+| `read_byte()` | `-1..255`, `-1` at the end |
+| `read_line()` | `line`: `Line(t)` or `Eof` |
+| `arg_count()`, `arg(i)` | the command line: `>= 1`; an owned text, `0 <= i < arg_count()` proved |
+| `get_env(name)` | `env`: `Set(t)` or `Unset` |
+| `process_id()` | `>= 1` |
+| `sleep_ms(ms)` | wait (`ms >= 0` proved; parks only the task) |
+| `now_ms()`, `wall_time_s()` | monotonic milliseconds (`>= 0`), Unix seconds |
+| `random_int(lo, hi)`, `random_float()`, `seed_random(s)` | uniform in `[lo, hi)` (`lo < hi` proved), in `[0, 1)`; fix the seed |
+
+Pages: [Basics](language/basics.md#built-ins), [Texts and files](language/text-and-files.md#arguments-and-environment), [Floats](language/floats.md#time-and-randomness).
+
+### Texts
+
+| Function | Result |
+|---|---|
+| `text_of(s)` | `text(k)` from a str (bytes known for a literal) |
+| `concat(a, b)` | `text(n + m)`, both borrowed |
+| `append_text(a, b)`, `append_byte(a, b)` | `text(n + m)`, `text(n + 1)`; use up `a`, grow in place |
+| `byte_at(t, i)`, `t[i]` | `0..255`, `0 <= i < n` proved |
+| `slice(t, i, j)` | `text(j - i)` |
+| `text_eq(a, b)`, `text_cmp(a, b)` | `bool`; `-1`, `0`, `1` |
+| `int_to_text(x)`, `float_to_text(x)` | owned digits |
+| `parse_int(t)`, `parse_float(t)` | `maybe_int` (`IsInt(v)`/`NotInt`), `maybe_float` (`IsFloat(v)`/`NotFloat`) |
+
+Page: [Texts and files](language/text-and-files.md).
+
+### Files and directories
+
+| Function | Result |
+|---|---|
+| `open_read(path)`, `open_write(path)` | `opened`: `Opened(f)` or `OpenFailed(code)` |
+| `read_line_from(f)` | `line` (files and `conn`s) |
+| `write_text(f, x)` | `bool`; buffered for files, whole for `conn`s; `x` is a str, text or `f"..."` |
+| `flush(f)` | `bool` |
+| `close_file(f)` | `bool`; flushes and uses up `f` |
+| `remove_file(path)` | `bool` |
+| `list_dir(path)` | `listing`: `Listed(e)` with a sorted linear list `entries(n)` (`Entry(name, rest)`/`NoEntry`), or `ListFailed(code)` |
+| `make_dir(path)`, `remove_dir(path)` | `bool` |
+
+Page: [Texts and files](language/text-and-files.md#files).
+
+### Network
+
+| Function | Result |
+|---|---|
+| `listen_tcp(host, port)` | `listened`: `Listening(l)` / `ListenFailed(code)`; `port` in `0..65535` |
+| `accept(l)` | `accepted`: `Accepted(c)` / `AcceptFailed(code)` |
+| `connect_tcp(host, port)` | `connected`: `Connected(c)` / `ConnectFailed(code)`; `port` in `1..65535` |
+| `local_port(x)` | the bound port of a listener or conn |
+| `read_text(c, max)` | `chunk(max)`: `Data(t)` with `1 <= len(t) <= max`, or `Closed` |
+| `close_conn(c)`, `close_listener(l)` | `bool` |
+
+Page: [Networking](language/network.md).
+
+### Floats
+
+`to_float(i)`, `to_int(x)` (truncating, saturating, NaN is 0), `sqrt`,
+`floor`, `ceil`, `fabs`, `round`, `pow(x, y)`, `exp`, `log`, `sin`,
+`cos`, `tan`, `atan2(y, x)`, `pi()`. Page: [Floats](language/floats.md).
+
+### Fixed-width integers
+
+`to_u8(x)` ... `to_i32(x)`: `x`, proved to fit; `wrap_u8(x)` ...
+`wrap_i32(x)`: `x` reduced into the range on purpose. Page:
+[Integers](language/overflow.md#fixed-width-integers).
+
+### Channels and tasks
+
+| Function | Meaning |
+|---|---|
+| `channel[T = int](cap)` | `(sender[int], receiver[int])`; `T` also `arr(int)`, `text`, a record or a linear enum |
+| `channel[T = int, n = k](cap)` | counted: both ends `(k)` |
+| `send(tx, v)`, `recv(rx)` | put (moves linear values), take |
+| `clone(tx)`, `clone[n = j](tx)` | another sender; split a count |
+| `close(e)` | close an endpoint |
+
+Page: [Concurrency](language/concurrency.md).
+
+### Tests
+
+`expect(b)`, `expect_eq(a, b)`: runtime checks in `test fn`s (and
+anywhere at run time). Page: [Testing](tooling.md#testing).
+
+## Built-in enums
+
+Each is added to a program only when it uses it, so the names are free
+otherwise.
+
+| Enum | Variants | From |
+|---|---|---|
+| `option[T]` | `None`, `Some(value: T)` | your code, `?` |
+| `result[T, E]` | `Ok(value: T)`, `Err(error: E)` | your code, `?` |
+| `maybe[T]` | `Nothing`, `Just(value: T)` | `try_get`, `try_div` |
+| `line` | `Eof`, `Line(t: text)` | `read_line`, `read_line_from` |
+| `opened` | `OpenFailed(code: int)`, `Opened(f: file)` | `open_read`, `open_write` |
+| `maybe_int` | `NotInt`, `IsInt(value: int)` | `parse_int` |
+| `maybe_float` | `NotFloat`, `IsFloat(value: float)` | `parse_float` |
+| `env` | `Unset`, `Set(value: text)` | `get_env` |
+| `listing`, `entries(n)` | `ListFailed(code)`, `Listed(e: entries)`; `NoEntry`, `Entry(name: text, rest: entries(m))` | `list_dir` |
+| `listened` | `ListenFailed(code)`, `Listening(l: listener)` | `listen_tcp` |
+| `accepted` | `AcceptFailed(code)`, `Accepted(c: conn)` | `accept` |
+| `connected` | `ConnectFailed(code)`, `Connected(c: conn)` | `connect_tcp` |
+| `chunk(max)` | `Closed`, `Data(t: text(n))` with `1 <= n <= max` | `read_text` |
+
+Built-in bounds: `Eq` (`==`), `Ord` (`<` and the rest), `Copy` (no
+linear parts), `Show` (`print`, `f"{x}"`); see [Generics](language/generics.md#bounds).
+
+## Standard library
+
+`import "std/NAME"` (or `as` a prefix); the files are built into
+`tygin` (`TYGIN_STD` overrides them).
+
+| Module | Main contents | Page |
+|---|---|---|
+| `std/vec` | `vec[T](n, c)`: `vec_new`, `vec_with`, `vec_push`, `vec_pop`, `vec_try_pop`, `vec_get`, `vec_try_get`, `vec_set`, `vec_last`, `vec_len`, `vec_cap`, `vec_find`, `vec_clear`, `vec_map`, `vec_sort_by`; `vec_push_int` ... with contents | [Collections](language/collections.md#vec-growable-vectors) |
+| `std/map` | `map[K: Ord, V](n, c)`: `map_new`, `map_insert`, `map_remove`, `map_get`, `map_get_or`, `map_has`, `map_size`, `map_key`, `map_val`, `map_find` | [Collections](language/collections.md#map-ordered-maps) |
+| `std/set` | `set[T: Ord](n, c)`: `set_new`, `set_add`, `set_remove`, `set_has`, `set_size`, `set_at` | [Collections](language/collections.md#set-ordered-sets) |
+| `std/deque` | `deque[T](n, c)`: `deque_new`, `deque_push_back`/`_front`, `deque_pop_front`/`_back`, `deque_get`, `deque_front`, `deque_back`, `deque_len` | [Collections](language/collections.md#deque-double-ended-queues) |
+| `std/hashmap` | `hashmap[K: Hash + Eq, V](n, c)`: `hashmap_new`, `hashmap_insert`, `hashmap_remove`, `hashmap_get`, `hashmap_get_or`, `hashmap_has`, `hashmap_size`, ... | [Collections](language/collections.md#hashmap-hash-maps) |
+| `std/hash` | `trait Hash`, impls for `int` and `bool`, `hash_slot(h, c)` | [Traits](language/traits.md#hashing) |
+| `std/order` | `max`, `min`, `clamp`, `max_of`, `min_of`, `index_of`, `is_sorted`, `sort` (generic over `Ord`/`Eq`) | [Generics](language/generics.md#bounds) |
+| `std/mset` | `mset`, `perm`, `swap` and multiset lemmas; `trues`, `bperm`, `swap_bool` for bool arrays | [Specs](language/specs.md#multisets-and-permutations) |
+| `std/json` | `json`, `json_parse`, `json_to_text`, `json_to_pretty`, `json_get`, `json_get_int`, ..., `json_free` | [JSON](language/json.md) |
+
+## The `tygin` command
+
+| Command | Does |
+|---|---|
+| `tygin check FILE.tgn` | verify (a file without `fn main` is checked as a library) |
+| `tygin run FILE.tgn [-- ARGS]` | verify, build with `cc -O2`, run |
+| `tygin build FILE.tgn [-o OUT]` | verify and build a binary |
+| `tygin emit-c FILE.tgn` | print the generated C |
+| `tygin test FILE.tgn [-run RE] [-v] [-timeout D]` | run the `test fn`s, each in its own process |
+| `tygin fmt [-check] FILE...` | format in place, or list files that would change |
+| `tygin lsp [--check-overflow]` | language server on stdio ([Tooling](tooling.md#language-server)) |
+
+Flags: `-j N` (parallel checking), `--check-overflow`, `-o OUT`,
+`--cflags "..."` (default `-O2`), `--ldflags "..."`, `-g` (debug build
+with `#line` to the `.tgn` source), `--no-color`.
+
+Environment: `TYGIN_SMT` (solver binary, default `z3`), `CC` (default
+`cc`), `TYGIN_CACHE` (proof cache directory, `off` to disable),
+`TYGIN_SMT_ONESHOT` (a solver per query), `TYGIN_STD` (standard library
+directory), and for compiled programs `TYGIN_WORKERS` (task threads),
+`TYGIN_STACK` (main's stack, default `1G`), `TYGIN_TASK_STACK` (each
+task's, default `64M`). Details: [Getting started](getting-started.md#the-tygin-command).

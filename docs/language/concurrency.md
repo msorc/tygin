@@ -57,8 +57,10 @@ The program ends when `main` and every task it started have finished.
 | `close(e)` | consumes `e` | Drops a sender or the receiver |
 | `sleep_ms(ms)` | `ms >= 0` (proved) | Puts the task to sleep; its worker runs other tasks meanwhile |
 
-- Messages are copyable scalars: `int`, `bool`, `str` or an enum
-  (including instances like `option[int]`), or linear values, which are
+- Messages are copyable scalars: `int`, `bool`, `float`, `str`, a
+  fixed-width int (`channel[T = u8](4)`: the range is proved at `send`
+  and known after `recv`), an enum (including instances like
+  `option[int]`), or linear values, which are
   moved: arrays of those scalars ([Sending arrays](#sending-arrays)),
   owned texts (`channel[T = text](n)`; [Texts and
   files](text-and-files.md)), records and linear enums ([Sending records
