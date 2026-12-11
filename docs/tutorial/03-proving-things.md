@@ -111,7 +111,7 @@ error: cannot show this recursive call terminates
   |
 2 |   if delay >= limit { delay } else { backoff(2 * delay, limit) }
   |                                      ^
-  = at each recursive call the 'decreases' measure must >= 0 and shrink: its value for the call, limit - 2 * delay, must be less than its value on entry, limit - delay
+  = at each recursive call the 'decreases' measure must be >= 0 and shrink: its value for the call, limit - 2 * delay, must be less than its value on entry, limit - delay
   = cannot prove: limit - delay >= 0 on entry, and limit - 2 * delay for this call < limit - delay on entry
   = counterexample: delay = 0, limit = 1
   = the measure limit - delay is 1 on entry and still 1 for this call (limit - 2 * delay)
