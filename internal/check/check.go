@@ -377,6 +377,9 @@ type scope struct {
 
 type fstate struct {
 	c *checker
+	// placeOK is a field or element expression that may be linear
+	// because it is only looked at (placeArg, structural.go).
+	placeOK syntax.Expr
 	// want is the enum instance a value is expected to have ("" if
 	// unknown), so a bare None of a generic enum can find its type.
 	want string

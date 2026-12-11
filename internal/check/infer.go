@@ -202,7 +202,7 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 		return fs.staticOnly(e, "an array update [i := v]")
 	case *syntax.IndexE:
 		t := fs.index(e)
-		if isLinear(t) {
+		if isLinear(t) && fs.placeOK != syntax.Expr(e) {
 			throw(diag.Errorf(e.Pos, "cannot move an element out of the array '%s': reading '%s' only borrows it", describe(e.Arr), describe(e)).
 				Note("use it in place: match on %s, test it with '%s == V' or pass it to a '&' parameter", describe(e), describe(e)).
 				Note("to own it, swap it out: 'let x = replace(%s, i, v);' puts v in its place and gives you the old element", describe(e.Arr)))
@@ -259,7 +259,7 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 			}
 		}
 		t := fs.fieldPlace(e)
-		if isLinear(t) {
+		if isLinear(t) && fs.placeOK != syntax.Expr(e) {
 			rec := e.X.Info().RT.Name
 			throw(diag.Errorf(e.Pos, "cannot move the field '%s' out of '%s': reading a field only borrows it", describe(e), describe(e.X)).
 				Note("use it in place: pass %s to a '&' parameter, index it or match on it", describe(e)).
@@ -862,8 +862,8 @@ func (fs *fstate) binary(e *syntax.BinE) Ty {
 			return t
 		}
 	}
-	lt := fs.infer(e.L)
-	rt := fs.infer(e.R)
+	lt := fs.placeArg(e.L)
+	rt := fs.placeArg(e.R)
 	_, lf := lt.(TyFloat)
 	_, rf := rt.(TyFloat)
 	if lf || rf {
@@ -888,9 +888,11 @@ func (fs *fstate) binary(e *syntax.BinE) Ty {
 				return TyBool{fs.fresh("("+srcText(e)+")", static.SBool)}
 			}
 			if !fs.c.enums.at(a.Name).Simple {
-				errf(e.Pos, "'%s' compares only enums without payloads or indices; use 'match' to look inside a %s", e.Op, a.Name)
+				return fs.structEq(e, lt, rt) // structural.go
 			}
 			l, r = a.Idx[0], b.Idx[0]
+		case TyRec:
+			return fs.structEq(e, lt, rt)
 		default:
 			err := diag.Errorf(e.Pos, "'%s' compares ints, bools or enums, not %s", e.Op, shape(lt))
 			if _, ok := lt.(TyStr); ok {

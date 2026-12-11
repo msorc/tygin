@@ -118,10 +118,12 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 			if arch := fs.c.archOf(t); arch != nil {
 				fs.needCap(arch, "Show", e.Args[0].Info().Pos, "'"+e.Name+"'")
 			} else if !fs.c.enums.at(t.Name).Simple {
-				errf(e.Args[0].Info().Pos, "%s shows only enums without payloads or indices; use 'match' to print a %s", e.Name, t.Name)
+				fs.needStruct(t, "Show", e.Args[0].Info().Pos, e.Name)
 			}
+		case TyRec:
+			fs.needStruct(t, "Show", e.Args[0].Info().Pos, e.Name)
 		default:
-			errf(e.Args[0].Info().Pos, "%s prints int, bool or str, not %s", e.Name, shape(t))
+			errf(e.Args[0].Info().Pos, "%s prints ints, bools, floats, strs, texts, records and enums, not %s", e.Name, shape(t))
 		}
 		return TyUnit{}
 	case "read_int":

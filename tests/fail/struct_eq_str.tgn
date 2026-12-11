@@ -1,0 +1,10 @@
+// expect: str values cannot be compared
+type tag { name: str, n: int }
+impl tag { fn mk() -> tag = tag { name: "a", n: 1 } }
+fn main() {
+  let a = mk();
+  let b = mk();
+  println(a == b);
+  free(a);
+  free(b);
+}

@@ -83,6 +83,9 @@ type (
 		// trusted fn whose divisor could not be proved nonzero: the C
 		// code tests it at run time (gradual verification).
 		RTCheck bool
+		// StructEq is set by the checker on a '==' or '!=' that compares
+		// records or enums with payloads field by field (not by tag).
+		StructEq bool
 	}
 	UnE struct {
 		Node

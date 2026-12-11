@@ -1,7 +1,0 @@
-// expect: an f-text shows only enums without payloads or indices
-enum shape { Dot, Circle(r: int) }
-
-fn main() {
-	let s = Circle(2);
-	println(f"s is {s}");
-}

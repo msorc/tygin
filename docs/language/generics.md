@@ -80,9 +80,9 @@ methods (`hash(x)` for `T: Hash`):
 
 | Bound | Allows | Satisfied by |
 |---|---|---|
-| `Eq` | `==`, `!=` | int, nat, float, bool, simple enums |
+| `Eq` | `==`, `!=` | int, nat, float, bool, simple enums, and records and enums whose fields all have `Eq` |
 | `Ord` | `<`, `<=`, `>`, `>=`, and `==` (Ord implies Eq) | int, nat, float, simple enums (by declaration order) |
-| `Show` | `print`, `println` | int, nat, float, bool, str, simple enums |
+| `Show` | `print`, `println` | int, nat, float, bool, str, simple enums, and records and enums whose fields all have `Show` |
 | `Copy` | using a value more than once, or not at all | int, nat, float, bool, str, unit, enums that are not linear |
 
 A *simple enum* is one without payloads or indices, like `Level` above.
@@ -90,8 +90,14 @@ Every built-in bound implies `Copy`, since every type that has one is
 copyable (a trait does not: records may implement traits).
 Floats are `Ord`, with IEEE comparisons: with a NaN, `<` is false both
 ways. `str` has `Show` and `Copy` only (strs cannot be compared; texts
-can, with `text_eq` and `text_cmp`); `bool` has no order. Records,
-arrays, texts, files, channel endpoints and linear enums have no bound.
+can, with `text_eq` and `text_cmp`); `bool` has no order. A record or an
+enum with payloads has `Eq` and `Show` when every field and payload does
+(a field of a type parameter needs the bound there too), and none of
+`Ord` or `Copy` unless it is a copyable enum. Records and linear enums
+are linear, so a generic that takes them by value cannot use them twice:
+take `&T` (`fn same[T: Eq](a: &T, b: &T) -> bool = a == b`) to compare or
+print them without moving. Arrays, texts, files and channel endpoints
+have no bound.
 `Eq`, `Ord`, `Copy` and `Show` are reserved: no enum, record or trait may
 use these names (nor `Self`).
 

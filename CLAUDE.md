@@ -183,8 +183,8 @@ whole programs.
   `i == e`/`b`/`!b` conjuncts, then from the expected type
   (`fs.wantIdx`), else `V[i = e](...)`) and the invariant is
   the disjunction of `where`s. Payloads are scalars, enums (any, in any
-  order), arrays or records, and `==`/`<`/`print` work only for simple
-  enums (tag-indexed, no payloads). An index may be declared `n: nat`
+  order), arrays or records, and `<` works only for simple enums
+  (tag-indexed, no payloads); `==`/`print` also work structurally (below). An index may be declared `n: nat`
   (adds `n >= 0` to `EnumDef.Inv`; enums only).
 - Variant-own indices (`VariantDef.Locals`): unbound names in payload
   types (`m` in `Cons(tail: list(m)) where n == m + 1`) are per-variant
@@ -216,6 +216,28 @@ whole programs.
   first; linear enums are pointers, typedef'd up front), then all drop
   prototypes, then their bodies, so mutually recursive types free each
   other.
+- Structural `==` and print (`check/structural.go`, `cgen/structural.go`):
+  `==`/`!=`, `print`/`println`, f-text holes and `expect_eq` accept records
+  and enums with payloads when every field has the operation
+  (`checker.structural`/`fieldSat`: int, nat, bool, float, text, arrays and
+  records/enums of these; `str` is Show-only; unit, files, conns, channels
+  and fns have neither; self-reference is assumed fine; archetype fields
+  need the bound). `c.satisfies` uses the same rule, so such types satisfy
+  `Eq`/`Show` (not `Ord`, and `Copy` unchanged). Operands go through
+  `fs.placeArg` (also `printArg`): a linear variable is `borrowAny`'d, a
+  linear field/element is a place (`fs.placeOK` lets `infer` skip its
+  "cannot move" error for that one expression), any other linear
+  temporary is "would be leaked" (a nullary variant is a static node and
+  fine). `structEq` sets `BinE.StructEq` (cgen then calls `tl_eq_<T>`
+  rather than comparing tags; `x == V` tag tests still go through
+  `tagTest`), the result is a fresh bool, plus `res => tags equal` for
+  tag-indexed enums. cgen queues functions on use (`gen.need`, emitted by
+  `structuralC` after all bodies, appended to `g.types`): `tl_eq_<T>` and
+  `tl_show_<T>` take values (linear enums as pointers) and loop on the
+  last field of the enum's own type, like `tl_drop_E`. Show writes into a
+  `tl_sb` buffer; print/f-text/`expect_eq` build a `char *` from it
+  (`showString`) and free it. Format: `V(a, b)`, `rec { f: v, g: w }`,
+  `[1, 2]`, quoted escaped strs/texts, floats via `tl_float_fmt`.
 - `match`: the tag of an indexed enum is a fresh var tied to each
   variant's `where`. Every variant without an arm must be *proved*
   unreachable (that is the exhaustiveness check, so `requires`/indices can
@@ -675,8 +697,8 @@ whole programs.
   the holes; each hole is parsed by a sub-parser over re-lexed text with
   positions shifted into the file. `{{`/`}}` and escapes are decoded into
   `FmtPart.Lit`; `Spec` is `[<]width[.prec]` (`ValidFmtSpec`). The
-  checker (`fmtText`) borrows text holes via `printArg`, accepts int,
-  bool, float, str, text and simple enums, rejects `.prec` on non-floats,
+  checker (`fmtText`) borrows holes via `printArg`, accepts int,
+  bool, float, str, text, simple enums, records and payload enums (structural), rejects `.prec` on non-floats,
   and returns a fresh owned text (length `>= 0`, unknown). `print`,
   `println` and `write_text` accept an f-text as a temporary
   (`isFmt`; `strOrTextOut`), and cgen frees it after the call; any other
@@ -1004,6 +1026,7 @@ fn initial(t: &text(n)) -> int requires n > 0 = byte_at(t, 0)   // text(n): owne
 println(f"{name}: {n:5} at {x:.2}, state {s}");   // f-text: owned text; print/println/write_text free the temporary
 let s = concat(text_of("ab"), t);   // text(2 + n); also append_text(s, u), append_byte(s, b), slice(s, i, j), int_to_text(x)
 test fn clamps() { expect_eq(clamp(15, 0, 10), 10); expect(mean(xs) > 2.5); }   // 'tygin test f.tgn': verified, then each test runs in a process; expect/expect_eq test at run time
+println(order);  println(l == m);  println(f"{p}");   // records and payload enums: structural, borrowed: order { id: 3, price: 10 }, Cons(1, Nil)
 match read_line() { Eof => 0, Line(t) => { let k = len(t); free(t); k } }   // line; parse_int(t): IsInt(v) | NotInt
 match get_env("HOME") { Unset => 0, Set(v) => { let k = len(v); free(v); k } }   // env; arg_count(), and arg(i) when i < arg_count() (an owned text; arg 0 is the program)
 fn mean(a: &arr(float, n)) -> float requires n > 0 { var s = 0.0; for i in 0..n invariant true { s = s + a[i]; } s / to_float(n) }   // floats: opaque, no facts
@@ -1036,6 +1059,13 @@ statements `spawn f(args);`, `for i in lo..hi [rev] [step k] invariant I { }`, `
 send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures `|x: int| e`, `|x| e` (typed by the expected fn type), `|x: int| -> R requires .. ensures .. { .. }`, `|| e`. Comments: `//` and `/* */`. Number literals allow `_`; float literals `1.5`, `2.0e10`, `1e-3`.
 
 ## Known gaps
+
+- `==`/`print` on records and enums with payloads: no `<` on them, `str`
+  fields cannot be compared (texts can), and a bare array (not a text)
+  cannot be compared or printed whole (only inside a record or enum),
+  and the static result is an unknown bool (only tags of tag-indexed
+  enums are related). A generic taking `T: Eq` by value cannot be used
+  with linear types (use `&T`).
 
 - Overflow checking is opt-in (`--check-overflow`, `check.CheckOverflow`):
   without it static ints are mathematical and runtime ints are int64.

@@ -209,17 +209,22 @@ func (c *checker) satisfies(t syntax.TypeExpr, b string) (bool, string) {
 					return true, ""
 				}
 				return false, "'" + def.Arch.fn + "' declares [" + boundsText(def.Arch.param, def.Arch.bounds) + "]; add '" + b + "' there"
-			case def.Linear:
-				return false, "'" + archDisplay(t.Name) + "' is linear (each value is used exactly once), so it has none of Copy, Eq, Ord and Show"
 			case def.Simple:
 				return true, ""
+			case b == "Eq" || b == "Show":
+				return c.structural(t, b, map[string]bool{}) // structural.go
+			case def.Linear:
+				return false, "'" + archDisplay(t.Name) + "' is linear (each value is used exactly once), so it is not Copy and has no order; take it by '&' to use it with Eq or Show"
 			case b == "Copy":
 				return true, ""
 			}
-			return false, "'" + archDisplay(t.Name) + "' has payloads or indices; only enums like 'enum Color { Red, Green }' have '==', '<' and print"
+			return false, "'" + archDisplay(t.Name) + "' has payloads or indices; only enums like 'enum Color { Red, Green }' have '<'"
 		}
 		if _, ok := c.recs.get(t.Name); ok {
-			return false, "records are linear (each value is used exactly once), so they have none of Copy, Eq, Ord and Show"
+			if b == "Eq" || b == "Show" {
+				return c.structural(t, b, map[string]bool{})
+			}
+			return false, "records are linear (each value is used exactly once), so they are not Copy and have no order; take them by '&' to use them with Eq or Show"
 		}
 		if t.Name == "sender" || t.Name == "receiver" {
 			return false, "channel endpoints are linear, so they have none of Copy, Eq, Ord and Show"

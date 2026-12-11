@@ -38,7 +38,7 @@ the program.
    `test fn name() { ... }` in its own process (`ok name` / `FAIL name`,
    exit 1 on a failure). **Write `test fn`s for the code you write**, next
    to it, and run them. In a test, `expect_eq(got, want)` (ints, bools,
-   floats, strs, payload-free enums) and `expect(cond)` check at run time
+   floats, strs, records, enums) and `expect(cond)` check at run time
    what the solver cannot know (floats, `extern fn` results, input);
    prove what you can with `assert` instead. A test takes no parameters,
    returns unit, cannot be called, is verified like any fn (free what it
@@ -71,7 +71,8 @@ it maps each message to its usual fix and lists debugging moves
 - **Formatting**: `println(f"total {n}, mean {m:.2}")`. `f"..."` is an
   owned `text` (free it, or pass it straight to `print`/`println`/
   `write_text`, which free it); holes take int, float, bool, str,
-  borrowed texts and simple enums, not records or arrays.
+  borrowed texts, enums and records (shown like `print` does), not
+  bare arrays.
 - **Contracts are the only interface.** A caller knows a callee's
   `requires` (which it must prove), its `ensures` and its result type,
   and nothing about its body. `fn inc(x: int) -> int = x + 1` tells the
@@ -348,7 +349,9 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   str or bool), `[T: Show]` for `print`, `[T: Copy]` to use a value twice
   or drop it; join with `+`. A bounded generic is checked once against
   its bounds and at each call; with only `T: type` it is checked per
-  instance (so `==` fails there for str and payload enums). In a bounded
+  instance (so `==` fails there for str and enums or records holding one).
+  Records and enums whose fields have `Eq`/`Show` satisfy those bounds;
+  they are linear, so take `&T`. In a bounded
   generic a `T` has no arithmetic, `match` or static value. Generic
   `max`, `min`, `clamp`, `max_of`, `min_of`, `index_of`, `is_sorted`,
   `sort` are in `std/order.tgn`.
@@ -367,7 +370,8 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   separate length, never arrays or lists.
 - A loop body cannot use up a linear value created outside the loop
   (unless it is a `var` refilled in the same iteration).
-- `print` works on ints, bools, floats, strs, texts and simple enums only.
+- `print` works on ints, bools, floats, strs, texts, enums and records
+  whose fields can all be shown (not files, conns, functions or a bare array).
 - Built-in names (`close`, `free`, `len`, `send`, `recv`, `slice`,
   `replace`, `print`, `try_get`, `try_set`, `try_div`, ...) cannot be redefined: name a transition
   `close_account`, not `close`.

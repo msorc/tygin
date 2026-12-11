@@ -60,9 +60,9 @@ func (fs *fstate) testBuiltin(e *syntax.CallE) Ty {
 		return TyUnit{}
 	}
 	fs.arity(e, 2)
-	lt, rt := fs.infer(e.Args[0]), fs.infer(e.Args[1])
+	lt, rt := fs.placeArg(e.Args[0]), fs.placeArg(e.Args[1])
 	bad := func(t Ty) {
-		throw(diag.Errorf(e.Pos, "expect_eq compares ints, bools, floats, strs and enums without payloads, not %s", shape(t)).
+		throw(diag.Errorf(e.Pos, "expect_eq compares ints, bools, floats, strs, records and enums, not %s", shape(t)).
 			Note("compare the parts: expect_eq(p.x, 3); for texts, use expect(text_eq(a, b))"))
 	}
 	mismatch := func() {
@@ -92,9 +92,19 @@ func (fs *fstate) testBuiltin(e *syntax.CallE) Ty {
 		if !ok || r.Name != l.Name {
 			mismatch()
 		}
-		if fs.c.archOf(l) != nil || !fs.c.enums.at(l.Name).Simple {
+		if fs.c.archOf(l) != nil {
 			bad(lt)
 		}
+		if !fs.c.enums.at(l.Name).Simple {
+			fs.needStruct(lt, "Eq", e.Pos, "expect_eq")
+			fs.needStruct(lt, "Show", e.Pos, "expect_eq")
+		}
+	case TyRec:
+		if r, ok := rt.(TyRec); !ok || r.Name != l.Name {
+			mismatch()
+		}
+		fs.needStruct(lt, "Eq", e.Pos, "expect_eq")
+		fs.needStruct(lt, "Show", e.Pos, "expect_eq")
 	default:
 		bad(lt)
 	}

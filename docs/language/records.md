@@ -277,6 +277,35 @@ The rules:
   `f(b.limits, b.other)`, are fine. An argument also cannot write into an
   array that an earlier argument of the same call borrowed.
 
+## Equality and printing
+
+`==`, `!=`, `print` and `println` work on records whose fields all have
+them (ints, bools, floats, texts, arrays of these, enums and records of
+the same kind), field by field. Both sides are borrowed, so the records
+stay usable (and must still be freed):
+
+```tygin
+type pt { x: int, y: int }
+
+impl pt {
+  fn make(x: int, y: int) -> pt = pt { x: x, y: y }
+}
+
+fn main() {
+  let a = make(1, 2);
+  let b = make(1, 2);
+  println(a == b);   // true
+  println(a);        // pt { x: 1, y: 2 }
+  free(a);
+  free(b);
+}
+```
+
+A field that is a `str`, `unit`, file, connection or function value makes
+`==` an error naming the field (`print` accepts a `str`). Floats compare
+by IEEE `==`. The format and the rules for operands that are not names
+are in [Enums](enums.md#equality-and-printing).
+
 ## Tuples
 
 Functions can return several values:
