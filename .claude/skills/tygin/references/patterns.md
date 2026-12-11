@@ -1,0 +1,618 @@
+# Verified Tygin patterns
+
+Each program below verifies with `tygin check` and runs with `tygin run`.
+Copy the shape, not just the code: the comments say which fact each
+proof needs and where it comes from.
+
+## Contents
+
+1. [Validate input once, then rely on it](#validate-input-once-then-rely-on-it)
+2. [Sorting (sorted + permutation) and exact binary search](#sorting-and-binary-search)
+3. [Lists with their length in the type](#lists-with-their-length-in-the-type)
+4. [A state machine of records in a slot array](#a-state-machine-of-records-in-a-slot-array)
+5. [Parallel sum over a counted channel of records](#parallel-sum-over-a-counted-channel-of-records)
+6. [Byte input: word count](#byte-input-word-count)
+7. [Ints until the end of input](#ints-until-the-end-of-input)
+8. [Line input into a growing buffer](#line-input-into-a-growing-buffer)
+
+The stdin skeleton (read `n`, then `n` ints; `argmax` with a `forall`
+ensures) is in SKILL.md.
+
+## Validate input once, then rely on it
+
+Input values are unknown to the checker. Write the property as a `spec
+fn`, a checking function whose `ensures` links its boolean answer to the
+property, and `requires` it where it is needed. The `if` around the call
+is what makes the precondition provable.
+
+```tygin
+// Check untrusted input once, prove the check, then rely on it.
+
+spec fn digits(a: arr(int), n: int) -> bool =
+  forall k :: 0 <= k && k < n ==> 0 <= a[k] && a[k] <= 9
+
+// The ensures ties the runtime answer to the static fact.
+fn all_digits(a: &arr(int, n)) -> (ok: bool) ensures ok ==> digits(a, n) {
+  var ok = true;
+  for i in 0..n invariant ok ==> digits(a, i) {
+    if a[i] < 0 || a[i] > 9 {
+      ok = false;
+    }
+  }
+  ok
+}
+
+// Same check with an early exit: after 'break' the loop's facts come
+// from the break path, so 'ok == false' is all that is known there.
+fn all_digits_fast(a: &arr(int, n)) -> (ok: bool) ensures ok ==> digits(a, n) {
+  var ok = true;
+  for i in 0..n invariant ok && digits(a, i) {
+    if a[i] < 0 || a[i] > 9 {
+      ok = false;
+      break;
+    }
+  }
+  ok
+}
+
+// Needs the fact: a[i] is used as an index into counts.
+fn histogram(a: &arr(int, n)) -> arr(int, 10) requires digits(a, n) {
+  let counts = arr_new(10, 0);
+  for i in 0..n {
+    let d = a[i];
+    counts[d] = counts[d] + 1;  // in bounds: digits(a, n)
+  }
+  counts
+}
+
+fn main() {
+  let n = read_int();
+  if n >= 0 {
+    let a = arr_new(n, 0);
+    for i in 0..n {
+      a[i] = read_int();
+    }
+    if all_digits(a) && all_digits_fast(a) {
+      let h = histogram(a);  // allowed: the check proved digits(a, n)
+      for d in 0..10 {
+        print(h[d]);
+        print(" ");
+      }
+      println();
+      free(h);
+    } else {
+      println("not all digits");
+    }
+    free(a);
+  }
+}
+```
+
+Variants of the same idea: a guard `if 0 <= i && i < len(a) { ... a[i]
+... }` for one value; an indexed enum `enum parsed(ok: bool, n) {
+Bad(code: int) where !ok, Good(v: int(n)) where ok && 300 <= n && n <=
+850 }` when the checked value should travel in a type.
+
+## Sorting and binary search
+
+`sorted` is a `spec fn`; `perm` and `swap` come from the multiset
+library in the Tygin repository (`apps/lib/mset.tygin`; the import path
+is relative to the importing file, `.tygin` optional). Doing every write
+through `swap` keeps `perm(a, old(a), n)` invariant for free. The
+selection sort's second invariant ("everything sorted so far is <=
+everything left") is what lets the new minimum extend the sorted prefix.
+
+```tygin
+// Selection sort proved sorted AND a permutation, then a binary search
+// whose answer is exact. The mset library path is relative to this file.
+import "../apps/lib/mset"
+
+spec fn sorted(a: arr(int), n: int) -> bool =
+  forall i, j :: 0 <= i && i <= j && j < n ==> a[i] <= a[j]
+
+fn sort(a: &arr(int, n)) ensures sorted(a, n) && perm(a, old(a), n) {
+  for i in 0..n
+    invariant sorted(a, i) && perm(a, old(a), n)
+    invariant forall p, q :: 0 <= p && p < i && i <= q && q < n ==> a[p] <= a[q]
+  {
+    // find the smallest of a[i..n)
+    var m = i;
+    for j in i + 1..n
+      invariant i <= m && m < n && (forall k :: i <= k && k < j ==> a[m] <= a[k])
+    {
+      if a[j] < a[m] {
+        m = j;
+      }
+    }
+    swap(a, i, m);  // from mset: keeps perm(a, old(a), n)
+  }
+}
+
+// -1 exactly when x is absent; otherwise an index holding x.
+fn find(a: &arr(int, n), x: int) -> (r: int)
+  requires sorted(a, n)
+  ensures r == -1 ==> (forall k :: 0 <= k && k < n ==> a[k] != x)
+  ensures r != -1 ==> 0 <= r && r < n && a[r] == x
+{
+  var lo = 0;
+  var hi = n;
+  while lo < hi
+    invariant 0 <= lo && lo <= hi && hi <= n
+    invariant forall k :: 0 <= k && k < lo ==> a[k] < x
+    invariant forall k :: hi <= k && k < n ==> a[k] > x
+    decreases hi - lo
+  {
+    let mid = lo + (hi - lo) / 2;
+    if a[mid] < x {
+      lo = mid + 1;
+    } else if a[mid] > x {
+      hi = mid;
+    } else {
+      lo = mid;  // found: leave with a[lo] == x and lo < hi
+      break;
+    }
+  }
+  if lo < hi { lo } else { -1 }
+}
+
+fn main() {
+  let a = arr_new(6, 0);
+  a[0] = 42;
+  a[1] = 7;
+  a[2] = 19;
+  a[3] = 3;
+  a[4] = 25;
+  a[5] = 7;
+  sort(a);
+  for i in 0..6 {
+    print(a[i]);
+    print(" ");
+  }
+  println();
+  println(find(a, 19));  // allowed: sort ensured sorted(a, 6)
+  println(find(a, 8));   // -1
+  free(a);
+}
+```
+
+Notes:
+
+- `find`'s loop keeps two quantified invariants that split the array at
+  `lo` and `hi`; the exit condition plus these give the exact `ensures`.
+- The found case leaves with `break`, so after the loop the checker
+  knows *either* `lo >= hi` and the invariants *or* the break's facts
+  (`a[lo] == x`, `lo < hi`): the final `if lo < hi` separates them.
+- `old(a)` may be used only on a borrowed (`&`) array parameter, in
+  `ensures`, invariants and asserts.
+- To write elements directly instead of through `swap`, call
+  `mset_store(a, n, i, v)` just before `a[i] = v`; it states how the
+  multiset changes.
+
+## Lists with their length in the type
+
+A recursive enum is linear and lives on the heap. Its index (`n`) is the
+length, proved through every function. `&list(n)` borrows; an owned
+`match` takes a node apart and must use up every part.
+
+```tygin
+// A linked list whose length is in its type. Lists are linear: every
+// list is matched (owned), freed, moved or returned exactly once.
+enum list(n: nat) {
+  Nil where n == 0,
+  Cons(head: int, tail: list(m)) where n == m + 1,
+}
+
+// Borrowed (&): reads only. The result type says it is exactly n.
+fn length(l: &list(n)) -> int(n) decreases n =
+  match l { Nil => 0, Cons(_, t) => 1 + length(t) }
+
+// Owned: the match takes the node apart; every bound part is used up.
+fn rev_onto(l: list(n), acc: list(m)) -> list(n + m) decreases n =
+  match l { Nil => acc, Cons(h, t) => rev_onto(t, Cons(h, acc)) }
+
+fn reverse(l: list(n)) -> list(n) = rev_onto(l, Nil)
+
+// Builds [a[0], ..., a[n-1]] in a loop: an owned list in a var.
+fn from_array(a: &arr(int, n)) -> list(n) {
+  var out = Nil;
+  for i in 0..n invariant out.n == i {
+    out = Cons(a[n - 1 - i], out);
+  }
+  out
+}
+
+// A borrowed walk: p steps through a list the caller still owns.
+fn print_all(l: &list(n)) {
+  var p = l;
+  while p != Nil decreases p.n {
+    match p {
+      Cons(h, t) => {
+        print(h);
+        print(" ");
+        p = t;
+      }
+    }
+  }
+  println();
+}
+
+fn main() {
+  let a = arr_new(4, 0);
+  for i in 0..4 {
+    a[i] = 10 * i;
+  }
+  let l = from_array(a);
+  free(a);
+  let r = reverse(l);
+  print_all(r);     // 30 20 10 0
+  assert r.n == 4;  // r.n: the index of r (proofs only)
+  println(length(r));
+  free(r);
+}
+```
+
+- `decreases n` works because the `Cons` arm knows `n == m + 1` and
+  `n: nat` gives `n >= 0`.
+- In a loop over a `var` holding a list, `cur.n` (or `p.n`) names its
+  index in invariants and `decreases`; it is not a runtime value.
+- `cur != Nil` tests the variant without moving `cur`, so the `match`
+  in the body needs no `Nil` arm.
+- An owned walk: `var cur = l; while cur != Nil decreases cur.n { match
+  cur { Cons(h, t) => { ...; cur = t; } } } free(cur);` (the final
+  `Nil` must be used up too).
+- `rev_onto` is a tail call, so it runs in constant stack;
+  `Cons(h, f(t))` is not (about 32 bytes of the 1 GiB main stack per
+  element).
+
+## A state machine of records in a slot array
+
+The state is an index of the record, every transition is an impl
+function whose types allow only legal moves, and many records live in
+an array of a slot enum. `book[i]` borrows an element in place;
+`replace(book, i, v)` swaps one out (owned) and must be used up.
+
+```tygin
+// An order state machine. The state is an index of the record type, and
+// each transition is an impl function whose types forbid illegal moves:
+// ship(o) on an unpaid order is a type error, not a runtime check.
+enum State { Created, Paid, Shipped }
+
+type order(s: State, p) requires p >= 0 {
+  id: int,
+  state: State(s),
+  price: int(p),
+}
+
+impl order {
+  fn new_order(id: int, price: nat) -> order(Created, price) =
+    order { id: id, state: Created, price: price }
+
+  fn pay(o: order(Created, p)) -> order(Paid, p) {
+    let order { id, price } = o;  // destructure: only inside the impl
+    order { id: id, state: Paid, price: price }
+  }
+
+  fn ship(o: order(Paid, p)) -> order(Shipped, p) {
+    let order { id, price } = o;
+    order { id: id, state: Shipped, price: price }
+  }
+
+  // A precondition on the state index instead of a new state.
+  fn cancel(o: order(s, p)) requires s != Shipped {
+    let order { id } = o;  // non-linear fields may be left out
+  }
+}
+
+// Records cannot be array elements directly: wrap them in a slot enum.
+enum slot { Empty, Full(o: order) }
+
+// Take the element out with replace, change it, put it back.
+fn pay_at(book: &arr(slot, n), i: int) -> bool requires 0 <= i && i < n =
+  match replace(book, i, Empty) {
+    Empty => false,
+    Full(o) => {
+      if o.state == Created {                  // the field read refines s to Created
+        free(replace(book, i, Full(pay(o))));  // frees the Empty we put in
+        true
+      } else {
+        free(replace(book, i, Full(o)));
+        false
+      }
+    }
+  }
+
+fn ship_at(book: &arr(slot, n), i: int) -> (ok: bool, gain: int)
+  requires 0 <= i && i < n
+  ensures gain >= 0
+{
+  match replace(book, i, Empty) {
+    Empty => (false, 0),
+    Full(o) => {
+      if o.state == Paid {
+        let p = o.price;  // >= 0 by the record's invariant
+        free(replace(book, i, Full(ship(o))));
+        (true, p)
+      } else {
+        free(replace(book, i, Full(o)));
+        (false, 0)
+      }
+    }
+  }
+}
+
+// book[i] borrows the element in place: a read-only look.
+fn count(book: &arr(slot, n), s: State) -> int {
+  var k = 0;
+  for i in 0..n {
+    match book[i] {
+      Empty => {}
+      Full(o) => {
+        if o.state == s {
+          k = k + 1;
+        }
+      }
+    }
+  }
+  k
+}
+
+fn main() {
+  let book = arr_new(10, Empty);  // only a field-less variant can fill it
+  free(replace(book, 3, Full(new_order(1, 30))));
+  free(replace(book, 5, Full(new_order(2, 50))));
+  println(pay_at(book, 3));  // true
+  println(pay_at(book, 3));  // false: already paid
+  let (ok, gain) = ship_at(book, 3);
+  println(ok);
+  println(gain);  // 30
+  match replace(book, 5, Empty) {
+    Empty => {}
+    Full(o) => {
+      if o.state != Shipped {
+        cancel(o);
+      } else {
+        free(o);
+      }
+    }
+  }
+  println(count(book, Shipped));  // 1
+  free(book);                     // frees every order still in it
+}
+```
+
+- `if o.state == Created` refines the state index inside the branch, so
+  `pay(o)` type-checks there.
+- `free(replace(book, i, Full(x)))` puts `x` in and frees what was there
+  (the `Empty` placed earlier). A `replace` result that is not used up
+  is "this slot result is dropped and would leak".
+- While `match book[i]` borrows an element, its arms may not change or
+  use up `book`; swap the element out first.
+- Revenue-style facts (`gain >= 0`) come from the record invariant
+  (`requires p >= 0`), known whenever a record is read.
+
+## Parallel sum over a counted channel of records
+
+`slice(a, i, j)` copies a chunk (proved `0 <= i <= j <= len(a)`), which
+moves into the task. A counted channel `channel[T = part, n = 4]`
+promises exactly 4 messages: each worker's endpoint `sender[part](1)`
+owes one, `close(tx)` needs `len(tx) == 0`, and each `recv` is proved to
+find a message. Records travel with their invariant, so `p.chunk` is a
+safe index.
+
+```tygin
+// Parallel sum: 4 tasks each get their own chunk (a slice, moved into
+// the task) and send back a record over one counted channel.
+type part(k) requires 0 <= k && k < 4 {
+  chunk: int(k),
+  sum: int,
+}
+
+impl part {
+  fn mk(k: int, s: int) -> part(k) requires 0 <= k && k < 4 =
+    part { chunk: k, sum: s }
+}
+
+// A spawned function owns its arguments (no & params) and returns nothing.
+// sender[part](1): this endpoint must send exactly one message.
+fn worker(k: int, a: arr(int, n), out: sender[part](1))
+  requires 0 <= k && k < 4
+{
+  var s = 0;
+  for i in 0..n {
+    s = s + a[i];
+  }
+  free(a);
+  send(out, mk(k, s));  // moves the record; the count drops to 0
+  close(out);           // allowed only when the count is 0
+}
+
+fn main() {
+  let a = arr_new(100, 0);
+  for i in 0..100 {
+    a[i] = i;
+  }
+  // Messages are written without indices: T = part, not part(k).
+  let (tx, rx) = channel[T = part, n = 4](4);
+  for k in 0..4 invariant len(tx) == 4 - k {
+    spawn worker(k, slice(a, 25 * k, 25 * k + 25), clone[n = 1](tx));
+  }
+  close(tx);  // len(tx) == 0 now
+  let sums = arr_new(4, 0);
+  for got in 0..4 invariant len(rx) == 4 - got {
+    let p = recv(rx);       // proved: a message is still owed
+    sums[p.chunk] = p.sum;  // in bounds: the invariant came with the record
+    free(p);
+  }
+  close(rx);
+  println(sums[0] + sums[1] + sums[2] + sums[3]);  // 4950
+  free(sums);
+  free(a);
+}
+```
+
+- Spawned functions take every argument by value (no `&` parameters)
+  and return nothing; results come back over channels.
+- `clone[n = 1](tx)` splits one message off `tx`'s count; the loop
+  invariant must track `len(tx)` (and `len(rx)`), or the loop forgets it.
+- For an unknown number of messages use an uncounted channel and a
+  `select` with a `closed(rx)` arm (see syntax.md, Tasks).
+
+## Byte input: word count
+
+`read_byte()` returns `-1` at the end of input, otherwise `0..255`, and
+the checker knows that range.
+
+```tygin
+// Counts lines, words and bytes of stdin. read_byte() is 0..255, or -1
+// at the end of the input; the checker knows that range.
+fn is_space(b: int) -> bool = b == 32 || b == 10 || b == 9 || b == 13
+
+fn main() {
+  var lines = 0;
+  var words = 0;
+  var bytes = 0;
+  var in_word = false;
+  var b = read_byte();
+  while b >= 0 {  // no decreases: input length is unknown, so this may run forever
+    bytes = bytes + 1;
+    if b == 10 {
+      lines = lines + 1;
+    }
+    if is_space(b) {
+      in_word = false;
+    } else if !in_word {
+      in_word = true;
+      words = words + 1;
+    }
+    b = read_byte();
+  }
+  print(lines);
+  print(" ");
+  print(words);
+  print(" ");
+  println(bytes);
+}
+```
+
+## Ints until the end of input
+
+`read_int()` stops the program ("expected an integer on stdin") at the
+end of input or on a non-number, so use it only when the input format
+guarantees the numbers. To stop cleanly at EOF, parse bytes:
+
+```tygin
+// Reads whitespace-separated ints until the end of input. read_int()
+// stops the program at the end of input, so a reader that must notice
+// EOF parses bytes itself and returns an enum.
+enum num { End, Num(v: int) }
+
+fn is_space(c: int) -> bool = c == 32 || c == 10 || c == 13 || c == 9
+
+// The next int on stdin, or End. A '-' or other junk counts as 0.
+fn next_int() -> num {
+  var c = read_byte();
+  while is_space(c) {
+    c = read_byte();
+  }
+  if c < 0 {
+    End
+  } else {
+    var neg = false;
+    if c == 45 {  // '-'
+      neg = true;
+      c = read_byte();
+    }
+    var v = 0;
+    while 48 <= c && c <= 57 {  // '0'..'9'
+      v = v * 10 + (c - 48);
+      c = read_byte();
+    }
+    Num(if neg { -v } else { v })
+  }
+}
+
+fn main() {
+  var sum = 0;
+  var count = 0;
+  var going = true;
+  while going {
+    match next_int() {
+      End => {
+        going = false;
+      }
+      Num(v) => {
+        sum = sum + v;
+        count = count + 1;
+      }
+    }
+  }
+  print(count);
+  print(" numbers, sum ");
+  println(sum);
+}
+```
+
+## Line input into a growing buffer
+
+`read_line()` gives `Eof` or `Line(t)` with an owned text; `parse_int(t)`
+gives `IsInt(v)` or `NotInt`. A `var` array can be replaced, but only
+after the old one was used up (`buf = grow(buf)` moves it). A loop that
+reassigns `buf` forgets its length, so the invariant says
+`used <= len(buf)`.
+
+```tygin
+// Reads one number per line until the end of the input into a growing
+// buffer, skipping lines that are not numbers, then prints them in
+// reverse order and a summary line built as a text.
+
+// A bigger copy: the old array is moved in and freed.
+fn grow(a: arr(int, n)) -> arr(int, 2 * n + 1) {
+  let b = arr_new(2 * n + 1, 0);
+  for i in 0..n {
+    b[i] = a[i];
+  }
+  free(a);
+  b
+}
+
+fn main() {
+  var buf = arr_new(4, 0);
+  var used = 0;
+  var bad = 0;
+  var going = true;
+  while going invariant 0 <= used && used <= len(buf) {
+    match read_line() {
+      Eof => {
+        going = false;
+      }
+      Line(t) => {
+        match parse_int(t) {
+          IsInt(v) => {
+            if used == len(buf) {
+              buf = grow(buf);  // moves the old array, stores the new one
+            }
+            buf[used] = v;
+            used = used + 1;
+          }
+          NotInt => {
+            bad = bad + 1;
+          }
+        }
+        free(t);  // every line is an owned text
+      }
+    }
+  }
+  var i = used;
+  while i > 0 invariant 0 <= i && i <= used && used <= len(buf) decreases i {
+    i = i - 1;
+    println(buf[i]);
+  }
+  free(buf);
+  // Build "N bad" as an owned text.
+  let suffix = text_of(" bad");                     // a borrowed argument must be a name
+  let msg = append_text(int_to_text(bad), suffix);  // uses up its first argument
+  println(msg);
+  free(msg);
+  free(suffix);
+}
+```

@@ -1,0 +1,132 @@
+# Tygin diagnostics: what they mean and how to fix them
+
+## Reading a diagnostic
+
+```
+error: array index may be out of bounds
+  --> oob.tygin:4:13
+  |
+4 |   println(a[i]);
+  |             ^
+  = 'a' has length 4
+  = cannot prove: 0 <= i && i < 4
+  = counterexample: i = -1
+```
+
+- `error:` what could not be shown. The caret is the exact place.
+- `=` notes: the rule involved, often with the fix spelled out. Read them
+  all; they are written for you.
+- `cannot prove:` the goal, with your names. `len(a)` is an array's
+  length, `cur.n` a list var's index, `t.n` the index of a matched tail.
+- `counterexample:` values that satisfy every fact the checker has but
+  break the goal. Ask "why does the checker think this is possible?"
+  The answer is usually a missing `requires`, a missing `ensures` on a
+  helper, a missing loop `invariant`, or input that was never checked.
+  Array values print as `[0: 4, others: 2]` (index 0 holds 4, every
+  other index 2).
+- A failed proof is assumed afterwards, so later errors in the same
+  function hold "if the earlier ones are fixed". A type error skips the
+  rest of its statement. Errors are listed in source order, at most 10
+  per declaration; fix from the top and re-check.
+
+## Debugging a proof that fails
+
+1. **Locate the gap**: put `assert X;` lines before the failing point for
+   each fact you believe holds. The first assert that fails is the
+   missing fact.
+2. **After a loop**: anything not in the `invariant` (or the exit
+   condition) is forgotten, including array contents the loop wrote.
+   Add it to the invariant.
+3. **After a call**: the caller knows only the callee's `ensures` and
+   result type. Add the `ensures` (also for "does not change": e.g.
+   `ensures forall k :: ... a[k] == old(a)[k]`), or put the value in the
+   result type (`-> int(x + 1)`).
+4. **From input**: check the value with `if` first, or validate the
+   whole array once with a checking function `-> (ok: bool) ensures ok
+   ==> P`.
+5. **Nonlinear arithmetic or "the solver gave up"**: give intermediate
+   facts with `assert`, or prove a `lemma` by induction and call it.
+6. **Quantifiers**: guard them (`forall k :: 0 <= k && k < n ==> ...`),
+   keep them small, and split big invariants into several `invariant`
+   clauses.
+
+## Proof failures
+
+| Message | Meaning | Usual fix |
+|---|---|---|
+| `array index may be out of bounds` | No proof that `0 <= i < len(a)` here | Loop bounds in the invariant, a guard `if`, or a `requires` |
+| `array length may be negative` | `arr_new(n, v)` with `n` not known `>= 0` | Check `n` first; use `nat` parameters |
+| `slice bounds may be out of range` / `byte index may be out of bounds` | Same, for `slice` / texts | Prove `0 <= i <= j <= len(a)` / `0 <= i < len(t)` |
+| `precondition of 'f' may not hold` | A `requires` of `f` is not proved at this call (the note shows it, `(line N)`) | Establish it before the call; propagate it as your own `requires` |
+| `postcondition may not hold` | The body does not prove the `ensures` on some path | Read the counterexample for the path; fix code or weaken/strengthen invariants |
+| `assertion may not hold` | `assert P` not provable | See "Debugging" above |
+| `the loop invariant may not hold when the loop starts` | Initial values violate it | Fix initial values or the invariant (e.g. `i = 1` vs `0 <= i <= n` with `n = 0`) |
+| `the loop invariant may not be preserved by the loop body` | Some iteration breaks it (in a `for`, the note "the next iteration has 'i' one larger" means it is proved for `i + 1`) | The counterexample is one iteration's start state; strengthen the invariant with what makes the step work, or fix the body (e.g. `read_byte() % 10` can be `-1`) |
+| `cannot show this loop terminates` | The `decreases` measure does not shrink on some path; notes name the path (`on the path where ...`, `at the 'continue' on line 5`) | Change the counter on that path, or `break`. Counting up: `decreases n - i` |
+| `cannot show this recursive call terminates` | The call's measure is not smaller (`the measure n is 1 on entry and still 1 for this call`) | Recurse on smaller arguments; a `nat` or `n: nat` index gives `>= 0` |
+| `'g' needs a 'decreases' clause: it is mutually recursive with 'f', and 'f' has one` | In a call cycle all or none have measures | Add `decreases` to all |
+| `lemma 'a' is declared later; lemmas may only use earlier lemmas` | Lemma order matters (functions may be in any order) | Move the called lemma above the caller |
+| `this 'match' does not cover 'X'` | Variant `X` is reachable | Add an arm or `_`, or a `requires` that rules it out |
+| `variant 'Done' cannot be built with these indices` | Its `where` fails | Prove the condition before building |
+| `possible division by zero` | Divisor not proved `!= 0` | Guard or `requires b != 0` |
+| `'k' is declared nat but may become negative` / `field 'r' is nat but may be negative` | A `nat` gets a possibly negative value | Guard the subtraction |
+| `writing 'b.limits' may break the invariant of 'b' (book)` | A write through a field breaks the record's `requires` | Write only values that keep it; for multi-step changes take the record apart in its impl |
+| `this '+' may overflow int64` | Only with `--check-overflow` | Bound the operands with `requires` / invariants |
+| `'out' may still owe messages when it is closed` | Counted sender closed with `len(out) > 0` | Send all messages first; track `len(out)` in the loop invariant |
+| `send on 'out', which may have no message left to send` / `recv on 'rx', which may have no message left to receive` | Count not proved `> 0` | Invariant `len(rx) == k - got` and a loop bound |
+| `a loop forgets len(out) unless its invariant states it` | A counted endpoint used in a loop | Add `len(out) == ...` to the invariant |
+
+## Linearity (use exactly once)
+
+| Message | Meaning | Usual fix |
+|---|---|---|
+| `array 'a' is never freed` (`text 't' is never freed`, `list 'l' is never used up`, `customer 'c' is never used up`, `file 'f' is never closed`, `channel endpoint 'rx' (receiver[int]) is never closed`) | An owned value reaches the end of its scope on some path | `free(a)` / `close(rx)` / `close_file(f)` / return it / pass it by value / take it apart |
+| `'a' was already used up at line L` | Moved earlier (passed by value, freed, matched, sent) | Make the earlier use borrow (`&` parameter), or use the value returned by that call |
+| `'a' is used up in the 'then' branch but not in the 'else' branch` (also `in the 'X' arm but not in the 'Y' arm`) | Branches consume different linear values | Use it up in every branch (or in none, and after the `if`) |
+| `'a' is both moved and borrowed in this call` | Same value passed by value and by `&` | Pass it once |
+| `'a' and 'a' overlap, and 'f' may write 'a'` | Aliased arguments to a writing callee | Pass disjoint arrays/fields |
+| `cannot move borrowed array 'a'` / `cannot move borrowed list 't'` | A `&` parameter (or a part of a borrowed match) used by value | Return a copy, take ownership in the signature, or only read it |
+| `cannot move the field 'b.items' out of 'b': reading a field only borrows it` | `let x = b.items;`, `free(b.items)`, returning a field | Use in place, or `let bag { items } = b;` inside `impl bag` |
+| `cannot move an element out of the array 'a'` | `a[i]` of a linear enum used by value | `match a[i]` to look; `replace(a, i, Empty)` to take it |
+| `this slot result is dropped and would leak` | `replace(...)` result ignored | `free(replace(...))` or `match replace(...) { ... }` |
+| `assigning to 'buf' would leak the array it holds` | `buf = e` while `buf` still holds a value | `free(buf); buf = ...;` or `buf = grow(buf);` |
+| `'buf' is used up inside the loop, which may run many times` | Loop body consumes an outside value | Refill the `var` in the same iteration, or free it after the loop |
+| `'break' leaves array 'tmp' alive, so it would leak` | A body-local value is live at a jump | Free it before `break`/`continue` |
+| `a '_' arm would drop this list without freeing it` / `'_' would drop the field 'tail'` | `_` on an owned linear enum | Name every variant and field; `free` the parts |
+| `this temporary text would be leaked; bind it with 'let' first` | A temporary passed where the callee only borrows | `let s = text_of("x");` then pass `s`, then `free(s)` |
+| `'sum' borrows 'a', so it cannot be spawned` | Spawned function has a `&` parameter | Take it by value and use it up in the task |
+
+## Structure and types
+
+| Message | Meaning | Usual fix |
+|---|---|---|
+| `'close' is a built-in and cannot be redefined` | Built-in names (`close`, `free`, `len`, `send`, `recv`, `slice`, `replace`, `print`, ...) are reserved | Rename (`close_account`) |
+| `only functions inside 'impl box' can create a box` | Construction/destructuring outside the impl | Add a constructor function in `impl box` |
+| `argument 'o' of 'ship' has the wrong index` + `expected index Paid, got Created` | Wrong state (or other index) for this call | Call the transition that produces the needed state first |
+| `the body produces unit, but 'f' returns int` + `remove the trailing ';'` | Last expression ended with `;` | Remove the `;` |
+| `'x' cannot be assigned: it was bound with 'let'` | Assignment to a `let` | `var x = ...` |
+| `'i' cannot be assigned: it is the counter of a 'for' loop` | `for` counters are read-only | Copy into a `var`, or use `while` |
+| `a 'for' loop needs no 'decreases'` | `for` always terminates | Remove the `decreases` |
+| `'break' cannot be used inside an expression` / `this code never runs: it comes after 'break'` | `break` placement | `break;` as the last statement of its block |
+| `calls to 'f' are not allowed here: this expression is erased at compile time` | A runtime function in `assert`/contracts | Bind its result with `let` first; use a `spec fn` for properties |
+| `the 'spec fn' sq can only be used in erased code` / `a quantifier can only be used in erased code` | Spec-only feature in runtime code | Compute it with a runtime function |
+| `old(...) is only allowed in 'ensures', on a borrowed array parameter` | `old` on a scalar or an owned value | Name the old value differently (scalars do not change) |
+| `'==' compares ints, bools or enums, not str` | No string equality | `text_eq` on texts, or an enum |
+| `a 'var' holds an int, bool, str, enum or array, not box` | Records/channels cannot be `var`s | Rebind with `let r = f(r);` or keep it in a slot enum |
+| `arrays cannot hold records directly in this version` | `arr(box, n)` | `enum slot { Empty, Full(x: box) }`, `arr(slot, n)` |
+| `arr_new cannot fill an array with a text` | Arrays of texts | A slot enum holding the text |
+| `tuples cannot be parameters; pass the parts separately` | Tuple parameter | Separate parameters |
+| `a channel of the record 'part' is written without its indices: part` | `sender[part(1)]` | `sender[part]` (likewise `sender[arr(int)]`) |
+| `cannot pass arr(int, _) as type parameter 'T'` | Arrays are not type arguments | Write `arr(T, n)` in the generic signature |
+| `cannot tell which 'option' this 'None' is` | No expected type | `None[T = int]` or a type annotation |
+| `expected ';' or '}' after expression, found ...` at `return` | `return` does not exist | Make the body an expression; use `var` + `break` in loops |
+| `'cur.n' is an index of 'cur': it exists only in proofs` (or `list has no fields`) | An enum index used at runtime | Count at runtime with a `var`, or call `length` |
+
+## Runtime messages
+
+| Message | Meaning |
+|---|---|
+| `tygin: expected an integer on stdin` | `read_int()` met the end of input or a non-number; parse with `read_byte()` (patterns.md) when EOF is possible |
+| `tygin: stack overflow` | Non-tail recursion too deep for the 1 GiB main stack (`TYGIN_STACK`); use a loop or a tail call |
+| `tygin: recv on a channel with no senders left` (status 3) | Plain `recv` on an uncounted channel after every sender closed; use `closed(rx)` arms or a counted channel |
+| `tygin: deadlock: every task is waiting on a channel` (status 3) | Every task blocked; not ruled out statically |

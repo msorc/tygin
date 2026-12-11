@@ -1,0 +1,245 @@
+---
+name: tygin
+description: Write, fix and verify programs in Tygin, the verified language with Z3-checked indexed types, linear (use-exactly-once) arrays, records and lists, erased proofs and compilation to C (.tygin files, the `tygin` compiler). Use it whenever a task involves a .tygin file, the tygin CLI (check, run, fmt), or a Tygin diagnostic such as "array index may be out of bounds", "the loop invariant may not hold" or "array 'a' is never freed", even for a one-line change. Tygin's syntax and proof rules differ from Rust, Dafny and every other language, so load this before writing the first line.
+---
+
+# Writing Tygin
+
+Tygin looks like a small Rust, but every program is *proved* before it
+compiles: array indices, preconditions, postconditions, loop invariants
+and termination go to the Z3 solver, and arrays, records, lists, texts,
+files and channel endpoints are **linear** (each owned value is used up
+exactly once). The generated C has no runtime checks, so anything the
+checker cannot prove is a compile error. Expect to iterate with the
+checker; the diagnostics are designed to tell you the fix.
+
+## Workflow
+
+1. Find the compiler: `tygin` on PATH, or build it inside the Tygin
+   repository with `go build -o tygin ./cmd/tygin` and use `./tygin`.
+   It needs `z3` on PATH and `cc` (gcc or clang).
+2. Write the program (start from the skeleton below when it reads
+   input) and run `tygin check prog.tygin`. A file without `fn main` is
+   checked as a library.
+3. Read each error fully: the `=` notes name the rule and often the fix,
+   `cannot prove:` is the exact goal, and `counterexample:` gives values
+   (in your names) that break it. Fix the cause the counterexample
+   shows, then check again. All independent errors are reported at once,
+   so fix them in order and re-check.
+4. `tygin run prog.tygin < input.txt` builds with `cc -O2` and runs.
+   `tygin emit-c` shows the C.
+5. `tygin fmt prog.tygin` formats in place (`fmt -check` lists files
+   that would change). Keep code fmt-clean.
+
+Flags go **after** the file: `tygin check prog.tygin --check-overflow`
+(also proves int64 arithmetic never overflows), `-j N`, `--no-color`.
+
+When stuck on a proof, see [references/diagnostics.md](references/diagnostics.md):
+it maps each message to its usual fix and lists debugging moves
+(`assert` to locate the gap, strengthen the invariant, add an `ensures`).
+
+## Mental model
+
+- **Every int and bool has a static index.** `int(n + 1)` is an int equal
+  to `n + 1`; `nat` is an int proved `>= 0`; `bool(x < y)` equals `x < y`.
+  A parameter `x: int` names its value, so `requires 0 <= x` works, and
+  any other unbound name in a parameter type (`n` in `a: &arr(int, n)`)
+  is an implicit universal fixed by the caller. In code, `n` then means
+  `len(a)`.
+- **Contracts are the only interface.** A caller knows a callee's
+  `requires` (which it must prove), its `ensures` and its result type,
+  and nothing about its body. `fn inc(x: int) -> int = x + 1` tells the
+  caller nothing; write `-> int(x + 1)` or `ensures result == x + 1`.
+- **Loops are checked once, for an arbitrary iteration.** After a loop
+  the checker knows only the invariant, the exit condition (or a
+  `break`'s facts) and nothing else about vars and arrays the loop
+  wrote. Whatever you need after the loop goes in the `invariant`.
+- **Linear values**: arrays `arr(T, n)`, records (`type`), recursive or
+  linear enums (lists, trees, slots), `text(n)`, `file`, channel
+  endpoints. Each owned one must be `free`d / `close`d / `close_file`d,
+  returned, moved into a call by value, or (records, enums) taken apart,
+  exactly once. `&T` parameters *borrow* (read and, for arrays, write;
+  the caller keeps ownership). Both branches of every `if`/`match` must
+  use up the same values.
+- **Proofs are erased**: `assert`, `requires`, `ensures`, `invariant`,
+  `decreases`, `spec fn`, `lemma`, `axiom`, `forall`/`exists`, `old(a)`
+  and `a[i := v]` cost nothing at runtime and cannot call runtime
+  functions.
+- **Untrusted input** (`read_int()`, `read_byte()`, `read_line()`,
+  `recv`, files) has no known value. Check it with an `if` and the
+  branch knows the condition. For a property of a whole array, write a
+  checking function whose `ensures` states the fact (`ok ==> P`), so
+  later code can `requires` it.
+
+## Program skeleton: n, then n ints on stdin
+
+```tygin
+// Reads n, then n ints from stdin; prints their sum and their largest.
+// Input is untrusted: check it, then let the checker carry the fact.
+
+// Index of a largest element: the ensures says exactly what "largest" means.
+fn argmax(a: &arr(int, n)) -> (r: int)
+  requires n > 0
+  ensures 0 <= r && r < n
+  ensures forall k :: 0 <= k && k < n ==> a[k] <= a[r]
+{
+  var r = 0;
+  for i in 1..n
+    invariant 0 <= r && r < i && (forall k :: 0 <= k && k < i ==> a[k] <= a[r])
+  {
+    if a[i] > a[r] {
+      r = i;
+    }
+  }
+  r
+}
+
+fn sum(a: &arr(int, n)) -> int {
+  var s = 0;
+  for i in 0..n {
+    s = s + a[i];
+  }
+  s
+}
+
+fn main() {
+  let n = read_int();  // any int: may be negative
+  if n <= 0 {
+    println("need a positive count");
+  } else {
+    let a = arr_new(n, 0);  // proved: n >= 0
+    for i in 0..n {
+      a[i] = read_int();  // proved: 0 <= i < n == len(a)
+    }
+    println(sum(a));
+    println(a[argmax(a)]);  // in bounds by argmax's ensures
+    free(a);                // every array is used up exactly once
+  }
+}
+```
+
+`read_int()` stops the program at the end of input or on a non-number.
+For input of unknown length, read lines until `Eof` with `read_line()`
+and `parse_int(t)`, or parse bytes until `read_byte()` is `-1`
+(a ready `next_int()` helper is in
+[references/patterns.md](references/patterns.md#ints-until-the-end-of-input)).
+
+## Writing loops that verify
+
+- Prefer `for i in lo..hi invariant P { }` for counted loops: it supplies
+  `lo <= i < hi` in the body and the termination measure, and after the
+  loop `P` holds with `i == hi` (when `lo <= hi`). It takes no
+  `decreases`, and `i` cannot be assigned.
+- `while c invariant P decreases m { }` for everything else. `m` must be
+  `>= 0` and shrink on **every** path that goes on to the next
+  iteration: an early exit uses `break`, never a path that leaves the
+  counter unchanged. Count up with `decreases n - i`, not `decreases i`.
+  A `while` without `decreases` is allowed but unproved to terminate
+  (fine for input loops like `while b >= 0`).
+- State bounds in the invariant (`0 <= i && i <= n`) and every fact about
+  vars or array contents you need later: `forall k :: 0 <= k && k < i
+  ==> a[k] == v`. A loop that writes an array forgets its contents
+  except what the invariant says.
+- Several `invariant` clauses are allowed; they are conjoined. Guard
+  quantifiers with ranges (`0 <= k && k < i ==> ...`) so Z3 instantiates
+  them well.
+- After `break`, the code after the loop knows that break's facts, not
+  the invariant plus `!cond`. A `continue` must re-establish the
+  invariant.
+- No `return`, no `+=`, no `loop`: end with an expression, use `var` and
+  `break`, write `x = x + 1`.
+
+## Top pitfalls and their fixes
+
+| Symptom | Fix |
+|---|---|
+| `array index may be out of bounds` on input | Guard with `if 0 <= i && i < len(a)`, or validate once with a checking function (`ensures ok ==> P`) and `requires P` downstream |
+| `array length may be negative` | `arr_new(n, v)` needs `n >= 0`: check `n` first (`if n < 0 { ... } else { ... }`) |
+| `... may not hold` after calling your own helper | The caller sees only contracts: add an `ensures` (or an index in the result type) to the helper |
+| `assertion may not hold` after a loop | Put the fact in the loop `invariant` |
+| `cannot show this loop terminates` | Change the counter on every path that continues, or `break` on that path |
+| `array 'a' is never freed`, `list 'l' is never used up`, `channel endpoint ... is never closed`, `file 'f' is never closed` | Use it up on every path: `free(a)`, `close(tx)`, `close_file(f)`, return it, or pass it by value |
+| `'a' was already used up` | It was moved (passed by value, sent, matched, freed). Borrow instead: make the callee take `&arr(...)`/`&T` |
+| `this temporary text would be leaked` | An argument to a borrowing parameter must be a name: `let s = text_of("x"); f(s); free(s);` |
+| `only functions inside 'impl T' can create a T` | Build and destructure records only in `impl T { }` functions; elsewhere read fields (`r.f`, a borrow) and call impl functions |
+| `cannot move the field` | `let x = r.f;` would move it; use it in place (`r.f[i]`, pass `r.f` to a `&` param) or take the record apart inside its impl |
+| `arrays cannot hold records directly` | Wrap them: `enum slot { Empty, Full(o: order) }`, `arr_new(n, Empty)`, `replace(a, i, Full(o))` |
+| `cannot move an element out of the array` | `a[i]` of a linear enum borrows; `match replace(a, i, Empty) { ... }` takes it out |
+| `calls to 'f' are not allowed here` | `assert`/contracts cannot call runtime functions: bind the result with `let` first, or state the property with a `spec fn` |
+| `'==' compares ints, bools or enums, not str` | Strings cannot be compared; use `text_eq(a, b)` on texts, or an enum |
+| `expected index Paid, got Created` | A typed transition was skipped: call the transition function first (this is the point of state-indexed records) |
+| The `return` keyword gives a parse error | There is no `return`: make the body an `if`/`match` expression, or use a `var` and `break` |
+
+The full message table is in [references/diagnostics.md](references/diagnostics.md).
+
+## Modelling domain rules
+
+- **State machines**: a simple enum (`enum State { Created, Paid }`) is
+  indexed by its variant, so a record `type order(s: State, p)` with a
+  field `state: State(s)` carries its state in its type. Transition
+  functions in `impl order` take `order(Created, p)` and return
+  `order(Paid, p)`; a guard like `requires s != Shipped` restricts a
+  generic transition. Calling a transition in the wrong state is a type
+  error. Reading `o.state == Created` in an `if` refines `s` in that
+  branch.
+- **Invariants on data**: `type t(n) requires P { fields }` proves `P`
+  at every construction and every write through a field, and assumes it
+  everywhere else. `P` may mention array fields by name (`sorted(items, n)`).
+- **Decisions that carry their reason**: `enum reply(ok: bool) {
+  Fail(code: int) where !ok, Done(value: int) where ok }` and a result
+  type `reply(b != 0)`; a `match` under `requires b != 0` needs no
+  `Fail` arm.
+- **Properties of arrays**: `spec fn sorted(a: arr(int), n: int) -> bool
+  = forall i, j :: ...`, then `requires sorted(a, n)` /
+  `ensures sorted(a, n)`. `old(a)` is the contents on entry in
+  `ensures` and invariants. Permutations: import the multiset library
+  `apps/lib/mset.tygin` from the Tygin repository (the import path is
+  relative to the importing file, e.g. `import "../apps/lib/mset"`, or
+  absolute, `import "/path/to/tygin/apps/lib/mset"`) and use
+  `swap(a, i, j)` and `perm(a, old(a), n)`. A complete verified sort is
+  in [references/patterns.md](references/patterns.md#sorting-and-binary-search).
+- **Concurrency**: `spawn f(args);` moves owned values into a task.
+  Use a *counted* channel `channel[T = int, n = k](cap)` when the number
+  of messages is known: then every `recv` is proved to get a message.
+
+## What Tygin does not have (do not fight it)
+
+- No `return`, `+=`, `loop`, globals or constants (write `fn cap() ->
+  int(100) = 100`), closures, methods, traits or floats. A `str` is a
+  literal only: to compare or build strings use `text` (`text_eq`,
+  `append_text`). No assignment to scalar fields (`r.f = v`): rebuild
+  the record in its impl.
+- `var` holds ints, bools, strs, enums, arrays, texts and lists, **not
+  records or channels**: thread records through function results
+  (`let r = add(r, x);` rebinding with `let` is fine).
+- Tuples only as results: `-> (a: int, b: int)`, `let (a, b) = f();`.
+  No tuple parameters, no nested tuples.
+- Arrays cannot hold records, texts or arrays directly: use a slot enum
+  (`arr(slot, n)`). Array elements and channel messages are written
+  without indices (`arr(slot, n)`, `sender[part]`, `sender[arr(int)]`).
+- Generic type arguments are index-free plain types (int, bool, str,
+  enums, records for functions); never arrays (write `arr(T, n)` in the
+  signature). `==` in generic code fails for str and payload enums.
+- Contents are tracked only for `int`/`bool` arrays; a read from a str
+  or enum array is "some value". Lemmas take contents `arr(int)` plus a
+  separate length, never arrays or lists.
+- A loop body cannot use up a linear value created outside the loop
+  (unless it is a `var` refilled in the same iteration).
+- `print` works on ints, bools, strs, texts and simple enums only.
+- Built-in names (`close`, `free`, `len`, `send`, `recv`, `slice`,
+  `replace`, `print`, ...) cannot be redefined: name a transition
+  `close_account`, not `close`.
+
+## References
+
+- [references/syntax.md](references/syntax.md): the language in complete,
+  verified programs: declarations, types, statements, built-ins,
+  enums, generics, records, proofs, tasks, texts and files. Read it
+  before using a feature you have not used yet.
+- [references/patterns.md](references/patterns.md): verified idioms:
+  input validation, binary search, sorting with `sorted` + `perm`, lists
+  with lengths in their types, a state machine kept in a slot array,
+  word count over `read_byte`, line input into a growing buffer, a
+  parallel sum over a counted channel of records.
+- [references/diagnostics.md](references/diagnostics.md): every common
+  error message, what it means, and the usual fix; how to debug a proof.

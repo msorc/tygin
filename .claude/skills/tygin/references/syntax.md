@@ -1,0 +1,519 @@
+# Tygin syntax by example
+
+Every block here is a complete program that verifies and runs. Read the
+section for the feature you need.
+
+## Contents
+
+1. [Quick reference](#quick-reference)
+2. [Basics: functions, contracts, loops, tuples](#basics)
+3. [Types: enums, indexed enums, generics, records](#types)
+4. [Proofs: spec fn, quantifiers, old, lemmas, axioms](#proofs)
+5. [Tasks and channels](#tasks-and-channels)
+6. [Texts and files](#texts-and-files)
+7. [Imports](#imports)
+
+## Quick reference
+
+Declarations (top level, any order; lemmas may only call earlier lemmas):
+
+| Form | Notes |
+|---|---|
+| `fn f(x: int, a: &arr(int, n)) -> (r: int) requires P ensures Q decreases m { body }` | `= expr` instead of `{ body }`; no `->` means unit; `result` names an unnamed result |
+| `fn f[T: type](x: T) -> T` | generic; `f[T = int](...)` to give `T` |
+| `fn three[k]() -> int(k) requires k == 3 = 3` | static parameter, given as `three[k = 3]()` |
+| `enum State { Created, Paid }` | simple: indexed by variant; `==`, `print` work |
+| `enum shape { Circle(r: nat), Rect(w: nat, h: nat) }` | payloads, named or positional |
+| `enum reply(ok: bool) { Fail(code: int) where !ok, Done(value: int) where ok }` | indexed; `where` proved at construction |
+| `enum list(n: nat) { Nil where n == 0, Cons(head: int, tail: list(m)) where n == m + 1 }` | recursive: linear, heap |
+| `enum option[T: type] { None, Some(value: T) }` | generic enum; `None[T = int]` if the type is not clear |
+| `type order(s: State, p) requires p >= 0 { state: State(s), price: int(p) }` | record: linear; built only in its impl |
+| `impl order { fn ... }` | the only place to write `order { .. }` and `let order { .. } = o;` |
+| `spec fn sorted(a: arr(int), n: int) -> bool = ...` | erased; without `= ...` it is uninterpreted |
+| `lemma l(a: nat) requires P ensures Q decreases a { ... }` | proof by calls/induction; erased |
+| `axiom ax(a: int) requires P ensures Q` | trusted fact |
+| `import "lib/ints"` / `import "lib/stock" as stock` | at file start; path relative to this file |
+
+Types: `int`, `nat`, `bool`, `str`, `unit`, `int(e)`, `bool(e)`,
+`arr(T, n)`, `&arr(T, n)` (borrow), `text(n)`, `&text(n)`, `file`,
+`sender[T]`, `receiver[T]`, `sender[T](k)` (counted), enum and record
+names with or without indices (`order(Paid, p)`, `order` = some indices).
+Lemma/spec-fn parameters: `int`, `bool`, `arr(int)`, `arr(bool)` (contents).
+
+Statements: `let x = e;` `let x: T = e;` `let (a, b) = f();`
+`var x = e;` `var k: nat = e;` `x = e;` `a[i] = e;` `r.f[i] = e;`
+`assert P;` `while c invariant P decreases m { }`
+`for i in lo..hi invariant P { }` `break;` `continue;` `spawn f(args);`
+an expression followed by `;`.
+
+Expressions: blocks `{ s; s; e }` (last expression is the value),
+`if c { a } else if d { b } else { c }`, `match e { V(x, _) => e, W => { ... } _ => e }`,
+`select { ... }`, calls, `a[i]`, `r.f`, `len(a)`,
+`+ - * / %` (C truncation; divisor proved `!= 0`), `== != < <= > >=`,
+`&& || !`, `==>`; erased only: `forall i, j :: P`, `exists i :: P`,
+`old(a)`, `a[i := v]`, `cur.n` (an enum variable's index), `len(tx)`.
+Literals: `42`, `1_000_000`, `true`, `"text\n"`, `()`. Comments `//`, `/* */`.
+
+Built-ins:
+
+| Built-in | Notes |
+|---|---|
+| `arr_new(n, v)` | needs `n >= 0`; for a linear enum, `v` must be a variant without fields |
+| `len(a)`, `free(x)` | `free` takes arrays, records, linear enums, texts (with everything inside) |
+| `slice(a, i, j)` | owned copy of `a[i..j)`, needs `0 <= i <= j <= len(a)`; arrays and texts |
+| `replace(a, i, v)` | arrays of linear enums: puts `v` at `i`, returns the old element (owned) |
+| `print(x)`, `println(x)`, `println()` | int, bool, str, text, simple enum |
+| `read_int()` | any int, unknown; the program stops with an error at end of input or on a non-number |
+| `read_byte()` | `-1..255`, `-1` at end of input |
+| `read_line()`, `read_line_from(f)` | `Eof` or `Line(t)` (owned text) |
+| `text_of(s)`, `concat(a, b)`, `append_text(a, b)`, `append_byte(t, b)`, `byte_at(t, i)`, `t[i]`, `text_eq`, `text_cmp`, `int_to_text(x)`, `parse_int(t)` | texts; `parse_int` gives `IsInt(value)` or `NotInt` |
+| `open_read(p)`, `open_write(p)` | `OpenFailed(code)` or `Opened(f)` |
+| `write_text(f, x)`, `close_file(f)`, `remove_file(p)`, `process_id()` | files |
+| `channel[T = int](cap)`, `channel[T = int, n = k](cap)` | `(sender, receiver)`; `T = arr(int)`, `text`, a record or a linear enum also work |
+| `send(tx, v)`, `recv(rx)`, `clone(tx)`, `clone[n = j](tx)`, `close(e)` | endpoints are linear |
+| `sleep_ms(ms)` | `ms >= 0` |
+
+## Basics
+
+```tygin
+// Functions, contracts, var, loops, tuples.
+
+// Expression body. 'nat' is an int proved >= 0 at every call.
+fn twice(x: nat) -> int = 2 * x
+
+// Named result, requires/ensures, recursion with a termination measure.
+fn fact(n: nat) -> (r: int) ensures r >= 1 decreases n {
+  if n == 0 { 1 } else { n * fact(n - 1) }
+}
+
+// A parameter named x: int is also a static name usable in contracts.
+fn clamp(x: int, lo: int, hi: int) -> (r: int)
+  requires lo <= hi
+  ensures lo <= r && r <= hi
+  ensures lo <= x && x <= hi ==> r == x
+= if x < lo { lo } else if x > hi { hi } else { x }
+
+// int(e) is "an int equal to e": the result type states the value.
+fn succ(x: int) -> int(x + 1) = x + 1
+
+// No globals or constants: a function whose result type is its value.
+fn limit() -> int(100) = 100
+
+// Tuples: results only. Build with (a, b), take apart with let (a, b).
+fn divmod(a: nat, b: int) -> (q: int, r: int)
+  requires b > 0
+  ensures a == q * b + r && 0 <= r && r < b
+= (a / b, a % b)
+
+// while: invariant + decreases. Anything needed after the loop must be
+// in the invariant: the loop's vars are forgotten except for it.
+fn triangle(n: nat) -> (r: int) ensures 2 * r == n * (n + 1) {
+  var k = 0;
+  var acc = 0;
+  while k < n
+    invariant 0 <= k && k <= n && 2 * acc == k * (k + 1)
+    decreases n - k
+  {
+    k = k + 1;
+    acc = acc + k;
+  }
+  acc
+}
+
+// for i in lo..hi: i = lo .. hi-1. Bounds and measure are automatic;
+// after the loop the invariant holds with i == hi (when lo <= hi).
+fn count_even(n: nat) -> (c: int) ensures 0 <= c && c <= n {
+  var c = 0;
+  for i in 0..n invariant 0 <= c && c <= i {
+    if i % 2 != 0 {
+      continue;  // steps i too
+    }
+    c = c + 1;
+  }
+  c
+}
+
+fn main() {
+  println(twice(21));
+  println(fact(5));
+  println(clamp(15, 0, 10));
+  let y = succ(41);
+  assert y == 42;  // asserts are proved, then erased
+  let (q, r) = divmod(17, 5);
+  print(q);
+  print(" ");
+  println(r);
+  println(triangle(10));
+  println(count_even(7));
+  let cap = limit();
+  assert cap == 100;  // known from the result type
+  var k: nat = 3;     // an annotated var keeps nat on every assignment
+  k = k - 1;
+  println(k);
+}
+```
+
+- `if` is an expression; without `else` it must produce unit.
+- `let` cannot be reassigned (shadow it with another `let`); `var` can.
+- A trailing `;` after the last expression makes the block unit: "the
+  body produces unit, but 'f' returns int".
+- `&&`/`||` short-circuit, and the right side is checked assuming the
+  left (`i < n && a[i] > 0` is safe).
+
+## Types
+
+```tygin
+// Enums, indexed enums, generics and records that own arrays.
+
+// A simple enum is indexed by its variant: Color(c) is "a Color that is c".
+enum Color { Red, Green, Blue }
+
+fn next(c: Color) -> Color requires c != Blue =
+  match c { Red => Green, Green => Blue }  // Blue is unreachable: no arm needed
+
+// Payloads: copyable unless they hold arrays, records or linear enums.
+enum shape { Circle(r: nat), Rect(w: nat, h: nat), Dot }
+
+fn area3(s: shape) -> (a: int) ensures a >= 0 =
+  match s {
+    Circle(r) => 3 * r * r,
+    Rect(w, h) => w * h,
+    Dot => 0,
+  }
+
+// An indexed enum: each variant's 'where' is proved when it is built
+// and known in its match arm.
+enum reply(ok: bool) {
+  Fail(code: int) where !ok,
+  Done(value: int) where ok,
+}
+
+fn safe_div(a: int, b: int) -> reply(b != 0) =
+  if b == 0 { Fail(1) } else { Done(a / b) }
+
+fn div_nz(a: int, b: int) -> int requires b != 0 =
+  match safe_div(a, b) { Done(v) => v }  // Fail is impossible here
+
+// Generics: monomorphized; T is inferred from the arguments.
+enum option[T: type] { None, Some(value: T) }
+
+fn find_first[T: type](a: &arr(T, n), x: T) -> option[int] {
+  var r = -1;
+  for i in 0..n {
+    if a[i] == x {
+      r = i;
+      break;
+    }
+  }
+  if r < 0 { None } else { Some(r) }  // None typed by the result type
+}
+
+fn unwrap_or[T: type](o: option[T], d: T) -> T =
+  match o { Some(v) => v, None => d }
+
+// A record owning an array; its index is the array's length, and its
+// invariant may talk about the array's contents by field name.
+type scores(n)
+  requires n > 0 && (forall i :: 0 <= i && i < n ==> items[i] >= 0)
+{
+  owner: str,
+  items: arr(int, n),
+}
+
+impl scores {
+  // Constructors must say what callers may know about the contents.
+  fn open(owner: str, n: int) -> scores(n)
+    requires n > 0
+    ensures forall i :: 0 <= i && i < n ==> result.items[i] == 0
+  = scores { owner: owner, items: arr_new(n, 0) }
+}
+
+// Field reads borrow (s.items[i]); writes through a field re-prove the
+// invariant right there (here: v >= 0 keeps items non-negative).
+fn set_score(s: &scores(n), i: int, v: nat)
+  requires 0 <= i && i < n
+  ensures s.items == old(s.items)[i := v]
+{
+  s.items[i] = v;
+}
+
+fn best(s: &scores(n)) -> (b: int) ensures b >= 0 {
+  var b = 0;
+  for i in 0..n invariant b >= 0 {
+    if s.items[i] > b {
+      b = s.items[i];
+    }
+  }
+  b
+}
+
+fn main() {
+  println(next(Red));  // prints the variant name: Green
+  println(area3(Rect(2, 3)));
+  println(div_nz(7, 2));
+  let cs = arr_new(3, Red);
+  cs[2] = Blue;
+  println(unwrap_or(find_first(cs, Blue), -1));  // 2 (== works on ints, bools, simple enums; not str)
+  free(cs);
+  let s = open("ann", 3);
+  set_score(s, 1, 40);
+  assert s.items[1] == 40 && s.items[0] == 0;
+  println(best(s));
+  println(s.owner);
+  free(s);  // frees the record and its array
+}
+```
+
+- Simple enums and enums with only copyable payloads are copied freely.
+  An enum that holds an array, record, text or linear enum, or is
+  recursive, is linear.
+- `match` must cover every variant that is not *proved* impossible; `_`
+  is a catch-all (not allowed on owned linear enums, which must list
+  every variant and use up the fields).
+- Records: construction and `let T { f, g: x } = v;` only inside
+  `impl T`. A destructuring must name every linear field; scalar fields
+  may be left out. `v.f` reads (borrows) anywhere.
+- Writes through fields (`s.items[i] = v`) are allowed outside the impl
+  when the root is owned or a `&` parameter; the record invariant is
+  re-proved at once. Scalar fields cannot be assigned.
+- Generic records: `type pair[A: type, B: type] { first: A, second: B }`
+  with constructors in `impl pair`.
+
+## Proofs
+
+```tygin
+// spec fns, quantifiers, old(a), a[i := v], lemmas and axioms.
+
+// A defined spec fn is expanded where it is used (erased code only).
+spec fn all_eq(a: arr(int), n: int, v: int) -> bool =
+  forall k :: 0 <= k && k < n ==> a[k] == v
+
+// An uninterpreted spec fn plus axioms: a recursive definition.
+spec fn total(a: arr(int), n: int) -> int
+axiom total0(a: arr(int)) ensures total(a, 0) == 0
+axiom total_step(a: arr(int), n: int)
+  requires n >= 0
+  ensures total(a, n + 1) == total(a, n) + a[n]
+
+// A lemma: the ensures is the theorem, the body (calls) is the proof.
+lemma total_nonneg(a: arr(int), n: nat)
+  requires forall k :: 0 <= k && k < n ==> a[k] >= 0
+  ensures total(a, n) >= 0
+  decreases n
+{
+  if n == 0 {
+    total0(a);
+  } else {
+    total_step(a, n - 1);
+    total_nonneg(a, n - 1);
+  }
+}
+
+// Runtime code proved equal to the spec: call the axiom each step.
+fn sum(a: &arr(int, n)) -> (s: int) ensures s == total(a, n) {
+  total0(a);
+  var s = 0;
+  for i in 0..n invariant s == total(a, i) {
+    total_step(a, i);
+    s = s + a[i];
+  }
+  s
+}
+
+// old(a) is the contents on entry; a[i := v] is an erased update.
+fn fill(a: &arr(int, n), v: int) ensures all_eq(a, n, v) {
+  for i in 0..n invariant all_eq(a, i, v) {
+    a[i] = v;
+  }
+}
+
+fn set_first(a: &arr(int, n), v: int)
+  requires n > 0
+  ensures a == old(a)[0 := v]
+{
+  a[0] = v;
+}
+
+fn main() {
+  let a = arr_new(4, 0);
+  fill(a, 3);
+  set_first(a, 5);
+  assert a[0] == 5 && a[3] == 3;  // from the two ensures
+  total_nonneg(a, 4);             // facts about a's contents right now
+  let s = sum(a);                 // sum only reads a: the fact survives
+  assert s >= 0;
+  println(s);  // 14
+  free(a);
+}
+```
+
+- `assert P;` proves `P` and then assumes it. A failed proof is reported
+  and then assumed, so later errors are "assuming the earlier ones are
+  fixed".
+- Lemma facts are about the array contents *at the call*: call the
+  lemma where the contents are the ones you mean.
+- Nonlinear arithmetic can make Z3 give up: split it with `assert`s or
+  prove a lemma (`lemma mul_mono(a: nat, b: nat, c: nat) requires a <= b
+  ensures a * c <= b * c decreases c { if c > 0 { mul_mono(a, b, c - 1) } }`).
+- Mutual recursion: either every function in the cycle has `decreases`
+  or none; offset measures (`2 * s`, `2 * s + 1`) to order calls.
+
+## Tasks and channels
+
+```tygin
+// Tasks and uncounted channels: producers stop, the consumer drains
+// until every sender is closed, and select waits on several things.
+
+fn producer(from: int, count: nat, out: sender[int]) {
+  for i in 0..count {
+    send(out, from + i);
+  }
+  close(out);  // every endpoint is closed exactly once
+}
+
+// Borrowing an endpoint (&receiver) is fine in a normal call.
+fn drain(rx: &receiver[int]) -> int {
+  var s = 0;
+  var going = true;
+  while going {
+    select {
+      x = recv(rx) => {
+        s = s + x;
+      }
+      closed(rx) => {
+        going = false;  // no sender left and nothing buffered
+      }
+    }
+  }
+  s
+}
+
+// Arrays move through channels: the type leaves the length out.
+fn squares(n: nat, out: sender[arr(int)]) {
+  let a = arr_new(n, 0);
+  for i in 0..n {
+    a[i] = i * i;
+  }
+  send(out, a);
+  close(out);
+}
+
+fn main() {
+  let (tx, rx) = channel[T = int](4);  // capacity >= 1
+  spawn producer(1, 10, clone(tx));
+  spawn producer(100, 3, tx);  // the last sender is moved, not cloned
+  println(drain(rx));          // 55 + 303
+  close(rx);
+
+  let (atx, arx) = channel[T = arr(int)](1);
+  spawn squares(5, atx);
+  let got = recv(arx);  // owned, some length: check before indexing
+  if len(got) > 4 {
+    println(got[4]);  // 16
+  }
+  free(got);
+  let late = select {
+    b = recv(arx) => {  // an array message must be named and used up
+      let k = len(b);
+      free(b);
+      k
+    }
+    closed(arx) => -1,  // the sender closed: no more arrays
+    after(1000) => -2,  // timeout in ms
+  };
+  println(late);
+  close(arx);
+}
+```
+
+- `spawn f(args);`: `f` returns unit and takes no `&` parameters; its
+  arguments are moved into the task. The program ends when every task
+  is done.
+- Uncounted channels: a plain `recv` with no sender left and nothing
+  buffered stops the program (status 3); use a `closed(rx)` arm or a
+  counted channel. A `send` to a closed receiver drops the message.
+- `select` arms: `x = recv(rx) => e`, `send(tx, v) => e`,
+  `closed(rx) => e`, `closed(tx) => e`, `after(ms) => e`. It is an
+  expression; all arms have one type and use up the same linear values.
+- Counted channels: `channel[T = int, n = k](cap)`; parameters
+  `out: sender[int](k)`; `send`/`recv` prove the count `> 0` and
+  decrement it; `close(tx)` proves it is `0`; loop invariants must state
+  `len(tx) == ...`. Counted endpoints cannot be borrowed or kept in a
+  `var`. See patterns.md for a complete example.
+
+## Texts and files
+
+```tygin
+// Texts (owned byte strings) and files (linear handles).
+
+// The bytes of t, upper-cased; byte reads are proved in bounds.
+fn upper(t: &text(n)) -> text(n) {
+  var r = text_of("");
+  for i in 0..n invariant len(r) == i {
+    let b = byte_at(t, i);  // 0..255, known to the checker
+    r = append_byte(r, if 97 <= b && b <= 122 { b - 32 } else { b });
+  }
+  r
+}
+
+fn main() {
+  let base = text_of("/tmp/tygin_skill_");
+  let id = int_to_text(process_id());
+  let path = concat(base, id);  // borrows both
+  match open_write(path) {
+    OpenFailed(code) => println(code),  // a failed open must be handled
+    Opened(f) => {
+      write_text(f, "first line\nsecond\n");
+      close_file(f);  // a file must be closed exactly once
+    }
+  }
+  match open_read(path) {
+    OpenFailed(code) => println(code),
+    Opened(f) => {
+      var going = true;
+      while going {
+        match read_line_from(f) {
+          Eof => {
+            going = false;
+          }
+          Line(t) => {
+            let u = upper(t);
+            println(u);
+            free(u);
+            free(t);
+          }
+        }
+      }
+      close_file(f);
+    }
+  }
+  remove_file(path);
+  let mid = slice(path, 5, 10);  // needs 0 <= 5 <= 10 <= len(path)
+  println(mid);                  // tygin
+  if !text_eq(mid, base) {       // compare texts with text_eq / text_cmp, not ==
+    println("different");
+  }
+  free(mid);
+  free(path);
+  free(id);
+  free(base);
+}
+```
+
+- `text(n)` is linear like an array; `&text(n)` borrows. Texts are
+  immutable (`t[i] = v` is an error); build them with `append_byte` /
+  `append_text`, which use up their first argument.
+- `str` literals are not texts: `text_of("...")` makes one. Paths and
+  `write_text`/`print` accept either.
+- Arguments to borrowing parameters must be names, not temporaries
+  (`concat(text_of("a"), t)` is an error).
+
+## Imports
+
+```
+import "lib/ints"            // every declaration of lib/ints.tygin, unqualified
+import "lib/stock" as stock  // qualified: stock.item, stock.take(it, 3), stock.Low
+```
+
+Paths are relative to the importing file. Imports come first. Plain
+imports share one namespace (duplicate names are errors).

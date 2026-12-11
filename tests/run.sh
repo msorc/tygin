@@ -27,7 +27,17 @@ for f in README.md docs/*.md docs/*/*.md; do
     /^```/ && inb { inb=0; if (buf ~ /fn main/) { n++; print buf > (out "_" n ".tygin"); close(out "_" n ".tygin") } next }
     inb { buf = buf $0 "\n" }' "$f"
 done
-for f in "$tmpd"/*.tygin; do
+# The same for the Claude Code skill; its programs import "../apps/lib/..."
+# as if they sat one level inside the repository.
+mkdir -p "$tmpd/skill" && ln -s "$PWD/apps" "$tmpd/apps"
+for f in .claude/skills/tygin/*.md .claude/skills/tygin/references/*.md; do
+  [ -e "$f" ] || continue
+  awk -v out="$tmpd/skill/$(basename "$f" .md)" '
+    /^```tygin/ { inb=1; buf=""; next }
+    /^```/ && inb { inb=0; if (buf ~ /fn main/) { n++; print buf > (out "_" n ".tygin"); close(out "_" n ".tygin") } next }
+    inb { buf = buf $0 "\n" }' "$f"
+done
+for f in "$tmpd"/*.tygin "$tmpd"/skill/*.tygin; do
   [ -e "$f" ] || continue
   if $TYGIN_BIN check "$f" --no-color >/dev/null 2>/tmp/tygin_err; then pass=$((pass+1)); else echo "FAIL (docs example): $(basename "$f")"; cat /tmp/tygin_err; failn=$((failn+1)); fi
 done

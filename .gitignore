@@ -9,3 +9,5 @@ coverage.out
 /examples/hello
 !tests/stdin/*.out
 !tests/stress/*.out
+.claude/worktrees/
+.claude/scheduled_tasks.lock

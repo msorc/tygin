@@ -34,11 +34,14 @@ gets **all** of:
    `// expect: <substring of the diagnostic>`,
 3. **documentation in `docs/`**: update the page for that area, or add a
    page and link it from `docs/README.md`. Keep README.md's language tour,
-   this file's cheatsheet and invariants, and DESIGN.md's roadmap in step.
+   this file's cheatsheet and invariants, DESIGN.md's roadmap and the
+   Claude Code skill (`.claude/skills/tygin/`: SKILL.md and `references/`,
+   which teach other agents to write Tygin) in step.
 
 `tests/run.sh` also checks every complete program (a ```` ```tygin ````
-block containing `fn main`) in `README.md` and `docs/`, so docs examples
-must verify. Use fragments without `fn main` for snippets that are not
+block containing `fn main`) in `README.md`, `docs/` and the skill
+(`.claude/skills/tygin/`, checked as if one level inside the repository,
+so `import "../apps/lib/mset"` works), so these examples must verify. Use fragments without `fn main` for snippets that are not
 whole programs.
 
 ## Layout
