@@ -16,7 +16,7 @@ or becomes a general-purpose language that also verifies.
    deques of records and texts (`vec[order]` exists; a deque needs a
    ring buffer without fill values, a map values moved in and out by
    key); writing in place into an element of an array of records.
-2. **Standard library.** Facts about float values, UTF-8 texts, kqueue on
+2. **Standard library.** Facts about float values, kqueue on
    macOS, TLS on sockets; IANA time zones with daylight saving
    (`std/time` has fixed UTC offsets only).
 3. **Data structures in the type system.** Contents tracked through enum

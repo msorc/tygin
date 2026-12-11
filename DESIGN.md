@@ -639,6 +639,17 @@ defining axioms, and lemmas proved by induction, kept quantifier-free in
 their `ensures` so wrong programs get counterexamples, not timeouts.
 Bool arrays get the same through a count of trues.
 
+`std/utf8.tgn` follows the same shape for texts: the well-formedness
+table of the Unicode standard is a quantifier-free spec per byte
+position (`utf8_width_bytes`, `utf8_cp_bytes`), named by uninterpreted
+`utf8_width`/`utf8_cp` with one defining axiom each so that failed goals
+print as calls rather than as the expanded table, and whole-text
+validity and code point counts are uninterpreted functions defined by
+recursion on `n - i` with one axiom each. Decoding, validation, counting
+and encoding are ordinary Tygin over `byte_at`, masks and shifts, so
+UTF-8 needed no built-in: string literals are already the source's
+UTF-8 bytes and printing is byte for byte.
+
 `ghost let x = e;` binds a name to a static value mid-body: `e` is
 checked as erased code and `x` is bound to its index term (a fresh
 variable equal to it, for contents). Because array writes rebind the

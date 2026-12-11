@@ -1,0 +1,22 @@
+// expect: precondition of 'utf8_next' may not hold
+// utf8_next steps from a byte inside the text: at the end there is none.
+import "std/utf8"
+
+fn walk(t: &text(n)) -> int {
+  var i = 0;
+  var k = 0;
+  while i <= n
+    invariant 0 <= i && i <= n + 1 && k >= 0 && k <= i
+    decreases n + 1 - i
+  {
+    i = utf8_next(t, i);
+    k = k + 1;
+  }
+  k
+}
+
+fn main() {
+  let t = text_of("ab");
+  println(walk(t));
+  free(t);
+}

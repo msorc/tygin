@@ -1,0 +1,9 @@
+// expect: assertion may not hold
+// A lone continuation byte (0x80) starts no sequence: its width is 0.
+import "std/utf8"
+
+fn main() {
+  let t = append_byte(text_of(""), 0x80);
+  assert utf8_width(t, 1, 0) == 1;
+  free(t);
+}

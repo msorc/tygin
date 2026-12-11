@@ -1,0 +1,16 @@
+// expect: precondition of 'utf8_char' may not hold
+// utf8_char needs a well-formed sequence at i; a read line may hold any
+// bytes, so check with utf8_width_at first or use utf8_decode.
+import "std/utf8"
+
+fn main() {
+  match read_line() {
+    Eof => {}
+    Line(t) => {
+      if len(t) > 0 {
+        println(utf8_char(t, 0));
+      }
+      free(t);
+    }
+  }
+}

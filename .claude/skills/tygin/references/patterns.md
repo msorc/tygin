@@ -17,6 +17,7 @@ proof needs and where it comes from.
 9. [Line input into a growing buffer](#line-input-into-a-growing-buffer)
 10. [Collections: vec, map, set, deque](#collections-vec-map-set-deque)
 11. [Parsing and printing JSON](#parsing-and-printing-json)
+12. [UTF-8: code points of a text](#utf-8-code-points-of-a-text)
 
 The stdin skeleton (read `n`, then `n` ints; `argmax` with a `forall`
 ensures) is in SKILL.md.
@@ -822,3 +823,66 @@ clause that it is past the start and not past the end
 (`POk(v, next: int(m)) where i < m && m <= n`), `decreases n - i`
 (lexicographic `n - i, k` between mutually recursive functions), and
 free what was built on every failure path.
+
+## UTF-8: code points of a text
+
+`std/utf8.tgn` (`docs/language/utf8.md`) decodes and encodes UTF-8
+over texts, with the Unicode well-formedness rules as per-position
+specs. Walk a text with `utf8_decode` (works at any byte; `Invalid`
+where no sequence starts) and `utf8_next` (the next boundary, one byte
+past an invalid one), validate with `utf8_check`, build with
+`utf8_append`, whose `ensures` keeps `utf8_valid` and adds one to
+`utf8_length`, so a building loop carries both in its invariant.
+
+```tygin
+import "std/utf8"
+
+// The code points of t, printed; a bad byte as '?'.
+fn dump(t: &text(n)) {
+  var i = 0;
+  while i < n invariant 0 <= i && i <= n decreases n - i {
+    match utf8_decode(t, i) {
+      Char(c) => println(c),
+      Invalid => println("?"),
+    }
+    i = utf8_next(t, i);
+  }
+}
+
+// A valid text of k copies of code point c.
+fn repeat(c: int, k: nat) -> (r: text(m))
+  requires utf8_scalar(c)
+  ensures utf8_valid(r, m) && utf8_length(r, m) == k
+{
+  var r = text_of("");
+  utf8_valid_step(r, 0, 0);  // unfold the definitions at the empty text
+  utf8_count_step(r, 0, 0);
+  for j in 0..k invariant utf8_valid(r, len(r)) && utf8_length(r, len(r)) == j {
+    r = utf8_append(r, c);
+  }
+  r
+}
+
+fn main() {
+  let t = repeat(0x20AC, 3);  // "€€€": 9 bytes, 3 code points
+  println(f"{t} {len(t)} {utf8_count(t)} {utf8_check(t)}");
+  dump(t);
+  free(t);
+  match read_line() {
+    Eof => {}
+    Line(l) => {
+      if utf8_check(l) {
+        println(utf8_count(l));
+      } else {
+        println("not UTF-8");
+      }
+      free(l);
+    }
+  }
+}
+```
+
+`utf8_char(t, i)` (the code point without the enum) needs
+`utf8_width(t, n, i) > 0`: guard it with `if utf8_width_at(t, i) > 0`.
+To make the solver look at known bytes (a literal), call
+`utf8_width_def(t, n, i)` / `utf8_cp_def(t, n, i)` first.

@@ -1,0 +1,9 @@
+// expect: precondition of 'utf8_append' may not hold
+// U+D800 is a surrogate: it has no UTF-8 encoding, so it is rejected.
+import "std/utf8"
+
+fn main() {
+  let t = utf8_append(text_of("a"), 0xD800);
+  println(t);
+  free(t);
+}

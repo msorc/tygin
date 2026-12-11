@@ -417,8 +417,10 @@ Each result is owned and must be freed.
 
 ## Limits
 
-- Texts are byte strings: there is no UTF-8 decoding, and `len` counts
-  bytes.
+- Texts are byte strings: `len`, `byte_at` and `slice` count bytes.
+  String literals hold the UTF-8 bytes of the source and `print` writes
+  bytes as they are; decoding, validating, counting and encoding code
+  points is `std/utf8` ([UTF-8](utf8.md)).
 - The contents of a `concat`, `int_to_text` or read line are not
   tracked, only their lengths (a `slice` has the bytes of its source); equality and order are runtime
   functions (`text_eq`, `text_cmp`), not static facts.

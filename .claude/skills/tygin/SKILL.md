@@ -368,6 +368,17 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   parts, `date_add_days(d, n)` uses `d` up. `free(d)` when done.
   `file_info(path)` gives `Info(size, kind, mtime_s)` or `InfoFailed(code)`;
   `file_exists(path)` a bool.
+- **UTF-8**: texts are bytes; `import "std/utf8"` reads them as code
+  points. `match utf8_decode(t, i) { Char(c) => ..., Invalid => ... }`
+  (any `i`; `c` is proved a scalar value) and `i = utf8_next(t, i)`
+  (`requires i < n`, `i < result <= n`) walk a text with `decreases n -
+  i`; `utf8_check(t)` (`== utf8_valid(t, n)`), `utf8_count(t)`,
+  `utf8_append(t, c)` (needs `utf8_scalar(c)`, check input with
+  `utf8_is_scalar(c)`; keeps a valid text valid), `utf8_encode(c)`.
+  `utf8_char(t, i)` needs `utf8_width(t, n, i) > 0`: test
+  `utf8_width_at(t, i) > 0` first. Literals are UTF-8 already
+  (`text_of("é")` is a `text(2)`). See
+  [references/patterns.md](references/patterns.md#utf-8-code-points-of-a-text).
 - **Files, directories, sockets**: `file`, `conn`, `listener` and `udp` are
   linear handles (`close_file`, `close_conn`, `close_listener`, `close_udp`); every
   fallible call returns an enum to `match` (`Opened(f)`, `Listed(names)`,

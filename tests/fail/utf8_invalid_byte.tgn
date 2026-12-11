@@ -1,0 +1,19 @@
+// expect: postcondition may not hold
+// Appending a raw byte does not keep a text valid: 0xFF never occurs in
+// UTF-8, so the ensures fails.
+import "std/utf8"
+
+fn push_ff(t: text(n)) -> (r: text(n + 1))
+  requires utf8_valid(t, n)
+  ensures utf8_valid(r, n + 1)
+{
+  let r = append_byte(t, 0xFF);
+  utf8_valid_step(r, n + 1, n);
+  utf8_valid_step(r, n + 1, n + 1);
+  r
+}
+
+fn main() {
+  let t = push_ff(text_of(""));
+  free(t);
+}

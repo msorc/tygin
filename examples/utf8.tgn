@@ -1,0 +1,150 @@
+// UTF-8 from std/utf8: decoding code points at byte offsets, walking a
+// text boundary by boundary, counting, validating and building texts
+// from code points (proved valid).
+import "std/utf8"
+
+// c in hex with at least four digits, as in U+00E9.
+fn hex(c: int) -> text requires 0 <= c && c <= 0x10FFFF {
+  var digits = 4;
+  if c > 0xFFFF {
+    digits = if c > 0xFFFFF { 6 } else { 5 };
+  }
+  var r = text_of("");
+  for k in 0..digits rev invariant true {
+    let d = (c >> (4 * k)) & 0xF;
+    r = append_byte(r, if d < 10 { 48 + d } else { 55 + d });
+  }
+  r
+}
+
+// Prints each code point of t with its byte offset; an invalid byte
+// prints as "bad".
+fn show_chars(t: &text(n)) {
+  var i = 0;
+  while i < n invariant 0 <= i && i <= n decreases n - i {
+    match utf8_decode(t, i) {
+      Char(c) => {
+        let h = hex(c);
+        println(f"  {i}: U+{h}");
+        free(h);
+      }
+      Invalid => println(f"  {i}: bad byte {byte_at(t, i)}"),
+    }
+    i = utf8_next(t, i);
+  }
+}
+
+// A text of the code points in cps, proved valid UTF-8 with exactly k
+// code points: utf8_append keeps a valid text valid, one more each time.
+fn encode_all(cps: &arr(int, k)) -> (r: text(m))
+  requires forall j :: 0 <= j && j < k ==> utf8_scalar(cps[j])
+  ensures utf8_valid(r, m) && utf8_length(r, m) == k
+{
+  var r = text_of("");
+  utf8_valid_step(r, 0, 0);
+  utf8_count_step(r, 0, 0);
+  for j in 0..k invariant utf8_valid(r, len(r)) && utf8_length(r, len(r)) == j {
+    r = utf8_append(r, cps[j]);
+  }
+  r
+}
+
+fn main() {
+  let t = text_of("héllo €𝄞");
+  // The bytes of a literal are known, so this is proved, not run (the
+  // two axioms open utf8_width and utf8_cp up to the bytes):
+  utf8_width_def(t, 14, 1);
+  utf8_cp_def(t, 14, 1);
+  assert utf8_width(t, 14, 1) == 2 && utf8_cp(t, 14, 1) == 0xE9;
+  println(f"{t}: {len(t)} bytes, {utf8_count(t)} code points, valid {utf8_check(t)}");
+  show_chars(t);
+  free(t);
+
+  // C0 80 is an overlong NUL, ED A0 80 a surrogate, F0 9F a cut-off.
+  var bad = text_of("a");
+  bad = append_byte(bad, 0xC0);
+  bad = append_byte(bad, 0x80);
+  bad = append_byte(bad, 0xED);
+  bad = append_byte(bad, 0xA0);
+  bad = append_byte(bad, 0x80);
+  bad = append_byte(bad, 0xF0);
+  bad = append_byte(bad, 0x9F);
+  println(f"{len(bad)} bytes, {utf8_count(bad)} steps, valid {utf8_check(bad)}");
+  show_chars(bad);
+  free(bad);
+
+  let cps = arr_new(4, 0x41);
+  cps[1] = 0x3B1;
+  cps[2] = 0x20AC;
+  cps[3] = 0x1F600;
+  let s = encode_all(cps);
+  println(f"{s}: {len(s)} bytes, {utf8_count(s)} code points");
+  free(s);
+  free(cps);
+}
+
+// The code point at i, or -1 where none starts.
+fn decoded(t: &text(n), i: int) -> int =
+  match utf8_decode(t, i) {
+    Char(c) => c,
+    Invalid => -1,
+  }
+
+test fn decodes_each_width() {
+  let t = text_of("aé€𝄞");
+  expect_eq(utf8_width_at(t, 0), 1);
+  expect_eq(utf8_width_at(t, 1), 2);
+  expect_eq(utf8_width_at(t, 3), 3);
+  expect_eq(utf8_width_at(t, 6), 4);
+  expect_eq(decoded(t, 1), 0xE9);
+  expect_eq(decoded(t, 3), 0x20AC);
+  expect_eq(decoded(t, 6), 0x1D11E);
+  expect_eq(utf8_width_at(t, 2), 0);  // a continuation byte starts nothing
+  expect_eq(utf8_count(t), 4);
+  expect(utf8_check(t));
+  free(t);
+}
+
+test fn round_trips() {
+  // Every boundary case of the encoding: decode(encode(c)) == c.
+  let cps = arr_new(9, 0);
+  cps[1] = 0x7F;
+  cps[2] = 0x80;
+  cps[3] = 0x7FF;
+  cps[4] = 0x800;
+  cps[5] = 0xD7FF;
+  cps[6] = 0xE000;
+  cps[7] = 0xFFFF;
+  cps[8] = 0x10FFFF;
+  for i in 0..9 {
+    let c = cps[i];
+    if utf8_is_scalar(c) {
+      let t = utf8_encode(c);
+      expect_eq(utf8_char(t, 0), c);
+      expect_eq(utf8_next(t, 0), len(t));
+      expect(utf8_check(t));
+      free(t);
+    } else {
+      expect(false);
+    }
+  }
+  free(cps);
+}
+
+test fn rejects_bad_bytes() {
+  var t = text_of("");
+  t = append_byte(t, 0xE0);
+  t = append_byte(t, 0x80);  // overlong: E0 needs A0..BF next
+  t = append_byte(t, 0x80);
+  expect_eq(utf8_width_at(t, 0), 0);
+  expect(!utf8_check(t));
+  expect_eq(utf8_count(t), 3);
+  free(t);
+  var u = text_of("");
+  u = append_byte(u, 0xF4);
+  u = append_byte(u, 0x90);  // above U+10FFFF
+  u = append_byte(u, 0x80);
+  u = append_byte(u, 0x80);
+  expect_eq(utf8_width_at(u, 0), 0);
+  free(u);
+}

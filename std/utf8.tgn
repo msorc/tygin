@@ -1,0 +1,389 @@
+// UTF-8 over texts, proved.
+//
+// A text is bytes. This file reads those bytes as UTF-8 (Unicode,
+// Table 3-7 "Well-Formed UTF-8 Byte Sequences") and writes code points
+// back as bytes. The specs work position by position: utf8_width(t, n, i)
+// says whether a well-formed sequence starts at byte i of t (and how many
+// bytes it has), utf8_cp(t, n, i) is the code point it encodes. Nothing
+// here needs a quantifier, so the solver answers fast both when a proof
+// holds and when it does not.
+//
+//   utf8_is_scalar(c)     bool: c is a scalar value (== utf8_scalar)
+//   utf8_check(&t)        bool: the whole text is UTF-8 (== utf8_valid)
+//   utf8_decode(&t, i)    Char(cp) or Invalid at byte i (cp in range,
+//                         no surrogates, no overlong forms: proved)
+//   utf8_char(&t, i)      the code point at i where utf8_width(..) > 0
+//   utf8_width_at(&t, i)  0 (no sequence starts at i) or 1..4
+//   utf8_next(&t, i)      the next boundary: i + width, or i + 1 past an
+//                         invalid byte (which reads as one U+FFFD)
+//   utf8_count(&t)        the number of code points (invalid bytes count 1)
+//   utf8_append(t, cp)    t followed by the bytes of cp (uses t up)
+//   utf8_encode(cp)       a new text holding cp
+//   utf8_keep_valid(..)   lemma: adding bytes after a valid text keeps it
+//                         valid (and adds up the code points)
+//
+// Decoding what utf8_append wrote gives the code point back: that is in
+// utf8_append's ensures (round trip), and utf8_keep_valid extends it to
+// the whole text.
+
+overflow check
+
+// c is a Unicode scalar value: a code point that is not a surrogate.
+spec fn utf8_scalar(c: int) -> bool =
+  0 <= c && c <= 0x10FFFF && (c < 0xD800 || c > 0xDFFF)
+
+// The number of bytes UTF-8 uses for c.
+spec fn utf8_size(c: int) -> int =
+  if c < 0x80 { 1 } else if c < 0x800 { 2 } else if c < 0x10000 { 3 } else { 4 }
+
+// Byte j of t, or -1 outside 0..n-1 (so a cut-off sequence is invalid).
+spec fn utf8_byte(t: arr(int), n: int, j: int) -> int =
+  if 0 <= j && j < n { t[j] } else { -1 }
+
+// b is a continuation byte 10xxxxxx.
+spec fn utf8_cont(b: int) -> bool = 0x80 <= b && b <= 0xBF
+
+// The second byte of a 3-byte sequence led by b0: E0 needs A0..BF (no
+// overlong form), ED needs 80..9F (no surrogate).
+spec fn utf8_second3(b0: int, b1: int) -> bool =
+  if b0 == 0xE0 {
+    0xA0 <= b1 && b1 <= 0xBF
+  } else if b0 == 0xED {
+    0x80 <= b1 && b1 <= 0x9F
+  } else {
+    utf8_cont(b1)
+  }
+
+// The second byte of a 4-byte sequence led by b0: F0 needs 90..BF (no
+// overlong form), F4 needs 80..8F (nothing above U+10FFFF).
+spec fn utf8_second4(b0: int, b1: int) -> bool =
+  if b0 == 0xF0 {
+    0x90 <= b1 && b1 <= 0xBF
+  } else if b0 == 0xF4 {
+    0x80 <= b1 && b1 <= 0x8F
+  } else {
+    utf8_cont(b1)
+  }
+
+// The length of the well-formed sequence starting at byte i, or 0 if
+// none does (a bad lead byte, a bad continuation, or the end of t), as
+// a formula over the bytes. Contracts use utf8_width below.
+spec fn utf8_width_bytes(t: arr(int), n: int, i: int) -> int =
+  if utf8_byte(t, n, i) < 0 {
+    0
+  } else if utf8_byte(t, n, i) <= 0x7F {
+    1
+  } else if utf8_byte(t, n, i) < 0xC2 {
+    0
+  } else if utf8_byte(t, n, i) <= 0xDF {
+    if utf8_cont(utf8_byte(t, n, i + 1)) { 2 } else { 0 }
+  } else if utf8_byte(t, n, i) <= 0xEF {
+    if utf8_second3(utf8_byte(t, n, i), utf8_byte(t, n, i + 1)) && utf8_cont(utf8_byte(t, n, i + 2)) {
+      3
+    } else {
+      0
+    }
+  } else if utf8_byte(t, n, i) <= 0xF4 {
+    if utf8_second4(utf8_byte(t, n, i), utf8_byte(t, n, i + 1)) && utf8_cont(utf8_byte(t, n, i + 2)) && utf8_cont(utf8_byte(t, n, i + 3)) {
+      4
+    } else {
+      0
+    }
+  } else {
+    0
+  }
+
+// The code point of the sequence at byte i (meaningful where
+// utf8_width(t, n, i) > 0), as a formula over the bytes.
+spec fn utf8_cp_bytes(t: arr(int), n: int, i: int) -> int =
+  if t[i] <= 0x7F {
+    t[i]
+  } else if t[i] <= 0xDF {
+    (t[i] - 0xC0) * 64 + (t[i + 1] - 0x80)
+  } else if t[i] <= 0xEF {
+    (t[i] - 0xE0) * 4096 + (t[i + 1] - 0x80) * 64 + (t[i + 2] - 0x80)
+  } else {
+    (t[i] - 0xF0) * 262144 + (t[i + 1] - 0x80) * 4096 + (t[i + 2] - 0x80) * 64
+      + (t[i + 3] - 0x80)
+  }
+
+// The width and the code point at byte i, by name: a failed proof shows
+// utf8_width(t, n, i), not the formula. The two axioms are their
+// definitions (each just names the formula above); call them to let the
+// solver see the bytes, as in assert after utf8_width_def(t, n, i).
+spec fn utf8_width(t: arr(int), n: int, i: int) -> int
+spec fn utf8_cp(t: arr(int), n: int, i: int) -> int
+
+axiom utf8_width_def(t: arr(int), n: int, i: int)
+  ensures utf8_width(t, n, i) == utf8_width_bytes(t, n, i)
+
+axiom utf8_cp_def(t: arr(int), n: int, i: int)
+  ensures utf8_cp(t, n, i) == utf8_cp_bytes(t, n, i)
+
+// How far one step from byte i goes: a whole sequence, or one byte past
+// an invalid one.
+spec fn utf8_step(t: arr(int), n: int, i: int) -> int =
+  if utf8_width(t, n, i) == 0 { 1 } else { utf8_width(t, n, i) }
+
+// t[i..n) is a sequence of well-formed sequences, and the number of
+// steps (code points, an invalid byte counting one) from i to n. Both
+// are defined by recursion on n - i in the two axioms below (each step
+// moves i forward by 1..4 and stops at n, so the definitions have
+// exactly one solution). These four axioms are the trusted facts of
+// this file.
+spec fn utf8_valid_from(t: arr(int), n: int, i: int) -> bool
+spec fn utf8_count_from(t: arr(int), n: int, i: int) -> int
+
+axiom utf8_valid_step(t: arr(int), n: int, i: int)
+  requires 0 <= i && i <= n
+  ensures utf8_valid_from(t, n, i) == (i == n || utf8_width(t, n, i) > 0 && utf8_valid_from(t, n, i + utf8_width(t, n, i)))
+
+axiom utf8_count_step(t: arr(int), n: int, i: int)
+  requires 0 <= i && i <= n
+  ensures utf8_count_from(t, n, i) == (if i == n { 0 } else { 1 + utf8_count_from(t, n, i + utf8_step(t, n, i)) })
+
+// The whole text is UTF-8, and its number of code points.
+spec fn utf8_valid(t: arr(int), n: int) -> bool = utf8_valid_from(t, n, 0)
+spec fn utf8_length(t: arr(int), n: int) -> int = utf8_count_from(t, n, 0)
+
+// A sequence that starts somewhere fits in t and encodes a scalar value
+// in its shortest form: decoding is proved against this.
+lemma utf8_width_facts(t: arr(int), n: int, i: int)
+  requires utf8_width(t, n, i) > 0
+  ensures 0 <= i && i + utf8_width(t, n, i) <= n && utf8_width(t, n, i) <= 4
+  ensures utf8_scalar(utf8_cp(t, n, i))
+  ensures utf8_size(utf8_cp(t, n, i)) == utf8_width(t, n, i)
+{
+  utf8_width_def(t, n, i);
+  utf8_cp_def(t, n, i);
+}
+
+// The result of utf8_decode: the code point and the width at a byte.
+// Char's where says utf8_scalar(c) && utf8_size(c) == w, spelled out.
+enum utf8_decoded(w, c) {
+  Invalid where w == 0,
+  Char(cp: int(c)) where 0 <= c && c <= 0x10FFFF && (c < 0xD800 || c > 0xDFFF) && w == (if c < 0x80 { 1 } else if c < 0x800 { 2 } else if c < 0x10000 { 3 } else { 4 }),
+}
+
+// Whether c can be encoded: a scalar value (check input with this
+// before utf8_append).
+fn utf8_is_scalar(c: int) -> bool(utf8_scalar(c)) =
+  0 <= c && c <= 0x10FFFF && (c < 0xD800 || c > 0xDFFF)
+
+// Byte j of t, or -1 outside it.
+fn utf8_byte_at(t: &text(n), j: int) -> int(utf8_byte(t, n, j))
+  ensures -1 <= result && result <= 255
+= if 0 <= j && j < n { byte_at(t, j) } else { -1 }
+
+// 10xxxxxx, with a mask.
+fn utf8_is_cont(b: int) -> bool(utf8_cont(b)) requires -1 <= b && b <= 255 =
+  b & 0xC0 == 0x80
+
+// The width of the sequence at byte i (0 if none starts there).
+fn utf8_width_at(t: &text(n), i: int) -> int(utf8_width(t, n, i))
+  ensures 0 <= result && result <= 4
+{
+  utf8_width_def(t, n, i);
+  let b0 = utf8_byte_at(t, i);
+  if b0 < 0 {
+    0
+  } else if b0 <= 0x7F {
+    1
+  } else if b0 < 0xC2 {
+    0
+  } else if b0 <= 0xDF {
+    if utf8_is_cont(utf8_byte_at(t, i + 1)) { 2 } else { 0 }
+  } else if b0 <= 0xEF {
+    let b1 = utf8_byte_at(t, i + 1);
+    let ok1 = if b0 == 0xE0 {
+      0xA0 <= b1 && b1 <= 0xBF
+    } else if b0 == 0xED {
+      0x80 <= b1 && b1 <= 0x9F
+    } else {
+      utf8_is_cont(b1)
+    };
+    if ok1 && utf8_is_cont(utf8_byte_at(t, i + 2)) { 3 } else { 0 }
+  } else if b0 <= 0xF4 {
+    let b1 = utf8_byte_at(t, i + 1);
+    let ok1 = if b0 == 0xF0 {
+      0x90 <= b1 && b1 <= 0xBF
+    } else if b0 == 0xF4 {
+      0x80 <= b1 && b1 <= 0x8F
+    } else {
+      utf8_is_cont(b1)
+    };
+    if ok1 && utf8_is_cont(utf8_byte_at(t, i + 2)) && utf8_is_cont(utf8_byte_at(t, i + 3)) {
+      4
+    } else {
+      0
+    }
+  } else {
+    0
+  }
+}
+
+// The code point of the sequence at byte i, which must be well formed.
+fn utf8_char(t: &text(n), i: int) -> (c: int)
+  requires utf8_width(t, n, i) > 0
+  ensures c == utf8_cp(t, n, i) && utf8_scalar(c) && utf8_size(c) == utf8_width(t, n, i)
+{
+  utf8_width_facts(t, n, i);
+  utf8_width_def(t, n, i);
+  utf8_cp_def(t, n, i);
+  let b0 = byte_at(t, i);
+  if b0 <= 0x7F {
+    b0
+  } else if b0 <= 0xDF {
+    ((b0 & 0x1F) << 6) + (byte_at(t, i + 1) & 0x3F)
+  } else if b0 <= 0xEF {
+    ((b0 & 0x0F) << 12) + ((byte_at(t, i + 1) & 0x3F) << 6)
+      + (byte_at(t, i + 2) & 0x3F)
+  } else {
+    ((b0 & 0x07) << 18) + ((byte_at(t, i + 1) & 0x3F) << 12)
+      + ((byte_at(t, i + 2) & 0x3F) << 6) + (byte_at(t, i + 3) & 0x3F)
+  }
+}
+
+// The code point at byte i, or Invalid where no sequence starts.
+fn utf8_decode(t: &text(n), i: int) -> utf8_decoded(utf8_width(t, n, i), utf8_cp(t, n, i)) {
+  if utf8_width_at(t, i) == 0 {
+    Invalid
+  } else {
+    Char(utf8_char(t, i))
+  }
+}
+
+// The next boundary after byte i: past the sequence there, or one byte
+// further when it is invalid.
+fn utf8_next(t: &text(n), i: int) -> (j: int)
+  requires 0 <= i && i < n
+  ensures j == i + utf8_step(t, n, i) && i < j && j <= n
+{
+  let w = utf8_width_at(t, i);
+  if w == 0 {
+    i + 1
+  } else {
+    utf8_width_facts(t, n, i);
+    i + w
+  }
+}
+
+// Whether the whole text is UTF-8.
+fn utf8_check(t: &text(n)) -> bool(utf8_valid(t, n)) {
+  var i = 0;
+  var ok = true;
+  while ok && i < n
+    invariant 0 <= i && i <= n
+    invariant utf8_valid(t, n) == (ok && utf8_valid_from(t, n, i))
+    decreases n - i, if ok { 1 } else { 0 }
+  {
+    utf8_valid_step(t, n, i);
+    let w = utf8_width_at(t, i);
+    if w == 0 {
+      ok = false;
+    } else {
+      utf8_width_facts(t, n, i);
+      i = i + w;
+    }
+  }
+  if ok {
+    utf8_valid_step(t, n, i);
+  }
+  ok
+}
+
+// The number of code points in t (an invalid byte counts as one, like
+// the U+FFFD a lenient decoder shows for it).
+fn utf8_count(t: &text(n)) -> (r: int)
+  ensures r == utf8_length(t, n) && 0 <= r && r <= n
+{
+  var i = 0;
+  var r = 0;
+  while i < n
+    invariant 0 <= i && i <= n && 0 <= r && r <= i
+    invariant utf8_length(t, n) == r + utf8_count_from(t, n, i)
+    decreases n - i
+  {
+    utf8_count_step(t, n, i);
+    i = utf8_next(t, i);
+    r = r + 1;
+  }
+  utf8_count_step(t, n, i);
+  r
+}
+
+// If r starts with the n bytes of t and r is valid from n, then where
+// t[i..n) is valid, r is valid from i, with the code points of both: adding
+// bytes after a valid text keeps it valid (utf8_append uses it with
+// i = 0).
+lemma utf8_keep_valid(t: arr(int), n: int, r: arr(int), m: int, i: int)
+  requires 0 <= i && i <= n && n <= m
+  requires forall k :: 0 <= k && k < n ==> r[k] == t[k]
+  requires utf8_valid_from(r, m, n)
+  ensures utf8_valid_from(t, n, i) ==> utf8_valid_from(r, m, i)
+  ensures utf8_valid_from(t, n, i) ==> utf8_count_from(r, m, i) == utf8_count_from(t, n, i) + utf8_count_from(r, m, n)
+  decreases n - i
+{
+  utf8_count_step(t, n, i);
+  utf8_valid_step(t, n, i);
+  if i < n && utf8_width(t, n, i) > 0 {
+    utf8_width_facts(t, n, i);
+    utf8_width_def(t, n, i);
+    utf8_width_def(r, m, i);
+    assert r[i] == t[i];
+    assert utf8_width(t, n, i) < 2 || r[i + 1] == t[i + 1];
+    assert utf8_width(t, n, i) < 3 || r[i + 2] == t[i + 2];
+    assert utf8_width(t, n, i) < 4 || r[i + 3] == t[i + 3];
+    utf8_keep_valid(t, n, r, m, i + utf8_width(t, n, i));
+    utf8_valid_step(r, m, i);
+    utf8_count_step(r, m, i);
+  }
+}
+
+// t followed by the UTF-8 bytes of c. The bytes of t stay, decoding at
+// byte n gives c back, and a valid t stays valid with one code point
+// more.
+fn utf8_append(t: text(n), c: int) -> (r: text(n + utf8_size(c)))
+  requires utf8_scalar(c)
+  ensures forall k :: 0 <= k && k < n ==> r[k] == t[k]
+  ensures utf8_width(r, n + utf8_size(c), n) == utf8_size(c)
+  ensures utf8_cp(r, n + utf8_size(c), n) == c
+  ensures utf8_valid(t, n) ==> utf8_valid(r, n + utf8_size(c))
+  ensures utf8_valid(t, n) ==> utf8_length(r, n + utf8_size(c)) == utf8_length(t, n) + 1
+{
+  ghost let t0 = t;
+  let r = if c < 0x80 {
+    append_byte(t, c)
+  } else if c < 0x800 {
+    append_byte(append_byte(t, 0xC0 + (c >> 6)), 0x80 + (c & 0x3F))
+  } else if c < 0x10000 {
+    let a = append_byte(t, 0xE0 + (c >> 12));
+    let b = append_byte(a, 0x80 + ((c >> 6) & 0x3F));
+    append_byte(b, 0x80 + (c & 0x3F))
+  } else {
+    let a = append_byte(t, 0xF0 + (c >> 18));
+    let b = append_byte(a, 0x80 + ((c >> 12) & 0x3F));
+    let d = append_byte(b, 0x80 + ((c >> 6) & 0x3F));
+    append_byte(d, 0x80 + (c & 0x3F))
+  };
+  utf8_width_def(r, n + utf8_size(c), n);
+  utf8_cp_def(r, n + utf8_size(c), n);
+  utf8_valid_step(r, n + utf8_size(c), n + utf8_size(c));
+  utf8_valid_step(r, n + utf8_size(c), n);
+  utf8_count_step(r, n + utf8_size(c), n + utf8_size(c));
+  utf8_count_step(r, n + utf8_size(c), n);
+  utf8_keep_valid(t0, n, r, n + utf8_size(c), 0);
+  r
+}
+
+// A new text holding the bytes of c.
+fn utf8_encode(c: int) -> (r: text(utf8_size(c)))
+  requires utf8_scalar(c)
+  ensures utf8_width(r, utf8_size(c), 0) == utf8_size(c) && utf8_cp(r, utf8_size(c), 0) == c
+  ensures utf8_valid(r, utf8_size(c))
+{
+  let r = utf8_append(text_of(""), c);
+  utf8_valid_step(r, utf8_size(c), 0);
+  utf8_valid_step(r, utf8_size(c), utf8_size(c));
+  r
+}
