@@ -287,7 +287,7 @@ func (c *cloner) expr(e Expr) Expr {
 func (c *cloner) stmt(s Stmt) Stmt {
 	switch s := s.(type) {
 	case *LetS:
-		return &LetS{Pos: s.Pos, Name: s.Name, Ty: c.ty(s.Ty), Val: c.expr(s.Val)}
+		return &LetS{Pos: s.Pos, Name: s.Name, Ty: c.ty(s.Ty), Val: c.expr(s.Val), Ghost: s.Ghost}
 	case *AssertS:
 		return &AssertS{Pos: s.Pos, Cond: c.expr(s.Cond), Assume: s.Assume}
 	case *AssignIdxS:

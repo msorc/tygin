@@ -60,7 +60,8 @@ fn replace_first(a: &arr(int, n), v: int)
 }
 
 // A permutation keeps the number of occurrences of every value, so a
-// value present before sorting is still present after.
+// value present before sorting is still present after. 'input' is a
+// ghost: a name for the contents before sorting, for the proofs only.
 fn main() {
   let a = arr_new(6, 0);
   a[0] = 42;
@@ -69,11 +70,12 @@ fn main() {
   a[3] = 3;
   a[4] = 25;
   a[5] = 7;
-  mset_has(a, 6, 2);
-  assert mset(a, 6)[19] >= 1;
+  ghost let input = a;
   sort(a);
   reverse(a);
-  assert mset(a, 6)[19] >= 1;
+  assert perm(a, input, 6);
+  mset_has(input, 6, 2);       // 19 is in the input ...
+  assert mset(a, 6)[19] >= 1;  // ... so it is in the result
   var i = 0;
   while i < 6 invariant 0 <= i && i <= 6 decreases 6 - i {
     print(a[i]);

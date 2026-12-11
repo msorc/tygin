@@ -48,6 +48,11 @@ fn twice(o: option[int]) -> option[int] {
   let v = o?;
   Some(v + v)
 }
+fn snap(a: &arr(int, n)) requires n > 0 {
+  ghost let s = a;
+  a[0] = 1;
+  assert s[0] == old(a)[0];
+}
 `
 	prog, perr := syntax.Parse(src)
 	if perr != nil {
@@ -86,6 +91,8 @@ fn twice(o: option[int]) -> option[int] {
 		{31, 7, "h: float"},
 		{35, 7, "v: int"}, // bound from the Ok value of 'o?'
 		{36, 8, "v: int"},
+		{39, 13, "ghost s: arr(int)"}, // a ghost, at its binding
+		{41, 10, "ghost s: arr(int)"}, // and at a use
 	} {
 		if got := at(c.line, c.col); !strings.Contains(got, c.want) {
 			t.Errorf("%d:%d: got %q, want %q", c.line, c.col, got, c.want)

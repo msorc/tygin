@@ -358,6 +358,7 @@ type binding struct {
 	view     bool // a payload bound by a borrowed 'match': read-only
 	counter  bool // the counter of a 'for' loop: immutable, stepped by the loop
 	captured bool // a closure's copy of a local of the enclosing function (closure.go)
+	ghost    bool // bound by 'ghost let': a static value, only for erased code (spec.go)
 
 	// lent: borrowed from a '&' parameter (directly, through fields
 	// bound by matching it, or by a 'var' stepping through it), so the

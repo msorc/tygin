@@ -9,6 +9,54 @@ machine code.
 assumes it. Asserts are erased, and calling runtime functions inside them
 is not allowed.
 
+## Ghost lets
+
+`ghost let x = e;` names a value at one point of a body, for proofs
+only. The value is an int, a bool, or the *contents* of an `int`/`bool`
+array (an array variable, `old(a)`, `a[i := v]`, a field array like
+`p.items`, or a spec fn returning `arr(int)`). Like an `assert`, a ghost
+is erased: `e` is never computed, so it cannot call runtime functions,
+and runtime code cannot read `x`. Use it in asserts, loop invariants,
+`decreases` and lemma arguments.
+
+For an array, a ghost is a *snapshot*: later writes change the array,
+not the ghost. That names "the contents before this write" anywhere,
+not just on entry (`old(a)`), and in `main`, which has no `old`:
+
+```tygin
+import "std/mset"
+
+fn main() {
+  let a = arr_new(4, 1);
+  a[0] = 5;
+  ghost let before = a;  // [5, 1, 1, 1], whatever happens to a next
+  a[3] = 9;
+  assert before[3] == 1 && a[3] == 9;
+  swap(a, 0, 3);
+  mset_store(before, 4, 3, 9);  // a lemma about 'before', called after the write
+  ghost let k = len(a) + 1;     // ints and bools too
+  assert k == 5;
+  println(a[0]);
+  free(a);
+}
+```
+
+A ghost before a loop is fixed for the whole loop, so it states what the
+loop keeps: `invariant perm(a, mid, n)` says the loop only rearranges
+the contents `mid` it started from (`examples/ghosts.tgn`, which also
+uses a ghost int `c0` in `invariant c == c0 + i`).
+
+Rules:
+
+- A ghost is immutable: `x = ...` is an error; bind a new ghost for a
+  later value. There is no `ghost var`.
+- It cannot hold linear values (lists, records, files) or `str`/enum
+  arrays, whose contents are not tracked: name an index or `len(a)`
+  instead. Nothing is moved or borrowed by a ghost.
+- An annotation may be `int`, `nat` or `bool` (`ghost let k: nat = n -
+  i;` proves `k >= 0`); contents take none.
+- A closure may mention a ghost in its asserts, but not in its code.
+
 ## Lemmas
 
 A lemma is a function over ints, bools, enums and array contents

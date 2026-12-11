@@ -1,0 +1,7 @@
+// expect: a ghost cannot hold 'names' (arr(str
+// str arrays have no tracked contents, so there is nothing to name.
+fn main() {
+  let names = arr_new(2, "x");
+  ghost let g = names;
+  free(names);
+}

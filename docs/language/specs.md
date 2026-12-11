@@ -174,7 +174,9 @@ At a call, an argument for an `arr(int)` parameter can be:
 
 The lemma's facts are about the contents at the call. After a write to
 the array they describe the old contents, so call the lemma where the
-contents are the ones you mean (often just before or after the write).
+contents are the ones you mean (often just before or after the write),
+or name the contents with a [ghost let](proofs.md#ghost-lets) and pass
+the ghost later: `ghost let s = a; a[i] = v; mset_store(s, n, i, v);`.
 
 ```tygin
 spec fn sum(a: arr(int), n: int) -> int
@@ -274,6 +276,41 @@ counterexample rather than a timeout.
 `examples/permutation.tgn` proves an insertion sort sorted *and* a
 permutation of its input, and an in-place reverse a permutation.
 
+Outside a function with a `&` parameter there is no `old(a)`; a
+[ghost let](proofs.md#ghost-lets) names the contents instead, and also
+names the contents mid-body, for a loop that permutes what an earlier
+loop left (`examples/ghosts.tgn`):
+
+```tygin
+import "std/mset"
+
+fn main() {
+  let a = arr_new(3, 0);
+  a[0] = 30;
+  a[2] = 10;
+  ghost let input = a;
+  swap(a, 0, 2);
+  swap(a, 1, 2);
+  assert perm(a, input, 3);
+  println(a[0]);
+  free(a);
+}
+```
+
+### Bool arrays
+
+A multiset of bools is just how many are true, so the same file has
+`trues(a, n)` (the number of trues in `a[0..n)`, for `a: arr(bool)`),
+`bperm(a, b, n)` (`trues(a, n) == trues(b, n)`), `bit(b)` (1 or 0),
+`swap_bool(a, i, j)` and the lemmas `trues_bounds` (`0 <= trues(a, n)
+<= n`), `trues_ext`, `trues_replace`, `trues_store` and `trues_swap`,
+the counterparts of the `mset` ones. Its two axioms define `trues` by
+recursion on `n`.
+
+Enum and `str` arrays have no tracked contents (each read is some value
+of the element type), so they have no multisets: keep the values in an
+`int` array (an enum's tag, say) to prove a permutation.
+
 ## A full example
 
 `examples/sorted.tgn` has:
@@ -289,9 +326,15 @@ permutation of its input, and an in-place reverse a permutation.
 - Contents are tracked for `int` and `bool` arrays only.
 - Lemma and axiom parameters are contents, not arrays: a lemma cannot
   take a `str` or enum array, or one with a length; pass `n` separately.
-- Multisets are for `int` arrays (`mset` takes `arr(int)`).
-- Contents can't be bound to a name in runtime code, so "the contents
-  before this write" can only be named through `old(a)` or by calling the
-  lemma before the write.
+- Multisets are for `int` arrays (`mset`) and `bool` arrays (`trues`),
+  not enum or `str` arrays.
+- There are no slices of contents in specs (`sorted(a[i..j], ...)`):
+  pass the bounds to the spec fn instead (`sorted_range(a, i, j)`). A
+  shifted copy needs a quantified definition, which the solver handles
+  poorly when a proof fails (it times out instead of giving a
+  counterexample); runtime `slice(a, i, j)` gives a new array whose
+  contents are known.
+- Floats are opaque to the solver: a spec cannot state facts about
+  `float` values (see [Floats](floats.md)).
 - Quantifier reasoning can fail (or be slow) where a human sees the proof
   at once. Smaller, guarded invariants help.

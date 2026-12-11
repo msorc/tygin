@@ -82,7 +82,7 @@ const (
 
 var completionKeywords = []string{
 	"fn", "lemma", "axiom", "spec", "let", "var", "if", "else", "match", "while", "for", "in",
-	"invariant", "decreases", "requires", "ensures", "assert", "assume", "checked", "trusted", "test", "forall", "exists",
+	"invariant", "decreases", "requires", "ensures", "assert", "assume", "ghost", "checked", "trusted", "test", "forall", "exists",
 	"type", "enum", "impl", "trait", "Self", "where", "import", "spawn", "true", "false", "extern", "link", "drop",
 	"int", "bool", "nat", "str", "float", "unit", "arr", "text", "file", "conn", "listener",
 }

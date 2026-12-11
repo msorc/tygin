@@ -138,3 +138,95 @@ fn swap(a: &arr(int, n), i: int, j: int)
   a[i] = a[j];
   a[j] = t;
 }
+
+// Bool arrays. A multiset of bools is just how many are true (the rest
+// of the n are false), so trues(a, n) plays the part of mset and
+// bperm that of perm.
+spec fn trues(a: arr(bool), n: int) -> int
+
+spec fn bperm(a: arr(bool), b: arr(bool), n: int) -> bool =
+  trues(a, n) == trues(b, n)
+
+// 1 for true, 0 for false.
+spec fn bit(b: bool) -> int = if b { 1 } else { 0 }
+
+// The definition, by recursion on n.
+axiom trues_empty(a: arr(bool)) ensures trues(a, 0) == 0
+
+axiom trues_step(a: arr(bool), n: int)
+  requires n >= 0
+  ensures trues(a, n + 1) == trues(a, n) + bit(a[n])
+
+// Between 0 and n.
+lemma trues_bounds(a: arr(bool), n: nat)
+  ensures 0 <= trues(a, n) && trues(a, n) <= n
+  decreases n
+{
+  if n == 0 {
+    trues_empty(a);
+  } else {
+    trues_step(a, n - 1);
+    trues_bounds(a, n - 1);
+  }
+}
+
+// Arrays that agree on [0, n) have the same count there.
+lemma trues_ext(a: arr(bool), b: arr(bool), n: nat)
+  requires forall k :: 0 <= k && k < n ==> a[k] == b[k]
+  ensures trues(a, n) == trues(b, n)
+  decreases n
+{
+  if n == 0 {
+    trues_empty(a);
+    trues_empty(b);
+  } else {
+    trues_step(a, n - 1);
+    trues_step(b, n - 1);
+    trues_ext(a, b, n - 1);
+  }
+}
+
+// If b is a with element i replaced, a[i] went out and b[i] came in.
+lemma trues_replace(a: arr(bool), b: arr(bool), n: nat, i: int)
+  requires 0 <= i && i < n
+  requires forall k :: 0 <= k && k < n && k != i ==> a[k] == b[k]
+  ensures trues(b, n) == trues(a, n) - bit(a[i]) + bit(b[i])
+  decreases n
+{
+  trues_step(a, n - 1);
+  trues_step(b, n - 1);
+  if i == n - 1 {
+    trues_ext(a, b, n - 1);
+  } else {
+    trues_replace(a, b, n - 1, i);
+  }
+}
+
+// Storing v at i.
+lemma trues_store(a: arr(bool), n: nat, i: int, v: bool)
+  requires 0 <= i && i < n
+  ensures trues(a[i := v], n) == trues(a, n) - bit(a[i]) + bit(v)
+{
+  trues_replace(a, a[i := v], n, i);
+}
+
+// Exchanging two elements keeps the count.
+lemma trues_swap(a: arr(bool), n: nat, i: int, j: int)
+  requires 0 <= i && i < n && 0 <= j && j < n
+  ensures bperm(a[i := a[j]][j := a[i]], a, n)
+{
+  trues_store(a, n, i, a[j]);
+  trues_store(a[i := a[j]], n, j, a[i]);
+}
+
+// Swaps a[i] and a[j] of a bool array in place.
+fn swap_bool(a: &arr(bool, n), i: int, j: int)
+  requires 0 <= i && i < n && 0 <= j && j < n
+  ensures a == old(a)[i := old(a)[j]][j := old(a)[i]]
+  ensures bperm(a, old(a), n)
+{
+  trues_swap(a, n, i, j);
+  let t = a[i];
+  a[i] = a[j];
+  a[j] = t;
+}

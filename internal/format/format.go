@@ -868,6 +868,9 @@ func startsWithMinus(n any) bool {
 func (p *printer) stmt(s syntax.Stmt, lastNoResult bool, nxt any) {
 	switch s := s.(type) {
 	case *syntax.LetS:
+		if s.Ghost {
+			p.write("ghost ")
+		}
 		p.write("let " + s.Name)
 		if s.Ty != nil {
 			p.write(": " + p.typ(s.Ty))

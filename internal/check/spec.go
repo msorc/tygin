@@ -140,10 +140,14 @@ func quant(e *syntax.QuantE, look lookupFn, implicit implicitFn) static.Term {
 // call) met while inferring, which is allowed only in erased code.
 func (fs *fstate) staticOnly(e syntax.Expr, what string) Ty {
 	if !fs.ghost && fs.erased == 0 {
+		if v := fs.ghostIn(e); v != nil {
+			throw(ghostAtRuntime(v.Pos, v.Name))
+		}
 		throw(diag.Errorf(e.Info().Pos, "%s can only be used in erased code", what).
 			Note("use it in requires, ensures, assert, a loop invariant or a lemma"))
 	}
 	t := conv(e, fs.look, nil)
+	fs.recordUses(e)
 	switch {
 	case t.Sort() == static.SBool:
 		return TyBool{t}

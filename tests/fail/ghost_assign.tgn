@@ -1,0 +1,10 @@
+// expect: 'g' cannot be assigned: it is a ghost
+// Runtime code cannot change a ghost (it does not exist at runtime);
+// name the later value with a new ghost instead.
+fn main() {
+  var x = 1;
+  ghost let g = x;
+  x = x + 1;
+  g = x;
+  println(x);
+}

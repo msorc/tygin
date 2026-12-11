@@ -63,8 +63,11 @@ func (cc *closureCtx) capture(fs *fstate, name string) *binding {
 	if ob == nil {
 		return nil
 	}
-	b := &binding{name: name, ty: ob.ty, pos: ob.pos, captured: true}
+	b := &binding{name: name, ty: ob.ty, pos: ob.pos, captured: true, ghost: ob.ghost}
 	cc.caps[name] = b
+	if ob.ghost {
+		return b // erased: nothing to copy (a runtime use is an error)
+	}
 	if err := cc.captureErr(fs, name, ob.ty); err != nil {
 		b.ty = TyErr{} // reported; its uses are not errors of their own
 		fs.report(err)

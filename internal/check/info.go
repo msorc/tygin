@@ -30,10 +30,14 @@ type Entry struct {
 	Facts   []string // facts about the type's indices at this point
 	Decl    string   // the declaration (an instance name like "f[int]" for generics)
 	Binding bool     // bound here, rather than used
+	Ghost   bool     // a 'ghost let': exists only in proofs
 }
 
 // String renders the entry as Tygin-like text: "x: int(n + 1)".
 func (e *Entry) String() string {
+	if e.Ghost {
+		return "ghost " + e.Name + ": " + e.Type
+	}
 	return e.Name + ": " + e.Type
 }
 
@@ -118,7 +122,7 @@ func (fs *fstate) recordUse(e *syntax.VarE, b *binding) {
 		return
 	}
 	fs.c.info.add(&Entry{Pos: e.Pos, Name: e.Name, Type: bindingType(b), Facts: fs.factsAbout("", b.ty),
-		Decl: fs.fnName()})
+		Decl: fs.fnName(), Ghost: b.ghost})
 }
 
 func bindingType(b *binding) string {

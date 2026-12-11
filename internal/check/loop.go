@@ -86,6 +86,10 @@ func (fs *fstate) assign(s *syntax.AssignS) {
 		throw(diag.Errorf(s.Pos, "'%s' cannot be assigned in the closure: the closure has its own copy of it", s.Name).
 			Note("a closure captures the value '%s' has where the closure is written; to change '%s', return the new value from the closure and assign it outside", s.Name, s.Name))
 	}
+	if b.ghost {
+		throw(diag.Errorf(s.Pos, "'%s' cannot be assigned: it is a ghost, a name for one value", s.Name).
+			Note("bind a new ghost for the later value: 'ghost let %s2 = ...;'", s.Name))
+	}
 	if b.counter {
 		throw(diag.Errorf(s.Pos, "'%s' cannot be assigned: it is the counter of a 'for' loop, which steps it by itself", s.Name).
 			Note("use a 'while' loop to step it another way, or copy it first: 'var j = %s;'", s.Name))
