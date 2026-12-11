@@ -146,8 +146,17 @@ func (p *proc) stop() {
 // run sends one query (declarations and assertions, without check-sat)
 // and returns the solver's answer text: the check-sat result, then the
 // model when the answer is sat.
+//
+// Every query starts with (reset): what Z3 learned from earlier queries
+// survives (pop) and steers its search (quantifier instantiation, case
+// splits), so a borderline query could be proved or time out depending
+// on which queries this process happened to solve before, that is on
+// scheduling. After a reset the answer, and a counterexample model, is
+// the same however the queries are spread over processes. The query is
+// still asked inside (push), so Z3 uses the same (incremental) solver
+// in every process, including the first query of a fresh one.
 func (p *proc) run(body string, deadline time.Duration) (string, error) {
-	q := "(push 1)\n" + body + "(check-sat)\n(echo \"" + doneMark + "\")\n"
+	q := "(reset)\n" + p.opts + "(push 1)\n" + body + "(check-sat)\n(echo \"" + doneMark + "\")\n"
 	if _, err := io.WriteString(p.in, q); err != nil {
 		return "", err
 	}
@@ -157,22 +166,16 @@ func (p *proc) run(body string, deadline time.Duration) (string, error) {
 	}
 	text := strings.TrimSpace(first)
 	if text == "sat" {
-		// The model may depend on what this process solved before, which
-		// depends on scheduling. Ask again from a clean state, so the
-		// counterexample is the same however the queries were spread.
-		// (Refuted goals are rare: proved ones never pay for this.)
-		again := "(pop 1)\n(reset)\n" + p.opts + "(push 1)\n" + body + "(check-sat)\n(get-model)\n(echo \"" + doneMark + "\")\n"
-		if _, err := io.WriteString(p.in, again); err != nil {
+		// The model of this clean-state run (refuted goals are rare:
+		// proved ones never pay for it).
+		if _, err := io.WriteString(p.in, "(get-model)\n(echo \""+doneMark+"\")\n"); err != nil {
 			return "", err
 		}
 		out, err := p.readUntilMark(deadline)
 		if err != nil {
 			return "", err
 		}
-		text = strings.TrimSpace(out)
-	}
-	if _, err := io.WriteString(p.in, "(pop 1)\n"); err != nil {
-		return "", err
+		text += "\n" + strings.TrimSpace(out)
 	}
 	return text, nil
 }
@@ -455,7 +458,8 @@ func (s *Solver) ask(script string) string {
 			p.stop() // a fresh process next time
 		}
 	}
-	full := fmt.Sprintf("(set-option :produce-models true)\n(set-option :timeout %d)\n%s(check-sat)\n(get-model)\n", s.TimeoutMs, script)
+	// Inside (push) like the pooled processes, so the answer is the same.
+	full := fmt.Sprintf("(set-option :produce-models true)\n(set-option :timeout %d)\n(push 1)\n%s(check-sat)\n(get-model)\n", s.TimeoutMs, script)
 	cmd := exec.Command(s.Path, "-in", "-smt2")
 	cmd.Stdin = strings.NewReader(full)
 	var out bytes.Buffer
