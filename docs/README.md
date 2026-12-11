@@ -27,7 +27,7 @@ then erased. Programs compile to plain C with no runtime checks.
 | [Diagnostics](diagnostics.md) | Reading errors and counterexamples |
 | [Internals](internals.md) | How the compiler is put together |
 
-See [DESIGN.md](../DESIGN.md) for the rationale and the roadmap.
+See [DESIGN.md](../DESIGN.md) for the rationale and [ROADMAP.md](../ROADMAP.md) for the plans.
 
 ## A taste
 

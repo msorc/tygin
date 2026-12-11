@@ -128,5 +128,5 @@ own variable names. A failed proof is assumed afterwards, and a type or
 linearity error skips only its statement, so one check reports every
 independent problem in a function, not just the first.
 
-The full guide is in [docs/](docs/README.md). See [DESIGN.md](DESIGN.md) for the architecture, the soundness notes and
-the roadmap, including green threads.
+The full guide is in [docs/](docs/README.md). See [DESIGN.md](DESIGN.md) for the design and its reasons, and
+[ROADMAP.md](ROADMAP.md) for what is done and what comes next.

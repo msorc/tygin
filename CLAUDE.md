@@ -34,7 +34,8 @@ gets **all** of:
    `// expect: <substring of the diagnostic>`,
 3. **documentation in `docs/`**: update the page for that area, or add a
    page and link it from `docs/README.md`. Keep README.md's language tour,
-   this file's cheatsheet and invariants, DESIGN.md's roadmap and the
+   this file's cheatsheet and invariants, DESIGN.md (the design and its
+   reasons), ROADMAP.md (move the item to "Done") and the
    Claude Code skill (`.claude/skills/tygin/`: SKILL.md and `references/`,
    which teach other agents to write Tygin) in step.
 
@@ -59,6 +60,7 @@ whole programs.
 | `internal/diag` | Rust-style diagnostics with source caret and notes. `Pos.File` is "" in the root file and the path in imported files |
 | `examples/`, `apps/` | programs that must verify and run; library files that are imported live in `apps/lib/` (not run on their own) |
 | `tests/fail/` | programs that must be rejected (`tests/fail/lib/` holds files they import) |
+| `DESIGN.md`, `ROADMAP.md` | the design and its reasons (by area); what is done and the agreed order of what is next |
 | `docs/` | user documentation: `README.md` (index), `getting-started.md`, `language/*.md` (one page per feature area), `tooling.md` (imports, fmt, lsp), `diagnostics.md`, `internals.md` |
 
 ## How the checker works (key invariants)
@@ -612,7 +614,7 @@ sender is left and it is empty), `clone(tx)`, `close(e)`; counted: `channel[T = 
 statements `spawn f(args);`, `for i in lo..hi invariant I { }`; expression `select { x = recv(rx) => e,
 send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`. Comments: `//` and `/* */`. Int literals allow `_`.
 
-## Known gaps (milestone 3)
+## Known gaps
 
 - Overflow checking is opt-in (`--check-overflow`, `check.CheckOverflow`):
   without it static ints are mathematical and runtime ints are int64.
@@ -707,44 +709,12 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`. Comments:
   binary operator, and moves comments inside an expression to the end of
   its line.
 
-## Roadmap (agreed order)
+## Roadmap
 
-1. ~~Sum types and `match`~~ (done: `enum`, indexed variants, exhaustive
-   `match`; `apps/orders.tgn` uses named states).
-2. ~~Generics by monomorphization~~ (done: `fn f[T: type]`, `enum
-   option[T: type]`, `type pair[A: type, B: type]`), and recursive enums
-   (`enum list(n: nat)`, generic `stack[T]`; `examples/lists.tgn`):
-   linear heap values with indices through the recursion, and indices
-   through `T` by inferred pass-through postconditions; loops over lists
-   (`var cur = l`, `cur != Nil`, `cur.n`; `examples/list_loops.tgn`),
-   a 1 GiB lazily committed main stack, mutually recursive types and
-   linear fields (arrays, lists, records inside records and payloads;
-   `apps/portfolio.tgn`), writes through fields with array contents
-   tracked through records (`examples/records_mut.tgn`), arrays of
-   linear enums (`a[i]` borrows, `replace(a, i, v)`;
-   `apps/order_book.tgn`, `examples/linear_arrays.tgn`). Next:
-   contents through enum payloads and generic record fields.
-3. ~~`while` loops with `invariant` and `decreases`~~ (done: `var`, `x = e`,
-   `while`, counted `for i in lo..hi`).
-4. ~~Green threads~~ (done: `spawn`, `channel/send/recv/clone/close`, M:N
-   work-stealing runtime in `cgen/runtime.go`, an epoll/poll(2) poller for
-   any fd (stdin for `read_int`/`read_byte`, stdout for `print`) and
-   `sleep_ms`, fair `select` with `after(ms)` timeouts and `closed(ep)`
-   arms, arrays over channels, counted channels `sender[int](k)` whose
-   `recv` is proved never to meet "no senders left";
-   `examples/counted.tgn`), owned texts `text(n)`, `read_line` and
-   linear files (`docs/language/text-and-files.md`), records and linear
-   enums as messages (`examples/messages.tgn`). Next: sockets,
-   buffered file writes, kqueue.
-5. ~~A persistent z3 process with push/pop, and parallel per-function checking~~
-   (done, plus a disk proof cache; `-j N`).
-6. ~~LSP, formatter, packages~~ (done: `tygin lsp`, `tygin fmt`, `import`,
-   `import ... as m`, hover with inferred index types, completion,
-   incremental sync; see docs/tooling.md. Next: references, rename,
-   versioned packages); ~~overflow-checking mode~~ (done:
-   `--check-overflow`); ~~uninterpreted static functions for properties
-   like `sorted`~~ (done: `spec fn`, quantifiers, array contents, lemmas
-   over array contents, `a[i := v]`, multisets in `apps/lib/mset.tgn`).
+`ROADMAP.md` holds what is done and the agreed order of what is next
+(FFI, constrained generics and collections, function values, gradual
+verification, floats, ...). `DESIGN.md` explains the design and why;
+keep both in step with features.
 
 ## Style
 

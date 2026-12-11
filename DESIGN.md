@@ -1,337 +1,268 @@
-# Tygin design notes
+# Tygin design
 
-## Pipeline
+Tygin is a language where an int or bool value can appear in a type,
+where Z3 proves what the types claim, where owned values are used exactly
+once, and where none of this exists at run time: proofs and indices are
+erased, and the output is plain C with no runtime checks. This file
+explains why the language is shaped the way it is. The package layout is
+in [docs/internals.md](docs/internals.md), the plans are in
+[ROADMAP.md](ROADMAP.md), and the implementation invariants are in
+[CLAUDE.md](CLAUDE.md).
 
 ```
-source ─▶ syntax (lexer, parser, AST)
-       ─▶ check  (signature elaboration ─▶ body checking ─▶ SMT obligations)
-       ─▶ cgen   (erase indices/proofs ─▶ GNU C11)
+source ─▶ load   (file and its imports ─▶ one program)
+       ─▶ check  (signatures ─▶ bodies ─▶ SMT obligations)
+       ─▶ cgen   (erase indices and proofs ─▶ GNU C11)
        ─▶ cc -O2 ─▶ native binary
 ```
 
-| Package | Role |
-|---|---|
-| `internal/syntax` | Tokens, AST and recursive-descent parser. The checker annotates nodes with runtime types (`RT`). |
-| `internal/static` | Static term language (int/bool, + − × div mod, comparisons, ite) and the Z3 bridge over SMT-LIB 2, with result caching and model parsing. |
-| `internal/check` | Elaborates signatures, then checks bodies. It tracks path facts, linear ownership and termination. |
-| `internal/cgen` | Emits C. Lemma calls, `assert`, static parameters and proofs produce no code. |
-| `internal/diag` | Rust/Elm-style diagnostics. |
+## Principles
 
-## Core ideas
+1. **Safety comes from proofs, not from checks.** An index is in bounds,
+   a divisor is non-zero and a `match` is exhaustive because the checker
+   proved it. The generated C never tests these at run time.
+2. **Proofs look like code.** Specifications are ordinary expressions
+   over program variables; lemmas are functions; induction is recursion
+   with `decreases`. Z3 does the arithmetic that other dependently typed
+   languages make users write as proof terms.
+3. **Resources are linear.** Arrays, records, heap enums, texts, files and
+   channel endpoints are used exactly once (moved, freed or closed) or
+   borrowed with `&`. That gives memory safety without a GC, no leaks, no
+   data races between tasks, and lets the checker know that nothing else
+   can change what a value holds.
+4. **Errors explain themselves.** A failed proof shows a counterexample
+   in the user's names, and the checker keeps going to report every
+   independent error.
+5. **Small trusted base.** Features are lowered onto a few mechanisms
+   (index terms, path facts, linear bindings) so new features rarely add
+   new soundness arguments. What is trusted: Z3, user `axiom`s, the C
+   compiler and the C runtime.
 
-1. **Indices are SMT terms.** Every int and bool value has a static index
-   (`x: int` becomes `int(x)`). Arithmetic on values builds index terms,
-   and conditions become path facts. At a join, `if` produces `ite(c, a, b)`,
-   and the facts learned inside each branch survive as implications
-   `c ⇒ facts`. Z3 discharges nonlinear arithmetic obligations that
-   would otherwise need explicit proof terms.
-2. **Program variables appear in types directly.** `fn f(n: nat, a: &arr(int, n))`
-   works with no separate `{n:nat}` binder and no singleton-type plumbing.
-   Unbound names in parameter types become implicit universals, and unbound
-   names in return types become existentials.
-3. **Static lengths can be used at runtime.** If `n` is the length of a live
-   array `a`, then using `n` in code compiles to `a.len`.
-4. **Linearity is checked by flow, not with views.** Owned arrays are moved
-   when used by value. `&arr` borrows them. Both branches of an `if` must
-   consume the same resources, the right side of `&&`/`||` cannot consume
-   anything, and an argument cannot be moved and borrowed in the same call.
-5. **Proofs look like code.** Lemmas are ordinary functions restricted to
-   ints and bools. They can only call earlier lemmas, themselves, or lemmas they
-   are mutually recursive with; every lemma on a cycle needs `decreases`
-   and each call on it must shrink the measure, which rules out circular
-   proofs.
-6. **Termination.** Declarations that call each other form recursive
-   groups (strongly connected components of the call graph, computed
-   from the source before bodies are checked; a generic function and all
-   its instances are one member, and `spawn` is not a call). At every
-   call inside a group the checker proves `measure_caller ≥ 0 ∧
-   measure_callee(args) < measure_caller`. An endless call chain would
-   end up inside one group, where the measures would decrease forever
-   while staying ≥ 0, so recursion through a group terminates. Either
-   all members of a group have `decreases` or none do; a group without
-   any is allowed but may be partial, and its `ensures` are partial
-   correctness facts. Lemmas cannot be partial.
+## Indices and facts
 
-## Soundness notes and known gaps (milestone 1)
+- **Indices are SMT terms.** Every int and bool value has a static index
+  (`x: int` is `int(x)`); arithmetic on values builds terms, and
+  comparisons give `bool(term)`. Plain `int` means a fresh variable.
+- **Program variables appear in types directly.** In `fn f(n: nat, a:
+  &arr(int, n))`, `n` is both a parameter and an index, with no separate
+  binder. Unbound names in parameter types are implicit universals,
+  solved at each call by unifying against the argument indices; unbound
+  names in result types are existentials. `requires` becomes an
+  obligation at the call and `ensures` a fact after it.
+- **Path facts.** Conditions become hypotheses. An `if` (and a `match`)
+  joins its branches: values become `ite(c, a, b)` and facts learned in a
+  branch survive as `c ⇒ facts`. Every obligation asks Z3 whether
+  `facts ⇒ goal` is valid.
+- **Static lengths run.** If `n` is the length of a live array `a`, a
+  runtime use of `n` compiles to `a.len`, so lengths are never passed
+  twice.
+- **Division** uses C truncation semantics in SMT, with a proved non-zero
+  divisor. **Overflow**: static ints are mathematical and runtime ints
+  int64; `--check-overflow` proves every runtime operation stays in
+  range, assuming in-scope ints are int64 (true at run time), so checked
+  results are exact.
 
-- **Integer overflow:** static arithmetic uses mathematical integers, while
-  runtime uses `int64_t`. With `--check-overflow`, every runtime operation
-  is proved to stay in range. The proof assumes that operands, named ints,
-  array lengths and int fields in scope are int64, which is true at
-  runtime, so a checked result is exact.
-- **Termination:** proved only for recursion inside a group whose
-  members all have `decreases` (and loops with `decreases`). `ensures` of
-  a group member is assumed at calls inside the group: with measures this
-  is induction on them, without it is partial correctness. A function
-  with `decreases` may still call a partial function or loop forever in
-  a loop without one. Measures are single ints; lexicographic measures
-  are not supported. Lemma cycles must have measures, so a lemma never
-  uses its own `ensures` without a smaller measure.
-- **Division:** C truncating division is modeled exactly
-  (`TruncDiv`/`TruncMod`), and divisors are proven non-zero.
-- **Array contents** are tracked for `int` and `bool` arrays as SMT arrays
-  (`select`/`store`). A call keeps the caller's facts about a borrowed
-  array unless the callee may write it, which is found by a fixed-point
-  analysis over the call graph. `str` and enum elements are untracked,
-  and so are elements of a linear enum, which are borrowed in place
-  (`a[i]`) and swapped with `replace(a, i, v)`, never copied.
-- **Mutable locals** (`var`) hold scalars and arrays, not records or
-  channels. A `var` array is linear: it gets a new array only after the
-  old one was freed or moved.
-- **More than one error per function:** a failed proof is reported and then
-  assumed, so later obligations are checked "as if it were fixed" (as
-  Boogie and Dafny do). A goal the facts refute is not assumed, since that
-  would make the rest vacuous. This only affects which errors are shown:
-  a declaration with any error is rejected. A structural error (types,
-  names, arity, linearity) skips the rest of its statement; what the
-  statement would have bound gets the poison type `TyErr`, which every
-  check accepts, the linear values it mentions are exempt from linearity
-  errors, and the vars it assigns become arbitrary poison values. Errors
-  that depend on poison (a structural error after touching a poisoned
-  value, a proof whose goal is tied to a poison variable by the facts)
-  are not reported. Recovery never makes a program pass: it only chooses
-  which of its errors to show.
-- GNU statement expressions are used in the C output, so gcc or clang is required.
+## Errors and recovery
 
-## Records (milestone 2)
+A failed proof is reported and then assumed (as Boogie and Dafny do),
+unless the facts refute it, which would make the rest vacuous. A
+structural error (types, names, linearity) skips the rest of its
+statement: the names it binds get a poison type that every check
+accepts, the linear values it mentions are exempt from leak and move
+errors, and errors that depend on poison are dropped as cascades.
+Recovery only chooses which errors to show; a declaration with any error
+is rejected. Counterexamples are re-explained in user terms: the values
+of a loop's measure, the paths on which an invariant fails, the measure
+of a recursive call.
 
-`type T(i, ...) requires Inv { field: type, ... }` declares a linear
-record indexed by static terms. Field types may mention the indices
-(`price: int(p)`), so building a record infers its indices from its
-fields. The invariant is proved at every construction and assumed for
-every record parameter and result. Only functions inside `impl T` may
-construct or destructure a `T`. This abstraction boundary is what makes
-an index like "state = PAID" trustworthy, while linearity stops a value
-from being copied or silently dropped. Records compile to plain C
-structs passed by value, and tuples to generated structs.
+## Linearity
 
-Fields may own linear values: arrays (whose length can be one of the
-record's indices, `items: arr(int, n)`), linear enums and other records.
-Construction moves them in and destructuring moves them out. A field
-read `v.f` is a borrow, never a move. Because nothing but the record can
-reach an array inside it, the array's contents are one more index of the
-record (a hidden "slot", nested for records inside records): `v.f[i]`
-reads it, `v.f[i] = x` (through an owned record or a `&` parameter)
-rebinds it, invariants may mention it, and a function that may write a
-`&T` parameter has post-state slots, like `&arr` parameters. Soundness
-rests on three rules: the invariant of the record and of every record on
-the path is proved right after each write (so it holds between all
-statements, and can be assumed by reads, calls and loops); a call never
-gets two overlapping places when it may write one (`f(v, v.f)`,
-`f(a, a)`); and parts reached through a borrowed `match`, a generic
-record field or an enum payload (whose contents are fresh per read) stay
-read-only. `free(r)` drops a record with everything it holds, through a
-generated `tl_drop_rec_R`.
+Linearity is checked by flow, not with separate proof objects: a
+binding records where it was used up. Using an owned value by value
+moves it, `&T` borrows it, and an argument cannot be moved and borrowed
+in the same call. Every branch of an `if`, `match` or `select` must use
+up the same values, the right side of `&&`/`||` uses up nothing, a loop
+body may not change which outside values are used up, and leaks are
+errors at block end. A `var` holding an array or list is refilled only
+after its old value is used up.
 
-## Sum types (milestone 3)
+## Termination
 
-`enum State { Created, Paid, Shipped }` declares a copyable sum type.
-An enum without index parameters is indexed by its tag: `State(s)` is a
-`State` whose variant is `s`, variant names are static constants
-(`order(Paid, p)`), and an enum can serve as the sort of an index
-(`type order(s: State, p)`), which brings the fact `0 <= s < 3` with it.
-Statically a tag is just an int, so Z3 needs no datatype theory.
-Counterexamples still print variant names.
+Functions that call each other form recursive groups: the SCCs of the
+syntactic call graph, computed before bodies are checked (a generic
+function and its instances are one node; `spawn` is not an edge). At
+each call inside a group the checker proves `measure_caller >= 0 &&
+measure_callee(args) < measure_caller`, so an endless call chain is
+impossible. Either all members of a group have `decreases` or none do; a
+group without measures is allowed but partial, and its `ensures` are
+then partial-correctness facts. Lemmas must terminate, and may call only
+earlier lemmas or lemmas of their own group, which rules out circular
+proofs. Loops prove their `decreases` step per iteration.
 
-`enum reply(ok: bool) { Fail(code: int) where !ok, Done(value: int) where ok }`
-declares an indexed enum. A variant's `where` clause is proved when the
-variant is built, and the disjunction of all clauses is the enum's
-invariant. Payload fields are templates over the indices, just like record
-fields (`Many(count: int(n))`). Indices are inferred from payload fields
-or from `where` conjuncts such as `i == e`, `b` and `!b`, or written out
-as `V[i = e](...)`.
+## Arrays and contents
 
-`match` checks exhaustiveness by proof, not by syntax. For every variant
-without an arm, the checker proves that the variant's tag is impossible
-under the current path facts. `requires s != Shipped` or a result type
-like `reply(b != 0)` can therefore make arms unnecessary, with no `_`
-fallback and no runtime check. Arms join like `if` branches: types become
-nested `ite`, facts become `tag == j ⇒ facts`, and every arm must consume
-the same linear values. In C, an enum is a tag plus a union of payload
-structs, and `match` is a `switch` whose default is
-`__builtin_unreachable()`.
+The contents of int and bool arrays are SMT arrays: `a[i]` is a
+`select`, `a[i] = v` rebinds the array to a `store`, `arr_new` gives a
+constant array. A borrowed parameter starts with unknown contents; a
+syntactic fixed point over the call graph finds which functions may write
+which `&` parameters, and only those calls give the caller fresh contents
+afterwards (with the callee's `ensures`). `old(a)` names the entry
+contents. `slice(a, i, j)` copies with the guarded fact `forall k :: 0 <=
+k < j - i ==> r[k] == a[i + k]`; the guard matters, since an unguarded
+or lambda form makes failing proofs time out instead of giving a
+counterexample. Strings and enum elements are untracked (fresh per
+read).
 
-## Generics (milestone 3)
+## Records
 
-`fn last[T: type](a: &arr(T, n)) -> T requires n > 0 = a[n - 1]`
-declares a generic function. Generics are monomorphized at the AST level.
-At each call, the type arguments are inferred from the argument types
-(from parameters typed `T`, `&T` or `arr(T, n)`) or given explicitly as
-`last[T = int](a)`. The declaration is then cloned with the parameters
-substituted, and the clone is checked like any hand-written function and
-compiled to its own C function. There is no generic type theory to get
-right: proofs, linearity and capabilities like `==` are verified for each
-concrete type separately. `dup[T](x: T) -> (T, T) = (x, x)` is fine for
-ints and rejected for a linear record. The costs are C++-template
-style: an unused generic body is never checked, and errors point into the
-generic body, with a note naming the instance and the call that needed it.
-Type arguments carry no indices (`T = int`, never `int(5)`), but indices
-still flow through `T`. Each generic body is analysed once, before any
-body is checked, for which inputs each result can be and when (a
-parameter, a payload or field of one, or a constructor of these, under
-`match` and `if` guards over parameters), and every instance gets that as
-an extra `ensures`: `unwrap_or[int]` ensures `(o == Some && result ==
-o.value) || (o == None && result == d)`. The analysis is not trusted: the
-clause is verified by the instance's body like any postcondition, and
-anything it does not understand gives no fact, so the worst case is the
-old behaviour ("some int"). Payloads and fields of type `T` keep their
-index as an extra, never-written index of the instance, so `Some(3)` is
-an `option[int]` holding an `int(3)`.
+`type T(i, ...) requires Inv { field: type, ... }` is a linear record
+indexed by static terms. Field types may mention the indices
+(`price: int(p)`), so construction infers the indices from the fields.
+Only functions in `impl T` may construct or destructure a `T`: this
+abstraction boundary is what makes an index such as "state is Paid"
+trustworthy, while linearity keeps the value from being copied or
+dropped. The invariant is proved at construction and assumed wherever a
+record is received.
 
-Enums and records can be generic too (`enum option[T: type] { None,
-Some(value: T) }`). A use like `option[int]` instantiates a copy named
-`option[int]`, and that name is itself a valid type name, so instances
-nest and can be type arguments. Constructors infer the arguments from the
-payload, or from the expected type that results, annotations, parameters
-and assignments pass down (`fs.want`).
+Fields may own arrays, linear enums and other records. Since nothing but
+the record can reach an array inside it, the array's contents are one
+more hidden index of the record (a *slot*, nested for records in
+records): `v.f[i]` reads it, `v.f[i] = x` rebinds it, and invariants may
+mention it. Three rules keep this sound: the invariant of the record and
+of every record on the path is re-proved right after each write, so it
+holds between statements; a call never receives two overlapping places
+when it may write one (`f(a, a)`, `f(v, v.f)`); and parts reached through
+a borrowed `match`, a generic record field or an enum payload are
+read-only.
+
+## Enums and match
+
+An enum without index parameters is *tag-indexed*: `State(s)` is a value
+whose variant is `s`, variant names are static constants, and an enum can
+be the sort of an index (`type order(s: State, p)`). Statically a tag is
+an int, so Z3 needs no datatype theory, and counterexamples still print
+variant names. An enum with parameters (`enum reply(ok: bool) {
+Fail(code: int) where !ok, Done(value: int) where ok }`) proves a
+variant's `where` at construction; the disjunction of all `where`s is its
+invariant.
+
+`match` checks exhaustiveness by proof: every variant without an arm
+must be unreachable under the current facts, so `requires` or a result
+type like `reply(b != 0)` can remove arms without a `_` fallback or a
+runtime check. Arms join like `if` branches.
+
+An enum on a cycle of types (`list` inside `list`, `tree`/`forest`), or
+one whose payload holds a linear value, is linear: a heap node, used up
+exactly once. Names in a payload type that are not enum indices (`m` in
+`Cons(head: int, tail: list(m)) where n == m + 1`) are the variant's own
+indices, solved at construction and fresh in each arm, so indices flow
+through the recursion and `decreases n` proves termination. An owned
+`match` moves the fields out and frees the node; a borrowed one borrows
+them. Arrays of linear enums treat an element as a place, like a field:
+`a[i]` borrows in place and `replace(a, i, v)` is the only way in or out.
+
+## Generics
+
+Generics are monomorphized at the AST level: each use clones the
+declaration with its type arguments substituted and checks the clone like
+a hand-written one. There is no generic type theory to get right; proofs,
+linearity and `==` are checked per concrete type, so `dup[T](x: T) ->
+(T, T)` works for `int` and is rejected for a linear record. The costs
+are C++-template-like: an unused body is never checked, and errors point
+into the generic body with a note naming the instance and its use.
+
+Type arguments carry no indices, but indices still flow through `T`.
+Before bodies are checked, each generic body is analysed for which inputs
+each result can be (a parameter, a payload or field of one, or a
+constructor of these, under `match`/`if` guards), and every instance gets
+that as an extra `ensures`. The analysis is not trusted: the clause is
+verified by the instance like any postcondition, and what it does not
+understand gives no fact. Generic enums and records are instantiated the
+same way (`option[int]` is a type name); a payload of type `T` keeps its
+index as an extra index of the instance, so `Some(3)` holds an `int(3)`.
+
+## Loops
+
+`var` bindings are tracked SSA-style: a binding's type is the type of its
+current value. A `while` proves the invariant on entry, havocs every var
+the body assigns (fresh values, lengths and contents), assumes the
+invariant, checks the body under the condition, re-proves the invariant
+and the measure step, and keeps only `!cond` and the invariant
+afterwards. `break` records its path's facts and `continue` proves the
+invariant; after the loop a fresh exit index picks the normal exit or one
+of the breaks. `for i in lo..hi` is the same machinery with an immutable
+counter and an implicit measure.
+
+## Specifications
+
+`spec fn`s are static-only functions: defined ones expand by
+substitution, undefined ones are uninterpreted functions, constrained by
+axioms. Quantifiers, `==>`, `old(a)`, array updates `a[i := v]` and
+equality of contents are allowed only in erased positions. Lemmas take
+array *contents* as arguments, not arrays, so they can be called on
+`old(a)` or on an update without moving anything. The multiset library
+is ordinary Tygin (`apps/lib/mset.tgn`): one uninterpreted function, two
+defining axioms, and lemmas proved by induction, kept quantifier-free in
+their `ensures` so wrong programs get counterexamples, not timeouts.
+
+## Concurrency
+
+`spawn f(args)` starts a green thread on an M:N runtime in C: one worker
+per core, per-worker deques with stealing, `ucontext` tasks on lazily
+committed `mmap` stacks with guard pages. A spawned call takes no
+borrows, and channel endpoints are linear, so a value moved into a task
+or a message is owned by exactly one task: there are no data races by
+construction. Messages are scalars, arrays, records or linear enums;
+non-scalars move, and the receiver learns fresh indices plus the
+invariant.
+
+Every wait is a `select` (plain send/recv are one-arm selects). Each arm
+queues a waiter; whoever completes an operation claims the select with
+one CAS and hands the message over before waking the task, so wakeups
+are never retried or lost. The scan starts at a random arm for fairness.
+Timers and fd readiness go through one poller thread (epoll, else
+poll(2)), so `read_int`, `print` and `sleep_ms` park the task, not its
+worker. A global deadlock is detected exactly at run time.
+
+Counted channels (`channel[T = int, n = k]`) make a protocol property
+static: each endpoint carries the number of messages it has left, `send`
+and `recv` prove it positive and decrement it, `clone` splits it and a
+sender closes only at zero. With linearity, `n = sent + open sender
+counts`, so a `recv` on a counted receiver never finds no sender and no
+message. Deadlock freedom is not claimed.
 
 ## Texts and files
 
-`str` stays a copyable literal; owned strings are a separate type,
-`text(n)`, indexed by its length like an array. Internally a text *is*
-an array of bytes (`TyArr` with element kind `RByte`), so every rule
-that makes arrays safe (linearity, `&` borrows, `var` refills, joins,
-loop havoc, fields and payloads, moving over channels) applies without
-new code, and its contents are an int array whose reads are known to be
-bytes. What differs is the surface: texts are immutable, built by
-`concat`/`append_*`/`slice`/`int_to_text`, read by `byte_at`/`t[i]`,
-and printed or used as paths while borrowed. `text_of("abc")` knows the
-length and bytes of a literal statically, so `assert t[0] == 97` holds.
+`str` is a copyable literal; an owned string is `text(n)`, which
+internally *is* a byte array, so every array rule (linearity, borrows,
+`var`, fields, joins, channels) applies without new code. Texts are
+immutable; literals made by `text_of` have known bytes. A `file` is a
+linear handle with no indices, so a forgotten close is a compile error.
+Operations that can fail return enums declared in Tygin source (`opened`,
+`line`, `maybe_int`) and added only to programs that use them, so every
+failure is handled where it happens, with no runtime checks beyond the OS
+calls.
 
-A `file` is a linear handle with no indices: closing it is the only way
-to use it up, so a forgotten close is a compile error like a leaked
-array. Operations that can fail return enums the program must match on
-(`opened`, `line`, `maybe_int`), so a failed open or the end of the
-input is handled where it happens, and the generated C has no runtime
-checks besides the OS calls whose results become those values. The
-enums are written in Tygin and added only to programs that use them,
-which keeps their names free elsewhere. In C a text keeps a 0 after its
-bytes (for `open`) and a capacity derived from its length, so appending
-to a text that is used up grows it in place. In task programs, file
-descriptors are non-blocking and a would-block read or write parks the
-task on the runtime's poller; regular files are always ready, so they
-can still hold a worker for a disk access.
+## Code generation
 
-## Roadmap
+The C output uses GNU statement expressions (gcc or clang). Lemmas,
+`assert`s, indices and counts produce no code. Records and tuples are C
+structs passed by value; enums are a tag plus a union; linear enums are
+pointers to nodes, with shared static nodes for variants without fields;
+`match` is a `switch` whose default is `__builtin_unreachable()`. Every
+linear type gets a generated drop function, emitted in dependency order
+so mutually recursive types free each other. `main` runs on a lazily
+committed 1 GiB stack, and `-O2` turns tail calls and accumulations into
+loops, so recursion over long lists works. Runtime support (tasks, texts)
+is included only when a program uses it.
 
-1. **Generics by monomorphization**: done for functions and for enums and
-   records (`enum option[T: type]`, `type pair[A: type, B: type]`).
-   Instances are created on demand (also while bodies are checked in
-   parallel, so the type tables are locked) and are named by their key
-   (`option[int]`). A bare `None` takes its type arguments from the
-   expected type. Generic enums may be recursive (`stack[T]` inside
-   `stack[T]`). Indices flow through type parameters (inferred
-   pass-through postconditions, verified per instance).
-2. **Sum types**: done, including recursive enums such as
-   `enum list(n: nat) { Nil where n == 0, Cons(head: int, tail: list(m)) where n == m + 1 }`.
-   A payload holding the enum itself (or another linear enum) makes the
-   enum linear: values are heap nodes, used up exactly once. Names in a
-   payload type that are not enum indices (`m`) are the variant's own
-   indices, solved from the payload when a value is built and fresh in each
-   `match` arm, so indices flow through the recursion and `decreases n`
-   proves termination. An owned `match` moves the fields out and frees
-   the node; matching a `&list(n)` borrows the fields; `free(l)` frees a
-   whole value iteratively. Loops over lists are done: a `var` holds an
-   owned list (refilled only after the old one is used up, with fresh
-   indices at the loop head) or borrows one lent by a `&` parameter;
-   `cur != Nil` tests the variant without moving, and `cur.n` names an
-   index in invariants and `decreases`. `main` runs on a lazily committed
-   1 GiB stack (`TYGIN_STACK`), and the C compiler turns tail calls into
-   jumps, so lists of millions of elements work with recursion too. Enums
-   and records are elaborated as one group, so types may be mutually
-   recursive (`tree`/`forest`); every enum on a cycle of types is linear,
-   and payloads and fields may hold arrays, records and linear enums
-   (`apps/portfolio.tgn`). Writes through fields are done too: the
-   contents of int/bool arrays inside records are hidden record indices,
-   so `p.items[i] = x` works in place, invariants may state contents
-   (`requires sorted(items, n)`, `examples/records_mut.tgn`) and are
-   re-proved after each write, and calls reject overlapping places.
-   Arrays of linear enums are done too (`arr(slot, n)` with `enum slot {
-   Empty, Full(o: order) }`, `apps/order_book.tgn`): an element is a
-   place like a field (`a[i]` borrows: borrowed `match`, `a[i] == V`, `&`
-   arguments), `replace(a, i, v)` is the only way in or out (it writes
-   the array, so a borrowed `match` on an element rejects arms that write
-   or use up the array), `arr_new` fills only with a payload-free variant
-   (one shared static node), and `free` drops every element. Elements
-   carry fresh indices at each read, so nothing about them is tracked.
-   Next: tracking contents through enum payloads and generic records;
-   records directly as elements (with a constructor that does not copy).
-3. **`while` loops with invariants**: done. `var` locals are tracked in SSA
-   style, the loop head havocs the assigned vars and assumes the invariant,
-   and `decreases` proves termination. `break` and `continue` are done
-   too: a jump records its path's state, the rest of the path assumes
-   false, and after the loop a fresh "exit" index picks the normal exit
-   (invariant and `!cond`) or one of the breaks. `var` arrays are done:
-   linear, refilled only after the old array is used up, and havocked
-   (length and contents) by a loop that reassigns them. Counted `for i
-   in lo..hi` loops are done: checked by the same code as `var i = lo;
-   while i < hi invariant lo <= i <= max(lo, hi) && I decreases hi - i`
-   with `i` immutable in the body and stepped by the loop (also at
-   `continue`), the bounds evaluated once, and a C `for` loop.
-4. **Green threads**: done. An M:N scheduler in a small C runtime (one
-   worker per core, per-worker deques with stealing, `ucontext` tasks on
-   lazily committed `mmap` stacks with guard pages). Tasks start with
-   `spawn f(args)`, which takes no borrows. Channels are linear
-   `sender[T]`/`receiver[T]` endpoints (`channel`, `send`, `recv`,
-   `clone`, `close`), and an array moved into a task is owned by that
-   task, so linearity rules out data races statically. A global deadlock
-   (every task waiting) is reported at runtime. Also done: a poller
-   thread (epoll on Linux, poll(2) elsewhere) so that `read_int` and
-   `sleep_ms` park the task rather than its worker; `select` over recv,
-   send and `after(ms)` arms, joined like `match` arms, with a protocol in
-   which whoever completes an operation claims the select with one CAS and
-   hands the message over (no retries, no lost wakeups); and arrays as
-   messages (`sender[arr(int)]`): send moves, recv gives an owned array
-   of a fresh length, and arrays left in a channel are freed with it;
-   records and linear enums move the same way (`sender[part]`, written
-   without indices: recv gives fresh ones plus the invariant), copied by
-   value into the ring buffer, with a per-channel drop function for
-   messages nobody can receive.
-   Also done: closing is observable (`closed(rx)` / `closed(tx)` select
-   arms; a plain send with no receiver drops its message, and a plain
-   recv with no sender and no message stops the program with status 3),
-   a fair select (the scan starts at a random arm; `after(0)` still fires
-   only when nothing else is ready), and a poller for any fd in either
-   direction, used by `read_int`/`read_byte` and by `print`, whose
-   buffered output is written by a task that parks while the pipe is
-   full. Also done: counted channels. `channel[T = int, n = k](cap)`
-   gives `sender[int](k)`/`receiver[int](k)`; `send`/`recv` prove the
-   count is positive and rebind the endpoint to `k - 1` in place (loops
-   havoc it, so invariants state `len(tx)`), `clone[n = j](tx)` splits
-   it, and a sender closes only at 0. With linearity, the counts of the
-   open senders plus the messages sent stay `n`, so a `recv` on a
-   counted receiver never meets the runtime's "no senders left" case.
-   A `select` `recv` arm assumes the count was positive, since a message
-   came. Deadlock freedom is still not claimed. Also done: owned texts and files
-   (see "Texts and files"). Next: sockets, kqueue.
-5. **Faster checking**: done. There is a pool of persistent Z3 processes
-   with push/pop, parallel per-function checking, and a disk cache of
-   canonicalized obligations, so re-checking only sends what changed.
-6. **Tooling**: done. `import "path"` splits a program into files
-   (transitive, loaded once, cycles and names declared in two files are
-   errors; one shared namespace), and `import "path" as m` keeps a file's
-   names behind `m.` (the loader renames them, so the checker and code
-   generator see ordinary names). `tygin fmt` prints the AST back in a
-   canonical style, keeping comments, and is idempotent and
-   AST-preserving on every file in the repository. `tygin lsp` publishes
-   diagnostics with counterexamples (debounced, one check at a time),
-   syncs incrementally, and offers formatting, hover (the inferred index
-   type of a local and the facts known there, from an opt-in table the
-   checker fills, or a declaration), go-to-definition and completion.
-   Next: references and rename, and versioned packages.
-7. **Specifications**: done. Array contents in contracts, `old(a)`,
-   `forall`/`exists`, `==>`, and `spec fn` (defined or uninterpreted),
-   used by a verified insertion sort and binary search. Lemmas and axioms
-   over array contents (`a: arr(int)`; a call passes an array's current
-   contents, or `old(a)`, or an update `a[i := v]`), spec fns returning
-   contents, and a multiset library (`apps/lib/mset.tgn`: `mset(a, n)`
-   as an `arr(int)` of counts, defined by two recursion axioms, with
-   swap/store/extensionality lemmas proved by induction) with which
-   `examples/permutation.tgn` proves an insertion sort sorted and a
-   permutation of its input. Next: ghost lets to name contents mid-body,
-   multisets of `bool`/enum arrays, and sequence slices. (`slice(a, i,
-   j)` copies a range of an array or text; its contents are a fresh
-   array `r` with the guarded fact `forall k :: 0 <= k < j - i ==> r[k]
-   == a[i + k]`, whose trigger is `r[k]`. The guard keeps failing
-   proofs fast: unguarded, or as a lambda, the incremental solver
-   answers `unknown` at the timeout instead of a counterexample.)
+## Tooling
+
+Imports are resolved before checking: the loader merges files into one
+program and implements qualified imports (`as m`) by renaming, so the
+checker and code generator see ordinary names. Proof obligations are
+canonicalized and cached on disk, and checked in parallel per
+declaration over a pool of persistent Z3 processes with push/pop. The
+formatter prints the AST back with the parser's comments and layout, and
+must stay idempotent and AST-preserving. The language server reuses the
+checker with an opt-in table of local types and facts for hover.
