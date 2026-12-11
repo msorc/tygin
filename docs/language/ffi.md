@@ -263,8 +263,11 @@ In Tygin an extern struct is a plain value, unlike a record:
   `requires r.w > 0`, `ensures q.quot * d + q.rem == n`,
   `fn width(r: &size) -> int(r.w)`. A fixed-width field's range is
   proved where a value is built and known for every value. Float and
-  `f32` fields (unlike a local float), `str` and nested-struct fields
-  carry no facts: each read is some value of the field's type. Because every int field is
+  `f32` fields carry their values as a record's do
+  ([Floats](floats.md#float-fields-and-payloads)): `ensures v.x >=
+  0.0f32`, `r.hi.x` through a nested struct, and a write `v.x = 1.0f32`
+  even through a `&s` parameter of a Tygin function. `str` fields carry
+  no facts (each read is some `str`). Because every int field is
   an index, a function cannot change one through a `&s` parameter (as
   for any indexed record field): take the struct by value and return
   the new one;

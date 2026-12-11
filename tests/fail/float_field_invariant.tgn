@@ -1,0 +1,11 @@
+// expect: writing 'p.mass' may break the invariant
+// A record invariant about a float field is proved after each write.
+type particle requires mass > 0.0 {
+  mass: float,
+}
+
+fn drain(p: &particle, d: float) {
+  p.mass = p.mass - d;
+}
+
+fn main() {}

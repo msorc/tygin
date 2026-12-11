@@ -1,0 +1,12 @@
+// expect: postcondition may not hold
+// A float payload is known from the constructor: the radius is 2.0, not 3.0.
+enum shape {
+  Circle(r: float),
+  Square(side: float),
+}
+
+fn unit_circle() -> (s: shape)
+  ensures s == Circle && s.r == 3.0
+= Circle(2.0)
+
+fn main() {}

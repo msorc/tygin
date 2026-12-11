@@ -403,7 +403,7 @@ error: writing 'c.qty' may break the invariant of 'c' (cart)
 16 |   c.qty[product] = c.qty[product] + 1;
    |                  ^
   = 'type cart' requires forall k :: 0 <= k && k < n ==> 0 <= qty[k] && qty[k] <= 10
-  = a record's invariant must hold again right after each write into the arrays it holds
+  = a record's invariant must hold again right after each write into it
   = cannot prove: forall k :: 0 <= k && k < n ==> 0 <= c.qty[k] && c.qty[k] <= 10
   = counterexample: c.qty = [0: 11, others: 7], n = 1
 

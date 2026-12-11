@@ -69,8 +69,14 @@ See [Integers](language/overflow.md) and [Floats](language/floats.md).
   gets only range facts (no error bound), and long chains of such
   products can still run into the solver's timeout. The sign of a zero
   is not modelled (`x / 0.0` has an unknown sign each time). Float
-  fields, payloads and array elements carry no facts (fresh per read),
-  and `spec fn`s and quantifiers do not take floats (lemmas do).
+  array elements carry no facts (fresh per read; so does a record read
+  from an array, `a[i].x`); float fields and payloads are tracked, but a
+  function that writes a `&` record leaves its float fields known only
+  through its `ensures` (also fields it never touches), and a generic's
+  own contracts cannot name a field of type `T` (only an instance's
+  can). `spec fn`s and quantifiers do not take floats (lemmas do). A
+  `map` with `float` values does not verify (`map_insert_at`'s invariant
+  `carry == x` fails for NaN).
   `pow`/`exp`/`log`/trigonometry give unknown values. The C compiler must
   give IEEE binary64 round-to-nearest per operation (x86-64 SSE2; no x87,
   no `-ffast-math`; tygin passes `-ffp-contract=off`). No `%` on floats,
@@ -422,8 +428,9 @@ See [Calling C](language/ffi.md).
   Tygin's task output buffer.
 - An `extern struct`'s members are trusted to match the C declaration
   (order and types); it cannot hold arrays, unions or pointers other
-  than `str`, and its float, f32, `str` and nested-struct fields carry
-  no facts (each read is some value of the type).
+  than `str`, its `str` fields carry no facts (each read is some
+  `str`), and the int fields of a nested struct are known only through
+  the nested struct's own indices.
 - Callbacks are top-level functions only (no closures: a C function
   pointer has no environment), without `requires`, taking and returning
   only scalars, extern structs and (as user data) a borrowed handle. A

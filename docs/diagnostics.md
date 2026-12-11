@@ -257,7 +257,7 @@ error: 'b' is annotated 'u8' but may not fit in 0..255
 | `counterexample: x = 10.0` for `to_int(x) < 10` (`float_to_int_range.tgn`) | `to_int` truncates: bound `x` strictly (`x < 10.0`) |
 | `'>=' on float and int: ints and floats do not mix implicitly` / `write the literal as a float: 0.0` (`float_int_literal.tgn`) | In a contract too, compare a float with a float literal |
 | `'x' is a float: a float cannot be an index, a length or a measure` (`float_length.tgn`) | Lengths, indices and `decreases` are ints: convert with `to_int(x)` |
-| `assertion may not hold` about a float field or array element (`float_field_unknown.tgn`) | Fields, payloads and elements of type `float` carry no facts (fresh at each read): bind the value with `let` and test it, or keep it in a parameter |
+| `assertion may not hold` about a float field or array element (`float_field_unknown.tgn`, `float_field_frame.tgn`) | A field is known from contracts only: add an `ensures` about `r.x` to the function that builds or writes the record (with `!is_nan`: NaN is not equal to itself); array elements of type `float` carry no facts: bind the value with `let` and test it |
 | `assertion may not hold` after a loop (`float_loop_havoc.tgn`) | A loop forgets a float `var` it assigns: state what you need in the `invariant` (`invariant s >= 0.0`) |
 
 ### Errors as values: `result`, `option` and `?` ([page](language/errors.md))

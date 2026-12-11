@@ -78,6 +78,12 @@ func (fs *fstate) assignField(s *syntax.AssignFieldS) {
 		return
 	}
 	_, elem := fe.X.(*syntax.IndexE)
+	if !elem && fs.writeFloatSlot(fe, fd, vt, s) { // floatslot.go
+		if root != nil {
+			fs.wrote = append(fs.wrote, root)
+		}
+		return
+	}
 	// A local record variable written directly: its type follows.
 	_, direct := fe.X.(*syntax.VarE)
 	local := direct && root != nil && !root.borrowed
@@ -86,6 +92,11 @@ func (fs *fstate) assignField(s *syntax.AssignFieldS) {
 	solv := map[string]bool{}
 	if elem || local {
 		solv = soleParams(def, fd)
+	}
+	if ft, ok := fd.Ty.(TyFloat); ok && ft.Idx != nil {
+		// A float slot the root does not track (writeFloatSlot): like a
+		// hole, any value may go in.
+		collectVars(ft.Idx, solv)
 	}
 	var params []*static.Var
 	m := map[string]static.Term{}

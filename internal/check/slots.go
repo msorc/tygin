@@ -112,6 +112,9 @@ func (c *checker) recSlots(def *RecDef, visiting map[*RecDef]bool) {
 			f = def.Decl.Fields[j]
 		}
 		switch t := f.Ty.(type) {
+		case *syntax.TFloat:
+			// A float field: its value (floatslot.go).
+			add(f.Name, floatSort(t.W32), nil, false)
 		case *syntax.TArr:
 			if s, names, ok := c.slotElem(t.Elem); ok {
 				add(f.Name, s, names, false)
@@ -311,6 +314,8 @@ func (c *checker) enumSlots(def *EnumDef) {
 			}
 			path := vd.Name + "." + f.Name
 			switch t := f.Ty.(type) {
+			case *syntax.TFloat:
+				add(path, floatSort(t.W32), nil) // a float payload's value (floatslot.go)
 			case *syntax.TArr:
 				if s, names, ok := c.slotElem(t.Elem); ok {
 					add(path, s, names)
@@ -389,6 +394,11 @@ func takeSlot(slots map[string]int, params []*static.Var, fd *FieldDef, path str
 // a left-out length) of an array, the slots of a record.
 func (c *checker) slotField(slots map[string]int, params []*static.Var, fd *FieldDef, path string) {
 	switch t := fd.Ty.(type) {
+	case TyFloat:
+		if j, ok := slots[path]; ok && t.Idx == nil {
+			t.Idx = params[j]
+			fd.Ty = t
+		}
 	case TyArr:
 		if t.Data != nil {
 			t.Data = takeSlot(slots, params, fd, path, t.Data)
@@ -522,8 +532,13 @@ func (c *checker) fieldSymsAt(def *RecDef, idx []static.Term, depth int) map[str
 	for _, path := range def.Paths {
 		parts := strings.Split(path, ".")
 		data := idx[def.Slots[path]]
-		leaf := sym{arrData: data, arrLen: c.slotLen(def, idx, parts), rows: def.Rows[path]}
-		leaf.grid = leaf.rows && !def.instance && data.Sort().Is2D() // rows.go
+		var leaf sym
+		if static.IsFloatSort(data.Sort()) {
+			leaf = sym{term: data} // a float field's value (floatslot.go)
+		} else {
+			leaf = sym{arrData: data, arrLen: c.slotLen(def, idx, parts), rows: def.Rows[path]}
+			leaf.grid = leaf.rows && !def.instance && data.Sort().Is2D() // rows.go
+		}
 		m := out
 		for i, p := range parts {
 			if i == len(parts)-1 {
@@ -658,6 +673,9 @@ func convField(e syntax.Expr, look lookupFn, old bool) (sym, bool) {
 		return sym{}, false
 	}
 	f, ok := lookField(s, parts)
+	if ok && f.term != nil {
+		return f, true // a float field's value (floatslot.go)
+	}
 	if !ok || f.arrData == nil {
 		if _, isIdx := s.idx[parts[0]]; isIdx && len(parts) == 1 && !old {
 			return sym{}, false // v.n: an index of a record, like cur.n for a list
@@ -721,6 +739,10 @@ func instSym(s sym, params []*static.Var, idx []static.Term) (sym, bool) {
 		if s.opaque && s.arrData == nil && s.arrLen == nil {
 			return s, true
 		}
+		if s.term != nil { // a float's value (floatslot.go)
+			s.term = clean(s.term)
+			return s, s.term != nil
+		}
 		s.arrData, s.arrLen = clean(s.arrData), clean(s.arrLen)
 		if s.arrData == nil {
 			s.opaque, s.rows = true, false
@@ -754,6 +776,11 @@ func (c *checker) payloadSyms(def *EnumDef, idx []static.Term, depth int) map[st
 			switch t := fd.Ty.(type) {
 			case TyArr:
 				s = sym{arrData: t.Data, arrLen: t.Len, rows: isRow(t.Elem)}
+			case TyFloat:
+				if t.Idx == nil {
+					continue
+				}
+				s = sym{term: t.Idx} // a float payload's value (floatslot.go)
 			case TyRec:
 				s = sym{other: "a record", fields: c.fieldSymsAt(c.recs.at(t.Name), t.Idx, depth+1)}
 			case TyEnum:
@@ -764,7 +791,7 @@ func (c *checker) payloadSyms(def *EnumDef, idx []static.Term, depth int) map[st
 			default:
 				continue
 			}
-			if _, isArr := fd.Ty.(TyArr); !isArr && s.fields == nil {
+			if _, isArr := fd.Ty.(TyArr); !isArr && s.fields == nil && s.term == nil {
 				continue
 			}
 			s, ok := cleanSym(s)
@@ -927,7 +954,7 @@ func (fs *fstate) reprove(b *binding, before TyRec, parts []string, pos diag.Pos
 		for i, inv := range fs.c.tyInvariants(t) {
 			fs.prove(inv, pos, fmt.Sprintf("writing '%s' may break the invariant of %s", place, of),
 				fmt.Sprintf("'type %s' requires %s", def.Decl.Name, def.Inv[i]),
-				"a record's invariant must hold again right after each write into the arrays it holds")
+				"a record's invariant must hold again right after each write into it")
 			fs.assume(inv)
 		}
 	}

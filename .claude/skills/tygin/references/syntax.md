@@ -1242,10 +1242,58 @@ fn main() {
   unknown sign; `inf - inf`, `0.0 * inf`, `inf / inf` are NaN; `sqrt` of
   a negative is NaN, else `>= 0.0`; `floor`, `ceil`, `round`, `fabs`,
   `to_int` are exact; `pow`, `exp`, `log`, trigonometry give no facts;
-  `random_float()` is in `[0.0, 1.0)`. Float fields, payloads and array
-  elements carry no facts (each read is some float). A float is never an
-  array length, index or measure (`'x' is a float: a float cannot be an
-  index, a length or a measure`).
+  `random_float()` is in `[0.0, 1.0)`. Float array elements carry no
+  facts (each read is some float). A float is never an array length,
+  index or measure (`'x' is a float: a float cannot be an index, a
+  length or a measure`).
+- Float (and f32) **fields and payloads carry their values**: `r.x` is
+  what construction or the last `r.x = v` stored, the same at every
+  read; contracts and invariants name it (`ensures r.x == a.x + b.x`,
+  `old(p.x)`, `b.pos.x`, `type particle requires mass > 0.0 { mass:
+  float }`, a payload `s == Circle ==> s.r >= 0.0`, `o.value` of an
+  `option[float]`). Writes go through locals and `&` parameters; a
+  function that writes a `&` record tells callers about its float fields
+  only by `ensures` (`p.m == old(p.m)` for kept ones, which needs
+  `!is_nan`), and a loop forgets the fields it writes except what the
+  invariant says. NaN is not equal to itself: `ensures r.x == x` needs
+  `requires !is_nan(x)` or `|| is_nan(x)`.
+
+```tygin
+type vec2 {
+  x: float,
+  y: float,
+}
+
+impl vec2 {
+  fn v2(x: float, y: float) -> (r: vec2)
+    requires is_finite(x) && is_finite(y)
+    ensures r.x == x && r.y == y
+  = vec2 { x: x, y: y }
+
+  fn add(a: &vec2, b: &vec2) -> (r: vec2)
+    requires is_finite(a.x) && is_finite(a.y) && is_finite(b.x) && is_finite(b.y)
+    ensures r.x == a.x + b.x && r.y == a.y + b.y
+  = vec2 { x: a.x + b.x, y: a.y + b.y }
+}
+
+fn len2(v: &vec2) -> (r: float)
+  ensures r >= 0.0 || is_nan(r)
+= v.x * v.x + v.y * v.y
+
+fn main() {
+  let a = v2(3.0, 4.0);
+  let b = v2(0.5, 0.0);
+  var c = add(a, b);
+  assert c.x == 3.5 && c.y == 4.0;
+  c.y = 0.0;
+  assert c.y == 0.0;
+  println(len2(c));  // 12.25
+  free(a);
+  free(b);
+  free(c);
+}
+```
+
 - A counterexample prints floats like `print` (`nan`, `inf`, `1.5`); a
   `~` marks a real the checker picked that is not a double (the goal may
   still hold: rounding is known only by bounds).
@@ -1549,7 +1597,8 @@ type tally { name: str, hits: counter }   // records and payloads may hold handl
   read anywhere (`vec2 { x: 1.0f32, y: 2.0f32 }`, `v.x`, `let vec2 { x, y } =
   v;`), held in arrays and `var`s; extern fns take them by value, as
   `&s` (const pointer) or `&arr(s, n)`, and return them. Each int/bool
-  field is an index, so contracts name fields:
+  field is an index, and float/f32 fields carry their values (as in
+  records), so contracts name fields:
 
 ```
 extern struct div_t { quot: i32, rem: i32 }

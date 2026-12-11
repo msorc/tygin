@@ -120,8 +120,9 @@ the C code computes:
   rounded. `pow`, `exp`, `log`, `sin`, `cos`, `tan` and `atan2` give a
   float about which nothing is known (C's results for them are not
   correctly rounded). `random_float()` is known to be in `[0.0, 1.0)`.
-- Float fields of records, payloads and array elements carry no facts:
-  each read is some float, as with untracked `int` fields.
+- **Fields and payloads** carry their values ([below](#float-fields-and-payloads)):
+  `r.x` is what construction or the last write put there. Array
+  elements of type `float` carry no facts: each read is some float.
 
 A float stays a value, never an index, a length or a measure: `a[x]`,
 `arr(int, x)` and `decreases x` are errors (`'x' is a float: a float
@@ -170,6 +171,87 @@ fn argmax(a: &arr(float, n)) -> (r: int)
   best
 }
 ```
+
+## Float fields and payloads
+
+A float (or f32) field of a record has a value the checker tracks, like
+the contents of an int array field: construction records it, every read
+of `r.x` gives the same value, a write `r.x = v` changes it, and
+contracts, invariants and asserts name it by its path: `r.x`, `old(p.x)`
+for a `&` parameter on entry, `b.pos.x` through a record field. So
+vector code can say what it computes:
+
+```tygin
+type vec2 {
+  x: float,
+  y: float,
+}
+
+impl vec2 {
+  fn v2(x: float, y: float) -> (r: vec2)
+    requires is_finite(x) && is_finite(y)
+    ensures r.x == x && r.y == y
+  = vec2 { x: x, y: y }
+
+  fn add(a: &vec2, b: &vec2) -> (r: vec2)
+    requires is_finite(a.x) && is_finite(a.y) && is_finite(b.x) && is_finite(b.y)
+    ensures r.x == a.x + b.x && r.y == a.y + b.y
+  = vec2 { x: a.x + b.x, y: a.y + b.y }
+}
+
+// A write through a '&' parameter reaches the caller, with what the
+// 'ensures' says about it.
+fn push_right(v: &vec2, d: float)
+  requires d >= 0.0 && is_finite(d) && is_finite(v.x)
+  ensures v.x >= old(v.x)
+{
+  v.x = v.x + d;
+}
+
+fn main() {
+  let a = v2(1.0, 2.0);
+  let b = v2(0.5, 0.5);
+  var c = add(a, b);
+  assert c.x == 1.5;  // 1.0 + 0.5 is exact
+  push_right(c, 1.0);
+  assert c.x >= 1.5;
+  c.y = 0.0;
+  println(f"({c.x}, {c.y})");  // (2.5, 0.0)
+  free(a);
+  free(b);
+  free(c);
+}
+```
+
+Since `==` is IEEE's, a field equals what was stored only if that was
+not NaN: `ensures r.x == x` needs `!is_nan(x)` (or write `r.x == x ||
+is_nan(x)`).
+
+The rules are those of the record's other tracked parts:
+
+- **Calls**: callers know a function's results and `&` parameters only
+  through its contracts. A function that may write a `&` record (any of
+  its fields) leaves the caller knowing nothing about its float fields
+  but what the `ensures` says: state `ensures p.m == old(p.m)` for a
+  field it keeps (true only when `p.m` is not NaN).
+- **Branches** join a field's values; **loops** forget the float fields
+  they write (directly, or by passing the record to a function that may
+  write it), except what the invariant says, and keep the others.
+- **Invariants**: `type particle requires mass > 0.0 { mass: float, ..
+  }` is proved at construction and after every write to `mass`, and
+  known at every read.
+- **Enum payloads**: a float payload is part of the value. In a
+  contract `s.r` is a `Circle`'s radius (state the variant beside it:
+  `s == Circle ==> s.r >= 0.0`), and a `match` hands the value back;
+  `o.value` of an `option[float]` is the float inside a `Some`.
+- **Not tracked**: array elements (`arr(float, n)`; a record in an
+  array, `a[i].x`, is fresh at each read as all its indices are), and
+  in a generic, a field of type `T` is named only at the instance
+  (`pair[float, int]`'s `p.a`), never in the generic's own contracts.
+
+`examples/float_fields.tgn` has a 3D vector type with exact sums,
+scaling in place, a particle with an invariant on its mass, a loop over
+a field, shapes with float payloads and an `option[float]`.
 
 ## Conversions and math
 
@@ -235,7 +317,8 @@ NaN as `nan`.
 Everywhere other scalars go: `let` and `var` (with `let x: float = ...`
 annotations), function parameters and results, tuples, `if` and `match`
 results, record fields and enum payloads (`enum shape { Circle(r:
-float), Rect(w: float, h: float) }`), arrays (`arr(float, n)`,
+float), Rect(w: float, h: float) }`; their values are tracked, see
+above), arrays (`arr(float, n)`,
 `arr_new(n, 0.0)`; element values are not tracked, like `str`
 elements), generic type arguments (`option[float]`, `id[T =
 float](x)`) and channels (`channel[T = float](4)`, `sender[float]`).
@@ -246,7 +329,9 @@ float](x)`) and channels (`channel[T = float](4)`, `sender[float]`).
 `examples/floats.tgn` has Newton's method, mean and variance, `argmax`,
 shapes and points; `examples/float_facts.tgn` has contracts over floats
 (clamping, bucketing with `to_int`, a root mean square that is never
-negative, exact float counting).
+negative, exact float counting); `examples/float_fields.tgn` has
+vectors, a particle and shapes whose float fields are stated in
+contracts.
 
 ## f32: 32-bit floats
 

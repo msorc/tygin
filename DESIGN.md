@@ -377,7 +377,8 @@ an enum) makes the instance late, its arrays untracked through the
 field. What cannot change in place is kept as *frozen* slots
 (`RecDef.Frozen`): the slots of an enum held by a field and the length
 of an `arr(int)` field. Writes, calls and loops leave them alone, and
-only a new value of the record changes them.
+only a new value of the record changes them. Float and f32 fields are
+slots too, of a float sort (see Floats).
 
 Tuples are anonymous products with no invariant and no owner, so
 anything may build or take one apart. Each part keeps its own index:
@@ -1411,10 +1412,12 @@ a result by its fields, a field read knows its value, and the
 fixed-width ranges become the struct's invariant. The price is the
 indexed-field rule of records: a field of a borrowed struct cannot be
 written, so changes return a new struct, which is the natural style for
-small C value types anyway. Float and `f32` members are fields without
-a static value (float indices do not exist), so their reads are some
-float; graphics APIs' C floats are `f32` members, stored as C `float`
-and never promoted.
+small C value types anyway. Float and `f32` members are slots, as in
+any record (see Floats), so they carry their values and a borrowed
+struct's float field may be written (the Tygin callee's post-state
+reaches the caller; C receives a `const` pointer and writes nothing);
+graphics APIs' C floats are `f32` members, stored as C `float` and
+never promoted.
 
 **Callbacks.** A function-typed parameter of an extern fn is a C
 function pointer, and its argument must name a top-level function:
@@ -1476,10 +1479,40 @@ true of the real rounding. Two places need care. The sign of a zero is
 not in the model, so `x / 0.0` is an infinity whose sign is a fresh bool
 at each runtime division (a static `1.0 / x` uses an uninterpreted sign
 of `x` and `y`, a fixed meaning that runtime values never claim to
-match). And a value with no term (a float field, payload or array
-element) is "some float", fresh at each read; a name always stands for
-one value, joins take the branches' values or none, and loops forget
-float `var`s they assign, like ints.
+match). And a value with no term (a float array element) is "some
+float", fresh at each read; a name always stands for one value, joins
+take the branches' values or none, and loops forget float `var`s they
+assign, like ints.
+
+**Float fields and payloads** are slots (see Records): a float or f32
+field is one more hidden index of the record, of the float sort, made by
+`recSlots` next to the contents of int arrays, and a float payload one
+of the enum (`enumSlots`), so `option[float]`'s `o.value` names it too.
+Everything slots have already works for them unchanged: construction
+solves the slot from the field's value, a read substitutes it (stable
+across reads), `fieldSyms` gives the path `r.x` (`b.pos.x` nested) in
+contracts and invariants, `old(p.x)` is the entry value of a `&`
+parameter, a function that may write a `&` record gets post-states for
+its slots, joins take `ite`s and generic instances (`pair[float, int]`)
+get the slot from the instantiated field. Only the write is new
+(`floatslot.go`): `r.x = v` sets the slot on a local record and on a
+`&` parameter alike, and through fields of fields (`b.pos.x = v`, the
+outer record's slot "pos.x"), then re-proves the invariants on the path;
+an indexed int field cannot do that on a `&` parameter, because its
+index is in the signature's type, but a slot is a post-state the
+caller already expects to change. The alternative, float indices
+written in types (`type vec3(x: float, ..)`), would have put the values
+in every signature and still left `&` writes out. A loop forgets a
+record's slots when it writes the record; for float slots that is
+narrowed to the ones it may write (a direct write to that field or a
+prefix of its path, or the record or part of it lent to a function that
+may write it), so moving `b.pos.x` in a loop keeps `b.mass`. Array
+elements stay untracked: contents of float sort would need a
+`(Array Int TgF)` sort in every place contents go (spec fns, `perm`,
+rows, generic contents clauses), which is a larger change than fields.
+`examples/float_fields.tgn` (45 obligations: exact vector sums,
+scaling through `&`, an invariant on a mass, a loop on a field,
+payloads) verifies in 0.06 s with `TYGIN_CACHE=off`.
 
 **Why not Z3's FloatingPoint theory.** Exact IEEE semantics
 (`(_ FloatingPoint 11 53)`, RNE) was the first option, and it is too

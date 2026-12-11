@@ -477,10 +477,7 @@ const roundLimit = 24
 // f32s round with different functions and bounds).
 func floatSupport(ts []Term, vars map[string]*Var) (decls, facts []string) {
 	uses, uses32 := false, false
-	ws := map[*fwidth]*floatUses{
-		width64: {map[string]bool{}, map[string]bool{}, map[string]bool{"(tgf_num 0.0)": true, "(tgf_num 1.0)": true}},
-		width32: {map[string]bool{}, map[string]bool{}, map[string]bool{"(tgf_num 0.0)": true, "(tgf_num 1.0)": true}},
-	}
+	ws := map[*fwidth]*floatUses{width64: newFloatUses(), width32: newFloatUses()}
 	note := func(s Sort) {
 		switch s {
 		case SFloat:
@@ -494,10 +491,10 @@ func floatSupport(ts []Term, vars map[string]*Var) (decls, facts []string) {
 		note(t.Sort())
 		switch t := t.(type) {
 		case FloatC:
-			ws[widthOf(t.Sort())].vals[t.SMT()] = true
+			ws[widthOf(t.Sort())].val(t.SMT())
 		case *Var:
 			if IsFloatSort(t.S) && !bound[t.ID] {
-				ws[widthOf(t.S)].vals[t.ID] = true
+				ws[widthOf(t.S)].val(t.ID)
 			}
 		case *App:
 			if IsFloatOp(t.Op) {
@@ -510,10 +507,15 @@ func floatSupport(ts []Term, vars map[string]*Var) (decls, facts []string) {
 					case "f+", "f-", "f*", "f/", "to_float", "to_f32":
 						if w := roundWidth(t); w != nil {
 							p := ws[w]
-							p.rounds[roundArg(t)] = p.rounds[roundArg(t)] || linearRound(t)
+							a := roundArg(t)
+							p.see(a)
+							p.rounds[a] = p.rounds[a] || linearRound(t)
 						}
 					case "sqrt":
-						ws[widthOf(t.Args[0].Sort())].sqrts["(tgf_val "+t.Args[0].SMT()+")"] = true
+						p := ws[widthOf(t.Args[0].Sort())]
+						a := "(tgf_val " + t.Args[0].SMT() + ")"
+						p.see(a)
+						p.sqrts[a] = true
 					}
 				}
 			}
@@ -562,19 +564,54 @@ type floatUses struct {
 	rounds map[string]bool // arguments of the rounding, in SMT: true when linear
 	sqrts  map[string]bool
 	vals   map[string]bool // terms whose values are of this width
+	// first is the order in which the query mentions them: the facts
+	// follow it, so that the query's text depends on its terms alone
+	// and not on the variables' internal IDs (which may be numbered in
+	// another order from one check to the next).
+	first map[string]int
+}
+
+func newFloatUses() *floatUses {
+	p := &floatUses{map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]int{}}
+	p.val("(tgf_num 0.0)")
+	p.val("(tgf_num 1.0)")
+	return p
+}
+
+// see records the first mention of k.
+func (p *floatUses) see(k string) {
+	if _, ok := p.first[k]; !ok {
+		p.first[k] = len(p.first)
+	}
+}
+
+// val records a term whose value is of the width.
+func (p *floatUses) val(k string) {
+	p.see(k)
+	p.vals[k] = true
+}
+
+// inOrder lists the keys of m in the order the query mentions them.
+func (p *floatUses) inOrder(m map[string]bool) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Slice(out, func(i, j int) bool { return p.first[out[i]] < p.first[out[j]] })
+	return out
 }
 
 // facts are the facts about the roundings, sqrts and values of width w.
 func (p *floatUses) facts(w *fwidth, isNum func(string) string) (facts []string) {
 	// Every value is of its width: a number is at most the largest.
-	ds := sortedKeys(p.vals)
+	ds := p.inOrder(p.vals)
 	for _, d := range ds {
 		if strings.HasPrefix(d, "(") {
 			continue
 		}
 		facts = append(facts, "("+w.isVal+" "+d+")")
 	}
-	rs := sortedKeys(p.rounds)
+	rs := p.inOrder(p.rounds)
 	for _, a := range rs {
 		r := "(" + w.round + " " + a + ")"
 		facts = append(facts,
@@ -626,7 +663,7 @@ func (p *floatUses) facts(w *fwidth, isNum func(string) string) (facts []string)
 	// sqrt of a value of the width is a value of the width, so 0 and 1
 	// are fixed, it is monotone, between 1 and v above 1 and between v
 	// and 1 below.
-	ss := sortedKeys(p.sqrts)
+	ss := p.inOrder(p.sqrts)
 	for i, v := range ss {
 		s := "(" + w.rsqrt + " " + v + ")"
 		facts = append(facts,
@@ -672,15 +709,6 @@ func roundArg(t *App) string {
 	x, y := "(tgf_val "+t.Args[0].SMT()+")", "(tgf_val "+t.Args[1].SMT()+")"
 	op := map[string]string{"f+": "+", "f-": "-", "f*": "*", "f/": "/"}[t.Op]
 	return "(" + op + " " + x + " " + y + ")"
-}
-
-func sortedKeys(m map[string]bool) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
 }
 
 // floatValue renders a TgF model value: nan, inf, -inf, or the number

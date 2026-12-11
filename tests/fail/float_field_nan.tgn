@@ -1,0 +1,13 @@
+// expect: postcondition may not hold
+// A field holds what was stored, but NaN is not equal to itself.
+type pt {
+  x: float,
+}
+
+impl pt {
+  fn mk(x: float) -> (r: pt)
+    ensures r.x == x
+  = pt { x: x }
+}
+
+fn main() {}

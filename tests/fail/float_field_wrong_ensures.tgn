@@ -1,0 +1,16 @@
+// expect: postcondition may not hold
+// A wrong contract on a vector operation: the result's x is a.x - b.x,
+// and the counterexample names the fields.
+type vec2 {
+  x: float,
+  y: float,
+}
+
+impl vec2 {
+  fn sub(a: &vec2, b: &vec2) -> (r: vec2)
+    requires is_finite(a.x) && is_finite(b.x)
+    ensures r.x == a.x + b.x
+  = vec2 { x: a.x - b.x, y: a.y - b.y }
+}
+
+fn main() {}

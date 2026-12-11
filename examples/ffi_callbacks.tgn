@@ -79,8 +79,11 @@ fn on_key(s: &score, key: i32, down: bool) {
   }
 }
 
-// A field read knows the field's value: the index of the same name.
-fn width(r: &rect) -> f32 = r.hi.x - r.lo.x
+// Float fields carry their values too, so a contract can name them.
+fn width(r: &rect) -> (w: f32)
+  requires is_finite(r.lo.x) && r.lo.x <= r.hi.x
+  ensures w >= 0.0f32
+= r.hi.x - r.lo.x
 
 fn area(c: div_t) -> int requires c.quot >= 0 && c.quot <= 1000 =
   c.quot * c.quot

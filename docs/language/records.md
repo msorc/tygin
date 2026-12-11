@@ -140,6 +140,12 @@ The rules:
   (an index that is never written), so `l.amounts[0] == l.amounts[0]`
   holds, a write is seen by the next read, and `ensures` and invariants
   can talk about them.
+- **Float fields carry their values** the same way: `r.x` of a `x:
+  float` (or `f32`) field is what construction or the last write `r.x =
+  v` put there, and contracts and invariants name it (`ensures r.x ==
+  a.x + b.x`, `type particle requires mass > 0.0 { mass: float }`); see
+  [Floats](floats.md#float-fields-and-payloads). Plain `int` fields
+  (`id: int`) carry nothing unless an index is written in their type.
 - **`free(r)` frees a record and everything it holds**: its arrays, the
   nodes of its enums and the records inside it, in any record.
 - A record can hold a record (`type branch(n, k) { book: portfolio(n, k) }`)

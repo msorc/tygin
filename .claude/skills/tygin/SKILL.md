@@ -112,9 +112,12 @@ find them with `tygin check -stability 5 prog.tgn`.
   0.0` does not follow from `x >= 0.0`, `x + y >= 0.0` does from both
   non-negative, and a clamp needs `!is_nan(x)`. `to_int(x)` is exact
   (`0.0 <= x && x < 10.0` gives an index in `0..9`); floats themselves
-  are never indices, lengths or measures. Float fields and array
-  elements carry no facts. Ints and floats never mix implicitly (also
-  in contracts: `x >= 0.0`, not `x >= 0`): `to_float(i)`,
+  are never indices, lengths or measures. Float fields and payloads
+  carry their values (`ensures r.x == a.x + b.x`, `old(p.x)`, record
+  invariants on them; a function writing a `&` record must `ensures`
+  what callers need); float array elements carry no facts. Ints and
+  floats never mix implicitly (also in contracts: `x >= 0.0`, not
+  `x >= 0`): `to_float(i)`,
   `to_int(x)` (truncates, saturates, NaN is 0); `is_nan(x)`,
   `is_finite(x)`. Math: `sqrt`, `pow`, `exp`,
   `log`, `sin`, `cos`, `tan`, `atan2`, `round`, `pi()`, `parse_float(t)`,
@@ -419,7 +422,8 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   = "c_symbol"` binds a C function (requires proved, ensures trusted);
   `extern type session drop "session_close"` is a linear handle;
   `extern struct vec2 { x: f32, y: f32 }` is a C struct by value
-  (copyable; int fields are indices: `ensures r.quot * d + r.rem == n`);
+  (copyable; int fields are indices: `ensures r.quot * d + r.rem == n`;
+  float/f32 fields carry their values like a record's);
   a param `f: fn(int) -> bool` is a C callback (pass a top-level fn's
   name, no closures, no `requires`; `&h` param = C's `void *` user
   data); `link "m"` /

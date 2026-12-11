@@ -1,0 +1,25 @@
+// expect: assertion may not hold
+// A function that writes a '&' record may change every float field:
+// the caller knows only what its 'ensures' says.
+type pt {
+  x: float,
+  y: float,
+}
+
+impl pt {
+  fn mk(x: float, y: float) -> (r: pt)
+    requires !is_nan(x) && !is_nan(y)
+    ensures r.x == x && r.y == y
+  = pt { x: x, y: y }
+}
+
+fn nudge(p: &pt) {
+  p.x = 1.0;
+}
+
+fn main() {
+  var p = mk(0.0, 2.0);
+  nudge(p);
+  assert p.y == 2.0;
+  free(p);
+}

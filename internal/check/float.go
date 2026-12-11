@@ -11,8 +11,9 @@ import (
 // Floats (C doubles) have static values of sort SFloat (static/float.go
 // has the model: IEEE comparisons, NaN and infinities, and rounding as an
 // uninterpreted function with true facts only). A float value's TyFloat
-// carries its term; Idx nil means "some float" (a field or payload read,
-// fresh at each use), and fs.fval gives it a variable when it is needed.
+// carries its term; Idx nil means "some float" (an array element read,
+// fresh at each use; fields and payloads are slots, floatslot.go), and
+// fs.fval gives it a variable when it is needed.
 // Nothing about floats needs proving: IEEE arithmetic has no undefined
 // behaviour (x / 0.0 is an infinity or NaN), and to_int is a total C
 // helper. Ints and floats never mix implicitly.

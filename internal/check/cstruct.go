@@ -21,7 +21,8 @@ package check
 //
 // The C layout is the C compiler's for those member types in that order
 // (cgen emits the struct itself), so it matches any C struct declared
-// with the same member types. Float fields have no static value.
+// with the same member types. Float and f32 fields carry their values
+// as slots, like a record's (floatslot.go).
 
 import (
 	"github.com/misha/tygin/internal/diag"

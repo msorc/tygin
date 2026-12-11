@@ -383,6 +383,13 @@ func computeWrites(decls []*syntax.FnDecl, contents bool) map[string][]bool {
 // reassigned; for an enum: its indices, named like 'cur.n', with the
 // enum's invariant).
 func (fs *fstate) havoc(b *binding, reassigned bool) {
+	fs.havocKeep(b, reassigned, nil)
+}
+
+// havocKeep is havoc, except that a record that is not reassigned keeps
+// the float slots that floats says nothing may write (floatslot.go;
+// floats nil: every slot is forgotten).
+func (fs *fstate) havocKeep(b *binding, reassigned bool, floats *floatWrites) {
 	if _, poisoned := b.ty.(TyErr); poisoned {
 		return
 	}
@@ -420,6 +427,9 @@ func (fs *fstate) havoc(b *binding, reassigned bool) {
 		}
 		for _, q := range def.Paths {
 			j := def.Slots[q]
+			if !reassigned && floats != nil && static.IsFloatSort(idx[j].Sort()) && !floats.may(b.name, q) {
+				continue // a float field the loop never writes
+			}
 			idx[j] = fs.fresh(b.name+"."+q, idx[j].Sort())
 		}
 		r.Idx = idx
@@ -680,9 +690,10 @@ func (fs *fstate) loopStmt(cond func() static.Term, invs []syntax.Expr, decs []s
 	rw := map[string]bool{}
 	fs.c.rowWritesIn(body, rw)
 	fs.fnValueWritesIn(body, names, rw)
+	flw := fs.floatWritesIn(body)
 	for _, b := range fs.mutables() {
 		if names[b.name] {
-			fs.havoc(b, re[b.name])
+			fs.havocKeep(b, re[b.name], flw)
 			if !re[b.name] {
 				fs.havocFields(b, fw[b.name])
 			}

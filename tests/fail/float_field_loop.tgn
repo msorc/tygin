@@ -1,0 +1,22 @@
+// expect: assertion may not hold
+// A loop forgets the float fields it writes, except what its invariant
+// says.
+type pt {
+  x: float,
+}
+
+impl pt {
+  fn mk(x: float) -> (r: pt)
+    requires !is_nan(x)
+    ensures r.x == x
+  = pt { x: x }
+}
+
+fn main() {
+  var p = mk(0.0);
+  for i in 0..3 {
+    p.x = p.x + 1.0;
+  }
+  assert p.x >= 0.0;
+  free(p);
+}

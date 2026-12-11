@@ -1,5 +1,5 @@
 // expect: assertion may not hold
-// A float field carries no facts: each read is some float.
+// A float field is known only through contracts: mk states nothing.
 type pt { x: float }
 impl pt { fn mk(x: float) -> pt = pt { x: x } }
 fn main() {

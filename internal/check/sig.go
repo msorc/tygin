@@ -199,6 +199,9 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 		}
 		// p.items: the contents of an array inside a record.
 		if f, ok := convField(e, look, false); ok {
+			if f.term != nil {
+				return f.term // p.x: the value of a float field (floatslot.go)
+			}
 			noRows(f, e.Pos, describe(e))
 			if f.arrData == nil {
 				throwIf(true, diag.Errorf(e.Pos, "the contents of '%s' are not tracked (only int, bool and simple-enum arrays have contents)", describe(e)).
@@ -271,6 +274,9 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 				}
 			}
 			if f, ok := convField(e.Args[0], look, true); ok {
+				if f.term != nil {
+					return f.term // old(p.x): a float field on entry
+				}
 				noRows(f, e.Pos, "old("+describe(e.Args[0])+")")
 				return f.arrData // old(p.items), for a borrowed record p
 			}
@@ -1022,8 +1028,8 @@ func (c *checker) elabParam(s *Sig, d *syntax.FnDecl, p syntax.Param, names map[
 				case "len":
 					display = "len(" + name + ")"
 				}
-			} else if sort.IsArray() || strings.HasPrefix(display, "len(") || c.isCStruct(t.Name) {
-				display = subDisplay(name, display) // a slot: b.items, len(b.items)
+			} else if sort.IsArray() || static.IsFloatSort(sort) || strings.HasPrefix(display, "len(") || c.isCStruct(t.Name) {
+				display = subDisplay(name, display) // a slot: b.items, len(b.items), b.x
 			}
 			v := c.freshVar(display, sort) // an unnamed universal index
 			s.Statics = append(s.Statics, v)
