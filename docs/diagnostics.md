@@ -5,7 +5,7 @@ a counterexample in your own variable names:
 
 ```
 error: precondition of 'get' may not hold
-  --> tests/fail/pre.tygin:3:64
+  --> tests/fail/pre.tgn:3:64
   |
 3 | fn main() { let a = arr_new(4, 7); let k = read_int(); println(get(a, k)); free(a); }
   |                                                                ^
@@ -52,7 +52,7 @@ result of a call to a function with no `ensures`, a note says so:
 
 ```
 error: assertion may not hold
-  --> tests/fail/no_ensures_note.tygin:6:10
+  --> tests/fail/no_ensures_note.tgn:6:10
   |
 6 |   assert r == 4;
   |          ^
@@ -78,7 +78,7 @@ unchanged:
 
 ```
 error: cannot show this loop terminates
-  --> tests/fail/loop_term_path.tygin:11:15
+  --> tests/fail/loop_term_path.tgn:11:15
    |
 11 |     decreases n - i {
    |               ^
@@ -125,11 +125,11 @@ may reveal a few more of those.
 
 ```
 error: expected bool, found int
-  --> tests/fail/multi_structural.tygin:7:21
+  --> tests/fail/multi_structural.tgn:7:21
 error: unknown variable 'totl'
-  --> tests/fail/multi_structural.tygin:9:13
+  --> tests/fail/multi_structural.tgn:9:13
 error: array 'tmp' is never freed
-  --> tests/fail/multi_structural.tygin:11:7
+  --> tests/fail/multi_structural.tgn:11:7
 ```
 
 Errors are listed in source order, at most 10 per declaration. Errors in

@@ -4,7 +4,7 @@
 
 ```
 error: array index may be out of bounds
-  --> oob.tygin:4:13
+  --> oob.tgn:4:13
   |
 4 |   println(a[i]);
   |             ^

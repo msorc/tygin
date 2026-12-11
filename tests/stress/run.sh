@@ -4,7 +4,7 @@
 #
 #   tests/stress/run.sh [RUNS]     # default 5 runs per build and worker count
 #
-# Each tests/stress/X.tygin is verified, emitted as C and built four ways:
+# Each tests/stress/X.tgn is verified, emitted as C and built four ways:
 # plain -O2, ThreadSanitizer, AddressSanitizer+UBSan, and the poll(2)
 # fallback (-DTLRT_POLL_FALLBACK). Every build runs RUNS times with
 # TYGIN_WORKERS=1, 2 and the default (all cores), under a timeout, and
@@ -24,8 +24,8 @@ go build -o "$tmp/tygin" ./cmd/tygin || exit 2
 pass=0
 failn=0
 fail() { echo "FAIL: $*"; failn=$((failn+1)); }
-for src in tests/stress/*.tygin; do
-  name=$(basename "$src" .tygin)
+for src in tests/stress/*.tgn; do
+  name=$(basename "$src" .tgn)
   want="tests/stress/$name.out"
   code=0
   if [ -f "tests/stress/$name.code" ]; then code=$(cat "tests/stress/$name.code"); fi

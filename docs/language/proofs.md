@@ -91,7 +91,7 @@ fn main() {
 Measures only need to be comparable ints, so they can be offset to make
 one member's calls count as smaller: `size(t: &tree(s)) decreases 2 * s`
 and `count(f: &forest(s)) decreases 2 * s + 1` let `count` call `size`
-on a tree as large as the forest (see `examples/mutual.tygin` and
+on a tree as large as the forest (see `examples/mutual.tgn` and
 [Recursive types](recursive-types.md#mutual-recursion)).
 
 - Either every function in a group has `decreases` or none has. A group

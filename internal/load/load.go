@@ -1,7 +1,7 @@
 // Package load reads a Tygin program made of several files.
 //
 // A file may start with 'import "path"' lines. Each path is relative to
-// the directory of the importing file (or absolute), and the ".tygin"
+// the directory of the importing file (or absolute), and the ".tgn"
 // extension may be left out. An import brings in every top-level
 // declaration of that file and, transitively, of the files it imports.
 // Each file is loaded once however often it is imported, import cycles
@@ -36,7 +36,7 @@ import (
 )
 
 // Ext is the extension of Tygin source files.
-const Ext = ".tygin"
+const Ext = ".tgn"
 
 // Options configures Load.
 type Options struct {

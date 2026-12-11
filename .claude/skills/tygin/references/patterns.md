@@ -96,8 +96,8 @@ Bad(code: int) where !ok, Good(v: int(n)) where ok && 300 <= n && n <=
 ## Sorting and binary search
 
 `sorted` is a `spec fn`; `perm` and `swap` come from the multiset
-library in the Tygin repository (`apps/lib/mset.tygin`; the import path
-is relative to the importing file, `.tygin` optional). Doing every write
+library in the Tygin repository (`apps/lib/mset.tgn`; the import path
+is relative to the importing file, `.tgn` optional). Doing every write
 through `swap` keeps `perm(a, old(a), n)` invariant for free. The
 selection sort's second invariant ("everything sorted so far is <=
 everything left") is what lets the new minimum extend the sorted prefix.

@@ -151,7 +151,7 @@ func TestServer(t *testing.T) {
 	}
 	dir := t.TempDir()
 	lib := "// helpers\nfn first(a: &arr(int, n)) -> int { a[0] }\n"
-	if err := os.WriteFile(filepath.Join(dir, "lib.tygin"), []byte(lib), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "lib.tgn"), []byte(lib), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	c, code := startServer(t)
@@ -162,7 +162,7 @@ func TestServer(t *testing.T) {
 	c.notify("initialized", map[string]any{})
 
 	// A program with a proof error, written untidily.
-	uri := pathToURI(filepath.Join(dir, "main.tygin"))
+	uri := pathToURI(filepath.Join(dir, "main.tgn"))
 	text := "fn get(a: &arr(int,n), i:int)->int { a[i] }\n" +
 		"fn main() { let a = arr_new(3, 0); println(get(a, 5)); free(a); }\n"
 	c.notify("textDocument/didOpen", map[string]any{"textDocument": map[string]any{
@@ -221,17 +221,17 @@ func TestServer(t *testing.T) {
 	if len(ds) != 1 {
 		t.Fatalf("want 1 diagnostic for the import, got %v", ds)
 	}
-	if msg := get(ds, 0, "message").(string); !strings.HasPrefix(msg, "in lib.tygin:2:") {
+	if msg := get(ds, 0, "message").(string); !strings.HasPrefix(msg, "in lib.tgn:2:") {
 		t.Errorf("imported error message: %q", msg)
 	}
 	if get(ds, 0, "range", "start", "line") != float64(0) {
 		t.Errorf("imported error not on the import line: %v", ds[0])
 	}
-	if u := get(ds, 0, "relatedInformation", 0, "location", "uri"); u != pathToURI(filepath.Join(dir, "lib.tygin")) {
+	if u := get(ds, 0, "relatedInformation", 0, "location", "uri"); u != pathToURI(filepath.Join(dir, "lib.tgn")) {
 		t.Errorf("related location: %v", u)
 	}
 	def = c.call("textDocument/definition", map[string]any{"textDocument": map[string]any{"uri": uri}, "position": pos(4, 11)})
-	if get(def, "uri") != pathToURI(filepath.Join(dir, "lib.tygin")) || get(def, "range", "start", "line") != float64(1) {
+	if get(def, "uri") != pathToURI(filepath.Join(dir, "lib.tgn")) || get(def, "range", "start", "line") != float64(1) {
 		t.Errorf("definition in another file: %v", def)
 	}
 

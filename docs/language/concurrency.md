@@ -277,7 +277,7 @@ program. Deadlock freedom is still not proved; a counted program that
 deadlocks is still reported by the runtime ([Deadlocks](#deadlocks)).
 Messages a receiver never takes (it closed early) are dropped as usual.
 
-[examples/counted.tygin](../../examples/counted.tygin) has a fan-in of
+[examples/counted.tgn](../../examples/counted.tgn) has a fan-in of
 N workers that each send exactly k results, a pipeline stage, and the
 merge above.
 
@@ -396,7 +396,7 @@ fn main() {
 ```
 
 More (a record that owns an array, lists, a generic record, `select`
-arms) is in [examples/messages.tygin](../../examples/messages.tygin).
+arms) is in [examples/messages.tgn](../../examples/messages.tgn).
 
 ## `select`
 
@@ -472,7 +472,7 @@ fn main() {
 ```
 
 A fan-in loop that serves two producers until both say they are done
-is in [examples/select.tygin](../../examples/select.tygin).
+is in [examples/select.tgn](../../examples/select.tgn).
 
 ## Deadlocks
 

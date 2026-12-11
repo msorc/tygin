@@ -50,7 +50,7 @@ func TestServerQualified(t *testing.T) {
 		"type pt(v) { x: int(v), y: int }\n" +
 		"impl pt {\n  fn mk(v: int) -> pt(v) = pt { x: v, y: 0 }\n  fn drop(p: pt(v)) {\n    let pt { x } = p;\n  }\n}\n" +
 		"enum color { Red, Green }\n"
-	if err := os.WriteFile(filepath.Join(dir, "m.tygin"), []byte(lib), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "m.tgn"), []byte(lib), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	c, _ := startServer(t)
@@ -58,7 +58,7 @@ func TestServerQualified(t *testing.T) {
 	if get(res, "capabilities", "textDocumentSync", "change") != float64(2) || get(res, "capabilities", "completionProvider") == nil {
 		t.Fatalf("capabilities: %v", res)
 	}
-	uri := pathToURI(filepath.Join(dir, "main.tygin"))
+	uri := pathToURI(filepath.Join(dir, "main.tgn"))
 	text := "import \"m\" as m\n\nfn main() {\n  let n = 4;\n  println(n);\n}\n"
 	c.notify("textDocument/didOpen", map[string]any{"textDocument": map[string]any{
 		"uri": uri, "languageId": "tygin", "version": 1, "text": text,
@@ -103,14 +103,14 @@ func TestServerQualified(t *testing.T) {
 	if v := hover(5, 6); !strings.Contains(v, "p: m.pt(") {
 		t.Errorf("hover on p: %q", v)
 	}
-	if v := hover(5, 17); !strings.Contains(v, "fn m.twice(x: int) -> (r: int)") || !strings.Contains(v, "m.tygin") {
+	if v := hover(5, 17); !strings.Contains(v, "fn m.twice(x: int) -> (r: int)") || !strings.Contains(v, "m.tgn") {
 		t.Errorf("hover on m.twice: %q", v)
 	}
 	if v := hover(5, 10); !strings.Contains(v, "import \"") || !strings.Contains(v, "as m") {
 		t.Errorf("hover on the import name: %q", v)
 	}
 	def := c.call("textDocument/definition", map[string]any{"textDocument": map[string]any{"uri": uri}, "position": pos(5, 17)})
-	if get(def, "uri") != pathToURI(filepath.Join(dir, "m.tygin")) || get(def, "range", "start", "character") != float64(3) {
+	if get(def, "uri") != pathToURI(filepath.Join(dir, "m.tgn")) || get(def, "range", "start", "character") != float64(3) {
 		t.Errorf("definition of m.twice: %v", def)
 	}
 	def = c.call("textDocument/definition", map[string]any{"textDocument": map[string]any{"uri": uri}, "position": pos(6, 10)})

@@ -16,22 +16,22 @@ go build -o tygin ./cmd/tygin
 
 | Command | What it does |
 |---|---|
-| `tygin check FILE.tygin` | Type-check and prove; prints how many proof obligations went to the solver |
-| `tygin emit-c FILE.tygin` | Print the generated C |
-| `tygin build FILE.tygin [-o OUT]` | Compile to a native binary |
-| `tygin run FILE.tygin` | Build into a temporary directory and run |
+| `tygin check FILE.tgn` | Type-check and prove; prints how many proof obligations went to the solver |
+| `tygin emit-c FILE.tgn` | Print the generated C |
+| `tygin build FILE.tgn [-o OUT]` | Compile to a native binary |
+| `tygin run FILE.tgn` | Build into a temporary directory and run |
 | `tygin fmt [-check] FILE...` | Format files in place; with `-check`, list the files that would change and exit 1 ([Tooling](tooling.md#formatter)) |
 | `tygin lsp` | Run the language server on stdin/stdout ([Tooling](tooling.md#language-server)) |
 
-`FILE.tygin` may `import` other files, plainly (`import "lib/ints"`) or
+`FILE.tgn` may `import` other files, plainly (`import "lib/ints"`) or
 qualified (`import "lib/ints" as ints`, then `ints.max(a, b)`); they are
 loaded and checked with it ([Tooling](tooling.md#files-and-imports)).
 `tygin check` on a file
 without `fn main` checks it as a library.
 
 Flags (for `check`, `emit-c`, `build` and `run`; they may come before or
-after the file, as in `tygin check --no-color f.tygin` or
-`tygin build f.tygin -o f`):
+after the file, as in `tygin check --no-color f.tgn` or
+`tygin build f.tgn -o f`):
 
 | Flag | Meaning |
 |---|---|
@@ -80,7 +80,7 @@ fn main() {
 }
 ```
 
-`tygin run hello.tygin` proves that `fact` terminates and returns at
+`tygin run hello.tgn` proves that `fact` terminates and returns at
 least 1, then compiles and runs it.
 
 ## Tests

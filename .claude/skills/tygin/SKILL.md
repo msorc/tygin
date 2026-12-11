@@ -1,6 +1,6 @@
 ---
 name: tygin
-description: Write, fix and verify programs in Tygin, the verified language with Z3-checked indexed types, linear (use-exactly-once) arrays, records and lists, erased proofs and compilation to C (.tygin files, the `tygin` compiler). Use it whenever a task involves a .tygin file, the tygin CLI (check, run, fmt), or a Tygin diagnostic such as "array index may be out of bounds", "the loop invariant may not hold" or "array 'a' is never freed", even for a one-line change. Tygin's syntax and proof rules differ from Rust, Dafny and every other language, so load this before writing the first line.
+description: Write, fix and verify programs in Tygin, the verified language with Z3-checked indexed types, linear (use-exactly-once) arrays, records and lists, erased proofs and compilation to C (.tgn files, the `tygin` compiler). Use it whenever a task involves a .tgn file, the tygin CLI (check, run, fmt), or a Tygin diagnostic such as "array index may be out of bounds", "the loop invariant may not hold" or "array 'a' is never freed", even for a one-line change. Tygin's syntax and proof rules differ from Rust, Dafny and every other language, so load this before writing the first line.
 ---
 
 # Writing Tygin
@@ -19,19 +19,19 @@ checker; the diagnostics are designed to tell you the fix.
    repository with `go build -o tygin ./cmd/tygin` and use `./tygin`.
    It needs `z3` on PATH and `cc` (gcc or clang).
 2. Write the program (start from the skeleton below when it reads
-   input) and run `tygin check prog.tygin`. A file without `fn main` is
+   input) and run `tygin check prog.tgn`. A file without `fn main` is
    checked as a library.
 3. Read each error fully: the `=` notes name the rule and often the fix,
    `cannot prove:` is the exact goal, and `counterexample:` gives values
    (in your names) that break it. Fix the cause the counterexample
    shows, then check again. All independent errors are reported at once,
    so fix them in order and re-check.
-4. `tygin run prog.tygin < input.txt` builds with `cc -O2` and runs.
+4. `tygin run prog.tgn < input.txt` builds with `cc -O2` and runs.
    `tygin emit-c` shows the C.
-5. `tygin fmt prog.tygin` formats in place (`fmt -check` lists files
+5. `tygin fmt prog.tgn` formats in place (`fmt -check` lists files
    that would change). Keep code fmt-clean.
 
-Flags go before or after the file: `tygin check prog.tygin --check-overflow`
+Flags go before or after the file: `tygin check prog.tgn --check-overflow`
 (also proves int64 arithmetic never overflows), `-j N`, `--no-color`.
 
 When stuck on a proof, see [references/diagnostics.md](references/diagnostics.md):
@@ -194,7 +194,7 @@ The full message table is in [references/diagnostics.md](references/diagnostics.
   = forall i, j :: ...`, then `requires sorted(a, n)` /
   `ensures sorted(a, n)`. `old(a)` is the contents on entry in
   `ensures` and invariants. Permutations: import the multiset library
-  `apps/lib/mset.tygin` from the Tygin repository (the import path is
+  `apps/lib/mset.tgn` from the Tygin repository (the import path is
   relative to the importing file, e.g. `import "../apps/lib/mset"`, or
   absolute, `import "/path/to/tygin/apps/lib/mset"`) and use
   `swap(a, i, j)` and `perm(a, old(a), n)`. A complete verified sort is

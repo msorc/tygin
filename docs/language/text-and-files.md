@@ -216,10 +216,10 @@ these names. A program that does not may use the names for its own
 types. A program that declares its own `line` and also calls
 `read_line` gets an error asking to rename the type.
 
-See [`examples/text.tygin`](../../examples/text.tygin),
-[`examples/files.tygin`](../../examples/files.tygin),
-[`examples/files_task.tygin`](../../examples/files_task.tygin) and
-[`tests/stdin/lines.tygin`](../../tests/stdin/lines.tygin).
+See [`examples/text.tgn`](../../examples/text.tgn),
+[`examples/files.tgn`](../../examples/files.tgn),
+[`examples/files_task.tgn`](../../examples/files_task.tgn) and
+[`tests/stdin/lines.tgn`](../../tests/stdin/lines.tgn).
 
 ## Limits
 

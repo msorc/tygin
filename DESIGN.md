@@ -241,13 +241,13 @@ can still hold a worker for a disk access.
    and records are elaborated as one group, so types may be mutually
    recursive (`tree`/`forest`); every enum on a cycle of types is linear,
    and payloads and fields may hold arrays, records and linear enums
-   (`apps/portfolio.tygin`). Writes through fields are done too: the
+   (`apps/portfolio.tgn`). Writes through fields are done too: the
    contents of int/bool arrays inside records are hidden record indices,
    so `p.items[i] = x` works in place, invariants may state contents
-   (`requires sorted(items, n)`, `examples/records_mut.tygin`) and are
+   (`requires sorted(items, n)`, `examples/records_mut.tgn`) and are
    re-proved after each write, and calls reject overlapping places.
    Arrays of linear enums are done too (`arr(slot, n)` with `enum slot {
-   Empty, Full(o: order) }`, `apps/order_book.tygin`): an element is a
+   Empty, Full(o: order) }`, `apps/order_book.tgn`): an element is a
    place like a field (`a[i]` borrows: borrowed `match`, `a[i] == V`, `&`
    arguments), `replace(a, i, v)` is the only way in or out (it writes
    the array, so a borrowed `match` on an element rejects arms that write
@@ -324,10 +324,10 @@ can still hold a worker for a disk access.
    used by a verified insertion sort and binary search. Lemmas and axioms
    over array contents (`a: arr(int)`; a call passes an array's current
    contents, or `old(a)`, or an update `a[i := v]`), spec fns returning
-   contents, and a multiset library (`apps/lib/mset.tygin`: `mset(a, n)`
+   contents, and a multiset library (`apps/lib/mset.tgn`: `mset(a, n)`
    as an `arr(int)` of counts, defined by two recursion axioms, with
    swap/store/extensionality lemmas proved by induction) with which
-   `examples/permutation.tygin` proves an insertion sort sorted and a
+   `examples/permutation.tgn` proves an insertion sort sorted and a
    permutation of its input. Next: ghost lets to name contents mid-body,
    multisets of `bool`/enum arrays, and sequence slices. (`slice(a, i,
    j)` copies a range of an array or text; its contents are a fresh

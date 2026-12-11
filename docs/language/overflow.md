@@ -7,8 +7,8 @@ int64 are exact, but a program that overflows at runtime may still verify.
 ## `--check-overflow`
 
 ```sh
-tygin check --check-overflow prog.tygin
-tygin run --check-overflow prog.tygin
+tygin check --check-overflow prog.tgn
+tygin run --check-overflow prog.tgn
 ```
 
 In this mode every runtime `+`, `-`, `*`, `/`, `%` and unary `-` must be
@@ -49,7 +49,7 @@ Ways to fix it:
 
 - bound the inputs with `requires`;
 - test the bound at runtime and handle the big case separately (see
-  `add_sat` in `examples/overflow.tygin`);
+  `add_sat` in `examples/overflow.tgn`);
 - carry a bound in a loop invariant or an `ensures`.
 
 `INT64_MIN / -1` is the one quotient that overflows, and `x % -1` is also

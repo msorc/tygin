@@ -252,7 +252,7 @@ Four pieces make this work:
 
 The full set, with `sum`, `contains` (with `break`), `append`, a filter
 and lists of a million elements, is
-[examples/list_loops.tygin](../../examples/list_loops.tygin).
+[examples/list_loops.tgn](../../examples/list_loops.tgn).
 
 ## Deep recursion and the stack
 
@@ -340,4 +340,4 @@ are declared before any is defined, so types can point to each other. No runtime
 proved that every node is freed exactly once.
 
 The full example, with `reverse`, a binary search tree and a stack, is
-[examples/lists.tygin](../../examples/lists.tygin).
+[examples/lists.tgn](../../examples/lists.tgn).

@@ -511,7 +511,7 @@ fn main() {
 ## Imports
 
 ```
-import "lib/ints"            // every declaration of lib/ints.tygin, unqualified
+import "lib/ints"            // every declaration of lib/ints.tgn, unqualified
 import "lib/stock" as stock  // qualified: stock.item, stock.take(it, 3), stock.Low
 ```
 

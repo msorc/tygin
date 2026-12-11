@@ -220,7 +220,7 @@ fn main() {
 
 ## Multisets and permutations
 
-`apps/lib/mset.tygin` is a small library for proving that a routine
+`apps/lib/mset.tgn` is a small library for proving that a routine
 permutes an array. Import it (the path is relative to your file):
 
 ```tygin
@@ -271,12 +271,12 @@ multisets with no quantifier, which the solver decides quickly. A wrong
 program (a sort that duplicates an element, say) is rejected with a
 counterexample rather than a timeout.
 
-`examples/permutation.tygin` proves an insertion sort sorted *and* a
+`examples/permutation.tgn` proves an insertion sort sorted *and* a
 permutation of its input, and an in-place reverse a permutation.
 
 ## A full example
 
-`examples/sorted.tygin` has:
+`examples/sorted.tgn` has:
 
 - a binary search that `requires sorted(a, n)` and proves its answer exact;
 - an insertion sort that `ensures sorted(a, n)`;

@@ -21,10 +21,10 @@ import (
 const usage = `tygin — the Tygin compiler
 
 usage:
-  tygin check  FILE.tygin          type-check and prove (no output)
-  tygin emit-c FILE.tygin          print generated C
-  tygin build  FILE.tygin [-o OUT] compile to a native binary
-  tygin run    FILE.tygin          build and run
+  tygin check  FILE.tgn          type-check and prove (no output)
+  tygin emit-c FILE.tgn          print generated C
+  tygin build  FILE.tgn [-o OUT] compile to a native binary
+  tygin run    FILE.tgn          build and run
   tygin fmt    [-check] FILE...    format files in place (-check: list files
                                    that would change and exit 1)
   tygin lsp                        language server on stdin/stdout
@@ -83,7 +83,7 @@ func main() {
 		args = fset.Args()[1:]
 	}
 	if len(files) != 1 {
-		fmt.Fprintf(os.Stderr, "tygin %s: expected one FILE.tygin, got %d: %s\n\n", cmd, len(files), strings.Join(files, " "))
+		fmt.Fprintf(os.Stderr, "tygin %s: expected one FILE.tgn, got %d: %s\n\n", cmd, len(files), strings.Join(files, " "))
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(2)
 	}
@@ -221,7 +221,7 @@ func writeFile(path, content string) error {
 	if err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".tygin-fmt-*")
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".tgn-fmt-*")
 	if err != nil {
 		return err
 	}

@@ -9,32 +9,32 @@ their variants, `impl` blocks), either sharing the importer's names or,
 with `as`, behind a prefix ([qualified imports](#qualified-imports)):
 
 ```tygin
-import "lib/ints"          // lib/ints.tygin, next to this file
-import "lib/arrays.tygin"  // the extension is optional
+import "lib/ints"          // lib/ints.tgn, next to this file
+import "lib/arrays.tgn"  // the extension is optional
 ```
 
 The rules:
 
 - A path is relative to the directory of the file that contains the
-  `import` (an absolute path also works). `.tygin` is added if missing.
+  `import` (an absolute path also works). `.tgn` is added if missing.
 - `import` lines come before all declarations; an optional `;` may end
   them.
 - Imports are transitive: if `app` imports `arrays` and `arrays` imports
   `ints`, then `app` can also call functions from `ints`.
 - Each file is loaded once, however many files import it.
-- Import cycles are errors (`import cycle: a.tygin imports b.tygin
-  imports a.tygin`), reported at the import that closes the cycle.
+- Import cycles are errors (`import cycle: a.tgn imports b.tgn
+  imports a.tgn`), reported at the import that closes the cycle.
 - Files imported this way share one set of top-level names. A name
   declared in two of them is an error that shows both places (import one
   of the files with `as`, below, to keep them apart):
 
 ```
 error: 'twice' is defined twice
-  --> tests/fail/import_duplicate.tygin:6:1
+  --> tests/fail/import_duplicate.tgn:6:1
   |
 6 | fn twice(x: int) -> int = x + x
   | ^
-  = first definition at tests/fail/lib/dup_lib.tygin:4:1
+  = first definition at tests/fail/lib/dup_lib.tgn:4:1
   = files imported without 'as' share their top-level names; rename one, or import with 'as'
 ```
 
@@ -45,8 +45,8 @@ the importer writes `name.f(...)`, `name.T`, `name.T(i)`, `name.V` (a
 variant, also in `match` arms) and `name.T { ... }`, and nothing of the
 file is visible without the prefix. The importer's own names never clash
 with the file's, so a program can define its own `max` next to
-`ints.max` ([apps/inventory.tygin](../apps/inventory.tygin), with
-[apps/lib/stock.tygin](../apps/lib/stock.tygin)):
+`ints.max` ([apps/inventory.tgn](../apps/inventory.tgn), with
+[apps/lib/stock.tgn](../apps/lib/stock.tgn)):
 
 ```tygin
 import "lib/stock" as stock
@@ -94,16 +94,16 @@ The loader puts imported files first (in dependency order) and the
 importing file last, so a lemma may call lemmas from the files it
 imports, and an enum may be used in the payloads of enums declared after
 it. Diagnostics name the file they point into, and so do notes that cite
-a declaration in another file (`'stock.take' (lib/stock.tygin:24)
+a declaration in another file (`'stock.take' (lib/stock.tgn:24)
 requires n <= q`, `in 'first[int]', needed at line 8:11 of the main
 file`).
 
-A file without `fn main` is a library. `tygin check lib.tygin` checks it
+A file without `fn main` is a library. `tygin check lib.tgn` checks it
 on its own (and says so); `build` and `run` need a `main`. Library
 files are checked again, as part of the whole program, by everything that
-imports them. [apps/scores.tygin](../apps/scores.tygin) imports
-[apps/lib/ints.tygin](../apps/lib/ints.tygin) and
-[apps/lib/arrays.tygin](../apps/lib/arrays.tygin); the libraries live in
+imports them. [apps/scores.tgn](../apps/scores.tgn) imports
+[apps/lib/ints.tgn](../apps/lib/ints.tgn) and
+[apps/lib/arrays.tgn](../apps/lib/arrays.tgn); the libraries live in
 a subdirectory so `tests/run.sh` does not try to run them as programs.
 
 An `impl T` block may be in a different file from `type T`; the
@@ -249,7 +249,7 @@ completes.
 ### VS Code and similar editors
 
 Any client that can start a language server from a command works; give
-it the command `tygin lsp` and the file pattern `*.tygin`. In VS Code
+it the command `tygin lsp` and the file pattern `*.tgn`. In VS Code
 that takes a small extension using `vscode-languageclient`:
 
 ```js
@@ -266,18 +266,18 @@ exports.deactivate = () => client && client.stop();
 ```
 
 with `"contributes": { "languages": [{ "id": "tygin", "extensions":
-[".tygin"] }] }` in its `package.json`. Helix (`languages.toml`) and
+[".tgn"] }] }` in its `package.json`. Helix (`languages.toml`) and
 Emacs (`eglot-server-programs`) need only the command:
 
 ```toml
 # ~/.config/helix/languages.toml
 [[language]]
 name = "tygin"
-scope = "source.tygin"
+scope = "source.tgn"
 file-types = ["tygin"]
 language-servers = ["tygin"]
 
-[language-server.tygin]
+[language-server.tgn]
 command = "tygin"
 args = ["lsp"]
 ```

@@ -28,7 +28,7 @@ lint: vet fmt-check ## vet + format check
 
 check: lint test test-go ## Everything: lint and all tests
 
-run: build ## Run a program: make run FILE=examples/hello.tygin
+run: build ## Run a program: make run FILE=examples/hello.tgn
 	./$(BIN) run $(FILE)
 
 install: ## Install tygin into GOBIN

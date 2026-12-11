@@ -123,7 +123,7 @@ fn main() {
 The source may be a variable, a `var` array or a field (`slice(p.items,
 0, k)`); it is only borrowed. The slice is a copy, so writing into it
 leaves `a` unchanged. In C it is one `malloc` and `memcpy`; there are no
-bounds checks at run time. [`examples/slices.tygin`](../../examples/slices.tygin)
+bounds checks at run time. [`examples/slices.tgn`](../../examples/slices.tgn)
 splits an array between two tasks and shows that a window of a sorted
 array is sorted.
 
@@ -288,9 +288,9 @@ learns fresh, with the enum's invariant. The rules:
 - Generic functions over `arr(T, n)` are checked per instance: one that
   reads `a[i]` by value is rejected for a linear `T`.
 
-`apps/order_book.tygin` keeps 100 orders this way, each a state-indexed
+`apps/order_book.tgn` keeps 100 orders this way, each a state-indexed
 record whose transitions are its impl functions, and proves its revenue
-is never negative; `examples/linear_arrays.tygin` keeps buckets of lists.
+is never negative; `examples/linear_arrays.tgn` keeps buckets of lists.
 
 In C an element of a linear enum is a node pointer, `replace` swaps two
 pointers, and `free` drops each element before freeing the buffer. Like

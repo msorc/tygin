@@ -38,12 +38,12 @@ Requirements: Go 1.22+, a C compiler (gcc or clang) and `z3` on PATH
 
 ```sh
 go build -o tygin ./cmd/tygin
-./tygin run examples/arrays.tygin
-./tygin check examples/bsearch.tygin     # verify only
-./tygin emit-c examples/hello.tygin      # inspect the generated C
-./tygin run apps/scores.tygin           # a program that imports two library files
-./tygin run apps/inventory.tygin        # qualified imports: import "lib/stock" as stock
-./tygin fmt -check apps/scores.tygin    # canonical formatting (tygin fmt FILE rewrites)
+./tygin run examples/arrays.tgn
+./tygin check examples/bsearch.tgn     # verify only
+./tygin emit-c examples/hello.tgn      # inspect the generated C
+./tygin run apps/scores.tgn           # a program that imports two library files
+./tygin run apps/inventory.tgn        # qualified imports: import "lib/stock" as stock
+./tygin fmt -check apps/scores.tgn    # canonical formatting (tygin fmt FILE rewrites)
 ./tygin lsp                             # language server for your editor
 tests/run.sh                            # examples + rejection tests
 go test ./...
@@ -88,7 +88,7 @@ go test ./...
 | Indices through `T` | a result that is one of the inputs keeps its index: `id(5)` is an `int(5)`, `unwrap_or(Some(3), 0)` is an `int(3)` (inferred from the body, then proved per instance) |
 | Array slices | `spawn work(slice(a, 0, n / 2), clone(tx));`: `slice(a, i, j)` copies a range of a borrowed array into a new `arr(T, j - i)`, with `0 <= i <= j <= n` proved and element `k` known to be `a[i + k]` |
 | Arrays of enums and strings | `arr_new(n, Red)` has type `arr(Color, n)`; `arr(str, n)` |
-| Arrays of linear values | `enum slot { Empty, Full(o: order) }`, `let book = arr_new(100, Empty);`: an element is never copied; `book[i]` borrows it (`match book[i] { ... }`, `book[i] == Empty`), `replace(book, i, Full(o))` swaps a new one in and returns the old one, owned; `free(book)` frees every element. `apps/order_book.tygin` keeps 100 state-indexed orders this way |
+| Arrays of linear values | `enum slot { Empty, Full(o: order) }`, `let book = arr_new(100, Empty);`: an element is never copied; `book[i]` borrows it (`match book[i] { ... }`, `book[i] == Empty`), `replace(book, i, Full(o))` swaps a new one in and returns the old one, owned; `free(book)` frees every element. `apps/order_book.tgn` keeps 100 state-indexed orders this way |
 | Recursive enums | `enum list(n: nat) { Nil where n == 0, Cons(head: int, tail: list(m)) where n == m + 1 }`; linear heap values, so `fn append(a: list(n), b: list(k)) -> list(n + k)` is checked for length and for freeing every node. Types may be mutually recursive: `enum tree { Node(v: int, kids: forest) }` with `enum forest { Nil, Cons(t: tree, rest: forest) }` |
 | Loops over lists | `var cur = l; while cur != Nil invariant cur.n + k == n decreases cur.n { match cur { Cons(h, t) => { ...; cur = t; } } }` walks and frees a list in constant stack; `var p = l` with `l: &list(n)` walks it borrowed. Deep recursion runs on a lazily committed 1 GiB stack (`TYGIN_STACK`) |
 | Records that own values | `type portfolio(n, k) requires k > 0 { members: roster(n), limits: arr(int, k) }`: fields hold arrays, lists and records; `p.limits[k - 1]` borrows the field and is proved in bounds by the index; `free(p)` frees it all |
@@ -96,7 +96,7 @@ go test ./...
 | Exhaustive `match` | `match r { Done(v) => v, Fail(_) => 0 }`; a missing arm must be *proved* impossible, so with `r: reply(true)`, `match r { Done(v) => v }` is complete |
 | Owned texts | `fn initial(t: &text(n)) -> int requires n > 0 = byte_at(t, 0)`: `text(n)` is a linear byte string indexed by its length; `concat(a, b)` is a `text(n + m)`, `slice(t, i, j)` needs `0 <= i <= j <= n` proved; `parse_int(t)` gives `IsInt(v)` or `NotInt` |
 | Lines and file I/O | `match read_line() { Eof => ..., Line(t) => ... }`; `match open_read(path) { OpenFailed(code) => ..., Opened(f) => ... }`: a failed open must be handled, and a `file` must be closed (`file 'f' is never closed`) |
-| Files | `import "lib/ints"` at the top of a file brings in every declaration of `lib/ints.tygin` (relative to the importing file); transitive, loaded once, cycles and clashing names are errors. `import "lib/stock" as stock` keeps them qualified: `stock.take(it, 3)`, `stock.item(q)`, `stock.Low` |
+| Files | `import "lib/ints"` at the top of a file brings in every declaration of `lib/ints.tgn` (relative to the importing file); transitive, loaded once, cycles and clashing names are errors. `import "lib/stock" as stock` keeps them qualified: `stock.take(it, 3)`, `stock.item(q)`, `stock.Low` |
 
 Tools: `tygin fmt` formats code and `tygin lsp` is a language server with
 diagnostics, formatting, hover (showing inferred index types such as
@@ -114,7 +114,7 @@ worker thread).
 
 ```
 error: precondition of 'get' may not hold
-  --> tests/fail/pre.tygin:3:64
+  --> tests/fail/pre.tgn:3:64
   |
 3 | fn main() { let a = arr_new(4, 7); let k = read_int(); println(get(a, k)); free(a); }
   |                                                                ^

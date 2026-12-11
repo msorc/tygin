@@ -23,13 +23,13 @@ func memFS(files map[string]string) load.Options {
 
 func TestDiamondLoadsOnce(t *testing.T) {
 	opt := memFS(map[string]string{
-		"app.tygin":        "import \"lib/a\"\nimport \"lib/b\"\nfn main() { println(a() + b()); }\n",
-		"lib/a.tygin":      "import \"base\"\nfn a() -> int = base()\n",
-		"lib/b.tygin":      "import \"base.tygin\"\nfn b() -> int = base()\n",
-		"lib/base.tygin":   "fn base() -> int = 1\n",
-		"lib/unused.tygin": "fn base() -> int = 2\n",
+		"app.tgn":        "import \"lib/a\"\nimport \"lib/b\"\nfn main() { println(a() + b()); }\n",
+		"lib/a.tgn":      "import \"base\"\nfn a() -> int = base()\n",
+		"lib/b.tgn":      "import \"base.tgn\"\nfn b() -> int = base()\n",
+		"lib/base.tgn":   "fn base() -> int = 1\n",
+		"lib/unused.tgn": "fn base() -> int = 2\n",
 	})
-	res, err := load.Load("app.tygin", opt)
+	res, err := load.Load("app.tgn", opt)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,21 +37,21 @@ func TestDiamondLoadsOnce(t *testing.T) {
 	for _, f := range res.Files {
 		paths = append(paths, filepath.ToSlash(f.Path))
 	}
-	if got, want := strings.Join(paths, " "), "lib/base.tygin lib/a.tygin lib/b.tygin app.tygin"; got != want {
+	if got, want := strings.Join(paths, " "), "lib/base.tgn lib/a.tgn lib/b.tgn app.tgn"; got != want {
 		t.Errorf("files: got %q, want %q", got, want)
 	}
 	var names []string
 	for _, d := range res.Prog.Decls {
 		names = append(names, d.Name+"@"+d.Pos.File)
 	}
-	if got, want := strings.Join(names, " "), "base@lib/base.tygin a@lib/a.tygin b@lib/b.tygin main@"; got != want {
+	if got, want := strings.Join(names, " "), "base@lib/base.tgn a@lib/a.tgn b@lib/b.tgn main@"; got != want {
 		t.Errorf("decls: got %q, want %q", got, want)
 	}
-	if v := res.File("lib/a.tygin").Via; v.Line != 1 || v.File != "" {
-		t.Errorf("lib/a.tygin reached via %v, want the root's line 1", v)
+	if v := res.File("lib/a.tgn").Via; v.Line != 1 || v.File != "" {
+		t.Errorf("lib/a.tgn reached via %v, want the root's line 1", v)
 	}
-	if v := res.File("lib/base.tygin").Via; v.Line != 1 {
-		t.Errorf("lib/base.tygin reached via %v, want the root's line 1", v)
+	if v := res.File("lib/base.tgn").Via; v.Line != 1 {
+		t.Errorf("lib/base.tgn reached via %v, want the root's line 1", v)
 	}
 }
 
@@ -62,30 +62,30 @@ func TestLoadErrors(t *testing.T) {
 		want  []string // substrings of the rendered error
 	}{
 		{"missing", map[string]string{
-			"app.tygin": "import \"lib/nope\"\nfn main() {}\n",
-		}, []string{`cannot find imported file "lib/nope"`, "lib/nope.tygin", "--> app.tygin:1:1"}},
+			"app.tgn": "import \"lib/nope\"\nfn main() {}\n",
+		}, []string{`cannot find imported file "lib/nope"`, "lib/nope.tgn", "--> app.tgn:1:1"}},
 		{"cycle", map[string]string{
-			"app.tygin": "import \"a\"\nfn main() {}\n",
-			"a.tygin":   "import \"b\"\n",
-			"b.tygin":   "\nimport \"a\"\n",
-		}, []string{"import cycle: a.tygin imports b.tygin imports a.tygin", "--> b.tygin:2:1", `2 | import "a"`}},
+			"app.tgn": "import \"a\"\nfn main() {}\n",
+			"a.tgn":   "import \"b\"\n",
+			"b.tgn":   "\nimport \"a\"\n",
+		}, []string{"import cycle: a.tgn imports b.tgn imports a.tgn", "--> b.tgn:2:1", `2 | import "a"`}},
 		{"self", map[string]string{
-			"app.tygin": "import \"app\"\nfn main() {}\n",
-		}, []string{"import cycle: app.tygin imports app.tygin"}},
+			"app.tgn": "import \"app\"\nfn main() {}\n",
+		}, []string{"import cycle: app.tgn imports app.tgn"}},
 		{"duplicate", map[string]string{
-			"app.tygin": "import \"lib.tygin\"\nenum E { A, Two }\nfn main() {}\n",
-			"lib.tygin": "// lib\nfn Two() -> int = 2\n",
-		}, []string{"'Two' is defined twice", "--> app.tygin:2:13", "first definition at lib.tygin:2:1"}},
+			"app.tgn": "import \"lib.tgn\"\nenum E { A, Two }\nfn main() {}\n",
+			"lib.tgn": "// lib\nfn Two() -> int = 2\n",
+		}, []string{"'Two' is defined twice", "--> app.tgn:2:13", "first definition at lib.tgn:2:1"}},
 		{"parse error in import", map[string]string{
-			"app.tygin": "import \"lib\"\nfn main() {}\n",
-			"lib.tygin": "fn f( {}\n",
-		}, []string{"--> lib.tygin:1:7", "1 | fn f( {}"}},
+			"app.tgn": "import \"lib\"\nfn main() {}\n",
+			"lib.tgn": "fn f( {}\n",
+		}, []string{"--> lib.tgn:1:7", "1 | fn f( {}"}},
 		{"late import", map[string]string{
-			"app.tygin": "fn main() {}\nimport \"lib\"\n",
+			"app.tgn": "fn main() {}\nimport \"lib\"\n",
 		}, []string{"'import' must come before all declarations"}},
 	}
 	for _, c := range cases {
-		res, err := load.Load("app.tygin", memFS(c.files))
+		res, err := load.Load("app.tgn", memFS(c.files))
 		if err == nil {
 			t.Errorf("%s: loaded, want an error", c.name)
 			continue
@@ -102,13 +102,13 @@ func TestLoadErrors(t *testing.T) {
 func TestQualified(t *testing.T) {
 	opt := memFS(map[string]string{
 		// b imports a under another name; c and a are both imported as u.
-		"app.tygin": "import \"a\" as u\nimport \"b\"\nimport \"c\" as u2x\n" +
+		"app.tgn": "import \"a\" as u\nimport \"b\"\nimport \"c\" as u2x\n" +
 			"fn f() -> int = 1\nfn main() { println(u.f() + f() + g() + u2x.f()); }\n",
-		"a.tygin": "enum E { A, B }\nfn f() -> int = match A { A => 1, B => 2 }\nfn h(e: E) -> E = e\n",
-		"b.tygin": "import \"a\" as w\nimport \"c\" as u\nfn g() -> int = w.f() + u.f()\n",
-		"c.tygin": "fn f() -> int = 3\n",
+		"a.tgn": "enum E { A, B }\nfn f() -> int = match A { A => 1, B => 2 }\nfn h(e: E) -> E = e\n",
+		"b.tgn": "import \"a\" as w\nimport \"c\" as u\nfn g() -> int = w.f() + u.f()\n",
+		"c.tgn": "fn f() -> int = 3\n",
 	})
-	res, err := load.Load("app.tygin", opt)
+	res, err := load.Load("app.tgn", opt)
 	if err != nil {
 		t.Fatal(res.Render(err, false))
 	}
@@ -162,11 +162,11 @@ func callNames(e syntax.Expr) []string {
 
 // Library files in apps/ are checked through the apps that import them.
 func TestAppsWithImports(t *testing.T) {
-	res, err := load.Load(filepath.Join("..", "..", "apps", "scores.tygin"), load.Options{})
+	res, err := load.Load(filepath.Join("..", "..", "apps", "scores.tgn"), load.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(res.Files) != 3 {
-		t.Errorf("scores.tygin: got %d files, want 3 (ints, arrays, scores)", len(res.Files))
+		t.Errorf("scores.tgn: got %d files, want 3 (ints, arrays, scores)", len(res.Files))
 	}
 }

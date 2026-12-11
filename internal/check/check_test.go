@@ -94,7 +94,7 @@ func forFiles(t *testing.T, pattern string, f func(t *testing.T, path string, sr
 }
 
 func TestExamplesVerify(t *testing.T) {
-	forFiles(t, "../../examples/*.tygin", func(t *testing.T, path string, _ []byte) {
+	forFiles(t, "../../examples/*.tgn", func(t *testing.T, path string, _ []byte) {
 		if errs := run(t, path); len(errs) > 0 {
 			t.Errorf("%s: %v", path, errs)
 		}
@@ -102,7 +102,7 @@ func TestExamplesVerify(t *testing.T) {
 }
 
 func TestRejected(t *testing.T) {
-	forFiles(t, "../../tests/fail/*.tygin", func(t *testing.T, path string, src []byte) {
+	forFiles(t, "../../tests/fail/*.tgn", func(t *testing.T, path string, src []byte) {
 		want := strings.TrimPrefix(strings.SplitN(string(src), "\n", 2)[0], "// expect: ")
 		errs := run(t, path)
 		if len(errs) == 0 {
@@ -116,7 +116,7 @@ func TestRejected(t *testing.T) {
 // A failed proof does not end the check of its declaration: both
 // independent obligations in get are reported, in source order.
 func TestMultipleErrors(t *testing.T) {
-	errs := run(t, "../../tests/fail/multi_errors.tygin")
+	errs := run(t, "../../tests/fail/multi_errors.tgn")
 	if len(errs) != 2 {
 		t.Fatalf("got %d errors, want 2: %v", len(errs), errs)
 	}
@@ -124,7 +124,7 @@ func TestMultipleErrors(t *testing.T) {
 		t.Errorf("got %v", errs)
 	}
 	// A refuted assertion is not assumed, so it does not hide the next.
-	errs = run(t, "../../tests/fail/generic_shadow_guard.tygin")
+	errs = run(t, "../../tests/fail/generic_shadow_guard.tgn")
 	if len(errs) != 2 || !strings.Contains(errs[0], "a == 1") || !strings.Contains(errs[1], "b == 1") {
 		t.Errorf("got %v", errs)
 	}
@@ -135,7 +135,7 @@ func TestMultipleErrors(t *testing.T) {
 // adds no follow-on errors. The exact messages are listed, so a cascade
 // (or a lost error) fails the test.
 func TestStructuralRecovery(t *testing.T) {
-	cascade := filepath.Join(t.TempDir(), "cascade.tygin")
+	cascade := filepath.Join(t.TempDir(), "cascade.tgn")
 	if err := os.WriteFile(cascade, []byte(cascadeSrc), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -143,12 +143,12 @@ func TestStructuralRecovery(t *testing.T) {
 		path string
 		want []string
 	}{
-		{"../../tests/fail/multi_structural.tygin", []string{
+		{"../../tests/fail/multi_structural.tgn", []string{
 			"7:21 expected bool, found int",
 			"9:13 unknown variable 'totl'",
 			"11:7 array 'tmp' is never freed",
 		}},
-		{"../../tests/fail/multi_linear.tygin", []string{
+		{"../../tests/fail/multi_linear.tgn", []string{
 			"11:15 'b' was already used up at line 10:8",
 			"14:11 unknown function 'shrink'",
 			"15:19 array length may be negative",

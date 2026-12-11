@@ -9,12 +9,12 @@ Misha (Go backend developer). **Keep the code clean-room and MIT.**
 
 ```sh
 go build -o tygin ./cmd/tygin
-./tygin check FILE.tygin      # verify only
-./tygin run FILE.tygin        # build with cc -O2 and run
-./tygin emit-c FILE.tygin     # inspect generated C
+./tygin check FILE.tgn      # verify only
+./tygin run FILE.tgn        # build with cc -O2 and run
+./tygin emit-c FILE.tgn     # inspect generated C
 ./tygin fmt [-check] FILE...  # format in place (-check: list files that would change, exit 1)
 ./tygin lsp                   # language server on stdio (docs/tooling.md)
-tests/run.sh                 # examples/ and apps/ must run; tests/fail/ must fail with the expected text; tests/stdin/X.tygin must print X.out given X.in
+tests/run.sh                 # examples/ and apps/ must run; tests/fail/ must fail with the expected text; tests/stdin/X.tgn must print X.out given X.in
 tests/stress/run.sh [RUNS]   # runtime stress under TSan, ASan+UBSan and the poll fallback (slow; run after runtime.go changes)
 go test ./...                # same checks from Go (skips if z3 is missing)
 ```
@@ -30,7 +30,7 @@ Every change must keep `tests/run.sh` at 0 failures. A new language feature
 gets **all** of:
 
 1. a passing example (in examples/ or apps/),
-2. `tests/fail/*.tygin` cases, each starting with
+2. `tests/fail/*.tgn` cases, each starting with
    `// expect: <substring of the diagnostic>`,
 3. **documentation in `docs/`**: update the page for that area, or add a
    page and link it from `docs/README.md`. Keep README.md's language tour,
@@ -405,7 +405,7 @@ whole programs.
   select. At a call, `contentsArg` converts the argument with `conv`
   (an array variable gives its current `TyArr.Data`; `old(a)`, updates
   and spec fns work too) without moving or borrowing it, then unifies
-  as for ints. The multiset library is Tygin code in `apps/lib/mset.tygin`
+  as for ints. The multiset library is Tygin code in `apps/lib/mset.tgn`
   (`mset` uninterpreted, two defining axioms, quantifier-free lemma
   ensures so wrong programs get counterexamples, not timeouts).
 - Concurrency (`chan.go`, `cgen/runtime.go`): `TyChan{Elem, Arr, Send, Count}` is linear
@@ -471,7 +471,7 @@ whole programs.
   deadlock; later callers park), and `_exit` under ASan, since an
   interrupted program's stuck tasks still own their values.
   `println(x)` is one call (`tl_println_int`, ...) so task lines don't
-  mix. `tests/stdin/X.tygin` runs with `X.in` on stdin and must print
+  mix. `tests/stdin/X.tgn` runs with `X.in` on stdin and must print
   `X.out`; `tests/stress/X.code` gives a stress program's exit status.
 - Counted channels (`chan.go`): `TyChan.Count` (nil = uncounted) is the
   number of messages an endpoint has left. `channel[T = int, n = k](cap)`
@@ -548,7 +548,7 @@ whole programs.
 ## Language cheatsheet
 
 ```tygin
-import "lib/ints"   // file start only: all declarations of lib/ints.tygin (relative to this file)
+import "lib/ints"   // file start only: all declarations of lib/ints.tgn (relative to this file)
 import "lib/stock" as stock   // qualified: stock.item, stock.take(it, 3), stock.Low
 fn get(a: &arr(int, n), i: int) -> int requires 0 <= i && i < n { a[i] }
 fn fact(n: nat) -> (r: int) ensures r >= 1 decreases n { if n == 0 { 1 } else { n * fact(n - 1) } }
@@ -626,7 +626,7 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`. Comments:
   another index. Lemmas/axioms take array *contents*
   (`arr(int)`), not arrays, and contents can't be named in runtime code
   (no ghost lets), so "before this write" is `old(a)` or a lemma call
-  placed before the write. Multisets (`apps/lib/mset.tygin`) are for int
+  placed before the write. Multisets (`apps/lib/mset.tgn`) are for int
   arrays only.
 - Fields and payloads cannot hold channels (so records sent over
   channels never hold endpoints or files). Arrays inside records are
@@ -710,19 +710,19 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`. Comments:
 ## Roadmap (agreed order)
 
 1. ~~Sum types and `match`~~ (done: `enum`, indexed variants, exhaustive
-   `match`; `apps/orders.tygin` uses named states).
+   `match`; `apps/orders.tgn` uses named states).
 2. ~~Generics by monomorphization~~ (done: `fn f[T: type]`, `enum
    option[T: type]`, `type pair[A: type, B: type]`), and recursive enums
-   (`enum list(n: nat)`, generic `stack[T]`; `examples/lists.tygin`):
+   (`enum list(n: nat)`, generic `stack[T]`; `examples/lists.tgn`):
    linear heap values with indices through the recursion, and indices
    through `T` by inferred pass-through postconditions; loops over lists
-   (`var cur = l`, `cur != Nil`, `cur.n`; `examples/list_loops.tygin`),
+   (`var cur = l`, `cur != Nil`, `cur.n`; `examples/list_loops.tgn`),
    a 1 GiB lazily committed main stack, mutually recursive types and
    linear fields (arrays, lists, records inside records and payloads;
-   `apps/portfolio.tygin`), writes through fields with array contents
-   tracked through records (`examples/records_mut.tygin`), arrays of
+   `apps/portfolio.tgn`), writes through fields with array contents
+   tracked through records (`examples/records_mut.tgn`), arrays of
    linear enums (`a[i]` borrows, `replace(a, i, v)`;
-   `apps/order_book.tygin`, `examples/linear_arrays.tygin`). Next:
+   `apps/order_book.tgn`, `examples/linear_arrays.tgn`). Next:
    contents through enum payloads and generic record fields.
 3. ~~`while` loops with `invariant` and `decreases`~~ (done: `var`, `x = e`,
    `while`, counted `for i in lo..hi`).
@@ -732,9 +732,9 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`. Comments:
    `sleep_ms`, fair `select` with `after(ms)` timeouts and `closed(ep)`
    arms, arrays over channels, counted channels `sender[int](k)` whose
    `recv` is proved never to meet "no senders left";
-   `examples/counted.tygin`), owned texts `text(n)`, `read_line` and
+   `examples/counted.tgn`), owned texts `text(n)`, `read_line` and
    linear files (`docs/language/text-and-files.md`), records and linear
-   enums as messages (`examples/messages.tygin`). Next: sockets,
+   enums as messages (`examples/messages.tgn`). Next: sockets,
    buffered file writes, kqueue.
 5. ~~A persistent z3 process with push/pop, and parallel per-function checking~~
    (done, plus a disk proof cache; `-j N`).
@@ -744,11 +744,11 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`. Comments:
    versioned packages); ~~overflow-checking mode~~ (done:
    `--check-overflow`); ~~uninterpreted static functions for properties
    like `sorted`~~ (done: `spec fn`, quantifiers, array contents, lemmas
-   over array contents, `a[i := v]`, multisets in `apps/lib/mset.tygin`).
+   over array contents, `a[i := v]`, multisets in `apps/lib/mset.tgn`).
 
 ## Style
 
-- `.tygin` files in `examples/` and `apps/` are kept `tygin fmt`-clean
+- `.tgn` files in `examples/` and `apps/` are kept `tygin fmt`-clean
   (`tests/run.sh` runs `tygin fmt -check` on them); format code blocks in
   docs the same way.
 - Go code is gofmt'd and dependency-free (stdlib only). Run `go vet ./...`.

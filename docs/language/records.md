@@ -55,7 +55,7 @@ call `pay`. That is what makes the index trustworthy.
 - `&order(s, p)` borrows a record.
 - `o: &order`, without indices, means an order with any indices.
 
-See `apps/orders.tygin` for a full state machine.
+See `apps/orders.tgn` for a full state machine.
 
 ## Records that own values
 
@@ -175,7 +175,7 @@ Full(o: order) }`) and use `arr(slot, n)`: see
 [Arrays of linear values](arrays.md#arrays-of-linear-values). Channels carry
 records as messages, moved with everything they own (see
 [Concurrency](concurrency.md#sending-records-and-lists)).
-`apps/portfolio.tygin` combines all of this: a portfolio owning a list of
+`apps/portfolio.tgn` combines all of this: a portfolio owning a list of
 customer records and an array of limits, a record holding a record, and
 business rules proved over the collections.
 

@@ -3,7 +3,7 @@
 Domain rules such as KYC status, credit eligibility and input ranges are
 ordinary indices and contracts. The checker proves them before the program
 runs, and the proofs leave no trace in the generated C. The full program is
-`examples/lending.tygin`.
+`examples/lending.tgn`.
 
 ## Lifecycle: KYC
 
@@ -107,7 +107,7 @@ fn tier_of(x: int) -> int {
 
 A rule over a collection can live in a record: a record can own an array
 and a list of customer records, with the collections' sizes as its
-indices. [apps/portfolio.tygin](../../apps/portfolio.tygin) proves rules
+indices. [apps/portfolio.tgn](../../apps/portfolio.tgn) proves rules
 over such a portfolio (see [Records that own
 values](records.md#records-that-own-values)). Run with `--check-overflow`
 to prove money arithmetic fits in int64.
