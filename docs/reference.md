@@ -80,7 +80,9 @@ Comments are `// ...` and `/* ... */`.
 
 A type written without its indices (`r: reply`, `a: arr(int)`) means
 "some indices". In proofs only: `arr(int)`/`arr(bool)` as a lemma, axiom
-or spec fn parameter is array *contents* ([Specs](language/specs.md)).
+or spec fn parameter is array *contents* ([Specs](language/specs.md));
+so is `arr(Color)` for a simple enum (its tags, ints). Contents are
+tracked for int, bool and simple-enum arrays ([Arrays](language/arrays.md)).
 
 ## Operators
 
@@ -318,7 +320,7 @@ linear parts), `Show` (`print`, `f"{x}"`); see [Generics](language/generics.md#b
 | Module | Main contents | Page |
 |---|---|---|
 | `std/vec` | `vec[T](n, c)` (also of records and texts): `vec_new`, `vec_with`, `vec_empty`, `vec_empty_with`, `vec_replace`, `vec_push`, `vec_pop`, `vec_try_pop`, `vec_get`, `vec_try_get`, `vec_set`, `vec_last`, `vec_len`, `vec_cap`, `vec_find`, `vec_clear`, `vec_map`, `vec_sort_by`; `vec_push_int` ... with contents | [Collections](language/collections.md#vec-growable-vectors) |
-| `std/map` | `map[K: Ord, V](n, c)`: `map_new`, `map_insert`, `map_remove`, `map_get`, `map_get_or`, `map_has`, `map_size`, `map_key`, `map_val`, `map_find`; for int keys, specs over `map_in_keys(m.keys, n, k)` and the invariant `map_sorted_keys(keys, n)` | [Collections](language/collections.md#map-ordered-maps) |
+| `std/map` | `map[K: Ord, V](n, c)`: `map_new`, `map_insert`, `map_remove`, `map_get`, `map_get_or`, `map_has`, `map_size`, `map_key`, `map_val`, `map_find`; for int and simple-enum keys, specs over `map_in_keys(m.keys, n, k)` and the invariant `map_sorted_keys(keys, n)` | [Collections](language/collections.md#map-ordered-maps) |
 | `std/set` | `set[T: Ord](n, c)`: `set_new`, `set_add`, `set_remove`, `set_has`, `set_size`, `set_at`; for int elements, membership `map_in_keys(s.items.keys, n, x)` | [Collections](language/collections.md#set-ordered-sets) |
 | `std/deque` | `deque[T](n, c)`: `deque_new`, `deque_push_back`/`_front`, `deque_pop_front`/`_back`, `deque_get`, `deque_front`, `deque_back`, `deque_len` | [Collections](language/collections.md#deque-double-ended-queues) |
 | `std/hashmap` | `hashmap[K: Hash + Eq, V](n, c)`: `hashmap_new`, `hashmap_insert`, `hashmap_remove`, `hashmap_get`, `hashmap_get_or`, `hashmap_has`, `hashmap_size`, ... | [Collections](language/collections.md#hashmap-hash-maps) |

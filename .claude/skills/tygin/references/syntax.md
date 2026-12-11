@@ -610,8 +610,8 @@ fn main() {
   point, for erased code only (asserts, invariants, `decreases`, lemma
   arguments). A ghost of an array is a snapshot: `ghost let s = a;
   a[0] = 9; assert s[0] == 0;` holds for a zeroed `a`. It cannot be
-  assigned, read at runtime, or hold a list, record, file or str/enum
-  array.
+  assigned, read at runtime, or hold a list, record, file or
+  str/float/payload-enum array.
 - Nonlinear arithmetic can make Z3 give up: split it with `assert`s or
   prove a lemma (`lemma mul_mono(a: nat, b: nat, c: nat) requires a <= b
   ensures a * c <= b * c decreases c { if c > 0 { mul_mono(a, b, c - 1) } }`).

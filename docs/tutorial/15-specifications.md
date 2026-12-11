@@ -265,7 +265,7 @@ bounds from a fact about counting.
 `old(a)` names the contents on entry, but `main` has no entry state,
 and sometimes you want "the contents before this step" in the middle of
 a function. `ghost let s = a;` takes an erased snapshot: later writes
-change `a`, never `s`. Ghosts hold ints, bools and int/bool contents,
+change `a`, never `s`. Ghosts hold ints, bools and int/bool/simple-enum contents,
 are immutable, and runtime code cannot read them. We use one in the
 next section to say "the sorted array is a rearrangement of what was
 there before sorting".

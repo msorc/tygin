@@ -1,0 +1,11 @@
+// expect: assertion may not hold
+// Contents of float arrays are not tracked, so the membership specs of
+// map_insert and map_has are dropped at map[float, int]: nothing is known.
+import "std/map"
+
+fn main() {
+  let m = map_insert(map_new(0.0, 0), 1.5, 3);
+  let b = map_has(m, 1.5);
+  assert b;
+  free(m);
+}

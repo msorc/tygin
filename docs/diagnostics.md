@@ -258,7 +258,7 @@ error: 'k' is a ghost: it exists only in proofs
 
 Also `'g' cannot be assigned: it is a ghost`, `a ghost cannot be a 'var'`
 and `a ghost cannot hold 'l' (list ...)` (ghosts hold ints, bools and the
-contents of int/bool arrays).
+contents of int, bool and simple-enum arrays).
 
 ### Function values and closures ([page](language/functions.md))
 

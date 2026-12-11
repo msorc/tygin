@@ -180,7 +180,7 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 	case *syntax.IndexE:
 		arr := conv(e.Arr, look, implicit)
 		if !arr.Sort().IsArray() {
-			errf(e.Arr.Info().Pos, "only arrays of int or bool can be indexed in a static expression")
+			errf(e.Arr.Info().Pos, "only arrays of int, bool or a simple enum can be indexed in a static expression")
 		}
 		i := conv(e.Idx, look, implicit)
 		wantSort(e.Idx, i, static.SInt)
@@ -188,7 +188,7 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 	case *syntax.UpdE:
 		arr := conv(e.Arr, look, implicit)
 		if !arr.Sort().IsArray() {
-			errf(e.Arr.Info().Pos, "only the contents of an int or bool array can be updated with [i := v]")
+			errf(e.Arr.Info().Pos, "only the contents of an int, bool or simple-enum array can be updated with [i := v]")
 		}
 		i := conv(e.Idx, look, implicit)
 		wantSort(e.Idx, i, static.SInt)
@@ -200,7 +200,7 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 			if v, ok := e.Args[0].(*syntax.VarE); ok {
 				if s, ok := look("old " + v.Name); ok {
 					if s.arrData == nil {
-						throwIf(s.opaque, diag.Errorf(e.Pos, "old(%s): the contents of '%s' are not tracked (only int and bool arrays have contents)", v.Name, v.Name))
+						throwIf(s.opaque, diag.Errorf(e.Pos, "old(%s): the contents of '%s' are not tracked (only int, bool and simple-enum arrays have contents)", v.Name, v.Name))
 					}
 					return s.arrData
 				}
@@ -500,7 +500,7 @@ func (c *checker) elabSig(d *syntax.FnDecl, index int) *Sig {
 					throw(diag.Errorf(t.Pos, "lemmas and axioms take array contents, written 'arr(int)' or 'arr(bool)' without '&' or a length").
 						Note("a lemma is erased, so it never owns or borrows an array; pass the length as a separate int parameter"))
 				}
-				sort := specSort(t, "a lemma or axiom parameter")
+				sort := c.specSort(t, "a lemma or axiom parameter")
 				v := c.freshVar(p.Name, sort)
 				s.Statics = append(s.Statics, v)
 				s.Names[p.Name] = v
@@ -515,8 +515,9 @@ func (c *checker) elabSig(d *syntax.FnDecl, index int) *Sig {
 			n := conv(t.Len, look, implicit)
 			wantSort(t.Len, n, static.SInt)
 			var data static.Term
-			if sort, ok := dataSort(k); ok {
+			if sort, ok := c.dataSort(k); ok {
 				v := c.freshVar(p.Name, sort) // the contents on entry: a universal
+				c.markElems(v, k)
 				s.Statics = append(s.Statics, v)
 				data = v
 			}
@@ -756,7 +757,7 @@ func (c *checker) retComp(s *Sig, d *syntax.FnDecl, name string, single bool, rt
 		n := conv(t.Len, look, existential)
 		wantSort(t.Len, n, static.SInt)
 		var data static.Term
-		if sort, ok := dataSort(k); ok {
+		if sort, ok := c.dataSort(k); ok {
 			data = addExist(sort)
 		}
 		bind(sym{arrLen: n, arrData: data})

@@ -32,10 +32,40 @@ see [Arrays of linear values](#arrays-of-linear-values) and
 - For `int` and `bool` arrays the checker tracks the contents: a write
   `a[i] = v` is known afterwards, and contracts can say `a[i] == 0` or
   `sorted(a, n)` ([Specifications](specs.md)).
-- `str` and enum elements carry no per-element indices, so a read from an
-  `arr(Color, n)` is *some* `Color`, but not which one. An indexed enum
-  works the same way: an element of `arr(list, n)` is a `list(m)` for
-  some `m`, with the enum's invariant (`m >= 0`).
+- Arrays of a *simple* enum (tag-indexed, no payloads: `enum Color {
+  Red, Green, Blue }`) are tracked too: their contents are the tags, so
+  after `a[1] = Blue` the checker knows `a[1] == Blue`, contracts can
+  say `a[i] != Red`, and everything below about contents (`old(a)`,
+  slices, record fields, spec fns and lemmas over `arr(Color)`, ghosts,
+  `perm`) works for them. Every read also knows the tag's range.
+- `str`, `float` and payload-enum elements carry no tracked contents, so
+  a read from an `arr(str, n)` or an `arr(shape, n)` (an enum with
+  payloads) is *some* value, but not which one. An indexed enum works
+  the same way: an element of `arr(list, n)` is a `list(m)` for some
+  `m`, with the enum's invariant (`m >= 0`).
+
+```tygin
+enum Color { Red, Green, Blue }
+
+// The contents of an arr(Color) are its tags: writes are remembered.
+fn paint(a: &arr(Color, n), c: Color)
+  ensures forall i :: 0 <= i && i < n ==> a[i] == c
+{
+  for i in 0..n invariant forall k :: 0 <= k && k < i ==> a[k] == c {
+    a[i] = c;
+  }
+}
+
+fn main() {
+  let a = arr_new(3, Green);
+  a[1] = Blue;
+  assert a[0] == Green && a[1] == Blue;
+  paint(a, Red);
+  assert a[2] == Red;
+  println(a[2]);
+  free(a);
+}
+```
 
 ## Borrowing
 
@@ -89,7 +119,7 @@ array can hold). The checker must prove `0 <= i && i <= j && j <= n`
 other array: free it, return it or pass it on. Texts have the same
 built-in ([Texts and files](text-and-files.md)).
 
-For `int` and `bool` arrays the contents are known: element `k` of the
+For `int`, `bool` and simple-enum arrays the contents are known: element `k` of the
 slice is `a[i + k]` for every `0 <= k < j - i`. So facts about `a`
 carry over, which is what a task needs when it gets its own chunk:
 

@@ -172,13 +172,7 @@ func (fs *fstate) gradualBuiltin(e *syntax.CallE) Ty {
 		if b != nil {
 			if cur, ok := b.ty.(TyArr); ok && a.Data != nil {
 				a = cur // the value may have written the array too
-				var x static.Term
-				switch vt := vt.(type) {
-				case TyInt:
-					x = vt.Idx
-				case TyBool:
-					x = vt.Idx
-				}
+				x := elemIdx(vt)
 				if x != nil && a.Data != nil {
 					a.Data = static.Ite(in, static.Store(a.Data, i, x), a.Data)
 					b.ty = fs.named(b.name, a, len(fs.vars))
@@ -212,12 +206,8 @@ func (fs *fstate) justValue(t TyEnum) static.Term {
 	if just == nil || len(just.Fields) != 1 {
 		return nil
 	}
-	m := def.inst(t.Idx)
-	switch ft := just.Fields[0].Ty.(type) {
-	case TyInt:
-		return static.Subst(ft.Idx, m)
-	case TyBool:
-		return static.Subst(ft.Idx, m)
+	if x := elemIdx(just.Fields[0].Ty); x != nil {
+		return static.Subst(x, def.inst(t.Idx))
 	}
 	return nil
 }

@@ -133,7 +133,7 @@ The rules:
   fresh at every read. The record's invariant, and those of records
   inside it, are known whenever a field is read.
 - **Array contents are tracked through fields.** The contents of an
-  `int` or `bool` array inside a record are part of the record's type
+  `int`, `bool` or simple-enum array inside a record are part of the record's type
   (an index that is never written), so `l.amounts[0] == l.amounts[0]`
   holds, a write is seen by the next read, and `ensures` and invariants
   can talk about them.
@@ -257,8 +257,11 @@ The rules:
   parameter, or `v` (or `v.f` holding a record) to one that writes its
   `&T` parameter, counts as a write too. Parts bound by a borrowed `match`
   are read-only ("a part of a borrowed value"), and so are arrays inside
-  a generic record held by a field or inside an enum payload, whose
-  contents are not tracked ("not tracked through its fields").
+  an enum payload, whose contents are not tracked ("not tracked through
+  its fields"). Arrays inside a generic record held by a field
+  (`m: map[int, int](n, c)`, `s: stack[int](k)`) are tracked like any
+  other: `h.s.items[0] = 1` is a write, and the outer record's invariant
+  may speak about `m.keys`.
 - **The invariant is proved right after each write**: after the
   statement `v.f[i] = x`, and after a call that writes `v.f`, for the
   record `v` and every record on the path to the array (`d` and

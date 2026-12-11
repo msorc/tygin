@@ -82,11 +82,10 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 			}
 		}
 		var data static.Term
-		switch v := vt.(type) {
-		case TyInt:
-			data = static.Const(v.Idx)
-		case TyBool:
-			data = static.Const(v.Idx)
+		if _, ok := fs.c.dataSort(k); ok {
+			if x := elemIdx(vt); x != nil {
+				data = static.Const(x)
+			}
 		}
 		return TyArr{k, n, data}
 	case "replace":
@@ -517,7 +516,7 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 				"give the type an 'ensures' (like 'fn(x: int) -> (r: int) ensures r >= x') to know more", e.Name, e.Pos.Line, tyString(indirectTy)))
 		} else if len(callee.Ens) == 0 && callee.Dropped && (v.S == static.SInt || v.S == static.SBool) {
 			fs.explain(nv, fmt.Sprintf("the 'ensures' of '%s' (called on line %d) speak about array contents that are not tracked at this instance "+
-				"(only int and bool arrays have contents), so they were dropped and the caller knows nothing of its result", callee.Decl.Name, e.Pos.Line))
+				"(only int, bool and simple-enum arrays have contents), so they were dropped and the caller knows nothing of its result", callee.Decl.Name, e.Pos.Line))
 		} else if len(callee.Ens) == 0 && (v.S == static.SInt || v.S == static.SBool) {
 			// A caller sees only the contract: say so when a goal fails
 			// on a result the callee promises nothing about.

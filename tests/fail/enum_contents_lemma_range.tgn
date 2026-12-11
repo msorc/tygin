@@ -1,0 +1,8 @@
+// expect: postcondition may not hold
+// In a lemma an arr(Color) is an int array of tags: nothing says its
+// elements are in the tag range.
+enum Color { Red, Green, Blue }
+
+lemma in_range(a: arr(Color), i: int) ensures a[i] == Red || a[i] == Green || a[i] == Blue { }
+
+fn main() {}

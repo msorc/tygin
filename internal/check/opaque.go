@@ -8,13 +8,15 @@ import (
 // Contents specs in generic code.
 //
 // A generic is checked per instance (and once at its archetypes, when
-// it has bounds). Contents are tracked only for int and bool arrays,
-// so a clause like 'sorted(m.keys, n)' over an 'arr(K, c)' means
-// something in the instance at K = int and nothing at K = Color or at
-// the archetype. In an instance, a conjunct of a 'requires', 'ensures',
-// record invariant, loop invariant or 'assert' whose conversion needs
-// such untracked contents (or a value of an archetype type, or a
-// float) is dropped there: it is neither proved nor assumed.
+// it has bounds). Contents are tracked only for int, bool and
+// simple-enum arrays (dataSort), so a clause like 'sorted(m.keys, n)'
+// over an 'arr(K, c)' means something in the instance at K = int or
+// K = Color and nothing at K = float or at the archetype. In an
+// instance, a conjunct of a 'requires', 'ensures', record invariant,
+// loop invariant or 'assert' whose conversion needs such untracked
+// contents (or a value of an archetype type, or a float) is dropped
+// there: it is neither proved nor assumed. So is a lemma call
+// statement (lemmaCall), which only adds facts.
 //
 // That is sound: a dropped 'ensures' or invariant only gives callers
 // and readers fewer facts; a dropped 'requires' or record invariant
@@ -71,6 +73,16 @@ func tryTracked(e syntax.Expr, f func(syntax.Expr)) (ok bool) {
 // inInstanceOf reports whether d is an instance of a generic function.
 func inInstanceOf(d *syntax.FnDecl) bool {
 	return d != nil && d.InstPos != (diag.Pos{})
+}
+
+// lemmaCall reports whether e calls a lemma or an axiom (erased code
+// that only adds facts, so an instance may skip it).
+func (fs *fstate) lemmaCall(e *syntax.CallE) bool {
+	if e.Field != nil || fs.lookupBinding(e.Name) != nil {
+		return false // through a function value
+	}
+	s, ok := fs.c.sig(e.Name)
+	return ok && s.Decl != nil && (s.Decl.Kind == syntax.KLemma || s.Decl.Kind == syntax.KAxiom)
 }
 
 // trackedClauses filters the loop invariants of an instance: the

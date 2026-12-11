@@ -37,7 +37,10 @@ func (s *SpecDef) apply(args []static.Term) static.Term {
 	return &static.UF{Name: "spec_" + s.Decl.Name, Display: s.Decl.Name, ArgSorts: sorts, Ret: s.Ret, Args: args}
 }
 
-func specSort(t syntax.TypeExpr, what string) static.Sort {
+// specSort is the sort of a spec fn's (or lemma's) parameter or result
+// type: int, bool, a simple enum (its tag, an int), or the contents of
+// an array of these (arr(Color) is an int array of tags).
+func (c *checker) specSort(t syntax.TypeExpr, what string) static.Sort {
 	switch t := t.(type) {
 	case *syntax.TInt:
 		if t.Idx == nil {
@@ -46,6 +49,10 @@ func specSort(t syntax.TypeExpr, what string) static.Sort {
 	case *syntax.TBool:
 		if t.Idx == nil {
 			return static.SBool
+		}
+	case *syntax.TNamed:
+		if _, ok := c.tagElemType(t); ok {
+			return static.SInt
 		}
 	case *syntax.TArr:
 		if t.Len == nil {
@@ -58,10 +65,14 @@ func specSort(t syntax.TypeExpr, what string) static.Sort {
 				if e.Idx == nil {
 					return static.SArrBool
 				}
+			case *syntax.TNamed:
+				if _, ok := c.tagElemType(e); ok {
+					return static.SArrInt
+				}
 			}
 		}
 	}
-	errf(t.TPos(), "%s must be plain 'int', 'bool', 'arr(int)' or 'arr(bool)' (array contents, without a length)", what)
+	errf(t.TPos(), "%s must be plain 'int', 'bool', a simple enum, or 'arr(T)' of one of these (array contents, without a length)", what)
 	return 0
 }
 
@@ -75,13 +86,13 @@ func (c *checker) elabSpec(d *syntax.FnDecl) *SpecDef {
 	if d.Ret == nil || len(d.Ret.Tys) != 1 {
 		errf(d.Pos, "a 'spec fn' must return one 'int', 'bool', 'arr(int)' or 'arr(bool)'")
 	}
-	s := &SpecDef{Decl: d, Ret: specSort(d.Ret.Tys[0], "the result of a 'spec fn'")}
+	s := &SpecDef{Decl: d, Ret: c.specSort(d.Ret.Tys[0], "the result of a 'spec fn'")}
 	names := map[string]sym{}
 	for _, p := range d.Params {
 		if _, dup := names[p.Name]; dup {
 			errf(p.Pos, "parameter '%s' is declared twice", p.Name)
 		}
-		v := c.freshVar(p.Name, specSort(p.Ty, "a parameter of a 'spec fn'"))
+		v := c.freshVar(p.Name, c.specSort(p.Ty, "a parameter of a 'spec fn'"))
 		s.Params = append(s.Params, v)
 		names[p.Name] = sym{term: v}
 	}

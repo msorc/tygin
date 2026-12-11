@@ -34,7 +34,7 @@ fn main() {
   you allocate.
 
 Elements are ints, bools, strs, enums and a few more (see the
-reference). For int and bool arrays the checker also tracks the
+reference). For int, bool and simple-enum arrays the checker also tracks the
 *contents*: after `week[2] = 310;` it knows `week[2] == 310`.
 
 ## Borrowing: `&arr`

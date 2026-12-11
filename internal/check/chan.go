@@ -334,7 +334,7 @@ func (fs *fstate) received(ch TyChan, display string) Ty {
 	n := fs.fresh("len("+display+")", static.SInt)
 	fs.assume(static.Bin(">=", n, static.Int(0)))
 	var data static.Term
-	if s, ok := dataSort(ch.Elem); ok {
+	if s, ok := fs.c.dataSort(ch.Elem); ok {
 		data = fs.fresh(display, s)
 	}
 	return TyArr{ch.Elem, n, data}

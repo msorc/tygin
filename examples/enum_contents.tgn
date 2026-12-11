@@ -1,0 +1,108 @@
+// Arrays of simple enums (tag-indexed, no payloads) have tracked
+// contents, their tags: writes are remembered, contracts and record
+// invariants speak about elements, multisets (std/mset) apply, and the
+// ordered map and set prove membership for enum keys.
+import "std/map"
+import "std/set"
+import "std/mset"
+
+enum Light { Off, Dim, Bright }
+
+// every light of a[0..n) is on
+spec fn all_on(a: arr(Light), n: int) -> bool =
+  forall i :: 0 <= i && i < n ==> a[i] != Off
+
+// Turns every light of the strip to Dim, except the Bright ones.
+fn wake(a: &arr(Light, n))
+  ensures all_on(a, n)
+  ensures forall i :: 0 <= i && i < n && old(a)[i] == Bright ==> a[i] == Bright
+{
+  for i in 0..n
+    invariant all_on(a, i)
+    invariant forall k :: 0 <= k && k < n && old(a)[k] == Bright ==> a[k] == Bright
+    invariant forall k :: i <= k && k < n ==> a[k] == old(a)[k]
+  {
+    if a[i] != Bright {
+      a[i] = Dim;
+    }
+  }
+}
+
+// Reverses the strip: the same lights, in another order.
+fn reverse(a: &arr(Light, n)) ensures perm(a, old(a), n) {
+  for i in 0..n / 2 invariant perm(a, old(a), n) {
+    swap(a, i, n - 1 - i);
+  }
+}
+
+// A room keeps its first light on: the invariant is about an enum
+// array field, and every write into it re-proves it.
+type room(n) requires n > 0 && lights[0] != Off {
+  lights: arr(Light, n),
+}
+
+impl room {
+  fn new_room(n: int) -> room(n) requires n > 0 =
+    room { lights: arr_new(n, Dim) }
+}
+
+fn first_light(r: &room(n)) -> (l: Light) ensures l != Off = r.lights[0]
+
+// A record holding a map (a generic record): the map's key array is
+// tracked through the field, so the invariant can say Off is a key.
+type panel(n, c) requires map_in_keys(m.keys, n, Off) {
+  m: map[Light, int](n, c),
+}
+
+impl panel {
+  fn new_panel() -> panel = panel { m: map_insert(map_new(Off, 0), Off, 0) }
+}
+
+fn knows_off(p: &panel(n, c)) -> bool {
+  let h = map_has(p.m, Off);
+  assert h;  // from the invariant
+  h
+}
+
+fn main() {
+  let strip = arr_new(4, Off);
+  strip[2] = Bright;
+  assert strip[0] == Off && strip[2] == Bright;
+  wake(strip);
+  assert strip[0] != Off && strip[2] == Bright;
+  ghost let woke = strip;
+  reverse(strip);
+  assert perm(strip, woke, 4);
+  println(strip[1]);
+  free(strip);
+
+  let r = new_room(3);
+  r.lights[2] = Bright;
+  let l = first_light(r);
+  assert l != Off;
+  println(l);
+  free(r);
+
+  // Ordered maps and sets with enum keys prove membership.
+  var uses = map_new(Off, 0);
+  uses = map_insert(uses, Bright, 2);
+  uses = map_insert(uses, Dim, 5);
+  let has = map_has(uses, Bright);
+  assert has;
+  uses = map_remove(uses, Dim);
+  let gone = map_has(uses, Dim);
+  assert !gone;
+  println(map_get_or(uses, Bright, 0));
+  free(uses);
+
+  var seen = set_new(Off);
+  seen = set_add(seen, Dim);
+  let d = set_has(seen, Dim);
+  assert d;
+  println(set_size(seen));
+  free(seen);
+
+  let p = new_panel();
+  println(knows_off(p));
+  free(p);
+}

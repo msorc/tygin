@@ -297,11 +297,35 @@ for i in 0..n invariant forall j :: 0 <= j && j < i ==> map_in_keys(s.items.keys
 }
 ```
 
-For **other key types** (simple enums, floats) and for values other
-than ints and bools, these clauses say nothing: their arrays' contents
+**Simple-enum keys** work the same way: the contents of an enum array
+are its tags, ordered like `<` orders the enum, so a `map[Color, int]`
+or `set[Color]` proves membership and sortedness as an int-keyed one
+does (`examples/enum_contents.tgn`):
+
+```tygin
+import "std/map"
+
+enum Color { Red, Green, Blue }
+
+fn main() {
+  var m = map_new(Red, 0);
+  m = map_insert(m, Blue, 3);
+  m = map_insert(m, Red, 1);
+  let has = map_has(m, Blue);
+  assert has;  // proved: Blue was inserted
+  m = map_remove(m, Red);
+  let gone = map_has(m, Red);
+  assert !gone;  // proved: Red was removed
+  println(map_get_or(m, Blue, 0));
+  free(m);
+}
+```
+
+For **other key types** (floats) and for values other than ints, bools
+and simple enums, these clauses say nothing: their arrays' contents
 are not tracked, so in those instances of the generic functions the
 clauses are dropped (see [Generics](generics.md#contents-specs-in-generic-code)).
-A `map[Fruit, int]` still proves its sizes, and `map_has` still answers
+A `map[float, int]` still proves its sizes, and `map_has` still answers
 correctly at run time, but `assert map_has(...)` cannot be proved
 there.
 
@@ -500,12 +524,12 @@ fn main() {
   `v.vec_push`). `option` is the built-in one; a program that declares
   its own `option` replaces it for the libraries too, so keep the shape
   `enum option[T: type] { None, Some(value: T) }` if you do.
-- **Contents are specified for int and bool arrays only**: maps and
-  sets state membership and sortedness for int keys (and int or bool
-  values); `vec[int]` has the `vec_*_int` functions. With simple-enum
-  or float keys, only the sizes are proved and membership is a run-time
-  answer (`map_has`), since the checker tracks no contents of enum or
-  float arrays. `map_get` states whether a value exists, not which one
+- **Contents are specified for int, bool and simple-enum arrays
+  only**: maps and sets state membership and sortedness for int and
+  simple-enum keys (and int, bool or simple-enum values); `vec[int]`
+  has the `vec_*_int` functions. With float keys, only the sizes are
+  proved and membership is a run-time answer (`map_has`), since the
+  checker tracks no contents of float arrays. `map_get` states whether a value exists, not which one
   (use `map_get_or` for that).
 - **Hash maps prove the agreement, not their contents**: every `impl
   Hash` is checked to hash equal keys alike, but which keys a hash map

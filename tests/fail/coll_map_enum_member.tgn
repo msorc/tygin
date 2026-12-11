@@ -1,6 +1,5 @@
 // expect: assertion may not hold
-// Contents of enum arrays are not tracked, so the membership specs of
-// map_insert and map_has are dropped at map[Color, int]: nothing is known.
+// map[Color, int] proves membership: Green was never inserted.
 import "std/map"
 
 enum Color { Red, Green, Blue }
@@ -9,5 +8,7 @@ fn main() {
   let m = map_insert(map_new(Red, 0), Blue, 3);
   let b = map_has(m, Blue);
   assert b;
+  let g = map_has(m, Green);
+  assert g;
   free(m);
 }

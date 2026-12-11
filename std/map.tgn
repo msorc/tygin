@@ -8,13 +8,13 @@
 // Keys need Ord (int, nat, float, simple enums), values Copy. The size
 // is tracked: an insert adds one entry exactly when the key is new, a
 // removal takes one exactly when it was there. For int keys (and
-// nat, u8 .. i32) the contents are specified too: the keys are
-// strictly sorted (the type's invariant, map_sorted_keys), and
-// map_insert, map_remove, map_has, map_get and map_get_or state which
-// keys are present (map_in_keys) and, for int or bool values, which
-// value a key has. For other key types (simple enums, floats) these
-// clauses are dropped: contents of their arrays are not tracked (see
-// docs/language/collections.md).
+// nat, u8 .. i32) and simple-enum keys (their tags) the contents are
+// specified too: the keys are strictly sorted (the type's invariant,
+// map_sorted_keys), and map_insert, map_remove, map_has, map_get and
+// map_get_or state which keys are present (map_in_keys) and, for int,
+// bool or simple-enum values, which value a key has. For float keys
+// these clauses are dropped: contents of float arrays are not tracked
+// (see docs/language/collections.md).
 
 // map_sorted_keys: the first n keys strictly increase (so they are
 // distinct).

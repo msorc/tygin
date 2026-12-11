@@ -80,25 +80,36 @@ func (c *checker) recSlots(def *RecDef, visiting map[*RecDef]bool) {
 	}
 	visiting[def] = true
 	def.Slots = map[string]int{}
-	add := func(path string, s static.Sort) {
+	add := func(path string, s static.Sort, names []string) {
 		v := c.freshVar(path, s)
+		v.Names = names // variant names of an enum array's tags
 		def.Slots[path] = len(def.Params)
 		def.Paths = append(def.Paths, path)
 		def.Params = append(def.Params, v)
 		def.ParamEnums = append(def.ParamEnums, nil)
 		def.Extra++
 	}
-	for _, f := range def.Decl.Fields {
+	for j, f := range def.Decl.Fields {
+		if t, ok := f.Ty.(*syntax.TNamed); ok && len(t.TypeArgs) > 0 && c.genRecs[t.Name] != nil && c.earlyArgs(t.TypeArgs) {
+			// A generic record instance (map[int, int]): made now rather
+			// than in recBody, so its slots become slots of this record.
+			def.Decl.Fields[j].Ty = c.resolveType(t)
+			f = def.Decl.Fields[j]
+		}
 		switch t := f.Ty.(type) {
 		case *syntax.TArr:
 			switch e := t.Elem.(type) {
 			case *syntax.TInt:
 				if e.Idx == nil {
-					add(f.Name, static.SArrInt)
+					add(f.Name, static.SArrInt, nil)
 				}
 			case *syntax.TBool:
 				if e.Idx == nil {
-					add(f.Name, static.SArrBool)
+					add(f.Name, static.SArrBool, nil)
+				}
+			case *syntax.TNamed: // a simple enum: its tags
+				if name, ok := c.tagElemType(e); ok {
+					add(f.Name, static.SArrInt, c.enums.at(name).names())
 				}
 			}
 		case *syntax.TNamed:
@@ -111,10 +122,32 @@ func (c *checker) recSlots(def *RecDef, visiting map[*RecDef]bool) {
 			}
 			c.recSlots(inner, visiting)
 			for _, q := range inner.Paths {
-				add(f.Name+"."+q, inner.Params[inner.Slots[q]].S)
+				p := inner.Params[inner.Slots[q]]
+				add(f.Name+"."+q, p.S, p.Names)
 			}
 		}
 	}
+}
+
+// earlyArgs reports whether a generic record instance can be made while
+// the types of its group are still shells (recSlots): every type
+// argument is a scalar or a simple enum, whose meaning the shell already
+// has. With a record or another enum as an argument the instance is
+// made later (recBody), and the arrays inside it stay untracked through
+// the field.
+func (c *checker) earlyArgs(args []syntax.TypeExpr) bool {
+	for _, a := range args {
+		switch a := a.(type) {
+		case *syntax.TInt, *syntax.TNat, *syntax.TBool, *syntax.TStr, *syntax.TFloat:
+		case *syntax.TNamed:
+			if _, ok := c.tagElemType(a); !ok {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // recBody elaborates a record's fields. A field may hold an array, a
@@ -368,7 +401,7 @@ func convField(e syntax.Expr, look lookupFn, old bool) (sym, bool) {
 		if _, isIdx := s.idx[parts[0]]; isIdx && len(parts) == 1 && !old {
 			return sym{}, false // v.n: an index of a record, like cur.n for a list
 		}
-		throwIf(ok && f.opaque, diag.Errorf(e.Info().Pos, "'%s' is not an int or bool array inside '%s'", describe(e), root.Name).
+		throwIf(ok && f.opaque, diag.Errorf(e.Info().Pos, "'%s' is not an int, bool or simple-enum array inside '%s'", describe(e), root.Name).
 			Note("in a static expression, a field path names the contents of an array field, like sorted(p.items, n)"))
 	}
 	return f, true
@@ -426,7 +459,7 @@ func (fs *fstate) slotOf(b *binding, parts []string, e syntax.Expr, what string)
 	j, ok := def.Slots[strings.Join(parts, ".")]
 	if !ok {
 		throw(diag.Errorf(e.Info().Pos, "%s: the contents of '%s' are not tracked through its fields, so it is read-only", what, describe(e)).
-			Note("arrays inside a generic record or an enum payload are read-only through a field; take the value apart to change them"))
+			Note("arrays inside an enum payload are read-only through a field; take the value apart to change them"))
 	}
 	return j
 }
@@ -439,6 +472,7 @@ func (fs *fstate) setSlots(b *binding, upd map[int]static.Term) {
 	for j, t := range upd {
 		if _, isVar := t.(*static.Var); !isVar {
 			nv := fs.fresh(b.name+"."+def.Params[j].Display, t.Sort())
+			nv.Names = def.Params[j].Names
 			fs.assume(static.Eq(nv, t))
 			t = nv
 		}
@@ -520,18 +554,8 @@ func (fs *fstate) writeField(s *syntax.AssignIdxS, fe *syntax.FieldE) {
 		return
 	}
 	cur := before.Idx[j] // now: the value may have written the array too
-	fs.setSlots(b, map[int]static.Term{j: static.Store(cur, i, scalarIdx(vt))})
+	fs.setSlots(b, map[int]static.Term{j: static.Store(cur, i, elemIdx(vt))})
 	fs.reprove(b, before, parts, s.Pos)
-}
-
-func scalarIdx(t Ty) static.Term {
-	switch t := t.(type) {
-	case TyInt:
-		return t.Idx
-	case TyBool:
-		return t.Idx
-	}
-	return nil
 }
 
 // ---- calls ----
@@ -641,6 +665,7 @@ func (fs *fstate) writtenArgs(e *syntax.CallE, callee *Sig, m map[string]static.
 				continue
 			}
 			if a, ok := b.ty.(TyArr); ok && len(parts) == 0 {
+				fs.c.markElems(nv, a.Elem)
 				a.Data = nv
 				b.ty = a
 				fs.wrote = append(fs.wrote, b)

@@ -46,7 +46,7 @@ func (fs *fstate) growBuiltin(e *syntax.CallE) Ty {
 		n := fs.wantInt(e.Args[0], fs.infer(e.Args[0]))
 		fs.prove(static.Bin(">=", n, static.Int(0)), e.Args[0].Info().Pos, "array capacity may be negative")
 		var data static.Term
-		if s, ok := dataSort(el); ok {
+		if s, ok := fs.c.dataSort(el); ok {
 			data = fs.fresh("arr_empty", s)
 		}
 		return TyArr{el, static.Int(0), data}
@@ -64,11 +64,8 @@ func (fs *fstate) growBuiltin(e *syntax.CallE) Ty {
 		}
 		var data static.Term
 		if a.Data != nil {
-			switch v := vt.(type) {
-			case TyInt:
-				data = static.Store(a.Data, a.Len, v.Idx)
-			case TyBool:
-				data = static.Store(a.Data, a.Len, v.Idx)
+			if x := elemIdx(vt); x != nil {
+				data = static.Store(a.Data, a.Len, x)
 			}
 		}
 		return TyArr{a.Elem, static.Bin("+", a.Len, static.Int(1)), data}
@@ -79,18 +76,7 @@ func (fs *fstate) growBuiltin(e *syntax.CallE) Ty {
 	fs.prove(static.Bin(">", a.Len, static.Int(0)), e.Pos, fmt.Sprintf("arr_pop needs a non-empty array, but '%s' may be empty", describe(e.Args[0])),
 		"test len(a) > 0 first, or state it in a 'requires'")
 	last := static.Bin("-", a.Len, static.Int(1))
-	var x Ty
-	switch {
-	case a.Data != nil && a.Elem.Kind == syntax.RBool:
-		x = TyBool{static.Select(a.Data, last)}
-	case a.Data != nil:
-		x = TyInt{Idx: static.Select(a.Data, last), Fixed: fixedElem(a.Elem)}
-		if w := fixedElem(a.Elem); w != "" {
-			fs.assume(fixedRange(w, x.(TyInt).Idx))
-		}
-	default:
-		x = fs.elemValue(a.Elem, "arr_pop("+exprName(e.Args[0])+")")
-	}
+	x := fs.readElem(a, last, "arr_pop("+exprName(e.Args[0])+")")
 	return TyTup{[]Ty{x, TyArr{a.Elem, last, a.Data}}}
 }
 

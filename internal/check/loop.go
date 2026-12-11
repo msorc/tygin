@@ -382,7 +382,9 @@ func (fs *fstate) havoc(b *binding, reassigned bool) {
 			a.Len = n
 		}
 		if a.Data != nil {
-			a.Data = fs.fresh(b.name, a.Data.Sort())
+			v := fs.fresh(b.name, a.Data.Sort())
+			fs.c.markElems(v, a.Elem)
+			a.Data = v
 		}
 		b.ty = a
 		return

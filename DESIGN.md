@@ -155,8 +155,17 @@ afterwards (with the callee's `ensures`). `old(a)` names the entry
 contents. `slice(a, i, j)` copies with the guarded fact `forall k :: 0 <=
 k < j - i ==> r[k] == a[i + k]`; the guard matters, since an unguarded
 or lambda form makes failing proofs time out instead of giving a
-counterexample. Strings and enum elements are untracked (fresh per
-read).
+counterexample. Arrays of *simple* enums (tag-indexed, no payloads)
+are tracked the same way: an enum's static meaning is already its tag,
+an int, so their contents are an int array of tags and every read adds
+the tag range. That reuse is the point: spec fns, lemmas, `old`,
+slices, record slots and `std/mset`'s `perm` work on `arr(Color)`
+unchanged, and generic code (`map[Color, int]`) keeps its contents
+clauses. The range is not a fact about whole contents (a quantifier
+over every index on each array would slow every proof), so a lemma's
+`arr(Color)` is just an int array. Strings, floats and enums with
+payloads are untracked (fresh per read): there is no int that stands
+for their value.
 
 ## Records
 
@@ -177,8 +186,11 @@ mention it. Three rules keep this sound: the invariant of the record and
 of every record on the path is re-proved right after each write, so it
 holds between statements; a call never receives two overlapping places
 when it may write one (`f(a, a)`, `f(v, v.f)`); and parts reached through
-a borrowed `match`, a generic record field or an enum payload are
-read-only.
+a borrowed `match` or an enum payload are read-only. A generic record
+held by a field (`m: map[int, int]`) is instantiated early, while the
+record's own slots are made, so the instance's slots become the outer
+record's; this is done when its type arguments are scalars or simple
+enums, whose meaning the type group's shells already fix.
 
 ## Enums and match
 
@@ -372,10 +384,10 @@ that take it and give it back (linearity makes that an in-place update),
 and bounds for what the elements must support. The library is checked
 like user code, so its specs are proved, not trusted. What a generic
 signature can say is limited by the type system: sizes always;
-contents only where they are tracked, that is for int and bool
-arrays. A generic may still state contents: in each instance, a
+contents only where they are tracked, that is for int, bool and
+simple-enum arrays. A generic may still state contents: in each instance, a
 conjunct of a contract, record invariant, loop invariant or assert
-that names contents not tracked there (an `arr(T, c)` at `T = Color`
+that names contents not tracked there (an `arr(T, c)` at `T = float`
 or at an archetype, a float, an archetype value) is dropped, neither
 proved nor assumed (`check/opaque.go`). Dropping is sound because a
 clause about untracked contents could not have been used by the body
@@ -383,12 +395,13 @@ of that instance anyway, and every concrete instance is checked on its
 own, so at `T = int` the clause is proved. The alternative, int-only
 copies of each function (`vec_push_int`, the older approach, kept for
 `vec`), duplicates code and loses the facts as soon as a user calls
-the generic function; tracking contents of enum and float arrays would
-need the solver to see their values, which it cannot for floats and
-for archetypes. With dropping, `map` states its key array's
+the generic function; tracking contents of float arrays would need
+the solver to see their values, which it cannot for floats and for
+archetypes. With dropping, `map` states its key array's
 sortedness in the type's invariant and membership in the contracts of
 `map_insert`, `map_remove`, `map_has` and `map_get_or` (over the spec
-fn `map_in_keys`), and `set` inherits them, all at int keys.
+fn `map_in_keys`), and `set` inherits them, at int and simple-enum
+keys.
 
 The hash map takes its hash function from a trait (`K: Hash + Eq`).
 That equal keys hash alike cannot be a trait contract (contracts

@@ -1,0 +1,24 @@
+// expect: may break the invariant of 'h' (holder)
+// Arrays inside a generic record held by a field have tracked contents
+// (slots of the outer record), so a write through the field is checked
+// against the outer record's invariant.
+type stack[T: type](n) requires n > 0 { items: arr(T, n) }
+
+impl stack {
+  fn mk(n: int) -> stack[int](n) requires n > 0 = stack { items: arr_new(n, 0) }
+}
+
+type holder requires s.items[0] == 0 { s: stack[int](2) }
+
+impl holder {
+  fn hold(s: stack[int](2)) -> holder requires s.items[0] == 0 = holder { s: s }
+}
+
+fn main() {
+  let x = mk(2);
+  x.items[0] = 0;
+  let h = hold(x);
+  h.s.items[1] = 5;
+  h.s.items[0] = 1;
+  free(h);
+}

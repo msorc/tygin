@@ -10,8 +10,7 @@ or becomes a general-purpose language that also verifies.
 
 1. **The rest of the collections.** Contents specs where they are
    still missing: the hash map's membership (an invariant over probe
-   sequences), maps and sets with simple-enum keys (needs tracked enum
-   contents, item 5), the value inside `map_get`'s `Some`, and `vec`'s
+   sequences), the value inside `map_get`'s `Some`, and `vec`'s
    contents through the generic functions rather than `vec_*_int`;
    maps, sets and
    deques of records and texts (`vec[order]` exists; a deque needs a
@@ -21,7 +20,9 @@ or becomes a general-purpose language that also verifies.
    macOS, TLS on sockets; time zones and
    dates before 1970 in `std/time`.
 3. **Data structures in the type system.** Contents tracked through enum
-   payloads and generic record fields; channels in
+   payloads and through generic records whose type arguments are
+   records or enums with payloads (a field `t: tagged[order]` whose
+   `tagged` also holds an `arr(int)`); channels in
    `var`s; tuples as parameters and nested tuples; arrays as type
    arguments.
 4. **Language polish.** Closures that capture linear values (linear
@@ -39,8 +40,7 @@ or becomes a general-purpose language that also verifies.
    `arr(int)` and `text`; identities of `x & y` between two unknowns
    (only facts today: bounds and signs).
 5. **Specifications.** Sequence slices in specs (`sorted(a[i..j])`,
-   kept stable for the solver), `ghost var`s, multisets of enum arrays
-   (needs tracked enum contents).
+   kept stable for the solver), `ghost var`s.
 6. **Tooling.** Versioned packages (manifest, lock file); benchmarks; proofs stable across solver versions,
    with clear timeout messages and proof hints; Windows and
    cross-compilation.

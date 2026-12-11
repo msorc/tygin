@@ -156,7 +156,7 @@ whole programs.
   borrowed parts), and by value it is "cannot move the field". Parts
   bound by a borrowed `match` (`binding.view`) are read-only
   (`readOnly`/`fieldTarget`: no `x[i] = v`, no passing to a `&` param
-  that `c.writes`). An int/bool array field's contents are a slot of the
+  that `c.writes`). An int/bool/simple-enum array field's contents are a slot of the
   record (see "Contents through records"; in payloads they are still a
   hole, fresh per read), and its length is `>= 0` at each read. A borrowed `match` on a field rejects
   using up the field's root variable in the arms. `recoverStatic` finds
@@ -754,7 +754,22 @@ whole programs.
   expression (`sx_N`, `sk_N`), so no UB or implementation-defined shift.
 - Array contents: int/bool arrays carry `TyArr.Data` (an SMT array term).
   `a[i]` reads `select`, `a[i] = v` rebinds the array to `store`, and
-  `arr_new` gives `const`. A borrowed array param has a universal for its
+  `arr_new` gives `const`. Which elements are tracked is `c.dataSort`
+  (`types.go`): int (and fixed widths, text bytes), bool, and *simple
+  enums* (`c.tagElem`: tag-indexed, no payloads, read from the
+  declaration so it works on shells before payloads are elaborated),
+  whose contents are an SMT int array of tags. `fs.readElem` builds a
+  read (`TyEnum{E, [select]}` plus the tag range via `tyInvariants`,
+  also for `arr_pop`); `elemIdx` is the stored term of a value (an
+  int/bool index or a simple enum's tag) for `store`/`const`/`try_set`/
+  `arr_push`/slot writes and `justValue`. In erased code
+  `fs.tagsAsInts` lets `binary` compare a simple enum with an int (a
+  ghost's or `old(a)`'s element is a `TyInt` from `staticOnly`).
+  `c.markElems` gives an enum array's contents vars (params, `named`,
+  call rebinding, havoc, record slots) the variant names, and
+  `formatModel`'s `tagArray` shows `[1: Blue, others: Red]`. str,
+  float, record, text and payload-enum arrays stay untracked (`Data`
+  nil: fresh reads via `elemValue`). A borrowed array param has a universal for its
   contents on entry and, if `c.writes` says the function may write it
   (`computeWrites`, a syntactic fixed point), `ParamSig.Post`. The callee
   assumes `Post == final contents` before proving `ensures`, and the caller
@@ -768,8 +783,10 @@ whole programs.
   `fs.mutables()`, so joins and loop havoc cover them. Erased code
   (`fs.erased > 0`) cannot write arrays or assign vars, and a loop
   condition cannot write arrays (`fs.wrote`, a log of written bindings).
-- Contents through records (`slots.go`): every int/bool array inside a
-  record (own fields, and nested through record fields: `"book.limits"`)
+- Contents through records (`slots.go`): every int/bool/simple-enum array inside a
+  record (own fields, and nested through record fields: `"book.limits"`,
+  also through a generic record instance, which `recSlots` resolves
+  early with `resolveType` so `r.m.keys` of `m: map[int, int]` is a slot)
   gets a *slot*, an extra trailing index (`RecDef.Slots/Paths`, counted
   in `Extra`; `recSlots` runs after `linearity`, before any field or
   payload is elaborated). `recBody` puts the slot in place of the data
@@ -778,8 +795,7 @@ whole programs.
   by name (`fieldSyms`; `sym.fields` also gives `p.items`, `len(p.items)`
   and `old(p.items)` in static expressions). Writes (`writeField`): the
   root must be owned or a `&` param, not `binding.view`; the path must
-  have a slot (generic-record fields and enum payloads have none:
-  read-only); the root's slot is rebound (`setSlots`) and `reprove`
+  have a slot (enum payloads have none: read-only); the root's slot is rebound (`setSlots`) and `reprove`
   proves the invariants of the root and of every record on the path
   (inner ones with shared fresh holes, assuming the state before the
   write). Hence every record satisfies its invariant between statements,
@@ -795,7 +811,9 @@ whole programs.
   `c.specs`. A defined one is expanded by substitution (no self-calls); an
   uninterpreted one is a `static.UF`. Quantifiers are `static.Quant`. Both
   are allowed only where `fs.ghost || fs.erased > 0` (`staticOnly`).
-  A spec fn may return `arr(int)`/`arr(bool)`. `a[i := v]` (`syntax.UpdE`)
+  A spec fn may return `arr(int)`/`arr(bool)`. `c.specSort` also takes
+  a simple enum (`c: Color`, an int tag) and `arr(Color)` (an int array,
+  no tag range assumed) for spec fn and lemma parameters. `a[i := v]` (`syntax.UpdE`)
   is `static.Store`, erased-only; `==` on contents is SMT array equality
   (`fs.contents` routes such expressions to `staticOnly`).
 - Lemmas over arrays: a lemma/axiom param `a: arr(int)` (no `&`, no
@@ -804,14 +822,19 @@ whole programs.
   select. At a call, `contentsArg` converts the argument with `conv`
   (an array variable gives its current `TyArr.Data`; `old(a)`, updates
   and spec fns work too) without moving or borrowing it, then unifies
-  as for ints. The multiset library is Tygin code in `std/mset.tgn`
+  as for ints. Enum contents are int arrays, so `arr(int)` lemmas and
+  spec fns (`mset`, `perm`) take them as they are. The multiset library is Tygin code in `std/mset.tgn`
   (`mset` uninterpreted, two defining axioms, quantifier-free lemma
   ensures so wrong programs get counterexamples, not timeouts; bool
-  arrays: `trues`/`bperm`/`swap_bool`, the count of trues).
+  arrays: `trues`/`bperm`/`swap_bool`, the count of trues; `swap[T:
+  Ord]` is generic, so it swaps int and simple-enum arrays with
+  contents facts, and floats without). In an instance of a generic a
+  lemma-call statement whose arguments name untracked contents is
+  skipped (`lemmaCall`, `opaque.go`).
 - Ghost lets (`ghost.go`; `LetS.Ghost`, parsed when the identifier
   `ghost` precedes `let`; `ghost var` is a parse error): `ghostLet`
   runs `fs.pure` on the value, then checks it with `fs.erased++`;
-  contents (`fs.contents(e, true)`: an int/bool array variable,
+  contents (`fs.contents(e, true)`: an int/bool/simple-enum array variable,
   `old(a)`, `p.items`, updates, array spec fns) are `conv`ed into
   `TyData` (the variable is `use`d, not moved), anything else is
   `infer`red and must be `TyInt`/`TyBool` (`ghostable`; a VarE naming a
@@ -1307,6 +1330,7 @@ spec fn sorted(a: arr(int), n: int) -> bool = forall i, j :: 0 <= i && i <= j &&
 fn bump(a: &arr(int, n)) requires n > 0 ensures a[0] == old(a)[0] + 1 { a[0] = a[0] + 1; }   // old(a): contents on entry
 fn set0(a: &arr(int, n)) requires n > 0 ensures a == old(a)[0 := 7] { a[0] = 7; }             // a[i := v]: erased update
 lemma first_le(a: arr(int), n: int, i: int) requires sorted(a, n) && 0 <= i && i < n ensures a[0] <= a[i] { }  // first_le(xs, n, 2)
+spec fn all_on(a: arr(Light), n: int) -> bool = forall i :: 0 <= i && i < n ==> a[i] != Off   // simple-enum arrays: contents are tags (writes, old, slots, perm, map/set keys)
 import "std/mset"   // mset(a, n), perm(a, old(a), n), swap(a, i, j), mset_store(a, n, i, v), ...; bools: trues, bperm, swap_bool
 ghost let s = a; a[0] = 9; mset_store(s, n, 0, 9); ghost let k = n + 1;   // erased names: a snapshot of contents, an int; asserts/invariants/lemma args only
 import "std/vec"    // vec[T](n, c): vec_new(fill), vec_push(v, x), vec_pop(v), vec_get(v, i), vec_set(v, i, x), vec_len(v); *_int track contents
@@ -1400,8 +1424,11 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
   A shift by a non-literal amount is a nonlinear `x * 2^k`. No
   compound assignment (`x = x | m;`), no `>>>` (logical shift), and no
   bit operations on bools.
-- Contents are tracked only for int/bool arrays; str/enum/record/text
-  reads are fresh. Arrays of records and texts start empty
+- Contents are tracked only for int, bool and simple-enum arrays;
+  str/float/payload-enum/record/text reads are fresh. In a lemma or
+  spec fn an `arr(Color)` is an int array with no tag range (state it
+  in `requires`); a counterexample shows enum contents by variant name
+  only where the contents var was marked (lemma params show tags). Arrays of records and texts start empty
   (`arr_empty`) and grow with `arr_push`: there is no `arr_from(n, f)`
   and no in-place swap of two elements. A record cannot hold an array
   of itself (put the recursion in an enum: `enum tree { Node(v: int,
@@ -1412,16 +1439,16 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
   `match` on `a[i]` may not change `a` at all in its arms, even at
   another index. Lemmas/axioms take array *contents*
   (`arr(int)`), not arrays. Ghosts are immutable (no `ghost var`) and
-  hold only ints, bools and int/bool contents. Multisets
-  (`std/mset.tgn`) are for int (`mset`) and bool (`trues`) arrays, not
-  enum/str arrays (untracked). No contents slices in specs (`a[i..j]`):
+  hold only ints, bools and int/bool/simple-enum contents. Multisets
+  (`std/mset.tgn`) are for int and simple-enum (`mset`) and bool
+  (`trues`) arrays, not str/payload-enum arrays (untracked). No contents slices in specs (`a[i..j]`):
   a shifted array needs a quantified definition (timeouts on failing
   proofs); pass bounds to the spec fn instead.
 - Fields and payloads cannot hold channels (so records sent over
   channels never hold endpoints or files). Arrays inside records are
   written in place only when their contents are tracked: not inside an
-  enum payload or a generic record held by a field (fresh per read,
-  read-only), nor through a borrowed `match`. A record's invariant must
+  enum payload (fresh per read, read-only), nor through a borrowed
+  `match`. A record's invariant must
   hold after every single write (temporarily breaking it needs taking
   the record apart in its impl). Writes into str/enum arrays in records
   are allowed (nothing tracked). A record can recurse only through an enum. Generic types
@@ -1511,9 +1538,9 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
   keep `Copy`/`Ord` scalars and simple enums (a deque is a ring buffer
   whose spare slots need a fill value). Contents specs hold only where contents are tracked: maps and
   sets state sortedness (the type's invariant) and membership
-  (`map_in_keys`) for int keys, int/bool values; with simple-enum or
-  float keys those clauses are dropped (`opaque.go`) and only sizes are
-  proved. `map_get` says whether a value exists, not which (use
+  (`map_in_keys`) for int and simple-enum keys, int/bool/simple-enum
+  values; with float keys those clauses are dropped (`opaque.go`) and
+  only sizes are proved. `map_get` says whether a value exists, not which (use
   `map_get_or`). `vec` keeps its separate `vec_*_int` functions. The
   hash map proves equal keys hash alike (`hashagree.go`), but which
   keys it holds is not specified (probe-sequence invariant), and a key

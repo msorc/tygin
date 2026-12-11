@@ -318,7 +318,7 @@ func (c *checker) elabField(f syntax.FieldDecl, look lookupFn, implicit implicit
 			wantSort(t.Len, n, static.SInt)
 		}
 		var data static.Term
-		if sort, ok := dataSort(k); ok {
+		if sort, ok := c.dataSort(k); ok {
 			data = hole(sort)
 		}
 		fd.Ty = TyArr{k, n, data}
@@ -380,6 +380,10 @@ func (c *checker) enumShell(ed *syntax.EnumDecl, instance bool) *EnumDef {
 		}
 		def.Variants = append(def.Variants, &VariantDef{Enum: def, Name: vd.Name, Tag: j})
 	}
+	// Known from the declaration already (enumBody sets it again), so a
+	// generic instance made before the bodies (recSlots) sees the bound
+	// Ord of a simple enum.
+	def.Simple = simpleDecl(ed)
 	if !instance {
 		for _, v := range def.Variants {
 			c.variants[v.Name] = v

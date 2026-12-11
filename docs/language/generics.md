@@ -158,7 +158,8 @@ Their specs are modest: for ints, `max` and `min` give back one of
 their arguments with its index, through the inferred pass-through facts;
 `index_of` returns `-1` or an index in bounds; the contents of a sorted
 array of a generic `T` are not described (contents are tracked only for
-int and bool arrays; see below for how a generic can still state them).
+int, bool and simple-enum arrays; see below for how a generic can still
+state them).
 
 The [collections](collections.md) (`vec`, `map`, `set`, `deque`,
 `hashmap` in `std/`) are generic records built the same way: `type
@@ -172,9 +173,10 @@ with arguments, so `map[bool, int]` is "type 'bool' does not satisfy
 
 ## Contents specs in generic code
 
-Contents are tracked only for int and bool arrays, so a clause about
-the contents of an `arr(T, n)` means something at `T = int` and nothing
-at `T = Color`, a float or the archetype of a bounded declaration. A
+Contents are tracked only for int, bool and simple-enum arrays, so a
+clause about the contents of an `arr(T, n)` means something at `T = int`
+or `T = Color` (an enum without payloads) and nothing at a float, a
+`str`, an enum with payloads or the archetype of a bounded declaration. A
 generic may still write such clauses: in each instance, a conjunct of a
 `requires`, `ensures`, record invariant, loop invariant or `assert`
 that names contents not tracked there (or a value of the archetype
@@ -209,10 +211,15 @@ fn main() {
   shift_up(a, 0, 3);
   assert a[1] == 5;  // proved: shift_up[int] keeps its ensures
   let b = arr_new(4, Red);
-  shift_up(b, 0, 3);  // shift_up[Color]: the contents clauses are dropped
+  b[0] = Blue;
+  shift_up(b, 0, 3);
+  assert b[1] == Blue;  // shift_up[Color]: tags are tracked too
+  let f = arr_new(4, 0.5);
+  shift_up(f, 0, 3);  // shift_up[float]: the contents clauses are dropped
   println(a[1]);
   free(a);
   free(b);
+  free(f);
 }
 ```
 
@@ -223,12 +230,13 @@ used facts about untracked contents anyway). The standard `map` and
 `set` use it to state membership and sortedness for int keys
 ([Collections](collections.md#what-a-map-promises-about-its-contents)).
 A call whose result is then unknown says so: "the 'ensures' of
-'map_has[Color, int]' ... speak about array contents that are not
+'map_has[float, int]' ... speak about array contents that are not
 tracked at this instance". Outside instances of generics (ordinary
 functions and types) such a clause is still an error. Only conjuncts
-at the top level of a clause are dropped one by one (split `&&`s), and
-loop invariants, asserts and contracts are dropped, not lemma calls or
-`ghost let`s.
+at the top level of a clause are dropped one by one (split `&&`s).
+Loop invariants, asserts and contracts are dropped, and so is a lemma
+call statement whose arguments name untracked contents (it only adds
+facts); a `ghost let` is not.
 
 ## Type arguments
 

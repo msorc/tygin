@@ -135,7 +135,7 @@ error: array index may be out of bounds
 | `cannot find the C file "x.c" to link` | `link "x.c"` is relative to the `.tgn` file | Fix the path; libraries are `link "m"` (no extension) |
 | `the 'spec fn' sq can only be used in erased code` / `a quantifier can only be used in erased code` | Spec-only feature in runtime code | Compute it with a runtime function |
 | `'s' is a ghost: it exists only in proofs` | A `ghost let` read by runtime code | Use it only in asserts, invariants and lemma arguments; for a runtime value use plain `let` |
-| `a ghost cannot hold 'l' (...)` | `ghost let` of a list, record, file or str/enum array | Name an index or `len(a)` instead; ghosts are ints, bools and int/bool array contents |
+| `a ghost cannot hold 'l' (...)` | `ghost let` of a list, record, file or str/float/payload-enum array | Name an index or `len(a)` instead; ghosts are ints, bools and int/bool/simple-enum array contents |
 | `'g' cannot be assigned: it is a ghost` | Assigning a ghost | Bind a new ghost (`ghost let g2 = ...;`) |
 | `old(...) is only allowed in 'ensures', on a borrowed array parameter` | `old` on a scalar or an owned value | Name the old value differently (scalars do not change) |
 | `'==' compares ints, bools or enums, not str` | No string equality | `let ta = text_of(a); let tb = text_of(b);` then `text_eq(ta, tb)`, free both; or an enum |
@@ -158,7 +158,7 @@ error: array index may be out of bounds
 | `'<' needs the bound 'Ord' on type parameter 'T'` (also `'=='` / Eq, `'println'` / Show) | A bounded generic uses an operation its bounds do not allow | Add the bound: `[T: Eq + Ord]` |
 | `type 'Color' does not implement trait 'Hash', so 'hash' cannot be called on it` | No `impl Hash for Color` (or, for `T`, no `Hash` bound) | Write the impl, or add the bound `[T: Hash]` |
 | `this Hash impl may not be deterministic: it calls 'now_ms' ...` / `a type that holds a float cannot implement Hash` | Equal keys must hash alike: `hash` may compute only from its argument, and floats break `==` (`0.0 == -0.0`) | Hash only the key's own fields with pure code (no input, clocks, random, files, extern fns, function values); use a key type without floats |
-| `the 'ensures' of 'map_has[Color, int]' ... not tracked at this instance` | Contents specs of generics hold only for int/bool arrays; with enum or float keys they are dropped | Use int keys for proofs about membership, or check `map_has` at run time with `if` |
+| `the 'ensures' of 'map_has[Color, int]' ... not tracked at this instance` | Contents specs of generics hold only for int/bool/simple-enum arrays; with float keys they are dropped | Use int keys for proofs about membership, or check `map_has` at run time with `if` |
 | `the impl of 'm' may require more than trait 'Tr' allows` / `may not promise what trait 'Tr' does` | An impl's contract is weaker than the trait's | Drop the extra `requires`, or prove the trait's `ensures` in the impl |
 | `trait 'Tr' is implemented twice for 'T'` / `the impl of trait 'Tr' for 'T' is missing 'm'` | One impl per trait and type, with every method | Merge the impls; add the method |
 | `the impl of trait 'Sub' for 'T' needs 'Super' for 'T' too` | `trait Sub: Super`: every type with Sub must have Super | Write `impl Super for T` (for a generic impl, add the bounds Super's impl needs to the impl's parameters) |

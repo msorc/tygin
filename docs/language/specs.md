@@ -25,8 +25,15 @@ element at `i` and `a` alone is the whole contents.
 - Asserts and other erased code cannot write arrays or assign `var`s:
   they never run.
 
-Arrays of `str` and enums have no tracked contents: each read is *some*
-value of the element type.
+Arrays of simple enums (tag-indexed, no payloads, like `enum Color {
+Red, Green, Blue }`) have contents too: their tags, ints, so a spec fn
+or lemma takes `arr(Color)` (and a `Color` parameter, a tag) and
+compares elements with variants (`a[i] == Red`). In a lemma or spec fn
+an `arr(Color)` is just an int array: nothing says its elements are in
+the tag range (state it in a `requires` if a proof needs it); in code,
+every read knows the range. Arrays of `str`, floats and enums with
+payloads have no tracked contents: each read is *some* value of the
+element type.
 
 ### Updates: `a[i := v]`
 
@@ -307,9 +314,34 @@ A multiset of bools is just how many are true, so the same file has
 the counterparts of the `mset` ones. Its two axioms define `trues` by
 recursion on `n`.
 
-Enum and `str` arrays have no tracked contents (each read is some value
-of the element type), so they have no multisets: keep the values in an
-`int` array (an enum's tag, say) to prove a permutation.
+Simple-enum arrays have the multisets of int arrays: their contents
+are tags (ints), so `mset`, `perm`, the `mset_*` lemmas and `swap`
+(generic over `T: Ord`) work on an `arr(Color, n)` as they are:
+
+```tygin
+import "std/mset"
+
+enum Color { Red, Green, Blue }
+
+fn reverse(a: &arr(Color, n)) ensures perm(a, old(a), n) {
+  for i in 0..n / 2 invariant perm(a, old(a), n) {
+    swap(a, i, n - 1 - i);
+  }
+}
+
+fn main() {
+  let a = arr_new(3, Red);
+  a[2] = Blue;
+  ghost let s = a;
+  reverse(a);
+  assert perm(a, s, 3);
+  println(a[0]);
+  free(a);
+}
+```
+
+`str`, float and payload-enum arrays have no tracked contents (each
+read is some value of the element type), so they have no multisets.
 
 ## A full example
 
@@ -323,11 +355,13 @@ of the element type), so they have no multisets: keep the values in an
 
 ## Limits
 
-- Contents are tracked for `int` and `bool` arrays only.
+- Contents are tracked for `int`, `bool` and simple-enum arrays only
+  (not `str`, float, record, text or payload-enum arrays).
 - Lemma and axiom parameters are contents, not arrays: a lemma cannot
-  take a `str` or enum array, or one with a length; pass `n` separately.
-- Multisets are for `int` arrays (`mset`) and `bool` arrays (`trues`),
-  not enum or `str` arrays.
+  take a `str` or payload-enum array, or one with a length; pass `n`
+  separately. A lemma's `arr(Color)` knows nothing of the tag range.
+- Multisets are for `int` and simple-enum arrays (`mset`) and `bool`
+  arrays (`trues`), not `str` arrays.
 - There are no slices of contents in specs (`sorted(a[i..j], ...)`):
   pass the bounds to the spec fn instead (`sorted_range(a, i, j)`). A
   shifted copy needs a quantified definition, which the solver handles

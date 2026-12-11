@@ -286,8 +286,8 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   (never in runtime code): `invariant perm(a, s, n)` for a loop that
   rearranges what an earlier step left, `assert perm(a, input, n)` in
   `main` (which has no `old`), or `mset_store(s, n, i, v)` after the
-  write `a[i] = v`. Ghosts hold ints, bools and int/bool array contents
-  only, and cannot be assigned.
+  write `a[i] = v`. Ghosts hold ints, bools and int/bool/simple-enum
+  array contents only, and cannot be assigned.
 - **Collections: import them, do not hand-roll them.** For a growable
   list, a dictionary, a set or a queue, import the verified library from
   the standard library (`import "std/vec"` and so on, from any file; the repository's checks run the skill's programs as if one level inside it, but `std/` needs no path):
@@ -302,12 +302,12 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   `hashmap_insert`, `hashmap_get`, `hashmap_get_or`, `hashmap_has`,
   `hashmap_remove`; keys need `impl Hash`, given for int, bool and option[T]; an
   impl must be deterministic and its type hold no float, which the
-  checker enforces). With **int keys** maps and sets also prove
+  checker enforces). With **int or simple-enum keys** maps and sets also prove
   membership: `map_has(m, k)` / `set_has(s, x)` equal
   `map_in_keys(m.keys, n, k)` / `map_in_keys(s.items.keys, n, x)`,
   inserts add and keep keys, removals take one out, `map_get_or` gives
   the stored value, and the keys are sorted (`map_key(m, i) <
-  map_key(m, i + 1)`); with enum or float keys only sizes are proved. They
+  map_key(m, i + 1)`); with float keys only sizes are proved. They
   are linear records: `var v = vec_new(0); v = vec_push(v, x); ...
   free(v);`, with `v.n` (the length index) in loop invariants. Keys and
   elements are `Copy`/`Ord` scalars and simple enums, except that a
@@ -431,9 +431,13 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   (`area(a[i])` borrows in place, `replace` swaps one out). The
   trait must be object safe (each method takes `Self` once, first). See
   [references/syntax.md](references/syntax.md#traits).
-- Contents are tracked only for `int`/`bool` arrays; a read from a str
-  or enum array is "some value". Lemmas take contents `arr(int)` plus a
-  separate length, never arrays or lists.
+- Contents are tracked for `int`, `bool` and *simple enum* arrays
+  (`enum Color { Red, Green }`: no payloads; contents are the tags, so
+  `a[1] = Blue; assert a[1] == Blue;`, `spec fn f(a: arr(Color), n:
+  int)`, `perm`/`swap` and `map[Color, V]` membership all work); a read
+  from a str, float or payload-enum array is "some value". Lemmas take
+  contents `arr(int)` (or `arr(Color)`, which knows nothing of the tag
+  range) plus a separate length, never arrays or lists.
 - A loop body cannot use up a linear value created outside the loop
   (unless it is a `var` refilled in the same iteration).
 - `print` works on ints, bools, floats, strs, texts, enums and records

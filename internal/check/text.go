@@ -323,7 +323,7 @@ func (fs *fstate) sliceRef(e syntax.Expr) (TyArr, bool) {
 // unguarded form (or a lambda) makes the incremental solver answer
 // 'unknown' after the timeout.
 func (fs *fstate) sliceData(a TyArr, i, l static.Term) static.Term {
-	sort, ok := dataSort(a.Elem)
+	sort, ok := fs.c.dataSort(a.Elem)
 	if !ok {
 		return nil
 	}

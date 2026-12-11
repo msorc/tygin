@@ -301,7 +301,7 @@ with `len(a)` evaluated once. With `for x in a` the index is hidden
   not a computed value": bind it, loop, free it); so are arrays of
   linear enums ("cannot copy the elements of this array"; walk the
   indices and `match a[i]`, which borrows in place).
-- For int and bool arrays `x == a[i]` is known from the contents.
+- For int, bool and simple-enum arrays `x == a[i]` is known from the contents.
 - The body may write into `a` (`a[i] = ...`, or pass it to a function
   that writes it): `x` was read before. It may not use `a` up ("'a' is
   used up inside the loop") or give a `var` array a new one ("'a' cannot

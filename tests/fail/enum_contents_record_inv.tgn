@@ -1,0 +1,15 @@
+// expect: may break the invariant of 'b' (board)
+// A record invariant over an enum array field is re-proved at each write.
+enum Color { Red, Green, Blue }
+
+type board(n) requires n > 0 && cells[0] == Red { cells: arr(Color, n) }
+
+impl board {
+  fn new_board(n: int) -> board(n) requires n > 0 = board { cells: arr_new(n, Red) }
+}
+
+fn main() {
+  let b = new_board(2);
+  b.cells[0] = Green;
+  free(b);
+}

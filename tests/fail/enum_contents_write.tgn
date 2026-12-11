@@ -1,0 +1,12 @@
+// expect: assertion may not hold
+// The contents of an enum array are its tags: a write is remembered,
+// so a claim about the old value fails.
+enum Color { Red, Green, Blue }
+
+fn main() {
+  let a = arr_new(3, Red);
+  a[1] = Blue;
+  assert a[0] == Red;
+  assert a[1] == Red;
+  free(a);
+}

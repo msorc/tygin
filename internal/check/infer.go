@@ -300,21 +300,74 @@ func (fs *fstate) index(e *syntax.IndexE) Ty {
 	i := fs.wantInt(e.Idx, fs.infer(e.Idx))
 	fs.boundsCheck(e.Idx.Info().Pos, e.Arr, i, a, &e.RTCheck)
 	var t Ty
-	switch {
-	case a.Elem.Kind == syntax.RByte:
+	if a.Elem.Kind == syntax.RByte {
 		t = fs.textByte(a, i) // text.go
-	case a.Data != nil && a.Elem.Kind == syntax.RBool:
-		t = TyBool{static.Select(a.Data, i)}
-	case a.Data != nil:
-		t = TyInt{Idx: static.Select(a.Data, i), Fixed: fixedElem(a.Elem)}
-		if w := fixedElem(a.Elem); w != "" {
-			fs.assume(fixedRange(w, t.(TyInt).Idx)) // stored in that width
-		}
-	default:
-		t = fs.elemValue(a.Elem, fmt.Sprintf("%s[...]", exprName(e.Arr)))
+	} else {
+		t = fs.readElem(a, i, fmt.Sprintf("%s[...]", exprName(e.Arr)))
 	}
 	e.RT = rtOf(t)
 	return t
+}
+
+// readElem is the value at index i of an array: from its contents when
+// they are tracked (int, bool and simple-enum arrays; a fixed width or
+// an enum's tag range is assumed), else a fresh value (elemValue).
+func (fs *fstate) readElem(a TyArr, i static.Term, display string) Ty {
+	if a.Data == nil {
+		return fs.elemValue(a.Elem, display)
+	}
+	v := static.Select(a.Data, i)
+	switch a.Elem.Kind {
+	case syntax.RBool:
+		return TyBool{v}
+	case syntax.REnum:
+		t := TyEnum{a.Elem.Name, []static.Term{v}, false}
+		for _, h := range fs.c.tyInvariants(t) {
+			fs.assume(h) // the tag range
+		}
+		return t
+	}
+	if w := fixedElem(a.Elem); w != "" {
+		fs.assume(fixedRange(w, v)) // stored in that width
+	}
+	return TyInt{Idx: v, Fixed: fixedElem(a.Elem)}
+}
+
+// tagsAsInts lets erased code compare a simple enum with an int: static
+// contents (a ghost, old(a), a lemma's arr(Color), a spec fn) give
+// their elements as ints, the tags, so 's[i] == Red' compares tags.
+func (fs *fstate) tagsAsInts(lt, rt Ty) (Ty, Ty) {
+	tag := func(t Ty) Ty {
+		if e, ok := t.(TyEnum); ok && len(e.Idx) == 1 && fs.c.tagElem(e.Name) {
+			return TyInt{Idx: e.Idx[0]}
+		}
+		return t
+	}
+	_, li := lt.(TyInt)
+	_, ri := rt.(TyInt)
+	switch {
+	case li && !ri:
+		rt = tag(rt)
+	case ri && !li:
+		lt = tag(lt)
+	}
+	return lt, rt
+}
+
+// elemIdx is the static value stored for v in tracked contents: an
+// int's or bool's index, or a simple enum's tag (nil otherwise).
+func elemIdx(v Ty) static.Term {
+	switch v := v.(type) {
+	case TyInt:
+		return v.Idx
+	case TyBool:
+		return v.Idx
+	case TyEnum:
+		if len(v.Idx) == 1 && !v.Lin {
+			return v.Idx[0]
+		}
+	}
+	return nil
 }
 
 // contents reports whether e denotes static array contents: a lemma's
@@ -923,6 +976,9 @@ func (fs *fstate) binary(e *syntax.BinE) Ty {
 	if lf || rf {
 		return fs.floatBinary(e, lt, rt) // float.go
 	}
+	if fs.ghost || fs.erased > 0 {
+		lt, rt = fs.tagsAsInts(lt, rt)
+	}
 	switch e.Op {
 	case "==", "!=":
 		var l, r static.Term
@@ -1274,12 +1330,9 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 			errf(s.Val.Info().Pos, "cannot store %s in an array of %s", shape(vt), elemName(a.Elem))
 		}
 		if a.Data != nil {
-			var v static.Term
-			switch vt := vt.(type) {
-			case TyInt:
-				v = vt.Idx
-			case TyBool:
-				v = vt.Idx
+			v := elemIdx(vt)
+			if v == nil { // a poisoned value: anything
+				v = fs.fresh("", static.ElemOf(a.Data.Sort()))
 			}
 			if b := fs.arrBinding(s.Arr); b != nil {
 				if cur, ok := b.ty.(TyArr); ok {
@@ -1291,6 +1344,12 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 			}
 		}
 	case *syntax.ExprS:
+		if call, ok := s.X.(*syntax.CallE); ok && inInstanceOf(fs.sig.Decl) && fs.lemmaCall(call) {
+			// A lemma call whose arguments name contents not tracked in
+			// this instance is skipped: it only adds facts (opaque.go).
+			tryTracked(s.X, func(x syntax.Expr) { fs.infer(x) })
+			return
+		}
 		t := fs.infer(s.X)
 		if isLinear(t) {
 			fs.report(diag.Errorf(s.Pos, "this %s result is dropped and would leak", shape(t)).
@@ -1337,11 +1396,13 @@ func (fs *fstate) named(name string, t Ty, mark int) Ty {
 	case TyArr:
 		if v, isVar := tt.Data.(*static.Var); tt.Data != nil && !isVar {
 			nv := fs.fresh(name, tt.Data.Sort())
+			fs.c.markElems(nv, tt.Elem)
 			fs.assume(static.Eq(nv, tt.Data))
 			tt.Data = nv
 			t = tt
 		} else if isVar && fs.isNew(v, mark) {
 			v.Display = name
+			fs.c.markElems(v, tt.Elem)
 		}
 	case TyInt:
 		if v, isVar := tt.Idx.(*static.Var); !isVar {

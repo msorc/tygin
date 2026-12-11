@@ -45,15 +45,65 @@ type TyData struct{ Idx static.Term }
 
 func (TyData) isTy() {}
 
-// dataSort reports the sort of an array's contents, if they are tracked.
-func dataSort(el Elem) (static.Sort, bool) {
+// dataSort reports the sort of an array's contents, if they are tracked:
+// int and bool arrays, texts (bytes), and arrays of simple enums, whose
+// contents are their tags (ints; each read assumes the tag range).
+func (c *checker) dataSort(el Elem) (static.Sort, bool) {
 	switch el.Kind {
 	case syntax.RInt, syntax.RByte: // a text's bytes are ints in 0..255
 		return static.SArrInt, true
 	case syntax.RBool:
 		return static.SArrBool, true
+	case syntax.REnum:
+		if c.tagElem(el.Name) {
+			return static.SArrInt, true
+		}
 	}
 	return 0, false
+}
+
+// tagElem reports whether the enum name is simple (tag-indexed, no
+// payloads), so that an array of it has tracked contents: the tags.
+// It reads the declaration, so it works before the enum's payloads are
+// elaborated (record slots are made first, group.go).
+func (c *checker) tagElem(name string) bool {
+	def, ok := c.enums.get(name)
+	if !ok || def == nil || def.Decl == nil || def.Arch != nil || def.Dyn != "" {
+		return false
+	}
+	return len(def.Decl.Variants) > 0 && simpleDecl(def.Decl)
+}
+
+// simpleDecl reports whether an enum declaration is simple: indexed by
+// its tag (no index parameters) and without payloads.
+func simpleDecl(ed *syntax.EnumDecl) bool {
+	if len(ed.Params) > 0 {
+		return false
+	}
+	for _, v := range ed.Variants {
+		if len(v.Fields) > 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// markElems gives the contents var v of an array of a simple enum its
+// variant names, so a counterexample shows [1: Blue, others: Red].
+func (c *checker) markElems(v *static.Var, el Elem) {
+	if v.Names == nil && el.Kind == syntax.REnum && c.tagElem(el.Name) {
+		v.Names = c.enums.at(el.Name).names()
+	}
+}
+
+// tagElemType is tagElem for an element written as a type: a plain
+// name without indices or type arguments.
+func (c *checker) tagElemType(t syntax.TypeExpr) (string, bool) {
+	n, ok := t.(*syntax.TNamed)
+	if !ok || len(n.Args) > 0 || len(n.TypeArgs) > 0 || !c.tagElem(n.Name) {
+		return "", false
+	}
+	return n.Name, true
 }
 
 // Elem is an array element type. Elements carry no indices: int, bool,

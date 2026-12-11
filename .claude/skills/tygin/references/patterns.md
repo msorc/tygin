@@ -727,7 +727,7 @@ fn main() {
 - `map_insert` proves sizes (`n <= p <= n + 1`, `p > 0`) and
   `map_remove` `p == n || p == n - 1`: after a removal, test
   `map_size(m) > 0` before `map_key(m, 0)`.
-- For **int keys** (and int or bool values) maps and sets also prove
+- For **int or simple-enum keys** (and int, bool or simple-enum values) maps and sets also prove
   their contents, through the spec fn `map_in_keys(keys, n, k)` over the
   field `m.keys` (`s.items.keys` for a set): a key inserted is present,
   the others stay, a removed key is gone, `map_has`/`set_has` return
@@ -736,8 +736,8 @@ fn main() {
   `let` before asserting (calls are not allowed in `assert`); in a loop,
   carry membership in the invariant:
   `invariant forall j :: 0 <= j && j < i ==> map_in_keys(s.items.keys, s.n, a[j])`.
-  With enum or float keys these facts are absent (contents of such
-  arrays are not tracked), so `assert` on `map_has` fails there.
+  With float keys these facts are absent (contents of float arrays
+  are not tracked), so `assert` on `map_has` fails there.
 - For facts about values, use `vec[int]` with `vec_push_int`,
   `vec_get_int` and `vec_set_int`, whose `ensures` speak about the field
   `v.data`: `invariant forall j :: 0 <= j && j < v.n ==> v.data[j] >= 0`.

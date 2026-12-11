@@ -8,6 +8,10 @@
 // Everything a caller gets from this file is an equation between
 // multisets without quantifiers, which the solver decides quickly,
 // both when a proof holds and when it does not.
+//
+// The contents of an array of a simple enum (arr(Color, n)) are its
+// tags, ints, so mset, perm and the lemmas below apply to it as they
+// are, and swap works on it too.
 
 spec fn mset(a: arr(int), n: int) -> arr(int)
 
@@ -127,8 +131,10 @@ lemma mset_swap(a: arr(int), n: nat, i: int, j: int)
 }
 
 // Swaps a[i] and a[j] in place: the result is exactly the swapped
-// contents, and so a permutation of the input.
-fn swap(a: &arr(int, n), i: int, j: int)
+// contents, and so a permutation of the input. For ints and simple
+// enums (tracked contents); at other element types (floats) it swaps
+// with no contents facts.
+fn swap[T: Ord](a: &arr(T, n), i: int, j: int)
   requires 0 <= i && i < n && 0 <= j && j < n
   ensures a == old(a)[i := old(a)[j]][j := old(a)[i]]
   ensures perm(a, old(a), n)

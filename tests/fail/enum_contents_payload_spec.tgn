@@ -1,0 +1,7 @@
+// expect: a parameter of a 'spec fn' must be plain 'int', 'bool', a simple enum
+// Enums with payloads have no tracked contents, so no spec takes them.
+enum shape { Dot, Box(w: int) }
+
+spec fn boxes(a: arr(shape), n: int) -> int
+
+fn main() {}

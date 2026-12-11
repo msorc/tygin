@@ -784,10 +784,32 @@ func formatModel(goal static.Term, hyps []static.Term, model map[string]string) 
 		seen[v.Display] = true
 		if n, err := strconv.Atoi(val); err == nil && v.Names != nil && n >= 0 && n < len(v.Names) {
 			val = v.Names[n]
+		} else if v.Names != nil && v.S.IsArray() {
+			val = tagArray(val, v.Names)
 		}
 		parts = append(parts, fmt.Sprintf("%s = %s", v.Display, val))
 	}
 	return strings.Join(parts, ", ")
+}
+
+// tagArray shows the elements of a model array of enum tags,
+// "[1: 2, others: 0]", as variant names: "[1: Blue, others: Red]".
+// Values outside the tag range stay numbers.
+func tagArray(val string, names []string) string {
+	if !strings.HasPrefix(val, "[") || !strings.HasSuffix(val, "]") {
+		return val
+	}
+	entries := strings.Split(val[1:len(val)-1], ", ")
+	for i, en := range entries {
+		k, x, ok := strings.Cut(en, ": ")
+		if !ok {
+			return val
+		}
+		if n, err := strconv.Atoi(x); err == nil && n >= 0 && n < len(names) {
+			entries[i] = k + ": " + names[n]
+		}
+	}
+	return "[" + strings.Join(entries, ", ") + "]"
 }
 
 func copyConsumed(m map[*binding]diag.Pos) map[*binding]diag.Pos {
