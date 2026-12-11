@@ -786,6 +786,8 @@ func startsWithMinus(n any) bool {
 			e = x.Arr
 		case *syntax.UpdE:
 			e = x.Arr
+		case *syntax.TryE:
+			e = x.X
 		case *syntax.FieldE:
 			e = x.X
 		default:
@@ -1106,6 +1108,13 @@ func (p *printer) bare(e syntax.Expr) {
 	case *syntax.FieldE:
 		p.postfixOperand(e.X)
 		p.write("." + e.Field)
+	case *syntax.TryE:
+		if isBlockLike(e.X) {
+			p.paren(e.X, true)
+		} else {
+			p.postfixOperand(e.X)
+		}
+		p.write("?")
 	case *syntax.RecE:
 		p.write(e.Type)
 		p.staticArgs(e.StaticArgs)

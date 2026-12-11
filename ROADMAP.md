@@ -18,6 +18,7 @@ in detail today is in the "Known gaps" of [CLAUDE.md](CLAUDE.md).
 | Texts and files | owned `text(n)`, `read_line`, linear files, fallible built-ins returning enums, command-line arguments (`arg_count`, `arg`) and `get_env` | `docs/language/text-and-files.md`, `examples/args.tgn` |
 | Floats | `float` (C double), opaque to the solver; IEEE arithmetic, `to_float`/`to_int` (truncating, saturating), `sqrt`, `floor`, `ceil`, `fabs`, `pow`/`exp`/`log`/trigonometry/`round`/`pi`, `parse_float`/`float_to_text`, shortest round-trip printing | `examples/floats.tgn`, `docs/language/floats.md` |
 | Time and randomness | `now_ms` (monotonic, `>= 0`), `wall_time_s`, `random_int(lo, hi)` (proved `lo < hi`, result in `[lo, hi)`), `random_float`, `seed_random`; thread-safe | `examples/stdlib.tgn`, `docs/language/floats.md` |
+| Error handling | built-in generic `result[T, E]` and `option[T]` (added when used; a program's own `option` wins), the propagation operator `e?` (desugared to `match`; same error type required; no owned linear value may be alive at a `?`) | `examples/errors.tgn`, `docs/language/errors.md` |
 | Specifications | `spec fn`, quantifiers, lemmas over array contents, `a[i := v]`, multisets | `examples/permutation.tgn`, `apps/lib/mset.tgn` |
 | Checking | Z3 process pool with push/pop, parallel per-function checking, disk proof cache, error recovery, explained counterexamples, `--check-overflow` | `docs/diagnostics.md` |
 | Foreign functions | `extern fn` bound to C symbols with `requires` proved and `ensures` trusted, linear `extern type` handles with a drop function, `link` for C libraries and glue files | `examples/ffi.tgn`, `docs/language/ffi.md` |
@@ -25,7 +26,7 @@ in detail today is in the "Known gaps" of [CLAUDE.md](CLAUDE.md).
 
 ## Next (agreed order)
 
-With C FFI and floats done, the first three items decide whether Tygin stays a
+With C FFI, floats and error handling done, the first three items decide whether Tygin stays a
 verified niche language or becomes a general-purpose language that also
 verifies.
 
@@ -44,26 +45,24 @@ verifies.
    invariants where nothing needs proving. Verification becomes
    something added step by step, not a price of entry. This relaxes "no
    runtime checks" only where the program asks for it.
-4. **Error handling.** A standard `result[T, E]` and a propagation
-   operator (`?`), so a chain of fallible calls is not a nest of
-   `match`es.
-5. **Standard library.** Facts about float values, string formatting
+4. **Standard library.** Facts about float values, string formatting
    and interpolation, UTF-8 texts, directories, buffered file writes,
    sockets (and kqueue on macOS), JSON, a time type (dates, formatting).
    (Done: command-line arguments, environment, float math, `parse_float`,
    clocks and random numbers.)
-6. **Data structures in the type system.** Contents tracked through enum
+5. **Data structures in the type system.** Contents tracked through enum
    payloads and generic record fields; records directly as array
    elements (with a constructor that does not copy); records and
    channels in `var`s; tuples as parameters and nested tuples; records
    and arrays as type arguments.
-7. **Language polish.** `for x in a` over arrays and lists, reverse and
+6. **Language polish.** `for x in a` over arrays and lists, reverse and
    stepped ranges; method-call syntax;
-   `==`/`print` on records and enums with payloads; fixed-width integers
+   `==`/`print` on records and enums with payloads; `?` inside loops
+   and error conversion between error types; fixed-width integers
    (`u8`, `i32`) and overflow checking on by default.
-8. **Specifications.** Ghost lets to name contents mid-body, multisets
+7. **Specifications.** Ghost lets to name contents mid-body, multisets
    of `bool`/enum arrays, sequence slices in specs.
-9. **Tooling.** Versioned packages (manifest, lock file); references,
+8. **Tooling.** Versioned packages (manifest, lock file); references,
    rename and quick-fixes in the LSP ("add this invariant"); a test
    runner (`test fn`) and benchmarks; proofs stable across solver versions,
    with clear timeout messages and proof hints; Windows and

@@ -181,6 +181,8 @@ and `parse_int(t)`, or parse bytes until `read_byte()` is `-1`
 | `calls to 'f' are not allowed here` | `assert`/contracts cannot call runtime functions: bind the result with `let` first, or state the property with a `spec fn` |
 | `'==' compares ints, bools or enums, not str` | Strings cannot be compared: `let ta = text_of(a); let tb = text_of(b);`, then `text_eq(ta, tb)` and free both; or use an enum |
 | `expected index Paid, got Created` | A typed transition was skipped: call the transition function first (this is the point of state-indexed records) |
+| `'x' would leak if this '?' returns early` | Free (or hand on) owned arrays/texts/records before the `?`, or `match` by hand and use them up in both arms |
+| `'?' cannot be used inside a loop` | `match` the result in the loop and `break` on `Err`, or move the `?` before/after the loop |
 | `Tygin has no 'return'` / `Tygin has no compound assignment '+='` | Make the body an `if`/`match` expression, or use a `var` and `break`; write `x = x + e;` |
 | `cannot prove: r == 4` with `'f' (called on line N) has no 'ensures' about its result` | Callers see only contracts: add `ensures` to `f`, or an index on its result (`-> int(x + 1)`) |
 
@@ -217,12 +219,20 @@ The full message table is in [references/diagnostics.md](references/diagnostics.
   `extern type conn drop "conn_close"` is a linear handle; `link "m"` /
   `link "glue.c"` at the top adds a library or C file to the build. See
   [references/syntax.md](references/syntax.md#calling-c).
+- **Fallible steps**: return `result[T, E]` (built in: `Ok(v)`,
+  `Err(e)`, with your own error enum `E`) or `option[T]`, and chain with
+  `let x = step(a)?;`: on `Err` the function returns it at once. The
+  function's `E` must equal each operand's; no owned linear value may be
+  alive at a `?` (free it first); no `?` inside loops. See
+  [references/syntax.md](references/syntax.md#errors-result-option-and-).
 - **Concurrency**: `spawn f(args);` moves owned values into a task.
   Use a *counted* channel `channel[T = int, n = k](cap)` when the number
   of messages is known: then every `recv` is proved to get a message.
 
 ## What Tygin does not have (do not fight it)
 
+- No exceptions: failure is a `result`/`option` value, propagated with
+  `?`.
 - No `return`, `+=`, `loop`, globals or constants (write `fn cap() ->
   int(100) = 100`), closures, methods or traits. Floats exist but
   nothing is proved about them (no `%`, no float indices or contracts). A `str` is a

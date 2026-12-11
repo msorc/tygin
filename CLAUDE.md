@@ -56,7 +56,7 @@ whole programs.
 | `internal/format` | `tygin fmt`: prints the AST back as canonical source, keeping comments. Must stay idempotent and AST-preserving (tested on every repository file) |
 | `internal/lsp` | `tygin lsp`: hand-written JSON-RPC/LSP over stdio; incremental sync (UTF-16 ranges); debounced, serialized checks; diagnostics, formatting, hover (inferred types of locals from `check.Info`, else declarations), definition, completion (`complete.go`) |
 | `internal/static` | static terms (`Var`, `IntC`, `BoolC`, `App`), light simplifying constructors, `Subst`, printing as Tygin source; `eval.go` evaluates a term in a counterexample model; `smt.go` keeps a pool of `z3 -in` processes (each query in push/pop; idle processes are reused most-recent-first, at most one per CPU; a `sat` answer is re-asked after `(reset)` so models do not depend on scheduling), renames query vars canonically, and caches results in memory and on disk (`TYGIN_CACHE`, `off` to disable), with model parsing for counterexamples |
-| `internal/check` | `bounds.go` handles bounds on type parameters (call-site checks, archetype instances); `sig.go` elaborates signatures; `slots.go` elaborates record types and handles array contents inside records (slots, writes through fields, aliasing at calls); `group.go` elaborates all enums and records as one group (shells, indices, linearity, then fields) so they may refer to each other; `check.go` holds per-function state, `prove`, return matching and leak errors; `infer.go` handles expressions and statements, linearity, records and fields; `recover.go` holds error recovery (`recovering`, `TyErr`, poison, lenient); `enum.go` handles enums, field templates, constructors, `match`, and the n-way branch join shared with `if`; `generic.go` handles type-argument inference and instantiation; `passthru.go` infers which inputs a generic function's results are (indices through `T`); `gentype.go` handles generic enums/records and the locked type tables; `call.go` handles calls, built-ins, index unification and termination; `linarr.go` handles arrays of linear enums (element places, `replace`, `arr_new` of a payload-free variant, element tag tests, the borrowed-element `match` rule); `scc.go` builds the recursive groups (SCCs of the call graph) and checks measures across them; `chan.go` handles `spawn` and channels; `info.go` is the opt-in position table for tools (`CheckWithInfo`); `pos.go` formats cross-file line references in notes; `explain.go` explains failed proofs in user terms (measure values, failing loop paths); `text.go` handles owned texts, files, their built-ins and the built-in enums `line`/`opened`/`maybe_int`/`env`; `float.go` handles floats (mixed-operand errors, `to_float`/`to_int`/math built-ins); `ffi.go` handles extern types (`TyHandle`) and the shape check of `extern fn` signatures |
+| `internal/check` | `bounds.go` handles bounds on type parameters (call-site checks, archetype instances); `sig.go` elaborates signatures; `slots.go` elaborates record types and handles array contents inside records (slots, writes through fields, aliasing at calls); `group.go` elaborates all enums and records as one group (shells, indices, linearity, then fields) so they may refer to each other; `check.go` holds per-function state, `prove`, return matching and leak errors; `infer.go` handles expressions and statements, linearity, records and fields; `recover.go` holds error recovery (`recovering`, `TyErr`, poison, lenient); `enum.go` handles enums, field templates, constructors, `match`, and the n-way branch join shared with `if`; `generic.go` handles type-argument inference and instantiation; `passthru.go` infers which inputs a generic function's results are (indices through `T`); `gentype.go` handles generic enums/records and the locked type tables; `call.go` handles calls, built-ins, index unification and termination; `linarr.go` handles arrays of linear enums (element places, `replace`, `arr_new` of a payload-free variant, element tag tests, the borrowed-element `match` rule); `scc.go` builds the recursive groups (SCCs of the call graph) and checks measures across them; `chan.go` handles `spawn` and channels; `info.go` is the opt-in position table for tools (`CheckWithInfo`); `pos.go` formats cross-file line references in notes; `explain.go` explains failed proofs in user terms (measure values, failing loop paths); `text.go` handles owned texts, files, their built-ins and the built-in enums `line`/`opened`/`maybe_int`/`env` (and the generic `result`/`option`); `try.go` desugars `e?` into `match` and checks it; `float.go` handles floats (mixed-operand errors, `to_float`/`to_int`/math built-ins); `ffi.go` handles extern types (`TyHandle`) and the shape check of `extern fn` signatures |
 | `internal/cgen` | emits GNU C11 (statement expressions `({ ... })`); `GenerateDebug` (`-g`) adds `#line N "abs/path.tgn"` on its own line at each function, statement, block result and match arm (`gen.line`), and maps the code after each function back to `generated.c` (`resetMarker`); erases lemmas, asserts and indices; `runtime.go` is the green-thread runtime (C), included only when a program spawns or uses channels; `text.go` is texts and files (`tl_text`, `tl_file`), included only when used; `stack.go` runs main on a large stack; `float.go` is float literals, `tl_to_int`, float printing and the math wrappers, included only when used; `ffi.go` emits extern fn prototypes (asm-labelled `tlx_` names), their `tl_` wrappers and extern types' drop functions |
 | `internal/diag` | Rust-style diagnostics with source caret and notes. `Pos.File` is "" in the root file and the path in imported files |
 | `examples/`, `apps/` | programs that must verify and run; library files that are imported live in `apps/lib/` (not run on their own) |
@@ -592,6 +592,37 @@ whole programs.
   by another file). cgen passes every function, instance and variant name
   through `cid`, so dotted names become valid C identifiers; `print` of
   an enum shows the bare variant name.
+- Errors and `?` (`try.go`): `result[T, E]` (`Ok(value)`, `Err(error)`)
+  and `option[T]` (`None`, `Some(value)`) are generic prelude enums in
+  `textPrelude`, added by `addTextPrelude` like `line` when a program
+  mentions the type (signatures, fields, payloads, `let`/`var`
+  annotations, static type args) or a variant name it does not declare
+  itself; a user type of that name wins (no prelude copy), and a user
+  variant `Ok`/`None`/... next to a used prelude enum is a clash error.
+  `syntax.TryE{X, Bad}` is the postfix `?` (lexer token `?`, parsed in
+  `postfix`; fmt prints it back, so the sugar stays in the source AST).
+  `desugarTry` runs right after the prelude, before anything walks
+  bodies (scc, passthru, computeWrites, generic registration): in a `fn`
+  whose single result is written `result[..]`/`option[..]` (`tryKind`),
+  `tail` walks tail positions (the body block, block results, branches
+  of a tail `if`/`match`/`select`); `block` finds the first statement
+  with a `?`, `hoist`s every unconditionally evaluated `?` of it
+  (post-order, left to right; not into `if`/`match` arms, `&&`/`||`/`==>`
+  right sides, nested blocks, select ops) into a `tryBind`, and makes
+  that statement plus the rest of the block the `Ok(name)` arm of a
+  `MatchE{Try: &TryInfo{Kind, Pos}}` whose other arm is `Err(error?) =>
+  Err(error?)` (`None => None`). Generated names end in `?` (`f?`,
+  `f?2`, `error?`), so they never clash; `recordBind`/`recordUse` skip
+  them and cgen's `local` maps them to C (`localC`). Loops (`inLoop`),
+  `assert`, clauses and non-`fn` decls set `TryE.Bad`; any other `?`
+  left over gets `misplacedTry`, and `infer0`/`conv`/`pure` throw
+  `Bad`. In `fs.match`, `tryCheck` (after the scrutinee is inferred,
+  before the arms) checks the scrutinee is the same generic
+  (`def.Generic == Kind`), that `result`'s last type argument (E) equals
+  the function's (`syntax.TypeString`), and reports every owned linear
+  binding still alive (`mustUse`) as "'x' would leak if this '?' returns
+  early" and makes it lenient (no implicit drops). Facts: the Ok arm is
+  an ordinary arm, so `tag == Ok` and passthru indices flow.
 - Tool info (`check.CheckWithInfo`): `checker.info` is nil for `Check`,
   so every hook (`recordBind` in `letBind` and for params, `recordUse` in
   `use`) returns at once. With it, entries (`name: type` plus short path
@@ -647,6 +678,7 @@ fn name(s: State) -> str = match s { Created => "new", Paid => "paid", _ => "oth
 enum reply(ok: bool) { Fail(code: int) where !ok, Done(value: int) where ok }
 fn div(a: int, b: int) -> reply(b != 0) = if b == 0 { Fail(1) } else { Done(a / b) }
 fn div_nz(a: int, b: int) -> int requires b != 0 = match div(a, b) { Done(v) => v }  // no Fail arm needed
+fn sum(a: &text(i), b: &text(j)) -> result[int, perr] { let x = number(a)?; let y = number(b)?; Ok(x + y) }  // result/option built in; '?' returns the Err
 fn sum(a: &arr(int, n)) -> int { var i = 0; var s = 0; while i < n invariant 0 <= i && i <= n decreases n - i { s = s + a[i]; i = i + 1; } s }
 while i < n invariant 0 <= i && i <= n decreases n - i { if a[i] == x { break; } i = i + 1; }   // after: !(i < n) or a[i] == x
 for i in 0..n invariant forall k :: 0 <= k && k < i ==> a[k] == 0 { a[i] = 0; }   // after (n >= 0): the invariant at i == n
@@ -817,6 +849,15 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`. Comments:
   `var`s or type arguments, and are always "live" (a C `NULL` must be
   handled by the C side). A blocking C call blocks its worker thread;
   C writes to stdout bypass Tygin's task output buffer.
+- `?` works only in a `fn` whose result is written `result[..]` /
+  `option[..]`, with the same error type (no conversion), and only
+  where the rest of its block is the rest of the function: not inside
+  loops, non-tail branches, `&&`/`||` right sides or erased code. Its
+  operands run before the rest of their statement (hoisted). No owned
+  linear value may be alive at a `?` (no automatic drops). The
+  desugared `match` is one statement for error recovery, so a
+  structural error in a `?` operand hides errors in the rest of the
+  function.
 - The formatter does not wrap long expressions other than chains of one
   binary operator, and moves comments inside an expression to the end of
   its line.
@@ -825,7 +866,7 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`. Comments:
 
 `ROADMAP.md` holds what is done and the agreed order of what is next
 (constrained generics and collections, function values, gradual
-verification, floats, ...; C FFI is done). `DESIGN.md` explains the design and why;
+verification, floats, ...; C FFI and error handling with `result`/`?` are done). `DESIGN.md` explains the design and why;
 keep both in step with features.
 
 ## Style

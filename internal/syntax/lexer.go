@@ -51,7 +51,7 @@ var keywords = map[string]bool{
 var puncts = []string{
 	"==>", "::", "->", "..", "=>", "==", "!=", "<=", ">=", "&&", "||", ":=",
 	"(", ")", "{", "}", "[", "]", ",", ":", ";", "=", "<", ">",
-	"+", "-", "*", "/", "%", "!", "&", ".",
+	"+", "-", "*", "/", "%", "!", "&", ".", "?",
 }
 
 // Comment is a source comment. The checker ignores comments; tools such

@@ -1,0 +1,118 @@
+// Error handling with the standard result[T, E] and option[T] enums
+// and the propagation operator '?': 'e?' is the value inside Ok (Some),
+// and on Err (None) the whole function returns that Err (None).
+
+enum parse_error {
+  Empty,
+  NotANumber(line: int),
+  OutOfRange(line: int, value: int),
+}
+
+enum app_error { Parse(e: parse_error), NoScores }
+
+// parse_int's built-in maybe_int, mapped into a result.
+fn number(t: &text(n), line: int) -> result[int, parse_error] {
+  if n == 0 {
+    Err(Empty)
+  } else {
+    match parse_int(t) {
+      NotInt => Err(NotANumber(line)),
+      IsInt(v) => Ok(v),
+    }
+  }
+}
+
+fn percent(t: &text(n), line: int) -> result[int, parse_error] {
+  let v = number(t, line)?;
+  if v < 0 || v > 100 { Err(OutOfRange(line, v)) } else { Ok(v) }
+}
+
+// Three lines in a row: the first bad line ends the chain.
+fn average(a: &text(i), b: &text(j), c: &text(k)) -> result[int, parse_error] {
+  let x = percent(a, 1)?;
+  let y = percent(b, 2)?;
+  let z = percent(c, 3)?;
+  Ok((x + y + z) / 3)
+}
+
+// '?' needs the same error type; a function converts it.
+fn lift(r: result[int, parse_error]) -> result[int, app_error] {
+  match r {
+    Ok(v) => Ok(v),
+    Err(e) => Err(Parse(e)),
+  }
+}
+
+// A linear value owned here (an array, a text) would have to be used up
+// before a '?': the early return would leak it. Borrowed ones are fine.
+fn best(a: &text(i), b: &text(j), c: &text(k)) -> result[int, app_error] {
+  let avg = lift(average(a, b, c))?;
+  if avg == 0 { Err(NoScores) } else { Ok(avg) }
+}
+
+// '?' on option[T] in a function that returns option[U].
+fn digit(b: int) -> option[int] =
+  if 48 <= b && b <= 57 { Some(b - 48) } else { None }
+
+fn first_two(t: &text(n)) -> option[int] {
+  if n < 2 {
+    None
+  } else {
+    Some(digit(byte_at(t, 0))? * 10 + digit(byte_at(t, 1))?)
+  }
+}
+
+fn describe(e: parse_error) {
+  match e {
+    Empty => println("an empty line"),
+    NotANumber(line) => {
+      print("line ");
+      print(line);
+      println(" is not a number");
+    }
+    OutOfRange(line, v) => {
+      print("line ");
+      print(line);
+      print(": ");
+      print(v);
+      println(" is not a percentage");
+    }
+  }
+}
+
+fn report(r: result[int, app_error]) {
+  match r {
+    Ok(v) => {
+      print("average ");
+      println(v);
+    }
+    Err(e) => match e {
+      Parse(p) => describe(p),
+      NoScores => println("no scores"),
+    }
+  }
+}
+
+fn run(a: str, b: str, c: str) {
+  let x = text_of(a);
+  let y = text_of(b);
+  let z = text_of(c);
+  report(best(x, y, z));
+  free(x);
+  free(y);
+  free(z);
+}
+
+fn main() {
+  run("90", "75", "60");
+  run("90", "seven", "60");
+  run("90", "75", "160");
+  run("0", "0", "");
+  run("0", "0", "0");
+  let t = text_of("42x");
+  match first_two(t) {
+    Some(v) => println(v),
+    None => println("no digits"),
+  }
+  free(t);
+}

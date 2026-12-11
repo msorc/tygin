@@ -1,0 +1,4 @@
+// expect: '?' cannot be used in a lemma
+fn g(x: int) -> option[int] = if x > 0 { Some(x) } else { None }
+lemma l(x: int) ensures true { let v = g(x)?; }
+fn main() { }

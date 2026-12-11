@@ -22,7 +22,8 @@ source ─▶ load   (parse the file and its imports, merge into one program)
 | | `call.go` | Calls, built-ins, index unification, termination |
 | | `linarr.go` | Arrays of linear enums: `a[i]` as a borrowed place, `replace(a, i, v)`, `arr_new` with a variant without fields, `a[i] == V`, and the rule that a borrowed `match` on an element may not change its array |
 | | `scc.go` | Recursive groups: SCCs of the syntactic call graph (generic templates as one node, `spawn` not an edge), missing `decreases` in a group, the measure check at calls inside a group |
-| | `text.go` | Owned texts (`text(n)` is an array of bytes, `TyArr` with `Elem` `RByte`), files (`TyFile`), their built-ins, and the built-in enums `line`, `opened` and `maybe_int`, parsed from Tygin source and added to programs that use them |
+| | `text.go` | Owned texts (`text(n)` is an array of bytes, `TyArr` with `Elem` `RByte`), files (`TyFile`), their built-ins, and the built-in enums `line`, `opened` and `maybe_int` (and the generic `result` and `option`), parsed from Tygin source and added to programs that use them |
+| | `try.go` | The `?` operator: before checking, rewrites each `e?` in tail position into a `match` whose `Ok` arm holds the rest of the function, marks a `?` it cannot rewrite with its error, and checks error types and live linear values at each `?` |
 | | `ffi.go` | Foreign functions: extern types (`TyHandle`), the shape check of `extern fn` signatures (only types with a fixed C form); their bodies are skipped, so `ensures` is trusted |
 | | `float.go` | Floats (`TyFloat`, no index): operators on floats, int/float mixing errors, floats rejected in static expressions, `to_float`/`to_int` and the math built-ins |
 | | `recover.go` | Error recovery: statement-level recovery from structural errors, the poison type `TyErr`, lenient linear values, poison variables |

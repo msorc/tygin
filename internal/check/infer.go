@@ -127,6 +127,11 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 		return fs.staticOnly(e, "a quantifier")
 	case *syntax.MatchE:
 		return fs.match(e)
+	case *syntax.TryE:
+		if e.Bad != nil {
+			throw(e.Bad)
+		}
+		throw(misplacedTry(e.Pos)) // try.go
 	case *syntax.SelectE:
 		return fs.selectE(e)
 	case *syntax.BlockE:
@@ -1219,6 +1224,9 @@ func (fs *fstate) checkAnnot(s *syntax.LetS, t Ty) {
 // pure rejects runtime effects in erased positions (asserts, lemma args).
 func (fs *fstate) pure(e syntax.Expr) {
 	walkExpr(e, func(x syntax.Expr) {
+		if t, ok := x.(*syntax.TryE); ok && t.Bad != nil {
+			throw(t.Bad) // try.go
+		}
 		if c, ok := x.(*syntax.CallE); ok && c.Name != "len" && c.Name != "byte_at" && c.Name != "arg_count" && c.Name != "old" && fs.c.variants[c.Name] == nil && fs.c.genVariants[c.Name] == nil && fs.c.specs[c.Name] == nil {
 			if sig, ok := fs.c.sig(c.Name); !ok || sig.Decl.Kind == syntax.KFn {
 				if ok && sig.Decl.Extern {

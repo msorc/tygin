@@ -178,6 +178,8 @@ func walk(e Expr, f func(Expr)) {
 		walk(e.Val, f)
 	case *FieldE:
 		walk(e.X, f)
+	case *TryE:
+		walk(e.X, f)
 	case *TupleE:
 		for _, x := range e.Elems {
 			walk(x, f)

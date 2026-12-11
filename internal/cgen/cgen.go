@@ -119,7 +119,7 @@ func (g *gen) lookup(name string) string {
 
 func (g *gen) local(name string) string {
 	g.counter++
-	c := fmt.Sprintf("v_%s_%d", name, g.counter)
+	c := fmt.Sprintf("v_%s_%d", localC(name), g.counter)
 	g.env = &env{name: name, c: c, up: g.env}
 	return c
 }
@@ -282,6 +282,18 @@ func cname(d *syntax.FnDecl) string {
 		return cid(d.CName)
 	}
 	return "tl_" + cid(d.Name) // cid: a qualified name m.f is not a C identifier
+}
+
+// localC makes a local's name usable in C: the names that desugaring
+// 'e?' makes ('f?', 'm.f?', 'error?') hold '?' and '.'. The counter
+// that follows keeps the C names apart.
+func localC(name string) string {
+	return strings.Map(func(r rune) rune {
+		if r == '_' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' {
+			return r
+		}
+		return '_'
+	}, name)
 }
 
 // cid makes a type name usable in C identifiers: an instance name like

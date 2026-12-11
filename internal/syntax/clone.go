@@ -205,12 +205,14 @@ func (c *cloner) expr(e Expr) Expr {
 		return &QuantE{Node: node(e.Node), All: e.All, Vars: append([]string(nil), e.Vars...), Sorts: append([]string(nil), e.Sorts...),
 			VarPos: append([]diag.Pos(nil), e.VarPos...), Body: c.expr(e.Body)}
 	case *MatchE:
-		m := &MatchE{Node: node(e.Node), Scrut: c.expr(e.Scrut)}
+		m := &MatchE{Node: node(e.Node), Scrut: c.expr(e.Scrut), Try: e.Try}
 		for _, a := range e.Arms {
 			m.Arms = append(m.Arms, &MatchArm{Pos: a.Pos, Variant: a.Variant,
 				Binds: append([]string(nil), a.Binds...), BindPos: append([]diag.Pos(nil), a.BindPos...), Body: c.expr(a.Body)})
 		}
 		return m
+	case *TryE:
+		return &TryE{Node: node(e.Node), X: c.expr(e.X), Bad: e.Bad}
 	case *SelectE:
 		m := &SelectE{Node: node(e.Node)}
 		for _, a := range e.Arms {

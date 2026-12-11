@@ -8,6 +8,7 @@ section for the feature you need.
 1. [Quick reference](#quick-reference)
 2. [Basics: functions, contracts, loops, tuples](#basics)
 3. [Types: enums, indexed enums, generics, records](#types)
+   - [Errors: result, option and ?](#errors-result-option-and-)
 4. [Proofs: spec fn, quantifiers, old, lemmas, axioms](#proofs)
 5. [Tasks and channels](#tasks-and-channels)
 6. [Texts and files](#texts-and-files)
@@ -30,6 +31,8 @@ Declarations (top level, any order; lemmas may only call earlier lemmas):
 | `enum reply(ok: bool) { Fail(code: int) where !ok, Done(value: int) where ok }` | indexed; `where` proved at construction |
 | `enum list(n: nat) { Nil where n == 0, Cons(head: int, tail: list(m)) where n == m + 1 }` | recursive: linear, heap |
 | `enum option[T: type] { None, Some(value: T) }` | generic enum; `None[T = int]` if the type is not clear |
+| `result[T, E]` (`Ok(value)`, `Err(error)`), `option[T]` (`Some(value)`, `None`) | built in, no declaration needed; a program's own `option`/`result` replaces them |
+| `let x = f(a)?;` | in a fn returning `result[U, E]` (same `E`) or `option[U]`: the Ok/Some value, else the function returns the Err/None at once; not in loops or non-tail branches; no owned linear value may be alive at the `?` |
 | `type order(s: State, p) requires p >= 0 { state: State(s), price: int(p) }` | record: linear; built only in its impl |
 | `impl order { fn ... }` | the only place to write `order { .. }` and `let order { .. } = o;` |
 | `spec fn sorted(a: arr(int), n: int) -> bool = ...` | erased; without `= ...` it is uninterpreted |
@@ -54,7 +57,7 @@ an expression followed by `;`.
 
 Expressions: blocks `{ s; s; e }` (last expression is the value),
 `if c { a } else if d { b } else { c }`, `match e { V(x, _) => e, W => { ... } _ => e }`,
-`select { ... }`, calls, `a[i]`, `r.f`, `len(a)`,
+`select { ... }`, calls, `a[i]`, `r.f`, `len(a)`, `e?` (propagate Err/None),
 `+ - * / %` (C truncation; divisor proved `!= 0`), `== != < <= > >=`,
 `&& || !`, `==>`; erased only: `forall i, j :: P`, `exists i :: P`,
 `old(a)`, `a[i := v]`, `cur.n` (an enum variable's index), `len(tx)`.
@@ -295,6 +298,81 @@ fn main() {
   re-proved at once. Scalar fields cannot be assigned.
 - Generic records: `type pair[A: type, B: type] { first: A, second: B }`
   with constructors in `impl pair`.
+
+## Errors: result, option and ?
+
+```tygin
+// result[T, E] and option[T] are built in. 'e?' gives the Ok (Some)
+// value; on Err (None) the whole function returns it at once.
+enum bad { Empty, NotNumber, Negative(v: int) }
+
+fn number(t: &text(n)) -> result[int, bad] {
+  if n == 0 {
+    Err(Empty)
+  } else {
+    match parse_int(t) {
+      NotInt => Err(NotNumber),
+      IsInt(v) => if v < 0 { Err(Negative(v)) } else { Ok(v) }
+    }
+  }
+}
+
+// Same error type E as the operands; Ok's type may differ.
+fn sum(a: &text(i), b: &text(j)) -> result[int, bad] {
+  let x = number(a)?;
+  let y = number(b)?;
+  Ok(x + y)
+}
+
+// '?' may nest inside an expression; operands run first, left to right.
+fn digit(b: int) -> option[int] =
+  if 48 <= b && b <= 57 { Some(b - 48) } else { None }
+
+fn two_digits(t: &text(n)) -> option[int] {
+  if n < 2 { None } else { Some(digit(byte_at(t, 0))? * 10 + digit(byte_at(t, 1))?) }
+}
+
+// Owned linear values must be used up before a '?' (else: "'buf' would
+// leak if this '?' returns early"); borrowed ones are fine.
+fn scaled(t: &text(n), k: int) -> result[int, bad] {
+  let buf = arr_new(2, k);
+  let f = buf[0];
+  free(buf);
+  let v = number(t)?;
+  Ok(v * f)
+}
+
+fn main() {
+  let a = text_of("12");
+  let b = text_of("-3");
+  match sum(a, a) {
+    Ok(v) => println(v),  // 24
+    Err(_) => println("error"),
+  }
+  match sum(a, b) {
+    Ok(v) => println(v),
+    Err(e) => match e {
+      Negative(v) => println(v),  // -3
+      _ => println("other"),
+    }
+  }
+  match two_digits(a) {
+    Some(v) => println(v),  // 12
+    None => println("none"),
+  }
+  match scaled(a, 2) {
+    Ok(v) => println(v),  // 24
+    Err(_) => println("error"),
+  }
+  free(a);
+  free(b);
+}
+```
+
+No `?` inside loops (match and `break` instead), in a branch whose value
+is used later (`let v = if c { f()? } else { 0 };`), right of `&&`/`||`,
+or in `assert`/contracts/lemmas. To change the error type, write a
+function that matches and wraps (`Err(e) => Err(Parse(e))`).
 
 ## Proofs
 

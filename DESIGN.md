@@ -199,6 +199,23 @@ reported are not repeated. All bounds imply `Copy`, because only
 copyable types have them today; user-defined bounds would change that.
 Unbounded generics (`T: type` only) keep the template-style checking.
 
+## Errors as values
+
+Failure is a value: `result[T, E]` and `option[T]` are ordinary generic
+enums, added like the I/O enums (`line`, `opened`) only to programs that
+use them, so a program's own `option` still wins. `e?` returns the `Err`
+(or `None`) from the function. Tygin has no `return`, so `?` is sugar
+over `match`: before checking, a statement with a `?` and the rest of
+its block become the `Ok` arm, and the `Err` arm rebuilds the error.
+Proofs, linearity and C are then those of a hand-written `match`, and
+the formatter keeps the sugar because it never sees the rewrite. That
+is why `?` is allowed only where the rest of the block is the rest of
+the function (the body and branches in tail position, not loops or
+branches whose value is used later), and why its operands run before
+the rest of their statement. The early path would skip the code that
+uses up linear values, so an owned linear value alive at a `?` is an
+error rather than an implicit drop: every use stays written.
+
 ## Loops
 
 `var` bindings are tracked SSA-style: a binding's type is the type of its

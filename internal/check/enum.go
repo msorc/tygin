@@ -945,6 +945,9 @@ func (fs *fstate) match(e *syntax.MatchE) Ty {
 	if def.Arch != nil {
 		errf(e.Scrut.Info().Pos, "'match' cannot take apart a value of type parameter '%s'; it may be any type", def.Arch.param)
 	}
+	if e.Try != nil {
+		fs.tryCheck(e, et) // try.go
+	}
 	owned := et.Lin && !borrowed
 	e.Owned = owned
 	// Each variant's own indices are fresh for this match.

@@ -759,7 +759,7 @@ func (p *parser) block() *BlockE {
 			b.Stmts = append(b.Stmts, s)
 		default:
 			if t.Kind == Ident && t.Text == "return" && p.peekN(1).Text != "=" {
-				p.fail(t, "Tygin has no 'return': a function's result is the last expression of its body, written without ';' (choose it with if/else or match, or end a loop with 'break')")
+				p.fail(t, "Tygin has no 'return': a function's result is the last expression of its body, written without ';' (choose it with if/else or match, end a loop with 'break', or pass an Err on early with '?')")
 			}
 			e := p.expr()
 			if p.is("=") {
@@ -883,6 +883,9 @@ func (p *parser) postfix(e Expr) Expr {
 			p.next()
 			f := p.ident("a field name")
 			e = &FieldE{Node: Node{Pos: e.Info().Pos}, X: e, Field: f.Text}
+		case p.is("?"):
+			t := p.next()
+			e = &TryE{Node: Node{Pos: t.Pos}, X: e}
 		default:
 			return e
 		}

@@ -95,6 +95,7 @@ error: array index may be out of bounds
 | `a '_' arm would drop this list without freeing it` / `'_' would drop the field 'tail'` | `_` on an owned linear enum | Name every variant and field; `free` the parts |
 | `this temporary text would be leaked; bind it with 'let' first` | A temporary passed where the callee only borrows | `let s = text_of("x");` then pass `s`, then `free(s)` |
 | `'sum' borrows 'a', so it cannot be spawned` | Spawned function has a `&` parameter | Take it by value and use it up in the task |
+| `'buf' would leak if this '?' returns early` | An owned linear value is alive where `?` may return `Err`/`None` | Use it up before the `?` (`free(buf);`), or `match` the value by hand and use it up in both arms |
 | `conn 'c' is never released` | An `extern type` handle reaches the end of its scope | `free(c)` (calls its drop function), or pass it by value to an extern fn that takes it over |
 
 ## Structure and types
@@ -132,6 +133,10 @@ error: array index may be out of bounds
 | `'x' of type parameter 'V' is never used up` / `'x' was already used up` in a bounded generic | A `V: type` parameter there may be linear | Give it a bound (`V: Copy`), or return/pass the value on |
 | `expected int, found T` / `'match' cannot take apart a value of type parameter 'T'` | Arithmetic or `match` on a bounded `T` | Make the function non-generic, or take an `int` |
 | `cannot tell which 'option' this 'None' is` | No expected type | `None[T = int]` or a type annotation |
+| `'?' can only be used in a function that returns result[T, E] or option[T], but 'f' returns int` | `?` returns early from the function, so the function must return the same kind | Change the result type to `result[..]`/`option[..]`, or `match` the value |
+| `'?' would return an error of type low, but 'f' returns errors of type high` / `'?' needs result[T, E] here ... but this is option[int]` | Error types (or result vs option) differ | Convert first with a function that matches and wraps: `Err(e) => Err(Wrap(e))` |
+| `'?' cannot be used inside a loop` / `'?' cannot be used here: ...` / `... in an 'assert'` / `... in a lemma` | `?` only works where the rest of its block is the rest of the function | `let v = e?;` before the loop or expression; in a loop, `match` and `break` |
+| `'Ok' is a variant of the built-in enum 'result', which this program uses` | Your enum has a variant `Ok`/`Err`/`Some`/`None` and the program uses the built-in `result`/`option` | Rename your variant, or declare your own `result`/`option` |
 | `Tygin has no 'return': ...` | `return` does not exist | Make the body an expression; use `var` + `break` in loops |
 | `Tygin has no compound assignment '+=': write 's = s + e;'` | No `+=`, `-=`, ... | `s = s + e;` |
 | `... 'f' (called on line N) has no 'ensures' about its result, so the caller knows nothing of it` (a note on a failed proof) | Callers see only contracts, not bodies | Add `ensures` to `f`, or give its result an index (`-> int(x + 1)`) |

@@ -1,0 +1,7 @@
+// expect: '?' cannot be used here
+fn g(x: int) -> option[bool] = if x > 0 { Some(true) } else { None }
+fn f(x: int) -> option[bool] {
+    let b = x > 5 && g(x)?;
+    Some(b)
+}
+fn main() { match f(1) { Some(v) => println(v), None => println("none") } }

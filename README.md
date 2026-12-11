@@ -88,6 +88,7 @@ go test ./...
 | Arrays over channels | `channel[T = arr(int)](4)`: `send(tx, a)` moves `a`, `recv(rx)` gives an owned array of some length; workers return results in arrays |
 | Records and lists over channels | `channel[T = part, n = 4](4)`: `send(tx, mk(k, s))` moves a record (with the arrays and lists it owns), `recv(rx)` gives an owned one with fresh indices and the record's invariant, so `parts[p.k] = p.sum` needs no check; linear enums (`channel[T = list]`) move the same way |
 | Generic types | `enum option[T: type] { None, Some(value: T) }`, `type pair[A: type, B: type] { ... }`; `None` typed from context |
+| Errors as values | `fn sum(a: &text(i), b: &text(j)) -> result[int, parse_error] { let x = number(a)?; let y = number(b)?; Ok(x + y) }`: `result[T, E]` and `option[T]` are built in, `e?` returns the `Err` (`None`) from the function; an owned linear value alive at a `?` is an error ("'buf' would leak if this '?' returns early") ([docs/language/errors.md](docs/language/errors.md)) |
 | Indices through `T` | a result that is one of the inputs keeps its index: `id(5)` is an `int(5)`, `unwrap_or(Some(3), 0)` is an `int(3)` (inferred from the body, then proved per instance) |
 | Array slices | `spawn work(slice(a, 0, n / 2), clone(tx));`: `slice(a, i, j)` copies a range of a borrowed array into a new `arr(T, j - i)`, with `0 <= i <= j <= n` proved and element `k` known to be `a[i + k]` |
 | Arrays of enums and strings | `arr_new(n, Red)` has type `arr(Color, n)`; `arr(str, n)` |

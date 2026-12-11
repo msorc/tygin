@@ -163,6 +163,17 @@ type (
 		// Owned is set by the checker when the match takes apart an owned
 		// value of a linear enum: each arm with a payload frees the node.
 		Owned bool
+		// Try is set for a match the checker made from 'e?' (try.go).
+		Try *TryInfo
+	}
+	// TryE is the propagation operator 'e?': the value inside Ok (Some),
+	// or else the whole function returns the Err (None). The checker
+	// desugars it into a 'match' before checking (try.go); Bad holds
+	// the error for a '?' it cannot desugar.
+	TryE struct {
+		Node
+		X   Expr
+		Bad *diag.Error
 	}
 	// SelectE waits until one of several channel operations is
 	// ready, does it, and runs its arm:
@@ -181,6 +192,13 @@ type SelectArm struct {
 	BindPos diag.Pos
 	Op      *CallE
 	Body    Expr
+}
+
+// TryInfo marks a 'match' made from 'e?': Kind is "result" or
+// "option", Pos is the '?'.
+type TryInfo struct {
+	Kind string
+	Pos  diag.Pos
 }
 
 // CtorRef tells the code generator which variant a constructor builds.

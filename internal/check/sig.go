@@ -63,6 +63,11 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 		return static.Bool(e.Val)
 	case *syntax.FloatE:
 		throw(floatStatic(e.Pos, "'"+e.Text+"' is a float"))
+	case *syntax.TryE:
+		if e.Bad != nil {
+			throw(e.Bad)
+		}
+		errf(e.Pos, "'?' cannot be used in a static (compile-time) position")
 	case *syntax.VarE:
 		if s, ok := look(e.Name); ok {
 			switch {

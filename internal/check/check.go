@@ -119,9 +119,10 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 		genVariants: map[string]*syntax.EnumDecl{}, variants: map[string]*VariantDef{}, declared: map[string]string{},
 		externs: map[string]*syntax.ExternTypeDecl{}, generics: map[string]*generic{}, insts: map[string]*Sig{}, specs: map[string]*SpecDef{}}
 	var errs []*diag.Error
-	if err := addTextPrelude(prog); err != nil { // text.go: line, opened, maybe_int
+	if err := addTextPrelude(prog); err != nil { // text.go: line, opened, maybe_int, result, option
 		return []*diag.Error{err}
 	}
+	desugarTry(prog) // try.go: 'e?' becomes a match
 	guard := func(f func()) {
 		defer func() {
 			if r := recover(); r != nil {
@@ -735,6 +736,8 @@ func walkExpr(e syntax.Expr, f func(syntax.Expr)) {
 		walkExpr(e.Idx, f)
 		walkExpr(e.Val, f)
 	case *syntax.FieldE:
+		walkExpr(e.X, f)
+	case *syntax.TryE:
 		walkExpr(e.X, f)
 	case *syntax.TupleE:
 		for _, x := range e.Elems {
