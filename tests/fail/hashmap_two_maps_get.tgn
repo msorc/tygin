@@ -1,0 +1,20 @@
+// expect: counterexample: x = 10, y = 11
+// Two hash maps in one function: a wrong claim mixing them gets a
+// counterexample (the maps' table facts are private to std/hashmap, so
+// the solver does not compare their tables).
+overflow check
+import "std/hashmap"
+
+fn main() {
+  var a = hashmap_new(0, 0);
+  a = hashmap_insert(a, 1, 10);
+  a = hashmap_insert(a, 2, 20);
+  var b = hashmap_new(0, 0);
+  b = hashmap_insert(b, 1, 11);
+  b = hashmap_insert(b, 3, 30);
+  let x = hashmap_get_or(a, 1, 0);
+  let y = hashmap_get_or(b, 1, 0);
+  assert x == y;
+  free(a);
+  free(b);
+}

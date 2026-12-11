@@ -760,6 +760,35 @@ instance, a plain function once per program. A first dense version
 with the probing inside the generic functions took twice the
 obligations of the slot-array map; this one takes fewer than it did.
 
+The rest of the invariant is private too. Even with the table behind
+`hashmap_table_ok`, a wrong claim about *two* maps in one function
+(their values compared, or two `&hashmap` parameters) timed out at 5 s
+while one about a single map got a counterexample in 0.4 s. The cause
+is Z3's array theory: every array passed to an uninterpreted function
+(`table_ok`, `dom`, `at`) becomes a shared term, and Z3 decides the
+equality of every two such arrays of a sort by extensionality, each
+time with a fresh index (13,000 `array-ext-ax` in 3 s); the invariant's
+`forall i :: hs[i] == hash(keys[i])` turned each index into new terms,
+and the one-to-one `forall` over the keys has finite models only for a
+small `n`, so the model search never closed. With one map there are
+too few arrays for it to matter. Patterns, `smt.relevancy 0`, weaker
+array options and shorter timeouts each fixed some of the queries and
+not others. Instead the three conjuncts only the library uses (the
+table, the hashes, distinct keys, now `hashmap_distinct(keys, n)`, one
+more uninterpreted predicate) are guarded: `hashmap_private() ==> ..`,
+with `hashmap_private()` a nullary spec fn made true by an axiom that
+only the library calls, first thing in every function that reads the
+invariant. Proving `g ==> P` for an unknown `g` is proving `P`, so every
+construction still proves the whole invariant; elsewhere the facts are
+satisfied by taking the guard false, Z3 never instantiates them, and
+the arrays are compared only where the goal needs it. The two-map
+failures (`tests/fail/hashmap_two_*.tgn`) now answer in 0.4 to 0.6 s
+with counterexamples, and the 21 repository files that import
+`std/hashmap` check in 15.6 s instead of 18.1 s (`TYGIN_CACHE=off`; a
+`tests/fail` case with bool keys went from 1.35 s to 0.5 s); nothing a
+program proved needed those facts. `make bench-check` is unchanged
+(20.7 s before, 20.8 s after, over 112 files).
+
 The public contracts speak about two uninterpreted functions of the
 entry arrays: the key set `hashmap_dom(keys, n)` (an array indexed by
 key) and the values `hashmap_at(keys, vals, n)`, defined by two axioms

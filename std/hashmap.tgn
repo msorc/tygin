@@ -85,9 +85,19 @@ spec fn hashmap_in(keys: arr(int), n: int, k: int) -> bool =
 axiom hashmap_dom_def(keys: arr(int), n: int)
   ensures forall x :: hashmap_dom(keys, n)[x] == (exists i :: 0 <= i && i < n && keys[i] == x)
 
+// hashmap_distinct: the n keys are distinct. Like hashmap_table_ok it is
+// uninterpreted, defined by an axiom that only this file calls, where the
+// 'forall' is needed: one saying that an array is one to one has finite
+// models only for a small n, so Z3 may search long for a counterexample
+// to a query that holds it.
+spec fn hashmap_distinct(keys: arr(int), n: int) -> bool
+
+axiom hashmap_distinct_def(keys: arr(int), n: int)
+  ensures hashmap_distinct(keys, n) == (forall i, j :: 0 <= i && i < j && j < n ==> keys[i] != keys[j])
+
 // The value is well defined since a map's keys are distinct.
 axiom hashmap_at_def(keys: arr(int), vals: arr(int), n: int)
-  requires forall i, j :: 0 <= i && i < j && j < n ==> keys[i] != keys[j]
+  requires hashmap_distinct(keys, n)
   ensures forall i :: 0 <= i && i < n ==> hashmap_at(keys, vals, n)[keys[i]] == vals[i]
 
 // Adding the key b[n] as entry n adds it to the set of keys.
@@ -103,11 +113,12 @@ lemma hashmap_dom_add(a: arr(int), b: arr(int), n: nat)
 // out of the set of keys.
 lemma hashmap_dom_del(a: arr(int), b: arr(int), n: nat, e: int)
   requires 0 <= e && e < n
-  requires forall i, j :: 0 <= i && i < j && j < n ==> a[i] != a[j]
+  requires hashmap_distinct(a, n)
   requires forall i :: 0 <= i && i < n - 1 && i != e ==> b[i] == a[i]
   requires e < n - 1 ==> b[e] == a[n - 1]
   ensures hashmap_dom(b, n - 1) == hashmap_dom(a, n)[a[e] := false]
 {
+  hashmap_distinct_def(a, n);
   hashmap_dom_def(a, n);
   hashmap_dom_def(b, n - 1);
 }
@@ -125,11 +136,27 @@ spec fn hashmap_table_ok(hs: arr(int), pos: arr(int), slots: arr(int), n: int, c
 axiom hashmap_table_def(hs: arr(int), pos: arr(int), slots: arr(int), n: int, c: int)
   ensures hashmap_table_ok(hs, pos, slots, n, c) == ((forall i :: 0 <= i && i < n ==> 0 <= pos[i] && pos[i] < c && slots[pos[i]] == i + 1) && (forall s :: 0 <= s && s < c ==> -1 <= slots[s] && slots[s] <= n && (slots[s] > 0 ==> pos[slots[s] - 1] == s)) && (forall i, j :: 0 <= i && i < n && 0 <= j && j < c && hashmap_before(hs[i], j, pos[i], c) ==> slots[j] != 0))
 
+// hashmap_private guards the parts of the type's invariant that only this
+// file needs (the table, the stored hashes, distinct keys). It is true
+// (the axiom says so), but only this file calls the axiom: elsewhere these
+// facts are 'hashmap_private() ==> ..' with the guard unknown, which a
+// query can satisfy by taking the guard false. So a program's queries
+// never hold them, and a wrong claim about two maps gets a counterexample
+// rather than a timeout: Z3 compares every two arrays passed to an
+// uninterpreted function (table_ok, distinct, dom, at) by extensionality,
+// and the 'forall' over the stored hashes turned each comparison into new
+// terms. Proving 'hashmap_private() ==> P' is proving P, so every map
+// built still has its whole invariant.
+spec fn hashmap_private() -> bool
+
+axiom hashmap_private_def()
+  ensures hashmap_private()
+
 type hashmap[K: Hash + Eq, V: type](n, c)
   requires 0 <= n && n < c && c <= 1099511627776
-  requires hashmap_table_ok(hs, pos, slots, n, c)
-  requires forall i :: 0 <= i && i < n ==> hs[i] == hash[Self = K](keys[i])
-  requires forall i, j :: 0 <= i && i < j && j < n ==> keys[i] != keys[j]
+  requires hashmap_private() ==> hashmap_table_ok(hs, pos, slots, n, c)
+  requires hashmap_private() ==> (forall i :: 0 <= i && i < n ==> hs[i] == hash[Self = K](keys[i]))
+  requires hashmap_private() ==> hashmap_distinct(keys, n)
 {
   keys: arr(K, n),
   vals: arr(V, n),
@@ -148,7 +175,9 @@ impl hashmap {
     let ps = arr_empty[T = int](8);
     let sl = arr_new(8, 0);
     hashmap_table_def(hv, ps, sl, 0, 8);
-    let r = hashmap { keys: arr_empty[T = K](8), vals: arr_empty[T = V](8), hs: hv, pos: ps, slots: sl, gone: 0 };
+    let ks = arr_empty[T = K](8);
+    hashmap_distinct_def(ks, 0);
+    let r = hashmap { keys: ks, vals: arr_empty[T = V](8), hs: hv, pos: ps, slots: sl, gone: 0 };
     hashmap_dom_def(r.keys, 0);
     r
   }
@@ -187,6 +216,8 @@ impl hashmap {
     ensures forall e :: 0 <= e && e < n && m.keys[e] == k ==> len(o.value) == len(m.vals[e])
     ensures forall e :: 0 <= e && e < n && m.keys[e] != k ==> (exists j :: 0 <= j && j < p && r.keys[j] == m.keys[e] && len(r.vals[j]) == len(m.vals[e]))
   {
+    hashmap_private_def();
+    hashmap_distinct_def(m.keys, n);
     hashmap_dom_def(m.keys, n);
     hashmap_at_def(m.keys, m.vals, n);
     let e = hashmap_find(m, k);
@@ -216,10 +247,14 @@ impl hashmap {
     ensures len(r.vals[n]) == len(v)
     ensures forall e :: 0 <= e && e < n ==> len(r.vals[e]) == len(m.vals[e])
   {
+    hashmap_private_def();
     let hk = hash(k);
     let hashmap { keys: ks, vals: vs, hs: hv, pos: ps, slots: sl, gone: g } = m;
     let (hv2, ps2, sl2, g2) = hashmap_link(hv, ps, sl, g, hk);
-    hashmap { keys: arr_push(ks, k), vals: arr_push(vs, v), hs: hv2, pos: ps2, slots: sl2, gone: g2 }
+    hashmap_distinct_def(ks, len(ks));
+    let ks2 = arr_push(ks, k);
+    hashmap_distinct_def(ks2, len(ks2));
+    hashmap { keys: ks2, vals: arr_push(vs, v), hs: hv2, pos: ps2, slots: sl2, gone: g2 }
   }
 
   // hashmap_remove drops the entry of k, if there is one (its key and its
@@ -268,6 +303,8 @@ impl hashmap {
     ensures forall e :: 0 <= e && e < n && m.keys[e] == k ==> len(o.value) == len(m.vals[e])
     ensures forall e :: 0 <= e && e < n && m.keys[e] != k ==> (exists j :: 0 <= j && j < p && r.keys[j] == m.keys[e] && len(r.vals[j]) == len(m.vals[e]))
   {
+    hashmap_private_def();
+    hashmap_distinct_def(m.keys, n);
     hashmap_dom_def(m.keys, n);
     hashmap_at_def(m.keys, m.vals, n);
     let e = hashmap_find(m, k);
@@ -298,8 +335,10 @@ impl hashmap {
     ensures forall i :: 0 <= i && i < n - 1 && i != e ==> len(r.vals[i]) == len(m.vals[i])
     ensures e < n - 1 ==> len(r.vals[e]) == len(m.vals[n - 1])
   {
+    hashmap_private_def();
     let hashmap { keys: ks, vals: vs, hs: hv, pos: ps, slots: sl, gone: g } = m;
     let (hv2, ps2) = hashmap_unlink(hv, ps, sl, e);
+    hashmap_distinct_def(ks, len(ks));
     let (lk, ks1) = arr_pop(ks);
     let (lv, vs1) = arr_pop(vs);
     let (y, x) = if e < len(ks1) {
@@ -308,6 +347,7 @@ impl hashmap {
       (lk, lv)
     };
     let g2 = if g < 4294967295 { g + 1 } else { g };
+    hashmap_distinct_def(ks1, len(ks1));
     (y, x, hashmap { keys: ks1, vals: vs1, hs: hv2, pos: ps2, slots: sl, gone: g2 })
   }
 }
@@ -443,6 +483,7 @@ fn hashmap_find[K: Hash + Eq, V: type](m: &hashmap[K, V](n, c), k: &K) -> (r: in
   ensures r >= 0 ==> m.keys[r] == k
   ensures r < 0 ==> (forall e :: 0 <= e && e < n ==> m.keys[e] != k)
 {
+  hashmap_private_def();
   hashmap_table_def(m.hs, m.pos, m.slots, n, c);
   let hk = hash(k);
   let h = hash_slot(hk, c);
@@ -488,6 +529,7 @@ fn hashmap_get[K: Hash + Eq, V: Copy](m: &hashmap[K, V](n, c), k: &K) -> (o: opt
   ensures (o != None) == hashmap_dom(m.keys, n)[k]
   ensures hashmap_dom(m.keys, n)[k] ==> o.value == hashmap_at(m.keys, m.vals, n)[k]
 {
+  hashmap_private_def();
   hashmap_dom_def(m.keys, n);
   hashmap_at_def(m.keys, m.vals, n);
   let i = hashmap_find(m, k);
@@ -499,6 +541,7 @@ fn hashmap_get_or[K: Hash + Eq, V: Copy](m: &hashmap[K, V](n, c), k: &K, d: V) -
   ensures hashmap_dom(m.keys, n)[k] ==> r == hashmap_at(m.keys, m.vals, n)[k]
   ensures !hashmap_dom(m.keys, n)[k] ==> r == d
 {
+  hashmap_private_def();
   hashmap_dom_def(m.keys, n);
   hashmap_at_def(m.keys, m.vals, n);
   let i = hashmap_find(m, k);
@@ -535,6 +578,7 @@ fn hashmap_val[K: Hash + Eq, V: Copy](m: &hashmap[K, V](n, c), i: int) -> (r: V)
   ensures r == m.vals[i]
   ensures hashmap_at(m.keys, m.vals, n)[m.keys[i]] == r
 {
+  hashmap_private_def();
   hashmap_at_def(m.keys, m.vals, n);
   m.vals[i]
 }

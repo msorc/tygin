@@ -91,6 +91,23 @@ fn wallet() -> int {
   dimes
 }
 
+// Two hash maps in one function: each keeps its own keys and values
+// (a wrong claim mixing them gets a counterexample).
+fn copy_key(a: &hashmap[int, int](n, c), b: hashmap[int, int](m, d), k: int) -> (r: hashmap[int, int](p, q))
+  requires 0 <= k && k < 1000
+  ensures hashmap_in(r.keys, p, k)
+  ensures m <= p && p <= m + 1
+{
+  let v = hashmap_get_or(a, k, k);
+  let r = hashmap_insert(b, k, v);
+  let x = hashmap_get_or(r, k, 0);
+  let had = hashmap_has(a, k);
+  let y = hashmap_get_or(a, k, 0);
+  assert had ==> x == y;
+  assert !had ==> x == k;
+  r
+}
+
 fn main() {
   let a = arr_new(6, 0);
   for i in 0..6 invariant true {
@@ -107,6 +124,9 @@ fn main() {
   assert has0;                          // proved by positions' ensures
   println(has0);                        // true
   println(hashmap_get_or(pos, 4, -1));  // 3: a is 0 1 4 4 1 0
+  let other = copy_key(pos, hashmap_new(0, 0), 4);
+  println(hashmap_get_or(other, 4, -1));  // 3
+  free(other);
   free(pos);
   free(a);
   free(s);

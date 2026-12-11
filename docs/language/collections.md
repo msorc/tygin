@@ -794,8 +794,13 @@ impl computes. The table part of the invariant is one uninterpreted
 predicate, `hashmap_table_ok`, defined by an axiom that only the
 library calls: the work on the table (finding a free slot, rebuilding,
 unlinking an entry) is done by functions that are not generic, since
-they need only the stored hashes, so a program checks them once, and a
-program's own proofs never see the table's quantifiers. The size is the
+they need only the stored hashes, so a program checks them once. The
+table, the stored hashes and the distinct keys are moreover private to
+the library: the invariant states them as `hashmap_private() ==> ..`,
+where `hashmap_private()` is true by an axiom only the library calls,
+so a program's own proofs never see them (they need only `dom` and
+`at`), and a wrong claim about several maps in one function gets a
+counterexample as fast as one about a single map. The size is the
 length of the entry arrays, which is what makes sizes exact.
 
 With other key types (records, texts, `option[T]`) or float, bool, str,

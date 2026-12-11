@@ -617,12 +617,24 @@ whole programs.
   `replace`/`arr_pop`), with `hs: arr(int, n)` (each key's hash) and
   `pos: arr(int, n)` (each entry's slot), behind `slots: arr(int, c)`
   (0 empty, -1 removed mark, i + 1 entry i; `n < c`). The invariant is
-  `hashmap_table_ok(hs, pos, slots, n, c)` (an uninterpreted spec fn
-  with the defining axiom `hashmap_table_def`, called only in the file:
-  slots and entries correspond one to one, and every slot before an
-  entry's slot on its probe sequence, over `hash_slot_of(hs[i], c)` and
-  `hashmap_dist`, is nonzero), `hs[i] == hash[Self = K](keys[i])` and
-  distinct keys (both dropped at untracked keys). `hash_slot_of` is
+  `0 <= n < c <= 2^40` and three conjuncts guarded by `hashmap_private()
+  ==> ..` (a nullary uninterpreted spec fn, true by the axiom
+  `hashmap_private_def`, which only the file calls, at the start of
+  every function that reads the invariant): `hashmap_table_ok(hs, pos,
+  slots, n, c)` (an uninterpreted spec fn with the defining axiom
+  `hashmap_table_def`, called only in the file: slots and entries
+  correspond one to one, and every slot before an entry's slot on its
+  probe sequence, over `hash_slot_of(hs[i], c)` and `hashmap_dist`, is
+  nonzero), `forall i :: hs[i] == hash[Self = K](keys[i])` and
+  `hashmap_distinct(keys, n)` (uninterpreted, `hashmap_distinct_def`;
+  both dropped at untracked keys). Outside the file the guard is
+  unknown, so a query satisfies those facts by taking it false: with
+  them, two maps in one query timed out on wrong claims (Z3 makes every
+  two arrays passed to an uninterpreted function (`table_ok`, `dom`,
+  `at`) shared and compares them by extensionality, each comparison a
+  fresh index that the hash `forall` and a one-to-one `forall` (which
+  has finite models only for small `n`) turn into new terms; 13k
+  `array-ext-ax` in 3 s). `tests/fail/hashmap_two_*.tgn` guard it. `hash_slot_of` is
   uninterpreted with `hash_slot_of_def`, called only in `hash_slot`,
   so `%` stays out of other queries. The table work needs only hashes,
   so it is in non-generic functions (`hashmap_free_slot`,
@@ -635,7 +647,7 @@ whole programs.
   counterexample). The public contracts speak of the uninterpreted
   `hashmap_dom(keys, n)` (key set, `arr(bool)`) and
   `hashmap_at(keys, vals, n)` (values), linked by the axioms
-  `hashmap_dom_def` / `hashmap_at_def` (requires distinct keys) and the
+  `hashmap_dom_def` / `hashmap_at_def` (requires `hashmap_distinct`) and the
   lemmas `hashmap_dom_add` / `hashmap_dom_del` (extensionality steps
   for an added entry and for swap-with-last), so sizes are exact
   (`(p == n) == dom(m)[k]`) wherever dom is kept. Keys go in by value
@@ -2294,7 +2306,10 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
   as 0/1, `boolint.go`), so
   record/text/option keys keep only size bounds (`n <= p <= n +
   1`, and `(o != None) == (p == n)` from `hashmap_put`/`_take`), and a key type holding a
-  float cannot implement `Hash` at all. `hash[Self = T](x)` in specs
+  float cannot implement `Hash` at all. A program's own proofs do not
+  see that a hash map's keys are distinct (`m.keys[i] != m.keys[j]`) or
+  its table (the guarded `hashmap_private()` part of the invariant);
+  `hashmap_dom`/`hashmap_at` say what they need. `hash[Self = T](x)` in specs
   exists only for int, bool and simple enums, and says nothing about
   the value. Contents
   dropping is per top-level conjunct, in contracts, record invariants,

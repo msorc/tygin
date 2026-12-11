@@ -1,0 +1,16 @@
+// expect: counterexample:
+// Two borrowed hash maps: whether b has k says nothing about a.
+overflow check
+import "std/hashmap"
+
+fn has_in_a(a: &hashmap[int, int](n, c), b: &hashmap[int, int](m, d), k: int) -> bool
+  ensures result == hashmap_dom(a.keys, n)[k]
+= hashmap_has(b, k)
+
+fn main() {
+  let a = hashmap_new(0, 0);
+  let b = hashmap_insert(hashmap_new(0, 0), 5, 50);
+  println(has_in_a(a, b, 5));
+  free(a);
+  free(b);
+}

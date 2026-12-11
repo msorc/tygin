@@ -1,0 +1,21 @@
+// expect: cannot prove: a2.n == b2.n
+// Inserting the same key into two maps of the same size need not keep
+// the sizes equal: one map may have the key already.
+overflow check
+import "std/hashmap"
+
+fn same(a: hashmap[int, int](n, c), b: hashmap[int, int](n, d), k: int) {
+  let a2 = hashmap_insert(a, k, 1);
+  let b2 = hashmap_insert(b, k, 2);
+  let s = hashmap_size(a2);
+  let t = hashmap_size(b2);
+  assert s == t;
+  let v = hashmap_get_or(a2, k, 0) + hashmap_get_or(b2, k, 0);
+  assert v == 3;
+  free(a2);
+  free(b2);
+}
+
+fn main() {
+  same(hashmap_new(0, 0), hashmap_new(0, 0), 4);
+}
