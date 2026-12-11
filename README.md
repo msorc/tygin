@@ -151,4 +151,4 @@ independent problem in a function, not just the first.
 
 New to Tygin? Start with [the tutorial](docs/tutorial/README.md), twenty
 chapters from a first program to a verified application. The full guide is in [docs/](docs/README.md); [docs/reference.md](docs/reference.md) lists every keyword, built-in and command on one page. See [DESIGN.md](DESIGN.md) for the design and its reasons, and
-[ROADMAP.md](ROADMAP.md) for what is done and what comes next.
+[ROADMAP.md](ROADMAP.md) for what comes next.

@@ -37,7 +37,7 @@ gets **all** of:
 3. **documentation in `docs/`**: update the page for that area (and `docs/reference.md`), or add a
    page and link it from `docs/README.md`. Keep README.md's language tour,
    this file's cheatsheet and invariants, DESIGN.md (the design and its
-   reasons), ROADMAP.md (move the item to "Done") and the
+   reasons), ROADMAP.md (delete the finished item; it lists only open work) and the
    Claude Code skill (`.claude/skills/tygin/`: SKILL.md and `references/`,
    which teach other agents to write Tygin) in step.
 
@@ -64,7 +64,7 @@ whole programs.
 | `examples/`, `apps/` | programs that must verify and run; library files of the apps that are imported live in `apps/lib/` (not run on their own) |
 | `std/` | the standard library, Tygin code: collections `vec`, `map`, `set`, `deque`, `hashmap` (with the trait `Hash` in `hash`), whose lookups give the built-in `option` (docs/language/collections.md; `examples/collections.tgn`), `order` (generic `max`/`min`/`sort`), `mset` and `json` (a linear `json(s)` enum with `jlist`/`jfields`, `json_parse` returning `result[json, json_error]`, printers, accessors; docs/language/json.md; `examples/json.tgn`). `std/std.go` embeds `*.tgn` (`std.FS`); `import "std/vec"` anywhere reads the embedded copy, or `$TYGIN_STD/vec.tgn` when set (`internal/load`: `readStd`, `File.Std`/`File.Disk`; diagnostics name `std/vec.tgn`; the LSP gives no definition link into an embedded file). Inside std, files import each other by plain names. New std files are picked up by `go build` (the embed pattern) and must be listed nowhere else |
 | `tests/fail/` | programs that must be rejected (`tests/fail/lib/` holds files they import) |
-| `DESIGN.md`, `ROADMAP.md` | the design and its reasons (by area); what is done and the agreed order of what is next |
+| `DESIGN.md`, `ROADMAP.md` | the design and its reasons (by area); the agreed order of what is next (open work only) |
 | `docs/` | user documentation: `README.md` (index), `getting-started.md`, `reference.md` (one-page cheat sheet of every keyword, built-in, std module, command and env var), `language/*.md` (one page per feature area), `tooling.md` (imports, fmt, lsp), `diagnostics.md`, `internals.md` |
 
 ## How the checker works (key invariants)
@@ -1328,9 +1328,8 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
 
 ## Roadmap
 
-`ROADMAP.md` holds what is done and the agreed order of what is next
-(constrained generics and collections, ...; C FFI, floats, gradual
-verification, error handling with `result`/`?`, function values and closures, TCP sockets, buffered file writes, directories and ghost lets are done). `DESIGN.md` explains the design and why;
+`ROADMAP.md` holds the agreed order of what is next (open work only;
+finished items are deleted, git history records them). `DESIGN.md` explains the design and why;
 keep both in step with features.
 
 ## Git history
