@@ -26,7 +26,8 @@ checker; the diagnostics are designed to tell you the fix.
    (in your names) that break it. Fix the cause the counterexample
    shows, then check again. All independent errors are reported at once,
    so fix them in order and re-check.
-4. `tygin run prog.tgn < input.txt` builds with `cc -O2` and runs.
+4. `tygin run prog.tgn < input.txt` builds with `cc -O2` and runs
+   (`tygin run prog.tgn -- a b` passes `a b` to `arg(i)`).
    `tygin emit-c` shows the C; `-g` (`run -g`, `build -g`)
    builds for gdb/lldb with breakpoints on `.tgn` lines.
 5. `tygin fmt prog.tgn` formats in place (`fmt -check` lists files

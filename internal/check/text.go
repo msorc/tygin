@@ -59,6 +59,7 @@ var textBuiltins = map[string]bool{
 	"byte_at": true, "text_eq": true, "text_cmp": true, "int_to_text": true, "parse_int": true,
 	"read_line": true, "open_read": true, "open_write": true, "read_line_from": true,
 	"write_text": true, "close_file": true, "remove_file": true, "process_id": true,
+	"arg_count": true, "arg": true, "get_env": true,
 }
 
 func init() {
@@ -145,6 +146,10 @@ func (fs *fstate) newText(n, data static.Term) TyArr {
 	}
 	return TyArr{textElem, n, data}
 }
+
+// argcVar is the number of command-line arguments, program name
+// included: one unknown value, shared by every call of arg_count.
+var argcVar = &static.Var{ID: "argc", Display: "arg_count()", S: static.SInt}
 
 // maxLiteralFacts bounds the bytes of a literal that text_of states as
 // contents; longer literals give their length only.
@@ -424,6 +429,25 @@ func (fs *fstate) textBuiltin(e *syntax.CallE) Ty {
 		fs.arity(e, 1)
 		fs.strOrText(e.Args[0], e.Name)
 		return TyBool{fs.freshBool("remove_file(...)")}
+	case "arg_count":
+		// The same static value in every call: loops over 0..arg_count()
+		// and 'if i < arg_count() { arg(i) }' verify.
+		fs.arity(e, 0)
+		fs.assume(static.Bin(">=", argcVar, static.Int(1)))
+		return TyInt{argcVar}
+	case "arg":
+		fs.arity(e, 1)
+		i := fs.intArg(e.Args[0])
+		fs.assume(static.Bin(">=", argcVar, static.Int(1)))
+		fs.prove(static.And(static.Bin("<=", static.Int(0), i), static.Bin("<", i, argcVar)),
+			e.Args[0].Info().Pos, "argument index may be out of range",
+			fmt.Sprintf("arg(i) needs 0 <= i < arg_count(); the index is %s", i),
+			"compare with arg_count() first: if i < arg_count() { arg(i) ... }")
+		return fs.newText(nil, nil)
+	case "get_env":
+		fs.arity(e, 1)
+		fs.strOrText(e.Args[0], e.Name)
+		return fs.someValue("env")
 	case "process_id":
 		fs.arity(e, 0)
 		v := fs.fresh("pid", static.SInt)
@@ -446,19 +470,21 @@ var textPrelude = map[string]string{
 	"line":      "enum line { Eof, Line(t: text) }",
 	"opened":    "enum opened { OpenFailed(code: int), Opened(f: file) }",
 	"maybe_int": "enum maybe_int { NotInt, IsInt(value: int) }",
+	"env":       "enum env { Unset, Set(value: text) }",
 }
 
 // preludeUsers maps each built-in to the enum it returns.
 var preludeUsers = map[string]string{
 	"read_line": "line", "read_line_from": "line",
 	"open_read": "opened", "open_write": "opened",
-	"parse_int": "maybe_int",
+	"parse_int": "maybe_int", "get_env": "env",
 }
 
 var preludeVariants = map[string]string{
 	"Eof": "line", "Line": "line",
 	"OpenFailed": "opened", "Opened": "opened",
 	"NotInt": "maybe_int", "IsInt": "maybe_int",
+	"Unset": "env", "Set": "env",
 }
 
 // addTextPrelude adds the built-in enums that prog uses: those returned

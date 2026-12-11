@@ -1,0 +1,8 @@
+// expect: 'env' is the name of a built-in type
+enum env { A, B }
+fn main() {
+  match get_env("HOME") {
+    Set(v) => { free(v); }
+    Unset => { }
+  }
+}

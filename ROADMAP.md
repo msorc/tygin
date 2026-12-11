@@ -15,7 +15,7 @@ in detail today is in the "Known gaps" of [CLAUDE.md](CLAUDE.md).
 | Generics | functions, enums and records by monomorphization; indices through `T` by inferred pass-through postconditions | `docs/language/generics.md` |
 | Loops | `var`, `while` with `invariant`/`decreases`, `break`/`continue`, counted `for i in lo..hi` | `docs/language/loops.md` |
 | Concurrency | M:N work-stealing green threads, linear channels, fair `select` with timeouts and `closed` arms, an epoll/poll(2) poller, arrays/records/lists as messages, counted channels whose `recv` never meets "no senders left" | `examples/counted.tgn`, `examples/messages.tgn` |
-| Texts and files | owned `text(n)`, `read_line`, linear files, fallible built-ins returning enums | `docs/language/text-and-files.md` |
+| Texts and files | owned `text(n)`, `read_line`, linear files, fallible built-ins returning enums, command-line arguments (`arg_count`, `arg`) and `get_env` | `docs/language/text-and-files.md`, `examples/args.tgn` |
 | Specifications | `spec fn`, quantifiers, lemmas over array contents, `a[i := v]`, multisets | `examples/permutation.tgn`, `apps/lib/mset.tgn` |
 | Checking | Z3 process pool with push/pop, parallel per-function checking, disk proof cache, error recovery, explained counterexamples, `--check-overflow` | `docs/diagnostics.md` |
 | Tooling | `import` / `import ... as m`, `tygin fmt`, `tygin lsp` (diagnostics, hover with inferred indices, definition, completion), source-level debugging (`-g`), a Claude Code skill | `docs/tooling.md` |
@@ -50,7 +50,8 @@ or becomes a general-purpose language that also verifies.
 6. **Error handling.** A standard `result[T, E]` and a propagation
    operator (`?`), so a chain of fallible calls is not a nest of
    `match`es.
-7. **Standard library.** Command-line arguments, environment, time,
+7. **Standard library.** (Command-line arguments and environment: done,
+   `arg_count`, `arg`, `get_env`.) Time,
    randomness, math, string formatting and interpolation, parsing, UTF-8
    texts, directories, buffered file writes, sockets (and kqueue on
    macOS), JSON.

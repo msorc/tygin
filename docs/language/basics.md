@@ -65,7 +65,7 @@ fn f(x: int) -> int {
 | `read_byte()` | Read one byte of stdin: `0..255`, or `-1` at the end of the input (the checker knows this range) |
 | `read_line()` | Read a line of stdin: `Line(t)` with an owned `text`, or `Eof` ([Texts and files](text-and-files.md)) |
 | `text_of(s)`, `concat`, `append_text`, `append_byte`, `slice`, `byte_at`, `text_eq`, `text_cmp`, `int_to_text`, `parse_int` | Owned texts with proved bounds ([Texts and files](text-and-files.md)) |
-| `open_read(path)`, `open_write(path)`, `read_line_from(f)`, `write_text(f, x)`, `close_file(f)`, `remove_file(path)`, `process_id()` | Files: linear handles, a failed open is `OpenFailed(code)` ([Texts and files](text-and-files.md)) |
+| `open_read(path)`, `open_write(path)`, `read_line_from(f)`, `write_text(f, x)`, `close_file(f)`, `remove_file(path)`, `process_id()`, `arg_count()`, `arg(i)`, `get_env(name)` | Files and program arguments: linear handles, a failed open is `OpenFailed(code)` ([Texts and files](text-and-files.md)) |
 | `sleep_ms(ms)` | Wait `ms >= 0` milliseconds (proved); in a task, other tasks run meanwhile |
 | `arr_new(n, v)` | A new array of `n` copies of `v` ([Arrays](arrays.md)) |
 | `replace(a, i, v)` | Put `v` into slot `i` of an array of a linear enum and return the old element ([Arrays of linear values](arrays.md#arrays-of-linear-values)) |

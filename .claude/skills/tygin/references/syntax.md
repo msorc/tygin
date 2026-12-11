@@ -69,6 +69,7 @@ Built-ins:
 | `text_of(s)`, `concat(a, b)`, `append_text(a, b)`, `append_byte(t, b)`, `byte_at(t, i)`, `t[i]`, `text_eq`, `text_cmp`, `int_to_text(x)`, `parse_int(t)` | texts; `parse_int` gives `IsInt(value)` or `NotInt` |
 | `open_read(p)`, `open_write(p)` | `OpenFailed(code)` or `Opened(f)` |
 | `write_text(f, x)`, `close_file(f)`, `remove_file(p)`, `process_id()` | files |
+| `arg_count()`, `arg(i)`, `get_env(name)` | `arg_count() >= 1` (argument 0 is the program name); `arg(i)` needs `0 <= i < arg_count()` and gives an owned `text` to free; `get_env` gives `Unset` or `Set(value)` (owned text). `tygin run f.tgn -- a b` |
 | `channel[T = int](cap)`, `channel[T = int, n = k](cap)` | `(sender, receiver)`; `T = arr(int)`, `text`, a record or a linear enum also work |
 | `send(tx, v)`, `recv(rx)`, `clone(tx)`, `clone[n = j](tx)`, `close(e)` | endpoints are linear |
 | `sleep_ms(ms)` | `ms >= 0` |

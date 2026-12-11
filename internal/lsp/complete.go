@@ -96,6 +96,7 @@ var completionBuiltins = map[string]string{
 	"parse_int": "parse_int(t)", "read_line": "read_line()", "read_line_from": "read_line_from(f)",
 	"open_read": "open_read(path)", "open_write": "open_write(path)", "write_text": "write_text(f, t)",
 	"close_file": "close_file(f)", "remove_file": "remove_file(path)", "process_id": "process_id()",
+	"arg_count": "arg_count()", "arg": "arg(i)", "get_env": "get_env(name)",
 	"sleep_ms": "sleep_ms(ms)",
 }
 

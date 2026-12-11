@@ -192,6 +192,11 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 			}
 			errf(e.Pos, "len(...) in a static expression needs an array or a counted channel endpoint")
 		}
+		if e.Name == "arg_count" && len(e.Args) == 0 {
+			if _, user := look(e.Name); !user {
+				return argcVar // the same value as at runtime
+			}
+		}
 		if s, ok := look(e.Name); ok && s.spec != nil {
 			return specCall(e, s.spec, look, implicit)
 		}
