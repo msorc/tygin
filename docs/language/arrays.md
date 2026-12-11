@@ -68,6 +68,61 @@ fn grow(a: arr(int, n), extra: nat) -> arr(int, n + extra) {
 }
 ```
 
+## Slices
+
+`slice(a, i, j)` borrows `a: &arr(T, n)` and returns a new owned
+`arr(T, j - i)` holding a copy of elements `i..j-1` (any element type an
+array can hold). The checker must prove `0 <= i && i <= j && j <= n`
+("slice bounds may be out of range"), and the copy is linear like any
+other array: free it, return it or pass it on. Texts have the same
+built-in ([Texts and files](text-and-files.md)).
+
+For `int` and `bool` arrays the contents are known: element `k` of the
+slice is `a[i + k]` for every `0 <= k < j - i`. So facts about `a`
+carry over, which is what a task needs when it gets its own chunk:
+
+```tygin
+spec fn digits(a: arr(int), n: int) -> bool =
+  forall k :: 0 <= k && k < n ==> 0 <= a[k] && a[k] <= 9
+
+fn work(a: arr(int, n), out: sender[int])
+  requires digits(a, n)
+{
+  var i = 0;
+  var s = 0;
+  while i < n
+    invariant 0 <= i && i <= n && 0 <= s && s <= 9 * i
+    decreases n - i
+  {
+    s = s + a[i];
+    i = i + 1;
+  }
+  free(a);
+  send(out, s);
+  close(out);
+}
+
+fn main() {
+  let a = arr_new(10, 7);
+  let (tx, rx) = channel[T = int](2);
+  spawn work(slice(a, 0, 5), clone(tx));  // digits(...) proved for each chunk
+  spawn work(slice(a, 5, 10), tx);
+  println(recv(rx) + recv(rx));
+  close(rx);
+  let mid = slice(a, 3, 7);
+  assert mid[0] == a[3] && len(mid) == 4;
+  free(mid);
+  free(a);
+}
+```
+
+The source may be a variable, a `var` array or a field (`slice(p.items,
+0, k)`); it is only borrowed. The slice is a copy, so writing into it
+leaves `a` unchanged. In C it is one `malloc` and `memcpy`; there are no
+bounds checks at run time. [`examples/slices.tygin`](../../examples/slices.tygin)
+splits an array between two tasks and shows that a window of a sorted
+array is sorted.
+
 ## Lengths
 
 `len(a)` is the array's length index, and inside a static expression you

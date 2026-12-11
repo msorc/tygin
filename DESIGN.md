@@ -310,4 +310,9 @@ can still hold a worker for a disk access.
    swap/store/extensionality lemmas proved by induction) with which
    `examples/permutation.tygin` proves an insertion sort sorted and a
    permutation of its input. Next: ghost lets to name contents mid-body,
-   multisets of `bool`/enum arrays, and sequence slices.
+   multisets of `bool`/enum arrays, and sequence slices. (`slice(a, i,
+   j)` copies a range of an array or text; its contents are a fresh
+   array `r` with the guarded fact `forall k :: 0 <= k < j - i ==> r[k]
+   == a[i + k]`, whose trigger is `r[k]`. The guard keeps failing
+   proofs fast: unguarded, or as a lambda, the incremental solver
+   answers `unknown` at the timeout instead of a counterexample.)
