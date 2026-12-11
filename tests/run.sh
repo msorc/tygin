@@ -3,13 +3,14 @@
 set -u
 cd "$(dirname "$0")/.."
 TYGIN_BIN=${TYGIN_BIN:-./tygin}
+ERRF=$(mktemp "${TMPDIR:-/tmp}/tygin_err.XXXXXX"); trap 'rm -f "$ERRF"' EXIT
 pass=0; failn=0
 # A file may ask for checker flags with a line '// flags: ...' in its header.
 flags() { sed -n '1,2s|^// flags: ||p' "$1"; }
 # A line '// args: a b c' in the header gives the program's arguments.
 pargs() { sed -n '1,3s|^// args: ||p' "$1"; }
 for f in examples/*.tgn apps/*.tgn; do
-  if $TYGIN_BIN run "$f" --no-color $(flags "$f") -- $(pargs "$f") </dev/null >/dev/null 2>/tmp/tygin_err; then pass=$((pass+1)); else echo "FAIL (should pass): $f"; cat /tmp/tygin_err; failn=$((failn+1)); fi
+  if $TYGIN_BIN run "$f" --no-color $(flags "$f") -- $(pargs "$f") </dev/null >/dev/null 2>"$ERRF"; then pass=$((pass+1)); else echo "FAIL (should pass): $f"; cat "$ERRF"; failn=$((failn+1)); fi
 done
 # Programs in tests/stdin/ read X.in on stdin and must print exactly X.out.
 # An optional X.code gives the expected exit status (default 0), and an
@@ -17,20 +18,20 @@ done
 for f in tests/stdin/*.tgn; do
   base=${f%.tgn}
   code=0; [ -f "$base.code" ] && code=$(cat "$base.code")
-  out=$($TYGIN_BIN run "$f" --no-color $(flags "$f") <"$base.in" 2>/tmp/tygin_err); got=$?
-  if [ $got -eq "$code" ] && [ "$out" = "$(cat "$base.out")" ] && { [ ! -f "$base.err" ] || grep -qF "$(cat "$base.err")" /tmp/tygin_err; }; then pass=$((pass+1)); else echo "FAIL (stdin program, exit $got, want $code): $f"; printf '%s\n' "$out" | sed 's/^/  got: /'; cat /tmp/tygin_err; failn=$((failn+1)); fi
+  out=$($TYGIN_BIN run "$f" --no-color $(flags "$f") <"$base.in" 2>"$ERRF"); got=$?
+  if [ $got -eq "$code" ] && [ "$out" = "$(cat "$base.out")" ] && { [ ! -f "$base.err" ] || grep -qF "$(cat "$base.err")" "$ERRF"; }; then pass=$((pass+1)); else echo "FAIL (stdin program, exit $got, want $code): $f"; printf '%s\n' "$out" | sed 's/^/  got: /'; cat "$ERRF"; failn=$((failn+1)); fi
 done
 # Programs with 'test fn's in examples/ and apps/ must pass 'tygin test'.
 for f in $(grep -l '^test fn' examples/*.tgn apps/*.tgn 2>/dev/null); do
-  if $TYGIN_BIN test "$f" --no-color </dev/null >/dev/null 2>/tmp/tygin_err; then pass=$((pass+1)); else echo "FAIL (tygin test should pass): $f"; cat /tmp/tygin_err; failn=$((failn+1)); fi
+  if $TYGIN_BIN test "$f" --no-color </dev/null >/dev/null 2>"$ERRF"; then pass=$((pass+1)); else echo "FAIL (tygin test should pass): $f"; cat "$ERRF"; failn=$((failn+1)); fi
 done
 # Files in tests/test/ run with 'tygin test': stdout must be exactly X.out
 # and the exit status X.code (default 0).
 for f in tests/test/*.tgn; do
   base=${f%.tgn}
   code=0; [ -f "$base.code" ] && code=$(cat "$base.code")
-  out=$($TYGIN_BIN test "$f" --no-color $(flags "$f") </dev/null 2>/tmp/tygin_err); got=$?
-  if [ $got -eq "$code" ] && [ "$out" = "$(cat "$base.out")" ]; then pass=$((pass+1)); else echo "FAIL (tygin test, exit $got, want $code): $f"; printf '%s\n' "$out" | sed 's/^/  got: /'; cat /tmp/tygin_err; failn=$((failn+1)); fi
+  out=$($TYGIN_BIN test "$f" --no-color $(flags "$f") </dev/null 2>"$ERRF"); got=$?
+  if [ $got -eq "$code" ] && [ "$out" = "$(cat "$base.out")" ]; then pass=$((pass+1)); else echo "FAIL (tygin test, exit $got, want $code): $f"; printf '%s\n' "$out" | sed 's/^/  got: /'; cat "$ERRF"; failn=$((failn+1)); fi
 done
 for f in tests/fail/*.tgn; do
   want=$(head -1 "$f" | sed 's|^// expect: ||')
@@ -70,7 +71,7 @@ for f in .claude/skills/tygin/*.md .claude/skills/tygin/references/*.md; do
 done
 for f in "$tmpd"/*.tgn "$tmpd"/docs/*.tgn "$tmpd"/docs/*/*.tgn "$tmpd"/skill/*.tgn; do
   [ -e "$f" ] || continue
-  if $TYGIN_BIN check "$f" --no-color >/dev/null 2>/tmp/tygin_err; then pass=$((pass+1)); else echo "FAIL (docs example): $(basename "$f")"; cat /tmp/tygin_err; failn=$((failn+1)); fi
+  if $TYGIN_BIN check "$f" --no-color >/dev/null 2>"$ERRF"; then pass=$((pass+1)); else echo "FAIL (docs example): $(basename "$f")"; cat "$ERRF"; failn=$((failn+1)); fi
 done
 rm -rf "$tmpd"
 # Examples and apps are kept in canonical 'tygin fmt' style.
