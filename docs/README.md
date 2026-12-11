@@ -2,7 +2,8 @@
 
 Tygin is a small systems language with dependent types over integers,
 linear (use-exactly-once) resources and proofs that are checked by Z3 and
-then erased. Programs compile to plain C with no runtime checks.
+then erased. Programs compile to plain C with no runtime checks, except
+where a program asks for them ([gradual verification](language/gradual.md)).
 
 ## Guide
 
@@ -20,6 +21,7 @@ then erased. Programs compile to plain C with no runtime checks.
 | [Concurrency](language/concurrency.md) | `spawn`, channels, counted channels (a proved number of messages), arrays, records and lists as messages, `select` and timeouts, the M:N work-stealing runtime and its I/O poller, why there are no data races |
 | [Calling C](language/ffi.md) | `extern fn` with trusted contracts, linear `extern type` handles with a drop function, `link` for C libraries and glue files |
 | [Floats](language/floats.md) | `float` (C double): literals, IEEE arithmetic, opaque to the solver, `to_float`/`to_int`, `sqrt`, `pow`, trigonometry, `parse_float`, clocks and random numbers, how floats print |
+| [Gradual verification](language/gradual.md) | Code that is not proved yet: `try_get`/`try_set`/`try_div`, `checked fn` (runtime checks where proofs fail), `trusted fn` and `assume` |
 | [Integer overflow](language/overflow.md) | `--check-overflow`: proving arithmetic fits in int64 |
 | [Enums and match](language/enums.md) | Sum types, indexed variants, exhaustive `match` |
 | [Error handling](language/errors.md) | The built-in `result[T, E]` and `option[T]`, the `?` operator, linear values at an early return |

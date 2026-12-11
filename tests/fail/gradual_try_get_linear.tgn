@@ -1,0 +1,7 @@
+// expect: try_get copies an element out
+enum slot { Empty, Full(a: arr(int, 2)) }
+fn main() {
+  let s = arr_new(3, Empty);
+  match try_get(s, 0) { Just(x) => free(x), Nothing => {} }
+  free(s);
+}

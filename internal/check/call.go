@@ -38,6 +38,9 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 	if floatBuiltins[e.Name] {
 		return fs.floatBuiltin(e) // float.go
 	}
+	if gradualBuiltins[e.Name] {
+		return fs.gradualBuiltin(e) // gradual.go
+	}
 	switch e.Name {
 	case "len":
 		fs.arity(e, 1)

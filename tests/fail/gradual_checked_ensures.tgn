@@ -1,0 +1,5 @@
+// expect: postcondition may not hold
+// A checked fn tests indices and divisors at run time, but its
+// 'ensures' must still be proved.
+checked fn first(a: &arr(int, n)) -> (r: int) ensures r > 0 = a[0]
+fn main() { let a = arr_new(2, 1); println(first(a)); free(a); }

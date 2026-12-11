@@ -1,0 +1,4 @@
+// expect: precondition of 'get' may not hold
+fn get(a: &arr(int, n), i: int) -> int requires 0 <= i && i < n { a[i] }
+checked fn use_it(a: &arr(int, n), k: int) -> int = get(a, k)
+fn main() { let a = arr_new(2, 1); println(use_it(a, 1)); free(a); }

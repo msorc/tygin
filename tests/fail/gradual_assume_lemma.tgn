@@ -1,0 +1,3 @@
+// expect: state an unproved fact as an 'axiom' instead
+lemma bad(x: int) ensures x > 0 { assume x > 0; }
+fn main() { }

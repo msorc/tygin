@@ -12,9 +12,13 @@ for f in examples/*.tgn apps/*.tgn; do
   if $TYGIN_BIN run "$f" --no-color $(flags "$f") -- $(pargs "$f") </dev/null >/dev/null 2>/tmp/tygin_err; then pass=$((pass+1)); else echo "FAIL (should pass): $f"; cat /tmp/tygin_err; failn=$((failn+1)); fi
 done
 # Programs in tests/stdin/ read X.in on stdin and must print exactly X.out.
+# An optional X.code gives the expected exit status (default 0), and an
+# optional X.err a line that must appear on stderr (runtime checks).
 for f in tests/stdin/*.tgn; do
   base=${f%.tgn}
-  if out=$($TYGIN_BIN run "$f" --no-color $(flags "$f") <"$base.in" 2>/tmp/tygin_err) && [ "$out" = "$(cat "$base.out")" ]; then pass=$((pass+1)); else echo "FAIL (stdin program): $f"; printf '%s\n' "$out" | sed 's/^/  got: /'; cat /tmp/tygin_err; failn=$((failn+1)); fi
+  code=0; [ -f "$base.code" ] && code=$(cat "$base.code")
+  out=$($TYGIN_BIN run "$f" --no-color $(flags "$f") <"$base.in" 2>/tmp/tygin_err); got=$?
+  if [ $got -eq "$code" ] && [ "$out" = "$(cat "$base.out")" ] && { [ ! -f "$base.err" ] || grep -qF "$(cat "$base.err")" /tmp/tygin_err; }; then pass=$((pass+1)); else echo "FAIL (stdin program, exit $got, want $code): $f"; printf '%s\n' "$out" | sed 's/^/  got: /'; cat /tmp/tygin_err; failn=$((failn+1)); fi
 done
 for f in tests/fail/*.tgn; do
   want=$(head -1 "$f" | sed 's|^// expect: ||')

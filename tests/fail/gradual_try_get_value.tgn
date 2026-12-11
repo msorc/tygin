@@ -1,0 +1,4 @@
+// expect: this 'match' does not cover 'Nothing'
+// try_get is Just only in bounds: an unproved index needs both arms.
+fn f(a: &arr(int, n), i: int) -> int = match try_get(a, i) { Just(v) => v }
+fn main() { }

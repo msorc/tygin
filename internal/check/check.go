@@ -385,6 +385,12 @@ type fstate struct {
 	// explains holds notes for vars the user never wrote and that have
 	// no readable name (by var ID); see fs.explain.
 	explains map[string]string
+	// Gradual verification (gradual.go): checked is set in a checked or
+	// trusted fn (failed index, divisor and match proofs become runtime
+	// checks); trusted in a trusted fn, whose own contract (result type
+	// indices and 'ensures', checked while contract is set) is not proved.
+	checked, trusted bool
+	contract         bool
 }
 
 // MaxErrors caps the errors reported for one declaration.
@@ -545,6 +551,9 @@ type failure struct {
 
 // proveWhy is prove with a failure to explain a failed goal (may be nil).
 func (fs *fstate) proveWhy(goal static.Term, pos diag.Pos, msg string, why *failure, notes ...string) bool {
+	if fs.trusted && fs.contract {
+		return false // a trusted fn's own contract: not proved, not reported, trusted by callers
+	}
 	r, model, err := fs.c.solver.Check(fs.vars, fs.hyps, goal)
 	if err != nil {
 		throw(diag.Errorf(pos, "SMT solver error: %v", err))
@@ -585,6 +594,9 @@ func (fs *fstate) proveWhy(goal static.Term, pos diag.Pos, msg string, why *fail
 	}
 	if r != static.Invalid {
 		e.Note("the solver gave up (timeout or nonlinear arithmetic); an 'assert' or a lemma call may help")
+	}
+	if n := gradualNote(fs.sig.Decl); n != "" {
+		e.Note("%s", n)
 	}
 	// Report it, assume it, and go on: the rest of the body is checked
 	// as if this obligation held, which finds the next independent error.
@@ -646,7 +658,8 @@ func (c *checker) checkDecl(sig *Sig) (errs []*diag.Error) {
 	if d.Kind == syntax.KAxiom || d.Extern {
 		return nil // trusted: an axiom, or a C function (ffi.go)
 	}
-	fs := &fstate{c: c, sig: sig, ghost: d.Kind == syntax.KLemma, consumed: map[*binding]diag.Pos{}}
+	fs := &fstate{c: c, sig: sig, ghost: d.Kind == syntax.KLemma, consumed: map[*binding]diag.Pos{},
+		checked: d.Checked || d.Trusted, trusted: d.Trusted}
 	defer func() {
 		if r := recover(); r != nil {
 			if fl, ok := r.(fail); ok {
@@ -982,6 +995,8 @@ func (fs *fstate) checkReturn(got Ty, body syntax.Expr) {
 			m[v.ID] = fs.fresh(v.Display, v.S) // unconstrained existential
 		}
 	}
+	fs.contract = true // a trusted fn skips these (gradual.go)
+	defer func() { fs.contract = false }()
 	for _, eq := range eqs {
 		fs.prove(static.Subst(eq, m), pos, "the result does not match the declared return type",
 			fmt.Sprintf("declared: %s", tyString(substTy(sig.RetTy, m))),

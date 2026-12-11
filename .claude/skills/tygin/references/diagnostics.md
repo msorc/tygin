@@ -111,6 +111,10 @@ error: array index may be out of bounds
 | `a 'for' loop needs no 'decreases'` | `for` always terminates | Remove the `decreases` |
 | `'break' cannot be used inside an expression` / `this code never runs: it comes after 'break'` | `break` placement | `break;` as the last statement of its block |
 | `calls to 'f' are not allowed here: this expression is erased at compile time` | A runtime function in `assert`/contracts | Bind its result with `let` first; use a `spec fn` for properties |
+| `'assume' is allowed only in a 'trusted fn'` | `assume` outside a trusted fn (in a lemma: use an `axiom`) | Prove it with `assert`/lemmas, or mark the function `trusted fn` |
+| `'checked' applies only to 'fn'` | `checked`/`trusted` before `lemma`, `spec`, `extern` or each other | Put it before `fn` only |
+| `... 'f' is a checked fn: only array indices, divisors and 'match' coverage become runtime checks` (a note) | A checked fn still proves contracts, invariants and callee `requires` | Prove it, test it with `if`, or (as a last resort) make the fn `trusted` |
+| `try_get copies an element out, but the elements of 'a' are linear` | `try_get`/`try_set` on an array of linear enums | Test `i < len(a)` and `match a[i]` / `replace` |
 | `the extern fn 'f' cannot be called in erased code` / `... in a static expression` | A C function in an `assert`, lemma, contract or `spec fn` | Call it with `let` first; to name what C computes, declare an uninterpreted `spec fn g` and write `ensures r == g(x)` on the extern fn |
 | `extern fn 'f' cannot take a parameter of type T` / `cannot return T` | Only int, nat, bool, float, str, texts, int/bool/float arrays and extern types cross to C (results: int, nat, bool, float, str, unit, extern type) | Pass the parts as ints, or wrap the C function in glue C code |
 | `an extern fn has no body` | `extern fn f(..) { ... }` | End the declaration after its clauses, optionally `= "c_symbol"`; write a normal `fn` around it for Tygin code |
@@ -150,3 +154,4 @@ error: array index may be out of bounds
 | `tygin: stack overflow` | Non-tail recursion too deep for the 1 GiB main stack (`TYGIN_STACK`); use a loop or a tail call |
 | `tygin: recv on a channel with no senders left` (status 3) | Plain `recv` on an uncounted channel after every sender closed; use `closed(rx)` arms or a counted channel |
 | `tygin: deadlock: every task is waiting on a channel` (status 3) | Every task blocked; not ruled out statically |
+| `tygin: runtime check failed at f.tgn:L:C: index I is out of bounds for length N` / `division by zero` / `no arm of this 'match' covers 'V'` (status 4) | A runtime check of a `checked fn`/`trusted fn` failed; fix the logic, or prove the index so the check goes away |

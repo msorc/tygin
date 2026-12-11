@@ -25,10 +25,11 @@ source ─▶ load   (parse the file and its imports, merge into one program)
 | | `text.go` | Owned texts (`text(n)` is an array of bytes, `TyArr` with `Elem` `RByte`), files (`TyFile`), their built-ins, and the built-in enums `line`, `opened` and `maybe_int` (and the generic `result` and `option`), parsed from Tygin source and added to programs that use them |
 | | `try.go` | The `?` operator: before checking, rewrites each `e?` in tail position into a `match` whose `Ok` arm holds the rest of the function, marks a `?` it cannot rewrite with its error, and checks error types and live linear values at each `?` |
 | | `ffi.go` | Foreign functions: extern types (`TyHandle`), the shape check of `extern fn` signatures (only types with a fixed C form); their bodies are skipped, so `ensures` is trusted |
+| | `gradual.go` | Gradual verification: `try_get`/`try_set`/`try_div` (the built-in generic enum `maybe[T]`), `proveCheck` (in checked and trusted fns a failed index, divisor or `match` proof marks the node `RTCheck` for a runtime test), the trusted-fn skip of its own contract in `proveWhy` (`fs.contract`, set by `checkReturn`), `assume` |
 | | `float.go` | Floats (`TyFloat`, no index): operators on floats, int/float mixing errors, floats rejected in static expressions, `to_float`/`to_int` and the math built-ins |
 | | `recover.go` | Error recovery: statement-level recovery from structural errors, the poison type `TyErr`, lenient linear values, poison variables |
 | | `info.go` | Opt-in table of local types and facts by position, for the language server (`CheckWithInfo`) |
-| `internal/cgen` | `cgen.go`, `stack.go`, `runtime.go`, `text.go`, `float.go`, `ffi.go` | C code generation; `stack.go` is main's large stack, `runtime.go` the green-thread runtime, `text.go` texts and files (`tl_text`, `tl_file`; included only when used, with stdin, stdout and fd waits through the runtime in programs with tasks), `float.go` float literals, `tl_to_int`, float printing and math (included only when used; `-lm` when a math built-in is called), `ffi.go` extern fns (a `tlx_` prototype bound to the C symbol by an asm label, and a `tl_` wrapper that converts the arguments) and the drop functions of extern types |
+| `internal/cgen` | `cgen.go`, `stack.go`, `runtime.go`, `text.go`, `float.go`, `ffi.go`, `gradual.go` | C code generation; `gradual.go` the runtime checks of checked and trusted fns and the `try_` built-ins (`tl_check_*`, exit status 4, through `tlrt_fatal` with tasks); `stack.go` is main's large stack, `runtime.go` the green-thread runtime, `text.go` texts and files (`tl_text`, `tl_file`; included only when used, with stdin, stdout and fd waits through the runtime in programs with tasks), `float.go` float literals, `tl_to_int`, float printing and math (included only when used; `-lm` when a math built-in is called), `ffi.go` extern fns (a `tlx_` prototype bound to the C symbol by an asm label, and a `tl_` wrapper that converts the arguments) and the drop functions of extern types |
 | `internal/diag` | `diag.go` | Diagnostics rendering. `Pos.File` is empty in the root file and names the file in imported ones |
 | `internal/load` | `load.go` | Reads a file and its `import`s (once each, cycles rejected), qualifies the names of files imported with `as`, reports names declared in two files, merges everything into one `syntax.Program` (imports first, `link` files resolved against their file's directory) and renders diagnostics against the right file |
 | `internal/format` | `format.go` | The formatter: prints the AST back as canonical source, using `Program.Comments`, `Items` and `Layout` (comments, source order, end positions, parentheses), which the parser keeps for tools and the checker ignores |
@@ -98,7 +99,10 @@ source ─▶ load   (parse the file and its imports, merge into one program)
 - Expressions use GNU statement expressions `({ ... })`, so blocks and
   `let`s nest freely.
 - There are no runtime checks: bounds, division and exhaustiveness are all
-  proved.
+  proved, except where the program asks (`gradual.go`): the `try_`
+  built-ins, and in checked and trusted fns the nodes whose proof failed
+  (`RTCheck` on `IndexE`, `AssignIdxS`, `BinE`, `replace`'s `CallE` and
+  `MatchE`), which test and call `tl_check_*` (message, exit status 4).
 - C `main` runs the program's `main` on a large stack (`stack.go`): an
   `mmap(MAP_NORESERVE)` region of `TYGIN_STACK` bytes (default 1 GiB)
   with a guard page, entered with `makecontext`/`swapcontext`. A SIGSEGV

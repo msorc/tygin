@@ -1,0 +1,9 @@
+// expect: this ranks breaks the type's invariant
+// A record built in a trusted fn must satisfy its invariant: verified
+// code that reads it relies on it (here: top[k - 1] needs k > 0).
+type ranks(k) requires k > 0 { top: arr(int, k) }
+impl ranks {
+  trusted fn empty() -> ranks = ranks { top: arr_new(0, 0) }
+}
+fn last(r: &ranks(k)) -> int = r.top[k - 1]
+fn main() { let r = empty(); println(last(r)); free(r); }

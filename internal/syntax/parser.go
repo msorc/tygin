@@ -394,6 +394,16 @@ func (p *parser) decl() *FnDecl {
 func (p *parser) decl1() *FnDecl {
 	t := p.next()
 	d := &FnDecl{Pos: t.Pos}
+	// 'checked fn' / 'trusted fn' (gradual verification): the words are
+	// keywords only here, before 'fn'.
+	if t.Kind == Ident && (t.Text == "checked" || t.Text == "trusted") {
+		if !p.is("fn") {
+			panic(bail{diag.Errorf(p.peek().Pos, "'%s' applies only to 'fn', found %s", t.Text, p.peek()).
+				Note("write '%s fn name(...)'; lemmas, axioms, spec fns and extern fns have no runtime checks to add", t.Text)})
+		}
+		d.Checked, d.Trusted = t.Text == "checked", t.Text == "trusted"
+		t = p.next()
+	}
 	switch {
 	case t.Kind == Keyword && t.Text == "extern":
 		if !p.is("fn") {
@@ -753,8 +763,8 @@ func (p *parser) block() *BlockE {
 		case p.accept("continue"):
 			p.expect(";")
 			b.Stmts = append(b.Stmts, &ContinueS{Pos: t.Pos})
-		case p.accept("assert"):
-			s := &AssertS{Pos: t.Pos, Cond: p.expr()}
+		case p.is("assert") || p.is("assume"):
+			s := &AssertS{Pos: t.Pos, Assume: p.next().Text == "assume", Cond: p.expr()}
 			p.expect(";")
 			b.Stmts = append(b.Stmts, s)
 		default:

@@ -472,6 +472,7 @@ var textPrelude = map[string]string{
 	"maybe_int":   "enum maybe_int { NotInt, IsInt(value: int) }",
 	"maybe_float": "enum maybe_float { NotFloat, IsFloat(value: float) }",
 	"env":         "enum env { Unset, Set(value: text) }",
+	"maybe":       "enum maybe[T: type] { Nothing, Just(value: T) }", // gradual.go
 	// The standard generic enums (errors.md): added only to programs
 	// that use them and do not declare a type of the same name.
 	"result": "enum result[T: type, E: type] { Ok(value: T), Err(error: E) }",
@@ -483,6 +484,7 @@ var preludeUsers = map[string]string{
 	"read_line": "line", "read_line_from": "line",
 	"open_read": "opened", "open_write": "opened",
 	"parse_int": "maybe_int", "get_env": "env", "parse_float": "maybe_float",
+	"try_get": "maybe", "try_div": "maybe",
 }
 
 var preludeVariants = map[string]string{
@@ -490,6 +492,7 @@ var preludeVariants = map[string]string{
 	"OpenFailed": "opened", "Opened": "opened",
 	"NotInt": "maybe_int", "IsInt": "maybe_int", "NotFloat": "maybe_float", "IsFloat": "maybe_float",
 	"Unset": "env", "Set": "env",
+	"Nothing": "maybe", "Just": "maybe",
 	"Ok": "result", "Err": "result", "None": "option", "Some": "option",
 }
 

@@ -11,7 +11,9 @@ and termination go to the Z3 solver, and arrays, records, lists, texts,
 files and channel endpoints are **linear** (each owned value is used up
 exactly once). The generated C has no runtime checks, so anything the
 checker cannot prove is a compile error. Expect to iterate with the
-checker; the diagnostics are designed to tell you the fix.
+checker; the diagnostics are designed to tell you the fix. When a proof
+is out of reach, use gradual verification (below) instead of weakening
+the program.
 
 ## Workflow
 
@@ -188,6 +190,34 @@ and `parse_int(t)`, or parse bytes until `read_byte()` is `-1`
 
 The full message table is in [references/diagnostics.md](references/diagnostics.md).
 
+## When a proof is out of reach: checked and trusted
+
+Prefer real proofs. When the task needs working code now (a port, a
+prototype, input whose shape is not worth proving), keep it safe with:
+
+- `try_get(a, i)` → `maybe[T]` (`Just(v)` / `Nothing`), `try_set(a, i,
+  v)` → `bool` (wrote or not), `try_div(a, b)` → `maybe[int]`: tested at
+  run time, no proof needed, usable anywhere. Where the index is proved,
+  `match try_get(a, i) { Just(v) => v }` needs no `Nothing` arm.
+- `checked fn f(...)`: indices, divisors and `match` coverage that the
+  checker cannot prove get a runtime check (status 4 with
+  `tygin: runtime check failed at file:line:col: ...`); proved ones cost
+  nothing, and loops need no invariant for them. Everything else
+  (`ensures`, written invariants, callee `requires`, `slice` bounds,
+  termination, linearity) is still proved. **Default choice** for
+  unverified code.
+- `trusted fn f(...) ensures Q`: a checked fn whose own `ensures` and
+  result-type indices are not proved; callers rely on them, like an
+  axiom. Everything else (callee `requires`, record invariants, loop
+  invariants, termination) is still proved. `assume e;` is allowed
+  only here and removes runtime checks. Use only for a contract you are
+  sure of (often nonlinear arithmetic), keep it small, and say so to the
+  user: a wrong `ensures` breaks safety elsewhere.
+
+Then add invariants and `requires` until `tygin emit-c` shows no
+`tl_check_` calls in the function, and drop `checked`. See
+[references/syntax.md](references/syntax.md#gradual-verification).
+
 ## Modelling domain rules
 
 - **State machines**: a simple enum (`enum State { Created, Paid }`) is
@@ -225,6 +255,9 @@ The full message table is in [references/diagnostics.md](references/diagnostics.
   function's `E` must equal each operand's; no owned linear value may be
   alive at a `?` (free it first); no `?` inside loops. See
   [references/syntax.md](references/syntax.md#errors-result-option-and-).
+- **Unproved code**: `checked fn` (runtime checks where proofs fail),
+  `try_get`/`try_set`/`try_div`, and `trusted fn` + `assume` as the
+  explicit, loud trust escape; see the section above.
 - **Concurrency**: `spawn f(args);` moves owned values into a task.
   Use a *counted* channel `channel[T = int, n = k](cap)` when the number
   of messages is known: then every `recv` is proved to get a message.
@@ -265,14 +298,15 @@ The full message table is in [references/diagnostics.md](references/diagnostics.
   (unless it is a `var` refilled in the same iteration).
 - `print` works on ints, bools, floats, strs, texts and simple enums only.
 - Built-in names (`close`, `free`, `len`, `send`, `recv`, `slice`,
-  `replace`, `print`, ...) cannot be redefined: name a transition
+  `replace`, `print`, `try_get`, `try_set`, `try_div`, ...) cannot be redefined: name a transition
   `close_account`, not `close`.
 
 ## References
 
 - [references/syntax.md](references/syntax.md): the language in complete,
   verified programs: declarations, types, statements, built-ins,
-  enums, generics, records, proofs, tasks, texts and files, calling C. Read it
+  enums, generics, records, proofs, tasks, texts and files, calling C,
+  gradual verification (checked/trusted fns). Read it
   before using a feature you have not used yet.
 - [references/patterns.md](references/patterns.md): verified idioms:
   input validation, binary search, sorting with `sorted` + `perm`, lists
