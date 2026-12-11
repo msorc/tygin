@@ -88,6 +88,7 @@ go test ./...
 | Indices through `T` | a result that is one of the inputs keeps its index: `id(5)` is an `int(5)`, `unwrap_or(Some(3), 0)` is an `int(3)` (inferred from the body, then proved per instance) |
 | Array slices | `spawn work(slice(a, 0, n / 2), clone(tx));`: `slice(a, i, j)` copies a range of a borrowed array into a new `arr(T, j - i)`, with `0 <= i <= j <= n` proved and element `k` known to be `a[i + k]` |
 | Arrays of enums and strings | `arr_new(n, Red)` has type `arr(Color, n)`; `arr(str, n)` |
+| Arrays of linear values | `enum slot { Empty, Full(o: order) }`, `let book = arr_new(100, Empty);`: an element is never copied; `book[i]` borrows it (`match book[i] { ... }`, `book[i] == Empty`), `replace(book, i, Full(o))` swaps a new one in and returns the old one, owned; `free(book)` frees every element. `apps/order_book.tygin` keeps 100 state-indexed orders this way |
 | Recursive enums | `enum list(n: nat) { Nil where n == 0, Cons(head: int, tail: list(m)) where n == m + 1 }`; linear heap values, so `fn append(a: list(n), b: list(k)) -> list(n + k)` is checked for length and for freeing every node. Types may be mutually recursive: `enum tree { Node(v: int, kids: forest) }` with `enum forest { Nil, Cons(t: tree, rest: forest) }` |
 | Loops over lists | `var cur = l; while cur != Nil invariant cur.n + k == n decreases cur.n { match cur { Cons(h, t) => { ...; cur = t; } } }` walks and frees a list in constant stack; `var p = l` with `l: &list(n)` walks it borrowed. Deep recursion runs on a lazily committed 1 GiB stack (`TYGIN_STACK`) |
 | Records that own values | `type portfolio(n, k) requires k > 0 { members: roster(n), limits: arr(int, k) }`: fields hold arrays, lists and records; `p.limits[k - 1]` borrows the field and is proved in bounds by the index; `free(p)` frees it all |
@@ -102,7 +103,7 @@ diagnostics, formatting, hover (showing inferred index types such as
 `k: int(n + 1)`), go-to-definition and completion. See
 [docs/tooling.md](docs/tooling.md).
 
-Built-ins: `arr_new(n, v)`, `free(a)`, `len(a)`, `slice(a, i, j)` (a copy of
+Built-ins: `arr_new(n, v)`, `replace(a, i, v)`, `free(a)`, `len(a)`, `slice(a, i, j)` (a copy of
 elements `i..j-1`, whose contents are known), `print(x)`, `println(x)`,
 `read_int()`, `read_byte()` (`-1` at the end of the input), `read_line()`, `sleep_ms(ms)`, texts and files
 ([docs/language/text-and-files.md](docs/language/text-and-files.md))

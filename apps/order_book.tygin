@@ -1,0 +1,206 @@
+// An order book: up to 100 orders, each a linear, state-indexed record
+// kept in a slot of an array.
+//
+// Commands come on stdin, one per line, until 0 (or the end of input):
+//   1 id price   create an order (the id must be free, price >= 0)
+//   2 id         pay      (CREATED -> PAID)
+//   3 id         ship     (PAID -> SHIPPED; its price counts as revenue)
+//   4 id         cancel   (CREATED or PAID: the order is removed)
+// Ids are 0..99. Each command prints ok or bad; a bad one changes
+// nothing. At the end the revenue is printed, proved >= 0.
+//
+// The array holds 'slot' values, a linear enum: Empty or Full(order).
+// An element is never copied: book[id] only borrows it, and replace
+// swaps a new value in and hands the old one back, so every order is
+// still used up exactly once, and every transition goes through the
+// impl functions below, whose types rule out illegal ones.
+
+enum State { Created, Paid, Shipped }
+
+type order(s: State, p) requires p >= 0 {
+  id: int,
+  state: State(s),
+  price: int(p),
+}
+
+enum slot { Empty, Full(o: order) }
+
+impl order {
+  fn new_order(id: int, price: nat) -> order(Created, price) =
+    order { id: id, state: Created, price: price }
+
+  fn pay(o: order(Created, p)) -> order(Paid, p) {
+    let order { id, price } = o;
+    order { id: id, state: Paid, price: price }
+  }
+
+  fn ship(o: order(Paid, p)) -> order(Shipped, p) {
+    let order { id, price } = o;
+    order { id: id, state: Shipped, price: price }
+  }
+
+  // Only orders that have not shipped can be cancelled.
+  fn cancel(o: order(s, p)) requires s != Shipped {
+    let order { id } = o;
+  }
+}
+
+// 1 id price: the slot must be empty.
+fn create(book: &arr(slot, n), id: int, price: int) -> bool
+  requires 0 <= id && id < n
+{
+  if price < 0 || book[id] != Empty {
+    false
+  } else {
+    free(replace(book, id, Full(new_order(id, price))));  // the Empty taken out
+    true
+  }
+}
+
+// 2 id: take the order out, pay it if it is CREATED, put it back.
+fn pay_at(book: &arr(slot, n), id: int) -> bool
+  requires 0 <= id && id < n
+{
+  match replace(book, id, Empty) {
+    Empty => false,
+    Full(o) => {
+      if o.state == Created {
+        free(replace(book, id, Full(pay(o))));
+        true
+      } else {
+        free(replace(book, id, Full(o)));
+        false
+      }
+    }
+  }
+}
+
+// 3 id: ship a PAID order; the gain is its price.
+fn ship_at(book: &arr(slot, n), id: int) -> (ok: bool, gain: int)
+  requires 0 <= id && id < n
+  ensures gain >= 0
+{
+  match replace(book, id, Empty) {
+    Empty => (false, 0),
+    Full(o) => {
+      if o.state == Paid {
+        let p = o.price;  // int(p), and p >= 0 by the record's invariant
+        free(replace(book, id, Full(ship(o))));
+        (true, p)
+      } else {
+        free(replace(book, id, Full(o)));
+        (false, 0)
+      }
+    }
+  }
+}
+
+// 4 id: cancel a CREATED or PAID order; the slot becomes empty.
+fn cancel_at(book: &arr(slot, n), id: int) -> bool
+  requires 0 <= id && id < n
+{
+  match replace(book, id, Empty) {
+    Empty => false,
+    Full(o) => {
+      if o.state == Shipped {
+        free(replace(book, id, Full(o)));
+        false
+      } else {
+        cancel(o);
+        true
+      }
+    }
+  }
+}
+
+// Counts the orders in state s, looking at each slot in place.
+fn count(book: &arr(slot, n), s: State) -> int {
+  var i = 0;
+  var k = 0;
+  while i < n invariant 0 <= i && i <= n decreases n - i {
+    match book[i] {
+      Empty => {}
+      Full(o) => {
+        if o.state == s {
+          k = k + 1;
+        }
+      }
+    }
+    i = i + 1;
+  }
+  k
+}
+
+// The next integer on stdin, or dflt at the end of the input.
+fn next(dflt: int) -> int {
+  var c = read_byte();
+  while c == 32 || c == 10 || c == 13 || c == 9 {
+    c = read_byte();
+  }
+  if c < 0 {
+    dflt
+  } else {
+    var neg = false;
+    if c == 45 {
+      neg = true;
+      c = read_byte();
+    }
+    var v = 0;
+    while 48 <= c && c <= 57 {
+      v = v * 10 + (c - 48);
+      c = read_byte();
+    }
+    if neg { -v } else { v }
+  }
+}
+
+fn report(ok: bool) {
+  if ok {
+    println("ok");
+  } else {
+    println("bad");
+  }
+}
+
+fn main() {
+  let book = arr_new(100, Empty);
+  var revenue = 0;
+  var going = true;
+  while going invariant revenue >= 0 {
+    let cmd = next(0);  // the end of the input stops too
+    if cmd == 0 {
+      going = false;
+    } else {
+      let id = next(-1);
+      var price = 0;
+      if cmd == 1 {
+        price = next(-1);
+      }
+      if id < 0 || id >= len(book) {
+        report(false);
+      } else if cmd == 1 {
+        report(create(book, id, price));
+      } else if cmd == 2 {
+        report(pay_at(book, id));
+      } else if cmd == 3 {
+        let (ok, gain) = ship_at(book, id);
+        revenue = revenue + gain;
+        report(ok);
+      } else if cmd == 4 {
+        report(cancel_at(book, id));
+      } else {
+        report(false);
+      }
+    }
+  }
+  assert revenue >= 0;
+  print("created ");
+  print(count(book, Created));
+  print(", paid ");
+  print(count(book, Paid));
+  print(", shipped ");
+  println(count(book, Shipped));
+  print("revenue ");
+  println(revenue);
+  free(book);
+}

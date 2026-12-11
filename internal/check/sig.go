@@ -251,7 +251,7 @@ func (c *checker) elemOf(t syntax.TypeExpr) Elem {
 	case *syntax.TNamed:
 		if ed, ok := c.enums.get(t.Name); ok && len(t.Args) == 0 {
 			if ed.Linear {
-				errf(t.Pos, "arrays and channels cannot hold the linear enum '%s' in this version", t.Name)
+				errf(t.Pos, "a channel message cannot be an array of the linear enum '%s' in this version (send each element, or a record holding them)", t.Name)
 			}
 			return Elem{Kind: syntax.REnum, Name: t.Name}
 		}
@@ -261,6 +261,28 @@ func (c *checker) elemOf(t syntax.TypeExpr) Elem {
 	}
 	errf(t.TPos(), "array elements must be plain int, bool, str or an enum (without indices) in this version")
 	return Elem{}
+}
+
+// arrElemOf elaborates the element type of an array: what elemOf
+// allows, and also linear enums (without indices). Such arrays never
+// copy an element (see Elem). Records are not elements: no built-in
+// could fill such an array, so they go into a slot enum instead.
+func (c *checker) arrElemOf(t syntax.TypeExpr) Elem {
+	if n, ok := t.(*syntax.TNamed); ok {
+		ed, isEnum := c.enums.get(n.Name)
+		if isEnum && ed != nil && ed.Linear {
+			if len(n.Args) > 0 {
+				throw(diag.Errorf(n.Pos, "array elements are written without indices: arr(%s, n)", n.Name).
+					Note("each element has some indices of its own; a read or a 'match' learns them, with the type's invariant"))
+			}
+			return Elem{Kind: syntax.REnum, Name: n.Name}
+		}
+		if _, ok := c.recs.get(n.Name); ok {
+			throw(diag.Errorf(n.Pos, "arrays cannot hold records directly in this version").
+				Note("hold them in a linear enum with an empty variant: 'enum slot { Empty, Full(x: %s) }', then arr(slot, n) starts from arr_new(n, Empty) and replace(a, i, Full(x)) fills a slot", n.Name))
+		}
+	}
+	return c.elemOf(t)
 }
 
 func (c *checker) freshVar(display string, s static.Sort) *static.Var {
@@ -409,7 +431,7 @@ func (c *checker) elabSig(d *syntax.FnDecl, index int) *Sig {
 				s.Params = append(s.Params, ParamSig{Name: p.Name, Ty: TyData{v}})
 				continue
 			}
-			k := c.elemOf(t.Elem)
+			k := c.arrElemOf(t.Elem)
 			if t.Len == nil {
 				errf(t.Pos, "an array type needs a length here: arr(T, n)")
 			}
@@ -612,7 +634,7 @@ func (c *checker) retComp(s *Sig, d *syntax.FnDecl, name string, single bool, rt
 		bind(sym{term: idx})
 		return TyBool{idx}
 	case *syntax.TArr:
-		k := c.elemOf(t.Elem)
+		k := c.arrElemOf(t.Elem)
 		if t.Len == nil {
 			errf(t.Pos, "an array type needs a length here: arr(T, n)")
 		}

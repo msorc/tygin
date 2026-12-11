@@ -43,10 +43,22 @@ func dataSort(el Elem) (static.Sort, bool) {
 }
 
 // Elem is an array element type. Elements carry no indices: int, bool,
-// str, or an enum (Name), each read with fresh indices.
+// str or an enum (Name), each read with fresh indices. Arrays of a
+// linear enum never copy an element: a[i] is a place that borrows it,
+// and replace(a, i, v) swaps one out (linarr.go).
 type Elem struct {
 	Kind syntax.RKind // RInt, RBool, RStr or REnum
 	Name string       // for REnum
+}
+
+// linElem reports whether array elements of kind el are linear (a
+// linear enum).
+func (c *checker) linElem(el Elem) bool {
+	if el.Kind != syntax.REnum {
+		return false
+	}
+	def, ok := c.enums.get(el.Name)
+	return ok && def != nil && def.Linear
 }
 
 // TyRec is a value of a user record type; always linear unless borrowed.

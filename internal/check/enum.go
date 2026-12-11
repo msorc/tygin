@@ -293,7 +293,7 @@ func (c *checker) elabField(f syntax.FieldDecl, look lookupFn, implicit implicit
 		// An array is owned by the value holding it. Its length is an
 		// index expression (or a hole for 'arr(int)'); its contents are
 		// not tracked through the field, so every read sees fresh ones.
-		k := c.elemOf(t.Elem)
+		k := c.arrElemOf(t.Elem)
 		var n static.Term
 		if t.Len == nil {
 			n = hole(static.SInt)
@@ -904,15 +904,24 @@ func (fs *fstate) match(e *syntax.MatchE) Ty {
 			v.RT = rtOf(b.ty)
 		}
 	}
-	if fe, ok := e.Scrut.(*syntax.FieldE); ok {
-		// A field is looked into in place, like a borrowed value.
-		st = fs.fieldPlace(fe)
+	var inElem bool // the scrutinee is (inside) an element of an array
+	switch x := e.Scrut.(type) {
+	case *syntax.FieldE, *syntax.IndexE:
+		// A field or an array element is looked into in place, like a
+		// borrowed value.
+		if fe, ok := x.(*syntax.FieldE); ok {
+			st = fs.fieldPlace(fe)
+		} else {
+			st = fs.index(x.(*syntax.IndexE))
+		}
 		borrowed = isLinear(st)
-		if v := rootVar(fe); v != nil {
+		inElem = elemRoot(x) != nil
+		if v := rootVar(x); v != nil {
 			root = fs.lookupBinding(v.Name)
 			_, rootGone = fs.consumed[root]
 		}
 	}
+	wroteMark := len(fs.wrote)
 	if st == nil {
 		st = fs.infer(e.Scrut)
 	}
@@ -1063,8 +1072,15 @@ func (fs *fstate) match(e *syntax.MatchE) Ty {
 	}
 	tys := fs.branches(bs, "every arm must use up the same linear values")
 	if at, gone := fs.consumed[root]; root != nil && gone && !rootGone {
-		throw(diag.Errorf(at, "'%s' is used up while its field '%s' is being matched", root.name, describe(e.Scrut)).
+		part := "field"
+		if inElem {
+			part = "element"
+		}
+		throw(diag.Errorf(at, "'%s' is used up while its %s '%s' is being matched", root.name, part, describe(e.Scrut)).
 			Note("the arms borrow parts of '%s'; use it up after the 'match'", root.name))
+	}
+	if inElem && borrowed && root != nil {
+		fs.matchElemWrites(e, root, wroteMark) // linarr.go
 	}
 	if len(tys) == 0 {
 		return TyUnit{}
@@ -1222,6 +1238,15 @@ func describe(e syntax.Expr) string {
 		return e.Name + "(...)"
 	case *syntax.FieldE:
 		return describe(e.X) + "." + e.Field
+	case *syntax.IndexE:
+		i := "i"
+		switch x := e.Idx.(type) {
+		case *syntax.VarE:
+			i = x.Name
+		case *syntax.IntE:
+			i = fmt.Sprint(x.Val)
+		}
+		return describe(e.Arr) + "[" + i + "]"
 	}
 	return "value"
 }

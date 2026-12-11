@@ -1,6 +1,6 @@
-// expect: arrays cannot hold the linear enum 'list'
+// expect: arr_new can fill an array of the linear enum 'list' only with a variant without fields
 enum list(n: nat) {
   Nil where n == 0,
   Cons(head: int, tail: list(m)) where n == m + 1,
 }
-fn main() { let a = arr_new(3, Nil); free(a); }
+fn main() { let a = arr_new(3, Cons(1, Nil)); free(a); }

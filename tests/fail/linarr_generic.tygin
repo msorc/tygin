@@ -1,0 +1,9 @@
+// expect: cannot move an element out of the array 'a'
+enum slot { Empty, Full(v: int, next: slot) }
+fn first[T: type](a: &arr(T, n)) -> T requires n > 0 = a[0]
+fn main() {
+  let a = arr_new(3, Empty);
+  let x = first(a);
+  free(x);
+  free(a);
+}

@@ -1,0 +1,6 @@
+// expect: replace swaps elements of arrays of linear enums, but 'a' holds int
+fn main() {
+  let a = arr_new(3, 0);
+  let x = replace(a, 0, 5);
+  free(a);
+}

@@ -1,0 +1,7 @@
+// expect: array index may be out of bounds
+enum slot { Empty, Full(v: int, next: slot) }
+fn main() {
+  let a = arr_new(3, Empty);
+  free(replace(a, 3, Empty));
+  free(a);
+}

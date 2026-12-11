@@ -109,21 +109,13 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 	case *syntax.UpdE:
 		return fs.staticOnly(e, "an array update [i := v]")
 	case *syntax.IndexE:
-		if fs.contents(e.Arr, false) {
-			return fs.staticOnly(e, "reading array contents")
+		t := fs.index(e)
+		if isLinear(t) {
+			throw(diag.Errorf(e.Pos, "cannot move an element out of the array '%s': reading '%s' only borrows it", describe(e.Arr), describe(e)).
+				Note("use it in place: match on %s, test it with '%s == V' or pass it to a '&' parameter", describe(e), describe(e)).
+				Note("to own it, swap it out: 'let x = replace(%s, i, v);' puts v in its place and gives you the old element", describe(e.Arr)))
 		}
-		a := fs.borrow(e.Arr)
-		i := fs.wantInt(e.Idx, fs.infer(e.Idx))
-		fs.boundsCheck(e.Idx.Info().Pos, e.Arr, i, a)
-		switch {
-		case a.Elem.Kind == syntax.RByte:
-			return fs.textByte(a, i) // text.go
-		case a.Data != nil && a.Elem.Kind == syntax.RBool:
-			return TyBool{static.Select(a.Data, i)}
-		case a.Data != nil:
-			return TyInt{static.Select(a.Data, i)}
-		}
-		return fs.elemValue(a.Elem, fmt.Sprintf("%s[...]", exprName(e.Arr)))
+		return t
 	case *syntax.IfE:
 		return fs.ifExpr(e)
 	case *syntax.QuantE:
@@ -176,6 +168,32 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 	}
 	errf(e.Info().Pos, "unsupported expression")
 	return nil
+}
+
+// index checks a[i] and returns the element's type. An element of an
+// array of a linear enum is a place: it is borrowed, never moved (infer
+// rejects that), so callers that look into it in place ('match', '&'
+// arguments, tag tests) use index directly (linarr.go).
+func (fs *fstate) index(e *syntax.IndexE) Ty {
+	if fs.contents(e.Arr, false) {
+		return fs.staticOnly(e, "reading array contents")
+	}
+	a := fs.borrow(e.Arr)
+	i := fs.wantInt(e.Idx, fs.infer(e.Idx))
+	fs.boundsCheck(e.Idx.Info().Pos, e.Arr, i, a)
+	var t Ty
+	switch {
+	case a.Elem.Kind == syntax.RByte:
+		t = fs.textByte(a, i) // text.go
+	case a.Data != nil && a.Elem.Kind == syntax.RBool:
+		t = TyBool{static.Select(a.Data, i)}
+	case a.Data != nil:
+		t = TyInt{static.Select(a.Data, i)}
+	default:
+		t = fs.elemValue(a.Elem, fmt.Sprintf("%s[...]", exprName(e.Arr)))
+	}
+	e.RT = rtOf(t)
+	return t
 }
 
 // contents reports whether e denotes static array contents: a lemma's
@@ -407,7 +425,8 @@ func (fs *fstate) fieldPlace(e *syntax.FieldE) Ty {
 	return ft
 }
 
-// rootVar is the variable a field path x.f.g starts from, if any.
+// rootVar is the variable a place x.f.g (or a[i], r.f[i]) starts from,
+// if any.
 func rootVar(e syntax.Expr) *syntax.VarE {
 	for {
 		switch x := e.(type) {
@@ -415,6 +434,8 @@ func rootVar(e syntax.Expr) *syntax.VarE {
 			return x
 		case *syntax.FieldE:
 			e = x.X
+		case *syntax.IndexE:
+			e = x.Arr
 		default:
 			return nil
 		}
@@ -453,6 +474,14 @@ func (fs *fstate) borrowAny(e syntax.Expr) Ty {
 			}
 		default:
 			errf(fe.Pos, "'%s' is %s, which cannot be borrowed", describe(fe), shape(t))
+		}
+		return t
+	}
+	if ie, ok := e.(*syntax.IndexE); ok {
+		// An element of an array of a linear enum, borrowed in place.
+		t := fs.index(ie)
+		if !isLinear(t) {
+			errf(ie.Pos, "'%s' is %s, which is copied rather than borrowed", describe(ie), shape(t))
 		}
 		return t
 	}
@@ -546,6 +575,9 @@ func (fs *fstate) wantBool(e syntax.Expr, t Ty) static.Term {
 // what a loop over a list needs: 'while cur != Nil { ... }'. It returns
 // nil for comparisons it does not handle.
 func (fs *fstate) tagTest(e *syntax.BinE) Ty {
+	if ie, ok := e.L.(*syntax.IndexE); ok {
+		return fs.elemTagTest(e, ie) // linarr.go
+	}
 	x, okx := e.L.(*syntax.VarE)
 	c, okc := e.R.(*syntax.VarE)
 	if !okx || !okc {
@@ -559,6 +591,16 @@ func (fs *fstate) tagTest(e *syntax.BinE) Ty {
 	if !ok {
 		return nil
 	}
+	return fs.tagTestOf(e, x.Name, et, func() {
+		fs.use(x) // read, not moved: only the tag is looked at
+		x.RT = rtOf(b.ty)
+	})
+}
+
+// tagTestOf is tagTest once the left side is known to be a value of
+// type et, named name in messages; look borrows it.
+func (fs *fstate) tagTestOf(e *syntax.BinE, name string, et TyEnum, look func()) Ty {
+	c := e.R.(*syntax.VarE)
 	def := fs.c.enums.at(et.Name)
 	if def.Simple {
 		return nil // an ordinary comparison
@@ -571,13 +613,12 @@ func (fs *fstate) tagTest(e *syntax.BinE) Ty {
 		errf(c.Pos, "'%s' is not a variant of %s", c.Name, def.Name)
 	}
 	if len(v.Fields) > 0 {
-		throw(diag.Errorf(c.Pos, "'%s %s %s' needs a variant without fields, but '%s' has fields", x.Name, e.Op, c.Name, c.Name).
-			Note("use 'match %s { %s => ..., ... }' to look inside", x.Name, patternHint(v)))
+		throw(diag.Errorf(c.Pos, "'%s %s %s' needs a variant without fields, but '%s' has fields", name, e.Op, c.Name, c.Name).
+			Note("use 'match %s { %s => ..., ... }' to look inside", name, patternHint(v)))
 	}
-	fs.use(x) // read, not moved: only the tag is looked at
-	x.RT = rtOf(b.ty)
+	look()
 	c.Ctor = ctorRef(v)
-	c.RT = x.RT
+	c.RT = rtOf(et)
 	var is static.Term
 	if def.Tagged {
 		is = static.Eq(et.Idx[0], v.tagConst())
@@ -585,7 +626,7 @@ func (fs *fstate) tagTest(e *syntax.BinE) Ty {
 		// The variant is not part of the type. 'is' says it is v: then
 		// v's 'where' holds, and otherwise some other variant's does,
 		// with fresh names for that variant's own indices.
-		iv := fs.fresh(x.Name+" == "+v.Name, static.SBool)
+		iv := fs.fresh(name+" == "+v.Name, static.SBool)
 		is = iv
 		fs.assume(static.Implies(iv, fs.variantFacts(v, def.inst(et.Idx))))
 		var others []static.Term
@@ -595,7 +636,7 @@ func (fs *fstate) tagTest(e *syntax.BinE) Ty {
 			}
 			m := def.inst(et.Idx)
 			for _, l := range w.Locals {
-				m[l.ID] = fs.localVar(w, l, x.Name, fmt.Sprintf("'%s' tested on line %d", x.Name, x.Pos.Line))
+				m[l.ID] = fs.localVar(w, l, name, fmt.Sprintf("'%s' tested on line %d", name, e.L.Info().Pos.Line))
 			}
 			others = append(others, fs.variantFacts(w, m))
 		}
@@ -946,6 +987,9 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 			throw(diag.Errorf(s.Pos, "cannot write into the text '%s': texts are immutable", exprName(s.Arr)).
 				Note("build a new one with append_byte, append_text, concat or slice"))
 		}
+		if fs.c.linElem(a.Elem) {
+			throw(linStoreErr(s, a))
+		}
 		i := fs.wantInt(s.Idx, fs.infer(s.Idx))
 		fs.boundsCheck(s.Idx.Info().Pos, s.Arr, i, a)
 		vt := fs.infer(s.Val)
@@ -1082,7 +1126,7 @@ func (fs *fstate) checkAnnot(s *syntax.LetS, t Ty) {
 		}
 	case *syntax.TArr:
 		at, ok := t.(TyArr)
-		if !ok || at.Elem != fs.c.elemOf(a.Elem) {
+		if !ok || at.Elem != fs.c.arrElemOf(a.Elem) {
 			errf(s.Pos, "'%s' is annotated as an array but the value is %s", s.Name, shape(t))
 		}
 		want := conv(a.Len, look, nil)

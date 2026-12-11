@@ -1,0 +1,4 @@
+// expect: arrays cannot hold records directly in this version
+type box { v: int }
+fn f(a: &arr(box, n)) -> int { 0 }
+fn main() { }

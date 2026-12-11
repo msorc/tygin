@@ -169,8 +169,11 @@ fn main() {
 }
 ```
 
-Records cannot be held by arrays or `var`s. Channels carry them as
-messages, moved with everything they own (see
+Records cannot be held by arrays or `var`s directly. To keep
+many records in an array, put them in a slot enum (`enum slot { Empty,
+Full(o: order) }`) and use `arr(slot, n)`: see
+[Arrays of linear values](arrays.md#arrays-of-linear-values). Channels carry
+records as messages, moved with everything they own (see
 [Concurrency](concurrency.md#sending-records-and-lists)).
 `apps/portfolio.tygin` combines all of this: a portfolio owning a list of
 customer records and an array of limits, a record holding a record, and

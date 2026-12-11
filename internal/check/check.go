@@ -98,7 +98,7 @@ func parallel(n int, check func(i int) []*diag.Error) [][]*diag.Error {
 }
 
 var builtins = map[string]bool{
-	"len": true, "arr_new": true, "free": true, "print": true, "println": true, "read_int": true, "read_byte": true,
+	"len": true, "arr_new": true, "replace": true, "free": true, "print": true, "println": true, "read_int": true, "read_byte": true,
 	"channel": true, "send": true, "recv": true, "clone": true, "close": true, "sleep_ms": true,
 }
 

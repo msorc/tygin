@@ -17,13 +17,17 @@ fn main() {
 
 ## Element types
 
-Elements are plain `int`, `bool`, `str` or an enum.
+Elements are plain `int`, `bool`, `str` or an enum, written without
+indices. An enum may be a linear one (a list, or a slot holding a
+record): see [Arrays of linear values](#arrays-of-linear-values).
 
 - For `int` and `bool` arrays the checker tracks the contents: a write
   `a[i] = v` is known afterwards, and contracts can say `a[i] == 0` or
   `sorted(a, n)` ([Specifications](specs.md)).
 - `str` and enum elements carry no per-element indices, so a read from an
-  `arr(Color, n)` is *some* `Color`, but not which one.
+  `arr(Color, n)` is *some* `Color`, but not which one. An indexed enum
+  works the same way: an element of `arr(list, n)` is a `list(m)` for
+  some `m`, with the enum's invariant (`m >= 0`).
 
 ## Borrowing
 
@@ -184,3 +188,110 @@ A `var` array is still linear. The rules:
 
 In C a `var` array is a local array struct, and assignment copies the
 struct (the pointer and length), not the elements.
+
+## Arrays of linear values
+
+An array can hold a linear enum: a list, a tree, or a *slot* that may
+hold a record. Each element is owned by the array, so the array still
+has one owner and is used up once, and no element is ever copied or
+dropped without being freed:
+
+```tygin
+enum State { Created, Paid }
+
+type order(s: State, p) requires p >= 0 {
+  state: State(s),
+  price: int(p),
+}
+
+impl order {
+  fn new_order(price: nat) -> order(Created, price) =
+    order { state: Created, price: price }
+
+  fn pay(o: order(Created, p)) -> order(Paid, p) {
+    let order { price } = o;
+    order { state: Paid, price: price }
+  }
+}
+
+enum slot { Empty, Full(o: order) }
+
+// Pays the order in slot i, if there is an unpaid one.
+fn pay_at(book: &arr(slot, n), i: int) -> bool requires 0 <= i && i < n =
+  match replace(book, i, Empty) {
+    Empty => false,
+    Full(o) => {
+      if o.state == Created {
+        free(replace(book, i, Full(pay(o))));  // frees the Empty put there
+        true
+      } else {
+        free(replace(book, i, Full(o)));
+        false
+      }
+    }
+  }
+
+// Looks at slot i in place.
+fn price_at(book: &arr(slot, n), i: int) -> int requires 0 <= i && i < n =
+  match book[i] { Empty => 0, Full(o) => o.price }
+
+fn main() {
+  let book = arr_new(100, Empty);  // every slot is the one shared Empty
+  free(replace(book, 7, Full(new_order(30))));
+  println(pay_at(book, 7));    // true
+  println(pay_at(book, 7));    // false: already paid
+  println(price_at(book, 7));  // 30
+  free(book);                  // frees the order in slot 7 too
+}
+```
+
+The element type is written without indices (`arr(slot, n)`,
+`arr(list, n)`): each element has some indices of its own, which a read
+learns fresh, with the enum's invariant. The rules:
+
+- **`a[i]` borrows the element in place**, like a field `r.f` of a
+  record. `match a[i] { ... }` is a borrowed match (its payload parts are
+  read-only), `a[i] == V` tests the tag against a variant `V` without
+  fields, and `f(a[i])` lends it to a `&` parameter (`length(lists[i])`).
+  Using it by value is an error: "cannot move an element out of the array".
+- **`replace(a, i, v)`** moves `v` into slot `i` and returns the old
+  element, owned (it requires `0 <= i < len(a)`, proved like any index).
+  The result must be used up like any linear value, typically by a
+  `match` or `free`. `a[i] = v` is rejected on such arrays: the old
+  element would be lost. To change an element, take it out with
+  `replace`, change it and put it back, as `pay_at` does.
+- **`arr_new(n, V)`** needs a variant `V` without fields (`Empty`,
+  `Nil`): every slot points at the same shared, static node, which
+  `free` leaves alone. Any other value cannot fill every slot: "arr_new
+  can fill an array of the linear enum ... only with a variant without
+  fields".
+- **`free(a)`** frees every element (with everything it holds) and then
+  the array.
+- `replace` writes the array, so `a` must be owned or a `&` parameter (or
+  a field of one), not a part of a borrowed value. A function that
+  replaces into a `&` parameter is a writer, so it cannot get a read-only
+  array either.
+- While a `match a[i]` looks into an element, its arms may not change
+  `a` (by `replace`, or by passing it to a function that may) nor use
+  it up: the element they borrow from could be swapped out and freed.
+  Swap the element out first (`match replace(a, i, Empty) { ... }`) or
+  change the array after the `match`.
+- A call cannot get an element and the array it is in when it may write
+  or consume the array (`put(a[0], a)`), and `replace(a, i, a[j])` is
+  moving an element out, so it is rejected too.
+- Such arrays can be `var`s, `&` parameters, results, record fields and
+  enum payloads (`type shelf(k) { bins: arr(list, k) }`, then
+  `replace(s.bins, i, v)` through a `&shelf(k)`). Records cannot be
+  elements directly (`arr(order, n)`): no built-in could fill such an
+  array, so put them in a slot enum as above. A channel message can be
+  a list or a record, but not an array of them.
+- Generic functions over `arr(T, n)` are checked per instance: one that
+  reads `a[i]` by value is rejected for a linear `T`.
+
+`apps/order_book.tygin` keeps 100 orders this way, each a state-indexed
+record whose transitions are its impl functions, and proves its revenue
+is never negative; `examples/linear_arrays.tygin` keeps buckets of lists.
+
+In C an element of a linear enum is a node pointer, `replace` swaps two
+pointers, and `free` drops each element before freeing the buffer. Like
+every array access, none of this has a runtime check.

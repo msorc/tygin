@@ -449,6 +449,9 @@ func (fs *fstate) writeField(s *syntax.AssignIdxS, fe *syntax.FieldE) {
 	const what = "cannot write into this array"
 	a := fs.borrow(s.Arr)
 	b, parts := fs.fieldTarget(fe, what)
+	if fs.c.linElem(a.Elem) {
+		throw(linStoreErr(s, a))
+	}
 	j := -1
 	if a.Data != nil {
 		j = fs.slotOf(b, parts, fe, what)
@@ -502,6 +505,12 @@ func (fs *fstate) writableArg(arg syntax.Expr, p ParamSig, fn string) {
 	case *syntax.VarE:
 		if fs.readOnly(a) {
 			throw(readOnlyErr(a, a.Pos, what))
+		}
+	case *syntax.IndexE:
+		// An element: nothing about it is tracked (each read is fresh),
+		// but the array must be one we may change.
+		if root := rootVar(a); root != nil && fs.readOnly(root) {
+			throw(readOnlyErr(root, a.Pos, what))
 		}
 	case *syntax.FieldE:
 		b, parts := fs.fieldTarget(a, what)

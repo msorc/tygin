@@ -68,5 +68,6 @@ fn f(x: int) -> int {
 | `open_read(path)`, `open_write(path)`, `read_line_from(f)`, `write_text(f, x)`, `close_file(f)`, `remove_file(path)`, `process_id()` | Files: linear handles, a failed open is `OpenFailed(code)` ([Texts and files](text-and-files.md)) |
 | `sleep_ms(ms)` | Wait `ms >= 0` milliseconds (proved); in a task, other tasks run meanwhile |
 | `arr_new(n, v)` | A new array of `n` copies of `v` ([Arrays](arrays.md)) |
+| `replace(a, i, v)` | Put `v` into slot `i` of an array of a linear enum and return the old element ([Arrays of linear values](arrays.md#arrays-of-linear-values)) |
 | `len(a)` | The length of an array |
-| `free(a)` | Release an array |
+| `free(a)` | Release an array (with its elements, if they are linear) |

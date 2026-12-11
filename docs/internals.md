@@ -19,6 +19,7 @@ source ─▶ load   (parse the file and its imports, merge into one program)
 | | `generic.go` | Type-argument inference and instantiation |
 | | `passthru.go` | Indices through type parameters: the pass-through summaries of generic bodies, stated as `ensures` of each instance |
 | | `call.go` | Calls, built-ins, index unification, termination |
+| | `linarr.go` | Arrays of linear enums: `a[i]` as a borrowed place, `replace(a, i, v)`, `arr_new` with a variant without fields, `a[i] == V`, and the rule that a borrowed `match` on an element may not change its array |
 | | `scc.go` | Recursive groups: SCCs of the syntactic call graph (generic templates as one node, `spawn` not an edge), missing `decreases` in a group, the measure check at calls inside a group |
 | | `text.go` | Owned texts (`text(n)` is an array of bytes, `TyArr` with `Elem` `RByte`), files (`TyFile`), their built-ins, and the built-in enums `line`, `opened` and `maybe_int`, parsed from Tygin source and added to programs that use them |
 | | `recover.go` | Error recovery: statement-level recovery from structural errors, the poison type `TyErr`, lenient linear values, poison variables |

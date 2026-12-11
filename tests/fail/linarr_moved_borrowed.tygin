@@ -1,0 +1,7 @@
+// expect: 'a' is both moved and borrowed in this call
+enum slot { Empty, Full(v: int, next: slot) }
+fn eat(s: &slot, a: arr(slot, n)) { free(a); }
+fn main() {
+  let a = arr_new(3, Empty);
+  eat(a[0], a);
+}
