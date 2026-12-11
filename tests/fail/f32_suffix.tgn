@@ -1,0 +1,4 @@
+// expect: the only suffix is f32
+fn main() {
+  println(1.5f);
+}

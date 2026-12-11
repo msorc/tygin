@@ -171,6 +171,9 @@ func TypeString(t TypeExpr) string {
 	case *TStr:
 		return "str"
 	case *TFloat:
+		if t.W32 {
+			return "f32"
+		}
 		return "float"
 	case *TU64:
 		return "u64"
@@ -269,7 +272,7 @@ func (c *cloner) expr(e Expr) Expr {
 	case *StrE:
 		return &StrE{Node: node(e.Node), Val: e.Val}
 	case *FloatE:
-		return &FloatE{Node: node(e.Node), Val: e.Val, Text: e.Text}
+		return &FloatE{Node: node(e.Node), Val: e.Val, Text: e.Text, F32: e.F32}
 	case *UnitE:
 		return &UnitE{Node: node(e.Node)}
 	case *VarE:
@@ -433,7 +436,7 @@ func (c *cloner) ty(t TypeExpr) TypeExpr {
 	case *TStr:
 		return &TStr{Pos: t.Pos}
 	case *TFloat:
-		return &TFloat{Pos: t.Pos}
+		return &TFloat{Pos: t.Pos, W32: t.W32}
 	case *TU64:
 		return &TU64{Pos: t.Pos, Idx: c.expr(t.Idx)}
 	case *TArr:

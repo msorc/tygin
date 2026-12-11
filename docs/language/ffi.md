@@ -75,15 +75,16 @@ type has one C representation:
 | `u64` | `uint64_t` | the full unsigned range ([u64](overflow.md#u64-unsigned-64-bit-integers)); `&arr(u64, n)` is `const uint64_t *` |
 | `bool` | `int` | C's `int`: the result is true when nonzero, so `isdigit`, `isalpha` work as `-> bool`; a C function declared with `bool` or `_Bool` is fine too (0 or 1) |
 | `float` | `double` | an `ensures` may state facts about it (`ensures result >= 0.0`), trusted like any other (see [Floats](floats.md)) |
+| `f32` | `float` | likewise (`ensures result >= 0.0f32`); a prototype, so never promoted to `double` |
 | `str` | `const char *` | NUL-terminated; a returned `str` must stay valid for the whole run and is never freed |
 | unit result (or none) | `void` | |
 | `&text(n)` | `const char *data, int64_t len` | two C parameters; `data[len]` is `0` |
 | `text(n)` | `char *data, int64_t len` | C owns the buffer and must `free(data)` |
-| `&arr(int, n)` | `const int64_t *data, int64_t len` | `&arr(bool, n)`: `const bool *`; `&arr(float, n)`: `const double *`; `&arr(u8, n)`: `const uint8_t *` (likewise the other fixed widths) |
+| `&arr(int, n)` | `const int64_t *data, int64_t len` | `&arr(bool, n)`: `const bool *`; `&arr(float, n)`: `const double *`; `&arr(f32, n)`: `const float *`; `&arr(u8, n)`: `const uint8_t *` (likewise the other fixed widths) |
 | `arr(int, n)` | `int64_t *data, int64_t len` | likewise `bool *`, `double *`; C owns the buffer and must `free(data)` |
 | an extern type, owned or `&` | `void *` | |
 
-Results are `int`, `nat`, a fixed-width int, `bool`, `float`, `str`, unit or an extern type: C
+Results are `int`, `nat`, a fixed-width int, `bool`, `float`, `f32`, `str`, unit or an extern type: C
 cannot build a Tygin array, text or record. Anything else in a
 signature is an error that lists these types.
 

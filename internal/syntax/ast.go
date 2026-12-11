@@ -28,6 +28,7 @@ const (
 	RFn     // a function value: Elems are the parameters, Elem the result
 	RDyn    // a trait object 'dyn Tr' (Name is the trait): a box and a method table
 	RU64    // an unsigned 64-bit integer: uint64_t
+	RF32    // an f32: C float (RFloat is a double)
 )
 
 type RType struct {
@@ -88,6 +89,7 @@ type (
 		Node
 		Val  float64
 		Text string
+		F32  bool // an f32 literal (suffix f32): Val is a binary32 value
 	}
 	UnitE struct{ Node }
 	VarE  struct {
@@ -555,9 +557,13 @@ type (
 		Pos   diag.Pos
 		Fixed string
 	}
-	TUnit  struct{ Pos diag.Pos }
-	TStr   struct{ Pos diag.Pos }
-	TFloat struct{ Pos diag.Pos }
+	TUnit struct{ Pos diag.Pos }
+	TStr  struct{ Pos diag.Pos }
+	// TFloat is a float: a C double, or with W32 an f32 (a C float).
+	TFloat struct {
+		Pos diag.Pos
+		W32 bool
+	}
 	// TU64 is an unsigned 64-bit integer: its own kind of value, with
 	// arithmetic modulo nothing (checked to stay in 0..2^64 - 1) and
 	// explicit wrapping (check/u64.go). It never mixes with int.

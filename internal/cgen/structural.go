@@ -150,6 +150,10 @@ func (g *gen) showStmt(t syntax.TypeExpr, x string) string {
 		return fmt.Sprintf("tl_sb_str(sb, (%s) ? \"true\" : \"false\");", x)
 	case *syntax.TFloat:
 		g.float = true
+		if t.W32 {
+			g.f32 = true
+			return fmt.Sprintf("{ char b_%d[40]; tl_f32_fmt(b_%d, sizeof b_%d, %s); tl_sb_str(sb, b_%d); }", n, n, n, x, n)
+		}
 		return fmt.Sprintf("{ char b_%d[40]; tl_float_fmt(b_%d, sizeof b_%d, %s); tl_sb_str(sb, b_%d); }", n, n, n, x, n)
 	case *syntax.TStr:
 		return fmt.Sprintf("{ const char *s_%d = %s; tl_sb_quoted(sb, s_%d, strlen(s_%d)); }", n, x, n, n)

@@ -399,7 +399,13 @@ func (s *Solver) check(vars []*Var, hyps []Term, goal Term) (Result, map[string]
 		fmt.Fprintf(&b, "(declare-const v%d %s)\n", k, used[id].S.smt())
 	}
 	b.WriteString(canon)
-	return s.answer(b.String(), order)
+	r, m, err := s.answer(b.String(), order)
+	for id, v := range used {
+		if v.S == SF32 && m[id] != "" {
+			m[id] = f32Value(m[id]) // float.go
+		}
+	}
+	return r, m, err
 }
 
 // answer asks a canonical script (variables v0, v1, ... standing for

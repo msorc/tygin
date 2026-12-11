@@ -1,0 +1,7 @@
+// expect: expected int, found f32
+fn main() {
+  let a = arr_new(4, 0);
+  let x = 1.0f32;
+  println(a[x]);
+  free(a);
+}

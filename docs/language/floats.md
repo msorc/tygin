@@ -1,6 +1,7 @@
 # Floats
 
-`float` is a 64-bit IEEE 754 double (C `double`). Floats are for
+`float` is a 64-bit IEEE 754 double (C `double`); `f32` is a 32-bit
+IEEE 754 single (C `float`, [below](#f32-32-bit-floats)). Floats are for
 measurements, averages and geometry. The checker knows their values the
 way the hardware computes them (IEEE comparisons, NaN and infinities,
 rounding to nearest), so contracts may state signs and bounds of floats
@@ -239,7 +240,97 @@ float), Rect(w: float, h: float) }`), arrays (`arr(float, n)`,
 elements), generic type arguments (`option[float]`, `id[T =
 float](x)`) and channels (`channel[T = float](4)`, `sender[float]`).
 
+`f32` goes in all the same places (`arr(f32, n)`, `option[f32]`,
+`channel[T = f32](4)`, `T = f32`).
+
 `examples/floats.tgn` has Newton's method, mean and variance, `argmax`,
 shapes and points; `examples/float_facts.tgn` has contracts over floats
 (clamping, bucketing with `to_int`, a root mean square that is never
 negative, exact float counting).
+
+## f32: 32-bit floats
+
+`f32` is an IEEE 754 binary32 value, a C `float`: half the memory of a
+`float` (`arr(f32, n)` is a buffer of C floats, as graphics and audio
+libraries and file formats expect) with about 7 significant digits.
+It is a type of its own: f32s and floats never mix implicitly, in code
+and in contracts, just as ints and floats do not.
+
+```tygin
+fn scale(xs: &arr(f32, n), k: f32) requires !is_nan(k) {
+  for i in 0..n {
+    xs[i] = xs[i] * k;
+  }
+}
+
+fn main() {
+  let xs = arr_new(3, 0.5f32);
+  scale(xs, 3.0f32);
+  println(xs[0]);                 // 1.5
+  let d = to_float(xs[1]) / 3.0;  // to a float: exact
+  println(to_f32(d));             // 0.5, rounded to the nearest f32
+  free(xs);
+  println(0.1f32 + 0.2f32);  // 0.3: the f32 sum, printed as an f32
+}
+```
+
+**Literals** carry the suffix `f32`: `1.5f32`, `2f32`, `1e-3f32`,
+`1_000.5f32`. The digits are read straight into the nearest f32 (one
+rounding, like C's `1.5f`); a literal beyond the largest f32 (about
+`3.4028235e38`) is an error. A literal without the suffix is a `float`,
+also next to an f32: `x * 2.0` with `x: f32` is an error whose note says
+to write `2.0f32`. `tygin fmt` keeps the literal as written.
+
+**Conversions** are explicit and named after the type they produce:
+
+| Built-in | Meaning |
+|---|---|
+| `to_f32(x)` | A `float` or an int (or a `u64`) as an f32, rounded to the nearest f32: exact for integers up to `2^24 = 16777216` in magnitude; a float beyond the f32 range becomes an infinity; NaN stays NaN |
+| `to_float(x)` | An f32 as a `float`: exact (every f32 is a double) |
+| `to_int(x)` | Truncates toward zero, saturates, NaN is 0, as for floats |
+| `f32_to_text(x)` | The digits `print` writes for the f32 (shortest round trip for an f32); free the text |
+| `parse_f32(t)` | Borrows a text; `maybe_f32`: `IsF32(value)` or `NotF32`, with `parse_float`'s syntax, read straight into the nearest f32 |
+
+The operators, `is_nan`, `is_finite`, and the math built-ins `sqrt`,
+`floor`, `ceil`, `fabs`, `round`, `pow`, `exp`, `log`, `sin`, `cos`,
+`tan` and `atan2` take f32s too and then return an f32 (all arguments of
+one call have the same width), computed by C's float functions (`sqrtf`,
+...) in single precision. `pi()` is a float: `to_f32(pi())` is the f32
+nearest to pi. There is no f32 `random_float`: write
+`to_f32(random_float())` (which may round up to `1.0f32`).
+
+**What the checker knows.** The model is the one above with binary32's
+rounding: the error of a finite result is within `|a| * 2^-24 + 2^-149`,
+rounding is infinite exactly from `2^128 - 2^103` (just above the
+largest f32, `3.4028235e38`) on, a value that is already an f32 (an f32
+literal, variable or rounded result) is a fixed point, and integers up
+to `2^24` are exact. So `count == to_f32(i)` is an invariant of a loop
+that adds `1.0f32` up to 1000 times, but not beyond 16777216; and
+`is_finite(x * x)` for `x <= 1e20f32` fails, where it holds for floats.
+Rounding to f32 and to double are different functions to the checker:
+nothing f32-specific is assumed of float arithmetic and the other way
+round. `to_float(x)` of an f32 is exact; `to_f32(to_float(x)) == x` is
+proved for a finite `x`. Counterexamples show f32 values the way an f32
+prints (`x = 0.1`; a value the checker picked between two f32s is
+shown with a `~`, as for floats).
+
+**The C side.** An f32 is a C `float` and its arithmetic is single
+precision: the generated C never mixes floats and doubles (the checker
+rejects it), literals are C float literals (`0.1f`), the math built-ins
+call libm's float functions, and printing widens exactly before calling
+`snprintf`. On x86-64 (SSE) and arm64, `float` arithmetic has no excess
+precision; with `-ffp-contract=off` (always passed) nothing is fused.
+The tests in `examples/f32.tgn` check this at run time: ten additions of
+`0.1f32` give `1.0000001`, where computing in double and rounding once
+would give `1.0`.
+
+**Printing** an f32 writes the shortest decimal that reads back as the
+same f32 (`0.1f32` prints `0.1`, `to_float(0.1f32)` prints
+`0.10000000149011612`), with the same rules as for floats otherwise
+(`.0` on integral values, exponents from `1e16` and below `0.0001`,
+`inf`, `nan`). f-text holes take f32s (`{x:.2}` too), and so do
+`expect_eq` (both sides f32) and `black_box`.
+
+`examples/f32.tgn` has a clamp, a histogram indexed by `to_int`, exact
+counting, a record and an enum with f32 fields, and test fns that check
+the C arithmetic.

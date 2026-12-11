@@ -94,6 +94,9 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 	case *syntax.BoolE:
 		return static.Bool(e.Val)
 	case *syntax.FloatE:
+		if e.F32 {
+			return static.F32(float32(e.Val), e.Text)
+		}
 		return static.Float(e.Val, e.Text)
 	case *syntax.TryE:
 		if e.Bad != nil {
@@ -113,7 +116,7 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 				throwIf(s.opaque, diag.Errorf(e.Pos, "'%s' is an array; in a static expression write len(%s) for its length", e.Name, e.Name))
 			case s.chanLeft != nil:
 				errf(e.Pos, "'%s' is a counted channel endpoint; in a static expression write len(%s) for the messages it has left", e.Name, e.Name)
-			case s.other == "float":
+			case s.other == "float" || s.other == "f32":
 				throwIf(true, diag.Errorf(e.Pos, "'%s' is a float without a static value here", e.Name))
 			default:
 				throwIf(s.opaqueVal, diag.Errorf(e.Pos, "'%s' (%s) cannot appear in a static expression", e.Name, s.other))
@@ -129,7 +132,7 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 			wantSort(e.X, x, static.SInt)
 			return static.BitNot(x)
 		}
-		if e.Op == "-" && x.Sort() == static.SFloat {
+		if e.Op == "-" && static.IsFloatSort(x.Sort()) {
 			return static.FCall("fneg", x)
 		}
 		if e.Op == "-" {
@@ -141,7 +144,7 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 	case *syntax.BinE:
 		l := conv(e.L, look, implicit)
 		r := conv(e.R, look, implicit)
-		if l.Sort() == static.SFloat || r.Sort() == static.SFloat {
+		if static.IsFloatSort(l.Sort()) || static.IsFloatSort(r.Sort()) {
 			switch e.Op {
 			case "&&", "||", "==>":
 			default:
@@ -363,7 +366,7 @@ func blockValue(e syntax.Expr) syntax.Expr {
 
 func wantSort(e syntax.Expr, t static.Term, s static.Sort) {
 	if t.Sort() != s {
-		if t.Sort() == static.SFloat {
+		if static.IsFloatSort(t.Sort()) {
 			throw(floatStatic(e.Info().Pos, "'"+srcText(e)+"' is a float"))
 		}
 		errf(e.Info().Pos, "expected a static %s here, found %s", s, t.Sort())
@@ -389,7 +392,7 @@ func (c *checker) elemOf(t syntax.TypeExpr) Elem {
 	case *syntax.TStr:
 		return Elem{Kind: syntax.RStr}
 	case *syntax.TFloat:
-		return Elem{Kind: syntax.RFloat}
+		return floatElem(t.W32)
 	case *syntax.TU64:
 		return u64Elem
 	case *syntax.TFn:
@@ -703,7 +706,7 @@ func (c *checker) elabSigPartial(d *syntax.FnDecl, index int) *Sig {
 				addStatic(p.Name, static.SBool)
 			}
 		case *syntax.TFloat:
-			addStatic(p.Name, static.SFloat)
+			addStatic(p.Name, floatSort(t.W32))
 		case *syntax.TU64:
 			if t.Idx == nil {
 				v := addStatic(p.Name, static.SInt)
@@ -1075,7 +1078,7 @@ func (c *checker) elabParam(s *Sig, d *syntax.FnDecl, p syntax.Param, names map[
 		et = TyStr{}
 		names[p.Name] = sym{other: "str"}
 	case *syntax.TFloat:
-		et = TyFloat{s.Names[p.Name]}
+		et = TyFloat{s.Names[p.Name], t.W32}
 	case *syntax.TU64:
 		if t.Idx == nil {
 			et = TyU64{s.Names[p.Name]}
@@ -1176,7 +1179,7 @@ func (c *checker) tupleType(t *syntax.TTuple, name string, lenless bool, look lo
 		case *syntax.TStr:
 			es[i] = TyStr{}
 		case *syntax.TFloat:
-			es[i] = TyFloat{fresh(part, static.SFloat)}
+			es[i] = TyFloat{fresh(part, floatSort(et.W32)), et.W32}
 		case *syntax.TU64:
 			v := static.Term(fresh(part, static.SInt))
 			if et.Idx != nil {
@@ -1302,9 +1305,9 @@ func (c *checker) retComp(s *Sig, d *syntax.FnDecl, name string, single bool, rt
 	case *syntax.TStr:
 		return TyStr{}
 	case *syntax.TFloat:
-		v := addExist(static.SFloat)
+		v := addExist(floatSort(t.W32))
 		bind(sym{term: v})
-		return TyFloat{v}
+		return TyFloat{v, t.W32}
 	case *syntax.TU64:
 		var v static.Term
 		if t.Idx != nil {

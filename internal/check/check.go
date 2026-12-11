@@ -678,7 +678,7 @@ func (fs *fstate) assume(t static.Term) {
 
 func (fs *fstate) bind(name string, ty Ty, borrowed bool, pos diag.Pos) *binding {
 	if f, ok := ty.(TyFloat); ok && f.Idx == nil {
-		ty = fs.someFloat(name) // a name stands for one value
+		ty = fs.someFloat(name, f.W32) // a name stands for one value
 	}
 	b := &binding{name: name, ty: ty, borrowed: borrowed, pos: pos}
 	fs.scope = &scope{name: name, b: b, up: fs.scope}
@@ -713,7 +713,7 @@ func (fs *fstate) look(name string) (sym, bool) {
 			if t.Idx != nil {
 				return sym{term: t.Idx}, true
 			}
-			return sym{other: "float"}, true
+			return sym{other: floatName(t.W32)}, true
 		case TyArr:
 			rows, grid := gridSym(t.Elem, t.Data, inInstanceOf(fs.sig.Decl))
 			return sym{arrLen: t.Len, arrData: t.Data, opaque: t.Data == nil, rows: rows, grid: grid}, true
@@ -1181,6 +1181,14 @@ func matchTy(want, got Ty, pos diag.Pos, solve func(want, have static.Term)) {
 		g, ok := got.(TyFloat)
 		if !ok {
 			bad()
+		}
+		if g.W32 != w.W32 {
+			conv := "to_float(x) (exact)"
+			if w.W32 {
+				conv = "to_f32(x) (rounds to the nearest f32)"
+			}
+			throw(diag.Errorf(pos, "expected %s, found %s", floatName(w.W32), floatName(g.W32)).
+				Note("f32 and float do not mix implicitly: convert with %s", conv))
 		}
 		if w.Idx != nil && g.Idx != nil {
 			solve(w.Idx, g.Idx)

@@ -897,7 +897,7 @@ func (c *checker) condTerm(e syntax.Expr, params map[string]Ty) (t static.Term) 
 			if ty.Idx != nil {
 				names[n] = sym{term: ty.Idx}
 			} else {
-				names[n] = sym{other: "float"}
+				names[n] = sym{other: floatName(ty.W32)}
 			}
 		case TyEnum:
 			names[n] = c.enumSym(ty)
@@ -948,7 +948,7 @@ func tyEq(a, b Ty) (static.Term, bool) {
 			return static.Bool(true), true
 		}
 	case TyFloat:
-		if _, ok := b.(TyFloat); ok {
+		if b, ok := b.(TyFloat); ok && a.W32 == b.W32 {
 			return static.Bool(true), true
 		}
 	case TyUnit:

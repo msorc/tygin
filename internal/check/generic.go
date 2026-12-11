@@ -59,7 +59,7 @@ func typeArg(t Ty) (syntax.TypeExpr, bool) {
 	case TyStr:
 		return &syntax.TStr{}, true
 	case TyFloat:
-		return &syntax.TFloat{}, true
+		return &syntax.TFloat{W32: t.W32}, true
 	case TyU64:
 		return &syntax.TU64{}, true
 	case TyUnit:
@@ -91,8 +91,8 @@ func elemTypeArg(e Elem) syntax.TypeExpr {
 		return &syntax.TBool{}
 	case syntax.RStr:
 		return &syntax.TStr{}
-	case syntax.RFloat:
-		return &syntax.TFloat{}
+	case syntax.RFloat, syntax.RF32:
+		return &syntax.TFloat{W32: e.Kind == syntax.RF32}
 	case syntax.RU64:
 		return &syntax.TU64{}
 	case syntax.REnum, syntax.RRec:
@@ -146,6 +146,9 @@ func (c *checker) explicitTypeArg(sa syntax.StaticArg) syntax.TypeExpr {
 		}
 		if v.Name == "u64" {
 			t = &syntax.TU64{Pos: v.Pos}
+		}
+		if v.Name == "f32" {
+			t = &syntax.TFloat{Pos: v.Pos, W32: true}
 		}
 	}
 	switch t := t.(type) {

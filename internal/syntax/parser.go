@@ -878,6 +878,12 @@ func (p *parser) typ() TypeExpr {
 		}
 		return ty
 	}
+	if t.Kind == Ident && t.Text == "f32" {
+		if p.is("(") || p.is("[") {
+			p.fail(t, "'f32' takes no indices or type arguments")
+		}
+		return &TFloat{Pos: t.Pos, W32: true}
+	}
 	if t.Kind == Ident && IsFixed(t.Text) {
 		if p.is("(") || p.is("[") {
 			p.fail(t, "'%s' takes no indices or type arguments: its values are ints in a fixed range; constrain one with 'requires' or a refined int(..)", t.Text)
@@ -1346,15 +1352,23 @@ func (p *parser) primary() Expr {
 		return ie
 	case t.Kind == FloatLit:
 		p.next()
-		v, err := strconv.ParseFloat(t.Text, 64)
+		num, f32 := strings.CutSuffix(t.Text, "f32")
+		bits := 64
+		if f32 {
+			bits = 32 // read as binary32 directly: one rounding, as C's 1.5f
+		}
+		v, err := strconv.ParseFloat(num, bits)
 		if err != nil {
+			if f32 {
+				p.fail(t, "f32 literal out of range (the largest f32 is about 3.4028235e38)")
+			}
 			p.fail(t, "float literal out of range")
 		}
 		spelling := t.Text
 		if t.Raw != "" {
 			spelling = t.Raw
 		}
-		return &FloatE{Node: Node{Pos: t.Pos}, Val: v, Text: spelling}
+		return &FloatE{Node: Node{Pos: t.Pos}, Val: v, Text: spelling, F32: f32}
 	case t.Kind == FmtLit:
 		p.next()
 		return p.fmtLit(t)

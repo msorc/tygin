@@ -587,6 +587,7 @@ var textPrelude = map[string]string{
 	"maybe_int":   "enum maybe_int { NotInt, IsInt(value: int) }",
 	"maybe_float": "enum maybe_float { NotFloat, IsFloat(value: float) }",
 	"maybe_u64":   "enum maybe_u64 { NotU64, IsU64(value: u64) }",
+	"maybe_f32":   "enum maybe_f32 { NotF32, IsF32(value: f32) }",
 	"env":         "enum env { Unset, Set(value: text) }",
 	"maybe":       "enum maybe[T: type] { Nothing, Just(value: T) }", // gradual.go
 	// The standard generic enums (errors.md): added only to programs
@@ -600,13 +601,14 @@ var preludeUsers = map[string]string{
 	"read_line": "line", "read_line_from": "line",
 	"open_read": "opened", "open_write": "opened",
 	"parse_int": "maybe_int", "get_env": "env", "parse_float": "maybe_float", "parse_u64": "maybe_u64",
-	"try_get": "maybe", "try_div": "maybe",
+	"parse_f32": "maybe_f32", "try_get": "maybe", "try_div": "maybe",
 }
 
 var preludeVariants = map[string]string{
 	"Eof": "line", "Line": "line",
 	"OpenFailed": "opened", "Opened": "opened",
 	"NotInt": "maybe_int", "IsInt": "maybe_int", "NotFloat": "maybe_float", "IsFloat": "maybe_float", "NotU64": "maybe_u64", "IsU64": "maybe_u64",
+	"NotF32": "maybe_f32", "IsF32": "maybe_f32",
 	"Unset": "env", "Set": "env",
 	"Nothing": "maybe", "Just": "maybe",
 	"Ok": "result", "Err": "result", "None": "option", "Some": "option",

@@ -508,7 +508,15 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 		case TyFloat:
 			g, ok := got.(TyFloat)
 			if !ok {
-				errf(pos, "argument '%s' should be float, found %s", pname, shape(got))
+				errf(pos, "argument '%s' should be %s, found %s", pname, floatName(want.W32), shape(got))
+			}
+			if g.W32 != want.W32 {
+				conv := "to_float(x) (exact)"
+				if want.W32 {
+					conv = "to_f32(x) (rounds to the nearest f32)"
+				}
+				throw(diag.Errorf(pos, "argument '%s' should be %s, found %s", pname, floatName(want.W32), floatName(g.W32)).
+					Note("f32 and float do not mix implicitly: convert with %s", conv))
 			}
 			if want.Idx != nil {
 				unify(want.Idx, fs.fval(g, pname), pos, pname)

@@ -53,7 +53,7 @@ Declarations (top level, any order; lemmas may only call earlier lemmas):
 | `checked fn f(...) ...` | unproved indices, divisors and `match` coverage become runtime checks (exit status 4); everything else is proved |
 | `trusted fn f(...) ensures Q { ... }` | a checked fn whose own `ensures` and result indices are not proved (callers trust them); all other obligations proved; `assume P;` allowed only here |
 
-Types: `int`, `nat`, `u8`, `u16`, `u32`, `i8`, `i16`, `i32` (ints with a range), `u64` (unsigned 64-bit, its own arithmetic), `bool`, `float`, `str`, `unit`, `int(e)`, `bool(e)`,
+Types: `int`, `nat`, `u8`, `u16`, `u32`, `i8`, `i16`, `i32` (ints with a range), `u64` (unsigned 64-bit, its own arithmetic), `bool`, `float`, `f32` (C float; literals `1.5f32`), `str`, `unit`, `int(e)`, `bool(e)`,
 `arr(T, n)`, `&arr(T, n)` (borrow), `text(n)`, `&text(n)`, `file`,
 `sender[T]`, `receiver[T]`, `sender[T](k)` (counted), enum and record
 names with or without indices (`order(Paid, p)`, `order` = some indices).
@@ -98,6 +98,7 @@ Built-ins:
 | `pow(x, y)`, `exp`, `log`, `sin`, `cos`, `tan`, `atan2(y, x)`, `round`, `pi()` | float math; `round` and `pi()` are exact for the checker, the others give no facts; names reserved (an `extern fn` binds C `pow` as `c_pow`) |
 | `f"a {x} b {y:5} {z:.2} {t:<8}"` | interpolated owned `text` (free it); holes: int, float, bool, str, borrowed text, simple enum; `{{`/`}}` braces; `:5` width, `:<5` left-aligned, `:.N` float precision; `print`/`println`/`write_text` take it as a temporary and free it, so `println(f"n = {n}")` needs no `let` (anywhere else a temporary is a leak) |
 | `parse_float(t)`, `float_to_text(x)` | `IsFloat(v)` / `NotFloat` (whole text, decimal only); owned text |
+| `to_f32(x)`, `parse_f32(t)`, `f32_to_text(x)` | f32 (C float): from a float or int, rounded; `IsF32(v)` / `NotF32`; owned text. `to_float(x)` of an f32 is exact |
 | `now_ms()`, `wall_time_s()` | monotonic ms (`>= 0`), Unix seconds |
 | `abort(msg)` | stops the program (exit 4, `tygin: aborted: msg`); the code after it is unreachable to the checker |
 | `random_int(lo, hi)`, `random_float()`, `seed_random(s)` | needs `lo < hi`, result in `[lo, hi)`; float in `[0, 1)`; seed for repeatable runs |
@@ -1254,6 +1255,52 @@ fn main() {
   and `sender[float]`. `println` prints the shortest round-trip decimal
   (`0.30000000000000004`, `100.0`, `1e-05`).
 
+### f32
+
+```tygin
+// f32 is a C float (IEEE single). Literals need the suffix f32; f32 and
+// float never mix: to_f32(x) rounds a float or int, to_float(x) widens
+// an f32 exactly.
+fn mean32(a: &arr(f32, n)) -> f32 requires n > 0 && n <= 1000000 {
+  var s = 0.0f32;
+  for i in 0..n {
+    s = s + a[i];
+  }
+  s / to_f32(n)
+}
+
+fn unit_clamp(x: f32) -> (r: f32)
+  requires !is_nan(x)
+  ensures 0.0f32 <= r && r <= 1.0f32
+{
+  if x < 0.0f32 {
+    0.0f32
+  } else if x > 1.0f32 {
+    1.0f32
+  } else {
+    x
+  }
+}
+
+fn main() {
+  let xs = arr_new(3, 0.1f32);
+  println(mean32(xs));       // 0.1
+  println(to_float(xs[0]));  // 0.10000000149011612
+  free(xs);
+  println(unit_clamp(sqrt(2.0f32)));  // 1.0
+  println(to_f32(0.1) == 0.1f32);     // true
+}
+```
+
+- `x * 2.0` with `x: f32` is an error ("write the literal as an f32:
+  2.0f32"); so is `x >= 0.0` in a contract. `to_f32(i)` is exact up to
+  `2^24`; f32 overflows above `3.4028235e38` (`is_finite(x * x)` fails
+  for `x <= 1e20f32`). Math built-ins (`sqrt`, `floor`, `fabs`, `pow`,
+  ...) take and return f32s; `pi()` is a float (`to_f32(pi())`).
+  `f32_to_text(x)`, `parse_f32(t)` (`IsF32(v)` / `NotF32`); `print`,
+  f-texts, `expect_eq` show the shortest decimal for the f32 (`0.1`).
+  `arr(f32, n)` is a C `float *` buffer in `extern fn`s.
+
 ## Imports
 
 ```
@@ -1472,7 +1519,7 @@ fn main() {
 }
 ```
 
-- C sees `int` as `int64_t`, `bool` as `bool`, `float` as `double`,
+- C sees `int` as `int64_t`, `bool` as `bool`, `float` as `double`, `f32` as `float`,
   `str` as `const char *`, `&text(n)` / `&arr(int|bool|float, n)` as a
   `const` pointer plus an `int64_t` length (owned ones as a pointer C
   must `free`), an extern type as `void *`. Results: int, nat, bool,

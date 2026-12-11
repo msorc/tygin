@@ -119,6 +119,11 @@ find them with `tygin check -stability 5 prog.tgn`.
   `is_finite(x)`. Math: `sqrt`, `pow`, `exp`,
   `log`, `sin`, `cos`, `tan`, `atan2`, `round`, `pi()`, `parse_float(t)`,
   `float_to_text(x)`; `random_int(lo, hi)` needs `lo < hi` proved.
+  `f32` is the 32-bit C `float`: literals need the suffix (`0.5f32`;
+  `x * 2.0` with an f32 `x` is an error), f32 and float never mix
+  (`to_f32(x)` rounds a float or int, exact up to `2^24`; `to_float(x)`
+  widens exactly), the same model with f32 rounding (overflow above
+  `3.4e38`), math built-ins take f32s, `parse_f32`/`f32_to_text`.
 - **Formatting**: `println(f"total {n}, mean {m:.2}")`. `f"..."` is an
   owned `text` (free it, or pass it straight to `print`/`println`/
   `write_text`, which free it); holes take int, float, bool, str,

@@ -216,6 +216,13 @@ func (g *gen) fmtText(e *syntax.CallE, args []string, n int) string {
 			} else {
 				fmt.Fprintf(&b, "{ char b_%d[40]; int l_%d = (int)tl_float_fmt(b_%d, sizeof b_%d, %s); %sb_%d, l_%d%s} ", n, n, n, n, arg, put, n, n, tail)
 			}
+		case syntax.RF32:
+			g.float, g.f32 = true, true
+			if prec >= 0 { // the f32 widened to a double: exact
+				fmt.Fprintf(&b, "{ char b_%d[512]; int l_%d = snprintf(b_%d, sizeof b_%d, \"%%.%df\", (double)(%s)); %sb_%d, l_%d%s} ", n, n, n, n, prec, arg, put, n, n, tail)
+			} else {
+				fmt.Fprintf(&b, "{ char b_%d[40]; int l_%d = (int)tl_f32_fmt(b_%d, sizeof b_%d, %s); %sb_%d, l_%d%s} ", n, n, n, n, arg, put, n, n, tail)
+			}
 		case syntax.RArr: // a borrowed text
 			fmt.Fprintf(&b, "{ tl_text s_%d = %s; %ss_%d.data, s_%d.len%s} ", n, arg, put, n, n, tail)
 		case syntax.REnum, syntax.RRec:

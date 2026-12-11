@@ -1,0 +1,3 @@
+// expect: a float cannot be an index, a length or a measure
+fn zeros(x: f32, a: &arr(int, x)) -> int = 0
+fn main() { }

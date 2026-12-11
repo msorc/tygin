@@ -75,6 +75,14 @@ See [Integers](language/overflow.md) and [Floats](language/floats.md).
   give IEEE binary64 round-to-nearest per operation (x86-64 SSE2; no x87,
   no `-ffast-math`; tygin passes `-ffp-contract=off`). No `%` on floats,
   no literals for inf/NaN, and no hex/`inf`/`nan` parsing.
+- **f32**: everything above holds for `f32` with binary32's bounds.
+  Literals need the suffix (`2.0f32`; a plain `2.0` next to an f32 is a
+  `float` and an error, not taken from the context), the checker relates
+  f32 and double roundings only through `to_float`/`to_f32` (a double
+  operation on widened f32s gets the double facts only), there is no
+  f32 `random_float` or `pi()` (convert with `to_f32`), and no
+  half-precision or other widths. Maps keyed by `float` or `f32` do not
+  verify (NaN breaks the key order's invariant).
 - **Random numbers** come from one shared state: with several tasks
   drawing, a seed fixes the stream but not which task gets which number.
 

@@ -28,9 +28,13 @@ type TyBool struct{ Idx static.Term } // a bool equal to Idx
 type TyUnit struct{}
 type TyStr struct{}
 
-// TyFloat is a C double. Idx is its value, a term of sort SFloat, or nil
-// for "some float" (float.go; types in signatures and field templates).
-type TyFloat struct{ Idx static.Term }
+// TyFloat is a C double, or with W32 an f32 (a C float). Idx is its
+// value, a term of sort SFloat (SF32), or nil for "some float" (float.go;
+// types in signatures and field templates). The two widths never mix.
+type TyFloat struct {
+	Idx static.Term
+	W32 bool
+}
 type TyArr struct { // a heap array of Len elements; linear unless borrowed
 	Elem Elem
 	Len  static.Term
@@ -228,6 +232,8 @@ func elemName(e Elem) string {
 		return "str"
 	case syntax.RFloat:
 		return "float"
+	case syntax.RF32:
+		return "f32"
 	case syntax.RU64:
 		return "u64"
 	case syntax.REnum, syntax.RRec:
@@ -249,7 +255,7 @@ func elemName(e Elem) string {
 // arrays can hold such values.
 func elemOfRT(rt *syntax.RType) (Elem, bool) {
 	switch rt.Kind {
-	case syntax.RInt, syntax.RBool, syntax.RStr, syntax.RFloat, syntax.REnum, syntax.RRec, syntax.RU64:
+	case syntax.RInt, syntax.RBool, syntax.RStr, syntax.RFloat, syntax.RF32, syntax.REnum, syntax.RRec, syntax.RU64:
 		return Elem{rt.Kind, rt.Name}, true
 	case syntax.RDyn: // a trait object is an element like a linear enum
 		return Elem{syntax.REnum, syntax.DynName(rt.Name)}, true
@@ -277,7 +283,7 @@ func tyString(t Ty) string {
 	case TyStr:
 		return "str"
 	case TyFloat:
-		return "float"
+		return floatName(t.W32)
 	case TyU64:
 		return fmt.Sprintf("u64(%s)", t.Idx)
 	case TyArr:
@@ -378,7 +384,7 @@ func rtOf(t Ty) *syntax.RType {
 	case TyStr:
 		return &syntax.RType{Kind: syntax.RStr}
 	case TyFloat:
-		return &syntax.RType{Kind: syntax.RFloat}
+		return floatRT(t.W32)
 	case TyU64:
 		return &syntax.RType{Kind: syntax.RU64}
 	case TyArr:
@@ -422,7 +428,7 @@ func substTy(t Ty, m map[string]static.Term) Ty {
 		return TyU64{static.Subst(t.Idx, m)}
 	case TyFloat:
 		if t.Idx != nil {
-			return TyFloat{static.Subst(t.Idx, m)}
+			return TyFloat{static.Subst(t.Idx, m), t.W32}
 		}
 		return t
 	case TyData:

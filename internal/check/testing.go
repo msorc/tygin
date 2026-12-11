@@ -113,7 +113,7 @@ func (fs *fstate) testBuiltin(e *syntax.CallE) Ty {
 			mismatch()
 		}
 	case TyFloat:
-		if _, ok := rt.(TyFloat); !ok {
+		if r, ok := rt.(TyFloat); !ok || r.W32 != l.W32 {
 			mismatch()
 		}
 	case TyU64:

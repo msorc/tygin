@@ -200,8 +200,17 @@ func LexFile(file, src string) ([]Token, []Comment, *diag.Error) {
 					digits()
 				}
 			}
+			// An f32 literal: 1.5f32, 2f32, 1e-3f32.
+			if strings.HasPrefix(src[j:], "f32") && (j+3 == len(src) || !isLetter(src[j+3]) && !isDigit(src[j+3])) {
+				kind = FloatLit
+				j += 3
+			}
 			if j < len(src) && (isLetter(src[j]) || src[j] == '.' && j+1 < len(src) && isDigit(src[j+1])) {
-				return nil, nil, diag.Errorf(pos, "malformed number %q", src[i:j+1])
+				ex := diag.Errorf(pos, "malformed number %q", src[i:j+1])
+				if src[j] == 'f' {
+					ex.Note("the only suffix is f32, for an f32 literal: 1.5f32 (a float literal has none)")
+				}
+				return nil, nil, ex
 			}
 			text := ""
 			for _, ch := range src[i:j] {

@@ -1,0 +1,5 @@
+// expect: '>=' on f32 and float: f32 and float do not mix implicitly
+fn f(x: f32) -> f32 requires x >= 0.0 = x
+fn main() {
+  println(f(1.0f32));
+}

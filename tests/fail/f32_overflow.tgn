@@ -1,0 +1,12 @@
+// expect: postcondition may not hold
+// The square of 1e20 is a double, but beyond the largest f32 (3.4e38):
+// in f32 it is infinite.
+fn square(x: f32) -> (r: f32)
+  requires 0.0f32 <= x && x <= 1e20f32
+  ensures is_finite(r)
+{
+  x * x
+}
+fn main() {
+  println(square(2.0f32));
+}

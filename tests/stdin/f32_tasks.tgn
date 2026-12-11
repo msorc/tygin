@@ -1,0 +1,17 @@
+// f32 values as channel messages, printed through the task runtime.
+fn scale(x: f32, k: int, out: sender[f32]) {
+  send(out, x * to_f32(k));
+  close(out);
+}
+
+fn main() {
+  let (tx, rx) = channel[T = f32](4);
+  spawn scale(0.1f32, 3, clone(tx));
+  close(tx);
+  let v = recv(rx);
+  close(rx);
+  println(v);
+  print(v / 0.0f32);
+  print(" ");
+  println(f"{v} {v:.2}");
+}

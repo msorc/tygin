@@ -84,7 +84,7 @@ var completionKeywords = []string{
 	"fn", "lemma", "axiom", "spec", "let", "var", "if", "else", "match", "while", "for", "in",
 	"invariant", "decreases", "requires", "ensures", "assert", "assume", "ghost", "checked", "trusted", "test", "bench", "convert", "forall", "exists", "opaque", "reveal", "by",
 	"type", "enum", "impl", "trait", "Self", "where", "import", "spawn", "true", "false", "extern", "link", "drop",
-	"int", "bool", "nat", "u8", "u16", "u32", "i8", "i16", "i32", "str", "float", "unit", "arr", "seq", "text", "file", "conn", "listener", "udp",
+	"int", "bool", "nat", "u8", "u16", "u32", "i8", "i16", "i32", "str", "float", "f32", "unit", "arr", "seq", "text", "file", "conn", "listener", "udp",
 }
 
 var completionBuiltins = map[string]string{
@@ -111,7 +111,7 @@ var completionBuiltins = map[string]string{
 	"floor": "floor(x)", "ceil": "ceil(x)", "fabs": "fabs(x)",
 	"pow": "pow(x, y)", "exp": "exp(x)", "log": "log(x)", "sin": "sin(x)", "cos": "cos(x)", "tan": "tan(x)",
 	"atan2": "atan2(y, x)", "round": "round(x)", "pi": "pi()", "is_nan": "is_nan(x)", "is_finite": "is_finite(x)", "parse_float": "parse_float(t)",
-	"float_to_text": "float_to_text(x)", "now_ms": "now_ms()", "wall_time_s": "wall_time_s()",
+	"float_to_text": "float_to_text(x)", "to_f32": "to_f32(x)", "parse_f32": "parse_f32(t)", "f32_to_text": "f32_to_text(x)", "now_ms": "now_ms()", "wall_time_s": "wall_time_s()",
 	"random_int": "random_int(lo, hi)", "random_float": "random_float()", "seed_random": "seed_random(s)", "abort": "abort(msg)",
 }
 

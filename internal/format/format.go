@@ -754,6 +754,9 @@ func (p *printer) typ(t syntax.TypeExpr) string {
 	case *syntax.TStr:
 		return "str"
 	case *syntax.TFloat:
+		if t.W32 {
+			return "f32"
+		}
 		return "float"
 	case *syntax.TU64:
 		if t.Idx != nil {

@@ -51,6 +51,7 @@ Comments are `// ...` and `/* ... */`.
 | `42`, `-7`, `1_000_000` | `int(42)`: the literal's value is its index |
 | `0xff`, `0x811c_9dc5`, `0b1010` | hex and binary ints (the formatter keeps the spelling; at most `0x7fff_ffff_ffff_ffff`; above it, up to `0xffff_ffff_ffff_ffff`, a `u64`) |
 | `1.5`, `2.0e10`, `1e-3` | `float` ([Floats](language/floats.md)) |
+| `1.5f32`, `2f32`, `1e-3f32` | `f32`, read straight into the nearest f32 ([f32](language/floats.md#f32-32-bit-floats)) |
 | `true`, `false` | `bool(true)`, `bool(false)` |
 | `"text\n"` (escapes `\n \t \" \\`) | `str`, an immutable literal |
 | `f"{name}: {x:.2} {n:5} {s:<8} {{}}"` | an owned `text` ([Formatting](language/text-and-files.md#formatting-f)) |
@@ -66,9 +67,10 @@ Comments are `// ...` and `/* ... */`.
 | `u64` | unsigned 64-bit integer, its own arithmetic (never mixed with `int`) | [u64](language/overflow.md#u64-unsigned-64-bit-integers) |
 | `bool`, `bool(e)` | a boolean; with an index, one equal to `e` | [Indexed types](language/indexed-types.md) |
 | `float` | IEEE double; contracts may compare floats (NaN, infinities and rounding as IEEE) | [Floats](language/floats.md) |
+| `f32` | IEEE single (C `float`), its own type (never mixed with `float`); the same model with binary32 rounding | [f32](language/floats.md#f32-32-bit-floats) |
 | `str` | string literal, copyable | [Basics](language/basics.md) |
 | `unit` | no value (`()`) | [Basics](language/basics.md) |
-| `arr(T, n)`, `arr(T)` | linear array of `n` elements of `T` (int, bool, float, str, a fixed-width int, an enum, also a linear one, a record or `text`); without a length: any length | [Arrays](language/arrays.md) |
+| `arr(T, n)`, `arr(T)` | linear array of `n` elements of `T` (int, bool, float, f32, str, a fixed-width int, an enum, also a linear one, a record or `text`); without a length: any length | [Arrays](language/arrays.md) |
 | `&T` | a borrow (parameters, function types) | [Arrays](language/arrays.md#borrowing) |
 | `text(n)`, `text` | linear owned byte string of length `n` | [Texts](language/text-and-files.md) |
 | `file`, `conn`, `listener` | linear I/O handles | [Files](language/text-and-files.md#files), [Network](language/network.md) |
@@ -245,8 +247,8 @@ Pages: [Basics](language/basics.md#built-ins), [Texts and files](language/text-a
 | `byte_at(t, i)`, `t[i]` | `0..255`, `0 <= i < n` proved |
 | `slice(t, i, j)` | `text(j - i)` |
 | `text_eq(a, b)`, `text_cmp(a, b)` | `bool`; `-1`, `0`, `1` (also `a == b`, `a < b`) |
-| `int_to_text(x)`, `u64_to_text(x)`, `float_to_text(x)` | owned digits |
-| `parse_int(t)`, `parse_u64(t)`, `parse_float(t)` | `maybe_int` (`IsInt(v)`/`NotInt`), `maybe_u64` (`IsU64(v)`/`NotU64`, digits only, up to `2^64 - 1`), `maybe_float` (`IsFloat(v)`/`NotFloat`) |
+| `int_to_text(x)`, `u64_to_text(x)`, `float_to_text(x)`, `f32_to_text(x)` | owned digits |
+| `parse_int(t)`, `parse_u64(t)`, `parse_float(t)`, `parse_f32(t)` | `maybe_int` (`IsInt(v)`/`NotInt`), `maybe_u64` (`IsU64(v)`/`NotU64`, digits only, up to `2^64 - 1`), `maybe_float` (`IsFloat(v)`/`NotFloat`), `maybe_f32` (`IsF32(v)`/`NotF32`) |
 
 Page: [Texts and files](language/text-and-files.md).
 
@@ -298,6 +300,11 @@ floats compare as IEEE (`requires x >= 0.0 && !is_nan(y)`), and
 `fabs`, `round` may be used; `pow` ... `atan2` give no facts. Page:
 [Floats](language/floats.md#what-the-checker-knows-about-floats).
 
+f32: `to_f32(x)` (a float or an int, rounded to the nearest f32),
+`to_float(x)` of an f32 (exact), `to_int(x)`; the operators, `is_nan`,
+`is_finite` and the math built-ins (not `pi()`) take f32s and return
+f32s; in contracts too. Page: [f32](language/floats.md#f32-32-bit-floats).
+
 ### Fixed-width integers
 
 `to_u8(x)` ... `to_i32(x)`: `x`, proved to fit; `wrap_u8(x)` ...
@@ -342,7 +349,7 @@ Page: [Concurrency](language/concurrency.md).
 `expect(b)`, `expect_eq(a, b)`: runtime checks in `test fn`s (and
 anywhere at run time). Page: [Testing](tooling.md#testing).
 
-`black_box(x)`: an int, bool or float returned unchanged but opaque to the
+`black_box(x)`: an int, bool or float (or f32) returned unchanged but opaque to the
 checker (a fresh value) and to the C optimizer; keeps benchmarked work from
 being deleted or folded. Page: [Benchmarks](tooling.md#benchmarks).
 
@@ -361,6 +368,7 @@ otherwise.
 | `maybe_int` | `NotInt`, `IsInt(value: int)` | `parse_int` |
 | `maybe_float` | `NotFloat`, `IsFloat(value: float)` | `parse_float` |
 | `maybe_u64` | `NotU64`, `IsU64(value: u64)` | `parse_u64` |
+| `maybe_f32` | `NotF32`, `IsF32(value: f32)` | `parse_f32` |
 | `env` | `Unset`, `Set(value: text)` | `get_env` |
 | `listing`, `entries(n)` | `ListFailed(code)`, `Listed(e: entries)`; `NoEntry`, `Entry(name: text, rest: entries(m))` | `list_dir` |
 | `listened(tls)` | `ListenFailed(code)`, `CertFailed(reason: text)` (only when `tls`), `Listening(l: listener)` | `listen_tcp` (`tls` false), `listen_tls` |

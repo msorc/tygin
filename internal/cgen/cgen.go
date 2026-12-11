@@ -88,6 +88,7 @@ type gen struct {
 	net     bool          // the program uses sockets or directories (net.go)
 	tls     bool          // ... and TLS (tls.go: OpenSSL, -lssl -lcrypto)
 	float   bool          // the program converts or prints floats (float.go)
+	f32     bool          // ... and f32s
 	std     bool          // the program uses clocks or random numbers
 	libm    bool          // ... and calls a math built-in
 	edecls  map[string]*syntax.EnumDecl
@@ -228,6 +229,8 @@ func mangle(t *syntax.RType) string {
 		return "s"
 	case syntax.RFloat:
 		return "f"
+	case syntax.RF32:
+		return "g"
 	case syntax.RU64:
 		return "U"
 	case syntax.RArr:
@@ -271,6 +274,8 @@ func (g *gen) ctype(t *syntax.RType) string {
 		return "const char *"
 	case syntax.RFloat:
 		return "double"
+	case syntax.RF32:
+		return "float"
 	case syntax.RU64:
 		return "uint64_t"
 	case syntax.RArr:
@@ -337,6 +342,9 @@ func (g *gen) surfRT(t syntax.TypeExpr) *syntax.RType {
 	case *syntax.TStr:
 		return &syntax.RType{Kind: syntax.RStr}
 	case *syntax.TFloat:
+		if t.W32 {
+			return &syntax.RType{Kind: syntax.RF32}
+		}
 		return &syntax.RType{Kind: syntax.RFloat}
 	case *syntax.TU64:
 		return &syntax.RType{Kind: syntax.RU64}
@@ -733,7 +741,7 @@ func (g *gen) dropOf(t syntax.TypeExpr, x string) string {
 // copyable tells whether a value of runtime type t owns nothing.
 func (g *gen) copyable(t *syntax.RType) bool {
 	switch t.Kind {
-	case syntax.RInt, syntax.RBool, syntax.RUnit, syntax.RStr, syntax.RByte, syntax.RFloat:
+	case syntax.RInt, syntax.RBool, syntax.RUnit, syntax.RStr, syntax.RByte, syntax.RFloat, syntax.RF32:
 		return true
 	case syntax.REnum:
 		return !g.boxed[t.Name]
@@ -890,6 +898,9 @@ func (g *gen) expr0(e syntax.Expr) string {
 	case *syntax.StrE:
 		return cstring(e.Val)
 	case *syntax.FloatE:
+		if e.F32 {
+			return f32Lit(e.Val)
+		}
 		return floatLit(e.Val)
 	case *syntax.UnitE:
 		return "((tl_unit)0)"
@@ -1569,6 +1580,9 @@ func (g *gen) call(e *syntax.CallE) string {
 		case syntax.RFloat:
 			g.float = true
 			p += "float"
+		case syntax.RF32:
+			g.float, g.f32 = true, true
+			p += "f32"
 		case syntax.RU64:
 			g.counter++
 			return fmt.Sprintf("({ char b_%d[24]; snprintf(b_%d, sizeof b_%d, \"%%\" PRIu64, (uint64_t)(%s)); %sstr(b_%d); })", g.counter, g.counter, g.counter, args[0], p, g.counter)

@@ -96,8 +96,8 @@ func (fs *fstate) gradualBuiltin(e *syntax.CallE) Ty {
 			elem = &syntax.TBool{Pos: e.Pos}
 		case syntax.RStr:
 			elem = &syntax.TStr{Pos: e.Pos}
-		case syntax.RFloat:
-			elem = &syntax.TFloat{Pos: e.Pos}
+		case syntax.RFloat, syntax.RF32:
+			elem = &syntax.TFloat{Pos: e.Pos, W32: a.Elem.Kind == syntax.RF32}
 		case syntax.RU64:
 			elem = &syntax.TU64{Pos: e.Pos}
 		case syntax.REnum:

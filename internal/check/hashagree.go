@@ -147,7 +147,7 @@ func (c *checker) holdsFloat(t Ty, seen map[string]bool) bool {
 	case TyFloat:
 		return true
 	case TyArr:
-		return t.Elem.Kind == syntax.RFloat
+		return t.Elem.Kind == syntax.RFloat || t.Elem.Kind == syntax.RF32
 	case TyRec:
 		if seen[t.Name] {
 			return false

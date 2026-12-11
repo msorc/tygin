@@ -8,7 +8,7 @@ import (
 	"github.com/misha/tygin/internal/syntax"
 )
 
-// Floats are C doubles, and the checker's model of them (static/float.go)
+// Floats are C doubles (f32s C floats), and the checker's model of them (static/float.go)
 // is IEEE binary64 with round-to-nearest-even, operation by operation: the
 // C must compute exactly that, so it is built without -ffast-math and
 // with -ffp-contract=off (no fused multiply-add; cmd/tygin), and for
@@ -23,6 +23,7 @@ var floatBuiltins = map[string]bool{
 	"pow": true, "exp": true, "log": true, "sin": true, "cos": true, "tan": true, "atan2": true,
 	"round": true, "pi": true, "parse_float": true, "float_to_text": true,
 	"is_nan": true, "is_finite": true,
+	"to_f32": true, "parse_f32": true, "f32_to_text": true,
 }
 
 // floatLit spells a float literal for C: shortest round-trip, always
@@ -35,17 +36,39 @@ func floatLit(v float64) string {
 	return s
 }
 
-// floatCall emits to_float, to_int and the math built-ins.
+// f32Lit spells an f32 literal (a binary32 value) for C: the shortest
+// decimal that reads back as it, with the suffix f, which C reads as a
+// float directly (one rounding, which is exact here).
+func f32Lit(v float64) string {
+	s := strconv.FormatFloat(v, 'g', -1, 32)
+	if !strings.ContainsAny(s, ".eEn") {
+		s += ".0"
+	}
+	return s + "f"
+}
+
+// isF32 reports whether the expression is an f32.
+func isF32(e syntax.Expr) bool {
+	rt := e.Info().RT
+	return rt != nil && rt.Kind == syntax.RF32
+}
+
+// floatCall emits to_float, to_f32, to_int and the math built-ins. On
+// f32s the math built-ins are libm's float functions (sqrtf, ...), so
+// nothing is computed in double precision.
 func (g *gen) floatCall(e *syntax.CallE, args []string) string {
 	g.float = true
 	switch e.Name {
 	case "to_float":
 		return "((double)(" + args[0] + "))"
+	case "to_f32":
+		g.f32 = true
+		return "((float)(" + args[0] + "))"
 	case "to_int":
 		if e.Args[0].Info().RT.Kind == syntax.RU64 {
 			return "((int64_t)(" + args[0] + "))" // proved <= 2^63 - 1 (check/u64.go)
 		}
-		return "tl_to_int(" + args[0] + ")"
+		return "tl_to_int(" + args[0] + ")" // an f32 widens exactly
 	case "is_nan":
 		return "(__builtin_isnan(" + args[0] + ") != 0)"
 	case "is_finite":
@@ -53,14 +76,27 @@ func (g *gen) floatCall(e *syntax.CallE, args []string) string {
 	case "float_to_text":
 		g.text = true
 		return "tl_float_to_text(" + args[0] + ")"
+	case "f32_to_text":
+		g.text, g.f32 = true, true
+		return "tl_f32_to_text(" + args[0] + ")"
 	case "parse_float":
 		g.text = true
 		g.counter++
 		n := g.counter
 		return fmt.Sprintf("({ double v_%d; tl_parse_float(%s, &v_%d) ? %s : %s; })",
 			n, args[0], n, g.variant("maybe_float", "IsFloat", fmt.Sprintf("v_%d", n)), g.variant("maybe_float", "NotFloat"))
+	case "parse_f32":
+		g.text, g.f32 = true, true
+		g.counter++
+		n := g.counter
+		return fmt.Sprintf("({ float v_%d; tl_parse_f32(%s, &v_%d) ? %s : %s; })",
+			n, args[0], n, g.variant("maybe_f32", "IsF32", fmt.Sprintf("v_%d", n)), g.variant("maybe_f32", "NotF32"))
 	}
 	g.libm = true
+	if len(e.Args) > 0 && isF32(e.Args[0]) {
+		g.f32 = true
+		return "tl_" + e.Name + "f(" + strings.Join(args, ", ") + ")"
+	}
 	return "tl_" + e.Name + "(" + strings.Join(args, ", ") + ")"
 }
 
@@ -71,16 +107,34 @@ func (g *gen) floatSupport() string {
 		return ""
 	}
 	s := floatC
+	if g.f32 {
+		s += f32C
+	}
 	if g.libm {
-		s = "\n#include <math.h> /* TYGIN_LIBM */\n" + floatMath + s
+		m := floatMath
+		if g.f32 {
+			m += f32Math
+		}
+		s = "\n#include <math.h> /* TYGIN_LIBM */\n" + m + s
 	}
 	if g.text {
 		s += floatText
+		if g.f32 {
+			s += f32Text
+		}
 	}
 	if g.threads {
-		return s + floatTasks
+		s += floatTasks
+		if g.f32 {
+			s += f32Tasks
+		}
+		return s
 	}
-	return s + floatPlain
+	s += floatPlain
+	if g.f32 {
+		s += f32Plain
+	}
+	return s
 }
 
 const floatMath = `static double tl_sqrt(double x) { return sqrt(x); }
@@ -160,4 +214,74 @@ static tl_unit tl_println_float(double x) { char b[40]; tl_float_fmt(b, sizeof b
 
 const floatTasks = `static tl_unit tl_print_float(double x) { char b[40]; tlrt_out_put(b, tl_float_fmt(b, sizeof b, x), 0); return 0; }
 static tl_unit tl_println_float(double x) { char b[40]; tlrt_out_put(b, tl_float_fmt(b, sizeof b, x), 1); return 0; }
+`
+
+// The f32 versions: libm's float functions take and return floats, so
+// C's usual conversions never widen the arithmetic to double.
+const f32Math = `static float tl_sqrtf(float x) { return sqrtf(x); }
+static float tl_floorf(float x) { return floorf(x); }
+static float tl_ceilf(float x) { return ceilf(x); }
+static float tl_fabsf(float x) { return fabsf(x); }
+static float tl_powf(float x, float y) { return powf(x, y); }
+static float tl_expf(float x) { return expf(x); }
+static float tl_logf(float x) { return logf(x); }
+static float tl_sinf(float x) { return sinf(x); }
+static float tl_cosf(float x) { return cosf(x); }
+static float tl_tanf(float x) { return tanf(x); }
+static float tl_atan2f(float y, float x) { return atan2f(y, x); }
+static float tl_roundf(float x) { return roundf(x); }
+`
+
+const f32C = `
+/* The shortest decimal that reads back as the f32 x (strtof), like
+   tl_float_fmt. x is widened exactly for snprintf's varargs. */
+static int tl_f32_fmt(char *b, size_t n, float x) {
+	if (x != x) return snprintf(b, n, "nan");
+	if (x == 1.0f / 0.0f) return snprintf(b, n, "inf");
+	if (x == -1.0f / 0.0f) return snprintf(b, n, "-inf");
+	int k = 0;
+	for (int p = 1; p <= 9; p++) {
+		k = snprintf(b, n, "%.*g", p, (double)x);
+		if (strtof(b, NULL) == x) break;
+	}
+	for (int i = 0; i < k; i++) {
+		if (b[i] == 'e') {
+			int ex = atoi(b + i + 1);
+			if (ex < 0 || ex >= 16) return k;
+			k = snprintf(b, n, "%.*g", ex + 1, (double)x);
+			break;
+		}
+		if (b[i] == '.') return k;
+	}
+	return k + snprintf(b + k, n - (size_t)k, ".0");
+}
+`
+
+const f32Text = `
+static tl_text tl_f32_to_text(float x) {
+	char b[40];
+	return tl_text_bytes(b, (int64_t)tl_f32_fmt(b, sizeof b, x));
+}
+/* parse_float's syntax, read by strtof: rounded once, to the nearest f32. */
+static bool tl_parse_f32(tl_text t, float *out) {
+	if (t.len == 0) return false;
+	for (int64_t i = 0; i < t.len; i++) {
+		uint8_t c = t.data[i];
+		if (!((c >= '0' && c <= '9') || c == '+' || c == '-' || c == '.' || c == 'e' || c == 'E')) return false;
+	}
+	char *end;
+	float v = strtof((const char *)t.data, &end);
+	if (end != (char *)t.data + t.len) return false;
+	if (v == 1.0f / 0.0f || v == -1.0f / 0.0f) return false;
+	*out = v;
+	return true;
+}
+`
+
+const f32Plain = `static tl_unit tl_print_f32(float x) { char b[40]; tl_f32_fmt(b, sizeof b, x); fputs(b, stdout); return 0; }
+static tl_unit tl_println_f32(float x) { char b[40]; tl_f32_fmt(b, sizeof b, x); puts(b); return 0; }
+`
+
+const f32Tasks = `static tl_unit tl_print_f32(float x) { char b[40]; tlrt_out_put(b, tl_f32_fmt(b, sizeof b, x), 0); return 0; }
+static tl_unit tl_println_f32(float x) { char b[40]; tlrt_out_put(b, tl_f32_fmt(b, sizeof b, x), 1); return 0; }
 `

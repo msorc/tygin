@@ -41,26 +41,47 @@ import (
 // fabs, negation and to_int are exact. pow, exp, log, sin, ... (whose C
 // results are not correctly rounded) give fresh values.
 
-// SFloat is the sort of a float value.
-const SFloat Sort = 100
+// SFloat is the sort of a float value; SF32 that of an f32 (a C float,
+// IEEE binary32). Both are TgF values in the solver: they differ in the
+// rounding function their operations go through (fwidth).
+const (
+	SFloat Sort = 100
+	SF32   Sort = 101
+)
 
-// FloatC is a float literal: exactly the double V, as C reads it.
+// IsFloatSort reports whether s is SFloat or SF32.
+func IsFloatSort(s Sort) bool { return s == SFloat || s == SF32 }
+
+// FloatC is a float literal: exactly the double V, as C reads it; with
+// W32, an f32 literal: V is a binary32 value.
 type FloatC struct {
 	V    float64
 	Text string // as written, for messages ("" prints V)
+	W32  bool
 }
 
-func (FloatC) Sort() Sort { return SFloat }
+func (c FloatC) Sort() Sort {
+	if c.W32 {
+		return SF32
+	}
+	return SFloat
+}
 func (c FloatC) String() string {
 	if c.Text != "" {
 		return c.Text
+	}
+	if c.W32 {
+		return FormatF32(c.V) + "f32"
 	}
 	return FormatFloat(c.V)
 }
 func (c FloatC) SMT() string { return floatSMT(c.V) }
 
 // Float is the literal v (text is its spelling, or "").
-func Float(v float64, text string) Term { return FloatC{v, text} }
+func Float(v float64, text string) Term { return FloatC{V: v, Text: text} }
+
+// F32 is the f32 literal v (a binary32 value; text is its spelling, or "").
+func F32(v float32, text string) Term { return FloatC{V: float64(v), Text: text, W32: true} }
 
 // FormatFloat prints v like Tygin's print: shortest round trip, with
 // ".0" on integral values, and inf, -inf, nan.
@@ -77,6 +98,23 @@ func FormatFloat(v float64) string {
 		return "0.0" // and -0.0: the static value has no sign of zero
 	}
 	s := strconv.FormatFloat(v, 'g', -1, 64)
+	if !strings.ContainsAny(s, ".eEn") {
+		s += ".0"
+	}
+	return s
+}
+
+// FormatF32 prints the binary32 value v like Tygin's print of an f32:
+// the shortest decimal that reads back as the same f32, all digits
+// below 1e16 (16777216.0, not 1.6777216e+07).
+func FormatF32(v float64) string {
+	if math.IsNaN(v) || math.IsInf(v, 0) || v == 0 {
+		return FormatFloat(v)
+	}
+	s := strconv.FormatFloat(v, 'g', -1, 32)
+	if math.Abs(v) >= 1 && math.Abs(v) < 1e16 {
+		s = strconv.FormatFloat(v, 'f', -1, 32)
+	}
 	if !strings.ContainsAny(s, ".eEn") {
 		s += ".0"
 	}
@@ -114,9 +152,19 @@ func realSMT(r *big.Rat) string {
 var floatOps = map[string]Sort{
 	"f+": SFloat, "f-": SFloat, "f*": SFloat, "f/": SFloat, "fneg": SFloat,
 	"sqrt": SFloat, "fabs": SFloat, "floor": SFloat, "ceil": SFloat, "round": SFloat,
-	"to_float": SFloat, "to_int": SInt,
+	"to_float": SFloat, "to_f32": SF32, "to_int": SInt,
 	"f<": SBool, "f<=": SBool, "f>": SBool, "f>=": SBool, "f==": SBool,
 	"is_nan": SBool, "is_finite": SBool,
+}
+
+// floatSort is the sort of a float operator application: an arithmetic
+// operation or math function has its operand's width.
+func floatSort(a *App) Sort {
+	s := floatOps[a.Op]
+	if s == SFloat && a.Op != "to_float" {
+		return a.Args[0].Sort()
+	}
+	return s
 }
 
 // IsFloatOp reports whether op is a float operator.
@@ -129,27 +177,35 @@ func IsFloatOp(op string) bool {
 // written as calls: sqrt(x), to_int(x), is_nan(x), ...).
 var FloatCalls = map[string]bool{
 	"sqrt": true, "fabs": true, "floor": true, "ceil": true, "round": true,
-	"to_float": true, "to_int": true, "is_nan": true, "is_finite": true,
+	"to_float": true, "to_f32": true, "to_int": true, "is_nan": true, "is_finite": true,
 }
 
 // FBin builds x op y for op one of + - * / < <= > >= == != on floats.
 // For "/", dz is the sign an infinite quotient by zero takes (a fresh
 // bool at run time; FloatDivZero in a static expression). Literals fold
-// exactly (Go's float64 arithmetic is IEEE round-to-nearest-even).
+// exactly (Go's float64 arithmetic is IEEE round-to-nearest-even; an f32
+// result is the double result rounded to binary32, which for + - * / of
+// binary32 operands is the correctly rounded result, since 53 >= 2*24+2).
 func FBin(op string, x, y, dz Term) Term {
 	a, aok := x.(FloatC)
 	b, bok := y.(FloatC)
-	if aok && bok {
+	if aok && bok && a.W32 == b.W32 {
+		res := func(v float64) Term {
+			if a.W32 {
+				return FloatC{V: float64(float32(v)), W32: true}
+			}
+			return FloatC{V: v}
+		}
 		switch op {
 		case "+":
-			return FloatC{V: float64(a.V + b.V)}
+			return res(float64(a.V + b.V))
 		case "-":
-			return FloatC{V: float64(a.V - b.V)}
+			return res(float64(a.V - b.V))
 		case "*":
-			return FloatC{V: float64(a.V * b.V)}
+			return res(float64(a.V * b.V))
 		case "/":
 			if b.V != 0 {
-				return FloatC{V: float64(a.V / b.V)}
+				return res(float64(a.V / b.V))
 			}
 		case "<":
 			return BoolC{a.V < b.V}
@@ -178,25 +234,38 @@ func FBin(op string, x, y, dz Term) Term {
 // expression: some fixed bool for x and y (the program's own divisions
 // use a fresh one each, since the sign of a zero is not in the model).
 func FloatDivZero(x, y Term) Term {
-	return &UF{Name: "tgf_dz", Display: "sign_of_div_by_zero", ArgSorts: []Sort{SFloat, SFloat}, Ret: SBool, Args: []Term{x, y}}
+	return &UF{Name: "tgf_dz", Display: "sign_of_div_by_zero", ArgSorts: []Sort{x.Sort(), y.Sort()}, Ret: SBool, Args: []Term{x, y}}
 }
 
-// FCall applies a float function of FloatCalls (or "fneg").
+// FCall applies a float function of FloatCalls (or "fneg"). An f32
+// operand gives an f32 result (but to_float widens it, exactly).
 func FCall(op string, x Term) Term {
 	if c, ok := x.(FloatC); ok {
+		same := func(v float64) Term { return FloatC{V: v, W32: c.W32} }
 		switch op {
 		case "fneg":
-			return FloatC{V: -c.V}
+			return same(-c.V)
 		case "fabs":
-			return FloatC{V: math.Abs(c.V)}
+			return same(math.Abs(c.V))
 		case "floor":
-			return FloatC{V: math.Floor(c.V)}
+			return same(math.Floor(c.V))
 		case "ceil":
-			return FloatC{V: math.Ceil(c.V)}
+			return same(math.Ceil(c.V))
 		case "round":
-			return FloatC{V: math.Round(c.V)} // half away from zero, as C
+			return same(math.Round(c.V)) // half away from zero, as C
 		case "sqrt":
-			return FloatC{V: math.Sqrt(c.V)} // correctly rounded, as C
+			if c.W32 { // double rounding is innocuous for sqrt (53 >= 2*24+2)
+				return same(float64(float32(math.Sqrt(c.V))))
+			}
+			return same(math.Sqrt(c.V)) // correctly rounded, as C
+		case "to_float":
+			if c.W32 {
+				return FloatC{V: c.V} // exact
+			}
+		case "to_f32":
+			if !c.W32 && !math.IsNaN(c.V) && math.Abs(c.V) <= math.MaxFloat32 {
+				return FloatC{V: float64(float32(c.V)), W32: true}
+			}
 		case "is_nan":
 			return BoolC{math.IsNaN(c.V)}
 		case "is_finite":
@@ -206,7 +275,54 @@ func FCall(op string, x Term) Term {
 	if c, ok := x.(IntC); ok && op == "to_float" {
 		return FloatC{V: float64(c.V)} // round to nearest even, as C's (double)
 	}
+	if c, ok := x.(IntC); ok && op == "to_f32" {
+		return FloatC{V: float64(float32(c.V)), W32: true} // as C's (float)
+	}
 	return &App{Op: op, Args: []Term{x}}
+}
+
+// fwidth is what differs between doubles and f32s in the model: the
+// rounding function, the bounds of a finite value and of rounding, and
+// the sqrt function.
+type fwidth struct {
+	round, rsqrt string // uninterpreted functions
+	close        string // the error bound of a finite rounding (prelude)
+	isVal        string // a TgF value of this width (prelude)
+	overflowAt   string // reals of at least this magnitude round to infinities
+	exactIntMax  string // integers up to this magnitude are exact
+	sqrtMax      string // a bound on the root of any finite value
+}
+
+var (
+	width64 = &fwidth{"tgf_round", "tgf_rsqrt", "tgf_close", "tgf_double", overflowAt, exactIntMax,
+		realSMT(new(big.Rat).SetInt(new(big.Int).Lsh(big.NewInt(1), 512)))}
+	width32 = &fwidth{"tgf32_round", "tgf32_rsqrt", "tgf32_close", "tgf_single",
+		realSMT(new(big.Rat).Sub(new(big.Rat).SetInt(new(big.Int).Lsh(big.NewInt(1), 128)), new(big.Rat).SetInt(new(big.Int).Lsh(big.NewInt(1), 103)))),
+		"16777216.0", // 2^24
+		realSMT(new(big.Rat).SetInt(new(big.Int).Lsh(big.NewInt(1), 64)))}
+)
+
+// widthOf is the width of a float sort.
+func widthOf(s Sort) *fwidth {
+	if s == SF32 {
+		return width32
+	}
+	return width64
+}
+
+// roundWidth is the width of the rounding a float operation does (nil
+// for one that does not round: to_float of an f32 is exact).
+func roundWidth(t *App) *fwidth {
+	switch t.Op {
+	case "to_float":
+		if t.Args[0].Sort() == SF32 {
+			return nil
+		}
+		return width64
+	case "to_f32":
+		return width32
+	}
+	return widthOf(t.Args[0].Sort())
 }
 
 // floatSMTApp spells a float operator application.
@@ -214,20 +330,30 @@ func (a *App) floatSMT() string {
 	arg := func(i int) string { return a.Args[i].SMT() }
 	val := func(i int) string { return "(tgf_val " + arg(i) + ")" }
 	switch a.Op {
-	case "f+":
-		return fmt.Sprintf("(tgf_add %s %s (tgf_round (+ %s %s)))", arg(0), arg(1), val(0), val(1))
-	case "f-":
-		return fmt.Sprintf("(tgf_add %s (tgf_neg %s) (tgf_round (- %s %s)))", arg(0), arg(1), val(0), val(1))
-	case "f*":
-		return fmt.Sprintf("(tgf_mul %s %s (tgf_round (* %s %s)))", arg(0), arg(1), val(0), val(1))
-	case "f/":
-		return fmt.Sprintf("(tgf_div %s %s (tgf_round (/ %s %s)) %s)", arg(0), arg(1), val(0), val(1), arg(2))
+	case "f+", "f-", "f*", "f/", "to_float", "to_f32":
+		w := roundWidth(a)
+		if w == nil {
+			return arg(0) // to_float of an f32: the same value
+		}
+		r := "(" + w.round + " " + roundArg(a) + ")"
+		switch a.Op {
+		case "f+":
+			return fmt.Sprintf("(tgf_add %s %s %s)", arg(0), arg(1), r)
+		case "f-":
+			return fmt.Sprintf("(tgf_add %s (tgf_neg %s) %s)", arg(0), arg(1), r)
+		case "f*":
+			return fmt.Sprintf("(tgf_mul %s %s %s)", arg(0), arg(1), r)
+		case "f/":
+			return fmt.Sprintf("(tgf_div %s %s %s %s)", arg(0), arg(1), r, arg(2))
+		}
+		if a.Args[0].Sort() == SInt {
+			return r
+		}
+		return fmt.Sprintf("(tgf_narrow %s %s)", arg(0), r) // to_f32 of a float
 	case "fneg":
 		return "(tgf_neg " + arg(0) + ")"
 	case "sqrt":
-		return fmt.Sprintf("(tgf_sqrt %s (tgf_rsqrt %s))", arg(0), val(0))
-	case "to_float":
-		return "(tgf_round (to_real " + arg(0) + "))"
+		return fmt.Sprintf("(tgf_sqrt %s (%s %s))", arg(0), widthOf(a.Args[0].Sort()).rsqrt, val(0))
 	case "f<":
 		return fmt.Sprintf("(tgf_lt %s %s)", arg(0), arg(1))
 	case "f<=":
@@ -268,6 +394,7 @@ var (
 	maxDouble   = realSMT(new(big.Rat).SetFloat64(math.MaxFloat64))
 	overflowAt  = realSMT(new(big.Rat).Sub(new(big.Rat).SetInt(new(big.Int).Lsh(big.NewInt(1), 1024)), new(big.Rat).SetInt(new(big.Int).Lsh(big.NewInt(1), 970))))
 	exactIntMax = "9007199254740992.0" // 2^53
+	maxSingle   = realSMT(new(big.Rat).SetFloat64(math.MaxFloat32))
 )
 
 // floatPrelude declares the float sort and its operations.
@@ -275,7 +402,7 @@ var floatPrelude = []string{
 	"(declare-datatypes () ((TgF (tgf_num (tgf_val Real)) (tgf_inf (tgf_pos Bool)) (tgf_nan))))",
 	"(declare-fun tgf_round (Real) TgF)",
 	"(declare-fun tgf_rsqrt (Real) Real)",
-	"(define-fun tgf_close ((a Real) (v Real)) Bool (let ((e (+ (* (ite (>= a 0.0) a (- a)) " + realSMT(new(big.Rat).SetFloat64(math.Ldexp(1, -53))) + ") " + realSMT(new(big.Rat).SetFloat64(math.Ldexp(1, -1074))) + "))) (and (<= (- v a) e) (<= (- a v) e))))",
+	closeDef("tgf_close", -53, -1074),
 	"(define-fun tgf_double ((x TgF)) Bool (=> ((_ is tgf_num) x) (and (<= (- " + maxDouble + ") (tgf_val x)) (<= (tgf_val x) " + maxDouble + "))))",
 	`(define-fun tgf_lt ((x TgF) (y TgF)) Bool
  (ite ((_ is tgf_num) x)
@@ -323,39 +450,70 @@ var floatPrelude = []string{
 	"(define-fun tgf_f_is_finite ((x TgF)) Bool ((_ is tgf_num) x))",
 }
 
+// f32Prelude declares what f32 values need besides floatPrelude: their
+// rounding (relative error 2^-24, absolute 2^-149 below the normal
+// range) and sqrt, the bound of a finite f32, and to_f32 of a float
+// (NaN and the infinities stay, a number rounds).
+var f32Prelude = []string{
+	"(declare-fun tgf32_round (Real) TgF)",
+	"(declare-fun tgf32_rsqrt (Real) Real)",
+	closeDef("tgf32_close", -24, -149),
+	"(define-fun tgf_single ((x TgF)) Bool (=> ((_ is tgf_num) x) (and (<= (- " + maxSingle + ") (tgf_val x)) (<= (tgf_val x) " + maxSingle + "))))",
+	"(define-fun tgf_narrow ((x TgF) (r TgF)) TgF (ite ((_ is tgf_num) x) r x))",
+}
+
+// closeDef defines name(a, v): v is within |a| * 2^rel + 2^abs of a.
+func closeDef(name string, rel, abs int) string {
+	return "(define-fun " + name + " ((a Real) (v Real)) Bool (let ((e (+ (* (ite (>= a 0.0) a (- a)) " + realSMT(new(big.Rat).SetFloat64(math.Ldexp(1, rel))) + ") " + realSMT(new(big.Rat).SetFloat64(math.Ldexp(1, abs))) + "))) (and (<= (- v a) e) (<= (- a v) e))))"
+}
+
 // roundLimit bounds the pairs of rounding facts per query: beyond it,
 // applications are related only to the doubles the query names.
 const roundLimit = 24
 
 // floatSupport lists what a query over ts (and its free variables vars)
-// needs for floats: the prelude, and the facts about each tgf_round and
-// tgf_rsqrt application and each float variable.
+// needs for floats: the prelude, and the facts about each rounding and
+// sqrt application and each float variable, per width (doubles and
+// f32s round with different functions and bounds).
 func floatSupport(ts []Term, vars map[string]*Var) (decls, facts []string) {
-	uses := false
-	rounds := map[string]bool{} // arguments of tgf_round, in SMT: true when linear
-	sqrts := map[string]bool{}
-	doubles := map[string]bool{"(tgf_num 0.0)": true, "(tgf_num 1.0)": true} // terms whose values are doubles
+	uses, uses32 := false, false
+	ws := map[*fwidth]*floatUses{
+		width64: {map[string]bool{}, map[string]bool{}, map[string]bool{"(tgf_num 0.0)": true, "(tgf_num 1.0)": true}},
+		width32: {map[string]bool{}, map[string]bool{}, map[string]bool{"(tgf_num 0.0)": true, "(tgf_num 1.0)": true}},
+	}
+	note := func(s Sort) {
+		switch s {
+		case SFloat:
+			uses = true
+		case SF32:
+			uses, uses32 = true, true
+		}
+	}
 	var visit func(t Term, bound map[string]bool)
 	visit = func(t Term, bound map[string]bool) {
-		if t.Sort() == SFloat {
-			uses = true
-		}
+		note(t.Sort())
 		switch t := t.(type) {
 		case FloatC:
-			doubles[t.SMT()] = true
+			ws[widthOf(t.Sort())].vals[t.SMT()] = true
 		case *Var:
-			if t.S == SFloat && !bound[t.ID] {
-				doubles[t.ID] = true
+			if IsFloatSort(t.S) && !bound[t.ID] {
+				ws[widthOf(t.S)].vals[t.ID] = true
 			}
 		case *App:
 			if IsFloatOp(t.Op) {
 				uses = true
+				for _, a := range t.Args {
+					note(a.Sort())
+				}
 				if !mentions(t, bound) {
 					switch t.Op {
-					case "f+", "f-", "f*", "f/", "to_float":
-						rounds[roundArg(t)] = rounds[roundArg(t)] || linearRound(t)
+					case "f+", "f-", "f*", "f/", "to_float", "to_f32":
+						if w := roundWidth(t); w != nil {
+							p := ws[w]
+							p.rounds[roundArg(t)] = p.rounds[roundArg(t)] || linearRound(t)
+						}
 					case "sqrt":
-						sqrts["(tgf_val "+t.Args[0].SMT()+")"] = true
+						ws[widthOf(t.Args[0].Sort())].sqrts["(tgf_val "+t.Args[0].SMT()+")"] = true
 					}
 				}
 			}
@@ -363,13 +521,9 @@ func floatSupport(ts []Term, vars map[string]*Var) (decls, facts []string) {
 				visit(a, bound)
 			}
 		case *UF:
-			if t.Ret == SFloat {
-				uses = true
-			}
+			note(t.Ret)
 			for _, a := range t.Args {
-				if a.Sort() == SFloat {
-					uses = true
-				}
+				note(a.Sort())
 				visit(a, bound)
 			}
 		case *Quant:
@@ -387,43 +541,60 @@ func floatSupport(ts []Term, vars map[string]*Var) (decls, facts []string) {
 		visit(t, map[string]bool{})
 	}
 	for _, v := range vars {
-		if v.S == SFloat {
-			uses = true
-		}
+		note(v.S)
 	}
 	if !uses {
 		return nil, nil
 	}
 	decls = floatPrelude
+	if uses32 {
+		decls = append(append([]string(nil), floatPrelude...), f32Prelude...)
+	}
 	isNum := func(x string) string { return "((_ is tgf_num) " + x + ")" }
-	// Every float value is a double: a number is at most the largest.
-	ds := sortedKeys(doubles)
+	for _, w := range []*fwidth{width64, width32} {
+		facts = append(facts, ws[w].facts(w, isNum)...)
+	}
+	return decls, facts
+}
+
+// floatUses is what a query mentions of one width.
+type floatUses struct {
+	rounds map[string]bool // arguments of the rounding, in SMT: true when linear
+	sqrts  map[string]bool
+	vals   map[string]bool // terms whose values are of this width
+}
+
+// facts are the facts about the roundings, sqrts and values of width w.
+func (p *floatUses) facts(w *fwidth, isNum func(string) string) (facts []string) {
+	// Every value is of its width: a number is at most the largest.
+	ds := sortedKeys(p.vals)
 	for _, d := range ds {
 		if strings.HasPrefix(d, "(") {
 			continue
 		}
-		facts = append(facts, "(tgf_double "+d+")")
+		facts = append(facts, "("+w.isVal+" "+d+")")
 	}
-	rs := sortedKeys(rounds)
+	rs := sortedKeys(p.rounds)
 	for _, a := range rs {
-		r := "(tgf_round " + a + ")"
+		r := "(" + w.round + " " + a + ")"
 		facts = append(facts,
 			fmt.Sprintf("(not ((_ is tgf_nan) %s))", r),
-			fmt.Sprintf("(= %s (and (< (- %s) %s) (< %s %s)))", isNum(r), overflowAt, a, a, overflowAt),
+			fmt.Sprintf("(= %s (and (< (- %s) %s) (< %s %s)))", isNum(r), w.overflowAt, a, a, w.overflowAt),
 			fmt.Sprintf("(=> ((_ is tgf_inf) %s) (= (tgf_pos %s) (> %s 0.0)))", r, r, a),
-			"(tgf_double "+r+")")
-		if rounds[a] {
+			"("+w.isVal+" "+r+")")
+		if p.rounds[a] {
 			// Exact on small integers, and the error of a finite result
 			// is at most half an ulp: |a| * 2^-53 for normal numbers and
-			// 2^-1075 below them. Only for a linear a (+, -, to_float, a
-			// product or quotient by a literal): over a product of two
-			// unknowns these facts make Z3's nonlinear arithmetic slow
-			// (a chain of 30 such products went from 10 s to timeouts).
+			// 2^-1075 below them (2^-24 and 2^-150 for f32s). Only for a
+			// linear a (+, -, conversions, a product or quotient by a
+			// literal): over a product of two unknowns these facts make
+			// Z3's nonlinear arithmetic slow (a chain of 30 such products
+			// went from 10 s to timeouts).
 			facts = append(facts,
-				fmt.Sprintf("(=> (and (is_int %s) (<= (- %s) %s) (<= %s %s)) (= %s (tgf_num %s)))", a, exactIntMax, a, a, exactIntMax, r, a),
-				fmt.Sprintf("(=> %s (tgf_close %s (tgf_val %s)))", isNum(r), a, r))
+				fmt.Sprintf("(=> (and (is_int %s) (<= (- %s) %s) (<= %s %s)) (= %s (tgf_num %s)))", a, w.exactIntMax, a, a, w.exactIntMax, r, a),
+				fmt.Sprintf("(=> %s (%s %s (tgf_val %s)))", isNum(r), w.close, a, r))
 		}
-		// A fixed point at every double the query names.
+		// A fixed point at every value of the width the query names.
 		for _, d := range ds {
 			facts = append(facts,
 				fmt.Sprintf("(=> (and %s (<= %s (tgf_val %s))) (tgf_le %s %s))", isNum(d), a, d, r, d),
@@ -431,18 +602,18 @@ func floatSupport(ts []Term, vars map[string]*Var) (decls, facts []string) {
 		}
 	}
 	// Monotone: a <= b ==> round(a) <= round(b); and each rounded value
-	// is a double, so a fixed point for the others. Between linear
+	// is of the width, so a fixed point for the others. Between linear
 	// applications only (pairs of products of unknowns made a chain of
 	// 30 of them time out), and at most roundLimit of them.
 	var lin []string
 	for _, a := range rs {
-		if rounds[a] && len(lin) < roundLimit {
+		if p.rounds[a] && len(lin) < roundLimit {
 			lin = append(lin, a)
 		}
 	}
 	for i, a := range lin {
 		for _, b := range lin[i+1:] {
-			ra, rb := "(tgf_round "+a+")", "(tgf_round "+b+")"
+			ra, rb := "("+w.round+" "+a+")", "("+w.round+" "+b+")"
 			facts = append(facts,
 				fmt.Sprintf("(=> (<= %s %s) (tgf_le %s %s))", a, b, ra, rb),
 				fmt.Sprintf("(=> (<= %s %s) (tgf_le %s %s))", b, a, rb, ra),
@@ -452,24 +623,27 @@ func floatSupport(ts []Term, vars map[string]*Var) (decls, facts []string) {
 				fmt.Sprintf("(=> (and %s (>= %s (tgf_val %s))) (tgf_le %s %s))", isNum(ra), b, ra, ra, rb))
 		}
 	}
-	ss := sortedKeys(sqrts)
+	// sqrt of a value of the width is a value of the width, so 0 and 1
+	// are fixed, it is monotone, between 1 and v above 1 and between v
+	// and 1 below.
+	ss := sortedKeys(p.sqrts)
 	for i, v := range ss {
-		s := "(tgf_rsqrt " + v + ")"
+		s := "(" + w.rsqrt + " " + v + ")"
 		facts = append(facts,
-			fmt.Sprintf("(=> (>= %s 0.0) (and (<= 0.0 %s) (<= %s %s)))", v, s, s, "13407807929942597099574024998205846127479365820592393377723561443721764030073546976801874298166903427690031858186486050853753882811946569946433649006084096.0"), // 2^512
+			fmt.Sprintf("(=> (>= %s 0.0) (and (<= 0.0 %s) (<= %s %s)))", v, s, s, w.sqrtMax),
 			fmt.Sprintf("(=> (= %s 0.0) (= %s 0.0))", v, s),
 			fmt.Sprintf("(=> (= %s 1.0) (= %s 1.0))", v, s),
 			fmt.Sprintf("(=> (>= %s 1.0) (and (<= 1.0 %s) (<= %s %s)))", v, s, s, v),
 			fmt.Sprintf("(=> (and (<= 0.0 %s) (<= %s 1.0)) (and (<= %s %s) (<= %s 1.0)))", v, v, v, s, s))
 		if i < roundLimit {
-			for _, w := range ss[i+1:] {
+			for _, u := range ss[i+1:] {
 				facts = append(facts,
-					fmt.Sprintf("(=> (and (<= 0.0 %s) (<= %s %s)) (<= (tgf_rsqrt %s) (tgf_rsqrt %s)))", v, v, w, v, w),
-					fmt.Sprintf("(=> (and (<= 0.0 %s) (<= %s %s)) (<= (tgf_rsqrt %s) (tgf_rsqrt %s)))", w, w, v, w, v))
+					fmt.Sprintf("(=> (and (<= 0.0 %s) (<= %s %s)) (<= (%s %s) (%s %s)))", v, v, u, w.rsqrt, v, w.rsqrt, u),
+					fmt.Sprintf("(=> (and (<= 0.0 %s) (<= %s %s)) (<= (%s %s) (%s %s)))", u, u, v, w.rsqrt, u, w.rsqrt, v))
 			}
 		}
 	}
-	return decls, facts
+	return facts
 }
 
 // linearRound reports whether the real t rounds is linear in its
@@ -484,12 +658,15 @@ func linearRound(t *App) bool {
 		_, c1 := t.Args[1].(FloatC)
 		return c1
 	}
-	return true // + - to_float
+	return true // + - to_float to_f32
 }
 
 // roundArg is the real a float operation rounds, in SMT.
 func roundArg(t *App) string {
-	if t.Op == "to_float" {
+	if t.Op == "to_float" || t.Op == "to_f32" {
+		if t.Args[0].Sort() != SInt {
+			return "(tgf_val " + t.Args[0].SMT() + ")" // to_f32 of a float
+		}
 		return "(to_real " + t.Args[0].SMT() + ")"
 	}
 	x, y := "(tgf_val "+t.Args[0].SMT()+")", "(tgf_val "+t.Args[1].SMT()+")"
@@ -540,6 +717,26 @@ func floatValue(s *sexp) (string, bool) {
 		return out, true
 	}
 	return "", false
+}
+
+// f32Value renders an f32 variable's model value (as floatValue gave
+// it): the shortest decimal of the f32, with '~' in front when the
+// model's real is not itself an f32 (nearest f32 of the shown double).
+func f32Value(s string) string {
+	approx := strings.HasPrefix(s, "~")
+	v, err := strconv.ParseFloat(strings.TrimPrefix(s, "~"), 64)
+	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
+		return s
+	}
+	f := float32(v)
+	if float64(f) != v {
+		approx = true
+	}
+	out := FormatF32(float64(f))
+	if approx {
+		out = "~" + out
+	}
+	return out
 }
 
 // realValue reads an SMT Real: 1.5, (- 2.0), (/ 1.0 3.0), (- (/ 1.0 3.0)).

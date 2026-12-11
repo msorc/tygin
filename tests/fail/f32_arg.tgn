@@ -1,0 +1,6 @@
+// expect: argument 'x' should be f32, found float
+fn half(x: f32) -> f32 = x * 0.5f32
+fn main() {
+  let d = 3.0;
+  println(half(d));
+}

@@ -1489,6 +1489,47 @@ assume no NaN). Literals are the doubles Go's `strconv` reads, which C
 reads the same; `pi()` is the double nearest to pi; `sqrt` is correctly
 rounded in C as in IEEE; `round` is half away from zero in both.
 
+**f32.** `f32` (C `float`, IEEE binary32) reuses the datatype model
+rather than adding one: its values are the same `TgF` values, of a
+static sort of their own (`SF32`) so that the checker keeps the widths
+apart, and only the rounding differs. Its operations go through a second
+uninterpreted function, `round32`, whose facts are those of `round`
+with binary32's numbers: relative error `2^-24` plus `2^-149` (the
+smallest subnormal) absolute, infinite exactly from `2^128 - 2^103` on,
+exact on integers up to `2^24`, monotone between f32 roundings, and a
+fixed point at every f32 the query names (f32 literals, variables and
+rounded results; never at doubles, which need not be f32s). sqrt gets
+its own `rsqrt32` with the same facts. A separate function, not `round`
+restricted further, because the two roundings of the same real differ
+and a query may hold both. `to_f32(x)` is `round32` of the float's or
+int's value (one rounding: C's `(float)` of a double or an int64 is
+correctly rounded), NaN and infinities kept; `to_float(x)` of an f32 is
+the same `TgF` value (every f32 is a double). The width is chosen per
+operation from its operand's sort, so the static terms, the printing of
+terms and the per-query fact generation (`floatSupport`) are shared,
+parameterised by an `fwidth` record; queries without f32s get no f32
+declarations. Ints and the two float widths never mix implicitly, in
+code or contracts, and literals carry the suffix (`1.5f32`) instead of
+taking a width from the context: a context-typed `0.1` would mean a
+different number as a float and as an f32, which is the kind of
+difference that should be visible in the source. The model is checked
+against real binary32 arithmetic (`internal/static/float32_test.go`
+asks the solver whether hardware results for sampled operands,
+subnormals, overflow and integers near `2^24` included, are allowed by
+the facts), and `examples/f32.tgn`'s tests check that the generated C
+computes in single precision.
+
+On the C side an f32 is a `float` and never meets a double in an
+expression (the checker rejects mixing), so C's usual arithmetic
+conversions never widen it; literals are emitted with the `f` suffix,
+the math built-ins call `sqrtf`, `floorf`, ... through prototypes that
+take and return `float`, and only `printf`'s varargs widen an f32, which
+is exact. x86-64 SSE and arm64 compute `float` with no excess precision
+(`FLT_EVAL_METHOD` 0), and `-ffp-contract=off` keeps `a * b + c` two
+roundings as for doubles. A double converted to f32 beyond the f32
+range is an infinity on every IEEE (Annex F) target, which the model
+states.
+
 ## Gradual verification
 
 Proving everything is the goal, not the price of entry. Three levels

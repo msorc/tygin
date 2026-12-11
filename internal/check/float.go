@@ -22,9 +22,11 @@ var floatBuiltins = map[string]bool{
 	"pow": true, "exp": true, "log": true, "sin": true, "cos": true, "tan": true, "atan2": true,
 	"round": true, "pi": true, "parse_float": true, "float_to_text": true,
 	"is_nan": true, "is_finite": true,
+	"to_f32": true, "parse_f32": true, "f32_to_text": true,
 }
 
-// mathArity is the argument count of the float -> float math built-ins.
+// mathArity is the argument count of the float -> float math built-ins
+// (all but pi take doubles or f32s, every argument of the same width).
 var mathArity = map[string]int{
 	"sqrt": 1, "floor": 1, "ceil": 1, "fabs": 1, "exp": 1, "log": 1, "sin": 1, "cos": 1,
 	"tan": 1, "round": 1, "pow": 2, "atan2": 2, "pi": 0,
@@ -36,6 +38,38 @@ func init() {
 	}
 }
 
+// floatName is the type name of a float of the width.
+func floatName(w32 bool) string {
+	if w32 {
+		return "f32"
+	}
+	return "float"
+}
+
+// floatSort is the static sort of a float of the width.
+func floatSort(w32 bool) static.Sort {
+	if w32 {
+		return static.SF32
+	}
+	return static.SFloat
+}
+
+// floatElem is the array element of a float of the width.
+func floatElem(w32 bool) Elem {
+	if w32 {
+		return Elem{Kind: syntax.RF32}
+	}
+	return Elem{Kind: syntax.RFloat}
+}
+
+// floatRT is the runtime type of a float of the width.
+func floatRT(w32 bool) *syntax.RType {
+	if w32 {
+		return &syntax.RType{Kind: syntax.RF32}
+	}
+	return &syntax.RType{Kind: syntax.RFloat}
+}
+
 // floatStatic is the error for a float where a static int or bool is needed.
 func floatStatic(pos diag.Pos, what string) *diag.Error {
 	return diag.Errorf(pos, "%s: a float cannot be an index, a length or a measure", what).
@@ -44,73 +78,125 @@ func floatStatic(pos diag.Pos, what string) *diag.Error {
 
 // fval is the static value of a float (a fresh variable when it has none).
 func (fs *fstate) fval(t Ty, display string) static.Term {
-	if f, ok := t.(TyFloat); ok && f.Idx != nil {
+	f, _ := t.(TyFloat)
+	if f.Idx != nil {
 		return f.Idx
 	}
-	return fs.fresh(display, static.SFloat)
+	return fs.fresh(display, floatSort(f.W32))
 }
 
-// someFloat is a float about which nothing is known.
-func (fs *fstate) someFloat(display string) TyFloat {
-	return TyFloat{fs.fresh(display, static.SFloat)}
+// someFloat is a float of the width about which nothing is known.
+func (fs *fstate) someFloat(display string, w32 bool) TyFloat {
+	return TyFloat{fs.fresh(display, floatSort(w32)), w32}
 }
 
-// wantFloat checks that t (the type of e) is a float and gives its value.
-func (fs *fstate) wantFloat(e syntax.Expr, t Ty) static.Term {
-	switch t.(type) {
+// anyFloat checks that t (the type of e) is a float of either width and
+// gives its value and width.
+func (fs *fstate) anyFloat(e syntax.Expr, t Ty) (static.Term, bool) {
+	if f, ok := t.(TyFloat); ok {
+		return fs.fval(t, srcText(e)), f.W32
+	}
+	return fs.wantFloat(e, t, false), false
+}
+
+// wantFloat checks that t (the type of e) is a float of the width and
+// gives its value.
+func (fs *fstate) wantFloat(e syntax.Expr, t Ty, w32 bool) static.Term {
+	switch t := t.(type) {
 	case TyFloat:
+		if t.W32 != w32 {
+			throw(mixWidths(e.Info().Pos, "expected "+floatName(w32)+", found "+floatName(t.W32), e, w32))
+		}
 		return fs.fval(t, srcText(e))
 	case TyErr:
-		return fs.poisonVar(static.SFloat)
+		return fs.poisonVar(floatSort(w32))
 	case TyInt:
-		throw(diag.Errorf(e.Info().Pos, "expected float, found int").
-			Note("ints and floats do not mix implicitly: convert with to_float(%s)", srcText(e)))
+		conv := "to_float"
+		if w32 {
+			conv = "to_f32"
+		}
+		throw(diag.Errorf(e.Info().Pos, "expected %s, found int", floatName(w32)).
+			Note("ints and floats do not mix implicitly: convert with %s(%s)", conv, srcText(e)))
 	}
-	errf(e.Info().Pos, "expected float, found %s", shape(t))
+	errf(e.Info().Pos, "expected %s, found %s", floatName(w32), shape(t))
 	return nil
 }
 
-// floatBuiltin checks to_float, to_int, the math built-ins, is_nan and
-// is_finite. Those with a static meaning (static.FloatCalls) give terms,
-// and are allowed in erased code; the others give fresh values.
+// mixWidths is the error for a float of one width where the other is
+// expected: e is the operand to convert to width w32.
+func mixWidths(pos diag.Pos, msg string, e syntax.Expr, w32 bool) *diag.Error {
+	ex := diag.Errorf(pos, "%s: f32 and float do not mix implicitly", msg)
+	if lit, ok := e.(*syntax.FloatE); ok && w32 && !lit.F32 {
+		return ex.Note("write the literal as an f32: %sf32", lit.Text)
+	}
+	if w32 {
+		return ex.Note("convert with to_f32(%s) (rounds to the nearest f32)", srcText(e))
+	}
+	return ex.Note("convert with to_float(%s) (exact)", srcText(e))
+}
+
+// floatBuiltin checks to_float, to_f32, to_int, the math built-ins,
+// is_nan and is_finite. Those with a static meaning (static.FloatCalls)
+// give terms, and are allowed in erased code; the others give fresh
+// values.
 func (fs *fstate) floatBuiltin(e *syntax.CallE) Ty {
 	if !static.FloatCalls[e.Name] {
 		fs.noGhost(e)
 	}
 	if n, ok := mathArity[e.Name]; ok {
 		fs.arity(e, n)
-		var x static.Term
-		for _, a := range e.Args {
-			x = fs.wantFloat(a, fs.infer(a))
+		if e.Name == "pi" {
+			return TyFloat{Idx: static.Float(math.Pi, "pi()")} // the double C's literal reads as
+		}
+		// The first argument gives the width; the others must have it.
+		x, w32 := fs.anyFloat(e.Args[0], fs.infer(e.Args[0]))
+		for _, a := range e.Args[1:] {
+			fs.wantFloat(a, fs.infer(a), w32)
 		}
 		switch e.Name {
-		case "pi":
-			return TyFloat{static.Float(math.Pi, "pi()")} // the double C's literal reads as
 		case "sqrt", "floor", "ceil", "fabs", "round":
-			return TyFloat{static.FCall(e.Name, x)}
+			return TyFloat{static.FCall(e.Name, x), w32}
 		}
 		// libm's pow, exp, log, sin, ... are not correctly rounded: some float.
-		return fs.someFloat(srcText(e))
+		return fs.someFloat(srcText(e), w32)
 	}
 	fs.arity(e, 1)
-	if e.Name == "parse_float" {
+	switch e.Name {
+	case "parse_float":
 		// Borrows the text. Strict: the whole text must be a number.
 		fs.textRef(e.Args[0], e.Name)
 		return fs.someValue("maybe_float")
+	case "parse_f32":
+		fs.textRef(e.Args[0], e.Name)
+		return fs.someValue("maybe_f32")
 	}
 	arg := e.Args[0]
 	t := fs.infer(arg)
 	switch e.Name {
 	case "to_float":
-		if _, ok := t.(TyFloat); ok {
-			errf(arg.Info().Pos, "to_float takes an int, and this is already a float")
+		if f, ok := t.(TyFloat); ok {
+			if !f.W32 {
+				errf(arg.Info().Pos, "to_float takes an int or an f32, and this is already a float")
+			}
+			return TyFloat{Idx: static.FCall("to_float", fs.fval(t, srcText(arg)))} // exact
 		}
 		if u, ok := t.(TyU64); ok { // a u64 (u64.go): rounded to the nearest double, exact up to 2^53
-			return TyFloat{static.FCall("to_float", u.Idx)}
+			return TyFloat{Idx: static.FCall("to_float", u.Idx)}
 		}
-		return TyFloat{static.FCall("to_float", fs.wantInt(arg, t))}
-	case "float_to_text":
-		fs.wantFloat(arg, t)
+		return TyFloat{Idx: static.FCall("to_float", fs.wantInt(arg, t))}
+	case "to_f32":
+		if f, ok := t.(TyFloat); ok {
+			if f.W32 {
+				errf(arg.Info().Pos, "to_f32 takes an int or a float, and this is already an f32")
+			}
+			return TyFloat{static.FCall("to_f32", fs.fval(t, srcText(arg))), true}
+		}
+		if u, ok := t.(TyU64); ok { // rounded to the nearest f32, exact up to 2^24
+			return TyFloat{static.FCall("to_f32", u.Idx), true}
+		}
+		return TyFloat{static.FCall("to_f32", fs.wantInt(arg, t)), true}
+	case "float_to_text", "f32_to_text":
+		fs.wantFloat(arg, t, e.Name == "f32_to_text")
 		r := fs.newText(nil, nil)
 		fs.assume(static.Bin(">=", r.Len, static.Int(1)))
 		return r
@@ -119,35 +205,58 @@ func (fs *fstate) floatBuiltin(e *syntax.CallE) Ty {
 			return fs.u64ToInt(arg, u) // u64.go
 		}
 		// Truncates toward zero and saturates (NaN gives 0): exact.
-		return TyInt{Idx: static.FCall("to_int", fs.wantFloat(arg, t))}
+		x, _ := fs.anyFloat(arg, t)
+		return TyInt{Idx: static.FCall("to_int", x)}
 	case "is_nan", "is_finite":
-		return TyBool{static.FCall(e.Name, fs.wantFloat(arg, t))}
+		x, _ := fs.anyFloat(arg, t)
+		return TyBool{static.FCall(e.Name, x)}
 	}
-	fs.wantFloat(arg, t)
-	return fs.someFloat(srcText(e))
+	fs.wantFloat(arg, t, false)
+	return fs.someFloat(srcText(e), false)
 }
 
 // floatBinary checks a binary operator with a float operand.
 func (fs *fstate) floatBinary(e *syntax.BinE, lt, rt Ty) Ty {
-	_, lf := lt.(TyFloat)
-	_, rf := rt.(TyFloat)
+	lf, lok := lt.(TyFloat)
+	rf, rok := rt.(TyFloat)
+	w32 := lf.W32 && lok || rf.W32 && rok
 	if hasErr(lt) || hasErr(rt) {
 		switch e.Op {
 		case "<", "<=", ">", ">=", "==", "!=":
 			return TyBool{fs.fresh("", static.SBool)}
 		}
-		return fs.someFloat("")
+		return fs.someFloat("", w32)
 	}
-	if !lf || !rf {
-		other, intSide := rt, e.R
-		if !lf {
-			other, intSide = lt, e.L
+	if !lok || !rok {
+		other, intSide, f := rt, e.R, lf
+		if !lok {
+			other, intSide, f = lt, e.L, rf
 		}
 		if _, ok := other.(TyInt); !ok {
-			errf(e.Pos, "'%s' on float and %s: both sides must be floats", e.Op, shape(other))
+			errf(e.Pos, "'%s' on %s and %s: both sides must be floats", e.Op, floatName(f.W32), shape(other))
 		}
-		throw(diag.Errorf(e.Pos, "'%s' on float and int: ints and floats do not mix implicitly", e.Op).
-			Note("convert the int with to_float(%s), or the float with to_int(x) (truncates toward zero)", srcText(intSide)))
+		conv := "to_float"
+		if f.W32 {
+			conv = "to_f32"
+		}
+		throw(diag.Errorf(e.Pos, "'%s' on %s and int: ints and floats do not mix implicitly", e.Op, floatName(f.W32)).
+			Note("convert the int with %s(%s), or the float with to_int(x) (truncates toward zero)", conv, srcText(intSide)))
+	}
+	if lf.W32 != rf.W32 {
+		// Convert the double side to f32 when it is a literal, else the
+		// f32 side to float (exact).
+		side, to32 := e.L, false
+		if lf.W32 {
+			side = e.R
+		}
+		if lit, ok := side.(*syntax.FloatE); ok && !lit.F32 {
+			to32 = true
+		} else if lf.W32 {
+			side = e.L
+		} else {
+			side = e.R
+		}
+		throw(mixWidths(e.Pos, "'"+e.Op+"' on "+floatName(lf.W32)+" and "+floatName(rf.W32), side, to32))
 	}
 	switch e.Op {
 	case "&", "|", "^", "<<", ">>":
@@ -160,11 +269,11 @@ func (fs *fstate) floatBinary(e *syntax.BinE, lt, rt Ty) Ty {
 	l, r := fs.fval(lt, srcText(e.L)), fs.fval(rt, srcText(e.R))
 	switch e.Op {
 	case "+", "-", "*":
-		return TyFloat{static.FBin(e.Op, l, r, nil)}
+		return TyFloat{static.FBin(e.Op, l, r, nil), w32}
 	case "/":
 		// A quotient by a zero is an infinity whose sign depends on the
 		// sign of the zero, which the model does not keep: a fresh bool.
-		return TyFloat{static.FBin("/", l, r, fs.fresh("", static.SBool))}
+		return TyFloat{static.FBin("/", l, r, fs.fresh("", static.SBool)), w32}
 	case "<", "<=", ">", ">=", "==", "!=":
 		return TyBool{static.FBin(e.Op, l, r, nil)}
 	}
@@ -173,20 +282,39 @@ func (fs *fstate) floatBinary(e *syntax.BinE, lt, rt Ty) Ty {
 }
 
 // convFloat converts a binary operator over floats in a static
-// expression (l, r already converted, at least one of sort float).
+// expression (l, r already converted, at least one of a float sort).
 func convFloat(e *syntax.BinE, l, r static.Term) static.Term {
-	if l.Sort() != static.SFloat || r.Sort() != static.SFloat {
-		other, side := r, e.R
-		if l.Sort() != static.SFloat {
-			other, side = l, e.L
+	lf, rf := static.IsFloatSort(l.Sort()), static.IsFloatSort(r.Sort())
+	if !lf || !rf {
+		other, side, f := r, e.R, l
+		if !lf {
+			other, side, f = l, e.L, r
 		}
-		ex := diag.Errorf(e.Pos, "'%s' on float and %s: ints and floats do not mix implicitly", e.Op, other.Sort())
+		ex := diag.Errorf(e.Pos, "'%s' on %s and %s: ints and floats do not mix implicitly", e.Op, f.Sort(), other.Sort())
 		if lit, ok := side.(*syntax.IntE); ok {
-			ex.Note("write the literal as a float: %d.0", lit.Val)
+			if f.Sort() == static.SF32 {
+				ex.Note("write the literal as an f32: %df32", lit.Val)
+			} else {
+				ex.Note("write the literal as a float: %d.0", lit.Val)
+			}
 		} else {
-			ex.Note("convert the int with to_float(%s), or the float with to_int(x)", srcText(side))
+			ex.Note("convert the int with to_float(%s) or to_f32(%s), or the float with to_int(x)", srcText(side), srcText(side))
 		}
 		throw(ex)
+	}
+	if l.Sort() != r.Sort() {
+		side, to32 := e.L, false
+		if l.Sort() == static.SF32 {
+			side = e.R
+		}
+		if lit, ok := side.(*syntax.FloatE); ok && !lit.F32 {
+			to32 = true
+		} else if l.Sort() == static.SF32 {
+			side = e.L
+		} else {
+			side = e.R
+		}
+		throw(mixWidths(e.Pos, "'"+e.Op+"' on "+l.Sort().String()+" and "+r.Sort().String(), side, to32))
 	}
 	switch e.Op {
 	case "+", "-", "*", "<", "<=", ">", ">=", "==", "!=":
@@ -210,10 +338,19 @@ func convFloatCall(e *syntax.CallE, look lookupFn, implicit implicitFn) static.T
 	if e.Name == "to_int" && x.Sort() == static.SInt {
 		return x // to_int of a u64 (u64.go): the same number
 	}
-	if e.Name == "to_float" {
-		wantSort(e.Args[0], x, static.SInt)
-	} else {
-		wantSort(e.Args[0], x, static.SFloat)
+	switch e.Name {
+	case "to_float":
+		if x.Sort() != static.SF32 {
+			wantSort(e.Args[0], x, static.SInt)
+		}
+	case "to_f32":
+		if x.Sort() != static.SFloat {
+			wantSort(e.Args[0], x, static.SInt)
+		}
+	default:
+		if !static.IsFloatSort(x.Sort()) {
+			wantSort(e.Args[0], x, static.SFloat)
+		}
 	}
 	return static.FCall(e.Name, x)
 }

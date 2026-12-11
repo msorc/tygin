@@ -1,0 +1,11 @@
+// expect: cannot prove: x + 1.0f32 - 1.0f32 == x
+// Rounding is never assumed away: x + 1 - 1 is not x for small x.
+fn same(x: f32) -> (r: f32)
+  requires 0.0f32 <= x && x <= 1.0f32
+  ensures r == x
+{
+  x + 1.0f32 - 1.0f32
+}
+fn main() {
+  println(same(0.5f32));
+}

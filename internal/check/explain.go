@@ -205,7 +205,7 @@ func sameIndex(h, t Ty, name string) (static.Term, string) {
 			return static.Eq(h.Idx, t.Idx), q
 		}
 	case TyFloat:
-		if t, ok := t.(TyFloat); ok && h.Idx != nil && t.Idx != nil {
+		if t, ok := t.(TyFloat); ok && h.Idx != nil && t.Idx != nil && h.W32 == t.W32 {
 			return static.Eq(h.Idx, t.Idx), q
 		}
 	case TyArr:

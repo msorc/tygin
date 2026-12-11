@@ -1,0 +1,93 @@
+import "std/order"
+
+// f32 wherever float goes: generics, records with Eq/Ord/Show, enum
+// payloads, tuples, closures, parsing input.
+type sample {
+  at: int,
+  v: f32,
+}
+
+impl sample {
+  fn sample_new(at: int, v: f32) -> sample = sample { at: at, v: v }
+}
+
+enum shape {
+  Circle(r: f32),
+  Rect(w: f32, h: f32),
+}
+
+fn area(s: shape) -> f32 {
+  match s {
+    Circle(r) => 3.1415927f32 * r * r,
+    Rect(w, h) => w * h,
+  }
+}
+
+fn id[T: type](x: T) -> T = x
+
+fn split(x: f32) -> (f32, f32) = (floor(x), x - floor(x))
+
+fn main() {
+  println(max(1.5f32, 2.5f32));
+  println(id[T = f32](0.75f32));
+  let o: option[f32] = Some(1.25f32);
+  match o {
+    Some(v) => {
+      println(v);
+    }
+    None => {
+      println(0.0f32);
+    }
+  }
+  let a = sample_new(1, 0.1f32);
+  let b = sample_new(1, 0.1f32);
+  println(a == b);
+  println(a);
+  free(a);
+  free(b);
+  let c = Rect(2.0f32, 0.25f32);
+  println(area(c));
+  let (i, f) = split(2.75f32);
+  println(f"{i} {f}");
+  let k = 1.5f32;
+  let twice = |x: f32| x * k;
+  println(twice(3.0f32));
+  var line = read_line();
+  var total = 0.0f32;
+  var more = true;
+  while more {
+    match line {
+      Line(t) => {
+        match parse_f32(t) {
+          IsF32(v) => {
+            total = total + v;
+          }
+          NotF32 => {
+            println(f"not an f32: {t}");
+          }
+        }
+        free(t);
+        line = read_line();
+      }
+      Eof => {
+        more = false;
+        line = Eof;
+      }
+    }
+  }
+  match line {
+    Line(t) => {
+      free(t);
+    }
+    Eof => {}
+  }
+  println(total);
+  let xs = arr_new(2, 0.0f32);
+  xs[1] = -0.0f32;
+  println(xs[1]);
+  println(1.0f32 / 0.0f32);
+  println(16777216.0f32 + 1.0f32);
+  println(3.4028235e38f32);
+  println(1e-45f32);
+  free(xs);
+}

@@ -168,7 +168,10 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 	case *syntax.StrE:
 		return TyStr{}
 	case *syntax.FloatE:
-		return TyFloat{static.Float(e.Val, e.Text)}
+		if e.F32 {
+			return TyFloat{static.F32(float32(e.Val), e.Text), true}
+		}
+		return TyFloat{Idx: static.Float(e.Val, e.Text)}
 	case *syntax.UnitE:
 		return TyUnit{}
 	case *syntax.VarE:
@@ -221,8 +224,8 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 		} else {
 			t = fs.infer(e.X)
 		}
-		if _, ok := t.(TyFloat); ok && e.Op == "-" {
-			return TyFloat{static.FCall("fneg", fs.fval(t, srcText(e.X)))}
+		if f, ok := t.(TyFloat); ok && e.Op == "-" {
+			return TyFloat{static.FCall("fneg", fs.fval(t, srcText(e.X))), f.W32}
 		}
 		if u, ok := t.(TyU64); ok {
 			switch {
@@ -492,8 +495,8 @@ func (fs *fstate) elemValue(el Elem, display string) Ty {
 		return TyBool{fs.fresh("", static.SBool)}
 	case syntax.RStr:
 		return TyStr{}
-	case syntax.RFloat:
-		return fs.someFloat(display)
+	case syntax.RFloat, syntax.RF32:
+		return fs.someFloat(display, el.Kind == syntax.RF32)
 	case syntax.RU64:
 		v := fs.fresh(display, static.SInt)
 		fs.assume(u64Range(v))
@@ -952,8 +955,8 @@ func (fs *fstate) wantInt(e syntax.Expr, t Ty) static.Term {
 		if isU64(t) {
 			throw(intOfU64(e)) // u64.go
 		}
-		if _, isFloat := t.(TyFloat); isFloat {
-			throw(diag.Errorf(e.Info().Pos, "expected int, found float").
+		if f, isFloat := t.(TyFloat); isFloat {
+			throw(diag.Errorf(e.Info().Pos, "expected int, found %s", floatName(f.W32)).
 				Note("floats are never indices, lengths or counts; convert with to_int(%s) (truncates toward zero)", srcText(e)))
 		}
 		if a := fs.c.archOf(t); a != nil {
@@ -1354,11 +1357,11 @@ func joinTy(c static.Term, x, y Ty) Ty {
 			return a
 		}
 	case TyFloat:
-		if b, ok := y.(TyFloat); ok {
+		if b, ok := y.(TyFloat); ok && a.W32 == b.W32 {
 			if a.Idx == nil || b.Idx == nil {
-				return TyFloat{} // some float (never one branch's value)
+				return TyFloat{W32: a.W32} // some float (never one branch's value)
 			}
-			return TyFloat{static.Ite(c, a.Idx, b.Idx)}
+			return TyFloat{static.Ite(c, a.Idx, b.Idx), a.W32}
 		}
 	}
 	return nil
@@ -1664,11 +1667,11 @@ func (fs *fstate) named(name string, t Ty, mark int) Ty {
 		}
 	case TyFloat:
 		if v, isVar := tt.Idx.(*static.Var); !isVar {
-			nv := fs.fresh(name, static.SFloat)
+			nv := fs.fresh(name, floatSort(tt.W32))
 			if tt.Idx != nil {
 				fs.assume(static.Eq(nv, tt.Idx))
 			}
-			t = TyFloat{nv}
+			t = TyFloat{nv, tt.W32}
 		} else if fs.isNew(v, mark) {
 			v.Display = name
 		}
@@ -1771,8 +1774,12 @@ func (fs *fstate) checkAnnot(s *syntax.LetS, t Ty) {
 			errf(s.Pos, "expected str, found %s", shape(t))
 		}
 	case *syntax.TFloat:
-		if _, ok := t.(TyFloat); !ok {
-			errf(s.Pos, "expected float, found %s", shape(t))
+		f, ok := t.(TyFloat)
+		if !ok {
+			errf(s.Pos, "expected %s, found %s", floatName(a.W32), shape(t))
+		}
+		if f.W32 != a.W32 {
+			throw(mixWidths(s.Val.Info().Pos, "expected "+floatName(a.W32)+", found "+floatName(f.W32), s.Val, a.W32))
 		}
 	case *syntax.TU64:
 		v := fs.wantU64(s.Val, t)

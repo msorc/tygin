@@ -1,0 +1,6 @@
+// expect: '+' on f32 and float: f32 and float do not mix implicitly
+fn main() {
+  let a = 1.5f32;
+  let b = 2.0;
+  println(a + b);
+}

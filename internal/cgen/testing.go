@@ -62,6 +62,8 @@ func (g *gen) testCall(e *syntax.CallE, args []string) string {
 		return fmt.Sprintf("tl_expect_str(%s, %s, %s)", at, args[0], args[1])
 	case syntax.RFloat:
 		return fmt.Sprintf("tl_expect_float(%s, %s, %s)", at, args[0], args[1])
+	case syntax.RF32:
+		return fmt.Sprintf("tl_expect_f32(%s, %s, %s)", at, args[0], args[1])
 	case syntax.RU64:
 		return fmt.Sprintf("tl_expect_u64(%s, %s, %s)", at, args[0], args[1])
 	}
@@ -136,6 +138,14 @@ static tl_unit tl_expect_bool(const char *at, int got, int want) {
 	if (!got != !want) {
 		char d[64];
 		snprintf(d, sizeof d, "expected %s, got %s", want ? "true" : "false", got ? "true" : "false");
+		tl_expect_stop(at, d);
+	}
+	return 0;
+}
+static tl_unit tl_expect_f32(const char *at, float got, float want) {
+	if (!(got == want)) {
+		char d[128];
+		snprintf(d, sizeof d, "expected %.9g, got %.9g", (double)want, (double)got);
 		tl_expect_stop(at, d);
 	}
 	return 0;

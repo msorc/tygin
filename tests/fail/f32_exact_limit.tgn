@@ -1,0 +1,8 @@
+// expect: assertion may not hold
+// Integers are exact in f32 only up to 2^24 = 16777216.
+fn count(n: int) requires 0 <= n && n <= 33554432 {
+  assert to_f32(n) + 1.0f32 == to_f32(n + 1);
+}
+fn main() {
+  count(3);
+}

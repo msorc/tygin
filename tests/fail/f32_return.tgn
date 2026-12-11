@@ -1,0 +1,5 @@
+// expect: expected f32, found float
+fn third(x: f32) -> f32 = to_float(x) / 3.0
+fn main() {
+  println(third(1.0f32));
+}

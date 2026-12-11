@@ -389,7 +389,7 @@ func (c *checker) elabField(f syntax.FieldDecl, look lookupFn, implicit implicit
 	case *syntax.TStr:
 		fd.Ty = TyStr{}
 	case *syntax.TFloat:
-		fd.Ty = TyFloat{}
+		fd.Ty = TyFloat{W32: t.W32}
 	case *syntax.TU64:
 		var v static.Term
 		if t.Idx != nil {

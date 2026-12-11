@@ -47,6 +47,7 @@ and these read texts without using them up:
 | `a == b`, `a != b`, `a < b`, `a <= b`, ... | the same comparisons as operators (both borrowed: names, fields or elements); texts have `Eq`, `Ord` and `Show`, so they are keys of a `map` and elements of a `set` ([Collections](collections.md)) |
 | `parse_float(t)` | `maybe_float`: `IsFloat(value)` or `NotFloat`, for a decimal number filling the whole text ([Floats](floats.md)) |
 | `float_to_text(x)` | `text` (length `>= 1`): the digits `print` writes for a float |
+| `parse_f32(t)`, `f32_to_text(x)` | the same for an `f32`: `maybe_f32` (`IsF32(value)` or `NotF32`), read straight into the nearest f32; the digits `print` writes for the f32 ([f32](floats.md#f32-32-bit-floats)) |
 | `parse_u64(t)`, `u64_to_text(x)` | `maybe_u64`: `IsU64(value)` for decimal digits only, up to `2^64 - 1` (no sign, no spaces), else `NotU64` ([u64](overflow.md#u64-unsigned-64-bit-integers)); an owned `text` of 1 to 20 digits |
 | `f"... {x} ..."` | `text`: interpolation, see [Formatting](#formatting-f) |
 | `parse_int(t)` | `maybe_int`: `IsInt(value)` for an optional sign and decimal digits in int64 range, else `NotInt` |

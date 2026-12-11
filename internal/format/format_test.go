@@ -300,6 +300,7 @@ fn main() {
   let x = (1 + 2) * 3;   // nine
   let y = 1_000;
   let z: float = 1_000.25e-3+-2.0E10*0.5;
+  let w: f32 = 1_000.5f32*2f32+-1e3f32;
   if x > 0 { println(x); } else { println(y) }
 
 
@@ -323,6 +324,7 @@ fn main() {
   let x = (1 + 2) * 3;  // nine
   let y = 1_000;
   let z: float = 1_000.25e-3 + -2.0E10 * 0.5;
+  let w: f32 = 1_000.5f32 * 2f32 + -1e3f32;
   if x > 0 {
     println(x);
   } else {

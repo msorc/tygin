@@ -14,6 +14,8 @@ extern fn strlen(s: str) -> (r: int) ensures r >= 0
 // libm, directly: float is a C double.
 extern fn c_pow(x: float, y: float) -> float = "pow"
 extern fn c_cos(x: float) -> float = "cos"
+// f32 is a C float: hypotf takes and returns floats.
+extern fn c_hypotf(x: f32, y: f32) -> f32 = "hypotf"
 
 // From ffi_glue.c, under other C names.
 extern fn isqrt(x: int) -> (r: int)
@@ -72,6 +74,7 @@ fn main() {
   println(is_even(k));
   println(c_pow(2.0, 10.0));
   println(c_cos(0.0));
+  println(c_hypotf(3.0f32, 4.0f32));
   let u = arr_new(3, 1.5);
   let v = arr_new(3, 2.0);
   println(dot(u, v));

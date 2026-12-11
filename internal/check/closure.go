@@ -917,7 +917,7 @@ func (c *checker) surfaceOf(t Ty) (*syntax.Ret, bool) {
 	case TyBool:
 		return one(&syntax.TBool{})
 	case TyFloat:
-		return one(&syntax.TFloat{})
+		return one(&syntax.TFloat{W32: t.W32})
 	case TyU64:
 		return one(&syntax.TU64{})
 	case TyStr:
@@ -943,8 +943,8 @@ func (c *checker) surfaceOf(t Ty) (*syntax.Ret, bool) {
 			el = &syntax.TBool{}
 		case syntax.RStr:
 			el = &syntax.TStr{}
-		case syntax.RFloat:
-			el = &syntax.TFloat{}
+		case syntax.RFloat, syntax.RF32:
+			el = &syntax.TFloat{W32: t.Elem.Kind == syntax.RF32}
 		case syntax.RU64:
 			el = &syntax.TU64{}
 		case syntax.REnum:

@@ -1,0 +1,174 @@
+// f32: 32-bit IEEE floats (C float) next to the 64-bit float. Literals
+// carry the suffix f32, the two widths never mix, and to_f32 / to_float
+// convert (to_f32 rounds, to_float is exact). The checker models f32
+// arithmetic like float arithmetic, with binary32's rounding: relative
+// error 2^-24, integers exact up to 2^24, overflow above 3.4028235e38.
+
+// A clamp: NaN compares false with everything, so it is excluded.
+fn clamp32(x: f32, lo: f32, hi: f32) -> (r: f32)
+  requires lo <= hi && !is_nan(x)
+  ensures lo <= r && r <= hi
+{
+  if x < lo {
+    lo
+  } else if x > hi {
+    hi
+  } else {
+    x
+  }
+}
+
+// to_int of a bounded f32 is an index: a histogram of values in [0, 1).
+fn histogram(xs: &arr(f32, n), k: int) -> arr(int, k)
+  requires 0 < k && k <= 1000
+{
+  let h = arr_new(k, 0);
+  for i in 0..n
+    invariant forall j :: 0 <= j && j < k ==> 0 <= h[j] && h[j] <= i
+  {
+    let v = xs[i];
+    if !is_nan(v) {
+      let x = clamp32(v, 0.0f32, 0.99f32);
+      let b = to_int(x * to_f32(k));
+      if b < k {
+        h[b] = h[b] + 1;
+      }
+    }
+  }
+  h
+}
+
+// Small integers are exact in f32 too (up to 2^24), so counting in an
+// f32 is exact here.
+fn count_to(n: int) -> (r: f32)
+  requires 0 <= n && n <= 1000
+  ensures r == to_f32(n)
+{
+  var c = 0.0f32;
+  for i in 0..n invariant c == to_f32(i) {
+    c = c + 1.0f32;
+  }
+  c
+}
+
+// A sum of non-negative f32s is non-negative (or NaN or inf).
+fn total(xs: &arr(f32, n)) -> f32 {
+  var s = 0.0f32;
+  for i in 0..n {
+    s = s + fabs(xs[i]);
+  }
+  s
+}
+
+// Widening to float is exact: a double computation on f32 inputs, then
+// one rounding back.
+fn mean32(xs: &arr(f32, n)) -> f32 requires n > 0 && n <= 1000000 {
+  var s = 0.0;
+  for i in 0..n {
+    s = s + to_float(xs[i]);
+  }
+  to_f32(s / to_float(n))
+}
+
+type point {
+  x: f32,
+  y: f32,
+}
+
+impl point {
+  fn point_new(x: f32, y: f32) -> point = point { x: x, y: y }
+
+  fn norm(p: &point) -> f32 = sqrt(p.x * p.x + p.y * p.y)
+}
+
+enum reading {
+  Missing,
+  Celsius(t: f32),
+}
+
+fn fahrenheit(r: reading) -> f32 {
+  match r {
+    Missing => 0.0f32 / 0.0f32,
+    Celsius(t) => t * 1.8f32 + 32.0f32,
+  }
+}
+
+fn main() {
+  let xs = arr_new(4, 0.0f32);
+  xs[0] = 0.25f32;
+  xs[1] = 0.5f32;
+  xs[2] = 1.5f32;
+  xs[3] = -2.0f32;
+  let h = histogram(xs, 4);
+  println(f"buckets {h[0]} {h[1]} {h[2]} {h[3]}");
+  free(h);
+  println(total(xs));
+  println(mean32(xs));
+  free(xs);
+  println(count_to(10));
+  let p = point_new(3.0f32, 4.0f32);
+  println(norm(p));
+  println(p);
+  free(p);
+  println(fahrenheit(Celsius(100.0f32)));
+  println(is_nan(fahrenheit(Missing)));
+  println(0.1f32 + 0.2f32);
+  println(to_float(0.1f32));
+  println(to_f32(0.1));
+  let t = f32_to_text(1.0f32 / 3.0f32);
+  println(t);
+  match parse_f32(t) {
+    IsF32(v) => {
+      println(v == 1.0f32 / 3.0f32);
+    }
+    NotF32 => {
+      println(false);
+    }
+  }
+  free(t);
+}
+
+// The tests run the C code: they check that f32 arithmetic is single
+// precision (C's usual conversions do not widen it to double).
+test fn single_precision_sum() {
+  var s = 0.0f32;
+  for i in 0..10 {
+    s = s + black_box(0.1f32);
+  }
+  // In single precision; summing as doubles would round to 1.0.
+  expect_eq(s, 1.0000001f32);
+  expect(s != 1.0f32);
+}
+
+test fn no_excess_precision() {
+  let x = black_box(16777216.0f32);
+  expect_eq(x + 1.0f32 - x, 0.0f32);
+  expect_eq(0.1f32 + 0.2f32, 0.3f32);
+}
+
+test fn conversions() {
+  expect_eq(to_f32(16777217), 16777216.0f32);
+  expect_eq(to_float(0.1f32), 0.10000000149011612);
+  expect_eq(to_f32(0.1), 0.1f32);
+  expect_eq(to_int(-2.75f32), -2);
+  expect(!is_finite(black_box(3.0e38f32) * 10.0f32));
+  expect_eq(sqrt(2.0f32), 1.4142135f32);
+  expect_eq(floor(-1.5f32), -2.0f32);
+  expect_eq(round(2.5f32), 3.0f32);
+}
+
+test fn text_round_trip() {
+  let t = f32_to_text(0.1f32);
+  expect_eq(len(t), 3);
+  let u = text_of("3.14159265358979");
+  match parse_f32(u) {
+    IsF32(v) => {
+      expect_eq(v, 3.1415927f32);
+    }
+    NotF32 => {
+      expect(false);
+    }
+  }
+  free(u);
+  free(t);
+}

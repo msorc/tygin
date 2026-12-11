@@ -31,6 +31,8 @@ func (s Sort) String() string {
 		return "arr(arr(int))"
 	case SFloat:
 		return "float"
+	case SF32:
+		return "f32"
 	}
 	return "int"
 }
@@ -45,7 +47,7 @@ func (s Sort) smt() string {
 		return "(Array Int Bool)"
 	case SArr2Int:
 		return "(Array Int (Array Int Int))"
-	case SFloat:
+	case SFloat, SF32:
 		return "TgF"
 	}
 	return "Int"
@@ -121,8 +123,8 @@ func (IntC) Sort() Sort   { return SInt }
 func (EnumC) Sort() Sort  { return SInt }
 func (BoolC) Sort() Sort  { return SBool }
 func (a *App) Sort() Sort {
-	if s, ok := floatOps[a.Op]; ok {
-		return s
+	if _, ok := floatOps[a.Op]; ok {
+		return floatSort(a) // float.go
 	}
 	switch a.Op {
 	case "+", "-", "*", "div", "mod", "neg", "/", "%", "&", "|", "^", "~", "<<", ">>":
