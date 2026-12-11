@@ -1,0 +1,8 @@
+// expect: may be out of bounds
+// The rows' contents are fresh per read: for rows of texts that is the
+// texts' lengths, so a check on one read says nothing of the next.
+fn f(g: &arr(arr(text), h)) -> int requires h > 0 {
+  if len(g[0]) > 0 && len(g[0][0]) > 0 { byte_at(g[0][0], 0) } else { 0 }
+}
+
+fn main() { }

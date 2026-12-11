@@ -181,8 +181,32 @@ record's slots). `Numbers(a)` records `a`'s contents in its type and
 `match` hands them back; the same holds through record payloads and
 generic enums (`Some(a)`), whose instances promote every hole of a
 `T` payload, contents too. Indices that are never written cost only
-equalities, and nothing about them can be stated in a contract (there
-is no static path into a variant), which keeps signatures unchanged.
+equalities.
+
+Contracts reach them by a static field path: `c.xs` is the slot of the
+array `xs` in some payload of `c`, `c.Full.xs` names the variant
+(required when several variants declare `xs`), and the path goes on
+through record and enum payloads and record fields (`h.b.items`,
+`s.top.xs`, `o.value`). Two other designs were weighed. Enum indices
+the user declares for the contents (`enum cell(a: arr) { Full(xs:
+arr(int)) where xs == a }`) would make every signature carry them and
+need a new index sort, and an expression that tests the variant
+(`c is Full`) would add a construct where `c == Full` already exists.
+A path reuses what records have (`fieldSyms`/`convField`: the same
+`len(p.items)`, `p.items[i]` and contents), so `payloadSyms` only
+builds the tree of slots per variant. The meaning is total: the
+slot is an index of every value, and for a value of another variant it
+is simply unconstrained (`constructPre` leaves it free). That is sound without a variant
+guard: a contract about another variant's array can never be proved
+(an `ensures` on an `Empty` result fails, a `requires` is never met
+for it) and assuming it constrains a variable nothing else reads.
+Programs state the variant beside it (`c == Full && len(c.xs) > 0`),
+the same way a `where` would. Only what the value's indices hold is
+reachable: a term mentioning a field's hole or a variant's own index
+(fresh per read) is dropped, so `len(h.b.items)` of a `Boxed(b: box)`
+is an error that asks for the index (`enum held(n) { Boxed(b:
+box(n)) }`). The paths exist only in erased code: at run time the array
+is reached by `match`.
 
 Arrays of arrays (`arr(arr(int), n)`, and `arr(text, n)`) use the same
 machinery with a different meaning: their tracked contents are the
@@ -192,9 +216,28 @@ stands for it is its length, and with that one reuse joins, loop havoc,
 `&` parameters' post-states, record slots, generic instances
 (`vec[arr(int)]`) and `old` carry the lengths unchanged; `replace` and
 `arr_push` store `len(v)`. The rows' own contents stay untracked
-(fresh per read): tracking a two-dimensional SMT array would make
-every row write a nested `store` and every proof about one row pay for
-all of them, while the length is what bounds proofs need. A write into
+(fresh per read). A two-dimensional SMT array (`(Array Int (Array Int
+Int))`) was measured with hand-encoded obligations (Z3 4.16, best of
+5, 7 ms of which is process start): a row write in a nested fill loop
+(inner invariant kept after `store(D, i, store(D[i], j, v))`) 13 ms,
+the outer step 10 ms, a transpose step (`arr_push` of a column with
+`forall k, m :: T[k][m] == G[m][k]`) 14 ms, a wrong transpose (sat,
+with a model) 69 ms; the flat `a[i * w + j]` encoding of the same fill
+14 ms. So the solver is not the obstacle. The obstacle is soundness
+bookkeeping: rows' contents would be a second term next to the lengths
+(a nested-array sort through `static`, models and `Eval`), and every
+write into a row would become a write of the outer array, which today
+is deliberately not one (the write-set analysis's contents mode ignores
+writes through an element: that is what keeps `len(g[i])` across a
+callee that writes rows). Calls that write a lent row (`f(g[i])`),
+loop havoc, `&` parameters' post-states (contents changed, lengths
+kept: a quantified frame per call), record slots and generic instances
+would each need the new term. Until that is done, a row lent to a `&`
+parameter is the way to reason about its contents. Rows may hold linear
+values (`arr(arr(text))`, `arr(arr(order))`): a row's element is a
+place like any linear element (`g[i][j]`), and `free` drops every
+element of every row; the row's own contents (texts' lengths, inner
+rows' lengths) are fresh per read for the same reason. A write into
 a row (`g[i][j] = v`, or a row lent to a writing `&` parameter) changes
 no length, so the write-set analysis has a second, *contents* mode that
 ignores writes through an element; only that mode decides a parameter's

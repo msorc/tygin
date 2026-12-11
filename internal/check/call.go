@@ -62,6 +62,9 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 		if t, ok := fs.chanLen(e.Args[0]); ok {
 			return t
 		}
+		if fs.payloadPath(e.Args[0]) {
+			return fs.staticOnly(e, "the length of a payload array") // len(c.xs) in an assert
+		}
 		a := fs.borrow(e.Args[0])
 		return TyInt{Idx: a.Len}
 	case "arr_new":

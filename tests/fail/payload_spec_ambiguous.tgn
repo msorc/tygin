@@ -1,0 +1,7 @@
+// expect: 'p.xs' is ambiguous: the variants Left and Right each have a field 'xs'
+// A field name several variants declare must be qualified: p.Left.xs.
+enum pair { Left(xs: arr(int)), Right(xs: arr(int), k: int) }
+
+fn f(p: &pair) -> int requires len(p.xs) > 0 = 0
+
+fn main() { }

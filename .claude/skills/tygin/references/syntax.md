@@ -287,6 +287,17 @@ fn third() -> int {
   }
 }
 
+// Contracts name a payload's array: 'c.a' (or 'c.Numbers.a'), meaningful
+// when 'c' is that variant, so state the variant beside it.
+fn first_of(c: &parcel) -> int
+  requires c == Numbers && len(c.a) > 0
+  ensures result == c.a[0]
+{
+  match c {
+    Numbers(a) => a[0],
+  }
+}
+
 // An indexed enum: each variant's 'where' is proved when it is built
 // and known in its match arm.
 enum reply(ok: bool) {

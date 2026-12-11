@@ -456,8 +456,28 @@ func (c *checker) recSym(t TyRec) sym {
 // in a static expression: its arrays' contents, by field, nested for
 // fields holding records (nil if it has no slots).
 func (c *checker) fieldSyms(def *RecDef, idx []static.Term) map[string]sym {
+	return c.fieldSymsAt(def, idx, 0)
+}
+
+// fieldSymsAt is fieldSyms at a nesting depth through enum payloads
+// (bounded: a record may reach itself through an enum).
+func (c *checker) fieldSymsAt(def *RecDef, idx []static.Term, depth int) map[string]sym {
 	out := map[string]sym{}
 	c.opaqueFields(def, out, 0)
+	// A field holding an enum: the arrays in its payloads, 'p.e.xs'.
+	if depth <= 4 && len(idx) == len(def.Params) {
+		for _, f := range def.Fields {
+			if t, ok := f.Ty.(TyEnum); ok {
+				inner := c.payloadSyms(c.enums.at(t.Name), t.Idx, depth+1)
+				if inner == nil {
+					continue
+				}
+				if s, ok := instSym(sym{other: "a " + t.Name, fields: inner}, def.Params, idx); ok {
+					out[f.Name] = s
+				}
+			}
+		}
+	}
 	if len(def.Paths) == 0 {
 		if len(out) == 0 {
 			return nil
@@ -605,10 +625,178 @@ func convField(e syntax.Expr, look lookupFn, old bool) (sym, bool) {
 		if _, isIdx := s.idx[parts[0]]; isIdx && len(parts) == 1 && !old {
 			return sym{}, false // v.n: an index of a record, like cur.n for a list
 		}
+		if ok && f.variants != nil {
+			last := parts[len(parts)-1]
+			throw(diag.Errorf(e.Info().Pos, "'%s' is ambiguous: the variants %s each have a field '%s'", describe(e), strings.Join(f.variants, " and "), last).
+				Note("name the variant: '%s.%s.%s'", strings.Join(append([]string{root.Name}, parts[:len(parts)-1]...), "."), f.variants[0], last))
+		}
+		if ok && f.arrLen != nil {
+			return f, true // an array whose contents are not tracked: len(c.t) only
+		}
 		throwIf(ok && f.opaque, diag.Errorf(e.Info().Pos, "'%s' is not an int, bool or simple-enum array inside '%s'", describe(e), root.Name).
 			Note("in a static expression, a field path names the contents of an array field, like sorted(p.items, n)"))
 	}
 	return f, true
+}
+
+// instSym instantiates the static meaning s of a field template (its
+// terms over params and the field's holes) at the indices idx of a
+// value. A term that mentions anything but params (a hole, a variant's
+// own index: fresh at every read) is dropped, leaving the contents
+// opaque or the length unknown. It reports whether anything is left.
+func instSym(s sym, params []*static.Var, idx []static.Term) (sym, bool) {
+	m := inst(params, idx)
+	known := map[string]bool{}
+	for _, p := range params {
+		known[p.ID] = true
+	}
+	clean := func(t static.Term) static.Term {
+		if t == nil {
+			return nil
+		}
+		fv := map[string]*static.Var{}
+		static.FreeVars(t, fv)
+		for id := range fv {
+			if !known[id] {
+				return nil
+			}
+		}
+		return static.Subst(t, m)
+	}
+	var walk func(s sym) (sym, bool)
+	walk = func(s sym) (sym, bool) {
+		if s.fields != nil {
+			out := map[string]sym{}
+			for k, f := range s.fields {
+				if g, ok := walk(f); ok {
+					out[k] = g
+				}
+			}
+			s.fields = out
+			return s, len(out) > 0
+		}
+		if s.variants != nil {
+			return s, true
+		}
+		if s.opaque && s.arrData == nil && s.arrLen == nil {
+			return s, true
+		}
+		s.arrData, s.arrLen = clean(s.arrData), clean(s.arrLen)
+		if s.arrData == nil {
+			s.opaque, s.rows = true, false
+		}
+		return s, true
+	}
+	return walk(s)
+}
+
+// payloadSyms is what 'c.f' means in a static expression for a value c
+// of the enum def with indices idx: the arrays in its payloads, by
+// field name ('c.xs', or 'c.Full.xs' naming the variant, which a field
+// name that several variants declare needs), nested through record and
+// enum payloads ('c.o.items'). Only what the value's indices hold is
+// reachable: the slots (contents, and the length of an 'arr(int)') and
+// lengths written over the enum's own indices. The slots of a variant
+// other than the value's are unconstrained, so a contract about them
+// says nothing (sound: no fact ties them to anything). Nil when no
+// payload holds an array.
+func (c *checker) payloadSyms(def *EnumDef, idx []static.Term, depth int) map[string]sym {
+	if def == nil || depth > 4 || len(def.Variants) == 0 || len(idx) != len(def.Params) {
+		return nil
+	}
+	cleanSym := func(s sym) (sym, bool) { return instSym(s, def.Params, idx) }
+	byVar := map[string]map[string]sym{}
+	declared := map[string][]string{}
+	for _, v := range def.Variants {
+		fm := map[string]sym{}
+		for _, fd := range v.Fields {
+			var s sym
+			switch t := fd.Ty.(type) {
+			case TyArr:
+				s = sym{arrData: t.Data, arrLen: t.Len, rows: isRow(t.Elem)}
+			case TyRec:
+				s = sym{other: "a record", fields: c.fieldSymsAt(c.recs.at(t.Name), t.Idx, depth+1)}
+			case TyEnum:
+				if t.Name == def.Name {
+					continue // a recursive field: its indices are holes
+				}
+				s = sym{other: "a " + t.Name, fields: c.payloadSyms(c.enums.at(t.Name), t.Idx, depth+1)}
+			default:
+				continue
+			}
+			if _, isArr := fd.Ty.(TyArr); !isArr && s.fields == nil {
+				continue
+			}
+			s, ok := cleanSym(s)
+			if !ok {
+				continue
+			}
+			fm[fd.Name] = s
+			declared[fd.Name] = append(declared[fd.Name], v.Name)
+		}
+		if len(fm) > 0 {
+			byVar[v.Name] = fm
+		}
+	}
+	if len(byVar) == 0 {
+		return nil
+	}
+	out := map[string]sym{}
+	for vn, fm := range byVar {
+		out[vn] = sym{other: "the variant " + vn, fields: fm}
+	}
+	for f, vs := range declared {
+		if _, clash := out[f]; clash {
+			continue // a variant of that name: write 'c.V.f'
+		}
+		if len(vs) == 1 {
+			out[f] = byVar[vs[0]][f]
+		} else {
+			out[f] = sym{variants: vs}
+		}
+	}
+	return out
+}
+
+// payloadPath reports whether e, in erased code, is a path into the
+// payloads of an enum variable ('c.xs', 'c.Full.xs', 'c.o.items'),
+// which exists only in proofs: it is converted as a static expression.
+func (fs *fstate) payloadPath(e syntax.Expr) bool {
+	fe, ok := e.(*syntax.FieldE)
+	if !ok || (!fs.ghost && fs.erased == 0) {
+		return false
+	}
+	root, parts := fieldPath(fe)
+	if root == nil {
+		return false
+	}
+	b := fs.lookupBinding(root.Name)
+	if b == nil {
+		return false
+	}
+	// Walk the record fields down to an enum ('r.h.xs' with h: cell).
+	t := b.ty
+	for i, p := range parts {
+		switch tt := t.(type) {
+		case TyEnum:
+			s := fs.c.enumSym(tt)
+			if s.fields == nil {
+				return false
+			}
+			_, ok := lookField(s, parts[i:])
+			return ok
+		case TyRec:
+			def := fs.c.recs.at(tt.Name)
+			fd, ok := def.field(p)
+			if !ok {
+				return false
+			}
+			t = substTy(fd.Ty, inst(def.Params, tt.Idx))
+		default:
+			return false
+		}
+	}
+	return false
 }
 
 // fieldContents reports whether e is a tracked array inside a record,

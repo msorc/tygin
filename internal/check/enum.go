@@ -107,15 +107,16 @@ func (c *checker) constSym(n string) (sym, bool) {
 // enumSym is what a variable of enum type means in a static
 // expression: its tag, when the enum is indexed by its tag.
 func (c *checker) enumSym(t TyEnum) sym {
-	if c.enums.at(t.Name).Tagged {
-		return sym{term: t.Idx[0]}
-	}
 	def := c.enums.at(t.Name)
+	fields := c.payloadSyms(def, t.Idx, 0) // c.xs, c.Full.xs (slots.go)
+	if def.Tagged {
+		return sym{term: t.Idx[0], fields: fields}
+	}
 	idx := map[string]static.Term{}
 	for i, p := range def.Params[:len(def.Params)-def.Extra] {
 		idx[p.Display] = t.Idx[i]
 	}
-	return sym{other: "a " + t.Name, idx: idx, opaqueVal: def.Arch != nil || def.Dyn != ""}
+	return sym{other: "a " + t.Name, idx: idx, fields: fields, opaqueVal: def.Arch != nil || def.Dyn != ""}
 }
 
 // enumArg rejects a bare integer where an enum-sorted index is expected.

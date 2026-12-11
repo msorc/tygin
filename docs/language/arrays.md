@@ -465,9 +465,11 @@ with `replace` ([Traits](traits.md#trait-objects)).
 (jagged or rectangular). Rows are linear elements like texts: the array
 starts empty and grows with `arr_push`, `g[i]` borrows a row in place,
 `replace(g, i, r)` swaps one out and `free(g)` frees every row. A row
-holds any copyable element (`int`, a fixed width like `u8`, `bool`,
-`float`, `str`, a copyable enum); rows of texts, records or other arrays
-are not supported.
+holds any array element (`int`, a fixed width like `u8`, `bool`,
+`float`, `str`, an enum) and linear ones too: texts, records, linear
+enums, trait objects and rows (`arr(arr(text))`, `arr(arr(order))`,
+`arr(arr(arr(int)))`; see [below](#rows-of-linear-values)), not
+function values.
 
 The checker tracks **every row's length**, so `g[i][j]` is proved in
 bounds from what the program checked or stored, and contracts and
@@ -528,3 +530,50 @@ fn main() {
   `len(s.rows[i])` in invariants), and `vec[arr(int)]` is a growable
   array of rows ([Collections](collections.md)). A channel message
   cannot be an array of arrays.
+
+### Rows of linear values
+
+A row may hold texts, records, linear enums, trait objects or rows.
+Its elements are places, as in any [array of linear
+values](#arrays-of-records-and-texts): `g[i][j]` borrows in place
+(`g[i][j].price`, `match g[i][j] { .. }`, `f(g[i][j])` for a `&`
+parameter, `g[i][j].price = 5`), `replace(g[i], j, v)` swaps an element
+out, and `free(g)` frees every element of every row.
+
+What is tracked is unchanged: every row's length. A row's own contents
+(for a row of texts, the texts' lengths; for a row of rows, their
+lengths) are fresh at each read of `g[i]`, so a check of
+`len(g[0][1])` says nothing about the next `g[0][1]`. Lend the row to a
+function, where the parameter's contents are known for the whole call:
+
+```tygin
+overflow check
+fn words(n: nat) -> (r: arr(text, n)) {
+  var r = arr_empty[T = text](n);
+  for i in 0..n invariant len(r) == i {
+    r = arr_push(r, text_of("w"));
+  }
+  r
+}
+
+// Inside, len(line[j]) is the same at every read.
+fn first_bytes(line: &arr(text, n)) -> int requires n < 1000000 {
+  var s = 0;
+  for j in 0..n invariant 0 <= s && s <= j * 255 {
+    if len(line[j]) > 0 {
+      s = s + byte_at(line[j], 0);
+    }
+  }
+  s
+}
+
+fn main() {
+  var lines = arr_empty[T = arr(text)](2);
+  lines = arr_push(lines, words(2));
+  lines = arr_push(lines, words(3));
+  println(lines[1][2]);            // w
+  println(first_bytes(lines[1]));  // 357
+  free(replace(lines, 0, words(1)));
+  free(lines);  // every text of every row
+}
+```

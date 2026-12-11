@@ -266,6 +266,9 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 		if t, ok := fs.tupleRead(e); ok {
 			return t // t.0: a part of a tuple (tuples.go)
 		}
+		if fs.payloadPath(e) {
+			return fs.staticOnly(e, "a payload array") // c.xs in an assert (slots.go)
+		}
 		if v, ok := e.X.(*syntax.VarE); ok {
 			if b := fs.lookupBinding(v.Name); b != nil {
 				if _, isEnum := b.ty.(TyEnum); isEnum {
@@ -411,7 +414,7 @@ func (fs *fstate) contents(e syntax.Expr, runtime bool) bool {
 			return runtime && t.Data != nil && (fs.ghost || fs.erased > 0)
 		}
 	case *syntax.FieldE:
-		return runtime && fs.fieldContents(e)
+		return fs.payloadPath(e) || runtime && fs.fieldContents(e)
 	case *syntax.UpdE, *syntax.SliceE:
 		return true
 	case *syntax.CallE:
@@ -676,6 +679,17 @@ func (fs *fstate) fieldPlace(e *syntax.FieldE) Ty {
 	}
 	r, ok := t.(TyRec)
 	if !ok {
+		if et, isEnum := t.(TyEnum); isEnum {
+			if _, found := fs.c.enumSym(et).fields[e.Field]; found {
+				root, _ := fieldPath(e)
+				name := describe(e.X)
+				if root != nil {
+					name = root.Name
+				}
+				throw(diag.Errorf(e.Pos, "'%s' names an array in a payload of '%s': it exists only in proofs", describe(e), name).
+					Note("use it in requires, ensures, assert or an invariant; at run time, 'match' on '%s' to reach the array", name))
+			}
+		}
 		errf(e.Pos, "%s has no fields", shape(t))
 	}
 	def := fs.c.recs.at(r.Name)
@@ -1569,6 +1583,14 @@ func (fs *fstate) named(name string, t Ty, mark int) Ty {
 			}
 		}
 	case TyEnum:
+		// Payload slots made by this statement read 'c.xs', 'len(c.xs)'.
+		if def := fs.c.enums.at(tt.Name); len(def.Slots) > 0 && len(tt.Idx) == len(def.Params) {
+			for _, j := range def.Slots {
+				if v, isVar := tt.Idx[j].(*static.Var); isVar && fs.isNew(v, mark) {
+					v.Display = subDisplay(name, def.Params[j].Display)
+				}
+			}
+		}
 		if def := fs.c.enums.at(tt.Name); def.Tagged {
 			switch v := tt.Idx[0].(type) {
 			case *static.Var:

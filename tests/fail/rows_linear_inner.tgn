@@ -1,5 +1,5 @@
-// expect: an array of arrays holds rows of int, bool, float, str
-// Rows of texts (or records, lists) are not supported.
-fn f(a: &arr(arr(text), n)) -> int = n
+// expect: an array of arrays cannot hold rows of function values
+// Rows hold any array element (texts, records, lists too), but not functions.
+fn f(a: &arr(arr(fn(int) -> int), n)) -> int = n
 
 fn main() { }

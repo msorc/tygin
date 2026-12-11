@@ -1,0 +1,9 @@
+// expect: the contents of 'w.ws' are not tracked
+// A payload array of str has a length in specs, but no contents.
+enum words { NoWords, Words(ws: arr(str)) }
+
+fn ok(w: &words) -> int requires len(w.ws) > 0 = 0
+
+fn bad(w: &words) -> int requires w.ws[0] == 1 = 0
+
+fn main() { }

@@ -709,23 +709,34 @@ func (g *gen) dropOf(t syntax.TypeExpr, x string) string {
 // arrDrop frees an array x whose elements have runtime type el: the
 // elements first if they are linear (nodes, records, texts), then the
 // buffer.
-func (g *gen) arrDrop(el *syntax.RType, x string) string {
+func (g *gen) arrDrop(el *syntax.RType, x string) string { return g.arrDropAt(el, x, 0) }
+
+// arrDropAt is arrDrop inside depth enclosing element loops (rows of
+// linear values: arr(arr(text))), whose names it must not shadow.
+func (g *gen) arrDropAt(el *syntax.RType, x string, depth int) string {
+	a, i := "tl_a", "tl_i"
+	if depth > 0 {
+		a, i = fmt.Sprintf("tl_a%d", depth), fmt.Sprintf("tl_i%d", depth)
+	}
+	elt := a + ".data[" + i + "]"
 	var drop string
 	switch {
 	case el.Kind == syntax.REnum && g.boxed[el.Name]:
-		drop = fmt.Sprintf("tl_drop_%s(tl_a.data[tl_i]);", cid(el.Name))
+		drop = fmt.Sprintf("tl_drop_%s(%s);", cid(el.Name), elt)
 	case el.Kind == syntax.RRec:
-		drop = fmt.Sprintf("tl_drop_rec_%s(tl_a.data[tl_i]);", cid(el.Name))
-	case el.Kind == syntax.RArr: // texts and rows of copyable elements
-		drop = "free(tl_a.data[tl_i].data);"
+		drop = fmt.Sprintf("tl_drop_rec_%s(%s);", cid(el.Name), elt)
+	case el.Kind == syntax.RArr && el.Elem == nil:
+		drop = "free(" + elt + ".data);"
+	case el.Kind == syntax.RArr: // texts and rows (of linear values: each element too)
+		drop = strings.TrimPrefix(g.arrDropAt(el.Elem, elt, depth+1), " ")
 	case el.Kind == syntax.RDyn:
-		drop = "tl_dyn_drop(tl_a.data[tl_i]);"
+		drop = fmt.Sprintf("tl_dyn_drop(%s);", elt)
 	case el.Kind == syntax.RFn && el.Name != "":
-		drop = "tl_fn_drop(tl_a.data[tl_i]);"
+		drop = fmt.Sprintf("tl_fn_drop(%s);", elt)
 	default:
 		return fmt.Sprintf(" free(%s.data);", x) // copyable elements
 	}
-	return fmt.Sprintf(" { __typeof__(%s) tl_a = %s; for (int64_t tl_i = 0; tl_i < tl_a.len; tl_i++) %s free(tl_a.data); }", x, x, drop)
+	return fmt.Sprintf(" { __typeof__(%s) %s = %s; for (int64_t %s = 0; %s < %s.len; %s++) %s free(%s.data); }", x, a, x, i, i, a, i, drop, a)
 }
 
 // drops emits tl_drop_E for each linear enum E and tl_drop_rec_R for

@@ -1,0 +1,139 @@
+overflow check
+
+// Contracts that name the arrays in a payload.
+//
+// An array inside a payload is tracked by the enum value: its contents
+// (int, bool and simple-enum elements) and, when the type leaves it
+// out, its length. In a static expression (requires, ensures, assert,
+// invariants) 'c.xs' names the array 'xs' in a payload of 'c', and
+// 'c.Full.xs' names the variant too, which a field name that several
+// variants declare needs. They mean that array when 'c' is that variant;
+// for any other variant they are unconstrained, so a contract about them
+// is stated together with the variant ('c == Full', or a 'where').
+spec fn all_eq(a: arr(int), n: int, v: int) -> bool =
+  forall i :: 0 <= i && i < n ==> a[i] == v
+
+enum cell { Empty, Full(xs: arr(int)) }
+
+// The caller learns the length and the contents of the payload.
+fn filled(k: nat, v: int) -> (r: cell)
+  requires k < 1000000
+  ensures r == Full && len(r.xs) == k + 1 && all_eq(r.xs, k + 1, v)
+{
+  Full(arr_new(k + 1, v))
+}
+
+// A precondition about a borrowed value's payload: no length check.
+fn first(c: &cell) -> int
+  requires c == Full && len(c.xs) > 0
+  ensures result == c.xs[0]
+{
+  match c {
+    Full(xs) => xs[0],
+  }
+}
+
+// Two variants with a field of the same name: name the variant.
+enum pair { Left(xs: arr(int)), Right(xs: arr(int), k: int) }
+
+fn left_sum(p: &pair) -> int
+  requires p == Left && len(p.Left.xs) == 2 && p.Left.xs[0] == 1 && p.Left.xs[1] == 2
+  ensures result == 3
+{
+  match p {
+    Left(xs) => xs[0] + xs[1],
+  }
+}
+
+fn release_pair(p: pair) {
+  match p {
+    Left(xs) => {
+      free(xs);
+    }
+    Right(xs, _) => {
+      free(xs);
+    }
+  }
+}
+
+// Through a record payload, and a record holding an enum.
+type box(n) {
+  items: arr(int, n),
+}
+
+impl box {
+  fn box_new(n: nat) -> (b: box(n)) ensures all_eq(b.items, n, 1) =
+    box { items: arr_new(n, 1) }
+}
+
+enum held(n) { Nothing, Boxed(b: box(n)) }
+
+fn boxed(n: nat) -> (h: held(n)) ensures all_eq(h.b.items, n, 1) =
+  Boxed(box_new(n))
+
+type shelf {
+  top: cell,
+}
+
+impl shelf {
+  fn shelf_new() -> (s: shelf) ensures len(s.top.xs) == 2 && s.top.xs[1] == 4 =
+    shelf { top: Full(arr_new(2, 4)) }
+}
+
+// Through a generic enum: option[arr(int)] holds the array as 'value'.
+fn some_threes(n: nat) -> (o: option[arr(int)])
+  ensures o == Some && len(o.value) == n && all_eq(o.value, n, 3)
+{
+  Some(arr_new(n, 3))
+}
+
+fn main() {
+  let c = filled(3, 7);
+  assert c.xs[3] == 7 && len(c.xs) == 4;
+  ghost let before = c.xs;
+  println(first(c));
+  match c {
+    Empty => {}
+    Full(xs) => {
+      assert xs[2] == before[2];
+      free(xs);
+    }
+  }
+  let p = Left(arr_new(2, 1));
+  match p {
+    Left(xs) => {
+      xs[1] = 2;
+      let q = Left(xs);
+      println(left_sum(q));
+      release_pair(q);
+    }
+    Right(xs, _) => {
+      free(xs);
+    }
+  }
+  let h = boxed(4);
+  match h {
+    Nothing => {}
+    Boxed(b) => {
+      assert b.items[3] == 1;
+      free(b);
+    }
+  }
+  let s = shelf_new();
+  assert s.top.xs[1] == 4;
+  match s.top {
+    Empty => {}
+    Full(xs) => {
+      println(xs[1]);
+    }
+  }
+  free(s);
+  let o = some_threes(2);
+  match o {
+    None => {}
+    Some(a) => {
+      println(a[0] + a[1]);
+      free(a);
+    }
+  }
+}

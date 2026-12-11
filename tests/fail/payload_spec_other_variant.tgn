@@ -1,0 +1,7 @@
+// expect: postcondition may not hold
+// 'r.xs' of a value that is not 'Full' is unconstrained: nothing is promised.
+enum cell { Empty, Full(xs: arr(int)) }
+
+fn make() -> (r: cell) ensures r.xs[0] == 1 = Empty
+
+fn main() { }

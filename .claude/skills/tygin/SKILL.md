@@ -492,15 +492,17 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   indices it had. Array elements and channel
   messages are written without indices (`arr(order, n)`, `sender[part]`,
   `sender[arr(int)]`); a message cannot be an array of records or texts.
-- Arrays of arrays: `arr(arr(int), n)` holds rows of any lengths (rows of
-  copyable elements: not `arr(arr(text))`). Build with `var g =
+- Arrays of arrays: `arr(arr(int), n)` holds rows of any lengths (rows
+  of texts, records and lists too: `arr(arr(text))`, `arr(arr(order))`,
+  whose elements `g[i][j]` borrow in place). Build with `var g =
   arr_empty[T = arr(int)](h); g = arr_push(g, arr_new(w, 0));`; `g[i][j]`
   reads and `g[i][j] = v` writes in place, `len(g[i])` is the row's
   length, `f(g[i])` lends a row to a `&arr(int, m)` param, `replace(g, i,
   r)` swaps a row, `free(g)` frees all. Every row's length is tracked
   (state it as `forall i :: 0 <= i && i < n ==> len(g[i]) == w`; writes
-  into rows keep it), the rows' contents are not (each read is unknown).
-  `vec[arr(int)]` works too (`vec_empty[T = arr(int)]()`).
+  into rows keep it), the rows' contents are not (each read is unknown;
+  for a row of texts that includes the texts' lengths: lend the row to a
+  `&arr(text, m)` param to reason about them). `vec[arr(int)]` works too (`vec_empty[T = arr(int)]()`).
 - Generic type arguments are index-free plain types (int, bool, str,
   float, enums, records, `text`, and arrays written without a length:
   `option[arr(int)]`, `keep[T = arr(int)]`; the length comes through as
@@ -550,8 +552,12 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   *inside* a payload (`Numbers(a: arr(int))`, a record payload,
   `Some(a)`) keeps its contents and length from the constructor to the
   `match` that takes it out, also through a record's field; a payload
-  changes only by an owned `match` and a new value, and no contract can
-  name it (a `&parcel` parameter may hold any array: check `len(a)`).
+  changes only by an owned `match` and a new value. Contracts name it by
+  a path: `requires c == Full && len(c.xs) > 0`, `ensures r == Full &&
+  r.xs[0] == 7` (`c.Full.xs` when several variants have `xs`; nested
+  `h.b.items`, `o.value` of an `option[arr(int)]`); proofs only (at run
+  time `match`), and meaningless unless the variant is stated beside it.
+  Without one, a `&parcel` parameter may hold any array: check `len(a)`.
 - A loop body cannot use up a linear value created outside the loop
   (unless it is a `var` refilled in the same iteration).
 - `print` works on ints, bools, floats, strs, texts, enums and records

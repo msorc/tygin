@@ -21,12 +21,13 @@ or becomes a general-purpose language that also verifies.
    macOS, TLS on sockets; time zones: abbreviations, wall-clock to
    instant conversion and Julian-day footer rules (`std/tz` has offsets
    and dates).
-3. **Data structures in the type system.** Contracts that name the
-   arrays in a payload (payload contents are tracked inside a function
-   and through records and generics, but no `ensures` can state them);
-   contents of the rows of an array
-   of arrays (only their lengths are tracked) and rows of linear values
-   (`arr(arr(text))`).
+3. **Data structures in the type system.** Contents of the rows of an
+   array of arrays (only their lengths are tracked): a 2-D SMT array is
+   cheap for Z3 (DESIGN.md has the measurements), but every write into
+   a row must then become a write of the outer array with lengths kept
+   (write sets, loop havoc, `&` post-states, calls lending a row, record
+   slots, generic instances), and the same would give rows of texts
+   their texts' lengths.
 4. **Language polish.** Closures that change the linear values they
    captured (an `own fn` keeps state only in scalar `var` copies);
    function types with contracts as type arguments; overflow checking

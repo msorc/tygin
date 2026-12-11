@@ -88,15 +88,79 @@ The contents travel with the value inside one function, through record
 fields (`s.p` of a record that holds a `parcel`; see
 [Records](records.md#writing-through-fields)) and through generic
 functions that pass a value on (`tag(x)` in `tagged { v: x, ... }`).
-A contract cannot name them (there is no static expression for "the
-array in the `Numbers` payload"), so a function that takes or returns a
-`parcel` says nothing about its arrays, and a borrowed `p: &parcel` may
-hold any array: check `len(a)` before indexing. To change an array in a
+Contracts name them too (next section); without one, a function that
+takes or returns a `parcel` says nothing about its arrays, and a
+borrowed `p: &parcel` may hold any array: check `len(a)` before
+indexing. To change an array in a
 payload, match the value as an owned one and build a new value; through
 a borrowed `match` the error is "'a' is part of a borrowed value, which
 is read-only". An enum held in an array element or received from a
 channel has fresh contents at each read. See
 `examples/payload_contents.tgn`.
+
+### Payload arrays in contracts
+
+In a static expression (`requires`, `ensures`, `assert`, invariants,
+`ghost let`) `c.xs` names the array `xs` in a payload of the enum value
+`c`: `len(c.xs)`, `c.xs[i]`, and `c.xs` as contents (`sorted(c.xs, n)`).
+`c.Full.xs` names the variant too; a field name that several variants
+declare must be written that way (`p.Left.xs`). Paths go on through a
+record payload (`h.b.items`), an enum payload, a record field holding an
+enum (`s.top.xs`) and generic enums (`o.value` of an
+`option[arr(int)]`). So the arrays cross function boundaries:
+
+```tygin
+overflow check
+spec fn all_eq(a: arr(int), n: int, v: int) -> bool =
+  forall i :: 0 <= i && i < n ==> a[i] == v
+
+enum cell { Empty, Full(xs: arr(int)) }
+
+fn filled(k: nat, v: int) -> (r: cell)
+  requires k < 1000
+  ensures r == Full && len(r.xs) == k + 1 && all_eq(r.xs, k + 1, v)
+{
+  Full(arr_new(k + 1, v))
+}
+
+fn first(c: &cell) -> int
+  requires c == Full && len(c.xs) > 0
+  ensures result == c.xs[0]
+{
+  match c {
+    Full(xs) => xs[0],  // no 'Empty' arm, no length check
+  }
+}
+
+fn main() {
+  let c = filled(3, 7);
+  assert c.xs[3] == 7;
+  println(first(c));
+  match c {
+    Empty => {}
+    Full(xs) => {
+      free(xs);
+    }
+  }
+}
+```
+
+- `c.xs` means the array of the `Full` payload *when `c` is `Full`*. For
+  any other variant it is an unconstrained value, so state the variant
+  with it (`c == Full && ...`, or a `where` of an indexed enum): an
+  `ensures r.xs[0] == 1` on a function returning `Empty` cannot be
+  proved, and a `requires` about `c.xs` is never met by an `Empty`.
+- What is reachable is what the value's type tracks: the contents of
+  int, bool and simple-enum arrays, a length left out of the type
+  (`arr(int)`), and a length written over the enum's own indices
+  (`Full(xs: arr(int, n))` in `enum cell(n)`). Other arrays have a
+  length only (`len(w.ws)` of an `arr(str)`: "the contents of 'w.ws' are
+  not tracked"), and an array inside a record payload written without
+  indices (`Boxed(b: box)`) has none: write the index (`enum held(n) {
+  Boxed(b: box(n)) }`).
+- The paths exist only in proofs: at run time reach the array with a
+  `match` ("'c.xs' names an array in a payload of 'c'").
+- See `examples/payload_specs.tgn`.
 
 ## Indexed enums
 

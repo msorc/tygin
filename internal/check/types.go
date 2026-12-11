@@ -252,8 +252,8 @@ func elemOfRT(rt *syntax.RType) (Elem, bool) {
 		if rt.Elem != nil && rt.Elem.Kind == syntax.RByte {
 			return textItem, true
 		}
-		if rt.Elem != nil && rt.Elem.Kind != syntax.RArr {
-			if in, ok := elemOfRT(rt.Elem); ok {
+		if rt.Elem != nil {
+			if in, ok := elemOfRT(rt.Elem); ok { // rows of texts, records, rows: arr(arr(text))
 				return rowItem(in), true // an array of arrays (rows.go)
 			}
 		}

@@ -53,6 +53,9 @@ type sym struct {
 	rows bool
 	// tup: the parts of a tuple, named t.0, t.1 (tuples.go).
 	tup []sym
+	// variants: a payload field name that several variants of an enum
+	// declare, so 'c.f' must name one: 'c.V.f' (payloadSyms).
+	variants []string
 }
 
 type lookupFn func(name string) (sym, bool)
@@ -183,6 +186,10 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 		// p.items: the contents of an array inside a record.
 		if f, ok := convField(e, look, false); ok {
 			noRows(f.rows, e.Pos, describe(e))
+			if f.arrData == nil {
+				throwIf(true, diag.Errorf(e.Pos, "the contents of '%s' are not tracked (only int, bool and simple-enum arrays have contents)", describe(e)).
+					Note("its length is known: len(%s)", describe(e)))
+			}
 			return f.arrData
 		}
 		// v.n: the index n of an enum value, e.g. the length of a list
@@ -263,7 +270,11 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 					return s.chanLeft // the messages a counted endpoint has left
 				}
 			}
-			if f, ok := convField(e.Args[0], look, false); ok && f.arrLen != nil {
+			if f, ok := convField(e.Args[0], look, false); ok {
+				if f.arrLen == nil {
+					throwIf(true, diag.Errorf(e.Pos, "the length of '%s' is not known here: no index holds it", describe(e.Args[0])).
+						Note("write the length as an index of the type that holds the array, like 'enum held(n) { Boxed(b: box(n)) }' or 'items: arr(int, n)'"))
+				}
 				return f.arrLen
 			}
 			errf(e.Pos, "len(...) in a static expression needs an array or a counted channel endpoint")
@@ -392,14 +403,15 @@ func (c *checker) arrElemOf(t syntax.TypeExpr) Elem {
 		return Elem{Kind: syntax.RFn, Name: c.fnType(f).key}
 	}
 	if a, ok := t.(*syntax.TArr); ok {
-		// An array of arrays (rows.go): rows of copyable elements.
+		// An array of arrays (rows.go): rows of any array element, linear
+		// ones (texts, records, linear enums, trait objects, rows) too.
 		if a.Len != nil {
 			throw(diag.Errorf(a.Pos, "array elements are written without indices: arr(arr(%s), n)", syntax.TypeString(a.Elem)).
 				Note("each row has a length of its own; len(a[i]) reads it"))
 		}
 		in := c.arrElemOf(a.Elem)
-		if c.linElem(in) || in.Kind == syntax.RFn {
-			throw(diag.Errorf(a.Pos, "an array of arrays holds rows of int, bool, float, str, a fixed-width int or a copyable enum, not of %s", elemName(in)).
+		if in.Kind == syntax.RFn {
+			throw(diag.Errorf(a.Pos, "an array of arrays cannot hold rows of function values").
 				Note("put the inner arrays in records, and hold an array of records"))
 		}
 		return rowItem(in)

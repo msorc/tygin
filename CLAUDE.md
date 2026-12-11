@@ -396,7 +396,10 @@ whole programs.
   `rowItem(inner)` = `Elem{RArr, "arr(int)"}` (the inner `Elem` in the
   `rowInner` registry, `innerOf`; `textItem` is the row of bytes, so
   texts are rows too). `arrElemOf` takes a lengthless `TArr` whose
-  element is copyable (not `linElem`, not a fn); `elemOfRT` and
+  element is any array element but a fn (linear ones too: rows of texts,
+  records, linear enums, trait objects, rows; a row element is a place
+  like any `linElem`, and cgen's `arrDropAt` drops nested elements with
+  depth-suffixed loop names); `elemOfRT` and
   `elemTypeArg` map both ways (so `vec[arr(int)]` instances work). Rows
   are linear elements (all of `linarr.go` applies). Their tracked
   contents (`dataSort` gives `SArrInt` for `RArr`) are the **rows'
@@ -992,7 +995,19 @@ whole programs.
   `elemValue`/`received` treat them like any index (fresh for array
   elements and channel messages). `selfField` gives a recursive
   field's extra indices holes (`declared = len(Params) - Extra`).
-  Contracts cannot name them (no static path into a variant).
+  Contracts name them by a static path (`payloadSyms`, called by
+  `enumSym`, so every `sym` of an enum value has `fields`, and by
+  `fieldSymsAt` for a record field holding an enum): `c.xs` (the field
+  name, when one variant declares it; several give `sym.variants`, the
+  "ambiguous" error), `c.Full.xs`, nested through record/enum payloads
+  (`h.b.items`, depth-bounded), with `len(..)` and `[i]` through
+  `convField`. `instSym` keeps only terms over the enum's params (a
+  hole or variant-local is dropped: contents opaque, length unknown,
+  "no index holds it"). For another variant the slot is unconstrained
+  (sound: nothing ties it). In erased code `fs.payloadPath` routes `c.xs`,
+  `c.xs[i]`, `len(c.xs)`, `==` and `ghost let` to `staticOnly`; at run
+  time `fieldPlace` says the path "exists only in proofs". `named`
+  shows new enum slots as `c.xs`, `len(c.xs)`.
 - Specs (`spec.go`): `spec fn` decls are elaborated first, in order, into
   `c.specs`. A defined one is expanded by substitution (no self-calls); an
   uninterpreted one is a `static.UF`. Quantifiers are `static.Quant`. Both
@@ -1756,6 +1771,8 @@ fn last_limit(b: &book(n, k)) -> int = b.limits[k - 1]   // b.limits borrows; k 
 enum tree { Node(v: int, kids: forest) }  enum forest { Nil, Cons(t: tree, rest: forest) }  // mutual recursion: linear
 enum slot { Empty, Full(o: order) }  let book = arr_new(100, Empty);   // array of a linear enum: every slot the one shared Empty
 let p = Numbers(arr_new(3, 7)); match p { Numbers(a) => { assert a[2] == 7; free(a); } Nothing => {} }   // payload arrays: contents (and an unwritten length) are indices of the value
+fn first(c: &cell) -> int requires c == Full && len(c.xs) > 0 ensures result == c.xs[0] = match c { Full(xs) => xs[0] }   // payload arrays in contracts: c.xs, c.Full.xs, h.b.items, o.value
+var lines = arr_empty[T = arr(text)](2); lines = arr_push(lines, words(3)); println(lines[0][1]); free(lines);   // rows of linear values: elements are places; free drops all
 var os = arr_empty[T = order](8); os = arr_push(os, new_order(1, 30)); println(os[0].price); let (o, rest) = arr_pop(os);   // records/texts as elements: grow, read in place
 var v = vec_empty[T = order](); v = vec_push(v, o); println(v.data[0].price); free(vec_replace(v, 0, new_order(2, 5)));   // vec of records/texts
 match replace(book, i, Empty) { Empty => false, Full(o) => { free(replace(book, i, Full(pay(o)))); true } }   // swap out, change, put back
@@ -1820,9 +1837,13 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
   `map[K, arr(int)]` holds arrays through `map_put`/`map_take`/
   `map_index` only (the copying `map_insert`/`map_get` need `V: Copy`).
 - Arrays of arrays: only the rows' lengths are tracked, not their
-  contents (each read of a row is unknown), and rows hold copyable
-  elements only (no `arr(arr(text))`, `arr(arr(order))` or deeper
-  nesting). `for x in g[i]` is not allowed (iterate `for j in
+  contents (each read of a row is unknown; a 2-D SMT array is cheap for
+  the solver but every row write would have to become a write of the
+  outer array, see DESIGN.md). Rows of linear values
+  (`arr(arr(text))`, `arr(arr(order))`, deeper nesting) work, but a
+  row's own contents (its texts' or inner rows' lengths) are fresh at
+  each read of `g[i]` too: lend the row to a `&` parameter to keep
+  them. No rows of function values. `for x in g[i]` is not allowed (iterate `for j in
   0..len(g[i])`), `g` itself is not contents in static expressions
   (only `len(g[i])`), and a channel message cannot be an array of
   arrays.
@@ -1896,9 +1917,11 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
   written in place only when their contents are tracked: not inside an
   enum payload (tracked there, but read-only: change it by an owned
   `match` and a new value), nor through a borrowed `match`. A payload's
-  contents cannot be named in contracts (they flow inside a function,
-  through record fields and through generic passthrough, not through a
-  signature), and an enum field without an index for its variant may
+  arrays are named in contracts by a path (`c.xs`, `c.Full.xs`) that
+  does not test the variant (write `c == Full` beside it; an indexed
+  enum's tag is not static, use a `where`), reaches only what the
+  value's indices hold (no length for `Boxed(b: box)` without an index),
+  and at run time is not allowed (match instead); an enum field without an index for its variant may
   be any variant at each read (its payload contents are still known
   per variant). A record's invariant must
   hold after every single write (temporarily breaking it needs taking

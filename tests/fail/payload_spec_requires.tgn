@@ -1,0 +1,16 @@
+// expect: precondition of 'need' may not hold
+// A caller proves a payload precondition; 'Empty' gives no array to prove it of.
+enum cell { Empty, Full(xs: arr(int)) }
+
+fn need(c: &cell) -> int requires c == Full && len(c.xs) > 2 = 0
+
+fn main() {
+  let c = Empty;
+  println(need(c));
+  match c {
+    Empty => {}
+    Full(xs) => {
+      free(xs);
+    }
+  }
+}

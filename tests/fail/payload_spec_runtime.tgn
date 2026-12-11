@@ -1,0 +1,7 @@
+// expect: 'c.xs' names an array in a payload of 'c': it exists only in proofs
+// At run time a payload is reached by 'match', not by a field path.
+enum cell { Empty, Full(xs: arr(int)) }
+
+fn first(c: &cell) -> int requires c == Full && len(c.xs) > 0 = c.xs[0]
+
+fn main() { }

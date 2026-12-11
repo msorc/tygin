@@ -22,6 +22,10 @@ element at `i` and `a` alone is the whole contents.
   field name in a record's `requires`, as in
   `type ranks(k) requires sorted(top, k) { top: arr(int, k) }` (see
   [Writing through fields](records.md#writing-through-fields)).
+- So do arrays in enum payloads: `c.xs` (or `c.Full.xs`) names the array
+  `xs` of `c`'s `Full` payload, with `len(c.xs)` and `c.xs[i]`;
+  meaningful when `c` is `Full`, unconstrained otherwise (see
+  [Payload arrays in contracts](enums.md#payload-arrays-in-contracts)).
 - Asserts and other erased code cannot write arrays or assign `var`s:
   they never run.
 

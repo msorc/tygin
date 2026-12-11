@@ -89,6 +89,52 @@ fn bounds(a: &arr(int, n)) -> (lo: int, hi: int)
   mm
 }
 
+// Rows of linear values: arr(arr(text)), arr(arr(order)). Elements are
+// places, as in any array of linear values: g[i][j] borrows in place,
+// replace(g[i], j, v) swaps one out, free(g) frees every element.
+type order(p) requires p >= 0 {
+  id: int,
+  price: int(p),
+}
+
+impl order {
+  fn new_order(id: int, price: nat) -> order(price) =
+    order { id: id, price: price }
+}
+
+fn words(n: nat) -> (r: arr(text, n)) {
+  var r = arr_empty[T = text](n);
+  for i in 0..n invariant len(r) == i {
+    r = arr_push(r, text_of("w"));
+  }
+  r
+}
+
+// A row borrowed as a parameter keeps its elements' lengths: a text's
+// length is the row's contents, tracked like int contents.
+fn first_bytes(line: &arr(text, n)) -> int requires n < 1000000 {
+  var s = 0;
+  for j in 0..n invariant 0 <= s && s <= j * 255 {
+    if len(line[j]) > 0 {
+      s = s + byte_at(line[j], 0);
+    }
+  }
+  s
+}
+
+fn book_total(g: &arr(arr(order), h)) -> int {
+  var s = 0;
+  for i in 0..h invariant 0 <= s && s < 2000000 {
+    for j in 0..len(g[i]) invariant 0 <= s && s < 2000000 {
+      let p = g[i][j].price;  // each read of an element is fresh: read once
+      if s < 1000000 && p < 1000000 {
+        s = s + p;
+      }
+    }
+  }
+  s
+}
+
 // A tuple with a linear part: it is linear, like a var array.
 fn step(p: (arr(int, k), int(k))) -> (arr(int, k + 1), int(k + 1))
   requires k < 1000
@@ -130,6 +176,25 @@ fn main() {
   let (lo, hi) = bounds(xs);
   println(f"{lo} {hi}");  // -2 9
   free(xs);
+
+  var lines = arr_empty[T = arr(text)](2);
+  lines = arr_push(lines, words(2));
+  lines = arr_push(lines, words(3));
+  assert len(lines[1]) == 3;
+  println(lines[1][2]);            // w
+  println(first_bytes(lines[1]));  // 357
+  free(replace(lines, 0, words(1)));
+  free(lines);  // every text of every row
+
+  var book = arr_empty[T = arr(order)](2);
+  var row = arr_empty[T = order](2);
+  row = arr_push(row, new_order(1, 30));
+  row = arr_push(row, new_order(2, 12));
+  book = arr_push(book, row);
+  book[0][1].price = 15;      // a record element written in place
+  println(book_total(book));  // 45
+  println(book[0][0]);        // order { id: 1, price: 30 }
+  free(book);
 
   var acc = (arr_empty[T = int](4), 0);
   for i in 0..3 invariant len(acc.0) == i && acc.1 == i {

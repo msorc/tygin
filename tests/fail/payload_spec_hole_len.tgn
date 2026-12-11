@@ -1,0 +1,9 @@
+// expect: the length of 'h.b.items' is not known here: no index holds it
+// A record payload written without indices: its length is fresh per read.
+type box(n) { items: arr(int, n) }
+
+enum held { Nothing, Boxed(b: box) }
+
+fn f(h: &held) -> int requires len(h.b.items) > 0 = 0
+
+fn main() { }
