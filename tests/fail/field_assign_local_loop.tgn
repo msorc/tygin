@@ -1,0 +1,11 @@
+// expect: assertion may not hold
+type order(p) requires p >= 0 { id: int, price: int(p) }
+impl order { fn mk(p: nat) -> order(p) = order { id: 0, price: p } }
+fn main() {
+  var o = mk(5);
+  for i in 0..3 {
+    o.price = i;
+  }
+  assert o.p == 5;
+  free(o);
+}

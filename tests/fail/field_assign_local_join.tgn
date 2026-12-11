@@ -1,0 +1,12 @@
+// expect: cannot prove: (if c { o.p } else { 5 }) == 1
+type order(p) requires p >= 0 { id: int, price: int(p) }
+impl order { fn mk(p: nat) -> order(p) = order { id: 0, price: p } }
+fn f(c: bool) {
+  let o = mk(5);
+  if c {
+    o.price = 1;
+  }
+  assert o.p == 1;
+  free(o);
+}
+fn main() {}

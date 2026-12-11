@@ -170,7 +170,7 @@ their length (`len(s)`, `s[i..j]`): `sorted(a[lo..hi])` passes `hi - lo` along.
 | `R { f: e, .. }` | build a record (inside `impl R`) | [Records](language/records.md) |
 | `var x = e; x = e2;` | a mutable local: scalars, arrays, lists, records, channel endpoints | [Loops](language/loops.md#var) |
 | `a[i] = v;`, `r.f[i] = v;` | write an element, also through fields (`a[i].items[k] = v` inside an element of an array of records) | [Arrays](language/arrays.md), [Records](language/records.md#writing-through-fields) |
-| `x.f = v;` | assign a copyable field in place: `a[i].price = v` (an element: may change the indices only `f` carries; invariant proved), `o.id = v` (a local record: its type stays); not a `&` record's own fields | [Records](language/records.md#assigning-fields) |
+| `x.f = v;` | assign a copyable field in place: `a[i].price = v` (an element: may change the indices only `f` carries; invariant proved), `o.price = v` (a local record: its type takes the new index), `r.id = v` (a `&` record: unindexed fields; the caller sees the write); a call may write inside an element (`fill(a[i].items, v)`) | [Records](language/records.md#assigning-fields) |
 | `ghost let s = e;` | proof-only snapshot or value | [Proofs](language/proofs.md#ghost-lets) |
 | `ghost var k = e; ghost k = e2;` | a proof-only var and its (erased) assignment | [Proofs](language/proofs.md#ghost-vars) |
 | `assert P;` | proved, erased | [Proofs](language/proofs.md#assert) |

@@ -180,18 +180,40 @@ whole programs.
   old value) and a value that used up the root (`notUsedUpBy`, also
   added to `a[i] = v` and `r.f[i] = v`, which wrote into freed memory
   before). It runs `fillFields` with only some record params solvable:
-  for an element place (`fe.X` an `IndexE`) the params the field's type
-  mentions and no other field's does (they get the value's index), for
-  any other place none (so an indexed field must keep its value; holes
-  are free), then `proveFields` (u8/nat ranges) and, for an element, the
-  invariant at the new indices. Nothing is rebound: an element is fresh
-  per read, and a variable's type does not change (so no join/havoc
-  work). A `&` record's own fields are rejected unless the place goes
-  through an element: C passes a borrowed record by value (its arrays
-  share buffers, its scalars do not). The root counts as written
-  (`computeWrites`, `assignedIn`, `fs.wrote`). cgen: `g.lvalue`
+  for an element place (`fe.X` an `IndexE`) or a *local* (`fe.X` a
+  `VarE` whose binding is not `borrowed`: a `let`, a `var`, a by-value
+  param) the params the field's type mentions and no other field's does
+  (`soleParams`; they get the value's index), for any other place (a
+  `&` param, a field of a field) none (so an indexed field must keep its
+  value; holes are free), then `proveFields` (u8/nat ranges) and, for an
+  element or a local whose indices may change, the invariant at the new
+  indices. A local is rebound (`root.ty`; each changed index a fresh
+  `o.p` equal to the value), like array contents after `a[i] = v`: owned
+  records with indices are in `fs.mutables()` (`reindexable`), so
+  branches join them (`ite` indices), and loops `havocFields` the params
+  carried only by the fields the body assigns (`fieldWritesIn`, a
+  syntactic `x.f = v` scan; poison recovery treats such a var as
+  reassigned). An element is fresh per read, so nothing is kept. A `&`
+  record param's own fields are assignable: C passes a borrowed record
+  by pointer (below), holes are fresh at each read, and indexed fields
+  keep their value, so callers need no new facts. The root counts as
+  written (`computeWrites`, `assignedIn`, `fs.wrote`). cgen: `g.lvalue`
   (`gradual.go`; a checked index takes `&ca.data[ci]` after its test)
   and `{ __typeof__(lv) *pl = &(lv); *pl = v; }`.
+- Borrowed records in C: a `&R` parameter of a record type is a pointer
+  `tl_rec_R *` (`syntax.RType.Ref`, set by `syntax.RefRT` in both
+  `surfRT`s' `TRef` case and for `Borrow` params of `dynLayout`;
+  `ctype` adds the `*`; `mangle` ignores it). Every function, instance,
+  impl method, closure (`rt.Elems` of its fn type), `tlfv_` thunk and
+  `tl_fnconv_` thunk takes the pointer; `g.param` binds such a param's
+  name to `(*v_x_N)`, so the body reads and writes the caller's record
+  unchanged. At a call `g.paramRTs` (a direct call's `g.fdecls` entry,
+  `CallE.Indirect.Elems`, `CallE.Dyn.Method.Params` after Self) and
+  `g.refArg` pass `&(lvalue)` (`g.lvalue`: a variable, field path or
+  element; the checker allows only places for `&` record args). A dyn
+  thunk for a non-`Consume` method at a record type passes the box
+  itself (`(T *)p`). Extern fns take no records and spawned fns no
+  borrows, so neither changes.
 - Linear fields: record fields and payloads may hold arrays
   (`arr(int, n)`, length over the owner's indices, or a hole for
   `arr(int)`), linear enums and other records. Construction moves parts
@@ -358,10 +380,14 @@ whole programs.
   stand-in binding and `reprove`s it; nothing is kept (the next read is
   fresh). The array's root must be writable (`placeRoot`: a var not
   `view`, `fieldTarget` for field paths, recursively through
-  elements). A *call* that may write `a[i].items` is still rejected by
-  `fieldTarget` (no stand-in for the callee's write); a call that
-  writes through a `&` record param given `a[i]` is fine (the callee
-  re-proves the invariant). cgen: `replace` copies the array struct (the buffer
+  elements). A *call* that may write `a[i].items` (or
+  `a[i].inner`'s arrays) uses a stand-in too: `fieldPlace` records the
+  element type each `a[i].f` argument read (`fs.elemReads`), and
+  `writableArg`/`writtenArgs` take it through `elemStandIn` (root
+  writable by `placeRoot`, slot required), give its slot the callee's
+  `Post` and `reprove` it after the `ensures`; nothing is kept. A call
+  that writes through a `&` record param given `a[i]` is fine (the
+  callee re-proves the invariant; C passes `&a.data[i]`). cgen: `replace` copies the array struct (the buffer
   is shared) and swaps the element; `free`/`dropOf` use `arrDrop`, which
   drops each element (`tl_drop_E`, `tl_drop_rec_R`, a text's buffer)
   before freeing the buffer. Structural `==`/print of records holding
@@ -1716,7 +1742,7 @@ import "std/set"    // set[T: Ord](n, c): set_new(fill), set_add, set_has, set_r
 import "std/utf8"   // match utf8_decode(t, i) { Char(c) => .., Invalid => .. }; i = utf8_next(t, i); utf8_check(t) == utf8_valid(t, n); utf8_count; utf8_append(t, c) requires utf8_scalar(c)
 var b = map_empty[K = int, V = order](0); let (old, b2) = map_put(b, 7, o); ... let i = map_index(b, 7); b.vals[i].price = 5; let (x, b3) = map_take(b, 7);   // map values of any type
 import "std/textset"  // textset(n): textset_add(s, t) moves t in, textset_has(s, &t); textmap[V](n): textmap_put(m, k, v), textmap_take, textmap_index, textmap_get
-a[i].price = p - 1;  a[i].items[0] = 5;  o.id = 7;   // field writes: an element may take new indices (its invariant proved); a local keeps its type; not a '&' record's own fields
+a[i].price = p - 1;  a[i].items[0] = 5;  o.id = 7;  o.state = Paid;  fill(a[i].items, 0);   // field writes (invariant proved): an element or a local takes new indices (o: order(Paid, p)); a '&' record's unindexed fields too
 import "std/hashmap"  // hashmap[K: Hash + Eq, V](n, c): hashmap_new(k0, v0), hashmap_insert, hashmap_get, hashmap_get_or, hashmap_has, hashmap_remove; impl Hash for your keys
 assert hashmap_has(h, k);  // int/simple-enum keys: has == hashmap_dom(h.keys, h.state, h.c)[k]; insert: dom(r) == dom(m)[k := true]; get_or: hashmap_at(..)[k]
 ensures result == hash[Self = int](x)   // the hash of an int/bool/simple-enum key as a static function (equal keys hash alike; nothing else known)
@@ -1843,11 +1869,13 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
   in place: change it by `replace`. A record element is written in
   place (`a[i].price = v`, `a[i].items[k] = v`), but nothing is known
   about it afterwards (each read is fresh), so `a[i].items[k]` with `k`
-  past what the invariant promises needs a check; a call cannot write
-  `a[i].items` (pass `a[i]`). Field assignment never changes a
-  variable's type (an indexed field of a local keeps its value) and a
-  `&` record's own scalar fields cannot be assigned (C copies a
-  borrowed record); `a[i] == V` works only when `a` is a variable; a borrowed
+  past what the invariant promises needs a check. Field assignment
+  changes the type only of a local variable written directly (`o.price
+  = v`): a `&` record's indexed fields and a field of a field
+  (`b.o.price = v`) keep their value, and a loop that assigns a field
+  forgets the indices only that field carries (invariants restate
+  them). Unindexed scalar fields stay holes, fresh at each read, so
+  `o.id = 7; assert o.id == 7` is not provable; `a[i] == V` works only when `a` is a variable; a borrowed
   `match` on `a[i]` may not change `a` at all in its arms, even at
   another index. Lemmas/axioms take array *contents*
   (`arr(int)`), not arrays. Ghosts (`ghost let`, `ghost var`) hold

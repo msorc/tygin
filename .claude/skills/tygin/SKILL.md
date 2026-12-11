@@ -452,10 +452,12 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   literal only: to compare or build strings use `text` (`text_eq`,
   `append_text`). Field assignment `x.f = v` works on copyable fields:
   in an element of an array of records (`a[i].price = 5`, invariant
-  proved, may change the indices only that field carries), and on a
-  local record when the field is not an index (`o.id = 7`); not on a
-  `&` record's own fields. Otherwise rebuild
-  the record in its impl.
+  proved, may change the indices only that field carries), on a local
+  record (`o.id = 7`; `o.state = Paid` turns `order(Created, p)` into
+  `order(Paid, p)`, invariant proved), and on a `&` record parameter's
+  unindexed fields (`r.count = k` reaches the caller; its indexed
+  fields keep their value). Calls may write inside an element
+  (`fill(a[i].items, 0)`). Otherwise rebuild the record in its impl.
 - `var` holds ints, bools, strs, enums, arrays, texts, lists, records,
   function values (`own fn` too), tuples and channel endpoints. A record `var` changes by `r =
   add(r, x);` (the call uses up the old one); `r.n` names its index `n`

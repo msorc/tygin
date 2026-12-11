@@ -111,6 +111,13 @@ source ─▶ load   (parse the file and its imports, merge into one program)
   is a pointer, typedef'd before every definition), and all drop
   functions are declared before they are defined, so mutually recursive
   types free each other.
+- A borrowed record (a `&R` parameter of a function, a function type, a
+  closure or a trait object's method) is passed as a pointer
+  `tl_rec_R *`, and the body uses the parameter as `(*p)`, so writes to
+  its fields (`r.id = v`) reach the caller; a call passes the address
+  of the place (`&o`, `&(*p)`, `&a.data[i]`, `&o.inner`). Everything
+  else is passed by value (arrays are `{ len, data }` structs sharing
+  their buffer).
 - Expressions use GNU statement expressions `({ ... })`, so blocks and
   `let`s nest freely.
 - There are no runtime checks: bounds, division and exhaustiveness are all

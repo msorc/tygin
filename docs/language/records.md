@@ -326,10 +326,18 @@ fn discount(book: &arr(order, n), by: nat) {
   }
 }
 
+// A borrowed record's unindexed fields: the caller sees the write.
+fn renumber(o: &order(p), id: int) {
+  o.id = id;
+}
+
 fn main() {
   let o = new_order(1, 30);
-  o.id = 7;    // a field the type does not index: any int
-  println(o);  // order { id: 7, price: 30, qty: 1 }
+  o.id = 7;      // a field the type does not index: any int
+  o.price = 40;  // an index: o is an order(40) now
+  assert o.p == 40;
+  renumber(o, 8);
+  println(o);    // order { id: 8, price: 40, qty: 1 }
   free(o);
   var book = arr_empty[T = order](2);
   book = arr_push(book, new_order(1, 10));
@@ -355,16 +363,33 @@ fn main() {
   the element afterwards, so its length is known only from its
   invariant: `a[i].items[k]` with `k` beyond what the invariant promises
   needs a check (`checked fn`) or a `requires` on the type.
-- **A local record** (`let o = ...` or a `var`) may be assigned too, but
-  its type stays: a field the type does not index (`id: int`) takes any
-  value, and a field that carries an index (`price: int(p)`) only the
-  value it has ("the type of 'o' is fixed, so a field it indexes keeps
-  its value"). Build a new record in its impl block to change an index.
-- **A `&` record parameter's own fields cannot be assigned**: a borrowed
-  record reaches the callee as a copy of its fields (the arrays it holds
-  are shared). Write the arrays it holds (`b.limits[i] = v`) or the
-  elements of an array it holds (`b.items[i].price = v`), or take the
-  record by value and return it.
+- **A local record** (`let o = ...`, a `var`, or a parameter taken by
+  value) may be assigned too, and its type follows: a field the type
+  does not index (`id: int`) takes any value, and a field that carries
+  an index no other field carries (`price: int(p)`) gives the variable
+  that index (`o.price = 40` makes `o` an `order(40)`, so `o.p == 40`;
+  `o.state = Paid` turns an `order(Created, p)` into an `order(Paid,
+  p)`). The invariant is proved for the new indices ("writing 'o.price'
+  may break the invariant of order"). After an `if` the type is the
+  join of the branches (`o.p` is `if c { 40 } else { 30 }`), and a loop
+  that assigns the field forgets that index like any value it changes:
+  state what you need in the `invariant` (`invariant w.p == 10`). A
+  field of a field (`b.o.price = v`) keeps its index: the type of `b.o`
+  is fixed by the record holding it.
+- **A `&` record parameter's own fields** may be assigned: C passes a
+  borrowed record by pointer, so the caller sees the write. Its type is
+  fixed by the signature, which the caller keeps, so only fields the
+  type does not index change freely ("'o' is borrowed, so its type is
+  fixed by the signature (the caller keeps it) and a field it indexes
+  keeps its value"); take the record by value and return it to change
+  an index. Its arrays (`b.limits[i] = v`) and the elements of an array
+  it holds (`b.items[i].price = v`) are written as before.
+- **Calls that write inside an element**: `fill(a[i].items, v)` passes
+  an array inside an element to a function that writes it, and
+  `relabel(a[i])` a whole element to one that writes its fields; the
+  element's invariant is proved after the call from the callee's
+  `ensures` ("writing 'a[i].items' may break the invariant of 'a[i]'
+  (bin)"), then forgotten like every element read.
 - **A field holding a linear value** (an array, a record, a text, a list)
   cannot be assigned, since the old value would be dropped without being
   freed: change it in place, or take the record apart in its impl block.

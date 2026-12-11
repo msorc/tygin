@@ -400,10 +400,13 @@ fn main() {
   array of records (`a[i].price = v`, `v.data[i].price = v`,
   `m.vals[i].price = v`) any index only that field carries takes the
   new value, and the invariant is proved; `a[i].items[k] = v` writes an
-  array inside an element. On a local record (`o.id = 7`) the type
-  stays, so an indexed field (`price: int(p)`) keeps its value; a `&`
-  record's own fields cannot be assigned (write its arrays or elements,
-  or take it by value and return it); a linear field never.
+  array inside an element, and a call may write one too
+  (`fill(a[i].items, 0)`). On a local record the type follows the
+  write: `o.price = 40` makes `o` an `order(40)`, `o.state = Paid` an
+  `order(Paid, p)` (invariant proved; after a loop that assigns it,
+  only the `invariant` is known). A `&` record parameter's own fields
+  can be assigned too (the caller sees the write), but an indexed one
+  keeps its value (the caller keeps the type); a linear field never.
 - Generic records: `type pair[A: type, B: type] { first: A, second: B }`
   with constructors in `impl pair`.
 

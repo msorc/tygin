@@ -114,8 +114,12 @@ func (g *gen) indirectCall(e *syntax.CallE) string {
 	g.counter++
 	n := g.counter
 	args := []string{fmt.Sprintf("&fv_%d", n)}
-	for _, a := range e.Args {
-		args = append(args, g.expr(a))
+	for i, a := range e.Args {
+		var rt *syntax.RType
+		if i < len(e.Indirect.Elems) {
+			rt = e.Indirect.Elems[i]
+		}
+		args = append(args, g.refArg(a, rt))
 	}
 	return fmt.Sprintf("({ tl_fn fv_%d = %s; ((%s)fv_%d.code)(%s); })", n, fv, g.fnPtr(e.Indirect), n, strings.Join(args, ", "))
 }
@@ -185,7 +189,7 @@ func (g *gen) closure(e *syntax.ClosureE) string {
 	rt := e.RT
 	ps := []string{"const tl_fn *self"}
 	for i, p := range e.Params {
-		ps = append(ps, g.ctype(rt.Elems[i])+" "+g.local(p.Name))
+		ps = append(ps, g.ctype(rt.Elems[i])+" "+g.param(p.Name, rt.Elems[i]))
 	}
 	body := g.expr(e.Body)
 	fmt.Fprintf(&g.closures, "\n%sstatic %s %s(%s) {\n\t(void)self; %s\n\treturn %s;\n}\n",

@@ -1,6 +1,7 @@
-// expect: 'o' is borrowed, and a borrowed record's own fields cannot be assigned
+// expect: 'o' is borrowed, so its type is fixed by the signature
 type order(p) requires p >= 0 { id: int, price: int(p) }
 fn f(o: &order(p)) {
   o.id = 3;
+  o.price = 9;
 }
 fn main() {}

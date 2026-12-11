@@ -793,7 +793,10 @@ func (fs *fstate) writableArg(arg syntax.Expr, p ParamSig, fn string) {
 			throw(fs.readOnlyErr(root, a.Pos, what))
 		}
 	case *syntax.FieldE:
-		b, parts := fs.fieldTarget(a, what)
+		b, parts := fs.elemStandIn(a, what)
+		if b == nil {
+			b, parts = fs.fieldTarget(a, what)
+		}
 		switch t := p.Ty.(type) {
 		case TyArr:
 			if t.Data != nil {
@@ -838,6 +841,37 @@ func (fs *fstate) noOverlap(e *syntax.CallE, places []argPlace) {
 	}
 }
 
+// elemStandIn is, for a field path fe through an array element
+// ('a[i].items', 'a[i].inner.items'), a binding standing for the
+// element as the call's argument read it, and the path from it to fe
+// (nil if fe does not go through an element). The array must be one we
+// may change (placeRoot; what words the error, "" when already
+// checked).
+func (fs *fstate) elemStandIn(fe *syntax.FieldE, what string) (*binding, []string) {
+	var parts []string
+	var x syntax.Expr = fe
+	for {
+		f, ok := x.(*syntax.FieldE)
+		if !ok {
+			break
+		}
+		parts = append([]string{f.Field}, parts...)
+		x = f.X
+	}
+	ie, ok := x.(*syntax.IndexE)
+	if !ok {
+		return nil, nil
+	}
+	if what != "" {
+		fs.placeRoot(ie, what)
+	}
+	rec, ok := fs.elemReads[ie]
+	if !ok {
+		return nil, nil
+	}
+	return &binding{name: describe(ie), ty: rec}, parts
+}
+
 // writtenArgs gives the places a callee may write their contents after
 // the call: fresh values for the callee's post-states (m maps each
 // post-state to its value, for the 'ensures'). It returns what must be
@@ -863,6 +897,11 @@ func (fs *fstate) writtenArgs(e *syntax.CallE, callee *Sig, m map[string]static.
 		var b *binding
 		if root != nil {
 			b = fs.lookupBinding(root.Name)
+		} else if fe, ok := arg.(*syntax.FieldE); ok && (p.Post != nil || p.PostIdx != nil) {
+			// A place inside an array element: written through a
+			// stand-in for the element, whose invariant is re-proved and
+			// then forgotten (the next read of it is fresh).
+			b, parts = fs.elemStandIn(fe, "")
 		}
 		if p.Post != nil {
 			nv := fs.fresh(describe(arg), p.Post.S)

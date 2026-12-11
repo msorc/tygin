@@ -1,7 +1,8 @@
-// expect: the type of 'o' is fixed, so a field it indexes keeps its value
+// expect: the type of 'b.o' is fixed by the record holding it
 type order(p) requires p >= 0 { id: int, price: int(p) }
-fn f(o: order(p)) {
-  o.price = 9;
-  free(o);
+type book(p) { o: order(p) }
+fn f(b: book(p)) {
+  b.o.price = 9;
+  free(b);
 }
 fn main() {}

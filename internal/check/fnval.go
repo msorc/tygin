@@ -183,7 +183,7 @@ func (c *checker) surfRT(t syntax.TypeExpr) *syntax.RType {
 	case *syntax.TFloat:
 		return &syntax.RType{Kind: syntax.RFloat}
 	case *syntax.TRef:
-		return c.surfRT(t.Inner)
+		return syntax.RefRT(c.surfRT(t.Inner))
 	case *syntax.TArr:
 		return &syntax.RType{Kind: syntax.RArr, Elem: c.surfRT(t.Elem)}
 	case *syntax.TFn:

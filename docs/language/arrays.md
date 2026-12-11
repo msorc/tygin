@@ -440,7 +440,8 @@ fn main() {
   element are not tracked either.
 - An element is a place that may be written when the array may (owned,
   a `&` parameter or a field of one): `a[i].price = 5` assigns a field
-  and `a[i].items[k] = v` writes an array inside it, and the element's
+  and `a[i].items[k] = v` (or a call, `fill(a[i].items, 0)`) writes an
+  array inside it, and the element's
   invariant is proved for the new values
   ([Assigning fields](records.md#assigning-fields)).
 - `replace(a, i, v)` swaps one out, `arr_pop(a)` takes the last one,

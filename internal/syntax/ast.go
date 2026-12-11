@@ -34,6 +34,21 @@ type RType struct {
 	Elem  *RType   // for RArr
 	Name  string   // for RRec and REnum
 	Elems []*RType // for RTup
+	// Ref marks a borrowed record ('&R' in a parameter, of a function,
+	// a function type or a trait object's method): C passes a pointer
+	// to it, so the callee's writes into its fields reach the caller.
+	Ref bool
+}
+
+// RefRT is the runtime type of a parameter '&T' whose T has runtime
+// type t: a record is passed by pointer (Ref), anything else as t.
+func RefRT(t *RType) *RType {
+	if t == nil || t.Kind != RRec {
+		return t
+	}
+	c := *t
+	c.Ref = true
+	return &c
 }
 
 // Node is embedded in every expression.

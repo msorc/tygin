@@ -165,6 +165,54 @@ func (g *gen) local(name string) string {
 	return c
 }
 
+// param binds a parameter of runtime type rt and returns its C name. A
+// borrowed record arrives as a pointer: the body reads and writes it
+// through '(*p)', so every use of the name is the caller's record.
+func (g *gen) param(name string, rt *syntax.RType) string {
+	c := g.local(name)
+	if rt.Ref {
+		g.env.c = "(*" + c + ")"
+	}
+	return c
+}
+
+// refArg is an argument for a parameter of runtime type rt: the address
+// of the place x for a borrowed record (the checker allows only places
+// there: variables, fields, elements), else its value.
+func (g *gen) refArg(x syntax.Expr, rt *syntax.RType) string {
+	if rt != nil && rt.Ref {
+		return "&(" + g.lvalue(x) + ")"
+	}
+	return g.expr(x)
+}
+
+// paramRTs are the runtime types of the parameters of the function a
+// direct call e calls (nil entries where nothing is known: built-ins).
+func (g *gen) paramRTs(e *syntax.CallE) []*syntax.RType {
+	out := make([]*syntax.RType, len(e.Args))
+	switch {
+	case e.Indirect != nil:
+		copy(out, e.Indirect.Elems)
+	case e.Dyn != nil:
+		for i, p := range e.Dyn.Method.Params {
+			if i+1 < len(out) {
+				out[i+1] = p
+			}
+		}
+	default:
+		name := e.CName
+		if name == "" {
+			name = e.Name
+		}
+		if d := g.fdecls[name]; d != nil && len(d.Params) == len(e.Args) {
+			for i, p := range d.Params {
+				out[i] = g.surfRT(p.Ty)
+			}
+		}
+	}
+	return out
+}
+
 func mangle(t *syntax.RType) string {
 	switch t.Kind {
 	case syntax.RInt:
@@ -247,6 +295,9 @@ func (g *gen) ctype(t *syntax.RType) string {
 	case syntax.RDyn:
 		return "tl_dyn" // dyn.go
 	case syntax.RRec:
+		if t.Ref { // a borrowed record: a pointer to the caller's
+			return "tl_rec_" + cid(t.Name) + " *"
+		}
 		return "tl_rec_" + cid(t.Name)
 	case syntax.REnum:
 		return "tl_enum_" + cid(t.Name)
@@ -279,7 +330,7 @@ func (g *gen) surfRT(t syntax.TypeExpr) *syntax.RType {
 	case *syntax.TFloat:
 		return &syntax.RType{Kind: syntax.RFloat}
 	case *syntax.TRef:
-		return g.surfRT(t.Inner)
+		return syntax.RefRT(g.surfRT(t.Inner))
 	case *syntax.TArr:
 		return &syntax.RType{Kind: syntax.RArr, Elem: g.surfRT(t.Elem)}
 	case *syntax.TNamed:
@@ -342,7 +393,8 @@ func (g *gen) header(d *syntax.FnDecl) string {
 	var ps []string
 	g.env = nil
 	for _, p := range d.Params {
-		ps = append(ps, g.ptype(p.Ty)+" "+g.local(p.Name))
+		rt := g.surfRT(p.Ty)
+		ps = append(ps, g.ctype(rt)+" "+g.param(p.Name, rt))
 	}
 	if len(ps) == 0 {
 		ps = []string{"void"}
@@ -1278,8 +1330,9 @@ func (g *gen) call(e *syntax.CallE) string {
 		return b.String()
 	}
 	args := make([]string, len(e.Args))
+	prts := g.paramRTs(e)
 	for i, a := range e.Args {
-		args[i] = g.expr(a)
+		args[i] = g.refArg(a, prts[i])
 	}
 	if e.DynPack != nil {
 		return g.dynPack(e.DynPack, args[0]) // dyn.go

@@ -71,8 +71,13 @@ func (g *gen) vtable(p *syntax.DynPack) string {
 		if m.Consume { // the value moves into the call: only the box goes
 			free = " free(p);"
 		}
-		fmt.Fprintf(&b, "static %s tlvm_%s_%d(%s) { %s v = *(%s *)p;%s return %s(%s); }\n",
-			g.ctype(m.Ret), id, i, strings.Join(ps, ", "), t, t, free, cid(p.Fns[i]), strings.Join(as, ", "))
+		load := fmt.Sprintf("%s v = *(%s *)p;", t, t)
+		if !m.Consume && p.Value.Kind == syntax.RRec {
+			// '&Self' at a record: the impl takes a pointer, to the box
+			load = fmt.Sprintf("%s *v = (%s *)p;", t, t)
+		}
+		fmt.Fprintf(&b, "static %s tlvm_%s_%d(%s) { %s%s return %s(%s); }\n",
+			g.ctype(m.Ret), id, i, strings.Join(ps, ", "), load, free, cid(p.Fns[i]), strings.Join(as, ", "))
 		entries = append(entries, fmt.Sprintf("(void (*)(void))tlvm_%s_%d", id, i))
 	}
 	fmt.Fprintf(&b, "static void (*const %s[])(void) = { %s };\n", name, strings.Join(entries, ", "))

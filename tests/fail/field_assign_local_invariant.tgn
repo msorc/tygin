@@ -1,0 +1,8 @@
+// expect: writing 'o.price' may break the invariant of order
+type order(p) requires p >= 0 { id: int, price: int(p) }
+impl order { fn mk(p: nat) -> order(p) = order { id: 0, price: p } }
+fn main() {
+  let o = mk(5);
+  o.price = 0 - 1;
+  free(o);
+}

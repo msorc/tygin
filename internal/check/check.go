@@ -499,7 +499,11 @@ type fstate struct {
 	consumed map[*binding]diag.Pos
 	assigns  int        // counts assignments to 'var's, to spot them where they are not allowed
 	wrote    []*binding // the values whose array contents were written, in order (directly, through fields or by calls)
-	erased   int        // > 0 inside code that is erased (asserts, lemma arguments)
+	// elemReads is the record type of the last read of each array
+	// element used as a place 'a[i].f' (fieldPlace): a call that writes
+	// an array inside it re-proves the element's invariant (writtenArgs).
+	elemReads map[*syntax.IndexE]TyRec
+	erased    int // > 0 inside code that is erased (asserts, lemma arguments)
 	// loop is the innermost loop being checked (nil outside loops).
 	loop *loopCtx
 	// dead is set after a 'break', a 'continue' or an early return

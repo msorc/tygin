@@ -194,11 +194,18 @@ func (fs *fstate) mutables() []*binding {
 		}
 		seen[s.name] = true
 		ch, isChan := s.b.ty.(TyChan)
-		if s.b.mutable || fs.hasContents(s.b.ty) || (isChan && ch.Count != nil) {
-			out = append(out, s.b) // arrays and records: their contents change by writes; counted endpoints: their counts
+		if s.b.mutable || fs.hasContents(s.b.ty) || (isChan && ch.Count != nil) || fs.reindexable(s.b) {
+			out = append(out, s.b) // arrays and records: their contents change by writes; counted endpoints: their counts; owned records: indices by field writes
 		}
 	}
 	return out
+}
+
+// reindexable says whether b is an owned record with indices: a write
+// into one of its fields may change them (fieldwrite.go).
+func (fs *fstate) reindexable(b *binding) bool {
+	r, ok := b.ty.(TyRec)
+	return ok && !b.borrowed && len(fs.c.recs.at(r.Name).Params) > 0
 }
 
 // assignedIn collects the names assigned anywhere inside e: vars, and
@@ -658,9 +665,14 @@ func (fs *fstate) loopStmt(cond func() static.Term, invs []syntax.Expr, decs []s
 	fs.c.assignedIn(body, names)
 	re := map[string]bool{}
 	reassignedIn(body, re)
+	fw := map[string]map[string]bool{}
+	fieldWritesIn(body, fw)
 	for _, b := range fs.mutables() {
 		if names[b.name] {
 			fs.havoc(b, re[b.name])
+			if !re[b.name] {
+				fs.havocFields(b, fw[b.name])
+			}
 		}
 	}
 	var iv static.Term

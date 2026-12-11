@@ -1,0 +1,14 @@
+// expect: writing 'bs[0].items' may break the invariant of 'bs[0]' (bag)
+type bag(n) requires n > 0 && items[0] >= 0 { items: arr(int, n) }
+impl bag { fn mk(n: int) -> bag(n) requires n > 0 = bag { items: arr_new(n, 0) } }
+fn lower(a: &arr(int, n)) {
+  if n > 0 {
+    a[0] = -1;
+  }
+}
+fn main() {
+  var bs = arr_empty[T = bag](1);
+  bs = arr_push(bs, mk(2));
+  lower(bs[0].items);
+  free(bs);
+}

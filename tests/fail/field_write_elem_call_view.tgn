@@ -1,0 +1,19 @@
+// expect: is part of a borrowed value, which is read-only
+type bag(n) requires n > 0 { items: arr(int, n) }
+enum slot { Empty, Full(b: arr(bag)) }
+fn zero(a: &arr(int, n)) {
+  if n > 0 {
+    a[0] = 0;
+  }
+}
+fn f(s: &slot) {
+  match s {
+    Empty => {}
+    Full(bs) => {
+      if len(bs) > 0 {
+        zero(bs[0].items);
+      }
+    }
+  }
+}
+fn main() {}

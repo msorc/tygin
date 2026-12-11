@@ -312,13 +312,26 @@ path, for the result; nothing is recorded, as the next read is fresh
 anyway. The array must be one that may be written (owned, a `&`
 parameter or a field of one, not a part of a borrowed value), and the
 write counts as a write of its root (`computeWrites`). The same
-statement on a record variable (`o.id = v`) cannot change the type,
-which joins, loops and callers rely on, so there a field that carries
-an index must keep its value and only unindexed fields (`id: int`, a
-hole, fresh at each read) change freely; and a `&` record's own fields
-are not assignable at all, because C passes a borrowed record as a
-copy of its struct (its arrays share their buffers, its scalars do
-not). `replace(a, i, v)` was widened to copyable elements for the same
+statement on a local record variable (`o.price = v`, `o.state = Paid`)
+changes the variable's type exactly as `a[i] = v` changes an array's
+contents: the binding is rebound, branches join it with `ite` indices,
+and a loop forgets the indices only the assigned fields carry, so a
+state transition can be a field write instead of a rebuild in the
+impl. A `&` record parameter is different: the caller keeps its type
+from the signature, so there a field that carries an index must keep
+its value and only unindexed fields (`id: int`, a hole, fresh at each
+read, so callers had nothing to forget) change freely. For that, C
+passes a borrowed record by pointer (`tl_rec_R *`, the parameter used
+as `(*p)`); it used to pass a copy of the struct, which shared the
+arrays' buffers but not the scalars. The pointer is uniform (every
+`&R`, whether the callee writes or not), because function types, trait
+objects and generic instances must agree on one C shape per Tygin type;
+it also saves copying large records at every call. A field of a field
+(`b.o.price = v`) keeps its indices for the same reason as a parameter:
+the type of `b.o` is fixed by `b`'s. A call that writes an array inside
+an element (`fill(a[i].items, v)`) is checked like `a[i].items[k] = v`:
+the element as the argument read it stands in, gets the callee's
+post-state, and its invariant is proved after the `ensures`. `replace(a, i, v)` was widened to copyable elements for the same
 generic code: `map[K, V: type]` swaps a value with it whatever `V` is.
 A record cannot hold an array of itself: C lays out an array of records as their
 structs, and anonymous struct typedefs cannot refer to themselves.

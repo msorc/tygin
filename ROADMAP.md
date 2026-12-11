@@ -16,10 +16,7 @@ or becomes a general-purpose language that also verifies.
    contents through the generic functions rather than `vec_*_int`;
    hash maps with record or text values, and keys that are texts in the
    generic `map`/`set`/`hashmap` (an order bound for linear types, so
-   `textmap`/`textset` need not be separate); assigning a `&` record's
-   own scalar fields (a borrowed record is a copy of its struct in C)
-   and an indexed field of a local record (its type would change);
-   calls that write an array inside an array element.
+   `textmap`/`textset` need not be separate).
 2. **Standard library.** kqueue on
    macOS, TLS on sockets; time zones: abbreviations, wall-clock to
    instant conversion and Julian-day footer rules (`std/tz` has offsets

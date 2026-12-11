@@ -19,11 +19,18 @@ import (
 //     it new indices: the indices that only field f carries take v's.
 //     The element's invariant (and that of every record on the path to
 //     an array) is proved for the values after the write.
-//   - 'r.f = v', 'r.g.f = v' on a record variable or a field path: the
-//     type of r is fixed (a '&' parameter's by its signature, a local's
-//     by what was learned so far), so v must equal the index the field
-//     carries; a field whose type is unconstrained ('id: int', a hole,
-//     fresh at each read) takes any value of its type.
+//   - 'r.f = v' on a local record variable ('let' or 'var', owned): the
+//     same rule, and the variable's type changes to the new indices
+//     (like an array's contents after 'a[i] = v'); joins and loop havoc
+//     treat it like any changing variable (mutables, fieldWritesIn).
+//   - 'r.f = v' on a '&' parameter, and 'r.g.f = v' on any field path:
+//     the type is fixed (a parameter's by its signature, which the
+//     caller keeps; a field's by the indices of the record holding it),
+//     so v must equal the index the field carries; a field whose type
+//     is unconstrained ('id: int', a hole, fresh at each read) takes
+//     any value of its type. C passes a borrowed record by pointer
+//     (syntax.RType.Ref), so the caller sees the write; holes being
+//     fresh at each read, the caller needs to learn nothing.
 //
 // The field must hold a copyable value: a linear one would be dropped
 // without being freed (take the record apart, or 'replace' an element).
@@ -42,12 +49,6 @@ func (fs *fstate) assignField(s *syntax.AssignFieldS) {
 	}
 	fe := s.Place
 	root := fs.placeRoot(fe.X, what)
-	if root != nil && root.borrowed && elemRoot(fe.X) == nil {
-		// A borrowed record reaches the callee as a copy of its fields
-		// (the arrays it holds are shared, so writes into them stay).
-		throw(diag.Errorf(s.Pos, "%s: '%s' is borrowed, and a borrowed record's own fields cannot be assigned", what, root.name).
-			Note("the arrays it holds can be written ('%s.items[k] = v') and so can its elements ('%s.items[k].f = v'); for its own fields take the record by value and return it", root.name, root.name))
-	}
 	pt := fs.borrowAny(fe.X)
 	if hasErr(pt) {
 		fs.taint++
@@ -77,25 +78,14 @@ func (fs *fstate) assignField(s *syntax.AssignFieldS) {
 		return
 	}
 	_, elem := fe.X.(*syntax.IndexE)
-	// The indices this write may change: for an element, those that no
-	// other field carries.
+	// A local record variable written directly: its type follows.
+	_, direct := fe.X.(*syntax.VarE)
+	local := direct && root != nil && !root.borrowed
+	// The indices this write may change: for an element or a local,
+	// those that no other field carries.
 	solv := map[string]bool{}
-	if elem {
-		other := map[string]bool{}
-		for _, g := range def.Fields {
-			if g.Name == fd.Name {
-				continue
-			}
-			for _, t := range fieldTerms(g.Ty) {
-				collectVars(t, other)
-			}
-		}
-		for _, t := range fieldTerms(fd.Ty) {
-			collectVars(t, solv)
-		}
-		for id := range other {
-			delete(solv, id)
-		}
+	if elem || local {
+		solv = soleParams(def, fd)
 	}
 	var params []*static.Var
 	m := map[string]static.Term{}
@@ -116,15 +106,36 @@ func (fs *fstate) assignField(s *syntax.AssignFieldS) {
 		idx[i] = m[p.ID]
 	}
 	for _, q := range eqs {
-		note := "an element of an array may change the indices only this field carries; this one is shared with another field"
-		if !elem {
-			note = fmt.Sprintf("the type of '%s' is fixed, so a field it indexes keeps its value; build a new %s (in 'impl %s') to change it", describe(fe.X), r.Name, r.Name)
+		var note string
+		switch {
+		case elem || local:
+			note = fmt.Sprintf("a write may change the indices only this field carries; this one is shared with another field of %s", r.Name)
+		case root != nil && root.borrowed && direct:
+			note = fmt.Sprintf("'%s' is borrowed, so its type is fixed by the signature (the caller keeps it) and a field it indexes keeps its value; take the record by value and return it to change it", describe(fe.X))
+		default:
+			note = fmt.Sprintf("the type of '%s' is fixed by the record holding it, so a field it indexes keeps its value; build a new %s (in 'impl %s') to change it", describe(fe.X), r.Name, r.Name)
 		}
 		fs.prove(static.Eq(static.Subst(q.want, m), q.have), q.pos,
 			fmt.Sprintf("the value of field '%s' does not match the %s's index", q.field, r.Name), note)
 	}
 	fs.proveFields(r.Name, m, vals, nil)
-	if elem {
+	if local && len(params) > 0 {
+		// The variable gets its new indices: a fresh name 'o.p' for each
+		// that changed, equal to the value's.
+		for i, p := range def.Params {
+			if !solv[p.ID] {
+				continue
+			}
+			if v, isVar := idx[i].(*static.Var); isVar && v == r.Idx[i] {
+				continue
+			}
+			nv := fs.fresh(subDisplay(root.name, p.Display), p.S)
+			nv.Names = p.Names
+			fs.assume(static.Eq(nv, idx[i]))
+			idx[i] = nv
+		}
+	}
+	if elem || (local && len(params) > 0) {
 		after := TyRec{r.Name, idx}
 		for i, inv := range fs.c.tyInvariants(after) {
 			fs.prove(inv, s.Pos, fmt.Sprintf("writing '%s' may break the invariant of %s", describe(fe), r.Name),
@@ -132,9 +143,91 @@ func (fs *fstate) assignField(s *syntax.AssignFieldS) {
 				"a record's invariant must hold again right after each write into it")
 		}
 	}
+	if local && len(params) > 0 {
+		root.ty = TyRec{r.Name, idx}
+	}
 	if root != nil {
 		fs.wrote = append(fs.wrote, root)
 	}
+}
+
+// soleParams are the indices of def that field fd carries and no other
+// field does: the ones a write into fd alone may change.
+func soleParams(def *RecDef, fd FieldDef) map[string]bool {
+	solv := map[string]bool{}
+	other := map[string]bool{}
+	for _, g := range def.Fields {
+		if g.Name == fd.Name {
+			continue
+		}
+		for _, t := range fieldTerms(g.Ty) {
+			collectVars(t, other)
+		}
+	}
+	for _, t := range fieldTerms(fd.Ty) {
+		collectVars(t, solv)
+	}
+	for id := range other {
+		delete(solv, id)
+	}
+	return solv
+}
+
+// fieldWritesIn collects, per variable, the fields written directly
+// ('x.f = v') anywhere inside e: a loop forgets the indices only those
+// fields carry (havocFields).
+func fieldWritesIn(e syntax.Expr, out map[string]map[string]bool) {
+	walkExpr(e, func(x syntax.Expr) {
+		b, ok := x.(*syntax.BlockE)
+		if !ok {
+			return
+		}
+		for _, s := range b.Stmts {
+			if a, ok := s.(*syntax.AssignFieldS); ok {
+				if v, ok := a.Place.X.(*syntax.VarE); ok {
+					if out[v.Name] == nil {
+						out[v.Name] = map[string]bool{}
+					}
+					out[v.Name][a.Place.Field] = true
+				}
+			}
+		}
+	})
+}
+
+// havocFields gives a record variable fresh values for the indices that
+// only the given fields carry (a loop that writes them), plus the
+// record's invariant.
+func (fs *fstate) havocFields(b *binding, fields map[string]bool) {
+	r, ok := b.ty.(TyRec)
+	if !ok || len(fields) == 0 || b.borrowed {
+		return
+	}
+	def := fs.c.recs.at(r.Name)
+	solv := map[string]bool{}
+	for _, fd := range def.Fields {
+		if fields[fd.Name] {
+			for id := range soleParams(def, fd) {
+				solv[id] = true
+			}
+		}
+	}
+	if len(solv) == 0 {
+		return
+	}
+	idx := append([]static.Term(nil), r.Idx...)
+	for i, p := range def.Params {
+		if solv[p.ID] {
+			v := fs.fresh(subDisplay(b.name, p.Display), p.S)
+			v.Names = p.Names
+			idx[i] = v
+		}
+	}
+	r.Idx = idx
+	for _, h := range fs.c.tyInvariants(r) {
+		fs.assume(h)
+	}
+	b.ty = r
 }
 
 // fieldTerms are the static terms a field type mentions (an array's

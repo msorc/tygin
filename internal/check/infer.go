@@ -687,6 +687,12 @@ func (fs *fstate) fieldPlace(e *syntax.FieldE) Ty {
 		}
 		errf(e.Pos, "%s has no field '%s'", r.Name, e.Field)
 	}
+	if ie, ok := e.X.(*syntax.IndexE); ok {
+		if fs.elemReads == nil {
+			fs.elemReads = map[*syntax.IndexE]TyRec{}
+		}
+		fs.elemReads[ie] = r
+	}
 	ft := fs.fieldTy(def.Params, r.Idx, fd, describe(e))
 	e.RT = rtOf(ft)
 	return ft

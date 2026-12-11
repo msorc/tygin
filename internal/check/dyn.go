@@ -173,7 +173,11 @@ func (c *checker) dynLayout(tr string, pos diag.Pos) []dynEntry {
 			sig := c.instantiate(c.generics[m.Name], []syntax.TypeExpr{self}, pos)
 			e := dynEntry{trait: t, method: m.Name, m: syntax.DynMethod{Name: m.Name, Ret: rtOf(sig.RetTy), Consume: !sig.Params[0].Borrow}}
 			for _, p := range sig.Params[1:] {
-				e.m.Params = append(e.m.Params, rtOf(p.Ty))
+				rt := rtOf(p.Ty)
+				if p.Borrow {
+					rt = syntax.RefRT(rt)
+				}
+				e.m.Params = append(e.m.Params, rt)
 			}
 			out = append(out, e)
 		}
