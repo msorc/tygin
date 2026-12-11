@@ -44,6 +44,23 @@ func CheckWithInfo(prog *syntax.Program, solver *static.Solver) ([]*diag.Error, 
 	return checkProgram(prog, solver, info), info
 }
 
+// BuiltinNames lists the names the checker defines itself: built-in
+// functions, the built-in enums and their variants, and reserved type
+// names. The language server never renames or resolves these.
+func BuiltinNames() []string {
+	var out []string
+	for n := range builtins {
+		out = append(out, n)
+	}
+	for n := range textPrelude {
+		out = append(out, n)
+	}
+	for n := range preludeVariants {
+		out = append(out, n)
+	}
+	return append(out, "conn", "listener", "text", "file", "sender", "receiver")
+}
+
 // At returns the entries at a position: usually one, several for the
 // instances of a generic function.
 func (in *Info) At(p diag.Pos) []*Entry {
