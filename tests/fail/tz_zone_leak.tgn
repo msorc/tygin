@@ -1,0 +1,13 @@
+// expect: is never
+import "std/tz"
+
+fn main() {
+  let name = text_of("UTC");
+  match tz_load(name) {
+    Err(e) => {}
+    Ok(z) => {
+      let o = tz_offset(z, 0);
+    }
+  }
+  free(name);
+}

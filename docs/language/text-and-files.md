@@ -202,6 +202,7 @@ handled, and the file exists only inside the `Opened` arm.
 | `open_read(path)` | `opened` | `path` is a str or a (borrowed) text |
 | `open_write(path)` | `opened` | creates the file or truncates it (mode 0666 before the umask) |
 | `read_line_from(f)` | `line` | like `read_line`, buffered per file |
+| `read_text(f, max)` | `chunk(max)` | the next bytes of a file (`Data(t)`, `1 <= len(t) <= max`; `Closed` at the end), for binary data such as `std/tz` reads; bytes buffered by `read_line_from` come first |
 | `write_text(f, x)` | `bool` | writes the str or text `x` into the file's buffer; `false` if a write failed |
 | `flush(f)` | `bool` | writes the buffer out now; `false` if a write failed |
 | `close_file(f)` | `bool` | flushes, then uses up `f`; `false` if a write or `close` failed |

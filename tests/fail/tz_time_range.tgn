@@ -1,0 +1,15 @@
+// expect: precondition of 'tz_offset' may not hold
+import "std/tz"
+
+fn main() {
+  let name = text_of("Europe/Berlin");
+  match tz_load(name) {
+    Err(e) => {}
+    Ok(z) => {
+      // a clock reading is unchecked input: tz_time_ok(t) is not known
+      let o = tz_offset(z, wall_time_s());
+      free(z);
+    }
+  }
+  free(name);
+}

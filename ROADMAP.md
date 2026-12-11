@@ -21,8 +21,9 @@ or becomes a general-purpose language that also verifies.
    and an indexed field of a local record (its type would change);
    calls that write an array inside an array element.
 2. **Standard library.** Facts about float values, kqueue on
-   macOS, TLS on sockets; IANA time zones with daylight saving
-   (`std/time` has fixed UTC offsets only).
+   macOS, TLS on sockets; time zones: abbreviations, wall-clock to
+   instant conversion and Julian-day footer rules (`std/tz` has offsets
+   and dates).
 3. **Data structures in the type system.** Contents tracked through enum
    payloads and through generic records whose type arguments are
    records or enums with payloads (a field `t: tagged[order]` whose

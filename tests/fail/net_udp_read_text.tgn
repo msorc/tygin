@@ -1,4 +1,4 @@
-// expect: 'read_text' expects a conn
+// expect: 'read_text' expects a file or a conn
 fn main() {
   match bind_udp("127.0.0.1", 0) {
     BindFailed(code) => println(code),

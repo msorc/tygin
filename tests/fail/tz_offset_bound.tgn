@@ -1,0 +1,10 @@
+// expect: assertion may not hold
+import "std/tz"
+
+// An offset is within +-18 hours, but not within +-1 hour.
+fn check(z: &zone(k), t: int)
+  requires tz_time_ok(t)
+{
+  let o = tz_offset(z, t);
+  assert o <= 3600;
+}

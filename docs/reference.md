@@ -253,7 +253,7 @@ Page: [Texts and files](language/text-and-files.md#files).
 | `accept(l)` | `accepted`: `Accepted(c)` / `AcceptFailed(code)` |
 | `connect_tcp(host, port)` | `connected`: `Connected(c)` / `ConnectFailed(code)`; `port` in `1..65535` |
 | `local_port(x)` | the bound port of a listener or conn |
-| `read_text(c, max)` | `chunk(max)`: `Data(t)` with `1 <= len(t) <= max`, or `Closed` |
+| `read_text(c, max)` | `chunk(max)`: `Data(t)` with `1 <= len(t) <= max`, or `Closed` (a conn, or a `file` read as bytes until `Closed` at its end) |
 | `read_text_within(c, max, ms)` | `timed_chunk(max)`: `TimedData(t)` with `1 <= len(t) <= max`, `TimedClosed`, or `TimedOut` after `ms >= 0` milliseconds |
 | `wait_readable(h, ms)` | `bool`: `h` (conn, listener, udp) can be read or accepted from within `ms` ms |
 | `bind_udp(host, port)` | `bound`: `Bound(u)` / `BindFailed(code)`; `port` in `0..65535` |
@@ -348,6 +348,7 @@ linear parts), `Show` (`print`, `f"{x}"`); see [Generics](language/generics.md#b
 | `std/hash` | `trait Hash` (every impl is checked to hash equal keys alike: deterministic, no floats), impls for `int`, `bool` and `option[T]`, `hash_slot(h, c)` | [Traits](language/traits.md#hashing) |
 | `std/order` | `max`, `min`, `clamp`, `max_of`, `min_of`, `index_of`, `is_sorted`, `sort` (generic over `Ord`/`Eq`) | [Generics](language/generics.md#bounds) |
 | `std/mset` | `mset`, `perm`, `swap` and multiset lemmas; `trues`, `bperm`, `swap_bool` for bool arrays | [Specs](language/specs.md#multisets-and-permutations) |
+| `std/tz` | `zone(k)` (linear), `tz_load(name)`, `tz_load_file(path)`, `tz_parse(&t)` (TZif v1-v4 with the POSIX footer, validated on load), `tz_offset(&z, t)` (seconds, +-18h), `date_in_zone(&z, t)`, `tz_count`, `tz_error`, specs `tz_time_ok`, `off_ok` | [Time zones](language/time.md#time-zones-and-daylight-saving) |
 | `std/time` | `date(y, mo, d, h, mi, s)` (proved valid), `date_new`, `date_check`, `date_from_unix` (years 1..9999), `date_from_unix_at`, `date_unix_at`, `date_format_at`, `time_parse_unix` (fixed UTC offsets), `date_unix`, `date_weekday`, `date_add_days`, `date_add_seconds`, `date_format`, `date_parse`, `time_error`, `civil_from_days`, `days_from_civil`, specs `leap`, `dim`, `dty`, `unix_of` | [Dates and times](language/time.md) |
 | `std/utf8` | `utf8_decode` (`utf8_decoded`: `Char(cp)` / `Invalid`), `utf8_char`, `utf8_width_at`, `utf8_next`, `utf8_check`, `utf8_count`, `utf8_append`, `utf8_encode`, `utf8_is_scalar`; specs `utf8_scalar`, `utf8_size`, `utf8_width`, `utf8_cp`, `utf8_valid`, `utf8_length`; lemma `utf8_keep_valid` | [UTF-8](language/utf8.md) |
 | `std/json` | `json`, `json_parse`, `json_to_text`, `json_to_pretty`, `json_get`, `json_get_int`, ..., `json_free` | [JSON](language/json.md) |

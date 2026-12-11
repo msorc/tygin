@@ -109,9 +109,9 @@ func (fs *fstate) netBuiltin(e *syntax.CallE) Ty {
 		fs.assume(static.And(static.Bin(">=", v, static.Int(0)), static.Bin("<=", v, static.Int(65535))))
 		return TyInt{Idx: v}
 	case "read_text":
-		// read_text(c, max): Data(t) with 1 <= len(t) <= max, or Closed.
+		// read_text(c, max) on a conn or a file: Data(t) with 1 <= len(t) <= max, or Closed.
 		fs.arity(e, 2)
-		fs.handleArg(e.Args[0], e.Name, false, "conn")
+		fs.handleArg(e.Args[0], e.Name, false, "", "conn")
 		m := fs.intArg(e.Args[1])
 		fs.prove(static.Bin(">=", m, static.Int(1)), e.Args[1].Info().Pos,
 			"read_text needs max >= 1", "max is "+m.String())

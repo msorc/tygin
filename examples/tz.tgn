@@ -1,0 +1,244 @@
+overflow check
+// Time zones with daylight saving from TZif files (std/tz).
+// Run from the repository root: the fixtures are in examples/data/
+// (copies of the system's Europe/Berlin and Australia/Sydney files).
+// Most tests build small TZif files byte by byte, so they need no zoneinfo.
+import "std/time"
+import "std/tz"
+
+// put32 appends a big-endian 32-bit number (0 <= v < 2^32).
+fn put32(t: text(n), v: int) -> text(n + 4)
+  requires 0 <= v && v <= 4294967295
+{
+  let a = append_byte(t, v / 16777216);
+  let b = append_byte(a, v / 65536 % 256);
+  let c = append_byte(b, v / 256 % 256);
+  append_byte(c, v % 256)
+}
+
+// head appends a TZif header: version byte, then the counts of
+// transitions, types and abbreviation bytes.
+fn head(t: text(n), ver: int, tc: int, ty: int, ch: int) -> text
+  requires 0 <= ver && ver < 256 && 0 <= tc && tc < 1000 && 0 <= ty && ty < 100 && 0 <= ch && ch < 100
+{
+  var s = append_byte(t, 84);
+  s = append_byte(s, 90);
+  s = append_byte(s, 105);
+  s = append_byte(s, 102);
+  s = append_byte(s, ver);
+  for i in 0..15 invariant true {
+    s = append_byte(s, 0);
+  }
+  s = put32(s, 0);
+  s = put32(s, 0);
+  s = put32(s, 0);
+  s = put32(s, tc);
+  s = put32(s, ty);
+  put32(s, ch)
+}
+
+// footed: a version 2 file with no transitions, one type (offset off) and
+// the TZ string foot.
+fn footed(off: int, foot: &text(m)) -> text
+  requires 0 <= off && off < 1000000
+{
+  var s = head(text_of(""), 50, 0, 1, 1);
+  s = put32(s, off);
+  s = append_byte(s, 0);
+  s = append_byte(s, 0);
+  s = append_byte(s, 0);
+  s = head(s, 50, 0, 1, 1);
+  s = put32(s, off);
+  s = append_byte(s, 0);
+  s = append_byte(s, 0);
+  s = append_byte(s, 0);
+  s = append_byte(s, 10);
+  s = append_text(s, foot);
+  append_byte(s, 10)
+}
+
+// swapped: version 2, two transitions (at 1000 and 2000) between the
+// types +0 and +2h, and no TZ string.
+fn swapped() -> text {
+  var s = head(text_of(""), 50, 0, 1, 1);
+  s = put32(s, 0);
+  s = append_byte(s, 0);
+  s = append_byte(s, 0);
+  s = append_byte(s, 0);
+  s = head(s, 50, 2, 2, 1);
+  s = put32(s, 0);
+  s = put32(s, 1000);
+  s = put32(s, 0);
+  s = put32(s, 2000);
+  s = append_byte(s, 1);
+  s = append_byte(s, 0);
+  s = put32(s, 0);
+  s = append_byte(s, 0);
+  s = append_byte(s, 0);
+  s = put32(s, 7200);
+  s = append_byte(s, 1);
+  s = append_byte(s, 0);
+  s = append_byte(s, 0);
+  s = append_byte(s, 10);
+  append_byte(s, 10)
+}
+
+// code: 0 for a zone (freed), else the error as a number.
+fn code(r: result[zone, tz_error]) -> int {
+  match r {
+    Ok(z) => {
+      free(z);
+      0
+    }
+    Err(e) => match e {
+      NoFile => 1,
+      BadName => 2,
+      TooBig => 3,
+      BadData => 4,
+    }
+  }
+}
+
+fn show(z: &zone(k), t: int)
+  requires tz_time_ok(t)
+{
+  let d = date_in_zone(z, t);
+  let o = tz_offset(z, t);
+  println(f"{t}: {o} seconds from UTC, local {d.year}-{d.month}-{d.day} {d.hour}:{d.minute}");
+  free(d);
+}
+
+fn main() {
+  let path = text_of("examples/data/Berlin.tzif");
+  match tz_load_file(path) {
+    Err(e) => println("could not load the fixture (run from the repository root)"),
+    Ok(z) => {
+      println(f"{tz_count(z)} transitions");
+      show(z, 1782864000);  // 2026-07-01: summer time
+      show(z, 1796983200);  // 2026-12-11: winter time
+      show(z, 4118000000);  // 2100, past the last transition: the footer's rule
+      free(z);
+    }
+  }
+  free(path);
+}
+
+test fn berlin_fixture() {
+  let path = text_of("examples/data/Berlin.tzif");
+  match tz_load_file(path) {
+    Err(e) => {}  // not run from the repository root: nothing to test
+    Ok(z) => {
+      expect_eq(tz_offset(z, 1796983200), 3600);
+      expect_eq(tz_offset(z, 1782864000), 7200);
+      expect_eq(tz_offset(z, 0), 3600);
+      expect_eq(tz_offset(z, 4102444800), 3600);   // 2100-01-01
+      expect_eq(tz_offset(z, 4118000000), 7200);   // 2100-06-30
+      expect_eq(tz_offset(z, -3000000000), 3208);  // LMT +0:53:28
+      let d = date_in_zone(z, 1796983200);
+      expect_eq(d.hour, 11);
+      expect_eq(d.day, 11);
+      free(d);
+      free(z);
+    }
+  }
+  free(path);
+}
+
+test fn sydney_fixture() {
+  let path = text_of("examples/data/Sydney.tzif");
+  match tz_load_file(path) {
+    Err(e) => {}
+    Ok(z) => {
+      expect_eq(tz_offset(z, 1796983200), 39600);  // December: +11
+      expect_eq(tz_offset(z, 1782864000), 36000);  // July: +10
+      expect_eq(tz_offset(z, 4102444800), 39600);  // 2100: southern rules
+      expect_eq(tz_offset(z, 4118000000), 36000);
+      free(z);
+    }
+  }
+  free(path);
+}
+
+test fn footer_rules() {
+  let foot = text_of("CET-1CEST,M3.5.0,M10.5.0/3");
+  let f = footed(3600, foot);
+  match tz_parse(f) {
+    Err(e) => expect(false),
+    Ok(z) => {
+      expect_eq(tz_count(z), 0);
+      expect_eq(tz_offset(z, 1796983200), 3600);  // 2026-12-11
+      expect_eq(tz_offset(z, 1782864000), 7200);  // 2026-07-01
+      // 2026: summer time starts Sunday March 29 at 01:00 UTC and ends
+      // Sunday October 25 at 01:00 UTC.
+      expect_eq(tz_offset(z, 1774746000 - 1), 3600);
+      expect_eq(tz_offset(z, 1774746000), 7200);
+      expect_eq(tz_offset(z, 1792890000 - 1), 7200);
+      expect_eq(tz_offset(z, 1792890000), 3600);
+      free(z);
+    }
+  }
+  free(f);
+  free(foot);
+}
+
+test fn no_daylight_saving() {
+  let foot = text_of("<+0530>-5:30");
+  let f = footed(19800, foot);
+  match tz_parse(f) {
+    Err(e) => expect(false),
+    Ok(z) => {
+      expect_eq(tz_offset(z, 1796983200), 19800);
+      free(z);
+    }
+  }
+  free(f);
+  free(foot);
+}
+
+test fn transitions_without_footer() {
+  let f = swapped();
+  match tz_parse(f) {
+    Err(e) => expect(false),
+    Ok(z) => {
+      expect_eq(tz_count(z), 2);
+      expect_eq(tz_offset(z, 500), 0);
+      expect_eq(tz_offset(z, 1000), 7200);
+      expect_eq(tz_offset(z, 1999), 7200);
+      expect_eq(tz_offset(z, 2000), 0);
+      expect_eq(tz_offset(z, 99999999), 0);
+      free(z);
+    }
+  }
+  free(f);
+}
+
+test fn rejects_bad_data() {
+  let empty = text_of("");
+  expect_eq(code(tz_parse(empty)), 4);
+  free(empty);
+  let foot = text_of("");
+  let f = footed(100000, foot);  // an offset beyond 18 hours
+  expect_eq(code(tz_parse(f)), 4);
+  if len(f) >= 60 {
+    let cut = slice(f, 0, 60);
+    expect_eq(code(tz_parse(cut)), 4);
+    free(cut);
+  }
+  free(f);
+  let ok = footed(3600, foot);
+  expect_eq(code(tz_parse(ok)), 0);
+  free(ok);
+  free(foot);
+}
+
+test fn rejects_bad_names() {
+  let a = text_of("../etc/passwd");
+  expect_eq(code(tz_load(a)), 2);
+  free(a);
+  let b = text_of("/etc/passwd");
+  expect_eq(code(tz_load(b)), 2);
+  free(b);
+  let c = text_of("No/Such_Zone");
+  expect_eq(code(tz_load(c)), 1);
+  free(c);
+}
