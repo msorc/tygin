@@ -308,10 +308,10 @@ only because it is a record.
 
 ## Limits
 
-- Function types with a contract or indices cannot be type arguments
-  (`option[fn(int) -> int]` and `vec[own fn(int) -> int]` are fine).
-- An `own fn` keeps state between calls only in captured scalar `var`s
-  (its own copies); arrays and records it captured stay read-only.
+- A closure that keeps state (assigns a captured `var` or changes an
+  array or record it captured) cannot take `own fn`/`once fn` values or
+  trait objects as parameters: one could be the closure itself, called
+  again in the middle of a call.
 - A call needs a name or a field before the parentheses: `(|x| x)(1)` and
   `f(1)(2)` are errors; bind the function with `let` first.
 - A call through a value is assumed to write every array and record it

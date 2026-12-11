@@ -1,0 +1,10 @@
+// expect: its parameter 'd' cannot hold a linear function value or a trait object
+trait Runner { fn run(s: &Self, x: int) -> int }
+fn main() {
+  let a = arr_new(2, 0);
+  let f: own fn(d: &dyn Runner) -> int = |d| {
+    a[0] = run(d, 1);
+    a[0]
+  };
+  free(f);
+}

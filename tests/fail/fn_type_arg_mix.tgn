@@ -1,0 +1,6 @@
+// expect: argument 'o' of 'run' should be option[fn(p1: int) -> int requires p1 > 0], found option[fn(int) -> int]
+fn run(o: option[fn(x: int) -> int requires x > 0]) -> int = match o { Some(f) => f(1), None => 0 }
+fn main() {
+  let p: option[fn(int) -> int] = Some(|y: int| y);
+  println(run(p));
+}

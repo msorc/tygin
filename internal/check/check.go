@@ -998,6 +998,7 @@ func (fs *fstate) earlyReturn(s *syntax.ReturnS) {
 	}
 	t := fs.inferExpect(s.Val, expectTy(fs.sig.RetTy, fs.sig.RetVars))
 	fs.assumePosts()
+	fs.stateKept(s.Pos, "this early return") // closure.go
 	fs.early = s.Pos
 	defer func() { fs.early = diag.Pos{} }()
 	if !hasErr(t) {

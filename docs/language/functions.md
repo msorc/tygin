@@ -248,10 +248,10 @@ would copy (or share) what it holds. It is linear, of one of two kinds:
 
 - **`own fn(...)`** keeps its captures for every call. Calling it, `f(x)`
   or through a `&own fn(...)` parameter, only borrows it, so it may be
-  called any number of times; its body only *reads* linear captures,
-  like the parts of a borrowed value (writing an array it captured is
-  "'a' is captured by an 'own fn' closure, which only reads it", and
-  freeing one is "cannot free borrowed array"). `free(f)` frees it with
+  called any number of times; its body reads linear captures like the
+  parts of a borrowed value, unless it changes them: then they are its
+  state (see [State between calls](#state-between-calls)), and freeing
+  one without giving it a new value is an error. `free(f)` frees it with
   everything it holds; forgetting is "function value 'f' (own fn(int) ->
   int) is never used up". A closure with no expected type that needs a
   heap environment is an `own fn`.
@@ -280,7 +280,8 @@ Why two kinds: a value called many times can only lend what it holds to
 each call, and a value that hands its captures to the body (so it may
 free or move them) can be called once. The facts about a captured value
 where the closure is written stay true in the body in both cases,
-since nobody else can change it: an `own fn` only reads it, and a
+since nobody else can change it: an `own fn` only reads it (or, for
+state it changes, starts each call knowing only its type), and a
 `once fn` runs once.
 
 ## State between calls
@@ -336,8 +337,72 @@ closure: the closure has its own copy of it" with a note, since the
 copy, not the outer var, would change; a copyable `fn` type is
 "... a copyable 'fn', whose copies would each change their own
 state". A `once fn` may assign its copies too (they are just its
-locals). Arrays, records and other linear captures stay read-only
-in an `own fn`.
+locals).
+
+An `own fn` may also change the linear values it captured: write an
+array's elements (`hist[k] = hist[k] + 1`) or a record's fields
+(`t.sum = s + x`), pass them to a function that writes them, or replace
+them (`seen = vec_push(seen, x)`, `free(buf); buf = arr_new(n, 0);`
+for a captured `var`). These moved into the closure when it was built,
+so they are its own (not a copy, and no annotation is needed: `|x: int|
+-> int { seen = vec_push(seen, x); vec_len(seen) }` is an `own fn`).
+The body owns them while a call runs, starts knowing only their types
+(a captured array keeps its length unless the body assigns it, its
+contents are unknown; a record keeps its invariant), and must leave
+them alive at every return: "the closure keeps 'buf' between calls,
+but this call leaves it used up" otherwise, also at an early return of
+a `?`.
+
+```tygin
+overflow check
+
+import "std/vec"
+
+fn feed(f: &own fn(int) -> int, n: nat) -> int {
+  var last = 0;
+  for i in 0..n {
+    last = f(i);
+  }
+  last
+}
+
+fn main() {
+  var seen = vec_empty[T = int]();
+  let log = |x: int| -> int {
+    seen = vec_push(seen, x);  // the vec is the closure's state
+    vec_len(seen)
+  };
+  println(log(7));        // 1
+  println(feed(log, 3));  // 4
+  free(log);              // frees the vec too
+  let hist = arr_new(4, 0);
+  let count = |k: int| -> int {
+    if 0 <= k && k < len(hist) {
+      if hist[k] < 1000 {
+        hist[k] = hist[k] + 1;  // written in place
+      }
+      hist[k]
+    } else {
+      0
+    }
+  };
+  println(count(2));  // 1
+  println(count(2));  // 2
+  free(count);
+}
+```
+
+A closure that keeps state (a scalar copy or a linear value it
+changes) must not be reachable from its own arguments: its parameters
+cannot hold an `own fn`/`once fn` value or a trait object, at any depth
+("this closure keeps state between calls, so its parameter 'c' cannot
+hold a linear function value or a trait object"). Such a parameter
+could hold the closure itself (a record with the closure in a field,
+passed to it through a borrow: `c.f(c)`), and a call through it in the
+middle of a call would change, or free and replace, the state the outer
+call is still using. Nothing else can lead back to the closure: what it
+captured was built before it, and Tygin has no globals. Plain `fn`
+parameters, which hold no environment, are fine.
 
 ## Converting between kinds
 
@@ -499,10 +564,16 @@ function type.
 
 A function type is also a type argument: `option[fn() -> int]`,
 `vec[own fn(int) -> int]`, `keep[T = fn(int) -> int](f)`, and a `T`
-inferred from a function value. Like every type argument it is plain:
-no indices and no contract ("the function type fn(x: int) -> int
-requires x > 0 cannot be a type argument"; write such a type in the
-parameter or field itself). A plain `fn` is `Copy` (so `vec_new(f)`,
+inferred from a function value. It may carry indices and a contract:
+`option[fn(x: int) -> (r: int) requires x < 1000 ensures r > x]`,
+`vec_empty[T = fn(n: int) -> (m: int) ensures m >= n]()`. The contract
+is part of the type, so that instance is not `option[fn(int) -> int]`
+(passing one for the other is "argument 'o' of 'run' should be
+option[fn(p1: int) -> int requires p1 > 0], found option[fn(int) ->
+int]": instances are named by the canonical spelling, with parameters
+and results numbered), and a value taken out of it (a `Some(f)` payload,
+`vec_get(v, i)`) is called with that contract: its `requires` is proved
+at the call and its `ensures` known after it. A plain `fn` is `Copy` (so `vec_new(f)`,
 `vec_get` and `[T: Copy]` generics take it) and has no `Eq`, `Ord` or
 `Show`; an `own fn` or `once fn` makes the instance linear, like a
 record (`vec_empty[T = own fn(int) -> int]()`, `vec_push`, free the
@@ -529,7 +600,9 @@ fn main() {
   println(call1(hs.data[0], 1));  // 101
   free(hs);                       // frees the closure and base
 }
-``` A generic function itself becomes a value only as an
+```
+
+A generic function itself becomes a value only as an
 instance: `let m = max[T = int];` (plain `max` is "'max' is generic: name
 the instance to use it as a value").
 
@@ -600,19 +673,20 @@ first member is a function that frees it with the linear values in it;
 function given an `own fn` type). `free(f)` and the drops of records,
 arrays and channel messages holding the value call `tl_fn_drop(f)`,
 which calls that function. The body of an `own fn` copies the captures
-out of the struct and only reads them; the body of a `once fn` takes
+out of the struct and only reads them, except the state it changes
+(scalar copies and the linear values it writes), which it reads and
+writes in place in the struct; the body of a `once fn` takes
 them and frees the struct at once, since its call used the value up.
 Nothing is reference-counted: each environment has exactly one owner.
 
 ## Not yet
 
-- State kept between calls is scalar only: an `own fn` reads, but does
-  not change or replace, the arrays, records and other linear values it
-  captured, and nothing about its state is known at a call.
+- Nothing about a closure's state is known at a call (its contract
+  cannot mention it), and a closure that keeps state cannot take
+  linear function values or trait objects as parameters.
 - A closure's own `requires`/`ensures` cannot mention the locals it
   captures (they are part of its type).
-- Function types with indices or contracts as type arguments, and
-  conversions between function types that differ in more than the kind
+- Conversions between function types that differ in more than the kind
   (only named functions convert; a closure converts to the type
   expected where it is written).
 - Calling an expression that is not a name or a field (`(|x| x)(1)`,

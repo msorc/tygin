@@ -1084,7 +1084,7 @@ func (c *checker) elabParam(s *Sig, d *syntax.FnDecl, p syntax.Param, names map[
 				Note("a lemma is erased, so there is nothing to call; state the fact about a specific function instead"))
 		}
 		et = c.fnType(t) // fnval.go
-		names[p.Name] = sym{other: "a function value"}
+		names[p.Name] = sym{other: "a function value", opaqueVal: true}
 	}
 	ps := ParamSig{Name: p.Name, Ty: et, Borrow: borrow}
 	if a, ok := et.(TyArr); ok && borrow && a.Data != nil && c.writesData(d, len(s.Params)) {
@@ -1310,7 +1310,7 @@ func (c *checker) retComp(s *Sig, d *syntax.FnDecl, name string, single bool, rt
 	case *syntax.TRef:
 		errf(t.Pos, "functions cannot return borrowed values; return the owned value instead")
 	case *syntax.TFn:
-		bind(sym{other: "a function value"})
+		bind(sym{other: "a function value", opaqueVal: true})
 		return c.fnType(t)
 	}
 	return nil

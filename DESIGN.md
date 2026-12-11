@@ -832,9 +832,47 @@ parameters, so callers know nothing about the state anyway, and the
 body starts each call knowing only the copy's type (its value is
 havocked, like a loop's vars at the head; a `nat` or `u8` range is kept
 and proved at every assignment), since any number of calls may have
-run. Linear captures stay read-only: replacing an array the closure
-holds could free memory that a reentrant call (`h(h)` through two
-borrows) still reads; scalars written in place cannot.
+run.
+
+An `own fn` may also change the linear values it captured: write an
+array's elements or a record's fields, pass them to a function that
+writes them, or replace a captured `var` (`v = vec_push(v, x)`). A
+capture the body writes (found syntactically: assignments, element and
+field stores, `try_set`/`replace`, arguments of callees that may write
+them and of calls through values) is *state*: the body owns it while a
+call runs, starts from its type only (fresh contents, and a fresh
+length or fresh indices when the body assigns it), and must leave it
+alive at every return, the normal one and each early return of a `?`
+(the next call reads it). In C it lives in the heap environment and is
+read and written there in place. No annotation is needed, unlike
+scalar copies: the value moved into the closure, so the change is to
+the closure's own value and nothing outside could expect otherwise.
+
+State needs one more rule, against reentry. While a call of the closure
+`h` runs, could anything call `h` again? Then the inner call would
+change the state under the outer one: replace (and free) an array the
+outer call is still reading, or set a counter the outer call has facts
+about. (Before this rule a scalar copy already had the problem: a
+record `c` with `h` in a field, `c.f(c)`, let the inner call set the
+copy the outer call had just proved small, and an index went out of
+bounds.) Reaching `h` again needs a way to it from the code running in
+the call: its captures were built before `h` existed and cannot hold
+it; Tygin has no globals; a running `h` is borrowed, so it cannot be
+sent to another task or moved elsewhere. That leaves its arguments. So
+a closure that keeps state (scalar copies or linear values) gets a type
+whose parameters cannot hold, at any depth (records, enums, arrays,
+tuples, instances), a value with an environment that might be `h`: an
+`own fn`/`once fn` value or a trait object (`holdsLinFn`). Plain `fn`
+values hold only word-sized copies, and a named function holds
+nothing. The other designs were heavier: an exclusive-borrow rule for
+every call of every `own fn` (two shared borrows `k(h, h)` and
+`r.f(r)` would have to be told apart from ordinary sharing, everywhere,
+since a type does not say whether a closure keeps state), a separate
+kind for closures with state (another axis in every function type,
+conversion and message), or a run-time "busy" flag (a check in
+generated code, against the rule that safety comes from proofs). The
+restriction is only on closures that keep state, and those rarely take
+closures as arguments.
 
 Conversions between kinds go only where uses are taken away: a `fn`
 (any number of copies and calls, owns nothing) fits an `own fn` (one
@@ -847,10 +885,20 @@ meets an expected type of the other with the same key otherwise, so
 every place that passes an expected function type (arguments, results,
 annotations, fields, payloads, elements, messages) converts.
 
-Function types as type arguments: a type argument is a plain type, and
-instance names are spelled without contracts, so a function type with
-indices or a contract is rejected as a type argument (two such types of
-the same shape would share an instance). A plain `fn` is `Copy` and has
+Function types as type arguments: instances are named by their type
+arguments' spellings, and a plain function type is spelled by its kind
+and parameter and result types. A function type with indices or a
+contract keeps them as a type argument, and its spelling is then its
+canonical key (`TFn.ArgKey`: the key that identifies function types
+anyway, with parameter and result names made positional), so
+`option[fn(x: int) -> (r: int) ensures r > x]` is an instance of its
+own, apart from `option[fn(int) -> int]`, and the two spellings of one
+contract share one. The instance's payload or field then has the full
+type, so a value taken out of it is called against its contract like any
+function value. A function value is never part of a static expression,
+so in a generic instance a clause about one (`vec_get`'s `ensures r ==
+v.data[i]`) is dropped like other contents clauses (opaque.go). Long
+names become C identifiers through a prefix and a 64-bit hash. A plain `fn` is `Copy` and has
 no `Eq`, `Ord` or `Show`; an `own fn`/`once fn` instance is linear
 through the ordinary rule (its fields' linearity).
 

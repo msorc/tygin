@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/misha/tygin/internal/diag"
-	"github.com/misha/tygin/internal/format"
 	"github.com/misha/tygin/internal/static"
 	"github.com/misha/tygin/internal/syntax"
 )
@@ -75,9 +74,7 @@ func typeArg(t Ty) (syntax.TypeExpr, bool) {
 		}
 		return &syntax.TArr{Elem: elemTypeArg(t.Elem)}, true // arr(int): any length
 	case TyFn:
-		if a, ok := fnTypeArg(t.syn); ok {
-			return a, true
-		}
+		return fnTypeArg(t.syn), true
 	case TyChan:
 		name := "receiver"
 		if t.Send {
@@ -113,19 +110,14 @@ func elemTypeArg(e Elem) syntax.TypeExpr {
 }
 
 // elemTypeArgFor is the type argument for elements el of an array or
-// a channel: a function type's comes from its key (and must be plain,
-// fnTypeArg).
+// a channel: a function type's comes from its key (fnTypeArg).
 func (c *checker) elemTypeArgFor(el Elem, pos diag.Pos) syntax.TypeExpr {
 	if el.Kind == syntax.RFn {
 		v, ok := c.fnWants.Load(el.Name)
 		if !ok {
 			panic("check: unknown function element type " + el.Name)
 		}
-		a, ok := fnTypeArg(v.(TyFn).syn)
-		if !ok {
-			throw(fnTypeArgErr(pos, v.(TyFn).text))
-		}
-		return a
+		return fnTypeArg(v.(TyFn).syn)
 	}
 	return elemTypeArg(el)
 }
@@ -168,10 +160,7 @@ func (c *checker) explicitTypeArg(sa syntax.StaticArg) syntax.TypeExpr {
 	case *syntax.TNat, *syntax.TStr, *syntax.TFloat, *syntax.TUnit, *syntax.TU64:
 		return t
 	case *syntax.TFn: // T = own fn(int) -> int
-		a, ok := fnTypeArg(c.resolveType(syntax.CloneType(t)).(*syntax.TFn))
-		if !ok {
-			throw(fnTypeArgErr(t.Pos, format.TypeString(t)))
-		}
+		a := fnTypeArg(c.resolveType(syntax.CloneType(t)).(*syntax.TFn))
 		c.fnType(a) // known by its key from now on (elements, wants)
 		return a
 	case *syntax.TArr:
@@ -254,9 +243,6 @@ func (c *checker) bindTypeArgs(pt syntax.TypeExpr, got Ty, isTP map[string]bool,
 		}
 		if isTP[pt.Name] {
 			te, ok := typeArg(got)
-			if f, isFn := got.(TyFn); !ok && isFn {
-				throw(fnTypeArgErr(pos, f.text))
-			}
 			if !ok {
 				errf(pos, "cannot pass %s as type parameter '%s' of '%s'; type parameters stand for int, bool, str, unit, enums, records, texts, arrays and function types", shape(got), pt.Name, fn)
 			}

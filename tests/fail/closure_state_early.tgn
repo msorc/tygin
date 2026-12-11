@@ -1,0 +1,17 @@
+// expect: the closure keeps 'buf' between calls, but this early return leaves it used up
+enum perr { Bad }
+fn digit(k: int) -> result[int, perr] = if 0 <= k && k < 10 { Ok(k) } else { Err(Bad) }
+fn main() {
+  var buf = arr_new(1, 0);
+  let f: own fn(int) -> result[int, perr] = |k| -> result[int, perr] {
+    free(buf);
+    if k > 5 {
+      let d = digit(k)?;
+      buf = arr_new(1, d);
+    } else {
+      buf = arr_new(1, 0);
+    }
+    Ok(len(buf))
+  };
+  free(f);
+}

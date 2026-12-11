@@ -1,0 +1,13 @@
+// expect: array index may be out of bounds
+fn main() {
+  var buf = arr_new(4, 0);
+  // A call sees what earlier calls left: buf may be empty by now.
+  let f: own fn(int) -> int = |k| {
+    let first = buf[0];
+    free(buf);
+    buf = arr_new(if k > 0 { k } else { 0 }, 1);
+    first
+  };
+  println(f(0));
+  free(f);
+}

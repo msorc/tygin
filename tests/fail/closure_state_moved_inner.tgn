@@ -1,0 +1,16 @@
+// expect: the closure keeps 'a' between calls, but this call leaves it used up (on line 6)
+fn bump(g: &own fn(int) -> int) -> int = g(1)
+fn main() {
+  let a = arr_new(3, 1);
+  let g: own fn(int) -> int = |i| {
+    let f: own fn(int) -> int = |j| {
+      a[0] = j;
+      j
+    };
+    let r = f(i);
+    free(f);
+    r
+  };
+  println(bump(g));
+  free(g);
+}

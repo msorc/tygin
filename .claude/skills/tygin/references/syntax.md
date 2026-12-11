@@ -627,10 +627,17 @@ fn main() {
   fn() -> int = || { count = count + 1; count };`) may assign a captured
   scalar `var`. It changes its own copy (the outer var stays); the body
   knows nothing about the copy's value but its type, callers nothing.
-- Function types are type arguments when plain (no contract or
-  indices): `option[fn() -> int]`, `vec_empty[T = own fn(int) -> int]()`
+  It may also change the linear values it captured (moved in): write
+  `a[i] = v`, `r.f = v`, or replace a captured `var` (`v = vec_push(v,
+  x);`, `free(b); b = arr_new(n, 0);`); they must be alive at every
+  return, and each call knows only their types. A closure that keeps
+  state cannot take `own fn`/`once fn`/`dyn` parameters (reentry).
+- Function types are type arguments, plain or with a contract:
+  `option[fn() -> int]`, `vec_empty[T = own fn(int) -> int]()`
   (`vec_push`, call `v.data[i]` through a `&own fn` parameter, free the
-  vec); a plain `fn` is `Copy`.
+  vec), `option[fn(x: int) -> (r: int) requires x < 9 ensures r > x]`
+  (its own instance; `Some(f) => f(v)` proves `v < 9`, knows `r > v`);
+  a plain `fn` is `Copy`.
 - `?` in a closure (result type written) works in its loops too and
   returns from the closure.
 - Both kinds go in `var`s, fields (`free(r)` frees them), payloads,

@@ -452,19 +452,23 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   with at most four small copyable captures (ints, bools, floats, strs,
   payload-free enums) is a copyable `fn`. One that captures an array,
   record, text, list, function value or more is *linear*: an `own
-  fn(int) -> int` (the values move in at the closure; its body only
-  reads them; call it any number of times, pass it as `&own fn(..)`,
+  fn(int) -> int` (the values move in at the closure; its body reads
+  them, or changes them as its state; call it any number of times, pass it as `&own fn(..)`,
   `free(f)` when done) or, where that type is expected, a `once fn() ->
   int` (its one call uses it up; its body owns and must use up what it
   captured: a job for a task). Arrays and channels hold function values
   (`arr_new(n, double)`; `arr_empty[T = own fn(int) -> int](k)` +
   `arr_push`; `channel[T = once fn() -> int](4)`), and so do generic
-  types (`option[fn() -> int]`, `vec_empty[T = own fn(int) -> int]()`;
-  plain types only, no contract). A `fn` value fits where an `own fn` or
+  types (`option[fn() -> int]`, `vec_empty[T = own fn(int) -> int]()`,
+  and with a contract: `option[fn(x: int) -> int requires x > 0]` is its
+  own instance, and `Some(f) => f(v)` proves `v > 0`). A `fn` value fits where an `own fn` or
   `once fn` is expected, an `own fn` where a `once fn` is. State between
   calls: `let next: own fn() -> int = || { n = n + 1; n };` with `var
   n` changes the closure's own copy of `n` (nothing is known about it
-  at a call; the outer `n` stays). Floats follow
+  at a call; the outer `n` stays); a captured array or record is changed
+  in place (`hist[k] = ..`, `t.sum = ..`) or replaced (`v = vec_push(v,
+  x);` for a captured `var`), alive again at every return; such a
+  closure cannot take `own fn`/`once fn`/`dyn` parameters. Floats follow
   IEEE in proofs too (NaN, infinities, rounding; no `%`, no float
   indices). A `str` is a
   literal only: to compare or build strings use `text` (`text_eq`,

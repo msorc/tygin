@@ -787,7 +787,7 @@ func (fs *fstate) readOnlyErr(e syntax.Expr, pos diag.Pos, what string) *diag.Er
 	if v := rootVar(e); v != nil {
 		if b := fs.lookupBinding(v.Name); b != nil && b.captured && b.view {
 			return diag.Errorf(pos, "%s: '%s' is captured by an 'own fn' closure, which only reads it", what, describe(e)).
-				Note("the closure keeps '%s' for every call, so a call cannot change it; a 'once fn' owns what it captures and may change it", v.Name)
+				Note("the closure keeps '%s' for every call; a closure that writes '%s' itself (or replaces it) keeps it as its state, and a 'once fn' owns what it captures", v.Name, v.Name)
 		}
 	}
 	return diag.Errorf(pos, "%s: '%s' is part of a borrowed value, which is read-only", what, describe(e)).
@@ -1801,7 +1801,7 @@ func (fs *fstate) borrowNote(e *diag.Error, b *binding) {
 		e.Note("'%s' is a 'var' set from a borrowed %s: you may read it, but the caller still owns it", b.name, kindWord(b.ty))
 	case b.captured:
 		e.Note("'%s' is captured by an 'own fn' closure, which keeps it for every call: its body only borrows it", b.name).
-			Note("to use it up in the body, make the closure a 'once fn' (called once): let f: once fn(...) -> R = |...| ...")
+			Note("to use it up in the body, make the closure a 'once fn' (called once): let f: once fn(...) -> R = |...| ...; to replace it between calls, capture a 'var' and give it a new value in the body ('%s = ...;')", b.name)
 	case b.view:
 		e.Note("'%s' is a part of a borrowed value (bound by a borrowed 'match' or a 'for' over a list): you may read it, but its owner keeps it", b.name)
 	default:

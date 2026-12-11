@@ -1,0 +1,10 @@
+// expect: assertion may not hold
+import "std/vec"
+fn main() {
+  var v = vec_empty[T = fn(n: int) -> (m: int) ensures m >= n]();
+  v = vec_push(v, |n| n);
+  let g = vec_get(v, 0);
+  let r = g(5);
+  assert r > 5;
+  free(v);
+}

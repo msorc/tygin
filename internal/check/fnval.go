@@ -49,7 +49,12 @@ const fnDeclName = "#fn"
 // elaborated on first use, see fnSig).
 func (c *checker) fnType(t *syntax.TFn) TyFn {
 	resolved := c.resolveType(syntax.CloneType(t)).(*syntax.TFn)
-	f := &fnInfo{syn: resolved, text: format.TypeString(t), shape: syntax.TypeString(t)}
+	// A type argument's spelling (fnTypeArg) is not part of the value's
+	// type: keys and kinds are computed from the clauses themselves.
+	resolved.ArgKey = ""
+	plain := *t
+	plain.ArgKey = ""
+	f := &fnInfo{syn: resolved, text: format.TypeString(t), shape: syntax.TypeString(&plain)}
 	f.key = fnKey(resolved)
 	f.rt = c.fnRT(resolved)
 	ft := TyFn{f}
@@ -121,35 +126,33 @@ func fnKey(t *syntax.TFn) string {
 	return format.TypeString(k)
 }
 
-// fnTypeArg is the function type t as a type argument (option[fn() ->
-// int], vec_push[T = own fn(int) -> int]): its kind, parameter and
-// result types, without names. A type argument is a plain type, so ok
-// is false when t has indices or a contract: two such types with the
-// same shape would otherwise share one instance.
-func fnTypeArg(t *syntax.TFn) (*syntax.TFn, bool) {
+// fnTypeArg is the function type t (resolved) as a type argument
+// (option[fn() -> int], vec_push[T = own fn(int) -> int]). A plain one
+// is spelled by its kind, parameter and result types, without names. One
+// with indices or a contract keeps them, and its ArgKey is its canonical
+// spelling (fnKey: the parameter and result names made positional), so
+// instances are named by the whole type: option[fn(x: int) -> (r: int)
+// ensures r > x] is not option[fn(int) -> int], and two spellings of one
+// contract share an instance.
+func fnTypeArg(t *syntax.TFn) *syntax.TFn {
 	k := syntax.CloneType(t).(*syntax.TFn)
-	if len(k.Requires) > 0 || len(k.Ensures) > 0 {
-		return nil, false
-	}
-	for i := range k.Params {
-		k.Params[i].Name = ""
-	}
-	if k.Ret != nil {
-		for i := range k.Ret.Names {
-			k.Ret.Names[i] = ""
+	k.ArgKey = ""
+	if len(k.Requires) == 0 && len(k.Ensures) == 0 {
+		p := syntax.CloneType(k).(*syntax.TFn)
+		for i := range p.Params {
+			p.Params[i].Name = ""
+		}
+		if p.Ret != nil {
+			for i := range p.Ret.Names {
+				p.Ret.Names[i] = ""
+			}
+		}
+		if format.TypeString(p) == syntax.TypeString(p) {
+			return p // no indices anywhere
 		}
 	}
-	if format.TypeString(k) != syntax.TypeString(k) {
-		return nil, false // indices somewhere: fn(int) -> int(5)
-	}
-	return k, true
-}
-
-// fnTypeArgErr is the error for a function type with indices or a
-// contract used as a type argument.
-func fnTypeArgErr(pos diag.Pos, text string) *diag.Error {
-	return diag.Errorf(pos, "the function type %s cannot be a type argument: type arguments are plain types, without indices or contracts", text).
-		Note("use the plain type (like fn(int) -> int) as the type argument, or write the function type with its contract in a parameter or field instead")
+	k.ArgKey = fnKey(k)
+	return k
 }
 
 // fnRT is the runtime type of a function value of type t.

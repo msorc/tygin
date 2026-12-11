@@ -583,6 +583,11 @@ type (
 		Ret      *Ret // nil: unit
 		Requires []Expr
 		Ensures  []Expr
+		// ArgKey is set (by the checker) on a function type with indices
+		// or a contract used as a type argument: its canonical spelling,
+		// clauses included, so TypeString names its instances apart from
+		// those of the plain type (option[fn(int) -> int]).
+		ArgKey string
 	}
 )
 

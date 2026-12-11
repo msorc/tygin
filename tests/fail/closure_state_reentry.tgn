@@ -1,0 +1,26 @@
+// expect: this closure keeps state between calls, so its parameter 'c' cannot hold a linear function value
+overflow off
+type cell { f: own fn(c: &cell, again: bool) -> (r: int) ensures again ==> r == 5 }
+impl cell {
+  fn mk(f: own fn(c: &cell, again: bool) -> (r: int) ensures again ==> r == 5) -> cell = cell { f: f }
+}
+fn main() {
+  var n = 0;
+  // c.f(c, false) could be this closure, and would set n under the outer call.
+  let h: own fn(c: &cell, again: bool) -> (r: int) ensures again ==> r == 5 = |c, again| {
+    if again {
+      n = 5;
+      let x = c.f(c, false);
+      n
+    } else {
+      n = 700000000;
+      0
+    }
+  };
+  let c = mk(h);
+  let r = c.f(c, true);
+  let a = arr_new(6, 0);
+  println(a[r]);
+  free(a);
+  free(c);
+}

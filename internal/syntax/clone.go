@@ -190,6 +190,9 @@ func TypeString(t TypeExpr) string {
 	case *TArr:
 		return "arr(" + TypeString(t.Elem) + ")"
 	case *TFn:
+		if t.ArgKey != "" {
+			return t.ArgKey
+		}
 		parts := make([]string, len(t.Params))
 		for i, p := range t.Params {
 			parts[i] = TypeString(p.Ty)
@@ -436,7 +439,7 @@ func (c *cloner) ty(t TypeExpr) TypeExpr {
 		}
 		return n
 	case *TFn:
-		n := &TFn{Pos: t.Pos, Kind: t.Kind, Requires: c.exprs(t.Requires), Ensures: c.exprs(t.Ensures)}
+		n := &TFn{Pos: t.Pos, Kind: t.Kind, Requires: c.exprs(t.Requires), Ensures: c.exprs(t.Ensures), ArgKey: t.ArgKey}
 		for _, p := range t.Params {
 			n.Params = append(n.Params, Param{Name: p.Name, Ty: c.ty(p.Ty), Pos: p.Pos})
 		}

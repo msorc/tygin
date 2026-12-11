@@ -80,6 +80,166 @@ type closureCtx struct {
 	// mut names the captures the body assigns (mutCaptures): state the
 	// closure keeps between calls.
 	mut map[string]bool
+	// writes names the captures the body writes in place (writtenCaptures:
+	// an element, a field, a '&' argument a callee may write).
+	writes map[string]bool
+	// state are the captured linear values the closure keeps and changes
+	// between calls: owned by the body, and alive again at every return.
+	state map[*binding]bool
+}
+
+// writtenCaptures are the names the body may write in place without
+// declaring them: 'a[i] = v', 'r.f = v', try_set/replace, and arguments
+// of calls that may write what they borrow (a function that writes its
+// '&' parameter, or a function value: any function may stand behind it).
+func (c *checker) writtenCaptures(e *syntax.ClosureE, outer *fstate) map[string]bool {
+	local := syntax.DeclLocals(&syntax.FnDecl{Params: e.Params, Body: e.Body})
+	out := map[string]bool{}
+	c.assignedIn(e.Body, out)
+	walkExpr(e.Body, func(x syntax.Expr) {
+		call, ok := x.(*syntax.CallE)
+		if !ok {
+			return
+		}
+		value := call.Field != nil || local[call.Name] || outer.visible(call.Name)
+		w := c.writeSets[baseName(call.Name)]
+		for j, a := range call.Args {
+			if v := rootVar(a); v != nil && (value || j < len(w) && w[j]) {
+				out[v.Name] = true
+			}
+		}
+	})
+	for n := range local {
+		delete(out, n)
+	}
+	return out
+}
+
+// keepsState reports whether the closure changes what it captured
+// between calls: a captured scalar 'var' it assigns, or a linear value
+// it writes, kept in its environment.
+func (cc *closureCtx) keepsState() bool {
+	if len(cc.state) > 0 {
+		return true
+	}
+	for _, b := range cc.list {
+		if b.mutable && !isLinear(b.ty) {
+			return true
+		}
+	}
+	return false
+}
+
+// stateKept checks, where a call of the closure returns, that the linear
+// values it keeps between calls are alive: the next call reads them.
+func (fs *fstate) stateKept(pos diag.Pos, how string) {
+	cc := fs.clo
+	if cc == nil || fs.dead {
+		return
+	}
+	for _, b := range cc.list {
+		if !cc.state[b] || fs.lenient[b] {
+			continue
+		}
+		at, gone := fs.consumed[b]
+		if !gone {
+			continue
+		}
+		fs.report(diag.Errorf(pos, "the closure keeps '%s' between calls, but %s leaves it used up (on line %d)", b.name, how, at.Line).
+			Note("give it a new value before the call returns ('%s = ...;'): the next call starts from what this one leaves", b.name))
+		fs.setLenient(b)
+	}
+}
+
+// reentryErr is the error for a closure that keeps state but whose
+// parameters could hold the closure itself (nil if they cannot). A call
+// of such a closure could reach the same value through an argument and
+// call it again while the first call runs: the inner call would change
+// (or free and replace) state the outer one still uses. A parameter that
+// holds no linear function value and no trait object cannot lead back to
+// it: the closure's own captures were built before it, and it has no
+// other way to itself.
+func (cc *closureCtx) reentryErr(fs *fstate, cs *Sig) *diag.Error {
+	for i, p := range cs.Params {
+		if fs.c.holdsLinFn(p.Ty, map[string]bool{}) {
+			name := cc.e.Params[i].Name
+			return diag.Errorf(cc.e.Pos, "this closure keeps state between calls, so its parameter '%s' cannot hold a linear function value or a trait object (it is %s)", name, tyString(p.Ty)).
+				Note("such a parameter could hold this very closure (in a record or an enum that holds it, through a borrow), and calling it again in the middle of a call would change the state under the outer call").
+				Note("return the new state from the closure instead, or pass what it calls as plain 'fn' values")
+		}
+	}
+	return nil
+}
+
+// holdsLinFn reports whether a value of type t may hold (at any depth) a
+// linear function value or a trait object: something with an
+// environment that may lead to any closure.
+func (c *checker) holdsLinFn(t Ty, seen map[string]bool) bool {
+	switch t := t.(type) {
+	case TyFn:
+		return t.lin()
+	case TyArr:
+		return c.elemHoldsLinFn(t.Elem, seen)
+	case TyChan:
+		return c.elemHoldsLinFn(t.Elem, seen)
+	case TyTup:
+		for _, e := range t.Elems {
+			if c.holdsLinFn(e, seen) {
+				return true
+			}
+		}
+	case TyRec:
+		return c.namedHoldsLinFn(t.Name, seen)
+	case TyEnum:
+		return c.namedHoldsLinFn(t.Name, seen)
+	}
+	return false
+}
+
+func (c *checker) elemHoldsLinFn(e Elem, seen map[string]bool) bool {
+	switch e.Kind {
+	case syntax.RFn:
+		return syntax.FnKeyKind(e.Name) != ""
+	case syntax.REnum, syntax.RRec:
+		return c.namedHoldsLinFn(e.Name, seen)
+	case syntax.RArr:
+		if e == textItem {
+			return false
+		}
+		return c.elemHoldsLinFn(innerOf(e), seen)
+	}
+	return false
+}
+
+func (c *checker) namedHoldsLinFn(name string, seen map[string]bool) bool {
+	if syntax.IsDyn(name) {
+		return true
+	}
+	if seen[name] {
+		return false
+	}
+	seen[name] = true
+	if r, ok := c.recs.get(name); ok {
+		for _, f := range r.Fields {
+			if c.holdsLinFn(f.Ty, seen) {
+				return true
+			}
+		}
+		return false
+	}
+	if def, ok := c.enums.get(name); ok {
+		if def.Dyn != "" {
+			return true
+		}
+		for _, v := range def.Variants {
+			for _, f := range v.Fields {
+				if c.holdsLinFn(f.Ty, seen) {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // mutCaptures are the names the closure body assigns ('x = e;') without
@@ -140,15 +300,20 @@ func (cc *closureCtx) onceOwned(fs *fstate) []*binding {
 
 // mutErr explains why the closure cannot keep and change its own copy
 // of the local ob (nil if it can): only an 'own fn' (or a 'once fn')
-// keeps state, and only of scalar 'var's.
+// keeps state, of scalar 'var's (a copy) and of linear ones (moved in).
 func (cc *closureCtx) mutErr(name string, ob *binding) *diag.Error {
 	pos := firstAssign(cc.e.Body, name, cc.e.Pos)
 	if !ob.mutable {
 		return diag.Errorf(pos, "'%s' cannot be assigned in the closure: it is not a 'var'", name).
 			Note("a closure that changes what it captured keeps its own copy of a 'var' (declare it with 'var %s = ...;'); or return the new value from the closure and assign it outside", name)
 	}
-	if !cc.outer.c.inlineCap(ob.ty) || isLinear(ob.ty) {
-		return diag.Errorf(pos, "'%s' cannot be assigned in the closure: it is %s, and a closure keeps changing copies only of ints, bools, floats, strs and enums without payloads", name, shape(ob.ty)).
+	if isLinear(ob.ty) {
+		// Moved into the closure: its value, not a copy, so assigning it
+		// surprises nobody (the outer 'var' is used up by the closure).
+		return nil
+	}
+	if !cc.outer.c.inlineCap(ob.ty) {
+		return diag.Errorf(pos, "'%s' cannot be assigned in the closure: it is %s, and a closure keeps changing copies only of ints, bools, floats, strs and enums without payloads (and the linear values it owns)", name, shape(ob.ty)).
 			Note("return the new value from the closure and assign it outside")
 	}
 	if cc.kind == "auto" {
@@ -214,7 +379,9 @@ func (cc *closureCtx) capture(fs *fstate, name string) *binding {
 		// The closure's own copy: it starts as ob's value, but a call
 		// sees what earlier calls left, so nothing but its type is known.
 		b.mutable, b.nat, b.natInferred = true, ob.nat, ob.natInferred
-		fs.havoc(b, true)
+		if !isLinear(ob.ty) {
+			fs.havoc(b, true)
+		}
 	}
 	if isLinear(ob.ty) {
 		if at, gone := cc.outer.consumed[ob]; gone && !cc.outer.lenient[ob] {
@@ -222,7 +389,17 @@ func (cc *closureCtx) capture(fs *fstate, name string) *binding {
 			b.ty = TyErr{}
 			return b
 		}
-		if cc.kind != "once" {
+		switch {
+		case cc.kind == "once":
+			// Owned by the body: its one call may do anything with it.
+		case cc.mut[name] || cc.writes[name]:
+			// State: the body owns it while it runs and leaves it alive
+			// (stateKept); a call sees what earlier calls left, so only
+			// its type is known (a 'var' assigned in the body: also its
+			// length or indices).
+			cc.state[b] = true
+			fs.havoc(b, cc.mut[name])
+		default:
 			// Kept by the closure for every call: the body borrows it.
 			b.borrowed, b.lent, b.view = true, true, true
 		}
@@ -615,7 +792,8 @@ func (fs *fstate) closureSig(e *syntax.ClosureE, t TyFn) *Sig {
 // signature cs, starting from the facts where it is written, and
 // returns the body's type. Its errors become the enclosing function's.
 func (fs *fstate) checkClosure(e *syntax.ClosureE, t TyFn, cs *Sig, inferRet bool, kind string) (body Ty) {
-	cc := &closureCtx{outer: fs, e: e, ty: t, kind: kind, caps: map[string]*binding{}, src: map[*binding]*binding{}, mut: mutCaptures(e)}
+	cc := &closureCtx{outer: fs, e: e, ty: t, kind: kind, caps: map[string]*binding{}, src: map[*binding]*binding{},
+		mut: mutCaptures(e), writes: fs.c.writtenCaptures(e, fs), state: map[*binding]bool{}}
 	in := &fstate{c: fs.c, sig: cs, consumed: map[*binding]diag.Pos{}, clo: cc,
 		checked: fs.checked, trusted: fs.trusted,
 		vars: append([]*static.Var(nil), fs.vars...), hyps: append([]static.Term(nil), fs.hyps...)}
@@ -659,6 +837,7 @@ func (fs *fstate) checkClosure(e *syntax.ClosureE, t TyFn, cs *Sig, inferRet boo
 			want = wantOf(cs.RetTy)
 		}
 		in.recovering(e.Body, nil, func() { body = in.inferWant(e.Body, want) })
+		in.stateKept(resultPos(e.Body), "this call")
 		in.assumePosts()
 		if !inferRet && !hasErr(body) && !in.dead {
 			in.recovering(nil, nil, func() { in.checkReturn(body, e.Body) })
@@ -688,6 +867,11 @@ func (fs *fstate) checkClosure(e *syntax.ClosureE, t TyFn, cs *Sig, inferRet boo
 			kind = "own"
 		}
 	}
+	if kind == "own" && cc.keepsState() {
+		if err := cc.reentryErr(fs, cs); err != nil {
+			in.errs = append(in.errs, err)
+		}
+	}
 	if kind == "" && len(cc.list) > maxCaptures {
 		var names []string
 		for _, b := range cc.list {
@@ -699,7 +883,7 @@ func (fs *fstate) checkClosure(e *syntax.ClosureE, t TyFn, cs *Sig, inferRet boo
 	e.Kind = kind
 	e.Captures = nil
 	for _, b := range cc.list {
-		e.Captures = append(e.Captures, syntax.Capture{Name: b.name, RT: rtOf(b.ty), Move: cc.src[b] != nil, Mut: b.mutable})
+		e.Captures = append(e.Captures, syntax.Capture{Name: b.name, RT: rtOf(b.ty), Move: cc.src[b] != nil, Mut: b.mutable || cc.state[b]})
 	}
 	// Linear values move into the closure when it is built.
 	for _, b := range cc.list {

@@ -271,8 +271,10 @@ archetype a clause naming it is dropped like untracked contents
 - A type argument is a plain type without indices: `int`, `nat`, a
   fixed-width int like `u8` (its range is proved where the instance
   stores a `T`), `bool`, `str`, `float`, `unit`, an enum, a record, `text`,
-  a function type without a contract (`fn(int) -> int`, `own fn() ->
-  int`; a plain `fn` is `Copy`, see [Function values](functions.md#generics))
+  a function type (`fn(int) -> int`, `own fn() -> int`, or one with
+  indices and a contract, `fn(x: int) -> (r: int) ensures r > x`, which
+  names an instance of its own and keeps its contract for calls; a
+  plain `fn` is `Copy`, see [Function values](functions.md#generics))
   or an array written without its length, `arr(int)` (records, texts and
   arrays stay linear: each value of `T` is then used exactly once, and
   the bounds `Copy`, `Eq`, `Ord` and `Show` reject them). With `T =
@@ -335,7 +337,8 @@ Declaring your own, as above, replaces the built-in one.
 - **What a type argument can be.** A type argument of a generic enum or
   record is `int`, `nat`, `bool`, `str`, `float`, an enum (including
   another instance and a linear enum), a record, `text`, a function type
-  without a contract (`option[fn() -> int]`, `vec[own fn(int) -> int]`)
+  (`option[fn() -> int]`, `vec[own fn(int) -> int]`, `option[fn(x: int)
+  -> int requires x > 0]`: the contract is part of the instance)
   or an array without its length (`option[arr(int)]`, `pair[arr(bool), int]`). An
   instance whose payload or field holds something linear is linear itself:
   `option[list]`, `option[text]`, `option[arr(int)]`, `result[order, str]`

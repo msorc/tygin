@@ -6,7 +6,6 @@ import (
 	"sync"
 
 	"github.com/misha/tygin/internal/diag"
-	"github.com/misha/tygin/internal/format"
 	"github.com/misha/tygin/internal/static"
 	"github.com/misha/tygin/internal/syntax"
 )
@@ -197,12 +196,9 @@ func (c *checker) checkTypeArg(t syntax.TypeExpr, of string) {
 	case *syntax.TNat, *syntax.TStr, *syntax.TFloat, *syntax.TU64:
 		return
 	case *syntax.TFn:
-		// A function type of any kind: 'fn' values are copied, 'own fn'
-		// and 'once fn' ones make the instance linear. Plain, like every
-		// type argument (fnTypeArg).
-		if _, ok := fnTypeArg(t); !ok {
-			throw(fnTypeArgErr(t.Pos, format.TypeString(t)))
-		}
+		// A function type of any kind, with its contract if it has one
+		// (fnTypeArg): 'fn' values are copied, 'own fn' and 'once fn'
+		// ones make the instance linear.
 		return
 	case *syntax.TArr:
 		// arr(int): an array of any length, like text. The instance
@@ -255,6 +251,9 @@ func (c *checker) instType(n *syntax.TNamed) string {
 	for i, a := range n.TypeArgs {
 		a = c.resolveType(a) // inner instances first
 		c.checkTypeArg(a, n.Name)
+		if f, ok := a.(*syntax.TFn); ok {
+			a = fnTypeArg(f) // named with its contract
+		}
 		sub[params[i].Name] = a
 		names[i] = syntax.TypeString(a)
 		args[i] = a

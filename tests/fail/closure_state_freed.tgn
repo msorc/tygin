@@ -1,8 +1,9 @@
-// expect: cannot write into this array: 'a' is captured by an 'own fn' closure
+// expect: the closure keeps 'a' between calls, but this call leaves it used up (on line 6)
 fn main() {
   let a = arr_new(3, 1);
   let f = |i: int| {
     a[0] = i;
+    free(a);
     i
   };
   println(f(1));

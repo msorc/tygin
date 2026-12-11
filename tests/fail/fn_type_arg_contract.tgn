@@ -1,6 +1,6 @@
-// expect: the function type fn(x: int) -> int requires x > 0 cannot be a type argument
+// expect: precondition of 'f' may not hold
 fn half(x: int) -> int requires x > 0 = x / 2
 fn main() {
   let o: option[fn(x: int) -> int requires x > 0] = Some(half);
-  match o { Some(f) => println(f(4)), None => {} }
+  match o { Some(f) => println(f(-4)), None => {} }
 }

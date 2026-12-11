@@ -25,9 +25,7 @@ or becomes a general-purpose language that also verifies.
    (write sets, loop havoc, `&` post-states, calls lending a row, record
    slots, generic instances), and the same would give rows of texts
    their texts' lengths.
-4. **Language polish.** Closures that change the linear values they
-   captured (an `own fn` keeps state only in scalar `var` copies);
-   function types with contracts as type arguments; overflow checking
+4. **Language polish.** Overflow checking
    as an error by default: phase 1 is done (warnings by default,
    `--no-check-overflow`, `overflow off|warn|check` per file); phase 2 is done: `std/`,
    `examples/`, `apps/`, `tests/stdin` and `tests/test` are `overflow

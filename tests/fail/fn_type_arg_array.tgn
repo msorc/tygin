@@ -1,6 +1,6 @@
-// expect: the function type fn(x: int) -> int requires x > 0 cannot be a type argument
+// expect: precondition of 'f' may not hold
 fn first[T: type](a: &arr(T, n)) -> T requires n > 0 = a[0]
 fn apply_first(fs: &arr(fn(x: int) -> int requires x > 0, n)) -> int requires n > 0 {
   let f = first(fs);
-  f(3)
+  f(0)
 }

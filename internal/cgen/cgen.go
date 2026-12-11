@@ -444,10 +444,21 @@ func cid(name string) string {
 	if ok {
 		return name
 	}
+	if len(b) > maxCID {
+		// A long instance name (a function type with its contract as a
+		// type argument: option[fn(p1: int) -> (r1: int) ensures ...])
+		// keeps a readable prefix and a wider hash of the whole name.
+		h := fnv.New64a()
+		h.Write([]byte(name))
+		return fmt.Sprintf("%s_%016x", b[:maxCID], h.Sum64())
+	}
 	h := fnv.New32a()
 	h.Write([]byte(name))
 	return fmt.Sprintf("%s%08x", b, h.Sum32())
 }
+
+// maxCID is how much of a long name cid keeps before its hash.
+const maxCID = 48
 
 // Generate returns a complete C translation unit.
 func Generate(prog *syntax.Program) string { return generate(prog, "", false) }

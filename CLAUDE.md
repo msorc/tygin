@@ -682,7 +682,7 @@ whole programs.
   fields, so `Some(a)` of `option[arr(int)]` keeps `a`); passthru's
   `tyEq` states a text's or array's length only (`hasIndex` counts
   arrays). `checkTypeArg` accepts int/nat/bool/str/float, enums, records,
-  `text`, plain function types (`fnTypeArg`) and `arr(T)` without a length (`typeArg` maps a `TyArr` of
+  `text`, function types (`fnTypeArg`) and `arr(T)` without a length (`typeArg` maps a `TyArr` of
   `textElem` to `text`, any other to `arr(T)`; `satisfies` gives texts
   and arrays no bound; an instance using `T = arr(int)` as an array
   element is an array of arrays, one with `T = arr(text)` is
@@ -1470,10 +1470,18 @@ whole programs.
   linear ones like records (`arrElemOf`, `arr_empty`/`arr_push`, places,
   `replace`; `TyChan.Lin`);   `elemTypeArgOf` reads `T = fn(..)` for
   `arr_empty`/`channel` (any fn type). Type arguments: `fnTypeArg`
-  gives the plain form (names dropped; nil with indices or a contract,
-  `fnTypeArgErr`), used by `typeArg` (TyFn), `explicitTypeArg`,
-  `checkTypeArg` and `elemTypeArgFor` (array/channel elements, by
-  `fnWants`); `typeArgWant` passes a fn type argument's key as the want
+  gives the plain form (names dropped) of a plain type, and for one
+  with indices or a contract a clone with `TFn.ArgKey = fnKey(..)`,
+  which `syntax.TypeString` prints, so instance names
+  (`option[fn(p1: int) -> int requires p1 > 0]`) carry the contract and
+  the instance's fields keep the full type (calls through a payload use
+  its contract); `fnType` clears `ArgKey` on its `syn` (the shape and
+  kind come from the clauses). Used by `typeArg` (TyFn),
+  `explicitTypeArg`, `instType` (after `checkTypeArg`) and
+  `elemTypeArgFor` (array/channel elements, by `fnWants`). A function
+  value in a static expression is `opaqueVal` (`sig.go`), so an
+  instance drops `vec_get`'s `ensures r == v.data[i]` at a fn `T`;
+  cgen's `cid` keeps 48 characters of a long name plus a 64-bit hash; `typeArgWant` passes a fn type argument's key as the want
   of a `T` payload or parameter; `satisfies` gives a plain `fn` Copy only.
   Kind conversions: `inferExpect` (want a fn key, value a TyFn whose key
   differs only by kind, `fnConverts`) sets `Node.FnConv` and returns the
@@ -1527,11 +1535,25 @@ whole programs.
   `lenientIn`, `visible` for `closedClauses`. More than `maxCaptures` (4)
   is an error for kind ""; `ClosureE.Captures` (name, RT, Move, Mut) is the
   env order. Mutable captures (`cc.mut`, `mutCaptures`: names the body
-  assigns without declaring): `mutErr` requires a scalar (`inlineCap`,
-  not linear) outer `var` and kind own/once (kind "" and "auto" are
-  errors: the copy, not the outer var, would change); the binding is
-  `mutable` with the outer `nat`, havocked (`fs.havoc(b, true)`) since
-  earlier calls changed it. cgen binds an `own fn`'s mutable capture to
+  assigns without declaring): `mutErr` requires an outer `var`, scalar
+  (`inlineCap`) and kind own/once (kind "" and "auto" are errors: the
+  copy, not the outer var, would change) or linear (moved in: any kind
+  but ""); a scalar binding is `mutable` with the outer `nat`, havocked
+  (`fs.havoc(b, true)`) since earlier calls changed it. Linear state
+  (`cc.state`): in an own/auto closure a linear capture in `cc.mut` or
+  `cc.writes` (`writtenCaptures`: `assignedIn` plus arguments of calls
+  that may write them, `writeSets`, and of calls through values) is
+  owned (not `view`), havocked (`havoc(b, cc.mut[name])`: contents,
+  plus length/indices when reassigned), and must be alive at the body's
+  end and at each `ReturnS` (`stateKept`, also called by
+  `earlyReturn`). A closure that `keepsState` (scalar or linear) and
+  ends up kind "own" gets `reentryErr` when a parameter type
+  `holdsLinFn` (an `own`/`once` fn, a `dyn`, or a record/enum/array/
+  tuple/channel/instance holding one): only through its arguments could
+  a call reach the closure again (captures predate it, no globals), and
+  a reentrant call would change state under the outer call (the scalar
+  case was unsound before: `c.f(c)` with the closure in `c`'s field).
+  cgen binds an `own fn`'s mutable or state capture (`Capture.Mut`) to
   `ce->cI` in place (a `once fn`'s is a local copy). Errors go
   to the outer fstate's `report`. `?` in a closure: `desugarClosures`
   (innermost first, before the function's own pass) desugars a body
@@ -1771,6 +1793,8 @@ let get = |i: int| -> int { if 0 <= i && i < len(a) { a[i] } else { 0 } };   // 
 fn total(f: &own fn(int) -> int) -> int = f(0) + f(1)   fn finish(job: once fn() -> int) -> int = job()   // own: called via borrow; once: used up by its call
 finish(|| { let n = len(b); free(b); n });   // a 'once fn' body owns (and must use up) what it captured
 var n = 0; let next: own fn() -> int = || { n = n + 1; n };   // state: the closure's own copy of n (outer n stays 0)
+var seen = vec_empty[T = int](); let log = |x: int| { seen = vec_push(seen, x); vec_len(seen) };   // linear state: moved in, changed per call (no own fn/dyn params then)
+fn run(o: option[fn(x: int) -> int requires x > 0]) -> int = match o { Some(f) => f(1), None => 0 }   // contracted fn types as type arguments
 let o: own fn(int) -> int = double; finish(z);   // fn -> own fn / once fn, own fn -> once fn: boxed; option[fn() -> int], vec[own fn(int) -> int]
 let ops = arr_new(2, double); var hs = arr_empty[T = own fn(int) -> int](2); hs = arr_push(hs, |x| x + k);   // arrays of fns; channel[T = once fn() -> int](4) moves jobs
 fn max[T: Ord](a: T, b: T) -> T = if b < a { a } else { b }            // bounds: Eq, Ord, Copy, Show; T: Ord + Show
@@ -2049,14 +2073,16 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
 - Function values are called only through a local name or a field
   (`f(x)`, `b.on_click(x)`; not `f(1)(2)` or `(|x| x)(1)`; an element
   `a[i]` of an `own fn` array through a `&own fn` parameter), are type
-  arguments only when plain (no indices or contract: those would share
-  an instance name), and a value of one function type never converts to
+  arguments (with a contract: an instance of its own, named with
+  positional `p1`/`r1` names in messages), and a value of one function type never converts to
   another; between kinds only `fn` -> `own`/`once` and `own` -> `once`
   (boxed; a `&own fn` parameter takes no `fn`). A copyable `fn` closure
   captures at most four word-sized copyable values; anything more makes
-  it an `own fn`, whose body only reads its linear captures and keeps
-  state only in its copies of scalar `var`s (when given an `own fn`
-  type; nothing is known about that state at a call), or a `once fn`
+  it an `own fn`, whose body reads its linear captures or changes them
+  as state (alive at every return), and keeps scalar state in copies of
+  `var`s (when given an `own fn` type); nothing is known about state at
+  a call, and a closure with state takes no `own fn`/`once fn`/`dyn`
+  parameters (no reentry), or a `once fn`
   (only where expected). Closures cannot capture channel endpoints or
   borrowed values. A closure's own `requires`/`ensures` mention only its
   parameters (its type is closed), so captured facts help the body but

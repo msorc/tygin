@@ -1,0 +1,100 @@
+overflow check
+
+// Closures that change what they own between calls, and function types
+// with contracts as type arguments.
+
+import "std/vec"
+
+// A running total: its counters are a record the closure keeps.
+type tally {
+  calls: int,
+  sum: int,
+}
+
+impl tally {
+  fn tally_new() -> tally = tally { calls: 0, sum: 0 }
+}
+
+// Called through a borrow, any number of times.
+fn feed(f: &own fn(int) -> int, n: nat) -> int {
+  var last = 0;
+  for i in 0..n {
+    if i < 1000 {
+      last = f(i);
+    }
+  }
+  last
+}
+
+// A function type with a contract as a type argument: whatever is in
+// the option promises its result is above its argument.
+fn bump(o: option[fn(x: int) -> (r: int) requires x < 1000 ensures r > x], v: int) -> int
+  requires v < 1000
+{
+  match o {
+    None => v + 1,
+    Some(f) => f(v),
+  }
+}
+
+fn twice(x: int) -> (r: int) requires x < 1000 ensures r > x =
+  if x > 0 { 2 * x } else { x + 1 }
+
+fn main() {
+  // An 'own fn' that collects what it is given: the vec moved into it
+  // is its state, replaced by each call (vec_push returns the new one).
+  var seen = vec_empty[T = int]();
+  let log = |x: int| -> int {
+    seen = vec_push(seen, x);
+    vec_len(seen)
+  };
+  println(log(3));        // 1
+  println(log(4));        // 2
+  println(feed(log, 3));  // 5
+  free(log);              // frees the vec too
+
+  // A record changed in place through its fields.
+  let t = tally_new();
+  let add = |x: int| -> int {
+    let c = t.calls;
+    let s = t.sum;
+    if c < 1000000 && s < 1000000 && x >= 0 && x < 1000 {
+      t.calls = c + 1;
+      t.sum = s + x;
+    }
+    t.sum
+  };
+  println(feed(add, 5));  // 0 + 1 + 2 + 3 + 4 = 10
+  free(add);
+
+  // An array written in place: a histogram of what it saw.
+  let hist = arr_new(4, 0);
+  let count = |k: int| -> int {
+    if 0 <= k && k < len(hist) {
+      if hist[k] < 1000 {
+        hist[k] = hist[k] + 1;
+      }
+      hist[k]
+    } else {
+      0
+    }
+  };
+  println(count(1));  // 1
+  println(count(1));  // 2
+  println(count(9));  // 0
+  free(count);
+
+  // Contracts in type arguments: each kept function promises r > x.
+  println(bump(Some(twice), 21));     // 42
+  println(bump(Some(|y| y + 2), 7));  // 9
+  var steps = vec_empty[T = fn(n: int) -> (m: int) requires n >= 0 ensures m >= n]();
+  steps = vec_push(steps, |n| if n < 1000 { n + 1 } else { n });
+  steps = vec_push(steps, |n| if n < 1000 { n * 2 } else { n });
+  var x = 1;
+  for i in 0..vec_len(steps) invariant x >= 1 {
+    let g = vec_get(steps, i);
+    x = g(x);  // g's 'requires' proved, its 'ensures' known: x stays >= 1
+  }
+  println(x);  // 4
+  free(steps);
+}
