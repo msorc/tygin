@@ -18,6 +18,7 @@ source ─▶ load   (parse the file and its imports, merge into one program)
 | | `enum.go` | Enums, field templates, constructors, `match`, branch joins |
 | | `generic.go` | Type-argument inference and instantiation |
 | | `bounds.go` | Bounds on type parameters: checks at the call, and the archetype instance that checks a bounded generic once |
+| | `traits.go` | Traits: method templates `m[Self: Tr]`, impls (renamed `m[T]`, one per trait and type), the check that an impl refines the trait's contract, static dispatch at calls, bounds on generic types |
 | | `passthru.go` | Indices through type parameters: the pass-through summaries of generic bodies, stated as `ensures` of each instance |
 | | `call.go` | Calls, built-ins, index unification, termination |
 | | `linarr.go` | Arrays of linear enums: `a[i]` as a borrowed place, `replace(a, i, v)`, `arr_new` with a variant without fields, `a[i] == V`, and the rule that a borrowed `match` on an element may not change its array |
@@ -77,6 +78,13 @@ source ─▶ load   (parse the file and its imports, merge into one program)
   (`T: Ord`) is also instantiated with *archetypes* (`bounds.go`):
   placeholder enums `T@f` without variants that allow only what the
   bounds say; that instance is checked but never compiled.
+- **Traits** (`traits.go`): a trait's method is a body-less generic
+  template with one parameter, `Self`. A call infers `Self`, checks the
+  bound, and then calls the impl for that type directly (its C name is
+  set on the call); on an archetype it instantiates the template, whose
+  contract is the trait's. Each impl method starts its body check by
+  proving that it refines the trait's method at its type (`refinesSig`,
+  shared with function values).
 - **Parallelism**: signatures are elaborated sequentially, and then bodies
   are checked on `Jobs` workers. Shared state written while checking is
   limited to the variable counter (atomic) and generic instantiation (under

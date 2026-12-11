@@ -252,8 +252,11 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   contents for `vec[int]`), `map.tgn` (ordered `map[K, V]`: `map_new(k0,
   v0)`, `map_insert`, `map_get` -> `option[V]`, `map_get_or`, `map_has`,
   `map_remove`, `map_size`, `map_key(m, i)`), `set.tgn` (`set_add`,
-  `set_has`, `set_remove`, `set_size`, `set_at`) and `deque.tgn`
-  (`deque_push_back/front`, `deque_pop_front/back`, `deque_get`). They
+  `set_has`, `set_remove`, `set_size`, `set_at`), `deque.tgn`
+  (`deque_push_back/front`, `deque_pop_front/back`, `deque_get`) and
+  `hashmap.tgn` (`hashmap[K, V]`: `hashmap_new(k0, v0)`,
+  `hashmap_insert`, `hashmap_get`, `hashmap_get_or`, `hashmap_has`,
+  `hashmap_remove`; keys need `impl Hash`, given for int and bool). They
   are linear records: `var v = vec_new(0); v = vec_push(v, x); ...
   free(v);`, with `v.n` (the length index) in loop invariants. Keys and
   elements are `Copy`/`Ord` scalars and simple enums. `vec_try_pop`,
@@ -313,6 +316,16 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   generic a `T` has no arithmetic, `match` or static value. Generic
   `max`, `min`, `clamp`, `max_of`, `min_of`, `index_of`, `is_sorted`,
   `sort` are in `apps/lib/order.tgn`.
+- **Traits** are bounds you define: `trait Shape { fn area(s: &Self) ->
+  int ensures result >= 0 }` (no bodies; every method takes a `Self`),
+  `impl Shape for rect { fn area(r: &rect(w, h)) -> int ensures result
+  == w * h = r.w * r.h }` (one impl per type; it may require less and
+  ensure more than the trait, never the reverse), then `fn total[T:
+  Shape](a: &T, b: &T) -> int = area(a) + area(b)`. A call `area(x)`
+  picks the impl from `x`'s type at compile time. A trait bound alone is
+  not `Copy`: borrow (`&T`) or add `Eq`/`Copy`. Generic types take
+  bounds too: `type map[K: Ord, V: Copy]`. See
+  [references/syntax.md](references/syntax.md#traits).
 - Contents are tracked only for `int`/`bool` arrays; a read from a str
   or enum array is "some value". Lemmas take contents `arr(int)` plus a
   separate length, never arrays or lists.

@@ -669,3 +669,30 @@ fn main() {
 - `set.tgn` (`set_add`, `set_has`, `set_size`, `set_at`) and `deque.tgn`
   (`deque_push_back`, `deque_pop_front`, ...) work the same way; the full
   API is in `docs/language/collections.md`.
+- `hashmap.tgn` is a hash map with the same shape (`hashmap_new(k0, v0)`,
+  `hashmap_insert`, `hashmap_get_or`, `hashmap_has`, `hashmap_remove`,
+  sizes proved). Its keys need the trait `Hash` (from `hash.tgn`, which
+  it imports; impls for int and bool) and `Eq`. For an enum key, write
+  the impl:
+
+```tygin
+import "../apps/lib/hashmap"
+
+enum Color { Red, Green, Blue }
+
+impl Hash for Color {
+  fn hash(c: &Color) -> int = match c { Red => 1, Green => 2, Blue => 3 }
+}
+
+fn main() {
+  var votes = hashmap_new(Red, 0);
+  for i in 0..10 invariant votes.n <= i {
+    let c = if i % 3 == 0 { Red } else { Blue };
+    let k = hashmap_get_or(votes, c, 0);
+    votes = hashmap_insert(votes, c, k + 1);
+  }
+  println(hashmap_get_or(votes, Blue, 0));  // 6
+  println(hashmap_has(votes, Green));       // false
+  free(votes);
+}
+```

@@ -202,11 +202,34 @@ compiled, so the body is checked against its bounds once, even if never
 called, by the same checker code rather than a second type system.
 Concrete instances are still checked, which keeps the proofs that need
 the real type (indices through `T`); errors the archetype already
-reported are not repeated. All bounds imply `Copy`, because only
-copyable types have them today; user-defined bounds would change that.
-Unbounded generics (`T: type` only) keep the template-style checking.
+reported are not repeated. The built-in bounds imply `Copy`, because
+only copyable types have them; a trait does not. Unbounded generics
+(`T: type` only) keep the template-style checking.
 
-The standard collections (`vec`, `map`, `set`, `deque` in `apps/lib/`)
+Traits are user-defined bounds, built from the same parts. A trait's
+method is a generic function template `hash[Self: Hash](x: &Self) ->
+int` with no body; a call infers `Self` like any generic call, checks
+the bound (an `impl Hash for T` exists, or the archetype has the bound),
+and then calls the impl's method directly instead of instantiating the
+template. Dispatch is therefore static (no vtables), and the C code is
+an ordinary call. Inside the archetype check the template *is*
+instantiated, as a body-less function whose contract is the trait's, so
+a bounded generic is verified against the trait alone. What makes that
+sound is the rule for impls, borrowed from function values: an impl's
+method must refine the trait's signature at its type, its `requires`
+implied by the trait's and its `ensures` implying the trait's, proved
+by the same `refines` check that admits a named function as a value of
+a function type. Concrete instances are checked again with the impls'
+own (stronger) contracts. Coherence is global (one impl per trait and
+type in the whole program), which plain imports make natural; there are
+no orphan rules because there are no separately compiled packages. The
+impls of a method share one write set (what any of them may write
+through a borrowed argument, every call of the method may write), and a
+call of a method is an edge to every impl in the termination call
+graph. Generic enums and records take bounds as well, checked whenever
+a type is written with arguments.
+
+The standard collections (`vec`, `map`, `set`, `deque`, `hashmap` in `apps/lib/`)
 are written in Tygin on top of these pieces rather than built in: a
 generic record owning `arr(T, c)` with its size as an index, functions
 that take it and give it back (linearity makes that an in-place update),
@@ -214,7 +237,10 @@ and bounds for what the elements must support. The library is checked
 like user code, so its specs are proved, not trusted. What a generic
 signature can say is limited by the type system: sizes, yes; contents
 only for `vec[int]`, whose `vec_*_int` functions state them over the
-field `v.data`.
+field `v.data`. The hash map takes its hash function from a trait
+(`K: Hash + Eq`); that equal keys hash alike is a run-time assumption,
+not a proved fact, since a trait's contract cannot relate two `Self`
+values.
 
 ## Errors as values
 

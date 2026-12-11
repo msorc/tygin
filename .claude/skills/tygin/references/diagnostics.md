@@ -136,6 +136,10 @@ error: array index may be out of bounds
 | `cannot pass arr(int, _) as type parameter 'T'` | Arrays are not type arguments | Write `arr(T, n)` in the generic signature |
 | `type 'str' does not satisfy 'Ord' required by 'max'` | The type argument lacks a bound (str has no `==`/`<`, bool no `<`, records and lists have none) | Use another type, or a non-generic function (texts: `text_cmp`) |
 | `'<' needs the bound 'Ord' on type parameter 'T'` (also `'=='` / Eq, `'println'` / Show) | A bounded generic uses an operation its bounds do not allow | Add the bound: `[T: Eq + Ord]` |
+| `type 'Color' does not implement trait 'Hash', so 'hash' cannot be called on it` | No `impl Hash for Color` (or, for `T`, no `Hash` bound) | Write the impl, or add the bound `[T: Hash]` |
+| `the impl of 'm' may require more than trait 'Tr' allows` / `may not promise what trait 'Tr' does` | An impl's contract is weaker than the trait's | Drop the extra `requires`, or prove the trait's `ensures` in the impl |
+| `trait 'Tr' is implemented twice for 'T'` / `the impl of trait 'Tr' for 'T' is missing 'm'` | One impl per trait and type, with every method | Merge the impls; add the method |
+| `type 'bool' does not satisfy 'Ord' required by type 'map'` | A generic type's bound is not met | Use a key type with the bound |
 | `'x' of type parameter 'V' is never used up` / `'x' was already used up` in a bounded generic | A `V: type` parameter there may be linear | Give it a bound (`V: Copy`), or return/pass the value on |
 | `expected int, found T` / `'match' cannot take apart a value of type parameter 'T'` | Arithmetic or `match` on a bounded `T` | Make the function non-generic, or take an `int` |
 | `'half' cannot be used as a value of type fn(int) -> int: its precondition may not hold` | A function with a `requires` (or `nat` param) passed where the function type promises less | Use a type that requires as much (`fn(nat) -> int`, `fn(x: int) -> int requires x > 0`), or drop the precondition |

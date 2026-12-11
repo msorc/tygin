@@ -12,10 +12,11 @@ in detail today is in the "Known gaps" of [CLAUDE.md](CLAUDE.md).
 | Sum types | tag-indexed and indexed enums, `where` clauses, exhaustive `match` by proof | `apps/orders.tgn` |
 | Recursive types | linear heap enums with indices through the recursion, mutually recursive types, loops over lists, a 1 GiB lazily committed main stack | `examples/lists.tgn`, `examples/list_loops.tgn` |
 | Arrays | contents as SMT arrays, `old(a)`, `slice`, arrays of linear enums (`a[i]` borrows, `replace`) | `apps/order_book.tgn`, `examples/linear_arrays.tgn` |
-| Generics | functions, enums and records by monomorphization; indices through `T` by inferred pass-through postconditions; bounds `T: Eq`/`Ord`/`Copy`/`Show` checked at the call and once in the declaration; generic `max`/`min`/`sort` in `apps/lib/order.tgn` | `docs/language/generics.md`, `examples/bounds.tgn` |
+| Generics | functions, enums and records by monomorphization; indices through `T` by inferred pass-through postconditions; bounds `T: Eq`/`Ord`/`Copy`/`Show` checked at the call and once in the declaration; bounds on generic enums and records; generic `max`/`min`/`sort` in `apps/lib/order.tgn` | `docs/language/generics.md`, `examples/bounds.tgn` |
+| Traits | user-defined bounds (`trait Hash { fn hash(x: &Self) -> int }`, `impl Hash for point`), contracts that every impl is proved to refine, static dispatch by monomorphization, one impl per trait and type, impls for built-in types, records, enums and generic instances, qualified imports | `examples/traits.tgn`, `docs/language/traits.md` |
 | Function values | `fn(int, int) -> bool` types, top-level functions passed, returned and stored in records and enums, calls through values; contracts in function types (`requires`/`ensures`) with each named function proved to fit; conservative writes and termination for unknown callees; one generic instance per type, not per function | `examples/fnvalues.tgn`, `docs/language/functions.md` |
 | Loops | `var` (scalars, arrays, lists and records), `while` with `invariant`/`decreases`, `break`/`continue`, counted `for i in lo..hi` | `docs/language/loops.md` |
-| Collections | verified library code in `apps/lib/`: growable `vec[T]` (doubling, proved length, contents specs for `vec[int]`), ordered `map[K, V]` (sorted arrays, binary search) and `set[T]`, ring-buffer `deque[T]`, lookups returning the built-in `option[T]`; held in `var`s, sizes as indices (`v.n`) | `examples/collections.tgn`, `docs/language/collections.md` |
+| Collections | verified library code in `apps/lib/`: growable `vec[T]` (doubling, proved length, contents specs for `vec[int]`), ordered `map[K, V]` (sorted arrays, binary search) and `set[T]`, ring-buffer `deque[T]`, `hashmap[K: Hash + Eq, V]` (open addressing), lookups returning the built-in `option[T]`; held in `var`s, sizes as indices (`v.n`) | `examples/collections.tgn`, `docs/language/collections.md` |
 | Concurrency | M:N work-stealing green threads, linear channels, fair `select` with timeouts and `closed` arms, an epoll/poll(2) poller, arrays/records/lists as messages, counted channels whose `recv` never meets "no senders left" | `examples/counted.tgn`, `examples/messages.tgn` |
 | Texts and files | owned `text(n)`, `read_line`, linear files, fallible built-ins returning enums, command-line arguments (`arg_count`, `arg`) and `get_env` | `docs/language/text-and-files.md`, `examples/args.tgn` |
 | Floats | `float` (C double), opaque to the solver; IEEE arithmetic, `to_float`/`to_int` (truncating, saturating), `sqrt`, `floor`, `ceil`, `fabs`, `pow`/`exp`/`log`/trigonometry/`round`/`pi`, `parse_float`/`float_to_text`, shortest round-trip printing | `examples/floats.tgn`, `docs/language/floats.md` |
@@ -33,14 +34,14 @@ With C FFI, floats, gradual verification, error handling and function
 values done, the first two items decide whether Tygin stays a verified
 niche language or becomes a general-purpose language that also verifies.
 
-1. **User-defined bounds and the rest of the collections.** Built-in
-   bounds (`T: Eq`, `Ord`, `Copy`, `Show`) and the collection library
-   (`vec`, ordered `map`/`set`, `deque`) are done; next are user-defined
-   bounds (`trait Hash { ... }`, `impl Hash for point`, resolved by
-   monomorphization), bounds on generic types, then a hash map, specs
-   for the contents of generic collections (membership, sortedness),
-   collections of records and linear values, and a standard-library
-   import path (`import "std/vec"`).
+1. **The rest of the collections.** Bounds (built-in and traits), bounds
+   on generic types and the collection library (`vec`, ordered
+   `map`/`set`, `deque`, `hashmap`) are done; next are specs for the
+   contents of generic collections (membership, sortedness, a proved
+   `Hash`/`Eq` agreement), generic impls (`impl[T: Hash] Hash for
+   option[T]`), default methods and supertraits, collections of
+   records and linear values, and a standard-library import path
+   (`import "std/vec"`).
 2. **Standard library.** Facts about float values, string formatting
    and interpolation, UTF-8 texts, directories, buffered file writes,
    sockets (and kqueue on macOS), JSON, a time type (dates, formatting).

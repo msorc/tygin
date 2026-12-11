@@ -53,15 +53,15 @@ whole programs.
 | Path | What |
 |---|---|
 | `cmd/tygin` | CLI: check / emit-c / build / run / fmt / lsp. Every subcommand loads programs through `internal/load` |
-| `internal/syntax` | lexer, AST, recursive-descent parser. `Node.RT` = runtime type filled by checker. `clone.go` copies a generic function with its type parameters substituted; `rename.go` (`Rename`) rewrites a file's top-level names in place (for qualified imports). The parser joins `alias . name` into one identifier `alias.name` for the aliases of the file's `import ... as alias` lines. `ParseFile(file, src)` also fills `Program.Imports`, `Items` (source order, `impl` blocks), `Comments` and `Layout` (end positions, parentheses, `= expr` bodies, `_` literals) for tools; the checker ignores them |
+| `internal/syntax` | lexer, AST, recursive-descent parser. `Node.RT` = runtime type filled by checker. `clone.go` copies a generic function with its type parameters substituted; `rename.go` (`Rename`) rewrites a file's top-level names in place (for qualified imports). The parser joins `alias . name` into one identifier `alias.name` for the aliases of the file's `import ... as alias` lines. `trait T { fn m(x: &Self) ... }` parses to `Program.Traits` (methods without bodies, `FnDecl.Trait` set; `trait` is a keyword only at the top level before a name and `{`), `impl Tr for T { }` to decls with `Trait` and their own copy of `For`. `ParseFile(file, src)` also fills `Program.Imports`, `Items` (source order, `impl` blocks, traits), `Comments` and `Layout` (end positions, parentheses, `= expr` bodies, `_` literals) for tools; the checker ignores them |
 | `internal/load` | loads a file and its `import`s (relative paths, once each, cycles and cross-file duplicate names are errors), merges them into one `Program` (imports first; `link` files resolved against their file's directory, a missing one is an error at its line); `Result.Render` renders a diagnostic against the file it points into. A file imported `as m` gets `File.Prefix` and its declarations are renamed `m.f` (see invariants) |
 | `internal/format` | `tygin fmt`: prints the AST back as canonical source, keeping comments. Must stay idempotent and AST-preserving (tested on every repository file) |
 | `internal/lsp` | `tygin lsp`: hand-written JSON-RPC/LSP over stdio; incremental sync (UTF-16 ranges); debounced, serialized checks; diagnostics, formatting, hover (inferred types of locals from `check.Info`, else declarations), definition, completion (`complete.go`) |
 | `internal/static` | static terms (`Var`, `IntC`, `BoolC`, `App`), light simplifying constructors, `Subst`, printing as Tygin source; `eval.go` evaluates a term in a counterexample model; `smt.go` keeps a pool of `z3 -in` processes (each query in push/pop; idle processes are reused most-recent-first, at most one per CPU; a `sat` answer is re-asked after `(reset)` so models do not depend on scheduling), renames query vars canonically, and caches results in memory and on disk (`TYGIN_CACHE`, `off` to disable), with model parsing for counterexamples |
-| `internal/check` | `bounds.go` handles bounds on type parameters (call-site checks, archetype instances); `sig.go` elaborates signatures; `slots.go` elaborates record types and handles array contents inside records (slots, writes through fields, aliasing at calls); `group.go` elaborates all enums and records as one group (shells, indices, linearity, then fields) so they may refer to each other; `check.go` holds per-function state, `prove`, return matching and leak errors; `infer.go` handles expressions and statements, linearity, records and fields; `recover.go` holds error recovery (`recovering`, `TyErr`, poison, lenient); `enum.go` handles enums, field templates, constructors, `match`, and the n-way branch join shared with `if`; `generic.go` handles type-argument inference and instantiation; `passthru.go` infers which inputs a generic function's results are (indices through `T`); `gentype.go` handles generic enums/records and the locked type tables; `call.go` handles calls, built-ins, index unification and termination; `linarr.go` handles arrays of linear enums (element places, `replace`, `arr_new` of a payload-free variant, element tag tests, the borrowed-element `match` rule); `scc.go` builds the recursive groups (SCCs of the call graph) and checks measures across them; `chan.go` handles `spawn` and channels; `info.go` is the opt-in position table for tools (`CheckWithInfo`); `pos.go` formats cross-file line references in notes; `explain.go` explains failed proofs in user terms (measure values, failing loop paths); `text.go` handles owned texts, files, their built-ins and the built-in enums `line`/`opened`/`maybe_int`/`env` (and the generic `result`/`option`); `try.go` desugars `e?` into `match` and checks it; `float.go` handles floats (mixed-operand errors, `to_float`/`to_int`/math built-ins); `ffi.go` handles extern types (`TyHandle`) and the shape check of `extern fn` signatures; `fnval.go` handles function values (types, refinement, indirect calls); `gradual.go` handles `try_get`/`try_set`/`try_div` (built-in enum `maybe[T]`), runtime checks in checked/trusted fns (`proveCheck`), the trusted-fn contract skip and `assume` |
+| `internal/check` | `bounds.go` handles bounds on type parameters (call-site checks, archetype instances); `traits.go` handles traits (method templates, impls and their renaming, coherence, the refinement check, dispatch, bounds on generic types); `sig.go` elaborates signatures; `slots.go` elaborates record types and handles array contents inside records (slots, writes through fields, aliasing at calls); `group.go` elaborates all enums and records as one group (shells, indices, linearity, then fields) so they may refer to each other; `check.go` holds per-function state, `prove`, return matching and leak errors; `infer.go` handles expressions and statements, linearity, records and fields; `recover.go` holds error recovery (`recovering`, `TyErr`, poison, lenient); `enum.go` handles enums, field templates, constructors, `match`, and the n-way branch join shared with `if`; `generic.go` handles type-argument inference and instantiation; `passthru.go` infers which inputs a generic function's results are (indices through `T`); `gentype.go` handles generic enums/records and the locked type tables; `call.go` handles calls, built-ins, index unification and termination; `linarr.go` handles arrays of linear enums (element places, `replace`, `arr_new` of a payload-free variant, element tag tests, the borrowed-element `match` rule); `scc.go` builds the recursive groups (SCCs of the call graph) and checks measures across them; `chan.go` handles `spawn` and channels; `info.go` is the opt-in position table for tools (`CheckWithInfo`); `pos.go` formats cross-file line references in notes; `explain.go` explains failed proofs in user terms (measure values, failing loop paths); `text.go` handles owned texts, files, their built-ins and the built-in enums `line`/`opened`/`maybe_int`/`env` (and the generic `result`/`option`); `try.go` desugars `e?` into `match` and checks it; `float.go` handles floats (mixed-operand errors, `to_float`/`to_int`/math built-ins); `ffi.go` handles extern types (`TyHandle`) and the shape check of `extern fn` signatures; `fnval.go` handles function values (types, refinement, indirect calls); `gradual.go` handles `try_get`/`try_set`/`try_div` (built-in enum `maybe[T]`), runtime checks in checked/trusted fns (`proveCheck`), the trusted-fn contract skip and `assume` |
 | `internal/cgen` | emits GNU C11 (statement expressions `({ ... })`); `GenerateDebug` (`-g`) adds `#line N "abs/path.tgn"` on its own line at each function, statement, block result and match arm (`gen.line`), and maps the code after each function back to `generated.c` (`resetMarker`); erases lemmas, asserts and indices; `runtime.go` is the green-thread runtime (C), included only when a program spawns or uses channels; `text.go` is texts and files (`tl_text`, `tl_file`), included only when used; `stack.go` runs main on a large stack; `float.go` is float literals, `tl_to_int`, float printing and the math wrappers, included only when used; `ffi.go` emits extern fn prototypes (asm-labelled `tlx_` names), their `tl_` wrappers and extern types' drop functions; `gradual.go` emits runtime checks (`RTCheck` nodes, `tl_check_*`, exit 4) and the `try_` built-ins |
 | `internal/diag` | Rust-style diagnostics with source caret and notes. `Pos.File` is "" in the root file and the path in imported files |
-| `examples/`, `apps/` | programs that must verify and run; library files that are imported live in `apps/lib/` (not run on their own), among them the standard collections `vec.tgn`, `map.tgn`, `set.tgn` and `deque.tgn`, whose lookups give the built-in `option` (docs/language/collections.md; `examples/collections.tgn`) |
+| `examples/`, `apps/` | programs that must verify and run; library files that are imported live in `apps/lib/` (not run on their own), among them the standard collections `vec.tgn`, `map.tgn`, `set.tgn`, `deque.tgn` and `hashmap.tgn` (with the trait `Hash` in `hash.tgn`), whose lookups give the built-in `option` (docs/language/collections.md; `examples/collections.tgn`) |
 | `tests/fail/` | programs that must be rejected (`tests/fail/lib/` holds files they import) |
 | `DESIGN.md`, `ROADMAP.md` | the design and its reasons (by area); what is done and the agreed order of what is next |
 | `docs/` | user documentation: `README.md` (index), `getting-started.md`, `language/*.md` (one page per feature area), `tooling.md` (imports, fmt, lsp), `diagnostics.md`, `internals.md` |
@@ -262,8 +262,12 @@ whole programs.
   body is never checked. Errors get a note `in 'f[int]', needed at ...`.
 - Bounds (`bounds.go`): `[T: Ord + Show]` parses to `StaticParam{Sort:
   "type", Bounds}` (`syntax.BoundNames`: Eq, Ord, Copy, Show; reserved as
-  type names, `noBoundName`; rejected on generic types by the parser).
-  `capsOf` normalizes: Ord => Eq, every bound => Copy. `genericCall`
+  type names, as is `Self`, `noBoundName`). A lone trait `[T: Hash]` in a
+  function's brackets parses as an index sort and `registerTraits` moves
+  it to `TypeParams`; in a generic type's brackets every non-index sort
+  is a bound. Unknown bound names are errors there.
+  `capsOf` normalizes: Ord => Eq, every built-in bound => Copy; traits
+  go to `caps.traits` (no Copy). `genericCall`
   calls `checkBounds` (`satisfies` per type argument, with a "why" note)
   before `instantiate`. A generic with any bound (`bounded`) gets an
   *archetype* instance: `archetypes` registers per type parameter an
@@ -277,7 +281,40 @@ whole programs.
   enum/record instances to `prog.Enums/Types`); their errors are cleaned
   (`archClean`/`archDisplay`: `T@f` shows as `T`, also in `tyString`,
   `shape`), and a concrete instance's error with the same position and
-  message as an arch one is dropped. Unbounded generics get no archetype.
+  position as an arch one is dropped (the same mistake at one type).
+  Unbounded generics get no archetype. In an instance, or a trait's
+  method or impl (`d.CName != "" || d.Trait != ""`), `elabSig` turns
+  `&T` on a copied type (`c.copied`: scalars, non-linear enums) into `T`,
+  and `genericCall` lets an argument for a `&T` parameter be copied
+  (`borrowIn(.., copyOK)`), so `hash(5)` works for `x: &Self`.
+- Traits (`traits.go`): `registerTraits` (before types) checks names
+  (not a type, a built-in bound or `Self`; method names global,
+  `c.methodOf`) and makes each method a template `m[Self: Tr]` with no
+  body; `registerTraitMethods` puts them in `c.generics` (index -1, not
+  in `prog.Decls`; `passSummaries` skips body-less generics).
+  `registerImpls` (after spec fns, before signatures) checks each impl
+  method (`d.For != nil`): known trait, a type from `implType` (no nat,
+  arrays, refs), a method of the trait (`qualifiedMethod`: `fn hash` in
+  `impl m.Hash` is `m.hash`), one impl per (trait, `implKey`) found by
+  the position of its type (`c.impls`), every method present; it
+  substitutes `Self`, renames the decl `m[T]` with `CName` `tm_..`, and
+  keeps `Owner` only for records. Then `computeWrites` runs (keyed by
+  `baseName`, so a method's impls and its template share one write set:
+  the union), and after signatures `implSpecs` elaborates the trait's
+  method at each impl's type (`c.implSpec`). `checkDecl` skips templates
+  and starts an impl method with `implFits`: `refinesSig` (fnval.go, the
+  function-value check, with trait wording) proves trait `requires` =>
+  impl `requires` and impl `ensures` => trait `ensures`. `satisfies`
+  holds for a trait when an impl exists or the archetype has the bound
+  (`satisfiesTrait`). `genericCall` and `fnInstanceValue` dispatch after
+  `checkBounds`: `traitImpl` gives the impl's Sig (e.CName = its CName)
+  unless Self is an archetype, which instantiates the template (a
+  body-less instance with the trait's contract; never compiled). The
+  call graph (`buildGroups`) has an edge from a method call to every
+  impl (`callTargets`). `instType` checks generic types' bounds
+  (`checkTypeBounds`) for every written instance. Loader/rename: trait
+  and method names are top-level names (`topNames`, `duplicates`); impl
+  method names are not renamed, `Self` never is, bounds are.
 - Indices through `T` (`passthru.go`): before bodies are checked,
   `passSummaries` analyses every generic body (syntactically, a
   deterministic fixpoint over recursion) for what each result can be: a
@@ -620,7 +657,7 @@ whole programs.
   (`VarE.Fn`) goes through `fs.fnRef`: rejected in ghost/erased code and
   for lemmas, generics (need `f[T = int]`, `fnInstanceValue`, `CallE.FnValue`)
   and non-fns; it takes the expected type (want key -> `c.fnWants`) or
-  `plainFnType` (indices and contract stripped), and `fs.refines`
+  `plainFnType` (indices and contract stripped), and `fs.refines` (`refinesSig`, shared with trait impls)
   proves type `requires` + param invariants => the function's `Hyps`, and
   its `Ens` => the type's result index and `Ens`. A call `f(x)` with a
   local `TyFn` binding (`fnValueCall`, `CallE.Indirect`) is checked
@@ -768,6 +805,10 @@ fn last[T: type](a: &arr(T, n)) -> T requires n > 0 = a[n - 1]       // last(col
 fn sort_by[T: Copy](a: &arr(T, n), before: fn(T, T) -> bool) { ... before(a[j], a[j - 1]) ... }   // sort_by(xs, less); let m = max[T = int];
 fn climb(step: fn(x: int) -> (r: int) ensures r > x, v: int) -> int = step(v)   // climb(grow, 0): grow proved to fit; type { on: fn(int) -> int }
 fn max[T: Ord](a: T, b: T) -> T = if b < a { a } else { b }            // bounds: Eq, Ord, Copy, Show; T: Ord + Show
+trait Shape { fn area(s: &Self) -> int ensures result >= 0 }          // methods with contracts, no bodies; Self = the implementing type
+impl Shape for rect { fn area(r: &rect(w, h)) -> int ensures result == w * h = r.w * r.h }  // requires less, ensures more (proved)
+fn total[T: Shape + Eq](a: T, b: T) -> int = area(a) + area(b)        // area(r) on a rect calls rect's impl; impls for int, enums, option[int] too
+enum box[T: Ord] { Empty, Full(v: T) }                                 // generic types take bounds: box[bool] is an error
 type ranks(k) requires k > 0 && sorted(top, k) { top: arr(int, k) }   // invariant over a field's contents
 fn bump_last(r: &ranks(k)) ensures r.top[k - 1] == old(r.top)[k - 1] + 1 { r.top[k - 1] = r.top[k - 1] + 1; }  // write in place, invariant re-proved
 fn work(a: arr(int, n), out: sender[int]) { free(a); send(out, n); close(out); }   // spawn work(xs, clone(tx));
@@ -788,6 +829,7 @@ import "../apps/lib/vec"    // vec[T](n, c): vec_new(fill), vec_push(v, x), vec_
 var v = vec_new(0); for i in 0..k invariant v.n == i { v = vec_push(v, i); } ... free(v);   // a var holds a record; v.n is its index n
 import "../apps/lib/map"    // map[K: Ord, V](n, c): map_new(k0, v0), map_insert(m, k, v), map_get(m, k) -> option[V], map_has, map_remove, map_size, map_key(m, i)
 import "../apps/lib/set"    // set[T: Ord](n, c): set_new(fill), set_add, set_has, set_remove, set_size, set_at;  deque.tgn: deque_push_back/front, deque_pop_front/back
+import "../apps/lib/hashmap"  // hashmap[K: Hash + Eq, V](n, c): hashmap_new(k0, v0), hashmap_insert, hashmap_get, hashmap_get_or, hashmap_has, hashmap_remove; impl Hash for your keys
 enum list(n: nat) { Nil where n == 0, Cons(head: int, tail: list(m)) where n == m + 1 }  // linear, on the heap
 fn length(l: &list(n)) -> int(n) decreases n = match l { Nil => 0, Cons(_, t) => 1 + length(t) }  // borrowed match
 fn append(a: list(n), b: list(k)) -> list(n + k) decreases n = match a { Nil => b, Cons(h, t) => Cons(h, append(t, b)) }
@@ -869,6 +911,15 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`. Comments:
   over arrays or lists). Its invariants are proved at `lo` even when the
   range is empty, and after the loop they are known at `max(lo, hi)`;
   vars it assigns are havocked even when it runs no iteration.
+- Traits: dispatch is static only (no trait objects, no mixed arrays);
+  no default methods, supertraits, associated types or generic impls
+  (`impl[T: Hash] Hash for option[T]`); impls are for one concrete type
+  (an instance like `option[int]` is fine). Every method takes a `Self`
+  argument (no `fn zero() -> Self`), method names are global, and a
+  trait's contract cannot speak about `Self` values (only ints and
+  bools). A trait method's impls share one write set and are all edges
+  of the call graph, so one impl that writes (or recurses) makes every
+  call of that method count as writing (or as in its group).
 - Function values are top-level functions only (no closures). They are
   called only through a local name (`let f = b.on_click; f(x)`), cannot
   be array elements, channel messages or type arguments, and a value of
@@ -883,9 +934,8 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`. Comments:
   built from them (`passthru.go`). Computed results (`x + 1`), array
   reads and `var`s give no fact. Generic bodies (functions and types) are
   checked only when instantiated, except functions with a bound, which
-  are also checked once against their bounds. Bounds are the built-in
-  Eq, Ord, Copy and Show only (no user traits, no bounds on generic
-  types); every bound implies Copy; a bounded declaration cannot use a
+  are also checked once against their bounds. Every built-in bound
+  implies Copy (a trait does not); a bounded declaration cannot use a
   `T` value in static expressions (`requires x < y` over `T`), `match`
   on it or free it, and its `T: type` parameters are treated as linear.
 - Collections (`apps/lib/vec|map|set|deque.tgn`) are library code with
@@ -895,7 +945,8 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`. Comments:
   linear-enum-holding arrays as type arguments). Contents of generic
   elements are not tracked: only `vec[int]` has `vec_*_int` functions
   with contents specs; maps/sets prove sizes (`n <= p <= n + 1`), not
-  membership or sortedness. No hash map (needs a user `Hash` bound).
+  membership or sortedness. The hash map trusts that equal keys hash
+  alike (not proved).
   Each constructor takes a fill value. Lookups return the built-in
   `option` (a program's own `option` replaces it for the libraries too).
   In a `checked fn` library preconditions (`vec_get`'s `i < n`) are

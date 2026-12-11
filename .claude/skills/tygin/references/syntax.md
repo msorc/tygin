@@ -25,7 +25,7 @@ Declarations (top level, any order; lemmas may only call earlier lemmas):
 |---|---|
 | `fn f(x: int, a: &arr(int, n)) -> (r: int) requires P ensures Q decreases m { body }` | `= expr` instead of `{ body }`; no `->` means unit; `result` names an unnamed result |
 | `fn f[T: type](x: T) -> T` | generic; `f[T = int](...)` to give `T` |
-| `fn max[T: Ord](a: T, b: T) -> T` | bounded: `Eq` (`==`), `Ord` (`<`, implies Eq), `Show` (`print`), `Copy` (use twice or drop); `T: Ord + Show` |
+| `fn max[T: Ord](a: T, b: T) -> T` | bounded: `Eq` (`==`), `Ord` (`<`, implies Eq), `Show` (`print`), `Copy` (use twice or drop); `T: Ord + Show`; a trait: `T: Hash + Eq` |
 | `fn sort_by[T: Copy](a: &arr(T, n), before: fn(T, T) -> bool)` | function type; pass a top-level function by name: `sort_by(xs, less)`; a generic one as `max[T = int]` |
 | `fn climb(step: fn(x: int) -> (r: int) ensures r > x, v: int) -> int` | contract in a function type: callers of `step` prove its `requires` and learn its `ensures`; each function passed is proved to fit |
 | `fn three[k]() -> int(k) requires k == 3 = 3` | static parameter, given as `three[k = 3]()` |
@@ -732,8 +732,69 @@ import "lib/stock" as stock  // qualified: stock.item, stock.take(it, 3), stock.
 Paths are relative to the importing file. Imports come first. Plain
 imports share one namespace (duplicate names are errors). The
 repository's `apps/lib/` has the collections (`vec`, `map`, `set`,
-`deque`, `option`), `order` (generic `max`, `min`, `sort`) and `mset`
-(multisets for permutation proofs).
+`deque`, `hashmap` with the trait `Hash` in `hash`), `order` (generic
+`max`, `min`, `sort`) and `mset` (multisets for permutation proofs).
+
+## Traits
+
+```tygin
+// A trait: method signatures with contracts, no bodies. Self is the
+// type that implements it; every method takes a Self argument.
+trait Shape {
+  fn area(s: &Self) -> int ensures result >= 0
+  fn sides(s: &Self) -> int
+}
+
+type rect(w, h) requires w >= 0 && h >= 0 {
+  w: int(w),
+  h: int(h),
+}
+
+enum Tile { Square, Triangle }
+
+impl rect {
+  fn rect_new(w: nat, h: nat) -> rect(w, h) = rect { w: w, h: h }
+}
+
+// One impl per (trait, type). Its methods may require less and must
+// ensure at least what the trait says (proved). For copied types
+// (int, simple enums) '&' means nothing: 'x: int' or 'x: &int'.
+impl Shape for rect {
+  fn area(r: &rect(w, h)) -> int ensures result == w * h = r.w * r.h
+  fn sides(r: &Self) -> int = 4
+}
+
+impl Shape for Tile {
+  fn area(t: &Tile) -> int ensures result > 0 = match t { Square => 4, Triangle => 2 }
+  fn sides(t: &Tile) -> int = match t { Square => 4, Triangle => 3 }
+}
+
+// A bounded generic knows only the trait's contract. A trait bound is
+// not Copy (records implement traits): borrow T or add Eq/Copy.
+fn total[T: Shape](a: &T, b: &T) -> int ensures result >= 0 = area(a) + area(b)
+
+// Generic types take bounds as well.
+enum best[T: Ord] { NoBest, Best(v: T) }
+
+fn main() {
+  let r = rect_new(3, 4);
+  let a = area(r);  // calls rect's impl: a == 12 is known
+  assert a == 12;
+  println(total(r, r));
+  free(r);
+  println(total(Square, Triangle));
+  let b: best[int] = Best(3);
+  match b {
+    Best(v) => println(v),
+    NoBest => println("none"),
+  }
+}
+```
+
+Calls resolve at compile time (no vtables). Method names are global
+(like functions); with `import "f" as m` write `m.Shape`, `m.area(x)`,
+and inside `impl m.Shape for T` keep the short `fn area`. No default
+bodies, supertraits or generic impls (`impl[T] ...`).
 
 ## Calling C
 
