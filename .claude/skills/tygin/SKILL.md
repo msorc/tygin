@@ -534,7 +534,12 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   int)`, `perm`/`swap` and `map[Color, V]` membership all work); a read
   from a str, float or payload-enum array is "some value". Lemmas take
   contents `arr(int)` (or `arr(Color)`, which knows nothing of the tag
-  range) plus a separate length, never arrays or lists.
+  range) plus a separate length, never arrays or lists. An array
+  *inside* a payload (`Numbers(a: arr(int))`, a record payload,
+  `Some(a)`) keeps its contents and length from the constructor to the
+  `match` that takes it out, also through a record's field; a payload
+  changes only by an owned `match` and a new value, and no contract can
+  name it (a `&parcel` parameter may hold any array: check `len(a)`).
 - A loop body cannot use up a linear value created outside the loop
   (unless it is a `var` refilled in the same iteration).
 - `print` works on ints, bools, floats, strs, texts, enums and records

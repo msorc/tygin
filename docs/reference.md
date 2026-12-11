@@ -147,6 +147,7 @@ their length (`len(s)`, `s[i..j]`): `sorted(a[lo..hi])` passes `hi - lo` along.
 | `enum E { A, B }` | a simple enum (tag-indexed) | [Enums](language/enums.md) |
 | `enum E(i: bool, n: nat) { V(x: int) where P, .. }` | an indexed enum with payloads and `where` facts | [Enums](language/enums.md#indexed-enums) |
 | `enum list(n: nat) { Nil where n == 0, Cons(h: int, t: list(m)) where n == m + 1 }` | a recursive (linear, heap) enum | [Recursive enums](language/recursive-types.md) |
+| `enum parcel { Nothing, Numbers(a: arr(int)) }` | arrays in payloads (and in record payloads, `option`, ...): contents and a left-out length are known from the constructor to the `match` | [Enums](language/enums.md#arrays-in-payloads) |
 | `enum option[T: type] { .. }`, `type pair[A: type, B: type] { .. }` | generic types | [Generics](language/generics.md#generic-enums-and-records) |
 | `type R(i, ..) requires Inv { f: T, .. }` | an indexed linear record with an invariant | [Records](language/records.md) |
 | `impl R { fn .. }` | functions that may build and take apart `R` | [Records](language/records.md#encapsulation-with-impl) |

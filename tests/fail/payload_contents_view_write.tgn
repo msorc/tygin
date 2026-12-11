@@ -1,0 +1,21 @@
+// expect: is part of a borrowed value, which is read-only
+// Payload contents are indices of the enum value: a borrowed match
+// cannot change them in place.
+enum parcel { Nothing, Numbers(a: arr(int)) }
+
+fn zero(p: &parcel) {
+  match p {
+    Numbers(a) => {
+      if len(a) > 0 {
+        a[0] = 0;
+      }
+    }
+    Nothing => {}
+  }
+}
+
+fn main() {
+  let p = Numbers(arr_new(3, 5));
+  zero(p);
+  free(p);
+}

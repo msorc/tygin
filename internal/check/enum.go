@@ -184,6 +184,9 @@ func (c *checker) namedType(t *syntax.TNamed, look lookupFn, implicit implicitFn
 		return TyRec{t.Name, indices("type", def.Params, def.ParamEnums, def.Extra)}
 	}
 	if def, ok := c.enums.get(t.Name); ok {
+		if def.slots == slotsPending {
+			c.enumSlots(def) // a shell of the type group being elaborated
+		}
 		if !def.Tagged {
 			return TyEnum{t.Name, indices("enum", def.Params, def.ParamEnums, def.Extra), def.Linear}
 		}
@@ -346,6 +349,7 @@ func (c *checker) elabField(f syntax.FieldDecl, look lookupFn, implicit implicit
 func (c *checker) elabEnumAs(ed *syntax.EnumDecl, instance bool) *EnumDef {
 	def := c.enumShell(ed, instance)
 	names := c.enumParams(def)
+	c.enumSlots(def) // slots.go
 	for i := range ed.Variants {
 		for j := range ed.Variants[i].Fields {
 			f := &ed.Variants[i].Fields[j]
@@ -471,6 +475,7 @@ func (c *checker) enumBody(def *EnumDef, names map[string]sym) {
 				fd = c.selfField(def, f, n, vlook, local)
 			} else {
 				fd = c.elabField(f, vlook, local, "variant fields")
+				c.slotField(def.Slots, def.Params, &fd, vd.Name+"."+f.Name) // slots.go
 			}
 			if isLinear(fd.Ty) {
 				def.Linear = true
@@ -505,22 +510,30 @@ func (c *checker) enumBody(def *EnumDef, names map[string]sym) {
 func (c *checker) selfField(def *EnumDef, f syntax.FieldDecl, t *syntax.TNamed, look lookupFn, implicit implicitFn) FieldDef {
 	fd := FieldDef{Name: f.Name}
 	idx := make([]static.Term, len(def.Params))
+	declared := len(def.Params) - def.Extra
+	hole := func(i int) {
+		p := def.Params[i]
+		v := c.freshVar(f.Name, p.S)
+		v.Names = p.Names
+		fd.Holes = append(fd.Holes, v)
+		idx[i] = v
+	}
 	switch {
 	case def.Tagged && len(t.Args) > 0:
 		errf(t.Pos, "write just '%s' here: a recursive field of '%s' can be any variant", def.Name, def.Name)
 	case len(t.Args) == 0:
-		for i, p := range def.Params {
-			v := c.freshVar(f.Name, p.S)
-			v.Names = p.Names
-			fd.Holes = append(fd.Holes, v)
-			idx[i] = v
+		for i := range def.Params {
+			hole(i)
 		}
-	case len(t.Args) != len(def.Params):
-		errf(t.Pos, "enum '%s' takes %d index argument(s), got %d", def.Name, len(def.Params), len(t.Args))
+	case len(t.Args) != declared:
+		errf(t.Pos, "enum '%s' takes %d index argument(s), got %d", def.Name, declared, len(t.Args))
 	default:
 		for i, a := range t.Args {
 			idx[i] = convAt(a, look, implicit, def.Params[i].S)
 			enumArg(a, idx[i], def.ParamEnums[i])
+		}
+		for i := declared; i < len(def.Params); i++ {
+			hole(i) // the slots of the inner value (slots.go)
 		}
 	}
 	fd.Ty = TyEnum{def.Name, idx, true}

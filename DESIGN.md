@@ -169,8 +169,20 @@ unchanged, and generic code (`map[Color, int]`) keeps its contents
 clauses. The range is not a fact about whole contents (a quantifier
 over every index on each array would slow every proof), so a lemma's
 `arr(Color)` is just an int array. Strings, floats and enums with
-payloads are untracked (fresh per read): there is no int that stands
-for their value.
+payloads are untracked as array *elements* (fresh per read): there is
+no int that stands for their value.
+
+An array *inside* a payload is another matter: a payload never changes
+in place (a borrowed `match` binds its parts read-only, an owned one
+moves them out), so the array's contents, and its length when the type
+leaves it out, can be indices of the enum value that nobody writes
+(`EnumDef.Slots`, made before any payload is elaborated, like a
+record's slots). `Numbers(a)` records `a`'s contents in its type and
+`match` hands them back; the same holds through record payloads and
+generic enums (`Some(a)`), whose instances promote every hole of a
+`T` payload, contents too. Indices that are never written cost only
+equalities, and nothing about them can be stated in a contract (there
+is no static path into a variant), which keeps signatures unchanged.
 
 Arrays of arrays (`arr(arr(int), n)`, and `arr(text, n)`) use the same
 machinery with a different meaning: their tracked contents are the
@@ -212,10 +224,16 @@ of every record on the path is re-proved right after each write, so it
 holds between statements; a call never receives two overlapping places
 when it may write one (`f(a, a)`, `f(v, v.f)`); and parts reached through
 a borrowed `match` or an enum payload are read-only. A generic record
-held by a field (`m: map[int, int]`) is instantiated early, while the
-record's own slots are made, so the instance's slots become the outer
-record's; this is done when its type arguments are scalars or simple
-enums, whose meaning the type group's shells already fix.
+or enum held by a field (`m: map[int, int]`, `t: tagged[order]`,
+`o: option[order]`) is instantiated early, while the record's own slots
+are made, so the instance's slots become the outer record's. This
+needs every type the instance mentions to have its slots already: they
+are made on demand, and a type still being given slots (a cycle through
+an enum) makes the instance late, its arrays untracked through the
+field. What cannot change in place is kept as *frozen* slots
+(`RecDef.Frozen`): the slots of an enum held by a field and the length
+of an `arr(int)` field. Writes, calls and loops leave them alone, and
+only a new value of the record changes them.
 
 Tuples are anonymous products with no invariant and no owner, so
 anything may build or take one apart. Each part keeps its own index:

@@ -351,21 +351,17 @@ func isTypeParam(t syntax.TypeExpr, tps []syntax.StaticParam) bool {
 // back an int(3). Constructors solve these indices from the payload; a
 // variant without the field leaves them free.
 //
-// Only int and bool holes are promoted: the contents of a text (or of
-// an array inside a record) held this way stay a hole, fresh at every
-// read, as for any array in a payload.
+// Contents holes are promoted too (a text's bytes, the slots of an enum
+// held as T): nothing writes them in place, since a text is immutable
+// and an enum's payload is read-only through a borrowed 'match'. (An
+// array or record held as T has slots already: enumSlots, recSlots.)
 func promote(fd *FieldDef, params []*static.Var, pes []*EnumDef, extra *int) ([]*static.Var, []*EnumDef) {
-	var keep []*static.Var
 	for _, h := range fd.Holes {
-		if h.S != static.SInt && h.S != static.SBool {
-			keep = append(keep, h)
-			continue
-		}
 		params = append(params, h)
 		pes = append(pes, nil)
 		*extra++
 	}
-	fd.Holes = keep
+	fd.Holes = nil
 	return params, pes
 }
 

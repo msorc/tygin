@@ -15,8 +15,9 @@ import (
 //  3. linearity, from the declarations alone: an enum is linear if a
 //     payload holds an array, a record, a channel or a linear enum, or if
 //     it is part of a cycle of types (its values are then heap nodes);
-//  4. the slots of records: an index for the contents of each int/bool
-//     array inside one (slots.go);
+//  4. the slots of enums and records: an index for the contents of each
+//     int/bool array inside one, and for the length of an array a
+//     payload leaves without one (slots.go);
 //  5. fields and payloads, then record invariants (after the spec fns
 //     if those are not known yet, since an invariant may use them).
 //
@@ -65,8 +66,16 @@ func (c *checker) elabTypes(prog *syntax.Program, guard func(func()) bool) bool 
 	if !ok || !guard(func() { c.linearity(enums, recs) }) {
 		return false
 	}
-	// The contents of the arrays inside records are indices too (slots.go):
-	// they must exist before any field or payload names a record.
+	// The contents of the arrays inside records and payloads are indices
+	// too (slots.go): they must exist before any field or payload names
+	// the type. An enum's slots may be made on demand, when an early
+	// generic instance or another payload names it first.
+	for _, def := range edefs {
+		def.slots = slotsPending
+	}
+	for i := range enums {
+		ok = guard(func() { c.enumSlots(edefs[i]) }) && ok
+	}
 	for i := range recs {
 		ok = guard(func() { c.recSlots(rdefs[i], nil) }) && ok
 	}

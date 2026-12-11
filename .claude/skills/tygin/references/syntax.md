@@ -269,6 +269,23 @@ fn area3(s: shape) -> (a: int) ensures a >= 0 =
     Dot => 0,
   }
 
+// An array in a payload keeps its contents (and a length left out of
+// its type) from the constructor to the match; a borrowed match binds
+// it read-only, an owned one moves it out.
+enum parcel { NoParcel, Numbers(a: arr(int)) }
+
+fn third() -> int {
+  let p = Numbers(arr_new(3, 7));
+  match p {
+    Numbers(a) => {
+      let x = a[2];  // in bounds, and x == 7: known from the constructor
+      free(a);
+      x
+    }
+    NoParcel => 0,
+  }
+}
+
 // An indexed enum: each variant's 'where' is proved when it is built
 // and known in its match arm.
 enum reply(ok: bool) {

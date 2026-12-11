@@ -1,0 +1,161 @@
+// Array contents through enum payloads and generic records.
+//
+// A payload never changes in place (a borrowed 'match' binds its parts
+// read-only; an owned one moves them out), so the contents of an array
+// in a payload, and its length when the type leaves it out, are indices
+// of the enum value: what was put in is what 'match' gives back. A
+// record payload brings its own array contents along, a generic enum or
+// record holding an array, a record or such an enum tracks them too,
+// and a record field of a generic record type keeps the arrays inside
+// it writable in place.
+overflow check
+
+type order(p) requires p >= 0 {
+  price: int(p),
+  items: arr(int, 2),
+}
+
+impl order {
+  fn new_order(p: nat, a: int, b: int) -> (r: order(p))
+    ensures r.items[0] == a && r.items[1] == b
+  {
+    let o = order { price: p, items: arr_new(2, a) };
+    o.items[1] = b;
+    o
+  }
+}
+
+enum parcel {
+  Nothing,
+  Numbers(a: arr(int)),
+  Ordered(o: order),
+}
+
+// A borrowed parcel: nothing is known of its contents, so the reads are
+// checked.
+fn first(p: &parcel) -> int {
+  match p {
+    Nothing => 0,
+    Numbers(a) => if len(a) > 0 { a[0] } else { 0 },
+    Ordered(o) => o.items[0],
+  }
+}
+
+// A generic record with an array of its own besides the value it holds.
+type tagged[T: type] {
+  v: T,
+  marks: arr(int, 3),
+}
+
+impl tagged {
+  fn tag[T: type](x: T) -> tagged[T] = tagged { v: x, marks: arr_new(3, 0) }
+}
+
+// A record holding a generic record over a record, and a parcel. The
+// index k keeps which variant the parcel is (an enum field written
+// without one would be any variant at each read); the contents of the
+// arrays in it are slots of the shelf either way.
+type shelf(k: parcel) {
+  t: tagged[order],
+  p: parcel(k),
+}
+
+impl shelf {
+  fn stock() -> int {
+    let s = shelf { t: tag(new_order(30, 4, 5)), p: Numbers(arr_new(2, 9)) };
+    mark(s, 1);
+    // The write into s.t.marks leaves the parcel inside s as it was.
+    let k = match s.p {
+      Numbers(a) => a[1],  // a's length and contents are known: 2 and 9s
+      Nothing => 0,
+      Ordered(o) => 0,
+    };
+    assert k == 9;
+    let shelf { t, p } = s;
+    free(t);
+    free(p);
+    k
+  }
+}
+
+// Writes in place through the field of a generic record (tagged[order]).
+fn mark(s: &shelf, i: int)
+  requires 0 <= i && i < 3
+  ensures s.t.marks[i] == 1
+{
+  s.t.marks[i] = 1;
+}
+
+// An 'arr(int)' field: its length is part of the record's value, so the
+// check of len(b.items) still holds at the read after it.
+type bag {
+  items: arr(int),
+}
+
+impl bag {
+  fn bag_of(n: nat) -> bag = bag { items: arr_new(n, 1) }
+}
+
+fn head(b: &bag) -> int = if len(b.items) > 0 { b.items[0] } else { 0 }
+
+fn main() {
+  let g = bag_of(2);
+  println(head(g));
+  free(g);
+  let p = Numbers(arr_new(3, 7));
+  match p {
+    Numbers(a) => {
+      assert len(a) == 3 && a[2] == 7;  // put in by the constructor
+      a[0] = 1;                         // an owned match: a is ours
+      let q = Numbers(a);               // and goes back changed
+      println(first(q));
+      match q {
+        Numbers(b) => {
+          assert b[0] == 1 && b[1] == 7;
+          free(b);
+        }
+        Nothing => {}
+        Ordered(o) => {
+          free(o);
+        }
+      }
+    }
+    Nothing => {}
+    Ordered(o) => {
+      free(o);
+    }
+  }
+  let r = Ordered(new_order(10, 3, 8));
+  match r {
+    Ordered(o) => {
+      assert o.items[0] + o.items[1] == 11;  // the record's slots, through the payload
+      println(o.items[1]);
+      free(o);
+    }
+    Nothing => {}
+    Numbers(a) => {
+      free(a);
+    }
+  }
+  // Through the built-in generic option: Some(a) keeps a's contents.
+  let found = Some(arr_new(2, 4));
+  match found {
+    Some(a) => {
+      assert a[1] == 4;
+      println(a[0] + a[1]);
+      free(a);
+    }
+    None => {}
+  }
+  // tag passes its argument through (passthru), payload contents too.
+  let t = tag(Numbers(arr_new(1, 6)));
+  match t.v {
+    Numbers(a) => {
+      println(a[0]);
+    }
+    Nothing => {}
+    Ordered(o) => {}
+  }
+  free(t);
+  println(stock());
+}

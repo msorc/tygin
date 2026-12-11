@@ -65,12 +65,13 @@ func (c *checker) recShell(td *syntax.TypeDecl, instance bool) (*RecDef, lookupF
 	return def, look
 }
 
-// recSlots gives each int/bool array inside a record a slot index: the
-// arrays of its own fields and, through fields holding records, theirs
+// recSlots gives each int/bool/simple-enum array inside a record a slot
+// index: the arrays of its own fields and, through fields holding
+// records (or generic record instances, made early for this), theirs
 // ("book.limits"). Inner records get theirs first (records cannot
-// contain themselves). An array reached through a generic record or an
-// enum has no slot: its contents are fresh at every read, and it cannot
-// be written through the field.
+// contain themselves). The slots of an enum held in a field ("b.Full.a"
+// for b: box, see enumSlots) become slots too, but frozen: a payload
+// cannot change in place, so only a new record value changes them.
 func (c *checker) recSlots(def *RecDef, visiting map[*RecDef]bool) {
 	if def == nil || def.Slots != nil {
 		return
@@ -79,52 +80,66 @@ func (c *checker) recSlots(def *RecDef, visiting map[*RecDef]bool) {
 		visiting = map[*RecDef]bool{}
 	}
 	visiting[def] = true
+	def.slotBusy = true
+	defer func() { def.slotBusy = false }()
 	def.Slots = map[string]int{}
-	add := func(path string, s static.Sort, names []string) {
-		v := c.freshVar(path, s)
+	add := func(path string, s static.Sort, names []string, frozen bool) {
+		v := c.freshVar(slotDisplay(path), s)
 		v.Names = names // variant names of an enum array's tags
 		def.Slots[path] = len(def.Params)
-		def.Paths = append(def.Paths, path)
+		if frozen {
+			def.Frozen = append(def.Frozen, path)
+		} else {
+			def.Paths = append(def.Paths, path)
+		}
 		def.Params = append(def.Params, v)
 		def.ParamEnums = append(def.ParamEnums, nil)
 		def.Extra++
 	}
 	addRows := func(path string) {
-		add(path, static.SArrInt, nil)
+		add(path, static.SArrInt, nil, false)
 		if def.Rows == nil {
 			def.Rows = map[string]bool{}
 		}
 		def.Rows[path] = true
 	}
 	for j, f := range def.Decl.Fields {
-		if t, ok := f.Ty.(*syntax.TNamed); ok && len(t.TypeArgs) > 0 && c.genRecs[t.Name] != nil && c.earlyArgs(t.TypeArgs) {
-			// A generic record instance (map[int, int]): made now rather
-			// than in recBody, so its slots become slots of this record.
+		if t, ok := f.Ty.(*syntax.TNamed); ok && c.earlyGeneric(t) {
+			// A generic instance (map[int, int], tagged[order],
+			// option[order]): made now rather than in recBody, so its
+			// slots become slots of this record.
 			def.Decl.Fields[j].Ty = c.resolveType(t)
 			f = def.Decl.Fields[j]
 		}
 		switch t := f.Ty.(type) {
 		case *syntax.TArr:
-			switch e := t.Elem.(type) {
-			case *syntax.TInt:
-				if e.Idx == nil {
-					add(f.Name, static.SArrInt, nil)
-				}
-			case *syntax.TBool:
-				if e.Idx == nil {
-					add(f.Name, static.SArrBool, nil)
-				}
-			case *syntax.TNamed: // a simple enum: its tags
-				if name, ok := c.tagElemType(e); ok {
-					add(f.Name, static.SArrInt, c.enums.at(name).names())
-				} else if e.Name == "text" && len(e.Args) == 0 {
-					addRows(f.Name) // texts: their lengths (rows.go)
-				}
-			case *syntax.TArr: // arrays: their lengths (rows.go)
-				addRows(f.Name)
+			if s, names, ok := c.slotElem(t.Elem); ok {
+				add(f.Name, s, names, false)
+			} else if e, ok := t.Elem.(*syntax.TNamed); ok && e.Name == "text" && len(e.Args) == 0 {
+				addRows(f.Name) // texts: their lengths (rows.go)
+			} else if _, ok := t.Elem.(*syntax.TArr); ok {
+				addRows(f.Name) // arrays: their lengths (rows.go)
+			}
+			if t.Len == nil {
+				// 'arr(int)': its length is fixed for the record's value
+				// (writes keep it), so it is a frozen slot.
+				add(f.Name+".len", static.SInt, nil, true)
 			}
 		case *syntax.TNamed:
 			if len(t.TypeArgs) > 0 {
+				continue
+			}
+			if ed, ok := c.enums.get(t.Name); ok && ed != nil {
+				if ed.slots == slotsPending {
+					c.enumSlots(ed)
+				}
+				if ed.slots == slotsBusy {
+					continue
+				}
+				for _, q := range ed.Paths {
+					p := ed.Params[ed.Slots[q]]
+					add(f.Name+"."+q, p.S, p.Names, true)
+				}
 				continue
 			}
 			inner, ok := c.recs.get(t.Name)
@@ -137,32 +152,235 @@ func (c *checker) recSlots(def *RecDef, visiting map[*RecDef]bool) {
 				if inner.Rows[q] {
 					addRows(f.Name + "." + q)
 				} else {
-					add(f.Name+"."+q, p.S, p.Names)
+					add(f.Name+"."+q, p.S, p.Names, false)
+				}
+			}
+			for _, q := range inner.Frozen {
+				p := inner.Params[inner.Slots[q]]
+				add(f.Name+"."+q, p.S, p.Names, true)
+			}
+		}
+	}
+}
+
+// earlyGeneric reports whether the field type t is a generic instance
+// to make while slots are given (earlyArgs).
+func (c *checker) earlyGeneric(t *syntax.TNamed) bool {
+	return len(t.TypeArgs) > 0 && (c.genRecs[t.Name] != nil || c.genEnums[t.Name] != nil) && c.earlyArgs(t)
+}
+
+// slotElem tells whether an array of elem has tracked contents, and
+// their sort: int, bool, or a simple enum's tags.
+func (c *checker) slotElem(elem syntax.TypeExpr) (static.Sort, []string, bool) {
+	switch e := elem.(type) {
+	case *syntax.TInt:
+		if e.Idx == nil {
+			return static.SArrInt, nil, true
+		}
+	case *syntax.TBool:
+		if e.Idx == nil {
+			return static.SArrBool, nil, true
+		}
+	case *syntax.TNamed: // a simple enum: its tags
+		if name, ok := c.tagElemType(e); ok {
+			return static.SArrInt, c.enums.at(name).names(), true
+		}
+	}
+	return 0, nil, false
+}
+
+// earlyArgs reports whether the generic record instance n can be made
+// while the types of its group are being given slots (recSlots,
+// enumSlots): every type that its arguments and its template mention
+// must have its slots already (made now if they can be), so that the
+// instance's fields see their final indices. A type still being given
+// slots (a cycle through an enum) makes the instance late (recBody),
+// and the arrays inside it stay untracked through the field.
+func (c *checker) earlyArgs(n *syntax.TNamed) bool {
+	seen := map[string]bool{}
+	var ok func(t syntax.TypeExpr) bool
+	ok = func(t syntax.TypeExpr) bool {
+		good := true
+		syntax.MapTypes(t, func(x syntax.TypeExpr) syntax.TypeExpr {
+			nt, isNamed := x.(*syntax.TNamed)
+			if !isNamed || !good || seen[nt.Name] {
+				return x
+			}
+			seen[nt.Name] = true
+			if ed, isEnum := c.enums.get(nt.Name); isEnum && ed != nil {
+				if ed.slots == slotsPending {
+					c.enumSlots(ed)
+				}
+				good = ed.slots != slotsBusy
+			} else if rd, isRec := c.recs.get(nt.Name); isRec && rd != nil {
+				if rd.Slots == nil && !rd.slotBusy {
+					c.recSlots(rd, nil)
+				}
+				good = !rd.slotBusy
+			} else if td := c.genRecs[nt.Name]; td != nil {
+				for _, f := range td.Fields {
+					good = good && ok(f.Ty)
+				}
+			} else if ed := c.genEnums[nt.Name]; ed != nil {
+				for _, v := range ed.Variants {
+					for _, f := range v.Fields {
+						good = good && ok(f.Ty)
+					}
+				}
+			}
+			return x
+		})
+		return good
+	}
+	return ok(n)
+}
+
+// Array contents inside enum payloads.
+//
+// A payload is never written in place: a borrowed 'match' binds its
+// parts read-only, and an owned 'match' moves them out (a changed array
+// goes back only by building a new value). So the contents of an array
+// in a payload, and the length of an 'arr(int)' there, can be indices
+// of the enum value, like the slots of a record: 'Full(a)' records a's
+// contents in its type, and 'match b { Full(x) => x[0] }' reads them.
+// A variant without the array leaves them free.
+
+const (
+	slotsPending = 1 // a shell of a type group, slots not made yet
+	slotsBusy    = 2 // enumSlots is working on it
+)
+
+// enumSlots appends to an enum's indices a slot for each array in its
+// payloads (its contents if they are tracked, and its length if the
+// type leaves it out) and for each array inside a record payload. A
+// payload holding another enum (or this one) keeps that enum's slots as
+// holes: they are fresh at every read.
+func (c *checker) enumSlots(def *EnumDef) {
+	if def.Slots != nil || def.slots == slotsBusy || def.Decl == nil {
+		return
+	}
+	def.slots = slotsBusy
+	defer func() { def.slots = 0 }()
+	def.Slots = map[string]int{}
+	add := func(path string, s static.Sort, names []string) {
+		// Shown as the payload reads it: 'a' or 'len(a)' for "Full.a" and
+		// "Full.a.len", not with the variant's name.
+		v := c.freshVar(slotDisplay(path[strings.Index(path, ".")+1:]), s)
+		v.Names = names
+		def.Slots[path] = len(def.Params)
+		def.Paths = append(def.Paths, path)
+		def.Params = append(def.Params, v)
+		def.ParamEnums = append(def.ParamEnums, nil)
+		def.Extra++
+	}
+	for i := range def.Decl.Variants {
+		vd := &def.Decl.Variants[i]
+		for j := range vd.Fields {
+			f := &vd.Fields[j]
+			if t, ok := f.Ty.(*syntax.TNamed); ok && c.earlyGeneric(t) {
+				f.Ty = c.resolveType(t) // in place, as enumBody would
+			}
+			path := vd.Name + "." + f.Name
+			switch t := f.Ty.(type) {
+			case *syntax.TArr:
+				if s, names, ok := c.slotElem(t.Elem); ok {
+					add(path, s, names)
+				}
+				if t.Len == nil {
+					add(path+".len", static.SInt, nil)
+				}
+			case *syntax.TNamed:
+				if len(t.TypeArgs) > 0 || t.Name == def.Name {
+					continue
+				}
+				if ed, ok := c.enums.get(t.Name); ok && ed != nil {
+					if ed.slots == slotsPending {
+						c.enumSlots(ed)
+					}
+					if ed.slots == slotsBusy {
+						continue // a cycle of enums: the inner one's slots stay holes
+					}
+					for _, q := range ed.Paths {
+						p := ed.Params[ed.Slots[q]]
+						add(path+"."+q, p.S, p.Names)
+					}
+					continue
+				}
+				inner, ok := c.recs.get(t.Name)
+				if !ok || inner == nil || inner.slotBusy {
+					continue
+				}
+				c.recSlots(inner, nil)
+				for _, q := range append(append([]string(nil), inner.Paths...), inner.Frozen...) {
+					p := inner.Params[inner.Slots[q]]
+					add(path+"."+q, p.S, p.Names)
 				}
 			}
 		}
 	}
 }
 
-// earlyArgs reports whether a generic record instance can be made while
-// the types of its group are still shells (recSlots): every type
-// argument is a scalar or a simple enum, whose meaning the shell already
-// has. With a record or another enum as an argument the instance is
-// made later (recBody), and the arrays inside it stay untracked through
-// the field.
-func (c *checker) earlyArgs(args []syntax.TypeExpr) bool {
-	for _, a := range args {
-		switch a := a.(type) {
-		case *syntax.TInt, *syntax.TNat, *syntax.TBool, *syntax.TStr, *syntax.TFloat:
-		case *syntax.TNamed:
-			if _, ok := c.tagElemType(a); !ok {
-				return false
-			}
-		default:
-			return false
+// slotDisplay names a slot's variable: "len(a)" for the length slot
+// "a.len", else the path.
+func slotDisplay(path string) string {
+	if rest, ok := strings.CutSuffix(path, ".len"); ok {
+		return "len(" + rest + ")"
+	}
+	return path
+}
+
+// subDisplay names an index d of a value shown as prefix: "v.n", or
+// "len(v.items)" for the length slot "len(items)".
+func subDisplay(prefix, d string) string {
+	if rest, ok := strings.CutPrefix(d, "len("); ok && strings.HasSuffix(rest, ")") {
+		return "len(" + prefix + "." + rest
+	}
+	return prefix + "." + d
+}
+
+// takeSlot replaces the hole h of the field fd by the slot of path in
+// slots (an index of params), if there is one.
+func takeSlot(slots map[string]int, params []*static.Var, fd *FieldDef, path string, h static.Term) static.Term {
+	v, isVar := h.(*static.Var)
+	j, ok := slots[path]
+	if !isVar || !ok {
+		return h
+	}
+	for k, x := range fd.Holes {
+		if x == v {
+			fd.Holes = append(fd.Holes[:k:k], fd.Holes[k+1:]...)
+			return params[j]
 		}
 	}
-	return true
+	return h
+}
+
+// slotField puts the slots of path (a field of a record, or "V.f" of a
+// payload) into its elaborated field fd: the contents (and, for an enum,
+// a left-out length) of an array, the slots of a record.
+func (c *checker) slotField(slots map[string]int, params []*static.Var, fd *FieldDef, path string) {
+	switch t := fd.Ty.(type) {
+	case TyArr:
+		if t.Data != nil {
+			t.Data = takeSlot(slots, params, fd, path, t.Data)
+		}
+		t.Len = takeSlot(slots, params, fd, path+".len", t.Len)
+		fd.Ty = t
+	case TyRec:
+		inner := c.recs.at(t.Name)
+		idx := append([]static.Term(nil), t.Idx...)
+		for q, j := range inner.Slots {
+			idx[j] = takeSlot(slots, params, fd, path+"."+q, idx[j])
+		}
+		fd.Ty = TyRec{t.Name, idx}
+	case TyEnum:
+		inner := c.enums.at(t.Name)
+		idx := append([]static.Term(nil), t.Idx...)
+		for q, j := range inner.Slots {
+			idx[j] = takeSlot(slots, params, fd, path+"."+q, idx[j])
+		}
+		fd.Ty = TyEnum{t.Name, idx, t.Lin}
+	}
 }
 
 // recBody elaborates a record's fields. A field may hold an array, a
@@ -180,36 +398,7 @@ func (c *checker) recBody(def *RecDef, look lookupFn) {
 		}
 		seen[f.Name] = true
 		fd := c.elabField(f, look, nil, "record fields")
-		// slot replaces the hole h by the slot of path, if it has one.
-		slot := func(path string, h static.Term) static.Term {
-			v, isVar := h.(*static.Var)
-			j, ok := def.Slots[path]
-			if !isVar || !ok {
-				return h
-			}
-			for k, x := range fd.Holes {
-				if x == v {
-					fd.Holes = append(fd.Holes[:k:k], fd.Holes[k+1:]...)
-					return def.Params[j]
-				}
-			}
-			return h
-		}
-		switch t := fd.Ty.(type) {
-		case TyArr:
-			if t.Data != nil {
-				t.Data = slot(f.Name, t.Data)
-				fd.Ty = t
-			}
-		case TyRec:
-			inner := c.recs.at(t.Name)
-			idx := append([]static.Term(nil), t.Idx...)
-			for _, q := range inner.Paths {
-				j := inner.Slots[q]
-				idx[j] = slot(f.Name+"."+q, idx[j])
-			}
-			fd.Ty = TyRec{t.Name, idx}
-		}
+		c.slotField(def.Slots, def.Params, &fd, f.Name)
 		def.Fields = append(def.Fields, fd)
 	}
 }
@@ -486,7 +675,7 @@ func (fs *fstate) setSlots(b *binding, upd map[int]static.Term) {
 	idx := append([]static.Term(nil), r.Idx...)
 	for j, t := range upd {
 		if _, isVar := t.(*static.Var); !isVar {
-			nv := fs.fresh(b.name+"."+def.Params[j].Display, t.Sort())
+			nv := fs.fresh(subDisplay(b.name, def.Params[j].Display), t.Sort())
 			nv.Names = def.Params[j].Names
 			fs.assume(static.Eq(nv, t))
 			t = nv

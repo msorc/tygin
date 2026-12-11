@@ -1,0 +1,10 @@
+// expect: array index may be out of bounds
+// The length of an 'arr(int)' field is fixed for the value, but a
+// borrowed record may hold an empty one.
+type bag {
+  items: arr(int),
+}
+
+fn head(b: &bag) -> int = b.items[0]
+
+fn main() {}

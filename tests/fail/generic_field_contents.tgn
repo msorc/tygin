@@ -1,0 +1,27 @@
+// expect: cannot prove: h.t.data[0] == 4
+// The array inside a generic record over a record, held by a field, is
+// written in place and tracked: the old value is gone.
+type order(p) {
+  price: int(p),
+  items: arr(int, 2),
+}
+
+impl order {
+  fn mk(p: int) -> order(p) = order { price: p, items: arr_new(2, 1) }
+}
+
+type tagged[T: type] {
+  v: T,
+  data: arr(int, 3),
+}
+
+type holder {
+  t: tagged[order],
+}
+
+fn set(h: &holder) ensures h.t.data[0] == 3 {
+  h.t.data[0] = 3;
+  assert h.t.data[0] == 4;
+}
+
+fn main() {}

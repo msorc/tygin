@@ -1,0 +1,21 @@
+// expect: cannot prove: a[0] == 5
+// An array changed after an owned match goes back with its new contents.
+enum parcel { Nothing, Numbers(a: arr(int)) }
+
+fn main() {
+  let p = Numbers(arr_new(3, 5));
+  match p {
+    Numbers(a) => {
+      a[0] = 1;
+      let q = Numbers(a);
+      match q {
+        Numbers(b) => {
+          assert b[0] == 5;
+          free(b);
+        }
+        Nothing => {}
+      }
+    }
+    Nothing => {}
+  }
+}

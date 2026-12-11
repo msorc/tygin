@@ -24,10 +24,10 @@ or becomes a general-purpose language that also verifies.
    macOS, TLS on sockets; time zones: abbreviations, wall-clock to
    instant conversion and Julian-day footer rules (`std/tz` has offsets
    and dates).
-3. **Data structures in the type system.** Contents tracked through enum
-   payloads and through generic records whose type arguments are
-   records or enums with payloads (a field `t: tagged[order]` whose
-   `tagged` also holds an `arr(int)`); contents of the rows of an array
+3. **Data structures in the type system.** Contracts that name the
+   arrays in a payload (payload contents are tracked inside a function
+   and through records and generics, but no `ensures` can state them);
+   contents of the rows of an array
    of arrays (only their lengths are tracked) and rows of linear values
    (`arr(arr(text))`).
 4. **Language polish.** Closures that change the linear values they

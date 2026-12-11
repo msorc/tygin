@@ -288,15 +288,9 @@ func tyString(t Ty) string {
 	case TyRec:
 		// The contents of the arrays inside are indices too, but they are
 		// not written in types, so they are not shown.
-		var idx []static.Term
-		for _, x := range t.Idx {
-			if !x.Sort().IsArray() {
-				idx = append(idx, x)
-			}
-		}
-		return indexed(t.Name, idx)
+		return indexed(t.Name, noContents(t.Idx))
 	case TyEnum:
-		return indexed(archDisplay(t.Name), t.Idx)
+		return indexed(archDisplay(t.Name), noContents(t.Idx))
 	case TyChan:
 		return t.String()
 	case TyTup:
@@ -311,6 +305,17 @@ func tyString(t Ty) string {
 		return "<error>"
 	}
 	return "?"
+}
+
+// noContents drops the indices that are array contents (slots).
+func noContents(idx []static.Term) []static.Term {
+	var out []static.Term
+	for _, x := range idx {
+		if !x.Sort().IsArray() {
+			out = append(out, x)
+		}
+	}
+	return out
 }
 
 func indexed(name string, idx []static.Term) string {
@@ -466,7 +471,13 @@ type RecDef struct {
 	// Rows marks the slots that hold the rows' lengths of an array of
 	// arrays or texts rather than contents (rows.go).
 	Rows map[string]bool
-	look lookupFn // for the invariant, which is elaborated after spec fns
+	// Frozen lists, in order, the slots (also in Slots) of the enums held
+	// in the record ("b.Full.a" for a field b: box): read-only, since a
+	// payload never changes in place, so writes and calls leave them be.
+	Frozen []string
+	// slotBusy is set while recSlots works on the record.
+	slotBusy bool
+	look     lookupFn // for the invariant, which is elaborated after spec fns
 	// instance: an instance of a generic record, whose invariant drops
 	// conjuncts about contents it does not track (opaque.go).
 	instance bool
@@ -532,6 +543,15 @@ type EnumDef struct {
 	// Dyn is the trait of a trait object's type 'dyn Tr' (dyn.go): no
 	// variants, no indices, linear.
 	Dyn string
+	// Slots maps the path of an array in a payload ("Full.a"; "Full.o.items"
+	// inside a record payload; "Full.a.len" for the length of an 'arr(int)')
+	// to the index of Params that holds its contents or length (see
+	// enumSlots). They are counted in Extra; Paths lists them in order.
+	Slots map[string]int
+	Paths []string
+	// slots is the state of enumSlots: slotsPending for a shell of a type
+	// group whose slots are not made yet, slotsBusy while they are made.
+	slots int
 }
 
 type VariantDef struct {

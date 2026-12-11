@@ -1,0 +1,16 @@
+// expect: array index may be out of bounds
+// A borrowed parameter's payload may be any array: its length is not known.
+enum parcel { Nothing, Numbers(a: arr(int)) }
+
+fn first(p: &parcel) -> int {
+  match p {
+    Numbers(a) => a[0],
+    Nothing => 0,
+  }
+}
+
+fn main() {
+  let p = Numbers(arr_new(3, 5));
+  println(first(p));
+  free(p);
+}

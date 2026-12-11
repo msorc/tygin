@@ -48,6 +48,56 @@ holds an array, a record or a linear enum, or that is part of a cycle of
 types (like `list`, or `tree` and `forest` naming each other), is linear
 and lives on the heap: see [Recursive enums](recursive-types.md).
 
+### Arrays in payloads
+
+A payload never changes in place: a `match` on a borrowed value binds
+its parts read-only, and a `match` on an owned one moves them out. So
+what an array in a payload holds is part of the enum value, like an
+index nobody writes: the contents of an `int`, `bool` or simple-enum
+array, and the length of an array written without one (`arr(int)`),
+are known from the constructor to the `match` that takes them out. The
+same goes for the arrays inside a record payload (`Ordered(o: order)`
+keeps `o.items`), and for the built-in `option` and `result` and every
+other generic enum (`Some(arr_new(2, 4))`).
+
+```tygin
+enum parcel { Nothing, Numbers(a: arr(int)) }
+
+fn main() {
+  let p = Numbers(arr_new(3, 7));
+  match p {
+    Numbers(a) => {
+      assert len(a) == 3 && a[2] == 7;  // what the constructor got
+      a[0] = 1;                         // an owned match: 'a' is ours
+      let q = Numbers(a);               // it goes back with its new contents
+      match q {
+        Numbers(b) => {
+          assert b[0] == 1 && b[1] == 7;
+          println(b[0]);
+          free(b);
+        }
+        Nothing => {}
+      }
+    }
+    Nothing => {}
+  }
+}
+```
+
+The contents travel with the value inside one function, through record
+fields (`s.p` of a record that holds a `parcel`; see
+[Records](records.md#writing-through-fields)) and through generic
+functions that pass a value on (`tag(x)` in `tagged { v: x, ... }`).
+A contract cannot name them (there is no static expression for "the
+array in the `Numbers` payload"), so a function that takes or returns a
+`parcel` says nothing about its arrays, and a borrowed `p: &parcel` may
+hold any array: check `len(a)` before indexing. To change an array in a
+payload, match the value as an owned one and build a new value; through
+a borrowed `match` the error is "'a' is part of a borrowed value, which
+is read-only". An enum held in an array element or received from a
+channel has fresh contents at each read. See
+`examples/payload_contents.tgn`.
+
 ## Indexed enums
 
 ```tygin

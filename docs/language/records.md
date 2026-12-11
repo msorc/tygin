@@ -132,7 +132,8 @@ The rules:
   the record's `n` to the array's length: reading `l.amounts` gives an
   `arr(int, n)`, and a static `n` can be used at runtime (it becomes the
   field's length; likewise an `int` field written `id: int(n)` carries `n`, so `for i in 0..n` runs to `v.id`). An array field written `arr(int)` has some length,
-  fresh at every read. The record's invariant, and those of records
+  fixed for the record's value (a hidden index, like its contents), so
+  `if len(b.items) > 0 { b.items[0] }` checks. The record's invariant, and those of records
   inside it, are known whenever a field is read.
 - **Array contents are tracked through fields.** The contents of an
   `int`, `bool` or simple-enum array inside a record are part of the record's type
@@ -263,11 +264,19 @@ The rules:
   parameter, or `v` (or `v.f` holding a record) to one that writes its
   `&T` parameter, counts as a write too. Parts bound by a borrowed `match`
   are read-only ("a part of a borrowed value"), and so are arrays inside
-  an enum payload, whose contents are not tracked ("not tracked through
-  its fields"). Arrays inside a generic record held by a field
-  (`m: map[int, int](n, c)`, `s: stack[int](k)`) are tracked like any
-  other: `h.s.items[0] = 1` is a write, and the outer record's invariant
-  may speak about `m.keys`.
+  an enum payload. Arrays inside a generic record held by a field
+  (`m: map[int, int](n, c)`, `s: stack[int](k)`, `t: tagged[order]`,
+  whatever the type arguments) are tracked like any other:
+  `h.s.items[0] = 1` is a write, and the outer record's invariant may
+  speak about `m.keys`.
+- **What cannot change is kept.** The length of an `arr(int)` field
+  (written without one) and the arrays inside an enum held by a field
+  (`p: parcel`, see [Arrays in payloads](enums.md#arrays-in-payloads))
+  are part of the record's value too. Writes and calls leave them as
+  they were, so a `match` on `s.p` knows what was put in when `s` was
+  built. Which variant `s.p` is, though, is known only if the record
+  keeps it as an index (`type shelf(k: parcel) { p: parcel(k) }`); an
+  enum field written without one may be any variant at each read.
 - **The invariant is proved right after each write**: after the
   statement `v.f[i] = x`, and after a call that writes `v.f`, for the
   record `v` and every record on the path to the array (`d` and

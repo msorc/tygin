@@ -1,0 +1,27 @@
+// expect: cannot prove: b[1] == 2
+// Through a record field the payload of a parcel is known only as built;
+// a different value read back is still an error.
+enum parcel { Nothing, Numbers(a: arr(int)) }
+
+type shelf(k: parcel) {
+  p: parcel(k),
+  marks: arr(int, 2),
+}
+
+impl shelf {
+  fn stock() {
+    let s = shelf { p: Numbers(arr_new(2, 9)), marks: arr_new(2, 0) };
+    s.marks[0] = 1;
+    match s.p {
+      Numbers(b) => {
+        assert b[1] == 2;
+      }
+      Nothing => {}
+    }
+    free(s);
+  }
+}
+
+fn main() {
+  stock();
+}

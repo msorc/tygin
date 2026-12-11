@@ -374,8 +374,8 @@ func (fs *fstate) havoc(b *binding, reassigned bool) {
 		idx := make([]static.Term, len(def.Params))
 		for i, p := range def.Params {
 			display := b.name
-			if !def.Tagged {
-				display += "." + p.Display
+			if !def.Tagged || i > 0 { // a tagged enum's tag is shown as the name
+				display = subDisplay(b.name, p.Display)
 			}
 			v := fs.fresh(display, p.S)
 			v.Names = p.Names
@@ -396,7 +396,7 @@ func (fs *fstate) havoc(b *binding, reassigned bool) {
 		idx := append([]static.Term(nil), r.Idx...)
 		if reassigned {
 			for i, p := range def.Params {
-				v := fs.fresh(b.name+"."+p.Display, p.S)
+				v := fs.fresh(subDisplay(b.name, p.Display), p.S)
 				v.Names = p.Names
 				idx[i] = v
 			}

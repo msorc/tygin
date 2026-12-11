@@ -1,0 +1,14 @@
+// expect: cannot prove: a[0] == 6
+// The payload's contents are those the constructor got.
+enum parcel { Nothing, Numbers(a: arr(int)) }
+
+fn main() {
+  let p = Numbers(arr_new(3, 5));
+  match p {
+    Numbers(a) => {
+      assert a[0] == 6;
+      free(a);
+    }
+    Nothing => {}
+  }
+}

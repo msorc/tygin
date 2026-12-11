@@ -445,7 +445,7 @@ func (fs *fstate) elemValue(el Elem, display string) Ty {
 		def := fs.c.recs.at(el.Name)
 		idx := make([]static.Term, len(def.Params))
 		for i, p := range def.Params {
-			v := fs.fresh(display+"."+p.Display, p.S)
+			v := fs.fresh(subDisplay(display, p.Display), p.S)
 			if def.ParamEnums[i] != nil {
 				markTag(v, def.ParamEnums[i])
 			} else {
@@ -622,6 +622,9 @@ func exprName(e syntax.Expr) string {
 		return x.Name
 	case *syntax.IndexE: // a row of an array of arrays: g[i]
 		return describe(x)
+	}
+	if root, _ := fieldPath(e); root != nil {
+		return describe(e) // b.items
 	}
 	return "array"
 }
@@ -1543,7 +1546,7 @@ func (fs *fstate) named(name string, t Ty, mark int) Ty {
 		def := fs.c.recs.at(tt.Name)
 		for i, x := range tt.Idx {
 			if v, isVar := x.(*static.Var); isVar && fs.isNew(v, mark) && i < len(def.Params) {
-				v.Display = name + "." + def.Params[i].Display
+				v.Display = subDisplay(name, def.Params[i].Display)
 			}
 		}
 	case TyEnum:

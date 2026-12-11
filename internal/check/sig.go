@@ -729,6 +729,8 @@ func (c *checker) elabSigPartial(d *syntax.FnDecl, index int) *Sig {
 					case "len":
 						display = "len(" + name + ")"
 					}
+				} else if sort.IsArray() || strings.HasPrefix(display, "len(") {
+					display = subDisplay(name, display) // a slot: b.items, len(b.items)
 				}
 				v := c.freshVar(display, sort) // an unnamed universal index
 				s.Statics = append(s.Statics, v)
