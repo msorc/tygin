@@ -286,6 +286,9 @@ func (c *checker) satisfies(t syntax.TypeExpr, b string) (bool, string) {
 			if b == "Eq" || b == "Show" || b == "Ord" {
 				return c.structural(t, b, map[string]bool{})
 			}
+			if c.isCStruct(t.Name) {
+				return true, "" // an extern struct owns nothing (cstruct.go)
+			}
 			return false, "records are linear (each value is used exactly once), so they are not Copy; take them by '&' to use them with Eq, Ord or Show"
 		}
 		if t.Name == "sender" || t.Name == "receiver" {

@@ -1396,6 +1396,47 @@ by value belongs to C from then on. `link` lines name C libraries and
 glue files for the build; the loader resolves files relative to their
 `.tgn` file.
 
+**Structs by value.** An `extern struct` lists a C struct's members in
+order, and cgen defines the struct itself from them, so the layout is
+the C compiler's for those member types: the same as any C declaration
+with the same members, with no header to find or parse. (Reading the
+header would tie the build to include paths and a C parser; declaring
+the members is what the FFI already does for functions.) It is a record
+underneath, with two changes: its values own nothing, so it is copied
+(`TyRec.Copy`; linearity, encapsulation and drops do not apply), and
+the parser gives it one index per int or bool field, named like the
+field, whose field template is that index. That is what makes contracts
+useful at the boundary: `ensures q.quot * d + q.rem == n` speaks about
+a result by its fields, a field read knows its value, and the
+fixed-width ranges become the struct's invariant. The price is the
+indexed-field rule of records: a field of a borrowed struct cannot be
+written, so changes return a new struct, which is the natural style for
+small C value types anyway. Float and `f32` members are fields without
+a static value (float indices do not exist), so their reads are some
+float; graphics APIs' C floats are `f32` members, stored as C `float`
+and never promoted.
+
+**Callbacks.** A function-typed parameter of an extern fn is a C
+function pointer, and its argument must name a top-level function:
+cgen emits a static trampoline with exactly the pointer's C type that
+converts the arguments and calls the Tygin function. A closure or
+function value cannot cross, since a C function pointer has nowhere to
+keep an environment; the `void *` user data that C callback APIs carry
+is an extern handle passed to the extern fn and borrowed (`&h`) by the
+callback, which keeps state behind extern fns. Only values that own
+nothing cross (scalars, extern structs, the borrowed handle), so C may
+call any number of times without touching linearity, and the type has
+no contract: C is not checked, so the function passed must have no
+`requires` (it tests its arguments), and its `ensures` would tell C
+nothing. Termination is modulo the callback, like any call through a
+function value (the call graph has no edge for it); that is sound for
+the same reason, since erased code never calls an extern fn. The
+runtime question is threads: during the extern fn's call the callback
+runs on the calling task's stack and thread, which is the case the
+guarantees cover. A callback C calls from a thread of its own has no
+task, so it may compute but not wait; checking that would need an
+effect system, so it is documented as trusted instead.
+
 ## Floats
 
 `float` is a C double, and the checker knows its value the way the

@@ -187,6 +187,11 @@ func (g *gen) param(name string, rt *syntax.RType) string {
 // there: variables, fields, elements), else its value.
 func (g *gen) refArg(x syntax.Expr, rt *syntax.RType) string {
 	if rt != nil && rt.Ref {
+		if rt.Kind == syntax.RRec && !isPlace(x) {
+			// An extern struct built on the spot (callback.go): a
+			// one-element array literal lives until the end of the block.
+			return fmt.Sprintf("(tl_rec_%s[]){ %s }", cid(rt.Name), g.expr(x))
+		}
 		return "&(" + g.lvalue(x) + ")"
 	}
 	return g.expr(x)
@@ -411,8 +416,12 @@ func (g *gen) retType(d *syntax.FnDecl) string {
 func (g *gen) header(d *syntax.FnDecl) string {
 	var ps []string
 	g.env = nil
-	for _, p := range d.Params {
+	for i, p := range d.Params {
 		rt := g.surfRT(p.Ty)
+		if _, cb := p.Ty.(*syntax.TFn); cb && d.Extern {
+			ps = append(ps, g.cbType(d, i)+" "+g.param(p.Name, rt)) // a C function pointer (callback.go)
+			continue
+		}
 		ps = append(ps, g.ctype(rt)+" "+g.param(p.Name, rt))
 	}
 	if len(ps) == 0 {
@@ -745,6 +754,8 @@ func (g *gen) copyable(t *syntax.RType) bool {
 		return true
 	case syntax.REnum:
 		return !g.boxed[t.Name]
+	case syntax.RRec: // an extern struct is a plain C value
+		return g.recs[t.Name] != nil && g.recs[t.Name].CStruct
 	case syntax.RFn:
 		return t.Name == ""
 	case syntax.RTup:
@@ -1010,8 +1021,8 @@ func (g *gen) expr0(e syntax.Expr) string {
 		if rt := e.X.Info().RT; rt != nil && rt.Kind == syntax.RTup {
 			return fmt.Sprintf("(%s).f%s", g.expr(e.X), e.Field) // t.0: a part of a tuple
 		}
-		if g.narrowField(e.X.Info().RT, e.Field) {
-			return fmt.Sprintf("((int64_t)(%s).%s)", g.expr(e.X), e.Field) // fixed.go
+		if c := g.narrowField(e.X.Info().RT, e.Field); c != "" {
+			return fmt.Sprintf("((%s)(%s).%s)", c, g.expr(e.X), e.Field) // fixed.go
 		}
 		return fmt.Sprintf("(%s).%s", g.expr(e.X), e.Field)
 	case *syntax.TupleE:
@@ -1073,8 +1084,8 @@ func (g *gen) stmt(b *strings.Builder, s syntax.Stmt) {
 		tmp := fmt.Sprintf("rec_%d", g.counter)
 		fmt.Fprintf(b, "tl_rec_%s %s = %s; ", cid(s.Type), tmp, val)
 		for _, f := range s.Fields {
-			if g.narrowField(&syntax.RType{Kind: syntax.RRec, Name: s.Type}, f.Field) {
-				fmt.Fprintf(b, "int64_t %s = %s.%s; ", g.local(f.Name), tmp, f.Field)
+			if c := g.narrowField(&syntax.RType{Kind: syntax.RRec, Name: s.Type}, f.Field); c != "" {
+				fmt.Fprintf(b, "%s %s = %s.%s; ", c, g.local(f.Name), tmp, f.Field)
 				continue
 			}
 			fmt.Fprintf(b, "__typeof__(%s.%s) %s = %s.%s; ", tmp, f.Field, g.local(f.Name), tmp, f.Field)
@@ -1411,6 +1422,12 @@ func (g *gen) call(e *syntax.CallE) string {
 	args := make([]string, len(e.Args))
 	prts := g.paramRTs(e)
 	for i, a := range e.Args {
+		if d := g.fdecls[e.Name]; d != nil && d.Extern && e.CName == "" {
+			if s := g.externCallArg(d, i, a); s != "" {
+				args[i] = s // callback.go
+				continue
+			}
+		}
 		args[i] = g.refArg(a, prts[i])
 	}
 	if e.DynPack != nil {

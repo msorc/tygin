@@ -1,0 +1,3 @@
+// expect: an extern struct needs at least one field
+extern struct nothing {}
+fn main() {}

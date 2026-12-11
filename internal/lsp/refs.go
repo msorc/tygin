@@ -494,7 +494,9 @@ func (a *fileAn) findUnits(r *rootAn) {
 			}
 		case it.Type != nil, it.Enum != nil:
 			kw := s
-			for kw < e && !a.isK(kw, "type") && !a.isK(kw, "enum") {
+			// 'extern struct name { .. }' has no keyword 'type': its
+			// contextual 'struct' starts the unit the same way.
+			for kw < e && !a.isK(kw, "type") && !a.isK(kw, "enum") && !(it.Type != nil && it.Type.CStruct && a.toks[kw].Text == "struct") {
 				kw++
 			}
 			name := ""

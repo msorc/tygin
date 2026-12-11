@@ -1,0 +1,3 @@
+// expect: cannot take a callback of type 'own fn'
+extern fn apply(f: own fn(int) -> int, x: int) -> int = "tg_apply"
+fn main() {}

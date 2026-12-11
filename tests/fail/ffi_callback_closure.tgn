@@ -1,0 +1,6 @@
+// expect: must be the name of a top-level function
+extern fn apply(f: fn(int) -> int, x: int) -> int = "tg_apply"
+fn main() {
+  let k = 3;
+  println(apply(|x| x + k, 4));
+}

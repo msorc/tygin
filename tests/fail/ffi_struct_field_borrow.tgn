@@ -1,0 +1,4 @@
+// expect: a callback with a parameter of type &size
+extern struct size { w: i32, h: i32 }
+extern fn each(f: fn(&size)) = "tg_each"
+fn main() {}

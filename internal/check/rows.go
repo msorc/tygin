@@ -421,7 +421,7 @@ func (fs *fstate) havocRows(b *binding) {
 		if !changed {
 			return
 		}
-		r := TyRec{t.Name, idx}
+		r := TyRec{t.Name, idx, t.Copy}
 		for _, h := range fs.c.tyInvariants(r) {
 			fs.assume(h)
 		}

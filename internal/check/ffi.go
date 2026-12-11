@@ -51,8 +51,12 @@ func (c *checker) registerExterns(prog *syntax.Program) {
 }
 
 // externNote is the note on what an extern fn may take and give.
-const externNote = "extern fns take int, nat, u8/u16/u32/i8/i16/i32, bool, float, str, texts (text(n) or &text(n)), int/u8/.../bool/float arrays (arr(int, n) or &arr(u8, n)) " +
-	"and extern types, and return int, nat, a fixed-width int, bool, float, str, unit or an extern type"
+const externNote = "extern fns take int, nat, u8/u16/u32/i8/i16/i32, u64, bool, float, f32, str, texts (text(n) or &text(n)), int/u8/.../bool/float/f32/extern struct arrays (arr(int, n) or &arr(u8, n)), " +
+	"extern types, extern structs (by value or &) and callbacks (fn types), and return int, nat, a fixed-width int, u64, bool, float, f32, str, unit, an extern type or an extern struct"
+
+// callbackNote is the note on what a callback type may be.
+const callbackNote = "a callback is a plain 'fn' type without indices or contract; its parameters are int, nat, u8/u16/u32/i8/i16/i32, u64, bool, float, extern structs or a borrowed extern type (&h, C's void * user data), " +
+	"and its result one of those (not &h) or unit"
 
 // checkExtern checks the shape of an extern fn's signature: only types
 // with a fixed C representation cross the boundary (ffi.go, cgen).
@@ -68,6 +72,10 @@ func (c *checker) checkExtern(d *syntax.FnDecl) {
 		errf(d.Pos, "'main' cannot be an extern fn")
 	}
 	for _, p := range d.Params {
+		if ft, ok := p.Ty.(*syntax.TFn); ok {
+			c.checkCallbackType(d, ft) // callback.go
+			continue
+		}
 		if !c.externParam(p.Ty) {
 			throw(diag.Errorf(p.Ty.TPos(), "extern fn '%s' cannot take a parameter of type %s", d.Name, syntax.TypeString(p.Ty)).
 				Note(externNote))
@@ -84,7 +92,7 @@ func (c *checker) checkExtern(d *syntax.FnDecl) {
 	case *syntax.TInt, *syntax.TNat, *syntax.TBool, *syntax.TFloat, *syntax.TStr, *syntax.TUnit, *syntax.TU64:
 		return
 	case *syntax.TNamed:
-		if c.externs[t.Name] != nil {
+		if c.externs[t.Name] != nil || c.isCStruct(t.Name) {
 			return
 		}
 	}
@@ -106,9 +114,11 @@ func (c *checker) externParam(t syntax.TypeExpr) bool {
 			return true
 		case *syntax.TNat:
 			return el.Fixed != "" // arr(u8, n) is a uint8_t buffer
+		case *syntax.TNamed:
+			return c.isCStruct(el.Name) && len(el.Args) == 0 // an array of C structs
 		}
 	case *syntax.TNamed:
-		return t.Name == "text" || c.externs[t.Name] != nil
+		return t.Name == "text" || c.externs[t.Name] != nil || c.isCStruct(t.Name)
 	}
 	return false
 }

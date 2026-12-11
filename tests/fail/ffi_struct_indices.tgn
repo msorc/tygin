@@ -1,0 +1,3 @@
+// expect: an extern struct takes no indices
+extern struct pt(n) { x: int }
+fn main() {}

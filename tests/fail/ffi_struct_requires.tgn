@@ -1,0 +1,6 @@
+// expect: in this call r.w = 0
+extern struct size { w: i32, h: i32 }
+extern fn area(r: size) -> int requires r.w > 0 && r.h > 0 = "tg_area"
+fn main() {
+  println(area(size { w: 0, h: 2 }));
+}

@@ -45,22 +45,26 @@ func (g *gen) stype(rt *syntax.RType) string {
 	return g.ctype(rt)
 }
 
-// narrowField reports whether the field of a record of runtime type
-// rec is stored in a fixed width.
-func (g *gen) narrowField(rec *syntax.RType, field string) bool {
+// narrowField is the C type a field of a record of runtime type rec is
+// read as when it is stored in a narrower one: int64_t for a fixed
+// width; else "".
+func (g *gen) narrowField(rec *syntax.RType, field string) string {
 	if rec == nil || rec.Kind != syntax.RRec {
-		return false
+		return ""
 	}
 	td := g.recs[rec.Name]
 	if td == nil {
-		return false
+		return ""
 	}
 	for _, f := range td.Fields {
 		if f.Name == field {
-			return narrowed(g.surfRT(f.Ty))
+			rt := g.surfRT(f.Ty)
+			if narrowed(rt) {
+				return "int64_t"
+			}
 		}
 	}
-	return false
+	return ""
 }
 
 // fixedCall emits to_W(x) (the value itself: it was proved to fit) and

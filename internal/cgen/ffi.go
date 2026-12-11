@@ -48,12 +48,20 @@ func externName(d *syntax.FnDecl) string { return "tlx_" + cid(d.Name) }
 // externParams is the C parameter list of an extern fn.
 func (g *gen) externParams(d *syntax.FnDecl) []string {
 	var ps []string
-	for _, p := range d.Params {
+	for i, p := range d.Params {
 		t, borrowed := p.Ty, false
+		if _, ok := t.(*syntax.TFn); ok {
+			ps = append(ps, g.cbType(d, i)) // callback.go
+			continue
+		}
 		if r, ok := t.(*syntax.TRef); ok {
 			t, borrowed = r.Inner, true
 		}
 		rt := g.surfRT(t)
+		if rt.Kind == syntax.RRec && borrowed {
+			ps = append(ps, "const "+g.ctype(rt)+" *") // a borrowed extern struct
+			continue
+		}
 		if rt.Kind == syntax.RBool {
 			ps = append(ps, "int") // C's int, like isdigit: not a one-byte bool
 			continue
@@ -107,12 +115,14 @@ func (g *gen) externWrapper(d *syntax.FnDecl) string {
 	var args []string
 	for _, p := range d.Params {
 		v := g.lookup(p.Name)
-		t := p.Ty
+		t, borrowed := p.Ty, false
 		if r, ok := t.(*syntax.TRef); ok {
-			t = r.Inner
+			t, borrowed = r.Inner, true
 		}
 		rt := g.surfRT(t)
 		switch {
+		case rt.Kind == syntax.RRec && borrowed: // the caller's struct, by address
+			args = append(args, "&"+v)
 		case rt.Kind == syntax.RArr && rt.Elem.Kind == syntax.RByte:
 			args = append(args, fmt.Sprintf("(char *)%s.data", v), v+".len")
 		case rt.Kind == syntax.RArr:

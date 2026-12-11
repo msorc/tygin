@@ -136,7 +136,7 @@ func (fs *fstate) assignField(s *syntax.AssignFieldS) {
 		}
 	}
 	if elem || (local && len(params) > 0) {
-		after := TyRec{r.Name, idx}
+		after := TyRec{r.Name, idx, r.Copy}
 		for i, inv := range fs.c.tyInvariants(after) {
 			fs.prove(inv, s.Pos, fmt.Sprintf("writing '%s' may break the invariant of %s", describe(fe), r.Name),
 				fmt.Sprintf("'type %s' requires %s", def.Decl.Name, def.Inv[i]),
@@ -144,7 +144,7 @@ func (fs *fstate) assignField(s *syntax.AssignFieldS) {
 		}
 	}
 	if local && len(params) > 0 {
-		root.ty = TyRec{r.Name, idx}
+		root.ty = TyRec{r.Name, idx, r.Copy}
 	}
 	if root != nil {
 		fs.wrote = append(fs.wrote, root)

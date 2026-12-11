@@ -137,7 +137,9 @@ var textItem = Elem{Kind: syntax.RArr, Name: "text"}
 // linear enum, a record or a text).
 func (c *checker) linElem(el Elem) bool {
 	switch el.Kind {
-	case syntax.RRec, syntax.RArr:
+	case syntax.RRec:
+		return !c.isCStruct(el.Name) // an extern struct is copied (cstruct.go)
+	case syntax.RArr:
 		return true
 	case syntax.REnum:
 		def, ok := c.enums.get(el.Name)
@@ -174,10 +176,12 @@ func elemOfTy(t Ty) (Elem, bool) {
 	return elemOfRT(rtOf(t))
 }
 
-// TyRec is a value of a user record type; always linear unless borrowed.
+// TyRec is a value of a user record type; linear unless borrowed,
+// except an extern struct (Copy), which is a plain C value (cstruct.go).
 type TyRec struct {
 	Name string
 	Idx  []static.Term
+	Copy bool
 }
 
 // TyEnum is a value of a sum type. For an enum indexed by its tag
@@ -201,7 +205,9 @@ func (TyTup) isTy()  {}
 
 func isLinear(t Ty) bool {
 	switch t := t.(type) {
-	case TyArr, TyRec, TyChan, TyFile, TyHandle:
+	case TyRec:
+		return !t.Copy
+	case TyArr, TyChan, TyFile, TyHandle:
 		return true
 	case TyEnum:
 		return t.Lin
@@ -444,7 +450,7 @@ func substTy(t Ty, m map[string]static.Term) Ty {
 		}
 		return TyArr{t.Elem, static.Subst(t.Len, m), data}
 	case TyRec:
-		return TyRec{t.Name, substAll(t.Idx, m)}
+		return TyRec{t.Name, substAll(t.Idx, m), t.Copy}
 	case TyEnum:
 		return TyEnum{t.Name, substAll(t.Idx, m), t.Lin}
 	case TyChan:

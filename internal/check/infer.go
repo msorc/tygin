@@ -518,7 +518,7 @@ func (fs *fstate) elemValue(el Elem, display string) Ty {
 			}
 			idx[i] = v
 		}
-		r := TyRec{el.Name, idx}
+		r := TyRec{el.Name, idx, def.Decl.CStruct}
 		for _, h := range fs.c.tyInvariants(r) {
 			fs.assume(h)
 		}
@@ -633,7 +633,7 @@ func (fs *fstate) record(e *syntax.RecE) Ty {
 	if fs.ghost {
 		errf(e.Pos, "lemmas cannot build records")
 	}
-	if fs.sig.Decl.Owner != owner {
+	if fs.sig.Decl.Owner != owner && !def.Decl.CStruct {
 		throw(diag.Errorf(e.Pos, "only functions inside 'impl %s' can create %s %s", owner, article(owner), owner).
 			Note("this is what makes %s's index trustworthy: every %s is made by its own functions", owner, owner))
 	}
@@ -673,7 +673,7 @@ func (fs *fstate) record(e *syntax.RecE) Ty {
 			Note("give it explicitly: %s[%s] { ... }", e.Type, strings.Join(missing, ", ")))
 	}
 	fs.proveFields(e.Type, m, vals, eqs)
-	rt := TyRec{e.Type, idx}
+	rt := TyRec{e.Type, idx, def.Decl.CStruct}
 	for i, inv := range fs.c.tyInvariants(rt) {
 		fs.prove(inv, e.Pos, fmt.Sprintf("this %s breaks the type's invariant", e.Type),
 			fmt.Sprintf("'type %s' requires %s", e.Type, def.Inv[i]))
@@ -847,7 +847,7 @@ func (fs *fstate) borrowIn(e syntax.Expr, copyOK bool) Ty {
 		// An element of an array of a linear enum, borrowed in place.
 		t := fs.index(ie)
 		if !isLinear(t) {
-			if copyOK {
+			if r, isRec := t.(TyRec); copyOK || isRec && r.Copy { // an extern struct: a copy to read
 				return t
 			}
 			errf(ie.Pos, "'%s' is %s, which is copied rather than borrowed", describe(ie), shape(t))
@@ -871,7 +871,7 @@ func (fs *fstate) borrowIn(e syntax.Expr, copyOK bool) Ty {
 	}
 	if !ok {
 		t := fs.infer(e)
-		if copyOK && !isLinear(t) {
+		if r, isRec := t.(TyRec); copyOK && !isLinear(t) || isRec && r.Copy {
 			return t
 		}
 		if isLinear(t) {
@@ -1324,7 +1324,7 @@ func joinTy(c static.Term, x, y Ty) Ty {
 			for i := range a.Idx {
 				idx[i] = static.Ite(c, a.Idx[i], b.Idx[i])
 			}
-			return TyRec{a.Name, idx}
+			return TyRec{a.Name, idx, a.Copy}
 		}
 	case TyEnum:
 		if b, ok := y.(TyEnum); ok && a.Name == b.Name {
@@ -1423,7 +1423,7 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 		if fs.ghost {
 			errf(s.Pos, "lemmas cannot take records apart")
 		}
-		if fs.sig.Decl.Owner != s.Type {
+		if fs.sig.Decl.Owner != s.Type && !fs.c.isCStruct(s.Type) {
 			throw(diag.Errorf(s.Pos, "only functions inside 'impl %s' can take %s %s apart", s.Type, article(s.Type), s.Type).
 				Note("outside the impl block, use its functions; this keeps every %s change going through them", s.Type))
 		}

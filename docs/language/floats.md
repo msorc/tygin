@@ -324,6 +324,14 @@ The tests in `examples/f32.tgn` check this at run time: ten additions of
 `0.1f32` give `1.0000001`, where computing in double and rounding once
 would give `1.0`.
 
+At the [C boundary](ffi.md) an f32 is a C `float` everywhere: an extern
+fn's parameter or result, an `arr(f32, n)` buffer (`const float *`), an
+[extern struct](ffi.md#extern-struct) member (`extern struct vec2 { x:
+f32, y: f32 }` is C's `{ float x, y; }`; its reads carry no static
+value) and a [callback](ffi.md#callbacks-c-calling-tygin)'s parameter or
+result. Prototypes are always declared, so nothing is promoted to
+`double`.
+
 **Printing** an f32 writes the shortest decimal that reads back as the
 same f32 (`0.1f32` prints `0.1`, `to_float(0.1f32)` prints
 `0.10000000149011612`), with the same rules as for floats otherwise

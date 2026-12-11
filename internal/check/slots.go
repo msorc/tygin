@@ -401,7 +401,7 @@ func (c *checker) slotField(slots map[string]int, params []*static.Var, fd *Fiel
 		for q, j := range inner.Slots {
 			idx[j] = takeSlot(slots, params, fd, path+"."+q, idx[j])
 		}
-		fd.Ty = TyRec{t.Name, idx}
+		fd.Ty = TyRec{t.Name, idx, t.Copy}
 	case TyEnum:
 		inner := c.enums.at(t.Name)
 		idx := append([]static.Term(nil), t.Idx...)
@@ -427,6 +427,9 @@ func (c *checker) recBody(def *RecDef, look lookupFn) {
 		}
 		seen[f.Name] = true
 		fd := c.elabField(f, look, nil, "record fields")
+		if td.CStruct {
+			c.cstructField(def, f, &fd) // cstruct.go
+		}
 		c.slotField(def.Slots, def.Params, &fd, f.Name)
 		def.Fields = append(def.Fields, fd)
 	}
@@ -907,7 +910,7 @@ func (fs *fstate) setSlots(b *binding, upd map[int]static.Term) {
 		}
 		idx[j] = t
 	}
-	b.ty = TyRec{r.Name, idx}
+	b.ty = TyRec{r.Name, idx, r.Copy}
 	fs.wrote = append(fs.wrote, b)
 }
 
@@ -1264,7 +1267,7 @@ func postRec(ps ParamSig) TyRec {
 			idx[j] = v
 		}
 	}
-	return TyRec{r.Name, idx}
+	return TyRec{r.Name, idx, r.Copy}
 }
 
 // hasContents reports whether writes may change a value of type t in

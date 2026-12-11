@@ -287,7 +287,7 @@ func (fs *fstate) poisonLike(t Ty) Ty {
 		for i, x := range t.Idx {
 			idx[i] = fs.poisonVar(x.Sort())
 		}
-		return TyRec{t.Name, idx}
+		return TyRec{t.Name, idx, t.Copy}
 	case TyEnum:
 		idx := make([]static.Term, len(t.Idx))
 		for i, x := range t.Idx {

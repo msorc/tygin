@@ -1,0 +1,7 @@
+// expect: must be the name of a top-level function
+extern fn apply(f: fn(int) -> int, x: int) -> int = "tg_apply"
+fn twice(x: int) -> int requires x < 1000 && x > -1000 = 2 * x
+fn main() {
+  let g: fn(int) -> int = |x| if x < 1000 && x > -1000 { twice(x) } else { 0 };
+  println(apply(g, 4));
+}

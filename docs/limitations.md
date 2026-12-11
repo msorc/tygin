@@ -413,13 +413,24 @@ See [Concurrency](language/concurrency.md),
 See [Calling C](language/ffi.md).
 
 - `extern fn` contracts are trusted (nothing checks the C side, including
-  that it does not write borrowed arrays or keep borrowed handles). No
-  callbacks into Tygin, no variadic functions, no C structs by value
-  (wrap in glue), no facts about float results, and results cannot be
-  arrays, texts or records. Extern handles have no indices, cannot be
-  messages, `var`s or type arguments, and are always live (a C `NULL`
-  must be handled by the C side). C writes to stdout bypass Tygin's task
-  output buffer.
+  that it does not write borrowed arrays or structs or keep borrowed
+  handles). No variadic functions, no unions, no out-parameters or other
+  pointers into C memory (glue that returns a struct), and results
+  cannot be arrays, texts or records. Extern handles have no indices,
+  cannot be messages, `var`s or type arguments, and are always live (a C
+  `NULL` must be handled by the C side). C writes to stdout bypass
+  Tygin's task output buffer.
+- An `extern struct`'s members are trusted to match the C declaration
+  (order and types); it cannot hold arrays, unions or pointers other
+  than `str`, and its float, f32, `str` and nested-struct fields carry
+  no facts (each read is some value of the type).
+- Callbacks are top-level functions only (no closures: a C function
+  pointer has no environment), without `requires`, taking and returning
+  only scalars, extern structs and (as user data) a borrowed handle. A
+  callback that C calls from a thread of its own runs outside the task
+  runtime: in a program with tasks it must not wait (channels, `spawn`,
+  I/O), and nothing checks this. Termination is proved modulo
+  callbacks, as for any function value.
 
 ## Modules, packages and tools
 

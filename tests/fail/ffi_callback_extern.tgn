@@ -1,0 +1,6 @@
+// expect: is an extern fn: pass a Tygin function
+extern fn apply(f: fn(int) -> int, x: int) -> int = "tg_apply"
+extern fn c_labs(x: int) -> int = "labs"
+fn main() {
+  println(apply(c_labs, 4));
+}

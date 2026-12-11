@@ -1,0 +1,3 @@
+// expect: cannot take a callback with a parameter of type &arr(int)
+extern fn walk(f: fn(&arr(int, n)) -> int) -> int = "tg_walk"
+fn main() {}

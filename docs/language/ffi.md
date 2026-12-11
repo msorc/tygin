@@ -2,10 +2,15 @@
 
 Tygin compiles to C, so calling C is cheap: an `extern fn` declares a C
 function with a Tygin signature and a contract, an `extern type`
-declares an opaque C handle that is linear like a `file`, and a `link`
-line adds a C library or a C source file to the build. A complete
-example is [examples/ffi.tgn](../../examples/ffi.tgn) with its glue
-file [examples/ffi_glue.c](../../examples/ffi_glue.c).
+declares an opaque C handle that is linear like a `file`, an `extern
+struct` declares a C struct passed by value, a parameter of function
+type is a callback C can call, and a `link` line adds a C library or a
+C source file to the build. A complete example is
+[examples/ffi.tgn](../../examples/ffi.tgn) with its glue file
+[examples/ffi_glue.c](../../examples/ffi_glue.c);
+[examples/ffi_callbacks.tgn](../../examples/ffi_callbacks.tgn) (glue:
+[examples/ffi_callbacks_glue.c](../../examples/ffi_callbacks_glue.c))
+shows structs and callbacks in the shape of a game library's API.
 
 ## `extern fn`
 
@@ -83,10 +88,15 @@ type has one C representation:
 | `&arr(int, n)` | `const int64_t *data, int64_t len` | `&arr(bool, n)`: `const bool *`; `&arr(float, n)`: `const double *`; `&arr(f32, n)`: `const float *`; `&arr(u8, n)`: `const uint8_t *` (likewise the other fixed widths) |
 | `arr(int, n)` | `int64_t *data, int64_t len` | likewise `bool *`, `double *`; C owns the buffer and must `free(data)` |
 | an extern type, owned or `&` | `void *` | |
+| an extern struct `s` | the struct, by value | [below](#extern-struct) |
+| `&s` (an extern struct) | `const struct *` | C must not write it |
+| `&arr(s, n)` / `arr(s, n)` | `const struct *data, int64_t len` / `struct *data, int64_t len` | a contiguous array of the structs (a vertex buffer); C frees an owned one |
+| `fn(..) -> ..` | a C function pointer | a [callback](#callbacks-c-calling-tygin) |
 
-Results are `int`, `nat`, a fixed-width int, `bool`, `float`, `f32`, `str`, unit or an extern type: C
-cannot build a Tygin array, text or record. Anything else in a
-signature is an error that lists these types.
+Results are `int`, `nat`, a fixed-width int, `u64`, `bool`, `float`,
+`f32`, `str`, unit, an extern type or an extern struct: C cannot build
+a Tygin array, text or record. Anything else in a signature is an error
+that lists these types.
 
 Math functions of libm can be called directly with `link "m"`:
 
@@ -190,6 +200,167 @@ always "live", so let the drop function accept `NULL` and add an extern
 fn that tells whether the handle is usable, e.g.
 `extern fn session_ok(c: &session) -> bool`.
 
+## `extern struct`
+
+```tygin
+extern struct vec2 {
+  x: f32,
+  y: f32,
+}
+
+extern struct div_t {
+  quot: i32,
+  rem: i32,
+}
+
+extern fn c_div(n: i32, d: i32) -> (q: div_t)
+  requires d > 0 && n >= 0
+  ensures q.quot * d + q.rem == n && 0 <= q.rem && q.rem < d
+  = "div"
+
+extern fn vlen(v: vec2) -> f32 = "tg_vlen"  // float tg_vlen(vec2)
+
+fn main() {
+  let q = c_div(47, 5);
+  assert q.rem < 5;  // from the ensures
+  println(q);        // div_t { quot: 9, rem: 2 }
+  let v = vec2 { x: 3.0f32, y: 4.0f32 };
+  println(v.x);
+}
+```
+
+An extern struct declares a C struct by its members, **in C's order**,
+so that a value can be passed to C and returned from C by value. The
+fields are:
+
+| Field type | C member |
+|---|---|
+| `int`, `nat`, `u64` | `int64_t`, `int64_t`, `uint64_t` |
+| `u8`, `u16`, `u32`, `i8`, `i16`, `i32` | `uint8_t`, ..., `int32_t` (C's `int` is `i32`, `unsigned char` is `u8`) |
+| `bool` | `bool` (C's `_Bool`; a C `int` flag is an `i32` field) |
+| `float`, `f32` | `double`, `float` |
+| `str` | `const char *` (never freed) |
+| another extern struct | that struct, nested by value |
+
+cgen writes the struct itself, so no header is needed: its layout is the
+C compiler's for those member types in that order, which is the layout
+of every C struct declared with the same member types (`typedef struct
+{ float x, y; } Vector2;` is `extern struct vec2 { x: f32, y: f32 }`).
+Writing the members in another order, or leaving one out, gives a
+different layout, and nothing can check that against the C header.
+
+In Tygin an extern struct is a plain value, unlike a record:
+
+- it owns nothing, so it is **copied** freely (`let w = v;` keeps `v`),
+  needs no `free`, can be held in `var`s, arrays (`arr_new(4, v)`),
+  enum payloads and type arguments (`option[vec2]`);
+- **any function** builds one (`vec2 { x: 1.0f32, y: 2.0f32 }`, every
+  field given), reads its fields (`v.x`), takes it apart (`let vec2 { x,
+  y } = v;`) and writes a field of a local one (`var w = v; w.x =
+  0.5f32;`);
+- each **int and bool field is also an index** of the same name, so a
+  field read knows its value and contracts name fields directly:
+  `requires r.w > 0`, `ensures q.quot * d + q.rem == n`,
+  `fn width(r: &size) -> int(r.w)`. A fixed-width field's range is
+  proved where a value is built and known for every value. Float and
+  `f32` fields (unlike a local float), `str` and nested-struct fields
+  carry no facts: each read is some value of the field's type. Because every int field is
+  an index, a function cannot change one through a `&s` parameter (as
+  for any indexed record field): take the struct by value and return
+  the new one;
+- `==` and `print` work field by field, like a record's.
+
+A `&s` parameter of an extern fn passes a `const` pointer to the
+caller's struct (or to a copy of a struct built in the call); like a
+borrowed array, C must not write it. An array of structs (`&arr(vec2,
+n)`) passes the elements as one C array.
+
+## Callbacks: C calling Tygin
+
+```tygin
+link "glue.c"
+
+extern fn fold(a: &arr(int, n), f: fn(int, int) -> int, acc: int) -> int = "tg_fold"
+
+// int64_t tg_fold(const int64_t *a, int64_t n, int64_t (*f)(int64_t, int64_t), int64_t acc)
+
+fn add_capped(acc: int, x: int) -> int =
+  if 0 <= acc && acc <= 1_000_000 && 0 <= x && x <= 1_000 {
+    acc + x
+  } else {
+    acc
+  }
+
+fn sum(xs: &arr(int, n)) -> int = fold(xs, add_capped, 0)
+```
+
+A parameter of an extern fn with a function type is a C function
+pointer. The argument at each call must be **the name of a top-level
+Tygin function** (not a closure, a local function value or an extern
+fn); cgen gives that function a C-ABI trampoline with exactly the
+pointer's C type, so C calls it like any C function, as many times as
+it likes, also after the extern fn returns.
+
+The callback's type is a plain `fn` without indices or a contract.
+Its parameters cross as in the table above (`bool` is C's `int`,
+`float` a `double`, `f32` a `float`, never promoted) and may be:
+
+- `int`, `nat`, `u64`, a fixed-width int, `bool`, `float`, `f32`;
+- an extern struct, by value;
+- a borrowed extern type, `&h`: C's `void *` user data.
+
+Its result is one of those (not `&h`) or unit (`void`). Nothing that
+owns memory crosses, so linearity holds however often C calls.
+
+The function passed may not have a `requires`: C may call it with any
+values of its parameter types and nothing proves a precondition, so the
+function tests its arguments itself (`add_capped` above). Its `ensures`
+is proved as usual but tells C nothing.
+
+**User data.** A C library that takes a callback usually takes a `void
+*` too and hands it back to every call. Pass an extern type there: the
+callback takes it as `&h` and borrows the handle during the call, so it
+can keep state across calls through extern fns on the handle (the
+[example](../../examples/ffi_callbacks.tgn) counts key presses this
+way):
+
+```tygin
+extern type score drop "tg_score_free"
+extern fn score_add(s: &score, k: int) = "tg_score_add"
+extern fn run_events(s: &score, on_key: fn(&score, i32, bool)) = "tg_run_events"
+// void tg_run_events(void *user, void (*on_key)(void *user, int32_t key, int down))
+
+fn on_key(s: &score, key: i32, down: bool) {
+  if down {
+    score_add(s, key);
+  }
+}
+```
+
+**What is trusted** at a callback, on top of the extern fn's own
+contract: that C calls it with values of the declared C types, that an
+`&h` argument is a live handle of that type (normally the one it was
+given), and that C calls it on a thread that may run Tygin code. The
+safe case is the common one: C calls back **during** the extern fn, on
+the calling thread (a sort comparator, a visitor, an event loop that
+dispatches before it returns). The callback then runs on the calling
+task's stack, and may do anything a Tygin function does.
+
+A callback that C calls from a thread of its own (an audio thread, a
+timer thread) runs outside Tygin's runtime. Pure computation and extern
+fn calls work there, but in a program with [tasks](concurrency.md) it
+must not do anything that can make a task wait (channels, `spawn`,
+sockets, file and console I/O): those need a task, and nothing checks
+this. Likewise, if a callback waits during an extern fn's call, the task
+may resume on another worker thread with the C function's frames still
+on its stack, which breaks C code that keeps per-thread state (an
+OpenGL context, `errno`).
+
+Termination is proved modulo the callback, as for any call through a
+function value: a function that calls an extern fn that calls it back
+is not a recursive call the checker sees, so `decreases` says nothing
+about that loop.
+
 ## Linking: `link`
 
 ```tygin
@@ -213,10 +384,12 @@ glue next to it yourself.
 
 ## What is not covered
 
-- No callbacks (C calling Tygin), no variadic C functions and no C
-  structs by value (wrap such functions in a small glue function with
-  scalar arguments). Facts about float results cannot be stated, since
-  floats never reach the solver.
+- No variadic C functions, no C unions, no pointers to C memory other
+  than handles (out-parameters such as `int *w` need a small glue
+  function that returns a struct), and no arrays inside an extern
+  struct. A callback cannot be a closure, cannot take or return arrays,
+  texts or records. Nothing checks
+  an extern struct's members against the C header.
 - C code runs on the calling task's worker thread. A blocking C call
   blocks that worker; with [tasks](concurrency.md), other tasks run on
   the other workers. C writes to stdout do not go through Tygin's

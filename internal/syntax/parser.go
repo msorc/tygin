@@ -212,6 +212,10 @@ func (p *parser) program() (prog *Program, err *diag.Error) {
 			p.fail(p.peek(), "'import' must come before all declarations")
 		case p.isLink():
 			p.fail(p.peek(), "'link' must come before all declarations (with the imports)")
+		case p.is("extern") && p.peekN(1).Kind == Ident && p.peekN(1).Text == "struct":
+			td := p.externStruct()
+			prog.Types = append(prog.Types, td)
+			it.Type = td
 		case p.is("extern") && p.peekN(1).Text == "type":
 			xd := p.externType()
 			prog.Externs = append(prog.Externs, xd)
@@ -361,6 +365,53 @@ func (p *parser) externType() *ExternTypeDecl {
 	p.accept(";")
 	p.end(xd)
 	return xd
+}
+
+// externStruct parses 'extern struct name { field: T, ... }': a C
+// struct passed by value. Each int-like or bool field becomes an index
+// of the same name (int(x) is the field x), so contracts can state facts
+// about fields and every value knows its own (check/cstruct.go).
+func (p *parser) externStruct() *TypeDecl {
+	t := p.expect("extern")
+	p.next() // struct
+	name := p.ident("a struct name")
+	td := &TypeDecl{Pos: t.Pos, Name: name.Text, CStruct: true}
+	if p.is("(") || p.is("[") {
+		p.fail(p.peek(), "an extern struct takes no indices or type parameters: each int or bool field is an index of its own (s.x)")
+	}
+	p.lay.Opens[td] = p.expect("{").Pos
+	for !p.is("}") {
+		fn := p.ident("a field name")
+		p.expect(":")
+		ty := p.typ()
+		td.Fields = append(td.Fields, FieldDecl{Name: fn.Text, Ty: ty, Pos: fn.Pos})
+		switch ty := ty.(type) {
+		case *TInt:
+			if ty.Idx != nil {
+				p.fail(Token{Pos: ty.Pos, Text: "int"}, "a field of an extern struct is a plain C value: write 'int', not an index")
+			}
+			td.Params = append(td.Params, StaticParam{Name: fn.Text, Sort: "int", Pos: fn.Pos})
+		case *TNat, *TU64:
+			if u, ok := ty.(*TU64); ok && u.Idx != nil {
+				p.fail(Token{Pos: u.Pos, Text: "u64"}, "a field of an extern struct is a plain C value: write 'u64', not an index")
+			}
+			td.Params = append(td.Params, StaticParam{Name: fn.Text, Sort: "int", Pos: fn.Pos})
+		case *TBool:
+			if ty.Idx != nil {
+				p.fail(Token{Pos: ty.Pos, Text: "bool"}, "a field of an extern struct is a plain C value: write 'bool', not an index")
+			}
+			td.Params = append(td.Params, StaticParam{Name: fn.Text, Sort: "bool", Pos: fn.Pos})
+		}
+		if !p.accept(",") {
+			break
+		}
+	}
+	if len(td.Fields) == 0 {
+		p.fail(p.peek(), "an extern struct needs at least one field: C has no empty structs")
+	}
+	p.expect("}")
+	p.end(td)
+	return td
 }
 
 // cIdent tells whether s is a C identifier.
@@ -546,7 +597,7 @@ func (p *parser) decl1() *FnDecl {
 	switch {
 	case t.Kind == Keyword && t.Text == "extern":
 		if !p.is("fn") {
-			p.fail(p.peek(), "expected 'fn' or 'type' after 'extern', found %s", p.peek())
+			p.fail(p.peek(), "expected 'fn', 'type' or 'struct' after 'extern', found %s", p.peek())
 		}
 		p.next()
 		d.Kind, d.Extern = KFn, true

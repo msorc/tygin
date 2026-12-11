@@ -1522,8 +1522,9 @@ fn main() {
 - C sees `int` as `int64_t`, `bool` as `bool`, `float` as `double`, `f32` as `float`,
   `str` as `const char *`, `&text(n)` / `&arr(int|bool|float, n)` as a
   `const` pointer plus an `int64_t` length (owned ones as a pointer C
-  must `free`), an extern type as `void *`. Results: int, nat, bool,
-  float, str, unit or an extern type. libm: `link "m"` and
+  must `free`), an extern type as `void *`, `f32` as `float`, an extern
+  struct as the struct. Results: int, nat, a fixed width, u64, bool,
+  float, f32, str, unit, an extern type or an extern struct. libm: `link "m"` and
   `extern fn c_gamma(x: float) -> float = "tgamma"`; a built-in name (`pow`, `sqrt`) needs
   another Tygin name: `extern fn c_pow(x: float, y: float) -> float = "pow"`.
 - The `ensures` is trusted, like an axiom: state only what the C code
@@ -1541,6 +1542,39 @@ type tally { name: str, hits: counter }   // records and payloads may hold handl
 
   Handles cannot be `var`s, messages or type arguments; arrays hold them
   through a slot enum.
+
+- C structs by value: `extern struct vec2 { x: f32, y: f32 }` lists the
+  members in C's order (int, nat, u8..i32, u64, bool, float, `f32` = C
+  float, str, other extern structs). Values are copyable, built and
+  read anywhere (`vec2 { x: 1.0f32, y: 2.0f32 }`, `v.x`, `let vec2 { x, y } =
+  v;`), held in arrays and `var`s; extern fns take them by value, as
+  `&s` (const pointer) or `&arr(s, n)`, and return them. Each int/bool
+  field is an index, so contracts name fields:
+
+```
+extern struct div_t { quot: i32, rem: i32 }
+extern fn c_div(n: i32, d: i32) -> (q: div_t)
+  requires d > 0 && n >= 0
+  ensures q.quot * d + q.rem == n
+  = "div"
+fn area(s: size) -> int requires s.w >= 0 && s.w <= 1000 = s.w * s.w
+```
+
+- Callbacks: an extern fn parameter `f: fn(int, int) -> int` is a C
+  function pointer; pass the *name of a top-level fn* (no closures, no
+  `requires` on it: test the arguments in its body). Callback params and
+  results: ints, bool (C int), float (double), f32 (float), extern structs; a
+  borrowed handle `&h` is C's `void *` user data:
+
+```
+extern fn run_events(s: &score, on_key: fn(&score, i32, bool)) = "tg_run_events"
+fn on_key(s: &score, key: i32, down: bool) { if down { score_add(s, key); } }
+// main: run_events(s, on_key);
+```
+
+  Trusted: C calls it with the declared types, during the extern call on
+  the same thread (a callback from C's own thread must not wait:
+  channels, spawn, I/O under tasks).
 
 ## Gradual verification
 

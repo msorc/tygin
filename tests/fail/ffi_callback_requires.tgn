@@ -1,0 +1,6 @@
+// expect: has a 'requires', so it cannot be the callback
+extern fn apply(f: fn(int) -> int, x: int) -> int = "tg_apply"
+fn half(x: int) -> int requires x >= 0 = x / 2
+fn main() {
+  println(apply(half, 4));
+}

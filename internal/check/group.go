@@ -226,7 +226,9 @@ func (c *checker) linearity(enums []*syntax.EnumDecl, recs []*syntax.TypeDecl) {
 				return false
 			case t.Name == "sender" || t.Name == "receiver" || t.Name == "text" || isHandleName(t.Name) || syntax.IsDyn(t.Name):
 				return true
-			case isRec[t.Name] != nil || c.genRecs[t.Name] != nil || c.externs[t.Name] != nil:
+			case isRec[t.Name] != nil:
+				return !isRec[t.Name].CStruct // an extern struct is a copyable C value
+			case c.genRecs[t.Name] != nil || c.externs[t.Name] != nil:
 				return true
 			case isEnum[t.Name] != nil:
 				return lin[t.Name]
@@ -241,7 +243,7 @@ func (c *checker) linearity(enums []*syntax.EnumDecl, recs []*syntax.TypeDecl) {
 				}
 			default:
 				if def, ok := c.recs.get(t.Name); ok && def != nil {
-					return true
+					return !def.Decl.CStruct
 				}
 				if def, ok := c.enums.get(t.Name); ok && def != nil && isEnum[t.Name] == nil {
 					return def.Linear // an instance made already

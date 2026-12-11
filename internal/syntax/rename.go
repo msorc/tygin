@@ -76,6 +76,17 @@ func Rename(prog *Program, f func(name string, pos diag.Pos) string, method func
 	}
 }
 
+// VisitTypes calls visit on every type written in d (its signature
+// and its body: annotations, closures, type arguments), outer types
+// before the types inside them.
+func VisitTypes(d *FnDecl, visit func(TypeExpr)) {
+	same := func(n string, _ diag.Pos) string { return n }
+	r := &renamer{f: same, method: func(n string) string { return n }, visit: visit}
+	name, trait, owner := d.Name, d.Trait, d.Owner
+	r.decl(d)
+	d.Name, d.Trait, d.Owner = name, trait, owner
+}
+
 // decl renames inside a function declaration. A method of 'impl Tr for
 // T' keeps its name: it is matched with the trait's method by name.
 func (r *renamer) decl(d *FnDecl) {
@@ -120,6 +131,7 @@ func (r *renamer) bounds(sps []StaticParam) {
 type renamer struct {
 	f       func(string, diag.Pos) string
 	method  func(string) string
+	visit   func(TypeExpr)  // set by VisitTypes: called on every type
 	locals  map[string]bool // values: parameters, lets, bindings, indices
 	tparams map[string]bool // type parameters
 }
@@ -446,6 +458,9 @@ func (r *renamer) expr(e Expr) {
 
 // ty renames the named types in t, in place, and returns it.
 func (r *renamer) ty(t TypeExpr) TypeExpr {
+	if r.visit != nil && t != nil {
+		r.visit(t)
+	}
 	switch t := t.(type) {
 	case *TInt:
 		r.expr(t.Idx)

@@ -746,6 +746,11 @@ type TypeDecl struct {
 	Params     []StaticParam
 	Requires   []Expr // invariant on the indices
 	Fields     []FieldDecl
+	// CStruct marks 'extern struct name { fields }': a C struct passed
+	// by value across the FFI. Its values are copyable and built
+	// anywhere; the parser gives it one index per int and bool field,
+	// named like the field (check/cstruct.go).
+	CStruct bool
 }
 
 // EnumDecl declares a sum type. An enum without index parameters is

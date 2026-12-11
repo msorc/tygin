@@ -1,0 +1,10 @@
+// expect: assertion may not hold
+extern struct div_t { quot: i32, rem: i32 }
+extern fn c_div(n: i32, d: i32) -> (q: div_t)
+  requires d != 0 && n > -2_147_483_648
+  ensures q.quot * d + q.rem == n
+  = "div"
+fn main() {
+  let q = c_div(17, 5);
+  assert q.rem == 2;  // not stated by the ensures: C's value is unknown
+}

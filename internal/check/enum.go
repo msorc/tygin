@@ -257,7 +257,7 @@ func (c *checker) namedType(t *syntax.TNamed, look lookupFn, implicit implicitFn
 		return idx
 	}
 	if def, ok := c.recs.get(t.Name); ok {
-		return TyRec{t.Name, indices("type", def.Params, def.ParamEnums, def.Extra)}
+		return TyRec{t.Name, indices("type", def.Params, def.ParamEnums, def.Extra), def.Decl.CStruct}
 	}
 	if def, ok := c.enums.get(t.Name); ok {
 		if def.slots == slotsPending {

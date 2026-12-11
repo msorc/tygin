@@ -1022,7 +1022,7 @@ func (c *checker) elabParam(s *Sig, d *syntax.FnDecl, p syntax.Param, names map[
 				case "len":
 					display = "len(" + name + ")"
 				}
-			} else if sort.IsArray() || strings.HasPrefix(display, "len(") {
+			} else if sort.IsArray() || strings.HasPrefix(display, "len(") || c.isCStruct(t.Name) {
 				display = subDisplay(name, display) // a slot: b.items, len(b.items)
 			}
 			v := c.freshVar(display, sort) // an unnamed universal index
@@ -1034,7 +1034,7 @@ func (c *checker) elabParam(s *Sig, d *syntax.FnDecl, p syntax.Param, names map[
 			if d.Kind != syntax.KFn {
 				errf(t.Pos, "lemmas and axioms take only int, bool and enum parameters")
 			}
-			names[p.Name] = sym{other: "a " + t.Name, fields: c.fieldSyms(c.recs.at(nt.Name), nt.Idx), opaqueVal: true}
+			names[p.Name] = c.cstructSym(sym{other: "a " + t.Name, fields: c.fieldSyms(c.recs.at(nt.Name), nt.Idx), opaqueVal: true}, nt)
 		case TyEnum:
 			if tr, ok := dynOf(nt); ok && d.Kind != syntax.KFn {
 				errf(t.Pos, "lemmas and axioms cannot take the trait object 'dyn %s': it is a runtime value with no indices", tr)
@@ -1283,7 +1283,14 @@ func (c *checker) retComp(s *Sig, d *syntax.FnDecl, name string, single bool, rt
 		bind(sym{arrLen: n, arrData: data, opaque: data == nil, rows: rows, grid: grid})
 		return TyArr{k, n, data}
 	case *syntax.TNamed:
-		nt := c.namedType(t, look, existential, func(_ string, sort static.Sort) *static.Var { return addExist(sort) })
+		nt := c.namedType(t, look, existential, func(d string, sort static.Sort) *static.Var {
+			if c.isCStruct(t.Name) { // a field of an extern struct: r.x
+				v := c.freshVar(subDisplay(display, d), sort)
+				s.RetVars = append(s.RetVars, v)
+				return v
+			}
+			return addExist(sort)
+		})
 		s.Ens = append(s.Ens, c.tyInvariants(nt)...)
 		switch nt := nt.(type) {
 		case TyEnum:
@@ -1291,7 +1298,7 @@ func (c *checker) retComp(s *Sig, d *syntax.FnDecl, name string, single bool, rt
 		case TyChan:
 			bind(sym{other: "a channel endpoint", chanLeft: nt.Count})
 		case TyRec:
-			bind(sym{other: "a " + t.Name, fields: c.fieldSyms(c.recs.at(nt.Name), nt.Idx), opaqueVal: true})
+			bind(c.cstructSym(sym{other: "a " + t.Name, fields: c.fieldSyms(c.recs.at(nt.Name), nt.Idx), opaqueVal: true}, nt))
 		default:
 			if t.Name == "text" || isHandleName(t.Name) {
 				bind(textSym(nt))

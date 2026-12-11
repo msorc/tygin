@@ -1,0 +1,6 @@
+// expect: field 'x' is i32 but the value may not fit
+extern struct pt { x: i32, y: i32 }
+fn main() {
+  let p = pt { x: 3_000_000_000, y: 0 };
+  println(p.x);
+}

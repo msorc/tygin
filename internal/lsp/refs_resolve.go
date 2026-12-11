@@ -28,8 +28,9 @@ func (a *fileAn) resolve(r *rootAn) {
 		if t.Text == "ghost" && i+2 < len(a.toks) && a.toks[i+1].Kind == syntax.Ident && a.toks[i+2].Text == "=" {
 			continue // 'ghost x = e;'
 		}
-		if (t.Text == "by" && a.isP(i+1, "{")) || (t.Text == "reveal" && a.isIdent(i+1) && a.isP(i+2, ";")) || (t.Text == "opaque" && a.isK(i+1, "spec")) {
-			continue // 'assert e by { }', 'reveal f;', 'opaque spec fn': contextual keywords
+		if (t.Text == "by" && a.isP(i+1, "{")) || (t.Text == "reveal" && a.isIdent(i+1) && a.isP(i+2, ";")) || (t.Text == "opaque" && a.isK(i+1, "spec")) ||
+			(t.Text == "struct" && a.isK(i-1, "extern")) {
+			continue // 'assert e by { }', 'reveal f;', 'opaque spec fn', 'extern struct': contextual keywords
 		}
 		name := t.Text
 		var u *unit

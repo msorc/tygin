@@ -1,0 +1,6 @@
+// expect: the value of field 'w' does not match
+extern struct size { w: i32, h: i32 }
+fn widen(s: &size) {
+  s.w = 10;  // an int field is an index: return a new struct instead
+}
+fn main() {}

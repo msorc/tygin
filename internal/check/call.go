@@ -378,6 +378,9 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 		}
 		eqs = append(eqs, pending{want, have, pos, param})
 	}
+	if cd.Extern {
+		fs.callbackArgs(e, callee) // callback.go
+	}
 	if tys == nil {
 		tys = make([]Ty, len(e.Args))
 		for i, p := range callee.Params {

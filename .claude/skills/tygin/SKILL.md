@@ -417,7 +417,12 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   [references/patterns.md](references/patterns.md#collections-vec-map-set-deque).
 - **C libraries**: `extern fn f(x: int) -> (r: int) requires P ensures Q
   = "c_symbol"` binds a C function (requires proved, ensures trusted);
-  `extern type session drop "session_close"` is a linear handle; `link "m"` /
+  `extern type session drop "session_close"` is a linear handle;
+  `extern struct vec2 { x: f32, y: f32 }` is a C struct by value
+  (copyable; int fields are indices: `ensures r.quot * d + r.rem == n`);
+  a param `f: fn(int) -> bool` is a C callback (pass a top-level fn's
+  name, no closures, no `requires`; `&h` param = C's `void *` user
+  data); `link "m"` /
   `link "glue.c"` at the top adds a library or C file to the build. See
   [references/syntax.md](references/syntax.md#calling-c).
 - **Fallible steps**: return `result[T, E]` (built in: `Ok(v)`,

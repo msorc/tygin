@@ -1,0 +1,3 @@
+// expect: a field of an extern struct is a plain C value
+extern struct pt { x: int(3), y: int }
+fn main() {}

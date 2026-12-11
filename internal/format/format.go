@@ -456,10 +456,13 @@ func (p *printer) flatExpr(e syntax.Expr) string {
 
 func (p *printer) typeDecl(td *syntax.TypeDecl) {
 	head := "type " + td.Name
+	if td.CStruct {
+		head = "extern struct " + td.Name // its indices are implicit
+	}
 	if len(td.TypeParams) > 0 {
 		head += "[" + staticParams(td.TypeParams) + "]"
 	}
-	if len(td.Params) > 0 {
+	if len(td.Params) > 0 && !td.CStruct {
 		head += "(" + staticParams(td.Params) + ")"
 	}
 	var reqs []string

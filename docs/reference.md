@@ -24,6 +24,7 @@ ordinary names):
 | `overflow` | `overflow off`, `overflow warn`, `overflow check` at the top of a file | the file's overflow mode ([Overflow](language/overflow.md#overflow-checking)) |
 | `link` | `link "m"`, `link "glue.c"` at the top of a file | add a C library or C file to the build ([Calling C](language/ffi.md#linking-link)) |
 | `drop` | `extern type h drop "c_free"` | the C function `free(h)` calls ([Calling C](language/ffi.md)) |
+| `struct` | `extern struct s { x: f32 }` | a C struct passed by value ([Calling C](language/ffi.md#extern-struct)) |
 | `trait` | `trait Name: Super { fn m(x: &Self) -> int }` | a user-defined bound, with optional supertraits ([Traits](language/traits.md)) |
 | `for` (in `impl`) | `impl Hash for point { ... }`, `impl[T: Hash] Hash for option[T]` | an impl of a trait for a type, or a generic impl ([Traits](language/traits.md#generic-impls)) |
 | `dyn` | `dyn Shape` (a type), `dyn Shape(x)` (packs `x`) | a trait object: some type with an impl, methods dispatched at run time ([Traits](language/traits.md#trait-objects)) |
@@ -89,6 +90,7 @@ Comments are `// ...` and `/* ... */`.
 | `arr(arr(int), n)` | an array of rows of any lengths: `g[i][j]` reads and writes in place, `len(g[i])` is tracked, and for rows of ints, fixed widths, simple enums and texts (their lengths) the contents too (`g[i][j]`, `old(g)[i][j]` in contracts; spec fn and lemma parameters `g: arr(arr(int))`) | [Arrays](language/arrays.md#contents-of-rows) |
 | `arr(arr(text), n)`, `arr(arr(order), n)` | rows of linear values: `g[i][j]` borrows in place, `replace(g[i], j, v)`, `free(g)` frees every element | [Arrays](language/arrays.md#rows-of-linear-values) |
 | extern `h` | an opaque linear C handle (`extern type h drop "f"`) | [Calling C](language/ffi.md) |
+| extern struct `s` | a C struct by value (`extern struct s { x: f32, n: i32 }`): copyable, built and read anywhere, its int and bool fields are indices (`s.n` in contracts) | [Calling C](language/ffi.md#extern-struct) |
 | `Self` | the impl's type, in a trait | [Traits](language/traits.md) |
 | `dyn Tr` | a trait object: linear, a value of any type with an impl of the (object-safe) trait `Tr`; `&dyn Tr` borrows | [Traits](language/traits.md#trait-objects) |
 
@@ -170,6 +172,8 @@ their length (`len(s)`, `s[i..j]`): `sorted(a[lo..hi])` passes `hi - lo` along.
 | `dyn Tr(x)` | packs `x` (its type has an impl of `Tr`) into a trait object; `m(d)` calls the packed type's impl; `free(d)` | [Traits](language/traits.md#trait-objects) |
 | `extern fn f(x: int) -> int requires P ensures Q = "c_name"` | a C function with a trusted contract | [Calling C](language/ffi.md) |
 | `extern type h drop "c_free"` | an opaque linear C handle | [Calling C](language/ffi.md) |
+| `extern struct s { f: T, .. }` | a C struct passed by value; fields int, nat, fixed widths, u64, bool, float, f32, str or extern structs, in C's order | [Calling C](language/ffi.md#extern-struct) |
+| `extern fn f(cb: fn(int) -> bool) ..` | a callback parameter: a C function pointer; the argument is the name of a top-level fn without `requires` | [Calling C](language/ffi.md#callbacks-c-calling-tygin) |
 
 ## Statements and expressions
 

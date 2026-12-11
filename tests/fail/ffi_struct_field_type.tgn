@@ -1,0 +1,3 @@
+// expect: cannot hold a field of type arr(int)
+extern struct buf { data: arr(int), n: int }
+fn main() {}

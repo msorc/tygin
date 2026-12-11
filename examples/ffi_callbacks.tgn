@@ -1,0 +1,142 @@
+// C structs by value and callbacks (C calling Tygin), against a glue
+// file shaped like a game library's API (ffi_callbacks_glue.c) and the
+// C library's div. An extern struct is a plain copyable value whose int
+// and bool fields are indices, so contracts can talk about them; a
+// callback is a top-level Tygin function passed as a C function pointer.
+link "ffi_callbacks_glue.c"
+
+// C structs, declared by their members in C's order. f32 is C's float.
+extern struct vec2 {
+  x: f32,
+  y: f32,
+}
+
+extern struct body {
+  pos: vec2,
+  vel: vec2,
+}
+
+extern struct rect {
+  lo: vec2,
+  hi: vec2,
+}
+
+extern struct color {
+  r: u8,
+  g: u8,
+  b: u8,
+  a: u8,
+}
+
+// From the C library: div_t is { int quot; int rem; }. The ensures is
+// trusted, and it names the result's fields like indices.
+extern struct div_t {
+  quot: i32,
+  rem: i32,
+}
+
+extern fn c_div(n: i32, d: i32) -> (q: div_t)
+  requires d > 0 && n >= 0
+  ensures q.quot * d + q.rem == n && 0 <= q.rem && q.rem < d
+  = "div"
+
+// Structs in and out by value, by pointer (&), and in arrays.
+extern fn body_step(b: body, dt: f32) -> body = "tg_body_step"
+extern fn rect_contains(r: &rect, p: vec2) -> bool = "tg_rect_contains"
+extern fn centroid(ps: &arr(vec2, n)) -> vec2 = "tg_centroid"
+extern fn mix(a: color, b: color) -> color = "tg_mix"
+
+// Callbacks: the fn-typed parameters are C function pointers.
+extern fn fold(a: &arr(int, n), f: fn(int, int) -> int, acc: int) -> int = "tg_fold"
+extern fn count_inside(ps: &arr(vec2, n), keep: fn(vec2) -> bool) -> int = "tg_count_inside"
+extern fn twice_f32(f: fn(f32) -> f32, x: f32) -> f32 = "tg_apply_f32"
+
+// A handle passed to C as user data and handed back to the callback.
+extern type score drop "tg_score_free"
+extern fn score_new() -> score = "tg_score_new"
+extern fn score_add(s: &score, k: int) = "tg_score_add"
+extern fn score_total(s: &score) -> int = "tg_score_total"
+extern fn score_presses(s: &score) -> int = "tg_score_presses"
+extern fn run_events(s: &score, on_key: fn(&score, i32, bool)) = "tg_run_events"
+
+// The functions C calls. They take no 'requires': C may pass anything
+// of the declared types, so each tests its arguments itself.
+fn add_capped(acc: int, x: int) -> int =
+  if 0 <= acc && acc <= 1_000_000 && 0 <= x && x <= 1_000 {
+    acc + x
+  } else {
+    acc
+  }
+
+fn in_unit_square(p: vec2) -> bool =
+  0.0f32 <= p.x && p.x <= 1.0f32 && 0.0f32 <= p.y && p.y <= 1.0f32
+
+fn halve(x: f32) -> f32 = x / 2.0f32
+
+fn on_key(s: &score, key: i32, down: bool) {
+  if down {
+    score_add(s, key);
+  }
+}
+
+// A field read knows the field's value: the index of the same name.
+fn width(r: &rect) -> f32 = r.hi.x - r.lo.x
+
+fn area(c: div_t) -> int requires c.quot >= 0 && c.quot <= 1000 =
+  c.quot * c.quot
+
+fn points() -> arr(vec2, 4) {
+  let ps = arr_new(4, vec2 { x: 0.5f32, y: 0.5f32 });
+  ps[1] = vec2 { x: 2.0f32, y: 0.5f32 };
+  ps[2] = vec2 { x: 0.25f32, y: 1.0f32 };
+  ps[3] = vec2 { x: 1.25f32, y: 2.0f32 };
+  ps
+}
+
+fn main() {
+  // A body falling for three steps of 0.25 s.
+  var b = body { pos: vec2 { x: 0.0f32, y: 10.0f32 }, vel: vec2 { x: 2.0f32, y: 0.0f32 } };
+  for i in 0..3 {
+    b = body_step(b, 0.25f32);
+  }
+  println(b.pos);
+  let box = rect { lo: vec2 { x: 0.0f32, y: 0.0f32 }, hi: vec2 { x: 4.0f32, y: 8.0f32 } };
+  println(rect_contains(box, b.pos));
+  println(width(box));
+  let ps = points();
+  println(centroid(ps));
+  println(count_inside(ps, in_unit_square));
+  println(mix(color { r: 255, g: 0, b: 0, a: 255 }, color { r: 0, g: 0, b: 255, a: 255 }));
+  let xs = arr_new(10, 7);
+  println(fold(xs, add_capped, 0));
+  println(twice_f32(halve, 3.0f32));
+  free(xs);
+  free(ps);
+  let s = score_new();
+  run_events(s, on_key);
+  println(f"score {score_total(s)} after {score_presses(s)} presses");
+  free(s);
+  let q = c_div(47, 5);
+  assert q.quot * 5 + q.rem == 47 && q.rem < 5;  // from the ensures
+  println(q);
+  println(area(c_div(36, 6)));
+}
+
+test fn structs_cross_by_value() {
+  let c = mix(color { r: 200, g: 100, b: 0, a: 0 }, color { r: 0, g: 50, b: 0, a: 0 });
+  expect_eq(c, color { r: 100, g: 75, b: 0, a: 255 });
+  let ps = points();
+  expect_eq(centroid(ps), vec2 { x: 1.0f32, y: 1.0f32 });
+  expect_eq(count_inside(ps, in_unit_square), 2);
+  free(ps);
+  expect_eq(c_div(47, 5), div_t { quot: 9, rem: 2 });
+  expect_eq(twice_f32(halve, 3.0f32), 0.75f32);
+}
+
+test fn callbacks_with_user_data() {
+  let s = score_new();
+  run_events(s, on_key);
+  expect_eq(score_total(s), 32 + 65 + 27);
+  expect_eq(score_presses(s), 3);
+  free(s);
+}
