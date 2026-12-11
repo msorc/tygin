@@ -12,11 +12,23 @@
 // and times in range. A zone is a linear record: free(z) when done.
 //
 // Times after the last listed transition use that rule (a footer of the
-// form std offset [dst [offset], Mm.w.d[/time], Mm.w.d[/time]]); a footer
-// with Julian-day rules (Jn, n) or without rules is not understood and
-// then the last transition's offset holds forever. Files written by
-// recent tzdata versions with "slim" data list transitions only up to the
-// last rule change and rely on the footer.
+// form std offset [dst [offset], start[/time], end[/time]], where a rule
+// is Mm.w.d, Jn (1..365, February 29 not counted) or n (0..365, it is
+// counted)); a footer that is not understood (daylight saving without
+// rules, an abbreviation over 7 bytes) is ignored and the last
+// transition's offset holds forever. Files written by recent tzdata
+// versions with "slim" data list transitions only up to the last rule
+// change and rely on the footer.
+//
+// Abbreviations ("CET", "CEST", "+0530"): tz_abbrev(&z, t). Each one is
+// 1 to 7 bytes of letters, digits, '+' and '-', checked on load and
+// stored packed in an int (the first byte most significant).
+//
+// instant_in_zone(&z, &date) turns a wall-clock date back into an instant:
+// Unique(t), Ambiguous(first, second) when the clock showed it twice (the
+// clocks went back) and Skipped(before, after) when it never showed it
+// (the clocks jumped forward): before is the last instant before the gap
+// and after the first one after it.
 
 import "time"
 
@@ -33,19 +45,34 @@ spec fn tsorted(a: arr(int), k: int) -> bool =
 spec fn offs_ok(a: arr(int), k: int) -> bool =
   forall i :: 0 <= i && i < k ==> off_ok(a[i])
 
-// rule_ok: foot[i..i+4] is a month (1..12), week (1..5, 5 is the last),
-// weekday (0 is Sunday) and a time of day in seconds (+-7 days).
+// rule_ok: foot[i..i+5] is a rule: [i] its kind (0: Mm.w.d, 1: Jn, 2: n),
+// then for kind 0 the month (1..12), week (1..5, 5 is the last) and weekday
+// (0 is Sunday), for kind 1 the day 1..365, for kind 2 the day 0..365; [i+4]
+// is the time of day in seconds (+-7 days).
 spec fn rule_ok(f: arr(int), i: int) -> bool =
-  1 <= f[i] && f[i] <= 12 && 1 <= f[i + 1] && f[i + 1] <= 5 && 0 <= f[i + 2]
-    && f[i + 2] <= 6 && -604800 <= f[i + 3] && f[i + 3] <= 604800
+  0 <= f[i] && f[i] <= 2
+    && (f[i] == 0 ==> 1 <= f[i + 1] && f[i + 1] <= 12 && 1 <= f[i + 2] && f[i + 2] <= 5 && 0 <= f[i + 3] && f[i + 3] <= 6)
+    && (f[i] == 1 ==> 1 <= f[i + 1] && f[i + 1] <= 365)
+    && (f[i] == 2 ==> 0 <= f[i + 1] && f[i + 1] <= 365) && -604800 <= f[i + 4]
+    && f[i + 4] <= 604800
+
+// abbr_ok: a packed abbreviation (1 to 7 bytes, the first most significant).
+spec fn abbr_ok(x: int) -> bool = 1 <= x && x <= 72057594037927935
+
+// abbs_ok: every abbreviation is allowed.
+spec fn abbs_ok(a: arr(int), k: int) -> bool =
+  forall i :: 0 <= i && i < k ==> abbr_ok(a[i])
 
 // foot_ok: the footer array. [0] 1 when there is a footer rule, [1] the
 // standard offset, [2] the daylight offset, [3] 1 when there is daylight
-// saving, [4..8) the rule that starts it, [8..12) the rule that ends it,
-// [12] the offset before the first transition.
+// saving, [4..9) the rule that starts it, [9..14) the rule that ends it,
+// [14] the offset before the first transition, [15] [16] the standard and
+// the daylight abbreviation, [17] the abbreviation before the first
+// transition.
 spec fn foot_ok(f: arr(int)) -> bool =
   0 <= f[0] && f[0] <= 1 && off_ok(f[1]) && off_ok(f[2]) && 0 <= f[3]
-    && f[3] <= 1 && rule_ok(f, 4) && rule_ok(f, 8) && off_ok(f[12])
+    && f[3] <= 1 && rule_ok(f, 4) && rule_ok(f, 9) && off_ok(f[14])
+    && abbr_ok(f[15]) && abbr_ok(f[16]) && abbr_ok(f[17])
 
 // tz_time_ok: the Unix times a zone answers for (a margin of a day and
 // more from the ends of the date range keeps the local date in 1..9999).
@@ -54,18 +81,19 @@ spec fn tz_time_ok(t: int) -> bool = -62135500000 <= t && t < 253402200000
 enum tz_error { NoFile, BadName, TooBig, BadData }
 
 type zone(k)
-  requires k >= 0 && tsorted(times, k) && offs_ok(offs, k) && foot_ok(foot)
+  requires k >= 0 && tsorted(times, k) && offs_ok(offs, k) && abbs_ok(abbs, k) && foot_ok(foot)
 {
   times: arr(int, k),
   offs: arr(int, k),
-  foot: arr(int, 13),
+  abbs: arr(int, k),
+  foot: arr(int, 18),
 }
 
 impl zone {
   // tz_make builds a zone from checked parts.
-  fn tz_make(times: arr(int, k), offs: arr(int, k), foot: arr(int, 13)) -> zone(k)
-    requires tsorted(times, k) && offs_ok(offs, k) && foot_ok(foot)
-  = zone { times: times, offs: offs, foot: foot }
+  fn tz_make(times: arr(int, k), offs: arr(int, k), abbs: arr(int, k), foot: arr(int, 18)) -> zone(k)
+    requires tsorted(times, k) && offs_ok(offs, k) && abbs_ok(abbs, k) && foot_ok(foot)
+  = zone { times: times, offs: offs, abbs: abbs, foot: foot }
 }
 
 // tz_count: the number of transitions the zone lists.
@@ -94,19 +122,28 @@ fn tz_index(z: &zone(k), t: int) -> (r: int)
   lo
 }
 
-// tz_rule_instant: the Unix time at which the rule (month m, week w, weekday
-// d, time of day tod) takes effect in year y, where the clock before it
-// is utoff seconds ahead of UTC.
-fn tz_rule_instant(y: int, m: int, w: int, d: int, tod: int, utoff: int) -> int
-  requires 1 <= y && y <= 9999 && 1 <= m && m <= 12 && 1 <= w && w <= 5 && 0 <= d && d <= 6
-  requires -604800 <= tod && tod <= 604800 && off_ok(utoff)
+// tz_rule_instant: the Unix time at which the rule f[i..i+5] takes effect in
+// year y, where the clock before it is utoff seconds ahead of UTC.
+fn tz_rule_instant(y: int, f: &arr(int, 18), i: int, utoff: int) -> int
+  requires 1 <= y && y <= 9999 && 0 <= i && i <= 9 && rule_ok(f, i) && off_ok(utoff)
 {
-  let first = days_from_civil(y, m, 1);
-  let wd = (first % 7 + 11) % 7;
-  let delta = (d - wd + 7) % 7;
-  let day = 1 + delta + 7 * (w - 1);
-  let day2 = if day > days_in_month(y, m) { day - 7 } else { day };
-  (first + day2 - 1) * 86400 + tod - utoff
+  let first = days_from_civil(y, 1, 1);
+  let tod = f[i + 4];
+  if f[i] == 0 {
+    let m = f[i + 1];
+    let fm = days_from_civil(y, m, 1);
+    let wd = (fm % 7 + 11) % 7;
+    let delta = (f[i + 3] - wd + 7) % 7;
+    let day = 1 + delta + 7 * (f[i + 2] - 1);
+    let day2 = if day > days_in_month(y, m) { day - 7 } else { day };
+    (fm + day2 - 1) * 86400 + tod - utoff
+  } else if f[i] == 1 {
+    let n = f[i + 1];
+    let adj = if n >= 60 && days_in_month(y, 2) == 29 { 1 } else { 0 };
+    (first + n - 1 + adj) * 86400 + tod - utoff
+  } else {
+    (first + f[i + 1]) * 86400 + tod - utoff
+  }
 }
 
 // tz_year: the year of a Unix time at an offset.
@@ -120,20 +157,26 @@ fn tz_year(t: int, off: int) -> (y: int)
   y
 }
 
+// tz_dst: whether the footer's rules put t in daylight saving time.
+fn tz_dst(f: &arr(int, 18), t: int) -> bool
+  requires tz_time_ok(t) && foot_ok(f)
+{
+  if f[3] == 0 {
+    false
+  } else {
+    let y = tz_year(t, f[1]);
+    let s = tz_rule_instant(y, f, 4, f[1]);
+    let e = tz_rule_instant(y, f, 9, f[2]);
+    if s < e { s <= t && t < e } else { !(e <= t && t < s) }
+  }
+}
+
 // tz_rules: the offset at t under the footer's rules.
-fn tz_rules(f: &arr(int, 13), t: int) -> (r: int)
+fn tz_rules(f: &arr(int, 18), t: int) -> (r: int)
   requires tz_time_ok(t) && foot_ok(f)
   ensures off_ok(r)
 {
-  if f[3] == 0 {
-    f[1]
-  } else {
-    let y = tz_year(t, f[1]);
-    let s = tz_rule_instant(y, f[4], f[5], f[6], f[7], f[1]);
-    let e = tz_rule_instant(y, f[8], f[9], f[10], f[11], f[2]);
-    let dst = if s < e { s <= t && t < e } else { !(e <= t && t < s) };
-    if dst { f[2] } else { f[1] }
-  }
+  if tz_dst(f, t) { f[2] } else { f[1] }
 }
 
 // tz_offset: the zone's UTC offset in seconds (east is positive) at the
@@ -144,14 +187,48 @@ fn tz_offset(z: &zone(k), t: int) -> (r: int)
 {
   let i = tz_index(z, t);
   if i < k {
-    if i == 0 { z.foot[12] } else { z.offs[i - 1] }
+    if i == 0 { z.foot[14] } else { z.offs[i - 1] }
   } else if z.foot[0] == 1 {
     tz_rules(z.foot, t)
   } else if k == 0 {
-    z.foot[12]
+    z.foot[14]
   } else {
     z.offs[k - 1]
   }
+}
+
+// tz_abbr_text: the text of a packed abbreviation.
+fn tz_abbr_text(x: int) -> text
+  requires abbr_ok(x)
+{
+  var s = text_of("");
+  var pw = 281474976710656;
+  for j in 0..7 invariant pw >= 1 {
+    let b = x / pw % 256;
+    if b != 0 {
+      s = append_byte(s, b);
+    }
+    pw = if pw >= 256 { pw / 256 } else { 1 };
+  }
+  s
+}
+
+// tz_abbrev: the abbreviation ("CET", "CEST", "+0530") in use at the Unix
+// time t, a new text (free it).
+fn tz_abbrev(z: &zone(k), t: int) -> text
+  requires tz_time_ok(t)
+{
+  let i = tz_index(z, t);
+  let x = if i < k {
+    if i == 0 { z.foot[17] } else { z.abbs[i - 1] }
+  } else if z.foot[0] == 1 {
+    if tz_dst(z.foot, t) { z.foot[16] } else { z.foot[15] }
+  } else if k == 0 {
+    z.foot[17]
+  } else {
+    z.abbs[k - 1]
+  };
+  tz_abbr_text(x)
 }
 
 // date_in_zone: the wall-clock date in the zone at the Unix time t.
@@ -160,6 +237,127 @@ fn date_in_zone(z: &zone(k), t: int) -> date(y, mo, d, h, mi, s)
   ensures off_ok(unix_of(y, mo, d, h, mi, s) - t)
 {
   date_from_unix(t + tz_offset(z, t))
+}
+
+// ---- from a wall-clock date to an instant ----
+
+// tz_local_ok: the wall-clock seconds (the date as if it were UTC) that
+// instant_in_zone answers for: a margin of +-18 hours inside tz_time_ok,
+// so every instant it considers is one the zone answers for.
+spec fn tz_local_ok(l: int) -> bool = -62135435200 <= l && l < 253402135200
+
+// What a wall-clock time was: Unique(t) one instant; Ambiguous(first,
+// second) two (the clocks went back, so the time showed twice); Skipped
+// (before, after) none (the clocks jumped forward over it): before is the
+// last instant before the gap, after the first one after it.
+enum tz_local {
+  Unique(t: int),
+  Ambiguous(first: int, second: int),
+  Skipped(before: int, after: int),
+}
+
+// tz_note records the instant t in st = [count, smallest, second smallest,
+// a gap was found, the last instant before it, the first after it], keeping the two smallest distinct ones.
+fn tz_note(st: &arr(int, 6), t: int) {
+  if st[0] == 0 {
+    st[0] = 1;
+    st[1] = t;
+  } else if t != st[1] {
+    if st[0] == 1 {
+      st[0] = 2;
+      if t < st[1] {
+        st[2] = st[1];
+        st[1] = t;
+      } else {
+        st[2] = t;
+      }
+    } else if t != st[2] {
+      if t < st[1] {
+        st[2] = st[1];
+        st[1] = t;
+      } else if t < st[2] {
+        st[2] = t;
+      }
+    }
+  }
+}
+
+// tz_try: whether the wall-clock seconds l happened with the offset o, that
+// is the zone's offset at l - o is o; if so, note the instant.
+fn tz_try(z: &zone(k), l: int, o: int, st: &arr(int, 6))
+  requires tz_local_ok(l) && off_ok(o)
+{
+  let t = l - o;
+  if tz_offset(z, t) == o {
+    tz_note(st, t);
+  }
+}
+
+// tz_event handles a possible change of offset at the instant T: if T is
+// within 18 hours of l and the offset differs just before and at T, the
+// offset after it is a candidate, and a jump forward over l is a gap.
+fn tz_event(z: &zone(k), l: int, tt: int, st: &arr(int, 6))
+  requires tz_local_ok(l)
+{
+  if l - 64800 < tt && tt <= l + 64800 {
+    let ob = tz_offset(z, tt - 1);
+    let oa = tz_offset(z, tt);
+    if ob != oa {
+      tz_try(z, l, oa, st);
+      if oa > ob && tt + ob <= l && l < tt + oa {
+        st[3] = 1;
+        st[4] = tt - 1;
+        st[5] = tt;
+      }
+    }
+  }
+}
+
+// tz_resolve: the instants at which the zone's clock read l (a date's Unix
+// seconds taken as if it were UTC). Every offset in force within 18 hours
+// of l is tried: the one at the start of the window and the one after each
+// change in it (listed transitions and the footer's rules). A zone file
+// with several changes in one day may show more than two instants; the two
+// earliest are reported.
+fn tz_resolve(z: &zone(k), l: int) -> tz_local
+  requires tz_local_ok(l)
+{
+  let st = arr_new(6, 0);
+  tz_try(z, l, tz_offset(z, l - 64800), st);
+  for i in tz_index(z, l - 64800)..k {
+    tz_event(z, l, z.times[i], st);
+  }
+  if z.foot[0] == 1 && z.foot[3] == 1 {
+    let yl = tz_year(l - 64800, 0);
+    let yh = tz_year(l + 64800, 0);
+    let a = if yl > 1 { yl - 1 } else { 1 };
+    let b = if yh < 9999 { yh + 1 } else { 9999 };
+    for y in a..b + 1 {
+      tz_event(z, l, tz_rule_instant(y, z.foot, 4, z.foot[1]), st);
+      tz_event(z, l, tz_rule_instant(y, z.foot, 9, z.foot[2]), st);
+    }
+  }
+  let r = if st[0] == 1 {
+    Unique(st[1])
+  } else if st[0] >= 2 {
+    Ambiguous(st[1], st[2])
+  } else if st[3] == 1 {
+    Skipped(st[4], st[5])
+  } else {
+    Unique(l - tz_offset(z, l - 64800))
+  };
+  free(st);
+  r
+}
+
+// instant_in_zone: the instants at which the zone's clock showed the
+// wall-clock date x. The last case of tz_resolve (no instant and no gap)
+// cannot happen for a zone whose offsets are as listed; it answers with the
+// offset at the start of the window.
+fn instant_in_zone(z: &zone(k), x: &date(y, mo, d, h, mi, s)) -> tz_local
+  requires tz_local_ok(unix_of(y, mo, d, h, mi, s))
+{
+  tz_resolve(z, date_unix(x))
 }
 
 // ---- reading TZif data ----
@@ -236,31 +434,83 @@ fn tz_offs_check(a: &arr(int, k)) -> (ok: bool)
   ok
 }
 
-fn rule_ok_rt(f: &arr(int, 13), i: int) -> bool(rule_ok(f, i))
-  requires 0 <= i && i <= 8
-= 1 <= f[i] && f[i] <= 12 && 1 <= f[i + 1] && f[i + 1] <= 5 && 0 <= f[i + 2] && f[i + 2] <= 6 && -604800 <= f[i + 3] && f[i + 3] <= 604800
+fn abbr_ok_rt(x: int) -> bool(abbr_ok(x)) = 1 <= x && x <= 72057594037927935
 
-fn foot_check(f: &arr(int, 13)) -> bool(foot_ok(f)) =
+// tz_abbs_check: whether every abbreviation is allowed.
+fn tz_abbs_check(a: &arr(int, k)) -> (ok: bool)
+  ensures ok ==> abbs_ok(a, k)
+{
+  var ok = true;
+  for i in 0..k
+    invariant ok ==> (forall x :: 0 <= x && x < i ==> abbr_ok(a[x]))
+  {
+    if !abbr_ok_rt(a[i]) {
+      ok = false;
+    }
+  }
+  ok
+}
+
+fn rule_ok_rt(f: &arr(int, 18), i: int) -> bool(rule_ok(f, i))
+  requires 0 <= i && i <= 9
+= 0 <= f[i] && f[i] <= 2 && (f[i] != 0 || (1 <= f[i + 1] && f[i + 1] <= 12 && 1 <= f[i + 2] && f[i + 2] <= 5 && 0 <= f[i + 3] && f[i + 3] <= 6)) && (f[i] != 1 || (1 <= f[i + 1] && f[i + 1] <= 365)) && (f[i] != 2 || (0 <= f[i + 1] && f[i + 1] <= 365)) && -604800 <= f[i + 4] && f[i + 4] <= 604800
+
+fn foot_check(f: &arr(int, 18)) -> bool(foot_ok(f)) =
   (f[0] == 0 || f[0] == 1) && off_ok_rt(f[1]) && off_ok_rt(f[2])
-    && (f[3] == 0 || f[3] == 1) && rule_ok_rt(f, 4) && rule_ok_rt(f, 8)
-    && off_ok_rt(f[12])
+    && (f[3] == 0 || f[3] == 1) && rule_ok_rt(f, 4) && rule_ok_rt(f, 9)
+    && off_ok_rt(f[14]) && abbr_ok_rt(f[15]) && abbr_ok_rt(f[16])
+    && abbr_ok_rt(f[17])
 
-// foot_reset: no footer rule (offset 0 until set).
-fn foot_reset(f: &arr(int, 13))
-  ensures f[0] == 0 && f[1] == 0 && f[2] == 0 && f[3] == 0 && rule_ok(f, 4) && rule_ok(f, 8)
+// foot_reset: no footer rule (offset 0 and abbreviation "UTC" until set).
+fn foot_reset(f: &arr(int, 18))
+  ensures f[0] == 0 && f[1] == 0 && f[2] == 0 && f[3] == 0 && rule_ok(f, 4) && rule_ok(f, 9)
+  ensures abbr_ok(f[15]) && abbr_ok(f[16]) && abbr_ok(f[17])
 {
   f[0] = 0;
   f[1] = 0;
   f[2] = 0;
   f[3] = 0;
-  f[4] = 1;
+  f[4] = 0;
   f[5] = 1;
-  f[6] = 0;
+  f[6] = 1;
   f[7] = 0;
-  f[8] = 1;
-  f[9] = 1;
-  f[10] = 0;
-  f[11] = 0;
+  f[8] = 0;
+  f[9] = 0;
+  f[10] = 1;
+  f[11] = 1;
+  f[12] = 0;
+  f[13] = 0;
+  f[14] = 0;
+  f[15] = 5592131;
+  f[16] = 5592131;
+  f[17] = 5592131;
+}
+
+// pack_abbr: the abbreviation t[a..b) (1 to 7 letters, digits, '+' or '-')
+// packed in an int, first byte most significant; -1 if it is not one.
+fn pack_abbr(t: &text(n), a: int, b: int) -> (r: int)
+  requires 0 <= a && a <= b && b <= n
+  ensures r == -1 || abbr_ok(r)
+{
+  if b - a < 1 || b - a > 7 {
+    -1
+  } else {
+    var v = 0;
+    var ok = true;
+    for i in a..b
+      invariant 0 <= v && v < 72057594037927936
+      invariant (i <= a ==> v == 0) && (i <= a + 1 ==> v < 256) && (i <= a + 2 ==> v < 65536)
+      invariant (i <= a + 3 ==> v < 16777216) && (i <= a + 4 ==> v < 4294967296)
+      invariant (i <= a + 5 ==> v < 1099511627776) && (i <= a + 6 ==> v < 281474976710656)
+    {
+      let c = byte_at(t, i);
+      if !(is_alpha(c) || (c >= 48 && c <= 57) || c == 43 || c == 45) {
+        ok = false;
+      }
+      v = v * 256 + c;
+    }
+    if ok && v >= 1 { v } else { -1 }
+  }
 }
 
 // ---- the footer: a POSIX TZ string such as CET-1CEST,M3.5.0,M10.5.0/3 ----
@@ -354,15 +604,35 @@ fn p_hms(t: &text(n), p: int, q: int) -> (v: int, r: int)
   }
 }
 
-// p_rule: "Mm.w.d" or "Mm.w.d/time" at p, below q, into f[i..i+4]; the end,
-// or -1 if malformed or of another form (Jn, n).
-fn p_rule(t: &text(n), p: int, q: int, f: &arr(int, 13), i: int) -> (r: int)
-  requires 0 <= p && p <= q && q <= n && q <= 16777216 && 0 <= i && i <= 8
+// p_tod: the optional "/time" after a rule's day at r, into f[i+4] (7200
+// when absent); the end, or -1 if malformed.
+fn p_tod(t: &text(n), r: int, q: int, f: &arr(int, 18), i: int) -> (e: int)
+  requires 0 <= r && r <= q && q <= n && q <= 16777216 && 0 <= i && i <= 9
+  ensures e == -1 || (r <= e && e <= q)
+{
+  f[i + 4] = 7200;
+  if r < q && byte_at(t, r) == 47 {
+    let (tod, r4) = p_hms(t, r + 1, q);
+    if r4 < 0 {
+      -1
+    } else {
+      f[i + 4] = tod;
+      r4
+    }
+  } else {
+    r
+  }
+}
+
+// p_rule: a rule at p, below q, into f[i..i+5]: "Mm.w.d", "Jn" or "n", each
+// with an optional "/time"; the end, or -1 if malformed.
+fn p_rule(t: &text(n), p: int, q: int, f: &arr(int, 18), i: int) -> (r: int)
+  requires 0 <= p && p <= q && q <= n && q <= 16777216 && 0 <= i && i <= 9
   ensures r == -1 || (p < r && r <= q)
 {
-  if p >= q || byte_at(t, p) != 77 {
+  if p >= q {
     -1
-  } else {
+  } else if byte_at(t, p) == 77 {
     let (m, r1) = p_num(t, p + 1, q);
     if r1 < 0 || r1 >= q || byte_at(t, r1) != 46 {
       -1
@@ -375,44 +645,75 @@ fn p_rule(t: &text(n), p: int, q: int, f: &arr(int, 13), i: int) -> (r: int)
         if r3 < 0 {
           -1
         } else {
-          f[i] = m;
-          f[i + 1] = w;
-          f[i + 2] = d;
-          f[i + 3] = 7200;
-          if r3 < q && byte_at(t, r3) == 47 {
-            let (tod, r4) = p_hms(t, r3 + 1, q);
-            if r4 < 0 {
-              -1
-            } else {
-              f[i + 3] = tod;
-              r4
-            }
-          } else {
-            r3
-          }
+          f[i] = 0;
+          f[i + 1] = m;
+          f[i + 2] = w;
+          f[i + 3] = d;
+          p_tod(t, r3, q, f, i)
         }
       }
     }
+  } else if byte_at(t, p) == 74 {
+    let (n1, r1) = p_num(t, p + 1, q);
+    if r1 < 0 {
+      -1
+    } else {
+      f[i] = 1;
+      f[i + 1] = n1;
+      f[i + 2] = 1;
+      f[i + 3] = 0;
+      p_tod(t, r1, q, f, i)
+    }
+  } else if byte_at(t, p) >= 48 && byte_at(t, p) <= 57 {
+    let (n1, r1) = p_num(t, p, q);
+    if r1 < 0 {
+      -1
+    } else {
+      f[i] = 2;
+      f[i + 1] = n1;
+      f[i + 2] = 1;
+      f[i + 3] = 0;
+      p_tod(t, r1, q, f, i)
+    }
+  } else {
+    -1
   }
 }
 
-// p_footer reads the TZ string in t[p..q) into f[0..12) (f[0] = 0 when it
-// is not understood).
-fn p_footer(t: &text(n), p: int, q: int, f: &arr(int, 13))
+// p_abbr: the abbreviation of the name t[p..r) that p_name found (the
+// letters, or what is between the < >), packed; -1 if it is not allowed.
+fn p_abbr(t: &text(n), p: int, r: int) -> (v: int)
+  requires 0 <= p && p < r && r <= n
+  ensures v == -1 || abbr_ok(v)
+{
+  if byte_at(t, p) == 60 {
+    if r - 1 > p + 1 { pack_abbr(t, p + 1, r - 1) } else { -1 }
+  } else {
+    pack_abbr(t, p, r)
+  }
+}
+
+// p_footer reads the TZ string in t[p..q) into f[0..14) and f[15..17) (f[0]
+// = 0 when it is not understood).
+fn p_footer(t: &text(n), p: int, q: int, f: &arr(int, 18))
   requires 0 <= p && p <= q && q <= n && q <= 16777216
 {
   foot_reset(f);
   let r0 = p_name(t, p, q);
   if r0 >= 0 {
+    let sa = p_abbr(t, p, r0);
     let (v, r1) = p_hms(t, r0, q);
-    if r1 >= 0 {
-      f[1] = -v;
-      f[2] = -v;
+    if sa >= 1 && r1 >= 0 {
       if r1 == q {
         f[0] = 1;
+        f[1] = -v;
+        f[2] = -v;
+        f[15] = sa;
+        f[16] = sa;
       } else {
         let r2 = p_name(t, r1, q);
         if r2 >= 0 {
+          let da = p_abbr(t, r1, r2);
           var dst = -v + 3600;
           var r3 = r2;
           if r3 < q && byte_at(t, r3) != 44 {
@@ -420,14 +721,17 @@ fn p_footer(t: &text(n), p: int, q: int, f: &arr(int, 13))
             dst = -v2;
             r3 = r4;
           }
-          if r3 >= 0 && r3 < q && byte_at(t, r3) == 44 {
+          if da >= 1 && r3 >= 0 && r3 < q && byte_at(t, r3) == 44 {
             let r5 = p_rule(t, r3 + 1, q, f, 4);
             if r5 >= 0 && r5 < q && byte_at(t, r5) == 44 {
-              let r6 = p_rule(t, r5 + 1, q, f, 8);
+              let r6 = p_rule(t, r5 + 1, q, f, 9);
               if r6 == q {
                 f[0] = 1;
+                f[1] = -v;
                 f[2] = dst;
                 f[3] = 1;
+                f[15] = sa;
+                f[16] = da;
               }
             }
           }
@@ -445,10 +749,10 @@ fn tz_magic(t: &text(n), h: int) -> bool
 
 // tz_len: the length of the data block after the header at h (times w
 // bytes wide), or -1 if its counts are not sane.
-fn tz_len(t: &text(n), h: int, w: int) -> (r: int, tc: int, ty: int)
+fn tz_len(t: &text(n), h: int, w: int) -> (r: int, tc: int, ty: int, ch: int)
   requires 0 <= h && h + 44 <= n && (w == 4 || w == 8)
-  ensures -1 <= r && r <= 2000000 && 0 <= tc && 0 <= ty
-  ensures r == -1 || (ty >= 1 && r >= tc * (w + 1) + ty * 6)
+  ensures -1 <= r && r <= 2000000 && 0 <= tc && 0 <= ty && 0 <= ch
+  ensures r == -1 || (ty >= 1 && r >= tc * (w + 1) + ty * 6 + ch)
 {
   let iu = tz_u32(t, h + 20);
   let is = tz_u32(t, h + 24);
@@ -457,21 +761,43 @@ fn tz_len(t: &text(n), h: int, w: int) -> (r: int, tc: int, ty: int)
   let ty = tz_u32(t, h + 36);
   let ch = tz_u32(t, h + 40);
   if tc > 100000 || ty < 1 || ty > 256 || ch > 1024 || lp > 1024 || is > 256 || iu > 256 {
-    (-1, tc, ty)
+    (-1, tc, ty, ch)
   } else {
-    (tc * (w + 1) + ty * 6 + ch + lp * (w + 4) + is + iu, tc, ty)
+    (tc * (w + 1) + ty * 6 + ch + lp * (w + 4) + is + iu, tc, ty, ch)
   }
 }
 
 // tz_zone checks the parts read from a file and builds the zone.
-fn tz_zone(times: arr(int, k), offs: arr(int, k), foot: arr(int, 13)) -> result[zone, tz_error] {
-  if tz_sorted(times) && tz_offs_check(offs) && foot_check(foot) {
-    Ok(tz_make(times, offs, foot))
+fn tz_zone(times: arr(int, k), offs: arr(int, k), abbs: arr(int, k), foot: arr(int, 18)) -> result[zone, tz_error] {
+  if tz_sorted(times) && tz_offs_check(offs) && tz_abbs_check(abbs) && foot_check(foot) {
+    Ok(tz_make(times, offs, abbs, foot))
   } else {
     free(times);
     free(offs);
+    free(abbs);
     free(foot);
     Err(BadData)
+  }
+}
+
+// tz_type_abbr: the packed abbreviation that starts at ai in the block of
+// ch bytes at ab (it must end with a zero byte inside the block); -1 if
+// there is none or it is not allowed.
+fn tz_type_abbr(t: &text(n), ab: int, ch: int, ai: int) -> (r: int)
+  requires 0 <= ab && 0 <= ch && ab + ch <= n && 0 <= ai
+  ensures r == -1 || abbr_ok(r)
+{
+  if ai >= ch {
+    -1
+  } else {
+    var q = ab + ai;
+    while q < ab + ch && byte_at(t, q) != 0
+      invariant ab + ai <= q && q <= ab + ch
+      decreases ab + ch - q
+    {
+      q = q + 1;
+    }
+    if q >= ab + ch { -1 } else { pack_abbr(t, ab + ai, q) }
   }
 }
 
@@ -480,7 +806,7 @@ fn tz_zone(times: arr(int, k), offs: arr(int, k), foot: arr(int, 13)) -> result[
 fn tz_block(t: &text(n), h: int, w: int, v2: bool) -> result[zone, tz_error]
   requires 0 <= h && h + 44 <= n && n <= 16777216 && (w == 4 || w == 8)
 {
-  let (len, tc, ty) = tz_len(t, h, w);
+  let (len, tc, ty, ch) = tz_len(t, h, w);
   let d = h + 44;
   if len < 0 || d + len > n {
     Err(BadData)
@@ -489,6 +815,7 @@ fn tz_block(t: &text(n), h: int, w: int, v2: bool) -> result[zone, tz_error]
     let yb = tb + tc;
     let e = d + len;
     let tyoff = arr_new(ty, 0);
+    let tyab = arr_new(ty, 1);
     var ok = true;
     for j in 0..ty {
       let o = tz_s32(t, yb + 6 * j);
@@ -496,9 +823,16 @@ fn tz_block(t: &text(n), h: int, w: int, v2: bool) -> result[zone, tz_error]
       if !off_ok_rt(o) {
         ok = false;
       }
+      let ab = tz_type_abbr(t, yb + 6 * ty, ch, byte_at(t, yb + 6 * j + 5));
+      if ab >= 1 {
+        tyab[j] = ab;
+      } else {
+        ok = false;
+      }
     }
     let times = arr_new(tc, 0);
     let offs = arr_new(tc, 0);
+    let abbs = arr_new(tc, 1);
     for i in 0..tc {
       times[i] = if w == 4 {
         tz_s32(t, d + 4 * i)
@@ -508,11 +842,12 @@ fn tz_block(t: &text(n), h: int, w: int, v2: bool) -> result[zone, tz_error]
       let ix = byte_at(t, tb + i);
       if ix < ty {
         offs[i] = tyoff[ix];
+        abbs[i] = tyab[ix];
       } else {
         ok = false;
       }
     }
-    let foot = arr_new(13, 0);
+    let foot = arr_new(18, 0);
     foot_reset(foot);
     if v2 && e < n && byte_at(t, e) == 10 {
       var q = e + 1;
@@ -526,13 +861,16 @@ fn tz_block(t: &text(n), h: int, w: int, v2: bool) -> result[zone, tz_error]
         p_footer(t, e + 1, q, foot);
       }
     }
-    foot[12] = tyoff[0];
+    foot[14] = tyoff[0];
+    foot[17] = tyab[0];
     free(tyoff);
+    free(tyab);
     if ok {
-      tz_zone(times, offs, foot)
+      tz_zone(times, offs, abbs, foot)
     } else {
       free(times);
       free(offs);
+      free(abbs);
       free(foot);
       Err(BadData)
     }
@@ -549,7 +887,7 @@ fn tz_parse(t: &text(n)) -> result[zone, tz_error] {
   } else if byte_at(t, 4) == 0 {
     tz_block(t, 0, 4, false)
   } else if byte_at(t, 4) >= 50 && byte_at(t, 4) <= 52 {
-    let (l1, c1, y1) = tz_len(t, 0, 4);
+    let (l1, c1, y1, h1) = tz_len(t, 0, 4);
     if l1 < 0 || 44 + l1 + 44 > n || !tz_magic(t, 44 + l1) {
       Err(BadData)
     } else {

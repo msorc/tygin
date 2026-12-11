@@ -22,7 +22,7 @@ import (
 var textBuiltins = map[string]bool{
 	"text_of": true, "concat": true, "append_text": true, "append_byte": true, "slice": true,
 	"byte_at": true, "text_eq": true, "text_cmp": true, "int_to_text": true, "parse_int": true,
-	"read_line": true, "open_read": true, "open_write": true, "read_line_from": true,
+	"parse_u64": true, "u64_to_text": true, "read_line": true, "open_read": true, "open_write": true, "read_line_from": true,
 	"write_text": true, "close_file": true, "remove_file": true, "process_id": true,
 	"arg_count": true, "arg": true, "get_env": true, syntax.FmtName: true,
 }
@@ -107,13 +107,16 @@ func (g *gen) textCall(e *syntax.CallE, args []string) string {
 		return g.fmtText(e, args, n)
 	case "text_of":
 		return fmt.Sprintf("tl_text_of(%s)", args[0])
-	case "concat", "append_text", "slice", "text_eq", "text_cmp", "int_to_text", "append_byte":
+	case "concat", "append_text", "slice", "text_eq", "text_cmp", "int_to_text", "u64_to_text", "append_byte":
 		return fmt.Sprintf("tl_%s(%s)", e.Name, joinArgs(args))
 	case "byte_at":
 		return fmt.Sprintf("((int64_t)(%s).data[%s])", args[0], args[1])
 	case "parse_int":
 		return fmt.Sprintf("({ int64_t v_%d; tl_parse_int(%s, &v_%d) ? %s : %s; })",
 			n, args[0], n, g.variant("maybe_int", "IsInt", fmt.Sprintf("v_%d", n)), g.variant("maybe_int", "NotInt"))
+	case "parse_u64":
+		return fmt.Sprintf("({ uint64_t v_%d; tl_parse_u64(%s, &v_%d) ? %s : %s; })",
+			n, args[0], n, g.variant("maybe_u64", "IsU64", fmt.Sprintf("v_%d", n)), g.variant("maybe_u64", "NotU64"))
 	case "read_line", "read_line_from":
 		call := fmt.Sprintf("tl_read_line(&t_%d)", n)
 		if e.Name == "read_line_from" {
@@ -322,6 +325,23 @@ static int64_t tl_text_cmp(tl_text a, tl_text b) {
 static tl_text tl_int_to_text(int64_t x) {
 	char b[24];
 	return tl_text_bytes(b, snprintf(b, sizeof b, "%" PRId64, x));
+}
+static tl_text tl_u64_to_text(uint64_t x) {
+	char b[24];
+	return tl_text_bytes(b, snprintf(b, sizeof b, "%" PRIu64, x));
+}
+/* Decimal digits only (no sign, no spaces), the whole text, at most 2^64 - 1. */
+static bool tl_parse_u64(tl_text t, uint64_t *out) {
+	if (t.len == 0) return false;
+	uint64_t v = 0;
+	for (int64_t i = 0; i < t.len; i++) {
+		if (t.data[i] < '0' || t.data[i] > '9') return false;
+		uint64_t d = (uint64_t)(t.data[i] - '0');
+		if (v > (UINT64_MAX - d) / 10) return false;
+		v = v * 10 + d;
+	}
+	*out = v;
+	return true;
 }
 /* An optional sign and decimal digits, the whole text, in int64 range. */
 static bool tl_parse_int(tl_text t, int64_t *out) {

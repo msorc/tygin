@@ -859,10 +859,15 @@ func (p *parser) typ() TypeExpr {
 		return &TNamed{Pos: t.Pos, Name: "seq", TypeArgs: []TypeExpr{elem}}
 	}
 	if t.Kind == Ident && t.Text == "u64" {
-		if p.is("(") || p.is("[") {
-			p.fail(t, "'u64' takes no indices or type arguments: constrain a u64 with 'requires'")
+		if p.is("[") {
+			p.fail(t, "'u64' takes no type arguments")
 		}
-		return &TU64{Pos: t.Pos}
+		ty := &TU64{Pos: t.Pos}
+		if p.accept("(") {
+			ty.Idx = p.expr()
+			p.expect(")")
+		}
+		return ty
 	}
 	if t.Kind == Ident && IsFixed(t.Text) {
 		if p.is("(") || p.is("[") {

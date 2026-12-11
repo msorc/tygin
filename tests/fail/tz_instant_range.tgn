@@ -1,0 +1,7 @@
+// expect: precondition of 'instant_in_zone' may not hold
+import "std/time"
+import "std/tz"
+
+// a date near the end of the range: its wall-clock seconds are not
+// tz_local_ok, so an offset of 18 hours could leave the zone's range
+fn f(z: &zone(k), x: &date(y, mo, d, h, mi, s)) -> tz_local = instant_in_zone(z, x)

@@ -459,7 +459,10 @@ fn main() {
 - In contracts a u64 is a plain integer: `ensures r == wrap_u64(a + b)`,
   `carry == (a + b > 18446744073709551615)`.
 - `vec[u64]`, `map[u64, V]`, `hashmap[u64, V]`, fields, payloads,
-  channels, `extern fn` all take it; no parsing or `to_float` yet.
+  channels, `extern fn` all take it. `to_float(u)`, `u64_to_text(u)`
+  (owned text), `parse_u64(t)` (`IsU64(v)` | `NotU64`: digits only, no
+  sign, at most 2^64 - 1) and `u64(e)` (a u64 whose value is `e`, like
+  `int(e)`: `fn next(x: u64(k)) -> u64(k + 1) requires k < 18446744073709551615`).
 
 ### Function values
 

@@ -115,3 +115,50 @@ test fn carries() {
   expect_eq(s2, 0);
   expect(c2);
 }
+
+// A u64 whose value is named in its type, like int(e): u64(k) is k.
+fn next(x: u64(k)) -> u64(k + 1) requires k < 18446744073709551615 { x + 1 }
+
+type tag(k) {
+  id: u64(k),
+  label: int,
+}
+
+impl tag {
+  fn make(k: u64, label: int) -> tag(k) = tag { id: k, label: label }
+}
+
+// Text conversion: parse_u64 takes digits only (no sign, no spaces) up
+// to 2^64 - 1 and gives IsU64(v) or NotU64; u64_to_text prints one.
+fn parse_or(t: &text(n), d: u64) -> u64 = match parse_u64(t) {
+  NotU64 => d,
+  IsU64(v) => v,
+}
+
+test fn parse_and_print() {
+  let a = text_of("18446744073709551615");
+  expect_eq(parse_or(a, 7), 0xffff_ffff_ffff_ffff);
+  let s = u64_to_text(parse_or(a, 7));
+  expect(text_eq(a, s));
+  free(s);
+  free(a);
+  let b = text_of("18446744073709551616");
+  expect_eq(parse_or(b, 7), 7);
+  free(b);
+  let c = text_of("-1");
+  expect_eq(parse_or(c, 7), 7);
+  free(c);
+}
+
+test fn indexed_and_float() {
+  let one: u64(1) = 1;
+  let two = next(one);
+  assert two == 2;
+  expect_eq(two, 2);
+  let t = make(5, 1);
+  assert t.id == 5;
+  free(t);
+  let big: u64 = 1 << 53;
+  expect(to_float(big) + 1.0 == to_float(big));
+  expect_eq(to_float(0xffff_ffff_ffff_ffff), 18446744073709551616.0);
+}

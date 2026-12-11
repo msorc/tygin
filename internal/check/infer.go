@@ -1744,7 +1744,11 @@ func (fs *fstate) checkAnnot(s *syntax.LetS, t Ty) {
 			errf(s.Pos, "expected float, found %s", shape(t))
 		}
 	case *syntax.TU64:
-		fs.wantU64(s.Val, t)
+		v := fs.wantU64(s.Val, t)
+		if a.Idx != nil {
+			want := conv(a.Idx, look, nil)
+			fs.prove(static.Eq(want, v), s.Pos, fmt.Sprintf("'%s' does not match its annotation u64(%s)", s.Name, want))
+		}
 	case *syntax.TNamed:
 		bare := map[*static.Var]bool{}
 		want := fs.c.namedType(a, look, nil, func(display string, sort static.Sort) *static.Var {

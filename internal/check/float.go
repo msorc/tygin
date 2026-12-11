@@ -105,6 +105,9 @@ func (fs *fstate) floatBuiltin(e *syntax.CallE) Ty {
 		if _, ok := t.(TyFloat); ok {
 			errf(arg.Info().Pos, "to_float takes an int, and this is already a float")
 		}
+		if u, ok := t.(TyU64); ok { // a u64 (u64.go): rounded to the nearest double, exact up to 2^53
+			return TyFloat{static.FCall("to_float", u.Idx)}
+		}
 		return TyFloat{static.FCall("to_float", fs.wantInt(arg, t))}
 	case "float_to_text":
 		fs.wantFloat(arg, t)

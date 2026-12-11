@@ -84,7 +84,7 @@ func textTypeArg(sa syntax.StaticArg) bool {
 var textBuiltins = map[string]bool{
 	"text_of": true, "concat": true, "append_text": true, "append_byte": true, "slice": true,
 	"byte_at": true, "text_eq": true, "text_cmp": true, "int_to_text": true, "parse_int": true,
-	"read_line": true, "open_read": true, "open_write": true, "read_line_from": true,
+	"parse_u64": true, "u64_to_text": true, "read_line": true, "open_read": true, "open_write": true, "read_line_from": true,
 	"write_text": true, "close_file": true, "remove_file": true, "process_id": true,
 	"arg_count": true, "arg": true, "get_env": true, syntax.FmtName: true,
 }
@@ -508,6 +508,18 @@ func (fs *fstate) textBuiltin(e *syntax.CallE) Ty {
 		fs.arity(e, 1)
 		fs.textRef(e.Args[0], e.Name)
 		return fs.someValue("maybe_int")
+	case "parse_u64":
+		fs.arity(e, 1)
+		fs.textRef(e.Args[0], e.Name)
+		return fs.someValue("maybe_u64")
+	case "u64_to_text":
+		fs.arity(e, 1)
+		t := fs.infer(e.Args[0])
+		fs.wantU64(e.Args[0], t)
+		e.Args[0].Info().RT = &syntax.RType{Kind: syntax.RU64}
+		r := fs.newText(nil, nil)
+		fs.assume(static.And(static.Bin(">=", r.Len, static.Int(1)), static.Bin("<=", r.Len, static.Int(20))))
+		return r
 	case "read_line":
 		fs.arity(e, 0)
 		return fs.someValue("line")
@@ -574,6 +586,7 @@ var textPrelude = map[string]string{
 	"opened":      "enum opened { OpenFailed(code: int), Opened(f: file) }",
 	"maybe_int":   "enum maybe_int { NotInt, IsInt(value: int) }",
 	"maybe_float": "enum maybe_float { NotFloat, IsFloat(value: float) }",
+	"maybe_u64":   "enum maybe_u64 { NotU64, IsU64(value: u64) }",
 	"env":         "enum env { Unset, Set(value: text) }",
 	"maybe":       "enum maybe[T: type] { Nothing, Just(value: T) }", // gradual.go
 	// The standard generic enums (errors.md): added only to programs
@@ -586,14 +599,14 @@ var textPrelude = map[string]string{
 var preludeUsers = map[string]string{
 	"read_line": "line", "read_line_from": "line",
 	"open_read": "opened", "open_write": "opened",
-	"parse_int": "maybe_int", "get_env": "env", "parse_float": "maybe_float",
+	"parse_int": "maybe_int", "get_env": "env", "parse_float": "maybe_float", "parse_u64": "maybe_u64",
 	"try_get": "maybe", "try_div": "maybe",
 }
 
 var preludeVariants = map[string]string{
 	"Eof": "line", "Line": "line",
 	"OpenFailed": "opened", "Opened": "opened",
-	"NotInt": "maybe_int", "IsInt": "maybe_int", "NotFloat": "maybe_float", "IsFloat": "maybe_float",
+	"NotInt": "maybe_int", "IsInt": "maybe_int", "NotFloat": "maybe_float", "IsFloat": "maybe_float", "NotU64": "maybe_u64", "IsU64": "maybe_u64",
 	"Unset": "env", "Set": "env",
 	"Nothing": "maybe", "Just": "maybe",
 	"Ok": "result", "Err": "result", "None": "option", "Some": "option",

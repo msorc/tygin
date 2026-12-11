@@ -1,0 +1,36 @@
+// parse_u64 reads digits only, up to 2^64 - 1; u64_to_text prints it back
+overflow check
+fn main() {
+  var go = true;
+  while go {
+    match read_line() {
+      Eof => {
+        go = false;
+      }
+      Line(t) => {
+        match parse_u64(t) {
+          NotU64 => {
+            println(f"no: [{t}]");
+          }
+          IsU64(v) => {
+            let s = u64_to_text(v);
+            let back = parse_u64(s);
+            println(f"{s} half {to_float(v) / 2.0} big {v > 0x7fff_ffff_ffff_ffff}");
+            match back {
+              NotU64 => {
+                println("round trip failed");
+              }
+              IsU64(w) => {
+                if w != v {
+                  println("round trip differs");
+                }
+              }
+            }
+            free(s);
+          }
+        }
+        free(t);
+      }
+    }
+  }
+}

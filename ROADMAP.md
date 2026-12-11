@@ -17,9 +17,7 @@ or becomes a general-purpose language that also verifies.
    behind an index table); `Ord` without `Copy` in a generic's own check
    (today linearity at a text or record is checked per instance).
 2. **Standard library.** kqueue on
-   macOS, TLS on sockets; time zones: abbreviations, wall-clock to
-   instant conversion and Julian-day footer rules (`std/tz` has offsets
-   and dates).
+   macOS, TLS on sockets.
 3. **Data structures in the type system.** Contents of the rows of an
    array of arrays (only their lengths are tracked): a 2-D SMT array is
    cheap for Z3 (DESIGN.md has the measurements), but every write into
@@ -37,9 +35,7 @@ or becomes a general-purpose language that also verifies.
    where unbounded sums/factorials/received values are the point), and
    the docs blocks that warned (149 of 254) start with `overflow off`;
    what remains is bounding more of those examples, a release with warnings,
-   then `check` as the default (`docs/language/overflow.md`); `u64`
-   parsing and text conversion, `to_float` of a u64 and `u64(e)` indexed
-   types;
+   then `check` as the default (`docs/language/overflow.md`);
    identities of `x & y` between two unknowns
    (only facts today: bounds and signs).
 6. **Tooling.** Versioned packages (manifest, lock file); proofs stable across solver versions,

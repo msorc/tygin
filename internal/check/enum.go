@@ -391,7 +391,13 @@ func (c *checker) elabField(f syntax.FieldDecl, look lookupFn, implicit implicit
 	case *syntax.TFloat:
 		fd.Ty = TyFloat{}
 	case *syntax.TU64:
-		v := hole(static.SInt)
+		var v static.Term
+		if t.Idx != nil {
+			v = conv(t.Idx, look, implicit)
+			wantSort(t.Idx, v, static.SInt)
+		} else {
+			v = hole(static.SInt)
+		}
 		fd.Hyps = append(fd.Hyps, u64Range(v))
 		fd.Fixed = "u64"
 		fd.Ty = TyU64{v}

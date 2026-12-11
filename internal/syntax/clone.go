@@ -415,7 +415,7 @@ func (c *cloner) ty(t TypeExpr) TypeExpr {
 	case *TFloat:
 		return &TFloat{Pos: t.Pos}
 	case *TU64:
-		return &TU64{Pos: t.Pos}
+		return &TU64{Pos: t.Pos, Idx: c.expr(t.Idx)}
 	case *TArr:
 		return &TArr{Pos: t.Pos, Elem: c.ty(t.Elem), Len: c.expr(t.Len)}
 	case *TRef:

@@ -544,7 +544,11 @@ type (
 	// TU64 is an unsigned 64-bit integer: its own kind of value, with
 	// arithmetic modulo nothing (checked to stay in 0..2^64 - 1) and
 	// explicit wrapping (check/u64.go). It never mixes with int.
-	TU64 struct{ Pos diag.Pos }
+	// u64(e) says its value is e (Idx), like int(e).
+	TU64 struct {
+		Pos diag.Pos
+		Idx Expr
+	}
 	TArr struct {
 		Pos  diag.Pos
 		Elem TypeExpr

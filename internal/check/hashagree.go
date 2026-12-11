@@ -40,7 +40,7 @@ var pureBuiltins = map[string]bool{
 	"try_get": true, "try_set": true, "try_div": true,
 	"text_of": true, "concat": true, "append_text": true, "append_byte": true, "slice": true,
 	"text_to_bytes": true, "bytes_to_text": true, "bytes_to_ints": true, "ints_to_bytes": true,
-	"byte_at": true, "text_eq": true, "text_cmp": true, "int_to_text": true, "parse_int": true,
+	"byte_at": true, "text_eq": true, "text_cmp": true, "int_to_text": true, "parse_int": true, "parse_u64": true, "u64_to_text": true,
 	"arg_count": true, "arg": true, "get_env": true, "process_id": true, syntax.FmtName: true,
 }
 

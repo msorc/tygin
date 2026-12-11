@@ -114,9 +114,12 @@ source ─▶ load   (file and its imports ─▶ one program)
   operands are non-negative, so two's complement on infinitely many
   bits is the u64 operation; `~x` is `2^64 - 1 - x` and `>>` is the
   logical shift, `div` by `2^k`); constants above int64 are `BigC`
-  terms with overflow-free folding. Indexed `u64(e)` types are left
-  out: a u64 value already carries its term, and no program here needed
-  to name one in a type.
+  terms with overflow-free folding. `u64(e)` is
+  `TU64{Idx}` like `int(e)`: the value is the term, and the range fact
+  is a hypothesis/ensures like any `u64` parameter's. `parse_u64`
+  accepts digits only (no sign: a u64 has none, and `+` would be the one
+  odd sign to allow); `to_float` of a u64 is the same SMT rounding of the
+  integer as for an int, since the term is an int of sort `SInt`.
 - **Bitwise operators** keep ints mathematical: they are two's
   complement on infinitely many bits, which is int64's behavior on int64
   operands. Bit-vectors were measured and rejected: Z3's `int2bv`

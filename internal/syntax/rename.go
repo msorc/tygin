@@ -441,6 +441,8 @@ func (r *renamer) ty(t TypeExpr) TypeExpr {
 		r.expr(t.Idx)
 	case *TBool:
 		r.expr(t.Idx)
+	case *TU64:
+		r.expr(t.Idx)
 	case *TArr:
 		r.ty(t.Elem)
 		r.expr(t.Len)

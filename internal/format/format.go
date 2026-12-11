@@ -753,6 +753,9 @@ func (p *printer) typ(t syntax.TypeExpr) string {
 	case *syntax.TFloat:
 		return "float"
 	case *syntax.TU64:
+		if t.Idx != nil {
+			return "u64(" + p.flatExpr(t.Idx) + ")"
+		}
 		return "u64"
 	case *syntax.TArr:
 		if t.Len == nil {

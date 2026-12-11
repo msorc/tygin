@@ -310,6 +310,8 @@ func stripIdx(t syntax.TypeExpr) syntax.TypeExpr {
 		return &syntax.TInt{Pos: t.Pos}
 	case *syntax.TBool:
 		return &syntax.TBool{Pos: t.Pos}
+	case *syntax.TU64:
+		return &syntax.TU64{Pos: t.Pos}
 	case *syntax.TArr:
 		return &syntax.TArr{Pos: t.Pos, Elem: t.Elem}
 	case *syntax.TRef:

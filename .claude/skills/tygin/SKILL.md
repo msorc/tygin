@@ -408,7 +408,7 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   record that is always a real UTC moment (leap years proved).
   `date_from_unix(t)` needs `-62135596800 <= t < 253402300800` (check
   `wall_time_s()` or a file's `mtime_s` first; fixed UTC offsets:
-  `date_from_unix_at(t, off)`, `date_format_at`, `time_parse_unix`; named zones: `import "std/tz"`, `tz_load(&name)` -> `result[zone, tz_error]`, `tz_offset(&z, t)` seconds (needs `tz_time_ok(t)`), `date_in_zone(&z, t)`, `free(z)`; read from `$TZDIR` or `/usr/share/zoneinfo`), `date_unix(&d)` is its
+  `date_from_unix_at(t, off)`, `date_format_at`, `time_parse_unix`; named zones: `import "std/tz"`, `tz_load(&name)` -> `result[zone, tz_error]`, `tz_offset(&z, t)` seconds (needs `tz_time_ok(t)`), `tz_abbrev(&z, t)` (owned text `CET`), `date_in_zone(&z, t)`, `instant_in_zone(&z, &date)` (`Unique(t)` | `Ambiguous(first, second)` | `Skipped(before, after)`; needs `tz_local_ok(unix_of(..))`: test `-62135435200 <= date_unix(d) < 253402135200` first), `free(z)`; read from `$TZDIR` or `/usr/share/zoneinfo`), `date_unix(&d)` is its
   inverse, `date_format(&d)` is `2026-12-11T10:00:00Z`, `date_parse(&t)`
   gives `result[date, time_error]`, `date_check(y, mo, ...)` validates
   parts, `date_add_days(d, n)` uses `d` up. `free(d)` when done.

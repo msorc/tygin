@@ -697,12 +697,14 @@ func (c *checker) elabSigPartial(d *syntax.FnDecl, index int) *Sig {
 		case *syntax.TFloat:
 			addStatic(p.Name, static.SFloat)
 		case *syntax.TU64:
-			v := addStatic(p.Name, static.SInt)
-			s.Hyps = append(s.Hyps, u64Range(v))
-			if s.HypWhy == nil {
-				s.HypWhy = map[int]string{}
+			if t.Idx == nil {
+				v := addStatic(p.Name, static.SInt)
+				s.Hyps = append(s.Hyps, u64Range(v))
+				if s.HypWhy == nil {
+					s.HypWhy = map[int]string{}
+				}
+				s.HypWhy[len(s.Hyps)-1] = fmt.Sprintf("'%s: u64' must be in %s", p.Name, u64RangeText)
 			}
-			s.HypWhy[len(s.Hyps)-1] = fmt.Sprintf("'%s: u64' must be in %s", p.Name, u64RangeText)
 		case *syntax.TNamed:
 			// 's: State' names the variant of s, as 'x: int' names x.
 			if ed, ok := c.enums.get(t.Name); ok && ed.Tagged && len(t.Args) == 0 {
@@ -1065,7 +1067,15 @@ func (c *checker) elabParam(s *Sig, d *syntax.FnDecl, p syntax.Param, names map[
 	case *syntax.TFloat:
 		et = TyFloat{s.Names[p.Name]}
 	case *syntax.TU64:
-		et = TyU64{s.Names[p.Name]}
+		if t.Idx == nil {
+			et = TyU64{s.Names[p.Name]}
+		} else {
+			idx := conv(t.Idx, look, implicit)
+			wantSort(t.Idx, idx, static.SInt)
+			s.Hyps = append(s.Hyps, u64Range(idx))
+			et = TyU64{idx}
+			names[p.Name] = sym{term: idx}
+		}
 	case *syntax.TRef:
 		errf(t.Pos, "'&&' types are not allowed")
 	case *syntax.TFn:
@@ -1152,7 +1162,11 @@ func (c *checker) tupleType(t *syntax.TTuple, name string, lenless bool, look lo
 		case *syntax.TFloat:
 			es[i] = TyFloat{fresh(part, static.SFloat)}
 		case *syntax.TU64:
-			v := fresh(part, static.SInt)
+			v := static.Term(fresh(part, static.SInt))
+			if et.Idx != nil {
+				v = conv(et.Idx, look, implicit)
+				wantSort(et.Idx, v, static.SInt)
+			}
 			fact(u64Range(v))
 			es[i] = TyU64{v}
 		case *syntax.TTuple:
@@ -1275,7 +1289,13 @@ func (c *checker) retComp(s *Sig, d *syntax.FnDecl, name string, single bool, rt
 		bind(sym{term: v})
 		return TyFloat{v}
 	case *syntax.TU64:
-		v := addExist(static.SInt)
+		var v static.Term
+		if t.Idx != nil {
+			v = conv(t.Idx, look, existential)
+			wantSort(t.Idx, v, static.SInt)
+		} else {
+			v = addExist(static.SInt)
+		}
 		s.Ens = append(s.Ens, u64Range(v))
 		if s.EnsWhy == nil {
 			s.EnsWhy = map[string]string{}

@@ -205,6 +205,40 @@ where the other is expected. Convert on purpose:
 | `to_u64(x)` | an int as a u64; `x >= 0` is proved |
 | `wrap_u64(x)` | an int's two's complement bits (`wrap_u64(-1)` is `2^64 - 1`) |
 | `to_int(u)` | a u64 as an int; `u <= 2^63 - 1` is proved |
+| `to_float(u)` | a u64 as a float, rounded to the nearest double (exact up to `2^53`, like `to_float` of an int) |
+| `u64_to_text(u)` | an owned `text` of 1 to 20 decimal digits |
+| `parse_u64(t)` | borrows a text; `maybe_u64`: `IsU64(value)` or `NotU64` |
+
+`parse_u64` is strict: the whole text must be decimal digits (leading
+zeros are fine, `007` is 7) and at most `18446744073709551615`. An empty
+text, a sign (`-1` and `+1` are both `NotU64`), a space, a letter or
+`18446744073709551616` is `NotU64`.
+
+```tygin
+overflow check
+
+fn read_u64(t: &text(n)) -> u64 = match parse_u64(t) {
+  NotU64 => 0,
+  IsU64(v) => v,
+}
+
+fn main() {
+  let t = text_of("18446744073709551615");
+  let v = read_u64(t);
+  let s = u64_to_text(v);
+  println(s);                 // 18446744073709551615
+  println(to_float(v));       // 1.8446744073709552e+19
+  free(s);
+  free(t);
+}
+```
+
+**Indexed type.** `u64(e)` is a u64 whose value is `e`, like `int(e)`:
+`fn next(x: u64(k)) -> u64(k + 1) requires k < 18446744073709551615 { x
++ 1 }`. It works in parameters, results, tuple parts, annotations
+(`let a: u64(7) = 7;`) and record fields (`id: u64(k)`); the value is
+proved to be `e` where it is stored, and `0 <= e <= 2^64 - 1` is part of
+the type. An unwritten index (`u64`) is a fresh one, as for `int`.
 
 **Literals** take their type from where they are used: `let h: u64 = 5`,
 `f(5)` for a `u64` parameter, `x + 1` with `x: u64` and `a[3] = 7` in an
@@ -254,10 +288,8 @@ may be `u64` and `arr(u64, n)` (C `uint64_t`, [Calling C](ffi.md)).
 Generated C keeps every `u64` in a `uint64_t`, so the arithmetic is C's
 own.
 
-Not there (yet): parsing (`parse_int` gives an int), `u64` to text other
-than `print`/f-texts, `to_float` of a u64, fixed-width conversions
-(`to_u8(u)`: go through `to_int`), and `u64(e)` with an index in the type
-(a u64's value is still known to the checker; only types cannot name it).
+Not there (yet): fixed-width conversions (`to_u8(u)`: go through
+`to_int`).
 
 ## Bitwise operators
 

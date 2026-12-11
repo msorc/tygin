@@ -1,0 +1,6 @@
+// expect: is never
+import "std/tz"
+
+fn f(z: &zone(k), t: int) requires tz_time_ok(t) {
+  let a = tz_abbrev(z, t);
+}

@@ -37,35 +37,43 @@ fn head(t: text(n), ver: int, tc: int, ty: int, ch: int) -> text
   put32(s, ch)
 }
 
-// footed: a version 2 file with no transitions, one type (offset off) and
-// the TZ string foot.
+// abbr appends the abbreviation block "UTC" and its zero byte.
+fn abbr(t: text(n)) -> text(n + 4) {
+  let a = append_byte(t, 85);
+  let b = append_byte(a, 84);
+  let c = append_byte(b, 67);
+  append_byte(c, 0)
+}
+
+// footed: a version 2 file with no transitions, one type (offset off, the
+// abbreviation "UTC") and the TZ string foot.
 fn footed(off: int, foot: &text(m)) -> text
   requires 0 <= off && off < 1000000
 {
-  var s = head(text_of(""), 50, 0, 1, 1);
+  var s = head(text_of(""), 50, 0, 1, 4);
   s = put32(s, off);
   s = append_byte(s, 0);
   s = append_byte(s, 0);
-  s = append_byte(s, 0);
-  s = head(s, 50, 0, 1, 1);
+  s = abbr(s);
+  s = head(s, 50, 0, 1, 4);
   s = put32(s, off);
   s = append_byte(s, 0);
   s = append_byte(s, 0);
-  s = append_byte(s, 0);
+  s = abbr(s);
   s = append_byte(s, 10);
   s = append_text(s, foot);
   append_byte(s, 10)
 }
 
 // swapped: version 2, two transitions (at 1000 and 2000) between the
-// types +0 and +2h, and no TZ string.
+// types +0 "UTC" and +2h "UTC", and no TZ string.
 fn swapped() -> text {
-  var s = head(text_of(""), 50, 0, 1, 1);
+  var s = head(text_of(""), 50, 0, 1, 4);
   s = put32(s, 0);
   s = append_byte(s, 0);
   s = append_byte(s, 0);
-  s = append_byte(s, 0);
-  s = head(s, 50, 2, 2, 1);
+  s = abbr(s);
+  s = head(s, 50, 2, 2, 4);
   s = put32(s, 0);
   s = put32(s, 1000);
   s = put32(s, 0);
@@ -78,7 +86,7 @@ fn swapped() -> text {
   s = put32(s, 7200);
   s = append_byte(s, 1);
   s = append_byte(s, 0);
-  s = append_byte(s, 0);
+  s = abbr(s);
   s = append_byte(s, 10);
   append_byte(s, 10)
 }
@@ -241,4 +249,259 @@ test fn rejects_bad_names() {
   let c = text_of("No/Such_Zone");
   expect_eq(code(tz_load(c)), 1);
   free(c);
+}
+
+// abbr_is: whether the zone's abbreviation at t is want.
+fn abbr_is(z: &zone(k), t: int, want: &text(m)) -> bool
+  requires tz_time_ok(t)
+{
+  let a = tz_abbrev(z, t);
+  let r = text_eq(a, want);
+  free(a);
+  r
+}
+
+// flat: (kind, a, b) of a tz_local: 1 Unique(a), 2 Ambiguous(a, b), 3
+// Skipped(a, b).
+fn flat(r: tz_local) -> (kind: int, a: int, b: int) {
+  match r {
+    Unique(t) => (1, t, t),
+    Ambiguous(f, s) => (2, f, s),
+    Skipped(x, y) => (3, x, y),
+  }
+}
+
+// at: what the zone's clock showed at the wall-clock minute given, or
+// (0, 0, 0) for a bad date.
+fn at(z: &zone(k), y: int, mo: int, d: int, h: int, mi: int) -> (kind: int, a: int, b: int) {
+  match date_check(y, mo, d, h, mi, 0) {
+    Err(e) => (0, 0, 0),
+    Ok(x) => {
+      let l = date_unix(x);
+      if l >= -62135435200 && l < 253402135200 {
+        let r = instant_in_zone(z, x);
+        free(x);
+        flat(r)
+      } else {
+        free(x);
+        (0, 0, 0)
+      }
+    }
+  }
+}
+
+test fn abbreviations() {
+  let path = text_of("examples/data/Berlin.tzif");
+  match tz_load_file(path) {
+    Err(e) => {}
+    Ok(z) => {
+      let cet = text_of("CET");
+      let cest = text_of("CEST");
+      let lmt = text_of("LMT");
+      expect(abbr_is(z, 1796983200, cet));
+      expect(abbr_is(z, 1782864000, cest));
+      expect(abbr_is(z, -3000000000, lmt));
+      expect(abbr_is(z, 4102444800, cet));  // from the footer
+      expect(abbr_is(z, 4118000000, cest));
+      free(cet);
+      free(cest);
+      free(lmt);
+      free(z);
+    }
+  }
+  free(path);
+  let foot = text_of("<+0530>-5:30");
+  let f = footed(19800, foot);
+  match tz_parse(f) {
+    Err(e) => expect(false),
+    Ok(z) => {
+      let w = text_of("+0530");
+      expect(abbr_is(z, 1796983200, w));
+      free(w);
+      free(z);
+    }
+  }
+  free(f);
+  free(foot);
+  let foot2 = text_of("AAA-1BBB,M3.5.0,M10.5.0/3");
+  let g = footed(3600, foot2);
+  match tz_parse(g) {
+    Err(e) => expect(false),
+    Ok(z) => {
+      let a = text_of("AAA");
+      let b = text_of("BBB");
+      expect(abbr_is(z, 1796983200, a));
+      expect(abbr_is(z, 1782864000, b));
+      free(a);
+      free(b);
+      free(z);
+    }
+  }
+  free(g);
+  free(foot2);
+}
+
+// plain: a version 2 file with no transitions whose one type is called
+// c, "TC" (c = 85 is "UTC").
+fn plain(c: int) -> text
+  requires 0 <= c && c < 256
+{
+  var s = head(text_of(""), 50, 0, 1, 4);
+  s = put32(s, 0);
+  s = append_byte(s, 0);
+  s = append_byte(s, 0);
+  s = append_byte(s, c);
+  s = append_byte(s, 84);
+  s = append_byte(s, 67);
+  s = append_byte(s, 0);
+  s = head(s, 50, 0, 1, 4);
+  s = put32(s, 0);
+  s = append_byte(s, 0);
+  s = append_byte(s, 0);
+  s = append_byte(s, c);
+  s = append_byte(s, 84);
+  s = append_byte(s, 67);
+  s = append_byte(s, 0);
+  s = append_byte(s, 10);
+  append_byte(s, 10)
+}
+
+test fn rejects_bad_abbreviations() {
+  let ok = plain(85);
+  expect_eq(code(tz_parse(ok)), 0);
+  free(ok);
+  let space = plain(32);  // " TC": a space is not allowed
+  expect_eq(code(tz_parse(space)), 4);
+  free(space);
+  let empty = plain(0);  // "": no abbreviation at all
+  expect_eq(code(tz_parse(empty)), 4);
+  free(empty);
+  let comma = plain(44);
+  expect_eq(code(tz_parse(comma)), 4);
+  free(comma);
+}
+
+test fn berlin_wall_clock() {
+  let path = text_of("examples/data/Berlin.tzif");
+  match tz_load_file(path) {
+    Err(e) => {}
+    Ok(z) => {
+      // the clocks jumped from 02:00 to 03:00 on 2026-03-29 (01:00 UTC)
+      let (k1, a1, b1) = at(z, 2026, 3, 29, 2, 30);
+      expect_eq(k1, 3);
+      expect_eq(a1, 1774745999);
+      expect_eq(b1, 1774746000);
+      let (k2, a2, b2) = at(z, 2026, 3, 29, 3, 0);
+      expect_eq(k2, 1);
+      expect_eq(a2, 1774746000);
+      let (k3, a3, b3) = at(z, 2026, 3, 29, 1, 59);
+      expect_eq(k3, 1);
+      expect_eq(a3, 1774745940);
+      // and back from 03:00 to 02:00 on 2026-10-25 (01:00 UTC)
+      let (k4, a4, b4) = at(z, 2026, 10, 25, 2, 30);
+      expect_eq(k4, 2);
+      expect_eq(a4, 1792888200);
+      expect_eq(b4, 1792891800);
+      let (k5, a5, b5) = at(z, 2026, 10, 25, 3, 0);
+      expect_eq(k5, 1);
+      expect_eq(a5, 1792893600);
+      let (k6, a6, b6) = at(z, 2026, 10, 25, 1, 59);
+      expect_eq(k6, 1);
+      expect_eq(a6, 1792886340);
+      let (k7, a7, b7) = at(z, 2026, 12, 11, 12, 0);
+      expect_eq(k7, 1);
+      expect_eq(a7, 1796986800);
+      // 2100 is past the listed transitions: the footer's rule
+      let (k8, a8, b8) = at(z, 2100, 10, 31, 2, 30);
+      expect_eq(k8, 2);
+      expect_eq(a8, 4128625800);
+      expect_eq(b8, 4128629400);
+      let (k9, a9, b9) = at(z, 2100, 3, 28, 2, 30);
+      expect_eq(k9, 3);
+      expect_eq(a9, 4109878799);
+      expect_eq(b9, 4109878800);
+      // local mean time before 1893
+      let (k10, a10, b10) = at(z, 1893, 3, 1, 0, 0);
+      expect_eq(k10, 1);
+      expect_eq(a10, -2424732808);
+      free(z);
+    }
+  }
+  free(path);
+}
+
+test fn sydney_wall_clock() {
+  let path = text_of("examples/data/Sydney.tzif");
+  match tz_load_file(path) {
+    Err(e) => {}
+    Ok(z) => {
+      let (k1, a1, b1) = at(z, 2026, 4, 5, 2, 30);  // back to standard time
+      expect_eq(k1, 2);
+      expect_eq(a1, 1775316600);
+      expect_eq(b1, 1775320200);
+      let (k2, a2, b2) = at(z, 2026, 10, 4, 2, 30);  // forward to daylight saving
+      expect_eq(k2, 3);
+      expect_eq(a2, 1791043199);
+      expect_eq(b2, 1791043200);
+      let (k3, a3, b3) = at(z, 2026, 7, 1, 12, 0);
+      expect_eq(k3, 1);
+      expect_eq(a3, 1782871200);
+      free(z);
+    }
+  }
+  free(path);
+}
+
+test fn julian_rules() {
+  // J60 / J300: Mar 1 and Oct 27, never counting February 29
+  let jf = text_of("AAA-1BBB,J60/0,J300/0");
+  let a = footed(3600, jf);
+  match tz_parse(a) {
+    Err(e) => expect(false),
+    Ok(z) => {
+      expect_eq(tz_offset(z, 1772319600 - 1), 3600);  // 2026-02-28 22:59:59 UTC
+      expect_eq(tz_offset(z, 1772319600), 7200);
+      expect_eq(tz_offset(z, 1793052000 - 1), 7200);
+      expect_eq(tz_offset(z, 1793052000), 3600);
+      expect_eq(tz_offset(z, 1835478000 - 1), 3600);  // 2028 is a leap year: Mar 1 still
+      expect_eq(tz_offset(z, 1835478000), 7200);
+      expect_eq(tz_offset(z, 1856210400 - 1), 7200);
+      expect_eq(tz_offset(z, 1856210400), 3600);
+      free(z);
+    }
+  }
+  free(a);
+  free(jf);
+  // 59 / 299: zero-based days of the year, February 29 counted
+  let nf = text_of("AAA-1BBB,59/0,299/0");
+  let b = footed(3600, nf);
+  match tz_parse(b) {
+    Err(e) => expect(false),
+    Ok(z) => {
+      expect_eq(tz_offset(z, 1772319600 - 1), 3600);  // 2026: Mar 1 and Oct 27
+      expect_eq(tz_offset(z, 1772319600), 7200);
+      expect_eq(tz_offset(z, 1793052000), 3600);
+      expect_eq(tz_offset(z, 1835391600 - 1), 3600);  // 2028: Feb 29 and Oct 26
+      expect_eq(tz_offset(z, 1835391600), 7200);
+      expect_eq(tz_offset(z, 1856124000 - 1), 7200);
+      expect_eq(tz_offset(z, 1856124000), 3600);
+      let (k, x, y) = at(z, 2026, 3, 1, 0, 30);  // a rule the clocks jump over
+      expect_eq(k, 3);
+      expect_eq(x, 1772319599);
+      expect_eq(y, 1772319600);
+      free(z);
+    }
+  }
+  free(b);
+  free(nf);
+  let bad = text_of("AAA-1BBB,J0,J300");  // J counts from 1: invalid
+  let c = footed(3600, bad);
+  expect_eq(code(tz_parse(c)), 4);
+  free(c);
+  free(bad);
+  let bad2 = text_of("AAA-1BBB,366,J300");
+  let d = footed(3600, bad2);
+  expect_eq(code(tz_parse(d)), 4);
+  free(d);
+  free(bad2);
 }

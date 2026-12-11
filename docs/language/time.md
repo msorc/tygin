@@ -110,6 +110,8 @@ wall-clock date there. A `zone(k)` is a linear record (`free(z)` it) of
 | `tz_offset(&z, t)` | the UTC offset in seconds (east is positive) at the Unix time `t`; `requires tz_time_ok(t)`; `ensures off_ok(result)` (within +-18 hours) |
 | `date_in_zone(&z, t)` | the wall-clock `date` there; `ensures off_ok(unix_of(y, mo, d, h, mi, s) - t)` |
 | `tz_count(&z)` | the number of listed transitions (`k`) |
+| `tz_abbrev(&z, t)` | the abbreviation in use at `t` (`CET`, `CEST`, `LMT`, `+0530`) as a new `text`; `requires tz_time_ok(t)` |
+| `instant_in_zone(&z, &d)` | what instants the zone's clock showed the wall-clock date `d`: a `tz_local`; `requires tz_local_ok(unix_of(..))`, which is `-62135435200 <= l < 253402135200` (18 hours inside `tz_time_ok`) |
 
 `tz_time_ok(t)` is `-62135500000 <= t < 253402200000`, the range of
 `date_from_unix` with a margin for the offset, so the local date is
@@ -132,11 +134,39 @@ at the end of version 2+ files, for example
 only up to the last rule change, work too). Rules of the form `Mm.w.d[/time]`
 are understood, in the northern and the southern hemisphere; a footer
 with Julian-day rules (`Jn`, `n`) or daylight saving without rules is
-not, and then the last transition's offset holds. Abbreviations
-(`CET`), the daylight-saving flag, leap seconds and the conversion of a
-wall-clock time back to an instant (ambiguous or missing near a change)
-are not provided: use `date_unix_at` with the offset you obtained, or
-compute `t` yourself.
+not, and then the last transition's offset holds. The rules are
+`Mm.w.d[/time]` (month, week 1..5 with 5 the last, weekday 0 = Sunday),
+`Jn[/time]` (day 1..365 of the year, February 29 never counted: `J60` is
+March 1 in every year) and `n[/time]` (day 0..365, February 29 counted:
+`59` is March 1 in a common year, February 29 in a leap year); the time of
+day defaults to 02:00 and may be negative or over 24 hours. A footer with
+daylight saving but no rules is not understood, and the last transition's
+offset holds. Leap seconds and the daylight-saving flag are not provided.
+
+**Abbreviations.** Each is 1 to 7 bytes of letters, digits, `+` and `-`
+(`CET`, `AEDT`, `+0530`, `-03`), checked on load (anything else in the
+file is `BadData`; a footer abbreviation over 7 bytes makes the footer
+ignored). `tz_abbrev(&z, t)` gives the one in use at `t`, from the
+transition's type or, past the last transition, from the footer
+(`CEST` when its rule says daylight saving). Before the first transition
+the first type's applies, as for the offset.
+
+**Wall clock to instant.** A local time is not always one instant.
+`instant_in_zone(&z, &d)` (or `tz_resolve(&z, l)` with `l = date_unix(d)`,
+the date read as if it were UTC) returns a `tz_local`:
+
+| Result | When |
+|---|---|
+| `Unique(t)` | the clock showed it once |
+| `Ambiguous(first, second)` | it showed twice, the clocks went back (02:30 on the last Sunday of October in Berlin: `first` is the summer-time instant, the earlier one) |
+| `Skipped(before, after)` | it never showed, the clocks jumped forward: `before` is the last instant before the gap, `after` the first one after it (01:00 UTC on the last Sunday of March in Berlin: `tz_offset` differs at the two). To shift forward as most calendars do, use `l - tz_offset(z, before)` |
+
+It tries the offset in force 18 hours before the time and the offset
+after each change within +-18 hours (listed transitions and the footer's
+rules), keeping those that the zone confirms (`tz_offset(z, l - o) ==
+o`), so no assumption about the size of a change is made. A file with
+several changes in one day may allow more than two instants; the two
+earliest are reported.
 
 ```tygin
 import "std/time"
@@ -152,6 +182,42 @@ fn main() {
       let d = date_in_zone(z, t);
       println(f"{off} seconds from UTC, local hour {d.hour}");   // 7200, 2
       free(d);
+      free(z);
+    }
+  }
+  free(name);
+}
+```
+
+```tygin
+import "std/time"
+import "std/tz"
+
+// 2026-10-25 02:30 on a Berlin clock: the clocks went back at 03:00.
+fn main() {
+  let name = text_of("Europe/Berlin");
+  match tz_load(name) {
+    Err(e) => println("no such zone"),
+    Ok(z) => {
+      match date_check(2026, 10, 25, 2, 30, 0) {
+        Err(e) => println("bad date"),
+        Ok(d) => {
+          let l = date_unix(d);
+          if l >= -62135435200 && l < 253402135200 {
+            match instant_in_zone(z, d) {
+              Unique(t) => println(t),
+              Ambiguous(first, second) => {
+                println(f"{first} or {second}");   // 1792888200 (CEST) or 1792891800 (CET)
+                let a = tz_abbrev(z, 1792888200);
+                println(a);                          // CEST
+                free(a);
+              }
+              Skipped(before, after) => println(after),
+            }
+          }
+          free(d);
+        }
+      }
       free(z);
     }
   }
