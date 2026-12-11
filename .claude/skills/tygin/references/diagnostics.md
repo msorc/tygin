@@ -123,6 +123,9 @@ error: array index may be out of bounds
 | `an extern fn has no body` | `extern fn f(..) { ... }` | End the declaration after its clauses, optionally `= "c_symbol"`; write a normal `fn` around it for Tygin code |
 | `cannot find the C file "x.c" to link` | `link "x.c"` is relative to the `.tgn` file | Fix the path; libraries are `link "m"` (no extension) |
 | `the 'spec fn' sq can only be used in erased code` / `a quantifier can only be used in erased code` | Spec-only feature in runtime code | Compute it with a runtime function |
+| `'s' is a ghost: it exists only in proofs` | A `ghost let` read by runtime code | Use it only in asserts, invariants and lemma arguments; for a runtime value use plain `let` |
+| `a ghost cannot hold 'l' (...)` | `ghost let` of a list, record, file or str/enum array | Name an index or `len(a)` instead; ghosts are ints, bools and int/bool array contents |
+| `'g' cannot be assigned: it is a ghost` | Assigning a ghost | Bind a new ghost (`ghost let g2 = ...;`) |
 | `old(...) is only allowed in 'ensures', on a borrowed array parameter` | `old` on a scalar or an owned value | Name the old value differently (scalars do not change) |
 | `'==' compares ints, bools or enums, not str` | No string equality | `let ta = text_of(a); let tb = text_of(b);` then `text_eq(ta, tb)`, free both; or an enum |
 | `'*' on float and int: ints and floats do not mix implicitly` / `expected float, found int` | No implicit conversion | `to_float(i)`, or `to_int(x)` the other way |

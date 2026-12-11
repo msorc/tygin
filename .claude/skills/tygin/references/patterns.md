@@ -184,10 +184,13 @@ Notes:
   knows *either* `lo >= hi` and the invariants *or* the break's facts
   (`a[lo] == x`, `lo < hi`): the final `if lo < hi` separates them.
 - `old(a)` may be used only on a borrowed (`&`) array parameter, in
-  `ensures`, invariants and asserts.
+  `ensures`, invariants and asserts. Elsewhere (in `main`, or for the
+  contents between two loops) name the contents with a ghost:
+  `ghost let input = a; sort(a); assert perm(a, input, n);`.
 - To write elements directly instead of through `swap`, call
-  `mset_store(a, n, i, v)` just before `a[i] = v`; it states how the
-  multiset changes.
+  `mset_store(a, n, i, v)` just before `a[i] = v`, or take a ghost
+  `ghost let s = a;` before the write and call `mset_store(s, n, i, v)`
+  after it; it states how the multiset changes.
 
 ## Lists with their length in the type
 

@@ -286,6 +286,9 @@ type (
 		Name string
 		Ty   TypeExpr // optional
 		Val  Expr
+		// Ghost: 'ghost let x = e;' names a static value (an int, a bool
+		// or array contents) for proofs. Val is erased; no code.
+		Ghost bool
 	}
 	// AssertS is 'assert e;' (proved) or, with Assume, 'assume e;'
 	// (taken as a fact without proof; only in a trusted fn). Both are

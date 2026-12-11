@@ -89,9 +89,9 @@ it maps each message to its usual fix and lists debugging moves
   the caller keeps ownership). Both branches of every `if`/`match` must
   use up the same values.
 - **Proofs are erased**: `assert`, `requires`, `ensures`, `invariant`,
-  `decreases`, `spec fn`, `lemma`, `axiom`, `forall`/`exists`, `old(a)`
-  and `a[i := v]` cost nothing at runtime and cannot call runtime
-  functions.
+  `decreases`, `spec fn`, `lemma`, `axiom`, `forall`/`exists`, `old(a)`,
+  `a[i := v]` and `ghost let` cost nothing at runtime and cannot call
+  runtime functions.
 - **Untrusted input** (`read_int()`, `read_byte()`, `read_line()`,
   `recv`, files) has no known value. Check it with an `if` and the
   branch knows the condition. For a property of a whole array, write a
@@ -261,8 +261,17 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   `ensures` and invariants. Permutations: import the multiset library
   `std/mset.tgn` (`import "std/mset"`: `std/...` is the standard
   library built into `tygin`, found from any directory) and use
-  `swap(a, i, j)` and `perm(a, old(a), n)`. A complete verified sort is
+  `swap(a, i, j)` and `perm(a, old(a), n)` (`swap_bool` and `bperm`
+  for bool arrays). A complete verified sort is
   in [references/patterns.md](references/patterns.md#sorting-and-binary-search).
+- **Naming a value mid-body**: `ghost let s = a;` is a snapshot of `a`'s
+  contents (later writes change `a`, not `s`); `ghost let k = i + 1;`
+  names an int. Use ghosts in asserts, invariants and lemma arguments
+  (never in runtime code): `invariant perm(a, s, n)` for a loop that
+  rearranges what an earlier step left, `assert perm(a, input, n)` in
+  `main` (which has no `old`), or `mset_store(s, n, i, v)` after the
+  write `a[i] = v`. Ghosts hold ints, bools and int/bool array contents
+  only, and cannot be assigned.
 - **Collections: import them, do not hand-roll them.** For a growable
   list, a dictionary, a set or a queue, import the verified library from
   the standard library (`import "std/vec"` and so on, from any file; the repository's checks run the skill's programs as if one level inside it, but `std/` needs no path):

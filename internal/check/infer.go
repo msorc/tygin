@@ -170,6 +170,9 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 			}
 		}
 		b := fs.use(e)
+		if b.ghost && !fs.ghost && fs.erased == 0 {
+			throw(ghostAtRuntime(e.Pos, e.Name))
+		}
 		if b.linear() {
 			fs.consumed[b] = e.Pos
 		} else if b.borrowed {
@@ -1091,6 +1094,10 @@ func (fs *fstate) block(e *syntax.BlockE) Ty {
 func (fs *fstate) stmt(s syntax.Stmt) {
 	switch s := s.(type) {
 	case *syntax.LetS:
+		if s.Ghost {
+			fs.ghostLet(s) // spec.go
+			return
+		}
 		mark := len(fs.vars)
 		t := fs.inferExpect(s.Val, fs.annotExpect(&s.Ty))
 		if _, isTup := t.(TyTup); isTup {
@@ -1249,7 +1256,7 @@ func (fs *fstate) isNew(v *static.Var, mark int) bool {
 
 // letBind binds a name, naming its index so counterexamples speak the
 // user's language, and rejects shadowing a live linear value.
-func (fs *fstate) letBind(name string, t Ty, pos diag.Pos, mark int) {
+func (fs *fstate) letBind(name string, t Ty, pos diag.Pos, mark int) *binding {
 	if prev := fs.lookupOwn(name); prev != nil && fs.mustUse(prev) {
 		fs.report(diag.Errorf(pos, "this 'let' shadows '%s' while it is still live", name).
 			Note("the previous '%s' (%s) would leak; use it up first or pick another name", name, shape(prev.ty)))
@@ -1257,7 +1264,7 @@ func (fs *fstate) letBind(name string, t Ty, pos diag.Pos, mark int) {
 	}
 	nt := fs.named(name, t, mark)
 	fs.recordBind(name, t, nt, pos)
-	fs.bind(name, nt, false, pos)
+	return fs.bind(name, nt, false, pos)
 }
 
 // named gives the index of a value bound to name a variable of that

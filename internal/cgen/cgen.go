@@ -817,6 +817,9 @@ func (g *gen) expr(e syntax.Expr) string {
 func (g *gen) stmt(b *strings.Builder, s syntax.Stmt) {
 	switch s := s.(type) {
 	case *syntax.LetS:
+		if s.Ghost {
+			return // erased, like an assert
+		}
 		val := g.expr(s.Val) // before binding: the name is not in scope yet
 		fmt.Fprintf(b, "%s %s = %s; ", g.ctype(s.Val.Info().RT), g.local(s.Name), val)
 	case *syntax.LetTupS:

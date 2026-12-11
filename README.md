@@ -74,7 +74,8 @@ go test ./...
 | Payloads and indexed variants | `enum reply(ok: bool) { Fail(code: int) where !ok, Done(value: int) where ok }` |
 | Specifications | `spec fn sorted(a: arr(int), n: int) -> bool = forall i, j :: ...`; `a[i]`, `old(a)` and updates `a[i := v]` in contracts; a verified sort and binary search |
 | Lemmas over arrays | `lemma l(a: arr(int), n: nat) requires ... ensures ... decreases n`, called as `l(xs, n)` with the array's current contents |
-| Permutations | `import "std/mset"`; `ensures sorted(a, n) && perm(a, old(a), n)`, proved with `swap` and multiset lemmas |
+| Permutations | `import "std/mset"`; `ensures sorted(a, n) && perm(a, old(a), n)`, proved with `swap` and multiset lemmas; `bperm`/`trues` for bool arrays |
+| Ghost lets | `ghost let s = a;` names a's contents here (a snapshot later writes don't change), `ghost let k = n + 1;` an int, for asserts, invariants and lemma arguments; erased |
 | Floats | `fn mean(a: &arr(float, n)) -> float requires n > 0`; `1.5`, `2.0e10`, `sqrt(x)`, `to_float(n)`, `to_int(x)` (truncating, saturating); IEEE doubles, opaque to the solver: no facts about their values, never indices, no implicit int/float mixing |
 | Overflow safety | `tygin check --check-overflow` proves no runtime int arithmetic overflows int64 |
 | Loops | `var i = 0; while i < n invariant i <= n decreases n - i { ...; i = i + 1; }`, with `break` and `continue` |

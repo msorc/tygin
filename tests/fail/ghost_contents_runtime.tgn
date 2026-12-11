@@ -1,0 +1,10 @@
+// expect: 's' is a ghost: it exists only in proofs
+// Reading a snapshot at runtime: the snapshot is not a copy.
+fn main() {
+  let a = arr_new(3, 1);
+  ghost let s = a;
+  a[0] = 2;
+  let b = s[0];
+  println(b);
+  free(a);
+}

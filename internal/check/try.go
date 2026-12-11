@@ -242,6 +242,15 @@ func (ds *desugarer) block(b *syntax.BlockE, from int) *syntax.BlockE {
 func (ds *desugarer) stmt(s syntax.Stmt, bs *[]tryBind) {
 	switch s := s.(type) {
 	case *syntax.LetS:
+		if s.Ghost {
+			walkExpr(s.Val, func(x syntax.Expr) {
+				if t, ok := x.(*syntax.TryE); ok && t.Bad == nil {
+					t.Bad = diag.Errorf(t.Pos, "'?' cannot be used in a 'ghost let': ghosts are erased and never run").
+						Note("bind the value first: let v = e?; ghost let g = v;")
+				}
+			})
+			return
+		}
 		s.Val = ds.hoist(s.Val, bs)
 	case *syntax.VarS:
 		s.Val = ds.hoist(s.Val, bs)

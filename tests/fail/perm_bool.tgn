@@ -1,0 +1,17 @@
+// expect: cannot prove: trues(f, n) == trues(before, n)
+// Setting a flag is not a permutation: the count of trues changes.
+import "std/mset"
+
+fn scramble(f: &arr(bool, n)) requires n > 0 {
+  ghost let before = f;
+  for i in 1..n invariant bperm(f, before, n) {
+    swap_bool(f, 0, i);
+    f[i] = true;
+  }
+}
+
+fn main() {
+  let f = arr_new(3, false);
+  scramble(f);
+  free(f);
+}

@@ -1,0 +1,81 @@
+// Ghost lets: 'ghost let s = a;' names a value at one point of a body,
+// for proofs only. For an array it is a snapshot of the contents: later
+// writes change a, never s. Ghosts are erased (no code) and runtime
+// code cannot read them.
+import "std/mset"
+
+// Two passes. The first clamps negatives to zero; the second reverses
+// the array by swaps. 'mid' names the contents between the passes, so
+// the second loop's invariants are the plain reversal invariants about
+// mid, with no mention of the clamping.
+fn clamp_reverse(a: &arr(int, n))
+  ensures forall k :: 0 <= k && k < n ==> a[k] >= 0
+  ensures forall k :: 0 <= k && k < n ==> a[k] == old(a)[n - 1 - k] || a[k] == 0
+{
+  for i in 0..n
+    invariant forall k :: 0 <= k && k < i ==> a[k] >= 0 && (a[k] == old(a)[k] || a[k] == 0)
+    invariant forall k :: i <= k && k < n ==> a[k] == old(a)[k]
+  {
+    if a[i] < 0 {
+      a[i] = 0;
+    }
+  }
+  ghost let mid = a;
+  var i = 0;
+  while i < n / 2
+    invariant 0 <= i && i <= n / 2 && perm(a, mid, n)
+    invariant forall k :: 0 <= k && k < i ==> a[k] == mid[n - 1 - k] && a[n - 1 - k] == mid[k]
+    invariant forall k :: i <= k && k < n - i ==> a[k] == mid[k]
+    decreases n / 2 - i
+  {
+    swap(a, i, n - 1 - i);
+    i = i + 1;
+  }
+}
+
+// A ghost int remembers where a var started.
+fn count_up(a: &arr(int, n), start: int) -> (r: int) ensures r == start + n {
+  var c = start;
+  ghost let c0 = c;
+  for i in 0..n invariant c == c0 + i {
+    c = c + 1;
+  }
+  c
+}
+
+// Bool arrays: bperm says two prefixes hold as many trues.
+fn rotate_flags(f: &arr(bool, n)) requires n > 0 {
+  ghost let before = f;
+  for i in 1..n invariant bperm(f, before, n) {
+    swap_bool(f, 0, i);
+  }
+  assert bperm(f, before, n);
+}
+
+fn main() {
+  let a = arr_new(6, 0);
+  a[0] = 42;
+  a[1] = -7;
+  a[2] = 19;
+  a[3] = 3;
+  a[4] = -25;
+  a[5] = 7;
+  // main has no old(a): a ghost names the contents here.
+  ghost let input = a;
+  a[2] = 11;
+  // About the contents before the write, called after it.
+  mset_store(input, 6, 2, 11);
+  assert mset(a, 6) == add_one(remove_one(mset(input, 6), 19), 11);
+  clamp_reverse(a);
+  for i in 0..6 {
+    print(a[i]);
+    print(" ");
+  }
+  println();
+  println(count_up(a, 10));
+  let f = arr_new(4, false);
+  f[1] = true;
+  rotate_flags(f);
+  free(f);
+  free(a);
+}

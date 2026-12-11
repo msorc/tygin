@@ -1,0 +1,8 @@
+// expect: 'k' is a ghost: it exists only in proofs
+// A ghost is erased: printing it would need a value that never exists.
+fn main() {
+  let a = arr_new(3, 1);
+  ghost let k = len(a) + 1;
+  println(k);
+  free(a);
+}

@@ -26,7 +26,7 @@ in detail today is in the "Known gaps" of [CLAUDE.md](CLAUDE.md).
 | Time and randomness | `now_ms` (monotonic, `>= 0`), `wall_time_s`, `random_int(lo, hi)` (proved `lo < hi`, result in `[lo, hi)`), `random_float`, `seed_random`; thread-safe | `examples/stdlib.tgn`, `docs/language/floats.md` |
 | Error handling | built-in generic `result[T, E]` and `option[T]` (added when used; a program's own `option` wins), the propagation operator `e?` (desugared to `match`, or an early return inside loops and statement branches; same error type required; no owned linear value may be alive at a `?`) | `examples/errors.tgn`, `docs/language/errors.md` |
 | Standard library path | `import "std/vec"` finds the library embedded in the binary (`std/`), from any directory; `$TYGIN_STD` overrides it | `docs/tooling.md`, `examples/collections.tgn` |
-| Specifications | `spec fn`, quantifiers, lemmas over array contents, `a[i := v]`, multisets | `examples/permutation.tgn`, `std/mset.tgn` |
+| Specifications | `spec fn`, quantifiers, lemmas over array contents, `a[i := v]`, multisets of `int` and `bool` arrays, ghost lets (`ghost let s = a;` snapshots contents or names an int/bool mid-body, erased) | `examples/permutation.tgn`, `examples/ghosts.tgn`, `std/mset.tgn` |
 | Checking | Z3 process pool with push/pop, parallel per-function checking, disk proof cache, error recovery, explained counterexamples, `--check-overflow` | `docs/diagnostics.md` |
 | Foreign functions | `extern fn` bound to C symbols with `requires` proved and `ensures` trusted, linear `extern type` handles with a drop function, `link` for C libraries and glue files | `examples/ffi.tgn`, `docs/language/ffi.md` |
 | Gradual verification | checked operations `try_get`/`try_set`/`try_div` returning `maybe[T]` or `bool`; `checked fn` (failed index, divisor and `match` proofs become runtime checks, exit status 4); `trusted fn` with `assume` as the explicit trust escape; loops without invariants where nothing needs proving | `examples/checked.tgn`, `docs/language/gradual.md` |
@@ -80,8 +80,9 @@ niche language or becomes a general-purpose language that also verifies.
    at `continue`; a name for the remaining list in invariants (like
    `rest.n`); termination only when the enum has a length index,
    otherwise the loop is partial.
-5. **Specifications.** Ghost lets to name contents mid-body, multisets
-   of `bool`/enum arrays, sequence slices in specs.
+5. **Specifications.** Sequence slices in specs (`sorted(a[i..j])`,
+   kept stable for the solver), `ghost var`s, multisets of enum arrays
+   (needs tracked enum contents). (Done: ghost lets, `bool` multisets.)
 6. **Tooling.** Versioned packages (manifest, lock file); benchmarks; proofs stable across solver versions,
    with clear timeout messages and proof hints; Windows and
    cross-compilation.

@@ -58,7 +58,7 @@ Lemma/spec-fn parameters: `int`, `bool`, `arr(int)`, `arr(bool)` (contents).
 
 Statements: `let x = e;` `let x: T = e;` `let (a, b) = f();`
 `var x = e;` `var k: nat = e;` `x = e;` `a[i] = e;` `r.f[i] = e;`
-`assert P;` `assume P;` (trusted fns only) `while c invariant P decreases m { }`
+`assert P;` `assume P;` (trusted fns only) `ghost let s = a;` (erased name for an int, bool or array contents) `while c invariant P decreases m { }`
 `for i in lo..hi invariant P { }` `for i in lo..hi rev step 2 { }` `for x in a { }` `for i, x in a { }` `break;` `continue;` `spawn f(args);`
 an expression followed by `;`.
 
@@ -581,8 +581,10 @@ fn set_first(a: &arr(int, n), v: int)
 fn main() {
   let a = arr_new(4, 0);
   fill(a, 3);
+  ghost let filled = a;           // a snapshot of the contents, erased
   set_first(a, 5);
   assert a[0] == 5 && a[3] == 3;  // from the two ensures
+  assert filled[0] == 3;          // the snapshot did not change
   total_nonneg(a, 4);             // facts about a's contents right now
   let s = sum(a);                 // sum only reads a: the fact survives
   assert s >= 0;
@@ -595,7 +597,14 @@ fn main() {
   and then assumed, so later errors are "assuming the earlier ones are
   fixed".
 - Lemma facts are about the array contents *at the call*: call the
-  lemma where the contents are the ones you mean.
+  lemma where the contents are the ones you mean, or name them first
+  with a ghost and pass the ghost later.
+- `ghost let x = e;` names an int, a bool or array contents at this
+  point, for erased code only (asserts, invariants, `decreases`, lemma
+  arguments). A ghost of an array is a snapshot: `ghost let s = a;
+  a[0] = 9; assert s[0] == 0;` holds for a zeroed `a`. It cannot be
+  assigned, read at runtime, or hold a list, record, file or str/enum
+  array.
 - Nonlinear arithmetic can make Z3 give up: split it with `assert`s or
   prove a lemma (`lemma mul_mono(a: nat, b: nat, c: nat) requires a <= b
   ensures a * c <= b * c decreases c { if c > 0 { mul_mono(a, b, c - 1) } }`).

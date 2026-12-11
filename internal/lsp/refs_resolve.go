@@ -22,6 +22,9 @@ func (a *fileAn) resolve(r *rootAn) {
 		if t.Kind != syntax.Ident || a.claimed[i] {
 			continue
 		}
+		if t.Text == "ghost" && i+1 < len(a.toks) && a.toks[i+1].Kind == syntax.Keyword && a.toks[i+1].Text == "let" {
+			continue // 'ghost let': a contextual keyword, not a symbol
+		}
 		name := t.Text
 		var u *unit
 		if a.unitOf[i] >= 0 {

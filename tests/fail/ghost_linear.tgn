@@ -1,0 +1,10 @@
+// expect: a ghost cannot hold 'l' (list
+// A ghost names ints, bools and array contents. A list is linear: a
+// ghost of it would move it (or copy it); name its index instead.
+enum list(n: nat) { Nil where n == 0, Cons(head: int, tail: list(m)) where n == m + 1 }
+
+fn main() {
+  let l = Cons(1, Nil);
+  ghost let g = l;
+  free(l);
+}
