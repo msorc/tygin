@@ -393,9 +393,13 @@ type fstate struct {
 	erased   int        // > 0 inside code that is erased (asserts, lemma arguments)
 	// loop is the innermost loop being checked (nil outside loops).
 	loop *loopCtx
-	// dead is set after a 'break' or 'continue': the rest of the path
-	// never runs (its facts include false).
+	// dead is set after a 'break', a 'continue' or an early return
+	// (ReturnS): the rest of the path never runs (its facts include false).
 	dead bool
+	// params are the function's parameters, for an early return.
+	params []*binding
+	// early is the position of the '?' whose early return is checked.
+	early diag.Pos
 	// refilled is where each var array last got a new array.
 	refilled map[*binding]diag.Pos
 	// errs are the errors so far. A failed proof obligation was assumed
@@ -722,17 +726,33 @@ func (c *checker) checkDecl(sig *Sig) (errs []*diag.Error) {
 	if d.Kind == syntax.KLemma && len(sig.Dec) == 0 && callsSelf(d.Body, d.Name) {
 		fs.report(diag.Errorf(d.Pos, "recursive lemma '%s' needs a 'decreases' clause to show it terminates", d.Name))
 	}
+	fs.params = params
 	checkJumps(d.Body, false, false)
 	// Statements and block results recover from their own errors; this
 	// catches the rest (a body written '= expr').
 	var body Ty = TyErr{}
 	fs.recovering(d.Body, nil, func() { body = fs.inferWant(d.Body, wantOf(sig.RetTy)) })
-	// What the function leaves in the arrays it borrowed and may write.
-	for i, p := range sig.Params {
-		if a, ok := params[i].ty.(TyArr); ok && p.Post != nil {
+	fs.assumePosts()
+	if !hasErr(body) && !fs.dead {
+		fs.recovering(nil, nil, func() { fs.checkReturn(body, d.Body) })
+	}
+	for _, b := range params {
+		if fs.mustUse(b) && !fs.dead {
+			fs.report(leakErr(b).Note("or take it as '&%s' to borrow it instead", shape(b.ty)))
+		}
+	}
+	return fs.errs
+}
+
+// assumePosts ties what the function leaves in the arrays (and records)
+// it borrowed and may write to their current contents: the function
+// returns here.
+func (fs *fstate) assumePosts() {
+	for i, p := range fs.sig.Params {
+		if a, ok := fs.params[i].ty.(TyArr); ok && p.Post != nil {
 			fs.assume(static.Eq(p.Post, a.Data))
 		}
-		if r, ok := params[i].ty.(TyRec); ok && p.PostIdx != nil {
+		if r, ok := fs.params[i].ty.(TyRec); ok && p.PostIdx != nil {
 			for j, v := range p.PostIdx {
 				if v != nil {
 					fs.assume(static.Eq(v, r.Idx[j]))
@@ -740,15 +760,28 @@ func (c *checker) checkDecl(sig *Sig) (errs []*diag.Error) {
 			}
 		}
 	}
-	if !hasErr(body) {
-		fs.recovering(nil, nil, func() { fs.checkReturn(body, d.Body) })
+}
+
+// earlyReturn checks the early return of a '?' in a loop or in a
+// statement's branch (try.go): the value against the result type and
+// the 'ensures', as at the end of the body. Owned linear values were
+// checked by tryCheck at the '?'. The rest of the path never runs.
+func (fs *fstate) earlyReturn(s *syntax.ReturnS) {
+	if fs.dead {
+		return
 	}
-	for _, b := range params {
-		if fs.mustUse(b) {
-			fs.report(leakErr(b).Note("or take it as '&%s' to borrow it instead", shape(b.ty)))
-		}
+	if fs.clo != nil || fs.params == nil && len(fs.sig.Params) > 0 {
+		errf(s.Pos, "'?' cannot return early here")
 	}
-	return fs.errs
+	t := fs.inferWant(s.Val, wantOf(fs.sig.RetTy))
+	fs.assumePosts()
+	fs.early = s.Pos
+	defer func() { fs.early = diag.Pos{} }()
+	if !hasErr(t) {
+		fs.checkReturn(t, s.Val)
+	}
+	fs.assume(static.Bool(false))
+	fs.dead = true
 }
 
 func callsSelf(e syntax.Expr, name string) bool {
@@ -841,6 +874,8 @@ func walkExpr(e syntax.Expr, f func(syntax.Expr)) {
 				walkExpr(s.Val, f)
 			case *syntax.SpawnS:
 				walkExpr(s.Call, f)
+			case *syntax.ReturnS:
+				walkExpr(s.Val, f)
 			case *syntax.WhileS:
 				walkExpr(s.Cond, f)
 				for _, inv := range s.Invs {
@@ -851,8 +886,10 @@ func walkExpr(e syntax.Expr, f func(syntax.Expr)) {
 				}
 				walkExpr(s.Body, f)
 			case *syntax.ForS:
+				walkExpr(s.Iter, f)
 				walkExpr(s.Lo, f)
 				walkExpr(s.Hi, f)
+				walkExpr(s.Step, f)
 				for _, inv := range s.Invs {
 					walkExpr(inv, f)
 				}
@@ -1044,9 +1081,12 @@ func (fs *fstate) checkReturn(got Ty, body syntax.Expr) {
 	fs.contract = true // a trusted fn skips these (gradual.go)
 	defer func() { fs.contract = false }()
 	for _, eq := range eqs {
-		fs.prove(static.Subst(eq, m), pos, "the result does not match the declared return type",
-			fmt.Sprintf("declared: %s", tyString(substTy(sig.RetTy, m))),
-			fmt.Sprintf("actual:   %s", tyString(got)))
+		notes := []string{fmt.Sprintf("declared: %s", tyString(substTy(sig.RetTy, m))),
+			fmt.Sprintf("actual:   %s", tyString(got))}
+		if fs.early.Line > 0 {
+			notes = append(notes, fmt.Sprintf("here: the early return of the '?' on line %d", fs.early.Line))
+		}
+		fs.prove(static.Subst(eq, m), pos, "the result does not match the declared return type", notes...)
 	}
 	for i, e := range sig.Ens {
 		p := pos
@@ -1062,7 +1102,10 @@ func (fs *fstate) checkReturn(got Ty, body syntax.Expr) {
 		} else if i >= off-sig.Inferred {
 			note = "the fact inferred for this generic function (its result is one of its inputs, as the body shows)"
 		}
-		fs.prove(static.Subst(e, m), p, "postcondition may not hold",
-			fmt.Sprintf("%s must hold for every value the function returns", note))
+		notes := []string{fmt.Sprintf("%s must hold for every value the function returns", note)}
+		if fs.early.Line > 0 {
+			notes = append(notes, fmt.Sprintf("here: the early return of the '?' on line %d", fs.early.Line))
+		}
+		fs.prove(static.Subst(e, m), p, "postcondition may not hold", notes...)
 	}
 }

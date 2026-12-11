@@ -1,0 +1,7 @@
+// expect: the step of a 'for' loop must be positive, and this one may not be
+fn show(n: int, k: int) {
+    for i in 0..n step k {
+        print(i);
+    }
+}
+fn main() { show(10, 2); }

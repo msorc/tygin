@@ -551,6 +551,19 @@ func (a *passAn) decl(d *syntax.FnDecl) []val {
 	for _, p := range d.Params {
 		env[p.Name] = entry{v: val{true, []src{{kind: sParam, p: p.Name}}}, param: p.Name}
 	}
+	early := false
+	walkExpr(d.Body, func(x syntax.Expr) {
+		if b, ok := x.(*syntax.BlockE); ok {
+			for _, s := range b.Stmts {
+				if _, ok := s.(*syntax.ReturnS); ok {
+					early = true // a '?' in a loop returns from there: a result this analysis does not see
+				}
+			}
+		}
+	})
+	if early {
+		return unknowns(retArity(d))
+	}
 	out := a.comps(d.Body, env, retArity(d))
 	// Only results of a type that mentions a type parameter get a
 	// postcondition (passThrough), so only those may be relied on.

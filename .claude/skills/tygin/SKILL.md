@@ -155,7 +155,11 @@ and `parse_int(t)`, or parse bytes until `read_byte()` is `-1`
 - Prefer `for i in lo..hi invariant P { }` for counted loops: it supplies
   `lo <= i < hi` in the body and the termination measure, and after the
   loop `P` holds with `i == hi` (when `lo <= hi`). It takes no
-  `decreases`, and `i` cannot be assigned.
+  `decreases`, and `i` cannot be assigned. `for x in a` / `for i, x in a`
+  walk an array or text (x is a copy, `x == a[i]` known; the body may
+  write `a` but not free or reassign it); `for i in lo..hi rev` runs
+  `hi-1` down to `lo` (invariant proved first at `i == hi - 1`; write it
+  as "all above `i` done"), `step k` needs `k > 0`.
 - `while c invariant P decreases m { }` for everything else. `m` must be
   `>= 0` and shrink on **every** path that goes on to the next
   iteration: an early exit uses `break`, never a path that leaves the
@@ -198,7 +202,8 @@ and `parse_int(t)`, or parse bytes until `read_byte()` is `-1`
 | `'==' compares ints, bools or enums, not str` | Strings cannot be compared: `let ta = text_of(a); let tb = text_of(b);`, then `text_eq(ta, tb)` and free both; or use an enum |
 | `expected index Paid, got Created` | A typed transition was skipped: call the transition function first (this is the point of state-indexed records) |
 | `'x' would leak if this '?' returns early` | Free (or hand on) owned arrays/texts/records before the `?`, or `match` by hand and use them up in both arms |
-| `'?' cannot be used inside a loop` | `match` the result in the loop and `break` on `Err`, or move the `?` before/after the loop |
+| `'?' cannot be used in a loop's condition, invariant or measure` | bind the value with `let v = e?;` before the loop or in the body |
+| `'x' would leak if this '?' returns early` (in a loop) | a `?` in a loop returns from the function: values owned before the loop leak too; borrow them (`&` param) or `match` and `break` on `Err`, free after the loop |
 | `Tygin has no 'return'` / `Tygin has no compound assignment '+='` | Make the body an `if`/`match` expression, or use a `var` and `break`; write `x = x + e;` |
 | `cannot prove: r == 4` with `'f' (called on line N) has no 'ensures' about its result` | Callers see only contracts: add `ensures` to `f`, or an index on its result (`-> int(x + 1)`) |
 
@@ -288,7 +293,9 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   `Err(e)`, with your own error enum `E`) or `option[T]`, and chain with
   `let x = step(a)?;`: on `Err` the function returns it at once. The
   function's `E` must equal each operand's; no owned linear value may be
-  alive at a `?` (free it first); no `?` inside loops. See
+  alive at a `?` (free it first, and in a loop nothing owned from before
+  the loop either); `?` works in loop bodies, not in loop conditions or
+  invariants. See
   [references/syntax.md](references/syntax.md#errors-result-option-and-).
 - **Unproved code**: `checked fn` (runtime checks where proofs fail),
   `try_get`/`try_set`/`try_div`, and `trusted fn` + `assume` as the

@@ -20,12 +20,17 @@ import (
 // wrong in terms of '?' (tryCheck). A '?' is rewritten only where the
 // rest of its block is the rest of the function: in the statements and
 // result of the body, and of the branches of an if/match/select that
-// is the body's result (tail positions). Inside a statement or result,
+// is the body's result (tail positions). Elsewhere the rest of the
+// function is not a 'match' arm, so a '?' returns at once (ReturnS):
+// in loop bodies, and in the branches of an if/match/select or a block
+// that is a statement (its value dropped), the Err arm is
+// '{ return Err(error); }' (stmtMode). Inside a statement or result,
 // the operands of its '?'s are evaluated first, in source order (they
 // are hoisted), except where they would run conditionally: in
-// branches, on the right of '&&'/'||', in nested blocks and loops; a
-// '?' there gets an error (TryE.Bad), as does one in a function that
-// returns something else, in a lemma, or in erased code.
+// branches, on the right of '&&'/'||', in nested blocks, loop
+// conditions and invariants; a '?' there gets an error (TryE.Bad), as
+// does one in a function that returns something else, in a lemma, in
+// erased code, or in a loop of a closure.
 
 // tryKind is "result" or "option" when d's declared result allows '?'.
 func tryKind(d *syntax.FnDecl) string {
@@ -41,6 +46,7 @@ func tryKind(d *syntax.FnDecl) string {
 // desugarTry rewrites the '?'s of every function of prog (see above).
 func desugarTry(prog *syntax.Program) {
 	for _, d := range prog.Decls {
+		desugarFors(d) // forin.go: 'for x in a' becomes a counted loop
 		desugarClosures(d)
 		if !hasTry(d) {
 			continue
@@ -69,6 +75,7 @@ func desugarTry(prog *syntax.Program) {
 					Note("'?' returns the Err (or None) from the whole function; here, take the value apart with 'match' instead")
 			}
 		default:
+			ds.ret = true
 			if d.Body != nil {
 				d.Body = ds.tail(d.Body)
 			}
@@ -165,10 +172,12 @@ func misplacedTry(pos diag.Pos) *diag.Error {
 }
 
 type desugarer struct {
-	d    *syntax.FnDecl
-	kind string
-	used map[string]int
-	why  func(t *syntax.TryE) *diag.Error // set when no '?' is allowed
+	d        *syntax.FnDecl
+	kind     string
+	used     map[string]int
+	why      func(t *syntax.TryE) *diag.Error // set when no '?' is allowed
+	ret      bool                             // a '?' may return at once (ReturnS): a function, not a closure
+	stmtMode bool                             // the Err arm returns at once (in a loop body or a statement's branches)
 }
 
 // tryBind is one hoisted '?': its operand, and the name its value gets.
@@ -240,6 +249,7 @@ func (ds *desugarer) stmt(s syntax.Stmt, bs *[]tryBind) {
 		s.Val = ds.hoist(s.Val, bs)
 	case *syntax.ExprS:
 		s.X = ds.hoist(s.X, bs)
+		ds.stmtBranches(s.X)
 	case *syntax.LetTupS:
 		s.Val = ds.hoist(s.Val, bs)
 	case *syntax.LetRecS:
@@ -254,13 +264,14 @@ func (ds *desugarer) stmt(s syntax.Stmt, bs *[]tryBind) {
 	case *syntax.ForS:
 		s.Lo = ds.hoist(s.Lo, bs)
 		s.Hi = ds.hoist(s.Hi, bs)
-		ds.inLoop(s.Body)
+		s.Step = ds.hoist(s.Step, bs)
+		ds.loopBody(s.Body)
 		for _, inv := range s.Invs {
 			ds.inLoop(inv)
 		}
 	case *syntax.WhileS:
 		ds.inLoop(s.Cond)
-		ds.inLoop(s.Body)
+		ds.loopBody(s.Body)
 		for _, inv := range s.Invs {
 			ds.inLoop(inv)
 		}
@@ -277,14 +288,59 @@ func (ds *desugarer) stmt(s syntax.Stmt, bs *[]tryBind) {
 	}
 }
 
-// inLoop rejects every '?' in e, a part of a loop.
+// inLoop rejects every '?' in e, a loop's condition, invariant or
+// measure: they are evaluated many times or only in proofs.
 func (ds *desugarer) inLoop(e syntax.Expr) {
 	walkExpr(e, func(x syntax.Expr) {
 		if t, ok := x.(*syntax.TryE); ok && t.Bad == nil {
-			t.Bad = diag.Errorf(t.Pos, "'?' cannot be used inside a loop").
-				Note("take the value apart with 'match' in the loop (and 'break' on an error), or use '?' before or after the loop")
+			t.Bad = diag.Errorf(t.Pos, "'?' cannot be used in a loop's condition, invariant or measure").
+				Note("bind the value before the loop (let v = e?;) or in the body, and test that")
 		}
 	})
+}
+
+// loopBody rewrites the '?'s of a loop body: each returns at once from
+// the function. In a closure, a '?' in a loop is an error.
+func (ds *desugarer) loopBody(b *syntax.BlockE) {
+	if !ds.ret {
+		walkExpr(b, func(x syntax.Expr) {
+			if t, ok := x.(*syntax.TryE); ok && t.Bad == nil {
+				t.Bad = diag.Errorf(t.Pos, "'?' cannot be used inside a loop in a closure").
+					Note("take the value apart with 'match' in the loop (and 'break' on an error), or use '?' before or after the loop")
+			}
+		})
+		return
+	}
+	saved := ds.stmtMode
+	ds.stmtMode = true
+	ds.block(b, 0)
+	ds.stmtMode = saved
+}
+
+// stmtBranches rewrites the '?'s in the branches of x, the expression of
+// a statement: its value is dropped, so a '?' there returns at once.
+func (ds *desugarer) stmtBranches(x syntax.Expr) {
+	if !ds.ret {
+		return
+	}
+	saved := ds.stmtMode
+	ds.stmtMode = true
+	defer func() { ds.stmtMode = saved }()
+	switch x := x.(type) {
+	case *syntax.IfE:
+		x.Then = ds.tail(x.Then)
+		x.Else = ds.tail(x.Else)
+	case *syntax.MatchE:
+		for _, a := range x.Arms {
+			a.Body = ds.tail(a.Body)
+		}
+	case *syntax.SelectE:
+		for _, a := range x.Arms {
+			a.Body = ds.tail(a.Body)
+		}
+	case *syntax.BlockE:
+		ds.block(x, 0)
+	}
 }
 
 // hoist replaces each '?' evaluated unconditionally in e (innermost
@@ -367,6 +423,11 @@ func (ds *desugarer) wrap(bs []tryBind, body syntax.Expr) syntax.Expr {
 			errArm.Body = &syntax.CallE{Node: syntax.Node{Pos: b.pos}, Name: bad,
 				Args: []syntax.Expr{&syntax.VarE{Node: syntax.Node{Pos: b.pos}, Name: "error?"}}}
 		}
+		if ds.stmtMode {
+			// The rest of the function is not this match's arm: return now.
+			errArm.Body = &syntax.BlockE{Node: syntax.Node{Pos: b.pos},
+				Stmts: []syntax.Stmt{&syntax.ReturnS{Pos: b.pos, Val: errArm.Body}}}
+		}
 		body = &syntax.MatchE{Node: syntax.Node{Pos: b.pos}, Scrut: b.x, Try: &syntax.TryInfo{Kind: ds.kind, Pos: b.pos},
 			Arms: []*syntax.MatchArm{
 				{Pos: b.pos, Variant: ok, Binds: []string{b.name}, BindPos: []diag.Pos{b.pos}, Body: body},
@@ -374,6 +435,16 @@ func (ds *desugarer) wrap(bs []tryBind, body syntax.Expr) syntax.Expr {
 			}}
 	}
 	return body
+}
+
+// outsideLoop reports whether b was bound before the loop l.
+func outsideLoop(l *loopCtx, b *binding) bool {
+	for s := l.scope; s != nil; s = s.up {
+		if s.b == b {
+			return true
+		}
+	}
+	return false
 }
 
 // tryCheck checks the scrutinee of a match made from '?' (of enum type
@@ -408,8 +479,14 @@ func (fs *fstate) tryCheck(e *syntax.MatchE, et TyEnum) {
 		if !fs.mustUse(b) {
 			continue
 		}
-		fs.report(diag.Errorf(t.Pos, "'%s' would leak if this '?' returns early", b.name).
-			Note("'%s' (declared on line %d) is linear: use it up before the '?', or take the value apart with 'match' and use up '%s' in both arms", b.name, b.pos.Line, b.name))
+		e := diag.Errorf(t.Pos, "'%s' would leak if this '?' returns early", b.name)
+		if fs.loop != nil && outsideLoop(fs.loop, b) {
+			e.Note("a '?' in a loop returns from the whole function, and '%s' (declared on line %d, before the loop) is linear and still owned there", b.name, b.pos.Line).
+				Note("take the value apart with 'match' and 'break' on the error (then free '%s' after the loop), or borrow '%s' from the caller ('&' parameter)", b.name, b.name)
+		} else {
+			e.Note("'%s' (declared on line %d) is linear: use it up before the '?', or take the value apart with 'match' and use up '%s' in both arms", b.name, b.pos.Line, b.name)
+		}
+		fs.report(e)
 		fs.setLenient(b)
 	}
 }

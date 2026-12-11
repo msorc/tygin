@@ -252,10 +252,14 @@ over `match`: before checking, a statement with a `?` and the rest of
 its block become the `Ok` arm, and the `Err` arm rebuilds the error.
 Proofs, linearity and C are then those of a hand-written `match`, and
 the formatter keeps the sugar because it never sees the rewrite. That
-is why `?` is allowed only where the rest of the block is the rest of
-the function (the body and branches in tail position, not loops or
-branches whose value is used later), and why its operands run before
-the rest of their statement. The early path would skip the code that
+is why `?` turns into a `match` only where the rest of the block is the
+rest of the function (the body and branches in tail position), and why
+its operands run before the rest of their statement. In loop bodies and
+in branches of statement `if`/`match`es the `Err` arm is instead an
+internal early return (no surface `return` exists): the checker checks
+its value as the function's result and marks the path dead, as a
+`break` does, so loops need no new exit state. Branches whose value is
+used later still reject `?`. The early path would skip the code that
 uses up linear values, so an owned linear value alive at a `?` is an
 error rather than an implicit drop: every use stays written.
 
@@ -328,7 +332,12 @@ and the measure step, and keeps only `!cond` and the invariant
 afterwards. `break` records its path's facts and `continue` proves the
 invariant; after the loop a fresh exit index picks the normal exit or one
 of the breaks. `for i in lo..hi` is the same machinery with an immutable
-counter and an implicit measure.
+counter and an implicit measure; `rev` and `step k` only change the
+counter's start, step and head fact (`k > 0` proved, with the
+congruence modulo a literal `k`). `for x in a` / `for i, x in a` is
+desugared before checking into `for i in 0..len(a) { let x = a[i]; ...
+}` with a hidden index, so array loops need no rules of their own
+beyond "the loop never gives `a` a new array".
 
 A `var` may hold an array, a list or a record; all three stay linear (a
 new value only after the old one is used up), and a loop that reassigns

@@ -80,18 +80,21 @@ The rules:
 - **Where it may appear.** In a statement of the function body (`let`,
   `var`, assignment, expression statement, `spawn`), in the body's
   result, and in the branches of an `if`, `match` or `select` that *is*
-  the function's result, at any depth. Inside such a place it may be
+  the function's result, at any depth; in **loop bodies** (`while` and
+  `for`, at any depth) and in the branches of an `if`, `match`, `select`
+  or block that is a *statement* (its value dropped). Inside such a place it may be
   nested anywhere that is always evaluated: `Ok(f(a)? + g(b)?)`,
   `h(f(x)?)?`, `if f(x)? > 0 { ... }`.
 - **Order.** The operands of the `?`s of one statement run before the
   rest of that statement, left to right (inner ones first). So in
   `g(read_int(), f(x)?)`, `f(x)` runs before `read_int()`. Bind a value
   with `let` first when the order matters.
-- **Not in loops**, not in a branch whose value is used afterwards
-  (`let v = if c { f()? } else { 0 };`), not on the right of `&&`/`||`
-  and not in erased code (`assert`, `requires`, `ensures`, lemmas): each
-  is an error saying so. In a loop, `match` the value and `break` on an
-  error; elsewhere, move the `?` into a `let` before the expression.
+- **Not** in a branch whose value is used afterwards
+  (`let v = if c { f()? } else { 0 };`), not on the right of `&&`/`||`,
+  not in a loop's condition, invariant or `decreases`, not in a loop of
+  a closure, and not in erased code (`assert`, `requires`, `ensures`,
+  lemmas): each is an error saying so. Move the `?` into a `let` before
+  the expression.
 - **Facts flow.** On the `Ok` path the checker knows the value came
   from `Ok`, and the indices of `T` carried through generic functions
   stay known: after `let v = wrap(x)?;` with
@@ -116,6 +119,52 @@ stands for covers both variants, so it never needs a runtime check, and
 everything after the `?` is checked under the function's own rules.
 It also works in generic functions (bounded or not) and in recursive
 functions with any `decreases` (`examples/errors.tgn` has each).
+
+## `?` in loops
+
+In a loop body a `?` returns the `Err` (or `None`) from the whole
+function at once, leaving every loop it is in:
+
+```tygin
+enum bad { TooBig(at: int) }
+
+fn check(x: int, at: int) -> result[int, bad] =
+  if x > 100 { Err(TooBig(at)) } else { Ok(x) }
+
+fn total(a: &arr(int, n)) -> result[int, bad] {
+  var s = 0;
+  for i, x in a {
+    s = s + check(x, i)?;
+  }
+  Ok(s)
+}
+
+fn main() {
+  let a = arr_new(3, 40);
+  match total(a) {
+    Ok(v) => println(v),
+    Err(e) => match e { TooBig(at) => println(at) }
+  }
+  a[2] = 500;
+  match total(a) {
+    Ok(v) => println(v),
+    Err(e) => match e { TooBig(at) => println(at) }
+  }
+  free(a);
+}
+```
+
+- The returned value is checked like the function's result: its type,
+  its indices and every `ensures` must hold for it ("postcondition may
+  not hold ... here: the early return of the '?' on line 8").
+- Nothing owned may be alive at the `?`, including values from before
+  the loop (a `var` buffer the loop fills): the early return would leak
+  them ("'buf' would leak if this '?' returns early ... a '?' in a loop
+  returns from the whole function"). Borrow them from the caller, or
+  `match` the value by hand, `break` on the error and free them after
+  the loop.
+- The loop's invariants are not needed on the early path: it leaves the
+  loop.
 
 ## Linear values and the early return
 
@@ -154,4 +203,10 @@ rest            =>        Ok(v) => { let x = v; rest },
 ```
 
 so the proofs, the linearity checks and the generated C are those of an
-ordinary `match`. `tygin fmt` keeps the `?` as written.
+ordinary `match`. Where the rest of the function is not the rest of the
+block (in a loop body, or a branch of a statement `if`/`match`), the
+`Err` arm is an early return instead: `Err(e) => { return Err(e); }`.
+Tygin has no `return` you can write; this one exists only for `?`. The
+checker checks the returned value as the function's result there and
+treats the rest of that path as never reached, like after a `break`;
+in C it is a plain `return`. `tygin fmt` keeps the `?` as written.

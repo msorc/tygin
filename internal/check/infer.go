@@ -1083,6 +1083,8 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 		fs.jump(s.Pos, false)
 	case *syntax.ContinueS:
 		fs.jump(s.Pos, true)
+	case *syntax.ReturnS:
+		fs.earlyReturn(s)
 	case *syntax.SpawnS:
 		fs.spawn(s)
 	case *syntax.AssertS:

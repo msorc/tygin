@@ -1,0 +1,16 @@
+// expect: array index may be out of bounds
+// The index of 'for i, x in a' is below len(a), not below len(b).
+fn f(a: &arr(int, n), b: &arr(int, m)) -> int {
+    var s = 0;
+    for i, x in a {
+        s = s + x + b[i];
+    }
+    s
+}
+fn main() {
+    let a = arr_new(3, 1);
+    let b = arr_new(2, 1);
+    println(f(a, b));
+    free(a);
+    free(b);
+}

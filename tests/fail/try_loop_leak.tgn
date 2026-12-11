@@ -1,0 +1,14 @@
+// expect: 'buf' would leak if this '?' returns early
+// A '?' in a loop returns from the whole function: an array owned
+// before the loop would be left behind.
+enum oops { Bad }
+fn g(x: int) -> result[int, oops] = if x < 5 { Ok(x) } else { Err(Bad) }
+fn fill(n: nat) -> result[int, oops] {
+    var buf = arr_new(n, 0);
+    for i in 0..n {
+        buf[i] = g(i)?;
+    }
+    free(buf);
+    Ok(0)
+}
+fn main() { match fill(3) { Ok(v) => println(v), Err(_) => println("error") } }

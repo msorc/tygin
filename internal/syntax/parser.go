@@ -876,21 +876,48 @@ func (p *parser) block() *BlockE {
 			p.next()
 			name := p.ident("a loop variable name")
 			s := &ForS{Pos: t.Pos, Var: name.Text, VarPos: name.Pos}
+			pair := p.accept(",")
+			if pair {
+				el := p.ident("the element's name")
+				s.Elem, s.ElemPos = el.Text, el.Pos
+			}
 			if in := p.peek(); in.Kind != Ident || in.Text != "in" {
-				p.fail(in, "expected 'in' after the loop variable, found %s: write 'for %s in lo..hi { ... }'", in, name.Text)
+				p.fail(in, "expected 'in' after the loop variable, found %s: write 'for %s in lo..hi { ... }' or 'for %s in a { ... }'", in, name.Text, name.Text)
 			}
 			p.next()
 			saved := p.noStruct
 			p.noStruct = true
-			s.Lo = p.expr()
-			p.expect("..")
-			s.Hi = p.expr()
+			first := p.expr()
+			if p.accept("..") {
+				if pair {
+					p.fail(t, "'for %s, %s in ...' walks an array, so it takes an array, not a range: write 'for %s in lo..hi' for a range", name.Text, s.Elem, name.Text)
+				}
+				s.Lo = first
+				s.Hi = p.expr()
+			} else {
+				s.Iter = first
+				if !pair {
+					// 'for x in a': x is the element, the index is hidden.
+					s.Var, s.Elem, s.ElemPos = "", name.Text, name.Pos
+				}
+			}
+			if r := p.peek(); r.Kind == Ident && r.Text == "rev" {
+				p.next()
+				s.Rev = true
+			}
+			if st := p.peek(); st.Kind == Ident && st.Text == "step" {
+				p.next()
+				s.Step = p.expr()
+			}
+			if r := p.peek(); r.Kind == Ident && r.Text == "rev" {
+				p.fail(r, "write 'rev' before 'step': 'for i in lo..hi rev step k' runs from hi - 1 down by k")
+			}
 			p.noStruct = saved
 			for {
 				if p.accept("invariant") {
 					s.Invs = append(s.Invs, p.clause())
 				} else if p.is("decreases") {
-					p.fail(p.peek(), "a 'for' loop needs no 'decreases': it always ends (its measure is hi - %s)", name.Text)
+					p.fail(p.peek(), "a 'for' loop needs no 'decreases': it always ends (its measure is the distance of '%s' to the end of the range)", name.Text)
 				} else {
 					break
 				}

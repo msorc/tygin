@@ -1,0 +1,8 @@
+// expect: when the loop starts 'i' is the upper bound minus one, n - 1
+// A reverse loop starts at hi - 1, so the invariant is proved there.
+fn f(n: nat) {
+    for i in 0..n rev invariant i < 0 {
+        print(i);
+    }
+}
+fn main() { f(3); }

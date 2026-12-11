@@ -852,6 +852,10 @@ func (g *gen) stmt(b *strings.Builder, s syntax.Stmt) {
 		l := &loopLabels{n: g.counter}
 		ct := g.ctype(s.Lo.Info().RT)
 		lo, hi := g.expr(s.Lo), g.expr(s.Hi)
+		step := ""
+		if s.Step != nil {
+			step = g.expr(s.Step)
+		}
 		saved := g.env
 		i := g.local(s.Var)
 		g.loops = append(g.loops, l)
@@ -862,8 +866,22 @@ func (g *gen) stmt(b *strings.Builder, s syntax.Stmt) {
 		if l.cont {
 			cont = fmt.Sprintf(" tl_cont_%d:;", l.n)
 		}
-		fmt.Fprintf(b, "{ %s lo_%d = %s; %s hi_%d = %s; for (%s %s = lo_%d; %s < hi_%d; %s++) { (void)%s;%s } } ",
-			ct, l.n, lo, ct, l.n, hi, ct, i, l.n, i, l.n, i, body, cont)
+		if step == "" && !s.Rev {
+			fmt.Fprintf(b, "{ %s lo_%d = %s; %s hi_%d = %s; for (%s %s = lo_%d; %s < hi_%d; %s++) { (void)%s;%s } } ",
+				ct, l.n, lo, ct, l.n, hi, ct, i, l.n, i, l.n, i, body, cont)
+		} else {
+			// A step or 'rev': the loop stops before the counter would pass
+			// the end, so it never overflows (the distance is unsigned).
+			if step == "" {
+				step = "1"
+			}
+			start, last, next := fmt.Sprintf("lo_%d", l.n), fmt.Sprintf("(uint64_t)hi_%d - (uint64_t)%s <= (uint64_t)k_%d", l.n, i, l.n), "+"
+			if s.Rev {
+				start, last, next = fmt.Sprintf("hi_%d - 1", l.n), fmt.Sprintf("(uint64_t)%s - (uint64_t)lo_%d < (uint64_t)k_%d", i, l.n, l.n), "-"
+			}
+			fmt.Fprintf(b, "{ %s lo_%d = %s; %s hi_%d = %s; %s k_%d = %s; if (lo_%d < hi_%d) for (%s %s = %s; ; %s = %s %s k_%d) { (void)%s;%s if (%s) break; } } ",
+				ct, l.n, lo, ct, l.n, hi, ct, l.n, step, l.n, l.n, ct, i, start, i, i, next, l.n, body, cont, last)
+		}
 		if l.brk {
 			fmt.Fprintf(b, "tl_brk_%d:; ", l.n)
 		}
@@ -875,6 +893,10 @@ func (g *gen) stmt(b *strings.Builder, s syntax.Stmt) {
 		l := g.loops[len(g.loops)-1]
 		l.cont = true
 		fmt.Fprintf(b, "goto tl_cont_%d; ", l.n)
+	case *syntax.ReturnS:
+		// The early return of a '?' (GNU C allows 'return' inside a
+		// statement expression); nothing owned is left to free.
+		fmt.Fprintf(b, "return %s; ", g.expr(s.Val))
 	case *syntax.SpawnS:
 		// The arguments are moved into a heap block that the new task
 		// unpacks and frees before running the call.

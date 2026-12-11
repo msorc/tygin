@@ -36,7 +36,7 @@ Declarations (top level, any order; lemmas may only call earlier lemmas):
 | `enum list(n: nat) { Nil where n == 0, Cons(head: int, tail: list(m)) where n == m + 1 }` | recursive: linear, heap |
 | `enum option[T: type] { None, Some(value: T) }` | generic enum; `None[T = int]` if the type is not clear |
 | `result[T, E]` (`Ok(value)`, `Err(error)`), `option[T]` (`Some(value)`, `None`) | built in, no declaration needed; a program's own `option`/`result` replaces them |
-| `let x = f(a)?;` | in a fn returning `result[U, E]` (same `E`) or `option[U]`: the Ok/Some value, else the function returns the Err/None at once; not in loops or non-tail branches; no owned linear value may be alive at the `?` |
+| `let x = f(a)?;` | in a fn returning `result[U, E]` (same `E`) or `option[U]`: the Ok/Some value, else the function returns the Err/None at once (also from loop bodies and statement `if`/`match` branches); not in loop conditions/invariants or in branches whose value is used; no owned linear value may be alive at the `?` |
 | `type order(s: State, p) requires p >= 0 { state: State(s), price: int(p) }` | record: linear; built only in its impl |
 | `impl order { fn ... }` | the only place to write `order { .. }` and `let order { .. } = o;` |
 | `spec fn sorted(a: arr(int), n: int) -> bool = ...` | erased; without `= ...` it is uninterpreted |
@@ -58,7 +58,7 @@ Lemma/spec-fn parameters: `int`, `bool`, `arr(int)`, `arr(bool)` (contents).
 Statements: `let x = e;` `let x: T = e;` `let (a, b) = f();`
 `var x = e;` `var k: nat = e;` `x = e;` `a[i] = e;` `r.f[i] = e;`
 `assert P;` `assume P;` (trusted fns only) `while c invariant P decreases m { }`
-`for i in lo..hi invariant P { }` `break;` `continue;` `spawn f(args);`
+`for i in lo..hi invariant P { }` `for i in lo..hi rev step 2 { }` `for x in a { }` `for i, x in a { }` `break;` `continue;` `spawn f(args);`
 an expression followed by `;`.
 
 Expressions: blocks `{ s; s; e }` (last expression is the value),
@@ -156,6 +156,18 @@ fn count_even(n: nat) -> (c: int) ensures 0 <= c && c <= n {
   c
 }
 
+// for x in a: x is a copy of a[i]; 'for i, x in a' names the index.
+// 'rev' runs from hi - 1 down; 'step k' (k > 0) skips.
+fn last_neg(a: &arr(int, n)) -> int {
+  var r = -1;
+  for i, x in a rev {
+    if x < 0 && r < 0 {
+      r = i;
+    }
+  }
+  r
+}
+
 fn main() {
   println(twice(21));
   println(fact(5));
@@ -168,6 +180,9 @@ fn main() {
   println(r);
   println(triangle(10));
   println(count_even(7));
+  let neg = arr_new(3, -1);
+  println(last_neg(neg));  // 2
+  free(neg);
   let cap = limit();
   assert cap == 100;  // known from the result type
   var k: nat = 3;     // an annotated var keeps nat on every assignment
@@ -449,6 +464,16 @@ fn scaled(t: &text(n), k: int) -> result[int, bad] {
   Ok(v * f)
 }
 
+// In a loop a '?' returns from the whole function; nothing owned from
+// before the loop may be alive there (borrow it instead).
+fn all_digits(t: &text(n)) -> option[int] {
+  var v = 0;
+  for b in t {
+    v = v * 10 + digit(b)?;
+  }
+  Some(v)
+}
+
 fn main() {
   let a = text_of("12");
   let b = text_of("-3");
@@ -471,13 +496,17 @@ fn main() {
     Ok(v) => println(v),  // 24
     Err(_) => println("error"),
   }
+  match all_digits(b) {
+    Some(v) => println(v),
+    None => println("none"),  // '-' is not a digit
+  }
   free(a);
   free(b);
 }
 ```
 
-No `?` inside loops (match and `break` instead), in a branch whose value
-is used later (`let v = if c { f()? } else { 0 };`), right of `&&`/`||`,
+No `?` in a loop's condition, invariant or measure, in a loop inside a
+closure, in a branch whose value is used later (`let v = if c { f()? } else { 0 };`), right of `&&`/`||`,
 or in `assert`/contracts/lemmas. To change the error type, write a
 function that matches and wraps (`Err(e) => Err(Parse(e))`). `maybe[T]`
 from `try_get`/`try_div` is not an `option`: convert it with

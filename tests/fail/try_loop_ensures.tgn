@@ -1,0 +1,12 @@
+// expect: here: the early return of the '?' on line 8
+// The 'ensures' must hold for the Err a '?' in a loop returns too.
+enum oops { Bad }
+fn g(x: int) -> result[int, oops] = if x < 5 { Ok(x) } else { Err(Bad) }
+fn never_fails(n: nat) -> (r: result[int, oops]) ensures r != Err {
+    var s = 0;
+    for i in 0..n {
+        s = s + g(i)?;
+    }
+    Ok(s)
+}
+fn main() { match never_fails(3) { Ok(v) => println(v), Err(_) => println("error") } }

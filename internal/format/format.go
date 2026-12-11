@@ -975,7 +975,21 @@ func (p *printer) while(s *syntax.WhileS) {
 }
 
 func (p *printer) forLoop(s *syntax.ForS) {
-	head := "for " + s.Var + " in " + p.flatExpr(s.Lo) + ".." + p.flatExpr(s.Hi)
+	var head string
+	switch {
+	case s.Iter != nil && (s.Var == "" || strings.HasPrefix(s.Var, "index of ")):
+		head = "for " + s.Elem + " in " + p.flatExpr(s.Iter)
+	case s.Iter != nil:
+		head = "for " + s.Var + ", " + s.Elem + " in " + p.flatExpr(s.Iter)
+	default:
+		head = "for " + s.Var + " in " + p.flatExpr(s.Lo) + ".." + p.flatExpr(s.Hi)
+	}
+	if s.Rev {
+		head += " rev"
+	}
+	if s.Step != nil {
+		head += " step " + p.flatExpr(s.Step)
+	}
 	var cl []string
 	for _, inv := range s.Invs {
 		cl = append(cl, "invariant "+p.flatExpr(inv))

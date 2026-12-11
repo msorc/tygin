@@ -1,0 +1,9 @@
+// expect: 'c' cannot be given a new array inside a loop over it
+fn main() {
+    var c = arr_new(2, 0);
+    for x in c {
+        free(c);
+        c = arr_new(4, x);
+    }
+    free(c);
+}

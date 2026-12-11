@@ -355,17 +355,40 @@ type WhileS struct {
 	Body      *BlockE
 }
 
-// ForS: for i in lo..hi invariant I { body }. lo and hi are evaluated
-// once, before the loop; i runs over lo, lo+1, ..., hi-1 and is bound
+// ForS: for i in lo..hi [rev] [step k] invariant I { body }. lo, hi
+// and k are evaluated once, before the loop; i runs over lo, lo+k, ...
+// below hi (with rev: hi-1, hi-1-k, ... down to lo) and is bound
 // (immutable) in the body only.
+//
+// 'for x in a' and 'for i, x in a' (Iter set, Elem the element's name)
+// iterate over an array; the checker's desugaring (check/forin.go) fills
+// Lo and Hi (0 and len(a)), names a hidden index ('index of x') when
+// there is no i, and puts 'let x = a[i];' first in the body. The
+// formatter prints Iter and leaves the desugaring out.
 type ForS struct {
-	Pos    diag.Pos
-	Var    string
-	VarPos diag.Pos
-	Lo, Hi Expr
-	Invs   []Expr
-	Body   *BlockE
+	Pos     diag.Pos
+	Var     string
+	VarPos  diag.Pos
+	Elem    string // 'x' of 'for x in a' / 'for i, x in a'; "" for a range
+	ElemPos diag.Pos
+	Iter    Expr // the array of 'for x in a'; nil for a range
+	Lo, Hi  Expr
+	Rev     bool // 'rev': from hi-1 down to lo
+	Step    Expr // 'step k'; nil: 1
+	Invs    []Expr
+	Body    *BlockE
 }
+
+// ReturnS returns Val from the function at once. It has no syntax: the
+// desugaring of '?' (check/try.go) makes it for a '?' inside a loop or
+// a statement-position 'if'/'match', where the rest of the function is
+// not a 'match' arm.
+type ReturnS struct {
+	Pos diag.Pos
+	Val Expr
+}
+
+func (s *ReturnS) StmtPos() diag.Pos { return s.Pos }
 
 // BreakS leaves the innermost loop: break;  ContinueS starts its next
 // iteration: continue;
