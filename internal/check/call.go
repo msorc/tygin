@@ -38,6 +38,9 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 	if floatBuiltins[e.Name] {
 		return fs.floatBuiltin(e) // float.go
 	}
+	if testBuiltins[e.Name] {
+		return fs.testBuiltin(e) // testing.go
+	}
 	if gradualBuiltins[e.Name] {
 		return fs.gradualBuiltin(e) // gradual.go
 	}
@@ -96,7 +99,12 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 			return TyUnit{}
 		}
 		fs.arity(e, 1)
-		t := fs.printArg(e.Args[0]) // text.go: a text is borrowed
+		var t Ty
+		if isFmt(e.Args[0]) {
+			t = fs.infer(e.Args[0]) // an f-text is a temporary, freed after printing
+		} else {
+			t = fs.printArg(e.Args[0]) // text.go: a text is borrowed
+		}
 		switch t := t.(type) {
 		case TyInt, TyBool, TyStr, TyFloat:
 		case TyArr:
@@ -223,6 +231,9 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 		callee, tys = fs.genericCall(e, g, argTy)
 	}
 	cd := callee.Decl
+	if cd.Test {
+		fs.testNotCallable(e.Pos, cd.Name)
+	}
 	spawned := fs.spawning // a spawned task is not waited for: no termination check
 	if fs.spawning {
 		fs.spawning = false

@@ -512,6 +512,9 @@ func (p *printer) fnHead(d *syntax.FnDecl) (string, []string) {
 	if d.Extern {
 		b.WriteString("extern ")
 	}
+	if d.Test {
+		b.WriteString("test ")
+	}
 	if d.Checked {
 		b.WriteString("checked ")
 	}
@@ -1117,6 +1120,25 @@ func (p *printer) bare(e syntax.Expr) {
 	case *syntax.ClosureE:
 		p.closure(e)
 	case *syntax.CallE:
+		if e.Fmt != nil {
+			p.write(`f"`)
+			k := 0
+			for _, part := range e.Fmt {
+				if !part.Hole {
+					p.write(fmtLit(part.Lit))
+					continue
+				}
+				p.write("{")
+				p.expr(e.Args[k])
+				k++
+				if part.Spec != "" {
+					p.write(":" + part.Spec)
+				}
+				p.write("}")
+			}
+			p.write(`"`)
+			break
+		}
 		if e.Field != nil {
 			p.expr(e.Field)
 		} else {
@@ -1431,6 +1453,12 @@ func (p *printer) selectExpr(m *syntax.SelectE) {
 	p.nl()
 	p.write("}")
 	p.lastLine = end.Line
+}
+
+// fmtLit spells a literal piece of an f-text.
+func fmtLit(s string) string {
+	q := quote(s)
+	return strings.NewReplacer("{", "{{", "}", "}}").Replace(q[1 : len(q)-1])
 }
 
 func quote(s string) string {

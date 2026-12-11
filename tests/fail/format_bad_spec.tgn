@@ -1,0 +1,5 @@
+// expect: bad format spec ':x'
+fn main() {
+	let n = 1;
+	println(f"n is {n:x}");
+}

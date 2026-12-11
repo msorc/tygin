@@ -2,6 +2,8 @@ package cgen
 
 import (
 	"fmt"
+	"strconv"
+	"strings"
 
 	"github.com/misha/tygin/internal/syntax"
 )
@@ -22,7 +24,7 @@ var textBuiltins = map[string]bool{
 	"byte_at": true, "text_eq": true, "text_cmp": true, "int_to_text": true, "parse_int": true,
 	"read_line": true, "open_read": true, "open_write": true, "read_line_from": true,
 	"write_text": true, "close_file": true, "remove_file": true, "process_id": true,
-	"arg_count": true, "arg": true, "get_env": true,
+	"arg_count": true, "arg": true, "get_env": true, syntax.FmtName: true,
 }
 
 func isTextRT(t *syntax.RType) bool {
@@ -86,6 +88,8 @@ func (g *gen) textCall(e *syntax.CallE, args []string) string {
 	g.counter++
 	n := g.counter
 	switch e.Name {
+	case syntax.FmtName:
+		return g.fmtText(e, args, n)
 	case "text_of":
 		return fmt.Sprintf("tl_text_of(%s)", args[0])
 	case "concat", "append_text", "slice", "text_eq", "text_cmp", "int_to_text", "append_byte":
@@ -111,6 +115,9 @@ func (g *gen) textCall(e *syntax.CallE, args []string) string {
 			n, n, cstr(e.Args[0], args[0]), wr, n, n,
 			g.variant("opened", "OpenFailed", fmt.Sprintf("(int64_t)e_%d", n)), g.variant("opened", "Opened", fmt.Sprintf("f_%d", n)))
 	case "write_text":
+		if isFmt(e.Args[1]) { // a temporary: freed after the write
+			return fmt.Sprintf("({ tl_text w_%d = %s; bool r_%d = tl_write_bytes(%s, w_%d.data, w_%d.len); free(w_%d.data); r_%d; })", n, args[1], n, args[0], n, n, n, n)
+		}
 		if isTextRT(e.Args[1].Info().RT) {
 			return fmt.Sprintf("({ tl_text w_%d = %s; tl_write_bytes(%s, w_%d.data, w_%d.len); })", n, args[1], args[0], n, n)
 		}
@@ -130,6 +137,65 @@ func (g *gen) textCall(e *syntax.CallE, args []string) string {
 			g.variant("env", "Set", fmt.Sprintf("tl_text_of(v_%d)", n)), g.variant("env", "Unset"))
 	}
 	panic("cgen: unknown text built-in " + e.Name)
+}
+
+// isFmt tells whether e is an interpolated text f"...".
+func isFmt(e syntax.Expr) bool {
+	c, ok := e.(*syntax.CallE)
+	return ok && c.Fmt != nil
+}
+
+// fmtText builds the text of an f"...": the literal pieces and the
+// holes are appended one after the other to a growing buffer.
+func (g *gen) fmtText(e *syntax.CallE, args []string, n int) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "({ tl_text f_%d = tl_text_new(0); ", n)
+	k := 0
+	for _, part := range e.Fmt {
+		if !part.Hole {
+			fmt.Fprintf(&b, "f_%d = tl_fmt_lit(f_%d, %s, %d); ", n, n, cstring(part.Lit), len(part.Lit))
+			continue
+		}
+		arg, rt := args[k], e.Args[k].Info().RT
+		k++
+		left, width, prec := 0, 0, -1
+		spec := part.Spec
+		if strings.HasPrefix(spec, "<") {
+			left, spec = 1, spec[1:]
+		}
+		w, p, hasP := strings.Cut(spec, ".")
+		if w != "" {
+			width, _ = strconv.Atoi(w)
+		}
+		if hasP {
+			prec, _ = strconv.Atoi(p)
+		}
+		put := fmt.Sprintf("f_%d = tl_fmt_put(f_%d, ", n, n)
+		tail := fmt.Sprintf(", %d, %d); ", width, left)
+		switch rt.Kind {
+		case syntax.RInt:
+			fmt.Fprintf(&b, "{ char b_%d[24]; int l_%d = snprintf(b_%d, sizeof b_%d, \"%%\" PRId64, (int64_t)(%s)); %sb_%d, l_%d%s} ", n, n, n, n, arg, put, n, n, tail)
+		case syntax.RBool:
+			fmt.Fprintf(&b, "{ const char *s_%d = (%s) ? \"true\" : \"false\"; %ss_%d, (int)strlen(s_%d)%s} ", n, arg, put, n, n, tail)
+		case syntax.RStr:
+			fmt.Fprintf(&b, "{ const char *s_%d = %s; %ss_%d, (int64_t)strlen(s_%d)%s} ", n, arg, put, n, n, tail)
+		case syntax.RFloat:
+			g.float = true
+			if prec >= 0 {
+				fmt.Fprintf(&b, "{ char b_%d[512]; int l_%d = snprintf(b_%d, sizeof b_%d, \"%%.%df\", (double)(%s)); %sb_%d, l_%d%s} ", n, n, n, n, prec, arg, put, n, n, tail)
+			} else {
+				fmt.Fprintf(&b, "{ char b_%d[40]; int l_%d = (int)tl_float_fmt(b_%d, sizeof b_%d, %s); %sb_%d, l_%d%s} ", n, n, n, n, arg, put, n, n, tail)
+			}
+		case syntax.RArr: // a borrowed text
+			fmt.Fprintf(&b, "{ tl_text s_%d = %s; %ss_%d.data, s_%d.len%s} ", n, arg, put, n, n, tail)
+		case syntax.REnum:
+			fmt.Fprintf(&b, "{ const char *s_%d = tl_names_%s[(%s).tag]; %ss_%d, (int64_t)strlen(s_%d)%s} ", n, cid(rt.Name), arg, put, n, n, tail)
+		default:
+			panic("cgen: cannot format " + rt.Name)
+		}
+	}
+	fmt.Fprintf(&b, "f_%d; })", n)
+	return b.String()
 }
 
 func joinArgs(args []string) string {
@@ -194,6 +260,22 @@ static tl_text tl_append_text(tl_text a, tl_text b) {
 	a = tl_text_grow(a, n + b.len);
 	memcpy(a.data + n, b.data, (size_t)b.len);
 	return a;
+}
+/* f"...": append a literal piece, or a hole's bytes padded to width
+   (on the left, or on the right when left is set). */
+static tl_text tl_fmt_lit(tl_text t, const char *s, int64_t n) {
+	int64_t at = t.len;
+	t = tl_text_grow(t, at + n);
+	memcpy(t.data + at, s, (size_t)n);
+	return t;
+}
+static tl_text tl_fmt_put(tl_text t, const void *s, int64_t n, int64_t width, int left) {
+	int64_t pad = width > n ? width - n : 0, at = t.len;
+	t = tl_text_grow(t, at + n + pad);
+	if (!left && pad) memset(t.data + at, ' ', (size_t)pad);
+	memcpy(t.data + at + (left ? 0 : pad), s, (size_t)n);
+	if (left && pad) memset(t.data + at + n, ' ', (size_t)pad);
+	return t;
 }
 static tl_text tl_append_byte(tl_text a, int64_t b) {
 	int64_t n = a.len;

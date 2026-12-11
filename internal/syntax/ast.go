@@ -122,6 +122,9 @@ type (
 		// Field is set for a call through a function value held in a
 		// record field, x.f(args); Name is then "".
 		Field *FieldE
+		// Fmt is set for an interpolated text f"...": Name is FmtName and
+		// Args are the holes' expressions, in order.
+		Fmt []FmtPart
 	}
 	IndexE struct {
 		Node
@@ -510,6 +513,9 @@ type FnDecl struct {
 	// unproved). See docs/language/gradual.md.
 	Checked bool
 	Trusted bool
+	// Test marks 'test fn': run by 'tygin test', not part of the program
+	// (docs/tooling.md, "Testing").
+	Test bool
 	// Set on an instance of a generic function, made by the checker.
 	CName   string   // C name, unique per instance
 	InstPos diag.Pos // the call that first needed it

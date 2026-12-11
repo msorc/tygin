@@ -18,6 +18,7 @@ in detail today is in the "Known gaps" of [CLAUDE.md](CLAUDE.md).
 | Collections | verified library code in `apps/lib/`: growable `vec[T]` (doubling, proved length, contents specs for `vec[int]`), ordered `map[K, V]` (sorted arrays, binary search) and `set[T]`, ring-buffer `deque[T]`, lookups returning the built-in `option[T]`; held in `var`s, sizes as indices (`v.n`) | `examples/collections.tgn`, `docs/language/collections.md` |
 | Concurrency | M:N work-stealing green threads, linear channels, fair `select` with timeouts and `closed` arms, an epoll/poll(2) poller, arrays/records/lists as messages, counted channels whose `recv` never meets "no senders left" | `examples/counted.tgn`, `examples/messages.tgn` |
 | Texts and files | owned `text(n)`, `read_line`, linear files, fallible built-ins returning enums, command-line arguments (`arg_count`, `arg`) and `get_env` | `docs/language/text-and-files.md`, `examples/args.tgn` |
+| Formatting | `f"total {n}, mean {m:.2}"` interpolated owned texts (int, float, bool, str, borrowed text, simple enum holes; width, `<` and float precision specs); `print`/`println`/`write_text` free the temporary | `examples/format.tgn`, `docs/language/text-and-files.md` |
 | Floats | `float` (C double), opaque to the solver; IEEE arithmetic, `to_float`/`to_int` (truncating, saturating), `sqrt`, `floor`, `ceil`, `fabs`, `pow`/`exp`/`log`/trigonometry/`round`/`pi`, `parse_float`/`float_to_text`, shortest round-trip printing | `examples/floats.tgn`, `docs/language/floats.md` |
 | Time and randomness | `now_ms` (monotonic, `>= 0`), `wall_time_s`, `random_int(lo, hi)` (proved `lo < hi`, result in `[lo, hi)`), `random_float`, `seed_random`; thread-safe | `examples/stdlib.tgn`, `docs/language/floats.md` |
 | Error handling | built-in generic `result[T, E]` and `option[T]` (added when used; a program's own `option` wins), the propagation operator `e?` (desugared to `match`; same error type required; no owned linear value may be alive at a `?`) | `examples/errors.tgn`, `docs/language/errors.md` |
@@ -25,7 +26,7 @@ in detail today is in the "Known gaps" of [CLAUDE.md](CLAUDE.md).
 | Checking | Z3 process pool with push/pop, parallel per-function checking, disk proof cache, error recovery, explained counterexamples, `--check-overflow` | `docs/diagnostics.md` |
 | Foreign functions | `extern fn` bound to C symbols with `requires` proved and `ensures` trusted, linear `extern type` handles with a drop function, `link` for C libraries and glue files | `examples/ffi.tgn`, `docs/language/ffi.md` |
 | Gradual verification | checked operations `try_get`/`try_set`/`try_div` returning `maybe[T]` or `bool`; `checked fn` (failed index, divisor and `match` proofs become runtime checks, exit status 4); `trusted fn` with `assume` as the explicit trust escape; loops without invariants where nothing needs proving | `examples/checked.tgn`, `docs/language/gradual.md` |
-| Tooling | `import` / `import ... as m`, `tygin fmt`, `tygin lsp` (diagnostics, hover with inferred indices, definition, completion), source-level debugging (`-g`), a Claude Code skill | `docs/tooling.md` |
+| Tooling | `import` / `import ... as m`, `tygin fmt`, `tygin lsp` (diagnostics, hover with inferred indices, definition, completion), source-level debugging (`-g`), a Claude Code skill, `tygin test` (`test fn`, `expect`, `expect_eq`, one process per test) | `docs/tooling.md`, `examples/testing.tgn` |
 
 ## Next (agreed order)
 
@@ -41,10 +42,10 @@ niche language or becomes a general-purpose language that also verifies.
    for the contents of generic collections (membership, sortedness),
    collections of records and linear values, and a standard-library
    import path (`import "std/vec"`).
-2. **Standard library.** Facts about float values, string formatting
-   and interpolation, UTF-8 texts, directories, buffered file writes,
+2. **Standard library.** Facts about float values, UTF-8 texts, directories, buffered file writes,
    sockets (and kqueue on macOS), JSON, a time type (dates, formatting).
-   (Done: command-line arguments, environment, float math, `parse_float`,
+   (Done: `f"..."` interpolation with width and float precision,
+   command-line arguments, environment, float math, `parse_float`,
    clocks and random numbers.)
 3. **Data structures in the type system.** Contents tracked through enum
    payloads and generic record fields; records directly as array
@@ -62,7 +63,6 @@ niche language or becomes a general-purpose language that also verifies.
 5. **Specifications.** Ghost lets to name contents mid-body, multisets
    of `bool`/enum arrays, sequence slices in specs.
 6. **Tooling.** Versioned packages (manifest, lock file); references,
-   rename and quick-fixes in the LSP ("add this invariant"); a test
-   runner (`test fn`) and benchmarks; proofs stable across solver versions,
+   rename and quick-fixes in the LSP ("add this invariant"); benchmarks; proofs stable across solver versions,
    with clear timeout messages and proof hints; Windows and
    cross-compilation.

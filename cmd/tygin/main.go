@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/misha/tygin/internal/cgen"
 	"github.com/misha/tygin/internal/check"
@@ -26,6 +27,8 @@ usage:
   tygin emit-c FILE.tgn          print generated C
   tygin build  FILE.tgn [-o OUT] compile to a native binary
   tygin run    FILE.tgn [-- ARGS...]  build and run (ARGS go to the program)
+  tygin test   FILE.tgn [-run PATTERN] [-v]  run the file's 'test fn's, each in its
+                                   own process; exit 1 if any fails
   tygin fmt    [-check] FILE...    format files in place (-check: list files
                                    that would change and exit 1)
   tygin lsp                        language server on stdin/stdout
@@ -64,7 +67,7 @@ func main() {
 	}
 	cmd := os.Args[1]
 	switch cmd {
-	case "check", "emit-c", "build", "run":
+	case "check", "emit-c", "build", "run", "test":
 	default:
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(2)
@@ -77,6 +80,9 @@ func main() {
 	debug := fset.Bool("g", false, "debug info: #line directives to the Tygin source, and -g -O0")
 	jobs := fset.Int("j", 0, "declarations to check in parallel (0: one per CPU)")
 	overflow := fset.Bool("check-overflow", false, "prove that int arithmetic never overflows int64")
+	runPat := fset.String("run", "", "test: run only the tests whose name matches this regular expression")
+	verbose := fset.Bool("v", false, "test: show the output of passing tests too")
+	timeout := fset.Duration("timeout", time.Minute, "test: time limit of each test")
 	// Flags may come before or after the file: the flag package stops at
 	// the first non-flag, so parse again after each file name.
 	// Arguments after "--" belong to the program ('tygin run f.tgn -- a b').
@@ -118,7 +124,7 @@ func main() {
 		os.Exit(1)
 	}
 	errs := check.Check(prog, solver)
-	if cmd == "check" && !hasMain(res.Root) {
+	if (cmd == "check" || cmd == "test") && !hasMain(res.Root) {
 		// A library file: check its declarations, there is nothing to run.
 		var keep []*diag.Error
 		for _, e := range errs {
@@ -146,6 +152,8 @@ func main() {
 			files += " as a library (no 'fn main')"
 		}
 		fmt.Printf("ok: %s verified%s (%d proof obligations sent to the solver)\n", file, files, solver.Queries())
+	case "test":
+		os.Exit(runTests(prog, file, *runPat, *verbose, *timeout, *debug, *cflags, *ldflags))
 	case "emit-c":
 		fmt.Print(generate(prog, file, *debug))
 	case "build", "run":

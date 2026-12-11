@@ -16,6 +16,7 @@ const (
 	IntLit
 	StrLit
 	FloatLit
+	FmtLit // f"...": Text is the source between the quotes
 	Keyword
 	Punct
 )
@@ -127,6 +128,15 @@ func LexFile(file, src string) ([]Token, []Comment, *diag.Error) {
 				j++
 			}
 			word := src[i:j]
+			if word == "f" && j < len(src) && src[j] == '"' {
+				end, err := scanFmt(src, j+1, pos)
+				if err != nil {
+					return nil, nil, err
+				}
+				toks = append(toks, Token{Kind: FmtLit, Text: src[j+1 : end], Pos: pos})
+				adv(end + 1 - i)
+				continue
+			}
 			k := Ident
 			if keywords[word] {
 				k = Keyword

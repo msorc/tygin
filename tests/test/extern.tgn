@@ -1,0 +1,24 @@
+// What the solver cannot know: results of extern calls and floats, and
+// output a test prints (shown only with -v or on failure). No 'fn main'.
+link "m"
+
+extern fn strlen(s: str) -> (r: int) ensures r >= 0
+extern fn c_pow(x: float, y: float) -> float = "pow"
+
+test fn extern_results() {
+  expect_eq(strlen("hello"), 5);
+  expect_eq(c_pow(2.0, 10.0), 1024.0);
+  expect(strlen("") == 0);
+}
+
+test fn prints_are_hidden() {
+  println("hello from a passing test");
+}
+
+test fn counts_up() {
+  var i = 0;
+  while i < 10 invariant 0 <= i && i <= 10 decreases 10 - i {
+    i = i + 1;
+  }
+  expect_eq(i, 10);
+}

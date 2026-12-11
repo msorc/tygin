@@ -20,7 +20,7 @@ import (
 // corpus is every Tygin file in the repository.
 func corpus(t *testing.T) []string {
 	var files []string
-	for _, pat := range []string{"examples/*.tgn", "apps/*.tgn", "apps/*/*.tgn", "tests/fail/*.tgn", "tests/fail/*/*.tgn", "tests/stdin/*.tgn"} {
+	for _, pat := range []string{"examples/*.tgn", "apps/*.tgn", "apps/*/*.tgn", "tests/fail/*.tgn", "tests/fail/*/*.tgn", "tests/stdin/*.tgn", "tests/test/*.tgn"} {
 		fs, err := filepath.Glob(filepath.Join("..", "..", pat))
 		if err != nil {
 			t.Fatal(err)
@@ -164,6 +164,20 @@ func TestFormatTricky(t *testing.T) {
 		t.Fatal(perr)
 	}
 	roundTrip(t, "tricky", prog)
+}
+
+// f-texts print back as written: escapes, braces, holes with strings and
+// braces inside, specs.
+func TestFormatFmtLiterals(t *testing.T) {
+	src := "fn main() {\n  println(f\"a\\n{{x}}\\t\\\"q\\\" {n + 1:5} {m:.2} {\"}\"} {p.f:<8}\");\n}\n"
+	prog, perr := syntax.Parse(src)
+	if perr != nil {
+		t.Fatal(perr)
+	}
+	if got := format.Program(prog); got != src {
+		t.Errorf("f-text changed:\n%s\nwant\n%s", got, src)
+	}
+	roundTrip(t, "fmt", prog)
 }
 
 func roundTrip(t *testing.T, f string, prog *syntax.Program) {

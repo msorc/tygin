@@ -226,6 +226,9 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 			if d.Extern {
 				c.checkExtern(d) // ffi.go
 			}
+			if d.Test {
+				c.checkTestDecl(d) // testing.go
+			}
 			if len(d.TypeParams) > 0 {
 				c.registerGeneric(d, i)
 				return
