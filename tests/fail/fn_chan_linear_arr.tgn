@@ -1,0 +1,6 @@
+// expect: a channel message cannot be an array of linear function values
+fn main() {
+  let (tx, rx) = channel[T = arr(own fn(int) -> int)](1);
+  close(tx);
+  close(rx);
+}

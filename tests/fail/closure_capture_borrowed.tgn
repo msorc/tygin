@@ -1,0 +1,10 @@
+// expect: it is borrowed, and the closure would keep it after the borrow ends
+fn g(a: &arr(int, n)) -> int {
+  let f = |i: int| a[0] + i;
+  let r = f(1);
+  free(f);
+  r
+}
+fn main() {
+  println(1);
+}

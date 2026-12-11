@@ -11,8 +11,11 @@ import (
 	"github.com/misha/tygin/internal/syntax"
 )
 
-// TyFn is a function value: a pointer to a top-level function, with no
-// captured state, so it is copied freely. Its type is closed: the
+// TyFn is a function value: a top-level function or a closure. A
+// copyable one ('fn(int) -> int') holds at most a few word-sized copies
+// in its own value; a linear one ('own fn', 'once fn', closure.go) owns
+// a heap environment, possibly holding linear values, and is used up
+// like an array: by 'free', or for 'once' by its call. Its type is closed: the
 // names inside 'fn(x: int) -> int requires x >= 0' are its own. The
 // contract (the parameter types and any requires/ensures) is elaborated
 // lazily into a Sig, as if the type were a function declaration, and an
@@ -20,6 +23,12 @@ import (
 type TyFn struct{ *fnInfo }
 
 func (TyFn) isTy() {}
+
+// kind is "", "own" or "once" (syntax.TFn.Kind).
+func (t TyFn) kind() string { return t.syn.Kind }
+
+// lin reports whether values of the type are linear.
+func (t TyFn) lin() bool { return t.syn.Kind != "" }
 
 type fnInfo struct {
 	syn   *syntax.TFn
@@ -114,7 +123,7 @@ func fnKey(t *syntax.TFn) string {
 
 // fnRT is the runtime type of a function value of type t.
 func (c *checker) fnRT(t *syntax.TFn) *syntax.RType {
-	rt := &syntax.RType{Kind: syntax.RFn}
+	rt := &syntax.RType{Kind: syntax.RFn, Name: t.Kind}
 	for _, p := range t.Params {
 		rt.Elems = append(rt.Elems, c.surfRT(p.Ty))
 	}
@@ -232,7 +241,7 @@ func fnDecl(t *syntax.TFn) *syntax.FnDecl {
 
 // wantFn is the function type a want key names, if any.
 func (c *checker) wantFn(want string) (TyFn, bool) {
-	if !strings.HasPrefix(want, "fn(") {
+	if !strings.HasPrefix(want, "fn(") && syntax.FnKeyKind(want) == "" {
 		return TyFn{}, false
 	}
 	v, ok := c.fnWants.Load(want)
@@ -525,6 +534,19 @@ func (fs *fstate) fnValueCall(e *syntax.CallE, b *binding, ft TyFn) *Sig {
 		errf(e.Pos, "'%s' is a function value; it takes no static arguments", e.Name)
 	}
 	fs.use(&syntax.VarE{Node: syntax.Node{Pos: e.Pos}, Name: e.Name})
+	if ft.kind() == "once" {
+		// The call uses the value up: the closure's body gets what it
+		// captured (and frees the environment).
+		if b.borrowed {
+			err := diag.Errorf(e.Pos, "'%s' is a 'once fn', which its call uses up, but '%s' is borrowed", e.Name, e.Name).
+				Note("take it by value (%s: %s) to call it, or make it an 'own fn', which is called through a borrow", e.Name, ft.text)
+			fs.borrowNote(err, b)
+			throw(err)
+		}
+		if _, gone := fs.consumed[b]; !gone {
+			fs.consumed[b] = e.Pos
+		}
+	}
 	e.Indirect = ft.rt
 	return fs.c.fnSig(ft)
 }

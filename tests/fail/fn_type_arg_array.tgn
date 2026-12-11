@@ -1,0 +1,9 @@
+// expect: type parameter 'T' of 'first' cannot be the function type fn(int) -> int
+fn first[T: type](a: &arr(T, n)) -> T requires n > 0 = a[0]
+fn double(x: int) -> int = 2 * x
+fn main() {
+  let fs = arr_new(2, double);
+  let f = first(fs);
+  println(f(3));
+  free(fs);
+}

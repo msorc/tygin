@@ -151,7 +151,7 @@ func (fs *fstate) gradualBuiltin(e *syntax.CallE) Ty {
 		}
 		if fs.readOnly(v) {
 			fs.borrow(e.Args[0])
-			throw(readOnlyErr(e.Args[0], e.Pos, "cannot write into this array"))
+			throw(fs.readOnlyErr(e.Args[0], e.Pos, "cannot write into this array"))
 		}
 		a := fs.borrow(e.Args[0])
 		if a.Elem.Kind == syntax.RByte {

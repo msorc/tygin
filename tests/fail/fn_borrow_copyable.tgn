@@ -1,0 +1,5 @@
+// expect: a 'fn' value is copied, not borrowed
+fn apply(f: &fn(int) -> int, x: int) -> int = f(x)
+fn main() {
+  println(1);
+}

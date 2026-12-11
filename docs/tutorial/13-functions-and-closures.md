@@ -84,9 +84,10 @@ Urgent Normal Low
 - `let f = double;` gives `f` the type `fn(int) -> int`, and `f(x)` calls
   it. A local function value shadows a top-level function of the same
   name.
-- A function value owns nothing: it is copied freely and never freed.
+- A plain `fn` value owns nothing: it is copied freely and never freed.
   In C it is a code pointer plus a small inline environment; nothing is
-  allocated.
+  allocated. (A closure that owns what it captures is linear: see
+  [below](#closures-that-own-their-captures).)
 
 ## Contracts in function types
 
@@ -172,23 +173,74 @@ known about the value there is known in the body. That is why
 `percent_off` verifies: `pct` is captured together with the fact
 `0 <= pct && pct <= 100` from the `requires`. The rules:
 
-- Only small copyable values are captured: ints, bools, floats, strs and
-  enums without payloads, at most four per closure.
-- Linear values (arrays, texts, records, lists) cannot be captured.
-  Compute what the closure needs first (`let n = len(a);`), or make the
-  value a parameter of the closure (`|a: &arr(int)| ...`).
-- Function values cannot be captured either, so a `compose(f, g)` that
-  returns `|x| f(g(x))` is not possible. Pass both functions to the code
-  that calls them instead ([exercise 2](#exercises)).
+- A plain `fn` closure keeps small copyable values: ints, bools,
+  floats, strs and enums without payloads, at most four.
+- Capturing anything else (an array, a text, a record, a list, another
+  function value, an enum with payloads, a fifth value) makes the
+  closure *linear*: an `own fn` ([below](#closures-that-own-their-captures)).
 - A captured local cannot be assigned in the body, and assigning the
   local later does not change the closure's copy.
 
 Outside a place that expects a function type, every closure parameter
 needs a type (`let add = |x: int| x + k;`), and the closure's type is
-the plain one its annotations spell (`fn(x: int) -> int`), without a
+the plain one its annotations spell (`fn(int) -> int`), without a
 contract. Such a value cannot then be passed where a type with a contract
 is expected ([below](#when-it-goes-wrong)): write the closure in place
 there, or annotate the `let` with the full type.
+
+## Closures that own their captures
+
+```tygin
+// Price lookups over a table the closure owns.
+fn total(price: &own fn(int) -> int, n: nat) -> int {
+  var s = 0;
+  for i in 0..n {
+    s = s + price(i);
+  }
+  s
+}
+
+fn settle(pay: once fn() -> int) -> int = pay()
+
+fn main() {
+  let table = arr_new(3, 250);
+  table[1] = 999;
+  let price = |i: int| -> int {
+    if 0 <= i && i < len(table) {
+      table[i]
+    } else {
+      0
+    }
+  };
+  println(total(price, 3));  // 1499
+  println(price(1));         // 999
+  free(price);               // frees table too
+  let refunds = arr_new(2, 100);
+  println(settle(|| {
+    let n = len(refunds);
+    free(refunds);
+    n * 100
+  }));  // 200
+}
+```
+
+`price` captures the array `table`, so it cannot be a plain `fn` (a copy
+of the closure would be a second owner of the array). It is an `own
+fn(int) -> int`: `table` *moves* into it when the closure is built
+(using `table` afterwards is "'table' was already used up"), calls only
+borrow it (`total` takes `&own fn(int) -> int` and calls it three
+times), its body may only read `table`, and `free(price)` frees it with
+the array. Forgetting the `free` is a leak error, like for an array.
+
+`settle` takes a `once fn() -> int`: a closure written there owns what
+it captured outright, so its body may free `refunds` (and must use it
+up), and the call uses the closure up: a `once fn` is called exactly
+once (or freed without a call).
+
+Linear closures go wherever linear values go: records, arrays
+(`arr_empty[T = own fn(int) -> int](n)` and `arr_push`), channel
+messages (a `channel[T = once fn() -> int]` is a job queue for worker
+tasks) and spawned tasks.
 
 ## Functions in records and enums
 
@@ -246,14 +298,15 @@ boiler: 123 is critical
 1
 ```
 
-A function in a field or payload does not make the record or enum
+A plain `fn` in a field or payload does not make the record or enum
 linear, and `free` has nothing to do for it. `sensor` is linear here
 only because it is a record.
 
 ## Limits
 
-- No arrays of functions, no function values as channel messages or
-  type arguments.
+- Function values cannot be type arguments (`vec[fn(int) -> int]`);
+  use `arr(fn(int) -> int, n)`.
+- An `own fn` only reads what it captured: no state kept between calls.
 - A call needs a name or a field before the parentheses: `(|x| x)(1)` and
   `f(1)(2)` are errors; bind the function with `let` first.
 - A call through a value is assumed to write every array and record it
@@ -302,16 +355,16 @@ error: the closure's result may not satisfy the 'ensures' of its type
 see only contracts. Add `-> (r: int) ensures 0 <= r && r <= p` (and
 `requires p >= 0`, which the type gives anyway).
 
-A closure that captures an array:
+A closure that captures an array where a plain `fn` is expected:
 
 ```text
-error: the closure cannot capture 'a': it is arr(int, _), which is linear
-  --> rules.tgn:29:22
+error: the closure cannot capture 'a': it is arr(int, _), which is linear, and the expected type fn(i: int) -> int is a copyable 'fn'
+  --> rules.tgn:29:36
    |
-29 |   let get = |i: int| a[i];
-   |                      ^
-  = a closure keeps a copy of each value it uses, and a linear value cannot be copied
-  = compute what the closure needs before it (like 'let n = len(a);'), or make 'a' a parameter of the closure (a '&' parameter borrows it)
+29 |   let get: fn(i: int) -> int = |i| a[i];
+   |                                    ^
+  = a copyable 'fn' holds at most 4 word-sized copies (ints, bools, floats, strs, enums without payloads)
+  = expect an 'own fn' (or a 'once fn') instead, which owns what it captures; or pass 'a' as a parameter of the closure
 ```
 
 A closure bound with its plain type, then passed where a contract is

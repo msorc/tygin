@@ -1,0 +1,10 @@
+// expect: this closure captures 5 values ('a', 'b', 'c', 'd', 'e'), but a copyable 'fn' holds at most 4
+fn apply(f: fn(int) -> int, x: int) -> int = f(x)
+fn main() {
+  let a = 1;
+  let b = 2;
+  let c = 3;
+  let d = 4;
+  let e = 5;
+  println(apply(|x| x + a + b + c + d + e, 0));
+}

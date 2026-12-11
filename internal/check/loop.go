@@ -415,7 +415,7 @@ func (fs *fstate) havoc(b *binding, reassigned bool) {
 		b.ty = TyData{fs.fresh(b.name, d.Idx.Sort())} // a ghost var's contents
 		return
 	}
-	el, _ := elemOfRT(rtOf(b.ty))
+	el, _ := elemOfTy(b.ty)
 	b.ty = fs.elemValue(el, b.name)
 	if b.nat != nil {
 		fs.assume(natRange(b.nat, b.ty.(TyInt).Idx))

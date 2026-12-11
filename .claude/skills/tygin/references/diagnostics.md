@@ -185,9 +185,14 @@ error: array index may be out of bounds
 | `'id' is generic: name the instance to use it as a value` | A generic function used as a value | `id[T = int]` |
 | `lemmas and axioms cannot take function values` / `... function values exist only at run time` | Function values in erased code | Keep them in runtime code |
 | `'spawn' needs a named function, but 'f' is a function value` | `spawn f(x)` with a value | Spawn a named function that takes `f` and calls it |
-| `the closure cannot capture 'a': it is arr(int, _), which is linear` (also texts, records, lists) | A closure body uses a linear local | `let n = len(a);` before the closure and use `n`, or make it a parameter: `\|a: &arr(int), i: int\| a[i]` |
-| `the closure cannot capture the function value 'g'` / `... 'p': shape has payloads` | Only word-sized copyable values are captured | Call a named function, pass `g` as a parameter; match the enum first |
-| `this closure captures 5 values (...), but a closure holds at most 4` | Too many captured locals | Combine them first (`let base = a * k + b;`) or pass some as parameters |
+| `the closure cannot capture 'a': it is arr(int, _), which is linear, and the expected type fn(int) -> int is a copyable 'fn'` (also function values, enums with payloads) | A plain `fn` holds only small copies | Take an `own fn(int) -> int` (or `once fn`) instead, or `let n = len(a);` before the closure, or pass `a` as a parameter |
+| `this closure captures 5 values (...), but a copyable 'fn' holds at most 4` | Too many captured locals for a plain `fn` | Expect an `own fn`, or combine them first (`let base = a * k + b;`) |
+| `function value 'f' (own fn(int) -> int) is never used up` | The closure owns captured linear values | `free(f)` after the last call |
+| `cannot write into this array: 'a' is captured by an 'own fn' closure, which only reads it` / `cannot free borrowed array 'a'` (captured) | An `own fn` body changes or frees a capture | Return new values instead; to use it up, make it a `once fn` (`let f: once fn() -> int = \|\| ...`) |
+| `the 'once fn' closure owns the array 'a' it captured, but does not use it up` | A `once fn` body leaves a capture alive | `free(a)` (or return/pass it on) in the body |
+| `'f' is a 'once fn', which its call uses up, but 'f' is borrowed` / `'f' was already used up` | Calling a `once fn` through `&` or twice | Take it by value and call it once; use an `own fn` to call it many times |
+| `the closure cannot capture 'a': it is borrowed, ...` / `... the channel endpoint 'tx'` | Capturing a `&` parameter or an endpoint | Pass it to the closure as a parameter at each call |
+| `argument 'f' of 'apply' should be fn(int) -> int, found own fn(int) -> int` | Kinds differ (`fn`, `own fn`, `once fn`) | Write the closure in place as the argument, or take an `own fn` |
 | `'total' cannot be assigned in the closure: the closure has its own copy of it` | Assigning a captured local | Return the new value and assign it outside |
 | `the type of the closure's parameter 'x' is not known here` | `\|x\| ...` where no function type is expected | Write `\|x: int\|`, or annotate: `let f: fn(int) -> int = \|x\| ...` |
 | `the closure's result may not satisfy the 'ensures' of its type` | The body does not prove the expected type's `ensures` | Strengthen what the captured values know before the closure, or the body |

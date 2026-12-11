@@ -1,0 +1,8 @@
+// expect: argument 'f' of 'apply' should be fn(int) -> int, found own fn(int) -> int
+fn apply(f: fn(int) -> int, x: int) -> int = f(x)
+fn main() {
+  let a = arr_new(3, 1);
+  let f = |i: int| a[0] + i;
+  println(apply(f, 1));
+  free(f);
+}

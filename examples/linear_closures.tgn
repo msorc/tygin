@@ -1,0 +1,123 @@
+// Closures that own what they capture.
+//
+// A closure that captures a linear value (an array, a record, a text, a
+// list), a function value, an enum with payloads or more than four
+// values is linear itself. An 'own fn' keeps its captures for every
+// call: it is called through a borrow, its body only reads them, and
+// 'free' frees it with them. A 'once fn' is used up by its call, and its
+// body owns (and must use up) what it captured. Function values also go
+// in arrays and over channels.
+
+enum shape { Dot, Square(side: int) }
+
+// An event handler in a record: free(b) frees the closure too.
+type button {
+  label: str,
+  on_click: own fn(int) -> int,
+}
+
+impl button {
+  fn make_button(label: str, on: own fn(int) -> int) -> button =
+    button { label: label, on_click: on }
+}
+
+fn double(x: int) -> int = 2 * x
+
+fn triple(x: int) -> int = 3 * x
+
+// Borrowing an 'own fn' calls it any number of times.
+fn sum_over(f: &own fn(int) -> int, n: nat) -> int {
+  var s = 0;
+  for i in 0..n {
+    s = s + f(i);
+  }
+  s
+}
+
+// A 'once fn' is called once, by value.
+fn finish(job: once fn() -> int) -> int = job()
+
+// A task runs a 'once fn' it was given and sends back the result.
+fn worker(rx: receiver[once fn() -> int], out: sender[int]) {
+  let job = recv(rx);
+  send(out, job());
+  close(rx);
+  close(out);
+}
+
+fn main() {
+  // An 'own fn' over an array: the array moves into the closure.
+  let prices = arr_new(4, 10);
+  prices[2] = 25;
+  let price = |i: int| -> int {
+    if 0 <= i && i < len(prices) {
+      prices[i]
+    } else {
+      0
+    }
+  };
+  println(sum_over(price, 4));  // 55
+  println(price(2));            // 25
+  free(price);                  // frees prices too
+
+  // Capturing a function value and an enum with payloads.
+  let scale = double;
+  let s = Square(3);
+  let area = |x: int| match s {
+    Dot => scale(x),
+    Square(k) => scale(x) * k,
+  };
+  println(area(5));  // 30
+  free(area);
+
+  // A text captured by a handler kept in a record.
+  let name = text_of("ok");
+  let b = make_button("save", |clicks| clicks + len(name));
+  println(b.on_click(40));  // 42
+  free(b);
+
+  // A 'once fn' uses up what it captured.
+  let parts = arr_new(3, 7);
+  println(finish(|| {
+    var t = 0;
+    for x in parts {
+      t = t + x;
+    }
+    free(parts);
+    t
+  }));  // 21
+
+  // An array of copyable function values.
+  let ops = arr_new(3, double);
+  ops[1] = triple;
+  var total = 0;
+  for f in ops {
+    total = total + f(10);
+  }
+  println(total);  // 70
+  free(ops);
+
+  // An array of 'own fn's grows with arr_push and is read in place.
+  let base = arr_new(2, 100);
+  var hs = arr_empty[T = own fn(int) -> int](2);
+  hs = arr_push(hs, |x| x + base[0]);
+  hs = arr_push(hs, |x| x * 2);
+  for i in 0..len(hs) {
+    println(sum_over(hs[i], 3));  // 303, then 6
+  }
+  free(hs);
+
+  // A 'once fn' sent to a task over a channel.
+  let (jtx, jrx) = channel[T = once fn() -> int](1);
+  let (tx, rx) = channel[T = int](1);
+  spawn worker(jrx, tx);
+  let data = arr_new(5, 2);
+  send(jtx, || {
+    let n = len(data);
+    free(data);
+    n * 2
+  });
+  close(jtx);
+  println(recv(rx));  // 10
+  close(rx);
+}

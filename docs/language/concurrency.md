@@ -64,8 +64,12 @@ The program ends when `main` and every task it started have finished.
   moved: arrays of those scalars ([Sending arrays](#sending-arrays)),
   owned texts (`channel[T = text](n)`; [Texts and
   files](text-and-files.md)), records and linear enums ([Sending records
-  and lists](#sending-records-and-lists)). Files and endpoints cannot be
-  sent.
+  and lists](#sending-records-and-lists)). Function values are messages
+  too: a plain `fn` is copied, an `own fn` or `once fn` moved
+  (`channel[T = once fn() -> int](n)` is a job queue: a worker calls
+  each job it receives; [Function
+  values](functions.md#arrays-and-channels-of-function-values)). Files
+  and endpoints cannot be sent.
 - Endpoints are linear. Every `sender[T]` and `receiver[T]` must be
   closed exactly once, or handed to a task that closes it. A forgotten one
   is a compile error ("channel endpoint 'rx' (receiver[int]) is never

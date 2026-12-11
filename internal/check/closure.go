@@ -24,13 +24,32 @@ import (
 // are assumed, its 'ensures' and result index proved. It starts from
 // the path facts where the closure is written, so a captured k keeps
 // what is known about it there (0 <= k < n). A local of the enclosing
-// function that the body uses is captured (closureCtx.capture): a copy
-// of its value at that point, which the body cannot assign. Only
-// copyable values that fit in one machine word are captured (ints,
-// bools, floats, strs, enums without payloads); a closure holds at most
-// maxCaptures of them inline (cgen: tl_fn is {code, env[4]}), so a
-// closure is copied like any function value and owns nothing. Linear
-// values and other function values cannot be captured.
+// function that the body uses is captured (closureCtx.capture): its
+// value at that point, which the body cannot assign.
+//
+// What a closure may capture depends on its kind (TFn.Kind):
+//
+//   - 'fn' (copyable): at most maxCaptures copyable values of one machine
+//     word each (ints, bools, floats, strs, enums without payloads),
+//     stored inline in the value (cgen: tl_fn is {code, env[4]}), so it
+//     is copied like any function value and owns nothing.
+//   - 'own fn' (linear): anything but channel endpoints, any number, in
+//     a heap environment the value owns. Linear values (arrays, records,
+//     linear enums, texts, trait objects, other linear function values)
+//     are moved in when the closure is built; its body only borrows them
+//     (read-only, like the parts of a borrowed value), since the closure
+//     is called any number of times, through a borrow. 'free' frees it
+//     with what it holds.
+//   - 'once fn' (linear): the same environment, but a call uses the
+//     value up and its body owns what was captured, so it may (and
+//     must) use the linear captures up. It cannot be called through a
+//     borrow.
+//
+// Without an expected type a closure is a 'fn' if what it captures
+// fits, else an 'own fn'; 'once' is always asked for by the expected
+// type. A heap environment cannot be copied without a count of its
+// owners, which Tygin's linear values never need, so a closure that
+// needs one is linear.
 //
 // Termination: calls in the body are calls of the enclosing function
 // (they are edges of its call graph, and the body is checked with its
@@ -49,8 +68,15 @@ type closureCtx struct {
 	outer *fstate
 	e     *syntax.ClosureE
 	ty    TyFn
-	caps  map[string]*binding
-	list  []*binding // captured, in order of first use
+	// kind is the closure's kind when the expected type fixes it ("",
+	// "own", "once"), or "auto": decided from the captures, linear ones
+	// borrowed as in an 'own fn'.
+	kind string
+	caps map[string]*binding
+	list []*binding // captured, in order of first use
+	// src maps a captured linear value to the outer binding it moves out
+	// of when the closure is built.
+	src map[*binding]*binding
 }
 
 // capture is lookupBinding's fallback in a closure body: a local of
@@ -68,45 +94,82 @@ func (cc *closureCtx) capture(fs *fstate, name string) *binding {
 	if ob.ghost {
 		return b // erased: nothing to copy (a runtime use is an error)
 	}
-	if err := cc.captureErr(fs, name, ob.ty); err != nil {
+	if err := cc.captureErr(fs, name, ob); err != nil {
 		b.ty = TyErr{} // reported; its uses are not errors of their own
 		fs.report(err)
 		return b
+	}
+	if isLinear(ob.ty) {
+		if at, gone := cc.outer.consumed[ob]; gone && !cc.outer.lenient[ob] {
+			fs.report(usedUpErr(firstMention(cc.e.Body, name, cc.e.Pos), name, at))
+			b.ty = TyErr{}
+			return b
+		}
+		if cc.kind != "once" {
+			// Kept by the closure for every call: the body borrows it.
+			b.borrowed, b.lent, b.view = true, true, true
+		}
+		cc.src[b] = ob
 	}
 	cc.list = append(cc.list, b)
 	return b
 }
 
-// captureErr explains why a value of type t cannot be captured (nil if
-// it can).
-func (cc *closureCtx) captureErr(fs *fstate, name string, t Ty) *diag.Error {
-	pos := firstMention(cc.e.Body, name, cc.e.Pos)
+// inlineCap reports whether a value of type t fits in one word of a
+// copyable closure's inline environment.
+func (c *checker) inlineCap(t Ty) bool {
 	switch t := t.(type) {
 	case TyInt, TyBool, TyFloat, TyStr, TyUnit, TyErr:
-		return nil
+		return true
 	case TyEnum:
-		if !t.Lin {
-			def := fs.c.enums.at(t.Name)
-			payload := false
-			for _, v := range def.Variants {
-				if len(v.Fields) > 0 {
-					payload = true
-				}
-			}
-			if !payload {
-				return nil
-			}
-			return diag.Errorf(pos, "the closure cannot capture '%s': %s has payloads", name, archDisplay(t.Name)).
-				Note("a closure captures ints, bools, floats, strs and enums without payloads; take '%s' apart with 'match' before the closure and use the parts", name)
+		if t.Lin {
+			return false
 		}
-	case TyFn:
-		return diag.Errorf(pos, "the closure cannot capture the function value '%s'", name).
-			Note("a closure keeps its captured values inside its own value, and a function value does not fit there").
-			Note("call a named function instead, or make '%s' a parameter of the closure's type and pass it at the call", name)
+		def := c.enums.at(t.Name)
+		for _, v := range def.Variants {
+			if len(v.Fields) > 0 {
+				return false
+			}
+		}
+		return true
 	}
-	return diag.Errorf(pos, "the closure cannot capture '%s': it is %s, which is linear", name, shape(t)).
-		Note("a closure keeps a copy of each value it uses, and a linear value cannot be copied").
-		Note("compute what the closure needs before it (like 'let n = len(%s);'), or make '%s' a parameter of the closure (a '&' parameter borrows it)", name, name)
+	return false
+}
+
+// captureErr explains why the local ob cannot be captured (nil if it
+// can).
+func (cc *closureCtx) captureErr(fs *fstate, name string, ob *binding) *diag.Error {
+	pos := firstMention(cc.e.Body, name, cc.e.Pos)
+	t := ob.ty
+	if _, ok := t.(TyChan); ok {
+		return diag.Errorf(pos, "the closure cannot capture the channel endpoint '%s'", name).
+			Note("pass '%s' as an argument where the closure is called, or send from a task of its own", name)
+	}
+	if cc.kind == "" { // a copyable 'fn': word-sized copies only
+		if fs.c.inlineCap(t) {
+			return nil
+		}
+		var err *diag.Error
+		switch t := t.(type) {
+		case TyFn:
+			err = diag.Errorf(pos, "the closure cannot capture the function value '%s': the expected type %s is a copyable 'fn'", name, cc.ty.text)
+		case TyEnum:
+			if !t.Lin {
+				err = diag.Errorf(pos, "the closure cannot capture '%s': %s has payloads, and the expected type %s is a copyable 'fn'", name, archDisplay(t.Name), cc.ty.text)
+			}
+		}
+		if err == nil {
+			err = diag.Errorf(pos, "the closure cannot capture '%s': it is %s, which is linear, and the expected type %s is a copyable 'fn'", name, shape(t), cc.ty.text)
+		}
+		return err.Note("a copyable 'fn' holds at most %d word-sized copies (ints, bools, floats, strs, enums without payloads)", maxCaptures).
+			Note("expect an 'own fn' (or a 'once fn') instead, which owns what it captures; or pass '%s' as a parameter of the closure", name)
+	}
+	if isLinear(t) && ob.borrowed {
+		err := diag.Errorf(pos, "the closure cannot capture '%s': it is borrowed, and the closure would keep it after the borrow ends", name)
+		fs.borrowNote(err, ob)
+		return err.Note("pass '%s' as a parameter of the closure where it is called instead", name)
+	}
+	return nil
 }
 
 // firstMention is where body first names name (else def).
@@ -182,6 +245,10 @@ func (fs *fstate) closure(e *syntax.ClosureE) Ty {
 	want, hasWant := fs.c.wantFn(fs.want)
 	clauses := len(e.Requires)+len(e.Ensures) > 0
 	inferRet := false
+	kind := "auto"
+	if hasWant {
+		kind = want.kind()
+	}
 	var t TyFn
 	if hasWant && !clauses {
 		t = want
@@ -198,15 +265,27 @@ func (fs *fstate) closure(e *syntax.ClosureE) Ty {
 				}
 				throw(err)
 			}
-			ft.Params = append(ft.Params, syntax.Param{Name: p.Name, Ty: p.Ty, Pos: p.Pos})
+			name := p.Name
+			if !clauses && !paramsNamed(e) {
+				name = "" // the type 'fn(int) -> int', which names no parameter
+			}
+			ft.Params = append(ft.Params, syntax.Param{Name: name, Ty: p.Ty, Pos: p.Pos})
 		}
 		ft.Ret = e.Ret
+		if hasWant {
+			ft.Kind = kind
+		}
 		inferRet = e.Ret == nil && !clauses
 		fs.closedClauses(e)
 		t = fs.c.fnType(ft)
 	}
 	cs := fs.closureSig(e, t)
-	body := fs.checkClosure(e, t, cs, inferRet)
+	body := fs.checkClosure(e, t, cs, inferRet, kind)
+	if t.kind() != e.Kind { // it needs a heap environment
+		ft := syntax.CloneType(t.syn).(*syntax.TFn)
+		ft.Kind = e.Kind
+		t = fs.c.fnType(ft)
+	}
 	if inferRet {
 		if hasErr(body) {
 			fs.taint++
@@ -222,6 +301,54 @@ func (fs *fstate) closure(e *syntax.ClosureE) Ty {
 		t = fs.c.fnType(ft)
 	}
 	return t
+}
+
+// paramsNamed reports whether a closure's parameter types mention its
+// parameters by name (|n: int, a: &arr(int, n)|), so its type needs the
+// names.
+func paramsNamed(e *syntax.ClosureE) bool {
+	names := map[string]bool{}
+	for _, p := range e.Params {
+		names[p.Name] = true
+	}
+	if e.Ret != nil {
+		for _, n := range e.Ret.Names {
+			names[n] = true
+		}
+	}
+	found := false
+	look := func(x syntax.Expr) {
+		walkExpr(x, func(y syntax.Expr) {
+			if v, ok := y.(*syntax.VarE); ok && names[v.Name] {
+				found = true
+			}
+		})
+	}
+	var tys []syntax.TypeExpr
+	for _, p := range e.Params {
+		tys = append(tys, p.Ty)
+	}
+	if e.Ret != nil {
+		tys = append(tys, e.Ret.Tys...)
+	}
+	for _, t := range tys {
+		syntax.MapTypes(t, func(x syntax.TypeExpr) syntax.TypeExpr {
+			switch x := x.(type) {
+			case *syntax.TInt:
+				look(x.Idx)
+			case *syntax.TBool:
+				look(x.Idx)
+			case *syntax.TArr:
+				look(x.Len)
+			case *syntax.TNamed:
+				for _, a := range x.Args {
+					look(a)
+				}
+			}
+			return x
+		})
+	}
+	return found
 }
 
 // closedClauses rejects a closure 'requires'/'ensures' that names a
@@ -360,8 +487,8 @@ func (fs *fstate) closureSig(e *syntax.ClosureE, t TyFn) *Sig {
 // checkClosure checks the body of a closure of type t against its
 // signature cs, starting from the facts where it is written, and
 // returns the body's type. Its errors become the enclosing function's.
-func (fs *fstate) checkClosure(e *syntax.ClosureE, t TyFn, cs *Sig, inferRet bool) (body Ty) {
-	cc := &closureCtx{outer: fs, e: e, ty: t, caps: map[string]*binding{}}
+func (fs *fstate) checkClosure(e *syntax.ClosureE, t TyFn, cs *Sig, inferRet bool, kind string) (body Ty) {
+	cc := &closureCtx{outer: fs, e: e, ty: t, kind: kind, caps: map[string]*binding{}, src: map[*binding]*binding{}}
 	in := &fstate{c: fs.c, sig: cs, consumed: map[*binding]diag.Pos{}, clo: cc,
 		checked: fs.checked, trusted: fs.trusted,
 		vars: append([]*static.Var(nil), fs.vars...), hyps: append([]static.Term(nil), fs.hyps...)}
@@ -424,18 +551,46 @@ func (fs *fstate) checkClosure(e *syntax.ClosureE, t TyFn, cs *Sig, inferRet boo
 				in.report(paramLeakErr(b))
 			}
 		}
+		if kind == "once" && !in.dead {
+			for _, b := range cc.list {
+				if in.mustUse(b) {
+					in.report(diag.Errorf(resultPos(e.Body), "the 'once fn' closure owns the %s '%s' it captured, but does not use it up", kindWord(b.ty), b.name).
+						Note("a 'once fn' gets what it captured when it is called: free(%s), return it or pass it on in the body", b.name))
+				}
+			}
+		}
 	}()
-	if len(cc.list) > maxCaptures {
+	if kind == "auto" {
+		kind = ""
+		for _, b := range cc.list {
+			if !fs.c.inlineCap(b.ty) {
+				kind = "own"
+			}
+		}
+		if len(cc.list) > maxCaptures {
+			kind = "own"
+		}
+	}
+	if kind == "" && len(cc.list) > maxCaptures {
 		var names []string
 		for _, b := range cc.list {
 			names = append(names, "'"+b.name+"'")
 		}
-		in.errs = append(in.errs, diag.Errorf(e.Pos, "this closure captures %d values (%s), but a closure holds at most %d", len(cc.list), strings.Join(names, ", "), maxCaptures).
-			Note("compute fewer values before it (like 'let base = a * k + b;' to capture 'base' alone), or pass some as parameters"))
+		in.errs = append(in.errs, diag.Errorf(e.Pos, "this closure captures %d values (%s), but a copyable 'fn' holds at most %d", len(cc.list), strings.Join(names, ", "), maxCaptures).
+			Note("compute fewer values before it (like 'let base = a * k + b;' to capture 'base' alone), pass some as parameters, or expect an 'own fn', which keeps any number on the heap"))
 	}
+	e.Kind = kind
 	e.Captures = nil
 	for _, b := range cc.list {
-		e.Captures = append(e.Captures, syntax.Capture{Name: b.name, RT: rtOf(b.ty)})
+		e.Captures = append(e.Captures, syntax.Capture{Name: b.name, RT: rtOf(b.ty), Move: cc.src[b] != nil})
+	}
+	// Linear values move into the closure when it is built.
+	for _, b := range cc.list {
+		if ob := cc.src[b]; ob != nil {
+			if _, poisoned := b.ty.(TyErr); !poisoned {
+				fs.consumed[ob] = e.Pos
+			}
+		}
 	}
 	sort.SliceStable(in.errs, func(i, j int) bool {
 		a, b := in.errs[i].Pos, in.errs[j].Pos
@@ -514,8 +669,21 @@ func (fs *fstate) fieldFnCall(e *syntax.CallE) TyFn {
 		throw(diag.Errorf(e.Pos, "'%s' is %s, not a function, so it cannot be called", what, shape(t)).
 			Note("only a field that holds a function value (of a type like fn(int) -> int) can be called as %s(...)", what))
 	}
+	if ft.kind() == "once" {
+		throw(diag.Errorf(e.Pos, "'%s' is a 'once fn', which its call uses up, so it cannot be called in place in a field", what).
+			Note("take the record apart in its impl (let %s { %s } = %s;) and call the value you get", e.Field.X.Info().RT.Name, e.Field.Field, describe(e.Field.X)))
+	}
 	e.Indirect = ft.rt
 	return ft
+}
+
+// fnKindNote explains a mismatch between function types of different
+// kinds (copyable 'fn', 'own fn', 'once fn').
+func fnKindNote(got, want TyFn) string {
+	if got.kind() != "" && want.kind() == "" {
+		return "the value is linear: a closure that captures linear values, function values, enums with payloads or more than four values owns them; write the closure where the value is expected (it then gets that type and must fit it), or expect an 'own fn'"
+	}
+	return fmt.Sprintf("a function value keeps its kind ('fn', 'own fn' or 'once fn'); write the closure where the value is expected, so it gets the type %s", want.text)
 }
 
 // closureNote is the note of a failed 'ensures' in a closure body.

@@ -209,6 +209,8 @@ func (c *checker) linearity(enums []*syntax.EnumDecl, recs []*syntax.TypeDecl) {
 		switch t := t.(type) {
 		case *syntax.TArr:
 			return true
+		case *syntax.TFn:
+			return t.Kind != "" // own fn / once fn own a heap environment
 		case *syntax.TNamed:
 			switch {
 			case tparams[t.Name] && len(t.TypeArgs) == 0:

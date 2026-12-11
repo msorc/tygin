@@ -1,0 +1,76 @@
+// Closures crossing tasks: 'once fn' jobs that own arrays go over a
+// channel to workers, which run them and send the results back; jobs
+// still buffered when the channel closes are freed by the channel, and
+// copyable function values go over a channel of their own.
+
+fn worker(jobs: receiver[once fn() -> int], out: sender[int]) {
+  var go = true;
+  while go {
+    select {
+      job = recv(jobs) => {
+        send(out, job());
+      }
+      closed(jobs) => {
+        go = false;
+      }
+    }
+  }
+  close(jobs);
+  close(out);
+}
+
+fn add_one(x: int) -> int = x + 1
+
+fn twice(fs: receiver[fn(int) -> int], out: sender[int]) {
+  let f = recv(fs);
+  send(out, f(f(40)));
+  close(fs);
+  close(out);
+}
+
+fn main() {
+  let (jtx, jrx) = channel[T = once fn() -> int](4);
+  let (ktx, krx) = channel[T = once fn() -> int](4);
+  let (tx, rx) = channel[T = int](200);
+  spawn worker(jrx, clone(tx));
+  spawn worker(krx, tx);
+  for k in 0..200 {
+    let a = arr_new(k + 1, 1);
+    let job: once fn() -> int = || {
+      var s = 0;
+      for x in a {
+        s = s + x;
+      }
+      free(a);
+      s
+    };
+    if k % 2 == 0 {
+      send(jtx, job);
+    } else {
+      send(ktx, job);
+    }
+  }
+  close(jtx);
+  close(ktx);
+  var total = 0;
+  for k in 0..200 {
+    total = total + recv(rx);
+  }
+  println(total);
+  close(rx);
+  // A channel dropped with jobs still in it frees them.
+  let (htx, hrx) = channel[T = own fn(int) -> int](8);
+  for k in 0..5 {
+    let b = arr_new(3, k);
+    send(htx, |i| if 0 <= i && i < len(b) { b[i] } else { 0 });
+  }
+  close(htx);
+  close(hrx);
+  let (ftx, frx) = channel[T = fn(int) -> int](1);
+  let (otx, orx) = channel[T = int](1);
+  spawn twice(frx, otx);
+  send(ftx, add_one);
+  close(ftx);
+  println(recv(orx));
+  close(orx);
+}

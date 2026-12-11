@@ -74,7 +74,7 @@ func (fs *fstate) fitsElem(vt Ty, el Elem, pos diag.Pos, what string) bool {
 			fmt.Sprintf("convert it with to_%s(x) after a check, or reduce it on purpose with wrap_%s(x)", w, w))
 		return true
 	}
-	got, ok := elemOfRT(rtOf(vt))
+	got, ok := elemOfTy(vt)
 	return ok && got == el
 }
 

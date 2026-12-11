@@ -55,6 +55,8 @@ func (t TyChan) msgKind() string {
 		return "array"
 	case t.Elem.Kind == syntax.RRec:
 		return "record"
+	case t.Elem.Kind == syntax.RFn:
+		return "function value"
 	}
 	return "enum"
 }
@@ -101,7 +103,7 @@ func sameChan(a, b TyChan) bool {
 
 // msgRT is the runtime type of one message.
 func (t TyChan) msgRT() *syntax.RType {
-	el := &syntax.RType{Kind: t.Elem.Kind, Name: t.Elem.Name}
+	el := elemRT(t.Elem)
 	if t.Arr {
 		return &syntax.RType{Kind: syntax.RArr, Elem: el}
 	}
@@ -131,6 +133,10 @@ func (c *checker) msgOf(t syntax.TypeExpr) TyChan {
 	}
 	if isTextType(t) { // text.go: a text is moved like an array
 		return TyChan{Elem: textElem, Arr: true}
+	}
+	if f, ok := t.(*syntax.TFn); ok { // copied, or moved if linear
+		ft := c.fnType(f)
+		return TyChan{Elem: Elem{Kind: syntax.RFn, Name: ft.key}, Lin: ft.lin()}
 	}
 	if n, ok := t.(*syntax.TNamed); ok && syntax.IsDyn(n.Name) {
 		throw(diag.Errorf(n.Pos, "channels cannot carry '%s' values in this version", n.Name).
@@ -316,7 +322,7 @@ func msgFits(ch TyChan, vt Ty) bool {
 		r, ok := vt.(TyRec)
 		return ok && r.Name == ch.Elem.Name
 	}
-	el, ok := elemOfRT(rtOf(vt))
+	el, ok := elemOfTy(vt)
 	return ok && el == ch.Elem
 }
 
@@ -369,7 +375,7 @@ func (fs *fstate) chanBuiltin(e *syntax.CallE) Ty {
 			} else if n, ok := sa.Ty.(*syntax.TNamed); ok && len(n.Args) > 0 {
 				k = fs.c.msgOf(fs.c.resolveType(n)) // an indexed record or enum: rejected
 			} else {
-				k = fs.c.msgOf(fs.c.resolveType(fs.c.explicitTypeArg(sa)))
+				k = fs.c.msgOf(fs.c.resolveType(fs.c.elemTypeArgOf(sa)))
 			}
 			msg = &k
 		}
@@ -453,7 +459,7 @@ func (fs *fstate) chanBuiltin(e *syntax.CallE) Ty {
 }
 
 func enumName(e Elem) string {
-	if e.Kind == syntax.REnum {
+	if e.Kind == syntax.REnum || e.Kind == syntax.RFn { // a closure sent gets the message type
 		return e.Name
 	}
 	return ""

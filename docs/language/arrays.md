@@ -18,9 +18,12 @@ fn main() {
 ## Element types
 
 Elements are plain `int`, a fixed-width int (`u8`, `i32`, ...), `bool`,
-`float`, `str`, an enum, a record or `text`, written without indices.
-Records, texts, linear enums (a list, a tree) and trait objects
-(`dyn Shape`) are linear elements:
+`float`, `str`, an enum, a record, `text` or a function type
+(`arr(fn(int) -> int, n)`), written without indices.
+Records, texts, linear enums (a list, a tree), trait objects
+(`dyn Shape`) and linear function values (`own fn`, `once fn`,
+[Function values](functions.md#arrays-and-channels-of-function-values))
+are linear elements:
 see [Arrays of linear values](#arrays-of-linear-values) and
 [Arrays of records and texts](#arrays-of-records-and-texts).
 

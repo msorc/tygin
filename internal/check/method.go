@@ -105,9 +105,30 @@ func (fs *fstate) methodCheck(e *syntax.CallE) {
 	what := describe(e.Field)
 	x := describe(e.Field.X)
 	owner := fs.c.fnFields[e.Field.Field]
-	throw(diag.Errorf(e.Pos, "'%s(...)' is ambiguous: '%s' is a function, and a field of '%s' that holds a function value", what, e.Field.Field, owner).
-		Note("x.f(args) calls the field when some record declares a field 'f' of function type, else the function f(x, args); here both exist").
-		Note("call the function as %s(%s, ...), or call the field through a local: let g = %s; g(...); or rename one of them", e.Method, x, what))
+	err := diag.Errorf(e.Pos, "'%s(...)' is ambiguous: '%s' is a function, and a field of '%s' that holds a function value", what, e.Field.Field, owner).
+		Note("x.f(args) calls the field when some record declares a field 'f' of function type, else the function f(x, args); here both exist")
+	if fs.c.linearFnField(owner, e.Field.Field) {
+		// A linear field cannot be copied into a local.
+		err.Note("call the function as %s(%s, ...), or rename one of them (the field holds a linear function value, which cannot be copied into a local)", e.Method, x)
+	} else {
+		err.Note("call the function as %s(%s, ...), or call the field through a local: let g = %s; g(...); or rename one of them", e.Method, x, what)
+	}
+	throw(err)
+}
+
+// linearFnField tells whether the field of record owner is declared
+// with a linear function type ('own fn' or 'once fn').
+func (c *checker) linearFnField(owner, field string) bool {
+	rd, ok := c.recs.get(owner)
+	if !ok || rd.Decl == nil {
+		return false
+	}
+	for _, f := range rd.Decl.Fields {
+		if t, ok := f.Ty.(*syntax.TFn); ok && f.Name == field {
+			return t.Kind != ""
+		}
+	}
+	return false
 }
 
 // argCount reports a call with the wrong number of arguments.

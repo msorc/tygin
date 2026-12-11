@@ -308,6 +308,12 @@ func (c *checker) elemOf(t syntax.TypeExpr) Elem {
 		return Elem{Kind: syntax.RStr}
 	case *syntax.TFloat:
 		return Elem{Kind: syntax.RFloat}
+	case *syntax.TFn:
+		ft := c.fnType(t)
+		if ft.lin() {
+			errf(t.Pos, "a channel message cannot be an array of linear function values (send each one)")
+		}
+		return Elem{Kind: syntax.RFn, Name: ft.key}
 	case *syntax.TNamed:
 		if ed, ok := c.enums.get(t.Name); ok && len(t.Args) == 0 {
 			if ed.Linear {
@@ -322,8 +328,8 @@ func (c *checker) elemOf(t syntax.TypeExpr) Elem {
 			errf(t.Pos, "a channel message cannot be an array of texts in this version (send each text)")
 		}
 	}
-	throw(diag.Errorf(t.TPos(), "array elements are int, bool, float, str, a fixed-width int (u8, ..., i32), an enum, a record or text, written without indices").
-		Note("an array cannot hold arrays, channels, files or functions; put an array in a record and hold records"))
+	throw(diag.Errorf(t.TPos(), "array elements are int, bool, float, str, a fixed-width int (u8, ..., i32), an enum, a record, text or a function type, written without indices").
+		Note("an array cannot hold arrays, channels or files; put an array in a record and hold records"))
 	return Elem{}
 }
 
@@ -333,6 +339,11 @@ func (c *checker) elemOf(t syntax.TypeExpr) Elem {
 // (arr_empty) and grow with arr_push, or, for a linear enum, start
 // from arr_new(n, V) with a variant V without fields.
 func (c *checker) arrElemOf(t syntax.TypeExpr) Elem {
+	if f, ok := t.(*syntax.TFn); ok {
+		// A function value: copyable ones are like ints, linear ones like
+		// records (arr_empty, arr_push, read in place).
+		return Elem{Kind: syntax.RFn, Name: c.fnType(f).key}
+	}
 	if n, ok := t.(*syntax.TNamed); ok && syntax.IsDyn(n.Name) {
 		// A trait object is a linear element, like a linear enum: arrays of
 		// them are built with arr_empty and arr_push.
@@ -469,6 +480,12 @@ func (c *checker) elabSig(d *syntax.FnDecl, index int) *Sig {
 			ok := false
 			switch in := r.Inner.(type) {
 			case *syntax.TArr:
+				ok = true
+			case *syntax.TFn:
+				if in.Kind == "" {
+					throw(diag.Errorf(r.Pos, "a 'fn' value is copied, not borrowed: write the type without '&'").
+						Note("only linear function values ('own fn', 'once fn') are borrowed with '&'"))
+				}
 				ok = true
 			case *syntax.TNamed:
 				ed, isEnum := c.enums.get(in.Name)

@@ -17,9 +17,18 @@ import (
 // that ignores self and calls the function. A closure becomes a C
 // function of its own (tl_clo_N) that copies its captured values out of
 // self->env into locals and runs the body; building the closure copies
-// the current values of the captured locals into env. The checker
-// allows only captures that fit in one word, and at most four, so a
-// closure owns nothing and is copied like any other function value.
+// the current values of the captured locals into env. A copyable
+// closure ('fn') holds at most four word-sized captures inline, so it
+// owns nothing and is copied like any other function value.
+//
+// A linear closure ('own fn', 'once fn') keeps its captures in a heap
+// struct tl_cenv_N whose first member is its drop function tl_cdrop_N
+// (which frees the linear captures, then the struct); env[0] points to
+// it, or is 0 when nothing is captured. tl_fn_drop calls that function
+// ('free', and drops of records, arrays and messages holding one). The
+// body of an 'own fn' copies the captures out and only reads them; the
+// body of a 'once fn' owns them (its call uses the value up), so it
+// frees the struct right after copying them out.
 
 // fnValue is the tl_fn of the function named name (its declaration
 // name, or an instance's C name).
@@ -70,8 +79,31 @@ func (g *gen) closure(e *syntax.ClosureE) string {
 	n := g.counter
 	var b strings.Builder
 	fmt.Fprintf(&b, "({ tl_fn c_%d = { (void (*)(void))%s, {0} }; ", n, name)
-	for i, c := range e.Captures {
-		fmt.Fprintf(&b, "{ %s cv = %s; __builtin_memcpy(&c_%d.env[%d], &cv, sizeof cv); } ", g.ctype(c.RT), g.lookup(c.Name), n, i)
+	heap := e.Kind != "" && len(e.Captures) > 0
+	envT := fmt.Sprintf("struct tl_cenv_%d", g.nclo)
+	if heap {
+		// The environment of a linear closure: its drop function, then
+		// the captured values (linear ones moved in).
+		fmt.Fprintf(&g.closures, "\n%s { void (*drop)(void *);", envT)
+		for i, c := range e.Captures {
+			fmt.Fprintf(&g.closures, " %s c%d;", g.ctype(c.RT), i)
+		}
+		fmt.Fprintf(&g.closures, " };\nstatic void tl_cdrop_%d(void *p) { %s *ce = p;", g.nclo, envT)
+		for i, c := range e.Captures {
+			if c.Move {
+				g.closures.WriteString(g.dropRT(c.RT, fmt.Sprintf("ce->c%d", i)))
+			}
+		}
+		g.closures.WriteString(" (void)ce; free(p); }\n")
+		fmt.Fprintf(&b, "%s *ce_%d = malloc(sizeof *ce_%d); if (!ce_%d) tl_oom(); ce_%d->drop = tl_cdrop_%d; ", envT, n, n, n, n, g.nclo)
+		for i, c := range e.Captures {
+			fmt.Fprintf(&b, "ce_%d->c%d = %s; ", n, i, g.lookup(c.Name))
+		}
+		fmt.Fprintf(&b, "c_%d.env[0] = (uint64_t)(uintptr_t)ce_%d; ", n, n)
+	} else {
+		for i, c := range e.Captures {
+			fmt.Fprintf(&b, "{ %s cv = %s; __builtin_memcpy(&c_%d.env[%d], &cv, sizeof cv); } ", g.ctype(c.RT), g.lookup(c.Name), n, i)
+		}
 	}
 	fmt.Fprintf(&b, "c_%d; })", n)
 
@@ -80,9 +112,21 @@ func (g *gen) closure(e *syntax.ClosureE) string {
 	savedEnv, savedLoops := g.env, g.loops
 	g.env, g.loops = nil, nil
 	var unpack strings.Builder
+	if heap {
+		fmt.Fprintf(&unpack, "%s *ce = (%s *)(uintptr_t)self->env[0]; ", envT, envT)
+	}
 	for i, c := range e.Captures {
 		v := g.local(c.Name)
-		fmt.Fprintf(&unpack, "%s %s; __builtin_memcpy(&%s, &self->env[%d], sizeof %s); ", g.ctype(c.RT), v, v, i, v)
+		if heap {
+			fmt.Fprintf(&unpack, "%s %s = ce->c%d; ", g.ctype(c.RT), v, i)
+		} else {
+			fmt.Fprintf(&unpack, "%s %s; __builtin_memcpy(&%s, &self->env[%d], sizeof %s); ", g.ctype(c.RT), v, v, i, v)
+		}
+	}
+	if heap && e.Kind == "once" {
+		// The call uses the closure up: its body owns the captured values
+		// now, and the environment goes.
+		unpack.WriteString("free(ce); ")
 	}
 	rt := e.RT
 	ps := []string{"const tl_fn *self"}

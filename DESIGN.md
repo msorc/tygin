@@ -489,9 +489,10 @@ means, and the full names keep calls greppable.
 
 ## Function values
 
-A function value owns nothing, so it is copied freely and needs no
+A plain `fn` value owns nothing, so it is copied freely and needs no
 linearity rules: a top-level function, or a closure that captured small
-copyable values (see below). Its
+copyable values (see below); `own fn` and `once fn` values own a heap
+environment and are linear. Its
 type is a signature without a name,
 `fn(x: int) -> (r: int) requires x > 0 ensures r > x`, elaborated exactly
 like a declaration's signature,
@@ -532,20 +533,53 @@ and comparable by spelling. Calls in a closure body count as calls of
 the enclosing function (call graph edges, checked with its `decreases`
 measure), so a closure cannot hide a recursion.
 
-The representation decides what can be captured. Tygin frees memory
-explicitly, so a heap environment would make every closure that
-captures something linear, and with it every record, enum or task
-message holding a function value. Instead a value is `{code, env[4]}` in
-C: the environment is four 64-bit words inline in the value, and a
-closure may capture at most four values that fit in a word (ints,
-bools, floats, `str`s, enums without payloads). Copying the value copies
-the captures; nothing is allocated or freed, and plain function values
-use the same struct (their thunk ignores `env`). Capturing a linear
-value (which would make the closure linear: called once or borrowed) or
-another function value (which does not fit inline) is rejected for now.
-In C every call through a value passes a pointer to the value first and
-casts `code` to the real type, so struct ordering never depends on
-function types.
+The representation decides what can be captured. A value is
+`{code, env[4]}` in C: the environment is four 64-bit words inline in
+the value, so a copyable closure (`fn`) may capture at most four values
+that fit in a word (ints, bools, floats, `str`s, enums without
+payloads). Copying the value copies the captures; nothing is allocated
+or freed, and plain function values use the same struct (their thunk
+ignores `env`). In C every call through a value passes a pointer to the
+value first and casts `code` to the real type, so struct ordering never
+depends on function types.
+
+Anything else a closure captures (an array, a record, a text, a list, a
+trait object, another function value, an enum with payloads, a fifth
+value) needs a heap environment, and Tygin frees memory explicitly: a
+copyable value with a heap environment would need a count of its
+owners, with increments at every copy and decrements at drop points
+that copyable values do not have. So such a closure is *linear*, and
+the type says so, because a caller must know whether a value may be
+copied or must be freed: `own fn(..) -> R` and `once fn(..) -> R` are
+types of their own (compared by spelling like every function type: the
+kind is part of it), not a hidden property of a value. Linearity then
+comes for free from the existing rules (`isLinear`): moves, borrows
+with `&`, `free`, leak errors, `var`s, fields, payloads (an enum with
+one is linear), arrays and channel messages, with `tl_fn_drop` calling
+the drop function stored at the head of the environment.
+
+There are two kinds because what the body may do with a captured linear
+value depends on how often it runs. An `own fn` is called any number of
+times, through a borrow, so its body only reads its captures (they are
+bound like the parts of a borrowed value: read-only, lent for the call)
+and the closure keeps them until it is freed. A `once fn` is used up by
+its call, so its body owns what it captured, like owned parameters: it
+may write, move or free them and must use the linear ones up (the leak
+check at the end of the body), and a `&once fn` cannot be called. One
+kind that allowed both (consume on a by-value call, borrow otherwise)
+would need the body checked twice or a run-time record of which
+captures the body used up; two kinds keep one check per body, and the
+choice is visible at every use. A closure gets its kind from the
+expected type; without one it is a `fn` if its captures fit inline and
+an `own fn` otherwise (`once` is never inferred: a body that frees a
+capture is an error that names the fix). In both kinds the facts about
+a captured value where the closure is written stay true in the body,
+since the value moved in and nothing else can change it (an `own fn`
+only reads it; a `once fn` runs once), so the body starts from those
+facts exactly as for copies. A borrowed value (`&` parameter) cannot be
+captured, since the closure could outlive the borrow; captures move at
+creation, not at the first call, so the outer binding is used up at the
+closure.
 
 ## Loops
 

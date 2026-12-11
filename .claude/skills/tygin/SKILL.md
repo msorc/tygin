@@ -382,17 +382,24 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   Function values exist
   (`f: fn(int) -> int`, pass a top-level function by name, or a closure
   `|x| x + k`), and `b.on_click(x)` calls a field's function (a field of
-  function type wins over a method; a name that is both is an error). A closure
-  captures at most four small copyable locals (ints, bools, floats,
-  strs, payload-free enums) by value: never an array, record, text or
-  other function value (make it a parameter of the closure, or compute
-  `let n = len(a);` first). Floats exist but
+  function type, `own fn`/`once fn` too, wins over a method; a name that
+  is both is an error). A closure
+  with at most four small copyable captures (ints, bools, floats, strs,
+  payload-free enums) is a copyable `fn`. One that captures an array,
+  record, text, list, function value or more is *linear*: an `own
+  fn(int) -> int` (the values move in at the closure; its body only
+  reads them; call it any number of times, pass it as `&own fn(..)`,
+  `free(f)` when done) or, where that type is expected, a `once fn() ->
+  int` (its one call uses it up; its body owns and must use up what it
+  captured: a job for a task). Arrays and channels hold function values
+  (`arr_new(n, double)`; `arr_empty[T = own fn(int) -> int](k)` +
+  `arr_push`; `channel[T = once fn() -> int](4)`). Floats exist but
   nothing is proved about them (no `%`, no float indices or contracts). A `str` is a
   literal only: to compare or build strings use `text` (`text_eq`,
   `append_text`). No assignment to scalar fields (`r.f = v`): rebuild
   the record in its impl.
-- `var` holds ints, bools, strs, enums, arrays, texts, lists, records
-  and channel endpoints (not tuples). A record `var` changes by `r =
+- `var` holds ints, bools, strs, enums, arrays, texts, lists, records,
+  function values (`own fn` too) and channel endpoints (not tuples). A record `var` changes by `r =
   add(r, x);` (the call uses up the old one); `r.n` names its index `n`
   in invariants. A counted endpoint in a `var` keeps its count:
   `var tx = out; for i in 0..k invariant len(tx) == k - i { tx =

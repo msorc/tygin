@@ -132,6 +132,27 @@ func StripFns(t TypeExpr) TypeExpr {
 	})
 }
 
+// FnKindPrefix is how a function type of kind k ("", "own", "once")
+// starts before 'fn'.
+func FnKindPrefix(k string) string {
+	if k == "" {
+		return ""
+	}
+	return k + " "
+}
+
+// FnKeyKind is the kind of the function type spelled key (an element
+// or message type's name, which starts with the kind).
+func FnKeyKind(key string) string {
+	switch {
+	case strings.HasPrefix(key, "own fn("):
+		return "own"
+	case strings.HasPrefix(key, "once fn("):
+		return "once"
+	}
+	return ""
+}
+
 // CloneType copies a type (with the expressions inside it).
 func CloneType(t TypeExpr) TypeExpr { return (&cloner{}).ty(t) }
 
@@ -171,7 +192,7 @@ func TypeString(t TypeExpr) string {
 		for i, p := range t.Params {
 			parts[i] = TypeString(p.Ty)
 		}
-		s := "fn(" + strings.Join(parts, ", ") + ")"
+		s := FnKindPrefix(t.Kind) + "fn(" + strings.Join(parts, ", ") + ")"
 		if t.Ret != nil {
 			rs := make([]string, len(t.Ret.Tys))
 			for i, r := range t.Ret.Tys {
@@ -407,7 +428,7 @@ func (c *cloner) ty(t TypeExpr) TypeExpr {
 		}
 		return n
 	case *TFn:
-		n := &TFn{Pos: t.Pos, Requires: c.exprs(t.Requires), Ensures: c.exprs(t.Ensures)}
+		n := &TFn{Pos: t.Pos, Kind: t.Kind, Requires: c.exprs(t.Requires), Ensures: c.exprs(t.Ensures)}
 		for _, p := range t.Params {
 			n.Params = append(n.Params, Param{Name: p.Name, Ty: c.ty(p.Ty), Pos: p.Pos})
 		}

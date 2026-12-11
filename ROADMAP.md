@@ -24,10 +24,12 @@ or becomes a general-purpose language that also verifies.
    records or enums with payloads (a field `t: tagged[order]` whose
    `tagged` also holds an `arr(int)`); borrowed tuples and tuples in
    `var`s; arrays of arrays (`vec[arr(int)]`).
-4. **Language polish.** Closures that capture linear values (linear
-   themselves: called once, or borrowed), function values and more than
-   four words; arrays and messages of function values; `?` in loops
-   inside closures; overflow checking
+4. **Language polish.** Closures that change what they captured
+   between calls (mutable captures; an `own fn` only reads its
+   captures); `?` in loops inside closures; function types as generic
+   type arguments (`vec[own fn(int) -> int]`, `option[fn() -> int]`);
+   conversions between function kinds (a `fn` where an `own fn` is
+   expected); overflow checking
    as an error by default: phase 1 is done (warnings by default,
    `--no-check-overflow`, `overflow off|warn|check` per file); what
    remains is bounds for the 55 of 70 repository programs (the standard library is done: every `std/*.tgn` is `overflow check`) that fail

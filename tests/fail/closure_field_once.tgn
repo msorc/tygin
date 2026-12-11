@@ -1,0 +1,10 @@
+// expect: which its call uses up, so it cannot be called in place in a field
+type job { run: once fn() -> int }
+impl job {
+  fn mk(r: once fn() -> int) -> job = job { run: r }
+}
+fn main() {
+  let j = mk(|| 3);
+  println(j.run());
+  free(j);
+}

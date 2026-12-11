@@ -1,0 +1,5 @@
+// expect: 'f' is a 'once fn', which its call uses up, but 'f' is borrowed
+fn call(f: &once fn() -> int) -> int = f()
+fn main() {
+  println(1);
+}

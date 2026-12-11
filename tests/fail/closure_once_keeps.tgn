@@ -1,0 +1,6 @@
+// expect: the 'once fn' closure owns the array 'a' it captured, but does not use it up
+fn main() {
+  let a = arr_new(3, 1);
+  let f: once fn() -> int = || a[0];
+  println(f());
+}

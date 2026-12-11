@@ -1,0 +1,10 @@
+// expect: captured by an 'own fn' closure, which keeps it for every call
+fn main() {
+  let a = arr_new(3, 1);
+  let f = || {
+    free(a);
+    1
+  };
+  println(f());
+  free(f);
+}

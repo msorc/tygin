@@ -1,0 +1,8 @@
+// expect: task 't' is never used up
+enum task { Idle, Job(run: own fn() -> int) }
+
+fn main() {
+  let a = arr_new(2, 1);
+  let t = Job(|| len(a));
+  println(1);
+}

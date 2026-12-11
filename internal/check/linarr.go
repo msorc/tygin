@@ -102,7 +102,7 @@ func (fs *fstate) replace(e *syntax.CallE) Ty {
 	switch x := arr.(type) {
 	case *syntax.VarE:
 		if fs.readOnly(x) {
-			throw(readOnlyErr(arr, e.Pos, what))
+			throw(fs.readOnlyErr(arr, e.Pos, what))
 		}
 		root = fs.lookupBinding(x.Name)
 	case *syntax.FieldE:
@@ -132,7 +132,7 @@ func (fs *fstate) arrNewLinear(e *syntax.CallE, n static.Term, vt Ty) Ty {
 	arg := e.Args[1]
 	et, isEnum := vt.(TyEnum)
 	if _, isDyn := dynOf(vt); !isEnum || isDyn {
-		el, ok := elemOfRT(rtOf(vt))
+		el, ok := elemOfTy(vt)
 		if !ok {
 			throw(diag.Errorf(arg.Info().Pos, "arr_new cannot fill an array with %s", shape(vt)))
 		}
@@ -208,8 +208,8 @@ func (fs *fstate) elemTagTest(e *syntax.BinE, ie *syntax.IndexE) Ty {
 // elemWant is the expected-type hint (fstate.want) for a value stored
 // as an element of type el: the enum or record instance's name.
 func elemWant(el Elem) string {
-	if el.Kind == syntax.REnum || el.Kind == syntax.RRec {
-		return el.Name
+	if el.Kind == syntax.REnum || el.Kind == syntax.RRec || el.Kind == syntax.RFn {
+		return el.Name // a closure stored there gets the element's function type
 	}
 	return ""
 }

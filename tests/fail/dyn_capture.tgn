@@ -1,4 +1,4 @@
-// expect: the closure cannot capture 'd'
+// expect: 'd' was already used up
 trait Shape {
   fn area(s: &Self) -> int ensures result >= 0
 }

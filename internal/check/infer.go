@@ -417,6 +417,11 @@ func (fs *fstate) elemValue(el Elem, display string) Ty {
 		return TyStr{}
 	case syntax.RFloat:
 		return TyFloat{}
+	case syntax.RFn: // a function value carries no indices
+		if f, ok := fs.c.fnWants.Load(el.Name); ok {
+			return f.(TyFn)
+		}
+		panic("check: unknown function element type " + el.Name)
 	case syntax.RRec: // fresh indices (slots too) and the invariant
 		def := fs.c.recs.at(el.Name)
 		idx := make([]static.Term, len(def.Params))
@@ -688,12 +693,18 @@ func (fs *fstate) readOnly(e *syntax.VarE) bool {
 }
 
 // readOnlyErr explains why the array e cannot be written.
-func readOnlyErr(e syntax.Expr, pos diag.Pos, what string) *diag.Error {
+func (fs *fstate) readOnlyErr(e syntax.Expr, pos diag.Pos, what string) *diag.Error {
 	if fe, ok := e.(*syntax.FieldE); ok {
 		rec := fe.X.Info().RT.Name
 		return diag.Errorf(pos, "%s: '%s' is a field, which is read-only", what, describe(e)).
 			Note("to change it, take the record apart inside 'impl %s' (let %s { %s } = %s;), change the array and build a new %s",
 				rec, rec, fe.Field, describe(fe.X), rec)
+	}
+	if v := rootVar(e); v != nil {
+		if b := fs.lookupBinding(v.Name); b != nil && b.captured && b.view {
+			return diag.Errorf(pos, "%s: '%s' is captured by an 'own fn' closure, which only reads it", what, describe(e)).
+				Note("the closure keeps '%s' for every call, so a call cannot change it; a 'once fn' owns what it captures and may change it", v.Name)
+		}
 	}
 	return diag.Errorf(pos, "%s: '%s' is part of a borrowed value, which is read-only", what, describe(e)).
 		Note("match on an owned value to get an array you can change")
@@ -714,6 +725,10 @@ func (fs *fstate) borrowIn(e syntax.Expr, copyOK bool) Ty {
 		case TyArr, TyRec, TyFile, TyHandle:
 		case TyEnum:
 			if !t.Lin {
+				errf(fe.Pos, "'%s' is %s, which is copied rather than borrowed", describe(fe), shape(t))
+			}
+		case TyFn:
+			if !t.lin() {
 				errf(fe.Pos, "'%s' is %s, which is copied rather than borrowed", describe(fe), shape(t))
 			}
 		default:
@@ -738,6 +753,10 @@ func (fs *fstate) borrowIn(e syntax.Expr, copyOK bool) Ty {
 			if t := fs.infer(e); !isLinear(t) {
 				return t
 			}
+		}
+		if _, isFn := fs.c.sig(v.Name); isFn {
+			throw(diag.Errorf(v.Pos, "'%s' is a function, but a '&' parameter borrows a value held in a variable", v.Name).
+				Note("take the function value without '&' (an 'own fn' or 'fn' parameter), or bind it first: let f: <type> = %s;", v.Name))
 		}
 		if _, isStatic := fs.sig.Names[v.Name]; !isStatic {
 			return fs.unknownName(v.Pos, "variable", v.Name)
@@ -765,6 +784,10 @@ func (fs *fstate) borrowIn(e syntax.Expr, copyOK bool) Ty {
 	case TyArr, TyRec, TyChan, TyFile, TyHandle:
 	case TyEnum:
 		if !t.Lin {
+			errf(v.Pos, "'%s' is %s, which is copied rather than borrowed", v.Name, shape(b.ty))
+		}
+	case TyFn:
+		if !t.lin() {
 			errf(v.Pos, "'%s' is %s, which is copied rather than borrowed", v.Name, shape(b.ty))
 		}
 	default:
@@ -796,6 +819,8 @@ func kindWord(t Ty) string {
 		return t.Name
 	case TyChan:
 		return "channel endpoint"
+	case TyFn:
+		return "function value"
 	case TyArr:
 		if t.Elem.Kind == syntax.RByte {
 			return "text"
@@ -1320,7 +1345,7 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 		}
 		if v, ok := s.Arr.(*syntax.VarE); ok && fs.readOnly(v) {
 			fs.borrow(s.Arr) // report a dead or unknown name first
-			throw(readOnlyErr(s.Arr, s.Pos, "cannot write into this array"))
+			throw(fs.readOnlyErr(s.Arr, s.Pos, "cannot write into this array"))
 		}
 		a := fs.borrow(s.Arr)
 		if a.Elem.Kind == syntax.RByte {
@@ -1589,6 +1614,9 @@ func (fs *fstate) borrowNote(e *diag.Error, b *binding) {
 	switch {
 	case b.mutable:
 		e.Note("'%s' is a 'var' set from a borrowed %s: you may read it, but the caller still owns it", b.name, kindWord(b.ty))
+	case b.captured:
+		e.Note("'%s' is captured by an 'own fn' closure, which keeps it for every call: its body only borrows it", b.name).
+			Note("to use it up in the body, make the closure a 'once fn' (called once): let f: once fn(...) -> R = |...| ...")
 	case b.view:
 		e.Note("'%s' is a part of a borrowed value (bound by a borrowed 'match' or a 'for' over a list): you may read it, but its owner keeps it", b.name)
 	default:

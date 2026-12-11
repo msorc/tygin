@@ -384,7 +384,7 @@ func TestServerClosures(t *testing.T) {
 		line, char int
 		want       string
 	}{
-		{3, 6, "add: fn(x: int) -> int"},
+		{3, 6, "add: fn(int) -> int"},
 		{3, 13, "x: int"},
 		{3, 25, "known here: `k == 3`"},
 		{4, 23, "y: int"},

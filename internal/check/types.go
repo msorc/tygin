@@ -111,9 +111,13 @@ func (c *checker) tagElemType(t syntax.TypeExpr) (string, bool) {
 // with fresh indices. Arrays of linear values (linear enums, records,
 // texts) never copy an element: a[i] is a place that borrows it, and
 // replace(a, i, v) swaps one out (linarr.go).
+//
+// A function value is an element too (Kind RFn, Name the type's key,
+// which starts with its kind): copyable ones like ints, linear ones
+// ('own fn', 'once fn') like records.
 type Elem struct {
-	Kind syntax.RKind // RInt, RBool, RStr, RFloat, REnum, RRec, or RArr for textItem
-	Name string       // for REnum and RRec; "text" for textItem
+	Kind syntax.RKind // RInt, RBool, RStr, RFloat, REnum, RRec, RFn, or RArr for textItem
+	Name string       // for REnum and RRec; "text" for textItem; the key for RFn
 }
 
 // textItem is the element of an array of texts, arr(text, n).
@@ -128,6 +132,8 @@ func (c *checker) linElem(el Elem) bool {
 	case syntax.REnum:
 		def, ok := c.enums.get(el.Name)
 		return ok && def != nil && def.Linear
+	case syntax.RFn:
+		return syntax.FnKeyKind(el.Name) != ""
 	}
 	return false
 }
@@ -140,7 +146,19 @@ func elemRT(el Elem) *syntax.RType {
 	if tr, ok := syntax.DynTrait(el.Name); ok && el.Kind == syntax.REnum {
 		return &syntax.RType{Kind: syntax.RDyn, Name: tr}
 	}
+	if el.Kind == syntax.RFn { // a tl_fn; Name is its kind (cgen: drops)
+		return &syntax.RType{Kind: syntax.RFn, Name: syntax.FnKeyKind(el.Name)}
+	}
 	return &syntax.RType{Kind: el.Kind, Name: el.Name}
+}
+
+// elemOfTy is the element type for a value of type t, if arrays can
+// hold such values.
+func elemOfTy(t Ty) (Elem, bool) {
+	if f, ok := t.(TyFn); ok {
+		return Elem{Kind: syntax.RFn, Name: f.key}, true
+	}
+	return elemOfRT(rtOf(t))
 }
 
 // TyRec is a value of a user record type; always linear unless borrowed.
@@ -174,6 +192,8 @@ func isLinear(t Ty) bool {
 		return true
 	case TyEnum:
 		return t.Lin
+	case TyFn:
+		return t.lin()
 	case TyTup:
 		for _, e := range t.Elems {
 			if isLinear(e) {
@@ -205,6 +225,8 @@ func elemName(e Elem) string {
 		return "byte"
 	case syntax.RArr:
 		return "text"
+	case syntax.RFn:
+		return e.Name
 	}
 	if e.Name != "" { // u8, i32, ... (fixed.go)
 		return e.Name

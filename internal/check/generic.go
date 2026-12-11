@@ -100,6 +100,25 @@ func elemTypeArg(e Elem) syntax.TypeExpr {
 	return &syntax.TInt{}
 }
 
+// noFnTypeArg rejects binding the type parameter tp of fn to the
+// function type of an array's or a channel's elements.
+func noFnTypeArg(el Elem, tp, fn string, pos diag.Pos) {
+	if el.Kind == syntax.RFn {
+		throw(diag.Errorf(pos, "type parameter '%s' of '%s' cannot be the function type %s", tp, fn, el.Name).
+			Note("type parameters stand for int, bool, str, unit, enums, records and texts; write the function type in the signature (arr(fn(int) -> int, n))"))
+	}
+}
+
+// elemTypeArgOf reads the element type of arr_empty[T = ...] or
+// channel[T = ...]: a type argument, or a function type (which a
+// generic function cannot take, but an array or a channel holds).
+func (c *checker) elemTypeArgOf(sa syntax.StaticArg) syntax.TypeExpr {
+	if f, ok := sa.Ty.(*syntax.TFn); ok {
+		return c.resolveType(syntax.CloneType(f))
+	}
+	return c.explicitTypeArg(sa)
+}
+
 // explicitTypeArg reads 'T = int' or 'T = State' from a call.
 func (c *checker) explicitTypeArg(sa syntax.StaticArg) syntax.TypeExpr {
 	t := sa.Ty
@@ -181,6 +200,7 @@ func (c *checker) bindTypeArgs(pt syntax.TypeExpr, got Ty, isTP map[string]bool,
 	case *syntax.TNamed:
 		if ch, ok := got.(TyChan); ok && len(pt.TypeArgs) == 1 && (pt.Name == "sender" || pt.Name == "receiver") {
 			if n, ok := pt.TypeArgs[0].(*syntax.TNamed); ok && isTP[n.Name] && !ch.Arr {
+				noFnTypeArg(ch.Elem, n.Name, fn, pos)
 				record(n.Name, elemTypeArg(ch.Elem))
 			}
 			return
@@ -203,6 +223,7 @@ func (c *checker) bindTypeArgs(pt syntax.TypeExpr, got Ty, isTP map[string]bool,
 	case *syntax.TArr:
 		if a, ok := got.(TyArr); ok {
 			if n, ok := pt.Elem.(*syntax.TNamed); ok && isTP[n.Name] {
+				noFnTypeArg(a.Elem, n.Name, fn, pos)
 				record(n.Name, elemTypeArg(a.Elem))
 			}
 		}

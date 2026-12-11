@@ -389,9 +389,11 @@ fn main() {
 }
 ```
 
-- A function value is a top-level function or a closure, copied freely,
-  and may be stored in fields, payloads, `let`/`var`, returned, or passed
-  to a spawned task. Not in arrays or channels, not a type argument.
+- A function value is a top-level function or a closure, copied freely
+  (a plain `fn`; linear `own fn`/`once fn` below), and may be stored in
+  fields, payloads, `let`/`var`, arrays (`arr_new(3, double)`, `a[i] =
+  triple`), channel messages, returned, or passed to a spawned task. Not
+  a type argument.
 - A function fits a type only if its `requires` follows from the type's
   (`nat` params count) and its `ensures` gives the type's. Without
   `ensures` in the type, a call's result is unknown.
@@ -412,7 +414,7 @@ fn adder(k: int) -> fn(int) -> int = |x| x + k
 
 fn main() {
   let k = 10;
-  let add = |x: int| x + k;                // fn(x: int) -> int; k copied in
+  let add = |x: int| x + k;                // fn(int) -> int; k copied in
   println(add(1));                         // 11
   println(climb(|x| x + k, 0));            // proves x + k > x from k == 10
   let ratio = |d: int| -> int requires d != 0 { 100 / d };
@@ -439,13 +441,68 @@ fn main() {
   written. A closure's own clauses mention only its parameters.
 - Captures: locals the body uses are copied when the closure is built
   (later assignments do not change the copy) and keep their facts in the
-  body; callers see only the type. At most four, each an int, nat, bool,
-  float, str or payload-free enum. Arrays, texts, records, lists,
-  channels, other function values and enums with payloads cannot be
-  captured; a captured local cannot be assigned in the body.
+  body; callers see only the type. A plain `fn` closure holds at most
+  four, each an int, nat, bool, float, str or payload-free enum; a
+  captured local cannot be assigned in the body.
+- Capturing more (arrays, texts, records, lists, function values,
+  enums with payloads, a fifth value) makes the closure linear, below.
+  Channel endpoints and borrowed values (`&` params) are never captured.
 - `?` in a closure needs its result type written (`-> result[int, E]`);
   `break`/`continue` cannot leave it; a recursive call in it must shrink
   the enclosing function's `decreases` measure.
+
+### Linear closures: own fn and once fn
+
+```tygin
+fn total(f: &own fn(int) -> int, n: nat) -> int {
+  var s = 0;
+  for i in 0..n {
+    s = s + f(i);
+  }
+  s
+}
+
+fn finish(job: once fn() -> int) -> int = job()
+
+fn main() {
+  let a = arr_new(3, 5);
+  let get = |i: int| -> int {  // own fn(int) -> int: a moves in here
+    if 0 <= i && i < len(a) {
+      a[i]
+    } else {
+      0
+    }
+  };
+  println(total(get, 3));  // 15: borrowed, called 3 times
+  println(get(0));         // 5
+  free(get);               // frees a too
+  let b = arr_new(2, 4);
+  println(finish(|| {  // once fn: the body owns b
+    let n = len(b);
+    free(b);
+    n
+  }));
+  var hs = arr_empty[T = own fn(int) -> int](2);
+  hs = arr_push(hs, |x| x + 1);  // the element type types the closure
+  println(total(hs[0], 2));      // 3: hs[0] borrowed in place
+  free(hs);
+}
+```
+
+- `own fn(..) -> R`: linear, keeps its captures for every call; calls
+  (`f(x)`, through `&own fn(..)`) borrow it; its body only *reads*
+  linear captures (no writes, no free); `free(f)` frees it and them.
+  A closure with no expected type that cannot be a plain `fn` is one.
+- `once fn(..) -> R`: linear, used up by its call (a second call is
+  "already used up"; not callable through `&`); its body owns what it
+  captured and must use the linear ones up. Only where that type is
+  expected (parameter, `let f: once fn() -> int = || ...`, field,
+  message). `free(f)` drops an uncalled one.
+- `fn`, `own fn` and `once fn` are different types: write the closure
+  where the type is expected. A named function fits any kind.
+- Both kinds go in `var`s, fields (`free(r)` frees them), payloads,
+  arrays (`arr_empty`/`arr_push`, `replace`, read in place) and channels
+  (`channel[T = once fn() -> int](4)` moves jobs to worker tasks).
 
 ## Errors: result, option and ?
 

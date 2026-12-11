@@ -1,0 +1,12 @@
+// expect: 'f' is used up inside the loop
+fn main() {
+  let a = arr_new(3, 1);
+  let f: once fn() -> int = || {
+    let s = a[0];
+    free(a);
+    s
+  };
+  for i in 0..3 {
+    println(f());
+  }
+}

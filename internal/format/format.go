@@ -789,7 +789,7 @@ func (p *printer) typ(t syntax.TypeExpr) string {
 				ps = append(ps, p.typ(pr.Ty))
 			}
 		}
-		s := "fn(" + strings.Join(ps, ", ") + ")"
+		s := syntax.FnKindPrefix(t.Kind) + "fn(" + strings.Join(ps, ", ") + ")"
 		if t.Ret != nil {
 			s += " -> " + p.ret(t.Ret)
 		}

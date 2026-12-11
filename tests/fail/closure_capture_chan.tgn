@@ -1,0 +1,9 @@
+// expect: the closure cannot capture the channel endpoint 'tx'
+fn main() {
+  let (tx, rx) = channel[T = int](1);
+  let f = |i: int| {
+    send(tx, i);
+    i
+  };
+  close(rx);
+}

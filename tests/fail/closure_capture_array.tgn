@@ -1,7 +1,7 @@
-// expect: the closure cannot capture 'a': it is arr(int, _), which is linear
+// expect: the closure cannot capture 'a': it is arr(int, _), which is linear, and the expected type fn(int) -> int is a copyable 'fn'
 fn main() {
   let a = arr_new(3, 1);
-  let f = |i: int| a[0] + i;
+  let f: fn(int) -> int = |i| a[0] + i;
   println(f(1));
   free(a);
 }

@@ -74,6 +74,7 @@ Comments are `// ...` and `/* ... */`.
 | `R(i, ..)` | an indexed, linear record | [Records](language/records.md) |
 | `G[A, B]` (`option[int]`, `result[text, E]`, `option[arr(int)]`) | an instance of a generic type; a type argument is a plain type, `text` or `arr(T)` | [Generics](language/generics.md) |
 | `fn(T, U) -> V`, `fn(x: T) -> (r: V) requires .. ensures ..` | a function value, with an optional contract | [Function values](language/functions.md) |
+| `own fn(T) -> V`, `&own fn(..)`, `once fn() -> V` | a linear function value (a closure owning its captures): called through a borrow any number of times, or used up by its one call | [Linear closures](language/functions.md#linear-closures-own-fn-and-once-fn) |
 | `(T, U)`, `(a: T, b: U)` | a tuple: a result, a parameter or a `let`; nests; linear if a part is (named parts in results only) | [Records](language/records.md#tuples) |
 | extern `h` | an opaque linear C handle (`extern type h drop "f"`) | [Calling C](language/ffi.md) |
 | `Self` | the impl's type, in a trait | [Traits](language/traits.md) |
@@ -167,9 +168,9 @@ index 0), `old(a)`, `len(a)`, and calls to `spec fn`s.
 | `for x in a { .. }`, `for i, x in a { .. }` | over an array or text | [Loops](language/loops.md#over-arrays-for-x-in-a) |
 | `for x in l { .. }`, `for i, x in l { .. }` | over a list (an enum with an empty variant and an element + rest variant), borrowed; `i < n` and termination from a length index | [Loops](language/loops.md#over-lists-for-x-in-l) |
 | `break;`, `continue;` | statements only | [Loops](language/loops.md#break-and-continue) |
-| `x.f(a, b)` | the method call `f(x, a, b)` (`x` passed as `f`'s first parameter says); a call through the field when some record has a field `f` of function type | [Basics](language/basics.md#method-calls) |
+| `x.f(a, b)` | the method call `f(x, a, b)` (`x` passed as `f`'s first parameter says); a call through the field when some record has a field `f` of function type (`fn`, `own fn` or `once fn`) | [Basics](language/basics.md#method-calls) |
 | `f[n = e](..)`, `V[i = e](..)`, `f[T = int](..)`, `None[T = int]` | static and type arguments, when they cannot be inferred | [Indexed types](language/indexed-types.md), [Generics](language/generics.md) |
-| `\|x\| x + k`, `\|x: int\| -> int requires x > 0 { .. }`, `\|\| 42` | a closure (copies at most four small captured values) | [Function values](language/functions.md#closures) |
+| `\|x\| x + k`, `\|x: int\| -> int requires x > 0 { .. }`, `\|\| 42` | a closure: a copyable `fn` holds at most four word-sized copies; capturing more (arrays, records, function values, ...) makes it an `own fn` (or a `once fn` where expected), linear values moved in | [Function values](language/functions.md#closures) |
 | `spawn f(args);` | start a task | [Concurrency](language/concurrency.md#spawn) |
 | `select { x = recv(rx) => .., send(tx, v) => .., closed(rx) => .., after(ms) => .. }` | wait for the first ready operation | [Concurrency](language/concurrency.md#select) |
 
@@ -180,11 +181,11 @@ index 0), `old(a)`, `len(a)`, and calls to `spec fn`s.
 | Function | Meaning |
 |---|---|
 | `arr_new(n, v)` | `arr(T, n)` filled with `v` (`n >= 0` proved); `arr_new[T = u8](n, v)` for a fixed width; a payload-free variant of a linear enum fills every slot |
-| `arr_empty[T = E](cap)` | an empty `arr(E, 0)` with room for `cap` (`cap >= 0` proved); how arrays of records and texts start ([Growable arrays](language/arrays.md#growable-arrays)) |
+| `arr_empty[T = E](cap)` | an empty `arr(E, 0)` with room for `cap` (`cap >= 0` proved); how arrays of records, texts and linear function values start ([Growable arrays](language/arrays.md#growable-arrays)) |
 | `arr_push(a, x)` | moves `a` and `x` in: `arr(T, n + 1)` with `x` at index `n` (the buffer doubles when full) |
 | `arr_pop(a)` | `(x, rest)`: the last element, moved out, and `arr(T, n - 1)` (`n > 0` proved) |
 | `len(a)` | the length (of arrays and texts; `len(tx)` of a counted endpoint in proofs) |
-| `free(x)` | release an array, text, record, linear enum, extern handle, trait object or collection, with everything it owns |
+| `free(x)` | release an array, text, record, linear enum, extern handle, trait object, linear function value (`own fn`, `once fn`) or collection, with everything it owns |
 | `slice(a, i, j)` | an owned copy of elements `i..j-1` (`0 <= i <= j <= n` proved), contents known |
 | `replace(a, i, v)` | swap `v` into slot `i` of an array of linear values (linear enums, records, texts); returns the old element |
 | `try_get(a, i)` / `try_set(a, i, v)` / `try_div(a, b)` | runtime-tested: `maybe[T]` (`Just(v)`/`Nothing`), `bool`, `maybe[int]` ([Gradual](language/gradual.md)) |

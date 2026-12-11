@@ -246,8 +246,10 @@ type (
 		Ensures  []Expr
 		Body     Expr
 		// Set by the checker: the captured locals, in the order their
-		// values are stored in the closure's environment.
+		// values are stored in the closure's environment, and the kind of
+		// function value the closure is ("", "own" or "once", as TFn.Kind).
 		Captures []Capture
+		Kind     string
 	}
 	// SelectE waits until one of several channel operations is
 	// ready, does it, and runs its arm:
@@ -272,6 +274,7 @@ type SelectArm struct {
 type Capture struct {
 	Name string
 	RT   *RType
+	Move bool // a linear value moved into the closure (freed with it)
 }
 
 // TryInfo marks a 'match' made from 'e?': Kind is "result" or
@@ -525,8 +528,14 @@ type (
 	// TFn is a function type: fn(int, &arr(int)) -> bool. Parameter
 	// names are optional ("" when not written); with them the type may
 	// carry a contract: fn(x: int) -> (r: int) requires x >= 0 ensures r >= x.
+	//
+	// Kind is "" for a copyable function value, "own" for a linear one
+	// that owns what it captured and is called through a borrow any
+	// number of times ('own fn(int) -> int'), and "once" for a linear one
+	// whose call uses it up ('once fn() -> int', check/closure.go).
 	TFn struct {
 		Pos      diag.Pos
+		Kind     string
 		Params   []Param
 		Ret      *Ret // nil: unit
 		Requires []Expr

@@ -837,6 +837,12 @@ func (p *parser) typ() TypeExpr {
 		}
 		return &TNat{Pos: t.Pos, Fixed: t.Text}
 	}
+	if t.Kind == Ident && (t.Text == "own" || t.Text == "once") && p.peek().Kind == Keyword && p.peek().Text == "fn" {
+		// A linear function value: 'own fn(int) -> int', 'once fn() -> int'.
+		ft := p.fnType(p.next())
+		ft.Pos, ft.Kind = t.Pos, t.Text
+		return ft
+	}
 	if t.Kind == Ident && t.Text == "dyn" && p.peek().Kind == Ident {
 		// A trait object: 'dyn Shape' (dyn.go). It has no indices.
 		tr := p.next()
@@ -1383,6 +1389,8 @@ func (p *parser) isTypeStart() bool {
 	case t.Kind == Ident && t.Text == "unit": // not a keyword: also a fine name
 		return true
 	case t.Kind == Ident && t.Text == "dyn" && p.peekN(1).Kind == Ident: // dyn Shape
+		return true
+	case t.Kind == Ident && (t.Text == "own" || t.Text == "once") && p.peekN(1).Kind == Keyword && p.peekN(1).Text == "fn":
 		return true
 	case t.Kind == Punct && t.Text == "&":
 		return true

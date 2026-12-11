@@ -1,0 +1,11 @@
+// expect: 'f' was already used up
+fn main() {
+  let a = arr_new(3, 1);
+  let f: once fn() -> int = || {
+    let s = a[0];
+    free(a);
+    s
+  };
+  println(f());
+  println(f());
+}

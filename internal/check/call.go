@@ -68,7 +68,7 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 		n := fs.wantInt(e.Args[0], fs.infer(e.Args[0]))
 		fs.prove(static.Bin(">=", n, static.Int(0)), e.Args[0].Info().Pos, "array length may be negative")
 		vt := fs.infer(e.Args[1])
-		k, ok := elemOfRT(rtOf(vt))
+		k, ok := elemOfTy(vt)
 		if isLinear(vt) {
 			return fs.arrNewLinear(e, n, vt) // linarr.go
 		}
@@ -108,11 +108,14 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 		if et, ok := t.(TyEnum); ok && et.Lin {
 			return TyUnit{} // frees every node of the value
 		}
+		if ft, ok := t.(TyFn); ok && ft.lin() {
+			return TyUnit{} // frees what the function value captured (closure.go)
+		}
 		switch t.(type) {
 		case TyArr, TyRec: // a record goes with everything it holds
 		case TyHandle: // calls the extern type's drop function
 		default:
-			errf(e.Args[0].Info().Pos, "free expects an array, a record, a linear enum or an extern handle, found %s", shape(t))
+			errf(e.Args[0].Info().Pos, "free expects an array, a record, a linear enum, a linear function value or an extern handle, found %s", shape(t))
 		}
 		return TyUnit{}
 	case "print", "println":
@@ -442,7 +445,9 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 		case TyFn:
 			if g, ok := got.(TyFn); !ok || g.key != want.key {
 				err := diag.Errorf(pos, "argument '%s' of '%s' should be %s, found %s", pname, e.Name, tyString(want), tyString(got))
-				if ok {
+				if ok && g.kind() != want.kind() {
+					err.Note("%s", fnKindNote(g, want))
+				} else if ok {
 					err.Note("function types match only exactly; a named function converts to any type it fits, so pass the function itself; a closure bound with 'let' keeps the type of its annotations, so write it inline as the argument (the expected type then fits it) or give it exactly this type")
 				}
 				throw(err)

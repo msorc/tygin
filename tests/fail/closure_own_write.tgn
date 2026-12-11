@@ -1,0 +1,15 @@
+// expect: 'zero' may write its parameter 'a': 'a' is captured by an 'own fn' closure, which only reads it
+fn zero(a: &arr(int, n)) {
+  for i in 0..n {
+    a[i] = 0;
+  }
+}
+fn main() {
+  let a = arr_new(3, 1);
+  let f = |i: int| {
+    zero(a);
+    i
+  };
+  println(f(1));
+  free(f);
+}

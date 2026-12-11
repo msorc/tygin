@@ -53,7 +53,15 @@ func (fs *fstate) growBuiltin(e *syntax.CallE) Ty {
 	case "arr_push":
 		fs.arity(e, 2)
 		// The value first, so 'arr_push(a, len(a))' reads a before it moves.
-		vt := fs.inferWant(e.Args[1], "")
+		want := ""
+		if v, ok := e.Args[0].(*syntax.VarE); ok {
+			if b := fs.lookupBinding(v.Name); b != nil {
+				if a, ok := b.ty.(TyArr); ok {
+					want = elemWant(a.Elem) // a closure gets the element's type
+				}
+			}
+		}
+		vt := fs.inferWant(e.Args[1], want)
 		a := fs.growArr(e)
 		if !hasErr(vt) && !fs.fitsElem(vt, a.Elem, e.Args[1].Info().Pos, "the value") {
 			err := diag.Errorf(e.Args[1].Info().Pos, "cannot push %s onto an array of %s", shape(vt), elemName(a.Elem))
@@ -106,5 +114,5 @@ func (fs *fstate) arrEmptyElem(e *syntax.CallE) Elem {
 		throw(diag.Errorf(e.Pos, "arr_empty takes its element type: arr_empty[T = int](cap)").
 			Note("the element type is any array element: int, a u8, bool, float, str, an enum, a record or text"))
 	}
-	return fs.c.arrElemOf(fs.c.explicitTypeArg(e.StaticArgs[0]))
+	return fs.c.arrElemOf(fs.c.elemTypeArgOf(e.StaticArgs[0]))
 }

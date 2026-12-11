@@ -272,13 +272,13 @@ slice 'a[0..2]' is a contents value for specifications, not an array`
 ### Function values and closures ([page](language/functions.md))
 
 ```
-error: the closure cannot capture 'a': it is arr(int, _), which is linear
-  --> tests/fail/closure_capture_array.tgn:4:20
+error: the closure cannot capture 'a': it is arr(int, _), which is linear, and the expected type fn(int) -> int is a copyable 'fn'
+  --> tests/fail/closure_capture_array.tgn:4:31
   |
-4 |   let f = |i: int| a[0] + i;
-  |                    ^
-  = a closure keeps a copy of each value it uses, and a linear value cannot be copied
-  = compute what the closure needs before it (like 'let n = len(a);'), or make 'a' a parameter of the closure (a '&' parameter borrows it)
+4 |   let f: fn(int) -> int = |i| a[0] + i;
+  |                               ^
+  = a copyable 'fn' holds at most 4 word-sized copies (ints, bools, floats, strs, enums without payloads)
+  = expect an 'own fn' (or a 'once fn') instead, which owns what it captures; or pass 'a' as a parameter of the closure
 ```
 
 | Message | Fix |
@@ -286,7 +286,14 @@ error: the closure cannot capture 'a': it is arr(int, _), which is linear
 | `'half' cannot be used as a value of type fn(int) -> int: its precondition may not hold` | The function must accept every argument the type allows; give the type a `requires` or use a function with a weaker one |
 | `'id' is generic: name the instance to use it as a value` | Write `id[T = int]` |
 | `'total' cannot be assigned in the closure: the closure has its own copy of it` | Return the new value instead |
-| `this closure captures 5 values (...), but a closure holds at most 4` | Group them in a parameter or compute them inside |
+| `this closure captures 5 values (...), but a copyable 'fn' holds at most 4` | Expect an `own fn` instead, group them in a parameter or compute them inside |
+| `function value 'f' (own fn(int) -> int) is never used up` | A closure that captured linear values owns them: `free(f)` when done (a `once fn` is used up by its call) |
+| `cannot write into this array: 'a' is captured by an 'own fn' closure, which only reads it` | An `own fn` is called many times and keeps `a` for each call; return the new values instead, or make it a `once fn` |
+| `cannot free borrowed array 'a'` with `'a' is captured by an 'own fn' closure` | Only a `once fn` may use up what it captured: `let f: once fn() -> int = \|\| { ...; free(a); ... };` |
+| `the 'once fn' closure owns the array 'a' it captured, but does not use it up` | Free it, return it or pass it on in the closure's body |
+| `'f' is a 'once fn', which its call uses up, but 'f' is borrowed` | Take a `once fn` by value; to call through a borrow, use an `own fn` |
+| `the closure cannot capture 'a': it is borrowed, and the closure would keep it after the borrow ends` | Pass `a` to the closure as a parameter at each call |
+| `argument 'f' of 'apply' should be fn(int) -> int, found own fn(int) -> int` | `fn`, `own fn` and `once fn` are different types: write the closure in place, or take an `own fn` |
 | `the type of the closure's parameter 'x' is not known here` | Annotate it: `\|x: int\| x + 1` |
 | `'spawn' needs a named function, but 'f' is a function value` | Spawn a named function that takes `f` as an argument |
 

@@ -1169,6 +1169,14 @@ func leakErr(b *binding) *diag.Error {
 		return diag.Errorf(b.pos, "'%s' of type parameter '%s' is never used up", b.name, p).
 			Note("without Copy, '%s' may be linear (records implement traits too), so its values must be returned or passed on; with [%s: Copy] (or Eq, Ord, Show) they can be dropped", p, p)
 	}
+	if f, ok := b.ty.(TyFn); ok {
+		how := "call it (which uses it up), free(%s), pass it on or return it"
+		if f.kind() == "own" {
+			how = "free(%s) when it is no longer called, pass it on or return it"
+		}
+		return diag.Errorf(b.pos, "function value '%s' (%s) is never used up", b.name, f.text).
+			Note("an '%s fn' owns the values its closure captured: "+how, f.kind(), b.name)
+	}
 	if tr, ok := dynOf(b.ty); ok {
 		return diag.Errorf(b.pos, "trait object '%s' (dyn %s) is never freed", b.name, tr).
 			Note("a 'dyn' value owns the value it packs: free(%s) (which frees that value too), pass it on or return it", b.name)

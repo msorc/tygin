@@ -578,13 +578,13 @@ func (fs *fstate) writableArg(arg syntax.Expr, p ParamSig, fn string) {
 	switch a := arg.(type) {
 	case *syntax.VarE:
 		if fs.readOnly(a) {
-			throw(readOnlyErr(a, a.Pos, what))
+			throw(fs.readOnlyErr(a, a.Pos, what))
 		}
 	case *syntax.IndexE:
 		// An element: nothing about it is tracked (each read is fresh),
 		// but the array must be one we may change.
 		if root := rootVar(a); root != nil && fs.readOnly(root) {
-			throw(readOnlyErr(root, a.Pos, what))
+			throw(fs.readOnlyErr(root, a.Pos, what))
 		}
 	case *syntax.FieldE:
 		b, parts := fs.fieldTarget(a, what)

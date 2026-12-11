@@ -25,9 +25,11 @@ it can be passed, returned, bound with `let` or `var`, stored in record
 fields and enum payloads, and called through a local name, `g(x)`, or a
 field, `b.on_click(x)`. A *closure* (`|x: int| x + k`, see
 [Closures](#closures)) is a function value written in place that keeps
-copies of the locals it uses. A function value owns nothing, so it is
+the locals it uses. A value of a plain `fn` type owns nothing, so it is
 copied freely, never freed, and may be sent to a spawned task like an
-int.
+int. A closure that captures more (an array, a record, another function
+value, more than four values) is *linear*, of type `own fn(...)` or
+`once fn(...)` ([Linear closures](#linear-closures-own-fn-and-once-fn)).
 
 ## Function types
 
@@ -40,6 +42,8 @@ A function type is written like a signature without a name:
 | `fn(nat) -> int` | callers must pass a value `>= 0` |
 | `fn(text) -> (int, bool)` | takes an owned text, returns a tuple |
 | `fn(x: int) -> (r: int) requires x > 0 ensures r > x` | with a contract |
+| `own fn(int) -> int` | linear: owns what it captured, called through a borrow |
+| `once fn() -> int` | linear: its call uses it up (and what it captured) |
 
 Parameters are types, optionally named (`x: int`); a borrowed parameter
 is `&T`. An array or text written without a length (`arr(int)`, `text`)
@@ -123,7 +127,7 @@ fn adder(k: int) -> fn(int) -> int = |x| x + k
 
 fn main() {
   let k = 10;
-  let add = |x: int| x + k;    // add: fn(x: int) -> int
+  let add = |x: int| x + k;    // add: fn(int) -> int
   println(add(5));             // 15
   println(apply(|x| x * k, 3));  // 30: x's type comes from fn(int) -> int
   println(climb(|x| x + k, 1));  // 11: proves x + k > x, since k == 10
@@ -151,7 +155,9 @@ is assumed and its `ensures` and result index are proved from the body
 a counterexample, otherwise). Elsewhere the closure's type is the one
 its annotations spell: every parameter needs a type, and a result type
 that is not written is inferred from the body without indices (`|x:
-int| x + k` is `fn(x: int) -> int`). A closure's own `requires` and
+int| x + k` is `fn(int) -> int`; the parameter names are kept only when
+the closure's contract or its other types mention them), and its kind is
+`fn` if its captures fit in a copyable value, else `own fn`. A closure's own `requires` and
 `ensures` make up its type, so they mention only its parameters and
 result; callers of the closure prove its `requires` like for any value.
 
@@ -162,19 +168,24 @@ known in the body (a captured `k` with `0 <= k < n` keeps those facts),
 but a caller of the closure knows only the closure's type. A captured
 local cannot be assigned in the body ("'total' cannot be assigned in the
 closure: the closure has its own copy of it"), and assigning the local
-later does not change the closure's copy. Only copyable values that fit
-in one machine word are captured: ints, `nat`s, bools, floats, `str`s
-and enums without payloads, at most four per closure. Rejected, each with
-its own message:
+later does not change the closure's copy. What may be captured depends
+on the closure's kind:
 
-- linear values (arrays, texts, records, lists, channels, files):
-  compute what the closure needs first (`let n = len(a);`), or make the
-  value a parameter of the closure (`|a: &arr(int)| ...` borrows it at
-  each call);
-- function values, including other closures (call a named function, or
-  pass the value as a parameter);
-- enums with payloads (match first and capture the parts);
-- a fifth capture (combine values before the closure).
+- a copyable `fn` keeps at most four values that fit in one machine
+  word each: ints, `nat`s, bools, floats, `str`s and enums without
+  payloads. Anything else is rejected where a `fn` type is expected
+  ("the closure cannot capture 'a': it is arr(int, _), which is linear,
+  and the expected type fn(int) -> int is a copyable 'fn'"; a fifth
+  value: "this closure captures 5 values ..., but a copyable 'fn' holds
+  at most 4"). Compute what the closure needs first (`let n =
+  len(a);`), or make the value a parameter of the closure.
+- an `own fn` or `once fn` keeps any number of values of any type but
+  channel endpoints, on the heap: linear ones (arrays, texts, records,
+  lists, trait objects, files, linear function values) *move* into the
+  closure when it is built, so the local is used up there ("'a' was
+  already used up"); copyable ones (other function values, enums with
+  payloads too) are copied. A borrowed value (a `&` parameter or a part
+  of one) cannot be captured: the closure could outlive the borrow.
 
 A closure inside a closure captures through it. Top-level functions are
 not captures: a closure may call any function.
@@ -187,6 +198,125 @@ proofs become runtime checks; `break` and `continue` cannot leave the
 closure. Closures cannot appear in lemmas, asserts, contracts or spec
 fns. A recursive call inside a closure is a call of the enclosing
 function: it must shrink the function's `decreases` measure.
+
+## Linear closures: own fn and once fn
+
+```tygin
+fn sum_over(f: &own fn(int) -> int, n: nat) -> int {
+  var s = 0;
+  for i in 0..n {
+    s = s + f(i);
+  }
+  s
+}
+
+fn finish(job: once fn() -> int) -> int = job()
+
+fn main() {
+  let prices = arr_new(4, 10);
+  let price = |i: int| -> int {  // own fn(int) -> int: prices moves in
+    if 0 <= i && i < len(prices) {
+      prices[i]
+    } else {
+      0
+    }
+  };
+  println(sum_over(price, 4));  // 40: borrowed, called four times
+  println(price(1));            // 10: still ours
+  free(price);                  // frees prices too
+  let parts = arr_new(3, 7);
+  println(finish(|| {  // once fn() -> int, from finish's type
+    let n = len(parts);
+    free(parts);  // the body owns what it captured
+    n * 7
+  }));
+}
+```
+
+A closure that captures a linear value, a function value, an enum with
+payloads or more than four values cannot be a plain `fn`: copying it
+would copy (or share) what it holds. It is linear, of one of two kinds:
+
+- **`own fn(...)`** keeps its captures for every call. Calling it, `f(x)`
+  or through a `&own fn(...)` parameter, only borrows it, so it may be
+  called any number of times; its body only *reads* linear captures,
+  like the parts of a borrowed value (writing an array it captured is
+  "'a' is captured by an 'own fn' closure, which only reads it", and
+  freeing one is "cannot free borrowed array"). `free(f)` frees it with
+  everything it holds; forgetting is "function value 'f' (own fn(int) ->
+  int) is never used up". A closure with no expected type that needs a
+  heap environment is an `own fn`.
+- **`once fn(...)`** is used up by its call: `f()` moves `f`, so a
+  second call is "'f' was already used up", a call in a loop of an `f`
+  from outside it is rejected, and a `&once fn` cannot be called. In
+  return its body owns what it captured and must use up its linear
+  captures like owned parameters (free, return or pass them on; "the
+  'once fn' closure owns the array 'a' it captured, but does not use it
+  up" otherwise). A closure is a `once fn` only where that type is
+  expected (an argument, an annotation `let f: once fn() -> int = || ...`,
+  a field, a message). `free(f)` frees an uncalled one.
+
+Both kinds are linear like arrays: they move when passed by value,
+borrow with `&`, live in `var`s, record fields (`free(r)` frees them,
+and a record field of `once fn` type is called by taking the record
+apart in its impl), enum payloads (which makes the enum linear), arrays
+and channel messages, and may be passed to a spawned task. A named
+function fits either kind (it holds nothing). A `fn`, `own fn` and
+`once fn` of the same signature are three different types: a closure
+gets the kind expected where it is written, but a value bound with
+`let` keeps its kind ("argument 'f' of 'apply' should be fn(int) -> int,
+found own fn(int) -> int").
+
+Why two kinds: a value called many times can only lend what it holds to
+each call, and a value that hands its captures to the body (so it may
+free or move them) can be called once. The facts about a captured value
+where the closure is written stay true in the body in both cases,
+since nobody else can change it: an `own fn` only reads it, and a
+`once fn` runs once.
+
+## Arrays and channels of function values
+
+```tygin
+fn double(x: int) -> int = 2 * x
+
+fn triple(x: int) -> int = 3 * x
+
+fn sum_over(f: &own fn(int) -> int, n: nat) -> int {
+  var s = 0;
+  for i in 0..n {
+    s = s + f(i);
+  }
+  s
+}
+
+fn main() {
+  let ops = arr_new(2, double);  // arr(fn(int) -> int, 2)
+  ops[1] = triple;
+  for f in ops {
+    println(f(10));  // 20, 30
+  }
+  free(ops);
+  let base = arr_new(1, 100);
+  var hs = arr_empty[T = own fn(int) -> int](2);
+  hs = arr_push(hs, |x| x + base[0]);  // the element type types the closure
+  hs = arr_push(hs, |x| x * 2);
+  println(sum_over(hs[0], 2));  // 201: hs[0] is borrowed in place
+  free(hs);                     // frees both closures and base
+}
+```
+
+An array element type may be a function type, written as usual.
+Copyable `fn` elements behave like ints: `arr_new(n, f)`, `a[i] = g`,
+`let f = a[i];`, `for f in a`. Linear (`own fn`, `once fn`) elements
+follow the rules of [arrays of records](arrays.md): `arr_empty[T = own
+fn(int) -> int](cap)` and `arr_push`, `a[i]` is a place that borrows
+(pass it to a `&own fn` parameter), `replace(a, i, g)` swaps one out
+(then call a `once fn` you took out), `arr_pop` takes the last, and
+`free(a)` frees every one. A channel carries function values too:
+`channel[T = fn(int) -> int](cap)` copies them, `channel[T = once fn()
+-> int](cap)` moves them (a job queue for workers), and a channel that
+closes with linear messages still in it frees them. A closure passed to
+`arr_push` or `send` gets the element or message type.
 
 ## Calls through a value
 
@@ -301,10 +431,11 @@ fn main() {
 
 A field read `b.on_click` gives the value, and `b.on_click(x)` calls
 it: `x.f(...)` calls the field when some record declares a field `f`
-of function type, and is otherwise the [method call](basics.md#method-calls)
-`f(x, ...)` (a name that is both is an error). A function value in a field or
+of function type (of any kind: `own fn` and `once fn` fields too; a
+`once fn` field cannot be called in place), and is otherwise the [method call](basics.md#method-calls)
+`f(x, ...)` (a name that is both is an error). A plain `fn` value in a field or
 payload does not make the record or enum linear and holds nothing for
-`free`. In an `if` or `match` whose branches give different named
+`free`; an `own fn` or `once fn` does. In an `if` or `match` whose branches give different named
 functions, the branches must agree on one type: annotate the value
 (`let f: fn(nat) -> int = if c { half } else { inc };`) and each
 function is checked against it.
@@ -319,19 +450,31 @@ int64_t))f.code)(&f, x)`. A named function used as a value gets a small
 thunk that ignores the environment and calls it. A closure becomes a C
 function of its own that copies its captured values out of `env`;
 building a closure copies the captured locals' current values in. So a
-closure is never allocated and never freed: copying the value copies the
-captures, which is why only small copyable values are captured.
+copyable closure is never allocated and never freed: copying the value
+copies the captures, which is why only small copyable values fit.
 Borrowed arrays are passed as for direct calls.
+
+A linear closure keeps its captures in a heap struct instead, whose
+first member is a function that frees it with the linear values in it;
+`env[0]` points to it (0 when nothing is captured, as for a named
+function given an `own fn` type). `free(f)` and the drops of records,
+arrays and channel messages holding the value call `tl_fn_drop(f)`,
+which calls that function. The body of an `own fn` copies the captures
+out of the struct and only reads them; the body of a `once fn` takes
+them and frees the struct at once, since its call used the value up.
+Nothing is reference-counted: each environment has exactly one owner.
 
 ## Not yet
 
-- Capturing linear values (a closure that owns an array would itself be
-  linear: called once, or borrowed), function values, enums with
-  payloads, or more than four values.
+- Mutable captures: an `own fn` only reads what it captured (no state
+  kept between calls; return the new state instead). A copyable `fn`
+  value does not convert to an `own fn` (only a closure or a named
+  function written where the type is expected gets it).
 - A closure's own `requires`/`ensures` cannot mention the locals it
   captures (they are part of its type).
-- Arrays of function values, function values as channel messages or
-  type arguments, and conversions between two different function types
+- Function values as type arguments (a generic `T` never stands for a
+  function type, so `try_get` and the generic collections do not take
+  arrays of them), and conversions between two different function types
   of values (only named functions convert; a closure converts to the
   type expected where it is written).
 - Calling an expression that is not a name or a field (`(|x| x)(1)`,

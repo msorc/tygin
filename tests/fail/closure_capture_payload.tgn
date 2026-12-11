@@ -2,6 +2,6 @@
 enum shape { Dot, Square(side: int) }
 fn main() {
   let p = Square(3);
-  let f = |x: int| match p { Dot => x, Square(s) => x * s };
+  let f: fn(int) -> int = |x| match p { Dot => x, Square(s) => x * s };
   println(f(2));
 }

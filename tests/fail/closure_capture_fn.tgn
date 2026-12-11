@@ -2,6 +2,6 @@
 fn double(x: int) -> int = 2 * x
 fn main() {
   let g = double;
-  let f = |x: int| g(x) + 1;
+  let f: fn(int) -> int = |x| g(x) + 1;
   println(f(1));
 }

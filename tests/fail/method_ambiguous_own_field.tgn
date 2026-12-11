@@ -1,0 +1,15 @@
+// expect: or rename one of them (the field holds a linear function value
+// A field of a linear function type ('own fn') also makes x.f(..) a
+// field call, so a function of the same name is ambiguous; the value
+// cannot be copied into a local.
+type button { on: own fn(int) -> int }
+impl button {
+  fn mk(f: own fn(int) -> int) -> button = button { on: f }
+}
+fn on(b: &button, x: int) -> int = x
+fn main() {
+  let a = arr_new(2, 1);
+  let b = mk(|x: int| -> int { len(a) });
+  println(b.on(2));
+  free(b);
+}

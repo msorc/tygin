@@ -52,3 +52,31 @@ func TestMethodReferences(t *testing.T) {
 		t.Errorf("hover of twice in 3.twice(): %q", v)
 	}
 }
+
+const methodNavOwn = `type job { run: own fn(int) -> int }
+impl job {
+  fn mk(f: own fn(int) -> int) -> job = job { run: f }
+}
+fn main() {
+  let a = arr_new(2, 1);
+  let j = mk(|x: int| -> int { len(a) });
+  println(j.run(1));
+  free(j);
+}
+`
+
+// A field of a linear function type ('own fn') makes x.f(args) a field
+// call too.
+func TestMethodReferencesOwnField(t *testing.T) {
+	needZ3(t)
+	dir := t.TempDir()
+	uri := pathToURI(filepath.Join(dir, "main.tgn"))
+	c, _ := startServer(t)
+	c.call("initialize", map[string]any{"capabilities": map[string]any{}})
+	c.open(uri, methodNavOwn)
+	got := c.refs(uri, at(t, methodNavOwn, "run:", 0, 0), true)
+	want := []string{"main.tgn:0:11", "main.tgn:2:46", "main.tgn:7:12"}
+	if strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Errorf("field run: got %v, want %v", got, want)
+	}
+}

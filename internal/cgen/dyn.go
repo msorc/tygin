@@ -40,6 +40,10 @@ func (g *gen) dropRT(t *syntax.RType, x string) string {
 		return fmt.Sprintf(" tl_close_file(%s);", x)
 	case syntax.RDyn:
 		return fmt.Sprintf(" tl_dyn_drop(%s);", x)
+	case syntax.RFn:
+		if t.Name != "" { // a linear function value
+			return fmt.Sprintf(" tl_fn_drop(%s);", x)
+		}
 	}
 	return ""
 }

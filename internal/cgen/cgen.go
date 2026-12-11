@@ -27,8 +27,15 @@ typedef uint8_t tl_unit;
 /* A function value: code, cast to its real type at each call, takes a
    pointer to the value itself and then the arguments. A closure keeps
    the values it captured in env (inline: copying the value copies them);
-   a named function is called through a thunk that ignores them. */
+   a named function is called through a thunk that ignores them. A
+   linear closure ('own fn', 'once fn') keeps them on the heap instead:
+   env[0] points to its environment, whose first member is the function
+   that frees it with what it holds (env[0] is 0 when it holds nothing). */
 typedef struct tl_fn { void (*code)(void); uint64_t env[4]; } tl_fn;
+static void __attribute__((unused)) tl_fn_drop(tl_fn f) {
+	void *p = (void *)(uintptr_t)f.env[0];
+	if (p) (*(void (**)(void *))p)(p);
+}
 /* extern fns and drop functions are declared under tlx_ names bound to
    their C symbols, so they never clash with declarations in headers. */
 #define TL_STR1(x) #x
@@ -302,7 +309,7 @@ func (g *gen) surfRT(t syntax.TypeExpr) *syntax.RType {
 		}
 		return r
 	case *syntax.TFn:
-		return &syntax.RType{Kind: syntax.RFn}
+		return &syntax.RType{Kind: syntax.RFn, Name: t.Kind} // Name: linear if set
 	}
 	return &syntax.RType{Kind: syntax.RUnit}
 }
@@ -626,6 +633,10 @@ func (g *gen) dropOf(t syntax.TypeExpr, x string) string {
 		if g.recs[t.Name] != nil {
 			return fmt.Sprintf(" tl_drop_rec_%s(%s);", cid(t.Name), x)
 		}
+	case *syntax.TFn:
+		if t.Kind != "" { // a linear function value: its environment
+			return fmt.Sprintf(" tl_fn_drop(%s);", x)
+		}
 	}
 	return ""
 }
@@ -644,6 +655,8 @@ func (g *gen) arrDrop(el *syntax.RType, x string) string {
 		drop = "free(tl_a.data[tl_i].data);"
 	case el.Kind == syntax.RDyn:
 		drop = "tl_dyn_drop(tl_a.data[tl_i]);"
+	case el.Kind == syntax.RFn && el.Name != "":
+		drop = "tl_fn_drop(tl_a.data[tl_i]);"
 	default:
 		return fmt.Sprintf(" free(%s.data);", x) // copyable elements
 	}
@@ -1129,6 +1142,8 @@ func (g *gen) msgDrop(msg *syntax.RType) string {
 		drop = "tl_drop_rec_" + cid(msg.Name)
 	case msg.Kind == syntax.REnum && g.boxed[msg.Name]:
 		drop = "tl_drop_" + cid(msg.Name)
+	case msg.Kind == syntax.RFn && msg.Name != "":
+		drop = "tl_fn_drop"
 	default:
 		return "NULL"
 	}
@@ -1327,6 +1342,9 @@ func (g *gen) call(e *syntax.CallE) string {
 		}
 		if rt := e.Args[0].Info().RT; rt.Kind == syntax.RDyn {
 			return fmt.Sprintf("({ tl_dyn_drop(%s); (tl_unit)0; })", args[0])
+		}
+		if rt := e.Args[0].Info().RT; rt.Kind == syntax.RFn {
+			return fmt.Sprintf("({ tl_fn_drop(%s); (tl_unit)0; })", args[0])
 		}
 		return fmt.Sprintf("({%s (tl_unit)0; })", g.arrDrop(e.Args[0].Info().RT.Elem, args[0]))
 	case "arr_empty":
