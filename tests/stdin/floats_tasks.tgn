@@ -1,0 +1,17 @@
+// Floats as channel messages, and printed through the task runtime.
+fn scale(x: float, k: int, out: sender[float]) {
+  send(out, x * to_float(k));
+  close(out);
+}
+
+fn main() {
+  let (tx, rx) = channel[T = float](4);
+  spawn scale(1.25, 3, clone(tx));
+  close(tx);
+  let v = recv(rx);
+  close(rx);
+  println(v);
+  print(v / 0.0);
+  print(" ");
+  println(0.1);
+}

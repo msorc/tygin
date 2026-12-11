@@ -126,6 +126,7 @@ axiom ax(a: int) requires a > 0 ensures a * a > 0;
 lemma lm(a: nat) ensures a * a >= 0 decreases a { if a > 0 { lm(a - 1) } }
 fn q(a: &arr(int, n)) -> bool requires forall i :: 0 <= i && i < n ==> a[i] >= 0 && (exists j: bool :: j) = true
 fn main() {
+  let w = (1.5e3, 0.0, 2E-1) /* floats */;
   let x = -(-1) - (2 - 3) * -4 + f[n = 3, T = int](1, (2, 3), ()) /* mid */ + (if true { 1 } else { 2 });
   let y = { let z = 1; z } // trailing
   ;
@@ -276,6 +277,7 @@ fn g(x: int) -> (r: int) requires x > 0 && x < 1000000000 ensures r == x + 1 && 
 fn main() {
   let x = (1 + 2) * 3;   // nine
   let y = 1_000;
+  let z: float = 1_000.25e-3+-2.0E10*0.5;
   if x > 0 { println(x); } else { println(y) }
 
 
@@ -298,6 +300,7 @@ fn g(x: int) -> (r: int)
 fn main() {
   let x = (1 + 2) * 3;  // nine
   let y = 1_000;
+  let z: float = 1_000.25e-3 + -2.0E10 * 0.5;
   if x > 0 {
     println(x);
   } else {

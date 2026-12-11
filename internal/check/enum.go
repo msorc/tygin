@@ -14,7 +14,7 @@ import (
 
 func (c *checker) checkTypeName(pos diag.Pos, name string) {
 	switch name {
-	case "int", "bool", "nat", "unit", "str", "arr", "sender", "receiver", "text", "file":
+	case "int", "bool", "nat", "unit", "str", "float", "arr", "sender", "receiver", "text", "file":
 		errf(pos, "'%s' is a built-in type", name)
 	}
 	if c.recs.at(name) != nil || c.enums.at(name) != nil {
@@ -289,6 +289,8 @@ func (c *checker) elabField(f syntax.FieldDecl, look lookupFn, implicit implicit
 		}
 	case *syntax.TStr:
 		fd.Ty = TyStr{}
+	case *syntax.TFloat:
+		fd.Ty = TyFloat{}
 	case *syntax.TArr:
 		// An array is owned by the value holding it. Its length is an
 		// index expression (or a hole for 'arr(int)'); its contents are

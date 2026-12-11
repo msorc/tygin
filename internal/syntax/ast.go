@@ -19,6 +19,7 @@ const (
 	RChan // a channel endpoint: Elem is the element, Name "send" or "recv"
 	RByte // an element of a text: a text is an RArr of RByte
 	RFile // an open file handle
+	RFloat
 )
 
 type RType struct {
@@ -50,6 +51,13 @@ type (
 	StrE struct {
 		Node
 		Val string
+	}
+	// FloatE is a float literal; Text is its source spelling (kept by
+	// the formatter and emitted to C as written, minus '_').
+	FloatE struct {
+		Node
+		Val  float64
+		Text string
 	}
 	UnitE struct{ Node }
 	VarE  struct {
@@ -315,10 +323,11 @@ type (
 		Pos diag.Pos
 		Idx Expr
 	}
-	TNat  struct{ Pos diag.Pos }
-	TUnit struct{ Pos diag.Pos }
-	TStr  struct{ Pos diag.Pos }
-	TArr  struct {
+	TNat   struct{ Pos diag.Pos }
+	TUnit  struct{ Pos diag.Pos }
+	TStr   struct{ Pos diag.Pos }
+	TFloat struct{ Pos diag.Pos }
+	TArr   struct {
 		Pos  diag.Pos
 		Elem TypeExpr
 		Len  Expr
@@ -342,13 +351,14 @@ type (
 func (t *TNamed) TPos() diag.Pos { return t.Pos }
 func (t *TTuple) TPos() diag.Pos { return t.Pos }
 
-func (t *TInt) TPos() diag.Pos  { return t.Pos }
-func (t *TBool) TPos() diag.Pos { return t.Pos }
-func (t *TNat) TPos() diag.Pos  { return t.Pos }
-func (t *TUnit) TPos() diag.Pos { return t.Pos }
-func (t *TStr) TPos() diag.Pos  { return t.Pos }
-func (t *TArr) TPos() diag.Pos  { return t.Pos }
-func (t *TRef) TPos() diag.Pos  { return t.Pos }
+func (t *TInt) TPos() diag.Pos   { return t.Pos }
+func (t *TBool) TPos() diag.Pos  { return t.Pos }
+func (t *TNat) TPos() diag.Pos   { return t.Pos }
+func (t *TUnit) TPos() diag.Pos  { return t.Pos }
+func (t *TStr) TPos() diag.Pos   { return t.Pos }
+func (t *TFloat) TPos() diag.Pos { return t.Pos }
+func (t *TArr) TPos() diag.Pos   { return t.Pos }
+func (t *TRef) TPos() diag.Pos   { return t.Pos }
 
 type DeclKind int
 

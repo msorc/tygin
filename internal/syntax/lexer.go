@@ -15,6 +15,7 @@ const (
 	Ident
 	IntLit
 	StrLit
+	FloatLit
 	Keyword
 	Punct
 )
@@ -23,7 +24,7 @@ type Token struct {
 	Kind Kind
 	Text string
 	Pos  diag.Pos
-	// Raw is the source spelling of an integer literal written with '_'
+	// Raw is the source spelling of a number literal written with '_'
 	// (Text has the underscores removed); empty otherwise.
 	Raw string
 }
@@ -42,7 +43,7 @@ var keywords = map[string]bool{
 	"fn": true, "lemma": true, "axiom": true, "let": true, "if": true, "else": true,
 	"true": true, "false": true, "requires": true, "ensures": true, "decreases": true,
 	"assert": true, "int": true, "bool": true, "unit": true, "nat": true, "arr": true,
-	"str": true, "type": true, "impl": true, "enum": true, "match": true, "where": true,
+	"str": true, "float": true, "type": true, "impl": true, "enum": true, "match": true, "where": true,
 	"var": true, "while": true, "invariant": true, "forall": true, "exists": true, "spec": true, "spawn": true,
 	"import": true, "break": true, "continue": true, "select": true, "for": true,
 }
@@ -134,8 +135,33 @@ func LexFile(file, src string) ([]Token, []Comment, *diag.Error) {
 			adv(j - i)
 		case isDigit(c):
 			j := i
-			for j < len(src) && (isDigit(src[j]) || src[j] == '_') {
+			digits := func() {
+				for j < len(src) && (isDigit(src[j]) || src[j] == '_') {
+					j++
+				}
+			}
+			digits()
+			kind := IntLit
+			// A fraction needs a digit after the '.', so '0..n' stays a
+			// range and 'v.f' never follows a number.
+			if j+1 < len(src) && src[j] == '.' && isDigit(src[j+1]) {
+				kind = FloatLit
 				j++
+				digits()
+			}
+			if j < len(src) && (src[j] == 'e' || src[j] == 'E') {
+				k := j + 1
+				if k < len(src) && (src[k] == '+' || src[k] == '-') {
+					k++
+				}
+				if k < len(src) && isDigit(src[k]) {
+					kind = FloatLit
+					j = k
+					digits()
+				}
+			}
+			if j < len(src) && (isLetter(src[j]) || src[j] == '.' && j+1 < len(src) && isDigit(src[j+1])) {
+				return nil, nil, diag.Errorf(pos, "malformed number %q", src[i:j+1])
 			}
 			text := ""
 			for _, ch := range src[i:j] {
@@ -143,7 +169,7 @@ func LexFile(file, src string) ([]Token, []Comment, *diag.Error) {
 					text += string(ch)
 				}
 			}
-			tok := Token{Kind: IntLit, Text: text, Pos: pos}
+			tok := Token{Kind: kind, Text: text, Pos: pos}
 			if raw := src[i:j]; raw != text {
 				tok.Raw = raw
 			}

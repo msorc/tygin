@@ -56,8 +56,8 @@ whole programs.
 | `internal/format` | `tygin fmt`: prints the AST back as canonical source, keeping comments. Must stay idempotent and AST-preserving (tested on every repository file) |
 | `internal/lsp` | `tygin lsp`: hand-written JSON-RPC/LSP over stdio; incremental sync (UTF-16 ranges); debounced, serialized checks; diagnostics, formatting, hover (inferred types of locals from `check.Info`, else declarations), definition, completion (`complete.go`) |
 | `internal/static` | static terms (`Var`, `IntC`, `BoolC`, `App`), light simplifying constructors, `Subst`, printing as Tygin source; `eval.go` evaluates a term in a counterexample model; `smt.go` keeps a pool of `z3 -in` processes (each query in push/pop; idle processes are reused most-recent-first, at most one per CPU; a `sat` answer is re-asked after `(reset)` so models do not depend on scheduling), renames query vars canonically, and caches results in memory and on disk (`TYGIN_CACHE`, `off` to disable), with model parsing for counterexamples |
-| `internal/check` | `sig.go` elaborates signatures; `slots.go` elaborates record types and handles array contents inside records (slots, writes through fields, aliasing at calls); `group.go` elaborates all enums and records as one group (shells, indices, linearity, then fields) so they may refer to each other; `check.go` holds per-function state, `prove`, return matching and leak errors; `infer.go` handles expressions and statements, linearity, records and fields; `recover.go` holds error recovery (`recovering`, `TyErr`, poison, lenient); `enum.go` handles enums, field templates, constructors, `match`, and the n-way branch join shared with `if`; `generic.go` handles type-argument inference and instantiation; `passthru.go` infers which inputs a generic function's results are (indices through `T`); `gentype.go` handles generic enums/records and the locked type tables; `call.go` handles calls, built-ins, index unification and termination; `linarr.go` handles arrays of linear enums (element places, `replace`, `arr_new` of a payload-free variant, element tag tests, the borrowed-element `match` rule); `scc.go` builds the recursive groups (SCCs of the call graph) and checks measures across them; `chan.go` handles `spawn` and channels; `info.go` is the opt-in position table for tools (`CheckWithInfo`); `pos.go` formats cross-file line references in notes; `explain.go` explains failed proofs in user terms (measure values, failing loop paths); `text.go` handles owned texts, files, their built-ins and the built-in enums `line`/`opened`/`maybe_int`/`env` |
-| `internal/cgen` | emits GNU C11 (statement expressions `({ ... })`); `GenerateDebug` (`-g`) adds `#line N "abs/path.tgn"` on its own line at each function, statement, block result and match arm (`gen.line`), and maps the code after each function back to `generated.c` (`resetMarker`); erases lemmas, asserts and indices; `runtime.go` is the green-thread runtime (C), included only when a program spawns or uses channels; `text.go` is texts and files (`tl_text`, `tl_file`), included only when used; `stack.go` runs main on a large stack |
+| `internal/check` | `sig.go` elaborates signatures; `slots.go` elaborates record types and handles array contents inside records (slots, writes through fields, aliasing at calls); `group.go` elaborates all enums and records as one group (shells, indices, linearity, then fields) so they may refer to each other; `check.go` holds per-function state, `prove`, return matching and leak errors; `infer.go` handles expressions and statements, linearity, records and fields; `recover.go` holds error recovery (`recovering`, `TyErr`, poison, lenient); `enum.go` handles enums, field templates, constructors, `match`, and the n-way branch join shared with `if`; `generic.go` handles type-argument inference and instantiation; `passthru.go` infers which inputs a generic function's results are (indices through `T`); `gentype.go` handles generic enums/records and the locked type tables; `call.go` handles calls, built-ins, index unification and termination; `linarr.go` handles arrays of linear enums (element places, `replace`, `arr_new` of a payload-free variant, element tag tests, the borrowed-element `match` rule); `scc.go` builds the recursive groups (SCCs of the call graph) and checks measures across them; `chan.go` handles `spawn` and channels; `info.go` is the opt-in position table for tools (`CheckWithInfo`); `pos.go` formats cross-file line references in notes; `explain.go` explains failed proofs in user terms (measure values, failing loop paths); `text.go` handles owned texts, files, their built-ins and the built-in enums `line`/`opened`/`maybe_int`/`env`; `float.go` handles floats (mixed-operand errors, `to_float`/`to_int`/math built-ins) |
+| `internal/cgen` | emits GNU C11 (statement expressions `({ ... })`); `GenerateDebug` (`-g`) adds `#line N "abs/path.tgn"` on its own line at each function, statement, block result and match arm (`gen.line`), and maps the code after each function back to `generated.c` (`resetMarker`); erases lemmas, asserts and indices; `runtime.go` is the green-thread runtime (C), included only when a program spawns or uses channels; `text.go` is texts and files (`tl_text`, `tl_file`), included only when used; `stack.go` runs main on a large stack; `float.go` is float literals, `tl_to_int`, float printing and the math wrappers, included only when used |
 | `internal/diag` | Rust-style diagnostics with source caret and notes. `Pos.File` is "" in the root file and the path in imported files |
 | `examples/`, `apps/` | programs that must verify and run; library files that are imported live in `apps/lib/` (not run on their own) |
 | `tests/fail/` | programs that must be rejected (`tests/fail/lib/` holds files they import) |
@@ -524,6 +524,27 @@ whole programs.
   the support code after `ioPlain`/`runtimeC`. With tasks, files are
   opened `O_NONBLOCK` and EAGAIN parks on `tlrt_wait_fd`; `read_line`
   takes whole lines from `tlrt_in`.
+- Floats (`float.go`, `cgen/float.go`): `TyFloat{}` carries no index
+  (like `TyStr`), `RFloat` at runtime (C `double`; mangled `f`), and
+  works wherever scalars do (vars, joins, fields, payloads, `arr(float,
+  n)` elements read fresh via `elemValue`, type arguments, channel
+  messages). `binary` sends any operator with a float operand to
+  `floatBinary`: both sides must be floats (else "ints and floats do not
+  mix implicitly"), `+ - * /` give a float, comparisons give a fresh
+  bool named after the source (`(x < 2.0)`), `%` is rejected. No
+  `noOverflow`, no division obligation (IEEE). `wantInt` on a float
+  adds a `to_int` note. `conv` rejects float literals and float-typed
+  names (`sym.other == "float"`) with `floatStatic`, so floats never
+  reach the solver (requires, invariants, lengths, indices). Built-ins
+  (`floatBuiltins`, added to `builtins`): `to_float(i)`, `to_int(x)`
+  (a fresh int with `inInt64`; C `tl_to_int` truncates, saturates, NaN
+  is 0), `sqrt`/`floor`/`ceil`/`fabs` (`tl_sqrt` ... over math.h; the
+  `TYGIN_LIBM` marker makes the CLI link `-lm`). The lexer reads `1.5`,
+  `1e-3`, `2.0E+10` (a digit must follow `.`, so `0..n` stays a range;
+  a letter right after a number is "malformed number"); `FloatE.Text`
+  keeps the spelling for `fmt`, cgen prints the shortest round-trip
+  literal. `print` uses `tl_float_fmt`: shortest round-trip `%.*g`,
+  fixed below 1e16, `.0` on integral values, `inf`/`-inf`/`nan`.
 - Tuples: results only (`-> (a: T, b: U)` or `-> (T, U)`), built with
   `(x, y)`, consumed with `let (x, y) = e;`. No nested tuples, no tuple
   params.
@@ -603,11 +624,13 @@ fn initial(t: &text(n)) -> int requires n > 0 = byte_at(t, 0)   // text(n): owne
 let s = concat(text_of("ab"), t);   // text(2 + n); also append_text(s, u), append_byte(s, b), slice(s, i, j), int_to_text(x)
 match read_line() { Eof => 0, Line(t) => { let k = len(t); free(t); k } }   // line; parse_int(t): IsInt(v) | NotInt
 match get_env("HOME") { Unset => 0, Set(v) => { let k = len(v); free(v); k } }   // env; arg_count(), and arg(i) when i < arg_count() (an owned text; arg 0 is the program)
+fn mean(a: &arr(float, n)) -> float requires n > 0 { var s = 0.0; for i in 0..n invariant true { s = s + a[i]; } s / to_float(n) }   // floats: opaque, no facts
 match open_read(path) { OpenFailed(code) => code, Opened(f) => { read_line_from(f) ...; close_file(f); 0 } }  // file is linear
 ```
 
 Built-ins: `arr_new(n, v)`, `replace(a, i, v)` (arrays of linear enums), `free(a)` (arrays, records and linear enums), `len(a)`, `slice(a, i, j)` (arrays and texts), `print(x)`, `println(x?)`,
-`read_int()`, `read_byte()` (`-1..255`, -1 at EOF), `sleep_ms(ms)`; texts: `text_of(s)`, `concat(a, b)`,
+`read_int()`, `read_byte()` (`-1..255`, -1 at EOF), `sleep_ms(ms)`; floats: `to_float(i)`, `to_int(x)`
+(truncating, saturating, NaN is 0), `sqrt(x)`, `floor(x)`, `ceil(x)`, `fabs(x)`; texts: `text_of(s)`, `concat(a, b)`,
 `append_text(a, b)`, `append_byte(t, b)`, `slice(t, i, j)`, `byte_at(t, i)`, `text_eq`, `text_cmp`, `int_to_text(x)`,
 `parse_int(t)`, `read_line()`; files: `open_read(path)`, `open_write(path)`, `read_line_from(f)`, `write_text(f, x)`,
 `close_file(f)`, `remove_file(path)`, `process_id()`; program: `arg_count()`, `arg(i)` (owned text, `0 <= i < arg_count()`), `get_env(name)` (`Unset` | `Set(value)`); and for tasks `channel[T = int](cap)`
@@ -615,7 +638,7 @@ Built-ins: `arr_new(n, v)`, `replace(a, i, v)` (arrays of linear enums), `free(a
 sender is left and it is empty), `clone(tx)`, `close(e)`; counted: `channel[T = int, n = k](cap)`,
 `clone[n = j](tx)`, `len(tx)` (static only);
 statements `spawn f(args);`, `for i in lo..hi invariant I { }`; expression `select { x = recv(rx) => e,
-send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`. Comments: `//` and `/* */`. Int literals allow `_`.
+send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`. Comments: `//` and `/* */`. Number literals allow `_`; float literals `1.5`, `2.0e10`, `1e-3`.
 
 ## Known gaps
 
@@ -663,6 +686,11 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`. Comments:
   built from them (`passthru.go`). Computed results (`x + 1`), array
   reads and `var`s give no fact. Generic bodies (functions and types) are
   checked only when instantiated.
+- Floats are opaque to the solver: no facts about float values (a
+  comparison is an unknown bool, `to_int(x)` an unknown int64), no
+  floats in static expressions, no `%` on floats, no float literals for
+  inf/NaN, no `parse_float` or float-to-text conversion, and only
+  `sqrt`/`floor`/`ceil`/`fabs` as math.
 - The disk proof cache is keyed by the canonical query; set `TYGIN_CACHE=off`
   to force fresh proofs when debugging the solver bridge.
 - Recovery is per statement: after a structural error the rest of that

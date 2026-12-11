@@ -7,10 +7,11 @@
 | `int` | 64-bit integers: `42`, `-7`, `1_000_000` | Statically treated as mathematical integers; `--check-overflow` proves int64 safety ([Overflow](overflow.md)) |
 | `nat` | an `int` known to be `>= 0` | A parameter or field typed `nat` must be proved non-negative |
 | `bool` | `true`, `false` | |
+| `float` | 64-bit doubles: `1.5`, `2.0e10`, `1e-3` | Opaque to the solver: no facts, never an index; no implicit mixing with `int` ([Floats](floats.md)) |
 | `str` | `"text"`, with escapes `\n \t \" \\` | An immutable literal; can be printed and stored. For strings a program builds or reads, see `text(n)` ([Texts and files](text-and-files.md)) |
 | `unit` | `()` | What a function returns when it has no result |
 
-Every `int` and `bool` also carries a static *index* (see
+Every `int` and `bool` (not `float`) also carries a static *index* (see
 [Indexed types](indexed-types.md)): `int(3)` is the type of the value 3.
 
 ## Comments
@@ -54,18 +55,20 @@ fn f(x: int) -> int {
   use a `var` ([Loops](loops.md)).
 - Operators: `+ - * / %` (C semantics: division truncates toward zero, and
   the divisor must be proved non-zero), `== != < <= > >=`, `&& || !`.
-  Comparisons do not chain.
+  Comparisons do not chain. On floats, `+ - * /` and comparisons are IEEE
+  ([Floats](floats.md)), with nothing to prove.
 
 ## Built-ins
 
 | Built-in | Meaning |
 |---|---|
-| `print(x)`, `println(x)`, `println()` | Print an int, bool, str, text (borrowed) or simple enum. In a program with tasks, a task writing into a full pipe does not hold up a worker ([Concurrency](concurrency.md#input-and-output)) |
+| `print(x)`, `println(x)`, `println()` | Print an int, bool, float, str, text (borrowed) or simple enum. In a program with tasks, a task writing into a full pipe does not hold up a worker ([Concurrency](concurrency.md#input-and-output)) |
 | `read_int()` | Read an integer from stdin (any value: nothing is known about it). At the end of the input, or when the next word is not an integer, the program stops with status 1 and `tygin: expected an integer on stdin`; to stop cleanly at the end, end the input with a sentinel (such as a `0` command), or read lines with `read_line()` and `parse_int` ([Texts](text-and-files.md#lines-read_line)). In a program with tasks, a task waiting for input does not hold up a worker ([Concurrency](concurrency.md#input-and-output)) |
 | `read_byte()` | Read one byte of stdin: `0..255`, or `-1` at the end of the input (the checker knows this range) |
 | `read_line()` | Read a line of stdin: `Line(t)` with an owned `text`, or `Eof` ([Texts and files](text-and-files.md)) |
 | `text_of(s)`, `concat`, `append_text`, `append_byte`, `slice`, `byte_at`, `text_eq`, `text_cmp`, `int_to_text`, `parse_int` | Owned texts with proved bounds ([Texts and files](text-and-files.md)) |
 | `open_read(path)`, `open_write(path)`, `read_line_from(f)`, `write_text(f, x)`, `close_file(f)`, `remove_file(path)`, `process_id()`, `arg_count()`, `arg(i)`, `get_env(name)` | Files and program arguments: linear handles, a failed open is `OpenFailed(code)` ([Texts and files](text-and-files.md)) |
+| `to_float(i)`, `to_int(x)`, `sqrt(x)`, `floor(x)`, `ceil(x)`, `fabs(x)` | Float conversions (`to_int` truncates and saturates, NaN is 0) and math ([Floats](floats.md)) |
 | `sleep_ms(ms)` | Wait `ms >= 0` milliseconds (proved); in a task, other tasks run meanwhile |
 | `arr_new(n, v)` | A new array of `n` copies of `v` ([Arrays](arrays.md)) |
 | `replace(a, i, v)` | Put `v` into slot `i` of an array of a linear enum and return the old element ([Arrays of linear values](arrays.md#arrays-of-linear-values)) |

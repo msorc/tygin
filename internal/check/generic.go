@@ -58,6 +58,8 @@ func typeArg(t Ty) (syntax.TypeExpr, bool) {
 		return &syntax.TBool{}, true
 	case TyStr:
 		return &syntax.TStr{}, true
+	case TyFloat:
+		return &syntax.TFloat{}, true
 	case TyUnit:
 		return &syntax.TUnit{}, true
 	case TyEnum:
@@ -80,6 +82,8 @@ func elemTypeArg(e Elem) syntax.TypeExpr {
 		return &syntax.TBool{}
 	case syntax.RStr:
 		return &syntax.TStr{}
+	case syntax.RFloat:
+		return &syntax.TFloat{}
 	case syntax.REnum, syntax.RRec: // a record only as a channel's message
 		return &syntax.TNamed{Name: e.Name}
 	}
@@ -105,7 +109,7 @@ func (c *checker) explicitTypeArg(sa syntax.StaticArg) syntax.TypeExpr {
 		if t.Idx == nil {
 			return t
 		}
-	case *syntax.TNat, *syntax.TStr, *syntax.TUnit:
+	case *syntax.TNat, *syntax.TStr, *syntax.TFloat, *syntax.TUnit:
 		return t
 	case *syntax.TNamed:
 		if len(t.TypeArgs) > 0 && len(t.Args) == 0 {
