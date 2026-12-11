@@ -421,7 +421,7 @@ error: cannot show this recursive call terminates
   |
 7 |   match l { Nil => 0, Cons(_, t) => 1 + length(t) }
   |                                         ^
-  = at each recursive call the 'decreases' measure must >= 0 and shrink: its value for the call, t.n, must be less than its value on entry, n
+  = at each recursive call the 'decreases' measure must be >= 0 and shrink: its value for the call, t.n, must be less than its value on entry, n
   = cannot prove: n >= 0 on entry, and t.n for this call < n on entry
   = counterexample: t.n = -2, n = -1
   = the measure n is -1 on entry, but it must be >= 0 where the function recurses
