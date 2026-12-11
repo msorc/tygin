@@ -81,7 +81,7 @@ other is a `JNum`.
 `BadUnicode` (a lone surrogate or a bad `\uXXXX`), `ControlChar` (a raw
 byte below 32 in a string), `TrailingData` and `TooDeep` (nesting past
 512 levels, `json_max_depth()`). Match on the variant, or print
-`json_error_text(e)`. A number such as `01` is read as `0` followed by
+`json_error_text(e)`. The library is checked with `overflow check`: the pretty printer's nesting level is at most 2^32 (an `abort` beyond it, unreachable in practice), and `json_at` of a negative index is `None`. A number such as `01` is read as `0` followed by
 trailing data.
 
 Strings decode `\" \\ \/ \b \f \n \r \t` and `\uXXXX` (surrogate pairs

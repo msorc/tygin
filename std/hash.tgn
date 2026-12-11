@@ -11,6 +11,8 @@
 //     fn hash(c: &Color) -> int = match c { Red => 1, Green => 2, Blue => 3 }
 //   }
 
+overflow check
+
 trait Hash {
   fn hash(x: &Self) -> int
 }

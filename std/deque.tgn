@@ -1,12 +1,18 @@
 // Double-ended queues: a deque[T](n, c) holds n elements in a ring
 // buffer of capacity c (0 <= n <= c, c > 0), starting at 'head'. Pushes
 // and pops at both ends are O(1) (amortized when the buffer doubles).
+// The capacity is at most 2^32 (head is a u32), which keeps the index
+// arithmetic in int64 (--check-overflow holds).
 // Linear like every record: the push and pop functions take it and give
 // it back, and free(d) drops it. In a loop invariant, d.n is its length.
 
-type deque[T: Copy](n, c) requires 0 <= n && n <= c && c > 0 {
+overflow check
+
+type deque[T: Copy](n, c)
+  requires 0 <= n && n <= c && c > 0 && c <= 0x1_0000_0000
+{
   buf: arr(T, c),
-  head: nat,
+  head: u32,
   size: int(n),
 }
 
@@ -16,11 +22,11 @@ impl deque {
   fn deque_new[T: Copy](fill: T) -> deque[T](0, 8) =
     deque { buf: arr_new(8, fill), head: 0, size: 0 }
 
-  // grown is d in a buffer twice as large, from index 0 (x fills the
+  // grown is d in a buffer twice as large (deque_grown), from index 0 (x fills the
   // rest).
-  fn grown[T: Copy](d: deque[T](n, c), x: T) -> deque[T](n, 2 * c) {
+  fn grown[T: Copy](d: deque[T](n, c), x: T) -> deque[T](n, m) ensures c < m {
     let deque { buf: b, head: h, size: s } = d;
-    let e = arr_new(2 * c, x);
+    let e = arr_new(deque_grown(c), x);
     for i in 0..s invariant true {
       e[i] = b[(h + i) % len(b)];
     }
@@ -64,6 +70,21 @@ impl deque {
     let deque { buf: b, head: h, size: s } = d;
     let x = b[(h + s - 1) % len(b)];
     (x, deque { buf: b, head: h, size: s - 1 })
+  }
+}
+
+// deque_grown is the capacity after c: twice c, at most 2^32. A full deque
+// of 2^32 elements cannot be in memory, so the last branch never runs; if it
+// did, it would stop the program with an error, not give a wrong size.
+fn deque_grown(c: int) -> (r: int)
+  requires 0 < c && c <= 0x1_0000_0000
+  ensures c < r && r <= 0x1_0000_0000
+{
+  if c < 0x1_0000_0000 {
+    if c <= 0x8000_0000 { 2 * c } else { 0x1_0000_0000 }
+  } else {
+    abort("a deque cannot grow past 2^32 elements");
+    c + 1
   }
 }
 

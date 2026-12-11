@@ -13,6 +13,8 @@
 // date_parse(&t) reads it back as result[date, time_error].
 
 // leap(y): y is a leap year.
+overflow check
+
 spec fn leap(y: int) -> bool = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0)
 
 // ydays(y): the number of days in year y.
@@ -149,7 +151,7 @@ fn civil_from_days(n: int) -> (y: int, m: int, d: int)
 
 // days_from_civil: the days from 1970-01-01 to a real day of 1970 or later.
 fn days_from_civil(y: int, m: int, d: int) -> (r: int)
-  requires 1 <= y && y <= 9999 && 1 <= m && m <= 12 && 1 <= d
+  requires 1 <= y && y <= 9999 && 1 <= m && m <= 12 && 1 <= d && d <= 31
   ensures r == dty(y) + before(y, m) + d - 1
 {
   let q = (y - 1) / 4 - (y - 1) / 100 + (y - 1) / 400;
@@ -314,8 +316,9 @@ fn date_format(x: &date(y, mo, d, h, mi, s)) -> text(20) {
 }
 
 fn time_pow10(k: int) -> (r: int)
-  requires k >= 0
-  ensures r >= 1
+  requires 0 <= k && k <= 4
+  ensures 1 <= r && r <= 10000 && (k <= 3 ==> r <= 1000) && (k <= 2 ==> r <= 100)
+  ensures (k <= 1 ==> r <= 10) && (k == 0 ==> r == 1)
   decreases k
 {
   if k == 0 { 1 } else { 10 * time_pow10(k - 1) }
@@ -323,8 +326,9 @@ fn time_pow10(k: int) -> (r: int)
 
 // time_num reads k digits of t at i: -1 if one is not a digit.
 fn time_num(t: &text(n), i: int, k: int) -> (r: int)
-  requires 0 <= i && 0 <= k && i + k <= n
-  ensures r >= -1
+  requires 0 <= i && 0 <= k && k <= 4 && i + k <= n
+  ensures -1 <= r && r < 10000 && (k <= 3 ==> r < 1000) && (k <= 2 ==> r < 100)
+  ensures (k <= 1 ==> r < 10) && (k == 0 ==> r == 0)
   decreases k
 {
   if k == 0 {

@@ -13,6 +13,8 @@
 // tags, ints, so mset, perm and the lemmas below apply to it as they
 // are, and swap works on it too.
 
+overflow check
+
 spec fn mset(a: arr(int), n: int) -> arr(int)
 
 spec fn perm(a: arr(int), b: arr(int), n: int) -> bool =

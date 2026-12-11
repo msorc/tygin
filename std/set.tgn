@@ -8,6 +8,8 @@
 // member and keeps the others, set_remove takes x out and keeps the
 // others, and set_at walks the members in strictly increasing order
 // (see map.tgn; for other element types these clauses are dropped).
+overflow check
+
 import "map"
 
 type set[T: Ord](n, c) requires map_sorted_keys(items.keys, n) {

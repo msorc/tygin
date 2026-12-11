@@ -15,9 +15,14 @@
 // bool or simple-enum values, which value a key has. For float keys
 // these clauses are dropped: contents of float arrays are not tracked
 // (see docs/language/collections.md).
+//
+// The capacity is at most 2^48 (no real map is larger), which keeps the
+// arithmetic on sizes in int64 (--check-overflow holds).
 
 // map_sorted_keys: the first n keys strictly increase (so they are
 // distinct).
+overflow check
+
 spec fn map_sorted_keys(a: arr(int), n: int) -> bool =
   forall i, j :: 0 <= i && i < j && j < n ==> a[i] < a[j]
 
@@ -26,7 +31,7 @@ spec fn map_in_keys(a: arr(int), n: int, k: int) -> bool =
   exists i :: 0 <= i && i < n && a[i] == k
 
 type map[K: Ord, V: Copy](n, c)
-  requires 0 <= n && n <= c && c > 0 && map_sorted_keys(keys, n)
+  requires 0 <= n && n <= c && c > 0 && c <= 0x1_0000_0000_0000 && map_sorted_keys(keys, n)
 {
   keys: arr(K, c),
   vals: arr(V, c),
@@ -80,13 +85,15 @@ impl map {
   }
 
   // map_grow moves the entries into arrays twice as large.
-  fn map_grow[K: Ord, V: Copy](m: map[K, V](n, c)) -> (r: map[K, V](n, 2 * c))
+  fn map_grow[K: Ord, V: Copy](m: map[K, V](n, c)) -> (r: map[K, V](n, q))
+    ensures c < q
     ensures forall j :: 0 <= j && j < n ==> r.keys[j] == m.keys[j]
     ensures forall j :: 0 <= j && j < n ==> r.vals[j] == m.vals[j]
   {
     let map { keys: ks, vals: vs, size: s } = m;
-    let nk = arr_new(2 * c, ks[0]);
-    let nv = arr_new(2 * c, vs[0]);
+    let nc = map_grown(c);
+    let nk = arr_new(nc, ks[0]);
+    let nv = arr_new(nc, vs[0]);
     for j in 0..s
       invariant forall q :: 0 <= q && q < j ==> nk[q] == ks[q]
       invariant forall q :: 0 <= q && q < j ==> nv[q] == vs[q]
@@ -116,6 +123,23 @@ impl map {
     } else {
       m
     }
+  }
+}
+
+// map_grown is the capacity after c: twice c, at most 2^48. A full map
+// of 2^48 entries cannot be in memory, so the last branch never runs; if it
+// did, it would stop the program with an error, not give a wrong size.
+fn map_grown(c: int) -> (r: int)
+  requires 0 < c && c <= 0x1_0000_0000_0000
+  ensures c < r && r <= 0x1_0000_0000_0000
+{
+  if c <= 0x8000_0000_0000 {
+    2 * c
+  } else if c < 0x1_0000_0000_0000 {
+    0x1_0000_0000_0000
+  } else {
+    abort("a map cannot grow past 2^48 entries");
+    c + 1
   }
 }
 

@@ -16,6 +16,8 @@
 // so no real vector is larger), which keeps the arithmetic on sizes in
 // int64 (--check-overflow holds).
 
+overflow check
+
 type vec[T: type](n, c)
   requires 0 <= n && n <= c && c > 0 && c <= 0x1_0000_0000_0000
 {

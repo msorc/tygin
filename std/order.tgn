@@ -4,6 +4,8 @@
 
 // max returns the larger argument (b when they are equal). For ints
 // the result is known to be one of them: max(3, 9) is int(9).
+overflow check
+
 fn max[T: Ord](a: T, b: T) -> T = if b < a { a } else { b }
 
 // min returns the smaller argument (a when they are equal).

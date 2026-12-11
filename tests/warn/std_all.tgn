@@ -1,0 +1,116 @@
+// warn: ok:
+// not: warning
+// Every standard library module, imported and used: the library code has
+// no overflow warnings (each std file says "overflow check").
+import "std/vec"
+import "std/map"
+import "std/set"
+import "std/deque"
+import "std/hashmap"
+import "std/order"
+import "std/mset"
+import "std/json"
+import "std/time"
+
+fn main() {
+  var v = vec_new(0);
+  v = vec_push(v, 3);
+  v = vec_push_int(v, 4);
+  vec_set(v, 0, 5);
+  vec_map(v, |x| x);
+  vec_sort_by(v, |a, b| a < b);
+  println(vec_get(v, 0));
+  println(vec_len(v));
+  println(vec_cap(v));
+  println(vec_last(v));
+  println(vec_find(v, 4));
+  println(vec_get_int(v, 0));
+  vec_set_int(v, 0, 1);
+  let (x, w) = vec_pop(v);
+  let (y, z) = vec_pop_int(w);
+  v = vec_clear(z);
+  free(v);
+  let e = vec_with(16, 0);
+  free(e);
+  var m = map_new(0, 0);
+  m = map_insert(m, 1, 2);
+  println(map_has(m, 1));
+  println(map_get_or(m, 1, 0));
+  match map_get(m, 1) { Some(q) => println(q), None => println(0) }
+  println(map_size(m));
+  println(map_key(m, 0));
+  println(map_val(m, 0));
+  m = map_remove(m, 1);
+  free(m);
+  var s = set_new(0);
+  s = set_add(s, 3);
+  s = set_remove(s, 3);
+  println(set_has(s, 3));
+  println(set_size(s));
+  free(s);
+  var d = deque_new(0);
+  d = deque_push_back(d, 1);
+  d = deque_push_front(d, 2);
+  println(deque_get(d, 0));
+  println(deque_front(d));
+  println(deque_back(d));
+  println(deque_len(d));
+  let (a1, d1) = deque_pop_front(d);
+  let (a2, d2) = deque_pop_back(d1);
+  free(d2);
+  var h = hashmap_new(0, 0);
+  h = hashmap_insert(h, 1, 2);
+  println(hashmap_get_or(h, 1, 0));
+  println(hashmap_has(h, 1));
+  println(hashmap_size(h));
+  println(hashmap_cap(h));
+  match hashmap_get(h, 1) { Some(q) => println(q), None => println(0) }
+  h = hashmap_remove(h, 1);
+  free(h);
+  let xs = arr_new(4, 1);
+  println(max(1, 2));
+  println(min(1, 2));
+  println(clamp(5, 0, 3));
+  println(max_of(xs));
+  println(min_of(xs));
+  println(index_of(xs, 1));
+  println(is_sorted(xs));
+  sort(xs);
+  swap(xs, 0, 1);
+  free(xs);
+  let t = text_of("{\"a\": [1, 2]}");
+  match json_parse(t) {
+    Ok(j) => {
+      let p = json_to_pretty(j);
+      let c = json_to_text(j);
+      println(json_len(j));
+      free(p);
+      free(c);
+      json_free(j);
+    }
+    Err(e) => {
+      let m = json_error_text(e);
+      free(m);
+    }
+  }
+  free(t);
+  let dt = date_from_unix(1000);
+  println(date_unix(dt));
+  println(date_weekday(dt));
+  let f = date_format(dt);
+  match date_parse(f) {
+    Ok(q) => {
+      free(q);
+    }
+    Err(r) => {}
+  }
+  free(f);
+  let dd = date_add_days(date_add_seconds(dt, 5), 1);
+  free(dd);
+  match date_check(2000, 1, 1, 0, 0, 0) {
+    Ok(q) => {
+      free(q);
+    }
+    Err(r) => {}
+  }
+}

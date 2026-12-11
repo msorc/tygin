@@ -30,7 +30,7 @@ name them in contracts.
 | `date_format(&d)` | `text(20)`: `2026-12-11T10:00:00Z` |
 | `date_parse(&t)` | `result[date, time_error]`: exactly the shape `YYYY-MM-DDTHH:MM:SSZ`, else `Err(BadFormat)`; a well-formed text that is no date (`2023-02-29T...`) is `Err(BadValue)` |
 | `days_in_month(y, m)`, `year_days(y)` | runtime versions of the specs `dim`, `ydays` |
-| `civil_from_days(n)`, `days_from_civil(y, m, d)` | the day number (0 = 1970-01-01) and back; `civil_from_days` proves a real day and `dty(y) + before(y, m) + d - 1 == n` |
+| `civil_from_days(n)`, `days_from_civil(y, m, d)` | the day number (0 = 1970-01-01) and back; `civil_from_days` proves a real day and `dty(y) + before(y, m) + d - 1 == n`; `days_from_civil` requires `1 <= y <= 9999`, `1 <= m <= 12` and `1 <= d <= 31` (so its arithmetic fits in int64) |
 
 The specs `leap`, `ydays`, `dim`, `before`, `dty` (days before a year
 starts), `unix_of` and `valid_date` are plain `spec fn`s you can use in

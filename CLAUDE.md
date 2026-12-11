@@ -1624,9 +1624,15 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
   and silently drops a template's clause about a concrete untracked
   array too.
   Each constructor takes a fill value. A `vec`'s capacity is at most
-  2^48 and a hash map's 2^40 (so `--check-overflow` holds for them; a
-  full `vec` of 2^48 elements would print a message and hang in
-  `vec_grown`, unreachable in practice). Lookups return the built-in
+  2^48, a map's (and so a set's) 2^48, a deque's 2^32 (its `head` is a
+  `u32`) and a hash map's 2^40. Every `std/*.tgn` file says `overflow
+  check`, so an overflow in library code is an error, never a warning
+  in a user's program (`tests/warn/std_all.tgn`); a full collection at
+  its maximum would stop with `abort` in `vec_grown`/`map_grown`/
+  `deque_grown`, unreachable in practice. `std/time` bounds `days_from_civil`'s
+  day (`d <= 31`) and `time_num`'s digit count (`k <= 4`); `std/json`'s
+  pretty printer takes a nesting level `<= 2^32` (`json_deeper`) and
+  list lengths count with `json_succ`. Lookups return the built-in
   `option` (a program's own `option` replaces it for the libraries too).
   In a `checked fn` library preconditions (`vec_get`'s `i < n`) are
   still proved; `v.data[i]` is runtime-checked against the capacity

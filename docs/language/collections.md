@@ -15,6 +15,13 @@ length:
 | `std/deque.tgn` | `deque[T](n, c)` | double-ended queue: a ring buffer |
 | `std/hashmap.tgn` | `hashmap[K, V](n, c)` | hash map: `n` entries in `c` slots, open addressing; keys need the trait `Hash` (`std/hash.tgn`) |
 
+Every library file is checked with `overflow check`, so no library
+arithmetic overflows: capacities are bounded in the type's invariant
+(`vec`, `map` and `set` at most 2^48, `deque` at most 2^32, `hashmap` at
+most 2^40). A collection that is full at its maximum capacity stops the
+program with an error when it would grow; no machine holds that many
+elements.
+
 ```tygin
 import "std/vec"
 import "std/set"

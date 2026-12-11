@@ -8,6 +8,8 @@
 // terminates because every call moves the position forward
 // (decreases n - i).
 
+overflow check
+
 enum json(s: nat) {
   JNull where s == 0,
   JBool(b: bool) where s == 0,
@@ -208,7 +210,24 @@ fn write_members(out: text, l: &jfields(n), first: bool) -> text decreases n =
 // json_to_text is the compact form: no spaces or newlines.
 fn json_to_text(v: &json) -> text = write_json(text_of(""), v)
 
-fn indent(out: text, k: int) -> text {
+// json_deeper is lvl + 1, for the nesting level of the pretty printer. A
+// value nested 2^32 levels deep cannot be in memory, so the last branch
+// never runs; if it did, it would stop the program with an error.
+fn json_deeper(lvl: int) -> (r: int)
+  requires 0 <= lvl && lvl <= 0x1_0000_0000
+  ensures 0 <= r && r <= 0x1_0000_0000
+{
+  if lvl < 0x1_0000_0000 {
+    lvl + 1
+  } else {
+    abort("a json value cannot be nested 2^32 levels deep");
+    lvl
+  }
+}
+
+fn indent(out: text, k: int) -> text
+  requires 0 <= k && k <= 0x1_0000_0000
+{
   var o = out;
   var i = 0;
   while i < 2 * k invariant 0 <= i decreases 2 * k - i {
@@ -218,40 +237,46 @@ fn indent(out: text, k: int) -> text {
   o
 }
 
-fn write_pretty(out: text, v: &json(s), lvl: int) -> text decreases s =
-  match v {
-    JArr(items) => if items == JNil {
-      put(out, "[]")
-    } else {
-      write_pitems(put(out, "["), items, lvl, true)
-    },
-    JObj(fields) => if fields == JFNil {
-      put(out, "{}")
-    } else {
-      write_pmembers(put(out, "{"), fields, lvl, true)
-    },
-    _ => write_scalar(out, v),
-  }
+fn write_pretty(out: text, v: &json(s), lvl: int) -> text
+  requires 0 <= lvl && lvl <= 0x1_0000_0000
+  decreases s
+= match v {
+  JArr(items) => if items == JNil {
+    put(out, "[]")
+  } else {
+    write_pitems(put(out, "["), items, lvl, true)
+  },
+  JObj(fields) => if fields == JFNil {
+    put(out, "{}")
+  } else {
+    write_pmembers(put(out, "{"), fields, lvl, true)
+  },
+  _ => write_scalar(out, v),
+}
 
 fn write_pitems(out: text, l: &jlist(n), lvl: int, first: bool) -> text
+  requires 0 <= lvl && lvl <= 0x1_0000_0000
   decreases n
 = match l {
   JNil => put(indent(put(out, "\n"), lvl), "]"),
   JCons(h, t) => {
     let o = if first { out } else { put(out, ",") };
-    let o2 = indent(put(o, "\n"), lvl + 1);
-    write_pitems(write_pretty(o2, h, lvl + 1), t, lvl, false)
+    let deeper = json_deeper(lvl);
+    let o2 = indent(put(o, "\n"), deeper);
+    write_pitems(write_pretty(o2, h, deeper), t, lvl, false)
   }
 }
 
 fn write_pmembers(out: text, l: &jfields(n), lvl: int, first: bool) -> text
+  requires 0 <= lvl && lvl <= 0x1_0000_0000
   decreases n
 = match l {
   JFNil => put(indent(put(out, "\n"), lvl), "}"),
   JFCons(k, v, r) => {
     let o = if first { out } else { put(out, ",") };
-    let o2 = put(write_escaped(indent(put(o, "\n"), lvl + 1), k), ": ");
-    write_pmembers(write_pretty(o2, v, lvl + 1), r, lvl, false)
+    let deeper = json_deeper(lvl);
+    let o2 = put(write_escaped(indent(put(o, "\n"), deeper), k), ": ");
+    write_pmembers(write_pretty(o2, v, deeper), r, lvl, false)
   }
 }
 
@@ -287,7 +312,7 @@ enum pstr(i, n) {
 }
 
 // Nested arrays and objects deeper than this are an error (TooDeep).
-fn json_max_depth() -> int = 512
+fn json_max_depth() -> int(512) = 512
 
 fn is_digit(c: int) -> bool = 48 <= c && c <= 57
 
@@ -343,7 +368,7 @@ fn hex4(t: &text(n), i: int) -> (r: int)
   requires 0 <= i
   ensures -1 <= r && r <= 65535 && (r >= 0 ==> i + 4 <= n)
 {
-  if i + 4 > n {
+  if i > n - 4 {
     -1
   } else {
     let a = hex_val(byte_at(t, i));
@@ -427,7 +452,7 @@ fn parse_string(t: &text(n), i: int) -> pstr(i, n) requires 0 <= i && i <= n {
           break;
         } else if cp >= 55296 && cp <= 56319 {
           // a high surrogate must be followed by \uDC00..\uDFFF
-          let lo = if j + 7 < n && byte_at(t, j + 6) == 92 && byte_at(t, j + 7) == 117 {
+          let lo = if j < n - 7 && byte_at(t, j + 6) == 92 && byte_at(t, j + 7) == 117 {
             hex4(t, j + 8)
           } else {
             -1
@@ -545,7 +570,7 @@ fn word_end(t: &text(n), i: int, w: str) -> (r: int)
 {
   let wt = text_of(w);
   var r = -1;
-  if len(wt) > 0 && i + len(wt) <= n {
+  if len(wt) > 0 && len(wt) <= n - i {
     let s = slice(t, i, i + len(wt));
     if text_eq(s, wt) {
       r = i + len(wt);
@@ -783,12 +808,26 @@ fn json_is_null(v: &json) -> bool =
     _ => false,
   }
 
+// json_succ is r + 1 for a length r. A list of 2^63 - 1 elements cannot be
+// in memory, so the abort never runs.
+fn json_succ(r: int) -> (s: int)
+  requires r >= 0
+  ensures 1 <= s && s <= r + 1
+{
+  if r < 0x7fff_ffff_ffff_ffff {
+    r + 1
+  } else {
+    abort("a json list cannot have 2^63 elements");
+    r
+  }
+}
+
 fn jlist_len(l: &jlist(n)) -> (r: int)
   ensures 0 <= r && r <= n
   decreases n
 = match l {
   JNil => 0,
-  JCons(_, t) => 1 + jlist_len(t),
+  JCons(_, t) => json_succ(jlist_len(t)),
 }
 
 fn jfields_len(l: &jfields(n)) -> (r: int)
@@ -796,7 +835,7 @@ fn jfields_len(l: &jfields(n)) -> (r: int)
   decreases n
 = match l {
   JFNil => 0,
-  JFCons(_, _, t) => 1 + jfields_len(t),
+  JFCons(_, _, t) => json_succ(jfields_len(t)),
 }
 
 // json_len is the number of elements of an array, of members of an
@@ -839,7 +878,13 @@ fn json_as_text(v: &json) -> option[text] =
 fn jlist_at(l: &jlist(n), k: int) -> option[json] decreases n =
   match l {
     JNil => None,
-    JCons(h, t) => if k == 0 { Some(json_clone(h)) } else { jlist_at(t, k - 1) },
+    JCons(h, t) => if k < 0 {
+      None
+    } else if k == 0 {
+      Some(json_clone(h))
+    } else {
+      jlist_at(t, k - 1)
+    },
   }
 
 // json_at is a copy of element k of an array (None for a bad index or

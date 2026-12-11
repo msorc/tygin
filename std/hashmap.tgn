@@ -18,6 +18,8 @@
 // present is not specified (it would need an invariant over probe
 // sequences): hashmap_has and hashmap_get answer at run time.
 
+overflow check
+
 import "hash"
 
 type hashmap[K: Hash + Eq, V: Copy](n, c)
