@@ -1,0 +1,10 @@
+// expect: precondition of 'vec3_clamp' may not hold
+// A clamp needs a box: lo below hi in every component (a NaN bound is
+// below nothing).
+import "std/vec3"
+
+fn keep(v: vec3, lo: vec3, hi: vec3) -> vec3
+  requires lo.x <= hi.x && lo.y <= hi.y
+= vec3_clamp(v, lo, hi)
+
+fn main() {}

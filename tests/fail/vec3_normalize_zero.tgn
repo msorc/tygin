@@ -1,0 +1,8 @@
+// expect: precondition of 'vec3_normalize' may not hold
+// A vector that may be zero (or hold a NaN or an infinity) cannot be
+// normalized: check vec3_length2 first, or use vec3_try_normalize.
+import "std/vec3"
+
+fn heading(v: vec3) -> vec3 = vec3_normalize(v)
+
+fn main() {}

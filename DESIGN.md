@@ -1604,6 +1604,29 @@ roundings as for doubles. A double converted to f32 beyond the f32
 range is an infinity on every IEEE (Annex F) target, which the model
 states.
 
+**Geometry in the standard library.** `std/vec3` and `std/mat4` are
+extern structs, not records: a vector is a value that games copy
+everywhere, and a linear record would make every `a + b` a `free`; an
+extern struct is copyable, has C's layout (an `arr(vec3f, n)` is a
+vertex buffer, a `mat4f` the `float[16]` of a uniform), and its float
+fields are slots like a record's. A `mat4` is four `vec4` columns
+rather than 16 fields, which reads like GLM (`m.c3.x`) and lets bodies
+build a matrix from four short column literals: the formatter keeps a
+struct literal on one line, and 16 float `let`s instead put 64 rounded
+products into every query of the function (2 s per goal, against
+milliseconds when the fields are the literal's terms). Contracts are
+"the rounded result, unless it is NaN" (`r.x == a.x + b.x ||
+is_nan(a.x + b.x)`) with no preconditions, so the functions take
+values with no facts and callers with finite inputs get the exact
+equation; what needs the value of a product of unknowns or of
+trigonometry (unit length after normalizing, rotations, the inverse)
+is left unstated and tested. Tygin has no generic copyable struct (an
+extern struct takes no type parameters), so the f32 modules are
+generated from the float ones by a test (`std/f32_test.go`: `float` to
+`f32`, literals suffixed, names given an `f`, then formatted) that also
+fails when they drift; this keeps one source of truth without a macro
+or a generic struct feature in the language.
+
 ## Gradual verification
 
 Proving everything is the goal, not the price of entry. Three levels

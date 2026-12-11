@@ -1,0 +1,12 @@
+// expect: postcondition may not hold
+// A translation moves a point by exactly its offsets only for finite
+// values: with p.x NaN, 1 * p.x + ... is NaN, which equals nothing.
+import "std/vec3"
+import "std/mat4"
+
+fn translate(p: vec3, t: vec3) -> (r: vec3)
+  requires is_finite(t.x) && is_finite(t.y) && is_finite(t.z)
+  ensures r.x == p.x + t.x
+= mat4_mul_point(mat4_translation(t), p)
+
+fn main() {}

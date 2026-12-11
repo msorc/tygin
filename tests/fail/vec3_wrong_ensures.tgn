@@ -1,0 +1,12 @@
+// expect: postcondition may not hold
+// The difference of two vectors is not their sum: vec3_sub's contract
+// gives r.x == b.x - a.x, and the counterexample shows values for which
+// it is not b.x + a.x.
+import "std/vec3"
+
+fn towards(a: vec3, b: vec3) -> (r: vec3)
+  requires is_finite(a.x) && is_finite(b.x)
+  ensures r.x == b.x + a.x
+= vec3_sub(b, a)
+
+fn main() {}

@@ -249,6 +249,9 @@ The rules are those of the record's other tracked parts:
   in a generic, a field of type `T` is named only at the instance
   (`pair[float, int]`'s `p.a`), never in the generic's own contracts.
 
+The standard library's [`std/vec3` and `std/mat4`](geometry.md) are
+vectors and matrices whose contracts are written this way.
+
 `examples/float_fields.tgn` has a 3D vector type with exact sums,
 scaling in place, a particle with an invariant on its mass, a loop over
 a field, shapes with float payloads and an `option[float]`.

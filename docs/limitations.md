@@ -318,7 +318,8 @@ See [Gradual verification](language/gradual.md).
 ## Standard library
 
 See [Collections](language/collections.md),
-[Dates and times](language/time.md) and [UTF-8](language/utf8.md).
+[Dates and times](language/time.md), [UTF-8](language/utf8.md) and
+[Geometry](language/geometry.md).
 
 - **Collections** are library code with prefixed names (`vec_push`,
   `map_insert`; no lookup by receiver type). The copying functions
@@ -363,6 +364,22 @@ See [Collections](language/collections.md),
   a day; a footer without rules makes the last transition's offset last
   forever; transition times beyond ±2^40 s are clamped. No leap seconds,
   and the text round trip of offsets is tested rather than proved.
+- **Geometry** (`std/vec3`, `std/mat4` and their f32 twins
+  `std/vec3f`, `std/mat4f`): contracts state each computed component
+  (unless it is NaN), not properties that need the value of a product
+  of unknown floats or of trigonometry. Not proved: that
+  `vec3_normalize` gives length 1, what rotations and projections do
+  beyond their fixed entries, `mat4_perspective`'s depth entries (the
+  checker cannot rule out that `near - far` rounds to 0), anything about
+  `mat4_determinant`, `mat4_adjugate` and `mat4_inverse` (test with
+  `mat4_near`), and `identity * m == m` for a whole matrix of unknown
+  entries (it is proved per column and for known entries; the 64
+  rounded products of a symbolic product time out). A function that
+  calls `mat4_mul` carries its 16 entry equations into every later
+  proof, which slows them: keep matrix code in small functions. There
+  is no quaternion, no vec2, and no Vulkan-style (depth 0..1)
+  projection. The f32 files are generated from the float ones
+  (`TYGIN_UPDATE_STD=1 go test ./std`).
 - **Texts are bytes**: `len`/`slice`/`byte_at` count bytes, and UTF-8 is
   `std/utf8` (decoding forward only, no normalization or case mapping, no
   `\u{..}` escapes, and validity is proved kept by `utf8_append` only,

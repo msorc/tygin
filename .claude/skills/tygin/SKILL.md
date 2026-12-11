@@ -455,6 +455,18 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   parts, `date_add_days(d, n)` uses `d` up. `free(d)` when done.
   `file_info(path)` gives `Info(size, kind, mtime_s)` or `InfoFailed(code)`;
   `file_exists(path)` a bool.
+- **Geometry**: `import "std/vec3"`, `import "std/mat4"` (f32:
+  `std/vec3f`, `std/mat4f`, names `vec3f_..`, `mat4f_..`): copyable
+  `vec3 { x, y, z }` and column-major `mat4 { c0..c3 }` of `vec4`
+  columns (no `free`). `vec3_add`, `vec3_sub`, `vec3_scale`, `vec3_dot`,
+  `vec3_cross`, `vec3_length`, `vec3_lerp`, `vec3_clamp`, `vec3_near`,
+  `mat4_mul`, `mat4_mul_point`/`_dir`, `mat4_translation`, `mat4_scale`,
+  `mat4_rotation_x/y/z`, `mat4_perspective`, `mat4_look_at` (option),
+  `mat4_inverse` (option); each ensures states every component "unless
+  NaN" (`is_finite` inputs give exact equations). `vec3_normalize`
+  needs `v.x * v.x + v.y * v.y + v.z * v.z > 0.0` and finite: check
+  `vec3_length2(v)` or use `vec3_try_normalize`. See
+  [references/patterns.md](references/patterns.md#geometry-vectors-and-matrices).
 - **UTF-8**: texts are bytes; `import "std/utf8"` reads them as code
   points. `match utf8_decode(t, i) { Char(c) => ..., Invalid => ... }`
   (any `i`; `c` is proved a scalar value) and `i = utf8_next(t, i)`

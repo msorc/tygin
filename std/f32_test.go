@@ -1,0 +1,100 @@
+package std
+
+import (
+	"os"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/misha/tygin/internal/format"
+)
+
+// The f32 geometry modules are generated from the float ones, so that
+// the two widths never drift apart: Tygin has no generic copyable
+// struct (an extern struct takes no type parameters, and a record is
+// linear), so vec3f and mat4f are separate types with the same code.
+// TestF32Twins checks that each generated file is up to date;
+// TYGIN_UPDATE_STD=1 go test ./std rewrites them.
+
+type f32Twin struct {
+	src, dst string
+	header   string // replaces the source's leading comment block
+}
+
+var f32Twins = []f32Twin{
+	{"vec3.tgn", "vec3f.tgn", `// 3D vectors of f32s (C floats, the width of GPU vertex buffers) for
+// games and geometry: std/vec3 with f32 components. A vec3f is an
+// extern struct { x, y, z } of C floats: a plain value, copied freely
+// (no free), with C's layout (an arr(vec3f, n) is a C array of 'struct
+// { float x, y, z; }'). The functions and their contracts are std/vec3's
+// with vec3f_ names and f32 literals; see std/vec3.tgn for what is and
+// is not proved. f32 rounding is binary32's, so a sum overflows to inf
+// above 3.4e38.
+`},
+	{"mat4.tgn", "mat4f.tgn", `// 4x4 matrices of f32s for 3D transforms: std/mat4 with f32 entries,
+// in OpenGL's conventions (column-major, column vectors, right-handed,
+// clip-space depth in -1..1). A mat4f is an extern struct of four
+// columns c0..c3, each a vec4f { x, y, z, w } of C floats, so its memory
+// is the 'float[16]' that glUniformMatrix4fv and Vulkan uniform buffers
+// take. The functions and their contracts are std/mat4's with mat4f_ and
+// vec4f_ names and f32 literals; see std/mat4.tgn for what is and is not
+// proved.
+`},
+}
+
+var (
+	f32Word  = regexp.MustCompile(`\bfloat\b`)
+	f32Lit   = regexp.MustCompile(`\b[0-9][0-9_]*\.[0-9][0-9_]*([eE][-+]?[0-9]+)?\b`)
+	f32Names = regexp.MustCompile(`\b(vec3|vec4|mat4)(\b|_)`)
+)
+
+const f32Generated = "// Code generated from std/%s by TestF32Twins (std/f32_test.go): DO NOT EDIT.\n// Change the source file, then run: TYGIN_UPDATE_STD=1 go test ./std\n//\n"
+
+// f32Of turns a float module into its f32 twin: the leading comment
+// block becomes header, 'float' becomes 'f32', float literals get the
+// f32 suffix, and the names vec3, vec4, mat4 (and their 'name_'
+// functions and imports) get an 'f'. The result is formatted.
+func f32Of(t *testing.T, tw f32Twin, src string) string {
+	t.Helper()
+	body := src
+	for strings.HasPrefix(body, "//") {
+		i := strings.IndexByte(body, '\n')
+		if i < 0 {
+			t.Fatalf("%s: only a comment", tw.src)
+		}
+		body = body[i+1:]
+	}
+	body = f32Word.ReplaceAllString(body, "f32")
+	body = f32Lit.ReplaceAllString(body, "${0}f32")
+	body = f32Names.ReplaceAllString(body, "${1}f${2}")
+	out := strings.Replace(f32Generated, "%s", tw.src, 1) + tw.header + body
+	formatted, err := format.Source(tw.dst, out)
+	if err != nil {
+		t.Fatalf("%s: generated code does not parse: %v", tw.dst, err)
+	}
+	return formatted
+}
+
+func TestF32Twins(t *testing.T) {
+	update := os.Getenv("TYGIN_UPDATE_STD") == "1"
+	for _, tw := range f32Twins {
+		src, err := os.ReadFile(tw.src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := f32Of(t, tw, string(src))
+		if update {
+			if err := os.WriteFile(tw.dst, []byte(want), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			continue
+		}
+		got, err := os.ReadFile(tw.dst)
+		if err != nil {
+			t.Fatalf("%v (run TYGIN_UPDATE_STD=1 go test ./std)", err)
+		}
+		if string(got) != want {
+			t.Errorf("std/%s is not what std/%s generates: change std/%s, then run TYGIN_UPDATE_STD=1 go test ./std", tw.dst, tw.src, tw.src)
+		}
+	}
+}

@@ -1,0 +1,206 @@
+// 3D vectors of floats for games and geometry. A vec3 is an extern
+// struct { x, y, z } of C doubles: a plain value that is copied freely
+// (no free), has C's layout (an arr(vec3, n) is a C array of
+// 'struct { double x, y, z; }'), and whose fields carry their values to
+// the checker, so the contracts below state what each function computes.
+// std/vec3f is the same module for f32 components (C floats, the width
+// of GPU vertex buffers); it is generated from this file, so the two
+// never drift apart.
+//
+// The arithmetic is IEEE: each component is the rounded result, and a
+// NaN compares unequal to everything. So the contracts say 'r.x == a.x +
+// b.x || is_nan(a.x + b.x)': the component is the rounded sum, unless
+// that sum is NaN (an input is NaN, or inf - inf). With finite inputs the
+// sum is never NaN, so a caller that knows its inputs are finite gets
+// 'r.x == a.x + b.x' exactly. Nothing is required of the inputs, so the
+// functions also take values the checker knows nothing about (array
+// elements, results of sin or cos).
+//
+// What is not proved: anything that needs the real value of a product of
+// unknown floats (the checker knows products only through rounding
+// facts), so vec3_normalize states that its result is not NaN and keeps
+// the signs, not that its length is near 1 (docs/limitations.md).
+
+extern struct vec3 {
+  x: float,
+  y: float,
+  z: float,
+}
+
+// vec3_new builds (x, y, z), like the literal 'vec3 { x: x, y: y, z: z }'.
+fn vec3_new(x: float, y: float, z: float) -> (r: vec3)
+  ensures r.x == x || is_nan(x)
+  ensures r.y == y || is_nan(y)
+  ensures r.z == z || is_nan(z)
+= vec3 { x: x, y: y, z: z }
+
+// vec3_zero is (0, 0, 0).
+fn vec3_zero() -> (r: vec3) ensures r.x == 0.0 && r.y == 0.0 && r.z == 0.0 =
+  vec3 { x: 0.0, y: 0.0, z: 0.0 }
+
+// vec3_add is a + b, component by component.
+fn vec3_add(a: vec3, b: vec3) -> (r: vec3)
+  ensures r.x == a.x + b.x || is_nan(a.x + b.x)
+  ensures r.y == a.y + b.y || is_nan(a.y + b.y)
+  ensures r.z == a.z + b.z || is_nan(a.z + b.z)
+= vec3 { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z }
+
+// vec3_sub is a - b, component by component.
+fn vec3_sub(a: vec3, b: vec3) -> (r: vec3)
+  ensures r.x == a.x - b.x || is_nan(a.x - b.x)
+  ensures r.y == a.y - b.y || is_nan(a.y - b.y)
+  ensures r.z == a.z - b.z || is_nan(a.z - b.z)
+= vec3 { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z }
+
+// vec3_scale is v * k.
+fn vec3_scale(v: vec3, k: float) -> (r: vec3)
+  ensures r.x == v.x * k || is_nan(v.x * k)
+  ensures r.y == v.y * k || is_nan(v.y * k)
+  ensures r.z == v.z * k || is_nan(v.z * k)
+= vec3 { x: v.x * k, y: v.y * k, z: v.z * k }
+
+// vec3_neg is -v (exact: negation only flips the sign).
+fn vec3_neg(v: vec3) -> (r: vec3)
+  ensures r.x == -v.x || is_nan(v.x)
+  ensures r.y == -v.y || is_nan(v.y)
+  ensures r.z == -v.z || is_nan(v.z)
+= vec3 { x: -v.x, y: -v.y, z: -v.z }
+
+// vec3_dot is a.x * b.x + a.y * b.y + a.z * b.z, rounded in that order.
+fn vec3_dot(a: vec3, b: vec3) -> (r: float)
+  ensures r == a.x * b.x + a.y * b.y + a.z * b.z || is_nan(r)
+= a.x * b.x + a.y * b.y + a.z * b.z
+
+// vec3_cross is the cross product a x b (right-handed).
+fn vec3_cross(a: vec3, b: vec3) -> (r: vec3)
+  ensures r.x == a.y * b.z - a.z * b.y || is_nan(r.x)
+  ensures r.y == a.z * b.x - a.x * b.z || is_nan(r.y)
+  ensures r.z == a.x * b.y - a.y * b.x || is_nan(r.z)
+= vec3 { x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x }
+
+// vec3_length2 is the squared length, dot(v, v): never negative, and
+// NaN only when a component is (an infinite component gives inf).
+fn vec3_length2(v: vec3) -> (r: float)
+  ensures r == v.x * v.x + v.y * v.y + v.z * v.z || is_nan(r)
+  ensures r >= 0.0 || is_nan(r)
+  ensures !is_nan(v.x) && !is_nan(v.y) && !is_nan(v.z) ==> r >= 0.0
+= v.x * v.x + v.y * v.y + v.z * v.z
+
+// vec3_length is the Euclidean length, sqrt(length2(v)): never
+// negative, and NaN only when a component is.
+fn vec3_length(v: vec3) -> (r: float)
+  ensures r >= 0.0 || is_nan(r)
+  ensures !is_nan(v.x) && !is_nan(v.y) && !is_nan(v.z) ==> r >= 0.0
+= sqrt(vec3_length2(v))
+
+// vec3_distance is the length of a - b.
+fn vec3_distance(a: vec3, b: vec3) -> (r: float)
+  ensures r >= 0.0 || is_nan(r)
+= vec3_length(vec3_sub(a, b))
+
+// vec3_normalize is v / length(v). It needs a squared length that is
+// positive and finite (so no component is NaN or infinite, and the
+// length is not 0): check it first with vec3_length2, or call
+// vec3_try_normalize. The result is not NaN and keeps the sign of each
+// component; that its length is 1 up to rounding is not proved.
+fn vec3_normalize(v: vec3) -> (r: vec3)
+  requires v.x * v.x + v.y * v.y + v.z * v.z > 0.0
+  requires is_finite(v.x * v.x + v.y * v.y + v.z * v.z)
+  ensures !is_nan(r.x) && !is_nan(r.y) && !is_nan(r.z)
+  ensures v.x >= 0.0 ==> r.x >= 0.0
+  ensures v.x <= 0.0 ==> r.x <= 0.0
+  ensures v.y >= 0.0 ==> r.y >= 0.0
+  ensures v.y <= 0.0 ==> r.y <= 0.0
+  ensures v.z >= 0.0 ==> r.z >= 0.0
+  ensures v.z <= 0.0 ==> r.z <= 0.0
+{
+  let l = sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+  vec3 { x: v.x / l, y: v.y / l, z: v.z / l }
+}
+
+// vec3_try_normalize is Some(normalize(v)) when v can be normalized (its
+// squared length is positive and finite), else None: for a zero vector,
+// one with a NaN or infinite component, or one so long that its squared
+// length overflows.
+fn vec3_try_normalize(v: vec3) -> (o: option[vec3])
+  ensures (o == Some) == (v.x * v.x + v.y * v.y + v.z * v.z > 0.0 && is_finite(v.x * v.x + v.y * v.y + v.z * v.z))
+  ensures o == Some ==> !is_nan(o.value.x) && !is_nan(o.value.y) && !is_nan(o.value.z)
+{
+  let l2 = v.x * v.x + v.y * v.y + v.z * v.z;
+  if l2 > 0.0 && is_finite(l2) {
+    Some(vec3_normalize(v))
+  } else {
+    None
+  }
+}
+
+// vec3_lerp interpolates linearly: a at t = 0, b at t = 1. It computes
+// a * (1 - t) + b * t, so for finite a and b both ends are exact.
+fn vec3_lerp(a: vec3, b: vec3, t: float) -> (r: vec3)
+  ensures is_finite(a.x) && is_finite(b.x) && t == 0.0 ==> r.x == a.x
+  ensures is_finite(a.y) && is_finite(b.y) && t == 0.0 ==> r.y == a.y
+  ensures is_finite(a.z) && is_finite(b.z) && t == 0.0 ==> r.z == a.z
+  ensures is_finite(a.x) && is_finite(b.x) && t == 1.0 ==> r.x == b.x
+  ensures is_finite(a.y) && is_finite(b.y) && t == 1.0 ==> r.y == b.y
+  ensures is_finite(a.z) && is_finite(b.z) && t == 1.0 ==> r.z == b.z
+{
+  let x = a.x * (1.0 - t) + b.x * t;
+  let y = a.y * (1.0 - t) + b.y * t;
+  let z = a.z * (1.0 - t) + b.z * t;
+  vec3 { x: x, y: y, z: z }
+}
+
+// vec3_min is the componentwise minimum. Each component is one of the
+// two inputs' and not above either; it is NaN only when both are.
+fn vec3_min(a: vec3, b: vec3) -> (r: vec3)
+  ensures !is_nan(a.x) && !is_nan(b.x) ==> r.x <= a.x && r.x <= b.x && (r.x == a.x || r.x == b.x)
+  ensures !is_nan(a.y) && !is_nan(b.y) ==> r.y <= a.y && r.y <= b.y && (r.y == a.y || r.y == b.y)
+  ensures !is_nan(a.z) && !is_nan(b.z) ==> r.z <= a.z && r.z <= b.z && (r.z == a.z || r.z == b.z)
+  ensures !is_nan(a.x) || !is_nan(b.x) ==> !is_nan(r.x)
+  ensures !is_nan(a.y) || !is_nan(b.y) ==> !is_nan(r.y)
+  ensures !is_nan(a.z) || !is_nan(b.z) ==> !is_nan(r.z)
+{
+  let x = if is_nan(a.x) || b.x < a.x { b.x } else { a.x };
+  let y = if is_nan(a.y) || b.y < a.y { b.y } else { a.y };
+  let z = if is_nan(a.z) || b.z < a.z { b.z } else { a.z };
+  vec3 { x: x, y: y, z: z }
+}
+
+// vec3_max is the componentwise maximum, with vec3_min's guarantees.
+fn vec3_max(a: vec3, b: vec3) -> (r: vec3)
+  ensures !is_nan(a.x) && !is_nan(b.x) ==> r.x >= a.x && r.x >= b.x && (r.x == a.x || r.x == b.x)
+  ensures !is_nan(a.y) && !is_nan(b.y) ==> r.y >= a.y && r.y >= b.y && (r.y == a.y || r.y == b.y)
+  ensures !is_nan(a.z) && !is_nan(b.z) ==> r.z >= a.z && r.z >= b.z && (r.z == a.z || r.z == b.z)
+  ensures !is_nan(a.x) || !is_nan(b.x) ==> !is_nan(r.x)
+  ensures !is_nan(a.y) || !is_nan(b.y) ==> !is_nan(r.y)
+  ensures !is_nan(a.z) || !is_nan(b.z) ==> !is_nan(r.z)
+{
+  let x = if is_nan(a.x) || b.x > a.x { b.x } else { a.x };
+  let y = if is_nan(a.y) || b.y > a.y { b.y } else { a.y };
+  let z = if is_nan(a.z) || b.z > a.z { b.z } else { a.z };
+  vec3 { x: x, y: y, z: z }
+}
+
+// vec3_clamp keeps each component of v between lo's and hi's. The
+// result is in the box whatever v is: a NaN component becomes lo's.
+fn vec3_clamp(v: vec3, lo: vec3, hi: vec3) -> (r: vec3)
+  requires lo.x <= hi.x && lo.y <= hi.y && lo.z <= hi.z
+  ensures lo.x <= r.x && r.x <= hi.x
+  ensures lo.y <= r.y && r.y <= hi.y
+  ensures lo.z <= r.z && r.z <= hi.z
+  ensures lo.x <= v.x && v.x <= hi.x ==> r.x == v.x
+  ensures lo.y <= v.y && v.y <= hi.y ==> r.y == v.y
+  ensures lo.z <= v.z && v.z <= hi.z ==> r.z == v.z
+{
+  let x = if v.x >= lo.x { if v.x <= hi.x { v.x } else { hi.x } } else { lo.x };
+  let y = if v.y >= lo.y { if v.y <= hi.y { v.y } else { hi.y } } else { lo.y };
+  let z = if v.z >= lo.z { if v.z <= hi.z { v.z } else { hi.z } } else { lo.z };
+  vec3 { x: x, y: y, z: z }
+}
+
+// vec3_near tells whether a and b differ by at most eps in every
+// component (false when a component is NaN). A finite vector is near
+// itself for every eps >= 0.
+fn vec3_near(a: vec3, b: vec3, eps: float) -> (r: bool)
+  ensures r == (fabs(a.x - b.x) <= eps && fabs(a.y - b.y) <= eps && fabs(a.z - b.z) <= eps)
+= fabs(a.x - b.x) <= eps && fabs(a.y - b.y) <= eps && fabs(a.z - b.z) <= eps

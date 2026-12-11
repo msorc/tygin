@@ -48,6 +48,7 @@ reference.
 | [Recursive enums](language/recursive-types.md) | Lists and trees: linear heap enums with indices through the recursion |
 | [Business rules](language/business-rules.md) | KYC state machines, eligibility decisions and validated input as types |
 | [Collections](language/collections.md) | The standard collections in `std/`: growable `vec`, ordered `map` and `set`, `deque`, `hashmap`, `option`; collections of records and texts, maps and sets keyed by them; API tables and what is proved |
+| [Geometry](language/geometry.md) | `std/vec3` and `std/mat4` (`std/vec3f`, `std/mat4f` for f32): copyable 3D vectors and column-major 4x4 matrices with contracts on every component, transforms, a camera (`mat4_look_at`, `mat4_perspective`, `mat4_project`), and what is and is not proved |
 
 ### Generics, traits and functions
 

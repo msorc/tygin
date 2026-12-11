@@ -1,0 +1,8 @@
+// expect: should be f32, found float
+// vec3f has f32 components: a float literal does not fit (write 2.0f32).
+import "std/vec3f"
+
+fn main() {
+  let v = vec3f_scale(vec3f_new(1.0f32, 2.0f32, 3.0f32), 2.0);
+  println(v.x);
+}

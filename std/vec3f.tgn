@@ -1,0 +1,196 @@
+// Code generated from std/vec3.tgn by TestF32Twins (std/f32_test.go): DO NOT EDIT.
+// Change the source file, then run: TYGIN_UPDATE_STD=1 go test ./std
+//
+// 3D vectors of f32s (C floats, the width of GPU vertex buffers) for
+// games and geometry: std/vec3 with f32 components. A vec3f is an
+// extern struct { x, y, z } of C floats: a plain value, copied freely
+// (no free), with C's layout (an arr(vec3f, n) is a C array of 'struct
+// { float x, y, z; }'). The functions and their contracts are std/vec3's
+// with vec3f_ names and f32 literals; see std/vec3.tgn for what is and
+// is not proved. f32 rounding is binary32's, so a sum overflows to inf
+// above 3.4e38.
+
+extern struct vec3f {
+  x: f32,
+  y: f32,
+  z: f32,
+}
+
+// vec3f_new builds (x, y, z), like the literal 'vec3f { x: x, y: y, z: z }'.
+fn vec3f_new(x: f32, y: f32, z: f32) -> (r: vec3f)
+  ensures r.x == x || is_nan(x)
+  ensures r.y == y || is_nan(y)
+  ensures r.z == z || is_nan(z)
+= vec3f { x: x, y: y, z: z }
+
+// vec3f_zero is (0, 0, 0).
+fn vec3f_zero() -> (r: vec3f)
+  ensures r.x == 0.0f32 && r.y == 0.0f32 && r.z == 0.0f32
+= vec3f { x: 0.0f32, y: 0.0f32, z: 0.0f32 }
+
+// vec3f_add is a + b, component by component.
+fn vec3f_add(a: vec3f, b: vec3f) -> (r: vec3f)
+  ensures r.x == a.x + b.x || is_nan(a.x + b.x)
+  ensures r.y == a.y + b.y || is_nan(a.y + b.y)
+  ensures r.z == a.z + b.z || is_nan(a.z + b.z)
+= vec3f { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z }
+
+// vec3f_sub is a - b, component by component.
+fn vec3f_sub(a: vec3f, b: vec3f) -> (r: vec3f)
+  ensures r.x == a.x - b.x || is_nan(a.x - b.x)
+  ensures r.y == a.y - b.y || is_nan(a.y - b.y)
+  ensures r.z == a.z - b.z || is_nan(a.z - b.z)
+= vec3f { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z }
+
+// vec3f_scale is v * k.
+fn vec3f_scale(v: vec3f, k: f32) -> (r: vec3f)
+  ensures r.x == v.x * k || is_nan(v.x * k)
+  ensures r.y == v.y * k || is_nan(v.y * k)
+  ensures r.z == v.z * k || is_nan(v.z * k)
+= vec3f { x: v.x * k, y: v.y * k, z: v.z * k }
+
+// vec3f_neg is -v (exact: negation only flips the sign).
+fn vec3f_neg(v: vec3f) -> (r: vec3f)
+  ensures r.x == -v.x || is_nan(v.x)
+  ensures r.y == -v.y || is_nan(v.y)
+  ensures r.z == -v.z || is_nan(v.z)
+= vec3f { x: -v.x, y: -v.y, z: -v.z }
+
+// vec3f_dot is a.x * b.x + a.y * b.y + a.z * b.z, rounded in that order.
+fn vec3f_dot(a: vec3f, b: vec3f) -> (r: f32)
+  ensures r == a.x * b.x + a.y * b.y + a.z * b.z || is_nan(r)
+= a.x * b.x + a.y * b.y + a.z * b.z
+
+// vec3f_cross is the cross product a x b (right-handed).
+fn vec3f_cross(a: vec3f, b: vec3f) -> (r: vec3f)
+  ensures r.x == a.y * b.z - a.z * b.y || is_nan(r.x)
+  ensures r.y == a.z * b.x - a.x * b.z || is_nan(r.y)
+  ensures r.z == a.x * b.y - a.y * b.x || is_nan(r.z)
+= vec3f { x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x }
+
+// vec3f_length2 is the squared length, dot(v, v): never negative, and
+// NaN only when a component is (an infinite component gives inf).
+fn vec3f_length2(v: vec3f) -> (r: f32)
+  ensures r == v.x * v.x + v.y * v.y + v.z * v.z || is_nan(r)
+  ensures r >= 0.0f32 || is_nan(r)
+  ensures !is_nan(v.x) && !is_nan(v.y) && !is_nan(v.z) ==> r >= 0.0f32
+= v.x * v.x + v.y * v.y + v.z * v.z
+
+// vec3f_length is the Euclidean length, sqrt(length2(v)): never
+// negative, and NaN only when a component is.
+fn vec3f_length(v: vec3f) -> (r: f32)
+  ensures r >= 0.0f32 || is_nan(r)
+  ensures !is_nan(v.x) && !is_nan(v.y) && !is_nan(v.z) ==> r >= 0.0f32
+= sqrt(vec3f_length2(v))
+
+// vec3f_distance is the length of a - b.
+fn vec3f_distance(a: vec3f, b: vec3f) -> (r: f32)
+  ensures r >= 0.0f32 || is_nan(r)
+= vec3f_length(vec3f_sub(a, b))
+
+// vec3f_normalize is v / length(v). It needs a squared length that is
+// positive and finite (so no component is NaN or infinite, and the
+// length is not 0): check it first with vec3f_length2, or call
+// vec3f_try_normalize. The result is not NaN and keeps the sign of each
+// component; that its length is 1 up to rounding is not proved.
+fn vec3f_normalize(v: vec3f) -> (r: vec3f)
+  requires v.x * v.x + v.y * v.y + v.z * v.z > 0.0f32
+  requires is_finite(v.x * v.x + v.y * v.y + v.z * v.z)
+  ensures !is_nan(r.x) && !is_nan(r.y) && !is_nan(r.z)
+  ensures v.x >= 0.0f32 ==> r.x >= 0.0f32
+  ensures v.x <= 0.0f32 ==> r.x <= 0.0f32
+  ensures v.y >= 0.0f32 ==> r.y >= 0.0f32
+  ensures v.y <= 0.0f32 ==> r.y <= 0.0f32
+  ensures v.z >= 0.0f32 ==> r.z >= 0.0f32
+  ensures v.z <= 0.0f32 ==> r.z <= 0.0f32
+{
+  let l = sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+  vec3f { x: v.x / l, y: v.y / l, z: v.z / l }
+}
+
+// vec3f_try_normalize is Some(normalize(v)) when v can be normalized (its
+// squared length is positive and finite), else None: for a zero vector,
+// one with a NaN or infinite component, or one so long that its squared
+// length overflows.
+fn vec3f_try_normalize(v: vec3f) -> (o: option[vec3f])
+  ensures (o == Some) == (v.x * v.x + v.y * v.y + v.z * v.z > 0.0f32 && is_finite(v.x * v.x + v.y * v.y + v.z * v.z))
+  ensures o == Some ==> !is_nan(o.value.x) && !is_nan(o.value.y) && !is_nan(o.value.z)
+{
+  let l2 = v.x * v.x + v.y * v.y + v.z * v.z;
+  if l2 > 0.0f32 && is_finite(l2) {
+    Some(vec3f_normalize(v))
+  } else {
+    None
+  }
+}
+
+// vec3f_lerp interpolates linearly: a at t = 0, b at t = 1. It computes
+// a * (1 - t) + b * t, so for finite a and b both ends are exact.
+fn vec3f_lerp(a: vec3f, b: vec3f, t: f32) -> (r: vec3f)
+  ensures is_finite(a.x) && is_finite(b.x) && t == 0.0f32 ==> r.x == a.x
+  ensures is_finite(a.y) && is_finite(b.y) && t == 0.0f32 ==> r.y == a.y
+  ensures is_finite(a.z) && is_finite(b.z) && t == 0.0f32 ==> r.z == a.z
+  ensures is_finite(a.x) && is_finite(b.x) && t == 1.0f32 ==> r.x == b.x
+  ensures is_finite(a.y) && is_finite(b.y) && t == 1.0f32 ==> r.y == b.y
+  ensures is_finite(a.z) && is_finite(b.z) && t == 1.0f32 ==> r.z == b.z
+{
+  let x = a.x * (1.0f32 - t) + b.x * t;
+  let y = a.y * (1.0f32 - t) + b.y * t;
+  let z = a.z * (1.0f32 - t) + b.z * t;
+  vec3f { x: x, y: y, z: z }
+}
+
+// vec3f_min is the componentwise minimum. Each component is one of the
+// two inputs' and not above either; it is NaN only when both are.
+fn vec3f_min(a: vec3f, b: vec3f) -> (r: vec3f)
+  ensures !is_nan(a.x) && !is_nan(b.x) ==> r.x <= a.x && r.x <= b.x && (r.x == a.x || r.x == b.x)
+  ensures !is_nan(a.y) && !is_nan(b.y) ==> r.y <= a.y && r.y <= b.y && (r.y == a.y || r.y == b.y)
+  ensures !is_nan(a.z) && !is_nan(b.z) ==> r.z <= a.z && r.z <= b.z && (r.z == a.z || r.z == b.z)
+  ensures !is_nan(a.x) || !is_nan(b.x) ==> !is_nan(r.x)
+  ensures !is_nan(a.y) || !is_nan(b.y) ==> !is_nan(r.y)
+  ensures !is_nan(a.z) || !is_nan(b.z) ==> !is_nan(r.z)
+{
+  let x = if is_nan(a.x) || b.x < a.x { b.x } else { a.x };
+  let y = if is_nan(a.y) || b.y < a.y { b.y } else { a.y };
+  let z = if is_nan(a.z) || b.z < a.z { b.z } else { a.z };
+  vec3f { x: x, y: y, z: z }
+}
+
+// vec3f_max is the componentwise maximum, with vec3f_min's guarantees.
+fn vec3f_max(a: vec3f, b: vec3f) -> (r: vec3f)
+  ensures !is_nan(a.x) && !is_nan(b.x) ==> r.x >= a.x && r.x >= b.x && (r.x == a.x || r.x == b.x)
+  ensures !is_nan(a.y) && !is_nan(b.y) ==> r.y >= a.y && r.y >= b.y && (r.y == a.y || r.y == b.y)
+  ensures !is_nan(a.z) && !is_nan(b.z) ==> r.z >= a.z && r.z >= b.z && (r.z == a.z || r.z == b.z)
+  ensures !is_nan(a.x) || !is_nan(b.x) ==> !is_nan(r.x)
+  ensures !is_nan(a.y) || !is_nan(b.y) ==> !is_nan(r.y)
+  ensures !is_nan(a.z) || !is_nan(b.z) ==> !is_nan(r.z)
+{
+  let x = if is_nan(a.x) || b.x > a.x { b.x } else { a.x };
+  let y = if is_nan(a.y) || b.y > a.y { b.y } else { a.y };
+  let z = if is_nan(a.z) || b.z > a.z { b.z } else { a.z };
+  vec3f { x: x, y: y, z: z }
+}
+
+// vec3f_clamp keeps each component of v between lo's and hi's. The
+// result is in the box whatever v is: a NaN component becomes lo's.
+fn vec3f_clamp(v: vec3f, lo: vec3f, hi: vec3f) -> (r: vec3f)
+  requires lo.x <= hi.x && lo.y <= hi.y && lo.z <= hi.z
+  ensures lo.x <= r.x && r.x <= hi.x
+  ensures lo.y <= r.y && r.y <= hi.y
+  ensures lo.z <= r.z && r.z <= hi.z
+  ensures lo.x <= v.x && v.x <= hi.x ==> r.x == v.x
+  ensures lo.y <= v.y && v.y <= hi.y ==> r.y == v.y
+  ensures lo.z <= v.z && v.z <= hi.z ==> r.z == v.z
+{
+  let x = if v.x >= lo.x { if v.x <= hi.x { v.x } else { hi.x } } else { lo.x };
+  let y = if v.y >= lo.y { if v.y <= hi.y { v.y } else { hi.y } } else { lo.y };
+  let z = if v.z >= lo.z { if v.z <= hi.z { v.z } else { hi.z } } else { lo.z };
+  vec3f { x: x, y: y, z: z }
+}
+
+// vec3f_near tells whether a and b differ by at most eps in every
+// component (false when a component is NaN). A finite vector is near
+// itself for every eps >= 0.
+fn vec3f_near(a: vec3f, b: vec3f, eps: f32) -> (r: bool)
+  ensures r == (fabs(a.x - b.x) <= eps && fabs(a.y - b.y) <= eps && fabs(a.z - b.z) <= eps)
+= fabs(a.x - b.x) <= eps && fabs(a.y - b.y) <= eps && fabs(a.z - b.z) <= eps

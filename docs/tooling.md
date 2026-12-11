@@ -49,7 +49,9 @@ from any file in any directory, because the library (the `.tgn` files of
 the repository's [std/](../std) directory) is embedded in the `tygin`
 binary. The modules are `vec`, `map`, `set`, `deque`, `hashmap`, `hash`,
 `order` and `mset`
-([collections](language/collections.md)). Diagnostics
+([collections](language/collections.md)), `time` and `tz`, `utf8`,
+`json`, and `vec3`, `vec3f`, `mat4` and `mat4f`
+([geometry](language/geometry.md)). Diagnostics
 inside them name the file `std/vec.tgn`. An unknown module is an error
 that lists the available ones:
 

@@ -18,6 +18,7 @@ proof needs and where it comes from.
 10. [Collections: vec, map, set, deque](#collections-vec-map-set-deque)
 11. [Parsing and printing JSON](#parsing-and-printing-json)
 12. [UTF-8: code points of a text](#utf-8-code-points-of-a-text)
+13. [Geometry: vectors and matrices](#geometry-vectors-and-matrices)
 
 The stdin skeleton (read `n`, then `n` ints; `argmax` with a `forall`
 ensures) is in SKILL.md.
@@ -923,3 +924,54 @@ fn main() {
 `utf8_width(t, n, i) > 0`: guard it with `if utf8_width_at(t, i) > 0`.
 To make the solver look at known bytes (a literal), call
 `utf8_width_def(t, n, i)` / `utf8_cp_def(t, n, i)` first.
+
+## Geometry: vectors and matrices
+
+`std/vec3` and `std/mat4` (`docs/language/geometry.md`) are copyable
+extern structs (no `free`): `vec3 { x, y, z }` and a column-major
+OpenGL-style `mat4 { c0, c1, c2, c3 }` of `vec4` columns (`m.c3.x` is
+the x translation); `std/vec3f`/`std/mat4f` are the same with `f32`
+(`vec3f_add`, `mat4f_mul`, literals `1.0f32`). Each function's
+`ensures` states every component as the rounded result unless it is
+NaN (`r.x == a.x + b.x || is_nan(a.x + b.x)`), with no `requires` on the
+inputs: put `is_finite` on your own function's inputs and you get the
+plain equations. `vec3_normalize` requires a positive, finite squared
+length (test `vec3_length2(v)` first, or use `vec3_try_normalize` ->
+`option[vec3]`); unit length, rotations' trigonometry and inverses are
+not proved (test them with `vec3_near`/`mat4_near` in `test fn`s).
+
+```tygin
+import "std/vec3"
+import "std/mat4"
+
+// Proved for every finite input, rounding included.
+fn translate(p: vec3, t: vec3) -> (r: vec3)
+  requires is_finite(p.x) && is_finite(p.y) && is_finite(p.z)
+  requires is_finite(t.x) && is_finite(t.y) && is_finite(t.z)
+  ensures r.x == p.x + t.x && r.y == p.y + t.y && r.z == p.z + t.z
+= mat4_mul_point(mat4_translation(t), p)
+
+// The clamp keeps the result in the box whatever the inputs (NaN too).
+fn step(pos: vec3, vel: vec3, dt: float) -> (r: vec3)
+  ensures -10.0 <= r.x && r.x <= 10.0 && 0.0 <= r.y && r.y <= 5.0
+{
+  let lo = vec3 { x: -10.0, y: 0.0, z: -10.0 };
+  let hi = vec3 { x: 10.0, y: 5.0, z: 10.0 };
+  vec3_clamp(vec3_add(pos, vec3_scale(vel, dt)), lo, hi)
+}
+
+fn main() {
+  let p = translate(vec3_new(1.0, 2.0, 3.0), vec3_new(0.5, 0.5, 0.5));
+  assert p.x == 1.5;
+  let q = step(p, vec3_new(100.0, 0.0, 0.0), 1.0);
+  println(q);  // vec3 { x: 10.0, y: 2.5, z: 3.5 }
+  match vec3_try_normalize(vec3_sub(q, p)) {
+    Some(d) => println(f"{d.x}"),  // 1.0
+    None => println("no direction"),
+  }
+}
+```
+
+Keep `mat4_mul` calls in small functions: its 16 entry equations stay
+in every later proof of the caller and slow them.
+

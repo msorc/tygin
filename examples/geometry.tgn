@@ -1,0 +1,264 @@
+// 3D geometry with std/vec3 and std/mat4 (and their f32 twins std/vec3f
+// and std/mat4f): plain copyable vectors and column-major matrices whose
+// float fields carry their values, so code built on them proves facts
+// about what it computes. The proofs below are about IEEE arithmetic as
+// the C code computes it, rounding included: they hold for every finite
+// input, not just for the values in the tests.
+
+import "std/vec3"
+import "std/mat4"
+import "std/vec3f"
+import "std/mat4f"
+
+// A translation moves a point by exactly its offsets: 1 * x + 0 * y + 0
+// * z + t.x rounds to x + t.x for finite values.
+fn translate(p: vec3, t: vec3) -> (r: vec3)
+  requires is_finite(p.x) && is_finite(p.y) && is_finite(p.z)
+  requires is_finite(t.x) && is_finite(t.y) && is_finite(t.z)
+  ensures r.x == p.x + t.x && r.y == p.y + t.y && r.z == p.z + t.z
+= mat4_mul_point(mat4_translation(t), p)
+
+// ... and leaves a direction alone.
+fn translate_dir(d: vec3, t: vec3) -> (r: vec3)
+  requires is_finite(d.x) && is_finite(d.y) && is_finite(d.z)
+  ensures r.x == d.x && r.y == d.y && r.z == d.z
+= mat4_mul_dir(mat4_translation(t), d)
+
+// The identity is neutral: proved for any finite column, and below
+// (test fn matrices) for a whole matrix of known entries. For a 4x4
+// product of unknown entries the 64 rounded products are more than the
+// solver takes on in its time limit (docs/limitations.md).
+fn identity_column(v: vec4) -> (r: vec4)
+  requires is_finite(v.x) && is_finite(v.y) && is_finite(v.z) && is_finite(v.w)
+  ensures r.x == v.x && r.y == v.y && r.z == v.z && r.w == v.w
+= mat4_mul_vec4(mat4_identity(), v)
+
+// Transposing twice gives the matrix back (NaN entries aside, since NaN
+// equals nothing).
+fn transpose_twice(m: mat4) -> (r: mat4)
+  requires !is_nan(m.c0.x) && !is_nan(m.c0.y) && !is_nan(m.c0.z) && !is_nan(m.c0.w)
+  requires !is_nan(m.c1.x) && !is_nan(m.c1.y) && !is_nan(m.c1.z) && !is_nan(m.c1.w)
+  requires !is_nan(m.c2.x) && !is_nan(m.c2.y) && !is_nan(m.c2.z) && !is_nan(m.c2.w)
+  requires !is_nan(m.c3.x) && !is_nan(m.c3.y) && !is_nan(m.c3.z) && !is_nan(m.c3.w)
+  ensures r.c0.x == m.c0.x && r.c0.y == m.c0.y && r.c0.z == m.c0.z && r.c0.w == m.c0.w
+  ensures r.c1.x == m.c1.x && r.c1.y == m.c1.y && r.c1.z == m.c1.z && r.c1.w == m.c1.w
+  ensures r.c2.x == m.c2.x && r.c2.y == m.c2.y && r.c2.z == m.c2.z && r.c2.w == m.c2.w
+  ensures r.c3.x == m.c3.x && r.c3.y == m.c3.y && r.c3.z == m.c3.z && r.c3.w == m.c3.w
+= mat4_transpose(mat4_transpose(m))
+
+// A game step: move by the velocity, then keep the position in the
+// arena. The clamp makes the bound hold whatever the velocity was (even
+// NaN), so no input can push the player out.
+fn step(pos: vec3, vel: vec3, dt: float) -> (r: vec3)
+  ensures -10.0 <= r.x && r.x <= 10.0
+  ensures 0.0 <= r.y && r.y <= 5.0
+  ensures -10.0 <= r.z && r.z <= 10.0
+{
+  let lo = vec3 { x: -10.0, y: 0.0, z: -10.0 };
+  let hi = vec3 { x: 10.0, y: 5.0, z: 10.0 };
+  vec3_clamp(vec3_add(pos, vec3_scale(vel, dt)), lo, hi)
+}
+
+// The direction from a to b, or the fallback when a and b are too close
+// (or a value is not finite) to have one. Not NaN in either case.
+fn direction(a: vec3, b: vec3, fallback: vec3) -> (r: vec3)
+  requires !is_nan(fallback.x) && !is_nan(fallback.y) && !is_nan(fallback.z)
+  ensures !is_nan(r.x) && !is_nan(r.y) && !is_nan(r.z)
+{
+  match vec3_try_normalize(vec3_sub(b, a)) {
+    Some(d) => d,
+    None => fallback,
+  }
+}
+
+// A squared length is never negative, so it can be compared with a
+// squared radius without a square root.
+fn within(a: vec3, b: vec3, radius: float) -> bool requires radius >= 0.0 {
+  let d2 = vec3_length2(vec3_sub(a, b));
+  d2 <= radius * radius
+}
+
+test fn vector_basics() {
+  let a = vec3_new(1.0, 2.0, 3.0);
+  let b = vec3_new(4.0, 5.0, 6.0);
+  let s = vec3_add(a, b);
+  assert s.x == 5.0 && s.y == 7.0 && s.z == 9.0;  // small integers are exact
+  let d = vec3_dot(a, b);
+  expect_eq(d, 32.0);
+  let x = vec3_new(1.0, 0.0, 0.0);
+  let y = vec3_new(0.0, 1.0, 0.0);
+  let z = vec3_cross(x, y);
+  expect_eq(z, vec3 { x: 0.0, y: 0.0, z: 1.0 });
+  expect_eq(vec3_length(vec3_new(3.0, 4.0, 12.0)), 13.0);
+  let m = vec3_lerp(a, b, 0.5);
+  expect_eq(m, vec3 { x: 2.5, y: 3.5, z: 4.5 });
+  let e = vec3_lerp(a, b, 1.0);
+  assert e.x == b.x && e.y == b.y && e.z == b.z;  // the end is exact
+  expect(vec3_near(vec3_min(a, b), a, 0.0) && vec3_near(vec3_max(a, b), b, 0.0));
+}
+
+test fn normalizing() {
+  let v = vec3_new(3.0, 0.0, -4.0);
+  let l2 = vec3_length2(v);
+  if l2 > 0.0 && is_finite(l2) {
+    let n = vec3_normalize(v);                      // the 'if' gives its requires
+    assert n.x >= 0.0 && n.y == 0.0 && n.z <= 0.0;  // the signs are kept
+    expect(fabs(vec3_length(n) - 1.0) <= 1e-12);    // only tested, not proved
+  } else {
+    expect(false);
+  }
+  match vec3_try_normalize(vec3_zero()) {
+    Some(_) => expect(false),
+    None => {}
+  }
+  let far = vec3_new(1e200, 0.0, 0.0);  // its squared length overflows
+  match vec3_try_normalize(far) {
+    Some(_) => expect(false),
+    None => {}
+  }
+}
+
+test fn transforms() {
+  let p = vec3_new(1.0, 2.0, 3.0);
+  let t = vec3_new(10.0, 20.0, 30.0);
+  let q = translate(p, t);
+  assert q.x == 11.0 && q.y == 22.0 && q.z == 33.0;
+  let r = mat4_mul_point(mat4_rotation_z(pi() / 2.0), vec3_new(1.0, 0.0, 0.0));
+  expect(vec3_near(r, vec3_new(0.0, 1.0, 0.0), 1e-15));
+  let s = mat4_scale(vec3_new(2.0, 3.0, 4.0));
+  expect_eq(mat4_determinant(s), 24.0);
+  let m = mat4_mul(mat4_translation(t), mat4_mul(mat4_rotation_y(0.7), s));
+  match mat4_inverse(m) {
+    Some(inv) => {
+      expect(mat4_near(mat4_mul(m, inv), mat4_identity(), 1e-12));
+      expect(mat4_near(mat4_mul(inv, m), mat4_identity(), 1e-12));
+    }
+    None => expect(false),
+  }
+  match mat4_inverse(mat4_scale(vec3_new(1.0, 0.0, 1.0))) {
+    Some(_) => expect(false),
+    None => {}
+  }
+}
+
+test fn matrices() {
+  let c0 = vec4 { x: 1.0, y: 2.0, z: 3.0, w: 0.0 };
+  let c1 = vec4 { x: -1.0, y: 0.5, z: 0.0, w: 0.0 };
+  let c2 = vec4 { x: 0.0, y: 0.25, z: 2.0, w: 0.0 };
+  let c3 = vec4 { x: 7.0, y: 8.0, z: 9.0, w: 1.0 };
+  let m = mat4 { c0: c0, c1: c1, c2: c2, c3: c3 };
+  let t = transpose_twice(m);
+  expect_eq(t, m);
+  let r = mat4_mul(mat4_identity(), m);
+  assert r.c0.y == 2.0 && r.c1.x == -1.0 && r.c3.z == 9.0;  // proved
+  expect_eq(r, m);
+  expect_eq(mat4_transpose(m).c0.w, 7.0);
+}
+
+test fn camera() {
+  let eye = vec3_new(0.0, 0.0, 5.0);
+  let proj = mat4_perspective(pi() / 2.0, 1.0, 1.0, 100.0);
+  match mat4_look_at(eye, vec3_zero(), vec3_new(0.0, 1.0, 0.0)) {
+    Some(view) => {
+      assert view.c3.w == 1.0;
+      let vp = mat4_mul(proj, view);
+      // The point the camera looks at lands in the middle of the screen.
+      match mat4_project(vp, vec3_zero()) {
+        Some(ndc) => {
+          expect(fabs(ndc.x) <= 1e-12 && fabs(ndc.y) <= 1e-12);
+          expect(-1.0 < ndc.z && ndc.z < 1.0);
+        }
+        None => expect(false),
+      }
+    }
+    None => expect(false),
+  }
+  // Looking straight along up has no view matrix.
+  match mat4_look_at(eye, vec3_zero(), vec3_new(0.0, 0.0, 1.0)) {
+    Some(_) => expect(false),
+    None => {}
+  }
+}
+
+test fn arena() {
+  var p = vec3_new(9.0, 1.0, 0.0);
+  for i in 0..10 invariant p.x <= 10.0 && p.y >= 0.0 {
+    p = step(p, vec3_new(1.0, -1.0, 0.5), 0.5);
+  }
+  assert p.x <= 10.0 && p.y >= 0.0;
+  expect_eq(p, vec3 { x: 10.0, y: 0.0, z: 2.5 });
+  let nan = 0.0 / 0.0;
+  let q = step(p, vec3_new(nan, nan, nan), 1.0);
+  expect(!is_nan(q.x) && !is_nan(q.y) && !is_nan(q.z));
+}
+
+test fn f32_twins() {
+  let a = vec3f_new(1.0f32, 2.0f32, 2.0f32);
+  expect_eq(vec3f_length(a), 3.0f32);
+  let m = mat4f_translation(vec3f_new(0.5f32, 0.0f32, 0.0f32));
+  let p = mat4f_mul_point(m, a);
+  assert p.x == 1.0f32 + 0.5f32 || is_nan(1.0f32 + 0.5f32);
+  expect_eq(p, vec3f { x: 1.5f32, y: 2.0f32, z: 2.0f32 });
+  match vec3f_try_normalize(a) {
+    Some(n) => {
+      let third = 1.0f32 / 3.0f32;
+      expect(vec3f_near(n, vec3f_new(third, 2.0f32 * third, 2.0f32 * third), 1e-6f32));
+    }
+    None => expect(false),
+  }
+}
+
+// A model matrix in f32s: scale by 2, then move.
+fn model() -> mat4f {
+  let move = mat4f_translation(vec3f_new(2.0f32, 0.0f32, -1.0f32));
+  mat4f_mul(move, mat4f_scale(vec3f_new(2.0f32, 2.0f32, 2.0f32)))
+}
+
+// A triangle in a vertex buffer of f32s, as a GPU takes it, moved by the
+// model matrix.
+fn show_triangle() {
+  let tri = arr_new(3, vec3f_zero());
+  tri[0] = vec3f_new(0.0f32, 0.0f32, 0.0f32);
+  tri[1] = vec3f_new(1.0f32, 0.0f32, 0.0f32);
+  tri[2] = vec3f_new(0.0f32, 1.0f32, 0.0f32);
+  let m = model();
+  for i, v in tri {
+    let w = mat4f_mul_point(m, v);
+    println(f"vertex {i}: ({w.x}, {w.y}, {w.z})");
+  }
+  free(tri);
+}
+
+// In doubles: a camera, and where a point lands on the screen.
+fn show_camera() {
+  let eye = vec3_new(0.0, 2.0, 6.0);
+  let up = vec3_new(0.0, 1.0, 0.0);
+  match mat4_look_at(eye, vec3_zero(), up) {
+    Some(view) => {
+      let proj = mat4_perspective(pi() / 3.0, 16.0 / 9.0, 0.1, 100.0);
+      match mat4_project(mat4_mul(proj, view), vec3_new(1.0, 0.0, 0.0)) {
+        Some(ndc) => println(f"screen ({ndc.x:.4}, {ndc.y:.4}), depth {ndc.z:.4}"),
+        None => println("behind the camera"),
+      }
+    }
+    None => println("no view"),
+  }
+}
+
+// A player who keeps running east stays in the arena.
+fn show_player() {
+  var p = vec3_zero();
+  for i in 0..30 {
+    p = step(p, vec3_new(1.0, 0.0, 0.25), 1.0);
+  }
+  println(f"player at ({p.x}, {p.y}, {p.z})");
+  println(within(p, vec3_new(10.0, 0.0, 7.0), 0.5));
+  let d = direction(p, p, vec3_new(1.0, 0.0, 0.0));
+  println(f"direction ({d.x}, {d.y}, {d.z})");
+}
+
+fn main() {
+  show_triangle();
+  show_camera();
+  show_player();
+}
