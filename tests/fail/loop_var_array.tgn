@@ -1,15 +1,8 @@
-// expect: a 'var' holds an int, bool, str, enum or array, not box
-type box { v: int }
-
-impl box {
-  fn mk() -> box = box { v: 1 }
-  fn drop(b: box) -> int {
-    let box { v } = b;
-    v
-  }
-}
-
+// expect: a 'var' holds an int, bool, str, enum, array or record, not
+// Channel endpoints cannot be held in a 'var'.
 fn main() {
-  var b = mk();
-  println(drop(b));
+  let (tx, rx) = channel[T = int](1);
+  var t = tx;
+  close(t);
+  close(rx);
 }

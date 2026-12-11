@@ -498,7 +498,7 @@ func (fs *fstate) look(name string) (sym, bool) {
 			}
 			return sym{other: tyString(b.ty)}, true
 		case TyRec:
-			return sym{other: tyString(t), fields: fs.c.fieldSyms(fs.c.recs.at(t.Name), t.Idx)}, true
+			return fs.c.recSym(t), true
 		case TyErr:
 			// Its 'let' failed. (An int: where a bool is wanted, the error
 			// that follows is dropped as a consequence.)

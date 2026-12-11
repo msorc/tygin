@@ -199,6 +199,16 @@ reported are not repeated. All bounds imply `Copy`, because only
 copyable types have them today; user-defined bounds would change that.
 Unbounded generics (`T: type` only) keep the template-style checking.
 
+The standard collections (`vec`, `map`, `set`, `deque` in `apps/lib/`)
+are written in Tygin on top of these pieces rather than built in: a
+generic record owning `arr(T, c)` with its size as an index, functions
+that take it and give it back (linearity makes that an in-place update),
+and bounds for what the elements must support. The library is checked
+like user code, so its specs are proved, not trusted. What a generic
+signature can say is limited by the type system: sizes, yes; contents
+only for `vec[int]`, whose `vec_*_int` functions state them over the
+field `v.data`.
+
 ## Loops
 
 `var` bindings are tracked SSA-style: a binding's type is the type of its
@@ -210,6 +220,12 @@ afterwards. `break` records its path's facts and `continue` proves the
 invariant; after the loop a fresh exit index picks the normal exit or one
 of the breaks. `for i in lo..hi` is the same machinery with an immutable
 counter and an implicit measure.
+
+A `var` may hold an array, a list or a record; all three stay linear (a
+new value only after the old one is used up), and a loop that reassigns
+one forgets its indices, keeping the type's invariant. In invariants
+`cur.n` / `v.n` name an index of such a `var`, so a loop that grows a
+`vec` can say how long it is.
 
 ## Specifications
 

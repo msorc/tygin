@@ -169,7 +169,10 @@ fn main() {
 }
 ```
 
-Records cannot be held by arrays or `var`s directly. To keep
+A `var` can hold a record and be refilled by a call that takes and
+returns it (`v = vec_push(v, x);`, see [Records in
+`var`](loops.md#records-in-var)). Records cannot be held by arrays
+directly. To keep
 many records in an array, put them in a slot enum (`enum slot { Empty,
 Full(o: order) }`) and use `arr(slot, n)`: see
 [Arrays of linear values](arrays.md#arrays-of-linear-values). Channels carry

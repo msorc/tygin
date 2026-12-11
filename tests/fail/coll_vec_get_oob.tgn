@@ -1,0 +1,9 @@
+// expect: precondition of 'vec_get' may not hold
+// A vec with one element has no index 1.
+import "../../apps/lib/vec"
+
+fn main() {
+  let v = vec_push(vec_new(0), 7);
+  println(vec_get(v, 1));
+  free(v);
+}

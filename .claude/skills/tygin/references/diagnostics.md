@@ -121,7 +121,9 @@ error: array index may be out of bounds
 | `expected int, found float` | A float as an index, length or int argument | `to_int(x)` (truncates toward zero) |
 | `'x' is a float: floats are opaque to the solver, so they cannot appear in a static expression` | A float in `requires`/`ensures`/invariant/`assert`/a type | Test it at run time with `if`; contracts are over ints and bools |
 | `'%' works on ints only, not floats` | Float remainder | `x - y * floor(x / y)` |
-| `a 'var' holds an int, bool, str, enum or array, not box` | Records/channels cannot be `var`s | Rebind with `let r = f(r);` or keep it in a slot enum |
+| `a 'var' holds an int, bool, str, enum, array or record, not sender[int]` | Channel endpoints cannot be `var`s | Pass the endpoint along, or rebind with `let` |
+| `assigning to 'v' would leak the vec[int] it holds` | A record `var` reassigned while it still holds one | Use the old one up in the new value: `v = vec_push(v, x);`, or `free(v)` first |
+| `'v.n' is an index of 'v': it exists only in proofs` | A record's index used at run time | `vec_len(v)` (or another function/field that gives it); `v.n` is for invariants and `assert` |
 | `arrays cannot hold records directly in this version` | `arr(box, n)` | `enum slot { Empty, Full(x: box) }`, `arr(slot, n)` |
 | `arr_new cannot fill an array with a text` | Arrays of texts | A slot enum holding the text |
 | `tuples cannot be parameters; pass the parts separately` | Tuple parameter | Separate parameters |

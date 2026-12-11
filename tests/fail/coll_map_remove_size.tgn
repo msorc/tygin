@@ -1,0 +1,11 @@
+// expect: precondition of 'map_key' may not hold
+// After a removal the map may be empty, so entry 0 may not exist.
+import "../../apps/lib/map"
+
+fn main() {
+  var m = map_new(0, 0);
+  m = map_insert(m, 1, 10);
+  m = map_remove(m, 1);
+  println(map_key(m, 0));
+  free(m);
+}

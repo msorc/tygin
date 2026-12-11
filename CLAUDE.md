@@ -43,7 +43,9 @@ gets **all** of:
 `tests/run.sh` also checks every complete program (a ```` ```tygin ````
 block containing `fn main`) in `README.md`, `docs/` and the skill
 (`.claude/skills/tygin/`, checked as if one level inside the repository,
-so `import "../apps/lib/mset"` works), so these examples must verify. Use fragments without `fn main` for snippets that are not
+so `import "../apps/lib/mset"` works; docs pages are checked from a
+mirror of their own directory, so `docs/language/x.md` imports
+`"../../apps/lib/vec"`), so these examples must verify. Use fragments without `fn main` for snippets that are not
 whole programs.
 
 ## Layout
@@ -59,7 +61,7 @@ whole programs.
 | `internal/check` | `bounds.go` handles bounds on type parameters (call-site checks, archetype instances); `sig.go` elaborates signatures; `slots.go` elaborates record types and handles array contents inside records (slots, writes through fields, aliasing at calls); `group.go` elaborates all enums and records as one group (shells, indices, linearity, then fields) so they may refer to each other; `check.go` holds per-function state, `prove`, return matching and leak errors; `infer.go` handles expressions and statements, linearity, records and fields; `recover.go` holds error recovery (`recovering`, `TyErr`, poison, lenient); `enum.go` handles enums, field templates, constructors, `match`, and the n-way branch join shared with `if`; `generic.go` handles type-argument inference and instantiation; `passthru.go` infers which inputs a generic function's results are (indices through `T`); `gentype.go` handles generic enums/records and the locked type tables; `call.go` handles calls, built-ins, index unification and termination; `linarr.go` handles arrays of linear enums (element places, `replace`, `arr_new` of a payload-free variant, element tag tests, the borrowed-element `match` rule); `scc.go` builds the recursive groups (SCCs of the call graph) and checks measures across them; `chan.go` handles `spawn` and channels; `info.go` is the opt-in position table for tools (`CheckWithInfo`); `pos.go` formats cross-file line references in notes; `explain.go` explains failed proofs in user terms (measure values, failing loop paths); `text.go` handles owned texts, files, their built-ins and the built-in enums `line`/`opened`/`maybe_int`/`env`; `float.go` handles floats (mixed-operand errors, `to_float`/`to_int`/math built-ins); `ffi.go` handles extern types (`TyHandle`) and the shape check of `extern fn` signatures |
 | `internal/cgen` | emits GNU C11 (statement expressions `({ ... })`); `GenerateDebug` (`-g`) adds `#line N "abs/path.tgn"` on its own line at each function, statement, block result and match arm (`gen.line`), and maps the code after each function back to `generated.c` (`resetMarker`); erases lemmas, asserts and indices; `runtime.go` is the green-thread runtime (C), included only when a program spawns or uses channels; `text.go` is texts and files (`tl_text`, `tl_file`), included only when used; `stack.go` runs main on a large stack; `float.go` is float literals, `tl_to_int`, float printing and the math wrappers, included only when used; `ffi.go` emits extern fn prototypes (asm-labelled `tlx_` names), their `tl_` wrappers and extern types' drop functions |
 | `internal/diag` | Rust-style diagnostics with source caret and notes. `Pos.File` is "" in the root file and the path in imported files |
-| `examples/`, `apps/` | programs that must verify and run; library files that are imported live in `apps/lib/` (not run on their own) |
+| `examples/`, `apps/` | programs that must verify and run; library files that are imported live in `apps/lib/` (not run on their own), among them the standard collections `vec.tgn`, `map.tgn`, `set.tgn`, `deque.tgn` and their `option.tgn` (docs/language/collections.md; `examples/collections.tgn`) |
 | `tests/fail/` | programs that must be rejected (`tests/fail/lib/` holds files they import) |
 | `DESIGN.md`, `ROADMAP.md` | the design and its reasons (by area); what is done and the agreed order of what is next |
 | `docs/` | user documentation: `README.md` (index), `getting-started.md`, `language/*.md` (one page per feature area), `tooling.md` (imports, fmt, lsp), `diagnostics.md`, `internals.md` |
@@ -360,6 +362,20 @@ whole programs.
   `is` with `is ⇒ facts(V)` and `!is ⇒ ∨ facts(W)` (`variantFacts`:
   `where` plus payload invariants, also used by `match` for its tag);
   cgen emits `->tag` for boxed enums.
+- Record vars (`loop.go`): `varElem` accepts `TyRec`, so `var v =
+  vec_new(0); v = vec_push(v, x);` works like a var array (leak on
+  reassign, `fs.refilled`, `loopLinear`). `havoc` of a *reassigned*
+  record var gives every index fresh (`v.n`, `v.c`) plus fresh slots and
+  `tyInvariants`; one only written through fields gets fresh slots.
+  `recSym` (`slots.go`) is a record's static meaning: `fields` (slot
+  contents) and `idx` (declared indices by name, not `Extra`), so `v.n`
+  works in static positions through `conv`'s `FieldE` case
+  (`convField` returns false for a one-part path that names an index)
+  and in `assert` through `infer`'s `FieldE` case (there a real field of
+  the same name wins; in `conv` the index does), and at runtime `fieldPlace` says "'v.n' is an index
+  of 'v'". `named` renames fresh record indices and slots made by a
+  `let`/`var`/assignment to `v.n`, `v.data`. A var cannot borrow a
+  record (no `borrowedSource` for records: "cannot move borrowed").
 - Stacks (`cgen/stack.go`): C `main` runs `tl_main` via `swapcontext` on
   an `mmap(MAP_NORESERVE)` stack of `TYGIN_STACK` bytes (default 1G,
   guard page, SIGSEGV handler on a sigaltstack prints "stack overflow");
@@ -670,6 +686,10 @@ fn bump(a: &arr(int, n)) requires n > 0 ensures a[0] == old(a)[0] + 1 { a[0] = a
 fn set0(a: &arr(int, n)) requires n > 0 ensures a == old(a)[0 := 7] { a[0] = 7; }             // a[i := v]: erased update
 lemma first_le(a: arr(int), n: int, i: int) requires sorted(a, n) && 0 <= i && i < n ensures a[0] <= a[i] { }  // first_le(xs, n, 2)
 import "../apps/lib/mset"   // mset(a, n), perm(a, old(a), n), swap(a, i, j), mset_store(a, n, i, v), ...
+import "../apps/lib/vec"    // vec[T](n, c): vec_new(fill), vec_push(v, x), vec_pop(v), vec_get(v, i), vec_set(v, i, x), vec_len(v); *_int track contents
+var v = vec_new(0); for i in 0..k invariant v.n == i { v = vec_push(v, i); } ... free(v);   // a var holds a record; v.n is its index n
+import "../apps/lib/map"    // map[K: Ord, V](n, c): map_new(k0, v0), map_insert(m, k, v), map_get(m, k) -> option[V], map_has, map_remove, map_size, map_key(m, i)
+import "../apps/lib/set"    // set[T: Ord](n, c): set_new(fill), set_add, set_has, set_remove, set_size, set_at;  deque.tgn: deque_push_back/front, deque_pop_front/back
 enum list(n: nat) { Nil where n == 0, Cons(head: int, tail: list(m)) where n == m + 1 }  // linear, on the heap
 fn length(l: &list(n)) -> int(n) decreases n = match l { Nil => 0, Cons(_, t) => 1 + length(t) }  // borrowed match
 fn append(a: list(n), b: list(k)) -> list(n + k) decreases n = match a { Nil => b, Cons(h, t) => Cons(h, append(t, b)) }
@@ -737,7 +757,8 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`. Comments:
   `channel[T = pair[int, bool]]` parses only when the first type
   argument is a built-in type (`T = option[State]` would be an index
   expression; use a signature `sender[option[State]]` there).
-- `var` holds scalars, arrays and linear enums, not records or channels.
+- `var` holds scalars, arrays, linear enums and records, not channels;
+  a record `var` cannot borrow (no `var w = v` from `v: &vec[int]`).
   A borrowing list `var` starts only from a `&` parameter (or a field of
   matching one) and only walks forward. `==` on a linear enum is only the
   variant test `x == V` with a payload-free `V`.
@@ -757,6 +778,16 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`. Comments:
   types); every bound implies Copy; a bounded declaration cannot use a
   `T` value in static expressions (`requires x < y` over `T`), `match`
   on it or free it, and its `T: type` parameters are treated as linear.
+- Collections (`apps/lib/vec|map|set|deque.tgn`) are library code with
+  prefixed names (`vec_push`, `map_insert`: one plain-import
+  namespace, no methods). Their element types are `Copy`/`Ord` scalars
+  and simple enums (generic records take no records, arrays, texts or
+  linear-enum-holding arrays as type arguments). Contents of generic
+  elements are not tracked: only `vec[int]` has `vec_*_int` functions
+  with contents specs; maps/sets prove sizes (`n <= p <= n + 1`), not
+  membership or sortedness. No hash map (needs a user `Hash` bound).
+  Each constructor takes a fill value. `option.tgn` declares `option`,
+  so importers cannot declare their own.
 - Floats are opaque to the solver: no facts about float values (a
   comparison is an unknown bool, `to_int(x)` an unknown int64), no
   floats in static expressions, no `%` on floats, no float literals for

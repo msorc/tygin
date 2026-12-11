@@ -1,0 +1,9 @@
+// expect: 'v' is never
+// A vec owns its array: it must be freed or passed on.
+import "../../apps/lib/vec"
+
+fn main() {
+  var v = vec_new(0);
+  v = vec_push(v, 1);
+  println(vec_len(v));
+}

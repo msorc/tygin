@@ -16,8 +16,8 @@ import (
 
 func varElem(t Ty) bool {
 	switch t.(type) {
-	case TyInt, TyBool, TyStr, TyFloat, TyArr:
-		return true
+	case TyInt, TyBool, TyStr, TyFloat, TyArr, TyRec:
+		return true // records and arrays stay linear in a 'var'
 	case TyEnum:
 		return true // a linear one (a list) stays linear, like an array
 	}
@@ -58,7 +58,7 @@ func (fs *fstate) varStmt(s *syntax.VarS) {
 		t = fs.inferWant(s.Val, fs.annotWant(&s.Ty))
 	}
 	if !varElem(t) {
-		errf(s.Val.Info().Pos, "a 'var' holds an int, bool, str, enum or array, not %s; records and channels are linear and are passed along instead", shape(t))
+		errf(s.Val.Info().Pos, "a 'var' holds an int, bool, str, enum, array or record, not %s; channels are passed along instead", shape(t))
 	}
 	nat := false
 	if s.Ty != nil {
@@ -121,6 +121,8 @@ func (fs *fstate) assign(s *syntax.AssignS) {
 			e := diag.Errorf(s.Pos, "assigning to '%s' would leak the %s it holds", s.Name, kindWord(b.ty))
 			if _, isArr := b.ty.(TyArr); isArr {
 				e.Note("free(%s) or pass it on first, e.g. 'free(%s); %s = ...;' or '%s = grow(%s);'", s.Name, s.Name, s.Name, s.Name, s.Name)
+			} else if _, isRec := b.ty.(TyRec); isRec {
+				e.Note("free(%s) or pass it on first, e.g. '%s = update(%s);'", s.Name, s.Name, s.Name)
 			} else {
 				e.Note("use it up first: 'match %s { ... }' takes it apart, free(%s) drops it", s.Name, s.Name)
 			}
@@ -293,10 +295,18 @@ func (fs *fstate) havoc(b *binding, reassigned bool) {
 		return
 	}
 	if r, ok := b.ty.(TyRec); ok {
-		// Only the contents of its arrays change; the record satisfies
-		// its invariant after every write (see slots.go).
+		// Unless a 'var' record is reassigned, only the contents of its
+		// arrays change; the record satisfies its invariant after every
+		// write (see slots.go). A reassigned one gets fresh indices too.
 		def := fs.c.recs.at(r.Name)
 		idx := append([]static.Term(nil), r.Idx...)
+		if reassigned {
+			for i, p := range def.Params {
+				v := fs.fresh(b.name+"."+p.Display, p.S)
+				v.Names = p.Names
+				idx[i] = v
+			}
+		}
 		for _, q := range def.Paths {
 			j := def.Slots[q]
 			idx[j] = fs.fresh(b.name+"."+q, idx[j].Sort())

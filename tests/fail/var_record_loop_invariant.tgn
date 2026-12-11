@@ -1,0 +1,11 @@
+// expect: the loop invariant may not be preserved by the loop body
+// Each iteration pushes two elements, so v.n == i is wrong.
+import "../../apps/lib/vec"
+
+fn main() {
+  var v = vec_new(0);
+  for i in 0..4 invariant v.n == i {
+    v = vec_push(vec_push(v, i), i);
+  }
+  free(v);
+}

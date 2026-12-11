@@ -212,6 +212,21 @@ The full message table is in [references/diagnostics.md](references/diagnostics.
   absolute, `import "/path/to/tygin/apps/lib/mset"`) and use
   `swap(a, i, j)` and `perm(a, old(a), n)`. A complete verified sort is
   in [references/patterns.md](references/patterns.md#sorting-and-binary-search).
+- **Collections: import them, do not hand-roll them.** For a growable
+  list, a dictionary, a set or a queue, import the verified library from
+  the Tygin repository's `apps/lib/` (path relative to your file):
+  `vec.tgn` (`vec[T](n, c)`: `vec_new(fill)`, `vec_push`, `vec_pop`,
+  `vec_try_pop`, `vec_get`, `vec_set`, `vec_len`; `vec_*_int` also state
+  contents for `vec[int]`), `map.tgn` (ordered `map[K, V]`: `map_new(k0,
+  v0)`, `map_insert`, `map_get` -> `option[V]`, `map_get_or`, `map_has`,
+  `map_remove`, `map_size`, `map_key(m, i)`), `set.tgn` (`set_add`,
+  `set_has`, `set_remove`, `set_size`, `set_at`) and `deque.tgn`
+  (`deque_push_back/front`, `deque_pop_front/back`, `deque_get`). They
+  are linear records: `var v = vec_new(0); v = vec_push(v, x); ...
+  free(v);`, with `v.n` (the length index) in loop invariants. Keys and
+  elements are `Copy`/`Ord` scalars and simple enums. They import
+  `option.tgn`, so do not declare your own `option`. See
+  [references/patterns.md](references/patterns.md#collections-vec-map-set-deque).
 - **C libraries**: `extern fn f(x: int) -> (r: int) requires P ensures Q
   = "c_symbol"` binds a C function (requires proved, ensures trusted);
   `extern type conn drop "conn_close"` is a linear handle; `link "m"` /
@@ -229,9 +244,10 @@ The full message table is in [references/diagnostics.md](references/diagnostics.
   literal only: to compare or build strings use `text` (`text_eq`,
   `append_text`). No assignment to scalar fields (`r.f = v`): rebuild
   the record in its impl.
-- `var` holds ints, bools, strs, enums, arrays, texts and lists, **not
-  records or channels**: thread records through function results
-  (`let r = add(r, x);` rebinding with `let` is fine).
+- `var` holds ints, bools, strs, enums, arrays, texts, lists and
+  records, **not channels**. A record `var` changes by `r = add(r, x);`
+  (the call uses up the old one); `r.n` names its index `n` in
+  invariants.
 - Tuples only as results: `-> (a: int, b: int)`, `let (a, b) = f();`.
   No tuple parameters, no nested tuples.
 - Arrays cannot hold records, texts or arrays directly: use a slot enum

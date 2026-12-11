@@ -590,7 +590,10 @@ import "lib/stock" as stock  // qualified: stock.item, stock.take(it, 3), stock.
 ```
 
 Paths are relative to the importing file. Imports come first. Plain
-imports share one namespace (duplicate names are errors).
+imports share one namespace (duplicate names are errors). The
+repository's `apps/lib/` has the collections (`vec`, `map`, `set`,
+`deque`, `option`), `order` (generic `max`, `min`, `sort`) and `mset`
+(multisets for permutation proofs).
 
 ## Calling C
 

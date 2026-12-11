@@ -13,7 +13,7 @@ then erased. Programs compile to plain C with no runtime checks.
 | [Indexed types](language/indexed-types.md) | `int(n)`, implicit indices, `requires`/`ensures`, existential results, path facts |
 | [Arrays](language/arrays.md) | Linear arrays, borrowing, bounds proofs, element types |
 | [Specifications](language/specs.md) | Array contents in contracts, `old(a)`, `a[i := v]`, `forall`/`exists`, `==>`, `spec fn`, lemmas over arrays, multisets and permutations |
-| [Loops](language/loops.md) | `var` locals and `var` arrays, `while` with `invariant` and `decreases`, counted `for i in lo..hi`, `break`, `continue` |
+| [Loops](language/loops.md) | `var` locals, `var` arrays and records, `while` with `invariant` and `decreases`, counted `for i in lo..hi`, `break`, `continue` |
 | [Proofs](language/proofs.md) | `assert`, lemmas, axioms, termination with `decreases` |
 | [Records](language/records.md) | Linear indexed records, invariants, `impl` encapsulation, tuples |
 | [Texts and files](language/text-and-files.md) | Owned strings `text(n)` with proved byte and slice bounds, `read_line`, linear `file` handles, failed opens as values |
@@ -25,6 +25,7 @@ then erased. Programs compile to plain C with no runtime checks.
 | [Business rules](language/business-rules.md) | KYC state machines, eligibility decisions and validated input as types |
 | [Recursive enums](language/recursive-types.md) | Lists and trees: linear heap enums with indices through the recursion |
 | [Generics](language/generics.md) | Generic functions, enums and records by monomorphization; bounds (`T: Ord`, `Eq`, `Copy`, `Show`) |
+| [Collections](language/collections.md) | The standard collections in `apps/lib/`: growable `vec`, ordered `map` and `set`, `deque`, `option`; API tables and what is proved |
 | [Tooling](tooling.md) | `import` and multi-file programs, `tygin fmt`, the language server (`tygin lsp`) and editor setup |
 | [Diagnostics](diagnostics.md) | Reading errors and counterexamples |
 | [Internals](internals.md) | How the compiler is put together |

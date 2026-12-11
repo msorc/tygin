@@ -13,7 +13,8 @@ in detail today is in the "Known gaps" of [CLAUDE.md](CLAUDE.md).
 | Recursive types | linear heap enums with indices through the recursion, mutually recursive types, loops over lists, a 1 GiB lazily committed main stack | `examples/lists.tgn`, `examples/list_loops.tgn` |
 | Arrays | contents as SMT arrays, `old(a)`, `slice`, arrays of linear enums (`a[i]` borrows, `replace`) | `apps/order_book.tgn`, `examples/linear_arrays.tgn` |
 | Generics | functions, enums and records by monomorphization; indices through `T` by inferred pass-through postconditions; bounds `T: Eq`/`Ord`/`Copy`/`Show` checked at the call and once in the declaration; generic `max`/`min`/`sort` in `apps/lib/order.tgn` | `docs/language/generics.md`, `examples/bounds.tgn` |
-| Loops | `var`, `while` with `invariant`/`decreases`, `break`/`continue`, counted `for i in lo..hi` | `docs/language/loops.md` |
+| Loops | `var` (scalars, arrays, lists and records), `while` with `invariant`/`decreases`, `break`/`continue`, counted `for i in lo..hi` | `docs/language/loops.md` |
+| Collections | verified library code in `apps/lib/`: growable `vec[T]` (doubling, proved length, contents specs for `vec[int]`), ordered `map[K, V]` (sorted arrays, binary search) and `set[T]`, ring-buffer `deque[T]`, `option[T]`; held in `var`s, sizes as indices (`v.n`) | `examples/collections.tgn`, `docs/language/collections.md` |
 | Concurrency | M:N work-stealing green threads, linear channels, fair `select` with timeouts and `closed` arms, an epoll/poll(2) poller, arrays/records/lists as messages, counted channels whose `recv` never meets "no senders left" | `examples/counted.tgn`, `examples/messages.tgn` |
 | Texts and files | owned `text(n)`, `read_line`, linear files, fallible built-ins returning enums, command-line arguments (`arg_count`, `arg`) and `get_env` | `docs/language/text-and-files.md`, `examples/args.tgn` |
 | Floats | `float` (C double), opaque to the solver; IEEE arithmetic, `to_float`/`to_int` (truncating, saturating), `sqrt`, `floor`, `ceil`, `fabs`, `pow`/`exp`/`log`/trigonometry/`round`/`pi`, `parse_float`/`float_to_text`, shortest round-trip printing | `examples/floats.tgn`, `docs/language/floats.md` |
@@ -29,12 +30,14 @@ With C FFI and floats done, the first three items decide whether Tygin stays a
 verified niche language or becomes a general-purpose language that also
 verifies.
 
-1. **Standard collections and user-defined bounds.** Built-in bounds
-   (`T: Eq`, `Ord`, `Copy`, `Show`) are done; next are user-defined
+1. **User-defined bounds and the rest of the collections.** Built-in
+   bounds (`T: Eq`, `Ord`, `Copy`, `Show`) and the collection library
+   (`vec`, ordered `map`/`set`, `deque`) are done; next are user-defined
    bounds (`trait Hash { ... }`, `impl Hash for point`, resolved by
-   monomorphization), bounds on generic types, then growable vectors,
-   hash maps, sets and deques in a standard library, with specs for
-   their contents.
+   monomorphization), bounds on generic types, then a hash map, specs
+   for the contents of generic collections (membership, sortedness),
+   collections of records and linear values, and a standard-library
+   import path (`import "std/vec"`).
 2. **Function values.** Plain function pointers first (no captures:
    comparators, callbacks, `map`/`filter`), then closures. A closure that
    captures a linear value is linear itself (called once, or borrowed).
@@ -54,8 +57,8 @@ verifies.
    clocks and random numbers.)
 6. **Data structures in the type system.** Contents tracked through enum
    payloads and generic record fields; records directly as array
-   elements (with a constructor that does not copy); records and
-   channels in `var`s; tuples as parameters and nested tuples; records
+   elements (with a constructor that does not copy); channels in
+   `var`s (records are done); tuples as parameters and nested tuples; records
    and arrays as type arguments.
 7. **Language polish.** `for x in a` over arrays and lists, reverse and
    stepped ranges; method-call syntax;

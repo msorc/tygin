@@ -1,0 +1,18 @@
+// An optional value, shared by the collection libraries (vec, map, set,
+// deque). A program that imports any of them gets option, None and Some,
+// so it must not declare its own.
+
+enum option[T: type] { None, Some(value: T) }
+
+// unwrap_or gives the value, or d for None.
+fn unwrap_or[T: type](o: option[T], d: T) -> T =
+  match o { Some(v) => v, None => d }
+
+// unwrap gives the value of an option known not to be None.
+fn unwrap[T: type](o: option[T]) -> T requires o != None =
+  match o { Some(v) => v }
+
+// is_some tells whether there is a value (o == Some in a static
+// expression says the same).
+fn is_some[T: Copy](o: option[T]) -> bool =
+  match o { Some(_) => true, None => false }

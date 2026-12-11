@@ -79,6 +79,7 @@ go test ./...
 | Loops | `var i = 0; while i < n invariant i <= n decreases n - i { ...; i = i + 1; }`, with `break` and `continue` |
 | Counted loops | `for i in 0..n invariant s >= 0 { ... }`: bounds evaluated once, `i` immutable and stepped by the loop, bounds invariant and termination supplied; after the loop the invariants hold at `i == n` (for `n >= 0`) |
 | Growing buffers | `var buf = arr_new(4, 0); ... buf = grow(buf);`: a `var` can hold an array, which stays linear |
+| Collections | `import "apps/lib/vec"`; `var v = vec_new(0); for i in 0..n invariant v.n == i { v = vec_push(v, i); }`: a growable `vec[T](n, c)`, an ordered `map[K, V]`, `set[T]` and a `deque[T]` in `apps/lib/`, verified Tygin code with proved sizes (`vec_get(v, i)` needs `i < n`); a `var` holds the record, `v.n` names its length ([docs/language/collections.md](docs/language/collections.md)) |
 | Generics | `fn last[T: type](a: &arr(T, n)) -> T requires n > 0`, with `T` inferred, or `last[T = int](a)`; checked and compiled once per type (monomorphization) |
 | Bounds | `fn max[T: Ord](a: T, b: T) -> T`, `[T: Eq]`, `[T: Copy]`, `[T: Ord + Show]`: a bounded generic is checked once against its bounds (`<` on a `T: Eq` is an error in the declaration), and `max("a", "b")` is rejected at the call: "type 'str' does not satisfy 'Ord'". `apps/lib/order.tgn` has generic `max`, `min`, `clamp`, `max_of`, `sort` |
 | Green threads | `spawn worker(chunk, clone(tx));` with linear `sender[T]`/`receiver[T]` channels; arrays move into tasks, so no data races; M:N work-stealing runtime |

@@ -158,6 +158,12 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 							Note("use it in an invariant, 'decreases', 'assert' or lemma argument; at runtime, compute the value or 'match' on '%s'", v.Name))
 					}
 				}
+				if r, isRec := b.ty.(TyRec); isRec && (fs.ghost || fs.erased > 0) {
+					_, isField := fs.c.recs.at(r.Name).field(e.Field)
+					if s := fs.c.recSym(r); !isField && s.idx[e.Field] != nil {
+						return fs.staticOnly(e, "a record index")
+					}
+				}
 			}
 		}
 		t := fs.fieldPlace(e)
@@ -430,6 +436,10 @@ func (fs *fstate) fieldPlace(e *syntax.FieldE) Ty {
 	def := fs.c.recs.at(r.Name)
 	fd, ok := def.field(e.Field)
 	if !ok {
+		if v, isVar := e.X.(*syntax.VarE); isVar && fs.c.recSym(r).idx[e.Field] != nil {
+			throw(diag.Errorf(e.Pos, "'%s.%s' is an index of '%s': it exists only in proofs", v.Name, e.Field, v.Name).
+				Note("use it in an invariant, 'decreases', 'assert' or lemma argument; at runtime, read a field or call a function that gives it"))
+		}
 		errf(e.Pos, "%s has no field '%s'", r.Name, e.Field)
 	}
 	ft := fs.fieldTy(def.Params, r.Idx, fd, describe(e))
@@ -1137,6 +1147,15 @@ func (fs *fstate) named(name string, t Ty, mark int) Ty {
 			fs.assume(static.Eq(nv, tt.Count))
 			tt.Count = nv
 			t = tt
+		}
+	case TyRec:
+		// Indices and contents made by this statement are shown as
+		// fields of the name: 'v.n', 'v.data'.
+		def := fs.c.recs.at(tt.Name)
+		for i, x := range tt.Idx {
+			if v, isVar := x.(*static.Var); isVar && fs.isNew(v, mark) && i < len(def.Params) {
+				v.Display = name + "." + def.Params[i].Display
+			}
 		}
 	case TyEnum:
 		if def := fs.c.enums.at(tt.Name); def.Tagged {

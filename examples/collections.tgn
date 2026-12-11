@@ -1,0 +1,118 @@
+// The collection libraries: vec (growable vector), map (ordered map),
+// set (ordered set) and deque (double-ended queue), in apps/lib/. Each
+// is a linear record: functions take it and give it back, a 'var'
+// holds it, and free(...) drops it.
+import "../apps/lib/vec"
+import "../apps/lib/set"
+import "../apps/lib/deque"
+
+enum Fruit { Apple, Pear, Plum }
+
+// primes below n, in a vec that grows as needed. vec_push_int and
+// vec_get_int track contents, so k % p is known to divide by p >= 2.
+fn primes(n: nat) -> vec[int] {
+  var ps = vec_new(0);
+  for k in 2..n invariant forall j :: 0 <= j && j < ps.n ==> ps.data[j] >= 2 {
+    var prime = true;
+    for j in 0..vec_len(ps) invariant true {
+      let p = vec_get_int(ps, j);
+      if k % p == 0 {
+        prime = false;
+      }
+    }
+    if prime {
+      ps = vec_push_int(ps, k);
+    }
+  }
+  ps
+}
+
+// The contents of a vec[int] are tracked through vec_push_int and vec_set_int.
+fn squares(n: nat) -> vec[int] {
+  var v = vec_new(0);
+  for i in 0..n
+    invariant v.n == i && (forall k :: 0 <= k && k < i ==> v.data[k] == k * k)
+  {
+    v = vec_push_int(v, i * i);
+  }
+  if n > 3 {
+    let s = vec_get_int(v, 3);
+    assert s == 9;
+  }
+  v
+}
+
+fn print_vec(v: &vec[int](n, c)) {
+  for i in 0..vec_len(v) invariant true {
+    print(vec_get(v, i));
+    print(" ");
+  }
+  println();
+}
+
+fn main() {
+  let ps = primes(30);
+  print_vec(ps);                       // 2 3 5 7 11 13 17 19 23 29
+  let (last, rest) = vec_try_pop(ps);  // None if empty
+  println(unwrap_or(last, -1));        // 29
+  println(vec_len(rest));              // 9
+  free(rest);
+
+  let sq = squares(6);
+  print_vec(sq);              // 0 1 4 9 16 25
+  println(vec_find(sq, 16));  // 4
+  free(sq);
+
+  // A map from fruit to a count, kept sorted by key.
+  var counts = map_new(Apple, 0);
+  let basket = arr_new(7, Pear);
+  basket[0] = Plum;
+  basket[3] = Apple;
+  for i in 0..7 invariant true {
+    let f = basket[i];
+    let k = map_get_or(counts, f, 0);
+    counts = map_insert(counts, f, k + 1);
+  }
+  free(basket);
+  for i in 0..map_size(counts) invariant true {
+    print(map_key(counts, i));
+    print(": ");
+    println(map_val(counts, i));  // Apple: 1, Pear: 5, Plum: 1
+  }
+  match map_get(counts, Plum) {
+    Some(k) => println(k),  // 1
+    None => println("no plums"),
+  }
+  counts = map_remove(counts, Pear);
+  println(map_has(counts, Pear));  // false
+  free(counts);
+
+  // The distinct remainders mod 7.
+  var seen = set_new(0);
+  for i in 0..50 invariant true {
+    seen = set_add(seen, i * i % 7);
+  }
+  println(set_size(seen));  // 4: 0 1 2 4
+  if set_size(seen) > 0 {
+    println(set_at(seen, set_size(seen) - 1));  // 4
+  }
+  free(seen);
+
+  // A deque as a sliding window over the last three values.
+  var win = deque_new(0);
+  var total = 0;
+  for i in 1..10 invariant win.n <= 3 {
+    win = deque_push_back(win, i);
+    total = total + i;
+    if deque_len(win) > 3 {
+      let (old, w) = deque_pop_front(win);
+      total = total - old;
+      win = w;
+    }
+  }
+  println(total);  // 7 + 8 + 9 = 24
+  win = deque_push_front(win, 0);
+  println(deque_front(win));  // 0
+  println(deque_back(win));   // 9
+  free(win);
+}

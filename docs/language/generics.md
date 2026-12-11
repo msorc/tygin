@@ -150,6 +150,11 @@ their arguments with its index, through the inferred pass-through facts;
 array of a generic `T` are not described (contents are tracked only for
 int and bool arrays, and a bounded declaration cannot mention them).
 
+The [collections](collections.md) (`vec`, `map`, `set`, `deque` in
+`apps/lib/`) are generic records built the same way: `type vec[T:
+type](n, c) { data: arr(T, c), size: int(n) }` with bounded functions
+in its `impl`.
+
 Bounds are not allowed on the type parameters of generic enums and
 records yet (`enum box[T: Ord]` is an error); put them on the functions
 that need them. User-defined bounds (traits) are not there yet.

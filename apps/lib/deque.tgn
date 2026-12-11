@@ -1,0 +1,83 @@
+// Double-ended queues: a deque[T](n, c) holds n elements in a ring
+// buffer of capacity c (0 <= n <= c, c > 0), starting at 'head'. Pushes
+// and pops at both ends are O(1) (amortized when the buffer doubles).
+// Linear like every record: the push and pop functions take it and give
+// it back, and free(d) drops it. In a loop invariant, d.n is its length.
+
+type deque[T: type](n, c) requires 0 <= n && n <= c && c > 0 {
+  buf: arr(T, c),
+  head: nat,
+  size: int(n),
+}
+
+impl deque {
+  // deque_new makes an empty deque with room for 8. fill is for unused
+  // slots; it is never read back.
+  fn deque_new[T: Copy](fill: T) -> deque[T](0, 8) =
+    deque { buf: arr_new(8, fill), head: 0, size: 0 }
+
+  // grown is d in a buffer twice as large, from index 0 (x fills the
+  // rest).
+  fn grown[T: Copy](d: deque[T](n, c), x: T) -> deque[T](n, 2 * c) {
+    let deque { buf: b, head: h, size: s } = d;
+    let e = arr_new(2 * c, x);
+    for i in 0..s invariant true {
+      e[i] = b[(h + i) % len(b)];
+    }
+    free(b);
+    deque { buf: e, head: 0, size: s }
+  }
+
+  // roomy is d with room for one more element: d itself, or grown.
+  fn roomy[T: Copy](d: deque[T](n, c), x: T) -> deque[T](n, m) ensures n < m =
+    if d.size < len(d.buf) { d } else { grown(d, x) }
+
+  // deque_push_back adds x at the back.
+  fn deque_push_back[T: Copy](d: deque[T](n, c), x: T) -> deque[T](n + 1, _) {
+    let deque { buf: b, head: h, size: s } = roomy(d, x);
+    b[(h + s) % len(b)] = x;
+    deque { buf: b, head: h, size: s + 1 }
+  }
+
+  // deque_push_front adds x at the front.
+  fn deque_push_front[T: Copy](d: deque[T](n, c), x: T) -> deque[T](n + 1, _) {
+    let deque { buf: b, head: h, size: s } = roomy(d, x);
+    let h2 = (h + len(b) - 1) % len(b);
+    b[h2] = x;
+    deque { buf: b, head: h2, size: s + 1 }
+  }
+
+  // deque_pop_front takes the first element off a non-empty deque.
+  fn deque_pop_front[T: Copy](d: deque[T](n, c)) -> (T, deque[T](n - 1, c))
+    requires n > 0
+  {
+    let deque { buf: b, head: h, size: s } = d;
+    let x = b[h % len(b)];
+    let h2 = (h + 1) % len(b);
+    (x, deque { buf: b, head: h2, size: s - 1 })
+  }
+
+  // deque_pop_back takes the last element off a non-empty deque.
+  fn deque_pop_back[T: Copy](d: deque[T](n, c)) -> (T, deque[T](n - 1, c))
+    requires n > 0
+  {
+    let deque { buf: b, head: h, size: s } = d;
+    let x = b[(h + s - 1) % len(b)];
+    (x, deque { buf: b, head: h, size: s - 1 })
+  }
+}
+
+// deque_get reads the i-th element from the front.
+fn deque_get[T: Copy](d: &deque[T](n, c), i: int) -> T
+  requires 0 <= i && i < n
+= d.buf[(d.head + i) % len(d.buf)]
+
+// deque_front and deque_back read the ends of a non-empty deque.
+fn deque_front[T: Copy](d: &deque[T](n, c)) -> T requires n > 0 =
+  deque_get(d, 0)
+
+fn deque_back[T: Copy](d: &deque[T](n, c)) -> T requires n > 0 =
+  deque_get(d, d.size - 1)
+
+// deque_len is the number of elements.
+fn deque_len[T: Copy](d: &deque[T](n, c)) -> int(n) = d.size
