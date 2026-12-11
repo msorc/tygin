@@ -1,0 +1,87 @@
+// Ghost vars: 'ghost var x = e;' is a ghost that changes, by the
+// erased assignment 'ghost x = e;'. Like a 'var', a branch joins it and
+// a loop forgets it except for its invariant. It holds an int, a bool
+// or int/bool contents, and has no code: runtime code cannot read it.
+import "std/mset"
+
+// Clamps negatives to zero. 'clamped' counts the writes, which the
+// program never needs at run time, and the invariant ties the count to
+// the multiset: each write turned one negative into one more zero.
+fn clamp(a: &arr(int, n))
+  ensures mset(a, n)[0] >= mset(old(a), n)[0]
+  ensures forall k :: 0 <= k && k < n ==> a[k] >= 0
+{
+  ghost var clamped = 0;
+  for i in 0..n
+    invariant 0 <= clamped && clamped <= i
+    invariant mset(a, n)[0] == mset(old(a), n)[0] + clamped
+    invariant forall k :: 0 <= k && k < i ==> a[k] >= 0
+    invariant forall k :: i <= k && k < n ==> a[k] == old(a)[k]
+  {
+    if a[i] < 0 {
+      mset_store(a, n, i, 0);
+      a[i] = 0;
+      ghost clamped = clamped + 1;
+    }
+  }
+}
+
+// The index of x, or n. 'probes' counts the elements looked at: at
+// most n, whether the loop ends or breaks.
+fn index_of(a: &arr(int, n), x: int) -> (r: int)
+  ensures 0 <= r && r <= n
+  ensures r < n ==> a[r] == x
+{
+  ghost var probes = 0;
+  var i = 0;
+  while i < n
+    invariant 0 <= i && i <= n && probes == i
+    decreases n - i
+  {
+    ghost probes = probes + 1;
+    if a[i] == x {
+      break;
+    }
+    i = i + 1;
+  }
+  assert probes <= n;
+  i
+}
+
+// A ghost var of contents follows the writes made to a copy: 'want'
+// is updated with [i := v] next to each write, and the invariant says
+// the copy is what was planned.
+fn doubled(a: &arr(int, n)) -> arr(int, n)
+  ensures forall k :: 0 <= k && k < n ==> result[k] == 2 * a[k]
+{
+  let b = arr_new(n, 0);
+  ghost var want = b;
+  for i in 0..n
+    invariant b == want
+    invariant forall k :: 0 <= k && k < i ==> want[k] == 2 * a[k]
+  {
+    b[i] = 2 * a[i];
+    ghost want = want[i := 2 * a[i]];
+  }
+  b
+}
+
+fn main() {
+  let a = arr_new(5, 0);
+  a[0] = 3;
+  a[1] = -4;
+  a[2] = 7;
+  a[3] = -1;
+  a[4] = 7;
+  clamp(a);
+  for x in a {
+    print(x);
+    print(" ");
+  }
+  println();
+  println(index_of(a, 7));
+  let d = doubled(a);
+  println(d[2]);
+  free(d);
+  free(a);
+}

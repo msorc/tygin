@@ -106,7 +106,7 @@ func (a *App) Sort() Sort {
 		return a.Args[1].Sort()
 	case "select":
 		return ElemOf(a.Args[0].Sort())
-	case "store":
+	case "store", "seg":
 		return a.Args[0].Sort()
 	case "const":
 		return ArrayOf(a.Args[0].Sort())
@@ -124,6 +124,10 @@ func Store(arr, i, v Term) Term {
 	return &App{Op: "store", Args: []Term{arr, i, v}}
 }
 func Const(v Term) Term { return &App{Op: "const", Args: []Term{v}} }
+
+// Seg is the slice arr[lo..hi] of contents: element k is arr[lo + k]
+// for 0 <= k < hi - lo, and 0 elsewhere (seg.go has the encoding).
+func Seg(arr, lo, hi Term) Term { return &App{Op: "seg", Args: []Term{arr, lo, hi}} }
 
 // TruncDiv is C's truncating division a / b. Messages show "a / b"; the
 // solver sees its expansion over SMT's Euclidean div (see expand).
@@ -306,6 +310,9 @@ func (a *App) SMT() string {
 	if op == "/" || op == "%" {
 		return a.expand().SMT()
 	}
+	if op == "seg" {
+		op = segFun(a.Args[0].Sort())
+	}
 	if op == "~" || BitOps[op] || IsWrapOp(op) {
 		return a.bitSMT() // bits.go
 	}
@@ -412,6 +419,8 @@ func (a *App) String() string {
 		return wrap(a.Args[0], precAtom) + "[" + a.Args[1].String() + "]"
 	case "store":
 		return wrap(a.Args[0], precAtom) + "[" + a.Args[1].String() + " := " + a.Args[2].String() + "]"
+	case "seg":
+		return wrap(a.Args[0], precAtom) + "[" + a.Args[1].String() + ".." + a.Args[2].String() + "]"
 	case "const":
 		return "[" + a.Args[0].String() + ", ...]"
 	}

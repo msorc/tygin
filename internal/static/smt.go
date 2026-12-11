@@ -25,7 +25,8 @@ type Result int
 const (
 	Valid Result = iota
 	Invalid
-	Unknown
+	Unknown // the solver gave up at once (quantifiers, nonlinear arithmetic)
+	Timeout // the solver ran out of time (Solver.TimeoutMs)
 )
 
 // Solver discharges proof obligations by calling an external SMT
@@ -177,6 +178,17 @@ func (p *proc) run(body string, deadline time.Duration) (string, error) {
 		}
 		text += "\n" + strings.TrimSpace(out)
 	}
+	if text == "unknown" {
+		// Out of time, or given up at once? The message differs.
+		if _, err := io.WriteString(p.in, "(get-info :reason-unknown)\n(echo \""+doneMark+"\")\n"); err != nil {
+			return "", err
+		}
+		out, err := p.readUntilMark(deadline)
+		if err != nil {
+			return "", err
+		}
+		text += "\n" + strings.TrimSpace(out)
+	}
 	return text, nil
 }
 
@@ -216,6 +228,52 @@ func (s *Solver) Check(vars []*Var, hyps []Term, goal Term) (Result, map[string]
 	if b, ok := goal.(BoolC); ok && b.V {
 		return Valid, nil, nil
 	}
+	if !hasSeg(goal) && !hasSegAny(hyps) {
+		return s.check(vars, hyps, goal)
+	}
+	// Slices (seg.go): reads become reads of the array; the slices left
+	// are macros.
+	lowered := make([]Term, len(hyps))
+	for i, h := range hyps {
+		lowered[i] = lowerSeg(h)
+	}
+	goal = lowerSeg(goal)
+	r, m, err := s.check(vars, lowered, goal)
+	if err != nil || r != Unknown || hasSeg(goal) {
+		return r, m, err
+	}
+	// Z3 gives up at once when the facts apply an uninterpreted function
+	// to a slice (mset(a[lo..hi], n)): it has no model for it. A goal
+	// that does not mention slices is asked again without those facts:
+	// proved, it holds (fewer facts); refuted, the model is a
+	// counterexample to the facts without them (PartialModel).
+	var kept []Term
+	for _, h := range lowered {
+		if !hasSeg(h) {
+			kept = append(kept, h)
+		}
+	}
+	r2, m2, err2 := s.check(vars, kept, goal)
+	switch {
+	case err2 != nil:
+	case r2 == Valid:
+		return Valid, nil, nil
+	case r2 == Invalid:
+		if m2 == nil {
+			m2 = map[string]string{}
+		}
+		m2[PartialModel] = "slices"
+		return Invalid, m2, nil
+	}
+	return r, m, err
+}
+
+// PartialModel is a key in a counterexample model whose facts left out
+// those about slices of arrays (see Check).
+const PartialModel = "#partial"
+
+// check is Check after slices have been lowered.
+func (s *Solver) check(vars []*Var, hyps []Term, goal Term) (Result, map[string]string, error) {
 	used := map[string]*Var{}
 	for _, h := range hyps {
 		FreeVars(h, used)
@@ -233,7 +291,9 @@ func (s *Solver) Check(vars []*Var, hyps []Term, goal Term) (Result, map[string]
 		}
 		fmt.Fprintf(&body, "(assert %s)\n", h.SMT())
 	}
-	decls, facts := bitSupport(append(append([]Term(nil), hyps...), goal)) // bits.go
+	all := append(append([]Term(nil), hyps...), goal)
+	decls, facts := bitSupport(all)           // bits.go
+	decls = append(decls, segSupport(all)...) // seg.go
 	for _, f := range facts {
 		fmt.Fprintf(&body, "(assert %s)\n", f)
 	}
@@ -318,15 +378,20 @@ func (s *Solver) Check(vars []*Var, hyps []Term, goal Term) (Result, map[string]
 		res = cached{Valid, nil}
 	case "sat":
 		res = cached{Invalid, parseModel(rest)}
-	case "unknown", "timeout":
+	case "unknown":
 		res = cached{Unknown, nil}
+		if strings.Contains(rest, "timeout") || strings.Contains(rest, "canceled") {
+			res.r = Timeout // the reason, asked for after 'unknown'
+		}
+	case "timeout":
+		res = cached{Timeout, nil}
 	default:
 		return Unknown, nil, fmt.Errorf("unexpected solver output: %s\n--- query ---\n%s", text, script)
 	}
 	s.mu.Lock()
 	s.cache[script] = res
 	s.mu.Unlock()
-	if res.r != Unknown { // timeouts depend on the machine; never keep them
+	if res.r != Unknown && res.r != Timeout { // they depend on the machine; never keep them
 		s.storeDisk(script, res)
 	}
 	return back(res)
@@ -466,7 +531,7 @@ func (s *Solver) ask(script string) string {
 		}
 	}
 	// Inside (push) like the pooled processes, so the answer is the same.
-	full := fmt.Sprintf("(set-option :produce-models true)\n(set-option :timeout %d)\n(push 1)\n%s(check-sat)\n(get-model)\n", s.TimeoutMs, script)
+	full := fmt.Sprintf("(set-option :produce-models true)\n(set-option :timeout %d)\n(push 1)\n%s(check-sat)\n(get-info :reason-unknown)\n(get-model)\n", s.TimeoutMs, script)
 	cmd := exec.Command(s.Path, "-in", "-smt2")
 	cmd.Stdin = strings.NewReader(full)
 	var out bytes.Buffer

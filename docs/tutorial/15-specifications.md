@@ -266,9 +266,20 @@ bounds from a fact about counting.
 and sometimes you want "the contents before this step" in the middle of
 a function. `ghost let s = a;` takes an erased snapshot: later writes
 change `a`, never `s`. Ghosts hold ints, bools and int/bool/simple-enum contents,
-are immutable, and runtime code cannot read them. We use one in the
-next section to say "the sorted array is a rearrangement of what was
-there before sorting".
+and runtime code cannot read them. We use one in the next section to
+say "the sorted array is a rearrangement of what was there before
+sorting".
+
+A `ghost let` names one value. For a count or a running total that only
+the proof needs, use a `ghost var`, changed by the erased assignment
+`ghost k = k + 1;` and kept through loops by their invariants like any
+`var` ([Ghost vars](../language/proofs.md#ghost-vars)).
+
+In specifications, `a[lo..hi]` is the part `a[lo]`, ..., `a[hi - 1]`
+as contents of its own, so `sorted(a[lo..hi], hi - lo)` says a part is
+sorted with the `sorted` above, and `perm(a[lo..hi], old(a)[lo..hi], hi
+- lo)` that a routine only rearranged that part
+([Slices](../language/specs.md#slices-aij)).
 
 ## Multisets and permutations
 
@@ -400,10 +411,13 @@ error: assertion may not hold
   |          ^
   = 'assert' is checked at compile time and erased from the program
   = cannot prove: a * a * a + b * b * b != c * c * c
-  = the solver gave up (timeout or nonlinear arithmetic); an 'assert' or a lemma call may help
+  = the solver ran out of time (5s) without an answer: the goal may hold, but it is too hard as stated
+  = break it into steps the solver can take one at a time: 'assert' the intermediate facts, call a lemma for the hard part, or state a 'forall' only over the range you use
 ```
 
-"Gave up" is not "false": there is no counterexample line. Your
+"Ran out of time" is not "false": there is no counterexample line. (A
+goal the solver gives up on at once, without searching to the limit,
+says "the solver gave up without a counterexample" instead.) Your
 options, in order of preference: break the step into smaller `assert`s
 the solver can take one at a time; prove a helper lemma by induction;
 weaken what you claim; or, when the fact is a known theorem, state it

@@ -1,0 +1,8 @@
+// expect: a ghost's contents change as a whole: write 'ghost s = s[i := v];'
+// Ghost contents are a value, not an array: update them with [i := v].
+fn main() {
+  let a = arr_new(2, 0);
+  ghost var s = a;
+  ghost s[0] = 1;
+  free(a);
+}

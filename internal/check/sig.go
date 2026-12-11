@@ -195,6 +195,16 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 		v := conv(e.Val, look, implicit)
 		wantSort(e.Val, v, static.ElemOf(arr.Sort()))
 		return static.Store(arr, i, v)
+	case *syntax.SliceE:
+		arr := conv(e.Arr, look, implicit)
+		if !arr.Sort().IsArray() {
+			errf(e.Arr.Info().Pos, "only the contents of an int, bool or simple-enum array can be sliced with [i..j]")
+		}
+		lo := conv(e.Lo, look, implicit)
+		wantSort(e.Lo, lo, static.SInt)
+		hi := conv(e.Hi, look, implicit)
+		wantSort(e.Hi, hi, static.SInt)
+		return static.Seg(arr, lo, hi)
 	case *syntax.CallE:
 		if e.Name == "old" && len(e.Args) == 1 {
 			if v, ok := e.Args[0].(*syntax.VarE); ok {

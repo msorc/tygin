@@ -610,9 +610,32 @@ checked as erased code and `x` is bound to its index term (a fresh
 variable equal to it, for contents). Because array writes rebind the
 array's contents to a new term (SSA style), a ghost of an array is a
 snapshot for free; nothing is copied, at compile time or at runtime. A
-ghost is immutable and readable only in erased code. Not yet: slices of
-contents in specs (a shifted array needs a quantified definition, which
-turns failing proofs into timeouts) and facts about floats, which stay
+ghost is readable only in erased code. A `ghost var` is a ghost with the
+rules of a `var` (its binding's type is its current value, so branches
+join it and loops havoc it), changed only by `ghost x = e;`: the
+assignment says it is erased, so no statement that looks like code
+lacks code, and a plain `x = e` to it (or `ghost x = e` to a runtime
+var) is an error rather than a silent change of meaning.
+
+A slice `a[i..j]` is a contents term (`seg(a, i, j)`), so it works in
+signatures, where no side fact could be kept, and everywhere contents
+do. The solver sees a total macro (a lambda: `a[i + k]` in range, 0
+outside), so equal slices are equal arrays and a write into the array is
+a write into the slice by the array theory, with no quantifier. Reads of
+a slice are rewritten into reads of the array before a query (a bound
+variable read through a slice is shifted), so a quantified spec fn over
+a slice is instantiated from the goal's own terms. Measured against an
+uninterpreted seg with guarded axioms and against a constant per slice
+with guarded definitions (the runtime `slice`'s form): those made
+failing proofs time out (up to 10 s), the macro answers in milliseconds.
+Its one gap: Z3 builds no model for an uninterpreted function of a
+lambda, so failing goals about `mset(a[i..j], n)` get a quick "gave up";
+other goals are then asked again without those facts, and a model of
+that is shown as a counterexample marked as such.
+
+A goal the solver cannot decide says whether it ran out of time (it may
+hold; split it) or gave up at once (quantifiers, nonlinear arithmetic):
+the solver's `:reason-unknown` tells them apart. Facts about floats stay
 opaque.
 
 ## Concurrency

@@ -160,6 +160,14 @@ type (
 		Node
 		Arr, Idx, Val Expr
 	}
+	// SliceE is the static sequence slice a[i..j]: the contents
+	// a[i], ..., a[j-1], shifted to start at index 0. It is erased
+	// (specifications, ghosts and lemma arguments only); at run time a
+	// copy is slice(a, i, j).
+	SliceE struct {
+		Node
+		Arr, Lo, Hi Expr
+	}
 	IfE struct {
 		Node
 		Cond       Expr
@@ -354,13 +362,18 @@ type VarS struct {
 	Name string
 	Ty   TypeExpr // optional; 'nat' is kept on every assignment
 	Val  Expr
+	// Ghost: 'ghost var x = e;' is a mutable ghost (an int, a bool or
+	// array contents), changed only by 'ghost x = e;'. Erased; no code.
+	Ghost bool
 }
 
-// AssignS updates a 'var': i = i + 1;
+// AssignS updates a 'var': i = i + 1; with Ghost, 'ghost x = e;'
+// updates a ghost var (erased).
 type AssignS struct {
-	Pos  diag.Pos
-	Name string
-	Val  Expr
+	Pos   diag.Pos
+	Name  string
+	Val   Expr
+	Ghost bool
 }
 
 // SpawnS: spawn f(args); runs the call as a new green thread.

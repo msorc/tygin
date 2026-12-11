@@ -37,10 +37,14 @@ or becomes a general-purpose language that also verifies.
    arithmetic of its own, not a range); conversions between `arr(u8)`,
    `arr(int)` and `text`; identities of `x & y` between two unknowns
    (only facts today: bounds and signs).
-5. **Specifications.** Sequence slices in specs (`sorted(a[i..j])`,
-   kept stable for the solver), `ghost var`s.
+5. **Specifications.** Counterexamples for failing goals about an
+   uninterpreted spec fn of a slice (`perm(a[i..j], ...)`, `mset` of a
+   slice: Z3 builds no model of a function of a lambda, so they "give
+   up" at once); slices that carry their length (`sorted(a[i..j])`
+   without `j - i`); bounds of a slice proved where it is written
+   (`0 <= i <= j <= n`; today the spec must state them).
 6. **Tooling.** Versioned packages (manifest, lock file); benchmarks; proofs stable across solver versions,
-   with clear timeout messages and proof hints; Windows and
+   with proof hints; Windows and
    cross-compilation.
 7. **Diagnostics and rough edges found while writing the tutorial.**
    Messages still open (not reproduced or deep): note and

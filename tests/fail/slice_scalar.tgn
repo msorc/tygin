@@ -1,0 +1,9 @@
+// expect: only the contents of an int, bool or simple-enum array can be sliced with [i..j]
+// Only array contents have slices.
+fn f(x: int) requires x > 0 {
+  assert x[0..1] == x[0..1];
+}
+
+fn main() {
+  f(1);
+}

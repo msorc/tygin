@@ -1,0 +1,18 @@
+// expect: counterexample, ignoring the facts that apply spec fns to slices a[i..j]:
+// Facts about mset(a[lo..hi], n) leave the solver without a model; a
+// goal that does not need them is refuted without them.
+import "std/mset"
+
+fn keep(a: &arr(int, n), b: &arr(int, m), lo: int, hi: int)
+  requires 0 <= lo && lo <= hi && hi <= n && hi <= m && perm(a[lo..hi], b[lo..hi], hi - lo)
+{
+  assert hi - lo >= 2;
+}
+
+fn main() {
+  let a = arr_new(4, 0);
+  let b = arr_new(4, 0);
+  keep(a, b, 0, 3);
+  free(a);
+  free(b);
+}

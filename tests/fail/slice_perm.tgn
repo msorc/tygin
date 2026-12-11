@@ -1,0 +1,18 @@
+// expect: it finds none for an uninterpreted spec fn of a slice
+// A swap outside the slice is a swap of a slice element with the
+// outside: the slice's multiset changes. The solver gives up at once
+// (no counterexample for mset of a slice), never at the timeout.
+import "std/mset"
+
+fn swap_out(a: &arr(int, n), lo: int, hi: int, p: int, q: int)
+  requires 0 <= lo && lo <= p && p < hi && 0 <= q && q < n && hi <= n
+  ensures perm(a[lo..hi], old(a)[lo..hi], hi - lo)
+{
+  swap(a, p, q);
+}
+
+fn main() {
+  let a = arr_new(4, 0);
+  swap_out(a, 0, 2, 0, 3);
+  free(a);
+}

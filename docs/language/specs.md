@@ -51,6 +51,83 @@ fn bump(a: &arr(int, n)) requires n > 0 ensures a == old(a)[0 := old(a)[0] + 1] 
 every index. Updates chain: `a[i := a[j]][j := a[i]]` is `a` with `i`
 and `j` swapped.
 
+### Slices: `a[i..j]`
+
+In erased positions, `a[i..j]` is the contents `a[i], ..., a[j - 1]`
+shifted to start at index 0 (element `k` is `a[i + k]`, and it is `0`,
+or `false`, outside `0..j - i`). It is contents like `a` or `old(a)`, so
+every spec fn and lemma that takes contents and a length works on a part
+of an array, with no ranged copy of it (`sorted_range(a, i, j)`).
+Slices of simple-enum arrays are their tags, like the arrays
+(`all_on(a[lo..hi], hi - lo)` with `spec fn all_on(a: arr(Light), n:
+int)`; `examples/enum_contents.tgn`):
+
+```tygin
+import "std/mset"
+
+spec fn sorted(a: arr(int), n: int) -> bool =
+  forall i, j :: 0 <= i && i <= j && j < n ==> a[i] <= a[j]
+
+fn find(a: &arr(int, n), lo: int, hi: int, x: int) -> (r: int)
+  requires 0 <= lo && lo <= hi && hi <= n && sorted(a[lo..hi], hi - lo)
+  ensures lo <= r && r <= hi && (forall k :: lo <= k && k < r ==> a[k] < x)
+{
+  var l = lo;
+  var h = hi;
+  while l < h
+    invariant lo <= l && l <= h && h <= hi
+    invariant forall k :: lo <= k && k < l ==> a[k] < x
+    decreases h - l
+  {
+    let m = l + (h - l) / 2;
+    if a[m] < x {
+      l = m + 1;
+    } else {
+      h = m;
+    }
+  }
+  l
+}
+
+// Swapping inside a part keeps the part's elements.
+fn swap_in(a: &arr(int, n), lo: int, hi: int, p: int, q: int)
+  requires 0 <= lo && lo <= p && p < hi && lo <= q && q < hi && hi <= n
+  ensures perm(a[lo..hi], old(a)[lo..hi], hi - lo)
+{
+  mset_swap(a[lo..hi], hi - lo, p - lo, q - lo);  // the swap, inside the slice
+  swap(a, p, q);
+}
+
+fn main() {
+  let a = arr_new(6, 0);
+  for i in 0..6 invariant forall k :: 0 <= k && k < i ==> a[k] == 2 * k {
+    a[i] = 2 * i;
+  }
+  println(find(a, 1, 5, 5));
+  swap_in(a, 1, 5, 1, 4);
+  println(a[1]);
+  free(a);
+}
+```
+
+The length is written out (`sorted(a[lo..hi], hi - lo)`): slices are
+contents, which carry no length. Bounds are not checked: a slice past
+the end of the array reads whatever the contents hold there (an array's
+contents beyond its length are unknown), so state the bounds in the
+`requires` as above. A slice is erased; at run time
+`slice(a, i, j)` makes an owned copy.
+
+For the solver a read of a slice is a read of the array (`a[lo..hi][k]`
+is `a[lo + k]` in range), so quantified spec fns over slices are proved
+and refuted as fast as over whole arrays, with counterexamples. One
+exception: when a fact applies an uninterpreted spec fn such as `mset`
+to a slice (any `perm(a[lo..hi], ...)`), Z3 cannot build a
+counterexample. A failing goal about the slice then says "the solver
+gave up" at once (check the lemma calls about the slice), and a goal
+that does not need such facts gets a counterexample computed without
+them, marked "ignoring the facts that apply spec fns to slices". See
+`examples/spec_slices.tgn`.
+
 ### Calls and `old(a)`
 
 A function that borrows `a: &arr(int, n)` may or may not write it. The
@@ -362,12 +439,10 @@ read is some value of the element type), so they have no multisets.
   separately. A lemma's `arr(Color)` knows nothing of the tag range.
 - Multisets are for `int` and simple-enum arrays (`mset`) and `bool`
   arrays (`trues`), not `str` arrays.
-- There are no slices of contents in specs (`sorted(a[i..j], ...)`):
-  pass the bounds to the spec fn instead (`sorted_range(a, i, j)`). A
-  shifted copy needs a quantified definition, which the solver handles
-  poorly when a proof fails (it times out instead of giving a
-  counterexample); runtime `slice(a, i, j)` gives a new array whose
-  contents are known.
+- Slices `a[i..j]` carry no length (pass `j - i`), are not checked
+  against the array's bounds, and get no counterexample for goals about
+  an uninterpreted spec fn of them (`mset`, so `perm`): the solver gives
+  up at once instead.
 - Floats are opaque to the solver: a spec cannot state facts about
   `float` values (see [Floats](floats.md)).
 - Quantifier reasoning can fail (or be slow) where a human sees the proof

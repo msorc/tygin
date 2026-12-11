@@ -878,6 +878,8 @@ func startsWithMinus(n any) bool {
 			e = x.Arr
 		case *syntax.UpdE:
 			e = x.Arr
+		case *syntax.SliceE:
+			e = x.Arr
 		case *syntax.TryE:
 			e = x.X
 		case *syntax.FieldE:
@@ -902,6 +904,9 @@ func (p *printer) stmt(s syntax.Stmt, lastNoResult bool, nxt any) {
 		p.exprWrap(s.Val)
 		p.write(";")
 	case *syntax.VarS:
+		if s.Ghost {
+			p.write("ghost ")
+		}
 		p.write("var " + s.Name)
 		if s.Ty != nil {
 			p.write(": " + p.typ(s.Ty))
@@ -910,6 +915,9 @@ func (p *printer) stmt(s syntax.Stmt, lastNoResult bool, nxt any) {
 		p.exprWrap(s.Val)
 		p.write(";")
 	case *syntax.AssignS:
+		if s.Ghost {
+			p.write("ghost ")
+		}
 		p.write(s.Name + " = ")
 		p.exprWrap(s.Val)
 		p.write(";")
@@ -1237,6 +1245,13 @@ func (p *printer) bare(e syntax.Expr) {
 		p.expr(e.Idx)
 		p.write(" := ")
 		p.expr(e.Val)
+		p.write("]")
+	case *syntax.SliceE:
+		p.postfixOperand(e.Arr)
+		p.write("[")
+		p.expr(e.Lo)
+		p.write("..")
+		p.expr(e.Hi)
 		p.write("]")
 	case *syntax.FieldE:
 		p.postfixOperand(e.X)

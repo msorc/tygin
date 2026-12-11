@@ -49,6 +49,70 @@ func answer(text string) string {
 	return strings.TrimSpace(first)
 }
 
+// A query the solver cannot finish in time answers Timeout, both from
+// a pooled process and from the one-shot fallback, so the checker can
+// say "ran out of time" rather than "gave up".
+func TestTimeoutAnswer(t *testing.T) {
+	t.Setenv("TYGIN_CACHE", "off")
+	for _, oneShot := range []bool{false, true} {
+		s, err := NewSolver()
+		if err != nil {
+			t.Skip(err)
+		}
+		s.TimeoutMs = 300
+		s.OneShot = oneShot
+		x := &Var{ID: "x", S: SInt}
+		y := &Var{ID: "y", S: SInt}
+		z := &Var{ID: "z", S: SInt}
+		cube := func(v Term) Term { return Bin("*", v, Bin("*", v, v)) }
+		hyps := []Term{Bin(">", x, Int(0)), Bin(">", y, Int(0)), Bin(">", z, Int(0))}
+		goal := Not(Eq(Bin("+", cube(x), cube(y)), cube(z)))
+		r, _, err := s.Check([]*Var{x, y, z}, hyps, goal)
+		s.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r != Timeout {
+			t.Errorf("one-shot %v: got %v, want Timeout", oneShot, r)
+		}
+	}
+}
+
+// Slices are total lambdas: a failing slice proof gets a model (not
+// 'unknown'), and a write into the array is a write into the slice.
+func TestSegAnswers(t *testing.T) {
+	t.Setenv("TYGIN_CACHE", "off")
+	s, err := NewSolver()
+	if err != nil {
+		t.Skip(err)
+	}
+	defer s.Close()
+	a := &Var{ID: "a", S: SArrInt}
+	i := &Var{ID: "i", S: SInt}
+	j := &Var{ID: "j", S: SInt}
+	p := &Var{ID: "p", S: SInt}
+	vars := []*Var{a, i, j, p}
+	in := []Term{Bin("<=", Int(0), i), Bin("<=", i, p), Bin("<", p, j)}
+	// Element 0 of a[i..j] is a[i] (valid) but not a[0] (refuted).
+	if r, _, _ := s.Check(vars, in, Eq(Select(Seg(a, i, j), Int(0)), Select(a, i))); r != Valid {
+		t.Errorf("a[i..j][0] == a[i]: got %v, want Valid", r)
+	}
+	if r, _, _ := s.Check(vars, in, Eq(Select(Seg(a, i, j), Int(0)), Select(a, Int(0)))); r != Invalid {
+		t.Errorf("a[i..j][0] == a[0]: got %v, want Invalid", r)
+	}
+	// A store at p inside the slice is a store at p - i into it.
+	got := Seg(Store(a, p, Int(7)), i, j)
+	want := Store(Seg(a, i, j), Bin("-", p, i), Int(7))
+	if r, _, _ := s.Check(vars, in, Eq(got, want)); r != Valid {
+		t.Errorf("slice of a store: got %v, want Valid", r)
+	}
+	// Refuting an equality of whole arrays needs a model of the lambda,
+	// which Z3 may not build: then it gives up at once (not a timeout).
+	if r, _, _ := s.Check(vars, in[:2], Eq(got, want)); r == Valid || r == Timeout {
+		t.Errorf("slice of a store anywhere: got %v, want Invalid or Unknown", r)
+	}
+}
+
 // A pooled process must answer a query as a fresh one does, whatever it
 // solved before: otherwise a borderline proof passes or fails depending
 // on how parallel checking spread the queries over processes.

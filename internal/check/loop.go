@@ -99,9 +99,13 @@ func (fs *fstate) assign(s *syntax.AssignS) {
 		throw(diag.Errorf(s.Pos, "'%s' cannot be assigned in the closure: the closure has its own copy of it", s.Name).
 			Note("a closure captures the value '%s' has where the closure is written; to change '%s', return the new value from the closure and assign it outside", s.Name, s.Name))
 	}
+	if b.ghost && b.mutable {
+		throw(diag.Errorf(s.Pos, "'%s' is a ghost var: assign it with 'ghost %s = ...;'", s.Name, s.Name).
+			Note("the 'ghost' marks the assignment as erased: it is checked like an assert and has no code"))
+	}
 	if b.ghost {
 		throw(diag.Errorf(s.Pos, "'%s' cannot be assigned: it is a ghost, a name for one value", s.Name).
-			Note("bind a new ghost for the later value: 'ghost let %s2 = ...;'", s.Name))
+			Note("declare it with 'ghost var %s = ...;' and change it with 'ghost %s = ...;', or bind a new ghost: 'ghost let %s2 = ...;'", s.Name, s.Name, s.Name))
 	}
 	if b.counter {
 		throw(diag.Errorf(s.Pos, "'%s' cannot be assigned: it is the counter of a 'for' loop, which steps it by itself", s.Name).
@@ -406,6 +410,10 @@ func (fs *fstate) havoc(b *binding, reassigned bool) {
 	}
 	if _, ok := b.ty.(TyFn); ok {
 		return // a function value carries no indices: its type stays
+	}
+	if d, ok := b.ty.(TyData); ok {
+		b.ty = TyData{fs.fresh(b.name, d.Idx.Sort())} // a ghost var's contents
+		return
 	}
 	el, _ := elemOfRT(rtOf(b.ty))
 	b.ty = fs.elemValue(el, b.name)

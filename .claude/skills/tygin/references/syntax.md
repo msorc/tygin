@@ -60,7 +60,7 @@ Lemma/spec-fn parameters: `int`, `bool`, `arr(int)`, `arr(bool)` (contents).
 
 Statements: `let x = e;` `let x: T = e;` `let (a, b) = f();`
 `var x = e;` `var k: nat = e;` `x = e;` `a[i] = e;` `r.f[i] = e;`
-`assert P;` `assume P;` (trusted fns only) `ghost let s = a;` (erased name for an int, bool or array contents) `while c invariant P decreases m { }`
+`assert P;` `assume P;` (trusted fns only) `ghost let s = a;` (erased name for an int, bool or array contents) `ghost var k = 0;` `ghost k = k + 1;` (an erased var and its assignment) `while c invariant P decreases m { }`
 `for i in lo..hi invariant P { }` `for i in lo..hi rev step 2 { }` `for x in a { }` `for i, x in a { }` `for x in l { }` (lists) `break;` `continue;` `spawn f(args);`
 an expression followed by `;`.
 
@@ -623,6 +623,16 @@ fn main() {
   a[0] = 9; assert s[0] == 0;` holds for a zeroed `a`. It cannot be
   assigned, read at runtime, or hold a list, record, file or
   str/float/payload-enum array.
+- `ghost var x = e;` is a ghost that changes by `ghost x = e2;` (the
+  `ghost` is required: plain `x = e2` is an error). Branches join it,
+  loops keep only what their invariant says about it: `ghost var steps
+  = 0; for i in 0..n invariant steps == i { ...; ghost steps = steps +
+  1; }`. Contents change as a whole: `ghost s = s[i := v];`.
+- `a[i..j]` in erased code is the slice `a[i]`, ..., `a[j - 1]` as
+  contents from index 0 (element `k` is `a[i + k]`); pass the length:
+  `sorted(a[lo..hi], hi - lo)`, `perm(a[lo..hi], old(a)[lo..hi], hi -
+  lo)`. Simple-enum arrays slice too. Goals about `mset`/`perm` of a slice get no counterexample when
+  they fail (the solver "gives up" at once); check the lemma calls.
 - Nonlinear arithmetic can make Z3 give up: split it with `assert`s or
   prove a lemma (`lemma mul_mono(a: nat, b: nat, c: nat) requires a <= b
   ensures a * c <= b * c decreases c { if c > 0 { mul_mono(a, b, c - 1) } }`).

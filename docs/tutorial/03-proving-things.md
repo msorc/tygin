@@ -244,7 +244,8 @@ error: assertion may not hold
   |           ^
   = 'assert' is checked at compile time and erased from the program
   = cannot prove: (n * n * n - n) % 3 == 0
-  = the solver gave up (timeout or nonlinear arithmetic); an 'assert' or a lemma call may help
+  = the solver ran out of time (5s) without an answer: the goal may hold, but it is too hard as stated
+  = break it into steps the solver can take one at a time: 'assert' the intermediate facts, call a lemma for the hard part, or state a 'forall' only over the range you use
 ```
 
 The fact is true for every `n >= 0` (it is the product
@@ -343,7 +344,7 @@ Two kinds of obligation come from arithmetic:
 | Message | Usual cause and fix |
 |---|---|
 | `assertion may not hold` with a counterexample | A fact is missing from the notebook: a caller's `ensures`, a branch condition, or a precondition. Add `assert`s step by step to find the gap |
-| `the solver gave up` | Nonlinear arithmetic. Split the step with an `assert` of an intermediate equation, or call a lemma |
+| `the solver gave up` / `ran out of time` | Nonlinear arithmetic or quantifiers. Split the step with an `assert` of an intermediate equation, or call a lemma |
 | `cannot show this recursive call terminates` | The measure does not shrink on some path. The counterexample is the path's inputs; either fix the call or add a `requires` ruling the case out |
 | A recursive group where only some functions have `decreases` | Give every member a measure, or none |
 

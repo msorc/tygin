@@ -287,7 +287,17 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   rearranges what an earlier step left, `assert perm(a, input, n)` in
   `main` (which has no `old`), or `mset_store(s, n, i, v)` after the
   write `a[i] = v`. Ghosts hold ints, bools and int/bool/simple-enum
-  array contents only, and cannot be assigned.
+  array contents only. A `ghost let` cannot be assigned; a `ghost var k = 0;` changes
+  only by the erased `ghost k = k + 1;` (never plain `k = ...`) and is
+  kept through loops by invariants like a `var`: use it to count steps
+  or keep a running multiset the program never needs.
+- **Part of an array in a spec**: `a[lo..hi]` is the contents `a[lo]`,
+  ..., `a[hi - 1]` from index 0, passed with its length to any spec fn
+  or lemma: `requires sorted(a[lo..hi], hi - lo)`, `ensures
+  perm(a[lo..hi], old(a)[lo..hi], hi - lo)`, `mset_swap(a[lo..hi], hi -
+  lo, p - lo, q - lo)` before `swap(a, p, q)`. Works for simple-enum
+  arrays too (their tags). Erased only (at run
+  time copy with `slice(a, i, j)`); state the bounds in `requires`.
 - **Collections: import them, do not hand-roll them.** For a growable
   list, a dictionary, a set or a queue, import the verified library from
   the standard library (`import "std/vec"` and so on, from any file; the repository's checks run the skill's programs as if one level inside it, but `std/` needs no path):

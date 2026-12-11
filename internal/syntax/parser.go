@@ -912,21 +912,34 @@ func (p *parser) block() *BlockE {
 			p.expect(";")
 			b.Stmts = append(b.Stmts, s)
 		case t.Kind == Ident && t.Text == "ghost" && p.peekN(1).Kind == Keyword && (p.peekN(1).Text == "let" || p.peekN(1).Text == "var"):
-			// 'ghost' is not a keyword: only before 'let'.
+			// 'ghost' is not a keyword: only before 'let', 'var' and an
+			// assignment.
 			p.next()
-			if p.is("var") {
-				p.fail(p.peek(), "a ghost cannot be a 'var': write 'ghost let' (a ghost names one value; bind a new ghost for a later one)")
-			}
-			p.next()
+			isVar := p.next().Text == "var"
 			name := p.ident("a variable name")
-			s := &LetS{Pos: name.Pos, Name: name.Text, Ghost: true}
+			var ty TypeExpr
 			if p.accept(":") {
-				s.Ty = p.typ()
+				ty = p.typ()
 			}
 			p.expect("=")
-			s.Val = p.expr()
+			val := p.expr()
 			p.expect(";")
-			b.Stmts = append(b.Stmts, s)
+			if isVar {
+				b.Stmts = append(b.Stmts, &VarS{Pos: name.Pos, Name: name.Text, Ty: ty, Val: val, Ghost: true})
+			} else {
+				b.Stmts = append(b.Stmts, &LetS{Pos: name.Pos, Name: name.Text, Ty: ty, Val: val, Ghost: true})
+			}
+		case t.Kind == Ident && t.Text == "ghost" && p.peekN(1).Kind == Ident && (p.peekN(2).Text == "=" || p.peekN(2).Text == "["):
+			// 'ghost x = e;' assigns a ghost var.
+			p.next()
+			name := p.next()
+			if p.is("[") {
+				p.fail(p.peek(), "a ghost's contents change as a whole: write 'ghost %s = %s[i := v];'", name.Text, name.Text)
+			}
+			p.expect("=")
+			val := p.expr()
+			p.expect(";")
+			b.Stmts = append(b.Stmts, &AssignS{Pos: name.Pos, Name: name.Text, Val: val, Ghost: true})
 		case p.accept("let"):
 			name := p.ident("a variable name")
 			s := &LetS{Pos: name.Pos, Name: name.Text}
@@ -1171,6 +1184,12 @@ func (p *parser) postfix(e Expr) Expr {
 				val := p.expr()
 				p.expect("]")
 				e = &UpdE{Node: Node{Pos: t.Pos}, Arr: e, Idx: idx, Val: val}
+				continue
+			}
+			if p.accept("..") {
+				hi := p.expr()
+				p.expect("]")
+				e = &SliceE{Node: Node{Pos: t.Pos}, Arr: e, Lo: idx, Hi: hi}
 				continue
 			}
 			p.expect("]")

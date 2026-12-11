@@ -1,0 +1,10 @@
+// expect: the solver ran out of time
+// A goal the solver cannot decide in time is reported as a timeout
+// (it may hold), not as a counterexample or a quick "gave up".
+fn cubes(x: int, y: int, z: int) requires x > 0 && y > 0 && z > 0 {
+  assert x * x * x + y * y * y != z * z * z;
+}
+
+fn main() {
+  cubes(1, 2, 3);
+}

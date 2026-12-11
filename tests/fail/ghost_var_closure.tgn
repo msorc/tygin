@@ -1,0 +1,10 @@
+// expect: 'g' cannot be assigned in the closure: the closure has its own copy of it
+// A closure sees the ghost var as it was where the closure is written.
+fn main() {
+  ghost var g = 0;
+  let f = |y: int| -> int {
+    ghost g = y;
+    y
+  };
+  println(f(1));
+}

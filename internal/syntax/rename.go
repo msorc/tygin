@@ -253,6 +253,10 @@ func walk(e Expr, f func(Expr)) {
 		walk(e.Arr, f)
 		walk(e.Idx, f)
 		walk(e.Val, f)
+	case *SliceE:
+		walk(e.Arr, f)
+		walk(e.Lo, f)
+		walk(e.Hi, f)
 	case *FieldE:
 		walk(e.X, f)
 	case *TryE:

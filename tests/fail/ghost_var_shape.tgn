@@ -1,0 +1,8 @@
+// expect: cannot assign the contents of an arr(int) array to the ghost 'k', which holds int
+// A ghost var keeps the kind of value it started with.
+fn main() {
+  let a = arr_new(2, 0);
+  ghost var k = 0;
+  ghost k = a;
+  free(a);
+}

@@ -44,8 +44,10 @@ error: array index may be out of bounds
 4. **From input**: check the value with `if` first, or validate the
    whole array once with a checking function `-> (ok: bool) ensures ok
    ==> P`.
-5. **Nonlinear arithmetic or "the solver gave up"**: give intermediate
-   facts with `assert`, or prove a `lemma` by induction and call it.
+5. **Nonlinear arithmetic, "the solver gave up" or "the solver ran out
+   of time"**: give intermediate facts with `assert`, or prove a `lemma`
+   by induction and call it. "Ran out of time" means the goal may hold
+   but is too hard as stated; "gave up" means Z3 cannot decide it.
 6. **Quantifiers**: guard them (`forall k :: 0 <= k && k < n ==> ...`),
    keep them small, and split big invariants into several `invariant`
    clauses. State each about the element the goals read (`a[k] == ...`
@@ -136,7 +138,10 @@ error: array index may be out of bounds
 | `the 'spec fn' sq can only be used in erased code` / `a quantifier can only be used in erased code` | Spec-only feature in runtime code | Compute it with a runtime function |
 | `'s' is a ghost: it exists only in proofs` | A `ghost let` read by runtime code | Use it only in asserts, invariants and lemma arguments; for a runtime value use plain `let` |
 | `a ghost cannot hold 'l' (...)` | `ghost let` of a list, record, file or str/float/payload-enum array | Name an index or `len(a)` instead; ghosts are ints, bools and int/bool/simple-enum array contents |
-| `'g' cannot be assigned: it is a ghost` | Assigning a ghost | Bind a new ghost (`ghost let g2 = ...;`) |
+| `'g' cannot be assigned: it is a ghost` | Assigning a `ghost let` | Bind a new ghost (`ghost let g2 = ...;`), or declare `ghost var g = ...;` |
+| `'g' is a ghost var: assign it with 'ghost g = ...;'` | Plain `g = e;` on a ghost var | Write `ghost g = e;` (the assignment is erased) |
+| `'ghost x = ...' assigns only a ghost var` | `ghost x = e;` on a runtime `var` | Drop `ghost`, or keep the value in a `ghost var` |
+| `the slice 'a[0..2]' is a contents value for specifications` | `a[i..j]` in runtime code | Use `slice(a, i, j)` for an owned copy at run time |
 | `old(...) is only allowed in 'ensures', on a borrowed array parameter` | `old` on a scalar or an owned value | Name the old value differently (scalars do not change) |
 | `'==' compares ints, bools or enums, not str` | No string equality | `let ta = text_of(a); let tb = text_of(b);` then `text_eq(ta, tb)`, free both; or an enum |
 | `'*' on float and int: ints and floats do not mix implicitly` / `expected float, found int` | No implicit conversion | `to_float(i)`, or `to_int(x)` the other way |

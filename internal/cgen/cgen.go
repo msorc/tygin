@@ -916,9 +916,15 @@ func (g *gen) stmt(b *strings.Builder, s syntax.Stmt) {
 			fmt.Fprintf(b, "__typeof__(%s.%s) %s = %s.%s; ", tmp, f.Field, g.local(f.Name), tmp, f.Field)
 		}
 	case *syntax.VarS:
+		if s.Ghost {
+			return // erased
+		}
 		val := g.expr(s.Val)
 		fmt.Fprintf(b, "%s %s = %s; ", g.ctype(s.Val.Info().RT), g.local(s.Name), val)
 	case *syntax.AssignS:
+		if s.Ghost {
+			return // erased
+		}
 		fmt.Fprintf(b, "%s = %s; ", g.lookup(s.Name), g.expr(s.Val))
 	case *syntax.WhileS:
 		g.counter++

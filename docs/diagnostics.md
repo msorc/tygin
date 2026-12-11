@@ -20,7 +20,8 @@ error: precondition of 'get' may not hold
 | `=` notes | The rule involved, often with a suggested fix |
 | `cannot prove:` | The exact goal sent to the solver, with your names substituted, printed as Tygin source |
 | `counterexample:` | Values that satisfy everything known but break the goal. Enum indices print as variant names |
-| "the solver gave up" | Z3 timed out or hit nonlinear arithmetic; add an `assert` or a lemma |
+| "the solver gave up without a counterexample" | Z3 cannot decide the goal (nonlinear arithmetic, quantifiers, a spec fn of a slice); add an `assert` or a lemma |
+| "the solver ran out of time (5s)" | the goal may hold but is too hard as stated: `assert` intermediate facts, move the hard step into a lemma, guard `forall`s by their range |
 
 Goals and facts print the way you would write them: `/` and `%` as
 written (the solver sees C's truncating division spelled out), only the
@@ -258,9 +259,15 @@ error: 'k' is a ghost: it exists only in proofs
   = use it in an assert, a loop invariant, 'decreases' or a lemma argument; for a runtime value, use 'let k = ...'
 ```
 
-Also `'g' cannot be assigned: it is a ghost`, `a ghost cannot be a 'var'`
-and `a ghost cannot hold 'l' (list ...)` (ghosts hold ints, bools and the
-contents of int, bool and simple-enum arrays).
+Also `'g' cannot be assigned: it is a ghost` (declare a `ghost var`),
+`'g' is a ghost var: assign it with 'ghost g = ...;'`, `'ghost x = ...'
+assigns only a ghost var` (a runtime `var` is assigned without
+`ghost`), `'g' cannot be assigned: it is a 'ghost let'`, `a ghost's
+contents change as a whole: write 'ghost s = s[i := v];'` and `a ghost
+cannot hold 'l' (list ...)` (ghosts hold ints, bools and the contents of
+int, bool and simple-enum arrays). A slice used as a value, `let b = a[0..2];`, is `the
+slice 'a[0..2]' is a contents value for specifications, not an array`
+(at run time write `slice(a, 0, 2)`).
 
 ### Function values and closures ([page](language/functions.md))
 

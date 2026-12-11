@@ -48,14 +48,48 @@ uses a ghost int `c0` in `invariant c == c0 + i`).
 
 Rules:
 
-- A ghost is immutable: `x = ...` is an error; bind a new ghost for a
-  later value. There is no `ghost var`.
+- A `ghost let` is immutable: `x = ...` is an error; bind a new ghost
+  for a later value, or use a `ghost var`.
 - It cannot hold linear values (lists, records, files) or `str`/enum
   arrays, whose contents are not tracked: name an index or `len(a)`
   instead. Nothing is moved or borrowed by a ghost.
 - An annotation may be `int`, `nat` or `bool` (`ghost let k: nat = n -
   i;` proves `k >= 0`); contents take none.
 - A closure may mention a ghost in its asserts, but not in its code.
+
+## Ghost vars
+
+`ghost var x = e;` is a ghost that changes. It is changed only by the
+erased assignment `ghost x = e;` (a plain `x = e;` is an error, so an
+erased statement never looks like code), whose value is checked like a
+ghost's: no runtime calls, an int, a bool or contents. Otherwise it is a
+`var`: after an `if` or `match` it holds the value of the path that
+ran, and a loop that assigns it forgets it except for its invariant.
+Use one for what the proof counts or accumulates but the program never
+needs (`examples/ghost_vars.tgn`):
+
+```tygin
+fn index_of(a: &arr(int, n), x: int) -> (r: int) ensures 0 <= r && r <= n {
+  ghost var probes = 0;  // elements looked at
+  var i = 0;
+  while i < n invariant 0 <= i && i <= n && probes == i decreases n - i {
+    ghost probes = probes + 1;
+    if a[i] == x {
+      break;
+    }
+    i = i + 1;
+  }
+  assert probes <= n;
+  i
+}
+```
+
+A ghost var of contents follows writes made elsewhere: `ghost want =
+want[i := v];` next to `b[i] = v;` keeps `invariant b == want`, and
+`ghost m = add_one(m, x);` keeps a running multiset. The rules of ghost
+lets hold too; an annotation (`ghost var k: nat = 0;`) is proved at
+every assignment, a closure cannot assign one, and `ghost s[i] = v;` is
+an error (write `ghost s = s[i := v];`).
 
 ## Lemmas
 
@@ -201,8 +235,19 @@ group without `decreases` the facts hold only for calls that return
 
 ## When the solver needs help
 
-Nonlinear arithmetic can make Z3 give up ("the solver gave up"). Break
-the step into an `assert`, or call a lemma that states the fact you need.
+A goal the solver cannot settle is reported in one of two ways:
+
+- "the solver gave up without a counterexample": Z3 answered at once
+  that it cannot decide the goal (nonlinear arithmetic, quantifiers it
+  cannot instantiate, a spec fn of a slice). Break the step into an
+  `assert`, or call a lemma that states the fact you need.
+- "the solver ran out of time (5s)": Z3 searched until the timeout.
+  The goal may hold but is too hard as stated: assert the intermediate
+  facts so each step is small, move the hard part into a lemma, and
+  keep `forall`s guarded by the range they are about.
+
+Neither is cached on disk (they depend on the machine), so the next
+`tygin check` asks again.
 
 Quantified facts are used by instantiating them on the terms the solver
 sees, so state each one about the element the goals read. A reversal

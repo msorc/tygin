@@ -238,23 +238,36 @@ func (ds *desugarer) block(b *syntax.BlockE, from int) *syntax.BlockE {
 	return b
 }
 
+// ghostTry marks the '?'s in a ghost's value: it is erased, never run.
+func ghostTry(e syntax.Expr, what string) {
+	walkExpr(e, func(x syntax.Expr) {
+		if t, ok := x.(*syntax.TryE); ok && t.Bad == nil {
+			t.Bad = diag.Errorf(t.Pos, "'?' cannot be used in a '%s': ghosts are erased and never run", what).
+				Note("bind the value first: let v = e?; ghost let g = v;")
+		}
+	})
+}
+
 // stmt hoists the '?'s of s into bs.
 func (ds *desugarer) stmt(s syntax.Stmt, bs *[]tryBind) {
 	switch s := s.(type) {
 	case *syntax.LetS:
 		if s.Ghost {
-			walkExpr(s.Val, func(x syntax.Expr) {
-				if t, ok := x.(*syntax.TryE); ok && t.Bad == nil {
-					t.Bad = diag.Errorf(t.Pos, "'?' cannot be used in a 'ghost let': ghosts are erased and never run").
-						Note("bind the value first: let v = e?; ghost let g = v;")
-				}
-			})
+			ghostTry(s.Val, "ghost let")
 			return
 		}
 		s.Val = ds.hoist(s.Val, bs)
 	case *syntax.VarS:
+		if s.Ghost {
+			ghostTry(s.Val, "ghost var")
+			return
+		}
 		s.Val = ds.hoist(s.Val, bs)
 	case *syntax.AssignS:
+		if s.Ghost {
+			ghostTry(s.Val, "ghost assignment")
+			return
+		}
 		s.Val = ds.hoist(s.Val, bs)
 	case *syntax.ExprS:
 		s.X = ds.hoist(s.X, bs)

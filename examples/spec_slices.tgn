@@ -1,0 +1,96 @@
+// Sequence slices: in specifications, a[i..j] is the contents
+// a[i], ..., a[j-1], shifted to start at 0. Spec fns and lemmas that
+// take contents and a length work on a part of an array without a
+// ranged copy of each of them: sorted(a[lo..hi], hi - lo),
+// perm(a[lo..hi], old(a)[lo..hi], hi - lo). Slices are erased; at run
+// time a copy is slice(a, i, j).
+import "std/mset"
+
+spec fn sorted(a: arr(int), n: int) -> bool =
+  forall i, j :: 0 <= i && i <= j && j < n ==> a[i] <= a[j]
+
+// A run-time check that establishes a slice fact for later calls.
+fn is_sorted_range(a: &arr(int, n), lo: int, hi: int) -> (ok: bool)
+  requires 0 <= lo && lo <= hi && hi <= n
+  ensures ok == sorted(a[lo..hi], hi - lo)
+{
+  var ok = true;
+  for i in lo + 1..hi
+    invariant ok == sorted(a[lo..i], i - lo)
+  {
+    if a[i - 1] > a[i] {
+      ok = false;
+    }
+  }
+  ok
+}
+
+// Binary search in a sorted part of an array.
+fn find(a: &arr(int, n), lo: int, hi: int, x: int) -> (r: int)
+  requires 0 <= lo && lo <= hi && hi <= n && sorted(a[lo..hi], hi - lo)
+  ensures lo <= r && r <= hi
+  ensures forall k :: lo <= k && k < r ==> a[k] < x
+  ensures forall k :: r <= k && k < hi ==> a[k] >= x
+{
+  var l = lo;
+  var h = hi;
+  while l < h
+    invariant lo <= l && l <= h && h <= hi
+    invariant forall k :: lo <= k && k < l ==> a[k] < x
+    invariant forall k :: h <= k && k < hi ==> a[k] >= x
+    decreases h - l
+  {
+    let m = l + (h - l) / 2;
+    if a[m] < x {
+      l = m + 1;
+    } else {
+      h = m;
+    }
+  }
+  l
+}
+
+// Reverses a[lo..hi) by swaps. The part keeps its elements (a
+// permutation of the slice), and the rest of the array is untouched.
+fn reverse_range(a: &arr(int, n), lo: int, hi: int)
+  requires 0 <= lo && lo <= hi && hi <= n
+  ensures perm(a[lo..hi], old(a)[lo..hi], hi - lo)
+  ensures forall k :: 0 <= k && k < lo ==> a[k] == old(a)[k]
+  ensures forall k :: hi <= k && k < n ==> a[k] == old(a)[k]
+{
+  var i = lo;
+  var j = hi - 1;
+  while i < j
+    invariant lo <= i && j < hi && i - lo == hi - 1 - j
+    invariant perm(a[lo..hi], old(a)[lo..hi], hi - lo)
+    invariant forall k :: 0 <= k && k < lo ==> a[k] == old(a)[k]
+    invariant forall k :: hi <= k && k < n ==> a[k] == old(a)[k]
+    decreases j - i
+  {
+    // The swap, seen inside the slice, is a swap at i - lo and j - lo.
+    mset_swap(a[lo..hi], hi - lo, i - lo, j - lo);
+    swap(a, i, j);
+    i = i + 1;
+    j = j - 1;
+  }
+}
+
+fn main() {
+  let a = arr_new(8, 0);
+  for i in 0..8 {
+    a[i] = 10 * i - 25;
+  }
+  // Every slice of a sorted array is sorted: here, from the check.
+  if is_sorted_range(a, 2, 7) {
+    println(find(a, 2, 7, 20));
+  }
+  reverse_range(a, 0, 4);
+  for x in a {
+    print(x);
+    print(" ");
+  }
+  println();
+  println(is_sorted_range(a, 0, 4));
+  println(is_sorted_range(a, 4, 8));
+  free(a);
+}

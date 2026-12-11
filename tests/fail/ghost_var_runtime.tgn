@@ -1,0 +1,9 @@
+// expect: 'steps' is a ghost: it exists only in proofs
+// Runtime code cannot read a ghost var: it has no code.
+fn main() {
+  ghost var steps = 0;
+  for i in 0..3 invariant steps == i {
+    ghost steps = steps + 1;
+  }
+  println(steps);
+}

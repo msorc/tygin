@@ -31,7 +31,7 @@ ordinary names):
 | `checked` | `checked fn f(...)` | unproved indices, divisors and `match` coverage become runtime checks ([Gradual](language/gradual.md)) |
 | `trusted` | `trusted fn f(...)` | a checked fn whose own contract is not proved; may use `assume` ([Gradual](language/gradual.md)) |
 | `convert` | `convert fn f(e: E1) -> E2 = ..` | the conversion `?` applies from errors of type `E1` to `E2` ([Errors](language/errors.md#converting-errors)) |
-| `ghost` | `ghost let s = a;` | a proof-only name, erased ([Proofs](language/proofs.md#ghost-lets)) |
+| `ghost` | `ghost let s = a;`, `ghost var k = 0;`, `ghost k = k + 1;` | a proof-only name or var and its assignment, erased ([Proofs](language/proofs.md#ghost-lets)) |
 | `in`, `rev`, `step` | `for i in lo..hi rev step 2` | loop ranges ([Loops](language/loops.md#for)) |
 | `result` | in `ensures` | the function's result, when it has no name |
 | `old` | `old(a)` in `ensures` and bodies | an array's contents on entry ([Specs](language/specs.md#calls-and-olda)) |
@@ -111,7 +111,8 @@ than arithmetic, as in Rust (`x & 1 == 0` is `(x & 1) == 0`). There is no
 compound assignment (`s = s + 1;`).
 In static expressions (contracts, invariants, asserts) also:
 `forall i, j :: P`, `exists k :: P`, `a[i := v]` (an array with one
-element replaced), `old(a)`, `len(a)`, and calls to `spec fn`s.
+element replaced), `a[i..j]` (the slice `a[i]`, ..., `a[j - 1]` from
+index 0), `old(a)`, `len(a)`, and calls to `spec fn`s.
 
 ## Declarations
 
@@ -155,6 +156,7 @@ element replaced), `old(a)`, `len(a)`, and calls to `spec fn`s.
 | `var x = e; x = e2;` | a mutable local: scalars, arrays, lists, records, channel endpoints | [Loops](language/loops.md#var) |
 | `a[i] = v;`, `r.f[i] = v;` | write an element, also through fields | [Arrays](language/arrays.md), [Records](language/records.md#writing-through-fields) |
 | `ghost let s = e;` | proof-only snapshot or value | [Proofs](language/proofs.md#ghost-lets) |
+| `ghost var k = e; ghost k = e2;` | a proof-only var and its (erased) assignment | [Proofs](language/proofs.md#ghost-vars) |
 | `assert P;` | proved, erased | [Proofs](language/proofs.md#assert) |
 | `assume P;` | trusted (in a `trusted fn` only) | [Gradual](language/gradual.md) |
 | `if c { .. } else { .. }` | an expression; each branch knows `c` or `!c` | [Basics](language/basics.md) |

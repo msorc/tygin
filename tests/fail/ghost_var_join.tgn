@@ -1,0 +1,14 @@
+// expect: assertion may not hold
+// After an 'if', a ghost var holds the value of the branch that ran.
+fn pick(x: int) -> int {
+  ghost var g = 0;
+  if x > 0 {
+    ghost g = 1;
+  }
+  assert g == 1;
+  x
+}
+
+fn main() {
+  println(pick(1));
+}

@@ -1,0 +1,7 @@
+// expect: 'ghost x = ...' assigns only a ghost var, and 'x' is a runtime 'var'
+// An erased assignment would leave the runtime var unchanged at run time.
+fn main() {
+  var x = 1;
+  ghost x = 2;
+  println(x);
+}

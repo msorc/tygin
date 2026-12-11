@@ -1,0 +1,6 @@
+// expect: 'g' cannot be assigned: it is a 'ghost let', a name for one value
+// Only a 'ghost var' changes.
+fn main() {
+  ghost let g = 1;
+  ghost g = 2;
+}

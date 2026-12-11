@@ -35,6 +35,26 @@ fn reverse(a: &arr(Light, n)) ensures perm(a, old(a), n) {
   }
 }
 
+// Turns on the lights of a part of the strip: the contract speaks of
+// the slice a[lo..hi] (tags from index 0), and a ghost var of enum
+// contents follows the planned writes.
+fn wake_part(a: &arr(Light, n), lo: int, hi: int)
+  requires 0 <= lo && lo <= hi && hi <= n
+  ensures all_on(a[lo..hi], hi - lo)
+  ensures perm(a[0..lo], old(a)[0..lo], lo)
+{
+  ghost var plan = a;
+  for i in lo..hi
+    invariant a == plan
+    invariant all_on(a[lo..i], i - lo)
+    invariant forall k :: 0 <= k && k < lo ==> a[k] == old(a)[k]
+  {
+    a[i] = Dim;
+    ghost plan = plan[i := Dim];
+  }
+  mset_ext(a[0..lo], old(a)[0..lo], lo);
+}
+
 // A room keeps its first light on: the invariant is about an enum
 // array field, and every write into it re-proves it.
 type room(n) requires n > 0 && lights[0] != Off {
@@ -74,6 +94,8 @@ fn main() {
   reverse(strip);
   assert perm(strip, woke, 4);
   println(strip[1]);
+  wake_part(strip, 1, 3);
+  assert strip[1] != Off && strip[2] != Off;
   free(strip);
 
   let r = new_room(3);

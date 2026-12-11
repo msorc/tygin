@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/misha/tygin/internal/diag"
+	"github.com/misha/tygin/internal/format"
 	"github.com/misha/tygin/internal/static"
 	"github.com/misha/tygin/internal/syntax"
 )
@@ -213,6 +214,13 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 		return fs.binary(e)
 	case *syntax.UpdE:
 		return fs.staticOnly(e, "an array update [i := v]")
+	case *syntax.SliceE:
+		if !fs.ghost && fs.erased == 0 && fs.ghostIn(e) == nil {
+			throw(diag.Errorf(e.Pos, "the slice '%s' is a contents value for specifications, not an array", format.ExprString(e)).
+				Note("use it in requires, ensures, assert, a loop invariant, a ghost or a lemma argument").
+				Note("for an owned copy at run time, write 'slice(%s, %s, %s)'", format.ExprString(e.Arr), format.ExprString(e.Lo), format.ExprString(e.Hi)))
+		}
+		return fs.staticOnly(e, "a slice [i..j]")
 	case *syntax.IndexE:
 		t := fs.index(e)
 		if isLinear(t) && fs.placeOK != syntax.Expr(e) {
@@ -385,7 +393,7 @@ func (fs *fstate) contents(e syntax.Expr, runtime bool) bool {
 		}
 	case *syntax.FieldE:
 		return runtime && fs.fieldContents(e)
-	case *syntax.UpdE:
+	case *syntax.UpdE, *syntax.SliceE:
 		return true
 	case *syntax.CallE:
 		if e.Name == "old" {
@@ -1118,6 +1126,10 @@ func joinTy(c static.Term, x, y Ty) Ty {
 		if b, ok := y.(TyBool); ok {
 			return TyBool{static.Ite(c, a.Idx, b.Idx)}
 		}
+	case TyData:
+		if b, ok := y.(TyData); ok && a.Idx.Sort() == b.Idx.Sort() {
+			return TyData{static.Ite(c, a.Idx, b.Idx)}
+		}
 	case TyArr:
 		if b, ok := y.(TyArr); ok && a.Elem == b.Elem {
 			var data static.Term
@@ -1256,8 +1268,16 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 			}
 		}
 	case *syntax.VarS:
+		if s.Ghost {
+			fs.ghostVar(s) // ghost.go
+			return
+		}
 		fs.varStmt(s)
 	case *syntax.AssignS:
+		if s.Ghost {
+			fs.ghostAssign(s)
+			return
+		}
 		fs.assign(s)
 	case *syntax.WhileS:
 		fs.while(s)
@@ -1424,6 +1444,17 @@ func (fs *fstate) named(name string, t Ty, mark int) Ty {
 			nv := fs.fresh(name, static.SBool)
 			fs.assume(static.Eq(nv, tt.Idx))
 			t = TyBool{nv}
+		}
+	case TyData:
+		// Ghost contents: a variable of its own, so messages and
+		// counterexamples say 's' (not the array's name, which later
+		// means its new contents).
+		if v, isVar := tt.Idx.(*static.Var); !isVar || !fs.isNew(v, mark) {
+			nv := fs.fresh(name, tt.Idx.Sort())
+			fs.assume(static.Eq(nv, tt.Idx))
+			t = TyData{nv}
+		} else {
+			v.Display = name
 		}
 	case TyChan:
 		if _, isVar := tt.Count.(*static.Var); tt.Count != nil && !isVar {

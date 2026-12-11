@@ -1,0 +1,7 @@
+// expect: the slice 'a[0..2]' is a contents value for specifications, not an array
+// a[i..j] exists only in proofs; at run time a copy is slice(a, i, j).
+fn main() {
+  let a = arr_new(4, 1);
+  let b = a[0..2];
+  free(a);
+}

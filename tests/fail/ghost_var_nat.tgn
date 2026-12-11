@@ -1,0 +1,10 @@
+// expect: the ghost 'k' is declared nat but the new value may not fit
+// An annotation on a ghost var is proved at every assignment.
+fn down(x: int) {
+  ghost var k: nat = 0;
+  ghost k = k + x;
+}
+
+fn main() {
+  down(1);
+}

@@ -738,7 +738,11 @@ func (fs *fstate) proveWhy(goal static.Term, pos diag.Pos, msg string, why *fail
 	}
 	if r == static.Invalid {
 		if cx := formatModel(goal, fs.hyps, model); cx != "" {
-			e.Note("counterexample: %s", cx)
+			if _, partial := model[static.PartialModel]; partial {
+				e.Note("counterexample, ignoring the facts that apply spec fns to slices a[i..j]: %s", cx)
+			} else {
+				e.Note("counterexample: %s", cx)
+			}
 		}
 	}
 	if why != nil && why.explain != nil {
@@ -750,8 +754,16 @@ func (fs *fstate) proveWhy(goal static.Term, pos diag.Pos, msg string, why *fail
 			e.Note("%s", n)
 		}
 	}
-	if r != static.Invalid {
-		e.Note("the solver gave up (timeout or nonlinear arithmetic); an 'assert' or a lemma call may help")
+	switch r {
+	case static.Timeout:
+		e.Note("the solver ran out of time (%gs) without an answer: the goal may hold, but it is too hard as stated", float64(fs.c.solver.TimeoutMs)/1000)
+		e.Note("break it into steps the solver can take one at a time: 'assert' the intermediate facts, call a lemma for the hard part, or state a 'forall' only over the range you use")
+	case static.Unknown:
+		if static.MentionsSlice(goal) {
+			e.Note("the solver gave up without a counterexample: it finds none for an uninterpreted spec fn of a slice (mset(a[i..j], n)); check the lemma calls about the slice and their arguments")
+		} else {
+			e.Note("the solver gave up without a counterexample (quantifiers or nonlinear arithmetic it cannot decide); an 'assert' or a lemma call may help")
+		}
 	}
 	if n := gradualNote(fs.sig.Decl); n != "" {
 		e.Note("%s", n)
@@ -965,6 +977,10 @@ func walkExpr(e syntax.Expr, f func(syntax.Expr)) {
 		walkExpr(e.Arr, f)
 		walkExpr(e.Idx, f)
 		walkExpr(e.Val, f)
+	case *syntax.SliceE:
+		walkExpr(e.Arr, f)
+		walkExpr(e.Lo, f)
+		walkExpr(e.Hi, f)
 	case *syntax.FieldE:
 		walkExpr(e.X, f)
 	case *syntax.TryE:

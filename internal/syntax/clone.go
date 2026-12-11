@@ -257,6 +257,8 @@ func (c *cloner) expr(e Expr) Expr {
 		return &IndexE{Node: node(e.Node), Arr: c.expr(e.Arr), Idx: c.expr(e.Idx)}
 	case *UpdE:
 		return &UpdE{Node: node(e.Node), Arr: c.expr(e.Arr), Idx: c.expr(e.Idx), Val: c.expr(e.Val)}
+	case *SliceE:
+		return &SliceE{Node: node(e.Node), Arr: c.expr(e.Arr), Lo: c.expr(e.Lo), Hi: c.expr(e.Hi)}
 	case *IfE:
 		return &IfE{Node: node(e.Node), Cond: c.expr(e.Cond), Then: c.expr(e.Then), Else: c.expr(e.Else)}
 	case *RecE:
@@ -319,9 +321,9 @@ func (c *cloner) stmt(s Stmt) Stmt {
 		}
 		return n
 	case *VarS:
-		return &VarS{Pos: s.Pos, Name: s.Name, Ty: c.ty(s.Ty), Val: c.expr(s.Val)}
+		return &VarS{Pos: s.Pos, Name: s.Name, Ty: c.ty(s.Ty), Val: c.expr(s.Val), Ghost: s.Ghost}
 	case *AssignS:
-		return &AssignS{Pos: s.Pos, Name: s.Name, Val: c.expr(s.Val)}
+		return &AssignS{Pos: s.Pos, Name: s.Name, Val: c.expr(s.Val), Ghost: s.Ghost}
 	case *BreakS:
 		return &BreakS{Pos: s.Pos}
 	case *ContinueS:
