@@ -51,6 +51,11 @@ func run(t *testing.T, path string) []string {
 }
 
 func diags(t *testing.T, path string) []*diag.Error {
+	return diagsWith(t, path, nil)
+}
+
+// diagsWith checks path with solver s (nil: the shared one).
+func diagsWith(t *testing.T, path string, s *static.Solver) []*diag.Error {
 	src, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -59,7 +64,9 @@ func diags(t *testing.T, path string) []*diag.Error {
 	if perr != nil {
 		return []*diag.Error{perr}
 	}
-	s := sharedSolver(t)
+	if s == nil {
+		s = sharedSolver(t)
+	}
 	if overflowFlag(src) {
 		check.CheckOverflow = true
 		defer func() { check.CheckOverflow = false }()
@@ -97,6 +104,32 @@ func TestExamplesVerify(t *testing.T) {
 	forFiles(t, "../../examples/*.tgn", func(t *testing.T, path string, _ []byte) {
 		if errs := run(t, path); len(errs) > 0 {
 			t.Errorf("%s: %v", path, errs)
+		}
+	})
+}
+
+// The disk proof cache keeps every proof that ever went through, so a
+// proof that Z3 finds only by luck stays hidden in TestExamplesVerify.
+// This checks the examples again with no cache at all.
+func TestExamplesVerifyUncached(t *testing.T) {
+	if testing.Short() {
+		t.Skip("proves every example again")
+	}
+	old, had := os.LookupEnv("TYGIN_CACHE")
+	os.Setenv("TYGIN_CACHE", "off")
+	s, err := static.NewSolver()
+	if had {
+		os.Setenv("TYGIN_CACHE", old)
+	} else {
+		os.Unsetenv("TYGIN_CACHE")
+	}
+	if err != nil {
+		t.Skip(err)
+	}
+	t.Cleanup(s.Close)
+	forFiles(t, "../../examples/*.tgn", func(t *testing.T, path string, _ []byte) {
+		for _, e := range diagsWith(t, path, s) {
+			t.Errorf("%s: %s %s", path, e.Msg, strings.Join(e.Notes, " "))
 		}
 	})
 }

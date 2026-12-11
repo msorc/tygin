@@ -48,7 +48,11 @@ error: array index may be out of bounds
    facts with `assert`, or prove a `lemma` by induction and call it.
 6. **Quantifiers**: guard them (`forall k :: 0 <= k && k < n ==> ...`),
    keep them small, and split big invariants into several `invariant`
-   clauses.
+   clauses. State each about the element the goals read (`a[k] == ...`
+   over `0 <= k < i` and again over `n - i <= k < n`, not `a[k] == ...
+   && a[n - 1 - k] == ...` over `0 <= k < i`): the solver instantiates
+   on terms it sees, so the second form can time out on goals about the
+   far end.
 
 ## Proof failures
 

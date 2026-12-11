@@ -30,7 +30,7 @@ loaded and checked with it ([Tooling](tooling.md#files-and-imports)).
 `tygin check` on a file
 without `fn main` checks it as a library.
 
-Flags (for `check`, `emit-c`, `build` and `run`; they may come before or
+Flags (for `check`, `emit-c`, `build`, `run` and `test`; they may come before or
 after the file, as in `tygin check --no-color f.tgn` or
 `tygin build f.tgn -o f`):
 
@@ -43,6 +43,12 @@ after the file, as in `tygin check --no-color f.tgn` or
 | `--ldflags "..."` | extra linker arguments after the sources, e.g. `-L/opt/lib` (C files and libraries named by `link` lines are added automatically; see [Calling C](language/ffi.md)) |
 | `-g` | Debug build: `#line` directives to the `.tgn` source and `-g -O0` ([Debugging](tooling.md#debugging)) |
 | `--no-color` | Plain diagnostics |
+| `-run PATTERN` | `test` only: run the tests whose name matches this regular expression |
+| `-v` | `test` only: show the output of passing tests too |
+| `-timeout D` | `test` only: time limit of each test (default `1m`) |
+| `-- ARGS...` | `run` only: everything after `--` goes to the program |
+
+`tygin fmt` takes `-check`; `tygin lsp` takes `--check-overflow`.
 
 Environment:
 
@@ -55,6 +61,10 @@ Environment:
 | `TYGIN_STACK` | Stack size of a compiled program's `main`, read when it runs: bytes or `512M`, `4G` (default `1G`, reserved lazily; `0`: the system stack) |
 | `TYGIN_TASK_STACK` | Stack size of each spawned task, read when the program runs (default `64M`) |
 | `TYGIN_SMT_ONESHOT` | When set, start a solver per query instead of reusing a pool |
+| `TYGIN_STD` | A directory of `.tgn` files that replaces the standard library built into `tygin` (`import "std/vec"` then reads `$TYGIN_STD/vec.tgn`; [Tooling](tooling.md#the-standard-library)) |
+
+All of these, with every keyword and built-in, are listed in the
+[language reference](reference.md).
 
 ## How checking stays fast
 

@@ -60,7 +60,7 @@ go test ./...
 | Implicit indices | an unbound name in a parameter type, like `n` above, becomes a universally quantified index |
 | Pre/postconditions | `requires P`, `ensures Q`, named results `-> (r: int)`, or `result` |
 | Existential results | `-> arr(int, m) ensures m == 2 * n` |
-| Termination | `decreases e`, checked at every recursive call, including calls between mutually recursive functions and lemmas |
+| Termination | `decreases e`, checked at every recursive call, including calls between mutually recursive functions and lemmas; `decreases m, n` is a lexicographic tuple (Ackermann), also for loops ([docs/language/proofs.md](docs/language/proofs.md#termination)) |
 | Linear arrays | `arr(T, n)` is owned and must be freed, returned or passed on exactly once |
 | Borrowing | `&arr(T, n)` lets a function read and write an array without consuming it |
 | Proofs | `lemma` (checked, erased), `axiom` (trusted), `assert` (static, erased) |
@@ -71,7 +71,7 @@ go test ./...
 | Fields | `o.price` reads a field without consuming `o` |
 | Tuples | `-> (paid: order(Paid, p), left: nat)`, `(a, b)`, `let (o, b) = pay(o, bal);` |
 | Enums | `enum State { Created, Paid, Shipped }`; `State(s)` is indexed by its variant, and `type order(s: State, p)` uses an enum as an index sort |
-| Payloads and indexed variants | `enum reply(ok: bool) { Fail(code: int) where !ok, Done(value: int) where ok }` |
+| Payloads and indexed variants | `enum reply(ok: bool) { Fail(code: int) where !ok, Done(value: int) where ok }`; a constructor's indices come from its fields, its `where`, or the expected type (`fn advance(i: int, n: int) -> step(i, n) = ... Stop(0)`), else `Stop[i = 0, n = 5](1)` |
 | Specifications | `spec fn sorted(a: arr(int), n: int) -> bool = forall i, j :: ...`; `a[i]`, `old(a)` and updates `a[i := v]` in contracts; a verified sort and binary search |
 | Lemmas over arrays | `lemma l(a: arr(int), n: nat) requires ... ensures ... decreases n`, called as `l(xs, n)` with the array's current contents |
 | Permutations | `import "std/mset"`; `ensures sorted(a, n) && perm(a, old(a), n)`, proved with `swap` and multiset lemmas; `bperm`/`trues` for bool arrays |
@@ -109,13 +109,15 @@ go test ./...
 | Formatted text | `println(f"{name}: {price} at {ratio:.2}, state {s}")`: `f"..."` is an owned `text` with `{expr}` holes (int, float, bool, str, a borrowed text, a simple enum, a record or payload enum), `{n:5}` / `{s:<8}` width, `{x:.3}` float precision, `{{` `}}` braces; `print`/`println`/`write_text` free the temporary themselves ([docs/language/text-and-files.md](docs/language/text-and-files.md)) |
 | Equality and printing | `a == b`, `println(x)` and `f"{x}"` on records and enums with payloads, field by field and borrowed: `println(order)` shows `order { id: 3, price: 10 }`, a list `Cons(1, Cons(2, Nil))`; `Eq` and `Show` bounds hold for such types ([docs/language/enums.md](docs/language/enums.md#equality-and-printing)) |
 | Lines and file I/O | `match read_line() { Eof => ..., Line(t) => ... }`; `match open_read(path) { OpenFailed(code) => ..., Opened(f) => ... }`: a failed open must be handled, and a `file` must be closed (`file 'f' is never closed`); writes are buffered (`flush(f)`, and `close_file` flushes); `list_dir(path)` gives the sorted names as a linear list `entries(n)` ([docs/language/text-and-files.md](docs/language/text-and-files.md)) |
+| Arguments and environment | `for i in 1..arg_count() { let a = arg(i); ... }` (the index proved in range), `match get_env("HOME") { Set(v) => ..., Unset => ... }`; `tygin run f.tgn -- a b` passes arguments ([docs/language/text-and-files.md](docs/language/text-and-files.md#arguments-and-environment)) |
+| JSON | `import "std/json"`; `match json_parse(t) { Ok(v) => { println(json_get_int(v, "id")); free(v); } Err(e) => ... }`: a verified parser with error positions, printers and accessors, the value a linear recursive enum ([docs/language/json.md](docs/language/json.md)) |
 | TCP sockets | `match accept(l) { AcceptFailed(code) => ..., Accepted(c) => { spawn serve(c); } }`: `listen_tcp`, `connect_tcp`, `read_text(c, max)` (`Data(t)` with `1 <= len(t) <= max` known), `read_line_from(c)`, `write_text(c, x)`; `conn` and `listener` are linear handles (`conn 'c' is never closed`), moved into tasks, and in tasks every wait parks on the poller ([docs/language/network.md](docs/language/network.md)) |
 | Calling C | `extern fn isqrt(x: int) -> (r: int) requires x >= 0 ensures r <= x = "tg_isqrt"`: `requires` proved at each call, `ensures` trusted like an axiom; `extern type session drop "session_close"` is an opaque linear handle released by `free`; `link "m"` / `link "glue.c"` adds a library or C file to the build ([docs/language/ffi.md](docs/language/ffi.md)) |
 | Gradual verification | `match try_get(a, i) { Just(v) => v, Nothing => 0 }`, `try_set(a, i, v)`, `try_div(a, b)` test at run time instead of needing a proof; in a `checked fn` an index, divisor or `match` whose proof fails gets a runtime check (exit status 4) and proved ones cost nothing; `trusted fn` (with `assume e;`) is a checked fn whose own `ensures` and result indices are not proved, and callers rely on them ([docs/language/gradual.md](docs/language/gradual.md)) |
 | Standard library | `import "std/vec"` (also `map`, `set`, `deque`, `hashmap`, `order`, `mset`): found wherever your file is, built into `tygin`; `import "std/hashmap" as hm` qualifies it ([docs/tooling.md](docs/tooling.md#the-standard-library)) |
 | Files | `import "lib/ints"` at the top of a file brings in every declaration of `lib/ints.tgn` (relative to the importing file); transitive, loaded once, cycles and clashing names are errors. `import "lib/stock" as stock` keeps them qualified: `stock.take(it, 3)`, `stock.item(q)`, `stock.Low` |
 
-Tools: `tygin test` runs `test fn`s (`expect`, `expect_eq`), `tygin fmt` formats code and `tygin lsp` is a language server with
+Tools: `tygin test` runs `test fn`s (`expect`, `expect_eq`), `tygin run -g` builds for gdb/lldb with `.tgn` line numbers, `tygin fmt` formats code and `tygin lsp` is a language server with
 diagnostics, formatting, hover (showing inferred index types such as
 `k: int(n + 1)`), go-to-definition, completion, references, rename,
 outline and quick fixes. See
@@ -147,5 +149,6 @@ own variable names. A failed proof is assumed afterwards, and a type or
 linearity error skips only its statement, so one check reports every
 independent problem in a function, not just the first.
 
-The full guide is in [docs/](docs/README.md). See [DESIGN.md](DESIGN.md) for the design and its reasons, and
+New to Tygin? Start with [the tutorial](docs/tutorial/README.md), twenty
+chapters from a first program to a verified application. The full guide is in [docs/](docs/README.md); [docs/reference.md](docs/reference.md) lists every keyword, built-in and command on one page. See [DESIGN.md](DESIGN.md) for the design and its reasons, and
 [ROADMAP.md](ROADMAP.md) for what is done and what comes next.

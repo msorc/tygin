@@ -319,9 +319,10 @@ instances under it. A linear enum can also be a type argument:
 - A borrowing `var` can start only from a `&` parameter or from a field
   bound by matching one, and it walks one way: there is no pointer back
   to a node already passed.
-- `print` does not work on linear enums, and `==` only tests the variant
-  of a variable against a variant without fields (`cur != Nil`). Use
-  `match` to look inside.
+- `print`/`println` and `==` work on linear enums structurally
+  (`Cons(1, Cons(2, Nil))`; both sides are only borrowed, see
+  [Enums and match](enums.md)); `x == V` against a variant without
+  fields is the cheap tag test (`cur != Nil`).
 
 ## In C
 

@@ -152,7 +152,9 @@ fn main() {
 ## Hashing
 
 `std/hash.tgn` declares the trait the hash map uses, with impls for
-`int` and `bool`:
+`int` and `bool`, and `hash_slot(h, c)`, which maps any hash `h` to a
+slot `0 <= i < c` of a table of `c > 0` slots (proved; for your own
+tables):
 
 ```
 trait Hash {

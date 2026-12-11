@@ -225,13 +225,13 @@ func (fs *fstate) terminates(e *syntax.CallE, callee *Sig, m map[string]static.T
 	tuple := len(cur) > 1
 	// The measure appears twice, on entry and for the call, often with
 	// the same text ('n' and 'n'), so the two are named apart.
-	what := ">= 0 and shrink"
+	what := "be >= 0 and shrink"
 	if tuple {
 		what = "shrink lexicographically (the first component that changes must shrink and be >= 0)"
 	}
 	note := fmt.Sprintf("at each recursive call the 'decreases' measure must %s: its value for the call, %s, must be less than its value on entry, %s", what, nextS, curS)
 	if callee.Decl.Name != fs.fnName() {
-		note = fmt.Sprintf("'%s' and '%s' are mutually recursive: at each call between them the caller's 'decreases' measure must be %s and the callee's smaller: '%s' measures %s for this call, which must be less than '%s''s %s on entry",
+		note = fmt.Sprintf("'%s' and '%s' are mutually recursive: at each call between them the caller's 'decreases' measure must %s and the callee's smaller: '%s' measures %s for this call, which must be less than '%s''s %s on entry",
 			fs.fnName(), callee.Decl.Name, what, callee.Decl.Name, nextS, fs.fnName(), curS)
 	}
 	shown := fmt.Sprintf("%s >= 0 on entry, and %s for this call < %s on entry", curS, nextS, curS)
