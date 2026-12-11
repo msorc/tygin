@@ -1,9 +1,9 @@
 // Sequence slices: in specifications, a[i..j] is the contents
 // a[i], ..., a[j-1], shifted to start at 0. A spec fn or lemma that
 // takes a 'seq(int)' gets the slice with its length (len(s) is j - i),
-// so sorted(a[lo..hi]) needs no separate length; one that takes
-// contents and a length works too: perm(a[lo..hi], old(a)[lo..hi],
-// hi - lo). Every slice is proved in bounds where it is written
+// so sorted(a[lo..hi]) needs no separate length, nor does std/mset's
+// perm_seq(a[lo..hi], old(a)[lo..hi]); one that takes contents and a
+// length works too: perm(a[lo..hi], old(a)[lo..hi], hi - lo). Every slice is proved in bounds where it is written
 // (0 <= lo <= hi <= n). Slices are erased; at run time a copy is
 // slice(a, i, j).
 import "std/mset"
@@ -74,7 +74,7 @@ fn find_upper(a: &arr(int, n), lo: int, hi: int, x: int) -> int
 // permutation of the slice), and the rest of the array is untouched.
 fn reverse_range(a: &arr(int, n), lo: int, hi: int)
   requires 0 <= lo && lo <= hi && hi <= n && n <= 1000000
-  ensures perm(a[lo..hi], old(a)[lo..hi], hi - lo)
+  ensures perm_seq(a[lo..hi], old(a)[lo..hi])
   ensures forall k :: 0 <= k && k < lo ==> a[k] == old(a)[k]
   ensures forall k :: hi <= k && k < n ==> a[k] == old(a)[k]
 {
@@ -82,13 +82,13 @@ fn reverse_range(a: &arr(int, n), lo: int, hi: int)
   var j = hi - 1;
   while i < j
     invariant lo <= i && j < hi && i - lo == hi - 1 - j
-    invariant perm(a[lo..hi], old(a)[lo..hi], hi - lo)
+    invariant perm_seq(a[lo..hi], old(a)[lo..hi])
     invariant forall k :: 0 <= k && k < lo ==> a[k] == old(a)[k]
     invariant forall k :: hi <= k && k < n ==> a[k] == old(a)[k]
     decreases j - i
   {
     // The swap, seen inside the slice, is a swap at i - lo and j - lo.
-    mset_swap(a[lo..hi], hi - lo, i - lo, j - lo);
+    mset_swap_seq(a[lo..hi], i - lo, j - lo);
     swap(a, i, j);
     i = i + 1;
     j = j - 1;

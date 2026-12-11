@@ -125,7 +125,9 @@ In static expressions (contracts, invariants, asserts) also:
 element replaced), `a[i..j]` (the slice `a[i]`, ..., `a[j - 1]` from
 index 0, proved `0 <= i <= j <= len(a)` where written), `old(a)`, `len(a)`, calls to `spec fn`s, and `hash[Self =
 T](x)`, the hash of an int, bool or simple-enum `x` as a function
-([Traits](language/traits.md#hashing)).
+([Traits](language/traits.md#hashing)), and `o.value`, the payload of a
+generic enum value (`Some(value: T)` of an `option[int]`) when it is an
+int, bool, float or simple enum ([Collections](language/collections.md#the-value-inside-some)).
 A `spec fn`, lemma or axiom parameter `s: seq(int)` takes contents with
 their length (`len(s)`, `s[i..j]`): `sorted(a[lo..hi])` passes `hi - lo` along.
 
@@ -369,14 +371,14 @@ records whose fields have it), `Copy` (no linear parts), `Show` (`print`,
 
 | Module | Main contents | Page |
 |---|---|---|
-| `std/vec` | `vec[T](n, c)` (also of records and texts): `vec_new`, `vec_with`, `vec_empty`, `vec_empty_with`, `vec_replace`, `vec_push`, `vec_pop`, `vec_try_pop`, `vec_get`, `vec_try_get`, `vec_set`, `vec_last`, `vec_len`, `vec_cap`, `vec_find`, `vec_clear`, `vec_map`, `vec_sort_by`; `vec_push_int` ... with contents | [Collections](language/collections.md#vec-growable-vectors) |
+| `std/vec` | `vec[T](n, c)` (also of records and texts): `vec_new`, `vec_with`, `vec_empty`, `vec_empty_with`, `vec_replace`, `vec_push`, `vec_pop`, `vec_try_pop`, `vec_get`, `vec_try_get`, `vec_set`, `vec_last`, `vec_len`, `vec_cap`, `vec_find`, `vec_clear`, `vec_map`, `vec_sort_by`; contents stated for int, bool and simple-enum elements | [Collections](language/collections.md#vec-growable-vectors) |
 | `std/map` | `map[K: Ord, V](n)` (keys also texts and records, values of any type; lookups borrow the key): `map_new`, `map_empty`, `map_insert`, `map_remove`, `map_put`, `map_take`, `map_take_entry`, `map_index`, `map_get`, `map_get_or`, `map_has`, `map_size`, `map_key`, `map_val`, `map_find`; for int and simple-enum keys, specs over `map_in_keys(m.keys, n, k)` and the invariant `map_sorted_keys(keys, n)` | [Collections](language/collections.md#map-ordered-maps) |
 | `std/set` | `set[T: Ord](n)` (also of texts and records): `set_new`, `set_empty`, `set_add`, `set_remove`, `set_has`, `set_size`, `set_at`; for int elements, membership `map_in_keys(s.items.keys, n, x)` | [Collections](language/collections.md#set-ordered-sets) |
 | `std/deque` | `deque[T](n, f)` (also of records and texts): `deque_new`, `deque_empty`, `deque_push_back`/`_front`, `deque_pop_front`/`_back`, `deque_get`, `deque_at`, `deque_front`, `deque_back`, `deque_len` | [Collections](language/collections.md#deque-double-ended-queues) |
-| `std/hashmap` | `hashmap[K: Hash + Eq + Copy, V: Copy](n, c)`: `hashmap_new`, `hashmap_insert`, `hashmap_remove`, `hashmap_get`, `hashmap_get_or`, `hashmap_has`, `hashmap_size`, ...; for int and simple-enum keys `hashmap_dom(m.keys, m.state, c)` (the key set) and `hashmap_at(..)` (the values) | [Collections](language/collections.md#hashmap-hash-maps) |
+| `std/hashmap` | `hashmap[K: Hash + Eq + Copy, V: Copy](n, c)`: `hashmap_new`, `hashmap_insert`, `hashmap_remove`, `hashmap_get`, `hashmap_get_or`, `hashmap_has`, `hashmap_size`, ...; for int and simple-enum keys `hashmap_dom(m.keys, m.state, c)` (the key set), `hashmap_at(..)` (the values, also inside `hashmap_get`'s `Some`) and exact sizes | [Collections](language/collections.md#hashmap-hash-maps) |
 | `std/hash` | `trait Hash` (every impl is checked to hash equal keys alike: deterministic, no floats), impls for `int`, `bool`, `text` and `option[T]`, `hash_slot(h, c)` | [Traits](language/traits.md#hashing) |
 | `std/order` | `max`, `min`, `clamp`, `max_of`, `min_of`, `index_of`, `is_sorted`, `sort` (generic over `Ord`/`Eq`) | [Generics](language/generics.md#bounds) |
-| `std/mset` | `mset`, `perm`, `swap` and multiset lemmas; `trues`, `bperm`, `swap_bool` for bool arrays | [Specs](language/specs.md#multisets-and-permutations) |
+| `std/mset` | `mset`, `perm`, `swap` and multiset lemmas; `trues`, `bperm`, `swap_bool` for bool arrays; seq forms `perm_seq`, `bperm_seq`, `mset_swap_seq` (no length: `perm_seq(a[lo..hi], old(a)[lo..hi])`) | [Specs](language/specs.md#multisets-and-permutations) |
 | `std/tz` | `zone(k)` (linear), `tz_load(name)`, `tz_load_file(path)`, `tz_parse(&t)` (TZif v1-v4 with the POSIX footer, validated on load), `tz_offset(&z, t)` (seconds, +-18h), `date_in_zone(&z, t)`, `tz_count`, `tz_error`, specs `tz_time_ok`, `off_ok` | [Time zones](language/time.md#time-zones-and-daylight-saving) |
 | `std/time` | `date(y, mo, d, h, mi, s)` (proved valid), `date_new`, `date_check`, `date_from_unix` (years 1..9999), `date_from_unix_at`, `date_unix_at`, `date_format_at`, `time_parse_unix` (fixed UTC offsets), `date_unix`, `date_weekday`, `date_add_days`, `date_add_seconds`, `date_format`, `date_parse`, `time_error`, `civil_from_days`, `days_from_civil`, specs `leap`, `dim`, `dty`, `unix_of` | [Dates and times](language/time.md) |
 | `std/utf8` | `utf8_decode` (`utf8_decoded`: `Char(cp)` / `Invalid`), `utf8_char`, `utf8_width_at`, `utf8_next`, `utf8_check`, `utf8_count`, `utf8_append`, `utf8_encode`, `utf8_is_scalar`; specs `utf8_scalar`, `utf8_size`, `utf8_width`, `utf8_cp`, `utf8_valid`, `utf8_length`; lemma `utf8_keep_valid` | [UTF-8](language/utf8.md) |

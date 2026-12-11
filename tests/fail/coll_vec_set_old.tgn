@@ -1,0 +1,13 @@
+// expect: assertion may not hold
+// vec_set's contents spec: element 1 is now 9, not the 5 it was.
+import "std/vec"
+
+fn main() {
+  var v = vec_new(0);
+  v = vec_push(v, 4);
+  v = vec_push(v, 5);
+  vec_set(v, 1, 9);
+  let x = vec_get(v, 1);
+  assert x == 5;
+  free(v);
+}

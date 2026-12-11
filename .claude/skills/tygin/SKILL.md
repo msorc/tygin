@@ -320,10 +320,10 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   `s[i..j]`) and pass the slice alone: `spec fn sorted(s: seq(int)) ->
   bool = forall i, j :: 0 <= i && i <= j && j < len(s) ==> s[i] <=
   s[j]`, `requires sorted(a[lo..hi])` (an array `a` or `old(a)` passes
-  its own length). Functions taking contents and a length need it
-  written: `ensures perm(a[lo..hi], old(a)[lo..hi], hi - lo)`,
-  `mset_swap(a[lo..hi], hi - lo, p - lo, q - lo)` before `swap(a, p,
-  q)`. Every slice is proved `0 <= lo <= hi <= n` where written: put
+  its own length). `std/mset` has seq forms: `ensures
+  perm_seq(a[lo..hi], old(a)[lo..hi])`, `mset_swap_seq(a[lo..hi], p -
+  lo, q - lo)` before `swap(a, p, q)`; functions taking contents and a
+  length need it written (`perm(a[lo..hi], old(a)[lo..hi], hi - lo)`). Every slice is proved `0 <= lo <= hi <= n` where written: put
   `0 <= lo && lo <= hi && hi <= n` in the `requires`, and in a loop the
   bounds invariant *before* the one with the slice. Works for
   simple-enum arrays too (their tags). Erased only (at run time copy
@@ -332,8 +332,10 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   list, a dictionary, a set or a queue, import the verified library from
   the standard library (`import "std/vec"` and so on, from any file; the repository's checks run the skill's programs as if one level inside it, but `std/` needs no path):
   `vec.tgn` (`vec[T](n, c)`: `vec_new(fill)`, `vec_push`, `vec_pop`,
-  `vec_try_pop`, `vec_get`, `vec_set`, `vec_len`; `vec_*_int` also state
-  contents for `vec[int]`), `map.tgn` (ordered `map[K, V]`: `map_new(k0,
+  `vec_try_pop`, `vec_get`, `vec_set`, `vec_len`; for int, bool and
+  simple-enum elements they also state contents: `vec_push` puts `x` at
+  `v.data[n]`, `vec_get` gives `v.data[i]`, `vec_set` leaves
+  `old(v.data)[i := x]`), `map.tgn` (ordered `map[K, V]`: `map_new(k0,
   v0)`, `map_insert`, `map_get` -> `option[V]`, `map_get_or`, `map_has`,
   `map_remove`, `map_size`, `map_key(m, i)`), `set.tgn` (`set_add`,
   `set_has`, `set_remove`, `set_size`, `set_at`), `deque.tgn`
@@ -345,15 +347,19 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   checker enforces). With **int or simple-enum keys** maps and sets also prove
   membership: `map_has(m, k)` / `set_has(s, x)` equal
   `map_in_keys(m.keys, n, k)` / `map_in_keys(s.items.keys, n, x)`,
-  inserts add and keep keys, removals take one out, `map_get_or` gives
-  the stored value, and the keys are sorted (`map_key(m, i) <
+  inserts add and keep keys (and the other keys' values), removals take
+  one out, `map_get_or` gives the stored value, so does `map_get`'s
+  `Some` (`match map_get(m, k) { Some(v) => ..` knows `v`, for int, bool
+  and simple-enum values; contracts name it `o.value`), and the keys are sorted (`map_key(m, i) <
   map_key(m, i + 1)`); with float keys only sizes are proved. Hash maps
   with int or simple-enum keys state theirs through the key set
   `hashmap_dom(m.keys, m.state, c)` (an array indexed by key):
   `hashmap_has(m, k) == hashmap_dom(..)[k]`, `hashmap_insert` gives
   `dom(r) == dom(m)[k := true]`, `hashmap_remove` `[k := false]`,
   `hashmap_get_or` the value `hashmap_at(m.keys, m.vals, m.state,
-  c)[k]`, other keys keep theirs (`h.c` is a var map's capacity). They
+  c)[k]` (so does `hashmap_get`'s `Some`), other keys keep theirs, and
+  sizes are exact (`(p == n) == dom(m)[k]` for an insert; `h.c` is a
+  var map's capacity). They
   are linear records: `var v = vec_new(0); v = vec_push(v, x); ...
   free(v);`, with `v.n` (the length index) in loop invariants. Map keys
   and set elements are `Ord`: scalars, simple enums, texts (by bytes) and

@@ -1,0 +1,11 @@
+// expect: assertion may not hold
+// An insert of a key that is already there adds no entry: the size
+// stays 1.
+import "std/hashmap"
+
+fn main() {
+  let h = hashmap_insert(hashmap_new(0, 0), 4, 40);
+  let h2 = hashmap_insert(h, 4, 41);
+  assert h2.n == 2;
+  free(h2);
+}

@@ -748,9 +748,14 @@ fn main() {
   `invariant forall j :: 0 <= j && j < i ==> map_in_keys(s.items.keys, s.n, a[j])`.
   With float keys these facts are absent (contents of float arrays
   are not tracked), so `assert` on `map_has` fails there.
-- For facts about values, use `vec[int]` with `vec_push_int`,
-  `vec_get_int` and `vec_set_int`, whose `ensures` speak about the field
-  `v.data`: `invariant forall j :: 0 <= j && j < v.n ==> v.data[j] >= 0`.
+- For facts about values, use a `vec` of ints, bools or a simple enum:
+  `vec_push`, `vec_pop`, `vec_get`, `vec_set` (and `vec_try_get`,
+  `vec_last`, `vec_replace`, `vec_find`) have `ensures` about the field
+  `v.data` there: `invariant forall j :: 0 <= j && j < v.n ==> v.data[j] >= 0`.
+  `map_get`'s and `hashmap_get`'s `Some` holds the stored value
+  (`match map_get(m, k) { Some(v) => { assert v == 70; } ... }`); in your
+  own contracts the value inside an `option[int]` is `o.value`
+  (`ensures o != None ==> o.value >= 0`).
 - `vec_try_pop(v)` and `map_get(m, k)` give the built-in `option`
   (`None` / `Some(x)`), so `let x = map_get(m, k)?;` works in a function
   returning an `option` (no owned collection may be alive at the `?`);

@@ -627,6 +627,9 @@ func convField(e syntax.Expr, look lookupFn, old bool) (sym, bool) {
 		if _, isIdx := s.idx[parts[0]]; isIdx && len(parts) == 1 && !old {
 			return sym{}, false // v.n: an index of a record, like cur.n for a list
 		}
+		if _, isPay := s.payload[parts[0]]; (isPay || s.opaqueIdx[parts[0]]) && len(parts) == 1 && !ok {
+			return sym{}, false // o.value: a scalar payload (enum.go: payloadIdx)
+		}
 		if ok && f.variants != nil {
 			last := parts[len(parts)-1]
 			throw(diag.Errorf(e.Info().Pos, "'%s' is ambiguous: the variants %s each have a field '%s'", describe(e), strings.Join(f.variants, " and "), last).

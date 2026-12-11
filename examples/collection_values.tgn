@@ -1,0 +1,110 @@
+// What the collections say about values: the value inside map_get's
+// and hashmap_get's Some (o.value), a hash map's exact size, and a
+// vec's contents through the generic vec_push / vec_get / vec_set /
+// vec_pop, at every element type whose contents are tracked (int,
+// bool, simple enums).
+overflow check
+import "std/vec"
+import "std/map"
+import "std/hashmap"
+
+enum Light { Off, Dim, Bright }
+
+impl Hash for Light {
+  fn hash(l: &Light) -> int = match l {
+    Off => 0,
+    Dim => 1,
+    Bright => 2,
+  }
+}
+
+// The value of a key comes back out of map_get, after other inserts.
+fn map_values() {
+  let m = map_insert(map_new(0, Off), 3, Dim);
+  let m2 = map_insert(m, 5, Bright);
+  match map_get(m2, 3) {
+    Some(v) => {
+      assert v == Dim;
+      println(v);
+    }
+    None => {
+      assert false;
+    }
+  }
+  free(m2);
+}
+
+// A hash map knows its exact size: inserting a key it has adds nothing,
+// removing a key it lacks takes nothing.
+fn hashmap_sizes() {
+  let h = hashmap_insert(hashmap_new(0, 0), 4, 40);
+  let h2 = hashmap_insert(h, 9, 90);
+  let h3 = hashmap_insert(h2, 4, 41);
+  assert h3.n == 2;
+  let h4 = hashmap_remove(h3, 7);
+  assert h4.n == 2;
+  let h5 = hashmap_remove(h4, 9);
+  assert h5.n == 1;
+  match hashmap_get(h5, 4) {
+    Some(v) => {
+      assert v == 41;
+      println(v);
+    }
+    None => {
+      assert false;
+    }
+  }
+  println(hashmap_size(h5));
+  free(h5);
+}
+
+// A vec of bools and one of a simple enum: the generic functions state
+// the contents.
+fn vec_values() {
+  var flags = vec_new(false);
+  for i in 0..4
+    invariant flags.n == i && (forall k :: 0 <= k && k < i ==> flags.data[k] == (k % 2 == 0))
+  {
+    flags = vec_push(flags, i % 2 == 0);
+  }
+  vec_set(flags, 1, true);
+  let f = vec_get(flags, 1);
+  assert f && flags.data[2] && !flags.data[3];
+  let (last, rest) = vec_pop(flags);
+  assert !last && rest.data[0];
+  println(last);
+  free(rest);
+
+  let hs = hashmap_insert(hashmap_new(Off, 0), Dim, 7);
+  match hashmap_get(hs, Dim) {
+    Some(v) => {
+      assert v == 7;
+    }
+    None => {
+      assert false;
+    }
+  }
+  free(hs);
+
+  var ls = vec_new(Off);
+  ls = vec_push(ls, Bright);
+  ls = vec_push(ls, Dim);
+  let b = vec_last(ls);
+  assert b == Dim && ls.data[0] == Bright;
+  match vec_try_get(ls, 0) {
+    Some(l) => {
+      assert l == Bright;
+      println(l);
+    }
+    None => {
+      assert false;
+    }
+  }
+  free(ls);
+}
+
+fn main() {
+  map_values();
+  hashmap_sizes();
+  vec_values();
+}

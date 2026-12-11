@@ -281,7 +281,8 @@ as contents of its own, so `sorted(a[lo..hi], hi - lo)` says a part is
 sorted with the `sorted` above, and `perm(a[lo..hi], old(a)[lo..hi], hi
 - lo)` that a routine only rearranged that part. A spec fn whose
 parameter is `s: seq(int)` gets the length with the slice (`len(s)`),
-so it is called `sorted(a[lo..hi])`; and every slice is proved within
+so it is called `sorted(a[lo..hi])` (`std/mset` has `perm_seq(a[lo..hi],
+old(a)[lo..hi])` likewise); and every slice is proved within
 its array (`0 <= lo <= hi <= n`) where it is written
 ([Slices](../language/specs.md#slices-aij-and-seqt)).
 

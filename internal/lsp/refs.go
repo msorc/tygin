@@ -84,6 +84,8 @@ type rootAn struct {
 	files     []*fileAn
 }
 
+var preludeFields = check.PreludeFields()
+
 var builtinNames = func() map[string]bool {
 	m := map[string]bool{}
 	for n := range completionBuiltins {
@@ -234,6 +236,15 @@ func declaredNames(f *load.File) map[string]string {
 func newRootAn(res *load.Result) *rootAn {
 	r := &rootAn{res: res, plain: map[string]*load.File{}, decl: map[*load.File]map[string]string{},
 		fields: map[string]map[string]bool{}, fnFields: map[string]bool{}, kinds: map[string]string{}, venum: map[string]string{}, stdFields: map[string]bool{}}
+	// The payload fields of the built-in enums (option's 'value'): read
+	// in contracts as 'o.value', declared in no file, never renamed.
+	for name, owners := range preludeFields {
+		r.fields[name] = map[string]bool{}
+		for _, ow := range owners {
+			r.fields[name][ow] = true
+		}
+		r.stdFields[name] = true
+	}
 	for _, f := range res.Files {
 		d := declaredNames(f)
 		r.decl[f] = d

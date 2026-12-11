@@ -9,11 +9,9 @@ The first two items decide whether Tygin stays a verified niche language
 or becomes a general-purpose language that also verifies.
 
 1. **The rest of the collections.** Contents specs where they are
-   still missing: the hash map's exact size (an insert adds one entry
-   exactly when the key is new: a count of full slots) and its bool
-   keys/values, the value inside `map_get`'s (and `hashmap_get`'s)
-   `Some`, and `vec`'s
-   contents through the generic functions rather than `vec_*_int`;
+   still missing: the hash map's bool keys/values (its `arr(int)` spec
+   fns drop them, so sizes are exact only for int and simple-enum
+   keys) and the value inside `Some` for record, text and array values;
    hash maps with text or record keys and values (`map`/`set` take them;
    the hash map's slot arrays are filled, so it needs dense entries
    behind an index table); `Ord` without `Copy` in a generic's own check

@@ -16,7 +16,7 @@ import "std/hash"
 fn main() {
   var v = vec_new(0);
   v = vec_push(v, 3);
-  v = vec_push_int(v, 4);
+  v = vec_push(v, 4);
   vec_set(v, 0, 5);
   vec_map(v, |x| x);
   vec_sort_by(v, |a, b| a < b);
@@ -25,10 +25,10 @@ fn main() {
   println(vec_cap(v));
   println(vec_last(v));
   println(vec_find(v, 4));
-  println(vec_get_int(v, 0));
-  vec_set_int(v, 0, 1);
+  println(vec_get(v, 0));
+  vec_set(v, 0, 1);
   let (x, w) = vec_pop(v);
-  let (y, z) = vec_pop_int(w);
+  let (y, z) = vec_pop(w);
   v = vec_clear(z);
   free(v);
   let e = vec_with(16, 0);

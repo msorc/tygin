@@ -755,3 +755,22 @@ func addTextPrelude(prog *syntax.Program) *diag.Error {
 	prog.Enums = append(add, prog.Enums...)
 	return nil
 }
+
+// PreludeFields maps the payload field names of the built-in generic
+// enums (option's 'value', result's 'error', maybe's 'value') to the variants declaring
+// them, for tools: a static 'o.value' reads one (enum.go: payloadIdx).
+func PreludeFields() map[string][]string {
+	out := map[string][]string{}
+	for name, src := range textPrelude {
+		p, err := syntax.ParseFile(PreludeFile, src)
+		if err != nil || len(p.Enums) == 0 || len(p.Enums[0].TypeParams) == 0 {
+			continue // only a generic enum's payload has a static name
+		}
+		for _, v := range p.Enums[0].Variants {
+			for _, f := range v.Fields {
+				out[f.Name] = append(out[f.Name], name+"."+v.Name)
+			}
+		}
+	}
+	return out
+}

@@ -36,6 +36,12 @@ type sym struct {
 	// idx maps the declared index names of an indexed enum value to
 	// their terms: 'cur.n' for a 'cur: list(n)'.
 	idx map[string]static.Term
+	// payload maps the scalar payloads of a generic enum instance to
+	// their promoted indices ('o.value' of an option[int]); opaqueIdx
+	// names the payloads typed by a type parameter that have none there
+	// (enum.go: payloadIdx).
+	payload   map[string]static.Term
+	opaqueIdx map[string]bool
 	// fields maps the fields of a record value that hold int/bool arrays
 	// (or records with such arrays) to what they mean: 'p.items' is the
 	// contents of the array, 'b.book.limits' a nested one (see recSlots).
@@ -198,12 +204,21 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 		// v.n: the index n of an enum value, e.g. the length of a list
 		// var in a loop invariant.
 		if v, ok := e.X.(*syntax.VarE); ok {
-			if s, ok := look(v.Name); ok && s.idx != nil {
+			if s, ok := look(v.Name); ok && (s.idx != nil || s.payload != nil || s.opaqueIdx != nil) {
 				if t, ok := s.idx[e.Field]; ok {
 					return t
 				}
+				if t, ok := s.payload[e.Field]; ok {
+					return t
+				}
+				if s.opaqueIdx[e.Field] {
+					throwIf(true, diag.Errorf(e.Pos, "'%s.%s' is a payload with no static value here: only int, bool, float and simple-enum payloads can be named in a static expression", v.Name, e.Field))
+				}
 				names := make([]string, 0, len(s.idx))
 				for n := range s.idx {
+					names = append(names, n)
+				}
+				for n := range s.payload {
 					names = append(names, n)
 				}
 				sort.Strings(names)

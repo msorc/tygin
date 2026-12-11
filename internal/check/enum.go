@@ -110,13 +110,88 @@ func (c *checker) enumSym(t TyEnum) sym {
 	def := c.enums.at(t.Name)
 	fields := c.payloadSyms(def, t.Idx, 0) // c.xs, c.Full.xs (slots.go)
 	if def.Tagged {
-		return sym{term: t.Idx[0], fields: fields}
+		s := sym{term: t.Idx[0], fields: fields}
+		s.payload, s.opaqueIdx = c.payloadIdx(def, t)
+		return s
 	}
 	idx := map[string]static.Term{}
 	for i, p := range def.Params[:len(def.Params)-def.Extra] {
 		idx[p.Display] = t.Idx[i]
 	}
-	return sym{other: "a " + t.Name, idx: idx, fields: fields, opaqueVal: def.Arch != nil || def.Dyn != ""}
+	s := sym{other: "a " + t.Name, idx: idx, fields: fields, opaqueVal: def.Arch != nil || def.Dyn != ""}
+	s.payload, s.opaqueIdx = c.payloadIdx(def, t)
+	return s
+}
+
+// payloadIdx names the scalar payloads of a generic enum instance: a
+// field typed by a type parameter that is an int, bool, float or simple
+// enum there is a promoted index (see promote), so 'o.value' of an
+// 'o: option[int]' is the value inside a Some (meaningful only when the
+// tag is Some: 'o != None ==> o.value == v'). A field typed by a type
+// parameter that holds anything else there (a record, an
+// archetype) is in untracked: a clause naming it is dropped in an
+// instance (opaque.go) and an error elsewhere.
+func (c *checker) payloadIdx(def *EnumDef, t TyEnum) (map[string]static.Term, map[string]bool) {
+	if def.Generic == "" {
+		return nil, nil
+	}
+	tmpl := c.genEnums[def.Generic]
+	declared := len(def.Params) - def.Extra
+	var named map[string]static.Term
+	var untracked map[string]bool
+	for vi, v := range def.Variants {
+		for fi, f := range v.Fields {
+			if tmpl == nil || vi >= len(tmpl.Variants) || fi >= len(tmpl.Variants[vi].Fields) ||
+				!isTypeParam(tmpl.Variants[vi].Fields[fi].Ty, tmpl.TypeParams) {
+				continue
+			}
+			var term static.Term
+			switch ft := f.Ty.(type) {
+			case TyInt:
+				term = ft.Idx
+			case TyBool:
+				term = ft.Idx
+			case TyFloat:
+				term = ft.Idx
+			case TyEnum:
+				if fd, ok := c.enums.get(ft.Name); ok && fd.Tagged && len(ft.Idx) == 1 {
+					term = ft.Idx[0]
+				}
+			}
+			k := -1
+			if pv, ok := term.(*static.Var); ok {
+				for j := declared; j < len(def.Params) && j < len(t.Idx); j++ {
+					if def.Params[j] == pv {
+						k = j
+					}
+				}
+			}
+			if k < 0 {
+				if untracked == nil {
+					untracked = map[string]bool{}
+				}
+				untracked[f.Name] = true
+				continue
+			}
+			if named == nil {
+				named = map[string]static.Term{}
+			}
+			if old, dup := named[f.Name]; dup && old != t.Idx[k] {
+				// Two variants name different payloads alike: neither
+				// is meant.
+				if untracked == nil {
+					untracked = map[string]bool{}
+				}
+				untracked[f.Name] = true
+				continue
+			}
+			named[f.Name] = t.Idx[k]
+		}
+	}
+	for n := range untracked {
+		delete(named, n)
+	}
+	return named, untracked
 }
 
 // enumArg rejects a bare integer where an enum-sorted index is expected.

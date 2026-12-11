@@ -106,13 +106,14 @@ fn find(a: &arr(int, n), lo: int, hi: int, x: int) -> (r: int)
   l
 }
 
-// Swapping inside a part keeps the part's elements. mset and perm take
-// contents and a length, so the length is written out there.
+// Swapping inside a part keeps the part's elements. perm_seq and
+// mset_swap_seq take seqs; perm and mset_swap, which take contents and
+// a length, would need it written: perm(a[lo..hi], old(a)[lo..hi], hi - lo).
 fn swap_in(a: &arr(int, n), lo: int, hi: int, p: int, q: int)
   requires 0 <= lo && lo <= p && p < hi && lo <= q && q < hi && hi <= n
-  ensures perm(a[lo..hi], old(a)[lo..hi], hi - lo)
+  ensures perm_seq(a[lo..hi], old(a)[lo..hi])
 {
-  mset_swap(a[lo..hi], hi - lo, p - lo, q - lo);  // the swap, inside the slice
+  mset_swap_seq(a[lo..hi], p - lo, q - lo);  // the swap, inside the slice
   swap(a, p, q);
 }
 
@@ -208,6 +209,36 @@ fn main() {
   bump_first(a);
   assert a[0] == 8 && a[3] == 7;
   println(a[0]);
+  free(a);
+}
+```
+
+A function that returns an `option` of an int, bool, float or simple
+enum states what is inside with `o.value`, the payload of `Some`:
+
+```tygin
+// The first element above x, if there is one.
+fn first_above(a: &arr(int, n), x: int) -> (o: option[int])
+  ensures o != None ==> o.value > x
+{
+  var r: option[int] = None;
+  for i in 0..n rev invariant r != None ==> r.value > x {
+    if a[i] > x {
+      r = Some(a[i]);
+    }
+  }
+  r
+}
+
+fn main() {
+  let a = arr_new(3, 4);
+  match first_above(a, 2) {
+    Some(v) => {
+      assert v > 2;
+      println(v);
+    }
+    None => println("none"),
+  }
   free(a);
 }
 ```
@@ -364,6 +395,7 @@ It defines:
 |---|---|
 | `mset(a, n)` | the multiset of `a[0..n)` as `arr(int)` from values to counts: `mset(a, n)[x]` is the number of `x`s |
 | `perm(a, b, n)` | `mset(a, n) == mset(b, n)`: `b[0..n)` is a rearrangement of `a[0..n)` |
+| `perm_seq(s, t)` | `perm` of two seqs (`s: seq(int)`): equal lengths and `perm(s, t, len(s))`, so `perm_seq(a[lo..hi], old(a)[lo..hi])` and `perm_seq(a, old(a))` need no length |
 | `add_one(m, x)`, `remove_one(m, x)` | `m` with one more, or one less, `x` |
 | `swap(a, i, j)` | a runtime swap that `ensures a == old(a)[i := old(a)[j]][j := old(a)[i]]` and `perm(a, old(a), n)` |
 
@@ -372,6 +404,7 @@ and lemmas, all proved in the file:
 | Lemma | Fact |
 |---|---|
 | `mset_swap(a, n, i, j)` | `perm(a[i := a[j]][j := a[i]], a, n)` |
+| `mset_swap_seq(s, i, j)` | `perm_seq(s[i := s[j]][j := s[i]], s)`: for a slice, `mset_swap_seq(a[lo..hi], i - lo, j - lo)` |
 | `mset_store(a, n, i, v)` | `mset(a[i := v], n) == add_one(remove_one(mset(a, n), a[i]), v)` |
 | `mset_ext(a, b, n)` | arrays equal on `[0, n)` have the same multiset |
 | `mset_replace(a, b, n, i)`, `mset_exchange(a, b, n, i, j)` | the same as the two above, for any `b` that differs from `a` only there |
@@ -430,7 +463,8 @@ fn main() {
 
 A multiset of bools is just how many are true, so the same file has
 `trues(a, n)` (the number of trues in `a[0..n)`, for `a: arr(bool)`),
-`bperm(a, b, n)` (`trues(a, n) == trues(b, n)`), `bit(b)` (1 or 0),
+`bperm(a, b, n)` (`trues(a, n) == trues(b, n)`; `bperm_seq(s, t)` for
+two `seq(bool)`s), `bit(b)` (1 or 0),
 `swap_bool(a, i, j)` and the lemmas `trues_bounds` (`0 <= trues(a, n)
 <= n`), `trues_ext`, `trues_replace`, `trues_store` and `trues_swap`,
 the counterparts of the `mset` ones. Its two axioms define `trues` by
@@ -486,7 +520,8 @@ read is some value of the element type), so they have no multisets.
   arrays (`trues`), not `str` arrays.
 - A slice `a[i..j]` passed as plain contents (`arr(int)`, as `mset` and
   `perm` take) needs its length written (`j - i`); only `seq(T)`
-  parameters take it along. A `seq` exists only as a spec fn, lemma or
+  parameters take it along (`perm_seq`, `bperm_seq`, `mset_swap_seq`
+  in `std/mset`). A `seq` exists only as a spec fn, lemma or
   axiom parameter (no `ghost let` of type seq, no seq results), and a
   spec fn cannot return one. Counterexamples for goals about an
   uninterpreted spec fn of a slice (`mset`, so `perm`) show slices of at

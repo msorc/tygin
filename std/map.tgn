@@ -64,6 +64,7 @@ impl map {
     ensures map_in_keys(m.keys, n, k) == (p == n)
     ensures exists i :: 0 <= i && i < p && r.keys[i] == k && r.vals[i] == v
     ensures forall i :: 0 <= i && i < n ==> map_in_keys(r.keys, p, m.keys[i])
+    ensures forall i :: 0 <= i && i < n && m.keys[i] != k ==> (exists j :: 0 <= j && j < p && r.keys[j] == m.keys[i] && r.vals[j] == m.vals[i])
   {
     let i = map_find(m, k);
     if i < len(m.keys) && m.keys[i] == k {
@@ -106,8 +107,8 @@ impl map {
     requires forall j :: i <= j && j < n ==> k < m.keys[j]
     ensures r.keys[i] == k
     ensures r.vals[i] == v
-    ensures forall j :: 0 <= j && j < i ==> r.keys[j] == m.keys[j]
-    ensures forall j :: i <= j && j < n ==> r.keys[j + 1] == m.keys[j]
+    ensures forall j :: 0 <= j && j < i ==> r.keys[j] == m.keys[j] && r.vals[j] == m.vals[j]
+    ensures forall j :: i <= j && j < n ==> r.keys[j + 1] == m.keys[j] && r.vals[j + 1] == m.vals[j]
     ensures forall j :: 0 <= j && j < n ==> map_in_keys(r.keys, n + 1, m.keys[j])
   {
     let map { keys: ks, vals: vs } = m;
@@ -127,6 +128,7 @@ impl map {
     ensures !map_in_keys(r.keys, p, k)
     ensures map_in_keys(m.keys, n, k) == (p == n - 1)
     ensures forall i :: 0 <= i && i < n && m.keys[i] != k ==> map_in_keys(r.keys, p, m.keys[i])
+    ensures forall i :: 0 <= i && i < n && m.keys[i] != k ==> (exists j :: 0 <= j && j < p && r.keys[j] == m.keys[i] && r.vals[j] == m.vals[i])
   {
     let (key, o, r) = map_take_entry(m, k);
     free(key);
@@ -142,6 +144,8 @@ impl map {
     ensures map_in_keys(m.keys, n, k) == (p == n - 1)
     ensures (o != None) == (p == n - 1)
     ensures forall i :: 0 <= i && i < n && m.keys[i] != k ==> map_in_keys(r.keys, p, m.keys[i])
+    ensures forall i :: 0 <= i && i < n && m.keys[i] != k ==> (exists j :: 0 <= j && j < p && r.keys[j] == m.keys[i] && r.vals[j] == m.vals[i])
+    ensures forall i :: 0 <= i && i < n && m.keys[i] == k ==> o.value == m.vals[i]
   {
     let (key, o, r) = map_take_entry(m, k);
     free(key);
@@ -158,6 +162,8 @@ impl map {
     ensures (key != None) == (p == n - 1)
     ensures (o != None) == (p == n - 1)
     ensures forall i :: 0 <= i && i < n && m.keys[i] != k ==> map_in_keys(r.keys, p, m.keys[i])
+    ensures forall i :: 0 <= i && i < n && m.keys[i] != k ==> (exists j :: 0 <= j && j < p && r.keys[j] == m.keys[i] && r.vals[j] == m.vals[i])
+    ensures forall i :: 0 <= i && i < n && m.keys[i] == k ==> o.value == m.vals[i]
   {
     let i = map_find(m, k);
     if i < len(m.keys) && m.keys[i] == k {
@@ -283,9 +289,11 @@ fn map_index[K: Ord, V: type](m: &map[K, V](n), k: &K) -> (i: int)
   if i < len(m.keys) && m.keys[i] == k { i } else { -1 }
 }
 
-// map_get gives the value of k, or None.
+// map_get gives the value of k, or None. For int, bool, float or
+// simple-enum values o.value (the value inside Some) is k's value.
 fn map_get[K: Ord, V: Copy](m: &map[K, V](n), k: &K) -> (o: option[V])
   ensures (o != None) == map_in_keys(m.keys, n, k)
+  ensures forall i :: 0 <= i && i < n && m.keys[i] == k ==> o.value == m.vals[i]
 {
   let i = map_find(m, k);
   if i < len(m.keys) && m.keys[i] == k { Some(m.vals[i]) } else { None }

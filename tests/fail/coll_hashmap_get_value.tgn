@@ -1,0 +1,15 @@
+// expect: cannot prove: hashmap_get(...) == 40
+// The later insert of key 4 replaced its value: hashmap_get gives 41.
+import "std/hashmap"
+
+fn main() {
+  let h = hashmap_insert(hashmap_new(0, 0), 4, 40);
+  let h2 = hashmap_insert(h, 4, 41);
+  match hashmap_get(h2, 4) {
+    Some(v) => {
+      assert v == 40;
+    }
+    None => {}
+  }
+  free(h2);
+}

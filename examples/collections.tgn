@@ -26,35 +26,35 @@ fn tally(a: &arr(int, n)) -> hashmap[int, int] {
   h
 }
 
-// primes below n, in a vec that grows as needed. vec_push_int and
-// vec_get_int track contents, so k % p is known to divide by p >= 2.
+// primes below n, in a vec that grows as needed. vec_push and
+// vec_get track contents, so k % p is known to divide by p >= 2.
 fn primes(n: nat) -> vec[int] {
   var ps = vec_new(0);
   for k in 2..n invariant forall j :: 0 <= j && j < ps.n ==> ps.data[j] >= 2 {
     var prime = true;
     for j in 0..vec_len(ps) invariant true {
-      let p = vec_get_int(ps, j);
+      let p = vec_get(ps, j);
       if k % p == 0 {
         prime = false;
       }
     }
     if prime {
-      ps = vec_push_int(ps, k);
+      ps = vec_push(ps, k);
     }
   }
   ps
 }
 
-// The contents of a vec[int] are tracked through vec_push_int and vec_set_int.
+// The contents of a vec[int] are tracked through vec_push, vec_get and vec_set.
 fn squares(n: nat) -> vec[int] {
   var v = vec_new(0);
   for i in 0..n
     invariant v.n == i && (forall k :: 0 <= k && k < i ==> v.data[k] == k * k)
   {
-    v = vec_push_int(v, i * i);
+    v = vec_push(v, i * i);
   }
   if n > 3 {
-    let s = vec_get_int(v, 3);
+    let s = vec_get(v, 3);
     assert s == 9;
   }
   v

@@ -1,0 +1,23 @@
+// expect: is a payload with no static value here
+// o.value names the value inside a Some only for int, bool, float and
+// simple-enum payloads (and the contents of an array or text); a record
+// has none (its indices are not its value).
+type item(p) requires p >= 0 { price: int(p) }
+
+impl item {
+  fn item_new(p: nat) -> item(p) = item { price: p }
+}
+
+fn pick(p: nat) -> (o: option[item])
+  ensures o != None ==> o.value == 0
+= Some(item_new(p))
+
+fn main() {
+  match pick(3) {
+    Some(it) => {
+      println(it.price);
+      free(it);
+    }
+    None => {}
+  }
+}

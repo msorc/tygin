@@ -68,6 +68,14 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 		if fs.payloadPath(e.Args[0]) {
 			return fs.staticOnly(e, "the length of a payload array") // len(c.xs) in an assert
 		}
+		if v, ok := e.Args[0].(*syntax.VarE); ok && fs.erased > 0 {
+			// len(s) of a seq parameter in a lemma call's argument.
+			if b := fs.lookupBinding(v.Name); b != nil {
+				if d, ok := b.ty.(TyData); ok && d.Len != nil {
+					return TyInt{Idx: d.Len}
+				}
+			}
+		}
 		a := fs.borrow(e.Args[0])
 		return TyInt{Idx: a.Len}
 	case "arr_new":

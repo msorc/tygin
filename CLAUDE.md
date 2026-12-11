@@ -560,6 +560,12 @@ whole programs.
   each public function calls on its argument and result. This keeps
   users' queries quantifier-light: two-way `exists` facts between maps
   made Z3 loop (timeouts on wrong claims instead of counterexamples).
+  The invariant also has `n == hashmap_count(state, c)` (full slots;
+  uninterpreted, axioms `hashmap_count_empty`/`hashmap_count_step`,
+  lemmas `_above`, `_store`, `_bounds`, `_none`), at every key type, so
+  `hashmap_insert`/`hashmap_remove` state `(p == n) == dom(m)[k]` /
+  `(p == n - 1) == dom(m)[k]` (via `hashmap_put`/`hashmap_take`'s
+  `exists`-slot forms).
 - Default methods (`traits.go`): a trait method with a body (the parser
   allows `{`/`=` in a trait; `decreases` only with a body) keeps it in
   `traitDef.defaults`, its template gets `Body`/`Decreases` nil.
@@ -685,7 +691,16 @@ whole programs.
   `isLinear`; `group.go`'s `linTE` for uses inside a type group).
   Constructors bind T from the payload (`bindTypeArgs`, `bindNamed`) or
   from `fs.want`, the expected enum instance passed by `inferWant` through
-  results, arguments, lets, assignments and fields.
+  results, arguments, lets, assignments and fields. In static
+  expressions `o.value` names a promoted *scalar* payload (`enumSym` ->
+  `payloadIdx`: a field whose template type is a type parameter and
+  whose instance type is int/bool/float/simple enum with its index one
+  of the promoted params; `sym.payload`, tagged enums too), so
+  `ensures o != None ==> o.value == m.vals[i]` works; a T-typed field
+  without one (record, archetype, two variants naming different
+  payloads alike) is in `sym.opaqueIdx`, which `conv` throws as opaque
+  (dropped in instances, an error elsewhere); array and text payloads
+  go through `sym.fields` (`payloadSyms`, tried first in `convField`).
 - Expected indices (`expect`, `fs.wantIdx`): `inferExpect` carries the
   expected enum's indices with `fs.want` where the context fixes them:
   the function's result type (`expectTy`, minus indices over
@@ -1781,14 +1796,15 @@ fn bump(a: &arr(int, n)) requires n > 0 ensures a[0] == old(a)[0] + 1 { a[0] = a
 fn set0(a: &arr(int, n)) requires n > 0 ensures a == old(a)[0 := 7] { a[0] = 7; }             // a[i := v]: erased update
 lemma first_le(a: arr(int), n: int, i: int) requires sorted(a, n) && 0 <= i && i < n ensures a[0] <= a[i] { }  // first_le(xs, n, 2)
 spec fn all_on(a: arr(Light), n: int) -> bool = forall i :: 0 <= i && i < n ==> a[i] != Off   // simple-enum arrays: contents are tags (writes, old, slots, perm, map/set keys)
-import "std/mset"   // mset(a, n), perm(a, old(a), n), swap(a, i, j), mset_store(a, n, i, v), ...; bools: trues, bperm, swap_bool
+import "std/mset"   // mset(a, n), perm(a, old(a), n), swap(a, i, j), mset_store(a, n, i, v), ...; bools: trues, bperm, swap_bool; seqs: perm_seq(a[lo..hi], old(a)[lo..hi]), mset_swap_seq(a[lo..hi], i - lo, j - lo), bperm_seq
 ghost let s = a; a[0] = 9; mset_store(s, n, 0, 9); ghost let k = n + 1;   // erased names: a snapshot of contents, an int; asserts/invariants/lemma args only
 ghost var steps = 0; for i in 0..n invariant steps == i { ghost steps = steps + 1; }   // an erased var: joined, havocked, assigned only by 'ghost x = e;'
 requires sorted(a[lo..hi], hi - lo) ensures perm(a[lo..hi], old(a)[lo..hi], hi - lo)   // erased slices: a[lo + k] at k, length passed; mset_swap(a[lo..hi], hi - lo, p - lo, q - lo)
-import "std/vec"    // vec[T](n, c): vec_new(fill), vec_push(v, x), vec_pop(v), vec_get(v, i), vec_set(v, i, x), vec_len(v); *_int track contents
+import "std/vec"    // vec[T](n, c): vec_new(fill), vec_push(v, x), vec_pop(v), vec_get(v, i), vec_set(v, i, x), vec_len(v); contents stated for int/bool/simple-enum elements
 var v = vec_new(0); for i in 0..k invariant v.n == i { v = vec_push(v, i); } ... free(v);   // a var holds a record; v.n is its index n
 import "std/map"    // map[K: Ord, V](n): map_new(k0, v0), map_empty[K = text, V = int](), map_insert(m, k, v), map_get(m, &k) -> option[V], map_has, map_remove, map_size, map_key(m, i); int keys: map_in_keys(m.keys, n, k) specs, sorted keys
-let m2 = map_insert(m, 7, 70); let got = map_get_or(m2, 7, 0); assert got == 70;   // proved for int keys (unknown for enum/float keys)
+let m2 = map_insert(m, 7, 70); let got = map_get_or(m2, 7, 0); assert got == 70;   // proved for int/simple-enum keys (unknown for float/text keys)
+match map_get(m2, &7) { Some(v) => { assert v == 70; } None => {} }   // o.value: the value inside Some (int/bool/float/simple-enum payloads); also hashmap_get, vec_try_get
 import "std/set"    // set[T: Ord](n): set_new(fill), set_empty[T = text](), set_add, set_has, set_remove, set_size, set_at;  deque.tgn: deque_push_back/front, deque_pop_front/back (any T: deque_empty[T = order]())
 import "std/utf8"   // match utf8_decode(t, i) { Char(c) => .., Invalid => .. }; i = utf8_next(t, i); utf8_check(t) == utf8_valid(t, n); utf8_count; utf8_append(t, c) requires utf8_scalar(c)
 var b = map_empty[K = int, V = order](); let (old, b2) = map_put(b, 7, o); ... let i = map_index(b, 7); b.vals[i].price = 5; let (x, b3) = map_take(b, 7);   // map values of any type
@@ -2079,14 +2095,16 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
   sets state sortedness (the type's invariant) and membership
   (`map_in_keys`) for int and simple-enum keys, int/bool/simple-enum
   values; with float, text or record keys those clauses are dropped (`opaque.go`) and
-  only sizes are proved. `map_get` says whether a value exists, not which (use
-  `map_get_or`). `vec` keeps its separate `vec_*_int` functions. The
+  only sizes are proved. `map_get`/`hashmap_get`/`vec_try_get` state
+  the value inside `Some` (`o.value`) only for int/bool/float/simple-enum
+  values. `vec`'s generic functions state contents (the `vec_*_int`
+  copies are gone). The
   hash map proves equal keys hash alike (`hashagree.go`) and, for int
-  and simple-enum keys, its key set and values (`hashmap_dom`,
-  `hashmap_at`; int/simple-enum values only); bool keys or values drop
-  those clauses (`arr(bool)` contents), record/text/option keys keep
-  only sizes, sizes are bounds (`n <= p <= n + 1`, not "exactly when
-  new": no count of full slots is tracked), and a key type holding a
+  and simple-enum keys, its key set, values and exact size changes
+  (`hashmap_dom`, `hashmap_at`; int/simple-enum values only); bool
+  keys or values drop those clauses (`arr(bool)` contents), so
+  record/text/option/bool keys keep only size bounds (`n <= p <= n +
+  1`), and a key type holding a
   float cannot implement `Hash` at all. `hash[Self = T](x)` in specs
   exists only for int, bool and simple enums, and says nothing about
   the value. Contents

@@ -113,17 +113,27 @@ no value: `vec_empty[T = order]()`, `map_empty[K = text, V = int]()`,
 | `vec_map(v, f)` | `&vec[T](n, c), fn(T) -> T` | replaces each `x` by `f(x)` in place ([function values](functions.md)) |
 | `vec_sort_by(v, before)` | `&vec[T](n, c), fn(T, T) -> bool` | stable insertion sort with a comparator; nothing proved about the order |
 
-The generic functions know lengths, not values: element contents of a
-type parameter are not tracked. For `vec[int]` four more functions say
-what the elements are, in terms of the field `v.data` (an `arr(T, n)`
-of exactly the elements):
+The functions know lengths, and where the elements' contents are
+tracked (`vec[int]`, `nat`, `u8` .. `i32`, `bool` and simple enums) they
+also say what the elements are, in terms of the field `v.data` (an
+`arr(T, n)` of exactly the elements). At other element types (floats,
+strs, records, texts, arrays) these clauses are dropped
+([contents specs in generics](generics.md#contents-specs-in-generic-code)) and
+only lengths are proved:
 
-| Function | Guarantees |
+| Function | Guarantees (tracked contents) |
 |---|---|
-| `vec_push_int(v, x)` | `r.data[n] == x`, and `r.data[k] == v.data[k]` for `k < n` |
-| `vec_pop_int(v)` | the result is `v.data[n - 1]`; the rest keep their contents |
-| `vec_get_int(v, i)` | the result is `v.data[i]` |
-| `vec_set_int(v, i, x)` | `v.data == old(v.data)[i := x]` |
+| `vec_push(v, x)` | `r.data[n] == x`, and `r.data[k] == v.data[k]` for `k < n` |
+| `vec_pop(v)` | the result is `v.data[n - 1]`; the rest keep their contents |
+| `vec_try_pop(v)` | the rest keep their contents; `o.value == v.data[n - 1]` when `n > 0` |
+| `vec_get(v, i)`, `vec_last(v)` | the result is `v.data[i]` (`v.data[n - 1]`) |
+| `vec_try_get(v, i)` | `o.value == v.data[i]` when `0 <= i < n` |
+| `vec_set(v, i, x)` | `v.data == old(v.data)[i := x]` |
+| `vec_replace(v, i, x)` | the result is `old(v.data)[i]`, and `v.data == old(v.data)[i := x]` |
+| `vec_find(v, x)` | `v.data[r] == x` when `r >= 0`, and no element before `r` (none at all when `r < 0`) is `x` |
+
+`o.value` is the value inside a `Some` (see
+[the value inside `Some`](#the-value-inside-some)).
 
 ```tygin
 overflow off
@@ -138,16 +148,16 @@ fn squares(k: nat) -> (r: vec[int](k, _))
   for i in 0..k
     invariant v.n == i && (forall j :: 0 <= j && j < i ==> v.data[j] == j * j)
   {
-    v = vec_push_int(v, i * i);
+    v = vec_push(v, i * i);
   }
   v
 }
 
 fn main() {
   let v = squares(5);
-  let x = vec_get_int(v, 4);
+  let x = vec_get(v, 4);
   assert x == 16;
-  vec_set_int(v, 0, 7);
+  vec_set(v, 0, 7);
   assert v.data[0] == 7 && v.data[1] == 1;
   println(x);
   free(v);
@@ -237,7 +247,7 @@ a text key is lent (`map_has(m, t)`, `t` stays yours).
 | `map_find(m, k)` | `-> int` | where `k` is or would go: `0 <= i <= n` |
 | `map_index(m, k)` | `&map[K, V](n), &K -> int` | the index of `k` (then `m.keys[i] == k`), or `-1` when `k` is missing |
 | `map_put(m, k, v)` | `map[K, V](n), K, V -> (option[V], map[K, V](p))` | moves `k` and `v` in; gives back the value `k` had (`None` exactly when `k` is new) |
-| `map_take(m, k)` | `map[K, V](n), &K -> (option[V], map[K, V](p))` | moves the value of `k` out and drops the entry (`None` and `p == n` when `k` is missing) |
+| `map_take(m, k)` | `map[K, V](n), &K -> (option[V], map[K, V](p))` | moves the value of `k` out and drops the entry (`None` and `p == n` when `k` is missing); for int, bool and simple-enum values `o.value` is the value `k` had, and the other keys keep theirs |
 | `map_take_entry(m, k)` | `map[K, V](n), &K -> (option[K], option[V], map[K, V](p))` | moves the stored key and value out |
 
 `map_insert`, `map_get`, `map_get_or` and `map_val` copy values, so they
@@ -348,11 +358,13 @@ spec fn map_in_keys(a: arr(int), n: int, k: int) -> bool   // k is one of the fi
 - `map_insert(m, k, v)` makes `k` a key (`map_in_keys(r.keys, p, k)`),
   keeps every key it had, and has `r.keys[i] == k && r.vals[i] == v`
   at some index `i`; `map_remove(m, k)` makes `!map_in_keys(r.keys, p,
-  k)` and keeps every other key. Each also says whether the size
-  changed: `map_in_keys(m.keys, n, k) == (p == n)` for an insert.
+  k)` and keeps every other key. Both keep the value of every other
+  key. Each also says whether the size changed: `map_in_keys(m.keys,
+  n, k) == (p == n)` for an insert.
 - `map_has(m, k)` is `map_in_keys(m.keys, n, k)`; `map_get(m, k)` is
-  `None` exactly when it is false; `map_get_or(m, k, d)` is the value
-  stored with `k` (for int or bool values), or `d` when `k` is missing.
+  `None` exactly when it is false, and its `Some` holds the value
+  stored with `k` (for int, bool and simple-enum values; below);
+  `map_get_or(m, k, d)` is that value, or `d` when `k` is missing.
 
 So a value written is the value read back, as a proof rather than a
 test:
@@ -372,6 +384,41 @@ fn main() {
   free(m2);
 }
 ```
+
+#### The value inside `Some`
+
+A contract names the value inside an `option`'s `Some` as `o.value`
+(the payload field of `enum option[T] { None, Some(value: T) }`): for
+an `option[int]`, `option[bool]` or `option[Color]` it is the payload's
+value, meaningful when `o != None`. `map_get`, `hashmap_get`,
+`vec_try_get` and `vec_try_pop` state it, so a `match` on their result
+knows what its `Some` arm binds:
+
+```tygin
+import "std/map"
+
+fn main() {
+  let m = map_insert(map_insert(map_new(0, 0), 3, 30), 7, 70);
+  match map_get(m, 3) {
+    Some(v) => {
+      assert v == 30;  // proved: the value stored with 3, kept by the second insert
+      println(v);
+    }
+    None => {
+      assert false;  // proved unreachable: 3 is a key
+    }
+  }
+  free(m);
+}
+```
+
+Any generic enum's payload fields work this way in contracts
+(`ensures r != Nothing ==> r.value == x`), when the payload is an int,
+bool, float or simple enum in that instance (an array or text payload
+means its contents, as for any payload array). For other payloads (a
+record, an archetype in a bounded generic's own check) such a clause is
+dropped in generic code and an error elsewhere ("'o.value' is a payload
+with no static value here").
 
 A loop that builds a map states what it knows in its invariant with
 `map_in_keys` over the `var`'s fields (`examples/collection_specs.tgn`):
@@ -590,8 +637,11 @@ the contents are specified as two functions of the map's arrays:
 
 `hashmap_insert` gives `dom(r) == dom(m)[k := true]`, `at(r)[k] == v`
 and the old value for every other key; `hashmap_remove` gives `dom(r)
-== dom(m)[k := false]` and keeps the values of the keys left;
-`hashmap_has` and `hashmap_get` (`Some` or not) answer `dom(m)[k]`;
+== dom(m)[k := false]` and keeps the values of the keys left; both
+say whether the size changed (`(p == n) == dom(m)[k]` for an insert,
+`(p == n - 1) == dom(m)[k]` for a removal), so sizes are exact;
+`hashmap_has` and `hashmap_get` (`Some` or not) answer `dom(m)[k]`, and
+`hashmap_get`'s `Some` holds `at(m)[k]` (`o.value`);
 `hashmap_get_or` gives `at(m)[k]` for a key and `d` otherwise;
 `hashmap_new` has no keys; `hashmap_key(m, i)`/`hashmap_val(m, i)` of
 a full slot give a key and its value. These are quantifier-free facts
@@ -632,21 +682,24 @@ function: every `impl Hash` is deterministic (below), so for int, bool
 and simple-enum keys each call of the impl gives `hash[Self = T](x)`, an
 uninterpreted function of `x` that specifications may name too. Nothing
 else is known about it (not even that `hash` of an int is the int), so
-no proof depends on what an impl computes.
+no proof depends on what an impl computes. The invariant also says
+that the size is the number of full slots (`n ==
+hashmap_count(state, c)`, a count defined by two axioms in the file),
+which is what makes sizes exact.
 
 With other key types (records, texts, `option[T]`) or float, bool or
 str values, the clauses that need their contents are dropped (bool and
 float contents do not fit the `arr(int)` functions; other contents are
-not tracked) and only sizes are proved. Neither are sizes exact: an
-insert adds at most one entry (`n <= p <= n + 1`), but not "exactly
-when the key is new".
+not tracked) and only sizes are proved, and not exactly: an insert
+adds at most one entry (`n <= p <= n + 1`), but "exactly when the key
+is new" is stated through `dom`.
 
 | Function | Type | Notes |
 |---|---|---|
 | `hashmap_new(k0, v0)` | `-> hashmap[K, V](0, 8)` | `k0`, `v0` fill unused slots; no keys |
-| `hashmap_insert(m, k, v)` | `hashmap[K, V](n, c), K, V -> hashmap[K, V](p, q)` | sets or adds; `n <= p <= n + 1`; `dom(r) == dom(m)[k := true]`, `at(r)[k] == v`, other values kept |
-| `hashmap_remove(m, k)` | `hashmap[K, V](n, c), K -> hashmap[K, V](p, c)` | `p == n` or `p == n - 1`; `dom(r) == dom(m)[k := false]`, values kept |
-| `hashmap_get(m, k)` | `&hashmap[K, V](n, c), K -> option[V]` | `Some` exactly when `dom(m)[k]` |
+| `hashmap_insert(m, k, v)` | `hashmap[K, V](n, c), K, V -> hashmap[K, V](p, q)` | sets or adds; `n <= p <= n + 1`, `p == n` exactly when `dom(m)[k]`; `dom(r) == dom(m)[k := true]`, `at(r)[k] == v`, other values kept |
+| `hashmap_remove(m, k)` | `hashmap[K, V](n, c), K -> hashmap[K, V](p, c)` | `p == n` or `p == n - 1`, `p == n - 1` exactly when `dom(m)[k]`; `dom(r) == dom(m)[k := false]`, values kept |
+| `hashmap_get(m, k)` | `&hashmap[K, V](n, c), K -> option[V]` | `Some` exactly when `dom(m)[k]`, holding `at(m)[k]` (`o.value`) |
 | `hashmap_get_or(m, k, d)` | `&hashmap[K, V](n, c), K, V -> V` | `at(m)[k]` for a key, `d` when `k` is missing |
 | `hashmap_has(m, k)` | `-> bool` | `dom(m)[k]` |
 | `hashmap_size(m)` | `-> int(n)` | |
@@ -756,16 +809,17 @@ fn main() {
   `enum option[T: type] { None, Some(value: T) }` if you do.
 - **Contents are specified for int, bool and simple-enum arrays
   only**: maps and sets state membership and sortedness for int and
-  simple-enum keys (and int, bool or simple-enum values); `vec[int]`
-  has the `vec_*_int` functions. With float keys, only the sizes are
-  proved and membership is a run-time answer (`map_has`), since the
-  checker tracks no contents of float arrays. `map_get` states whether a value exists, not which one
-  (use `map_get_or` for that).
+  simple-enum keys (and int, bool or simple-enum values); a `vec`
+  states its contents for int, bool and simple-enum elements. With
+  float keys, only the sizes are proved and membership is a run-time
+  answer (`map_has`), since the checker tracks no contents of float
+  arrays. The value inside `map_get`'s `Some` is stated only for int,
+  bool and simple-enum values (`o.value`), not for records.
 - **Hash maps prove their contents for int and simple-enum keys
   only**: with bool, record, text or `option` keys (and for float, bool
   or str values) the membership or value clauses are dropped, and the
-  size is not exact (an insert adds at most one entry, not exactly one
-  for a new key). Every `impl Hash` is still checked to hash equal keys
+  size is not exact for them (an insert adds at most one entry, not
+  exactly one for a new key). Every `impl Hash` is still checked to hash equal keys
   alike.
 - **Records and texts as keys**: `vec`, `deque` and `map` values hold
   any type, and map keys and set elements may be texts and records with

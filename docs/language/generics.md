@@ -251,6 +251,15 @@ Loop invariants, asserts and contracts are dropped, and so is a lemma
 call statement whose arguments name untracked contents (it only adds
 facts); a `ghost let` is not.
 
+A payload typed by a type parameter is named like a field in contracts:
+for `o: option[T]`, `o.value` is the value inside a `Some` (meaningful
+when `o != None`), so `vec_try_get` can say `ensures 0 <= i && i < n
+==> o.value == v.data[i]`. It is the promoted index of the payload
+(see above), and only an int, bool, float or simple-enum payload has
+one (an array or text payload names its contents); at a record or the
+archetype a clause naming it is dropped like untracked contents
+([Collections](collections.md#the-value-inside-some)).
+
 ## Type arguments
 
 - They are inferred from arguments whose parameter type is `T`, `&T`,

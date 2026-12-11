@@ -564,8 +564,8 @@ proved nor assumed (`check/opaque.go`). Dropping is sound because a
 clause about untracked contents could not have been used by the body
 of that instance anyway, and every concrete instance is checked on its
 own, so at `T = int` the clause is proved. The alternative, int-only
-copies of each function (`vec_push_int`, the older approach, kept for
-`vec`), duplicates code and loses the facts as soon as a user calls
+copies of each function (`vec_push_int`, the older approach, now gone
+from `vec`), duplicates code and loses the facts as soon as a user calls
 the generic function; tracking contents of float arrays would need
 the solver to see their values, which it cannot for floats and for
 archetypes. With dropping, `map` states its key array's
@@ -573,6 +573,18 @@ sortedness in the type's invariant and membership in the contracts of
 `map_insert`, `map_remove`, `map_has` and `map_get_or` (over the spec
 fn `map_in_keys`), and `set` inherits them, at int and simple-enum
 keys.
+
+What is inside an `option` result is stated through its payload's
+promoted index: in an instance `option[int]` the payload of
+`Some(value: T)` is an index of the type (see generic types), and a
+static expression names it `o.value` (`enumSym`'s `payloadIdx`). So
+`map_get` says `o.value == m.vals[i]` for the key's index `i`, with no
+new spec construct. Only scalar payloads (int, bool, float, simple
+enum) have such a name (an array or text payload is named by its
+contents, the payload slots); for a record the promoted indices are its
+indices, which `o.value` would misdescribe, so there (and at an
+archetype) `o.value` is opaque and the clause is dropped like
+untracked contents.
 
 Collections of records and texts avoid fill values the same way `vec`
 does: no array slot is ever empty. A map keeps its keys in an `arr(K,
@@ -648,6 +660,12 @@ quantifier-free, and user proofs about keys are fast both ways. The
 functions take `arr(int)`, so bool keys or values (whose contents are
 `arr(bool)`) drop those clauses like untracked contents: a spec fn or
 lemma argument of another contents sort is opaque in an instance.
+Sizes are exact because the invariant counts the full slots, `n ==
+hashmap_count(state, c)`, a count defined like `mset` (two axioms, by
+recursion on the prefix, plus a store lemma proved in the file); the
+state array is an `arr(int)` at every key type, so this part of the
+invariant holds in every instance, and an insert states `(p == n) ==
+dom(m)[k]` through it.
 
 ## Errors as values
 
@@ -889,7 +907,10 @@ array *contents* as arguments, not arrays, so they can be called on
 is ordinary Tygin (`std/mset.tgn`): one uninterpreted function, two
 defining axioms, and lemmas proved by induction, kept quantifier-free in
 their `ensures` so wrong programs get counterexamples, not timeouts.
-Bool arrays get the same through a count of trues.
+Bool arrays get the same through a count of trues. `perm_seq` and
+`mset_swap_seq` are `perm` and `mset_swap` over `seq(int)` parameters,
+so slices pass their own length; the old forms stay because a `ghost
+let` snapshot and a lemma's `arr(int)` have no length to pass.
 
 `std/utf8.tgn` follows the same shape for texts: the well-formedness
 table of the Unicode standard is a quantifier-free spec per byte

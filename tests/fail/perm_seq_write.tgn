@@ -1,0 +1,17 @@
+// expect: postcondition may not hold
+// Overwriting an element of the part changes its multiset: perm_seq
+// (the seq form of perm, no length written) does not hold.
+import "std/mset"
+
+fn clobber(a: &arr(int, n), lo: int, hi: int)
+  requires 0 <= lo && lo < hi && hi <= n
+  ensures perm_seq(a[lo..hi], old(a)[lo..hi])
+{
+  a[lo] = 0;
+}
+
+fn main() {
+  let a = arr_new(4, 0);
+  clobber(a, 0, 2);
+  free(a);
+}

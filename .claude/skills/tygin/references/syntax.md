@@ -821,8 +821,10 @@ fn main() {
   contents from index 0 (element `k` is `a[i + k]`), proved `0 <= i <=
   j <= len(a)` where it is written. A spec fn/lemma/axiom parameter
   `s: seq(int)` takes it with its length (`len(s)`, `s[i..j]`):
-  `sorted(a[lo..hi])`; for `arr(int)` parameters pass the length:
-  `perm(a[lo..hi], old(a)[lo..hi], hi - lo)`. Simple-enum arrays slice
+  `sorted(a[lo..hi])`, `perm_seq(a[lo..hi], old(a)[lo..hi])` and
+  `mset_swap_seq(a[lo..hi], i - lo, j - lo)` (std/mset); for
+  `arr(int)` parameters pass the length: `perm(a[lo..hi],
+  old(a)[lo..hi], hi - lo)`. Simple-enum arrays slice
   too. A failing goal about `mset`/`perm` of a slice gets a
   counterexample with short slices and a note that `mset` of a slice is
   known only through lemma calls (check them).

@@ -12,6 +12,14 @@
 // The contents of an array of a simple enum (arr(Color, n)) are its
 // tags, ints, so mset, perm and the lemmas below apply to it as they
 // are, and swap works on it too.
+//
+// perm, bperm and mset_swap take contents and a length. Their seq
+// versions perm_seq, bperm_seq and mset_swap_seq take sequences, which
+// carry their length: an array (or old(a)) passes its own, a slice
+// a[lo..hi] its hi - lo, so 'perm_seq(a[lo..hi], old(a)[lo..hi])' needs
+// no length written. They are the same facts (a seq is contents plus a
+// length), so proofs cost the same; the length form stays for contents
+// that have none (a 'ghost let' snapshot, a lemma's arr(int)).
 
 overflow check
 
@@ -19,6 +27,11 @@ spec fn mset(a: arr(int), n: int) -> arr(int)
 
 spec fn perm(a: arr(int), b: arr(int), n: int) -> bool =
   mset(a, n) == mset(b, n)
+
+// s and t hold the same elements, in any order (so they have the same
+// length).
+spec fn perm_seq(s: seq(int), t: seq(int)) -> bool =
+  len(s) == len(t) && perm(s, t, len(s))
 
 // One more x, and one x less.
 spec fn add_one(m: arr(int), x: int) -> arr(int) = m[x := m[x] + 1]
@@ -132,6 +145,15 @@ lemma mset_swap(a: arr(int), n: nat, i: int, j: int)
   mset_exchange(a, a[i := a[j]][j := a[i]], n, i, j);
 }
 
+// mset_swap for a sequence: i and j are indices into s (for a slice
+// a[lo..hi], i - lo and j - lo).
+lemma mset_swap_seq(s: seq(int), i: int, j: int)
+  requires 0 <= i && i < len(s) && 0 <= j && j < len(s)
+  ensures perm_seq(s[i := s[j]][j := s[i]], s)
+{
+  mset_swap(s, len(s), i, j);
+}
+
 // Swaps a[i] and a[j] in place: the result is exactly the swapped
 // contents, and so a permutation of the input. For ints and simple
 // enums (tracked contents); at other element types (floats) it swaps
@@ -154,6 +176,10 @@ spec fn trues(a: arr(bool), n: int) -> int
 
 spec fn bperm(a: arr(bool), b: arr(bool), n: int) -> bool =
   trues(a, n) == trues(b, n)
+
+// bperm for sequences of bools.
+spec fn bperm_seq(s: seq(bool), t: seq(bool)) -> bool =
+  len(s) == len(t) && bperm(s, t, len(s))
 
 // 1 for true, 0 for false.
 spec fn bit(b: bool) -> int = if b { 1 } else { 0 }

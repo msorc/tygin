@@ -1,11 +1,11 @@
 // expect: assertion may not hold
-// push_int says where the new element goes: index 1 holds 5, not 4.
+// vec_push says where the new element goes: index 1 holds 5, not 4.
 import "std/vec"
 
 fn main() {
   var w = vec_new(0);
-  w = vec_push_int(w, 4);
-  w = vec_push_int(w, 5);
+  w = vec_push(w, 4);
+  w = vec_push(w, 5);
   assert w.data[1] == 4;
   free(w);
 }
