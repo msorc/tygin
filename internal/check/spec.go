@@ -5,6 +5,7 @@ import (
 	"sync/atomic"
 
 	"github.com/misha/tygin/internal/diag"
+	"github.com/misha/tygin/internal/format"
 	"github.com/misha/tygin/internal/static"
 	"github.com/misha/tygin/internal/syntax"
 )
@@ -15,8 +16,11 @@ import (
 // specs, so expansion terminates). Without one it is uninterpreted:
 // the solver knows only what axioms and ensures say about it.
 type SpecDef struct {
-	Decl   *syntax.FnDecl
+	Decl *syntax.FnDecl
+	// Params are the solver's parameters: a 'seq(T)' parameter is two,
+	// its contents and its length (Seq[i] for the i-th declared one).
 	Params []*static.Var
+	Seq    []bool
 	Ret    static.Sort
 	Body   static.Term // nil: uninterpreted
 }
@@ -76,6 +80,19 @@ func (c *checker) specSort(t syntax.TypeExpr, what string) static.Sort {
 	return 0
 }
 
+// seqSort is the contents sort of a 'seq(T)' type (T an int, a bool or
+// a simple enum); ok is false for other types.
+func (c *checker) seqSort(t syntax.TypeExpr, what string) (static.Sort, bool) {
+	n, ok := t.(*syntax.TNamed)
+	if !ok || n.Name != "seq" {
+		return 0, false
+	}
+	if len(n.TypeArgs) != 1 || len(n.Args) != 0 {
+		errf(n.Pos, "a seq is written seq(T), with T int, bool or a simple enum")
+	}
+	return c.specSort(&syntax.TArr{Pos: n.Pos, Elem: n.TypeArgs[0]}, what+" ('seq(T)')"), true
+}
+
 func (c *checker) elabSpec(d *syntax.FnDecl) *SpecDef {
 	if len(d.TypeParams) > 0 || len(d.StaticParams) > 0 {
 		errf(d.Pos, "a 'spec fn' cannot have type or index parameters")
@@ -92,8 +109,17 @@ func (c *checker) elabSpec(d *syntax.FnDecl) *SpecDef {
 		if _, dup := names[p.Name]; dup {
 			errf(p.Pos, "parameter '%s' is declared twice", p.Name)
 		}
+		if sort, ok := c.seqSort(p.Ty, "a parameter of a 'spec fn'"); ok {
+			v := c.freshVar(p.Name, sort)
+			n := c.freshVar("len("+p.Name+")", static.SInt)
+			s.Params = append(s.Params, v, n)
+			s.Seq = append(s.Seq, true)
+			names[p.Name] = sym{arrData: v, arrLen: n}
+			continue
+		}
 		v := c.freshVar(p.Name, c.specSort(p.Ty, "a parameter of a 'spec fn'"))
 		s.Params = append(s.Params, v)
+		s.Seq = append(s.Seq, false)
 		names[p.Name] = sym{term: v}
 	}
 	if d.Body != nil {
@@ -113,27 +139,43 @@ func (c *checker) elabSpec(d *syntax.FnDecl) *SpecDef {
 
 // specCall converts a call to a spec fn inside a static expression.
 func specCall(e *syntax.CallE, s *SpecDef, look lookupFn, implicit implicitFn) static.Term {
-	if len(e.Args) != len(s.Params) {
-		errf(e.Pos, "'%s' takes %d argument(s), found %d", e.Name, len(s.Params), len(e.Args))
+	if len(e.Args) != len(s.Seq) {
+		errf(e.Pos, "'%s' takes %d argument(s), found %d", e.Name, len(s.Seq), len(e.Args))
 	}
-	args := make([]static.Term, len(e.Args))
+	args := make([]static.Term, 0, len(s.Params))
 	for i, a := range e.Args {
-		want := s.Params[i].S
-		if want.IsArray() {
+		p := s.Params[len(args)]
+		if s.Seq[i] {
+			data, n, ok := seqOf(a, look, implicit)
+			if !ok {
+				throw(seqArgErr(a, e.Name, s.Decl.Params[i].Name))
+			}
+			wantSort(a, data, p.S)
+			args = append(args, data, n)
+			continue
+		}
+		if p.S.IsArray() {
 			// Contents of another sort (bool contents for an arr(int)
 			// parameter): in an instance of a generic, where the sort comes
 			// from a type argument, the clause is dropped (opaque.go).
 			t := conv(a, look, implicit)
-			if t.Sort().IsArray() && t.Sort() != want {
-				throwIf(true, diag.Errorf(a.Info().Pos, "'%s' takes the contents of an %s here, found %s", e.Name, want, t.Sort()))
+			if t.Sort().IsArray() && t.Sort() != p.S {
+				throwIf(true, diag.Errorf(a.Info().Pos, "'%s' takes the contents of an %s here, found %s", e.Name, p.S, t.Sort()))
 			}
-			wantSort(a, t, want)
-			args[i] = t
+			wantSort(a, t, p.S)
+			args = append(args, t)
 			continue
 		}
-		args[i] = convAt(a, look, implicit, want)
+		args = append(args, convAt(a, look, implicit, p.S))
 	}
 	return s.apply(args)
+}
+
+// seqArgErr is the error for an argument of a 'seq(T)' parameter whose
+// length is not known.
+func seqArgErr(a syntax.Expr, fn, param string) *diag.Error {
+	return diag.Errorf(a.Info().Pos, "'%s' is passed as the seq '%s' of '%s', but its length is not known", format.ExprString(a), param, fn).
+		Note("pass a slice a[i..j], an array, old(a), an array field or a seq parameter; plain contents (an 'arr(int)' parameter, a spec fn's result) have no length")
 }
 
 var boundCounter atomic.Int64
@@ -180,11 +222,156 @@ func (fs *fstate) staticOnly(e syntax.Expr, what string) Ty {
 	}
 	t := conv(e, fs.look, nil)
 	fs.recordUses(e)
+	fs.sliceBounds(e)
 	switch {
 	case t.Sort() == static.SBool:
 		return TyBool{t}
 	case t.Sort().IsArray():
-		return TyData{t}
+		return TyData{Idx: t, Len: lenOf(e, fs.look, nil)}
 	}
 	return TyInt{Idx: t}
+}
+
+// Slice bounds. A slice a[i..j] of an array (or a seq) of length n is
+// meaningful only for 0 <= i <= j <= n; outside that it is still a
+// total value (zeros past the end, seg.go), so a wrong bound is not
+// unsound: it is a specification that says something else than meant.
+// So every slice whose array has a known length is proved in bounds
+// where it is written: in erased code under the path facts, in a loop
+// invariant at the head (after the invariants before it), in a
+// 'requires' or 'ensures' under the whole precondition (and, for
+// 'ensures', the postcondition). Inside a formula the guards on the way
+// to the slice are assumed (the left side of '&&' and '==>', the
+// negated left side of '||', an 'if' condition) and a quantifier's
+// variables are universal, so 'forall k :: 0 <= k <= i ==> sorted(a[0..k])'
+// asks for 0 <= k <= n only where 0 <= k <= i. Slices of contents
+// without a length (a lemma's 'arr(int)' parameter) have no obligation,
+// and neither do slices in spec fn bodies (definitions, total).
+
+// sliceGoal is the bounds obligation of one slice.
+type sliceGoal struct {
+	pos    diag.Pos
+	slice  string      // the slice as written
+	bounds static.Term // 0 <= i && i <= j && j <= n
+	goal   static.Term // bounds under the guards and quantifiers
+	ens    bool        // written in an 'ensures': proved under the postcondition
+}
+
+// sliceGoals collects the bounds obligations of the slices in e.
+func sliceGoals(e syntax.Expr, look lookupFn) []sliceGoal {
+	found := false
+	walkExpr(e, func(x syntax.Expr) {
+		if _, ok := x.(*syntax.SliceE); ok {
+			found = true
+		}
+	})
+	if !found {
+		return nil
+	}
+	var out []sliceGoal
+	under := func(guards []static.Term, g static.Term) []static.Term {
+		return append(guards[:len(guards):len(guards)], g)
+	}
+	var walk func(e syntax.Expr, look lookupFn, guards []static.Term, bound []*static.Var)
+	walk = func(e syntax.Expr, look lookupFn, guards []static.Term, bound []*static.Var) {
+		switch e := e.(type) {
+		case *syntax.BinE:
+			walk(e.L, look, guards, bound)
+			switch e.Op {
+			case "&&", "==>":
+				walk(e.R, look, under(guards, conv(e.L, look, nil)), bound)
+			case "||":
+				walk(e.R, look, under(guards, static.Not(conv(e.L, look, nil))), bound)
+			default:
+				walk(e.R, look, guards, bound)
+			}
+		case *syntax.UnE:
+			walk(e.X, look, guards, bound)
+		case *syntax.IfE:
+			walk(e.Cond, look, guards, bound)
+			c := conv(e.Cond, look, nil)
+			if t := blockValue(e.Then); t != nil {
+				walk(t, look, under(guards, c), bound)
+			}
+			if el := blockValue(e.Else); el != nil {
+				walk(el, look, under(guards, static.Not(c)), bound)
+			}
+		case *syntax.QuantE:
+			vars := make([]*static.Var, len(e.Vars))
+			inner := map[string]sym{}
+			for i, n := range e.Vars {
+				s := static.SInt
+				if e.Sorts[i] == "bool" {
+					s = static.SBool
+				}
+				vars[i] = &static.Var{ID: boundID(), Display: n, S: s}
+				inner[n] = sym{term: vars[i]}
+			}
+			ilook := func(n string) (sym, bool) {
+				if s, ok := inner[n]; ok {
+					return s, true
+				}
+				return look(n)
+			}
+			// 'forall' and 'exists' alike: the slice must make sense
+			// for every value its guards allow.
+			walk(e.Body, ilook, guards, append(bound[:len(bound):len(bound)], vars...))
+		case *syntax.CallE:
+			for _, a := range e.Args {
+				walk(a, look, guards, bound)
+			}
+		case *syntax.IndexE:
+			walk(e.Arr, look, guards, bound)
+			walk(e.Idx, look, guards, bound)
+		case *syntax.UpdE:
+			walk(e.Arr, look, guards, bound)
+			walk(e.Idx, look, guards, bound)
+			walk(e.Val, look, guards, bound)
+		case *syntax.SliceE:
+			walk(e.Arr, look, guards, bound)
+			walk(e.Lo, look, guards, bound)
+			walk(e.Hi, look, guards, bound)
+			n := lenOf(e.Arr, look, nil)
+			if n == nil {
+				return // contents without a length: nothing to check against
+			}
+			lo := conv(e.Lo, look, nil)
+			hi := conv(e.Hi, look, nil)
+			b := static.And(static.Bin("<=", static.Int(0), lo), static.Bin("<=", lo, hi), static.Bin("<=", hi, n))
+			g := static.Implies(static.And(guards...), b)
+			if len(bound) > 0 {
+				g = &static.Quant{All: true, Vars: bound, Body: g}
+			}
+			out = append(out, sliceGoal{pos: e.Arr.Info().Pos, slice: format.ExprString(e), bounds: b, goal: g})
+		}
+	}
+	walk(e, look, nil, nil)
+	return out
+}
+
+// proveSlice proves one slice's bounds.
+func (fs *fstate) proveSlice(g sliceGoal, goal static.Term) {
+	fs.proveWhy(goal, g.pos, fmt.Sprintf("the slice '%s' may be out of bounds", g.slice), &failure{shown: g.bounds.String()},
+		"a slice a[i..j] needs 0 <= i <= j <= len(a); state the bounds first (in 'requires', the loop invariant or an 'if')")
+}
+
+// sliceBounds proves the bounds of the slices in an erased expression
+// e, under the current path facts.
+func (fs *fstate) sliceBounds(e syntax.Expr) {
+	for _, g := range sliceGoals(e, fs.look) {
+		fs.proveSlice(g, g.goal)
+	}
+}
+
+// sigSlices proves the bounds of the slices in the signature's
+// 'requires' (under the precondition) and 'ensures' (under the
+// postcondition too), at the start of the body.
+func (fs *fstate) sigSlices() {
+	for _, g := range fs.sig.Slices {
+		goal := g.goal
+		if g.ens {
+			goal = static.Implies(static.And(fs.sig.Ens...), goal)
+		}
+		fs.proveSlice(g, goal)
+	}
 }

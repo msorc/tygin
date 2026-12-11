@@ -832,6 +832,17 @@ func (p *parser) typ() TypeExpr {
 		p.expect(")")
 		return &TArr{Pos: t.Pos, Elem: elem, Len: n}
 	}
+	if t.Kind == Ident && t.Text == "seq" && p.is("(") {
+		// seq(int): contents with their length, for spec fn and lemma
+		// parameters (TNamed "seq" with one type argument).
+		p.next()
+		elem := p.typ()
+		if p.is(",") {
+			p.fail(p.peek(), "a 'seq' carries its own length: write seq(T), and len(s) for the length")
+		}
+		p.expect(")")
+		return &TNamed{Pos: t.Pos, Name: "seq", TypeArgs: []TypeExpr{elem}}
+	}
 	if t.Kind == Ident && IsFixed(t.Text) {
 		if p.is("(") || p.is("[") {
 			p.fail(t, "'%s' takes no indices or type arguments: its values are ints in a fixed range; constrain one with 'requires' or a refined int(..)", t.Text)

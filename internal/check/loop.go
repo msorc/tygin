@@ -421,7 +421,12 @@ func (fs *fstate) havoc(b *binding, reassigned bool) {
 		return // a function value carries no indices: its type stays
 	}
 	if d, ok := b.ty.(TyData); ok {
-		b.ty = TyData{fs.fresh(b.name, d.Idx.Sort())} // a ghost var's contents
+		var n static.Term
+		if d.Len != nil { // a ghost var's length changes with it
+			n = fs.fresh("len("+b.name+")", static.SInt)
+			fs.assume(static.Bin(">=", n, static.Int(0)))
+		}
+		b.ty = TyData{Idx: fs.fresh(b.name, d.Idx.Sort()), Len: n} // a ghost var's contents
 		return
 	}
 	el, _ := elemOfTy(b.ty)
@@ -644,6 +649,7 @@ func (fs *fstate) loopStmt(cond func() static.Term, invs []syntax.Expr, decs []s
 		fs.assume(ctr.head(iv))
 	}
 	for _, inv := range invs {
+		fs.sliceBounds(inv) // its slices, after the invariants before it (spec.go)
 		fs.assume(conv(inv))
 	}
 	start := copyConsumed(fs.consumed)

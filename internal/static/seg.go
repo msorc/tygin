@@ -1,5 +1,7 @@
 package static
 
+import "fmt"
+
 // Sequence slices a[i..j] in specifications.
 //
 // A slice is a contents term like any other, so it may stand wherever
@@ -24,7 +26,8 @@ package static
 //     counterexample in ~10 ms, except when the facts hold an
 //     uninterpreted spec fn of a slice (mset(a[lo..hi], n), so perm):
 //     then Z3 gives up at once ('incomplete (theory array)': no model of
-//     a function of a lambda), a quick "gave up", never a timeout;
+//     a function of a lambda), a quick "gave up", never a timeout, and
+//     sliceModel (below) finds the counterexample in ~10 ms more;
 //   - an uninterpreted seg with a guarded "element k is a[lo + k]"
 //     axiom plus a "slice of a store" axiom: failing proofs 'unknown',
 //     some only at the 10 s timeout;
@@ -189,6 +192,197 @@ func shiftVar(t Term, v, nv *Var, lo Term) Term {
 			}
 		}
 		return &Quant{All: t.All, Vars: t.Vars, Body: shiftVar(t.Body, v, nv, lo)}
+	}
+	return t
+}
+
+// Counterexamples through slices of a known length.
+//
+// When the facts or the goal apply an uninterpreted function to a slice
+// (mset(a[lo..hi], n)), Z3 answers 'unknown' at once: it builds no model
+// of a function applied to a lambda. Once the slice's length is a
+// number L, though, the slice is exactly a finite store chain,
+//
+//	a[lo..hi] == const(0)[0 := a[lo]][1 := a[lo + 1]]...[L - 1 := a[lo + L - 1]]
+//
+// (lo stays symbolic), which is quantifier-free and has models. So a
+// query that gave up is asked again in two steps:
+//
+//  1. pick lengths: every slice replaced by a fresh, unconstrained
+//     array and every length hi - lo bounded to 0..maxSliceModel; a
+//     model of this weaker query proposes a length per slice (this
+//     query alone proves nothing);
+//  2. the exact query, every length fixed to the proposed one and every
+//     slice replaced by its store chain: a model is a real
+//     counterexample to all the facts.
+//
+// When step 2 is unsat (those lengths cannot break the goal), step 1 is
+// asked again without those lengths, a few times. Slices whose bounds
+// mention a quantifier's variable cannot be materialized; then and when
+// the steps find nothing the answer stays 'unknown'.
+const (
+	maxSliceModel   = 6 // longest slice a counterexample shows element by element
+	sliceModelTries = 3
+)
+
+// sliceModel looks for a counterexample of hyps ⊢ goal (lowered) by
+// materializing the slices in them, as above.
+func (s *Solver) sliceModel(vars []*Var, hyps []Term, goal Term) (map[string]string, bool) {
+	all := append(append([]Term(nil), hyps...), goal)
+	bound := map[string]bool{}
+	for _, t := range all {
+		walk(t, func(x Term) {
+			if q, ok := x.(*Quant); ok {
+				for _, v := range q.Vars {
+					bound[v.ID] = true
+				}
+			}
+		})
+	}
+	// The distinct lengths, by their SMT text.
+	var lens []Term
+	seen := map[string]bool{}
+	ok := true
+	for _, t := range all {
+		walk(t, func(x Term) {
+			a, isSeg := x.(*App)
+			if !isSeg || a.Op != "seg" {
+				return
+			}
+			fv := map[string]*Var{}
+			FreeVars(a.Args[1], fv)
+			FreeVars(a.Args[2], fv)
+			for id := range fv {
+				if bound[id] {
+					ok = false
+				}
+			}
+			l := Bin("-", a.Args[2], a.Args[1])
+			if !seen[l.SMT()] {
+				seen[l.SMT()] = true
+				lens = append(lens, l)
+			}
+		})
+	}
+	if !ok || len(lens) == 0 {
+		return nil, false
+	}
+	var tried []Term // length choices whose exact query was unsat
+	for try := 0; try < sliceModelTries; try++ {
+		// Step 1: propose lengths.
+		k := 0
+		fresh := func(a *App) Term {
+			k++
+			return &Var{ID: fmt.Sprintf("tg_slice_%d", k), Display: a.String(), S: a.Sort()}
+		}
+		h1 := make([]Term, 0, len(hyps)+2*len(lens)+len(tried))
+		for _, h := range hyps {
+			h1 = append(h1, replaceSegs(h, fresh))
+		}
+		for _, l := range lens {
+			h1 = append(h1, Bin("<=", Int(0), l), Bin("<=", l, Int(maxSliceModel)))
+		}
+		for _, t := range tried {
+			h1 = append(h1, Not(t))
+		}
+		r, m, err := s.check(vars, h1, replaceSegs(goal, fresh))
+		if err != nil || r != Invalid {
+			return nil, false
+		}
+		var fix []Term
+		vals := map[string]int64{}
+		for _, l := range lens {
+			v, ok := Eval(l, m)
+			if !ok || v < 0 || v > maxSliceModel {
+				return nil, false
+			}
+			vals[l.SMT()] = v
+			fix = append(fix, Eq(l, Int(v)))
+		}
+		choice := And(fix...)
+		// Step 2: the exact query at those lengths.
+		chain := func(a *App) Term {
+			n := vals[Bin("-", a.Args[2], a.Args[1]).SMT()]
+			arr, lo := a.Args[0], a.Args[1]
+			t := Const(segZero(arr.Sort()))
+			for i := int64(0); i < n; i++ {
+				t = Store(t, Int(i), Select(arr, Bin("+", lo, Int(i))))
+			}
+			return t
+		}
+		h2 := make([]Term, 0, len(hyps)+1)
+		for _, h := range hyps {
+			h2 = append(h2, replaceSegs(h, chain))
+		}
+		h2 = append(h2, choice)
+		r, m, err = s.check(vars, h2, replaceSegs(goal, chain))
+		switch {
+		case err != nil:
+			return nil, false
+		case r == Invalid:
+			if ufOfSeg(all) {
+				if m == nil {
+					m = map[string]string{}
+				}
+				m[SliceModel] = "uf"
+			}
+			return m, true
+		case r != Valid:
+			return nil, false
+		}
+		tried = append(tried, choice)
+	}
+	return nil, false
+}
+
+// SliceModel is a key in a counterexample model found by sliceModel
+// when the terms apply an uninterpreted function to a slice: the
+// counterexample then may break only what the facts leave open about
+// that function (for mset, what lemma calls would state).
+const SliceModel = "#sliced"
+
+// ufOfSeg reports whether an uninterpreted function is applied to a
+// slice in ts.
+func ufOfSeg(ts []Term) bool {
+	found := false
+	for _, t := range ts {
+		walk(t, func(x Term) {
+			if u, ok := x.(*UF); ok {
+				for _, a := range u.Args {
+					if hasSeg(a) {
+						found = true
+					}
+				}
+			}
+		})
+	}
+	return found
+}
+
+// replaceSegs replaces every slice in t by f of it (inner slices
+// first).
+func replaceSegs(t Term, f func(*App) Term) Term {
+	switch t := t.(type) {
+	case *App:
+		args := make([]Term, len(t.Args))
+		for i, a := range t.Args {
+			args[i] = replaceSegs(a, f)
+		}
+		n := &App{Op: t.Op, Args: args}
+		if t.Op == "seg" {
+			return f(n)
+		}
+		return n
+	case *UF:
+		args := make([]Term, len(t.Args))
+		for i, a := range t.Args {
+			args[i] = replaceSegs(a, f)
+		}
+		n := *t
+		n.Args = args
+		return &n
+	case *Quant:
+		return &Quant{All: t.All, Vars: t.Vars, Body: replaceSegs(t.Body, f)}
 	}
 	return t
 }

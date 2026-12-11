@@ -63,6 +63,8 @@ error: array index may be out of bounds
 | `array index may be out of bounds` | No proof that `0 <= i < len(a)` here | Loop bounds in the invariant, a guard `if`, or a `requires` |
 | `array length may be negative` | `arr_new(n, v)` with `n` not known `>= 0` | Check `n` first; use `nat` parameters |
 | `slice bounds may be out of range` / `byte index may be out of bounds` | Same, for `slice` / texts | Prove `0 <= i <= j <= len(a)` / `0 <= i < len(t)` |
+| `the slice 'a[i..j]' may be out of bounds` | A spec slice needs `0 <= i <= j <= len(a)` where it is written | State the bounds in `requires`, or in a loop as an invariant written *before* the one with the slice |
+| `'x' is passed as the seq 's' of 'f', but its length is not known` | A `seq(int)` parameter needs contents with a length | Pass a slice `c[0..n]`, an array or `old(a)`, not a lemma's `arr(int)` parameter |
 | `precondition of 'f' may not hold` | A `requires` of `f` is not proved at this call (the note shows it, `(line N)`) | Establish it before the call; propagate it as your own `requires` |
 | `postcondition may not hold` | The body does not prove the `ensures` on some path | Read the counterexample for the path; fix code or weaken/strengthen invariants |
 | `assertion may not hold` | `assert P` not provable | See "Debugging" above |

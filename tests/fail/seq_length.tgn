@@ -1,0 +1,6 @@
+// expect: a 'seq' carries its own length: write seq(T), and len(s) for the length
+spec fn sorted(s: seq(int, n)) -> bool = true
+
+fn main() {
+  println(0);
+}

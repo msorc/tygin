@@ -171,9 +171,20 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 // contentsArg converts the argument of a lemma's 'arr(int)' parameter:
 // an array passes its current contents (lemmas are erased, so nothing
 // is moved or borrowed), and old(a), a[i := v] and spec fns work too.
-func (fs *fstate) contentsArg(arg syntax.Expr, sort static.Sort) Ty {
+func (fs *fstate) contentsArg(arg syntax.Expr, sort static.Sort, seq bool, callee, param string) Ty {
 	if v, ok := arg.(*syntax.VarE); ok && fs.lookupBinding(v.Name) != nil {
 		fs.use(v) // still alive
+	}
+	fs.sliceBounds(arg)
+	if seq {
+		data, n, ok := seqOf(arg, fs.look, nil)
+		if !ok {
+			throw(seqArgErr(arg, callee, param))
+		}
+		if data.Sort() != sort {
+			throw(diag.Errorf(arg.Info().Pos, "expected the contents of an %s here, found %s", sort, data.Sort()))
+		}
+		return TyData{Idx: data, Len: n}
 	}
 	t := conv(arg, fs.look, nil)
 	if t.Sort() != sort {
@@ -182,7 +193,7 @@ func (fs *fstate) contentsArg(arg syntax.Expr, sort static.Sort) Ty {
 		throwIf(t.Sort().IsArray() && sort.IsArray(), diag.Errorf(arg.Info().Pos, "expected the contents of an %s here, found %s", sort, t.Sort()).
 			Note("pass an array variable, old(a), an update a[i := v] or a spec fn of that sort"))
 	}
-	return TyData{t}
+	return TyData{Idx: t}
 }
 
 // singleNamedResult reports whether d has one result, named name.
@@ -348,7 +359,7 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 		tys = make([]Ty, len(e.Args))
 		for i, p := range callee.Params {
 			if d, ok := p.Ty.(TyData); ok {
-				tys[i] = fs.contentsArg(e.Args[i], d.Idx.Sort())
+				tys[i] = fs.contentsArg(e.Args[i], d.Idx.Sort(), d.Len != nil, e.Name, p.Name)
 				continue
 			}
 			tys[i] = argTy(i, p.Borrow, false, wantOf(p.Ty))
@@ -435,6 +446,9 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 				errf(pos, "argument '%s' of '%s' should be %s (array contents), found %s", pname, e.Name, shape(want), shape(got))
 			}
 			unify(want.Idx, g.Idx, pos, pname)
+			if want.Len != nil {
+				unify(want.Len, g.Len, pos, pname)
+			}
 		case TyUnit:
 			if _, ok := got.(TyUnit); !ok {
 				errf(pos, "argument '%s' should be unit, found %s", pname, shape(got))

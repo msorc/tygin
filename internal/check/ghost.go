@@ -123,7 +123,8 @@ func (fs *fstate) ghostValue(val syntax.Expr) Ty {
 			fs.use(v) // still alive; nothing is moved or borrowed
 		}
 		fs.recordUses(val)
-		t = TyData{conv(val, fs.look, nil)}
+		fs.sliceBounds(val)
+		t = TyData{Idx: conv(val, fs.look, nil), Len: lenOf(val, fs.look, nil)}
 	} else {
 		t = fs.infer(val)
 	}

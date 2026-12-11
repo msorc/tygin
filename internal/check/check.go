@@ -682,6 +682,9 @@ func (fs *fstate) look(name string) (sym, bool) {
 		case TyArr:
 			return sym{arrLen: t.Len, arrData: t.Data, opaque: t.Data == nil}, true
 		case TyData:
+			if t.Len != nil { // a seq: len(s) and s[i..j] know its length
+				return sym{arrData: t.Idx, arrLen: t.Len}, true
+			}
 			return sym{term: t.Idx}, true
 		case TyEnum:
 			return fs.c.enumSym(t), true
@@ -771,6 +774,9 @@ func (fs *fstate) proveWhy(goal static.Term, pos diag.Pos, msg string, why *fail
 				e.Note("counterexample, ignoring the facts that apply spec fns to slices a[i..j]: %s", cx)
 			} else {
 				e.Note("counterexample: %s", cx)
+			}
+			if _, uf := model[static.SliceModel]; uf {
+				e.Note("an uninterpreted spec fn of a slice (mset(a[i..j], n)) is known only through the facts and lemma calls about it: these values may break only what a lemma call about the slice (mset_swap, mset_store) would state")
 			}
 		}
 	}
@@ -876,7 +882,7 @@ func copyConsumed(m map[*binding]diag.Pos) map[*binding]diag.Pos {
 // failed proof obligations, then perhaps the error that ended the check.
 func (c *checker) checkDecl(sig *Sig) (errs []*diag.Error) {
 	d := sig.Decl
-	if d.Kind == syntax.KAxiom || d.Extern || d.Trait != "" && d.For == nil {
+	if (d.Kind == syntax.KAxiom || d.Extern || d.Trait != "" && d.For == nil) && len(sig.Slices) == 0 {
 		return nil // trusted: an axiom, a C function (ffi.go) or a trait's contract
 	}
 	fs := &fstate{c: c, sig: sig, ghost: d.Kind == syntax.KLemma, consumed: map[*binding]diag.Pos{},
@@ -906,6 +912,10 @@ func (c *checker) checkDecl(sig *Sig) (errs []*diag.Error) {
 		for _, v := range sig.Partial.req {
 			fs.markPoison(v)
 		}
+	}
+	fs.sigSlices() // the contract's slices are in bounds (spec.go)
+	if d.Kind == syntax.KAxiom || d.Extern || d.Trait != "" && d.For == nil {
+		return fs.errs // only its slices are checked
 	}
 	var params []*binding
 	for i, p := range sig.Params {

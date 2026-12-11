@@ -1,0 +1,15 @@
+// expect: 'c' is passed as the seq 's' of 'sorted', but its length is not known
+// Contents without a length (a lemma's arr(int) parameter) cannot be a
+// seq: pass a slice c[0..n] instead.
+spec fn sorted(s: seq(int)) -> bool =
+  forall i, j :: 0 <= i && i <= j && j < len(s) ==> s[i] <= s[j]
+
+lemma first_le(c: arr(int), n: int)
+  requires sorted(c) && n > 0
+  ensures c[0] <= c[n - 1]
+{
+}
+
+fn main() {
+  println(0);
+}

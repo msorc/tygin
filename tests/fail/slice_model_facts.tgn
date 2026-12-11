@@ -1,6 +1,7 @@
-// expect: counterexample, ignoring the facts that apply spec fns to slices a[i..j]:
-// Facts about mset(a[lo..hi], n) leave the solver without a model; a
-// goal that does not need them is refuted without them.
+// expect: counterexample: hi = 0, lo = 0
+// Facts about mset(a[lo..hi], n) leave Z3 without a model of the slice
+// (a lambda); with its length fixed the slice is a finite store chain,
+// and the counterexample respects every fact (seg.go: sliceModel).
 import "std/mset"
 
 fn keep(a: &arr(int, n), b: &arr(int, m), lo: int, hi: int)

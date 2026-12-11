@@ -41,7 +41,9 @@ type TyArr struct { // a heap array of Len elements; linear unless borrowed
 // TyData is the contents of an array (an SMT array term) as a lemma or
 // axiom parameter: 'a: arr(int)' without a length. It is erased and
 // owns nothing, so it is copied freely and only used statically.
-type TyData struct{ Idx static.Term }
+// Len is its length when known: a 'seq(int)' parameter of a lemma
+// (len(s)), or a ghost snapshot of an array or a slice; nil otherwise.
+type TyData struct{ Idx, Len static.Term }
 
 func (TyData) isTy() {}
 
@@ -392,7 +394,11 @@ func substTy(t Ty, m map[string]static.Term) Ty {
 	case TyBool:
 		return TyBool{static.Subst(t.Idx, m)}
 	case TyData:
-		return TyData{static.Subst(t.Idx, m)}
+		var n static.Term
+		if t.Len != nil {
+			n = static.Subst(t.Len, m)
+		}
+		return TyData{Idx: static.Subst(t.Idx, m), Len: n}
 	case TyArr:
 		var data static.Term
 		if t.Data != nil {
@@ -600,7 +606,11 @@ type Sig struct {
 	EnsPos []diag.Pos
 	// Dropped: some 'ensures' conjunct of this instance was dropped.
 	Dropped bool
-	Dec     []static.Term // lexicographic measure tuple; empty: none
+	// Slices are the bounds obligations of the slices a[i..j] in the
+	// 'requires' and 'ensures', proved at the start of the body
+	// (sigSlices, spec.go).
+	Slices []sliceGoal
+	Dec    []static.Term // lexicographic measure tuple; empty: none
 	// Inferred counts the clauses of Ens, just before the user's
 	// 'ensures', that an instance of a generic gets from passThrough.
 	Inferred int

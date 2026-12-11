@@ -1,7 +1,7 @@
-// expect: it finds none for an uninterpreted spec fn of a slice
+// expect: is known only through the facts and lemma calls about it
 // A swap outside the slice is a swap of a slice element with the
-// outside: the slice's multiset changes. The solver gives up at once
-// (no counterexample for mset of a slice), never at the timeout.
+// outside: the slice's multiset changes. With the slice's length fixed
+// the solver finds a counterexample (seg.go: sliceModel), quickly.
 import "std/mset"
 
 fn swap_out(a: &arr(int, n), lo: int, hi: int, p: int, q: int)

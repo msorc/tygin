@@ -1,0 +1,15 @@
+// expect: the slice 's[i..j]' may be out of bounds
+// A lemma's seq knows its length, so its slices are proved in bounds
+// too: nothing here says j <= len(s).
+spec fn sorted(s: seq(int)) -> bool =
+  forall i, j :: 0 <= i && i <= j && j < len(s) ==> s[i] <= s[j]
+
+lemma sorted_part(s: seq(int), i: int, j: int)
+  requires sorted(s) && 0 <= i && i <= j
+  ensures sorted(s[i..j])
+{
+}
+
+fn main() {
+  println(0);
+}

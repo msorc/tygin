@@ -738,10 +738,38 @@ a slice is instantiated from the goal's own terms. Measured against an
 uninterpreted seg with guarded axioms and against a constant per slice
 with guarded definitions (the runtime `slice`'s form): those made
 failing proofs time out (up to 10 s), the macro answers in milliseconds.
-Its one gap: Z3 builds no model for an uninterpreted function of a
-lambda, so failing goals about `mset(a[i..j], n)` get a quick "gave up";
-other goals are then asked again without those facts, and a model of
-that is shown as a counterexample marked as such.
+Z3 builds no model for an uninterpreted function of a lambda, so a
+failing goal about `mset(a[i..j], n)` comes back "unknown" at once. Such
+a query is asked again with each slice's length fixed: a slice of
+length L is exactly the store chain `const(0)[0 := a[lo]]...[L - 1 :=
+a[lo + L - 1]]` (`lo` symbolic), quantifier-free, so it has models. The
+lengths come from a weaker query (each slice a fresh array, lengths in
+0..6), the exact one then gives a real counterexample to all the facts,
+in about 10 ms each (measured on the slice tests: no check got slower).
+Alternatives tried: a pointwise quantified definition of a fresh array
+per slice (a ranged `forall`) is the timeout-prone form above; dropping
+the mset axioms keeps the lambda, which is what has no model. When no
+length works (or a slice's bounds are a quantifier's variable), a goal
+without slices is asked without the slice facts and its model is marked
+as such; else the message says the solver gave up.
+
+Slices carry no length (a term is contents only), so spec fns take
+the length separately (`sorted(a, n)`). A `seq(int)` parameter makes
+the pair implicit: it is two solver parameters, contents and length, and
+the checker passes `a[i..j]` with `j - i`, an array with its length.
+That was chosen over rewriting calls that pass a slice to an `(arr,
+n)` pair (which parameter is the length is a guess, and a call that
+passes a different length on purpose would silently change meaning)
+and over a seq sort in the solver (a datatype or a pair would change
+every query; this way a seq query is the same text as the explicit
+one, so proof times are unchanged). Slice bounds are proved where the
+slice is written, like an index: out of bounds a slice is still a total
+value (zeros), so this is not about soundness but about specifications
+that say what they mean. Contract slices are proved under the whole
+precondition rather than left to right (the order of conjuncts is not a
+proof step in Tygin), loop invariants after the invariants before them
+(the loop head has no other facts about the loop's vars), and inside a
+formula under the guards on the way.
 
 A goal the solver cannot decide says whether it ran out of time (it may
 hold; split it) or gave up at once (quantifiers, nonlinear arithmetic):

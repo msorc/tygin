@@ -1153,7 +1153,11 @@ func joinTy(c static.Term, x, y Ty) Ty {
 		}
 	case TyData:
 		if b, ok := y.(TyData); ok && a.Idx.Sort() == b.Idx.Sort() {
-			return TyData{static.Ite(c, a.Idx, b.Idx)}
+			var n static.Term
+			if a.Len != nil && b.Len != nil {
+				n = static.Ite(c, a.Len, b.Len)
+			}
+			return TyData{Idx: static.Ite(c, a.Idx, b.Idx), Len: n}
 		}
 	case TyArr:
 		if b, ok := y.(TyArr); ok && a.Elem == b.Elem {
@@ -1489,7 +1493,7 @@ func (fs *fstate) named(name string, t Ty, mark int) Ty {
 		if v, isVar := tt.Idx.(*static.Var); !isVar || !fs.isNew(v, mark) {
 			nv := fs.fresh(name, tt.Idx.Sort())
 			fs.assume(static.Eq(nv, tt.Idx))
-			t = TyData{nv}
+			t = TyData{Idx: nv, Len: tt.Len}
 		} else {
 			v.Display = name
 		}

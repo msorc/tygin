@@ -1,0 +1,17 @@
+// expect: cannot prove: 0 <= lo && lo <= hi && hi <= n
+// The slices of a contract are proved in bounds under the whole
+// precondition: here nothing says hi <= n.
+spec fn sorted(s: seq(int)) -> bool =
+  forall i, j :: 0 <= i && i <= j && j < len(s) ==> s[i] <= s[j]
+
+fn first(a: &arr(int, n), lo: int, hi: int) -> int
+  requires 0 <= lo && lo < hi && sorted(a[lo..hi])
+{
+  0
+}
+
+fn main() {
+  let a = arr_new(3, 0);
+  println(first(a, 0, 2));
+  free(a);
+}

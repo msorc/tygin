@@ -239,12 +239,22 @@ func (s *Solver) Check(vars []*Var, hyps []Term, goal Term) (Result, map[string]
 	}
 	goal = lowerSeg(goal)
 	r, m, err := s.check(vars, lowered, goal)
-	if err != nil || r != Unknown || hasSeg(goal) {
+	if err != nil || r != Unknown {
 		return r, m, err
 	}
-	// Z3 gives up at once when the facts apply an uninterpreted function
-	// to a slice (mset(a[lo..hi], n)): it has no model for it. A goal
-	// that does not mention slices is asked again without those facts:
+	// Z3 gives up at once when the terms apply an uninterpreted function
+	// to a slice (mset(a[lo..hi], n)): it has no model for it. With the
+	// slices' lengths fixed they are finite store chains, which have
+	// models (sliceModel, seg.go): a model found so is a counterexample
+	// to all the facts.
+	if m2, ok := s.sliceModel(vars, lowered, goal); ok {
+		return Invalid, m2, nil
+	}
+	if hasSeg(goal) {
+		return r, m, err
+	}
+	// Else a goal that does not mention slices is asked again without
+	// the facts about slices:
 	// proved, it holds (fewer facts); refuted, the model is a
 	// counterexample to the facts without them (PartialModel).
 	var kept []Term

@@ -14,7 +14,7 @@ import (
 
 func (c *checker) checkTypeName(pos diag.Pos, name string) {
 	switch name {
-	case "int", "bool", "nat", "unit", "str", "float", "arr", "sender", "receiver", "text", "file", "conn", "listener", "udp":
+	case "int", "bool", "nat", "unit", "str", "float", "arr", "sender", "receiver", "text", "file", "conn", "listener", "udp", "seq":
 		errf(pos, "'%s' is a built-in type", name)
 	}
 	if syntax.IsFixed(name) {
@@ -210,6 +210,9 @@ func (c *checker) namedType(t *syntax.TNamed, look lookupFn, implicit implicitFn
 			idx = append(idx, v)
 		}
 		return TyEnum{t.Name, idx, def.Linear}
+	}
+	if t.Name == "seq" {
+		throw(seqMisplaced(t.Pos))
 	}
 	if c.declared[t.Name] != "" {
 		errf(t.Pos, "type '%s' is used before its declaration; declare it earlier (an enum may refer only to itself and to earlier types)", t.Name)

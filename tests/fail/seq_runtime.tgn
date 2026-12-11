@@ -1,0 +1,9 @@
+// expect: 'seq(T)' is a specification type: only spec fns, lemmas and axioms take one
+// A runtime function takes an array, not a seq.
+fn total(s: seq(int)) -> int {
+  0
+}
+
+fn main() {
+  println(0);
+}

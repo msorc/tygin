@@ -300,12 +300,19 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   kept through loops by invariants like a `var`: use it to count steps
   or keep a running multiset the program never needs.
 - **Part of an array in a spec**: `a[lo..hi]` is the contents `a[lo]`,
-  ..., `a[hi - 1]` from index 0, passed with its length to any spec fn
-  or lemma: `requires sorted(a[lo..hi], hi - lo)`, `ensures
-  perm(a[lo..hi], old(a)[lo..hi], hi - lo)`, `mset_swap(a[lo..hi], hi -
-  lo, p - lo, q - lo)` before `swap(a, p, q)`. Works for simple-enum
-  arrays too (their tags). Erased only (at run
-  time copy with `slice(a, i, j)`); state the bounds in `requires`.
+  ..., `a[hi - 1]` from index 0. Declare a spec fn or lemma parameter
+  `s: seq(int)` (contents with their length: `len(s)`, `s[k]`,
+  `s[i..j]`) and pass the slice alone: `spec fn sorted(s: seq(int)) ->
+  bool = forall i, j :: 0 <= i && i <= j && j < len(s) ==> s[i] <=
+  s[j]`, `requires sorted(a[lo..hi])` (an array `a` or `old(a)` passes
+  its own length). Functions taking contents and a length need it
+  written: `ensures perm(a[lo..hi], old(a)[lo..hi], hi - lo)`,
+  `mset_swap(a[lo..hi], hi - lo, p - lo, q - lo)` before `swap(a, p,
+  q)`. Every slice is proved `0 <= lo <= hi <= n` where written: put
+  `0 <= lo && lo <= hi && hi <= n` in the `requires`, and in a loop the
+  bounds invariant *before* the one with the slice. Works for
+  simple-enum arrays too (their tags). Erased only (at run time copy
+  with `slice(a, i, j)`).
 - **Collections: import them, do not hand-roll them.** For a growable
   list, a dictionary, a set or a queue, import the verified library from
   the standard library (`import "std/vec"` and so on, from any file; the repository's checks run the skill's programs as if one level inside it, but `std/` needs no path):

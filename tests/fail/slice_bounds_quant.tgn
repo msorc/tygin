@@ -1,0 +1,16 @@
+// expect: the slice 'a[0..k]' may be out of bounds
+// Inside a quantifier the slice is asked for every value its guard
+// allows: k may reach n + 1 here.
+spec fn sorted(s: seq(int)) -> bool =
+  forall i, j :: 0 <= i && i <= j && j < len(s) ==> s[i] <= s[j]
+
+fn prefixes(a: &arr(int, n))
+  requires forall k :: 0 <= k && k <= n + 1 ==> sorted(a[0..k])
+{
+}
+
+fn main() {
+  let a = arr_new(3, 0);
+  prefixes(a);
+  free(a);
+}

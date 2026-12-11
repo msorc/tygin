@@ -760,6 +760,9 @@ func (p *printer) typ(t syntax.TypeExpr) string {
 	case *syntax.TRef:
 		return "&" + p.typ(t.Inner)
 	case *syntax.TNamed:
+		if t.Name == "seq" && len(t.TypeArgs) == 1 && len(t.Args) == 0 {
+			return "seq(" + p.typ(t.TypeArgs[0]) + ")"
+		}
 		name := t.Name
 		if len(t.TypeArgs) > 0 {
 			var ts []string

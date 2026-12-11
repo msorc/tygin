@@ -35,7 +35,7 @@ reference.
 | Page | What it covers |
 |---|---|
 | [Proofs](language/proofs.md) | `assert`, ghost lets (`ghost let s = a;`) and ghost vars (`ghost var k = 0;`), lemmas, axioms, termination with `decreases` |
-| [Specifications](language/specs.md) | Array contents in contracts, `old(a)`, `a[i := v]`, slices `a[i..j]`, `forall`/`exists`, `==>`, `spec fn`, lemmas over arrays, multisets and permutations |
+| [Specifications](language/specs.md) | Array contents in contracts, `old(a)`, `a[i := v]`, slices `a[i..j]` and `seq(int)` parameters, `forall`/`exists`, `==>`, `spec fn`, lemmas over arrays, multisets and permutations |
 | [Gradual verification](language/gradual.md) | Code that is not proved yet: `try_get`/`try_set`/`try_div`, `checked fn` (runtime checks where proofs fail), `trusted fn` and `assume` |
 
 ### Data

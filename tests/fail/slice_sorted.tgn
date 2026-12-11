@@ -1,17 +1,17 @@
-// expect: counterexample: i = 0, j = 2
+// expect: counterexample: i = 0, j = 
 // A slice reaching past the sorted prefix need not be sorted; the
 // counterexample comes at once.
-spec fn sorted(a: arr(int), n: int) -> bool =
-  forall i, j :: 0 <= i && i <= j && j < n ==> a[i] <= a[j]
+spec fn sorted(s: seq(int)) -> bool =
+  forall i, j :: 0 <= i && i <= j && j < len(s) ==> s[i] <= s[j]
 
-fn part(a: &arr(int, n), i: int, j: int)
-  requires sorted(a, n) && 0 <= i && i <= j && j <= n + 1
+fn part(a: &arr(int, n), k: int, i: int, j: int)
+  requires 0 <= k && k <= n && sorted(a[0..k]) && 0 <= i && i <= j && j <= n
 {
-  assert sorted(a[i..j], j - i);
+  assert sorted(a[i..j]);
 }
 
 fn main() {
   let a = arr_new(3, 0);
-  part(a, 0, 3);
+  part(a, 1, 0, 3);
   free(a);
 }

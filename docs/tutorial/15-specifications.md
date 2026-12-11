@@ -279,8 +279,11 @@ the proof needs, use a `ghost var`, changed by the erased assignment
 In specifications, `a[lo..hi]` is the part `a[lo]`, ..., `a[hi - 1]`
 as contents of its own, so `sorted(a[lo..hi], hi - lo)` says a part is
 sorted with the `sorted` above, and `perm(a[lo..hi], old(a)[lo..hi], hi
-- lo)` that a routine only rearranged that part
-([Slices](../language/specs.md#slices-aij)).
+- lo)` that a routine only rearranged that part. A spec fn whose
+parameter is `s: seq(int)` gets the length with the slice (`len(s)`),
+so it is called `sorted(a[lo..hi])`; and every slice is proved within
+its array (`0 <= lo <= hi <= n`) where it is written
+([Slices](../language/specs.md#slices-aij-and-seqt)).
 
 ## Multisets and permutations
 

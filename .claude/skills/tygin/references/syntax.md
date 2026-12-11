@@ -704,10 +704,14 @@ fn main() {
   = 0; for i in 0..n invariant steps == i { ...; ghost steps = steps +
   1; }`. Contents change as a whole: `ghost s = s[i := v];`.
 - `a[i..j]` in erased code is the slice `a[i]`, ..., `a[j - 1]` as
-  contents from index 0 (element `k` is `a[i + k]`); pass the length:
-  `sorted(a[lo..hi], hi - lo)`, `perm(a[lo..hi], old(a)[lo..hi], hi -
-  lo)`. Simple-enum arrays slice too. Goals about `mset`/`perm` of a slice get no counterexample when
-  they fail (the solver "gives up" at once); check the lemma calls.
+  contents from index 0 (element `k` is `a[i + k]`), proved `0 <= i <=
+  j <= len(a)` where it is written. A spec fn/lemma/axiom parameter
+  `s: seq(int)` takes it with its length (`len(s)`, `s[i..j]`):
+  `sorted(a[lo..hi])`; for `arr(int)` parameters pass the length:
+  `perm(a[lo..hi], old(a)[lo..hi], hi - lo)`. Simple-enum arrays slice
+  too. A failing goal about `mset`/`perm` of a slice gets a
+  counterexample with short slices and a note that `mset` of a slice is
+  known only through lemma calls (check them).
 - Nonlinear arithmetic can make Z3 give up: split it with `assert`s or
   prove a lemma (`lemma mul_mono(a: nat, b: nat, c: nat) requires a <= b
   ensures a * c <= b * c decreases c { if c > 0 { mul_mono(a, b, c - 1) } }`).

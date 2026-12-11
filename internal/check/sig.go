@@ -597,6 +597,22 @@ func (c *checker) elabSigPartial(d *syntax.FnDecl, index int) *Sig {
 			}
 			borrow, ty = true, r.Inner
 		}
+		if sq, ok := ty.(*syntax.TNamed); ok && sq.Name == "seq" {
+			// A lemma's sequence: contents and their length, both
+			// universals, so len(s) and s[i..j] work in its contract.
+			if d.Kind == syntax.KFn || borrow {
+				throw(seqMisplaced(sq.Pos))
+			}
+			sort, _ := c.seqSort(sq, "a lemma or axiom parameter")
+			v := c.freshVar(p.Name, sort)
+			n := c.freshVar("len("+p.Name+")", static.SInt)
+			s.Statics = append(s.Statics, v, n)
+			s.Names[p.Name] = v
+			names[p.Name] = sym{arrData: v, arrLen: n}
+			s.Hyps = append(s.Hyps, static.Bin(">=", n, static.Int(0)))
+			s.Params = append(s.Params, ParamSig{Name: p.Name, Ty: TyData{Idx: v, Len: n}})
+			continue
+		}
 		var et Ty
 		switch t := ty.(type) {
 		case *syntax.TInt:
@@ -632,7 +648,7 @@ func (c *checker) elabSigPartial(d *syntax.FnDecl, index int) *Sig {
 				s.Statics = append(s.Statics, v)
 				s.Names[p.Name] = v
 				names[p.Name] = sym{term: v}
-				s.Params = append(s.Params, ParamSig{Name: p.Name, Ty: TyData{v}})
+				s.Params = append(s.Params, ParamSig{Name: p.Name, Ty: TyData{Idx: v}})
 				continue
 			}
 			k := c.arrElemOf(t.Elem)
@@ -765,6 +781,7 @@ func (c *checker) elabSigPartial(d *syntax.FnDecl, index int) *Sig {
 				t := conv(r, look, nil)
 				wantSort(r, t, static.SBool)
 				s.Hyps = append(s.Hyps, t)
+				s.Slices = append(s.Slices, sliceGoals(r, look)...)
 			})
 		}) {
 			s.poisonClause(r)
@@ -846,6 +863,10 @@ func (c *checker) elabSigPartial(d *syntax.FnDecl, index int) *Sig {
 				wantSort(e, t, static.SBool)
 				s.Ens = append(s.Ens, t)
 				s.EnsPos = append(s.EnsPos, e.Info().Pos)
+				for _, g := range sliceGoals(e, look) {
+					g.ens = true
+					s.Slices = append(s.Slices, g)
+				}
 			}) {
 				s.Dropped = true
 			}
@@ -1049,4 +1070,59 @@ func (c *checker) retComp(s *Sig, d *syntax.FnDecl, name string, single bool, rt
 		return c.fnType(t)
 	}
 	return nil
+}
+
+// seqOf gives the contents and the length of e passed as a 'seq(T)'
+// (spec.go): a slice a[i..j] (length j - i), an array variable or
+// field, old(a), an update a[k := v] of one of these, or a seq (a
+// lemma's seq parameter, a ghost snapshot). ok is false for contents
+// without a known length (a lemma's 'arr(int)' parameter, a spec fn's
+// result).
+func seqOf(e syntax.Expr, look lookupFn, implicit implicitFn) (data, n static.Term, ok bool) {
+	n = lenOf(e, look, implicit)
+	if n == nil {
+		return nil, nil, false
+	}
+	return conv(e, look, implicit), n, true
+}
+
+// lenOf is the length of the contents e (see seqOf), or nil.
+func lenOf(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
+	switch e := e.(type) {
+	case *syntax.SliceE:
+		lo := conv(e.Lo, look, implicit)
+		hi := conv(e.Hi, look, implicit)
+		return static.Bin("-", hi, lo)
+	case *syntax.VarE:
+		if s, ok := look(e.Name); ok && s.term == nil && s.arrData != nil {
+			return s.arrLen
+		}
+	case *syntax.UpdE:
+		return lenOf(e.Arr, look, implicit)
+	case *syntax.FieldE:
+		if f, ok := convField(e, look, false); ok {
+			return f.arrLen
+		}
+	case *syntax.CallE:
+		if e.Name == "old" && len(e.Args) == 1 {
+			switch a := e.Args[0].(type) {
+			case *syntax.VarE:
+				if s, ok := look(a.Name); ok && s.arrData != nil {
+					return s.arrLen // a borrowed array keeps its length
+				}
+			case *syntax.FieldE:
+				if f, ok := convField(a, look, true); ok {
+					return f.arrLen
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// seqMisplaced is the error for 'seq(T)' outside the parameters of
+// spec fns, lemmas and axioms.
+func seqMisplaced(pos diag.Pos) *diag.Error {
+	return diag.Errorf(pos, "'seq(T)' is a specification type: only spec fns, lemmas and axioms take one, as a parameter").
+		Note("a seq is array contents with their length (pass a[i..j], an array or old(a)); a runtime function takes '&arr(int, n)'")
 }

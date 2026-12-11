@@ -84,7 +84,9 @@ Comments are `// ...` and `/* ... */`.
 A type written without its indices (`r: reply`, `a: arr(int)`) means
 "some indices". In proofs only: `arr(int)`/`arr(bool)` as a lemma, axiom
 or spec fn parameter is array *contents* ([Specs](language/specs.md));
-so is `arr(Color)` for a simple enum (its tags, ints). Contents are
+so is `arr(Color)` for a simple enum (its tags, ints), and `seq(int)`
+(`seq(bool)`, `seq(Color)`) is contents with their length, `len(s)`
+([Slices](language/specs.md#slices-aij-and-seqt)). Contents are
 tracked for int, bool and simple-enum arrays ([Arrays](language/arrays.md)).
 
 ## Operators
@@ -114,9 +116,11 @@ compound assignment (`s = s + 1;`).
 In static expressions (contracts, invariants, asserts) also:
 `forall i, j :: P`, `exists k :: P`, `a[i := v]` (an array with one
 element replaced), `a[i..j]` (the slice `a[i]`, ..., `a[j - 1]` from
-index 0), `old(a)`, `len(a)`, calls to `spec fn`s, and `hash[Self =
+index 0, proved `0 <= i <= j <= len(a)` where written), `old(a)`, `len(a)`, calls to `spec fn`s, and `hash[Self =
 T](x)`, the hash of an int, bool or simple-enum `x` as a function
 ([Traits](language/traits.md#hashing)).
+A `spec fn`, lemma or axiom parameter `s: seq(int)` takes contents with
+their length (`len(s)`, `s[i..j]`): `sorted(a[lo..hi])` passes `hi - lo` along.
 
 ## Declarations
 

@@ -1,0 +1,16 @@
+// expect: the slice 'a[i..j]' may be out of bounds
+// A slice is proved in bounds where it is written: 0 <= i <= j <= n.
+spec fn sorted(s: seq(int)) -> bool =
+  forall i, j :: 0 <= i && i <= j && j < len(s) ==> s[i] <= s[j]
+
+fn part(a: &arr(int, n), i: int, j: int)
+  requires 0 <= i && i <= j && j <= n + 1
+{
+  assert sorted(a[i..j]) || true;
+}
+
+fn main() {
+  let a = arr_new(3, 0);
+  part(a, 0, 3);
+  free(a);
+}

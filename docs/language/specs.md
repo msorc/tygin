@@ -51,25 +51,38 @@ fn bump(a: &arr(int, n)) requires n > 0 ensures a == old(a)[0 := old(a)[0] + 1] 
 every index. Updates chain: `a[i := a[j]][j := a[i]]` is `a` with `i`
 and `j` swapped.
 
-### Slices: `a[i..j]`
+### Slices: `a[i..j]` and `seq(T)`
 
 In erased positions, `a[i..j]` is the contents `a[i], ..., a[j - 1]`
 shifted to start at index 0 (element `k` is `a[i + k]`, and it is `0`,
 or `false`, outside `0..j - i`). It is contents like `a` or `old(a)`, so
-every spec fn and lemma that takes contents and a length works on a part
-of an array, with no ranged copy of it (`sorted_range(a, i, j)`).
-Slices of simple-enum arrays are their tags, like the arrays
-(`all_on(a[lo..hi], hi - lo)` with `spec fn all_on(a: arr(Light), n:
-int)`; `examples/enum_contents.tgn`):
+every spec fn and lemma that takes contents works on a part of an
+array, with no ranged copy of it (`sorted_range(a, i, j)`).
+
+A spec fn, lemma or axiom parameter declared `s: seq(int)` (or
+`seq(bool)`, `seq(Color)`) takes contents *with their length*: inside,
+`len(s)` is the length, `s[k]` an element and `s[i..j]` a slice (a seq
+again). An argument for it is a slice `a[i..j]` (length `j - i`), an
+array or array field (its length), `old(a)`, an update `a[k := v]` of
+one of these, or another seq; plain contents without a length (an
+`arr(int)` lemma parameter, a spec fn's result) are an error. So
+`sorted(a[lo..hi])` needs no `hi - lo`:
 
 ```tygin
 import "std/mset"
 
-spec fn sorted(a: arr(int), n: int) -> bool =
-  forall i, j :: 0 <= i && i <= j && j < n ==> a[i] <= a[j]
+spec fn sorted(s: seq(int)) -> bool =
+  forall i, j :: 0 <= i && i <= j && j < len(s) ==> s[i] <= s[j]
+
+// Every part of a sorted sequence is sorted.
+lemma sorted_part(s: seq(int), i: int, j: int)
+  requires sorted(s) && 0 <= i && i <= j && j <= len(s)
+  ensures sorted(s[i..j])
+{
+}
 
 fn find(a: &arr(int, n), lo: int, hi: int, x: int) -> (r: int)
-  requires 0 <= lo && lo <= hi && hi <= n && sorted(a[lo..hi], hi - lo)
+  requires 0 <= lo && lo <= hi && hi <= n && sorted(a[lo..hi])
   ensures lo <= r && r <= hi && (forall k :: lo <= k && k < r ==> a[k] < x)
 {
   var l = lo;
@@ -89,7 +102,8 @@ fn find(a: &arr(int, n), lo: int, hi: int, x: int) -> (r: int)
   l
 }
 
-// Swapping inside a part keeps the part's elements.
+// Swapping inside a part keeps the part's elements. mset and perm take
+// contents and a length, so the length is written out there.
 fn swap_in(a: &arr(int, n), lo: int, hi: int, p: int, q: int)
   requires 0 <= lo && lo <= p && p < hi && lo <= q && q < hi && hi <= n
   ensures perm(a[lo..hi], old(a)[lo..hi], hi - lo)
@@ -103,6 +117,8 @@ fn main() {
   for i in 0..6 invariant forall k :: 0 <= k && k < i ==> a[k] == 2 * k {
     a[i] = 2 * i;
   }
+  assert sorted(a[0..6]);
+  sorted_part(a[0..6], 1, 5);
   println(find(a, 1, 5, 5));
   swap_in(a, 1, 5, 1, 4);
   println(a[1]);
@@ -110,23 +126,42 @@ fn main() {
 }
 ```
 
-The length is written out (`sorted(a[lo..hi], hi - lo)`): slices are
-contents, which carry no length. Bounds are not checked: a slice past
-the end of the array reads whatever the contents hold there (an array's
-contents beyond its length are unknown), so state the bounds in the
-`requires` as above. A slice is erased; at run time
+A `seq` is not a new kind of value for the solver: a seq parameter is
+two parameters, the contents and the length, and a call passes
+`a[lo..hi]` and `hi - lo`, exactly what the explicit form writes, so
+proofs are as fast either way. Slices of simple-enum arrays are their
+tags, like the arrays (`all_on(a[lo..hi], hi - lo)` with `spec fn
+all_on(a: arr(Light), n: int)`; `examples/enum_contents.tgn`).
+
+**Bounds.** Every slice of an array (or a seq) is proved in bounds,
+`0 <= i <= j <= n`, where it is written: in an `assert`, a ghost or a
+lemma argument under the facts there; in a loop invariant at the loop
+head, after the invariants written before it (so put `0 <= i && i <= n`
+first); in a `requires` under the whole precondition and in an
+`ensures` under the precondition and the postcondition. Inside a
+formula the guards on the way are assumed: `forall k :: 0 <= k && k <=
+i ==> sorted(a[0..k])` needs `k <= n` only for those `k`. The error is
+"the slice 'a[i..j]' may be out of bounds". Slices of contents without a
+length (an `arr(int)` lemma parameter) and slices in spec fn bodies (a
+definition, total) are not checked. A slice is erased; at run time
 `slice(a, i, j)` makes an owned copy.
 
-For the solver a read of a slice is a read of the array (`a[lo..hi][k]`
-is `a[lo + k]` in range), so quantified spec fns over slices are proved
-and refuted as fast as over whole arrays, with counterexamples. One
-exception: when a fact applies an uninterpreted spec fn such as `mset`
-to a slice (any `perm(a[lo..hi], ...)`), Z3 cannot build a
-counterexample. A failing goal about the slice then says "the solver
-gave up" at once (check the lemma calls about the slice), and a goal
-that does not need such facts gets a counterexample computed without
-them, marked "ignoring the facts that apply spec fns to slices". See
-`examples/spec_slices.tgn`.
+**Solving.** For the solver a read of a slice is a read of the array
+(`a[lo..hi][k]` is `a[lo + k]` in range), so quantified spec fns over
+slices are proved and refuted as fast as over whole arrays, with
+counterexamples. When a goal or a fact applies an uninterpreted spec fn
+such as `mset` to a slice (any `perm(a[lo..hi], ...)`), Z3 cannot build
+a model of the slice; the checker then asks again with each slice's
+length fixed to a small number (at most 6), where the slice is a finite
+list of elements, and a model found so is a real counterexample to all
+the facts. It comes with a note: `mset` of a slice is known only
+through the lemma calls about it, so the values may break only what
+such a call (`mset_swap`, `mset_store` on the slice) would state. When
+no such model exists (the slice's bounds are a quantifier's variable,
+say), the message says "the solver gave up" (check the lemma calls
+about the slice), or, for a goal that does not need the slice facts,
+gives a counterexample computed without them, marked "ignoring the
+facts that apply spec fns to slices". See `examples/spec_slices.tgn`.
 
 ### Calls and `old(a)`
 
@@ -445,10 +480,14 @@ read is some value of the element type), so they have no multisets.
   separately. A lemma's `arr(Color)` knows nothing of the tag range.
 - Multisets are for `int` and simple-enum arrays (`mset`) and `bool`
   arrays (`trues`), not `str` arrays.
-- Slices `a[i..j]` carry no length (pass `j - i`), are not checked
-  against the array's bounds, and get no counterexample for goals about
-  an uninterpreted spec fn of them (`mset`, so `perm`): the solver gives
-  up at once instead.
+- A slice `a[i..j]` passed as plain contents (`arr(int)`, as `mset` and
+  `perm` take) needs its length written (`j - i`); only `seq(T)`
+  parameters take it along. A `seq` exists only as a spec fn, lemma or
+  axiom parameter (no `ghost let` of type seq, no seq results), and a
+  spec fn cannot return one. Counterexamples for goals about an
+  uninterpreted spec fn of a slice (`mset`, so `perm`) show slices of at
+  most 6 elements, and none when a slice's bounds are a quantifier's
+  variable.
 - Floats are opaque to the solver: a spec cannot state facts about
   `float` values (see [Floats](floats.md)).
 - Quantifier reasoning can fail (or be slow) where a human sees the proof

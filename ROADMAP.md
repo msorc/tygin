@@ -46,12 +46,6 @@ or becomes a general-purpose language that also verifies.
    arithmetic of its own, not a range);
    identities of `x & y` between two unknowns
    (only facts today: bounds and signs).
-5. **Specifications.** Counterexamples for failing goals about an
-   uninterpreted spec fn of a slice (`perm(a[i..j], ...)`, `mset` of a
-   slice: Z3 builds no model of a function of a lambda, so they "give
-   up" at once); slices that carry their length (`sorted(a[i..j])`
-   without `j - i`); bounds of a slice proved where it is written
-   (`0 <= i <= j <= n`; today the spec must state them).
 6. **Tooling.** Versioned packages (manifest, lock file); proofs stable across solver versions,
    with proof hints; Windows and
    cross-compilation.
