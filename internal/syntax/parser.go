@@ -16,6 +16,7 @@ type parser struct {
 	// 'requires' there belongs to the function, not to a function type
 	// (a result fn type with a contract is written in parentheses).
 	noClauses bool
+	inTrait   bool // parsing a trait's method signatures: no bodies
 	lay       *Layout
 }
 
@@ -192,10 +193,22 @@ func (p *parser) program() (prog *Program, err *diag.Error) {
 			ed := p.enumDecl()
 			prog.Enums = append(prog.Enums, ed)
 			it.Enum = ed
+		case p.isTrait():
+			td := p.traitDecl()
+			prog.Traits = append(prog.Traits, td)
+			it.Trait = td
 		case p.is("impl"):
 			p.next()
 			owner := p.qident("a type name")
 			ib := &ImplBlock{Pos: start, Type: owner.Text}
+			if p.accept("for") {
+				// 'impl Tr for T': the trait's methods for type T.
+				ib.Trait, ib.Type = owner.Text, ""
+				ib.For = p.typ()
+				if n, ok := ib.For.(*TNamed); ok {
+					ib.Type = n.Name
+				}
+			}
 			p.expect("{")
 			for !p.is("}") {
 				if p.peek().Kind == EOF {
@@ -205,7 +218,10 @@ func (p *parser) program() (prog *Program, err *diag.Error) {
 					p.fail(p.peek(), "an extern fn cannot be inside 'impl'; declare it at the top level and call it from the impl's functions")
 				}
 				d := p.decl()
-				d.Owner = owner.Text
+				d.Owner = ib.Type
+				if ib.Trait != "" {
+					d.Trait, d.For = ib.Trait, CloneType(ib.For)
+				}
 				prog.Decls = append(prog.Decls, d)
 				ib.Fns = append(ib.Fns, d)
 			}
@@ -221,6 +237,39 @@ func (p *parser) program() (prog *Program, err *diag.Error) {
 		prog.Items = append(prog.Items, it)
 	}
 	return prog, nil
+}
+
+// isTrait tells whether 'trait Name {' starts here ('trait' is not a
+// keyword: it is one only at the top level, before a name and '{').
+func (p *parser) isTrait() bool {
+	t := p.peek()
+	return t.Kind == Ident && t.Text == "trait" && p.peekN(1).Kind == Ident && p.peekN(2).Text == "{"
+}
+
+// traitDecl parses 'trait Name { fn m(x: &Self, ...) -> T requires ..
+// ensures ..; ... }': method signatures without bodies.
+func (p *parser) traitDecl() *TraitDecl {
+	t := p.next()
+	name := p.ident("a trait name")
+	td := &TraitDecl{Pos: t.Pos, Name: name.Text}
+	p.expect("{")
+	for !p.is("}") {
+		if p.peek().Kind == EOF {
+			p.fail(p.peek(), "unterminated 'trait' block")
+		}
+		if !p.is("fn") {
+			p.fail(p.peek(), "a trait holds method signatures 'fn name(x: &Self, ...) -> T', found %s", p.peek())
+		}
+		saved := p.inTrait
+		p.inTrait = true
+		d := p.decl()
+		p.inTrait = saved
+		d.Trait = td.Name
+		td.Methods = append(td.Methods, d)
+	}
+	p.expect("}")
+	p.end(td)
+	return td
 }
 
 // isLink tells whether a 'link "..."' line starts here ('link' is not
@@ -263,12 +312,13 @@ func cIdent(s string) bool {
 // typeParams parses '[T: type, U: type]' after the '[' of a type declaration.
 func (p *parser) typeParams() []StaticParam {
 	sps := p.staticParams("]", "a type parameter name")
-	for _, sp := range sps {
-		if sp.Sort != "type" {
-			p.fail(Token{Pos: sp.Pos, Text: sp.Name}, "a generic type takes type parameters only ('%s: type'); index parameters go in parentheses", sp.Name)
-		}
-		if len(sp.Bounds) > 0 {
-			p.fail(Token{Pos: sp.Pos, Text: sp.Name}, "the type parameters of generic types cannot have bounds yet; write '%s: type' and put the bound on the functions that need it", sp.Name)
+	for i, sp := range sps {
+		switch sp.Sort {
+		case "type":
+		case "int", "bool", "nat":
+			p.fail(Token{Pos: sp.Pos, Text: sp.Name}, "a generic type takes type parameters only ('%s: type' or '%s: Ord'); index parameters go in parentheses", sp.Name, sp.Name)
+		default: // '[K: Hash]': a bound (a trait, checked by the checker)
+			sps[i].Sort, sps[i].Bounds = "type", []string{sp.Sort}
 		}
 	}
 	return sps
@@ -315,18 +365,17 @@ func (p *parser) staticParams(close, what string) []StaticParam {
 			}
 			sp.Sort = st.Text
 			if st.Kind == Ident && BoundNames[st.Text] || p.is("+") {
-				// A bounded type parameter: 'T: Ord + Show'.
-				if st.Text == "type" {
-					p.fail(st, "write bounds without 'type': '%s: Ord + Show'", sp.Name)
-				}
-				if !BoundNames[st.Text] {
-					p.fail(st, "unknown bound '%s'; the bounds are Eq, Ord, Copy and Show", st.Text)
+				// A bounded type parameter: 'T: Ord + Show', 'T: Hash + Eq'.
+				// A trait alone ('T: Hash') reads as an enum sort here; the
+				// checker tells them apart.
+				if st.Kind != Ident {
+					p.fail(st, "write bounds without '%s': '%s: Ord + Show'", st.Text, sp.Name)
 				}
 				sp.Sort, sp.Bounds = "type", []string{st.Text}
 				for p.accept("+") {
 					bt := p.next()
-					if !BoundNames[bt.Text] || bt.Kind != Ident {
-						p.fail(bt, "unknown bound %s; the bounds are Eq, Ord, Copy and Show", bt)
+					if bt.Kind != Ident {
+						p.fail(bt, "expected a bound (Eq, Ord, Copy, Show or a trait) after '+', found %s", bt)
 					}
 					for _, b := range sp.Bounds {
 						if b == bt.Text {
@@ -470,6 +519,17 @@ func (p *parser) decl1() *FnDecl {
 		}
 	}
 body:
+	if p.inTrait {
+		if p.is("{") || p.is("=") {
+			panic(bail{diag.Errorf(p.peek().Pos, "a trait method has no body; each impl of the trait gives one").
+				Note("end the signature after its clauses (optionally with ';')")})
+		}
+		if len(d.TypeParams)+len(d.StaticParams) > 0 {
+			p.fail(Token{Pos: d.Pos, Text: d.Name}, "a trait method cannot have type or static parameters; it is generic over 'Self' only")
+		}
+		p.accept(";")
+		return d
+	}
 	if d.Extern {
 		d.CSym = d.Name
 		if p.is("{") || p.is("=") && p.peekN(1).Kind != StrLit {

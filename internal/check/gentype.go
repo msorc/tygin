@@ -227,12 +227,15 @@ func (c *checker) instType(n *syntax.TNamed) string {
 	}
 	sub := map[string]syntax.TypeExpr{}
 	names := make([]string, len(params))
+	args := make([]syntax.TypeExpr, len(params))
 	for i, a := range n.TypeArgs {
 		a = c.resolveType(a) // inner instances first
 		c.checkTypeArg(a, n.Name)
 		sub[params[i].Name] = a
 		names[i] = syntax.TypeString(a)
+		args[i] = a
 	}
+	c.checkTypeBounds(n.Name, params, args, n.Pos) // traits.go
 	key := n.Name + "[" + strings.Join(names, ", ") + "]"
 	if isEnum {
 		if _, ok := c.enums.get(key); ok {

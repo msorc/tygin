@@ -1,3 +1,5 @@
-// expect: the type parameters of generic types cannot have bounds yet
+// expect: type 'bool' does not satisfy 'Ord' required by type 'box'
 enum box[T: Ord] { Box(v: T) }
-fn main() {}
+fn main() {
+  let b = Box(true);
+}

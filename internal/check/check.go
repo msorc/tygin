@@ -50,6 +50,15 @@ type checker struct {
 	mu sync.RWMutex
 	// info, when set, records the types of locals for tools (info.go).
 	info *Info
+	// Traits (traits.go): written before bodies are checked, read-only
+	// afterwards. methodOf maps a method to its trait; impls maps a
+	// trait and a type to its impl; implFor maps an impl method to its
+	// type, implSpec to the trait's method at that type.
+	traits   map[string]*traitDef
+	methodOf map[string]string
+	impls    map[string]map[string]*implDef
+	implFor  map[string]syntax.TypeExpr
+	implSpec map[string]*Sig
 	// fnWants maps the key of every function type met so far to one
 	// TyFn of that type, so an expected type can travel as a want key
 	// (fnval.go).
@@ -121,7 +130,9 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 	c := &checker{solver: solver, info: info, sigs: map[string]*Sig{}, recs: newTable[*RecDef](),
 		enums: newTable[*EnumDef](), genEnums: map[string]*syntax.EnumDecl{}, genRecs: map[string]*syntax.TypeDecl{},
 		genVariants: map[string]*syntax.EnumDecl{}, variants: map[string]*VariantDef{}, declared: map[string]string{},
-		externs: map[string]*syntax.ExternTypeDecl{}, generics: map[string]*generic{}, insts: map[string]*Sig{}, specs: map[string]*SpecDef{}}
+		externs: map[string]*syntax.ExternTypeDecl{}, generics: map[string]*generic{}, insts: map[string]*Sig{}, specs: map[string]*SpecDef{},
+		traits: map[string]*traitDef{}, methodOf: map[string]string{}, impls: map[string]map[string]*implDef{},
+		implFor: map[string]syntax.TypeExpr{}, implSpec: map[string]*Sig{}}
 	var errs []*diag.Error
 	if err := addTextPrelude(prog); err != nil { // text.go: line, opened, maybe_int, result, option
 		return []*diag.Error{err}
@@ -151,6 +162,7 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 			c.declared[td.Name] = "type"
 		}
 	}
+	c.registerTraits(prog, guard)             // traits.go
 	guard(func() { c.registerExterns(prog) }) // ffi.go
 	guard(func() { c.registerGenericTypes(prog) })
 	if len(errs) > 0 {
@@ -160,7 +172,6 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 	if !c.elabTypes(prog, func(f func()) bool { n := len(errs); guard(f); return len(errs) == n }) {
 		return errs
 	}
-	c.writeSets = computeWrites(prog.Decls)
 	// Spec fns next, in order: their bodies may use earlier specs, and
 	// every signature may use any of them.
 	for _, d := range prog.Decls {
@@ -188,6 +199,12 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 	if len(errs) > 0 {
 		return errs
 	}
+	c.registerTraitMethods(guard) // traits.go
+	c.registerImpls(prog, guard)
+	if len(errs) > 0 {
+		return errs
+	}
+	c.writeSets = computeWrites(prog.Decls) // after impls get their names
 	for i, d := range prog.Decls {
 		if d.Kind == syntax.KSpec {
 			continue
@@ -196,7 +213,7 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 			if c.specs[d.Name] != nil {
 				errf(d.Pos, "'%s' is already defined as a 'spec fn'", d.Name)
 			}
-			if d.Owner != "" {
+			if d.Owner != "" && d.For == nil {
 				if _, ok := c.recs.get(d.Owner); !ok && c.genRecs[d.Owner] == nil {
 					errf(d.Pos, "'impl %s': no such type", d.Owner)
 				}
@@ -233,6 +250,7 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 			c.sigs[d.Name] = c.elabSig(d, i)
 		})
 	}
+	c.implSpecs(prog, guard) // traits.go
 	if len(errs) > 0 {
 		return errs
 	}
@@ -267,7 +285,9 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 	}
 	var inst []found
 	archSeen := map[string]bool{}
-	errKey := func(e *diag.Error) string { return e.Pos.String() + "\x00" + e.Msg }
+	// An archetype error stands for every instance: a concrete instance's
+	// error at the same place is the same mistake, seen at one type.
+	errKey := func(e *diag.Error) string { return e.Pos.File + "\x00" + e.Pos.String() }
 	for len(c.pending) > 0 {
 		round := c.pending
 		c.pending = nil
@@ -659,8 +679,8 @@ func copyConsumed(m map[*binding]diag.Pos) map[*binding]diag.Pos {
 // failed proof obligations, then perhaps the error that ended the check.
 func (c *checker) checkDecl(sig *Sig) (errs []*diag.Error) {
 	d := sig.Decl
-	if d.Kind == syntax.KAxiom || d.Extern {
-		return nil // trusted: an axiom, or a C function (ffi.go)
+	if d.Kind == syntax.KAxiom || d.Extern || d.Trait != "" && d.For == nil {
+		return nil // trusted: an axiom, a C function (ffi.go) or a trait's contract
 	}
 	fs := &fstate{c: c, sig: sig, ghost: d.Kind == syntax.KLemma, consumed: map[*binding]diag.Pos{},
 		checked: d.Checked || d.Trusted, trusted: d.Trusted}
@@ -678,6 +698,7 @@ func (c *checker) checkDecl(sig *Sig) (errs []*diag.Error) {
 			return a.Line < b.Line || (a.Line == b.Line && a.Col < b.Col)
 		})
 	}()
+	fs.implFits(sig) // an impl's method refines its trait's (traits.go)
 	fs.vars = append(fs.vars, sig.Statics...)
 	for _, h := range sig.Hyps {
 		fs.assume(h)
@@ -924,7 +945,7 @@ func leakErr(b *binding) *diag.Error {
 	if en, ok := b.ty.(TyEnum); ok && isArch(en.Name) {
 		p := archDisplay(en.Name)
 		return diag.Errorf(b.pos, "'%s' of type parameter '%s' is never used up", b.name, p).
-			Note("without a bound, '%s' may be linear, so its values must be returned or passed on; with [%s: Copy] (or any bound) they can be dropped", p, p)
+			Note("without Copy, '%s' may be linear (records implement traits too), so its values must be returned or passed on; with [%s: Copy] (or Eq, Ord, Show) they can be dropped", p, p)
 	}
 	if en, ok := b.ty.(TyEnum); ok {
 		return diag.Errorf(b.pos, "%s '%s' is never used up", en.Name, b.name).

@@ -505,9 +505,16 @@ func readOnlyErr(e syntax.Expr, pos diag.Pos, what string) *diag.Error {
 }
 
 // borrowAny checks e names a live array or record without consuming it.
-func (fs *fstate) borrowAny(e syntax.Expr) Ty {
+func (fs *fstate) borrowAny(e syntax.Expr) Ty { return fs.borrowIn(e, false) }
+
+// borrowIn is borrowAny; with copyOK (an argument for '&T' of a generic
+// function), a copyable value is copied instead.
+func (fs *fstate) borrowIn(e syntax.Expr, copyOK bool) Ty {
 	if fe, ok := e.(*syntax.FieldE); ok {
 		t := fs.fieldPlace(fe)
+		if copyOK && !isLinear(t) {
+			return t
+		}
 		switch t := t.(type) {
 		case TyArr, TyRec, TyFile, TyHandle:
 		case TyEnum:
@@ -523,24 +530,39 @@ func (fs *fstate) borrowAny(e syntax.Expr) Ty {
 		// An element of an array of a linear enum, borrowed in place.
 		t := fs.index(ie)
 		if !isLinear(t) {
+			if copyOK {
+				return t
+			}
 			errf(ie.Pos, "'%s' is %s, which is copied rather than borrowed", describe(ie), shape(t))
 		}
 		return t
 	}
 	v, ok := e.(*syntax.VarE)
 	if ok && fs.lookupBinding(v.Name) == nil {
+		if copyOK { // a variant, a static or a function: copied
+			if t := fs.infer(e); !isLinear(t) {
+				return t
+			}
+		}
 		if _, isStatic := fs.sig.Names[v.Name]; !isStatic {
 			return fs.unknownName(v.Pos, "variable", v.Name)
 		}
 	}
 	if !ok {
 		t := fs.infer(e)
+		if copyOK && !isLinear(t) {
+			return t
+		}
 		if isLinear(t) {
 			errf(e.Info().Pos, "this temporary %s would be leaked; bind it with 'let' first", shape(t))
 		}
 		errf(e.Info().Pos, "expected an array or record, found %s", shape(t))
 	}
 	b := fs.use(v)
+	if _, poison := b.ty.(TyErr); !poison && copyOK && !isLinear(b.ty) {
+		v.RT = rtOf(b.ty)
+		return b.ty
+	}
 	switch t := b.ty.(type) {
 	case TyErr:
 		fs.taint++

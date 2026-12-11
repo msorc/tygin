@@ -327,6 +327,11 @@ func (c *checker) elabSig(d *syntax.FnDecl, index int) *Sig {
 	// generator reads these types too.
 	for i := range d.Params {
 		d.Params[i].Ty = c.resolveType(d.Params[i].Ty)
+		// In an instance ('&T' with T = int), and in a trait's method or
+		// its impl, '&' on a copied type is a copy.
+		if r, ok := d.Params[i].Ty.(*syntax.TRef); ok && (d.CName != "" || d.Trait != "") && c.copied(r.Inner) {
+			d.Params[i].Ty = r.Inner
+		}
 	}
 	if d.Ret != nil {
 		for i := range d.Ret.Tys {

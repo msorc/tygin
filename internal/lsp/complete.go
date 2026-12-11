@@ -75,6 +75,7 @@ const (
 	kindModule     = 9
 	kindEnum       = 13
 	kindKeyword    = 14
+	kindInterface  = 8
 	kindEnumMember = 20
 	kindStruct     = 22
 )
@@ -82,7 +83,7 @@ const (
 var completionKeywords = []string{
 	"fn", "lemma", "axiom", "spec", "let", "var", "if", "else", "match", "while", "for", "in",
 	"invariant", "decreases", "requires", "ensures", "assert", "assume", "checked", "trusted", "forall", "exists",
-	"type", "enum", "impl", "where", "import", "spawn", "true", "false", "extern", "link", "drop",
+	"type", "enum", "impl", "trait", "Self", "where", "import", "spawn", "true", "false", "extern", "link", "drop",
 	"int", "bool", "nat", "str", "float", "unit", "arr", "text", "file",
 }
 
@@ -213,8 +214,13 @@ func declItems(f *load.File, add func(string, int, string)) {
 		switch {
 		case it.Fn != nil:
 			add(short(it.Fn.Name), kindFunction, format.Signature(it.Fn))
-		case it.Impl != nil:
+		case it.Impl != nil && it.Impl.Trait == "":
 			for _, fd := range it.Impl.Fns {
+				add(short(fd.Name), kindFunction, format.Signature(fd))
+			}
+		case it.Trait != nil:
+			add(short(it.Trait.Name), kindInterface, "trait "+it.Trait.Name)
+			for _, fd := range it.Trait.Methods {
 				add(short(fd.Name), kindFunction, format.Signature(fd))
 			}
 		case it.Type != nil:

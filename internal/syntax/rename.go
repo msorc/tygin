@@ -17,6 +17,7 @@ func Rename(prog *Program, f func(name string, pos diag.Pos) string) {
 	for _, ed := range prog.Enums {
 		r.locals, r.tparams = staticNames(ed.Params), staticNames(ed.TypeParams)
 		ed.Name = f(ed.Name, ed.Pos)
+		r.bounds(ed.TypeParams)
 		r.statics(ed.Params)
 		for i := range ed.Variants {
 			v := &ed.Variants[i]
@@ -30,6 +31,7 @@ func Rename(prog *Program, f func(name string, pos diag.Pos) string) {
 	for _, td := range prog.Types {
 		r.locals, r.tparams = staticNames(td.Params), staticNames(td.TypeParams)
 		td.Name = f(td.Name, td.Pos)
+		r.bounds(td.TypeParams)
 		r.statics(td.Params)
 		r.exprs(td.Requires)
 		for i := range td.Fields {
@@ -39,29 +41,66 @@ func Rename(prog *Program, f func(name string, pos diag.Pos) string) {
 	for _, xd := range prog.Externs {
 		xd.Name = f(xd.Name, xd.Pos)
 	}
+	for _, td := range prog.Traits {
+		td.Name = f(td.Name, td.Pos)
+		for _, d := range td.Methods {
+			d.Trait = td.Name
+			r.decl(d)
+		}
+	}
 	for _, d := range prog.Decls {
-		r.locals, r.tparams = declLocals(d), staticNames(d.TypeParams)
-		d.Name = f(d.Name, d.Pos)
-		if d.Owner != "" {
-			d.Owner = f(d.Owner, d.Pos)
-		}
-		r.statics(d.StaticParams)
-		for i := range d.Params {
-			d.Params[i].Ty = r.ty(d.Params[i].Ty)
-		}
-		if d.Ret != nil {
-			for i := range d.Ret.Tys {
-				d.Ret.Tys[i] = r.ty(d.Ret.Tys[i])
-			}
-		}
-		r.exprs(d.Requires)
-		r.exprs(d.Ensures)
-		r.exprs(d.Decreases)
-		r.expr(d.Body)
+		r.decl(d)
 	}
 	for _, it := range prog.Items {
-		if it.Impl != nil {
-			it.Impl.Type = f(it.Impl.Type, it.Impl.Pos)
+		if ib := it.Impl; ib != nil {
+			if ib.Type != "" {
+				ib.Type = f(ib.Type, ib.Pos)
+			}
+			if ib.Trait != "" {
+				ib.Trait = f(ib.Trait, ib.Pos)
+				r.locals, r.tparams = map[string]bool{}, map[string]bool{}
+				ib.For = r.ty(ib.For)
+			}
+		}
+	}
+}
+
+// decl renames inside a function declaration. A method of 'impl Tr for
+// T' keeps its name: it is matched with the trait's method by name.
+func (r *renamer) decl(d *FnDecl) {
+	r.locals, r.tparams = declLocals(d), staticNames(d.TypeParams)
+	if d.For == nil {
+		d.Name = r.f(d.Name, d.Pos)
+	} else {
+		d.Trait = r.f(d.Trait, d.Pos)
+		d.For = r.ty(d.For)
+	}
+	if d.Owner != "" {
+		d.Owner = r.f(d.Owner, d.Pos)
+	}
+	r.bounds(d.TypeParams)
+	r.statics(d.StaticParams)
+	for i := range d.Params {
+		d.Params[i].Ty = r.ty(d.Params[i].Ty)
+	}
+	if d.Ret != nil {
+		for i := range d.Ret.Tys {
+			d.Ret.Tys[i] = r.ty(d.Ret.Tys[i])
+		}
+	}
+	r.exprs(d.Requires)
+	r.exprs(d.Ensures)
+	r.exprs(d.Decreases)
+	r.expr(d.Body)
+}
+
+// bounds renames the traits among type parameters' bounds.
+func (r *renamer) bounds(sps []StaticParam) {
+	for i := range sps {
+		for j, b := range sps[i].Bounds {
+			if !BoundNames[b] {
+				sps[i].Bounds[j] = r.f(b, sps[i].Pos)
+			}
 		}
 	}
 }
@@ -265,7 +304,7 @@ func (r *renamer) value(n string, pos diag.Pos) string {
 
 // typeName renames a type, unless it is a type parameter.
 func (r *renamer) typeName(n string, pos diag.Pos) string {
-	if r.tparams[n] {
+	if r.tparams[n] || n == "Self" {
 		return n
 	}
 	return r.f(n, pos)

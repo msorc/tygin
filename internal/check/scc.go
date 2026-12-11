@@ -57,13 +57,19 @@ func (c *checker) buildGroups(prog *syntax.Program) []*diag.Error {
 					}
 				}
 			case *syntax.CallE:
-				if _, ok := index[x.Name]; !ok || spawned[x] || seen[x.Name] {
+				if spawned[x] {
 					return
 				}
-				seen[x.Name] = true
-				edges[n] = append(edges[n], x.Name)
-				if x.Name == n {
-					self[n] = true
+				// A trait method's call may reach any of its impls.
+				for _, t := range c.callTargets(x.Name) {
+					if _, ok := index[t]; !ok || seen[t] {
+						continue
+					}
+					seen[t] = true
+					edges[n] = append(edges[n], t)
+					if t == n {
+						self[n] = true
+					}
 				}
 			}
 		})

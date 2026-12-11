@@ -4,7 +4,7 @@
 // Linear like every record: the push and pop functions take it and give
 // it back, and free(d) drops it. In a loop invariant, d.n is its length.
 
-type deque[T: type](n, c) requires 0 <= n && n <= c && c > 0 {
+type deque[T: Copy](n, c) requires 0 <= n && n <= c && c > 0 {
   buf: arr(T, c),
   head: nat,
   size: int(n),

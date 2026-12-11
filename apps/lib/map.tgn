@@ -10,7 +10,7 @@
 // one. Which keys are present is not (contents of generic arrays are
 // not tracked); map_has and map_get answer at run time.
 
-type map[K: type, V: type](n, c) requires 0 <= n && n <= c && c > 0 {
+type map[K: Ord, V: Copy](n, c) requires 0 <= n && n <= c && c > 0 {
   keys: arr(K, c),
   vals: arr(V, c),
   size: int(n),

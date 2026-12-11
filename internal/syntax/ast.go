@@ -440,7 +440,9 @@ type StaticParam struct {
 	Sort string // "int", "bool", "type" or the name of an enum
 	Pos  diag.Pos
 	// Bounds of a type parameter ('T: Ord + Show'): the built-in bound
-	// names in source order. Sort is then "type"; 'T: type' has none.
+	// and trait names in source order. Sort is then "type"; 'T: type'
+	// has none. A single trait bound in a function's brackets ('[T:
+	// Hash]') parses as an index sort; the checker moves it here.
 	Bounds []string
 }
 
@@ -488,6 +490,20 @@ type FnDecl struct {
 	// Set on an instance of a generic function, made by the checker.
 	CName   string   // C name, unique per instance
 	InstPos diag.Pos // the call that first needed it
+	// Trait is set on a method of 'trait Tr { ... }' (which has no body;
+	// 'Self' is the implementing type) and on a method of 'impl Tr for
+	// T { ... }', whose For is then T. An impl method keeps the
+	// method's name as written; the checker renames it 'm[T]'.
+	Trait string
+	For   TypeExpr
+}
+
+// TraitDecl is 'trait Name { fn m(x: &Self) -> int ... }': a bound that
+// types satisfy by an 'impl Name for T' giving every method.
+type TraitDecl struct {
+	Pos     diag.Pos
+	Name    string
+	Methods []*FnDecl // no bodies; each has Trait == Name
 }
 
 type FieldDecl struct {
@@ -558,6 +574,7 @@ type Program struct {
 	Types   []*TypeDecl
 	Decls   []*FnDecl
 	Externs []*ExternTypeDecl
+	Traits  []*TraitDecl
 	// Links are the 'link' lines; in a program merged by the loader,
 	// file paths are resolved against the directory of their file.
 	Links []Link
@@ -585,7 +602,7 @@ type Import struct {
 }
 
 // Item is one top-level declaration; exactly one of Enum, Type, Fn,
-// Impl and Extern is set. End is the position of its last token.
+// Impl, Extern and Trait is set. End is the position of its last token.
 type Item struct {
 	Pos, End diag.Pos
 	Enum     *EnumDecl
@@ -593,19 +610,24 @@ type Item struct {
 	Fn       *FnDecl
 	Impl     *ImplBlock
 	Extern   *ExternTypeDecl
+	Trait    *TraitDecl
 }
 
-// ImplBlock is 'impl T { fns }' as written (each FnDecl also has Owner).
+// ImplBlock is 'impl T { fns }' as written (each FnDecl also has
+// Owner), or 'impl Tr for T { fns }' (Trait and For set, Type the name
+// of T when T is a named type; each FnDecl has its own copy of For).
 type ImplBlock struct {
 	Pos, End diag.Pos
 	Type     string
+	Trait    string
+	For      TypeExpr
 	Fns      []*FnDecl
 }
 
 // Layout records what the parser sees but the AST does not keep.
 type Layout struct {
 	// Ends maps a node to the position of its last token. Keys are
-	// *FnDecl, *TypeDecl, *EnumDecl, *BlockE, *MatchE, *MatchArm,
+	// *FnDecl, *TypeDecl, *EnumDecl, *TraitDecl, *BlockE, *MatchE, *MatchArm,
 	// *SelectE, *SelectArm and every Stmt.
 	Ends map[any]diag.Pos
 	// Parens marks expressions written inside parentheses.

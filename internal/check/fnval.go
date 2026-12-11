@@ -302,9 +302,17 @@ func (fs *fstate) fnRef(name string, pos diag.Pos, g *Sig) TyFn {
 // result, with g's 'ensures', has t's result type and satisfies t's
 // 'ensures'. The facts used stay local to the check.
 func (fs *fstate) refines(g *Sig, name string, t TyFn, pos diag.Pos) {
-	ts := fs.c.fnSig(t)
-	tt := t.text
+	fs.refinesSig(g, name, fs.c.fnSig(t), t.text, "", pos)
+}
+
+// refinesSig is refines against the contract ts (spelled tt). With a
+// trait name tr, ts is the trait's method at the impl's type and g the
+// impl's method (traits.go): the same check, worded for an impl.
+func (fs *fstate) refinesSig(g *Sig, name string, ts *Sig, tt, tr string, pos diag.Pos) {
 	if len(g.Params) != len(ts.Params) {
+		if tr != "" {
+			errf(pos, "'%s' takes %d argument(s), but trait '%s' declares it with %d", name, len(g.Params), tr, len(ts.Params))
+		}
 		errf(pos, "'%s' takes %d argument(s), but the function type %s takes %d", name, len(g.Params), tt, len(ts.Params))
 	}
 	mark := len(fs.hyps)
@@ -344,9 +352,15 @@ func (fs *fstate) refines(g *Sig, name string, t TyFn, pos diag.Pos) {
 				}
 				return "takes it by value"
 			}
+			if tr != "" {
+				errf(pos, "parameter '%s' of '%s' does not fit trait '%s': the impl %s, the trait %s", p.Name, name, tr, how(p.Borrow), how(tp.Borrow))
+			}
 			errf(pos, "parameter '%s' of '%s' does not fit the function type %s: '%s' %s, the type %s", p.Name, name, tt, name, how(p.Borrow), how(tp.Borrow))
 		}
 		if shape(p.Ty) != shape(args[i]) {
+			if tr != "" {
+				errf(pos, "parameter '%s' of '%s' is %s, but trait '%s' declares %s", p.Name, name, shape(p.Ty), tr, shape(args[i]))
+			}
 			errf(pos, "parameter '%s' of '%s' is %s, but the function type %s passes %s", p.Name, name, shape(p.Ty), tt, shape(args[i]))
 		}
 		matchTy(p.Ty, args[i], pos, func(w, h static.Term) {
@@ -366,6 +380,9 @@ func (fs *fstate) refines(g *Sig, name string, t TyFn, pos diag.Pos) {
 		}
 	}
 	if len(missing) > 0 {
+		if tr != "" {
+			errf(pos, "'%s' cannot implement trait '%s': its static parameter(s) %s are not determined by its arguments", name, tr, strings.Join(missing, ", "))
+		}
 		throw(diag.Errorf(pos, "'%s' cannot be a value of type %s: its static parameter(s) %s are not determined by its arguments", name, tt, strings.Join(missing, ", ")).
 			Note("wrap it in a function whose parameters determine them"))
 	}
@@ -383,11 +400,21 @@ func (fs *fstate) refines(g *Sig, name string, t TyFn, pos diag.Pos) {
 		}
 	}
 	for _, q := range eqs {
-		fs.prove(static.Eq(static.Subst(q.want, mg), q.have), pos,
-			fmt.Sprintf("'%s' does not fit the function type %s: parameter '%s' needs an index the type does not promise", name, tt, q.param),
+		msg := fmt.Sprintf("'%s' does not fit the function type %s: parameter '%s' needs an index the type does not promise", name, tt, q.param)
+		if tr != "" {
+			msg = fmt.Sprintf("'%s' does not fit trait '%s': parameter '%s' needs an index the trait does not promise", name, tr, q.param)
+		}
+		fs.prove(static.Eq(static.Subst(q.want, mg), q.have), pos, msg,
 			fmt.Sprintf("expected index %s, the type gives %s", static.Subst(q.want, mg), q.have))
 	}
 	for _, h := range g.Hyps {
+		if tr != "" {
+			fs.prove(static.Subst(h, mg), pos,
+				fmt.Sprintf("the impl of '%s' may require more than trait '%s' allows", name, tr),
+				fmt.Sprintf("'%s' requires %s, which the trait's 'requires' does not imply", name, h),
+				fmt.Sprintf("a generic function bounded by '%s' calls '%s' knowing only the trait's contract; weaken this 'requires', or add it to the trait", tr, name))
+			continue
+		}
 		fs.prove(static.Subst(h, mg), pos,
 			fmt.Sprintf("'%s' cannot be used as a value of type %s: its precondition may not hold", name, tt),
 			fmt.Sprintf("'%s' (%s) requires %s", name, lineRef(pos, g.Decl.Pos), h),
@@ -433,6 +460,9 @@ func (fs *fstate) refines(g *Sig, name string, t TyFn, pos diag.Pos) {
 	}
 	got := substTy(g.RetTy, mg)
 	if shape(got) != shape(ts.RetTy) {
+		if tr != "" {
+			errf(pos, "'%s' returns %s, but trait '%s' declares %s", name, shape(got), tr, shape(ts.RetTy))
+		}
 		errf(pos, "'%s' returns %s, but the function type %s returns %s", name, shape(got), tt, shape(ts.RetTy))
 	}
 	exist := map[string]bool{}
@@ -455,10 +485,19 @@ func (fs *fstate) refines(g *Sig, name string, t TyFn, pos diag.Pos) {
 		}
 	}
 	for _, q := range reqs {
-		fs.prove(static.Eq(static.Subst(q[0], mt), q[1]), pos,
-			fmt.Sprintf("'%s' does not fit the function type %s: its result may not have the type's index", name, tt))
+		msg := fmt.Sprintf("'%s' does not fit the function type %s: its result may not have the type's index", name, tt)
+		if tr != "" {
+			msg = fmt.Sprintf("'%s' does not fit trait '%s': its result may not have the trait's index", name, tr)
+		}
+		fs.prove(static.Eq(static.Subst(q[0], mt), q[1]), pos, msg)
 	}
 	for _, en := range ts.Ens {
+		if tr != "" {
+			fs.prove(static.Subst(en, mt), pos,
+				fmt.Sprintf("the impl of '%s' may not promise what trait '%s' does: the trait's 'ensures' may not hold", name, tr),
+				fmt.Sprintf("the trait promises %s; '%s' must promise it too (in its own 'ensures' or result type)", en, name))
+			continue
+		}
 		fs.prove(static.Subst(en, mt), pos,
 			fmt.Sprintf("'%s' cannot be used as a value of type %s: the type's 'ensures' may not hold", name, tt),
 			fmt.Sprintf("the type promises %s; '%s' must promise it too (in its own 'ensures' or result type)", en, name))
@@ -516,6 +555,13 @@ func (fs *fstate) fnInstanceValue(e *syntax.CallE, g *generic) Ty {
 			Note("give its type arguments: %s[%s]", e.Name, strings.Join(missing, ", ")))
 	}
 	fs.c.checkBounds(g.decl, list, e.Pos)
+	if g.decl.Trait != "" {
+		if s := fs.c.traitImpl(g.decl, list[0]); s != nil { // traits.go
+			e.CName = s.Decl.CName
+			e.FnValue = true
+			return fs.fnRef(s.Decl.Name, e.Pos, s)
+		}
+	}
 	sig := fs.c.instantiate(g, list, e.Pos)
 	e.CName = sig.Decl.CName
 	e.FnValue = true

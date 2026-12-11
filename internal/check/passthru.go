@@ -571,6 +571,9 @@ func (c *checker) passSummaries() map[string][]val {
 	names := make([]string, 0, len(c.generics))
 	total := 0
 	for n, g := range c.generics {
+		if g.decl.Body == nil {
+			continue // a trait's method: its impls are not known here
+		}
 		names = append(names, n)
 		total += retArity(g.decl)
 	}

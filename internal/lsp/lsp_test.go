@@ -327,6 +327,51 @@ func TestServerFnValues(t *testing.T) {
 	}
 }
 
+// Traits: hover on a trait, its method at a call, an impl method's
+// parameter; definition of a method goes to the trait; completion
+// offers the trait and its method, not the impl's copy.
+func TestServerTraits(t *testing.T) {
+	if _, err := exec.LookPath("z3"); err != nil && os.Getenv("TYGIN_SMT") == "" {
+		t.Skip("z3 not found")
+	}
+	dir := t.TempDir()
+	c, _ := startServer(t)
+	c.call("initialize", map[string]any{"capabilities": map[string]any{}})
+	c.notify("initialized", map[string]any{})
+	uri := pathToURI(filepath.Join(dir, "main.tgn"))
+	text := "impl Hash for int { fn hash(x: &int) -> int = x + 1 }\n" +
+		"trait Hash { fn hash(x: &Self) -> int }\n" +
+		"fn twice[T: Hash](x: &T) -> int = hash(x) + hash(x)\n" +
+		"fn main() { println(twice(3)); }\n"
+	c.notify("textDocument/didOpen", map[string]any{"textDocument": map[string]any{
+		"uri": uri, "languageId": "tygin", "version": 1, "text": text,
+	}})
+	if ds := c.diagnostics(uri); len(ds) != 0 {
+		t.Fatalf("want no diagnostics, got %v", ds)
+	}
+	for _, h := range []struct {
+		line, char int
+		want       string
+	}{
+		{0, 6, "trait Hash {\n  fn hash(x: &Self) -> int\n}"},
+		{2, 35, "trait Hash {\n  fn hash(x: &Self) -> int\n}"},
+		{0, 28, "x: int"},
+	} {
+		hover := c.call("textDocument/hover", map[string]any{"textDocument": map[string]any{"uri": uri}, "position": pos(h.line, h.char)})
+		if v, _ := get(hover, "contents", "value").(string); !strings.Contains(v, h.want) {
+			t.Errorf("hover at %d:%d: %v, want %q", h.line, h.char, hover, h.want)
+		}
+	}
+	def := c.call("textDocument/definition", map[string]any{"textDocument": map[string]any{"uri": uri}, "position": pos(2, 35)})
+	if line, _ := get(def, "range", "start", "line").(float64); line != 1 {
+		t.Errorf("definition of hash: %v, want line 1", def)
+	}
+	got := items(c.call("textDocument/completion", map[string]any{"textDocument": map[string]any{"uri": uri}, "position": pos(3, 12)}))
+	if got["Hash"] == "" || !strings.Contains(got["hash"], "fn hash(x: &Self) -> int") {
+		t.Errorf("completion: %v", got)
+	}
+}
+
 func TestFraming(t *testing.T) {
 	r := bufio.NewReader(strings.NewReader("Content-Length: 2\r\nContent-Type: x\r\n\r\n{}Content-Length: 3\r\n\r\n[1]"))
 	for _, want := range []string{"{}", "[1]"} {

@@ -628,10 +628,19 @@ func lookup(res *load.Result, name string) *found {
 			switch {
 			case it.Fn != nil && it.Fn.Name == name:
 				return &found{f, it.Fn.Pos, name, format.Signature(it.Fn)}
-			case it.Impl != nil:
+			case it.Impl != nil && it.Impl.Trait == "": // a trait's impl methods are found through the trait
 				for _, d := range it.Impl.Fns {
 					if d.Name == name {
-						return &found{f, d.Pos, name, "impl " + it.Impl.Type + " {\n  " + format.Signature(d) + "\n}"}
+						return &found{f, d.Pos, name, format.ImplHead(it.Impl) + " {\n  " + format.Signature(d) + "\n}"}
+					}
+				}
+			case it.Trait != nil:
+				if it.Trait.Name == name {
+					return &found{f, it.Trait.Pos, name, format.Trait(it.Trait)}
+				}
+				for _, d := range it.Trait.Methods {
+					if d.Name == name {
+						return &found{f, d.Pos, name, "trait " + it.Trait.Name + " {\n  " + format.Signature(d) + "\n}"}
 					}
 				}
 			case it.Type != nil && it.Type.Name == name:

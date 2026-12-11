@@ -25,11 +25,16 @@ import (
 // A generic whose type parameters all say 'type' has no archetype
 // instance: it keeps the per-instance checking (backwards compatible).
 
-// caps is what a type parameter's bounds allow.
-type caps struct{ eq, ord, copy, show bool }
+// caps is what a type parameter's bounds allow; traits are the
+// user-defined bounds (traits.go).
+type caps struct {
+	eq, ord, copy, show bool
+	traits              []string
+}
 
-// capsOf normalizes a list of bounds: Ord implies Eq, and every bound
-// implies Copy, since every type that has one is copyable today.
+// capsOf normalizes a list of bounds: Ord implies Eq, and every built-in
+// bound implies Copy, since every type that has one is copyable today.
+// A trait alone does not: records may implement traits.
 func capsOf(bounds []string) caps {
 	var k caps
 	for _, b := range bounds {
@@ -40,9 +45,13 @@ func capsOf(bounds []string) caps {
 			k.eq, k.ord = true, true
 		case "Show":
 			k.show = true
+		case "Copy":
+		default:
+			k.traits = append(k.traits, b)
+			continue
 		}
+		k.copy = true
 	}
-	k.copy = len(bounds) > 0
 	return k
 }
 
@@ -56,6 +65,11 @@ func (k caps) has(bound string) bool {
 		return k.copy
 	case "Show":
 		return k.show
+	}
+	for _, t := range k.traits {
+		if t == bound {
+			return true
+		}
 	}
 	return false
 }
@@ -166,6 +180,9 @@ func (fs *fstate) needCap(a *archInfo, bound string, pos diag.Pos, what string) 
 // satisfies tells whether the type argument t has bound b, and if not,
 // why.
 func (c *checker) satisfies(t syntax.TypeExpr, b string) (bool, string) {
+	if c.isTrait(b) {
+		return c.satisfiesTrait(t, b) // traits.go
+	}
 	switch t := t.(type) {
 	case *syntax.TInt, *syntax.TNat, *syntax.TFloat:
 		return true, ""
@@ -222,6 +239,10 @@ func (c *checker) checkBounds(d *syntax.FnDecl, targs []syntax.TypeExpr, pos dia
 			name := archDisplay(syntax.TypeString(targs[i]))
 			err := diag.Errorf(pos, "type '%s' does not satisfy '%s' required by '%s'", name, b, d.Name).
 				Note("'%s' declares [%s] at %s", d.Name, boundsText(tp.Name, tp.Bounds), lineRef(pos, tp.Pos))
+			if d.Trait != "" { // a trait's method (traits.go)
+				err = diag.Errorf(pos, "type '%s' does not implement trait '%s', so '%s' cannot be called on it", name, b, d.Name).
+					Note("'%s' is a method of trait '%s' (%s)", d.Name, b, lineRef(pos, tp.Pos))
+			}
 			if why != "" {
 				err = err.Note("%s", why)
 			}
@@ -233,6 +254,9 @@ func (c *checker) checkBounds(d *syntax.FnDecl, targs []syntax.TypeExpr, pos dia
 // noBoundName rejects a user type named like a built-in bound: '[s: Ord]'
 // would read as a bounded type parameter.
 func noBoundName(name string, pos diag.Pos) {
+	if name == "Self" {
+		errf(pos, "'Self' names the implementing type inside traits and impls; pick another name")
+	}
 	if syntax.BoundNames[name] {
 		errf(pos, "'%s' is the name of a built-in bound (Eq, Ord, Copy, Show); pick another name", name)
 	}

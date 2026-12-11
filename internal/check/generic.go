@@ -270,7 +270,7 @@ func noteInstance(d *syntax.FnDecl, e *diag.Error) {
 
 // genericCall infers the type arguments of a call to a generic function
 // from the arguments' types (computed with argTy) and instantiates it.
-func (fs *fstate) genericCall(e *syntax.CallE, g *generic, argTy func(i int, borrow bool, want string) Ty) (*Sig, []Ty) {
+func (fs *fstate) genericCall(e *syntax.CallE, g *generic, argTy func(i int, borrow, copyOK bool, want string) Ty) (*Sig, []Ty) {
 	d := g.decl
 	if fs.ghost {
 		errf(e.Pos, "lemmas cannot call runtime function '%s'", e.Name)
@@ -302,12 +302,18 @@ func (fs *fstate) genericCall(e *syntax.CallE, g *generic, argTy func(i int, bor
 			if isFn != (pass == 1) {
 				continue
 			}
-			_, ref := p.Ty.(*syntax.TRef)
+			r, ref := p.Ty.(*syntax.TRef)
+			// '&T' for a T that turns out copyable (int) is a copy.
+			copyOK := false
+			if ref {
+				n, ok := r.Inner.(*syntax.TNamed)
+				copyOK = ok && isTP[n.Name]
+			}
 			want := ""
 			if isFn {
 				want = fs.c.fnWantIn(p.Ty.(*syntax.TFn), targs, isTP)
 			}
-			tys[i] = argTy(i, ref, want)
+			tys[i] = argTy(i, ref, copyOK, want)
 			fs.c.bindTypeArgs(p.Ty, tys[i], isTP, targs, e.Args[i].Info().Pos, d.Name)
 		}
 	}
@@ -326,6 +332,14 @@ func (fs *fstate) genericCall(e *syntax.CallE, g *generic, argTy func(i int, bor
 			Note("pass them explicitly: %s[%s](...)", e.Name, strings.Join(missing, ", ")))
 	}
 	fs.c.checkBounds(d, list, e.Pos) // bounds.go
+	if d.Trait != "" {
+		// A trait method: the impl for Self (traits.go), unless Self is
+		// an archetype, which knows only the trait's contract.
+		if s := fs.c.traitImpl(d, list[0]); s != nil {
+			e.CName = s.Decl.CName
+			return s, tys
+		}
+	}
 	sig := fs.c.instantiate(g, list, e.Pos)
 	e.CName = sig.Decl.CName
 	return sig, tys

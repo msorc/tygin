@@ -186,12 +186,12 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 	borrowed := map[*binding]bool{}
 	before := copyConsumed(fs.consumed)
 	var places []argPlace // the borrowed arguments
-	argTy := func(i int, borrow bool, want string) Ty {
+	argTy := func(i int, borrow, copyOK bool, want string) Ty {
 		arg := e.Args[i]
 		if !borrow {
 			return fs.inferWant(arg, want)
 		}
-		t := fs.borrowAny(arg)
+		t := fs.borrowIn(arg, copyOK)
 		if v, parts := placePath(arg); v != nil {
 			b := fs.lookupBinding(v.Name)
 			borrowed[b] = true
@@ -284,7 +284,7 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 				tys[i] = fs.contentsArg(e.Args[i], d.Idx.Sort())
 				continue
 			}
-			tys[i] = argTy(i, p.Borrow, wantOf(p.Ty))
+			tys[i] = argTy(i, p.Borrow, false, wantOf(p.Ty))
 		}
 	}
 	for _, pl := range places {

@@ -106,6 +106,7 @@ func LoadSource(path, src string, opt Options) (*Result, *diag.Error) {
 		merged.Types = append(merged.Types, f.Prog.Types...)
 		merged.Decls = append(merged.Decls, f.Prog.Decls...)
 		merged.Externs = append(merged.Externs, f.Prog.Externs...)
+		merged.Traits = append(merged.Traits, f.Prog.Traits...)
 		merged.Items = append(merged.Items, f.Prog.Items...)
 		for _, ln := range f.Prog.Links {
 			r, err := l.resolveLink(f, ln)
@@ -297,10 +298,18 @@ func topNames(prog *syntax.Program) map[string]bool {
 		m[td.Name] = true
 	}
 	for _, d := range prog.Decls {
-		m[d.Name] = true
+		if d.For == nil { // impl methods are found through their trait
+			m[d.Name] = true
+		}
 	}
 	for _, xd := range prog.Externs {
 		m[xd.Name] = true
+	}
+	for _, td := range prog.Traits {
+		m[td.Name] = true
+		for _, d := range td.Methods {
+			m[d.Name] = true
+		}
 	}
 	return m
 }
@@ -440,8 +449,15 @@ func (l *loader) duplicates() *diag.Error {
 				err = add(it.Extern.Name, it.Extern.Pos)
 			case it.Fn != nil:
 				err = add(it.Fn.Name, it.Fn.Pos)
-			case it.Impl != nil:
+			case it.Impl != nil && it.Impl.Trait == "":
 				for _, d := range it.Impl.Fns {
+					if err == nil {
+						err = add(d.Name, d.Pos)
+					}
+				}
+			case it.Trait != nil:
+				err = add(it.Trait.Name, it.Trait.Pos)
+				for _, d := range it.Trait.Methods {
 					if err == nil {
 						err = add(d.Name, d.Pos)
 					}

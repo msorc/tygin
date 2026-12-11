@@ -90,6 +90,8 @@ func Program(prog *syntax.Program) string {
 			p.impl(it.Impl)
 		case it.Extern != nil:
 			p.write(ExternType(it.Extern))
+		case it.Trait != nil:
+			p.traitDecl(it.Trait)
 		}
 		p.lastLine = it.End.Line
 	}
@@ -491,8 +493,42 @@ func (p *printer) typeDecl(td *syntax.TypeDecl) {
 	p.write("}")
 }
 
+// ImplHead is the first line of an impl block, without the '{'.
+func ImplHead(ib *syntax.ImplBlock) string {
+	if ib.Trait != "" {
+		return "impl " + ib.Trait + " for " + newPrinter(nil, nil).typ(ib.For)
+	}
+	return "impl " + ib.Type
+}
+
+func (p *printer) traitDecl(td *syntax.TraitDecl) {
+	p.write("trait " + td.Name + " {")
+	p.indent++
+	p.start = true
+	for _, d := range td.Methods {
+		p.item(d.Pos)
+		p.fnDecl(d)
+		p.lastLine = p.end(d).Line
+	}
+	p.flush(p.end(td))
+	p.indent--
+	p.nl()
+	p.write("}")
+}
+
+// Trait prints a trait declaration without comments (for hover text).
+func Trait(td *syntax.TraitDecl) string {
+	var b strings.Builder
+	b.WriteString("trait " + td.Name + " {\n")
+	for _, d := range td.Methods {
+		b.WriteString("  " + Signature(d) + "\n")
+	}
+	b.WriteString("}")
+	return b.String()
+}
+
 func (p *printer) impl(ib *syntax.ImplBlock) {
-	p.write("impl " + ib.Type + " {")
+	p.write(ImplHead(ib) + " {")
 	p.indent++
 	p.start = true
 	for _, d := range ib.Fns {

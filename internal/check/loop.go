@@ -218,10 +218,17 @@ func (c *checker) writes(d *syntax.FnDecl, i int) bool {
 // record parameters it may write: directly (a[i] = v, p.items[i] = v)
 // or by passing them (or a field of them) to a function that may write
 // them. It iterates to a fixed point, so recursion is handled.
+//
+// The impls of a trait method ('hash[int]', 'hash[point]') share one
+// entry, the method's name: a call 'hash(x)' may reach any of them, and
+// each of them, like the trait's own contract, is taken to write what
+// any of them writes (traits.go).
 func computeWrites(decls []*syntax.FnDecl) map[string][]bool {
 	out := map[string][]bool{}
 	for _, d := range decls {
-		out[d.Name] = make([]bool, len(d.Params))
+		if k := baseName(d.Name); len(out[k]) < len(d.Params) {
+			out[k] = append(out[k], make([]bool, len(d.Params)-len(out[k]))...)
+		}
 	}
 	borrowedArr := func(p syntax.Param) bool {
 		r, ok := p.Ty.(*syntax.TRef)
@@ -250,8 +257,8 @@ func computeWrites(decls []*syntax.FnDecl) map[string][]bool {
 			// may write every argument it borrows.
 			locals := syntax.DeclLocals(d)
 			mark := func(name string) {
-				if i, ok := index[name]; ok && !out[d.Name][i] {
-					out[d.Name][i] = true
+				if i, ok := index[name]; ok && !out[baseName(d.Name)][i] {
+					out[baseName(d.Name)][i] = true
 					changed = true
 				}
 			}

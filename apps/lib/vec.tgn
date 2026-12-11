@@ -7,7 +7,7 @@
 // enums) with Copy. The generic functions know lengths; the vec_*_int
 // functions also describe contents, for vec[int].
 
-type vec[T: type](n, c) requires 0 <= n && n <= c && c > 0 {
+type vec[T: Copy](n, c) requires 0 <= n && n <= c && c > 0 {
   data: arr(T, c),
   size: int(n),
 }

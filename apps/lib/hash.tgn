@@ -1,0 +1,30 @@
+// Hashing. A type is hashable when it has an 'impl Hash for T': the
+// hash map (hashmap.tgn) takes keys with [K: Hash + Eq]. Equal values
+// must have equal hashes; the map relies on it at run time (it is not
+// proved). Impls for int and bool are here; write your own for an
+// enum or a record:
+//
+//   impl Hash for Color {
+//     fn hash(c: &Color) -> int = match c { Red => 1, Green => 2, Blue => 3 }
+//   }
+
+trait Hash {
+  fn hash(x: &Self) -> int
+}
+
+impl Hash for int {
+  fn hash(x: int) -> int = x
+}
+
+impl Hash for bool {
+  fn hash(b: bool) -> int = if b { 1 } else { 0 }
+}
+
+// hash_slot maps a hash to a slot of a table of c slots.
+fn hash_slot(h: int, c: int) -> (i: int)
+  requires c > 0
+  ensures 0 <= i && i < c
+{
+  let r = h % c;
+  if r < 0 { r + c } else { r }
+}

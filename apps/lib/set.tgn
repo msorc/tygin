@@ -4,7 +4,7 @@
 // free(s) drops it. In a loop invariant, s.n is its size.
 import "map"
 
-type set[T: type](n, c) {
+type set[T: Ord](n, c) {
   items: map[T, bool](n, c),
 }
 
