@@ -220,11 +220,11 @@ fn main() {
 
 ## Multisets and permutations
 
-`apps/lib/mset.tgn` is a small library for proving that a routine
+`std/mset.tgn` is a small library for proving that a routine
 permutes an array. Import it (the path is relative to your file):
 
 ```tygin
-import "../apps/lib/mset"
+import "std/mset"
 ```
 
 It defines:

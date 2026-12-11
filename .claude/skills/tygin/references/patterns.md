@@ -15,6 +15,7 @@ proof needs and where it comes from.
 7. [Ints until the end of input](#ints-until-the-end-of-input)
 8. [Line input into a growing buffer](#line-input-into-a-growing-buffer)
 9. [Collections: vec, map, set, deque](#collections-vec-map-set-deque)
+10. [Parsing and printing JSON](#parsing-and-printing-json)
 
 The stdin skeleton (read `n`, then `n` ints; `argmax` with a `forall`
 ensures) is in SKILL.md.
@@ -97,8 +98,7 @@ Bad(code: int) where !ok, Good(v: int(n)) where ok && 300 <= n && n <=
 ## Sorting and binary search
 
 `sorted` is a `spec fn`; `perm` and `swap` come from the multiset
-library in the Tygin repository (`apps/lib/mset.tgn`; the import path
-is relative to the importing file, `.tgn` optional). Doing every write
+library of the standard library (`std/mset.tgn`, `import "std/mset"`). Doing every write
 through `swap` keeps `perm(a, old(a), n)` invariant for free. The
 selection sort's second invariant ("everything sorted so far is <=
 everything left") is what lets the new minimum extend the sorted prefix.
@@ -106,7 +106,7 @@ everything left") is what lets the new minimum extend the sorted prefix.
 ```tygin
 // Selection sort proved sorted AND a permutation, then a binary search
 // whose answer is exact. The mset library path is relative to this file.
-import "../apps/lib/mset"
+import "std/mset"
 
 spec fn sorted(a: arr(int), n: int) -> bool =
   forall i, j :: 0 <= i && i <= j && j < n ==> a[i] <= a[j]
@@ -621,13 +621,13 @@ fn main() {
 ## Collections: vec, map, set, deque
 
 Do not write a growable array or a dictionary by hand: import the
-verified library (`apps/lib/` in the Tygin repository; the path is
-relative to your file). Each collection is a linear record held in a
+verified library (`std/` in the Tygin repository, built into `tygin`:
+`import "std/vec"`, from any file). Each collection is a linear record held in a
 `var`; functions that change its size take it and give it back.
 
 ```tygin
-import "../apps/lib/vec"
-import "../apps/lib/map"
+import "std/vec"
+import "std/map"
 
 // Read n, then n ints; print each distinct value with its count, in
 // increasing order, and the values in input order.
@@ -676,7 +676,7 @@ fn main() {
   the impl:
 
 ```tygin
-import "../apps/lib/hashmap"
+import "std/hashmap"
 
 enum Color { Red, Green, Blue }
 
@@ -696,3 +696,47 @@ fn main() {
   free(votes);
 }
 ```
+
+## Parsing and printing JSON
+
+`std/json.tgn` (`docs/language/json.md`) has a linear `json` value
+(`JNull`, `JBool`, `JInt`, `JNum`, `JStr`, `JArr(jlist)`, `JObj(jfields)`),
+`json_parse(&text) -> result[json, json_error]`, `json_to_text`,
+`json_to_pretty`, `json_get(v, "key")` (an `option[json]` **copy** to
+free), `json_get_int(v, "key")` and friends, `json_error_text(e)`. Free a
+parsed value with `json_free(v)` on every path; to read without copying,
+write a function over `&json` / `&jlist(n)` and `match` on the borrowed
+value (recursion `decreases n`).
+
+```tygin
+import "std/json"
+
+fn main() {
+  let t = text_of("{\"items\": [1, 2, 3], \"ok\": true}");
+  match json_parse(t) {
+    Err(e) => {
+      let msg = json_error_text(e);
+      println(msg);
+      free(msg);
+    }
+    Ok(doc) => {
+      match json_get(doc, "items") {
+        Some(items) => {
+          println(json_len(items));  // 3
+          json_free(items);
+        }
+        None => println("no items"),
+      }
+      json_free(doc);
+    }
+  }
+  free(t);
+}
+```
+
+To write a parser of your own over a text, use the library's shape: a
+success variant that carries the next position and says in its `where`
+clause that it is past the start and not past the end
+(`POk(v, next: int(m)) where i < m && m <= n`), `decreases n - i`
+(lexicographic `n - i, k` between mutually recursive functions), and
+free what was built on every failure path.

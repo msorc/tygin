@@ -20,7 +20,7 @@ import (
 // corpus is every Tygin file in the repository.
 func corpus(t *testing.T) []string {
 	var files []string
-	for _, pat := range []string{"examples/*.tgn", "apps/*.tgn", "apps/*/*.tgn", "tests/fail/*.tgn", "tests/fail/*/*.tgn", "tests/stdin/*.tgn", "tests/test/*.tgn"} {
+	for _, pat := range []string{"examples/*.tgn", "apps/*.tgn", "apps/*/*.tgn", "std/*.tgn", "tests/fail/*.tgn", "tests/fail/*/*.tgn", "tests/stdin/*.tgn", "tests/test/*.tgn"} {
 		fs, err := filepath.Glob(filepath.Join("..", "..", pat))
 		if err != nil {
 			t.Fatal(err)

@@ -150,7 +150,7 @@ fn main() {
 
 ## Hashing
 
-`apps/lib/hash.tgn` declares the trait the hash map uses, with impls for
+`std/hash.tgn` declares the trait the hash map uses, with impls for
 `int` and `bool`:
 
 ```
@@ -163,7 +163,7 @@ Implement it for your own keys (equal values must hash alike; that is
 relied on at run time, not proved):
 
 ```tygin
-import "../../apps/lib/hashmap"
+import "std/hashmap"
 
 enum Fruit { Apple, Pear, Plum }
 

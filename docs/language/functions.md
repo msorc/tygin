@@ -224,7 +224,7 @@ field `f` of the record `r` the same way (the record is borrowed).
   directly. Calls through values inside checked and trusted fns prove
   the type's `requires` like any call (no run-time test stands in).
 - `f(x)?` works when the value's result type is a `result` or `option`.
-- `apps/lib/vec.tgn` has `vec_map(v, f)` and `vec_sort_by(v, before)`
+- `std/vec.tgn` has `vec_map(v, f)` and `vec_sort_by(v, before)`
   ([Collections](collections.md)).
 
 ## Generics

@@ -12,11 +12,11 @@ in detail today is in the "Known gaps" of [CLAUDE.md](CLAUDE.md).
 | Sum types | tag-indexed and indexed enums, `where` clauses, exhaustive `match` by proof | `apps/orders.tgn` |
 | Recursive types | linear heap enums with indices through the recursion, mutually recursive types, loops over lists, a 1 GiB lazily committed main stack | `examples/lists.tgn`, `examples/list_loops.tgn` |
 | Arrays | contents as SMT arrays, `old(a)`, `slice`, arrays of linear enums (`a[i]` borrows, `replace`) | `apps/order_book.tgn`, `examples/linear_arrays.tgn` |
-| Generics | functions, enums and records by monomorphization; indices through `T` by inferred pass-through postconditions; bounds `T: Eq`/`Ord`/`Copy`/`Show` checked at the call and once in the declaration; bounds on generic enums and records; generic `max`/`min`/`sort` in `apps/lib/order.tgn` | `docs/language/generics.md`, `examples/bounds.tgn` |
+| Generics | functions, enums and records by monomorphization; indices through `T` by inferred pass-through postconditions; bounds `T: Eq`/`Ord`/`Copy`/`Show` checked at the call and once in the declaration; bounds on generic enums and records; generic `max`/`min`/`sort` in `std/order.tgn` | `docs/language/generics.md`, `examples/bounds.tgn` |
 | Traits | user-defined bounds (`trait Hash { fn hash(x: &Self) -> int }`, `impl Hash for point`), contracts that every impl is proved to refine, static dispatch by monomorphization, one impl per trait and type, impls for built-in types, records, enums and generic instances, qualified imports | `examples/traits.tgn`, `docs/language/traits.md` |
 | Function values | `fn(int, int) -> bool` types, top-level functions passed, returned and stored in records and enums, calls through values and fields (`b.on_click(x)`); contracts in function types (`requires`/`ensures`) with each named function proved to fit; closures `\|x\| x + k` that capture small copyable locals by value (inline environment, no allocation), keep the captured facts in their body and prove the expected type's contract from it; conservative writes and termination for unknown callees; one generic instance per type, not per function | `examples/fnvalues.tgn`, `examples/closures.tgn`, `docs/language/functions.md` |
 | Loops | `var` (scalars, arrays, lists and records), `while` with `invariant`/`decreases`, `break`/`continue`, counted `for i in lo..hi` | `docs/language/loops.md` |
-| Collections | verified library code in `apps/lib/`: growable `vec[T]` (doubling, proved length, contents specs for `vec[int]`), ordered `map[K, V]` (sorted arrays, binary search) and `set[T]`, ring-buffer `deque[T]`, `hashmap[K: Hash + Eq, V]` (open addressing), lookups returning the built-in `option[T]`; held in `var`s, sizes as indices (`v.n`) | `examples/collections.tgn`, `docs/language/collections.md` |
+| Collections | verified library code in `std/`: growable `vec[T]` (doubling, proved length, contents specs for `vec[int]`), ordered `map[K, V]` (sorted arrays, binary search) and `set[T]`, ring-buffer `deque[T]`, `hashmap[K: Hash + Eq, V]` (open addressing), lookups returning the built-in `option[T]`; held in `var`s, sizes as indices (`v.n`) | `examples/collections.tgn`, `docs/language/collections.md` |
 | Concurrency | M:N work-stealing green threads, linear channels, fair `select` with timeouts and `closed` arms, an epoll/poll(2) poller, arrays/records/lists as messages, counted channels whose `recv` never meets "no senders left" | `examples/counted.tgn`, `examples/messages.tgn` |
 | Texts and files | owned `text(n)`, `read_line`, linear files, fallible built-ins returning enums, command-line arguments (`arg_count`, `arg`) and `get_env`, buffered file writes (`flush`, flushed by `close_file`), directories (`list_dir` as a linear list `entries(n)`, `make_dir`, `remove_dir`) | `docs/language/text-and-files.md`, `examples/args.tgn`, `examples/buffered.tgn` |
 | Networking | TCP sockets as linear `conn`/`listener` handles, `listen_tcp`/`accept`/`connect_tcp` results as enums, `read_text` with a proved length bound, `read_line_from`/`write_text` on connections, a task per connection with every wait parked on the poller (blocking calls without tasks) | `examples/echo.tgn`, `docs/language/network.md` |
@@ -24,10 +24,12 @@ in detail today is in the "Known gaps" of [CLAUDE.md](CLAUDE.md).
 | Floats | `float` (C double), opaque to the solver; IEEE arithmetic, `to_float`/`to_int` (truncating, saturating), `sqrt`, `floor`, `ceil`, `fabs`, `pow`/`exp`/`log`/trigonometry/`round`/`pi`, `parse_float`/`float_to_text`, shortest round-trip printing | `examples/floats.tgn`, `docs/language/floats.md` |
 | Time and randomness | `now_ms` (monotonic, `>= 0`), `wall_time_s`, `random_int(lo, hi)` (proved `lo < hi`, result in `[lo, hi)`), `random_float`, `seed_random`; thread-safe | `examples/stdlib.tgn`, `docs/language/floats.md` |
 | Error handling | built-in generic `result[T, E]` and `option[T]` (added when used; a program's own `option` wins), the propagation operator `e?` (desugared to `match`; same error type required; no owned linear value may be alive at a `?`) | `examples/errors.tgn`, `docs/language/errors.md` |
-| Specifications | `spec fn`, quantifiers, lemmas over array contents, `a[i := v]`, multisets | `examples/permutation.tgn`, `apps/lib/mset.tgn` |
+| Standard library path | `import "std/vec"` finds the library embedded in the binary (`std/`), from any directory; `$TYGIN_STD` overrides it | `docs/tooling.md`, `examples/collections.tgn` |
+| Specifications | `spec fn`, quantifiers, lemmas over array contents, `a[i := v]`, multisets | `examples/permutation.tgn`, `std/mset.tgn` |
 | Checking | Z3 process pool with push/pop, parallel per-function checking, disk proof cache, error recovery, explained counterexamples, `--check-overflow` | `docs/diagnostics.md` |
 | Foreign functions | `extern fn` bound to C symbols with `requires` proved and `ensures` trusted, linear `extern type` handles with a drop function, `link` for C libraries and glue files | `examples/ffi.tgn`, `docs/language/ffi.md` |
 | Gradual verification | checked operations `try_get`/`try_set`/`try_div` returning `maybe[T]` or `bool`; `checked fn` (failed index, divisor and `match` proofs become runtime checks, exit status 4); `trusted fn` with `assume` as the explicit trust escape; loops without invariants where nothing needs proving | `examples/checked.tgn`, `docs/language/gradual.md` |
+| JSON | `std/json.tgn`: linear `json(s)` value with size indices, a proved-terminating parser with byte-offset errors (escapes, `\uXXXX` to UTF-8, numbers by the JSON grammar, depth limit), compact and pretty printers, `json_clone`, accessors (`json_get`, `json_at`, `json_get_int`, ...) | `examples/json.tgn`, `docs/language/json.md` |
 | Tooling | `import` / `import ... as m`, `tygin fmt`, `tygin lsp` (diagnostics, hover with inferred indices, definition, completion), source-level debugging (`-g`), a Claude Code skill, `tygin test` (`test fn`, `expect`, `expect_eq`, one process per test) | `docs/tooling.md`, `examples/testing.tgn` |
 
 ## Next (agreed order)
@@ -42,11 +44,10 @@ niche language or becomes a general-purpose language that also verifies.
    contents of generic collections (membership, sortedness, a proved
    `Hash`/`Eq` agreement), generic impls (`impl[T: Hash] Hash for
    option[T]`), default methods and supertraits, collections of
-   records and linear values, and a standard-library import path
-   (`import "std/vec"`).
+   records and linear values.
 2. **Standard library.** Facts about float values, UTF-8 texts, kqueue on
-   macOS, UDP, TLS and read timeouts on sockets, file metadata, JSON, a
-   time type (dates, formatting).
+   macOS, UDP, TLS and read timeouts on sockets, file metadata, a time
+   type (dates, formatting).
    (Done: `f"..."` interpolation with width and float precision,
    command-line arguments, environment, float math, `parse_float`,
    clocks and random numbers, TCP sockets, buffered file writes,
