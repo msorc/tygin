@@ -1,0 +1,182 @@
+// JSON (apps/lib/json.tgn): parse, look inside, build, print. Errors say
+// where. 'tygin test examples/json.tgn' runs the test fns below.
+import "../apps/lib/json"
+
+// show parses src and prints the compact form, or the error.
+fn show(src: str) {
+  let t = text_of(src);
+  match json_parse(t) {
+    Ok(v) => {
+      let out = json_to_text(v);
+      println(out);
+      free(out);
+      json_free(v);
+    }
+    Err(e) => {
+      let msg = json_error_text(e);
+      println(f"error: {msg}");
+      free(msg);
+    }
+  }
+  free(t);
+}
+
+// total adds up the ints of an array of ints, in place: a borrowed match
+// binds the elements as borrowed parts.
+fn total(l: &jlist(n)) -> int decreases n =
+  match l {
+    JNil => 0,
+    JCons(h, rest) => {
+      let x = match h {
+        JInt(k) => k,
+        _ => 0,
+      };
+      x + total(rest)
+    }
+  }
+
+fn sum_items(v: &json) -> int =
+  match v {
+    JArr(items) => total(items),
+    _ => 0,
+  }
+
+fn main() {
+  show("null");
+  show("  [1, 2.5, -3e2, true, false, null]  ");
+  show("{\"name\": \"tygin\", \"tags\": [\"a\", \"b\"], \"nested\": {\"k\": []}}");
+  // escapes: \n \t \" \\ \/ and \u00e9 (two bytes of UTF-8), a surrogate pair
+  show("\"a\\nb\\t\\\"q\\\" \\\\ \\/ \\u00e9 \\ud83d\\ude00\"");
+  show("[1, 2");
+  show("{\"a\" 1}");
+  show("[1, 2,]");
+  show("01");
+  show("1.");
+  show("\"bad \\q escape\"");
+  show("\"\\ud800\"");
+  show("[1] x");
+  show("");
+
+  // look inside a parsed document
+  let src = text_of("{\"user\": {\"name\": \"Ana\", \"age\": 31}, \"scores\": [4, 5, 6], \"ok\": true}");
+  match json_parse(src) {
+    Err(_) => println("unexpected"),
+    Ok(doc) => {
+      println(f"members: {json_len(doc)}");
+      match json_get(doc, "user") {
+        None => println("no user"),
+        Some(user) => {
+          match json_get_string(user, "name") {
+            NoString => println("no name"),
+            GotString(name) => {
+              println(f"name: {name}");
+              free(name);
+            }
+          }
+          match json_get_int(user, "age") {
+            None => println("no age"),
+            Some(age) => println(f"age: {age}"),
+          }
+          json_free(user);
+        }
+      }
+      match json_get(doc, "scores") {
+        None => println("no scores"),
+        Some(scores) => {
+          println(f"sum of {json_len(scores)} scores: {sum_items(scores)}");
+          match json_at(scores, 1) {
+            None => println("no second"),
+            Some(x) => {
+              let xt = json_to_text(x);
+              println(xt);
+              free(xt);
+              json_free(x);
+            }
+          }
+          json_free(scores);
+        }
+      }
+      println(json_has(doc, "missing"));
+      let p = json_to_pretty(doc);
+      println(p);
+      free(p);
+      json_free(doc);
+    }
+  }
+  free(src);
+
+  // build a value with the constructors and print it
+  let built = JObj(JFCons(text_of("id"), JInt(7), JFCons(text_of("tags"), JArr(JCons(JStr(text_of("x\"y")), JNil)), JFNil)));
+  let out = json_to_text(built);
+  println(out);
+  free(out);
+  json_free(built);
+}
+
+// parse_print is the round trip: parse, print compact.
+fn parse_print(src: str) -> text {
+  let t = text_of(src);
+  let r = match json_parse(t) {
+    Ok(v) => {
+      let out = json_to_text(v);
+      json_free(v);
+      out
+    }
+    Err(e) => json_error_text(e),
+  };
+  free(t);
+  r
+}
+
+fn same(t: &text(n), s: str) -> bool {
+  let b = text_of(s);
+  let r = text_eq(t, b);
+  free(b);
+  r
+}
+
+test fn compact_round_trip() {
+  let a = parse_print("{ \"a\" : [ 1 , 2 ] , \"b\" : null }");
+  expect(same(a, "{\"a\":[1,2],\"b\":null}"));
+  free(a);
+}
+
+test fn string_escapes() {
+  let a = parse_print("\"x\\u0041\\n\\u00e9\"");
+  // \u0041 is A; \n stays an escape; U+00E9 is the two bytes C3 A9
+  expect_eq(len(a), 8);
+  free(a);
+}
+
+test fn numbers() {
+  let a = parse_print("[0, -0, 12, 1.5, 2e3, 1E-2, 9223372036854775808]");
+  expect(same(a, "[0,0,12,1.5,2000.0,0.01,9.223372036854776e+18]"));
+  free(a);
+  let b = parse_print("-");
+  expect(same(b, "malformed number at 1"));
+  free(b);
+}
+
+test fn errors_have_positions() {
+  let a = parse_print("[1, 2");
+  expect(same(a, "unexpected end of input at 5"));
+  free(a);
+  let b = parse_print("{\"a\":1}x");
+  expect(same(b, "trailing data after the value at 7"));
+  free(b);
+  let c = parse_print("[1,,]");
+  expect(same(c, "unexpected character at 3"));
+  free(c);
+}
+
+test fn depth_limit() {
+  var s = text_of("");
+  for i in 0..600 invariant true {
+    s = append_byte(s, 91);
+  }
+  match json_parse(s) {
+    Ok(v) => json_free(v),
+    Err(e) => expect_eq(json_error_at(e), 512),
+  }
+  free(s);
+}

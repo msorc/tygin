@@ -1,0 +1,12 @@
+// expect: json 'v' is never used up
+import "../../apps/lib/json"
+
+// A parsed value owns its texts and children: dropping it leaks them.
+fn main() {
+  let t = text_of("[1, 2]");
+  match json_parse(t) {
+    Ok(v) => println(json_len(v)),
+    Err(_) => println("bad"),
+  }
+  free(t);
+}

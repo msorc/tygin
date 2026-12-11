@@ -15,6 +15,7 @@ proof needs and where it comes from.
 7. [Ints until the end of input](#ints-until-the-end-of-input)
 8. [Line input into a growing buffer](#line-input-into-a-growing-buffer)
 9. [Collections: vec, map, set, deque](#collections-vec-map-set-deque)
+10. [Parsing and printing JSON](#parsing-and-printing-json)
 
 The stdin skeleton (read `n`, then `n` ints; `argmax` with a `forall`
 ensures) is in SKILL.md.
@@ -696,3 +697,47 @@ fn main() {
   free(votes);
 }
 ```
+
+## Parsing and printing JSON
+
+`apps/lib/json.tgn` (`docs/language/json.md`) has a linear `json` value
+(`JNull`, `JBool`, `JInt`, `JNum`, `JStr`, `JArr(jlist)`, `JObj(jfields)`),
+`json_parse(&text) -> result[json, json_error]`, `json_to_text`,
+`json_to_pretty`, `json_get(v, "key")` (an `option[json]` **copy** to
+free), `json_get_int(v, "key")` and friends, `json_error_text(e)`. Free a
+parsed value with `json_free(v)` on every path; to read without copying,
+write a function over `&json` / `&jlist(n)` and `match` on the borrowed
+value (recursion `decreases n`).
+
+```tygin
+import "../apps/lib/json"
+
+fn main() {
+  let t = text_of("{\"items\": [1, 2, 3], \"ok\": true}");
+  match json_parse(t) {
+    Err(e) => {
+      let msg = json_error_text(e);
+      println(msg);
+      free(msg);
+    }
+    Ok(doc) => {
+      match json_get(doc, "items") {
+        Some(items) => {
+          println(json_len(items));  // 3
+          json_free(items);
+        }
+        None => println("no items"),
+      }
+      json_free(doc);
+    }
+  }
+  free(t);
+}
+```
+
+To write a parser of your own over a text, use the library's shape: a
+success variant that carries the next position and says in its `where`
+clause that it is past the start and not past the end
+(`POk(v, next: int(m)) where i < m && m <= n`), `decreases n - i`
+(lexicographic `n - i, k` between mutually recursive functions), and
+free what was built on every failure path.

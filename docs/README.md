@@ -31,6 +31,7 @@ where a program asks for them ([gradual verification](language/gradual.md)).
 | [Traits](language/traits.md) | User-defined bounds: `trait Hash { fn hash(x: &Self) -> int }`, `impl Hash for point`, contracts that impls must refine, static dispatch, bounds on generic types |
 | [Function values](language/functions.md) | `fn(int) -> bool` types, passing and storing functions, closures (`\|x\| x + k`) and what they capture, contracts in function types and what a function must fit, calls through values and fields |
 | [Collections](language/collections.md) | The standard collections in `apps/lib/`: growable `vec`, ordered `map` and `set`, `deque`, `hashmap`, `option`; API tables and what is proved |
+| [JSON](language/json.md) | `apps/lib/json.tgn`: a verified parser with error positions, compact and pretty printers, accessors and the linear `json` value |
 | [Tooling](tooling.md) | `import` and multi-file programs, `tygin fmt`, `tygin test` (`test fn`, `expect`), the language server (`tygin lsp`) and editor setup |
 | [Diagnostics](diagnostics.md) | Reading errors and counterexamples |
 | [Internals](internals.md) | How the compiler is put together |

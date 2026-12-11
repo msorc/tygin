@@ -364,6 +364,7 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   input validation, binary search, sorting with `sorted` + `perm`, lists
   with lengths in their types, a state machine kept in a slot array,
   word count over `read_byte`, line input into a growing buffer, a
-  parallel sum over a counted channel of records.
+  parallel sum over a counted channel of records, parsing and printing
+  JSON (`apps/lib/json.tgn`).
 - [references/diagnostics.md](references/diagnostics.md): every common
   error message, what it means, and the usual fix; how to debug a proof.

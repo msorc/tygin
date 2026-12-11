@@ -1,0 +1,11 @@
+// expect: byte index may be out of bounds
+import "../../apps/lib/json"
+
+// A user extension that reads the next byte without checking the end.
+fn peek(t: &text(n), i: int) -> int requires 0 <= i && i <= n = byte_at(t, i)
+
+fn main() {
+  let t = text_of("[]");
+  println(peek(t, 1));
+  free(t);
+}
