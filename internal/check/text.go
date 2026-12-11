@@ -304,6 +304,10 @@ func (fs *fstate) sliceRef(e syntax.Expr) (TyArr, bool) {
 	if !ok {
 		errf(e.Info().Pos, "'slice' expects an array or a text, found %s", shape(t))
 	}
+	if fs.c.linElem(a.Elem) {
+		throw(diag.Errorf(e.Info().Pos, "'slice' cannot copy the elements of '%s': they are linear (%s)", describe(e), elemName(a.Elem)).
+			Note("move elements out one by one with arr_pop or replace(a, i, v), and push them onto a new array"))
+	}
 	return a, true
 }
 

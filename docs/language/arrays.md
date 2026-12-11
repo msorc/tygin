@@ -18,10 +18,11 @@ fn main() {
 ## Element types
 
 Elements are plain `int`, a fixed-width int (`u8`, `i32`, ...), `bool`,
-`float`, `str` or an enum, written without indices. An enum may be a linear one (a list, or a slot holding a
-record): see [Arrays of linear values](#arrays-of-linear-values).
-A mixed array of values of different types is an array of
-`option[dyn Tr]` ([trait objects](traits.md#trait-objects)).
+`float`, `str`, an enum, a record or `text`, written without indices.
+Records, texts, linear enums (a list, a tree) and trait objects
+(`dyn Shape`) are linear elements:
+see [Arrays of linear values](#arrays-of-linear-values) and
+[Arrays of records and texts](#arrays-of-records-and-texts).
 
 - `arr(u8, n)` (and the other fixed widths) is a compact C buffer
   (`uint8_t *`); its contents are tracked like an int array's, every
@@ -288,10 +289,10 @@ learns fresh, with the enum's invariant. The rules:
   moving an element out, so it is rejected too.
 - Such arrays can be `var`s, `&` parameters, results, record fields and
   enum payloads (`type shelf(k) { bins: arr(list, k) }`, then
-  `replace(s.bins, i, v)` through a `&shelf(k)`). Records cannot be
-  elements directly (`arr(order, n)`): no built-in could fill such an
-  array, so put them in a slot enum as above. A channel message can be
-  a list or a record, but not an array of them.
+  `replace(s.bins, i, v)` through a `&shelf(k)`). A channel message can
+  be a list or a record, but not an array of them.
+- `for x in a` and `slice(a, i, j)` would copy elements, so they are
+  rejected; walk the indices (`for i in 0..len(a)`) instead.
 - Generic functions over `arr(T, n)` are checked per instance: one that
   reads `a[i]` by value is rejected for a linear `T`.
 
@@ -302,3 +303,109 @@ is never negative; `examples/linear_arrays.tgn` keeps buckets of lists.
 In C an element of a linear enum is a node pointer, `replace` swaps two
 pointers, and `free` drops each element before freeing the buffer. Like
 every array access, none of this has a runtime check.
+
+## Growable arrays
+
+Any array can grow at its end and shrink from it. The array is moved
+into the call and comes back with the new length, so a `var` holds it:
+
+```tygin
+fn main() {
+  var a = arr_empty[T = int](4);  // arr(int, 0), room for 4
+  for i in 0..10
+    invariant len(a) == i && (forall k :: 0 <= k && k < i ==> a[k] == k * k)
+  {
+    a = arr_push(a, i * i);  // arr(int, i + 1), a[i] == i * i
+  }
+  let (last, rest) = arr_pop(a);  // needs len(a) > 0: the last element and the rest
+  assert last == 81 && len(rest) == 9 && rest[3] == 9;
+  println(last);
+  free(rest);
+}
+```
+
+- **`arr_empty[T = E](cap)`** is an empty `arr(E, 0)` with room for
+  `cap` elements (`cap >= 0` proved). The element type is written out,
+  since there is no value to read it from.
+- **`arr_push(a, x)`** moves `a` (and `x`, if it is linear) in and gives
+  `arr(E, n + 1)` with `x` at index `n`; the elements before it are
+  unchanged (for int and bool arrays the contents say so). When the
+  buffer is full it doubles, so pushing is amortized O(1).
+- **`arr_pop(a)`** needs `n > 0` (proved) and gives the last element
+  (moved out) and the rest, `arr(E, n - 1)`, with the same contents.
+- Texts grow with `append_byte` and `append_text` instead.
+
+In C an array is `{ len, data, cap }`: `cap` is the room in the buffer
+(0 when it is exactly `len`, as after `arr_new`). The value is computed
+before the array is moved, so `arr_push(a, len(a))` is fine.
+
+## Arrays of records and texts
+
+`arr(order, n)` holds records themselves, and `arr(text, n)` texts: no
+slot enum is needed. Nothing could fill every slot of a new array of
+records (one record cannot be in two places), so such arrays start
+empty and grow with `arr_push`; every element of an `arr(order, n)`
+exists, so a read never sees a missing one. Elements are linear and
+follow the rules above:
+
+```tygin
+type order(p) requires p >= 0 {
+  id: int,
+  price: int(p),
+}
+
+impl order {
+  fn new_order(id: int, price: nat) -> order(price) =
+    order { id: id, price: price }
+}
+
+fn total(book: &arr(order, n)) -> (s: int) ensures s >= 0 {
+  var s = 0;
+  for i in 0..n invariant s >= 0 {
+    s = s + book[i].price;  // in place; each read knows price >= 0
+  }
+  s
+}
+
+fn main() {
+  var book = arr_empty[T = order](8);
+  for i in 0..5 invariant len(book) == i {
+    book = arr_push(book, new_order(i, 10 * i));  // moved in, not copied
+  }
+  println(total(book));                         // 100
+  let old = replace(book, 0, new_order(9, 7));  // swap one out
+  println(old);                                 // order { id: 0, price: 0 }
+  free(old);
+  let (last, rest) = arr_pop(book);
+  println(last.id);  // 4
+  free(last);
+  var names = arr_empty[T = text](2);
+  names = arr_push(names, text_of("ada"));
+  println(len(names[0]));  // a text element is borrowed in place: 3
+  free(names);
+  free(rest);  // frees every order
+}
+```
+
+- `a[i]` is a place: `a[i].price` reads a field, `f(a[i])` lends it to a
+  `&` parameter, `print(a[i])` shows it, `len(names[i])` measures a text.
+  `let x = a[i];` would move it: "cannot move an element out of the array".
+- Each read gets fresh indices with the record's invariant (`price >=
+  0` above): elements are written without indices, so the array does not
+  remember which `order(p)` is where. Contents of arrays inside an
+  element are not tracked either, and they are read-only in place (take
+  the element out with `replace` to change it).
+- `replace(a, i, v)` swaps one out, `arr_pop(a)` takes the last one,
+  `free(a)` frees them all.
+- A record cannot hold an array of its own type (directly or through
+  other records): "record 'node' contains itself". Put the recursion in
+  an enum.
+- A channel message cannot be an array of records or texts; send each.
+
+Trait objects are elements the same way: `arr(dyn Shape, n)` is a
+mixed array, built with `arr_empty[T = dyn Shape](cap)` and
+`arr_push(a, dyn Shape(x))`, read in place (`area(a[i])`) and changed
+with `replace` ([Traits](traits.md#trait-objects)).
+
+`std/vec.tgn` builds `vec[order]` and `vec[text]` on these arrays
+([Collections](collections.md)).

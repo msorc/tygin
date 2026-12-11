@@ -146,8 +146,10 @@ error: array index may be out of bounds
 | `a 'var' holds an int, bool, str, enum, array or record, not sender[int]` | Channel endpoints cannot be `var`s | Pass the endpoint along, or rebind with `let` |
 | `assigning to 'v' would leak the vec[int] it holds` | A record `var` reassigned while it still holds one | Use the old one up in the new value: `v = vec_push(v, x);`, or `free(v)` first |
 | `'v.n' is an index of 'v': it exists only in proofs` | A record's index used at run time | `vec_len(v)` (or another function/field that gives it); `v.n` is for invariants and `assert` |
-| `arrays cannot hold records directly in this version` | `arr(box, n)` | `enum slot { Empty, Full(x: box) }`, `arr(slot, n)` |
-| `arr_new cannot fill an array with a text` | Arrays of texts | A slot enum holding the text |
+| `arr_new cannot fill an array with box: one value cannot fill every slot` | `arr_new(n, mk())` for a record or text | `var a = arr_empty[T = box](n);` then `a = arr_push(a, mk());` |
+| `cannot move an element out of the array` | `let x = a[i];` on an array of records, texts or linear enums | read in place (`a[i].f`, `f(a[i])` for a `&` param), or `replace(a, i, v)` / `arr_pop(a)` to own it |
+| `... is inside the array element 'a[i]', which is read-only in place` | writing an array inside a record element | take it out with `replace`, change it, put it back |
+| `arr_pop needs a non-empty array` | `arr_pop(a)` with `len(a)` unknown | test `len(a) > 0` first or `requires n > 0` |
 | `tuples cannot be parameters; pass the parts separately` | Tuple parameter | Separate parameters |
 | `a channel of the record 'part' is written without its indices: part` | `sender[part(1)]` | `sender[part]` (likewise `sender[arr(int)]`) |
 | `cannot infer the index of this pval` | A variant's payload and `where` equations don't fix every enum index, and no expected type gives them | Return it from a fn whose result type names the indices (`-> pval(i, n)`), annotate `let r: pval(i, n) = ...`, or write `PFail[i = i, n = n](e)` |
@@ -166,7 +168,7 @@ error: array index may be out of bounds
 | `type 'color' does not implement trait 'Shape', so it cannot be packed into 'dyn Shape'` | `dyn Shape(x)` needs an impl for x's type (and for each supertrait) | Write `impl Shape for color` |
 | `'match' cannot take apart a 'dyn Shape' value` / `println cannot be used on 'dyn Shape'` / `'==' cannot be used on 'dyn Shape'` | A trait object has only its trait's methods | Call a method; add one to the trait that tells or shows what you need |
 | `trait object 'd' (dyn Shape) is never freed` | Trait objects are linear (they own the packed value) | `free(d)`, pass it on by value, or call a method taking `s: Self` |
-| `arrays cannot hold 'dyn Shape' values directly` | A new array needs a fill value; trait objects have none | `arr(option[dyn Shape], n)` from `arr_new(n, None[T = dyn Shape])`, filled with `replace(a, i, Some(dyn Shape(x)))` |
+| `arr_new cannot fill an array with dyn Shape` | One trait object cannot fill every slot | `var a = arr_empty[T = dyn Shape](cap);` then `a = arr_push(a, dyn Shape(x));` |
 | `type 'bool' does not satisfy 'Ord' required by type 'map'` | A generic type's bound is not met | Use a key type with the bound |
 | `'x' of type parameter 'V' is never used up` / `'x' was already used up` in a bounded generic | A `V: type` parameter there may be linear | Give it a bound (`V: Copy`), or return/pass the value on |
 | `expected int, found T` / `'match' cannot take apart a value of type parameter 'T'` | Arithmetic or `match` on a bounded `T` | Make the function non-generic, or take an `int` |

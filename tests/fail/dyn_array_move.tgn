@@ -1,0 +1,12 @@
+// expect: cannot move an element out of the array 'a'
+trait Shape {
+  fn retire(s: Self) -> int
+}
+impl Shape for int {
+  fn retire(x: int) -> int = x
+}
+fn main() {
+  let a = arr_push(arr_empty[T = dyn Shape](1), dyn Shape(5));
+  println(retire(a[0]));
+  free(a);
+}

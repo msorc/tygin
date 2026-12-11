@@ -87,9 +87,13 @@ func (fs *fstate) forIn(s *syntax.ForS) bool {
 		throw(diag.Errorf(s.Iter.Info().Pos, "'%s' walks an array, a text or a list, but this is %s", what, shape(t)).
 			Note("for a range of numbers write 'for i in lo..hi'"))
 	}
-	if a.Elem.Kind == syntax.REnum && fs.c.linElem(a.Elem) {
-		throw(diag.Errorf(s.Iter.Info().Pos, "'%s' cannot copy the elements of this array: they are linear (%s)", what, a.Elem.Name).
-			Note("walk the indices and borrow each element in place: 'for i in 0..len(a) { match a[i] { ... } }'"))
+	if fs.c.linElem(a.Elem) {
+		hint := "match a[i] { ... }"
+		if a.Elem.Kind != syntax.REnum {
+			hint = "... a[i].f ..."
+		}
+		throw(diag.Errorf(s.Iter.Info().Pos, "'%s' cannot copy the elements of this array: they are linear (%s)", what, elemName(a.Elem)).
+			Note("walk the indices and borrow each element in place: 'for i in 0..len(a) { %s }'", hint))
 	}
 	re := map[string]bool{}
 	reassignedIn(s.Body, re)

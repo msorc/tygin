@@ -62,7 +62,7 @@ Comments are `// ...` and `/* ... */`.
 | `float` | IEEE double, opaque to the solver | [Floats](language/floats.md) |
 | `str` | string literal, copyable | [Basics](language/basics.md) |
 | `unit` | no value (`()`) | [Basics](language/basics.md) |
-| `arr(T, n)`, `arr(T)` | linear array of `n` elements of `T` (int, bool, float, str, a fixed-width int, an enum, also a linear one); without a length: any length | [Arrays](language/arrays.md) |
+| `arr(T, n)`, `arr(T)` | linear array of `n` elements of `T` (int, bool, float, str, a fixed-width int, an enum, also a linear one, a record or `text`); without a length: any length | [Arrays](language/arrays.md) |
 | `&T` | a borrow (parameters, function types) | [Arrays](language/arrays.md#borrowing) |
 | `text(n)`, `text` | linear owned byte string of length `n` | [Texts](language/text-and-files.md) |
 | `file`, `conn`, `listener` | linear I/O handles | [Files](language/text-and-files.md#files), [Network](language/network.md) |
@@ -171,10 +171,13 @@ element replaced), `old(a)`, `len(a)`, and calls to `spec fn`s.
 | Function | Meaning |
 |---|---|
 | `arr_new(n, v)` | `arr(T, n)` filled with `v` (`n >= 0` proved); `arr_new[T = u8](n, v)` for a fixed width; a payload-free variant of a linear enum fills every slot |
+| `arr_empty[T = E](cap)` | an empty `arr(E, 0)` with room for `cap` (`cap >= 0` proved); how arrays of records and texts start ([Growable arrays](language/arrays.md#growable-arrays)) |
+| `arr_push(a, x)` | moves `a` and `x` in: `arr(T, n + 1)` with `x` at index `n` (the buffer doubles when full) |
+| `arr_pop(a)` | `(x, rest)`: the last element, moved out, and `arr(T, n - 1)` (`n > 0` proved) |
 | `len(a)` | the length (of arrays and texts; `len(tx)` of a counted endpoint in proofs) |
 | `free(x)` | release an array, text, record, linear enum, extern handle, trait object or collection, with everything it owns |
 | `slice(a, i, j)` | an owned copy of elements `i..j-1` (`0 <= i <= j <= n` proved), contents known |
-| `replace(a, i, v)` | swap `v` into slot `i` of an array of a linear enum; returns the old element |
+| `replace(a, i, v)` | swap `v` into slot `i` of an array of linear values (linear enums, records, texts); returns the old element |
 | `try_get(a, i)` / `try_set(a, i, v)` / `try_div(a, b)` | runtime-tested: `maybe[T]` (`Just(v)`/`Nothing`), `bool`, `maybe[int]` ([Gradual](language/gradual.md)) |
 
 ### Console and process
@@ -311,7 +314,7 @@ linear parts), `Show` (`print`, `f"{x}"`); see [Generics](language/generics.md#b
 
 | Module | Main contents | Page |
 |---|---|---|
-| `std/vec` | `vec[T](n, c)`: `vec_new`, `vec_with`, `vec_push`, `vec_pop`, `vec_try_pop`, `vec_get`, `vec_try_get`, `vec_set`, `vec_last`, `vec_len`, `vec_cap`, `vec_find`, `vec_clear`, `vec_map`, `vec_sort_by`; `vec_push_int` ... with contents | [Collections](language/collections.md#vec-growable-vectors) |
+| `std/vec` | `vec[T](n, c)` (also of records and texts): `vec_new`, `vec_with`, `vec_empty`, `vec_empty_with`, `vec_replace`, `vec_push`, `vec_pop`, `vec_try_pop`, `vec_get`, `vec_try_get`, `vec_set`, `vec_last`, `vec_len`, `vec_cap`, `vec_find`, `vec_clear`, `vec_map`, `vec_sort_by`; `vec_push_int` ... with contents | [Collections](language/collections.md#vec-growable-vectors) |
 | `std/map` | `map[K: Ord, V](n, c)`: `map_new`, `map_insert`, `map_remove`, `map_get`, `map_get_or`, `map_has`, `map_size`, `map_key`, `map_val`, `map_find`; for int keys, specs over `map_in_keys(m.keys, n, k)` and the invariant `map_sorted_keys(keys, n)` | [Collections](language/collections.md#map-ordered-maps) |
 | `std/set` | `set[T: Ord](n, c)`: `set_new`, `set_add`, `set_remove`, `set_has`, `set_size`, `set_at`; for int elements, membership `map_in_keys(s.items.keys, n, x)` | [Collections](language/collections.md#set-ordered-sets) |
 | `std/deque` | `deque[T](n, c)`: `deque_new`, `deque_push_back`/`_front`, `deque_pop_front`/`_back`, `deque_get`, `deque_front`, `deque_back`, `deque_len` | [Collections](language/collections.md#deque-double-ended-queues) |

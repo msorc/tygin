@@ -57,22 +57,40 @@ func dataSort(el Elem) (static.Sort, bool) {
 }
 
 // Elem is an array element type. Elements carry no indices: int, bool,
-// str or an enum (Name), each read with fresh indices. Arrays of a
-// linear enum never copy an element: a[i] is a place that borrows it,
-// and replace(a, i, v) swaps one out (linarr.go).
+// str, an enum (Name), a record (Name) or a text (textItem), each read
+// with fresh indices. Arrays of linear values (linear enums, records,
+// texts) never copy an element: a[i] is a place that borrows it, and
+// replace(a, i, v) swaps one out (linarr.go).
 type Elem struct {
-	Kind syntax.RKind // RInt, RBool, RStr, RFloat or REnum
-	Name string       // for REnum
+	Kind syntax.RKind // RInt, RBool, RStr, RFloat, REnum, RRec, or RArr for textItem
+	Name string       // for REnum and RRec; "text" for textItem
 }
 
+// textItem is the element of an array of texts, arr(text, n).
+var textItem = Elem{Kind: syntax.RArr, Name: "text"}
+
 // linElem reports whether array elements of kind el are linear (a
-// linear enum).
+// linear enum, a record or a text).
 func (c *checker) linElem(el Elem) bool {
-	if el.Kind != syntax.REnum {
-		return false
+	switch el.Kind {
+	case syntax.RRec, syntax.RArr:
+		return true
+	case syntax.REnum:
+		def, ok := c.enums.get(el.Name)
+		return ok && def != nil && def.Linear
 	}
-	def, ok := c.enums.get(el.Name)
-	return ok && def != nil && def.Linear
+	return false
+}
+
+// elemRT is the runtime type of an element.
+func elemRT(el Elem) *syntax.RType {
+	if el == textItem {
+		return &syntax.RType{Kind: syntax.RArr, Elem: &syntax.RType{Kind: syntax.RByte}}
+	}
+	if tr, ok := syntax.DynTrait(el.Name); ok && el.Kind == syntax.REnum {
+		return &syntax.RType{Kind: syntax.RDyn, Name: tr}
+	}
+	return &syntax.RType{Kind: el.Kind, Name: el.Name}
 }
 
 // TyRec is a value of a user record type; always linear unless borrowed.
@@ -135,6 +153,8 @@ func elemName(e Elem) string {
 		return e.Name
 	case syntax.RByte:
 		return "byte"
+	case syntax.RArr:
+		return "text"
 	}
 	if e.Name != "" { // u8, i32, ... (fixed.go)
 		return e.Name
@@ -146,8 +166,14 @@ func elemName(e Elem) string {
 // arrays can hold such values.
 func elemOfRT(rt *syntax.RType) (Elem, bool) {
 	switch rt.Kind {
-	case syntax.RInt, syntax.RBool, syntax.RStr, syntax.RFloat, syntax.REnum:
+	case syntax.RInt, syntax.RBool, syntax.RStr, syntax.RFloat, syntax.REnum, syntax.RRec:
 		return Elem{rt.Kind, rt.Name}, true
+	case syntax.RDyn: // a trait object is an element like a linear enum
+		return Elem{syntax.REnum, syntax.DynName(rt.Name)}, true
+	case syntax.RArr:
+		if rt.Elem != nil && rt.Elem.Kind == syntax.RByte {
+			return textItem, true
+		}
 	}
 	return Elem{}, false
 }
@@ -257,7 +283,7 @@ func rtOf(t Ty) *syntax.RType {
 	case TyFloat:
 		return &syntax.RType{Kind: syntax.RFloat}
 	case TyArr:
-		return &syntax.RType{Kind: syntax.RArr, Elem: &syntax.RType{Kind: t.Elem.Kind, Name: t.Elem.Name}}
+		return &syntax.RType{Kind: syntax.RArr, Elem: elemRT(t.Elem)}
 	case TyFile:
 		return &syntax.RType{Kind: syntax.RFile, Name: t.Kind}
 	case TyHandle:

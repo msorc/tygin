@@ -9,7 +9,7 @@ length:
 
 | Module | Type | What |
 |---|---|---|
-| `std/vec.tgn` | `vec[T](n, c)` | growable vector: `n` elements, capacity `c` |
+| `std/vec.tgn` | `vec[T](n, c)` | growable vector: `n` elements, capacity `c`; also of records and texts |
 | `std/map.tgn` | `map[K, V](n, c)` | ordered map: `n` entries with distinct keys, sorted, binary search |
 | `std/set.tgn` | `set[T](n, c)` | ordered set of `n` elements, on top of `map` |
 | `std/deque.tgn` | `deque[T](n, c)` | double-ended queue: a ring buffer |
@@ -67,38 +67,44 @@ collection needs, declared on the types themselves (`type map[K: Ord,
 V: Copy]`): `Copy` for elements and values (int, nat, bool, str, float,
 simple enums), `Ord` for map keys and set elements (int, nat, float,
 simple enums by declaration order), `Hash + Eq` for hash map keys (int,
-bool, and simple enums with an `impl Hash`; see [Traits](traits.md)). Records, arrays, texts and
-linear enums cannot be elements (they are not type arguments of generic
-records).
+bool, and simple enums with an `impl Hash`; see [Traits](traits.md)).
+`vec` alone also holds records, texts and linear enums
+([below](#vectors-of-records-and-texts)); arrays cannot be elements.
 
-Each constructor takes a *fill* value (`vec_new(0)`, `map_new(0, "")`):
-arrays are created full, and the fill is what unused capacity holds. It
-is never read back, and it fixes the element type, so `vec_new("")` is a
-`vec[str]`.
+Each constructor of the copying collections takes a *fill* value
+(`vec_new(0)`, `map_new(0, "")`): it fixes the element type, so
+`vec_new("")` is a `vec[str]`. For maps, sets and deques arrays are
+created full and the fill is what unused capacity holds; it is never
+read back. A `vec` grows its array with `arr_push` instead
+([Growable arrays](arrays.md#growable-arrays)), so its fill is unused, and
+`vec_empty[T = order]()` needs none.
 
 ## `vec`: growable vectors
 
 | Function | Type | Notes |
 |---|---|---|
-| `vec_new(fill)` | `-> vec[T](0, 8)` | empty, room for 8 |
-| `vec_with(cap, fill)` | `-> vec[T](0, cap)` | requires `0 < cap <= 2^48` (the largest capacity, which keeps sizes in int64) |
-| `vec_push(v, x)` | `vec[T](n, c), T -> vec[T](n + 1, _)` | doubles the array when full (amortized O(1)) |
-| `vec_pop(v)` | `vec[T](n, c) -> (T, vec[T](n - 1, c))` | requires `n > 0` |
+| `vec_new(fill)` | `-> vec[T](0, 8)` | empty, room for 8 (`T: Copy`) |
+| `vec_with(cap, fill)` | `-> vec[T](0, cap)` | requires `0 < cap <= 2^48` (the largest capacity, which keeps sizes in int64; `T: Copy`) |
+| `vec_empty[T = E]()` | `-> vec[E](0, 8)` | empty, any element type, no fill |
+| `vec_empty_with[T = E](cap)` | `-> vec[E](0, cap)` | requires `0 < cap <= 2^48` |
+| `vec_push(v, x)` | `vec[T](n, c), T -> vec[T](n + 1, _)` | moves `x` in; doubles the room when full (amortized O(1)) |
+| `vec_pop(v)` | `vec[T](n, c) -> (T, vec[T](n - 1, c))` | requires `n > 0`; moves the last element out |
 | `vec_try_pop(v)` | `vec[T](n, c) -> (option[T], vec[T](m, c))` | `None` and `m == 0` when empty, else `Some` and `m == n - 1` |
+| `vec_replace(v, i, x)` | `&vec[T](n, c), int, T -> T` | swaps `x` in, gives the old element; requires `0 <= i < n`; for records, texts and linear enums |
 | `vec_get(v, i)` | `&vec[T](n, c), int -> T` | requires `0 <= i < n` |
 | `vec_try_get(v, i)` | `&vec[T](n, c), int -> option[T]` | `Some` exactly when `0 <= i < n` |
 | `vec_set(v, i, x)` | `&vec[T](n, c), int, T` | in place; requires `0 <= i < n` |
 | `vec_last(v)` | `&vec[T](n, c) -> T` | requires `n > 0` |
 | `vec_len(v)`, `vec_cap(v)` | `-> int(n)`, `-> int(c)` | |
 | `vec_find(v, x)` | `&vec[T](n, c), T -> int` | first index of `x` or `-1` (`T: Eq`) |
-| `vec_clear(v)` | `vec[T](n, c) -> vec[T](0, c)` | keeps the capacity |
+| `vec_clear(v)` | `vec[T](n, c) -> vec[T](0, c)` | frees the elements, keeps the capacity |
 | `vec_map(v, f)` | `&vec[T](n, c), fn(T) -> T` | replaces each `x` by `f(x)` in place ([function values](functions.md)) |
 | `vec_sort_by(v, before)` | `&vec[T](n, c), fn(T, T) -> bool` | stable insertion sort with a comparator; nothing proved about the order |
 
 The generic functions know lengths, not values: element contents of a
 type parameter are not tracked. For `vec[int]` four more functions say
-what the elements are, in terms of the field `v.data` (the array, whose
-first `n` elements are the vector):
+what the elements are, in terms of the field `v.data` (an `arr(T, n)`
+of exactly the elements):
 
 | Function | Guarantees |
 |---|---|
@@ -132,6 +138,56 @@ fn main() {
   assert v.data[0] == 7 && v.data[1] == 1;
   println(x);
   free(v);
+}
+```
+
+### Vectors of records and texts
+
+A `vec[order]` or `vec[text]` holds the records or texts themselves.
+They are linear, so they move in (`vec_push`) and out (`vec_pop`,
+`vec_try_pop`, `vec_replace`) and are read **in place** through
+`v.data`, which is an `arr(order, n)` of exactly the elements
+([Arrays of records and texts](arrays.md#arrays-of-records-and-texts)):
+`v.data[i].price` reads a field, `f(v.data[i])` lends one to a `&`
+parameter, `println(v.data[i])` shows it. Each read knows the record's
+invariant, not which indices it had when it was pushed. The functions
+that copy an element (`vec_get`, `vec_set`, `vec_last`, `vec_new`, ...)
+need `T: Copy`; `free(v)` and `vec_clear(v)` free the elements.
+
+```tygin
+import "std/vec"
+
+type order(p) requires p >= 0 {
+  id: int,
+  price: int(p),
+}
+
+impl order {
+  fn new_order(id: int, price: nat) -> order(price) =
+    order { id: id, price: price }
+}
+
+fn main() {
+  var v = vec_empty[T = order]();
+  for i in 0..20 invariant v.n == i {
+    v = vec_push(v, new_order(i, 5 * i));
+  }
+  var sum = 0;
+  for i in 0..vec_len(v) invariant v.n == 20 && sum >= 0 {
+    sum = sum + v.data[i].price;  // price >= 0: the invariant of each read
+  }
+  println(sum);  // 950
+  let first = vec_replace(v, 0, new_order(99, 1));
+  free(first);
+  let (last, rest) = vec_pop(v);
+  println(last);  // order { id: 19, price: 95 }
+  free(last);
+  free(rest);  // frees the 19 orders left
+
+  var words = vec_empty[T = text]();
+  words = vec_push(words, text_of("tygin"));
+  println(len(words.data[0]));  // 5
+  free(words);
 }
 ```
 
@@ -455,11 +511,15 @@ fn main() {
   Hash` is checked to hash equal keys alike, but which keys a hash map
   holds is not tracked, only its size (a proof of lookups after inserts
   would need an invariant over probe sequences).
-- **Elements are `Copy` types**: the collections keep their elements in
-  arrays, which hold neither records nor texts, so `vec[order]` and
-  `vec[text]` are rejected (by the `Copy` bound). Records and texts can
-  be type arguments elsewhere (`option[order]`, `result[text, E]`, a
-  generic list `stack[order]` as in `examples/type_args.tgn`), and a
-  growable array of records is a slot enum in a plain array (see
-  [Arrays of linear values](arrays.md#arrays-of-linear-values)).
-- **A fill value is needed** to create each collection.
+- **Only `vec` holds records and texts**: maps, sets, deques and hash
+  maps keep `Copy` elements, keys and values (`map[int, order]` is
+  rejected by the bound). A deque is a ring buffer whose unused slots
+  must hold something, which a record array cannot (every element of an
+  `arr(order, n)` exists); a map of records needs values moved in and
+  out by key. Use a `vec[order]` and keep the key in the record, or an
+  index into it as the map's value.
+- **Elements of a `vec[order]` are read-only in place**: an array
+  inside one cannot be written through `v.data[i]`; take the element
+  out with `vec_replace` (or `vec_pop`), change it, and put it back.
+- **A fill value is needed** to create each collection other than
+  `vec` (which has `vec_empty`).

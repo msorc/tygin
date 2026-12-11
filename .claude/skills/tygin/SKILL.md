@@ -210,7 +210,7 @@ and `parse_int(t)`, or parse bytes until `read_byte()` is `-1`
 | `this temporary text would be leaked` | An argument to a borrowing parameter must be a name: `let s = text_of("x"); f(s); free(s);` |
 | `only functions inside 'impl T' can create a T` | Build and destructure records only in `impl T { }` functions; elsewhere read fields (`r.f`, a borrow) and call impl functions |
 | `cannot move the field` | `let x = r.f;` would move it; use it in place (`r.f[i]`, pass `r.f` to a `&` param) or take the record apart inside its impl |
-| `arrays cannot hold records directly` | Wrap them: `enum slot { Empty, Full(o: order) }`, `arr_new(n, Empty)`, `replace(a, i, Full(o))` |
+| `arr_new cannot fill an array with order: one value cannot fill every slot` | Records and texts start empty and grow: `var a = arr_empty[T = order](n); a = arr_push(a, x);` (or `vec_empty[T = order]()`) |
 | `cannot move an element out of the array` | `a[i]` of a linear enum borrows; `match replace(a, i, Empty) { ... }` takes it out |
 | `calls to 'f' are not allowed here` | `assert`/contracts cannot call runtime functions: bind the result with `let` first, or state the property with a `spec fn` |
 | `'==' compares ints, bools or enums, not str` | Strings cannot be compared: `let ta = text_of(a); let tb = text_of(b);`, then `text_eq(ta, tb)` and free both; or use an enum |
@@ -307,7 +307,11 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   map_key(m, i + 1)`); with enum or float keys only sizes are proved. They
   are linear records: `var v = vec_new(0); v = vec_push(v, x); ...
   free(v);`, with `v.n` (the length index) in loop invariants. Keys and
-  elements are `Copy`/`Ord` scalars and simple enums. `vec_try_pop`,
+  elements are `Copy`/`Ord` scalars and simple enums, except that a
+  `vec` also holds records and texts: `var v = vec_empty[T = order]();
+  v = vec_push(v, o);`, read in place with `v.data[i].price` (or pass
+  `v.data[i]` to a `&` parameter), taken out with `vec_pop` /
+  `vec_replace(v, i, x)`; `vec_get` and `vec_set` need `Copy`. `vec_try_pop`,
   `vec_try_get` and `map_get` give the built-in `option`, so `?` works
   on them (free any collection still alive before the `?`). In a
   `checked fn` their preconditions are still proved: use the `try`
@@ -377,14 +381,21 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   `PFail[i = i, n = n](e)`.
 - Tuples only as results: `-> (a: int, b: int)`, `let (a, b) = f();`.
   No tuple parameters, no nested tuples.
-- Arrays cannot hold records, texts or arrays directly: use a slot enum
-  (`arr(slot, n)`). Array elements and channel messages are written
-  without indices (`arr(slot, n)`, `sender[part]`, `sender[arr(int)]`).
+- Arrays hold records and texts (`arr(order, n)`, `arr(text, n)`), but
+  no value can fill every slot, so they start empty and grow:
+  `var a = arr_empty[T = order](8); a = arr_push(a, new_order(1, 30));`,
+  `let (last, rest) = arr_pop(a);` (needs `len(a) > 0`). Elements are
+  linear: `a[i].price` and `f(a[i])` (a `&` param) borrow in place,
+  `let x = a[i];` is an error, `replace(a, i, v)` swaps one out, and
+  `free(a)` frees all. Each read knows the record's invariant, not which
+  indices it had. Arrays cannot hold arrays. Array elements and channel
+  messages are written without indices (`arr(order, n)`, `sender[part]`,
+  `sender[arr(int)]`); a message cannot be an array of records or texts.
 - Generic type arguments are index-free plain types (int, bool, str,
   float, enums, records, `text`); never arrays (write `arr(T, n)` in the
   signature). `option[text]`, `result[order, E]`, `pair[order, int]`
   are linear like what they hold (free them or match them; no `Copy`),
-  and `vec[order]`/`vec[text]` are rejected (arrays hold neither). Give type parameters bounds for what the body does:
+  and so are `vec[order]`/`vec[text]`. Give type parameters bounds for what the body does:
   `[T: Eq]` for `==`, `[T: Ord]` for `<` (int, float, simple enums; not
   str or bool), `[T: Show]` for `print`, `[T: Copy]` to use a value twice
   or drop it; join with `+`. A bounded generic is checked once against
@@ -412,8 +423,9 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   mixed collection of shapes) use a *trait object*: `dyn Shape(r)` packs
   `r` into a linear `dyn Shape` (free it), `area(d)` calls the packed
   type's impl and knows only the trait's contract; `&dyn Shape` borrows;
-  the mixed array is `arr(option[dyn Shape], n)` from `arr_new(n,
-  None[T = dyn Shape])` and `replace(a, i, Some(dyn Shape(x)))`. The
+  the mixed array is `arr(dyn Shape, n)`, built with `var a =
+  arr_empty[T = dyn Shape](k);` and `a = arr_push(a, dyn Shape(x));`
+  (`area(a[i])` borrows in place, `replace` swaps one out). The
   trait must be object safe (each method takes `Self` once, first). See
   [references/syntax.md](references/syntax.md#traits).
 - Contents are tracked only for `int`/`bool` arrays; a read from a str

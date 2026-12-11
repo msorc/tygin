@@ -1,4 +1,7 @@
-// expect: arrays cannot hold records directly in this version
+// expect: arr_new cannot fill an array with box: one value cannot fill every slot
 type box { v: int }
-fn f(a: &arr(box, n)) -> int { 0 }
-fn main() { }
+impl box { fn mk() -> box = box { v: 1 } }
+fn main() {
+  let a = arr_new(3, mk());
+  free(a);
+}

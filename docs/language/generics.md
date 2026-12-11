@@ -162,8 +162,8 @@ int and bool arrays; see below for how a generic can still state them).
 
 The [collections](collections.md) (`vec`, `map`, `set`, `deque`,
 `hashmap` in `std/`) are generic records built the same way: `type
-vec[T: Copy](n, c) { data: arr(T, c), size: int(n) }` with bounded
-functions in its `impl`.
+vec[T: type](n, c) { data: arr(T, n), cap: int(c) }` with bounded
+functions (`[T: Copy]` where an element is copied) in its `impl`.
 
 Generic enums and records take bounds too (`enum box[T: Ord]`, `type
 map[K: Ord, V: Copy]`); they are checked wherever the type is written
@@ -302,9 +302,10 @@ Declaring your own, as above, replaces the built-in one.
   `option[list]`, `option[text]`, `result[order, str]` and every generic
   record are used exactly once, `free`d with everything they hold, and
   have none of `Copy`, `Eq`, `Ord`, `Show`. An array can't be a type
-  argument, and a type parameter used as an array element (`items:
-  arr(T, n)`) takes only element types (`vec[text]`, `vec[order]` are
-  rejected: arrays hold neither texts nor records).
+  argument; a type parameter used as an array element (`items:
+  arr(T, n)`) takes any element type, records and texts included
+  (`vec[order]`, `vec[text]`), and a body that copies such an element
+  is rejected for that instance.
 - **Variant names** are shared by all instances. In a static expression
   `None` and `Some` are tag constants, as with any enum.
 

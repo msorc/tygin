@@ -1,0 +1,9 @@
+// expect: arr_pop needs a non-empty array, but 'a' may be empty
+type order(p) requires p >= 0 { id: int, price: int(p) }
+impl order { fn new_order(id: int, price: nat) -> order(price) = order { id: id, price: price } }
+fn take(a: arr(order, n)) {
+  let (x, b) = arr_pop(a);
+  free(x);
+  free(b);
+}
+fn main() {}

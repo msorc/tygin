@@ -8,10 +8,11 @@ import (
 	"github.com/misha/tygin/internal/syntax"
 )
 
-// Arrays of a linear enum (arr(slot, n) with 'enum slot { Empty,
-// Full(o: order) }'). Elements are written without indices, so each
-// read gets fresh ones plus the enum's invariant (elemValue); no
-// contents are tracked. An element is never copied or dropped silently:
+// Arrays of linear values: a linear enum (arr(slot, n) with 'enum slot
+// { Empty, Full(o: order) }'), a record (arr(order, n)) or a text
+// (arr(text, n)). Elements are written without indices, so each read
+// gets fresh ones plus the type's invariant (elemValue); no contents
+// are tracked. An element is never copied or dropped silently:
 //
 //   - a[i] is a place, like a field v.f: it borrows the element ('match
 //     a[i]' is a borrowed match, a '&' argument borrows, 'a[i] == V'
@@ -20,7 +21,11 @@ import (
 //     back, owned; 'a[i] = v' is rejected, since it would drop the old one;
 //   - arr_new(n, V) needs a variant V without fields (every slot points
 //     at its one shared static node, which freeing leaves alone), so
-//     nothing is copied;
+//     nothing is copied; a record or a text has no such value, so those
+//     arrays start empty, arr_empty[T = order](cap), and grow with
+//     arr_push(a, x) (x moved in at index n) and shrink with arr_pop(a)
+//     (the last element moved out), which also work for every other
+//     element type (grow.go);
 //   - free(a) frees every element, then the array (cgen).
 //
 // replace writes the array: computeWrites counts it, so a function that
@@ -90,7 +95,7 @@ func (fs *fstate) replace(e *syntax.CallE) Ty {
 	arr := e.Args[0]
 	a := fs.borrow(arr)
 	if !fs.c.linElem(a.Elem) {
-		throw(diag.Errorf(e.Pos, "replace swaps elements of arrays of linear enums, but '%s' holds %s", describe(arr), elemName(a.Elem)).
+		throw(diag.Errorf(e.Pos, "replace swaps elements of arrays of linear values (linear enums, records, texts), but '%s' holds %s", describe(arr), elemName(a.Elem)).
 			Note("write the element directly: %s[i] = v", describe(arr)))
 	}
 	var root *binding
@@ -106,8 +111,8 @@ func (fs *fstate) replace(e *syntax.CallE) Ty {
 	_, gone := fs.consumed[root]
 	i := fs.wantInt(e.Args[1], fs.infer(e.Args[1]))
 	fs.boundsCheck(e.Args[1].Info().Pos, arr, i, a, &e.RTCheck)
-	vt := fs.inferWant(e.Args[2], a.Elem.Name)
-	if et, ok := vt.(TyEnum); !hasErr(vt) && (!ok || et.Name != a.Elem.Name) {
+	vt := fs.inferWant(e.Args[2], elemWant(a.Elem))
+	if !hasErr(vt) && !fs.fitsElem(vt, a.Elem, e.Args[2].Info().Pos, "the value") {
 		errf(e.Args[2].Info().Pos, "cannot put %s into an array of %s", shape(vt), elemName(a.Elem))
 	}
 	if at, now := fs.consumed[root]; root != nil && now && !gone {
@@ -126,9 +131,13 @@ func (fs *fstate) replace(e *syntax.CallE) Ty {
 func (fs *fstate) arrNewLinear(e *syntax.CallE, n static.Term, vt Ty) Ty {
 	arg := e.Args[1]
 	et, isEnum := vt.(TyEnum)
-	if !isEnum {
-		throw(diag.Errorf(arg.Info().Pos, "arr_new cannot fill an array with a %s: one value cannot fill every slot", shape(vt)).
-			Note("hold the values in an enum with an empty variant, e.g. 'enum slot { Empty, Full(x: %s) }', start from arr_new(n, Empty) and fill slots with replace(a, i, v)", shape(vt)))
+	if _, isDyn := dynOf(vt); !isEnum || isDyn {
+		el, ok := elemOfRT(rtOf(vt))
+		if !ok {
+			throw(diag.Errorf(arg.Info().Pos, "arr_new cannot fill an array with %s", shape(vt)))
+		}
+		throw(diag.Errorf(arg.Info().Pos, "arr_new cannot fill an array with %s: one value cannot fill every slot", shape(vt)).
+			Note("start from an empty array and push the elements: 'var a = arr_empty[T = %s](n);' then 'a = arr_push(a, x);'", elemName(el)))
 	}
 	nullary := false
 	switch x := arg.(type) {
@@ -194,4 +203,13 @@ func (fs *fstate) elemTagTest(e *syntax.BinE, ie *syntax.IndexE) Ty {
 		return nil
 	}
 	return fs.tagTestOf(e, describe(ie), et, func() {})
+}
+
+// elemWant is the expected-type hint (fstate.want) for a value stored
+// as an element of type el: the enum or record instance's name.
+func elemWant(el Elem) string {
+	if el.Kind == syntax.REnum || el.Kind == syntax.RRec {
+		return el.Name
+	}
+	return ""
 }

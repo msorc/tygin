@@ -202,6 +202,33 @@ through the recursion and `decreases n` proves termination. An owned
 them. Arrays of linear enums treat an element as a place, like a field:
 `a[i]` borrows in place and `replace(a, i, v)` is the only way in or out.
 
+Records and texts are array elements on the same terms (`arr(order, n)`,
+`arr(text, n)`), and the hard part is construction: `arr_new(n, v)`
+fills every slot with one value, which a linear enum can do only with a
+payload-free variant (one shared static node that freeing skips), and a
+record cannot do at all. The options were a constructor from a fill
+function (`arr_from(n, |i| make(i))`), an array type with a capacity
+index whose unfilled slots are unreadable, or growth. We chose growth:
+`arr_empty[T = order](cap)` is an empty `arr(order, 0)`, `arr_push(a, x)`
+moves both in and gives `arr(T, n + 1)`, and `arr_pop(a)` gives the last
+element and `arr(T, n - 1)`. The type keeps meaning "n elements, all of
+them present", so no read, `free` or `replace` needs to know which slots
+are filled, and no proof obligation is new (only `n > 0` for a pop); the
+capacity lives in C only (`tl_arr_*.cap`, 0 for an array made exactly
+full, which the first push treats as full). A fill function would need
+closures that capture linear values to build anything from existing
+records, and a capacity index would put a second length into every
+array rule (reads, `free`, loops, joins). Growth also works for every
+element type, so `std/vec` is one type for all of them: `data: arr(T,
+n)` grown by `arr_push`, with the capacity `c` a field kept for the type
+(it tracks the C capacity exactly: the vector starts with room for `c`
+and doubles when full, as `arr_push` does). An element
+read gets fresh indices and the record's invariant (like a channel
+message); contents of arrays inside an element are not tracked, so they
+are read-only in place (take the element out with `replace`). A record
+cannot hold an array of itself: C lays out an array of records as their
+structs, and anonymous struct typedefs cannot refer to themselves.
+
 ## Generics
 
 Generics are monomorphized at the AST level: each use clones the
@@ -323,11 +350,12 @@ the method named; nothing is checked for traits never used as objects.
 The syntax is Rust's `dyn Tr`, because the type is not a trait but an
 existential over it, and packing is explicit (`dyn Shape(r)`) rather
 than an implicit coercion, so the allocation is visible and moves `r`
-like any by-value argument. Arrays do not hold trait objects directly,
-for the reason they do not hold records: a new array needs an initial
-value to copy into every slot and a trait object has none; the mixed
-array is `arr(option[dyn Shape], n)` (or a slot enum), filled with
-`replace`. Calls through objects are not edges to a known callee in
+like any by-value argument. An array holds trait objects directly, as
+it holds records: a trait object has no value to copy into every slot
+of a new array, so the mixed array `arr(dyn Shape, n)` starts empty
+(`arr_empty[T = dyn Shape](cap)`) and grows with `arr_push`; for the
+element rules a trait object is a linear enum (`a[i]` is a place,
+`replace` swaps, `free` frees every element through its table). Calls through objects are not edges to a known callee in
 the termination graph's measure check (like function values, a
 `decreases` proves termination modulo them), but they are edges to
 every impl for the write sets and recursive groups, as static calls of

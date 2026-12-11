@@ -308,7 +308,7 @@ error: the impl of 'inv' may require more than trait 'Inv' allows
 | `type 'color' does not implement trait 'Shape', so it cannot be packed into 'dyn Shape'` | Add `impl Shape for color { ... }` |
 | `'match' cannot take apart a 'dyn Shape' value` | A trait object has only its trait's methods: call one, or add one to the trait |
 | `trait object 'd' (dyn Shape) is never freed` | `free(d)` (frees the packed value too), or pass it on |
-| `arrays cannot hold 'dyn Shape' values directly` | Use `arr(option[dyn Shape], n)` and `replace` |
+| `arr_new cannot fill an array with dyn Shape` | Start from `arr_empty[T = dyn Shape](cap)` and add each shape with `arr_push(a, dyn Shape(x))` |
 | `type 'shape' does not satisfy 'Eq' required by 'same'` / `not every part of it has '=='` | Structural `==` and `print` need every field to have them (files, channels and function values do not) |
 
 ### Loops: `for` forms and lexicographic measures ([page](language/loops.md))

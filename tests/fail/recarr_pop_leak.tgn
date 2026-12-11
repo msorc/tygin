@@ -1,0 +1,9 @@
+// expect: order 'x' is never used up
+type order(p) requires p >= 0 { id: int, price: int(p) }
+impl order { fn new_order(id: int, price: nat) -> order(price) = order { id: id, price: price } }
+fn main() {
+  var a = arr_empty[T = order](1);
+  a = arr_push(a, new_order(1, 2));
+  let (x, b) = arr_pop(a);
+  free(b);
+}

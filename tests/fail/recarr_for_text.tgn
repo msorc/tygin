@@ -1,0 +1,9 @@
+// expect: cannot copy the elements of this array: they are linear (text)
+fn f(a: &arr(text, n)) -> int {
+  var s = 0;
+  for t in a {
+    s = s + 1;
+  }
+  s
+}
+fn main() {}

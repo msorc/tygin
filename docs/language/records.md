@@ -171,11 +171,13 @@ fn main() {
 
 A `var` can hold a record and be refilled by a call that takes and
 returns it (`v = vec_push(v, x);`, see [Records in
-`var`](loops.md#records-in-var)). Records cannot be held by arrays
-directly. To keep
-many records in an array, put them in a slot enum (`enum slot { Empty,
-Full(o: order) }`) and use `arr(slot, n)`: see
-[Arrays of linear values](arrays.md#arrays-of-linear-values). Channels carry
+`var`](loops.md#records-in-var)). An array holds records directly
+(`arr(order, n)`): it starts empty and grows with `arr_push`, and its
+elements are read in place (`a[i].price`), see
+[Arrays of records and texts](arrays.md#arrays-of-records-and-texts);
+`vec[order]` wraps that. A slot enum (`enum slot { Empty, Full(o:
+order) }`, `arr(slot, n)`) gives every place an empty state instead
+([Arrays of linear values](arrays.md#arrays-of-linear-values)). Channels carry
 records as messages, moved with everything they own (see
 [Concurrency](concurrency.md#sending-records-and-lists)).
 `apps/portfolio.tgn` combines all of this: a portfolio owning a list of

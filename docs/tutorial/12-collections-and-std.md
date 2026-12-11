@@ -42,8 +42,9 @@ the arrays inside are created full, and the fill fixes the element type.
 Elements and values are `Copy` types (ints, floats, bools, strs,
 simple enums); map and set keys are `Ord`; hash map keys need
 `Hash + Eq` (`impl Hash` for your own enums, see
-[chapter 9](09-generics-and-traits.md#traits-bounds-you-define)). Texts,
-records and lists cannot be elements: arrays don't hold them.
+[chapter 9](09-generics-and-traits.md#traits-bounds-you-define)). A
+`vec` also holds texts, records and lists (`vec_empty[T = order]()`,
+read in place through `v.data[i]`); the other collections don't.
 
 ## A map: counting status codes
 
@@ -297,10 +298,14 @@ borrowed `&json` and `match` it: see the
   no `Hash`.
 - **Is it there?** `set`, or `hashmap[K, bool]`.
 - **First in, first out, or both ends:** `deque`.
-- **Linear things (texts, records, lists):** not in these collections.
-  Use a recursive enum ([chapter 8](08-lists-and-recursion.md)) or an
-  array of a slot enum (`arr(slot, n)` with `replace`, see
-  [Arrays of linear values](../language/arrays.md#arrays-of-linear-values)).
+- **Linear things (texts, records, lists):** a `vec`
+  (`vec_empty[T = order]()`, `vec_push`, read in place with
+  `v.data[i].price`, see
+  [Vectors of records and texts](../language/collections.md#vectors-of-records-and-texts)),
+  a recursive enum ([chapter 8](08-lists-and-recursion.md)), or an
+  `arr(order, n)` built with `arr_empty`/`arr_push`
+  ([Arrays of records and texts](../language/arrays.md#arrays-of-records-and-texts)).
+  The other collections take `Copy` elements only.
 - **Contents you want to prove things about:** an `arr(int, n)` with
   `spec fn`s, or the `vec_*_int` functions, which state contents for
   `vec[int]` ([Collections](../language/collections.md#vec-growable-vectors)).

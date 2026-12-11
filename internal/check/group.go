@@ -154,15 +154,35 @@ func (c *checker) linearity(enums []*syntax.EnumDecl, recs []*syntax.TypeDecl) {
 			}
 		}
 	}
-	// Records that hold records directly must not form a cycle.
+	// Records that hold records directly must not form a cycle. An array
+	// of records (or a generic record over one) counts: C defines the
+	// element's struct before the array's.
 	direct := map[string][]string{}
 	var rnames []string
+	inline := map[string]bool{} // "a/b": a holds b inline, not only in arrays
+	var refs func(from string, t syntax.TypeExpr, inArr bool)
+	refs = func(from string, t syntax.TypeExpr, inArr bool) {
+		switch t := t.(type) {
+		case *syntax.TArr:
+			refs(from, t.Elem, true)
+		case *syntax.TNamed:
+			if isRec[t.Name] != nil {
+				direct[from] = append(direct[from], t.Name)
+				if !inArr {
+					inline[from+"/"+t.Name] = true
+				}
+			}
+			if c.genRecs[t.Name] != nil {
+				for _, a := range t.TypeArgs {
+					refs(from, a, inArr)
+				}
+			}
+		}
+	}
 	for _, td := range recs {
 		rnames = append(rnames, td.Name)
 		for _, f := range td.Fields {
-			if t, ok := f.Ty.(*syntax.TNamed); ok && isRec[t.Name] != nil {
-				direct[td.Name] = append(direct[td.Name], t.Name)
-			}
+			refs(td.Name, f.Ty, false)
 		}
 	}
 	for _, comp := range sccs(rnames, direct) {
@@ -175,9 +195,11 @@ func (c *checker) linearity(enums []*syntax.EnumDecl, recs []*syntax.TypeDecl) {
 			msg := "record '" + td.Name + "' contains itself, so its values would be infinite"
 			if len(comp) > 1 {
 				msg = "records '" + strings.Join(comp, "', '") + "' contain each other, so their values would be infinite"
+			} else if !inline[td.Name+"/"+td.Name] {
+				msg = "record '" + td.Name + "' contains itself through an array, which is not supported (an array of records stores their layout)"
 			}
 			throw(diag.Errorf(td.Pos, "%s", msg).
-				Note("a record holds its fields inline; put the recursive part in an enum, e.g. 'enum more { End, Next(r: %s) }', whose values are heap nodes", td.Name))
+				Note("a record holds its fields inline (and an array of records its elements' layout); put the recursive part in an enum, e.g. 'enum more { End, Next(r: %s) }', whose values are heap nodes", td.Name))
 		}
 	}
 	genMemo := map[string]int{} // 0 unknown, 1 visiting, 2 no, 3 yes

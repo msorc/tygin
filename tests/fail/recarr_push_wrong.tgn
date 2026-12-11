@@ -1,0 +1,8 @@
+// expect: cannot push int onto an array of order
+type order(p) requires p >= 0 { id: int, price: int(p) }
+impl order { fn new_order(id: int, price: nat) -> order(price) = order { id: id, price: price } }
+fn main() {
+  var a = arr_empty[T = order](1);
+  a = arr_push(a, 3);
+  free(a);
+}

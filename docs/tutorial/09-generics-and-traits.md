@@ -411,8 +411,10 @@ ship
   `Ok(o)` and `Some(w)` arms own `o` and `w` and must free them.
 
 Records and texts can be type arguments of enums and records (and of
-`T: type` functions), but not elements of arrays, so not of `vec[T]`
-either ([chapter 12](12-collections-and-std.md)).
+`T: type` functions), and elements of arrays, so of `vec[T]` too
+(`vec[order]`; [chapter 12](12-collections-and-std.md)). A generic body
+that copies an element (`a[i]` by value) is rejected for such an
+instance, so `vec_get` needs `T: Copy` and records are read in place.
 
 ## When it goes wrong
 

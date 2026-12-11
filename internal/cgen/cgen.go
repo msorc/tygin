@@ -34,8 +34,10 @@ typedef struct tl_fn { void (*code)(void); uint64_t env[4]; } tl_fn;
 #define TL_STR1(x) #x
 #define TL_STR(x) TL_STR1(x)
 #define TL_SYM(s) __asm__(TL_STR(__USER_LABEL_PREFIX__) s)
-typedef struct { int64_t len; int64_t *data; } tl_arr_int;
-typedef struct { int64_t len; bool *data; } tl_arr_bool;
+/* An array: len elements at data, in a buffer with room for cap of
+   them (0 when it is exactly len; arr_push grows it). */
+typedef struct { int64_t len; int64_t *data; int64_t cap; } tl_arr_int;
+typedef struct { int64_t len; bool *data; int64_t cap; } tl_arr_bool;
 ` + dynSupport + `
 static void tl_oom(void) { fputs("tygin: out of memory\n", stderr); exit(2); }
 static tl_arr_int tl_arr_new_int(int64_t n, int64_t v) {
@@ -214,7 +216,7 @@ func (g *gen) ctype(t *syntax.RType) string {
 		name := "tl_arr_" + mangle(t)[1:] // mangle(t) is "a" + the element
 		if !g.tuples[name] {
 			g.tuples[name] = true
-			fmt.Fprintf(&g.types, "typedef struct { int64_t len; %s *data; } %s;\n", g.stype(t.Elem), name)
+			fmt.Fprintf(&g.types, "typedef struct { int64_t len; %s *data; int64_t cap; } %s;\n", g.stype(t.Elem), name)
 		}
 		return name
 	case syntax.RChan:
@@ -623,13 +625,23 @@ func (g *gen) dropOf(t syntax.TypeExpr, x string) string {
 }
 
 // arrDrop frees an array x whose elements have runtime type el: the
-// elements first if they are linear enums (nodes), then the buffer.
+// elements first if they are linear (nodes, records, texts), then the
+// buffer.
 func (g *gen) arrDrop(el *syntax.RType, x string) string {
-	if el.Kind != syntax.REnum || !g.boxed[el.Name] {
+	var drop string
+	switch {
+	case el.Kind == syntax.REnum && g.boxed[el.Name]:
+		drop = fmt.Sprintf("tl_drop_%s(tl_a.data[tl_i]);", cid(el.Name))
+	case el.Kind == syntax.RRec:
+		drop = fmt.Sprintf("tl_drop_rec_%s(tl_a.data[tl_i]);", cid(el.Name))
+	case isTextRT(el):
+		drop = "free(tl_a.data[tl_i].data);"
+	case el.Kind == syntax.RDyn:
+		drop = "tl_dyn_drop(tl_a.data[tl_i]);"
+	default:
 		return fmt.Sprintf(" free(%s.data);", x) // copyable elements
 	}
-	return fmt.Sprintf(" { __typeof__(%s) tl_a = %s; for (int64_t tl_i = 0; tl_i < tl_a.len; tl_i++) tl_drop_%s(tl_a.data[tl_i]); free(tl_a.data); }",
-		x, x, cid(el.Name))
+	return fmt.Sprintf(" { __typeof__(%s) tl_a = %s; for (int64_t tl_i = 0; tl_i < tl_a.len; tl_i++) %s free(tl_a.data); }", x, x, drop)
 }
 
 // drops emits tl_drop_E for each linear enum E and tl_drop_rec_R for
@@ -1300,6 +1312,29 @@ func (g *gen) call(e *syntax.CallE) string {
 			return fmt.Sprintf("({ tl_dyn_drop(%s); (tl_unit)0; })", args[0])
 		}
 		return fmt.Sprintf("({%s (tl_unit)0; })", g.arrDrop(e.Args[0].Info().RT.Elem, args[0]))
+	case "arr_empty":
+		// An empty array with room for cap elements.
+		g.counter++
+		n := g.counter
+		at := g.ctype(e.RT)
+		return fmt.Sprintf("({ int64_t c_%d = %s; %s a_%d = { 0, malloc(sizeof *a_%d.data * (size_t)(c_%d ? c_%d : 1)), c_%d }; if (!a_%d.data) tl_oom(); a_%d; })",
+			n, args[0], at, n, n, n, n, n, n, n)
+	case "arr_push":
+		// The value first (the checker reads it before the array moves);
+		// a full buffer doubles.
+		g.counter++
+		n := g.counter
+		return fmt.Sprintf("({ %s v_%d = %s; %s a_%d = %s; "+
+			"if (a_%d.len >= a_%d.cap) { a_%d.cap = a_%d.len ? 2 * a_%d.len : 4; a_%d.data = realloc(a_%d.data, sizeof *a_%d.data * (size_t)a_%d.cap); if (!a_%d.data) tl_oom(); } "+
+			"a_%d.data[a_%d.len++] = v_%d; a_%d; })",
+			g.stype(e.RT.Elem), n, args[1], g.ctype(e.RT), n, args[0],
+			n, n, n, n, n, n, n, n, n, n,
+			n, n, n, n)
+	case "arr_pop":
+		g.counter++
+		n := g.counter
+		return fmt.Sprintf("({ %s a_%d = %s; a_%d.len--; (%s){ a_%d.data[a_%d.len], a_%d }; })",
+			g.ctype(e.Args[0].Info().RT), n, args[0], n, g.ctype(e.RT), n, n, n)
 	case "replace":
 		// The array value shares its buffer with the variable, so writing
 		// through a copy writes the variable's elements.

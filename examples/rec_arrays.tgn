@@ -1,0 +1,108 @@
+// Arrays and vectors of records and texts. An arr(order, n) holds the
+// records themselves (no slot enum): it starts empty with
+// arr_empty[T = order](cap), grows with arr_push and shrinks with arr_pop.
+// Elements are linear, so a[i] is a place: a[i].price reads a field,
+// a '&' parameter borrows it, and replace(a, i, v) swaps one out. Each
+// read knows the record's invariant (price >= 0 here).
+import "std/vec"
+
+type order(p) requires p >= 0 {
+  id: int,
+  qty: int,
+  price: int(p),
+}
+
+impl order {
+  fn new_order(id: int, qty: int, price: nat) -> order(price) =
+    order { id: id, qty: qty, price: price }
+
+  fn reprice(o: order, price: nat) -> order(price) {
+    let order { id: i, qty: q, price: _p } = o;
+    order { id: i, qty: q, price: price }
+  }
+}
+
+fn value(o: &order) -> int = o.qty * o.price
+
+// The sum of the prices of a book: every element is read in place.
+fn total_price(book: &arr(order, n)) -> (s: int) ensures s >= 0 {
+  var s = 0;
+  for i in 0..n invariant s >= 0 {
+    s = s + book[i].price;  // book[i].price >= 0: the invariant of each read
+  }
+  s
+}
+
+// The index of the most valuable order.
+fn best(book: &arr(order, n)) -> (r: int)
+  requires n > 0
+  ensures 0 <= r && r < n
+{
+  var r = 0;
+  for i in 1..n invariant 0 <= r && r < n {
+    if value(book[i]) > value(book[r]) {
+      r = i;
+    }
+  }
+  r
+}
+
+// Builds a book of k orders; nothing is copied, each order is moved in.
+fn build(k: nat) -> arr(order, k) {
+  var book = arr_empty[T = order](4);
+  for i in 0..k invariant len(book) == i {
+    book = arr_push(book, new_order(i, i + 1, 10 * i));
+  }
+  book
+}
+
+test fn pushes_and_pops() {
+  let book = build(3);
+  expect_eq(total_price(book), 30);
+  let (last, rest) = arr_pop(book);
+  expect_eq(last.id, 2);
+  expect_eq(len(rest), 2);
+  free(last);
+  free(rest);
+}
+
+fn main() {
+  let book = build(5);
+  println(total_price(book));
+  let b = best(book);
+  println(book[b]);
+  // Halve the price of the best order: swap it out, change it, put it back.
+  let o = replace(book, b, new_order(-1, 0, 0));
+  let half = o.price / 2;
+  let tmp = replace(book, b, reprice(o, half));
+  free(tmp);
+  println(book[b].price);
+  free(book);
+
+  // A vector of records: vec_empty needs no fill value.
+  var v = vec_empty[T = order]();
+  for i in 0..10 invariant v.n == i {
+    v = vec_push(v, new_order(i, 1, i));
+  }
+  println(vec_len(v));
+  println(v.data[9].price);
+  let first = vec_replace(v, 0, new_order(100, 2, 3));
+  println(first.id);
+  free(first);
+  let (top, w) = vec_pop(v);
+  println(top);
+  free(top);
+
+  // A vector of texts.
+  var names = vec_empty[T = text]();
+  names = vec_push(names, text_of("ada"));
+  names = vec_push(names, text_of("grace"));
+  var chars = 0;
+  for i in 0..vec_len(names) invariant names.n == 2 {
+    chars = chars + len(names.data[i]);
+  }
+  println(chars);
+  println(names);
+  free(names);
+  free(w);
+}

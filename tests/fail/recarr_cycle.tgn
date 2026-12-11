@@ -1,0 +1,3 @@
+// expect: record 'node' contains itself through an array
+type node(k) { id: int, kids: arr(node, k) }
+fn main() {}

@@ -1,0 +1,6 @@
+// expect: 'arr_push' works on arrays, not texts
+fn main() {
+  let t = text_of("ab");
+  let u = arr_push(t, 99);
+  free(u);
+}

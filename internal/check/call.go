@@ -50,6 +50,9 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 	if fixedBuiltins[e.Name] {
 		return fs.fixedBuiltin(e) // fixed.go
 	}
+	if growBuiltins[e.Name] {
+		return fs.growBuiltin(e) // grow.go
+	}
 	switch e.Name {
 	case "len":
 		fs.arity(e, 1)

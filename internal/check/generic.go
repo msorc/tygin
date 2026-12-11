@@ -88,8 +88,10 @@ func elemTypeArg(e Elem) syntax.TypeExpr {
 		return &syntax.TStr{}
 	case syntax.RFloat:
 		return &syntax.TFloat{}
-	case syntax.REnum, syntax.RRec: // a record only as a channel's message
+	case syntax.REnum, syntax.RRec:
 		return &syntax.TNamed{Name: e.Name}
+	case syntax.RArr: // textItem
+		return &syntax.TNamed{Name: "text"}
 	}
 	if w := fixedElem(e); w != "" {
 		return &syntax.TNat{Fixed: w}
@@ -134,8 +136,8 @@ func (c *checker) explicitTypeArg(sa syntax.StaticArg) syntax.TypeExpr {
 		if isTextType(t) {
 			return t
 		}
-		if c.declared[t.Name] == "" {
-			errf(t.Pos, "unknown type '%s'", t.Name)
+		if _, arch := c.enums.get(t.Name); c.declared[t.Name] == "" && !(arch && strings.Contains(t.Name, "@")) {
+			errf(t.Pos, "unknown type '%s'", t.Name) // a type parameter's archetype (T@f) is known
 		}
 		if len(t.Args) == 0 {
 			return c.resolveType(t)

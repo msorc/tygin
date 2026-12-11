@@ -1,0 +1,8 @@
+// expect: 'slice' cannot copy the elements of 'a': they are linear (order)
+type order(p) requires p >= 0 { id: int, price: int(p) }
+impl order { fn new_order(id: int, price: nat) -> order(price) = order { id: id, price: price } }
+fn f(a: &arr(order, n)) requires n > 1 {
+  let b = slice(a, 0, 1);
+  free(b);
+}
+fn main() {}

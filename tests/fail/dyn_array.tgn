@@ -1,10 +1,11 @@
-// expect: arrays cannot hold 'dyn Shape' values directly
+// expect: arr_new cannot fill an array with dyn Shape: one value cannot fill every slot
 trait Shape {
   fn area(s: &Self) -> int ensures result >= 0
 }
 impl Shape for int {
   fn area(x: &int) -> int ensures result >= 0 = if x > 0 { x } else { 0 }
 }
-enum color { Red, Green }
-fn f(a: &arr(dyn Shape, n)) -> int = 0
-fn main() {}
+fn main() {
+  let a = arr_new(3, dyn Shape(5));
+  free(a);
+}

@@ -326,22 +326,7 @@ func msgFits(ch TyChan, vt Ty) bool {
 // contents for the arrays inside a record).
 func (fs *fstate) received(ch TyChan, display string) Ty {
 	if ch.Elem.Kind == syntax.RRec {
-		def := fs.c.recs.at(ch.Elem.Name)
-		idx := make([]static.Term, len(def.Params))
-		for i, p := range def.Params {
-			v := fs.fresh(display+"."+p.Display, p.S)
-			if def.ParamEnums[i] != nil {
-				markTag(v, def.ParamEnums[i])
-			} else {
-				v.Names = p.Names
-			}
-			idx[i] = v
-		}
-		r := TyRec{ch.Elem.Name, idx}
-		for _, h := range fs.c.tyInvariants(r) {
-			fs.assume(h)
-		}
-		return r
+		return fs.elemValue(ch.Elem, display)
 	}
 	if !ch.Arr {
 		return fs.elemValue(ch.Elem, display) // a linear enum gets fresh indices too

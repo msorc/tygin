@@ -80,7 +80,8 @@ Built-ins:
 | `arr_new(n, v)` | needs `n >= 0`; for a linear enum, `v` must be a variant without fields |
 | `len(a)`, `free(x)` | `free` takes arrays, records, linear enums, texts (with everything inside) and extern handles |
 | `slice(a, i, j)` | owned copy of `a[i..j)`, needs `0 <= i <= j <= len(a)`; arrays and texts |
-| `replace(a, i, v)` | arrays of linear enums: puts `v` at `i`, returns the old element (owned) |
+| `replace(a, i, v)` | arrays of linear enums, records and texts: puts `v` at `i`, returns the old element (owned) |
+| `arr_empty[T = E](cap)`, `arr_push(a, x)`, `arr_pop(a)` | growable arrays of any element type: an empty `arr(E, 0)`; `arr(E, n + 1)` with `x` at `n`; `(last, arr(E, n - 1))`, needs `n > 0`. The only way to build `arr(order, n)` / `arr(text, n)` |
 | `try_get(a, i)`, `try_set(a, i, v)`, `try_div(a, b)` | no proof needed: `maybe[T]` (`Just(value)` / `Nothing`), `bool` (written iff in bounds), `maybe[int]` (`Nothing` for `b == 0`) |
 | `print(x)`, `println(x)`, `println()` | int, bool, float, str, text, simple enum |
 | `to_u8(x)`, `wrap_u8(x)` (also `_u16`, `_u32`, `_i8`, `_i16`, `_i32`) | `x` as a u8, proved `0 <= x <= 255`; `x` reduced modulo 2^8 on purpose (hashes, checksums); both also in specs (`ensures r == wrap_u8(x)`) |
@@ -1049,22 +1050,21 @@ impl Shape for int {
 // '&dyn Shape' borrows a trait object; area(d) runs the packed type's impl.
 fn twice(d: &dyn Shape) -> int ensures result >= 0 = area(d) * 2
 
-// A mixed array: trait objects have no empty value, so the slots are
-// option[dyn Shape] (or a slot enum of your own).
-fn total(a: &arr(option[dyn Shape], n)) -> (r: int) ensures r >= 0 {
+// A mixed array: a[i] is read in place (area borrows it).
+fn total(a: &arr(dyn Shape, n)) -> (r: int) ensures r >= 0 {
   var s = 0;
   for i in 0..n invariant s >= 0 {
-    let k = match a[i] { Some(d) => area(d), None => 0 };
-    s = s + k;
+    s = s + area(a[i]);
   }
   s
 }
 
 fn main() {
-  let a = arr_new(2, None[T = dyn Shape]);
+  // no value fills every slot: start empty and push
+  var a = arr_empty[T = dyn Shape](2);
   // dyn Shape(x) packs (moves) x; trait objects are linear: free them
-  free(replace(a, 0, Some(dyn Shape(rect_new(2, 3)))));
-  free(replace(a, 1, Some(dyn Shape(4))));
+  a = arr_push(a, dyn Shape(rect_new(2, 3)));
+  a = arr_push(a, dyn Shape(4));
   println(total(a));  // 10
   let d = dyn Shape(rect_new(1, 5));
   println(twice(d));  // 10
@@ -1079,8 +1079,9 @@ uses it up), with no other `Self` in parameters or result. A trait
 object has its trait's (and supertraits') methods and nothing else: no
 `==`, `print`, `match` or copying; it satisfies its trait as a bound
 (`fn f[T: Shape](x: &T)` takes `&dyn Shape`) and can be a record field,
-an enum payload or a type argument (`option[dyn Shape]`), but not an
-array element or channel message directly.
+an enum payload, a type argument (`option[dyn Shape]`) or an array
+element (`arr(dyn Shape, n)`, built with `arr_empty`/`arr_push`, changed
+with `replace`), but not a channel message.
 
 ## Calling C
 

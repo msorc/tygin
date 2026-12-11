@@ -10,12 +10,13 @@ proof needs and where it comes from.
 2. [Sorting (sorted + permutation) and exact binary search](#sorting-and-binary-search)
 3. [Lists with their length in the type](#lists-with-their-length-in-the-type)
 4. [A state machine of records in a slot array](#a-state-machine-of-records-in-a-slot-array)
-5. [Parallel sum over a counted channel of records](#parallel-sum-over-a-counted-channel-of-records)
-6. [Byte input: word count](#byte-input-word-count)
-7. [Ints until the end of input](#ints-until-the-end-of-input)
-8. [Line input into a growing buffer](#line-input-into-a-growing-buffer)
-9. [Collections: vec, map, set, deque](#collections-vec-map-set-deque)
-10. [Parsing and printing JSON](#parsing-and-printing-json)
+5. [Arrays of records and texts](#arrays-of-records-and-texts)
+6. [Parallel sum over a counted channel of records](#parallel-sum-over-a-counted-channel-of-records)
+7. [Byte input: word count](#byte-input-word-count)
+8. [Ints until the end of input](#ints-until-the-end-of-input)
+9. [Line input into a growing buffer](#line-input-into-a-growing-buffer)
+10. [Collections: vec, map, set, deque](#collections-vec-map-set-deque)
+11. [Parsing and printing JSON](#parsing-and-printing-json)
 
 The stdin skeleton (read `n`, then `n` ints; `argmax` with a `forall`
 ensures) is in SKILL.md.
@@ -312,7 +313,9 @@ impl order {
   }
 }
 
-// Records cannot be array elements directly: wrap them in a slot enum.
+// A slot enum gives each place an Empty state (arr_new(n, Empty) fills
+// them all). A plain list of orders is an arr(order, n) too: start with
+// arr_empty[T = order](cap) and arr_push (see "Arrays of records").
 enum slot { Empty, Full(o: order) }
 
 // Take the element out with replace, change it, put it back.
@@ -398,6 +401,63 @@ fn main() {
   use up `book`; swap the element out first.
 - Revenue-style facts (`gain >= 0`) come from the record invariant
   (`requires p >= 0`), known whenever a record is read.
+
+## Arrays of records and texts
+
+An `arr(order, n)` holds the records themselves. Nothing can fill every
+slot of a new one, so it starts empty and grows; a `vec[order]` does
+the same behind its functions. Elements are read in place and moved out
+only by `replace`/`arr_pop`/`vec_pop`.
+
+```tygin
+import "std/vec"
+
+type item(q) requires q >= 0 {
+  name: str,
+  qty: int(q),
+}
+
+impl item {
+  fn mk(name: str, qty: nat) -> item(qty) = item { name: name, qty: qty }
+}
+
+fn stock(a: &arr(item, n)) -> (s: int) ensures s >= 0 {
+  var s = 0;
+  for i in 0..n invariant s >= 0 {
+    s = s + a[i].qty;  // in place; qty >= 0 from the invariant of each read
+  }
+  s
+}
+
+fn main() {
+  var shelf = arr_empty[T = item](4);
+  shelf = arr_push(shelf, mk("pen", 3));
+  shelf = arr_push(shelf, mk("ink", 5));
+  println(stock(shelf));                      // 8
+  let old = replace(shelf, 0, mk("pad", 1));  // owned now: use it up
+  println(old);                               // item { name: "pen", qty: 3 }
+  free(old);
+  free(shelf);  // frees every item
+
+  var lines = vec_empty[T = text]();
+  lines = vec_push(lines, text_of("first"));
+  lines = vec_push(lines, text_of("second"));
+  var total = 0;
+  for i in 0..vec_len(lines) invariant lines.n == 2 {
+    total = total + len(lines.data[i]);  // v.data[i] borrows the text
+  }
+  println(total);  // 11
+  let (last, rest) = vec_pop(lines);
+  println(last);  // second
+  free(last);
+  free(rest);
+}
+```
+
+- `let x = a[i];` is "cannot move an element out of the array"; to
+  change an element, `replace` it out, rebuild it, and put it back.
+- `vec_get`/`vec_set` need `Copy`: use `v.data[i]` in place and
+  `vec_replace(v, i, x)` for records and texts.
 
 ## Parallel sum over a counted channel of records
 

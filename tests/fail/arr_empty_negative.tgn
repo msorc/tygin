@@ -1,0 +1,6 @@
+// expect: array capacity may be negative
+fn f(k: int) {
+  let a = arr_empty[T = int](k);
+  free(a);
+}
+fn main() {}

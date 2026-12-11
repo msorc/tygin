@@ -1,0 +1,11 @@
+// expect: does not satisfy
+import "std/vec"
+type order(p) requires p >= 0 { id: int, price: int(p) }
+impl order { fn new_order(id: int, price: nat) -> order(price) = order { id: id, price: price } }
+fn main() {
+  var v = vec_empty[T = order]();
+  v = vec_push(v, new_order(1, 2));
+  let o = vec_get(v, 0);
+  free(o);
+  free(v);
+}

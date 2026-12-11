@@ -80,12 +80,12 @@ impl Shape for group {
   }
 }
 
-// The mixed array: each slot is empty or holds some shape.
-fn total_area(shapes: &arr(option[dyn Shape], n)) -> (r: int) ensures r >= 0 {
+// The mixed array: every element is some shape. It starts empty
+// (arr_empty) and grows with arr_push; a[i] is read in place.
+fn total_area(shapes: &arr(dyn Shape, n)) -> (r: int) ensures r >= 0 {
   var s = 0;
   for i in 0..n invariant s >= 0 {
-    let a = match shapes[i] { Some(d) => area(d), None => 0 };
-    s = s + a;
+    s = s + area(shapes[i]);
   }
   s
 }
@@ -104,23 +104,24 @@ test fn retire_rect() {
 }
 
 fn main() {
-  let shapes = arr_new(4, None[T = dyn Shape]);
-  free(replace(shapes, 0, Some(dyn Shape(rect_new(3, 4)))));
-  free(replace(shapes, 1, Some(dyn Shape(Triangle))));
-  free(replace(shapes, 3, Some(dyn Shape(With(dyn Shape(Square), With(dyn Shape(rect_new(1, 2)), Alone))))));
+  var shapes = arr_empty[T = dyn Shape](4);
+  shapes = arr_push(shapes, dyn Shape(rect_new(3, 4)));
+  shapes = arr_push(shapes, dyn Shape(Triangle));
+  shapes = arr_push(shapes, dyn Shape(With(dyn Shape(Square), With(dyn Shape(rect_new(1, 2)), Alone))));
   let t = total_area(shapes);
   assert t >= 0;
   println(t);  // 12 + 2 + (4 + 2)
-  for i in 0..4 {
-    match shapes[i] {
-      Some(d) => describe(d),
-      None => println("empty"),
-    }
+  for i in 0..len(shapes) {
+    describe(shapes[i]);
   }
+  // replace swaps an element out: the old one is ours to use up.
+  let old = replace(shapes, 1, dyn Shape(Square));
+  println(retire(old));         // 0: a Tile retires for nothing
+  println(total_area(shapes));  // 12 + 4 + 6
   let r = dyn Shape(rect_new(5, 5));
   let s = dyn Shape(Square);
   println(bigger(r, s));  // 25
   println(retire(r));     // 25: uses r up
   free(s);
-  free(shapes);
+  free(shapes);  // frees every shape in it
 }

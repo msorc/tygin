@@ -306,36 +306,44 @@ func (c *checker) elemOf(t syntax.TypeExpr) Elem {
 			return Elem{Kind: syntax.REnum, Name: t.Name}
 		}
 		if _, ok := c.recs.get(t.Name); ok {
-			errf(t.Pos, "arrays cannot hold records in this version (records are linear)")
+			errf(t.Pos, "a channel message cannot be an array of records in this version (send each record)")
+		}
+		if t.Name == "text" {
+			errf(t.Pos, "a channel message cannot be an array of texts in this version (send each text)")
 		}
 	}
-	throw(diag.Errorf(t.TPos(), "array elements must be plain int, bool, str or an enum (without indices) in this version").
-		Note("float and the fixed-width ints (u8, u16, u32, i8, i16, i32) are elements too"))
+	throw(diag.Errorf(t.TPos(), "array elements are int, bool, float, str, a fixed-width int (u8, ..., i32), an enum, a record or text, written without indices").
+		Note("an array cannot hold arrays, channels, files or functions; put an array in a record and hold records"))
 	return Elem{}
 }
 
 // arrElemOf elaborates the element type of an array: what elemOf
-// allows, and also linear enums (without indices). Such arrays never
-// copy an element (see Elem). Records are not elements: no built-in
-// could fill such an array, so they go into a slot enum instead.
+// allows, and also linear enums, records and texts (without indices).
+// Such arrays never copy an element (see Elem): they start empty
+// (arr_empty) and grow with arr_push, or, for a linear enum, start
+// from arr_new(n, V) with a variant V without fields.
 func (c *checker) arrElemOf(t syntax.TypeExpr) Elem {
 	if n, ok := t.(*syntax.TNamed); ok && syntax.IsDyn(n.Name) {
-		tr, _ := syntax.DynTrait(n.Name)
-		throw(diag.Errorf(n.Pos, "arrays cannot hold 'dyn %s' values directly in this version", tr).
-			Note("a trait object has no empty value to fill a new array with: use arr(option[dyn %s], n), filled with arr_new(n, None[T = dyn %s]) and replace(a, i, Some(dyn %s(x))), or a slot enum", tr, tr, tr))
+		// A trait object is a linear element, like a linear enum: arrays of
+		// them are built with arr_empty and arr_push.
+		c.dynDef(n.Name, n.Pos)
+		return Elem{Kind: syntax.REnum, Name: n.Name}
 	}
 	if n, ok := t.(*syntax.TNamed); ok {
 		ed, isEnum := c.enums.get(n.Name)
-		if isEnum && ed != nil && ed.Linear {
+		_, isRec := c.recs.get(n.Name)
+		if (isEnum && ed != nil && ed.Linear) || isRec || n.Name == "text" {
 			if len(n.Args) > 0 {
 				throw(diag.Errorf(n.Pos, "array elements are written without indices: arr(%s, n)", n.Name).
 					Note("each element has some indices of its own; a read or a 'match' learns them, with the type's invariant"))
 			}
+			switch {
+			case n.Name == "text":
+				return textItem
+			case isRec:
+				return Elem{Kind: syntax.RRec, Name: n.Name}
+			}
 			return Elem{Kind: syntax.REnum, Name: n.Name}
-		}
-		if _, ok := c.recs.get(n.Name); ok {
-			throw(diag.Errorf(n.Pos, "arrays cannot hold records directly in this version").
-				Note("hold them in a linear enum with an empty variant: 'enum slot { Empty, Full(x: %s) }', then arr(slot, n) starts from arr_new(n, Empty) and replace(a, i, Full(x)) fills a slot", n.Name))
 		}
 	}
 	return c.elemOf(t)

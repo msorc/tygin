@@ -1,0 +1,7 @@
+// expect: a channel message cannot be an array of records
+type order(p) requires p >= 0 { id: int, price: int(p) }
+impl order { fn new_order(id: int, price: nat) -> order(price) = order { id: id, price: price } }
+fn f(tx: sender[arr(order)]) {
+  close(tx);
+}
+fn main() {}

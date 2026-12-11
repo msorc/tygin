@@ -1,0 +1,5 @@
+// expect: arr_new cannot fill an array with text
+fn main() {
+  let a = arr_new(2, text_of("x"));
+  free(a);
+}

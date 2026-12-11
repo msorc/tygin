@@ -1,0 +1,6 @@
+// expect: is inside the array element 'a[0]', which is read-only in place
+type bag(n) requires n > 0 { items: arr(int, n) }
+fn f(a: &arr(bag, k)) requires k > 0 {
+  a[0].items[0] = 3;
+}
+fn main() {}

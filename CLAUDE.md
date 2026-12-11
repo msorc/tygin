@@ -59,7 +59,7 @@ whole programs.
 | `internal/format` | `tygin fmt`: prints the AST back as canonical source, keeping comments. Must stay idempotent and AST-preserving (tested on every repository file) |
 | `internal/lsp` | `tygin lsp`: hand-written JSON-RPC/LSP over stdio; incremental sync (UTF-16 ranges); debounced, serialized checks; diagnostics, formatting, hover (inferred types of locals from `check.Info`, else declarations), definition, completion (`complete.go`), references, rename + prepareRename, document/workspace symbols and quick-fix code actions. References and rename (`refs.go`, `refs_resolve.go`, `refs_ctx.go`, `navigate.go`) do not use the checker: each file's token stream (f-text holes included) is resolved lexically to *keys* (`top\|file\|name`, `field\|name`, `arg\|declkey\|name` for parameters and `f[n = e]` labels, `local\|file\|pos\|name`, `imp\|...` for implicit indices, `""` for built-ins) with scopes from braces, `;`, arm bodies, closures and quantifiers; qualified `m.f` goes through `File.Aliases`. A workspace is the current document's program plus every open document's program that shares a file with it. Rename edits the occurrences, reloads the program with the edits as an overlay (`ReadFile`) and requires the partition of occurrences by key to be unchanged (so clashes and captures are errors); it refuses built-ins, `main`, `Self`, extern fns without a symbol, fields declared by several types, and indices also read as `r.n`. `symbols.go` has the outline, `actions.go` the quick fixes (leak: `free(x);` after the block's last `;`; unknown name: nearest names; index bounds: `invariant` skeleton) |
 | `internal/static` | static terms (`Var`, `IntC`, `BoolC`, `App`), light simplifying constructors, `Subst`, printing as Tygin source; `bits.go` bitwise operators and `wrap_W` (their SMT encodings, `tg_band` facts); `eval.go` evaluates a term in a counterexample model; `smt.go` keeps a pool of `z3 -in` processes (each query starts with `(reset)`, the options and `(push 1)`, so its answer and model never depend on what the process solved before, that is on scheduling: Z3 state that survives `pop` once decided whether a borderline quantified proof went through; the one-shot fallback also asks inside `(push 1)`, so Z3 uses the same incremental solver; idle processes are reused most-recent-first, at most one per CPU; `TestAnswerIndependentOfHistory` and `TestExamplesVerifyUncached` (skipped in `-short`) guard this), renames query vars canonically, and caches results in memory and on disk (`TYGIN_CACHE`, `off` to disable), with model parsing for counterexamples |
-| `internal/check` | `bits.go` handles the bitwise operators; `bounds.go` handles bounds on type parameters (call-site checks, archetype instances); `dyn.go` handles trait objects (`dyn Tr` types, object safety, packing, method tables, dispatch); `traits.go` handles traits (method templates, impls and their renaming, coherence, the refinement check, dispatch, bounds on generic types, default methods, supertraits); `genimpl.go` handles generic impls (patterns, matching, on-demand instances, overlap); `sig.go` elaborates signatures; `slots.go` elaborates record types and handles array contents inside records (slots, writes through fields, aliasing at calls); `group.go` elaborates all enums and records as one group (shells, indices, linearity, then fields) so they may refer to each other; `check.go` holds per-function state, `prove`, return matching and leak errors; `infer.go` handles expressions and statements, linearity, records and fields; `recover.go` holds error recovery (`recovering`, `TyErr`, poison, lenient); `enum.go` handles enums, field templates, constructors, `match`, and the n-way branch join shared with `if`; `generic.go` handles type-argument inference and instantiation; `passthru.go` infers which inputs a generic function's results are (indices through `T`); `gentype.go` handles generic enums/records and the locked type tables; `call.go` handles calls, built-ins, index unification and termination; `linarr.go` handles arrays of linear enums (element places, `replace`, `arr_new` of a payload-free variant, element tag tests, the borrowed-element `match` rule); `scc.go` builds the recursive groups (SCCs of the call graph) and checks measures across them; `chan.go` handles `spawn` and channels; `opaque.go` drops contents clauses of generic instances whose contents are not tracked there; `hashagree.go` checks that `Hash` impls hash equal keys alike; `testing.go` checks `test fn` declarations and `expect`/`expect_eq`; `info.go` is the opt-in position table for tools (`CheckWithInfo`); `pos.go` formats cross-file line references in notes; `explain.go` explains failed proofs in user terms (measure values, failing loop paths); `ghost.go` handles `ghost let`; `text.go` handles owned texts, files, their built-ins and the built-in enums `line`/`opened`/`maybe_int`/`env` (and the generic `result`/`option`); `try.go` desugars `e?` into `match` (an early return in loops and statement branches) and checks it; `forin.go` desugars `for x in a`, checks `for x in l` over lists (`forList`) and builds the counter facts of `rev`/`step` ranges; `float.go` handles floats (mixed-operand errors, `to_float`/`to_int`/math built-ins); `fixed.go` handles fixed-width ints (ranges, `fitsElem`, `to_u8`/`wrap_u8`, `arr_new[T = u8]`); `ffi.go` handles extern types (`TyHandle`) and the shape check of `extern fn` signatures; `fnval.go` handles function values (types, refinement, indirect calls); `closure.go` handles closures (type, captures, the body checked in an fstate of its own) and calls through fields; `gradual.go` handles `try_get`/`try_set`/`try_div` (built-in enum `maybe[T]`), runtime checks in checked/trusted fns (`proveCheck`), the trusted-fn contract skip and `assume` |
+| `internal/check` | `bits.go` handles the bitwise operators; `bounds.go` handles bounds on type parameters (call-site checks, archetype instances); `dyn.go` handles trait objects (`dyn Tr` types, object safety, packing, method tables, dispatch); `traits.go` handles traits (method templates, impls and their renaming, coherence, the refinement check, dispatch, bounds on generic types, default methods, supertraits); `genimpl.go` handles generic impls (patterns, matching, on-demand instances, overlap); `sig.go` elaborates signatures; `slots.go` elaborates record types and handles array contents inside records (slots, writes through fields, aliasing at calls); `group.go` elaborates all enums and records as one group (shells, indices, linearity, then fields) so they may refer to each other; `check.go` holds per-function state, `prove`, return matching and leak errors; `infer.go` handles expressions and statements, linearity, records and fields; `recover.go` holds error recovery (`recovering`, `TyErr`, poison, lenient); `enum.go` handles enums, field templates, constructors, `match`, and the n-way branch join shared with `if`; `generic.go` handles type-argument inference and instantiation; `passthru.go` infers which inputs a generic function's results are (indices through `T`); `gentype.go` handles generic enums/records and the locked type tables; `call.go` handles calls, built-ins, index unification and termination; `linarr.go` handles arrays of linear values: linear enums, records, texts, trait objects (element places, `replace`, `arr_new` of a payload-free variant, element tag tests, the borrowed-element `match` rule); `grow.go` handles growable arrays (`arr_empty`, `arr_push`, `arr_pop`); `scc.go` builds the recursive groups (SCCs of the call graph) and checks measures across them; `chan.go` handles `spawn` and channels; `opaque.go` drops contents clauses of generic instances whose contents are not tracked there; `hashagree.go` checks that `Hash` impls hash equal keys alike; `testing.go` checks `test fn` declarations and `expect`/`expect_eq`; `info.go` is the opt-in position table for tools (`CheckWithInfo`); `pos.go` formats cross-file line references in notes; `explain.go` explains failed proofs in user terms (measure values, failing loop paths); `ghost.go` handles `ghost let`; `text.go` handles owned texts, files, their built-ins and the built-in enums `line`/`opened`/`maybe_int`/`env` (and the generic `result`/`option`); `try.go` desugars `e?` into `match` (an early return in loops and statement branches) and checks it; `forin.go` desugars `for x in a`, checks `for x in l` over lists (`forList`) and builds the counter facts of `rev`/`step` ranges; `float.go` handles floats (mixed-operand errors, `to_float`/`to_int`/math built-ins); `fixed.go` handles fixed-width ints (ranges, `fitsElem`, `to_u8`/`wrap_u8`, `arr_new[T = u8]`); `ffi.go` handles extern types (`TyHandle`) and the shape check of `extern fn` signatures; `fnval.go` handles function values (types, refinement, indirect calls); `closure.go` handles closures (type, captures, the body checked in an fstate of its own) and calls through fields; `gradual.go` handles `try_get`/`try_set`/`try_div` (built-in enum `maybe[T]`), runtime checks in checked/trusted fns (`proveCheck`), the trusted-fn contract skip and `assume` |
 | `internal/cgen` | emits GNU C11 (statement expressions `({ ... })`); `GenerateDebug` (`-g`) adds `#line N "abs/path.tgn"` on its own line at each function, statement, block result and match arm (`gen.line`), and maps the code after each function back to `generated.c` (`resetMarker`); erases lemmas, asserts and indices; `runtime.go` is the green-thread runtime (C), included only when a program spawns or uses channels; `text.go` is texts and files (`tl_text`, `tl_file`), included only when used; `stack.go` runs main on a large stack; `testing.go` is the test dispatcher and `expect`/`expect_eq`; `float.go` is float literals, `tl_to_int`, float printing and the math wrappers, included only when used; `fixed.go` is the narrow storage types of fixed-width ints (`stype`, reads converted to `int64_t`) and `wrap_u8`; `ffi.go` emits extern fn prototypes (asm-labelled `tlx_` names), their `tl_` wrappers and extern types' drop functions; `gradual.go` emits runtime checks (`RTCheck` nodes, `tl_check_*`, exit 4) and the `try_` built-ins; `closure.go` emits function values (`tl_fn`, thunks), indirect calls and closures; `dyn.go` emits trait objects (`tl_dyn`: box + table, the per-(trait, type) tables of thunks, `tl_dyn_drop`, calls through a table) |
 | `internal/diag` | Rust-style diagnostics with source caret and notes. `Pos.File` is "" in the root file and the path in imported files |
 | `examples/`, `apps/` | programs that must verify and run; library files of the apps that are imported live in `apps/lib/` (not run on their own) |
@@ -247,12 +247,37 @@ whole programs.
   compile to a C `switch` with `__builtin_unreachable()` as the default.
 - A type written without its indices (`r: reply`, `o: &order`) means
   "some indices": universals in params, existentials in results.
-- Arrays hold int, bool, str or an enum, written without indices
+- Arrays hold int, bool, str, float, a fixed width, an enum, a record
+  (`Elem{RRec, R}`) or a text (`textItem` = `Elem{RArr, "text"}`;
+  `elemRT` gives its runtime type), written without indices
   (`TyArr.Elem` is an `Elem{Kind, Name}`; `arrElemOf` for arrays,
-  `elemOf` for channels). Each read gets fresh indices plus the enum's
-  invariant (`elemValue`). Records are not elements (no constructor
-  could fill such an array); they go in a slot enum.
-- Arrays of linear enums (`linarr.go`; `c.linElem`): `arr(slot, n)`.
+  `elemOf` for channels, which rejects records and texts). Each read
+  gets fresh indices plus the type's invariant (`elemValue`: a record's
+  every `Params` entry fresh, slots too, plus `tyInvariants`, shared
+  with channel `received`; a text a length `>= 0` and fresh bytes).
+- Growable arrays (`grow.go`): `arr_empty[T = E](cap)` (element type
+  from the static arg via `explicitTypeArg`/`arrElemOf`; `cap >= 0`
+  proved) is `TyArr{E, 0, fresh}`;
+  `arr_push(a, x)` infers `x` first, then moves `a` (`growArr`: owned,
+  not a text), `fitsElem`, gives length `n + 1` and contents `store(d,
+  n, x)`; `arr_pop(a)` proves `n > 0` and gives `TyTup{last, TyArr{n -
+  1, same Data}}` (`select(d, n - 1)` for tracked elements, else
+  `elemValue`). This is the only way to build an array of records or
+  texts (no value fills every slot), and every element of an `arr(E,
+  n)` exists. cgen: every array struct is `{ len, data, cap }`
+  (`tl_arr_int`, `tl_arr_bool` and the generated ones); `cap` 0 means
+  exactly `len` (all other constructors leave it 0 by positional
+  initialisers), `arr_push` reallocs to `len ? 2 * len : 4` when `len >=
+  cap`, `arr_pop` keeps the buffer. `tlrt_anyarr` still matches the
+  `{len, data}` prefix. `group.go` rejects a record holding an array of
+  itself (directly, through other records or a generic record's type
+  argument): C defines the element struct before the array struct.
+- Arrays of linear values (`linarr.go`; `c.linElem`: linear enums,
+  records, texts, trait objects): `arr(slot, n)`, `arr(order, n)`,
+  `arr(text, n)`, `arr(dyn Shape, n)` (a trait object element is
+  `Elem{REnum, "dyn Tr"}`: `arrElemOf` registers it with `dynDef`,
+  `elemOfRT` maps `RDyn` back to it and `elemRT` gives `RDyn`; cgen's
+  `arrDrop` calls `tl_dyn_drop` per element).
   `a[i]` is a *place* (`fs.index`): `fieldPlace`, `borrowAny` (so `&`
   args), `match` (a borrowed match; `inElem`) and `a[i] == V`
   (`elemTagTest`, array variables only) use it in place; `infer0` of an
@@ -272,9 +297,18 @@ whole programs.
   value needs a `VarE`/`CallE` with a nullary `Ctor` (`arrNewLinear`);
   cgen fills every slot with the static node `tl_nil_E_k`, which
   `tl_drop_E` returns on. No contents (`Data` nil), so loops and joins
-  need nothing new. cgen: `replace` copies the array struct (the buffer
-  is shared) and swaps the pointer; `free`/`dropOf` use `arrDrop`, which
-  drops each element before freeing the buffer.
+  need nothing new. `replace` takes any value `fitsElem` accepts
+  (`elemWant` passes the enum/record name as `want`). `for x in a`
+  (`forin.go`) and `slice` (`sliceRef`) reject linear elements. A
+  write through a field of an element (`a[i].items[k] = v`, or a call
+  that may write `a[i].items`) has no root variable: `fieldTarget`
+  says the element is read-only in place; a call that writes through
+  a `&` record param given `a[i]` is fine (the callee re-proves the
+  invariant). cgen: `replace` copies the array struct (the buffer
+  is shared) and swaps the element; `free`/`dropOf` use `arrDrop`, which
+  drops each element (`tl_drop_E`, `tl_drop_rec_R`, a text's buffer)
+  before freeing the buffer. Structural `==`/print of records holding
+  such arrays works as for any array field.
 - Generics (`fn f[T: type](...)`): monomorphization at the AST level.
   A generic decl is never elaborated itself. Each call infers type
   arguments from the argument types (`bindTypeArgs`; `T`, `&T`,
@@ -428,7 +462,7 @@ whole programs.
   `tyInvariants`/`enumSym` give nothing (no variants would be `false`),
   `match` (`dynMatchErr`), `structural` (no Eq/Show, so `==`, print,
   f-text, `expect_eq`; `needStruct` words it), `satisfies` (no built-in
-  bound), `arrElemOf` (no fill value: use `option[dyn Tr]`), `msgOf`,
+  bound), `msgOf`,
   lemma params, `impl Tr for dyn Tr` for a trait in `dynTraits`
   (`dynImplType`). `satisfiesTrait` holds for the traits in
   `dynTraits`. A method call with Self = dyn goes through `genericCall`
@@ -1238,7 +1272,7 @@ trait Shape { fn area(s: &Self) -> int ensures result >= 0 }          // methods
 trait Sized2: Shape { fn n(s: &Self) -> int  fn per(s: &Self) -> int = area(s) + n(s) }   // supertrait; 'per' has a default body
 impl[T: Hash] Hash for option[T] { fn hash(o: &option[T]) -> int = match o { None => 0, Some(v) => hash(v) } }  // generic impl (in std/hash)
 let d = dyn Shape(rect_new(2, 3)); println(area(d)); free(d);   // trait object: any type with an impl, dispatched at run time; linear; fn f(d: &dyn Shape)
-let shapes = arr_new(n, None[T = dyn Shape]); free(replace(shapes, 0, Some(dyn Shape(Square))));   // a mixed array; match shapes[i] { Some(d) => area(d), None => 0 }
+var shapes = arr_empty[T = dyn Shape](4); shapes = arr_push(shapes, dyn Shape(Square));   // a mixed array: area(shapes[i]) borrows in place; replace, free
 impl Shape for rect { fn area(r: &rect(w, h)) -> int ensures result == w * h = r.w * r.h }  // requires less, ensures more (proved)
 fn total[T: Shape + Eq](a: T, b: T) -> int = area(a) + area(b)        // area(r) on a rect calls rect's impl; impls for int, enums, option[int] too
 enum box[T: Ord] { Empty, Full(v: T) }                                 // generic types take bounds: box[bool] is an error
@@ -1276,6 +1310,8 @@ type book(n, k) requires k > 0 { owner: str, members: roster(n), limits: arr(int
 fn last_limit(b: &book(n, k)) -> int = b.limits[k - 1]   // b.limits borrows; k is its length
 enum tree { Node(v: int, kids: forest) }  enum forest { Nil, Cons(t: tree, rest: forest) }  // mutual recursion: linear
 enum slot { Empty, Full(o: order) }  let book = arr_new(100, Empty);   // array of a linear enum: every slot the one shared Empty
+var os = arr_empty[T = order](8); os = arr_push(os, new_order(1, 30)); println(os[0].price); let (o, rest) = arr_pop(os);   // records/texts as elements: grow, read in place
+var v = vec_empty[T = order](); v = vec_push(v, o); println(v.data[0].price); free(vec_replace(v, 0, new_order(2, 5)));   // vec of records/texts
 match replace(book, i, Empty) { Empty => false, Full(o) => { free(replace(book, i, Full(pay(o)))); true } }   // swap out, change, put back
 match book[i] { Empty => 0, Full(o) => o.price }   // a[i] borrows in place; book[i] == Empty, f(book[i]) for '&slot'; free(book) frees all
 fn initial(t: &text(n)) -> int requires n > 0 = byte_at(t, 0)   // text(n): owned bytes, linear like arrays; t[i] too
@@ -1303,7 +1339,7 @@ checked fn total(a: &arr(int, n), k: int) -> int { var s = 0; var i = 0; while i
 trusted fn isqrt(x: nat) -> (r: int) ensures r * r <= x { ... }   // checked fn whose own ensures/result indices are not proved (callers trust them); 'assume e;' only here
 ```
 
-Built-ins: `arr_new(n, v)`, `replace(a, i, v)` (arrays of linear enums), `try_get(a, i)`, `try_set(a, i, v)`, `try_div(a, b)` (checked: no proof needed), `free(a)` (arrays, records, linear enums, extern handles and trait objects), `len(a)`, `slice(a, i, j)` (arrays and texts), `print(x)`, `println(x?)`,
+Built-ins: `arr_new(n, v)`, `arr_empty[T = E](cap)`, `arr_push(a, x)`, `arr_pop(a)` (growable arrays, any element type), `replace(a, i, v)` (arrays of linear enums, records, texts, trait objects), `try_get(a, i)`, `try_set(a, i, v)`, `try_div(a, b)` (checked: no proof needed), `free(a)` (arrays, records, linear enums, extern handles and trait objects), `len(a)`, `slice(a, i, j)` (arrays and texts), `print(x)`, `println(x?)`,
 `read_int()`, `read_byte()` (`-1..255`, -1 at EOF), `sleep_ms(ms)`; fixed widths: `to_u8(x)`, `wrap_u8(x)` (and `_u16 _u32 _i8 _i16 _i32`; also in specs), `arr_new[T = u8](n, v)`; floats: `to_float(i)`, `to_int(x)`
 (truncating, saturating, NaN is 0), `sqrt(x)`, `floor(x)`, `ceil(x)`, `fabs(x)`, `pow(x, y)`, `exp`, `log`, `sin`, `cos`, `tan`, `atan2(y, x)`, `round`, `pi()`,
 `parse_float(t)` (`IsFloat(v)` | `NotFloat`), `float_to_text(x)`; clocks and random: `now_ms()`, `wall_time_s()`,
@@ -1347,11 +1383,15 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
   A shift by a non-literal amount is a nonlinear `x * 2^k`. No
   compound assignment (`x = x | m;`), no `>>>` (logical shift), and no
   bit operations on bools.
-- Contents are tracked only for int/bool arrays; str/enum reads are fresh.
-  Arrays can't hold records directly (use a slot enum: no built-in
-  builds an array of records). An element of a linear-enum array is
-  read-only in place: change it by `replace` (take out, change, put
-  back); `a[i] == V` works only when `a` is a variable; a borrowed
+- Contents are tracked only for int/bool arrays; str/enum/record/text
+  reads are fresh. Arrays of records and texts start empty
+  (`arr_empty`) and grow with `arr_push`: there is no `arr_from(n, f)`
+  and no in-place swap of two elements. A record cannot hold an array
+  of itself (put the recursion in an enum: `enum tree { Node(v: int,
+  kids: arr(tree)) }`). An element of a linear-element array is
+  read-only in place (also the arrays inside a record element): change
+  it by `replace` (take out, change, put back; a record needs some
+  stand-in value to put in meanwhile); `a[i] == V` works only when `a` is a variable; a borrowed
   `match` on `a[i]` may not change `a` at all in its arms, even at
   another index. Lemmas/axioms take array *contents*
   (`arr(int)`), not arrays. Ghosts are immutable (no `ghost var`) and
@@ -1370,12 +1410,12 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
   are allowed (nothing tracked). A record can recurse only through an enum. Generic types
   take int/nat/bool/str/float/enum/record/text type arguments (an
   instance holding a linear one is linear: `option[list]`,
-  `option[text]`, `result[order, E]`; no arrays, and a `T` used as an
-  array element still takes only element types, so no `vec[text]`).
+  `option[text]`, `result[order, E]`, `vec[order]`; no arrays).
   A text or record held through `T` keeps its length/indices (promoted
-  int/bool holes), not its contents. Arrays hold linear enums but not records (use a
-  slot enum); channels carry both (as messages written without indices: `sender[part]`,
-  not `sender[part(3)]`), and the receiver learns only the invariant.
+  int/bool holes), not its contents. Channels carry records and linear
+  enums (as messages written without indices: `sender[part]`,
+  not `sender[part(3)]`), but not arrays of records or texts, and the
+  receiver learns only the invariant.
   `channel[T = pair[int, bool]]` parses only when the first type
   argument is a built-in type (`T = option[State]` would be an index
   expression; use a signature `sender[option[State]]` there).
@@ -1402,8 +1442,9 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
   vars it assigns are havocked even when it runs no iteration.
 - Traits: no associated types. Trait objects (`dyn Tr`) need
   object-safe traits (each method takes `Self` once, first), are always
-  boxed and linear (even holding an int), cannot be array elements
-  (use `arr(option[dyn Tr], n)`) or channel messages, are never packed
+  boxed and linear (even holding an int), are array elements only
+  through `arr_empty`/`arr_push` (no fill value), cannot be channel
+  messages, are never packed
   again (no upcast from `dyn Sub` to `dyn Super`: pack the value as the
   one you need), have no `==`/print/match, a method called through one
   cannot be a function value or spawned, and calls through them are
@@ -1445,10 +1486,13 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
   on it or free it, and its `T: type` parameters are treated as linear.
 - Collections (`std/vec|map|set|deque.tgn`) are library code with
   prefixed names (`vec_push`, `map_insert`: one plain-import
-  namespace, no methods). Their element types are `Copy`/`Ord` scalars
-  and simple enums (`T` is an array element there, and arrays hold no
-  records or texts; `option[order]` or a generic `stack[order]` list
-  work). Contents specs hold only where contents are tracked: maps and
+  namespace, no methods). `vec[T]` holds any array element (records,
+  texts and linear enums too: `vec_empty`, `vec_push`, `vec_pop`,
+  `vec_replace`, reads in place through `v.data[i]`, an `arr(T, n)` of
+  exactly the elements); the copying functions (`vec_get`, `vec_set`,
+  `vec_new(fill)`, ...) need `T: Copy`. Maps, sets, deques and hash maps
+  keep `Copy`/`Ord` scalars and simple enums (a deque is a ring buffer
+  whose spare slots need a fill value). Contents specs hold only where contents are tracked: maps and
   sets state sortedness (the type's invariant) and membership
   (`map_in_keys`) for int keys, int/bool values; with simple-enum or
   float keys those clauses are dropped (`opaque.go`) and only sizes are
@@ -1524,8 +1568,8 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
   `let` elsewhere), a hole is one expression (no `{x:?}`, no nested
   f-text temporaries, no records/arrays/payload enums) and specs are only
   width, `<` and a float precision. Texts are bytes (no UTF-8); only `text_of` literals
-  and `append_byte` results have known contents, and arrays cannot hold
-  texts. stdout stays blocking (shared with
+  and `append_byte` results have known contents, and an `arr(text, n)`
+  knows only each element's length `>= 0`. stdout stays blocking (shared with
   other processes), so a pipe filled by another process between the
   readiness check and the write can still block a worker; output still
   being written by a flusher when the program stops on an error may be

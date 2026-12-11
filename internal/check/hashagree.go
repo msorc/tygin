@@ -36,6 +36,7 @@ const hashTraitFile = "std/hash.tgn"
 // arguments (printing is allowed: it does not change the result).
 var pureBuiltins = map[string]bool{
 	"len": true, "arr_new": true, "replace": true, "free": true, "print": true, "println": true,
+	"arr_empty": true, "arr_push": true, "arr_pop": true,
 	"try_get": true, "try_set": true, "try_div": true,
 	"text_of": true, "concat": true, "append_text": true, "append_byte": true, "slice": true,
 	"byte_at": true, "text_eq": true, "text_cmp": true, "int_to_text": true, "parse_int": true,

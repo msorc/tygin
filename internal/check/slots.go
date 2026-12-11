@@ -401,6 +401,10 @@ func (fs *fstate) fieldContents(e *syntax.FieldE) bool {
 func (fs *fstate) fieldTarget(fe *syntax.FieldE, what string) (*binding, []string) {
 	root, parts := fieldPath(fe)
 	if root == nil {
+		if ie := elemRoot(fe); ie != nil {
+			throw(diag.Errorf(fe.Pos, "%s: '%s' is inside the array element '%s', which is read-only in place", what, describe(fe), describe(ie)).
+				Note("an element's contents are not tracked; take it out with 'let x = replace(%s, i, v);', change it and put it back", describe(ie.Arr)))
+		}
 		errf(fe.Pos, "%s: '%s' is not inside a variable", what, describe(fe))
 	}
 	b := fs.lookupBinding(root.Name) // checked by the caller's borrow

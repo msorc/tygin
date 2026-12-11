@@ -1,0 +1,6 @@
+// expect: the value may not fit in u8
+fn main() {
+  var a = arr_empty[T = u8](2);
+  a = arr_push(a, 300);
+  free(a);
+}

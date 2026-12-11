@@ -410,9 +410,12 @@ See [`examples/text.tgn`](../../examples/text.tgn),
 - The contents of a `concat`, `int_to_text` or read line are not
   tracked, only their lengths (a `slice` has the bytes of its source); equality and order are runtime
   functions (`text_eq`, `text_cmp`), not static facts.
-- Arrays cannot hold texts (`arr(text, n)`; `arr_new` has no single
-  value to fill every slot with), so neither can the `Copy` collections
-  (`vec[text]`). Type parameters can stand for texts elsewhere:
+- An array of texts (`arr(text, n)`) starts empty and grows with
+  `arr_push` (`arr_new` has no single value to fill every slot with),
+  and a `vec[text]` does the same; elements are borrowed in place
+  (`len(names[i])`, `text_eq(names[i], t)`) and each read knows only a
+  length `>= 0` ([Arrays of records and texts](arrays.md#arrays-of-records-and-texts)).
+  The other collections take `Copy` elements only. Type parameters can stand for texts elsewhere:
   `option[text]`, `result[text, E]`, `id(t)` with `fn id[T: type](x: T) -> T`
   (see [Generics](generics.md)).
 - Files are opened by path only; there is no seek and no binary read

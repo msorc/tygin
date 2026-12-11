@@ -367,11 +367,10 @@ impl Shape for Tile {
 }
 
 // Knows only the trait's contract: whichever impl runs ensures it.
-fn total(shapes: &arr(option[dyn Shape], n)) -> (r: int) ensures r >= 0 {
+fn total(shapes: &arr(dyn Shape, n)) -> (r: int) ensures r >= 0 {
   var s = 0;
   for i in 0..n invariant s >= 0 {
-    let a = match shapes[i] { Some(d) => area(d), None => 0 };
-    s = s + a;
+    s = s + area(shapes[i]);
   }
   s
 }
@@ -381,9 +380,9 @@ fn show(d: &dyn Shape) {
 }
 
 fn main() {
-  let shapes = arr_new(3, None[T = dyn Shape]);
-  free(replace(shapes, 0, Some(dyn Shape(rect_new(3, 4)))));
-  free(replace(shapes, 1, Some(dyn Shape(Triangle))));
+  var shapes = arr_empty[T = dyn Shape](2);
+  shapes = arr_push(shapes, dyn Shape(rect_new(3, 4)));
+  shapes = arr_push(shapes, dyn Shape(Triangle));
   println(total(shapes));  // 14
   let d = dyn Shape(Square);
   show(d);  // tile: 4
@@ -418,13 +417,15 @@ A trait object:
   rest: group) }` with `for x in g { s = s + area(x); }`
   ([examples/trait_objects.tgn](../../examples/trait_objects.tgn) has
   one).
-- cannot be an array element directly: a new array needs a value to
-  fill its slots with, and a trait object has no empty one. Use
-  `arr(option[dyn Shape], n)` as above, filled with `arr_new(n, None[T =
-  dyn Shape])` and `replace(a, i, Some(dyn Shape(x)))`, or a slot enum
-  of your own (the same pattern as [arrays of linear
-  values](arrays.md#arrays-of-linear-values)). Channels do not carry
-  trait objects.
+- is an array element like a record: `arr(dyn Shape, n)` is a mixed
+  array. No one value fills every slot of a new array, so it starts
+  empty with `arr_empty[T = dyn Shape](cap)` and grows with
+  `arr_push(a, dyn Shape(x))` (`arr_pop` takes the last one out).
+  `a[i]` is read in place (`area(a[i])` borrows it), `replace(a, i,
+  dyn Shape(y))` swaps one out, and `free(a)` frees every element
+  (see [arrays of records and texts](arrays.md#arrays-of-records-and-texts);
+  `vec_empty[T = dyn Shape]()` from `std/vec` works too). Channels do
+  not carry trait objects.
 
 Only an **object-safe** trait can be used as `dyn Tr`: every method
 (supertraits' too) takes `Self` exactly once, as its first parameter

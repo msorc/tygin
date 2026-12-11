@@ -1,0 +1,5 @@
+// expect: arr_empty takes its element type: arr_empty[T = int](cap)
+fn main() {
+  let a = arr_empty(4);
+  free(a);
+}

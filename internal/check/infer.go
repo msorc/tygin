@@ -350,7 +350,8 @@ func (fs *fstate) contents(e syntax.Expr, runtime bool) bool {
 }
 
 // elemValue is the type of a value read from an array: elements carry
-// no indices, so each read gets fresh ones (and the enum's invariant).
+// no indices, so each read gets fresh ones (and the enum's or record's
+// invariant; a text gets a length >= 0).
 func (fs *fstate) elemValue(el Elem, display string) Ty {
 	switch el.Kind {
 	case syntax.RBool:
@@ -359,6 +360,27 @@ func (fs *fstate) elemValue(el Elem, display string) Ty {
 		return TyStr{}
 	case syntax.RFloat:
 		return TyFloat{}
+	case syntax.RRec: // fresh indices (slots too) and the invariant
+		def := fs.c.recs.at(el.Name)
+		idx := make([]static.Term, len(def.Params))
+		for i, p := range def.Params {
+			v := fs.fresh(display+"."+p.Display, p.S)
+			if def.ParamEnums[i] != nil {
+				markTag(v, def.ParamEnums[i])
+			} else {
+				v.Names = p.Names
+			}
+			idx[i] = v
+		}
+		r := TyRec{el.Name, idx}
+		for _, h := range fs.c.tyInvariants(r) {
+			fs.assume(h)
+		}
+		return r
+	case syntax.RArr: // a text: some length >= 0, unknown bytes
+		n := fs.fresh("len("+display+")", static.SInt)
+		fs.assume(static.Bin(">=", n, static.Int(0)))
+		return TyArr{textElem, n, fs.fresh(display, static.SArrInt)}
 	case syntax.REnum:
 		def := fs.c.enums.at(el.Name)
 		idx := make([]static.Term, len(def.Params))

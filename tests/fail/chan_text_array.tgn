@@ -1,0 +1,8 @@
+// expect: a channel message cannot be an array of texts
+fn f(tx: sender[arr(text)]) {
+  close(tx);
+}
+
+fn main() {
+  println(0);
+}
