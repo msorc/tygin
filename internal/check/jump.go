@@ -67,6 +67,9 @@ func checkJumps(e syntax.Expr, inLoop, stmt bool) {
 				sub(s.Val)
 			case *syntax.AssertS:
 				sub(s.Cond)
+				if s.By != nil {
+					checkJumps(s.By, false, false) // a proof: no jumps out of it
+				}
 			case *syntax.AssignIdxS:
 				sub(s.Arr)
 				sub(s.Idx)

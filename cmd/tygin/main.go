@@ -37,6 +37,7 @@ usage:
   tygin lsp                        language server on stdin/stdout
   tygin pkg    init|get|tidy|verify  versioned packages (tygin.pkg, tygin.lock;
                                    'tygin pkg' for details)
+  tygin version                    tygin's version, the solver's, and the solver version tested
 
 environment:
   TYGIN_SMT   SMT solver binary (default: z3)
@@ -45,6 +46,9 @@ environment:
 
 flags (before or after FILE):
   -j N              check N declarations in parallel (default: one per CPU)
+  -stability N      check: prove every obligation under N solver seeds (no disk
+                    cache) and report those whose answer (brittle) or time varies
+  -v                check: print the solver's version; test/bench: show all output
   --check-overflow  int arithmetic overflowing int64 is an error (default: a warning)
   --no-check-overflow  do not check int arithmetic for overflow at all
   -o OUT      output binary for build
@@ -62,6 +66,8 @@ func main() {
 			os.Exit(runFmt(os.Args[2:]))
 		case "pkg":
 			os.Exit(runPkg(os.Args[2:]))
+		case "version", "-version", "--version":
+			os.Exit(runVersion(os.Stdout)) // stability.go
 		case "lsp":
 			fset := flag.NewFlagSet("lsp", flag.ExitOnError)
 			overflow := fset.Bool("check-overflow", false, "overflow is an error")
@@ -95,6 +101,7 @@ func main() {
 	verbose := fset.Bool("v", false, "test: show the output of passing tests too")
 	timeout := fset.Duration("timeout", time.Minute, "test: time limit of each test")
 	benchTime := fset.Duration("time", time.Second, "bench: time to spend on each benchmark")
+	stability := fset.Int("stability", 0, "check: prove every obligation under N solver seeds and report the brittle and slow ones")
 	// Flags may come before or after the file: the flag package stops at
 	// the first non-flag, so parse again after each file name.
 	// Arguments after "--" belong to the program ('tygin run f.tgn -- a b').
@@ -135,10 +142,20 @@ func main() {
 		os.Exit(2)
 	}
 	check.CheckOverflow, check.NoCheckOverflow = *overflow, *noOverflow
+	if *stability > 0 {
+		if cmd != "check" {
+			fmt.Fprintln(os.Stderr, "tygin: -stability works with 'tygin check' only")
+			os.Exit(2)
+		}
+		os.Exit(runStability(file, *stability, os.Stdout)) // stability.go
+	}
 	solver, err := static.NewSolver()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "tygin:", err)
 		os.Exit(1)
+	}
+	if cmd == "check" && *verbose {
+		fmt.Fprintf(os.Stderr, "solver: %s (%s); tested with %s\n", solverVersion(solver), solver.Path, TestedSolver)
 	}
 	errs, warns := check.CheckWarn(prog, solver)
 	if (cmd == "check" || cmd == "test" || cmd == "bench") && !hasMain(res.Root) {

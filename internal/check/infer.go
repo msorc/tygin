@@ -1487,10 +1487,16 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 		fs.erased++
 		c := fs.wantBool(s.Cond, fs.infer(s.Cond))
 		fs.erased--
+		if s.By != nil {
+			fs.assertBy(s, c) // hints.go
+			return
+		}
 		if fs.prove(c, s.Cond.Info().Pos, "assertion may not hold",
 			"'assert' is checked at compile time and erased from the program") {
 			fs.assume(c) // (a failed one is assumed by prove, if consistent)
 		}
+	case *syntax.RevealS:
+		fs.reveal(s) // hints.go
 	case *syntax.AssignFieldS:
 		fs.assignField(s) // fieldwrite.go
 	case *syntax.AssignIdxS:

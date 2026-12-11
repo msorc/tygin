@@ -1,0 +1,6 @@
+// expect: an 'opaque spec fn' needs a body
+opaque spec fn sq(x: int) -> int
+
+fn main() {
+  assert sq(3) == sq(3);
+}

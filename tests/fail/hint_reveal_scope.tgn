@@ -1,0 +1,10 @@
+// expect: cannot prove: sq(4) == 16
+// A 'reveal' inside an 'assert ... by' block holds only there.
+opaque spec fn sq(x: int) -> int = x * x
+
+fn main() {
+  assert sq(3) == 9 by {
+    reveal sq;
+  }
+  assert sq(4) == 16;
+}

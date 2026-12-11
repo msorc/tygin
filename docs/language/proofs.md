@@ -7,7 +7,9 @@ machine code.
 
 `assert P;` proves `P` from the facts known at that point and then
 assumes it. Asserts are erased, and calling runtime functions inside them
-is not allowed.
+is not allowed. `assert P by { lemma(x); }` proves `P` with the facts of
+the block's proof steps and keeps only `P` afterwards
+([Proof hints](specs.md#assert-by)).
 
 ## Ghost lets
 
@@ -261,7 +263,13 @@ k && k < i ==> a[k] == mid[n - 1 - k]` and `forall k :: n - i <= k && k
 < n ==> a[k] == mid[n - 1 - k]`, give it directly
 (`examples/ghosts.tgn`). The solver answers each obligation from a
 clean state, so a proof that needs such luck fails every time, never
-now and then.
+now and then, on one solver version; another version (or a reordered
+query) may be less lucky. `tygin check -stability N` finds such proofs
+([Tooling](../tooling.md#proof-stability)), and the [proof
+hints](specs.md#proof-hints) fix them: `assert P by { ... }` keeps a
+step's lemma facts out of the later goals, a trigger `forall k {a[k]}
+:: ...` names the terms that instantiate a quantifier, and an `opaque
+spec fn` is known only where `reveal`ed.
 
 When a proof is out of reach for now, [gradual verification](gradual.md)
 lets the code run anyway: a `checked fn` tests the indices and divisors

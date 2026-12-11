@@ -1,0 +1,7 @@
+// expect: a trigger term is an array read a[i] or a call of an uninterpreted or opaque spec fn, not 'i + 1'
+// Arithmetic alone is no pattern for the solver.
+fn main() {
+  let a = arr_new(3, 1);
+  assert forall i {i + 1} :: 0 <= i && i < 3 ==> a[i] == 1;
+  free(a);
+}

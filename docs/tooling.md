@@ -543,6 +543,52 @@ the command line are timed alone (`tests/bench_check.sh examples/sorted.tgn`).
 Compare the numbers before and after a change to the checker, the solver
 options or the library; times vary with the machine, so look at ratios.
 
+## Proof stability
+
+A proof that goes through only by the luck of the solver's search may
+fail with the next solver version, or after an unrelated edit that
+reorders the facts. `tygin check -stability N FILE.tgn` checks the file
+N times without the disk cache: run 0 as usual, run k with the solver's
+random seeds (`smt.random_seed`, `sat.random_seed`) set to k and the
+facts of every query asserted in an order shuffled by k, which is what a
+different version or a small edit does to a query. It then lists, by
+position, the obligations whose answer changed (*brittle*: proved under
+some seeds, timed out or gave up under others; the exit status is 1) and
+those whose time did (*slow*: over 1 s in some run, or over 0.2 s and 5
+times the fastest run):
+
+```text
+solver: Z3 version 4.16.0 - 64 bit; 5 runs (seed 0: plain; seed k: random seeds k, facts shuffled), no disk cache
+seed 0: 172 obligations in 0.25s
+...
+examples/x.tgn:12:10: brittle: assertion may not hold: proved under seed 0,2,3; timed out under seed 1,4
+    goal: forall k :: ...
+167 obligations: 1 brittle, 0 slow (longest 5.002s)
+```
+
+A brittle proof is made stable with the [proof
+hints](language/specs.md#proof-hints): a trigger on the quantifier
+whose instances it needs, `opaque spec fn` + `reveal` to keep a
+definition out of the queries that do not need it, `assert ... by` to
+keep a lemma's facts out of the queries after the step that needs them,
+or a smaller step (an `assert` in between, a lemma). Times vary with
+the load (the runs check declarations in parallel, `-j 1` makes times
+comparable), so judge the slow list by ratios.
+
+### Stability policy
+
+- `tygin version` prints tygin's revision, the solver it found (`z3
+  --version`) and the solver version the repository is tested with;
+  `tygin check -v FILE` prints the same on stderr. With a different
+  version, proofs may answer differently: check with `-stability`.
+- The repository's programs (`examples/`, `apps/`, `std/`) are checked
+  with `-stability 5` and `-stability 10` on the tested version, and none is brittle
+  (DESIGN.md, "Proof stability", has the numbers).
+- The text of every query depends on the program only (never on map
+  order or scheduling: `TestQueriesDeterministic`), and the disk proof
+  cache's key includes the solver's version, so a cached answer is
+  never reused by another solver.
+
 ## Debugging
 
 `tygin build -g FILE.tgn` and `tygin run -g FILE.tgn` compile with

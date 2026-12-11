@@ -7,7 +7,7 @@ import (
 
 var keywords = set(`fn let var if else match while for in return enum type impl trait import as spec lemma axiom
 requires ensures invariant decreases assert assume ghost spawn select break continue extern link test checked
-trusted forall exists old where drop rev step true false after closed channel`)
+trusted forall exists old where drop rev step true false after closed channel opaque reveal by`)
 
 var typeNames = set(`int nat bool str float text file conn listener arr list unit u8 u16 u32 i8 i16 i32
 sender receiver Self option maybe vec map set deque hashmap`)

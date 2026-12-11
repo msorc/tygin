@@ -85,6 +85,7 @@ func lowerSeg(t Term) Term {
 		for _, v := range t.Vars {
 			bound[v.ID] = true
 		}
+		trig := t.Triggers
 		for k, v := range vars {
 			lo := shiftOf(body, v, bound)
 			if lo == nil {
@@ -93,8 +94,9 @@ func lowerSeg(t Term) Term {
 			nv := &Var{ID: v.ID + "s", Display: v.Display, S: v.S, Names: v.Names}
 			body = shiftVar(body, v, nv, lo)
 			vars[k] = nv
+			trig = nil // written over the old variables (dropping them is sound)
 		}
-		return &Quant{All: t.All, Vars: vars, Body: lowerSeg(body)}
+		return &Quant{All: t.All, Vars: vars, Body: lowerSeg(body), Triggers: mapTriggers(trig, lowerSeg)}
 	}
 	return t
 }

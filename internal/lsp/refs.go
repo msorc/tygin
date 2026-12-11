@@ -653,11 +653,22 @@ func (a *fileAn) collect(r *rootAn) {
 			i = q
 		case t.Kind == syntax.Keyword && (t.Text == "forall" || t.Text == "exists"):
 			q := i + 1
+			trig := -1 // the first trigger group '{a[i]}', between the vars and '::'
 			for q < n && !a.isP(q, "::") && !a.isCloser(q) && !a.isP(q, ";") {
+				if a.isP(q, "{") {
+					if trig < 0 {
+						trig = q
+					}
+					q = a.skip(q)
+				}
 				q++
 			}
 			if !a.isP(q, "::") {
 				break
+			}
+			vars, from := q, q
+			if trig >= 0 {
+				vars, from = trig, trig // the triggers see the bound vars
 			}
 			to := q
 			for r := q + 1; r < n; r = a.skip(r) + 1 {
@@ -667,9 +678,9 @@ func (a *fileAn) collect(r *rootAn) {
 				}
 				to = a.skip(r)
 			}
-			for j := i + 1; j < q; j++ {
+			for j := i + 1; j < vars; j++ {
 				if a.isIdent(j) && (a.isP(j-1, ",") || j == i+1) {
-					a.addBinder(j, q, to, a.localKey(j), "")
+					a.addBinder(j, from, to, a.localKey(j), "")
 					claimed[j] = true
 				}
 			}

@@ -1,0 +1,10 @@
+// expect: 'assume' takes no proof: only 'assert e by { ... }' does
+trusted fn f(x: int) -> int {
+  assume x > 0 by {
+  }
+  x
+}
+
+fn main() {
+  println(f(1));
+}

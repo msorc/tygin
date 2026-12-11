@@ -216,6 +216,17 @@ func TypeString(t TypeExpr) string {
 
 type cloner struct{ sub map[string]TypeExpr }
 
+func (c *cloner) triggers(gs [][]Expr) [][]Expr {
+	if gs == nil {
+		return nil
+	}
+	out := make([][]Expr, len(gs))
+	for i, g := range gs {
+		out[i] = c.exprs(g)
+	}
+	return out
+}
+
 func (c *cloner) exprs(es []Expr) []Expr {
 	if es == nil {
 		return nil
@@ -305,7 +316,7 @@ func (c *cloner) expr(e Expr) Expr {
 		return b
 	case *QuantE:
 		return &QuantE{Node: node(e.Node), All: e.All, Vars: append([]string(nil), e.Vars...), Sorts: append([]string(nil), e.Sorts...),
-			VarPos: append([]diag.Pos(nil), e.VarPos...), Body: c.expr(e.Body)}
+			VarPos: append([]diag.Pos(nil), e.VarPos...), Triggers: c.triggers(e.Triggers), Body: c.expr(e.Body)}
 	case *MatchE:
 		m := &MatchE{Node: node(e.Node), Scrut: c.expr(e.Scrut), Try: e.Try}
 		for _, a := range e.Arms {
@@ -330,7 +341,13 @@ func (c *cloner) stmt(s Stmt) Stmt {
 	case *LetS:
 		return &LetS{Pos: s.Pos, Name: s.Name, Ty: c.ty(s.Ty), Val: c.expr(s.Val), Ghost: s.Ghost}
 	case *AssertS:
-		return &AssertS{Pos: s.Pos, Cond: c.expr(s.Cond), Assume: s.Assume}
+		n := &AssertS{Pos: s.Pos, Cond: c.expr(s.Cond), Assume: s.Assume}
+		if s.By != nil {
+			n.By = c.expr(s.By).(*BlockE)
+		}
+		return n
+	case *RevealS:
+		return &RevealS{Pos: s.Pos, Fn: c.expr(s.Fn).(*VarE)}
 	case *AssignIdxS:
 		return &AssignIdxS{Pos: s.Pos, Arr: c.expr(s.Arr), Idx: c.expr(s.Idx), Val: c.expr(s.Val)}
 	case *AssignFieldS:

@@ -517,6 +517,85 @@ fn main() {
 `str`, float and payload-enum arrays have no tracked contents (each
 read is some value of the element type), so they have no multisets.
 
+## Proof hints
+
+Every obligation is one query to the solver with every fact of its path
+in it. A proof with quantifiers holds when the solver finds the right
+instances, and how it searches is a matter of its heuristics, its
+random choices and the order of the facts, which change between solver
+versions. Three hints make such proofs smaller and less dependent on
+that luck. `tygin check -stability N` finds the proofs that need them
+([Tooling](../tooling.md#proof-stability)).
+
+### Assert by
+
+```tygin
+assert a[0] <= a[3] by {
+  sorted_le(a, 4, 0, 3);
+}
+```
+
+The block holds proof steps only: lemma and axiom calls, `assert`s
+(with or without their own `by`), `ghost let`s and `reveal`s. Their
+facts prove `e`, and are then dropped: the rest of the body knows `e`,
+not what the lemma said. A lemma called for one step no longer weighs
+on every later query of the function (with its quantifiers, if its
+`ensures` has some), and a later proof cannot come to depend on it by
+accident. A runtime statement or a call of a function there is an error.
+
+### Triggers
+
+The solver uses a `forall` fact by *instantiating* it: when a term like
+the quantifier's pattern appears, it adds the body for that term's
+values. Without a pattern it picks its own, and a poor choice either
+misses the instance a proof needs or instantiates without end. A
+trigger names the pattern:
+
+```tygin
+spec fn all_below(a: arr(int), n: int, m: int) -> bool =
+  forall k {a[k]} :: 0 <= k && k < n ==> a[k] < m
+
+opaque spec fn sorted(a: arr(int), n: int) -> bool =
+  forall i, j {a[i], a[j]} :: 0 <= i && i <= j && j < n ==> a[i] <= a[j]
+```
+
+Each `{...}` after the bound variables is one pattern; several are
+alternatives (`forall i {a[i]} {b[i]} :: ...`). A pattern's terms are
+array reads (`a[i]`, `a[i + 1]`, `p.items[k]`) or calls of an
+uninterpreted or opaque spec fn (`mset(a, n)`), built only from reads,
+such calls, `+ - *`, variables and constants, and together they must
+name every bound variable (`{a[i]}` for `forall i, j` is an error: the
+solver would not know which `j` to take). A spec fn with a body is not
+a term the solver meets (it is replaced by its body), so it cannot be a
+trigger: make it `opaque`. Triggers never change what holds, only what
+the solver tries, so a trigger that rewriting makes invalid (a slice
+lowered to an `if`, `seq` slices) is quietly left out.
+
+### Opaque spec fns
+
+```tygin
+opaque spec fn sorted(a: arr(int), n: int) -> bool =
+  forall i, j {a[i], a[j]} :: 0 <= i && i <= j && j < n ==> a[i] <= a[j]
+
+lemma sorted_le(a: arr(int), n: int, i: int, j: int)
+  requires sorted(a, n) && 0 <= i && i <= j && j < n
+  ensures a[i] <= a[j]
+{
+  reveal sorted;
+}
+```
+
+An opaque spec fn is uninterpreted, like one without a body, except
+after the statement `reveal f;`, which assumes its definition (`forall
+args {f(args)} :: f(args) == body`). Code that only passes `sorted(a,
+n)` from one contract to the next then sends the solver no quantifier,
+and the few places that need the definition say so (a lemma, as above,
+or `reveal` at the start of a function that builds the fact). A
+`reveal` holds until the end of its path: inside an `assert ... by`
+block only there. `reveal` of a spec fn that is not opaque is an error.
+
+`examples/hints.tgn` uses all three.
+
 ## A full example
 
 `examples/sorted.tgn` has:
@@ -550,4 +629,13 @@ read is some value of the element type), so they have no multisets.
   the solver knows rounding only by its error bounds (see
   [Floats](floats.md#what-the-checker-knows-about-floats)).
 - Quantifier reasoning can fail (or be slow) where a human sees the proof
-  at once. Smaller, guarded invariants help.
+  at once. Smaller, guarded invariants help, and so do the
+  [proof hints](#proof-hints).
+- Triggers are terms of array reads and uninterpreted or opaque spec fn
+  calls only (no comparisons, `if`, `/`, `%`, bit operators or defined
+  spec fns), and the solver may still instantiate a quantifier from a
+  term it builds itself. A `reveal` cannot be undone in its path (put
+  it in an `assert ... by` block to limit it), an opaque spec fn's
+  definition is not available to the bodies of other spec fns, and
+  `assert ... by` drops every fact of its block, also ones a later proof
+  would have liked (call the lemma again there).

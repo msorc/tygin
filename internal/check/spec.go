@@ -27,13 +27,18 @@ type SpecDef struct {
 
 // apply builds the term for a use of the spec on args.
 func (s *SpecDef) apply(args []static.Term) static.Term {
-	if s.Body != nil {
+	if s.Body != nil && !s.Decl.Opaque { // an opaque one is a UF; 'reveal' states its definition (hints.go)
 		m := map[string]static.Term{}
 		for i, p := range s.Params {
 			m[p.ID] = args[i]
 		}
 		return static.Subst(s.Body, m)
 	}
+	return s.uf(args)
+}
+
+// uf is the uninterpreted function application of the spec on args.
+func (s *SpecDef) uf(args []static.Term) static.Term {
 	sorts := make([]static.Sort, len(s.Params))
 	for i, p := range s.Params {
 		sorts[i] = p.S
@@ -109,6 +114,10 @@ func (c *checker) elabSpec(d *syntax.FnDecl) *SpecDef {
 	}
 	if d.Ret == nil || len(d.Ret.Tys) != 1 {
 		errf(d.Pos, "a 'spec fn' must return one 'int', 'bool', 'arr(int)' or 'arr(bool)'")
+	}
+	if d.Opaque && d.Body == nil {
+		throw(diag.Errorf(d.Pos, "an 'opaque spec fn' needs a body: 'reveal %s;' states it", d.Name).
+			Note("a spec fn without a body is uninterpreted already; drop 'opaque'"))
 	}
 	s := &SpecDef{Decl: d, Ret: c.specSort(d.Ret.Tys[0], "the result of a 'spec fn'")}
 	names := map[string]sym{}
@@ -207,14 +216,39 @@ func quant(e *syntax.QuantE, look lookupFn, implicit implicitFn) static.Term {
 		vars[i] = &static.Var{ID: boundID(), Display: n, S: s}
 		inner[n] = sym{term: vars[i]}
 	}
-	body := conv(e.Body, func(n string) (sym, bool) {
+	lookIn := func(n string) (sym, bool) {
 		if s, ok := inner[n]; ok {
 			return s, true
 		}
 		return look(n)
-	}, implicit)
+	}
+	body := conv(e.Body, lookIn, implicit)
 	wantSort(e.Body, body, static.SBool)
-	return &static.Quant{All: e.All, Vars: vars, Body: body}
+	q := &static.Quant{All: e.All, Vars: vars, Body: body}
+	for _, g := range e.Triggers {
+		q.Triggers = append(q.Triggers, trigger(g, vars, lookIn, implicit))
+	}
+	return q
+}
+
+// trigger converts one trigger group '{a[i], f(j)}' of a quantifier
+// over vars, and checks that the solver can use it as a pattern.
+func trigger(g []syntax.Expr, vars []*static.Var, look lookupFn, implicit implicitFn) []static.Term {
+	ts := make([]static.Term, len(g))
+	for i, x := range g {
+		ts[i] = conv(x, look, implicit)
+		if call, ok := x.(*syntax.CallE); ok {
+			if _, uf := ts[i].(*static.UF); !uf {
+				throw(diag.Errorf(x.Info().Pos, "'%s' cannot be a trigger: a spec fn with a body is replaced by its body at each use", format.ExprString(x)).
+					Note("declare it 'opaque spec fn %s' (then 'reveal %s;' where its definition is needed), or use an array read or an uninterpreted spec fn", call.Name, call.Name))
+			}
+		}
+	}
+	if why := static.TriggerOK(vars, ts); why != "" {
+		throw(diag.Errorf(g[0].Info().Pos, "this trigger cannot be used: %s", why).
+			Note("a trigger lists terms of the body, like 'forall i {a[i]} :: 0 <= i && i < n ==> a[i] > 0': the solver uses the quantifier for each such term it meets, so together they must name every bound variable"))
+	}
+	return ts
 }
 
 // staticOnly converts a static-only expression (a quantifier or a spec

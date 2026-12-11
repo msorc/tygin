@@ -1,0 +1,7 @@
+// expect: 'twice(i)' cannot be a trigger: a spec fn with a body is replaced by its body
+// A defined spec fn is expanded at each use: it is not a term the solver meets.
+spec fn twice(x: int) -> int = x + x
+
+fn main() {
+  assert forall i {twice(i)} :: twice(i) == i + i;
+}

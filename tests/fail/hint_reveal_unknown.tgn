@@ -1,0 +1,7 @@
+// expect: 'reveal' takes an opaque spec fn, and 'sq' is not a spec fn
+fn sq(x: int) -> int requires -1000 < x && x < 1000 = x * x
+
+fn main() {
+  reveal sq;
+  println(sq(3));
+}

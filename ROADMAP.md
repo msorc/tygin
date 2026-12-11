@@ -23,6 +23,5 @@ or becomes a general-purpose language that also verifies.
    (of 150 at the start of this round) still start with `overflow off`;
    what remains is bounding more of those, a release with warnings,
    then `check` as the default (`docs/language/overflow.md`).
-4. **Tooling.** Proofs stable across solver versions,
-   with proof hints; Windows and
+4. **Tooling.** Windows and
    cross-compilation.

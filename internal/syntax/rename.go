@@ -273,6 +273,11 @@ func walk(e Expr, f func(Expr)) {
 			walk(fi.Val, f)
 		}
 	case *QuantE:
+		for _, g := range e.Triggers {
+			for _, x := range g {
+				walk(x, f)
+			}
+		}
 		walk(e.Body, f)
 	case *MatchE:
 		walk(e.Scrut, f)
@@ -297,6 +302,11 @@ func walk(e Expr, f func(Expr)) {
 				walk(s.Val, f)
 			case *AssertS:
 				walk(s.Cond, f)
+				if s.By != nil {
+					walk(s.By, f)
+				}
+			case *RevealS:
+				walk(s.Fn, f)
 			case *AssignIdxS:
 				walk(s.Arr, f)
 				walk(s.Idx, f)

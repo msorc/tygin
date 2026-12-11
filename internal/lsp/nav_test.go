@@ -230,6 +230,34 @@ fn main() { println(mix(6, 3)); }
 	eq("closure parameter", c.refs(uri, at(t, prog, "|x", 0, 1), true), "main.tgn:2:11", "main.tgn:2:19")
 }
 
+// Proof hints: a trigger's names are the quantifier's bound vars, and
+// 'reveal f' names the spec fn f.
+func TestReferencesProofHints(t *testing.T) {
+	needZ3(t)
+	const prog = `opaque spec fn sq(x: int) -> int = x * x
+spec fn pos(a: arr(int), n: int) -> bool = forall i {a[i]} :: 0 <= i && i < n ==> a[i] > 0
+fn main() {
+  assert sq(3) == 9 by {
+    reveal sq;
+  }
+}
+`
+	dir := t.TempDir()
+	uri := pathToURI(filepath.Join(dir, "main.tgn"))
+	c, _ := startServer(t)
+	c.call("initialize", map[string]any{"capabilities": map[string]any{}})
+	c.open(uri, prog)
+	eq := func(what string, got []string, want ...string) {
+		t.Helper()
+		if strings.Join(got, " ") != strings.Join(want, " ") {
+			t.Errorf("%s: got %v, want %v", what, got, want)
+		}
+	}
+	eq("bound var in a trigger", c.refs(uri, at(t, prog, "i {", 0, 0), true), "main.tgn:1:50", "main.tgn:1:55", "main.tgn:1:67", "main.tgn:1:72", "main.tgn:1:84")
+	eq("array in a trigger", c.refs(uri, at(t, prog, "a: arr", 0, 0), true), "main.tgn:1:12", "main.tgn:1:53", "main.tgn:1:82")
+	eq("revealed spec fn", c.refs(uri, at(t, prog, "sq(x", 0, 0), true), "main.tgn:0:15", "main.tgn:3:9", "main.tgn:4:11")
+}
+
 // Tuple parameters and nested tuple patterns bind plain locals; the
 // implicit indices inside a tuple type are the function's.
 func TestReferencesTuples(t *testing.T) {

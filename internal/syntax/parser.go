@@ -535,6 +535,13 @@ func (p *parser) decl1() *FnDecl {
 		}
 		d.Checked, d.Trusted = t.Text == "checked", t.Text == "trusted"
 		t = p.next()
+	} else if t.Kind == Ident && t.Text == "opaque" {
+		if !p.is("spec") {
+			panic(bail{diag.Errorf(p.peek().Pos, "'opaque' applies only to 'spec fn', found %s", p.peek()).
+				Note("write 'opaque spec fn name(...) -> T = body', and 'reveal name;' where its definition is needed")})
+		}
+		d.Opaque = true
+		t = p.next()
 	}
 	switch {
 	case t.Kind == Keyword && t.Text == "extern":
@@ -1097,8 +1104,24 @@ func (p *parser) block() *BlockE {
 			b.Stmts = append(b.Stmts, &ContinueS{Pos: t.Pos})
 		case p.is("assert") || p.is("assume"):
 			s := &AssertS{Pos: t.Pos, Assume: p.next().Text == "assume", Cond: p.expr()}
-			p.expect(";")
+			if by := p.peek(); by.Kind == Ident && by.Text == "by" && p.peekN(1).Text == "{" {
+				// 'assert e by { proof steps }' ('by' is contextual)
+				if s.Assume {
+					p.fail(by, "'assume' takes no proof: only 'assert e by { ... }' does")
+				}
+				p.next()
+				s.By = p.block()
+				p.accept(";")
+			} else {
+				p.expect(";")
+			}
 			b.Stmts = append(b.Stmts, s)
+		case t.Kind == Ident && t.Text == "reveal" && p.peekN(1).Kind == Ident && p.peekN(2).Text == ";":
+			// 'reveal f;' ('reveal' is contextual)
+			p.next()
+			n := p.next()
+			p.expect(";")
+			b.Stmts = append(b.Stmts, &RevealS{Pos: t.Pos, Fn: &VarE{Node: Node{Pos: n.Pos}, Name: n.Text}})
 		default:
 			if t.Kind == Ident && t.Text == "return" && p.peekN(1).Text != "=" {
 				p.fail(t, "Tygin has no 'return': a function's result is the last expression of its body, written without ';' (choose it with if/else or match, end a loop with 'break', or pass an Err on early with '?')")
@@ -1433,6 +1456,19 @@ func (p *parser) primary() Expr {
 			if !p.accept(",") {
 				break
 			}
+		}
+		for p.is("{") {
+			// a trigger: '{a[i], f(j)}' is one (multi-)pattern
+			p.next()
+			var g []Expr
+			for {
+				g = append(g, p.expr())
+				if !p.accept(",") {
+					break
+				}
+			}
+			p.expect("}")
+			q.Triggers = append(q.Triggers, g)
 		}
 		p.expect("::")
 		q.Body = p.expr()

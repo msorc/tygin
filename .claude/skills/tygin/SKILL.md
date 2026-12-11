@@ -61,6 +61,10 @@ Overflow warnings do not fail the check; bound operands with `requires`. Many ex
 When stuck on a proof, see [references/diagnostics.md](references/diagnostics.md):
 it maps each message to its usual fix and lists debugging moves
 (`assert` to locate the gap, strengthen the invariant, add an `ensures`).
+For slow or flaky quantifier proofs use the proof hints (`assert P by {
+lemma(x); }`, triggers `forall k {a[k]} :: ...`, `opaque spec fn` +
+`reveal f;`; [references/syntax.md](references/syntax.md#proof-hints)) and
+find them with `tygin check -stability 5 prog.tgn`.
 
 ## Mental model
 

@@ -582,6 +582,9 @@ func (p *printer) fnHead(d *syntax.FnDecl) (string, []string) {
 	if d.Trusted {
 		b.WriteString("trusted ")
 	}
+	if d.Opaque {
+		b.WriteString("opaque ")
+	}
 	b.WriteString(d.Kind.String() + " " + d.Name)
 	if sp := append(append([]syntax.StaticParam(nil), d.TypeParams...), d.StaticParams...); len(sp) > 0 {
 		b.WriteString("[" + staticParams(sp) + "]")
@@ -950,7 +953,14 @@ func (p *printer) stmt(s syntax.Stmt, lastNoResult bool, nxt any) {
 			p.write("assert ")
 		}
 		p.expr(s.Cond)
+		if s.By != nil {
+			p.write(" by ")
+			p.block(s.By, false)
+			break
+		}
 		p.write(";")
+	case *syntax.RevealS:
+		p.write("reveal " + s.Fn.Name + ";")
 	case *syntax.ExprS:
 		p.exprWrap(s.X)
 		if !isBlockLike(s.X) || p.lay.Parens[s.X] || lastNoResult || startsWithMinus(nxt) {
@@ -1330,6 +1340,16 @@ func (p *printer) bare(e syntax.Expr) {
 			if e.Sorts[i] != "int" {
 				p.write(": " + e.Sorts[i])
 			}
+		}
+		for _, g := range e.Triggers {
+			p.write(" {")
+			for i, x := range g {
+				if i > 0 {
+					p.write(", ")
+				}
+				p.expr(x)
+			}
+			p.write("}")
 		}
 		p.write(" :: ")
 		p.expr(e.Body)

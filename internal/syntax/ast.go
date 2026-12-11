@@ -233,7 +233,10 @@ type (
 		Vars   []string
 		Sorts  []string // "int" or "bool"
 		VarPos []diag.Pos
-		Body   Expr
+		// Triggers are the instantiation patterns 'forall i {a[i]} {f(i)}
+		// :: body': each brace group is one (multi-)pattern.
+		Triggers [][]Expr
+		Body     Expr
 	}
 	// MatchE takes an enum value apart: match e { V(x, y) => ..., _ => ... }
 	MatchE struct {
@@ -350,6 +353,10 @@ type (
 		Pos    diag.Pos
 		Cond   Expr
 		Assume bool
+		// By is the proof of 'assert e by { ... }': proof steps (lemma
+		// calls, asserts, ghost lets, reveals) whose facts help prove e
+		// and are dropped after it (only e is kept).
+		By *BlockE
 	}
 	AssignIdxS struct {
 		Pos           diag.Pos
@@ -470,6 +477,16 @@ type ReturnS struct {
 }
 
 func (s *ReturnS) StmtPos() diag.Pos { return s.Pos }
+
+// RevealS is 'reveal f;': the definition of the opaque spec fn f holds
+// from here on in this path (inside an 'assert ... by' block: only
+// there). Erased.
+type RevealS struct {
+	Pos diag.Pos
+	Fn  *VarE
+}
+
+func (s *RevealS) StmtPos() diag.Pos { return s.Pos }
 
 // BreakS leaves the innermost loop: break;  ContinueS starts its next
 // iteration: continue;
@@ -670,6 +687,9 @@ type FnDecl struct {
 	// unproved). See docs/language/gradual.md.
 	Checked bool
 	Trusted bool
+	// Opaque marks 'opaque spec fn': uninterpreted except after
+	// 'reveal f;' (check/spec.go).
+	Opaque bool
 	// Convert marks 'convert fn': the conversion between two error
 	// types that '?' applies when an operand's error type differs from
 	// the function's (check/convert.go).

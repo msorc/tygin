@@ -1,0 +1,10 @@
+// expect: the trigger does not mention the bound variable 'j'
+// A trigger must name every bound variable: the solver would not know
+// which j to instantiate with.
+spec fn ordered(a: arr(int), n: int) -> bool = forall i, j {a[i]} :: 0 <= i && i <= j && j < n ==> a[i] <= a[j]
+
+fn main() {
+  let a = arr_new(2, 0);
+  assert ordered(a, 2);
+  free(a);
+}

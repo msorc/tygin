@@ -1,0 +1,7 @@
+// expect: 'sq' is not opaque: its definition is known everywhere
+spec fn sq(x: int) -> int = x * x
+
+fn main() {
+  reveal sq;
+  assert sq(3) == 9;
+}

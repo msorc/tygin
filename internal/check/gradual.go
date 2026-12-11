@@ -44,7 +44,7 @@ func (fs *fstate) proveCheck(goal static.Term, pos diag.Pos, msg string, flag *b
 	if !fs.checked || fs.ghost || fs.erased > 0 {
 		return fs.prove(goal, pos, msg, notes...)
 	}
-	r, _, err := fs.c.solver.Check(fs.vars, fs.hyps, goal)
+	r, _, err := fs.solve(goal, pos, msg) // stability.go
 	if err != nil {
 		throw(diag.Errorf(pos, "SMT solver error: %v", err))
 	}

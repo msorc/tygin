@@ -1,0 +1,61 @@
+overflow check
+// Proof hints: ways to keep a proof easy for the solver, and stable
+// across solver versions (docs/language/specs.md, "Proof hints").
+
+// An opaque spec fn: everywhere but after 'reveal sorted;' it is an
+// unknown fact, so the queries that only pass it on carry no quantifier.
+// Its trigger {a[i], a[j]}: the solver instantiates the 'forall' with
+// pairs of reads of a that it meets, and with nothing else.
+opaque spec fn sorted(a: arr(int), n: int) -> bool =
+  forall i, j {a[i], a[j]} :: 0 <= i && i <= j && j < n ==> a[i] <= a[j]
+
+// A trigger on a plain spec fn's quantifier.
+spec fn all_below(a: arr(int), n: int, m: int) -> bool =
+  forall k {a[k]} :: 0 <= k && k < n ==> a[k] < m
+
+// The one place that needs the definition of 'sorted'.
+lemma sorted_le(a: arr(int), n: int, i: int, j: int)
+  requires sorted(a, n) && 0 <= i && i <= j && j < n
+  ensures a[i] <= a[j]
+{
+  reveal sorted;
+}
+
+fn is_sorted(a: &arr(int, n)) -> bool ensures result ==> sorted(a, n) {
+  reveal sorted;  // from here on in this body, 'sorted' is its definition
+  var ok = true;
+  for i in 1..n invariant ok ==> sorted(a, i) {
+    if a[i - 1] > a[i] {
+      ok = false;
+    }
+  }
+  ok
+}
+
+fn fill(a: &arr(int, n), m: int) requires m > 0 ensures all_below(a, n, m) {
+  for i in 0..n invariant all_below(a, i, m) {
+    a[i] = i % m;
+  }
+}
+
+fn main() {
+  let a = arr_new(4, 0);
+  for i in 0..4 invariant forall k {a[k]} :: 0 <= k && k < i ==> a[k] == k {
+    a[i] = i;
+  }
+  if is_sorted(a) {
+    // The lemma's facts prove the assertion and are dropped after it:
+    // only 'a[0] <= a[3]' reaches the rest of the body.
+    assert a[0] <= a[3] by {
+      sorted_le(a, 4, 0, 3);
+    }
+    println("sorted");
+  }
+  fill(a, 3);
+  assert a[2] < 3 by {
+    ghost let s = a;
+    assert all_below(s, 4, 3);
+  }
+  println(a[2]);
+  free(a);
+}

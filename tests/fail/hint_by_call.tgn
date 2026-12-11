@@ -1,0 +1,10 @@
+// expect: 'bump' is not a lemma: an 'assert ... by' block calls only lemmas and axioms
+fn bump(x: int) -> int requires x < 100 ensures result == x + 1 = x + 1
+
+fn main() {
+  let x = 3;
+  assert x > 0 by {
+    bump(x);
+  }
+  println(x);
+}

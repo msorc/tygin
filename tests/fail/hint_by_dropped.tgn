@@ -1,0 +1,16 @@
+// expect: assertion may not hold
+// The facts of an 'assert ... by' block (here the axiom's second
+// ensures) prove its assertion and are dropped after it: only the
+// assertion stays, so 'g(x) > 0' needs a call of its own.
+spec fn f(x: int) -> int
+spec fn g(x: int) -> int
+
+axiom both(x: int) ensures f(x) > 0 && g(x) > 0
+
+fn main() {
+  let x = 3;
+  assert f(x) > 0 by {
+    both(x);
+  }
+  assert g(x) > 0;
+}

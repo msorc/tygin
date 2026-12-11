@@ -775,7 +775,7 @@ func (fs *fstate) proveWhy(goal static.Term, pos diag.Pos, msg string, why *fail
 	if fs.trusted && fs.contract {
 		return false // a trusted fn's own contract: not proved, not reported, trusted by callers
 	}
-	r, model, err := fs.c.solver.Check(fs.vars, fs.hyps, goal)
+	r, model, err := fs.solve(goal, pos, msg) // stability.go
 	if err != nil {
 		throw(diag.Errorf(pos, "SMT solver error: %v", err))
 	}
@@ -1075,6 +1075,11 @@ func walkExpr(e syntax.Expr, f func(syntax.Expr)) {
 			walkExpr(fi.Val, f)
 		}
 	case *syntax.QuantE:
+		for _, g := range e.Triggers {
+			for _, x := range g {
+				walkExpr(x, f)
+			}
+		}
 		walkExpr(e.Body, f)
 	case *syntax.MatchE:
 		walkExpr(e.Scrut, f)
@@ -1097,6 +1102,11 @@ func walkExpr(e syntax.Expr, f func(syntax.Expr)) {
 				walkExpr(s.Val, f)
 			case *syntax.AssertS:
 				walkExpr(s.Cond, f)
+				if s.By != nil {
+					walkExpr(s.By, f)
+				}
+			case *syntax.RevealS:
+				walkExpr(s.Fn, f)
 			case *syntax.AssignIdxS:
 				walkExpr(s.Arr, f)
 				walkExpr(s.Idx, f)

@@ -69,7 +69,12 @@ fn gray_step(i: int) -> (d: int)
 // only its low 8 bits.
 fn xorshift(x: u64) -> u64 ensures x != 0 ==> result != 0 {
   let a = x ^ wrap_u64(x << 13);
+  // One step per shift: proved at once under every solver seed, where
+  // the whole chain in one goal took the 5 s timeout under some seeds
+  // before the bit-vector retry proved it ('tygin check -stability').
+  assert x != 0 ==> a != 0;
   let b = a ^ (a >> 7);
+  assert a != 0 ==> b != 0;
   b ^ wrap_u64(b << 17)
 }
 fn mix_byte(h: u64, b: u8) -> (r: u64)

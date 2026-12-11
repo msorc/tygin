@@ -1156,6 +1156,64 @@ hold; split it) or gave up at once (quantifiers, nonlinear arithmetic):
 the solver's `:reason-unknown` tells them apart. Floats get their own
 sort and per-query facts about rounding (see Floats below).
 
+Proof hints give the program a say in how the solver searches, which is
+what changes between solver versions. `assert e by { steps }` checks
+the steps (only lemma and axiom calls, asserts, ghost lets and reveals:
+nothing that runs), proves `e` with their facts, then truncates the path
+facts back to before the steps and assumes `e`: a lemma used for one
+step stops weighing on every later query of the function, which is
+where the instability of long bodies with many lemma calls comes from.
+Triggers are written `forall i {a[i]} :: body`, braces between the
+bound variables and `::`, one group per multi-pattern, as in Dafny's
+`{:trigger}` without the attribute word (`{` cannot follow a bound
+variable otherwise, so it needs no keyword, and the parser, formatter
+and the language server's lexical scopes see a balanced group). They
+become Z3 `:pattern`s. The checker accepts only what Z3 takes without a
+warning (a warning would corrupt the answer read from the pooled
+process): terms that are array reads or uninterpreted applications, made
+of reads, stores, uninterpreted applications and `+ - *`, covering every
+bound variable; a spec fn with a body is not a term the solver ever
+sees (it is substituted), so it is rejected with a pointer to `opaque`.
+Rewrites (substitution, the b2i and slice lowering) carry triggers
+along, and `Quant.SMT` leaves out a group that stopped being valid
+(a slice read lowered to an `if`): dropping a trigger is always sound,
+it only lets the solver choose. `opaque spec fn f` is the uninterpreted
+function of a spec fn with a body; `reveal f;` assumes `forall args
+{f(args)} :: f(args) == body` as a path fact, so it lasts to the end of
+the path, or of the `by` block it is in (the same truncation), and needs
+no scoping machinery of its own. Opaque functions keep quantified
+definitions out of every query that only passes the fact along, the
+usual cause of matching loops in big contexts.
+
+Proof stability is measured, not hoped for. `tygin check -stability N`
+checks a file N times with the solver perturbed the way a new version
+or an unrelated edit perturbs it: run k sets Z3's `smt.random_seed` and
+`sat.random_seed` to k and asserts the facts of every query in an order
+shuffled by k (a function of k and the count, so a query is one text per
+run); run 0 is the plain configuration. `check.Observe` sees every
+obligation's position, message, goal, answer and time; an obligation
+whose answer differs between runs is brittle (exit 1), one whose time
+varies widely is slow. The solver's version is part of the disk cache's
+key, `tygin version` and `check -v` print it next to the version the
+repository is tested with, and `TestQueriesDeterministic` checks that a
+query's text never depends on map order or scheduling (each file is
+checked twice and the multisets of query hashes compared).
+
+Measured with Z3 4.16.0 over every file of `examples/`, `apps/` and
+`std/` (112 files, about 19,800 distinct obligations, 32 CPUs): no
+obligation is brittle, with 5 seeds and again with 10. One was slow:
+`xorshift`'s `ensures` in `examples/bit_identities.tgn` took the 5 s
+timeout in the integer encoding under seeds 2 and 4 (0.03 s otherwise)
+before the bit-vector retry proved it, so its answer was stable but a
+solver change could have made it fail; one `assert` per shift makes
+each step instant under every seed (now at most 0.19 s over 10 seeds).
+The longest obligation left takes 0.68 s (`std/tz.tgn`); the ones whose
+time varies more than 5 times stay under 0.35 s (`utf8_append`'s
+`ensures` in `std/utf8.tgn`, 0.04 s to 0.24 s, and a few `std/hashmap`
+and `std/map` goals checked through `examples/collections.tgn`, which
+vary with the machine's load). Checking all 112 files 10 times each
+takes about 250 s (5 runs: about 130 s).
+
 ## Concurrency
 
 `spawn f(args)` starts a green thread on an M:N runtime in C: one worker

@@ -33,6 +33,8 @@ ordinary names):
 | `trusted` | `trusted fn f(...)` | a checked fn whose own contract is not proved; may use `assume` ([Gradual](language/gradual.md)) |
 | `convert` | `convert fn f(e: E1) -> E2 = ..` | the conversion `?` applies from errors of type `E1` to `E2` ([Errors](language/errors.md#converting-errors)) |
 | `ghost` | `ghost let s = a;`, `ghost var k = 0;`, `ghost k = k + 1;` | a proof-only name or var and its assignment, erased ([Proofs](language/proofs.md#ghost-lets)) |
+| `opaque`, `reveal` | `opaque spec fn f(..) = ..`, `reveal f;` | a spec fn known only where revealed ([Specs](language/specs.md#opaque-spec-fns)) |
+| `by` | `assert P by { .. }` | proof steps whose facts are dropped after `P` ([Specs](language/specs.md#assert-by)) |
 | `in`, `rev`, `step` | `for i in lo..hi rev step 2` | loop ranges ([Loops](language/loops.md#for)) |
 | `result` | in `ensures` | the function's result, when it has no name |
 | `old` | `old(a)` in `ensures` and bodies | an array's contents on entry ([Specs](language/specs.md#calls-and-olda)) |
@@ -149,6 +151,7 @@ their length (`len(s)`, `s[i..j]`): `sorted(a[lo..hi])` passes `hi - lo` along.
 | `lemma l(..) requires P ensures Q { .. }` | a proved, erased fact; called like a function | [Proofs](language/proofs.md#lemmas) |
 | `axiom a(..) requires P ensures Q` | a trusted fact | [Proofs](language/proofs.md#axioms) |
 | `spec fn sorted(a: arr(int), n: int) -> bool = ..` | a proof-only function; without `=`, uninterpreted | [Specs](language/specs.md#spec-fn) |
+| `opaque spec fn f(..) -> T = ..` | uninterpreted except after `reveal f;` | [Specs](language/specs.md#opaque-spec-fns) |
 | `enum E { A, B }` | a simple enum (tag-indexed) | [Enums](language/enums.md) |
 | `enum E(i: bool, n: nat) { V(x: int) where P, .. }` | an indexed enum with payloads and `where` facts | [Enums](language/enums.md#indexed-enums) |
 | `enum list(n: nat) { Nil where n == 0, Cons(h: int, t: list(m)) where n == m + 1 }` | a recursive (linear, heap) enum | [Recursive enums](language/recursive-types.md) |
@@ -180,6 +183,9 @@ their length (`len(s)`, `s[i..j]`): `sorted(a[lo..hi])` passes `hi - lo` along.
 | `ghost let s = e;` | proof-only snapshot or value | [Proofs](language/proofs.md#ghost-lets) |
 | `ghost var k = e; ghost k = e2;` | a proof-only var and its (erased) assignment | [Proofs](language/proofs.md#ghost-vars) |
 | `assert P;` | proved, erased | [Proofs](language/proofs.md#assert) |
+| `assert P by { lemma(..); .. }` | proved with the block's facts (lemma calls, asserts, ghost lets, reveals), which are dropped after it | [Specs](language/specs.md#assert-by) |
+| `reveal f;` | the definition of the opaque spec fn `f` holds from here (in a `by` block: only there) | [Specs](language/specs.md#opaque-spec-fns) |
+| `forall i, j {a[i], a[j]} :: P` | a quantifier with a trigger: the terms that instantiate it | [Specs](language/specs.md#triggers) |
 | `assume P;` | trusted (in a `trusted fn` only) | [Gradual](language/gradual.md) |
 | `if c { .. } else { .. }` | an expression; each branch knows `c` or `!c` | [Basics](language/basics.md) |
 | `match e { V(x) => .., W => .., _ => .. }` | exhaustive: a missing arm must be proved unreachable | [Enums](language/enums.md#match) |
@@ -391,7 +397,9 @@ records whose fields have it), `Copy` (no linear parts), `Show` (`print`,
 
 | Command | Does |
 |---|---|
-| `tygin check FILE.tgn` | verify (a file without `fn main` is checked as a library) |
+| `tygin check FILE.tgn` | verify (a file without `fn main` is checked as a library); `-v` prints the solver's version |
+| `tygin check -stability N FILE.tgn` | prove every obligation under N solver seeds (shuffled facts, no disk cache) and list the brittle (answer varies; exit 1) and slow ones ([Tooling](tooling.md#proof-stability)) |
+| `tygin version` | tygin's revision, the solver's version and the version tested |
 | `tygin run FILE.tgn [-- ARGS]` | verify, build with `cc -O2`, run |
 | `tygin build FILE.tgn [-o OUT]` | verify and build a binary |
 | `tygin emit-c FILE.tgn` | print the generated C |

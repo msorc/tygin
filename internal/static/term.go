@@ -196,6 +196,12 @@ type Quant struct {
 	All  bool
 	Vars []*Var
 	Body Term
+	// Triggers are the user's instantiation patterns ('forall i {a[i]}
+	// :: ...', trigger.go): each group is one multi-pattern, sent to the
+	// solver as ':pattern'. A group that is no longer a valid pattern
+	// after rewriting (TriggerOK) is left out, which only lets the
+	// solver choose its own.
+	Triggers [][]Term
 }
 
 func (*Quant) Sort() Sort { return SBool }
@@ -208,7 +214,7 @@ func (q *Quant) SMT() string {
 	if q.All {
 		k = "forall"
 	}
-	return fmt.Sprintf("(%s (%s) %s)", k, strings.Join(parts, " "), q.Body.SMT())
+	return fmt.Sprintf("(%s (%s) %s)", k, strings.Join(parts, " "), q.patterned(q.Body.SMT()))
 }
 func (q *Quant) String() string {
 	vars, body := q.renamed()
@@ -220,7 +226,7 @@ func (q *Quant) String() string {
 	if q.All {
 		k = "forall"
 	}
-	return fmt.Sprintf("%s %s :: %s", k, strings.Join(parts, ", "), body) // in parentheses as an operand (wrap)
+	return fmt.Sprintf("%s %s%s :: %s", k, strings.Join(parts, ", "), q.triggerText(vars), body) // in parentheses as an operand (wrap)
 }
 
 // renamed gives the bound variables and body for printing. A bound
@@ -711,7 +717,8 @@ func Subst(t Term, m map[string]Term) Term {
 		}
 		return rebuild(t.Op, args)
 	case *Quant:
-		return &Quant{All: t.All, Vars: t.Vars, Body: Subst(t.Body, m)}
+		return &Quant{All: t.All, Vars: t.Vars, Body: Subst(t.Body, m),
+			Triggers: mapTriggers(t.Triggers, func(x Term) Term { return Subst(x, m) })}
 	case *UF:
 		args := make([]Term, len(t.Args))
 		for i, a := range t.Args {
@@ -773,6 +780,11 @@ func FreeVars(t Term, out map[string]*Var) {
 	case *Quant:
 		inner := map[string]*Var{}
 		FreeVars(t.Body, inner)
+		for _, g := range t.Triggers {
+			for _, x := range g {
+				FreeVars(x, inner)
+			}
+		}
 		for _, v := range t.Vars {
 			delete(inner, v.ID)
 		}
@@ -796,5 +808,10 @@ func walk(t Term, f func(Term)) {
 		}
 	case *Quant:
 		walk(t.Body, f)
+		for _, g := range t.Triggers {
+			for _, x := range g {
+				walk(x, f)
+			}
+		}
 	}
 }

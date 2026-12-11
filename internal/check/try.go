@@ -304,7 +304,11 @@ func (ds *desugarer) stmt(s syntax.Stmt, bs *[]tryBind) {
 			ds.inLoop(m)
 		}
 	case *syntax.AssertS:
-		walkExpr(s.Cond, func(x syntax.Expr) {
+		var by syntax.Expr = s.Cond
+		if s.By != nil {
+			by = &syntax.TupleE{Elems: []syntax.Expr{s.Cond, s.By}} // both parts, one walk
+		}
+		walkExpr(by, func(x syntax.Expr) {
 			if t, ok := x.(*syntax.TryE); ok && t.Bad == nil {
 				t.Bad = diag.Errorf(t.Pos, "'?' cannot be used in an 'assert': asserts are erased and never run").
 					Note("bind the value first: let v = e?; assert ...")

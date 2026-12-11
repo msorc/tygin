@@ -55,6 +55,12 @@ error: array index may be out of bounds
    && a[n - 1 - k] == ...` over `0 <= k < i`): the solver instantiates
    on terms it sees, so the second form can time out on goals about the
    far end.
+7. **Slow or flaky proofs** (pass on one machine, time out on another;
+   `tygin check -stability 5 f.tgn` lists them): name the quantifier's
+   trigger (`forall k {a[k]} :: ...`), make a big definition `opaque
+   spec fn` and `reveal` it only where needed, and wrap a lemma call
+   used for one fact in `assert P by { lemma(..); }` so its facts do not
+   reach later goals.
 
 ## Proof failures
 
@@ -68,6 +74,10 @@ error: array index may be out of bounds
 | `precondition of 'f' may not hold` | A `requires` of `f` is not proved at this call (the note shows it, `(line N)`) | Establish it before the call; propagate it as your own `requires` |
 | `postcondition may not hold` | The body does not prove the `ensures` on some path | Read the counterexample for the path; fix code or weaken/strengthen invariants |
 | `assertion may not hold` | `assert P` not provable | See "Debugging" above |
+| `this trigger cannot be used: ...` | A `{...}` trigger is not a pattern the solver takes | Use array reads or opaque/uninterpreted spec fn calls that together name every bound variable |
+| `'f(i)' cannot be a trigger: a spec fn with a body is replaced by its body` | Defined spec fns are expanded | Declare it `opaque spec fn` (and `reveal f;` where its body is needed) |
+| `an 'assert ... by' block holds only proof steps` / `'f' is not a lemma` | The block is erased | Only lemma/axiom calls, `assert`, `ghost let`, `reveal` there |
+| `'f' is not opaque` | `reveal` of a plain spec fn | Its body is already known; drop the `reveal` or make it `opaque` |
 | `the loop invariant may not hold when the loop starts` | Initial values violate it | Fix initial values or the invariant (e.g. `i = 1` vs `0 <= i <= n` with `n = 0`) |
 | `the loop invariant may not be preserved by the loop body` | Some iteration breaks it (in a `for`, the note "the next iteration has 'i' one larger" means it is proved for `i + 1`) | The counterexample is one iteration's start state; strengthen the invariant with what makes the step work, or fix the body (e.g. `read_byte() % 10` can be `-1`) |
 | `cannot show this loop terminates` | The `decreases` measure does not shrink on some path; notes name the path (`on the path where ...`, `at the 'continue' on line 5`) | Change the counter on that path, or `break`. Counting up: `decreases n - i` |

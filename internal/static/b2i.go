@@ -78,7 +78,7 @@ func lowerB2I(t Term) Term {
 		n.Args = args
 		return &n
 	case *Quant:
-		return &Quant{All: t.All, Vars: t.Vars, Body: lowerB2I(t.Body)}
+		return &Quant{All: t.All, Vars: t.Vars, Body: lowerB2I(t.Body), Triggers: mapTriggers(t.Triggers, lowerB2I)}
 	}
 	return t
 }

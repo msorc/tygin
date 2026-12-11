@@ -1,0 +1,6 @@
+// expect: 'opaque' applies only to 'spec fn'
+opaque fn sq(x: int) -> int requires -1000 < x && x < 1000 = x * x
+
+fn main() {
+  println(sq(3));
+}

@@ -65,6 +65,7 @@ go test ./...
 | Linear arrays | `arr(T, n)` is owned and must be freed, returned or passed on exactly once |
 | Borrowing | `&arr(T, n)` lets a function read and write an array without consuming it |
 | Proofs | `lemma` (checked, erased), `axiom` (trusted), `assert` (static, erased) |
+| Proof hints | `assert P by { lemma(x); }` (the lemma's facts prove `P`, then are dropped), triggers `forall i {a[i]} :: ...`, `opaque spec fn` + `reveal f;`; `tygin check -stability 5 f.tgn` finds proofs that depend on the solver's luck ([docs/language/specs.md](docs/language/specs.md#proof-hints)) |
 | Path sensitivity | `if`, `&&` and `||` add facts on each path, so `i < n && a[i] > 0` is safe |
 | Static arguments | `f[k = 3]()` when an index can't be inferred |
 | Linear records | `type order(s: State, p) requires p >= 0 { id: int, state: State(s), price: int(p) }`, with indices, an invariant, and use-exactly-once semantics |

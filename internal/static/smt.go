@@ -53,6 +53,17 @@ type Solver struct {
 	cacheDir string
 	// OneShot disables the process pool: every query starts a solver.
 	OneShot bool
+	// Seed, when not 0, perturbs every query the way another solver
+	// version might (stability.go): the solver's random seeds are set to
+	// it and the facts are asserted in an order shuffled by it. Such
+	// answers never go to the disk cache.
+	Seed int
+	// OnQuery, when set, sees the canonical text of every query asked
+	// (cache hits too), for tests that compare runs.
+	OnQuery func(script string)
+
+	versionOnce sync.Once
+	version     string
 }
 
 // Queries is the number of obligations sent to the solver (cache misses).
@@ -110,7 +121,7 @@ type proc struct {
 
 const doneMark = "<<tygin-done>>"
 
-func startProc(path string, timeoutMs int) (*proc, error) {
+func startProc(path string, timeoutMs, seed int) (*proc, error) {
 	cmd := exec.Command(path, "-in", "-smt2")
 	in, err := cmd.StdinPipe()
 	if err != nil {
@@ -125,7 +136,7 @@ func startProc(path string, timeoutMs int) (*proc, error) {
 		return nil, err
 	}
 	p := &proc{cmd: cmd, in: in, out: bufio.NewReader(out),
-		opts: fmt.Sprintf("(set-option :print-success false)\n(set-option :produce-models true)\n(set-option :timeout %d)\n", timeoutMs)}
+		opts: fmt.Sprintf("(set-option :print-success false)\n(set-option :produce-models true)\n(set-option :timeout %d)\n%s", timeoutMs, seedOptions(seed))}
 	if _, err := io.WriteString(in, p.opts); err != nil {
 		p.stop()
 		return nil, err
@@ -320,7 +331,7 @@ func (s *Solver) check(vars []*Var, hyps []Term, goal Term) (Result, map[string]
 		}
 	}
 	var body strings.Builder
-	for _, h := range hyps {
+	for _, h := range s.shuffled(hyps) { // stability.go
 		if c, ok := h.(BoolC); ok && c.V {
 			continue
 		}
@@ -406,6 +417,9 @@ func (s *Solver) answer(script string, order []string) (Result, map[string]strin
 		}
 		return c.r, m, nil
 	}
+	if s.OnQuery != nil {
+		s.OnQuery(script)
+	}
 	s.mu.Lock()
 	c, ok := s.cache[script]
 	s.mu.Unlock()
@@ -482,10 +496,12 @@ func canonicalize(text string, vars map[string]*Var) (string, []string) {
 // program only sends the obligations that changed. It lives in
 // $TYGIN_CACHE (default: the user cache dir); TYGIN_CACHE=off disables it.
 func (s *Solver) cacheFile(script string) string {
-	if s.cacheDir == "" {
+	if s.cacheDir == "" || s.Seed != 0 {
 		return ""
 	}
-	sum := sha256.Sum256([]byte(s.Path + "\x00" + script))
+	// The solver's version is part of the key: an answer is kept only
+	// for the solver that gave it (a newer one may time out instead).
+	sum := sha256.Sum256([]byte(s.Path + "\x00" + s.Version() + "\x00" + script))
 	return filepath.Join(s.cacheDir, hex.EncodeToString(sum[:]))
 }
 
@@ -563,7 +579,7 @@ func (s *Solver) ask(script string) string {
 		s.mu.Unlock()
 		var err error
 		if p == nil { // processes start lazily, at most one per slot
-			p, err = startProc(s.Path, s.TimeoutMs)
+			p, err = startProc(s.Path, s.TimeoutMs, s.Seed)
 		}
 		if err == nil {
 			text, err := p.run(script, time.Duration(s.TimeoutMs)*time.Millisecond+10*time.Second)
@@ -577,7 +593,7 @@ func (s *Solver) ask(script string) string {
 		}
 	}
 	// Inside (push) like the pooled processes, so the answer is the same.
-	full := fmt.Sprintf("(set-option :produce-models true)\n(set-option :timeout %d)\n(push 1)\n%s(check-sat)\n(get-info :reason-unknown)\n(get-model)\n", s.TimeoutMs, script)
+	full := fmt.Sprintf("(set-option :produce-models true)\n(set-option :timeout %d)\n%s(push 1)\n%s(check-sat)\n(get-info :reason-unknown)\n(get-model)\n", s.TimeoutMs, seedOptions(s.Seed), script)
 	cmd := exec.Command(s.Path, "-in", "-smt2")
 	cmd.Stdin = strings.NewReader(full)
 	var out bytes.Buffer

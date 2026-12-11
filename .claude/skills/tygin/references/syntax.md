@@ -61,7 +61,7 @@ Lemma/spec-fn parameters: `int`, `bool`, `arr(int)`, `arr(bool)` (contents).
 
 Statements: `let x = e;` `let x: T = e;` `let (a, b) = f();`
 `var x = e;` `var k: nat = e;` `x = e;` `a[i] = e;` `r.f[i] = e;`
-`assert P;` `assume P;` (trusted fns only) `ghost let s = a;` (erased name for an int, bool or array contents) `ghost var k = 0;` `ghost k = k + 1;` (an erased var and its assignment) `while c invariant P decreases m { }`
+`assert P;` `assume P;` (trusted fns only) `ghost let s = a;` (erased name for an int, bool or array contents) `ghost var k = 0;` `ghost k = k + 1;` (an erased var and its assignment) `assert P by { lemma(x); }` (proof steps, dropped after) `reveal f;` (an `opaque spec fn`) `while c invariant P decreases m { }`
 `for i in lo..hi invariant P { }` `for i in lo..hi rev step 2 { }` `for x in a { }` `for i, x in a { }` `for x in l { }` (lists) `break;` `continue;` `spawn f(args);`
 an expression followed by `;`.
 
@@ -864,6 +864,62 @@ fn main() {
   or none, all with tuples of the same length; offset measures
   (`2 * s`, `2 * s + 1`) or use a tuple (`decreases m, n`, compared
   lexicographically) to order calls.
+
+### Proof hints
+
+When a quantified proof is slow, flaky or times out, give the solver
+less to search:
+
+```tygin
+overflow check
+// Triggers, opaque spec fns with reveal, and assert ... by.
+
+// opaque: an unknown fact except after 'reveal sorted;'. The trigger
+// {a[i], a[j]} says which terms instantiate the forall.
+opaque spec fn sorted(a: arr(int), n: int) -> bool =
+  forall i, j {a[i], a[j]} :: 0 <= i && i <= j && j < n ==> a[i] <= a[j]
+
+lemma sorted_le(a: arr(int), n: int, i: int, j: int)
+  requires sorted(a, n) && 0 <= i && i <= j && j < n
+  ensures a[i] <= a[j]
+{
+  reveal sorted;  // the definition, from here to the end of the lemma
+}
+
+fn is_sorted(a: &arr(int, n)) -> bool ensures result ==> sorted(a, n) {
+  reveal sorted;
+  var ok = true;
+  for i in 1..n invariant ok ==> sorted(a, i) {
+    if a[i - 1] > a[i] {
+      ok = false;
+    }
+  }
+  ok
+}
+
+fn main() {
+  let a = arr_new(4, 7);
+  if is_sorted(a) {
+    // The lemma's facts prove the assertion, then are dropped.
+    assert a[0] <= a[3] by {
+      sorted_le(a, 4, 0, 3);
+    }
+  }
+  println(a[0]);
+  free(a);
+}
+```
+
+- `assert e by { ... }`: the block holds lemma/axiom calls, asserts,
+  ghost lets and `reveal`s only; afterwards only `e` is known.
+- A trigger `{...}` goes between the bound variables and `::`; its terms
+  are array reads or calls of uninterpreted/opaque spec fns (`+ - *`
+  inside are fine), and together they name every bound variable. A spec
+  fn with a body cannot be a trigger (make it `opaque`).
+- `reveal f;` holds to the end of the path, or of the `by` block it is
+  in; only an `opaque spec fn` can be revealed.
+- `tygin check -stability 5 prog.tgn` re-proves everything under 5
+  solver seeds and lists brittle and slow obligations.
 
 ## Tasks and channels
 
