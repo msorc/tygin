@@ -67,7 +67,18 @@ source ─▶ load   (file and its imports ─▶ one program)
   divisor. **Overflow**: static ints are mathematical and runtime ints
   int64; `--check-overflow` proves every runtime operation stays in
   range, assuming in-scope ints are int64 (true at run time), so checked
-  results are exact.
+  results are exact. It stays opt-in: 55 of 70 repository programs
+  fail it, mostly on real overflows of unbounded inputs.
+- **Fixed-width integers** (`u8` ... `i32`) are refinements, not new
+  arithmetic: a value is an int whose range is a fact where it is
+  received and an obligation where it is stored, exactly like `nat`
+  (`syntax.TNat` with a width). Arithmetic is mathematical, so there is
+  no wraparound to reason about and no runtime check; wrapping is an
+  explicit `wrap_u8(x)`, whose value the solver knows linearly
+  (`x - 256 q`, in range). C keeps scalars in `int64_t` and only stores
+  narrow (arrays, fields, FFI), converting back on every read, so no
+  operation ever runs in a narrow or unsigned C type. `u64` is left
+  out: its upper half has no int64 representation.
 
 ## Errors and recovery
 

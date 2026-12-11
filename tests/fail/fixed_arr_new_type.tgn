@@ -1,0 +1,5 @@
+// expect: arr_new[T = ...] names a fixed-width int type
+fn main() {
+  let a = arr_new[T = bool](2, true);
+  free(a);
+}

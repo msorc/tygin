@@ -57,6 +57,11 @@ it maps each message to its usual fix and lists debugging moves
 - **Every int and bool has a static index** (a `float` has none: floats
   are opaque to the solver). `int(n + 1)` is an int equal
   to `n + 1`; `nat` is an int proved `>= 0`; `bool(x < y)` equals `x < y`.
+  `u8`, `u16`, `u32`, `i8`, `i16`, `i32` are ints with a range in the
+  same way: the range is proved where a value is stored as one
+  (argument, result, field, annotated `let`/`var`, array write) and
+  known where it is received; `a + b` on two `u8`s is an int that may be
+  510, and nothing wraps unless you write `wrap_u8(x)`.
   A parameter `x: int` names its value, so `requires 0 <= x` works, and
   any other unbound name in a parameter type (`n` in `a: &arr(int, n)`)
   is an implicit universal fixed by the caller. In code, `n` then means

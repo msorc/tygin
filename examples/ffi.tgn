@@ -29,6 +29,11 @@ extern fn count_byte(t: &text(n), b: int) -> (r: int)
 extern fn is_even(x: int) -> bool = "tg_is_even"
 extern fn dot(a: &arr(float, n), b: &arr(float, n)) -> float = "tg_dot"
 
+// Fixed-width ints cross as their C types: i32 is int, u8 is uint8_t,
+// u32 is uint32_t, and arr(u8, n) is a uint8_t buffer.
+extern fn c_abs(x: i32) -> i32 requires x > -2_147_483_648 = "abs"
+extern fn crc32(a: &arr(u8, n)) -> u32 = "tg_crc32"
+
 // An opaque handle: linear, released by its drop function.
 extern type counter drop "tg_counter_free"
 extern fn counter_new(start: int) -> counter = "tg_counter_new"
@@ -71,6 +76,13 @@ fn main() {
   println(dot(u, v));
   free(u);
   free(v);
+  println(c_abs(-7));
+  let msg: arr(u8, 9) = arr_new(9, 0);
+  for i in 0..9 invariant true {
+    msg[i] = 49 + i;  // the bytes of "123456789"
+  }
+  println(crc32(msg));  // 3421780262, the CRC-32 check value
+  free(msg);
   let c = counter_new(10);
   counter_add(c, 5);
   println(counter_get(c));

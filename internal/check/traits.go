@@ -170,7 +170,7 @@ func qualifiedMethod(trait, name string) string {
 func (c *checker) implType(t syntax.TypeExpr) syntax.TypeExpr {
 	switch x := t.(type) {
 	case *syntax.TNat:
-		errf(x.Pos, "write 'impl ... for int': nat is int, and one impl serves both")
+		errf(x.Pos, "write 'impl ... for int': %s is int, and one impl serves both", x.Name())
 	case *syntax.TRef, *syntax.TArr, *syntax.TTuple, *syntax.TFn:
 		errf(t.TPos(), "a trait is implemented for int, bool, str, float, unit, an enum or a record (or an instance like option[int]), not for %s", syntax.TypeString(t))
 	case *syntax.TNamed:

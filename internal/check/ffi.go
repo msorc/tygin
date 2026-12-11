@@ -51,8 +51,8 @@ func (c *checker) registerExterns(prog *syntax.Program) {
 }
 
 // externNote is the note on what an extern fn may take and give.
-const externNote = "extern fns take int, nat, bool, float, str, texts (text(n) or &text(n)), int/bool/float arrays (arr(int, n) or &arr(int, n)) " +
-	"and extern types, and return int, nat, bool, float, str, unit or an extern type"
+const externNote = "extern fns take int, nat, u8/u16/u32/i8/i16/i32, bool, float, str, texts (text(n) or &text(n)), int/u8/.../bool/float arrays (arr(int, n) or &arr(u8, n)) " +
+	"and extern types, and return int, nat, a fixed-width int, bool, float, str, unit or an extern type"
 
 // checkExtern checks the shape of an extern fn's signature: only types
 // with a fixed C representation cross the boundary (ffi.go, cgen).
@@ -101,9 +101,11 @@ func (c *checker) externParam(t syntax.TypeExpr) bool {
 	case *syntax.TInt, *syntax.TNat, *syntax.TBool, *syntax.TFloat, *syntax.TStr:
 		return true
 	case *syntax.TArr:
-		switch t.Elem.(type) {
+		switch el := t.Elem.(type) {
 		case *syntax.TInt, *syntax.TBool, *syntax.TFloat:
 			return true
+		case *syntax.TNat:
+			return el.Fixed != "" // arr(u8, n) is a uint8_t buffer
 		}
 	case *syntax.TNamed:
 		return t.Name == "text" || c.externs[t.Name] != nil

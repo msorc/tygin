@@ -17,6 +17,9 @@ func (c *checker) checkTypeName(pos diag.Pos, name string) {
 	case "int", "bool", "nat", "unit", "str", "float", "arr", "sender", "receiver", "text", "file", "conn", "listener":
 		errf(pos, "'%s' is a built-in type", name)
 	}
+	if syntax.IsFixed(name) {
+		errf(pos, "'%s' is a built-in type", name)
+	}
 	if c.recs.at(name) != nil || c.enums.at(name) != nil || c.externs[name] != nil {
 		errf(pos, "type '%s' is defined twice", name)
 	}
@@ -287,7 +290,8 @@ func (c *checker) elabField(f syntax.FieldDecl, look lookupFn, implicit implicit
 		}
 	case *syntax.TNat:
 		v := hole(static.SInt)
-		fd.Hyps = append(fd.Hyps, static.Bin(">=", v, static.Int(0)))
+		fd.Hyps = append(fd.Hyps, natRange(t, v))
+		fd.Fixed = t.Fixed
 		fd.Ty = TyInt{v}
 	case *syntax.TBool:
 		if t.Idx == nil {
@@ -605,6 +609,11 @@ func (fs *fstate) proveFields(owner string, m map[string]static.Term, vals []fie
 	}
 	for _, fv := range vals {
 		for _, h := range fv.fd.Hyps {
+			if w := fv.fd.Fixed; w != "" {
+				fs.prove(static.Subst(h, m), fv.val.Info().Pos, fmt.Sprintf("field '%s' is %s but the value may not fit in %s", fv.fd.Name, w, rangeText(w)),
+					fmt.Sprintf("bound it, or reduce it on purpose with wrap_%s(x)", w))
+				continue
+			}
 			fs.prove(static.Subst(h, m), fv.val.Info().Pos, fmt.Sprintf("field '%s' is nat but may be negative", fv.fd.Name))
 		}
 	}

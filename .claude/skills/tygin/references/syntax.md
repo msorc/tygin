@@ -50,7 +50,7 @@ Declarations (top level, any order; lemmas may only call earlier lemmas):
 | `checked fn f(...) ...` | unproved indices, divisors and `match` coverage become runtime checks (exit status 4); everything else is proved |
 | `trusted fn f(...) ensures Q { ... }` | a checked fn whose own `ensures` and result indices are not proved (callers trust them); all other obligations proved; `assume P;` allowed only here |
 
-Types: `int`, `nat`, `bool`, `float`, `str`, `unit`, `int(e)`, `bool(e)`,
+Types: `int`, `nat`, `u8`, `u16`, `u32`, `i8`, `i16`, `i32` (ints with a range), `bool`, `float`, `str`, `unit`, `int(e)`, `bool(e)`,
 `arr(T, n)`, `&arr(T, n)` (borrow), `text(n)`, `&text(n)`, `file`,
 `sender[T]`, `receiver[T]`, `sender[T](k)` (counted), enum and record
 names with or without indices (`order(Paid, p)`, `order` = some indices).
@@ -80,6 +80,8 @@ Built-ins:
 | `replace(a, i, v)` | arrays of linear enums: puts `v` at `i`, returns the old element (owned) |
 | `try_get(a, i)`, `try_set(a, i, v)`, `try_div(a, b)` | no proof needed: `maybe[T]` (`Just(value)` / `Nothing`), `bool` (written iff in bounds), `maybe[int]` (`Nothing` for `b == 0`) |
 | `print(x)`, `println(x)`, `println()` | int, bool, float, str, text, simple enum |
+| `to_u8(x)`, `wrap_u8(x)` (also `_u16`, `_u32`, `_i8`, `_i16`, `_i32`) | `x` as a u8, proved `0 <= x <= 255`; `x` reduced modulo 2^8 on purpose (hashes, checksums) |
+| `arr_new[T = u8](n, v)` | a compact `arr(u8, n)` (or annotate: `let a: arr(u8, n) = arr_new(n, 0);`) |
 | `to_float(i)`, `to_int(x)`, `sqrt(x)`, `floor(x)`, `ceil(x)`, `fabs(x)` | floats; `to_int` truncates toward zero, saturates, NaN gives 0; the result is an unknown int |
 | `pow(x, y)`, `exp`, `log`, `sin`, `cos`, `tan`, `atan2(y, x)`, `round`, `pi()` | float math, no facts; names reserved (an `extern fn` binds C `pow` as `c_pow`) |
 | `f"a {x} b {y:5} {z:.2} {t:<8}"` | interpolated owned `text` (free it); holes: int, float, bool, str, borrowed text, simple enum; `{{`/`}}` braces; `:5` width, `:<5` left-aligned, `:.N` float precision; `print`/`println`/`write_text` take it as a temporary and free it, so `println(f"n = {n}")` needs no `let` (anywhere else a temporary is a leak) |

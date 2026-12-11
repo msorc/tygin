@@ -1,0 +1,8 @@
+// expect: 'v' is declared u16 but the new value may not fit in 0..65535
+fn main() {
+  var v: u16 = 1;
+  while v < 60000 invariant true {
+    v = v * 2;
+  }
+  println(v);
+}

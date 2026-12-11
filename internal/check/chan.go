@@ -291,6 +291,12 @@ func chanOpTarget(x *syntax.CallE) string {
 // array, record or linear enum is moved into the channel.
 func (fs *fstate) sendValue(ch TyChan, e syntax.Expr) {
 	vt := fs.inferWant(e, enumName(ch.Elem))
+	if !ch.Arr && fixedElem(ch.Elem) != "" { // a u8, i32, ... message (fixed.go)
+		if !fs.fitsElem(vt, ch.Elem, e.Info().Pos, "the message") {
+			errf(e.Info().Pos, "cannot send %s on a channel of %s", shape(vt), ch.msgName())
+		}
+		return
+	}
 	if !msgFits(ch, vt) {
 		errf(e.Info().Pos, "cannot send %s on a channel of %s", shape(vt), ch.msgName())
 	}

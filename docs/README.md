@@ -23,7 +23,7 @@ where a program asks for them ([gradual verification](language/gradual.md)).
 | [Calling C](language/ffi.md) | `extern fn` with trusted contracts, linear `extern type` handles with a drop function, `link` for C libraries and glue files |
 | [Floats](language/floats.md) | `float` (C double): literals, IEEE arithmetic, opaque to the solver, `to_float`/`to_int`, `sqrt`, `pow`, trigonometry, `parse_float`, clocks and random numbers, how floats print |
 | [Gradual verification](language/gradual.md) | Code that is not proved yet: `try_get`/`try_set`/`try_div`, `checked fn` (runtime checks where proofs fail), `trusted fn` and `assume` |
-| [Integer overflow](language/overflow.md) | `--check-overflow`: proving arithmetic fits in int64 |
+| [Integers: fixed widths and overflow](language/overflow.md) | `u8`, `u16`, `u32`, `i8`, `i16`, `i32` (ranges proved where values are stored, compact arrays and fields, `to_u8`/`wrap_u8`); `--check-overflow`: proving arithmetic fits in int64, and why it is not the default |
 | [Enums and match](language/enums.md) | Sum types, indexed variants, exhaustive `match` |
 | [Error handling](language/errors.md) | The built-in `result[T, E]` and `option[T]`, the `?` operator, linear values at an early return |
 | [Business rules](language/business-rules.md) | KYC state machines, eligibility decisions and validated input as types |

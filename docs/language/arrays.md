@@ -17,10 +17,15 @@ fn main() {
 
 ## Element types
 
-Elements are plain `int`, `bool`, `str` or an enum, written without
-indices. An enum may be a linear one (a list, or a slot holding a
+Elements are plain `int`, a fixed-width int (`u8`, `i32`, ...), `bool`,
+`float`, `str` or an enum, written without indices. An enum may be a linear one (a list, or a slot holding a
 record): see [Arrays of linear values](#arrays-of-linear-values).
 
+- `arr(u8, n)` (and the other fixed widths) is a compact C buffer
+  (`uint8_t *`); its contents are tracked like an int array's, every
+  read knows the range, and every write proves it. Make one with
+  `arr_new[T = u8](n, 0)` or an annotated `let a: arr(u8, n) =
+  arr_new(n, 0);` ([Integers](overflow.md#fixed-width-integers)).
 - For `int` and `bool` arrays the checker tracks the contents: a write
   `a[i] = v` is known afterwards, and contracts can say `a[i] == 0` or
   `sorted(a, n)` ([Specifications](specs.md)).

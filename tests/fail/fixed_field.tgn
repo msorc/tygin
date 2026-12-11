@@ -1,0 +1,7 @@
+// expect: field 'lo' is u32 but the value may not fit in 0..4294967295
+enum packet { Empty, Bytes(lo: u32, hi: u32) }
+
+fn main() {
+  let p = Bytes(-1, 0);
+  println(p == Empty);
+}

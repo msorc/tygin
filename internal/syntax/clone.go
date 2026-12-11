@@ -133,7 +133,7 @@ func TypeString(t TypeExpr) string {
 	case *TBool:
 		return "bool"
 	case *TNat:
-		return "nat"
+		return t.Name()
 	case *TStr:
 		return "str"
 	case *TFloat:
@@ -328,7 +328,7 @@ func (c *cloner) ty(t TypeExpr) TypeExpr {
 	case *TBool:
 		return &TBool{Pos: t.Pos, Idx: c.expr(t.Idx)}
 	case *TNat:
-		return &TNat{Pos: t.Pos}
+		return &TNat{Pos: t.Pos, Fixed: t.Fixed}
 	case *TUnit:
 		return &TUnit{Pos: t.Pos}
 	case *TStr:

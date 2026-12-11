@@ -744,6 +744,12 @@ func (p *parser) typ() TypeExpr {
 		p.expect(")")
 		return &TArr{Pos: t.Pos, Elem: elem, Len: n}
 	}
+	if t.Kind == Ident && IsFixed(t.Text) {
+		if p.is("(") || p.is("[") {
+			p.fail(t, "'%s' takes no indices or type arguments: its values are ints in a fixed range; constrain one with 'requires' or a refined int(..)", t.Text)
+		}
+		return &TNat{Pos: t.Pos, Fixed: t.Text}
+	}
 	if t.Kind == Ident {
 		nt := &TNamed{Pos: t.Pos, Name: t.Text}
 		if p.accept("[") {

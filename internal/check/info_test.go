@@ -118,3 +118,45 @@ fn twice(o: option[int]) -> option[int] {
 		t.Fatal(errs)
 	}
 }
+
+func TestInfoFixed(t *testing.T) {
+	src := `fn f(b: u8, a: &arr(i16, n)) -> int requires n > 0 {
+  let x = a[0];
+  b + x
+}
+fn main() {
+  let a = arr_new[T = i16](2, 7);
+  println(f(3, a));
+  free(a);
+}
+`
+	prog, perr := syntax.Parse(src)
+	if perr != nil {
+		t.Fatal(perr)
+	}
+	solver, err := static.NewSolver()
+	if err != nil {
+		t.Skip(err)
+	}
+	defer solver.Close()
+	errs, info := check.CheckWithInfo(prog, solver)
+	if len(errs) > 0 {
+		t.Fatal(errs)
+	}
+	for _, c := range []struct {
+		line, col int
+		want      string
+	}{
+		{1, 6, "b >= 0 && b <= 255"}, // u8: its range is a fact
+		{1, 13, "a: &arr(i16, n)"},
+		{6, 7, "a: arr(i16, 2)"},
+	} {
+		var parts []string
+		for _, e := range info.At(diag.Pos{Line: c.line, Col: c.col}) {
+			parts = append(parts, e.String()+" "+strings.Join(e.Facts, "; "))
+		}
+		if got := strings.Join(parts, " | "); !strings.Contains(got, c.want) {
+			t.Errorf("%d:%d: got %q, want %q", c.line, c.col, got, c.want)
+		}
+	}
+}

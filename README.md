@@ -76,7 +76,8 @@ go test ./...
 | Lemmas over arrays | `lemma l(a: arr(int), n: nat) requires ... ensures ... decreases n`, called as `l(xs, n)` with the array's current contents |
 | Permutations | `import "std/mset"`; `ensures sorted(a, n) && perm(a, old(a), n)`, proved with `swap` and multiset lemmas |
 | Floats | `fn mean(a: &arr(float, n)) -> float requires n > 0`; `1.5`, `2.0e10`, `sqrt(x)`, `to_float(n)`, `to_int(x)` (truncating, saturating); IEEE doubles, opaque to the solver: no facts about their values, never indices, no implicit int/float mixing |
-| Overflow safety | `tygin check --check-overflow` proves no runtime int arithmetic overflows int64 |
+| Fixed-width integers | `fn luma(c: &rgb) -> u8 = (c.r + c.g + c.b) / 3`: `u8`, `u16`, `u32`, `i8`, `i16`, `i32` are ints with a range, proved where a value is stored as one and known where it is received; arithmetic is on ints and never wraps unless asked (`wrap_u32(h * 33 + c)`; `to_u8(x)` proves the fit); `arr(u8, n)` and fields are stored compactly, and the FFI passes them as `uint8_t`, `int32_t`, ... ([docs/language/overflow.md](docs/language/overflow.md)) |
+| Overflow safety | `tygin check --check-overflow` proves no runtime int arithmetic overflows int64 (opt-in: see why in [docs/language/overflow.md](docs/language/overflow.md#why-overflow-checking-is-not-on-by-default)) |
 | Loops | `var i = 0; while i < n invariant i <= n decreases n - i { ...; i = i + 1; }`, with `break` and `continue` |
 | Counted loops | `for i in 0..n invariant s >= 0 { ... }`: bounds evaluated once, `i` immutable and stepped by the loop, bounds invariant and termination supplied; after the loop the invariants hold at `i == n` (for `n >= 0`); `for i in 0..n rev`, `for i in 0..n step 2` (step proved positive) and `for x in a` / `for i, x in a` over arrays and texts ([docs/language/loops.md](docs/language/loops.md)) |
 | Growing buffers | `var buf = arr_new(4, 0); ... buf = grow(buf);`: a `var` can hold an array, which stays linear |
@@ -119,7 +120,7 @@ diagnostics, formatting, hover (showing inferred index types such as
 
 Built-ins: `arr_new(n, v)`, `replace(a, i, v)`, `try_get(a, i)`, `try_set(a, i, v)`, `try_div(a, b)`, `free(a)`, `len(a)`, `slice(a, i, j)` (a copy of
 elements `i..j-1`, whose contents are known), `print(x)`, `println(x)`,
-`read_int()`, `read_byte()` (`-1` at the end of the input), `read_line()`, `sleep_ms(ms)`, `to_float(i)`, `to_int(x)`,
+`read_int()`, `read_byte()` (`-1` at the end of the input), `read_line()`, `sleep_ms(ms)`, `to_u8(x)`/`wrap_u8(x)` (and the other widths), `to_float(i)`, `to_int(x)`,
 `sqrt(x)`, `floor(x)`, `ceil(x)`, `fabs(x)` ([docs/language/floats.md](docs/language/floats.md)), texts, files and directories
 ([docs/language/text-and-files.md](docs/language/text-and-files.md)), TCP sockets ([docs/language/network.md](docs/language/network.md))
 (in tasks, these and a `print` into a full pipe park the task, not its

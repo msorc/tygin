@@ -84,7 +84,7 @@ var completionKeywords = []string{
 	"fn", "lemma", "axiom", "spec", "let", "var", "if", "else", "match", "while", "for", "in",
 	"invariant", "decreases", "requires", "ensures", "assert", "assume", "checked", "trusted", "test", "forall", "exists",
 	"type", "enum", "impl", "trait", "Self", "where", "import", "spawn", "true", "false", "extern", "link", "drop",
-	"int", "bool", "nat", "str", "float", "unit", "arr", "text", "file", "conn", "listener",
+	"int", "bool", "nat", "u8", "u16", "u32", "i8", "i16", "i32", "str", "float", "unit", "arr", "text", "file", "conn", "listener",
 }
 
 var completionBuiltins = map[string]string{
@@ -108,6 +108,13 @@ var completionBuiltins = map[string]string{
 	"atan2": "atan2(y, x)", "round": "round(x)", "pi": "pi()", "parse_float": "parse_float(t)",
 	"float_to_text": "float_to_text(x)", "now_ms": "now_ms()", "wall_time_s": "wall_time_s()",
 	"random_int": "random_int(lo, hi)", "random_float": "random_float()", "seed_random": "seed_random(s)",
+}
+
+func init() {
+	for _, w := range syntax.FixedTypes { // to_u8(x), wrap_u8(x), ...
+		completionBuiltins["to_"+w] = "to_" + w + "(x)"
+		completionBuiltins["wrap_"+w] = "wrap_" + w + "(x)"
+	}
 }
 
 type completionItem struct {

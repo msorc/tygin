@@ -1,0 +1,103 @@
+// flags: --check-overflow
+// Fixed-width integers: u8, u16, u32, i8, i16, i32. A value is an int
+// with a known range; storing one (an argument, a result, a field, an
+// array element) proves the range, and arithmetic never wraps unless
+// asked to with wrap_u32(x) and friends. Arrays of u8 are compact byte
+// buffers. With --check-overflow every int operation is also proved to
+// fit in int64.
+
+// A colour stored in three bytes.
+type rgb {
+  r: u8,
+  g: u8,
+  b: u8,
+}
+
+impl rgb {
+  fn grey(v: u8) -> rgb = rgb { r: v, g: v, b: v }
+
+  // The average of three bytes is a byte: proved, no check at run time.
+  fn luma(c: &rgb) -> u8 = (c.r + c.g + c.b) / 3
+}
+
+// The bytes of a text, in a compact array.
+fn bytes_of(t: &text(n)) -> arr(u8, n) {
+  let out: arr(u8, n) = arr_new(n, 0);  // a compact array of n bytes
+  for i in 0..n invariant true {
+    out[i] = byte_at(t, i);  // a byte is 0..255, so it fits
+  }
+  out
+}
+
+// A one-byte checksum: the sum of the bytes modulo 256, on purpose.
+fn sum8(a: &arr(u8, n)) -> u8 {
+  var s: u8 = 0;
+  for i in 0..n invariant true {
+    s = wrap_u8(s + a[i]);
+  }
+  s
+}
+
+// Adler-32: two sums modulo 65521, packed into a u32. The packing is
+// proved to fit: b < 65521 and a < 65521, so b * 65536 + a < 2^32.
+fn adler32(d: &arr(u8, n)) -> u32 {
+  var a = 1;
+  var b = 0;
+  for i in 0..n invariant 0 <= a && a < 65521 && 0 <= b && b < 65521 {
+    a = (a + d[i]) % 65521;
+    b = (b + a) % 65521;
+  }
+  b * 65536 + a
+}
+
+// djb2: h * 33 + c, wrapping at 2^32 like the C original.
+fn djb2(d: &arr(u8, n)) -> u32 {
+  var h: u32 = 5381;
+  for i in 0..n invariant true {
+    h = wrap_u32(h * 33 + d[i]);
+  }
+  h
+}
+
+// Saturating addition of two i8s.
+fn sat_add(x: i8, y: i8) -> i8 =
+  if x + y > 127 { 127 } else if x + y < -128 { -128 } else { x + y }
+
+// Generic code works with fixed-width types too.
+fn largest[T: Ord](a: &arr(T, n)) -> T requires n > 0 {
+  var m: T = a[0];  // a var of type T keeps its range in loops
+  for i in 1..n invariant true {
+    if m < a[i] {
+      m = a[i];
+    }
+  }
+  m
+}
+
+fn main() {
+  let msg = text_of("Wikipedia");
+  let d = bytes_of(msg);
+  free(msg);
+  println(adler32(d));  // 300286872 (0x11E60398)
+  println(djb2(d));
+  println(sum8(d));
+  println(largest(d));  // 'p' is 112
+  free(d);
+  let c = grey(200);
+  println(luma(c));
+  free(c);
+  println(sat_add(100, 100));
+  println(sat_add(-100, -100));
+  println(sat_add(-5, 3));
+  let n = 300;
+  if n <= 255 {
+    let small = to_u8(n);  // proved: n is checked first
+    println(small);
+  } else {
+    println(f"{n} does not fit in a byte; wrapped: {wrap_u8(n)}");
+  }
+  let temps = arr_new[T = i16](3, -40);
+  temps[1] = 25;
+  println(largest(temps));
+  free(temps);
+}

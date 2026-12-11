@@ -1,6 +1,7 @@
-/* C side of examples/ffi.tgn. Tygin passes int as int64_t, bool as
-   bool, str as const char *, a text or an array as a pointer and a
-   length, and an extern type as void *. */
+/* C side of examples/ffi.tgn. Tygin passes int as int64_t, u8 as
+   uint8_t (i32 as int32_t, ...), bool as bool, str as const char *, a
+   text or an array as a pointer and a length, and an extern type as
+   void *. */
 #include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -42,6 +43,17 @@ double tg_dot(const double *a, int64_t n, const double *b, int64_t m) {
 	double s = 0;
 	for (int64_t i = 0; i < n && i < m; i++) s += a[i] * b[i];
 	return s;
+}
+
+/* A borrowed arr(u8, n): a buffer of uint8_t. A u32 result is a
+   uint32_t. CRC-32 (IEEE), bit by bit. */
+uint32_t tg_crc32(const uint8_t *a, int64_t n) {
+	uint32_t c = 0xFFFFFFFFu;
+	for (int64_t i = 0; i < n; i++) {
+		c ^= a[i];
+		for (int k = 0; k < 8; k++) c = c & 1 ? (c >> 1) ^ 0xEDB88320u : c >> 1;
+	}
+	return c ^ 0xFFFFFFFFu;
 }
 
 /* An opaque handle: Tygin sees 'extern type counter'. */

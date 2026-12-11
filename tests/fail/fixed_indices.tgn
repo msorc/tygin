@@ -1,0 +1,4 @@
+// expect: 'u8' takes no indices or type arguments
+fn f(x: u8(3)) -> int = x
+
+fn main() { }

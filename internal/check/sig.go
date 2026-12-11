@@ -261,6 +261,10 @@ func (c *checker) elemOf(t syntax.TypeExpr) Elem {
 		if t.Idx == nil {
 			return Elem{Kind: syntax.RInt}
 		}
+	case *syntax.TNat:
+		if t.Fixed != "" { // stored in that width
+			return Elem{Kind: syntax.RInt, Name: t.Fixed}
+		}
 	case *syntax.TBool:
 		if t.Idx == nil {
 			return Elem{Kind: syntax.RBool}
@@ -280,7 +284,7 @@ func (c *checker) elemOf(t syntax.TypeExpr) Elem {
 			errf(t.Pos, "arrays cannot hold records in this version (records are linear)")
 		}
 	}
-	errf(t.TPos(), "array elements must be plain int, bool, str or an enum (without indices) in this version")
+	errf(t.TPos(), "array elements must be plain int, a fixed-width int (u8, i32, ...), bool, float, str or an enum (without indices) in this version")
 	return Elem{}
 }
 
@@ -385,7 +389,7 @@ func (c *checker) elabSig(d *syntax.FnDecl, index int) *Sig {
 			}
 		case *syntax.TNat:
 			v := addStatic(p.Name, static.SInt)
-			s.Hyps = append(s.Hyps, static.Bin(">=", v, static.Int(0)))
+			s.Hyps = append(s.Hyps, natRange(t, v))
 		case *syntax.TBool:
 			if t.Idx == nil {
 				addStatic(p.Name, static.SBool)
@@ -663,7 +667,7 @@ func (c *checker) retComp(s *Sig, d *syntax.FnDecl, name string, single bool, rt
 		return TyInt{idx}
 	case *syntax.TNat:
 		v := addExist(static.SInt)
-		s.Ens = append(s.Ens, static.Bin(">=", v, static.Int(0)))
+		s.Ens = append(s.Ens, natRange(t, v))
 		bind(sym{term: v})
 		return TyInt{v}
 	case *syntax.TBool:

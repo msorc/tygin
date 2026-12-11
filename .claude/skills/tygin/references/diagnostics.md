@@ -72,6 +72,8 @@ error: array index may be out of bounds
 | `'k' is declared nat but may become negative` / `field 'r' is nat but may be negative` | A `nat` gets a possibly negative value | Guard the subtraction |
 | `writing 'b.limits' may break the invariant of 'b' (book)` | A write through a field breaks the record's `requires` | Write only values that keep it; for multi-step changes take the record apart in its impl |
 | `this '+' may overflow int64` | Only with `--check-overflow` | Bound the operands with `requires` / invariants |
+| `'b' is annotated 'u8' but may not fit in 0..255` / `field 'r' is u8 but the value may not fit` / `x may not fit in u8 (0..255)` / postcondition `cannot prove: r >= 0 && r <= 255` | A value stored as a fixed-width int is not proved in range (arithmetic on `u8`s gives an int, which may be 256) | Bound it (`if x <= 255`), widen the type (`-> u16`), or wrap on purpose: `wrap_u8(x)` |
+| `argument 'a' of 'f' should be arr(u8, _), found arr(int, _)` | `arr(u8, n)` is a compact array, not an `arr(int, n)` | Build it with `arr_new[T = u8](n, v)` or an annotated `let` |
 | `'out' may still owe messages when it is closed` | Counted sender closed with `len(out) > 0` | Send all messages first; track `len(out)` in the loop invariant |
 | `send on 'out', which may have no message left to send` / `recv on 'rx', which may have no message left to receive` | Count not proved `> 0` | Invariant `len(rx) == k - got` and a loop bound |
 | `a loop forgets len(out) unless its invariant states it` | A counted endpoint used in a loop | Add `len(out) == ...` to the invariant |

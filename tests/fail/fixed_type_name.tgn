@@ -1,0 +1,4 @@
+// expect: 'u8' is a built-in type
+type u8 { x: int }
+
+fn main() { }

@@ -9,13 +9,15 @@ package cgen
 // calls are compiled like any other call. Across the boundary:
 //
 //	int, nat          int64_t
+//	u8, u16, u32      uint8_t, uint16_t, uint32_t (also in arrays)
+//	i8, i16, i32      int8_t, int16_t, int32_t (also in arrays)
 //	bool              bool (stdbool.h)
 //	float             double
 //	str               const char * (NUL-terminated, never freed)
 //	unit result       void
 //	&text(n)          const char *data, int64_t len (data[len] == 0)
 //	text(n)           char *data, int64_t len: C owns it, free(data)
-//	&arr(int, n)      const int64_t *data, int64_t len (bool: const bool *, float: const double *)
+//	&arr(int, n)      const int64_t *data, int64_t len (bool: const bool *, float: const double *, u8: const uint8_t *)
 //	arr(int, n)       int64_t *data, int64_t len: C owns it, free(data)
 //	an extern type    void * (owned or borrowed alike)
 //
@@ -52,10 +54,10 @@ func (g *gen) externParams(d *syntax.FnDecl) []string {
 		}
 		rt := g.surfRT(t)
 		if rt.Kind != syntax.RArr {
-			ps = append(ps, g.ctype(rt))
+			ps = append(ps, g.stype(rt)) // u8 is uint8_t, ...
 			continue
 		}
-		el := "int64_t"
+		el := g.stype(rt.Elem)
 		switch rt.Elem.Kind {
 		case syntax.RBool:
 			el = "bool"
@@ -83,7 +85,7 @@ func (g *gen) externRet(d *syntax.FnDecl) string {
 	if _, ok := d.Ret.Tys[0].(*syntax.TUnit); ok {
 		return "void"
 	}
-	return g.ptype(d.Ret.Tys[0])
+	return g.stype(g.surfRT(d.Ret.Tys[0])) // u8 is uint8_t, ...
 }
 
 // externProto declares the C function itself.

@@ -60,14 +60,14 @@ func (fs *fstate) varStmt(s *syntax.VarS) {
 	if !varElem(t) {
 		errf(s.Val.Info().Pos, "a 'var' holds an int, bool, str, enum, array or record, not %s; channels are passed along instead", shape(t))
 	}
-	nat := false
+	var nat *syntax.TNat
 	if s.Ty != nil {
 		if _, isArr := t.(TyArr); isArr {
 			throw(diag.Errorf(s.Pos, "a 'var' array cannot have a type annotation: its length may change").
 				Note("constrain len(%s) with a loop invariant or an 'assert' instead", s.Name))
 		}
 		fs.checkAnnot(&syntax.LetS{Pos: s.Pos, Name: s.Name, Ty: s.Ty, Val: s.Val}, t)
-		_, nat = s.Ty.(*syntax.TNat)
+		nat, _ = s.Ty.(*syntax.TNat)
 	}
 	fs.letBind(s.Name, t, s.Pos, mark)
 	b := fs.scope.b
@@ -116,9 +116,14 @@ func (fs *fstate) assign(s *syntax.AssignS) {
 	if f, ok := b.ty.(TyFn); ok && t.(TyFn).key != f.key {
 		errf(s.Val.Info().Pos, "cannot assign %s to '%s', which holds %s", tyString(t), s.Name, tyString(b.ty))
 	}
-	if b.nat {
+	if b.nat != nil && b.nat.Fixed == "" {
 		fs.prove(static.Bin(">=", t.(TyInt).Idx, static.Int(0)), s.Val.Info().Pos,
 			fmt.Sprintf("'%s' is declared nat but may become negative", s.Name))
+	} else if b.nat != nil {
+		w := b.nat.Fixed
+		fs.prove(natRange(b.nat, t.(TyInt).Idx), s.Val.Info().Pos,
+			fmt.Sprintf("'%s' is declared %s but the new value may not fit in %s", s.Name, w, rangeText(w)),
+			fmt.Sprintf("bound it, or reduce it on purpose with wrap_%s(x)", w))
 	}
 	if b.linear() {
 		// A var array (or list) owns its value: the old one must be gone
@@ -372,8 +377,8 @@ func (fs *fstate) havoc(b *binding, reassigned bool) {
 	}
 	el, _ := elemOfRT(rtOf(b.ty))
 	b.ty = fs.elemValue(el, b.name)
-	if b.nat {
-		fs.assume(static.Bin(">=", b.ty.(TyInt).Idx, static.Int(0)))
+	if b.nat != nil {
+		fs.assume(natRange(b.nat, b.ty.(TyInt).Idx))
 	}
 }
 

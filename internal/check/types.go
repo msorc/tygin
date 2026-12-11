@@ -127,6 +127,9 @@ func elemName(e Elem) string {
 	case syntax.RByte:
 		return "byte"
 	}
+	if e.Name != "" { // u8, i32, ... (fixed.go)
+		return e.Name
+	}
 	return "int"
 }
 
@@ -346,7 +349,8 @@ type FieldDef struct {
 	Name  string
 	Ty    Ty
 	Holes []*static.Var
-	Hyps  []static.Term
+	Hyps  []static.Term // the range of a nat or u8, i32, ... field
+	Fixed string        // "u8", "i32", ... for a fixed-width field ("" for nat)
 }
 
 func inst(params []*static.Var, idx []static.Term) map[string]static.Term {

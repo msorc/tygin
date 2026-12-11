@@ -29,6 +29,11 @@ func (fs *fstate) annotWant(t *syntax.TypeExpr) string {
 		return ""
 	}
 	*t = fs.c.resolveType(*t)
+	if a, ok := (*t).(*syntax.TArr); ok {
+		if n, ok := a.Elem.(*syntax.TNat); ok && n.Fixed != "" {
+			return "arr(" + n.Fixed + ")" // for arr_new (fixed.go)
+		}
+	}
 	if n, ok := (*t).(*syntax.TNamed); ok {
 		if _, isEnum := fs.c.enums.get(n.Name); isEnum {
 			return n.Name
@@ -46,6 +51,8 @@ func wantOf(t Ty) string {
 		return t.Name
 	case TyFn:
 		return t.key // a function used as a value gets this type (fnval.go)
+	case TyArr:
+		return arrWant(t.Elem) // arr_new of u8, i32, ... (fixed.go)
 	}
 	return ""
 }
@@ -222,6 +229,9 @@ func (fs *fstate) index(e *syntax.IndexE) Ty {
 		t = TyBool{static.Select(a.Data, i)}
 	case a.Data != nil:
 		t = TyInt{static.Select(a.Data, i)}
+		if w := fixedElem(a.Elem); w != "" {
+			fs.assume(fixedRange(w, t.(TyInt).Idx)) // stored in that width
+		}
 	default:
 		t = fs.elemValue(a.Elem, fmt.Sprintf("%s[...]", exprName(e.Arr)))
 	}
@@ -285,7 +295,11 @@ func (fs *fstate) elemValue(el Elem, display string) Ty {
 		}
 		return t
 	}
-	return TyInt{fs.fresh(display, static.SInt)}
+	v := fs.fresh(display, static.SInt)
+	if w := fixedElem(el); w != "" {
+		fs.assume(fixedRange(w, v))
+	}
+	return TyInt{v}
 }
 
 // recoverStatic lets code use a static array length at runtime when
@@ -1126,7 +1140,7 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 		i := fs.wantInt(s.Idx, fs.infer(s.Idx))
 		fs.boundsCheck(s.Idx.Info().Pos, s.Arr, i, a, &s.RTCheck)
 		vt := fs.infer(s.Val)
-		if el, ok := elemOfRT(rtOf(vt)); !ok || el != a.Elem {
+		if !fs.fitsElem(vt, a.Elem, s.Val.Info().Pos, "the value") {
 			errf(s.Val.Info().Pos, "cannot store %s in an array of %s", shape(vt), elemName(a.Elem))
 		}
 		if a.Data != nil {
@@ -1259,7 +1273,12 @@ func (fs *fstate) checkAnnot(s *syntax.LetS, t Ty) {
 		}
 	case *syntax.TNat:
 		i := fs.wantInt(s.Val, t)
-		fs.prove(static.Bin(">=", i, static.Int(0)), s.Pos, fmt.Sprintf("'%s' is annotated 'nat' but may be negative", s.Name))
+		if a.Fixed == "" {
+			fs.prove(static.Bin(">=", i, static.Int(0)), s.Pos, fmt.Sprintf("'%s' is annotated 'nat' but may be negative", s.Name))
+		} else {
+			fs.prove(natRange(a, i), s.Pos, fmt.Sprintf("'%s' is annotated '%s' but may not fit in %s", s.Name, a.Fixed, rangeText(a.Fixed)),
+				fmt.Sprintf("bound it, or reduce it on purpose with wrap_%s(x)", a.Fixed))
+		}
 	case *syntax.TBool:
 		b := fs.wantBool(s.Val, t)
 		if a.Idx != nil {

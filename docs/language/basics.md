@@ -6,6 +6,7 @@
 |---|---|---|
 | `int` | 64-bit integers: `42`, `-7`, `1_000_000` | Statically treated as mathematical integers; `--check-overflow` proves int64 safety ([Overflow](overflow.md)) |
 | `nat` | an `int` known to be `>= 0` | A parameter or field typed `nat` must be proved non-negative |
+| `u8`, `u16`, `u32`, `i8`, `i16`, `i32` | an `int` in the type's range (`0..255` for `u8`) | Fixed-width: the range is proved where a value is stored as one and known where it is received; arrays and fields store them compactly; `to_u8(x)` checks, `wrap_u8(x)` wraps ([Integers](overflow.md#fixed-width-integers)) |
 | `bool` | `true`, `false` | |
 | `float` | 64-bit doubles: `1.5`, `2.0e10`, `1e-3` | Opaque to the solver: no facts, never an index; no implicit mixing with `int` ([Floats](floats.md)) |
 | `str` | `"text"`, with escapes `\n \t \" \\` | An immutable literal; can be printed and stored. For strings a program builds or reads, see `text(n)` ([Texts and files](text-and-files.md)) |
@@ -78,7 +79,8 @@ fn f(x: int) -> int {
 | `now_ms()`, `wall_time_s()` | Monotonic milliseconds (`>= 0`) and Unix seconds |
 | `random_int(lo, hi)`, `random_float()`, `seed_random(s)` | Uniform random numbers; `random_int` needs `lo < hi` and returns a value in `[lo, hi)` ([Floats](floats.md#time-and-randomness)) |
 | `sleep_ms(ms)` | Wait `ms >= 0` milliseconds (proved); in a task, other tasks run meanwhile |
-| `arr_new(n, v)` | A new array of `n` copies of `v` ([Arrays](arrays.md)) |
+| `arr_new(n, v)` | A new array of `n` copies of `v` ([Arrays](arrays.md)); `arr_new[T = u8](n, v)` makes a compact array of a fixed-width type |
+| `to_u8(x)`, `wrap_u8(x)` (and `_u16`, `_u32`, `_i8`, `_i16`, `_i32`) | `x` as a `u8`, proved to fit; `x` reduced modulo 2^8 into the range ([Integers](overflow.md#fixed-width-integers)) |
 | `replace(a, i, v)` | Put `v` into slot `i` of an array of a linear enum and return the old element ([Arrays of linear values](arrays.md#arrays-of-linear-values)) |
 | `len(a)` | The length of an array |
 | `free(a)` | Release an array (with its elements, if they are linear) |

@@ -1,0 +1,6 @@
+// expect: the value may not fit in i8 (-128..127)
+fn main() {
+  let a: arr(i8, 2) = arr_new(2, 0);
+  a[0] = 128;
+  free(a);
+}

@@ -59,6 +59,7 @@ type gen struct {
 	enums   map[string]bool
 	boxed   map[string]bool // linear enums: values are pointers to heap nodes
 	recs    map[string]*syntax.TypeDecl
+	narrow  map[string]bool // payload fields stored in a fixed width: "enum/variant/field" (fixed.go)
 	counter int
 	env     *env
 	threads bool            // the program uses the green-thread runtime
@@ -153,6 +154,9 @@ func mangle(t *syntax.RType) string {
 	case syntax.RFloat:
 		return "f"
 	case syntax.RArr:
+		if t.Elem.Kind == syntax.RInt && t.Elem.Name != "" {
+			return "aw" + t.Elem.Name // an array of u8, i32, ...: its own C type
+		}
 		return "a" + mangle(t.Elem)
 	case syntax.RChan:
 		return "c" + t.Name[:1] + mangle(t.Elem)
@@ -189,19 +193,21 @@ func (g *gen) ctype(t *syntax.RType) string {
 	case syntax.RFloat:
 		return "double"
 	case syntax.RArr:
-		switch t.Elem.Kind {
-		case syntax.RInt:
+		switch {
+		case t.Elem.Kind == syntax.RInt && t.Elem.Name != "":
+			// an array of u8, i32, ...: compact (fixed.go)
+		case t.Elem.Kind == syntax.RInt:
 			return "tl_arr_int"
-		case syntax.RBool:
+		case t.Elem.Kind == syntax.RBool:
 			return "tl_arr_bool"
-		case syntax.RByte:
+		case t.Elem.Kind == syntax.RByte:
 			g.text = true
 			return "tl_text"
 		}
-		name := "tl_arr_" + mangle(t.Elem)
+		name := "tl_arr_" + mangle(t)[1:] // mangle(t) is "a" + the element
 		if !g.tuples[name] {
 			g.tuples[name] = true
-			fmt.Fprintf(&g.types, "typedef struct { int64_t len; %s *data; } %s;\n", g.ctype(t.Elem), name)
+			fmt.Fprintf(&g.types, "typedef struct { int64_t len; %s *data; } %s;\n", g.stype(t.Elem), name)
 		}
 		return name
 	case syntax.RChan:
@@ -236,8 +242,10 @@ func (g *gen) ctype(t *syntax.RType) string {
 // surfRT maps a surface type to its runtime representation.
 func (g *gen) surfRT(t syntax.TypeExpr) *syntax.RType {
 	switch t := t.(type) {
-	case *syntax.TInt, *syntax.TNat:
+	case *syntax.TInt:
 		return &syntax.RType{Kind: syntax.RInt}
+	case *syntax.TNat: // Name: the fixed width, for arrays and fields ("" for nat)
+		return &syntax.RType{Kind: syntax.RInt, Name: t.Fixed}
 	case *syntax.TBool:
 		return &syntax.RType{Kind: syntax.RBool}
 	case *syntax.TStr:
@@ -391,7 +399,7 @@ func generateWith(prog *syntax.Program, root string, debug, tests bool) string {
 
 func generate1(prog *syntax.Program, root string, debug, tests bool) string {
 	g := &gen{debug: debug, tests: tests, root: root, paths: map[string]string{}, tuples: map[string]bool{}, enums: map[string]bool{}, boxed: map[string]bool{}, recs: map[string]*syntax.TypeDecl{},
-		handles: map[string]bool{}, fdecls: map[string]*syntax.FnDecl{}, thunked: map[string]bool{}}
+		handles: map[string]bool{}, narrow: map[string]bool{}, fdecls: map[string]*syntax.FnDecl{}, thunked: map[string]bool{}}
 	for _, d := range prog.Decls {
 		if d.Kind == syntax.KFn && len(d.TypeParams) == 0 {
 			g.fdecls[d.Name] = d
@@ -470,7 +478,7 @@ func generate1(prog *syntax.Program, root string, debug, tests bool) string {
 		if isRec {
 			var fields []string
 			for _, f := range td.Fields {
-				fields = append(fields, fmt.Sprintf("%s %s;", g.ptype(f.Ty), f.Name))
+				fields = append(fields, fmt.Sprintf("%s %s;", g.stype(g.surfRT(f.Ty)), f.Name))
 			}
 			if len(fields) == 0 {
 				fields = []string{"tl_unit _empty;"}
@@ -487,7 +495,11 @@ func generate1(prog *syntax.Program, root string, debug, tests bool) string {
 			}
 			var fields []string
 			for _, f := range v.Fields {
-				fields = append(fields, fmt.Sprintf("%s f_%s;", g.ptype(f.Ty), f.Name))
+				rt := g.surfRT(f.Ty)
+				if narrowed(rt) {
+					g.narrow[ed.Name+"/"+v.Name+"/"+f.Name] = true
+				}
+				fields = append(fields, fmt.Sprintf("%s f_%s;", g.stype(rt), f.Name))
 			}
 			arms = append(arms, fmt.Sprintf("struct { %s } v_%s;", strings.Join(fields, " "), cid(v.Name)))
 		}
@@ -736,6 +748,14 @@ func (g *gen) expr(e syntax.Expr) string {
 		}
 		return fmt.Sprintf("(%s %s %s)", g.expr(e.L), e.Op, g.expr(e.R))
 	case *syntax.IndexE:
+		if rt := e.Arr.Info().RT; rt != nil && rt.Elem != nil && narrowed(rt.Elem) {
+			// an element of u8, u32, ...: read as int64_t, so arithmetic
+			// on it is never done in a narrower or unsigned C type
+			if e.RTCheck {
+				return "((int64_t)" + g.checkedIndex(e) + ")"
+			}
+			return fmt.Sprintf("((int64_t)%s.data[%s])", g.expr(e.Arr), g.expr(e.Idx))
+		}
 		if e.RTCheck {
 			return g.checkedIndex(e) // gradual.go
 		}
@@ -773,6 +793,9 @@ func (g *gen) expr(e syntax.Expr) string {
 	case *syntax.SelectE:
 		return g.selectE(e)
 	case *syntax.FieldE:
+		if g.narrowField(e.X.Info().RT, e.Field) {
+			return fmt.Sprintf("((int64_t)(%s).%s)", g.expr(e.X), e.Field) // fixed.go
+		}
 		return fmt.Sprintf("(%s).%s", g.expr(e.X), e.Field)
 	case *syntax.TupleE:
 		// temporaries keep left-to-right evaluation order
@@ -825,6 +848,10 @@ func (g *gen) stmt(b *strings.Builder, s syntax.Stmt) {
 		tmp := fmt.Sprintf("rec_%d", g.counter)
 		fmt.Fprintf(b, "tl_rec_%s %s = %s; ", cid(s.Type), tmp, val)
 		for _, f := range s.Fields {
+			if g.narrowField(&syntax.RType{Kind: syntax.RRec, Name: s.Type}, f.Field) {
+				fmt.Fprintf(b, "int64_t %s = %s.%s; ", g.local(f.Name), tmp, f.Field)
+				continue
+			}
 			fmt.Fprintf(b, "__typeof__(%s.%s) %s = %s.%s; ", tmp, f.Field, g.local(f.Name), tmp, f.Field)
 		}
 	case *syntax.VarS:
@@ -967,6 +994,10 @@ func (g *gen) match(e *syntax.MatchE) string {
 				continue
 			}
 			field := fmt.Sprintf("%s%su.v_%s.f_%s", scrut, dot, cid(arm.Variant), arm.Fields[i])
+			if g.narrow[e.Scrut.Info().RT.Name+"/"+arm.Variant+"/"+arm.Fields[i]] {
+				fmt.Fprintf(&b, "int64_t %s = %s; ", g.local(name), field) // fixed.go
+				continue
+			}
 			fmt.Fprintf(&b, "__typeof__(%s) %s = %s; ", field, g.local(name), field)
 		}
 		if e.Owned && len(arm.Fields) > 0 {
@@ -1144,6 +1175,9 @@ func (g *gen) call(e *syntax.CallE) string {
 	if netBuiltins[e.Name] {
 		return g.netCall(e, args) // net.go
 	}
+	if fixedBuiltins[e.Name] {
+		return fixedCall(e, args) // fixed.go
+	}
 	if floatBuiltins[e.Name] {
 		return g.floatCall(e, args) // float.go
 	}
@@ -1170,15 +1204,19 @@ func (g *gen) call(e *syntax.CallE) string {
 	case "len":
 		return fmt.Sprintf("(%s.len)", args[0])
 	case "arr_new":
-		switch e.Args[1].Info().RT.Kind {
-		case syntax.RBool:
+		el := e.RT.Elem
+		switch {
+		case el.Kind == syntax.RBool:
 			return fmt.Sprintf("tl_arr_new_bool(%s, %s)", args[0], args[1])
-		case syntax.RInt:
+		case el.Kind == syntax.RInt && el.Name == "":
 			return fmt.Sprintf("tl_arr_new_int(%s, %s)", args[0], args[1])
 		}
 		g.counter++
 		n := g.counter
-		et := g.ctype(e.Args[1].Info().RT)
+		et := g.stype(el)
+		if !narrowed(el) {
+			et = g.ctype(e.Args[1].Info().RT)
+		}
 		return fmt.Sprintf("({ int64_t n_%d = %s; %s v_%d = %s; %s a_%d = { n_%d, malloc(sizeof(%s) * (size_t)(n_%d ? n_%d : 1)) }; "+
 			"if (!a_%d.data) tl_oom(); for (int64_t i_%d = 0; i_%d < n_%d; i_%d++) a_%d.data[i_%d] = v_%d; a_%d; })",
 			n, args[0], et, n, args[1], g.ctype(e.RT), n, n, et, n, n, n, n, n, n, n, n, n, n, n)

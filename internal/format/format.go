@@ -720,7 +720,7 @@ func (p *printer) typ(t syntax.TypeExpr) string {
 		}
 		return "bool"
 	case *syntax.TNat:
-		return "nat"
+		return t.Name()
 	case *syntax.TUnit:
 		return "unit"
 	case *syntax.TStr:

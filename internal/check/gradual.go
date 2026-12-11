@@ -117,6 +117,11 @@ func (fs *fstate) gradualBuiltin(e *syntax.CallE) Ty {
 				fs.assume(static.Implies(in, static.And(static.Bin(">=", v, static.Int(0)), static.Bin("<=", v, static.Int(255)))))
 			}
 		}
+		if w := fixedElem(a.Elem); w != "" {
+			if v := fs.justValue(t); v != nil {
+				fs.assume(static.Implies(in, fixedRange(w, v))) // stored in that width
+			}
+		}
 		return t
 	case "try_div":
 		fs.arity(e, 2)
@@ -159,7 +164,7 @@ func (fs *fstate) gradualBuiltin(e *syntax.CallE) Ty {
 		}
 		i := fs.wantInt(e.Args[1], fs.infer(e.Args[1]))
 		vt := fs.infer(e.Args[2])
-		if el, ok := elemOfRT(rtOf(vt)); !hasErr(vt) && (!ok || el != a.Elem) {
+		if !hasErr(vt) && !fs.fitsElem(vt, a.Elem, e.Args[2].Info().Pos, "the value") {
 			errf(e.Args[2].Info().Pos, "cannot store %s in an array of %s", shape(vt), elemName(a.Elem))
 		}
 		in := static.And(static.Bin("<=", static.Int(0), i), static.Bin("<", i, a.Len))

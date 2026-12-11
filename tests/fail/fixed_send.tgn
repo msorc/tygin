@@ -1,0 +1,7 @@
+// expect: the message may not fit in u8 (0..255)
+fn main() {
+  let (tx, rx) = channel[T = u8](1);
+  send(tx, 256);
+  close(tx);
+  close(rx);
+}

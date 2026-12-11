@@ -425,7 +425,13 @@ type (
 		Pos diag.Pos
 		Idx Expr
 	}
-	TNat   struct{ Pos diag.Pos }
+	// TNat is an int with a range: nat (Fixed == "", >= 0) or a
+	// fixed-width integer type (Fixed is "u8", "u16", "u32", "i8",
+	// "i16" or "i32"; see FixedRange).
+	TNat struct {
+		Pos   diag.Pos
+		Fixed string
+	}
 	TUnit  struct{ Pos diag.Pos }
 	TStr   struct{ Pos diag.Pos }
 	TFloat struct{ Pos diag.Pos }

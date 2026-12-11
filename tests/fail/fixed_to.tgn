@@ -1,0 +1,5 @@
+// expect: read_int() may not fit in u8 (0..255)
+fn main() {
+  let b = to_u8(read_int());
+  println(b);
+}

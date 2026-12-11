@@ -1,0 +1,7 @@
+// expect: this '*' may overflow int64
+// flags: --check-overflow
+fn square(x: u32) -> int = x * x
+
+fn main() {
+  println(square(3));
+}

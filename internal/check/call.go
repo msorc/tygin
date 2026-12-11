@@ -47,6 +47,9 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 	if gradualBuiltins[e.Name] {
 		return fs.gradualBuiltin(e) // gradual.go
 	}
+	if fixedBuiltins[e.Name] {
+		return fs.fixedBuiltin(e) // fixed.go
+	}
 	switch e.Name {
 	case "len":
 		fs.arity(e, 1)
@@ -57,7 +60,8 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 		return TyInt{a.Len}
 	case "arr_new":
 		fs.noGhost(e)
-		fs.arity(e, 2)
+		w := fs.arrNewWidth(e) // fixed.go: arr_new[T = u8](n, 0)
+		fs.arity(&syntax.CallE{Node: e.Node, Name: e.Name, Args: e.Args}, 2)
 		n := fs.wantInt(e.Args[0], fs.infer(e.Args[0]))
 		fs.prove(static.Bin(">=", n, static.Int(0)), e.Args[0].Info().Pos, "array length may be negative")
 		vt := fs.infer(e.Args[1])
@@ -67,6 +71,12 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 		}
 		if !ok {
 			errf(e.Args[1].Info().Pos, "array elements must be int, bool, float, str or an enum, found %s", shape(vt))
+		}
+		if w != "" { // an array of u8, i32, ... (fixed.go)
+			k = Elem{Kind: syntax.RInt, Name: w}
+			if !fs.fitsElem(vt, k, e.Args[1].Info().Pos, "the initial value") {
+				errf(e.Args[1].Info().Pos, "an array of %s starts from an int, not %s", w, shape(vt))
+			}
 		}
 		var data static.Term
 		switch v := vt.(type) {
@@ -351,7 +361,13 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 		case TyArr:
 			g, ok := got.(TyArr)
 			if !ok || g.Elem != want.Elem {
-				errf(pos, "argument '%s' of '%s' should be %s, found %s", p.Name, e.Name, shape(want), shape(got))
+				err := diag.Errorf(pos, "argument '%s' of '%s' should be %s, found %s", p.Name, e.Name, shape(want), shape(got))
+				if w := fixedElem(want.Elem); ok && w != "" {
+					err.Note("an array of %s is stored in that width, so it is a different array: build it with arr_new[T = %s](n, v)", w, w)
+				} else if w := fixedElem(g.Elem); ok && w != "" {
+					err.Note("an array of %s is stored in that width, so it is a different array; copy the elements into an arr(%s)", w, elemName(want.Elem))
+				}
+				throw(err)
 			}
 			unify(want.Len, g.Len, pos, p.Name)
 			if want.Data != nil && g.Data != nil {

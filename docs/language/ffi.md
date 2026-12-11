@@ -70,17 +70,19 @@ type has one C representation:
 | Tygin | C | Notes |
 |---|---|---|
 | `int`, `nat`, `int(e)` | `int64_t` | |
+| `u8`, `u16`, `u32` | `uint8_t`, `uint16_t`, `uint32_t` | a parameter's range is proved at the call; a result's range holds by its C type ([fixed-width integers](overflow.md#fixed-width-integers)) |
+| `i8`, `i16`, `i32` | `int8_t`, `int16_t`, `int32_t` | so a C `int` parameter or result is `i32` |
 | `bool` | `bool` | from `<stdbool.h>` |
 | `float` | `double` | carries no facts, so an `ensures` cannot mention it (see [Floats](floats.md)) |
 | `str` | `const char *` | NUL-terminated; a returned `str` must stay valid for the whole run and is never freed |
 | unit result (or none) | `void` | |
 | `&text(n)` | `const char *data, int64_t len` | two C parameters; `data[len]` is `0` |
 | `text(n)` | `char *data, int64_t len` | C owns the buffer and must `free(data)` |
-| `&arr(int, n)` | `const int64_t *data, int64_t len` | `&arr(bool, n)`: `const bool *`; `&arr(float, n)`: `const double *` |
+| `&arr(int, n)` | `const int64_t *data, int64_t len` | `&arr(bool, n)`: `const bool *`; `&arr(float, n)`: `const double *`; `&arr(u8, n)`: `const uint8_t *` (likewise the other fixed widths) |
 | `arr(int, n)` | `int64_t *data, int64_t len` | likewise `bool *`, `double *`; C owns the buffer and must `free(data)` |
 | an extern type, owned or `&` | `void *` | |
 
-Results are `int`, `nat`, `bool`, `float`, `str`, unit or an extern type: C
+Results are `int`, `nat`, a fixed-width int, `bool`, `float`, `str`, unit or an extern type: C
 cannot build a Tygin array, text or record. Anything else in a
 signature is an error that lists these types.
 
@@ -96,6 +98,26 @@ fn main() {
   println(c_pow(2.0, 10.0));
   println(c_sqrt(2.0));
 }
+```
+
+Fixed-width types match C's integer types exactly, so a byte buffer
+and a C `int` cross without glue:
+
+```tygin
+extern fn c_abs(x: i32) -> i32 requires x > -2_147_483_648 = "abs"  // int abs(int)
+extern fn c_toupper(c: i32) -> i32 = "toupper"                      // int toupper(int)
+
+fn main() {
+  println(c_abs(-7));
+  println(c_toupper(97));  // 65
+}
+```
+
+A byte buffer is an `arr(u8, n)`; `examples/ffi.tgn` passes one to a
+CRC-32 written in C (`examples/ffi_glue.c`):
+
+```tygin
+extern fn crc32(a: &arr(u8, n)) -> u32 = "tg_crc32"  // uint32_t tg_crc32(const uint8_t *, int64_t)
 ```
 
 An extern fn cannot take the name of a built-in (`sqrt`, `free`, ...);

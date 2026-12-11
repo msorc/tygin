@@ -1,0 +1,8 @@
+// expect: field 'level' is u8 but the value may not fit in 0..255
+type light { level: u8 }
+
+impl light {
+  fn brighter(l: &light) -> light = light { level: l.level + 1 }
+}
+
+fn main() { }

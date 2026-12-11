@@ -172,7 +172,9 @@ with arguments, so `map[bool, int]` is "type 'bool' does not satisfy
   Two arguments that disagree are an error: "would be both int and bool".
 - A generic function is a value only as an instance: `max[T = int]`.
 - When nothing determines one, pass it: `f[T = bool](...)`.
-- A type argument is a plain type without indices: `int`, `nat`, `bool`,
+- A type argument is a plain type without indices: `int`, `nat`, a
+  fixed-width int like `u8` (its range is proved where the instance
+  stores a `T`), `bool`,
   `str`, `unit`, an enum, or a record (which stays linear). Arrays can't
   be type arguments; write `arr(T, n)` in the signature instead.
 - A type argument has no index itself, but indices still flow through

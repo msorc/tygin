@@ -87,6 +87,9 @@ func elemTypeArg(e Elem) syntax.TypeExpr {
 	case syntax.REnum, syntax.RRec: // a record only as a channel's message
 		return &syntax.TNamed{Name: e.Name}
 	}
+	if w := fixedElem(e); w != "" {
+		return &syntax.TNat{Fixed: w}
+	}
 	return &syntax.TInt{}
 }
 
@@ -99,6 +102,9 @@ func (c *checker) explicitTypeArg(sa syntax.StaticArg) syntax.TypeExpr {
 			errf(sa.Pos, "'%s' is a type parameter: give it a type, like %s = int", sa.Name, sa.Name)
 		}
 		t = &syntax.TNamed{Pos: v.Pos, Name: v.Name}
+		if syntax.IsFixed(v.Name) { // T = u8
+			t = &syntax.TNat{Pos: v.Pos, Fixed: v.Name}
+		}
 	}
 	switch t := t.(type) {
 	case *syntax.TInt:
@@ -125,7 +131,7 @@ func (c *checker) explicitTypeArg(sa syntax.StaticArg) syntax.TypeExpr {
 			return c.resolveType(t)
 		}
 	}
-	errf(sa.Pos, "a type argument is a plain type without indices: int, nat, bool, str, unit, an enum or a record")
+	errf(sa.Pos, "a type argument is a plain type without indices: int, nat, u8 (or another fixed-width int), bool, str, unit, an enum or a record")
 	return nil
 }
 
@@ -133,7 +139,20 @@ func (c *checker) explicitTypeArg(sa syntax.StaticArg) syntax.TypeExpr {
 // argument's type to find the type parameters it mentions.
 func (c *checker) bindTypeArgs(pt syntax.TypeExpr, got Ty, isTP map[string]bool, out map[string]syntax.TypeExpr, pos diag.Pos, fn string) {
 	record := func(name string, te syntax.TypeExpr) {
-		if prev, ok := out[name]; ok && syntax.TypeString(prev) != syntax.TypeString(te) {
+		// A scalar value is an int whatever its declared width, so an int
+		// fits a nat or u8 found elsewhere (an explicit T = u8, an
+		// arr(u8)): the instance's parameter types prove the range.
+		prev, ok := out[name]
+		_, prevNat := prev.(*syntax.TNat)
+		_, isNat := te.(*syntax.TNat)
+		if ok && prevNat && syntax.TypeString(te) == "int" {
+			return
+		}
+		if ok && isNat && syntax.TypeString(prev) == "int" {
+			out[name] = te
+			return
+		}
+		if ok && syntax.TypeString(prev) != syntax.TypeString(te) {
 			errf(pos, "type parameter '%s' of '%s' would be both %s and %s", name, fn, syntax.TypeString(prev), syntax.TypeString(te))
 		}
 		out[name] = te

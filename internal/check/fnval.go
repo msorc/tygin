@@ -132,8 +132,10 @@ func (c *checker) fnRT(t *syntax.TFn) *syntax.RType {
 // surfRT is the runtime representation of a (resolved) surface type.
 func (c *checker) surfRT(t syntax.TypeExpr) *syntax.RType {
 	switch t := t.(type) {
-	case *syntax.TInt, *syntax.TNat:
+	case *syntax.TInt:
 		return &syntax.RType{Kind: syntax.RInt}
+	case *syntax.TNat: // Name: the fixed width, for arrays and fields ("" for nat)
+		return &syntax.RType{Kind: syntax.RInt, Name: t.Fixed}
 	case *syntax.TBool:
 		return &syntax.RType{Kind: syntax.RBool}
 	case *syntax.TStr:

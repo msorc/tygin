@@ -21,6 +21,7 @@ in detail today is in the "Known gaps" of [CLAUDE.md](CLAUDE.md).
 | Texts and files | owned `text(n)`, `read_line`, linear files, fallible built-ins returning enums, command-line arguments (`arg_count`, `arg`) and `get_env`, buffered file writes (`flush`, flushed by `close_file`), directories (`list_dir` as a linear list `entries(n)`, `make_dir`, `remove_dir`) | `docs/language/text-and-files.md`, `examples/args.tgn`, `examples/buffered.tgn` |
 | Networking | TCP sockets as linear `conn`/`listener` handles, `listen_tcp`/`accept`/`connect_tcp` results as enums, `read_text` with a proved length bound, `read_line_from`/`write_text` on connections, a task per connection with every wait parked on the poller (blocking calls without tasks) | `examples/echo.tgn`, `docs/language/network.md` |
 | Formatting | `f"total {n}, mean {m:.2}"` interpolated owned texts (int, float, bool, str, borrowed text, simple enum holes; width, `<` and float precision specs); `print`/`println`/`write_text` free the temporary | `examples/format.tgn`, `docs/language/text-and-files.md` |
+| Fixed-width integers | `u8`, `u16`, `u32`, `i8`, `i16`, `i32`: ints with a range, proved where a value is stored as one (arguments, results, fields, annotated `let`/`var`, array writes, messages) and known where it is received; no implicit wraparound (`to_u8` proves, `wrap_u8` wraps on purpose); compact arrays (`arr(u8, n)` is a `uint8_t` buffer) and record/payload fields; generics, channels and the FFI (`uint8_t`, `int32_t`, ...) | `examples/fixed_width.tgn`, `examples/ffi.tgn`, `docs/language/overflow.md` |
 | Floats | `float` (C double), opaque to the solver; IEEE arithmetic, `to_float`/`to_int` (truncating, saturating), `sqrt`, `floor`, `ceil`, `fabs`, `pow`/`exp`/`log`/trigonometry/`round`/`pi`, `parse_float`/`float_to_text`, shortest round-trip printing | `examples/floats.tgn`, `docs/language/floats.md` |
 | Time and randomness | `now_ms` (monotonic, `>= 0`), `wall_time_s`, `random_int(lo, hi)` (proved `lo < hi`, result in `[lo, hi)`), `random_float`, `seed_random`; thread-safe | `examples/stdlib.tgn`, `docs/language/floats.md` |
 | Error handling | built-in generic `result[T, E]` and `option[T]` (added when used; a program's own `option` wins), the propagation operator `e?` (desugared to `match`, or an early return inside loops and statement branches; same error type required; no owned linear value may be alive at a `?`) | `examples/errors.tgn`, `docs/language/errors.md` |
@@ -63,8 +64,12 @@ niche language or becomes a general-purpose language that also verifies.
    over lists (arrays, `rev` and `step` are done); method-call syntax;
    `==`/`print` on records and enums with payloads; error conversion
    between error types for `?` (`?` inside loops is done), `?` in loops
-   inside closures; fixed-width integers
-   (`u8`, `i32`) and overflow checking on by default.
+   inside closures (fixed-width integers are done); overflow checking
+   on by default: measured, 55 of the 70 repository programs fail
+   `--check-overflow` (260+ operations), so the plan in
+   `docs/language/overflow.md` comes first (`--no-check-overflow`, a
+   per-file opt-out, warnings for a release); `u64`; bitwise operators
+   on fixed-width ints.
 5. **Specifications.** Ghost lets to name contents mid-body, multisets
    of `bool`/enum arrays, sequence slices in specs.
 6. **Tooling.** Versioned packages (manifest, lock file); references,

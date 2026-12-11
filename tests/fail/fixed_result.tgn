@@ -1,0 +1,6 @@
+// expect: cannot prove: a + b >= 0 && a + b <= 255
+fn add(a: u8, b: u8) -> u8 = a + b
+
+fn main() {
+  println(add(1, 2));
+}
