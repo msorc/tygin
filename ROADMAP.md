@@ -91,3 +91,26 @@ niche language or becomes a general-purpose language that also verifies.
 6. **Tooling.** Versioned packages (manifest, lock file); benchmarks; proofs stable across solver versions,
    with clear timeout messages and proof hints; Windows and
    cross-compilation.
+7. **Diagnostics and rough edges found while writing the tutorial.**
+   Bugs first: a spec fn's quantifier variables capture outer names in
+   printed goals (`sorted` over `i, j` with a loop counter `i`); a
+   counterexample can print raw SMT (`(lambda ((x!1 Int)) ...)`); an
+   `extern fn` whose C function returns `int` but is declared `-> bool`
+   reads only the low byte (`isdigit` is always false: declare such
+   results as C `int` and convert); `std/hashmap` fails
+   `--check-overflow` (lines 96, 151); `TYGIN_STACK=0` overflow exits
+   255 silently. Messages: a fixed-width extern param reports its range
+   instead of the written `requires`; `-> u8` results should name the
+   range; the `Ok`/`Err` hint should say `result[int, E]` and
+   `Ok[E = ...]` the error type; a field bound by a borrowed `match` is
+   called "a '&' parameter"; `free` of a borrowed value says "cannot
+   move"; "pass the function itself" is wrong advice for a closure;
+   note and goal mix `r` and `result`; some precondition failures
+   (`vec_get`, constant-false) print no counterexample; a failed call
+   also reports a leak of its result; a float in `requires` hides other
+   errors; `tygin check` of a missing file shows a caret on an empty
+   line. Hover: `index of x` and a named result shadowed by a `var`
+   leak internal names. Small: `unit` cannot be a parameter name; fmt
+   drops the comma after a `match` arm whose body is `if ... else`;
+   `for i in 0..n` over a record index `n` (an array's is rewritten to
+   `len(a)`).

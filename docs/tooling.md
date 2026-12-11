@@ -227,7 +227,7 @@ It supports:
   }
   ```
 
-  hovering over `j` shows `j: int(k + 1)`, known here: `k >= 0`, `k < n`.
+  hovering over `j` shows `j: int(j)`, known here: `j == k + 1`, `k >= 0`, `k < n`.
 
   A `var` shows the type of its value at that point (inside a loop body:
   any value the invariant allows, so the facts are the invariant and the

@@ -76,7 +76,7 @@ mistakes with the exact diagnostics they produce, and how to read them.
 | Chapter | What you learn |
 |---|---|
 | [15. Specifications](15-specifications.md) | `spec fn`, quantifiers, lemmas over array contents, ghost lets, multisets and permutations (proving a sort) |
-| [16. Numbers](16-numbers.md) | Fixed-width integers (`u8`, `i32`, ...), `--check-overflow`, floats |
+| [16. Numbers](16-numbers.md) | Fixed-width integers (`u8`, `i32`, ...), `--check-overflow`, floats, random numbers and time |
 | [17. Gradual verification](17-gradual-verification.md) | Code that is not proved yet: `try_get`, `checked fn`, `trusted fn` and `assume`, and how to move to full proofs |
 | [18. Calling C](18-ffi.md) | `extern fn` with trusted contracts, linear `extern type` handles, linking C libraries |
 | [19. Testing and tooling](19-testing-and-tooling.md) | `test fn` and `tygin test`, imports and modules, the formatter, the language server, debugging |
