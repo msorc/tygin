@@ -7,8 +7,10 @@ package cgen
 import (
 	"fmt"
 	"hash/fnv"
+	"path/filepath"
 	"strings"
 
+	"github.com/misha/tygin/internal/diag"
 	"github.com/misha/tygin/internal/syntax"
 )
 
@@ -54,6 +56,34 @@ type gen struct {
 	loops   []*loopLabels // enclosing loops, innermost last
 	text    bool          // the program uses texts or files (text.go)
 	edecls  map[string]*syntax.EnumDecl
+	debug   bool   // emit #line directives that point at the Tygin source
+	root    string // the root file's path, for positions with Pos.File == ""
+	paths   map[string]string
+}
+
+// resetMarker is a line that Generate (in debug mode) rewrites to a
+// #line directive that maps the following lines to the C file itself.
+const resetMarker = "#line TLRESET"
+
+// line is a #line directive (on its own lines, so it also works inside a
+// statement expression) for a position, or "" when not debugging.
+func (g *gen) line(p diag.Pos) string {
+	if !g.debug || p.Line <= 0 {
+		return ""
+	}
+	f := p.File
+	if f == "" {
+		f = g.root
+	}
+	abs, ok := g.paths[f]
+	if !ok {
+		abs = f
+		if a, err := filepath.Abs(f); err == nil {
+			abs = a
+		}
+		g.paths[f] = abs
+	}
+	return fmt.Sprintf("\n#line %d %s\n", p.Line, cstring(abs))
 }
 
 // loopLabels names the labels a loop's 'break' and 'continue' jump to.
@@ -252,8 +282,30 @@ func cid(name string) string {
 }
 
 // Generate returns a complete C translation unit.
-func Generate(prog *syntax.Program) string {
-	g := &gen{tuples: map[string]bool{}, enums: map[string]bool{}, boxed: map[string]bool{}, recs: map[string]*syntax.TypeDecl{}}
+func Generate(prog *syntax.Program) string { return generate(prog, "", false) }
+
+// GenerateDebug is Generate plus #line directives at each function and
+// statement, so debuggers and compiler messages show Tygin source lines.
+// root is the path of the root file (the positions of the main file).
+func GenerateDebug(prog *syntax.Program, root string) string { return generate(prog, root, true) }
+
+func generate(prog *syntax.Program, root string, debug bool) string {
+	out := generate1(prog, root, debug)
+	if !debug {
+		return out
+	}
+	// Map every line after user code back to the C file.
+	lines := strings.Split(out, "\n")
+	for i, l := range lines {
+		if l == resetMarker {
+			lines[i] = fmt.Sprintf("#line %d \"generated.c\"", i+2)
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+func generate1(prog *syntax.Program, root string, debug bool) string {
+	g := &gen{debug: debug, root: root, paths: map[string]string{}, tuples: map[string]bool{}, enums: map[string]bool{}, boxed: map[string]bool{}, recs: map[string]*syntax.TypeDecl{}}
 	for _, ed := range prog.Enums {
 		g.enums[ed.Name] = true
 		if ed.Linear && len(ed.TypeParams) == 0 {
@@ -380,7 +432,11 @@ func Generate(prog *syntax.Program) string {
 		}
 		g.counter = 0
 		h := g.header(d)
-		fmt.Fprintf(&g.b, "\n%s {\n\treturn %s;\n}\n", h, g.expr(d.Body))
+		body := g.expr(d.Body)
+		fmt.Fprintf(&g.b, "\n%s%s {\n\treturn %s;\n}\n", g.line(d.Pos), h, body)
+		if g.debug {
+			g.b.WriteString(resetMarker + "\n")
+		}
 	}
 	if !g.threads {
 		// main runs tl_main on a large stack (stack.go).
@@ -567,10 +623,11 @@ func (g *gen) expr(e syntax.Expr) string {
 		var b strings.Builder
 		b.WriteString("({ ")
 		for _, s := range e.Stmts {
+			b.WriteString(g.line(s.StmtPos()))
 			g.stmt(&b, s)
 		}
 		if e.Result != nil {
-			b.WriteString(g.expr(e.Result) + "; ")
+			b.WriteString(g.line(e.Result.Info().Pos) + g.expr(e.Result) + "; ")
 		} else {
 			b.WriteString("(tl_unit)0; ")
 		}
@@ -756,7 +813,7 @@ func (g *gen) match(e *syntax.MatchE) string {
 			// The payload has been moved out: the node itself goes.
 			fmt.Fprintf(&b, "free(%s); ", scrut)
 		}
-		fmt.Fprintf(&b, "%s = %s; break; } ", res, g.expr(arm.Body))
+		fmt.Fprintf(&b, "%s%s = %s; break; } ", g.line(arm.Pos), res, g.expr(arm.Body))
 		g.env = saved
 	}
 	if !wildcard {

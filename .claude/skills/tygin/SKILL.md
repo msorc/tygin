@@ -27,7 +27,8 @@ checker; the diagnostics are designed to tell you the fix.
    shows, then check again. All independent errors are reported at once,
    so fix them in order and re-check.
 4. `tygin run prog.tgn < input.txt` builds with `cc -O2` and runs.
-   `tygin emit-c` shows the C.
+   `tygin emit-c` shows the C; `-g` (`run -g`, `build -g`)
+   builds for gdb/lldb with breakpoints on `.tgn` lines.
 5. `tygin fmt prog.tgn` formats in place (`fmt -check` lists files
    that would change). Keep code fmt-clean.
 

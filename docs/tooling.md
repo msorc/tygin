@@ -281,3 +281,24 @@ language-servers = ["tygin"]
 command = "tygin"
 args = ["lsp"]
 ```
+
+## Debugging
+
+`tygin build -g FILE.tgn` and `tygin run -g FILE.tgn` compile with
+`-g -O0` and make the C carry `#line` directives, one at each function,
+statement, block result and `match` arm. A debugger then shows Tygin
+source: breakpoints, stepping and backtraces use `.tgn` file names and
+lines (imported files too, by absolute path).
+
+```sh
+tygin build -g examples/loops.tgn -o loops
+gdb -batch -ex 'break examples/loops.tgn:16' -ex run -ex bt ./loops
+```
+
+`tygin emit-c -g` prints the C with the directives. Without `-g` the
+output has none. After each function the directives map back to
+`generated.c`, so compiler messages about the runtime or the support code
+point into the generated C, not at a Tygin line. Passing `--cflags`
+replaces the default `-g -O0`. Local names in the debugger are the
+generated C names (`v_a_1`, `m_3`), and a statement is one C line, so
+`step` moves statement by statement.

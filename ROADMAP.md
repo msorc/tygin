@@ -18,7 +18,7 @@ in detail today is in the "Known gaps" of [CLAUDE.md](CLAUDE.md).
 | Texts and files | owned `text(n)`, `read_line`, linear files, fallible built-ins returning enums | `docs/language/text-and-files.md` |
 | Specifications | `spec fn`, quantifiers, lemmas over array contents, `a[i := v]`, multisets | `examples/permutation.tgn`, `apps/lib/mset.tgn` |
 | Checking | Z3 process pool with push/pop, parallel per-function checking, disk proof cache, error recovery, explained counterexamples, `--check-overflow` | `docs/diagnostics.md` |
-| Tooling | `import` / `import ... as m`, `tygin fmt`, `tygin lsp` (diagnostics, hover with inferred indices, definition, completion), a Claude Code skill | `docs/tooling.md` |
+| Tooling | `import` / `import ... as m`, `tygin fmt`, `tygin lsp` (diagnostics, hover with inferred indices, definition, completion), source-level debugging (`-g`), a Claude Code skill | `docs/tooling.md` |
 
 ## Next (agreed order)
 
@@ -67,7 +67,6 @@ or becomes a general-purpose language that also verifies.
     of `bool`/enum arrays, sequence slices in specs.
 11. **Tooling.** Versioned packages (manifest, lock file); references,
     rename and quick-fixes in the LSP ("add this invariant"); a test
-    runner (`test fn`) and benchmarks; source-level debugging (`#line`
-    directives in the C output); proofs stable across solver versions,
+    runner (`test fn`) and benchmarks; proofs stable across solver versions,
     with clear timeout messages and proof hints; Windows and
     cross-compilation.

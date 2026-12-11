@@ -41,6 +41,7 @@ go build -o tygin ./cmd/tygin
 ./tygin run examples/arrays.tgn
 ./tygin check examples/bsearch.tgn     # verify only
 ./tygin emit-c examples/hello.tgn      # inspect the generated C
+./tygin run -g examples/hello.tgn      # debug build: gdb/lldb see .tgn lines
 ./tygin run apps/scores.tgn           # a program that imports two library files
 ./tygin run apps/inventory.tgn        # qualified imports: import "lib/stock" as stock
 ./tygin fmt -check apps/scores.tgn    # canonical formatting (tygin fmt FILE rewrites)

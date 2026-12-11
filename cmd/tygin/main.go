@@ -16,6 +16,7 @@ import (
 	"github.com/misha/tygin/internal/load"
 	"github.com/misha/tygin/internal/lsp"
 	"github.com/misha/tygin/internal/static"
+	"github.com/misha/tygin/internal/syntax"
 )
 
 const usage = `tygin — the Tygin compiler
@@ -38,6 +39,8 @@ flags (before or after FILE):
   --check-overflow  prove that int arithmetic never overflows int64
   -o OUT      output binary for build
   --cflags F  C compiler flags (default: -O2)
+  -g          debug build: #line directives to the .tgn source, -g -O0
+              (for emit-c, build and run)
   --no-color  plain diagnostics
 `
 
@@ -69,6 +72,7 @@ func main() {
 	out := fset.String("o", "", "output binary")
 	noColor := fset.Bool("no-color", false, "disable colored diagnostics")
 	cflags := fset.String("cflags", "-O2", "extra C compiler flags")
+	debug := fset.Bool("g", false, "debug info: #line directives to the Tygin source, and -g -O0")
 	jobs := fset.Int("j", 0, "declarations to check in parallel (0: one per CPU)")
 	overflow := fset.Bool("check-overflow", false, "prove that int arithmetic never overflows int64")
 	// Flags may come before or after the file: the flag package stops at
@@ -133,7 +137,7 @@ func main() {
 		}
 		fmt.Printf("ok: %s verified%s (%d proof obligations sent to the solver)\n", file, files, solver.Queries())
 	case "emit-c":
-		fmt.Print(cgen.Generate(prog))
+		fmt.Print(generate(prog, file, *debug))
 	case "build", "run":
 		bin := *out
 		if bin == "" {
@@ -144,7 +148,7 @@ func main() {
 				bin = filepath.Join(tmp, "prog")
 			}
 		}
-		if err := compileC(cgen.Generate(prog), bin, *cflags); err != nil {
+		if err := compileC(generate(prog, file, *debug), bin, cflagsFor(*cflags, *debug)); err != nil {
 			fmt.Fprintln(os.Stderr, "tygin:", err)
 			os.Exit(1)
 		}
@@ -274,4 +278,21 @@ func compileC(csrc, bin, cflags string) error {
 func isTerminal() bool {
 	fi, err := os.Stderr.Stat()
 	return err == nil && fi.Mode()&os.ModeCharDevice != 0
+}
+
+// generate emits C for the program; with debug it carries #line
+// directives that point at the .tgn files.
+func generate(prog *syntax.Program, file string, debug bool) string {
+	if debug {
+		return cgen.GenerateDebug(prog, file)
+	}
+	return cgen.Generate(prog)
+}
+
+// cflagsFor adds -g -O0 for a debug build unless --cflags was given.
+func cflagsFor(cflags string, debug bool) string {
+	if debug && cflags == "-O2" {
+		return "-g -O0"
+	}
+	return cflags
 }

@@ -39,6 +39,7 @@ after the file, as in `tygin check --no-color f.tgn` or
 | `--check-overflow` | Prove that no runtime int arithmetic overflows int64 ([Overflow](language/overflow.md)) |
 | `-o OUT` | Output binary for `build` |
 | `--cflags "..."` | C compiler flags (default `-O2`) |
+| `-g` | Debug build: `#line` directives to the `.tgn` source and `-g -O0` ([Debugging](tooling.md#debugging)) |
 | `--no-color` | Plain diagnostics |
 
 Environment:
