@@ -1511,7 +1511,7 @@ Built-ins: `arr_new(n, v)`, `arr_empty[T = E](cap)`, `arr_push(a, x)`, `arr_pop(
 (truncating, saturating, NaN is 0), `sqrt(x)`, `floor(x)`, `ceil(x)`, `fabs(x)`, `pow(x, y)`, `exp`, `log`, `sin`, `cos`, `tan`, `atan2(y, x)`, `round`, `pi()`,
 `parse_float(t)` (`IsFloat(v)` | `NotFloat`), `float_to_text(x)`; clocks and random: `now_ms()`, `wall_time_s()`,
 `random_int(lo, hi)` (needs `lo < hi`; result in `[lo, hi)`), `random_float()`, `seed_random(s)`, `abort(msg)` (exit 4, assumes false after it; `check/stdlib.go`, `tl_abort`); allocation sizes go through `tl_bytes` (overflow = exit 2 "array too large"); texts: `text_of(s)`, `concat(a, b)`,
-`append_text(a, b)`, `append_byte(t, b)`, `slice(t, i, j)`, `byte_at(t, i)`, `text_eq`, `text_cmp`, `int_to_text(x)`,
+`append_text(a, b)`, `append_byte(t, b)`, `slice(t, i, j)`, `byte_at(t, i)`, `text_eq`, `text_cmp`, `int_to_text(x)`, `text_to_bytes(t)`, `bytes_to_text(a)`, `bytes_to_ints(a)`, `ints_to_bytes(a)` (borrow, copy, equal contents; the last proves every element in 0..255),
 `parse_int(t)`, `read_line()`, `f"..{x:5}.."` (interpolated owned text); files: `open_read(path)`, `open_write(path)`, `read_line_from(f)`, `write_text(f, x)`,
 `close_file(f)`, `flush(f)`, `remove_file(path)`, `file_info(path)`, `file_exists(path)`, `process_id()`; directories: `list_dir(path)` (`Listed(e: entries(n))` | `ListFailed(code)`), `make_dir(path)`, `remove_dir(path)`;
 sockets: `listen_tcp(host, port)`, `local_port(l)`, `accept(l)`, `connect_tcp(host, port)`, `read_text(c, max)` (`Data(t)` | `Closed`), `read_text_within(c, max, ms)` (`TimedData(t)` | `TimedClosed` | `TimedOut`), `wait_readable(h, ms)`, `read_line_from(c)`, `write_text(c, x)`, `close_conn(c)`, `close_listener(l)`; UDP: `bind_udp(host, port)` (`Bound(u)` | `BindFailed(code)`), `send_to(u, host, port, x)`, `recv_from(u, max)` (`Datagram(t, host, port)` | `RecvFailed(code)`), `close_udp(u)`; program: `arg_count()`, `arg(i)` (owned text, `0 <= i < arg_count()`), `get_env(name)` (`Unset` | `Set(value)`); and for tasks `channel[T = int](cap)`
@@ -1555,7 +1555,8 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
   needs unsigned arithmetic of its own), arithmetic on a `u8` gives an
   int (`var s = b + 1` is a plain int), `arr_new` without `[T = u8]` or an expected
   `arr(u8, ..)` type makes an `arr(int)`, and an `arr(u8)` is not an
-  `arr(int)` (no conversion between them). In static expressions
+  `arr(int)` (convert with `bytes_to_ints`/`ints_to_bytes`, copies;
+  `text_to_bytes`/`bytes_to_text` for texts: `check/bytesconv.go`). In static expressions
   `to_u8(x)` is just `x` (nothing proved there). Texts stay
   `text(n)`, not `arr(u8, n)`.
 - Bitwise operators: `x & y` (and `|`, `^`) with neither operand a

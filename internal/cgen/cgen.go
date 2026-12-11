@@ -1276,6 +1276,9 @@ func (g *gen) call(e *syntax.CallE) string {
 	if testBuiltins[e.Name] {
 		return g.testCall(e, args) // testing.go
 	}
+	if convertBuiltins[e.Name] {
+		return g.convertCall(e, args) // bytesconv.go
+	}
 	if textBuiltins[e.Name] {
 		return g.textCall(e, args) // text.go
 	}

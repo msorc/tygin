@@ -1,0 +1,51 @@
+overflow off
+// Conversions between text, arr(u8) and arr(int): copies with equal contents.
+
+fn sum(a: &arr(int, n)) -> int {
+  var s = 0;
+  for x in a {
+    s = s + x;
+  }
+  s
+}
+
+// Brings every element into 0..255; ints_to_bytes then needs no more proof.
+fn clamp_bytes(a: &arr(int, n)) -> arr(u8, n) {
+  for i in 0..n
+    invariant forall k :: 0 <= k && k < i ==> 0 <= a[k] && a[k] <= 255
+  {
+    if a[i] < 0 {
+      a[i] = 0;
+    } else if a[i] > 255 {
+      a[i] = 255;
+    }
+  }
+  ints_to_bytes(a)
+}
+
+fn main() {
+  let t = text_of("Hello");
+  let b = text_to_bytes(t);
+  assert len(b) == 5 && b[0] == 72;
+  b[0] = 74;
+  let w = bytes_to_ints(b);
+  println(sum(w));
+  w[1] = w[1] + 1;
+  let b2 = ints_to_bytes(w);
+  let u = bytes_to_text(b2);
+  assert len(u) == 5;
+  println(u);
+  println(t);
+  let big = arr_new(2, 300);
+  big[1] = 0 - 5;
+  let c = clamp_bytes(big);
+  println(c[0]);
+  println(c[1]);
+  free(t);
+  free(b);
+  free(w);
+  free(b2);
+  free(u);
+  free(big);
+  free(c);
+}

@@ -1,0 +1,7 @@
+// expect: must be in 0..255
+fn main() {
+  let a = arr_new(3, 300);
+  let b = ints_to_bytes(a);
+  free(a);
+  free(b);
+}

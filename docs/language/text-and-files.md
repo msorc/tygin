@@ -403,6 +403,18 @@ See [`examples/text.tgn`](../../examples/text.tgn),
 [`examples/buffered.tgn`](../../examples/buffered.tgn) and
 [`tests/stdin/lines.tgn`](../../tests/stdin/lines.tgn).
 
+## Converting bytes
+
+`text_to_bytes(t)` copies a borrowed `text(n)` into an owned `arr(u8, n)`,
+and `bytes_to_text(a)` copies a borrowed `arr(u8, n)` into a `text(n)`.
+`bytes_to_ints(a)` makes an `arr(int, n)` from an `arr(u8, n)`, and
+`ints_to_bytes(a)` goes back; it requires every element in `0..255`, a
+quantified fact proved at the call (from a loop invariant, say). All four
+leave the contents equal, so the checker knows `b[i] == byte_at(t, i)`
+afterwards; the copy is independent, so writing `b` does not change `t`.
+Each result is owned and must be freed.
+[`examples/conversions.tgn`](../../examples/conversions.tgn).
+
 ## Limits
 
 - Texts are byte strings: there is no UTF-8 decoding, and `len` counts

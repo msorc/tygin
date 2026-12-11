@@ -1,0 +1,7 @@
+// expect: 'bytes_to_text' expects an arr(u8)
+fn main() {
+  let a = arr_new(3, 65);
+  let t = bytes_to_text(a);
+  free(a);
+  free(t);
+}

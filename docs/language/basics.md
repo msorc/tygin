@@ -133,6 +133,7 @@ fn f(x: int) -> int {
 | `now_ms()`, `wall_time_s()` | Monotonic milliseconds (`>= 0`) and Unix seconds |
 | `random_int(lo, hi)`, `random_float()`, `seed_random(s)` | Uniform random numbers; `random_int` needs `lo < hi` and returns a value in `[lo, hi)` ([Floats](floats.md#time-and-randomness)) |
 | `sleep_ms(ms)` | Wait `ms >= 0` milliseconds (proved); in a task, other tasks run meanwhile |
+| `text_to_bytes(t)`, `bytes_to_text(a)`, `bytes_to_ints(a)`, `ints_to_bytes(a)` | copies between `text(n)`, `arr(u8, n)` and `arr(int, n)` with equal contents; `ints_to_bytes` proves every element is in `0..255` ([Texts](text-and-files.md#converting-bytes)) |
 | `arr_new(n, v)` | A new array of `n` copies of `v` ([Arrays](arrays.md)); `arr_new[T = u8](n, v)` makes a compact array of a fixed-width type |
 | `to_u8(x)`, `wrap_u8(x)` (and `_u16`, `_u32`, `_i8`, `_i16`, `_i32`) | `x` as a `u8`, proved to fit; `x` reduced modulo 2^8 into the range ([Integers](overflow.md#fixed-width-integers)) |
 | `replace(a, i, v)` | Put `v` into slot `i` of an array of a linear enum and return the old element ([Arrays of linear values](arrays.md#arrays-of-linear-values)) |

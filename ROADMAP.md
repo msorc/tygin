@@ -36,8 +36,7 @@ or becomes a general-purpose language that also verifies.
    `--check-overflow` (260+ operations; or `overflow off` where
    unbounded math is the point), a release with warnings, then `check`
    as the default (`docs/language/overflow.md`); `u64` (unsigned 64-bit
-   arithmetic of its own, not a range); conversions between `arr(u8)`,
-   `arr(int)` and `text`; identities of `x & y` between two unknowns
+   arithmetic of its own, not a range); identities of `x & y` between two unknowns
    (only facts today: bounds and signs).
 5. **Specifications.** Counterexamples for failing goals about an
    uninterpreted spec fn of a slice (`perm(a[i..j], ...)`, `mset` of a

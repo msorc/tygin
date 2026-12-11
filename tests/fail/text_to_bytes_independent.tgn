@@ -1,0 +1,9 @@
+// expect: assertion may not hold
+fn main() {
+  let t = text_of("ab");
+  let b = text_to_bytes(t);
+  b[0] = 66;
+  assert b[0] == byte_at(t, 0);
+  free(t);
+  free(b);
+}

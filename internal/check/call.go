@@ -32,6 +32,9 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 	if textBuiltins[e.Name] {
 		return fs.textBuiltin(e) // text.go
 	}
+	if convertBuiltins[e.Name] {
+		return fs.convertBuiltin(e) // bytesconv.go
+	}
 	if stdBuiltins[e.Name] {
 		return fs.stdBuiltin(e) // stdlib.go
 	}

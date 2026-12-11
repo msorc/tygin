@@ -270,7 +270,12 @@ Page: [Networking](language/network.md).
 `wrap_i32(x)`: `x` reduced into the range on purpose (`x mod 256` for
 `u8`). Both also work in static expressions (specs, invariants,
 asserts). A `var` set from a fixed-width value keeps its type (`var m =
-px[0];` is a `u8` for `px: &arr(u8, n)`). Page:
+px[0];` is a `u8` for `px: &arr(u8, n)`).
+Conversions copy a borrowed argument into a new owned value of the same
+length and contents: `text_to_bytes(t)` (`text(n)` to `arr(u8, n)`),
+`bytes_to_text(a)` (back), `bytes_to_ints(a)` (`arr(u8, n)` to
+`arr(int, n)`), `ints_to_bytes(a)` (needs every element in `0..255`,
+proved at the call). Page:
 [Integers](language/overflow.md#fixed-width-integers).
 
 ### Channels and tasks
