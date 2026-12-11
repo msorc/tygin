@@ -30,6 +30,7 @@ property, and `requires` it where it is needed. The `if` around the call
 is what makes the precondition provable.
 
 ```tygin
+overflow off
 // Check untrusted input once, prove the check, then rely on it.
 
 spec fn digits(a: arr(int), n: int) -> bool =
@@ -201,6 +202,7 @@ length, proved through every function. `&list(n)` borrows; an owned
 `match` takes a node apart and must use up every part.
 
 ```tygin
+overflow off
 // A linked list whose length is in its type. Lists are linear: every
 // list is matched (owned), freed, moved or returned exactly once.
 enum list(n: nat) {
@@ -283,6 +285,7 @@ an array of a slot enum. `book[i]` borrows an element in place;
 `replace(book, i, v)` swaps one out (owned) and must be used up.
 
 ```tygin
+overflow off
 // An order state machine. The state is an index of the record type, and
 // each transition is an impl function whose types forbid illegal moves:
 // ship(o) on an unpaid order is a type error, not a runtime check.
@@ -411,6 +414,7 @@ the same behind its functions. Elements are read in place and moved out
 only by `replace`/`arr_pop`/`vec_pop`.
 
 ```tygin
+overflow off
 import "std/vec"
 
 type item(q) requires q >= 0 {
@@ -470,6 +474,7 @@ find a message. Records travel with their invariant, so `p.chunk` is a
 safe index.
 
 ```tygin
+overflow off
 // Parallel sum: 4 tasks each get their own chunk (a slice, moved into
 // the task) and send back a record over one counted channel.
 type part(k) requires 0 <= k && k < 4 {
@@ -533,6 +538,7 @@ fn main() {
 the checker knows that range.
 
 ```tygin
+overflow off
 // Counts lines, words and bytes of stdin. read_byte() is 0..255, or -1
 // at the end of the input; the checker knows that range.
 fn is_space(b: int) -> bool = b == 32 || b == 10 || b == 9 || b == 13
@@ -571,6 +577,7 @@ end of input or on a non-number, so use it only when the input format
 guarantees the numbers. To stop cleanly at EOF, parse bytes:
 
 ```tygin
+overflow off
 // Reads whitespace-separated ints until the end of input. read_int()
 // stops the program at the end of input, so a reader that must notice
 // EOF parses bytes itself and returns an enum.
@@ -631,6 +638,7 @@ reassigns `buf` forgets its length, so the invariant says
 `used <= len(buf)`.
 
 ```tygin
+overflow off
 // Reads one number per line until the end of the input into a growing
 // buffer, skipping lines that are not numbers, then prints them in
 // reverse order and a summary line built as a text.
@@ -695,6 +703,7 @@ verified library (`std/` in the Tygin repository, built into `tygin`:
 `var`; functions that change its size take it and give it back.
 
 ```tygin
+overflow off
 import "std/vec"
 import "std/map"
 
@@ -773,6 +782,7 @@ fn main() {
   hold no float. For an enum key, write the impl:
 
 ```tygin
+overflow off
 import "std/hashmap"
 
 enum Color { Red, Green, Blue }

@@ -127,6 +127,8 @@ slice is `a[i + k]` for every `0 <= k < j - i`. So facts about `a`
 carry over, which is what a task needs when it gets its own chunk:
 
 ```tygin
+overflow off
+
 spec fn digits(a: arr(int), n: int) -> bool =
   forall k :: 0 <= k && k < n ==> 0 <= a[k] && a[k] <= 9
 
@@ -181,6 +183,8 @@ A `var` can hold an array, so a loop can replace the array it works on,
 for example to grow a buffer:
 
 ```tygin
+overflow off
+
 fn grow(a: arr(int, n)) -> arr(int, 2 * n + 1) {
   let b = arr_new(2 * n + 1, 0);
   free(a);
@@ -385,6 +389,8 @@ exists, so a read never sees a missing one. Elements are linear and
 follow the rules above:
 
 ```tygin
+overflow off
+
 type order(p) requires p >= 0 {
   id: int,
   price: int(p),

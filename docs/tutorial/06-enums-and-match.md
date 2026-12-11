@@ -164,6 +164,7 @@ into a type: the result of a check says, in its type, which rule it
 checked.
 
 ```tygin
+overflow off
 // Validating a quantity typed by a customer: the result carries the rule.
 enum checked(ok: bool, n) {
   TooFew where !ok,
@@ -315,6 +316,8 @@ error: this 'match' does not cover 'Urgent'
 2. and 3.:
 
 ```tygin
+overflow off
+
 enum Priority { Low, Normal, High, Urgent }
 
 fn deescalate(p: Priority) -> Priority(q)

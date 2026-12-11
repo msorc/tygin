@@ -1,12 +1,16 @@
+overflow check
 // read_int and read_byte from a task (the runtime's poller path): a
 // header number, then a histogram of the digits in the rest of stdin.
+// A counter that stops at the top of int64 instead of overflowing.
+fn bump(c: int) -> int = if c < 9223372036854775807 { c + 1 } else { c }
+
 fn digits(out: sender[int]) {
   let n = read_int();
   let counts = arr_new(10, 0);
   var b = read_byte();
   while b >= 0 {
     if b >= 48 && b <= 57 {
-      counts[b - 48] = counts[b - 48] + 1;
+      counts[b - 48] = bump(counts[b - 48]);
     }
     b = read_byte();
   }

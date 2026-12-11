@@ -1,5 +1,9 @@
+overflow check
 // read_line from a task (the runtime's stdin buffer and poller), with
 // the lines sent to main as owned texts over a channel.
+// A counter that stops at the top of int64 instead of overflowing.
+fn bump(c: int) -> int = if c < 9223372036854775807 { c + 1 } else { c }
+
 fn reader(out: sender[text]) {
   var going = true;
   while going {
@@ -21,7 +25,7 @@ fn main() {
   while going {
     select {
       t = recv(rx) => {
-        n = n + 1;
+        n = bump(n);
         print(n);
         print(": ");
         print(len(t));

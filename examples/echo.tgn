@@ -1,4 +1,4 @@
-overflow off
+overflow check
 
 // A TCP echo server with a task per connection, and its clients.
 //
@@ -8,6 +8,26 @@ overflow off
 // file: whoever holds it must close it, and the checker proves that
 // every path does. The clients report back over a counted channel, so
 // main can print the totals after the last one is done.
+
+// A counter that stops at the top of int64 instead of overflowing.
+fn bump(c: int) -> (r: int) requires c >= 0 ensures r >= 0 =
+  if c < 9223372036854775807 { c + 1 } else { c }
+
+// Addition that stops at the ends of int64 instead of overflowing.
+fn add_sat(a: int, b: int) -> int =
+  if b > 0 && a > 9223372036854775807 - b {
+    9223372036854775807
+  } else if b < 0 && a < -9223372036854775807 - 1 - b {
+    -9223372036854775807 - 1
+  } else {
+    a + b
+  }
+
+// Addition of non-negative values that stops at the top of int64.
+fn add_nat(a: int, b: int) -> (r: int)
+  requires a >= 0 && b >= 0
+  ensures r >= 0
+= if a > 9223372036854775807 - b { 9223372036854775807 } else { a + b }
 
 // Echoes every line of c back, prefixed with "echo: ", until the client
 // closes its side. Returns nothing: the task owns c and closes it.
@@ -47,7 +67,7 @@ fn client(id: int, port: int, lines: nat, done: sender[int](1))
             if id == 0 {
               println(t);
             }
-            got = got + len(t);
+            got = add_nat(got, len(t));
             free(t);
           }
         }
@@ -78,7 +98,7 @@ fn main() {
             AcceptFailed(code) => println(f"accept failed ({code})"),
             Accepted(c) => {
               spawn serve(c);
-              accepted = accepted + 1;
+              accepted = bump(accepted);
             }
           }
         }
@@ -88,7 +108,7 @@ fn main() {
         let d = recv(rx);
         close(rx);
         println(f"accepted {accepted} connections");
-        println(f"echoed {a + b + d} bytes");
+        println(f"echoed {add_sat(add_sat(a, b), d)} bytes");
       }
     }
   }

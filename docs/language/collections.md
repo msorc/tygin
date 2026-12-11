@@ -124,6 +124,7 @@ of exactly the elements):
 | `vec_set_int(v, i, x)` | `v.data == old(v.data)[i := x]` |
 
 ```tygin
+overflow off
 import "std/vec"
 
 // The squares 0, 1, 4, ...: the loop invariant says what is inside,
@@ -169,6 +170,7 @@ element is also written in place: `v.data[i].price = 5` assigns a field
 ([Assigning fields](records.md#assigning-fields)).
 
 ```tygin
+overflow off
 import "std/vec"
 
 type order(p) requires p >= 0 {
@@ -444,6 +446,7 @@ write `deque[T](n, f)` in a signature and leave `f` free).
 | `deque_len(d)` | `-> int(n)` | |
 
 ```tygin
+overflow off
 import "std/deque"
 
 // The sum of the last three values seen, with a sliding window.
@@ -629,6 +632,7 @@ when the key is new".
 | `hashmap_full(m, i)`, `hashmap_key(m, i)`, `hashmap_val(m, i)` | `&hashmap[K, V](n, c), int -> bool` / `K` / `V` | slot `i`; require `0 <= i < c` |
 
 ```tygin
+overflow off
 import "std/hashmap"
 
 enum Fruit { Apple, Pear, Plum }
@@ -664,6 +668,7 @@ fn main() {
 `option`, `?` passes a `None` on:
 
 ```tygin
+overflow off
 import "std/vec"
 import "std/map"
 
@@ -698,6 +703,7 @@ at run time against the capacity, not the length: prefer
 `vec_try_get`.
 
 ```tygin
+overflow off
 import "std/vec"
 
 checked fn fourth(k: int) -> int {

@@ -26,6 +26,7 @@ The C standard library has plenty of functions with sharp edges. The
 `labs` overflows on the most negative int64:
 
 ```tygin
+overflow off
 // <ctype.h>: the argument must be EOF (-1) or an unsigned char value;
 // anything else is undefined behaviour in C. The 'requires' makes that
 // a proof obligation at every call.
@@ -153,6 +154,7 @@ C temporary file (`FILE *`) becomes a byte store that knows its size, so
 reading past the end is a compile error:
 
 ```tygin
+overflow off
 // A C FILE * as a linear handle: Tygin makes sure it is closed exactly
 // once, and fclose runs when it is freed.
 extern type cfile drop "fclose"
@@ -336,6 +338,8 @@ together, check them against the C headers, and test them
 <details><summary>Solution</summary>
 
 ```tygin
+overflow off
+
 extern fn c_abs(x: i32) -> (r: i32)
   requires x > -2_147_483_648
   ensures r >= 0 && (r == x || r == -x)

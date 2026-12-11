@@ -3,6 +3,8 @@
 ## `var`
 
 ```tygin
+overflow off
+
 fn count_down(n: nat) -> int {
   var k = n;  // a mutable local
   var steps = 0;
@@ -39,6 +41,8 @@ fn main() {
 ## `while`
 
 ```tygin
+overflow off
+
 fn sum(a: &arr(int, n)) -> int {
   var i = 0;
   var s = 0;
@@ -73,6 +77,8 @@ A loop is checked once, for an arbitrary iteration:
 So **whatever you need after the loop must be in the invariant**:
 
 ```tygin
+overflow off
+
 fn triangle(n: nat) -> (r: int) ensures 2 * r == n * (n + 1) {
   var k = 0;
   var acc = 0;
@@ -117,6 +123,8 @@ lo + 1, ..., hi - 1`. The checker writes the bounds invariant and the
 measure itself, and steps `i`, so the loop cannot forget to.
 
 ```tygin
+overflow off
+
 fn zero(a: &arr(int, n))
   ensures forall k :: 0 <= k && k < n ==> a[k] == 0
 {
@@ -251,6 +259,8 @@ is an immutable copy of the element. `for i, x in a` names the index
 too. Both take `rev` and `step k` like a range.
 
 ```tygin
+overflow off
+
 fn max_of(a: &arr(int, n)) -> (m: int)
   requires n > 0
   ensures forall k :: 0 <= k && k < n ==> a[k] <= m
@@ -320,6 +330,8 @@ fields and a variant with exactly two, the element and the rest of the
 list (of the enum's own type, in either order).
 
 ```tygin
+overflow off
+
 enum list(n: nat) {
   Nil where n == 0,
   Cons(head: int, tail: list(m)) where n == m + 1,

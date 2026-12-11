@@ -243,6 +243,8 @@ fn main(){println(discount(2000,15));}
 `tygin fmt discount.tgn` produces
 
 ```tygin
+overflow off
+
 fn discount(price: int, percent: int) -> int
   requires 0 <= percent && percent <= 100
 = price - price * percent / 100
@@ -333,6 +335,8 @@ fn main() {
 2.
 
 ```tygin
+overflow off
+
 fn vat(net: nat) -> (gross: int) ensures gross >= net = net + net / 5
 
 fn main() {

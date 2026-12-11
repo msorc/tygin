@@ -1,16 +1,16 @@
 ok passes
 FAIL int_differs
-    test 'int_differs' failed at tests/test/failing.tgn:11:3: expected 5, got 4
+    test 'int_differs' failed at tests/test/failing.tgn:12:3: expected 5, got 4
 FAIL enum_differs
-    test 'enum_differs' failed at tests/test/failing.tgn:15:3: expected Green, got Red
+    test 'enum_differs' failed at tests/test/failing.tgn:16:3: expected Green, got Red
 FAIL str_differs
-    test 'str_differs' failed at tests/test/failing.tgn:19:3: expected "abd", got "abc"
+    test 'str_differs' failed at tests/test/failing.tgn:20:3: expected "abd", got "abc"
 FAIL bool_false
-    test 'bool_false' failed at tests/test/failing.tgn:23:3: expect(double(3) == 7) is false
+    test 'bool_false' failed at tests/test/failing.tgn:24:3: expect(double(3) == 7) is false
 FAIL float_differs
-    test 'float_differs' failed at tests/test/failing.tgn:27:3: expected 0.5, got 0.25
+    test 'float_differs' failed at tests/test/failing.tgn:28:3: expected 0.5, got 0.25
 FAIL stops_at_first_failure
-    test 'stops_at_first_failure' failed at tests/test/failing.tgn:31:3: expected 2, got 1
+    test 'stops_at_first_failure' failed at tests/test/failing.tgn:32:3: expected 2, got 1
 FAIL dead_receive (exit status 3)
     tygin: recv on a channel with no senders left (use a 'closed(rx)' arm in a select to stop)
 1 passed, 7 failed

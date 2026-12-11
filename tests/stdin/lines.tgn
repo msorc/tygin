@@ -1,5 +1,16 @@
+overflow check
 // read_line on stdin: prints each line reversed, then how many lines
 // and words were read.
+// A counter that stops at the top of int64 instead of overflowing.
+fn bump(c: int) -> (r: int) requires c >= 0 ensures r >= 0 =
+  if c < 9223372036854775807 { c + 1 } else { c }
+
+// Addition of non-negative values that stops at the top of int64.
+fn add_nat(a: int, b: int) -> (r: int)
+  requires a >= 0 && b >= 0
+  ensures r >= 0
+= if a > 9223372036854775807 - b { 9223372036854775807 } else { a + b }
+
 fn reverse(t: &text(n)) -> text(n) {
   var r = text_of("");
   var i = n;
@@ -12,14 +23,14 @@ fn reverse(t: &text(n)) -> text(n) {
 
 fn is_space(b: int) -> bool = b == 32 || b == 9 || b == 13
 
-fn count_words(t: &text(n)) -> int {
+fn count_words(t: &text(n)) -> (r: int) ensures r >= 0 {
   var words = 0;
   var inside = false;
   var i = 0;
-  while i < n invariant 0 <= i && i <= n decreases n - i {
+  while i < n invariant 0 <= i && i <= n && words >= 0 decreases n - i {
     let space = is_space(byte_at(t, i));
     if !space && !inside {
-      words = words + 1;
+      words = bump(words);
     }
     inside = !space;
     i = i + 1;
@@ -31,7 +42,7 @@ fn main() {
   var lines = 0;
   var words = 0;
   var going = true;
-  while going {
+  while going invariant lines >= 0 && words >= 0 {
     match read_line() {
       Eof => {
         going = false;
@@ -40,8 +51,8 @@ fn main() {
         let r = reverse(t);
         println(r);
         free(r);
-        lines = lines + 1;
-        words = words + count_words(t);
+        lines = bump(lines);
+        words = add_nat(words, count_words(t));
         free(t);
       }
     }

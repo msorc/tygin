@@ -54,6 +54,8 @@ worker runs other tasks meanwhile, so one server handles many
 connections on a few threads.
 
 ```tygin
+overflow off
+
 fn serve(c: conn) {
   var going = true;
   while going {

@@ -28,6 +28,8 @@ step. `e?` does the `match` for you: when `e` is `Ok(v)` its value is
 once. On `option`, `Some(v)` gives `v` and `None` returns `None`.
 
 ```tygin
+overflow off
+
 enum parse_error { Empty, NotANumber, TooBig(value: int) }
 
 fn number(t: &text(n)) -> result[int, parse_error] {
@@ -108,6 +110,8 @@ whose operand's error type is the parameter's, in a function whose
 error type is the result's, applies it on the way out:
 
 ```tygin
+overflow off
+
 enum perr { Empty, NotDigit(at: int) }
 
 enum app_error { Parse(e: perr), TooBig(n: int) }
@@ -187,6 +191,8 @@ In a loop body a `?` returns the `Err` (or `None`) from the whole
 function at once, leaving every loop it is in:
 
 ```tygin
+overflow off
+
 enum bad { TooBig(at: int) }
 
 fn check(x: int, at: int) -> result[int, bad] =

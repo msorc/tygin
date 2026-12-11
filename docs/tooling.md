@@ -453,6 +453,8 @@ whose standard output must be `X.out` and exit status `X.code` (default 0).
 -bench`:
 
 ```tygin
+overflow off
+
 fn sum_to(n: int) -> int requires n >= 0 {
   var s = 0;
   for i in 0..n invariant true {

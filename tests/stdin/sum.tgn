@@ -1,6 +1,20 @@
+overflow check
 // Reads a count and then that many ints on stdin, inside a task, while
 // another task keeps working: a task waiting for input parks on the
 // runtime's poller instead of holding up a worker thread.
+// A counter that stops at the top of int64 instead of overflowing.
+fn bump(c: int) -> int = if c < 9223372036854775807 { c + 1 } else { c }
+
+// Addition that stops at the ends of int64 instead of overflowing.
+fn add_sat(a: int, b: int) -> int =
+  if b > 0 && a > 9223372036854775807 - b {
+    9223372036854775807
+  } else if b < 0 && a < -9223372036854775807 - 1 - b {
+    -9223372036854775807 - 1
+  } else {
+    a + b
+  }
+
 fn reader(out: sender[int]) {
   let n = read_int();
   var k = 0;
@@ -32,8 +46,8 @@ fn main() {
   while going {
     select {
       x = recv(rx) => {
-        s = s + x;
-        seen = seen + 1;
+        s = add_sat(s, x);
+        seen = bump(seen);
       }
       after(5_000) => {
         going = false;

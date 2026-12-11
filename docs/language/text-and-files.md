@@ -98,6 +98,8 @@ An `f` directly before a string literal makes an interpolated text: each
 (length `>= 0`, not tracked) that you free like any other.
 
 ```tygin
+overflow off
+
 fn show(name: &text(n), price: int, ratio: float) -> text =
   f"{name}: {price} at {ratio:.2} ({price * 2:6}|{name:<8}|)"
 
@@ -152,6 +154,8 @@ does not end with a newline. Lines are split at `'\n'` only (a `'\r'`
 stays in the text).
 
 ```tygin
+overflow off
+
 fn main() {
   var count = 0;
   var bytes = 0;
@@ -298,6 +302,8 @@ index is its length, so a recursive walk proves it terminates with
 `decreases n`, and every name in it is an owned text to free:
 
 ```tygin
+overflow off
+
 fn show(l: entries(n)) -> int(n) decreases n =
   match l {
     NoEntry => 0,
@@ -371,6 +377,8 @@ goes to the program) or run a built binary directly. In `tests/run.sh`, a
 header line `// args: a b c` in an example gives its arguments.
 
 ```tygin
+overflow off
+
 fn main() {
   var i = 1;
   while i < arg_count() invariant 1 <= i decreases arg_count() - i {

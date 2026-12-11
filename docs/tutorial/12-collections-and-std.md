@@ -53,6 +53,7 @@ keys.
 ## A map: counting status codes
 
 ```tygin
+overflow off
 import "std/map"
 
 // Counts HTTP status codes, one per line of stdin, and prints them in
@@ -123,6 +124,7 @@ Breadth-first search needs a queue; the lines of a transit network fit
 in two vectors:
 
 ```tygin
+overflow off
 import "std/vec"
 import "std/deque"
 
@@ -325,6 +327,7 @@ and `impl` blocks, and nothing stops you from writing one. A ring buffer
 keeps the last `c` values pushed, such as the latest log lines:
 
 ```tygin
+overflow off
 // A ring buffer that keeps the last c values pushed: n of them so far,
 // the oldest at position s.
 type ring[T: Copy](n, c, s) requires 0 <= n && n <= c && 0 <= s && s < c {
@@ -552,6 +555,7 @@ an empty ring. Add that the ring is non-empty once something was
 pushed: `x > 1 ==> recent.n > 0`.
 
 ```tygin
+overflow off
 // A ring buffer that keeps the last c values pushed: n of them so far,
 // the oldest at position s.
 type ring[T: Copy](n, c, s) requires 0 <= n && n <= c && 0 <= s && s < c {

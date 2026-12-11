@@ -84,6 +84,8 @@ All of these, with every keyword and built-in, are listed in the
 ## Your first program
 
 ```tygin
+overflow off
+
 fn fact(n: nat) -> (r: int)
   ensures r >= 1
   decreases n

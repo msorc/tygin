@@ -28,6 +28,7 @@ A text behaves like an array of bytes:
 A slug maker, as used for blog URLs:
 
 ```tygin
+overflow off
 // A URL slug: letters and digits are kept (lowercased), and every run of
 // anything else becomes one '-'. "Hello, World 2024!" gives "hello-world-2024".
 fn is_alnum(b: int) -> bool =
@@ -169,6 +170,7 @@ gives the built-in enum `line`: `Eof` or `Line(t)` with an owned text.
 So the end of the input must be handled, and every line freed:
 
 ```tygin
+overflow off
 // Reads one temperature per line from stdin and prints a summary.
 // Lines that are not numbers are reported and skipped.
 fn main() {
@@ -364,6 +366,7 @@ A server handles each connection in its own *task*, started with
 full). The connection moves into the task, which closes it:
 
 ```tygin
+overflow off
 // An echo server: each connection gets its own task, which answers
 // every line it reads until the client closes its side.
 fn serve(c: conn) {
@@ -581,6 +584,7 @@ fn main() {
 <details><summary>Solution</summary>
 
 ```tygin
+overflow off
 // Copies stdin into the file named by the first argument, numbering lines.
 fn main() {
   if arg_count() < 2 {

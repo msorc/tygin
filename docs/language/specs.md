@@ -141,6 +141,8 @@ checker works this out from the code, including through other calls:
   function's loop invariants and asserts.
 
 ```tygin
+overflow off
+
 fn fill(a: &arr(int, n), v: int)
   ensures forall k :: 0 <= k && k < n ==> a[k] == v
 {
@@ -205,6 +207,8 @@ The rules:
   definition:
 
 ```tygin
+overflow off
+
 spec fn fib(n: int) -> int
 axiom fib0() ensures fib(0) == 0
 axiom fib1() ensures fib(1) == 1
@@ -263,6 +267,8 @@ or name the contents with a [ghost let](proofs.md#ghost-lets) and pass
 the ghost later: `ghost let s = a; a[i] = v; mset_store(s, n, i, v);`.
 
 ```tygin
+overflow off
+
 spec fn sum(a: arr(int), n: int) -> int
 axiom sum0(a: arr(int)) ensures sum(a, 0) == 0
 axiom sum_step(a: arr(int), n: int) requires n >= 0 ensures sum(a, n + 1) == sum(a, n) + a[n]

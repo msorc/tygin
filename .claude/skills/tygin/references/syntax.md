@@ -110,6 +110,7 @@ Built-ins:
 ## Basics
 
 ```tygin
+overflow off
 // Functions, contracts, var, loops, tuples.
 
 // Expression body. 'nat' is an int proved >= 0 at every call.
@@ -219,6 +220,7 @@ fn main() {
 ## Types
 
 ```tygin
+overflow off
 // Enums, indexed enums, generics and records that own arrays.
 
 // A simple enum is indexed by its variant: Color(c) is "a Color that is c".
@@ -360,6 +362,8 @@ fn main() {
 ### Function values
 
 ```tygin
+overflow off
+
 fn double(x: int) -> int = 2 * x
 fn half(x: nat) -> int = x / 2
 fn grow(x: int) -> (r: int) ensures r > x = x + 1
@@ -414,6 +418,7 @@ fn main() {
 ### Closures
 
 ```tygin
+overflow off
 import "std/vec"
 
 fn climb(step: fn(x: int) -> (r: int) ensures r > x, v: int) -> (r: int) ensures r > v =
@@ -463,6 +468,8 @@ fn main() {
 ### Linear closures: own fn and once fn
 
 ```tygin
+overflow off
+
 fn total(f: &own fn(int) -> int, n: nat) -> int {
   var s = 0;
   for i in 0..n {
@@ -516,6 +523,7 @@ fn main() {
 ## Errors: result, option and ?
 
 ```tygin
+overflow off
 // result[T, E] and option[T] are built in. 'e?' gives the Ok (Some)
 // value; on Err (None) the whole function returns it at once.
 enum bad { Empty, NotNumber, Negative(v: int) }
@@ -610,6 +618,7 @@ then use `?`. `?` works in `checked fn` and `trusted fn` too.
 ## Proofs
 
 ```tygin
+overflow off
 // spec fns, quantifiers, old(a), a[i := v], lemmas and axioms.
 
 // A defined spec fn is expanded where it is used (erased code only).
@@ -710,6 +719,7 @@ fn main() {
 ## Tasks and channels
 
 ```tygin
+overflow off
 // Tasks and uncounted channels: producers stop, the consumer drains
 // until every sender is closed, and select waits on several things.
 
@@ -1001,6 +1011,7 @@ imports share one namespace (duplicate names are errors). `std/` has the collect
 ## Traits
 
 ```tygin
+overflow off
 // A trait: method signatures with contracts. Self is the type that
 // implements it; every method takes a Self argument.
 trait Shape {
@@ -1061,6 +1072,8 @@ and inside `impl m.Shape for T` keep the short `fn area`.
 Default methods, supertraits and generic impls:
 
 ```tygin
+overflow off
+
 trait Measure {
   fn weight(x: &Self) -> int ensures result >= 0
   // A default body: used by impls that leave 'heavier' out. Proved once,
@@ -1115,6 +1128,8 @@ methods dispatched at run time. The checker knows only the trait's
 contract at such a call (every impl refines it).
 
 ```tygin
+overflow off
+
 trait Shape {
   fn area(s: &Self) -> int ensures result >= 0
 }
@@ -1214,6 +1229,8 @@ type tally { name: str, hits: counter }   // records and payloads may hold handl
 ## Gradual verification
 
 ```tygin
+overflow off
+
 enum Shape { Dot, Square, Circle }
 
 // Unproved a[i] and '/ n' are tested at run time; proved ones are not.

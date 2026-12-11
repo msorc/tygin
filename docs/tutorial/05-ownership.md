@@ -34,6 +34,7 @@ Here is a pipeline over sensor readings. Each stage says in its
 signature whether it takes the buffer, gives one back, or only looks:
 
 ```tygin
+overflow off
 // Sensor readings flow through a pipeline; each stage owns the buffer
 // while it works on it.
 
@@ -157,6 +158,7 @@ A `var` can hold an array, and get a new array once the old one is
 used up. The classic use is a buffer that grows:
 
 ```tygin
+overflow off
 // Doubles the capacity, keeping the first 'used' entries.
 fn grow(a: arr(int, n), used: int) -> arr(int, 2 * n + 1)
   requires 0 <= used && used <= n

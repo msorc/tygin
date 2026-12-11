@@ -144,6 +144,7 @@ every proof; when the proof of an **index**, a **divisor** or a
 instead of an error. Proved operations cost nothing.
 
 ```tygin
+overflow off
 // Bucket b counts the scores from 10 * b to 10 * b + 9.
 checked fn histogram(scores: &arr(int, n), buckets: &arr(int, m)) {
   var i = 0;
@@ -231,6 +232,7 @@ belongs in the contract, and one runtime test at the edge of the program
 establishes it, as in [chapter 15](15-specifications.md):
 
 ```tygin
+overflow off
 // A score is valid when it is between 0 and 100.
 spec fn valid(a: arr(int), n: int) -> bool =
   forall k :: 0 <= k && k < n ==> 0 <= a[k] && a[k] <= 100
@@ -307,6 +309,7 @@ just out of reach for now (nonlinear arithmetic is the usual case). A
 `trusted fn` is a checked fn whose **own contract is not proved**:
 
 ```tygin
+overflow off
 // The integer square root. The loop has no invariant, so the 'ensures'
 // is not proved: callers take it on trust.
 trusted fn isqrt(x: nat) -> (r: int)
@@ -380,6 +383,8 @@ Trust is a debt. Revisit it: often the proof is one invariant away. For
 other half:
 
 ```tygin
+overflow off
+
 fn isqrt(x: nat) -> (r: int)
   ensures r >= 0 && r * r <= x && x < (r + 1) * (r + 1)
 {
@@ -484,6 +489,8 @@ rejected the `ensures` with a counterexample.
 first.
 
 ```tygin
+overflow off
+
 fn div_up(a: nat, b: int) -> (r: int)
   requires b > 0
   ensures r * b >= a && r * b < a + b

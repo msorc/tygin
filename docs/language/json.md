@@ -98,6 +98,7 @@ borrowed value: `match` on a borrowed `json` binds the parts as borrowed
 too.
 
 ```tygin
+overflow off
 import "std/json"
 
 // The sum of the ints of an array, reading the elements in place.

@@ -338,6 +338,7 @@ output deterministic: bob sees alice's data.
 ## The whole program
 
 ```tygin
+overflow off
 // The capstone of the tutorial (docs/tutorial/20-capstone.md): a
 // key-value store served over TCP. A line protocol parsed with result
 // and ?, a std hashmap that one task owns, a server task that serves

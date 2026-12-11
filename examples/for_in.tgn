@@ -1,12 +1,14 @@
-overflow off
+overflow check
 
 // Loops over arrays ('for x in a', 'for i, x in a'), reverse ranges
 // ('rev') and steps ('step k').
 
 // x is a copy of a[i] read at the start of each iteration.
-fn sum(a: &arr(int, n)) -> int {
+fn sum(a: &arr(int, n)) -> int
+  requires n <= 1_000_000 && (forall k :: 0 <= k && k < n ==> -1_000_000 <= a[k] && a[k] <= 1_000_000)
+{
   var s = 0;
-  for x in a {
+  for i, x in a invariant -1_000_000 * i <= s && s <= 1_000_000 * i {
     s = s + x;
   }
   s
@@ -29,6 +31,7 @@ fn max_of(a: &arr(int, n)) -> (m: int)
 
 // The body may write into the array it walks: x was read before.
 fn double(a: &arr(int, n))
+  requires forall k :: 0 <= k && k < n ==> -1_000_000 <= a[k] && a[k] <= 1_000_000
   ensures forall k :: 0 <= k && k < n ==> a[k] == 2 * old(a)[k]
 {
   for i, x in a
@@ -42,7 +45,7 @@ fn double(a: &arr(int, n))
 // Texts are arrays of bytes.
 fn spaces(t: &text(n)) -> int {
   var c = 0;
-  for b in t {
+  for i, b in t invariant 0 <= c && c <= i {
     if b == 32 {
       c = c + 1;
     }

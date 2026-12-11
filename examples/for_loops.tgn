@@ -1,4 +1,4 @@
-overflow off
+overflow check
 
 // Counted loops: 'for i in lo..hi { ... }' runs i = lo, lo + 1, ...,
 // hi - 1. The bounds are computed once, i cannot be assigned, and the
@@ -15,7 +15,10 @@ fn fill(a: &arr(int, n), v: int)
 }
 
 // Gauss: an invariant over i gives the closed form after the loop.
-fn triangle(n: nat) -> (r: int) ensures 2 * r == n * (n + 1) {
+fn triangle(n: nat) -> (r: int)
+  requires n <= 1_000_000
+  ensures 2 * r == n * (n + 1)
+{
   var acc = 0;
   for k in 1..n + 1 invariant 2 * acc == (k - 1) * k {
     acc = acc + k;
@@ -49,20 +52,24 @@ fn index_of(a: &arr(int, n), x: int) -> (r: int)
   r
 }
 
-// Any int bounds; an empty range runs no iteration.
-fn sum_range(lo: int, hi: int) -> int {
+// Bounded ints; an empty range runs no iteration.
+fn sum_range(lo: int, hi: int) -> int
+  requires -1_000_000 <= lo && lo <= 1_000_000 && -1_000_000 <= hi && hi <= 1_000_000
+{
   var s = 0;
-  for i in lo..hi {
+  for i in lo..hi
+    invariant -1_000_000 * (i - lo) <= s && s <= 1_000_000 * (i - lo)
+  {
     s = s + i;
   }
   s
 }
 
 // Nested loops, the inner range depending on the outer counter.
-fn pairs(n: nat) -> (p: int) ensures p >= 0 {
+fn pairs(n: nat) -> (p: int) requires n <= 1000 ensures p >= 0 {
   var p = 0;
-  for i in 0..n invariant p >= 0 {
-    for j in i + 1..n invariant p >= 0 {
+  for i in 0..n invariant 0 <= p && p <= 1000 * i {
+    for j in i + 1..n invariant 0 <= p && p <= 1000 * i + (j - i - 1) {
       p = p + 1;
     }
   }
@@ -73,7 +80,7 @@ fn pairs(n: nat) -> (p: int) ensures p >= 0 {
 fn fixed_bound() -> (c: int) ensures c == 3 {
   var limit = 3;
   var c = 0;
-  for i in 0..limit invariant c == i {
+  for i in 0..limit invariant c == i && limit == 3 + i {
     limit = limit + 1;
     c = c + 1;
   }

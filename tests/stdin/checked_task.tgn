@@ -1,6 +1,9 @@
+overflow check
 // A runtime check that fails inside a task: the program stops with
 // status 4 after the output printed so far, as with any runtime error.
-checked fn share(total: int, parts: int) -> int = total / parts
+checked fn share(total: int, parts: int) -> int
+  requires total > -9223372036854775807
+= total / parts
 
 fn worker(parts: int, out: sender[int]) {
   send(out, share(100, parts));

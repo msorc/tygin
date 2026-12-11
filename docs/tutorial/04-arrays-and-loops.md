@@ -96,6 +96,7 @@ the body or after the loop must be in it. Here is the index of the best
 sales day, where the `ensures` says exactly what "best" means:
 
 ```tygin
+overflow off
 // A week of sales, in euros.
 fn total(sales: &arr(int, n)) -> int {
   var s = 0;
@@ -217,6 +218,7 @@ and writes it, `old(a)` is the contents **on entry**, so an `ensures`
 can relate the new contents to the old:
 
 ```tygin
+overflow off
 // First day whose sales reach the target, or -1.
 fn first_hit(sales: &arr(int, n), target: int) -> (d: int)
   ensures d == -1 || (0 <= d && d < n && sales[d] >= target)

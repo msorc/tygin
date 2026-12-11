@@ -219,6 +219,7 @@ Two more ways names get into indices:
   stands for "whatever value the argument has", fixed by each call.
 
 ```tygin
+overflow off
 // Splits an amount in cents into whole euros and the cents left over.
 fn split_cents(amount: nat) -> (euros: int, cents: int)
   ensures amount == 100 * euros + cents
@@ -345,6 +346,8 @@ parameter is a `requires price >= 0`); declare `n` with `var`.
 <details><summary>Solution</summary>
 
 ```tygin
+overflow off
+
 fn loyalty_points(amount: nat) -> int(amount / 1000) = amount / 1000
 
 fn max(a: int, b: int) -> (r: int)

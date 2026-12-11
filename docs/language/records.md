@@ -64,6 +64,8 @@ record. The record owns it. An index of the record can be the length of
 an array field, so the indices say how big the collections inside are:
 
 ```tygin
+overflow off
+
 type ledger(n) requires n > 0 {
   owner: str,
   amounts: arr(int, n),  // the length is the record's index
@@ -145,6 +147,8 @@ The rules:
   are heap nodes:
 
 ```tygin
+overflow off
+
 type node {
   v: int,
   kids: nodes,  // a list of nodes: records inside a recursive enum
@@ -197,6 +201,8 @@ the impl block too, and the record's invariant may talk about them: a
 field name in `requires` means the array's contents.
 
 ```tygin
+overflow off
+
 spec fn sorted(a: arr(int), n: int) -> bool =
   forall i, j :: 0 <= i && i <= j && j < n ==> a[i] <= a[j]
 
@@ -410,6 +416,8 @@ so unbound names in a tuple parameter's parts are implicit indices of
 the function, as in any parameter type:
 
 ```tygin
+overflow off
+
 fn span(r: (int(lo), int(hi))) -> int(hi - lo) requires lo <= hi {
   let (a, b) = r;
   b - a
@@ -433,6 +441,8 @@ must be taken apart with `let (...)` so that each part is used up.
 `_` may drop a copyable part, not a linear one:
 
 ```tygin
+overflow off
+
 fn total(p: (arr(int, n), int)) -> int {
   let (a, k) = p;
   let s = len(a) + k;

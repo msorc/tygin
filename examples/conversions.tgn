@@ -1,9 +1,11 @@
-overflow off
+overflow check
 // Conversions between text, arr(u8) and arr(int): copies with equal contents.
 
-fn sum(a: &arr(int, n)) -> int {
+fn sum(a: &arr(int, n)) -> int
+  requires n <= 1_000_000 && (forall k :: 0 <= k && k < n ==> 0 <= a[k] && a[k] <= 255)
+{
   var s = 0;
-  for x in a {
+  for i, x in a invariant 0 <= s && s <= 255 * i {
     s = s + x;
   }
   s

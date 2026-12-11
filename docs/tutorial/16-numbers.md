@@ -122,6 +122,7 @@ Arrays of them are compact (`arr(u8, n)` is a `uint8_t` buffer), which
 makes them the natural type for bytes, pixels and wire formats:
 
 ```tygin
+overflow off
 // Fletcher-16: two running sums modulo 255, packed into 16 bits.
 // Every range below is proved; nothing is tested at run time.
 fn fletcher16(d: &arr(u8, n)) -> u16 {
@@ -317,6 +318,7 @@ Because `random_int`'s result is known to be in range, a random number
 can index an array with no check:
 
 ```tygin
+overflow off
 // Roll two dice many times and count the sums; estimate pi by throwing
 // points at a square. seed_random makes the run repeatable.
 fn main() {

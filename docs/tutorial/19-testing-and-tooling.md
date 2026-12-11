@@ -13,6 +13,7 @@ toolbox around the language.
 A test is a function marked `test`, written next to the code it tests:
 
 ```tygin
+overflow off
 import "std/order" as order
 
 // The smallest and the largest element.

@@ -1,5 +1,9 @@
+overflow check
 // Counts lines, words and bytes of stdin with read_byte (no tasks: the
 // plain stdio path).
+// A counter that stops at the top of int64 instead of overflowing.
+fn bump(c: int) -> int = if c < 9223372036854775807 { c + 1 } else { c }
+
 fn main() {
   var lines = 0;
   var words = 0;
@@ -7,15 +11,15 @@ fn main() {
   var in_word = false;
   var b = read_byte();
   while b >= 0 {
-    bytes = bytes + 1;
+    bytes = bump(bytes);
     if b == 10 {
-      lines = lines + 1;
+      lines = bump(lines);
     }
     if b == 32 || b == 10 || b == 9 {
       in_word = false;
     } else if !in_word {
       in_word = true;
-      words = words + 1;
+      words = bump(words);
     }
     b = read_byte();
   }

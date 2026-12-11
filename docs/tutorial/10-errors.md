@@ -56,6 +56,7 @@ it is `Err(x)`, the whole function returns `Err(x)` right there. On
 `option`, `Some(v)` gives `v` and `None` returns `None`.
 
 ```tygin
+overflow off
 // One line of an order import: "quantity,price".
 enum field_error { Missing, NotANumber, Negative(value: int) }
 
@@ -167,6 +168,8 @@ In a loop body, `?` leaves every loop and returns from the function at
 once. This order checker stops at the first bad line:
 
 ```tygin
+overflow off
+
 enum order_error { UnknownSku(sku: int), TooMany(sku: int, qty: int) }
 
 // try_get tests the index at run time and gives maybe[int];
@@ -248,6 +251,7 @@ On `option`, `?` passes `None` on. This program sums one int per line of
 stdin; the line `t` is owned, so it is freed before the `?`:
 
 ```tygin
+overflow off
 // Sums one int per line of stdin; None at the first line that is not one.
 fn number(t: &text(n)) -> option[int] =
   match parse_int(t) {
@@ -371,6 +375,8 @@ arguments: `let q: result[int, stats_error] = match ...`.
 `println` shows an `option` as `Some(42)` or `None`.
 
 ```tygin
+overflow off
+
 fn number(t: &text(n)) -> option[int] =
   match parse_int(t) {
     IsInt(v) => Some(v),
@@ -401,6 +407,8 @@ fn main() {
 <details><summary>Solution</summary>
 
 ```tygin
+overflow off
+
 enum stats_error { Empty, ZeroWeight(at: int) }
 
 // Each value divided by its weight, summed. try_div gives Nothing for a 0 divisor.
@@ -439,6 +447,7 @@ A `?` in the loop would return while `buf` is still owned. Match the
 error by hand, `break`, and decide after `free(buf)`:
 
 ```tygin
+overflow off
 // Reads up to three ints, one per line, into a buffer, and sums them.
 // A '?' inside the loop would leak 'buf', so the error is matched by hand.
 enum input_error { BadLine }

@@ -1,7 +1,8 @@
+overflow check
 // 'tygin test' must report each failure and exit with status 1.
 enum Color { Red, Green }
 
-fn double(x: int) -> int = x * 2
+fn double(x: int) -> int requires -1_000_000 <= x && x <= 1_000_000 = x * 2
 
 test fn passes() {
   expect_eq(double(2), 4);

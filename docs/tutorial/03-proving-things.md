@@ -132,6 +132,7 @@ is `>= 0` on entry and strictly smaller for the call. Since a
 non-negative int cannot shrink forever, the recursion ends.
 
 ```tygin
+overflow off
 // Number of decimal digits.
 fn digits(n: nat) -> (d: int) ensures d >= 1 decreases n {
   if n < 10 { 1 } else { 1 + digits(n / 10) }
@@ -179,6 +180,7 @@ first component that changes must shrink (and be `>= 0`), and later
 ones may then do anything.
 
 ```tygin
+overflow off
 // Counts the minute ticks of a timer set to h hours and m minutes.
 fn ticks(h: nat, m: nat) -> int decreases h, m {
   if m > 0 {
@@ -254,6 +256,8 @@ needs induction, which Z3 does not do by itself. A **lemma** is a
 function whose `ensures` is the theorem and whose body is the proof:
 
 ```tygin
+overflow off
+
 lemma cube_minus(n: nat)
   ensures (n * n * n - n) % 3 == 0
   decreases n
@@ -374,6 +378,8 @@ would make everything after it trivially true.
    doubles to something bigger.
 
 ```tygin
+overflow off
+
 fn grow(p: int, n: nat) -> (r: int)
   requires p >= 1
   ensures r >= n && r >= 1
@@ -399,6 +405,8 @@ fn main() {
 3. and 4.:
 
 ```tygin
+overflow off
+
 lemma sq_mono(a: nat, b: nat)
   requires a <= b
   ensures a * a <= b * b

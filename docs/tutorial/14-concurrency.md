@@ -30,6 +30,7 @@ receiver.
 Summing an array in two halves:
 
 ```tygin
+overflow off
 // Sums the two halves of an array in two tasks.
 fn sum(a: &arr(int, n)) -> int {
   var s = 0;
@@ -107,6 +108,7 @@ Four workers each summarize a chunk of a batch of orders and report one
 record:
 
 ```tygin
+overflow off
 // A pool of 4 workers over a batch of order amounts. Each worker gets a
 // chunk, and reports exactly one record over a counted channel.
 type report(k) requires 0 <= k && k < 4 {
@@ -217,6 +219,7 @@ A monitor that reports readings, notices silence, and stops when the
 sensor is done:
 
 ```tygin
+overflow off
 // A sensor task sends readings at its own pace, then stops. The monitor
 // waits for whichever comes first: a reading, a timeout, or the end.
 fn sensor(out: sender[int]) {
@@ -355,6 +358,7 @@ A counted receiver is passed by value, like a counted sender; each loop
 states the counts it changes.
 
 ```tygin
+overflow off
 // A two-stage pipeline over counted channels: 1..k, squared, summed.
 fn numbers(k: nat, out: sender[int](k)) {
   for i in 0..k invariant len(out) == k - i {
@@ -396,6 +400,7 @@ the task then closes its sender and ends. Nothing leaks and nobody
 waits forever.
 
 ```tygin
+overflow off
 // Two strategies race; the first answer wins and the other is dropped.
 fn slow(x: int, out: sender[int]) {
   sleep_ms(200);
@@ -422,6 +427,7 @@ fn main() {
 <details><summary>Solution</summary>
 
 ```tygin
+overflow off
 // The monitor gives up after 3 timeouts in a row.
 fn sensor(out: sender[int]) {
   send(out, 21);

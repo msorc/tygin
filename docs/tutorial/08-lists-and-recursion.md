@@ -36,6 +36,7 @@ will see below.
 A playlist, with tracks as lengths in seconds:
 
 ```tygin
+overflow off
 // Track lengths of a playlist, in seconds.
 enum list(n: nat) {
   Nil where n == 0,
@@ -243,6 +244,7 @@ The same idea gives trees. A binary search tree whose index counts its
 nodes:
 
 ```tygin
+overflow off
 // A binary search tree of ints; the index s counts the nodes.
 enum tree(s: nat) {
   Leaf where s == 0,
@@ -345,6 +347,8 @@ Two things keep deep recursion from crashing:
   fine.
 
 ```tygin
+overflow off
+
 enum list(n: nat) {
   Nil where n == 0,
   Cons(head: int, tail: list(m)) where n == m + 1,
@@ -463,6 +467,8 @@ the index `n: nat`.
 <details><summary>Solution</summary>
 
 ```tygin
+overflow off
+
 enum list(n: nat) {
   Nil where n == 0,
   Cons(head: int, tail: list(m)) where n == m + 1,
@@ -552,6 +558,8 @@ fn main() {
 <details><summary>Solution</summary>
 
 ```tygin
+overflow off
+
 enum list(n: nat) {
   Nil where n == 0,
   Cons(head: int, tail: list(m)) where n == m + 1,

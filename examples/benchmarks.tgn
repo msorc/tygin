@@ -1,25 +1,29 @@
-overflow off
+overflow check
 // Benchmarks: 'bench fn' declarations are timed by
 // 'tygin bench examples/benchmarks.tgn [-run RE] [-time 1s]' (each in its
 // own process; 'tygin run' ignores them). The body runs again and again
 // until the time is used up and the report gives ns per call. They are
 // verified like any fn. black_box(x) keeps the optimizer from deleting
 // work whose result is not used: pass the result to it.
-fn sum_to(n: int) -> int requires n >= 0 {
+fn sum_to(n: int) -> int requires 0 <= n && n <= 1_000_000 {
   var s = 0;
-  for i in 0..n invariant true {
+  for i in 0..n invariant 0 <= s && s <= 1_000_000 * i {
     s = s + i;
   }
   s
 }
 
-fn fill_and_sum(n: int) -> int requires n >= 0 {
+fn fill_and_sum(n: int) -> int requires 0 <= n && n <= 1_000_000 {
   let a = arr_new(n, 1);
-  for i in 0..n invariant true {
+  for i in 0..n
+    invariant forall k :: 0 <= k && k < i ==> 0 <= a[k] && a[k] <= 1_000_000
+  {
     a[i] = i;
   }
   var s = 0;
-  for i in 0..n invariant true {
+  for i in 0..n
+    invariant 0 <= s && s <= 1_000_000 * i && (forall k :: 0 <= k && k < n ==> 0 <= a[k] && a[k] <= 1_000_000)
+  {
     s = s + a[i];
   }
   free(a);
@@ -29,14 +33,14 @@ fn fill_and_sum(n: int) -> int requires n >= 0 {
 // black_box(1000) hides the constant, so the compiler cannot fold the loop.
 bench fn sum_1000() {
   let n = black_box(1000);
-  if n >= 0 {
+  if 0 <= n && n <= 1_000_000 {
     black_box(sum_to(n));
   }
 }
 
 bench fn array_fill_1000() {
   let n = black_box(1000);
-  if n >= 0 {
+  if 0 <= n && n <= 1_000_000 {
     black_box(fill_and_sum(n));
   }
 }

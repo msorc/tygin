@@ -56,7 +56,7 @@ Flags go before or after the file: `tygin check prog.tgn --check-overflow`
 (int64 overflow becomes an error instead of the default warning),
 `--no-check-overflow` (no overflow checks), `-j N`, `--no-color`. A file
 header line `overflow off` (or `warn`, `check`) sets the mode per file.
-Overflow warnings do not fail the check; bound operands with `requires`.
+Overflow warnings do not fail the check; bound operands with `requires`. Many examples in this skill and in `references/` start with `overflow off` to stay on their topic; in your own code, bound the arithmetic instead (`requires` on sizes, element bounds in invariants).
 
 When stuck on a proof, see [references/diagnostics.md](references/diagnostics.md):
 it maps each message to its usual fix and lists debugging moves
@@ -121,6 +121,7 @@ it maps each message to its usual fix and lists debugging moves
 ## Program skeleton: n, then n ints on stdin
 
 ```tygin
+overflow off
 // Reads n, then n ints from stdin; prints their sum and their largest.
 // Input is untrusted: check it, then let the checker carry the fact.
 

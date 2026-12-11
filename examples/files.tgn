@@ -1,4 +1,4 @@
-overflow off
+overflow check
 
 // Files: write a temporary file, read it back line by line, delete it.
 // A failed open is a value the program must match on, and a file that
@@ -14,10 +14,26 @@ fn temp_path() -> text {
   p
 }
 
-fn write_numbers(f: &file, count: int) -> bool {
+// A counter that stops at the top of int64 instead of overflowing.
+fn bump(c: int) -> (r: int) requires c >= 0 ensures r >= 0 =
+  if c < 9223372036854775807 { c + 1 } else { c }
+
+// Addition that stops at the ends of int64 instead of overflowing.
+fn add_sat(a: int, b: int) -> int =
+  if b > 0 && a > 9223372036854775807 - b {
+    9223372036854775807
+  } else if b < 0 && a < -9223372036854775807 - 1 - b {
+    -9223372036854775807 - 1
+  } else {
+    a + b
+  }
+
+fn write_numbers(f: &file, count: int) -> bool
+  requires 0 <= count && count <= 1_000_000
+{
   var i = 1;
   var ok = true;
-  while i <= count decreases count - i {
+  while i <= count invariant 1 <= i && i <= count + 1 decreases count - i {
     let t = int_to_text(i * 11);
     ok = write_text(f, t) && ok;
     ok = write_text(f, "\n") && ok;
@@ -33,7 +49,7 @@ fn sum_lines(f: &file) -> (int, int) {
   var total = 0;
   var other = 0;
   var going = true;
-  while going {
+  while going invariant other >= 0 {
     match read_line_from(f) {
       Eof => {
         going = false;
@@ -41,10 +57,10 @@ fn sum_lines(f: &file) -> (int, int) {
       Line(t) => {
         match parse_int(t) {
           IsInt(v) => {
-            total = total + v;
+            total = add_sat(total, v);
           }
           NotInt => {
-            other = other + 1;
+            other = bump(other);
           }
         }
         free(t);

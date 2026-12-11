@@ -71,6 +71,8 @@ then chain with `?` ([Error handling](errors.md)).
 ## `checked fn`
 
 ```tygin
+overflow off
+
 checked fn sum_first(a: &arr(int, n), k: int) -> int {
   var s = 0;
   var i = 0;
@@ -136,6 +138,8 @@ every index that depends on it is tested. Write an invariant (or use
 ## `trusted fn`
 
 ```tygin
+overflow off
+
 trusted fn isqrt(x: nat) -> (r: int)
   ensures r >= 0 && r * r <= x && x < (r + 1) * (r + 1)
 {

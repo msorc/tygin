@@ -7,6 +7,8 @@ bounded by the trait can call the methods on its type parameter, and a
 an impl, dispatching its methods at run time.
 
 ```tygin
+overflow off
+
 trait Shape {
   fn area(s: &Self) -> int ensures result >= 0
   fn sides(s: &Self) -> int
@@ -177,6 +179,8 @@ cannot have one).
 `Measure` as well, and so do default bodies of `Sized2`:
 
 ```tygin
+overflow off
+
 trait Measure {
   fn weight(x: &Self) -> int ensures result >= 0
 }
@@ -226,6 +230,8 @@ is a generic type applied to them (`option[T]`, `pair[K, int]`); an impl
 for a bare `T` is not allowed.
 
 ```tygin
+overflow off
+
 trait Size {
   fn size(x: &Self) -> int ensures result >= 0
 }
@@ -366,6 +372,8 @@ packed value's type, found at run time through a table. So a mixed
 array of shapes is an array whose elements are trait objects:
 
 ```tygin
+overflow off
+
 trait Shape {
   fn area(s: &Self) -> int ensures result >= 0
   fn name(s: &Self) -> str

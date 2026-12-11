@@ -1,4 +1,4 @@
-overflow off
+overflow check
 
 // Sum types: enums indexed by their variant, payloads, indexed variants
 // and exhaustive 'match'.
@@ -26,7 +26,7 @@ fn is_final[s: State](x: State(s)) -> bool(s == Shipped) = x == Shipped
 
 // ---- payloads ------------------------------------------------------------
 
-enum shape { Circle(r: nat), Rect(w: nat, h: nat), Dot }
+enum shape { Circle(r: u16), Rect(w: u16, h: u16), Dot }
 
 // The payload's facts (nat) are known inside each arm.
 fn area3(s: shape) -> (a: int) ensures a >= 0 =
@@ -66,11 +66,11 @@ enum reply(ok: bool) {
 }
 
 // The type promises Done exactly when b != 0.
-fn safe_div(a: int, b: int) -> reply(b != 0) =
+fn safe_div(a: int, b: int) -> reply(b != 0) requires a > -1_000_000 =
   if b == 0 { Fail(1) } else { Done(a / b) }
 
 // A caller that already knows b != 0 needs no Fail arm.
-fn div_known(a: int, b: int) -> int requires b != 0 =
+fn div_known(a: int, b: int) -> int requires b != 0 && a > -1_000_000 =
   match safe_div(a, b) { Done(v) => v }
 
 fn show(r: reply(ok)) {
@@ -125,8 +125,8 @@ fn main() {
 // ---- regression: C names of tuples over types whose names contain '_' ----
 enum x { P, Q }
 enum x_i { R(v: int), W }
-fn pair1() -> (x, int, int) = (Q, 1, 2)
-fn pair2() -> (x_i, int) = (R(5), 3)
+fn pair1() -> (x, int(1), int(2)) = (Q, 1, 2)
+fn pair2() -> (x_i, int(3)) = (R(5), 3)
 fn tuples() {
   let (a, b, c) = pair1();
   let (d, e) = pair2();

@@ -5,6 +5,8 @@ of worker threads, one per core, and they talk over channels. Linearity
 makes this race-free: no two tasks can touch the same array or record.
 
 ```tygin
+overflow off
+
 fn worker(a: arr(int, n), out: sender[int]) {
   var s = 0;
   var i = 0;
@@ -92,6 +94,8 @@ A consumer loops until its producers are done, and a producer stops
 when nobody listens any more:
 
 ```tygin
+overflow off
+
 fn count_up(out: sender[int]) {
   var k = 1;
   var going = true;
@@ -199,6 +203,8 @@ its new count in place (like an array after `a[i] = v`), so a `let` is
 enough, and a loop forgets the count unless its invariant states it:
 
 ```tygin
+overflow off
+
 fn squares(k: nat, out: sender[int](k)) {
   var i = 0;
   while i < k invariant 0 <= i && i <= k && len(out) == k - i decreases k - i {
@@ -236,6 +242,8 @@ fn main() {
   endpoint in a `var` and state its count in the invariant:
 
 ```tygin
+overflow off
+
 fn put(tx: sender[int](k), x: int) -> sender[int](k - 1) requires k > 0 {
   send(tx, x);
   tx
@@ -338,6 +346,8 @@ since every message has a length of its own: `channel[T = arr(int)]`,
 This is how tasks hand back results that are bigger than a number:
 
 ```tygin
+overflow off
+
 fn squares(from: int, n: nat, out: sender[arr(int)]) {
   let a = arr_new(n, 0);
   var i = 0;
@@ -393,6 +403,8 @@ A parallel sum where each worker reports which chunk it summed and the
 sum, over one counted channel:
 
 ```tygin
+overflow off
+
 type part(k) requires 0 <= k && k < 4 {
   k: int(k),
   sum: int,

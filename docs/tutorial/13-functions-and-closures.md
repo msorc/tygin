@@ -15,6 +15,7 @@ The commonest use is a comparator. `vec_sort_by(v, before)` from
 `before: fn(T, T) -> bool`:
 
 ```tygin
+overflow off
 import "std/vec"
 
 enum Prio { Low, Normal, Urgent }
@@ -110,6 +111,7 @@ Discount rules for a shop, where no rule may raise a price or make it
 negative:
 
 ```tygin
+overflow off
 // A discount rule takes a price in cents and gives a new price that is
 // never negative and never more than the old one. The contract is part
 // of the function type.
@@ -191,6 +193,7 @@ there, or annotate the `let` with the full type.
 ## Closures that own their captures
 
 ```tygin
+overflow off
 // Price lookups over a table the closure owns.
 fn total(price: &own fn(int) -> int, n: nat) -> int {
   var s = 0;
@@ -248,6 +251,7 @@ Fields and payloads can hold functions. `r.f(x)` calls the function in
 field `f` of `r` (it is a call through a field, not a method call):
 
 ```tygin
+overflow off
 // A sensor with a calibration function stored in a field.
 type sensor {
   name: str,
@@ -432,6 +436,7 @@ The closure `|x| x + step` fits the type because `step == 5` is known
 where it is written.
 
 ```tygin
+overflow off
 // Calls f twice. Its contract makes the result at least x + 2.
 fn apply_twice(f: fn(x: int) -> (r: int) ensures r > x, x: int) -> (r: int)
   ensures r > x + 1
@@ -450,6 +455,7 @@ fn main() {
 <details><summary>Solution</summary>
 
 ```tygin
+overflow off
 import "std/vec"
 
 fn dist(a: int, b: int) -> int = if a > b { a - b } else { b - a }

@@ -1,6 +1,8 @@
 # Function values
 
 ```tygin
+overflow off
+
 fn double(x: int) -> int = 2 * x
 fn negate(x: int) -> int = -x
 
@@ -118,6 +120,8 @@ named:
 ## Closures
 
 ```tygin
+overflow off
+
 fn apply(f: fn(int) -> int, x: int) -> int = f(x)
 
 fn climb(step: fn(x: int) -> (r: int) ensures r > x, start: int) -> (r: int) ensures r > start =
@@ -202,6 +206,8 @@ function: it must shrink the function's `decreases` measure.
 ## Linear closures: own fn and once fn
 
 ```tygin
+overflow off
+
 fn sum_over(f: &own fn(int) -> int, n: nat) -> int {
   var s = 0;
   for i in 0..n {
@@ -277,6 +283,8 @@ since nobody else can change it: an `own fn` only reads it, and a
 ## Arrays and channels of function values
 
 ```tygin
+overflow off
+
 fn double(x: int) -> int = 2 * x
 
 fn triple(x: int) -> int = 3 * x
@@ -398,6 +406,8 @@ the instance to use it as a value").
 ## Records, enums and vars
 
 ```tygin
+overflow off
+
 type button {
   label: str,
   on_click: fn(int) -> int,

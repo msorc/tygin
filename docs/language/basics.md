@@ -52,6 +52,7 @@ generics, library functions and built-ins, and calls chain left to
 right.
 
 ```tygin
+overflow off
 import "std/vec"
 
 fn twice(x: int) -> int(2 * x) = x + x

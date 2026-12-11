@@ -127,6 +127,7 @@ the list of chapter 8 with `T` for `int`, and `pair` is a record with two
 parameters:
 
 ```tygin
+overflow off
 // An undo history: a stack of any type, with its depth as an index.
 enum stack[T: type](n: nat) {
   Empty where n == 0,
@@ -218,6 +219,7 @@ things that have a price, an area, a hash. A **trait** names one, as a
 list of method signatures *with contracts*:
 
 ```tygin
+overflow off
 // Anything with a price in cents.
 trait Priced {
   fn price(x: &Self) -> int ensures result >= 0
@@ -324,6 +326,8 @@ type is written with arguments, so a `leader[str]` is rejected before
 any of its functions are called:
 
 ```tygin
+overflow off
+
 enum Level { Low, Mid, High }
 
 // A running maximum: the bound is on the type, so 'leader[str]' is rejected.

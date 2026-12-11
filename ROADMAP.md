@@ -36,11 +36,12 @@ or becomes a general-purpose language that also verifies.
    conversions between function kinds (a `fn` where an `own fn` is
    expected); overflow checking
    as an error by default: phase 1 is done (warnings by default,
-   `--no-check-overflow`, `overflow off|warn|check` per file); phase 2 is done for
-   `std/`, `examples/` and `apps/` (49 files `overflow check`, 29
-   `overflow off` where unbounded sums/factorials/received values are
-   the point; `tests/stdin` and `tests/test` programs and the docs
-   blocks are not yet clean); what remains is a release with warnings,
+   `--no-check-overflow`, `overflow off|warn|check` per file); phase 2 is done: `std/`,
+   `examples/`, `apps/`, `tests/stdin` and `tests/test` are `overflow
+   check` (real bounds) or `overflow off` (26 files in `examples/`
+   where unbounded sums/factorials/received values are the point), and
+   the docs blocks that warned (149 of 254) start with `overflow off`;
+   what remains is bounding more of those examples, a release with warnings,
    then `check` as the default (`docs/language/overflow.md`); `u64` (unsigned 64-bit
    arithmetic of its own, not a range);
    identities of `x & y` between two unknowns

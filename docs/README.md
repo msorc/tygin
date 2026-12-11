@@ -98,6 +98,8 @@ See [DESIGN.md](../DESIGN.md) for the rationale and [ROADMAP.md](../ROADMAP.md) 
 ## A taste
 
 ```tygin
+overflow off
+
 enum State { Created, Paid, Shipped }
 
 fn next(s: State) -> State(t)

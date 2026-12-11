@@ -47,6 +47,7 @@ program was shipped first. The type checker enforces your business
 process.
 
 ```tygin
+overflow off
 // A parcel's life: Packed -> Shipped -> Delivered, with its weight in grams.
 enum Stage { Packed, Shipped, Delivered }
 
@@ -139,6 +140,7 @@ owns it, and an index of the record can be the array's length. The
 invariant can even talk about the array's contents:
 
 ```tygin
+overflow off
 // A shopping cart owns an array of quantities, one slot per product.
 // Its invariant: no quantity is negative or above 10.
 type cart(n)
@@ -220,6 +222,7 @@ function takes the old record and returns a new one, and the
 assignment stores it.
 
 ```tygin
+overflow off
 // A till counts its sales; the count is an index, the takings a field.
 type till(n) requires n >= 0 {
   sales: int(n),
@@ -440,6 +443,8 @@ write: a quantity of 11. Guard the write, as the real `add_one` does.
 2. and 3.:
 
 ```tygin
+overflow off
+
 type cart(n)
   requires n > 0
   requires forall k :: 0 <= k && k < n ==> 0 <= qty[k] && qty[k] <= 10

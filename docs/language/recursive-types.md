@@ -5,6 +5,8 @@ and the enum is **linear**: like an array, every value must be used up
 exactly once.
 
 ```tygin
+overflow off
+
 enum list(n: nat) {
   Nil where n == 0,
   Cons(head: int, tail: list(m)) where n == m + 1,
@@ -55,6 +57,8 @@ Types may refer to each other in any order. A tree whose children are a
 list of trees is two enums, each naming the other:
 
 ```tygin
+overflow off
+
 enum tree(s: nat) {
   Node(v: int, kids: forest(k)) where s == k + 1,
 }
@@ -106,6 +110,8 @@ A payload may hold an array or a record, which the node then owns. A
 list of customer records:
 
 ```tygin
+overflow off
+
 type customer(s) requires 0 <= s && s <= 100 {
   id: int,
   score: int(s),
@@ -178,6 +184,8 @@ tail call, see [Deep recursion](#deep-recursion-and-the-stack)). A
 `while` loop takes none:
 
 ```tygin
+overflow off
+
 enum list(n: nat) {
   Nil where n == 0,
   Cons(head: int, tail: list(m)) where n == m + 1,
@@ -296,6 +304,8 @@ field.
 ## Generic recursive enums
 
 ```tygin
+overflow off
+
 enum stack[T: type](n: nat) {
   Empty where n == 0,
   Push(top: T, rest: stack[T](m)) where n == m + 1,
