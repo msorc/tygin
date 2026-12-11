@@ -1,0 +1,4 @@
+// expect: 'x' of type parameter 'T' is never used up
+// '==' only borrows x, so an Eq value that is compared and dropped leaks.
+fn is_zero[T: Eq](x: T, z: &T) -> bool = x == z
+fn main() {}

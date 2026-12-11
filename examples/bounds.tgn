@@ -6,8 +6,11 @@ import "std/order"
 enum Level { Low, Mid, High }
 enum option[T: type] { None, Some(value: T) }
 
-// Eq: '==' and '!='.
-fn count[T: Eq](a: &arr(T, n), x: T) -> (k: int) ensures 0 <= k && k <= n {
+// Eq: '==' and '!='. A bound other than Copy does not let a value be
+// copied or dropped (texts and records have Eq too, and are linear), so
+// count borrows the value it looks for: count(xs, 1) passes a copy at
+// an int, count(words, w) lends a text.
+fn count[T: Eq](a: &arr(T, n), x: &T) -> (k: int) ensures 0 <= k && k <= n {
   var k = 0;
   for i in 0..n invariant 0 <= k && k <= i {
     if a[i] == x {
@@ -23,9 +26,13 @@ fn twice[T: Copy](x: T) -> (T, T) = (x, x)
 fn or_else[T: Copy](o: option[T], d: T) -> T =
   match o { Some(v) => v, None => d }
 
-// Show: print and println. Bounds combine with '+'.
+// Show: print and println. Bounds combine with '+'. max uses both
+// arguments up (it frees the smaller one), so its result is printed and
+// then freed: this works for ints and for texts alike.
 fn show_max[T: Ord + Show](a: T, b: T) {
-  println(max(a, b));
+  let m = max(a, b);
+  println(m);
+  free(m);
 }
 
 fn main() {
@@ -62,6 +69,19 @@ fn main() {
   println(ls[0]);
   println(count(ls, High));
   free(ls);
+
+  // Texts have Eq, Ord and Show but are linear: the same generics work.
+  show_max(text_of("pear"), text_of("apple"));
+  var words = arr_empty[T = text](3);
+  words = arr_push(words, text_of("to"));
+  words = arr_push(words, text_of("be"));
+  words = arr_push(words, text_of("to"));
+  let w = text_of("to");
+  println(count(words, w));
+  println(index_of(words, w));
+  println(is_sorted(words));
+  free(w);
+  free(words);
 
   let (a, b) = twice("hi");
   println(a);

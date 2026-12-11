@@ -458,6 +458,10 @@ func TestCodeActions(t *testing.T) {
 		"fn main() {\n  let count = 1;\n  println(count);\n}\n", "Change 'coutn' to 'count'")
 	fix("bounds.tgn", "fn sum(a: &arr(int, n)) -> int {\n  var i = 0;\n  var s = 0;\n  while i < n {\n    s = s + a[i];\n    i = i + 1;\n  }\n  s\n}\nfn main() {}\n",
 		"fn sum(a: &arr(int, n)) -> int {\n  var i = 0;\n  var s = 0;\n  while i < n invariant 0 <= i && i <= n {\n    s = s + a[i];\n    i = i + 1;\n  }\n  s\n}\nfn main() {}\n", "invariant skeleton")
+	fix("copy.tgn", "fn max2[T: Ord](a: T, b: T) -> T = if b < a { a } else { b }\nfn main() {}\n",
+		"fn max2[T: Ord + Copy](a: T, b: T) -> T = if b < a { a } else { b }\nfn main() {}\n", "'+ Copy'")
+	fix("copy2.tgn", "fn has[K: Eq, T: Eq + Show](a: &arr(T, n), x: T) -> bool = n > 0 && a[0] == x\nfn main() {}\n",
+		"fn has[K: Eq, T: Eq + Show + Copy](a: &arr(T, n), x: T) -> bool = n > 0 && a[0] == x\nfn main() {}\n", "'+ Copy'")
 	// no action when the block ends in a result expression
 	uri := pathToURI(filepath.Join(dir, "tail.tgn"))
 	c.open(uri, "fn f() -> int { let a = arr_new(3, 0); 1 }\nfn main() {}\n")

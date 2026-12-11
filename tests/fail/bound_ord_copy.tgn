@@ -1,0 +1,4 @@
+// expect: 'T' is only 'Ord' here, so its values must be used exactly once; add '+ Copy' to the bound (T: Ord + Copy)
+// Ord does not imply Copy: max uses one argument and drops the other.
+fn max2[T: Ord](a: T, b: T) -> T = if b < a { a } else { b }
+fn main() {}

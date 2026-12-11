@@ -126,9 +126,10 @@ is resolved at compile time:
   Each instance (`total_area[rect]`) is then compiled to call `rect`'s
   impl: there are no vtables or indirect calls.
 
-A trait bound alone does not imply `Copy`: records implement traits too,
-so a `T: Shape` value must be used exactly once (borrow it with `&T`, or
-add `Copy`, `Eq`, `Ord` or `Show`, which all imply `Copy`).
+No bound but `Copy` lets a value be copied or dropped: records
+implement traits (and have `Eq`, `Ord` and `Show`) too, so a `T: Shape`
+value must be used exactly once (borrow it with `&T`, or add `+ Copy`
+when the generic is meant for copyable types only).
 
 With [method-call syntax](basics.md#method-calls) the same call reads
 `x.area()`, resolved the same way.
@@ -286,7 +287,7 @@ written with arguments:
 ```tygin
 enum ranked[T: Ord] { Unranked, Ranked(top: T) }
 
-fn best[T: Ord](a: T, b: T) -> ranked[T] = if a < b { Ranked(b) } else { Ranked(a) }
+fn best[T: Ord + Copy](a: T, b: T) -> ranked[T] = if a < b { Ranked(b) } else { Ranked(a) }
 
 fn main() {
   match best(3, 7) {

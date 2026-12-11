@@ -66,8 +66,9 @@ impl Code for option[int] {
 fn total_area[T: Shape](a: &T, b: &T) -> int ensures result >= 0 =
   area(a) + area(b)
 
-// Bounds combine: Code from a trait, Eq and Show built in.
-fn same_code[T: Code + Eq + Show](a: T, b: T) -> bool {
+// Bounds combine: Code from a trait, Eq and Show built in. None of them
+// is Copy, so the values are borrowed (a plain copy at an enum).
+fn same_code[T: Code + Eq + Show](a: &T, b: &T) -> bool {
   let same = code(a) == code(b);
   if same && a != b {
     print(a);

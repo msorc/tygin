@@ -1,0 +1,4 @@
+// expect: 'T' is only 'Eq' here, so its values must be used exactly once
+// The note also on a use after a move.
+fn twice[T: Eq](x: T) -> (T, T) = (x, x)
+fn main() {}

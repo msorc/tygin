@@ -371,7 +371,10 @@ otherwise.
 
 Built-in bounds: `Eq` (`==`), `Ord` (`<` and the rest: also texts and
 records whose fields have it), `Copy` (no linear parts), `Show` (`print`,
-`f"{x}"`); see [Generics](language/generics.md#bounds).
+`f"{x}"`). Only `Copy` lets a generic copy or drop a `T`: with `T: Ord`
+each value is used exactly once (`==`, `<`, `print` only borrow), so
+write `T: Ord + Copy`, or take `&T` and `free` what is dropped; see
+[Generics](language/generics.md#bounds).
 
 ## Standard library
 
@@ -386,7 +389,7 @@ records whose fields have it), `Copy` (no linear parts), `Show` (`print`,
 | `std/deque` | `deque[T](n, f)` (also of records and texts): `deque_new`, `deque_empty`, `deque_push_back`/`_front`, `deque_pop_front`/`_back`, `deque_get`, `deque_at`, `deque_front`, `deque_back`, `deque_len` | [Collections](language/collections.md#deque-double-ended-queues) |
 | `std/hashmap` | `hashmap[K: Hash + Eq, V](n, c)` (keys also texts and records, values of any type; dense entries behind an index table; lookups borrow the key): `hashmap_new`, `hashmap_empty`, `hashmap_insert`, `hashmap_remove`, `hashmap_put`, `hashmap_take`, `hashmap_take_entry`, `hashmap_index`, `hashmap_get`, `hashmap_get_or`, `hashmap_has`, `hashmap_size`, `hashmap_key`, `hashmap_val`; for int, bool and simple-enum keys `hashmap_dom(m.keys, n)` (the key set), `hashmap_at(..)` (int, bool and simple-enum values, also inside `hashmap_get`'s `Some`) and exact sizes; text and array values keep their lengths (`len(o.value)` after `hashmap_take`/`hashmap_put`, `len(m.vals[i])`) | [Collections](language/collections.md#hashmap-hash-maps) |
 | `std/hash` | `trait Hash` (every impl is checked to hash equal keys alike: deterministic, no floats), impls for `int`, `bool`, `text` and `option[T]`, `hash_slot(h, c)` | [Traits](language/traits.md#hashing) |
-| `std/order` | `max`, `min`, `clamp`, `max_of`, `min_of`, `index_of`, `is_sorted`, `sort` (generic over `Ord`/`Eq`) | [Generics](language/generics.md#bounds) |
+| `std/order` | `max`, `min`, `clamp` (`Ord`, texts too), `index_of(a, &x)` (`Eq`), `is_sorted` (`Ord`), `max_of`, `min_of`, `sort` (`Ord + Copy`) | [Generics](language/generics.md#bounds) |
 | `std/mset` | `mset`, `perm`, `swap` and multiset lemmas; `trues`, `bperm`, `swap_bool` for bool arrays; seq forms `perm_seq`, `bperm_seq`, `mset_swap_seq` (no length: `perm_seq(a[lo..hi], old(a)[lo..hi])`) | [Specs](language/specs.md#multisets-and-permutations) |
 | `std/tz` | `zone(k)` (linear), `tz_load(name)`, `tz_load_file(path)`, `tz_parse(&t)` (TZif v1-v4 with the POSIX footer, validated on load), `tz_offset(&z, t)` (seconds, +-18h), `tz_abbrev(&z, t)` (owned text: `CET`, `CEST`, `+0530`), `date_in_zone(&z, t)`, `instant_in_zone(&z, &date)` (`tz_local`: `Unique(t)`, `Ambiguous(first, second)`, `Skipped(before, after)`), `tz_count`, `tz_error`, specs `tz_time_ok`, `tz_local_ok`, `off_ok` | [Time zones](language/time.md#time-zones-and-daylight-saving) |
 | `std/time` | `date(y, mo, d, h, mi, s)` (proved valid), `date_new`, `date_check`, `date_from_unix` (years 1..9999), `date_from_unix_at`, `date_unix_at`, `date_format_at`, `time_parse_unix` (fixed UTC offsets), `date_unix`, `date_weekday`, `date_add_days`, `date_add_seconds`, `date_format`, `date_parse`, `time_error`, `civil_from_days`, `days_from_civil`, specs `leap`, `dim`, `dty`, `unix_of` | [Dates and times](language/time.md) |

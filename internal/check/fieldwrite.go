@@ -330,7 +330,7 @@ func (fs *fstate) writeElemField(s *syntax.AssignIdxS, fe *syntax.FieldE, ie *sy
 			Note("build a new one with append_byte, append_text, concat or slice"))
 	}
 	if fs.c.linElem(a.Elem) {
-		throw(linStoreErr(s, a))
+		throw(fs.c.archElem(linStoreErr(s, a), TyEnum{Name: a.Elem.Name}))
 	}
 	rec, _ := et.(TyRec)
 	j := -1

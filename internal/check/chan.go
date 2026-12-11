@@ -644,7 +644,7 @@ func (fs *fstate) selectE(e *syntax.SelectE) Ty {
 			for s := fs.scope; s != saved; s = s.up {
 				if b := s.b; b.linear() {
 					if _, ok := fs.consumed[b]; !ok {
-						throw(leakErr(b))
+						throw(fs.c.archLinear(leakErr(b), b.ty))
 					}
 				}
 			}

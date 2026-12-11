@@ -79,7 +79,8 @@ source ─▶ load   (parse the file and its imports, merge into one program)
   indices of the type's instances (`promote`). A generic with a bound
   (`T: Ord`) is also instantiated with *archetypes* (`bounds.go`):
   placeholder enums `T@f` without variants that allow only what the
-  bounds say; that instance is checked but never compiled.
+  bounds say (copyable only with `Copy`); that instance is checked but
+  never compiled.
 - **Traits** (`traits.go`): a trait's method is a body-less generic
   template with one parameter, `Self`. A call infers `Self`, checks the
   bound, and then calls the impl for that type directly (its C name is

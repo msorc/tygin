@@ -305,6 +305,10 @@ It supports:
     `close_file(f);`) after the last statement of the block that holds the
     `let`/`var`. It is offered only when that statement ends with `;`, so
     the block has no result expression the new line could get in front of.
+  - an error with the note "'T' is only 'Ord' here, so its values must
+    be used exactly once" (a generic copies or drops a value whose bound
+    has no `Copy`) offers ` + Copy` after the bounds of `T` in the
+    nearest `fn name[...]` or `impl[...]` that declares it.
   - "unknown variable/function `coutn`" offers the closest visible names
     (locals, declarations, built-ins) within an edit distance of 2.
   - "array index may be out of bounds" in a `while` loop without an

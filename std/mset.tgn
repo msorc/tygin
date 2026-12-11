@@ -156,7 +156,7 @@ lemma mset_swap_seq(s: seq(int), i: int, j: int)
 // contents, and so a permutation of the input. For ints and simple
 // enums (tracked contents); at other element types (floats) it swaps
 // with no contents facts.
-fn swap[T: Ord](a: &arr(T, n), i: int, j: int)
+fn swap[T: Ord + Copy](a: &arr(T, n), i: int, j: int)
   requires 0 <= i && i < n && 0 <= j && j < n
   ensures a == old(a)[i := old(a)[j]][j := old(a)[i]]
   ensures perm(a, old(a), n)

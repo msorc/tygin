@@ -169,7 +169,7 @@ func (fs *fstate) placeArg(e syntax.Expr) Ty {
 		_, isElem := e.(*syntax.IndexE)
 		_, isVar := e.(*syntax.VarE) // a variant without a payload is a static node
 		if _, isEnum := t.(TyEnum); !(isPlace || isElem || isVar && isEnum) {
-			errf(e.Info().Pos, "this temporary %s would be leaked; bind it with 'let' first", shape(t))
+			throw(fs.c.archLinear(diag.Errorf(e.Info().Pos, "this temporary %s would be leaked; bind it with 'let' first", shape(t)), t))
 		}
 	}
 	return t

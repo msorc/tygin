@@ -20,8 +20,8 @@ that type.
 ```tygin
 enum Level { Low, Mid, High }
 
-// The largest element: needs '<' on T.
-fn largest[T: Ord](a: &arr(T, n)) -> T requires n > 0 {
+// The largest element: needs '<' on T, and copies elements out.
+fn largest[T: Ord + Copy](a: &arr(T, n)) -> T requires n > 0 {
   var best = a[0];
   for x in a {
     if best < x {
@@ -31,8 +31,8 @@ fn largest[T: Ord](a: &arr(T, n)) -> T requires n > 0 {
   best
 }
 
-// How many elements equal x: needs '==' on T.
-fn count[T: Eq](a: &arr(T, n), x: T) -> (k: int) ensures 0 <= k && k <= n {
+// How many elements equal x: needs '==' on T; x is only looked at.
+fn count[T: Eq](a: &arr(T, n), x: &T) -> (k: int) ensures 0 <= k && k <= n {
   var k = 0;
   for i in 0..n invariant 0 <= k && k <= i {
     if a[i] == x {
@@ -42,13 +42,14 @@ fn count[T: Eq](a: &arr(T, n), x: T) -> (k: int) ensures 0 <= k && k <= n {
   k
 }
 
-// Prints every element on one line: needs print on T.
+// Prints every element on one line: needs print on T. 'print(a[i])'
+// borrows the element in place ('for x in a' would copy it).
 fn show_all[T: Show](a: &arr(T, n)) {
-  for i, x in a {
+  for i in 0..n {
     if i > 0 {
       print(", ");
     }
-    print(x);
+    print(a[i]);
   }
   println();
 }
@@ -106,12 +107,15 @@ call, the type argument is checked against the bounds, so
 `largest` on an array of `str` is an error at the call (strs have no
 order; see [When it goes wrong](#when-it-goes-wrong)).
 
-Notice `for x in a` in `largest`: it copies each element into `x`, which
-is fine for an `Ord` type: in the declaration's own check every
-built-in bound implies `Copy`. (Texts and records have `Ord` too but are
-linear; `largest` at a text is then rejected in that instance, where
-`x` would be a copy. A generic meant for them takes `&T` and moves each
-value once; see [Generics](../language/generics.md#bounds).)
+**Only `Copy` copies.** `largest` copies elements (`var best = a[0]`,
+`for x in a`), so it says `T: Ord + Copy`: `Ord` alone allows `<`, not
+copying, because texts and records are `Ord` too and they are linear.
+`==`, `<` and `print` only look at their operands, so `count` needs no
+`Copy`: it takes the value it looks for as `&T`, which at an int or an
+enum is a plain copy (`count(alerts, Low)`) and at a text a borrow. A
+`T: Ord` value that is copied or dropped is an error in the declaration,
+with the two fixes in a note (see [When it goes
+wrong](#when-it-goes-wrong) and [Generics](../language/generics.md#bounds)).
 
 ### `T: type` and linear types
 
@@ -345,7 +349,15 @@ impl leader {
     requires k < 1000000
   {
     let leader { top, seen } = l;
-    leader { top: if top < x { x } else { top }, seen: seen + 1 }
+    // T may be linear (a text): free the value that is not kept
+    let keep = if top < x {
+      free(top);
+      x
+    } else {
+      free(x);
+      top
+    };
+    leader { top: keep, seen: seen + 1 }
   }
 }
 
@@ -413,7 +425,9 @@ ship
   `k` counts the offers, so `best.k == 3` is proved after three.
 - `offer` takes the old `leader` by value and returns a new one; `best =
   offer(best, High);` is the usual way to "update" a linear value held
-  in a `var`.
+  in a `var`. `T: Ord` does not allow dropping a value, so `offer` frees
+  the one it does not keep (nothing at an enum), and `leader[text]` works
+  too.
 - `result[order, str]` and `option[text]` have a record and a text as
   type arguments. Such instances are linear, like what they hold: the
   `Ok(o)` and `Some(w)` arms own `o` and `w` and must free them.
@@ -437,6 +451,21 @@ error: '<' needs the bound 'Ord' on type parameter 'T'
   = 'largest' declares [T: Eq] at line 1; add it: [T: Eq + Ord]
 ```
 
+Copying a value whose bound has no `Copy`:
+
+```text
+error: 'x' is used up in the 'then' branch but not in the 'else' branch
+  --> best.tgn:1:46
+  |
+1 | fn max[T: Ord](x: T, y: T) -> T = if y < x { x } else { y }
+  |                                              ^
+  = 'T' is only 'Ord' here, so its values must be used exactly once; add '+ Copy' to the bound (T: Ord + Copy) if this works only for copyable types, or take '&T' (and free the values it drops) so it works for texts and records too
+```
+
+`if` drops `y` in one branch and `x` in the other. Either add `+ Copy`
+(the editor offers it) or free the value not returned: `if y < x {
+free(y); x } else { free(x); y }`, which also works for texts.
+
 A type argument without the bound, at the call:
 
 ```text
@@ -445,7 +474,7 @@ error: type 'str' does not satisfy 'Ord' required by 'largest'
    |
 13 |   println(largest(names));
    |           ^
-  = 'largest' declares [T: Ord] at line 1
+  = 'largest' declares [T: Ord + Copy] at line 1
   = str values cannot be compared; texts can, with text_eq and text_cmp
 ```
 
@@ -490,19 +519,19 @@ The impl's *contract* is compared with the trait's, not its body: add
 
 ## Exercises
 
-1. Write `index_of[T: Eq](a: &arr(T, n), x: T) -> (r: int)`: the first
+1. Write `index_of[T: Eq](a: &arr(T, n), x: &T) -> (r: int)`: the first
    index of `x`, or `-1`, and prove `-1 <= r && r < n`.
 2. Write a trait `Weighted` with `fn grams(x: &Self) -> int ensures
    result > 0`, impls for a record `parcel` and an enum `Envelope`, and a
    generic `heavier[T: Weighted](a: &T, b: &T) -> bool`.
-3. Write `min_max[T: Ord](a: &arr(T, n)) -> (T, T)` for a non-empty
+3. Write `min_max[T: Ord + Copy](a: &arr(T, n)) -> (T, T)` for a non-empty
    array, in one pass.
 
 <details><summary>Solution</summary>
 
 ```tygin
 // The first index of x, or -1.
-fn index_of[T: Eq](a: &arr(T, n), x: T) -> (r: int) ensures -1 <= r && r < n {
+fn index_of[T: Eq](a: &arr(T, n), x: &T) -> (r: int) ensures -1 <= r && r < n {
   var r = -1;
   for i in 0..n invariant -1 <= r && r < n {
     if r == -1 && a[i] == x {
@@ -574,7 +603,7 @@ fn main() {
 
 ```tygin
 // The smallest and the largest element, in one pass.
-fn min_max[T: Ord](a: &arr(T, n)) -> (T, T) requires n > 0 {
+fn min_max[T: Ord + Copy](a: &arr(T, n)) -> (T, T) requires n > 0 {
   var lo = a[0];
   var hi = a[0];
   for x in a {

@@ -1,0 +1,4 @@
+// expect: 'T' is only 'Ord + Show' here
+// Copying an element out of an array of an Ord + Show T.
+fn first[T: Ord + Show](a: &arr(T, n)) -> T requires n > 0 = a[0]
+fn main() {}

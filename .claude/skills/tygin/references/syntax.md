@@ -28,7 +28,7 @@ Declarations (top level, any order; lemmas may only call earlier lemmas):
 | `fn f(x: int, a: &arr(int, n)) -> (r: int) requires P ensures Q decreases m { body }` | `= expr` instead of `{ body }`; no `->` means unit; `result` names an unnamed result |
 | `test fn name() { expect_eq(f(1), 2); expect(ok); }` | a test, run by `tygin test`; no params or result; not called, not emitted by `run`; `expect_eq(got, want)` for int/bool/float/str/enum/record (records and payload enums compare field by field and are borrowed) |
 | `fn f[T: type](x: T) -> T` | generic; `f[T = int](...)` to give `T` |
-| `fn max[T: Ord](a: T, b: T) -> T` | bounded: `Eq` (`==`), `Ord` (`<`, implies Eq), `Show` (`print`), `Copy` (use twice or drop); `T: Ord + Show`; a trait: `T: Hash + Eq` |
+| `fn max[T: Ord + Copy](a: T, b: T) -> T` | bounded: `Eq` (`==`), `Ord` (`<`, implies Eq), `Show` (`print`), `Copy` (use twice or drop; the only bound that allows it); `T: Ord + Show`; a trait: `T: Hash + Eq` |
 | `fn sort_by[T: Copy](a: &arr(T, n), before: fn(T, T) -> bool)` | function type; pass a top-level function by name: `sort_by(xs, less)`; a generic one as `max[T = int]` |
 | `fn climb(step: fn(x: int) -> (r: int) ensures r > x, v: int) -> int` | contract in a function type: callers of `step` prove its `requires` and learn its `ensures`; each function passed is proved to fit |
 | `fn three[k]() -> int(k) requires k == 3 = 3` | static parameter, given as `three[k = 3]()` |
@@ -331,7 +331,7 @@ fn div_nz(a: int, b: int) -> int requires b != 0 =
 // Generics: monomorphized; T is inferred from the arguments.
 enum option[T: type] { None, Some(value: T) }
 
-fn find_first[T: Eq](a: &arr(T, n), x: T) -> option[int] {
+fn find_first[T: Eq](a: &arr(T, n), x: &T) -> option[int] {
   var r = -1;
   for i in 0..n {
     if a[i] == x {
@@ -350,8 +350,18 @@ fn prefix(t: &text(n), k: int) -> option[text] =
   if 0 < k && k <= n { Some(slice(t, 0, k)) } else { None }
 
 // Bounds: what the body needs from T, checked in the declaration and
-// at each call (max("a", "b") is rejected: str has no order).
-fn larger[T: Ord](a: T, b: T) -> T = if b < a { a } else { b }
+// at each call (max("a", "b") is rejected: str has no order). Only Copy
+// lets a T be copied or dropped (texts and records are Ord too): add
+// '+ Copy', or free what is not returned as here (works for texts too).
+fn larger[T: Ord](a: T, b: T) -> T {
+  if b < a {
+    free(b);
+    a
+  } else {
+    free(a);
+    b
+  }
+}
 
 // A record owning an array; its index is the array's length, and its
 // invariant may talk about the array's contents by field name.
@@ -1290,8 +1300,8 @@ impl Shape for Tile {
   fn sides(t: &Tile) -> int = match t { Square => 4, Triangle => 3 }
 }
 
-// A bounded generic knows only the trait's contract. A trait bound is
-// not Copy (records implement traits): borrow T or add Eq/Copy.
+// A bounded generic knows only the trait's contract. No bound but Copy
+// lets a T be copied (records implement traits): borrow T or add Copy.
 fn total[T: Shape](a: &T, b: &T) -> int ensures result >= 0 = area(a) + area(b)
 
 // Generic types take bounds as well.

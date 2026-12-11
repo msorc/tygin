@@ -41,9 +41,17 @@ to the declaration and to the call.
 ```tygin
 enum Level { Low, Mid, High }
 
-fn max[T: Ord](a: T, b: T) -> T = if b < a { a } else { b }
+fn max[T: Ord](a: T, b: T) -> T {
+  if b < a {
+    free(b);
+    a
+  } else {
+    free(a);
+    b
+  }
+}
 
-fn count[T: Eq](a: &arr(T, n), x: T) -> (k: int) ensures 0 <= k && k <= n {
+fn count[T: Eq](a: &arr(T, n), x: &T) -> (k: int) ensures 0 <= k && k <= n {
   var k = 0;
   for i in 0..n invariant 0 <= k && k <= i {
     if a[i] == x {
@@ -56,7 +64,9 @@ fn count[T: Eq](a: &arr(T, n), x: T) -> (k: int) ensures 0 <= k && k <= n {
 fn twice[T: Copy](x: T) -> (T, T) = (x, x)
 
 fn show_max[T: Ord + Show](a: T, b: T) {
-  println(max(a, b));
+  let m = max(a, b);
+  println(m);
+  free(m);
 }
 
 fn main() {
@@ -64,6 +74,7 @@ fn main() {
   assert m == 9; // indices still flow through T
   show_max(High, Mid);
   show_max(2.5, 1.5);
+  show_max(text_of("pear"), text_of("apple")); // texts are Ord too
   let xs = arr_new(4, 1);
   println(count(xs, 1));
   free(xs);
@@ -97,19 +108,40 @@ neither has `Copy` unless it is a copyable enum. Texts have `Eq`, `Ord`
 (bytes, a proper prefix first: `"ab" < "abc" < "b"`) and `Show`, but not
 `Copy`. Arrays, files and channel endpoints have no bound.
 
-**Linear types with a bound.** Texts, records and linear enums are
-linear, so a generic that takes them by value cannot use them twice.
-Inside the generic's own check every built-in bound implies `Copy` (a
-trait does not), so linearity is checked in each instance at a linear
-type: a generic meant for them takes `&T`
-(`fn same[T: Eq](a: &T, b: &T) -> bool = a == b`), which compares or
-prints without moving and is a plain `T` (copied) when `T` is
-copyable, moves every owned `T` exactly once, and drops one it no
-longer needs with `free(x)`, which takes a value of any type (for a
-copyable one it does nothing). That is how `std/map` keeps text and
-record keys: `map_has(m, k: &K)` borrows, `map_insert(m, k: K, v)` moves
-`k` in or frees it. Write `T: Ord + Copy` when the body copies values
-(`map_key`); then a text argument is rejected at the call.
+**Only `Copy` copies.** Texts, records and linear enums have `Eq`,
+`Ord` and `Show` but are linear, so a bound other than `Copy` (built in
+or a trait) does not let the body copy or drop a `T`: in the
+declaration's own check a `T: Ord` value must be used exactly once, like
+a `T: type` one. `==`, `<` and `print` only borrow their operands, so
+`a < b` uses nothing up. Copying or dropping a value is an error at the
+declaration:
+
+```
+error: 'a' is used up in the 'then' branch but not in the 'else' branch
+  --> max.tgn:1:46
+  |
+1 | fn max[T: Ord](a: T, b: T) -> T = if b < a { a } else { b }
+  |                                              ^
+  = 'T' is only 'Ord' here, so its values must be used exactly once; add '+ Copy' to the bound (T: Ord + Copy) if this works only for copyable types, or take '&T' (and free the values it drops) so it works for texts and records too
+```
+
+There are two fixes. If the generic is meant for scalars only, write
+`T: Ord + Copy` (the editor offers it as a quick fix); a text argument is
+then rejected at the call. To make it work for texts and records too,
+take `&T` (`fn same[T: Eq](a: &T, b: &T) -> bool = a == b`), which
+compares or prints without moving and is a plain `T` (copied) when `T`
+is copyable, so `same(1, 2)` still works; move every owned `T` exactly
+once, and drop one it no longer needs with `free(x)`, which takes a
+value of any type (for a copyable one it does nothing). `max` above does
+that: it frees the argument it does not return. That is also how
+`std/map` keeps text and record keys: `map_has(m, k: &K)` borrows,
+`map_insert(m, k: K, v)` moves `k` in or frees it, and `map_key` (which
+copies a key out) needs `K: Ord + Copy`.
+
+*Migrating older code*: before, `Eq`, `Ord` and `Show` implied `Copy` in
+the declaration's own check. A generic that copies or drops a `T` now
+needs `+ Copy` added to its bound, or the `&T`/`free` style above.
+
 `Eq`, `Ord`, `Copy` and `Show` are reserved: no enum, record or trait may
 use these names (nor `Self`).
 
@@ -153,8 +185,10 @@ mistakes surface in the declaration and at the call instead of inside
 an instance.
 
 The library `std/order.tgn` has bounded helpers: `max`, `min`,
-`clamp`, `max_of`, `min_of`, `index_of`, `is_sorted` and an in-place
-insertion `sort`, for any `Ord` (or `Eq`) element type. Import it (the
+`clamp` (any `Ord` type, texts too: they free the arguments they do not
+return), `index_of(a, &x)` (`Eq`, borrows `x`) and `is_sorted` (`Ord`),
+and `max_of`, `min_of` and an in-place insertion `sort`, which copy
+elements and need `Ord + Copy`. Import it (the
 path is relative to your file); [examples/bounds.tgn](../../examples/bounds.tgn)
 uses all of them:
 

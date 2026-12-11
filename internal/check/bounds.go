@@ -1,6 +1,7 @@
 package check
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/misha/tygin/internal/diag"
@@ -32,13 +33,13 @@ type caps struct {
 	traits              []string
 }
 
-// capsOf normalizes a list of bounds: Ord implies Eq, and every built-in
-// bound implies Copy for the archetype. Linear types have Eq, Ord and
-// Show too (texts, records whose fields have them), so a generic used at
-// one is checked for linearity in that instance: a body meant for them
-// takes values by '&T' (copied when T is copyable), moves each owned
-// value once and drops one with free(x). A trait alone does not imply
-// Copy: records may implement traits.
+// capsOf normalizes a list of bounds: Ord implies Eq. Only Copy makes
+// the archetype copyable: linear types have Eq, Ord and Show too (texts,
+// records whose fields have them) and records implement traits, so a
+// 'T: Ord' value is used exactly once in the declaration's own check
+// ('==', '<' and print borrow). A body meant for linear types takes
+// '&T' (copied when T is copyable), moves each owned value once and
+// drops one with free(x); one meant for scalars says 'T: Ord + Copy'.
 func capsOf(bounds []string) caps {
 	var k caps
 	for _, b := range bounds {
@@ -50,11 +51,10 @@ func capsOf(bounds []string) caps {
 		case "Show":
 			k.show = true
 		case "Copy":
+			k.copy = true
 		default:
 			k.traits = append(k.traits, b)
-			continue
 		}
-		k.copy = true
 	}
 	return k
 }
@@ -185,6 +185,48 @@ func (fs *fstate) needCap(a *archInfo, bound string, pos diag.Pos, what string) 
 	throw(diag.Errorf(pos, "%s needs the bound '%s' on type parameter '%s'", what, bound, a.param).
 		Note("'%s' declares [%s] at %s; add it: [%s]", a.fn, boundsText(a.param, a.bounds), lineRef(pos, a.pos),
 			boundsText(a.param, append(append([]string(nil), a.bounds...), bound))))
+}
+
+// ArchCopyNote starts the note that linearity errors on a value of a
+// type parameter without Copy carry; the LSP offers its quick fix (add
+// '+ Copy' to the bound) for diagnostics with this note.
+const ArchCopyNote = "add '+ Copy' to the bound"
+
+// archLinear adds to err, when t is a linear type parameter's archetype,
+// the note saying why its values are used exactly once and the two
+// fixes: Copy (scalars only) or borrowing. Earlier notes about the
+// value's kind are replaced.
+func (c *checker) archLinear(err *diag.Error, t Ty) *diag.Error {
+	if n := c.archNote(t); n != "" {
+		err.Notes = []string{n}
+	}
+	return err
+}
+
+// archElem is archLinear for an array of t values: the note comes
+// first, the notes err has (how to use an element in place) stay.
+func (c *checker) archElem(err *diag.Error, t Ty) *diag.Error {
+	if n := c.archNote(t); n != "" {
+		err.Notes = append([]string{n}, err.Notes...)
+	}
+	return err
+}
+
+// archNote is the note of archLinear, or "" when t is not the archetype
+// of a type parameter without Copy.
+func (c *checker) archNote(t Ty) string {
+	et, ok := t.(TyEnum)
+	if !ok || !isArch(et.Name) {
+		return ""
+	}
+	def, ok := c.enums.get(et.Name)
+	if !ok || def.Arch == nil || def.Arch.caps.copy {
+		return ""
+	}
+	a := def.Arch
+	only := strings.Join(a.bounds, " + ")
+	return fmt.Sprintf("'%s' is only '%s' here, so its values must be used exactly once; %s (%s) if this works only for copyable types, or take '&%s' (and free the values it drops) so it works for texts and records too",
+		a.param, only, ArchCopyNote, boundsText(a.param, append(append([]string(nil), a.bounds...), "Copy")), a.param)
 }
 
 // satisfies tells whether the type argument t has bound b, and if not,

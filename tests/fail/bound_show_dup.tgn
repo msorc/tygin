@@ -1,0 +1,7 @@
+// expect: 'x' was already used up
+// Show does not imply Copy: a T printed and then returned twice.
+fn dup[T: Show](x: T) -> (T, T) {
+  println(x);
+  (x, x)
+}
+fn main() {}

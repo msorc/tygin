@@ -989,8 +989,8 @@ func (fs *fstate) branches(bs []branch, note string) []Ty {
 						Note("%s", note))
 					continue
 				}
-				fs.report(diag.Errorf(final[i][x], "'%s' is used up in %s but not in %s", x.name, bs[i].label, bs[k].label).
-					Note("%s", note))
+				fs.report(fs.c.archLinear(diag.Errorf(final[i][x], "'%s' is used up in %s but not in %s", x.name, bs[i].label, bs[k].label).
+					Note("%s", note), x.ty))
 			}
 		}
 	}
@@ -1200,7 +1200,7 @@ func (fs *fstate) match(e *syntax.MatchE) Ty {
 			for s := fs.scope; s != saved; s = s.up {
 				if s.b.linear() {
 					if _, ok := fs.consumed[s.b]; !ok {
-						throw(leakErr(s.b))
+						throw(fs.c.archLinear(leakErr(s.b), s.b.ty))
 					}
 				}
 			}

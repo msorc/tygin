@@ -480,11 +480,18 @@ whole programs.
   function's brackets parses as an index sort and `registerTraits` moves
   it to `TypeParams`; in a generic type's brackets every non-index sort
   is a bound. Unknown bound names are errors there.
-  `capsOf` normalizes: Ord => Eq, every built-in bound => Copy for the
-  archetype, although texts and records also satisfy Eq/Ord/Show: their
-  linearity is checked per instance (so generic code meant for them
-  takes `&T`, copied at a copyable `T`, and drops with `free`); traits
-  go to `caps.traits` (no Copy). `genericCall`
+  `capsOf` normalizes: Ord => Eq; only `Copy` makes the archetype
+  copyable (texts and records also satisfy Eq/Ord/Show, records
+  traits), so a `T: Ord` value is linear in the declaration's own
+  check; traits go to `caps.traits`. `archLinear`/`archElem`/`archNote`
+  add the note "'T' is only 'Ord' here, so its values must be used
+  exactly once; add '+ Copy' to the bound (T: Ord + Copy) ... or take
+  '&T'" to linearity errors on an archetype value (leaks, use after
+  move, branch mismatch, temporaries, element moves/stores, `for x in
+  a`); the LSP quick fix (`actions.go` `copyRe`, `addCopyBound`, keyed
+  by `check.ArchCopyNote`) inserts ` + Copy` after the parameter's
+  bounds. Generic code meant for linear types takes `&T` (copied at a
+  copyable `T`) and drops with `free`. `genericCall`
   calls `checkBounds` (`satisfies` per type argument, with a "why" note)
   before `instantiate`. A generic with any bound (`bounded`) gets an
   *archetype* instance: `archetypes` registers per type parameter an
@@ -1225,7 +1232,7 @@ whole programs.
   (`mset` uninterpreted, two defining axioms, quantifier-free lemma
   ensures so wrong programs get counterexamples, not timeouts; bool
   arrays: `trues`/`bperm`/`swap_bool`, the count of trues; `swap[T:
-  Ord]` is generic, so it swaps int and simple-enum arrays with
+  Ord + Copy]` is generic, so it swaps int and simple-enum arrays with
   contents facts, and floats without). In an instance of a generic a
   lemma-call statement whose arguments name untracked contents is
   skipped (`lemmaCall`, `opaque.go`).
@@ -1956,7 +1963,7 @@ var seen = vec_empty[T = int](); let log = |x: int| { seen = vec_push(seen, x); 
 fn run(o: option[fn(x: int) -> int requires x > 0]) -> int = match o { Some(f) => f(1), None => 0 }   // contracted fn types as type arguments
 let o: own fn(int) -> int = double; finish(z);   // fn -> own fn / once fn, own fn -> once fn: boxed; option[fn() -> int], vec[own fn(int) -> int]
 let ops = arr_new(2, double); var hs = arr_empty[T = own fn(int) -> int](2); hs = arr_push(hs, |x| x + k);   // arrays of fns; channel[T = once fn() -> int](4) moves jobs
-fn max[T: Ord](a: T, b: T) -> T = if b < a { a } else { b }            // bounds: Eq, Ord, Copy, Show; T: Ord + Show
+fn max[T: Ord + Copy](a: T, b: T) -> T = if b < a { a } else { b }     // bounds: Eq, Ord, Copy, Show; only Copy copies/drops a T (else &T + free)
 trait Shape { fn area(s: &Self) -> int ensures result >= 0 }          // methods with contracts; Self = the implementing type
 trait Sized2: Shape { fn n(s: &Self) -> int  fn per(s: &Self) -> int = area(s) + n(s) }   // supertrait; 'per' has a default body
 impl[T: Hash] Hash for option[T] { fn hash(o: &option[T]) -> int = match o { None => 0, Some(v) => hash(v) } }  // generic impl (in std/hash)
@@ -2104,10 +2111,9 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
   can), and a bare array (not a text) cannot be compared or printed
   whole (only inside a record or enum), and the static result is an
   unknown bool (only tags of tag-indexed enums are related; equal texts
-  have equal lengths). A generic taking `T: Eq`/`T: Ord` by value cannot
-  be used with linear types (use `&T`); that is found in the instance,
-  not in the declaration's own check, where every built-in bound still
-  implies `Copy`.
+  have equal lengths). A generic taking `T: Eq`/`T: Ord` by value must
+  use each value exactly once (only `Copy` copies), so to work with
+  linear types it takes `&T` or frees what it drops.
 
 - Overflow checking is an error by default (`check` mode); a file opts
   out with `overflow warn` (warnings, three printed in full, then a
@@ -2266,10 +2272,10 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
   built from them (`passthru.go`). Computed results (`x + 1`), array
   reads and `var`s give no fact. Generic bodies (functions and types) are
   checked only when instantiated, except functions with a bound, which
-  are also checked once against their bounds. Every built-in bound
-  implies Copy in the declaration's own check (a trait does not), so a
-  generic used at a text or record (which have Eq/Ord/Show, not Copy) is
-  checked for linearity only in that instance; a bounded declaration
+  are also checked once against their bounds. Only `Copy` lets the
+  declaration's own check copy or drop a `T` (Eq/Ord/Show and traits
+  do not), so a generic that copies needs `T: Ord + Copy` and then
+  rejects texts and records at the call; a bounded declaration
   cannot use a `T` value in static expressions (`requires x < y` over
   `T`) or `match` on it, and its `T: type` parameters are treated as
   linear.

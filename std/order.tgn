@@ -1,21 +1,57 @@
 // Generic ordering helpers over any type with 'Ord': int, nat, float
 // and simple enums (by declaration order). Each is checked once
 // against its bounds, then per type at each use.
+//
+// 'Ord' alone does not let a value be copied or dropped (texts and
+// records are 'Ord' too, and linear), so max, min and clamp take their
+// arguments by value and free the ones they do not return: they work
+// for texts and records as well (free is nothing at an int). The
+// functions that copy elements out of an array need 'Ord + Copy';
+// index_of borrows the value it looks for.
 
 // max returns the larger argument (b when they are equal). For ints
 // the result is known to be one of them: max(3, 9) is int(9).
 
-fn max[T: Ord](a: T, b: T) -> T = if b < a { a } else { b }
+fn max[T: Ord](a: T, b: T) -> T {
+  if b < a {
+    free(b);
+    a
+  } else {
+    free(a);
+    b
+  }
+}
 
 // min returns the smaller argument (a when they are equal).
-fn min[T: Ord](a: T, b: T) -> T = if b < a { b } else { a }
+fn min[T: Ord](a: T, b: T) -> T {
+  if b < a {
+    free(a);
+    b
+  } else {
+    free(b);
+    a
+  }
+}
 
 // clamp keeps x between lo and hi (given lo <= hi).
-fn clamp[T: Ord](x: T, lo: T, hi: T) -> T =
-  if x < lo { lo } else if hi < x { hi } else { x }
+fn clamp[T: Ord](x: T, lo: T, hi: T) -> T {
+  if x < lo {
+    free(x);
+    free(hi);
+    lo
+  } else if hi < x {
+    free(x);
+    free(lo);
+    hi
+  } else {
+    free(lo);
+    free(hi);
+    x
+  }
+}
 
 // max_of returns the largest element of a non-empty array.
-fn max_of[T: Ord](a: &arr(T, n)) -> T requires n > 0 {
+fn max_of[T: Ord + Copy](a: &arr(T, n)) -> T requires n > 0 {
   var best = a[0];
   for i in 1..n invariant true {
     if best < a[i] {
@@ -26,7 +62,7 @@ fn max_of[T: Ord](a: &arr(T, n)) -> T requires n > 0 {
 }
 
 // min_of returns the smallest element of a non-empty array.
-fn min_of[T: Ord](a: &arr(T, n)) -> T requires n > 0 {
+fn min_of[T: Ord + Copy](a: &arr(T, n)) -> T requires n > 0 {
   var best = a[0];
   for i in 1..n invariant true {
     if a[i] < best {
@@ -37,7 +73,7 @@ fn min_of[T: Ord](a: &arr(T, n)) -> T requires n > 0 {
 }
 
 // index_of finds x in a: its first index, or -1.
-fn index_of[T: Eq](a: &arr(T, n), x: T) -> (r: int) ensures -1 <= r && r < n {
+fn index_of[T: Eq](a: &arr(T, n), x: &T) -> (r: int) ensures -1 <= r && r < n {
   var r = -1;
   var i = 0;
   while r < 0 && i < n
@@ -64,7 +100,7 @@ fn is_sorted[T: Ord](a: &arr(T, n)) -> bool {
 }
 
 // sort puts a in non-decreasing order (insertion sort, in place).
-fn sort[T: Ord](a: &arr(T, n)) {
+fn sort[T: Ord + Copy](a: &arr(T, n)) {
   for i in 1..n invariant true {
     var j = i;
     while j > 0 && a[j] < a[j - 1]

@@ -528,9 +528,10 @@ compiled, so the body is checked against its bounds once, even if never
 called, by the same checker code rather than a second type system.
 Concrete instances are still checked, which keeps the proofs that need
 the real type (indices through `T`); errors the archetype already
-reported are not repeated. The built-in bounds imply `Copy`, because
-only copyable types have them; a trait does not. Unbounded generics
-(`T: type` only) keep the template-style checking.
+reported are not repeated. Only `Copy` makes the archetype copyable:
+`Eq`, `Ord` and `Show` are also had by linear texts and records, and a
+trait by any record. Unbounded generics (`T: type` only) keep the
+template-style checking.
 
 Traits are user-defined bounds, built from the same parts. A trait's
 method is a generic function template `hash[Self: Hash](x: &Self) ->
@@ -707,16 +708,27 @@ borrow linear operands in place (texts compare by bytes, records field
 by field in declaration order, like Rust's derived `PartialOrd`), and
 texts and such records satisfy the bounds. A trait would have made
 every simple enum key need an impl and given the solver nothing more
-(its contract cannot relate two `Self` values). The price is that a
-built-in bound still implies `Copy` in a generic's own check (so
-existing `T: Ord` code that copies values keeps working), and
-linearity is checked per instance at a linear type: a generic meant for
-linear arguments takes `&T` (a copied `T` when `T` is copyable, so
-`map_has(m, 7)` still works), moves each owned value once and drops one
-with `free(x)`, which takes a value of any type (nothing to do for a
-copyable one). Making `Ord` alone linear (only `Ord + Copy` copyable)
-would have checked that once, in the declaration, but broken every
-`T: Ord` generic that copies; it may come with a migration later.
+(its contract cannot relate two `Self` values).
+
+At first a built-in bound still implied `Copy` in a generic's own check,
+so existing `T: Ord` code that copied values kept working, and
+linearity at a text or record was checked only per instance: `max[T:
+Ord](a, b) = if b < a { a } else { b }` verified on its own and failed
+in `max[text]`, an error inside a library at the user's call. Now only
+`Copy` copies: a `T: Ord` value is linear in the declaration's own
+check, so that mistake is reported once, at the declaration, with the
+two fixes in a note: `T: Ord + Copy` when the generic is meant for
+copyable types (a text is then rejected at the call), or `&T` (a plain
+copy when `T` is copyable, so `index_of(xs, 3)` and `map_has(m, 7)`
+still work), moving each owned value once and dropping the rest with
+`free(x)`, which takes a value of any type and does nothing for a
+copyable one (`std/order`'s `max`, `min` and `clamp` free the arguments
+they do not return, so they work at texts). Since `==`, `<` and
+`print` only borrow, generics that just compare or print need no
+change. The migration was `+ Copy` on the generics that copy elements
+out of arrays (`max_of`, `sort`, `swap`) and `&T` on the ones that only
+look at a value (`index_of`, `vec_find`); the LSP offers `+ Copy` as a
+quick fix on the error.
 
 The hash map takes its hash function from a trait (`K: Hash + Eq`).
 That equal keys hash alike cannot be a trait contract (contracts

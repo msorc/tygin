@@ -261,9 +261,9 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 	case *syntax.IndexE:
 		t := fs.index(e)
 		if isLinear(t) && fs.placeOK != syntax.Expr(e) {
-			throw(diag.Errorf(e.Pos, "cannot move an element out of the array '%s': reading '%s' only borrows it", describe(e.Arr), describe(e)).
+			throw(fs.c.archElem(diag.Errorf(e.Pos, "cannot move an element out of the array '%s': reading '%s' only borrows it", describe(e.Arr), describe(e)).
 				Note("use it in place: match on %s, test it with '%s == V' or pass it to a '&' parameter", describe(e), describe(e)).
-				Note("to own it, swap it out: 'let x = replace(%s, i, v);' puts v in its place and gives you the old element", describe(e.Arr)))
+				Note("to own it, swap it out: 'let x = replace(%s, i, v);' puts v in its place and gives you the old element", describe(e.Arr)), t))
 		}
 		return t
 	case *syntax.IfE:
@@ -708,7 +708,7 @@ func (fs *fstate) use(e *syntax.VarE) *binding {
 			p := archDisplay(et.Name)
 			err.Notes = []string{fmt.Sprintf("without a bound, '%s' may be linear, so a value is used once; to copy it, declare [%s: Copy]", p, p)}
 		}
-		fs.report(err)
+		fs.report(fs.c.archLinear(err, b.ty))
 		fs.setLenient(b)
 	}
 	fs.recordUse(e, b)
@@ -872,7 +872,7 @@ func (fs *fstate) borrowIn(e syntax.Expr, copyOK bool) Ty {
 			return t
 		}
 		if isLinear(t) {
-			errf(e.Info().Pos, "this temporary %s would be leaked; bind it with 'let' first", shape(t))
+			throw(fs.c.archLinear(diag.Errorf(e.Info().Pos, "this temporary %s would be leaked; bind it with 'let' first", shape(t)), t))
 		}
 		errf(e.Info().Pos, "expected an array or record, found %s", shape(t))
 	}
@@ -1389,7 +1389,7 @@ func (fs *fstate) block(e *syntax.BlockE) Ty {
 	}
 	for s := fs.scope; s != saved && !fs.dead; s = s.up {
 		if fs.mustUse(s.b) {
-			fs.report(leakErr(s.b))
+			fs.report(fs.c.archLinear(leakErr(s.b), s.b.ty))
 			fs.setLenient(s.b)
 		}
 	}
@@ -1529,7 +1529,7 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 				Note("build a new one with append_byte, append_text, concat or slice"))
 		}
 		if fs.c.linElem(a.Elem) {
-			throw(linStoreErr(s, a))
+			throw(fs.c.archElem(linStoreErr(s, a), TyEnum{Name: a.Elem.Name}))
 		}
 		root := fs.arrBinding(s.Arr)
 		_, gone := fs.consumed[root]

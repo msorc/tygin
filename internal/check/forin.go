@@ -92,8 +92,8 @@ func (fs *fstate) forIn(s *syntax.ForS) bool {
 		if a.Elem.Kind != syntax.REnum {
 			hint = "... a[i].f ..."
 		}
-		throw(diag.Errorf(s.Iter.Info().Pos, "'%s' cannot copy the elements of this array: they are linear (%s)", what, elemName(a.Elem)).
-			Note("walk the indices and borrow each element in place: 'for i in 0..len(a) { %s }'", hint))
+		throw(fs.c.archElem(diag.Errorf(s.Iter.Info().Pos, "'%s' cannot copy the elements of this array: they are linear (%s)", what, elemName(a.Elem)).
+			Note("walk the indices and borrow each element in place: 'for i in 0..len(a) { %s }'", hint), TyEnum{Name: a.Elem.Name}))
 	}
 	re := map[string]bool{}
 	reassignedIn(s.Body, re)

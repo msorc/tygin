@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/misha/tygin/internal/check"
 	"github.com/misha/tygin/internal/syntax"
 )
 
@@ -25,6 +26,8 @@ var (
 	leakRe    = regexp.MustCompile(`^(?:array|text|[A-Za-z_][A-Za-z_0-9.]*(?:\[[^\]]*\])?) '(\w+)' is never (freed|used up)`)
 	fileRe    = regexp.MustCompile(`^file '(\w+)' is never closed`)
 	unknownRe = regexp.MustCompile(`^unknown (variable|function) '([^']+)'`)
+	// the note of check.archNote: a type parameter without Copy
+	copyRe = regexp.MustCompile(`(?m)^'(\w+)' is only '[^']*' here, so its values must be used exactly once; ` + regexp.QuoteMeta(check.ArchCopyNote))
 )
 
 func (s *Server) codeAction(req request) {
@@ -57,6 +60,11 @@ func (s *Server) codeAction(req request) {
 				Edit: map[string]any{"changes": map[string][]textEdit{d.uri: edits}}})
 		}
 		switch {
+		case copyRe.MatchString(dg.Message):
+			param := copyRe.FindStringSubmatch(dg.Message)[1]
+			if ed, ok := addCopyBound(d.text, toks, dg.Range.Start, param); ok {
+				mk(fmt.Sprintf("Add '+ Copy' to the bound of '%s'", param), ed)
+			}
 		case leakRe.MatchString(first) || fileRe.MatchString(first):
 			if at < 0 {
 				continue
@@ -152,6 +160,64 @@ func insertAtBlockEnd(text string, toks []syntax.Token, at int, stmt string) (te
 	l := lineText(text, toks[at-1].Pos.Line)
 	indent := l[:len(l)-len(strings.TrimLeft(l, " \t"))]
 	return textEdit{lspRange{pos, pos}, "\n" + indent + stmt}, true
+}
+
+// addCopyBound adds ' + Copy' to the bounds of type parameter param in
+// the nearest type parameter list before p that declares it: the
+// brackets after 'fn name' or 'impl'.
+func addCopyBound(text string, toks []syntax.Token, p lspPos, param string) (textEdit, bool) {
+	line, col := p.Line+1, byteCol(lineText(text, p.Line+1), p.Character)+1
+	last := -1
+	for i, t := range toks {
+		if t.Pos.Line > line || t.Pos.Line == line && t.Pos.Col > col {
+			break
+		}
+		last = i
+	}
+	isP := func(i int, s string) bool { return toks[i].Kind == syntax.Punct && toks[i].Text == s }
+	isK := func(i int, s string) bool { return toks[i].Kind == syntax.Keyword && toks[i].Text == s }
+	for i := last; i > 0; i-- {
+		if !isP(i, "[") || !(isK(i-1, "impl") || i > 1 && toks[i-1].Kind == syntax.Ident && isK(i-2, "fn")) {
+			continue
+		}
+		// the parameters: 'name: Bound + Bound' separated by ','
+		depth := 0
+		for j := i + 1; j+1 < len(toks); j++ {
+			if isP(j, "[") || isP(j, "(") {
+				depth++
+				continue
+			}
+			if isP(j, ")") || isP(j, "]") {
+				if depth == 0 {
+					break // the end of the list
+				}
+				depth--
+				continue
+			}
+			if depth > 0 {
+				continue
+			}
+			if toks[j].Kind != syntax.Ident || toks[j].Text != param || !isP(j+1, ":") || !(isP(j-1, "[") || isP(j-1, ",")) {
+				continue
+			}
+			end, d := j+2, 0
+			for ; end < len(toks); end++ {
+				if isP(end, "[") || isP(end, "(") {
+					d++
+				} else if isP(end, ")") || isP(end, "]") && d > 0 {
+					d--
+				} else if d == 0 && (isP(end, ",") || isP(end, "]")) {
+					break
+				}
+			}
+			if end >= len(toks) || end == j+2 {
+				return textEdit{}, false
+			}
+			at := tokEnd(text, toks[end-1])
+			return textEdit{lspRange{at, at}, " + Copy"}, true
+		}
+	}
+	return textEdit{}, false
 }
 
 // invariantSkeleton adds an 'invariant' to the innermost 'while' around

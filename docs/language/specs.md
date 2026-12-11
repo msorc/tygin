@@ -486,7 +486,7 @@ recursion on `n`.
 
 Simple-enum arrays have the multisets of int arrays: their contents
 are tags (ints), so `mset`, `perm`, the `mset_*` lemmas and `swap`
-(generic over `T: Ord`) work on an `arr(Color, n)` as they are:
+(generic over `T: Ord + Copy`) work on an `arr(Color, n)` as they are:
 
 ```tygin
 import "std/mset"

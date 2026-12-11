@@ -963,7 +963,7 @@ func (fs *fstate) writeField(s *syntax.AssignIdxS, fe *syntax.FieldE) {
 	a := fs.borrow(s.Arr)
 	b, parts := fs.fieldTarget(fe, what)
 	if fs.c.linElem(a.Elem) {
-		throw(linStoreErr(s, a))
+		throw(fs.c.archElem(linStoreErr(s, a), TyEnum{Name: a.Elem.Name}))
 	}
 	j := -1
 	if a.Data != nil {

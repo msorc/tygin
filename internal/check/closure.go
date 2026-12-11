@@ -844,7 +844,7 @@ func (fs *fstate) checkClosure(e *syntax.ClosureE, t TyFn, cs *Sig, inferRet boo
 		}
 		for _, b := range params {
 			if in.mustUse(b) && !in.dead {
-				in.report(paramLeakErr(b))
+				in.report(in.c.archLinear(paramLeakErr(b), b.ty))
 			}
 		}
 		if kind == "once" && !in.dead {

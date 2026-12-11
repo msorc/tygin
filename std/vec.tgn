@@ -193,7 +193,7 @@ fn vec_len[T: type](v: &vec[T](n, c)) -> int(n) = len(v.data)
 fn vec_cap[T: type](v: &vec[T](n, c)) -> int(c) = v.cap
 
 // vec_find gives the first index of x, or -1.
-fn vec_find[T: Eq](v: &vec[T](n, c), x: T) -> (r: int)
+fn vec_find[T: Eq](v: &vec[T](n, c), x: &T) -> (r: int)
   ensures -1 <= r && r < n
   ensures r >= 0 ==> v.data[r] == x
   ensures forall k :: 0 <= k && k < n && (r < 0 || k < r) ==> v.data[k] != x

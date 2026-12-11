@@ -109,7 +109,7 @@ text, V = int]()`, `set_empty[T = text]()`, `hashmap_empty[K = text, V
 | `vec_set(v, i, x)` | `&vec[T](n, c), int, T` | in place; requires `0 <= i < n` |
 | `vec_last(v)` | `&vec[T](n, c) -> T` | requires `n > 0` |
 | `vec_len(v)`, `vec_cap(v)` | `-> int(n)`, `-> int(c)` | |
-| `vec_find(v, x)` | `&vec[T](n, c), T -> int` | first index of `x` or `-1` (`T: Eq`) |
+| `vec_find(v, x)` | `&vec[T](n, c), &T -> int` | first index of `x` or `-1` (`T: Eq`) |
 | `vec_clear(v)` | `vec[T](n, c) -> vec[T](0, c)` | frees the elements, keeps the capacity |
 | `vec_map(v, f)` | `&vec[T](n, c), fn(T) -> T` | replaces each `x` by `f(x)` in place ([function values](functions.md)) |
 | `vec_sort_by(v, before)` | `&vec[T](n, c), fn(T, T) -> bool` | stable insertion sort with a comparator; nothing proved about the order |

@@ -62,7 +62,7 @@ fn sat_add(x: i8, y: i8) -> i8 =
   if x + y > 127 { 127 } else if x + y < -128 { -128 } else { x + y }
 
 // Generic code works with fixed-width types too.
-fn largest[T: Ord](a: &arr(T, n)) -> T requires n > 0 {
+fn largest[T: Ord + Copy](a: &arr(T, n)) -> T requires n > 0 {
   var m: T = a[0];  // a var of type T keeps its range in loops
   for i in 1..n invariant true {
     if m < a[i] {

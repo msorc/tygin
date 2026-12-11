@@ -27,7 +27,7 @@ fn by_value_desc(a: int, b: int) -> bool = a > b
 
 fn urgent_first(a: Prio, b: Prio) -> bool = a > b
 
-fn show[T: Show](v: &vec[T](n, c)) {
+fn show[T: Show + Copy](v: &vec[T](n, c)) {
   for i in 0..vec_len(v) {
     print(vec_get(v, i));
     print(" ");

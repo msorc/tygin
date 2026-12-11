@@ -979,7 +979,7 @@ func (c *checker) checkDecl(sig *Sig) (errs []*diag.Error) {
 	}
 	for _, b := range params {
 		if fs.mustUse(b) && !fs.dead {
-			fs.report(paramLeakErr(b))
+			fs.report(fs.c.archLinear(paramLeakErr(b), b.ty))
 		}
 	}
 	return fs.errs
@@ -1286,7 +1286,7 @@ func leakErr(b *binding) *diag.Error {
 	if en, ok := b.ty.(TyEnum); ok && isArch(en.Name) {
 		p := archDisplay(en.Name)
 		return diag.Errorf(b.pos, "'%s' of type parameter '%s' is never used up", b.name, p).
-			Note("without Copy, '%s' may be linear (records implement traits too), so its values must be returned or passed on; with [%s: Copy] (or Eq, Ord, Show) they can be dropped", p, p)
+			Note("without Copy, '%s' may be linear (texts and records have Eq, Ord, Show and traits too), so its values must be returned or passed on; with [%s: Copy] they can be dropped", p, p)
 	}
 	if f, ok := b.ty.(TyFn); ok {
 		how := "call it (which uses it up), free(%s), pass it on or return it"

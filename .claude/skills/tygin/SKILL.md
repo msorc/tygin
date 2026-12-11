@@ -576,17 +576,22 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   and so are `vec[order]`/`vec[text]`. Give type parameters bounds for what the body does:
   `[T: Eq]` for `==`, `[T: Ord]` for `<` (int, float, simple enums,
   texts by bytes, records field by field; not str or bool), `[T: Show]`
-  for `print`, `[T: Copy]` to use a value twice; join with `+`. A
+  for `print`, `[T: Copy]` to use a value twice or drop it; join with
+  `+`. **Only `Copy` copies**: with `[T: Ord]` alone each `T` value is
+  used exactly once (`==`, `<`, `print` only borrow), so a generic that
+  copies (`var best = a[0]`, `if b < a { a } else { b }`) needs `[T:
+  Ord + Copy]` ("'T' is only 'Ord' here" says so). A
   bounded generic is checked once against its bounds and at each call;
   with only `T: type` it is checked per instance (so `==` fails there for
   str and enums or records holding one). Texts, and records and enums
   whose fields have `Eq`/`Ord`/`Show`, satisfy those bounds; they are
   linear, so take `&T` (a plain copy at an int) and drop a `T` you no
   longer need with `free(x)` (any type; nothing happens for a copyable
-  one). In a bounded
+  one): `fn max[T: Ord](a: T, b: T) -> T { if b < a { free(b); a } else
+  { free(a); b } }` works for ints and texts. In a bounded
   generic a `T` has no arithmetic, `match` or static value. Generic
-  `max`, `min`, `clamp`, `max_of`, `min_of`, `index_of`, `is_sorted`,
-  `sort` are in `std/order.tgn`.
+  `max`, `min`, `clamp` (any `Ord`), `index_of(a, &x)`, `is_sorted`,
+  and `max_of`, `min_of`, `sort` (`Ord + Copy`) are in `std/order.tgn`.
 - **Traits** are bounds you define: `trait Shape { fn area(s: &Self) ->
   int ensures result >= 0 }` (every method takes a `Self`; a method
   with a body is a default, used by impls that leave it out),
@@ -595,7 +600,7 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   ensure more than the trait, never the reverse), then `fn total[T:
   Shape](a: &T, b: &T) -> int = area(a) + area(b)`. A call `area(x)`
   picks the impl from `x`'s type at compile time. A trait bound alone is
-  not `Copy`: borrow (`&T`) or add `Eq`/`Copy`. `trait Sized2: Measure`
+  not `Copy` (nor is `Eq`/`Ord`/`Show`): borrow (`&T`) or add `Copy`. `trait Sized2: Measure`
   makes Measure a supertrait (every impl's type needs both; `T: Sized2`
   can call Measure's methods). `impl[T: Hash] Hash for option[T] { ... }`
   is a generic impl for every instance (impls may not overlap; the
