@@ -1,0 +1,4 @@
+// expect: argument 'x' of 'g' should be u64, found int
+overflow check
+fn g(x: u64) -> u64 = x
+fn f(k: int) -> u64 = g(k)

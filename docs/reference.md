@@ -47,7 +47,7 @@ Comments are `// ...` and `/* ... */`.
 | Form | Type |
 |---|---|
 | `42`, `-7`, `1_000_000` | `int(42)`: the literal's value is its index |
-| `0xff`, `0x811c_9dc5`, `0b1010` | hex and binary ints (the formatter keeps the spelling; at most `0x7fff_ffff_ffff_ffff`) |
+| `0xff`, `0x811c_9dc5`, `0b1010` | hex and binary ints (the formatter keeps the spelling; at most `0x7fff_ffff_ffff_ffff`; above it, up to `0xffff_ffff_ffff_ffff`, a `u64`) |
 | `1.5`, `2.0e10`, `1e-3` | `float` ([Floats](language/floats.md)) |
 | `true`, `false` | `bool(true)`, `bool(false)` |
 | `"text\n"` (escapes `\n \t \" \\`) | `str`, an immutable literal |
@@ -61,6 +61,7 @@ Comments are `// ...` and `/* ... */`.
 | `int`, `int(e)` | 64-bit integer; with an index, one whose value is `e` | [Indexed types](language/indexed-types.md) |
 | `nat` | an `int` that is `>= 0` | [Basics](language/basics.md) |
 | `u8` `u16` `u32` `i8` `i16` `i32` | an `int` in that range, stored compactly | [Integers](language/overflow.md) |
+| `u64` | unsigned 64-bit integer, its own arithmetic (never mixed with `int`) | [u64](language/overflow.md#u64-unsigned-64-bit-integers) |
 | `bool`, `bool(e)` | a boolean; with an index, one equal to `e` | [Indexed types](language/indexed-types.md) |
 | `float` | IEEE double; contracts may compare floats (NaN, infinities and rounding as IEEE) | [Floats](language/floats.md) |
 | `str` | string literal, copyable | [Basics](language/basics.md) |
@@ -108,7 +109,7 @@ From loosest to tightest:
 | `\|` | bitwise or (ints) |
 | `^` | bitwise exclusive or |
 | `&` | bitwise and (`x & 0xff` is exactly `x mod 256`; `0 <= x & m <= m` for `m >= 0`) |
-| `<<` `>>` | shifts: `x * 2^k`, `x / 2^k` rounded down; `k` proved in `0..63` ([Bitwise operators](language/overflow.md#bitwise-operators)) |
+| `<<` `>>` | shifts: `x * 2^k`, `x / 2^k` rounded down (logical on `u64`); `k` proved in `0..63` ([Bitwise operators](language/overflow.md#bitwise-operators)) |
 | `+` `-` | add, subtract |
 | `*` `/` `%` | multiply, divide and remainder with C truncation; a divisor is proved `!= 0`; `%` is for ints only |
 | `e?` | unwrap a `result`/`option`, or return its `Err`/`None` (an `Err` converted by a `convert fn` when the error types differ) ([Errors](language/errors.md)) |
@@ -298,6 +299,18 @@ length and contents: `text_to_bytes(t)` (`text(n)` to `arr(u8, n)`),
 `arr(int, n)`), `ints_to_bytes(a)` (needs every element in `0..255`,
 proved at the call). Page:
 [Integers](language/overflow.md#fixed-width-integers).
+
+### u64
+
+`to_u64(x)`: an int as a `u64`, `x >= 0` proved; `wrap_u64(x)`: an
+int's two's complement bits, or, around `u64` arithmetic, its
+`+ - * <<` unchecked and the result modulo `2^64`; `to_int(u)`: a `u64`
+as an int, `u <= 2^63 - 1` proved. `+ - * <<` on u64 are checked in
+`0 .. 2^64 - 1` by the overflow mode (with `overflow off` they wrap);
+`/ % <` are unsigned, `>>` logical, unary `-` an error. Literals take
+the type from the context (`let h: u64 = 5`); above `2^63 - 1` they are
+always `u64`. `arr_new[T = u64](n, v)`, `vec[u64]`, `hashmap[u64, V]`.
+Page: [u64](language/overflow.md#u64-unsigned-64-bit-integers).
 
 ### Channels and tasks
 

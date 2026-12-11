@@ -16,7 +16,7 @@ import (
 
 func varElem(t Ty) bool {
 	switch t.(type) {
-	case TyInt, TyBool, TyStr, TyFloat, TyArr, TyRec, TyFn, TyChan:
+	case TyInt, TyBool, TyStr, TyFloat, TyU64, TyArr, TyRec, TyFn, TyChan:
 		return true // records, arrays and endpoints stay linear in a 'var'
 	case TyEnum:
 		return true // a linear one (a list) stays linear, like an array
@@ -71,6 +71,9 @@ func (fs *fstate) varStmt(s *syntax.VarS) {
 		}
 		fs.checkAnnot(&syntax.LetS{Pos: s.Pos, Name: s.Name, Ty: s.Ty, Val: s.Val}, t)
 		nat, _ = s.Ty.(*syntax.TNat)
+		if _, ok := s.Ty.(*syntax.TU64); ok {
+			t = coerceU64(s.Val, t) // var h: u64 = 0;
+		}
 	} else if ti, ok := t.(TyInt); ok && ti.Fixed != "" {
 		// 'var m = a[0]' with a: arr(u8): m is a u8, so its range is
 		// proved at each assignment and known after a loop havocs it.
@@ -134,8 +137,15 @@ func (fs *fstate) assign(s *syntax.AssignS) {
 		fs.assigns++
 		return
 	}
+	if isU64(b.ty) {
+		t = coerceU64(s.Val, t) // h = 0;
+	}
 	if shape(t) != shape(b.ty) {
-		errf(s.Val.Info().Pos, "cannot assign %s to '%s', which holds %s", shape(t), s.Name, shape(b.ty))
+		err := diag.Errorf(s.Val.Info().Pos, "cannot assign %s to '%s', which holds %s", shape(t), s.Name, shape(b.ty))
+		if isU64(b.ty) || isU64(t) {
+			err.Note("ints and u64 values do not mix implicitly: convert with to_u64(x) or to_int(x)")
+		}
+		throw(err)
 	}
 	if f, ok := b.ty.(TyFn); ok && t.(TyFn).key != f.key {
 		errf(s.Val.Info().Pos, "cannot assign %s to '%s', which holds %s", tyString(t), s.Name, tyString(b.ty))

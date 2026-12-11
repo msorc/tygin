@@ -58,6 +58,8 @@ func (c *checker) hashKey(t syntax.TypeExpr) (key string, s static.Sort, ok bool
 		return "int", static.SInt, true
 	case *syntax.TBool:
 		return "bool", static.SBool, true
+	case *syntax.TU64:
+		return "u64", static.SInt, true
 	case *syntax.TNamed:
 		if len(t.Args) > 0 || len(t.TypeArgs) > 0 {
 			return "", 0, false
@@ -110,6 +112,8 @@ func (fs *fstate) hashFact(callee *Sig, m map[string]static.Term, ret Ty) {
 	var arg static.Term
 	switch p := substTy(callee.Params[0].Ty, m).(type) {
 	case TyInt:
+		arg = p.Idx
+	case TyU64:
 		arg = p.Idx
 	case TyBool:
 		arg = p.Idx

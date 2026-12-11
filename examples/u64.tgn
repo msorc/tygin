@@ -1,0 +1,117 @@
+overflow check
+// u64: unsigned 64-bit integers with arithmetic of their own. A u64 is
+// never mixed with an int; + - * are proved to stay in 0..2^64 - 1,
+// and wrap_u64(e) wraps on purpose (the value is e modulo 2^64, which is
+// what the C code computes). Hashing and random numbers wrap all the
+// time, so their contracts say exactly how.
+
+// One step of FNV-1a: xor in a byte, multiply by the FNV prime, wrap.
+fn fnv_step(h: u64, b: int) -> (r: u64)
+  requires 0 <= b && b <= 255
+  ensures r == wrap_u64((h ^ to_u64(b)) * 1099511628211)
+= wrap_u64((h ^ to_u64(b)) * 1099511628211)
+
+// The 64-bit FNV-1a hash of a text. The offset basis is above the
+// largest int, so it is a u64 literal.
+fn fnv1a(t: &text(n)) -> u64 {
+  var h: u64 = 0xcbf2_9ce4_8422_2325;
+  for b in t {
+    h = fnv_step(h, b);
+  }
+  h
+}
+
+// xorshift64 (Marsaglia): shifts and xors. A left shift wraps on
+// purpose; a right shift is logical (a u64 has no sign).
+fn xorshift(x: u64) -> u64 {
+  let a = x ^ wrap_u64(x << 13);
+  let b = a ^ (a >> 7);
+  b ^ wrap_u64(b << 17)
+}
+
+// A die from a random u64: the remainder is below 6, so to_int (which
+// needs a value <= 2^63 - 1) is proved, and the result is in 1..6.
+fn die(s: u64) -> (r: int) ensures 1 <= r && r <= 6 = to_int(s % 6) + 1
+
+// Addition with a carry: the sum wraps, and the carry is exactly
+// whether the mathematical sum left the range.
+fn add_carry(a: u64, b: u64) -> (sum: u64, carry: bool)
+  ensures sum == wrap_u64(a + b)
+  ensures carry == (a + b > 18446744073709551615)
+{
+  let s = wrap_u64(a + b);
+  (s, s < a)
+}
+
+// Without a wrap, '+' must be proved to fit: here the requires does it.
+fn mean(a: u64, b: u64) -> (r: u64)
+  requires a <= 9223372036854775807 && b <= 9223372036854775807
+  ensures r * 2 <= a + b && a + b <= r * 2 + 1
+= (a + b) / 2
+
+// Rotation: the bits shifted out on the left come back on the right.
+fn rotl(x: u64, k: int) -> u64 requires 1 <= k && k <= 63 =
+  wrap_u64(x << k) | (x >> (64 - k))
+
+// A histogram of hashes: a u64 index is fine once it is proved in
+// bounds (h % m < m == n). arr(u64) contents are tracked like ints.
+fn bucket_counts(seed: u64, n: int, rounds: int) -> (counts: arr(u64, n))
+  requires n > 0 && rounds >= 0 && rounds <= 1000
+  ensures forall k :: 0 <= k && k < n ==> counts[k] <= rounds
+{
+  let counts = arr_new[T = u64](n, 0);
+  var s = seed;
+  for i in 0..rounds
+    invariant forall k :: 0 <= k && k < n ==> counts[k] <= to_u64(i)
+  {
+    s = xorshift(s);
+    let k = s % to_u64(n);
+    counts[k] = counts[k] + 1;
+  }
+  counts
+}
+
+fn main() {
+  let t = text_of("hello");
+  println(fnv1a(t));
+  free(t);
+  var s: u64 = 88172645463325252;
+  for i in 0..3 {
+    s = xorshift(s);
+    println(f"{s} die {die(s)}");
+  }
+  let (sum, carry) = add_carry(18446744073709551615, 2);
+  println(f"sum {sum} carry {carry}");
+  println(mean(9223372036854775807, 9223372036854775806));
+  println(rotl(0x8000_0000_0000_0001, 4));
+  let max: u64 = ~0;
+  println(f"max {max}, max / 3 {max / 3}, low byte {to_int(max & 0xff)}");
+  let c = bucket_counts(42, 4, 100);  // 100 xorshift steps into 4 buckets
+  var total: u64 = 0;
+  for i in 0..4 invariant total <= to_u64(100 * i) {
+    total = total + c[i];
+  }
+  println(total);
+  free(c);
+}
+
+test fn fnv_vectors() {
+  let e = text_of("");
+  expect_eq(fnv1a(e), 0xcbf2_9ce4_8422_2325);
+  free(e);
+  let a = text_of("a");
+  expect_eq(fnv1a(a), 0xaf63_dc4c_8601_ec8c);
+  free(a);
+  let f = text_of("foobar");
+  expect_eq(fnv1a(f), 0x8594_4171_f739_67e8);
+  free(f);
+}
+
+test fn carries() {
+  let (s1, c1) = add_carry(1, 2);
+  expect_eq(s1, 3);
+  expect(!c1);
+  let (s2, c2) = add_carry(0xffff_ffff_ffff_ffff, 1);
+  expect_eq(s2, 0);
+  expect(c2);
+}

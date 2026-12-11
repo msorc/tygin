@@ -42,6 +42,9 @@ func (g *gen) floatCall(e *syntax.CallE, args []string) string {
 	case "to_float":
 		return "((double)(" + args[0] + "))"
 	case "to_int":
+		if e.Args[0].Info().RT.Kind == syntax.RU64 {
+			return "((int64_t)(" + args[0] + "))" // proved <= 2^63 - 1 (check/u64.go)
+		}
 		return "tl_to_int(" + args[0] + ")"
 	case "is_nan":
 		return "(__builtin_isnan(" + args[0] + ") != 0)"

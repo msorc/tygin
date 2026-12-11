@@ -1,2 +1,2 @@
-// expect: out of range (the largest int is 0x7fff_ffff_ffff_ffff)
-fn big() -> int = 0x8000_0000_0000_0000
+// expect: out of range (the largest u64 is 0xffff_ffff_ffff_ffff)
+fn big() -> u64 = 0x1_0000_0000_0000_0000

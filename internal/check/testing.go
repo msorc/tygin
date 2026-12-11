@@ -75,8 +75,12 @@ func (fs *fstate) testBuiltin(e *syntax.CallE) Ty {
 			return TyBool{Idx: fs.freshBool("black_box(" + srcText(arg) + ")")}
 		case TyFloat:
 			return t
+		case TyU64:
+			v := fs.fresh("black_box("+srcText(arg)+")", static.SInt)
+			fs.assume(u64Range(v))
+			return TyU64{v}
 		default:
-			throw(diag.Errorf(arg.Info().Pos, "black_box takes an int, bool or float, not %s", shape(t)).
+			throw(diag.Errorf(arg.Info().Pos, "black_box takes an int, bool or float (or a u64), not %s", shape(t)).
 				Note("reduce the result to a scalar first (for example the length or one element) and pass that"))
 		}
 	}
@@ -94,6 +98,9 @@ func (fs *fstate) testBuiltin(e *syntax.CallE) Ty {
 	mismatch := func() {
 		errf(e.Args[1].Info().Pos, "expect_eq compares values of one type, found %s and %s", shape(lt), shape(rt))
 	}
+	if isU64(rt) {
+		lt = coerceU64(e.Args[0], lt) // expect_eq(5, x) of a u64 (u64.go)
+	}
 	switch l := lt.(type) {
 	case TyInt:
 		fs.wantInt(e.Args[0], lt)
@@ -107,6 +114,10 @@ func (fs *fstate) testBuiltin(e *syntax.CallE) Ty {
 		}
 	case TyFloat:
 		if _, ok := rt.(TyFloat); !ok {
+			mismatch()
+		}
+	case TyU64:
+		if _, ok := asU64(rt); !ok {
 			mismatch()
 		}
 	case TyStr:

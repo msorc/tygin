@@ -27,6 +27,7 @@ const (
 	RHandle // a handle of an 'extern type' (Name): a C pointer
 	RFn     // a function value: Elems are the parameters, Elem the result
 	RDyn    // a trait object 'dyn Tr' (Name is the trait): a box and a method table
+	RU64    // an unsigned 64-bit integer: uint64_t
 )
 
 type RType struct {
@@ -69,6 +70,9 @@ type (
 	IntE struct {
 		Node
 		Val int64
+		// Wide marks a literal above the largest int (2^63 .. 2^64 - 1):
+		// Val holds its bits, and it can only be a u64 (check/u64.go).
+		Wide bool
 	}
 	BoolE struct {
 		Node
@@ -537,7 +541,11 @@ type (
 	TUnit  struct{ Pos diag.Pos }
 	TStr   struct{ Pos diag.Pos }
 	TFloat struct{ Pos diag.Pos }
-	TArr   struct {
+	// TU64 is an unsigned 64-bit integer: its own kind of value, with
+	// arithmetic modulo nothing (checked to stay in 0..2^64 - 1) and
+	// explicit wrapping (check/u64.go). It never mixes with int.
+	TU64 struct{ Pos diag.Pos }
+	TArr struct {
 		Pos  diag.Pos
 		Elem TypeExpr
 		Len  Expr
@@ -584,6 +592,7 @@ func (t *TNat) TPos() diag.Pos   { return t.Pos }
 func (t *TUnit) TPos() diag.Pos  { return t.Pos }
 func (t *TStr) TPos() diag.Pos   { return t.Pos }
 func (t *TFloat) TPos() diag.Pos { return t.Pos }
+func (t *TU64) TPos() diag.Pos   { return t.Pos }
 func (t *TArr) TPos() diag.Pos   { return t.Pos }
 func (t *TRef) TPos() diag.Pos   { return t.Pos }
 

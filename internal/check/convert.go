@@ -94,7 +94,7 @@ func indexFree(t syntax.TypeExpr) bool {
 		return t.Idx == nil
 	case *syntax.TBool:
 		return t.Idx == nil
-	case *syntax.TNat, *syntax.TStr, *syntax.TFloat, *syntax.TUnit:
+	case *syntax.TNat, *syntax.TStr, *syntax.TFloat, *syntax.TUnit, *syntax.TU64:
 		return true
 	}
 	return false

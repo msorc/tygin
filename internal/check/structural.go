@@ -61,7 +61,7 @@ func (c *checker) structural(t *syntax.TNamed, b string, seen map[string]bool) (
 func (c *checker) fieldSat(t syntax.TypeExpr, b string, seen map[string]bool) (bool, string) {
 	what := func(s string) string { return fmt.Sprintf("%s has no %s", s, opName(b)) }
 	switch t := t.(type) {
-	case *syntax.TInt, *syntax.TNat, *syntax.TFloat:
+	case *syntax.TInt, *syntax.TNat, *syntax.TFloat, *syntax.TU64:
 		return true, ""
 	case *syntax.TBool:
 		if b == "Ord" {

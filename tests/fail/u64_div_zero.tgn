@@ -1,0 +1,3 @@
+// expect: possible division by zero
+overflow check
+fn f(a: u64, b: u64) -> u64 = a % b

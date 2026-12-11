@@ -37,10 +37,10 @@ import (
 // BitOps are the binary bitwise operators, as written.
 var BitOps = map[string]bool{"&": true, "|": true, "^": true, "<<": true, ">>": true}
 
-// IsWrapOp reports whether op is a wrap_W reduction.
+// IsWrapOp reports whether op is a wrap_W reduction (wrap_u64 too).
 func IsWrapOp(op string) bool {
 	_, _, ok := wrapRange(op)
-	return ok
+	return ok || op == "wrap_u64"
 }
 
 // wrapRange gives the low end and size of wrap_W's range.
@@ -64,6 +64,15 @@ func wrapRange(op string) (lo int64, size int64, ok bool) {
 
 // Wrap is wrap_W(x) for op "wrap_W".
 func Wrap(op string, x Term) Term {
+	if op == "wrap_u64" {
+		switch c := x.(type) {
+		case IntC:
+			return Big(uint64(c.V)) // two's complement: c mod 2^64
+		case BigC:
+			return c
+		}
+		return &App{Op: op, Args: []Term{x}}
+	}
 	lo, size, _ := wrapRange(op)
 	if c, ok := x.(IntC); ok {
 		r := (c.V - lo) % size
@@ -160,6 +169,9 @@ func (a *App) bitSMT() string {
 		}
 		return fmt.Sprintf("(div %s %s)", x, p)
 	}
+	if a.Op == "wrap_u64" {
+		return fmt.Sprintf("(mod %s %s)", a.Args[0].SMT(), u64Mod)
+	}
 	lo, size, _ := wrapRange(a.Op)
 	x := a.Args[0].SMT()
 	if lo == 0 {
@@ -176,6 +188,12 @@ func bandSMT(x, y Term) string {
 	}
 	if c, ok := x.(IntC); ok {
 		return maskSMT(y.SMT(), c.V)
+	}
+	if c, ok := y.(BigC); ok {
+		return maskU64SMT(x.SMT(), c.V)
+	}
+	if c, ok := x.(BigC); ok {
+		return maskU64SMT(y.SMT(), c.V)
 	}
 	a, b := x.SMT(), y.SMT()
 	if b < a {
@@ -218,6 +236,34 @@ func maskSMT(x string, m int64) string {
 	return "(+ " + strings.Join(parts, " ") + ")"
 }
 
+// maskU64SMT is x & m for a literal m above the int64 range (a u64
+// mask, bit 63 set): runs of ones as in maskSMT, up to bit 64. It is
+// exact for x >= 0; a u64 operand always is.
+func maskU64SMT(x string, m uint64) string {
+	var parts []string
+	for i := 0; i < 64; {
+		if m>>uint(i)&1 == 0 {
+			i++
+			continue
+		}
+		j := i
+		for j < 64 && m>>uint(j)&1 == 1 {
+			j++
+		}
+		hi := fmt.Sprintf("(mod %s %s)", x, pow2s(j))
+		if i == 0 {
+			parts = append(parts, hi)
+		} else {
+			parts = append(parts, fmt.Sprintf("(- %s (mod %s %s))", hi, x, pow2s(i)))
+		}
+		i = j
+	}
+	if len(parts) == 1 {
+		return parts[0]
+	}
+	return "(+ " + strings.Join(parts, " ") + ")"
+}
+
 const int64Min, int64Max = "(- 9223372036854775808)", "9223372036854775807"
 
 // bandFacts are true facts about r = x & y (x, y, r in SMT syntax), for
@@ -240,7 +286,13 @@ func bandFacts(x, y string) []string {
 		fmt.Sprintf("(=> (= %s (- 1)) (= %s %s))", x, r, y),
 		fmt.Sprintf("(=> (= %s (- 1)) (= %s %s))", y, r, x),
 		fmt.Sprintf("(=> (and %s %s) (and %s %s %s))", in64(x), in64(y), in64(r), in64(or), in64(xor)),
+		fmt.Sprintf("(=> (and %s %s) (and %s %s))", inU64(x), inU64(y), inU64(or), inU64(xor)),
 	}
+}
+
+// inU64 is 0 <= t <= 2^64 - 1 in SMT syntax.
+func inU64(t string) string {
+	return fmt.Sprintf("(and (<= 0 %s) (< %s %s))", t, t, u64Mod)
 }
 
 // pow2Def defines tg_pow2(k) = 2^k for 0 <= k <= 63 (0 elsewhere: a
@@ -271,8 +323,14 @@ func bitSupport(ts []Term) (decls, facts []string) {
 		case *App:
 			switch t.Op {
 			case "&", "|", "^":
-				_, c1 := t.Args[0].(IntC)
-				_, c2 := t.Args[1].(IntC)
+				_, c1 := ConstU64(t.Args[0])
+				_, c2 := ConstU64(t.Args[1])
+				if _, neg := t.Args[0].(IntC); neg {
+					c1 = true
+				}
+				if _, neg := t.Args[1].(IntC); neg {
+					c2 = true
+				}
 				if !c1 && !c2 {
 					band = true
 					if !mentions(t, bound) {
@@ -344,6 +402,12 @@ func mentions(t Term, bound map[string]bool) bool {
 
 // evalBit computes a bitwise or wrap operator for Eval (int64, as C does).
 func evalBit(op string, a []int64) (int64, bool) {
+	if op == "wrap_u64" {
+		if a[0] < 0 {
+			return 0, false // past int64: Eval does not compute it
+		}
+		return a[0], true
+	}
 	if IsWrapOp(op) {
 		if c, ok := Wrap(op, IntC{a[0]}).(IntC); ok {
 			return c.V, true

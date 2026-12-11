@@ -1,0 +1,3 @@
+// expect: this '-' may go below 0: a u64 has no negative values
+overflow check
+fn f(a: u64, b: u64) -> u64 = a - b

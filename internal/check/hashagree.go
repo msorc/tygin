@@ -51,6 +51,9 @@ func init() {
 	for n := range fixedBuiltins {
 		pureBuiltins[n] = true
 	}
+	for n := range u64Builtins {
+		pureBuiltins[n] = true
+	}
 }
 
 // hashAgreement checks rules 1 and 2 for every impl of the standard

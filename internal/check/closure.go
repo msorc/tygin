@@ -236,7 +236,7 @@ func (cc *closureCtx) capture(fs *fstate, name string) *binding {
 // copyable closure's inline environment.
 func (c *checker) inlineCap(t Ty) bool {
 	switch t := t.(type) {
-	case TyInt, TyBool, TyFloat, TyStr, TyUnit, TyErr:
+	case TyInt, TyBool, TyFloat, TyStr, TyUnit, TyErr, TyU64:
 		return true
 	case TyEnum:
 		if t.Lin {
@@ -596,6 +596,11 @@ func (fs *fstate) closureSig(e *syntax.ClosureE, t TyFn) *Sig {
 				v.Display = name
 				cs.Names[name] = v
 			}
+		case TyU64:
+			if v, ok := pt.Idx.(*static.Var); ok {
+				v.Display = name
+				cs.Names[name] = v
+			}
 		}
 		cs.Params = append(cs.Params, np)
 	}
@@ -729,6 +734,8 @@ func (c *checker) surfaceOf(t Ty) (*syntax.Ret, bool) {
 		return one(&syntax.TBool{})
 	case TyFloat:
 		return one(&syntax.TFloat{})
+	case TyU64:
+		return one(&syntax.TU64{})
 	case TyStr:
 		return one(&syntax.TStr{})
 	case TyFn:
@@ -754,6 +761,8 @@ func (c *checker) surfaceOf(t Ty) (*syntax.Ret, bool) {
 			el = &syntax.TStr{}
 		case syntax.RFloat:
 			el = &syntax.TFloat{}
+		case syntax.RU64:
+			el = &syntax.TU64{}
 		case syntax.REnum:
 			el = &syntax.TNamed{Name: t.Elem.Name}
 		default:

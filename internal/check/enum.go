@@ -315,6 +315,11 @@ func (c *checker) elabField(f syntax.FieldDecl, look lookupFn, implicit implicit
 		fd.Ty = TyStr{}
 	case *syntax.TFloat:
 		fd.Ty = TyFloat{}
+	case *syntax.TU64:
+		v := hole(static.SInt)
+		fd.Hyps = append(fd.Hyps, u64Range(v))
+		fd.Fixed = "u64"
+		fd.Ty = TyU64{v}
 	case *syntax.TArr:
 		// An array is owned by the value holding it. Its length is an
 		// index expression (or a hole for 'arr(int)'); its contents are
@@ -606,6 +611,9 @@ func (fs *fstate) fillFields(owner string, params []*static.Var, m map[string]st
 		got := fv.pre
 		if got == nil {
 			got = fs.inferWant(fv.val, wantOf(fv.fd.Ty))
+		}
+		if isU64(fv.fd.Ty) {
+			got = coerceU64(fv.val, got) // a constant int field value (u64.go)
 		}
 		pos := fv.val.Info().Pos
 		if shape(got) != shape(fv.fd.Ty) {

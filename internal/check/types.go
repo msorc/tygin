@@ -51,7 +51,7 @@ func (TyData) isTy() {}
 // contents are their tags (ints; each read assumes the tag range).
 func (c *checker) dataSort(el Elem) (static.Sort, bool) {
 	switch el.Kind {
-	case syntax.RInt, syntax.RByte: // a text's bytes are ints in 0..255
+	case syntax.RInt, syntax.RByte, syntax.RU64: // a text's bytes are ints in 0..255
 		return static.SArrInt, true
 	case syntax.RBool:
 		return static.SArrBool, true
@@ -225,6 +225,8 @@ func elemName(e Elem) string {
 		return "str"
 	case syntax.RFloat:
 		return "float"
+	case syntax.RU64:
+		return "u64"
 	case syntax.REnum, syntax.RRec:
 		return e.Name
 	case syntax.RByte:
@@ -244,7 +246,7 @@ func elemName(e Elem) string {
 // arrays can hold such values.
 func elemOfRT(rt *syntax.RType) (Elem, bool) {
 	switch rt.Kind {
-	case syntax.RInt, syntax.RBool, syntax.RStr, syntax.RFloat, syntax.REnum, syntax.RRec:
+	case syntax.RInt, syntax.RBool, syntax.RStr, syntax.RFloat, syntax.REnum, syntax.RRec, syntax.RU64:
 		return Elem{rt.Kind, rt.Name}, true
 	case syntax.RDyn: // a trait object is an element like a linear enum
 		return Elem{syntax.REnum, syntax.DynName(rt.Name)}, true
@@ -273,6 +275,8 @@ func tyString(t Ty) string {
 		return "str"
 	case TyFloat:
 		return "float"
+	case TyU64:
+		return fmt.Sprintf("u64(%s)", t.Idx)
 	case TyArr:
 		if t.Elem.Kind == syntax.RByte {
 			return fmt.Sprintf("text(%s)", t.Len)
@@ -333,6 +337,8 @@ func shape(t Ty) string {
 	switch t := t.(type) {
 	case TyInt:
 		return "int"
+	case TyU64:
+		return "u64"
 	case TyBool:
 		return "bool"
 	case TyArr:
@@ -370,6 +376,8 @@ func rtOf(t Ty) *syntax.RType {
 		return &syntax.RType{Kind: syntax.RStr}
 	case TyFloat:
 		return &syntax.RType{Kind: syntax.RFloat}
+	case TyU64:
+		return &syntax.RType{Kind: syntax.RU64}
 	case TyArr:
 		return &syntax.RType{Kind: syntax.RArr, Elem: elemRT(t.Elem)}
 	case TyFile:
@@ -407,6 +415,8 @@ func substTy(t Ty, m map[string]static.Term) Ty {
 		return TyInt{Idx: static.Subst(t.Idx, m), Fixed: t.Fixed}
 	case TyBool:
 		return TyBool{static.Subst(t.Idx, m)}
+	case TyU64:
+		return TyU64{static.Subst(t.Idx, m)}
 	case TyFloat:
 		if t.Idx != nil {
 			return TyFloat{static.Subst(t.Idx, m)}

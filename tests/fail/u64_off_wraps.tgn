@@ -1,0 +1,4 @@
+// expect: cannot prove: wrap_u64(a + b) == a + b
+// With overflow off, a u64 sum is what C computes: it wraps.
+overflow off
+fn f(a: u64, b: u64) -> (r: u64) ensures r == a + b = a + b

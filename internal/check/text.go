@@ -210,7 +210,7 @@ func (fs *fstate) fmtText(e *syntax.CallE) Ty {
 		t := fs.printArg(arg) // a text variable or field is borrowed
 		pos := arg.Info().Pos
 		switch t := t.(type) {
-		case TyInt, TyBool, TyStr, TyErr:
+		case TyInt, TyBool, TyStr, TyErr, TyU64:
 		case TyFloat:
 		case TyArr:
 			if t.Elem.Kind != syntax.RByte {

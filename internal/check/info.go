@@ -206,6 +206,8 @@ func indexTerms(t Ty) []static.Term {
 	switch t := t.(type) {
 	case TyInt:
 		return []static.Term{t.Idx}
+	case TyU64:
+		return []static.Term{t.Idx}
 	case TyBool:
 		return []static.Term{t.Idx}
 	case TyFloat:

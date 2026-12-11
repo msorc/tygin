@@ -488,12 +488,12 @@ func Bin(op string, l, r Term) Term {
 	ri, rok := r.(IntC)
 	if lok && rok {
 		switch op {
-		case "+":
-			return IntC{li.V + ri.V}
-		case "-":
-			return IntC{li.V - ri.V}
-		case "*":
-			return IntC{li.V * ri.V}
+		case "+", "-", "*":
+			// Folded only when the result is an int64: terms are
+			// mathematical, so an overflowing sum stays a sum.
+			if v, ok := fold64(op, li.V, ri.V); ok {
+				return IntC{v}
+			}
 		case "<":
 			return BoolC{li.V < ri.V}
 		case "<=":

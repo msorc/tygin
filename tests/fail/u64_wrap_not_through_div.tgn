@@ -1,0 +1,4 @@
+// expect: this '*' may overflow u64
+// Only + - * << wrap under wrap_u64: a product under a division does not.
+overflow check
+fn f(a: u64, b: u64) -> u64 = wrap_u64((a * b) / 2)

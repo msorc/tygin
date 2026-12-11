@@ -98,6 +98,8 @@ func (fs *fstate) gradualBuiltin(e *syntax.CallE) Ty {
 			elem = &syntax.TStr{Pos: e.Pos}
 		case syntax.RFloat:
 			elem = &syntax.TFloat{Pos: e.Pos}
+		case syntax.RU64:
+			elem = &syntax.TU64{Pos: e.Pos}
 		case syntax.REnum:
 			elem = &syntax.TNamed{Pos: e.Pos, Name: a.Elem.Name}
 		case syntax.RFn: // copyable here: maybe[fn(int) -> int]

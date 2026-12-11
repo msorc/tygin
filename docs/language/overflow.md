@@ -5,8 +5,10 @@ program uses `int64_t`. Proofs about values that stay well inside int64
 are exact, but a program that overflows at runtime may still verify, so
 every operation that may overflow is reported (as a warning for now, see
 [Overflow checking](#overflow-checking)).
-Fixed-width types (`u8`, `i32`, ...) bound values in the types. [Bitwise
-operators](#bitwise-operators) work on ints with an exact meaning.
+Fixed-width types (`u8`, `i32`, ...) bound values in the types, and
+[`u64`](#u64-unsigned-64-bit-integers) is unsigned 64-bit arithmetic of
+its own. [Bitwise operators](#bitwise-operators) work on ints with an
+exact meaning.
 
 ## Fixed-width integers
 
@@ -146,13 +148,116 @@ narrow: array elements, record and payload fields, and `extern fn`
 parameters and results ([Calling C](ffi.md)). A read converts back to
 `int64_t`. `wrap_u8(x)` is the C conversion `(uint8_t)x`.
 
-`u64` and `i64` do not exist: `int` is the signed 64-bit type, and
-values above `2^63 - 1` have no runtime representation in Tygin. A
-`u64` would need its own arithmetic (unsigned 64-bit operations
-throughout the generated C, and conversions wherever it meets an
-`int`), not just a range, so it is left out; hashes that want 64 bits
-use the full `int` with `&`, `^` and shifts, which wrap the same way in
-two's complement.
+For the full 64 unsigned bits there is [`u64`](#u64-unsigned-64-bit-integers),
+a type with its own arithmetic; `i64` does not exist (`int` is the
+signed 64-bit type).
+
+## u64: unsigned 64-bit integers
+
+`u64` holds `0 .. 2^64 - 1`, all of it, so it is not a range of `int`
+(whose largest value is `2^63 - 1`) but a type of its own, with C's
+unsigned 64-bit arithmetic. Hashes, random number generators, checksums
+and C interfaces that use the full 64 bits need it.
+
+```tygin
+overflow check
+
+// FNV-1a: the multiplication wraps on purpose, and the contract says so.
+fn fnv_step(h: u64, b: int) -> (r: u64)
+  requires 0 <= b && b <= 255
+  ensures r == wrap_u64((h ^ to_u64(b)) * 1099511628211)
+= wrap_u64((h ^ to_u64(b)) * 1099511628211)
+
+fn fnv1a(t: &text(n)) -> u64 {
+  var h: u64 = 0xcbf2_9ce4_8422_2325;  // above the largest int: a u64 literal
+  for b in t {
+    h = fnv_step(h, b);
+  }
+  h
+}
+
+// Without wrap_u64, '+' must be proved to stay below 2^64.
+fn add_carry(a: u64, b: u64) -> (sum: u64, carry: bool)
+  ensures sum == wrap_u64(a + b)
+  ensures carry == (a + b > 18446744073709551615)
+{
+  let s = wrap_u64(a + b);
+  (s, s < a)
+}
+
+fn main() {
+  let t = text_of("hello");
+  println(fnv1a(t));  // 11831194018420276491
+  free(t);
+  let (s, c) = add_carry(0xffff_ffff_ffff_ffff, 2);
+  println(f"{s} {c}");          // 1 true
+  let die = to_int(s % 6) + 1;  // s % 6 < 2^63, so to_int is proved
+  println(die);
+}
+```
+
+**Never mixed with int.** `a + b` with a `u64` and an `int` is an error
+("ints and u64 values do not mix implicitly"), and so is passing one
+where the other is expected. Convert on purpose:
+
+| Conversion | Meaning |
+|---|---|
+| `to_u64(x)` | an int as a u64; `x >= 0` is proved |
+| `wrap_u64(x)` | an int's two's complement bits (`wrap_u64(-1)` is `2^64 - 1`) |
+| `to_int(u)` | a u64 as an int; `u <= 2^63 - 1` is proved |
+
+**Literals** take their type from where they are used: `let h: u64 = 5`,
+`f(5)` for a `u64` parameter, `x + 1` with `x: u64` and `a[3] = 7` in an
+`arr(u64, n)` all make `u64` constants (a negative literal is an error
+there). A literal above `2^63 - 1` (`18446744073709551615`,
+`0x8000_0000_0000_0000`) is always a `u64`; one above `2^64 - 1` is an
+error.
+
+**Arithmetic.** The checker sees a `u64` as an integer in `0 .. 2^64 -
+1`. Then:
+
+- `+`, `-`, `*` and `<<` are checked like int overflow, in the file's
+  [overflow mode](#overflow-checking): proved to stay in range in
+  `check` mode ("this '+' may overflow u64", "this '-' may go below 0:
+  a u64 has no negative values"), a warning in the default `warn` mode.
+  In `overflow off` mode the value is what C computes: the result
+  modulo `2^64` (so `ensures r == a + b` fails there, and
+  `ensures r == wrap_u64(a + b)` holds).
+- `wrap_u64(e)` wraps on purpose: every `+ - * <<` that `e` is built
+  from (through other `+ - * <<`, not through `/`, `%` or bit
+  operators) is unchecked, and the value is the mathematical result
+  modulo `2^64`. The solver knows it exactly: `wrap_u64(x)` is `x mod
+  2^64`, the same term in contracts and in code.
+- `/` and `%` are unsigned (the divisor is proved non-zero), and so are
+  the comparisons: `0xffff_ffff_ffff_ffff > 1`.
+- `& | ^` and `~` work on the 64 bits (`~x` is `2^64 - 1 - x`), and
+  `>>` is a *logical* shift (zeros come in from the left). A shift
+  amount (an int or a u64) is proved in `0..63`.
+- Unary `-` is an error: write `wrap_u64(0 - x)` for the two's
+  complement, or `to_int` first.
+
+In contracts, invariants and asserts a `u64` is a plain integer (`a + b
+> 18446744073709551615` means what it says, and an int and a u64 may be
+compared there).
+
+**Where it goes.** `u64` works wherever `int` does: parameters, results,
+`let`/`var`, record fields, enum payloads, tuples, closures, channel
+messages, f-text holes and `print` (in decimal), `expect_eq`,
+`black_box`. `arr(u64, n)` is an array of `uint64_t`; its contents are
+tracked like an int array's (`arr_new[T = u64](n, 0)`, or from the
+expected type), and a `u64` can index any array once it is proved in
+bounds. `u64` is a type argument (`vec[u64]`, `map[u64, V]`,
+`option[u64]`) and has `Eq`, `Ord`, `Copy` and `Show`; `std/hash`
+implements `Hash` for it, so `hashmap[u64, V]` works and proves its
+membership facts like for int keys. `extern fn` parameters and results
+may be `u64` and `arr(u64, n)` (C `uint64_t`, [Calling C](ffi.md)).
+Generated C keeps every `u64` in a `uint64_t`, so the arithmetic is C's
+own.
+
+Not there (yet): parsing (`parse_int` gives an int), `u64` to text other
+than `print`/f-texts, `to_float` of a u64, fixed-width conversions
+(`to_u8(u)`: go through `to_int`), and `u64(e)` with an index in the type
+(a u64's value is still known to the checker; only types cannot name it).
 
 ## Bitwise operators
 
@@ -176,7 +281,9 @@ compound assignment (`x = x | m;`).
 
 Number literals may be written in hex and binary: `0xff`, `0x811c_9dc5`,
 `0b1011_0110` (with `_` between digits). The formatter keeps the
-spelling. The largest is `0x7fff_ffff_ffff_ffff`.
+spelling. The largest int is `0x7fff_ffff_ffff_ffff`; a literal above
+it, up to `0xffff_ffff_ffff_ffff`, is a [`u64`](#u64-unsigned-64-bit-integers).
+On u64 values `>>` is a logical shift and `~x` is `2^64 - 1 - x`.
 
 **What the checker knows.** Ints are mathematical; the operators are
 those of two's complement with infinitely many bits, which agree with
@@ -242,7 +349,9 @@ code verifies about as fast as ordinary arithmetic
 ## Overflow checking
 
 Every runtime `+`, `-`, `*`, `/`, `%`, `<<` and unary `-` is checked to
-produce a result in `[-2^63, 2^63 - 1]`. There are three modes:
+produce a result in `[-2^63, 2^63 - 1]`, and every `u64` `+`, `-`, `*`
+and `<<` one in `[0, 2^64 - 1]` (unless it is inside a `wrap_u64`; with
+`overflow off` a u64 result wraps, and the checker knows it does). There are three modes:
 
 | Mode | A failed proof is | How to ask |
 |---|---|---|

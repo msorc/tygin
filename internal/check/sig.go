@@ -80,6 +80,9 @@ func convAt(e syntax.Expr, look lookupFn, implicit implicitFn, s static.Sort) st
 func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 	switch e := e.(type) {
 	case *syntax.IntE:
+		if e.Wide { // 2^63 .. 2^64 - 1 (u64.go)
+			return static.Big(uint64(e.Val))
+		}
 		return static.Int(e.Val)
 	case *syntax.BoolE:
 		return static.Bool(e.Val)
@@ -287,6 +290,9 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 		if t, ok := fixedStatic(e, look, implicit); ok { // fixed.go
 			return t
 		}
+		if t, ok := u64Static(e, look, implicit); ok { // u64.go
+			return t
+		}
 		if static.FloatCalls[e.Name] {
 			if _, user := look(e.Name); !user {
 				return convFloatCall(e, look, implicit) // float.go
@@ -364,6 +370,8 @@ func (c *checker) elemOf(t syntax.TypeExpr) Elem {
 		return Elem{Kind: syntax.RStr}
 	case *syntax.TFloat:
 		return Elem{Kind: syntax.RFloat}
+	case *syntax.TU64:
+		return u64Elem
 	case *syntax.TFn:
 		ft := c.fnType(t)
 		if ft.lin() {
@@ -673,6 +681,13 @@ func (c *checker) elabSigPartial(d *syntax.FnDecl, index int) *Sig {
 			}
 		case *syntax.TFloat:
 			addStatic(p.Name, static.SFloat)
+		case *syntax.TU64:
+			v := addStatic(p.Name, static.SInt)
+			s.Hyps = append(s.Hyps, u64Range(v))
+			if s.HypWhy == nil {
+				s.HypWhy = map[int]string{}
+			}
+			s.HypWhy[len(s.Hyps)-1] = fmt.Sprintf("'%s: u64' must be in %s", p.Name, u64RangeText)
 		case *syntax.TNamed:
 			// 's: State' names the variant of s, as 'x: int' names x.
 			if ed, ok := c.enums.get(t.Name); ok && ed.Tagged && len(t.Args) == 0 {
@@ -1034,6 +1049,8 @@ func (c *checker) elabParam(s *Sig, d *syntax.FnDecl, p syntax.Param, names map[
 		names[p.Name] = sym{other: "str"}
 	case *syntax.TFloat:
 		et = TyFloat{s.Names[p.Name]}
+	case *syntax.TU64:
+		et = TyU64{s.Names[p.Name]}
 	case *syntax.TRef:
 		errf(t.Pos, "'&&' types are not allowed")
 	case *syntax.TFn:
@@ -1119,6 +1136,10 @@ func (c *checker) tupleType(t *syntax.TTuple, name string, lenless bool, look lo
 			es[i] = TyStr{}
 		case *syntax.TFloat:
 			es[i] = TyFloat{fresh(part, static.SFloat)}
+		case *syntax.TU64:
+			v := fresh(part, static.SInt)
+			fact(u64Range(v))
+			es[i] = TyU64{v}
 		case *syntax.TTuple:
 			es[i] = c.tupleType(et, part, lenless, look, implicit, fresh, fact)
 		case *syntax.TFn:
@@ -1238,6 +1259,15 @@ func (c *checker) retComp(s *Sig, d *syntax.FnDecl, name string, single bool, rt
 		v := addExist(static.SFloat)
 		bind(sym{term: v})
 		return TyFloat{v}
+	case *syntax.TU64:
+		v := addExist(static.SInt)
+		s.Ens = append(s.Ens, u64Range(v))
+		if s.EnsWhy == nil {
+			s.EnsWhy = map[string]string{}
+		}
+		s.EnsWhy[s.Ens[len(s.Ens)-1].String()] = "the result is declared 'u64', so it must be in " + u64RangeText
+		bind(sym{term: v})
+		return TyU64{v}
 	case *syntax.TTuple:
 		bind(sym{other: "a tuple"})
 		return c.tupleType(t, display, isInstance(d), look, existential, func(_ string, sort static.Sort) *static.Var { return addExist(sort) },

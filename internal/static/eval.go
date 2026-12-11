@@ -77,12 +77,8 @@ func evalOp(op string, a []int64) (int64, bool) {
 	}
 	x, y := a[0], a[1]
 	switch op {
-	case "+":
-		return x + y, true
-	case "-":
-		return x - y, true
-	case "*":
-		return x * y, true
+	case "+", "-", "*":
+		return fold64(op, x, y) // false past int64: the model's value is not one
 	case "/":
 		if y == 0 {
 			return 0, false

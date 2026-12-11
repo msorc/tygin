@@ -1,0 +1,3 @@
+// expect: array index may be out of bounds
+overflow check
+fn f(a: &arr(u64, n), h: u64) -> u64 = a[h]

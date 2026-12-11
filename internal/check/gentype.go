@@ -194,7 +194,7 @@ func (c *checker) checkTypeArg(t syntax.TypeExpr, of string) {
 		if t.Idx == nil {
 			return
 		}
-	case *syntax.TNat, *syntax.TStr, *syntax.TFloat:
+	case *syntax.TNat, *syntax.TStr, *syntax.TFloat, *syntax.TU64:
 		return
 	case *syntax.TFn:
 		// A function type of any kind: 'fn' values are copied, 'own fn'

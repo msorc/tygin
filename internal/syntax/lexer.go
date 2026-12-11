@@ -168,8 +168,8 @@ func LexFile(file, src string) ([]Token, []Comment, *diag.Error) {
 				return nil, nil, diag.Errorf(pos, "malformed number %q", src[i:end])
 			}
 			v, err := strconv.ParseUint(strings.ReplaceAll(src[i+2:j], "_", ""), base, 64)
-			if err != nil || v > 1<<63-1 {
-				return nil, nil, diag.Errorf(pos, "integer literal %s out of range (the largest int is 0x7fff_ffff_ffff_ffff)", src[i:j])
+			if err != nil {
+				return nil, nil, diag.Errorf(pos, "integer literal %s out of range (the largest u64 is 0xffff_ffff_ffff_ffff)", src[i:j])
 			}
 			toks = append(toks, Token{Kind: IntLit, Text: strconv.FormatUint(v, 10), Pos: pos, Raw: src[i:j]})
 			adv(j - i)

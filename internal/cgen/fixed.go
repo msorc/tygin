@@ -23,6 +23,13 @@ func init() {
 	}
 }
 
+// u64Call emits to_u64(x) and wrap_u64(x): C's conversion to uint64_t
+// (exact for an int proved >= 0, modulo 2^64 otherwise; a u64 is
+// already one, and its + - * << under the wrap are modulo 2^64 too).
+func u64Call(args []string) string {
+	return "((uint64_t)(" + args[0] + "))"
+}
+
 // narrowed reports whether rt is an int stored in a fixed width.
 func narrowed(rt *syntax.RType) bool {
 	return rt.Kind == syntax.RInt && syntax.IsFixed(rt.Name)

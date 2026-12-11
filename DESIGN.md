@@ -81,12 +81,42 @@ source ─▶ load   (file and its imports ─▶ one program)
   explicit `wrap_u8(x)`, whose value the solver knows linearly
   (`x mod 256`, the same term in specs and code). C keeps scalars in `int64_t` and only stores
   narrow (arrays, fields, FFI), converting back on every read, so no
-  operation ever runs in a narrow or unsigned C type. `u64` is left
-  out: its upper half has no int64 representation, so it would need
-  unsigned arithmetic of its own rather than a range. The width of a
+  operation ever runs in a narrow or unsigned C type. `u64` cannot be
+  one of these: its upper half has no int64 representation (below). The width of a
   value travels in its type (`TyInt.Fixed`) only so that a plain `var`
   set from one keeps the range, which makes loops over byte arrays need
   no range invariant.
+- **`u64`** is a value kind of its own (`TyU64`, C `uint64_t`), not a
+  range of int, because `2^63 .. 2^64 - 1` has no `int64_t`. Its
+  static term is still a mathematical integer, in `0 .. 2^64 - 1`
+  (assumed where received, like a `u8`), so specs, invariants and the
+  solver need nothing new: `u64` contents are int arrays, `hash[Self =
+  u64]` is an int function, and a u64 and an int compare freely in
+  erased code. At run time the two never mix implicitly, since every
+  implicit conversion would either lose the upper half or the sign;
+  `to_u64` (proves `>= 0`), `to_int` (proves `<= 2^63 - 1`) and
+  `wrap_u64` (two's complement bits) are the three explicit ones.
+  Literals take the type the context expects (`fs.want == "u64"`,
+  the other operand of a binary operator, a parameter or field type),
+  and those above `2^63 - 1` are always `u64`, so constants never need
+  a conversion. `+ - * <<` follow the overflow mode like int's, with
+  one difference: in `off` mode the result is `wrap_u64(math)`, the
+  value C computes, so off stays sound instead of assuming an
+  unbounded int (int's off mode is the mathematical one, which C agrees
+  with only below 2^63). Wrapping on purpose is `wrap_u64(e)` around
+  the arithmetic itself: it marks the ring operators it reaches
+  syntactically (through `+ - * <<` only, since `/`, `%` and bit
+  operators of a wrapped value are not the wrapped value of the
+  mathematical ones), which then skip their checks, and the term is
+  `math mod 2^64`. That makes hashes and PRNGs verifiable with
+  contracts that state the exact wrap (`r == wrap_u64((h ^ b) * p)`)
+  instead of opaque values. Bit operators reuse the int encodings (the
+  operands are non-negative, so two's complement on infinitely many
+  bits is the u64 operation; `~x` is `2^64 - 1 - x` and `>>` is the
+  logical shift, `div` by `2^k`); constants above int64 are `BigC`
+  terms with overflow-free folding. Indexed `u64(e)` types are left
+  out: a u64 value already carries its term, and no program here needed
+  to name one in a type.
 - **Bitwise operators** keep ints mathematical: they are two's
   complement on infinitely many bits, which is int64's behavior on int64
   operands. Bit-vectors were measured and rejected: Z3's `int2bv`

@@ -181,6 +181,8 @@ func (c *checker) slotElem(elem syntax.TypeExpr) (static.Sort, []string, bool) {
 		if e.Idx == nil {
 			return static.SArrBool, nil, true
 		}
+	case *syntax.TU64: // u64.go: math ints in 0..2^64 - 1
+		return static.SArrInt, nil, true
 	case *syntax.TNamed: // a simple enum: its tags
 		if name, ok := c.tagElemType(e); ok {
 			return static.SArrInt, c.enums.at(name).names(), true

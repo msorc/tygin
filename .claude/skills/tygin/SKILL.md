@@ -77,6 +77,12 @@ it maps each message to its usual fix and lists debugging moves
   ints (`x & 0xff == wrap_u8(x)` is known exactly; `h & (n - 1)` is in
   `0..n-1` for `n >= 1`; shift amounts must be proved in `0..63`;
   `x & 1 == 0` parses as `(x & 1) == 0`); literals `0xff`, `0b1010`.
+  `u64` is different: unsigned 64-bit (`0..2^64 - 1`) with C's own
+  arithmetic, never mixed with `int` (`to_u64(x)` proves `x >= 0`,
+  `to_int(u)` proves `u <= 2^63 - 1`); `+ - * <<` are proved in range
+  unless wrapped on purpose with `wrap_u64(a * b)` (hashes, PRNGs), `>>`
+  is logical, and literals take the type from context (`let h: u64 =
+  0xcbf2_9ce4_8422_2325`).
   A parameter `x: int` names its value, so `requires 0 <= x` works, and
   any other unbound name in a parameter type (`n` in `a: &arr(int, n)`)
   is an implicit universal fixed by the caller. In code, `n` then means

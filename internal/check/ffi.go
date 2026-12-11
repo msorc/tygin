@@ -81,7 +81,7 @@ func (c *checker) checkExtern(d *syntax.FnDecl) {
 			Note("a C function has one result; add another extern fn for each other value"))
 	}
 	switch t := d.Ret.Tys[0].(type) {
-	case *syntax.TInt, *syntax.TNat, *syntax.TBool, *syntax.TFloat, *syntax.TStr, *syntax.TUnit:
+	case *syntax.TInt, *syntax.TNat, *syntax.TBool, *syntax.TFloat, *syntax.TStr, *syntax.TUnit, *syntax.TU64:
 		return
 	case *syntax.TNamed:
 		if c.externs[t.Name] != nil {
@@ -98,11 +98,11 @@ func (c *checker) externParam(t syntax.TypeExpr) bool {
 		t = r.Inner
 	}
 	switch t := t.(type) {
-	case *syntax.TInt, *syntax.TNat, *syntax.TBool, *syntax.TFloat, *syntax.TStr:
+	case *syntax.TInt, *syntax.TNat, *syntax.TBool, *syntax.TFloat, *syntax.TStr, *syntax.TU64:
 		return true
 	case *syntax.TArr:
 		switch el := t.Elem.(type) {
-		case *syntax.TInt, *syntax.TBool, *syntax.TFloat:
+		case *syntax.TInt, *syntax.TBool, *syntax.TFloat, *syntax.TU64:
 			return true
 		case *syntax.TNat:
 			return el.Fixed != "" // arr(u8, n) is a uint8_t buffer

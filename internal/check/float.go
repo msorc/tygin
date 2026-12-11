@@ -112,6 +112,9 @@ func (fs *fstate) floatBuiltin(e *syntax.CallE) Ty {
 		fs.assume(static.Bin(">=", r.Len, static.Int(1)))
 		return r
 	case "to_int":
+		if u, ok := t.(TyU64); ok {
+			return fs.u64ToInt(arg, u) // u64.go
+		}
 		// Truncates toward zero and saturates (NaN gives 0): exact.
 		return TyInt{Idx: static.FCall("to_int", fs.wantFloat(arg, t))}
 	case "is_nan", "is_finite":
@@ -201,6 +204,9 @@ func convFloatCall(e *syntax.CallE, look lookupFn, implicit implicitFn) static.T
 		errf(e.Pos, "'%s' takes 1 argument, got %d", e.Name, len(e.Args))
 	}
 	x := conv(e.Args[0], look, implicit)
+	if e.Name == "to_int" && x.Sort() == static.SInt {
+		return x // to_int of a u64 (u64.go): the same number
+	}
 	if e.Name == "to_float" {
 		wantSort(e.Args[0], x, static.SInt)
 	} else {

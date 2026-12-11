@@ -1,0 +1,3 @@
+// expect: a u64 cannot be negated
+overflow check
+fn f(a: u64) -> u64 = -a

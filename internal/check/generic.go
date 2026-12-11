@@ -61,6 +61,8 @@ func typeArg(t Ty) (syntax.TypeExpr, bool) {
 		return &syntax.TStr{}, true
 	case TyFloat:
 		return &syntax.TFloat{}, true
+	case TyU64:
+		return &syntax.TU64{}, true
 	case TyUnit:
 		return &syntax.TUnit{}, true
 	case TyEnum:
@@ -94,6 +96,8 @@ func elemTypeArg(e Elem) syntax.TypeExpr {
 		return &syntax.TStr{}
 	case syntax.RFloat:
 		return &syntax.TFloat{}
+	case syntax.RU64:
+		return &syntax.TU64{}
 	case syntax.REnum, syntax.RRec:
 		return &syntax.TNamed{Name: e.Name}
 	case syntax.RArr: // a row: a text or an array without its length
@@ -148,6 +152,9 @@ func (c *checker) explicitTypeArg(sa syntax.StaticArg) syntax.TypeExpr {
 		if syntax.IsFixed(v.Name) { // T = u8
 			t = &syntax.TNat{Pos: v.Pos, Fixed: v.Name}
 		}
+		if v.Name == "u64" {
+			t = &syntax.TU64{Pos: v.Pos}
+		}
 	}
 	switch t := t.(type) {
 	case *syntax.TInt:
@@ -158,7 +165,7 @@ func (c *checker) explicitTypeArg(sa syntax.StaticArg) syntax.TypeExpr {
 		if t.Idx == nil {
 			return t
 		}
-	case *syntax.TNat, *syntax.TStr, *syntax.TFloat, *syntax.TUnit:
+	case *syntax.TNat, *syntax.TStr, *syntax.TFloat, *syntax.TUnit, *syntax.TU64:
 		return t
 	case *syntax.TFn: // T = own fn(int) -> int
 		a, ok := fnTypeArg(c.resolveType(syntax.CloneType(t)).(*syntax.TFn))
@@ -207,6 +214,15 @@ func (c *checker) bindTypeArgs(pt syntax.TypeExpr, got Ty, isTP map[string]bool,
 		_, prevNat := prev.(*syntax.TNat)
 		_, isNat := te.(*syntax.TNat)
 		if ok && prevNat && syntax.TypeString(te) == "int" {
+			return
+		}
+		// A constant int fits a u64 too (u64.go: asU64; a non-constant
+		// int argument is then rejected where the u64 parameter is).
+		if _, prevU := prev.(*syntax.TU64); ok && prevU && syntax.TypeString(te) == "int" {
+			return
+		}
+		if _, isU := te.(*syntax.TU64); ok && isU && syntax.TypeString(prev) == "int" {
+			out[name] = te
 			return
 		}
 		if ok && isNat && syntax.TypeString(prev) == "int" {

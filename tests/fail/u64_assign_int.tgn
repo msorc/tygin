@@ -1,0 +1,3 @@
+// expect: cannot assign int to 'h', which holds u64
+overflow check
+fn main() { var h: u64 = 0; h = -1; println(h); }

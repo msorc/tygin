@@ -8,6 +8,7 @@ section for the feature you need.
 1. [Quick reference](#quick-reference)
 2. [Basics: functions, contracts, loops, tuples](#basics)
 3. [Types: enums, indexed enums, generics, records, function values](#types)
+   - [u64](#u64)
    - [Errors: result, option and ?](#errors-result-option-and-)
 4. [Proofs: spec fn, quantifiers, old, lemmas, axioms](#proofs)
 5. [Tasks and channels](#tasks-and-channels)
@@ -52,7 +53,7 @@ Declarations (top level, any order; lemmas may only call earlier lemmas):
 | `checked fn f(...) ...` | unproved indices, divisors and `match` coverage become runtime checks (exit status 4); everything else is proved |
 | `trusted fn f(...) ensures Q { ... }` | a checked fn whose own `ensures` and result indices are not proved (callers trust them); all other obligations proved; `assume P;` allowed only here |
 
-Types: `int`, `nat`, `u8`, `u16`, `u32`, `i8`, `i16`, `i32` (ints with a range), `bool`, `float`, `str`, `unit`, `int(e)`, `bool(e)`,
+Types: `int`, `nat`, `u8`, `u16`, `u32`, `i8`, `i16`, `i32` (ints with a range), `u64` (unsigned 64-bit, its own arithmetic), `bool`, `float`, `str`, `unit`, `int(e)`, `bool(e)`,
 `arr(T, n)`, `&arr(T, n)` (borrow), `text(n)`, `&text(n)`, `file`,
 `sender[T]`, `receiver[T]`, `sender[T](k)` (counted), enum and record
 names with or without indices (`order(Paid, p)`, `order` = some indices).
@@ -89,6 +90,7 @@ Built-ins:
 | `to_u8(x)`, `wrap_u8(x)` (also `_u16`, `_u32`, `_i8`, `_i16`, `_i32`) | `x` as a u8, proved `0 <= x <= 255`; `x` reduced modulo 2^8 on purpose (hashes, checksums); both also in specs (`ensures r == wrap_u8(x)`) |
 | `text_to_bytes(t)`, `bytes_to_text(a)`, `bytes_to_ints(a)`, `ints_to_bytes(a)` | borrow and copy, same length and contents: `text(n)` <-> `arr(u8, n)` <-> `arr(int, n)`; `ints_to_bytes` proves every element in `0..255` (loop invariant or clamp first) |
 | `arr_new[T = u8](n, v)` | a compact `arr(u8, n)` (or annotate: `let a: arr(u8, n) = arr_new(n, 0);`) |
+| `to_u64(x)`, `wrap_u64(x)`, `to_int(u)` | int to `u64` (proved `>= 0`); an int's two's complement bits, or around u64 arithmetic its `+ - * <<` modulo 2^64 (unchecked); `u64` to int (proved `<= 2^63 - 1`) |
 | `to_float(i)`, `to_int(x)`, `sqrt(x)`, `floor(x)`, `ceil(x)`, `fabs(x)` | floats; `to_int` truncates toward zero, saturates, NaN gives 0 (exact for the checker: a bounded float gives a bounded int); all usable in contracts |
 | `is_nan(x)`, `is_finite(x)` | bools (NaN; neither NaN nor infinite), at run time and in contracts |
 | `pow(x, y)`, `exp`, `log`, `sin`, `cos`, `tan`, `atan2(y, x)`, `round`, `pi()` | float math; `round` and `pi()` are exact for the checker, the others give no facts; names reserved (an `extern fn` binds C `pow` as `c_pow`) |
@@ -420,6 +422,44 @@ fn main() {
   keeps its value (the caller keeps the type); a linear field never.
 - Generic records: `type pair[A: type, B: type] { first: A, second: B }`
   with constructors in `impl pair`.
+
+### u64
+
+```tygin
+overflow check
+// u64 is 0..2^64 - 1 with C's unsigned arithmetic. It never mixes with
+// int: convert with to_u64 / to_int / wrap_u64.
+fn xorshift(x: u64) -> u64 {
+  let a = x ^ wrap_u64(x << 13);  // << wraps on purpose
+  let b = a ^ (a >> 7);           // >> is logical
+  b ^ wrap_u64(b << 17)
+}
+
+// Unwrapped + - * are proved to stay in range (here by the requires).
+fn mean(a: u64, b: u64) -> u64 requires a <= 1000 && b <= 1000 = (a + b) / 2
+
+fn main() {
+  var s: u64 = 0x9e37_79b9_7f4a_7c15;  // above 2^63 - 1: a u64 literal
+  for i in 0..3 {
+    s = xorshift(s);
+  }
+  println(s);
+  println(to_int(s % 6) + 1);  // s % 6 < 2^63: to_int is proved
+  println(mean(7, 8));         // literals take the parameter's type
+  let xs = arr_new[T = u64](4, 0);
+  xs[0] = 0xffff_ffff_ffff_ffff;
+  println(xs[0]);
+  free(xs);
+}
+```
+
+- A `u64` with an `int` in one operation is an error; literals adapt.
+- In `overflow off` mode u64 `+ - *` wrap (the checker knows it); in
+  `check`/`warn` they are proved in range unless inside `wrap_u64(..)`.
+- In contracts a u64 is a plain integer: `ensures r == wrap_u64(a + b)`,
+  `carry == (a + b > 18446744073709551615)`.
+- `vec[u64]`, `map[u64, V]`, `hashmap[u64, V]`, fields, payloads,
+  channels, `extern fn` all take it; no parsing or `to_float` yet.
 
 ### Function values
 

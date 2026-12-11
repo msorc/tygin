@@ -858,6 +858,12 @@ func (p *parser) typ() TypeExpr {
 		p.expect(")")
 		return &TNamed{Pos: t.Pos, Name: "seq", TypeArgs: []TypeExpr{elem}}
 	}
+	if t.Kind == Ident && t.Text == "u64" {
+		if p.is("(") || p.is("[") {
+			p.fail(t, "'u64' takes no indices or type arguments: constrain a u64 with 'requires'")
+		}
+		return &TU64{Pos: t.Pos}
+	}
 	if t.Kind == Ident && IsFixed(t.Text) {
 		if p.is("(") || p.is("[") {
 			p.fail(t, "'%s' takes no indices or type arguments: its values are ints in a fixed range; constrain one with 'requires' or a refined int(..)", t.Text)
@@ -1294,10 +1300,16 @@ func (p *parser) primary() Expr {
 	case t.Kind == IntLit:
 		p.next()
 		v, err := strconv.ParseInt(t.Text, 10, 64)
+		wide := false
 		if err != nil {
-			p.fail(t, "integer literal out of range")
+			// 2^63 .. 2^64 - 1: a u64 literal (its bits in Val).
+			u, uerr := strconv.ParseUint(t.Text, 10, 64)
+			if uerr != nil {
+				p.fail(t, "integer literal out of range (the largest u64 is 18446744073709551615)")
+			}
+			v, wide = int64(u), true
 		}
-		ie := &IntE{Node: Node{Pos: t.Pos}, Val: v}
+		ie := &IntE{Node: Node{Pos: t.Pos}, Val: v, Wide: wide}
 		if t.Raw != "" {
 			p.lay.IntText[ie] = t.Raw
 		}

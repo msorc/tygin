@@ -480,6 +480,9 @@ type fstate struct {
 	c *checker
 	// warning makes the next failed proof a warning (noOverflow).
 	warning bool
+	// wrapping marks the u64 operators under a wrap_u64 that C computes
+	// modulo 2^64: they are not checked for overflow (u64.go).
+	wrapping map[*syntax.BinE]bool
 	// placeOK is a field or element expression that may be linear
 	// because it is only looked at (placeArg, structural.go).
 	placeOK syntax.Expr
@@ -687,6 +690,8 @@ func (fs *fstate) look(name string) (sym, bool) {
 	if b := fs.lookupBinding(name); b != nil {
 		switch t := b.ty.(type) {
 		case TyInt:
+			return sym{term: t.Idx}, true
+		case TyU64:
 			return sym{term: t.Idx}, true
 		case TyBool:
 			return sym{term: t.Idx}, true
@@ -1154,9 +1159,23 @@ func matchTy(want, got Ty, pos diag.Pos, solve func(want, have static.Term)) {
 	case TyInt:
 		g, ok := got.(TyInt)
 		if !ok {
+			if isU64(got) {
+				throw(diag.Errorf(pos, "expected int, found u64").
+					Note("ints and u64 values do not mix implicitly: convert with to_int(x) (proved <= 2^63 - 1)"))
+			}
 			bad()
 		}
 		solve(w.Idx, g.Idx)
+	case TyU64:
+		g, ok := asU64(got)
+		if !ok {
+			if _, isInt := got.(TyInt); isInt {
+				throw(diag.Errorf(pos, "expected u64, found int").
+					Note("ints and u64 values do not mix implicitly: convert with to_u64(x) (proved >= 0) or wrap_u64(x) (its bits)"))
+			}
+			bad()
+		}
+		solve(w.Idx, g)
 	case TyBool:
 		g, ok := got.(TyBool)
 		if !ok {

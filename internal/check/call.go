@@ -53,6 +53,9 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 	if fixedBuiltins[e.Name] {
 		return fs.fixedBuiltin(e) // fixed.go
 	}
+	if u64Builtins[e.Name] {
+		return fs.u64Builtin(e) // u64.go
+	}
 	if growBuiltins[e.Name] {
 		return fs.growBuiltin(e) // grow.go
 	}
@@ -81,7 +84,13 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 		if !ok {
 			errf(e.Args[1].Info().Pos, "array elements must be int, bool, float, str or an enum, found %s", shape(vt))
 		}
-		if w != "" { // an array of u8, i32, ... (fixed.go)
+		if w == "u64" { // u64.go
+			k = u64Elem
+			if !fs.fitsElem(vt, k, e.Args[1].Info().Pos, "the initial value") {
+				throw(u64Mismatch(e.Args[1], vt))
+			}
+			vt = TyU64{elemIdx(vt)}
+		} else if w != "" { // an array of u8, i32, ... (fixed.go)
 			k = Elem{Kind: syntax.RInt, Name: w}
 			if !fs.fitsElem(vt, k, e.Args[1].Info().Pos, "the initial value") {
 				errf(e.Args[1].Info().Pos, "an array of %s starts from an int, not %s", w, shape(vt))
@@ -140,7 +149,7 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 			t = fs.printArg(e.Args[0]) // text.go: a text is borrowed
 		}
 		switch t := t.(type) {
-		case TyInt, TyBool, TyStr, TyFloat:
+		case TyInt, TyBool, TyStr, TyFloat, TyU64:
 		case TyArr:
 			if t.Elem.Kind != syntax.RByte {
 				errf(e.Args[0].Info().Pos, "%s prints int, bool, float, str or text, not %s", e.Name, shape(t))
@@ -409,9 +418,23 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 		case TyInt:
 			g, ok := got.(TyInt)
 			if !ok {
-				errf(pos, "argument '%s' of '%s' should be int, found %s", pname, e.Name, shape(got))
+				err := diag.Errorf(pos, "argument '%s' of '%s' should be int, found %s", pname, e.Name, shape(got))
+				if isU64(got) {
+					err.Note("ints and u64 values do not mix implicitly: convert with to_int(x) (proved <= 2^63 - 1)")
+				}
+				throw(err)
 			}
 			unify(want.Idx, g.Idx, pos, pname)
+		case TyU64:
+			g, ok := asU64(got) // a u64, or a constant int >= 0 (u64.go)
+			if !ok {
+				err := diag.Errorf(pos, "argument '%s' of '%s' should be u64, found %s", pname, e.Name, shape(got))
+				if _, isInt := got.(TyInt); isInt {
+					err.Note("ints and u64 values do not mix implicitly: convert with to_u64(x) (proved >= 0) or wrap_u64(x) (its bits)")
+				}
+				throw(err)
+			}
+			unify(want.Idx, g, pos, pname)
 		case TyBool:
 			g, ok := got.(TyBool)
 			if !ok {

@@ -224,6 +224,8 @@ func mangle(t *syntax.RType) string {
 		return "s"
 	case syntax.RFloat:
 		return "f"
+	case syntax.RU64:
+		return "U"
 	case syntax.RArr:
 		if t.Elem.Kind == syntax.RInt && t.Elem.Name != "" {
 			return "aw" + t.Elem.Name // an array of u8, i32, ...: its own C type
@@ -265,6 +267,8 @@ func (g *gen) ctype(t *syntax.RType) string {
 		return "const char *"
 	case syntax.RFloat:
 		return "double"
+	case syntax.RU64:
+		return "uint64_t"
 	case syntax.RArr:
 		switch {
 		case t.Elem.Kind == syntax.RInt && t.Elem.Name != "":
@@ -330,6 +334,8 @@ func (g *gen) surfRT(t syntax.TypeExpr) *syntax.RType {
 		return &syntax.RType{Kind: syntax.RStr}
 	case *syntax.TFloat:
 		return &syntax.RType{Kind: syntax.RFloat}
+	case *syntax.TU64:
+		return &syntax.RType{Kind: syntax.RU64}
 	case *syntax.TRef:
 		return syntax.RefRT(g.surfRT(t.Inner))
 	case *syntax.TArr:
@@ -852,6 +858,9 @@ func (g *gen) expr(e syntax.Expr) string {
 func (g *gen) expr0(e syntax.Expr) string {
 	switch e := e.(type) {
 	case *syntax.IntE:
+		if e.Wide || e.RT != nil && e.RT.Kind == syntax.RU64 {
+			return fmt.Sprintf("UINT64_C(%d)", uint64(e.Val))
+		}
 		if e.Val == -1<<63 {
 			return "INT64_MIN"
 		}
@@ -906,6 +915,10 @@ func (g *gen) expr0(e syntax.Expr) string {
 		}
 		if e.RTCheck {
 			return g.checkedDiv(e) // gradual.go
+		}
+		if rt := e.RT; rt != nil && rt.Kind == syntax.RU64 && (e.Op == "<<" || e.Op == ">>") {
+			// a u64 shift: logical, modulo 2^64 (the amount proved in 0..63)
+			return fmt.Sprintf("((uint64_t)(%s) %s (%s))", g.expr(e.L), e.Op, g.expr(e.R))
 		}
 		switch e.Op {
 		case "<<":
@@ -1408,6 +1421,9 @@ func (g *gen) call(e *syntax.CallE) string {
 	if fixedBuiltins[e.Name] {
 		return fixedCall(e, args) // fixed.go
 	}
+	if e.Name == "to_u64" || e.Name == "wrap_u64" {
+		return u64Call(args) // fixed.go
+	}
 	if floatBuiltins[e.Name] {
 		return g.floatCall(e, args) // float.go
 	}
@@ -1444,7 +1460,7 @@ func (g *gen) call(e *syntax.CallE) string {
 		g.counter++
 		n := g.counter
 		et := g.stype(el)
-		if !narrowed(el) {
+		if !narrowed(el) && el.Kind != syntax.RU64 {
 			et = g.ctype(e.Args[1].Info().RT)
 		}
 		return fmt.Sprintf("({ int64_t n_%d = %s; %s v_%d = %s; %s a_%d = { n_%d, malloc(tl_bytes(sizeof(%s), n_%d ? n_%d : 1)) }; "+
@@ -1533,6 +1549,9 @@ func (g *gen) call(e *syntax.CallE) string {
 		case syntax.RFloat:
 			g.float = true
 			p += "float"
+		case syntax.RU64:
+			g.counter++
+			return fmt.Sprintf("({ char b_%d[24]; snprintf(b_%d, sizeof b_%d, \"%%\" PRIu64, (uint64_t)(%s)); %sstr(b_%d); })", g.counter, g.counter, g.counter, args[0], p, g.counter)
 		case syntax.RArr:
 			p += "text"
 			if isFmt(e.Args[0]) { // a temporary: freed after printing

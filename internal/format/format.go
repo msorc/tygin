@@ -752,6 +752,8 @@ func (p *printer) typ(t syntax.TypeExpr) string {
 		return "str"
 	case *syntax.TFloat:
 		return "float"
+	case *syntax.TU64:
+		return "u64"
 	case *syntax.TArr:
 		if t.Len == nil {
 			return "arr(" + p.typ(t.Elem) + ")"
@@ -1165,6 +1167,8 @@ func (p *printer) bare(e syntax.Expr) {
 	case *syntax.IntE:
 		if t, ok := p.lay.IntText[e]; ok {
 			p.write(t)
+		} else if e.Wide {
+			p.write(strconv.FormatUint(uint64(e.Val), 10))
 		} else {
 			p.write(strconv.FormatInt(e.Val, 10))
 		}

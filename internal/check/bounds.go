@@ -194,7 +194,7 @@ func (c *checker) satisfies(t syntax.TypeExpr, b string) (bool, string) {
 		return c.satisfiesTrait(t, b) // traits.go
 	}
 	switch t := t.(type) {
-	case *syntax.TInt, *syntax.TNat, *syntax.TFloat:
+	case *syntax.TInt, *syntax.TNat, *syntax.TFloat, *syntax.TU64:
 		return true, ""
 	case *syntax.TBool:
 		if b == "Ord" {
