@@ -535,3 +535,21 @@ declaration over a pool of persistent Z3 processes with push/pop. The
 formatter prints the AST back with the parser's comments and layout, and
 must stay idempotent and AST-preserving. The language server reuses the
 checker with an opt-in table of local types and facts for hover.
+
+References and rename resolve names from each file's tokens (scopes by
+braces and statement ends), not from checker results, so they work
+while a program has errors; a rename is offered only after the server
+reloads the program with the edits and finds every name still meaning
+what it meant.
+
+Tests are ordinary verified code: a `test fn` is checked like any
+function (so a test cannot pass by reading out of bounds), and
+`expect`/`expect_eq` are runtime checks for what proofs do not cover
+(floats, strings, input, C results). `tygin test` builds one binary
+and starts it once per test, so a crash, deadlock or timeout fails only
+that test. Debug builds (`-g`) put `#line` directives into the C at
+each statement, so gdb and lldb step through `.tgn` lines without a
+Tygin-specific debugger.
+
+[docs/reference.md](docs/reference.md) lists every keyword, built-in,
+standard module, command and environment variable on one page.
