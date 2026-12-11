@@ -7,10 +7,17 @@
 // like every record: free(d) when done, or pass them on.
 //
 // Unix seconds (0 = 1970-01-01T00:00:00Z) convert to dates and back:
-//   date_from_unix(t)  for 0 <= t < 253402300800 (up to 9999-12-31)
+//   date_from_unix(t)  for -62135596800 <= t < 253402300800 (0001-01-01
+//                      up to 9999-12-31)
 //   date_unix(&d)      the inverse, proved to round-trip
 // date_format(&d) writes "2026-12-11T10:00:00Z" (a text(20)) and
 // date_parse(&t) reads it back as result[date, time_error].
+//
+// Fixed UTC offsets (minutes east of UTC, -840..840; no zone database, no
+// daylight saving): date_from_unix_at(t, off) is the wall-clock date at
+// that offset, date_unix_at(&d, off) the inverse, date_format_at writes
+// "2026-12-11T13:00:00+03:00" (a text(25)) and time_parse_unix reads
+// "...Z" or "...+hh:mm" / "...-hh:mm" to Unix seconds.
 
 // leap(y): y is a leap year.
 overflow check
@@ -117,17 +124,21 @@ fn year_days(y: int) -> (r: int)
   if y % 4 == 0 && (y % 100 != 0 || y % 400 == 0) { 366 } else { 365 }
 }
 
-// civil_from_days: the year, month and day n days after 1970-01-01,
-// proved to be a real day that is n days from the epoch.
+// civil_from_days: the year, month and day n days after 1970-01-01 (before
+// it when negative), proved to be a real day that is n days from the epoch.
 fn civil_from_days(n: int) -> (y: int, m: int, d: int)
-  requires 0 <= n && n < dty(10000)
-  ensures 1970 <= y && y <= 9999 && 1 <= m && m <= 12 && 1 <= d && d <= dim(y, m)
+  requires dty(1) <= n && n < dty(10000)
+  ensures 1 <= y && y <= 9999 && 1 <= m && m <= 12 && 1 <= d && d <= dim(y, m)
   ensures dty(y) + before(y, m) + d - 1 == n
 {
   var y = 1970;
   var r = n;
+  if n < 0 {
+    y = 1;
+    r = n + 719162;
+  }
   while r >= year_days(y)
-    invariant 1970 <= y && y <= 10000 && 0 <= r && n == dty(y) + r
+    invariant 1 <= y && y <= 10000 && 0 <= r && n == dty(y) + r
     decreases r
   {
     dty_step(y);
@@ -149,7 +160,7 @@ fn civil_from_days(n: int) -> (y: int, m: int, d: int)
   (y, m, d + 1)
 }
 
-// days_from_civil: the days from 1970-01-01 to a real day of 1970 or later.
+// days_from_civil: the days from 1970-01-01 to a real day (negative before).
 fn days_from_civil(y: int, m: int, d: int) -> (r: int)
   requires 1 <= y && y <= 9999 && 1 <= m && m <= 12 && 1 <= d && d <= 31
   ensures r == dty(y) + before(y, m) + d - 1
@@ -217,15 +228,40 @@ impl date {
     }
   }
 
-  // date_from_unix converts Unix seconds (1970-01-01T00:00:00Z onwards,
-  // before the year 10000) to the date, proved to be that moment.
+  // date_from_unix converts Unix seconds (from 0001-01-01T00:00:00Z to
+  // before the year 10000; negative before 1970) to the date, proved to
+  // be that moment.
   fn date_from_unix(t: int) -> date(y, mo, d, h, mi, s)
-    requires 0 <= t && t < 253402300800
+    requires -62135596800 <= t && t < 253402300800
     ensures unix_of(y, mo, d, h, mi, s) == t
   {
-    let (y, mo, d) = civil_from_days(t / 86400);
-    let sod = t % 86400;
+    // C division truncates: round the day down for negative t.
+    var q = t / 86400;
+    var sod = t % 86400;
+    if sod < 0 {
+      q = q - 1;
+      sod = sod + 86400;
+    }
+    let (y, mo, d) = civil_from_days(q);
     date { year: y, month: mo, day: d, hour: sod / 3600, minute: sod % 3600 / 60, second: sod % 60 }
+  }
+
+  // date_from_unix_at: the wall-clock date at a fixed offset of off
+  // minutes east of UTC (+03:00 is 180), for the moment t.
+  fn date_from_unix_at(t: int, off: int) -> date(y, mo, d, h, mi, s)
+    requires -840 <= off && off <= 840
+    requires -62135596800 <= t + off * 60 && t + off * 60 < 253402300800
+    ensures unix_of(y, mo, d, h, mi, s) == t + off * 60
+  {
+    date_from_unix(t + off * 60)
+  }
+
+  // date_unix_at: the moment (Unix seconds) of a wall-clock date at an offset.
+  fn date_unix_at(x: &date(y, mo, d, h, mi, s), off: int) -> (r: int)
+    requires -840 <= off && off <= 840
+    ensures r == unix_of(y, mo, d, h, mi, s) - off * 60
+  {
+    date_unix(x) - off * 60
   }
 
   // date_unix is the Unix seconds of a date.
@@ -248,7 +284,7 @@ impl date {
   // date_add_seconds moves a date by n seconds, as long as the result is
   // still a date in range.
   fn date_add_seconds(x: date(y, mo, d, h, mi, s), n: int) -> date(y2, mo2, d2, h2, mi2, s2)
-    requires 0 <= unix_of(y, mo, d, h, mi, s) + n && unix_of(y, mo, d, h, mi, s) + n < 253402300800
+    requires -62135596800 <= unix_of(y, mo, d, h, mi, s) + n && unix_of(y, mo, d, h, mi, s) + n < 253402300800
     ensures unix_of(y2, mo2, d2, h2, mi2, s2) == unix_of(y, mo, d, h, mi, s) + n
   {
     let t = date_unix(x) + n;
@@ -258,7 +294,7 @@ impl date {
 
   // date_add_days moves a date by n days.
   fn date_add_days(x: date(y, mo, d, h, mi, s), n: int) -> date(y2, mo2, d2, h2, mi2, s2)
-    requires 0 <= unix_of(y, mo, d, h, mi, s) + n * 86400 && unix_of(y, mo, d, h, mi, s) + n * 86400 < 253402300800
+    requires -62135596800 <= unix_of(y, mo, d, h, mi, s) + n * 86400 && unix_of(y, mo, d, h, mi, s) + n * 86400 < 253402300800
     ensures unix_of(y2, mo2, d2, h2, mi2, s2) == unix_of(y, mo, d, h, mi, s) + n * 86400
   {
     date_add_seconds(x, n * 86400)
@@ -344,11 +380,11 @@ fn time_num(t: &text(n), i: int, k: int) -> (r: int)
   }
 }
 
-// date_parse reads "YYYY-MM-DDTHH:MM:SSZ" (exactly that shape).
-fn date_parse(t: &text(n)) -> result[date, time_error] {
-  if n != 20 {
-    Err(BadFormat)
-  } else if byte_at(t, 4) != 45 || byte_at(t, 7) != 45 || byte_at(t, 10) != 84 || byte_at(t, 13) != 58 || byte_at(t, 16) != 58 || byte_at(t, 19) != 90 {
+// time_local parses the first 19 bytes "YYYY-MM-DDTHH:MM:SS" as a date.
+fn time_local(t: &text(n)) -> result[date, time_error]
+  requires n >= 19
+{
+  if byte_at(t, 4) != 45 || byte_at(t, 7) != 45 || byte_at(t, 10) != 84 || byte_at(t, 13) != 58 || byte_at(t, 16) != 58 {
     Err(BadFormat)
   } else {
     let y = time_num(t, 0, 4);
@@ -361,6 +397,77 @@ fn date_parse(t: &text(n)) -> result[date, time_error] {
       Err(BadFormat)
     } else {
       date_check(y, mo, d, h, mi, s)
+    }
+  }
+}
+
+// date_parse reads "YYYY-MM-DDTHH:MM:SSZ" (exactly that shape).
+fn date_parse(t: &text(n)) -> result[date, time_error] {
+  if n != 20 {
+    Err(BadFormat)
+  } else if byte_at(t, 19) != 90 {
+    Err(BadFormat)
+  } else {
+    time_local(t)
+  }
+}
+
+// date_format_at writes "2026-12-11T13:00:00+03:00": the date's own
+// fields (wall clock at the offset) and the offset in minutes east of UTC.
+fn date_format_at(x: &date(y, mo, d, h, mi, s), off: int) -> text(25)
+  requires -840 <= off && off <= 840
+{
+  var t = time_digits4(text_of(""), x.year);
+  t = append_byte(t, 45);
+  t = time_digits2(t, x.month);
+  t = append_byte(t, 45);
+  t = time_digits2(t, x.day);
+  t = append_byte(t, 84);
+  t = time_digits2(t, x.hour);
+  t = append_byte(t, 58);
+  t = time_digits2(t, x.minute);
+  t = append_byte(t, 58);
+  t = time_digits2(t, x.second);
+  let a = if off < 0 { -off } else { off };
+  t = append_byte(t, if off < 0 { 45 } else { 43 });
+  t = time_digits2(t, a / 60);
+  t = append_byte(t, 58);
+  time_digits2(t, a % 60)
+}
+
+// time_parse_unix reads "YYYY-MM-DDTHH:MM:SSZ" or "...+hh:mm" /
+// "...-hh:mm" and gives the moment as Unix seconds. An offset beyond
+// +-14:00 or with minutes over 59 is BadValue.
+fn time_parse_unix(t: &text(n)) -> result[int, time_error] {
+  if n == 20 {
+    match date_parse(t) {
+      Ok(x) => {
+        let u = date_unix(x);
+        free(x);
+        Ok(u)
+      }
+      Err(e) => Err(e),
+    }
+  } else if n != 25 {
+    Err(BadFormat)
+  } else {
+    let sg = byte_at(t, 19);
+    let hh = time_num(t, 20, 2);
+    let mm = time_num(t, 23, 2);
+    if (sg != 43 && sg != 45) || byte_at(t, 22) != 58 || hh < 0 || mm < 0 {
+      Err(BadFormat)
+    } else if mm > 59 || hh * 60 + mm > 840 {
+      Err(BadValue)
+    } else {
+      match time_local(t) {
+        Ok(x) => {
+          let off = if sg == 45 { -(hh * 60 + mm) } else { hh * 60 + mm };
+          let u = date_unix_at(x, off);
+          free(x);
+          Ok(u)
+        }
+        Err(e) => Err(e),
+      }
     }
   }
 }

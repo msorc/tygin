@@ -23,14 +23,18 @@ name them in contracts.
 |---|---|
 | `date_new(y, mo, d, h, mi, s)` | `requires valid_date(...)`: the parts are proved to be a date |
 | `date_check(y, mo, d, h, mi, s)` | any parts: `Ok(date)` or `Err(BadValue)` |
-| `date_from_unix(t)` | `requires 0 <= t < 253402300800` (1970 up to 9999-12-31T23:59:59Z); the result is proved to be that moment: `ensures unix_of(y, mo, d, h, mi, s) == t` |
+| `date_from_unix(t)` | `requires -62135596800 <= t < 253402300800` (0001-01-01T00:00:00Z up to 9999-12-31T23:59:59Z, negative before 1970); the result is proved to be that moment: `ensures unix_of(y, mo, d, h, mi, s) == t` |
+| `date_from_unix_at(t, off)` | the wall-clock date at a fixed offset of `off` minutes east of UTC (`requires -840 <= off <= 840` and the local time in range): `ensures unix_of(y, mo, d, h, mi, s) == t + off * 60` |
+| `date_unix_at(&d, off)` | the moment of a wall-clock date at an offset: `== unix_of(...) - off * 60`, so `date_unix_at(date_from_unix_at(t, off), off) == t` is a theorem |
 | `date_unix(&d)` | the Unix seconds; `== unix_of(y, mo, d, h, mi, s)` |
 | `date_weekday(&d)` | `0..6`, 0 is Monday; `weekday_name(w)` gives the name |
 | `date_add_seconds(d, n)`, `date_add_days(d, n)` | use up `d`; the result must stay in range (`requires`), and is proved `n` seconds or days later |
 | `date_format(&d)` | `text(20)`: `2026-12-11T10:00:00Z` |
+| `date_format_at(&d, off)` | `text(25)`: `2026-12-11T13:00:00+03:00` (the fields of `d`, then the offset as `+hh:mm` / `-hh:mm`; always numeric, never `Z`) |
+| `time_parse_unix(&t)` | `result[int, time_error]`: `...Z`, `...+hh:mm` or `...-hh:mm` to Unix seconds (UTC); `Err(BadFormat)` for another shape, `Err(BadValue)` for a non-date, minutes over 59 or an offset beyond +-14:00 |
 | `date_parse(&t)` | `result[date, time_error]`: exactly the shape `YYYY-MM-DDTHH:MM:SSZ`, else `Err(BadFormat)`; a well-formed text that is no date (`2023-02-29T...`) is `Err(BadValue)` |
 | `days_in_month(y, m)`, `year_days(y)` | runtime versions of the specs `dim`, `ydays` |
-| `civil_from_days(n)`, `days_from_civil(y, m, d)` | the day number (0 = 1970-01-01) and back; `civil_from_days` proves a real day and `dty(y) + before(y, m) + d - 1 == n`; `days_from_civil` requires `1 <= y <= 9999`, `1 <= m <= 12` and `1 <= d <= 31` (so its arithmetic fits in int64) |
+| `civil_from_days(n)`, `days_from_civil(y, m, d)` | the day number (0 = 1970-01-01, negative before) and back; `civil_from_days` (`dty(1) <= n < dty(10000)`) proves a real day and `dty(y) + before(y, m) + d - 1 == n`; `days_from_civil` requires `1 <= y <= 9999`, `1 <= m <= 12` and `1 <= d <= 31` (so its arithmetic fits in int64) |
 
 The specs `leap`, `ydays`, `dim`, `before`, `dty` (days before a year
 starts), `unix_of` and `valid_date` are plain `spec fn`s you can use in
@@ -60,8 +64,32 @@ fn main() {
 are Unix seconds. See [`examples/time.tgn`](../../examples/time.tgn)
 (with `test fn`s, including a round trip over the whole range).
 
-Limits: UTC only (no time zones or leap seconds), whole seconds, years
-1..9999, and conversion from Unix seconds starts at 1970 (a negative
-`t` is rejected by the precondition). Dates before 1970 can be built
-with `date_new` and formatted, but not converted back from negative
-seconds.
+Time zones are fixed UTC offsets only: minutes east of UTC, proved in
+`-840..840` (-14:00 to +14:00). A `date` holds the wall-clock fields; the
+offset is a separate argument, so you keep it next to the date. There is
+no IANA zone database and no daylight saving time: a zone like
+`Europe/Berlin` is out of scope (convert to an offset yourself).
+The text round trip (`time_parse_unix(date_format_at(d, off))` is
+`date_unix_at(d, off)`) is tested, not proved, since text contents are
+not tracked; the numeric round trips are theorems.
+
+```tygin
+import "std/time"
+
+fn main() {
+  let d = date_from_unix_at(1796983200, 180);   // 13:00 at +03:00
+  let s = date_format_at(d, 180);
+  println(s);                                    // 2026-12-11T13:00:00+03:00
+  match time_parse_unix(s) {
+    Ok(u) => println(u),                         // 1796983200
+    Err(e) => println("bad"),
+  }
+  free(s);
+  free(d);
+  let old = date_from_unix(-1);                  // 1969-12-31T23:59:59Z
+  free(old);
+}
+```
+
+Limits: no leap seconds, whole seconds, years 1..9999 (the Unix range
+`-62135596800 <= t < 253402300800`).

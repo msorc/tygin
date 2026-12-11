@@ -17,8 +17,8 @@ or becomes a general-purpose language that also verifies.
    ring buffer without fill values, a map values moved in and out by
    key); writing in place into an element of an array of records.
 2. **Standard library.** Facts about float values, UTF-8 texts, kqueue on
-   macOS, TLS on sockets; time zones and
-   dates before 1970 in `std/time`.
+   macOS, TLS on sockets; IANA time zones with daylight saving
+   (`std/time` has fixed UTC offsets only).
 3. **Data structures in the type system.** Contents tracked through enum
    payloads and through generic records whose type arguments are
    records or enums with payloads (a field `t: tagged[order]` whose

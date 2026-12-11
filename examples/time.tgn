@@ -99,3 +99,91 @@ test fn known_dates() {
   expect(is_iso(b, "9999-12-31T23:59:59Z"));
   free(b);
 }
+
+test fn before_1970() {
+  let a = date_from_unix(-1);
+  expect(is_iso(a, "1969-12-31T23:59:59Z"));
+  free(a);
+  let b = date_from_unix(-62135596800);
+  expect(is_iso(b, "0001-01-01T00:00:00Z"));
+  expect_eq(date_weekday(b), 0);
+  free(b);
+  let c = date_from_unix(-86400 * 365 * 100);
+  expect_eq(date_unix(c), -86400 * 365 * 100);
+  free(c);
+}
+
+test fn roundtrip_negative() {
+  var t = -62135596800;
+  while t < 0 invariant -62135596800 <= t decreases 0 - t {
+    let d = date_from_unix(t);
+    expect_eq(date_unix(d), t);
+    free(d);
+    t = t + 7919 * 86400 + 12345;
+  }
+}
+
+test fn offsets() {
+  let d = date_from_unix_at(1796983200, 180);
+  let s = date_format_at(d, 180);
+  let w = text_of("2026-12-11T13:00:00+03:00");
+  expect(text_eq(s, w));
+  free(w);
+  expect_eq(date_unix_at(d, 180), 1796983200);
+  match time_parse_unix(s) {
+    Ok(u) => expect_eq(u, 1796983200),
+    Err(e) => expect(false),
+  }
+  free(s);
+  free(d);
+  let m = date_from_unix_at(1796983200, -330);
+  let ms = date_format_at(m, -330);
+  let mw = text_of("2026-12-11T04:30:00-05:30");
+  expect(text_eq(ms, mw));
+  free(mw);
+  match time_parse_unix(ms) {
+    Ok(u) => expect_eq(u, 1796983200),
+    Err(e) => expect(false),
+  }
+  free(ms);
+  free(m);
+}
+
+fn parse_unix(s: str) -> int {
+  let t = text_of(s);
+  let r = match time_parse_unix(t) {
+    Ok(u) => u,
+    Err(e) => if e == BadFormat { -1 } else { -2 },
+  };
+  free(t);
+  r
+}
+
+test fn parse_offsets() {
+  expect_eq(parse_unix("1970-01-01T00:00:00Z"), 0);
+  expect_eq(parse_unix("1970-01-01T01:00:00+01:00"), 0);
+  expect_eq(parse_unix("1969-12-31T23:00:00-01:00"), 0);
+  expect_eq(parse_unix("1970-01-01T14:00:00+14:00"), 0);
+  expect_eq(parse_unix("1970-01-01T00:00:00+14:01"), -2);
+  expect_eq(parse_unix("1970-01-01T00:00:00+01:60"), -2);
+  expect_eq(parse_unix("1970-01-01T00:00:00*01:00"), -1);
+  expect_eq(parse_unix("1970-01-01T00:00:00 01:00"), -1);
+  expect_eq(parse_unix("1970-01-01T00:00:00"), -1);
+  expect_eq(parse_unix("1970-02-30T00:00:00+00:00"), -2);
+}
+
+test fn offset_roundtrip() {
+  var off = -840;
+  while off <= 840 invariant -840 <= off && off <= 855 decreases 855 - off {
+    let t = 1234567890 - 86400 * 40000;
+    let d = date_from_unix_at(t, off);
+    let s = date_format_at(d, off);
+    match time_parse_unix(s) {
+      Ok(u) => expect_eq(u, t),
+      Err(e) => expect(false),
+    }
+    free(s);
+    free(d);
+    off = off + 15;
+  }
+}

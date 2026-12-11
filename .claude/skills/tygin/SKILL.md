@@ -353,8 +353,9 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   of messages is known: then every `recv` is proved to get a message.
 - **Dates**: `import "std/time"`: `date(y, mo, d, h, mi, s)` is a linear
   record that is always a real UTC moment (leap years proved).
-  `date_from_unix(t)` needs `0 <= t < 253402300800` (check
-  `wall_time_s()` or a file's `mtime_s` first), `date_unix(&d)` is its
+  `date_from_unix(t)` needs `-62135596800 <= t < 253402300800` (check
+  `wall_time_s()` or a file's `mtime_s` first; fixed UTC offsets:
+  `date_from_unix_at(t, off)`, `date_format_at`, `time_parse_unix`, no zone database), `date_unix(&d)` is its
   inverse, `date_format(&d)` is `2026-12-11T10:00:00Z`, `date_parse(&t)`
   gives `result[date, time_error]`, `date_check(y, mo, ...)` validates
   parts, `date_add_days(d, n)` uses `d` up. `free(d)` when done.

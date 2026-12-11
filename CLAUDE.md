@@ -1772,6 +1772,11 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
   being written by a flusher when the program stops on an error may be
   cut. kqueue is not used, macOS gets poll(2). Tasks are not preempted:
   a loop that never waits keeps its worker.
+- `std/time`: dates cover years 1..9999 (Unix `-62135596800 <= t <
+  253402300800`); time zones are fixed UTC offsets (`-840..840` minutes,
+  `date_from_unix_at`, `date_format_at`, `time_parse_unix`), with no IANA
+  database or daylight saving, no leap seconds, and the text round trip of
+  offsets is tested rather than proved (text contents are not tracked).
 - Measures in one group must be tuples of the same length (no
   padding). The call graph
   is syntactic, so a call in a branch that never runs still joins a

@@ -1,0 +1,8 @@
+// expect: precondition of 'date_from_unix_at' may not hold
+import "std/time"
+
+fn main() {
+  // offsets are limited to -14:00 .. +14:00
+  let d = date_from_unix_at(0, 900);
+  free(d);
+}

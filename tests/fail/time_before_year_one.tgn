@@ -1,0 +1,8 @@
+// expect: precondition of 'date_from_unix' may not hold
+import "std/time"
+
+fn main() {
+  // year 0 is not a date
+  let d = date_from_unix(-62135596801);
+  free(d);
+}
