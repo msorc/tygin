@@ -1,0 +1,7 @@
+// expect: cannot move 'p.0' out of the tuple 'p'
+// Reading a part copies it; a linear part is owned by taking the tuple apart.
+fn main() {
+  let p = (arr_new(2, 0), 1);
+  let a = p.0;
+  free(a);
+}

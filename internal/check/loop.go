@@ -20,6 +20,8 @@ func varElem(t Ty) bool {
 		return true // records, arrays and endpoints stay linear in a 'var'
 	case TyEnum:
 		return true // a linear one (a list) stays linear, like an array
+	case TyTup:
+		return true // reassigned whole; linear if a part is (tuples.go)
 	}
 	return false
 }
@@ -59,11 +61,7 @@ func (fs *fstate) varStmt(s *syntax.VarS) {
 		t = fs.inferExpect(s.Val, fs.annotExpect(&s.Ty))
 	}
 	if !varElem(t) {
-		err := diag.Errorf(s.Val.Info().Pos, "a 'var' holds an int, bool, str, float, enum, array, record, channel endpoint or function value, not %s", shape(t))
-		if _, tup := t.(TyTup); tup {
-			err.Note("take the tuple apart with 'let (a, b) = ...;' and keep the parts in 'var's")
-		}
-		throw(err)
+		throw(diag.Errorf(s.Val.Info().Pos, "a 'var' holds an int, bool, str, float, enum, array, record, tuple, channel endpoint or function value, not %s", shape(t)))
 	}
 	var nat *syntax.TNat
 	if s.Ty != nil {
@@ -167,6 +165,8 @@ func (fs *fstate) assign(s *syntax.AssignS) {
 				e.Note("free(%s) or pass it on first, e.g. 'free(%s); %s = ...;' or '%s = grow(%s);'", s.Name, s.Name, s.Name, s.Name, s.Name)
 			} else if _, isChan := b.ty.(TyChan); isChan {
 				e.Note("close(%s) or pass it on first, e.g. 'close(%s); %s = ...;' or '%s = put(%s);'", s.Name, s.Name, s.Name, s.Name, s.Name)
+			} else if _, isTup := b.ty.(TyTup); isTup {
+				e.Note("take it apart first: 'let (a, b) = %s;', then use up its linear parts", s.Name)
 			} else if _, isRec := b.ty.(TyRec); isRec {
 				e.Note("free(%s) or pass it on first, e.g. '%s = update(%s);'", s.Name, s.Name, s.Name)
 			} else {
@@ -212,8 +212,8 @@ func (c *checker) assignedIn(e syntax.Expr, out map[string]bool) {
 				case *syntax.AssignS:
 					out[s.Name] = true
 				case *syntax.AssignIdxS:
-					if v := rootVar(s.Arr); v != nil {
-						out[v.Name] = true
+					if v := rootVar(s.Arr); v != nil && !deepPlace(s.Arr) {
+						out[v.Name] = true // a write into a row changes nothing tracked (rows.go)
 					}
 				case *syntax.AssignFieldS:
 					if v := rootVar(s.Place); v != nil {
@@ -225,14 +225,15 @@ func (c *checker) assignedIn(e syntax.Expr, out map[string]bool) {
 			if n := chanOpTarget(x); n != "" {
 				out[n] = true // a counted endpoint gets a new count
 			}
-			if x.Name == "try_set" && len(x.Args) > 0 {
+			if (x.Name == "try_set" || x.Name == "replace") && len(x.Args) > 0 && !deepPlace(x.Args[0]) {
+				// replace changes the rows' lengths of an array of arrays (rows.go)
 				if v := rootVar(x.Args[0]); v != nil {
 					out[v.Name] = true
 				}
 			}
-			w := c.writeSets[baseName(x.Name)]
+			w := c.dataWrites[baseName(x.Name)]
 			for j, a := range x.Args {
-				if v := rootVar(a); v != nil && j < len(w) && w[j] {
+				if v := rootVar(a); v != nil && j < len(w) && w[j] && !deepPlace(a) {
 					out[v.Name] = true
 				}
 			}
@@ -261,6 +262,17 @@ func (c *checker) writes(d *syntax.FnDecl, i int) bool {
 	return i < len(w) && w[i]
 }
 
+// writesData reports whether d may change the tracked contents of the
+// array or record it borrows as parameter i: then the parameter gets a
+// Post (sig.go). Writes into elements of an array do not count (rows.go).
+func (c *checker) writesData(d *syntax.FnDecl, i int) bool {
+	if d.Name == fnDeclName {
+		return c.writes(d, i)
+	}
+	w := c.dataWrites[baseName(d.Name)]
+	return i < len(w) && w[i]
+}
+
 // computeWrites finds, for every function, which borrowed array or
 // record parameters it may write: directly (a[i] = v, p.items[i] = v)
 // or by passing them (or a field of them) to a function that may write
@@ -270,7 +282,13 @@ func (c *checker) writes(d *syntax.FnDecl, i int) bool {
 // entry, the method's name: a call 'hash(x)' may reach any of them, and
 // each of them, like the trait's own contract, is taken to write what
 // any of them writes (traits.go).
-func computeWrites(decls []*syntax.FnDecl) map[string][]bool {
+//
+// With contents set it finds only the writes that may change tracked
+// contents: a write into an element of an array (a[i][j] = v, or a[i]
+// passed to a writing function) leaves them as they were (rows.go), so
+// it does not count. That set decides the Post of a borrowed parameter.
+func computeWrites(decls []*syntax.FnDecl, contents bool) map[string][]bool {
+	deep := func(e syntax.Expr) bool { return contents && deepPlace(e) }
 	out := map[string][]bool{}
 	for _, d := range decls {
 		if k := baseName(d.Name); len(out[k]) < len(d.Params) {
@@ -313,7 +331,7 @@ func computeWrites(decls []*syntax.FnDecl) map[string][]bool {
 				switch x := x.(type) {
 				case *syntax.BlockE:
 					for _, s := range x.Stmts {
-						if a, ok := s.(*syntax.AssignIdxS); ok {
+						if a, ok := s.(*syntax.AssignIdxS); ok && !deep(a.Arr) {
 							if v := rootVar(a.Arr); v != nil {
 								mark(v.Name)
 							}
@@ -332,7 +350,7 @@ func computeWrites(decls []*syntax.FnDecl) map[string][]bool {
 					}
 					w := out[x.Name]
 					for j, a := range x.Args {
-						if v := rootVar(a); v != nil && (j < len(w) && w[j] || locals[x.Name]) {
+						if v := rootVar(a); v != nil && !deep(a) && (j < len(w) && w[j] || locals[x.Name]) {
 							mark(v.Name)
 						}
 					}
@@ -419,6 +437,10 @@ func (fs *fstate) havoc(b *binding, reassigned bool) {
 	}
 	if _, ok := b.ty.(TyFn); ok {
 		return // a function value carries no indices: its type stays
+	}
+	if t, ok := b.ty.(TyTup); ok {
+		b.ty = fs.havocTuple(b.name, t) // tuples.go
+		return
 	}
 	if d, ok := b.ty.(TyData); ok {
 		var n static.Term

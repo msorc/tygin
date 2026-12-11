@@ -60,6 +60,8 @@ func (c *checker) dataSort(el Elem) (static.Sort, bool) {
 		if c.tagElem(el.Name) {
 			return static.SArrInt, true
 		}
+	case syntax.RArr: // an array of arrays or texts: the rows' lengths (rows.go)
+		return static.SArrInt, true
 	}
 	return 0, false
 }
@@ -118,8 +120,8 @@ func (c *checker) tagElemType(t syntax.TypeExpr) (string, bool) {
 // which starts with its kind): copyable ones like ints, linear ones
 // ('own fn', 'once fn') like records.
 type Elem struct {
-	Kind syntax.RKind // RInt, RBool, RStr, RFloat, REnum, RRec, RFn, or RArr for textItem
-	Name string       // for REnum and RRec; "text" for textItem; the key for RFn
+	Kind syntax.RKind // RInt, RBool, RStr, RFloat, REnum, RRec, RFn, or RArr for a row (rows.go)
+	Name string       // for REnum and RRec; "text" or "arr(int)" for a row; the key for RFn
 }
 
 // textItem is the element of an array of texts, arr(text, n).
@@ -144,6 +146,9 @@ func (c *checker) linElem(el Elem) bool {
 func elemRT(el Elem) *syntax.RType {
 	if el == textItem {
 		return &syntax.RType{Kind: syntax.RArr, Elem: &syntax.RType{Kind: syntax.RByte}}
+	}
+	if isRow(el) {
+		return &syntax.RType{Kind: syntax.RArr, Elem: elemRT(innerOf(el))}
 	}
 	if tr, ok := syntax.DynTrait(el.Name); ok && el.Kind == syntax.REnum {
 		return &syntax.RType{Kind: syntax.RDyn, Name: tr}
@@ -225,8 +230,8 @@ func elemName(e Elem) string {
 		return e.Name
 	case syntax.RByte:
 		return "byte"
-	case syntax.RArr:
-		return "text"
+	case syntax.RArr: // "text" or "arr(int)" (rows.go)
+		return e.Name
 	case syntax.RFn:
 		return e.Name
 	}
@@ -247,6 +252,11 @@ func elemOfRT(rt *syntax.RType) (Elem, bool) {
 	case syntax.RArr:
 		if rt.Elem != nil && rt.Elem.Kind == syntax.RByte {
 			return textItem, true
+		}
+		if rt.Elem != nil && rt.Elem.Kind != syntax.RArr {
+			if in, ok := elemOfRT(rt.Elem); ok {
+				return rowItem(in), true // an array of arrays (rows.go)
+			}
 		}
 	}
 	return Elem{}, false
@@ -453,7 +463,10 @@ type RecDef struct {
 	// in order.
 	Slots map[string]int
 	Paths []string
-	look  lookupFn // for the invariant, which is elaborated after spec fns
+	// Rows marks the slots that hold the rows' lengths of an array of
+	// arrays or texts rather than contents (rows.go).
+	Rows map[string]bool
+	look lookupFn // for the invariant, which is elaborated after spec fns
 	// instance: an instance of a generic record, whose invariant drops
 	// conjuncts about contents it does not track (opaque.go).
 	instance bool

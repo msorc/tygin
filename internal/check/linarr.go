@@ -127,6 +127,9 @@ func (fs *fstate) replace(e *syntax.CallE) Ty {
 	if !fs.c.linElem(a.Elem) {
 		return fs.replaceCopy(e, root, parts, i, vt, display)
 	}
+	if n := rowLen(vt); isRow(a.Elem) && n != nil {
+		return fs.storeRow(arr, root, a, i, n, e.Pos) // the rows' lengths (rows.go)
+	}
 	return fs.elemValue(a.Elem, display)
 }
 

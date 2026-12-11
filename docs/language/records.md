@@ -456,8 +456,49 @@ fn main() {
 }
 ```
 
+`t.0`, `t.1`, ... name the parts of a tuple variable or parameter
+(`t.1.0` inside a nested one). At run time `t.0` copies a copyable part
+and leaves the tuple alive; a linear part is owned only by taking the
+tuple apart ("cannot move 't.0' out of the tuple"). In contracts,
+invariants and asserts `t.0` is the part's value and `len(t.1)` an
+array part's length.
+
+A `var` may hold a tuple. It changes only as a whole (`t = (b, a +
+b);`, `t = step(t);`), and one with a linear part follows the rules of a
+var array: its old value must be used up (taken apart, or passed by
+value) before it is reassigned. A loop that reassigns it forgets its
+parts except what the invariant says about `t.0`, `t.1`:
+
+```tygin
+fn fib(n: nat) -> (r: int) ensures r >= 0 {
+  var st = (0, 1);
+  for i in 0..n invariant st.0 >= 0 && st.1 >= 1 {
+    st = (st.1, st.0 + st.1);  // may overflow for n > 91 (a warning)
+  }
+  st.0
+}
+
+fn grow(p: (arr(int, k), int(k))) -> (arr(int, k + 1), int(k + 1))
+  requires k < 100
+{
+  let (a, c) = p;
+  (arr_push(a, c), c + 1)
+}
+
+fn main() {
+  println(fib(10));  // 55
+  var acc = (arr_empty[T = int](4), 0);
+  for i in 0..3 invariant len(acc.0) == i && acc.1 == i {
+    acc = grow(acc);  // the old tuple is moved into the call
+  }
+  let (a, n) = acc;
+  println(a[n - 1]);  // 2
+  free(a);
+}
+```
+
 Tuples are not borrowed (`&(int, arr(int, n))` and a borrowed part are
-errors), cannot be held in a `var`, and cannot be record fields, payloads,
-array elements, channel messages or type arguments. Inside a tuple
-parameter, an array's length is a static index but not a runtime value:
-read it with `len(a)` after taking the tuple apart.
+errors): a tuple is not a place, so nothing could read a linear part of
+a borrowed one without moving it; pass the parts as parameters of their
+own. Tuples cannot be record fields, payloads, array elements, channel
+messages or type arguments.

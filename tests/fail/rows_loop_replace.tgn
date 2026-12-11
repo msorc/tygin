@@ -1,0 +1,13 @@
+// expect: array index may be out of bounds
+// replace in a loop changes the rows' lengths: after the loop they are unknown.
+fn main() {
+  var g = arr_empty[T = arr(int)](2);
+  for i in 0..2 invariant len(g) == i {
+    g = arr_push(g, arr_new(3, 0));
+  }
+  for i in 0..2 {
+    free(replace(g, i, arr_new(1, 0)));
+  }
+  println(g[0][2]);
+  free(g);
+}

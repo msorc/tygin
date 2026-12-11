@@ -1,4 +1,4 @@
-// expect: an array cannot hold arrays
+// expect: arr_new cannot fill an array with arr(int, _)
 // A type parameter may stand for an array, but not where an array element goes.
 fn one[T: type](x: T) -> arr(T, 1) = arr_new(1, x)
 fn main() { let a = arr_new(1, 0); let b = one(a); free(b); }

@@ -172,6 +172,26 @@ over every index on each array would slow every proof), so a lemma's
 payloads are untracked (fresh per read): there is no int that stands
 for their value.
 
+Arrays of arrays (`arr(arr(int), n)`, and `arr(text, n)`) use the same
+machinery with a different meaning: their tracked contents are the
+rows' lengths. A row is a linear element (built with `arr_empty` and
+`arr_push`, borrowed in place, swapped by `replace`), so the int that
+stands for it is its length, and with that one reuse joins, loop havoc,
+`&` parameters' post-states, record slots, generic instances
+(`vec[arr(int)]`) and `old` carry the lengths unchanged; `replace` and
+`arr_push` store `len(v)`. The rows' own contents stay untracked
+(fresh per read): tracking a two-dimensional SMT array would make
+every row write a nested `store` and every proof about one row pay for
+all of them, while the length is what bounds proofs need. A write into
+a row (`g[i][j] = v`, or a row lent to a writing `&` parameter) changes
+no length, so the write-set analysis has a second, *contents* mode that
+ignores writes through an element; only that mode decides a parameter's
+post-state and loop havoc, and the plain mode still guards read-only
+values. In static expressions the lengths are reachable only as
+`len(g[i])`, never as `g[i]` or `g` (which would read as contents), and
+in a generic instance a clause that names them that way is dropped like
+any clause about untracked contents.
+
 ## Records
 
 `type T(i, ...) requires Inv { field: type, ... }` is a linear record
@@ -204,9 +224,16 @@ parameters (unbound names are implicit universals), in a result like
 separate results (existentials). A tuple with a linear part is linear
 as a whole, and the only way to use it up is to take it apart
 (`let (a, b) = p;`, nested patterns desugar to one `let` per level), so
-each part is still used exactly once. Tuples are not borrowed or held
-in `var`s: a borrow of a tuple would need a place for each part, and
-taking it apart into `var`s already gives that.
+each part is still used exactly once. A `var` may hold a tuple, but
+only as a whole: there is no assignment to a part, so a tuple var is
+like a var record (SSA, linear when a part is, havocked part by part in
+loops), and `t.0` names a part the way `v.n` names a record's index:
+its value in proofs, and at run time a copy of a copyable part (a
+linear part would be moved out of a tuple that stays alive, so only
+`let (..)` owns it). Tuples are not borrowed: a borrow needs a place
+to read in, and a tuple is a value, not a place; there is no borrowed
+`let (..)` that could lend its linear parts, and passing the parts as
+`&` parameters of their own already gives that.
 
 ## Enums and match
 
@@ -306,8 +333,8 @@ array's length or a record's indices flow through `T` the same way
 without its length (`arr(int)`, like `text`): the length is a property
 of each value, so it becomes an index of the instance, and inside a
 generic function's instance a lengthless array type means "some length".
-Arrays still hold no arrays, so an instance that uses such a `T` as an
-element (`vec[arr(int)]`) is rejected, not given a representation.
+An instance that uses such a `T` as an element (`vec[arr(int)]`) is
+an array of arrays (below).
 
 Constructor indices that neither the payload nor a `where` equation fixes
 come from the expected type when the context states it: the function's

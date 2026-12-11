@@ -83,7 +83,7 @@ Built-ins:
 | `len(a)`, `free(x)` | `free` takes arrays, records, linear enums, texts (with everything inside) and extern handles |
 | `slice(a, i, j)` | owned copy of `a[i..j)`, needs `0 <= i <= j <= len(a)`; arrays and texts |
 | `replace(a, i, v)` | arrays of linear enums, records and texts: puts `v` at `i`, returns the old element (owned) |
-| `arr_empty[T = E](cap)`, `arr_push(a, x)`, `arr_pop(a)` | growable arrays of any element type: an empty `arr(E, 0)`; `arr(E, n + 1)` with `x` at `n`; `(last, arr(E, n - 1))`, needs `n > 0`. The only way to build `arr(order, n)` / `arr(text, n)` |
+| `arr_empty[T = E](cap)`, `arr_push(a, x)`, `arr_pop(a)` | growable arrays of any element type: an empty `arr(E, 0)`; `arr(E, n + 1)` with `x` at `n`; `(last, arr(E, n - 1))`, needs `n > 0`. The only way to build `arr(order, n)` / `arr(text, n)` / `arr(arr(int), n)` |
 | `try_get(a, i)`, `try_set(a, i, v)`, `try_div(a, b)` | no proof needed: `maybe[T]` (`Just(value)` / `Nothing`), `bool` (written iff in bounds), `maybe[int]` (`Nothing` for `b == 0`) |
 | `print(x)`, `println(x)`, `println()` | int, bool, float, str, text, simple enum |
 | `to_u8(x)`, `wrap_u8(x)` (also `_u16`, `_u32`, `_i8`, `_i16`, `_i32`) | `x` as a u8, proved `0 <= x <= 255`; `x` reduced modulo 2^8 on purpose (hashes, checksums); both also in specs (`ensures r == wrap_u8(x)`) |
@@ -146,6 +146,26 @@ fn span(r: (int(lo), int(hi))) -> int(hi - lo) requires lo <= hi {
   b - a
 }
 
+// t.0, t.1 name a tuple's parts; a var may hold a tuple (reassigned whole).
+fn fib(n: nat) -> (r: int) ensures r >= 0 {
+  var st = (0, 1);
+  for i in 0..n invariant st.0 >= 0 && st.1 >= 1 {
+    st = (st.1, st.0 + st.1);
+  }
+  st.0
+}
+
+// Arrays of arrays: rows of any length; every len(g[i]) is tracked.
+fn diag_sum(g: &arr(arr(int), n)) -> int
+  requires forall i :: 0 <= i && i < n ==> len(g[i]) == n
+{
+  var s = 0;
+  for i in 0..n {
+    s = s + g[i][i];
+  }
+  s
+}
+
 // while: invariant + decreases. Anything needed after the loop must be
 // in the invariant: the loop's vars are forgotten except for it.
 fn triangle(n: nat) -> (r: int) ensures 2 * r == n * (n + 1) {
@@ -197,6 +217,16 @@ fn main() {
   print(" ");
   println(r);
   println(span((3, 10)));  // 7
+  println(fib(10));        // 55
+  var g = arr_empty[T = arr(int)](2);
+  for i in 0..2
+    invariant len(g) == i && (forall k :: 0 <= k && k < i ==> len(g[k]) == 2)
+  {
+    g = arr_push(g, arr_new(2, i + 1));
+  }
+  g[0][1] = 5;           // writes into a row in place
+  println(diag_sum(g));  // 3
+  free(g);               // frees every row
   println(triangle(10));
   println(count_even(7));
   let neg = arr_new(3, -1);

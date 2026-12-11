@@ -255,8 +255,10 @@ facts); a `ghost let` is not.
   arrays stay linear: each value of `T` is then used exactly once, and
   the bounds `Copy`, `Eq`, `Ord` and `Show` reject them). With `T =
   arr(int)` a parameter `x: T` is an array of any length; a body that
-  puts a `T` where an array element goes (`arr(T, n)`) is rejected for
-  that instance, since arrays do not hold arrays.
+  puts a `T` where an array element goes (`arr(T, n)`) gets an array
+  of arrays (rows, see [Arrays](arrays.md#arrays-of-arrays)); one whose
+  rows would hold linear values (`T = arr(text)`) is rejected for that
+  instance.
 - A type argument has no index itself, but indices still flow through
   `T`: see [Indices through type parameters](#indices-through-type-parameters).
 
@@ -318,10 +320,9 @@ Declaring your own, as above, replaces the built-in one.
   and every generic record are used exactly once, `free`d with everything
   they hold, and have none of `Copy`, `Eq`, `Ord`, `Show`. A type
   parameter used as an array element (`items: arr(T, n)`) takes any
-  element type, records and texts included (`vec[order]`, `vec[text]`),
-  but not an array (`vec[arr(int)]` is an error: arrays do not hold
-  arrays), and a body that copies such an element is rejected for that
-  instance.
+  element type, records, texts and arrays included (`vec[order]`,
+  `vec[text]`, `vec[arr(int)]`), and a body that copies such an element
+  is rejected for that instance.
 - **Variant names** are shared by all instances. In a static expression
   `None` and `Some` are tag constants, as with any enum.
 

@@ -47,6 +47,9 @@ type checker struct {
 	passSums map[string][]val
 	// writeSets[f][i]: f may write the array it borrows as parameter i.
 	writeSets map[string][]bool
+	// dataWrites[f][i]: f may change the tracked contents of parameter i
+	// (writeSets without the writes into elements, rows.go).
+	dataWrites map[string][]bool
 	// groups maps a declaration index (Sig.Index) to its recursive group
 	// (scc.go); computed before bodies are checked, read-only afterwards.
 	groups map[int]*recGroup
@@ -247,7 +250,8 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 	if len(errs) > 0 {
 		return errs
 	}
-	c.writeSets = computeWrites(prog.Decls) // after impls get their names
+	c.writeSets = computeWrites(prog.Decls, false) // after impls get their names
+	c.dataWrites = computeWrites(prog.Decls, true)
 	var clauseErrs []*diag.Error
 	for i, d := range prog.Decls {
 		if d.Kind == syntax.KSpec {
@@ -680,7 +684,7 @@ func (fs *fstate) look(name string) (sym, bool) {
 		case TyBool:
 			return sym{term: t.Idx}, true
 		case TyArr:
-			return sym{arrLen: t.Len, arrData: t.Data, opaque: t.Data == nil}, true
+			return sym{arrLen: t.Len, arrData: t.Data, opaque: t.Data == nil, rows: isRow(t.Elem)}, true
 		case TyData:
 			if t.Len != nil { // a seq: len(s) and s[i..j] know its length
 				return sym{arrData: t.Idx, arrLen: t.Len}, true
@@ -695,6 +699,8 @@ func (fs *fstate) look(name string) (sym, bool) {
 			return sym{other: tyString(b.ty)}, true
 		case TyRec:
 			return fs.c.recSym(t), true
+		case TyTup:
+			return fs.c.tupSym(t), true
 		case TyErr:
 			// Its 'let' failed. (An int: where a bool is wanted, the error
 			// that follows is dropped as a consequence.)
@@ -710,7 +716,7 @@ func (fs *fstate) look(name string) (sym, bool) {
 	if p, ok := strings.CutPrefix(name, "old "); ok {
 		for _, ps := range fs.sig.Params {
 			if a, isArr := ps.Ty.(TyArr); isArr && ps.Name == p && ps.Borrow {
-				return sym{arrData: a.Data, opaque: a.Data == nil}, true // the contents on entry
+				return sym{arrData: a.Data, opaque: a.Data == nil, rows: isRow(a.Elem)}, true // the contents on entry
 			}
 			if r, isRec := ps.Ty.(TyRec); isRec && ps.Name == p && ps.Borrow {
 				return sym{other: "a " + r.Name, fields: fs.c.fieldSyms(fs.c.recs.at(r.Name), r.Idx)}, true

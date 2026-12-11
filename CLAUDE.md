@@ -359,6 +359,32 @@ whole programs.
   drops each element (`tl_drop_E`, `tl_drop_rec_R`, a text's buffer)
   before freeing the buffer. Structural `==`/print of records holding
   such arrays works as for any array field.
+- Arrays of arrays (`rows.go`): `arr(arr(int), n)` has elements
+  `rowItem(inner)` = `Elem{RArr, "arr(int)"}` (the inner `Elem` in the
+  `rowInner` registry, `innerOf`; `textItem` is the row of bytes, so
+  texts are rows too). `arrElemOf` takes a lengthless `TArr` whose
+  element is copyable (not `linElem`, not a fn); `elemOfRT` and
+  `elemTypeArg` map both ways (so `vec[arr(int)]` instances work). Rows
+  are linear elements (all of `linarr.go` applies). Their tracked
+  contents (`dataSort` gives `SArrInt` for `RArr`) are the **rows'
+  lengths**: `readElem` gives a row of length `select(d, i)` (a fresh
+  var named `len(g[i])`, `>= 0`) with fresh contents (`rowValue`);
+  `elemIdx` of a `TyArr` is its length, so `arr_push` stores it;
+  `replace` calls `storeRow` (rebinds the var, or `setSlots` +
+  `reprove` for a field place; the old row gets the old length); record
+  slots (`recSlots`' `addRows`, `RecDef.Rows`) and generic instances
+  carry them. `sym.rows` marks such data: `conv` rejects `g`, `g[i]`,
+  `old(g)`, `p.rows` as contents (`noRows`, opaque so instance clauses
+  are dropped) and `rowLenStatic` gives `len(g[i])`, `len(p.rows[i])`,
+  `len(old(g)[i])`. `g[i][j] = v` (`AssignIdxS` with an `IndexE` place)
+  goes through `rowWrite` (root not `view`, logged in `fs.wrote`), then
+  the usual borrow/bounds/`fitsElem`; nothing is stored. Writes through
+  an element (`deepPlace`: the place passes an `IndexE`) change no
+  tracked contents, so `computeWrites(.., true)` (`c.dataWrites`,
+  `writesData`) skips them and decides `Post`/`PostIdx` (sig.go) and
+  `assignedIn` (loop havoc; it also counts `replace` now), while
+  `c.writes` (read-only checks) still counts them. cgen: `arrDrop`
+  frees each row's buffer (any `RArr` element).
 - Generics (`fn f[T: type](...)`): monomorphization at the AST level.
   A generic decl is never elaborated itself. Each call infers type
   arguments from the argument types (`bindTypeArgs`; `T`, `&T`,
@@ -601,9 +627,9 @@ whole programs.
   arrays). `checkTypeArg` accepts int/nat/bool/str/float, enums, records,
   `text`, plain function types (`fnTypeArg`) and `arr(T)` without a length (`typeArg` maps a `TyArr` of
   `textElem` to `text`, any other to `arr(T)`; `satisfies` gives texts
-  and arrays no bound; an instance using `T` as an array element is
-  `arrElemOf`'s "an array cannot hold arrays", positioned at the `T` by
-  `syntax.atPos`);
+  and arrays no bound; an instance using `T = arr(int)` as an array
+  element is an array of arrays, one with `T = arr(text)` is
+  `arrElemOf`'s rows error, positioned at the `T` by `syntax.atPos`);
   linearity of an instance comes from its fields (`enumBody`'s
   `isLinear`; `group.go`'s `linTE` for uses inside a type group).
   Constructors bind T from the payload (`bindTypeArgs`, `bindNamed`) or
@@ -1201,11 +1227,22 @@ whole programs.
   (universals in params, existentials in results) and unwritten ones as
   fresh vars named `p.0` (added to `Statics`/`RetVars`), facts (nat
   ranges, lengths `>= 0`, `tyInvariants`) to `Hyps`/`Ens`; the param's
-  `sym` is `other: "a tuple"` (no runtime `n` recovery from a tuple part).
-  A `&` part or a borrowed tuple is an error. `call`'s `argMatch` unifies
+  `sym` is `tupSym` (no runtime `n` recovery from a tuple part).
+  A `&` part or a borrowed tuple is an error (`&(..)`: "not a place").
+  `call`'s `argMatch` unifies
   part by part; `bindTypeArgs` has a `TTuple` case. Built with `(x, y)`
   (nested freely); a `let` may hold one (`named` names parts `q.0`),
-  `var` may not (`varElem`). `let (a, (b, c)) = e;`: the parser's
+  and so may a `var` (`tuples.go`; `varElem`): reassigned whole, linear
+  like a var array when a part is (`kindWord` "tuple"), `havoc` gives
+  each part fresh (`havocTuple`, parts named `t.0`). Part paths `t.0`,
+  `t.1.0` parse to `FieldE{Field: "0"}` (the parser takes an `IntLit`
+  without `_` after `.`, and splits a `FloatLit` `0.1`; `tuplePart`):
+  `look` gives a `TyTup` binding `tupSym` (`sym.tup`, parts as syms),
+  `conv`'s `FieldE` case tries `tupPartStatic` first and `len(t.1)` reads
+  an array part's length; `infer` runs `tupleRead` first (erased:
+  `staticOnly`; at run time a copy of a copyable part that leaves the
+  tuple alive, a linear part is "cannot move 't.0' out of the tuple");
+  cgen prints a `FieldE` on an `RTup` as `.fN`. `let (a, (b, c)) = e;`: the parser's
   `tuplePat` gives `LetTupS.Sub[i]` for a nested part, whose `Names[i]`
   is the generated `TupName` (`tuple?L_C`) and whose `Sub[i].Val` is a
   `VarE` of it; `letTup`, cgen, passthru, `boundBy`, clone and rename
@@ -1547,6 +1584,8 @@ fn div(a: int, b: int) -> reply(b != 0) = if b == 0 { Fail(1) } else { Done(a / 
 fn div_nz(a: int, b: int) -> int requires b != 0 = match div(a, b) { Done(v) => v }  // no Fail arm needed
 fn sum(a: &text(i), b: &text(j)) -> result[int, perr] { let x = number(a)?; let y = number(b)?; Ok(x + y) }  // result/option built in; '?' returns the Err
 fn span(r: (int(lo), int(hi))) -> int(hi - lo) requires lo <= hi { let (a, b) = r; b - a }   // tuple params; nested: let ((a, b), c) = e; linear if a part is
+var st = (0, 1); for i in 0..n invariant st.0 >= 0 && st.1 >= 1 { st = (st.1, st.0 + st.1); } println(st.0);   // tuple var (whole); t.0 / len(t.1): a part
+var g = arr_empty[T = arr(int)](h); g = arr_push(g, arr_new(w, 0)); g[i][j] = v; len(g[i]); free(replace(g, i, r)); free(g);   // rows: lengths tracked, contents not
 fn head_or(o: option[arr(int)], d: int) -> int = match o { None => d, Some(a) => { let h = if len(a) > 0 { a[0] } else { d }; free(a); h } }   // arrays as type arguments
 convert fn from_perr(e: perr) -> app_error = Parse(e)   // '?' on result[_, perr] in a fn returning result[_, app_error] returns Err(from_perr(e))
 println(r.area()); v = v.vec_push(x); a.free(); 5.twice().twice();   // method calls: x.f(a) is f(x, a) (x borrowed/moved as f's first param says)
@@ -1671,18 +1710,26 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
 
 ## Known gaps
 
-- Tuples cannot be borrowed (`&(..)`, or a `&` part), held in a `var`,
-  compared, printed, captured by closures, or be fields, payloads, array
-  elements, channel messages or type arguments; only results name their
-  parts (`-> (q: int, r: int)`), so contracts reach a tuple parameter's
-  parts only through the indices written in its type, and an array
-  length inside a tuple parameter is static only (`len(a)` after
-  `let`). Indices through `T` do not follow a tuple taken apart from a
+- Tuples cannot be borrowed (`&(..)`, or a `&` part: a tuple is not a
+  place, and there is no borrowed `let (..)`), compared, printed,
+  captured by closures, or be fields, payloads, array elements, channel
+  messages or type arguments. A tuple `var` changes only as a whole (no
+  `t.0 = v`), `t.0` reads only copyable parts at run time, part paths go
+  two levels deep at most (`t.0.1`; `t.0.1.2` is a malformed number),
+  and an array length inside a tuple parameter is static only (`len(a)`
+  after `let`). Indices through `T` do not follow a tuple taken apart from a
   parameter in a generic body (`swap[A, B](p: (A, B))` gives no facts).
 - Arrays as type arguments: the contents are not tracked through `T`,
-  an array held by a generic payload is read-only in place,
-  and `vec[arr(int)]`/`map[K, arr(int)]` are errors (arrays hold no
-  arrays).
+  and an array held by a generic payload or field is read-only in place.
+  `map[K, arr(int)]` holds arrays through `map_put`/`map_take`/
+  `map_index` only (the copying `map_insert`/`map_get` need `V: Copy`).
+- Arrays of arrays: only the rows' lengths are tracked, not their
+  contents (each read of a row is unknown), and rows hold copyable
+  elements only (no `arr(arr(text))`, `arr(arr(order))` or deeper
+  nesting). `for x in g[i]` is not allowed (iterate `for j in
+  0..len(g[i])`), `g` itself is not contents in static expressions
+  (only `len(g[i])`), and a channel message cannot be an array of
+  arrays.
 - `==`/`print` on records and enums with payloads: no `<` on them, `str`
   fields cannot be compared (texts can), and a bare array (not a text)
   cannot be compared or printed whole (only inside a record or enum),
@@ -1713,7 +1760,8 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
   A shift by a non-literal amount is a nonlinear `x * 2^k`. No
   compound assignment (`x = x | m;`), no `>>>` (logical shift), and no
   bit operations on bools.
-- Contents are tracked only for int, bool and simple-enum arrays;
+- Contents are tracked only for int, bool and simple-enum arrays (and
+  the rows' lengths of arrays of arrays and texts);
   str/float/payload-enum/record/text reads are fresh. In a lemma or
   spec fn an `arr(Color)` is an int array with no tag range (state it
   in `requires`); a counterexample shows enum contents by variant name
@@ -1755,8 +1803,8 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
   are allowed (nothing tracked). A record can recurse only through an enum. Generic types
   take int/nat/bool/str/float/enum/record/text type arguments (an
   instance holding a linear one is linear: `option[list]`,
-  `option[text]`, `result[order, E]`, `vec[order]`, `option[arr(int)]`;
-  no `vec[arr(int)]`: arrays hold no arrays). A text, array or record
+  `option[text]`, `result[order, E]`, `vec[order]`, `option[arr(int)]`,
+  `vec[arr(int)]`). A text, array or record
   held through `T` keeps its length/indices (promoted int/bool holes),
   not its contents (an array there is read-only in place). Channels carry records and linear
   enums (as messages written without indices: `sender[part]`,
@@ -1766,8 +1814,8 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
   argument is a built-in type (`T = option[State]` would be an index
   expression; use a signature `sender[option[State]]` there).
 - `var` holds scalars, arrays, linear enums, records, function values
-  (linear `own fn`/`once fn` ones like arrays) and channel endpoints,
-  not tuples or files; a record `var` cannot borrow (no `var w = v` from `v: &vec[int]`).
+  (linear `own fn`/`once fn` ones like arrays), tuples and channel
+  endpoints, not files; a record `var` cannot borrow (no `var w = v` from `v: &vec[int]`).
   A borrowing list `var` starts only from a `&` parameter (or a field of
   matching one, or the element of a `for x in l`; one from an owned
   list's loop stays inside that loop) and only walks forward. `==` on a linear enum is only the

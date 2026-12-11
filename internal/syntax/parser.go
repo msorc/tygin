@@ -92,6 +92,21 @@ func (p *parser) expect(text string) Token {
 	}
 	return p.next()
 }
+
+// tuplePart reports whether s is a tuple part number as written after
+// a '.': decimal digits without a leading zero (t.0, t.1, ...).
+func tuplePart(s string) bool {
+	if s == "" || len(s) > 2 || (len(s) > 1 && s[0] == '0') {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
 func (p *parser) ident(what string) Token {
 	t := p.qident(what)
 	if strings.Contains(t.Text, ".") {
@@ -1220,6 +1235,21 @@ func (p *parser) postfix(e Expr) Expr {
 			e = &IndexE{Node: Node{Pos: t.Pos}, Arr: e, Idx: idx}
 		case p.is("."):
 			p.next()
+			if n := p.peek(); n.Kind == IntLit && n.Raw == "" && tuplePart(n.Text) {
+				// t.0: a part of a tuple (in proofs; check/tuples.go)
+				p.next()
+				e = &FieldE{Node: Node{Pos: e.Info().Pos}, X: e, Field: n.Text}
+				continue
+			}
+			if n := p.peek(); n.Kind == FloatLit {
+				// t.0.1 lexes as t . 0.1: two parts
+				if a, b, ok := strings.Cut(n.Text, "."); ok && tuplePart(a) && tuplePart(b) {
+					p.next()
+					e = &FieldE{Node: Node{Pos: e.Info().Pos}, X: e, Field: a}
+					e = &FieldE{Node: Node{Pos: e.Info().Pos}, X: e, Field: b}
+					continue
+				}
+			}
 			f := p.ident("a field name")
 			fe := &FieldE{Node: Node{Pos: e.Info().Pos}, X: e, Field: f.Text}
 			e = fe

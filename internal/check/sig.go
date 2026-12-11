@@ -48,6 +48,11 @@ type sym struct {
 	// call converts a call of a runtime function that has a static
 	// meaning: the standard hash (hashspec.go).
 	call func(e *syntax.CallE, look lookupFn, implicit implicitFn) static.Term
+	// rows: arrData is the rows' lengths of an array of arrays or texts,
+	// reachable only as len(a[i]) (rows.go).
+	rows bool
+	// tup: the parts of a tuple, named t.0, t.1 (tuples.go).
+	tup []sym
 }
 
 type lookupFn func(name string) (sym, bool)
@@ -87,6 +92,8 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 			switch {
 			case s.term != nil:
 				return s.term
+			case s.rows:
+				throwIf(true, rowsStatic(e.Pos, e.Name)) // opaque: dropped in an instance
 			case s.arrData != nil:
 				return s.arrData // the contents, e.g. for sorted(a) or a == old(a)
 			case s.arrLen != nil || s.opaque:
@@ -160,8 +167,12 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 	case *syntax.QuantE:
 		return quant(e, look, implicit)
 	case *syntax.FieldE:
+		if t, ok := tupPartStatic(e, look); ok {
+			return t // t.0: a part of a tuple (tuples.go)
+		}
 		// p.items: the contents of an array inside a record.
 		if f, ok := convField(e, look, false); ok {
+			noRows(f.rows, e.Pos, describe(e))
 			return f.arrData
 		}
 		// v.n: the index n of an enum value, e.g. the length of a list
@@ -212,6 +223,7 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 		if e.Name == "old" && len(e.Args) == 1 {
 			if v, ok := e.Args[0].(*syntax.VarE); ok {
 				if s, ok := look("old " + v.Name); ok {
+					noRows(s.rows, e.Pos, "old("+v.Name+")")
 					if s.arrData == nil {
 						throwIf(s.opaque, diag.Errorf(e.Pos, "old(%s): the contents of '%s' are not tracked (only int, bool and simple-enum arrays have contents)", v.Name, v.Name))
 					}
@@ -219,11 +231,20 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 				}
 			}
 			if f, ok := convField(e.Args[0], look, true); ok {
+				noRows(f.rows, e.Pos, "old("+describe(e.Args[0])+")")
 				return f.arrData // old(p.items), for a borrowed record p
 			}
 			errf(e.Pos, "old(...) is only allowed in 'ensures', on a borrowed array parameter")
 		}
 		if e.Name == "len" && len(e.Args) == 1 {
+			if t, ok := rowLenStatic(e.Args[0], look, implicit); ok {
+				return t // len(a[i]) of an array of arrays (rows.go)
+			}
+			if fe, ok := e.Args[0].(*syntax.FieldE); ok {
+				if s, ok := tupPart(fe, look); ok && s.arrLen != nil {
+					return s.arrLen // len(t.1): an array part of a tuple (tuples.go)
+				}
+			}
 			if v, ok := e.Args[0].(*syntax.VarE); ok {
 				if s, ok := look(v.Name); ok && s.arrLen != nil {
 					return s.arrLen
@@ -333,9 +354,11 @@ func (c *checker) elemOf(t syntax.TypeExpr) Elem {
 		if t.Name == "text" {
 			errf(t.Pos, "a channel message cannot be an array of texts in this version (send each text)")
 		}
+	case *syntax.TArr: // arrElemOf takes arrays of arrays; only channels get here
+		errf(t.Pos, "a channel message cannot be an array of arrays in this version (send each row)")
 	}
-	throw(diag.Errorf(t.TPos(), "array elements are int, bool, float, str, a fixed-width int (u8, ..., i32), an enum, a record, text or a function type, written without indices").
-		Note("an array cannot hold arrays, channels or files; put an array in a record and hold records"))
+	throw(diag.Errorf(t.TPos(), "array elements are int, bool, float, str, a fixed-width int (u8, ..., i32), an enum, a record, text, an array or a function type, written without indices").
+		Note("an array cannot hold channels or files; it holds arrays without a length (arr(arr(int), n)) and records"))
 	return Elem{}
 }
 
@@ -349,6 +372,19 @@ func (c *checker) arrElemOf(t syntax.TypeExpr) Elem {
 		// A function value: copyable ones are like ints, linear ones like
 		// records (arr_empty, arr_push, read in place).
 		return Elem{Kind: syntax.RFn, Name: c.fnType(f).key}
+	}
+	if a, ok := t.(*syntax.TArr); ok {
+		// An array of arrays (rows.go): rows of copyable elements.
+		if a.Len != nil {
+			throw(diag.Errorf(a.Pos, "array elements are written without indices: arr(arr(%s), n)", syntax.TypeString(a.Elem)).
+				Note("each row has a length of its own; len(a[i]) reads it"))
+		}
+		in := c.arrElemOf(a.Elem)
+		if c.linElem(in) || in.Kind == syntax.RFn {
+			throw(diag.Errorf(a.Pos, "an array of arrays holds rows of int, bool, float, str, a fixed-width int or a copyable enum, not of %s", elemName(in)).
+				Note("put the inner arrays in records, and hold an array of records"))
+		}
+		return rowItem(in)
 	}
 	if n, ok := t.(*syntax.TNamed); ok && syntax.IsDyn(n.Name) {
 		// A trait object is a linear element, like a linear enum: arrays of
@@ -591,6 +627,9 @@ func (c *checker) elabSigPartial(d *syntax.FnDecl, index int) *Sig {
 					throw(diag.Errorf(r.Pos, "a counted endpoint cannot be borrowed: every send or recv changes its count").
 						Note("take it by value and return it with its new count, e.g. fn f(tx: sender[int](k)) -> sender[int](k - 1)"))
 				}
+			case *syntax.TTuple:
+				throw(diag.Errorf(r.Pos, "a tuple cannot be borrowed with '&': it is not a place, so nothing could read a linear part without moving it").
+					Note("pass the parts as parameters of their own (fn f(k: int, a: &arr(int, n))); a tuple of copyable parts is passed by value"))
 			}
 			if !ok {
 				errf(r.Pos, "only arrays, records and linear enums can be borrowed with '&'; ints, bools and other enums are copied")
@@ -673,7 +712,7 @@ func (c *checker) elabSigPartial(d *syntax.FnDecl, index int) *Sig {
 				data = v
 			}
 			et = TyArr{k, n, data}
-			names[p.Name] = sym{arrLen: n, arrData: data, opaque: data == nil}
+			names[p.Name] = sym{arrLen: n, arrData: data, opaque: data == nil, rows: isRow(k)}
 		case *syntax.TNamed:
 			name := p.Name
 			nt := c.namedType(t, look, implicit, func(display string, sort static.Sort) *static.Var {
@@ -736,7 +775,7 @@ func (c *checker) elabSigPartial(d *syntax.FnDecl, index int) *Sig {
 				s.Statics = append(s.Statics, v)
 				return v
 			}, func(f static.Term) { s.Hyps = append(s.Hyps, f) })
-			names[p.Name] = sym{other: "a tuple"}
+			names[p.Name] = c.tupSym(et.(TyTup)) // r.0, len(r.1) in contracts (tuples.go)
 		case *syntax.TUnit:
 			et = TyUnit{}
 			names[p.Name] = sym{other: "unit"}
@@ -757,13 +796,13 @@ func (c *checker) elabSigPartial(d *syntax.FnDecl, index int) *Sig {
 			names[p.Name] = sym{other: "a function value"}
 		}
 		ps := ParamSig{Name: p.Name, Ty: et, Borrow: borrow}
-		if a, ok := et.(TyArr); ok && borrow && a.Data != nil && c.writes(d, len(s.Params)) {
+		if a, ok := et.(TyArr); ok && borrow && a.Data != nil && c.writesData(d, len(s.Params)) {
 			ps.Post = c.freshVar(p.Name, a.Data.Sort())
 			if v, ok := a.Data.(*static.Var); ok {
 				v.Display = "old(" + p.Name + ")" // so messages tell it from the final contents
 			}
 		}
-		if r, ok := et.(TyRec); ok && borrow && c.writes(d, len(s.Params)) {
+		if r, ok := et.(TyRec); ok && borrow && c.writesData(d, len(s.Params)) {
 			c.recPost(&ps, r)
 		}
 		s.Params = append(s.Params, ps)
@@ -837,9 +876,9 @@ func (c *checker) elabSigPartial(d *syntax.FnDecl, index int) *Sig {
 	// contents afterwards, and old(a) its contents on entry.
 	for _, p := range s.Params {
 		if a, ok := p.Ty.(TyArr); ok && a.Data != nil && p.Borrow {
-			names["old "+p.Name] = sym{arrData: a.Data}
+			names["old "+p.Name] = sym{arrData: a.Data, rows: isRow(a.Elem)}
 			if p.Post != nil {
-				names[p.Name] = sym{arrLen: a.Len, arrData: p.Post}
+				names[p.Name] = sym{arrLen: a.Len, arrData: p.Post, rows: isRow(a.Elem)}
 			}
 		} else if ok && p.Borrow {
 			names["old "+p.Name] = sym{opaque: true}
@@ -1033,7 +1072,7 @@ func (c *checker) retComp(s *Sig, d *syntax.FnDecl, name string, single bool, rt
 		if sort, ok := c.dataSort(k); ok {
 			data = addExist(sort)
 		}
-		bind(sym{arrLen: n, arrData: data})
+		bind(sym{arrLen: n, arrData: data, rows: isRow(k)})
 		return TyArr{k, n, data}
 	case *syntax.TNamed:
 		nt := c.namedType(t, look, existential, func(_ string, sort static.Sort) *static.Var { return addExist(sort) })

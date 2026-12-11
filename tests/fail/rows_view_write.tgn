@@ -1,0 +1,15 @@
+// expect: part of a borrowed value, which is read-only
+// A row of an array bound by a borrowed match is read-only.
+enum box { B(g: arr(arr(int))) }
+
+fn poke(b: &box) {
+  match b {
+    B(g) => {
+      if len(g) > 0 && len(g[0]) > 0 {
+        g[0][0] = 1;
+      }
+    }
+  }
+}
+
+fn main() { }

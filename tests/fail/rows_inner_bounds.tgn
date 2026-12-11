@@ -1,0 +1,5 @@
+// expect: cannot prove: 0 <= j && j < len(g[i])
+// A row's index is bounded by that row's length.
+fn get(g: &arr(arr(int), n), i: int, j: int) -> int requires 0 <= i && i < n && 0 <= j = g[i][j]
+
+fn main() { }

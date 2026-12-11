@@ -664,7 +664,7 @@ func (g *gen) arrDrop(el *syntax.RType, x string) string {
 		drop = fmt.Sprintf("tl_drop_%s(tl_a.data[tl_i]);", cid(el.Name))
 	case el.Kind == syntax.RRec:
 		drop = fmt.Sprintf("tl_drop_rec_%s(tl_a.data[tl_i]);", cid(el.Name))
-	case isTextRT(el):
+	case el.Kind == syntax.RArr: // texts and rows of copyable elements
 		drop = "free(tl_a.data[tl_i].data);"
 	case el.Kind == syntax.RDyn:
 		drop = "tl_dyn_drop(tl_a.data[tl_i]);"
@@ -879,6 +879,9 @@ func (g *gen) expr0(e syntax.Expr) string {
 	case *syntax.SelectE:
 		return g.selectE(e)
 	case *syntax.FieldE:
+		if rt := e.X.Info().RT; rt != nil && rt.Kind == syntax.RTup {
+			return fmt.Sprintf("(%s).f%s", g.expr(e.X), e.Field) // t.0: a part of a tuple
+		}
 		if g.narrowField(e.X.Info().RT, e.Field) {
 			return fmt.Sprintf("((int64_t)(%s).%s)", g.expr(e.X), e.Field) // fixed.go
 		}

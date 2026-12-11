@@ -96,8 +96,11 @@ func elemTypeArg(e Elem) syntax.TypeExpr {
 		return &syntax.TFloat{}
 	case syntax.REnum, syntax.RRec:
 		return &syntax.TNamed{Name: e.Name}
-	case syntax.RArr: // textItem
-		return &syntax.TNamed{Name: "text"}
+	case syntax.RArr: // a row: a text or an array without its length
+		if e == textItem {
+			return &syntax.TNamed{Name: "text"}
+		}
+		return &syntax.TArr{Elem: elemTypeArg(innerOf(e))}
 	}
 	if w := fixedElem(e); w != "" {
 		return &syntax.TNat{Fixed: w}

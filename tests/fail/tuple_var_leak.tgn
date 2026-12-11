@@ -1,0 +1,8 @@
+// expect: assigning to 'p' would leak the tuple it holds
+// A tuple var with a linear part follows the var-array rules: use the old value up first.
+fn main() {
+  var p = (arr_new(2, 0), 1);
+  p = (arr_new(3, 0), 2);
+  let (a, _) = p;
+  free(a);
+}

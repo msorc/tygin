@@ -1,0 +1,5 @@
+// expect: a tuple cannot be borrowed with '&'
+// A tuple is not borrowed: pass its parts as parameters of their own.
+fn first(t: &(int, arr(int, n))) -> int = t.0
+
+fn main() { }

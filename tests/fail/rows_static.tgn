@@ -1,0 +1,5 @@
+// expect: 'a' is an array of arrays; in a static expression write len(a[i])
+// Only the rows' lengths are tracked: a[0] is not a value in a contract.
+fn f(a: &arr(arr(int), n)) -> int requires n > 0 && a[0] == 3 = n
+
+fn main() { }

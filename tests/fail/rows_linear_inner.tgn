@@ -1,0 +1,5 @@
+// expect: an array of arrays holds rows of int, bool, float, str
+// Rows of texts (or records, lists) are not supported.
+fn f(a: &arr(arr(text), n)) -> int = n
+
+fn main() { }

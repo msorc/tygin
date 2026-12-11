@@ -263,6 +263,9 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 		}
 		return TyTup{es}
 	case *syntax.FieldE:
+		if t, ok := fs.tupleRead(e); ok {
+			return t // t.0: a part of a tuple (tuples.go)
+		}
 		if v, ok := e.X.(*syntax.VarE); ok {
 			if b := fs.lookupBinding(v.Name); b != nil {
 				if _, isEnum := b.ty.(TyEnum); isEnum {
@@ -313,6 +316,8 @@ func (fs *fstate) index(e *syntax.IndexE) Ty {
 	var t Ty
 	if a.Elem.Kind == syntax.RByte {
 		t = fs.textByte(a, i) // text.go
+	} else if isRow(a.Elem) {
+		t = fs.readElem(a, i, describe(e)) // len(g[i]) in messages
 	} else {
 		t = fs.readElem(a, i, fmt.Sprintf("%s[...]", exprName(e.Arr)))
 	}
@@ -329,6 +334,11 @@ func (fs *fstate) readElem(a TyArr, i static.Term, display string) Ty {
 	}
 	v := static.Select(a.Data, i)
 	switch a.Elem.Kind {
+	case syntax.RArr: // a row: its tracked length, fresh contents (rows.go)
+		n := fs.fresh("len("+display+")", static.SInt) // named for messages
+		fs.assume(static.Eq(n, v))
+		fs.assume(static.Bin(">=", n, static.Int(0)))
+		return fs.rowValue(a.Elem, n, display)
 	case syntax.RBool:
 		return TyBool{v}
 	case syntax.REnum:
@@ -377,6 +387,8 @@ func elemIdx(v Ty) static.Term {
 		if len(v.Idx) == 1 && !v.Lin {
 			return v.Idx[0]
 		}
+	case TyArr: // a row: its length (rows.go)
+		return v.Len
 	}
 	return nil
 }
@@ -446,10 +458,10 @@ func (fs *fstate) elemValue(el Elem, display string) Ty {
 			fs.assume(h)
 		}
 		return r
-	case syntax.RArr: // a text: some length >= 0, unknown bytes
+	case syntax.RArr: // a text or an array: some length >= 0, unknown contents
 		n := fs.fresh("len("+display+")", static.SInt)
 		fs.assume(static.Bin(">=", n, static.Int(0)))
-		return TyArr{textElem, n, fs.fresh(display, static.SArrInt)}
+		return fs.rowValue(el, n, display)
 	case syntax.REnum:
 		def := fs.c.enums.at(el.Name)
 		idx := make([]static.Term, len(def.Params))
@@ -605,8 +617,11 @@ func (fs *fstate) record(e *syntax.RecE) Ty {
 }
 
 func exprName(e syntax.Expr) string {
-	if v, ok := e.(*syntax.VarE); ok {
-		return v.Name
+	switch x := e.(type) {
+	case *syntax.VarE:
+		return x.Name
+	case *syntax.IndexE: // a row of an array of arrays: g[i]
+		return describe(x)
 	}
 	return "array"
 }
@@ -828,6 +843,8 @@ func kindWord(t Ty) string {
 		return "channel endpoint"
 	case TyFn:
 		return "function value"
+	case TyTup:
+		return "tuple"
 	case TyArr:
 		if t.Elem.Kind == syntax.RByte {
 			return "text"
@@ -1362,6 +1379,9 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 			}
 			fs.writeField(s, fe)
 			return
+		}
+		if _, ok := s.Arr.(*syntax.IndexE); ok {
+			fs.rowWrite(s.Arr) // a[i][j] = v: into a row in place (rows.go)
 		}
 		if v, ok := s.Arr.(*syntax.VarE); ok && fs.readOnly(v) {
 			fs.borrow(s.Arr) // report a dead or unknown name first

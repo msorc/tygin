@@ -89,6 +89,13 @@ func (c *checker) recSlots(def *RecDef, visiting map[*RecDef]bool) {
 		def.ParamEnums = append(def.ParamEnums, nil)
 		def.Extra++
 	}
+	addRows := func(path string) {
+		add(path, static.SArrInt, nil)
+		if def.Rows == nil {
+			def.Rows = map[string]bool{}
+		}
+		def.Rows[path] = true
+	}
 	for j, f := range def.Decl.Fields {
 		if t, ok := f.Ty.(*syntax.TNamed); ok && len(t.TypeArgs) > 0 && c.genRecs[t.Name] != nil && c.earlyArgs(t.TypeArgs) {
 			// A generic record instance (map[int, int]): made now rather
@@ -110,7 +117,11 @@ func (c *checker) recSlots(def *RecDef, visiting map[*RecDef]bool) {
 			case *syntax.TNamed: // a simple enum: its tags
 				if name, ok := c.tagElemType(e); ok {
 					add(f.Name, static.SArrInt, c.enums.at(name).names())
+				} else if e.Name == "text" && len(e.Args) == 0 {
+					addRows(f.Name) // texts: their lengths (rows.go)
 				}
+			case *syntax.TArr: // arrays: their lengths (rows.go)
+				addRows(f.Name)
 			}
 		case *syntax.TNamed:
 			if len(t.TypeArgs) > 0 {
@@ -123,7 +134,11 @@ func (c *checker) recSlots(def *RecDef, visiting map[*RecDef]bool) {
 			c.recSlots(inner, visiting)
 			for _, q := range inner.Paths {
 				p := inner.Params[inner.Slots[q]]
-				add(f.Name+"."+q, p.S, p.Names)
+				if inner.Rows[q] {
+					addRows(f.Name + "." + q)
+				} else {
+					add(f.Name+"."+q, p.S, p.Names)
+				}
 			}
 		}
 	}
@@ -262,7 +277,7 @@ func (c *checker) fieldSyms(def *RecDef, idx []static.Term) map[string]sym {
 	}
 	for _, path := range def.Paths {
 		parts := strings.Split(path, ".")
-		leaf := sym{arrData: idx[def.Slots[path]], arrLen: c.slotLen(def, idx, parts)}
+		leaf := sym{arrData: idx[def.Slots[path]], arrLen: c.slotLen(def, idx, parts), rows: def.Rows[path]}
 		m := out
 		for i, p := range parts {
 			if i == len(parts)-1 {

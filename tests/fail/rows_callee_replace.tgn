@@ -1,0 +1,13 @@
+// expect: array index may be out of bounds
+// A callee that replaces a row changes the lengths the caller knew.
+fn shrink(g: &arr(arr(int), n)) requires n > 0 {
+  free(replace(g, 0, arr_new(0, 0)));
+}
+
+fn main() {
+  var g = arr_empty[T = arr(int)](1);
+  g = arr_push(g, arr_new(2, 0));
+  shrink(g);
+  println(g[0][1]);
+  free(g);
+}

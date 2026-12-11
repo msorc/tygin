@@ -1,0 +1,5 @@
+// expect: array elements are written without indices: arr(arr(int), n)
+// Each row has a length of its own, not one written in the type.
+fn f(a: &arr(arr(int, 3), n)) -> int = n
+
+fn main() { }

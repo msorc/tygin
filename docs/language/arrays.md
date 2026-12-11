@@ -18,9 +18,10 @@ fn main() {
 ## Element types
 
 Elements are plain `int`, a fixed-width int (`u8`, `i32`, ...), `bool`,
-`float`, `str`, an enum, a record, `text` or a function type
+`float`, `str`, an enum, a record, `text`, an array (`arr(arr(int), n)`,
+[Arrays of arrays](#arrays-of-arrays)) or a function type
 (`arr(fn(int) -> int, n)`), written without indices.
-Records, texts, linear enums (a list, a tree), trait objects
+Records, texts, arrays, linear enums (a list, a tree), trait objects
 (`dyn Shape`) and linear function values (`own fn`, `once fn`,
 [Function values](functions.md#arrays-and-channels-of-function-values))
 are linear elements:
@@ -430,7 +431,8 @@ fn main() {
 ```
 
 - `a[i]` is a place: `a[i].price` reads a field, `f(a[i])` lends it to a
-  `&` parameter, `print(a[i])` shows it, `len(names[i])` measures a text.
+  `&` parameter, `print(a[i])` shows it, `len(names[i])` measures a text
+  (texts' lengths are tracked, as for [arrays of arrays](#arrays-of-arrays)).
   `let x = a[i];` would move it: "cannot move an element out of the array".
 - Each read gets fresh indices with the record's invariant (`price >=
   0` above): elements are written without indices, so the array does not
@@ -455,3 +457,73 @@ with `replace` ([Traits](traits.md#trait-objects)).
 
 `std/vec.tgn` builds `vec[order]` and `vec[text]` on these arrays
 ([Collections](collections.md)).
+
+## Arrays of arrays
+
+`arr(arr(int), n)` holds `n` *rows*, each an array of its own length
+(jagged or rectangular). Rows are linear elements like texts: the array
+starts empty and grows with `arr_push`, `g[i]` borrows a row in place,
+`replace(g, i, r)` swaps one out and `free(g)` frees every row. A row
+holds any copyable element (`int`, a fixed width like `u8`, `bool`,
+`float`, `str`, a copyable enum); rows of texts, records or other arrays
+are not supported.
+
+The checker tracks **every row's length**, so `g[i][j]` is proved in
+bounds from what the program checked or stored, and contracts and
+invariants speak about rows with `len(g[i])`. The rows' *contents* are
+not tracked: each read of a row sees unknown values.
+
+```tygin
+// A jagged triangle: row i has i + 1 cells.
+fn triangle(n: nat) -> (g: arr(arr(int), n))
+  ensures forall i :: 0 <= i && i < n ==> len(g[i]) == i + 1
+{
+  var g = arr_empty[T = arr(int)](n);
+  for i in 0..n
+    invariant len(g) == i && (forall k :: 0 <= k && k < i ==> len(g[k]) == k + 1)
+  {
+    g = arr_push(g, arr_new(i + 1, 0));
+  }
+  g
+}
+
+// Writes into rows change no length: the caller keeps what it knew.
+fn number_rows(g: &arr(arr(int), n)) {
+  for i in 0..n {
+    for j in 0..len(g[i]) {
+      g[i][j] = i;
+    }
+  }
+}
+
+fn first_or(r: &arr(int, m), d: int) -> int = if m > 0 { r[0] } else { d }
+
+fn main() {
+  let g = triangle(4);
+  number_rows(g);
+  println(g[3][3]);             // 3: len(g[3]) == 4 is still known
+  println(first_or(g[2], -1));  // 2: a row lent to a '&' parameter
+  let old = replace(g, 0, arr_new(5, 7));
+  println(len(old));  // 1
+  free(old);
+  println(g[0][4]);  // 7: the new row's length is known
+  free(g);
+}
+```
+
+- `g[i][j] = v` writes in place when `g` may be changed (owned, a `&`
+  parameter or a field of one; not a part of a borrowed value). It is
+  not a write of `g`'s lengths, so a loop that only writes into rows
+  keeps every `len(g[i])`, and so does a caller of a function that does.
+- `replace(g, i, r)` stores `len(r)` at `i` and gives back the old row
+  with its length; a function that replaces rows of a `&` parameter
+  tells its caller nothing about the new lengths unless its `ensures`
+  says so (`ensures len(g[i]) == k`).
+- In static expressions only `len(g)`, `len(g[i])` and `len(old(g)[i])`
+  are allowed: `g[i]` alone is "an array of arrays" there.
+- `arr(text, n)` is an array of rows of bytes: `len(names[i])` is
+  tracked the same way.
+- Records hold arrays of arrays (`rows: arr(arr(int), h)`, with
+  `len(s.rows[i])` in invariants), and `vec[arr(int)]` is a growable
+  array of rows ([Collections](collections.md)). A channel message
+  cannot be an array of arrays.

@@ -447,7 +447,7 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   `&` record's own fields. Otherwise rebuild
   the record in its impl.
 - `var` holds ints, bools, strs, enums, arrays, texts, lists, records,
-  function values (`own fn` too) and channel endpoints (not tuples). A record `var` changes by `r =
+  function values (`own fn` too), tuples and channel endpoints. A record `var` changes by `r =
   add(r, x);` (the call uses up the old one); `r.n` names its index `n`
   in invariants. A counted endpoint in a `var` keeps its count:
   `var tx = out; for i in 0..k invariant len(tx) == k - i { tx =
@@ -462,8 +462,12 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   parts are implicit indices), nested `((a, b), c)` and `let ((a, b), c)
   = e;`. A tuple holding an array/record/list is linear: take it apart
   with `let (..)` and use each part up (`_` drops only copyable parts).
-  No `var` tuples, no `&` tuples, no tuples in fields, arrays or
-  channels.
+  `t.0`, `t.1.0` read a part (a copy; a linear part only by `let (..)`),
+  and in invariants/contracts `t.0` is its value, `len(t.1)` an array
+  part's length. A `var` may hold a tuple, reassigned whole (`st = (st.1,
+  st.0 + st.1);`, `acc = step(acc);`): a loop forgets its parts except
+  what the invariant says about `st.0`, `st.1`. No `&` tuples (pass the
+  parts as `&` params), no tuples in fields, arrays or channels.
 - Arrays hold records and texts (`arr(order, n)`, `arr(text, n)`), but
   no value can fill every slot, so they start empty and grow:
   `var a = arr_empty[T = order](8); a = arr_push(a, new_order(1, 30));`,
@@ -473,13 +477,22 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   invariant proved for the new value),
   `let x = a[i];` is an error, `replace(a, i, v)` swaps one out, and
   `free(a)` frees all. Each read knows the record's invariant, not which
-  indices it had. Arrays cannot hold arrays. Array elements and channel
+  indices it had. Array elements and channel
   messages are written without indices (`arr(order, n)`, `sender[part]`,
   `sender[arr(int)]`); a message cannot be an array of records or texts.
+- Arrays of arrays: `arr(arr(int), n)` holds rows of any lengths (rows of
+  copyable elements: not `arr(arr(text))`). Build with `var g =
+  arr_empty[T = arr(int)](h); g = arr_push(g, arr_new(w, 0));`; `g[i][j]`
+  reads and `g[i][j] = v` writes in place, `len(g[i])` is the row's
+  length, `f(g[i])` lends a row to a `&arr(int, m)` param, `replace(g, i,
+  r)` swaps a row, `free(g)` frees all. Every row's length is tracked
+  (state it as `forall i :: 0 <= i && i < n ==> len(g[i]) == w`; writes
+  into rows keep it), the rows' contents are not (each read is unknown).
+  `vec[arr(int)]` works too (`vec_empty[T = arr(int)]()`).
 - Generic type arguments are index-free plain types (int, bool, str,
   float, enums, records, `text`, and arrays written without a length:
   `option[arr(int)]`, `keep[T = arr(int)]`; the length comes through as
-  an index, contents do not; no `vec[arr(int)]`: arrays hold no arrays).
+  an index, contents do not; `vec[arr(int)]` is a vec of rows).
   `option[text]`, `option[arr(int)]`, `result[order, E]`, `pair[order, int]`
   are linear like what they hold (free them or match them; no `Copy`),
   and so are `vec[order]`/`vec[text]`. Give type parameters bounds for what the body does:

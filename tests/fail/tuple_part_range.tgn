@@ -1,0 +1,6 @@
+// expect: 't' has 2 parts (t.0 to t.1)
+// Parts are numbered from 0.
+fn main() {
+  let t = (1, 2);
+  println(t.2);
+}

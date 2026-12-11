@@ -79,7 +79,9 @@ Comments are `// ...` and `/* ... */`.
 | `let f: own fn() -> int = \|\| { n = n + 1; n };` | an `own fn` may assign a captured scalar `var`: its own copy, kept between calls (nothing known about it at a call) | [State between calls](language/functions.md#state-between-calls) |
 | a `fn` where `own fn`/`once fn` is expected, an `own fn` where `once fn` is | converted (boxed); never the other way | [Converting between kinds](language/functions.md#converting-between-kinds) |
 | `option[fn() -> int]`, `vec[own fn(int) -> int]`, `keep[T = fn(int) -> int]` | function types as type arguments (plain: no indices or contract); `fn` is `Copy`, `own`/`once` make the instance linear | [Generics](language/functions.md#generics) |
-| `(T, U)`, `(a: T, b: U)` | a tuple: a result, a parameter or a `let`; nests; linear if a part is (named parts in results only) | [Records](language/records.md#tuples) |
+| `(T, U)`, `(a: T, b: U)` | a tuple: a result, a parameter, a `let` or a `var` (reassigned whole); nests; linear if a part is (named parts in results only); not borrowed | [Records](language/records.md#tuples) |
+| `t.0`, `t.1.0`, `len(t.1)` | a part of a tuple variable or parameter: a copy of a copyable part at run time, its value in contracts and invariants | [Records](language/records.md#tuples) |
+| `arr(arr(int), n)` | an array of rows of any lengths: `g[i][j]` reads and writes in place, `len(g[i])` is tracked (contents are not) | [Arrays](language/arrays.md#arrays-of-arrays) |
 | extern `h` | an opaque linear C handle (`extern type h drop "f"`) | [Calling C](language/ffi.md) |
 | `Self` | the impl's type, in a trait | [Traits](language/traits.md) |
 | `dyn Tr` | a trait object: linear, a value of any type with an impl of the (object-safe) trait `Tr`; `&dyn Tr` borrows | [Traits](language/traits.md#trait-objects) |
@@ -193,7 +195,7 @@ their length (`len(s)`, `s[i..j]`): `sorted(a[lo..hi])` passes `hi - lo` along.
 | Function | Meaning |
 |---|---|
 | `arr_new(n, v)` | `arr(T, n)` filled with `v` (`n >= 0` proved); `arr_new[T = u8](n, v)` for a fixed width; a payload-free variant of a linear enum fills every slot |
-| `arr_empty[T = E](cap)` | an empty `arr(E, 0)` with room for `cap` (`cap >= 0` proved); how arrays of records, texts and linear function values start ([Growable arrays](language/arrays.md#growable-arrays)) |
+| `arr_empty[T = E](cap)` | an empty `arr(E, 0)` with room for `cap` (`cap >= 0` proved); how arrays of records, texts, arrays and linear function values start ([Growable arrays](language/arrays.md#growable-arrays)) |
 | `arr_push(a, x)` | moves `a` and `x` in: `arr(T, n + 1)` with `x` at index `n` (the buffer doubles when full) |
 | `arr_pop(a)` | `(x, rest)`: the last element, moved out, and `arr(T, n - 1)` (`n > 0` proved) |
 | `len(a)` | the length (of arrays and texts; `len(tx)` of a counted endpoint in proofs) |

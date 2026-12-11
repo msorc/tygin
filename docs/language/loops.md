@@ -21,14 +21,15 @@ fn main() {
 ```
 
 - `var x = e;` declares a mutable local holding an `int`, `bool`, `str`,
-  `float`, enum, array, list (a linear enum), record, channel endpoint or
-  function value. A `var` array, list, record or endpoint stays linear:
+  `float`, enum, array, list (a linear enum), record, tuple, channel
+  endpoint or function value. A `var` array, list, record, linear tuple
+  or endpoint stays linear:
   it gets a new value only after the old one was used up (see [Arrays in
   `var`](arrays.md#arrays-in-var), [Lists in `var`](#lists-in-var),
   [Records in `var`](#records-in-var) and [Counted
   channels](concurrency.md#counted-channels) for endpoints, whose count
-  a loop invariant states as `len(tx)`). A tuple cannot be a `var`: take
-  it apart into `var`s.
+  a loop invariant states as `len(tx)`). A tuple `var` changes as a whole
+  and invariants name its parts `t.0`, `t.1` ([Tuples](records.md#tuples)).
 - `x = e;` assigns. Assigning to a `let` binding is an error.
 - `var k: nat = 0;` keeps `nat` on every assignment: each new value is
   proved `>= 0`, and loops may assume it.

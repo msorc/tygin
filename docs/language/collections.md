@@ -154,7 +154,7 @@ fn main() {
 
 ### Vectors of records and texts
 
-A `vec[order]` or `vec[text]` holds the records or texts themselves.
+A `vec[order]`, `vec[text]` or `vec[arr(int)]` holds the records, texts or arrays themselves.
 They are linear, so they move in (`vec_push`) and out (`vec_pop`,
 `vec_try_pop`, `vec_replace`) and are read **in place** through
 `v.data`, which is an `arr(order, n)` of exactly the elements
