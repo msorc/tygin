@@ -1162,6 +1162,11 @@ func (g *gen) call(e *syntax.CallE) string {
 			p += "float"
 		case syntax.RArr:
 			p += "text"
+			if isFmt(e.Args[0]) { // a temporary: freed after printing
+				g.counter++
+				return fmt.Sprintf("({ tl_text p_%d = %s; tl_unit r_%d = %s(p_%d); free(p_%d.data); r_%d; })",
+					g.counter, args[0], g.counter, p, g.counter, g.counter, g.counter)
+			}
 		default:
 			p += "int"
 		}

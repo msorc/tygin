@@ -1115,6 +1115,25 @@ func (p *printer) bare(e syntax.Expr) {
 			p.expr(e.X)
 		}
 	case *syntax.CallE:
+		if e.Fmt != nil {
+			p.write(`f"`)
+			k := 0
+			for _, part := range e.Fmt {
+				if !part.Hole {
+					p.write(fmtLit(part.Lit))
+					continue
+				}
+				p.write("{")
+				p.expr(e.Args[k])
+				k++
+				if part.Spec != "" {
+					p.write(":" + part.Spec)
+				}
+				p.write("}")
+			}
+			p.write(`"`)
+			break
+		}
 		p.write(e.Name)
 		p.staticArgs(e.StaticArgs)
 		if !e.Bare {
@@ -1392,6 +1411,12 @@ func (p *printer) selectExpr(m *syntax.SelectE) {
 	p.nl()
 	p.write("}")
 	p.lastLine = end.Line
+}
+
+// fmtLit spells a literal piece of an f-text.
+func fmtLit(s string) string {
+	q := quote(s)
+	return strings.NewReplacer("{", "{{", "}", "}}").Replace(q[1 : len(q)-1])
 }
 
 func quote(s string) string {

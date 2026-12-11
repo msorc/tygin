@@ -1,0 +1,5 @@
+// expect: this temporary text would be leaked
+fn main() {
+	let n = 3;
+	println(f"outer {f"inner {n}"}");
+}

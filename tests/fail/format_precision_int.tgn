@@ -1,0 +1,5 @@
+// expect: a precision like ':.2' applies only to floats
+fn main() {
+	let n = 1;
+	println(f"n is {n:.2}");
+}

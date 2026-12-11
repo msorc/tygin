@@ -58,6 +58,10 @@ it maps each message to its usual fix and lists debugging moves
   `to_int(x)` (truncates, saturates, NaN is 0). Math: `sqrt`, `pow`, `exp`,
   `log`, `sin`, `cos`, `tan`, `atan2`, `round`, `pi()`, `parse_float(t)`,
   `float_to_text(x)`; `random_int(lo, hi)` needs `lo < hi` proved.
+- **Formatting**: `println(f"total {n}, mean {m:.2}")`. `f"..."` is an
+  owned `text` (free it, or pass it straight to `print`/`println`/
+  `write_text`, which free it); holes take int, float, bool, str,
+  borrowed texts and simple enums, not records or arrays.
 - **Contracts are the only interface.** A caller knows a callee's
   `requires` (which it must prove), its `ensures` and its result type,
   and nothing about its body. `fn inc(x: int) -> int = x + 1` tells the

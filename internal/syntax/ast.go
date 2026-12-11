@@ -119,6 +119,9 @@ type (
 		// checked or trusted fn whose index could not be proved in
 		// bounds: the C code tests it at run time.
 		RTCheck bool
+		// Fmt is set for an interpolated text f"...": Name is FmtName and
+		// Args are the holes' expressions, in order.
+		Fmt []FmtPart
 	}
 	IndexE struct {
 		Node

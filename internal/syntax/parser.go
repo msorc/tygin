@@ -17,6 +17,7 @@ type parser struct {
 	// (a result fn type with a contract is written in parentheses).
 	noClauses bool
 	lay       *Layout
+	aliases   map[string]bool // aliases of qualified imports (see qualify)
 }
 
 // Parse lexes and parses a whole program.
@@ -118,21 +119,26 @@ func (p *parser) qualify(ims []Import) {
 			aliases[im.Alias] = true
 		}
 	}
+	p.aliases = aliases
 	if len(aliases) == 0 {
 		return
 	}
-	toks := append([]Token(nil), p.toks[:p.i]...)
-	for i := p.i; i < len(p.toks); i++ {
-		t := p.toks[i]
+	p.toks = append(append([]Token(nil), p.toks[:p.i]...), qualifyToks(p.toks[p.i:], aliases)...)
+}
+
+func qualifyToks(in []Token, aliases map[string]bool) []Token {
+	var toks []Token
+	for i := 0; i < len(in); i++ {
+		t := in[i]
 		afterDot := len(toks) > 0 && toks[len(toks)-1].Kind == Punct && toks[len(toks)-1].Text == "."
-		if t.Kind == Ident && aliases[t.Text] && !afterDot && i+2 < len(p.toks) &&
-			p.toks[i+1].Kind == Punct && p.toks[i+1].Text == "." && p.toks[i+2].Kind == Ident {
-			t.Text += "." + p.toks[i+2].Text
+		if t.Kind == Ident && aliases[t.Text] && !afterDot && i+2 < len(in) &&
+			in[i+1].Kind == Punct && in[i+1].Text == "." && in[i+2].Kind == Ident {
+			t.Text += "." + in[i+2].Text
 			i += 2
 		}
 		toks = append(toks, t)
 	}
-	p.toks = toks
+	return toks
 }
 
 func (p *parser) program() (prog *Program, err *diag.Error) {
@@ -1013,6 +1019,9 @@ func (p *parser) primary() Expr {
 			spelling = t.Raw
 		}
 		return &FloatE{Node: Node{Pos: t.Pos}, Val: v, Text: spelling}
+	case t.Kind == FmtLit:
+		p.next()
+		return p.fmtLit(t)
 	case t.Kind == StrLit:
 		p.next()
 		return &StrE{Node: Node{Pos: t.Pos}, Val: t.Text}

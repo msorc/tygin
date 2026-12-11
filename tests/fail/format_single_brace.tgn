@@ -1,0 +1,4 @@
+// expect: single '}' in f-text literal
+fn main() {
+	println(f"a } b");
+}
