@@ -1,0 +1,15 @@
+// expect: assertion may not hold
+// An empty range runs no iteration: the counter ends at lo, not at hi,
+// so the invariant is known at lo only.
+fn count(lo: int, hi: int) -> int {
+  var c = 0;
+  for i in lo..hi invariant c == i - lo {
+    c = c + 1;
+  }
+  assert c == hi - lo;
+  c
+}
+
+fn main() {
+  println(count(1, 4));
+}

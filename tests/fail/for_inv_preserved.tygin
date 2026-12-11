@@ -1,0 +1,8 @@
+// expect: the loop invariant may not be preserved by the loop body
+fn main() {
+  var s = 0;
+  for i in 0..10 invariant s == i {
+    s = s + 2;
+  }
+  println(s);
+}

@@ -813,6 +813,8 @@ func (p *printer) stmt(s syntax.Stmt, lastNoResult bool, nxt any) {
 		p.write(";")
 	case *syntax.WhileS:
 		p.while(s)
+	case *syntax.ForS:
+		p.forLoop(s)
 	case *syntax.BreakS:
 		p.write("break;")
 	case *syntax.ContinueS:
@@ -847,6 +849,32 @@ func (p *printer) while(s *syntax.WhileS) {
 	p.indent++
 	for i, c := range cl {
 		p.flush(exprs[i].Info().Pos)
+		p.nl()
+		p.write(c)
+	}
+	p.indent--
+	p.flush(s.Body.Pos)
+	p.nl()
+	p.block(s.Body, true)
+}
+
+func (p *printer) forLoop(s *syntax.ForS) {
+	head := "for " + s.Var + " in " + p.flatExpr(s.Lo) + ".." + p.flatExpr(s.Hi)
+	var cl []string
+	for _, inv := range s.Invs {
+		cl = append(cl, "invariant "+p.flatExpr(inv))
+	}
+	one := strings.Join(append([]string{head}, cl...), " ")
+	if len(cl) == 0 || (p.fits(one+" {") && !p.hasComment(s.Invs[0].Info().Pos, s.Body.Pos) &&
+		s.Invs[0].Info().Pos.Line == s.Pos.Line) {
+		p.write(one + " ")
+		p.block(s.Body, true)
+		return
+	}
+	p.write(head)
+	p.indent++
+	for i, c := range cl {
+		p.flush(s.Invs[i].Info().Pos)
 		p.nl()
 		p.write(c)
 	}

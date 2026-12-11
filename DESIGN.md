@@ -252,7 +252,11 @@ can still hold a worker for a disk access.
    false, and after the loop a fresh "exit" index picks the normal exit
    (invariant and `!cond`) or one of the breaks. `var` arrays are done:
    linear, refilled only after the old array is used up, and havocked
-   (length and contents) by a loop that reassigns them.
+   (length and contents) by a loop that reassigns them. Counted `for i
+   in lo..hi` loops are done: checked by the same code as `var i = lo;
+   while i < hi invariant lo <= i <= max(lo, hi) && I decreases hi - i`
+   with `i` immutable in the body and stepped by the loop (also at
+   `continue`), the bounds evaluated once, and a C `for` loop.
 4. **Green threads**: done. An M:N scheduler in a small C runtime (one
    worker per core, per-worker deques with stealing, `ucontext` tasks on
    lazily committed `mmap` stacks with guard pages). Tasks start with

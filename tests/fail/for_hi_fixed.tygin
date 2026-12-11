@@ -1,0 +1,11 @@
+// expect: assertion may not hold
+// hi is evaluated once: growing n in the body does not extend the loop.
+fn main() {
+  var n = 2;
+  var c = 0;
+  for i in 0..n invariant c == i {
+    n = n + 1;
+    c = c + 1;
+  }
+  assert c == 4;
+}

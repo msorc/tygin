@@ -82,6 +82,10 @@ func (fs *fstate) assign(s *syntax.AssignS) {
 	if fs.erased > 0 {
 		errf(s.Pos, "erased code (an assert or a lemma argument) cannot assign to '%s': it never runs", s.Name)
 	}
+	if b.counter {
+		throw(diag.Errorf(s.Pos, "'%s' cannot be assigned: it is the counter of a 'for' loop, which steps it by itself", s.Name).
+			Note("use a 'while' loop to step it another way, or copy it first: 'var j = %s;'", s.Name))
+	}
 	if !b.mutable {
 		throw(diag.Errorf(s.Pos, "'%s' cannot be assigned: it was bound with 'let'", s.Name).
 			Note("declare it with 'var %s = ...' to make it mutable", s.Name))
@@ -428,40 +432,99 @@ func (fs *fstate) while(s *syntax.WhileS) {
 	if fs.ghost && s.Decreases == nil {
 		errf(s.Pos, "a loop in a lemma needs a 'decreases' clause to show it terminates")
 	}
+	cond := func() static.Term {
+		assigns, wrote, consumed := fs.assigns, len(fs.wrote), len(fs.consumed)
+		c := fs.wantBool(s.Cond, fs.infer(s.Cond))
+		if len(fs.consumed) != consumed {
+			errf(s.Cond.Info().Pos, "a loop condition runs many times, so it cannot use up a linear value")
+		}
+		if fs.assigns != assigns {
+			errf(s.Cond.Info().Pos, "a loop condition cannot assign to a 'var'")
+		}
+		if len(fs.wrote) != wrote {
+			errf(s.Cond.Info().Pos, "a loop condition cannot write into an array")
+		}
+		return c
+	}
+	fs.loopStmt(cond, s.Invs, s.Decreases, s.Body, nil)
+}
+
+// forCtr is the counter of a 'for' loop: its binding and its bounds.
+type forCtr struct {
+	b      *binding
+	lo, hi static.Term
+}
+
+// forLoop checks 'for i in lo..hi invariant I { body }' as the loop
+//
+//	var i = lo;
+//	while i < hi invariant lo <= i && i <= max(lo, hi) && I decreases hi - i { body; i = i + 1; }
+//
+// where only the loop steps i ('continue' steps it too). lo and hi are
+// evaluated once. The measure needs no proof: every iteration adds 1 to
+// i and i < hi holds in the body. On a normal exit i == max(lo, hi), so
+// the user invariant holds at hi when the range is not empty; when it
+// is empty, it holds at lo (it is proved there on entry), and the vars
+// keep only what the invariant says, as after a 'while'.
+func (fs *fstate) forLoop(s *syntax.ForS) {
+	lo := fs.wantInt(s.Lo, fs.infer(s.Lo))
+	hi := fs.wantInt(s.Hi, fs.infer(s.Hi))
+	if prev := fs.lookupBinding(s.Var); prev != nil && fs.mustUse(prev) {
+		fs.report(diag.Errorf(s.VarPos, "this 'for' shadows '%s' while it is still live", s.Var).
+			Note("the previous '%s' (%s) would leak; use it up first or pick another name", s.Var, shape(prev.ty)))
+		fs.setLenient(prev)
+	}
+	outer := fs.scope
+	defer func() { fs.scope = outer }()
+	b := fs.bind(s.Var, TyInt{lo}, false, s.VarPos)
+	b.counter = true
+	fs.loopStmt(nil, s.Invs, nil, s.Body, &forCtr{b: b, lo: lo, hi: hi})
+}
+
+// loopStmt checks a loop: a 'while' (cond evaluates its condition) or a
+// 'for' (ctr is its counter, in scope, bound to lo).
+func (fs *fstate) loopStmt(cond func() static.Term, invs []syntax.Expr, dec syntax.Expr, body *syntax.BlockE, ctr *forCtr) {
 	conv := func(e syntax.Expr) static.Term {
 		fs.pure(e)
 		t := conv(e, fs.look, nil)
 		wantSort(e, t, static.SBool)
 		return t
 	}
+	var entryNotes []string
+	if ctr != nil {
+		entryNotes = []string{fmt.Sprintf("when the loop starts '%s' is the lower bound, %s", ctr.b.name, ctr.lo)}
+	}
 	// 1. The invariant holds on entry.
-	for _, inv := range s.Invs {
-		fs.prove(conv(inv), inv.Info().Pos, "the loop invariant may not hold when the loop starts")
+	for _, inv := range invs {
+		fs.prove(conv(inv), inv.Info().Pos, "the loop invariant may not hold when the loop starts", entryNotes...)
 	}
 	// 2. Forget what the loop may change, keeping the invariant.
 	names := map[string]bool{}
-	fs.c.assignedIn(s.Body, names)
+	fs.c.assignedIn(body, names)
 	re := map[string]bool{}
-	reassignedIn(s.Body, re)
+	reassignedIn(body, re)
 	for _, b := range fs.mutables() {
 		if names[b.name] {
 			fs.havoc(b, re[b.name])
 		}
 	}
-	for _, inv := range s.Invs {
+	var iv static.Term
+	if ctr != nil {
+		// The counter at the head: lo <= i <= max(lo, hi).
+		iv = fs.fresh(ctr.b.name, static.SInt)
+		ctr.b.ty = TyInt{iv}
+		top := static.Ite(static.Bin("<=", ctr.lo, ctr.hi), ctr.hi, ctr.lo)
+		fs.assume(static.And(static.Bin("<=", ctr.lo, iv), static.Bin("<=", iv, top)))
+	}
+	for _, inv := range invs {
 		fs.assume(conv(inv))
 	}
 	start := copyConsumed(fs.consumed)
-	assigns, wrote := fs.assigns, len(fs.wrote)
-	c := fs.wantBool(s.Cond, fs.infer(s.Cond))
-	if len(fs.consumed) != len(start) {
-		errf(s.Cond.Info().Pos, "a loop condition runs many times, so it cannot use up a linear value")
-	}
-	if fs.assigns != assigns {
-		errf(s.Cond.Info().Pos, "a loop condition cannot assign to a 'var'")
-	}
-	if len(fs.wrote) != wrote {
-		errf(s.Cond.Info().Pos, "a loop condition cannot write into an array")
+	var c static.Term
+	if ctr != nil {
+		c = static.Bin("<", iv, ctr.hi)
+	} else {
+		c = cond()
 	}
 	// 3. One arbitrary iteration preserves the invariant and makes
 	// progress, on every path that goes on to the next iteration.
@@ -472,32 +535,47 @@ func (fs *fstate) while(s *syntax.WhileS) {
 		saved[k] = b.ty
 	}
 	fs.assume(c)
+	if ctr != nil {
+		fs.recordBind(ctr.b.name, ctr.b.ty, ctr.b.ty, ctr.b.pos)
+	}
 	var before static.Term
-	if s.Decreases != nil {
-		before = conv0(s.Decreases, fs)
+	if dec != nil {
+		before = conv0(dec, fs)
 	}
 	l := &loopCtx{muts: muts, start: start, scope: fs.scope, mark: mark}
 	l.end = func(at string) {
-		for _, inv := range s.Invs {
-			fs.prove(conv(inv), inv.Info().Pos, "the loop invariant may not be preserved by the loop body",
-				"it must hold again at the end of every iteration"+at)
+		// The invariant speaks of the names outside the body, even at a
+		// 'continue' in a block that shadows one of them.
+		inner := fs.scope
+		fs.scope = l.scope
+		defer func() { fs.scope = inner }()
+		var notes []string
+		if ctr != nil {
+			// The loop steps the counter before the next iteration.
+			ctr.b.ty = TyInt{static.Bin("+", iv, static.Int(1))}
+			defer func() { ctr.b.ty = TyInt{iv} }()
+			notes = append(notes, fmt.Sprintf("the next iteration has '%s' one larger", ctr.b.name))
 		}
-		if s.Decreases != nil {
-			after := conv0(s.Decreases, fs)
-			fs.prove(static.And(static.Bin(">=", before, static.Int(0)), static.Bin("<", after, before)), s.Decreases.Info().Pos,
+		for _, inv := range invs {
+			fs.prove(conv(inv), inv.Info().Pos, "the loop invariant may not be preserved by the loop body",
+				append([]string{"it must hold again at the end of every iteration" + at}, notes...)...)
+		}
+		if dec != nil {
+			after := conv0(dec, fs)
+			fs.prove(static.And(static.Bin(">=", before, static.Int(0)), static.Bin("<", after, before)), dec.Info().Pos,
 				"cannot show this loop terminates",
 				fmt.Sprintf("each iteration must keep the 'decreases' measure >= 0 and shrink it: %s < %s", after, before)+at)
 		}
 	}
 	outer, wasDead := fs.loop, fs.dead
 	fs.loop = l
-	bt := fs.infer(s.Body)
+	bt := fs.infer(body)
 	fs.loop = outer
 	if _, ok := bt.(TyUnit); !ok {
-		errf(s.Body.Pos, "a loop body must produce unit, but this one produces %s", shape(bt))
+		errf(body.Pos, "a loop body must produce unit, but this one produces %s", shape(bt))
 	}
 	if !fs.dead {
-		fs.loopLinear(l, s.Body.Pos)
+		fs.loopLinear(l, body.Pos)
 		l.end("")
 	}
 	// 4. After the loop: the invariant and the negated condition, or the
@@ -505,18 +583,23 @@ func (fs *fstate) while(s *syntax.WhileS) {
 	fs.hyps = fs.hyps[:mark]
 	fs.consumed = start
 	fs.dead = wasDead
+	done := static.Not(c)
+	if ctr != nil {
+		// A normal exit leaves the counter at max(lo, hi).
+		done = static.Eq(iv, static.Ite(static.Bin("<=", ctr.lo, ctr.hi), ctr.hi, ctr.lo))
+	}
 	if len(l.exits) == 0 {
 		for k, b := range muts {
 			b.ty = saved[k]
 		}
-		fs.assume(static.Not(c))
+		fs.assume(done)
 		return
 	}
 	// 'exit' says how the loop ended: 0 normally, i at the i-th break.
 	exit := fs.fresh("exit", static.SInt)
 	k := int64(len(l.exits))
 	fs.assume(static.And(static.Bin(">=", exit, static.Int(0)), static.Bin("<=", exit, static.Int(k))))
-	fs.assume(static.Implies(static.Eq(exit, static.Int(0)), static.Not(c)))
+	fs.assume(static.Implies(static.Eq(exit, static.Int(0)), done))
 	for i, st := range l.exits {
 		fs.assume(static.Implies(static.Eq(exit, static.Int(int64(i+1))), st.facts))
 	}

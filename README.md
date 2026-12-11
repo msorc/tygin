@@ -75,6 +75,7 @@ go test ./...
 | Permutations | `import "../apps/lib/mset"`; `ensures sorted(a, n) && perm(a, old(a), n)`, proved with `swap` and multiset lemmas |
 | Overflow safety | `tygin check --check-overflow` proves no runtime int arithmetic overflows int64 |
 | Loops | `var i = 0; while i < n invariant i <= n decreases n - i { ...; i = i + 1; }`, with `break` and `continue` |
+| Counted loops | `for i in 0..n invariant s >= 0 { ... }`: bounds evaluated once, `i` immutable and stepped by the loop, bounds invariant and termination supplied; after the loop the invariants hold at `i == n` (for `n >= 0`) |
 | Growing buffers | `var buf = arr_new(4, 0); ... buf = grow(buf);`: a `var` can hold an array, which stays linear |
 | Generics | `fn last[T: type](a: &arr(T, n)) -> T requires n > 0`, with `T` inferred, or `last[T = int](a)`; checked and compiled once per type (monomorphization) |
 | Green threads | `spawn worker(chunk, clone(tx));` with linear `sender[T]`/`receiver[T]` channels; arrays move into tasks, so no data races; M:N work-stealing runtime |

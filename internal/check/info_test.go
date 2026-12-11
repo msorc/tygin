@@ -33,6 +33,13 @@ fn sum(a: &arr(int, n)) -> int {
   }
   s
 }
+fn total(a: &arr(int, n)) -> int {
+  var s = 0;
+  for i in 0..n {
+    s = s + a[i];
+  }
+  s
+}
 `
 	prog, perr := syntax.Parse(src)
 	if perr != nil {
@@ -79,6 +86,12 @@ fn sum(a: &arr(int, n)) -> int {
 	// havocked value of i.
 	if got := at(18, 15); !strings.Contains(got, "0 <= i") || !strings.Contains(got, "i < n") {
 		t.Errorf("facts in the loop at 18:15: %q", got)
+	}
+	// A 'for' counter: its range, at the binding and at a use.
+	for _, p := range [][2]int{{25, 7}, {26, 15}} {
+		if got := at(p[0], p[1]); !strings.Contains(got, "i: int(i)") || !strings.Contains(got, "0 <= i") || !strings.Contains(got, "i < n") {
+			t.Errorf("facts of the for counter at %d:%d: %q", p[0], p[1], got)
+		}
 	}
 	var names []string
 	for _, b := range info.Bindings("") {

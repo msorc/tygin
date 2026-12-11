@@ -1,0 +1,14 @@
+// expect: array index may be out of bounds
+fn total(a: &arr(int, n)) -> int {
+  var s = 0;
+  for i in 0..n + 1 {
+    s = s + a[i];
+  }
+  s
+}
+
+fn main() {
+  let a = arr_new(3, 1);
+  println(total(a));
+  free(a);
+}

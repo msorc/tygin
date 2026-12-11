@@ -909,6 +909,8 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 		fs.assign(s)
 	case *syntax.WhileS:
 		fs.while(s)
+	case *syntax.ForS:
+		fs.forLoop(s)
 	case *syntax.BreakS:
 		fs.jump(s.Pos, false)
 	case *syntax.ContinueS:

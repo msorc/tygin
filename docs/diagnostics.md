@@ -74,6 +74,8 @@ Common messages:
 | `assigning to 'buf' would leak the array it holds` | A `var` array gets a new array before the old one was freed or moved |
 | `assigning to 'cur' would leak the list it holds` | A `var` list gets a new list before the old one was matched, freed or moved |
 | `'cur' is used up inside the loop, which may run many times` | A loop body matched or freed an outside list or array without giving the `var` a new one |
+| `'i' cannot be assigned: it is the counter of a 'for' loop` | A `for` body assigned its counter; copy it into a `var`, or use `while` |
+| `a 'for' loop needs no 'decreases'` | `for` loops always end; their measure is `hi - i` |
 | `'p' borrows a list, so it can only be set to another borrowed list` | A `var` set from a `&` parameter was given an owned value |
 | `'cur.n' is an index of 'cur': it exists only in proofs` | An enum index was used as a runtime value |
 | `tygin: stack overflow` (at runtime) | Recursion deeper than `main`'s stack (`TYGIN_STACK`, default 1 GiB) |

@@ -241,6 +241,8 @@ func (c *cloner) stmt(s Stmt) Stmt {
 		return &SpawnS{Pos: s.Pos, Call: c.expr(s.Call).(*CallE)}
 	case *WhileS:
 		return &WhileS{Pos: s.Pos, Cond: c.expr(s.Cond), Invs: c.exprs(s.Invs), Decreases: c.expr(s.Decreases), Body: c.expr(s.Body).(*BlockE)}
+	case *ForS:
+		return &ForS{Pos: s.Pos, Var: s.Var, VarPos: s.VarPos, Lo: c.expr(s.Lo), Hi: c.expr(s.Hi), Invs: c.exprs(s.Invs), Body: c.expr(s.Body).(*BlockE)}
 	case *LetRecS:
 		return &LetRecS{Pos: s.Pos, Type: s.Type, Fields: append([]FieldPat(nil), s.Fields...), Val: c.expr(s.Val)}
 	}

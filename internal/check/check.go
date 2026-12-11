@@ -278,6 +278,7 @@ type binding struct {
 	mutable  bool // declared with 'var'
 	nat      bool // a 'var' annotated nat: stays >= 0
 	view     bool // a payload bound by a borrowed 'match': read-only
+	counter  bool // the counter of a 'for' loop: immutable, stepped by the loop
 
 	// lent: borrowed from a '&' parameter (directly, through fields
 	// bound by matching it, or by a 'var' stepping through it), so the
@@ -704,6 +705,13 @@ func walkExpr(e syntax.Expr, f func(syntax.Expr)) {
 					walkExpr(inv, f)
 				}
 				walkExpr(s.Decreases, f)
+				walkExpr(s.Body, f)
+			case *syntax.ForS:
+				walkExpr(s.Lo, f)
+				walkExpr(s.Hi, f)
+				for _, inv := range s.Invs {
+					walkExpr(inv, f)
+				}
 				walkExpr(s.Body, f)
 			}
 		}

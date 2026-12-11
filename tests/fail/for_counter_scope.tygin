@@ -1,0 +1,8 @@
+// expect: unknown variable 'i'
+fn main() {
+  var s = 0;
+  for i in 0..3 {
+    s = s + i;
+  }
+  println(i);
+}

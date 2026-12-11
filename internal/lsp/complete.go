@@ -80,7 +80,7 @@ const (
 )
 
 var completionKeywords = []string{
-	"fn", "lemma", "axiom", "spec", "let", "var", "if", "else", "match", "while",
+	"fn", "lemma", "axiom", "spec", "let", "var", "if", "else", "match", "while", "for", "in",
 	"invariant", "decreases", "requires", "ensures", "assert", "forall", "exists",
 	"type", "enum", "impl", "where", "import", "spawn", "true", "false",
 	"int", "bool", "nat", "str", "unit", "arr", "text", "file",

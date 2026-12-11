@@ -1,0 +1,113 @@
+// Counted loops: 'for i in lo..hi { ... }' runs i = lo, lo + 1, ...,
+// hi - 1. The bounds are computed once, i cannot be assigned, and the
+// checker supplies 'lo <= i < hi' in the body and the termination
+// measure, so only the interesting invariants are written.
+
+// After the loop the invariant holds at i == n: the whole array is set.
+fn fill(a: &arr(int, n), v: int)
+  ensures forall k :: 0 <= k && k < n ==> a[k] == v
+{
+  for i in 0..n invariant forall k :: 0 <= k && k < i ==> a[k] == v {
+    a[i] = v;
+  }
+}
+
+// Gauss: an invariant over i gives the closed form after the loop.
+fn triangle(n: nat) -> (r: int) ensures 2 * r == n * (n + 1) {
+  var acc = 0;
+  for k in 1..n + 1 invariant 2 * acc == (k - 1) * k {
+    acc = acc + k;
+  }
+  acc
+}
+
+// 'continue' steps the counter too.
+fn count_positive(a: &arr(int, n)) -> (c: int) ensures 0 <= c && c <= n {
+  var c = 0;
+  for i in 0..n invariant 0 <= c && c <= i {
+    if a[i] <= 0 {
+      continue;
+    }
+    c = c + 1;
+  }
+  c
+}
+
+// 'break' leaves the loop with its own facts.
+fn index_of(a: &arr(int, n), x: int) -> (r: int)
+  ensures r == -1 || (0 <= r && r < n && a[r] == x)
+{
+  var r = -1;
+  for i in 0..n invariant r == -1 {
+    if a[i] == x {
+      r = i;
+      break;
+    }
+  }
+  r
+}
+
+// Any int bounds; an empty range runs no iteration.
+fn sum_range(lo: int, hi: int) -> int {
+  var s = 0;
+  for i in lo..hi {
+    s = s + i;
+  }
+  s
+}
+
+// Nested loops, the inner range depending on the outer counter.
+fn pairs(n: nat) -> (p: int) ensures p >= 0 {
+  var p = 0;
+  for i in 0..n invariant p >= 0 {
+    for j in i + 1..n invariant p >= 0 {
+      p = p + 1;
+    }
+  }
+  p
+}
+
+// The bound is evaluated once: growing 'limit' does not extend the loop.
+fn fixed_bound() -> (c: int) ensures c == 3 {
+  var limit = 3;
+  var c = 0;
+  for i in 0..limit invariant c == i {
+    limit = limit + 1;
+    c = c + 1;
+  }
+  c
+}
+
+// Generic code and copies of the counter.
+fn reversed[T: type](a: &arr(T, n), b: &arr(T, n)) {
+  for i in 0..n {
+    let j = n - 1 - i;
+    b[j] = a[i];
+  }
+}
+
+fn main() {
+  let a = arr_new(6, 0);
+  fill(a, 2);
+  assert a[5] == 2;
+  for i in 0..6 {
+    a[i] = i * i - 4;
+  }
+  println(triangle(10));
+  println(count_positive(a));
+  println(index_of(a, 5));
+  println(index_of(a, 7));
+  println(sum_range(3, 7));
+  println(sum_range(7, 3));
+  println(pairs(5));
+  println(fixed_bound());
+  let b = arr_new(6, 0);
+  reversed(a, b);
+  for i in 0..6 {
+    print(b[i]);
+    print(" ");
+  }
+  println();
+  free(b);
+  free(a);
+}

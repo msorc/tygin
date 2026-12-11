@@ -268,6 +268,18 @@ type WhileS struct {
 	Body      *BlockE
 }
 
+// ForS: for i in lo..hi invariant I { body }. lo and hi are evaluated
+// once, before the loop; i runs over lo, lo+1, ..., hi-1 and is bound
+// (immutable) in the body only.
+type ForS struct {
+	Pos    diag.Pos
+	Var    string
+	VarPos diag.Pos
+	Lo, Hi Expr
+	Invs   []Expr
+	Body   *BlockE
+}
+
 // BreakS leaves the innermost loop: break;  ContinueS starts its next
 // iteration: continue;
 type (
@@ -281,6 +293,7 @@ func (s *ContinueS) StmtPos() diag.Pos { return s.Pos }
 func (s *VarS) StmtPos() diag.Pos    { return s.Pos }
 func (s *AssignS) StmtPos() diag.Pos { return s.Pos }
 func (s *WhileS) StmtPos() diag.Pos  { return s.Pos }
+func (s *ForS) StmtPos() diag.Pos    { return s.Pos }
 
 func (s *LetTupS) StmtPos() diag.Pos { return s.Pos }
 func (s *LetRecS) StmtPos() diag.Pos { return s.Pos }

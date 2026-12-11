@@ -1,0 +1,6 @@
+// expect: a 'for' loop needs no 'decreases'
+fn main() {
+  for i in 0..3 decreases 3 - i {
+    println(i);
+  }
+}

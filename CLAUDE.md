@@ -250,6 +250,19 @@ whole programs.
   outside linear values (`loopLinear`; a var array used up and refilled
   in one iteration is fine). A var reassigned in the body (`reassignedIn`)
   that holds an array gets a fresh length and contents at the head.
+- `for i in lo..hi invariant I { body }` (`syntax.ForS`, `forLoop`):
+  lo and hi are inferred once, then `i` is bound (`binding.counter`:
+  immutable, `assign` says so) in a scope around the body and
+  `loopStmt`, shared with `while`, runs with a `forCtr`: entry proves
+  `I` with `i = lo`; the head makes `i` fresh with `lo <= i <= max(lo,
+  hi)`; the condition is `i < hi`; `l.end` (body end and `continue`)
+  proves `I` with `i` set to `i + 1`; no measure proof (it is `hi - i`,
+  always shrinking); the normal exit assumes `i == max(lo, hi)`. `l.end`
+  converts invariants in the loop's outer scope (`l.scope`), so a name
+  shadowed in the body at a `continue` still means the outer one. cgen
+  emits `{ lo_N = lo; hi_N = hi; for (i = lo_N; i < hi_N; i++) { ... } }`.
+  `in` is not a keyword (the parser checks the identifier), `..` is a
+  token.
 - `break`/`continue` (`fs.jump`, `fs.loop` = `loopCtx`): `checkJumps`
   first rejects them outside loops, inside expressions and before dead
   code. A `break` records `exitState` (the facts `fs.hyps[l.mark:]` and
@@ -492,6 +505,7 @@ fn div(a: int, b: int) -> reply(b != 0) = if b == 0 { Fail(1) } else { Done(a / 
 fn div_nz(a: int, b: int) -> int requires b != 0 = match div(a, b) { Done(v) => v }  // no Fail arm needed
 fn sum(a: &arr(int, n)) -> int { var i = 0; var s = 0; while i < n invariant 0 <= i && i <= n decreases n - i { s = s + a[i]; i = i + 1; } s }
 while i < n invariant 0 <= i && i <= n decreases n - i { if a[i] == x { break; } i = i + 1; }   // after: !(i < n) or a[i] == x
+for i in 0..n invariant forall k :: 0 <= k && k < i ==> a[k] == 0 { a[i] = 0; }   // after (n >= 0): the invariant at i == n
 var buf = arr_new(4, 0); ... if size == len(buf) { buf = grow(buf); } ... free(buf);   // var arrays stay linear
 fn last[T: type](a: &arr(T, n)) -> T requires n > 0 = a[n - 1]       // last(colors), last[T = int](xs)
 type ranks(k) requires k > 0 && sorted(top, k) { top: arr(int, k) }   // invariant over a field's contents
@@ -531,7 +545,7 @@ Built-ins: `arr_new(n, v)`, `free(a)` (arrays, records and linear enums), `len(a
 (or `T = arr(int)`, `T = text`), `send(tx, v)` (dropped if the receiver is closed), `recv(rx)` (exit 3 if no
 sender is left and it is empty), `clone(tx)`, `close(e)`; counted: `channel[T = int, n = k](cap)`,
 `clone[n = j](tx)`, `len(tx)` (static only);
-statement `spawn f(args);`; expression `select { x = recv(rx) => e,
+statements `spawn f(args);`, `for i in lo..hi invariant I { }`; expression `select { x = recv(rx) => e,
 send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`. Comments: `//` and `/* */`. Int literals allow `_`.
 
 ## Known gaps (milestone 3)
@@ -561,6 +575,10 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`. Comments:
   variant test `x == V` with a payload-free `V`.
   `break` and `continue` are statements only (not inside expressions), and
   a `break` cannot use up an outside linear value (free it after the loop).
+  `for` counts up by 1 only (no step, no reverse ranges, no iteration
+  over arrays or lists). Its invariants are proved at `lo` even when the
+  range is empty, and after the loop they are known at `max(lo, hi)`;
+  vars it assigns are havocked even when it runs no iteration.
 - Type arguments carry no indices; indices flow through `T` only when a
   result is (syntactically) one of the inputs, a payload/field of one, or
   built from them (`passthru.go`). Computed results (`x + 1`), array
@@ -631,7 +649,7 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`. Comments:
    tracked through records (`examples/records_mut.tygin`). Next: contents
    through enum payloads and generic record fields.
 3. ~~`while` loops with `invariant` and `decreases`~~ (done: `var`, `x = e`,
-   `while`).
+   `while`, counted `for i in lo..hi`).
 4. ~~Green threads~~ (done: `spawn`, `channel/send/recv/clone/close`, M:N
    work-stealing runtime in `cgen/runtime.go`, an epoll/poll(2) poller for
    any fd (stdin for `read_int`/`read_byte`, stdout for `print`) and

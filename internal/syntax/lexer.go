@@ -44,11 +44,11 @@ var keywords = map[string]bool{
 	"assert": true, "int": true, "bool": true, "unit": true, "nat": true, "arr": true,
 	"str": true, "type": true, "impl": true, "enum": true, "match": true, "where": true,
 	"var": true, "while": true, "invariant": true, "forall": true, "exists": true, "spec": true, "spawn": true,
-	"import": true, "break": true, "continue": true, "select": true,
+	"import": true, "break": true, "continue": true, "select": true, "for": true,
 }
 
 var puncts = []string{
-	"==>", "::", "->", "=>", "==", "!=", "<=", ">=", "&&", "||", ":=",
+	"==>", "::", "->", "..", "=>", "==", "!=", "<=", ">=", "&&", "||", ":=",
 	"(", ")", "{", "}", "[", "]", ",", ":", ";", "=", "<", ">",
 	"+", "-", "*", "/", "%", "!", "&", ".",
 }

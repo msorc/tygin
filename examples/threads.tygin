@@ -8,10 +8,8 @@
 // Sums an array this task owns, reports on 'out', and frees everything.
 fn sum_worker(a: arr(int, n), out: sender[int]) {
   var s = 0;
-  var i = 0;
-  while i < n invariant 0 <= i && i <= n decreases n - i {
+  for i in 0..n {
     s = s + a[i];
-    i = i + 1;
   }
   free(a);
   send(out, s);
@@ -21,21 +19,17 @@ fn sum_worker(a: arr(int, n), out: sender[int]) {
 // Fills a fresh array with k*k for k in [from, from + n).
 fn squares(from: int, n: nat) -> arr(int, n) {
   let a = arr_new(n, 0);
-  var i = 0;
-  while i < n invariant 0 <= i && i <= n decreases n - i {
+  for i in 0..n {
     a[i] = (from + i) * (from + i);
-    i = i + 1;
   }
   a
 }
 
 // A pipeline stage: doubles every number it receives.
 fn doubler(input: receiver[int], output: sender[int], count: nat) {
-  var k = 0;
-  while k < count invariant 0 <= k && k <= count decreases count - k {
+  for k in 0..count {
     let x = recv(input);
     send(output, 2 * x);
-    k = k + 1;
   }
   close(input);
   close(output);

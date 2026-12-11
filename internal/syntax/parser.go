@@ -606,6 +606,32 @@ func (p *parser) block() *BlockE {
 			s.Body = p.block()
 			p.accept(";")
 			b.Stmts = append(b.Stmts, s)
+		case p.is("for"):
+			p.next()
+			name := p.ident("a loop variable name")
+			s := &ForS{Pos: t.Pos, Var: name.Text, VarPos: name.Pos}
+			if in := p.peek(); in.Kind != Ident || in.Text != "in" {
+				p.fail(in, "expected 'in' after the loop variable, found %s: write 'for %s in lo..hi { ... }'", in, name.Text)
+			}
+			p.next()
+			saved := p.noStruct
+			p.noStruct = true
+			s.Lo = p.expr()
+			p.expect("..")
+			s.Hi = p.expr()
+			p.noStruct = saved
+			for {
+				if p.accept("invariant") {
+					s.Invs = append(s.Invs, p.clause())
+				} else if p.is("decreases") {
+					p.fail(p.peek(), "a 'for' loop needs no 'decreases': it always ends (its measure is hi - %s)", name.Text)
+				} else {
+					break
+				}
+			}
+			s.Body = p.block()
+			p.accept(";")
+			b.Stmts = append(b.Stmts, s)
 		case p.accept("break"):
 			p.expect(";")
 			b.Stmts = append(b.Stmts, &BreakS{Pos: t.Pos})

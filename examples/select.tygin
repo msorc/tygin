@@ -6,10 +6,8 @@
 // sends the whole array back: the array is moved, not copied.
 fn squares_of(from: int, n: nat, out: sender[arr(int)]) {
   let a = arr_new(n, 0);
-  var i = 0;
-  while i < n invariant 0 <= i && i <= n decreases n - i {
+  for i in 0..n {
     a[i] = (from + i) * (from + i);
-    i = i + 1;
   }
   send(out, a);
   close(out);
@@ -17,10 +15,8 @@ fn squares_of(from: int, n: nat, out: sender[arr(int)]) {
 
 fn sum(a: &arr(int, n)) -> int {
   var s = 0;
-  var i = 0;
-  while i < n invariant 0 <= i && i <= n decreases n - i {
+  for i in 0..n {
     s = s + a[i];
-    i = i + 1;
   }
   s
 }

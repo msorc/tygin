@@ -140,6 +140,8 @@ fn main() {
   };
   while k < 3 // loop
     invariant k <= 3 decreases 3 - k { k = k + 1; }
+  for j in (k - 1)..k + 2 // range
+    invariant j >= 0 invariant true { if j > 1 { continue; } }
   a[i + 1] = (1, 2).x;
   let (p, q) = (o.f, V[i = 1]);
   // end of main
@@ -279,6 +281,7 @@ fn main() {
 
   var i = 0;
   while i < 3 invariant i <= 3 decreases 3 - i { i = i + 1; }
+  for j in 0..i+1 invariant i==3 { println(j); }
 }
 `
 	want := `// header
@@ -304,6 +307,9 @@ fn main() {
   var i = 0;
   while i < 3 invariant i <= 3 decreases 3 - i {
     i = i + 1;
+  }
+  for j in 0..i + 1 invariant i == 3 {
+    println(j);
   }
 }
 `

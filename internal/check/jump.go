@@ -23,7 +23,7 @@ func checkJumps(e syntax.Expr, inLoop, stmt bool) {
 				}
 				if !inLoop {
 					throw(diag.Errorf(s.StmtPos(), "'%s' outside of a loop", word).
-						Note("'%s' may only appear in the body of a 'while'", word))
+						Note("'%s' may only appear in the body of a 'while' or 'for'", word))
 				}
 				if !stmt {
 					throw(diag.Errorf(s.StmtPos(), "'%s' cannot be used inside an expression", word).
@@ -47,6 +47,13 @@ func checkJumps(e syntax.Expr, inLoop, stmt bool) {
 					sub(inv)
 				}
 				sub(s.Decreases)
+				checkJumps(s.Body, true, true)
+			case *syntax.ForS:
+				sub(s.Lo)
+				sub(s.Hi)
+				for _, inv := range s.Invs {
+					sub(inv)
+				}
 				checkJumps(s.Body, true, true)
 			case *syntax.LetS:
 				sub(s.Val)

@@ -101,6 +101,85 @@ Rules:
 
 Errors: "the loop invariant may not hold when the loop starts", "...may
 not be preserved by the loop body", "cannot show this loop terminates".
+These rules apply to `for` loops too.
+
+## `for`
+
+A counted loop: `for i in lo..hi { ... }` runs the body with `i = lo,
+lo + 1, ..., hi - 1`. The checker writes the bounds invariant and the
+measure itself, and steps `i`, so the loop cannot forget to.
+
+```tygin
+fn zero(a: &arr(int, n))
+  ensures forall k :: 0 <= k && k < n ==> a[k] == 0
+{
+  for i in 0..n invariant forall k :: 0 <= k && k < i ==> a[k] == 0 {
+    a[i] = 0;  // in bounds: 0 <= i && i < n
+  }
+  // here the invariant holds at i == n: the whole array is zero
+}
+
+fn sum(a: &arr(int, n)) -> int {
+  var s = 0;
+  for i in 0..n {
+    s = s + a[i];
+  }
+  s
+}
+
+fn main() {
+  let a = arr_new(4, 7);
+  zero(a);
+  for i in 1..4 {
+    a[i] = i;
+  }
+  println(sum(a));
+  free(a);
+}
+```
+
+- `lo` and `hi` are int expressions, evaluated once, `lo` first, before
+  the loop. Changing a var that `hi` mentions inside the body does not
+  change the range.
+- `i` is a new immutable int, in scope in the body (and in the
+  invariants) only. Assigning it is an error: "'i' cannot be assigned:
+  it is the counter of a 'for' loop". Copy it into a `var` to compute
+  with it, or use `while` to step differently.
+- `invariant` clauses are allowed, as many as you like, and may mention
+  `i`. `decreases` is not: the measure is always `hi - i`.
+- `break` and `continue` work as in `while`; `continue` steps `i` too.
+
+The checker treats it as this `while` loop, in which only the loop
+writes `i`:
+
+```tygin
+var i = lo;  // lo and hi computed once
+while i < hi
+  invariant lo <= i && i <= max(lo, hi) && (your invariants)
+  decreases hi - i
+{
+  body;
+  i = i + 1;
+}
+```
+
+So:
+
+1. Your invariants are proved on entry with `i == lo` (even when the
+   range is empty).
+2. In the body it knows `lo <= i && i < hi` and your invariants.
+3. At the end of the body and at each `continue` your invariants are
+   proved for `i + 1`. The measure needs no proof.
+4. After a normal exit `i == max(lo, hi)`: your invariants hold **at
+   `hi`** when `lo <= hi` (the usual case, e.g. `0..n` with `n: nat`),
+   and at `lo` when the range is empty. Vars assigned in the body keep
+   only what the invariants say, as after a `while`, even when the range
+   was empty. A `break` exit gives that break's facts instead.
+
+Thus `for i in 0..n invariant P(i)` gives `P(n)` after the loop as long
+as `0 <= n` is known. With bounds that may be crossed (`lo..hi` for any
+ints) only `P(max(lo, hi))` is known: state facts over `hi` in a form
+that also holds when the range is empty, or check `lo <= hi` first.
 
 ## `break` and `continue`
 
@@ -242,7 +321,8 @@ free(cur);  // the final Nil
 ## In C
 
 `var` is a C local, assignment is C assignment (for an array: the
-pointer and length), and `while` is a C `while` loop. `break` and
+pointer and length), `while` is a C `while` loop, and `for i in lo..hi`
+is `for (i = lo; i < hi; i++)` with `hi` computed once before it. `break` and
 `continue` become `goto`s to labels after the loop and at the end of its
 body (a `match` compiles to a C `switch`, where a C `break` would mean
 something else). Invariants and measures are erased.
