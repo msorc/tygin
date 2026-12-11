@@ -39,7 +39,7 @@ for f in tests/fail/*.tgn; do
 done
 # Every complete program (a ```tygin block with 'fn main') in docs/ must verify.
 # Each is checked from a directory mirroring its page's, next to a link to
-# apps/, so an import relative to the page ("../../apps/lib/vec") works.
+# apps/, so an import relative to the page ("std/vec") works.
 tmpd=$(mktemp -d)
 ln -s "$PWD/apps" "$tmpd/apps"
 for f in README.md docs/*.md docs/*/*.md; do
@@ -49,8 +49,8 @@ for f in README.md docs/*.md docs/*/*.md; do
     /^```/ && inb { inb=0; if (buf ~ /fn main/) { n++; print buf > (out "_" n ".tgn"); close(out "_" n ".tgn") } next }
     inb { buf = buf $0 "\n" }' "$f"
 done
-# The same for the Claude Code skill; its programs import "../apps/lib/..."
-# as if they sat one level inside the repository.
+# The same for the Claude Code skill, as if one level inside the repository
+# (so a relative import such as "../apps/lib/ints" would work too).
 mkdir -p "$tmpd/skill"
 for f in .claude/skills/tygin/*.md .claude/skills/tygin/references/*.md; do
   [ -e "$f" ] || continue
@@ -65,6 +65,6 @@ for f in "$tmpd"/*.tgn "$tmpd"/docs/*.tgn "$tmpd"/docs/*/*.tgn "$tmpd"/skill/*.t
 done
 rm -rf "$tmpd"
 # Examples and apps are kept in canonical 'tygin fmt' style.
-if out=$($TYGIN_BIN fmt -check examples/*.tgn apps/*.tgn apps/lib/*.tgn tests/stdin/*.tgn tests/test/*.tgn 2>&1); then pass=$((pass+1)); else echo "FAIL (not formatted; run tygin fmt):"; printf '%s\n' "$out" | sed 's/^/  /'; failn=$((failn+1)); fi
+if out=$($TYGIN_BIN fmt -check examples/*.tgn apps/*.tgn apps/lib/*.tgn std/*.tgn tests/stdin/*.tgn tests/test/*.tgn 2>&1); then pass=$((pass+1)); else echo "FAIL (not formatted; run tygin fmt):"; printf '%s\n' "$out" | sed 's/^/  /'; failn=$((failn+1)); fi
 echo "$pass passed, $failn failed"
 [ $failn -eq 0 ]

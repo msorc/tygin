@@ -1,0 +1,11 @@
+// expect: 'accept' expects a listener, found conn
+fn again(c: &conn) {
+  match accept(c) {
+    AcceptFailed(code) => println(code),
+    Accepted(d) => {
+      close_conn(d);
+    }
+  }
+}
+
+fn main() { }

@@ -4,7 +4,8 @@ A `str` is a literal: copied freely, never freed, and it cannot grow.
 Programs that read lines, build output or name files need strings they
 own. That is `text(n)`: an owned, immutable byte string of length `n`.
 Files are `file` handles, and operations that can fail give back enums
-the program must match on.
+the program must match on. TCP sockets are the same kind of handle
+([Networking](network.md)).
 
 ## `text(n)`
 
@@ -196,14 +197,37 @@ handled, and the file exists only inside the `Opened` arm.
 | `open_read(path)` | `opened` | `path` is a str or a (borrowed) text |
 | `open_write(path)` | `opened` | creates the file or truncates it (mode 0666 before the umask) |
 | `read_line_from(f)` | `line` | like `read_line`, buffered per file |
-| `write_text(f, x)` | `bool` | writes the str or text `x`; `false` if the write failed |
-| `close_file(f)` | `bool` | uses up `f`; `false` if `close` reported an error |
+| `write_text(f, x)` | `bool` | writes the str or text `x` into the file's buffer; `false` if a write failed |
+| `flush(f)` | `bool` | writes the buffer out now; `false` if a write failed |
+| `close_file(f)` | `bool` | flushes, then uses up `f`; `false` if a write or `close` failed |
 | `remove_file(path)` | `bool` | deletes a file |
 | `process_id()` | `int` | the process id (`>= 1`), for names of temporary files |
 
 Errors are values, never runtime checks: a failed open is `OpenFailed`,
 a failed read ends the lines (`Eof`), and a failed write or close
 returns `false`.
+
+### Buffered writes
+
+`write_text` on a file collects small writes in an 8 KiB buffer, which
+goes out when it fills, at `flush(f)` and at `close_file(f)`; a write of
+8 KiB or more goes straight out. Since a file is linear, every file a
+verified program opens is closed on every path, so nothing written is
+lost when the program ends normally. Call `flush(f)` when another reader
+(another task, another process, a later `open_read` of the same path)
+must see the bytes before the file is closed.
+
+A failed write is reported by the call that made the write happen: a
+buffered `write_text` returns `true`, and the error shows at the
+`write_text` that fills the buffer, at `flush` or at `close_file`. Once
+a write failed, every later `write_text`, `flush` and `close_file` on
+that file returns `false`.
+
+A program stopped by a runtime error (a deadlock, a `recv` with no
+senders left, bad `read_int` input, a failed runtime check in a
+`checked fn`, a stack overflow) does not close its files, so bytes still
+in their buffers are lost (stdout is still flushed on those paths, except
+after a stack overflow).
 
 ```tygin
 fn main() {
@@ -248,8 +272,46 @@ In a program with tasks, files are opened with `O_NONBLOCK`, so a read
 from a pipe or FIFO that has no data yet, or a write into a full one,
 parks the task on the poller and its worker runs other tasks. Regular
 files are always "ready" to the kernel: their reads and writes may
-block the worker for the duration of the disk access. Writes are not
-buffered: each `write_text` is one or more `write(2)` calls.
+block the worker for the duration of the disk access.
+
+## Directories
+
+| Built-in | Result | Notes |
+|---|---|---|
+| `list_dir(path)` | `listing` | the names in a directory, sorted byte-wise, without `.` and `..` |
+| `make_dir(path)` | `bool` | creates a directory (mode 0777 before the umask); `false` if it failed |
+| `remove_dir(path)` | `bool` | removes an empty directory |
+
+```
+enum listing { ListFailed(code: int), Listed(e: entries) }
+enum entries(n: nat) { NoEntry where n == 0, Entry(name: text, rest: entries(m)) where n == m + 1 }
+```
+
+`entries` is a linear list ([Recursive enums](recursive-types.md)) whose
+index is its length, so a recursive walk proves it terminates with
+`decreases n`, and every name in it is an owned text to free:
+
+```tygin
+fn show(l: entries(n)) -> int(n) decreases n =
+  match l {
+    NoEntry => 0,
+    Entry(name, rest) => {
+      println(name);
+      free(name);
+      1 + show(rest)
+    }
+  }
+
+fn main() {
+  match list_dir("/") {
+    ListFailed(code) => println(f"cannot list ({code})"),
+    Listed(names) => println(f"{show(names)} names"),
+  }
+}
+```
+
+`free(l)` frees a whole list, names included. See
+[`examples/buffered.tgn`](../../examples/buffered.tgn).
 
 ## Arguments and environment
 
@@ -288,8 +350,10 @@ fn main() {
 
 ## Built-in enums
 
-`line`, `opened`, `maybe_int` and `env` (and their variants `Eof`, `Line`,
-`OpenFailed`, `Opened`, `NotInt`, `IsInt`, `Unset`, `Set`) are declared only in programs
+`line`, `opened`, `maybe_int`, `env`, `listing` and `entries` (and their variants `Eof`, `Line`,
+`OpenFailed`, `Opened`, `NotInt`, `IsInt`, `Unset`, `Set`, `ListFailed`,
+`Listed`, `NoEntry`, `Entry`; the socket enums are in
+[Networking](network.md)) are declared only in programs
 that use them: a call to a built-in that returns one, or a use of one of
 these names. A program that does not may use the names for its own
 types. A program that declares its own `line` and also calls
@@ -298,7 +362,8 @@ types. A program that declares its own `line` and also calls
 See [`examples/text.tgn`](../../examples/text.tgn),
 [`examples/files.tgn`](../../examples/files.tgn),
 [`examples/args.tgn`](../../examples/args.tgn),
-[`examples/files_task.tgn`](../../examples/files_task.tgn) and
+[`examples/files_task.tgn`](../../examples/files_task.tgn),
+[`examples/buffered.tgn`](../../examples/buffered.tgn) and
 [`tests/stdin/lines.tgn`](../../tests/stdin/lines.tgn).
 
 ## Limits
@@ -310,5 +375,6 @@ See [`examples/text.tgn`](../../examples/text.tgn),
   functions (`text_eq`, `text_cmp`), not static facts.
 - Arrays cannot hold texts (`arr(text, n)`), and type parameters cannot
   stand for texts.
-- Files are opened by path only; there is no seek, no directory listing
-  and no binary read. A read error looks like the end of the file.
+- Files are opened by path only; there is no seek, no file metadata
+  (size, kind, times) and no binary read. A read error looks like the
+  end of the file.

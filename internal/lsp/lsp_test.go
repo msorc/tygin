@@ -264,9 +264,9 @@ func TestServerExtern(t *testing.T) {
 	c.call("initialize", map[string]any{"capabilities": map[string]any{}})
 	c.notify("initialized", map[string]any{})
 	uri := pathToURI(filepath.Join(dir, "main.tgn"))
-	text := "link \"m\"\nextern type conn drop \"conn_close\"\n" +
-		"extern fn conn_open(port: int) -> conn requires port > 0 = \"c_open\"\n" +
-		"fn main() { let c = conn_open(80); free(c); }\n"
+	text := "link \"m\"\nextern type session drop \"session_close\"\n" +
+		"extern fn session_open(port: int) -> session requires port > 0 = \"c_open\"\n" +
+		"fn main() { let c = session_open(80); free(c); }\n"
 	c.notify("textDocument/didOpen", map[string]any{"textDocument": map[string]any{
 		"uri": uri, "languageId": "tygin", "version": 1, "text": text,
 	}})
@@ -277,9 +277,9 @@ func TestServerExtern(t *testing.T) {
 		line, char int
 		want       string
 	}{
-		{3, 16, "c: conn"},
-		{3, 21, "extern fn conn_open(port: int) -> conn requires port > 0"},
-		{2, 35, "extern type conn drop \"conn_close\""},
+		{3, 16, "c: session"},
+		{3, 21, "extern fn session_open(port: int) -> session requires port > 0"},
+		{2, 38, "extern type session drop \"session_close\""},
 	} {
 		hover := c.call("textDocument/hover", map[string]any{"textDocument": map[string]any{"uri": uri}, "position": pos(h.line, h.char)})
 		if v, _ := get(hover, "contents", "value").(string); !strings.Contains(v, h.want) {
@@ -289,7 +289,7 @@ func TestServerExtern(t *testing.T) {
 	edits := c.call("textDocument/formatting", map[string]any{
 		"textDocument": map[string]any{"uri": uri}, "options": map[string]any{"tabSize": 2, "insertSpaces": true},
 	})
-	if newText, _ := get(edits, 0, "newText").(string); !strings.Contains(newText, "fn main() {\n  let c = conn_open(80);\n") {
+	if newText, _ := get(edits, 0, "newText").(string); !strings.Contains(newText, "fn main() {\n  let c = session_open(80);\n") {
 		t.Errorf("formatting: %q", newText)
 	}
 }

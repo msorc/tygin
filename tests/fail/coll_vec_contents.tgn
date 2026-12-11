@@ -1,6 +1,6 @@
 // expect: assertion may not hold
 // push_int says where the new element goes: index 1 holds 5, not 4.
-import "../../apps/lib/vec"
+import "std/vec"
 
 fn main() {
   var w = vec_new(0);

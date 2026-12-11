@@ -1,0 +1,6 @@
+// expect: channels cannot carry conn
+fn f(tx: sender[conn]) {
+  close(tx);
+}
+
+fn main() { }

@@ -1,0 +1,9 @@
+// expect: conn 'c' is never closed
+fn main() {
+  match connect_tcp("127.0.0.1", 8080) {
+    ConnectFailed(code) => println(code),
+    Connected(c) => {
+      write_text(c, "hello\n");
+    }
+  }
+}

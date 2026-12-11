@@ -1,0 +1,11 @@
+// expect: 'serve' borrows 'c', so it cannot be spawned
+fn serve(c: &conn) {
+  write_text(c, "hi\n");
+}
+
+fn take(c: conn) {
+  spawn serve(c);
+  close_conn(c);
+}
+
+fn main() { }

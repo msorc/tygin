@@ -427,16 +427,26 @@ static short tlrt_fd_mask(int fd) {
 	return m;
 }
 
-/* Wakes the tasks waiting on fd for one of the events in rev (with mu
-   held). An error or hangup wakes them all: their next read or write
-   will see it. */
-static void tlrt_fd_wake(int fd, short rev) {
+/* Unlinks the tasks waiting on fd for one of the events in rev (with mu
+   held) and returns them as a list for tlrt_fd_wake_all. An error or
+   hangup takes them all: their next read or write will see it. */
+static tlrt_fdwait *tlrt_fd_take(int fd, short rev) {
 	if (rev & (POLLERR | POLLHUP | POLLNVAL)) rev |= POLLIN | POLLOUT;
+	tlrt_fdwait *got = NULL;
 	for (tlrt_fdwait **p = &tlrt_io.fds; *p;) {
 		tlrt_fdwait *w = *p;
 		if (w->fd != fd || !(w->events & rev)) { p = &w->next; continue; }
 		*p = w->next;
+		w->next = got;
+		got = w;
+	}
+	return got;
+}
+static void tlrt_fd_wake_all(tlrt_fdwait *w) {
+	while (w) {
+		tlrt_fdwait *next = w->next;
 		tlrt_wake(w->task); /* last: the node lives on the task's stack */
+		w = next;
 	}
 }
 
@@ -480,10 +490,13 @@ static void *tlrt_poller(void *arg) {
 				continue;
 			}
 			unsigned e = ev[i].events;
-			tlrt_fd_wake(fd, (short)((e & EPOLLIN ? POLLIN : 0) | (e & EPOLLOUT ? POLLOUT : 0) | (e & EPOLLERR ? POLLERR : 0) | (e & EPOLLHUP ? POLLHUP : 0)));
+			tlrt_fdwait *woken = tlrt_fd_take(fd, (short)((e & EPOLLIN ? POLLIN : 0) | (e & EPOLLOUT ? POLLOUT : 0) | (e & EPOLLERR ? POLLERR : 0) | (e & EPOLLHUP ? POLLHUP : 0)));
+			/* Update the registration before waking anyone: a woken task
+			   may close fd at once (and its number be reused). */
 			short m = tlrt_fd_mask(fd); /* what the remaining waiters want */
 			struct epoll_event re = { .events = tlrt_ep_events(m), .data.fd = fd };
 			epoll_ctl(tlrt_io.ep, m ? EPOLL_CTL_MOD : EPOLL_CTL_DEL, fd, &re);
+			tlrt_fd_wake_all(woken);
 		}
 		tlrt_lock_give(&tlrt_io.mu);
 #else
@@ -505,7 +518,7 @@ static void *tlrt_poller(void *arg) {
 			while (read(pfd[0].fd, buf, sizeof buf) > 0) {}
 		}
 		for (long i = 1; i < n; i++)
-			if (pfd[i].revents) tlrt_fd_wake(pfd[i].fd, pfd[i].revents);
+			if (pfd[i].revents) tlrt_fd_wake_all(tlrt_fd_take(pfd[i].fd, pfd[i].revents));
 		tlrt_lock_give(&tlrt_io.mu);
 #endif
 	}

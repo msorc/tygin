@@ -1,0 +1,4 @@
+// expect: 'conn' is a built-in type
+type conn { fd: int }
+
+fn main() { }

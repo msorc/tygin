@@ -1,15 +1,15 @@
 // The collection libraries: vec (growable vector), map (ordered map),
 // set (ordered set), deque (double-ended queue) and hashmap (hash map),
-// in apps/lib/. Each is a linear record: functions take it and give it
+// in std/. Each is a linear record: functions take it and give it
 // back, a 'var' holds it, and free(...) drops it.
-import "../apps/lib/vec"
-import "../apps/lib/set"
-import "../apps/lib/deque"
-import "../apps/lib/hashmap"
+import "std/vec"
+import "std/set"
+import "std/deque"
+import "std/hashmap"
 
 enum Fruit { Apple, Pear, Plum }
 
-// Hash map keys need Hash (a trait, from apps/lib/hash.tgn) and Eq.
+// Hash map keys need Hash (a trait, from std/hash.tgn) and Eq.
 impl Hash for Fruit {
   fn hash(f: &Fruit) -> int = match f { Apple => 11, Pear => 23, Plum => 37 }
 }

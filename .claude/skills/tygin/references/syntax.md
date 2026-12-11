@@ -12,6 +12,7 @@ section for the feature you need.
 4. [Proofs: spec fn, quantifiers, old, lemmas, axioms](#proofs)
 5. [Tasks and channels](#tasks-and-channels)
 6. [Texts and files](#texts-and-files)
+   - [Sockets and directories](#sockets-and-directories)
 7. [Floats](#floats)
 8. [Imports](#imports)
 9. [Calling C](#calling-c)
@@ -42,10 +43,10 @@ Declarations (top level, any order; lemmas may only call earlier lemmas):
 | `spec fn sorted(a: arr(int), n: int) -> bool = ...` | erased; without `= ...` it is uninterpreted |
 | `lemma l(a: nat) requires P ensures Q decreases a { ... }` | proof by calls/induction; erased |
 | `axiom ax(a: int) requires P ensures Q` | trusted fact |
-| `import "lib/ints"` / `import "lib/stock" as stock` | at file start; path relative to this file |
+| `import "lib/ints"` / `import "lib/stock" as stock` / `import "std/vec"` | at file start; path relative to this file; `std/...` is the built-in standard library |
 | `link "m"` / `link "glue.c"` | at file start, with imports: a C library (`-lm`) or a C file (relative to this file) for the build |
 | `extern fn f(x: int) -> (r: int) requires P ensures Q = "c_f"` | a C function: no body, `requires` proved at calls, `ensures` trusted; `= "..."` names the C symbol (default: `f`) |
-| `extern type conn drop "conn_close"` | opaque linear C handle (`void *`); `free(c)` calls `conn_close` |
+| `extern type session drop "session_close"` | opaque linear C handle (`void *`); `free(c)` calls `session_close` |
 | `checked fn f(...) ...` | unproved indices, divisors and `match` coverage become runtime checks (exit status 4); everything else is proved |
 | `trusted fn f(...) ensures Q { ... }` | a checked fn whose own `ensures` and result indices are not proved (callers trust them); all other obligations proved; `assume P;` allowed only here |
 
@@ -377,7 +378,7 @@ fn main() {
 ### Closures
 
 ```tygin
-import "../apps/lib/vec"
+import "std/vec"
 
 fn climb(step: fn(x: int) -> (r: int) ensures r > x, v: int) -> (r: int) ensures r > v =
   step(v)
@@ -743,6 +744,68 @@ fn main() {
   `write_text`/`print` accept either.
 - Arguments to borrowing parameters must be names, not temporaries
   (`concat(text_of("a"), t)` is an error).
+- File writes are buffered: `flush(f)` writes them out early, and
+  `close_file(f)` always does.
+
+### Sockets and directories
+
+```tygin
+// A TCP echo: the server task owns the conn and closes it.
+fn serve(c: conn) {
+  match read_text(c, 64) {
+    Closed => {}
+    Data(t) => {
+      assert len(t) <= 64;  // 1 <= len(t) <= max is known
+      write_text(c, t);
+      free(t);
+    }
+  }
+  close_conn(c);
+}
+
+fn main() {
+  match listen_tcp("127.0.0.1", 0) {  // port 0: the system picks one
+    ListenFailed(code) => println(code),
+    Listening(l) => {
+      let port = local_port(l);  // 0..65535
+      if port >= 1 {
+        match connect_tcp("127.0.0.1", port) {  // port proved in 1..65535
+          ConnectFailed(code) => println(code),
+          Connected(c) => {
+            match accept(l) {
+              AcceptFailed(code) => println(code),
+              Accepted(s) => {
+                spawn serve(s);  // conns move into tasks; never over channels
+              }
+            }
+            write_text(c, "hi\n");
+            match read_line_from(c) {  // lines work on conns as on files
+              Eof => println("closed"),
+              Line(t) => {
+                println(t);  // hi
+                free(t);
+              }
+            }
+            close_conn(c);
+          }
+        }
+      }
+      close_listener(l);
+    }
+  }
+  match list_dir("/") {  // sorted names, a linear list entries(n)
+    ListFailed(code) => println(code),
+    Listed(names) => free(names),  // frees every name too
+  }
+}
+```
+
+- `conn`/`listener` must be closed on every path (`conn 'c' is never
+  closed`); `close_file` does not take them, and `flush` is for files
+  (conn writes are not buffered).
+- Walk `entries(n)` with `match` (`NoEntry`, `Entry(name, rest)`) and
+  `decreases n`, freeing each `name`.
+- `make_dir(path)`, `remove_dir(path)` return `bool`.
 
 ## Floats
 
@@ -806,9 +869,9 @@ import "lib/ints"            // every declaration of lib/ints.tgn, unqualified
 import "lib/stock" as stock  // qualified: stock.item, stock.take(it, 3), stock.Low
 ```
 
-Paths are relative to the importing file. Imports come first. Plain
-imports share one namespace (duplicate names are errors). The
-repository's `apps/lib/` has the collections (`vec`, `map`, `set`,
+Paths are relative to the importing file, except `std/...`, the
+standard library built into `tygin`. Imports come first. Plain
+imports share one namespace (duplicate names are errors). `std/` has the collections (`vec`, `map`, `set`,
 `deque`, `hashmap` with the trait `Hash` in `hash`), `order` (generic
 `max`, `min`, `sort`) and `mset` (multisets for permutation proofs).
 

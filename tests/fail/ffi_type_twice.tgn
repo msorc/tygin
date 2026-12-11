@@ -1,4 +1,4 @@
-// expect: type 'conn' is defined twice
-extern type conn drop "a"
-type conn { x: int }
+// expect: type 'session' is defined twice
+extern type session drop "a"
+type session { x: int }
 fn main() {}

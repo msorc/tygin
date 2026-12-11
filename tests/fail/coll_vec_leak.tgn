@@ -1,6 +1,6 @@
 // expect: 'v' is never
 // A vec owns its array: it must be freed or passed on.
-import "../../apps/lib/vec"
+import "std/vec"
 
 fn main() {
   var v = vec_new(0);

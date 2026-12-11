@@ -1,0 +1,935 @@
+// JSON: values, a parser with positions in its errors, printers and
+// accessors. A json value is a linear enum: it owns its texts and
+// children, so every parsed value is freed with json_free(v) (or
+// returned, or taken apart by a match).
+//
+// The indices are sizes: a json(s) has s nodes below its root, so the
+// printers, clone and the accessors provably terminate. The parser
+// terminates because every call moves the position forward
+// (decreases n - i).
+
+enum json(s: nat) {
+  JNull where s == 0,
+  JBool(b: bool) where s == 0,
+  JInt(n: int) where s == 0,
+  JNum(x: float) where s == 0,
+  JStr(t: text) where s == 0,
+  JArr(items: jlist(m)) where s == m + 1,
+  JObj(fields: jfields(m)) where s == m + 1,
+}
+
+enum jlist(n: nat) {
+  JNil where n == 0,
+  JCons(head: json(a), tail: jlist(b)) where n == a + b + 1,
+}
+
+enum jfields(n: nat) {
+  JFNil where n == 0,
+  JFCons(key: text, val: json(a), rest: jfields(b)) where n == a + b + 1,
+}
+
+// Why a parse failed; every variant says at which byte offset.
+enum json_error {
+  UnexpectedEnd(at: int),
+  UnexpectedChar(at: int),
+  BadNumber(at: int),
+  BadEscape(at: int),
+  BadUnicode(at: int),
+  ControlChar(at: int),
+  TrailingData(at: int),
+  TooDeep(at: int),
+}
+
+fn json_error_at(e: json_error) -> int =
+  match e {
+    UnexpectedEnd(a) => a,
+    UnexpectedChar(a) => a,
+    BadNumber(a) => a,
+    BadEscape(a) => a,
+    BadUnicode(a) => a,
+    ControlChar(a) => a,
+    TrailingData(a) => a,
+    TooDeep(a) => a,
+  }
+
+fn json_error_text(e: json_error) -> text {
+  let at = json_error_at(e);
+  match e {
+    UnexpectedEnd(_) => f"unexpected end of input at {at}",
+    UnexpectedChar(_) => f"unexpected character at {at}",
+    BadNumber(_) => f"malformed number at {at}",
+    BadEscape(_) => f"bad escape in string at {at}",
+    BadUnicode(_) => f"bad unicode escape in string at {at}",
+    ControlChar(_) => f"control character in string at {at}",
+    TrailingData(_) => f"trailing data after the value at {at}",
+    TooDeep(_) => f"nesting too deep at {at}",
+  }
+}
+
+fn json_free(v: json) {
+  free(v);
+}
+
+// ---- copying ----
+
+fn json_clone(v: &json(s)) -> json(s) decreases s =
+  match v {
+    JNull => JNull,
+    JBool(b) => JBool(b),
+    JInt(n) => JInt(n),
+    JNum(x) => JNum(x),
+    JStr(t) => JStr(slice(t, 0, len(t))),
+    JArr(items) => JArr(jlist_clone(items)),
+    JObj(fields) => JObj(jfields_clone(fields)),
+  }
+
+fn jlist_clone(l: &jlist(n)) -> jlist(n) decreases n =
+  match l {
+    JNil => JNil,
+    JCons(h, t) => JCons(json_clone(h), jlist_clone(t)),
+  }
+
+fn jfields_clone(l: &jfields(n)) -> jfields(n) decreases n =
+  match l {
+    JFNil => JFNil,
+    JFCons(k, v, r) => JFCons(slice(k, 0, len(k)), json_clone(v), jfields_clone(r)),
+  }
+
+// ---- printing ----
+
+// put appends the literal s to out.
+fn put(out: text, s: str) -> text {
+  let t = text_of(s);
+  let r = append_text(out, t);
+  free(t);
+  r
+}
+
+fn hex_digit(d: int) -> (c: int)
+  requires 0 <= d && d < 16
+  ensures 0 <= c && c <= 255
+{
+  if d < 10 { 48 + d } else { 87 + d }
+}
+
+fn put2(o: text, a: int, b: int) -> text
+  requires 0 <= a && a <= 255 && 0 <= b && b <= 255
+= append_byte(append_byte(o, a), b)
+
+// write_escaped appends t as a JSON string literal, quotes included.
+fn write_escaped(out: text, t: &text(n)) -> text {
+  var o = append_byte(out, 34);
+  var i = 0;
+  while i < n invariant 0 <= i && i <= n decreases n - i {
+    let c = byte_at(t, i);
+    if c == 34 {
+      o = put2(o, 92, 34);
+    } else if c == 92 {
+      o = put2(o, 92, 92);
+    } else if c == 10 {
+      o = put2(o, 92, 110);
+    } else if c == 13 {
+      o = put2(o, 92, 114);
+    } else if c == 9 {
+      o = put2(o, 92, 116);
+    } else if c == 8 {
+      o = put2(o, 92, 98);
+    } else if c == 12 {
+      o = put2(o, 92, 102);
+    } else if c < 32 {
+      o = put2(o, 92, 117);
+      o = put2(o, 48, 48);
+      o = put2(o, hex_digit(c / 16), hex_digit(c % 16));
+    } else {
+      o = append_byte(o, c);
+    }
+    i = i + 1;
+  }
+  append_byte(o, 34)
+}
+
+// A float that JSON cannot spell (NaN, infinity) is written as null.
+fn write_float(out: text, x: float) -> text {
+  if x - x != 0.0 {
+    put(out, "null")
+  } else {
+    let t = float_to_text(x);
+    let r = append_text(out, t);
+    free(t);
+    r
+  }
+}
+
+fn write_int(out: text, x: int) -> text {
+  let t = int_to_text(x);
+  let r = append_text(out, t);
+  free(t);
+  r
+}
+
+fn write_scalar(out: text, v: &json(s)) -> text =
+  match v {
+    JNull => put(out, "null"),
+    JBool(b) => if b { put(out, "true") } else { put(out, "false") }
+    JInt(n) => write_int(out, n),
+    JNum(x) => write_float(out, x),
+    JStr(t) => write_escaped(out, t),
+    JArr(_) => out,
+    JObj(_) => out,
+  }
+
+// write_json appends the compact form of v to out.
+fn write_json(out: text, v: &json(s)) -> text decreases s =
+  match v {
+    JArr(items) => write_items(put(out, "["), items, true),
+    JObj(fields) => write_members(put(out, "{"), fields, true),
+    _ => write_scalar(out, v),
+  }
+
+fn write_items(out: text, l: &jlist(n), first: bool) -> text decreases n =
+  match l {
+    JNil => put(out, "]"),
+    JCons(h, t) => {
+      let o = if first { out } else { put(out, ",") };
+      write_items(write_json(o, h), t, false)
+    }
+  }
+
+fn write_members(out: text, l: &jfields(n), first: bool) -> text decreases n =
+  match l {
+    JFNil => put(out, "}"),
+    JFCons(k, v, r) => {
+      let o = if first { out } else { put(out, ",") };
+      let o2 = put(write_escaped(o, k), ":");
+      write_members(write_json(o2, v), r, false)
+    }
+  }
+
+// json_to_text is the compact form: no spaces or newlines.
+fn json_to_text(v: &json) -> text = write_json(text_of(""), v)
+
+fn indent(out: text, k: int) -> text {
+  var o = out;
+  var i = 0;
+  while i < 2 * k invariant 0 <= i decreases 2 * k - i {
+    o = append_byte(o, 32);
+    i = i + 1;
+  }
+  o
+}
+
+fn write_pretty(out: text, v: &json(s), lvl: int) -> text decreases s =
+  match v {
+    JArr(items) => if items == JNil {
+      put(out, "[]")
+    } else {
+      write_pitems(put(out, "["), items, lvl, true)
+    }
+    JObj(fields) => if fields == JFNil {
+      put(out, "{}")
+    } else {
+      write_pmembers(put(out, "{"), fields, lvl, true)
+    }
+    _ => write_scalar(out, v),
+  }
+
+fn write_pitems(out: text, l: &jlist(n), lvl: int, first: bool) -> text
+  decreases n
+= match l {
+  JNil => put(indent(put(out, "\n"), lvl), "]"),
+  JCons(h, t) => {
+    let o = if first { out } else { put(out, ",") };
+    let o2 = indent(put(o, "\n"), lvl + 1);
+    write_pitems(write_pretty(o2, h, lvl + 1), t, lvl, false)
+  }
+}
+
+fn write_pmembers(out: text, l: &jfields(n), lvl: int, first: bool) -> text
+  decreases n
+= match l {
+  JFNil => put(indent(put(out, "\n"), lvl), "}"),
+  JFCons(k, v, r) => {
+    let o = if first { out } else { put(out, ",") };
+    let o2 = put(write_escaped(indent(put(o, "\n"), lvl + 1), k), ": ");
+    write_pmembers(write_pretty(o2, v, lvl + 1), r, lvl, false)
+  }
+}
+
+// json_to_pretty indents nested values by two spaces per level.
+fn json_to_pretty(v: &json) -> text = write_pretty(text_of(""), v, 0)
+
+// ---- parsing ----
+//
+// Every parse function takes the text, a position i and returns a value
+// with the position after it. The result enums say, in their types, that
+// the new position is past i and not past the end, which is what makes
+// the recursion terminate and every byte_at in bounds.
+
+// A parsed value (or why not) that started at i of a text of n bytes.
+enum pval(i, n) {
+  PFail(e: json_error),
+  POk(v: json, next: int(m)) where i < m && m <= n,
+}
+
+enum plist(i, n) {
+  LFail(e: json_error),
+  LOk(l: jlist, next: int(m)) where i < m && m <= n,
+}
+
+enum pfields(i, n) {
+  OFail(e: json_error),
+  OOk(l: jfields, next: int(m)) where i < m && m <= n,
+}
+
+enum pstr(i, n) {
+  SFail(e: json_error),
+  SOk(s: text, next: int(m)) where i < m && m <= n,
+}
+
+// Nested arrays and objects deeper than this are an error (TooDeep).
+fn json_max_depth() -> int = 512
+
+fn is_digit(c: int) -> bool = 48 <= c && c <= 57
+
+fn is_space(c: int) -> bool = c == 32 || c == 10 || c == 13 || c == 9
+
+// skip_ws is the first position at or after i that is not whitespace.
+fn skip_ws(t: &text(n), i: int) -> (j: int)
+  requires 0 <= i && i <= n
+  ensures i <= j && j <= n
+{
+  var j = i;
+  while j < n && is_space(byte_at(t, j))
+    invariant i <= j && j <= n
+    decreases n - j
+  {
+    j = j + 1;
+  }
+  j
+}
+
+// skip_digits is the first position at or after i that is not a digit.
+fn skip_digits(t: &text(n), i: int) -> (j: int)
+  requires 0 <= i && i <= n
+  ensures i <= j && j <= n
+{
+  var j = i;
+  while j < n && is_digit(byte_at(t, j))
+    invariant i <= j && j <= n
+    decreases n - j
+  {
+    j = j + 1;
+  }
+  j
+}
+
+// hex_val is the value of a hexadecimal digit, or -1.
+fn hex_val(c: int) -> (r: int)
+  ensures -1 <= r && r <= 15
+{
+  if 48 <= c && c <= 57 {
+    c - 48
+  } else if 97 <= c && c <= 102 {
+    c - 87
+  } else if 65 <= c && c <= 70 {
+    c - 55
+  } else {
+    -1
+  }
+}
+
+// hex4 reads four hex digits at i: 0..65535, or -1 if there are not four.
+fn hex4(t: &text(n), i: int) -> (r: int)
+  requires 0 <= i
+  ensures -1 <= r && r <= 65535 && (r >= 0 ==> i + 4 <= n)
+{
+  if i + 4 > n {
+    -1
+  } else {
+    let a = hex_val(byte_at(t, i));
+    let b = hex_val(byte_at(t, i + 1));
+    let c = hex_val(byte_at(t, i + 2));
+    let d = hex_val(byte_at(t, i + 3));
+    if a < 0 || b < 0 || c < 0 || d < 0 {
+      -1
+    } else {
+      ((a * 16 + b) * 16 + c) * 16 + d
+    }
+  }
+}
+
+// push_utf8 appends the UTF-8 bytes of the code point cp.
+fn push_utf8(s: text, cp: int) -> text requires 0 <= cp && cp <= 1114111 {
+  if cp < 128 {
+    append_byte(s, cp)
+  } else if cp < 2048 {
+    put2(s, 192 + cp / 64, 128 + cp % 64)
+  } else if cp < 65536 {
+    let s1 = append_byte(s, 224 + cp / 4096);
+    put2(s1, 128 + cp / 64 % 64, 128 + cp % 64)
+  } else {
+    let s1 = put2(s, 240 + cp / 262144, 128 + cp / 4096 % 64);
+    put2(s1, 128 + cp / 64 % 64, 128 + cp % 64)
+  }
+}
+
+// parse_string reads the rest of a string whose opening quote is just
+// before i: it decodes the escapes (\uXXXX, surrogate pairs included, to
+// UTF-8) and stops after the closing quote.
+fn parse_string(t: &text(n), i: int) -> pstr(i, n) requires 0 <= i && i <= n {
+  var s = text_of("");
+  var j = i;
+  var closed = false;
+  var code = 0;
+  var at = 0;
+  while j < n invariant i <= j && j <= n && (closed ==> i < j) decreases n - j {
+    let c = byte_at(t, j);
+    if c == 34 {
+      closed = true;
+      j = j + 1;
+      break;
+    } else if c < 32 {
+      code = 6;
+      at = j;
+      break;
+    } else if c != 92 {
+      s = append_byte(s, c);
+      j = j + 1;
+    } else if j + 1 >= n {
+      code = 1;
+      at = n;
+      break;
+    } else {
+      let e = byte_at(t, j + 1);
+      if e == 34 || e == 92 || e == 47 {
+        s = append_byte(s, e);
+        j = j + 2;
+      } else if e == 98 {
+        s = append_byte(s, 8);
+        j = j + 2;
+      } else if e == 102 {
+        s = append_byte(s, 12);
+        j = j + 2;
+      } else if e == 110 {
+        s = append_byte(s, 10);
+        j = j + 2;
+      } else if e == 114 {
+        s = append_byte(s, 13);
+        j = j + 2;
+      } else if e == 116 {
+        s = append_byte(s, 9);
+        j = j + 2;
+      } else if e == 117 {
+        let cp = hex4(t, j + 2);
+        if cp < 0 {
+          code = 5;
+          at = j;
+          break;
+        } else if cp >= 55296 && cp <= 56319 {
+          // a high surrogate must be followed by \uDC00..\uDFFF
+          let lo = if j + 7 < n && byte_at(t, j + 6) == 92 && byte_at(t, j + 7) == 117 {
+            hex4(t, j + 8)
+          } else {
+            -1
+          };
+          if lo >= 56320 && lo <= 57343 {
+            s = push_utf8(s, 65536 + (cp - 55296) * 1024 + (lo - 56320));
+            j = j + 12;
+          } else {
+            code = 5;
+            at = j;
+            break;
+          }
+        } else if cp >= 56320 && cp <= 57343 {
+          code = 5;
+          at = j;
+          break;
+        } else {
+          s = push_utf8(s, cp);
+          j = j + 6;
+        }
+      } else {
+        code = 4;
+        at = j;
+        break;
+      }
+    }
+  }
+  if code == 6 {
+    free(s);
+    SFail[i = i, n = n](ControlChar(at))
+  } else if code == 5 {
+    free(s);
+    SFail[i = i, n = n](BadUnicode(at))
+  } else if code == 4 {
+    free(s);
+    SFail[i = i, n = n](BadEscape(at))
+  } else if code == 1 {
+    free(s);
+    SFail[i = i, n = n](UnexpectedEnd(at))
+  } else if closed {
+    SOk[i = i, n = n](s, j)
+  } else {
+    free(s);
+    SFail[i = i, n = n](UnexpectedEnd(n))
+  }
+}
+
+// parse_number reads a number that starts at i with '-' or a digit, by
+// the JSON grammar: -? (0 | [1-9][0-9]*) (. [0-9]+)? ([eE] [+-]? [0-9]+)?
+// A number with no fraction or exponent that fits an int is a JInt, any
+// other is a JNum.
+fn parse_number(t: &text(n), i: int) -> pval(i, n) requires 0 <= i && i < n {
+  var j = i;
+  if byte_at(t, j) == 45 {
+    j = j + 1;
+  }
+  if j >= n || !is_digit(byte_at(t, j)) {
+    PFail[i = i, n = n](BadNumber(j))
+  } else {
+    if byte_at(t, j) == 48 {
+      j = j + 1;
+    } else {
+      j = skip_digits(t, j + 1);
+    }
+    var real = false;
+    var bad = false;
+    if j < n && byte_at(t, j) == 46 {
+      real = true;
+      let k = skip_digits(t, j + 1);
+      if k == j + 1 {
+        bad = true;
+      }
+      j = k;
+    }
+    if !bad && j < n && (byte_at(t, j) == 101 || byte_at(t, j) == 69) {
+      real = true;
+      var k = j + 1;
+      if k < n && (byte_at(t, k) == 43 || byte_at(t, k) == 45) {
+        k = k + 1;
+      }
+      let e = skip_digits(t, k);
+      if e == k {
+        bad = true;
+      }
+      j = e;
+    }
+    if bad {
+      PFail[i = i, n = n](BadNumber(j))
+    } else {
+      let lit = slice(t, i, j);
+      let r = if real {
+        match parse_float(lit) {
+          IsFloat(x) => POk[i = i, n = n](JNum(x), j),
+          NotFloat => PFail[i = i, n = n](BadNumber(i)),
+        }
+      } else {
+        match parse_int(lit) {
+          IsInt(x) => POk[i = i, n = n](JInt(x), j),
+          NotInt => match parse_float(lit) {
+            IsFloat(x) => POk[i = i, n = n](JNum(x), j),
+            NotFloat => PFail[i = i, n = n](BadNumber(i)),
+          }
+        }
+      };
+      free(lit);
+      r
+    }
+  }
+}
+
+// word_end is the position after the literal w when it is at i, else -1.
+fn word_end(t: &text(n), i: int, w: str) -> (r: int)
+  requires 0 <= i
+  ensures r == -1 || (i < r && r <= n)
+{
+  let wt = text_of(w);
+  var r = -1;
+  if len(wt) > 0 && i + len(wt) <= n {
+    let s = slice(t, i, i + len(wt));
+    if text_eq(s, wt) {
+      r = i + len(wt);
+    }
+    free(s);
+  }
+  free(wt);
+  r
+}
+
+// The value, array and object parsers call each other. Each call starts
+// further on than its caller, or, when it does not (an array's first
+// element), is lower in the second component of the measure.
+
+fn parse_value(t: &text(n), i: int, d: int) -> pval(i, n)
+  requires 0 <= i && i <= n
+  decreases n - i, 0
+{
+  let j = skip_ws(t, i);
+  if j >= n {
+    PFail[i = i, n = n](UnexpectedEnd(n))
+  } else {
+    let c = byte_at(t, j);
+    if c == 34 {
+      match parse_string(t, j + 1) {
+        SFail(e) => PFail[i = i, n = n](e),
+        SOk(s, m) => POk[i = i, n = n](JStr(s), m),
+      }
+    } else if c == 91 {
+      if d >= json_max_depth() {
+        PFail[i = i, n = n](TooDeep(j))
+      } else {
+        match parse_array(t, j + 1, d + 1) {
+          LFail(e) => PFail[i = i, n = n](e),
+          LOk(l, m) => POk[i = i, n = n](JArr(l), m),
+        }
+      }
+    } else if c == 123 {
+      if d >= json_max_depth() {
+        PFail[i = i, n = n](TooDeep(j))
+      } else {
+        match parse_object(t, j + 1, d + 1) {
+          OFail(e) => PFail[i = i, n = n](e),
+          OOk(l, m) => POk[i = i, n = n](JObj(l), m),
+        }
+      }
+    } else if c == 45 || is_digit(c) {
+      match parse_number(t, j) {
+        PFail(e) => PFail[i = i, n = n](e),
+        POk(v, m) => POk[i = i, n = n](v, m),
+      }
+    } else if c == 116 {
+      let e = word_end(t, j, "true");
+      if e < 0 {
+        PFail[i = i, n = n](UnexpectedChar(j))
+      } else {
+        POk[i = i, n = n](JBool(true), e)
+      }
+    } else if c == 102 {
+      let e = word_end(t, j, "false");
+      if e < 0 {
+        PFail[i = i, n = n](UnexpectedChar(j))
+      } else {
+        POk[i = i, n = n](JBool(false), e)
+      }
+    } else if c == 110 {
+      let e = word_end(t, j, "null");
+      if e < 0 {
+        PFail[i = i, n = n](UnexpectedChar(j))
+      } else {
+        POk[i = i, n = n](JNull, e)
+      }
+    } else {
+      PFail[i = i, n = n](UnexpectedChar(j))
+    }
+  }
+}
+
+// parse_array: i is just after the '['.
+fn parse_array(t: &text(n), i: int, d: int) -> plist(i, n)
+  requires 0 <= i && i <= n
+  decreases n - i, 2
+{
+  let j = skip_ws(t, i);
+  if j >= n {
+    LFail[i = i, n = n](UnexpectedEnd(n))
+  } else if byte_at(t, j) == 93 {
+    LOk[i = i, n = n](JNil, j + 1)
+  } else {
+    match parse_elems(t, j, d) {
+      LFail(e) => LFail[i = i, n = n](e),
+      LOk(l, m) => LOk[i = i, n = n](l, m),
+    }
+  }
+}
+
+// parse_elems: a value, then ',' and more, or ']'.
+fn parse_elems(t: &text(n), i: int, d: int) -> plist(i, n)
+  requires 0 <= i && i <= n
+  decreases n - i, 1
+{
+  match parse_value(t, i, d) {
+    PFail(e) => LFail[i = i, n = n](e),
+    POk(v, m) => {
+      let j = skip_ws(t, m);
+      if j >= n {
+        free(v);
+        LFail[i = i, n = n](UnexpectedEnd(n))
+      } else {
+        let c = byte_at(t, j);
+        if c == 44 {
+          match parse_elems(t, j + 1, d) {
+            LFail(e) => {
+              free(v);
+              LFail[i = i, n = n](e)
+            }
+            LOk(rest, k) => LOk[i = i, n = n](JCons(v, rest), k),
+          }
+        } else if c == 93 {
+          LOk[i = i, n = n](JCons(v, JNil), j + 1)
+        } else {
+          free(v);
+          LFail[i = i, n = n](UnexpectedChar(j))
+        }
+      }
+    }
+  }
+}
+
+// parse_object: i is just after the '{'.
+fn parse_object(t: &text(n), i: int, d: int) -> pfields(i, n)
+  requires 0 <= i && i <= n
+  decreases n - i, 2
+{
+  let j = skip_ws(t, i);
+  if j >= n {
+    OFail[i = i, n = n](UnexpectedEnd(n))
+  } else if byte_at(t, j) == 125 {
+    OOk[i = i, n = n](JFNil, j + 1)
+  } else {
+    match parse_members(t, j, d) {
+      OFail(e) => OFail[i = i, n = n](e),
+      OOk(l, m) => OOk[i = i, n = n](l, m),
+    }
+  }
+}
+
+// parse_members: "key" : value, then ',' and more, or '}'.
+fn parse_members(t: &text(n), i: int, d: int) -> pfields(i, n)
+  requires 0 <= i && i <= n
+  decreases n - i, 1
+{
+  let j = skip_ws(t, i);
+  if j >= n {
+    OFail[i = i, n = n](UnexpectedEnd(n))
+  } else if byte_at(t, j) != 34 {
+    OFail[i = i, n = n](UnexpectedChar(j))
+  } else {
+    match parse_string(t, j + 1) {
+      SFail(e) => OFail[i = i, n = n](e),
+      SOk(key, m) => {
+        let c = skip_ws(t, m);
+        if c >= n {
+          free(key);
+          OFail[i = i, n = n](UnexpectedEnd(n))
+        } else if byte_at(t, c) != 58 {
+          free(key);
+          OFail[i = i, n = n](UnexpectedChar(c))
+        } else {
+          match parse_value(t, c + 1, d) {
+            PFail(e) => {
+              free(key);
+              OFail[i = i, n = n](e)
+            }
+            POk(v, m2) => {
+              let k = skip_ws(t, m2);
+              if k >= n {
+                free(key);
+                free(v);
+                OFail[i = i, n = n](UnexpectedEnd(n))
+              } else {
+                let ch = byte_at(t, k);
+                if ch == 44 {
+                  match parse_members(t, k + 1, d) {
+                    OFail(e) => {
+                      free(key);
+                      free(v);
+                      OFail[i = i, n = n](e)
+                    }
+                    OOk(rest, q) => OOk[i = i, n = n](JFCons(key, v, rest), q),
+                  }
+                } else if ch == 125 {
+                  OOk[i = i, n = n](JFCons(key, v, JFNil), k + 1)
+                } else {
+                  free(key);
+                  free(v);
+                  OFail[i = i, n = n](UnexpectedChar(k))
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+// json_parse parses a whole text: one value, whitespace around it, then
+// nothing. The text is only borrowed; the value owns its own copies.
+fn json_parse(t: &text(n)) -> result[json, json_error] =
+  match parse_value(t, 0, 0) {
+    PFail(e) => Err(e),
+    POk(v, m) => {
+      let j = skip_ws(t, m);
+      if j == n {
+        Ok(v)
+      } else {
+        free(v);
+        Err(TrailingData(j))
+      }
+    }
+  }
+
+// ---- accessors ----
+//
+// A json value is linear, so a lookup cannot hand out a reference into
+// it. The lookups return a copy of what they find (option[json],
+// json_text) that the caller owns and frees; the scalar getters
+// (json_get_int, ...) return plain values. To look at a value in place,
+// match on a borrowed one (see docs/language/json.md).
+
+fn json_is_null(v: &json) -> bool =
+  match v {
+    JNull => true,
+    _ => false,
+  }
+
+fn jlist_len(l: &jlist(n)) -> (r: int)
+  ensures 0 <= r && r <= n
+  decreases n
+= match l {
+  JNil => 0,
+  JCons(_, t) => 1 + jlist_len(t),
+}
+
+fn jfields_len(l: &jfields(n)) -> (r: int)
+  ensures 0 <= r && r <= n
+  decreases n
+= match l {
+  JFNil => 0,
+  JFCons(_, _, t) => 1 + jfields_len(t),
+}
+
+// json_len is the number of elements of an array, of members of an
+// object and of bytes of a string; 0 for the other values.
+fn json_len(v: &json) -> int =
+  match v {
+    JArr(items) => jlist_len(items),
+    JObj(fields) => jfields_len(fields),
+    JStr(t) => len(t),
+    _ => 0,
+  }
+
+fn json_as_int(v: &json) -> option[int] =
+  match v {
+    JInt(n) => Some(n),
+    _ => None,
+  }
+
+// json_as_float reads a JNum, or a JInt converted.
+fn json_as_float(v: &json) -> option[float] =
+  match v {
+    JNum(x) => Some(x),
+    JInt(n) => Some(to_float(n)),
+    _ => None,
+  }
+
+fn json_as_bool(v: &json) -> option[bool] =
+  match v {
+    JBool(b) => Some(b),
+    _ => None,
+  }
+
+// json_as_text is a copy of a string's bytes.
+// option[text] is not available (type arguments are not texts), so a
+// copied text comes in its own enum.
+enum json_text {
+  NoString,
+  GotString(t: text),
+}
+
+fn json_as_text(v: &json) -> json_text =
+  match v {
+    JStr(t) => GotString(slice(t, 0, len(t))),
+    _ => NoString,
+  }
+
+fn jlist_at(l: &jlist(n), k: int) -> option[json] decreases n =
+  match l {
+    JNil => None,
+    JCons(h, t) => if k == 0 { Some(json_clone(h)) } else { jlist_at(t, k - 1) }
+  }
+
+// json_at is a copy of element k of an array (None for a bad index or
+// another kind of value).
+fn json_at(v: &json, k: int) -> option[json] =
+  match v {
+    JArr(items) => jlist_at(items, k),
+    _ => None,
+  }
+
+fn jfields_find(l: &jfields(n), key: &text(m)) -> option[json] decreases n =
+  match l {
+    JFNil => None,
+    JFCons(k, x, r) => if text_eq(k, key) {
+      Some(json_clone(x))
+    } else {
+      jfields_find(r, key)
+    }
+  }
+
+// json_get_key is a copy of the member named key (the first one, if the
+// object repeats a name), None when v is not an object or has no such
+// member.
+fn json_get_key(v: &json, key: &text(m)) -> option[json] =
+  match v {
+    JObj(fields) => jfields_find(fields, key),
+    _ => None,
+  }
+
+// json_get is json_get_key with a literal key.
+fn json_get(v: &json, key: str) -> option[json] {
+  let k = text_of(key);
+  let r = json_get_key(v, k);
+  free(k);
+  r
+}
+
+fn json_has(v: &json, key: str) -> bool =
+  match json_get(v, key) {
+    None => false,
+    Some(x) => {
+      free(x);
+      true
+    }
+  }
+
+fn json_get_int(v: &json, key: str) -> option[int] =
+  match json_get(v, key) {
+    None => None,
+    Some(x) => {
+      let r = json_as_int(x);
+      free(x);
+      r
+    }
+  }
+
+fn json_get_float(v: &json, key: str) -> option[float] =
+  match json_get(v, key) {
+    None => None,
+    Some(x) => {
+      let r = json_as_float(x);
+      free(x);
+      r
+    }
+  }
+
+fn json_get_bool(v: &json, key: str) -> option[bool] =
+  match json_get(v, key) {
+    None => None,
+    Some(x) => {
+      let r = json_as_bool(x);
+      free(x);
+      r
+    }
+  }
+
+// json_get_string is a copy of a string member.
+fn json_get_string(v: &json, key: str) -> json_text =
+  match json_get(v, key) {
+    None => NoString,
+    Some(x) => {
+      let r = json_as_text(x);
+      free(x);
+      r
+    }
+  }

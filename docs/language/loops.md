@@ -452,7 +452,7 @@ A `var` can hold a record, so a loop can grow a collection (see
 [Collections](collections.md)):
 
 ```tygin
-import "../../apps/lib/vec"
+import "std/vec"
 
 fn evens(k: nat) -> vec[int] {
   var v = vec_new(0);

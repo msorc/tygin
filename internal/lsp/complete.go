@@ -84,7 +84,7 @@ var completionKeywords = []string{
 	"fn", "lemma", "axiom", "spec", "let", "var", "if", "else", "match", "while", "for", "in",
 	"invariant", "decreases", "requires", "ensures", "assert", "assume", "checked", "trusted", "test", "forall", "exists",
 	"type", "enum", "impl", "trait", "Self", "where", "import", "spawn", "true", "false", "extern", "link", "drop",
-	"int", "bool", "nat", "str", "float", "unit", "arr", "text", "file",
+	"int", "bool", "nat", "str", "float", "unit", "arr", "text", "file", "conn", "listener",
 }
 
 var completionBuiltins = map[string]string{
@@ -98,6 +98,10 @@ var completionBuiltins = map[string]string{
 	"open_read": "open_read(path)", "open_write": "open_write(path)", "write_text": "write_text(f, t)",
 	"close_file": "close_file(f)", "remove_file": "remove_file(path)", "process_id": "process_id()",
 	"arg_count": "arg_count()", "arg": "arg(i)", "get_env": "get_env(name)",
+	"flush": "flush(f)", "listen_tcp": "listen_tcp(host, port)", "accept": "accept(l)",
+	"connect_tcp": "connect_tcp(host, port)", "local_port": "local_port(l)", "read_text": "read_text(c, max)",
+	"close_conn": "close_conn(c)", "close_listener": "close_listener(l)", "list_dir": "list_dir(path)",
+	"make_dir": "make_dir(path)", "remove_dir": "remove_dir(path)",
 	"sleep_ms": "sleep_ms(ms)", "to_float": "to_float(i)", "to_int": "to_int(x)", "sqrt": "sqrt(x)",
 	"floor": "floor(x)", "ceil": "ceil(x)", "fabs": "fabs(x)",
 	"pow": "pow(x, y)", "exp": "exp(x)", "log": "log(x)", "sin": "sin(x)", "cos": "cos(x)", "tan": "tan(x)",

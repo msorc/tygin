@@ -156,8 +156,8 @@ func (c *checker) surfRT(t syntax.TypeExpr) *syntax.RType {
 		switch {
 		case t.Name == "text":
 			return &syntax.RType{Kind: syntax.RArr, Elem: &syntax.RType{Kind: syntax.RByte}}
-		case t.Name == "file":
-			return &syntax.RType{Kind: syntax.RFile}
+		case isHandleName(t.Name):
+			return &syntax.RType{Kind: syntax.RFile, Name: handleNames[t.Name]}
 		case c.externs[t.Name] != nil:
 			return &syntax.RType{Kind: syntax.RHandle, Name: t.Name}
 		case (t.Name == "sender" || t.Name == "receiver") && len(t.TypeArgs) == 1:

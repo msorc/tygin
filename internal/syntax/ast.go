@@ -598,7 +598,7 @@ type VariantDecl struct {
 }
 
 // ExternTypeDecl declares an opaque linear handle owned by C code:
-// 'extern type conn drop "conn_close"'. In C its values are 'void *',
+// 'extern type session drop "session_close"'. In C its values are 'void *',
 // and free(h) calls the drop function.
 type ExternTypeDecl struct {
 	Pos  diag.Pos

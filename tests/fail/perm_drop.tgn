@@ -1,7 +1,7 @@
 // expect: postcondition may not hold
 // A "sort" that overwrites everything with zeros: sorted, but it loses
 // the input's elements, so perm(a, old(a), n) cannot be proved.
-import "../../apps/lib/mset"
+import "std/mset"
 
 spec fn sorted(a: arr(int), n: int) -> bool =
   forall i, j :: 0 <= i && i <= j && j < n ==> a[i] <= a[j]

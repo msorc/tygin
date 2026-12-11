@@ -229,7 +229,7 @@ call of a method is an edge to every impl in the termination call
 graph. Generic enums and records take bounds as well, checked whenever
 a type is written with arguments.
 
-The standard collections (`vec`, `map`, `set`, `deque`, `hashmap` in `apps/lib/`)
+The standard collections (`vec`, `map`, `set`, `deque`, `hashmap` in `std/`)
 are written in Tygin on top of these pieces rather than built in: a
 generic record owning `arr(T, c)` with its size as an index, functions
 that take it and give it back (linearity makes that an in-place update),
@@ -353,7 +353,7 @@ axioms. Quantifiers, `==>`, `old(a)`, array updates `a[i := v]` and
 equality of contents are allowed only in erased positions. Lemmas take
 array *contents* as arguments, not arrays, so they can be called on
 `old(a)` or on an update without moving anything. The multiset library
-is ordinary Tygin (`apps/lib/mset.tgn`): one uninterpreted function, two
+is ordinary Tygin (`std/mset.tgn`): one uninterpreted function, two
 defining axioms, and lemmas proved by induction, kept quantifier-free in
 their `ensures` so wrong programs get counterexamples, not timeouts.
 
@@ -397,6 +397,26 @@ calls. Interpolation `f"... {x} ..."` is a text built by appending the
 pieces; it parses to an ordinary call whose arguments are the holes, so
 the checker's borrow and leak rules apply unchanged, and only the print
 built-ins take one as a temporary and free it.
+
+File writes are buffered in the C support code; the buffer goes out
+when full, at `flush` and at `close_file`. Linearity makes this safe
+without an exit hook: a verified program closes every file it opens on
+every path, so only the runtime's error exits can drop buffered bytes.
+
+TCP sockets reuse the file handle: `conn` and `listener` are the same
+`TyFile` type with a kind, the same C `tl_file` (a descriptor and a read
+buffer), so `read_line_from`, `write_text`, records holding them and
+their drop come for free; only the checker keeps the three apart (a
+`conn` cannot be passed where a `file` is expected). Their results
+(`listened`, `accepted`, `connected`, `chunk(max)`) are prelude enums like
+`opened`. `chunk(max)`'s `Data(t: text(n)) where 1 <= n && n <= max`
+gives a read's length bound as an ordinary variant fact. With tasks the
+sockets are non-blocking, and every wait (accept, connect completion,
+read, write) is `tlrt_wait_fd` on the poller; the poller updates an
+fd's epoll registration before it wakes the fd's waiters, since a
+woken task may close the fd at once and its number be reused. A
+directory listing is a prelude linear list `entries(n)` built in C from
+the sorted names.
 
 ## Foreign functions
 
@@ -473,7 +493,8 @@ is included only when a program uses it.
 
 ## Tooling
 
-Imports are resolved before checking: the loader merges files into one
+Imports are resolved before checking (`std/...` paths come from the
+standard library embedded in the binary, or `$TYGIN_STD`): the loader merges files into one
 program and implements qualified imports (`as m`) by renaming, so the
 checker and code generator see ordinary names. Proof obligations are
 canonicalized and cached on disk, and checked in parallel per

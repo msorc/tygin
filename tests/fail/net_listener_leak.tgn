@@ -1,0 +1,7 @@
+// expect: listener 'l' is never closed
+fn main() {
+  match listen_tcp("127.0.0.1", 0) {
+    ListenFailed(code) => println(code),
+    Listening(l) => println(local_port(l)),
+  }
+}

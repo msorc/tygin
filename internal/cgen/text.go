@@ -38,10 +38,10 @@ func (g *gen) textSupport() string {
 		return ""
 	}
 	if g.threads {
-		return "\n#define TL_OPEN_NONBLOCK O_NONBLOCK\n#define TL_WAIT_FD(fd, ev) tlrt_wait_fd(fd, ev)\n" + textC + textTasks
+		return "\n#define TL_OPEN_NONBLOCK O_NONBLOCK\n#define TL_WAIT_FD(fd, ev) tlrt_wait_fd(fd, ev)\n" + textC + textTasks + g.netSupport()
 	}
 	return "\n#include <poll.h>\n#define TL_OPEN_NONBLOCK 0\n#define TL_WAIT_FD(fd, ev) tl_wait_plain(fd, ev)\n" +
-		"static void tl_wait_plain(int fd, short ev) { struct pollfd p = { fd, ev, 0 }; poll(&p, 1, -1); }\n" + textC + textPlain
+		"static void tl_wait_plain(int fd, short ev) { struct pollfd p = { fd, ev, 0 }; poll(&p, 1, -1); }\n" + textC + textPlain + g.netSupport()
 }
 
 // variant builds a value of a built-in enum (line, opened, maybe_int)
@@ -65,14 +65,22 @@ func (g *gen) variant(enum, name string, vals ...string) string {
 		return g.nullary(&syntax.CtorRef{Enum: enum, Tag: tag})
 	}
 	id := cid(enum)
-	f := fields[0].Name
 	if g.boxed[enum] {
 		g.counter++
 		n := g.counter
-		return fmt.Sprintf("({ tl_enum_%s n_%d = malloc(sizeof *n_%d); if (!n_%d) tl_oom(); n_%d->tag = %d; n_%d->u.v_%s.f_%s = %s; n_%d; })",
-			id, n, n, n, n, tag, n, cid(name), f, vals[0], n)
+		var b strings.Builder
+		fmt.Fprintf(&b, "({ tl_enum_%s n_%d = malloc(sizeof *n_%d); if (!n_%d) tl_oom(); n_%d->tag = %d; ", id, n, n, n, n, tag)
+		for i, v := range vals {
+			fmt.Fprintf(&b, "n_%d->u.v_%s.f_%s = %s; ", n, cid(name), fields[i].Name, v)
+		}
+		fmt.Fprintf(&b, "n_%d; })", n)
+		return b.String()
 	}
-	return fmt.Sprintf("((tl_enum_%s){ .tag = %d, .u.v_%s = { .f_%s = %s } })", id, tag, cid(name), f, vals[0])
+	var parts []string
+	for i, v := range vals {
+		parts = append(parts, fmt.Sprintf(".f_%s = %s", fields[i].Name, v))
+	}
+	return fmt.Sprintf("((tl_enum_%s){ .tag = %d, .u.v_%s = { %s } })", id, tag, cid(name), strings.Join(parts, ", "))
 }
 
 // cstr is a C string for a str or text argument.
@@ -216,11 +224,18 @@ const textC = `
 #include <fcntl.h>
 #include <unistd.h>
 #include <poll.h>
+#include <sys/socket.h>
 
 /* A text owns len bytes and a 0 after them. Its buffer holds at least
    tl_text_cap(len) bytes, so appending grows it in place, doubling. */
 typedef struct { int64_t len; uint8_t *data; } tl_text;
-typedef struct tl_file { int fd; int eof; long start, end; char buf[4096]; } tl_file;
+/* A file, or a socket (kind TL_CONN, TL_LISTENER; net.go). Reads go
+   through buf; writes to a file collect in wbuf (allocated on the first
+   write) and go out when it fills, on flush and on close. werr sticks
+   once a write failed. Writes to a conn are not buffered. */
+enum { TL_FILE, TL_CONN, TL_LISTENER };
+#define TL_WBUF 8192
+typedef struct tl_file { int fd; int eof; int kind; int werr; long start, end; char *wbuf; long wlen; char buf[4096]; } tl_file;
 
 static size_t tl_text_cap(int64_t n) {
 	size_t c = 16;
@@ -311,16 +326,19 @@ static bool tl_parse_int(tl_text t, int64_t *out) {
 	return true;
 }
 
+static tl_file *tl_file_new(int fd, int kind) {
+	tl_file *f = malloc(sizeof *f);
+	if (!f) tl_oom();
+	f->fd = fd, f->eof = 0, f->kind = kind, f->werr = 0, f->start = f->end = 0, f->wbuf = NULL, f->wlen = 0;
+	return f;
+}
 /* 0, or the errno of the failed open. */
 static int tl_open(const char *path, int wr, tl_file **out) {
 	int flags = (wr ? O_WRONLY | O_CREAT | O_TRUNC : O_RDONLY) | O_CLOEXEC | TL_OPEN_NONBLOCK;
 	int fd;
 	while ((fd = open(path, flags, 0666)) < 0 && errno == EINTR) {}
 	if (fd < 0) return errno ? errno : EIO;
-	tl_file *f = malloc(sizeof *f);
-	if (!f) tl_oom();
-	f->fd = fd, f->eof = 0, f->start = f->end = 0;
-	*out = f;
+	*out = tl_file_new(fd, TL_FILE);
 	return 0;
 }
 /* Reads more of f: 1 if bytes came, 0 at the end or on an error. */
@@ -366,10 +384,15 @@ static bool tl_file_line(tl_file *f, tl_text *out) {
 	*out = t;
 	return true;
 }
-static bool tl_write_bytes(tl_file *f, const void *p, int64_t n) {
+#ifndef MSG_NOSIGNAL
+#define MSG_NOSIGNAL 0 /* sockets get SO_NOSIGPIPE instead (net.go) */
+#endif
+/* Writes all n bytes of p to f's descriptor: false on an error. A write
+   to a conn whose peer is gone fails with EPIPE instead of a signal. */
+static bool tl_write_raw(tl_file *f, const void *p, int64_t n) {
 	const char *s = p;
 	while (n > 0) {
-		ssize_t r = write(f->fd, s, (size_t)n);
+		ssize_t r = f->kind == TL_CONN ? send(f->fd, s, (size_t)n, MSG_NOSIGNAL) : write(f->fd, s, (size_t)n);
 		if (r > 0) {
 			s += r, n -= r;
 			continue;
@@ -383,10 +406,33 @@ static bool tl_write_bytes(tl_file *f, const void *p, int64_t n) {
 	}
 	return true;
 }
+/* Writes out what f's buffer holds: false if this or an earlier write
+   failed. */
+static bool tl_flush(tl_file *f) {
+	if (f->wlen > 0 && !f->werr && !tl_write_raw(f, f->wbuf, f->wlen)) f->werr = 1;
+	f->wlen = 0;
+	return !f->werr;
+}
+static bool tl_write_bytes(tl_file *f, const void *p, int64_t n) {
+	if (f->kind != TL_FILE) return tl_write_raw(f, p, n);
+	if (f->werr) return false;
+	if (f->wlen + n > TL_WBUF && !tl_flush(f)) return false;
+	if (n >= TL_WBUF) {
+		if (!tl_write_raw(f, p, n)) f->werr = 1;
+		return !f->werr;
+	}
+	if (!f->wbuf && !(f->wbuf = malloc(TL_WBUF))) tl_oom();
+	memcpy(f->wbuf + f->wlen, p, (size_t)n);
+	f->wlen += (long)n;
+	return true;
+}
+/* Closes f (a file, conn or listener) after writing out its buffer. */
 static bool tl_close_file(tl_file *f) {
+	bool ok = tl_flush(f);
 	int r = close(f->fd);
+	free(f->wbuf);
 	free(f);
-	return r == 0;
+	return ok && r == 0;
 }
 static bool tl_remove_file(const char *path) { return unlink(path) == 0; }
 `

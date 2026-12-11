@@ -1,0 +1,7 @@
+// expect: 'c' was already used up
+fn talk(c: conn) {
+  close_conn(c);
+  write_text(c, "late\n");
+}
+
+fn main() { }

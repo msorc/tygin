@@ -23,7 +23,7 @@ go test ./...                # same checks from Go (skips if z3 is missing)
 
 Needs Go 1.22+, gcc or clang, and `z3` on PATH (`pip install z3-solver`).
 Env: `TYGIN_SMT` (solver binary), `CC`, `TYGIN_WORKERS` (task threads), `TYGIN_STACK` /
-`TYGIN_TASK_STACK` (stack sizes of a compiled program's main and tasks, default 1G / 64M), `TYGIN_CACHE` (proof cache dir or
+`TYGIN_TASK_STACK` (stack sizes of a compiled program's main and tasks, default 1G / 64M), `TYGIN_STD` (directory that replaces the embedded standard library), `TYGIN_CACHE` (proof cache dir or
 `off`), `TYGIN_SMT_ONESHOT`. `-j N` sets parallel checking. Checker code
 that runs while bodies are checked must not write shared state except
 through `checker.mu` or atomics (`go test -race ./...`).
@@ -44,9 +44,8 @@ gets **all** of:
 `tests/run.sh` also checks every complete program (a ```` ```tygin ````
 block containing `fn main`) in `README.md`, `docs/` and the skill
 (`.claude/skills/tygin/`, checked as if one level inside the repository,
-so `import "../apps/lib/mset"` works; docs pages are checked from a
-mirror of their own directory, so `docs/language/x.md` imports
-`"../../apps/lib/vec"`), so these examples must verify. Use fragments without `fn main` for snippets that are not
+so `import "std/mset"` works wherever it sits; docs pages are checked from a
+mirror of their own directory), so these examples must verify. Use fragments without `fn main` for snippets that are not
 whole programs.
 
 ## Layout
@@ -62,7 +61,8 @@ whole programs.
 | `internal/check` | `bounds.go` handles bounds on type parameters (call-site checks, archetype instances); `traits.go` handles traits (method templates, impls and their renaming, coherence, the refinement check, dispatch, bounds on generic types); `sig.go` elaborates signatures; `slots.go` elaborates record types and handles array contents inside records (slots, writes through fields, aliasing at calls); `group.go` elaborates all enums and records as one group (shells, indices, linearity, then fields) so they may refer to each other; `check.go` holds per-function state, `prove`, return matching and leak errors; `infer.go` handles expressions and statements, linearity, records and fields; `recover.go` holds error recovery (`recovering`, `TyErr`, poison, lenient); `enum.go` handles enums, field templates, constructors, `match`, and the n-way branch join shared with `if`; `generic.go` handles type-argument inference and instantiation; `passthru.go` infers which inputs a generic function's results are (indices through `T`); `gentype.go` handles generic enums/records and the locked type tables; `call.go` handles calls, built-ins, index unification and termination; `linarr.go` handles arrays of linear enums (element places, `replace`, `arr_new` of a payload-free variant, element tag tests, the borrowed-element `match` rule); `scc.go` builds the recursive groups (SCCs of the call graph) and checks measures across them; `chan.go` handles `spawn` and channels; `testing.go` checks `test fn` declarations and `expect`/`expect_eq`; `info.go` is the opt-in position table for tools (`CheckWithInfo`); `pos.go` formats cross-file line references in notes; `explain.go` explains failed proofs in user terms (measure values, failing loop paths); `text.go` handles owned texts, files, their built-ins and the built-in enums `line`/`opened`/`maybe_int`/`env` (and the generic `result`/`option`); `try.go` desugars `e?` into `match` (an early return in loops and statement branches) and checks it; `forin.go` desugars `for x in a` and builds the counter facts of `rev`/`step` ranges; `float.go` handles floats (mixed-operand errors, `to_float`/`to_int`/math built-ins); `ffi.go` handles extern types (`TyHandle`) and the shape check of `extern fn` signatures; `fnval.go` handles function values (types, refinement, indirect calls); `closure.go` handles closures (type, captures, the body checked in an fstate of its own) and calls through fields; `gradual.go` handles `try_get`/`try_set`/`try_div` (built-in enum `maybe[T]`), runtime checks in checked/trusted fns (`proveCheck`), the trusted-fn contract skip and `assume` |
 | `internal/cgen` | emits GNU C11 (statement expressions `({ ... })`); `GenerateDebug` (`-g`) adds `#line N "abs/path.tgn"` on its own line at each function, statement, block result and match arm (`gen.line`), and maps the code after each function back to `generated.c` (`resetMarker`); erases lemmas, asserts and indices; `runtime.go` is the green-thread runtime (C), included only when a program spawns or uses channels; `text.go` is texts and files (`tl_text`, `tl_file`), included only when used; `stack.go` runs main on a large stack; `testing.go` is the test dispatcher and `expect`/`expect_eq`; `float.go` is float literals, `tl_to_int`, float printing and the math wrappers, included only when used; `ffi.go` emits extern fn prototypes (asm-labelled `tlx_` names), their `tl_` wrappers and extern types' drop functions; `gradual.go` emits runtime checks (`RTCheck` nodes, `tl_check_*`, exit 4) and the `try_` built-ins; `closure.go` emits function values (`tl_fn`, thunks), indirect calls and closures |
 | `internal/diag` | Rust-style diagnostics with source caret and notes. `Pos.File` is "" in the root file and the path in imported files |
-| `examples/`, `apps/` | programs that must verify and run; library files that are imported live in `apps/lib/` (not run on their own), among them the standard collections `vec.tgn`, `map.tgn`, `set.tgn`, `deque.tgn` and `hashmap.tgn` (with the trait `Hash` in `hash.tgn`), whose lookups give the built-in `option` (docs/language/collections.md; `examples/collections.tgn`) |
+| `examples/`, `apps/` | programs that must verify and run; library files of the apps that are imported live in `apps/lib/` (not run on their own) |
+| `std/` | the standard library, Tygin code: collections `vec`, `map`, `set`, `deque`, `hashmap` (with the trait `Hash` in `hash`), whose lookups give the built-in `option` (docs/language/collections.md; `examples/collections.tgn`), `order` (generic `max`/`min`/`sort`), `mset` and `json` (a linear `json(s)` enum with `jlist`/`jfields`, `json_parse` returning `result[json, json_error]`, printers, accessors; docs/language/json.md; `examples/json.tgn`). `std/std.go` embeds `*.tgn` (`std.FS`); `import "std/vec"` anywhere reads the embedded copy, or `$TYGIN_STD/vec.tgn` when set (`internal/load`: `readStd`, `File.Std`/`File.Disk`; diagnostics name `std/vec.tgn`; the LSP gives no definition link into an embedded file). Inside std, files import each other by plain names. New std files are picked up by `go build` (the embed pattern) and must be listed nowhere else |
 | `tests/fail/` | programs that must be rejected (`tests/fail/lib/` holds files they import) |
 | `DESIGN.md`, `ROADMAP.md` | the design and its reasons (by area); what is done and the agreed order of what is next |
 | `docs/` | user documentation: `README.md` (index), `getting-started.md`, `language/*.md` (one page per feature area), `tooling.md` (imports, fmt, lsp), `diagnostics.md`, `internals.md` |
@@ -507,7 +507,7 @@ whole programs.
   select. At a call, `contentsArg` converts the argument with `conv`
   (an array variable gives its current `TyArr.Data`; `old(a)`, updates
   and spec fns work too) without moving or borrowing it, then unifies
-  as for ints. The multiset library is Tygin code in `apps/lib/mset.tgn`
+  as for ints. The multiset library is Tygin code in `std/mset.tgn`
   (`mset` uninterpreted, two defining axioms, quantifier-free lemma
   ensures so wrong programs get counterexamples, not timeouts).
 - Concurrency (`chan.go`, `cgen/runtime.go`): `TyChan{Elem, Arr, Send, Count}` is linear
@@ -622,7 +622,33 @@ whole programs.
   bytes (so `append_byte`/`append_text` grow in place); `g.text` adds
   the support code after `ioPlain`/`runtimeC`. With tasks, files are
   opened `O_NONBLOCK` and EAGAIN parks on `tlrt_wait_fd`; `read_line`
-  takes whole lines from `tlrt_in`.
+  takes whole lines from `tlrt_in`. File writes are buffered in
+  `tl_file.wbuf` (8 KiB, lazily allocated; `tl_flush`, `flush(f)`;
+  `tl_close_file` flushes first; `werr` sticks once a write failed).
+  Linearity means every file is closed on every path, so only runtime
+  error exits (`tlrt_fatal`, exit 4, stack overflow) lose buffered bytes.
+- Sockets and directories (`net.go`, `cgen/net.go`): `conn` and
+  `listener` are `TyFile{Kind: "conn"/"listener"}` (`handleNames`,
+  `isHandleName`; reserved type names like `file`); `sameHandle`
+  compares kinds in `matchTy`/`joinTy`/calls, `handleArg(e, fn, owned,
+  kinds...)` checks built-in args, `fileRef` takes a file or a conn
+  (`read_line_from`, `write_text`). `netPrelude` adds `listened`,
+  `accepted`, `connected`, `chunk(max: int) { Closed, Data(t: text(n))
+  where 1 <= n && n <= max }` (`read_text` builds `chunk(max)` directly
+  and assumes `tyInvariants`), `listing` and `entries(n: nat)` (a linear
+  list; `preludeDeps` adds it with `listing`) to `textPrelude` in
+  `init`. Ports are proved in `0..65535` (`listen_tcp`) / `1..65535`
+  (`connect_tcp`). In C all three are `tl_file *` (`kind` TL_FILE,
+  TL_CONN, TL_LISTENER; `RType{RFile, Name: kind}`); conn writes are
+  unbuffered `send(MSG_NOSIGNAL)`; `netC` (after `textC`, when `g.net`)
+  has `tl_listen_tcp`/`tl_accept`/`tl_connect_tcp` (connect waits for
+  POLLOUT, then `SO_ERROR`), `tl_read_text`, `tl_list_dir` (sorted
+  C array; cgen builds the `entries` list back to front with
+  `g.variant`, which takes several payload values). With tasks sockets
+  are `O_NONBLOCK` and every EAGAIN/EINPROGRESS parks on
+  `tlrt_wait_fd`. The epoll poller updates an fd's registration
+  (`tlrt_fd_take`, then `epoll_ctl`, then `tlrt_fd_wake_all`) before
+  waking its waiters, since a woken task may close the fd at once.
 - Interpolated texts (`syntax/fmtlit.go`): the lexer makes one `FmtLit`
   token for `f"..."` (an `f` directly before `"`; `scanFmt`/`holeEnd`
   find the end, nesting braces and strings inside holes). The parser
@@ -890,6 +916,7 @@ whole programs.
 ```tygin
 import "lib/ints"   // file start only: all declarations of lib/ints.tgn (relative to this file)
 import "lib/stock" as stock   // qualified: stock.item, stock.take(it, 3), stock.Low
+import "std/vec" as v   // 'std/...' is the standard library built into tygin (any file, any directory; $TYGIN_STD overrides)
 fn get(a: &arr(int, n), i: int) -> int requires 0 <= i && i < n { a[i] }
 fn fact(n: nat) -> (r: int) ensures r >= 1 decreases n { if n == 0 { 1 } else { n * fact(n - 1) } }
 fn ack(m: nat, n: nat) -> int decreases m, n { if m == 0 { n + 1 } else if n == 0 { ack(m - 1, 1) } else { ack(m - 1, ack(m, n - 1)) } }   // lexicographic tuple
@@ -936,12 +963,12 @@ spec fn sorted(a: arr(int), n: int) -> bool = forall i, j :: 0 <= i && i <= j &&
 fn bump(a: &arr(int, n)) requires n > 0 ensures a[0] == old(a)[0] + 1 { a[0] = a[0] + 1; }   // old(a): contents on entry
 fn set0(a: &arr(int, n)) requires n > 0 ensures a == old(a)[0 := 7] { a[0] = 7; }             // a[i := v]: erased update
 lemma first_le(a: arr(int), n: int, i: int) requires sorted(a, n) && 0 <= i && i < n ensures a[0] <= a[i] { }  // first_le(xs, n, 2)
-import "../apps/lib/mset"   // mset(a, n), perm(a, old(a), n), swap(a, i, j), mset_store(a, n, i, v), ...
-import "../apps/lib/vec"    // vec[T](n, c): vec_new(fill), vec_push(v, x), vec_pop(v), vec_get(v, i), vec_set(v, i, x), vec_len(v); *_int track contents
+import "std/mset"   // mset(a, n), perm(a, old(a), n), swap(a, i, j), mset_store(a, n, i, v), ...
+import "std/vec"    // vec[T](n, c): vec_new(fill), vec_push(v, x), vec_pop(v), vec_get(v, i), vec_set(v, i, x), vec_len(v); *_int track contents
 var v = vec_new(0); for i in 0..k invariant v.n == i { v = vec_push(v, i); } ... free(v);   // a var holds a record; v.n is its index n
-import "../apps/lib/map"    // map[K: Ord, V](n, c): map_new(k0, v0), map_insert(m, k, v), map_get(m, k) -> option[V], map_has, map_remove, map_size, map_key(m, i)
-import "../apps/lib/set"    // set[T: Ord](n, c): set_new(fill), set_add, set_has, set_remove, set_size, set_at;  deque.tgn: deque_push_back/front, deque_pop_front/back
-import "../apps/lib/hashmap"  // hashmap[K: Hash + Eq, V](n, c): hashmap_new(k0, v0), hashmap_insert, hashmap_get, hashmap_get_or, hashmap_has, hashmap_remove; impl Hash for your keys
+import "std/map"    // map[K: Ord, V](n, c): map_new(k0, v0), map_insert(m, k, v), map_get(m, k) -> option[V], map_has, map_remove, map_size, map_key(m, i)
+import "std/set"    // set[T: Ord](n, c): set_new(fill), set_add, set_has, set_remove, set_size, set_at;  deque.tgn: deque_push_back/front, deque_pop_front/back
+import "std/hashmap"  // hashmap[K: Hash + Eq, V](n, c): hashmap_new(k0, v0), hashmap_insert, hashmap_get, hashmap_get_or, hashmap_has, hashmap_remove; impl Hash for your keys
 enum list(n: nat) { Nil where n == 0, Cons(head: int, tail: list(m)) where n == m + 1 }  // linear, on the heap
 fn length(l: &list(n)) -> int(n) decreases n = match l { Nil => 0, Cons(_, t) => 1 + length(t) }  // borrowed match
 fn append(a: list(n), b: list(k)) -> list(n + k) decreases n = match a { Nil => b, Cons(h, t) => Cons(h, append(t, b)) }
@@ -961,9 +988,13 @@ match read_line() { Eof => 0, Line(t) => { let k = len(t); free(t); k } }   // l
 match get_env("HOME") { Unset => 0, Set(v) => { let k = len(v); free(v); k } }   // env; arg_count(), and arg(i) when i < arg_count() (an owned text; arg 0 is the program)
 fn mean(a: &arr(float, n)) -> float requires n > 0 { var s = 0.0; for i in 0..n invariant true { s = s + a[i]; } s / to_float(n) }   // floats: opaque, no facts
 match open_read(path) { OpenFailed(code) => code, Opened(f) => { read_line_from(f) ...; close_file(f); 0 } }  // file is linear
+match open_write(path) { OpenFailed(c) => {}  Opened(f) => { write_text(f, "x\n"); flush(f); close_file(f); } }   // writes buffered; close_file flushes
+match list_dir(dir) { ListFailed(code) => 0, Listed(l) => { free(l); 1 } }   // l: entries(n), linear list of sorted names (NoEntry | Entry(name, rest))
+match listen_tcp("127.0.0.1", 0) { ListenFailed(c) => {}  Listening(l) => { let p = local_port(l); match accept(l) { AcceptFailed(c) => {}  Accepted(c) => { spawn serve(c); } } close_listener(l); } }
+fn serve(c: conn) { match read_text(c, 512) { Closed => {}  Data(t) => { write_text(c, t); free(t); } } close_conn(c); }   // Data(t): 1 <= len(t) <= 512; connect_tcp(host, port) -> Connected(c) | ConnectFailed(code)
 link "glue.c"  link "m"   // file start, with imports: a C file (relative to this file) or a library (-lm)
 extern fn isqrt(x: int) -> (r: int) requires x >= 0 ensures 0 <= r && r <= x = "tg_isqrt"   // requires proved, ensures trusted
-extern type conn drop "conn_close"   extern fn conn_send(c: &conn, x: int) -> bool   // linear void* handle; free(c) calls conn_close
+extern type session drop "session_close"   extern fn session_send(c: &session, x: int) -> bool   // linear void* handle; free(c) calls session_close
 match try_get(a, i) { Just(v) => v, Nothing => 0 }   // maybe[T]; try_set(a, i, v) -> bool (written iff in bounds); try_div(a, b) -> maybe[int]
 checked fn total(a: &arr(int, n), k: int) -> int { var s = 0; var i = 0; while i < k { s = s + a[i]; i = i + 1; } s }   // a[i] unproved: tested at run time (exit 4)
 trusted fn isqrt(x: nat) -> (r: int) ensures r * r <= x { ... }   // checked fn whose own ensures/result indices are not proved (callers trust them); 'assume e;' only here
@@ -976,7 +1007,8 @@ Built-ins: `arr_new(n, v)`, `replace(a, i, v)` (arrays of linear enums), `try_ge
 `random_int(lo, hi)` (needs `lo < hi`; result in `[lo, hi)`), `random_float()`, `seed_random(s)`; texts: `text_of(s)`, `concat(a, b)`,
 `append_text(a, b)`, `append_byte(t, b)`, `slice(t, i, j)`, `byte_at(t, i)`, `text_eq`, `text_cmp`, `int_to_text(x)`,
 `parse_int(t)`, `read_line()`, `f"..{x:5}.."` (interpolated owned text); files: `open_read(path)`, `open_write(path)`, `read_line_from(f)`, `write_text(f, x)`,
-`close_file(f)`, `remove_file(path)`, `process_id()`; program: `arg_count()`, `arg(i)` (owned text, `0 <= i < arg_count()`), `get_env(name)` (`Unset` | `Set(value)`); and for tasks `channel[T = int](cap)`
+`close_file(f)`, `flush(f)`, `remove_file(path)`, `process_id()`; directories: `list_dir(path)` (`Listed(e: entries(n))` | `ListFailed(code)`), `make_dir(path)`, `remove_dir(path)`;
+sockets: `listen_tcp(host, port)`, `local_port(l)`, `accept(l)`, `connect_tcp(host, port)`, `read_text(c, max)` (`Data(t)` | `Closed`), `read_line_from(c)`, `write_text(c, x)`, `close_conn(c)`, `close_listener(l)`; program: `arg_count()`, `arg(i)` (owned text, `0 <= i < arg_count()`), `get_env(name)` (`Unset` | `Set(value)`); and for tasks `channel[T = int](cap)`
 (or `T = arr(int)`, `T = text`), `send(tx, v)` (dropped if the receiver is closed), `recv(rx)` (exit 3 if no
 sender is left and it is empty), `clone(tx)`, `close(e)`; counted: `channel[T = int, n = k](cap)`,
 `clone[n = j](tx)`, `len(tx)` (static only);
@@ -997,7 +1029,7 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
   another index. Lemmas/axioms take array *contents*
   (`arr(int)`), not arrays, and contents can't be named in runtime code
   (no ghost lets), so "before this write" is `old(a)` or a lemma call
-  placed before the write. Multisets (`apps/lib/mset.tgn`) are for int
+  placed before the write. Multisets (`std/mset.tgn`) are for int
   arrays only.
 - Fields and payloads cannot hold channels (so records sent over
   channels never hold endpoints or files). Arrays inside records are
@@ -1062,7 +1094,7 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
   implies Copy (a trait does not); a bounded declaration cannot use a
   `T` value in static expressions (`requires x < y` over `T`), `match`
   on it or free it, and its `T: type` parameters are treated as linear.
-- Collections (`apps/lib/vec|map|set|deque.tgn`) are library code with
+- Collections (`std/vec|map|set|deque.tgn`) are library code with
   prefixed names (`vec_push`, `map_insert`: one plain-import
   namespace, no methods). Their element types are `Copy`/`Ord` scalars
   and simple enums (generic records take no records, arrays, texts or
@@ -1092,6 +1124,10 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
   never reported as leaked. A poisoned `let` is an int in static
   expressions, so using a poisoned bool in an invariant drops the whole
   loop statement.
+- The embedded standard library has no per-file definition link in the
+  LSP (the client cannot open it; set `TYGIN_STD` to get one), and a
+  user directory named `std` cannot be imported by a relative path
+  `std/...` from the root (the path always means the library).
 - Plain imports share one namespace; `as` imports are qualified but a
   file has one prefix and cannot be imported both ways. Qualified imports
   are not transitive (`m.n.f` does not exist).
@@ -1111,11 +1147,14 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
   do the sends in the loop itself. Counts are not runtime values.
   Fair select is random, not round-robin; priority needs a nested
   `select` under `after(0)`. Language-level I/O is stdin
-  (`read_int`/`read_byte`/`read_line`), stdout (`print`) and files
-  opened by path (no sockets, seek, directories or binary reads; a read
-  error looks like EOF; regular-file reads and writes in tasks run on
-  the worker since the kernel reports them always ready; `write_text`
-  is unbuffered). An f-text has an unknown length and unknown bytes, only
+  (`read_int`/`read_byte`/`read_line`), stdout (`print`), files
+  opened by path, directories and TCP sockets (no seek, file metadata,
+  binary reads, UDP, TLS or read timeouts; a read error looks like
+  EOF/`Closed`; regular-file reads and writes in tasks run on the worker
+  since the kernel reports them always ready; name resolution blocks
+  the worker; buffered file bytes are lost on runtime error exits;
+  channels cannot carry a `conn`, so a connection reaches a task only
+  through `spawn`). An f-text has an unknown length and unknown bytes, only
   `print`/`println`/`write_text` take one as a temporary (bind it with
   `let` elsewhere), a hole is one expression (no `{x:?}`, no nested
   f-text temporaries, no records/arrays/payload enums) and specs are only
@@ -1165,7 +1204,7 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures 
 
 `ROADMAP.md` holds what is done and the agreed order of what is next
 (constrained generics and collections, ...; C FFI, floats, gradual
-verification, error handling with `result`/`?`, function values and closures are done). `DESIGN.md` explains the design and why;
+verification, error handling with `result`/`?`, function values and closures, TCP sockets, buffered file writes and directories are done). `DESIGN.md` explains the design and why;
 keep both in step with features.
 
 ## Style
