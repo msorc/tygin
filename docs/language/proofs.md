@@ -203,6 +203,19 @@ group without `decreases` the facts hold only for calls that return
 
 Nonlinear arithmetic can make Z3 give up ("the solver gave up"). Break
 the step into an `assert`, or call a lemma that states the fact you need.
+
+Quantified facts are used by instantiating them on the terms the solver
+sees, so state each one about the element the goals read. A reversal
+invariant `forall k :: 0 <= k && k < i ==> a[k] == mid[n - 1 - k] &&
+a[n - 1 - k] == mid[k]` says something about `a[n - 1 - k]`, but a goal
+about `a[j]` for `j` near the end needs the instance `k = n - 1 - j`,
+which the solver finds only by luck. Two invariants, `forall k :: 0 <=
+k && k < i ==> a[k] == mid[n - 1 - k]` and `forall k :: n - i <= k && k
+< n ==> a[k] == mid[n - 1 - k]`, give it directly
+(`examples/ghosts.tgn`). The solver answers each obligation from a
+clean state, so a proof that needs such luck fails every time, never
+now and then.
+
 When a proof is out of reach for now, [gradual verification](gradual.md)
 lets the code run anyway: a `checked fn` tests the indices and divisors
 it could not prove, and a `trusted fn` (where `assume e;` is allowed)

@@ -158,3 +158,178 @@ Common messages:
 | `mutually recursive lemma 'a' needs a 'decreases' clause` | Lemmas that call each other must all have a measure that shrinks at each call |
 | `this 'match' does not cover 'X'` | A missing arm could be reached |
 | `only functions inside 'impl T' can create a T` | A record was built outside its impl block |
+
+## Messages by feature
+
+Each area of the language has its own family of messages; the pages
+linked below explain the rules behind them. Every message here is the
+first line of a test in `tests/fail/` (the file name is given), so it is
+what `tygin check` prints today.
+
+### Fixed-width integers ([page](language/overflow.md))
+
+```
+error: 'b' is annotated 'u8' but may not fit in 0..255
+  --> tests/fail/fixed_annot.tgn:4:7
+  |
+4 |   let b: u8 = x + 1;
+  |       ^
+  = bound it, or reduce it on purpose with wrap_u8(x)
+  = cannot prove: x + 1 >= 0 && x + 1 <= 255
+  = counterexample: x = 255
+```
+
+| Message | Fix |
+|---|---|
+| `field 'level' is u8 but the value may not fit in 0..255` | Prove the range first (`if`, `requires`), convert with `to_u8(x)` (which proves it) or reduce on purpose with `wrap_u8(x)` |
+| `the initial value may not fit in u8 (0..255)` / `build it with arr_new[T = u8](n, v)` | A compact array is made with an explicit element type |
+| `'v' is declared u16 but the new value may not fit in 0..65535` | Each assignment to a fixed-width `var` is a store |
+| `this '*' may overflow int64` (with `--check-overflow`) | Bound the operands, or leave the mode off |
+
+### Errors as values: `result`, `option` and `?` ([page](language/errors.md))
+
+```
+error: 'buf' would leak if this '?' returns early
+  --> tests/fail/try_leak.tgn:6:17
+  |
+6 |     let v = g(x)?;
+  |                 ^
+  = 'buf' (declared on line 5) is linear: use it up before the '?', or take the value apart with 'match' and use up 'buf' in both arms
+```
+
+| Message | Fix |
+|---|---|
+| `'?' can only be used in a function that returns result[T, E] or option[T], but 'f' returns int` | Change the result type, or `match` the value |
+| `'?' would return an error of type low, but 'f' returns errors of type high` | Convert the error with `match` first |
+| `'?' needs option[T] here, since 'first' returns option[int], but this is maybe[int]` | `try_get` gives a `maybe`: `match` it |
+| `'?' cannot be used in a loop's condition, invariant or measure` (also `assert`, `requires`, lemmas, `ghost let`) | `?` returns at run time; it can only stand in a statement of the body |
+
+### Gradual verification ([page](language/gradual.md))
+
+| Message | Fix |
+|---|---|
+| `'assume' is allowed only in a 'trusted fn'` | Mark the function `trusted`, or state the fact as an `axiom` |
+| `'checked' applies only to 'fn'` | Lemmas and trusted functions cannot be `checked` |
+| `this 'match' does not cover 'Nothing'` | `try_get`/`try_div` results must be matched in full |
+| `try_set writes into an array variable or a '&' parameter` | Fields are written with a proved index |
+| `tygin: runtime check failed at prog.tgn:7:15: index 3 is out of bounds for length 3` (at run time, status 4) | A `checked fn` reached a check it could not prove; prove it, or test with `if` |
+
+A `trusted fn`'s callers still prove its `requires`, so `precondition of
+'get' may not hold` can point into trusted code too.
+
+### Ghost lets ([page](language/proofs.md#ghost-lets))
+
+```
+error: 'k' is a ghost: it exists only in proofs
+  --> tests/fail/ghost_runtime.tgn:6:11
+  |
+6 |   println(k);
+  |           ^
+  = use it in an assert, a loop invariant, 'decreases' or a lemma argument; for a runtime value, use 'let k = ...'
+```
+
+Also `'g' cannot be assigned: it is a ghost`, `a ghost cannot be a 'var'`
+and `a ghost cannot hold 'l' (list ...)` (ghosts hold ints, bools and the
+contents of int/bool arrays).
+
+### Function values and closures ([page](language/functions.md))
+
+```
+error: the closure cannot capture 'a': it is arr(int, _), which is linear
+  --> tests/fail/closure_capture_array.tgn:4:20
+  |
+4 |   let f = |i: int| a[0] + i;
+  |                    ^
+  = a closure keeps a copy of each value it uses, and a linear value cannot be copied
+  = compute what the closure needs before it (like 'let n = len(a);'), or make 'a' a parameter of the closure (a '&' parameter borrows it)
+```
+
+| Message | Fix |
+|---|---|
+| `'half' cannot be used as a value of type fn(int) -> int: its precondition may not hold` | The function must accept every argument the type allows; give the type a `requires` or use a function with a weaker one |
+| `'id' is generic: name the instance to use it as a value` | Write `id[T = int]` |
+| `'total' cannot be assigned in the closure: the closure has its own copy of it` | Return the new value instead |
+| `this closure captures 5 values (...), but a closure holds at most 4` | Group them in a parameter or compute them inside |
+| `the type of the closure's parameter 'x' is not known here` | Annotate it: `\|x: int\| x + 1` |
+| `'spawn' needs a named function, but 'f' is a function value` | Spawn a named function that takes `f` as an argument |
+
+### Bounds and traits ([generics](language/generics.md), [traits](language/traits.md))
+
+```
+error: the impl of 'inv' may require more than trait 'Inv' allows
+  --> tests/fail/trait_impl_requires.tgn:6:3
+  |
+6 |   fn inv(x: int) -> int requires x != 0 = 100 / x
+  |   ^
+  = 'inv' requires x != 0, which the trait's 'requires' does not imply
+  = a generic function bounded by 'Inv' calls 'inv' knowing only the trait's contract; weaken this 'requires', or add it to the trait
+  = cannot prove: x != 0
+  = counterexample: x = 0
+```
+
+| Message | Fix |
+|---|---|
+| `type 'str' does not satisfy 'Ord' required by 'max'` | Call it with a type that has the bound (or implement the trait) |
+| `'<' needs the bound 'Ord' on type parameter 'T'` | Add the bound: `[T: Ord]` |
+| `type 'Color' does not implement trait 'Hash'` | Add `impl Hash for Color { ... }` |
+| `the impl of 'pos' may not promise what trait 'Pos' does` | The impl's `ensures` must imply the trait's |
+| `the impl of trait 'Two' for 'int' is missing 'two'` | Every trait method needs an impl |
+| `type 'shape' does not satisfy 'Eq' required by 'same'` / `not every part of it has '=='` | Structural `==` and `print` need every field to have them (files, channels and function values do not) |
+
+### Loops: `for` forms and lexicographic measures ([page](language/loops.md))
+
+| Message | Fix |
+|---|---|
+| `the step of a 'for' loop must be positive, and this one may not be` | Prove `step > 0` before the loop |
+| `write 'rev' before 'step'` | `for i in lo..hi rev step 2` |
+| `'for x in ...' walks an array or a text, but this is int` | Use a range `lo..hi` |
+| `cannot copy the elements of this array: they are linear (slot)` | Walk the indices and borrow `a[i]` |
+| `the component that shrinks is negative on entry` | In `decreases a, b` the component that goes down must be `>= 0` |
+| `has a 'decreases' tuple of ...` | Every member of a recursive group needs a tuple of the same length |
+
+### Calling C ([page](language/ffi.md))
+
+| Message | Fix |
+|---|---|
+| `precondition of 'isqrt' may not hold` | An extern fn's `requires` is proved at every call like any other |
+| `session 'c' is never released` | An `extern type` handle is linear: `free(c)` calls its drop function |
+| `'link' must come before all declarations` | Put `link "m"` lines after the imports, before any `fn` |
+| `cannot find the C file` | `link "glue.c"` is relative to the `.tgn` file |
+| `an extern fn cannot be generic` / `has no body` / `has no 'decreases'` | Extern fns are a C symbol and a contract only |
+
+### Texts, files, sockets and arguments ([texts](language/text-and-files.md), [network](language/network.md))
+
+| Message | Fix |
+|---|---|
+| `this 'match' does not cover 'OpenFailed'` / `... 'AcceptFailed'` | A failed open, listen, accept or connect is a value that must be handled |
+| `file 'f' is never closed` / `conn 'c' is never closed` / `listener 'l' is never closed` | `close_file`, `close_conn`, `close_listener` |
+| `entries 'names' is never used up` | A `list_dir` result is a linear list: walk it with `match` or `free` it |
+| `a TCP port must be in 1..65535` | Prove the port's range (`connect_tcp`; `listen_tcp` also takes 0) |
+| `read_text needs max >= 1` | Read at least one byte at a time |
+| `'serve' borrows 'c', so it cannot be spawned` | Move the connection into the task: `fn serve(c: conn)` |
+| `argument index may be out of range` | `arg(i)` needs `0 <= i < arg_count()` |
+| `text 't' is never freed` | Texts from `f"..."`, `float_to_text`, `get_env`, `arg` are owned; `print`/`println`/`write_text` free an `f"..."` argument themselves |
+
+### Tests ([page](tooling.md#testing))
+
+| Message | Fix |
+|---|---|
+| `test 't' cannot be called` | A `test fn` is run by `tygin test` only |
+| `test 't' cannot take parameters` / `cannot return a value` / `has no contract` | `test fn name() { ... }` |
+| `expect_eq compares values of one type` | Both sides must have the same type |
+| `calls to 'expect' are not allowed here` | `expect` is a runtime check: not in an `assert` or a lemma |
+
+## Runtime messages
+
+A verified program has no runtime checks, but a few things can still stop
+it:
+
+| Message (stderr) | Exit status | Cause |
+|---|---|---|
+| `tygin: stack overflow (set TYGIN_STACK to a larger size, e.g. TYGIN_STACK=4G)` | killed by SIGSEGV | Recursion deeper than `main`'s stack |
+| `tygin: out of memory` | 2 | `malloc` failed |
+| `tygin: expected an integer on stdin` | 1 | `read_int` met something else |
+| `tygin: recv on a channel with no senders left ...` | 3 | A plain `recv` on an uncounted channel after every sender closed |
+| `tygin: deadlock: every task is waiting on a channel` | 3 | No task can go on |
+| `tygin: runtime check failed at FILE:L:C: ...` | 4 | A runtime check of a `checked fn` (or `trusted fn`) failed ([gradual](language/gradual.md)) |
+| `expectation failed at FILE:L:C: ...` | 1 | An `expect`/`expect_eq` in a test (`tygin test`) |
