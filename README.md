@@ -114,7 +114,8 @@ go test ./...
 
 Tools: `tygin test` runs `test fn`s (`expect`, `expect_eq`), `tygin fmt` formats code and `tygin lsp` is a language server with
 diagnostics, formatting, hover (showing inferred index types such as
-`k: int(n + 1)`), go-to-definition and completion. See
+`k: int(n + 1)`), go-to-definition, completion, references, rename,
+outline and quick fixes. See
 [docs/tooling.md](docs/tooling.md).
 
 Built-ins: `arr_new(n, v)`, `replace(a, i, v)`, `try_get(a, i)`, `try_set(a, i, v)`, `try_div(a, b)`, `free(a)`, `len(a)`, `slice(a, i, j)` (a copy of

@@ -30,7 +30,7 @@ in detail today is in the "Known gaps" of [CLAUDE.md](CLAUDE.md).
 | Foreign functions | `extern fn` bound to C symbols with `requires` proved and `ensures` trusted, linear `extern type` handles with a drop function, `link` for C libraries and glue files | `examples/ffi.tgn`, `docs/language/ffi.md` |
 | Gradual verification | checked operations `try_get`/`try_set`/`try_div` returning `maybe[T]` or `bool`; `checked fn` (failed index, divisor and `match` proofs become runtime checks, exit status 4); `trusted fn` with `assume` as the explicit trust escape; loops without invariants where nothing needs proving | `examples/checked.tgn`, `docs/language/gradual.md` |
 | JSON | `std/json.tgn`: linear `json(s)` value with size indices, a proved-terminating parser with byte-offset errors (escapes, `\uXXXX` to UTF-8, numbers by the JSON grammar, depth limit), compact and pretty printers, `json_clone`, accessors (`json_get`, `json_at`, `json_get_int`, ...) | `examples/json.tgn`, `docs/language/json.md` |
-| Tooling | `import` / `import ... as m`, `tygin fmt`, `tygin lsp` (diagnostics, hover with inferred indices, definition, completion), source-level debugging (`-g`), a Claude Code skill, `tygin test` (`test fn`, `expect`, `expect_eq`, one process per test) | `docs/tooling.md`, `examples/testing.tgn` |
+| Tooling | `import` / `import ... as m`, `tygin fmt`, `tygin lsp` (diagnostics, hover with inferred indices, definition, completion, references, rename, outline and workspace symbols, quick fixes), source-level debugging (`-g`), a Claude Code skill, `tygin test` (`test fn`, `expect`, `expect_eq`, one process per test) | `docs/tooling.md`, `examples/testing.tgn` |
 
 ## Next (agreed order)
 
@@ -62,15 +62,24 @@ niche language or becomes a general-purpose language that also verifies.
    `option[text]`, `result[order, E]`, `pair[order, int]`).
 4. **Language polish.** Closures that capture linear values (linear
    themselves: called once, or borrowed), function values and more than
-   four words; arrays and messages of function values; `for x in l`
-   over lists (arrays, `rev` and `step` are done); method-call syntax;
+   four words; arrays and messages of function values; method-call syntax;
    `==`/`print` on records and enums with payloads; error conversion
    between error types for `?` (`?` inside loops is done), `?` in loops
    inside closures; fixed-width integers
    (`u8`, `i32`) and overflow checking on by default.
+   **List iteration** (`for x in l`; arrays, `rev` and `step` are
+   done): rewrite to the existing borrowing-cursor loop (`var p = l;
+   while p != Nil decreases p.n { match p { Cons(x, t) => { body; p = t; } } }`).
+   Needs: recognising a list-shaped user enum (one nullary variant, one
+   variant with exactly one self-typed field) and rejecting others
+   clearly, or a trait-based iterator instead; borrowing an *owned*
+   local for the whole loop (today a borrowing `var` starts only from a
+   `&` parameter or a field reached through one); stepping the cursor
+   at `continue`; a name for the remaining list in invariants (like
+   `rest.n`); termination only when the enum has a length index,
+   otherwise the loop is partial.
 5. **Specifications.** Ghost lets to name contents mid-body, multisets
    of `bool`/enum arrays, sequence slices in specs.
-6. **Tooling.** Versioned packages (manifest, lock file); references,
-   rename and quick-fixes in the LSP ("add this invariant"); benchmarks; proofs stable across solver versions,
+6. **Tooling.** Versioned packages (manifest, lock file); benchmarks; proofs stable across solver versions,
    with clear timeout messages and proof hints; Windows and
    cross-compilation.
