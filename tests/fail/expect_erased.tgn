@@ -1,0 +1,5 @@
+// expect: calls to 'expect' are not allowed here
+test fn t() {
+  assert expect(true);
+}
+fn main() {}

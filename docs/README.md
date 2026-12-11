@@ -30,7 +30,7 @@ where a program asks for them ([gradual verification](language/gradual.md)).
 | [Generics](language/generics.md) | Generic functions, enums and records by monomorphization; bounds (`T: Ord`, `Eq`, `Copy`, `Show`) |
 | [Function values](language/functions.md) | `fn(int) -> bool` types, passing and storing functions, contracts in function types and what a function must fit, calls through values |
 | [Collections](language/collections.md) | The standard collections in `apps/lib/`: growable `vec`, ordered `map` and `set`, `deque`, `option`; API tables and what is proved |
-| [Tooling](tooling.md) | `import` and multi-file programs, `tygin fmt`, the language server (`tygin lsp`) and editor setup |
+| [Tooling](tooling.md) | `import` and multi-file programs, `tygin fmt`, `tygin test` (`test fn`, `expect`), the language server (`tygin lsp`) and editor setup |
 | [Diagnostics](diagnostics.md) | Reading errors and counterexamples |
 | [Internals](internals.md) | How the compiler is put together |
 

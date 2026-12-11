@@ -400,7 +400,14 @@ func (p *parser) decl1() *FnDecl {
 	d := &FnDecl{Pos: t.Pos}
 	// 'checked fn' / 'trusted fn' (gradual verification): the words are
 	// keywords only here, before 'fn'.
-	if t.Kind == Ident && (t.Text == "checked" || t.Text == "trusted") {
+	if t.Kind == Ident && t.Text == "test" {
+		if !p.is("fn") {
+			panic(bail{diag.Errorf(p.peek().Pos, "'test' applies only to 'fn', found %s", p.peek()).
+				Note("write 'test fn name() { ... }'")})
+		}
+		d.Test = true
+		t = p.next()
+	} else if t.Kind == Ident && (t.Text == "checked" || t.Text == "trusted") {
 		if !p.is("fn") {
 			panic(bail{diag.Errorf(p.peek().Pos, "'%s' applies only to 'fn', found %s", t.Text, p.peek()).
 				Note("write '%s fn name(...)'; lemmas, axioms, spec fns and extern fns have no runtime checks to add", t.Text)})

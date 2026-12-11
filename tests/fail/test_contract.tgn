@@ -1,0 +1,4 @@
+// expect: test 't' has no contract
+test fn t() requires 1 > 0 {
+}
+fn main() {}

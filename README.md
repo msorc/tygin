@@ -44,6 +44,7 @@ go build -o tygin ./cmd/tygin
 ./tygin run -g examples/hello.tgn      # debug build: gdb/lldb see .tgn lines
 ./tygin run apps/scores.tgn           # a program that imports two library files
 ./tygin run apps/inventory.tgn        # qualified imports: import "lib/stock" as stock
+./tygin test examples/testing.tgn       # run the file's `test fn`s
 ./tygin fmt -check apps/scores.tgn    # canonical formatting (tygin fmt FILE rewrites)
 ./tygin lsp                             # language server for your editor
 tests/run.sh                            # examples + rejection tests
@@ -106,7 +107,7 @@ go test ./...
 | Gradual verification | `match try_get(a, i) { Just(v) => v, Nothing => 0 }`, `try_set(a, i, v)`, `try_div(a, b)` test at run time instead of needing a proof; in a `checked fn` an index, divisor or `match` whose proof fails gets a runtime check (exit status 4) and proved ones cost nothing; `trusted fn` (with `assume e;`) is a checked fn whose own `ensures` and result indices are not proved, and callers rely on them ([docs/language/gradual.md](docs/language/gradual.md)) |
 | Files | `import "lib/ints"` at the top of a file brings in every declaration of `lib/ints.tgn` (relative to the importing file); transitive, loaded once, cycles and clashing names are errors. `import "lib/stock" as stock` keeps them qualified: `stock.take(it, 3)`, `stock.item(q)`, `stock.Low` |
 
-Tools: `tygin fmt` formats code and `tygin lsp` is a language server with
+Tools: `tygin test` runs `test fn`s (`expect`, `expect_eq`), `tygin fmt` formats code and `tygin lsp` is a language server with
 diagnostics, formatting, hover (showing inferred index types such as
 `k: int(n + 1)`), go-to-definition and completion. See
 [docs/tooling.md](docs/tooling.md).

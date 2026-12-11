@@ -512,6 +512,9 @@ func (p *printer) fnHead(d *syntax.FnDecl) (string, []string) {
 	if d.Extern {
 		b.WriteString("extern ")
 	}
+	if d.Test {
+		b.WriteString("test ")
+	}
 	if d.Checked {
 		b.WriteString("checked ")
 	}

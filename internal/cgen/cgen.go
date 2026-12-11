@@ -72,6 +72,8 @@ type gen struct {
 	root    string          // the root file's path, for positions with Pos.File == ""
 	paths   map[string]string
 	checks  bool // the program has runtime checks (gradual.go)
+	tests   bool // 'tygin test': test fns are compiled (testing.go)
+	expects bool // the program calls expect or expect_eq (testing.go)
 }
 
 // resetMarker is a line that Generate (in debug mode) rewrites to a
@@ -350,8 +352,19 @@ func GenerateFile(prog *syntax.Program, root string) string { return generate(pr
 // root is the path of the root file (the positions of the main file).
 func GenerateDebug(prog *syntax.Program, root string) string { return generate(prog, root, true) }
 
+// GenerateTests is Generate for 'tygin test': the tests of the root file
+// are compiled in and C main runs the one named by its first argument.
+// A program without 'fn main' is fine.
+func GenerateTests(prog *syntax.Program, root string, debug bool) string {
+	return generateWith(prog, root, debug, true)
+}
+
 func generate(prog *syntax.Program, root string, debug bool) string {
-	out := generate1(prog, root, debug)
+	return generateWith(prog, root, debug, false)
+}
+
+func generateWith(prog *syntax.Program, root string, debug, tests bool) string {
+	out := generate1(prog, root, debug, tests)
 	if !debug {
 		return out
 	}
@@ -365,8 +378,8 @@ func generate(prog *syntax.Program, root string, debug bool) string {
 	return strings.Join(lines, "\n")
 }
 
-func generate1(prog *syntax.Program, root string, debug bool) string {
-	g := &gen{debug: debug, root: root, paths: map[string]string{}, tuples: map[string]bool{}, enums: map[string]bool{}, boxed: map[string]bool{}, recs: map[string]*syntax.TypeDecl{},
+func generate1(prog *syntax.Program, root string, debug, tests bool) string {
+	g := &gen{debug: debug, tests: tests, root: root, paths: map[string]string{}, tuples: map[string]bool{}, enums: map[string]bool{}, boxed: map[string]bool{}, recs: map[string]*syntax.TypeDecl{},
 		handles: map[string]bool{}}
 	g.externTypes(prog.Externs) // ffi.go
 	for _, ed := range prog.Enums {
@@ -480,7 +493,7 @@ func generate1(prog *syntax.Program, root string, debug bool) string {
 	}
 	g.drops(order, recOrder)
 	for _, d := range prog.Decls {
-		if d.Kind == syntax.KFn && len(d.TypeParams) == 0 {
+		if d.Kind == syntax.KFn && len(d.TypeParams) == 0 && (!d.Test || g.tests) {
 			if d.Extern {
 				g.b.WriteString(g.externProto(d)) // ffi.go
 			}
@@ -494,6 +507,10 @@ func generate1(prog *syntax.Program, root string, debug bool) string {
 		}
 		if d.Kind != syntax.KFn {
 			fmt.Fprintf(&g.b, "\n/* %s %s: proof erased */\n", d.Kind, d.Name)
+			continue
+		}
+		if d.Test && !g.tests {
+			fmt.Fprintf(&g.b, "\n/* test %s: not part of the program */\n", d.Name)
 			continue
 		}
 		g.counter = 0
@@ -512,16 +529,21 @@ func generate1(prog *syntax.Program, root string, debug bool) string {
 			g.b.WriteString(resetMarker + "\n")
 		}
 	}
+	entry := "tl_main"
+	if g.tests {
+		g.b.WriteString(g.testMain(prog)) // testing.go
+		entry = "tl_testmain"
+	}
 	if !g.threads {
 		// main runs tl_main on a large stack (stack.go).
-		g.b.WriteString(mainPlain)
-		return prelude + stackC + ioPlain + g.textSupport() + g.floatSupport() + g.stdSupport() + "\n" + g.types.String() + g.checkSupport() + "\n" + g.b.String()
+		g.b.WriteString(strings.ReplaceAll(mainPlain, "tl_main()", entry+"()"))
+		return prelude + stackC + ioPlain + g.textSupport() + g.floatSupport() + g.stdSupport() + "\n" + g.types.String() + g.checkSupport() + g.testSupport() + "\n" + g.b.String()
 	}
 	// With green threads, main is the first task (on a stack as large
 	// as main's), and the program ends when every task has.
-	g.b.WriteString("\nstatic void tlrt_main_task(void *p) { (void)p; tl_main(); }\nint main(int argc, char **argv) { tl_argc = argc; tl_argv = argv; tlrt_run(tlrt_main_task); return 0; }\n")
+	g.b.WriteString("\nstatic void tlrt_main_task(void *p) { (void)p; " + entry + "(); }\nint main(int argc, char **argv) { tl_argc = argc; tl_argv = argv; tlrt_run(tlrt_main_task); return 0; }\n")
 	body := g.b.String()
-	return prelude + stackC + runtimeC + g.textSupport() + g.floatSupport() + g.stdSupport() + "\n" + g.types.String() + g.checkSupport() + "\n" + body[:protos] + g.spawns.String() + body[protos:]
+	return prelude + stackC + runtimeC + g.textSupport() + g.floatSupport() + g.stdSupport() + "\n" + g.types.String() + g.checkSupport() + g.testSupport() + "\n" + body[:protos] + g.spawns.String() + body[protos:]
 }
 
 // dropOf is the C statement that frees a value x of type t with
@@ -1069,6 +1091,9 @@ func (g *gen) call(e *syntax.CallE) string {
 			at, n, args[0], n, args[1], n, args[2], n,
 			at, n, n, n, n, n, n,
 			n, n, n, n, n, n)
+	}
+	if testBuiltins[e.Name] {
+		return g.testCall(e, args) // testing.go
 	}
 	if textBuiltins[e.Name] {
 		return g.textCall(e, args) // text.go

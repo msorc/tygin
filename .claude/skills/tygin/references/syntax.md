@@ -24,6 +24,7 @@ Declarations (top level, any order; lemmas may only call earlier lemmas):
 | Form | Notes |
 |---|---|
 | `fn f(x: int, a: &arr(int, n)) -> (r: int) requires P ensures Q decreases m { body }` | `= expr` instead of `{ body }`; no `->` means unit; `result` names an unnamed result |
+| `test fn name() { expect_eq(f(1), 2); expect(ok); }` | a test, run by `tygin test`; no params or result; not called, not emitted by `run`; `expect_eq(got, want)` for int/bool/float/str/simple enum |
 | `fn f[T: type](x: T) -> T` | generic; `f[T = int](...)` to give `T` |
 | `fn max[T: Ord](a: T, b: T) -> T` | bounded: `Eq` (`==`), `Ord` (`<`, implies Eq), `Show` (`print`), `Copy` (use twice or drop); `T: Ord + Show` |
 | `fn sort_by[T: Copy](a: &arr(T, n), before: fn(T, T) -> bool)` | function type; pass a top-level function by name: `sort_by(xs, less)`; a generic one as `max[T = int]` |

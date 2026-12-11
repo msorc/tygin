@@ -284,6 +284,9 @@ func (fs *fstate) fnRef(name string, pos diag.Pos, g *Sig) TyFn {
 		throw(diag.Errorf(pos, "'%s' cannot be used as a value here: function values exist only at run time", name).
 			Note("lemmas, asserts and other erased code cannot hold or call function values"))
 	}
+	if g.Decl.Test {
+		fs.testNotCallable(pos, name)
+	}
 	if g.Decl.Kind != syntax.KFn {
 		throw(diag.Errorf(pos, "'%s' is a %s; only functions ('fn') can be used as values", name, g.Decl.Kind).
 			Note("a %s is erased: there is nothing to call at run time", g.Decl.Kind))

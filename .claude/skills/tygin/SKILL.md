@@ -34,6 +34,16 @@ the program.
    builds for gdb/lldb with breakpoints on `.tgn` lines.
 5. `tygin fmt prog.tgn` formats in place (`fmt -check` lists files
    that would change). Keep code fmt-clean.
+6. `tygin test prog.tgn [-run RE] [-v]` verifies the file, then runs each
+   `test fn name() { ... }` in its own process (`ok name` / `FAIL name`,
+   exit 1 on a failure). **Write `test fn`s for the code you write**, next
+   to it, and run them. In a test, `expect_eq(got, want)` (ints, bools,
+   floats, strs, payload-free enums) and `expect(cond)` check at run time
+   what the solver cannot know (floats, `extern fn` results, input);
+   prove what you can with `assert` instead. A test takes no parameters,
+   returns unit, cannot be called, is verified like any fn (free what it
+   allocates), and `run`/`build` ignore it; `main` is optional for
+   `tygin test`.
 
 Flags go before or after the file: `tygin check prog.tgn --check-overflow`
 (also proves int64 arithmetic never overflows), `-j N`, `--no-color`.

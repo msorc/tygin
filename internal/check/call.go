@@ -38,6 +38,9 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 	if floatBuiltins[e.Name] {
 		return fs.floatBuiltin(e) // float.go
 	}
+	if testBuiltins[e.Name] {
+		return fs.testBuiltin(e) // testing.go
+	}
 	if gradualBuiltins[e.Name] {
 		return fs.gradualBuiltin(e) // gradual.go
 	}
@@ -214,6 +217,9 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 		callee, tys = fs.genericCall(e, g, argTy)
 	}
 	cd := callee.Decl
+	if cd.Test {
+		fs.testNotCallable(e.Pos, cd.Name)
+	}
 	spawned := fs.spawning // a spawned task is not waited for: no termination check
 	if fs.spawning {
 		fs.spawning = false

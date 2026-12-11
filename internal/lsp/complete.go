@@ -81,13 +81,13 @@ const (
 
 var completionKeywords = []string{
 	"fn", "lemma", "axiom", "spec", "let", "var", "if", "else", "match", "while", "for", "in",
-	"invariant", "decreases", "requires", "ensures", "assert", "assume", "checked", "trusted", "forall", "exists",
+	"invariant", "decreases", "requires", "ensures", "assert", "assume", "checked", "trusted", "test", "forall", "exists",
 	"type", "enum", "impl", "where", "import", "spawn", "true", "false", "extern", "link", "drop",
 	"int", "bool", "nat", "str", "float", "unit", "arr", "text", "file",
 }
 
 var completionBuiltins = map[string]string{
-	"arr_new": "arr_new(n, v)", "try_get": "try_get(a, i)", "try_set": "try_set(a, i, v)", "try_div": "try_div(a, b)", "replace": "replace(a, i, v)", "free": "free(a)", "len": "len(a)", "print": "print(x)",
+	"arr_new": "arr_new(n, v)", "try_get": "try_get(a, i)", "try_set": "try_set(a, i, v)", "try_div": "try_div(a, b)", "replace": "replace(a, i, v)", "free": "free(a)", "len": "len(a)", "print": "print(x)", "expect": "expect(cond)", "expect_eq": "expect_eq(a, b)",
 	"println": "println(x)", "read_int": "read_int()", "read_byte": "read_byte()", "channel": "channel[T, n?](capacity)",
 	"send": "send(ch, v)", "recv": "recv(ch)", "clone": "clone[n?](ch)", "close": "close(ch)",
 	"text_of": "text_of(s)", "concat": "concat(a, b)", "append_text": "append_text(t, u)",
