@@ -169,7 +169,10 @@ fn main() {
 }
 ```
 
-Records with linear fields cannot be held by arrays, channels or `var`s.
+Records cannot be held by arrays, channels or `var`s directly. To keep
+many records in an array, put them in a slot enum (`enum slot { Empty,
+Full(o: order) }`) and use `arr(slot, n)`: see
+[Arrays of linear values](arrays.md#arrays-of-linear-values).
 `apps/portfolio.tygin` combines all of this: a portfolio owning a list of
 customer records and an array of limits, a record holding a record, and
 business rules proved over the collections.

@@ -243,6 +243,11 @@ func computeWrites(decls []*syntax.FnDecl) map[string][]bool {
 						}
 					}
 				case *syntax.CallE:
+					if x.Name == "replace" && len(x.Args) > 0 {
+						if v := rootVar(x.Args[0]); v != nil {
+							mark(v.Name) // replace(a, i, v) writes a
+						}
+					}
 					w := out[x.Name]
 					for j, a := range x.Args {
 						if v := rootVar(a); v != nil && j < len(w) && w[j] {

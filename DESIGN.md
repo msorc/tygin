@@ -72,7 +72,9 @@ source ─▶ syntax (lexer, parser, AST)
 - **Array contents** are tracked for `int` and `bool` arrays as SMT arrays
   (`select`/`store`). A call keeps the caller's facts about a borrowed
   array unless the callee may write it, which is found by a fixed-point
-  analysis over the call graph. `str` and enum elements are untracked.
+  analysis over the call graph. `str` and enum elements are untracked,
+  and so are elements of a linear enum, which are borrowed in place
+  (`a[i]`) and swapped with `replace(a, i, v)`, never copied.
 - **Mutable locals** (`var`) hold scalars and arrays, not records or
   channels. A `var` array is linear: it gets a new array only after the
   old one was freed or moved.
@@ -244,7 +246,16 @@ can still hold a worker for a disk access.
    so `p.items[i] = x` works in place, invariants may state contents
    (`requires sorted(items, n)`, `examples/records_mut.tygin`) and are
    re-proved after each write, and calls reject overlapping places.
-   Next: tracking contents through enum payloads and generic records.
+   Arrays of linear enums are done too (`arr(slot, n)` with `enum slot {
+   Empty, Full(o: order) }`, `apps/order_book.tygin`): an element is a
+   place like a field (`a[i]` borrows: borrowed `match`, `a[i] == V`, `&`
+   arguments), `replace(a, i, v)` is the only way in or out (it writes
+   the array, so a borrowed `match` on an element rejects arms that write
+   or use up the array), `arr_new` fills only with a payload-free variant
+   (one shared static node), and `free` drops every element. Elements
+   carry fresh indices at each read, so nothing about them is tracked.
+   Next: tracking contents through enum payloads and generic records;
+   records directly as elements (with a constructor that does not copy).
 3. **`while` loops with invariants**: done. `var` locals are tracked in SSA
    style, the loop head havocs the assigned vars and assumes the invariant,
    and `decreases` proves termination. `break` and `continue` are done

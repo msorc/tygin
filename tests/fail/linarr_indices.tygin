@@ -1,0 +1,7 @@
+// expect: array elements are written without indices: arr(list, n)
+enum list(n: nat) {
+  Nil where n == 0,
+  Cons(head: int, tail: list(m)) where n == m + 1,
+}
+fn f(a: &arr(list(2), k)) -> int { 0 }
+fn main() { }

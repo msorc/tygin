@@ -87,7 +87,7 @@ var completionKeywords = []string{
 }
 
 var completionBuiltins = map[string]string{
-	"arr_new": "arr_new(n, v)", "free": "free(a)", "len": "len(a)", "print": "print(x)",
+	"arr_new": "arr_new(n, v)", "replace": "replace(a, i, v)", "free": "free(a)", "len": "len(a)", "print": "print(x)",
 	"println": "println(x)", "read_int": "read_int()", "read_byte": "read_byte()", "channel": "channel[T, n?](capacity)",
 	"send": "send(ch, v)", "recv": "recv(ch)", "clone": "clone[n?](ch)", "close": "close(ch)",
 	"text_of": "text_of(s)", "concat": "concat(a, b)", "append_text": "append_text(t, u)",

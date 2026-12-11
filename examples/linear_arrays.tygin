@@ -1,0 +1,107 @@
+// Arrays of linear values: every element is a list (a heap value),
+// owned by the array. a[i] borrows an element in place; replace(a, i, v)
+// swaps one out; free(a) frees every element and then the array.
+
+enum list(n: nat) {
+  Nil where n == 0,
+  Cons(head: int, tail: list(m)) where n == m + 1,
+}
+
+fn length(l: &list(n)) -> int(n) decreases n =
+  match l { Nil => 0, Cons(_, t) => 1 + length(t) }
+
+fn sum(l: &list(n)) -> int decreases n =
+  match l { Nil => 0, Cons(h, t) => h + sum(t) }
+
+// Puts x into bucket x % k: take the bucket out, put it back longer.
+fn add(buckets: &arr(list, k), x: nat) requires k > 0 {
+  let i = x % k;
+  let old = replace(buckets, i, Nil);
+  free(replace(buckets, i, Cons(x, old)));  // the Nil put there above
+}
+
+// Reads every bucket in place: buckets[i] is lent to sum.
+fn total(buckets: &arr(list, k)) -> int {
+  var i = 0;
+  var s = 0;
+  while i < k invariant 0 <= i && i <= k decreases k - i {
+    s = s + sum(buckets[i]);
+    i = i + 1;
+  }
+  s
+}
+
+// The number of empty buckets: 'a[i] == Nil' looks at the tag only.
+fn empties(buckets: &arr(list, k)) -> int {
+  var i = 0;
+  var e = 0;
+  while i < k invariant 0 <= i && i <= k decreases k - i {
+    if buckets[i] == Nil {
+      e = e + 1;
+    }
+    i = i + 1;
+  }
+  e
+}
+
+// Moves every list into an array twice as long.
+fn grow(a: arr(list, k)) -> arr(list, 2 * k) {
+  let b = arr_new(2 * k, Nil);
+  var i = 0;
+  while i < k invariant 0 <= i && i <= k decreases k - i {
+    free(replace(b, i, replace(a, i, Nil)));
+    i = i + 1;
+  }
+  free(a);  // only Nils are left in it
+  b
+}
+
+// A record that owns an array of lists (at least one bin).
+type shelf(k) requires k > 0 {
+  name: str,
+  bins: arr(list, k),
+}
+
+impl shelf {
+  fn new_shelf(name: str, k: nat) -> shelf(k) requires k > 0 =
+    shelf { name: name, bins: arr_new(k, Nil) }
+}
+
+// Writes through a field of a '&' parameter.
+fn put(s: &shelf(k), x: nat) {
+  add(s.bins, x);
+}
+
+// The head of the first bin, looked at in place (a borrowed match).
+fn first_head(s: &shelf(k)) -> int =
+  match s.bins[0] { Nil => -1, Cons(h, _) => h }
+
+fn main() {
+  let b = arr_new(3, Nil);
+  var x = 0;
+  while x < 10 invariant x >= 0 decreases 10 - x {
+    add(b, x);
+    x = x + 1;
+  }
+  print("total ");
+  println(total(b));  // 45
+  print("bucket 1 has ");
+  println(length(b[1]));  // 3: holds 7, 4 and 1
+  let g = grow(b);
+  print("after grow: ");
+  print(len(g));
+  print(" buckets, ");
+  print(empties(g));
+  println(" empty");  // 6 buckets, 3 empty
+  free(g);
+
+  let s = new_shelf("tools", 2);
+  put(s, 4);
+  put(s, 6);
+  put(s, 3);
+  print("first head on ");
+  print(s.name);
+  print(": ");
+  println(first_head(s));  // 6, put in front of 4
+  free(s);
+}

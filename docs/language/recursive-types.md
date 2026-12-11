@@ -303,8 +303,10 @@ instances under it. A linear enum can also be a type argument:
 
 ## Restrictions
 
-- Arrays and channels cannot hold linear enums. Records can (a field
-  read borrows it; see [Records](records.md#records-that-own-values)),
+- Channels cannot carry linear enums. Arrays can (`arr(list, n)`: `a[i]`
+  borrows an element in place and `replace(a, i, v)` swaps one out; see
+  [Arrays of linear values](arrays.md#arrays-of-linear-values)), records
+  can (a field read borrows it; see [Records](records.md#records-that-own-values)),
   and so can a `var` (see [Walking a list in a loop](#walking-a-list-in-a-loop)).
 - Parts of a borrowed value are read-only: an array bound by a borrowed
   `match` cannot be written or passed to a function that writes it.

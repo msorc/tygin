@@ -1,0 +1,9 @@
+// expect: 'a' is used up while its element 'a[0]' is being matched
+enum slot { Empty, Full(v: int, next: slot) }
+fn main() {
+  let a = arr_new(3, Empty);
+  match a[0] {
+    Empty => { free(a); },
+    Full(v, next) => { free(a); },
+  }
+}

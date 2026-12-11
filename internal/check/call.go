@@ -48,7 +48,7 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 		vt := fs.infer(e.Args[1])
 		k, ok := elemOfRT(rtOf(vt))
 		if isLinear(vt) {
-			errf(e.Args[1].Info().Pos, "arrays cannot hold the linear enum '%s': one value cannot fill every slot", shape(vt))
+			return fs.arrNewLinear(e, n, vt) // linarr.go
 		}
 		if !ok {
 			errf(e.Args[1].Info().Pos, "array elements must be int, bool, str or an enum, found %s", shape(vt))
@@ -61,6 +61,8 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 			data = static.Const(v.Idx)
 		}
 		return TyArr{k, n, data}
+	case "replace":
+		return fs.replace(e) // linarr.go
 	case "free":
 		fs.noGhost(e)
 		fs.arity(e, 1)
@@ -155,7 +157,7 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 			return fs.inferWant(arg, want)
 		}
 		t := fs.borrowAny(arg)
-		if v, parts := fieldPath(arg); v != nil {
+		if v, parts := placePath(arg); v != nil {
 			b := fs.lookupBinding(v.Name)
 			borrowed[b] = true
 			places = append(places, argPlace{b: b, parts: parts, arg: arg, i: i, at: len(fs.wrote)})
@@ -390,5 +392,13 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 		fs.assume(static.Subst(en, m))
 	}
 	reprove()
+	for _, pl := range places {
+		if pl.write {
+			// Logged even when no contents are tracked (an array of a
+			// linear enum may get new elements): a borrowed 'match' on one
+			// of its elements must not see it written (matchElemWrites).
+			fs.wrote = append(fs.wrote, pl.b)
+		}
+	}
 	return substTy(callee.RetTy, m)
 }

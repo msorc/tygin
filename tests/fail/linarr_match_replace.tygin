@@ -1,0 +1,13 @@
+// expect: 'a' is changed while its element 'a[0]' is being matched
+enum slot { Empty, Full(v: int, next: slot) }
+fn main() {
+  let a = arr_new(3, Empty);
+  let n = match a[0] {
+    Empty => 0,
+    Full(v, next) => {
+      free(replace(a, 0, Empty));  // would free 'next' while the arm borrows it
+      v
+    },
+  };
+  free(a);
+}

@@ -399,7 +399,7 @@ func Generate(prog *syntax.Program) string {
 func (g *gen) dropOf(t syntax.TypeExpr, x string) string {
 	switch t := t.(type) {
 	case *syntax.TArr:
-		return fmt.Sprintf(" free(%s.data);", x) // elements are scalars
+		return g.arrDrop(g.surfRT(t.Elem), x)
 	case *syntax.TNamed:
 		switch t.Name {
 		case "text":
@@ -415,6 +415,16 @@ func (g *gen) dropOf(t syntax.TypeExpr, x string) string {
 		}
 	}
 	return ""
+}
+
+// arrDrop frees an array x whose elements have runtime type el: the
+// elements first if they are linear enums (nodes), then the buffer.
+func (g *gen) arrDrop(el *syntax.RType, x string) string {
+	if el.Kind != syntax.REnum || !g.boxed[el.Name] {
+		return fmt.Sprintf(" free(%s.data);", x) // copyable elements
+	}
+	return fmt.Sprintf(" { __typeof__(%s) tl_a = %s; for (int64_t tl_i = 0; tl_i < tl_a.len; tl_i++) tl_drop_%s(tl_a.data[tl_i]); free(tl_a.data); }",
+		x, x, cid(el.Name))
 }
 
 // drops emits tl_drop_E for each linear enum E and tl_drop_rec_R for
@@ -881,7 +891,14 @@ func (g *gen) call(e *syntax.CallE) string {
 		if rt := e.Args[0].Info().RT; rt.Kind == syntax.RRec {
 			return fmt.Sprintf("({ tl_drop_rec_%s(%s); (tl_unit)0; })", cid(rt.Name), args[0])
 		}
-		return fmt.Sprintf("({ free(%s.data); (tl_unit)0; })", args[0])
+		return fmt.Sprintf("({%s (tl_unit)0; })", g.arrDrop(e.Args[0].Info().RT.Elem, args[0]))
+	case "replace":
+		// The array value shares its buffer with the variable, so writing
+		// through a copy writes the variable's elements.
+		g.counter++
+		n := g.counter
+		return fmt.Sprintf("({ __typeof__(%s) ra_%d = %s; int64_t ri_%d = %s; %s rv_%d = %s; %s ro_%d = ra_%d.data[ri_%d]; ra_%d.data[ri_%d] = rv_%d; ro_%d; })",
+			args[0], n, args[0], n, args[1], g.ctype(e.RT), n, args[2], g.ctype(e.RT), n, n, n, n, n, n, n)
 	case "read_int":
 		return "tl_read_int()"
 	case "read_byte":

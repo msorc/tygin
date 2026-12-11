@@ -1,0 +1,8 @@
+// expect: 'a[0]' and 'a' overlap, and 'put' may write 'a'
+enum slot { Empty, Full(v: int, next: slot) }
+fn put(s: &slot, a: &arr(slot, n)) requires n > 0 { free(replace(a, 0, Empty)); }
+fn main() {
+  let a = arr_new(3, Empty);
+  put(a[0], a);
+  free(a);
+}

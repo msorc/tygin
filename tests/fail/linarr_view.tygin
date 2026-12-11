@@ -1,0 +1,17 @@
+// expect: is part of a borrowed value, which is read-only
+enum slot { Empty, Full(v: int, next: slot) }
+enum shelf { Shelf(items: arr(slot, n)) }
+fn clear(s: &shelf) {
+  match s {
+    Shelf(items) => {
+      if len(items) > 0 {
+        free(replace(items, 0, Empty));
+      }
+    },
+  }
+}
+fn main() {
+  let s = Shelf(arr_new(2, Empty));
+  clear(s);
+  free(s);
+}

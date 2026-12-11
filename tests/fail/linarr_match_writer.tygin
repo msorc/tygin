@@ -1,0 +1,12 @@
+// expect: 'a' is changed while its element 'a[i]' is being matched
+enum slot { Empty, Full(v: int, next: slot) }
+fn clear(a: &arr(slot, n), i: int) requires 0 <= i && i < n { free(replace(a, i, Empty)); }
+fn main() {
+  let a = arr_new(3, Empty);
+  let i = 2;
+  match a[i] {
+    Empty => {},
+    Full(v, next) => { clear(a, i); },
+  }
+  free(a);
+}
