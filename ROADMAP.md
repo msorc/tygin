@@ -45,7 +45,8 @@ niche language or becomes a general-purpose language that also verifies.
    `map`/`set`, `deque`, `hashmap`) are done; next are specs for the
    contents of generic collections (membership, sortedness, a proved
    `Hash`/`Eq` agreement), generic impls (`impl[T: Hash] Hash for
-   option[T]`), default methods and supertraits, growable collections
+   option[T]`), default methods and supertraits, trait objects
+   (dynamic dispatch, e.g. a mixed array of shapes), growable collections
    of records and texts (`vec[order]`; records and texts are type
    arguments of `option`, `result`, generic records and generic lists
    already).
@@ -73,7 +74,9 @@ niche language or becomes a general-purpose language that also verifies.
    `--check-overflow` (260+ operations), so the plan in
    `docs/language/overflow.md` comes first (`--no-check-overflow`, a
    per-file opt-out, warnings for a release); `u64`; bitwise operators
-   on fixed-width ints.
+   on fixed-width ints; conversions between `arr(u8)`, `arr(int)` and
+   `text`; `to_u8`/`wrap_u8` in static expressions; a plain `var` of a
+   `u8` expression keeping its range (today it is an int).
    **List iteration** (`for x in l`; arrays, `rev` and `step` are
    done): rewrite to the existing borrowing-cursor loop (`var p = l;
    while p != Nil decreases p.n { match p { Cons(x, t) => { body; p = t; } } }`).
