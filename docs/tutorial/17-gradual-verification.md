@@ -74,6 +74,7 @@ Here is a function as you might port it from another language: count
 exam scores into buckets of ten, and average them.
 
 ```
+// Bucket b counts the scores from 10 * b to 10 * b + 9.
 fn histogram(scores: &arr(int, n), buckets: &arr(int, m)) {
   var i = 0;
   while i < n {
