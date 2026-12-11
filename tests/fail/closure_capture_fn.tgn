@@ -1,0 +1,7 @@
+// expect: the closure cannot capture the function value 'g'
+fn double(x: int) -> int = 2 * x
+fn main() {
+  let g = double;
+  let f = |x: int| g(x) + 1;
+  println(f(1));
+}

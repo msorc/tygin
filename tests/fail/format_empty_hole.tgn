@@ -1,0 +1,4 @@
+// expect: empty hole in f-text literal
+fn main() {
+	println(f"n is {}");
+}

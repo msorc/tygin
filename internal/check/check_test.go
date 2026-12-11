@@ -101,6 +101,18 @@ func TestExamplesVerify(t *testing.T) {
 	})
 }
 
+// The files of tests/test (run by 'tygin test') have no 'fn main' and
+// otherwise verify.
+func TestTestFilesVerify(t *testing.T) {
+	forFiles(t, "../../tests/test/*.tgn", func(t *testing.T, path string, _ []byte) {
+		for _, e := range run(t, path) {
+			if !strings.Contains(e, "has no 'fn main()'") {
+				t.Errorf("%s: %v", path, e)
+			}
+		}
+	})
+}
+
 func TestRejected(t *testing.T) {
 	forFiles(t, "../../tests/fail/*.tgn", func(t *testing.T, path string, src []byte) {
 		want := strings.TrimPrefix(strings.SplitN(string(src), "\n", 2)[0], "// expect: ")

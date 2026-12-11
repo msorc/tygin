@@ -1,0 +1,5 @@
+// expect: expect_eq compares values of one type
+test fn t() {
+  expect_eq(1, true);
+}
+fn main() {}

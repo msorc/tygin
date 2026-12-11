@@ -1,0 +1,11 @@
+// expect: expect_eq compares ints, bools, floats, strs and enums without payloads
+type p { x: int }
+impl p {
+  fn mk() -> p = p { x: 1 }
+}
+test fn t() {
+  let a = mk();
+  let b = mk();
+  expect_eq(a, b);
+}
+fn main() {}

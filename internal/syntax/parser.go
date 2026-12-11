@@ -18,6 +18,7 @@ type parser struct {
 	noClauses bool
 	inTrait   bool // parsing a trait's method signatures: no bodies
 	lay       *Layout
+	aliases   map[string]bool // aliases of qualified imports (see qualify)
 }
 
 // Parse lexes and parses a whole program.
@@ -119,21 +120,26 @@ func (p *parser) qualify(ims []Import) {
 			aliases[im.Alias] = true
 		}
 	}
+	p.aliases = aliases
 	if len(aliases) == 0 {
 		return
 	}
-	toks := append([]Token(nil), p.toks[:p.i]...)
-	for i := p.i; i < len(p.toks); i++ {
-		t := p.toks[i]
+	p.toks = append(append([]Token(nil), p.toks[:p.i]...), qualifyToks(p.toks[p.i:], aliases)...)
+}
+
+func qualifyToks(in []Token, aliases map[string]bool) []Token {
+	var toks []Token
+	for i := 0; i < len(in); i++ {
+		t := in[i]
 		afterDot := len(toks) > 0 && toks[len(toks)-1].Kind == Punct && toks[len(toks)-1].Text == "."
-		if t.Kind == Ident && aliases[t.Text] && !afterDot && i+2 < len(p.toks) &&
-			p.toks[i+1].Kind == Punct && p.toks[i+1].Text == "." && p.toks[i+2].Kind == Ident {
-			t.Text += "." + p.toks[i+2].Text
+		if t.Kind == Ident && aliases[t.Text] && !afterDot && i+2 < len(in) &&
+			in[i+1].Kind == Punct && in[i+1].Text == "." && in[i+2].Kind == Ident {
+			t.Text += "." + in[i+2].Text
 			i += 2
 		}
 		toks = append(toks, t)
 	}
-	p.toks = toks
+	return toks
 }
 
 func (p *parser) program() (prog *Program, err *diag.Error) {
@@ -449,7 +455,14 @@ func (p *parser) decl1() *FnDecl {
 	d := &FnDecl{Pos: t.Pos}
 	// 'checked fn' / 'trusted fn' (gradual verification): the words are
 	// keywords only here, before 'fn'.
-	if t.Kind == Ident && (t.Text == "checked" || t.Text == "trusted") {
+	if t.Kind == Ident && t.Text == "test" {
+		if !p.is("fn") {
+			panic(bail{diag.Errorf(p.peek().Pos, "'test' applies only to 'fn', found %s", p.peek()).
+				Note("write 'test fn name() { ... }'")})
+		}
+		d.Test = true
+		t = p.next()
+	} else if t.Kind == Ident && (t.Text == "checked" || t.Text == "trusted") {
 		if !p.is("fn") {
 			panic(bail{diag.Errorf(p.peek().Pos, "'%s' applies only to 'fn', found %s", t.Text, p.peek()).
 				Note("write '%s fn name(...)'; lemmas, axioms, spec fns and extern fns have no runtime checks to add", t.Text)})
@@ -1020,7 +1033,15 @@ func (p *parser) postfix(e Expr) Expr {
 		case p.is("."):
 			p.next()
 			f := p.ident("a field name")
-			e = &FieldE{Node: Node{Pos: e.Info().Pos}, X: e, Field: f.Text}
+			fe := &FieldE{Node: Node{Pos: e.Info().Pos}, X: e, Field: f.Text}
+			e = fe
+			if p.is("(") {
+				// x.f(args): a call through a function value in a field.
+				c := p.call(f)
+				c.Name, c.Field = "", fe
+				c.Pos = fe.Pos
+				e = c
+			}
 		case p.is("?"):
 			t := p.next()
 			e = &TryE{Node: Node{Pos: t.Pos}, X: e}
@@ -1073,6 +1094,9 @@ func (p *parser) primary() Expr {
 			spelling = t.Raw
 		}
 		return &FloatE{Node: Node{Pos: t.Pos}, Val: v, Text: spelling}
+	case t.Kind == FmtLit:
+		p.next()
+		return p.fmtLit(t)
 	case t.Kind == StrLit:
 		p.next()
 		return &StrE{Node: Node{Pos: t.Pos}, Val: t.Text}
@@ -1139,6 +1163,8 @@ func (p *parser) primary() Expr {
 		p.expect(")")
 		p.lay.Parens[e] = true
 		return e
+	case t.Kind == Punct && (t.Text == "|" || t.Text == "||"):
+		return p.closure()
 	case p.is("{"):
 		return p.block()
 	case p.is("if"):
@@ -1206,6 +1232,58 @@ func (p *parser) isGenericTypeStart() bool {
 		return true
 	}
 	return false
+}
+
+// closure parses |params| body, |params| -> result clauses { body } or
+// || body. A parameter is 'name' or 'name: type'. The body extends as
+// far as an expression can, so a closure inside a larger expression is
+// put in parentheses.
+func (p *parser) closure() *ClosureE {
+	t := p.next()
+	c := &ClosureE{Node: Node{Pos: t.Pos}}
+	if t.Text == "|" {
+		for !p.is("|") {
+			nt := p.ident("a parameter name")
+			prm := Param{Name: nt.Text, Pos: nt.Pos}
+			if p.accept(":") {
+				prm.Ty = p.typ()
+			}
+			c.Params = append(c.Params, prm)
+			if !p.accept(",") {
+				break
+			}
+		}
+		p.expect("|")
+	}
+	if p.accept("->") {
+		saved := p.noClauses
+		p.noClauses = true
+		c.Ret = p.ret()
+		p.noClauses = saved
+	}
+	for {
+		if p.accept("requires") {
+			c.Requires = append(c.Requires, p.clause())
+		} else if p.accept("ensures") {
+			c.Ensures = append(c.Ensures, p.clause())
+		} else {
+			break
+		}
+	}
+	if c.Ret != nil || len(c.Requires)+len(c.Ensures) > 0 {
+		if !p.is("{") {
+			panic(bail{diag.Errorf(p.peek().Pos, "expected the closure's body '{ ... }', found %s", p.peek()).
+				Note("a closure with a result type or a contract has a block body: |x: int| -> int { x + 1 }")})
+		}
+		c.Body = p.block()
+	} else {
+		saved := p.noStruct
+		p.noStruct = false
+		c.Body = p.expr()
+		p.noStruct = saved
+	}
+	p.end(c)
+	return c
 }
 
 func (p *parser) call(name Token) *CallE {

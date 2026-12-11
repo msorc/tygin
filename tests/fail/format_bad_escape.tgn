@@ -1,0 +1,4 @@
+// expect: unknown escape \q
+fn main() {
+	println(f"a\qb");
+}

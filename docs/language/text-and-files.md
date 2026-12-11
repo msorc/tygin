@@ -45,6 +45,7 @@ and these read texts without using them up:
 | `text_cmp(a, b)` | `-1`, `0` or `1`: byte-wise order, a prefix first |
 | `parse_float(t)` | `maybe_float`: `IsFloat(value)` or `NotFloat`, for a decimal number filling the whole text ([Floats](floats.md)) |
 | `float_to_text(x)` | `text` (length `>= 1`): the digits `print` writes for a float |
+| `f"... {x} ..."` | `text`: interpolation, see [Formatting](#formatting-f) |
 | `parse_int(t)` | `maybe_int`: `IsInt(value)` for an optional sign and decimal digits in int64 range, else `NotInt` |
 | `print(t)`, `println(t)` | prints the bytes |
 
@@ -88,6 +89,47 @@ int arrays, and `n` names the length of a `t: &text(n)`. The checker
 knows the contents of `text_of` literals, of `append_byte` results and
 of a `slice` (byte `k` of `slice(t, i, j)` is `t[i + k]`); `concat` and
 the others give texts whose length is known but whose bytes are not.
+
+## Formatting: `f"..."`
+
+An `f` directly before a string literal makes an interpolated text: each
+`{expr}` is replaced by the value, and the result is an owned `text`
+(length `>= 0`, not tracked) that you free like any other.
+
+```tygin
+fn show(name: &text(n), price: int, ratio: float) -> text =
+  f"{name}: {price} at {ratio:.2} ({price * 2:6}|{name:<8}|)"
+
+fn main() {
+  let pen = text_of("pen");
+  let t = show(pen, 3, 0.256);
+  println(t);  // pen: 3 at 0.26 (     6|pen     |)
+  free(t);
+  free(pen);
+  println(f"{{literal}} braces, {1 + 2} sum, state {true}");  // no leak
+}
+```
+
+- **Holes** hold any expression, including one with strings and braces
+  (`{f(x, "}")}`). A hole may be an int or nat, a float, a bool, a str, a
+  text (a variable or a field: borrowed, not moved) or an enum without
+  payloads (its variant name, like `print`). Records, arrays, linear
+  enums and enums with payloads are errors ("an f-text cannot show ...").
+- **Escapes:** `{{` and `}}` are literal braces; `\n`, `\t`, `\"`, `\\`
+  as in other strings. An unterminated `{`, a single `}`, an empty hole
+  and an unknown escape are errors. A literal stays on one line.
+- **Specs** follow a `:` in the hole: a width (`{n:5}` pads on the left to
+  5 bytes, `{name:<8}` pads on the right) and, for floats, a precision
+  (`{x:.3}`, as C's `%.3f`; at most 100). Without a precision a float
+  shows its shortest round-trip digits, as `print`.
+- **Printing directly:** `print`, `println` and `write_text` take an
+  f-text as a temporary and free it after the call, so
+  `println(f"total {n}")` needs no `let`. Anywhere else a temporary text
+  is a leak, so an f-text must be bound with `let` (or returned) and
+  freed: `open_read(f"{dir}/x")` is rejected ("this temporary text would
+  be leaked"); bind it first.
+
+See [`examples/format.tgn`](../../examples/format.tgn).
 
 ## Lines: `read_line`
 

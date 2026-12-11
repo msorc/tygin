@@ -82,6 +82,10 @@ func (fs *fstate) assign(s *syntax.AssignS) {
 	if fs.erased > 0 {
 		errf(s.Pos, "erased code (an assert or a lemma argument) cannot assign to '%s': it never runs", s.Name)
 	}
+	if b.captured {
+		throw(diag.Errorf(s.Pos, "'%s' cannot be assigned in the closure: the closure has its own copy of it", s.Name).
+			Note("a closure captures the value '%s' has where the closure is written; to change '%s', return the new value from the closure and assign it outside", s.Name, s.Name))
+	}
 	if b.counter {
 		throw(diag.Errorf(s.Pos, "'%s' cannot be assigned: it is the counter of a 'for' loop, which steps it by itself", s.Name).
 			Note("use a 'while' loop to step it another way, or copy it first: 'var j = %s;'", s.Name))
@@ -519,7 +523,7 @@ type forCtr struct {
 func (fs *fstate) forLoop(s *syntax.ForS) {
 	lo := fs.wantInt(s.Lo, fs.infer(s.Lo))
 	hi := fs.wantInt(s.Hi, fs.infer(s.Hi))
-	if prev := fs.lookupBinding(s.Var); prev != nil && fs.mustUse(prev) {
+	if prev := fs.lookupOwn(s.Var); prev != nil && fs.mustUse(prev) {
 		fs.report(diag.Errorf(s.VarPos, "this 'for' shadows '%s' while it is still live", s.Var).
 			Note("the previous '%s' (%s) would leak; use it up first or pick another name", s.Var, shape(prev.ty)))
 		fs.setLenient(prev)

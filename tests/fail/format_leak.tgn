@@ -1,0 +1,6 @@
+// expect: text 'd' is never freed
+fn main() {
+	let n = 3;
+	let d = f"n is {n}";
+	println(n);
+}

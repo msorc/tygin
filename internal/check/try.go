@@ -41,6 +41,7 @@ func tryKind(d *syntax.FnDecl) string {
 // desugarTry rewrites the '?'s of every function of prog (see above).
 func desugarTry(prog *syntax.Program) {
 	for _, d := range prog.Decls {
+		desugarClosures(d)
 		if !hasTry(d) {
 			continue
 		}
@@ -98,6 +99,43 @@ func desugarTry(prog *syntax.Program) {
 		clause("requires", d.Requires)
 		clause("ensures", d.Ensures)
 		clause("decreases", d.Decreases)
+	}
+}
+
+// desugarClosures rewrites the '?'s in the closures of d, innermost
+// first: a '?' returns from the closure, so it is allowed when the
+// closure's written result type is result[T, E] or option[T].
+func desugarClosures(d *syntax.FnDecl) {
+	var cls []*syntax.ClosureE
+	walkExpr(d.Body, func(x syntax.Expr) {
+		if c, ok := x.(*syntax.ClosureE); ok {
+			cls = append(cls, c)
+		}
+	})
+	for i := len(cls) - 1; i >= 0; i-- {
+		c := cls[i]
+		cd := &syntax.FnDecl{Pos: c.Pos, Kind: syntax.KFn, Name: closureName, Ret: c.Ret, Body: c.Body}
+		if !hasTry(cd) {
+			continue
+		}
+		ds := &desugarer{d: cd, kind: tryKind(cd), used: map[string]int{}}
+		if ds.kind == "" {
+			ds.why = func(t *syntax.TryE) *diag.Error {
+				return diag.Errorf(t.Pos, "'?' in a closure needs the closure's result type written as result[T, E] or option[T]").
+					Note("'?' returns the Err (or None) from the closure: write it like |x: int| -> result[int, E] { ... }")
+			}
+		} else {
+			c.Body = ds.tail(c.Body)
+		}
+		walkExpr(c.Body, func(x syntax.Expr) {
+			if t, ok := x.(*syntax.TryE); ok && t.Bad == nil {
+				if ds.why != nil {
+					t.Bad = ds.why(t)
+				} else {
+					t.Bad = misplacedTry(t.Pos)
+				}
+			}
+		})
 	}
 }
 

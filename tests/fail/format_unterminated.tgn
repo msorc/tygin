@@ -1,0 +1,5 @@
+// expect: unterminated '{' in f-text literal
+fn main() {
+	let n = 1;
+	println(f"n is {n");
+}

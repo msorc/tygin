@@ -38,6 +38,9 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 	if floatBuiltins[e.Name] {
 		return fs.floatBuiltin(e) // float.go
 	}
+	if testBuiltins[e.Name] {
+		return fs.testBuiltin(e) // testing.go
+	}
 	if gradualBuiltins[e.Name] {
 		return fs.gradualBuiltin(e) // gradual.go
 	}
@@ -96,7 +99,12 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 			return TyUnit{}
 		}
 		fs.arity(e, 1)
-		t := fs.printArg(e.Args[0]) // text.go: a text is borrowed
+		var t Ty
+		if isFmt(e.Args[0]) {
+			t = fs.infer(e.Args[0]) // an f-text is a temporary, freed after printing
+		} else {
+			t = fs.printArg(e.Args[0]) // text.go: a text is borrowed
+		}
 		switch t := t.(type) {
 		case TyInt, TyBool, TyStr, TyFloat:
 		case TyArr:
@@ -148,8 +156,17 @@ func (fs *fstate) contentsArg(arg syntax.Expr, sort static.Sort) Ty {
 func (fs *fstate) call(e *syntax.CallE) Ty {
 	// A local function value shadows functions and built-ins (fnval.go).
 	var indirect *Sig
-	if b := fs.lookupBinding(e.Name); b != nil {
+	var indirectTy TyFn
+	if e.Field != nil {
+		// x.f(args): through the function value in a field. Messages
+		// name the call 'x.f'.
+		indirectTy = fs.fieldFnCall(e)
+		indirect = fs.c.fnSig(indirectTy)
+		e.Name = describe(e.Field)
+		defer func() { e.Name = "" }()
+	} else if b := fs.lookupBinding(e.Name); b != nil {
 		if ft, ok := b.ty.(TyFn); ok {
+			indirectTy = ft
 			indirect = fs.fnValueCall(e, b, ft)
 		} else if _, poisoned := b.ty.(TyErr); poisoned && !builtins[e.Name] && fs.c.generics[e.Name] == nil {
 			if _, fn := fs.c.sig(e.Name); !fn {
@@ -214,6 +231,9 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 		callee, tys = fs.genericCall(e, g, argTy)
 	}
 	cd := callee.Decl
+	if cd.Test {
+		fs.testNotCallable(e.Pos, cd.Name)
+	}
 	spawned := fs.spawning // a spawned task is not waited for: no termination check
 	if fs.spawning {
 		fs.spawning = false
@@ -439,7 +459,7 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 		m[v.ID] = nv
 		if indirect != nil && len(callee.Ens) == 0 && (v.S == static.SInt || v.S == static.SBool) {
 			fs.explain(nv, fmt.Sprintf("'%s' (called on line %d) is a function value of type %s, which promises nothing about its result; "+
-				"give the type an 'ensures' (like 'fn(x: int) -> (r: int) ensures r >= x') to know more", e.Name, e.Pos.Line, tyString(fs.lookupBinding(e.Name).ty)))
+				"give the type an 'ensures' (like 'fn(x: int) -> (r: int) ensures r >= x') to know more", e.Name, e.Pos.Line, tyString(indirectTy)))
 		} else if len(callee.Ens) == 0 && (v.S == static.SInt || v.S == static.SBool) {
 			// A caller sees only the contract: say so when a goal fails
 			// on a result the callee promises nothing about.

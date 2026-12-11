@@ -1,0 +1,5 @@
+// expect: the closure's parameter 'x' is bool, but the expected type fn(int) -> int passes int
+fn apply(f: fn(int) -> int, x: int) -> int = f(x)
+fn main() {
+  println(apply(|x: bool| 1, 3));
+}

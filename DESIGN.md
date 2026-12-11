@@ -261,8 +261,9 @@ error rather than an implicit drop: every use stays written.
 
 ## Function values
 
-A function value is a pointer to a top-level function: no closure, no
-environment, so it is copied freely and needs no linearity rules. Its
+A function value owns nothing, so it is copied freely and needs no
+linearity rules: a top-level function, or a closure that captured small
+copyable values (see below). Its
 type is a signature without a name, `fn(x: int) -> (r: int) requires x
 > 0 ensures r > x`, elaborated exactly like a declaration's signature,
 so a call through a value is checked by the same code as a direct call:
@@ -286,9 +287,36 @@ termination modulo the values called, like a call out of a recursive
 group. That is safe because erased code never sees a function value:
 lemmas cannot take, name or call one, so no proof depends on a run-time
 function terminating. Generic functions stay monomorphized per type
-argument, not per function passed; in C a value is a `void (*)(void)`
-cast back to its real type at each call, so struct ordering never
-depends on function types.
+argument, not per function passed.
+
+A closure (`|x: int| x + k`) is checked where it is written, as a
+function of its type: the expected function type if there is one, else
+the type its annotations spell. Its body gets an fstate of its own that
+starts from the facts at that point, assumes the type's `requires` and
+proves its `ensures`, so a closure is a refinement proved by checking
+the body rather than by comparing contracts. Names the body does not
+bind fall through to the enclosing function and are captured on first
+use: a copy of the value, with the index terms (and so the facts) it has
+there, which the body cannot assign. Callers see only the type: the
+captured facts never leak through it, which keeps function types closed
+and comparable by spelling. Calls in a closure body count as calls of
+the enclosing function (call graph edges, checked with its `decreases`
+measure), so a closure cannot hide a recursion.
+
+The representation decides what can be captured. Tygin frees memory
+explicitly, so a heap environment would make every closure that
+captures something linear, and with it every record, enum or task
+message holding a function value. Instead a value is `{code, env[4]}` in
+C: the environment is four 64-bit words inline in the value, and a
+closure may capture at most four values that fit in a word (ints,
+bools, floats, `str`s, enums without payloads). Copying the value copies
+the captures; nothing is allocated or freed, and plain function values
+use the same struct (their thunk ignores `env`). Capturing a linear
+value (which would make the closure linear: called once or borrowed) or
+another function value (which does not fit inline) is rejected for now.
+In C every call through a value passes a pointer to the value first and
+casts `code` to the real type, so struct ordering never depends on
+function types.
 
 ## Loops
 
@@ -356,7 +384,10 @@ linear handle with no indices, so a forgotten close is a compile error.
 Operations that can fail return enums declared in Tygin source (`opened`,
 `line`, `maybe_int`) and added only to programs that use them, so every
 failure is handled where it happens, with no runtime checks beyond the OS
-calls.
+calls. Interpolation `f"... {x} ..."` is a text built by appending the
+pieces; it parses to an ordinary call whose arguments are the holes, so
+the checker's borrow and leak rules apply unchanged, and only the print
+built-ins take one as a temporary and free it.
 
 ## Foreign functions
 

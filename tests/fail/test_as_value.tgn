@@ -1,0 +1,6 @@
+// expect: test 't' cannot be called
+test fn t() {
+}
+fn main() {
+  let f = t;
+}

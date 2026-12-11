@@ -1,0 +1,40 @@
+// 'tygin test' must report each failure and exit with status 1.
+enum Color { Red, Green }
+
+fn double(x: int) -> int = x * 2
+
+test fn passes() {
+  expect_eq(double(2), 4);
+}
+
+test fn int_differs() {
+  expect_eq(double(2), 5);
+}
+
+test fn enum_differs() {
+  expect_eq(Red, Green);
+}
+
+test fn str_differs() {
+  expect_eq("abc", "abd");
+}
+
+test fn bool_false() {
+  expect(double(3) == 7);
+}
+
+test fn float_differs() {
+  expect_eq(to_float(1) / 4.0, 0.5);
+}
+
+test fn stops_at_first_failure() {
+  expect_eq(1, 2);
+  println("not reached");
+}
+
+test fn dead_receive() {
+  let (tx, rx) = channel[T = int](1);
+  close(tx);
+  expect_eq(recv(rx), 1);
+  close(rx);
+}

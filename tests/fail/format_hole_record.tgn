@@ -1,0 +1,12 @@
+// expect: an f-text cannot show
+type pt(x) { x: int(x), y: int }
+
+impl pt {
+	fn make(a: int) -> pt(a) = pt { x: a, y: 1 }
+}
+
+fn main() {
+	let p = make(2);
+	println(f"p is {p}");
+	free(p);
+}

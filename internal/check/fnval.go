@@ -244,24 +244,7 @@ func (c *checker) wantFn(want string) (TyFn, bool) {
 // function type is expected: its parameter and result types without
 // indices or contract.
 func plainFnType(d *syntax.FnDecl) *syntax.TFn {
-	var strip func(t syntax.TypeExpr) syntax.TypeExpr
-	strip = func(t syntax.TypeExpr) syntax.TypeExpr {
-		switch t := t.(type) {
-		case *syntax.TInt:
-			return &syntax.TInt{Pos: t.Pos}
-		case *syntax.TBool:
-			return &syntax.TBool{Pos: t.Pos}
-		case *syntax.TArr:
-			return &syntax.TArr{Pos: t.Pos, Elem: t.Elem}
-		case *syntax.TRef:
-			return &syntax.TRef{Pos: t.Pos, Inner: strip(t.Inner)}
-		case *syntax.TNamed:
-			n := *t
-			n.Args = nil
-			return &n
-		}
-		return t
-	}
+	strip := stripIdx
 	ft := &syntax.TFn{Pos: d.Pos}
 	for _, p := range d.Params {
 		ft.Params = append(ft.Params, syntax.Param{Ty: strip(p.Ty), Pos: p.Pos})
@@ -276,6 +259,25 @@ func plainFnType(d *syntax.FnDecl) *syntax.TFn {
 	return ft
 }
 
+// stripIdx is a parameter or result type without its indices.
+func stripIdx(t syntax.TypeExpr) syntax.TypeExpr {
+	switch t := t.(type) {
+	case *syntax.TInt:
+		return &syntax.TInt{Pos: t.Pos}
+	case *syntax.TBool:
+		return &syntax.TBool{Pos: t.Pos}
+	case *syntax.TArr:
+		return &syntax.TArr{Pos: t.Pos, Elem: t.Elem}
+	case *syntax.TRef:
+		return &syntax.TRef{Pos: t.Pos, Inner: stripIdx(t.Inner)}
+	case *syntax.TNamed:
+		n := *t
+		n.Args = nil
+		return &n
+	}
+	return t
+}
+
 // fnRef checks a top-level function g used as a value (name, at pos):
 // of the expected function type if there is one, else of g's plain type.
 // Either way g must fit the type (refines).
@@ -283,6 +285,9 @@ func (fs *fstate) fnRef(name string, pos diag.Pos, g *Sig) TyFn {
 	if fs.ghost || fs.erased > 0 {
 		throw(diag.Errorf(pos, "'%s' cannot be used as a value here: function values exist only at run time", name).
 			Note("lemmas, asserts and other erased code cannot hold or call function values"))
+	}
+	if g.Decl.Test {
+		fs.testNotCallable(pos, name)
 	}
 	if g.Decl.Kind != syntax.KFn {
 		throw(diag.Errorf(pos, "'%s' is a %s; only functions ('fn') can be used as values", name, g.Decl.Kind).

@@ -1,0 +1,194 @@
+// Closures: function values written in place that capture the locals
+// they use. A closure copies each captured value when it is built, so
+// it is copied, stored and sent like any function value.
+import "../apps/lib/vec"
+
+fn apply(f: fn(int) -> int, x: int) -> int = f(x)
+
+// A closure checked against a function type with a contract proves the
+// type's 'ensures' from its body, under the type's 'requires'.
+fn climb(step: fn(x: int) -> (r: int) ensures r > x, start: int, times: nat) -> (r: int)
+  ensures r >= start
+{
+  var v = start;
+  for i in 0..times invariant v >= start {
+    v = step(v);
+  }
+  v
+}
+
+// What is known about a captured value where the closure is written is
+// known in its body: here 0 <= k < n, so a[k] needs no other check.
+fn offset_by(a: &arr(int, n), k: int) -> int requires 0 <= k && k < n {
+  let base = a[k];
+  let f = |x: int| {
+    assert 0 <= k && k < n;
+    x + base
+  };
+  f(1)
+}
+
+// A closure that is the result: 'k' lives on in the value.
+fn adder(k: int) -> fn(int) -> int = |x| x + k
+
+// A closure with its own contract: callers prove its 'requires'.
+fn safe_ratio(total: int) -> int {
+  let ratio = |d: int| -> int requires d != 0 { total / d };
+  ratio(4)
+}
+
+// Callbacks in a record, called through the field.
+type button {
+  label: str,
+  on_click: fn(int) -> int,
+}
+
+impl button {
+  fn new_button(label: str, f: fn(int) -> int) -> button =
+    button { label: label, on_click: f }
+}
+
+fn press(b: &button, x: int) -> int = b.on_click(x)
+
+enum action { Skip, Run(f: fn(int) -> int) }
+
+fn perform(a: action, x: int) -> int = match a {
+  Skip => x,
+  Run(f) => f(x),
+}
+
+// '?' inside a closure returns from the closure; its result type is
+// written so the '?' knows what to return.
+enum bad { Negative(v: int) }
+
+fn non_neg(x: int) -> result[int, bad] =
+  if x < 0 { Err(Negative(x)) } else { Ok(x) }
+
+fn run_check(f: fn(int) -> result[int, bad], x: int) -> result[int, bad] = f(x)
+
+fn show_result(r: result[int, bad]) {
+  match r {
+    Ok(v) => println(v),
+    Err(e) => match e {
+      Negative(v) => {
+        print("negative ");
+        println(v);
+      }
+    }
+  }
+}
+
+// In a checked fn the closure body is checked the same way: what is not
+// proved becomes a runtime check.
+checked fn nth_scaled(a: &arr(int, n), i: int, scale: int) -> int {
+  let f = |x: int| x * scale;
+  f(a[i])
+}
+
+// A closure goes to a task like any function value.
+fn worker(f: fn(int) -> int, x: int, out: sender[int]) {
+  send(out, f(x));
+  close(out);
+}
+
+// Generic code takes closures too.
+fn map_arr[T: Copy](a: &arr(T, n), f: fn(T) -> T) {
+  for i in 0..n invariant true {
+    a[i] = f(a[i]);
+  }
+}
+
+// Termination: a recursive call inside a closure belongs to the
+// function, so it must shrink the measure like any other.
+fn sum_down(n: nat) -> int decreases n {
+  if n == 0 {
+    0
+  } else {
+    let rest = |x: int| x + sum_down(n - 1);
+    rest(n)
+  }
+}
+
+fn show(a: &arr(int, n)) {
+  for i in 0..n invariant true {
+    print(a[i]);
+    print(" ");
+  }
+  println();
+}
+
+fn main() {
+  let k = 10;
+  let add = |x: int| x + k;
+  println(add(5));               // 15
+  println(apply(|x| x * k, 3));  // 30
+  let step = 2;
+  println(climb(|x| x + step, 0, 3));  // 6
+  let none = || 42;
+  println(none());  // 42
+
+  let a = arr_new(3, 7);
+  println(offset_by(a, 2));      // 8
+  println(nth_scaled(a, 1, 3));  // 21
+  free(a);
+
+  let add5 = adder(5);
+  println(add5(1));         // 6
+  println(safe_ratio(20));  // 5
+
+  let off = 100;
+  let b = new_button("ok", |x| x + off);
+  println(press(b, 1));    // 101
+  println(b.on_click(2));  // 102
+  free(b);
+  println(perform(Run(|x| x - off), 1));  // -99
+
+  let limit = 0;
+  show_result(run_check(|x| if x < limit { Err(Negative(x)) } else { Ok(x * 2) }, 21));  // 42
+  show_result(run_check(|x: int| -> result[int, bad] {
+    let y = non_neg(x)?;
+    Ok(y + 1)
+  }, -5));  // negative -5
+
+  // Each closure built in a loop keeps the value the counter had.
+  let xs = arr_new(4, 1);
+  for i in 0..4 invariant true {
+    let bump = |x: int| x + i;
+    xs[i] = bump(xs[i]);
+  }
+  show(xs);  // 1 2 3 4
+  let factor = 3;
+  map_arr(xs, |x| x * factor);
+  show(xs);  // 3 6 9 12
+  free(xs);
+
+  var v = vec_new(0);
+  v = vec_push(v, 3);
+  v = vec_push(v, -7);
+  v = vec_push(v, 5);
+  let shift = 1;
+  vec_map(v, |x| x + shift);
+  let descending = true;
+  vec_sort_by(v, |x, y| if descending { x > y } else { x < y });
+  for i in 0..vec_len(v) invariant true {
+    print(vec_get(v, i));
+    print(" ");
+  }
+  println();  // 6 4 -6
+  free(v);
+
+  // A closure inside a closure captures through it.
+  let outer = |x: int| {
+    let inner = |y: int| x + y + k;
+    inner(1)
+  };
+  println(outer(2));  // 13
+
+  println(sum_down(3));  // 6
+
+  let (tx, rx) = channel[T = int](1);
+  let bonus = 7;
+  spawn worker(|x| x * bonus, 6, tx);
+  println(recv(rx));  // 42
+  close(rx);
+}

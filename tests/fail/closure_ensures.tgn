@@ -1,0 +1,6 @@
+// expect: the closure's result may not satisfy the 'ensures' of its type
+fn climb(step: fn(x: int) -> (r: int) ensures r > x, start: int) -> int = step(start)
+fn main() {
+  let k = 0;
+  println(climb(|x| x + k, 1));
+}

@@ -119,6 +119,12 @@ type (
 		// checked or trusted fn whose index could not be proved in
 		// bounds: the C code tests it at run time.
 		RTCheck bool
+		// Field is set for a call through a function value held in a
+		// record field, x.f(args); Name is then "".
+		Field *FieldE
+		// Fmt is set for an interpolated text f"...": Name is FmtName and
+		// Args are the holes' expressions, in order.
+		Fmt []FmtPart
 	}
 	IndexE struct {
 		Node
@@ -201,6 +207,22 @@ type (
 		X   Expr
 		Bad *diag.Error
 	}
+	// ClosureE is a function value written in place, which may use
+	// (capture) the locals around it: |x: int, y| x + y + k, or with a
+	// result type (and then a block body) |x: int| -> int requires x > 0
+	// { x + k }. A parameter's type may be left out where a function type
+	// is expected.
+	ClosureE struct {
+		Node
+		Params   []Param // Ty is nil where it is left out
+		Ret      *Ret    // nil: not written
+		Requires []Expr
+		Ensures  []Expr
+		Body     Expr
+		// Set by the checker: the captured locals, in the order their
+		// values are stored in the closure's environment.
+		Captures []Capture
+	}
 	// SelectE waits until one of several channel operations is
 	// ready, does it, and runs its arm:
 	// select { x = recv(rx) => ..., send(tx, v) => ..., closed(rx) => ..., after(ms) => ... }
@@ -218,6 +240,12 @@ type SelectArm struct {
 	BindPos diag.Pos
 	Op      *CallE
 	Body    Expr
+}
+
+// Capture is a local a closure captures, with its runtime type.
+type Capture struct {
+	Name string
+	RT   *RType
 }
 
 // TryInfo marks a 'match' made from 'e?': Kind is "result" or
@@ -487,6 +515,9 @@ type FnDecl struct {
 	// unproved). See docs/language/gradual.md.
 	Checked bool
 	Trusted bool
+	// Test marks 'test fn': run by 'tygin test', not part of the program
+	// (docs/tooling.md, "Testing").
+	Test bool
 	// Set on an instance of a generic function, made by the checker.
 	CName   string   // C name, unique per instance
 	InstPos diag.Pos // the call that first needed it

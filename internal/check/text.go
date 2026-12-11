@@ -18,6 +18,8 @@ package check
 import (
 	"fmt"
 	"sort"
+	"strconv"
+	"strings"
 
 	"github.com/misha/tygin/internal/diag"
 	"github.com/misha/tygin/internal/static"
@@ -59,7 +61,7 @@ var textBuiltins = map[string]bool{
 	"byte_at": true, "text_eq": true, "text_cmp": true, "int_to_text": true, "parse_int": true,
 	"read_line": true, "open_read": true, "open_write": true, "read_line_from": true,
 	"write_text": true, "close_file": true, "remove_file": true, "process_id": true,
-	"arg_count": true, "arg": true, "get_env": true,
+	"arg_count": true, "arg": true, "get_env": true, syntax.FmtName: true,
 }
 
 func init() {
@@ -173,6 +175,66 @@ func (fs *fstate) printArg(e syntax.Expr) Ty {
 		errf(e.Info().Pos, "this temporary text would be leaked; bind it with 'let' first")
 	}
 	return t
+}
+
+func isFmt(e syntax.Expr) bool {
+	c, ok := e.(*syntax.CallE)
+	return ok && c.Fmt != nil
+}
+
+// fmtText checks an interpolated text f"...": each hole is an int, bool,
+// float, str, a borrowed text or a simple enum. The result is a new
+// owned text of unknown length.
+func (fs *fstate) fmtText(e *syntax.CallE) Ty {
+	k := 0
+	for _, part := range e.Fmt {
+		if !part.Hole {
+			continue
+		}
+		arg := e.Args[k]
+		k++
+		t := fs.printArg(arg) // a text variable or field is borrowed
+		pos := arg.Info().Pos
+		switch t := t.(type) {
+		case TyInt, TyBool, TyStr, TyErr:
+		case TyFloat:
+		case TyArr:
+			if t.Elem.Kind != syntax.RByte {
+				throw(diag.Errorf(pos, "an f-text cannot show %s", shape(t)).Note("holes take int, bool, float, str, text or an enum without payloads"))
+			}
+		case TyEnum:
+			if arch := fs.c.archOf(t); arch != nil {
+				fs.needCap(arch, "Show", pos, "an f-text")
+			} else if !fs.c.enums.at(t.Name).Simple {
+				throw(diag.Errorf(pos, "an f-text shows only enums without payloads or indices, not %s", t.Name).
+					Note("use 'match' to pick the words to show"))
+			}
+		default:
+			throw(diag.Errorf(pos, "an f-text cannot show %s", shape(t)).Note("holes take int, bool, float, str, text or an enum without payloads"))
+		}
+		if strings.Contains(part.Spec, ".") {
+			if _, ok := t.(TyFloat); !ok && !hasErr(t) {
+				errf(pos, "a precision like ':%s' applies only to floats, not %s", part.Spec, shape(t))
+			}
+			if p, _ := strconv.Atoi(part.Spec[strings.Index(part.Spec, ".")+1:]); p > 100 {
+				errf(pos, "the precision of ':%s' is too large (at most 100)", part.Spec)
+			}
+		}
+		if w := strings.TrimPrefix(strings.SplitN(part.Spec, ".", 2)[0], "<"); len(w) > 6 {
+			errf(pos, "the width of ':%s' is too large", part.Spec)
+		}
+	}
+	return fs.newText(nil, nil)
+}
+
+// strOrTextOut is strOrText for an argument that is written out, which
+// may also be an f-text: a temporary that is freed after the call.
+func (fs *fstate) strOrTextOut(e syntax.Expr, fn string) {
+	if isFmt(e) {
+		fs.infer(e)
+		return
+	}
+	fs.strOrText(e, fn)
 }
 
 // textRef borrows a text argument of fn.
@@ -305,6 +367,8 @@ func (fs *fstate) freshBool(display string) static.Term { return fs.fresh(displa
 func (fs *fstate) textBuiltin(e *syntax.CallE) Ty {
 	fs.noGhost(e)
 	switch e.Name {
+	case syntax.FmtName:
+		return fs.fmtText(e)
 	case "text_of":
 		// text_of("abc") is a text(3) whose bytes are known.
 		fs.arity(e, 1)
@@ -415,7 +479,7 @@ func (fs *fstate) textBuiltin(e *syntax.CallE) Ty {
 	case "write_text":
 		fs.arity(e, 2)
 		fs.fileRef(e.Args[0], e.Name)
-		fs.strOrText(e.Args[1], e.Name)
+		fs.strOrTextOut(e.Args[1], e.Name)
 		return TyBool{fs.freshBool("write_text(...)")}
 	case "close_file":
 		fs.arity(e, 1)
@@ -561,6 +625,16 @@ func addTextPrelude(prog *syntax.Program) *diag.Error {
 						types(s.Ty)
 					case *syntax.VarS:
 						types(s.Ty)
+					}
+				}
+				return
+			case *syntax.ClosureE:
+				for _, p := range x.Params {
+					types(p.Ty)
+				}
+				if x.Ret != nil {
+					for _, t := range x.Ret.Tys {
+						types(t)
 					}
 				}
 				return

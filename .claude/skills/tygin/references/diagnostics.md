@@ -149,6 +149,14 @@ error: array index may be out of bounds
 | `'id' is generic: name the instance to use it as a value` | A generic function used as a value | `id[T = int]` |
 | `lemmas and axioms cannot take function values` / `... function values exist only at run time` | Function values in erased code | Keep them in runtime code |
 | `'spawn' needs a named function, but 'f' is a function value` | `spawn f(x)` with a value | Spawn a named function that takes `f` and calls it |
+| `the closure cannot capture 'a': it is arr(int, _), which is linear` (also texts, records, lists) | A closure body uses a linear local | `let n = len(a);` before the closure and use `n`, or make it a parameter: `\|a: &arr(int), i: int\| a[i]` |
+| `the closure cannot capture the function value 'g'` / `... 'p': shape has payloads` | Only word-sized copyable values are captured | Call a named function, pass `g` as a parameter; match the enum first |
+| `this closure captures 5 values (...), but a closure holds at most 4` | Too many captured locals | Combine them first (`let base = a * k + b;`) or pass some as parameters |
+| `'total' cannot be assigned in the closure: the closure has its own copy of it` | Assigning a captured local | Return the new value and assign it outside |
+| `the type of the closure's parameter 'x' is not known here` | `\|x\| ...` where no function type is expected | Write `\|x: int\|`, or annotate: `let f: fn(int) -> int = \|x\| ...` |
+| `the closure's result may not satisfy the 'ensures' of its type` | The body does not prove the expected type's `ensures` | Strengthen what the captured values know before the closure, or the body |
+| `the closure's contract cannot mention 'k', a value of the function around it` | A closure's `requires`/`ensures` names a captured local | Check it in the body, or pass `k` as a parameter |
+| `'?' in a closure needs the closure's result type written as result[T, E] or option[T]` | `?` in `\|x\| ...` | `\|x: int\| -> result[int, E] { ... }` |
 | `cannot tell which 'option' this 'None' is` | No expected type | `None[T = int]` or a type annotation |
 | `'?' can only be used in a function that returns result[T, E] or option[T], but 'f' returns int` | `?` returns early from the function, so the function must return the same kind | Change the result type to `result[..]`/`option[..]`, or `match` the value |
 | `'?' would return an error of type low, but 'f' returns errors of type high` / `'?' needs result[T, E] here ... but this is option[int]` | Error types (or result vs option) differ | Convert first with a function that matches and wraps: `Err(e) => Err(Wrap(e))` |

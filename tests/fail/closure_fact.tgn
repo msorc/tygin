@@ -1,0 +1,12 @@
+// expect: array index may be out of bounds
+fn get(a: &arr(int, n), k: int) -> int requires 0 <= k && k < n {
+  // In the body k < n is known, but a caller of the closure knows only
+  // its type: fn(int) -> int promises nothing about the result.
+  let f = |x: int| x + k;
+  a[f(0)]
+}
+fn main() {
+  let a = arr_new(2, 0);
+  println(get(a, 1));
+  free(a);
+}

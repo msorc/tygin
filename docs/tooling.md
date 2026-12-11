@@ -1,4 +1,4 @@
-# Tooling: packages, formatter, language server
+# Tooling: packages, formatter, language server, tests
 
 ## Files and imports
 
@@ -284,6 +284,84 @@ language-servers = ["tygin"]
 command = "tygin"
 args = ["lsp"]
 ```
+
+## Testing
+
+`tygin test FILE.tgn` runs the tests of a file. A test is a `test fn`:
+
+```tygin
+fn clamp(x: int, lo: int, hi: int) -> (r: int)
+  requires lo <= hi
+  ensures lo <= r && r <= hi
+{
+  if x < lo { lo } else if x > hi { hi } else { x }
+}
+
+fn main() {
+  println(clamp(15, 0, 10));
+}
+
+test fn clamp_outside() {
+  expect_eq(clamp(15, 0, 10), 10);
+  expect(clamp(-3, 0, 10) == 0);
+}
+```
+
+```sh
+tygin test file.tgn            # run every test, in source order
+tygin test file.tgn -run clamp # only tests whose name matches the regexp
+tygin test file.tgn -v         # show the output of passing tests too
+```
+
+```text
+ok clamp_outside
+1 passed
+```
+
+A failure shows where and why, and the exit status is 1 when any test
+fails (or the file has none):
+
+```text
+FAIL clamp_outside
+    test 'clamp_outside' failed at file.tgn:15:3: expected 10, got 11
+1 passed, 1 failed
+```
+
+What a test is:
+
+- It takes no parameters and returns unit, and has no `requires`,
+  `ensures` or `decreases`. It cannot be called (not from other tests, not
+  as a function value, not with `spawn`); put shared setup in an ordinary
+  `fn`.
+- It is verified like any `fn`: indices, bounds, linearity (free what you
+  allocate), termination. A test that fails verification is a compile
+  error, and `tygin check`, `run` and `build` verify tests too, but
+  `run` and `build` do not emit them. `main` is optional with `tygin test`.
+- Only the tests of the file you name run; the tests of imported files are
+  checked but not run.
+
+`expect(cond)` and `expect_eq(got, want)` test at run time what the solver
+cannot know: floats, strs, input, results of `extern fn` calls, values of
+tasks. `expect_eq` takes two ints, bools, floats, strs or enums without
+payloads of one type (compare the parts of a record yourself; use
+`expect(text_eq(a, b))` for texts); on a mismatch it prints `expected
+<want>, got <got>`. A failed expectation stops that test. Both can be
+used anywhere outside erased code, not only in tests (outside a test the
+program stops with exit status 1 and `expectation failed at ...`).
+Prove what you can (`assert`, lemma calls): a proved fact costs nothing
+at run time. `expect` assumes nothing afterwards.
+
+Each test runs in its own process (one binary, started once per test with
+the test's name), so a test that crashes, deadlocks (exit status 3) or runs
+too long (`-timeout`, default one minute) fails only itself, leaks do not
+carry over, and tests may use tasks and channels, `extern fn`s and the
+collections (`import "../apps/lib/vec"`). Output of a passing test is
+hidden unless `-v`. The other flags (`-j`, `--check-overflow`, `--cflags`,
+`--ldflags`, `-g`) work as for `run`.
+
+In this repository, `tests/run.sh` runs `tygin test` on every file of
+`examples/` and `apps/` that has a `test fn`, and on each `tests/test/X.tgn`,
+whose standard output must be `X.out` and exit status `X.code` (default 0).
 
 ## Debugging
 

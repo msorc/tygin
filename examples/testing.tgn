@@ -1,0 +1,80 @@
+// Tests: 'test fn' declarations run with 'tygin test examples/testing.tgn'
+// (each in its own process; 'tygin run' ignores them). They are verified
+// like any fn, so what the solver proves needs no runtime check; expect
+// and expect_eq test what it cannot know: floats, strs, input, extern
+// calls, values built at run time.
+import "../apps/lib/vec"
+
+enum Color { Red, Green, Blue }
+
+fn clamp(x: int, lo: int, hi: int) -> (r: int)
+  requires lo <= hi
+  ensures lo <= r && r <= hi
+{
+  if x < lo { lo } else if x > hi { hi } else { x }
+}
+
+fn next(c: Color) -> Color = match c {
+  Red => Green,
+  Green => Blue,
+  Blue => Red,
+}
+
+fn mean(a: &arr(int, n)) -> float requires n > 0 {
+  var s = 0;
+  for i in 0..n invariant true {
+    s = s + a[i];
+  }
+  to_float(s) / to_float(n)
+}
+
+fn worker(out: sender[int], k: int) {
+  send(out, k * k);
+  close(out);
+}
+
+fn main() {
+  println(clamp(15, 0, 10));
+}
+
+test fn clamp_inside_and_outside() {
+  expect_eq(clamp(5, 0, 10), 5);
+  expect_eq(clamp(-3, 0, 10), 0);
+  expect_eq(clamp(15, 0, 10), 10);
+  expect(clamp(7, 7, 7) == 7);
+}
+
+test fn colors_cycle() {
+  expect_eq(next(Red), Green);
+  expect_eq(next(next(next(Blue))), Blue);
+}
+
+test fn floats_and_strs() {
+  let a = arr_new(4, 2);
+  a[3] = 6;
+  expect_eq(mean(a), 3.0);
+  free(a);
+  expect_eq("ty", "ty");
+}
+
+test fn proved_needs_no_expect() {
+  // A proved fact is checked once, at compile time.
+  let r = clamp(1, 0, 2);
+  assert r <= 2;
+}
+
+test fn vector_grows() {
+  var v = vec_new(0);
+  for i in 0..20 invariant true {
+    v = vec_push(v, i * 2);
+  }
+  expect_eq(vec_len(v), 20);
+  free(v);
+}
+
+test fn tasks_report() {
+  let (tx, rx) = channel[T = int](1);
+  spawn worker(tx, 7);
+  expect_eq(recv(rx), 49);
+  close(rx);
+}

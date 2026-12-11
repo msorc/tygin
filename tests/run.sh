@@ -20,6 +20,18 @@ for f in tests/stdin/*.tgn; do
   out=$($TYGIN_BIN run "$f" --no-color $(flags "$f") <"$base.in" 2>/tmp/tygin_err); got=$?
   if [ $got -eq "$code" ] && [ "$out" = "$(cat "$base.out")" ] && { [ ! -f "$base.err" ] || grep -qF "$(cat "$base.err")" /tmp/tygin_err; }; then pass=$((pass+1)); else echo "FAIL (stdin program, exit $got, want $code): $f"; printf '%s\n' "$out" | sed 's/^/  got: /'; cat /tmp/tygin_err; failn=$((failn+1)); fi
 done
+# Programs with 'test fn's in examples/ and apps/ must pass 'tygin test'.
+for f in $(grep -l '^test fn' examples/*.tgn apps/*.tgn 2>/dev/null); do
+  if $TYGIN_BIN test "$f" --no-color </dev/null >/dev/null 2>/tmp/tygin_err; then pass=$((pass+1)); else echo "FAIL (tygin test should pass): $f"; cat /tmp/tygin_err; failn=$((failn+1)); fi
+done
+# Files in tests/test/ run with 'tygin test': stdout must be exactly X.out
+# and the exit status X.code (default 0).
+for f in tests/test/*.tgn; do
+  base=${f%.tgn}
+  code=0; [ -f "$base.code" ] && code=$(cat "$base.code")
+  out=$($TYGIN_BIN test "$f" --no-color $(flags "$f") </dev/null 2>/tmp/tygin_err); got=$?
+  if [ $got -eq "$code" ] && [ "$out" = "$(cat "$base.out")" ]; then pass=$((pass+1)); else echo "FAIL (tygin test, exit $got, want $code): $f"; printf '%s\n' "$out" | sed 's/^/  got: /'; cat /tmp/tygin_err; failn=$((failn+1)); fi
+done
 for f in tests/fail/*.tgn; do
   want=$(head -1 "$f" | sed 's|^// expect: ||')
   out=$($TYGIN_BIN check "$f" --no-color $(flags "$f") 2>&1)
@@ -53,6 +65,6 @@ for f in "$tmpd"/*.tgn "$tmpd"/docs/*.tgn "$tmpd"/docs/*/*.tgn "$tmpd"/skill/*.t
 done
 rm -rf "$tmpd"
 # Examples and apps are kept in canonical 'tygin fmt' style.
-if out=$($TYGIN_BIN fmt -check examples/*.tgn apps/*.tgn apps/lib/*.tgn tests/stdin/*.tgn 2>&1); then pass=$((pass+1)); else echo "FAIL (not formatted; run tygin fmt):"; printf '%s\n' "$out" | sed 's/^/  /'; failn=$((failn+1)); fi
+if out=$($TYGIN_BIN fmt -check examples/*.tgn apps/*.tgn apps/lib/*.tgn tests/stdin/*.tgn tests/test/*.tgn 2>&1); then pass=$((pass+1)); else echo "FAIL (not formatted; run tygin fmt):"; printf '%s\n' "$out" | sed 's/^/  /'; failn=$((failn+1)); fi
 echo "$pass passed, $failn failed"
 [ $failn -eq 0 ]

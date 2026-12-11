@@ -1,0 +1,7 @@
+// expect: test 't' cannot be called
+test fn t() {
+  expect(true);
+}
+fn main() {
+  t();
+}

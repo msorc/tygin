@@ -34,6 +34,16 @@ the program.
    builds for gdb/lldb with breakpoints on `.tgn` lines.
 5. `tygin fmt prog.tgn` formats in place (`fmt -check` lists files
    that would change). Keep code fmt-clean.
+6. `tygin test prog.tgn [-run RE] [-v]` verifies the file, then runs each
+   `test fn name() { ... }` in its own process (`ok name` / `FAIL name`,
+   exit 1 on a failure). **Write `test fn`s for the code you write**, next
+   to it, and run them. In a test, `expect_eq(got, want)` (ints, bools,
+   floats, strs, payload-free enums) and `expect(cond)` check at run time
+   what the solver cannot know (floats, `extern fn` results, input);
+   prove what you can with `assert` instead. A test takes no parameters,
+   returns unit, cannot be called, is verified like any fn (free what it
+   allocates), and `run`/`build` ignore it; `main` is optional for
+   `tygin test`.
 
 Flags go before or after the file: `tygin check prog.tgn --check-overflow`
 (also proves int64 arithmetic never overflows), `-j N`, `--no-color`.
@@ -58,6 +68,10 @@ it maps each message to its usual fix and lists debugging moves
   `to_int(x)` (truncates, saturates, NaN is 0). Math: `sqrt`, `pow`, `exp`,
   `log`, `sin`, `cos`, `tan`, `atan2`, `round`, `pi()`, `parse_float(t)`,
   `float_to_text(x)`; `random_int(lo, hi)` needs `lo < hi` proved.
+- **Formatting**: `println(f"total {n}, mean {m:.2}")`. `f"..."` is an
+  owned `text` (free it, or pass it straight to `print`/`println`/
+  `write_text`, which free it); holes take int, float, bool, str,
+  borrowed texts and simple enums, not records or arrays.
 - **Contracts are the only interface.** A caller knows a callee's
   `requires` (which it must prove), its `ensures` and its result type,
   and nothing about its body. `fn inc(x: int) -> int = x + 1` tells the
@@ -288,10 +302,13 @@ Then add invariants and `requires` until `tygin emit-c` shows no
 - No exceptions: failure is a `result`/`option` value, propagated with
   `?`.
 - No `return`, `+=`, `loop`, globals or constants (write `fn cap() ->
-  int(100) = 100`), closures, methods or traits. Function values exist
-  (`f: fn(int) -> int`, pass a top-level function by name) but capture
-  nothing; call a field's function through a local
-  (`let f = b.on_click; f(x)`). Floats exist but
+  int(100) = 100`), methods or traits. Function values exist
+  (`f: fn(int) -> int`, pass a top-level function by name, or a closure
+  `|x| x + k`), and `b.on_click(x)` calls a field's function. A closure
+  captures at most four small copyable locals (ints, bools, floats,
+  strs, payload-free enums) by value: never an array, record, text or
+  other function value (make it a parameter of the closure, or compute
+  `let n = len(a);` first). Floats exist but
   nothing is proved about them (no `%`, no float indices or contracts). A `str` is a
   literal only: to compare or build strings use `text` (`text_eq`,
   `append_text`). No assignment to scalar fields (`r.f = v`): rebuild

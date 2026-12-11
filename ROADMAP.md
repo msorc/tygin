@@ -14,11 +14,12 @@ in detail today is in the "Known gaps" of [CLAUDE.md](CLAUDE.md).
 | Arrays | contents as SMT arrays, `old(a)`, `slice`, arrays of linear enums (`a[i]` borrows, `replace`) | `apps/order_book.tgn`, `examples/linear_arrays.tgn` |
 | Generics | functions, enums and records by monomorphization; indices through `T` by inferred pass-through postconditions; bounds `T: Eq`/`Ord`/`Copy`/`Show` checked at the call and once in the declaration; bounds on generic enums and records; generic `max`/`min`/`sort` in `apps/lib/order.tgn` | `docs/language/generics.md`, `examples/bounds.tgn` |
 | Traits | user-defined bounds (`trait Hash { fn hash(x: &Self) -> int }`, `impl Hash for point`), contracts that every impl is proved to refine, static dispatch by monomorphization, one impl per trait and type, impls for built-in types, records, enums and generic instances, qualified imports | `examples/traits.tgn`, `docs/language/traits.md` |
-| Function values | `fn(int, int) -> bool` types, top-level functions passed, returned and stored in records and enums, calls through values; contracts in function types (`requires`/`ensures`) with each named function proved to fit; conservative writes and termination for unknown callees; one generic instance per type, not per function | `examples/fnvalues.tgn`, `docs/language/functions.md` |
+| Function values | `fn(int, int) -> bool` types, top-level functions passed, returned and stored in records and enums, calls through values and fields (`b.on_click(x)`); contracts in function types (`requires`/`ensures`) with each named function proved to fit; closures `\|x\| x + k` that capture small copyable locals by value (inline environment, no allocation), keep the captured facts in their body and prove the expected type's contract from it; conservative writes and termination for unknown callees; one generic instance per type, not per function | `examples/fnvalues.tgn`, `examples/closures.tgn`, `docs/language/functions.md` |
 | Loops | `var` (scalars, arrays, lists and records), `while` with `invariant`/`decreases`, `break`/`continue`, counted `for i in lo..hi` | `docs/language/loops.md` |
 | Collections | verified library code in `apps/lib/`: growable `vec[T]` (doubling, proved length, contents specs for `vec[int]`), ordered `map[K, V]` (sorted arrays, binary search) and `set[T]`, ring-buffer `deque[T]`, `hashmap[K: Hash + Eq, V]` (open addressing), lookups returning the built-in `option[T]`; held in `var`s, sizes as indices (`v.n`) | `examples/collections.tgn`, `docs/language/collections.md` |
 | Concurrency | M:N work-stealing green threads, linear channels, fair `select` with timeouts and `closed` arms, an epoll/poll(2) poller, arrays/records/lists as messages, counted channels whose `recv` never meets "no senders left" | `examples/counted.tgn`, `examples/messages.tgn` |
 | Texts and files | owned `text(n)`, `read_line`, linear files, fallible built-ins returning enums, command-line arguments (`arg_count`, `arg`) and `get_env` | `docs/language/text-and-files.md`, `examples/args.tgn` |
+| Formatting | `f"total {n}, mean {m:.2}"` interpolated owned texts (int, float, bool, str, borrowed text, simple enum holes; width, `<` and float precision specs); `print`/`println`/`write_text` free the temporary | `examples/format.tgn`, `docs/language/text-and-files.md` |
 | Floats | `float` (C double), opaque to the solver; IEEE arithmetic, `to_float`/`to_int` (truncating, saturating), `sqrt`, `floor`, `ceil`, `fabs`, `pow`/`exp`/`log`/trigonometry/`round`/`pi`, `parse_float`/`float_to_text`, shortest round-trip printing | `examples/floats.tgn`, `docs/language/floats.md` |
 | Time and randomness | `now_ms` (monotonic, `>= 0`), `wall_time_s`, `random_int(lo, hi)` (proved `lo < hi`, result in `[lo, hi)`), `random_float`, `seed_random`; thread-safe | `examples/stdlib.tgn`, `docs/language/floats.md` |
 | Error handling | built-in generic `result[T, E]` and `option[T]` (added when used; a program's own `option` wins), the propagation operator `e?` (desugared to `match`; same error type required; no owned linear value may be alive at a `?`) | `examples/errors.tgn`, `docs/language/errors.md` |
@@ -26,7 +27,7 @@ in detail today is in the "Known gaps" of [CLAUDE.md](CLAUDE.md).
 | Checking | Z3 process pool with push/pop, parallel per-function checking, disk proof cache, error recovery, explained counterexamples, `--check-overflow` | `docs/diagnostics.md` |
 | Foreign functions | `extern fn` bound to C symbols with `requires` proved and `ensures` trusted, linear `extern type` handles with a drop function, `link` for C libraries and glue files | `examples/ffi.tgn`, `docs/language/ffi.md` |
 | Gradual verification | checked operations `try_get`/`try_set`/`try_div` returning `maybe[T]` or `bool`; `checked fn` (failed index, divisor and `match` proofs become runtime checks, exit status 4); `trusted fn` with `assume` as the explicit trust escape; loops without invariants where nothing needs proving | `examples/checked.tgn`, `docs/language/gradual.md` |
-| Tooling | `import` / `import ... as m`, `tygin fmt`, `tygin lsp` (diagnostics, hover with inferred indices, definition, completion), source-level debugging (`-g`), a Claude Code skill | `docs/tooling.md` |
+| Tooling | `import` / `import ... as m`, `tygin fmt`, `tygin lsp` (diagnostics, hover with inferred indices, definition, completion), source-level debugging (`-g`), a Claude Code skill, `tygin test` (`test fn`, `expect`, `expect_eq`, one process per test) | `docs/tooling.md`, `examples/testing.tgn` |
 
 ## Next (agreed order)
 
@@ -42,20 +43,20 @@ niche language or becomes a general-purpose language that also verifies.
    option[T]`), default methods and supertraits, collections of
    records and linear values, and a standard-library import path
    (`import "std/vec"`).
-2. **Standard library.** Facts about float values, string formatting
-   and interpolation, UTF-8 texts, directories, buffered file writes,
+2. **Standard library.** Facts about float values, UTF-8 texts, directories, buffered file writes,
    sockets (and kqueue on macOS), JSON, a time type (dates, formatting).
-   (Done: command-line arguments, environment, float math, `parse_float`,
+   (Done: `f"..."` interpolation with width and float precision,
+   command-line arguments, environment, float math, `parse_float`,
    clocks and random numbers.)
 3. **Data structures in the type system.** Contents tracked through enum
    payloads and generic record fields; records directly as array
    elements (with a constructor that does not copy); channels in
    `var`s (records are done); tuples as parameters and nested tuples; records
    and arrays as type arguments.
-4. **Language polish.** Closures (function values that capture locals;
-   one that captures a linear value is linear itself: called once, or
-   borrowed), `f.g(x)` calls through fields, arrays and messages of
-   function values; `for x in a` over arrays and lists, reverse and
+4. **Language polish.** Closures that capture linear values (linear
+   themselves: called once, or borrowed), function values and more than
+   four words; arrays and messages of function values; `for x in a`
+   over arrays and lists, reverse and
    stepped ranges; method-call syntax;
    `==`/`print` on records and enums with payloads; `?` inside loops
    and error conversion between error types; fixed-width integers
@@ -63,7 +64,6 @@ niche language or becomes a general-purpose language that also verifies.
 5. **Specifications.** Ghost lets to name contents mid-body, multisets
    of `bool`/enum arrays, sequence slices in specs.
 6. **Tooling.** Versioned packages (manifest, lock file); references,
-   rename and quick-fixes in the LSP ("add this invariant"); a test
-   runner (`test fn`) and benchmarks; proofs stable across solver versions,
+   rename and quick-fixes in the LSP ("add this invariant"); benchmarks; proofs stable across solver versions,
    with clear timeout messages and proof hints; Windows and
    cross-compilation.

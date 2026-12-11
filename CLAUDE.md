@@ -14,8 +14,9 @@ go build -o tygin ./cmd/tygin
 ./tygin emit-c FILE.tgn     # inspect generated C
 ./tygin run -g FILE.tgn     # also build/emit-c: #line directives to the .tgn source, cc -g -O0 (debug with gdb)
 ./tygin fmt [-check] FILE...  # format in place (-check: list files that would change, exit 1)
+./tygin test FILE.tgn [-run RE] [-v]  # run the file's `test fn`s, one process each; exit 1 if any fails
 ./tygin lsp                   # language server on stdio (docs/tooling.md)
-tests/run.sh                 # examples/ and apps/ must run (a header line `// args: a b c` gives the program its arguments); tests/fail/ must fail with the expected text; tests/stdin/X.tgn must print X.out given X.in (and exit with X.code, default 0; stderr must contain the line in X.err if present)
+tests/run.sh                 # examples/ and apps/ must run (a header line `// args: a b c` gives the program its arguments); tests/fail/ must fail with the expected text; tests/test/X.tgn run with `tygin test` must print X.out and exit with X.code (default 0), and a file in examples/ or apps/ with `test fn`s must also pass `tygin test`; tests/stdin/X.tgn must print X.out given X.in (and exit with X.code, default 0; stderr must contain the line in X.err if present)
 tests/stress/run.sh [RUNS]   # runtime stress under TSan, ASan+UBSan and the poll fallback (slow; run after runtime.go changes)
 go test ./...                # same checks from Go (skips if z3 is missing)
 ```
@@ -52,14 +53,14 @@ whole programs.
 
 | Path | What |
 |---|---|
-| `cmd/tygin` | CLI: check / emit-c / build / run / fmt / lsp. Every subcommand loads programs through `internal/load` |
+| `cmd/tygin` | CLI: check / emit-c / build / run / test / fmt / lsp (`test.go`: the test runner). Every subcommand loads programs through `internal/load` |
 | `internal/syntax` | lexer, AST, recursive-descent parser. `Node.RT` = runtime type filled by checker. `clone.go` copies a generic function with its type parameters substituted; `rename.go` (`Rename`) rewrites a file's top-level names in place (for qualified imports). The parser joins `alias . name` into one identifier `alias.name` for the aliases of the file's `import ... as alias` lines. `trait T { fn m(x: &Self) ... }` parses to `Program.Traits` (methods without bodies, `FnDecl.Trait` set; `trait` is a keyword only at the top level before a name and `{`), `impl Tr for T { }` to decls with `Trait` and their own copy of `For`. `ParseFile(file, src)` also fills `Program.Imports`, `Items` (source order, `impl` blocks, traits), `Comments` and `Layout` (end positions, parentheses, `= expr` bodies, `_` literals) for tools; the checker ignores them |
 | `internal/load` | loads a file and its `import`s (relative paths, once each, cycles and cross-file duplicate names are errors), merges them into one `Program` (imports first; `link` files resolved against their file's directory, a missing one is an error at its line); `Result.Render` renders a diagnostic against the file it points into. A file imported `as m` gets `File.Prefix` and its declarations are renamed `m.f` (see invariants) |
 | `internal/format` | `tygin fmt`: prints the AST back as canonical source, keeping comments. Must stay idempotent and AST-preserving (tested on every repository file) |
 | `internal/lsp` | `tygin lsp`: hand-written JSON-RPC/LSP over stdio; incremental sync (UTF-16 ranges); debounced, serialized checks; diagnostics, formatting, hover (inferred types of locals from `check.Info`, else declarations), definition, completion (`complete.go`) |
 | `internal/static` | static terms (`Var`, `IntC`, `BoolC`, `App`), light simplifying constructors, `Subst`, printing as Tygin source; `eval.go` evaluates a term in a counterexample model; `smt.go` keeps a pool of `z3 -in` processes (each query in push/pop; idle processes are reused most-recent-first, at most one per CPU; a `sat` answer is re-asked after `(reset)` so models do not depend on scheduling), renames query vars canonically, and caches results in memory and on disk (`TYGIN_CACHE`, `off` to disable), with model parsing for counterexamples |
-| `internal/check` | `bounds.go` handles bounds on type parameters (call-site checks, archetype instances); `traits.go` handles traits (method templates, impls and their renaming, coherence, the refinement check, dispatch, bounds on generic types); `sig.go` elaborates signatures; `slots.go` elaborates record types and handles array contents inside records (slots, writes through fields, aliasing at calls); `group.go` elaborates all enums and records as one group (shells, indices, linearity, then fields) so they may refer to each other; `check.go` holds per-function state, `prove`, return matching and leak errors; `infer.go` handles expressions and statements, linearity, records and fields; `recover.go` holds error recovery (`recovering`, `TyErr`, poison, lenient); `enum.go` handles enums, field templates, constructors, `match`, and the n-way branch join shared with `if`; `generic.go` handles type-argument inference and instantiation; `passthru.go` infers which inputs a generic function's results are (indices through `T`); `gentype.go` handles generic enums/records and the locked type tables; `call.go` handles calls, built-ins, index unification and termination; `linarr.go` handles arrays of linear enums (element places, `replace`, `arr_new` of a payload-free variant, element tag tests, the borrowed-element `match` rule); `scc.go` builds the recursive groups (SCCs of the call graph) and checks measures across them; `chan.go` handles `spawn` and channels; `info.go` is the opt-in position table for tools (`CheckWithInfo`); `pos.go` formats cross-file line references in notes; `explain.go` explains failed proofs in user terms (measure values, failing loop paths); `text.go` handles owned texts, files, their built-ins and the built-in enums `line`/`opened`/`maybe_int`/`env` (and the generic `result`/`option`); `try.go` desugars `e?` into `match` and checks it; `float.go` handles floats (mixed-operand errors, `to_float`/`to_int`/math built-ins); `ffi.go` handles extern types (`TyHandle`) and the shape check of `extern fn` signatures; `fnval.go` handles function values (types, refinement, indirect calls); `gradual.go` handles `try_get`/`try_set`/`try_div` (built-in enum `maybe[T]`), runtime checks in checked/trusted fns (`proveCheck`), the trusted-fn contract skip and `assume` |
-| `internal/cgen` | emits GNU C11 (statement expressions `({ ... })`); `GenerateDebug` (`-g`) adds `#line N "abs/path.tgn"` on its own line at each function, statement, block result and match arm (`gen.line`), and maps the code after each function back to `generated.c` (`resetMarker`); erases lemmas, asserts and indices; `runtime.go` is the green-thread runtime (C), included only when a program spawns or uses channels; `text.go` is texts and files (`tl_text`, `tl_file`), included only when used; `stack.go` runs main on a large stack; `float.go` is float literals, `tl_to_int`, float printing and the math wrappers, included only when used; `ffi.go` emits extern fn prototypes (asm-labelled `tlx_` names), their `tl_` wrappers and extern types' drop functions; `gradual.go` emits runtime checks (`RTCheck` nodes, `tl_check_*`, exit 4) and the `try_` built-ins |
+| `internal/check` | `bounds.go` handles bounds on type parameters (call-site checks, archetype instances); `traits.go` handles traits (method templates, impls and their renaming, coherence, the refinement check, dispatch, bounds on generic types); `sig.go` elaborates signatures; `slots.go` elaborates record types and handles array contents inside records (slots, writes through fields, aliasing at calls); `group.go` elaborates all enums and records as one group (shells, indices, linearity, then fields) so they may refer to each other; `check.go` holds per-function state, `prove`, return matching and leak errors; `infer.go` handles expressions and statements, linearity, records and fields; `recover.go` holds error recovery (`recovering`, `TyErr`, poison, lenient); `enum.go` handles enums, field templates, constructors, `match`, and the n-way branch join shared with `if`; `generic.go` handles type-argument inference and instantiation; `passthru.go` infers which inputs a generic function's results are (indices through `T`); `gentype.go` handles generic enums/records and the locked type tables; `call.go` handles calls, built-ins, index unification and termination; `linarr.go` handles arrays of linear enums (element places, `replace`, `arr_new` of a payload-free variant, element tag tests, the borrowed-element `match` rule); `scc.go` builds the recursive groups (SCCs of the call graph) and checks measures across them; `chan.go` handles `spawn` and channels; `testing.go` checks `test fn` declarations and `expect`/`expect_eq`; `info.go` is the opt-in position table for tools (`CheckWithInfo`); `pos.go` formats cross-file line references in notes; `explain.go` explains failed proofs in user terms (measure values, failing loop paths); `text.go` handles owned texts, files, their built-ins and the built-in enums `line`/`opened`/`maybe_int`/`env` (and the generic `result`/`option`); `try.go` desugars `e?` into `match` and checks it; `float.go` handles floats (mixed-operand errors, `to_float`/`to_int`/math built-ins); `ffi.go` handles extern types (`TyHandle`) and the shape check of `extern fn` signatures; `fnval.go` handles function values (types, refinement, indirect calls); `closure.go` handles closures (type, captures, the body checked in an fstate of its own) and calls through fields; `gradual.go` handles `try_get`/`try_set`/`try_div` (built-in enum `maybe[T]`), runtime checks in checked/trusted fns (`proveCheck`), the trusted-fn contract skip and `assume` |
+| `internal/cgen` | emits GNU C11 (statement expressions `({ ... })`); `GenerateDebug` (`-g`) adds `#line N "abs/path.tgn"` on its own line at each function, statement, block result and match arm (`gen.line`), and maps the code after each function back to `generated.c` (`resetMarker`); erases lemmas, asserts and indices; `runtime.go` is the green-thread runtime (C), included only when a program spawns or uses channels; `text.go` is texts and files (`tl_text`, `tl_file`), included only when used; `stack.go` runs main on a large stack; `testing.go` is the test dispatcher and `expect`/`expect_eq`; `float.go` is float literals, `tl_to_int`, float printing and the math wrappers, included only when used; `ffi.go` emits extern fn prototypes (asm-labelled `tlx_` names), their `tl_` wrappers and extern types' drop functions; `gradual.go` emits runtime checks (`RTCheck` nodes, `tl_check_*`, exit 4) and the `try_` built-ins; `closure.go` emits function values (`tl_fn`, thunks), indirect calls and closures |
 | `internal/diag` | Rust-style diagnostics with source caret and notes. `Pos.File` is "" in the root file and the path in imported files |
 | `examples/`, `apps/` | programs that must verify and run; library files that are imported live in `apps/lib/` (not run on their own), among them the standard collections `vec.tgn`, `map.tgn`, `set.tgn`, `deque.tgn` and `hashmap.tgn` (with the trait `Hash` in `hash.tgn`), whose lookups give the built-in `option` (docs/language/collections.md; `examples/collections.tgn`) |
 | `tests/fail/` | programs that must be rejected (`tests/fail/lib/` holds files they import) |
@@ -600,6 +601,23 @@ whole programs.
   the support code after `ioPlain`/`runtimeC`. With tasks, files are
   opened `O_NONBLOCK` and EAGAIN parks on `tlrt_wait_fd`; `read_line`
   takes whole lines from `tlrt_in`.
+- Interpolated texts (`syntax/fmtlit.go`): the lexer makes one `FmtLit`
+  token for `f"..."` (an `f` directly before `"`; `scanFmt`/`holeEnd`
+  find the end, nesting braces and strings inside holes). The parser
+  builds a `CallE{Name: "$fmt", Fmt: parts, Args: hole exprs}`, so every
+  pass that walks call args (clone, rename, `walkExpr`, info, LSP) sees
+  the holes; each hole is parsed by a sub-parser over re-lexed text with
+  positions shifted into the file. `{{`/`}}` and escapes are decoded into
+  `FmtPart.Lit`; `Spec` is `[<]width[.prec]` (`ValidFmtSpec`). The
+  checker (`fmtText`) borrows text holes via `printArg`, accepts int,
+  bool, float, str, text and simple enums, rejects `.prec` on non-floats,
+  and returns a fresh owned text (length `>= 0`, unknown). `print`,
+  `println` and `write_text` accept an f-text as a temporary
+  (`isFmt`; `strOrTextOut`), and cgen frees it after the call; any other
+  temporary text stays a "would be leaked" error. cgen (`fmtText`)
+  appends pieces with `tl_fmt_lit`/`tl_fmt_put` (padding), floats with a
+  precision use `snprintf("%.Nf")`. The formatter re-prints holes from the
+  AST with `fmtLit` (re-escaping `{`/`}`).
 - Floats (`float.go`, `cgen/float.go`): `TyFloat{}` carries no index
   (like `TyStr`), `RFloat` at runtime (C `double`; mangled `f`), and
   works wherever scalars do (vars, joins, fields, payloads, `arr(float,
@@ -669,9 +687,47 @@ whole programs.
   `TFn`; `spawn` of a value and static args on it are rejected.
   `linearity` ignores fn types (`StripFns`); `havoc` keeps a fn var's
   type. Generic inference (`bindTypeArgs` TFn case) runs fn-typed params
-  last with want from `fnWantIn`. cgen: a value is `tl_fn` (`void
-  (*)(void)`), `((tl_fn)tl_f)`; an indirect call casts with `fnPtr(rt)`;
+  last with want from `fnWantIn`. `x.f(args)` parses to a `CallE` with
+  `Field` set and `Name` "" (`fieldFnCall`: the field must be a `TyFn`;
+  `call` names it `x.f` in messages while checking). cgen (`closure.go`):
+  a value is `tl_fn` = `{ void (*code)(void); uint64_t env[4]; }`; code
+  takes `const tl_fn *self` first; a named function's value is
+  `{tlfv_<cname>, {0}}`, a thunk ignoring `self` (`fnValue`, by
+  `g.fdecls`); an indirect call copies the value to `fv_N` and casts
+  `fv_N.code` with `fnPtr(rt)` (which prepends `const tl_fn *`);
   `mangle` gives `p`.
+- Closures (`closure.go`): `syntax.ClosureE` `|x: int, y| body` or
+  `|x: int| -> R requires .. ensures .. { body }` (`||` for none; the
+  lexer has `|`). Type: the want's `TyFn` when there is one and the
+  closure has no clauses (`closureFits` compares written param/result
+  types without indices); else `fnType` of its annotations (every param
+  typed; result inferred by `surfaceOf` when not written; clauses may not
+  name outer locals, `closedClauses`). `closureSig` substitutes fresh
+  vars for the type's statics/Post (nested closures of one type must not
+  share them), renames params, sets `Index`/`Dec` to the enclosing
+  function's (so calls in the body are its calls: `terminates`, with
+  `fs.fnName()` for the note), and copies `Names`, `Owner`,
+  `Checked`/`Trusted`. `checkClosure` is `checkDecl` on a new fstate
+  whose `vars`/`hyps` (and poison/explains) are copies of the outer's,
+  with `fs.clo` set: `lookupBinding` falls back to `clo.capture`, which
+  looks the name up in the outer fstate and makes an immutable
+  `binding.captured` copy with the outer type (so its facts); a name
+  that is not capturable (`captureErr`: linear, `TyFn`, enum with
+  payloads) is reported at its first mention and bound as `TyErr`.
+  `lookupOwn` (scope plus existing captures) is for shadow checks and
+  `lenientIn`, `visible` for `closedClauses`. More than `maxCaptures` (4)
+  is an error; `ClosureE.Captures` (name, RT) is the env order. Errors go
+  to the outer fstate's `report`. `?` in a closure: `desugarClosures`
+  (innermost first, before the function's own pass) desugars a body
+  whose written result is result/option, else marks each `?`. walkExpr
+  descends into closure bodies (call graph, writes, `?`); checkJumps
+  does not (the closure checks its own). In erased code (`fs.erased >
+  0`) `recoverStatic` gives a static name as is (an assert in a closure
+  about the outer `n`). cgen: a closure is `tl_clo_N(const tl_fn *self,
+  params)` emitted into `g.closures` (with `g.env`/`g.loops` reset,
+  captures copied out of `self->env` into locals), placed after the
+  prototypes, spawn trampolines and thunks; building it memcpy's each
+  captured local into `env[i]`.
 - Errors and `?` (`try.go`): `result[T, E]` (`Ok(value)`, `Err(error)`)
   and `option[T]` (`None`, `Some(value)`) are generic prelude enums in
   `textPrelude`, added by `addTextPrelude` like `line` when a program
@@ -773,6 +829,23 @@ whole programs.
   `link "x.c"` (`Program.Links`, header only, `link` is contextual)
   are added by `cmd/tygin` to the cc command (files after the
   generated C, then `-lname`, then `--ldflags`).
+- Tests (`check/testing.go`, `cgen/testing.go`, `cmd/tygin/test.go`):
+  `test fn name() { }` (`FnDecl.Test`; `test` is a keyword only before
+  `fn`, like `checked`) is an ordinary `KFn` for the checker (verified,
+  linearity), restricted by `checkTestDecl` (no params, result,
+  contract, type params) and uncallable (`testNotCallable`: calls,
+  `spawn`, function values). `Generate*` skip it like a lemma (no
+  prototype, no body). `GenerateTests` (used by `tygin test`) compiles
+  the tests and emits `tl_testmain`, run in place of `tl_main` (in
+  `mainPlain` and the task main): it runs the root-file test named by
+  `argv[1]` (`Pos.File == ""`; imported tests are verified, not run).
+  The CLI starts the one binary once per test (isolation: crash, exit 3
+  deadlock, timeout), prints `ok`/`FAIL name` and the output of failures,
+  and exits 1 on any failure; `main` is optional. `expect(cond)` and
+  `expect_eq(got, want)` (int/bool/float/str/simple enum) are built-ins
+  that prove and assume nothing; a failure goes through
+  `tl_expect_stop` (`test 'name' failed at file:line:col: expected W,
+  got G`, exit 1; `tlrt_fatal` with tasks).
 - Notes that cite another place use `lineRef`/`posRef` (`pos.go`): "line
   N" in the same file, `path:N` in another, "line N of the main file"
   for the root.
@@ -804,6 +877,7 @@ spawn work(slice(a, 0, n / 2), clone(tx));   // slice(a, i, j): owned copy arr(T
 fn last[T: type](a: &arr(T, n)) -> T requires n > 0 = a[n - 1]       // last(colors), last[T = int](xs)
 fn sort_by[T: Copy](a: &arr(T, n), before: fn(T, T) -> bool) { ... before(a[j], a[j - 1]) ... }   // sort_by(xs, less); let m = max[T = int];
 fn climb(step: fn(x: int) -> (r: int) ensures r > x, v: int) -> int = step(v)   // climb(grow, 0): grow proved to fit; type { on: fn(int) -> int }
+let k = 10; let add = |x: int| x + k; climb(|x| x + k, 0); vec_map(v, |x| x * k);   // closures: copy k (and its facts); b.on(1) calls a field
 fn max[T: Ord](a: T, b: T) -> T = if b < a { a } else { b }            // bounds: Eq, Ord, Copy, Show; T: Ord + Show
 trait Shape { fn area(s: &Self) -> int ensures result >= 0 }          // methods with contracts, no bodies; Self = the implementing type
 impl Shape for rect { fn area(r: &rect(w, h)) -> int ensures result == w * h = r.w * r.h }  // requires less, ensures more (proved)
@@ -842,7 +916,9 @@ enum slot { Empty, Full(o: order) }  let book = arr_new(100, Empty);   // array 
 match replace(book, i, Empty) { Empty => false, Full(o) => { free(replace(book, i, Full(pay(o)))); true } }   // swap out, change, put back
 match book[i] { Empty => 0, Full(o) => o.price }   // a[i] borrows in place; book[i] == Empty, f(book[i]) for '&slot'; free(book) frees all
 fn initial(t: &text(n)) -> int requires n > 0 = byte_at(t, 0)   // text(n): owned bytes, linear like arrays; t[i] too
+println(f"{name}: {n:5} at {x:.2}, state {s}");   // f-text: owned text; print/println/write_text free the temporary
 let s = concat(text_of("ab"), t);   // text(2 + n); also append_text(s, u), append_byte(s, b), slice(s, i, j), int_to_text(x)
+test fn clamps() { expect_eq(clamp(15, 0, 10), 10); expect(mean(xs) > 2.5); }   // 'tygin test f.tgn': verified, then each test runs in a process; expect/expect_eq test at run time
 match read_line() { Eof => 0, Line(t) => { let k = len(t); free(t); k } }   // line; parse_int(t): IsInt(v) | NotInt
 match get_env("HOME") { Unset => 0, Set(v) => { let k = len(v); free(v); k } }   // env; arg_count(), and arg(i) when i < arg_count() (an owned text; arg 0 is the program)
 fn mean(a: &arr(float, n)) -> float requires n > 0 { var s = 0.0; for i in 0..n invariant true { s = s + a[i]; } s / to_float(n) }   // floats: opaque, no facts
@@ -861,13 +937,13 @@ Built-ins: `arr_new(n, v)`, `replace(a, i, v)` (arrays of linear enums), `try_ge
 `parse_float(t)` (`IsFloat(v)` | `NotFloat`), `float_to_text(x)`; clocks and random: `now_ms()`, `wall_time_s()`,
 `random_int(lo, hi)` (needs `lo < hi`; result in `[lo, hi)`), `random_float()`, `seed_random(s)`; texts: `text_of(s)`, `concat(a, b)`,
 `append_text(a, b)`, `append_byte(t, b)`, `slice(t, i, j)`, `byte_at(t, i)`, `text_eq`, `text_cmp`, `int_to_text(x)`,
-`parse_int(t)`, `read_line()`; files: `open_read(path)`, `open_write(path)`, `read_line_from(f)`, `write_text(f, x)`,
+`parse_int(t)`, `read_line()`, `f"..{x:5}.."` (interpolated owned text); files: `open_read(path)`, `open_write(path)`, `read_line_from(f)`, `write_text(f, x)`,
 `close_file(f)`, `remove_file(path)`, `process_id()`; program: `arg_count()`, `arg(i)` (owned text, `0 <= i < arg_count()`), `get_env(name)` (`Unset` | `Set(value)`); and for tasks `channel[T = int](cap)`
 (or `T = arr(int)`, `T = text`), `send(tx, v)` (dropped if the receiver is closed), `recv(rx)` (exit 3 if no
 sender is left and it is empty), `clone(tx)`, `close(e)`; counted: `channel[T = int, n = k](cap)`,
 `clone[n = j](tx)`, `len(tx)` (static only);
 statements `spawn f(args);`, `for i in lo..hi invariant I { }`; expression `select { x = recv(rx) => e,
-send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`. Comments: `//` and `/* */`. Number literals allow `_`; float literals `1.5`, `2.0e10`, `1e-3`.
+send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`; closures `|x: int| e`, `|x| e` (typed by the expected fn type), `|x: int| -> R requires .. ensures .. { .. }`, `|| e`. Comments: `//` and `/* */`. Number literals allow `_`; float literals `1.5`, `2.0e10`, `1e-3`.
 
 ## Known gaps
 
@@ -920,11 +996,17 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`. Comments:
   bools). A trait method's impls share one write set and are all edges
   of the call graph, so one impl that writes (or recurses) makes every
   call of that method count as writing (or as in its group).
-- Function values are top-level functions only (no closures). They are
-  called only through a local name (`let f = b.on_click; f(x)`), cannot
-  be array elements, channel messages or type arguments, and a value of
-  one function type never converts to another (only a named function is
-  checked against a type). A call through a value may write every
+- Function values are called only through a local name or a field
+  (`f(x)`, `b.on_click(x)`; not `f(1)(2)` or `(|x| x)(1)`), cannot be
+  array elements, channel messages or type arguments, and a value of
+  one function type never converts to another (only a named function or
+  a closure is checked against a type). Closures capture at most four
+  word-sized copyable values (ints, bools, floats, strs, payload-free
+  enums): not linear values (no linear closures yet), not other function
+  values, not enums with payloads; a captured local cannot be assigned
+  in the body. A closure's own `requires`/`ensures` mention only its
+  parameters (its type is closed), so captured facts help the body but
+  never callers. `?` in a closure needs its result type written. A call through a value may write every
   borrowed argument; a type without `ensures` tells nothing about the
   result. `decreases` proves termination modulo the values called. A
   result fn type with clauses needs parentheses: `-> (fn(int) -> int
@@ -991,7 +1073,11 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`. Comments:
   opened by path (no sockets, seek, directories or binary reads; a read
   error looks like EOF; regular-file reads and writes in tasks run on
   the worker since the kernel reports them always ready; `write_text`
-  is unbuffered). Texts are bytes (no UTF-8); only `text_of` literals
+  is unbuffered). An f-text has an unknown length and unknown bytes, only
+  `print`/`println`/`write_text` take one as a temporary (bind it with
+  `let` elsewhere), a hole is one expression (no `{x:?}`, no nested
+  f-text temporaries, no records/arrays/payload enums) and specs are only
+  width, `<` and a float precision. Texts are bytes (no UTF-8); only `text_of` literals
   and `append_byte` results have known contents, and arrays cannot hold
   texts. stdout stays blocking (shared with
   other processes), so a pipe filled by another process between the
@@ -1035,7 +1121,7 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`. Comments:
 
 `ROADMAP.md` holds what is done and the agreed order of what is next
 (constrained generics and collections, ...; C FFI, floats, gradual
-verification, error handling with `result`/`?` and function values are done). `DESIGN.md` explains the design and why;
+verification, error handling with `result`/`?`, function values and closures are done). `DESIGN.md` explains the design and why;
 keep both in step with features.
 
 ## Style

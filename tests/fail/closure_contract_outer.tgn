@@ -1,0 +1,6 @@
+// expect: the closure's contract cannot mention 'k', a value of the function around it
+fn main() {
+  let k = 5;
+  let f = |x: int| -> int requires x < k { x };
+  println(f(1));
+}

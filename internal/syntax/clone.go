@@ -226,7 +226,17 @@ func (c *cloner) expr(e Expr) Expr {
 	case *UnE:
 		return &UnE{Node: node(e.Node), Op: e.Op, X: c.expr(e.X)}
 	case *CallE:
-		return &CallE{Node: node(e.Node), Name: e.Name, StaticArgs: c.sargs(e.StaticArgs), Args: c.exprs(e.Args), Bare: e.Bare}
+		n := &CallE{Node: node(e.Node), Name: e.Name, StaticArgs: c.sargs(e.StaticArgs), Args: c.exprs(e.Args), Bare: e.Bare, Fmt: e.Fmt}
+		if e.Field != nil {
+			n.Field = c.expr(e.Field).(*FieldE)
+		}
+		return n
+	case *ClosureE:
+		n := &ClosureE{Node: node(e.Node), Ret: c.ret(e.Ret), Requires: c.exprs(e.Requires), Ensures: c.exprs(e.Ensures), Body: c.expr(e.Body)}
+		for _, p := range e.Params {
+			n.Params = append(n.Params, Param{Name: p.Name, Ty: c.ty(p.Ty), Pos: p.Pos})
+		}
+		return n
 	case *IndexE:
 		return &IndexE{Node: node(e.Node), Arr: c.expr(e.Arr), Idx: c.expr(e.Idx)}
 	case *UpdE:
@@ -343,14 +353,19 @@ func (c *cloner) ty(t TypeExpr) TypeExpr {
 		for _, p := range t.Params {
 			n.Params = append(n.Params, Param{Name: p.Name, Ty: c.ty(p.Ty), Pos: p.Pos})
 		}
-		if t.Ret != nil {
-			r := &Ret{Names: append([]string(nil), t.Ret.Names...)}
-			for _, rt := range t.Ret.Tys {
-				r.Tys = append(r.Tys, c.ty(rt))
-			}
-			n.Ret = r
-		}
+		n.Ret = c.ret(t.Ret)
 		return n
 	}
 	panic("syntax: cannot clone type")
+}
+
+func (c *cloner) ret(r *Ret) *Ret {
+	if r == nil {
+		return nil
+	}
+	n := &Ret{Names: append([]string(nil), r.Names...)}
+	for _, rt := range r.Tys {
+		n.Tys = append(n.Tys, c.ty(rt))
+	}
+	return n
 }

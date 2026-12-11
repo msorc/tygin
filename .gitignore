@@ -8,6 +8,7 @@ coverage.out
 .DS_Store
 /examples/hello
 !tests/stdin/*.out
+!tests/test/*.out
 !tests/stress/*.out
 .claude/worktrees/
 .claude/scheduled_tasks.lock

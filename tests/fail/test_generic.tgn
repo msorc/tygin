@@ -1,0 +1,4 @@
+// expect: test 't' cannot take parameters
+test fn t[T: type]() {
+}
+fn main() {}
