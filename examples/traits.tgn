@@ -1,0 +1,87 @@
+// Traits: user-defined bounds. A trait lists method signatures with
+// contracts; 'impl Trait for T' gives them for one type; a bound
+// [T: Trait] lets a generic function call them. Calls are resolved at
+// compile time (each instance calls its type's impl directly).
+
+// Something with an area that is never negative.
+trait Shape {
+  fn area(s: &Self) -> int ensures result >= 0
+  fn sides(s: &Self) -> int
+}
+
+// A code for a value: what a hash table would use.
+trait Code {
+  fn code(x: &Self) -> int
+}
+
+type rect(w, h) requires w >= 0 && h >= 0 {
+  w: int(w),
+  h: int(h),
+}
+
+enum Tile { Square, Triangle, Hexagon }
+
+impl rect {
+  fn rect_new(w: nat, h: nat) -> rect(w, h) = rect { w: w, h: h }
+}
+
+// An impl may promise more than the trait (here: the exact area); a
+// caller that knows the type gets the stronger fact.
+impl Shape for rect {
+  fn area(r: &rect(w, h)) -> int ensures result == w * h = r.w * r.h
+  fn sides(r: &Self) -> int = 4
+}
+
+impl Shape for Tile {
+  fn area(t: &Tile) -> int ensures result > 0 =
+    match t { Square => 4, Triangle => 2, Hexagon => 6 }
+  fn sides(t: &Tile) -> int =
+    match t { Square => 4, Triangle => 3, Hexagon => 6 }
+}
+
+impl Code for int {
+  fn code(x: int) -> int = x * 2 + 1
+}
+
+impl Code for Tile {
+  fn code(t: &Tile) -> int = sides(t)
+}
+
+impl Code for option[int] {
+  fn code(o: &option[int]) -> int = match o { None => 0, Some(v) => code(v) }
+}
+
+// The trait's 'ensures' is all a bounded function knows, and enough.
+fn total_area[T: Shape](a: &T, b: &T) -> int ensures result >= 0 =
+  area(a) + area(b)
+
+// Bounds combine: Code from a trait, Eq and Show built in.
+fn same_code[T: Code + Eq + Show](a: T, b: T) -> bool {
+  let same = code(a) == code(b);
+  if same && a != b {
+    print(a);
+    print(" and ");
+    print(b);
+    println(" share a code");
+  }
+  same
+}
+
+fn main() {
+  let r = rect_new(3, 4);
+  let a = area(r);
+  assert a == 12;  // from rect's own 'ensures'
+  println(a);
+  println(total_area(r, r));  // 24
+  println(sides(r));          // 4
+  free(r);
+  println(total_area(Square, Hexagon));   // 10
+  println(same_code(Square, Square));     // true
+  println(same_code(Triangle, Hexagon));  // false
+  println(code(20));                      // 41
+  let o: option[int] = Some(20);
+  println(code(o));  // 41
+  // A method for one type is a function value like any other.
+  let f = code[Self = Tile];
+  println(f(Hexagon));  // 6
+}

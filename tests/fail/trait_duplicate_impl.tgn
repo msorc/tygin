@@ -1,0 +1,13 @@
+// expect: trait 'Hash' is implemented twice for 'int'
+trait Hash {
+  fn hash(x: &Self) -> int
+}
+impl Hash for int {
+  fn hash(x: int) -> int = x
+}
+impl Hash for int {
+  fn hash(x: int) -> int = x + 1
+}
+fn main() {
+  println(hash(1));
+}

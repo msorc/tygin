@@ -1,12 +1,28 @@
 // The collection libraries: vec (growable vector), map (ordered map),
-// set (ordered set) and deque (double-ended queue), in apps/lib/. Each
-// is a linear record: functions take it and give it back, a 'var'
-// holds it, and free(...) drops it.
+// set (ordered set), deque (double-ended queue) and hashmap (hash map),
+// in apps/lib/. Each is a linear record: functions take it and give it
+// back, a 'var' holds it, and free(...) drops it.
 import "../apps/lib/vec"
 import "../apps/lib/set"
 import "../apps/lib/deque"
+import "../apps/lib/hashmap"
 
 enum Fruit { Apple, Pear, Plum }
+
+// Hash map keys need Hash (a trait, from apps/lib/hash.tgn) and Eq.
+impl Hash for Fruit {
+  fn hash(f: &Fruit) -> int = match f { Apple => 11, Pear => 23, Plum => 37 }
+}
+
+// How often each value occurs in a, counted in a hash map.
+fn tally(a: &arr(int, n)) -> hashmap[int, int] {
+  var h = hashmap_new(0, 0);
+  for i in 0..n invariant h.n <= i {
+    let k = hashmap_get_or(h, a[i], 0);
+    h = hashmap_insert(h, a[i], k + 1);
+  }
+  h
+}
 
 // primes below n, in a vec that grows as needed. vec_push_int and
 // vec_get_int track contents, so k % p is known to divide by p >= 2.
@@ -138,4 +154,34 @@ fn main() {
   println(deque_front(win));  // 0
   println(deque_back(win));   // 9
   free(win);
+
+  // A hash map from int to count, and one keyed by an enum.
+  let xs = arr_new(20, 0);
+  for i in 0..20 invariant true {
+    xs[i] = i * i % 10;
+  }
+  let t = tally(xs);
+  free(xs);
+  println(hashmap_size(t));          // 6: 0 1 4 5 6 9
+  println(hashmap_get_or(t, 1, 0));  // 4: 1, 81, 121, 361
+  println(hashmap_has(t, 2));        // false
+  var sum = 0;
+  for i in 0..hashmap_cap(t) invariant true {
+    if hashmap_full(t, i) {
+      sum = sum + hashmap_val(t, i);
+    }
+  }
+  println(sum);  // 20
+  free(t);
+  var prices = hashmap_new(Apple, 0);
+  prices = hashmap_insert(prices, Pear, 3);
+  prices = hashmap_insert(prices, Plum, 5);
+  prices = hashmap_insert(prices, Pear, 4);
+  prices = hashmap_remove(prices, Plum);
+  match hashmap_get(prices, Pear) {
+    Some(p) => println(p),  // 4
+    None => println("no pears"),
+  }
+  println(hashmap_size(prices));  // 1
+  free(prices);
 }

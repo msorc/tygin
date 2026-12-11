@@ -1,0 +1,9 @@
+// expect: 'three' is not a method of trait 'Two'
+trait Two {
+  fn one(x: &Self) -> int
+}
+impl Two for int {
+  fn one(x: int) -> int = 1
+  fn three(x: int) -> int = 3
+}
+fn main() {}

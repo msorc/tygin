@@ -1,0 +1,3 @@
+// expect: unknown bound 'Hashy'
+fn f[T: Hashy + Eq](x: T) -> T = x
+fn main() {}

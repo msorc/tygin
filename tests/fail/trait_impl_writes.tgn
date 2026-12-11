@@ -1,0 +1,28 @@
+// expect: assertion may not hold
+// An impl that writes through '&Self': callers forget the old contents.
+import "lib/bump" as w
+
+type cell(k) requires k > 0 { vals: arr(int, k) }
+
+impl cell {
+  fn mk() -> cell(1) = cell { vals: arr_new(1, 0) }
+}
+
+impl w.Bump for cell {
+  fn bump(c: &cell(k)) {
+    c.vals[0] = c.vals[0] + 1;
+  }
+}
+
+fn twice[T: w.Bump](x: &T) {
+  w.bump(x);
+  w.bump(x);
+}
+
+fn main() {
+  let c = mk();
+  let before = c.vals[0];
+  twice(c);
+  assert c.vals[0] == before;
+  free(c);
+}

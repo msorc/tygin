@@ -1,0 +1,5 @@
+// expect: a trait method has no body
+trait Zero {
+  fn zero(x: &Self) -> int = 0
+}
+fn main() {}

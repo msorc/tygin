@@ -1,0 +1,8 @@
+// expect: type 'Color' does not implement trait 'Hash'
+trait Hash {
+  fn hash(x: &Self) -> int
+}
+enum Color { Red, Green }
+fn main() {
+  println(hash(Red));
+}

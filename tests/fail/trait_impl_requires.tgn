@@ -1,0 +1,10 @@
+// expect: the impl of 'inv' may require more than trait 'Inv' allows
+trait Inv {
+  fn inv(x: &Self) -> int
+}
+impl Inv for int {
+  fn inv(x: int) -> int requires x != 0 = 100 / x
+}
+fn main() {
+  println(inv(1));
+}

@@ -2,7 +2,7 @@
 
 Tygin's standard collections are ordinary Tygin code in `apps/lib/`,
 verified like any program: a growable vector, an ordered map, an
-ordered set and a double-ended queue. Lookups that may find nothing
+ordered set, a double-ended queue and a hash map. Lookups that may find nothing
 give the built-in [`option[T]`](errors.md) (`None` / `Some(value)`). Import the ones you need (the
 path is relative to your file) instead of hand-rolling arrays with a
 length:
@@ -13,6 +13,7 @@ length:
 | `apps/lib/map.tgn` | `map[K, V](n, c)` | ordered map: `n` entries with distinct keys, sorted, binary search |
 | `apps/lib/set.tgn` | `set[T](n, c)` | ordered set of `n` elements, on top of `map` |
 | `apps/lib/deque.tgn` | `deque[T](n, c)` | double-ended queue: a ring buffer |
+| `apps/lib/hashmap.tgn` | `hashmap[K, V](n, c)` | hash map: `n` entries in `c` slots, open addressing; keys need the trait `Hash` (`apps/lib/hash.tgn`) |
 
 ```tygin
 import "../../apps/lib/vec"
@@ -62,9 +63,11 @@ them out to mean "some": `fn make() -> vec[int]`. A result whose size
 is computed uses `_` for the capacity: `-> vec[T](n + 1, _)`.
 
 The element types are those an array can hold, with the bounds each
-collection needs: `Copy` for elements and values (int, nat, bool, str,
-float, simple enums), `Ord` for map keys and set elements (int, nat,
-float, simple enums by declaration order). Records, arrays, texts and
+collection needs, declared on the types themselves (`type map[K: Ord,
+V: Copy]`): `Copy` for elements and values (int, nat, bool, str, float,
+simple enums), `Ord` for map keys and set elements (int, nat, float,
+simple enums by declaration order), `Hash + Eq` for hash map keys (int,
+bool, and simple enums with an `impl Hash`; see [Traits](traits.md)). Records, arrays, texts and
 linear enums cannot be elements (they are not type arguments of generic
 records).
 
@@ -234,6 +237,59 @@ fn main() {
 }
 ```
 
+## `hashmap`: hash maps
+
+Open addressing with linear probing over three arrays (keys, values,
+and a state per slot: empty, full or removed). Removing leaves a
+removed mark that lookups step over and inserts reuse; the map grows
+(doubling, or rehashing at the same size when most slots are marks)
+before it gets half full, so inserts and lookups take O(1) expected
+time. Keys need `Hash + Eq`: `apps/lib/hash.tgn` (imported by
+`hashmap.tgn`) has the trait and impls for `int` and `bool`; give your
+key types an `impl Hash`. Walking the map visits slots in no particular
+order.
+
+| Function | Type | Notes |
+|---|---|---|
+| `hashmap_new(k0, v0)` | `-> hashmap[K, V](0, 8)` | `k0`, `v0` fill unused slots |
+| `hashmap_insert(m, k, v)` | `hashmap[K, V](n, c), K, V -> hashmap[K, V](p, _)` | sets or adds; `n <= p <= n + 1` |
+| `hashmap_remove(m, k)` | `hashmap[K, V](n, c), K -> hashmap[K, V](p, c)` | `p == n` or `p == n - 1` |
+| `hashmap_get(m, k)` | `&hashmap[K, V](n, c), K -> option[V]` | |
+| `hashmap_get_or(m, k, d)` | `&hashmap[K, V](n, c), K, V -> V` | `d` when `k` is missing |
+| `hashmap_has(m, k)` | `-> bool` | |
+| `hashmap_size(m)` | `-> int(n)` | |
+| `hashmap_cap(m)` | `-> int(c)` | the number of slots |
+| `hashmap_full(m, i)`, `hashmap_key(m, i)`, `hashmap_val(m, i)` | `&hashmap[K, V](n, c), int -> bool` / `K` / `V` | slot `i`; require `0 <= i < c` |
+
+```tygin
+import "../../apps/lib/hashmap"
+
+enum Fruit { Apple, Pear, Plum }
+
+impl Hash for Fruit {
+  fn hash(f: &Fruit) -> int = match f { Apple => 1, Pear => 2, Plum => 3 }
+}
+
+fn main() {
+  var seen = hashmap_new(0, 0);
+  for i in 0..30 invariant seen.n <= i {
+    let k = i * i % 11;
+    let c = hashmap_get_or(seen, k, 0);
+    seen = hashmap_insert(seen, k, c + 1);
+  }
+  println(hashmap_size(seen));  // 6: the squares mod 11
+  free(seen);
+
+  var price = hashmap_new(Apple, 0);
+  price = hashmap_insert(price, Plum, 3);
+  match hashmap_get(price, Plum) {
+    Some(p) => println(p),  // 3
+    None => println("none"),
+  }
+  free(price);
+}
+```
+
 ## With `?` and in `checked fn`s
 
 `vec_try_pop`, `vec_try_get` and `map_get` give the built-in `option`
@@ -307,9 +363,9 @@ fn main() {
   has functions that say what the elements are. Which keys a map holds
   is a run-time question (`map_has`), and its sortedness is maintained
   by the code but not stated as a fact; the sizes are proved.
-- **No hash map**: hashing needs a user-defined bound (`T: Hash`), which
-  the language does not have yet. The ordered map gives O(log n)
-  lookups.
+- **Hash maps trust their impls**: that equal keys hash alike is not
+  proved (a hash that breaks it makes lookups miss), and which keys a
+  hash map holds is not tracked, only its size.
 - **Elements are `Copy` types**: records, arrays, texts and linear
   enums cannot be type arguments of generic records, so a `vec` of
   records needs a slot enum in a plain array instead (see

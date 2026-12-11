@@ -261,7 +261,7 @@ func (c *checker) registerImpls(prog *syntax.Program, guard func(func())) {
 		var missing []string
 		for _, m := range sortedMethods(def) {
 			if im.fns[m] == nil {
-				missing = append(missing, "'"+m+"'")
+				missing = append(missing, "'"+bareMethod(m)+"'")
 			}
 		}
 		if len(missing) > 0 {
@@ -315,10 +315,12 @@ func sortedMethods(def *traitDef) []string {
 	return out
 }
 
+// methodList names a trait's methods as an impl writes them (without
+// the qualifier of a trait imported with 'as').
 func methodList(def *traitDef) string {
 	var out []string
 	for _, d := range def.decl.Methods {
-		out = append(out, "'"+d.Name+"'")
+		out = append(out, "'"+bareMethod(d.Name)+"'")
 	}
 	if len(out) == 0 {
 		return "no methods"
@@ -456,3 +458,7 @@ func (c *checker) copied(t syntax.TypeExpr) bool {
 	}
 	return false
 }
+
+// bareMethod is a method name without the qualifier of a trait
+// imported with 'as' (m.hash is written hash in an impl).
+func bareMethod(name string) string { return name[strings.LastIndexByte(name, '.')+1:] }

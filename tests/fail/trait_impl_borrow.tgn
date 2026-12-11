@@ -1,0 +1,12 @@
+// expect: parameter 'b' of 'size' does not fit trait 'Size': the impl takes it by value, the trait borrows it ('&')
+trait Size {
+  fn size(x: &Self) -> int
+}
+type bag(n) requires n >= 0 { n: int(n) }
+impl Size for bag {
+  fn size(b: bag) -> int {
+    let bag { n: k } = b;
+    k
+  }
+}
+fn main() {}

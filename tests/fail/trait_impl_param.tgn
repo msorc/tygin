@@ -1,0 +1,8 @@
+// expect: parameter 'x' of 'hash' is bool, but trait 'Hash' declares int
+trait Hash {
+  fn hash(x: &Self) -> int
+}
+impl Hash for int {
+  fn hash(x: bool) -> int = 1
+}
+fn main() {}

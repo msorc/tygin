@@ -1,0 +1,6 @@
+// expect: 'hash' is defined twice
+trait Hash {
+  fn hash(x: &Self) -> int
+}
+fn hash(x: int) -> int = x
+fn main() {}

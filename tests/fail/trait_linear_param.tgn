@@ -1,0 +1,6 @@
+// expect: 'x' of type parameter 'T' is never used up
+trait Hash {
+  fn hash(x: &Self) -> int
+}
+fn h[T: Hash](x: T) -> int = hash(x)
+fn main() {}

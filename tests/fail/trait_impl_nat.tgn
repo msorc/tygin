@@ -1,0 +1,8 @@
+// expect: write 'impl ... for int'
+trait Hash {
+  fn hash(x: &Self) -> int
+}
+impl Hash for nat {
+  fn hash(x: int) -> int = x
+}
+fn main() {}

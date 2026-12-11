@@ -14,7 +14,8 @@ fn main() {
 `[T: type]` declares a type parameter. It can appear wherever a type can:
 `x: T`, `&T`, `arr(T, n)`, or in results and tuples. Type and static
 parameters can be mixed: `[T: type, k: int]`. A type parameter can also
-say what it needs from its type, with [bounds](#bounds): `[T: Ord]`.
+say what it needs from its type, with [bounds](#bounds): `[T: Ord]`, or
+a [trait](traits.md) of your own: `[T: Hash + Eq]`.
 
 ## How it works: monomorphization
 
@@ -73,7 +74,9 @@ fn main() {
 ```
 
 A bound names what the body may do with values of the parameter. Several
-are joined with `+`:
+are joined with `+`. The built-in ones are below; a
+[trait](traits.md) is a bound you define, which allows calling its
+methods (`hash(x)` for `T: Hash`):
 
 | Bound | Allows | Satisfied by |
 |---|---|---|
@@ -83,13 +86,14 @@ are joined with `+`:
 | `Copy` | using a value more than once, or not at all | int, nat, float, bool, str, unit, enums that are not linear |
 
 A *simple enum* is one without payloads or indices, like `Level` above.
-Every bound implies `Copy`, since every type that has one is copyable.
+Every built-in bound implies `Copy`, since every type that has one is
+copyable (a trait does not: records may implement traits).
 Floats are `Ord`, with IEEE comparisons: with a NaN, `<` is false both
 ways. `str` has `Show` and `Copy` only (strs cannot be compared; texts
 can, with `text_eq` and `text_cmp`); `bool` has no order. Records,
 arrays, texts, files, channel endpoints and linear enums have no bound.
-`Eq`, `Ord`, `Copy` and `Show` are reserved: no enum or record may use
-these names.
+`Eq`, `Ord`, `Copy` and `Show` are reserved: no enum, record or trait may
+use these names (nor `Self`).
 
 **At the call.** Each type argument is checked against its parameter's
 bounds, whether inferred or given (`max[T = str]`), and the error is at
@@ -150,14 +154,15 @@ their arguments with its index, through the inferred pass-through facts;
 array of a generic `T` are not described (contents are tracked only for
 int and bool arrays, and a bounded declaration cannot mention them).
 
-The [collections](collections.md) (`vec`, `map`, `set`, `deque` in
-`apps/lib/`) are generic records built the same way: `type vec[T:
-type](n, c) { data: arr(T, c), size: int(n) }` with bounded functions
-in its `impl`.
+The [collections](collections.md) (`vec`, `map`, `set`, `deque`,
+`hashmap` in `apps/lib/`) are generic records built the same way: `type
+vec[T: Copy](n, c) { data: arr(T, c), size: int(n) }` with bounded
+functions in its `impl`.
 
-Bounds are not allowed on the type parameters of generic enums and
-records yet (`enum box[T: Ord]` is an error); put them on the functions
-that need them. User-defined bounds (traits) are not there yet.
+Generic enums and records take bounds too (`enum box[T: Ord]`, `type
+map[K: Ord, V: Copy]`); they are checked wherever the type is written
+with arguments, so `map[bool, int]` is "type 'bool' does not satisfy
+'Ord' required by type 'map'". See [Traits](traits.md#bounds-on-generic-types).
 
 ## Type arguments
 

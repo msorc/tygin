@@ -1,0 +1,6 @@
+// expect: type 'Tile' does not implement trait 'w.Bump'
+import "lib/bump" as w
+enum Tile { A }
+fn main() {
+  w.bump(A);
+}

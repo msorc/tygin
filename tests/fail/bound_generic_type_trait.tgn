@@ -1,0 +1,9 @@
+// expect: type 'Color' does not satisfy 'Hash' required by type 'box'
+trait Hash {
+  fn hash(x: &Self) -> int
+}
+enum box[T: Hash] { Empty, Full(v: T) }
+enum Color { Red }
+fn main() {
+  let b: box[Color] = Full(Red);
+}

@@ -1,0 +1,12 @@
+// expect: postcondition may not hold
+// A bounded function knows only the trait's contract, not an impl's.
+trait Pos {
+  fn pos(x: &Self) -> int ensures result > 0
+}
+impl Pos for int {
+  fn pos(x: int) -> int ensures result > 5 = if x > 5 { x } else { 6 }
+}
+fn usep[T: Pos](x: &T) -> int ensures result > 1 = pos(x)
+fn main() {
+  println(usep(1));
+}

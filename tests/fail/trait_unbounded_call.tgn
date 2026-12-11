@@ -1,0 +1,11 @@
+// expect: type 'T' does not implement trait 'Hash', so 'hash' cannot be called on it
+trait Hash {
+  fn hash(x: &Self) -> int
+}
+impl Hash for int {
+  fn hash(x: int) -> int = x
+}
+fn h2[T: Eq](x: T) -> int = hash(x)
+fn main() {
+  println(h2(1));
+}

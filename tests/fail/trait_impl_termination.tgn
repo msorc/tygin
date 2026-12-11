@@ -1,0 +1,15 @@
+// expect: cannot show this recursive call terminates
+// A call through a trait method can reach the impl itself.
+trait Size {
+  fn size(x: &Self) -> int
+}
+enum list(n: nat) { Nil where n == 0, Cons(head: int, tail: list(m)) where n == m + 1 }
+impl Size for list {
+  fn size(l: &list(n)) -> int decreases n =
+    match l { Nil => 0, Cons(_, t) => 1 + size(l) }
+}
+fn main() {
+  let l = Cons(1, Nil);
+  println(size(l));
+  free(l);
+}
