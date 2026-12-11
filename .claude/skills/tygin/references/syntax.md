@@ -596,10 +596,13 @@ fn main() {
 }
 ```
 
-- C sees `int` as `int64_t`, `bool` as `bool`, `str` as `const char *`,
-  `&text(n)` / `&arr(int, n)` as a `const` pointer plus an `int64_t`
-  length (owned ones as a pointer C must `free`), an extern type as
-  `void *`. Results: int, nat, bool, str, unit or an extern type.
+- C sees `int` as `int64_t`, `bool` as `bool`, `float` as `double`,
+  `str` as `const char *`, `&text(n)` / `&arr(int|bool|float, n)` as a
+  `const` pointer plus an `int64_t` length (owned ones as a pointer C
+  must `free`), an extern type as `void *`. Results: int, nat, bool,
+  float, str, unit or an extern type. libm: `link "m"` and
+  `extern fn pow(x: float, y: float) -> float`; a built-in name needs
+  another Tygin name: `extern fn c_sqrt(x: float) -> float = "sqrt"`.
 - The `ensures` is trusted, like an axiom: state only what the C code
   guarantees. Extern fns need no `decreases`, cannot be generic, cannot
   be in `impl`, and cannot be called from asserts, lemmas or specs.

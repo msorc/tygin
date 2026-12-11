@@ -111,7 +111,7 @@ error: array index may be out of bounds
 | `'break' cannot be used inside an expression` / `this code never runs: it comes after 'break'` | `break` placement | `break;` as the last statement of its block |
 | `calls to 'f' are not allowed here: this expression is erased at compile time` | A runtime function in `assert`/contracts | Bind its result with `let` first; use a `spec fn` for properties |
 | `the extern fn 'f' cannot be called in erased code` / `... in a static expression` | A C function in an `assert`, lemma, contract or `spec fn` | Call it with `let` first; to name what C computes, declare an uninterpreted `spec fn g` and write `ensures r == g(x)` on the extern fn |
-| `extern fn 'f' cannot take a parameter of type T` / `cannot return T` | Only int, nat, bool, str, texts, int/bool arrays and extern types cross to C (results: int, nat, bool, str, unit, extern type) | Pass the parts as ints, or wrap the C function in glue C code |
+| `extern fn 'f' cannot take a parameter of type T` / `cannot return T` | Only int, nat, bool, float, str, texts, int/bool/float arrays and extern types cross to C (results: int, nat, bool, float, str, unit, extern type) | Pass the parts as ints, or wrap the C function in glue C code |
 | `an extern fn has no body` | `extern fn f(..) { ... }` | End the declaration after its clauses, optionally `= "c_symbol"`; write a normal `fn` around it for Tygin code |
 | `cannot find the C file "x.c" to link` | `link "x.c"` is relative to the `.tgn` file | Fix the path; libraries are `link "m"` (no extension) |
 | `the 'spec fn' sq can only be used in erased code` / `a quantifier can only be used in erased code` | Spec-only feature in runtime code | Compute it with a runtime function |

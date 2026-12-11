@@ -89,7 +89,9 @@ fn argmax(a: &arr(float, n)) -> (r: int)
 | `fabs(x)` | Absolute value |
 
 A program that calls `sqrt`, `floor`, `ceil` or `fabs` is linked with
-`-lm`.
+`-lm`. The rest of libm (`pow`, `exp`, `cos`, ...) is one `extern fn`
+away: `link "m"` and `extern fn pow(x: float, y: float) -> float`
+([Calling C](ffi.md)).
 
 ## Printing
 

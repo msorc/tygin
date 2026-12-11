@@ -570,9 +570,9 @@ whole programs.
   P ensures Q = "sym"` is a `FnDecl` with `Kind == KFn`, `Extern`,
   `CSym` (the written symbol, else the name as parsed, so qualified
   renaming does not change it) and `Body == nil`. `checkExtern` allows
-  only params int/nat/bool/str, `text(n)`/`&text(n)`, `arr(int|bool,
-  n)` owned or `&`, extern types owned or `&`, and results
-  int/nat/bool/str/unit/extern type; no type params, no `decreases`,
+  only params int/nat/bool/float/str, `text(n)`/`&text(n)`,
+  `arr(int|bool|float, n)` owned or `&`, extern types owned or `&`, and
+  results int/nat/bool/float/str/unit/extern type (float is `double`); no type params, no `decreases`,
   not `main`; the parser rejects bodies and `extern` inside `impl`.
   The signature is elaborated as usual (calls prove `requires`, assume
   `ensures`); `checkDecl` skips it like an axiom, so the contract is
@@ -769,7 +769,7 @@ send(tx, v) => e, closed(rx) => e, closed(tx) => e, after(ms) => e }`. Comments:
 - FFI: extern fn contracts are trusted (nothing checks the C side,
   including that it does not write borrowed arrays or keep borrowed
   handles). No callbacks into Tygin, no variadic functions, no C structs
-  by value, no floats (wrap in glue), and results cannot be arrays,
+  by value (wrap in glue), no facts about float results, and results cannot be arrays,
   texts or records. Extern handles have no indices, cannot be messages,
   `var`s or type arguments, and are always "live" (a C `NULL` must be
   handled by the C side). A blocking C call blocks its worker thread;

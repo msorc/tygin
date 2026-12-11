@@ -458,7 +458,11 @@ func generate1(prog *syntax.Program, root string, debug bool) string {
 		}
 		g.counter = 0
 		if d.Extern {
-			g.b.WriteString(g.externWrapper(d)) // ffi.go
+			// The wrapper maps to the extern fn's declaration under -g.
+			g.b.WriteString(g.line(d.Pos) + g.externWrapper(d)) // ffi.go
+			if g.debug {
+				g.b.WriteString(resetMarker + "\n")
+			}
 			continue
 		}
 		h := g.header(d)

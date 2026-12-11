@@ -199,6 +199,9 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 				if d.Owner != "" {
 					hint = fmt.Sprintf("'%s_%s'", d.Name, d.Owner)
 				}
+				if d.Extern {
+					hint = fmt.Sprintf("'c_%s', bound to the C symbol: extern fn c_%s(...) = \"%s\"", d.Name, d.Name, d.CSym)
+				}
 				throw(diag.Errorf(d.Pos, "'%s' is a built-in and cannot be redefined", d.Name).
 					Note("built-in names (free, len, close, send, recv, slice, replace, print, ...) are reserved; pick another, such as %s", hint))
 			}

@@ -10,11 +10,12 @@ package cgen
 //
 //	int, nat          int64_t
 //	bool              bool (stdbool.h)
+//	float             double
 //	str               const char * (NUL-terminated, never freed)
 //	unit result       void
 //	&text(n)          const char *data, int64_t len (data[len] == 0)
 //	text(n)           char *data, int64_t len: C owns it, free(data)
-//	&arr(int, n)      const int64_t *data, int64_t len (bool: const bool *)
+//	&arr(int, n)      const int64_t *data, int64_t len (bool: const bool *, float: const double *)
 //	arr(int, n)       int64_t *data, int64_t len: C owns it, free(data)
 //	an extern type    void * (owned or borrowed alike)
 //
@@ -58,6 +59,8 @@ func (g *gen) externParams(d *syntax.FnDecl) []string {
 		switch rt.Elem.Kind {
 		case syntax.RBool:
 			el = "bool"
+		case syntax.RFloat:
+			el = "double"
 		case syntax.RByte:
 			el = "char"
 		}

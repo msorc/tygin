@@ -252,7 +252,7 @@ assumed afterwards without proof, it is trusted to terminate (it calls
 no Tygin code, so it never joins a recursive group), and it is trusted
 not to write what it borrows (it has no body, so the write analysis
 finds no writes). Erased code cannot call it. Only types with one fixed
-C form cross the boundary (int64_t, bool, const char *, pointer plus
+C form cross the boundary (int64_t, bool, double, const char *, pointer plus
 length for arrays and texts, void * for handles), and cgen declares the
 C function itself under a private name bound to the symbol with an asm
 label, so no header is needed and none can conflict. An `extern type` is

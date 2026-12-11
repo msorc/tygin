@@ -37,6 +37,13 @@ int64_t tg_count_byte(const char *t, int64_t n, int64_t b) {
 
 bool tg_is_even(int64_t x) { return x % 2 == 0; }
 
+/* A borrowed array of floats: a contiguous buffer of doubles. */
+double tg_dot(const double *a, int64_t n, const double *b, int64_t m) {
+	double s = 0;
+	for (int64_t i = 0; i < n && i < m; i++) s += a[i] * b[i];
+	return s;
+}
+
 /* An opaque handle: Tygin sees 'extern type counter'. */
 struct counter { int64_t value; };
 

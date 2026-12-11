@@ -11,6 +11,10 @@ extern fn labs(x: int) -> (r: int)
   ensures r >= 0 && (r == x || r == -x)
 extern fn strlen(s: str) -> (r: int) ensures r >= 0
 
+// libm, directly: float is a C double.
+extern fn pow(x: float, y: float) -> float
+extern fn cos(x: float) -> float
+
 // From ffi_glue.c, under other C names.
 extern fn isqrt(x: int) -> (r: int)
   requires x >= 0
@@ -23,6 +27,7 @@ extern fn count_byte(t: &text(n), b: int) -> (r: int)
   ensures 0 <= r && r <= n
   = "tg_count_byte"
 extern fn is_even(x: int) -> bool = "tg_is_even"
+extern fn dot(a: &arr(float, n), b: &arr(float, n)) -> float = "tg_dot"
 
 // An opaque handle: linear, released by its drop function.
 extern type counter drop "tg_counter_free"
@@ -59,6 +64,13 @@ fn main() {
   println(k);
   free(t);
   println(is_even(k));
+  println(pow(2.0, 10.0));
+  println(cos(0.0));
+  let u = arr_new(3, 1.5);
+  let v = arr_new(3, 2.0);
+  println(dot(u, v));
+  free(u);
+  free(v);
   let c = counter_new(10);
   counter_add(c, 5);
   println(counter_get(c));

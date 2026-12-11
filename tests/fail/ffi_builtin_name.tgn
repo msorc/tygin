@@ -1,0 +1,3 @@
+// expect: extern fn c_sqrt(...) = "sqrt"
+extern fn sqrt(x: float) -> float
+fn main() {}

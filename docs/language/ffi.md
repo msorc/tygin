@@ -71,17 +71,35 @@ type has one C representation:
 |---|---|---|
 | `int`, `nat`, `int(e)` | `int64_t` | |
 | `bool` | `bool` | from `<stdbool.h>` |
+| `float` | `double` | carries no facts, so an `ensures` cannot mention it (see [Floats](floats.md)) |
 | `str` | `const char *` | NUL-terminated; a returned `str` must stay valid for the whole run and is never freed |
 | unit result (or none) | `void` | |
 | `&text(n)` | `const char *data, int64_t len` | two C parameters; `data[len]` is `0` |
 | `text(n)` | `char *data, int64_t len` | C owns the buffer and must `free(data)` |
-| `&arr(int, n)` | `const int64_t *data, int64_t len` | `&arr(bool, n)`: `const bool *` |
-| `arr(int, n)` | `int64_t *data, int64_t len` | C owns the buffer and must `free(data)` |
+| `&arr(int, n)` | `const int64_t *data, int64_t len` | `&arr(bool, n)`: `const bool *`; `&arr(float, n)`: `const double *` |
+| `arr(int, n)` | `int64_t *data, int64_t len` | likewise `bool *`, `double *`; C owns the buffer and must `free(data)` |
 | an extern type, owned or `&` | `void *` | |
 
-Results are `int`, `nat`, `bool`, `str`, unit or an extern type: C
+Results are `int`, `nat`, `bool`, `float`, `str`, unit or an extern type: C
 cannot build a Tygin array, text or record. Anything else in a
 signature is an error that lists these types.
+
+Math functions of libm can be called directly with `link "m"`:
+
+```tygin
+link "m"
+
+extern fn pow(x: float, y: float) -> float
+extern fn c_sqrt(x: float) -> float = "sqrt"  // sqrt is a built-in name
+
+fn main() {
+  println(pow(2.0, 10.0));
+  println(c_sqrt(2.0));
+}
+```
+
+An extern fn cannot take the name of a built-in (`sqrt`, `free`, ...);
+give it another Tygin name and bind the C symbol with `= "sqrt"`.
 
 The C function is declared under a private name bound to the symbol
 with an asm label, so a prototype never conflicts with a system header
@@ -163,16 +181,18 @@ to the C compiler as `-lname`. Links of imported files count too, so a
 library file of extern declarations can carry its own glue.
 
 `tygin build` and `tygin run` compile the generated C together with the
-linked C files (with the same `--cflags`) and pass the libraries after
-them. `--ldflags "..."` adds more linker arguments, such as
+linked C files (with the same `--cflags`, also under `-g`) and pass the
+libraries after them (`-lm` is also added by itself when a program
+uses a float math built-in; naming it twice is harmless). `--ldflags "..."` adds more linker arguments, such as
 `-L/opt/lib`. `tygin emit-c` prints only the generated C; compile the
 glue next to it yourself.
 
 ## What is not covered
 
-- No callbacks (C calling Tygin), no variadic C functions, no C structs
-  by value, no floating point (wrap such functions in a small glue
-  function with `int64_t` arguments, as `tg_isqrt` wraps libm's `sqrt`).
+- No callbacks (C calling Tygin), no variadic C functions and no C
+  structs by value (wrap such functions in a small glue function with
+  scalar arguments). Facts about float results cannot be stated, since
+  floats never reach the solver.
 - C code runs on the calling task's worker thread. A blocking C call
   blocks that worker; with [tasks](concurrency.md), other tasks run on
   the other workers. C writes to stdout do not go through Tygin's
