@@ -13,15 +13,14 @@ or becomes a general-purpose language that also verifies.
    sequences), maps and sets with simple-enum keys (needs tracked enum
    contents, item 5), the value inside `map_get`'s `Some`, and `vec`'s
    contents through the generic functions rather than `vec_*_int`;
-   trait objects
-   (dynamic dispatch, e.g. a mixed array of shapes), growable collections
+   growable collections
    of records and texts (`vec[order]`).
 2. **Standard library.** Facts about float values, UTF-8 texts, kqueue on
    macOS, TLS on sockets; time zones and
    dates before 1970 in `std/time`.
 3. **Data structures in the type system.** Contents tracked through enum
-   payloads and generic record fields; records directly as array
-   elements (with a constructor that does not copy); channels in
+   payloads and generic record fields; records (and trait objects) directly
+   as array elements (with a constructor that does not copy); channels in
    `var`s; tuples as parameters and nested tuples; arrays as type
    arguments.
 4. **Language polish.** Closures that capture linear values (linear

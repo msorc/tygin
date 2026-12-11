@@ -1,0 +1,18 @@
+// expect: cannot spawn 'gone' on a 'dyn Gone' value
+trait Shape {
+  fn area(s: &Self) -> int ensures result >= 0
+}
+impl Shape for int {
+  fn area(x: &int) -> int ensures result >= 0 = if x > 0 { x } else { 0 }
+}
+enum color { Red, Green }
+trait Gone {
+  fn gone(s: Self)
+}
+impl Gone for int {
+  fn gone(x: int) {}
+}
+fn main() {
+  let d = dyn Gone(3);
+  spawn gone(d);
+}

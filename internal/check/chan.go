@@ -132,6 +132,10 @@ func (c *checker) msgOf(t syntax.TypeExpr) TyChan {
 	if isTextType(t) { // text.go: a text is moved like an array
 		return TyChan{Elem: textElem, Arr: true}
 	}
+	if n, ok := t.(*syntax.TNamed); ok && syntax.IsDyn(n.Name) {
+		throw(diag.Errorf(n.Pos, "channels cannot carry '%s' values in this version", n.Name).
+			Note("messages are int, bool, str, enums, arrays of those (arr(int)), texts, records and linear enums"))
+	}
 	if n, ok := t.(*syntax.TNamed); ok {
 		_, isRec := c.recs.get(n.Name)
 		ed, isEnum := c.enums.get(n.Name)

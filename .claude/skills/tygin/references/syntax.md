@@ -1017,6 +1017,68 @@ fn main() {
 }
 ```
 
+Trait objects (`dyn Tr`): a value of some type with an impl, its
+methods dispatched at run time. The checker knows only the trait's
+contract at such a call (every impl refines it).
+
+```tygin
+trait Shape {
+  fn area(s: &Self) -> int ensures result >= 0
+}
+
+type rect(w, h) requires w >= 0 && h >= 0 {
+  w: int(w),
+  h: int(h),
+}
+
+impl rect {
+  fn rect_new(w: nat, h: nat) -> rect(w, h) = rect { w: w, h: h }
+}
+
+impl Shape for rect {
+  fn area(r: &rect(w, h)) -> int ensures result == w * h = r.w * r.h
+}
+
+impl Shape for int {
+  fn area(x: int) -> int ensures result >= 0 = if x < 0 { 0 } else { x }
+}
+
+// '&dyn Shape' borrows a trait object; area(d) runs the packed type's impl.
+fn twice(d: &dyn Shape) -> int ensures result >= 0 = area(d) * 2
+
+// A mixed array: trait objects have no empty value, so the slots are
+// option[dyn Shape] (or a slot enum of your own).
+fn total(a: &arr(option[dyn Shape], n)) -> (r: int) ensures r >= 0 {
+  var s = 0;
+  for i in 0..n invariant s >= 0 {
+    let k = match a[i] { Some(d) => area(d), None => 0 };
+    s = s + k;
+  }
+  s
+}
+
+fn main() {
+  let a = arr_new(2, None[T = dyn Shape]);
+  // dyn Shape(x) packs (moves) x; trait objects are linear: free them
+  free(replace(a, 0, Some(dyn Shape(rect_new(2, 3)))));
+  free(replace(a, 1, Some(dyn Shape(4))));
+  println(total(a));  // 10
+  let d = dyn Shape(rect_new(1, 5));
+  println(twice(d));  // 10
+  free(d);
+  free(a);
+}
+```
+
+Only object-safe traits make trait objects: each method takes `Self`
+once, as its first parameter (`s: &Self` borrows the object, `s: Self`
+uses it up), with no other `Self` in parameters or result. A trait
+object has its trait's (and supertraits') methods and nothing else: no
+`==`, `print`, `match` or copying; it satisfies its trait as a bound
+(`fn f[T: Shape](x: &T)` takes `&dyn Shape`) and can be a record field,
+an enum payload or a type argument (`option[dyn Shape]`), but not an
+array element or channel message directly.
+
 ## Calling C
 
 ```tygin

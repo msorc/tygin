@@ -1,0 +1,126 @@
+// Trait objects: 'dyn Shape' holds a value of any type with an impl of
+// Shape, and calls its methods through a table at run time. Each call
+// knows the trait's contract, which every impl is proved to refine.
+
+trait Named {
+  fn label(s: &Self) -> str
+}
+
+trait Shape: Named {
+  fn area(s: &Self) -> int ensures result >= 0
+  fn sides(s: &Self) -> int ensures result >= 0
+  // a default method: impls that leave it out get this body
+  fn scaled(s: &Self, k: nat) -> int ensures result >= 0 = area(s) * k
+  // takes the shape by value: a call uses the trait object up
+  fn retire(s: Self) -> int ensures result >= 0
+}
+
+type rect(w, h) requires w >= 0 && h >= 0 {
+  w: int(w),
+  h: int(h),
+}
+
+impl rect {
+  fn rect_new(w: nat, h: nat) -> rect(w, h) = rect { w: w, h: h }
+}
+
+impl Named for rect {
+  fn label(r: &rect) -> str = "rect"
+}
+
+impl Shape for rect {
+  fn area(r: &rect(w, h)) -> int ensures result == w * h = r.w * r.h
+  fn sides(r: &rect) -> int(4) = 4
+  fn retire(r: rect) -> int ensures result >= 0 {
+    let a = area(r);
+    free(r);
+    a
+  }
+}
+
+enum Tile { Square, Triangle }
+
+impl Named for Tile {
+  fn label(t: &Tile) -> str = "tile"
+}
+
+impl Shape for Tile {
+  fn area(t: &Tile) -> int ensures result > 0 =
+    match t { Square => 4, Triangle => 2 }
+  fn sides(t: &Tile) -> int ensures result >= 3 =
+    match t { Square => 4, Triangle => 3 }
+  fn retire(t: Tile) -> int ensures result >= 0 = 0
+}
+
+// A shape made of shapes: a list of trait objects, itself a Shape.
+enum group { Alone, With(s: dyn Shape, rest: group) }
+
+impl Named for group {
+  fn label(g: &group) -> str = "group"
+}
+
+impl Shape for group {
+  fn area(g: &group) -> int ensures result >= 0 {
+    var s = 0;
+    for x in g invariant s >= 0 {
+      s = s + area(x);
+    }
+    s
+  }
+  fn sides(g: &group) -> int ensures result >= 0 {
+    var s = 0;
+    for x in g invariant s >= 0 {
+      s = s + sides(x);
+    }
+    s
+  }
+  fn retire(g: group) -> int ensures result >= 0 {
+    free(g);
+    0
+  }
+}
+
+// The mixed array: each slot is empty or holds some shape.
+fn total_area(shapes: &arr(option[dyn Shape], n)) -> (r: int) ensures r >= 0 {
+  var s = 0;
+  for i in 0..n invariant s >= 0 {
+    let a = match shapes[i] { Some(d) => area(d), None => 0 };
+    s = s + a;
+  }
+  s
+}
+
+fn describe(d: &dyn Shape) {
+  println(f"{label(d)}: area {area(d)}, {sides(d)} sides, doubled {scaled(d, 2)}");
+}
+
+// A generic function bounded by Shape takes trait objects too.
+fn bigger[T: Shape](a: &T, b: &T) -> int ensures result >= 0 =
+  if area(a) < area(b) { area(b) } else { area(a) }
+
+test fn retire_rect() {
+  let d = dyn Shape(rect_new(2, 5));
+  expect_eq(retire(d), 10);
+}
+
+fn main() {
+  let shapes = arr_new(4, None[T = dyn Shape]);
+  free(replace(shapes, 0, Some(dyn Shape(rect_new(3, 4)))));
+  free(replace(shapes, 1, Some(dyn Shape(Triangle))));
+  free(replace(shapes, 3, Some(dyn Shape(With(dyn Shape(Square), With(dyn Shape(rect_new(1, 2)), Alone))))));
+  let t = total_area(shapes);
+  assert t >= 0;
+  println(t);  // 12 + 2 + (4 + 2)
+  for i in 0..4 {
+    match shapes[i] {
+      Some(d) => describe(d),
+      None => println("empty"),
+    }
+  }
+  let r = dyn Shape(rect_new(5, 5));
+  let s = dyn Shape(Square);
+  println(bigger(r, s));  // 25
+  println(retire(r));     // 25: uses r up
+  free(s);
+  free(shapes);
+}

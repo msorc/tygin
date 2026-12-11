@@ -215,6 +215,9 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 			}
 			errf(e.Pos, "expected '(' after the static arguments of '%s'", e.Name)
 		}
+		if tr, ok := syntax.DynTrait(e.Name); ok {
+			return fs.dynPack(e, tr) // dyn.go
+		}
 		if builtins[e.Name] {
 			return fs.builtin(e)
 		}

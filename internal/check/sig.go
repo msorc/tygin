@@ -308,6 +308,11 @@ func (c *checker) elemOf(t syntax.TypeExpr) Elem {
 // copy an element (see Elem). Records are not elements: no built-in
 // could fill such an array, so they go into a slot enum instead.
 func (c *checker) arrElemOf(t syntax.TypeExpr) Elem {
+	if n, ok := t.(*syntax.TNamed); ok && syntax.IsDyn(n.Name) {
+		tr, _ := syntax.DynTrait(n.Name)
+		throw(diag.Errorf(n.Pos, "arrays cannot hold 'dyn %s' values directly in this version", tr).
+			Note("a trait object has no empty value to fill a new array with: use arr(option[dyn %s], n), filled with arr_new(n, None[T = dyn %s]) and replace(a, i, Some(dyn %s(x))), or a slot enum", tr, tr, tr))
+	}
 	if n, ok := t.(*syntax.TNamed); ok {
 		ed, isEnum := c.enums.get(n.Name)
 		if isEnum && ed != nil && ed.Linear {
@@ -516,6 +521,9 @@ func (c *checker) elabSig(d *syntax.FnDecl, index int) *Sig {
 				}
 				names[p.Name] = sym{other: "a " + t.Name, fields: c.fieldSyms(c.recs.at(nt.Name), nt.Idx)}
 			case TyEnum:
+				if tr, ok := dynOf(nt); ok && d.Kind != syntax.KFn {
+					errf(t.Pos, "lemmas and axioms cannot take the trait object 'dyn %s': it is a runtime value with no indices", tr)
+				}
 				if nt.Lin && d.Kind != syntax.KFn {
 					errf(t.Pos, "lemmas and axioms cannot take the linear enum '%s'; state facts about its indices instead", nt.Name)
 				}

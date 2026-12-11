@@ -297,6 +297,11 @@ error: the impl of 'inv' may require more than trait 'Inv' allows
 | `the 'ensures' of 'f[Color]' ... speak about array contents that are not tracked at this instance` | Contents clauses of a generic hold only at int/bool instances; at others they are dropped, so prove with int keys or test at run time |
 | `the impl of 'pos' may not promise what trait 'Pos' does` | The impl's `ensures` must imply the trait's |
 | `the impl of trait 'Two' for 'int' is missing 'two'` | Every trait method needs an impl |
+| `trait 'Same' cannot be used as 'dyn Same': method 'same' takes Self again` | Only object-safe traits make trait objects (each method takes `Self` once, first): split the method off, or use a bound instead of `dyn` |
+| `type 'color' does not implement trait 'Shape', so it cannot be packed into 'dyn Shape'` | Add `impl Shape for color { ... }` |
+| `'match' cannot take apart a 'dyn Shape' value` | A trait object has only its trait's methods: call one, or add one to the trait |
+| `trait object 'd' (dyn Shape) is never freed` | `free(d)` (frees the packed value too), or pass it on |
+| `arrays cannot hold 'dyn Shape' values directly` | Use `arr(option[dyn Shape], n)` and `replace` |
 | `type 'shape' does not satisfy 'Eq' required by 'same'` / `not every part of it has '=='` | Structural `==` and `print` need every field to have them (files, channels and function values do not) |
 
 ### Loops: `for` forms and lexicographic measures ([page](language/loops.md))

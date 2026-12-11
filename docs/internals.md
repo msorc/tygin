@@ -19,6 +19,7 @@ source ─▶ load   (parse the file and its imports, merge into one program)
 | | `generic.go` | Type-argument inference and instantiation |
 | | `bounds.go` | Bounds on type parameters: checks at the call, and the archetype instance that checks a bounded generic once |
 | | `traits.go` | Traits: method templates `m[Self: Tr]`, impls (renamed `m[T]`, one per trait and type), the check that an impl refines the trait's contract, static dispatch at calls, bounds on generic types |
+| | `dyn.go` | Trait objects (`dyn Tr`): an opaque linear enum per trait, object safety, packing (`dyn Tr(x)`), method tables, calls that go through a table |
 | | `passthru.go` | Indices through type parameters: the pass-through summaries of generic bodies, stated as `ensures` of each instance |
 | | `call.go` | Calls, built-ins, index unification, termination |
 | | `linarr.go` | Arrays of linear enums: `a[i]` as a borrowed place, `replace(a, i, v)`, `arr_new` with a variant without fields, `a[i] == V`, and the rule that a borrowed `match` on an element may not change its array |
@@ -31,7 +32,7 @@ source ─▶ load   (parse the file and its imports, merge into one program)
 | | `float.go` | Floats (`TyFloat`, no index): operators on floats, int/float mixing errors, floats rejected in static expressions, `to_float`/`to_int` and the math built-ins |
 | | `recover.go` | Error recovery: statement-level recovery from structural errors, the poison type `TyErr`, lenient linear values, poison variables |
 | | `info.go` | Opt-in table of local types and facts by position, for the language server (`CheckWithInfo`) |
-| `internal/cgen` | `cgen.go`, `stack.go`, `runtime.go`, `text.go`, `float.go`, `ffi.go`, `gradual.go` | C code generation; `gradual.go` the runtime checks of checked and trusted fns and the `try_` built-ins (`tl_check_*`, exit status 4, through `tlrt_fatal` with tasks); `stack.go` is main's large stack, `runtime.go` the green-thread runtime, `text.go` texts and files (`tl_text`, `tl_file` with a buffered writer; included only when used, with stdin, stdout and fd waits through the runtime in programs with tasks), `net.go` sockets and directories on the same `tl_file` (non-blocking with tasks, parking on the poller), `float.go` float literals, `tl_to_int`, float printing and math (included only when used; `-lm` when a math built-in is called), `ffi.go` extern fns (a `tlx_` prototype bound to the C symbol by an asm label, and a `tl_` wrapper that converts the arguments) and the drop functions of extern types |
+| `internal/cgen` | `cgen.go`, `stack.go`, `runtime.go`, `text.go`, `float.go`, `ffi.go`, `gradual.go` | C code generation; `gradual.go` the runtime checks of checked and trusted fns and the `try_` built-ins (`tl_check_*`, exit status 4, through `tlrt_fatal` with tasks); `stack.go` is main's large stack, `runtime.go` the green-thread runtime, `text.go` texts and files (`tl_text`, `tl_file` with a buffered writer; included only when used, with stdin, stdout and fd waits through the runtime in programs with tasks), `net.go` sockets and directories on the same `tl_file` (non-blocking with tasks, parking on the poller), `float.go` float literals, `tl_to_int`, float printing and math (included only when used; `-lm` when a math built-in is called), `ffi.go` extern fns (a `tlx_` prototype bound to the C symbol by an asm label, and a `tl_` wrapper that converts the arguments) and the drop functions of extern types; `dyn.go` trait objects (`tl_dyn`, per-type tables of thunks) |
 | `internal/diag` | `diag.go` | Diagnostics rendering. `Pos.File` is empty in the root file and names the file in imported ones |
 | `internal/load` | `load.go` | Reads a file and its `import`s (once each, cycles rejected), qualifies the names of files imported with `as`, reports names declared in two files, merges everything into one `syntax.Program` (imports first, `link` files resolved against their file's directory) and renders diagnostics against the right file |
 | `internal/format` | `format.go` | The formatter: prints the AST back as canonical source, using `Program.Comments`, `Items` and `Layout` (comments, source order, end positions, parentheses), which the parser keeps for tools and the checker ignores |
@@ -86,6 +87,11 @@ source ─▶ load   (parse the file and its imports, merge into one program)
   contract is the trait's. Each impl method starts its body check by
   proving that it refines the trait's method at its type (`refinesSig`,
   shared with function values).
+- **Trait objects** (`dyn.go`): `dyn Tr` is an opaque linear enum
+  without variants, like an archetype; a method call on one
+  instantiates the body-less template (the trait's contract) and is
+  marked for the code generator, which calls through the object's table
+  (`cgen/dyn.go`: a box plus a table of thunks per trait and type).
 - **Parallelism**: signatures are elaborated sequentially, and then bodies
   are checked on `Jobs` workers. Shared state written while checking is
   limited to the variable counter (atomic) and generic instantiation (under

@@ -1,0 +1,15 @@
+// expect: cannot prove: k == 3
+trait Shape {
+  fn area(s: &Self) -> int ensures result >= 0
+}
+impl Shape for int {
+  fn area(x: &int) -> int ensures result >= 0 = if x > 0 { x } else { 0 }
+}
+enum color { Red, Green }
+fn main() {
+  let d = dyn Shape(3);
+  let k = area(d);
+  assert k >= 0;
+  assert k == 3;
+  free(d);
+}

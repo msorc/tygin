@@ -257,6 +257,9 @@ func rtOf(t Ty) *syntax.RType {
 	case TyRec:
 		return &syntax.RType{Kind: syntax.RRec, Name: t.Name}
 	case TyEnum:
+		if tr, ok := syntax.DynTrait(t.Name); ok {
+			return &syntax.RType{Kind: syntax.RDyn, Name: tr}
+		}
 		return &syntax.RType{Kind: syntax.REnum, Name: t.Name}
 	case TyChan:
 		name := "recv"
@@ -401,6 +404,9 @@ type EnumDef struct {
 	// Arch is set for the archetype of a bounded type parameter
 	// (bounds.go): no variants, no indices.
 	Arch *archInfo
+	// Dyn is the trait of a trait object's type 'dyn Tr' (dyn.go): no
+	// variants, no indices, linear.
+	Dyn string
 }
 
 type VariantDef struct {

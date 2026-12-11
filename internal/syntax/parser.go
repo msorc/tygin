@@ -774,6 +774,14 @@ func (p *parser) typ() TypeExpr {
 		}
 		return &TNat{Pos: t.Pos, Fixed: t.Text}
 	}
+	if t.Kind == Ident && t.Text == "dyn" && p.peek().Kind == Ident {
+		// A trait object: 'dyn Shape' (dyn.go). It has no indices.
+		tr := p.next()
+		if p.is("(") || p.is("[") {
+			p.fail(p.peek(), "'dyn %s' takes no indices or type arguments: it holds a value of any type with an impl of '%s'", tr.Text, tr.Text)
+		}
+		return &TNamed{Pos: t.Pos, Name: DynName(tr.Text)}
+	}
 	if t.Kind == Ident {
 		nt := &TNamed{Pos: t.Pos, Name: t.Text}
 		if p.accept("[") {
@@ -1176,6 +1184,11 @@ func (p *parser) primary() Expr {
 	case t.Kind == Keyword && (t.Text == "true" || t.Text == "false"):
 		p.next()
 		return &BoolE{Node: Node{Pos: t.Pos}, Val: t.Text == "true"}
+	case t.Kind == Ident && t.Text == "dyn" && p.peekN(1).Kind == Ident && p.peekN(2).Kind == Punct && p.peekN(2).Text == "(":
+		// 'dyn Shape(x)' packs x into a trait object (dyn.go).
+		p.next()
+		tr := p.next()
+		return p.call(Token{Kind: Ident, Text: DynName(tr.Text), Pos: t.Pos})
 	case t.Kind == Ident:
 		p.next()
 		// static arguments: f[n = e, ...](...)
@@ -1284,6 +1297,8 @@ func (p *parser) isTypeStart() bool {
 			return true
 		}
 	case t.Kind == Ident && t.Text == "unit": // not a keyword: also a fine name
+		return true
+	case t.Kind == Ident && t.Text == "dyn" && p.peekN(1).Kind == Ident: // dyn Shape
 		return true
 	case t.Kind == Punct && t.Text == "&":
 		return true

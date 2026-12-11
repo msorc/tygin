@@ -40,3 +40,33 @@ func TestTraitReferences(t *testing.T) {
 	eq("area", c.refs(uri, at(t, traitNav, "area", 0, 1), true), "main.tgn:2:5", "main.tgn:3:30")
 	eq("base", c.refs(uri, at(t, traitNav, "base", 0, 1), true), "main.tgn:0:16", "main.tgn:3:40", "main.tgn:7:5", "main.tgn:7:64")
 }
+
+const dynNav = `trait Shape { fn area(s: &Self) -> int }
+impl Shape for int { fn area(x: &int) -> int = x }
+fn total(d: &dyn Shape) -> int = area(d)
+fn main() {
+  let d = dyn Shape(3);
+  println(total(d));
+  free(d);
+}
+`
+
+// Trait objects: 'dyn Shape' in a type and in 'dyn Shape(x)' uses the
+// trait; 'dyn' itself is not a name.
+func TestDynReferences(t *testing.T) {
+	needZ3(t)
+	dir := t.TempDir()
+	uri := pathToURI(filepath.Join(dir, "main.tgn"))
+	c, _ := startServer(t)
+	c.call("initialize", map[string]any{"capabilities": map[string]any{}})
+	c.open(uri, dynNav)
+	got := c.refs(uri, at(t, dynNav, "Shape", 0, 1), true)
+	if want := "main.tgn:0:6 main.tgn:1:5 main.tgn:2:17 main.tgn:4:14"; strings.Join(got, " ") != want {
+		t.Errorf("Shape: got %v, want %v", got, want)
+	}
+	res := c.call("textDocument/rename", map[string]any{"textDocument": map[string]any{"uri": uri},
+		"position": at(t, dynNav, "Shape", 0, 1), "newName": "Figure"})
+	if out := applyEdits(t, dynNav, get(res, "changes", uri)); out != strings.ReplaceAll(dynNav, "Shape", "Figure") {
+		t.Errorf("after rename:\n%s", out)
+	}
+}

@@ -20,6 +20,8 @@ fn main() {
 Elements are plain `int`, a fixed-width int (`u8`, `i32`, ...), `bool`,
 `float`, `str` or an enum, written without indices. An enum may be a linear one (a list, or a slot holding a
 record): see [Arrays of linear values](#arrays-of-linear-values).
+A mixed array of values of different types is an array of
+`option[dyn Tr]` ([trait objects](traits.md#trait-objects)).
 
 - `arr(u8, n)` (and the other fixed widths) is a compact C buffer
   (`uint8_t *`); its contents are tracked like an int array's, every

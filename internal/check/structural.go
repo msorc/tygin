@@ -25,6 +25,9 @@ func (c *checker) structural(t *syntax.TNamed, b string, seen map[string]bool) (
 	seen[t.Name] = true
 	name := archDisplay(t.Name)
 	if def, ok := c.enums.get(t.Name); ok {
+		if def.Dyn != "" { // dyn.go: any type with an impl may be inside
+			return false, fmt.Sprintf("'%s' has no %s: it may hold any type with an impl of '%s'", name, opName(b), def.Dyn)
+		}
 		for _, v := range def.Decl.Variants {
 			for _, f := range v.Fields {
 				if ok, why := c.fieldSat(f.Ty, b, seen); !ok {
@@ -110,6 +113,10 @@ func (fs *fstate) needStruct(t Ty, b string, pos diag.Pos, what string) {
 	ok, why := fs.c.satisfies(&syntax.TNamed{Name: name}, b)
 	if ok {
 		return
+	}
+	if tr, ok := dynOf(t); ok {
+		throw(diag.Errorf(pos, "%s cannot be used on 'dyn %s': it may hold any type that implements '%s'", what, tr, tr).
+			Note("call its methods instead; to show or compare it, give trait '%s' a method that does", tr))
 	}
 	err := diag.Errorf(pos, "%s cannot be used on %s: not every part of it has %s", what, shape(t), opName(b))
 	if why != "" {

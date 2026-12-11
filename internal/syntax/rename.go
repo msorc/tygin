@@ -332,6 +332,9 @@ func walk(e Expr, f func(Expr)) {
 // value renames a name used as a value (a payload-free variant, or an
 // enum named as a static argument), unless a local shadows it.
 func (r *renamer) value(n string, pos diag.Pos) string {
+	if tr, ok := DynTrait(n); ok { // 'dyn Shape(x)' names the trait
+		return DynName(r.f(tr, pos))
+	}
 	if r.locals[n] {
 		return n
 	}
@@ -340,6 +343,9 @@ func (r *renamer) value(n string, pos diag.Pos) string {
 
 // typeName renames a type, unless it is a type parameter.
 func (r *renamer) typeName(n string, pos diag.Pos) string {
+	if tr, ok := DynTrait(n); ok { // 'dyn Shape' names the trait
+		return DynName(r.f(tr, pos))
+	}
 	if r.tparams[n] || n == "Self" {
 		return n
 	}

@@ -569,6 +569,10 @@ func (fs *fstate) fnInstanceValue(e *syntax.CallE, g *generic) Ty {
 			return fs.fnRef(s.Decl.Name, e.Pos, s)
 		}
 	}
+	if tr, ok := dynTrait(list[0]); ok && g.decl.Trait != "" {
+		throw(diag.Errorf(e.Pos, "'%s' on 'dyn %s' cannot be a function value", e.Name, tr).
+			Note("call it directly: '%s(x)' with x a 'dyn %s' (or '&dyn %s')", e.Name, tr, tr))
+	}
 	sig := fs.c.instantiate(g, list, e.Pos)
 	e.CName = sig.Decl.CName
 	e.FnValue = true

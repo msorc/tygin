@@ -1,0 +1,13 @@
+// expect: method 'put' does not take Self as its first parameter
+trait Shape {
+  fn area(s: &Self) -> int ensures result >= 0
+}
+impl Shape for int {
+  fn area(x: &int) -> int ensures result >= 0 = if x > 0 { x } else { 0 }
+}
+enum color { Red, Green }
+trait Put {
+  fn put(n: int, a: &Self) -> int
+}
+fn g(s: &dyn Put) -> int = 0
+fn main() {}

@@ -54,7 +54,7 @@ reference.
 | Page | What it covers |
 |---|---|
 | [Generics](language/generics.md) | Generic functions, enums and records by monomorphization; bounds (`T: Ord`, `Eq`, `Copy`, `Show`) |
-| [Traits](language/traits.md) | User-defined bounds: `trait Hash { fn hash(x: &Self) -> int }`, `impl Hash for point`, contracts that impls must refine, default methods, supertraits, generic impls (`impl[T: Hash] Hash for option[T]`), static dispatch, bounds on generic types |
+| [Traits](language/traits.md) | User-defined bounds: `trait Hash { fn hash(x: &Self) -> int }`, `impl Hash for point`, contracts that impls must refine, default methods, supertraits, generic impls (`impl[T: Hash] Hash for option[T]`), static dispatch, trait objects (`dyn Shape`: dynamic dispatch, mixed arrays), bounds on generic types |
 | [Function values](language/functions.md) | `fn(int) -> bool` types, passing and storing functions, closures (`\|x\| x + k`) and what they capture, contracts in function types and what a function must fit, calls through values and fields |
 
 ### Errors

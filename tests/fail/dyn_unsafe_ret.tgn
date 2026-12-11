@@ -1,0 +1,13 @@
+// expect: method 'twin' returns Self
+trait Shape {
+  fn area(s: &Self) -> int ensures result >= 0
+}
+impl Shape for int {
+  fn area(x: &int) -> int ensures result >= 0 = if x > 0 { x } else { 0 }
+}
+enum color { Red, Green }
+trait Twin {
+  fn twin(a: &Self) -> Self
+}
+fn g(s: &dyn Twin) -> int = 0
+fn main() {}

@@ -2,7 +2,9 @@
 
 A trait is a bound you define: a list of method signatures, with
 contracts, that a type provides through an `impl`. A generic function
-bounded by the trait can call the methods on its type parameter.
+bounded by the trait can call the methods on its type parameter, and a
+[trait object](#trait-objects) `dyn Tr` holds a value of any type with
+an impl, dispatching its methods at run time.
 
 ```tygin
 trait Shape {
@@ -327,18 +329,137 @@ fn main() {
 }
 ```
 
+## Trait objects
+
+`dyn Shape` is a value of *some* type that implements `Shape`, chosen
+at run time: a trait object. `dyn Shape(x)` packs `x` (moving it in, if
+it is linear) when its type has an impl of `Shape` (and of each of its
+supertraits); a call of a method on the object runs the impl of the
+packed value's type, found at run time through a table. So a mixed
+array of shapes is an array whose elements are trait objects:
+
+```tygin
+trait Shape {
+  fn area(s: &Self) -> int ensures result >= 0
+  fn name(s: &Self) -> str
+}
+
+type rect(w, h) requires w >= 0 && h >= 0 {
+  w: int(w),
+  h: int(h),
+}
+
+impl rect {
+  fn rect_new(w: nat, h: nat) -> rect(w, h) = rect { w: w, h: h }
+}
+
+impl Shape for rect {
+  fn area(r: &rect(w, h)) -> int ensures result == w * h = r.w * r.h
+  fn name(r: &rect) -> str = "rect"
+}
+
+enum Tile { Square, Triangle }
+
+impl Shape for Tile {
+  fn area(t: &Tile) -> int ensures result > 0 =
+    match t { Square => 4, Triangle => 2 }
+  fn name(t: &Tile) -> str = "tile"
+}
+
+// Knows only the trait's contract: whichever impl runs ensures it.
+fn total(shapes: &arr(option[dyn Shape], n)) -> (r: int) ensures r >= 0 {
+  var s = 0;
+  for i in 0..n invariant s >= 0 {
+    let a = match shapes[i] { Some(d) => area(d), None => 0 };
+    s = s + a;
+  }
+  s
+}
+
+fn show(d: &dyn Shape) {
+  println(f"{name(d)}: {area(d)}");
+}
+
+fn main() {
+  let shapes = arr_new(3, None[T = dyn Shape]);
+  free(replace(shapes, 0, Some(dyn Shape(rect_new(3, 4)))));
+  free(replace(shapes, 1, Some(dyn Shape(Triangle))));
+  println(total(shapes));  // 14
+  let d = dyn Shape(Square);
+  show(d);  // tile: 4
+  free(d);
+  free(shapes);
+}
+```
+
+What the checker knows about a call on a trait object is the trait's
+contract and nothing more: `area(d)` is `>= 0` here even when `d` holds
+a `rect` whose own impl says `result == w * h`. That is sound because
+every impl is proved to refine the trait's contract (it requires no
+more and ensures no less), so the contract holds whichever impl the
+table picks.
+
+A trait object:
+
+- is **linear**, whatever it holds: it owns the packed value, and
+  `free(d)` frees both (running the packed type's own drop, so a record
+  with arrays inside is freed whole). It is moved by value and borrowed
+  with `&dyn Shape`; a method taking `s: &Self` borrows it, one taking
+  `s: Self` uses it up (the packed value moves into the impl).
+- has the methods of its trait and of the trait's supertraits (default
+  methods included), and nothing else: no `==`, `print`, `match` or
+  copying ("'match' cannot take apart a 'dyn Shape' value"). To show
+  one, give the trait a method that does.
+- satisfies its trait as a bound, so `fn bigger[T: Shape](a: &T, b:
+  &T)` takes two `dyn Shape`s, and is a type argument like any type
+  (`option[dyn Shape]`, a generic record's field). Records and enum
+  payloads hold trait objects too, so a list of them, or a shape made of
+  shapes, is an ordinary enum: `enum group { Alone, With(s: dyn Shape,
+  rest: group) }` with `for x in g { s = s + area(x); }`
+  ([examples/trait_objects.tgn](../../examples/trait_objects.tgn) has
+  one).
+- cannot be an array element directly: a new array needs a value to
+  fill its slots with, and a trait object has no empty one. Use
+  `arr(option[dyn Shape], n)` as above, filled with `arr_new(n, None[T =
+  dyn Shape])` and `replace(a, i, Some(dyn Shape(x)))`, or a slot enum
+  of your own (the same pattern as [arrays of linear
+  values](arrays.md#arrays-of-linear-values)). Channels do not carry
+  trait objects.
+
+Only an **object-safe** trait can be used as `dyn Tr`: every method
+(supertraits' too) takes `Self` exactly once, as its first parameter
+(`s: &Self` or `s: Self`), and has no other `Self` in its parameters or
+result. `fn same(a: &Self, b: &Self) -> bool` or `fn twin(a: &Self) ->
+Self` would need the packed type at the call, so `dyn` rejects the
+trait, naming the method ("trait 'Same' cannot be used as 'dyn Same':
+method 'same' takes Self again (parameter 'b')"). Such traits still
+work as bounds.
+
+`dyn Shape(x)` is explicit: there is no implicit conversion from a
+`rect` to a `dyn Shape`, so the allocation and the move of `x` are
+visible. A trait object is never packed again (`dyn Shape(d)` with `d`
+a `dyn Shape` is an error: pass `d` itself), and a type cannot have
+an impl of the traits its objects already dispatch (`impl Shape for dyn
+Shape`). A method called through an object cannot be taken as a
+function value or spawned; call it from a function of your own.
+
 ## With imports
 
 Traits and their methods are top-level names, so they are shared by
 plain imports and qualified by `import ... as m`: write `m.Hash` in
 bounds and impls and call `m.hash(x)`. Inside `impl m.Hash for T`, the
 methods keep their short names (`fn hash(...)`). Impls in any imported
-file are found, whichever file the trait is in.
+file are found, whichever file the trait is in. A trait object of a
+qualified trait is `dyn m.Shape`, packed with `dyn m.Shape(x)`.
 
 ## Limits
 
-- Dispatch is static only: no trait objects (a value of "some type that
-  implements Shape"), and no arrays of mixed types.
+- Trait objects need object-safe traits (above), cannot be array
+  elements or channel messages directly, and are always heap-boxed and
+  linear (even when they hold an int). A call through one is checked
+  against the trait's contract only, and a `decreases` clause proves
+  termination modulo the impls such calls reach (like calls through
+  [function values](functions.md)).
 - No associated types or constants, and no methods generic over more
   than `Self`.
 - A generic impl is for a generic type applied to its parameters, never

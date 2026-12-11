@@ -191,7 +191,7 @@ func (c *checker) linearity(enums []*syntax.EnumDecl, recs []*syntax.TypeDecl) {
 			switch {
 			case tparams[t.Name] && len(t.TypeArgs) == 0:
 				return false
-			case t.Name == "sender" || t.Name == "receiver" || t.Name == "text" || isHandleName(t.Name):
+			case t.Name == "sender" || t.Name == "receiver" || t.Name == "text" || isHandleName(t.Name) || syntax.IsDyn(t.Name):
 				return true
 			case isRec[t.Name] != nil || c.genRecs[t.Name] != nil || c.externs[t.Name] != nil:
 				return true

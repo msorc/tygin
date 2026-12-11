@@ -36,7 +36,7 @@ typedef struct tl_fn { void (*code)(void); uint64_t env[4]; } tl_fn;
 #define TL_SYM(s) __asm__(TL_STR(__USER_LABEL_PREFIX__) s)
 typedef struct { int64_t len; int64_t *data; } tl_arr_int;
 typedef struct { int64_t len; bool *data; } tl_arr_bool;
-
+` + dynSupport + `
 static void tl_oom(void) { fputs("tygin: out of memory\n", stderr); exit(2); }
 static tl_arr_int tl_arr_new_int(int64_t n, int64_t v) {
 	tl_arr_int a = { n, malloc(sizeof(int64_t) * (size_t)(n ? n : 1)) };
@@ -183,6 +183,8 @@ func mangle(t *syntax.RType) string {
 		return m
 	case syntax.RFn: // every function value is a tl_fn
 		return "p"
+	case syntax.RDyn: // every trait object is a tl_dyn
+		return "D"
 	}
 	return "u"
 }
@@ -225,6 +227,8 @@ func (g *gen) ctype(t *syntax.RType) string {
 		return "void *"
 	case syntax.RFn:
 		return "tl_fn"
+	case syntax.RDyn:
+		return "tl_dyn" // dyn.go
 	case syntax.RRec:
 		return "tl_rec_" + cid(t.Name)
 	case syntax.REnum:
@@ -272,6 +276,9 @@ func (g *gen) surfRT(t syntax.TypeExpr) *syntax.RType {
 		}
 		if g.handles[t.Name] {
 			return &syntax.RType{Kind: syntax.RHandle, Name: t.Name}
+		}
+		if tr, ok := syntax.DynTrait(t.Name); ok {
+			return &syntax.RType{Kind: syntax.RDyn, Name: tr}
 		}
 		if (t.Name == "sender" || t.Name == "receiver") && len(t.TypeArgs) == 1 {
 			return &syntax.RType{Kind: syntax.RChan, Name: t.Name[:4], Elem: g.surfRT(t.TypeArgs[0])}
@@ -601,6 +608,9 @@ func (g *gen) dropOf(t syntax.TypeExpr, x string) string {
 		}
 		if g.handles[t.Name] {
 			return fmt.Sprintf(" %s(%s);", dropName(t.Name), x)
+		}
+		if syntax.IsDyn(t.Name) {
+			return fmt.Sprintf(" tl_dyn_drop(%s);", x) // dyn.go
 		}
 		if g.boxed[t.Name] {
 			return fmt.Sprintf(" tl_drop_%s(%s);", cid(t.Name), x)
@@ -1186,6 +1196,12 @@ func (g *gen) call(e *syntax.CallE) string {
 	for i, a := range e.Args {
 		args[i] = g.expr(a)
 	}
+	if e.DynPack != nil {
+		return g.dynPack(e.DynPack, args[0]) // dyn.go
+	}
+	if e.Dyn != nil {
+		return g.dynCall(e.Dyn, args)
+	}
 	if s := g.gradualCall(e, args); s != "" {
 		return s // gradual.go
 	}
@@ -1267,6 +1283,9 @@ func (g *gen) call(e *syntax.CallE) string {
 		}
 		if rt := e.Args[0].Info().RT; rt.Kind == syntax.RHandle {
 			return fmt.Sprintf("({ %s(%s); (tl_unit)0; })", dropName(rt.Name), args[0])
+		}
+		if rt := e.Args[0].Info().RT; rt.Kind == syntax.RDyn {
+			return fmt.Sprintf("({ tl_dyn_drop(%s); (tl_unit)0; })", args[0])
 		}
 		return fmt.Sprintf("({%s (tl_unit)0; })", g.arrDrop(e.Args[0].Info().RT.Elem, args[0]))
 	case "replace":

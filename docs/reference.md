@@ -25,6 +25,7 @@ ordinary names):
 | `drop` | `extern type h drop "c_free"` | the C function `free(h)` calls ([Calling C](language/ffi.md)) |
 | `trait` | `trait Name: Super { fn m(x: &Self) -> int }` | a user-defined bound, with optional supertraits ([Traits](language/traits.md)) |
 | `for` (in `impl`) | `impl Hash for point { ... }`, `impl[T: Hash] Hash for option[T]` | an impl of a trait for a type, or a generic impl ([Traits](language/traits.md#generic-impls)) |
+| `dyn` | `dyn Shape` (a type), `dyn Shape(x)` (packs `x`) | a trait object: some type with an impl, methods dispatched at run time ([Traits](language/traits.md#trait-objects)) |
 | `test` | `test fn name() { ... }` | a test run by `tygin test` ([Testing](tooling.md#testing)) |
 | `checked` | `checked fn f(...)` | unproved indices, divisors and `match` coverage become runtime checks ([Gradual](language/gradual.md)) |
 | `trusted` | `trusted fn f(...)` | a checked fn whose own contract is not proved; may use `assume` ([Gradual](language/gradual.md)) |
@@ -73,6 +74,7 @@ Comments are `// ...` and `/* ... */`.
 | `(T, U)`, `(a: T, b: U)` | a tuple, as a result only | [Records](language/records.md#tuples) |
 | extern `h` | an opaque linear C handle (`extern type h drop "f"`) | [Calling C](language/ffi.md) |
 | `Self` | the impl's type, in a trait | [Traits](language/traits.md) |
+| `dyn Tr` | a trait object: linear, a value of any type with an impl of the (object-safe) trait `Tr`; `&dyn Tr` borrows | [Traits](language/traits.md#trait-objects) |
 
 A type written without its indices (`r: reply`, `a: arr(int)`) means
 "some indices". In proofs only: `arr(int)`/`arr(bool)` as a lemma, axiom
@@ -125,6 +127,7 @@ element replaced), `old(a)`, `len(a)`, and calls to `spec fn`s.
 | `trait Sub: Tr + Eq { .. }` | supertraits: every impl's type also has them; `T: Sub` gives them | [Traits](language/traits.md#supertraits) |
 | `impl Tr for R { fn m(..) .. }` | an impl, proved to refine the trait's contract | [Traits](language/traits.md) |
 | `impl[T: Hash] Hash for option[T] { .. }` | a generic impl, instantiated per covered type; impls may not overlap | [Traits](language/traits.md#generic-impls) |
+| `dyn Tr(x)` | packs `x` (its type has an impl of `Tr`) into a trait object; `m(d)` calls the packed type's impl; `free(d)` | [Traits](language/traits.md#trait-objects) |
 | `extern fn f(x: int) -> int requires P ensures Q = "c_name"` | a C function with a trusted contract | [Calling C](language/ffi.md) |
 | `extern type h drop "c_free"` | an opaque linear C handle | [Calling C](language/ffi.md) |
 
@@ -162,7 +165,7 @@ element replaced), `old(a)`, `len(a)`, and calls to `spec fn`s.
 |---|---|
 | `arr_new(n, v)` | `arr(T, n)` filled with `v` (`n >= 0` proved); `arr_new[T = u8](n, v)` for a fixed width; a payload-free variant of a linear enum fills every slot |
 | `len(a)` | the length (of arrays and texts; `len(tx)` of a counted endpoint in proofs) |
-| `free(x)` | release an array, text, record, linear enum, extern handle or collection, with everything it owns |
+| `free(x)` | release an array, text, record, linear enum, extern handle, trait object or collection, with everything it owns |
 | `slice(a, i, j)` | an owned copy of elements `i..j-1` (`0 <= i <= j <= n` proved), contents known |
 | `replace(a, i, v)` | swap `v` into slot `i` of an array of a linear enum; returns the old element |
 | `try_get(a, i)` / `try_set(a, i, v)` / `try_div(a, b)` | runtime-tested: `maybe[T]` (`Just(v)`/`Nothing`), `bool`, `maybe[int]` ([Gradual](language/gradual.md)) |

@@ -215,6 +215,8 @@ func (c *checker) satisfies(t syntax.TypeExpr, b string) (bool, string) {
 					return true, ""
 				}
 				return false, "'" + def.Arch.fn + "' declares [" + boundsText(def.Arch.param, def.Arch.bounds) + "]; add '" + b + "' there"
+			case def.Dyn != "":
+				return false, dynWhy(def) // dyn.go
 			case def.Simple:
 				return true, ""
 			case b == "Eq" || b == "Show":

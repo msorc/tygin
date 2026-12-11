@@ -248,6 +248,7 @@ func (c *checker) registerImpls(prog *syntax.Program, guard func(func())) {
 				return
 			}
 			ty := c.implType(d.For)
+			c.dynImplType(d.Trait, ty) // dyn.go
 			key := syntax.TypeString(ty)
 			im := byPos[d.For.TPos()]
 			if im == nil {
@@ -622,6 +623,13 @@ func (c *checker) satisfiesTrait(t syntax.TypeExpr, tr string) (bool, string) {
 				return true, ""
 			}
 			return false, "'" + def.Arch.fn + "' declares [" + boundsText(def.Arch.param, def.Arch.bounds) + "]; add '" + tr + "' there"
+		}
+	}
+	if dt, ok := dynTrait(t); ok { // dyn.go: a trait object has its trait's methods
+		for _, s := range c.dynTraits(dt) {
+			if s == tr {
+				return true, ""
+			}
 		}
 	}
 	if c.impls[tr][key] != nil {

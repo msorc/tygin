@@ -1,0 +1,16 @@
+// expect: cannot move borrowed dyn Use 'd'
+trait Shape {
+  fn area(s: &Self) -> int ensures result >= 0
+}
+impl Shape for int {
+  fn area(x: &int) -> int ensures result >= 0 = if x > 0 { x } else { 0 }
+}
+enum color { Red, Green }
+trait Use {
+  fn use_up(s: Self) -> int
+}
+impl Use for int {
+  fn use_up(x: int) -> int = x
+}
+fn f(d: &dyn Use) -> int = use_up(d)
+fn main() {}

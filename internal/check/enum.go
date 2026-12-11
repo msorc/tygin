@@ -112,7 +112,7 @@ func (c *checker) enumSym(t TyEnum) sym {
 	for i, p := range def.Params[:len(def.Params)-def.Extra] {
 		idx[p.Display] = t.Idx[i]
 	}
-	return sym{other: "a " + t.Name, idx: idx, opaqueVal: def.Arch != nil}
+	return sym{other: "a " + t.Name, idx: idx, opaqueVal: def.Arch != nil || def.Dyn != ""}
 }
 
 // enumArg rejects a bare integer where an enum-sorted index is expected.
@@ -232,7 +232,7 @@ func (c *checker) tyInvariants(t Ty) []static.Term {
 		return out
 	case TyEnum:
 		def := c.enums.at(t.Name)
-		if def.Arch != nil {
+		if def.Arch != nil || def.Dyn != "" { // no variants: nothing is known
 			return nil
 		}
 		if def.Tagged {
@@ -957,6 +957,9 @@ func (fs *fstate) match(e *syntax.MatchE) Ty {
 	def := fs.c.enums.at(et.Name)
 	if def.Arch != nil {
 		errf(e.Scrut.Info().Pos, "'match' cannot take apart a value of type parameter '%s'; it may be any type", def.Arch.param)
+	}
+	if def.Dyn != "" {
+		dynMatchErr(e.Scrut.Info().Pos, def.Dyn) // dyn.go
 	}
 	if e.Try != nil {
 		fs.tryCheck(e, et) // try.go

@@ -128,6 +128,9 @@ func (c *checker) explicitTypeArg(sa syntax.StaticArg) syntax.TypeExpr {
 		if c.externs[t.Name] != nil {
 			errf(t.Pos, "the extern type '%s' cannot be a type argument; wrap it in a record", t.Name)
 		}
+		if syntax.IsDyn(t.Name) {
+			return c.resolveType(t) // dyn.go
+		}
 		if isTextType(t) {
 			return t
 		}
@@ -368,5 +371,8 @@ func (fs *fstate) genericCall(e *syntax.CallE, g *generic, argTy func(i int, bor
 	}
 	sig := fs.c.instantiate(g, list, e.Pos)
 	e.CName = sig.Decl.CName
+	if tr, ok := dynTrait(list[0]); ok && d.Trait != "" {
+		fs.dynCall(e, d, tr) // dyn.go: through the object's table
+	}
 	return sig, tys
 }

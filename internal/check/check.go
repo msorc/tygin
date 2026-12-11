@@ -68,6 +68,10 @@ type checker struct {
 	// TyFn of that type, so an expected type can travel as a want key
 	// (fnval.go).
 	fnWants sync.Map
+	// dynLayouts are the method tables of trait objects, by trait,
+	// made on first use under dynMu (dyn.go).
+	dynMu      sync.Mutex
+	dynLayouts map[string][]dynEntry
 }
 
 // Jobs is how many declarations are checked at once (0: one per CPU).
@@ -138,7 +142,7 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 		externs: map[string]*syntax.ExternTypeDecl{}, generics: map[string]*generic{}, insts: map[string]*Sig{}, specs: map[string]*SpecDef{},
 		traits: map[string]*traitDef{}, methodOf: map[string]string{}, impls: map[string]map[string]*implDef{},
 		implFor: map[string]syntax.TypeExpr{}, implSpec: map[string]*Sig{}, genImpls: map[string][]*genImpl{},
-		defaultCopies: map[string]string{}}
+		defaultCopies: map[string]string{}, dynLayouts: map[string][]dynEntry{}}
 	var errs []*diag.Error
 	if err := addTextPrelude(prog); err != nil { // text.go: line, opened, maybe_int, result, option
 		return []*diag.Error{err}
@@ -350,7 +354,9 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 			}
 		}
 		for _, s := range round {
-			if !s.Arch {
+			// A trait method's template instantiated at a trait object
+			// (dyn.go) has no body: its calls go through the table.
+			if !s.Arch && !(s.Decl.Body == nil && s.Decl.Trait != "" && s.Decl.For == nil) {
 				prog.Decls = append(prog.Decls, s.Decl)
 			}
 		}
@@ -1048,6 +1054,10 @@ func leakErr(b *binding) *diag.Error {
 		p := archDisplay(en.Name)
 		return diag.Errorf(b.pos, "'%s' of type parameter '%s' is never used up", b.name, p).
 			Note("without Copy, '%s' may be linear (records implement traits too), so its values must be returned or passed on; with [%s: Copy] (or Eq, Ord, Show) they can be dropped", p, p)
+	}
+	if tr, ok := dynOf(b.ty); ok {
+		return diag.Errorf(b.pos, "trait object '%s' (dyn %s) is never freed", b.name, tr).
+			Note("a 'dyn' value owns the value it packs: free(%s) (which frees that value too), pass it on or return it", b.name)
 	}
 	if en, ok := b.ty.(TyEnum); ok {
 		return diag.Errorf(b.pos, "%s '%s' is never used up", en.Name, b.name).

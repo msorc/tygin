@@ -22,6 +22,7 @@ const (
 	RFloat
 	RHandle // a handle of an 'extern type' (Name): a C pointer
 	RFn     // a function value: Elems are the parameters, Elem the result
+	RDyn    // a trait object 'dyn Tr' (Name is the trait): a box and a method table
 )
 
 type RType struct {
@@ -128,6 +129,10 @@ type (
 		// Fmt is set for an interpolated text f"...": Name is FmtName and
 		// Args are the holes' expressions, in order.
 		Fmt []FmtPart
+		// DynPack is set by the checker on 'dyn Tr(x)' (Name "dyn Tr"),
+		// Dyn on a trait method called on a trait object (dyn.go).
+		DynPack *DynPack
+		Dyn     *DynCall
 	}
 	IndexE struct {
 		Node

@@ -403,7 +403,13 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   can call Measure's methods). `impl[T: Hash] Hash for option[T] { ... }`
   is a generic impl for every instance (impls may not overlap; the
   library already has this one, so option keys hash). Generic types take
-  bounds too: `type map[K: Ord, V: Copy]`. See
+  bounds too: `type map[K: Ord, V: Copy]`. For run-time dispatch (a
+  mixed collection of shapes) use a *trait object*: `dyn Shape(r)` packs
+  `r` into a linear `dyn Shape` (free it), `area(d)` calls the packed
+  type's impl and knows only the trait's contract; `&dyn Shape` borrows;
+  the mixed array is `arr(option[dyn Shape], n)` from `arr_new(n,
+  None[T = dyn Shape])` and `replace(a, i, Some(dyn Shape(x)))`. The
+  trait must be object safe (each method takes `Self` once, first). See
   [references/syntax.md](references/syntax.md#traits).
 - Contents are tracked only for `int`/`bool` arrays; a read from a str
   or enum array is "some value". Lemmas take contents `arr(int)` plus a

@@ -278,6 +278,41 @@ That rules out specialization and blanket `impl[T] Tr for T` impls, but
 keeps the question "which impl" a syntactic one, answered before any
 body is checked.
 
+*Trait objects* (`dyn Shape`) add dynamic dispatch without a new proof
+rule. A `dyn Shape` is a value of some type that implements `Shape`,
+packed by `dyn Shape(x)`; the checker sees exactly what a bounded
+generic sees of its `T`, an archetype: an opaque type with the trait's
+methods and nothing else (no variants, no indices, no `==`, `print` or
+`match`). So a method call on one instantiates the method's body-less
+template, whose contract is the trait's, and the refinement rule for
+impls is what makes it sound: whichever impl runs requires no more and
+ensures no less. Packing checks that the type has the trait (and its
+supertraits) and records the impls' functions; the C value is a box
+and a per-(trait, type) table of small thunks that load the value and
+call the impl's ordinary C function, so impls compile unchanged and
+static calls keep their direct C call. A trait object is always
+linear, whatever it holds: it owns the box, and `free` runs the packed
+type's own drop through the table (a copyable value would make the
+object copyable only if the box were shared or copied, which is more
+runtime machinery for little gain). Borrowing is the usual `&dyn
+Shape`. A trait is *object safe* when each method takes `Self` once,
+as its first parameter (`&Self` borrows the object, `Self` uses it
+up), and nowhere else: then a table entry's signature does not depend
+on the packed type. Other traits are rejected at the first `dyn`, with
+the method named; nothing is checked for traits never used as objects.
+The syntax is Rust's `dyn Tr`, because the type is not a trait but an
+existential over it, and packing is explicit (`dyn Shape(r)`) rather
+than an implicit coercion, so the allocation is visible and moves `r`
+like any by-value argument. Arrays do not hold trait objects directly,
+for the reason they do not hold records: a new array needs an initial
+value to copy into every slot and a trait object has none; the mixed
+array is `arr(option[dyn Shape], n)` (or a slot enum), filled with
+`replace`. Calls through objects are not edges to a known callee in
+the termination graph's measure check (like function values, a
+`decreases` proves termination modulo them), but they are edges to
+every impl for the write sets and recursive groups, as static calls of
+the method are.
+
 The standard collections (`vec`, `map`, `set`, `deque`, `hashmap` in `std/`)
 are written in Tygin on top of these pieces rather than built in: a
 generic record owning `arr(T, c)` with its size as an index, functions

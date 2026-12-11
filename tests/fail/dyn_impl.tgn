@@ -1,0 +1,12 @@
+// expect: 'dyn Shape' has the methods of 'Shape' already
+trait Shape {
+  fn area(s: &Self) -> int ensures result >= 0
+}
+impl Shape for int {
+  fn area(x: &int) -> int ensures result >= 0 = if x > 0 { x } else { 0 }
+}
+enum color { Red, Green }
+impl Shape for dyn Shape {
+  fn area(x: &dyn Shape) -> int ensures result >= 0 = 0
+}
+fn main() {}
