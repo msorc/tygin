@@ -9,7 +9,6 @@
 // is tracked: an insert adds at most one entry, a removal takes at most
 // one. Which keys are present is not (contents of generic arrays are
 // not tracked); map_has and map_get answer at run time.
-import "option"
 
 type map[K: type, V: type](n, c) requires 0 <= n && n <= c && c > 0 {
   keys: arr(K, c),

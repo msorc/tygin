@@ -256,8 +256,11 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   (`deque_push_back/front`, `deque_pop_front/back`, `deque_get`). They
   are linear records: `var v = vec_new(0); v = vec_push(v, x); ...
   free(v);`, with `v.n` (the length index) in loop invariants. Keys and
-  elements are `Copy`/`Ord` scalars and simple enums. They import
-  `option.tgn`, so do not declare your own `option`. See
+  elements are `Copy`/`Ord` scalars and simple enums. `vec_try_pop`,
+  `vec_try_get` and `map_get` give the built-in `option`, so `?` works
+  on them (free any collection still alive before the `?`). In a
+  `checked fn` their preconditions are still proved: use the `try`
+  functions there. See
   [references/patterns.md](references/patterns.md#collections-vec-map-set-deque).
 - **C libraries**: `extern fn f(x: int) -> (r: int) requires P ensures Q
   = "c_symbol"` binds a C function (requires proved, ensures trusted);

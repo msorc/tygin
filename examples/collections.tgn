@@ -42,6 +42,18 @@ fn squares(n: nat) -> vec[int] {
   v
 }
 
+// The last prime below n times the count of fruit f: None when either
+// is missing. vec_try_pop and map_get give the built-in option, so '?'
+// passes a None on (rest is freed first: no owned value may be alive at
+// a '?').
+fn last_times(n: nat, counts: &map[Fruit, int](p, q), f: Fruit) -> option[int] {
+  let (last, rest) = vec_try_pop(primes(n));
+  free(rest);
+  let x = last?;
+  let k = map_get(counts, f)?;
+  Some(x * k)
+}
+
 fn print_vec(v: &vec[int](n, c)) {
   for i in 0..vec_len(v) invariant true {
     print(vec_get(v, i));
@@ -54,8 +66,11 @@ fn main() {
   let ps = primes(30);
   print_vec(ps);                       // 2 3 5 7 11 13 17 19 23 29
   let (last, rest) = vec_try_pop(ps);  // None if empty
-  println(unwrap_or(last, -1));        // 29
-  println(vec_len(rest));              // 9
+  match last {
+    Some(x) => println(x),  // 29
+    None => println("none"),
+  }
+  println(vec_len(rest));  // 9
   free(rest);
 
   let sq = squares(6);
@@ -82,6 +97,14 @@ fn main() {
   match map_get(counts, Plum) {
     Some(k) => println(k),  // 1
     None => println("no plums"),
+  }
+  match last_times(30, counts, Plum) {
+    Some(x) => println(x),  // 29
+    None => println("none"),
+  }
+  match last_times(2, counts, Plum) {
+    Some(x) => println(x),
+    None => println("none"),  // no primes below 2
   }
   counts = map_remove(counts, Pear);
   println(map_has(counts, Pear));  // false

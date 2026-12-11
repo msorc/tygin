@@ -662,8 +662,10 @@ fn main() {
 - For facts about values, use `vec[int]` with `vec_push_int`,
   `vec_get_int` and `vec_set_int`, whose `ensures` speak about the field
   `v.data`: `invariant forall j :: 0 <= j && j < v.n ==> v.data[j] >= 0`.
-- `vec_try_pop(v)` and `map_get(m, k)` give an `option` (`None` /
-  `Some(x)`); `vec_pop` requires `n > 0`.
+- `vec_try_pop(v)` and `map_get(m, k)` give the built-in `option`
+  (`None` / `Some(x)`), so `let x = map_get(m, k)?;` works in a function
+  returning an `option` (no owned collection may be alive at the `?`);
+  `vec_pop` requires `n > 0`.
 - `set.tgn` (`set_add`, `set_has`, `set_size`, `set_at`) and `deque.tgn`
   (`deque_push_back`, `deque_pop_front`, ...) work the same way; the full
   API is in `docs/language/collections.md`.

@@ -2,7 +2,8 @@
 
 Tygin's standard collections are ordinary Tygin code in `apps/lib/`,
 verified like any program: a growable vector, an ordered map, an
-ordered set and a double-ended queue. Import the ones you need (the
+ordered set and a double-ended queue. Lookups that may find nothing
+give the built-in [`option[T]`](errors.md) (`None` / `Some(value)`). Import the ones you need (the
 path is relative to your file) instead of hand-rolling arrays with a
 length:
 
@@ -12,7 +13,6 @@ length:
 | `apps/lib/map.tgn` | `map[K, V](n, c)` | ordered map: `n` entries with distinct keys, sorted, binary search |
 | `apps/lib/set.tgn` | `set[T](n, c)` | ordered set of `n` elements, on top of `map` |
 | `apps/lib/deque.tgn` | `deque[T](n, c)` | double-ended queue: a ring buffer |
-| `apps/lib/option.tgn` | `option[T]` | `None` / `Some(value)`, for lookups that may find nothing |
 
 ```tygin
 import "../../apps/lib/vec"
@@ -232,20 +232,75 @@ fn main() {
 }
 ```
 
-## `option`
+## With `?` and in `checked fn`s
 
-`apps/lib/option.tgn` declares `enum option[T: type] { None, Some(value:
-T) }` with `unwrap_or(o, d)`, `unwrap(o)` (requires `o != None`) and
-`is_some(o)`. The collection files import it, so a program that imports
-a collection must not declare its own `option`, `None` or `Some`.
+`vec_try_pop`, `vec_try_get` and `map_get` give the built-in `option`
+(see [Errors as values](errors.md)), so in a function that returns an
+`option`, `?` passes a `None` on:
+
+```tygin
+import "../../apps/lib/vec"
+import "../../apps/lib/map"
+
+// The last element of v plus the value stored under that key, if any.
+fn last_lookup(v: vec[int](n, c), m: &map[int, int](p, q)) -> option[int] {
+  let (last, rest) = vec_try_pop(v);
+  free(rest);  // no owned value may be alive at a '?'
+  let k = last?;
+  let x = map_get(m, k)?;
+  Some(k + x)
+}
+
+fn main() {
+  var m = map_new(0, 0);
+  m = map_insert(m, 3, 10);
+  match last_lookup(vec_push(vec_new(0), 3), m) {
+    Some(x) => println(x),  // 13
+    None => println("none"),
+  }
+  free(m);
+}
+```
+
+A collection still alive at a `?` is an error ("'v' would leak if this
+'?' returns early"): free it or pass it on first.
+
+In a [`checked fn`](gradual.md) a loop that grows a collection needs no
+invariant, but the collections' preconditions are still proved (only
+array indices, divisors and `match` coverage become run-time checks), so
+use the `try` functions there. Indexing `v.data[i]` directly is checked
+at run time against the capacity, not the length: prefer
+`vec_try_get`.
+
+```tygin
+import "../../apps/lib/vec"
+
+checked fn fourth(k: int) -> int {
+  var v = vec_new(0);
+  var i = 0;
+  while i < k {
+    v = vec_push(v, i * i);
+    i = i + 1;
+  }
+  let r = match vec_try_get(v, 3) { Some(x) => x, None => -1 };
+  free(v);
+  r
+}
+
+fn main() {
+  println(fourth(10));  // 9
+  println(fourth(2));   // -1
+}
+```
 
 ## Limitations
 
 - **Names are prefixed** (`vec_push`, `map_insert`, ...): plain imports
   share one namespace and there are no methods yet. The libraries can
   also be imported with `as` (`import "../../apps/lib/vec" as v` gives
-  `v.vec_push`); `option`, `None` and `Some` stay unqualified, since
-  the library imports `option.tgn` without `as`.
+  `v.vec_push`). `option` is the built-in one; a program that declares
+  its own `option` replaces it for the libraries too, so keep the shape
+  `enum option[T: type] { None, Some(value: T) }` if you do.
 - **Contents of generic elements are not tracked**: only `vec[int]`
   has functions that say what the elements are. Which keys a map holds
   is a run-time question (`map_has`), and its sortedness is maintained
