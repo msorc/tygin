@@ -208,6 +208,23 @@ func TestStructuralRecovery(t *testing.T) {
 			"27:38 unknown name 'result' in static expression",
 			"33:5 array index may be out of bounds",
 		}},
+		// Errors in parameter and result types make that parameter (or
+		// the result) poison: bodies and calls are still checked.
+		{"../../tests/fail/partial_types.tgn", []string{
+			"4:25 '1.5' is a float: a float cannot be an index, a length or a measure",
+			"8:17 unknown type 'nosuch_type'",
+			"13:35 '2.5' is a float: a float cannot be an index, a length or a measure",
+			"17:24 '1.5' is a float: a float cannot be an index, a length or a measure",
+			"5:9 unknown variable 'nosuch'",
+			"10:9 unknown variable 'undefined_var'",
+			"22:7 array index may be out of bounds",
+		}},
+		{"../../tests/fail/partial_types_unknown.tgn", []string{
+			"3:10 unknown type 'nosuch_type'",
+			"7:17 unknown type 'nosuch_result'",
+			"4:9 unknown variable 'oops'",
+			"12:19 expected bool, found int",
+		}},
 		// A failed call's result is not also reported as leaked.
 		{"../../tests/fail/failed_call_result.tgn", []string{
 			"28:16 argument 'p' of 'ship' has the wrong index",

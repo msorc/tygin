@@ -469,12 +469,41 @@ func (s *Sig) clause(f func()) (ok bool) {
 			if s.Partial == nil {
 				s.Partial = &partialSig{}
 			}
-			s.Partial.errs = append(s.Partial.errs, fl.err)
+			// After an error in a parameter or result type the clauses
+			// may fail only because of it: drop them without a message.
+			if !s.Partial.types {
+				s.Partial.errs = append(s.Partial.errs, fl.err)
+			}
 			ok = false
 		}
 	}()
 	f()
 	return true
+}
+
+// badType records the error of a parameter or result type that did not
+// resolve; later clause errors are then dropped as cascades.
+func (s *Sig) badType(err *diag.Error) {
+	if s.Partial == nil {
+		s.Partial = &partialSig{}
+	}
+	s.Partial.errs = append(s.Partial.errs, err)
+	s.Partial.types = true
+}
+
+// tryFail runs f and returns the error it throws, if any.
+func (c *checker) tryFail(f func()) (err *diag.Error) {
+	defer func() {
+		if r := recover(); r != nil {
+			fl, ok := r.(fail)
+			if !ok {
+				panic(r)
+			}
+			err = fl.err
+		}
+	}()
+	f()
+	return nil
 }
 
 // poisonClause records, for a dropped 'requires', the statics it may
@@ -540,17 +569,31 @@ func resultNamedNote(err *diag.Error, d *syntax.FnDecl) {
 func (c *checker) elabSigPartial(d *syntax.FnDecl, index int) *Sig {
 	// Generic type uses become instance names, in place, since the C
 	// generator reads these types too.
+	resolveBad := map[int]*diag.Error{} // parameters whose type did not resolve
 	for i := range d.Params {
-		d.Params[i].Ty = c.resolveType(d.Params[i].Ty)
+		if err := c.tryFail(func() { d.Params[i].Ty = c.resolveType(d.Params[i].Ty) }); err != nil && d.CName == "" && d.Trait == "" && d.Kind == syntax.KFn {
+			resolveBad[i] = err
+			continue
+		} else if err != nil {
+			panic(fail{err: err})
+		}
 		// In an instance ('&T' with T = int), and in a trait's method or
 		// its impl, '&' on a copied type is a copy.
 		if r, ok := d.Params[i].Ty.(*syntax.TRef); ok && (d.CName != "" || d.Trait != "") && c.copied(r.Inner) {
 			d.Params[i].Ty = r.Inner
 		}
 	}
+	var retBad *diag.Error // the result type did not resolve
 	if d.Ret != nil {
 		for i := range d.Ret.Tys {
-			d.Ret.Tys[i] = c.resolveType(d.Ret.Tys[i])
+			if err := c.tryFail(func() { d.Ret.Tys[i] = c.resolveType(d.Ret.Tys[i]) }); err != nil {
+				if d.CName != "" || d.Trait != "" || d.Kind != syntax.KFn {
+					panic(fail{err: err})
+				}
+				if retBad == nil {
+					retBad = err
+				}
+			}
 		}
 	}
 	s := &Sig{Decl: d, Index: index, Names: map[string]*static.Var{}}
@@ -626,207 +669,38 @@ func (c *checker) elabSigPartial(d *syntax.FnDecl, index int) *Sig {
 			}
 		}
 	}
-	for _, p := range d.Params {
-		ty := p.Ty
-		borrow := false
-		if r, ok := ty.(*syntax.TRef); ok {
-			ok := false
-			switch in := r.Inner.(type) {
-			case *syntax.TArr:
-				ok = true
-			case *syntax.TFn:
-				if in.Kind == "" {
-					throw(diag.Errorf(r.Pos, "a 'fn' value is copied, not borrowed: write the type without '&'").
-						Note("only linear function values ('own fn', 'once fn') are borrowed with '&'"))
-				}
-				ok = true
-			case *syntax.TNamed:
-				ed, isEnum := c.enums.get(in.Name)
-				ok = !isEnum || ed.Linear
-				if (in.Name == "sender" || in.Name == "receiver") && len(in.Args) > 0 {
-					throw(diag.Errorf(r.Pos, "a counted endpoint cannot be borrowed: every send or recv changes its count").
-						Note("take it by value and return it with its new count, e.g. fn f(tx: sender[int](k)) -> sender[int](k - 1)"))
-				}
-			case *syntax.TTuple:
-				throw(diag.Errorf(r.Pos, "a tuple cannot be borrowed with '&': it is not a place, so nothing could read a linear part without moving it").
-					Note("pass the parts as parameters of their own (fn f(k: int, a: &arr(int, n))); a tuple of copyable parts is passed by value"))
-			}
-			if !ok {
-				errf(r.Pos, "only arrays, records and linear enums can be borrowed with '&'; ints, bools and other enums are copied")
-			}
-			borrow, ty = true, r.Inner
-		}
-		if sq, ok := ty.(*syntax.TNamed); ok && sq.Name == "seq" {
-			// A lemma's sequence: contents and their length, both
-			// universals, so len(s) and s[i..j] work in its contract.
-			if d.Kind == syntax.KFn || borrow {
-				throw(seqMisplaced(sq.Pos))
-			}
-			sort, _ := c.seqSort(sq, "a lemma or axiom parameter")
-			v := c.freshVar(p.Name, sort)
-			n := c.freshVar("len("+p.Name+")", static.SInt)
-			s.Statics = append(s.Statics, v, n)
-			s.Names[p.Name] = v
-			names[p.Name] = sym{arrData: v, arrLen: n}
-			s.Hyps = append(s.Hyps, static.Bin(">=", n, static.Int(0)))
-			s.Params = append(s.Params, ParamSig{Name: p.Name, Ty: TyData{Idx: v, Len: n}})
+	for pi, p := range d.Params {
+		stMark, hypMark := len(s.Statics), len(s.Hyps)
+		if err := resolveBad[pi]; err != nil {
+			s.badType(err)
+			_, isRef := p.Ty.(*syntax.TRef)
+			s.Params = append(s.Params, ParamSig{Name: p.Name, Ty: TyErr{}, Borrow: isRef})
+			names[p.Name] = sym{other: "a parameter whose type has an error"}
 			continue
 		}
-		var et Ty
-		switch t := ty.(type) {
-		case *syntax.TInt:
-			if t.Idx == nil {
-				et = TyInt{Idx: s.Names[p.Name]}
-			} else {
-				idx := conv(t.Idx, look, implicit)
-				wantSort(t.Idx, idx, static.SInt)
-				et = TyInt{Idx: idx}
-				names[p.Name] = sym{term: idx}
+		if !s.clause(func() { c.elabParam(s, d, p, names, tagOf, look, implicit, lenless) }) {
+			s.Partial.types = true
+			// Roll back what the failed type added: its statics, hypotheses and name.
+			gone := map[*static.Var]bool{}
+			for _, v := range s.Statics[stMark:] {
+				gone[v] = true
 			}
-		case *syntax.TNat:
-			et = TyInt{Idx: s.Names[p.Name], Fixed: t.Fixed}
-		case *syntax.TBool:
-			if t.Idx == nil {
-				et = TyBool{s.Names[p.Name]}
-			} else {
-				idx := conv(t.Idx, look, implicit)
-				wantSort(t.Idx, idx, static.SBool)
-				et = TyBool{idx}
-				names[p.Name] = sym{term: idx}
+			s.Statics = s.Statics[:stMark]
+			s.Hyps = s.Hyps[:hypMark]
+			for n, v := range s.Names {
+				if gone[v] {
+					delete(s.Names, n)
+				}
 			}
-		case *syntax.TArr:
-			if d.Kind != syntax.KFn {
-				// Lemmas and axioms are erased: an array parameter is
-				// just contents, a universal static of an array sort.
-				if borrow || t.Len != nil {
-					throw(diag.Errorf(t.Pos, "lemmas and axioms take array contents, written 'arr(int)' or 'arr(bool)' without '&' or a length").
-						Note("a lemma is erased, so it never owns or borrows an array; pass the length as a separate int parameter"))
+			for n, y := range names {
+				if v, ok := y.term.(*static.Var); ok && gone[v] {
+					delete(names, n)
 				}
-				sort := c.specSort(t, "a lemma or axiom parameter")
-				v := c.freshVar(p.Name, sort)
-				s.Statics = append(s.Statics, v)
-				s.Names[p.Name] = v
-				names[p.Name] = sym{term: v}
-				s.Params = append(s.Params, ParamSig{Name: p.Name, Ty: TyData{Idx: v}})
-				continue
 			}
-			k := c.arrElemOf(t.Elem)
-			var n static.Term
-			if t.Len == nil && lenless {
-				// A type parameter stood for arr(int): any length.
-				v := c.freshVar("len("+p.Name+")", static.SInt)
-				s.Statics = append(s.Statics, v)
-				n = v
-			} else {
-				if t.Len == nil {
-					errf(t.Pos, "an array type needs a length here: arr(T, n)")
-				}
-				n = conv(t.Len, look, implicit)
-				wantSort(t.Len, n, static.SInt)
-			}
-			var data static.Term
-			if sort, ok := c.dataSort(k); ok {
-				v := c.freshVar(p.Name, sort) // the contents on entry: a universal
-				c.markElems(v, k)
-				s.Statics = append(s.Statics, v)
-				data = v
-			}
-			et = TyArr{k, n, data}
-			names[p.Name] = sym{arrLen: n, arrData: data, opaque: data == nil, rows: isRow(k)}
-		case *syntax.TNamed:
-			name := p.Name
-			nt := c.namedType(t, look, implicit, func(display string, sort static.Sort) *static.Var {
-				if v := tagOf[name]; v != nil {
-					delete(tagOf, name) // the tag; payload indices come after it
-					return v
-				}
-				if t.Name == "text" {
-					// A text's contents and unwritten length (textType)
-					// are shown as the parameter's, not as "text".
-					switch display {
-					case "text":
-						display = name
-					case "len":
-						display = "len(" + name + ")"
-					}
-				} else if sort.IsArray() || strings.HasPrefix(display, "len(") {
-					display = subDisplay(name, display) // a slot: b.items, len(b.items)
-				}
-				v := c.freshVar(display, sort) // an unnamed universal index
-				s.Statics = append(s.Statics, v)
-				return v
-			})
-			switch nt := nt.(type) {
-			case TyRec:
-				if d.Kind != syntax.KFn {
-					errf(t.Pos, "lemmas and axioms take only int, bool and enum parameters")
-				}
-				names[p.Name] = sym{other: "a " + t.Name, fields: c.fieldSyms(c.recs.at(nt.Name), nt.Idx)}
-			case TyEnum:
-				if tr, ok := dynOf(nt); ok && d.Kind != syntax.KFn {
-					errf(t.Pos, "lemmas and axioms cannot take the trait object 'dyn %s': it is a runtime value with no indices", tr)
-				}
-				if nt.Lin && d.Kind != syntax.KFn {
-					errf(t.Pos, "lemmas and axioms cannot take the linear enum '%s'; state facts about its indices instead", nt.Name)
-				}
-				names[p.Name] = c.enumSym(nt)
-			case TyChan:
-				if d.Kind != syntax.KFn {
-					errf(t.Pos, "lemmas and axioms take only int, bool and enum parameters")
-				}
-				names[p.Name] = sym{other: "a channel endpoint", chanLeft: nt.Count}
-			case TyArr, TyFile: // text(n) or file (text.go)
-				if d.Kind != syntax.KFn {
-					errf(t.Pos, "lemmas and axioms take only int, bool and enum parameters")
-				}
-				names[p.Name] = textSym(nt)
-			case TyHandle:
-				if d.Kind != syntax.KFn {
-					errf(t.Pos, "lemmas and axioms take only int, bool and enum parameters")
-				}
-				names[p.Name] = sym{other: "an extern handle"}
-			}
-			et = nt
-			s.Hyps = append(s.Hyps, c.tyInvariants(nt)...)
-		case *syntax.TTuple:
-			if d.Kind != syntax.KFn {
-				errf(t.Pos, "lemmas and axioms cannot take tuples; pass the parts separately")
-			}
-			et = c.tupleType(t, p.Name, lenless, look, implicit, func(display string, sort static.Sort) *static.Var {
-				v := c.freshVar(display, sort) // an unnamed universal index
-				s.Statics = append(s.Statics, v)
-				return v
-			}, func(f static.Term) { s.Hyps = append(s.Hyps, f) })
-			names[p.Name] = c.tupSym(et.(TyTup)) // r.0, len(r.1) in contracts (tuples.go)
-		case *syntax.TUnit:
-			et = TyUnit{}
-			names[p.Name] = sym{other: "unit"}
-		case *syntax.TStr:
-			et = TyStr{}
-			names[p.Name] = sym{other: "str"}
-		case *syntax.TFloat:
-			et = TyFloat{s.Names[p.Name]}
-		case *syntax.TRef:
-			errf(t.Pos, "'&&' types are not allowed")
-		case *syntax.TFn:
-			if d.Kind != syntax.KFn {
-				throw(diag.Errorf(t.Pos, "lemmas and axioms cannot take function values").
-					Note("a lemma is erased, so there is nothing to call; state the fact about a specific function instead"))
-			}
-			et = c.fnType(t) // fnval.go
-			names[p.Name] = sym{other: "a function value"}
+			_, isRef := p.Ty.(*syntax.TRef)
+			s.Params = append(s.Params[:pi], ParamSig{Name: p.Name, Ty: TyErr{}, Borrow: isRef})
+			names[p.Name] = sym{other: "a parameter whose type has an error"}
 		}
-		ps := ParamSig{Name: p.Name, Ty: et, Borrow: borrow}
-		if a, ok := et.(TyArr); ok && borrow && a.Data != nil && c.writesData(d, len(s.Params)) {
-			ps.Post = c.freshVar(p.Name, a.Data.Sort())
-			if v, ok := a.Data.(*static.Var); ok {
-				v.Display = "old(" + p.Name + ")" // so messages tell it from the final contents
-			}
-		}
-		if r, ok := et.(TyRec); ok && borrow && c.writesData(d, len(s.Params)) {
-			c.recPost(&ps, r)
-		}
-		s.Params = append(s.Params, ps)
 	}
 	// Array lengths are non-negative.
 	for _, p := range s.Params {
@@ -878,16 +752,40 @@ func (c *checker) elabSigPartial(d *syntax.FnDecl, index int) *Sig {
 		}
 		var comps []Ty
 		single := len(d.Ret.Tys) == 1
+		if retBad != nil {
+			s.badType(retBad)
+		}
+		stMark, hypMark, ensMark, rvMark := len(s.Statics), len(s.Hyps), len(s.Ens), len(s.RetVars)
+		ensPosMark := len(s.EnsPos)
+		failed := retBad != nil
 		for i, rty := range d.Ret.Tys {
+			if failed {
+				break
+			}
 			name := d.Ret.Names[i]
 			if name != "" {
 				if _, clash := names[name]; clash {
 					errf(rty.TPos(), "result name '%s' clashes with a parameter or index", name)
 				}
 			}
-			comps = append(comps, c.retComp(s, d, name, single, rty, names, look, existential))
+			var comp Ty
+			if !s.clause(func() { comp = c.retComp(s, d, name, single, rty, names, look, existential) }) {
+				s.Partial.types = true
+				failed = true
+				break
+			}
+			comps = append(comps, comp)
 		}
-		if single {
+		if failed {
+			// A result of unknown type: callers get a poisoned value.
+			s.Statics, s.Hyps, s.Ens, s.RetVars, s.EnsPos = s.Statics[:stMark], s.Hyps[:hypMark], s.Ens[:ensMark], s.RetVars[:rvMark], s.EnsPos[:ensPosMark]
+			s.RetTy = TyErr{}
+			for _, n := range d.Ret.Names {
+				if n != "" {
+					names[n] = sym{other: "a result whose type has an error"}
+				}
+			}
+		} else if single {
 			s.RetTy = comps[0]
 		} else {
 			s.RetTy = TyTup{comps}
@@ -932,12 +830,219 @@ func (c *checker) elabSigPartial(d *syntax.FnDecl, index int) *Sig {
 			}
 		}) {
 			s.Partial.ens = true
-			if err := s.Partial.errs[len(s.Partial.errs)-1]; err.Msg == "unknown name 'result' in static expression" {
-				resultNamedNote(err, d)
+			if n := len(s.Partial.errs); n > 0 && !s.Partial.types && s.Partial.errs[n-1].Msg == "unknown name 'result' in static expression" {
+				resultNamedNote(s.Partial.errs[n-1], d)
 			}
 		}
 	}
 	return s
+}
+
+// elabParam elaborates the type of parameter p into s.Params (and the
+// names its contract can use). Errors are thrown; elabSigPartial turns
+// them into a TyErr parameter.
+func (c *checker) elabParam(s *Sig, d *syntax.FnDecl, p syntax.Param, names map[string]sym, tagOf map[string]*static.Var,
+	look lookupFn, implicit implicitFn, lenless bool) {
+	ty := p.Ty
+	borrow := false
+	if r, ok := ty.(*syntax.TRef); ok {
+		ok := false
+		switch in := r.Inner.(type) {
+		case *syntax.TArr:
+			ok = true
+		case *syntax.TFn:
+			if in.Kind == "" {
+				throw(diag.Errorf(r.Pos, "a 'fn' value is copied, not borrowed: write the type without '&'").
+					Note("only linear function values ('own fn', 'once fn') are borrowed with '&'"))
+			}
+			ok = true
+		case *syntax.TNamed:
+			ed, isEnum := c.enums.get(in.Name)
+			ok = !isEnum || ed.Linear
+			if (in.Name == "sender" || in.Name == "receiver") && len(in.Args) > 0 {
+				throw(diag.Errorf(r.Pos, "a counted endpoint cannot be borrowed: every send or recv changes its count").
+					Note("take it by value and return it with its new count, e.g. fn f(tx: sender[int](k)) -> sender[int](k - 1)"))
+			}
+		case *syntax.TTuple:
+			throw(diag.Errorf(r.Pos, "a tuple cannot be borrowed with '&': it is not a place, so nothing could read a linear part without moving it").
+				Note("pass the parts as parameters of their own (fn f(k: int, a: &arr(int, n))); a tuple of copyable parts is passed by value"))
+		}
+		if !ok {
+			errf(r.Pos, "only arrays, records and linear enums can be borrowed with '&'; ints, bools and other enums are copied")
+		}
+		borrow, ty = true, r.Inner
+	}
+	if sq, ok := ty.(*syntax.TNamed); ok && sq.Name == "seq" {
+		// A lemma's sequence: contents and their length, both
+		// universals, so len(s) and s[i..j] work in its contract.
+		if d.Kind == syntax.KFn || borrow {
+			throw(seqMisplaced(sq.Pos))
+		}
+		sort, _ := c.seqSort(sq, "a lemma or axiom parameter")
+		v := c.freshVar(p.Name, sort)
+		n := c.freshVar("len("+p.Name+")", static.SInt)
+		s.Statics = append(s.Statics, v, n)
+		s.Names[p.Name] = v
+		names[p.Name] = sym{arrData: v, arrLen: n}
+		s.Hyps = append(s.Hyps, static.Bin(">=", n, static.Int(0)))
+		s.Params = append(s.Params, ParamSig{Name: p.Name, Ty: TyData{Idx: v, Len: n}})
+		return
+	}
+	var et Ty
+	switch t := ty.(type) {
+	case *syntax.TInt:
+		if t.Idx == nil {
+			et = TyInt{Idx: s.Names[p.Name]}
+		} else {
+			idx := conv(t.Idx, look, implicit)
+			wantSort(t.Idx, idx, static.SInt)
+			et = TyInt{Idx: idx}
+			names[p.Name] = sym{term: idx}
+		}
+	case *syntax.TNat:
+		et = TyInt{Idx: s.Names[p.Name], Fixed: t.Fixed}
+	case *syntax.TBool:
+		if t.Idx == nil {
+			et = TyBool{s.Names[p.Name]}
+		} else {
+			idx := conv(t.Idx, look, implicit)
+			wantSort(t.Idx, idx, static.SBool)
+			et = TyBool{idx}
+			names[p.Name] = sym{term: idx}
+		}
+	case *syntax.TArr:
+		if d.Kind != syntax.KFn {
+			// Lemmas and axioms are erased: an array parameter is
+			// just contents, a universal static of an array sort.
+			if borrow || t.Len != nil {
+				throw(diag.Errorf(t.Pos, "lemmas and axioms take array contents, written 'arr(int)' or 'arr(bool)' without '&' or a length").
+					Note("a lemma is erased, so it never owns or borrows an array; pass the length as a separate int parameter"))
+			}
+			sort := c.specSort(t, "a lemma or axiom parameter")
+			v := c.freshVar(p.Name, sort)
+			s.Statics = append(s.Statics, v)
+			s.Names[p.Name] = v
+			names[p.Name] = sym{term: v}
+			s.Params = append(s.Params, ParamSig{Name: p.Name, Ty: TyData{Idx: v}})
+			return
+		}
+		k := c.arrElemOf(t.Elem)
+		var n static.Term
+		if t.Len == nil && lenless {
+			// A type parameter stood for arr(int): any length.
+			v := c.freshVar("len("+p.Name+")", static.SInt)
+			s.Statics = append(s.Statics, v)
+			n = v
+		} else {
+			if t.Len == nil {
+				errf(t.Pos, "an array type needs a length here: arr(T, n)")
+			}
+			n = conv(t.Len, look, implicit)
+			wantSort(t.Len, n, static.SInt)
+		}
+		var data static.Term
+		if sort, ok := c.dataSort(k); ok {
+			v := c.freshVar(p.Name, sort) // the contents on entry: a universal
+			c.markElems(v, k)
+			s.Statics = append(s.Statics, v)
+			data = v
+		}
+		et = TyArr{k, n, data}
+		names[p.Name] = sym{arrLen: n, arrData: data, opaque: data == nil, rows: isRow(k)}
+	case *syntax.TNamed:
+		name := p.Name
+		nt := c.namedType(t, look, implicit, func(display string, sort static.Sort) *static.Var {
+			if v := tagOf[name]; v != nil {
+				delete(tagOf, name) // the tag; payload indices come after it
+				return v
+			}
+			if t.Name == "text" {
+				// A text's contents and unwritten length (textType)
+				// are shown as the parameter's, not as "text".
+				switch display {
+				case "text":
+					display = name
+				case "len":
+					display = "len(" + name + ")"
+				}
+			} else if sort.IsArray() || strings.HasPrefix(display, "len(") {
+				display = subDisplay(name, display) // a slot: b.items, len(b.items)
+			}
+			v := c.freshVar(display, sort) // an unnamed universal index
+			s.Statics = append(s.Statics, v)
+			return v
+		})
+		switch nt := nt.(type) {
+		case TyRec:
+			if d.Kind != syntax.KFn {
+				errf(t.Pos, "lemmas and axioms take only int, bool and enum parameters")
+			}
+			names[p.Name] = sym{other: "a " + t.Name, fields: c.fieldSyms(c.recs.at(nt.Name), nt.Idx)}
+		case TyEnum:
+			if tr, ok := dynOf(nt); ok && d.Kind != syntax.KFn {
+				errf(t.Pos, "lemmas and axioms cannot take the trait object 'dyn %s': it is a runtime value with no indices", tr)
+			}
+			if nt.Lin && d.Kind != syntax.KFn {
+				errf(t.Pos, "lemmas and axioms cannot take the linear enum '%s'; state facts about its indices instead", nt.Name)
+			}
+			names[p.Name] = c.enumSym(nt)
+		case TyChan:
+			if d.Kind != syntax.KFn {
+				errf(t.Pos, "lemmas and axioms take only int, bool and enum parameters")
+			}
+			names[p.Name] = sym{other: "a channel endpoint", chanLeft: nt.Count}
+		case TyArr, TyFile: // text(n) or file (text.go)
+			if d.Kind != syntax.KFn {
+				errf(t.Pos, "lemmas and axioms take only int, bool and enum parameters")
+			}
+			names[p.Name] = textSym(nt)
+		case TyHandle:
+			if d.Kind != syntax.KFn {
+				errf(t.Pos, "lemmas and axioms take only int, bool and enum parameters")
+			}
+			names[p.Name] = sym{other: "an extern handle"}
+		}
+		et = nt
+		s.Hyps = append(s.Hyps, c.tyInvariants(nt)...)
+	case *syntax.TTuple:
+		if d.Kind != syntax.KFn {
+			errf(t.Pos, "lemmas and axioms cannot take tuples; pass the parts separately")
+		}
+		et = c.tupleType(t, p.Name, lenless, look, implicit, func(display string, sort static.Sort) *static.Var {
+			v := c.freshVar(display, sort) // an unnamed universal index
+			s.Statics = append(s.Statics, v)
+			return v
+		}, func(f static.Term) { s.Hyps = append(s.Hyps, f) })
+		names[p.Name] = c.tupSym(et.(TyTup)) // r.0, len(r.1) in contracts (tuples.go)
+	case *syntax.TUnit:
+		et = TyUnit{}
+		names[p.Name] = sym{other: "unit"}
+	case *syntax.TStr:
+		et = TyStr{}
+		names[p.Name] = sym{other: "str"}
+	case *syntax.TFloat:
+		et = TyFloat{s.Names[p.Name]}
+	case *syntax.TRef:
+		errf(t.Pos, "'&&' types are not allowed")
+	case *syntax.TFn:
+		if d.Kind != syntax.KFn {
+			throw(diag.Errorf(t.Pos, "lemmas and axioms cannot take function values").
+				Note("a lemma is erased, so there is nothing to call; state the fact about a specific function instead"))
+		}
+		et = c.fnType(t) // fnval.go
+		names[p.Name] = sym{other: "a function value"}
+	}
+	ps := ParamSig{Name: p.Name, Ty: et, Borrow: borrow}
+	if a, ok := et.(TyArr); ok && borrow && a.Data != nil && c.writesData(d, len(s.Params)) {
+		ps.Post = c.freshVar(p.Name, a.Data.Sort())
+		if v, ok := a.Data.(*static.Var); ok {
+			v.Display = "old(" + p.Name + ")" // so messages tell it from the final contents
+		}
+	}
+	if r, ok := et.(TyRec); ok && borrow && c.writesData(d, len(s.Params)) {
+		c.recPost(&ps, r)
+	}
+	s.Params = append(s.Params, ps)
 }
 
 // tupleType elaborates a tuple type in a parameter or a result: each

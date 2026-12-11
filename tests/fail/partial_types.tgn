@@ -1,0 +1,35 @@
+// expect: a float cannot be an index
+// A type error in a parameter or result type drops only that type: the
+// bodies are checked and the callers accept anything for it.
+fn bad_len(a: &arr(int, 1.5), i: int) -> int {
+    i + nosuch
+}
+
+fn bad_name(a: &nosuch_type, k: int) -> int {
+    let x = k + 1;
+    x + undefined_var
+}
+
+fn bad_result(k: nat) -> arr(int, 2.5) {
+    arr_new(k, 0)
+}
+
+fn own_bad(a: arr(int, 1.5)) {
+    free(a);
+}
+
+fn good(a: &arr(int, n), i: int) -> int requires 0 <= i && i < n {
+    a[i + 1]
+}
+
+fn main() {
+    let a = arr_new(3, 0);
+    let b = arr_new(3, 0);
+    let x = bad_len(a, 1);
+    let y = bad_name(a, 2);
+    let r = bad_result(4);
+    own_bad(b);
+    println(x + y + r[0]);
+    free(r);
+    free(a);
+}

@@ -675,4 +675,7 @@ type partialSig struct {
 	// dec: the 'decreases' measure was dropped (all of it): calls in the
 	// recursive group are not checked for termination.
 	dec bool
+	// types: a parameter or result type had an error (reported, the
+	// value is TyErr); errors in the clauses after it are not reported.
+	types bool
 }

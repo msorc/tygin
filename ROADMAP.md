@@ -36,7 +36,7 @@ or becomes a general-purpose language that also verifies.
    as an error by default: phase 1 is done (warnings by default,
    `--no-check-overflow`, `overflow off|warn|check` per file); phase 2 is done: `std/`,
    `examples/`, `apps/`, `tests/stdin` and `tests/test` are `overflow
-   check` (real bounds) or `overflow off` (26 files in `examples/`
+   check` (real bounds) or `overflow off` (24 files in `examples/`
    where unbounded sums/factorials/received values are the point), and
    the docs blocks that warned (149 of 254) start with `overflow off`;
    what remains is bounding more of those examples, a release with warnings,
@@ -47,6 +47,3 @@ or becomes a general-purpose language that also verifies.
 6. **Tooling.** Versioned packages (manifest, lock file); proofs stable across solver versions,
    with proof hints; Windows and
    cross-compilation.
-7. **Diagnostics.** An error in a parameter or result type (a float
-   as a length, say) still stops body checking: callers need the
-   signature (clause errors no longer do; see `docs/diagnostics.md`).

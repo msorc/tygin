@@ -1,4 +1,4 @@
-overflow off
+overflow check
 
 // Array contents in specifications: a[i] in requires/ensures/invariants
 // is the element at i, 'spec fn' names a property, and forall states it
@@ -6,6 +6,10 @@ overflow off
 
 spec fn sorted(a: arr(int), n: int) -> bool =
   forall i, j :: 0 <= i && i <= j && j < n ==> a[i] <= a[j]
+
+// The numbers stay small, so that sums of them fit in an int.
+spec fn small(a: arr(int), n: int) -> bool =
+  forall i :: 0 <= i && i < n ==> -1000000 <= a[i] && a[i] <= 1000000
 
 // Binary search may only be called on a sorted array, and its answer is
 // exact: either an index holding x, or -1 when x is absent.
@@ -34,12 +38,18 @@ fn find(a: &arr(int, n), x: int) -> (r: int)
 
 // Insertion sort: the outer loop keeps a[0..i) sorted; the inner loop
 // swaps the new element left past everything bigger than it.
-fn sort(a: &arr(int, n)) ensures sorted(a, n) {
+fn sort(a: &arr(int, n))
+  requires small(a, n)
+  ensures sorted(a, n) && small(a, n)
+{
   var i = 0;
-  while i < n invariant 0 <= i && i <= n && sorted(a, i) decreases n - i {
+  while i < n
+    invariant 0 <= i && i <= n && sorted(a, i) && small(a, n)
+    decreases n - i
+  {
     var j = i;
     while j > 0 && a[j - 1] > a[j]
-      invariant 0 <= j && j <= i && i < n
+      invariant 0 <= j && j <= i && i < n && small(a, n)
 
       // a[0..i] is sorted except for position j ...
       invariant forall p, q :: 0 <= p && p <= q && q <= i && p != j && q != j ==> a[p] <= a[q]
@@ -62,6 +72,7 @@ fn sort(a: &arr(int, n)) ensures sorted(a, n) {
 
 // Filling writes every element, and the ensures says with what.
 fn fill_squares(a: &arr(int, n))
+  requires n <= 1000
   ensures forall k :: 0 <= k && k < n ==> a[k] == k * k
 {
   var i = 0;
@@ -93,10 +104,13 @@ fn reverse(a: &arr(int, n))
 }
 
 // A read-only function leaves the contents alone, so facts survive the call.
-fn total(a: &arr(int, n)) -> int {
+fn total(a: &arr(int, n)) -> int requires n <= 1000000 && small(a, n) {
   var s = 0;
   var i = 0;
-  while i < n invariant 0 <= i && i <= n decreases n - i {
+  while i < n
+    invariant 0 <= i && i <= n && -1000000 * i <= s && s <= 1000000 * i && small(a, n)
+    decreases n - i
+  {
     s = s + a[i];
     i = i + 1;
   }

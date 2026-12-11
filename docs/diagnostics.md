@@ -146,9 +146,17 @@ independent problem:
   `requires` was about, and goals at a call that depend on what a
   dropped `ensures` was about (the result, arrays the call writes), are
   not reported; a dropped measure skips the termination check of its
-  recursive calls. Other errors in a signature (in a parameter or
-  result type) still stop the check before bodies, since every caller
-  needs the types.
+  recursive calls.
+- **An error in a parameter or result type** (a float as a length, an
+  unknown type name, a misplaced `&`) is reported, and that parameter
+  (or the result) becomes "some value of unknown type": the function's
+  body and every other function are still checked. Callers pass
+  anything for such a parameter (a linear variable is still moved or
+  borrowed as the declaration says), and a call of a function whose
+  result type failed gives an unknown value. Clause errors that follow
+  from the broken type (a `requires` naming its index) are not
+  reported again. Only duplicate names and the like still stop the
+  check before bodies.
 
 Errors that only follow from an earlier one are left out: Tygin does not
 complain about using a broken `let`, about leaking an array that a broken

@@ -1,0 +1,15 @@
+// expect: unknown type 'nosuch_type'
+// An unknown type in a signature no longer hides the other errors.
+fn f(a: &nosuch_type, k: int) -> int requires k > 0 {
+    k + oops
+}
+
+fn g(k: int) -> nosuch_result {
+    k
+}
+
+fn main() {
+    let v: bool = 3;
+    println(f(1, 2));
+    println(g(1));
+}

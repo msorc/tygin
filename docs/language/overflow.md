@@ -354,13 +354,16 @@ loops). Most are real: a factorial of 30 does overflow. So the plan is:
 2. **Done.** `std/`, `examples/`, `apps/`, `tests/stdin` and `tests/test`
    are `overflow check` with real bounds (`requires` on sizes, element bounds carried
    by invariants, saturating counters, guards on `read_int` and received
-   values, `u8`/`u16` fields), so a regression is an error. 26 `examples/` files
+   values, `u8`/`u16` fields), so a regression is an error. 24 `examples/` files
    are `overflow off`, where the arithmetic is unbounded on purpose or
    incidental: factorial and Ackermann demos, sums of received channel
    values or of parsed ints, closure and function-value demos, trait
    contracts (`ensures result >= 0`) that leave results unbounded,
    sums over arrays whose contents are not bounded. Several could be
-   tightened further with element-bound invariants. Of the 254 complete
+   tightened further with element-bound invariants (`examples/buffers.tgn`
+   and `examples/sorted.tgn` were: sizes in `requires`, a `small` spec fn
+   for element bounds carried through `sort`, sums with `s <= 1000000 * i`
+   invariants). Of the 254 complete
    programs in the docs and the skill, 149 warned in the default mode;
    they now start with `overflow off` so that the example stays about its
    topic (real programs should bound their arithmetic as described above).

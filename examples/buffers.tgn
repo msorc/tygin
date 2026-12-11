@@ -1,4 +1,4 @@
-overflow off
+overflow check
 
 // 'break', 'continue' and 'var' arrays.
 //
@@ -46,10 +46,17 @@ fn first_negative(a: &arr(int, n)) -> (r: int)
 
 // Sum of the positive elements: 'continue' skips the others. The
 // invariant and the measure are proved at the 'continue' too.
-fn sum_positive(a: &arr(int, n)) -> (r: int) ensures r >= 0 {
+// The elements and the length are bounded so the sum fits in an int.
+fn sum_positive(a: &arr(int, n)) -> (r: int)
+  requires n <= 1000000 && (forall j :: 0 <= j && j < n ==> a[j] <= 1000000)
+  ensures r >= 0
+{
   var i = 0;
   var s = 0;
-  while i < n invariant 0 <= i && i <= n && s >= 0 decreases n - i {
+  while i < n
+    invariant 0 <= i && i <= n && 0 <= s && s <= 1000000 * i
+    decreases n - i
+  {
     let v = a[i];
     i = i + 1;
     if v <= 0 {
@@ -62,6 +69,7 @@ fn sum_positive(a: &arr(int, n)) -> (r: int) ensures r >= 0 {
 
 // A copy of a with twice the room: the first n elements are kept.
 fn grow(a: arr(int, n)) -> (b: arr(int, 2 * n + 1))
+  requires n <= 1000000000
   ensures forall j :: 0 <= j && j < n ==> b[j] == a[j]
 {
   let b = arr_new(2 * n + 1, 0);
@@ -81,11 +89,12 @@ fn grow(a: arr(int, n)) -> (b: arr(int, 2 * n + 1))
 // A stack in a growing buffer: push 1..count, doubling when full.
 // 'buf = grow(buf)' moves the old array into grow and stores the new
 // one, so no array is leaked or used twice.
-fn squares(count: nat) -> int {
+fn squares(count: nat) -> int requires count <= 1000000 {
   var buf = arr_new(2, 0);
   var size = 0;
   while size < count
-    invariant 0 <= size && size <= len(buf) && size <= count
+    invariant 0 <= size && size <= len(buf) && size <= count && len(buf) <= 2 * count + 2
+    invariant forall j :: 0 <= j && j < size ==> 0 <= buf[j] && buf[j] <= 1000000000000
     decreases count - size
   {
     if size == len(buf) {
@@ -96,7 +105,11 @@ fn squares(count: nat) -> int {
   }
   var total = 0;
   var k = 0;
-  while k < size invariant 0 <= k && k <= size decreases size - k {
+  while k < size
+    invariant 0 <= k && k <= size && 0 <= total && total <= 1000000000000 * k
+    invariant forall j :: 0 <= j && j < size ==> 0 <= buf[j] && buf[j] <= 1000000000000
+    decreases size - k
+  {
     total = total + buf[k];
     k = k + 1;
   }
@@ -108,11 +121,16 @@ fn squares(count: nat) -> int {
 // loop that would otherwise run forever. The buffer is freed and
 // replaced (rather than grown) when it fills up: only the last
 // numbers are kept.
-fn last_window(input: &arr(int, n)) -> int {
+fn last_window(input: &arr(int, n)) -> int
+  requires n <= 1000000 && (forall j :: 0 <= j && j < n ==> -1000000 <= input[j] && input[j] <= 1000000)
+{
   var win = arr_new(3, 0);
   var used = 0;
   var i = 0;
-  while true invariant 0 <= used && used <= len(win) && 0 <= i && i <= n {
+  while true
+    invariant 0 <= used && used <= len(win) && 0 <= i && i <= n && len(win) == 3
+    invariant forall j :: 0 <= j && j < used ==> -1000000 <= win[j] && win[j] <= 1000000
+  {
     if i == n {
       break;
     }
@@ -131,7 +149,11 @@ fn last_window(input: &arr(int, n)) -> int {
   }
   var s = 0;
   var k = 0;
-  while k < used invariant 0 <= k && k <= used decreases used - k {
+  while k < used
+    invariant 0 <= k && k <= used && -1000000 * k <= s && s <= 1000000 * k
+    invariant forall j :: 0 <= j && j < used ==> -1000000 <= win[j] && win[j] <= 1000000
+    decreases used - k
+  {
     s = s + win[k];
     k = k + 1;
   }
@@ -140,12 +162,18 @@ fn last_window(input: &arr(int, n)) -> int {
 }
 
 // Nested loops: 'break' leaves only the inner one.
-fn count_pairs(n: nat) -> int {
+fn count_pairs(n: nat) -> int requires n <= 1000 {
   var pairs = 0;
   var i = 0;
-  while i < n invariant 0 <= i && i <= n decreases n - i {
+  while i < n
+    invariant 0 <= i && i <= n && 0 <= pairs && pairs <= 1000 * i
+    decreases n - i
+  {
     var j = 0;
-    while j < n invariant 0 <= j && j <= n decreases n - j {
+    while j < n
+      invariant 0 <= j && j <= n && 0 <= pairs && pairs <= 1000 * i + j
+      decreases n - j
+    {
       if j > i {
         break;
       }

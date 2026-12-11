@@ -103,8 +103,15 @@ whole programs.
 - Partial signatures (`sig.go`): top-level declarations are elaborated
   with `elabSigPartial`; each `requires`/`ensures`/`decreases` clause runs
   under `Sig.clause`, which catches its error into `Sig.Partial` (errs,
-  dropped, not thrown) so the program goes on to bodies (other signature
-  errors still stop before bodies). Callers neither prove nor assume a
+  dropped, not thrown) so the program goes on to bodies (duplicate names
+  and the like still stop before bodies). A parameter's type is
+  elaborated by `elabParam` under `Sig.clause` too (and `resolveType` per
+  parameter/result through `tryFail`): on error the parameter is
+  `ParamSig{Ty: TyErr, Borrow: written '&'}`, its statics/hyps are rolled
+  back, `Partial.types` is set (later clause errors are dropped silently)
+  and a failed result type makes `RetTy` `TyErr`; `call` borrows a linear
+  variable for a `TyErr` `&` parameter and otherwise infers the argument
+  (`argMatch` accepts anything). Callers neither prove nor assume a
   dropped clause. A dropped `requires` poisons the statics it names
   (`poisonClause`: `s.Names`, or a named param's index/contents vars) in
   the body (`checkDecl` `markPoison`); a dropped `ensures` poisons every
@@ -805,7 +812,7 @@ whole programs.
   return the (de-duplicated, `diag.Split`) warnings, which cmd/tygin
   prints (three in full, then a count, never failing) and the LSP
   publishes with severity 2. every `std/`, `examples/`, `apps/` and `tests/stdin|test` file carries an
-  `overflow check` header (real bounds) or, in 26 `examples/` files,
+  `overflow check` header (real bounds) or, in 24 `examples/` files,
   `overflow off` (unbounded sums, factorials, received values); docs and
   skill blocks that would warn (149 of 254) start with `overflow off`, so
   none warns and errors-by-default is the last step of the plan in

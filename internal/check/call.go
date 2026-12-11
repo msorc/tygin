@@ -362,7 +362,18 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 				tys[i] = fs.contentsArg(e.Args[i], d.Idx.Sort(), d.Len != nil, e.Name, p.Name)
 				continue
 			}
-			tys[i] = argTy(i, p.Borrow, false, wantOf(p.Ty))
+			borrow := p.Borrow
+			if _, bad := p.Ty.(TyErr); bad && borrow {
+				// A parameter whose type had an error (sig.go): any
+				// argument goes; a linear variable is borrowed as written.
+				borrow = false
+				if v, ok := e.Args[i].(*syntax.VarE); ok {
+					if b := fs.lookupBinding(v.Name); b != nil && isLinear(b.ty) {
+						borrow = true
+					}
+				}
+			}
+			tys[i] = argTy(i, borrow, false, wantOf(p.Ty))
 		}
 	}
 	for _, pl := range places {
