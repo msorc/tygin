@@ -1,4 +1,5 @@
-// Theme switch, code copy buttons and client-side search over search-index.js.
+// Theme switch, code copy buttons, the current section in "On this page" and
+// client-side search over search-index.js.
 (function () {
   "use strict";
   var root = document.documentElement;
@@ -25,6 +26,55 @@
     });
     box.appendChild(b);
   });
+
+  // "On this page": mark the section being read, that is the last listed
+  // heading at or above the top of the view.
+  (function () {
+    var toc = document.querySelector(".toc");
+    if (!toc) return;
+    var items = [];
+    toc.querySelectorAll("a[href^='#']").forEach(function (a) {
+      var h = document.getElementById(decodeURIComponent(a.getAttribute("href").slice(1)));
+      if (h) items.push({ a: a, h: h });
+    });
+    var cur = null, queued = false;
+    function update() {
+      queued = false;
+      // where a followed link leaves its heading, with a little slack
+      var line = (parseFloat(getComputedStyle(root).scrollPaddingTop) || 0) + 8;
+      var next = null;
+      for (var i = 0; i < items.length; i++) {
+        if (items[i].h.getBoundingClientRect().top > line) break;
+        next = items[i];
+      }
+      // At the end of the page the last sections cannot reach the top:
+      // take the one linked to if it is in view, else the last one.
+      if (items.length && scrollY > 0 && innerHeight + scrollY >= root.scrollHeight - 2) {
+        next = items[items.length - 1];
+        items.forEach(function (it) {
+          if (location.hash === it.a.getAttribute("href") && it.h.getBoundingClientRect().top >= 0) next = it;
+        });
+      }
+      if (next === cur) return;
+      if (cur) { cur.a.classList.remove("cur"); cur.a.removeAttribute("aria-current"); }
+      cur = next;
+      if (!cur) return;
+      cur.a.classList.add("cur");
+      cur.a.setAttribute("aria-current", "location");
+      // keep the mark visible in a long list, without scrolling the page
+      var box = toc.getBoundingClientRect(), r = cur.a.getBoundingClientRect();
+      if (r.top < box.top) toc.scrollTop -= box.top - r.top;
+      else if (r.bottom > box.bottom) toc.scrollTop += r.bottom - box.bottom;
+    }
+    function queue() {
+      if (!queued) { queued = true; requestAnimationFrame(update); }
+    }
+    addEventListener("scroll", queue, { passive: true });
+    addEventListener("resize", queue);
+    addEventListener("hashchange", queue);
+    addEventListener("load", queue);
+    update();
+  })();
 
   // search
   var q = document.getElementById("q"), out = document.getElementById("results");

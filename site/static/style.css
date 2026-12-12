@@ -91,7 +91,7 @@ mark { background: #ffe14d; color: #000; }
 .side li a, .toc li a { display: block; padding: 0 .5ch; color: var(--ink); text-decoration: none; line-height: 1.5; }
 .side li a:visited, .toc li a:visited { color: var(--ink); }
 .side li a:hover, .toc li a:hover { text-decoration: underline; }
-.side li a.cur { background: var(--sel-bg); color: var(--sel-fg); font-weight: bold; }
+.side li a.cur, .toc li a.cur { background: var(--sel-bg); color: var(--sel-fg); font-weight: bold; }
 .toc ul { padding: .2rem .6rem 1rem 1rem; font-size: 12.5px; }
 .toc li.l3 { padding-left: 1.5ch; }
 .doc { min-width: 0; }
