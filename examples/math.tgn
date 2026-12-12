@@ -1,0 +1,157 @@
+// std/math: inverse trigonometry, hypot, cbrt and fmod with proved
+// ranges, the bits of floats, and a nanosecond clock.
+import "std/math"
+import "std/mathf"
+
+// The angle between two directions, in 0..pi. Rounding can push the
+// cosine of two parallel vectors just above 1, where acos is NaN; after
+// the clamp the checker knows that it is not.
+fn angle_between(ax: float, ay: float, bx: float, by: float) -> (r: option[float])
+  ensures r == Some ==> 0.0 <= r.value && r.value <= pi()
+{
+  let c = (ax * bx + ay * by) / (hypot(ax, ay) * hypot(bx, by));
+  if is_nan(c) {
+    None  // a vector of length 0
+  } else {
+    Some(acos(math_clamp(c, -1.0, 1.0)))
+  }
+}
+
+// An angle wrapped into -360..360, for any finite angle.
+fn wrap_degrees(a: float) -> (r: float)
+  requires is_finite(a)
+  ensures -360.0 < r && r < 360.0
+= fmod(a, 360.0)
+
+// Little-endian bytes of an f32, as binary STL and glTF files store it.
+fn put_f32(buf: &arr(u8, n), at: int, x: f32) requires 0 <= at && at + 4 <= n {
+  let b = f32_bits(x);
+  for i in 0..4 {
+    buf[at + i] = wrap_u8(b >> (8 * i));
+  }
+}
+
+fn get_f32(buf: &arr(u8, n), at: int) -> f32 requires 0 <= at && at + 4 <= n =
+  f32_from_bits(buf[at] + buf[at + 1] * 256 + buf[at + 2] * 65536 + buf[at + 3] * 16777216)
+
+fn main() {
+  match angle_between(1.0, 0.0, 0.0, 2.0) {
+    Some(a) => println(a),  // pi / 2
+    None => println("no angle"),
+  }
+  println(wrap_degrees(-725.0));  // -5.0
+  println(hypot(3.0, 4.0));
+  println(hypotf(3.0e30f32, 4.0e30f32));  // x * x would overflow an f32
+  println(round(cbrt(-27.0)));            // the last digit of cbrt is up to libm
+  println(trunc(-2.7));
+  println(float_bits(1.0));  // 0x3ff0000000000000
+  let buf = arr_new[T = u8](4, 0);
+  put_f32(buf, 0, 1.5f32);
+  println(f"{buf[0]} {buf[1]} {buf[2]} {buf[3]}");  // 0 0 192 63
+  println(get_f32(buf, 0));
+  free(buf);
+}
+
+test fn bits_round_trip() {
+  let t0 = now_ns();
+  expect(t0 >= 0);
+  expect_eq(f32_bits(1.0f32), 0x3f80_0000);
+  expect_eq(f32_bits(-0.0f32), 0x8000_0000);
+  expect(float_bits(-0.0) != float_bits(0.0));  // though -0.0 == 0.0
+  expect(is_nan(f32_from_bits(0x7fc0_0000)));
+  expect(!is_finite(f32_from_bits(0xff80_0000)));
+  seed_random(7);
+  for i in 0..2000 {
+    let b = random_int(0, 4_294_967_296);
+    expect_eq(f32_bits(f32_from_bits(b)), b);  // every pattern, NaNs too
+    let hi = random_int(0, 4_294_967_296);
+    let d = (to_u64(hi) << 32) | to_u64(b);
+    expect_eq(float_bits(float_from_bits(d)), d);
+  }
+  expect(now_ns() >= t0);
+}
+
+// What std/math trusts of libm: the 'ensures' of its extern fns, tried on
+// special values and on random bit patterns.
+fn libm_keeps(x: float, y: float) -> bool {
+  let unit = -1.0 <= x && x <= 1.0;
+  let arcs = is_nan(math_c_acos(x)) == !unit && is_nan(math_c_asin(x)) == !unit;
+  let nans = is_nan(math_c_atan(x)) == is_nan(x)
+    && is_nan(math_c_cbrt(x)) == is_nan(x);
+  let sides = is_nan(x) || is_nan(y) || !is_nan(math_c_hypot(x, y));
+  let m = fmod(x, y);
+  let no_rest = is_nan(m) == (!is_finite(x) || is_nan(y) || y == 0.0);
+  let small = is_nan(m) || fabs(m) < fabs(y) && fabs(m) <= fabs(x);
+  let sign = is_nan(m) || (x < 0.0 || m >= 0.0) && (x > 0.0 || m <= 0.0);
+  arcs && nans && sides && no_rest && small && sign
+}
+
+fn libm_keeps_f32(x: f32, y: f32) -> bool {
+  let unit = -1.0f32 <= x && x <= 1.0f32;
+  let arcs = is_nan(math_c_acosf(x)) == !unit
+    && is_nan(math_c_asinf(x)) == !unit;
+  let nans = is_nan(math_c_atanf(x)) == is_nan(x)
+    && is_nan(math_c_cbrtf(x)) == is_nan(x);
+  let sides = is_nan(x) || is_nan(y) || !is_nan(math_c_hypotf(x, y));
+  let m = fmodf(x, y);
+  let no_rest = is_nan(m) == (!is_finite(x) || is_nan(y) || y == 0.0f32);
+  let small = is_nan(m) || fabs(m) < fabs(y) && fabs(m) <= fabs(x);
+  let sign = is_nan(m)
+    || (x < 0.0f32 || m >= 0.0f32) && (x > 0.0f32 || m <= 0.0f32);
+  arcs && nans && sides && no_rest && small && sign
+}
+
+// The special values, at the start of an array.
+fn put_special(xs: &arr(float, n)) requires n >= 14 {
+  xs[0] = 0.0;
+  xs[1] = -0.0;
+  xs[2] = 1.0;
+  xs[3] = -1.0;
+  xs[4] = 1.0000000000000002;
+  xs[5] = -1.0000000000000002;
+  xs[6] = 360.0;
+  xs[7] = 5.0e-324;
+  xs[8] = -5.0e-324;
+  xs[9] = 1.0e300;
+  xs[10] = -1.7976931348623157e308;
+  xs[11] = 1.0 / 0.0;
+  xs[12] = -1.0 / 0.0;
+  xs[13] = 0.0 / 0.0;
+}
+
+test fn libm_contracts() {
+  let xs = arr_new(200, 0.0);
+  seed_random(11);
+  for i in 0..200 {
+    let hi = random_int(0, 4_294_967_296);
+    let lo = random_int(0, 4_294_967_296);
+    xs[i] = if i % 2 == 0 {
+      float_from_bits((to_u64(hi) << 32) | to_u64(lo))
+    } else {
+      random_float() * 4.0 - 2.0
+    };
+  }
+  put_special(xs);
+  for i in 0..200 {
+    for j in 0..200 {
+      expect(libm_keeps(xs[i], xs[j]));
+      expect(libm_keeps_f32(to_f32(xs[i]), to_f32(xs[j])));
+    }
+  }
+  free(xs);
+}
+
+test fn known_values() {
+  expect_eq(acos(-1.0), pi());
+  expect_eq(acosf(-1.0f32), to_f32(pi()));
+  expect_eq(atan(1.0 / 0.0), pi() / 2.0);
+  expect_eq(asin(0.0), 0.0);
+  expect(is_nan(acos(1.5)));
+  expect_eq(fmod(7.5, -2.0), 1.5);
+  expect_eq(fmod(-7.5, 2.0), -1.5);
+  expect(fabs(hypot(3.0e200, 4.0e200) / 5.0e200 - 1.0) < 1.0e-15);  // x * x would be inf
+  expect_eq(hypot(1.0 / 0.0, 0.0 / 0.0), 1.0 / 0.0);
+  expect_eq(trunc(2.9), 2.0);
+  expect_eq(float_bits(trunc(-0.5)), float_bits(-0.0));
+  expect_eq(truncf(-2.9f32), -2.0f32);
+}

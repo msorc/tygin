@@ -91,7 +91,7 @@ See [Integers](language/overflow.md) and [Floats](language/floats.md).
   further. The C compiler must give IEEE binary64 round-to-nearest per
   operation (x86-64 SSE2; no x87, no `-ffast-math`; tygin passes
   `-ffp-contract=off`), with subnormals on (no flush-to-zero, which a
-  linked C library may switch on). No `%` on floats,
+  linked C library may switch on). No `%` on floats (`fmod` is in `std/math`),
   no literals for inf/NaN, and no hex/`inf`/`nan` parsing.
 - **f32**: everything above holds for `f32` with binary32's bounds.
   Literals need the suffix (`2.0f32`; a plain `2.0` next to an f32 is a

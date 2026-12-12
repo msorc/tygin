@@ -100,7 +100,8 @@ Built-ins:
 | `f"a {x} b {y:5} {z:.2} {t:<8}"` | interpolated owned `text` (free it); holes: int, float, bool, str, borrowed text, simple enum; `{{`/`}}` braces; `:5` width, `:<5` left-aligned, `:.N` float precision; `print`/`println`/`write_text` take it as a temporary and free it, so `println(f"n = {n}")` needs no `let` (anywhere else a temporary is a leak) |
 | `parse_float(t)`, `float_to_text(x)` | `IsFloat(v)` / `NotFloat` (whole text, decimal only); owned text |
 | `to_f32(x)`, `parse_f32(t)`, `f32_to_text(x)` | f32 (C float): from a float or int, rounded; `IsF32(v)` / `NotF32`; owned text. `to_float(x)` of an f32 is exact |
-| `now_ms()`, `wall_time_s()` | monotonic ms (`>= 0`), Unix seconds |
+| `now_ms()`, `now_ns()`, `wall_time_s()` | monotonic ms / ns (`>= 0`), Unix seconds |
+| `float_bits(x)`, `float_from_bits(b)`, `f32_bits(x)`, `f32_from_bits(b)` | the bits of a float as a `u64` / of an f32 as a `u32`, and back (binary files); only the range is known |
 | `abort(msg)` | stops the program (exit 4, `tygin: aborted: msg`); the code after it is unreachable to the checker |
 | `random_int(lo, hi)`, `random_float()`, `seed_random(s)` | needs `lo < hi`, result in `[lo, hi)`; float in `[0, 1)`; seed for repeatable runs |
 | `read_int()` | any int, unknown; the program stops with an error at end of input or on a non-number |

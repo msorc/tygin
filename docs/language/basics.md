@@ -131,7 +131,7 @@ fn f(x: int) -> int {
 | `to_float(i)`, `to_int(x)`, `sqrt(x)`, `floor(x)`, `ceil(x)`, `fabs(x)` | Float conversions (`to_int` truncates and saturates, NaN is 0) and math ([Floats](floats.md)) |
 | `pow`, `exp`, `log`, `sin`, `cos`, `tan`, `atan2`, `round`, `pi()` | More float math ([Floats](floats.md)) |
 | `parse_float(t)`, `float_to_text(x)` | Float parsing (`IsFloat(v)` / `NotFloat`) and formatting ([Floats](floats.md), [Texts](text-and-files.md)) |
-| `now_ms()`, `wall_time_s()` | Monotonic milliseconds (`>= 0`) and Unix seconds |
+| `now_ms()`, `now_ns()`, `wall_time_s()` | Monotonic milliseconds and nanoseconds (`>= 0`), Unix seconds |
 | `random_int(lo, hi)`, `random_float()`, `seed_random(s)` | Uniform random numbers; `random_int` needs `lo < hi` and returns a value in `[lo, hi)` ([Floats](floats.md#time-and-randomness)) |
 | `sleep_ms(ms)` | Wait `ms >= 0` milliseconds (proved); in a task, other tasks run meanwhile |
 | `text_to_bytes(t)`, `bytes_to_text(a)`, `bytes_to_ints(a)`, `ints_to_bytes(a)` | copies between `text(n)`, `arr(u8, n)` and `arr(int, n)` with equal contents; `ints_to_bytes` proves every element is in `0..255` ([Texts](text-and-files.md#converting-bytes)) |

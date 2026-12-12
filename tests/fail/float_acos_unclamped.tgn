@@ -1,0 +1,12 @@
+// expect: postcondition may not hold
+// Rounding may make x slightly larger than 1: acos is NaN there.
+import "std/math"
+
+fn angle(x: float) -> (r: float)
+  requires !is_nan(x)
+  ensures r >= 0.0
+= acos(x)
+
+fn main() {
+  println(angle(0.5));
+}

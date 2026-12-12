@@ -1524,7 +1524,14 @@ that never fire with glibc (checked on all 2^32 f32 inputs of `sinf`,
 are assumptions on the call's fresh value, not an uninterpreted function
 of the argument, so two calls need not agree (the C compiler may fold
 one with a correctly rounded value and call libm for the other). `tan`
-is unbounded and gets nothing.
+is unbounded and gets nothing. `std/math` (`acos`, `hypot`, ...) does the
+same in Tygin: its extern fns state only the NaN cases, and a wrapper
+clamps, so the ranges are proved rather than trusted (`fmod` is exact in
+C, so its bounds are stated on the extern fn).
+
+**Bits.** `float_bits` gives a fresh value, not a function of its static
+argument: the model has one zero, so a term would prove that `0.0` and
+`-0.0` have equal bits.
 
 **Differences.** Each `-` also gets "both numbers and a result of 0
 means equal operands" (`floatSubFact`): the difference of two values of

@@ -237,7 +237,8 @@ their length (`len(s)`, `s[i..j]`): `sorted(a[lo..hi])` passes `hi - lo` along.
 | `get_env(name)` | `env`: `Set(t)` or `Unset` |
 | `process_id()` | `>= 1` |
 | `sleep_ms(ms)` | wait (`ms >= 0` proved; parks only the task) |
-| `now_ms()`, `wall_time_s()` | monotonic milliseconds (`>= 0`), Unix seconds |
+| `now_ms()`, `now_ns()`, `wall_time_s()` | monotonic milliseconds and nanoseconds (`>= 0`), Unix seconds |
+| `float_bits(x)`, `float_from_bits(b)`, `f32_bits(x)`, `f32_from_bits(b)` | the bits that store a float (a `u64`) or an f32 (a `u32`), and back ([Floats](language/floats.md#the-bits-of-a-float)) |
 | `abort(msg)` | stop the program: prints `tygin: aborted: msg`, exit status 4; what follows is unreachable (the checker assumes false), so it ends a branch that cannot happen |
 | `random_int(lo, hi)`, `random_float()`, `seed_random(s)` | uniform in `[lo, hi)` (`lo < hi` proved), in `[0, 1)`; fix the seed |
 
@@ -421,6 +422,7 @@ write `T: Ord + Copy`, or take `&T` and `free` what is dropped; see
 | `std/time` | `date(y, mo, d, h, mi, s)` (proved valid), `date_new`, `date_check`, `date_from_unix` (years 1..9999), `date_from_unix_at`, `date_unix_at`, `date_format_at`, `time_parse_unix` (fixed UTC offsets), `date_unix`, `date_weekday`, `date_add_days`, `date_add_seconds`, `date_format`, `date_parse`, `time_error`, `civil_from_days`, `days_from_civil`, specs `leap`, `dim`, `dty`, `unix_of` | [Dates and times](language/time.md) |
 | `std/utf8` | `utf8_decode` (`utf8_decoded`: `Char(cp)` / `Invalid`), `utf8_char`, `utf8_width_at`, `utf8_next`, `utf8_check`, `utf8_count`, `utf8_append`, `utf8_encode`, `utf8_is_scalar`; specs `utf8_scalar`, `utf8_size`, `utf8_width`, `utf8_cp`, `utf8_valid`, `utf8_length`; lemma `utf8_keep_valid` | [UTF-8](language/utf8.md) |
 | `std/json` | `json`, `json_parse`, `json_to_text`, `json_to_pretty`, `json_get`, `json_get_int`, ..., `json_free` | [JSON](language/json.md) |
+| `std/math`, `std/mathf` | `acos`, `asin`, `atan`, `hypot`, `cbrt`, `fmod`, `trunc`, `math_clamp` on floats, with ranges and NaN cases stated; `acosf`, ..., `math_clampf` on f32s | [Floats](language/floats.md#stdmath-acos-asin-atan-hypot-cbrt-fmod-trunc) |
 | `std/vec3` | `vec3 { x, y, z }` (an extern struct of floats: copied, no `free`): `vec3_new`, `vec3_zero`, `vec3_add`, `vec3_sub`, `vec3_scale`, `vec3_neg`, `vec3_dot`, `vec3_cross`, `vec3_length2`, `vec3_length`, `vec3_distance`, `vec3_normalize` (requires a positive finite squared length), `vec3_try_normalize`, `vec3_lerp`, `vec3_min`, `vec3_max`, `vec3_clamp`, `vec3_near`; each component stated | [Geometry](language/geometry.md) |
 | `std/mat4` | `mat4 { c0, c1, c2, c3 }` of `vec4 { x, y, z, w }` columns (column-major, OpenGL conventions): `mat4_identity`, `mat4_mul`, `mat4_mul_vec4`, `mat4_mul_point`, `mat4_mul_dir`, `mat4_project`, `mat4_transpose`, `mat4_translation`, `mat4_scale`, `mat4_rotation_x`/`_y`/`_z`, `mat4_perspective`, `mat4_look_at`, `mat4_determinant`, `mat4_adjugate`, `mat4_inverse`, `mat4_near`, `vec4_new`, `vec4_near` | [Geometry](language/geometry.md) |
 | `std/vec3f`, `std/mat4f` | the same with `f32` entries: `vec3f`, `vec4f`, `mat4f`, `vec3f_...`, `mat4f_...` (generated from `std/vec3`, `std/mat4`) | [Geometry](language/geometry.md) |

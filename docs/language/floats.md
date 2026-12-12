@@ -318,6 +318,7 @@ a field, shapes with float payloads and an `option[float]`.
 | Built-in | Meaning |
 |---|---|
 | `to_float(i)` | The int `i` as a float (rounded to the nearest double above 2^53) |
+| `float_bits(x)`, `float_from_bits(b)` | The 64 bits that store `x`, as a `u64`, and back; `f32_bits`, `f32_from_bits` for an f32 ([below](#the-bits-of-a-float)) |
 | `to_int(x)` | Truncates toward zero; saturates at the int64 range (`1e300` gives `9223372036854775807`, `-1.0 / 0.0` gives `-9223372036854775808`); NaN gives 0. Never undefined behaviour. Exact for the checker: `0.0 <= x < 10.0` gives `0 <= to_int(x) < 10` |
 | `sqrt(x)` | Square root (NaN for a negative `x`) |
 | `floor(x)`, `ceil(x)` | Round down, round up (still floats; `to_int(floor(x))` rounds toward minus infinity) |
@@ -349,11 +350,63 @@ fn main() {
 }
 ```
 
+### std/math: acos, asin, atan, hypot, cbrt, fmod, trunc
+
+`import "std/math"` adds more of libm, with contracts that say when a
+result is NaN and where it lies otherwise:
+
+| Function | NaN exactly when | Otherwise |
+|---|---|---|
+| `acos(x)` | not `-1.0 <= x <= 1.0` | `0.0 <= r && r <= pi()` |
+| `asin(x)` | not `-1.0 <= x <= 1.0` | `-pi() / 2.0 <= r && r <= pi() / 2.0` |
+| `atan(x)` | `x` is NaN | the same as `asin` |
+| `hypot(x, y)` | (only if `x` or `y` is NaN) | `r >= 0.0`, and at least `fabs(x)` and `fabs(y)`; no overflow on the way |
+| `cbrt(x)` | `x` is NaN | the sign of `x`, and no further from 0 than `x` or 1 |
+| `fmod(x, y)` | `x` is infinite, `y` is 0, or one is NaN | exact: `fabs(r) < fabs(y)`, `fabs(r) <= fabs(x)`, the sign of `x` |
+| `trunc(x)` | `x` is NaN | `ceil(x)` below 0, else `floor(x)` |
+| `math_clamp(x, lo, hi)` | `x` is NaN | `lo <= r && r <= hi`; needs `lo <= hi` |
+
+```tygin
+import "std/math"
+
+// Rounding can push a cosine just above 1, where acos is NaN.
+fn angle(cosine: float) -> (r: float)
+  requires !is_nan(cosine)
+  ensures 0.0 <= r && r <= pi()
+= acos(math_clamp(cosine, -1.0, 1.0))
+
+fn main() {
+  println(angle(1.0000000000000002));  // 0.0
+  println(hypot(3.0, 4.0));  // 5.0
+  println(fmod(-725.0, 360.0));  // -5.0
+}
+```
+
+The values stay unknown, and the last digit of a result may differ
+between C libraries. Trusted are only when a result is NaN and the bounds
+of `fmod`; the other ranges are proved, by a clamp in Tygin.
+`std/mathf` has the same functions for `f32`: `acosf`, `hypotf`,
+`fmodf`, ..., with `to_f32(pi())` for `pi()`. Other functions of libm are
+an `extern fn` away ([Calling C](ffi.md)).
+
+### The bits of a float
+
+`float_bits(x)` is the `u64` that stores a float and `f32_bits(x)` the
+`u32` that stores an f32; `float_from_bits(b)` and `f32_from_bits(b)` go
+back (the latter's `b` is proved to fit in a `u32`). Every bit pattern
+survives the round trip, NaNs included. Binary formats (STL, glTF,
+network packets) store floats this way; `put_f32` in
+[`examples/math.tgn`](../../examples/math.tgn) writes one as bytes.
+
+Nothing is known of the results but their range: `0.0 == -0.0` although
+their bits differ, so equal floats do not mean equal bits.
+
 ## Time and randomness
 
 | Built-in | Meaning |
 |---|---|
 | `now_ms()` | Milliseconds on a monotonic clock, `>= 0` (proved). For measuring durations; the starting point is unspecified |
+| `now_ns()` | The same clock in nanoseconds, `>= 0` (proved): frame times, benchmarks |
 | `wall_time_s()` | Unix time in seconds |
 | `random_int(lo, hi)` | Uniform int in `[lo, hi)`. Needs `lo < hi` (proved at the call); the result is known to satisfy `lo <= r < hi`, so `a[random_int(0, n)]` is a safe index when `n > 0` |
 | `random_float()` | Uniform float in `[0, 1)` (known: `0.0 <= r && r < 1.0`) |
@@ -363,7 +416,8 @@ The generator is seeded from the operating system on first use, and is
 safe to call from any task (one atomic state shared by all; with a
 seed and several tasks the interleaving, so the split of numbers between
 tasks, is not fixed). It is not suitable for cryptography. These work with and without
-tasks. Clock values are unknown to the solver apart from `now_ms() >= 0`.
+tasks. Clock values are unknown to the solver apart from `now_ms() >= 0` and
+`now_ns() >= 0`.
 
 ## Printing
 

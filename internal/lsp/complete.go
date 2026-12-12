@@ -111,7 +111,8 @@ var completionBuiltins = map[string]string{
 	"floor": "floor(x)", "ceil": "ceil(x)", "fabs": "fabs(x)",
 	"pow": "pow(x, y)", "exp": "exp(x)", "log": "log(x)", "sin": "sin(x)", "cos": "cos(x)", "tan": "tan(x)",
 	"atan2": "atan2(y, x)", "round": "round(x)", "pi": "pi()", "is_nan": "is_nan(x)", "is_finite": "is_finite(x)", "parse_float": "parse_float(t)",
-	"float_to_text": "float_to_text(x)", "to_f32": "to_f32(x)", "parse_f32": "parse_f32(t)", "f32_to_text": "f32_to_text(x)", "now_ms": "now_ms()", "wall_time_s": "wall_time_s()",
+	"float_to_text": "float_to_text(x)", "to_f32": "to_f32(x)", "parse_f32": "parse_f32(t)", "f32_to_text": "f32_to_text(x)", "now_ms": "now_ms()", "now_ns": "now_ns()",
+	"float_bits": "float_bits(x)", "float_from_bits": "float_from_bits(b)", "f32_bits": "f32_bits(x)", "f32_from_bits": "f32_from_bits(b)", "wall_time_s": "wall_time_s()",
 	"random_int": "random_int(lo, hi)", "random_float": "random_float()", "seed_random": "seed_random(s)", "abort": "abort(msg)",
 }
 

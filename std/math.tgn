@@ -1,0 +1,117 @@
+// Math functions of libm beyond the built-ins (sqrt, sin, atan2, ...),
+// on floats: acos, asin, atan, hypot, cbrt, fmod, trunc. std/mathf is the
+// same module for f32 (acosf, hypotf, ...); it is generated from this
+// file, so the two never drift apart.
+//
+// Each function says when its result is NaN and in which range it lies
+// otherwise, so 'acos(x)' of a clamped x is an angle and never NaN.
+//
+// What is trusted is little: the C functions (math_c_...) are declared
+// with what C's Annex F says of NaN, and fmod, whose result is exact,
+// with its bounds. libm promises no exact range for the others, so the
+// functions here clamp what it returns and the range is proved. With a
+// good libm the clamp changes nothing.
+//
+// The results' values stay unknown: acos(cos(x)) is not related to x.
+link "m"
+
+extern fn math_c_acos(x: float) -> (r: float)
+  ensures is_nan(r) == !(-1.0 <= x && x <= 1.0)
+  = "acos"
+extern fn math_c_asin(x: float) -> (r: float)
+  ensures is_nan(r) == !(-1.0 <= x && x <= 1.0)
+  = "asin"
+extern fn math_c_atan(x: float) -> (r: float)
+  ensures is_nan(r) == is_nan(x)
+  = "atan"
+extern fn math_c_cbrt(x: float) -> (r: float)
+  ensures is_nan(r) == is_nan(x)
+  = "cbrt"
+// With a NaN the result is NaN, or inf if the other side is infinite.
+extern fn math_c_hypot(x: float, y: float) -> (r: float)
+  ensures is_nan(x) || is_nan(y) || !is_nan(r)
+  = "hypot"
+
+// math_clamp keeps r in lo..hi (NaN stays NaN).
+fn math_clamp(r: float, lo: float, hi: float) -> (s: float)
+  requires lo <= hi
+  ensures is_nan(s) == is_nan(r)
+  ensures is_nan(r) || lo <= s && s <= hi
+= if r < lo {
+  lo
+} else if r > hi {
+  hi
+} else {
+  r
+}
+
+// acos is the angle in 0..pi whose cosine is x; NaN unless -1 <= x <= 1.
+fn acos(x: float) -> (r: float)
+  ensures is_nan(r) == !(-1.0 <= x && x <= 1.0)
+  ensures is_nan(r) || 0.0 <= r && r <= pi()
+= math_clamp(math_c_acos(x), 0.0, pi())
+
+// asin is the angle in -pi/2..pi/2 whose sine is x; NaN unless
+// -1 <= x <= 1.
+fn asin(x: float) -> (r: float)
+  ensures is_nan(r) == !(-1.0 <= x && x <= 1.0)
+  ensures is_nan(r) || -pi() / 2.0 <= r && r <= pi() / 2.0
+= math_clamp(math_c_asin(x), -pi() / 2.0, pi() / 2.0)
+
+// atan is the angle in -pi/2..pi/2 whose tangent is x. For the angle of
+// a vector use the built-in atan2(y, x), which knows the quadrant.
+fn atan(x: float) -> (r: float)
+  ensures is_nan(r) == is_nan(x)
+  ensures is_nan(r) || -pi() / 2.0 <= r && r <= pi() / 2.0
+= math_clamp(math_c_atan(x), -pi() / 2.0, pi() / 2.0)
+
+// hypot is sqrt(x * x + y * y) without overflow or underflow on the way:
+// at least as long as either side. NaN only if x or y is.
+fn hypot(x: float, y: float) -> (r: float)
+  ensures is_nan(x) || is_nan(y) || fabs(x) <= r && fabs(y) <= r
+  ensures is_nan(r) || 0.0 <= r
+{
+  let m = if fabs(x) < fabs(y) { fabs(y) } else { fabs(x) };
+  let r = math_c_hypot(x, y);
+  if r < m {
+    m
+  } else if r < 0.0 {
+    0.0
+  } else {
+    r
+  }
+}
+
+// cbrt is the cube root, also of negative numbers: between x and 1 or -1,
+// and finite when x is.
+fn cbrt(x: float) -> (r: float)
+  ensures is_nan(r) == is_nan(x)
+  ensures x >= 0.0 ==> 0.0 <= r && (r <= 1.0 || r <= x)
+  ensures x < 0.0 ==> r <= 0.0 && (-1.0 <= r || x <= r)
+{
+  let m = if fabs(x) > 1.0 { fabs(x) } else { 1.0 };
+  if x >= 0.0 {
+    math_clamp(math_c_cbrt(x), 0.0, m)
+  } else {
+    math_clamp(math_c_cbrt(x), -m, 0.0)
+  }
+}
+
+// fmod is the remainder x - n * y for the n that x / y truncates to: it
+// is exact, has the sign of x and is smaller than y. NaN if x is
+// infinite or y is 0. (The % operator is for ints.)
+extern fn fmod(x: float, y: float) -> (r: float)
+  ensures is_nan(r) == (!is_finite(x) || is_nan(y) || y == 0.0)
+  ensures is_nan(r) || fabs(r) < fabs(y) && fabs(r) <= fabs(x)
+  ensures x >= 0.0 && !is_nan(r) ==> r >= 0.0
+  ensures x <= 0.0 && !is_nan(r) ==> r <= 0.0
+
+// trunc drops the fraction: the nearest integral float toward 0.
+fn trunc(x: float) -> (r: float)
+  ensures is_nan(x) || r == if x < 0.0 { ceil(x) } else { floor(x) }
+  ensures is_nan(r) == is_nan(x)
+= if x < 0.0 {
+  ceil(x)
+} else {
+  floor(x)
+}

@@ -8,11 +8,11 @@ import (
 )
 
 // Clocks and randomness. Time and random values are read at run time
-// and known only through their stated bounds: now_ms() >= 0, and
+// and known only through their stated bounds: now_ms() >= 0, now_ns() >= 0, and
 // random_int(lo, hi) is in [lo, hi) (proved lo < hi at each call).
 
 var stdBuiltins = map[string]bool{
-	"now_ms": true, "wall_time_s": true, "random_int": true, "random_float": true, "seed_random": true, "abort": true,
+	"now_ms": true, "now_ns": true, "wall_time_s": true, "random_int": true, "random_float": true, "seed_random": true, "abort": true,
 	"file_info": true, "file_exists": true,
 }
 
@@ -37,9 +37,9 @@ func init() {
 func (fs *fstate) stdBuiltin(e *syntax.CallE) Ty {
 	fs.noGhost(e)
 	switch e.Name {
-	case "now_ms":
+	case "now_ms", "now_ns":
 		fs.arity(e, 0)
-		v := fs.fresh("now_ms()", static.SInt)
+		v := fs.fresh(e.Name+"()", static.SInt)
 		fs.assume(static.And(static.Bin(">=", v, static.Int(0)), inInt64(v)))
 		return TyInt{Idx: v}
 	case "wall_time_s":

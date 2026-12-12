@@ -40,12 +40,21 @@ var f32Twins = []f32Twin{
 // vec4f_ names and f32 literals; see std/mat4.tgn for what is and is not
 // proved.
 `},
+	{"math.tgn", "mathf.tgn", `// Math functions of libm beyond the built-ins on f32s: std/math with an f
+// after each name (acosf, hypotf, ...), computed by libm's float
+// functions. The contracts are std/math's, with one difference: the
+// bound pi is to_f32(pi()), the nearest f32, which is slightly above pi
+// and is what acosf(-1.0f32) returns.
+`},
 }
 
 var (
 	f32Word  = regexp.MustCompile(`\bfloat\b`)
 	f32Lit   = regexp.MustCompile(`\b[0-9][0-9_]*\.[0-9][0-9_]*([eE][-+]?[0-9]+)?\b`)
 	f32Names = regexp.MustCompile(`\b(vec3|vec4|mat4)(\b|_)`)
+	// std/math's functions, their C symbols, and the double pi().
+	f32Math = regexp.MustCompile(`\b(math_c_)?(acos|asin|atan|hypot|cbrt|fmod|trunc)\b`)
+	f32Pi   = regexp.MustCompile(`\bpi\(\)`)
 )
 
 const f32Generated = "// Code generated from std/%s by TestF32Twins (std/f32_test.go): DO NOT EDIT.\n// Change the source file, then run: TYGIN_UPDATE_STD=1 go test ./std\n//\n"
@@ -67,6 +76,11 @@ func f32Of(t *testing.T, tw f32Twin, src string) string {
 	body = f32Word.ReplaceAllString(body, "f32")
 	body = f32Lit.ReplaceAllString(body, "${0}f32")
 	body = f32Names.ReplaceAllString(body, "${1}f${2}")
+	if tw.src == "math.tgn" {
+		body = f32Math.ReplaceAllString(body, "${0}f")
+		body = strings.ReplaceAll(body, "math_clamp", "math_clampf")
+		body = f32Pi.ReplaceAllString(body, "to_f32(pi())")
+	}
 	out := strings.Replace(f32Generated, "%s", tw.src, 1) + tw.header + body
 	formatted, err := format.Source(tw.dst, out)
 	if err != nil {

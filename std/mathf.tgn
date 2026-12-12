@@ -1,0 +1,110 @@
+// Code generated from std/math.tgn by TestF32Twins (std/f32_test.go): DO NOT EDIT.
+// Change the source file, then run: TYGIN_UPDATE_STD=1 go test ./std
+//
+// Math functions of libm beyond the built-ins on f32s: std/math with an f
+// after each name (acosf, hypotf, ...), computed by libm's float
+// functions. The contracts are std/math's, with one difference: the
+// bound pi is to_f32(pi()), the nearest f32, which is slightly above pi
+// and is what acosf(-1.0f32) returns.
+link "m"
+
+extern fn math_c_acosf(x: f32) -> (r: f32)
+  ensures is_nan(r) == !(-1.0f32 <= x && x <= 1.0f32)
+  = "acosf"
+extern fn math_c_asinf(x: f32) -> (r: f32)
+  ensures is_nan(r) == !(-1.0f32 <= x && x <= 1.0f32)
+  = "asinf"
+extern fn math_c_atanf(x: f32) -> (r: f32)
+  ensures is_nan(r) == is_nan(x)
+  = "atanf"
+extern fn math_c_cbrtf(x: f32) -> (r: f32)
+  ensures is_nan(r) == is_nan(x)
+  = "cbrtf"
+// With a NaN the result is NaN, or inf if the other side is infinite.
+extern fn math_c_hypotf(x: f32, y: f32) -> (r: f32)
+  ensures is_nan(x) || is_nan(y) || !is_nan(r)
+  = "hypotf"
+
+// math_clampf keeps r in lo..hi (NaN stays NaN).
+fn math_clampf(r: f32, lo: f32, hi: f32) -> (s: f32)
+  requires lo <= hi
+  ensures is_nan(s) == is_nan(r)
+  ensures is_nan(r) || lo <= s && s <= hi
+= if r < lo {
+  lo
+} else if r > hi {
+  hi
+} else {
+  r
+}
+
+// acosf is the angle in 0..pi whose cosine is x; NaN unless -1 <= x <= 1.
+fn acosf(x: f32) -> (r: f32)
+  ensures is_nan(r) == !(-1.0f32 <= x && x <= 1.0f32)
+  ensures is_nan(r) || 0.0f32 <= r && r <= to_f32(pi())
+= math_clampf(math_c_acosf(x), 0.0f32, to_f32(pi()))
+
+// asinf is the angle in -pi/2..pi/2 whose sine is x; NaN unless
+// -1 <= x <= 1.
+fn asinf(x: f32) -> (r: f32)
+  ensures is_nan(r) == !(-1.0f32 <= x && x <= 1.0f32)
+  ensures is_nan(r) || -to_f32(pi()) / 2.0f32 <= r && r <= to_f32(pi()) / 2.0f32
+= math_clampf(math_c_asinf(x), -to_f32(pi()) / 2.0f32, to_f32(pi()) / 2.0f32)
+
+// atanf is the angle in -pi/2..pi/2 whose tangent is x. For the angle of
+// a vector use the built-in atan2(y, x), which knows the quadrant.
+fn atanf(x: f32) -> (r: f32)
+  ensures is_nan(r) == is_nan(x)
+  ensures is_nan(r) || -to_f32(pi()) / 2.0f32 <= r && r <= to_f32(pi()) / 2.0f32
+= math_clampf(math_c_atanf(x), -to_f32(pi()) / 2.0f32, to_f32(pi()) / 2.0f32)
+
+// hypotf is sqrt(x * x + y * y) without overflow or underflow on the way:
+// at least as long as either side. NaN only if x or y is.
+fn hypotf(x: f32, y: f32) -> (r: f32)
+  ensures is_nan(x) || is_nan(y) || fabs(x) <= r && fabs(y) <= r
+  ensures is_nan(r) || 0.0f32 <= r
+{
+  let m = if fabs(x) < fabs(y) { fabs(y) } else { fabs(x) };
+  let r = math_c_hypotf(x, y);
+  if r < m {
+    m
+  } else if r < 0.0f32 {
+    0.0f32
+  } else {
+    r
+  }
+}
+
+// cbrtf is the cube root, also of negative numbers: between x and 1 or -1,
+// and finite when x is.
+fn cbrtf(x: f32) -> (r: f32)
+  ensures is_nan(r) == is_nan(x)
+  ensures x >= 0.0f32 ==> 0.0f32 <= r && (r <= 1.0f32 || r <= x)
+  ensures x < 0.0f32 ==> r <= 0.0f32 && (-1.0f32 <= r || x <= r)
+{
+  let m = if fabs(x) > 1.0f32 { fabs(x) } else { 1.0f32 };
+  if x >= 0.0f32 {
+    math_clampf(math_c_cbrtf(x), 0.0f32, m)
+  } else {
+    math_clampf(math_c_cbrtf(x), -m, 0.0f32)
+  }
+}
+
+// fmodf is the remainder x - n * y for the n that x / y truncates to: it
+// is exact, has the sign of x and is smaller than y. NaN if x is
+// infinite or y is 0. (The % operator is for ints.)
+extern fn fmodf(x: f32, y: f32) -> (r: f32)
+  ensures is_nan(r) == (!is_finite(x) || is_nan(y) || y == 0.0f32)
+  ensures is_nan(r) || fabs(r) < fabs(y) && fabs(r) <= fabs(x)
+  ensures x >= 0.0f32 && !is_nan(r) ==> r >= 0.0f32
+  ensures x <= 0.0f32 && !is_nan(r) ==> r <= 0.0f32
+
+// truncf drops the fraction: the nearest integral f32 toward 0.
+fn truncf(x: f32) -> (r: f32)
+  ensures is_nan(x) || r == if x < 0.0f32 { ceil(x) } else { floor(x) }
+  ensures is_nan(r) == is_nan(x)
+= if x < 0.0f32 {
+  ceil(x)
+} else {
+  floor(x)
+}

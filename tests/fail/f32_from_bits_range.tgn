@@ -1,0 +1,6 @@
+// expect: b may not fit in u32
+fn f(b: int) -> f32 requires b >= 0 = f32_from_bits(b)
+
+fn main() {
+  println(f(1));
+}

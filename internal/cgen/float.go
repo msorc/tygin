@@ -24,6 +24,7 @@ var floatBuiltins = map[string]bool{
 	"round": true, "pi": true, "parse_float": true, "float_to_text": true,
 	"is_nan": true, "is_finite": true,
 	"to_f32": true, "parse_f32": true, "f32_to_text": true,
+	"float_bits": true, "float_from_bits": true, "f32_bits": true, "f32_from_bits": true,
 }
 
 // floatLit spells a float literal for C: shortest round-trip, always
@@ -73,6 +74,11 @@ func (g *gen) floatCall(e *syntax.CallE, args []string) string {
 		return "(__builtin_isnan(" + args[0] + ") != 0)"
 	case "is_finite":
 		return "(__builtin_isfinite(" + args[0] + ") != 0)"
+	case "float_bits", "float_from_bits":
+		return "tl_" + e.Name + "(" + args[0] + ")"
+	case "f32_bits", "f32_from_bits":
+		g.f32 = true
+		return "tl_" + e.Name + "(" + args[0] + ")"
 	case "float_to_text":
 		g.text = true
 		return "tl_float_to_text(" + args[0] + ")"
@@ -163,6 +169,10 @@ static int64_t tl_to_int(double x) {
 	if (x <= -9223372036854775808.0) return INT64_MIN;
 	return (int64_t)x;
 }
+/* The bits of a double, and the double they store (a union: C reads the
+   member's bytes as the other type). */
+static inline uint64_t tl_float_bits(double x) { union { double d; uint64_t u; } v = { .d = x }; return v.u; }
+static inline double tl_float_from_bits(uint64_t u) { union { uint64_t u; double d; } v = { .u = u }; return v.d; }
 /* The shortest decimal that reads back as x; integral values get ".0". */
 static int tl_float_fmt(char *b, size_t n, double x) {
 	if (x != x) return snprintf(b, n, "nan");
@@ -237,6 +247,8 @@ static float tl_roundf(float x) { return roundf(x); }
 `
 
 const f32C = `
+static inline int64_t tl_f32_bits(float x) { union { float f; uint32_t u; } v = { .f = x }; return v.u; }
+static inline float tl_f32_from_bits(int64_t u) { union { uint32_t u; float f; } v = { .u = (uint32_t)u }; return v.f; }
 /* The shortest decimal that reads back as the f32 x (strtof), like
    tl_float_fmt. x is widened exactly for snprintf's varargs. */
 static int tl_f32_fmt(char *b, size_t n, float x) {

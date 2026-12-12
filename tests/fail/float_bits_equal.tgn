@@ -1,0 +1,13 @@
+// expect: assertion may not hold
+// 0.0 == -0.0, but their bits differ.
+fn f(x: float, y: float) requires x == y {
+  let a = float_bits(x);
+  let b = float_bits(y);
+  assert a == b;
+  println(a);
+  println(b);
+}
+
+fn main() {
+  f(0.0, -0.0);
+}

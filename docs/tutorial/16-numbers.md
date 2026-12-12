@@ -321,7 +321,7 @@ has the details.
 | `random_int(lo, hi)` | uniform in `[lo, hi)`; needs `lo < hi` proved, and the result is known to be in range |
 | `random_float()` | uniform in `[0, 1)` |
 | `seed_random(s)` | makes the sequence repeatable |
-| `now_ms()` | milliseconds on a monotonic clock, known `>= 0` |
+| `now_ms()`, `now_ns()` | milliseconds, nanoseconds on a monotonic clock, known `>= 0` |
 | `wall_time_s()` | Unix time in seconds |
 
 Because `random_int`'s result is known to be in range, a random number

@@ -1,6 +1,7 @@
 package check
 
 import (
+	"fmt"
 	"math"
 
 	"github.com/misha/tygin/internal/diag"
@@ -24,6 +25,7 @@ var floatBuiltins = map[string]bool{
 	"round": true, "pi": true, "parse_float": true, "float_to_text": true,
 	"is_nan": true, "is_finite": true,
 	"to_f32": true, "parse_f32": true, "f32_to_text": true,
+	"float_bits": true, "float_from_bits": true, "f32_bits": true, "f32_from_bits": true,
 }
 
 // mathArity is the argument count of the float -> float math built-ins
@@ -180,6 +182,8 @@ func (fs *fstate) floatBuiltin(e *syntax.CallE) Ty {
 	arg := e.Args[0]
 	t := fs.infer(arg)
 	switch e.Name {
+	case "float_bits", "f32_bits", "float_from_bits", "f32_from_bits":
+		return fs.floatBits(e, arg, t)
 	case "to_float":
 		if f, ok := t.(TyFloat); ok {
 			if !f.W32 {
@@ -220,6 +224,31 @@ func (fs *fstate) floatBuiltin(e *syntax.CallE) Ty {
 	}
 	fs.wantFloat(arg, t, false)
 	return fs.someFloat(srcText(e), false)
+}
+
+// floatBits checks the conversions between a float and the bits that
+// store it. Nothing is known of the result but its range: the model has
+// one zero and one NaN, which have several bit patterns, so a static
+// term for float_bits would make equal floats have equal bits.
+func (fs *fstate) floatBits(e *syntax.CallE, arg syntax.Expr, t Ty) Ty {
+	switch e.Name {
+	case "float_bits":
+		fs.wantFloat(arg, t, false)
+		v := fs.fresh("float_bits(...)", static.SInt)
+		fs.assume(u64Range(v))
+		return TyU64{v}
+	case "f32_bits":
+		fs.wantFloat(arg, t, true)
+		v := fs.fresh("f32_bits(...)", static.SInt)
+		fs.assume(fixedRange("u32", v))
+		return TyInt{Idx: v, Fixed: "u32"}
+	case "float_from_bits":
+		fs.wantU64(arg, t)
+		return fs.someFloat(srcText(e), false)
+	}
+	fs.prove(fixedRange("u32", fs.wantInt(arg, t)), arg.Info().Pos, fmt.Sprintf("%s may not fit in u32 (%s)", srcText(arg), rangeText("u32")),
+		"f32_from_bits takes the 32 bits of an f32: test the range first, or use wrap_u32(x)")
+	return fs.someFloat(srcText(e), true)
 }
 
 // floatBinary checks a binary operator with a float operand.

@@ -1,0 +1,4 @@
+// expect: f32 and float do not mix implicitly
+fn main() {
+  println(f32_bits(1.0));
+}

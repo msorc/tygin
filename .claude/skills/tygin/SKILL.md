@@ -462,6 +462,10 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   parts, `date_add_days(d, n)` uses `d` up. `free(d)` when done.
   `file_info(path)` gives `Info(size, kind, mtime_s)` or `InfoFailed(code)`;
   `file_exists(path)` a bool.
+- **Math**: `import "std/math"` (f32: `std/mathf`, names `acosf`, ...):
+  `acos`, `asin`, `atan`, `hypot`, `cbrt`, `fmod`, `trunc`,
+  `math_clamp(x, lo, hi)`; ensures give ranges and when a result is NaN
+  (`acos(math_clamp(c, -1.0, 1.0))` is in `0.0..pi()` for a non-NaN `c`).
 - **Geometry**: `import "std/vec3"`, `import "std/mat4"` (f32:
   `std/vec3f`, `std/mat4f`, names `vec3f_..`, `mat4f_..`): copyable
   `vec3 { x, y, z }` and column-major `mat4 { c0..c3 }` of `vec4`

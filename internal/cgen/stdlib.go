@@ -11,7 +11,7 @@ import (
 // seeded from the OS on first use, or by seed_random.
 
 var stdBuiltins = map[string]bool{
-	"now_ms": true, "wall_time_s": true, "random_int": true, "random_float": true, "seed_random": true, "abort": true,
+	"now_ms": true, "now_ns": true, "wall_time_s": true, "random_int": true, "random_float": true, "seed_random": true, "abort": true,
 	"file_info": true, "file_exists": true,
 }
 
@@ -24,6 +24,8 @@ func (g *gen) stdCall(e *syntax.CallE, args []string) string {
 	switch e.Name {
 	case "now_ms":
 		return "tl_now_ms()"
+	case "now_ns":
+		return "tl_now_ns()"
 	case "wall_time_s":
 		return "((int64_t)time(NULL))"
 	}
@@ -70,6 +72,11 @@ static int64_t tl_now_ms(void) {
 	struct timespec ts;
 	clock_gettime(CLOCK_MONOTONIC, &ts);
 	return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+static int64_t tl_now_ns(void) { /* 2^63 ns are 292 years */
+	struct timespec ts;
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (int64_t)ts.tv_sec * 1000000000 + ts.tv_nsec;
 }
 static _Atomic uint64_t tl_rng_state;
 static atomic_int tl_rng_seeded; /* 0 no, 2 being seeded, 1 yes */

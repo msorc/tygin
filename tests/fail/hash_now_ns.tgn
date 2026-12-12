@@ -1,0 +1,14 @@
+// expect: this Hash impl may not be deterministic: it calls 'now_ns'
+import "std/hash"
+
+enum key {
+  Key(k: int),
+}
+
+impl Hash for key {
+  fn hash(x: &key) -> u64 = to_u64(now_ns())
+}
+
+fn main() {
+  println(1);
+}
