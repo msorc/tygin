@@ -1,7 +1,8 @@
 // Facts about floats. Comparisons, NaN and infinities follow IEEE, and
 // arithmetic rounds to nearest, so contracts may speak about float
-// values: signs, bounds, clamping, exact small integers, and to_int of a
-// bounded float as an index. Rounding is never assumed away, so a
+// values: signs, bounds, clamping, exact small integers, to_int of a
+// bounded float as an index, the ranges of sin, cos and atan2, and that
+// two different numbers have a nonzero difference. Rounding is never assumed away, so a
 // contract that holds only for exact reals fails with a counterexample.
 
 // NaN compares false with everything: without !is_nan(x) the clamp
@@ -66,7 +67,47 @@ fn count_up(n: int) -> (c: float)
   c
 }
 
+// sin of a finite angle is in -1..1 (of an infinite one or NaN it is
+// NaN). Only the range is known, not the value: the wave's row on a
+// screen is in range, sin(0.0) == 0.0 is not proved.
+fn wave_row(t: float) -> (row: int)
+  requires is_finite(t)
+  ensures 0 <= row && row <= 20
+= to_int(10.0 + 10.0 * sin(t))
+
+// atan2 is in -pi()..pi() unless an argument is NaN, so shifting by pi()
+// gives a sector number 0..7 of the direction (x, y). The sum can reach
+// 2 pi, so the last sector wraps to 0.
+fn sector(x: float, y: float) -> (k: int)
+  requires !is_nan(x) && !is_nan(y)
+  ensures 0 <= k && k < 8
+{
+  let a = atan2(y, x) + pi();
+  assert 0.0 <= a && a <= 2.0 * pi();
+  let k = to_int(a / (pi() / 4.0));
+  if 0 <= k && k < 8 {
+    k
+  } else {
+    0
+  }
+}
+
+// lo < hi gives hi - lo > 0, not just >= 0: two different numbers never
+// have a difference that rounds to 0 (IEEE gradual underflow). So the
+// position of x between lo and hi is a number in 0..1, not 0 / 0.
+fn position(x: float, lo: float, hi: float) -> (t: float)
+  requires -1.0e300 <= lo && lo < hi && hi <= 1.0e300
+  requires lo <= x && x <= hi
+  ensures 0.0 <= t && t <= 1.0
+{
+  assert hi - lo > 0.0;
+  (x - lo) / (hi - lo)
+}
+
 fn main() {
+  println(wave_row(0.0));
+  println(sector(-1.0, 0.5));
+  println(position(3.0, 2.0, 6.0));
   let xs = arr_new(6, 0.0);
   xs[0] = 0.05;
   xs[1] = 0.5;

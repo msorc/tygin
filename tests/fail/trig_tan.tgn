@@ -1,0 +1,4 @@
+// expect: cannot prove: fabs(tan(x)) <= 1.0e300
+// Nothing is known about tan.
+fn slope(x: float) -> float requires is_finite(x) ensures fabs(result) <= 1.0e300 = tan(x)
+fn main() { println(slope(1.0)); }

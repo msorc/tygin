@@ -95,7 +95,7 @@ Built-ins:
 | `to_u64(x)`, `wrap_u64(x)`, `to_int(u)` | int to `u64` (proved `>= 0`); an int's two's complement bits, or around u64 arithmetic its `+ - * <<` modulo 2^64 (unchecked); `u64` to int (proved `<= 2^63 - 1`) |
 | `to_float(i)`, `to_int(x)`, `sqrt(x)`, `floor(x)`, `ceil(x)`, `fabs(x)` | floats; `to_int` truncates toward zero, saturates, NaN gives 0 (exact for the checker: a bounded float gives a bounded int); all usable in contracts |
 | `is_nan(x)`, `is_finite(x)` | bools (NaN; neither NaN nor infinite), at run time and in contracts |
-| `pow(x, y)`, `exp`, `log`, `sin`, `cos`, `tan`, `atan2(y, x)`, `round`, `pi()` | float math; `round` and `pi()` are exact for the checker, the others give no facts; names reserved (an `extern fn` binds C `pow` as `c_pow`) |
+| `pow(x, y)`, `exp`, `log`, `sin`, `cos`, `tan`, `atan2(y, x)`, `round`, `pi()` | float math; `round` and `pi()` are exact (both usable in contracts); `sin`, `cos` of a finite `x` are in -1..1 (else NaN), `atan2` of non-NaN arguments is in -pi()..pi() (f32: `to_f32(pi())`); the others give no facts; names reserved (an `extern fn` binds C `pow` as `c_pow`) |
 | `f"a {x} b {y:5} {z:.2} {t:<8}"` | interpolated owned `text` (free it); holes: int, float, bool, str, borrowed text, simple enum; `{{`/`}}` braces; `:5` width, `:<5` left-aligned, `:.N` float precision; `print`/`println`/`write_text` take it as a temporary and free it, so `println(f"n = {n}")` needs no `let` (anywhere else a temporary is a leak) |
 | `parse_float(t)`, `float_to_text(x)` | `IsFloat(v)` / `NotFloat` (whole text, decimal only); owned text |
 | `to_f32(x)`, `parse_f32(t)`, `f32_to_text(x)` | f32 (C float): from a float or int, rounded; `IsF32(v)` / `NotF32`; owned text. `to_float(x)` of an f32 is exact |
@@ -1241,7 +1241,10 @@ fn main() {
   monotone and exact on integers up to 2^53; `x / 0.0` is an infinity of
   unknown sign; `inf - inf`, `0.0 * inf`, `inf / inf` are NaN; `sqrt` of
   a negative is NaN, else `>= 0.0`; `floor`, `ceil`, `round`, `fabs`,
-  `to_int` are exact; `pow`, `exp`, `log`, trigonometry give no facts;
+  `to_int` are exact; `pow`, `exp`, `log`, `tan` give no facts, `sin`,
+  `cos`, `atan2` only their ranges (`let s = sin(x); assert fabs(s) <=
+  1.0;` with `x` finite); for finite `a`, `b`, `a - b == 0.0` only when
+  `a == b` (so `lo < hi` gives `hi - lo > 0.0`);
   `random_float()` is in `[0.0, 1.0)`. Float array elements carry no
   facts (each read is some float). A float is never an array length,
   index or measure (`'x' is a float: a float cannot be an index, a

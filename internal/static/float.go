@@ -29,7 +29,8 @@ import (
 // above it; monotone between any two applications; a fixed point at
 // every double the query mentions (literals and float variables, whose
 // values are doubles): a <= d ==> round(a) <= d; and exact on integers
-// of magnitude up to 2^53. So rounding errors are never assumed away,
+// of magnitude up to 2^53. A subtraction a - b of two numbers also gets
+// "a result of 0 means a == b" (floatSubFact). So rounding errors are never assumed away,
 // yet signs, bounds, clamping and small integer arithmetic go through,
 // and everything is linear unless the program multiplies two unknowns.
 //
@@ -39,7 +40,8 @@ import (
 // and otherwise some value tgf_rsqrt(v) with its own facts (0 and 1 are
 // fixed, monotone, between 1 and v, never negative); floor, ceil, round,
 // fabs, negation and to_int are exact. pow, exp, log, sin, ... (whose C
-// results are not correctly rounded) give fresh values.
+// results are not correctly rounded) give fresh values, of which sin,
+// cos and atan2 have their range (LibmRange).
 
 // SFloat is the sort of a float value; SF32 that of an f32 (a C float,
 // IEEE binary32). Both are TgF values in the solver: they differ in the
@@ -281,6 +283,57 @@ func FCall(op string, x Term) Term {
 	return &App{Op: op, Args: []Term{x}}
 }
 
+// LibmRange is what is known of r, the result of the C library's sin,
+// cos or atan2 (of double or float, by args[0]'s sort): a fact the
+// checker assumes about the fresh value the call gives. It is nil for
+// other functions (tan is unbounded, and nothing is said of it).
+//
+//   - sin(x), cos(x) are NaN exactly when x is infinite or NaN (C Annex
+//     F), and otherwise in [-1, 1];
+//   - atan2(y, x) is NaN exactly when an argument is, and otherwise in
+//     [-P, P], P the value of pi rounded to the width. For f32, P is
+//     above pi, and atan2f can return it.
+//
+// No libm promises these bounds formally (IEEE 754 does not require
+// correctly rounded results for them), so the generated C enforces them:
+// tl_sin, tl_atan2, ... clamp what libm returns (cgen/float.go), which
+// does nothing with glibc.
+func LibmRange(op string, r Term, args []Term) Term {
+	w32 := args[0].Sort() == SF32
+	lit := func(v float64) Term {
+		if w32 {
+			return F32(float32(v), "")
+		}
+		return Float(v, "")
+	}
+	within := func(b float64) Term {
+		return And(FBin("<=", lit(-b), r, nil), FBin("<=", r, lit(b), nil))
+	}
+	switch op {
+	case "sin", "cos":
+		fin := FCall("is_finite", args[0])
+		return And(Or(Not(fin), within(1)), Or(fin, FCall("is_nan", r)))
+	case "atan2":
+		nan := Or(FCall("is_nan", args[0]), FCall("is_nan", args[1]))
+		return And(Or(Not(nan), FCall("is_nan", r)), Or(nan, within(math.Pi)))
+	}
+	return nil
+}
+
+// floatSubFact is the fact about r, the rounding of a = x - y for two
+// values x and y of one width (x, y, a in SMT): if both are numbers and
+// r is 0, then a is 0, that is x == y. It holds because of gradual
+// underflow: the difference of two doubles is a multiple of the
+// smallest subnormal, so a nonzero one does not round to 0 (likewise
+// for f32s). With monotonicity and the fixed point at 0 it gives a < b
+// ==> a - b < 0. It is not true of the rounding of an arbitrary real
+// (1e-200 * 1e-200 rounds to 0), so it is attached to subtractions
+// alone. It assumes no flush-to-zero: the C is built without
+// -ffast-math.
+func floatSubFact(x, y, a, r string) string {
+	return fmt.Sprintf("(=> (and ((_ is tgf_num) %s) ((_ is tgf_num) %s) (= %s (tgf_num 0.0))) (= %s 0.0))", x, y, r, a)
+}
+
 // fwidth is what differs between doubles and f32s in the model: the
 // rounding function, the bounds of a finite value and of rounding, and
 // the sqrt function.
@@ -510,6 +563,9 @@ func floatSupport(ts []Term, vars map[string]*Var) (decls, facts []string) {
 							a := roundArg(t)
 							p.see(a)
 							p.rounds[a] = p.rounds[a] || linearRound(t)
+							if t.Op == "f-" {
+								p.subs[a] = [2]string{t.Args[0].SMT(), t.Args[1].SMT()}
+							}
 						}
 					case "sqrt":
 						p := ws[widthOf(t.Args[0].Sort())]
@@ -563,7 +619,8 @@ func floatSupport(ts []Term, vars map[string]*Var) (decls, facts []string) {
 type floatUses struct {
 	rounds map[string]bool // arguments of the rounding, in SMT: true when linear
 	sqrts  map[string]bool
-	vals   map[string]bool // terms whose values are of this width
+	subs   map[string][2]string // the roundings that are subtractions: their operands
+	vals   map[string]bool      // terms whose values are of this width
 	// first is the order in which the query mentions them: the facts
 	// follow it, so that the query's text depends on its terms alone
 	// and not on the variables' internal IDs (which may be numbered in
@@ -572,7 +629,7 @@ type floatUses struct {
 }
 
 func newFloatUses() *floatUses {
-	p := &floatUses{map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]int{}}
+	p := &floatUses{rounds: map[string]bool{}, sqrts: map[string]bool{}, subs: map[string][2]string{}, vals: map[string]bool{}, first: map[string]int{}}
 	p.val("(tgf_num 0.0)")
 	p.val("(tgf_num 1.0)")
 	return p
@@ -619,6 +676,9 @@ func (p *floatUses) facts(w *fwidth, isNum func(string) string) (facts []string)
 			fmt.Sprintf("(= %s (and (< (- %s) %s) (< %s %s)))", isNum(r), w.overflowAt, a, a, w.overflowAt),
 			fmt.Sprintf("(=> ((_ is tgf_inf) %s) (= (tgf_pos %s) (> %s 0.0)))", r, r, a),
 			"("+w.isVal+" "+r+")")
+		if s, ok := p.subs[a]; ok {
+			facts = append(facts, floatSubFact(s[0], s[1], a, r))
+		}
 		if p.rounds[a] {
 			// Exact on small integers, and the error of a finite result
 			// is at most half an ulp: |a| * 2^-53 for normal numbers and

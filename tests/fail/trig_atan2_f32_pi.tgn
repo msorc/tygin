@@ -1,0 +1,5 @@
+// expect: cannot prove: atan2(y, -1.0f32) <= 3.1415925f32
+// The bound of atan2 on f32s is pi rounded to an f32, which is above
+// pi: atan2 can return it, so the f32 below pi is not a bound.
+fn angle(y: f32) -> f32 requires !is_nan(y) ensures result <= 3.1415925f32 = atan2(y, -1.0f32)
+fn main() { println(angle(0.0f32)); }

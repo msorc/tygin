@@ -1,0 +1,4 @@
+// expect: cannot prove: fabs(cos(x)) <= 1.0
+// cos of an infinity (or of NaN) is NaN, which is in no range.
+fn wave(x: float) -> float requires !is_nan(x) ensures fabs(result) <= 1.0 = cos(x)
+fn main() { println(wave(1.0)); }

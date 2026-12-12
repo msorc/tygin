@@ -113,16 +113,69 @@ the C code computes:
   && y >= 0.0` proves `x + y >= 0.0`, `0.0 <= x <= 1.0` proves `x * x <=
   1.0`, and `to_float(i) + 1.0 == to_float(i + 1)` for `0 <= i <= 1000`,
   but `x / 2.0 < x` is not proved for `x > 0.0` (it is false for `inf`).
+- **A difference of two different numbers is not 0**: for finite `a` and
+  `b` of one width, `a - b == 0.0` exactly when `a == b` ([gradual
+  underflow](https://en.wikipedia.org/wiki/Subnormal_number): the
+  difference of two doubles is a multiple of the smallest one). So `a <
+  b` proves `a - b < 0.0`, and `hi - lo` with `lo < hi` is a positive
+  divisor. The fact is about a subtraction only: a product of two
+  positive numbers, or half of a difference, may still round to 0.
 - **Functions**: `fabs`, `floor`, `ceil`, `round`, `to_int` and `pi()`
-  are exact. `sqrt(x)` is NaN below zero and otherwise a value that is
+  are exact (`pi()` may be written in contracts). `sqrt(x)` is NaN below zero and otherwise a value that is
   at least 0, monotone, `sqrt(0.0) == 0.0`, `sqrt(1.0) == 1.0`, between
   1 and `x` above 1 and between `x` and 1 below. `to_float(i)` is `i`
-  rounded. `pow`, `exp`, `log`, `sin`, `cos`, `tan` and `atan2` give a
-  float about which nothing is known (C's results for them are not
-  correctly rounded). `random_float()` is known to be in `[0.0, 1.0)`.
+  rounded. `random_float()` is known to be in `[0.0, 1.0)`.
+- **libm's functions** are not correctly rounded, so their values are
+  unknown; three have a known [range](#ranges-of-sin-cos-and-atan2).
+  `pow`, `exp`, `log` and `tan` give a float about which nothing is
+  known.
 - **Fields and payloads** carry their values ([below](#float-fields-and-payloads)):
   `r.x` is what construction or the last write put there. Array
   elements of type `float` carry no facts: each read is some float.
+
+### Ranges of sin, cos and atan2
+
+| Call | What is known of the result `r` |
+|---|---|
+| `sin(x)`, `cos(x)` | NaN exactly when `x` is infinite or NaN; else `-1.0 <= r && r <= 1.0` |
+| `atan2(y, x)` | NaN exactly when `x` or `y` is NaN; else `-pi() <= r && r <= pi()` |
+| `tan(x)` | nothing |
+
+The values themselves stay unknown: `sin(0.0) == 0.0` is not proved,
+two calls with the same argument are not known to agree, and `sin(x) *
+sin(x) + cos(x) * cos(x)` is not related to 1. The calls are runtime
+code, so state facts about a `let` bound to the result.
+
+The bound of `atan2` is pi **rounded to the width**. For doubles that is
+`pi()`. For f32s it is `to_f32(pi())` = `3.1415927f32`, which is above
+pi, and `atan2f` returns it (for `atan2(0.0f32, -1.0f32)`): so
+`to_float(r) <= pi()` is not true of an f32 angle.
+
+```tygin
+// The column of a needle on a 21-column dial.
+fn needle(angle: float) -> (col: int)
+  requires is_finite(angle)
+  ensures 0 <= col && col <= 20
+= to_int(10.0 + 10.0 * cos(angle))
+
+fn heading(x: float, y: float) -> (a: float)
+  requires !is_nan(x) && !is_nan(y)
+  ensures -pi() <= a && a <= pi()
+= atan2(y, x)
+
+fn main() {
+  println(needle(0.0));  // 20
+  println(heading(-1.0, 0.0));  // 3.141592653589793
+}
+```
+
+C and IEEE 754 do not require these functions to be correctly rounded,
+and their documentation promises no bound that holds exactly (glibc's
+says atan2 is in -pi..pi and lists errors in units in the last place).
+So the generated C does not rely on libm for the ranges: its `sin`,
+`cos` and `atan2` wrappers clamp the result to them (NaN stays NaN).
+With glibc the clamp never changes a value. That NaN comes exactly for
+the arguments above is what C's Annex F specifies.
 
 A float stays a value, never an index, a length or a measure: `a[x]`,
 `arr(int, x)` and `decreases x` are errors (`'x' is a float: a float
@@ -152,7 +205,11 @@ compiler reorder and drop NaN handling); do not add either to
 `--cflags`, nor when compiling the output of `tygin emit-c` yourself.
 x86-64 computes doubles in SSE2 registers, which have no excess
 precision; 32-bit x87 code (`-m32 -mfpmath=387`) does not match the
-model.
+model. The model also assumes subnormal numbers are not flushed to zero
+(the fact about differences needs them): that is the default, but a C
+library built with `-ffast-math`, or a call that sets the FTZ/DAZ bits
+(some audio and graphics code does), changes it for the whole thread,
+and then `a != b` no longer means `a - b != 0.0`.
 
 Proofs about the ints around the floats work as usual: in `argmax` below,
 the index `best` is proved in bounds whatever the elements are.
@@ -266,7 +323,7 @@ a field, shapes with float payloads and an `option[float]`.
 | `floor(x)`, `ceil(x)` | Round down, round up (still floats; `to_int(floor(x))` rounds toward minus infinity) |
 | `fabs(x)` | Absolute value |
 | `pow(x, y)`, `exp(x)`, `log(x)` | Power, `e^x`, natural logarithm (NaN or an infinity where C gives one) |
-| `sin(x)`, `cos(x)`, `tan(x)`, `atan2(y, x)` | Trigonometry, in radians |
+| `sin(x)`, `cos(x)`, `tan(x)`, `atan2(y, x)` | Trigonometry, in radians ([ranges](#ranges-of-sin-cos-and-atan2) of all but `tan`) |
 | `round(x)` | Nearest integral value, halves away from zero (`round(2.5)` is `3.0`) |
 | `pi()` | The constant 3.14159... |
 | `float_to_text(x)` | An owned `text` with the digits `print` would write (shortest round-trip); free it |
@@ -274,8 +331,9 @@ a field, shapes with float payloads and an `option[float]`.
 
 All math built-ins take and return floats (an int is an error: write
 `to_float(i)`) and link the program with `-lm`. `sqrt`, `floor`, `ceil`,
-`fabs` and `round` have a static meaning (above); `pow`, `exp`, `log`
-and the trigonometric functions give no facts about their results. The names are reserved, so to call another libm function
+`fabs`, `round` and `pi` have a static meaning (above) and may be written
+in contracts; `pow`, `exp`, `log` and the trigonometric functions are
+runtime calls, with a range for `sin`, `cos` and `atan2` only. The names are reserved, so to call another libm function
 or your own wrapper, bind it under another name:
 `extern fn c_gamma(x: float) -> float = "tgamma"` ([Calling C](ffi.md)).
 
@@ -392,7 +450,8 @@ rounding: the error of a finite result is within `|a| * 2^-24 + 2^-149`,
 rounding is infinite exactly from `2^128 - 2^103` (just above the
 largest f32, `3.4028235e38`) on, a value that is already an f32 (an f32
 literal, variable or rounded result) is a fixed point, and integers up
-to `2^24` are exact. So `count == to_f32(i)` is an invariant of a loop
+to `2^24` are exact. The subtraction fact and the ranges of `sin`, `cos`
+and `atan2` hold for f32s too. So `count == to_f32(i)` is an invariant of a loop
 that adds `1.0f32` up to 1000 times, but not beyond 16777216; and
 `is_finite(x * x)` for `x <= 1e20f32` fails, where it holds for floats.
 Rounding to f32 and to double are different functions to the checker:

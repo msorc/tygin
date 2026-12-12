@@ -495,12 +495,13 @@ fn main() {
 }
 ```
 
-For **other key types** (floats, texts, records) and for values other
+For **other key types** (texts, records; a `map` with float keys does
+not verify at all) and for values other
 than ints, bools and simple enums, these clauses say nothing: their
 arrays' contents
 are not tracked, so in those instances of the generic functions the
 clauses are dropped (see [Generics](generics.md#contents-specs-in-generic-code)).
-A `map[float, int]` still proves its sizes, and `map_has` still answers
+A `map[text, int]` still proves its sizes, and `map_has` still answers
 correctly at run time, but `assert map_has(...)` cannot be proved
 there.
 
@@ -937,9 +938,9 @@ fn main() {
   only**: maps and sets state membership and sortedness for int and
   simple-enum keys (and int, bool or simple-enum values); a `vec`
   states its contents for int, bool and simple-enum elements. With
-  float keys, only the sizes are proved and membership is a run-time
-  answer (`map_has`), since the checker tracks no contents of float
-  arrays. The value inside `map_get`'s `Some` is stated only for int,
+  text or record keys, only the sizes are proved and membership is a
+  run-time answer (`map_has`). A `map` or `set` of floats (keys, values
+  or elements) does not verify: NaN breaks its `==` invariants. The value inside `map_get`'s `Some` is stated only for int,
   bool and simple-enum values (`o.value`); for text and array values
   only its length (`len(o.value)`), and for records nothing: a record's
   indices are not named by a generic contract, and a text's or array's

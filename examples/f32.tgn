@@ -93,6 +93,20 @@ fn fahrenheit(r: reading) -> f32 {
   }
 }
 
+// atan2 of f32s is in -to_f32(pi())..to_f32(pi()). That f32 is above
+// pi (the nearest one), and atan2 does return it: to_float of the result
+// may exceed pi().
+fn angle32(x: f32, y: f32) -> (a: f32)
+  requires !is_nan(x) && !is_nan(y)
+  ensures -to_f32(pi()) <= a && a <= to_f32(pi())
+= atan2(y, x)
+
+test fn angle_of_the_negative_axis() {
+  let a = angle32(black_box(-1.0f32), black_box(0.0f32));
+  expect_eq(a, to_f32(pi()));
+  expect(to_float(a) > pi());
+}
+
 fn main() {
   let xs = arr_new(4, 0.0f32);
   xs[0] = 0.25f32;

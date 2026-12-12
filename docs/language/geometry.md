@@ -122,8 +122,8 @@ of finite floats is never NaN.
 | `mat4_project(m, p)` | `option[vec3]`: `mat4_mul_point` divided by the `w` row, `Some` exactly when that `w` is non-zero and finite |
 | `mat4_transpose(a)` | `r.c0.y == a.c1.x` and so on (NaN entries aside) |
 | `mat4_translation(t)`, `mat4_scale(s)` | all 16 entries |
-| `mat4_rotation_x`/`_y`/`_z(angle)` | the fixed entries (zeros and the 1) and the shape of the rotation block: the two cosine entries are equal, the two sine entries opposite |
-| `mat4_perspective(fovy, aspect, near, far)` | OpenGL's (gluPerspective): the zeros and the `-1` that makes `w = -z` |
+| `mat4_rotation_x`/`_y`/`_z(angle)` | the fixed entries (zeros and the 1), the shape of the rotation block (the two cosine entries are equal, the two sine entries opposite) and, for a finite angle, those four entries in -1..1 |
+| `mat4_perspective(fovy, aspect, near, far)` | OpenGL's (gluPerspective): the zeros and the `-1` that makes `w = -z`; the depth entry `c2.z` is not NaN for finite `near != far`, and `c2.z` and `c3.z` are `<= 0.0` for `0.0 < near < far` |
 | `mat4_look_at(eye, center, up)` | `option[mat4]` (gluLookAt): `None` when `eye == center`, `up` is parallel to the line of sight or a value is not finite; the bottom row is `(0, 0, 0, 1)` |
 | `mat4_determinant`, `mat4_adjugate`, `mat4_inverse` | computed, not specified; `mat4_inverse` is `None` for a singular matrix or a non-finite determinant |
 | `mat4_near(a, b, eps)` | `r ==>` every entry within `eps` |
@@ -173,13 +173,15 @@ Calling `vec3_normalize(v)` on a `v` that may be zero is an error:
 
 The checker knows the result of `x * y` for unknown `x` and `y` only
 through rounding facts (its sign, that it is not NaN for finite inputs,
-monotonicity), not its value, and `sin`, `cos`, `tan` give values it
-knows nothing about. So:
+monotonicity), not its value; of `sin` and `cos` it knows only the
+[range](floats.md#ranges-of-sin-cos-and-atan2), and of `tan` nothing.
+So:
 
 - `vec3_normalize`'s result is not proved to have length 1 (up to
   rounding); `examples/geometry.tgn` tests it at run time.
-- Rotations and projections state their shape, not their trigonometry:
-  that a quarter turn maps x to y is a test, not a proof.
+- Rotations state their shape and bounds, not their trigonometry: that
+  a quarter turn maps x to y, or that a rotation keeps lengths, is a
+  test, not a proof. A projection's focal length is unknown.
 - The determinant, the adjugate and the inverse have no contract on
   their entries; test `mat4_near(mat4_mul(m, inv), mat4_identity(),
   eps)` at run time.
@@ -187,8 +189,10 @@ knows nothing about. So:
   of known entries and for one column of unknown ones, but for a whole
   matrix of unknown entries the 64 rounded products are more than the
   solver takes on in its time limit.
-- `mat4_perspective`'s depth entries are not stated: the checker cannot
-  rule out that `near - far` rounds to 0.
+- `mat4_perspective`'s depth entries have no value in the contract, only
+  their sign (and `c2.z <= -1.0`, true of the hardware, is not proved:
+  the checker does not know that rounding `-a` gives the negation of
+  rounding `a`).
 
 [Limitations](../limitations.md#integers-and-floats) lists these too. Code that
 calls `mat4_mul` carries its 16 entry equations in every later proof of

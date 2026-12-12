@@ -111,7 +111,8 @@ find them with `tygin check -stability 5 prog.tgn`.
   error is small and monotone, never that it is zero. So `x - 1.0 >=
   0.0` does not follow from `x >= 0.0`, `x + y >= 0.0` does from both
   non-negative, and a clamp needs `!is_nan(x)`. `to_int(x)` is exact
-  (`0.0 <= x && x < 10.0` gives an index in `0..9`); floats themselves
+  (`0.0 <= x && x < 10.0` gives an index in `0..9`), and for finite
+  floats `a != b` gives `a - b != 0.0`; floats themselves
   are never indices, lengths or measures. Float fields and payloads
   carry their values (`ensures r.x == a.x + b.x`, `old(p.x)`, record
   invariants on them; a function writing a `&` record must `ensures`
@@ -120,7 +121,9 @@ find them with `tygin check -stability 5 prog.tgn`.
   `x >= 0`): `to_float(i)`,
   `to_int(x)` (truncates, saturates, NaN is 0); `is_nan(x)`,
   `is_finite(x)`. Math: `sqrt`, `pow`, `exp`,
-  `log`, `sin`, `cos`, `tan`, `atan2`, `round`, `pi()`, `parse_float(t)`,
+  `log`, `sin`, `cos`, `tan`, `atan2`, `round`, `pi()` (also in
+  contracts), `parse_float(t)` (only `sin`/`cos` in -1..1 for a finite
+  argument and `atan2` in -pi()..pi() are known of the libm ones),
   `float_to_text(x)`; `random_int(lo, hi)` needs `lo < hi` proved.
   `f32` is the 32-bit C `float`: literals need the suffix (`0.5f32`;
   `x * 2.0` with an f32 `x` is an error), f32 and float never mix
@@ -376,7 +379,8 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   one out, `map_get_or` gives the stored value, so does `map_get`'s
   `Some` (`match map_get(m, k) { Some(v) => ..` knows `v`, for int, bool
   and simple-enum values; contracts name it `o.value`), and the keys are sorted (`map_key(m, i) <
-  map_key(m, i + 1)`); with float keys only sizes are proved. Hash maps
+  map_key(m, i + 1)`); float keys or values in `map`/`set` do not verify
+  (NaN). Hash maps
   with int, bool or simple-enum keys state theirs through the key set
   `hashmap_dom(m.keys, n)` (an array indexed by key):
   `hashmap_has(m, k) == hashmap_dom(..)[k]`, `hashmap_insert` gives

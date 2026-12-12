@@ -144,10 +144,13 @@ static double tl_fabs(double x) { return fabs(x); }
 static double tl_pow(double x, double y) { return pow(x, y); }
 static double tl_exp(double x) { return exp(x); }
 static double tl_log(double x) { return log(x); }
-static double tl_sin(double x) { return sin(x); }
-static double tl_cos(double x) { return cos(x); }
+/* sin, cos and atan2 are kept in the ranges the checker assumes, whatever
+   libm rounds to (NaN stays NaN). */
+static double tl_clamp(double r, double b) { return r > b ? b : r < -b ? -b : r; }
+static double tl_sin(double x) { return tl_clamp(sin(x), 1.0); }
+static double tl_cos(double x) { return tl_clamp(cos(x), 1.0); }
 static double tl_tan(double x) { return tan(x); }
-static double tl_atan2(double y, double x) { return atan2(y, x); }
+static double tl_atan2(double y, double x) { return tl_clamp(atan2(y, x), 3.14159265358979323846); }
 static double tl_round(double x) { return round(x); }
 static double tl_pi(void) { return 3.14159265358979323846; }
 `
@@ -225,10 +228,11 @@ static float tl_fabsf(float x) { return fabsf(x); }
 static float tl_powf(float x, float y) { return powf(x, y); }
 static float tl_expf(float x) { return expf(x); }
 static float tl_logf(float x) { return logf(x); }
-static float tl_sinf(float x) { return sinf(x); }
-static float tl_cosf(float x) { return cosf(x); }
+static float tl_clampf(float r, float b) { return r > b ? b : r < -b ? -b : r; }
+static float tl_sinf(float x) { return tl_clampf(sinf(x), 1.0f); }
+static float tl_cosf(float x) { return tl_clampf(cosf(x), 1.0f); }
 static float tl_tanf(float x) { return tanf(x); }
-static float tl_atan2f(float y, float x) { return atan2f(y, x); }
+static float tl_atan2f(float y, float x) { return tl_clampf(atan2f(y, x), 3.14159265358979323846f); }
 static float tl_roundf(float x) { return roundf(x); }
 `
 

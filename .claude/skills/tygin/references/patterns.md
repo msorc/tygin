@@ -747,8 +747,8 @@ fn main() {
   `let` before asserting (calls are not allowed in `assert`); in a loop,
   carry membership in the invariant:
   `invariant forall j :: 0 <= j && j < i ==> map_in_keys(s.items.keys, s.n, a[j])`.
-  With float keys these facts are absent (contents of float arrays
-  are not tracked), so `assert` on `map_has` fails there.
+  With text or record keys these facts are absent, so `assert` on
+  `map_has` fails there; a `map` or `set` of floats does not verify.
 - For facts about values, use a `vec` of ints, bools or a simple enum:
   `vec_push`, `vec_pop`, `vec_get`, `vec_set` (and `vec_try_get`,
   `vec_last`, `vec_replace`, `vec_find`) have `ensures` about the field
@@ -937,8 +937,10 @@ NaN (`r.x == a.x + b.x || is_nan(a.x + b.x)`), with no `requires` on the
 inputs: put `is_finite` on your own function's inputs and you get the
 plain equations. `vec3_normalize` requires a positive, finite squared
 length (test `vec3_length2(v)` first, or use `vec3_try_normalize` ->
-`option[vec3]`); unit length, rotations' trigonometry and inverses are
-not proved (test them with `vec3_near`/`mat4_near` in `test fn`s).
+`option[vec3]`). Rotation entries of a finite angle are in -1..1
+(`fabs(r.c1.y) <= 1.0`), and `mat4_perspective`'s `c2.z`, `c3.z` are
+`<= 0.0` for `0.0 < near < far`; unit length, rotations' trigonometry
+and inverses are not proved (test them with `vec3_near`/`mat4_near` in `test fn`s).
 
 ```tygin
 import "std/vec3"

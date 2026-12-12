@@ -322,7 +322,7 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 		if t, ok := u64Static(e, look, implicit); ok { // u64.go
 			return t
 		}
-		if static.FloatCalls[e.Name] {
+		if static.FloatCalls[e.Name] || e.Name == "pi" {
 			if _, user := look(e.Name); !user {
 				return convFloatCall(e, look, implicit) // float.go
 			}

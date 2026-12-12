@@ -1,0 +1,9 @@
+// expect: cannot prove: s > 0.0
+// Of sin only the range is known: it may be 0 or negative.
+fn positive(x: float) -> float requires is_finite(x) {
+  let s = sin(x);
+  assert s >= -1.0 && s <= 1.0;  // proved
+  assert s > 0.0;
+  s
+}
+fn main() { println(positive(1.0)); }

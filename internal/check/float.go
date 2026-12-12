@@ -141,7 +141,7 @@ func mixWidths(pos diag.Pos, msg string, e syntax.Expr, w32 bool) *diag.Error {
 // give terms, and are allowed in erased code; the others give fresh
 // values.
 func (fs *fstate) floatBuiltin(e *syntax.CallE) Ty {
-	if !static.FloatCalls[e.Name] {
+	if !static.FloatCalls[e.Name] && e.Name != "pi" {
 		fs.noGhost(e)
 	}
 	if n, ok := mathArity[e.Name]; ok {
@@ -151,15 +151,21 @@ func (fs *fstate) floatBuiltin(e *syntax.CallE) Ty {
 		}
 		// The first argument gives the width; the others must have it.
 		x, w32 := fs.anyFloat(e.Args[0], fs.infer(e.Args[0]))
+		args := []static.Term{x}
 		for _, a := range e.Args[1:] {
-			fs.wantFloat(a, fs.infer(a), w32)
+			args = append(args, fs.wantFloat(a, fs.infer(a), w32))
 		}
 		switch e.Name {
 		case "sqrt", "floor", "ceil", "fabs", "round":
 			return TyFloat{static.FCall(e.Name, x), w32}
 		}
-		// libm's pow, exp, log, sin, ... are not correctly rounded: some float.
-		return fs.someFloat(srcText(e), w32)
+		// libm's pow, exp, log, sin, ... are not correctly rounded: some
+		// float, in a known range for sin, cos and atan2.
+		r := fs.someFloat(srcText(e), w32)
+		if p := static.LibmRange(e.Name, r.Idx, args); p != nil {
+			fs.assume(p)
+		}
+		return r
 	}
 	fs.arity(e, 1)
 	switch e.Name {
@@ -332,6 +338,12 @@ func convFloat(e *syntax.BinE, l, r static.Term) static.Term {
 
 // convFloatCall converts a float function with a static meaning.
 func convFloatCall(e *syntax.CallE, look lookupFn, implicit implicitFn) static.Term {
+	if e.Name == "pi" { // the double nearest to pi: a constant
+		if len(e.Args) != 0 {
+			errf(e.Pos, "'pi' takes no arguments, got %d", len(e.Args))
+		}
+		return static.Float(math.Pi, "pi()")
+	}
 	if len(e.Args) != 1 {
 		errf(e.Pos, "'%s' takes 1 argument, got %d", e.Name, len(e.Args))
 	}

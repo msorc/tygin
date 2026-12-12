@@ -1,0 +1,6 @@
+// expect: cannot prove: a - b == 0.0
+// Equal infinities have no difference: inf - inf is NaN.
+fn gap(a: float, b: float) requires a == b {
+  assert a - b == 0.0;
+}
+fn main() { gap(1.0, 1.0); }

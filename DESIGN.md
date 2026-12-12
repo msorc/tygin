@@ -1471,7 +1471,8 @@ doubles: `a <= d` gives `round(a) <= d`); and exact on integers up to
 definitions; `sqrt` is NaN below zero and otherwise an uninterpreted
 real with its own facts (non-negative, monotone, fixed at 0 and 1,
 between 1 and `x` above 1); `pow`, `exp`, `log` and the trigonometric
-functions are fresh (C does not round them correctly). The facts are
+functions are fresh (C does not round them correctly), those of `sin`,
+`cos` and `atan2` with a range (below). The facts are
 generated per query, like those of `x & y` (bits.go), so the solver
 never sees a quantifier for them. The abstraction is sound because every
 concrete run maps to a model value: doubles are reals, and every fact is
@@ -1483,6 +1484,34 @@ match). And a value with no term (a float array element) is "some
 float", fresh at each read; a name always stands for one value, joins
 take the branches' values or none, and loops forget float `var`s they
 assign, like ints.
+
+**Ranges of libm results.** `sin`, `cos`, `atan2` give a fresh value
+per call, about which the checker assumes (`LibmRange`): NaN exactly for
+the arguments IEEE/C Annex F say, else in [-1, 1], or in [-P, P] with P
+pi rounded to the width. For f32 P is above pi and `atan2f` returns it;
+for doubles P is below pi, so a libm that is only faithfully rounded
+could return the next double up. IEEE 754 does not require these
+functions to be correctly rounded and no libm manual promises an exact
+range, so the facts are not left to libm: the C wrappers (`tl_sin`,
+`tl_atan2`, ...) clamp to the range, a couple of comparisons per call
+that never fire with glibc (checked on all 2^32 f32 inputs of `sinf`,
+`cosf` and `atan2f(y, -1)`, and on 10^9 sampled pairs; the test
+`internal/static/libm_test.go` samples the unclamped functions). They
+are assumptions on the call's fresh value, not an uninterpreted function
+of the argument, so two calls need not agree (the C compiler may fold
+one with a correctly rounded value and call libm for the other). `tan`
+is unbounded and gets nothing.
+
+**Differences.** Each `-` also gets "both numbers and a result of 0
+means equal operands" (`floatSubFact`): the difference of two values of
+one width is a multiple of the smallest subnormal, so it cannot round to
+0 unless it is 0. With monotonicity and the fixed point at 0, `a < b`
+then gives `a - b < 0`. It is attached to the subtraction, not to
+`round`, because it is false of arbitrary reals (a product of two tiny
+numbers rounds to 0). It needs gradual underflow: tygin never passes
+`-ffast-math` or sets flush-to-zero. `std/mat4`'s perspective uses it
+(`near - far` is not 0). The sum `a + b` has the same property (0 only
+for `a == -b`) and does not get the fact, nothing having needed it.
 
 **Float fields and payloads** are slots (see Records): a float or f32
 field is one more hidden index of the record, of the float sort, made by
@@ -1620,7 +1649,8 @@ is_nan(a.x + b.x)`) with no preconditions, so the functions take
 values with no facts and callers with finite inputs get the exact
 equation; what needs the value of a product of unknowns or of
 trigonometry (unit length after normalizing, rotations, the inverse)
-is left unstated and tested. Tygin has no generic copyable struct (an
+is left unstated and tested, apart from the ranges of rotation entries
+and the signs of the projection's depth entries. Tygin has no generic copyable struct (an
 extern struct takes no type parameters), so the f32 modules are
 generated from the float ones by a test (`std/f32_test.go`: `float` to
 `f32`, literals suffixed, names given an `f`, then formatted) that also

@@ -1,0 +1,8 @@
+// expect: cannot prove: (a - b) * 0.5 > 0.0
+// a - b is not 0 when a > b, but what is computed from it may be: half
+// of the smallest double rounds to 0.
+fn half_gap(a: float, b: float) requires a > b && is_finite(a) && is_finite(b) {
+  assert a - b > 0.0;  // proved
+  assert (a - b) * 0.5 > 0.0;
+}
+fn main() { half_gap(2.0, 1.0); }

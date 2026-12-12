@@ -12,10 +12,10 @@
 // the entries: mat4_mul's are the rounded dot products, from which a
 // caller with finite entries proves identity * m == m; transposing
 // twice gives the matrix back; a translation moves a point by exactly
-// its offsets. sin, cos and tan give values the checker knows nothing
-// about, so rotations and projections state their fixed entries (the
-// zeros, the ones, which entries are equal or opposite), not the
-// trigonometry. The determinant and the inverse are computed but not
+// its offsets. Of sin and cos the checker knows only the range (-1..1
+// for a finite argument) and of tan nothing, so rotations and
+// projections state their fixed entries (the zeros, the ones, which
+// entries are equal or opposite) and bounds, not the trigonometry. The determinant and the inverse are computed but not
 // specified (docs/limitations.md).
 
 import "vec3"
@@ -190,9 +190,10 @@ fn mat4_scale(s: vec3) -> (r: mat4)
 }
 
 // mat4_rotation_x rotates by angle radians about the x axis (y toward
-// z). cos and sin are unknown to the checker: the contract states the
-// fixed entries and the shape of the rotation block, c1 = (0, c, s, 0)
-// and c2 = (0, -s, c, 0).
+// z). The checker knows of cos and sin only their range: the contract
+// states the fixed entries, the shape of the rotation block, c1 = (0,
+// c, s, 0) and c2 = (0, -s, c, 0), and that for a finite angle those
+// entries are in -1..1 (for any other they are NaN).
 fn mat4_rotation_x(angle: float) -> (r: mat4)
   ensures r.c0.x == 1.0 && r.c0.y == 0.0 && r.c0.z == 0.0 && r.c0.w == 0.0
   ensures r.c1.x == 0.0 && r.c1.w == 0.0
@@ -200,6 +201,7 @@ fn mat4_rotation_x(angle: float) -> (r: mat4)
   ensures r.c3.x == 0.0 && r.c3.y == 0.0 && r.c3.z == 0.0 && r.c3.w == 1.0
   ensures r.c1.y == r.c2.z || is_nan(r.c1.y)
   ensures r.c2.y == -r.c1.z || is_nan(r.c1.z)
+  ensures is_finite(angle) ==> fabs(r.c1.y) <= 1.0 && fabs(r.c1.z) <= 1.0 && fabs(r.c2.y) <= 1.0 && fabs(r.c2.z) <= 1.0
 {
   let c = cos(angle);
   let s = sin(angle);
@@ -219,6 +221,7 @@ fn mat4_rotation_y(angle: float) -> (r: mat4)
   ensures r.c3.x == 0.0 && r.c3.y == 0.0 && r.c3.z == 0.0 && r.c3.w == 1.0
   ensures r.c0.x == r.c2.z || is_nan(r.c0.x)
   ensures r.c0.z == -r.c2.x || is_nan(r.c2.x)
+  ensures is_finite(angle) ==> fabs(r.c0.x) <= 1.0 && fabs(r.c0.z) <= 1.0 && fabs(r.c2.x) <= 1.0 && fabs(r.c2.z) <= 1.0
 {
   let c = cos(angle);
   let s = sin(angle);
@@ -238,6 +241,7 @@ fn mat4_rotation_z(angle: float) -> (r: mat4)
   ensures r.c3.x == 0.0 && r.c3.y == 0.0 && r.c3.z == 0.0 && r.c3.w == 1.0
   ensures r.c0.x == r.c1.y || is_nan(r.c0.x)
   ensures r.c1.x == -r.c0.y || is_nan(r.c0.y)
+  ensures is_finite(angle) ==> fabs(r.c0.x) <= 1.0 && fabs(r.c0.y) <= 1.0 && fabs(r.c1.x) <= 1.0 && fabs(r.c1.y) <= 1.0
 {
   let c = cos(angle);
   let s = sin(angle);
@@ -252,15 +256,18 @@ fn mat4_rotation_z(angle: float) -> (r: mat4)
 // fovy is the vertical field of view in radians, aspect is width /
 // height, and depths near..far map to -1..1 after the divide by w = -z.
 // The contract states the zeros and the -1 that makes w = -z; the
-// focal length 1 / tan(fovy / 2) is unknown to the checker, and so are
-// the depth entries c2.z = (far + near) / (near - far) and c3.z = 2 *
-// far * near / (near - far): the checker cannot rule out that near -
-// far rounds to 0, and a quotient by 0 is an infinity of unknown sign.
+// focal length 1 / tan(fovy / 2) is unknown to the checker. Of the depth
+// entries c2.z = (far + near) / (near - far) and c3.z = 2 * far * near /
+// (near - far) it states what follows from near - far not being 0: c2.z
+// is not NaN for finite near != far, and for 0 < near < far both are at
+// most 0.
 fn mat4_perspective(fovy: float, aspect: float, near: float, far: float) -> (r: mat4)
   ensures r.c0.y == 0.0 && r.c0.z == 0.0 && r.c0.w == 0.0
   ensures r.c1.x == 0.0 && r.c1.z == 0.0 && r.c1.w == 0.0
   ensures r.c2.x == 0.0 && r.c2.y == 0.0 && r.c2.w == -1.0
   ensures r.c3.x == 0.0 && r.c3.y == 0.0 && r.c3.w == 0.0
+  ensures is_finite(near) && is_finite(far) && near != far ==> !is_nan(r.c2.z)
+  ensures 0.0 < near && near < far && is_finite(far) ==> r.c2.z <= 0.0 && r.c3.z <= 0.0
 {
   let f = 1.0 / tan(fovy / 2.0);
   let c0 = vec4 { x: f / aspect, y: 0.0, z: 0.0, w: 0.0 };

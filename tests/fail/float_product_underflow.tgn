@@ -1,0 +1,7 @@
+// expect: cannot prove: x * y > 0.0f32
+// Only a difference of two numbers is known not to round to 0: a
+// product of positive numbers may.
+fn area(x: f32, y: f32) requires x > 0.0f32 && y > 0.0f32 {
+  assert x * y > 0.0f32;
+}
+fn main() { area(1.0f32, 1.0f32); }

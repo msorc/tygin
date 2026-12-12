@@ -1,6 +1,6 @@
 // expect: assertion may not hold
-// cos and sin are unknown to the checker, so a rotation's entries are
-// known only in shape: that a quarter turn about z has c1.x == -1 is a
+// Of cos and sin only the range is known, so a rotation's entries are
+// known only in shape and bounds: that a quarter turn about z has c1.x == -1 is a
 // run-time fact (test it with expect), not a proof.
 import "std/mat4"
 

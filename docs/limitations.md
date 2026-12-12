@@ -74,12 +74,19 @@ See [Integers](language/overflow.md) and [Floats](language/floats.md).
   function that writes a `&` record leaves its float fields known only
   through its `ensures` (also fields it never touches), and a generic's
   own contracts cannot name a field of type `T` (only an instance's
-  can). `spec fn`s and quantifiers do not take floats (lemmas do). A
-  `map` with `float` values does not verify (`map_insert_at`'s invariant
-  `carry == x` fails for NaN).
-  `pow`/`exp`/`log`/trigonometry give unknown values. The C compiler must
-  give IEEE binary64 round-to-nearest per operation (x86-64 SSE2; no x87,
-  no `-ffast-math`; tygin passes `-ffp-contract=off`). No `%` on floats,
+  can). `spec fn`s and quantifiers do not take floats (lemmas do).
+  `std/map` with `float` or `f32` keys or values, and `std/set` with
+  float elements, do not verify (`map_insert_at`'s invariant `carry ==
+  x` fails for NaN; `std/hashmap` takes float values, and a float cannot
+  be its key).
+  `pow`/`exp`/`log`/`tan` give unknown values, and `sin`/`cos`/`atan2`
+  unknown values in a known range (no identities between them). The
+  subtraction fact (`a != b` gives `a - b != 0.0`) covers only a `-`:
+  not `a + (-b)` written with `+`, a product, or a difference computed
+  further. The C compiler must give IEEE binary64 round-to-nearest per
+  operation (x86-64 SSE2; no x87, no `-ffast-math`; tygin passes
+  `-ffp-contract=off`), with subnormals on (no flush-to-zero, which a
+  linked C library may switch on). No `%` on floats,
   no literals for inf/NaN, and no hex/`inf`/`nan` parsing.
 - **f32**: everything above holds for `f32` with binary32's bounds.
   Literals need the suffix (`2.0f32`; a plain `2.0` next to an f32 is a
@@ -87,8 +94,7 @@ See [Integers](language/overflow.md) and [Floats](language/floats.md).
   f32 and double roundings only through `to_float`/`to_f32` (a double
   operation on widened f32s gets the double facts only), there is no
   f32 `random_float` or `pi()` (convert with `to_f32`), and no
-  half-precision or other widths. Maps keyed by `float` or `f32` do not
-  verify (NaN breaks the key order's invariant).
+  half-precision or other widths.
 - **Random numbers** come from one shared state: with several tasks
   drawing, a seed fixes the stream but not which task gets which number.
 
@@ -332,8 +338,9 @@ See [Collections](language/collections.md),
   (swap-with-last).
 - What is proved depends on the element types: maps and sets state
   sortedness and membership only for int and simple-enum keys and
-  int/bool/simple-enum values; with float, text or record keys only
-  sizes are proved. `map_get`/`hashmap_get`/`vec_try_get` state the
+  int/bool/simple-enum values; with text or record keys only sizes are
+  proved (float keys do not verify at all: [Integers and
+  floats](#integers-and-floats)). `map_get`/`hashmap_get`/`vec_try_get` state the
   value inside `Some` only for int/bool/float/simple-enum values; for
   text and array values only lengths, for records nothing. A hash map
   states its key set, values and exact size changes (`hashmap_dom`,
@@ -369,8 +376,9 @@ See [Collections](language/collections.md),
   (unless it is NaN), not properties that need the value of a product
   of unknown floats or of trigonometry. Not proved: that
   `vec3_normalize` gives length 1, what rotations and projections do
-  beyond their fixed entries, `mat4_perspective`'s depth entries (the
-  checker cannot rule out that `near - far` rounds to 0), anything about
+  beyond their fixed entries and bounds, `mat4_perspective`'s focal
+  length and depth values (only their sign; rounding is not known to be
+  symmetric under negation), anything about
   `mat4_determinant`, `mat4_adjugate` and `mat4_inverse` (test with
   `mat4_near`), and `identity * m == m` for a whole matrix of unknown
   entries (it is proved per column and for known entries; the 64

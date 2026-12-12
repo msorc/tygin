@@ -301,7 +301,11 @@ Page: [Networking](language/network.md).
 `exp`, `log`, `sin`, `cos`, `tan`, `atan2(y, x)`, `pi()`. In contracts,
 floats compare as IEEE (`requires x >= 0.0 && !is_nan(y)`), and
 `to_float`, `to_int`, `is_nan`, `is_finite`, `sqrt`, `floor`, `ceil`,
-`fabs`, `round` may be used; `pow` ... `atan2` give no facts. Float
+`fabs`, `round`, `pi` may be used. `pow`, `exp`, `log`, `tan` give no
+facts; `sin(x)`, `cos(x)` are in -1..1 (NaN exactly for a non-finite
+`x`) and `atan2(y, x)` in -pi..pi rounded to the width (NaN exactly for
+a NaN argument). For finite `a`, `b`: `a - b == 0.0` exactly when `a ==
+b` ([ranges](language/floats.md#ranges-of-sin-cos-and-atan2)). Float
 fields and payloads carry their values: `r.x`, `old(p.x)`, `b.pos.x`,
 `s.r` of a payload and `o.value` of an `option[float]` name them in
 contracts and record invariants (array elements are not tracked). Pages:
@@ -311,7 +315,8 @@ contracts and record invariants (array elements are not tracked). Pages:
 f32: `to_f32(x)` (a float or an int, rounded to the nearest f32),
 `to_float(x)` of an f32 (exact), `to_int(x)`; the operators, `is_nan`,
 `is_finite` and the math built-ins (not `pi()`) take f32s and return
-f32s; in contracts too. Page: [f32](language/floats.md#f32-32-bit-floats).
+f32s; in contracts too (the same ranges and subtraction fact;
+`atan2`'s bound is `to_f32(pi())`). Page: [f32](language/floats.md#f32-32-bit-floats).
 
 ### Fixed-width integers
 

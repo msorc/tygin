@@ -78,6 +78,20 @@ fn within(a: vec3, b: vec3, radius: float) -> bool requires radius >= 0.0 {
   d2 <= radius * radius
 }
 
+// cos and sin of a finite angle are in -1..1, so a rotation's entries
+// are too: a compass needle stays on a 21-column line.
+fn needle(angle: float) -> (col: int)
+  requires is_finite(angle)
+  ensures 0 <= col && col <= 20
+= to_int(10.0 + 10.0 * mat4_rotation_z(angle).c0.x)
+
+// near - far of two different finite numbers is not 0, so the depth
+// entries of a projection are numbers, not above 0.
+fn projection(near: float, far: float) -> (r: mat4)
+  requires 0.0 < near && near < far && is_finite(far)
+  ensures r.c2.z <= 0.0 && r.c3.z <= 0.0 && r.c2.w == -1.0
+= mat4_perspective(pi() / 3.0, 16.0 / 9.0, near, far)
+
 test fn vector_basics() {
   let a = vec3_new(1.0, 2.0, 3.0);
   let b = vec3_new(4.0, 5.0, 6.0);
@@ -235,7 +249,7 @@ fn show_camera() {
   let up = vec3_new(0.0, 1.0, 0.0);
   match mat4_look_at(eye, vec3_zero(), up) {
     Some(view) => {
-      let proj = mat4_perspective(pi() / 3.0, 16.0 / 9.0, 0.1, 100.0);
+      let proj = projection(0.1, 100.0);
       match mat4_project(mat4_mul(proj, view), vec3_new(1.0, 0.0, 0.0)) {
         Some(ndc) => println(f"screen ({ndc.x:.4}, {ndc.y:.4}), depth {ndc.z:.4}"),
         None => println("behind the camera"),
@@ -255,6 +269,7 @@ fn show_player() {
   println(within(p, vec3_new(10.0, 0.0, 7.0), 0.5));
   let d = direction(p, p, vec3_new(1.0, 0.0, 0.0));
   println(f"direction ({d.x}, {d.y}, {d.z})");
+  println(f"needle at column {needle(0.0)}");
 }
 
 fn main() {

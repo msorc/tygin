@@ -1,0 +1,8 @@
+// expect: cannot prove: s * s + c * c <= 1.0
+// sin and cos have ranges only, and nothing relates them.
+fn circle(x: float) requires is_finite(x) {
+  let s = sin(x);
+  let c = cos(x);
+  assert s * s + c * c <= 1.0;
+}
+fn main() { circle(1.0); }
