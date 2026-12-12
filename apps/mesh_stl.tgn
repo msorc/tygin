@@ -1,0 +1,569 @@
+// A small CAD job: build an indexed triangle mesh, move it with a matrix,
+// measure it, write it as a binary STL file and read that file back
+// without trusting it. Run with a path to keep the file:
+//   tygin run apps/mesh_stl.tgn -- ring.stl
+// Without one the file is a temporary that is removed again.
+//
+// Proved: every index names a vertex, every byte of the file is written
+// and read in bounds, the file has 84 + 50 * triangles bytes and says so
+// in its count, nothing overflows. Not proved, but tested: the shapes are
+// closed and turned outward, and the measures are close to the formulas.
+import "std/vec3f"
+import "std/mat4f"
+import "std/hashmap"
+
+// ---- The mesh ----
+
+spec fn indices_ok(s: seq(int), nv: int) -> bool =
+  forall k {s[k]} :: 0 <= k && k < len(s) ==> s[k] < nv
+
+// nv vertices and ni / 3 triangles; triangle t has the corners idx[3t],
+// idx[3t + 1], idx[3t + 2], counterclockwise seen from outside.
+type mesh(nv, ni)
+  requires 0 <= nv && nv <= 0xffff_ffff && 0 <= ni && ni % 3 == 0 && ni <= 0xffff_ffff && indices_ok(idx[0..ni], nv)
+{
+  verts: arr(vec3f, nv),
+  idx: arr(u32, ni),
+}
+
+impl mesh {
+  fn mesh_new(verts: arr(vec3f, nv), idx: arr(u32, ni)) -> mesh(nv, ni)
+    requires nv <= 0xffff_ffff && ni % 3 == 0 && ni <= 0xffff_ffff && indices_ok(idx[0..ni], nv)
+  = mesh { verts: verts, idx: idx }
+}
+
+// Corner c (0, 1 or 2) of triangle t.
+fn corner(m: &mesh(nv, ni), t: int, c: int) -> vec3f
+  requires 0 <= t && t < ni / 3 && 0 <= c && c < 3
+= m.verts[m.idx[3 * t + c]]
+
+// ---- Shapes ----
+
+// Makes triangles 2q and 2q + 1 the two halves of the quad a, b, c, d.
+// Good indices stay good: that is all a shape's loop has to carry.
+fn put_quad(idx: &arr(u32, ni), q: int, nv: int, a: u32, b: u32, c: u32, d: u32)
+  requires 0 <= q && 6 * q + 6 <= ni && ni <= 0xffff_ffff
+  requires a < nv && b < nv && c < nv && d < nv && indices_ok(idx[0..ni], nv)
+  ensures indices_ok(idx[0..ni], nv)
+{
+  idx[6 * q] = a;
+  idx[6 * q + 1] = b;
+  idx[6 * q + 2] = c;
+  idx[6 * q + 3] = a;
+  idx[6 * q + 4] = c;
+  idx[6 * q + 5] = d;
+}
+
+// The box from (0, 0, 0) to (w, d, h). Vertex x + 2y + 4z is the corner
+// at the far side of each axis whose digit is 1.
+fn box(w: f32, d: f32, h: f32) -> mesh(8, 36)
+  requires w > 0.0f32 && d > 0.0f32 && h > 0.0f32
+{
+  let v = arr_new(8, vec3f_zero());
+  for i in 0..8 {
+    let x = if i & 1 != 0 { w } else { 0.0f32 };
+    let y = if i & 2 != 0 { d } else { 0.0f32 };
+    let z = if i & 4 != 0 { h } else { 0.0f32 };
+    v[i] = vec3f_new(x, y, z);
+  }
+  let idx = arr_new[T = u32](36, 0);
+  put_quad(idx, 0, 8, 0, 2, 3, 1);  // bottom
+  put_quad(idx, 1, 8, 4, 5, 7, 6);  // top
+  put_quad(idx, 2, 8, 0, 1, 5, 4);  // front
+  put_quad(idx, 3, 8, 2, 6, 7, 3);  // back
+  put_quad(idx, 4, 8, 0, 4, 6, 2);  // left
+  put_quad(idx, 5, 8, 1, 3, 7, 5);  // right
+  mesh_new(v, idx)
+}
+
+// The vertex at step i around the ring and j around the tube.
+fn grid_at(i: int, j: int, rings: int, sides: int) -> (r: u32)
+  requires 0 <= i && i < rings && rings <= 10_000
+  requires 0 <= j && j < sides && sides <= 10_000
+  ensures r == i * sides + j && r < rings * sides
+{
+  assert i * sides <= (rings - 1) * sides;
+  i * sides + j
+}
+
+fn next(i: int, n: int) -> (r: int)
+  requires 0 <= i && i < n && n <= 10_000
+  ensures 0 <= r && r < n
+= if i + 1 < n { i + 1 } else { 0 }
+
+// A torus around the z axis: a tube of radius 'minor' whose middle is at
+// distance 'major' from the axis. Both directions wrap around.
+fn torus(major: f32, minor: f32, rings: int, sides: int) -> mesh(rings * sides, 6 * (rings * sides))
+  requires 0.0f32 < minor && minor < major
+  requires 3 <= rings && rings <= 10_000 && 3 <= sides && sides <= 10_000
+{
+  let nv = rings * sides;
+  let v = arr_new(nv, vec3f_zero());
+  let idx = arr_new[T = u32](6 * nv, 0);
+  let du = 2.0 * pi() / to_float(rings);
+  let dv = 2.0 * pi() / to_float(sides);
+  for i in 0..rings invariant indices_ok(idx[0..6 * nv], nv) {
+    let u = to_float(i) * du;
+    let i1 = next(i, rings);
+    for j in 0..sides invariant indices_ok(idx[0..6 * nv], nv) {
+      let w = to_float(j) * dv;
+      let r = to_float(major) + to_float(minor) * cos(w);
+      let at = grid_at(i, j, rings, sides);
+      v[at] = vec3f_new(to_f32(r * cos(u)), to_f32(r * sin(u)), to_f32(to_float(minor) * sin(w)));
+      let j1 = next(j, sides);
+      put_quad(idx, at, nv, at, grid_at(i1, j, rings, sides), grid_at(i1, j1, rings, sides), grid_at(i, j1, rings, sides));
+    }
+  }
+  mesh_new(v, idx)
+}
+
+// ---- Moving and measuring ----
+
+// Moves every vertex by t, in place. A mirroring t (negative determinant)
+// would turn the mesh inside out.
+fn transform(m: &mesh(nv, ni), t: mat4f) {
+  for i in 0..nv {
+    m.verts[i] = mat4f_mul_point(t, m.verts[i]);
+  }
+}
+
+// The outward unit normal of triangle t, or zero if it has no area.
+fn normal(m: &mesh(nv, ni), t: int) -> vec3f
+  requires 0 <= t && t < ni / 3
+{
+  let a = corner(m, t, 0);
+  let n = vec3f_cross(vec3f_sub(corner(m, t, 1), a), vec3f_sub(corner(m, t, 2), a));
+  match vec3f_try_normalize(n) { Some(u) => u, None => vec3f_zero() }
+}
+
+// The smallest box around the vertices: its low and its high corner.
+fn bounds(m: &mesh(nv, ni)) -> (vec3f, vec3f) requires nv > 0 {
+  var lo = m.verts[0];
+  var hi = lo;
+  for i in 1..nv {
+    lo = vec3f_min(lo, m.verts[i]);
+    hi = vec3f_max(hi, m.verts[i]);
+  }
+  (lo, hi)
+}
+
+// The sums are doubles: thousands of small f32 terms would lose digits.
+fn area(m: &mesh(nv, ni)) -> float {
+  var sum = 0.0;
+  for t in 0..ni / 3 {
+    let a = corner(m, t, 0);
+    let n = vec3f_cross(vec3f_sub(corner(m, t, 1), a), vec3f_sub(corner(m, t, 2), a));
+    sum = sum + to_float(vec3f_length(n));
+  }
+  sum / 2.0
+}
+
+// The enclosed volume: the signed volumes of the tetrahedra between the
+// origin and each triangle add up to it when the mesh is closed. It is
+// negative when the triangles face inward.
+fn volume(m: &mesh(nv, ni)) -> float {
+  var sum = 0.0;
+  for t in 0..ni / 3 {
+    let n = vec3f_cross(corner(m, t, 1), corner(m, t, 2));
+    sum = sum + to_float(vec3f_dot(corner(m, t, 0), n));
+  }
+  sum / 6.0
+}
+
+// Edge e of the mesh goes from corner e to the next corner of its
+// triangle; as one number, from * nv + to (or to * nv + from).
+fn edge_key(m: &mesh(nv, ni), e: int, back: bool) -> int
+  requires 0 <= e && e < ni && nv <= 0x7fff_ffff
+{
+  let a = m.idx[e];
+  let b = m.idx[if e % 3 == 2 { e - 2 } else { e + 1 }];
+  assert a * nv <= (nv - 1) * nv && b * nv <= (nv - 1) * nv;
+  if back { b * nv + a } else { a * nv + b }
+}
+
+// Tells whether the mesh is closed: no edge is used twice in the same
+// direction, and each is also used the other way around.
+fn is_closed(m: &mesh(nv, ni)) -> bool requires nv <= 0x7fff_ffff {
+  var edges = hashmap_new(0, true);
+  var ok = true;
+  for e in 0..ni invariant edges.n <= e {
+    let k = edge_key(m, e, false);
+    ok = ok && !hashmap_has(edges, k);
+    edges = hashmap_insert(edges, k, true);
+  }
+  for e in 0..ni {
+    ok = ok && hashmap_has(edges, edge_key(m, e, true));
+  }
+  free(edges);
+  ok
+}
+
+// ---- Binary STL: 80 bytes of header, a u32 count, 50 bytes a triangle ----
+
+// The little-endian u32 at s[at].
+spec fn le32(s: seq(int), at: int) -> int =
+  s[at] + 256 * s[at + 1] + 65536 * s[at + 2] + 16777216 * s[at + 3]
+
+fn put_u32(buf: &arr(u8, n), at: int, x: u32)
+  requires 0 <= at && at + 4 <= n
+  ensures le32(buf[0..n], at) == x
+{
+  buf[at] = wrap_u8(x);
+  buf[at + 1] = wrap_u8(x / 256);
+  buf[at + 2] = wrap_u8(x / 65536);
+  buf[at + 3] = wrap_u8(x / 16777216);
+}
+
+fn put_vec(buf: &arr(u8, n), at: int, v: vec3f)
+  requires 0 <= at && at + 12 <= n
+{
+  put_u32(buf, at, f32_bits(v.x));
+  put_u32(buf, at + 4, f32_bits(v.y));
+  put_u32(buf, at + 8, f32_bits(v.z));
+}
+
+// The whole file. Its size is in the type, its count in the ensures; the
+// 2 attribute bytes that end a triangle stay 0.
+fn stl_bytes(m: &mesh(nv, ni)) -> (buf: arr(u8, 84 + 50 * (ni / 3)))
+  ensures le32(buf[0..84 + 50 * (ni / 3)], 80) == ni / 3
+{
+  let nt = ni / 3;
+  let buf = arr_new[T = u8](84 + 50 * nt, 0);
+  let name = text_of("binary STL from tygin");  // must not start with "solid"
+  for i, b in name {
+    buf[i] = b;
+  }
+  free(name);
+  for t in 0..nt {
+    let at = 84 + 50 * t;
+    put_vec(buf, at, normal(m, t));
+    for c in 0..3 {
+      put_vec(buf, at + 12 + 12 * c, corner(m, t, c));
+    }
+  }
+  put_u32(buf, 80, nt);
+  buf
+}
+
+enum stl_error {
+  CannotOpen(code: int),
+  TooShort(size: int),                   // no room for the header
+  WrongSize(size: int, triangles: int),  // the count does not fit the size
+  TooBig,
+  NotFinite(triangle: int),
+}
+
+fn get_u32(s: &text(n), at: int) -> (r: u32)
+  requires 0 <= at && at + 4 <= n
+  ensures r == le32(s[0..n], at)
+= s[at] + 256 * s[at + 1] + 65536 * s[at + 2] + 16777216 * s[at + 3]
+
+fn get_vec(s: &text(n), at: int) -> vec3f requires 0 <= at && at + 12 <= n =
+  vec3f_new(f32_from_bits(get_u32(s, at)), f32_from_bits(get_u32(s, at + 4)), f32_from_bits(get_u32(s, at + 8)))
+
+fn all_finite(v: vec3f) -> bool =
+  is_finite(v.x) && is_finite(v.y) && is_finite(v.z)
+
+// Reads a file's bytes. STL has no shared vertices, so each triangle gets
+// three of its own. The stored normals must be finite, and are dropped.
+// A mesh comes out only if the size is right for its triangles (proved).
+fn stl_parse(s: &text(n)) -> (r: result[mesh, stl_error])
+  ensures r == Ok ==> n == 84 + 50 * (len(r.value.idx) / 3)
+{
+  if n < 84 {
+    Err(TooShort(n))
+  } else {
+    let nt = get_u32(s, 80);
+    if n != 84 + 50 * nt {
+      Err(WrongSize(n, nt))
+    } else if nt > 0x5555_5555 {
+      Err(TooBig)  // more than 2^32 - 1 vertices
+    } else {
+      let v = arr_new(3 * nt, vec3f_zero());
+      let idx = arr_new[T = u32](3 * nt, 0);
+      var bad = -1;
+      for t in 0..nt invariant indices_ok(idx[0..3 * t], 3 * nt) {
+        let at = 84 + 50 * t;
+        var fine = all_finite(get_vec(s, at));
+        for c in 0..3 invariant indices_ok(idx[0..3 * t + c], 3 * nt) {
+          let p = get_vec(s, at + 12 + 12 * c);
+          fine = fine && all_finite(p);
+          v[3 * t + c] = p;
+          idx[3 * t + c] = 3 * t + c;
+        }
+        if !fine && bad < 0 {
+          bad = t;
+        }
+      }
+      if bad >= 0 {
+        free(v);
+        free(idx);
+        Err(NotFinite(bad))
+      } else {
+        Ok(mesh_new(v, idx))
+      }
+    }
+  }
+}
+
+// ---- Files ----
+
+// Files take texts, so the bytes are copied once more on the way out.
+fn stl_write(path: &text(k), m: &mesh(nv, ni)) -> bool {
+  let buf = stl_bytes(m);
+  let bytes = bytes_to_text(buf);
+  free(buf);
+  let ok = match open_write(path) {
+    OpenFailed(_) => false,
+    Opened(f) => {
+      let wrote = write_text(f, bytes);
+      close_file(f) && wrote
+    }
+  };
+  free(bytes);
+  ok
+}
+
+// The rest of f, at most about 'max' bytes; None if there is more.
+fn slurp(f: &file, max: int) -> option[text] {
+  var buf = text_of("");
+  var more = true;
+  while more && len(buf) <= max {
+    match read_text(f, 65536) {
+      Data(c) => {
+        buf = append_text(buf, c);
+        free(c);
+      }
+      Closed => {
+        more = false;
+      }
+    }
+  }
+  if more {
+    free(buf);
+    None
+  } else {
+    Some(buf)
+  }
+}
+
+fn stl_read(path: &text(k)) -> result[mesh, stl_error] {
+  match open_read(path) {
+    OpenFailed(code) => Err(CannotOpen(code)),
+    Opened(f) => {
+      let all = slurp(f, 1_000_000_000);
+      close_file(f);
+      match all {
+        None => Err(TooBig),
+        Some(s) => {
+          let r = stl_parse(s);
+          free(s);
+          r
+        }
+      }
+    }
+  }
+}
+
+// ---- The program ----
+
+fn report(name: str, m: &mesh(nv, ni)) {
+  println(f"{name}: {nv} vertices, {ni / 3} triangles");
+  if nv > 0 {
+    let (lo, hi) = bounds(m);
+    println(f"  from ({lo.x:.2}, {lo.y:.2}, {lo.z:.2}) to ({hi.x:.2}, {hi.y:.2}, {hi.z:.2})");
+  }
+  println(f"  area {area(m):.2}, volume {volume(m):.2}");
+}
+
+// A ring of radius 20 and thickness 10, tilted and lifted.
+fn ring() -> mesh(4608, 27648) {
+  let m = torus(20.0f32, 5.0f32, 96, 48);
+  let tilt = mat4f_rotation_x(to_f32(pi() / 6.0));
+  let lift = mat4f_translation(vec3f_new(0.0f32, 0.0f32, 15.0f32));
+  transform(m, mat4f_mul(lift, tilt));
+  m
+}
+
+fn round_trip(path: &text(k), m: &mesh(nv, ni)) {
+  if stl_write(path, m) {
+    match file_info(path) {
+      Info(size, _, _) => println(f"wrote {size} bytes"),
+      InfoFailed(code) => println(f"cannot stat the file, errno {code}"),
+    }
+    match stl_read(path) {
+      Ok(r) => {
+        report("read back", r);
+        free(r);
+      }
+      Err(e) => println(f"rejected: {e}"),
+    }
+  } else {
+    println("cannot write the file");
+  }
+}
+
+fn main() {
+  let b = box(2.0f32, 3.0f32, 4.0f32);
+  report("box", b);
+  free(b);
+  let m = ring();
+  report("ring", m);
+  if arg_count() > 1 {
+    let path = arg(1);
+    round_trip(path, m);
+    free(path);
+  } else {
+    let path = f"/tmp/tygin_mesh_{process_id()}.stl";
+    round_trip(path, m);
+    remove_file(path);
+    free(path);
+  }
+  free(m);
+}
+
+// ---- Tests ----
+
+fn stl_text(m: &mesh(nv, ni)) -> text(84 + 50 * (ni / 3)) {
+  let buf = stl_bytes(m);
+  let t = bytes_to_text(buf);
+  free(buf);
+  t
+}
+
+// |got / want - 1| <= eps
+fn close_to(got: float, want: float, eps: float) -> bool =
+  fabs(got - want) <= eps * fabs(want)
+
+test fn stl_size_and_count() {
+  let m = box(1.0f32, 1.0f32, 1.0f32);
+  let buf = stl_bytes(m);
+  assert len(buf) == 684;  // 84 + 50 * 12, known before it runs
+  expect_eq(len(buf), 684);
+  expect_eq(buf[80], 12);
+  expect_eq(buf[81] + buf[82] + buf[83], 0);
+  expect_eq(buf[84 + 8 + 3], 0xbf);  // the bottom's normal is (0, 0, -1)
+  expect_eq(buf[84 + 8 + 2], 0x80);
+  expect_eq(buf[132] + buf[133], 0);
+  free(buf);
+  free(m);
+}
+
+test fn box_is_exact() {
+  let m = box(2.0f32, 3.0f32, 4.0f32);
+  expect_eq(area(m), 52.0);
+  expect_eq(volume(m), 24.0);
+  expect(is_closed(m));
+  transform(m, mat4f_translation(vec3f_new(-1.0f32, 5.0f32, 0.5f32)));
+  expect_eq(area(m), 52.0);
+  expect_eq(volume(m), 24.0);
+  let (lo, hi) = bounds(m);
+  expect_eq(lo, vec3f_new(-1.0f32, 5.0f32, 0.5f32));
+  expect_eq(hi, vec3f_new(1.0f32, 8.0f32, 4.5f32));
+  free(m);
+}
+
+// Area 4 pi^2 R r and volume 2 pi^2 R r^2. The flat facets cut corners,
+// so both come out a little low, and closer with more of them.
+test fn torus_near_the_formulas() {
+  let want_area = 4.0 * pi() * pi() * 20.0 * 5.0;
+  let want_volume = 2.0 * pi() * pi() * 20.0 * 25.0;
+  let m = ring();
+  expect(is_closed(m));
+  expect(volume(m) > 0.0);
+  expect(close_to(area(m), want_area, 0.005) && area(m) < want_area);
+  expect(close_to(volume(m), want_volume, 0.005) && volume(m) < want_volume);
+  free(m);
+  let fine = torus(20.0f32, 5.0f32, 400, 200);
+  expect(close_to(area(fine), want_area, 0.0005));
+  expect(close_to(volume(fine), want_volume, 0.0005));
+  free(fine);
+}
+
+test fn holes_and_twists_are_found() {
+  let m = box(1.0f32, 1.0f32, 1.0f32);
+  let b = m.idx[1];
+  m.idx[1] = m.idx[2];
+  m.idx[2] = b;
+  expect(!is_closed(m));  // triangle 0 faces inward now
+  m.idx[2] = m.idx[0];
+  expect(!is_closed(m));
+  free(m);
+}
+
+test fn round_trip_keeps_every_bit() {
+  let m = ring();
+  let s = stl_text(m);
+  match stl_parse(s) {
+    Ok(r) => {
+      expect_eq(len(r.idx), len(m.idx));
+      expect_eq(area(r), area(m));
+      expect_eq(volume(r), volume(m));
+      let again = stl_text(r);  // normals too: computed from equal corners
+      expect(again == s);
+      free(again);
+      free(r);
+    }
+    Err(_) => expect(false),
+  }
+  free(s);
+  free(m);
+}
+
+test fn bad_input_is_rejected() {
+  let m = box(1.0f32, 1.0f32, 1.0f32);
+  let buf = stl_bytes(m);
+  free(m);
+  let whole = bytes_to_text(buf);
+  let head = slice(whole, 0, 83);
+  expect_eq(verdict(head), 1);
+  let cut = slice(whole, 0, 683);
+  expect_eq(verdict(cut), 2);
+  buf[80] = 13;
+  let count = bytes_to_text(buf);
+  expect_eq(verdict(count), 2);
+  buf[83] = 255;  // a count of billions: no overflow, no huge array
+  let huge = bytes_to_text(buf);
+  expect_eq(verdict(huge), 2);
+  buf[80] = 12;
+  buf[83] = 0;
+  put_u32(buf, 84 + 50 * 7 + 12, 0x7fc0_0000);  // a NaN in triangle 7
+  let nan = bytes_to_text(buf);
+  expect_eq(verdict(nan), 107);
+  expect_eq(verdict(whole), 0);
+  free(whole);
+  free(head);
+  free(cut);
+  free(count);
+  free(huge);
+  free(nan);
+  free(buf);
+}
+
+// What stl_parse says, as a number: 0 for a mesh, 100 + t for triangle t.
+fn verdict(s: &text(n)) -> int {
+  match stl_parse(s) {
+    Ok(m) => {
+      free(m);
+      0
+    }
+    Err(e) => match e {
+      TooShort(_) => 1,
+      WrongSize(_, _) => 2,
+      NotFinite(t) => if 0 <= t && t < 1000 { 100 + t } else { -1 },
+      _ => -1,
+    }
+  }
+}
+
+test fn missing_file() {
+  let path = text_of("/nonexistent/tygin.stl");
+  match stl_read(path) {
+    Ok(m) => {
+      expect(false);
+      free(m);
+    }
+    Err(e) => expect(e == CannotOpen(2)),
+  }
+  free(path);
+}

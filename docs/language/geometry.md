@@ -449,6 +449,19 @@ bounds, with no check at run time, and each write to `m.idx` proves the
 invariant again. [`examples/mesh.tgn`](../../examples/mesh.tgn) does
 this, and has `indices_fit`, which checks indices that come from a file.
 
+## A whole program: a mesh written as STL
+
+[`apps/mesh_stl.tgn`](../../apps/mesh_stl.tgn) builds a box and a torus as
+indexed triangle meshes (`arr(vec3f, nv)` and `arr(u32, ni)`, with the
+invariant that every index names a vertex), moves the torus with a
+`mat4f`, computes normals, bounds, area and volume, writes a binary STL
+file and reads it back. Proved: every index and every byte offset is in
+bounds, the file has `84 + 50 * triangles` bytes and stores that count,
+nothing overflows, and a file is accepted only if its size fits its
+count. Tested, not proved: the shapes are closed and turned outward, and
+area and volume are close to the formulas. Run it with a path to keep
+the file: `tygin run apps/mesh_stl.tgn -- ring.stl`.
+
 ## What is not proved
 
 The checker knows the result of `x * y` for unknown `x` and `y` only

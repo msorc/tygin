@@ -46,6 +46,7 @@ go build -o tygin ./cmd/tygin
 ./tygin run apps/inventory.tgn        # qualified imports: import "lib/stock" as stock
 ./tygin test examples/testing.tgn       # run the file's `test fn`s
 ./tygin bench examples/kernels.tgn   # time the file's `bench fn`s (ns/op)
+./tygin run apps/mesh_stl.tgn -- ring.stl  # a torus as a binary STL file, sizes and offsets proved
 ./tygin fmt -check apps/scores.tgn    # canonical formatting (tygin fmt FILE rewrites)
 ./tygin lsp                             # language server for your editor
 tests/run.sh                            # examples + rejection tests
