@@ -425,6 +425,8 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   [references/patterns.md](references/patterns.md#collections-vec-map-set-deque).
 - **C libraries**: `extern fn f(x: int) -> (r: int) requires P ensures Q
   = "c_symbol"` binds a C function (requires proved, ensures trusted);
+  `writes a, b` names the `&arr` params C may change (images, meshes,
+  out-params as `&arr(i32, 1)`): contents are forgotten, length kept;
   `extern type session drop "session_close"` is a linear handle;
   `extern struct vec2 { x: f32, y: f32 }` is a C struct by value
   (copyable; int fields are indices: `ensures r.quot * d + r.rem == n`;

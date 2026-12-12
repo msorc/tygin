@@ -7,9 +7,11 @@ package check
 // every call like any function's, and its 'ensures' is assumed after
 // the call without proof, like an axiom's. It is trusted to terminate
 // (it is never part of a recursive group: it calls nothing in Tygin),
-// to keep its contract, and not to write what it borrows. It is a
-// runtime function, so erased code (lemmas, asserts, specs) cannot call
-// it.
+// to keep its contract, and not to write what it borrows, except the
+// arrays its 'writes a, b' clause names (checkWrites): those have
+// unknown contents after the call, as if a Tygin function had written
+// them (computeWrites, loop.go). It is a runtime function, so erased
+// code (lemmas, asserts, specs) cannot call it.
 //
 // 'extern type session drop "session_close"' declares an opaque handle (a C
 // pointer): linear like a file, borrowed with '&session', used up by
@@ -81,6 +83,7 @@ func (c *checker) checkExtern(d *syntax.FnDecl) {
 				Note(externNote))
 		}
 	}
+	checkWrites(d)
 	if d.Ret == nil {
 		return
 	}
@@ -98,6 +101,68 @@ func (c *checker) checkExtern(d *syntax.FnDecl) {
 	}
 	throw(diag.Errorf(d.Ret.Tys[0].TPos(), "extern fn '%s' cannot return %s", d.Name, syntax.TypeString(d.Ret.Tys[0])).
 		Note(externNote))
+}
+
+// checkWrites checks the 'writes' clause of an extern fn: each name is
+// a parameter that borrows an array.
+func checkWrites(d *syntax.FnDecl) {
+	seen := map[string]bool{}
+	for _, w := range d.Writes {
+		if seen[w.Name] {
+			errf(w.Pos, "'writes' names '%s' twice", w.Name)
+		}
+		seen[w.Name] = true
+		var ty syntax.TypeExpr
+		for _, p := range d.Params {
+			if p.Name == w.Name {
+				ty = p.Ty
+			}
+		}
+		if ty == nil {
+			throw(diag.Errorf(w.Pos, "'writes' names '%s', which is not a parameter of '%s'", w.Name, d.Name).
+				Note("name the borrowed array parameters that the C function fills or changes"))
+		}
+		r, ref := ty.(*syntax.TRef)
+		if ref {
+			if _, ok := r.Inner.(*syntax.TArr); ok {
+				continue
+			}
+		}
+		err := diag.Errorf(w.Pos, "'writes' needs a borrowed array, but '%s' is %s", w.Name, syntax.TypeString(ty))
+		switch ty.(type) {
+		case *syntax.TArr:
+			err.Note("an array passed by value moves into C, which owns it and may write it: borrow it with '&%s', or remove the name", syntax.TypeString(ty))
+		case *syntax.TRef:
+			if n, ok := r.Inner.(*syntax.TNamed); ok && n.Name == "text" {
+				err.Note("a text does not change in place: let C fill a buffer of bytes, '%s: &arr(u8, n)'", w.Name)
+				break
+			}
+			err.Note("to get a single value back, pass an array of one element: '%s: &arr(i32, 1)'", w.Name)
+		default:
+			err.Note("to get a single value back, pass an array of one element: '%s: &arr(i32, 1)'", w.Name)
+		}
+		throw(err)
+	}
+	arrays := map[string]bool{} // the borrowed ones
+	for _, p := range d.Params {
+		if r, ok := p.Ty.(*syntax.TRef); ok {
+			_, arrays[p.Name] = r.Inner.(*syntax.TArr)
+		}
+	}
+	// 'a[0] == old(a)[0] + 1' about an array that keeps its contents is
+	// false, and a false 'ensures' would prove anything at the calls.
+	for _, q := range d.Ensures {
+		walkExpr(q, func(x syntax.Expr) {
+			c, ok := x.(*syntax.CallE)
+			if !ok || c.Name != "old" || len(c.Args) != 1 {
+				return
+			}
+			if v := rootVar(c.Args[0]); v != nil && arrays[v.Name] && !seen[v.Name] {
+				throw(diag.Errorf(c.Pos, "'old(%s)' in an extern fn that does not say it writes '%s'", v.Name, v.Name).
+					Note("add 'writes %s' if the C function changes it; without the clause the contents stay the same, so write '%s'", v.Name, v.Name))
+			}
+		})
+	}
 }
 
 // externParam tells whether t may be a parameter of an extern fn.

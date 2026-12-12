@@ -1,0 +1,17 @@
+// expect: writing 's.pts' may break the invariant of 's' (score)
+// C may break the record's invariant, and no 'ensures' says it does not.
+extern fn fill(a: &arr(int, n)) writes a = "c_fill"
+
+type score(n)
+  requires n > 0 && pts[0] >= 0
+{
+  pts: arr(int, n),
+}
+
+impl score {
+  fn load(s: &score) { fill(s.pts); }
+}
+
+fn main() {
+  println(1);
+}

@@ -1,0 +1,8 @@
+// expect: 'a' and 'a' overlap, and 'copy' may write 'a'
+extern fn copy(d: &arr(int, n), s: &arr(int, n)) writes d = "c_copy"
+
+fn main() {
+  let a = arr_new(3, 0);
+  copy(a, a);
+  free(a);
+}

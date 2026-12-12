@@ -651,6 +651,19 @@ func (p *parser) decl1() *FnDecl {
 				p.fail(kt, "only one 'decreases' clause is allowed")
 			}
 			d.Decreases = p.measures()
+		case p.peek().Kind == Ident && p.peek().Text == "writes": // a keyword only here
+			kt := p.next()
+			if !d.Extern {
+				panic(bail{diag.Errorf(kt.Pos, "'writes' applies only to 'extern fn'").
+					Note("the checker finds what a Tygin function writes from its body; remove the clause")})
+			}
+			for {
+				n := p.ident("a parameter name after 'writes'")
+				d.Writes = append(d.Writes, WriteName{n.Text, n.Pos})
+				if !p.accept(",") {
+					break
+				}
+			}
 		default:
 			goto body
 		}

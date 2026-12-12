@@ -1,0 +1,3 @@
+// expect: 'writes' names 'a' twice
+extern fn fill(a: &arr(int, n)) writes a, a
+fn main() {}

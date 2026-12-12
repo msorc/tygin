@@ -1,0 +1,4 @@
+// expect: 'old(a)' in an extern fn that does not say it writes 'a'
+// Without 'writes a' this 'ensures' is false, and would prove anything.
+extern fn inc(a: &arr(int, n)) requires n > 0 ensures a[0] == old(a)[0] + 1
+fn main() {}

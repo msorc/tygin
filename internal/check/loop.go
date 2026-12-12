@@ -303,13 +303,22 @@ func (c *checker) writesData(d *syntax.FnDecl, i int) bool {
 // With contents set it finds only the writes that may change tracked
 // contents: a write into an element of an array (a[i][j] = v, or a[i]
 // passed to a writing function) leaves them as they were (rows.go), so
-// it does not count. That set decides the Post of a borrowed parameter.
+// it does not count. An extern fn has no body: its 'writes' clause is
+// where the fixed point starts. That set decides the Post of a borrowed parameter.
 func computeWrites(decls []*syntax.FnDecl, contents bool) map[string][]bool {
 	deep := func(e syntax.Expr) bool { return contents && deepPlace(e) }
 	out := map[string][]bool{}
 	for _, d := range decls {
 		if k := baseName(d.Name); len(out[k]) < len(d.Params) {
 			out[k] = append(out[k], make([]bool, len(d.Params)-len(out[k]))...)
+		}
+		// C code is not seen: an extern fn says what it writes (ffi.go).
+		for _, w := range d.Writes {
+			for i, p := range d.Params {
+				if p.Name == w.Name {
+					out[baseName(d.Name)][i] = true
+				}
+			}
 		}
 	}
 	borrowedArr := func(p syntax.Param) bool {

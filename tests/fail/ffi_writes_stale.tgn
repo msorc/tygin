@@ -1,0 +1,10 @@
+// expect: assertion may not hold
+// C wrote 'a': what was known about its contents is gone.
+extern fn fill(a: &arr(int, n)) writes a = "c_fill"
+
+fn main() {
+  let a = arr_new(3, 0);
+  fill(a);
+  assert a[0] == 0;
+  free(a);
+}

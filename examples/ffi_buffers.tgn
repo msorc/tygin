@@ -1,0 +1,103 @@
+// C that fills Tygin arrays: 'writes' names the borrowed arrays an
+// extern fn may change. After the call the checker knows nothing about
+// their contents but what the 'ensures' says; the length stays. The C
+// side (ffi_buffers_glue.c) stands for an image or model loader.
+link "ffi_buffers_glue.c"
+
+// Out-parameters are arrays of one element.
+extern fn image_size(w: &arr(i32, 1), h: &arr(i32, 1))
+  writes w, h
+  ensures 0 < w[0] && w[0] <= 4096 && 0 < h[0] && h[0] <= 4096
+  = "tg_image_size"
+
+// The buffer's size is proved at the call, so C cannot run past it.
+extern fn image_read(px: &arr(u8, n), w: int, h: int)
+  requires w > 0 && h > 0 && n == w * h * 4
+  writes px
+  = "tg_image_read"
+
+// Returns how many indices it wrote. Their values come from a file, so
+// the contract promises nothing about them.
+extern fn model_indices(idx: &arr(u32, n)) -> (k: int)
+  writes idx
+  ensures 0 <= k && k <= n
+  = "tg_model_indices"
+
+extern fn brighten(px: &arr(u8, n), by: u8)
+  writes px
+  ensures forall i :: 0 <= i && i < n ==> px[i] >= old(px)[i]
+  = "tg_brighten"
+
+// An RGBA image: 4 bytes per pixel.
+type image(w, h)
+  requires 0 < w && w <= 4096 && 0 < h && h <= 4096
+{
+  w: int(w),
+  h: int(h),
+  px: arr(u8, w * h * 4),
+}
+
+impl image {
+  fn image_load() -> image {
+    let pw = arr_new[T = i32](1, 0);
+    let ph = arr_new[T = i32](1, 0);
+    image_size(pw, ph);
+    let w = pw[0];
+    let h = ph[0];
+    free(pw);
+    free(ph);
+    let px = arr_new[T = u8](w * h * 4, 0);
+    image_read(px, w, h);
+    image { w: w, h: h, px: px }
+  }
+}
+
+// The largest index, or -1: what C wrote is checked before it is used.
+fn max_index(idx: &arr(u32, n), k: int) -> (m: int)
+  requires 0 <= k && k <= n
+  ensures forall i :: 0 <= i && i < k ==> idx[i] <= m
+{
+  var m = -1;
+  for i in 0..k
+    invariant forall j :: 0 <= j && j < i ==> idx[j] <= m
+  {
+    if idx[i] > m {
+      m = idx[i];
+    }
+  }
+  m
+}
+
+fn main() {
+  let img = image_load();
+  println(f"{img.w} x {img.h}");
+  println(img.px[0]);
+  brighten(img.px, 100);  // a record's array, changed in place
+  println(img.px[0]);
+  println(img.px[3]);  // saturated
+  free(img);
+
+  let idx = arr_new[T = u32](8, 0);
+  let k = model_indices(idx);
+  let verts = arr_new(4, 1.5);
+  if max_index(idx, k) < 4 {
+    var sum = 0.0;
+    for i in 0..k {
+      sum = sum + verts[idx[i]];  // in bounds: every index was checked
+    }
+    println(sum);
+  } else {
+    println("bad model");
+  }
+  free(verts);
+  free(idx);
+}
+
+test fn c_writes_are_seen() {
+  let px = arr_new[T = u8](4, 250);
+  brighten(px, 3);
+  expect_eq(px[3], 253);
+  brighten(px, 3);
+  expect_eq(px[0], 255);
+  free(px);
+}

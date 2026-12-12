@@ -1,0 +1,12 @@
+// expect: assertion may not hold
+// The write is seen through a Tygin function that passes 'a' on.
+extern fn fill(a: &arr(int, n)) writes a = "c_fill"
+
+fn reset(a: &arr(int, n)) { fill(a); }
+
+fn main() {
+  let a = arr_new(3, 0);
+  reset(a);
+  assert a[0] == 0;
+  free(a);
+}

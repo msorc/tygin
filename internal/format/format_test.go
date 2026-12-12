@@ -107,6 +107,8 @@ extern type h drop "h_free" ;
 extern fn ef(x: int, t: &text(n)) -> (r: int) requires x > 0 ensures r >= x // c
   = "c_ef";
 extern fn eg(c: &h)
+extern fn ew(a: &arr(int, n), b: &arr(u8, n)) ensures a[0] > 0 writes a , // first
+  b requires n > 0 = "c_ew"
 enum E { A, /* inline */ B }
 enum F(ok: bool) { X(int, y: bool) where ok, Z where !ok }
 type t(n) // the type

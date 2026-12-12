@@ -604,6 +604,13 @@ func (p *printer) fnHead(d *syntax.FnDecl) (string, []string) {
 	for _, r := range d.Requires {
 		cl = append(cl, "requires "+p.flatExpr(r))
 	}
+	if len(d.Writes) > 0 {
+		names := make([]string, len(d.Writes))
+		for i, w := range d.Writes {
+			names[i] = w.Name
+		}
+		cl = append(cl, "writes "+strings.Join(names, ", "))
+	}
 	for _, e := range d.Ensures {
 		cl = append(cl, "ensures "+p.flatExpr(e))
 	}
@@ -613,9 +620,21 @@ func (p *printer) fnHead(d *syntax.FnDecl) (string, []string) {
 	return b.String(), cl
 }
 
-func (p *printer) clauseExprs(d *syntax.FnDecl) []syntax.Expr {
-	out := append(append([]syntax.Expr(nil), d.Requires...), d.Ensures...)
-	out = append(out, d.Decreases...)
+// clausePos is where each clause that fnHead returns starts.
+func clausePos(d *syntax.FnDecl) []diag.Pos {
+	var out []diag.Pos
+	for _, e := range d.Requires {
+		out = append(out, e.Info().Pos)
+	}
+	if len(d.Writes) > 0 {
+		out = append(out, d.Writes[0].Pos)
+	}
+	for _, e := range d.Ensures {
+		out = append(out, e.Info().Pos)
+	}
+	if len(d.Decreases) > 0 {
+		out = append(out, d.Decreases[0].Info().Pos)
+	}
 	return out
 }
 
@@ -641,7 +660,7 @@ func (p *printer) ret(r *syntax.Ret) string {
 
 func (p *printer) fnDecl(d *syntax.FnDecl) {
 	head, cl := p.fnHead(d)
-	exprs := p.clauseExprs(d)
+	at := clausePos(d)
 	eq := p.lay.EqBody[d] || (d.Body != nil && !isBlock(d.Body))
 	// Where the body starts, for comments inside the header.
 	bodyPos := p.end(d)
@@ -654,13 +673,13 @@ func (p *printer) fnDecl(d *syntax.FnDecl) {
 		sym = "= " + quote(d.CSym)
 		oneHead += " " + sym
 	}
-	broken := len(cl) > 0 && (!p.fits(oneHead+" {") || p.hasComment(exprs[0].Info().Pos, bodyPos) ||
-		exprs[0].Info().Pos.Line > d.Pos.Line)
+	broken := len(cl) > 0 && (!p.fits(oneHead+" {") || p.hasComment(at[0], bodyPos) ||
+		at[0].Line > d.Pos.Line)
 	if broken {
 		p.write(head)
 		p.indent++
 		for i, c := range cl {
-			p.flush(exprs[i].Info().Pos)
+			p.flush(at[i])
 			p.nl()
 			p.write(c)
 		}

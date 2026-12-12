@@ -452,9 +452,11 @@ See [Concurrency](language/concurrency.md),
 See [Calling C](language/ffi.md).
 
 - `extern fn` contracts are trusted (nothing checks the C side, including
-  that it does not write borrowed arrays or structs or keep borrowed
-  handles). No variadic functions, no unions, no out-parameters or other
-  pointers into C memory (glue that returns a struct), and results
+  that it writes only the borrowed arrays its `writes` clause names, stays
+  within their length and does not keep what it borrows). C always gets
+  an array with its length, so a bare out-parameter (`int *w`) needs
+  glue, and `writes` takes arrays only, not extern structs or texts. No
+  variadic functions, no unions, no pointers into C memory, and results
   cannot be arrays, texts or records. Extern handles have no indices,
   cannot be messages, `var`s or type arguments, and are always live (a C
   `NULL` must be handled by the C side). C writes to stdout bypass

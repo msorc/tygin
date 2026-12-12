@@ -1395,8 +1395,13 @@ is checked and what is trusted is the same split as for lemmas and
 axioms: its `requires` is an obligation at every call, its `ensures` is
 assumed afterwards without proof, it is trusted to terminate (it calls
 no Tygin code, so it never joins a recursive group), and it is trusted
-not to write what it borrows (it has no body, so the write analysis
-finds no writes). Erased code cannot call it. Only types with one fixed
+to write only the borrowed arrays its `writes` clause names. The clause
+is the seed of the write analysis (`computeWrites`), which has no body to
+look at: from there on a C write is like any other, so callers forget
+the contents, keep the length, re-prove record invariants and reject
+overlapping arguments, with no rule of its own. `old(a)` of an array not
+named is an error, since `a[0] == old(a)[0] + 1` would then be false and
+a false `ensures` proves anything. Erased code cannot call it. Only types with one fixed
 C form cross the boundary (int64_t, bool, double, const char *, pointer plus
 length for arrays and texts, void * for handles), and cgen declares the
 C function itself under a private name bound to the symbol with an asm

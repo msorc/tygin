@@ -63,9 +63,51 @@ extern fn hash(x: int) -> (h: int) ensures h == hash_of(x) && h >= 0
 ```
 
 - C must not write what it borrows (`&arr(int, n)`, `&text(n)`): the
-  checker assumes a borrowed array is unchanged by the call.
+  checker assumes a borrowed array is unchanged by the call, unless the
+  extern fn [says it writes it](#c-that-fills-an-array-writes).
 - An extern fn cannot be generic, cannot be inside `impl`, and cannot
   be `main`.
+
+### C that fills an array: `writes`
+
+```tygin
+extern fn image_size(w: &arr(i32, 1), h: &arr(i32, 1))
+  writes w, h
+  ensures 0 < w[0] && w[0] <= 4096 && 0 < h[0] && h[0] <= 4096
+  = "tg_image_size"  // void tg_image_size(int32_t *, int64_t, int32_t *, int64_t)
+
+extern fn image_read(px: &arr(u8, n), w: int, h: int)
+  requires w > 0 && h > 0 && n == w * h * 4
+  writes px
+  = "tg_image_read"  // void tg_image_read(uint8_t *, int64_t, int64_t, int64_t)
+```
+
+`writes a, b` names the borrowed arrays that the C function may change.
+Tygin makes the buffer, so its size is proved at the call, and C fills
+it: an image, a mesh, audio samples, pixels read back from the GPU. The
+call then behaves like one of a Tygin function that writes the array:
+
+- what was known about the **contents is forgotten**, and only the
+  `ensures` says something about the new ones (`old(a)` is the array
+  before the call). The **length stays**;
+- a record whose array is passed (`image_read(img.px, ..)`) must have
+  its invariant again after the call, so state in the `ensures` what it
+  needs, or fill a plain array and build the record once it is checked;
+- the array cannot also be another argument of the same call.
+
+An **out-parameter** is an array of one element, as `w` and `h` above. C
+always gets the length too, so a library function that takes a bare
+`int *` needs a line of glue.
+
+It is trusted that C stays inside `data[0 .. len - 1]`, writes only
+the arrays named, stores valid elements (a `bool` is 0 or 1) and does not
+keep the pointer. Data from a file or a network is not to be trusted:
+leave it out of the `ensures` and test it in Tygin, as
+[`examples/ffi_buffers.tgn`](../../examples/ffi_buffers.tgn) does with the
+indices of a model.
+
+Only borrowed arrays can be named: texts do not change in place (fill an
+`arr(u8, n)`), and a borrowed extern struct stays `const`.
 
 ### Types across the boundary
 
@@ -86,6 +128,7 @@ type has one C representation:
 | `&text(n)` | `const char *data, int64_t len` | two C parameters; `data[len]` is `0` |
 | `text(n)` | `char *data, int64_t len` | C owns the buffer and must `free(data)` |
 | `&arr(int, n)` | `const int64_t *data, int64_t len` | `&arr(bool, n)`: `const bool *`; `&arr(float, n)`: `const double *`; `&arr(f32, n)`: `const float *`; `&arr(u8, n)`: `const uint8_t *` (likewise the other fixed widths) |
+| `&arr(int, n)` named in `writes` | `int64_t *data, int64_t len` | the same types without `const`; C fills it and never frees it |
 | `arr(int, n)` | `int64_t *data, int64_t len` | likewise `bool *`, `double *`; C owns the buffer and must `free(data)` |
 | an extern type, owned or `&` | `void *` | |
 | an extern struct `s` | the struct, by value | [below](#extern-struct) |
@@ -388,8 +431,9 @@ glue next to it yourself.
 ## What is not covered
 
 - No variadic C functions, no C unions, no pointers to C memory other
-  than handles (out-parameters such as `int *w` need a small glue
-  function that returns a struct), and no arrays inside an extern
+  than handles (an out-parameter is an [array of one
+  element](#c-that-fills-an-array-writes), which C gets with its length,
+  so a bare `int *w` needs a small glue function), and no arrays inside an extern
   struct. A callback cannot be a closure, cannot take or return arrays,
   texts or records. Nothing checks
   an extern struct's members against the C header.

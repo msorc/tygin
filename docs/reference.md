@@ -24,6 +24,7 @@ ordinary names):
 | `overflow` | `overflow off`, `overflow warn`, `overflow check` at the top of a file | the file's overflow mode ([Overflow](language/overflow.md#overflow-checking)) |
 | `link` | `link "m"`, `link "glue.c"` at the top of a file | add a C library or C file to the build ([Calling C](language/ffi.md#linking-link)) |
 | `drop` | `extern type h drop "c_free"` | the C function `free(h)` calls ([Calling C](language/ffi.md)) |
+| `writes` | `extern fn fill(a: &arr(u8, n)) writes a` | the borrowed arrays a C function may change ([Calling C](language/ffi.md#c-that-fills-an-array-writes)) |
 | `struct` | `extern struct s { x: f32 }` | a C struct passed by value ([Calling C](language/ffi.md#extern-struct)) |
 | `trait` | `trait Name: Super { fn m(x: &Self) -> int }` | a user-defined bound, with optional supertraits ([Traits](language/traits.md)) |
 | `for` (in `impl`) | `impl Hash for point { ... }`, `impl[T: Hash] Hash for option[T]` | an impl of a trait for a type, or a generic impl ([Traits](language/traits.md#generic-impls)) |
@@ -171,6 +172,7 @@ their length (`len(s)`, `s[i..j]`): `sorted(a[lo..hi])` passes `hi - lo` along.
 | `impl[T: Hash] Hash for option[T] { .. }` | a generic impl, instantiated per covered type; impls may not overlap | [Traits](language/traits.md#generic-impls) |
 | `dyn Tr(x)` | packs `x` (its type has an impl of `Tr`) into a trait object; `m(d)` calls the packed type's impl; `free(d)` | [Traits](language/traits.md#trait-objects) |
 | `extern fn f(x: int) -> int requires P ensures Q = "c_name"` | a C function with a trusted contract | [Calling C](language/ffi.md) |
+| `extern fn f(a: &arr(u8, n)) writes a ensures Q` | C may change the contents of `a`: afterwards only `Q` is known of them; `old(a)` is the array before the call | [Calling C](language/ffi.md#c-that-fills-an-array-writes) |
 | `extern type h drop "c_free"` | an opaque linear C handle | [Calling C](language/ffi.md) |
 | `extern struct s { f: T, .. }` | a C struct passed by value; fields int, nat, fixed widths, u64, bool, float, f32, str or extern structs, in C's order | [Calling C](language/ffi.md#extern-struct) |
 | `extern fn f(cb: fn(int) -> bool) ..` | a callback parameter: a C function pointer; the argument is the name of a top-level fn without `requires` | [Calling C](language/ffi.md#callbacks-c-calling-tygin) |

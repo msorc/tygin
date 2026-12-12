@@ -1,0 +1,5 @@
+// expect: 'writes' applies only to 'extern fn'
+fn fill(a: &arr(int, n)) writes a {
+  for i in 0..n { a[i] = 1; }
+}
+fn main() {}

@@ -49,6 +49,7 @@ Declarations (top level, any order; lemmas may only call earlier lemmas):
 | `import "lib/ints"` / `import "lib/stock" as stock` / `import "std/vec"` / `import "github.com/u/lib/file"` | at file start; path relative to this file; `std/...` is the built-in standard library; a host-name path is a versioned package (`tygin.pkg`, `tygin pkg get`) |
 | `link "m"` / `link "glue.c"` | at file start, with imports: a C library (`-lm`) or a C file (relative to this file) for the build |
 | `extern fn f(x: int) -> (r: int) requires P ensures Q = "c_f"` | a C function: no body, `requires` proved at calls, `ensures` trusted; `= "..."` names the C symbol (default: `f`) |
+| `extern fn f(a: &arr(u8, n)) writes a ensures Q` | C may change `a`'s contents: only `Q` is known of them after the call; the length stays |
 | `extern type session drop "session_close"` | opaque linear C handle (`void *`); `free(c)` calls `session_close` |
 | `checked fn f(...) ...` | unproved indices, divisors and `match` coverage become runtime checks (exit status 4); everything else is proved |
 | `trusted fn f(...) ensures Q { ... }` | a checked fn whose own `ensures` and result indices are not proved (callers trust them); all other obligations proved; `assume P;` allowed only here |
@@ -1581,6 +1582,19 @@ fn main() {
 - The `ensures` is trusted, like an axiom: state only what the C code
   guarantees. Extern fns need no `decreases`, cannot be generic, cannot
   be in `impl`, and cannot be called from asserts, lemmas or specs.
+- C changes a borrowed array only if a `writes` clause names it; leaving
+  it out is unsound. The pointer then has no `const`. Out-parameters are
+  one-element arrays; C also gets the length (1), so a bare `int *` needs
+  glue:
+
+```
+extern fn image_size(w: &arr(i32, 1), h: &arr(i32, 1)) writes w, h
+  ensures w[0] > 0 && h[0] > 0 = "tg_image_size"   // (int32_t *, int64_t, int32_t *, int64_t)
+extern fn image_read(px: &arr(u8, n), w: int, h: int)
+  requires w > 0 && h > 0 && n == w * h * 4 writes px = "tg_image_read"
+```
+
+  Do not promise file contents in the `ensures`: test them in Tygin.
 - Extern handles are linear like files:
 
 ```

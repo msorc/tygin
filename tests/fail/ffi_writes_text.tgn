@@ -1,0 +1,3 @@
+// expect: 'writes' needs a borrowed array, but 't' is &text
+extern fn fill(t: &text(n)) writes t
+fn main() {}

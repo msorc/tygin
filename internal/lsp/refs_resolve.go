@@ -32,6 +32,9 @@ func (a *fileAn) resolve(r *rootAn) {
 			(t.Text == "struct" && a.isK(i-1, "extern")) {
 			continue // 'assert e by { }', 'reveal f;', 'opaque spec fn', 'extern struct': contextual keywords
 		}
+		if t.Text == "writes" && a.isIdent(i+1) {
+			continue // an extern fn's 'writes a, b' clause
+		}
 		name := t.Text
 		var u *unit
 		if a.unitOf[i] >= 0 {

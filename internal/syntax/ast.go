@@ -668,6 +668,12 @@ type Ret struct {
 	Tys   []TypeExpr
 }
 
+// WriteName is a parameter named in a 'writes' clause.
+type WriteName struct {
+	Name string
+	Pos  diag.Pos
+}
+
 type FnDecl struct {
 	Owner        string // set for functions inside 'impl T { ... }'
 	Pos          diag.Pos
@@ -686,6 +692,9 @@ type FnDecl struct {
 	// not renamed by qualified imports).
 	Extern bool
 	CSym   string
+	// Writes are the parameters an extern fn's 'writes a, b' clause
+	// names: the borrowed arrays the C function may write (check/ffi.go).
+	Writes []WriteName
 	// Checked marks 'checked fn': an array index, divisor or 'match'
 	// whose proof fails becomes a runtime check instead of an error.
 	// Trusted marks 'trusted fn': the same, and no other proof

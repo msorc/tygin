@@ -274,7 +274,8 @@ func TestServerExtern(t *testing.T) {
 	uri := pathToURI(filepath.Join(dir, "main.tgn"))
 	text := "link \"m\"\nextern type session drop \"session_close\"\n" +
 		"extern fn session_open(port: int) -> session requires port > 0 = \"c_open\"\n" +
-		"fn main() { let c = session_open(80); free(c); }\n"
+		"fn main() { let c = session_open(80); free(c); }\n" +
+		"extern fn c_fill(buf: &arr(u8, n)) writes buf\n"
 	c.notify("textDocument/didOpen", map[string]any{"textDocument": map[string]any{
 		"uri": uri, "languageId": "tygin", "version": 1, "text": text,
 	}})
@@ -287,6 +288,7 @@ func TestServerExtern(t *testing.T) {
 	}{
 		{3, 16, "c: session"},
 		{3, 21, "extern fn session_open(port: int) -> session requires port > 0"},
+		{4, 11, "extern fn c_fill(buf: &arr(u8, n)) writes buf"},
 		{2, 38, "extern type session drop \"session_close\""},
 	} {
 		hover := c.call("textDocument/hover", map[string]any{"textDocument": map[string]any{"uri": uri}, "position": pos(h.line, h.char)})

@@ -19,6 +19,7 @@ package cgen
 //	&text(n)          const char *data, int64_t len (data[len] == 0)
 //	text(n)           char *data, int64_t len: C owns it, free(data)
 //	&arr(int, n)      const int64_t *data, int64_t len (bool: const bool *, float: const double *, f32: const float *, u8: const uint8_t *)
+//	  ... named in 'writes'   the same without const
 //	arr(int, n)       int64_t *data, int64_t len: C owns it, free(data)
 //	an extern type    void * (owned or borrowed alike)
 //
@@ -79,7 +80,7 @@ func (g *gen) externParams(d *syntax.FnDecl) []string {
 		case syntax.RByte:
 			el = "char"
 		}
-		if borrowed {
+		if borrowed && !writes(d, p.Name) {
 			el = "const " + el
 		}
 		ps = append(ps, el+" *", "int64_t")
@@ -88,6 +89,16 @@ func (g *gen) externParams(d *syntax.FnDecl) []string {
 		ps = []string{"void"}
 	}
 	return ps
+}
+
+// writes reports whether d's 'writes' clause names the parameter.
+func writes(d *syntax.FnDecl, param string) bool {
+	for _, w := range d.Writes {
+		if w.Name == param {
+			return true
+		}
+	}
+	return false
 }
 
 // externRet is the C result type of an extern fn.
