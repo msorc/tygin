@@ -194,6 +194,11 @@ So:
   the checker does not know that rounding `-a` gives the negation of
   rounding `a`).
 
-[Limitations](../limitations.md#integers-and-floats) lists these too. Code that
-calls `mat4_mul` carries its 16 entry equations in every later proof of
-that function, so keep matrix arithmetic in small functions.
+[Limitations](../limitations.md#integers-and-floats) lists these too.
+
+After a `mat4_mul` the caller knows 16 entry equations. A later proof
+that has nothing to do with them (an index, a counter, another float) is
+first tried without them and stays fast. A proof about the operands or
+the result of the product gets all 16 and their rounding facts, which
+takes seconds even for a simple claim, so put such claims before the
+product, or keep the code around it small.

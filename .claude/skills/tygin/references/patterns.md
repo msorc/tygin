@@ -974,6 +974,9 @@ fn main() {
 }
 ```
 
-Keep `mat4_mul` calls in small functions: its 16 entry equations stay
-in every later proof of the caller and slow them.
+A `mat4_mul` gives the caller 16 entry equations. Later proofs about
+unrelated values (indices, counters, other floats) skip them and stay
+fast; proofs about its operands or result carry all of them and take
+seconds. So assert what you need about the operands before the product,
+and keep code that reasons about matrix entries in small functions.
 

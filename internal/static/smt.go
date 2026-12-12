@@ -243,6 +243,14 @@ func (s *Solver) Check(vars []*Var, hyps []Term, goal Term) (Result, map[string]
 		hyps = mapTerms(hyps, lowerB2I)
 		goal = lowerB2I(goal)
 	}
+	// Facts unrelated to the goal can carry megabytes of float facts:
+	// ask without them first (relevance.go).
+	if kept, ok := relevantHyps(hyps, goal); ok {
+		r, _, err := s.check(vars, lowerAll(kept), lowerSeg(goal), true)
+		if err != nil || r == Valid {
+			return r, nil, err
+		}
+	}
 	r, m, err := s.checkSeg(vars, hyps, goal)
 	if err != nil || r == Valid {
 		return r, m, err
@@ -265,7 +273,7 @@ func lowerAll(ts []Term) []Term {
 // checkSeg is Check without the bit-vector retry.
 func (s *Solver) checkSeg(vars []*Var, hyps []Term, goal Term) (Result, map[string]string, error) {
 	if !hasSeg(goal) && !hasSegAny(hyps) {
-		return s.check(vars, hyps, goal)
+		return s.check(vars, hyps, goal, false)
 	}
 	// Slices (seg.go): reads become reads of the array; the slices left
 	// are macros.
@@ -274,7 +282,7 @@ func (s *Solver) checkSeg(vars []*Var, hyps []Term, goal Term) (Result, map[stri
 		lowered[i] = lowerSeg(h)
 	}
 	goal = lowerSeg(goal)
-	r, m, err := s.check(vars, lowered, goal)
+	r, m, err := s.check(vars, lowered, goal, false)
 	if err != nil || r != Unknown {
 		return r, m, err
 	}
@@ -299,7 +307,7 @@ func (s *Solver) checkSeg(vars []*Var, hyps []Term, goal Term) (Result, map[stri
 			kept = append(kept, h)
 		}
 	}
-	r2, m2, err2 := s.check(vars, kept, goal)
+	r2, m2, err2 := s.check(vars, kept, goal, false)
 	switch {
 	case err2 != nil:
 	case r2 == Valid:
@@ -318,8 +326,9 @@ func (s *Solver) checkSeg(vars []*Var, hyps []Term, goal Term) (Result, map[stri
 // those about slices of arrays (see Check).
 const PartialModel = "#partial"
 
-// check is Check after slices have been lowered.
-func (s *Solver) check(vars []*Var, hyps []Term, goal Term) (Result, map[string]string, error) {
+// check is Check after slices have been lowered. An attempt is a query
+// whose only useful answer is Valid (relevance.go).
+func (s *Solver) check(vars []*Var, hyps []Term, goal Term, attempt bool) (Result, map[string]string, error) {
 	used := map[string]*Var{}
 	for _, h := range hyps {
 		FreeVars(h, used)
@@ -378,6 +387,9 @@ func (s *Solver) check(vars []*Var, hyps []Term, goal Term) (Result, map[string]
 	}
 	canon, order := canonicalize(body.String(), names)
 	var b strings.Builder
+	if attempt {
+		fmt.Fprintf(&b, "(set-option :timeout %d)\n", s.TimeoutMs/attemptShare)
+	}
 	for _, d := range fdecls { // the float sort, before functions over it
 		b.WriteString(d + "\n")
 	}
@@ -399,7 +411,7 @@ func (s *Solver) check(vars []*Var, hyps []Term, goal Term) (Result, map[string]
 		fmt.Fprintf(&b, "(declare-const v%d %s)\n", k, used[id].S.smt())
 	}
 	b.WriteString(canon)
-	r, m, err := s.answer(b.String(), order)
+	r, m, err := s.answer(b.String(), order, attempt)
 	for id, v := range used {
 		if v.S == SF32 && m[id] != "" {
 			m[id] = f32Value(m[id]) // float.go
@@ -410,7 +422,8 @@ func (s *Solver) check(vars []*Var, hyps []Term, goal Term) (Result, map[string]
 
 // answer asks a canonical script (variables v0, v1, ... standing for
 // the IDs in order), through the caches, and maps the model back to IDs.
-func (s *Solver) answer(script string, order []string) (Result, map[string]string, error) {
+// An attempt that fails is not counted: the obligation is asked again.
+func (s *Solver) answer(script string, order []string, attempt bool) (Result, map[string]string, error) {
 	back := func(c cached) (Result, map[string]string, error) {
 		if c.m == nil {
 			return c.r, nil, nil
@@ -435,8 +448,10 @@ func (s *Solver) answer(script string, order []string) (Result, map[string]strin
 	if ok {
 		return back(c)
 	}
-	s.queries.Add(1)
 	text := s.ask(script)
+	if !attempt || strings.HasPrefix(text, "unsat") {
+		s.queries.Add(1)
+	}
 	first, rest, _ := strings.Cut(text, "\n")
 	var res cached
 	switch strings.TrimSpace(first) {

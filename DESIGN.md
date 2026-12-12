@@ -1543,6 +1543,30 @@ rows, generic contents clauses), which is a larger change than fields.
 scaling through `&`, an invariant on a mass, a loop on a field,
 payloads) verifies in 0.06 s with `TYGIN_CACHE=off`.
 
+**Relevance filtering** (`relevance.go`). The facts about rounding grow
+with the square of the roundings in a query: each result against every
+float the query names, and monotonicity between pairs. So a few float
+equations among the path facts made every later obligation expensive,
+whatever it was about: after one `mat4_mul` (16 equations, 112
+roundings), `assert i >= 0` was a query of 9.8 MB and 13,469 assertions
+that took 2 s. Measured, the equations themselves were 123 KB of it; the
+query without the generated facts took 0.02 s, so it is the facts that
+cost, not the hypotheses. When the path facts that share no chain of
+symbols (variables, uninterpreted functions) with the goal hold at least
+16 roundings, the goal is first asked from the connected facts alone
+(and so without the float facts about the rest). Fewer facts never prove
+more, so "valid" stands. Any other answer is thrown away and the whole
+query is asked, exactly as it would have been: no proof is lost
+(including one that holds only because unconnected facts contradict each
+other, as on a path that cannot be taken), and counterexamples are those
+of the whole query. The first query has a fifth of the time limit, which
+bounds what it adds to a goal that does not prove, and a goal without
+symbols (is this point reachable?) is never filtered. The function after
+the `mat4_mul` above (8 such goals) checks in 1.5 s instead of 10.2 s.
+A goal about the product's operands or result is connected to all 16
+equations and costs what it did; narrowing that would take guessing
+which equations a proof needs.
+
 **Why not Z3's FloatingPoint theory.** Exact IEEE semantics
 (`(_ FloatingPoint 11 53)`, RNE) was the first option, and it is too
 slow: Z3 bit-blasts every operation. Measured with Z3 4.16.0 on single

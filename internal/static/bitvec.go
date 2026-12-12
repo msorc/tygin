@@ -358,7 +358,7 @@ func (s *Solver) bitRetry(vars []*Var, hyps []Term, goal Term, r Result, m map[s
 		fmt.Fprintf(&b, "(declare-const v%d %s)\n", k, sort)
 	}
 	b.WriteString(canon)
-	r2, m2, err := s.answer(b.String(), order)
+	r2, m2, err := s.answer(b.String(), order, false)
 	if err != nil {
 		return r, m, nil
 	}
@@ -377,11 +377,11 @@ func (s *Solver) bitRetry(vars []*Var, hyps []Term, goal Term, r Result, m map[s
 		conds := append([]Term(nil), e.conds...)
 		sort.Slice(conds, func(i, j int) bool { return conds[i].SMT() < conds[j].SMT() })
 		c := And(conds...)
-		r3, _, err := s.check(vars, hyps, c)
+		r3, _, err := s.check(vars, hyps, c, false)
 		if err == nil && r3 != Valid {
 			// The conditions may fail where the goal holds anyway (a
 			// quantified variable outside its guard's range).
-			r3, _, err = s.check(vars, hyps, Or(goal, c))
+			r3, _, err = s.check(vars, hyps, Or(goal, c), false)
 		}
 		if err == nil && r3 == Valid {
 			return Valid, nil, nil

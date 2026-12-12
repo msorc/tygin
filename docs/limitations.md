@@ -382,9 +382,11 @@ See [Collections](language/collections.md),
   `mat4_determinant`, `mat4_adjugate` and `mat4_inverse` (test with
   `mat4_near`), and `identity * m == m` for a whole matrix of unknown
   entries (it is proved per column and for known entries; the 64
-  rounded products of a symbolic product time out). A function that
-  calls `mat4_mul` carries its 16 entry equations into every later
-  proof, which slows them: keep matrix code in small functions. There
+  rounded products of a symbolic product time out). After a
+  `mat4_mul`, a later proof about its operands or result carries all 16
+  entry equations and takes seconds (proofs about unrelated values are
+  first tried without them and stay fast): keep code that reasons about
+  matrix entries in small functions. There
   is no quaternion, no vec2, and no Vulkan-style (depth 0..1)
   projection. The f32 files are generated from the float ones
   (`TYGIN_UPDATE_STD=1 go test ./std`).
