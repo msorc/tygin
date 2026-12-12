@@ -590,13 +590,20 @@ and they are linked with `-pthread`.
 
 - **Workers.** There are N worker threads: one per online CPU, or
   `TYGIN_WORKERS=N`.
+- **Main's thread.** The task running `main` always runs on the process's
+  first thread, also after it waited, so `main` may own an OpenGL context
+  or a window ([Calling C](ffi.md#threads)). That thread runs nothing
+  else (it is in addition to the N workers), so a long task cannot delay
+  `main`; a hand-over between `main` and a task wakes another thread. With
+  `TYGIN_WORKERS=1` the one thread runs `main` and every task in turn.
 - **Work stealing.** Each worker keeps a deque of runnable tasks. It runs
   its own newest task first; when it has none, it steals the oldest task
   from another worker.
 - **Tasks** are `ucontext` coroutines. Each has a stack reserved with
   `MAP_NORESERVE`, so memory is committed only as the stack is used, and
   a guard page that turns overflow into a crash rather than corruption.
-  Spawned tasks get `TYGIN_TASK_STACK` (default 64 MiB), and the task
+  Spawned tasks get `TYGIN_TASK_STACK` (default 64 MiB, without
+  transparent huge pages, so a small task takes a few KiB), and the task
   running `main` gets `TYGIN_STACK` (default 1 GiB), as `main` does in a
   program without tasks (see [Deep recursion and the
   stack](recursive-types.md#deep-recursion-and-the-stack)).
@@ -667,7 +674,8 @@ ticker on the same single worker finishes first, counted channels (a
 300-worker fan-in, a 100-stage pipeline, a `select` merge, and counted
 senders that keep sending after their receiver stopped), records owning arrays and lists sent by plain
 sends and `select` arms, many of them dropped or left buffered when the
-receiver closes, and a `recv` and a `select` that can never complete
+receiver closes, `main` staying on its thread while busy tasks hold every
+worker, and a `recv` and a `select` that can never complete
 (exit status 3). Each program is built
 plain, with ThreadSanitizer, with AddressSanitizer and UBSan, and with
 the `poll(2)` fallback (`-DTLRT_POLL_FALLBACK`), and run with 1, 2 and

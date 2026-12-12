@@ -400,12 +400,22 @@ sockets, file and console I/O): those need a task, and nothing checks
 this. Likewise, if a callback waits during an extern fn's call, the task
 may resume on another worker thread with the C function's frames still
 on its stack, which breaks C code that keeps per-thread state (an
-OpenGL context, `errno`).
+OpenGL context, `errno`). `main` is safe from that: it never changes
+[threads](#threads).
 
 Termination is proved modulo the callback, as for any call through a
 function value: a function that calls an extern fn that calls it back
 is not a recursive call the checker sees, so `decreases` says nothing
 about that loop.
+
+## Threads
+
+In a program with [tasks](concurrency.md), a spawned task may continue on
+another thread after it waits. `main` does not: it always runs on the
+process's first thread. So make the calls that are tied to a thread from
+`main` and the functions it calls: a window, its events, an OpenGL
+context. Tasks compute and send their results to `main` over a channel,
+as in [`examples/main_thread.tgn`](../../examples/main_thread.tgn).
 
 ## Linking: `link`
 
@@ -437,7 +447,8 @@ glue next to it yourself.
   struct. A callback cannot be a closure, cannot take or return arrays,
   texts or records. Nothing checks
   an extern struct's members against the C header.
-- C code runs on the calling task's worker thread. A blocking C call
+- C code runs on the calling task's worker thread (`main`'s is always the
+  process's first [thread](#threads)). A blocking C call
   blocks that worker; with [tasks](concurrency.md), other tasks run on
   the other workers. C writes to stdout do not go through Tygin's
   output buffer, so with tasks they may appear out of order with

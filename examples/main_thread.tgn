@@ -1,0 +1,82 @@
+// A game loop with tasks. Window and graphics libraries want every call
+// on the process's main thread; a program's 'main' always runs there,
+// also after it waited for tasks. Tasks run on the other threads and
+// send their results over a channel, and main hands them to the library.
+// The C side (main_thread_glue.c) stands for OpenGL: its context belongs
+// to the thread that made it.
+link "main_thread_glue.c"
+
+extern type context drop "tg_context_free"
+extern fn context_new() -> context = "tg_context_new"
+extern fn context_ok(c: &context) -> bool = "tg_context_ok"  // on the context's thread?
+extern fn upload(c: &context, verts: &arr(f32, n)) -> bool = "tg_upload"
+
+// A terrain chunk, built by a task.
+fn build_chunk(k: nat, out: sender[arr(f32)]) requires k < 1000 {
+  let verts = arr_new(300, 0.0f32);
+  for i in 0..300 {
+    verts[i] = to_f32(to_float(k)) + to_f32(to_float(i % 7));
+  }
+  send(out, verts);
+  close(out);
+}
+
+fn main() {
+  let gl = context_new();
+  let (tx, rx) = channel[T = arr(f32)](4);
+  for k in 0..12 {
+    spawn build_chunk(k, clone(tx));
+  }
+  close(tx);
+  var uploaded = 0;
+  var loading = true;
+  while loading {
+    // One frame: take what is ready, then draw.
+    select {
+      verts = recv(rx) => {
+        if upload(gl, verts) && uploaded < 1000 {
+          uploaded = uploaded + 1;
+        }
+        free(verts);
+      }
+      closed(rx) => {
+        loading = false;
+      }
+      after(16) => {}
+    }
+    if !context_ok(gl) {
+      println("wrong thread");
+    }
+  }
+  close(rx);
+  println(uploaded);
+  free(gl);
+}
+
+fn add_one(rx: receiver[int], tx: sender[int], rounds: nat) {
+  for i in 0..rounds {
+    let x = recv(rx);
+    send(tx, if x < 1_000_000 { x + 1 } else { 0 });
+  }
+  close(rx);
+  close(tx);
+}
+
+test fn main_stays_on_its_thread() {
+  let gl = context_new();
+  let (to, from_main) = channel[T = int](1);
+  let (to_main, from) = channel[T = int](1);
+  spawn add_one(from_main, to_main, 200);
+  var x = 0;
+  for i in 0..200 {
+    send(to, x);
+    x = recv(from);
+    expect(context_ok(gl));
+  }
+  sleep_ms(2);
+  expect(context_ok(gl));
+  expect_eq(x, 200);
+  close(to);
+  close(from);
+  free(gl);
+}

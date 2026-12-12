@@ -1297,6 +1297,14 @@ Timers and fd readiness go through one poller thread (epoll, else
 poll(2)), so `read_int`, `print` and `sleep_ms` park the task, not its
 worker. A global deadlock is detected exactly at run time.
 
+Main's task is pinned to the process's first thread, because C libraries
+tie windows and GL contexts to it. That thread runs no other task: a task
+is never preempted, so one that landed there would hold up a frame. It
+is therefore a thread on top of the N workers, its wakes go to a slot of
+its own instead of a deque, and it spins briefly before it sleeps, since
+a hand-over between main and a task now crosses threads. With one worker
+there is one thread, as before.
+
 Counted channels (`channel[T = int, n = k]`) make a protocol property
 static: each endpoint carries the number of messages it has left, `send`
 and `recv` prove it positive and decrement it, `clone` splits it and a

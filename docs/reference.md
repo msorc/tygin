@@ -458,6 +458,6 @@ Environment: `TYGIN_SMT` (solver binary, default `z3`), `CC` (default
 `TYGIN_SMT_ONESHOT` (a solver per query), `TYGIN_STD` (standard library
 directory), `TYGIN_PKG` (module cache of [packages](packages.md), default
 `~/.cache/tygin/pkg`), `TYGIN_PKG_GIT` (fetch package `PATH` from
-`$TYGIN_PKG_GIT/PATH` instead of `https://PATH`), and for compiled programs `TYGIN_WORKERS` (task threads),
+`$TYGIN_PKG_GIT/PATH` instead of `https://PATH`), and for compiled programs `TYGIN_WORKERS` (task threads, besides `main`'s; 1: one thread for all),
 `TYGIN_STACK` (main's stack, default `1G`), `TYGIN_TASK_STACK` (each
 task's, default `64M`). Details: [Getting started](getting-started.md#the-tygin-command).

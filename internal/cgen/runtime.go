@@ -10,6 +10,18 @@ package cgen
 // a deque: it pushes and pops its own tasks at the bottom (LIFO, cache
 // friendly), and an idle worker steals from the top of another's (FIFO).
 //
+// Main's thread. C libraries tie state to threads (an OpenGL context),
+// and some work only on the process's first one (window systems), so
+// main's task always runs there. With one worker that thread is the
+// worker. With more it runs nothing but main's task, in addition to the
+// N workers: a long task can then not delay main. A wake of main's task
+// goes to tlrt_main instead of a deque, so nobody can steal it.
+//
+// Idle. A worker that finds no task sleeps until a push. The pusher
+// counts the task in tlrt_queued, then looks at tlrt_sleepers; the
+// worker counts itself there, then looks at tlrt_queued: one of the two
+// sees the other, so no push is missed.
+//
 // Blocking. A task that must wait registers itself while holding the
 // locks that guard what it waits for, then switches to its worker's
 // scheduler, which releases those locks only after the switch. A waker
@@ -99,6 +111,7 @@ typedef struct tlrt_task {
 	char *stack;
 	size_t stack_size;
 	int done;
+	int is_main;   /* runs on the process's first thread only */
 	int chan_wait; /* blocked on channels only (counted by the deadlock check) */
 	void *fiber;   /* TSan only */
 	void *afake;   /* ASan only: the task's fake stack while switched out */
@@ -133,6 +146,16 @@ static atomic_llong tlrt_counts;
 static atomic_uint tlrt_rr;
 static pthread_mutex_t tlrt_idle_mu = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t tlrt_idle_cv = PTHREAD_COND_INITIALIZER;
+static atomic_long tlrt_queued;   /* tasks in the deques */
+static atomic_int tlrt_sleepers;  /* workers waiting on tlrt_idle_cv */
+/* Main's thread, when it is not a worker (more than one worker). */
+static struct {
+	int own;                   /* main's thread runs only main's task */
+	_Atomic(tlrt_task *) ready; /* main's task, to be resumed */
+	atomic_int asleep;
+	pthread_mutex_t mu;
+	pthread_cond_t cv;
+} tlrt_main = { .mu = PTHREAD_MUTEX_INITIALIZER, .cv = PTHREAD_COND_INITIALIZER };
 static __thread tlrt_worker *tlrt_self;
 static void tlrt_out_final(void);
 
@@ -171,16 +194,36 @@ static void tlrt_push(tlrt_worker *w, tlrt_task *t) {
 	}
 	w->q.items[(w->q.head + w->q.len) % w->q.cap] = t;
 	w->q.len++;
+	atomic_fetch_add(&tlrt_queued, 1);
 	pthread_mutex_unlock(&w->q.mu);
-	pthread_mutex_lock(&tlrt_idle_mu);
-	pthread_cond_signal(&tlrt_idle_cv);
-	pthread_mutex_unlock(&tlrt_idle_mu);
+	if (atomic_load(&tlrt_sleepers)) {
+		pthread_mutex_lock(&tlrt_idle_mu);
+		pthread_cond_signal(&tlrt_idle_cv);
+		pthread_mutex_unlock(&tlrt_idle_mu);
+	}
+}
+
+/* Main's thread looks this often for its task before it sleeps (tens of
+   microseconds). Without it every answer from a task costs a thread
+   wake-up: a ping-pong with main took 4 times as long. */
+#ifndef TLRT_MAIN_SPIN
+#define TLRT_MAIN_SPIN 3000
+#endif
+static inline void tlrt_relax(void) {
+#if defined(__x86_64__) || defined(__i386__)
+	__builtin_ia32_pause();
+#elif defined(__aarch64__)
+	__asm__ volatile("isb"); /* yield does nothing on most cores */
+#endif
 }
 
 static tlrt_task *tlrt_pop(tlrt_worker *w) { /* own work: newest first */
 	tlrt_task *t = NULL;
 	pthread_mutex_lock(&w->q.mu);
-	if (w->q.len > 0) t = w->q.items[(w->q.head + --w->q.len) % w->q.cap];
+	if (w->q.len > 0) {
+		t = w->q.items[(w->q.head + --w->q.len) % w->q.cap];
+		atomic_fetch_sub(&tlrt_queued, 1);
+	}
 	pthread_mutex_unlock(&w->q.mu);
 	return t;
 }
@@ -196,6 +239,7 @@ static tlrt_task *tlrt_steal(tlrt_worker *self) { /* someone else's: oldest firs
 			t = w->q.items[w->q.head];
 			w->q.head = (w->q.head + 1) % w->q.cap;
 			w->q.len--;
+			atomic_fetch_sub(&tlrt_queued, 1);
 		}
 		pthread_mutex_unlock(&w->q.mu);
 		if (t) return t;
@@ -213,12 +257,17 @@ static void tlrt_task_entry(void) {
 	swapcontext(&t->ctx, &tlrt_me()->sched);
 }
 
-static void tlrt_spawn_on(void (*fn)(void *), void *arg, size_t stack) {
+static tlrt_task *tlrt_task_new(void (*fn)(void *), void *arg, size_t stack) {
 	tlrt_task *t = calloc(1, sizeof *t);
 	if (!t) tl_oom();
 	t->stack = tl_stack_alloc(stack);
 	if (!t->stack) tl_oom();
 	t->stack_size = stack;
+#ifdef MADV_NOHUGEPAGE
+	/* Most tasks touch a few pages of their stack; a transparent huge page
+	   would zero and hold 2 MiB for each. */
+	if (stack == tlrt_task_stack) madvise(t->stack, stack, MADV_NOHUGEPAGE);
+#endif
 	t->fn = fn, t->arg = arg;
 	getcontext(&t->ctx);
 	t->ctx.uc_stack.ss_sp = t->stack;
@@ -227,11 +276,10 @@ static void tlrt_spawn_on(void (*fn)(void *), void *arg, size_t stack) {
 	makecontext(&t->ctx, tlrt_task_entry, 0);
 	TLRT_FIBER(t->fiber = __tsan_create_fiber(0));
 	atomic_fetch_add(&tlrt_counts, TLRT_LIVE);
-	tlrt_worker *w = tlrt_me();
-	tlrt_push(w ? w : &tlrt_workers[0], t);
+	return t;
 }
 
-static void tlrt_spawn(void (*fn)(void *), void *arg) { tlrt_spawn_on(fn, arg, tlrt_task_stack); }
+static void tlrt_spawn(void (*fn)(void *), void *arg) { tlrt_push(tlrt_me(), tlrt_task_new(fn, arg, tlrt_task_stack)); }
 
 /* Called by the current task holding the n locks in ls, which guard
    everything that can wake it; returns, with them released, once it was
@@ -252,6 +300,15 @@ static void tlrt_block(tlrt_lock **ls, int n, int chan_wait) {
 /* Makes a blocked task runnable; called with a lock it blocked under. */
 static void tlrt_wake(tlrt_task *t) {
 	if (t->chan_wait) atomic_fetch_sub(&tlrt_counts, 1);
+	if (t->is_main && tlrt_main.own) {
+		atomic_store(&tlrt_main.ready, t);
+		if (atomic_load(&tlrt_main.asleep)) {
+			pthread_mutex_lock(&tlrt_main.mu);
+			pthread_cond_signal(&tlrt_main.cv);
+			pthread_mutex_unlock(&tlrt_main.mu);
+		}
+		return;
+	}
 	tlrt_worker *w = tlrt_me(); /* NULL on the poller thread */
 	if (!w) w = &tlrt_workers[atomic_fetch_add(&tlrt_rr, 1) % (unsigned)tlrt_nworkers];
 	tlrt_push(w, t);
@@ -267,6 +324,36 @@ static uint32_t tlrt_rand(void) {
 	return (uint32_t)(x >> 32);
 }
 
+/* Runs t on this thread until it waits or ends; tells whether it ended. */
+static int tlrt_resume(tlrt_worker *w, tlrt_task *t) {
+	w->cur = t;
+	TLRT_FIBER(__tsan_switch_to_fiber(t->fiber, 0));
+	TL_ASAN_DO(__sanitizer_start_switch_fiber(&w->afake, t->stack, t->stack_size);)
+	swapcontext(&w->sched, &t->ctx);
+	TL_ASAN_DO(__sanitizer_finish_switch_fiber(w->afake, NULL, NULL);)
+	w->cur = NULL;
+	int done = t->done; /* read before giving the locks: then t may run, or end, elsewhere */
+	if (w->nunlock) {
+		/* Copy first: once a lock is given, the task may run elsewhere. */
+		int n = w->nunlock;
+		tlrt_lock *ls[n];
+		memcpy(ls, w->unlock, sizeof ls);
+		w->nunlock = 0;
+		for (int i = 0; i < n; i++) tlrt_lock_give(ls[i]);
+	}
+	if (done) {
+		TLRT_FIBER(__tsan_destroy_fiber(t->fiber));
+		munmap(t->stack, t->stack_size);
+		free(t);
+		if (atomic_fetch_sub(&tlrt_counts, TLRT_LIVE) >> 32 == 1) {
+			pthread_mutex_lock(&tlrt_idle_mu);
+			pthread_cond_broadcast(&tlrt_idle_cv);
+			pthread_mutex_unlock(&tlrt_idle_mu);
+		}
+	}
+	return done;
+}
+
 static void *tlrt_worker_main(void *p) {
 	tlrt_worker *w = p;
 	tlrt_self = w;
@@ -274,49 +361,47 @@ static void *tlrt_worker_main(void *p) {
 	for (;;) {
 		tlrt_task *t = tlrt_pop(w);
 		if (!t) t = tlrt_steal(w);
-		if (!t) {
-			long long c = atomic_load(&tlrt_counts);
-			long long live = c >> 32, blocked = c & 0xffffffff;
-			if (live == 0) break;
-			if (live == blocked) {
-				tlrt_fatal(3, "tygin: deadlock: every task is waiting on a channel\n");
-			}
-			struct timespec ts;
-			clock_gettime(CLOCK_REALTIME, &ts);
-			ts.tv_nsec += 1000000;
-			if (ts.tv_nsec >= 1000000000) ts.tv_sec++, ts.tv_nsec -= 1000000000;
-			pthread_mutex_lock(&tlrt_idle_mu);
-			pthread_cond_timedwait(&tlrt_idle_cv, &tlrt_idle_mu, &ts);
-			pthread_mutex_unlock(&tlrt_idle_mu);
+		if (t) {
+			tlrt_resume(w, t);
 			continue;
 		}
-		w->cur = t;
-		TLRT_FIBER(__tsan_switch_to_fiber(t->fiber, 0));
-		TL_ASAN_DO(__sanitizer_start_switch_fiber(&w->afake, t->stack, t->stack_size);)
-		swapcontext(&w->sched, &t->ctx);
-		TL_ASAN_DO(__sanitizer_finish_switch_fiber(w->afake, NULL, NULL);)
-		w->cur = NULL;
-		int done = t->done; /* read before giving the locks: then t may run, or end, elsewhere */
-		if (w->nunlock) {
-			/* Copy first: once a lock is given, the task may run elsewhere. */
-			int n = w->nunlock;
-			tlrt_lock *ls[n];
-			memcpy(ls, w->unlock, sizeof ls);
-			w->nunlock = 0;
-			for (int i = 0; i < n; i++) tlrt_lock_give(ls[i]);
+		long long c = atomic_load(&tlrt_counts);
+		long long live = c >> 32, blocked = c & 0xffffffff;
+		if (live == 0) break;
+		if (live == blocked) {
+			tlrt_fatal(3, "tygin: deadlock: every task is waiting on a channel\n");
 		}
-		if (done) {
-			TLRT_FIBER(__tsan_destroy_fiber(t->fiber));
-			munmap(t->stack, t->stack_size);
-			free(t);
-			if (atomic_fetch_sub(&tlrt_counts, TLRT_LIVE) >> 32 == 1) {
-				pthread_mutex_lock(&tlrt_idle_mu);
-				pthread_cond_broadcast(&tlrt_idle_cv);
-				pthread_mutex_unlock(&tlrt_idle_mu);
-			}
-		}
+		/* The timeout is for the two checks above. */
+		struct timespec ts;
+		clock_gettime(CLOCK_REALTIME, &ts);
+		ts.tv_nsec += 1000000;
+		if (ts.tv_nsec >= 1000000000) ts.tv_sec++, ts.tv_nsec -= 1000000000;
+		pthread_mutex_lock(&tlrt_idle_mu);
+		atomic_fetch_add(&tlrt_sleepers, 1);
+		if (atomic_load(&tlrt_queued) == 0) pthread_cond_timedwait(&tlrt_idle_cv, &tlrt_idle_mu, &ts);
+		atomic_fetch_sub(&tlrt_sleepers, 1);
+		pthread_mutex_unlock(&tlrt_idle_mu);
 	}
 	return NULL;
+}
+
+/* The process's first thread when there are other workers: runs main's
+   task t and nothing else. Tasks that main spawns or wakes go to this
+   worker's deque, where the others steal them. */
+static void tlrt_main_thread(tlrt_worker *w, tlrt_task *t) {
+	tlrt_self = w;
+	TLRT_FIBER(w->fiber = __tsan_get_current_fiber());
+	while (!tlrt_resume(w, t)) {
+		for (int i = 0; i < TLRT_MAIN_SPIN && !atomic_load_explicit(&tlrt_main.ready, memory_order_relaxed); i++) tlrt_relax();
+		if (!atomic_load(&tlrt_main.ready)) {
+			pthread_mutex_lock(&tlrt_main.mu);
+			atomic_store(&tlrt_main.asleep, 1);
+			while (!atomic_load(&tlrt_main.ready)) pthread_cond_wait(&tlrt_main.cv, &tlrt_main.mu);
+			atomic_store(&tlrt_main.asleep, 0);
+			pthread_mutex_unlock(&tlrt_main.mu);
+		}
+		atomic_store(&tlrt_main.ready, NULL);
+	}
 }
 
 /* ---- select state, timers and the poller ---- */
@@ -1120,6 +1205,8 @@ static void tlrt_run(void (*entry)(void *)) {
 	const char *env = getenv("TYGIN_WORKERS");
 	if (env && atoi(env) > 0) n = atoi(env);
 	if (n < 1) n = 1;
+	tlrt_main.own = n > 1;
+	if (tlrt_main.own) n++; /* worker 0 is then main's thread */
 	tlrt_nworkers = (int)n;
 	tlrt_workers = calloc((size_t)n, sizeof *tlrt_workers);
 	if (!tlrt_workers) tl_oom();
@@ -1131,9 +1218,12 @@ static void tlrt_run(void (*entry)(void *)) {
 	tlrt_task_stack = tl_stack_size("TYGIN_TASK_STACK", TL_TASK_STACK);
 	if (!tlrt_task_stack) tlrt_task_stack = TL_TASK_STACK;
 	size_t main_stack = tl_stack_size("TYGIN_STACK", TL_MAIN_STACK);
-	tlrt_spawn_on(entry, NULL, main_stack ? main_stack : TL_TASK_STACK);
+	tlrt_task *t = tlrt_task_new(entry, NULL, main_stack ? main_stack : TL_TASK_STACK);
+	t->is_main = 1;
+	if (!tlrt_main.own) tlrt_push(&tlrt_workers[0], t);
 	for (int i = 1; i < n; i++) pthread_create(&tlrt_workers[i].th, NULL, tlrt_worker_main, &tlrt_workers[i]);
-	tlrt_worker_main(&tlrt_workers[0]);
+	if (tlrt_main.own) tlrt_main_thread(&tlrt_workers[0], t);
+	else tlrt_worker_main(&tlrt_workers[0]);
 	for (int i = 1; i < n; i++) pthread_join(tlrt_workers[i].th, NULL);
 	tlrt_lock_take(&tlrt_io.mu); /* every task is done: stop the poller */
 	int started = tlrt_io.started;

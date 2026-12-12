@@ -1,0 +1,79 @@
+overflow off
+// (kept off: counters and sums of a runtime stress test)
+
+// Stress: main's task runs on the process's first thread (gettid() ==
+// getpid() on Linux) however it waits: recv, select, timers and print,
+// with tasks that keep every worker busy. Main also ends before some
+// tasks, which still finish.
+extern fn c_gettid() -> i32 = "gettid"
+extern fn c_getpid() -> i32 = "getpid"
+
+fn on_main() -> bool = c_gettid() == c_getpid()
+
+fn busy(k: nat, n: nat, out: sender[int]) {
+  var s = k;
+  for i in 0..n {
+    for j in 0..2000 {
+      s = (s * 31 + j) % 1_000_003;
+    }
+    send(out, 1);
+  }
+  close(out);
+}
+
+fn echo(rx: receiver[int], tx: sender[int], n: nat) {
+  for i in 0..n {
+    send(tx, recv(rx) + 1);
+  }
+  close(rx);
+  close(tx);
+}
+
+fn late(ms: nat) {
+  sleep_ms(ms);
+  println("late");
+}
+
+fn main() {
+  var ok = on_main();
+  let (tx, rx) = channel[T = int](8);
+  for k in 0..40 {
+    spawn busy(k, 200, clone(tx));
+  }
+  close(tx);
+  let (a, b) = channel[T = int](1);
+  let (c, d) = channel[T = int](1);
+  spawn echo(b, c, 2000);
+  var x = 0;
+  for i in 0..2000 {
+    send(a, x);
+    x = recv(d);
+    ok = ok && on_main();
+    if i % 500 == 0 {
+      sleep_ms(1);
+      println(i);
+      ok = ok && on_main();
+    }
+  }
+  close(a);
+  close(d);
+  var got = 0;
+  var more = true;
+  while more {
+    select {
+      m = recv(rx) => {
+        got = got + m;
+      }
+      closed(rx) => {
+        more = false;
+      }
+      after(1) => {}
+    }
+    ok = ok && on_main();
+  }
+  close(rx);
+  println(x);
+  println(got);
+  println(ok);
+  spawn late(20);
+}

@@ -670,6 +670,9 @@ fn main() {
 - Both kinds go in `var`s, fields (`free(r)` frees them), payloads,
   arrays (`arr_empty`/`arr_push`, `replace`, read in place) and channels
   (`channel[T = once fn() -> int](4)` moves jobs to worker tasks).
+- `main` always runs on the process's main thread, a spawned task on any:
+  call thread-bound C (OpenGL, SDL, window events) from `main` only and
+  send it the tasks' results.
 
 ## Errors: result, option and ?
 

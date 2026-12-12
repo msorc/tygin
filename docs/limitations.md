@@ -432,7 +432,8 @@ See [Concurrency](language/concurrency.md),
   otherwise).
 - Fair `select` is random, not round-robin; priority needs a nested
   `select` under `after(0)`. Tasks are not preempted: a loop that never
-  waits keeps its worker.
+  waits keeps its worker. Only `main` stays on one thread; a spawned task
+  cannot be tied to a thread.
 - I/O is stdin, stdout, files opened by path, directories, TCP, TLS and
   UDP sockets: no seek, permissions or owners, binary reads, connected
   UDP sockets or multicast. TLS has no client certificates, ALPN,
