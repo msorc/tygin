@@ -1,0 +1,485 @@
+// Shapes and intersection tests over std/vec3, for picking, collision
+// and CAD queries: rays, planes, axis-aligned boxes, spheres, triangles
+// and segments. The shapes are extern structs of C doubles: plain
+// values, copied freely (no free), with C's layout, built with a literal
+// ('ray3 { origin: o, dir: d }'). std/geomf is the same module for f32
+// components; it is generated from this file.
+//
+// No function requires anything of its floats, so they take values the
+// checker knows nothing about (array elements, input). A ray hit is an
+// option: Some(t) always has a finite t >= 0 (so it is never NaN), and
+// the point hit is ray3_at(r, t). A direction need not have length 1: t
+// counts in lengths of dir.
+//
+// The comparisons are exact and the contracts state them: what
+// aabb3_contains says, that a box made from points holds them, that a
+// ray pointing away from a box misses it, that a ray from inside a box
+// hits it at 0. The rest is rounded arithmetic, tested but not proved:
+// that the point at t lies on the plane, sphere or triangle (up to
+// rounding), and that no hit is missed. A ray that grazes an edge may
+// go either way.
+
+import "vec3"
+
+// ray3 is the points origin + t * dir for t >= 0.
+extern struct ray3 {
+  origin: vec3,
+  dir: vec3,
+}
+
+// plane3 is the points p with dot(normal, p) + d == 0.
+extern struct plane3 {
+  normal: vec3,
+  d: float,
+}
+
+// aabb3 is the axis-aligned box of the points p with lo <= p <= hi in
+// every component, its faces included. A box with lo > hi or a NaN in
+// some component contains no point.
+extern struct aabb3 {
+  lo: vec3,
+  hi: vec3,
+}
+
+extern struct sphere3 {
+  center: vec3,
+  radius: float,
+}
+
+// ray3_tri_hit is a hit of the triangle (a, b, c): at ray3_at(r, t),
+// which is a * (1 - u - v) + b * u + c * v.
+extern struct ray3_tri_hit {
+  t: float,
+  u: float,
+  v: float,
+}
+
+// ray3_at is the point origin + dir * t.
+fn ray3_at(r: ray3, t: float) -> (p: vec3)
+  ensures p.x == r.origin.x + r.dir.x * t || is_nan(r.origin.x + r.dir.x * t)
+  ensures p.y == r.origin.y + r.dir.y * t || is_nan(r.origin.y + r.dir.y * t)
+  ensures p.z == r.origin.z + r.dir.z * t || is_nan(r.origin.z + r.dir.z * t)
+= vec3 { x: r.origin.x + r.dir.x * t, y: r.origin.y + r.dir.y * t, z: r.origin.z + r.dir.z * t }
+
+// ---- planes ----
+
+// plane3_from_point_normal is the plane through p with the given normal,
+// which is kept as it is: normalize it first if plane3_distance should
+// measure lengths.
+fn plane3_from_point_normal(p: vec3, normal: vec3) -> (r: plane3)
+  ensures r.normal.x == normal.x || is_nan(normal.x)
+  ensures r.normal.y == normal.y || is_nan(normal.y)
+  ensures r.normal.z == normal.z || is_nan(normal.z)
+  ensures r.d == -(normal.x * p.x + normal.y * p.y + normal.z * p.z) || is_nan(r.d)
+= plane3 { normal: normal, d: -(normal.x * p.x + normal.y * p.y + normal.z * p.z) }
+
+// plane3_from_points is the plane through a, b and c. Its normal has
+// length 1 (up to rounding, not proved) and points to the side from
+// which a, b, c run counterclockwise. None when the cross product of the
+// edges has no direction: the points are collinear, a value is not
+// finite, or the triangle is so small or large that the squared length
+// of the product under- or overflows. Points that are collinear only up
+// to rounding may still give a plane, with a meaningless normal.
+fn plane3_from_points(a: vec3, b: vec3, c: vec3) -> (o: option[plane3])
+  ensures o == Some ==> !is_nan(o.value.normal.x) && !is_nan(o.value.normal.y) && !is_nan(o.value.normal.z)
+  ensures o == Some ==> is_finite(o.value.d)
+{
+  match vec3_try_normalize(vec3_cross(vec3_sub(b, a), vec3_sub(c, a))) {
+    Some(n) => {
+      let d = -vec3_dot(n, a);
+      if is_finite(d) {
+        Some(plane3 { normal: n, d: d })
+      } else {
+        None
+      }
+    }
+    None => None,
+  }
+}
+
+// plane3_distance is dot(normal, point) + d: for a normal of length 1
+// the signed distance of point from the plane, positive on the side the
+// normal points to.
+fn plane3_distance(p: plane3, point: vec3) -> (r: float)
+  ensures r == p.normal.x * point.x + p.normal.y * point.y + p.normal.z * point.z + p.d || is_nan(r)
+= p.normal.x * point.x + p.normal.y * point.y + p.normal.z * point.z + p.d
+
+// ---- boxes ----
+
+// aabb3_lower is the smaller of a and b, or the one that is not NaN.
+fn aabb3_lower(a: float, b: float) -> (r: float)
+  ensures is_nan(a) || r <= a
+  ensures is_nan(b) || r <= b
+  ensures r == a || r == b || is_nan(a) && is_nan(b) && is_nan(r)
+= if is_nan(a) || b < a {
+  b
+} else {
+  a
+}
+
+// aabb3_upper is the larger of a and b, or the one that is not NaN.
+fn aabb3_upper(a: float, b: float) -> (r: float)
+  ensures is_nan(a) || a <= r
+  ensures is_nan(b) || b <= r
+  ensures r == a || r == b || is_nan(a) && is_nan(b) && is_nan(r)
+= if is_nan(a) || b > a {
+  b
+} else {
+  a
+}
+
+// aabb3_new is the box with opposite corners a and b, in any order: the
+// smallest box that contains both. Where one of them is NaN the other is
+// used. (For corners known to be in order, the literal 'aabb3 { lo: a,
+// hi: b }' is the same box.)
+fn aabb3_new(a: vec3, b: vec3) -> (r: aabb3)
+  ensures !is_nan(a.x) && !is_nan(b.x) ==> r.lo.x <= a.x && r.lo.x <= b.x && a.x <= r.hi.x && b.x <= r.hi.x
+  ensures !is_nan(a.y) && !is_nan(b.y) ==> r.lo.y <= a.y && r.lo.y <= b.y && a.y <= r.hi.y && b.y <= r.hi.y
+  ensures !is_nan(a.z) && !is_nan(b.z) ==> r.lo.z <= a.z && r.lo.z <= b.z && a.z <= r.hi.z && b.z <= r.hi.z
+  ensures a.x <= b.x ==> r.lo.x == a.x && r.hi.x == b.x
+  ensures a.y <= b.y ==> r.lo.y == a.y && r.hi.y == b.y
+  ensures a.z <= b.z ==> r.lo.z == a.z && r.hi.z == b.z
+{
+  let lo = vec3 { x: aabb3_lower(a.x, b.x), y: aabb3_lower(a.y, b.y), z: aabb3_lower(a.z, b.z) };
+  let hi = vec3 { x: aabb3_upper(a.x, b.x), y: aabb3_upper(a.y, b.y), z: aabb3_upper(a.z, b.z) };
+  aabb3 { lo: lo, hi: hi }
+}
+
+// aabb3_expand is the smallest box that contains b and the point p. It
+// contains p in every component where p is not NaN and reaches at least
+// as far as b did; a NaN component of p changes nothing.
+fn aabb3_expand(b: aabb3, p: vec3) -> (r: aabb3)
+  ensures is_nan(p.x) || r.lo.x <= p.x && p.x <= r.hi.x
+  ensures is_nan(p.y) || r.lo.y <= p.y && p.y <= r.hi.y
+  ensures is_nan(p.z) || r.lo.z <= p.z && p.z <= r.hi.z
+  ensures (is_nan(b.lo.x) || r.lo.x <= b.lo.x) && (is_nan(b.hi.x) || b.hi.x <= r.hi.x)
+  ensures (is_nan(b.lo.y) || r.lo.y <= b.lo.y) && (is_nan(b.hi.y) || b.hi.y <= r.hi.y)
+  ensures (is_nan(b.lo.z) || r.lo.z <= b.lo.z) && (is_nan(b.hi.z) || b.hi.z <= r.hi.z)
+  ensures is_nan(p.x) ==> (r.lo.x == b.lo.x || is_nan(b.lo.x) && is_nan(r.lo.x)) && (r.hi.x == b.hi.x || is_nan(b.hi.x) && is_nan(r.hi.x))
+  ensures is_nan(p.y) ==> (r.lo.y == b.lo.y || is_nan(b.lo.y) && is_nan(r.lo.y)) && (r.hi.y == b.hi.y || is_nan(b.hi.y) && is_nan(r.hi.y))
+  ensures is_nan(p.z) ==> (r.lo.z == b.lo.z || is_nan(b.lo.z) && is_nan(r.lo.z)) && (r.hi.z == b.hi.z || is_nan(b.hi.z) && is_nan(r.hi.z))
+{
+  let lo = vec3 { x: aabb3_lower(b.lo.x, p.x), y: aabb3_lower(b.lo.y, p.y), z: aabb3_lower(b.lo.z, p.z) };
+  let hi = vec3 { x: aabb3_upper(b.hi.x, p.x), y: aabb3_upper(b.hi.y, p.y), z: aabb3_upper(b.hi.z, p.z) };
+  aabb3 { lo: lo, hi: hi }
+}
+
+// aabb3_from_points is the smallest box that contains every point of a
+// (NaN components are ignored). Its corners are in order, or both NaN
+// where every point's component is. That each point is inside is not
+// stated: the checker does not track the contents of float arrays.
+fn aabb3_from_points(a: &arr(vec3, n)) -> (r: aabb3)
+  requires n > 0
+  ensures r.lo.x <= r.hi.x || is_nan(r.lo.x) && is_nan(r.hi.x)
+  ensures r.lo.y <= r.hi.y || is_nan(r.lo.y) && is_nan(r.hi.y)
+  ensures r.lo.z <= r.hi.z || is_nan(r.lo.z) && is_nan(r.hi.z)
+{
+  let p = a[0];
+  var b = aabb3 { lo: p, hi: p };
+  for i in 1..n
+    invariant b.lo.x <= b.hi.x || is_nan(b.lo.x) && is_nan(b.hi.x)
+    invariant b.lo.y <= b.hi.y || is_nan(b.lo.y) && is_nan(b.hi.y)
+    invariant b.lo.z <= b.hi.z || is_nan(b.lo.z) && is_nan(b.hi.z)
+  {
+    b = aabb3_expand(b, a[i]);
+  }
+  b
+}
+
+// aabb3_contains tells whether p is in b, faces included (false when a
+// value compared is NaN).
+fn aabb3_contains(b: aabb3, p: vec3) -> (r: bool)
+  ensures r == (b.lo.x <= p.x && p.x <= b.hi.x && b.lo.y <= p.y && p.y <= b.hi.y && b.lo.z <= p.z && p.z <= b.hi.z)
+= b.lo.x <= p.x && p.x <= b.hi.x && b.lo.y <= p.y && p.y <= b.hi.y && b.lo.z <= p.z && p.z <= b.hi.z
+
+// aabb3_overlaps tells whether a and b have a point in common, for boxes
+// with lo <= hi. Boxes that only touch do.
+fn aabb3_overlaps(a: aabb3, b: aabb3) -> (r: bool)
+  ensures r == (a.lo.x <= b.hi.x && b.lo.x <= a.hi.x && a.lo.y <= b.hi.y && b.lo.y <= a.hi.y && a.lo.z <= b.hi.z && b.lo.z <= a.hi.z)
+= a.lo.x <= b.hi.x && b.lo.x <= a.hi.x && a.lo.y <= b.hi.y && b.lo.y <= a.hi.y && a.lo.z <= b.hi.z && b.lo.z <= a.hi.z
+
+// aabb3_union is the smallest box that contains a and b.
+fn aabb3_union(a: aabb3, b: aabb3) -> (r: aabb3)
+  ensures (is_nan(a.lo.x) || r.lo.x <= a.lo.x) && (is_nan(b.lo.x) || r.lo.x <= b.lo.x)
+  ensures (is_nan(a.lo.y) || r.lo.y <= a.lo.y) && (is_nan(b.lo.y) || r.lo.y <= b.lo.y)
+  ensures (is_nan(a.lo.z) || r.lo.z <= a.lo.z) && (is_nan(b.lo.z) || r.lo.z <= b.lo.z)
+  ensures (is_nan(a.hi.x) || a.hi.x <= r.hi.x) && (is_nan(b.hi.x) || b.hi.x <= r.hi.x)
+  ensures (is_nan(a.hi.y) || a.hi.y <= r.hi.y) && (is_nan(b.hi.y) || b.hi.y <= r.hi.y)
+  ensures (is_nan(a.hi.z) || a.hi.z <= r.hi.z) && (is_nan(b.hi.z) || b.hi.z <= r.hi.z)
+{
+  let lo = vec3 { x: aabb3_lower(a.lo.x, b.lo.x), y: aabb3_lower(a.lo.y, b.lo.y), z: aabb3_lower(a.lo.z, b.lo.z) };
+  let hi = vec3 { x: aabb3_upper(a.hi.x, b.hi.x), y: aabb3_upper(a.hi.y, b.hi.y), z: aabb3_upper(a.hi.z, b.hi.z) };
+  aabb3 { lo: lo, hi: hi }
+}
+
+// aabb3_middle is the middle of lo..hi, also where lo + hi overflows.
+fn aabb3_middle(lo: float, hi: float) -> (r: float)
+  ensures is_finite(lo) && is_finite(hi) && lo <= hi ==> lo <= r && r <= hi
+{
+  let m = (lo + hi) * 0.5;
+  if lo <= m && m <= hi {
+    m
+  } else {
+    aabb3_nearest(lo * 0.5 + hi * 0.5, lo, hi)
+  }
+}
+
+// aabb3_center is the middle of b. It is inside a finite box.
+fn aabb3_center(b: aabb3) -> (r: vec3)
+  ensures is_finite(b.lo.x) && is_finite(b.hi.x) && b.lo.x <= b.hi.x ==> b.lo.x <= r.x && r.x <= b.hi.x
+  ensures is_finite(b.lo.y) && is_finite(b.hi.y) && b.lo.y <= b.hi.y ==> b.lo.y <= r.y && r.y <= b.hi.y
+  ensures is_finite(b.lo.z) && is_finite(b.hi.z) && b.lo.z <= b.hi.z ==> b.lo.z <= r.z && r.z <= b.hi.z
+= vec3 { x: aabb3_middle(b.lo.x, b.hi.x), y: aabb3_middle(b.lo.y, b.hi.y), z: aabb3_middle(b.lo.z, b.hi.z) }
+
+// aabb3_size is hi - lo: the edge lengths, not negative for lo <= hi
+// (NaN only where lo and hi are the same infinity, or one is NaN).
+fn aabb3_size(b: aabb3) -> (r: vec3)
+  ensures r.x == b.hi.x - b.lo.x || is_nan(b.hi.x - b.lo.x)
+  ensures r.y == b.hi.y - b.lo.y || is_nan(b.hi.y - b.lo.y)
+  ensures r.z == b.hi.z - b.lo.z || is_nan(b.hi.z - b.lo.z)
+  ensures b.lo.x <= b.hi.x ==> r.x >= 0.0 || is_nan(r.x)
+  ensures b.lo.y <= b.hi.y ==> r.y >= 0.0 || is_nan(r.y)
+  ensures b.lo.z <= b.hi.z ==> r.z >= 0.0 || is_nan(r.z)
+= vec3 { x: b.hi.x - b.lo.x, y: b.hi.y - b.lo.y, z: b.hi.z - b.lo.z }
+
+// aabb3_nearest is the number in lo..hi nearest to x; lo if x is NaN.
+fn aabb3_nearest(x: float, lo: float, hi: float) -> (r: float)
+  ensures lo <= hi ==> lo <= r && r <= hi
+  ensures lo <= x && x <= hi ==> r == x
+= if x >= lo {
+  if x <= hi { x } else { hi }
+} else {
+  lo
+}
+
+// aabb3_closest is the point of b closest to p: p itself when it is
+// inside. The result is in the box whatever p is (a NaN component
+// becomes lo's), for lo <= hi.
+fn aabb3_closest(b: aabb3, p: vec3) -> (r: vec3)
+  ensures b.lo.x <= b.hi.x ==> b.lo.x <= r.x && r.x <= b.hi.x
+  ensures b.lo.y <= b.hi.y ==> b.lo.y <= r.y && r.y <= b.hi.y
+  ensures b.lo.z <= b.hi.z ==> b.lo.z <= r.z && r.z <= b.hi.z
+  ensures b.lo.x <= p.x && p.x <= b.hi.x ==> r.x == p.x
+  ensures b.lo.y <= p.y && p.y <= b.hi.y ==> r.y == p.y
+  ensures b.lo.z <= p.z && p.z <= b.hi.z ==> r.z == p.z
+= vec3 { x: aabb3_nearest(p.x, b.lo.x, b.hi.x), y: aabb3_nearest(p.y, b.lo.y, b.hi.y), z: aabb3_nearest(p.z, b.lo.z, b.hi.z) }
+
+// ---- segments ----
+
+// segment3_point is a + d * t, kept between a and b. (d is b - a.)
+fn segment3_point(a: float, b: float, d: float, t: float) -> (r: float)
+  ensures a <= b ==> a <= r && r <= b
+  ensures b <= a ==> b <= r && r <= a
+= if a <= b {
+  aabb3_nearest(a + d * t, a, b)
+} else {
+  aabb3_nearest(a + d * t, b, a)
+}
+
+// segment3_closest is the point of the segment from a to b closest to p.
+// It is proved to lie between a and b in every component (where neither
+// is NaN); that it is the closest point, up to rounding, is tested. A
+// segment so short or long that its squared length is 0 or not finite
+// gives a.
+fn segment3_closest(a: vec3, b: vec3, p: vec3) -> (r: vec3)
+  ensures (a.x <= b.x ==> a.x <= r.x && r.x <= b.x) && (b.x <= a.x ==> b.x <= r.x && r.x <= a.x)
+  ensures (a.y <= b.y ==> a.y <= r.y && r.y <= b.y) && (b.y <= a.y ==> b.y <= r.y && r.y <= a.y)
+  ensures (a.z <= b.z ==> a.z <= r.z && r.z <= b.z) && (b.z <= a.z ==> b.z <= r.z && r.z <= a.z)
+{
+  let d = vec3_sub(b, a);
+  let l2 = vec3_length2(d);
+  if l2 > 0.0 && is_finite(l2) {
+    let t = vec3_dot(vec3_sub(p, a), d) / l2;
+    if t >= 1.0 {
+      b
+    } else if t > 0.0 {
+      vec3 { x: segment3_point(a.x, b.x, d.x, t), y: segment3_point(a.y, b.y, d.y, t), z: segment3_point(a.z, b.z, d.z, t) }
+    } else {
+      a
+    }
+  } else {
+    a
+  }
+}
+
+// ---- rays ----
+
+// ray3_accept is Some(t) when t is a place on a ray: finite and not
+// negative. (fabs changes only -0.0, to 0.0.)
+fn ray3_accept(t: float) -> (o: option[float])
+  ensures (o == Some) == (t >= 0.0 && is_finite(t))
+  ensures o == Some ==> o.value == t
+= if t >= 0.0 && is_finite(t) {
+  Some(fabs(t))
+} else {
+  None
+}
+
+// ray3_hit_plane is the t at which r meets p, from either side. None
+// when the ray is parallel to the plane (dot(normal, dir) is 0, also if
+// it lies in the plane) or points away from it, or when dot(normal, dir)
+// or t is not finite.
+fn ray3_hit_plane(r: ray3, p: plane3) -> (o: option[float])
+  ensures o == Some ==> o.value >= 0.0 && is_finite(o.value)
+  ensures p.normal.x * r.dir.x + p.normal.y * r.dir.y + p.normal.z * r.dir.z == 0.0 ==> o == None
+{
+  let k = p.normal.x * r.dir.x + p.normal.y * r.dir.y + p.normal.z * r.dir.z;
+  if k == 0.0 || !is_finite(k) {
+    None
+  } else {
+    ray3_accept(-plane3_distance(p, r.origin) / k)
+  }
+}
+
+// ray3_span is the part t0..t1 of a ray; empty when t0 > t1.
+extern struct ray3_span {
+  t0: float,
+  t1: float,
+}
+
+// ray3_slab cuts s to the part of a ray with lo <= o + d * t <= hi in
+// one component. The sign of d tells which side is entered first, and
+// d == 0 is decided by comparing, so there is no 0 * inf or 0 / 0. An
+// origin past the side the ray leaves through, lo > hi or a NaN gives an
+// empty span. A quotient that is NaN (an infinite side and an infinite o or d)
+// cuts nothing.
+fn ray3_slab(o: float, d: float, lo: float, hi: float, s: ray3_span) -> (r: ray3_span)
+  requires !is_nan(s.t0) && !is_nan(s.t1) && s.t0 >= 0.0
+  ensures r.t0 >= s.t0 && r.t1 <= s.t1
+  ensures r.t0 <= r.t1 ==> d > 0.0 && o <= hi || d < 0.0 && lo <= o || d == 0.0 && lo <= o && o <= hi
+  ensures r.t0 <= r.t1 ==> lo <= hi
+  ensures r.t0 <= r.t1 && d > 0.0 ==> !(r.t0 < (lo - o) / d) && !(r.t1 > (hi - o) / d)
+  ensures r.t0 <= r.t1 && d < 0.0 ==> !(r.t0 < (hi - o) / d) && !(r.t1 > (lo - o) / d)
+  ensures is_finite(o) && is_finite(d) && lo <= o && o <= hi ==> r.t0 == s.t0 && (s.t1 >= 0.0 ==> r.t1 >= 0.0)
+{
+  if d > 0.0 && lo <= hi && o <= hi {
+    let near = (lo - o) / d;
+    let far = (hi - o) / d;
+    ray3_span { t0: if near > s.t0 { near } else { s.t0 }, t1: if far < s.t1 {
+      far
+    } else {
+      s.t1
+    } }
+  } else if d < 0.0 && lo <= hi && lo <= o {
+    let near = (hi - o) / d;
+    let far = (lo - o) / d;
+    ray3_span { t0: if near > s.t0 { near } else { s.t0 }, t1: if far < s.t1 {
+      far
+    } else {
+      s.t1
+    } }
+  } else if d == 0.0 && lo <= o && o <= hi {
+    s
+  } else {
+    ray3_span { t0: s.t0, t1: if s.t1 < -1.0 { s.t1 } else { -1.0 } }
+  }
+}
+
+// ray3_hit_aabb is the t at which r enters b (the slab method), or 0
+// when the origin is inside b or on a face. A component of dir may be
+// 0. Proved: t is not before the ray's entry into any of the three slabs
+// nor after its exit (as the rounded quotients say); a ray that starts
+// beside or behind the box and points along or away from it gets None;
+// and an origin in b gives exactly 0.0 for a finite r. A NaN in r or b,
+// an infinite dir or a box with lo > hi gives None.
+fn ray3_hit_aabb(r: ray3, b: aabb3) -> (o: option[float])
+  ensures o == Some ==> o.value >= 0.0 && is_finite(o.value)
+  ensures o == Some ==> r.dir.x > 0.0 && r.origin.x <= b.hi.x || r.dir.x < 0.0 && b.lo.x <= r.origin.x || r.dir.x == 0.0 && b.lo.x <= r.origin.x && r.origin.x <= b.hi.x
+  ensures o == Some ==> r.dir.y > 0.0 && r.origin.y <= b.hi.y || r.dir.y < 0.0 && b.lo.y <= r.origin.y || r.dir.y == 0.0 && b.lo.y <= r.origin.y && r.origin.y <= b.hi.y
+  ensures o == Some ==> r.dir.z > 0.0 && r.origin.z <= b.hi.z || r.dir.z < 0.0 && b.lo.z <= r.origin.z || r.dir.z == 0.0 && b.lo.z <= r.origin.z && r.origin.z <= b.hi.z
+  ensures o == Some ==> b.lo.x <= b.hi.x && b.lo.y <= b.hi.y && b.lo.z <= b.hi.z
+  ensures o == Some && r.dir.x > 0.0 ==> !(o.value < (b.lo.x - r.origin.x) / r.dir.x) && !(o.value > (b.hi.x - r.origin.x) / r.dir.x)
+  ensures o == Some && r.dir.x < 0.0 ==> !(o.value < (b.hi.x - r.origin.x) / r.dir.x) && !(o.value > (b.lo.x - r.origin.x) / r.dir.x)
+  ensures o == Some && r.dir.y > 0.0 ==> !(o.value < (b.lo.y - r.origin.y) / r.dir.y) && !(o.value > (b.hi.y - r.origin.y) / r.dir.y)
+  ensures o == Some && r.dir.y < 0.0 ==> !(o.value < (b.hi.y - r.origin.y) / r.dir.y) && !(o.value > (b.lo.y - r.origin.y) / r.dir.y)
+  ensures o == Some && r.dir.z > 0.0 ==> !(o.value < (b.lo.z - r.origin.z) / r.dir.z) && !(o.value > (b.hi.z - r.origin.z) / r.dir.z)
+  ensures o == Some && r.dir.z < 0.0 ==> !(o.value < (b.hi.z - r.origin.z) / r.dir.z) && !(o.value > (b.lo.z - r.origin.z) / r.dir.z)
+  ensures is_finite(r.origin.x) && is_finite(r.origin.y) && is_finite(r.origin.z) && is_finite(r.dir.x) && is_finite(r.dir.y) && is_finite(r.dir.z) && b.lo.x <= r.origin.x && r.origin.x <= b.hi.x && b.lo.y <= r.origin.y && r.origin.y <= b.hi.y && b.lo.z <= r.origin.z && r.origin.z <= b.hi.z ==> o == Some && o.value == 0.0
+{
+  // fabs: the checker knows 1.0 / 0.0 as an infinity of unknown sign.
+  let all = ray3_span { t0: 0.0, t1: fabs(1.0 / 0.0) };
+  let sx = ray3_slab(r.origin.x, r.dir.x, b.lo.x, b.hi.x, all);
+  let sy = ray3_slab(r.origin.y, r.dir.y, b.lo.y, b.hi.y, sx);
+  let sz = ray3_slab(r.origin.z, r.dir.z, b.lo.z, b.hi.z, sy);
+  if sz.t0 <= sz.t1 && is_finite(r.dir.x) && is_finite(r.dir.y) && is_finite(r.dir.z) {
+    ray3_accept(sz.t0)
+  } else {
+    None
+  }
+}
+
+// ray3_hit_sphere is the smallest t >= 0 at which r meets the surface of
+// s: where it enters, or from inside where it leaves; 0 on the surface.
+// None for a miss, a zero dir, a negative radius or values that are not
+// finite or whose squares overflow. Only that t is finite and >= 0 is
+// proved.
+fn ray3_hit_sphere(r: ray3, s: sphere3) -> (o: option[float])
+  ensures o == Some ==> o.value >= 0.0 && is_finite(o.value)
+  ensures o == Some ==> s.radius >= 0.0
+{
+  // |m + t * dir| == radius, that is a * t^2 + 2 * b * t + c == 0.
+  let m = vec3_sub(r.origin, s.center);
+  let a = vec3_length2(r.dir);
+  let b = vec3_dot(m, r.dir);
+  let c = vec3_length2(m) - s.radius * s.radius;
+  if s.radius >= 0.0 && a > 0.0 && is_finite(a) && is_finite(c) {
+    // h is the squared half chord, from the point of the line nearest to
+    // the center: the textbook b * b - a * c cancels for a small sphere
+    // far away.
+    let near = vec3_sub(m, vec3_scale(r.dir, b / a));
+    let h = s.radius * s.radius - vec3_length2(near);
+    // The roots are q / a and c / q up to sign, with no cancellation.
+    let q = fabs(b) + if h > 0.0 { sqrt(a) * sqrt(h) } else { 0.0 };
+    if c == 0.0 {
+      Some(0.0)
+    } else if !is_finite(q) || c > 0.0 && !(b < 0.0 && h >= 0.0) {
+      None  // c > 0: the origin is outside
+    } else if c > 0.0 {
+      ray3_accept(c / q)
+    } else if b > 0.0 {
+      ray3_accept(-c / q)
+    } else {
+      ray3_accept(q / a)
+    }
+  } else {
+    None
+  }
+}
+
+// ray3_hit_triangle is where r meets the triangle (a, b, c), from either
+// side (Moeller and Trumbore's method), edges included: t and the
+// barycentric coordinates u (the weight of b) and v (of c). None for a
+// miss, a ray parallel to the triangle's plane, a triangle without area
+// or values that are not finite. The parallel test is exact (the
+// determinant is 0); a nearly parallel ray gives an inexact hit.
+fn ray3_hit_triangle(r: ray3, a: vec3, b: vec3, c: vec3) -> (o: option[ray3_tri_hit])
+  ensures o == Some ==> o.value.t >= 0.0 && is_finite(o.value.t)
+  ensures o == Some ==> 0.0 <= o.value.u && 0.0 <= o.value.v
+  ensures o == Some ==> o.value.u + o.value.v <= 1.0
+  ensures o == Some ==> o.value.u <= 1.0 && o.value.v <= 1.0
+{
+  let ab = vec3_sub(b, a);
+  let ac = vec3_sub(c, a);
+  let p = vec3_cross(r.dir, ac);
+  let det = vec3_dot(ab, p);
+  if det == 0.0 || !is_finite(det) {
+    None
+  } else {
+    let s = vec3_sub(r.origin, a);
+    let q = vec3_cross(s, ab);
+    ray3_tri_accept(vec3_dot(ac, q) / det, vec3_dot(s, p) / det, vec3_dot(r.dir, q) / det)
+  }
+}
+
+// ray3_tri_accept is Some when t is a place on a ray and (u, v) is in a
+// triangle.
+fn ray3_tri_accept(t: float, u: float, v: float) -> (o: option[ray3_tri_hit])
+  ensures (o == Some) == (t >= 0.0 && is_finite(t) && u >= 0.0 && v >= 0.0 && u + v <= 1.0)
+  ensures o == Some ==> o.value.t == t && o.value.u == u && o.value.v == v
+  ensures o == Some ==> o.value.u + o.value.v <= 1.0
+  ensures o == Some ==> o.value.u <= 1.0 && o.value.v <= 1.0
+= if t >= 0.0 && is_finite(t) && u >= 0.0 && v >= 0.0 && u + v <= 1.0 {
+  Some(ray3_tri_hit { t: fabs(t), u: fabs(u), v: fabs(v) })
+} else {
+  None
+}

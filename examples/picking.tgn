@@ -1,0 +1,465 @@
+// Picking with std/geom: a ray from the camera finds the nearest of a few
+// triangles and boxes, as a click in an editor does. The checker proves
+// that the index of a hit is in bounds, that its distance is a finite
+// number >= 0 and that the box tests mean what they say; the test fns
+// check the numbers (hit points on the surfaces, known distances) for
+// floats and for the f32 twin std/geomf.
+
+import "std/vec3"
+import "std/geom"
+import "std/vec3f"
+import "std/geomf"
+
+extern struct tri {
+  a: vec3,
+  b: vec3,
+  c: vec3,
+}
+
+// A hit names which of n things was hit, and where on the ray: the type
+// bounds the index.
+enum pick(n) {
+  Missed,
+  Hit(i: int(k), t: float) where 0 <= k && k < n,
+}
+
+// The nearest triangle r hits. The index is proved in bounds, so the
+// caller reads tris[i] without a check.
+fn pick_tri(r: ray3, tris: &arr(tri, n)) -> pick(n) {
+  var best = -1;
+  var t = 0.0;
+  for i in 0..n
+    invariant -1 <= best && best < n
+    invariant t >= 0.0 && is_finite(t)
+  {
+    let s = tris[i];
+    match ray3_hit_triangle(r, s.a, s.b, s.c) {
+      Some(h) => {
+        if best < 0 || h.t < t {
+          best = i;
+          t = h.t;
+        }
+      }
+      None => {}
+    }
+  }
+  if best >= 0 { Hit(best, t) } else { Missed }
+}
+
+// The nearest box r hits.
+fn pick_box(r: ray3, boxes: &arr(aabb3, n)) -> pick(n) {
+  var best = -1;
+  var t = 0.0;
+  for i in 0..n
+    invariant -1 <= best && best < n
+    invariant t >= 0.0 && is_finite(t)
+  {
+    match ray3_hit_aabb(r, boxes[i]) {
+      Some(h) => {
+        if best < 0 || h < t {
+          best = i;
+          t = h;
+        }
+      }
+      None => {}
+    }
+  }
+  if best >= 0 { Hit(best, t) } else { Missed }
+}
+
+// ---- what callers prove from the contracts ----
+
+// The point of a box closest to p is in the box, for every p.
+fn closest_is_inside(b: aabb3, p: vec3) -> (r: vec3)
+  requires b.lo.x <= b.hi.x && b.lo.y <= b.hi.y && b.lo.z <= b.hi.z
+{
+  let q = aabb3_closest(b, p);
+  let inside = aabb3_contains(b, q);
+  assert inside;
+  q
+}
+
+// A box grown to take in p contains p.
+fn grow(b: aabb3, p: vec3) -> (r: aabb3)
+  requires !is_nan(p.x) && !is_nan(p.y) && !is_nan(p.z)
+{
+  let g = aabb3_expand(b, p);
+  let inside = aabb3_contains(g, p);
+  assert inside;
+  g
+}
+
+// A union holds whatever either box held.
+fn union_keeps(a: aabb3, b: aabb3, p: vec3) {
+  let before = aabb3_contains(a, p);
+  let after = aabb3_contains(aabb3_union(a, b), p);
+  assert before ==> after;
+}
+
+// A ray that starts above a box and runs level or upward misses it: the
+// comparisons with the origin are exact, so this holds for every float.
+fn misses_below(r: ray3, b: aabb3)
+  requires r.origin.y > b.hi.y && r.dir.y >= 0.0
+{
+  let hit = ray3_hit_aabb(r, b);
+  assert hit == None;
+}
+
+// ---- tests ----
+
+fn v(x: float, y: float, z: float) -> (r: vec3)
+  requires !is_nan(x) && !is_nan(y) && !is_nan(z)
+  ensures r.x == x && r.y == y && r.z == z
+= vec3_new(x, y, z)
+
+fn unit_box() -> (b: aabb3)
+  ensures b.lo.x == -1.0 && b.lo.y == -1.0 && b.lo.z == -1.0
+  ensures b.hi.x == 1.0 && b.hi.y == 1.0 && b.hi.z == 1.0
+= aabb3 { lo: vec3 { x: -1.0, y: -1.0, z: -1.0 }, hi: vec3 { x: 1.0, y: 1.0, z: 1.0 } }
+
+// The t of a hit, or -1.0 for a miss.
+fn or_miss(o: option[float]) -> float =
+  match o {
+    Some(t) => t,
+    None => -1.0,
+  }
+
+fn box_t(ox: float, oy: float, oz: float, dx: float, dy: float, dz: float) -> float =
+  or_miss(ray3_hit_aabb(ray3 { origin: vec3_new(ox, oy, oz), dir: vec3_new(dx, dy, dz) }, unit_box()))
+
+test fn box_hits() {
+  expect_eq(box_t(-3.0, 0.0, 0.0, 1.0, 0.0, 0.0), 2.0);
+  expect_eq(box_t(3.0, 0.5, 0.5, -2.0, 0.0, 0.0), 1.0);  // t counts in lengths of dir
+  expect_eq(box_t(-3.0, -3.0, -3.0, 1.0, 1.0, 1.0), 2.0);
+  expect_eq(box_t(-3.0, 0.0, 0.0, -1.0, 0.0, 0.0), -1.0);  // behind
+  expect_eq(box_t(-3.0, 1.5, 0.0, 1.0, 0.0, 0.0), -1.0);   // beside
+  expect_eq(box_t(-3.0, 0.0, 0.0, 1.0, 1.0, 0.0), -1.0);   // over the corner
+  expect_eq(box_t(0.0, 0.0, 0.0, 1.0, 2.0, 3.0), 0.0);     // from inside
+  expect_eq(box_t(0.5, 0.5, 0.5, 0.0, 0.0, 0.0), 0.0);     // a point inside
+  expect_eq(box_t(2.0, 0.0, 0.0, 0.0, 0.0, 0.0), -1.0);
+}
+
+// Zero components of dir with the origin exactly on a face are where a
+// slab method that multiplies by 1 / dir computes 0 * inf.
+test fn box_nan_traps() {
+  let nan = 0.0 / 0.0;
+  let inf = fabs(1.0 / 0.0);
+  expect_eq(box_t(-3.0, 1.0, 0.0, 1.0, 0.0, 0.0), 2.0);   // along the top face
+  expect_eq(box_t(-3.0, 1.0, -1.0, 1.0, 0.0, 0.0), 2.0);  // along an edge
+  expect_eq(box_t(-3.0, -1.0, 0.0, 1.0, -0.0, -0.0), 2.0);
+  expect_eq(box_t(1.0, 0.0, 0.0, 0.0, 1.0, 0.0), 0.0);       // on a face
+  expect_eq(box_t(1.0, 0.0, 0.0, 1.0, 0.0, 0.0), 0.0);       // leaving at once
+  expect_eq(box_t(-3.0, 0.0, 0.0, 1e-320, 0.0, 0.0), -1.0);  // t overflows
+  expect_eq(box_t(nan, 0.0, 0.0, 1.0, 0.0, 0.0), -1.0);
+  expect_eq(box_t(-3.0, 0.0, 0.0, 1.0, nan, 0.0), -1.0);
+  expect_eq(box_t(-3.0, 0.0, 0.0, inf, 0.0, 0.0), -1.0);
+  let down = ray3 { origin: v(5.0, 5.0, 5.0), dir: v(0.0, -1.0, 0.0) };
+  // A half space as a box: everything below y = 0.
+  let ground = aabb3 { lo: vec3 { x: -inf, y: -inf, z: -inf }, hi: vec3 { x: inf, y: 0.0, z: inf } };
+  expect_eq(or_miss(ray3_hit_aabb(down, ground)), 5.0);
+  let turned = aabb3 { lo: v(9.0, 1.0, 9.0), hi: v(1.0, 0.0, 1.0) };  // lo > hi: empty
+  expect_eq(or_miss(ray3_hit_aabb(down, turned)), -1.0);
+  let broken = aabb3 { lo: vec3 { x: nan, y: 0.0, z: 0.0 }, hi: v(9.0, 1.0, 9.0) };
+  expect_eq(or_miss(ray3_hit_aabb(down, broken)), -1.0);
+}
+
+test fn planes() {
+  match plane3_from_points(v(0.0, 0.0, 2.0), v(1.0, 0.0, 2.0), v(0.0, 1.0, 2.0)) {
+    Some(p) => {
+      expect_eq(p.normal, vec3 { x: 0.0, y: 0.0, z: 1.0 });
+      expect_eq(p.d, -2.0);
+      expect_eq(plane3_distance(p, v(7.0, 8.0, 5.0)), 3.0);
+      expect_eq(plane3_distance(p, v(7.0, 8.0, 0.0)), -2.0);
+      let o = v(1.0, 1.0, 0.0);
+      expect_eq(or_miss(ray3_hit_plane(ray3 { origin: o, dir: v(1.0, 0.0, 0.5) }, p)), 4.0);
+      expect_eq(or_miss(ray3_hit_plane(ray3 { origin: o, dir: v(1.0, 0.0, -0.5) }, p)), -1.0);
+      expect_eq(or_miss(ray3_hit_plane(ray3 { origin: o, dir: v(1.0, 1.0, 0.0) }, p)), -1.0);
+      // dot(normal, dir) overflows or is inf: no hit, not a hit at 0.
+      let far = vec3 { x: 0.0, y: 0.0, z: fabs(1.0 / 0.0) };
+      expect_eq(or_miss(ray3_hit_plane(ray3 { origin: o, dir: far }, p)), -1.0);
+    }
+    None => expect(false),
+  }
+  match plane3_from_points(v(0.0, 0.0, 0.0), v(1.0, 2.0, 3.0), v(2.0, 4.0, 6.0)) {
+    Some(_) => expect(false),  // collinear
+    None => {}
+  }
+  let q = plane3_from_point_normal(v(1.0, 2.0, 3.0), v(0.0, 2.0, 0.0));
+  expect_eq(q.d, -4.0);
+}
+
+fn ball_t(origin: vec3, dir: vec3, radius: float) -> float =
+  or_miss(ray3_hit_sphere(ray3 { origin: origin, dir: dir }, sphere3 { center: vec3_new(0.0, 0.0, 5.0), radius: radius }))
+
+test fn spheres() {
+  let z = v(0.0, 0.0, 1.0);
+  expect_eq(ball_t(vec3_zero(), z, 1.0), 4.0);
+  expect_eq(ball_t(vec3_zero(), v(0.0, 0.0, 2.0), 1.0), 2.0);
+  expect_eq(ball_t(vec3_zero(), v(0.0, 0.0, -1.0), 1.0), -1.0);  // behind
+  expect_eq(ball_t(v(1.5, 0.0, 0.0), z, 1.0), -1.0);             // beside
+  expect_eq(ball_t(v(1.0, 0.0, 0.0), z, 1.0), 5.0);              // touching
+  expect_eq(ball_t(v(0.0, 0.0, 5.0), z, 3.0), 3.0);              // from the center
+  expect_eq(ball_t(v(0.0, 0.0, 6.0), z, 3.0), 2.0);              // from inside
+  expect_eq(ball_t(v(0.0, 0.0, 4.0), z, 3.0), 4.0);
+  expect_eq(ball_t(v(0.0, 0.0, 4.0), z, 1.0), 0.0);  // on the surface
+  expect_eq(ball_t(vec3_zero(), vec3_zero(), 1.0), -1.0);
+  expect_eq(ball_t(vec3_zero(), z, -1.0), -1.0);
+  expect_eq(ball_t(vec3_zero(), v(0.0, 0.0, 1e200), 1.0), -1.0);  // overflow
+  // A small sphere far away, where b * b - a * c would lose everything.
+  let t = ball_t(v(0.0, 0.0, -1e8), z, 0.01);
+  expect(fabs(t - 100000004.99) <= 1e-6);
+}
+
+test fn triangles() {
+  let a = v(0.0, 0.0, 3.0);
+  let b = v(4.0, 0.0, 3.0);
+  let c = v(0.0, 4.0, 3.0);
+  let r = ray3 { origin: v(1.0, 2.0, 0.0), dir: v(0.0, 0.0, 1.0) };
+  match ray3_hit_triangle(r, a, b, c) {
+    Some(h) => {
+      assert h.t >= 0.0 && h.u + h.v <= 1.0;  // proved
+      expect_eq(h, ray3_tri_hit { t: 3.0, u: 0.25, v: 0.5 });
+    }
+    None => expect(false),
+  }
+  match ray3_hit_triangle(r, a, c, b) {
+    Some(h) => expect_eq(h.t, 3.0),  // the back side counts
+    None => expect(false),
+  }
+  let away = ray3 { origin: r.origin, dir: v(0.0, 0.0, -1.0) };
+  let beside = ray3 { origin: v(3.0, 3.0, 0.0), dir: r.dir };
+  let along = ray3 { origin: r.origin, dir: v(1.0, 0.0, 0.0) };
+  let huge = ray3 { origin: r.origin, dir: vec3 { x: 0.0, y: 0.0, z: fabs(1.0 / 0.0) } };
+  expect(hits(r, a, b, c) && !hits(away, a, b, c) && !hits(beside, a, b, c));
+  expect(!hits(along, a, b, c) && !hits(huge, a, b, c) && !hits(r, a, b, b));
+}
+
+fn hits(r: ray3, a: vec3, b: vec3, c: vec3) -> bool =
+  match ray3_hit_triangle(r, a, b, c) {
+    Some(_) => true,
+    None => false,
+  }
+
+test fn boxes() {
+  let pts = arr_new(3, v(1.0, 5.0, -2.0));
+  pts[1] = v(-1.0, 6.0, 0.0);
+  pts[2] = v(0.0, 7.0, 4.0);
+  let b = aabb3_from_points(pts);
+  expect_eq(b, aabb3 { lo: v(-1.0, 5.0, -2.0), hi: v(1.0, 7.0, 4.0) });
+  expect_eq(aabb3_new(v(1.0, 5.0, 4.0), v(-1.0, 7.0, -2.0)), b);
+  expect_eq(aabb3_center(b), v(0.0, 6.0, 1.0));
+  expect_eq(aabb3_size(b), v(2.0, 2.0, 6.0));
+  expect(aabb3_contains(b, pts[0]) && !aabb3_contains(b, vec3_zero()));
+  let u = unit_box();
+  expect(!aabb3_overlaps(b, u) && aabb3_overlaps(u, u));
+  expect(aabb3_overlaps(u, aabb3 { lo: v(1.0, 1.0, 1.0), hi: v(2.0, 2.0, 2.0) }));
+  expect_eq(aabb3_union(b, u).lo, v(-1.0, -1.0, -2.0));
+  expect_eq(grow(u, v(0.0, 9.0, 0.0)).hi, v(1.0, 9.0, 1.0));
+  expect_eq(closest_is_inside(u, v(5.0, 0.5, -7.0)), v(1.0, 0.5, -1.0));
+  union_keeps(b, u, pts[1]);
+  let big = aabb3 { lo: v(1.5e308, 0.0, 0.0), hi: v(1.7e308, 0.0, 0.0) };
+  expect(fabs(aabb3_center(big).x / 1.6e308 - 1.0) <= 1e-12);  // lo + hi overflows
+  misses_below(ray3 { origin: v(0.0, 2.0, 0.0), dir: v(1.0, 0.0, 0.0) }, u);
+  free(pts);
+}
+
+test fn segments() {
+  let a = v(0.0, 0.0, 0.0);
+  let b = v(4.0, 0.0, 0.0);
+  expect_eq(segment3_closest(a, b, v(1.0, 3.0, 0.0)), v(1.0, 0.0, 0.0));
+  expect_eq(segment3_closest(a, b, v(-1.0, 3.0, 0.0)), a);
+  expect_eq(segment3_closest(a, b, v(9.0, 3.0, 2.0)), b);
+  expect_eq(segment3_closest(b, b, v(9.0, 3.0, 2.0)), b);
+}
+
+// A number in -1..1 from a small generator.
+fn noise(seed: &arr(u64, 1)) -> (r: float) {
+  seed[0] = wrap_u64(wrap_u64(seed[0] * 6364136223846793005) + 1442695040888963407);
+  to_float(to_int(seed[0] >> 33)) / 1073741824.0 - 1.0
+}
+
+fn noise3(seed: &arr(u64, 1), k: float) -> vec3 {
+  let x = noise(seed);
+  let y = noise(seed);
+  let z = noise(seed);
+  vec3_new(x * k, y * k, z * k)
+}
+
+// The checks below say whether r hits (1 or 0) and test what the
+// contracts do not prove: every hit lies on what it hit, and the points
+// of a ray that misses are outside.
+fn check_box(r: ray3, b: aabb3) -> (hit: int) ensures 0 <= hit && hit <= 1 {
+  match ray3_hit_aabb(r, b) {
+    Some(t) => {
+      let p = ray3_at(r, t);
+      expect(vec3_near(p, aabb3_closest(b, p), 1e-12));
+      expect(t == 0.0 || !aabb3_contains(b, ray3_at(r, t * 0.999)));
+      1
+    }
+    None => {
+      for k in 0..20 {
+        expect(!aabb3_contains(b, ray3_at(r, to_float(k) * 0.1)));
+      }
+      0
+    }
+  }
+}
+
+// Both formulas for the point hit agree, and so does the plane.
+fn check_tri(r: ray3, a: vec3, b: vec3, c: vec3) -> (hit: int)
+  ensures 0 <= hit && hit <= 1
+{
+  let on_plane = match plane3_from_points(a, b, c) {
+    Some(p) => or_miss(ray3_hit_plane(r, p)),
+    None => -1.0,
+  };
+  match ray3_hit_triangle(r, a, b, c) {
+    Some(h) => {
+      let bc = vec3_add(vec3_scale(b, h.u), vec3_scale(c, h.v));
+      let q = vec3_add(vec3_scale(a, 1.0 - h.u - h.v), bc);
+      expect(vec3_near(ray3_at(r, h.t), q, 1e-9));
+      expect(fabs(on_plane - h.t) <= 1e-9);
+      1
+    }
+    None => 0,
+  }
+}
+
+// The hit is at the radius, and the ray does not cross it before.
+fn check_ball(r: ray3, center: vec3) -> (hit: int)
+  ensures 0 <= hit && hit <= 1
+{
+  let outside = vec3_distance(r.origin, center) > 1.0;
+  let ball = sphere3 { center: center, radius: 1.0 };
+  match ray3_hit_sphere(r, ball) {
+    Some(t) => {
+      expect(fabs(vec3_distance(ray3_at(r, t), center) - 1.0) <= 1e-9);
+      for k in 0..10 {
+        let p = ray3_at(r, t * to_float(k) / 10.0);
+        expect((vec3_distance(p, center) > 1.0) == outside);
+      }
+      1
+    }
+    None => {
+      for k in 0..20 {
+        expect(vec3_distance(ray3_at(r, to_float(k) * 0.1), center) > 1.0);
+      }
+      0
+    }
+  }
+}
+
+// No sampled point of the segment is closer than the closest one.
+fn check_segment(a: vec3, b: vec3, p: vec3) {
+  let near = vec3_distance(segment3_closest(a, b, p), p);
+  for k in 0..11 {
+    let q = vec3_lerp(a, b, to_float(k) / 10.0);
+    expect(near <= vec3_distance(q, p) + 1e-12);
+  }
+}
+
+test fn random_rays() {
+  let seed = arr_new(1, to_u64(7));
+  var boxes = 0;
+  var tris = 0;
+  var balls = 0;
+  for n in 0..2000
+    invariant boxes <= n && tris <= n && balls <= n
+    invariant 0 <= boxes && 0 <= tris && 0 <= balls
+  {
+    let from = noise3(seed, 4.0);
+    let r = ray3 { origin: from, dir: vec3_sub(noise3(seed, 2.0), from) };
+    let a = noise3(seed, 2.0);
+    let b = noise3(seed, 2.0);
+    let c = noise3(seed, 2.0);
+    boxes = boxes + check_box(r, aabb3_new(a, b));
+    tris = tris + check_tri(r, a, b, c);
+    balls = balls + check_ball(r, a);
+    check_segment(b, c, a);
+  }
+  expect(boxes > 200 && tris > 100 && balls > 200);
+  free(seed);
+}
+
+test fn f32_twin() {
+  let lo = vec3f_new(-1.0f32, -1.0f32, -1.0f32);
+  let hi = vec3f_new(1.0f32, 1.0f32, 1.0f32);
+  let b = aabb3f_new(hi, lo);
+  expect_eq(b, aabb3f { lo: lo, hi: hi });
+  let dir = vec3f_new(0.0f32, 0.0f32, 1.0f32);
+  // Along an edge of the box: two zero components on faces.
+  let r = ray3f { origin: vec3f_new(1.0f32, -1.0f32, -4.0f32), dir: dir };
+  match ray3f_hit_aabb(r, b) {
+    Some(t) => expect_eq(t, 3.0f32),
+    None => expect(false),
+  }
+  let axis = ray3f { origin: vec3f_new(0.25f32, 0.25f32, -4.0f32), dir: dir };
+  let ball = sphere3f { center: vec3f_zero(), radius: 1.0f32 };
+  match ray3f_hit_sphere(axis, ball) {
+    Some(t) => expect(fabs(t - (4.0f32 - sqrt(0.875f32))) <= 1e-6f32),
+    None => expect(false),
+  }
+  let right = vec3f_new(1.0f32, 0.0f32, 0.0f32);
+  let top = vec3f_new(0.0f32, 1.0f32, 0.0f32);
+  match ray3f_hit_triangle(axis, vec3f_zero(), right, top) {
+    Some(h) => expect_eq(h, ray3f_tri_hit { t: 4.0f32, u: 0.25f32, v: 0.25f32 }),
+    None => expect(false),
+  }
+  match plane3f_from_points(vec3f_zero(), right, top) {
+    Some(p) => {
+      expect_eq(plane3f_distance(p, vec3f_new(5.0f32, 5.0f32, -2.0f32)), -2.0f32);
+      match ray3f_hit_plane(axis, p) {
+        Some(t) => expect_eq(ray3f_at(axis, t), vec3f_new(0.25f32, 0.25f32, 0.0f32)),
+        None => expect(false),
+      }
+    }
+    None => expect(false),
+  }
+  expect_eq(segment3f_closest(lo, hi, vec3f_zero()), vec3f_zero());
+}
+
+// ---- the demo ----
+
+fn show(what: str, p: pick(n), r: ray3) {
+  match p {
+    Hit(i, t) => {
+      let at = ray3_at(r, t);
+      println(f"{what} {i} at t = {t:.3}, point ({at.x:.3}, {at.y:.3}, {at.z:.3})");
+    }
+    Missed => println(f"no {what}"),
+  }
+}
+
+fn main() {
+  // Three triangles facing the camera at depths 8, 5 and 6; the one in
+  // the middle of the list is in front.
+  let zero = vec3_zero();
+  let tris = arr_new(3, tri { a: zero, b: zero, c: zero });
+  for i in 0..3 {
+    let z = if i == 0 { -8.0 } else if i == 1 { -5.0 } else { -6.0 };
+    let a = vec3_new(-1.0, -1.0, z);
+    let b = vec3_new(1.0, -1.0, z);
+    tris[i] = tri { a: a, b: b, c: vec3_new(0.0, 1.0, z) };
+  }
+  // A row of boxes along x, one unit wide, two apart.
+  let boxes = arr_new(4, aabb3 { lo: zero, hi: zero });
+  for i in 0..4 {
+    let lo = vec3_new(2.0 * to_float(i), 0.0, -4.0);
+    boxes[i] = aabb3_new(lo, vec3_add(lo, vec3_new(1.0, 1.0, 1.0)));
+  }
+
+  let ahead = ray3 { origin: zero, dir: vec3_new(0.0, 0.0, -1.0) };
+  let right = ray3 { origin: zero, dir: vec3_new(1.0, 0.1, -0.8) };
+  let up = ray3 { origin: zero, dir: vec3_new(0.0, 1.0, 0.0) };
+  show("triangle", pick_tri(ahead, tris), ahead);
+  show("triangle", pick_tri(up, tris), up);
+  show("box", pick_box(ahead, boxes), ahead);
+  show("box", pick_box(right, boxes), right);
+  show("box", pick_box(up, boxes), up);
+  match pick_tri(ahead, tris) {
+    Hit(i, _) => println(f"its first corner is at depth {tris[i].a.z}"),  // proved in bounds
+    Missed => {}
+  }
+  free(tris);
+  free(boxes);
+}

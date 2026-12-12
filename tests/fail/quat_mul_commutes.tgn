@@ -1,0 +1,12 @@
+// expect: postcondition may not hold
+// Rotations do not commute: i * j == k, but j * i == -k. quat_mul(a, b)
+// turns by b first.
+import "std/quat"
+
+fn swapped(a: quat, b: quat) -> (r: quat)
+  requires a.w == 0.0 && b.w == 0.0 && a.x == 1.0 && a.y == 0.0 && a.z == 0.0
+  requires b.x == 0.0 && b.y == 1.0 && b.z == 0.0
+  ensures r.z == 1.0
+= quat_mul(b, a)
+
+fn main() {}

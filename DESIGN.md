@@ -1705,7 +1705,20 @@ values with no facts and callers with finite inputs get the exact
 equation; what needs the value of a product of unknowns or of
 trigonometry (unit length after normalizing, rotations, the inverse)
 is left unstated and tested, apart from the ranges of rotation entries
-and the signs of the projection's depth entries. Tygin has no generic copyable struct (an
+and the signs of the projections' scales and depth entries. `std/quat`
+follows the same rule: products and rotated vectors are stated, so the
+identity is proved neutral, and what makes a quaternion a rotation is
+tested. Its functions return an `option` only where there may be no
+rotation at all; interpolation, called per frame and bone, returns its
+first argument instead when the result cannot be normalized, which keeps
+"no NaN in, no NaN out" provable. `quat_from_mat4` converts its answer
+back and compares, because a scale or a mirror image would otherwise
+become a plausible wrong rotation. `std/geom` proves what comparisons
+decide (containment, a ray that points away from a box misses it) and
+tests what rounding decides (the hit point is on the surface). Its slab
+test compares where a direction component is 0 instead of multiplying
+by an infinite reciprocal: `0 * inf` is NaN, and the branch is also what
+makes the contract provable. Tygin has no generic copyable struct (an
 extern struct takes no type parameters), so the f32 modules are
 generated from the float ones by a test (`std/f32_test.go`: `float` to
 `f32`, literals suffixed, names given an `f`, then formatted) that also

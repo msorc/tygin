@@ -1,0 +1,14 @@
+// expect: assertion may not hold
+// aabb3_contains counts the faces: a point in the box may have p.x ==
+// b.hi.x.
+import "std/vec3"
+import "std/geom"
+
+fn strictly_below(b: aabb3, p: vec3) {
+  let inside = aabb3_contains(b, p);
+  if inside {
+    assert p.x < b.hi.x;
+  }
+}
+
+fn main() {}

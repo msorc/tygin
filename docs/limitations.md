@@ -377,12 +377,15 @@ See [Collections](language/collections.md),
   a day; a footer without rules makes the last transition's offset last
   forever; transition times beyond ±2^40 s are clamped. No leap seconds,
   and the text round trip of offsets is tested rather than proved.
-- **Geometry** (`std/vec3`, `std/mat4` and their f32 twins
-  `std/vec3f`, `std/mat4f`): contracts state each computed component
+- **Geometry** (`std/vec2`, `std/vec3`, `std/mat4`, `std/quat` and their
+  f32 twins `std/vec2f`, ...): contracts state each computed component
   (unless it is NaN), not properties that need the value of a product
   of unknown floats or of trigonometry. Not proved: that
-  `vec3_normalize` gives length 1, what rotations and projections do
-  beyond their fixed entries and bounds, `mat4_perspective`'s focal
+  `vec3_normalize` and `quat_try_normalize` give length 1, what rotations
+  and projections do beyond their fixed entries and bounds (nothing is
+  stated of `vec2_rotate`), that `quat_mul` composes rotations, that
+  `quat_slerp`, `quat_from_mat4` and `quat_from_to` return the rotation
+  they describe, `mat4_perspective`'s focal
   length and depth values (only their sign; rounding is not known to be
   symmetric under negation), anything about
   `mat4_determinant`, `mat4_adjugate` and `mat4_inverse` (test with
@@ -392,10 +395,14 @@ See [Collections](language/collections.md),
   `mat4_mul`, a later proof about its operands or result carries all 16
   entry equations and takes seconds (proofs about unrelated values are
   first tried without them and stay fast): keep code that reasons about
-  matrix entries in small functions. There
-  is no quaternion, no vec2, and no Vulkan-style (depth 0..1)
-  projection. The f32 files are generated from the float ones
-  (`TYGIN_UPDATE_STD=1 go test ./std`).
+  matrix entries in small functions. The f32 files are generated from
+  the float ones (`TYGIN_UPDATE_STD=1 go test ./std`).
+- **Intersection tests** (`std/geom`, `std/geomf`): proved are the box
+  comparisons, that a hit's `t` is finite and `>= 0`, and the bounds of
+  `u` and `v`. Not proved: that the point hit lies on the surface (up to
+  rounding), that no hit is missed, that a closest point is the closest,
+  and that `aabb3_from_points` contains each element of its array (the
+  contents of float arrays are not tracked).
 - **Texts are bytes**: `len`/`slice`/`byte_at` count bytes, and UTF-8 is
   `std/utf8` (decoding forward only, no normalization or case mapping, no
   `\u{..}` escapes, and validity is proved kept by `utf8_append` only,

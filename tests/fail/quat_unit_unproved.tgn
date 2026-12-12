@@ -1,0 +1,16 @@
+// expect: assertion may not hold
+// A normalized quaternion is proved to have no NaN, not to have length 1:
+// the checker knows products of unknown floats only through rounding
+// facts. Test the length at run time.
+import "std/quat"
+
+fn main() {
+  match quat_try_normalize(quat_new(1.0, 2.0, 3.0, 4.0)) {
+    Some(q) => {
+      assert !is_nan(q.w);  // proved
+      let l = quat_length(q);
+      assert l == 1.0;
+    }
+    None => {}
+  }
+}

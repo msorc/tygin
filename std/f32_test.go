@@ -31,14 +31,29 @@ var f32Twins = []f32Twin{
 // is not proved. f32 rounding is binary32's, so a sum overflows to inf
 // above 3.4e38.
 `},
+	{"vec2.tgn", "vec2f.tgn", `// 2D vectors of f32s (C floats) for games and geometry: std/vec2 with
+// f32 components. A vec2f is an extern struct { x, y } of C floats: a
+// plain value, copied freely (no free), with C's layout. The functions
+// and their contracts are std/vec2's with vec2f_ names and f32 literals;
+// see std/vec2.tgn for what is and is not proved. The bound of
+// vec2f_angle is to_f32(pi()), as for atan2.
+`},
 	{"mat4.tgn", "mat4f.tgn", `// 4x4 matrices of f32s for 3D transforms: std/mat4 with f32 entries,
 // in OpenGL's conventions (column-major, column vectors, right-handed,
-// clip-space depth in -1..1). A mat4f is an extern struct of four
-// columns c0..c3, each a vec4f { x, y, z, w } of C floats, so its memory
-// is the 'float[16]' that glUniformMatrix4fv and Vulkan uniform buffers
-// take. The functions and their contracts are std/mat4's with mat4f_ and
-// vec4f_ names and f32 literals; see std/mat4.tgn for what is and is not
-// proved.
+// clip-space depth in -1..1, except 0..1 in the _zo functions). A mat4f
+// is an extern struct of four columns c0..c3, each a vec4f { x, y, z, w }
+// of C floats, so its memory is the 'float[16]' that glUniformMatrix4fv
+// and Vulkan uniform buffers take. The functions and their contracts are
+// std/mat4's with mat4f_ and vec4f_ names and f32 literals; see
+// std/mat4.tgn for what is and is not proved.
+`},
+	{"geom.tgn", "geomf.tgn", `// Shapes and intersection tests over std/vec3f, for picking, collision
+// and CAD queries: std/geom with f32 components (ray3f, plane3f, aabb3f,
+// sphere3f, ray3f_tri_hit, and segment3f_closest). The functions and
+// their contracts are std/geom's with an f after the type's name and f32
+// literals; see std/geom.tgn for what is and is not proved. Squared
+// lengths overflow above about 1e19 and vanish below about 1e-23, so
+// very large or small shapes have no hits; scale them, or use std/geom.
 `},
 	{"math.tgn", "mathf.tgn", `// Math functions of libm beyond the built-ins on f32s: std/math with an f
 // after each name (acosf, hypotf, ...), computed by libm's float
@@ -46,12 +61,19 @@ var f32Twins = []f32Twin{
 // bound pi is to_f32(pi()), the nearest f32, which is slightly above pi
 // and is what acosf(-1.0f32) returns.
 `},
+	{"quat.tgn", "quatf.tgn", `// Rotations in 3D as quaternions of f32s: std/quat with f32 components.
+// A quatf is an extern struct { x, y, z, w } of C floats, the scalar part
+// last: the 'float[4]' of a glTF rotation or a shader's vec4. The
+// functions and their contracts are std/quat's with quatf_ names, on
+// vec3f, mat4f and f32 literals; see std/quat.tgn for the conventions and
+// for what is and is not proved.
+`},
 }
 
 var (
 	f32Word  = regexp.MustCompile(`\bfloat\b`)
 	f32Lit   = regexp.MustCompile(`\b[0-9][0-9_]*\.[0-9][0-9_]*([eE][-+]?[0-9]+)?\b`)
-	f32Names = regexp.MustCompile(`\b(vec3|vec4|mat4)(\b|_)`)
+	f32Names = regexp.MustCompile(`\b(vec2|vec3|vec4|mat4|quat|ray3|plane3|aabb3|sphere3|segment3)(\b|_)`)
 	// std/math's functions, their C symbols, and the double pi().
 	f32Math = regexp.MustCompile(`\b(math_c_)?(acos|asin|atan|hypot|cbrt|fmod|trunc)\b`)
 	f32Pi   = regexp.MustCompile(`\bpi\(\)`)
@@ -61,8 +83,9 @@ const f32Generated = "// Code generated from std/%s by TestF32Twins (std/f32_tes
 
 // f32Of turns a float module into its f32 twin: the leading comment
 // block becomes header, 'float' becomes 'f32', float literals get the
-// f32 suffix, and the names vec3, vec4, mat4 (and their 'name_'
-// functions and imports) get an 'f'. The result is formatted.
+// f32 suffix, and the names vec3, vec4, mat4, quat (and their 'name_'
+// functions and imports) get an 'f', as do std/math's functions in
+// math.tgn and in files that import it. The result is formatted.
 func f32Of(t *testing.T, tw f32Twin, src string) string {
 	t.Helper()
 	body := src
@@ -76,11 +99,12 @@ func f32Of(t *testing.T, tw f32Twin, src string) string {
 	body = f32Word.ReplaceAllString(body, "f32")
 	body = f32Lit.ReplaceAllString(body, "${0}f32")
 	body = f32Names.ReplaceAllString(body, "${1}f${2}")
-	if tw.src == "math.tgn" {
+	if tw.src == "math.tgn" || strings.Contains(src, "\nimport \"math\"\n") {
+		body = strings.ReplaceAll(body, `import "math"`, `import "mathf"`)
 		body = f32Math.ReplaceAllString(body, "${0}f")
 		body = strings.ReplaceAll(body, "math_clamp", "math_clampf")
-		body = f32Pi.ReplaceAllString(body, "to_f32(pi())")
 	}
+	body = f32Pi.ReplaceAllString(body, "to_f32(pi())")
 	out := strings.Replace(f32Generated, "%s", tw.src, 1) + tw.header + body
 	formatted, err := format.Source(tw.dst, out)
 	if err != nil {

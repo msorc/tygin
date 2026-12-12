@@ -1,0 +1,12 @@
+// expect: assertion may not hold
+// The closest point is in the box only when the box has lo <= hi: a box
+// from a literal may have them swapped (aabb3_new puts them in order).
+import "std/vec3"
+import "std/geom"
+
+fn snap(a: vec3, b: vec3, p: vec3) {
+  let q = aabb3_closest(aabb3 { lo: a, hi: b }, p);
+  assert q.x <= b.x;
+}
+
+fn main() {}

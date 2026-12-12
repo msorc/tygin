@@ -1,0 +1,9 @@
+// expect: should be vec2f, found vec2
+import "std/vec2"
+import "std/vec2f"
+
+fn main() {
+  let a = vec2_new(1.0, 2.0);
+  let b = vec2f_add(a, a);
+  println(b.x);
+}

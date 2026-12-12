@@ -1,9 +1,12 @@
-# Geometry: vectors and matrices
+# Geometry: vectors, matrices and rotations
 
 `std/vec3` and `std/mat4` are 3D vectors and 4x4 matrices of `float`s
 for games, graphics and CAD-style geometry; `std/vec3f` and `std/mat4f`
 are the same modules with [`f32`](floats.md#f32-32-bit-floats) entries,
-the width GPU buffers use. They are written in Tygin and verified by
+the width GPU buffers use. [`std/vec2`](#2d-vectors-and-projections)
+is the 2D version and [`std/quat`](#rotations-quaternions) holds
+rotations; [`std/geom`](#shapes-and-intersection-tests) has rays, boxes
+and intersection tests. All have f32 twins. They are written in Tygin and verified by
 the checker: each function's contract states what it computes, so code
 built on them can prove facts about positions, directions and
 transforms.
@@ -69,7 +72,8 @@ checker, which is what lets contracts say `r.x == a.x + b.x`.
 
 A `mat4` follows OpenGL's conventions: **column-major**, column vectors
 (a point `p` is transformed as `m * p`), a right-handed world and
-clip-space depth in -1..1. Its four columns are `c0`..`c3`, so `m.c3.x`
+clip-space depth in -1..1 (0..1 in the
+[`_zo` projections](#2d-vectors-and-projections)). Its four columns are `c0`..`c3`, so `m.c3.x`
 is column 3, row 0 (GLM's `m[3][0]`): `c3` holds a translation. The
 memory of a `mat4` is the `double[16]` that graphics APIs take, column
 by column; a `mat4f` is the `float[16]` of `glUniformMatrix4fv`, so an
@@ -124,6 +128,7 @@ of finite floats is never NaN.
 | `mat4_translation(t)`, `mat4_scale(s)` | all 16 entries |
 | `mat4_rotation_x`/`_y`/`_z(angle)` | the fixed entries (zeros and the 1), the shape of the rotation block (the two cosine entries are equal, the two sine entries opposite) and, for a finite angle, those four entries in -1..1 |
 | `mat4_perspective(fovy, aspect, near, far)` | OpenGL's (gluPerspective): the zeros and the `-1` that makes `w = -z`; the depth entry `c2.z` is not NaN for finite `near != far`, and `c2.z` and `c3.z` are `<= 0.0` for `0.0 < near < far` |
+| `mat4_ortho`, `mat4_ortho_zo(left, right, bottom, top, near, far)`, `mat4_perspective_zo(fovy, aspect, near, far)` | [below](#2d-vectors-and-projections): the fixed entries, and the signs of the scales for sensible finite inputs |
 | `mat4_look_at(eye, center, up)` | `option[mat4]` (gluLookAt): `None` when `eye == center`, `up` is parallel to the line of sight or a value is not finite; the bottom row is `(0, 0, 0, 1)` |
 | `mat4_determinant`, `mat4_adjugate`, `mat4_inverse` | computed, not specified; `mat4_inverse` is `None` for a singular matrix or a non-finite determinant |
 | `mat4_near(a, b, eps)` | `r ==>` every entry within `eps` |
@@ -169,6 +174,272 @@ fn main() {
 Calling `vec3_normalize(v)` on a `v` that may be zero is an error:
 `precondition of 'vec3_normalize' may not hold`, with a counterexample.
 
+## 2D vectors and projections
+
+`import "std/vec2"` (f32: `std/vec2f`, names `vec2f_..`) is std/vec3 in two
+dimensions: a copyable `vec2 { x, y }` with `vec2_new`, `_zero`, `_add`,
+`_sub`, `_scale`, `_neg`, `_dot`, `_length2`, `_length`, `_distance`,
+`_normalize`, `_try_normalize`, `_lerp`, `_min`, `_max`, `_clamp` and `_near`.
+The contracts have the same shape: a component is the rounded result "unless
+NaN", and finite inputs give exact equations.
+
+Four functions are 2D only:
+
+- `vec2_cross(a, b)` is `a.x * b.y - a.y * b.x`, twice the signed area of the
+  triangle 0, a, b. It is positive when `b` is counter-clockwise of `a`.
+- `vec2_perp(v)` is `(-y, x)`, a quarter turn counter-clockwise. It is exact.
+- `vec2_rotate(v, angle)` turns `v` counter-clockwise by `angle` radians.
+- `vec2_angle(v)` is `atan2(y, x)`: in `-pi()..pi()`, NaN exactly when a
+  component is.
+
+Besides `mat4_perspective`, `std/mat4` has three projections. `mat4_ortho(left, right, bottom, top, near, far)` is OpenGL's
+`glOrtho` (depth -1..1). `mat4_ortho_zo` and `mat4_perspective_zo` map depth
+to 0..1, as Vulkan, Direct3D, Metal and WebGPU do. All are right-handed, the
+camera looks down -z, and `near` maps to the near end of the range. The y axis
+is not flipped: for Vulkan, negate `c1.y` or flip the viewport.
+
+The contracts state the exact zero and one entries. For finite `left < right`
+(and likewise `bottom < top`, `near < far`) the scales are not NaN and have
+the sign they should, `c0.x >= 0`, `c1.y >= 0`, `c2.z <= 0`.
+
+```tygin
+import "std/vec2"
+import "std/vec3"
+import "std/mat4"
+
+// Twice the area of the triangle a, b, c: positive when counter-clockwise.
+fn area2(a: vec2, b: vec2, c: vec2) -> float =
+  vec2_cross(vec2_sub(b, a), vec2_sub(c, a))
+
+// The depth of a point on the near plane in a 0..1 projection.
+fn near_depth(near: float, far: float) -> float
+  requires 0.0 < near && near < far && is_finite(far)
+{
+  let m = mat4_ortho_zo(-1.0, 1.0, -1.0, 1.0, near, far);
+  match mat4_project(m, vec3_new(0.0, 0.0, -near)) {
+    Some(p) => p.z,
+    None => 0.0,
+  }
+}
+
+fn main() {
+  let a = vec2_new(0.0, 0.0);
+  println(area2(a, vec2_new(4.0, 0.0), vec2_new(0.0, 3.0)));  // 12
+  println(near_depth(1.0, 5.0));                              // 0
+}
+```
+
+See [`examples/vec2.tgn`](../../examples/vec2.tgn) for a polygon area, a point-in-triangle test and the
+corners of each view volume mapped to the corners of clip space.
+
+## Rotations: quaternions
+
+`std/quat` holds rotations as quaternions (`std/quatf` is the same with
+`f32` components). A quaternion takes 4 numbers instead of a matrix's 9,
+composes with fewer products, is easy to bring back to a rotation after
+rounding errors add up, and can be interpolated.
+
+```tygin
+import "std/vec3"
+import "std/mat4"
+import "std/quat"
+
+// The identity turns no vector: proved for every finite v.
+fn unturned(v: vec3) -> (r: vec3)
+  requires is_finite(v.x) && is_finite(v.y) && is_finite(v.z)
+  ensures r.x == v.x
+  ensures r.y == v.y
+  ensures r.z == v.z
+= quat_rotate(quat_identity(), v)
+
+fn main() {
+  let up = vec3_new(0.0, 0.0, 1.0);
+  match quat_from_axis_angle(up, pi() / 2.0) {
+    Some(q) => {
+      let v = quat_rotate(q, vec3_new(1.0, 2.0, 3.0));
+      println(f"({v.x:.3}, {v.y:.3}, {v.z:.3})");  // (-2.000, 1.000, 3.000)
+      // Halfway there: an eighth of a turn.
+      let half = quat_slerp(quat_identity(), q, 0.5);
+      println(mat4_near(quat_to_mat4(half), mat4_rotation_z(pi() / 4.0), 1e-12));  // true
+    }
+    None => println("the axis has no direction"),
+  }
+}
+```
+
+The type is an extern struct, copied freely:
+
+```tygin
+extern struct quat {
+  x: float,
+  y: float,
+  z: float,
+  w: float,
+}
+```
+
+The vector part comes first and the scalar part `w` last, the order of
+glTF and most engines. Some libraries write `w` first: check before you
+copy numbers. The rotation by `t` about the unit axis `n` is `(n * sin(t /
+2), cos(t / 2))`, and `q` and `-q` are the same rotation.
+
+Conventions are `std/mat4`'s: right-handed, and `quat_mul(a, b)` rotates
+by `b` first, then by `a`, as `mat4_mul(a, b)` does.
+
+| Function | Contract |
+|---|---|
+| `quat_new(x, y, z, w)`, `quat_identity()` | the components; the identity is `(0, 0, 0, 1)` |
+| `quat_neg(q)`, `quat_conjugate(q)` | exact sign changes; the conjugate of a unit `q` is the rotation back |
+| `quat_mul(a, b)` | each component is the rounded sum of the Hamilton product (unless NaN); so a finite `q` times the identity is `q`, on either side |
+| `quat_dot(a, b)`, `quat_length2(q)`, `quat_length(q)` | the rounded sum of products; the lengths are `>= 0.0` unless a component is NaN |
+| `quat_try_normalize(q)`, `quat_try_inverse(q)` | `option[quat]`: `Some` exactly when the squared length is `> 0.0` and finite, and then with no NaN |
+| `quat_from_axis_angle(axis, angle)` | `option[quat]`: `Some` exactly when the angle is finite and the axis has a positive finite squared length (it need not be 1); then no NaN, and `w` in -1..1 |
+| `quat_rotate(q, v)` | for a unit `q`; each component is stated, so the identity gives back a finite `v` exactly |
+| `quat_nlerp(a, b, t)`, `quat_slerp(a, b, t)` | from `a` to `b` along the shorter arc, normalized; if `a` has no NaN, neither has the result, whatever `b` and `t` are |
+| `quat_to_mat4(q)` | for a unit `q`; the bottom row and the last column are exactly `(0, 0, 0, 1)`, each other entry is stated, and the diagonal is `<= 1.0` (unless NaN) |
+| `quat_from_mat4(m)` | `option[quat]`: no NaN in a `Some` |
+| `quat_from_to(a, b)` | `option[quat]`: `None` when `a` or `b` is zero or not finite; no NaN in a `Some` |
+| `quat_near(a, b, eps)` | every component within `eps` (false for NaN); tells `q` and `-q` apart |
+| `quat_same_rotation(a, b, eps)` | `a` is near `b` or near `-b` |
+
+What to know when using them:
+
+- **Keep them at length 1.** `quat_rotate` and `quat_to_mat4` expect a
+  unit quaternion and do not check it. The functions that build a rotation
+  return one. Products drift slowly, so after many of them call
+  `quat_try_normalize`.
+- **`quat_slerp` or `quat_nlerp`.** Slerp turns at constant speed. Nlerp
+  follows the same path, costs less, and is slower near the ends. For
+  small angles they hardly differ: when the inputs are nearly equal, slerp
+  is nlerp. Both return `a` when the result cannot be normalized. With
+  unit inputs and `t` in 0..1 that does not happen; it takes a NaN, an
+  infinity or a zero quaternion.
+- **`quat_from_mat4`** reads the upper-left 3x3 block and ignores a
+  translation. It is `None` when the block is not a rotation: it converts
+  its answer back and compares, so a scale, a shear or a mirror image that
+  moves an entry by more than 0.001 is noticed.
+- **`quat_from_to`** takes the direction of `a` to the direction of `b` by
+  the shortest way. For opposite directions there are many shortest ways,
+  and it picks one half turn. Within 0.001 radians of opposite, it may turn
+  up to 0.001 radians further than needed, but still arrives at `b`.
+
+What is not proved: that a result has length 1, that `quat_rotate` keeps
+lengths, and that products, matrices and rotated vectors agree with each
+other. These need the values of products of unknown floats and of `sin`
+and `cos`. [`examples/quat.tgn`](../../examples/quat.tgn) tests them
+against `std/mat4` and known values, for both widths.
+
+## Shapes and intersection tests
+
+`std/geom` has the shapes and queries that picking, collision and CAD
+code need: rays, planes, axis-aligned boxes, spheres, triangles and
+segments over `std/vec3`. `std/geomf` is the same for `f32`
+(`ray3f`, `aabb3f_contains`, ...).
+
+```tygin
+import "std/vec3"
+import "std/geom"
+
+fn main() {
+  let eye = vec3_new(0.0, 1.0, 5.0);
+  let r = ray3 { origin: eye, dir: vec3_new(0.0, 0.0, -2.0) };
+  let b = aabb3_new(vec3_new(-1.0, 0.0, -1.0), vec3_new(1.0, 2.0, 1.0));
+  match ray3_hit_aabb(r, b) {
+    Some(t) => {
+      assert t >= 0.0 && is_finite(t);
+      let p = ray3_at(r, t);
+      println(f"box at t = {t}, z = {p.z}");  // box at t = 2.0, z = 1.0
+    }
+    None => println("no box"),
+  }
+  let a = vec3_new(-1.0, 0.0, 0.0);
+  match ray3_hit_triangle(r, a, vec3_new(1.0, 0.0, 0.0), vec3_new(0.0, 2.0, 0.0)) {
+    Some(h) => println(f"triangle at t = {h.t}, u = {h.u}, v = {h.v}"),
+    None => println("no triangle"),
+  }
+}
+```
+
+The shapes are extern structs, copied freely and built with a literal:
+
+| Type | Meaning |
+|---|---|
+| `ray3 { origin: vec3, dir: vec3 }` | the points `origin + t * dir` for `t >= 0`; `dir` need not have length 1, and `t` counts in lengths of `dir` |
+| `plane3 { normal: vec3, d: float }` | the points `p` with `dot(normal, p) + d == 0` |
+| `aabb3 { lo: vec3, hi: vec3 }` | the axis-aligned box `lo <= p <= hi`, faces included; with `lo > hi` or a NaN it contains nothing |
+| `sphere3 { center: vec3, radius: float }` | a sphere |
+| `ray3_tri_hit { t: float, u: float, v: float }` | a hit of a triangle `(a, b, c)` at `a * (1 - u - v) + b * u + c * v` |
+
+Only `aabb3_from_points` has a precondition (`n > 0`). The other
+functions take any floats. Where there may be no answer the result is an
+`option`, and a ray hit's `t` is always finite and `>= 0.0`.
+
+| Function | Contract |
+|---|---|
+| `ray3_at(r, t)` | each component is the rounded `origin.x + dir.x * t` (unless NaN) |
+| `plane3_from_point_normal(p, normal)` | keeps `normal` as it is; `d` is the rounded `-dot(normal, p)` |
+| `plane3_from_points(a, b, c)` | `option[plane3]`: in a `Some` the normal has no NaN and `d` is finite; `None` for collinear points (tested, not in the contract). `a`, `b`, `c` run counterclockwise seen from the side the normal points to |
+| `plane3_distance(p, point)` | the rounded `dot(normal, point) + d`: the signed distance when the normal has length 1 |
+| `aabb3_new(a, b)` | the box with opposite corners `a` and `b`, in any order; it contains both (where neither is NaN) |
+| `aabb3_from_points(a)` | **requires** `n > 0`; `lo <= hi` in each component, or both are NaN |
+| `aabb3_expand(b, p)` | contains `p` where `p` is not NaN, and all that `b` contained |
+| `aabb3_union(a, b)` | reaches as far as both boxes |
+| `aabb3_contains(b, p)` | exactly `b.lo.x <= p.x && p.x <= b.hi.x && ...` |
+| `aabb3_overlaps(a, b)` | exactly `a.lo.x <= b.hi.x && b.lo.x <= a.hi.x && ...`; boxes that touch overlap |
+| `aabb3_center(b)` | in the box, for a finite box with `lo <= hi` |
+| `aabb3_size(b)` | the rounded `hi - lo`; `>= 0.0` for `lo <= hi` (unless NaN) |
+| `aabb3_closest(b, p)` | in the box whatever `p` is, for `lo <= hi`; `p` itself where it is inside |
+| `segment3_closest(a, b, p)` | between `a` and `b` in every component |
+| `ray3_hit_plane(r, p)` | `option[float]`; `None` when `dot(normal, dir)` is 0 (parallel, also in the plane) |
+| `ray3_hit_aabb(r, b)` | `option[float]`: where the ray enters, or exactly `0.0` from inside (for a finite ray). `None` is proved for a ray that starts past the box and points away from it or along it. `t` is not before the entry into any of the three slabs and not after the exit, as the rounded quotients `(lo.x - origin.x) / dir.x` say |
+| `ray3_hit_sphere(r, s)` | `option[float]`: the smallest `t >= 0.0` on the surface; from inside, where the ray leaves |
+| `ray3_hit_triangle(r, a, b, c)` | `option[ray3_tri_hit]`, from either side: `u >= 0.0`, `v >= 0.0` and the rounded `u + v <= 1.0` |
+
+A box test is built from comparisons, which are exact, so facts about it
+hold for every float:
+
+```tygin
+import "std/vec3"
+import "std/geom"
+
+// A ray that starts above a box and runs level or upward misses it.
+fn misses_below(r: ray3, b: aabb3)
+  requires r.origin.y > b.hi.y && r.dir.y >= 0.0
+{
+  let hit = ray3_hit_aabb(r, b);
+  assert hit == None;
+}
+
+// The point of a box closest to p is in the box, for every p.
+fn snap(b: aabb3, p: vec3) -> vec3
+  requires b.lo.x <= b.hi.x && b.lo.y <= b.hi.y && b.lo.z <= b.hi.z
+{
+  let q = aabb3_closest(b, p);
+  let inside = aabb3_contains(b, q);
+  assert inside;
+  q
+}
+```
+
+The usual slab method multiplies by `1 / dir.x`. For `dir.x == 0.0` and
+an origin on a face that is `0 * inf`, a NaN, and the box is missed or
+hit by accident. `ray3_hit_aabb` decides a zero component by comparing
+and divides only by the others, so a ray along a face or an edge hits. A
+NaN in the ray or the box, or an infinite `dir`, gives `None`.
+
+Not proved, only tested: that the point at `t` lies on the plane, the
+triangle or the sphere up to rounding, that no hit is missed, and that
+`segment3_closest` is the closest point. A ray that grazes an edge may
+go either way, so two triangles that share an edge can both miss it. The
+tests for a parallel ray and for collinear points are exact comparisons
+with 0: nearly parallel or nearly collinear inputs give an inexact
+answer, not `None`. Squares of lengths that overflow or vanish give
+`None` (`segment3_closest` gives `a`); with `f32` that is above about
+`1e19` and below about `1e-23`, and `plane3f_from_points`, which squares
+an area, needs edges between about `1e-11` and `1e9`.
+[`examples/picking.tgn`](../../examples/picking.tgn) picks the nearest
+of a few triangles and boxes, and checks the numbers on 2000 random rays.
+
 ## Meshes: vertex and index buffers
 
 An `arr(vec3f, n)` is a vertex buffer and an `arr(u32, n)` an index
@@ -190,7 +461,7 @@ So:
   rounding); `examples/geometry.tgn` tests it at run time.
 - Rotations state their shape and bounds, not their trigonometry: that
   a quarter turn maps x to y, or that a rotation keeps lengths, is a
-  test, not a proof. A projection's focal length is unknown.
+  test, not a proof, for matrices, quaternions and `vec2_rotate` alike. A projection's focal length is unknown.
 - The determinant, the adjugate and the inverse have no contract on
   their entries; test `mat4_near(mat4_mul(m, inv), mat4_identity(),
   eps)` at run time.

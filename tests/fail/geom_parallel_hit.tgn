@@ -1,0 +1,16 @@
+// expect: this 'match' does not cover 'None'
+// A ray may miss: that the plane is below the origin does not make
+// ray3_hit_plane return Some (the ray can run level or upward).
+import "std/vec3"
+import "std/geom"
+
+fn lands(r: ray3) -> float
+  requires r.origin.y > 0.0
+{
+  let ground = plane3 { normal: vec3 { x: 0.0, y: 1.0, z: 0.0 }, d: 0.0 };
+  match ray3_hit_plane(r, ground) {
+    Some(t) => t,
+  }
+}
+
+fn main() {}

@@ -1,0 +1,195 @@
+// 2D geometry with std/vec2 (and its f32 twin std/vec2f) and the four
+// projections of std/mat4 (std/mat4f): a polygon's signed area and a
+// point-in-triangle test by vec2_cross, rotation, and checks that the
+// corners of each view volume map to the corners of clip space. The
+// proved facts are about IEEE arithmetic as C computes it; sin, cos,
+// tan and atan2 values are checked by tests, not proved.
+
+import "std/vec2"
+import "std/vec2f"
+import "std/vec3"
+import "std/vec3f"
+import "std/mat4"
+import "std/mat4f"
+
+// Twice the signed area of the polygon p (the shoelace sum of the
+// crosses of neighbours): positive when the corners run
+// counter-clockwise.
+fn area2(p: &arr(vec2, n)) -> (r: float)
+  requires n > 0
+{
+  var s = 0.0;
+  for i in 0..n {
+    let j = if i + 1 < n { i + 1 } else { 0 };
+    s = s + vec2_cross(p[i], p[j]);
+  }
+  s
+}
+
+// p is inside the counter-clockwise triangle a, b, c (edges included)
+// when it is left of or on each edge: each cross is not negative.
+fn in_triangle(a: vec2, b: vec2, c: vec2, p: vec2) -> bool {
+  vec2_cross(vec2_sub(b, a), vec2_sub(p, a)) >= 0.0
+    && vec2_cross(vec2_sub(c, b), vec2_sub(p, b)) >= 0.0
+    && vec2_cross(vec2_sub(a, c), vec2_sub(p, c)) >= 0.0
+}
+
+// A quarter turn is exact: perp(v) is v turned counter-clockwise, so v
+// then perp(v) is a counter-clockwise pair, with cross = length2.
+fn quarter(v: vec2) -> (r: vec2)
+  requires is_finite(v.x) && is_finite(v.y)
+  ensures r.x == -v.y && r.y == v.x
+= vec2_perp(v)
+
+// Whatever the vector, the clamp keeps it in the screen box.
+fn on_screen(v: vec2) -> (r: vec2)
+  ensures 0.0 <= r.x && r.x <= 640.0
+  ensures 0.0 <= r.y && r.y <= 480.0
+= vec2_clamp(v, vec2_zero(), vec2 { x: 640.0, y: 480.0 })
+
+// A view volume's corner in clip space: x, y, z after the divide by w,
+// or (9, 9, 9) when there is no such point.
+fn clip(m: mat4, x: float, y: float, z: float) -> vec3 {
+  match mat4_project(m, vec3_new(x, y, z)) {
+    Some(q) => q,
+    None => vec3_new(9.0, 9.0, 9.0),
+  }
+}
+
+fn clipf(m: mat4f, x: f32, y: f32, z: f32) -> vec3f {
+  match mat4f_project(m, vec3f_new(x, y, z)) {
+    Some(q) => q,
+    None => vec3f_new(9.0f32, 9.0f32, 9.0f32),
+  }
+}
+
+fn show(p: vec3) {
+  println(f"({p.x:.3}, {p.y:.3}, {p.z:.3})");
+}
+
+fn main() {
+  let sq = arr_new(4, vec2_zero());
+  sq[1] = vec2_new(4.0, 0.0);
+  sq[2] = vec2_new(4.0, 3.0);
+  sq[3] = vec2_new(0.0, 3.0);
+  println(area2(sq) / 2.0);  // 12
+  free(sq);
+  let a = vec2_new(0.0, 0.0);
+  let b = vec2_new(4.0, 0.0);
+  let c = vec2_new(0.0, 4.0);
+  println(in_triangle(a, b, c, vec2_new(1.0, 1.0)));  // true
+  println(in_triangle(a, b, c, vec2_new(3.0, 3.0)));  // false
+  let r = vec2_rotate(vec2_new(1.0, 0.0), pi() / 2.0);
+  println(f"({r.x:.3}, {r.y:.3})");  // (0.000, 1.000)
+  let o = mat4_ortho(-2.0, 2.0, -1.0, 1.0, 1.0, 5.0);
+  show(clip(o, 2.0, 1.0, -5.0));  // (1, 1, 1)
+  let oz = mat4_ortho_zo(-2.0, 2.0, -1.0, 1.0, 1.0, 5.0);
+  show(clip(oz, -2.0, -1.0, -1.0));  // (-1, -1, 0)
+}
+
+test fn vectors() {
+  let a = vec2_new(3.0, 4.0);
+  let b = vec2_new(-4.0, 3.0);
+  expect_eq(vec2_length(a), 5.0);
+  expect_eq(vec2_dot(a, b), 0.0);
+  expect_eq(vec2_cross(a, b), 25.0);                  // b is counter-clockwise of a
+  expect_eq(vec2_cross(b, a), -25.0);                 // and a is clockwise of b
+  expect_eq(vec2_cross(a, vec2_scale(a, 2.0)), 0.0);  // parallel
+  expect_eq(quarter(a), vec2 { x: -4.0, y: 3.0 });
+  expect_eq(vec2_distance(a, vec2_zero()), 5.0);
+  expect_eq(vec2_lerp(a, b, 0.5), vec2 { x: -0.5, y: 3.5 });
+  expect_eq(vec2_add(a, b), vec2 { x: -1.0, y: 7.0 });
+  expect_eq(vec2_neg(a), vec2 { x: -3.0, y: -4.0 });
+  expect_eq(vec2_min(a, b), vec2 { x: -4.0, y: 3.0 });
+  expect_eq(vec2_max(a, b), vec2 { x: 3.0, y: 4.0 });
+  expect_eq(on_screen(vec2_new(-5.0, 700.0)), vec2 { x: 0.0, y: 480.0 });
+  expect_eq(on_screen(vec2_new((black_box(0.0) / black_box(0.0)), 1.0)).x, 0.0);
+  match vec2_try_normalize(a) {
+    Some(n) => expect(vec2_near(n, vec2_new(0.6, 0.8), 1e-12)),
+    None => expect(false),
+  }
+  match vec2_try_normalize(vec2_zero()) {
+    Some(_) => expect(false),
+    None => {}
+  }
+}
+
+test fn angles() {
+  expect(fabs(vec2_angle(vec2_new(1.0, 0.0))) <= 1e-12);
+  expect(fabs(vec2_angle(vec2_new(0.0, 2.0)) - pi() / 2.0) <= 1e-12);
+  expect(fabs(vec2_angle(vec2_new(-1.0, -1.0)) + 3.0 * pi() / 4.0) <= 1e-12);
+  let r = vec2_rotate(vec2_new(2.0, 0.0), pi() / 2.0);
+  expect(vec2_near(r, vec2_new(0.0, 2.0), 1e-12));
+  let back = vec2_rotate(r, -pi() / 2.0);
+  expect(vec2_near(back, vec2_new(2.0, 0.0), 1e-12));
+  expect(fabs(vec2_length(vec2_rotate(vec2_new(3.0, 4.0), 1.0)) - 5.0) <= 1e-12);
+}
+
+test fn polygons() {
+  let tri = arr_new(3, vec2_zero());
+  tri[1] = vec2_new(2.0, 0.0);
+  tri[2] = vec2_new(0.0, 2.0);
+  expect_eq(area2(tri), 4.0);  // counter-clockwise: positive
+  let t = tri[1];
+  tri[1] = tri[2];
+  tri[2] = t;
+  expect_eq(area2(tri), -4.0);  // clockwise: negative
+  free(tri);
+  let a = vec2_new(0.0, 0.0);
+  let b = vec2_new(4.0, 0.0);
+  let c = vec2_new(0.0, 4.0);
+  expect(in_triangle(a, b, c, vec2_new(2.0, 2.0)));  // on the edge b-c
+  expect(in_triangle(a, b, c, a));
+  expect(!in_triangle(a, b, c, vec2_new(-1.0, 1.0)));
+  expect(!in_triangle(a, c, b, vec2_new(1.0, 1.0)));  // clockwise: all out
+}
+
+// Both depth ranges: the near-plane corner maps to z = -1 (OpenGL) or 0
+// (_zo), the far-plane corner to z = 1. The y axis is not flipped.
+test fn orthographic() {
+  let e = 1e-12;
+  let gl = mat4_ortho(-2.0, 2.0, -1.0, 1.0, 1.0, 5.0);
+  expect(vec3_near(clip(gl, -2.0, -1.0, -1.0), vec3_new(-1.0, -1.0, -1.0), e));
+  expect(vec3_near(clip(gl, 2.0, 1.0, -5.0), vec3_new(1.0, 1.0, 1.0), e));
+  expect(vec3_near(clip(gl, 0.0, 0.0, -3.0), vec3_zero(), e));
+  let zo = mat4_ortho_zo(-2.0, 2.0, -1.0, 1.0, 1.0, 5.0);
+  expect(vec3_near(clip(zo, -2.0, -1.0, -1.0), vec3_new(-1.0, -1.0, 0.0), e));
+  expect(vec3_near(clip(zo, 2.0, 1.0, -5.0), vec3_new(1.0, 1.0, 1.0), e));
+  expect(vec3_near(clip(zo, 2.0, 1.0, -3.0), vec3_new(1.0, 1.0, 0.5), e));
+  // an off-centre box
+  let o = mat4_ortho(10.0, 30.0, 0.0, 600.0, 0.1, 100.0);
+  expect(vec3_near(clip(o, 10.0, 0.0, -0.1), vec3_new(-1.0, -1.0, -1.0), 1e-9));
+  expect(vec3_near(clip(o, 30.0, 600.0, -100.0), vec3_new(1.0, 1.0, 1.0), 1e-9));
+  expect(vec3_near(clip(o, 20.0, 300.0, -50.05), vec3_zero(), 1e-9));
+}
+
+test fn perspective() {
+  let e = 1e-9;
+  // fovy = 90 degrees: at depth d the view is 2d tall; aspect 2: 4d wide
+  let gl = mat4_perspective(pi() / 2.0, 2.0, 1.0, 3.0);
+  expect(vec3_near(clip(gl, -2.0, -1.0, -1.0), vec3_new(-1.0, -1.0, -1.0), e));
+  expect(vec3_near(clip(gl, 6.0, 3.0, -3.0), vec3_new(1.0, 1.0, 1.0), e));
+  let zo = mat4_perspective_zo(pi() / 2.0, 2.0, 1.0, 3.0);
+  expect(vec3_near(clip(zo, -2.0, -1.0, -1.0), vec3_new(-1.0, -1.0, 0.0), e));
+  expect(vec3_near(clip(zo, 6.0, 3.0, -3.0), vec3_new(1.0, 1.0, 1.0), e));
+  // the entries the contract names
+  expect_eq(zo.c2.w, -1.0);
+  expect(fabs(zo.c2.z + 1.5) <= e);  // far / (near - far) = 3 / -2
+  expect(fabs(zo.c3.z + 1.5) <= e);  // far * near / (near - far)
+}
+
+test fn single_precision() {
+  let e = 1e-5f32;
+  let a = vec2f_new(3.0f32, 4.0f32);
+  expect_eq(vec2f_length(a), 5.0f32);
+  expect_eq(vec2f_cross(a, vec2f_perp(a)), 25.0f32);
+  expect(fabs(vec2f_angle(vec2f_new(0.0f32, 1.0f32)) - to_f32(pi()) / 2.0f32) <= e);
+  expect(vec2f_near(vec2f_rotate(vec2f_new(1.0f32, 0.0f32), to_f32(pi()) / 2.0f32), vec2f_new(0.0f32, 1.0f32), e));
+  let gl = mat4f_ortho(-2.0f32, 2.0f32, -1.0f32, 1.0f32, 1.0f32, 5.0f32);
+  expect(vec3f_near(clipf(gl, 2.0f32, 1.0f32, -5.0f32), vec3f_new(1.0f32, 1.0f32, 1.0f32), e));
+  let zo = mat4f_ortho_zo(-2.0f32, 2.0f32, -1.0f32, 1.0f32, 1.0f32, 5.0f32);
+  expect(vec3f_near(clipf(zo, -2.0f32, -1.0f32, -1.0f32), vec3f_new(-1.0f32, -1.0f32, 0.0f32), e));
+  let p = mat4f_perspective_zo(to_f32(pi()) / 2.0f32, 2.0f32, 1.0f32, 3.0f32);
+  expect(vec3f_near(clipf(p, 6.0f32, 3.0f32, -3.0f32), vec3f_new(1.0f32, 1.0f32, 1.0f32), 1e-4f32));
+  expect(vec3f_near(clipf(p, -2.0f32, -1.0f32, -1.0f32), vec3f_new(-1.0f32, -1.0f32, 0.0f32), 1e-4f32));
+}

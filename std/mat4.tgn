@@ -1,6 +1,7 @@
 // 4x4 matrices of floats for 3D transforms, in OpenGL's conventions:
 // column-major, column vectors (a point p is transformed as m * p), a
-// right-handed world, clip-space depth in -1..1. A mat4 is an extern
+// right-handed world, clip-space depth in -1..1 (the mat4_*_zo projections use
+// 0..1, as Vulkan, Direct3D, Metal and WebGPU do). A mat4 is an extern
 // struct of four columns c0..c3, each a vec4 { x, y, z, w } of C
 // doubles: a plain value, copied freely (no free), whose memory is the
 // 'double[16]' that graphics APIs take, column by column. m.c3.x is
@@ -274,6 +275,82 @@ fn mat4_perspective(fovy: float, aspect: float, near: float, far: float) -> (r: 
   let c1 = vec4 { x: 0.0, y: f, z: 0.0, w: 0.0 };
   let c2 = vec4 { x: 0.0, y: 0.0, z: (far + near) / (near - far), w: -1.0 };
   let c3 = vec4 { x: 0.0, y: 0.0, z: 2.0 * far * near / (near - far), w: 0.0 };
+  mat4 { c0: c0, c1: c1, c2: c2, c3: c3 }
+}
+
+// mat4_ortho is OpenGL's orthographic projection (glOrtho): the box
+// left..right, bottom..top, and eye-space depths -near..-far (the camera
+// looks down -z) map to the cube -1..1 on every axis, so left, bottom
+// and -near go to -1 and right, top and -far to 1. The matrix is
+// diagonal apart from the translation c3 and has w = 1. For finite
+// left < right and bottom < top, the x and y scales are not NaN and not
+// negative; for finite near != far, c2.z = -2 / (far - near) and c3.z
+// are not NaN, and for near < far c2.z <= 0.
+fn mat4_ortho(left: float, right: float, bottom: float, top: float, near: float, far: float) -> (r: mat4)
+  ensures r.c0.y == 0.0 && r.c0.z == 0.0 && r.c0.w == 0.0
+  ensures r.c1.x == 0.0 && r.c1.z == 0.0 && r.c1.w == 0.0
+  ensures r.c2.x == 0.0 && r.c2.y == 0.0 && r.c2.w == 0.0
+  ensures r.c3.w == 1.0
+  ensures is_finite(left) && is_finite(right) && left < right ==> !is_nan(r.c0.x) && r.c0.x >= 0.0
+  ensures is_finite(bottom) && is_finite(top) && bottom < top ==> !is_nan(r.c1.y) && r.c1.y >= 0.0
+  ensures is_finite(near) && is_finite(far) && near < far ==> !is_nan(r.c2.z) && r.c2.z <= 0.0
+  ensures is_finite(left) && is_finite(right) && left < right ==> !is_nan(r.c3.x)
+  ensures is_finite(bottom) && is_finite(top) && bottom < top ==> !is_nan(r.c3.y)
+  ensures is_finite(near) && is_finite(far) && near < far ==> !is_nan(r.c3.z)
+{
+  let c0 = vec4 { x: 2.0 / (right - left), y: 0.0, z: 0.0, w: 0.0 };
+  let c1 = vec4 { x: 0.0, y: 2.0 / (top - bottom), z: 0.0, w: 0.0 };
+  let c2 = vec4 { x: 0.0, y: 0.0, z: -2.0 / (far - near), w: 0.0 };
+  let c3 = vec4 { x: -(right + left) / (right - left), y: -(top + bottom) / (top - bottom), z: -(far + near) / (far - near), w: 1.0 };
+  mat4 { c0: c0, c1: c1, c2: c2, c3: c3 }
+}
+
+// mat4_ortho_zo is mat4_ortho for the depth range 0..1 of Vulkan,
+// Direct3D, Metal and WebGPU: -near maps to 0 and -far to 1 (c2.z = -1 /
+// (far - near), c3.z = -near / (far - near)); x and y are as in
+// mat4_ortho. The world is right-handed and the camera looks down -z.
+// The y axis is NOT flipped: Vulkan's clip space has y pointing down, so
+// a Vulkan renderer negates c1.y (or the viewport height) itself.
+fn mat4_ortho_zo(left: float, right: float, bottom: float, top: float, near: float, far: float) -> (r: mat4)
+  ensures r.c0.y == 0.0 && r.c0.z == 0.0 && r.c0.w == 0.0
+  ensures r.c1.x == 0.0 && r.c1.z == 0.0 && r.c1.w == 0.0
+  ensures r.c2.x == 0.0 && r.c2.y == 0.0 && r.c2.w == 0.0
+  ensures r.c3.w == 1.0
+  ensures is_finite(left) && is_finite(right) && left < right ==> !is_nan(r.c0.x) && r.c0.x >= 0.0
+  ensures is_finite(bottom) && is_finite(top) && bottom < top ==> !is_nan(r.c1.y) && r.c1.y >= 0.0
+  ensures is_finite(near) && is_finite(far) && near < far ==> !is_nan(r.c2.z) && r.c2.z <= 0.0
+  ensures is_finite(left) && is_finite(right) && left < right ==> !is_nan(r.c3.x)
+  ensures is_finite(bottom) && is_finite(top) && bottom < top ==> !is_nan(r.c3.y)
+  ensures is_finite(near) && is_finite(far) && near < far ==> !is_nan(r.c3.z)
+{
+  let c0 = vec4 { x: 2.0 / (right - left), y: 0.0, z: 0.0, w: 0.0 };
+  let c1 = vec4 { x: 0.0, y: 2.0 / (top - bottom), z: 0.0, w: 0.0 };
+  let c2 = vec4 { x: 0.0, y: 0.0, z: -1.0 / (far - near), w: 0.0 };
+  let c3 = vec4 { x: -(right + left) / (right - left), y: -(top + bottom) / (top - bottom), z: -near / (far - near), w: 1.0 };
+  mat4 { c0: c0, c1: c1, c2: c2, c3: c3 }
+}
+
+// mat4_perspective_zo is mat4_perspective for the depth range 0..1 of
+// Vulkan, Direct3D, Metal and WebGPU: depths -near..-far map to 0..1
+// after the divide by w = -z. Right-handed, the camera looks down -z.
+// The y axis is NOT flipped: Vulkan's clip space has y pointing down, so
+// a Vulkan renderer negates c1.y (or the viewport height) itself. The
+// contract states the zeros and the -1 as mat4_perspective does; the
+// depth entries are c2.z = far / (near - far) and c3.z = far * near /
+// (near - far). For 0 < near < far, both are at most 0 and not NaN.
+fn mat4_perspective_zo(fovy: float, aspect: float, near: float, far: float) -> (r: mat4)
+  ensures r.c0.y == 0.0 && r.c0.z == 0.0 && r.c0.w == 0.0
+  ensures r.c1.x == 0.0 && r.c1.z == 0.0 && r.c1.w == 0.0
+  ensures r.c2.x == 0.0 && r.c2.y == 0.0 && r.c2.w == -1.0
+  ensures r.c3.x == 0.0 && r.c3.y == 0.0 && r.c3.w == 0.0
+  ensures is_finite(near) && is_finite(far) && near != far ==> !is_nan(r.c2.z)
+  ensures 0.0 < near && near < far && is_finite(far) ==> r.c2.z <= 0.0 && r.c3.z <= 0.0
+{
+  let f = 1.0 / tan(fovy / 2.0);
+  let c0 = vec4 { x: f / aspect, y: 0.0, z: 0.0, w: 0.0 };
+  let c1 = vec4 { x: 0.0, y: f, z: 0.0, w: 0.0 };
+  let c2 = vec4 { x: 0.0, y: 0.0, z: far / (near - far), w: -1.0 };
+  let c3 = vec4 { x: 0.0, y: 0.0, z: far * near / (near - far), w: 0.0 };
   mat4 { c0: c0, c1: c1, c2: c2, c3: c3 }
 }
 

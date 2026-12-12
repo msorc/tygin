@@ -1,0 +1,8 @@
+// expect: precondition of 'vec2_normalize' may not hold
+import "std/vec2"
+
+// normalize needs a positive squared length: a zero vector is rejected.
+fn main() {
+  let n = vec2_normalize(vec2_zero());
+  println(n.x);
+}

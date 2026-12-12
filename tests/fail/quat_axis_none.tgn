@@ -1,0 +1,13 @@
+// expect: this 'match' does not cover 'None'
+// An axis that may be zero gives no rotation: the None case of
+// quat_from_axis_angle must be handled.
+import "std/quat"
+import "std/vec3"
+
+fn turn(axis: vec3, angle: float) -> quat {
+  match quat_from_axis_angle(axis, angle) {
+    Some(q) => q,
+  }
+}
+
+fn main() {}

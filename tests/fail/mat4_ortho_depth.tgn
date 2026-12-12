@@ -1,0 +1,9 @@
+// expect: postcondition may not hold
+import "std/mat4"
+
+// The depth scale of an orthographic projection is not positive: -z
+// grows with depth, so c2.z <= 0 is what holds, and this ensures fails.
+fn scale_up(l: float, r: float, b: float, t: float, n: float, f: float) -> (m: mat4)
+  requires is_finite(n) && is_finite(f) && n < f
+  ensures m.c2.z > 0.0
+= mat4_ortho_zo(l, r, b, t, n, f)

@@ -941,6 +941,11 @@ length (test `vec3_length2(v)` first, or use `vec3_try_normalize` ->
 (`fabs(r.c1.y) <= 1.0`), and `mat4_perspective`'s `c2.z`, `c3.z` are
 `<= 0.0` for `0.0 < near < far`; unit length, rotations' trigonometry
 and inverses are not proved (test them with `vec3_near`/`mat4_near` in `test fn`s).
+`std/vec2` and `std/quat` (f32: `std/vec2f`, `std/quatf`) follow the same
+rules; compare rotations with `quat_same_rotation`, since `q` and `-q`
+are the same one. `std/geom` has rays, planes, boxes, spheres and their
+intersection tests; `examples/picking.tgn` finds the nearest hit with a
+proved index.
 
 ```tygin
 import "std/vec3"

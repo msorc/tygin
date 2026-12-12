@@ -1,0 +1,8 @@
+// expect: precondition of 'aabb3_from_points' may not hold
+// No points have no box: check the length first.
+import "std/vec3"
+import "std/geom"
+
+fn bounds(pts: &arr(vec3, n)) -> aabb3 = aabb3_from_points(pts)
+
+fn main() {}

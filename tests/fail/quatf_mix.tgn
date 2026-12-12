@@ -1,0 +1,9 @@
+// expect: should be vec3f, found vec3
+// std/quatf works on f32 vectors: a vec3 of doubles does not fit.
+import "std/quatf"
+import "std/vec3"
+
+fn main() {
+  let v = quatf_rotate(quatf_identity(), vec3_new(1.0, 2.0, 3.0));
+  println(v.x);
+}

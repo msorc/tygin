@@ -1,0 +1,9 @@
+// expect: postcondition may not hold
+import "std/vec2"
+
+// The cross of two finite vectors is not known to be positive: rounding
+// and the inputs decide it.
+fn ccw(a: vec2, b: vec2) -> (r: float)
+  requires is_finite(a.x) && is_finite(a.y) && is_finite(b.x) && is_finite(b.y)
+  ensures r > 0.0
+= vec2_cross(a, b)

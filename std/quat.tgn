@@ -1,0 +1,393 @@
+// Rotations in 3D as quaternions, for games, animation and CAD. A quat is
+// an extern struct { x, y, z, w } of C doubles: the vector part first and
+// the scalar part w last, the order of glTF, Unity, Unreal and GLM's
+// memory (some texts and libraries write w first). It is a plain value,
+// copied freely (no free), with the memory of a 'double[4]'. std/quatf
+// is the same module for f32 components, generated from this file.
+//
+// A rotation by the angle t about the unit axis n is the unit quaternion
+// (n * sin(t / 2), cos(t / 2)); q and -q are the same rotation. Products
+// compose as matrices do: quat_mul(a, b) rotates by b first, then by a,
+// and quat_to_mat4(quat_mul(a, b)) is mat4_mul of the two matrices, up to
+// rounding. Directions, axes and signs are those of std/mat4:
+// right-handed, column vectors. A long chain of products drifts away from
+// length 1: pass it through quat_try_normalize now and then.
+//
+// The contracts are about IEEE arithmetic, as in std/vec3: a component is
+// the rounded result unless that is NaN. So the identity is neutral for
+// every finite quaternion, exactly, and a result that the library
+// normalized is never NaN.
+//
+// What is not proved: lengths (that a normalized quaternion, or a product
+// of two, has length 1 up to rounding) and what a rotation does to a
+// vector (that it keeps lengths, that quat_mul composes, that
+// quat_to_mat4 agrees with quat_rotate). These need the values of
+// products of unknown floats and of sin and cos, which the checker does
+// not know (docs/limitations.md). examples/quat.tgn tests them.
+
+import "math"
+import "vec3"
+import "mat4"
+
+extern struct quat {
+  x: float,
+  y: float,
+  z: float,
+  w: float,
+}
+
+// quat_new builds (x, y, z, w), the scalar part last.
+fn quat_new(x: float, y: float, z: float, w: float) -> (r: quat)
+  ensures r.x == x || is_nan(x)
+  ensures r.y == y || is_nan(y)
+  ensures r.z == z || is_nan(z)
+  ensures r.w == w || is_nan(w)
+= quat { x: x, y: y, z: z, w: w }
+
+// quat_identity is the rotation by 0: (0, 0, 0, 1).
+fn quat_identity() -> (r: quat)
+  ensures r.x == 0.0 && r.y == 0.0 && r.z == 0.0 && r.w == 1.0
+= quat { x: 0.0, y: 0.0, z: 0.0, w: 1.0 }
+
+// quat_neg is -q, the same rotation as q (exact).
+fn quat_neg(q: quat) -> (r: quat)
+  ensures r.x == -q.x || is_nan(q.x)
+  ensures r.y == -q.y || is_nan(q.y)
+  ensures r.z == -q.z || is_nan(q.z)
+  ensures r.w == -q.w || is_nan(q.w)
+= quat { x: -q.x, y: -q.y, z: -q.z, w: -q.w }
+
+// quat_conjugate is (-x, -y, -z, w) (exact). For a unit q it is the
+// inverse: the rotation back.
+fn quat_conjugate(q: quat) -> (r: quat)
+  ensures r.x == -q.x || is_nan(q.x)
+  ensures r.y == -q.y || is_nan(q.y)
+  ensures r.z == -q.z || is_nan(q.z)
+  ensures r.w == q.w || is_nan(q.w)
+= quat { x: -q.x, y: -q.y, z: -q.z, w: q.w }
+
+// quat_mul is the Hamilton product a * b: the rotation by b, then by a,
+// as mat4_mul(a, b) is. Each component is the rounded sum, so a finite q
+// times the identity, on either side, is q.
+fn quat_mul(a: quat, b: quat) -> (r: quat)
+  ensures r.x == a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y || is_nan(a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y)
+  ensures r.y == a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x || is_nan(a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x)
+  ensures r.z == a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w || is_nan(a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w)
+  ensures r.w == a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z || is_nan(a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z)
+{
+  let x = a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y;
+  let y = a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x;
+  let z = a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w;
+  let w = a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z;
+  quat { x: x, y: y, z: z, w: w }
+}
+
+// quat_dot is the dot product of the four components. For unit
+// quaternions it is the cosine of half the angle between the rotations,
+// negative when a and b are more than half a turn apart as they are
+// written (then a and -b are the nearer pair).
+fn quat_dot(a: quat, b: quat) -> (r: float)
+  ensures r == a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w || is_nan(a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w)
+= a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w
+
+// quat_length2 is the squared length: never negative, and NaN only when
+// a component is (an infinite component gives inf).
+fn quat_length2(q: quat) -> (r: float)
+  ensures r == q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w || is_nan(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w)
+  ensures r >= 0.0 || is_nan(r)
+  ensures !is_nan(q.x) && !is_nan(q.y) && !is_nan(q.z) && !is_nan(q.w) ==> r >= 0.0
+= q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w
+
+// quat_length is sqrt(quat_length2(q)), 1 for a rotation. Never negative,
+// and NaN only when a component is.
+fn quat_length(q: quat) -> (r: float)
+  ensures r >= 0.0 || is_nan(r)
+  ensures !is_nan(q.x) && !is_nan(q.y) && !is_nan(q.z) && !is_nan(q.w) ==> r >= 0.0
+= sqrt(quat_length2(q))
+
+// quat_try_normalize is Some(q / length(q)) when the squared length is
+// positive and finite, else None: for the zero quaternion, one with a NaN
+// or infinite component, or one so long that its squared length
+// overflows. The result has no NaN; that its length is 1 up to rounding
+// is not proved.
+fn quat_try_normalize(q: quat) -> (o: option[quat])
+  ensures (o == Some) == (q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w > 0.0 && is_finite(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w))
+  ensures o == Some ==> !is_nan(o.value.x) && !is_nan(o.value.y) && !is_nan(o.value.z) && !is_nan(o.value.w)
+{
+  let l2 = q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w;
+  if l2 > 0.0 && is_finite(l2) {
+    let l = sqrt(l2);
+    Some(quat { x: q.x / l, y: q.y / l, z: q.z / l, w: q.w / l })
+  } else {
+    None
+  }
+}
+
+// quat_try_inverse is the q' with q * q' == q' * q == identity (up to
+// rounding), conjugate(q) / length2(q), for a q of any length; None when
+// quat_try_normalize is. For a unit q use quat_conjugate, which is exact
+// and cheaper.
+fn quat_try_inverse(q: quat) -> (o: option[quat])
+  ensures (o == Some) == (q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w > 0.0 && is_finite(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w))
+  ensures o == Some ==> !is_nan(o.value.x) && !is_nan(o.value.y) && !is_nan(o.value.z) && !is_nan(o.value.w)
+{
+  let l2 = q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w;
+  if l2 > 0.0 && is_finite(l2) {
+    Some(quat { x: -q.x / l2, y: -q.y / l2, z: -q.z / l2, w: q.w / l2 })
+  } else {
+    None
+  }
+}
+
+// quat_from_axis_angle rotates by angle radians about axis, counter-
+// clockwise when the axis points at the viewer. The axis may have any
+// length. None when vec3_try_normalize(axis) is (a zero axis, a value
+// that is not finite) and when the angle is not finite.
+fn quat_from_axis_angle(axis: vec3, angle: float) -> (o: option[quat])
+  ensures (o == Some) == (is_finite(angle) && axis.x * axis.x + axis.y * axis.y + axis.z * axis.z > 0.0 && is_finite(axis.x * axis.x + axis.y * axis.y + axis.z * axis.z))
+  ensures o == Some ==> -1.0 <= o.value.w && o.value.w <= 1.0
+  ensures o == Some ==> !is_nan(o.value.x) && !is_nan(o.value.y) && !is_nan(o.value.z)
+{
+  let l2 = axis.x * axis.x + axis.y * axis.y + axis.z * axis.z;
+  if is_finite(angle) && l2 > 0.0 && is_finite(l2) {
+    let l = sqrt(l2);
+    let s = sin(angle / 2.0);
+    Some(quat { x: axis.x * s / l, y: axis.y * s / l, z: axis.z * s / l, w: cos(angle / 2.0) })
+  } else {
+    None
+  }
+}
+
+// quat_rotate turns v by the unit quaternion q: the vector part of
+// q * (v, 0) * conjugate(q), computed as v + w * t + u x t with u = (q.x,
+// q.y, q.z) and t = 2 * (u x v), which takes 18 products instead of 32.
+// For a q that is not of length 1 the result is not a rotation of v. The
+// identity (and any finite q with a zero vector part) gives back a
+// finite v exactly.
+fn quat_rotate(q: quat, v: vec3) -> (r: vec3)
+  ensures r.x == v.x + q.w * (2.0 * (q.y * v.z - q.z * v.y)) + (q.y * (2.0 * (q.x * v.y - q.y * v.x)) - q.z * (2.0 * (q.z * v.x - q.x * v.z))) || is_nan(v.x + q.w * (2.0 * (q.y * v.z - q.z * v.y)) + (q.y * (2.0 * (q.x * v.y - q.y * v.x)) - q.z * (2.0 * (q.z * v.x - q.x * v.z))))
+  ensures r.y == v.y + q.w * (2.0 * (q.z * v.x - q.x * v.z)) + (q.z * (2.0 * (q.y * v.z - q.z * v.y)) - q.x * (2.0 * (q.x * v.y - q.y * v.x))) || is_nan(v.y + q.w * (2.0 * (q.z * v.x - q.x * v.z)) + (q.z * (2.0 * (q.y * v.z - q.z * v.y)) - q.x * (2.0 * (q.x * v.y - q.y * v.x))))
+  ensures r.z == v.z + q.w * (2.0 * (q.x * v.y - q.y * v.x)) + (q.x * (2.0 * (q.z * v.x - q.x * v.z)) - q.y * (2.0 * (q.y * v.z - q.z * v.y))) || is_nan(v.z + q.w * (2.0 * (q.x * v.y - q.y * v.x)) + (q.x * (2.0 * (q.z * v.x - q.x * v.z)) - q.y * (2.0 * (q.y * v.z - q.z * v.y))))
+{
+  let tx = 2.0 * (q.y * v.z - q.z * v.y);
+  let ty = 2.0 * (q.z * v.x - q.x * v.z);
+  let tz = 2.0 * (q.x * v.y - q.y * v.x);
+  let x = v.x + q.w * tx + (q.y * tz - q.z * ty);
+  let y = v.y + q.w * ty + (q.z * tx - q.x * tz);
+  let z = v.z + q.w * tz + (q.x * ty - q.y * tx);
+  vec3 { x: x, y: y, z: z }
+}
+
+// quat_blend is ka * a + kb * b, normalized; a itself when that cannot be
+// normalized, so the result has no NaN if a has none.
+fn quat_blend(a: quat, ka: float, b: quat, kb: float) -> (r: quat)
+  ensures !is_nan(a.x) && !is_nan(a.y) && !is_nan(a.z) && !is_nan(a.w) ==> !is_nan(r.x) && !is_nan(r.y) && !is_nan(r.z) && !is_nan(r.w)
+{
+  let x = a.x * ka + b.x * kb;
+  let y = a.y * ka + b.y * kb;
+  let z = a.z * ka + b.z * kb;
+  let w = a.w * ka + b.w * kb;
+  let sum = quat { x: x, y: y, z: z, w: w };
+  match quat_try_normalize(sum) {
+    Some(q) => q,
+    None => a,
+  }
+}
+
+// quat_nlerp interpolates from a (t = 0) to b (t = 1) along the shorter
+// arc: the straight line from a to b (to -b when their dot product is
+// negative), normalized. It follows slerp's path, cheaper, but not at
+// constant speed. When the line cannot be normalized the result is a: for
+// unit a and b and t in 0..1 that never happens (the line stays at least
+// 0.7 from 0), so it takes a NaN or infinite input, a zero quaternion or
+// a t far outside 0..1. Proved: if a has no NaN, neither has the result,
+// whatever b and t are.
+fn quat_nlerp(a: quat, b: quat, t: float) -> (r: quat)
+  ensures !is_nan(a.x) && !is_nan(a.y) && !is_nan(a.z) && !is_nan(a.w) ==> !is_nan(r.x) && !is_nan(r.y) && !is_nan(r.z) && !is_nan(r.w)
+= quat_blend(a, 1.0 - t, b, if quat_dot(a, b) < 0.0 { -t } else { t })
+
+// quat_slerp interpolates between the unit quaternions a (t = 0) and b (t
+// = 1) along the shorter arc at constant speed: the halfway value is half
+// the angle. The weights are sin((1 - t) * h) and sin(t * h) for the
+// angle h between a and b; dividing them by sin(h) is left to the
+// normalization at the end. When a and b are nearly equal (cos(h) >
+// 0.999999) both weights are near 0, and it is quat_nlerp, which differs
+// from slerp by less than 1e-9 there. The result is normalized, and a
+// when it cannot be, as for quat_nlerp, with the same guarantee.
+fn quat_slerp(a: quat, b: quat, t: float) -> (r: quat)
+  ensures !is_nan(a.x) && !is_nan(a.y) && !is_nan(a.z) && !is_nan(a.w) ==> !is_nan(r.x) && !is_nan(r.y) && !is_nan(r.z) && !is_nan(r.w)
+{
+  let d = quat_dot(a, b);
+  if fabs(d) > 0.999999 {
+    quat_nlerp(a, b, t)
+  } else {
+    let h = acos(math_clamp(fabs(d), -1.0, 1.0));
+    let kb = sin(t * h);
+    quat_blend(a, sin((1.0 - t) * h), b, if d < 0.0 { -kb } else { kb })
+  }
+}
+
+// quat_to_mat4 is the rotation matrix of the unit quaternion q, equal up
+// to rounding to mat4_rotation_x, _y and _z for a rotation about an axis.
+// The last column and the bottom row are exactly (0, 0, 0, 1), no
+// diagonal entry is above 1, and each entry is stated. For a q that is
+// not of length 1 the matrix is not a rotation.
+fn quat_to_mat4(q: quat) -> (r: mat4)
+  ensures r.c0.w == 0.0 && r.c1.w == 0.0 && r.c2.w == 0.0
+  ensures r.c3.x == 0.0 && r.c3.y == 0.0 && r.c3.z == 0.0 && r.c3.w == 1.0
+  ensures r.c0.x <= 1.0 || is_nan(r.c0.x)
+  ensures r.c1.y <= 1.0 || is_nan(r.c1.y)
+  ensures r.c2.z <= 1.0 || is_nan(r.c2.z)
+  ensures r.c0.x == 1.0 - 2.0 * (q.y * q.y + q.z * q.z) || is_nan(1.0 - 2.0 * (q.y * q.y + q.z * q.z))
+  ensures r.c0.y == 2.0 * (q.x * q.y + q.w * q.z) || is_nan(2.0 * (q.x * q.y + q.w * q.z))
+  ensures r.c0.z == 2.0 * (q.x * q.z - q.w * q.y) || is_nan(2.0 * (q.x * q.z - q.w * q.y))
+  ensures r.c1.x == 2.0 * (q.x * q.y - q.w * q.z) || is_nan(2.0 * (q.x * q.y - q.w * q.z))
+  ensures r.c1.y == 1.0 - 2.0 * (q.x * q.x + q.z * q.z) || is_nan(1.0 - 2.0 * (q.x * q.x + q.z * q.z))
+  ensures r.c1.z == 2.0 * (q.y * q.z + q.w * q.x) || is_nan(2.0 * (q.y * q.z + q.w * q.x))
+  ensures r.c2.x == 2.0 * (q.x * q.z + q.w * q.y) || is_nan(2.0 * (q.x * q.z + q.w * q.y))
+  ensures r.c2.y == 2.0 * (q.y * q.z - q.w * q.x) || is_nan(2.0 * (q.y * q.z - q.w * q.x))
+  ensures r.c2.z == 1.0 - 2.0 * (q.x * q.x + q.y * q.y) || is_nan(1.0 - 2.0 * (q.x * q.x + q.y * q.y))
+{
+  let c0 = vec4 { x: 1.0 - 2.0 * (q.y * q.y + q.z * q.z), y: 2.0 * (q.x * q.y + q.w * q.z), z: 2.0 * (q.x * q.z - q.w * q.y), w: 0.0 };
+  let c1 = vec4 { x: 2.0 * (q.x * q.y - q.w * q.z), y: 1.0 - 2.0 * (q.x * q.x + q.z * q.z), z: 2.0 * (q.y * q.z + q.w * q.x), w: 0.0 };
+  let c2 = vec4 { x: 2.0 * (q.x * q.z + q.w * q.y), y: 2.0 * (q.y * q.z - q.w * q.x), z: 1.0 - 2.0 * (q.x * q.x + q.y * q.y), w: 0.0 };
+  let c3 = vec4 { x: 0.0, y: 0.0, z: 0.0, w: 1.0 };
+  mat4 { c0: c0, c1: c1, c2: c2, c3: c3 }
+}
+
+// quat_shepperd is the quaternion of a rotation matrix, up to its length,
+// by Shepperd's method. The four sums below are 4 * w * w - 1, 4 * x * x -
+// 1 and so on, and add up to 0, so the largest is not negative: taking
+// the root of that one never divides by a number near 0.
+fn quat_shepperd(m: mat4) -> quat {
+  let sw = m.c0.x + m.c1.y + m.c2.z;
+  let sx = m.c0.x - m.c1.y - m.c2.z;
+  let sy = m.c1.y - m.c0.x - m.c2.z;
+  let sz = m.c2.z - m.c0.x - m.c1.y;
+  if sw >= sx && sw >= sy && sw >= sz {
+    let d = 2.0 * sqrt(1.0 + sw);  // 4 * w
+    quat { x: (m.c1.z - m.c2.y) / d, y: (m.c2.x - m.c0.z) / d, z: (m.c0.y - m.c1.x) / d, w: d / 4.0 }
+  } else if sx >= sy && sx >= sz {
+    let d = 2.0 * sqrt(1.0 + sx);  // 4 * x
+    quat { x: d / 4.0, y: (m.c0.y + m.c1.x) / d, z: (m.c2.x + m.c0.z) / d, w: (m.c1.z - m.c2.y) / d }
+  } else if sy >= sz {
+    let d = 2.0 * sqrt(1.0 + sy);  // 4 * y
+    quat { x: (m.c0.y + m.c1.x) / d, y: d / 4.0, z: (m.c1.z + m.c2.y) / d, w: (m.c2.x - m.c0.z) / d }
+  } else {
+    let d = 2.0 * sqrt(1.0 + sz);  // 4 * z
+    quat { x: (m.c2.x + m.c0.z) / d, y: (m.c1.z + m.c2.y) / d, z: d / 4.0, w: (m.c0.y - m.c1.x) / d }
+  }
+}
+
+// quat_from_mat4 is the unit quaternion of the rotation in m, whose
+// upper-left 3x3 block must be a rotation matrix (the last column and the
+// bottom row are not read). None when it is not one: the matrix of the
+// result is compared with m, so a scale, a shear, a mirror image or a NaN
+// is noticed when it moves an entry by more than 0.001. Of the two
+// quaternions q and -q it is the one whose largest component is positive.
+fn quat_from_mat4(m: mat4) -> (o: option[quat])
+  ensures o == Some ==> !is_nan(o.value.x) && !is_nan(o.value.y) && !is_nan(o.value.z) && !is_nan(o.value.w)
+{
+  match quat_try_normalize(quat_shepperd(m)) {
+    Some(q) => {
+      let r = quat_to_mat4(q);
+      let c0 = vec3_near(vec3 { x: r.c0.x, y: r.c0.y, z: r.c0.z }, vec3 { x: m.c0.x, y: m.c0.y, z: m.c0.z }, 0.001);
+      let c1 = vec3_near(vec3 { x: r.c1.x, y: r.c1.y, z: r.c1.z }, vec3 { x: m.c1.x, y: m.c1.y, z: m.c1.z }, 0.001);
+      let c2 = vec3_near(vec3 { x: r.c2.x, y: r.c2.y, z: r.c2.z }, vec3 { x: m.c2.x, y: m.c2.y, z: m.c2.z }, 0.001);
+      if c0 && c1 && c2 {
+        Some(q)
+      } else {
+        None
+      }
+    }
+    None => None,
+  }
+}
+
+// quat_half_turn is a rotation by pi about some axis at a right angle to
+// the unit vector a, so it takes a to -a. The axis is a x e for the
+// coordinate axis e that a is farthest from.
+fn quat_half_turn(a: vec3) -> option[quat] {
+  let x = fabs(a.x);
+  let y = fabs(a.y);
+  let z = fabs(a.z);
+  let e = if x <= y && x <= z {
+    vec3 { x: 1.0, y: 0.0, z: 0.0 }
+  } else if y <= z {
+    vec3 { x: 0.0, y: 1.0, z: 0.0 }
+  } else {
+    vec3 { x: 0.0, y: 0.0, z: 1.0 }
+  };
+  let n = vec3_cross(a, e);
+  quat_try_normalize(quat { x: n.x, y: n.y, z: n.z, w: 0.0 })
+}
+
+// quat_between takes the unit vector a to the unit vector b, which must
+// not be opposite: with h the direction halfway, (a x h, a . h).
+fn quat_between(a: vec3, b: vec3) -> (o: option[quat])
+  ensures o == Some ==> !is_nan(o.value.x) && !is_nan(o.value.y) && !is_nan(o.value.z) && !is_nan(o.value.w)
+{
+  match vec3_try_normalize(vec3_add(a, b)) {
+    Some(h) => {
+      let n = vec3_cross(a, h);
+      quat_try_normalize(quat { x: n.x, y: n.y, z: n.z, w: vec3_dot(a, h) })
+    }
+    None => None,
+  }
+}
+
+// quat_past_opposite takes the unit vector a to a unit vector b near -a:
+// the half turn to -a, then the small rotation on to b.
+fn quat_past_opposite(a: vec3, b: vec3) -> (o: option[quat])
+  ensures o == Some ==> !is_nan(o.value.x) && !is_nan(o.value.y) && !is_nan(o.value.z) && !is_nan(o.value.w)
+{
+  match quat_half_turn(a) {
+    Some(half) => match quat_between(vec3_neg(a), b) {
+      Some(rest) => quat_try_normalize(quat_mul(rest, half)),
+      None => None,
+    }
+    None => None,
+  }
+}
+
+// quat_from_to is the shortest rotation that takes the direction of a to
+// the direction of b; their lengths do not matter. None when one of them
+// has no direction (vec3_try_normalize is None). Opposite directions have
+// no single shortest rotation: the result is then a half turn about some
+// axis at a right angle to a. Within 0.001 radians of opposite, where the
+// halfway direction is inaccurate, it is that half turn followed by the
+// small rotation from -a to b, which still takes a to b but may turn up
+// to 0.001 radians further than needed.
+fn quat_from_to(a: vec3, b: vec3) -> (o: option[quat])
+  ensures o == Some ==> a.x * a.x + a.y * a.y + a.z * a.z > 0.0 && b.x * b.x + b.y * b.y + b.z * b.z > 0.0
+  ensures o == Some ==> is_finite(a.x * a.x + a.y * a.y + a.z * a.z) && is_finite(b.x * b.x + b.y * b.y + b.z * b.z)
+  ensures o == Some ==> !is_nan(o.value.x) && !is_nan(o.value.y) && !is_nan(o.value.z) && !is_nan(o.value.w)
+{
+  match vec3_try_normalize(a) {
+    Some(u) => match vec3_try_normalize(b) {
+      Some(v) => if vec3_length2(vec3_add(u, v)) > 0.000001 {
+        quat_between(u, v)
+      } else {
+        quat_past_opposite(u, v)
+      },
+      None => None,
+    }
+    None => None,
+  }
+}
+
+// quat_near tells whether a and b differ by at most eps in every
+// component (false when a component is NaN). It tells q and -q apart.
+fn quat_near(a: quat, b: quat, eps: float) -> (r: bool)
+  ensures r == (fabs(a.x - b.x) <= eps && fabs(a.y - b.y) <= eps && fabs(a.z - b.z) <= eps && fabs(a.w - b.w) <= eps)
+= fabs(a.x - b.x) <= eps && fabs(a.y - b.y) <= eps && fabs(a.z - b.z) <= eps && fabs(a.w - b.w) <= eps
+
+// quat_same_rotation tells whether a and b are the same rotation up to
+// eps: a is near b or near -b.
+fn quat_same_rotation(a: quat, b: quat, eps: float) -> (r: bool)
+  ensures r == (fabs(a.x - b.x) <= eps && fabs(a.y - b.y) <= eps && fabs(a.z - b.z) <= eps && fabs(a.w - b.w) <= eps || fabs(a.x + b.x) <= eps && fabs(a.y + b.y) <= eps && fabs(a.z + b.z) <= eps && fabs(a.w + b.w) <= eps)
+{
+  let minus = fabs(a.x + b.x) <= eps && fabs(a.y + b.y) <= eps
+    && fabs(a.z + b.z) <= eps && fabs(a.w + b.w) <= eps;
+  quat_near(a, b, eps) || minus
+}

@@ -1,0 +1,198 @@
+// Code generated from std/vec2.tgn by TestF32Twins (std/f32_test.go): DO NOT EDIT.
+// Change the source file, then run: TYGIN_UPDATE_STD=1 go test ./std
+//
+// 2D vectors of f32s (C floats) for games and geometry: std/vec2 with
+// f32 components. A vec2f is an extern struct { x, y } of C floats: a
+// plain value, copied freely (no free), with C's layout. The functions
+// and their contracts are std/vec2's with vec2f_ names and f32 literals;
+// see std/vec2.tgn for what is and is not proved. The bound of
+// vec2f_angle is to_f32(pi()), as for atan2.
+
+extern struct vec2f {
+  x: f32,
+  y: f32,
+}
+
+// vec2f_new builds (x, y), like the literal 'vec2f { x: x, y: y }'.
+fn vec2f_new(x: f32, y: f32) -> (r: vec2f)
+  ensures r.x == x || is_nan(x)
+  ensures r.y == y || is_nan(y)
+= vec2f { x: x, y: y }
+
+// vec2f_zero is (0, 0).
+fn vec2f_zero() -> (r: vec2f) ensures r.x == 0.0f32 && r.y == 0.0f32 =
+  vec2f { x: 0.0f32, y: 0.0f32 }
+
+// vec2f_add is a + b, component by component.
+fn vec2f_add(a: vec2f, b: vec2f) -> (r: vec2f)
+  ensures r.x == a.x + b.x || is_nan(a.x + b.x)
+  ensures r.y == a.y + b.y || is_nan(a.y + b.y)
+= vec2f { x: a.x + b.x, y: a.y + b.y }
+
+// vec2f_sub is a - b, component by component.
+fn vec2f_sub(a: vec2f, b: vec2f) -> (r: vec2f)
+  ensures r.x == a.x - b.x || is_nan(a.x - b.x)
+  ensures r.y == a.y - b.y || is_nan(a.y - b.y)
+= vec2f { x: a.x - b.x, y: a.y - b.y }
+
+// vec2f_scale is v * k.
+fn vec2f_scale(v: vec2f, k: f32) -> (r: vec2f)
+  ensures r.x == v.x * k || is_nan(v.x * k)
+  ensures r.y == v.y * k || is_nan(v.y * k)
+= vec2f { x: v.x * k, y: v.y * k }
+
+// vec2f_neg is -v (exact: negation only flips the sign).
+fn vec2f_neg(v: vec2f) -> (r: vec2f)
+  ensures r.x == -v.x || is_nan(v.x)
+  ensures r.y == -v.y || is_nan(v.y)
+= vec2f { x: -v.x, y: -v.y }
+
+// vec2f_dot is a.x * b.x + a.y * b.y, rounded in that order.
+fn vec2f_dot(a: vec2f, b: vec2f) -> (r: f32)
+  ensures r == a.x * b.x + a.y * b.y || is_nan(r)
+= a.x * b.x + a.y * b.y
+
+// vec2f_cross is the scalar a.x * b.y - a.y * b.x: twice the signed area
+// of the triangle (0, a, b). It is positive when b is counter-clockwise
+// of a (x to the right, y up), negative when clockwise and 0 when the
+// two are parallel. Rounding can turn a tiny true value into 0.
+fn vec2f_cross(a: vec2f, b: vec2f) -> (r: f32)
+  ensures r == a.x * b.y - a.y * b.x || is_nan(r)
+= a.x * b.y - a.y * b.x
+
+// vec2f_perp turns v a quarter turn counter-clockwise: (-y, x). It is
+// exact, and perp(v) is perpendicular to v and as long.
+fn vec2f_perp(v: vec2f) -> (r: vec2f)
+  ensures r.x == -v.y || is_nan(v.y)
+  ensures r.y == v.x || is_nan(v.x)
+= vec2f { x: -v.y, y: v.x }
+
+// vec2f_length2 is the squared length, dot(v, v): never negative, and
+// NaN only when a component is (an infinite component gives inf).
+fn vec2f_length2(v: vec2f) -> (r: f32)
+  ensures r == v.x * v.x + v.y * v.y || is_nan(r)
+  ensures r >= 0.0f32 || is_nan(r)
+  ensures !is_nan(v.x) && !is_nan(v.y) ==> r >= 0.0f32
+= v.x * v.x + v.y * v.y
+
+// vec2f_length is the Euclidean length, sqrt(length2(v)): never
+// negative, and NaN only when a component is.
+fn vec2f_length(v: vec2f) -> (r: f32)
+  ensures r >= 0.0f32 || is_nan(r)
+  ensures !is_nan(v.x) && !is_nan(v.y) ==> r >= 0.0f32
+= sqrt(vec2f_length2(v))
+
+// vec2f_distance is the length of a - b.
+fn vec2f_distance(a: vec2f, b: vec2f) -> (r: f32)
+  ensures r >= 0.0f32 || is_nan(r)
+= vec2f_length(vec2f_sub(a, b))
+
+// vec2f_normalize is v / length(v). It needs a squared length that is
+// positive and finite: check it first with vec2f_length2, or call
+// vec2f_try_normalize. The result is not NaN and keeps the sign of each
+// component; that its length is 1 up to rounding is not proved.
+fn vec2f_normalize(v: vec2f) -> (r: vec2f)
+  requires v.x * v.x + v.y * v.y > 0.0f32
+  requires is_finite(v.x * v.x + v.y * v.y)
+  ensures !is_nan(r.x) && !is_nan(r.y)
+  ensures v.x >= 0.0f32 ==> r.x >= 0.0f32
+  ensures v.x <= 0.0f32 ==> r.x <= 0.0f32
+  ensures v.y >= 0.0f32 ==> r.y >= 0.0f32
+  ensures v.y <= 0.0f32 ==> r.y <= 0.0f32
+{
+  let l = sqrt(v.x * v.x + v.y * v.y);
+  vec2f { x: v.x / l, y: v.y / l }
+}
+
+// vec2f_try_normalize is Some(normalize(v)) when v can be normalized (its
+// squared length is positive and finite), else None: for a zero vector,
+// one with a NaN or infinite component, or one so long that its squared
+// length overflows.
+fn vec2f_try_normalize(v: vec2f) -> (o: option[vec2f])
+  ensures (o == Some) == (v.x * v.x + v.y * v.y > 0.0f32 && is_finite(v.x * v.x + v.y * v.y))
+  ensures o == Some ==> !is_nan(o.value.x) && !is_nan(o.value.y)
+{
+  let l2 = v.x * v.x + v.y * v.y;
+  if l2 > 0.0f32 && is_finite(l2) {
+    Some(vec2f_normalize(v))
+  } else {
+    None
+  }
+}
+
+// vec2f_lerp interpolates linearly: a at t = 0, b at t = 1. It computes
+// a * (1 - t) + b * t, so for finite a and b both ends are exact.
+fn vec2f_lerp(a: vec2f, b: vec2f, t: f32) -> (r: vec2f)
+  ensures is_finite(a.x) && is_finite(b.x) && t == 0.0f32 ==> r.x == a.x
+  ensures is_finite(a.y) && is_finite(b.y) && t == 0.0f32 ==> r.y == a.y
+  ensures is_finite(a.x) && is_finite(b.x) && t == 1.0f32 ==> r.x == b.x
+  ensures is_finite(a.y) && is_finite(b.y) && t == 1.0f32 ==> r.y == b.y
+{
+  let x = a.x * (1.0f32 - t) + b.x * t;
+  let y = a.y * (1.0f32 - t) + b.y * t;
+  vec2f { x: x, y: y }
+}
+
+// vec2f_min is the componentwise minimum. Each component is one of the
+// two inputs' and not above either; it is NaN only when both are.
+fn vec2f_min(a: vec2f, b: vec2f) -> (r: vec2f)
+  ensures !is_nan(a.x) && !is_nan(b.x) ==> r.x <= a.x && r.x <= b.x && (r.x == a.x || r.x == b.x)
+  ensures !is_nan(a.y) && !is_nan(b.y) ==> r.y <= a.y && r.y <= b.y && (r.y == a.y || r.y == b.y)
+  ensures !is_nan(a.x) || !is_nan(b.x) ==> !is_nan(r.x)
+  ensures !is_nan(a.y) || !is_nan(b.y) ==> !is_nan(r.y)
+{
+  let x = if is_nan(a.x) || b.x < a.x { b.x } else { a.x };
+  let y = if is_nan(a.y) || b.y < a.y { b.y } else { a.y };
+  vec2f { x: x, y: y }
+}
+
+// vec2f_max is the componentwise maximum, with vec2f_min's guarantees.
+fn vec2f_max(a: vec2f, b: vec2f) -> (r: vec2f)
+  ensures !is_nan(a.x) && !is_nan(b.x) ==> r.x >= a.x && r.x >= b.x && (r.x == a.x || r.x == b.x)
+  ensures !is_nan(a.y) && !is_nan(b.y) ==> r.y >= a.y && r.y >= b.y && (r.y == a.y || r.y == b.y)
+  ensures !is_nan(a.x) || !is_nan(b.x) ==> !is_nan(r.x)
+  ensures !is_nan(a.y) || !is_nan(b.y) ==> !is_nan(r.y)
+{
+  let x = if is_nan(a.x) || b.x > a.x { b.x } else { a.x };
+  let y = if is_nan(a.y) || b.y > a.y { b.y } else { a.y };
+  vec2f { x: x, y: y }
+}
+
+// vec2f_clamp keeps each component of v between lo's and hi's. The
+// result is in the box whatever v is: a NaN component becomes lo's.
+fn vec2f_clamp(v: vec2f, lo: vec2f, hi: vec2f) -> (r: vec2f)
+  requires lo.x <= hi.x && lo.y <= hi.y
+  ensures lo.x <= r.x && r.x <= hi.x
+  ensures lo.y <= r.y && r.y <= hi.y
+  ensures lo.x <= v.x && v.x <= hi.x ==> r.x == v.x
+  ensures lo.y <= v.y && v.y <= hi.y ==> r.y == v.y
+{
+  let x = if v.x >= lo.x { if v.x <= hi.x { v.x } else { hi.x } } else { lo.x };
+  let y = if v.y >= lo.y { if v.y <= hi.y { v.y } else { hi.y } } else { lo.y };
+  vec2f { x: x, y: y }
+}
+
+// vec2f_near tells whether a and b differ by at most eps in every
+// component (false when a component is NaN). A finite vector is near
+// itself for every eps >= 0.
+fn vec2f_near(a: vec2f, b: vec2f, eps: f32) -> (r: bool)
+  ensures r == (fabs(a.x - b.x) <= eps && fabs(a.y - b.y) <= eps)
+= fabs(a.x - b.x) <= eps && fabs(a.y - b.y) <= eps
+
+// vec2f_rotate turns v counter-clockwise by angle (radians): (x cos a - y
+// sin a, x sin a + y cos a), each rounded. The checker cannot name sin
+// and cos in a contract and knows of them only their range, so nothing
+// is proved of the result (not that the length is kept, not even that it
+// is finite); the tests in examples/ check values.
+fn vec2f_rotate(v: vec2f, angle: f32) -> (r: vec2f) {
+  let c = cos(angle);
+  let s = sin(angle);
+  vec2f { x: v.x * c - v.y * s, y: v.x * s + v.y * c }
+}
+
+// vec2f_angle is the direction of v, atan2(y, x), counter-clockwise from
+// the +x axis: in -pi..pi, and NaN exactly when a component is.
+fn vec2f_angle(v: vec2f) -> (r: f32)
+  ensures is_nan(r) == (is_nan(v.x) || is_nan(v.y))
+  ensures !is_nan(v.x) && !is_nan(v.y) ==> -to_f32(pi()) <= r && r <= to_f32(pi())
+= atan2(v.y, v.x)

@@ -1,0 +1,365 @@
+// Rotations as quaternions with std/quat (and its f32 twin std/quatf):
+// composing, applying, interpolating and converting them. The proofs are
+// about IEEE arithmetic, so they hold for every finite input, rounding
+// included; what needs trigonometry is checked by the test fns against
+// std/mat4 and known values.
+
+import "std/math"
+import "std/vec3"
+import "std/mat4"
+import "std/quat"
+import "std/vec3f"
+import "std/mat4f"
+import "std/quatf"
+
+// The identity is neutral on either side of a product, exactly.
+fn identity_mul(q: quat) -> (r: quat)
+  requires is_finite(q.x) && is_finite(q.y) && is_finite(q.z) && is_finite(q.w)
+  ensures r.x == q.x && r.y == q.y && r.z == q.z && r.w == q.w
+= quat_mul(quat_identity(), q)
+
+fn mul_identity(q: quat) -> (r: quat)
+  requires is_finite(q.x) && is_finite(q.y) && is_finite(q.z) && is_finite(q.w)
+  ensures r.x == q.x && r.y == q.y && r.z == q.z && r.w == q.w
+= quat_mul(q, quat_identity())
+
+// ... and turns no vector.
+fn rotate_identity(v: vec3) -> (r: vec3)
+  requires is_finite(v.x) && is_finite(v.y) && is_finite(v.z)
+  ensures r.x == v.x
+  ensures r.y == v.y
+  ensures r.z == v.z
+= quat_rotate(quat_identity(), v)
+
+// The way back of the way back is the way there.
+fn conjugate_twice(q: quat) -> (r: quat)
+  requires !is_nan(q.x) && !is_nan(q.y) && !is_nan(q.z) && !is_nan(q.w)
+  ensures r.x == q.x && r.y == q.y && r.z == q.z && r.w == q.w
+= quat_conjugate(quat_conjugate(q))
+
+// The heading of a turret that turns toward a target rotation. Whatever
+// the target and the step are (even NaN), the heading never becomes NaN.
+fn turn_toward(heading: quat, target: quat, step: float) -> (r: quat)
+  requires !is_nan(heading.x) && !is_nan(heading.y) && !is_nan(heading.z) && !is_nan(heading.w)
+  ensures !is_nan(r.x) && !is_nan(r.y) && !is_nan(r.z) && !is_nan(r.w)
+= quat_slerp(heading, target, step)
+
+// The rotation by angle about axis, or the identity if there is none.
+fn turn(axis: vec3, angle: float) -> (r: quat)
+  ensures !is_nan(r.x) && !is_nan(r.y) && !is_nan(r.z) && !is_nan(r.w)
+{
+  match quat_from_axis_angle(axis, angle) {
+    Some(q) => q,
+    None => quat_identity(),
+  }
+}
+
+fn axis_x() -> vec3 = vec3_new(1.0, 0.0, 0.0)
+fn axis_y() -> vec3 = vec3_new(0.0, 1.0, 0.0)
+fn axis_z() -> vec3 = vec3_new(0.0, 0.0, 1.0)
+
+// Whether q goes through its matrix and comes back as the same rotation.
+fn round_trip(q: quat) -> bool {
+  match quat_from_mat4(quat_to_mat4(q)) {
+    Some(r) => quat_same_rotation(q, r, 1e-14),
+    None => false,
+  }
+}
+
+// Whether quat_from_to(a, b) is a unit quaternion that takes a's
+// direction to b's.
+fn takes(a: vec3, b: vec3) -> bool {
+  match quat_from_to(a, b) {
+    Some(q) => match vec3_try_normalize(a) {
+      Some(u) => match vec3_try_normalize(b) {
+        Some(v) => fabs(quat_length(q) - 1.0) <= 1e-14 && vec3_near(quat_rotate(q, u), v, 1e-12),
+        None => false,
+      }
+      None => false,
+    }
+    None => false,
+  }
+}
+
+test fn axis_angle() {
+  let h = sqrt(0.5);
+  expect(quat_near(turn(axis_z(), pi() / 2.0), quat_new(0.0, 0.0, h, h), 1e-15));
+  // The axis may have any length.
+  expect(quat_near(turn(vec3_new(0.0, -7.0, 0.0), pi()), quat_new(0.0, -1.0, 0.0, 0.0), 1e-15));
+  match quat_from_axis_angle(vec3_zero(), 1.0) {
+    Some(_) => expect(false),
+    None => {}
+  }
+  match quat_from_axis_angle(axis_x(), 1.0 / 0.0) {
+    Some(_) => expect(false),
+    None => {}
+  }
+}
+
+test fn products() {
+  // i * j == k and j * i == -k: the product does not commute.
+  let i = quat_new(1.0, 0.0, 0.0, 0.0);
+  let j = quat_new(0.0, 1.0, 0.0, 0.0);
+  let k = quat_mul(i, j);
+  assert k.x == 0.0 && k.y == 0.0 && k.z == 1.0 && k.w == 0.0;  // proved
+  expect_eq(k, quat_new(0.0, 0.0, 1.0, 0.0));
+  expect(quat_near(quat_mul(j, i), quat_neg(k), 0.0));
+  // (1, 2, 3, 4) * (5, 6, 7, 8), computed by hand.
+  let p = quat_mul(quat_new(1.0, 2.0, 3.0, 4.0), quat_new(5.0, 6.0, 7.0, 8.0));
+  expect_eq(p, quat_new(24.0, 48.0, 48.0, -6.0));
+  expect_eq(quat_dot(quat_new(1.0, 2.0, 3.0, 4.0), quat_new(5.0, 6.0, 7.0, 8.0)), 70.0);
+  expect_eq(quat_length2(quat_new(1.0, 2.0, 2.0, 4.0)), 25.0);
+  expect_eq(quat_length(quat_new(1.0, 2.0, 2.0, 4.0)), 5.0);
+}
+
+test fn identities() {
+  let q = quat_new(0.5, -0.1, 0.7, 0.3);
+  let left = identity_mul(q);
+  let right = mul_identity(q);
+  let back = conjugate_twice(q);
+  assert left.x == 0.5 && right.y == -0.1 && back.z == 0.7;
+  expect_eq(left, q);
+  expect_eq(right, q);
+  expect_eq(back, q);
+}
+
+test fn inverses() {
+  let q = quat_new(1.0, -2.0, 3.0, 4.0);
+  match quat_try_inverse(q) {
+    Some(r) => {
+      expect(quat_near(quat_mul(q, r), quat_identity(), 1e-15));
+      expect(quat_near(quat_mul(r, q), quat_identity(), 1e-15));
+    }
+    None => expect(false),
+  }
+  let zero = quat_new(0.0, 0.0, 0.0, 0.0);
+  match quat_try_inverse(zero) {
+    Some(_) => expect(false),
+    None => {}
+  }
+  match quat_try_normalize(zero) {
+    Some(_) => expect(false),
+    None => {}
+  }
+  match quat_try_normalize(q) {
+    Some(u) => {
+      expect(fabs(quat_length(u) - 1.0) <= 1e-15);
+      expect(quat_near(quat_mul(u, quat_conjugate(u)), quat_identity(), 1e-15));
+    }
+    None => expect(false),
+  }
+}
+
+test fn rotating() {
+  let v = vec3_new(1.0, 2.0, 3.0);
+  let same = rotate_identity(v);
+  assert same.x == 1.0 && same.y == 2.0 && same.z == 3.0;
+  expect(vec3_near(quat_rotate(turn(axis_z(), pi() / 2.0), v), vec3_new(-2.0, 1.0, 3.0), 1e-15));
+  expect(vec3_near(quat_rotate(turn(axis_x(), pi() / 2.0), v), vec3_new(1.0, -3.0, 2.0), 1e-15));
+  expect(vec3_near(quat_rotate(turn(axis_y(), pi() / 2.0), v), vec3_new(3.0, 2.0, -1.0), 1e-15));
+  // A third of a turn about (1, 1, 1) cycles the axes.
+  let third = turn(vec3_new(1.0, 1.0, 1.0), 2.0 * pi() / 3.0);
+  expect(vec3_near(quat_rotate(third, v), vec3_new(3.0, 1.0, 2.0), 1e-14));
+  // The same as the matrix, and the conjugate turns back.
+  let q = turn(vec3_new(1.0, -2.0, 0.5), 2.2);
+  expect(vec3_near(quat_rotate(q, v), mat4_mul_dir(quat_to_mat4(q), v), 1e-14));
+  expect(vec3_near(quat_rotate(quat_conjugate(q), quat_rotate(q, v)), v, 1e-14));
+}
+
+test fn composing() {
+  let a = turn(vec3_new(1.0, 2.0, 3.0), 0.8);
+  let b = turn(vec3_new(-1.0, 0.0, 2.0), 2.5);
+  let ab = quat_mul(a, b);
+  let v = vec3_new(0.3, -4.0, 2.0);
+  expect(vec3_near(quat_rotate(ab, v), quat_rotate(a, quat_rotate(b, v)), 1e-14));
+  expect(!vec3_near(quat_rotate(ab, v), quat_rotate(b, quat_rotate(a, v)), 0.1));
+  expect(mat4_near(quat_to_mat4(ab), mat4_mul(quat_to_mat4(a), quat_to_mat4(b)), 1e-15));
+}
+
+test fn axis_matrices() {
+  for i in -8..9 {
+    let angle = to_float(i) * 0.75;
+    expect(mat4_near(quat_to_mat4(turn(axis_x(), angle)), mat4_rotation_x(angle), 1e-14));
+    expect(mat4_near(quat_to_mat4(turn(axis_y(), angle)), mat4_rotation_y(angle), 1e-14));
+    expect(mat4_near(quat_to_mat4(turn(axis_z(), angle)), mat4_rotation_z(angle), 1e-14));
+  }
+  expect_eq(quat_to_mat4(quat_identity()), mat4_identity());
+}
+
+// Each of x, y, z and w the largest component: the four branches of
+// Shepperd's method, with the others small, zero and negative.
+test fn matrix_round_trip() {
+  expect(round_trip(quat_identity()));
+  expect(round_trip(turn(vec3_new(1.0, 2.0, 3.0), 0.3)));   // w
+  expect(round_trip(turn(vec3_new(5.0, 1.0, -1.0), 3.0)));  // x
+  expect(round_trip(turn(vec3_new(1.0, -5.0, 1.0), 3.0)));  // y
+  expect(round_trip(turn(vec3_new(-1.0, 1.0, 5.0), 3.0)));  // z
+  expect(round_trip(turn(axis_x(), pi())));                 // w == 0: half turns
+  expect(round_trip(turn(axis_y(), pi())));
+  expect(round_trip(turn(axis_z(), pi())));
+  expect(round_trip(turn(vec3_new(1.0, 1.0, 1.0), pi())));  // a tie
+  expect(round_trip(turn(vec3_new(1.0, 1.0, 0.0), 5.0)));   // w < 0
+  // A translation is ignored.
+  let q = turn(vec3_new(1.0, 2.0, 3.0), 0.3);
+  match quat_from_mat4(mat4_mul(mat4_translation(vec3_new(7.0, 8.0, 9.0)), quat_to_mat4(q))) {
+    Some(r) => expect(quat_near(r, q, 1e-15)),
+    None => expect(false),
+  }
+}
+
+// What is not a rotation has no quaternion.
+test fn not_a_rotation() {
+  match quat_from_mat4(mat4_scale(vec3_new(2.0, 2.0, 2.0))) {
+    Some(_) => expect(false),
+    None => {}
+  }
+  match quat_from_mat4(mat4_scale(vec3_new(-1.0, 1.0, 1.0))) {
+    Some(_) => expect(false),
+    None => {}
+  }
+  match quat_from_mat4(mat4_scale(vec3_new(0.0 / 0.0, 1.0, 1.0))) {
+    Some(_) => expect(false),
+    None => {}
+  }
+}
+
+test fn interpolating() {
+  let a = turn(axis_z(), 0.2);
+  let b = turn(axis_z(), 1.8);
+  expect(quat_near(quat_slerp(a, b, 0.0), a, 1e-15));
+  expect(quat_near(quat_slerp(a, b, 1.0), b, 1e-15));
+  expect(quat_near(quat_slerp(a, b, 0.5), turn(axis_z(), 1.0), 1e-15));
+  expect(quat_near(quat_slerp(a, b, 0.25), turn(axis_z(), 0.6), 1e-15));
+  // nlerp agrees at the ends and halfway, and is off in between.
+  expect(quat_near(quat_nlerp(a, b, 0.0), a, 1e-15));
+  expect(quat_near(quat_nlerp(a, b, 0.5), turn(axis_z(), 1.0), 1e-15));
+  expect(!quat_near(quat_nlerp(a, b, 0.25), turn(axis_z(), 0.6), 1e-3));
+  // The shorter arc: -b is the same rotation, so the path is the same.
+  expect(quat_near(quat_slerp(a, quat_neg(b), 0.5), turn(axis_z(), 1.0), 1e-15));
+  expect(quat_near(quat_nlerp(a, quat_neg(b), 0.5), turn(axis_z(), 1.0), 1e-15));
+  // From 10 to 350 degrees the shorter way goes through 0.
+  let d = pi() / 180.0;
+  let half = quat_slerp(turn(axis_x(), 10.0 * d), turn(axis_x(), 350.0 * d), 0.5);
+  expect(quat_same_rotation(half, quat_identity(), 1e-15));
+}
+
+// Nearly equal and equal inputs: no division by sin of about 0.
+test fn interpolating_near() {
+  let q = turn(vec3_new(1.0, 2.0, -1.0), 0.9);
+  expect(quat_near(quat_slerp(q, q, 0.3), q, 1e-15));
+  expect(quat_near(quat_slerp(q, quat_neg(q), 0.3), q, 1e-15));
+  for i in 0..60 {
+    // Both sides of slerp's switch to nlerp (an angle of 0.0028).
+    let step = to_float(i) * 0.0001;
+    let b = turn(axis_y(), 0.5 + step);
+    let want = turn(axis_y(), 0.5 + 0.3 * step);
+    expect(quat_near(quat_slerp(turn(axis_y(), 0.5), b, 0.3), want, 1e-9));
+  }
+  // No answer: the first input comes back.
+  let nan = 0.0 / 0.0;
+  expect_eq(turn_toward(q, quat_new(nan, 0.0, 0.0, 1.0), 0.5), q);
+  expect_eq(quat_nlerp(q, quat_identity(), nan), q);
+}
+
+test fn from_to() {
+  let v = vec3_new(1.0, -2.0, 3.0);
+  expect(takes(v, vec3_new(-2.0, 0.5, 1.0)));
+  expect(takes(axis_x(), axis_y()));
+  // The shortest rotation from x to y is a quarter turn about z.
+  match quat_from_to(axis_x(), vec3_new(0.0, 5.0, 0.0)) {
+    Some(q) => expect(quat_near(q, turn(axis_z(), pi() / 2.0), 1e-15)),
+    None => expect(false),
+  }
+  // Parallel: the identity, whatever the lengths.
+  match quat_from_to(v, vec3_scale(v, 10.0)) {
+    Some(q) => expect(quat_near(q, quat_identity(), 1e-15)),
+    None => expect(false),
+  }
+  // Opposite: a half turn.
+  match quat_from_to(v, vec3_scale(v, -0.5)) {
+    Some(q) => expect(fabs(q.w) <= 1e-15),
+    None => expect(false),
+  }
+  expect(takes(v, vec3_neg(v)));
+  expect(takes(axis_x(), vec3_neg(axis_x())));
+  expect(takes(axis_y(), vec3_neg(axis_y())));
+  expect(takes(axis_z(), vec3_neg(axis_z())));
+  // Nearly opposite, on both sides of the switch to the half turn.
+  expect(takes(axis_x(), vec3_new(-1.0, 1e-9, 0.0)));
+  expect(takes(axis_x(), vec3_new(-1.0, 0.0009, 0.0)));
+  expect(takes(axis_x(), vec3_new(-1.0, 0.0011, 0.0)));
+  match quat_from_to(v, vec3_zero()) {
+    Some(_) => expect(false),
+    None => {}
+  }
+}
+
+fn turnf(axis: vec3f, angle: f32) -> quatf {
+  match quatf_from_axis_angle(axis, angle) {
+    Some(q) => q,
+    None => quatf_identity(),
+  }
+}
+
+test fn f32_twin() {
+  let z = vec3f_new(0.0f32, 0.0f32, 1.0f32);
+  let axis = vec3f_new(1.0f32, -2.0f32, 0.5f32);
+  let a = turnf(axis, 2.2f32);
+  let b = turnf(z, 1.0f32);
+  let v = vec3f_new(1.0f32, 2.0f32, 3.0f32);
+  expect(vec3f_near(quatf_rotate(a, v), mat4f_mul_dir(quatf_to_mat4(a), v), 2e-6f32));
+  let m = mat4f_mul(quatf_to_mat4(a), quatf_to_mat4(b));
+  expect(mat4f_near(quatf_to_mat4(quatf_mul(a, b)), m, 5e-7f32));
+  expect(mat4f_near(quatf_to_mat4(b), mat4f_rotation_z(1.0f32), 5e-7f32));
+  match quatf_from_mat4(quatf_to_mat4(a)) {
+    Some(q) => expect(quatf_same_rotation(q, a, 5e-7f32)),
+    None => expect(false),
+  }
+  expect(quatf_near(quatf_slerp(quatf_identity(), b, 0.5f32), turnf(z, 0.5f32), 5e-7f32));
+  expect(quatf_near(quatf_slerp(b, turnf(z, 1.002f32), 0.5f32), turnf(z, 1.001f32), 5e-7f32));
+  match quatf_from_to(v, vec3f_neg(v)) {
+    Some(q) => {
+      expect(vec3f_near(quatf_rotate(q, v), vec3f_neg(v), 2e-6f32));
+      expect(fabs(quatf_length(q) - 1.0f32) <= 5e-7f32);
+    }
+    None => expect(false),
+  }
+  let x = vec3f_new(1.0f32, 0.0f32, 0.0f32);
+  let near = vec3f_new(-1.0f32, 0.0012f32, 0.0f32);
+  match quatf_from_to(x, near) {
+    Some(q) => expect(vec3f_near(quatf_rotate(q, x), near, 1e-4f32)),
+    None => expect(false),
+  }
+}
+
+fn show(name: str, v: vec3) {
+  // Adding 0.0 turns -0.0 into 0.0.
+  println(f"{name}: ({v.x + 0.0:.3}, {v.y + 0.0:.3}, {v.z + 0.0:.3})");
+}
+
+// A door that opens at constant speed, five steps of 18 degrees.
+fn show_door() {
+  let open = turn(axis_z(), pi() / 2.0);
+  for i in 0..6 {
+    let q = quat_slerp(quat_identity(), open, to_float(i) / 5.0);
+    let degrees = 2.0 * acos(math_clamp(q.w, -1.0, 1.0)) * 180.0 / pi();
+    println(f"step {i}: {degrees:.1} degrees");
+  }
+}
+
+fn main() {
+  // Yaw a quarter turn about y, then pitch an eighth about x.
+  let yaw = turn(axis_y(), pi() / 2.0);
+  let pitch = turn(axis_x(), pi() / 4.0);
+  let both = quat_mul(pitch, yaw);
+  show("nose", quat_rotate(both, vec3_new(1.0, 0.0, 0.0)));
+  show("matrix", mat4_mul_dir(quat_to_mat4(both), vec3_new(1.0, 0.0, 0.0)));
+
+  show_door();
+
+  // Line a part's axis up with a hole.
+  match quat_from_to(vec3_new(0.0, 0.0, 1.0), vec3_new(1.0, 2.0, 2.0)) {
+    Some(q) => show("part axis", quat_rotate(q, vec3_new(0.0, 0.0, 3.0))),
+    None => println("no direction"),
+  }
+}

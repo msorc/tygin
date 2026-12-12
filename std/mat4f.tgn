@@ -3,12 +3,12 @@
 //
 // 4x4 matrices of f32s for 3D transforms: std/mat4 with f32 entries,
 // in OpenGL's conventions (column-major, column vectors, right-handed,
-// clip-space depth in -1..1). A mat4f is an extern struct of four
-// columns c0..c3, each a vec4f { x, y, z, w } of C floats, so its memory
-// is the 'float[16]' that glUniformMatrix4fv and Vulkan uniform buffers
-// take. The functions and their contracts are std/mat4's with mat4f_ and
-// vec4f_ names and f32 literals; see std/mat4.tgn for what is and is not
-// proved.
+// clip-space depth in -1..1, except 0..1 in the _zo functions). A mat4f
+// is an extern struct of four columns c0..c3, each a vec4f { x, y, z, w }
+// of C floats, so its memory is the 'float[16]' that glUniformMatrix4fv
+// and Vulkan uniform buffers take. The functions and their contracts are
+// std/mat4's with mat4f_ and vec4f_ names and f32 literals; see
+// std/mat4.tgn for what is and is not proved.
 
 import "vec3f"
 
@@ -266,6 +266,82 @@ fn mat4f_perspective(fovy: f32, aspect: f32, near: f32, far: f32) -> (r: mat4f)
   let c1 = vec4f { x: 0.0f32, y: f, z: 0.0f32, w: 0.0f32 };
   let c2 = vec4f { x: 0.0f32, y: 0.0f32, z: (far + near) / (near - far), w: -1.0f32 };
   let c3 = vec4f { x: 0.0f32, y: 0.0f32, z: 2.0f32 * far * near / (near - far), w: 0.0f32 };
+  mat4f { c0: c0, c1: c1, c2: c2, c3: c3 }
+}
+
+// mat4f_ortho is OpenGL's orthographic projection (glOrtho): the box
+// left..right, bottom..top, and eye-space depths -near..-far (the camera
+// looks down -z) map to the cube -1..1 on every axis, so left, bottom
+// and -near go to -1 and right, top and -far to 1. The matrix is
+// diagonal apart from the translation c3 and has w = 1. For finite
+// left < right and bottom < top, the x and y scales are not NaN and not
+// negative; for finite near != far, c2.z = -2 / (far - near) and c3.z
+// are not NaN, and for near < far c2.z <= 0.
+fn mat4f_ortho(left: f32, right: f32, bottom: f32, top: f32, near: f32, far: f32) -> (r: mat4f)
+  ensures r.c0.y == 0.0f32 && r.c0.z == 0.0f32 && r.c0.w == 0.0f32
+  ensures r.c1.x == 0.0f32 && r.c1.z == 0.0f32 && r.c1.w == 0.0f32
+  ensures r.c2.x == 0.0f32 && r.c2.y == 0.0f32 && r.c2.w == 0.0f32
+  ensures r.c3.w == 1.0f32
+  ensures is_finite(left) && is_finite(right) && left < right ==> !is_nan(r.c0.x) && r.c0.x >= 0.0f32
+  ensures is_finite(bottom) && is_finite(top) && bottom < top ==> !is_nan(r.c1.y) && r.c1.y >= 0.0f32
+  ensures is_finite(near) && is_finite(far) && near < far ==> !is_nan(r.c2.z) && r.c2.z <= 0.0f32
+  ensures is_finite(left) && is_finite(right) && left < right ==> !is_nan(r.c3.x)
+  ensures is_finite(bottom) && is_finite(top) && bottom < top ==> !is_nan(r.c3.y)
+  ensures is_finite(near) && is_finite(far) && near < far ==> !is_nan(r.c3.z)
+{
+  let c0 = vec4f { x: 2.0f32 / (right - left), y: 0.0f32, z: 0.0f32, w: 0.0f32 };
+  let c1 = vec4f { x: 0.0f32, y: 2.0f32 / (top - bottom), z: 0.0f32, w: 0.0f32 };
+  let c2 = vec4f { x: 0.0f32, y: 0.0f32, z: -2.0f32 / (far - near), w: 0.0f32 };
+  let c3 = vec4f { x: -(right + left) / (right - left), y: -(top + bottom) / (top - bottom), z: -(far + near) / (far - near), w: 1.0f32 };
+  mat4f { c0: c0, c1: c1, c2: c2, c3: c3 }
+}
+
+// mat4f_ortho_zo is mat4f_ortho for the depth range 0..1 of Vulkan,
+// Direct3D, Metal and WebGPU: -near maps to 0 and -far to 1 (c2.z = -1 /
+// (far - near), c3.z = -near / (far - near)); x and y are as in
+// mat4f_ortho. The world is right-handed and the camera looks down -z.
+// The y axis is NOT flipped: Vulkan's clip space has y pointing down, so
+// a Vulkan renderer negates c1.y (or the viewport height) itself.
+fn mat4f_ortho_zo(left: f32, right: f32, bottom: f32, top: f32, near: f32, far: f32) -> (r: mat4f)
+  ensures r.c0.y == 0.0f32 && r.c0.z == 0.0f32 && r.c0.w == 0.0f32
+  ensures r.c1.x == 0.0f32 && r.c1.z == 0.0f32 && r.c1.w == 0.0f32
+  ensures r.c2.x == 0.0f32 && r.c2.y == 0.0f32 && r.c2.w == 0.0f32
+  ensures r.c3.w == 1.0f32
+  ensures is_finite(left) && is_finite(right) && left < right ==> !is_nan(r.c0.x) && r.c0.x >= 0.0f32
+  ensures is_finite(bottom) && is_finite(top) && bottom < top ==> !is_nan(r.c1.y) && r.c1.y >= 0.0f32
+  ensures is_finite(near) && is_finite(far) && near < far ==> !is_nan(r.c2.z) && r.c2.z <= 0.0f32
+  ensures is_finite(left) && is_finite(right) && left < right ==> !is_nan(r.c3.x)
+  ensures is_finite(bottom) && is_finite(top) && bottom < top ==> !is_nan(r.c3.y)
+  ensures is_finite(near) && is_finite(far) && near < far ==> !is_nan(r.c3.z)
+{
+  let c0 = vec4f { x: 2.0f32 / (right - left), y: 0.0f32, z: 0.0f32, w: 0.0f32 };
+  let c1 = vec4f { x: 0.0f32, y: 2.0f32 / (top - bottom), z: 0.0f32, w: 0.0f32 };
+  let c2 = vec4f { x: 0.0f32, y: 0.0f32, z: -1.0f32 / (far - near), w: 0.0f32 };
+  let c3 = vec4f { x: -(right + left) / (right - left), y: -(top + bottom) / (top - bottom), z: -near / (far - near), w: 1.0f32 };
+  mat4f { c0: c0, c1: c1, c2: c2, c3: c3 }
+}
+
+// mat4f_perspective_zo is mat4f_perspective for the depth range 0..1 of
+// Vulkan, Direct3D, Metal and WebGPU: depths -near..-far map to 0..1
+// after the divide by w = -z. Right-handed, the camera looks down -z.
+// The y axis is NOT flipped: Vulkan's clip space has y pointing down, so
+// a Vulkan renderer negates c1.y (or the viewport height) itself. The
+// contract states the zeros and the -1 as mat4f_perspective does; the
+// depth entries are c2.z = far / (near - far) and c3.z = far * near /
+// (near - far). For 0 < near < far, both are at most 0 and not NaN.
+fn mat4f_perspective_zo(fovy: f32, aspect: f32, near: f32, far: f32) -> (r: mat4f)
+  ensures r.c0.y == 0.0f32 && r.c0.z == 0.0f32 && r.c0.w == 0.0f32
+  ensures r.c1.x == 0.0f32 && r.c1.z == 0.0f32 && r.c1.w == 0.0f32
+  ensures r.c2.x == 0.0f32 && r.c2.y == 0.0f32 && r.c2.w == -1.0f32
+  ensures r.c3.x == 0.0f32 && r.c3.y == 0.0f32 && r.c3.w == 0.0f32
+  ensures is_finite(near) && is_finite(far) && near != far ==> !is_nan(r.c2.z)
+  ensures 0.0f32 < near && near < far && is_finite(far) ==> r.c2.z <= 0.0f32 && r.c3.z <= 0.0f32
+{
+  let f = 1.0f32 / tan(fovy / 2.0f32);
+  let c0 = vec4f { x: f / aspect, y: 0.0f32, z: 0.0f32, w: 0.0f32 };
+  let c1 = vec4f { x: 0.0f32, y: f, z: 0.0f32, w: 0.0f32 };
+  let c2 = vec4f { x: 0.0f32, y: 0.0f32, z: far / (near - far), w: -1.0f32 };
+  let c3 = vec4f { x: 0.0f32, y: 0.0f32, z: far * near / (near - far), w: 0.0f32 };
   mat4f { c0: c0, c1: c1, c2: c2, c3: c3 }
 }
 

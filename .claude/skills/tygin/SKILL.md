@@ -472,11 +472,20 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   columns (no `free`). `vec3_add`, `vec3_sub`, `vec3_scale`, `vec3_dot`,
   `vec3_cross`, `vec3_length`, `vec3_lerp`, `vec3_clamp`, `vec3_near`,
   `mat4_mul`, `mat4_mul_point`/`_dir`, `mat4_translation`, `mat4_scale`,
-  `mat4_rotation_x/y/z`, `mat4_perspective`, `mat4_look_at` (option),
+  `mat4_rotation_x/y/z`, `mat4_perspective`, `mat4_ortho` (`_zo`: depth
+  0..1 for Vulkan, D3D, Metal), `mat4_look_at` (option),
   `mat4_inverse` (option); each ensures states every component "unless
   NaN" (`is_finite` inputs give exact equations). `vec3_normalize`
   needs `v.x * v.x + v.y * v.y + v.z * v.z > 0.0` and finite: check
-  `vec3_length2(v)` or use `vec3_try_normalize`. See
+  `vec3_length2(v)` or use `vec3_try_normalize`. `std/vec2` is the 2D
+  version (`vec2_cross` is a number; `vec2_perp`, `_rotate`, `_angle`).
+  `std/quat`: rotations `quat { x, y, z, w }`, `w` last;
+  `quat_from_axis_angle` (option), `quat_mul(a, b)` (b first),
+  `quat_rotate`, `quat_slerp`, `quat_to_mat4`, `quat_from_mat4` (option),
+  `quat_from_to` (option). `std/geom`: `ray3 { origin, dir }`,
+  `plane3`, `aabb3 { lo, hi }`, `sphere3`; `ray3_hit_plane`/`_aabb`/
+  `_sphere` (`option[float]`, finite, `>= 0.0`), `ray3_hit_triangle`,
+  `aabb3_contains`/`_overlaps`/`_expand`/`_closest`. See
   [references/patterns.md](references/patterns.md#geometry-vectors-and-matrices).
   A mesh record with `idx: arr(u32, ni)` and `requires (forall k :: 0 <=
   k && k < ni ==> idx[k] < nv)` makes `m.verts[m.idx[k]]` proved.
