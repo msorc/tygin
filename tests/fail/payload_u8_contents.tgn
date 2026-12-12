@@ -1,0 +1,14 @@
+// expect: assertion may not hold
+enum parcel { Nothing, Bytes(a: arr(u8)) }
+
+fn f(p: &parcel) requires p == Bytes && len(p.a) > 0 && p.a[0] < 9 {
+  match p {
+    Bytes(a) => {
+      assert a[0] < 8;
+    }
+  }
+}
+
+fn main() {
+  println(1);
+}

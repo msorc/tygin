@@ -43,7 +43,7 @@ after the file, as in `tygin check --no-color f.tgn` or
 | `--no-check-overflow` | Do not check int arithmetic for overflow at all, in any file |
 | `--check-overflow` | A possible overflow is an error in every file, even in one whose header says `overflow off` or `overflow warn` |
 | `-o OUT` | Output binary for `build` |
-| `--cflags "..."` | C compiler flags (default `-O2`; `-std=gnu11 -ffp-contract=off` always come first, so floats compute what the checker assumes: never add `-ffast-math`) |
+| `--cflags "..."` | C compiler flags (default `-O2`, with gcc also `-fvect-cost-model=dynamic`, see [Speed](tooling.md#speed-of-the-generated-code); `-std=gnu11 -ffp-contract=off` always come first, so floats compute what the checker assumes: never add `-ffast-math`) |
 | `--ldflags "..."` | extra linker arguments after the sources, e.g. `-L/opt/lib` (C files and libraries named by `link` lines are added automatically; see [Calling C](language/ffi.md)) |
 | `-g` | Debug build: `#line` directives to the `.tgn` source and `-g -O0` ([Debugging](tooling.md#debugging)) |
 | `--no-color` | Plain diagnostics |

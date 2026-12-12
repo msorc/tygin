@@ -363,7 +363,10 @@ Fields may own arrays, linear enums and other records. Since nothing but
 the record can reach an array inside it, the array's contents are one
 more hidden index of the record (a *slot*, nested for records in
 records): `v.f[i]` reads it, `v.f[i] = x` rebinds it, and invariants may
-mention it. Three rules keep this sound: the invariant of the record and
+mention it. An array has a slot exactly when its contents are tracked
+anywhere else (ints, fixed widths, u64s, bools, simple enums, rows):
+`slotElem` reads that from the syntax, before types are elaborated, and
+must agree with `dataSort`. Three rules keep this sound: the invariant of the record and
 of every record on the path is re-proved right after each write, so it
 holds between statements; a call never receives two overlapping places
 when it may write one (`f(a, a)`, `f(v, v.f)`); and parts reached through
@@ -517,6 +520,14 @@ come from the expected type when the context states it: the function's
 result type (through blocks, branches and arms) or a `let` annotation.
 So `PFail(e)` in a function returning `pval(i, n)` is `pval(i, n)`, and
 only the `where` of the variant is left to prove.
+
+**Fixed widths in type arguments.** A plain value makes `T = int`
+whatever its width: were `T` the width of the first argument, `max(px[0],
+x)` with an int `x` would be an error. The width comes instead from what
+cannot be an int: an array or an instance among the arguments, an
+explicit `T = u32`, or the call's expected result (`widthsFromResult`),
+which reaches the parts of a tuple too (`expect.parts`). That is what
+lets a library's `(Some(old), m)` be checked at `V = u32`.
 
 Bounds (`T: Eq`, `Ord`, `Copy`, `Show`, joined with `+`) move capability
 errors out of instances. A call checks each type argument against its
@@ -1718,6 +1729,19 @@ so mutually recursive types free each other. `main` runs on a lazily
 committed 1 GiB stack, and `-O2` turns tail calls and accumulations into
 loops, so recursion over long lists works. Runtime support (tasks, texts)
 is included only when a program uses it.
+
+**C compiler flags.** The default is `-O2`, and with gcc also
+`-fvect-cost-model=dynamic`. The generated loops have no bounds checks,
+so they vectorize like hand-written C, but a loop over two array
+parameters needs a test at run time that they do not overlap, and gcc's
+`-O2` cost model refuses such loops (`d[i] = d[i] + s[i]` ran 4x slower
+than it could). The checker knows they do not overlap, but emitting
+`restrict` would make that one more thing the generated C has to get
+right, and it measured no faster than the test. `-O3` enables the same
+vectorization, but its loop interchange made a repeated array update
+2.7x slower. clang vectorizes these loops at `-O2` and rejects the flag,
+so `tygin` asks the compiler for its predefined macros to tell them
+apart.
 
 ## Tooling
 

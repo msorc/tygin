@@ -1,0 +1,9 @@
+// expect: argument of 'some' may be outside the range of its type
+fn some[T: type](x: T) -> option[T] = Some(x)
+
+// The result makes T = u8, so x must fit in one.
+fn f(x: int) -> option[u8] = some(x)
+
+fn main() {
+  println(1);
+}

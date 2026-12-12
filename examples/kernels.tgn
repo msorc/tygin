@@ -1,0 +1,273 @@
+// The inner loops of games and geometry tools, as benchmarks:
+// 'tygin bench examples/kernels.tgn'. Every index is proved, so the C
+// loops have no checks and the C compiler can vectorize them
+// (docs/tooling.md, "Speed of the generated code"). Each bench fn runs its kernel
+// 100 times over 4096 elements, so ns/op divided by 409600 is the time
+// per element.
+import "std/vec3f"
+import "std/mat4f"
+
+// d[i] = x[i] * k + d[i].
+fn axpy(d: &arr(f32, n), x: &arr(f32, n), k: f32) {
+  for i in 0..n {
+    d[i] = x[i] * k + d[i];
+  }
+}
+
+// One running sum: never vectorized, since adding in another order
+// rounds differently and the compiler must keep the order written.
+fn dot(a: &arr(f32, n), b: &arr(f32, n)) -> f32 {
+  var s = 0.0f32;
+  for i in 0..n {
+    s = s + a[i] * b[i];
+  }
+  s
+}
+
+// Four running sums: the order written is now one the compiler can run
+// four at a time. The result may differ from dot's in the last digits.
+fn dot_lanes(a: &arr(f32, n), b: &arr(f32, n)) -> f32 {
+  var s0 = 0.0f32;
+  var s1 = 0.0f32;
+  var s2 = 0.0f32;
+  var s3 = 0.0f32;
+  var i = 0;
+  while n - i >= 4 invariant 0 <= i && i <= n decreases n - i {
+    s0 = s0 + a[i] * b[i];
+    s1 = s1 + a[i + 1] * b[i + 1];
+    s2 = s2 + a[i + 2] * b[i + 2];
+    s3 = s3 + a[i + 3] * b[i + 3];
+    i = i + 4;
+  }
+  var s = s0 + s1 + (s2 + s3);
+  while i < n invariant 0 <= i && i <= n decreases n - i {
+    s = s + a[i] * b[i];
+    i = i + 1;
+  }
+  s
+}
+
+// One step of motion for every particle.
+fn advance(pos: &arr(vec3f, n), vel: &arr(vec3f, n), dt: f32) {
+  for i in 0..n {
+    pos[i] = vec3f_add(pos[i], vec3f_scale(vel[i], dt));
+  }
+}
+
+fn transform(m: mat4f, p: &arr(vec3f, n), out: &arr(vec3f, n)) {
+  for i in 0..n {
+    out[i] = mat4f_mul_point(m, p[i]);
+  }
+}
+
+// Blends s over d, with alpha out of 256. The shift keeps the loop
+// vectorized; a division ('/ 255') would not: ints are 64-bit, and there
+// is no vector instruction for dividing them.
+fn blend(d: &arr(u8, n), s: &arr(u8, n), alpha: u8) {
+  for i in 0..n {
+    d[i] = to_u8((s[i] * alpha + d[i] * (256 - alpha)) >> 8);
+  }
+}
+
+// The (unnormalized) normal of each triangle of an index buffer. The
+// requires is what makes v[idx[k]] safe without a check.
+fn normals(v: &arr(vec3f, nv), idx: &arr(u32, ni), out: &arr(vec3f, nt))
+  requires ni == 3 * nt && nt <= 1_000_000_000
+  requires forall k :: 0 <= k && k < ni ==> idx[k] < nv
+{
+  for t in 0..nt {
+    let a = v[idx[3 * t]];
+    let b = v[idx[3 * t + 1]];
+    let c = v[idx[3 * t + 2]];
+    out[t] = vec3f_cross(vec3f_sub(b, a), vec3f_sub(c, a));
+  }
+}
+
+// A strip of triangles over nv vertices: (t, t + 1, t + 2), wrapping.
+fn strip(nt: int, nv: int) -> (idx: arr(u32, 3 * nt))
+  requires 0 <= nt && nt <= 1_000_000 && 0 < nv && nv <= 1_000_000
+  ensures forall k :: 0 <= k && k < 3 * nt ==> idx[k] < nv
+{
+  let idx = arr_new[T = u32](3 * nt, 0);
+  for k in 0..3 * nt
+    invariant forall j :: 0 <= j && j < 3 * nt ==> idx[j] < nv
+  {
+    idx[k] = to_u32((k / 3 + k % 3) % nv);
+  }
+  idx
+}
+
+fn ramp(n: int) -> arr(f32, n) requires 0 <= n && n <= 1_000_000 {
+  let a = arr_new(n, 0.0f32);
+  for i in 0..n {
+    a[i] = to_f32(i % 7) * 0.25f32;
+  }
+  a
+}
+
+fn cloud(n: int) -> arr(vec3f, n) requires 0 <= n && n <= 1_000_000 {
+  let a = arr_new(n, vec3f_zero());
+  for i in 0..n {
+    a[i] = vec3f_new(to_f32(i % 7), to_f32(i % 5), to_f32(i % 3));
+  }
+  a
+}
+
+fn main() {
+  let a = ramp(10);
+  let b = ramp(10);
+  println(dot(a, b));
+  axpy(a, b, 2.0f32);
+  println(a[3]);
+  free(a);
+  free(b);
+}
+
+test fn lanes_agree() {
+  // Small multiples of 1/16: every sum is exact, so the order is no matter.
+  for n in 0..10 {
+    let a = ramp(n);
+    let b = ramp(n);
+    expect_eq(dot_lanes(a, b), dot(a, b));
+    free(a);
+    free(b);
+  }
+}
+
+test fn axpy_and_advance() {
+  // 19 elements: a vector loop and its leftovers both run.
+  let x = ramp(19);
+  let d = ramp(19);
+  axpy(d, x, 2.0f32);
+  for i in 0..19 {
+    expect_eq(d[i], x[i] * 3.0f32);
+  }
+  free(x);
+  free(d);
+  let pos = cloud(19);
+  let vel = cloud(19);
+  advance(pos, vel, 0.5f32);
+  for i in 0..19 {
+    expect_eq(pos[i], vec3f_scale(vel[i], 1.5f32));
+  }
+  free(pos);
+  free(vel);
+}
+
+test fn transform_moves_points() {
+  let p = cloud(19);
+  let q = arr_new(19, vec3f_zero());
+  let t = vec3f_new(1.0f32, 2.0f32, 3.0f32);
+  transform(mat4f_translation(t), p, q);
+  for i in 0..19 {
+    expect_eq(q[i], vec3f_add(p[i], t));
+  }
+  free(p);
+  free(q);
+}
+
+test fn blend_halfway() {
+  let d = arr_new[T = u8](19, 10);
+  let s = arr_new[T = u8](19, 200);
+  blend(d, s, 0);
+  expect_eq(d[18], 10);
+  blend(d, s, 128);
+  expect_eq(d[0], 105);
+  expect_eq(d[18], 105);
+  free(d);
+  free(s);
+}
+
+test fn normal_of_a_triangle() {
+  let v = arr_new(3, vec3f_zero());
+  v[1] = vec3f_new(1.0f32, 0.0f32, 0.0f32);
+  v[2] = vec3f_new(0.0f32, 1.0f32, 0.0f32);
+  let idx = strip(1, 3);
+  let out = arr_new(1, vec3f_zero());
+  normals(v, idx, out);
+  expect_eq(out[0], vec3f_new(0.0f32, 0.0f32, 1.0f32));
+  free(v);
+  free(idx);
+  free(out);
+}
+
+bench fn bench_axpy() {
+  let x = ramp(4096);
+  let d = ramp(4096);
+  for k in 0..100 {
+    axpy(d, x, black_box(0.5f32));
+  }
+  black_box(d[7]);
+  free(x);
+  free(d);
+}
+
+bench fn bench_dot() {
+  let a = ramp(4096);
+  let b = ramp(4096);
+  for k in 0..100 {
+    a[0] = black_box(1.0f32);
+    black_box(dot(a, b));
+  }
+  free(a);
+  free(b);
+}
+
+bench fn bench_dot_lanes() {
+  let a = ramp(4096);
+  let b = ramp(4096);
+  for k in 0..100 {
+    a[0] = black_box(1.0f32);
+    black_box(dot_lanes(a, b));
+  }
+  free(a);
+  free(b);
+}
+
+bench fn bench_advance() {
+  let pos = cloud(4096);
+  let vel = cloud(4096);
+  for k in 0..100 {
+    advance(pos, vel, black_box(0.5f32));
+  }
+  black_box(pos[7].x);
+  free(pos);
+  free(vel);
+}
+
+bench fn bench_transform() {
+  let p = cloud(4096);
+  let q = arr_new(4096, vec3f_zero());
+  let m = mat4f_mul(mat4f_rotation_z(black_box(0.5f32)), mat4f_rotation_x(black_box(0.25f32)));
+  for k in 0..100 {
+    transform(m, p, q);
+    black_box(q[7].x);
+  }
+  free(p);
+  free(q);
+}
+
+bench fn bench_blend() {
+  let d = arr_new[T = u8](4096, 10);
+  let s = arr_new[T = u8](4096, 200);
+  for k in 0..100 {
+    blend(d, s, to_u8(black_box(100) & 0xff));
+  }
+  black_box(d[7]);
+  free(d);
+  free(s);
+}
+
+bench fn bench_normals() {
+  let v = cloud(4096);
+  let idx = strip(4096, 4096);
+  let out = arr_new(4096, vec3f_zero());
+  for k in 0..100 {
+    v[0] = vec3f_new(black_box(1.0f32), 0.0f32, 0.0f32);
+    normals(v, idx, out);
+    black_box(out[7].z);
+  }
+  free(v);
+  free(idx);
+  free(out);
+}

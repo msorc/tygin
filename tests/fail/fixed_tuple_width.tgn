@@ -1,0 +1,6 @@
+// expect: field 'value' is u8 but the value may not fit in 0..255
+fn f(x: int) -> (option[u8], int) = (Some(x), 1)
+
+fn main() {
+  println(1);
+}

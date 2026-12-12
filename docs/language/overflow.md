@@ -131,7 +131,10 @@ fn main() {
 
 **Arrays.** `arr(u8, n)` is a compact buffer of `uint8_t` (a different
 array type from `arr(int, n)`); its contents are tracked like an int
-array's, and every read knows the range. `arr_new` takes the element
+array's, also when a record or an enum payload holds it (so a record's
+invariant can say that every `u32` index of a mesh names a vertex,
+[`examples/mesh.tgn`](../../examples/mesh.tgn)), and every read knows
+the range. `arr_new` takes the element
 type from the expected type (`let a: arr(u8, n) = arr_new(n, 0);`, a
 parameter or result type) or from `arr_new[T = u8](n, 0)`, which also
 works for a `var` (whose arrays have no annotation).
@@ -139,6 +142,11 @@ works for a `var` (whose arrays have no annotation).
 **Generics.** `T = u8` is a type argument like `int` (`f[T = u8](x)`,
 or found from an `arr(u8, n)` argument), and fixed-width types satisfy
 `Eq`, `Ord`, `Copy` and `Show`; a trait impl for `int` serves them too.
+A plain `u8` value makes `T = int` (so `max(px[0], x)` works with an int
+`x`), unless the expected result says otherwise: in `fn f(x: u8) ->
+option[u8] = some(x)` the call is `some[T = u8]`, and `x` is proved to
+fit. The collections of the standard library hold keys and values of
+any width ([`examples/fixed_keys.tgn`](../../examples/fixed_keys.tgn)).
 Inside a generic function's `u8` instance a `var m = a[0]` with `a:
 &arr(T, n)` keeps T's range across loop iterations, like `var m: T`.
 

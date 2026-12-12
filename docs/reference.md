@@ -447,7 +447,8 @@ overflows are warnings in every file; by default they are errors),
 `--no-check-overflow` (no overflow checks), `--check-overflow`
 (overflow is an error in every file, whatever its header says),
 `-o OUT`,
-`--cflags "..."` (default `-O2`), `--ldflags "..."`, `-g` (debug build
+`--cflags "..."` (default `-O2`, with gcc also
+`-fvect-cost-model=dynamic`), `--ldflags "..."`, `-g` (debug build
 with `#line` to the `.tgn` source), `--no-color`.
 
 Environment: `TYGIN_SMT` (solver binary, default `z3`), `CC` (default

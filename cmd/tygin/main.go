@@ -55,7 +55,8 @@ flags (before or after FILE):
   --warn-overflow   overflow is a warning in every file (does not fail the check)
   --no-check-overflow  do not check int arithmetic for overflow at all
   -o OUT      output binary for build
-  --cflags F  C compiler flags (default: -O2)
+  --cflags F  C compiler flags (default: -O2, with gcc also
+              -fvect-cost-model=dynamic)
   --ldflags F extra linker arguments, after the sources (e.g. "-L/opt/lib -lfoo")
   -g          debug build: #line directives to the .tgn source, -g -O0
               (for emit-c, build and run)
@@ -98,7 +99,7 @@ func main() {
 	fset := flag.NewFlagSet(cmd, flag.ExitOnError)
 	out := fset.String("o", "", "output binary")
 	noColor := fset.Bool("no-color", false, "disable colored diagnostics")
-	cflags := fset.String("cflags", "-O2", "extra C compiler flags")
+	cflags := fset.String("cflags", "-O2", "C compiler flags instead of the default -O2")
 	ldflags := fset.String("ldflags", "", "extra linker arguments, after the sources")
 	debug := fset.Bool("g", false, "debug info: #line directives to the Tygin source, and -g -O0")
 	jobs := fset.Int("j", 0, "declarations to check in parallel (0: one per CPU)")
@@ -184,6 +185,14 @@ func main() {
 		fmt.Fprintf(os.Stderr, "%d error(s)\n", len(errs))
 		os.Exit(1)
 	}
+	flags := *cflags // for the commands that run the C compiler
+	if cmd == "build" || cmd == "run" || cmd == "test" || cmd == "bench" {
+		given := false
+		fset.Visit(func(f *flag.Flag) { given = given || f.Name == "cflags" })
+		if !given {
+			flags = defaultCFlags(cCompiler(), *debug)
+		}
+	}
 	switch cmd {
 	case "check":
 		files := ""
@@ -195,9 +204,9 @@ func main() {
 		}
 		fmt.Printf("ok: %s verified%s (%d proof obligations sent to the solver)\n", file, files, solver.Queries())
 	case "bench":
-		os.Exit(runBench(prog, file, *runPat, *verbose, *timeout, *benchTime, *debug, *cflags, *ldflags))
+		os.Exit(runBench(prog, file, *runPat, *verbose, *timeout, *benchTime, *debug, flags, *ldflags))
 	case "test":
-		os.Exit(runTests(prog, file, *runPat, *verbose, *timeout, *debug, *cflags, *ldflags))
+		os.Exit(runTests(prog, file, *runPat, *verbose, *timeout, *debug, flags, *ldflags))
 	case "emit-c":
 		fmt.Print(generate(prog, file, *debug))
 	case "build", "run":
@@ -210,7 +219,7 @@ func main() {
 				bin = filepath.Join(tmp, "prog")
 			}
 		}
-		if err := compileC(generate(prog, file, *debug), bin, cflagsFor(*cflags, *debug), prog.Links, *ldflags); err != nil {
+		if err := compileC(generate(prog, file, *debug), bin, flags, prog.Links, *ldflags); err != nil {
 			fmt.Fprintln(os.Stderr, "tygin:", err)
 			os.Exit(1)
 		}
@@ -356,10 +365,6 @@ func hasMain(f *load.File) bool {
 // compileC compiles the generated C with the program's 'link' files
 // (C sources, objects, archives) and libraries (-lname).
 func compileC(csrc, bin, cflags string, links []syntax.Link, ldflags string) error {
-	cc := os.Getenv("CC")
-	if cc == "" {
-		cc = "cc"
-	}
 	tmp, err := os.CreateTemp("", "tygin-*.c")
 	if err != nil {
 		return err
@@ -394,7 +399,7 @@ func compileC(csrc, bin, cflags string, links []syntax.Link, ldflags string) err
 		args = append(args, "-lssl", "-lcrypto") // TLS through the system's OpenSSL (cgen/tls.go)
 	}
 	args = append(args, strings.Fields(ldflags)...)
-	c := exec.Command(cc, args...)
+	c := exec.Command(cCompiler(), args...)
 	var out bytes.Buffer
 	c.Stdout, c.Stderr = os.Stderr, io.MultiWriter(os.Stderr, &out)
 	if err := c.Run(); err != nil {
@@ -455,10 +460,42 @@ func fixLines(csrc string) string {
 	return lineFix.Replace(csrc)
 }
 
-// cflagsFor adds -g -O0 for a debug build unless --cflags was given.
-func cflagsFor(cflags string, debug bool) string {
-	if debug && cflags == "-O2" {
-		return "-g -O0"
+// cCompiler is the C compiler to run: $CC, or cc.
+func cCompiler() string {
+	if cc := os.Getenv("CC"); cc != "" {
+		return cc
 	}
-	return cflags
+	return "cc"
+}
+
+// defaultCFlags is what the C compiler cc gets without --cflags: no
+// optimization and debug info for a debug build, otherwise -O2 with
+// loops vectorized. gcc's -O2 vectorizes only loops that need no test at
+// run time, and a loop over two arrays needs one (do they overlap?), so
+// it gets the cost model of -O3; clang's -O2 does this by itself and
+// rejects the flag. Not -O3: its loop interchange makes some loops
+// slower (DESIGN.md, "Code generation").
+func defaultCFlags(cc string, debug bool) string {
+	switch {
+	case debug:
+		return "-g -O0"
+	case isGCC(cc):
+		return "-O2 -fvect-cost-model=dynamic"
+	}
+	return "-O2"
+}
+
+// isGCC asks the compiler for its predefined macros: the name does not
+// tell (cc is either one, and gcc is clang on macOS). When in doubt, no.
+func isGCC(cc string) bool {
+	c := exec.Command(cc, "-dM", "-E", "-x", "c", "-")
+	out, err := c.Output()
+	return err == nil && gccMacros(string(out))
+}
+
+// gccMacros tells whether the predefined macros are gcc's own: clang and
+// Intel's compilers define __GNUC__ too.
+func gccMacros(macros string) bool {
+	return strings.Contains(macros, "#define __GNUC__ ") &&
+		!strings.Contains(macros, "#define __clang__ ") && !strings.Contains(macros, "#define __INTEL_COMPILER ")
 }

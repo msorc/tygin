@@ -169,6 +169,15 @@ fn main() {
 Calling `vec3_normalize(v)` on a `v` that may be zero is an error:
 `precondition of 'vec3_normalize' may not hold`, with a counterexample.
 
+## Meshes: vertex and index buffers
+
+An `arr(vec3f, n)` is a vertex buffer and an `arr(u32, n)` an index
+buffer, as a GPU takes them. Put both in a record whose invariant says
+that every index names a vertex: then `m.verts[m.idx[k]]` is proved in
+bounds, with no check at run time, and each write to `m.idx` proves the
+invariant again. [`examples/mesh.tgn`](../../examples/mesh.tgn) does
+this, and has `indices_fit`, which checks indices that come from a file.
+
 ## What is not proved
 
 The checker knows the result of `x * y` for unknown `x` and `y` only

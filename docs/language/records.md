@@ -136,7 +136,7 @@ The rules:
   `if len(b.items) > 0 { b.items[0] }` checks. The record's invariant, and those of records
   inside it, are known whenever a field is read.
 - **Array contents are tracked through fields.** The contents of an
-  `int`, `bool` or simple-enum array inside a record are part of the record's type
+  `int`, fixed-width, `bool` or simple-enum array inside a record are part of the record's type
   (an index that is never written), so `l.amounts[0] == l.amounts[0]`
   holds, a write is seen by the next read, and `ensures` and invariants
   can talk about them.

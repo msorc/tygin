@@ -23,20 +23,22 @@ func (fs *fstate) inferWant(e syntax.Expr, want string) Ty {
 // expect is what a result position expects: the enum instance (or
 // function type key) and, when the context gives them, its indices
 // (a result type, an annotation), so a constructor whose indices its
-// fields do not fix can take them from there.
+// fields do not fix can take them from there. For a tuple, parts are
+// what its parts are expected to be.
 type expect struct {
-	name string
-	idx  []static.Term
+	name  string
+	idx   []static.Term
+	parts []expect
 }
 
 // expected is the current expectation, for passing on to sub-results.
-func (fs *fstate) expected() expect { return expect{fs.want, fs.wantIdx} }
+func (fs *fstate) expected() expect { return expect{fs.want, fs.wantIdx, fs.wantParts} }
 
 // inferExpect infers e where x is expected.
 func (fs *fstate) inferExpect(e syntax.Expr, x expect) Ty {
-	saved, savedIdx := fs.want, fs.wantIdx
-	fs.want, fs.wantIdx = x.name, x.idx
-	defer func() { fs.want, fs.wantIdx = saved, savedIdx }()
+	saved := fs.expected()
+	fs.want, fs.wantIdx, fs.wantParts = x.name, x.idx, x.parts
+	defer func() { fs.want, fs.wantIdx, fs.wantParts = saved.name, saved.idx, saved.parts }()
 	t := fs.infer0(e)
 	if f, ok := t.(TyFn); ok && x.name != "" && x.name != f.key {
 		if w, ok := fs.c.wantFn(x.name); ok && fnConverts(f, w) {
@@ -51,6 +53,12 @@ func (fs *fstate) inferExpect(e syntax.Expr, x expect) Ty {
 // (a result's existentials) are not passed on.
 func expectTy(t Ty, skip []*static.Var) expect {
 	x := expect{name: wantOf(t)}
+	if tup, ok := t.(TyTup); ok {
+		for _, e := range tup.Elems {
+			x.parts = append(x.parts, expectTy(e, skip))
+		}
+		return x
+	}
 	en, ok := t.(TyEnum)
 	if !ok {
 		return x
@@ -290,9 +298,13 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 		if fs.ghost {
 			errf(e.Pos, "lemmas cannot build tuples")
 		}
+		parts := fs.wantParts
+		if len(parts) != len(e.Elems) {
+			parts = make([]expect, len(e.Elems))
+		}
 		var es []Ty
-		for _, x := range e.Elems {
-			es = append(es, fs.infer(x))
+		for i, x := range e.Elems {
+			es = append(es, fs.inferExpect(x, parts[i]))
 		}
 		return TyTup{es}
 	case *syntax.FieldE:
@@ -1647,7 +1659,7 @@ func (fs *fstate) named(name string, t Ty, mark int) Ty {
 		if v, isVar := tt.Idx.(*static.Var); !isVar {
 			nv := fs.fresh(name, static.SInt)
 			fs.assume(static.Eq(nv, tt.Idx))
-			t = TyInt{Idx: nv}
+			t = TyInt{Idx: nv, Fixed: tt.Fixed}
 		} else if fs.isNew(v, mark) {
 			v.Display = name
 		}

@@ -52,7 +52,12 @@ See [Integers](language/overflow.md) and [Floats](language/floats.md).
   not an `arr(int)` (convert with `bytes_to_ints`/`ints_to_bytes`, which
   copy; `text_to_bytes`/`bytes_to_text` for texts). In static
   expressions `to_u8(x)` is just `x` (nothing proved there). Texts stay
-  `text(n)`, not `arr(u8, n)`.
+  `text(n)`, not `arr(u8, n)`. A value alone says `int` to a
+  generic, whatever its width (so `max(px[0], x)` mixes a `u8` and an
+  int): `let o = Some(b)` of a `u8` is an `option[int]`. Where the
+  result's type is known (a function's result, an annotation, a part of
+  a result tuple) it gives the width; otherwise write `let o: option[u8]
+  = Some(b);`.
 - **Bitwise operators**: identities between unknowns (`(x ^ y) ^ y ==
   x`) are proved only for int64/u64 values (a lemma or ghost code must
   bound its ints) and only with the facts that have no arrays,
@@ -102,7 +107,8 @@ See [Integers](language/overflow.md) and [Floats](language/floats.md).
 
 See [Arrays](language/arrays.md) and [Specifications](language/specs.md).
 
-- **Contents** are tracked only for int, bool and simple-enum arrays (and
+- **Contents** are tracked only for int (fixed widths and u64 too), bool
+  and simple-enum arrays (and
   arrays of rows: their lengths, and the contents of int rows); reads of
   str, float, payload-enum, record and text arrays are unknown values. In
   a lemma or spec fn an `arr(Color)` is an int array with no tag range

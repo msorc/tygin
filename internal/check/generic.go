@@ -367,6 +367,57 @@ func noteInstance(d *syntax.FnDecl, e *diag.Error) {
 	throw(e)
 }
 
+// widthsFromResult gives a type parameter the fixed width that the
+// call's expected result has: 'some(x)' where an option[u32] is expected
+// is some[T = u32]. A value alone says int whatever its width (typeArg),
+// so only parameters found to be int from plain values ('x: T', 'x: &T')
+// change; the instance's parameter types then prove the range.
+func (fs *fstate) widthsFromResult(d *syntax.FnDecl, tys []Ty, isTP, given map[string]bool, targs map[string]syntax.TypeExpr, want expect) {
+	if d.Ret == nil {
+		return
+	}
+	firm := map[string]syntax.TypeExpr{} // found in an array, an option, ...
+	for i, p := range d.Params {
+		t := p.Ty
+		if r, ok := t.(*syntax.TRef); ok {
+			t = r.Inner
+		}
+		if n, ok := t.(*syntax.TNamed); ok && isTP[n.Name] {
+			continue
+		}
+		fs.c.bindTypeArgs(p.Ty, tys[i], isTP, firm, d.Pos, d.Name)
+	}
+	record := func(name string, te syntax.TypeExpr) {
+		n, fixed := te.(*syntax.TNat)
+		have, isInt := targs[name].(*syntax.TInt)
+		if fixed && n.Fixed != "" && isInt && have.Idx == nil && firm[name] == nil && !given[name] {
+			targs[name] = te
+		}
+	}
+	var walk func(t syntax.TypeExpr, x expect)
+	walk = func(t syntax.TypeExpr, x expect) {
+		switch t := t.(type) {
+		case *syntax.TNamed:
+			if len(t.TypeArgs) > 0 {
+				fs.c.bindNamed(t, x.name, isTP, record)
+			}
+		case *syntax.TTuple:
+			for i, e := range t.Elems {
+				if i < len(x.parts) {
+					walk(e, x.parts[i])
+				}
+			}
+		}
+	}
+	if len(d.Ret.Tys) == 1 {
+		walk(d.Ret.Tys[0], want)
+	} else if len(d.Ret.Tys) == len(want.parts) {
+		for i, t := range d.Ret.Tys {
+			walk(t, want.parts[i])
+		}
+	}
+}
+
 // genericCall infers the type arguments of a call to a generic function
 // from the arguments' types (computed with argTy) and instantiates it.
 func (fs *fstate) genericCall(e *syntax.CallE, g *generic, argTy func(i int, borrow, copyOK bool, want string) Ty) (*Sig, []Ty) {
@@ -391,6 +442,11 @@ func (fs *fstate) genericCall(e *syntax.CallE, g *generic, argTy func(i int, bor
 		}
 	}
 	e.StaticArgs = rest
+	want := fs.expected() // of the call's result
+	given := map[string]bool{}
+	for n := range targs {
+		given[n] = true
+	}
 	tys := make([]Ty, len(e.Args))
 	// Function-typed arguments go last: once the other arguments fixed
 	// the type parameters, a named function gets the instance's type
@@ -420,6 +476,7 @@ func (fs *fstate) genericCall(e *syntax.CallE, g *generic, argTy func(i int, bor
 			fs.c.bindTypeArgs(p.Ty, tys[i], isTP, targs, e.Args[i].Info().Pos, d.Name)
 		}
 	}
+	fs.widthsFromResult(d, tys, isTP, given, targs, want)
 	var list []syntax.TypeExpr
 	var missing []string
 	for _, tp := range d.TypeParams {

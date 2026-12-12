@@ -1,0 +1,11 @@
+// expect: 'm' is a u8 (from its initial value) but the new value may not fit in 0..255
+fn f(px: &arr(u8, n)) requires n > 0 {
+  let x = px[0];
+  var m = x;  // a u8, like 'var m = px[0]'
+  m = 300;
+  println(m);
+}
+
+fn main() {
+  println(1);
+}

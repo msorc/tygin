@@ -1,0 +1,69 @@
+// Collections of fixed-width ints: entities of a game named by u32 ids,
+// with their health in a byte. The maps store keys as uint32_t and
+// values as uint8_t, and every value stored is proved to fit.
+import "std/hashmap"
+import "std/map"
+
+// A generic result takes its width from where it goes: 'some(hp)' is an
+// option[u8] here, not an option[int].
+fn some[T: type](x: T) -> option[T] = Some(x)
+
+fn hurt(hp: u8, damage: u8) -> option[u8] =
+  if hp > damage {
+    some(hp - damage)
+  } else {
+    None
+  }
+
+// Hits entity id; one that has no health left is removed.
+fn hit(world: hashmap[u32, u8](n, c), id: u32, damage: u8) -> hashmap[u32, u8] =
+  match hashmap_get(world, id) {
+    Some(hp) => {
+      match hurt(hp, damage) {
+        Some(left) => hashmap_insert(world, id, left),
+        None => hashmap_remove(world, id),
+      }
+    }
+    None => world,
+  }
+
+fn spawn_all(count: int) -> hashmap[u32, u8]
+  requires 0 <= count && count <= 1000
+{
+  var world = hashmap_empty[K = u32, V = u8]();
+  for i in 0..count {
+    world = hashmap_insert(world, to_u32(4_000_000_000 + i), 100);
+  }
+  world
+}
+
+fn main() {
+  var world = spawn_all(3);
+  world = hit(world, 4_000_000_001, 30);
+  world = hit(world, 4_000_000_002, 255);
+  println(hashmap_size(world));
+  println(hashmap_get_or(world, 4_000_000_001, 0));
+  free(world);
+}
+
+test fn hits_and_removals() {
+  var world = spawn_all(100);
+  world = hit(world, 4_000_000_099, 99);
+  expect_eq(hashmap_get_or(world, 4_000_000_099, 0), 1);
+  world = hit(world, 4_000_000_099, 1);
+  expect(!hashmap_has(world, 4_000_000_099));
+  expect_eq(hashmap_size(world), 99);
+  free(world);
+}
+
+test fn ordered_map_of_widths() {
+  var m = map_empty[K = i16, V = u16]();
+  for i in 0..10 {
+    m = map_insert(m, to_i16(i - 5), to_u16(i * 6000));
+  }
+  m = map_remove(m, -5);
+  expect_eq(map_size(m), 9);
+  expect_eq(map_get_or(m, 4, 0), 54000);
+  expect(!map_has(m, -5));
+  free(m);
+}

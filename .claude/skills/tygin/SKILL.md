@@ -50,7 +50,8 @@ the program.
    `black_box(x)` (int, bool or float; opaque to checker and optimizer),
    and write constant inputs as `black_box(1000)` so `-O2` cannot fold
    them (the checker then knows nothing about the value: guard
-   preconditions with an `if`).
+   preconditions with an `if`). Array loops vectorize by default; a float
+   sum does not (keep four running sums), nor does int `/` (use `>>`).
 
 **Overflow is an error by default**: every runtime `+ - * / % <<` must be
 proved to stay in int64 ("this '+' may overflow int64"). Bound the
@@ -471,6 +472,8 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   needs `v.x * v.x + v.y * v.y + v.z * v.z > 0.0` and finite: check
   `vec3_length2(v)` or use `vec3_try_normalize`. See
   [references/patterns.md](references/patterns.md#geometry-vectors-and-matrices).
+  A mesh record with `idx: arr(u32, ni)` and `requires (forall k :: 0 <=
+  k && k < ni ==> idx[k] < nv)` makes `m.verts[m.idx[k]]` proved.
 - **UTF-8**: texts are bytes; `import "std/utf8"` reads them as code
   points. `match utf8_decode(t, i) { Char(c) => ..., Invalid => ... }`
   (any `i`; `c` is proved a scalar value) and `i = utf8_next(t, i)`

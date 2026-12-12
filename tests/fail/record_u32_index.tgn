@@ -1,0 +1,13 @@
+// expect: writing 'm.idx' may break the invariant of 'm' (mesh)
+type mesh(nv, ni) requires nv >= 0 && ni >= 0 && (forall k :: 0 <= k && k < ni ==> idx[k] < nv) {
+  verts: arr(float, nv),
+  idx: arr(u32, ni),
+}
+
+fn set(m: &mesh(nv, ni), k: int, v: u32) requires 0 <= k && k < ni {
+  m.idx[k] = v;
+}
+
+fn main() {
+  println(1);
+}

@@ -1,0 +1,105 @@
+// A triangle mesh as a GPU takes it: a vertex buffer of vec3f (three C
+// floats each) and an index buffer of u32, three per triangle. The
+// record's invariant says that every index names a vertex, so reading a
+// corner needs no check, and it is proved again after every write.
+import "std/vec3f"
+
+spec fn indices_ok(s: seq(int), nv: int) -> bool =
+  forall k {s[k]} :: 0 <= k && k < len(s) ==> s[k] < nv
+
+// nv vertices, ni indices (a triangle is idx[3t], idx[3t + 1], idx[3t + 2]).
+type mesh(nv, ni)
+  requires 0 <= nv && nv <= 0xffff_ffff && 0 <= ni && ni % 3 == 0 && ni <= 0xffff_ffff && indices_ok(idx[0..ni], nv)
+{
+  verts: arr(vec3f, nv),
+  idx: arr(u32, ni),
+}
+
+impl mesh {
+  fn mesh_new(verts: arr(vec3f, nv), idx: arr(u32, ni)) -> mesh(nv, ni)
+    requires nv <= 0xffff_ffff && ni % 3 == 0 && ni <= 0xffff_ffff && indices_ok(idx[0..ni], nv)
+  = mesh { verts: verts, idx: idx }
+}
+
+// Tells whether indices read from a file or the network fit nv vertices.
+// After 'if indices_fit(idx, n)' the branch knows it.
+fn indices_fit(idx: &arr(u32, ni), nv: int) -> (ok: bool)
+  ensures ok ==> indices_ok(idx[0..ni], nv)
+{
+  var i = 0;
+  while i < ni && idx[i] < nv
+    invariant 0 <= i && i <= ni && indices_ok(idx[0..i], nv)
+    decreases ni - i
+  {
+    i = i + 1;
+  }
+  i == ni
+}
+
+// Corner c (0, 1 or 2) of triangle t: both reads are proved in bounds.
+fn corner(m: &mesh(nv, ni), t: int, c: int) -> vec3f
+  requires 0 <= t && t < ni / 3 && 0 <= c && c < 3
+= m.verts[m.idx[3 * t + c]]
+
+fn area(m: &mesh(nv, ni)) -> f32 {
+  var sum = 0.0f32;
+  for t in 0..ni / 3 {
+    let a = corner(m, t, 0);
+    let n = vec3f_cross(vec3f_sub(corner(m, t, 1), a), vec3f_sub(corner(m, t, 2), a));
+    sum = sum + vec3f_length(n) * 0.5f32;
+  }
+  sum
+}
+
+// Turns triangle t around (the other side becomes the front) in place.
+fn flip(m: &mesh(nv, ni), t: int)
+  requires 0 <= t && t < ni / 3
+  ensures m.idx[3 * t + 1] == old(m.idx)[3 * t + 2] && m.idx[3 * t + 2] == old(m.idx)[3 * t + 1]
+{
+  let b = m.idx[3 * t + 1];
+  m.idx[3 * t + 1] = m.idx[3 * t + 2];
+  m.idx[3 * t + 2] = b;
+}
+
+// The unit square as two triangles that share an edge.
+fn square() -> mesh(4, 6) {
+  let v = arr_new(4, vec3f_zero());
+  v[1] = vec3f_new(1.0f32, 0.0f32, 0.0f32);
+  v[2] = vec3f_new(1.0f32, 1.0f32, 0.0f32);
+  v[3] = vec3f_new(0.0f32, 1.0f32, 0.0f32);
+  let i = arr_new[T = u32](6, 0);
+  i[1] = 1;
+  i[2] = 2;
+  i[4] = 2;
+  i[5] = 3;
+  mesh_new(v, i)
+}
+
+fn main() {
+  let m = square();
+  println(f"area {area(m):.2}");
+  println(corner(m, 1, 2));
+  flip(m, 1);
+  println(corner(m, 1, 2));
+  free(m);
+  let bad = arr_new[T = u32](3, 9);
+  println(indices_fit(bad, 4));
+  free(bad);
+}
+
+test fn square_area() {
+  let m = square();
+  expect_eq(area(m), 1.0f32);
+  flip(m, 0);
+  expect_eq(area(m), 1.0f32);
+  free(m);
+}
+
+test fn bad_indices_are_found() {
+  let i = arr_new[T = u32](6, 3);
+  expect(indices_fit(i, 4));
+  expect(!indices_fit(i, 3));
+  i[5] = 4;
+  expect(!indices_fit(i, 4));
+  free(i);
+}

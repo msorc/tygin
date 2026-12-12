@@ -1,0 +1,18 @@
+// expect: assertion may not hold
+type buf(n) requires n > 0 {
+  a: arr(u8, n),
+}
+
+fn fill(b: &buf(n)) {
+  b.a[0] = 9;
+}
+
+fn f(b: &buf(n)) {
+  b.a[0] = 1;
+  fill(b);
+  assert b.a[0] == 1;  // fill may have written it
+}
+
+fn main() {
+  println(1);
+}

@@ -496,6 +496,9 @@ type fstate struct {
 	// wantIdx are the expected indices of a want enum, where known (nil
 	// entries: unknown), for constructors (constructPre).
 	wantIdx []static.Term
+	// wantParts are the expectations of a tuple's parts, where a tuple
+	// is expected (expect).
+	wantParts []expect
 	// spawning is set while the call of a 'spawn' statement is checked.
 	spawning bool
 	sig      *Sig

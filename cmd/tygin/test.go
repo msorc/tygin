@@ -54,7 +54,7 @@ func runTests(prog *syntax.Program, file, pattern string, verbose bool, timeout 
 	}
 	defer os.RemoveAll(tmp)
 	bin := filepath.Join(tmp, "tests")
-	if err := compileC(cgen.GenerateTests(prog, file, debug), bin, cflagsFor(cflags, debug), prog.Links, ldflags); err != nil {
+	if err := compileC(cgen.GenerateTests(prog, file, debug), bin, cflags, prog.Links, ldflags); err != nil {
 		fmt.Fprintln(os.Stderr, "tygin:", err)
 		return 1
 	}

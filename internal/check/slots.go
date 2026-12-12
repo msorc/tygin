@@ -200,7 +200,8 @@ func (c *checker) rowsSort(row *syntax.TArr) static.Sort {
 }
 
 // slotElem tells whether an array of elem has tracked contents, and
-// their sort: int, bool, or a simple enum's tags.
+// their sort: int, a fixed width, u64, bool, or a simple enum's tags. It
+// agrees with dataSort, which answers the same for elaborated types.
 func (c *checker) slotElem(elem syntax.TypeExpr) (static.Sort, []string, bool) {
 	switch e := elem.(type) {
 	case *syntax.TInt:
@@ -210,6 +211,10 @@ func (c *checker) slotElem(elem syntax.TypeExpr) (static.Sort, []string, bool) {
 	case *syntax.TBool:
 		if e.Idx == nil {
 			return static.SArrBool, nil, true
+		}
+	case *syntax.TNat: // u8, i32, ...: ints, each read in its range (fixed.go)
+		if e.Fixed != "" {
+			return static.SArrInt, nil, true
 		}
 	case *syntax.TU64: // u64.go: math ints in 0..2^64 - 1
 		return static.SArrInt, nil, true

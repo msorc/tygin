@@ -511,8 +511,8 @@ array_fill_1000      330690  725.1 ns/op
 ```
 
 The columns are the name, the number of times the body ran in the timed
-batch, and the time per run. The program is built once with `cc -O2`
-(`--cflags` changes it) and started once per benchmark, so one benchmark
+batch, and the time per run. The program is built once with the default C flags
+(`--cflags` changes them) and started once per benchmark, so one benchmark
 cannot disturb another. Inside the process the harness calls the body
 once to warm up, then in batches of `n` calls: `n` starts at 1 and grows
 (by the predicted ratio, at most 100 times per step) until a batch takes
@@ -530,6 +530,28 @@ loop over constants into a number: pass a result you must compute to
 `black_box`, and an input you do not want folded as `black_box(1000)`.
 Because the result is unknown to the checker, a precondition on it needs
 an `if` (as above). `black_box` works anywhere outside erased code.
+
+### Speed of the generated code
+
+Proved indices cost nothing at run time, so an array loop compiles to
+the C loop you would write by hand, and the C compiler can vectorize it
+(run it on several elements at once). With gcc, `tygin` adds
+`-fvect-cost-model=dynamic` to its default `-O2` for this; clang does it
+by itself. [`examples/kernels.tgn`](../examples/kernels.tgn) has typical
+loops of games and geometry tools as benchmarks. What to know when a
+loop matters:
+
+- **A float sum runs one element at a time**: adding in another order
+  rounds differently, so the compiler keeps the order written. Keep four
+  running sums and add them at the end (`dot_lanes` in the example, over
+  3x faster than `dot`).
+- **Int division does not vectorize**, since ints are 64-bit. Divide by
+  a power of two with `>>` (`blend` in the example).
+- `--cflags "-O2 -fvect-cost-model=dynamic -march=native"` also uses
+  your processor's wider vectors; the program may then not run on older
+  ones. `--cflags` replaces the defaults, so repeat those you want.
+  Never add `-ffast-math`: it breaks what the checker assumes about
+  [floats](language/floats.md).
 
 ### Verification time of the repository
 
