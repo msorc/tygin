@@ -97,11 +97,11 @@ Built-ins:
 | `to_float(i)`, `to_int(x)`, `sqrt(x)`, `floor(x)`, `ceil(x)`, `fabs(x)` | floats; `to_int` truncates toward zero, saturates, NaN gives 0 (exact for the checker: a bounded float gives a bounded int); all usable in contracts |
 | `is_nan(x)`, `is_finite(x)` | bools (NaN; neither NaN nor infinite), at run time and in contracts |
 | `pow(x, y)`, `exp`, `log`, `sin`, `cos`, `tan`, `atan2(y, x)`, `round`, `pi()` | float math; `round` and `pi()` are exact (both usable in contracts); `sin`, `cos` of a finite `x` are in -1..1 (else NaN), `atan2` of non-NaN arguments is in -pi()..pi() (f32: `to_f32(pi())`); the others give no facts; names reserved (an `extern fn` binds C `pow` as `c_pow`) |
-| `f"a {x} b {y:5} {z:.2} {t:<8}"` | interpolated owned `text` (free it); holes: int, float, bool, str, borrowed text, simple enum; `{{`/`}}` braces; `:5` width, `:<5` left-aligned, `:.N` float precision; `print`/`println`/`write_text` take it as a temporary and free it, so `println(f"n = {n}")` needs no `let` (anywhere else a temporary is a leak) |
+| `f"a {x} b {y:5} {z:.2} {t:<8}"` | interpolated owned `text` (free it); holes: int, float, bool, str, borrowed text, simple enum; `{{`/`}}` braces; `:5` width, `:<5` left-aligned, `:.N` float precision; `print`/`println`/`write_text`/`send_to` take it, or any call that returns a text, as a temporary and free it, so `println(f"n = {n}")` needs no `let` (anywhere else a temporary is a leak) |
 | `parse_float(t)`, `float_to_text(x)` | `IsFloat(v)` / `NotFloat` (whole text, decimal only); owned text |
 | `to_f32(x)`, `parse_f32(t)`, `f32_to_text(x)` | f32 (C float): from a float or int, rounded; `IsF32(v)` / `NotF32`; owned text. `to_float(x)` of an f32 is exact |
 | `now_ms()`, `now_ns()`, `wall_time_s()` | monotonic ms / ns (`>= 0`), Unix seconds |
-| `float_bits(x)`, `float_from_bits(b)`, `f32_bits(x)`, `f32_from_bits(b)` | the bits of a float as a `u64` / of an f32 as a `u32`, and back (binary files); only the range is known |
+| `float_bits(x)`, `float_from_bits(b)`, `f32_bits(x)`, `f32_from_bits(b)` | the bits of a float as a `u64` / of an f32 as a `u32`, and back (binary files); known: the range, and that from_bits of the bits gives the float back |
 | `abort(msg)` | stops the program (exit 4, `tygin: aborted: msg`); the code after it is unreachable to the checker |
 | `random_int(lo, hi)`, `random_float()`, `seed_random(s)` | needs `lo < hi`, result in `[lo, hi)`; float in `[0, 1)`; seed for repeatable runs |
 | `read_int()` | any int, unknown; the program stops with an error at end of input or on a non-number |
@@ -109,7 +109,7 @@ Built-ins:
 | `read_line()`, `read_line_from(f)` | `Eof` or `Line(t)` (owned text) |
 | `text_of(s)`, `concat(a, b)`, `append_text(a, b)`, `append_byte(t, b)`, `byte_at(t, i)`, `t[i]`, `text_eq`, `text_cmp`, `int_to_text(x)`, `parse_int(t)` | texts; `parse_int` gives `IsInt(value)` or `NotInt` |
 | `open_read(p)`, `open_write(p)` | `OpenFailed(code)` or `Opened(f)` |
-| `write_text(f, x)`, `close_file(f)`, `remove_file(p)`, `process_id()` | files |
+| `write_text(f, x)`, `write_bytes(f, a)`, `read_bytes(f, a, i, j)`, `seek_file(f, pos)`, `file_pos(f)`, `file_size(f)`, `close_file(f)`, `remove_file(p)`, `process_id()` | files |
 | `arg_count()`, `arg(i)`, `get_env(name)` | `arg_count() >= 1` (argument 0 is the program name); `arg(i)` needs `0 <= i < arg_count()` and gives an owned `text` to free; `get_env` gives `Unset` or `Set(value)` (owned text). `tygin run f.tgn -- a b` |
 | `channel[T = int](cap)`, `channel[T = int, n = k](cap)` | `(sender, receiver)`; `T = arr(int)`, `text`, a record or a linear enum also work |
 | `send(tx, v)`, `recv(rx)`, `clone(tx)`, `clone[n = j](tx)`, `close(e)` | endpoints are linear |

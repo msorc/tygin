@@ -1,0 +1,11 @@
+// expect: cannot prove: x == 1
+import "std/bytes"
+
+fn main() {
+  let b = arr_new[T = u8](8, 0);
+  put_u32le(b, 0, 1);
+  put_u16le(b, 3, 2);  // overlaps the last byte of the first
+  let x = get_u32le(b, 0);
+  assert x == 1;
+  free(b);
+}

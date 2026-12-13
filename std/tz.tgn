@@ -31,6 +31,7 @@
 // and after the first one after it.
 
 import "time"
+import "files" as files
 
 // off_ok: a UTC offset in seconds that a zone may hold (+-18 hours).
 spec fn off_ok(o: int) -> bool = -64800 <= o && o <= 64800
@@ -898,49 +899,18 @@ fn tz_parse(t: &text(n)) -> result[zone, tz_error] {
 
 // ---- files ----
 
-// tz_slurp reads the rest of f (up to 4 MiB; None beyond).
-fn tz_slurp(f: &file) -> option[text] {
-  var buf = text_of("");
-  var more = true;
-  var big = false;
-  while more {
-    match read_text(f, 65536) {
-      Data(c) => {
-        buf = append_text(buf, c);
-        free(c);
-        if len(buf) > 4194304 {
-          more = false;
-          big = true;
-        }
-      }
-      Closed => {
-        more = false;
-      }
-    }
-  }
-  if big {
-    free(buf);
-    None
-  } else {
-    Some(buf)
-  }
-}
-
-// tz_load_file reads a zone from the TZif file at path.
+// tz_load_file reads a zone from the TZif file at path (up to 4 MiB).
 fn tz_load_file(path: &text(n)) -> result[zone, tz_error] {
-  match open_read(path) {
-    OpenFailed(c) => Err(NoFile),
-    Opened(f) => {
-      let r = tz_slurp(f);
-      close_file(f);
-      match r {
-        None => Err(TooBig),
-        Some(b) => {
-          let z = tz_parse(b);
-          free(b);
-          z
-        }
-      }
+  match files.read_file(path, 4194304) {
+    Ok(b) => {
+      let z = tz_parse(b);
+      free(b);
+      z
+    }
+    Err(e) => match e {
+      files.FileNotOpened(_) => Err(NoFile),
+      files.FileTooBig => Err(TooBig),
+      files.FileNotRead(_) => Err(BadData),
     }
   }
 }

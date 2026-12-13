@@ -266,6 +266,10 @@ Page: [Texts and files](language/text-and-files.md).
 | `open_read(path)`, `open_write(path)` | `opened`: `Opened(f)` or `OpenFailed(code)` |
 | `read_line_from(f)` | `line` (files and `conn`s) |
 | `write_text(f, x)` | `bool`; buffered for files, whole for `conn`s; `x` is a str, text or `f"..."` |
+| `write_bytes(f, a)`, `write_bytes(f, a, i, j)` | `bool`; an `arr(u8, n)` or its part `a[i..j]` (`0 <= i <= j <= n` proved), to a file or a `conn`; buffered like `write_text` |
+| `read_bytes(f, a, i, j)` | `bytes_read(j - i)`: one read into `a[i..j]` (`0 <= i < j <= n` proved), from a file or a `conn`: `ReadSome(k)`, `ReadEnd` or `ReadFailed(code)` |
+| `seek_file(f, pos)` | `bool`; `pos >= 0` proved, from the start of the file; flushes first |
+| `file_pos(f)`, `file_size(f)` | `int`, `-1` if there is none (a pipe) |
 | `flush(f)` | `bool` |
 | `close_file(f)` | `bool`; flushes and uses up `f` |
 | `remove_file(path)` | `bool` |
@@ -392,6 +396,7 @@ otherwise.
 | `file_stat`, `file_kind` | `InfoFailed(code)`, `Info(size: nat, kind: file_kind, mtime_s: int)`; `RegularFile`, `Directory`, `OtherFile` | `file_info` |
 | `connected(tls)` | `ConnectFailed(code)`, `TlsFailed(reason: text)` (only when `tls`), `Connected(c: conn)` | `connect_tcp` (`tls` false), `connect_tls`, `connect_tls_ca` |
 | `chunk(max)` | `Closed`, `Data(t: text(n))` with `1 <= n <= max` | `read_text` |
+| `bytes_read(max)` | `ReadFailed(code)`, `ReadEnd`, `ReadSome(count: int(n))` with `1 <= n <= max` | `read_bytes` |
 | `timed_chunk(max)` | `TimedOut`, `TimedClosed`, `TimedData(t: text(n))` with `1 <= n <= max` | `read_text_within` |
 | `bound` | `BindFailed(code)`, `Bound(u: udp)` | `bind_udp` |
 | `datagram(max)` | `RecvFailed(code)`, `Datagram(t: text(n), host: text, port: int)` with `0 <= n <= max` | `recv_from` |
@@ -422,6 +427,8 @@ write `T: Ord + Copy`, or take `&T` and `free` what is dropped; see
 | `std/tz` | `zone(k)` (linear), `tz_load(name)`, `tz_load_file(path)`, `tz_parse(&t)` (TZif v1-v4 with the POSIX footer, validated on load), `tz_offset(&z, t)` (seconds, +-18h), `tz_abbrev(&z, t)` (owned text: `CET`, `CEST`, `+0530`), `date_in_zone(&z, t)`, `instant_in_zone(&z, &date)` (`tz_local`: `Unique(t)`, `Ambiguous(first, second)`, `Skipped(before, after)`), `tz_count`, `tz_error`, specs `tz_time_ok`, `tz_local_ok`, `off_ok` | [Time zones](language/time.md#time-zones-and-daylight-saving) |
 | `std/time` | `date(y, mo, d, h, mi, s)` (proved valid), `date_new`, `date_check`, `date_from_unix` (years 1..9999), `date_from_unix_at`, `date_unix_at`, `date_format_at`, `time_parse_unix` (fixed UTC offsets), `date_unix`, `date_weekday`, `date_add_days`, `date_add_seconds`, `date_format`, `date_parse`, `time_error`, `civil_from_days`, `days_from_civil`, specs `leap`, `dim`, `dty`, `unix_of` | [Dates and times](language/time.md) |
 | `std/utf8` | `utf8_decode` (`utf8_decoded`: `Char(cp)` / `Invalid`), `utf8_char`, `utf8_width_at`, `utf8_next`, `utf8_check`, `utf8_count`, `utf8_append`, `utf8_encode`, `utf8_is_scalar`; specs `utf8_scalar`, `utf8_size`, `utf8_width`, `utf8_cp`, `utf8_valid`, `utf8_length`; lemma `utf8_keep_valid` | [UTF-8](language/utf8.md) |
+| `std/bytes` | `put_T(b, at, x)`, `get_T(b, at)` (`arr(u8)`), `text_T(t, at)`, `next_T(t, p)` -> `(x, q)` (untrusted input; `q` is `-1` past the end) for `T` = `u16`, `u32`, `u64`, `i16`, `i32`, `i64` with `le`/`be`, and `f32le`, `f64le`; `next_u8`, `next_skip(t, p, k)`; specs `le16`, `le32`, `le64`, `be16`, `be32`, `be64`, `signed64`, `in_int64`, `skip_to` | [Texts and files](language/text-and-files.md#numbers-as-bytes-stdbytes) |
+| `std/files` | `read_file(path, max)`, `read_file_bytes(path, max)`, `read_rest(f, max)` -> `result[.., file_error]` (`FileNotOpened(code)`, `FileTooBig`, `FileNotRead(code)`), `read_full(f, b, i, j)` -> `(k, code)` | [Texts and files](language/text-and-files.md#whole-files-stdfiles) |
 | `std/json` | `json`, `json_parse`, `json_to_text`, `json_to_pretty`, `json_get`, `json_get_int`, ..., `json_free` | [JSON](language/json.md) |
 | `std/math`, `std/mathf` | `acos`, `asin`, `atan`, `hypot`, `cbrt`, `fmod`, `trunc`, `math_clamp` on floats, with ranges and NaN cases stated; `acosf`, ..., `math_clampf` on f32s | [Floats](language/floats.md#stdmath-acos-asin-atan-hypot-cbrt-fmod-trunc) |
 | `std/vec2`, `std/vec2f` | `vec2 { x, y }`, the same in 2D: `vec2_new`, ..., `vec2_near` as in `std/vec3`, with `vec2_cross` a number (twice the signed area), and `vec2_perp`, `vec2_rotate(v, angle)`, `vec2_angle(v)` | [Geometry](language/geometry.md#2d-vectors-and-projections) |

@@ -50,7 +50,8 @@ the repository's [std/](../std) directory) is embedded in the `tygin`
 binary. The modules are `vec`, `map`, `set`, `deque`, `hashmap`, `hash`,
 `slotmap`, `order` and `mset`
 ([collections](language/collections.md)), `time` and `tz`, `utf8`,
-`json`, and `vec2`, `vec3`, `mat4`, `quat`, `geom`, `bvh` and `grid3`
+`json`, `bytes` and `files`
+([texts and files](language/text-and-files.md)), and `vec2`, `vec3`, `mat4`, `quat`, `geom`, `bvh` and `grid3`
 with their `f32` twins (`vec2f`, ...; [geometry](language/geometry.md)). Diagnostics
 inside them name the file `std/vec.tgn`. An unknown module is an error
 that lists the available ones:

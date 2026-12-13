@@ -191,10 +191,11 @@ const maxLiteralFacts = 256
 // or a text: a text variable or field is borrowed, not moved.
 func (fs *fstate) printArg(e syntax.Expr) Ty { return fs.placeArg(e) }
 
-func isFmt(e syntax.Expr) bool {
-	c, ok := e.(*syntax.CallE)
-	return ok && c.Fmt != nil
-}
+// outArg infers an argument that is written out (print, write_text,
+// send_to): printArg, but a text that a call returns (f"...",
+// bytes_to_text(b)) may be passed as it is. Nobody else can own it, so
+// the generated C frees it after the call (cgen.isTempText).
+func (fs *fstate) outArg(e syntax.Expr) Ty { return fs.placeOrText(e, true) }
 
 // fmtText checks an interpolated text f"...": each hole is an int, bool,
 // float, str, a borrowed text or a simple enum. The result is a new
@@ -242,14 +243,9 @@ func (fs *fstate) fmtText(e *syntax.CallE) Ty {
 	return fs.newText(nil, nil)
 }
 
-// strOrTextOut is strOrText for an argument that is written out, which
-// may also be an f-text: a temporary that is freed after the call.
+// strOrTextOut is strOrText for an argument that is written out (outArg).
 func (fs *fstate) strOrTextOut(e syntax.Expr, fn string) {
-	if isFmt(e) {
-		fs.infer(e)
-		return
-	}
-	fs.strOrText(e, fn)
+	fs.wantStrOrText(e, fs.outArg(e), fn)
 }
 
 // textRef borrows a text argument of fn.
@@ -354,7 +350,10 @@ func (fs *fstate) ownedText(e syntax.Expr, fn string) TyArr {
 
 // strOrText checks an argument that may be a str or a (borrowed) text.
 func (fs *fstate) strOrText(e syntax.Expr, fn string) {
-	t := fs.printArg(e)
+	fs.wantStrOrText(e, fs.printArg(e), fn)
+}
+
+func (fs *fstate) wantStrOrText(e syntax.Expr, t Ty, fn string) {
 	if _, ok := t.(TyStr); ok || isText(t) || hasErr(t) {
 		return
 	}

@@ -148,7 +148,11 @@ func (fs *fstate) needStruct(t Ty, b string, pos diag.Pos, what string) {
 // placeArg infers an operand that is only looked at: a linear value
 // named by a variable, a field or an element is borrowed in place.
 // Anything else linear would be leaked.
-func (fs *fstate) placeArg(e syntax.Expr) Ty {
+func (fs *fstate) placeArg(e syntax.Expr) Ty { return fs.placeOrText(e, false) }
+
+// placeOrText is placeArg; with temp set, a call that gives a new text
+// is fine too, since the built-in it is passed to frees it (outArg).
+func (fs *fstate) placeOrText(e syntax.Expr, temp bool) Ty {
 	// A comparison inside the index (a[s - 1] == k) runs placeArg again:
 	// the outer place stays allowed after it.
 	prev := fs.placeOK
@@ -164,6 +168,9 @@ func (fs *fstate) placeArg(e syntax.Expr) Ty {
 	}
 	t := fs.infer(e)
 	fs.placeOK = prev
+	if _, isCall := e.(*syntax.CallE); temp && isCall && isText(t) {
+		return t
+	}
 	if isLinear(t) {
 		_, isPlace := e.(*syntax.FieldE)
 		_, isElem := e.(*syntax.IndexE)

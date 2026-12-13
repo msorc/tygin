@@ -516,18 +516,27 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   `utf8_width_at(t, i) > 0` first. Literals are UTF-8 already
   (`text_of("é")` is a `text(2)`). See
   [references/patterns.md](references/patterns.md#utf-8-code-points-of-a-text).
-- **Files, directories, sockets**: `file`, `conn`, `listener` and `udp` are
-  linear handles (`close_file`, `close_conn`, `close_listener`, `close_udp`); every
-  fallible call returns an enum to `match` (`Opened(f)`, `Listed(names)`,
-  `Listening(l)`, `Accepted(c)`, `Connected(c)`, `Data(t)`). File writes
-  are buffered (`flush(f)`; `close_file` flushes). A server spawns a task
-  per connection: `Accepted(c) => { spawn serve(c); }`. Timeouts:
-  `read_text_within(c, max, ms)` (`TimedOut`) and `wait_readable(h, ms)`;
-  UDP: `bind_udp`, `send_to(u, host, port, x)`, `recv_from(u, max)`.
-  TLS (system OpenSSL): `connect_tls(host, port)` (certificate and host
-  name verified; `TlsFailed(why)` arm, free `why`), `connect_tls_ca(host,
-  port, ca_file)`, `listen_tls(host, port, cert, key)` (`CertFailed(why)`);
-  the result is an ordinary `conn`/`listener`. See
+- **Files, directories, sockets**: `file`, `conn`, `listener` and `udp`
+  are linear handles (`close_file`, `close_conn`, `close_listener`,
+  `close_udp`); every fallible call returns an enum to `match`
+  (`Opened(f)`, `Listed(names)`, `Listening(l)`, `Accepted(c)`,
+  `Connected(c)`, `Data(t)`). File writes are buffered (`flush(f)`;
+  `close_file` flushes). A server spawns a task per connection:
+  `Accepted(c) => { spawn serve(c); }`. Timeouts: `read_text_within(c,
+  max, ms)` (`TimedOut`) and `wait_readable(h, ms)`; UDP: `bind_udp`,
+  `send_to(u, host, port, x)`, `recv_from(u, max)`. TLS (system
+  OpenSSL): `connect_tls(host, port)` (certificate and host name
+  verified; `TlsFailed(why)` arm, free `why`), `connect_tls_ca(host,
+  port, ca_file)`, `listen_tls(host, port, cert, key)`
+  (`CertFailed(why)`); the result is an ordinary `conn`/`listener`.
+  Binary data: `import "std/files"`, `read_file(path, max)` ->
+  `result[text, file_error]`; `import "std/bytes"`, `put_u32le(b, at,
+  x)` / `get_u32le(b, at)` (`arr(u8)`), `text_u32le(t, at)` (offset
+  proved), and for untrusted input `let (x, q) = next_u32le(t, p);` (`q`
+  is `-1` past the end and stays so: test once; invariant `-1 <= p && p
+  <= n`); `write_bytes(f, b)`, `match read_bytes(f, b, i, j) {
+  ReadSome(k) => .., ReadEnd => .., ReadFailed(code) => .. }`,
+  `seek_file(f, pos)`, `file_pos(f)`, `file_size(f)` (-1: none). See
   [references/syntax.md](references/syntax.md#sockets-and-directories).
 
 - **Packages**: `import "github.com/u/lib/file" as lib` reads a file of

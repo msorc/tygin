@@ -1,0 +1,13 @@
+// expect: writing 'p.px' may break the invariant of 'p' (opaque_image)
+type opaque_image(n)
+  requires n >= 4 && px[3] == 255
+{
+  px: arr(u8, n),
+}
+
+fn load(f: &file, p: &opaque_image(n)) {
+  match read_bytes(f, p.px, 0, n) {
+    ReadSome(k) => println(k),
+    _ => println("nothing"),
+  }
+}

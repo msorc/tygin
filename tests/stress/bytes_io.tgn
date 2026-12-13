@@ -1,0 +1,160 @@
+overflow off
+// (kept off: counters and sums of a runtime stress test)
+
+// Binary files and connections across tasks. Each worker writes a file
+// from an array, patches its first bytes after a seek and reads it back
+// in pieces. A sender writes arrays to a TCP connection that a reader
+// takes in pieces of any size, so reads park on the poller and come back
+// short. Main checks the totals.
+import "std/bytes"
+import "std/files"
+
+fn worker(id: u32, size: int, done: sender[int])
+  requires 8 <= size && size <= 1_000_000
+{
+  let path = f"/tmp/tygin_stress_bytes_{process_id()}_{id}";
+  let b = arr_new[T = u8](size, 0);
+  for i in 0..size {
+    b[i] = wrap_u8(i + id);
+  }
+  var good = 0;
+  match open_write(path) {
+    OpenFailed(code) => println(code),
+    Opened(f) => {
+      let at = size / 3;
+      let wrote = write_bytes(f, b, 0, at) && write_bytes(f, b, at, size);
+      put_u32le(b, 0, id);
+      put_u32be(b, 4, size);
+      if wrote && seek_file(f, 0) && write_bytes(f, b, 0, 8) && file_size(f) == size {
+        good = good + 1;
+      }
+      if close_file(f) {
+        good = good + 1;
+      }
+    }
+  }
+  match open_read(path) {
+    OpenFailed(code) => println(code),
+    Opened(f) => {
+      let r = arr_new[T = u8](size, 0);
+      let (k, code) = read_full(f, r, 0, size);
+      var same = k == size && code == 0;
+      for i in 0..size {
+        same = same && r[i] == b[i];
+      }
+      if same && seek_file(f, 4) {
+        let (k2, _) = read_full(f, r, 0, 4);
+        if k2 == 4 && get_u32be(r, 0) == size {
+          good = good + 1;
+        }
+      }
+      free(r);
+      close_file(f);
+    }
+  }
+  free(b);
+  match read_file(path, size) {
+    Ok(t) => {
+      if len(t) == size {
+        good = good + 1;
+      }
+      free(t);
+    }
+    Err(e) => println(e),
+  }
+  remove_file(path);
+  free(path);
+  send(done, good);
+  close(done);
+}
+
+// Sends 'size' bytes, byte i being i % 251, in growing pieces.
+fn serve(l: listener, size: nat) {
+  match accept(l) {
+    AcceptFailed(code) => println(code),
+    Accepted(c) => {
+      let b = arr_new[T = u8](size, 0);
+      for i in 0..size {
+        b[i] = i % 251;
+      }
+      var i = 0;
+      var step = 1;
+      while i < size invariant 0 <= i && i <= size && step >= 1 {
+        let j = if size - i < step { size } else { i + step };
+        write_bytes(c, b, i, j);
+        i = j;
+        step = if step < 100_000 { 3 * step } else { step };
+      }
+      free(b);
+      close_conn(c);
+    }
+  }
+  close_listener(l);
+}
+
+// Counts the bytes of c that are where they should be.
+fn count_good(c: &conn) -> int {
+  let b = arr_new[T = u8](10_000, 0);
+  var at = 0;
+  var good = 0;
+  var more = true;
+  while more {
+    match read_bytes(c, b, 1, if at % 2 == 0 { 10_000 } else { 100 }) {
+      ReadSome(k) => {
+        for i in 0..k {
+          if b[1 + i] == (at + i) % 251 {
+            good = good + 1;
+          }
+        }
+        at = at + k;
+      }
+      ReadEnd => {
+        more = false;
+      }
+      ReadFailed(code) => {
+        println(code);
+        more = false;
+      }
+    }
+  }
+  free(b);
+  good
+}
+
+fn main() {
+  let (tx, rx) = channel[T = int](3);
+  for id in 1..9 {
+    spawn worker(id, 12_345 * id, clone(tx));
+  }
+  close(tx);
+  match listen_tcp("127.0.0.1", 0) {
+    ListenFailed(code) => println(code),
+    Listening(l) => {
+      let port = local_port(l);
+      spawn serve(l, 1_000_000);
+      if port >= 1 {
+        match connect_tcp("127.0.0.1", port) {
+          ConnectFailed(code) => println(code),
+          Connected(c) => {
+            println(count_good(c));
+            close_conn(c);
+          }
+        }
+      }
+    }
+  }
+  var good = 0;
+  var going = true;
+  while going {
+    select {
+      n = recv(rx) => {
+        good = good + n;
+      }
+      closed(rx) => {
+        going = false;
+      }
+    }
+  }
+  close(rx);
+  println(good);
+}

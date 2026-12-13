@@ -1,0 +1,7 @@
+// expect: read_bytes may go outside the array
+fn f(h: &file, b: &arr(u8, n)) {
+  match read_bytes(h, b, 0, 512) {  // n may be smaller
+    ReadSome(k) => println(k),
+    _ => println("nothing"),
+  }
+}

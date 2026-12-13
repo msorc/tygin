@@ -304,10 +304,14 @@ func (c *checker) writesData(d *syntax.FnDecl, i int) bool {
 // contents: a write into an element of an array (a[i][j] = v, or a[i]
 // passed to a writing function) leaves them as they were (rows.go), so
 // it does not count. An extern fn has no body: its 'writes' clause is
-// where the fixed point starts. That set decides the Post of a borrowed parameter.
+// where the fixed point starts, with the built-ins of builtinWrites. That
+// set decides the Post of a borrowed parameter.
 func computeWrites(decls []*syntax.FnDecl, contents bool) map[string][]bool {
 	deep := func(e syntax.Expr) bool { return contents && deepPlace(e) }
 	out := map[string][]bool{}
+	for n, w := range builtinWrites { // binio.go
+		out[n] = w
+	}
 	for _, d := range decls {
 		if k := baseName(d.Name); len(out[k]) < len(d.Params) {
 			out[k] = append(out[k], make([]bool, len(d.Params)-len(out[k]))...)

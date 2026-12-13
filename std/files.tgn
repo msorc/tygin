@@ -1,0 +1,122 @@
+// Whole files, up to a limit.
+//
+//   read_file(path, max)        the bytes of a file as a text
+//   read_file_bytes(path, max)  the same as an arr(u8)
+//   read_rest(f, max)           what is left of an open file, as a text
+//   read_full(f, b, i, j)       fills b[i..j] unless the file ends first
+//
+// All but read_full give a result: Ok(bytes), at most max of them
+// (proved), or Err with what went wrong: the file could not be opened,
+// it has more than max bytes, or a read failed half way. A file cut off by
+// an error is never passed for a short one.
+//
+// They work for anything that can be opened, so also for pipes and for
+// files whose size the system does not know, like those in /proc. At most
+// max + 1 bytes are read.
+
+enum file_error {
+  FileNotOpened(code: int),  // the errno of open: 2 if there is no such file
+  FileTooBig,                // more than max bytes
+  FileNotRead(code: int),    // the errno of read: 21 for a directory
+}
+
+// Reads into b[i..j] until it is full or the file ends: k bytes came.
+// When k < j - i, code is 0 at the end of the file, or the errno of the
+// read that failed.
+fn read_full(f: &file, b: &arr(u8, n), i: int, j: int) -> (k: int, code: int)
+  requires 0 <= i && i <= j && j <= n
+  ensures 0 <= k && k <= j - i && (k == j - i ==> code == 0)
+  ensures forall x {b[x]} :: 0 <= x && x < n && (x < i || j <= x) ==> b[x] == old(b)[x]
+{
+  var at = i;
+  var code = 0;
+  var more = true;
+  while more && at < j
+    invariant i <= at && at <= j && (more ==> code == 0) && (at == j ==> code == 0)
+    invariant forall x {b[x]} :: 0 <= x && x < n && (x < i || j <= x) ==> b[x] == old(b)[x]
+    decreases if more { 1 } else { 0 }, j - at
+  {
+    match read_bytes(f, b, at, j) {
+      ReadSome(k) => {
+        at = at + k;
+      }
+      ReadEnd => {
+        more = false;
+      }
+      ReadFailed(c) => {
+        code = c;
+        more = false;
+      }
+    }
+  }
+  (at - i, code)
+}
+
+// What is left of f.
+fn read_rest(f: &file, max: int) -> (r: result[text, file_error])
+  requires max >= 0
+  ensures r == Ok ==> len(r.value) <= max
+{
+  var t = text_of("");
+  var more = true;
+  while more && len(t) <= max
+    invariant len(t) <= max + 1
+  {
+    let left = max - len(t);  // and one byte, to see if there are more
+    match read_text(f, if left < 65536 { left + 1 } else { 65536 }) {
+      Data(c) => {
+        t = append_text(t, c);
+        free(c);
+      }
+      Closed => {
+        more = false;
+      }
+    }
+  }
+  if len(t) > max {
+    free(t);
+    Err(FileTooBig)
+  } else {
+    // read_text says Closed at the end and after an error alike; the
+    // error sticks to the file, and read_bytes tells which it was.
+    let one = arr_new[T = u8](1, 0);
+    let end = read_bytes(f, one, 0, 1);
+    free(one);
+    match end {
+      ReadFailed(code) => {
+        free(t);
+        Err(FileNotRead(code))
+      }
+      _ => Ok(t),
+    }
+  }
+}
+
+fn read_file(path: &text(n), max: int) -> (r: result[text, file_error])
+  requires max >= 0
+  ensures r == Ok ==> len(r.value) <= max
+{
+  match open_read(path) {
+    OpenFailed(code) => Err(FileNotOpened(code)),
+    Opened(f) => {
+      let r = read_rest(f, max);
+      close_file(f);
+      r
+    }
+  }
+}
+
+// One copy more than read_file.
+fn read_file_bytes(path: &text(n), max: int) -> (r: result[arr(u8), file_error])
+  requires max >= 0
+  ensures r == Ok ==> len(r.value) <= max
+{
+  match read_file(path, max) {
+    Err(e) => Err(e),
+    Ok(t) => {
+      let b = text_to_bytes(t);
+      free(t);
+      Ok(b)
+    }
+  }
+}

@@ -160,6 +160,12 @@ fn drain(c: &conn, want: nat) -> int {
   full). Use `f"..."` to build a message and send it in one call.
 - `read_line_from` and `read_text` share the connection's read buffer,
   so they can be mixed: `read_text` returns buffered bytes first.
+- `read_bytes(c, a, i, j)` and `write_bytes(c, a)` move bytes between a
+  connection and an `arr(u8)` ([Bytes and
+  positions](text-and-files.md#bytes-and-positions)). `read_bytes` tells
+  a closed connection (`ReadEnd`) from a broken one
+  (`ReadFailed(code)`); a TLS peer that vanishes without saying goodbye
+  counts as broken.
 - A write to a connection whose peer has gone returns `false`
   (`EPIPE`); it never raises `SIGPIPE`.
 - A read error (a reset connection) looks like the end: `Eof` or

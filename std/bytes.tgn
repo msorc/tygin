@@ -1,0 +1,461 @@
+// Numbers as bytes: the fixed-width integers and floats of binary files
+// and network messages.
+//
+//   put_u32le(b, at, x)   writes x into an arr(u8) at b[at..at + 4]
+//   get_u32le(b, at)      reads the number at b[at..at + 4]
+//   text_u32le(t, at)     the same from a text (what files give)
+//   next_u32le(t, p)      the same for input that is not trusted: the
+//                         number and the position after it, or -1
+//
+// The names end in the type and the byte order: u16, u32, u64, i16, i32
+// and i64 (an int) with 'le' (little-endian: STL, glTF, ZIP, WAV) or 'be'
+// (big-endian: PNG, TrueType, network protocols), and f32le, f64le.
+//
+// put and get have one spec per width (le32(s, at) is the number in the
+// contents s at at), so a get after a put is known to give the value
+// back, and a put leaves every other byte as it was: puts side by side
+// do not disturb each other. A float comes back equal, or NaN for NaN
+// (every bit survives, a NaN's payload too, but that is tested, not
+// proved). That the bytes fit is a precondition: at + 4 <= n.
+//
+// The next_ functions need no such proof. A position is a number in
+// -1..n, where -1 says that an earlier read ran past the end, and it
+// sticks: read a whole header, then test the last position once.
+//
+//   let (w, p1) = next_u32be(t, 16);
+//   let (h, p2) = next_u32be(t, p1);
+//   if p2 < 0 { /* cut off */ } else { /* w and h are there */ }
+
+// ---- The specs: the number at s[at] ----
+
+spec fn le16(s: seq(int), at: int) -> int = s[at] + 0x100 * s[at + 1]
+
+spec fn le32(s: seq(int), at: int) -> int =
+  s[at] + 0x100 * s[at + 1] + 0x1_0000 * s[at + 2] + 0x100_0000 * s[at + 3]
+
+spec fn le64(s: seq(int), at: int) -> int =
+  le32(s, at) + 0x1_0000_0000 * le32(s, at + 4)
+
+spec fn be16(s: seq(int), at: int) -> int = 0x100 * s[at] + s[at + 1]
+
+spec fn be32(s: seq(int), at: int) -> int =
+  0x100_0000 * s[at] + 0x1_0000 * s[at + 1] + 0x100 * s[at + 2] + s[at + 3]
+
+spec fn be64(s: seq(int), at: int) -> int =
+  0x1_0000_0000 * be32(s, at) + be32(s, at + 4)
+
+// The int whose 64 bits are those of u (wrap_i16 and wrap_i32 do this
+// for the smaller widths).
+spec fn signed64(u: int) -> int =
+  if u >= 0x8000_0000_0000_0000 { u - 0xffff_ffff_ffff_ffff - 1 } else { u }
+
+// Every int is one at run time; a proof about an int parameter has to say so.
+spec fn in_int64(x: int) -> bool =
+  -0x7fff_ffff_ffff_ffff - 1 <= x && x <= 0x7fff_ffff_ffff_ffff
+
+// The int with the bits of u.
+fn int_of_bits(u: u64) -> (r: int) ensures r == signed64(u) =
+  if u >= 0x8000_0000_0000_0000 {
+    to_int(u - 0x8000_0000_0000_0000) - 0x7fff_ffff_ffff_ffff - 1
+  } else {
+    to_int(u)
+  }
+
+// ---- Positions in input that is not trusted ----
+
+// The position k bytes after p, or -1 if there are not that many.
+spec fn skip_to(n: int, p: int, k: int) -> int =
+  if 0 <= p && p <= n - k { p + k } else { -1 }
+
+// Steps over k bytes: 'slice(t, p, q)' copies them when q >= 0.
+fn next_skip(t: &text(n), p: int, k: int) -> (q: int)
+  requires -1 <= p && p <= n && k >= 0
+  ensures q == skip_to(n, p, k)
+= if 0 <= p && p <= n - k { p + k } else { -1 }
+
+fn next_u8(t: &text(n), p: int) -> (x: u8, q: int)
+  requires -1 <= p && p <= n
+  ensures q == skip_to(n, p, 1) && (q >= 0 ==> x == t[p])
+= if 0 <= p && p < n { (t[p], p + 1) } else { (0, -1) }
+
+// ---- u16, little-endian ----
+
+fn put_u16le(b: &arr(u8, n), at: int, x: u16)
+  requires 0 <= at && at + 2 <= n
+  ensures le16(b[0..n], at) == x
+  ensures forall k {b[k]} :: 0 <= k && k < n && (k < at || at + 2 <= k) ==> b[k] == old(b)[k]
+{
+  b[at] = wrap_u8(x);
+  b[at + 1] = wrap_u8(x >> 8);
+}
+
+fn get_u16le(b: &arr(u8, n), at: int) -> (r: u16)
+  requires 0 <= at && at + 2 <= n
+  ensures r == le16(b[0..n], at)
+= b[at] + (b[at + 1] << 8)
+
+fn text_u16le(t: &text(n), at: int) -> (r: u16)
+  requires 0 <= at && at + 2 <= n
+  ensures r == le16(t[0..n], at)
+= t[at] + (t[at + 1] << 8)
+
+fn next_u16le(t: &text(n), p: int) -> (x: u16, q: int)
+  requires -1 <= p && p <= n
+  ensures q == skip_to(n, p, 2) && (q >= 0 ==> x == le16(t[0..n], p))
+= if 0 <= p && p <= n - 2 { (text_u16le(t, p), p + 2) } else { (0, -1) }
+
+// ---- u16, big-endian ----
+
+fn put_u16be(b: &arr(u8, n), at: int, x: u16)
+  requires 0 <= at && at + 2 <= n
+  ensures be16(b[0..n], at) == x
+  ensures forall k {b[k]} :: 0 <= k && k < n && (k < at || at + 2 <= k) ==> b[k] == old(b)[k]
+{
+  b[at] = wrap_u8(x >> 8);
+  b[at + 1] = wrap_u8(x);
+}
+
+fn get_u16be(b: &arr(u8, n), at: int) -> (r: u16)
+  requires 0 <= at && at + 2 <= n
+  ensures r == be16(b[0..n], at)
+= (b[at] << 8) + b[at + 1]
+
+fn text_u16be(t: &text(n), at: int) -> (r: u16)
+  requires 0 <= at && at + 2 <= n
+  ensures r == be16(t[0..n], at)
+= (t[at] << 8) + t[at + 1]
+
+fn next_u16be(t: &text(n), p: int) -> (x: u16, q: int)
+  requires -1 <= p && p <= n
+  ensures q == skip_to(n, p, 2) && (q >= 0 ==> x == be16(t[0..n], p))
+= if 0 <= p && p <= n - 2 { (text_u16be(t, p), p + 2) } else { (0, -1) }
+
+// ---- u32, little-endian ----
+
+fn put_u32le(b: &arr(u8, n), at: int, x: u32)
+  requires 0 <= at && at + 4 <= n
+  ensures le32(b[0..n], at) == x
+  ensures forall k {b[k]} :: 0 <= k && k < n && (k < at || at + 4 <= k) ==> b[k] == old(b)[k]
+{
+  b[at] = wrap_u8(x);
+  b[at + 1] = wrap_u8(x >> 8);
+  b[at + 2] = wrap_u8(x >> 16);
+  b[at + 3] = wrap_u8(x >> 24);
+}
+
+fn get_u32le(b: &arr(u8, n), at: int) -> (r: u32)
+  requires 0 <= at && at + 4 <= n
+  ensures r == le32(b[0..n], at)
+= b[at] + (b[at + 1] << 8) + (b[at + 2] << 16) + (b[at + 3] << 24)
+
+fn text_u32le(t: &text(n), at: int) -> (r: u32)
+  requires 0 <= at && at + 4 <= n
+  ensures r == le32(t[0..n], at)
+= t[at] + (t[at + 1] << 8) + (t[at + 2] << 16) + (t[at + 3] << 24)
+
+fn next_u32le(t: &text(n), p: int) -> (x: u32, q: int)
+  requires -1 <= p && p <= n
+  ensures q == skip_to(n, p, 4) && (q >= 0 ==> x == le32(t[0..n], p))
+= if 0 <= p && p <= n - 4 { (text_u32le(t, p), p + 4) } else { (0, -1) }
+
+// ---- u32, big-endian ----
+
+fn put_u32be(b: &arr(u8, n), at: int, x: u32)
+  requires 0 <= at && at + 4 <= n
+  ensures be32(b[0..n], at) == x
+  ensures forall k {b[k]} :: 0 <= k && k < n && (k < at || at + 4 <= k) ==> b[k] == old(b)[k]
+{
+  b[at] = wrap_u8(x >> 24);
+  b[at + 1] = wrap_u8(x >> 16);
+  b[at + 2] = wrap_u8(x >> 8);
+  b[at + 3] = wrap_u8(x);
+}
+
+fn get_u32be(b: &arr(u8, n), at: int) -> (r: u32)
+  requires 0 <= at && at + 4 <= n
+  ensures r == be32(b[0..n], at)
+= (b[at] << 24) + (b[at + 1] << 16) + (b[at + 2] << 8) + b[at + 3]
+
+fn text_u32be(t: &text(n), at: int) -> (r: u32)
+  requires 0 <= at && at + 4 <= n
+  ensures r == be32(t[0..n], at)
+= (t[at] << 24) + (t[at + 1] << 16) + (t[at + 2] << 8) + t[at + 3]
+
+fn next_u32be(t: &text(n), p: int) -> (x: u32, q: int)
+  requires -1 <= p && p <= n
+  ensures q == skip_to(n, p, 4) && (q >= 0 ==> x == be32(t[0..n], p))
+= if 0 <= p && p <= n - 4 { (text_u32be(t, p), p + 4) } else { (0, -1) }
+
+// ---- u64, little-endian ----
+
+fn put_u64le(b: &arr(u8, n), at: int, x: u64)
+  requires 0 <= at && at + 8 <= n
+  ensures le64(b[0..n], at) == x
+  ensures forall k {b[k]} :: 0 <= k && k < n && (k < at || at + 8 <= k) ==> b[k] == old(b)[k]
+{
+  let lo = x & 0xffff_ffff;
+  let hi = x >> 32;
+  assert x == lo + 0x1_0000_0000 * hi;
+  b[at] = to_int(lo & 0xff);
+  b[at + 1] = to_int(lo >> 8 & 0xff);
+  b[at + 2] = to_int(lo >> 16 & 0xff);
+  b[at + 3] = to_int(lo >> 24 & 0xff);
+  assert le32(b[0..n], at) == lo;
+  b[at + 4] = to_int(hi & 0xff);
+  b[at + 5] = to_int(hi >> 8 & 0xff);
+  b[at + 6] = to_int(hi >> 16 & 0xff);
+  b[at + 7] = to_int(hi >> 24 & 0xff);
+  assert le32(b[0..n], at + 4) == hi;
+}
+
+fn get_u64le(b: &arr(u8, n), at: int) -> (r: u64)
+  requires 0 <= at && at + 8 <= n
+  ensures r == le64(b[0..n], at)
+= to_u64(b[at]) + (to_u64(b[at + 1]) << 8) + (to_u64(b[at + 2]) << 16) + (to_u64(b[at + 3]) << 24) + (to_u64(b[at + 4]) << 32) + (to_u64(b[at + 5]) << 40) + (to_u64(b[at + 6]) << 48) + (to_u64(b[at + 7]) << 56)
+
+fn text_u64le(t: &text(n), at: int) -> (r: u64)
+  requires 0 <= at && at + 8 <= n
+  ensures r == le64(t[0..n], at)
+= to_u64(t[at]) + (to_u64(t[at + 1]) << 8) + (to_u64(t[at + 2]) << 16) + (to_u64(t[at + 3]) << 24) + (to_u64(t[at + 4]) << 32) + (to_u64(t[at + 5]) << 40) + (to_u64(t[at + 6]) << 48) + (to_u64(t[at + 7]) << 56)
+
+fn next_u64le(t: &text(n), p: int) -> (x: u64, q: int)
+  requires -1 <= p && p <= n
+  ensures q == skip_to(n, p, 8) && (q >= 0 ==> x == le64(t[0..n], p))
+= if 0 <= p && p <= n - 8 { (text_u64le(t, p), p + 8) } else { (0, -1) }
+
+// ---- u64, big-endian ----
+
+fn put_u64be(b: &arr(u8, n), at: int, x: u64)
+  requires 0 <= at && at + 8 <= n
+  ensures be64(b[0..n], at) == x
+  ensures forall k {b[k]} :: 0 <= k && k < n && (k < at || at + 8 <= k) ==> b[k] == old(b)[k]
+{
+  let lo = x & 0xffff_ffff;
+  let hi = x >> 32;
+  assert x == lo + 0x1_0000_0000 * hi;
+  b[at] = to_int(hi >> 24 & 0xff);
+  b[at + 1] = to_int(hi >> 16 & 0xff);
+  b[at + 2] = to_int(hi >> 8 & 0xff);
+  b[at + 3] = to_int(hi & 0xff);
+  assert be32(b[0..n], at) == hi;
+  b[at + 4] = to_int(lo >> 24 & 0xff);
+  b[at + 5] = to_int(lo >> 16 & 0xff);
+  b[at + 6] = to_int(lo >> 8 & 0xff);
+  b[at + 7] = to_int(lo & 0xff);
+  assert be32(b[0..n], at + 4) == lo;
+}
+
+fn get_u64be(b: &arr(u8, n), at: int) -> (r: u64)
+  requires 0 <= at && at + 8 <= n
+  ensures r == be64(b[0..n], at)
+= to_u64(b[at + 7]) + (to_u64(b[at + 6]) << 8) + (to_u64(b[at + 5]) << 16) + (to_u64(b[at + 4]) << 24) + (to_u64(b[at + 3]) << 32) + (to_u64(b[at + 2]) << 40) + (to_u64(b[at + 1]) << 48) + (to_u64(b[at]) << 56)
+
+fn text_u64be(t: &text(n), at: int) -> (r: u64)
+  requires 0 <= at && at + 8 <= n
+  ensures r == be64(t[0..n], at)
+= to_u64(t[at + 7]) + (to_u64(t[at + 6]) << 8) + (to_u64(t[at + 5]) << 16) + (to_u64(t[at + 4]) << 24) + (to_u64(t[at + 3]) << 32) + (to_u64(t[at + 2]) << 40) + (to_u64(t[at + 1]) << 48) + (to_u64(t[at]) << 56)
+
+fn next_u64be(t: &text(n), p: int) -> (x: u64, q: int)
+  requires -1 <= p && p <= n
+  ensures q == skip_to(n, p, 8) && (q >= 0 ==> x == be64(t[0..n], p))
+= if 0 <= p && p <= n - 8 { (text_u64be(t, p), p + 8) } else { (0, -1) }
+
+// ---- i16, little-endian ----
+
+fn put_i16le(b: &arr(u8, n), at: int, x: i16)
+  requires 0 <= at && at + 2 <= n
+  ensures wrap_i16(le16(b[0..n], at)) == x
+  ensures forall k {b[k]} :: 0 <= k && k < n && (k < at || at + 2 <= k) ==> b[k] == old(b)[k]
+{
+  put_u16le(b, at, wrap_u16(x));
+}
+
+fn get_i16le(b: &arr(u8, n), at: int) -> (r: i16)
+  requires 0 <= at && at + 2 <= n
+  ensures r == wrap_i16(le16(b[0..n], at))
+= wrap_i16(get_u16le(b, at))
+
+fn text_i16le(t: &text(n), at: int) -> (r: i16)
+  requires 0 <= at && at + 2 <= n
+  ensures r == wrap_i16(le16(t[0..n], at))
+= wrap_i16(text_u16le(t, at))
+
+fn next_i16le(t: &text(n), p: int) -> (x: i16, q: int)
+  requires -1 <= p && p <= n
+  ensures q == skip_to(n, p, 2) && (q >= 0 ==> x == wrap_i16(le16(t[0..n], p)))
+= if 0 <= p && p <= n - 2 { (text_i16le(t, p), p + 2) } else { (0, -1) }
+
+// ---- i16, big-endian ----
+
+fn put_i16be(b: &arr(u8, n), at: int, x: i16)
+  requires 0 <= at && at + 2 <= n
+  ensures wrap_i16(be16(b[0..n], at)) == x
+  ensures forall k {b[k]} :: 0 <= k && k < n && (k < at || at + 2 <= k) ==> b[k] == old(b)[k]
+{
+  put_u16be(b, at, wrap_u16(x));
+}
+
+fn get_i16be(b: &arr(u8, n), at: int) -> (r: i16)
+  requires 0 <= at && at + 2 <= n
+  ensures r == wrap_i16(be16(b[0..n], at))
+= wrap_i16(get_u16be(b, at))
+
+fn text_i16be(t: &text(n), at: int) -> (r: i16)
+  requires 0 <= at && at + 2 <= n
+  ensures r == wrap_i16(be16(t[0..n], at))
+= wrap_i16(text_u16be(t, at))
+
+fn next_i16be(t: &text(n), p: int) -> (x: i16, q: int)
+  requires -1 <= p && p <= n
+  ensures q == skip_to(n, p, 2) && (q >= 0 ==> x == wrap_i16(be16(t[0..n], p)))
+= if 0 <= p && p <= n - 2 { (text_i16be(t, p), p + 2) } else { (0, -1) }
+
+// ---- i32, little-endian ----
+
+fn put_i32le(b: &arr(u8, n), at: int, x: i32)
+  requires 0 <= at && at + 4 <= n
+  ensures wrap_i32(le32(b[0..n], at)) == x
+  ensures forall k {b[k]} :: 0 <= k && k < n && (k < at || at + 4 <= k) ==> b[k] == old(b)[k]
+{
+  put_u32le(b, at, wrap_u32(x));
+}
+
+fn get_i32le(b: &arr(u8, n), at: int) -> (r: i32)
+  requires 0 <= at && at + 4 <= n
+  ensures r == wrap_i32(le32(b[0..n], at))
+= wrap_i32(get_u32le(b, at))
+
+fn text_i32le(t: &text(n), at: int) -> (r: i32)
+  requires 0 <= at && at + 4 <= n
+  ensures r == wrap_i32(le32(t[0..n], at))
+= wrap_i32(text_u32le(t, at))
+
+fn next_i32le(t: &text(n), p: int) -> (x: i32, q: int)
+  requires -1 <= p && p <= n
+  ensures q == skip_to(n, p, 4) && (q >= 0 ==> x == wrap_i32(le32(t[0..n], p)))
+= if 0 <= p && p <= n - 4 { (text_i32le(t, p), p + 4) } else { (0, -1) }
+
+// ---- i32, big-endian ----
+
+fn put_i32be(b: &arr(u8, n), at: int, x: i32)
+  requires 0 <= at && at + 4 <= n
+  ensures wrap_i32(be32(b[0..n], at)) == x
+  ensures forall k {b[k]} :: 0 <= k && k < n && (k < at || at + 4 <= k) ==> b[k] == old(b)[k]
+{
+  put_u32be(b, at, wrap_u32(x));
+}
+
+fn get_i32be(b: &arr(u8, n), at: int) -> (r: i32)
+  requires 0 <= at && at + 4 <= n
+  ensures r == wrap_i32(be32(b[0..n], at))
+= wrap_i32(get_u32be(b, at))
+
+fn text_i32be(t: &text(n), at: int) -> (r: i32)
+  requires 0 <= at && at + 4 <= n
+  ensures r == wrap_i32(be32(t[0..n], at))
+= wrap_i32(text_u32be(t, at))
+
+fn next_i32be(t: &text(n), p: int) -> (x: i32, q: int)
+  requires -1 <= p && p <= n
+  ensures q == skip_to(n, p, 4) && (q >= 0 ==> x == wrap_i32(be32(t[0..n], p)))
+= if 0 <= p && p <= n - 4 { (text_i32be(t, p), p + 4) } else { (0, -1) }
+
+// ---- int, little-endian ----
+
+fn put_i64le(b: &arr(u8, n), at: int, x: int)
+  requires 0 <= at && at + 8 <= n
+  ensures le64(b[0..n], at) == wrap_u64(x) && (in_int64(x) ==> signed64(le64(b[0..n], at)) == x)
+  ensures forall k {b[k]} :: 0 <= k && k < n && (k < at || at + 8 <= k) ==> b[k] == old(b)[k]
+{
+  put_u64le(b, at, wrap_u64(x));
+}
+
+fn get_i64le(b: &arr(u8, n), at: int) -> (r: int)
+  requires 0 <= at && at + 8 <= n
+  ensures r == signed64(le64(b[0..n], at))
+= int_of_bits(get_u64le(b, at))
+
+fn text_i64le(t: &text(n), at: int) -> (r: int)
+  requires 0 <= at && at + 8 <= n
+  ensures r == signed64(le64(t[0..n], at))
+= int_of_bits(text_u64le(t, at))
+
+fn next_i64le(t: &text(n), p: int) -> (x: int, q: int)
+  requires -1 <= p && p <= n
+  ensures q == skip_to(n, p, 8) && (q >= 0 ==> x == signed64(le64(t[0..n], p)))
+= if 0 <= p && p <= n - 8 { (text_i64le(t, p), p + 8) } else { (0, -1) }
+
+// ---- int, big-endian ----
+
+fn put_i64be(b: &arr(u8, n), at: int, x: int)
+  requires 0 <= at && at + 8 <= n
+  ensures be64(b[0..n], at) == wrap_u64(x) && (in_int64(x) ==> signed64(be64(b[0..n], at)) == x)
+  ensures forall k {b[k]} :: 0 <= k && k < n && (k < at || at + 8 <= k) ==> b[k] == old(b)[k]
+{
+  put_u64be(b, at, wrap_u64(x));
+}
+
+fn get_i64be(b: &arr(u8, n), at: int) -> (r: int)
+  requires 0 <= at && at + 8 <= n
+  ensures r == signed64(be64(b[0..n], at))
+= int_of_bits(get_u64be(b, at))
+
+fn text_i64be(t: &text(n), at: int) -> (r: int)
+  requires 0 <= at && at + 8 <= n
+  ensures r == signed64(be64(t[0..n], at))
+= int_of_bits(text_u64be(t, at))
+
+fn next_i64be(t: &text(n), p: int) -> (x: int, q: int)
+  requires -1 <= p && p <= n
+  ensures q == skip_to(n, p, 8) && (q >= 0 ==> x == signed64(be64(t[0..n], p)))
+= if 0 <= p && p <= n - 8 { (text_i64be(t, p), p + 8) } else { (0, -1) }
+
+// ---- f32, little-endian ----
+
+fn put_f32le(b: &arr(u8, n), at: int, x: f32)
+  requires 0 <= at && at + 4 <= n
+  ensures f32_from_bits(le32(b[0..n], at)) == x || (is_nan(f32_from_bits(le32(b[0..n], at))) && is_nan(x))
+  ensures forall k {b[k]} :: 0 <= k && k < n && (k < at || at + 4 <= k) ==> b[k] == old(b)[k]
+{
+  put_u32le(b, at, f32_bits(x));
+}
+
+fn get_f32le(b: &arr(u8, n), at: int) -> (r: f32)
+  requires 0 <= at && at + 4 <= n
+  ensures r == f32_from_bits(le32(b[0..n], at)) || (is_nan(r) && is_nan(f32_from_bits(le32(b[0..n], at))))
+= f32_from_bits(get_u32le(b, at))
+
+fn text_f32le(t: &text(n), at: int) -> (r: f32)
+  requires 0 <= at && at + 4 <= n
+  ensures r == f32_from_bits(le32(t[0..n], at)) || (is_nan(r) && is_nan(f32_from_bits(le32(t[0..n], at))))
+= f32_from_bits(text_u32le(t, at))
+
+fn next_f32le(t: &text(n), p: int) -> (x: f32, q: int)
+  requires -1 <= p && p <= n
+  ensures q == skip_to(n, p, 4) && (q >= 0 ==> (x == f32_from_bits(le32(t[0..n], p)) || (is_nan(x) && is_nan(f32_from_bits(le32(t[0..n], p))))))
+= if 0 <= p && p <= n - 4 { (text_f32le(t, p), p + 4) } else { (0.0f32, -1) }
+
+// ---- float, little-endian ----
+
+fn put_f64le(b: &arr(u8, n), at: int, x: float)
+  requires 0 <= at && at + 8 <= n
+  ensures float_from_bits(le64(b[0..n], at)) == x || (is_nan(float_from_bits(le64(b[0..n], at))) && is_nan(x))
+  ensures forall k {b[k]} :: 0 <= k && k < n && (k < at || at + 8 <= k) ==> b[k] == old(b)[k]
+{
+  put_u64le(b, at, float_bits(x));
+}
+
+fn get_f64le(b: &arr(u8, n), at: int) -> (r: float)
+  requires 0 <= at && at + 8 <= n
+  ensures r == float_from_bits(le64(b[0..n], at)) || (is_nan(r) && is_nan(float_from_bits(le64(b[0..n], at))))
+= float_from_bits(get_u64le(b, at))
+
+fn text_f64le(t: &text(n), at: int) -> (r: float)
+  requires 0 <= at && at + 8 <= n
+  ensures r == float_from_bits(le64(t[0..n], at)) || (is_nan(r) && is_nan(float_from_bits(le64(t[0..n], at))))
+= float_from_bits(text_u64le(t, at))
+
+fn next_f64le(t: &text(n), p: int) -> (x: float, q: int)
+  requires -1 <= p && p <= n
+  ensures q == skip_to(n, p, 8) && (q >= 0 ==> (x == float_from_bits(le64(t[0..n], p)) || (is_nan(x) && is_nan(float_from_bits(le64(t[0..n], p))))))
+= if 0 <= p && p <= n - 8 { (text_f64le(t, p), p + 8) } else { (0.0, -1) }

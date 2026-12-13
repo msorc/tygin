@@ -48,7 +48,7 @@ func (g *gen) textSupport() string {
 // textIO is textSupport's code without the TLS switch.
 func (g *gen) textIO() string {
 	if g.threads {
-		return "\n#define TL_OPEN_NONBLOCK O_NONBLOCK\n#define TL_WAIT_FD(fd, ev) tlrt_wait_fd(fd, ev)\n#define TL_WAIT_FD_UNTIL(fd, ev, at) tlrt_wait_fd_until(fd, ev, at)\n#define TL_MONO_NS() tlrt_now()\n" + textC + textTasks + g.netSupport() + g.tlsSupport()
+		return "\n#define TL_OPEN_NONBLOCK O_NONBLOCK\n#define TL_WAIT_FD(fd, ev) tlrt_wait_fd(fd, ev)\n#define TL_WAIT_FD_UNTIL(fd, ev, at) tlrt_wait_fd_until(fd, ev, at)\n#define TL_MONO_NS() tlrt_now()\n" + textC + textTasks + g.binSupport() + g.netSupport() + g.tlsSupport()
 	}
 	return "\n#include <poll.h>\n#define TL_OPEN_NONBLOCK 0\n#define TL_WAIT_FD(fd, ev) tl_wait_plain(fd, ev)\n" +
 		"static void tl_wait_plain(int fd, short ev) { struct pollfd p = { fd, ev, 0 }; poll(&p, 1, -1); }\n" +
@@ -58,7 +58,7 @@ func (g *gen) textIO() string {
 		"static int tl_wait_plain_until(int fd, short ev, int64_t at) {\n" +
 		"\tint64_t now = tl_mono_ns();\n\tif (now >= at) return 1;\n\tint64_t ms = (at - now + 999999) / 1000000;\n" +
 		"\tstruct pollfd p = { fd, ev, 0 };\n\treturn poll(&p, 1, ms > 1000000000 ? 1000000000 : (int)ms) == 0;\n}\n" +
-		"#define TL_WAIT_FD_UNTIL(fd, ev, at) tl_wait_plain_until(fd, ev, at)\n" + textC + textPlain + g.netSupport() + g.tlsSupport()
+		"#define TL_WAIT_FD_UNTIL(fd, ev, at) tl_wait_plain_until(fd, ev, at)\n" + textC + textPlain + g.binSupport() + g.netSupport() + g.tlsSupport()
 }
 
 // variant builds a value of a built-in enum (line, opened, maybe_int)
@@ -143,7 +143,7 @@ func (g *gen) textCall(e *syntax.CallE, args []string) string {
 			n, n, cstr(e.Args[0], args[0]), wr, n, n,
 			g.variant("opened", "OpenFailed", fmt.Sprintf("(int64_t)e_%d", n)), g.variant("opened", "Opened", fmt.Sprintf("f_%d", n)))
 	case "write_text":
-		if isFmt(e.Args[1]) { // a temporary: freed after the write
+		if isTempText(e.Args[1]) { // a temporary: freed after the write
 			return fmt.Sprintf("({ tl_text w_%d = %s; bool r_%d = tl_write_bytes(%s, w_%d.data, w_%d.len); free(w_%d.data); r_%d; })", n, args[1], n, args[0], n, n, n, n)
 		}
 		if isTextRT(e.Args[1].Info().RT) {
@@ -167,10 +167,12 @@ func (g *gen) textCall(e *syntax.CallE, args []string) string {
 	panic("cgen: unknown text built-in " + e.Name)
 }
 
-// isFmt tells whether e is an interpolated text f"...".
-func isFmt(e syntax.Expr) bool {
-	c, ok := e.(*syntax.CallE)
-	return ok && c.Fmt != nil
+// isTempText tells whether e, an argument that is written out, is a new
+// text that a call returns (f"...", bytes_to_text(b)): nothing else owns
+// it, so it is freed after the write (check.outArg).
+func isTempText(e syntax.Expr) bool {
+	_, ok := e.(*syntax.CallE)
+	return ok && isTextRT(e.Info().RT)
 }
 
 // fmtText builds the text of an f"...": the literal pieces and the
@@ -265,12 +267,13 @@ typedef struct { int64_t len; uint8_t *data; } tl_text;
 /* A file, or a socket (kind TL_CONN, TL_LISTENER, TL_UDP; net.go). Reads go
    through buf; writes to a file collect in wbuf (allocated on the first
    write) and go out when it fills, on flush and on close. werr sticks
-   once a write failed. Writes to a conn are not buffered. A TLS conn
-   has its OpenSSL SSL in ssl, a TLS listener its SSL_CTX in sslctx
-   (tls.go); both are NULL otherwise. */
+   once a write failed. eof sticks at the end and after a failed read,
+   whose errno is rerr (0 at the end); a seek clears both. Writes to a
+   conn are not buffered. A TLS conn has its OpenSSL SSL in ssl, a TLS
+   listener its SSL_CTX in sslctx (tls.go); both are NULL otherwise. */
 enum { TL_FILE, TL_CONN, TL_LISTENER, TL_UDP };
 #define TL_WBUF 8192
-typedef struct tl_file { int fd; int eof; int kind; int werr; long start, end; char *wbuf; long wlen; void *ssl, *sslctx; char buf[4096]; } tl_file;
+typedef struct tl_file { int fd; int eof; int kind; int werr; int rerr; long start, end; char *wbuf; long wlen; void *ssl, *sslctx; char buf[4096]; } tl_file;
 #ifdef TL_TLS
 static long tl_tls_read(tl_file *f, void *p, long n, int64_t at);
 static bool tl_tls_write(tl_file *f, const void *p, int64_t n);
@@ -389,7 +392,7 @@ static bool tl_parse_int(tl_text t, int64_t *out) {
 static tl_file *tl_file_new(int fd, int kind) {
 	tl_file *f = malloc(sizeof *f);
 	if (!f) tl_oom();
-	f->fd = fd, f->eof = 0, f->kind = kind, f->werr = 0, f->start = f->end = 0, f->wbuf = NULL, f->wlen = 0;
+	f->fd = fd, f->eof = 0, f->kind = kind, f->werr = 0, f->rerr = 0, f->start = f->end = 0, f->wbuf = NULL, f->wlen = 0;
 	f->ssl = f->sslctx = NULL;
 	return f;
 }
@@ -426,6 +429,7 @@ static int tl_file_fill(tl_file *f) {
 			TL_WAIT_FD(f->fd, POLLIN);
 			continue;
 		}
+		if (r < 0) f->rerr = errno ? errno : EIO;
 		f->eof = 1;
 		return 0;
 	}

@@ -86,6 +86,7 @@ type gen struct {
 	loops   []*loopLabels // enclosing loops, innermost last
 	text    bool          // the program uses texts or files (text.go)
 	net     bool          // the program uses sockets or directories (net.go)
+	bin     bool          // the program reads or writes bytes, or seeks (binio.go)
 	tls     bool          // ... and TLS (tls.go: OpenSSL, -lssl -lcrypto)
 	float   bool          // the program converts or prints floats (float.go)
 	f32     bool          // ... and f32s
@@ -979,12 +980,12 @@ func (g *gen) expr0(e syntax.Expr) string {
 			if e.RTCheck {
 				return "((int64_t)" + g.checkedIndex(e) + ")"
 			}
-			return fmt.Sprintf("((int64_t)%s.data[%s])", g.expr(e.Arr), g.expr(e.Idx))
+			return fmt.Sprintf("((int64_t)%s)", g.elemAt(e.Arr, e.Idx))
 		}
 		if e.RTCheck {
 			return g.checkedIndex(e) // gradual.go
 		}
-		return fmt.Sprintf("%s.data[%s]", g.expr(e.Arr), g.expr(e.Idx))
+		return g.elemAt(e.Arr, e.Idx)
 	case *syntax.IfE:
 		c := g.expr(e.Cond)
 		if e.RT.Kind == syntax.RUnit {
@@ -1227,13 +1228,37 @@ func (g *gen) stmt(b *strings.Builder, s syntax.Stmt) {
 			g.checkedStore(b, s) // gradual.go
 			return
 		}
-		fmt.Fprintf(b, "%s.data[%s] = %s; ", g.expr(s.Arr), g.expr(s.Idx), g.expr(s.Val))
+		fmt.Fprintf(b, "%s = %s; ", g.elemAt(s.Arr, s.Idx), g.expr(s.Val))
 	case *syntax.ExprS:
 		if c, ok := s.X.(*syntax.CallE); ok && c.Erased {
 			return
 		}
 		fmt.Fprintf(b, "(void)%s; ", g.expr(s.X))
 	}
+}
+
+// elemAt is the C place of element idx of arr, whose index is proved.
+//
+// For bytes (texts and arr(u8)), 'b[at + 3]' names the address of b[at]
+// first. gcc joins the byte reads or writes of a number (b[at], b[at +
+// 1], ...) into one load or store only when their addresses are one
+// pointer plus constants, and written as b.data[at + 3] it folds each
+// into b.data plus an index of its own. (clang joins both forms.)
+func (g *gen) elemAt(arr, idx syntax.Expr) string {
+	a := g.expr(arr)
+	if bin, ok := idx.(*syntax.BinE); ok && bin.Op == "+" && isByteArr(arr.Info().RT) {
+		if k, ok := bin.R.(*syntax.IntE); ok && k.Val > 0 && k.Val < 64 {
+			g.counter++
+			n := g.counter
+			return fmt.Sprintf("(*({ uint8_t *p_%d = %s.data + (%s); p_%d + %d; }))", n, a, g.expr(bin.L), n, k.Val)
+		}
+	}
+	return fmt.Sprintf("%s.data[%s]", a, g.expr(idx))
+}
+
+// isByteArr tells whether t is stored as bytes: a text or an arr(u8).
+func isByteArr(t *syntax.RType) bool {
+	return isTextRT(t) || t != nil && t.Kind == syntax.RArr && t.Elem != nil && t.Elem.Name == "u8" && narrowed(t.Elem)
 }
 
 // match switches on the tag; the checker proved that the listed arms
@@ -1466,6 +1491,9 @@ func (g *gen) call(e *syntax.CallE) string {
 	if netBuiltins[e.Name] {
 		return g.netCall(e, args) // net.go
 	}
+	if binBuiltins[e.Name] {
+		return g.binCall(e, args) // binio.go
+	}
 	if fixedBuiltins[e.Name] {
 		return fixedCall(e, args) // fixed.go
 	}
@@ -1605,7 +1633,7 @@ func (g *gen) call(e *syntax.CallE) string {
 			return fmt.Sprintf("({ char b_%d[24]; snprintf(b_%d, sizeof b_%d, \"%%\" PRIu64, (uint64_t)(%s)); %sstr(b_%d); })", g.counter, g.counter, g.counter, args[0], p, g.counter)
 		case syntax.RArr:
 			p += "text"
-			if isFmt(e.Args[0]) { // a temporary: freed after printing
+			if isTempText(e.Args[0]) { // a temporary: freed after printing
 				g.counter++
 				return fmt.Sprintf("({ tl_text p_%d = %s; tl_unit r_%d = %s(p_%d); free(p_%d.data); r_%d; })",
 					g.counter, args[0], g.counter, p, g.counter, g.counter, g.counter)

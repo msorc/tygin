@@ -291,8 +291,10 @@ static long tl_tls_read(tl_file *f, void *p, long n, int64_t at) {
 		size_t got = 0;
 		ERR_clear_error();
 		if (SSL_read_ex(f->ssl, p, (size_t)n, &got) == 1) return (long)got;
-		int k = tl_tls_wait(f, SSL_get_error(f->ssl, 0), at);
+		int why = SSL_get_error(f->ssl, 0), k = tl_tls_wait(f, why, at);
 		if (k == 1) {
+			/* no close_notify: cut off, or an error */
+			if (why != SSL_ERROR_ZERO_RETURN) f->rerr = EPROTO;
 			ERR_clear_error();
 			return 0;
 		}

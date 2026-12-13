@@ -133,12 +133,14 @@ fn main() {
   5 bytes, `{name:<8}` pads on the right) and, for floats, a precision
   (`{x:.3}`, as C's `%.3f`; at most 100). Without a precision a float
   shows its shortest round-trip digits, as `print`.
-- **Printing directly:** `print`, `println` and `write_text` take an
-  f-text as a temporary and free it after the call, so
-  `println(f"total {n}")` needs no `let`. Anywhere else a temporary text
-  is a leak, so an f-text must be bound with `let` (or returned) and
-  freed: `open_read(f"{dir}/x")` is rejected ("this temporary text would
-  be leaked"); bind it first.
+- **Printing directly:** `print`, `println`, `write_text` and `send_to`
+  take an f-text as a temporary and free it after the call, so
+  `println(f"total {n}")` needs no `let`. The same goes for any call
+  that returns a text: `println(int_to_text(x))`, `write_text(f,
+  bytes_to_text(b))`. Anywhere else a temporary text is a leak, so it
+  must be bound with `let` (or returned) and freed:
+  `open_read(f"{dir}/x")` is rejected ("this temporary text would be
+  leaked"); bind it first.
 
 See [`examples/format.tgn`](../../examples/format.tgn).
 
@@ -209,7 +211,11 @@ handled, and the file exists only inside the `Opened` arm.
 | `open_read(path)` | `opened` | `path` is a str or a (borrowed) text |
 | `open_write(path)` | `opened` | creates the file or truncates it (mode 0666 before the umask) |
 | `read_line_from(f)` | `line` | like `read_line`, buffered per file |
-| `read_text(f, max)` | `chunk(max)` | the next bytes of a file (`Data(t)`, `1 <= len(t) <= max`; `Closed` at the end), for binary data such as `std/tz` reads; bytes buffered by `read_line_from` come first |
+| `read_text(f, max)` | `chunk(max)` | the next bytes of a file (`Data(t)`, `1 <= len(t) <= max`; `Closed` at the end), for any data; bytes buffered by `read_line_from` come first |
+| `read_bytes(f, a, i, j)` | `bytes_read(j - i)` | one read into `a[i..j]` of an `arr(u8)`, see [below](#bytes-and-positions) |
+| `write_bytes(f, a)`, `write_bytes(f, a, i, j)` | `bool` | like `write_text`, for an `arr(u8)` or its part `a[i..j]` |
+| `seek_file(f, pos)` | `bool` | goes to byte `pos` of the file |
+| `file_pos(f)`, `file_size(f)` | `int` | where the next read or write happens; the size now; `-1` if there is none |
 | `write_text(f, x)` | `bool` | writes the str or text `x` into the file's buffer; `false` if a write failed |
 | `flush(f)` | `bool` | writes the buffer out now; `false` if a write failed |
 | `close_file(f)` | `bool` | flushes, then uses up `f`; `false` if a write or `close` failed |
@@ -217,8 +223,9 @@ handled, and the file exists only inside the `Opened` arm.
 | `process_id()` | `int` | the process id (`>= 1`), for names of temporary files |
 
 Errors are values, never runtime checks: a failed open is `OpenFailed`,
-a failed read ends the lines (`Eof`), and a failed write or close
-returns `false`.
+a failed read ends the lines (`Eof`) or the data (`Closed`), and a
+failed write or close returns `false`. `read_bytes` tells a failed read
+from the end, also after `Eof` or `Closed`.
 
 ### Buffered writes
 
@@ -286,6 +293,182 @@ from a pipe or FIFO that has no data yet, or a write into a full one,
 parks the task on the poller and its worker runs other tasks. Regular
 files are always "ready" to the kernel: their reads and writes may
 block the worker for the duration of the disk access.
+
+### Bytes and positions
+
+`read_bytes` and `write_bytes` move bytes between a file (or a `conn`)
+and an `arr(u8, n)` without a text in between. A write needs
+`0 <= i <= j <= n`. A read needs `0 <= i < j <= n` and gives
+
+```
+enum bytes_read(max: int) { ReadFailed(code: int), ReadEnd, ReadSome(count: int(n)) where 1 <= n && n <= max }
+```
+
+- `ReadSome(k)`: `k` bytes are now in `a[i..i + k]`. Like `read_text`
+  it is one read, so `k` may be less than there was room for (a pipe, a
+  connection, the last piece of a file); `read_full` of
+  [`std/files`](#whole-files-stdfiles) reads on until the part is full.
+- `ReadEnd`: the end of the file, or the peer closed the connection.
+- `ReadFailed(code)`: the errno, such as 21 for a directory.
+
+The end and an error stick: later reads say the same until a
+`seek_file`. A read changes the array, so the checker forgets what
+`a[i..j]` held, in loops and in callers too; the elements outside
+`a[i..j]` are known to stay, and the invariant of a record that holds the
+array is proved again. Small reads go through the file's 4 KiB read
+buffer, so reading a file number by number is not one system call each.
+
+`seek_file(f, pos)` takes a position from the start of the file (`pos >= 0`
+is proved) and works in both directions. Before it moves, what was
+written goes out at the old place; what was read ahead is dropped. It
+returns `false` if that write failed or if `f` has no positions (a pipe, a
+terminal). A seek past the end is allowed: a read there gives `ReadEnd`,
+and a write leaves a gap of zeros. `file_pos(f)` and `file_size(f)` count
+what is still in the buffers, and `-1` stands for "none": a pipe has no
+position, and only regular files have a size. To go to the end, seek to
+`file_size(f)` after testing it.
+
+```tygin
+// Writes the squares below n, with their count in front: it is filled
+// in at the end.
+fn write_squares(f: &file, n: u8) -> bool {
+  let b = arr_new[T = u8](1, 0);
+  var ok = write_bytes(f, b);
+  var count = 0;
+  for i in 0..n invariant 0 <= count && count <= i {
+    if i < 16 {
+      b[0] = i * i;
+      ok = write_bytes(f, b) && ok;
+      count = count + 1;
+    }
+  }
+  b[0] = count;
+  ok = seek_file(f, 0) && write_bytes(f, b) && ok;
+  free(b);
+  ok
+}
+
+fn main() {
+  let path = f"/tmp/tygin_doc_bytes_{process_id()}";
+  match open_write(path) {
+    OpenFailed(code) => println(code),
+    Opened(f) => {
+      println(write_squares(f, 10));  // true
+      println(file_size(f));          // 11
+      close_file(f);
+    }
+  }
+  match open_read(path) {
+    OpenFailed(code) => println(code),
+    Opened(f) => {
+      let b = arr_new[T = u8](100, 7);
+      match read_bytes(f, b, 10, 100) {
+        ReadSome(k) => println(f"{k} bytes, {b[10]} squares, the last is {b[9 + k]}"),
+        ReadEnd => println("empty"),
+        ReadFailed(code) => println(f"errno {code}"),
+      }
+      assert b[9] == 7;  // outside the part that was read
+      free(b);
+      close_file(f);
+    }
+  }
+  remove_file(path);
+  free(path);
+}
+```
+
+Files are opened for reading or for writing, not for both, and
+`open_write` empties the file: there is no way yet to change a few bytes
+of an existing file or to append to one.
+
+### Whole files: `std/files`
+
+`import "std/files"` reads a file up to a limit and says what went
+wrong:
+
+| Function | Result |
+|---|---|
+| `read_file(path, max)` | `result[text, file_error]`: the bytes as a text, `len(t) <= max` known |
+| `read_file_bytes(path, max)` | the same as an `arr(u8)` (one copy more) |
+| `read_rest(f, max)` | what is left of an open file, as a text |
+| `read_full(f, b, i, j)` | `(k, code)`: fills `b[i..j]` unless the file ends first; `k < j - i` with `code == 0` is the end, else `code` is the errno |
+
+```
+enum file_error { FileNotOpened(code: int), FileTooBig, FileNotRead(code: int) }
+```
+
+At most `max + 1` bytes are read, so a file that never ends (`/dev/zero`)
+is `FileTooBig`. The size of the file is not asked for, so pipes and
+files in `/proc` work too.
+
+### Numbers as bytes: `std/bytes`
+
+`import "std/bytes"` has the fixed-width numbers of binary formats:
+
+| Function | Meaning |
+|---|---|
+| `put_u32le(b, at, x)` | writes `x` into `b[at..at + 4]` of an `arr(u8, n)` |
+| `get_u32le(b, at)` | reads it from an `arr(u8, n)` |
+| `text_u32le(t, at)` | reads it from a `text(n)` |
+| `next_u32le(t, p)` | `(x, q)`: reads it from untrusted input at `p`, and the position after it, or `-1` |
+
+The same four exist for `u16`, `u32`, `u64`, `i16`, `i32` and `i64` (any
+`int`) with `le` (little-endian) or `be` (big-endian), and for `f32le`
+and `f64le`. `next_u8(t, p)` reads a byte and `next_skip(t, p, k)` steps
+over `k`.
+
+For `put`, `get` and `text` the place is proved: `0 <= at && at + 4 <= n`.
+Contracts name the number in the contents `s` at `at` by a spec fn:
+`le16(s, at)`, `le32`, `le64`, `be16`, `be32`, `be64`, for signed numbers
+`wrap_i16(le16(s, at))`, `wrap_i32(..)` and `signed64(..)`, for floats
+`f32_from_bits(le32(s, at))` and `float_from_bits(le64(s, at))`. A put
+states that the number is there and that every other byte is what it
+was, a get that it returns that number. So a get after a put gives the
+value back, also after puts elsewhere. Floats come back equal, or NaN for
+NaN; that every bit of a NaN survives is tested, not proved.
+
+The `next_` functions take any position in `-1..n`. Past the end they
+give 0 and `-1`, and `-1` stays `-1`, so a parser reads a group of fields
+and then tests once:
+
+```tygin
+import "std/bytes"
+
+// Prints the width and height in the first bytes of a PNG file.
+fn print_size(t: &text(n)) {
+  let (magic, p1) = next_u64be(t, 0);
+  let p2 = next_skip(t, p1, 8);  // the length and name of the first chunk
+  let (w, p3) = next_u32be(t, p2);
+  let (h, p4) = next_u32be(t, p3);
+  if p4 < 0 || magic != 0x8950_4e47_0d0a_1a0a {
+    println("not a PNG file");
+  } else {
+    println(f"{w} x {h}");
+  }
+}
+
+fn main() {
+  let b = arr_new[T = u8](24, 0);
+  put_u64be(b, 0, 0x8950_4e47_0d0a_1a0a);
+  put_u32be(b, 16, 640);
+  put_u32be(b, 20, 480);
+  let w = get_u32be(b, 16);
+  assert w == 640;  // the put at 20 did not touch it
+  let t = bytes_to_text(b);
+  print_size(t);  // 640 x 480
+  let cut = slice(t, 0, 23);
+  print_size(cut);  // not a PNG file
+  free(cut);
+  free(t);
+  free(b);
+}
+```
+
+In a loop, `-1 <= p && p <= n` belongs in the invariant. In the compiled
+program each put and get is one load or store (with a byte swap for the
+other byte order).
+See [`examples/bytes.tgn`](../../examples/bytes.tgn), and
+[`apps/mesh_stl.tgn`](../../apps/mesh_stl.tgn) for a whole file format.
 
 ## Directories
 
@@ -403,8 +586,8 @@ fn main() {
 
 ## Built-in enums
 
-`line`, `opened`, `maybe_int`, `env`, `listing` and `entries` (and their variants `Eof`, `Line`,
-`OpenFailed`, `Opened`, `NotInt`, `IsInt`, `Unset`, `Set`, `ListFailed`,
+`line`, `opened`, `bytes_read`, `maybe_int`, `env`, `listing` and `entries` (and their variants `Eof`, `Line`,
+`OpenFailed`, `Opened`, `ReadFailed`, `ReadEnd`, `ReadSome`, `NotInt`, `IsInt`, `Unset`, `Set`, `ListFailed`,
 `Listed`, `NoEntry`, `Entry`; the socket enums are in
 [Networking](network.md)) are declared only in programs
 that use them: a call to a built-in that returns one, or a use of one of
@@ -449,7 +632,7 @@ Each result is owned and must be freed.
   The other collections take `Copy` elements only. Type parameters can stand for texts elsewhere:
   `option[text]`, `result[text, E]`, `id(t)` with `fn id[T: type](x: T) -> T`
   (see [Generics](generics.md)).
-- Files are opened by path only; there is no seek and no binary read
-  (`file_info` gives size, kind and modification time, nothing else:
-  no permissions or owner). A read error looks like the
-  end of the file.
+- Files are opened by path only, for reading or for writing from empty:
+  not for both, and not to append. `file_info` gives size, kind and
+  modification time, nothing else: no permissions or owner. After `Eof`
+  or `Closed`, only `read_bytes` tells an error from the end of the file.

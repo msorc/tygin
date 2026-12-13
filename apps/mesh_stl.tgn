@@ -11,6 +11,8 @@
 import "std/vec3f"
 import "std/mat4f"
 import "std/hashmap"
+import "std/bytes"
+import "std/files"
 
 // ---- The mesh ----
 
@@ -200,26 +202,12 @@ fn is_closed(m: &mesh(nv, ni)) -> bool requires nv <= 0x7fff_ffff {
 
 // ---- Binary STL: 80 bytes of header, a u32 count, 50 bytes a triangle ----
 
-// The little-endian u32 at s[at].
-spec fn le32(s: seq(int), at: int) -> int =
-  s[at] + 256 * s[at + 1] + 65536 * s[at + 2] + 16777216 * s[at + 3]
-
-fn put_u32(buf: &arr(u8, n), at: int, x: u32)
-  requires 0 <= at && at + 4 <= n
-  ensures le32(buf[0..n], at) == x
-{
-  buf[at] = wrap_u8(x);
-  buf[at + 1] = wrap_u8(x / 256);
-  buf[at + 2] = wrap_u8(x / 65536);
-  buf[at + 3] = wrap_u8(x / 16777216);
-}
-
 fn put_vec(buf: &arr(u8, n), at: int, v: vec3f)
   requires 0 <= at && at + 12 <= n
 {
-  put_u32(buf, at, f32_bits(v.x));
-  put_u32(buf, at + 4, f32_bits(v.y));
-  put_u32(buf, at + 8, f32_bits(v.z));
+  put_f32le(buf, at, v.x);
+  put_f32le(buf, at + 4, v.y);
+  put_f32le(buf, at + 8, v.z);
 }
 
 // The whole file. Its size is in the type, its count in the ensures; the
@@ -241,25 +229,21 @@ fn stl_bytes(m: &mesh(nv, ni)) -> (buf: arr(u8, 84 + 50 * (ni / 3)))
       put_vec(buf, at + 12 + 12 * c, corner(m, t, c));
     }
   }
-  put_u32(buf, 80, nt);
+  put_u32le(buf, 80, nt);
   buf
 }
 
 enum stl_error {
   CannotOpen(code: int),
+  CannotRead(code: int),
   TooShort(size: int),                   // no room for the header
   WrongSize(size: int, triangles: int),  // the count does not fit the size
   TooBig,
   NotFinite(triangle: int),
 }
 
-fn get_u32(s: &text(n), at: int) -> (r: u32)
-  requires 0 <= at && at + 4 <= n
-  ensures r == le32(s[0..n], at)
-= s[at] + 256 * s[at + 1] + 65536 * s[at + 2] + 16777216 * s[at + 3]
-
 fn get_vec(s: &text(n), at: int) -> vec3f requires 0 <= at && at + 12 <= n =
-  vec3f_new(f32_from_bits(get_u32(s, at)), f32_from_bits(get_u32(s, at + 4)), f32_from_bits(get_u32(s, at + 8)))
+  vec3f_new(text_f32le(s, at), text_f32le(s, at + 4), text_f32le(s, at + 8))
 
 fn all_finite(v: vec3f) -> bool =
   is_finite(v.x) && is_finite(v.y) && is_finite(v.z)
@@ -273,7 +257,7 @@ fn stl_parse(s: &text(n)) -> (r: result[mesh, stl_error])
   if n < 84 {
     Err(TooShort(n))
   } else {
-    let nt = get_u32(s, 80);
+    let nt = text_u32le(s, 80);
     if n != 84 + 50 * nt {
       Err(WrongSize(n, nt))
     } else if nt > 0x5555_5555 {
@@ -308,59 +292,29 @@ fn stl_parse(s: &text(n)) -> (r: result[mesh, stl_error])
 
 // ---- Files ----
 
-// Files take texts, so the bytes are copied once more on the way out.
 fn stl_write(path: &text(k), m: &mesh(nv, ni)) -> bool {
-  let buf = stl_bytes(m);
-  let bytes = bytes_to_text(buf);
-  free(buf);
-  let ok = match open_write(path) {
+  match open_write(path) {
     OpenFailed(_) => false,
     Opened(f) => {
-      let wrote = write_text(f, bytes);
+      let buf = stl_bytes(m);
+      let wrote = write_bytes(f, buf);
+      free(buf);
       close_file(f) && wrote
     }
-  };
-  free(bytes);
-  ok
-}
-
-// The rest of f, at most about 'max' bytes; None if there is more.
-fn slurp(f: &file, max: int) -> option[text] {
-  var buf = text_of("");
-  var more = true;
-  while more && len(buf) <= max {
-    match read_text(f, 65536) {
-      Data(c) => {
-        buf = append_text(buf, c);
-        free(c);
-      }
-      Closed => {
-        more = false;
-      }
-    }
-  }
-  if more {
-    free(buf);
-    None
-  } else {
-    Some(buf)
   }
 }
 
 fn stl_read(path: &text(k)) -> result[mesh, stl_error] {
-  match open_read(path) {
-    OpenFailed(code) => Err(CannotOpen(code)),
-    Opened(f) => {
-      let all = slurp(f, 1_000_000_000);
-      close_file(f);
-      match all {
-        None => Err(TooBig),
-        Some(s) => {
-          let r = stl_parse(s);
-          free(s);
-          r
-        }
-      }
+  match read_file(path, 1_000_000_000) {
+    Ok(s) => {
+      let r = stl_parse(s);
+      free(s);
+      r
+    }
+    Err(e) => match e {
+      FileNotOpened(code) => Err(CannotOpen(code)),
+      FileNotRead(code) => Err(CannotRead(code)),
+      FileTooBig => Err(TooBig),
     }
   }
 }
@@ -527,7 +481,7 @@ test fn bad_input_is_rejected() {
   expect_eq(verdict(huge), 2);
   buf[80] = 12;
   buf[83] = 0;
-  put_u32(buf, 84 + 50 * 7 + 12, 0x7fc0_0000);  // a NaN in triangle 7
+  put_u32le(buf, 84 + 50 * 7 + 12, 0x7fc0_0000);  // a NaN in triangle 7
   let nan = bytes_to_text(buf);
   expect_eq(verdict(nan), 107);
   expect_eq(verdict(whole), 0);
@@ -556,7 +510,7 @@ fn verdict(s: &text(n)) -> int {
   }
 }
 
-test fn missing_file() {
+test fn unreadable_files() {
   let path = text_of("/nonexistent/tygin.stl");
   match stl_read(path) {
     Ok(m) => {
@@ -566,4 +520,13 @@ test fn missing_file() {
     Err(e) => expect(e == CannotOpen(2)),
   }
   free(path);
+  let dir = text_of("/tmp");
+  match stl_read(dir) {
+    Ok(m) => {
+      expect(false);
+      free(m);
+    }
+    Err(e) => expect(e == CannotRead(21)),  // EISDIR, not a short file
+  }
+  free(dir);
 }

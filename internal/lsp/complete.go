@@ -104,6 +104,8 @@ var completionBuiltins = map[string]string{
 	"close_conn": "close_conn(c)", "close_listener": "close_listener(l)", "close_udp": "close_udp(u)",
 	"read_text_within": "read_text_within(c, max, ms)", "wait_readable": "wait_readable(h, ms)", "bind_udp": "bind_udp(host, port)",
 	"send_to": "send_to(u, host, port, x)", "recv_from": "recv_from(u, max)", "list_dir": "list_dir(path)", "file_info": "file_info(path)", "file_exists": "file_exists(path)",
+	"write_bytes": "write_bytes(f, a, i, j)", "read_bytes": "read_bytes(f, a, i, j)",
+	"seek_file": "seek_file(f, pos)", "file_pos": "file_pos(f)", "file_size": "file_size(f)",
 	"make_dir": "make_dir(path)", "remove_dir": "remove_dir(path)",
 	"connect_tls": "connect_tls(host, port)", "connect_tls_ca": "connect_tls_ca(host, port, ca)",
 	"listen_tls": "listen_tls(host, port, cert, key)",

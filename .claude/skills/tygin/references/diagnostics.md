@@ -67,6 +67,8 @@ error: array index may be out of bounds
 | Message | Meaning | Usual fix |
 |---|---|---|
 | `array index may be out of bounds` | No proof that `0 <= i < len(a)` here | Loop bounds in the invariant, a guard `if`, or a `requires` |
+| `read_bytes may go outside the array` / `write_bytes may go outside the array` | `i`, `j` not proved within the array (a read needs `i < j`) | `requires`, or test `len(a)` first |
+| `a file position must be >= 0` | `seek_file(f, file_size(f))`: the size may be -1 | Bind it and test `>= 0` |
 | `array length may be negative` | `arr_new(n, v)` with `n` not known `>= 0` | Check `n` first; use `nat` parameters |
 | `slice bounds may be out of range` / `byte index may be out of bounds` | Same, for `slice` / texts | Prove `0 <= i <= j <= len(a)` / `0 <= i < len(t)` |
 | `the slice 'a[i..j]' may be out of bounds` | A spec slice needs `0 <= i <= j <= len(a)` where it is written | State the bounds in `requires`, or in a loop as an invariant written *before* the one with the slice |

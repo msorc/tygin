@@ -1,0 +1,20 @@
+// expect: cannot prove: b[2] == 7
+// read_bytes writes b[0..4], also when it is called in a function.
+fn fill(f: &file, b: &arr(u8, n)) requires n >= 4 {
+  match read_bytes(f, b, 0, 4) {
+    ReadSome(k) => println(k),
+    _ => println("nothing"),
+  }
+}
+
+fn g(f: &file) {
+  let b = arr_new[T = u8](8, 7);
+  match read_bytes(f, b, 0, 2) {
+    ReadSome(k) => println(k),
+    _ => println("nothing"),
+  }
+  assert b[2] == 7;  // outside b[0..2]: kept
+  fill(f, b);
+  assert b[2] == 7;
+  free(b);
+}

@@ -68,7 +68,7 @@ reference.
 
 | Page | What it covers |
 |---|---|
-| [Texts and files](language/text-and-files.md) | Owned strings `text(n)` with proved byte and slice bounds, `read_line`, linear `file` handles, failed opens as values, buffered writes and `flush`, directories (`list_dir`, `make_dir`, `remove_dir`) |
+| [Texts and files](language/text-and-files.md) | Owned strings `text(n)` with proved byte and slice bounds, `read_line`, linear `file` handles, failed opens as values, buffered writes and `flush`, directories (`list_dir`, `make_dir`, `remove_dir`), bytes to and from an `arr(u8)` (`read_bytes`, `write_bytes`), seeking, whole files (`std/files`) and numbers as bytes (`std/bytes`) |
 | [UTF-8](language/utf8.md) | `std/utf8`: decoding code points at byte offsets (proved in range, no surrogates or overlong forms), validating, counting, walking boundaries and encoding, with per-position specs and a proved round trip |
 | [Dates and times](language/time.md) | `std/time`: UTC dates whose validity (leap years included) is proved, Unix seconds to date and back with a proved round trip, weekdays, adding days, ISO 8601 formatting and parsing; `file_info` metadata is in Texts and files |
 | [JSON](language/json.md) | `std/json`: a verified parser with error positions, compact and pretty printers, accessors and the linear `json` value |

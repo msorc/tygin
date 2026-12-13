@@ -1350,18 +1350,44 @@ internally *is* a byte array, so every array rule (linearity, borrows,
 `var`, fields, joins, channels) applies without new code. Texts are
 immutable; literals made by `text_of` have known bytes. A `file` is a
 linear handle with no indices, so a forgotten close is a compile error.
-Operations that can fail return enums declared in Tygin source (`opened`,
-`line`, `maybe_int`) and added only to programs that use them, so every
-failure is handled where it happens, with no runtime checks beyond the OS
-calls. Interpolation `f"... {x} ..."` is a text built by appending the
-pieces; it parses to an ordinary call whose arguments are the holes, so
-the checker's borrow and leak rules apply unchanged, and only the print
-built-ins take one as a temporary and free it.
+Operations that can fail return enums declared in Tygin source
+(`opened`, `line`, `maybe_int`) and added only to programs that use
+them, so every failure is handled where it happens, with no runtime
+checks beyond the OS calls. Interpolation `f"... {x} ..."` is a text
+built by appending the pieces; it parses to an ordinary call whose
+arguments are the holes, so the checker's borrow and leak rules apply
+unchanged, and only `print`, `println`, `write_text` and `send_to` take
+one as a temporary and free it. They do so for any call that returns a
+text, not just an f-text: the generated code frees the argument whenever
+it is a call.
 
 File writes are buffered in the C support code; the buffer goes out
 when full, at `flush` and at `close_file`. Linearity makes this safe
 without an exit hook: a verified program closes every file it opens on
 every path, so only the runtime's error exits can drop buffered bytes.
+
+Bytes go to and from an `arr(u8)` without a text in between.
+`read_bytes(f, a, i, j)` is a write into `a` for the checker:
+`builtinWrites` names its array argument, so loops and callers forget
+the contents as for a user function (`computeWrites`), the elements
+outside `a[i..j]` are kept by a frame fact, and the invariant of a
+record that holds the array is proved again. Its result is a new enum,
+`bytes_read(max)`, not `chunk`: the count is an index, and an error has
+an arm of its own. The errno of a failed read sticks to the `tl_file`,
+so `read_bytes` also tells what ended a `read_text` loop; that is how
+`std/files` reports errors with no new text built-in. A seek writes the
+buffer out at the old place, drops what was read ahead and clears the
+end and the read error. Reads under 4 KiB go through the read buffer,
+larger ones straight into the array.
+
+`std/bytes` is plain Tygin: one spec fn per width and byte order over
+`seq(int)` (`le32(s, at)`), puts that state it and the frame, gets that
+return it. The 64-bit puts are proved as two 32-bit halves; as one sum
+of eight bytes the solver timed out. A C compiler joins byte accesses
+into one load or store only when it sees one base pointer and constant
+offsets, so `a[x + k]` with a small literal `k` in a byte array is
+emitted as "pointer to `a[x]`, plus `k`". With that gcc and clang at
+`-O2` compile every put and get to one load or store (and a byte swap).
 
 TCP sockets reuse the file handle: `conn` and `listener` are the same
 `TyFile` type with a kind, the same C `tl_file` (a descriptor and a read
@@ -1554,7 +1580,12 @@ C, so its bounds are stated on the extern fn).
 
 **Bits.** `float_bits` gives a fresh value, not a function of its static
 argument: the model has one zero, so a term would prove that `0.0` and
-`-0.0` have equal bits.
+`-0.0` have equal bits. The other way is a function:
+`float_from_bits(b)` is an uninterpreted function of `b` (equal bits
+give equal floats), and `float_bits(x)` gives a fresh `v` with
+`float_from_bits(v) == x`. So a float written as bytes and read back is
+proved to be the same value, and contracts may name it, without a claim
+about the bits of `0.0` or about which NaN it is.
 
 **Differences.** Each `-` also gets "both numbers and a result of 0
 means equal operands" (`floatSubFact`): the difference of two values of

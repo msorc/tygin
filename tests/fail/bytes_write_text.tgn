@@ -1,0 +1,2 @@
+// expect: 'write_bytes' expects an arr(u8), found text
+fn f(h: &file, t: &text(n)) -> bool = write_bytes(h, t)

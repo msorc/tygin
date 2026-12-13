@@ -421,11 +421,16 @@ See [Collections](language/collections.md),
   not by `slice`/`concat`). Only `text_of` literals and `append_byte`
   results have known contents, and an `arr(text, n)` knows only each
   element's length.
+- **Numbers as bytes** (`std/bytes`): a float read back is proved equal,
+  or NaN for NaN; that every bit of a NaN and the sign of zero survive
+  is tested, not proved. `put_i64..`/`get_i64..` state the value under
+  `in_int64(x)`, because proofs see an `int` parameter as unbounded.
+  What a file holds is never known to the checker.
 - An **f-text** has an unknown length and unknown bytes; only
-  `print`/`println`/`write_text` take one as a temporary (bind it with
-  `let` elsewhere), a hole is one expression (no `{x:?}`, no nested
-  f-text temporaries) and specs are only width, `<` and a float
-  precision.
+  `print`/`println`/`write_text`/`send_to` take one, or any other call
+  that returns a text, as a temporary (bind it with `let` elsewhere), a
+  hole is one expression (no `{x:?}`, no nested f-text temporaries) and
+  specs are only width, `<` and a float precision.
 
 ## Concurrency and I/O
 
@@ -454,11 +459,11 @@ See [Concurrency](language/concurrency.md),
   waits keeps its worker. Only `main` stays on one thread; a spawned task
   cannot be tied to a thread.
 - I/O is stdin, stdout, files opened by path, directories, TCP, TLS and
-  UDP sockets: no seek, permissions or owners, binary reads, connected
-  UDP sockets or multicast. TLS has no client certificates, ALPN,
-  session resumption, version/cipher choice or handshake timeout for
-  `connect_tls`, and is untested on macOS. A read error looks like
-  EOF/`Closed`.
+  UDP sockets: no permissions or owners, no opening for update or
+  append, no connected UDP sockets or multicast. TLS has no client
+  certificates, ALPN, session resumption, version/cipher choice or
+  handshake timeout for `connect_tls`, and is untested on macOS. A read
+  error looks like EOF/`Closed`, except to `read_bytes`.
 - Regular-file reads and writes in tasks run on the worker (the kernel
   reports them always ready); name resolution blocks the worker; a
   blocking C call blocks its worker. stdout stays blocking (shared with

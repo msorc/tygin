@@ -180,6 +180,18 @@ func IsFloatOp(op string) bool {
 var FloatCalls = map[string]bool{
 	"sqrt": true, "fabs": true, "floor": true, "ceil": true, "round": true,
 	"to_float": true, "to_f32": true, "to_int": true, "is_nan": true, "is_finite": true,
+	"float_from_bits": true, "f32_from_bits": true,
+}
+
+// FloatFromBits is the float (an f32 with w32) that the bits b store: an
+// uninterpreted function of b. Equal bits give equal floats; the model
+// has one zero and one NaN, which several bit patterns store, so nothing
+// is said of the way back.
+func FloatFromBits(b Term, w32 bool) Term {
+	if w32 {
+		return &UF{Name: "tgf32_from_bits", Display: "f32_from_bits", ArgSorts: []Sort{SInt}, Ret: SF32, Args: []Term{b}}
+	}
+	return &UF{Name: "tgf_from_bits", Display: "float_from_bits", ArgSorts: []Sort{SInt}, Ret: SFloat, Args: []Term{b}}
 }
 
 // FBin builds x op y for op one of + - * / < <= > >= == != on floats.

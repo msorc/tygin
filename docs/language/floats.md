@@ -398,8 +398,13 @@ survives the round trip, NaNs included. Binary formats (STL, glTF,
 network packets) store floats this way; `put_f32` in
 [`examples/math.tgn`](../../examples/math.tgn) writes one as bytes.
 
-Nothing is known of the results but their range: `0.0 == -0.0` although
-their bits differ, so equal floats do not mean equal bits.
+Of the bits only the range and the way back are known:
+`f32_from_bits(f32_bits(x)) == x` is proved for an `x` that is not NaN,
+and equal bits give equal floats. `0.0 == -0.0` although their bits
+differ, so equal floats do not mean equal bits. `float_from_bits` and
+`f32_from_bits` may stand in contracts, `float_bits` and `f32_bits` may
+not. [`std/bytes`](text-and-files.md#numbers-as-bytes-stdbytes) writes
+and reads floats in files.
 
 ## Time and randomness
 

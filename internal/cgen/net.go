@@ -88,7 +88,7 @@ func (g *gen) netCall(e *syntax.CallE, args []string) string {
 			fmt.Sprintf("tl_bind_udp(%s, %s, &h_%d)", cstr(e.Args[0], args[0]), args[1], n))
 	case "send_to":
 		host := cstr(e.Args[1], args[1])
-		if isFmt(e.Args[3]) { // a temporary: freed after the send
+		if isTempText(e.Args[3]) { // a temporary: freed after the send
 			return fmt.Sprintf("({ tl_text w_%d = %s; bool r_%d = tl_send_to(%s, %s, %s, w_%d.data, w_%d.len); free(w_%d.data); r_%d; })",
 				n, args[3], n, args[0], host, args[2], n, n, n, n)
 		}
@@ -306,6 +306,7 @@ static int tl_read_text_until(tl_file *f, int64_t max, int64_t at, tl_text *out)
 			}
 			continue;
 		}
+		if (r < 0) f->rerr = errno ? errno : EIO;
 		f->eof = 1;
 		free(t.data);
 		return 0;

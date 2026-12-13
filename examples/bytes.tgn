@@ -1,0 +1,566 @@
+// Binary files: numbers as bytes (std/bytes), bytes to and from files
+// without a text in between, seeking, and reading input that is not
+// trusted. The format is a made-up one for GPS tracks:
+//
+//   "TRK1", u32 count, then count times: u32 time, f32 x, f32 y
+//
+// Proved: every number is written and read inside its buffer, and what
+// put_... wrote is what get_... gives. Tested: the files.
+import "std/bytes"
+import "std/files"
+
+// ---- Numbers in a buffer ----
+
+// Puts side by side do not disturb each other: both values are known.
+fn header(b: &arr(u8, n), count: u32)
+  requires n >= 8
+  ensures be32(b[0..n], 0) == 0x5452_4b31 && le32(b[0..n], 4) == count
+{
+  put_u32be(b, 0, 0x5452_4b31);  // the letters TRK1
+  put_u32le(b, 4, count);
+}
+
+fn x_at(i: int) -> f32 = to_f32(i) / 2.0f32
+
+// Point i of the track, 12 bytes at at.
+fn put_point(b: &arr(u8, n), at: int, i: u32)
+  requires 0 <= at && at + 12 <= n
+{
+  put_u32le(b, at, i);
+  put_f32le(b, at + 4, x_at(i));
+  put_f32le(b, at + 8, -x_at(i));
+}
+
+// ---- Writing: the count is known only at the end ----
+
+// Writes points until the time is stop, 100 at a time, then goes back and
+// fills in the count. False if any write failed.
+fn write_track(f: &file, stop: u32) -> bool {
+  let b = arr_new[T = u8](1200, 0);
+  header(b, 0);
+  var ok = write_bytes(f, b, 0, 8);
+  var i = 0;
+  while i < stop invariant 0 <= i && i <= stop decreases stop - i {
+    let k = if stop - i < 100 { stop - i } else { 100 };
+    for j in 0..k {
+      put_point(b, 12 * j, i + j);
+    }
+    ok = write_bytes(f, b, 0, 12 * k) && ok;
+    i = i + k;
+  }
+  header(b, stop);
+  ok = seek_file(f, 4) && write_bytes(f, b, 4, 8) && ok;
+  free(b);
+  ok
+}
+
+// ---- Reading: nothing about the file is trusted ----
+
+enum track_error { NotATrack, CutOff(points: int) }
+
+// The sum of the x of all points. next_... gives the number and the
+// position after it, -1 past the end; a -1 stays -1, so one test is
+// enough for a whole point.
+fn sum_x(t: &text(n)) -> result[float, track_error] {
+  let (magic, p1) = next_u32be(t, 0);
+  let (count, p2) = next_u32le(t, p1);
+  if p2 < 0 || magic != 0x5452_4b31 {
+    Err(NotATrack)
+  } else {
+    var p = p2;
+    var sum = 0.0;
+    var i = 0;
+    while i < count && p >= 0
+      invariant 0 <= i && i <= count && -1 <= p && p <= n
+      decreases count - i
+    {
+      let (time, q1) = next_u32le(t, p);
+      let (x, q2) = next_f32le(t, q1);
+      let (y, q3) = next_f32le(t, q2);
+      if q3 >= 0 {
+        sum = sum + to_float(x);
+        i = i + 1;
+        p = q3;
+      } else {
+        p = -1;
+        break;
+      }
+    }
+    if i == count { Ok(sum) } else { Err(CutOff(i)) }
+  }
+}
+
+// The time of point i, read from its place in the file; -1 if it is
+// not there.
+fn time_at(f: &file, i: int) -> int
+  requires 0 <= i && i <= 0xffff_ffff
+{
+  let b = arr_new[T = u8](4, 0);
+  var time = -1;
+  if seek_file(f, 8 + 12 * i) {
+    let (k, _) = read_full(f, b, 0, 4);
+    if k == 4 {
+      time = get_u32le(b, 0);
+    }
+  }
+  free(b);
+  time
+}
+
+fn temp(name: str) -> text = f"/tmp/tygin_{name}_{process_id()}"
+
+fn main() {
+  let b = arr_new[T = u8](8, 0);
+  header(b, 1000);
+  let count = get_u32le(b, 4);
+  assert count == 1000;  // known before it runs
+  println(count);
+  free(b);
+  let path = temp("track");
+  match open_write(path) {
+    OpenFailed(code) => println(f"cannot write, errno {code}"),
+    Opened(f) => {
+      println(f"written: {write_track(f, 1000)}");
+      println(f"at {file_pos(f)} of {file_size(f)}");
+      close_file(f);
+    }
+  }
+  match read_file(path, 1_000_000) {
+    Ok(t) => {
+      println(f"{len(t)} bytes, sum {sum_x(t)}");
+      let cut = slice(t, 0, if len(t) < 500 { len(t) } else { 500 });
+      println(sum_x(cut));
+      free(cut);
+      free(t);
+    }
+    Err(e) => println(e),
+  }
+  match open_read(path) {
+    OpenFailed(code) => println(f"cannot read, errno {code}"),
+    Opened(f) => {
+      println(time_at(f, 777));
+      println(time_at(f, 5));
+      println(time_at(f, 1000));  // past the end
+      close_file(f);
+    }
+  }
+  println(read_kind(path, 100));
+  remove_file(path);
+  println(read_kind(path, 100));
+  free(path);
+}
+
+// How reading a file goes: 0 fine, 1 not opened, 2 too big, 3 not read.
+fn read_kind(path: &text(n), max: nat) -> int {
+  match read_file(path, max) {
+    Ok(t) => {
+      free(t);
+      0
+    }
+    Err(e) => match e {
+      FileNotOpened(_) => 1,
+      FileTooBig => 2,
+      FileNotRead(_) => 3,
+    }
+  }
+}
+
+// ---- Tests ----
+
+// Every width at its ends, next to bytes that must stay.
+test fn integers_come_back() {
+  let b = arr_new[T = u8](40, 0xaa);
+  put_u16le(b, 1, 0xfffe);
+  put_u16be(b, 3, 0xfffe);
+  expect_eq(b[1], 0xfe);
+  expect_eq(b[3], 0xff);
+  expect_eq(get_u16le(b, 1) + get_u16be(b, 3), 2 * 0xfffe);
+  put_i16le(b, 5, -32768);
+  put_i16be(b, 7, -2);
+  expect_eq(get_i16le(b, 5), -32768);
+  expect_eq(get_i16be(b, 7), -2);
+  put_u32le(b, 9, 0xffff_fffe);
+  put_u32be(b, 13, 0x0102_0304);
+  expect_eq(get_u32le(b, 9), 0xffff_fffe);
+  expect_eq(get_u32be(b, 13), 0x0102_0304);
+  expect_eq(get_u32le(b, 13), 0x0403_0201);
+  put_i32le(b, 17, -2147483648);
+  put_i32be(b, 21, 2147483647);
+  expect_eq(get_i32le(b, 17), -2147483648);
+  expect_eq(get_i32be(b, 21), 2147483647);
+  // Proved as well: no put disturbed another one's bytes.
+  assert le32(b[0..40], 9) == 0xffff_fffe && be16(b[0..40], 3) == 0xfffe;
+  expect_eq(b[0], 0xaa);
+  expect_eq(b[25], 0xaa);
+  free(b);
+}
+
+test fn wide_integers_come_back() {
+  let b = arr_new[T = u8](18, 0xaa);
+  put_u64le(b, 1, 0xffff_ffff_ffff_fffe);
+  put_u64be(b, 9, 0x0102_0304_0506_0708);
+  let x = get_u64le(b, 1);
+  let y = get_u64be(b, 9);
+  assert x == 0xffff_ffff_ffff_fffe && y == 0x0102_0304_0506_0708;
+  expect_eq(x, 0xffff_ffff_ffff_fffe);
+  expect_eq(y, 0x0102_0304_0506_0708);
+  expect_eq(b[1], 0xfe);
+  expect_eq(b[9], 1);
+  expect_eq(get_u64le(b, 9), 0x0807_0605_0403_0201);
+  let low = -9223372036854775807 - 1;
+  put_i64le(b, 1, low);
+  put_i64be(b, 9, -2);
+  expect_eq(get_i64le(b, 1), low);
+  expect_eq(b[8], 0x80);
+  expect_eq(get_i64be(b, 9), -2);
+  expect_eq(b[16], 0xfe);
+  put_i64be(b, 9, 9223372036854775807);
+  expect_eq(get_i64be(b, 9), 9223372036854775807);
+  expect_eq(b[0], 0xaa);
+  expect_eq(b[17], 0xaa);
+  free(b);
+}
+
+test fn floats_keep_every_bit() {
+  let b = arr_new[T = u8](12, 0);
+  put_f32le(b, 0, 1.5f32);
+  let x = get_f32le(b, 0);
+  assert x == 1.5f32;
+  expect_eq(x, 1.5f32);
+  expect_eq(get_u32le(b, 0), 0x3fc0_0000);
+  put_f64le(b, 4, -0.1);
+  let y = get_f64le(b, 4);
+  assert y == -0.1 && x == 1.5f32;
+  expect_eq(y, -0.1);
+  free(b);
+  keeps_bits(0x8000_0000);  // -0.0
+  keeps_bits(0x7f80_0000);  // an infinity
+  keeps_bits(1);            // the smallest f32
+  keeps_bits(0x7fc1_2345);  // a NaN with a payload
+  keeps_bits(0x7f81_2345);  // a signalling one
+  keeps_bits(0xffff_ffff);
+}
+
+fn keeps_bits(bits: u32) {
+  let b = arr_new[T = u8](12, 0);
+  put_f32le(b, 0, f32_from_bits(bits));
+  expect_eq(get_u32le(b, 0), bits);
+  expect_eq(f32_bits(get_f32le(b, 0)), bits);
+  let wide = (to_u64(bits) << 32) | 0xdead_beef;
+  put_f64le(b, 4, float_from_bits(wide));
+  expect_eq(get_u64le(b, 4), wide);
+  expect_eq(float_bits(get_f64le(b, 4)), wide);
+  free(b);
+}
+
+// The getters of texts and the checked reader agree with those of arrays.
+test fn texts_read_the_same() {
+  let b = arr_new[T = u8](33, 0);
+  for i in 0..33 {
+    b[i] = wrap_u8(151 * i + 200);
+  }
+  let t = bytes_to_text(b);
+  expect_eq(text_u16le(t, 1), get_u16le(b, 1));
+  expect_eq(text_u16be(t, 1), get_u16be(b, 1));
+  expect_eq(text_i16le(t, 1), get_i16le(b, 1));
+  expect_eq(text_i16be(t, 1), get_i16be(b, 1));
+  expect_eq(text_i32le(t, 1), get_i32le(b, 1));
+  expect_eq(text_i32be(t, 1), get_i32be(b, 1));
+  expect_eq(text_u64be(t, 25), get_u64be(b, 25));
+  expect_eq(text_i64le(t, 25), get_i64le(b, 25));
+  expect_eq(float_bits(text_f64le(t, 25)), get_u64le(b, 25));
+  let (x1, p1) = next_u8(t, 0);
+  let (x2, p2) = next_i16be(t, p1);
+  let (x3, p3) = next_i32le(t, p2);
+  let (x4, p4) = next_u64be(t, p3);
+  let p5 = next_skip(t, p4, 10);
+  let (x6, p6) = next_i64le(t, p5);
+  expect_eq(p6, 33);  // 1 + 2 + 4 + 8 + 10 + 8: all of it
+  expect_eq(x1, b[0]);
+  expect_eq(x2, get_i16be(b, 1));
+  expect_eq(x3, get_i32le(b, 3));
+  expect_eq(x4, get_u64be(b, 7));
+  expect_eq(x6, get_i64le(b, 25));
+  // At the end and past it: -1, and it stays -1.
+  let (_, e1) = next_u8(t, 33);
+  let (_, e2) = next_u16le(t, 32);
+  let (z, e3) = next_u8(t, e2);
+  expect_eq(e1, -1);
+  expect_eq(e2, -1);
+  expect_eq(e3, -1);
+  expect_eq(z, 0);
+  expect_eq(next_skip(t, 33, 0), 33);
+  expect_eq(next_skip(t, 3, 9223372036854775807), -1);
+  free(t);
+  free(b);
+}
+
+// Writes 'size' bytes (byte i is i % 251) to path in pieces of 'step'.
+fn make_file(path: &text(n), size: nat, step: int) -> bool
+  requires 1 <= step && step <= 100_000 && size <= 10_000_000
+{
+  let b = arr_new[T = u8](size, 0);
+  for i in 0..size {
+    b[i] = i % 251;
+  }
+  let ok = match open_write(path) {
+    OpenFailed(_) => false,
+    Opened(f) => {
+      var ok = true;
+      var i = 0;
+      while i < size invariant 0 <= i && i <= size decreases size - i {
+        let j = if size - i < step { size } else { i + step };
+        ok = write_bytes(f, b, i, j) && ok;
+        i = j;
+      }
+      ok = file_pos(f) == size && file_size(f) == size && ok;
+      close_file(f) && ok
+    }
+  };
+  free(b);
+  ok
+}
+
+// Reads path in pieces of at most 'step': the size if every byte is
+// right, -1 if not.
+fn check_file(path: &text(n), step: int) -> int
+  requires 1 <= step && step <= 100_000
+{
+  match open_read(path) {
+    OpenFailed(_) => -1,
+    Opened(f) => {
+      let b = arr_new[T = u8](step + 2, 0xaa);
+      var at = 0;
+      var ok = true;
+      var more = true;
+      while more && at < 10_000_000 invariant 0 <= at && at <= 10_100_000 {
+        match read_bytes(f, b, 1, step + 1) {
+          ReadSome(k) => {
+            for i in 0..k {
+              ok = ok && b[1 + i] == (at + i) % 251;
+            }
+            at = at + k;
+            ok = ok && file_pos(f) == at;
+          }
+          ReadEnd => {
+            more = false;
+          }
+          ReadFailed(_) => {
+            more = false;
+            ok = false;
+          }
+        }
+      }
+      ok = ok && b[0] == 0xaa && b[step + 1] == 0xaa;
+      free(b);
+      close_file(f);
+      if ok { at } else { -1 }
+    }
+  }
+}
+
+fn file_of_size(size: nat) requires size <= 1_000_000 {
+  let path = temp("sizes");
+  let steps = arr_new(4, 7);
+  steps[1] = 4096;
+  steps[2] = 8191;
+  steps[3] = 70_000;
+  for step in steps {
+    if 1 <= step && step <= 100_000 {
+      expect(make_file(path, size, step));
+      expect_eq(check_file(path, step), size);
+      expect_eq(check_file(path, 1000), size);
+    }
+  }
+  free(steps);
+  match read_file(path, size) {
+    Ok(t) => {
+      expect_eq(len(t), size);
+      free(t);
+    }
+    Err(_) => expect(false),
+  }
+  if size > 0 {
+    expect_eq(read_kind(path, size - 1), 2);
+  }
+  remove_file(path);
+  free(path);
+}
+
+// Around the 4 KiB read buffer and the 8 KiB write buffer, and above.
+test fn files_of_many_sizes() {
+  file_of_size(0);
+  file_of_size(1);
+  file_of_size(4095);
+  file_of_size(4097);
+  file_of_size(8192);
+  file_of_size(8193);
+  file_of_size(300_001);
+}
+
+// A seek while writing sends the buffer out first, at the old place.
+test fn seek_then_write() {
+  let path = temp("patch");
+  match open_write(path) {
+    OpenFailed(_) => expect(false),
+    Opened(f) => {
+      expect(write_text(f, "0123456789"));
+      expect(seek_file(f, 2));
+      expect_eq(file_pos(f), 2);
+      expect(write_text(f, "ab"));
+      expect_eq(file_pos(f), 4);
+      expect_eq(file_size(f), 10);
+      expect(seek_file(f, 9));
+      expect(write_text(f, "cde"));
+      expect_eq(file_size(f), 12);  // two of them still in the buffer
+      expect(close_file(f));
+    }
+  }
+  let want = text_of("01ab45678cde");
+  match read_file(path, 100) {
+    Ok(t) => {
+      expect(t == want);
+      free(t);
+    }
+    Err(_) => expect(false),
+  }
+  free(want);
+  remove_file(path);
+  free(path);
+}
+
+// A seek while reading drops what was read ahead, also by read_line_from.
+test fn seek_then_read() {
+  let path = temp("seek");
+  match open_write(path) {
+    OpenFailed(_) => expect(false),
+    Opened(f) => {
+      write_text(f, "one\ntwo\nthree");
+      close_file(f);
+    }
+  }
+  match open_read(path) {
+    OpenFailed(_) => expect(false),
+    Opened(f) => {
+      let b = arr_new[T = u8](8, 0);
+      match read_line_from(f) {
+        Line(t) => free(t),
+        Eof => expect(false),
+      }
+      expect_eq(file_pos(f), 4);
+      let (k, _) = read_full(f, b, 0, 3);
+      expect_eq(k, 3);
+      expect_eq(b[0], 116);
+      expect(seek_file(f, 8));
+      let (k2, code2) = read_full(f, b, 0, 8);
+      expect_eq(k2, 5);  // a short read at the end is not an error
+      expect_eq(code2, 0);
+      expect_eq(b[4], 101);
+      match read_bytes(f, b, 0, 1) {
+        ReadEnd => {}
+        _ => expect(false),
+      }
+      expect(seek_file(f, 0));  // the end is forgotten
+      let (k3, _) = read_full(f, b, 0, 8);
+      expect_eq(k3, 8);
+      expect(seek_file(f, 1_000_000));  // past the end: allowed, nothing there
+      match read_bytes(f, b, 0, 8) {
+        ReadEnd => {}
+        _ => expect(false),
+      }
+      free(b);
+      close_file(f);
+    }
+  }
+  remove_file(path);
+  free(path);
+}
+
+test fn errors_are_not_the_end() {
+  let dir = text_of("/tmp");
+  match read_file(dir, 100) {
+    Ok(t) => {
+      free(t);
+      expect(false);
+    }
+    Err(e) => expect(e == FileNotRead(21)),  // EISDIR
+  }
+  match open_read(dir) {
+    OpenFailed(_) => expect(false),
+    Opened(f) => {
+      let b = arr_new[T = u8](5000, 0);
+      let (k, code) = read_full(f, b, 0, 5000);
+      expect(k == 0 && code == 21);
+      let (k2, code2) = read_full(f, b, 0, 1);
+      expect(k2 == 0 && code2 == 21);
+      expect_eq(file_size(f), -1);
+      free(b);
+      close_file(f);
+    }
+  }
+  free(dir);
+}
+
+test fn full_disk() {
+  match open_write("/dev/full") {
+    OpenFailed(_) => {}  // not Linux
+    Opened(f) => {
+      let b = arr_new[T = u8](10_000, 7);
+      expect(write_bytes(f, b, 0, 100));  // in the buffer
+      expect(!seek_file(f, 0));           // which cannot go out
+      expect(!write_bytes(f, b));         // and the error stays
+      expect(!close_file(f));
+      free(b);
+    }
+  }
+}
+
+// What open_write gave cannot be read, and the other way around.
+test fn wrong_direction() {
+  let b = arr_new[T = u8](10, 0);
+  match open_write("/dev/null") {
+    OpenFailed(_) => expect(false),
+    Opened(f) => {
+      let (k, code) = read_full(f, b, 0, 10);
+      expect(k == 0 && code == 9);  // EBADF
+      close_file(f);
+    }
+  }
+  match open_read("/dev/null") {
+    OpenFailed(_) => expect(false),
+    Opened(f) => {
+      let (k, code) = read_full(f, b, 0, 10);
+      expect(k == 0 && code == 0);
+      expect_eq(file_size(f), -1);
+      write_bytes(f, b);
+      expect(!close_file(f));
+    }
+  }
+  free(b);
+}
+
+test fn cut_off_tracks() {
+  let b = arr_new[T = u8](32, 0);
+  header(b, 2);
+  put_point(b, 8, 3);
+  put_point(b, 20, 4);
+  let whole = bytes_to_text(b);
+  match sum_x(whole) {
+    Ok(s) => expect_eq(s, 3.5),
+    Err(_) => expect(false),
+  }
+  let cut = slice(whole, 0, 31);
+  match sum_x(cut) {
+    Ok(_) => expect(false),
+    Err(e) => expect(e == CutOff(1)),
+  }
+  let short = slice(whole, 0, 7);
+  match sum_x(short) {
+    Ok(_) => expect(false),
+    Err(e) => expect(e == NotATrack),
+  }
+  free(short);
+  free(cut);
+  free(whole);
+  free(b);
+}

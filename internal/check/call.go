@@ -41,6 +41,9 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 	if netBuiltins[e.Name] {
 		return fs.netBuiltin(e) // net.go
 	}
+	if binBuiltins[e.Name] {
+		return fs.binBuiltin(e) // binio.go
+	}
 	if floatBuiltins[e.Name] {
 		return fs.floatBuiltin(e) // float.go
 	}
@@ -150,12 +153,7 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 			return TyUnit{}
 		}
 		fs.arity(e, 1)
-		var t Ty
-		if isFmt(e.Args[0]) {
-			t = fs.infer(e.Args[0]) // an f-text is a temporary, freed after printing
-		} else {
-			t = fs.printArg(e.Args[0]) // text.go: a text is borrowed
-		}
+		t := fs.outArg(e.Args[0]) // text.go: a text is borrowed, or a temporary
 		switch t := t.(type) {
 		case TyInt, TyBool, TyStr, TyFloat, TyU64:
 		case TyArr:

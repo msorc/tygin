@@ -3,6 +3,7 @@ package check
 import (
 	"fmt"
 	"math"
+	"strings"
 
 	"github.com/misha/tygin/internal/diag"
 	"github.com/misha/tygin/internal/static"
@@ -227,28 +228,43 @@ func (fs *fstate) floatBuiltin(e *syntax.CallE) Ty {
 }
 
 // floatBits checks the conversions between a float and the bits that
-// store it. Nothing is known of the result but its range: the model has
-// one zero and one NaN, which have several bit patterns, so a static
-// term for float_bits would make equal floats have equal bits.
+// store it. The model has one zero and one NaN, which have several bit
+// patterns, so a static term for float_bits would make equal floats have
+// equal bits: its result is a fresh value v of which its range is known,
+// and that float_from_bits(v) is the float again. That way round is a
+// function in the model too (static.FloatFromBits), so contracts may
+// name it: a float read from the bytes another one was written to is
+// equal to it, or both are NaN.
 func (fs *fstate) floatBits(e *syntax.CallE, arg syntax.Expr, t Ty) Ty {
+	w32 := strings.HasPrefix(e.Name, "f32")
 	switch e.Name {
-	case "float_bits":
-		fs.wantFloat(arg, t, false)
-		v := fs.fresh("float_bits(...)", static.SInt)
-		fs.assume(u64Range(v))
-		return TyU64{v}
-	case "f32_bits":
-		fs.wantFloat(arg, t, true)
-		v := fs.fresh("f32_bits(...)", static.SInt)
+	case "float_bits", "f32_bits":
+		fs.noGhost(e)
+		x := fs.wantFloat(arg, t, w32)
+		v := fs.fresh(e.Name+"(...)", static.SInt)
+		fs.assume(static.Eq(static.FloatFromBits(v, w32), x))
+		if !w32 {
+			fs.assume(u64Range(v))
+			return TyU64{v}
+		}
 		fs.assume(fixedRange("u32", v))
 		return TyInt{Idx: v, Fixed: "u32"}
-	case "float_from_bits":
-		fs.wantU64(arg, t)
-		return fs.someFloat(srcText(e), false)
 	}
-	fs.prove(fixedRange("u32", fs.wantInt(arg, t)), arg.Info().Pos, fmt.Sprintf("%s may not fit in u32 (%s)", srcText(arg), rangeText("u32")),
-		"f32_from_bits takes the 32 bits of an f32: test the range first, or use wrap_u32(x)")
-	return fs.someFloat(srcText(e), true)
+	var b static.Term
+	if w32 {
+		b = fs.wantInt(arg, t)
+		fs.prove(fixedRange("u32", b), arg.Info().Pos, fmt.Sprintf("%s may not fit in u32 (%s)", srcText(arg), rangeText("u32")),
+			"f32_from_bits takes the 32 bits of an f32: test the range first, or use wrap_u32(x)")
+	} else {
+		b = fs.wantU64(arg, t)
+	}
+	x := static.FloatFromBits(b, w32)
+	if fs.erased > 0 || fs.ghost {
+		return TyFloat{x, w32}
+	}
+	r := fs.someFloat(srcText(e), w32) // a variable: the solver knows it is a float of the width
+	fs.assume(static.Eq(r.Idx, x))
+	return r
 }
 
 // floatBinary checks a binary operator with a float operand.
@@ -381,6 +397,9 @@ func convFloatCall(e *syntax.CallE, look lookupFn, implicit implicitFn) static.T
 		return x // to_int of a u64 (u64.go): the same number
 	}
 	switch e.Name {
+	case "float_from_bits", "f32_from_bits":
+		wantSort(e.Args[0], x, static.SInt)
+		return static.FloatFromBits(x, e.Name == "f32_from_bits")
 	case "to_float":
 		if x.Sort() != static.SF32 {
 			wantSort(e.Args[0], x, static.SInt)
