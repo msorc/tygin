@@ -175,8 +175,6 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 	if err := addTextPrelude(prog); err != nil {                         // text.go: line, opened, maybe_int, result, option
 		return []*diag.Error{err}
 	}
-	desugarTry(prog)                                 // try.go: 'e?' becomes a match
-	errs = append(errs, c.registerConverts(prog)...) // convert.go
 	guard := func(f func()) {
 		defer func() {
 			if r := recover(); r != nil {
@@ -196,6 +194,11 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 		}()
 		f()
 	}
+	if expandConsts(prog, guard); len(errs) > 0 { // consts.go: literals in place of constants
+		return errs
+	}
+	desugarTry(prog)                                 // try.go: 'e?' becomes a match
+	errs = append(errs, c.registerConverts(prog)...) // convert.go
 	for _, ed := range prog.Enums {
 		guard(func() { noBoundName(ed.Name, ed.Pos) }) // bounds.go
 		if c.declared[ed.Name] == "" {

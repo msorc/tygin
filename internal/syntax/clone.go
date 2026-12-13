@@ -217,7 +217,19 @@ func TypeString(t TypeExpr) string {
 	return "?"
 }
 
-type cloner struct{ sub map[string]TypeExpr }
+type cloner struct {
+	sub   map[string]TypeExpr
+	con   func(*VarE) Expr // the literal of a constant, or nil (SubstConsts)
+	plain bool             // drop the constants' names (PlainType)
+}
+
+// constName is the Const of a copied literal.
+func (c *cloner) constName(n string) string {
+	if c.plain {
+		return ""
+	}
+	return n
+}
 
 func (c *cloner) triggers(gs [][]Expr) [][]Expr {
 	if gs == nil {
@@ -266,16 +278,21 @@ func (c *cloner) expr(e Expr) Expr {
 	case nil:
 		return nil
 	case *IntE:
-		return &IntE{Node: node(e.Node), Val: e.Val, Wide: e.Wide}
+		return &IntE{Node: node(e.Node), Val: e.Val, Wide: e.Wide, Const: c.constName(e.Const), Type: e.Type}
 	case *BoolE:
-		return &BoolE{Node: node(e.Node), Val: e.Val}
+		return &BoolE{Node: node(e.Node), Val: e.Val, Const: c.constName(e.Const)}
 	case *StrE:
-		return &StrE{Node: node(e.Node), Val: e.Val}
+		return &StrE{Node: node(e.Node), Val: e.Val, Const: c.constName(e.Const)}
 	case *FloatE:
-		return &FloatE{Node: node(e.Node), Val: e.Val, Text: e.Text, F32: e.F32}
+		return &FloatE{Node: node(e.Node), Val: e.Val, Text: e.Text, F32: e.F32, Const: c.constName(e.Const)}
 	case *UnitE:
 		return &UnitE{Node: node(e.Node)}
 	case *VarE:
+		if c.con != nil {
+			if lit := c.con(e); lit != nil {
+				return lit
+			}
+		}
 		return &VarE{Node: node(e.Node), Name: e.Name}
 	case *BinE:
 		return &BinE{Node: node(e.Node), Op: e.Op, L: c.expr(e.L), R: c.expr(e.R)}

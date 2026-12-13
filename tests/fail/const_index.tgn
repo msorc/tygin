@@ -1,0 +1,4 @@
+// expect: array index may be out of bounds
+const SIZE = 8
+
+fn last(a: &arr(int, SIZE)) -> int = a[SIZE]

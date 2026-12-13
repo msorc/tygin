@@ -1,0 +1,91 @@
+// Constants: a name for a value known at compile time, usable in code,
+// in contracts and in types. A tile map of fixed size, its collision
+// flags, and one step of a falling body.
+
+const WIDTH = 16
+const HEIGHT = 8
+const CELLS = WIDTH * HEIGHT  // constants may use each other, in any order
+
+// Flags of a tile, one bit each; a type gives the range.
+const SOLID: u8 = 1 << 0
+const WATER: u8 = 1 << 1
+const FLAGS = SOLID | WATER
+
+const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325
+const FNV_PRIME: u64 = 0x100_0000_01b3
+
+const STEPS_PER_SECOND = 60
+const STEP = 1.0f32 / to_f32(STEPS_PER_SECOND)
+const GRAVITY = -9.81f32
+const TAU = 2.0 * pi()
+
+const TITLE = "tiles"
+const TRACE = false
+
+// The array's length is part of its type: every map has CELLS tiles.
+fn cell(x: int, y: int) -> (i: int)
+  requires 0 <= x && x < WIDTH && 0 <= y && y < HEIGHT
+  ensures 0 <= i && i < CELLS
+{
+  y * WIDTH + x
+}
+
+fn put(tiles: &arr(u8, CELLS), x: int, y: int, flags: u8)
+  requires 0 <= x && x < WIDTH && 0 <= y && y < HEIGHT
+{
+  tiles[cell(x, y)] = flags;
+}
+
+fn count(tiles: &arr(u8, CELLS), flag: u8) -> (c: int)
+  ensures 0 <= c && c <= CELLS
+{
+  var c = 0;
+  for i in 0..CELLS
+    invariant 0 <= c && c <= i
+  {
+    if tiles[i] & flag != 0 {
+      c = c + 1;
+    }
+  }
+  c
+}
+
+fn checksum(tiles: &arr(u8, CELLS)) -> u64 {
+  var h = FNV_OFFSET;
+  for i in 0..CELLS {
+    h = wrap_u64((h ^ to_u64(tiles[i])) * FNV_PRIME);
+  }
+  h
+}
+
+// Falling only speeds a body up: GRAVITY's value is known to the proof.
+fn fall(v: f32) -> (r: f32)
+  requires is_finite(v)
+  ensures r <= v
+{
+  v + GRAVITY * STEP
+}
+
+test fn constant_values() {
+  assert CELLS == 128;
+  assert FLAGS == 3;
+  expect_eq(STEP, 1.0f32 / 60.0f32);
+  expect_eq(TAU, 2.0 * pi());
+}
+
+fn main() {
+  let tiles = arr_new[T = u8](CELLS, 0);
+  for x in 0..WIDTH {
+    put(tiles, x, HEIGHT - 1, SOLID);
+  }
+  put(tiles, 3, 2, WATER);
+  put(tiles, 4, 2, FLAGS);
+  println(f"{TITLE} {WIDTH}x{HEIGHT}");
+  println(f"solid {count(tiles, SOLID)}, water {count(tiles, WATER)}");
+  println(checksum(tiles));
+  if TRACE {
+    println("tracing");
+  }
+  free(tiles);
+  println(f"{fall(0.0f32):.4} {TAU:.4}");
+}

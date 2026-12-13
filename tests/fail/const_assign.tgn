@@ -1,0 +1,6 @@
+// expect: 'MAX' is a constant: it cannot be assigned
+const MAX = 4
+
+fn f() {
+  MAX = 5;
+}

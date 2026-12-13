@@ -1,0 +1,2 @@
+// expect: the constant 'LIMIT' is 256, which is not a u8: the range is 0..255
+const LIMIT: u8 = 1 << 8

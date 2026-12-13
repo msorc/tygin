@@ -1,0 +1,7 @@
+// expect: 'MAX' is a constant, so it cannot name anything else here
+const MAX = 4
+
+fn f() -> int {
+  let MAX = 5;
+  MAX
+}

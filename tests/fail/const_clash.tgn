@@ -1,0 +1,4 @@
+// expect: 'Red' is already defined
+enum Color { Red, Green }
+
+const Red = 1

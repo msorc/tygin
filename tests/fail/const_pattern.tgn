@@ -1,0 +1,11 @@
+// expect: 'MAX' is a constant, not a variant
+const MAX = 4
+
+enum size { Small, Large }
+
+fn f(s: size) -> int {
+  match s {
+    Small => 1,
+    MAX => 2,
+  }
+}

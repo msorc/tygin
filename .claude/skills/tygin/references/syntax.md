@@ -25,6 +25,7 @@ Declarations (top level, any order; lemmas may only call earlier lemmas):
 
 | Form | Notes |
 |---|---|
+| `const MAX = 64`, `const SEED: u64 = 7`, `const G = -9.81f32` | constant: int, fixed width, `u64`, bool, float, f32 or str, from literals, operators and other constants; usable in types (`arr(int, MAX)`) |
 | `fn f(x: int, a: &arr(int, n)) -> (r: int) requires P ensures Q decreases m { body }` | `= expr` instead of `{ body }`; no `->` means unit; `result` names an unnamed result |
 | `test fn name() { expect_eq(f(1), 2); expect(ok); }` | a test, run by `tygin test`; no params or result; not called, not emitted by `run`; `expect_eq(got, want)` for int/bool/float/str/enum/record (records and payload enums compare field by field and are borrowed) |
 | `fn f[T: type](x: T) -> T` | generic; `f[T = int](...)` to give `T` |
@@ -139,8 +140,11 @@ fn clamp(x: int, lo: int, hi: int) -> (r: int)
 // int(e) is "an int equal to e": the result type states the value.
 fn succ(x: int) -> int(x + 1) = x + 1
 
-// No globals or constants: a function whose result type is its value.
-fn limit() -> int(100) = 100
+// A constant is its value in code, contracts and types (capital first
+// letter; no function calls in it; no global variables).
+const LIMIT = 10 * 10
+
+fn capped(x: int) -> (r: int) ensures r <= LIMIT = if x < LIMIT { x } else { LIMIT }
 
 // Tuples: build with (a, b), take apart with let (a, b) (nested too).
 fn divmod(a: nat, b: int) -> (q: int, r: int)
@@ -253,7 +257,7 @@ fn main() {
   let neg = arr_new(3, -1);
   println(last_neg(neg));  // 2
   free(neg);
-  let cap = limit();
+  let cap = LIMIT;
   assert cap == 100;  // known from the result type
   var k: nat = 3;     // an annotated var keeps nat on every assignment
   k = k - 1;

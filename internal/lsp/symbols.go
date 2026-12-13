@@ -21,6 +21,7 @@ const (
 	symEnum       = 10
 	symInterface  = 11
 	symFunction   = 12
+	symConstant   = 14
 	symEnumMember = 22
 	symStruct     = 23
 )
@@ -92,6 +93,9 @@ func outline(src string, prog *syntax.Program) []docSymbol {
 				sym.Children = append(sym.Children, docSymbol{Name: v.Name, Kind: symEnumMember, Range: r, SelectionRange: r})
 			}
 			out = append(out, sym)
+		case it.Const != nil:
+			out = append(out, docSymbol{Name: it.Const.Name, Detail: format.Const(it.Const), Kind: symConstant, Range: span(it.Pos, it.End),
+				SelectionRange: sel(it.Const.Pos, it.Const.Name)})
 		case it.Extern != nil:
 			out = append(out, docSymbol{Name: it.Extern.Name, Kind: symClass, Range: span(it.Pos, it.End),
 				SelectionRange: sel(it.Extern.Pos, it.Extern.Name)})

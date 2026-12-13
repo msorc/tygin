@@ -74,14 +74,20 @@ type (
 		// Wide marks a literal above the largest int (2^63 .. 2^64 - 1):
 		// Val holds its bits, and it can only be a u64 (check/u64.go).
 		Wide bool
+		// Const is the name of the constant this literal was put in place
+		// of ("" for one that was written), for messages; Type is then
+		// its type when it is "u64" or a fixed width ("u8", ...).
+		Const, Type string
 	}
 	BoolE struct {
 		Node
-		Val bool
+		Val   bool
+		Const string
 	}
 	StrE struct {
 		Node
-		Val string
+		Val   string
+		Const string
 	}
 	// FloatE is a float literal; Text is its source spelling (kept by
 	// the formatter and emitted to C as written, minus '_').
@@ -90,6 +96,8 @@ type (
 		Val  float64
 		Text string
 		F32  bool // an f32 literal (suffix f32): Val is a binary32 value
+		// Const is set as in IntE; Val may then be negative.
+		Const string
 	}
 	UnitE struct{ Node }
 	VarE  struct {
@@ -815,6 +823,11 @@ type Program struct {
 	Decls   []*FnDecl
 	Externs []*ExternTypeDecl
 	Traits  []*TraitDecl
+	Consts  []*ConstDecl
+	// ConstScope gives the constants each file may name (its own and
+	// those of the files it imports), by diag.Pos.File, in a program
+	// merged by the loader; nil: every file may name every constant.
+	ConstScope map[string]map[string]bool
 	// Links are the 'link' lines; in a program merged by the loader,
 	// file paths are resolved against the directory of their file.
 	Links []Link
@@ -849,7 +862,7 @@ type Import struct {
 }
 
 // Item is one top-level declaration; exactly one of Enum, Type, Fn,
-// Impl, Extern and Trait is set. End is the position of its last token.
+// Impl, Extern, Trait and Const is set. End is the position of its last token.
 type Item struct {
 	Pos, End diag.Pos
 	Enum     *EnumDecl
@@ -858,6 +871,7 @@ type Item struct {
 	Impl     *ImplBlock
 	Extern   *ExternTypeDecl
 	Trait    *TraitDecl
+	Const    *ConstDecl
 }
 
 // ImplBlock is 'impl T { fns }' as written (each FnDecl also has

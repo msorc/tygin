@@ -130,7 +130,7 @@ func (fs *fstate) wantFloat(e syntax.Expr, t Ty, w32 bool) static.Term {
 // expected: e is the operand to convert to width w32.
 func mixWidths(pos diag.Pos, msg string, e syntax.Expr, w32 bool) *diag.Error {
 	ex := diag.Errorf(pos, "%s: f32 and float do not mix implicitly", msg)
-	if lit, ok := e.(*syntax.FloatE); ok && w32 && !lit.F32 {
+	if lit, ok := e.(*syntax.FloatE); ok && w32 && !lit.F32 && lit.Const == "" {
 		return ex.Note("write the literal as an f32: %sf32", lit.Text)
 	}
 	if w32 {
@@ -301,7 +301,7 @@ func (fs *fstate) floatBinary(e *syntax.BinE, lt, rt Ty) Ty {
 		if lf.W32 {
 			side = e.R
 		}
-		if lit, ok := side.(*syntax.FloatE); ok && !lit.F32 {
+		if lit, ok := side.(*syntax.FloatE); ok && !lit.F32 && lit.Const == "" {
 			to32 = true
 		} else if lf.W32 {
 			side = e.L
@@ -342,7 +342,7 @@ func (fs *fstate) floatBinary(e *syntax.BinE, lt, rt Ty) Ty {
 func zeroLit(e syntax.Expr) (neg, ok bool) {
 	switch e := e.(type) {
 	case *syntax.FloatE:
-		return false, e.Val == 0
+		return math.Signbit(e.Val), e.Val == 0 // a constant may be -0.0
 	case *syntax.UnE:
 		if e.Op == "-" {
 			neg, ok = zeroLit(e.X)
@@ -362,7 +362,7 @@ func convFloat(e *syntax.BinE, l, r static.Term) static.Term {
 			other, side, f = l, e.L, r
 		}
 		ex := diag.Errorf(e.Pos, "'%s' on %s and %s: ints and floats do not mix implicitly", e.Op, f.Sort(), other.Sort())
-		if lit, ok := side.(*syntax.IntE); ok {
+		if lit, ok := side.(*syntax.IntE); ok && lit.Const == "" {
 			if f.Sort() == static.SF32 {
 				ex.Note("write the literal as an f32: %df32", lit.Val)
 			} else {
@@ -378,7 +378,7 @@ func convFloat(e *syntax.BinE, l, r static.Term) static.Term {
 		if l.Sort() == static.SF32 {
 			side = e.R
 		}
-		if lit, ok := side.(*syntax.FloatE); ok && !lit.F32 {
+		if lit, ok := side.(*syntax.FloatE); ok && !lit.F32 && lit.Const == "" {
 			to32 = true
 		} else if l.Sort() == static.SF32 {
 			side = e.L

@@ -6,6 +6,12 @@ the work that is planned.
 
 ## Values and types
 
+- **Constants** ([Basics](language/basics.md#constants)) are scalars and
+  `str`s: no constant arrays, enum values, extern structs or texts (write
+  a function without parameters: `fn origin() -> vec3 = ...`), no calls
+  of functions or spec fns in their values, no `if`, and no `const`
+  inside a function or an `impl`. Messages show a goal with the
+  constant's value, not its name. There is no global variable.
 - **Tuples** ([Records](language/records.md)) cannot be borrowed (`&(..)`,
   or a `&` part: a tuple is not a place, and there is no borrowed
   `let (..)`), compared, printed, captured by closures, or be fields,

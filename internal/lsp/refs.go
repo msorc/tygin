@@ -17,7 +17,7 @@ import (
 // identifier token gets a key naming what it refers to, and two tokens
 // refer to the same thing when their keys are equal. Keys are
 //
-//	top|FILE|NAME      a top-level declaration (fn, enum, variant, type, trait, method, extern)
+//	top|FILE|NAME      a top-level declaration (fn, const, enum, variant, type, trait, method, extern)
 //	field|NAME         a record field or variant payload field (by name: the server has no types)
 //	arg|KEY|NAME       a parameter, static parameter or result name of a top-level declaration
 //	                   (also what a static argument 'f[n = e]' names)
@@ -223,6 +223,8 @@ func declaredNames(f *load.File) map[string]string {
 			m[strip(it.Type.Name)] = "type"
 		case it.Extern != nil:
 			m[strip(it.Extern.Name)] = "extern"
+		case it.Const != nil:
+			m[strip(it.Const.Name)] = "const"
 		case it.Trait != nil:
 			m[strip(it.Trait.Name)] = "trait"
 			for _, d := range it.Trait.Methods {

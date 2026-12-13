@@ -221,6 +221,10 @@ func (p *parser) program() (prog *Program, err *diag.Error) {
 			xd := p.externType()
 			prog.Externs = append(prog.Externs, xd)
 			it.Extern = xd
+		case p.isConst():
+			cd := p.constDecl()
+			prog.Consts = append(prog.Consts, cd)
+			it.Const = cd
 		case p.is("type"):
 			td := p.typeDecl()
 			prog.Types = append(prog.Types, td)
@@ -614,7 +618,7 @@ func (p *parser) decl1() *FnDecl {
 		p.expect("fn")
 		d.Kind = KSpec
 	default:
-		p.fail(t, "expected 'fn', 'lemma', 'axiom', 'spec fn' or 'extern fn' at top level, found %s", t)
+		p.fail(t, "expected 'fn', 'lemma', 'axiom', 'spec fn', 'extern fn' or 'const' at top level, found %s", t)
 	}
 	d.Name = p.ident("a name").Text
 	if p.accept("[") {
@@ -1211,6 +1215,10 @@ func (p *parser) block() *BlockE {
 		default:
 			if t.Kind == Ident && t.Text == "return" && p.peekN(1).Text != "=" {
 				p.fail(t, "Tygin has no 'return': a function's result is the last expression of its body, written without ';' (choose it with if/else or match, end a loop with 'break', or pass an Err on early with '?')")
+			}
+			if t.Kind == Ident && t.Text == "const" && p.peekN(1).Kind == Ident {
+				panic(bail{diag.Errorf(t.Pos, "'const' declares a constant at the top level, not inside a function").
+					Note("write 'let %s = ...;' for a local value, or move the 'const' out of the function", p.peekN(1).Text)})
 			}
 			e := p.expr()
 			if p.is("=") {

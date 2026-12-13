@@ -1,0 +1,3 @@
+// expect: 'MAX' is defined twice
+const MAX = 1
+const MAX = 2

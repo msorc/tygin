@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 
@@ -52,6 +53,33 @@ func TestDiamondLoadsOnce(t *testing.T) {
 	}
 	if v := res.File("lib/base.tgn").Via; v.Line != 1 {
 		t.Errorf("lib/base.tgn reached via %v, want the root's line 1", v)
+	}
+}
+
+// A file sees the constants of the files it imports, not of those that
+// import it: the N of size's type stays an implicit index.
+func TestConstScope(t *testing.T) {
+	opt := memFS(map[string]string{
+		"app.tgn":      "import \"lib/a\"\nimport \"lib/b\" as b\nconst N = BASE + b.STEP\nfn main() {}\n",
+		"lib/a.tgn":    "import \"base\"\nfn size(a: &arr(int, N)) -> int = BASE\n",
+		"lib/b.tgn":    "const STEP = 2\nconst TWICE = STEP * 2\n",
+		"lib/base.tgn": "const BASE = 1\n",
+	})
+	res, err := load.Load("app.tgn", opt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for file, want := range map[string]string{
+		"": "BASE N b.STEP b.TWICE", "lib/a.tgn": "BASE", "lib/b.tgn": "b.STEP b.TWICE", "lib/base.tgn": "BASE",
+	} {
+		var names []string
+		for n := range res.Prog.ConstScope[file] {
+			names = append(names, n)
+		}
+		sort.Strings(names)
+		if got := strings.Join(names, " "); got != want {
+			t.Errorf("constants of %q: got %q, want %q", file, got, want)
+		}
 	}
 }
 

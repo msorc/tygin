@@ -1,0 +1,2 @@
+// expect: declare it as a u64: 'const TOP: u64 = ...'
+const TOP = 1 << 63

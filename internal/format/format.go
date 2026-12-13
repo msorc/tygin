@@ -100,6 +100,8 @@ func Program(prog *syntax.Program) string {
 			p.write(ExternType(it.Extern))
 		case it.Trait != nil:
 			p.traitDecl(it.Trait)
+		case it.Const != nil:
+			p.constDecl(it.Const)
 		}
 		p.lastLine = it.End.Line
 	}
@@ -124,6 +126,22 @@ func Decl(td *syntax.TypeDecl, ed *syntax.EnumDecl) string {
 		p.enumDecl(ed)
 	}
 	return strings.TrimRight(p.render(), "\n")
+}
+
+// Const prints a constant declaration.
+func Const(cd *syntax.ConstDecl) string {
+	p := newPrinter(nil, nil)
+	p.constDecl(cd)
+	return strings.TrimRight(p.render(), "\n")
+}
+
+func (p *printer) constDecl(cd *syntax.ConstDecl) {
+	p.write("const " + cd.Name)
+	if cd.Ty != nil {
+		p.write(": " + p.typ(cd.Ty))
+	}
+	p.write(" = ")
+	p.expr(cd.Val)
 }
 
 // ExternType prints an extern type declaration.
@@ -1201,6 +1219,10 @@ func (p *printer) postfixOperand(e syntax.Expr) {
 }
 
 func (p *printer) bare(e syntax.Expr) {
+	if n := syntax.ConstOf(e); n != "" {
+		p.write(n) // a literal in place of a constant: its name
+		return
+	}
 	switch e := e.(type) {
 	case *syntax.IntE:
 		if t, ok := p.lay.IntText[e]; ok {

@@ -77,13 +77,14 @@ const (
 	kindKeyword    = 14
 	kindInterface  = 8
 	kindEnumMember = 20
+	kindConstant   = 21
 	kindStruct     = 22
 )
 
 var completionKeywords = []string{
 	"fn", "lemma", "axiom", "spec", "let", "var", "if", "else", "match", "while", "for", "in",
 	"invariant", "decreases", "requires", "ensures", "writes", "assert", "assume", "ghost", "checked", "trusted", "test", "bench", "convert", "forall", "exists", "opaque", "reveal", "by",
-	"type", "enum", "impl", "trait", "Self", "where", "import", "spawn", "true", "false", "extern", "link", "drop",
+	"type", "enum", "impl", "trait", "const", "Self", "where", "import", "spawn", "true", "false", "extern", "link", "drop",
 	"int", "bool", "nat", "u8", "u16", "u32", "i8", "i16", "i32", "str", "float", "f32", "unit", "arr", "seq", "text", "file", "conn", "listener", "udp",
 }
 
@@ -244,6 +245,8 @@ func declItems(f *load.File, add func(string, int, string)) {
 			}
 		case it.Type != nil:
 			add(short(it.Type.Name), kindStruct, "type "+it.Type.Name)
+		case it.Const != nil:
+			add(short(it.Const.Name), kindConstant, format.Const(it.Const))
 		case it.Extern != nil:
 			add(short(it.Extern.Name), kindStruct, format.ExternType(it.Extern))
 		case it.Enum != nil:

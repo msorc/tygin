@@ -1,0 +1,2 @@
+// expect: the constant 'STEP' is declared an f32, but its value is a float
+const STEP: f32 = 0.25

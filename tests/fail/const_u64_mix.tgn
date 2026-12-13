@@ -1,0 +1,4 @@
+// expect: '+' on u64 and int: ints and u64 values do not mix implicitly
+const SEED: u64 = 7
+
+fn f(i: int) -> int = i + SEED

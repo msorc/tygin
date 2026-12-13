@@ -1383,6 +1383,9 @@ func (fs *fstate) explainNotes(t static.Term) []string {
 }
 
 func describe(e syntax.Expr) string {
+	if n := syntax.ConstOf(e); n != "" {
+		return n
+	}
 	switch e := e.(type) {
 	case *syntax.VarE:
 		return e.Name
@@ -1396,7 +1399,9 @@ func describe(e syntax.Expr) string {
 		case *syntax.VarE:
 			i = x.Name
 		case *syntax.IntE:
-			i = fmt.Sprint(x.Val)
+			if i = x.Const; i == "" {
+				i = fmt.Sprint(x.Val)
+			}
 		}
 		return describe(e.Arr) + "[" + i + "]"
 	}

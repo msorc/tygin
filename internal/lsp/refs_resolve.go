@@ -108,6 +108,9 @@ func (a *fileAn) declSite(i int, u *unit, kind string) bool {
 			return true
 		}
 	}
+	if kind == "const" && a.isIdent(i-1) && a.toks[i-1].Text == "const" {
+		return true
+	}
 	return kind == "variant" && u != nil && u.kind == "enum" && (a.isP(i-1, "{") || a.isP(i-1, ",")) &&
 		(a.isP(i+1, "(") || a.isP(i+1, ",") || a.isP(i+1, "}") || a.isK(i+1, "where"))
 }

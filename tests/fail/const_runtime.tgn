@@ -1,0 +1,4 @@
+// expect: 'size()' is not known at compile time
+fn size() -> int = 4
+
+const SIZE = size()

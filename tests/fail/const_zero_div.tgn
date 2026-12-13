@@ -1,0 +1,3 @@
+// expect: division by zero in a constant
+const ZERO = 0
+const BAD = 10 / ZERO

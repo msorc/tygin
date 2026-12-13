@@ -672,6 +672,9 @@ func Not(t Term) Term {
 
 func Neg(t Term) Term {
 	if c, ok := t.(IntC); ok {
+		if c.V == math.MinInt64 {
+			return Big(1 << 63) // terms are mathematical: 2^63, not -2^63 again
+		}
 		return IntC{-c.V}
 	}
 	return &App{Op: "neg", Args: []Term{t}}

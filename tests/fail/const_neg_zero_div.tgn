@@ -1,0 +1,10 @@
+// expect: assertion may not hold
+// A constant may be -0.0, and dividing by it changes the sign.
+const NEG = -0.0
+
+fn f(x: float) {
+  if x > 0.0 && is_finite(x) {
+    let y = x / NEG;
+    assert y > 0.0;
+  }
+}

@@ -58,6 +58,7 @@ go test ./...
 | Feature | Syntax |
 |---|---|
 | Indexed ints | `int(n + 1)`; plain `int` means "some int"; `nat` means `int` with a value ≥ 0 |
+| Constants | `const CELLS = WIDTH * HEIGHT`, `const SEED: u64 = 7`: in code, contracts and types (`&arr(u8, CELLS)`) ([docs/language/basics.md](docs/language/basics.md#constants)) |
 | Program variables in types | `fn get(a: &arr(int, n), i: int) requires i < n` (`i` refers to its value) |
 | Implicit indices | an unbound name in a parameter type, like `n` above, becomes a universally quantified index |
 | Pre/postconditions | `requires P`, `ensures Q`, named results `-> (r: int)`, or `result` |

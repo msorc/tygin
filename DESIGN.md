@@ -50,6 +50,23 @@ source ─▶ load   (file and its imports ─▶ one program)
 - **Indices are SMT terms.** Every int and bool value has a static index
   (`x: int` is `int(x)`); arithmetic on values builds terms, and
   comparisons give `bool(term)`. Plain `int` means a fresh variable.
+- **Constants are their values.** `const MAX = 64` is expanded before
+  anything else is checked: the checker evaluates it and replaces each
+  use with a literal that keeps the name for messages (`IntE.Const`). So
+  types, contracts, termination, instances and generated C need no notion
+  of a constant, and `arr(int, MAX)` is exactly `arr(int, 64)`. Textual
+  expansion is safe only if a name has one meaning, hence three rules. A
+  constant starts with a capital letter, because an unbound name in a
+  parameter type is an implicit index and `const n = 5` would silently
+  fix the `n` of every `arr(int, n)` in the file. It is visible only in
+  its file and that file's importers (`Program.ConstScope`), so a program
+  cannot change what a library's types mean. And it cannot be shadowed.
+  Ints are computed without bounds and fitted to the type at the end:
+  compile-time arithmetic has no overflow to report halfway. Rejected:
+  constants as functions with a known result (`fn max() -> int(64)`, the
+  old idiom, has no float, `u64` or `str` form usable in a type or a
+  proof) and calls in constant values (an evaluator of checked code
+  inside the checker).
 - **Program variables appear in types directly.** In `fn f(n: nat, a:
   &arr(int, n))`, `n` is both a parameter and an index, with no separate
   binder. Unbound names in parameter types are implicit universals,

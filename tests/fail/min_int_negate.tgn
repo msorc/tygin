@@ -1,0 +1,5 @@
+// expect: this '-' may overflow int64
+// -(-2^63) is 2^63, also when the checker computes it itself.
+fn main() {
+  println(-(-9_223_372_036_854_775_807 - 1));
+}

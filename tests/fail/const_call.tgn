@@ -1,0 +1,4 @@
+// expect: 'MAX' is a constant, not a function
+const MAX = 4
+
+fn f() -> int = MAX()

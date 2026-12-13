@@ -167,10 +167,10 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 		if e.Wide { // 2^63 .. 2^64 - 1: only a u64 (u64.go)
 			return TyU64{static.Big(uint64(e.Val))}
 		}
-		if fs.want == "u64" && e.Val >= 0 {
+		if e.Type == "u64" || fs.want == "u64" && e.Val >= 0 {
 			return TyU64{static.Int(e.Val)}
 		}
-		return TyInt{Idx: static.Int(e.Val)}
+		return TyInt{Idx: static.Int(e.Val), Fixed: e.Type}
 	case *syntax.BoolE:
 		return TyBool{static.Bool(e.Val)}
 	case *syntax.StrE:

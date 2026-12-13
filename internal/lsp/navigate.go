@@ -323,6 +323,10 @@ func (s *Server) rename(req request) {
 		s.replyErr(req.ID, -32803, why)
 		return
 	}
+	if c := p.NewName[0]; ws.isConst(o.key) && (c < 'A' || c > 'Z') {
+		s.replyErr(req.ID, -32803, "a constant's name starts with a capital letter")
+		return
+	}
 	if p.NewName == o.name {
 		s.reply(req.ID, map[string]any{"changes": map[string]any{}})
 		return
@@ -393,6 +397,16 @@ func byteColToUTF16(src string, p diag.Pos) int {
 		return utf16Len(l)
 	}
 	return utf16Len(l[:p.Col-1])
+}
+
+// isConst tells whether key names a constant.
+func (ws *workspace) isConst(key string) bool {
+	for _, r := range ws.roots {
+		if r.kinds[key] == "const" {
+			return true
+		}
+	}
+	return false
 }
 
 // checkRename reloads the program with the edits applied and checks that

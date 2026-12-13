@@ -23,6 +23,7 @@ ordinary names):
 | `as` | `import "lib/x" as x` | qualified import ([Tooling](tooling.md#qualified-imports)) |
 | `overflow` | `overflow off`, `overflow warn`, `overflow check` at the top of a file | the file's overflow mode ([Overflow](language/overflow.md#overflow-checking)) |
 | `link` | `link "m"`, `link "glue.c"` at the top of a file | add a C library or C file to the build ([Calling C](language/ffi.md#linking-link)) |
+| `const` | `const MAX = 64` at the top level | a name for a value known at compile time ([Basics](language/basics.md#constants)) |
 | `drop` | `extern type h drop "c_free"` | the C function `free(h)` calls ([Calling C](language/ffi.md)) |
 | `writes` | `extern fn fill(a: &arr(u8, n)) writes a` | the borrowed arrays a C function may change ([Calling C](language/ffi.md#c-that-fills-an-array-writes)) |
 | `struct` | `extern struct s { x: f32 }` | a C struct passed by value ([Calling C](language/ffi.md#extern-struct)) |
@@ -146,6 +147,7 @@ their length (`len(s)`, `s[i..j]`): `sorted(a[lo..hi])` passes `hi - lo` along.
 | `import "github.com/u/lib/file"` | a file of a versioned package (through `tygin.pkg` and `tygin.lock`) | [Packages](packages.md) |
 | `link "m"` / `link "glue.c"` | link a C library or file | [Calling C](language/ffi.md) |
 | `overflow off` / `overflow warn` / `overflow check` | this file's int64 overflow mode: no checks / failures are warnings / failures are errors (the default, also without the line) | [Overflow](language/overflow.md#overflow-checking) |
+| `const MAX = 64`, `const SEED: u64 = 7`, `const HALF = 0.5f32 * SCALE` | a constant: an int, fixed-width int, `u64`, `bool`, `float`, `f32` or `str` usable in code, contracts and types (`arr(int, MAX)`); the name starts with a capital letter | [Basics](language/basics.md#constants) |
 | `fn f(x: int, a: &arr(int, n)) -> T requires P ensures Q decreases m { body }` | a function; `= expr` for a one-expression body | [Basics](language/basics.md), [Indexed types](language/indexed-types.md) |
 | `fn f[T: type](..)`, `fn f[T: Ord + Show](..)` | generic function, with bounds `Eq`, `Ord`, `Copy`, `Show` or a trait | [Generics](language/generics.md) |
 | `decreases a, b` | lexicographic measure | [Proofs](language/proofs.md#lexicographic-measures) |

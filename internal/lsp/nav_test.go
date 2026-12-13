@@ -2,6 +2,7 @@ package lsp
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -369,8 +370,12 @@ func TestRenameEverywhere(t *testing.T) {
 				continue
 			}
 			seen[o.key] = true
+			name := "zz_renamed"
+			if ws.isConst(o.key) {
+				name = "ZZ_RENAMED"
+			}
 			res, msg := c.callRaw("textDocument/rename", map[string]any{"textDocument": map[string]any{"uri": uri},
-				"position": pos(o.pos.Line-1, o.pos.Col-1), "newName": "zz_renamed"})
+				"position": pos(o.pos.Line-1, o.pos.Col-1), "newName": name})
 			if msg != "" {
 				t.Errorf("%s:%d: renaming %s: %s", filepath.Base(f), o.pos.Line, o.name, msg)
 				continue
@@ -383,6 +388,48 @@ func TestRenameEverywhere(t *testing.T) {
 			}
 		}
 		c.notify("textDocument/didClose", map[string]any{"textDocument": map[string]any{"uri": uri}})
+	}
+}
+
+func TestConstNavigation(t *testing.T) {
+	needZ3(t)
+	const src = `const WIDTH = 8
+const CELLS = WIDTH * 4
+fn last(a: &arr(int, CELLS)) -> int
+  requires a[0] < CELLS
+= a[CELLS - 1]
+`
+	uri := pathToURI(filepath.Join(t.TempDir(), "main.tgn"))
+	c, _ := startServer(t)
+	c.call("initialize", map[string]any{"capabilities": map[string]any{}})
+	c.open(uri, src)
+	want := []string{"main.tgn:1:6", "main.tgn:2:21", "main.tgn:3:18", "main.tgn:4:4"}
+	if got := c.refs(uri, at(t, src, "CELLS", 1, 1), true); strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Errorf("references: got %v, want %v", got, want)
+	}
+	def := c.call("textDocument/definition", tdp(uri, at(t, src, "WIDTH", 1, 0)))
+	if get(def, "range", "start", "line") != 0.0 || get(def, "range", "start", "character") != 6.0 {
+		t.Errorf("definition: %v", def)
+	}
+	hov := c.call("textDocument/hover", tdp(uri, at(t, src, "CELLS", 2, 1)))
+	if got := get(hov, "contents", "value"); got != "```tygin\nconst CELLS = WIDTH * 4\n```" {
+		t.Errorf("hover: %v", got)
+	}
+	m := tdp(uri, at(t, src, "CELLS", 0, 0))
+	m["newName"] = "AREA"
+	if out := applyEdits(t, src, get(c.call("textDocument/rename", m), "changes", uri)); out != strings.ReplaceAll(src, "CELLS", "AREA") {
+		t.Errorf("rename:\n%s", out)
+	}
+	m["newName"] = "area"
+	if _, msg := c.callRaw("textDocument/rename", m); !strings.Contains(msg, "capital letter") {
+		t.Errorf("rename to a lower-case name: %q", msg)
+	}
+	syms := c.call("textDocument/documentSymbol", map[string]any{"textDocument": map[string]any{"uri": uri}})
+	if get(syms, 0, "name") != "WIDTH" || get(syms, 0, "kind") != float64(symConstant) {
+		t.Errorf("symbols: %v", syms)
+	}
+	if items := c.call("textDocument/completion", tdp(uri, at(t, src, "CELLS - 1", 0, 2))); !strings.Contains(fmt.Sprint(items), "WIDTH * 4") {
+		t.Errorf("completion lacks the constant: %v", items)
 	}
 }
 

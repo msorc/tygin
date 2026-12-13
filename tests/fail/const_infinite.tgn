@@ -1,0 +1,2 @@
+// expect: is inf, not a finite float
+const HUGE = 1.0e308 * 10.0

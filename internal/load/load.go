@@ -146,6 +146,7 @@ type File struct {
 	plain  bool            // imported without 'as' somewhere
 	viaPos diag.Pos        // the import that first set plain or Prefix
 	names  map[string]bool // top-level names as written
+	uses   []*File         // the files it imports
 }
 
 // ReadOnly tells whether the file is a standard library or cached
@@ -200,6 +201,7 @@ func LoadSource(path, src string, opt Options) (*Result, *diag.Error) {
 		merged.Decls = append(merged.Decls, f.Prog.Decls...)
 		merged.Externs = append(merged.Externs, f.Prog.Externs...)
 		merged.Traits = append(merged.Traits, f.Prog.Traits...)
+		merged.Consts = append(merged.Consts, f.Prog.Consts...)
 		merged.Items = append(merged.Items, f.Prog.Items...)
 		for _, ln := range f.Prog.Links {
 			r, err := l.resolveLink(f, ln)
@@ -212,8 +214,31 @@ func LoadSource(path, src string, opt Options) (*Result, *diag.Error) {
 			}
 		}
 	}
+	if len(merged.Consts) > 0 {
+		merged.ConstScope = l.constScope()
+	}
 	l.res.Prog = merged
 	return l.res, nil
+}
+
+// constScope gives the constants each file sees: its own and those of
+// the files it imports, directly or not. A library file's 'arr(int, N)'
+// keeps its implicit index N whatever constants its importers declare.
+func (l *loader) constScope() map[string]map[string]bool {
+	scope := map[string]map[string]bool{}
+	for _, f := range l.res.Files { // imported files first
+		m := map[string]bool{}
+		for _, cd := range f.Prog.Consts {
+			m[cd.Name] = true
+		}
+		for _, g := range f.uses {
+			for n := range scope[l.posFile(g)] {
+				m[n] = true
+			}
+		}
+		scope[l.posFile(f)] = m
+	}
+	return scope
 }
 
 // resolveLink resolves the path of a 'link "file.c"' line against the
@@ -398,6 +423,7 @@ func (l *loader) visit(f *File, via diag.Pos) *diag.Error {
 		if im.Alias != "" {
 			f.Aliases[im.Alias] = nf
 		}
+		f.uses = append(f.uses, nf)
 		if done {
 			continue
 		}
@@ -584,6 +610,9 @@ func topNames(prog *syntax.Program) map[string]bool {
 	for _, xd := range prog.Externs {
 		m[xd.Name] = true
 	}
+	for _, cd := range prog.Consts {
+		m[cd.Name] = true
+	}
 	for _, td := range prog.Traits {
 		m[td.Name] = true
 		for _, d := range td.Methods {
@@ -734,6 +763,8 @@ func (l *loader) duplicates() *diag.Error {
 				err = add(it.Extern.Name, it.Extern.Pos)
 			case it.Fn != nil:
 				err = add(it.Fn.Name, it.Fn.Pos)
+			case it.Const != nil:
+				err = add(it.Const.Name, it.Const.Pos)
 			case it.Impl != nil && it.Impl.Trait == "":
 				for _, d := range it.Impl.Fns {
 					if err == nil {

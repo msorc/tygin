@@ -3,7 +3,7 @@ package syntax
 import "github.com/misha/tygin/internal/diag"
 
 // Rename rewrites, in place, every top-level name that prog declares or
-// refers to: functions, lemmas, spec fns, records, enums and variants,
+// refers to: functions, lemmas, spec fns, constants, records, enums and variants,
 // in declarations, types, calls, constructors, patterns and index
 // sorts. f gets each name with the position where it appears and
 // returns its new spelling. Local names (parameters, lets, match
@@ -60,6 +60,12 @@ func Rename(prog *Program, f func(name string, pos diag.Pos) string, method func
 	}
 	for _, d := range prog.Decls {
 		r.decl(d)
+	}
+	for _, cd := range prog.Consts {
+		r.locals, r.tparams = map[string]bool{}, map[string]bool{}
+		cd.Name = f(cd.Name, cd.Pos)
+		r.ty(cd.Ty)
+		r.expr(cd.Val)
 	}
 	for _, it := range prog.Items {
 		if ib := it.Impl; ib != nil {
@@ -151,80 +157,8 @@ func staticNames(lists ...[]StaticParam) map[string]bool {
 // in that body: top-level names are rarely reused for locals, and when
 // they are, leaving them alone is the safe choice.
 func declLocals(d *FnDecl) map[string]bool {
-	m := staticNames(d.TypeParams, d.StaticParams)
-	for _, p := range d.Params {
-		m[p.Name] = true
-	}
-	if d.Ret != nil {
-		for _, n := range d.Ret.Names {
-			if n != "" {
-				m[n] = true
-			}
-		}
-	}
-	var stmts func(e Expr)
-	stmts = func(e Expr) {
-		walk(e, func(x Expr) {
-			switch x := x.(type) {
-			case *BlockE:
-				for _, s := range x.Stmts {
-					switch s := s.(type) {
-					case *LetS:
-						m[s.Name] = true
-					case *VarS:
-						m[s.Name] = true
-					case *ForS:
-						m[s.Var] = true
-						if s.Elem != "" {
-							m[s.Elem] = true
-						}
-					case *LetTupS:
-						for _, n := range s.AllNames() {
-							m[n] = true
-						}
-					case *LetRecS:
-						for _, fp := range s.Fields {
-							m[fp.Name] = true
-						}
-					}
-				}
-			case *MatchE:
-				for _, a := range x.Arms {
-					for _, b := range a.Binds {
-						m[b] = true
-					}
-				}
-			case *QuantE:
-				for _, v := range x.Vars {
-					m[v] = true
-				}
-			case *ClosureE:
-				for _, p := range x.Params {
-					m[p.Name] = true
-				}
-				if x.Ret != nil {
-					for _, n := range x.Ret.Names {
-						if n != "" {
-							m[n] = true
-						}
-					}
-				}
-			case *SelectE:
-				for _, a := range x.Arms {
-					if a.Bind != "" {
-						m[a.Bind] = true
-					}
-				}
-			}
-		})
-	}
-	for _, e := range d.Requires {
-		stmts(e)
-	}
-	for _, e := range d.Ensures {
-		stmts(e)
-	}
-	stmts(d.Body)
+	m := map[string]bool{}
+	Binders(d, func(n string, _ diag.Pos) { m[n] = true })
 	return m
 }
 

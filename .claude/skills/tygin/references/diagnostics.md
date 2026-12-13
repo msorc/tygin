@@ -66,6 +66,8 @@ error: array index may be out of bounds
 
 | Message | Meaning | Usual fix |
 |---|---|---|
+| `'MAX' is a constant, so it cannot name anything else here` | A parameter, local, field or pattern binding reuses a constant's name | Rename the binding; to compare with a constant use `if x == MAX` |
+| `'f()' is not known at compile time` | A `const` value calls a function | Use literals, operators and other constants, or a `fn` without parameters |
 | `array index may be out of bounds` | No proof that `0 <= i < len(a)` here | Loop bounds in the invariant, a guard `if`, or a `requires` |
 | `read_bytes may go outside the array` / `write_bytes may go outside the array` | `i`, `j` not proved within the array (a read needs `i < j`) | `requires`, or test `len(a)` first |
 | `a file position must be >= 0` | `seek_file(f, file_size(f))`: the size may be -1 | Bind it and test `>= 0` |

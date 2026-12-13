@@ -1,0 +1,5 @@
+// expect: 'const' declares a constant at the top level, not inside a function
+fn f() -> int {
+  const MAX = 4;
+  MAX
+}

@@ -15,6 +15,64 @@
 Every `int` and `bool` (not `float`) also carries a static *index* (see
 [Indexed types](indexed-types.md)): `int(3)` is the type of the value 3.
 
+## Constants
+
+`const NAME = value` at the top level names a value known at compile
+time. The name means exactly its value, everywhere: in code, in
+contracts and in types.
+
+```tygin
+const WIDTH = 16
+const HEIGHT = 8
+const CELLS = WIDTH * HEIGHT
+const SOLID: u8 = 1 << 0
+const SEED: u64 = 0xcbf2_9ce4_8422_2325
+const STEP = 1.0f32 / 60.0f32
+const TITLE = "tiles"
+
+fn cell(x: int, y: int) -> (i: int)
+  requires 0 <= x && x < WIDTH && 0 <= y && y < HEIGHT
+  ensures 0 <= i && i < CELLS
+{
+  y * WIDTH + x
+}
+
+fn put(tiles: &arr(u8, CELLS), x: int, y: int)
+  requires 0 <= x && x < WIDTH && 0 <= y && y < HEIGHT
+{
+  tiles[cell(x, y)] = SOLID;
+}
+
+fn main() {
+  let tiles = arr_new[T = u8](CELLS, 0);
+  put(tiles, 3, 2);
+  println(f"{TITLE}: {tiles[cell(3, 2)]} {STEP} {SEED}");
+  free(tiles);
+}
+```
+
+- **Types.** A constant is an `int`, a fixed-width int (`u8`, ...), a
+  `nat`, a `u64`, a `bool`, a `float`, an `f32` or a `str`. Without
+  `: T` it has the type of its value, and an int constant is used like a
+  literal: where a `u64` is expected it is one. With `: u8` the range is
+  checked. A value above `2^63 - 1` needs `: u64`.
+- **Values** are made of literals, other constants (in any order, not in
+  a cycle), the operators, `pi()`, `to_float`, `to_f32`, `to_int` and
+  `to_u64`. Ints are computed exactly, so only the constant itself has to
+  fit its type; floats round as they do at run time, and an infinite or
+  NaN result is an error. Function calls are not allowed.
+- **Names** start with a capital letter. In a parameter type,
+  `arr(int, n)` takes an array of any length while `arr(int, CELLS)`
+  takes one of 128, and the capital letter tells them apart. Nothing else
+  can have a constant's name: a parameter, `let`, field or `match`
+  binding called `CELLS` is an error.
+- **Imports.** `import "config"` brings in a file's constants with its
+  other declarations, and with `import "config" as cfg` they are
+  `cfg.CELLS`. A file sees the constants of the files it imports, never
+  those of the files that import it.
+
+A constant costs nothing at run time: the generated C has its value.
+
 ## Comments
 
 `// to end of line` and `/* block */`.

@@ -1,0 +1,2 @@
+// expect: a constant cannot be an arr(int)
+const TABLE: arr(int) = 0

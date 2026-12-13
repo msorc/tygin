@@ -66,7 +66,7 @@ func (c *checker) fnType(t *syntax.TFn) TyFn {
 // names become positional, so 'fn(x: int) -> int requires x > 0' and
 // 'fn(y: int) -> int requires y > 0' are the same type.
 func fnKey(t *syntax.TFn) string {
-	k := syntax.CloneType(t).(*syntax.TFn)
+	k := syntax.PlainType(t).(*syntax.TFn) // by value: MAX and 64 are one contract
 	ren := map[string]string{}
 	for i := range k.Params {
 		if k.Params[i].Name != "" {

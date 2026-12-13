@@ -1,0 +1,10 @@
+// expect: expected index 8, got 9
+const SIZE = 8
+
+fn first(a: &arr(int, SIZE)) -> int = a[0]
+
+fn main() {
+  let a = arr_new(SIZE + 1, 0);
+  println(first(a));
+  free(a);
+}

@@ -1,0 +1,2 @@
+// expect: unknown constant 'HEIGHT'
+const CELLS = 4 * HEIGHT

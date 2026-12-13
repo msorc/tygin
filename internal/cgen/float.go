@@ -34,6 +34,9 @@ func floatLit(v float64) string {
 	if !strings.ContainsAny(s, ".eEn") {
 		s += ".0"
 	}
+	if strings.HasPrefix(s, "-") { // a constant: '-' before it must not read '--'
+		return "(" + s + ")"
+	}
 	return s
 }
 
@@ -45,7 +48,10 @@ func f32Lit(v float64) string {
 	if !strings.ContainsAny(s, ".eEn") {
 		s += ".0"
 	}
-	return s + "f"
+	if s += "f"; strings.HasPrefix(s, "-") {
+		return "(" + s + ")"
+	}
+	return s
 }
 
 // isF32 reports whether the expression is an f32.

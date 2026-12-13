@@ -1,0 +1,4 @@
+// expect: a constant's name starts with a capital letter: 'MAX'
+const max = 4
+
+fn f(a: &arr(int, max)) -> int = a[0]

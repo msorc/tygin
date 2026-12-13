@@ -552,8 +552,13 @@ Then add invariants and `requires` until `tygin emit-c` shows no
 
 - No exceptions: failure is a `result`/`option` value, propagated with
   `?`.
-- No `return`, `+=`, `loop`, globals or constants (write `fn cap() ->
-  int(100) = 100`). Method-call syntax is sugar: `x.f(a)` is `f(x, a)`
+- No `return`, `+=`, `loop` or global variables. Constants exist:
+  `const CELLS = WIDTH * HEIGHT` at the top level (int, `: u8`,
+  `: u64`, bool, float, f32, str; literals, operators, other constants,
+  `pi()`, `to_float`/`to_f32`/`to_int`/`to_u64`, no function calls) is its
+  value in code, contracts and types (`&arr(u8, CELLS)`); the name starts
+  with a capital letter and cannot be reused for a local, parameter or
+  field, nor as a `match` pattern. Method-call syntax is sugar: `x.f(a)` is `f(x, a)`
   (`r.area()`, `a.len()`, `v = v.vec_push(x)`, `a.free()`), `x` passed as
   `f`'s first parameter says; no lookup by type (`v.push` is not
   `vec_push`) and not for functions of an `as` import (`m.f(x)`).
