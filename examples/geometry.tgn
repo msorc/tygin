@@ -11,11 +11,14 @@ import "std/vec3f"
 import "std/mat4f"
 
 // A translation moves a point by exactly its offsets: 1 * x + 0 * y + 0
-// * z + t.x rounds to x + t.x for finite values.
+// * z + t.x rounds to x + t.x for finite values. One ensures for each
+// coordinate gives the solver three small goals instead of a large one.
 fn translate(p: vec3, t: vec3) -> (r: vec3)
   requires is_finite(p.x) && is_finite(p.y) && is_finite(p.z)
   requires is_finite(t.x) && is_finite(t.y) && is_finite(t.z)
-  ensures r.x == p.x + t.x && r.y == p.y + t.y && r.z == p.z + t.z
+  ensures r.x == p.x + t.x
+  ensures r.y == p.y + t.y
+  ensures r.z == p.z + t.z
 = mat4_mul_point(mat4_translation(t), p)
 
 // ... and leaves a direction alone.
@@ -163,9 +166,16 @@ test fn matrices() {
   let m = mat4 { c0: c0, c1: c1, c2: c2, c3: c3 };
   let t = transpose_twice(m);
   expect_eq(t, m);
-  let r = mat4_mul(mat4_identity(), m);
-  assert r.c0.y == 2.0 && r.c1.x == -1.0 && r.c3.z == 9.0;  // proved
-  expect_eq(r, m);
+  expect_eq(mat4_mul(mat4_identity(), m), m);
+  // The same is proved here. The identity is written out because the
+  // solver is much faster with entries it sees than with those it knows
+  // from the ensures of mat4_identity.
+  let e0 = vec4 { x: 1.0, y: 0.0, z: 0.0, w: 0.0 };
+  let e1 = vec4 { x: 0.0, y: 1.0, z: 0.0, w: 0.0 };
+  let e2 = vec4 { x: 0.0, y: 0.0, z: 1.0, w: 0.0 };
+  let e3 = vec4 { x: 0.0, y: 0.0, z: 0.0, w: 1.0 };
+  let r = mat4_mul(mat4 { c0: e0, c1: e1, c2: e2, c3: e3 }, m);
+  assert r.c0.y == 2.0 && r.c1.x == -1.0 && r.c3.z == 9.0;
   expect_eq(mat4_transpose(m).c0.w, 7.0);
 }
 
