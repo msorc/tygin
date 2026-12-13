@@ -1,0 +1,286 @@
+// A uniform grid over n points: what is within a radius of a place,
+// without looking at all n. For things that move every frame (neighbours,
+// the broad phase of collisions): a grid is built by counting sort in
+// O(n), so it is built anew rather than updated.
+//
+//   var c = grid3_near(grid, p, radius);
+//   while c.left > 0 decreases c.left {
+//     c = grid3_next(grid, c);
+//     if c.item >= 0 {
+//       // point c.item is near p: its squared distance is c.d2
+//     }
+//   }
+//
+// The caller gives the box the points are expected in and the size of a
+// cell; about the radius of the queries is best. Points outside the box
+// are kept, and found like all others: they count as in the cell at the
+// border nearest to them, so only the speed suffers when there are many.
+// A point with a NaN is near nothing. The number of cells is at most
+// 4n + 64, and at most 2^20 along an axis: where the box would need more,
+// the cells are made larger (grid.cell is the size used).
+//
+// Proved: every item number handed out is in 0..n, the conversion of
+// coordinates to cell numbers is safe for every float (far outside, NaN,
+// infinite), the table of cells never decreases, the build and the
+// queries stay in bounds and end, and c.left falls with each call, so the
+// loop above ends too. Not proved but tested against all n points: that
+// a query finds each point within the radius, once.
+//
+// std/grid3f is the same module for f32 points; it is generated from this
+// file.
+
+import "vec3"
+import "geom"
+
+// grid3 is a grid of nx * ny * nz cells over n points. The points of
+// cell c are points[start[c]..start[c + 1]], copies sorted by cell, and
+// items[j] is the number of points[j] in the array the grid was built
+// from. lo is the low corner and cell the edge of a cell.
+type grid3(n, nx, ny, nz)
+  requires 0 <= n && n <= 0x1000_0000_0000
+  requires 1 <= nx && nx <= 0x10_0000 && 1 <= ny && ny <= 0x10_0000 && 1 <= nz && nz <= 0x10_0000
+  requires forall j {items[j]} :: 0 <= j && j < n ==> 0 <= items[j] && items[j] < n
+  requires forall c {start[c]} :: 0 <= c && c <= nx * ny * nz ==> 0 <= start[c] && start[c] <= n
+  requires forall c, d {start[c], start[d]} :: 0 <= c && c <= d && d <= nx * ny * nz ==> start[c] <= start[d]
+{
+  points: arr(vec3, n),
+  items: arr(int, n),
+  start: arr(int, nx * ny * nz + 1),
+  nx: int(nx),
+  ny: int(ny),
+  nz: int(nz),
+  lo: vec3,
+  cell: float,
+  inverse: float,
+}
+
+// grid3_cursor is how far a query has come. item is the point found, or
+// -1 when there are no more, and d2 its squared distance from center
+// (0.0 without one). left is > 0 while there may be more and falls with
+// each call: the number of points not yet passed. The rest says which
+// cells to visit: the query is at row (y, z), whose points end at stop,
+// of the rows up to (y1, z1), and takes the cells x0..x1 of each. A
+// cursor made by hand or kept from another grid cannot do harm: the
+// numbers are checked before they are used.
+extern struct grid3_cursor {
+  item: int,
+  d2: float,
+  left: int,
+  stop: int,
+  y: int,
+  z: int,
+  x0: int,
+  x1: int,
+  y0: int,
+  y1: int,
+  z1: int,
+  center: vec3,
+  r2: float,
+}
+
+// grid3_axis is the cell of x among k cells from lo on: 0 also for what
+// lies below and for a NaN, k - 1 also for what lies above. It never
+// decreases when x grows, rounding included, which is why clamping loses
+// no point.
+fn grid3_axis(x: float, lo: float, inverse: float, k: int) -> (r: int)
+  requires 1 <= k && k <= 0x10_0000
+  ensures 0 <= r && r < k
+{
+  let i = to_int((x - lo) * inverse);  // total: saturates, and a NaN is 0
+  if i < 0 {
+    0
+  } else if i < k {
+    i
+  } else {
+    k - 1
+  }
+}
+
+// grid3_at is the number of cell (x, y, z).
+fn grid3_at(nx: int, ny: int, nz: int, x: int, y: int, z: int) -> (r: int)
+  requires 0 <= x && x < nx && 0 <= y && y < ny && 0 <= z && z < nz
+  requires nx <= 0x10_0000 && ny <= 0x10_0000 && nz <= 0x10_0000
+  ensures 0 <= r && r < nx * ny * nz
+{
+  let row = z * ny + y;
+  assert row <= (nz - 1) * ny + ny - 1;
+  assert row < ny * nz;
+  assert row * nx <= (ny * nz - 1) * nx;
+  row * nx + x
+}
+
+// grid3_near starts a query for the points within radius of p, those at
+// exactly the radius included. The test is on rounded numbers: that the
+// sum of the squared differences is finite and <= radius * radius. A
+// negative or NaN radius or a NaN in p finds nothing.
+fn grid3_near(g: &grid3(n, nx, ny, nz), p: vec3, radius: float) -> (c: grid3_cursor)
+  ensures c.item == -1 && 0 <= c.left
+{
+  // A point that passes the test is in p - reach..p + reach in exact
+  // arithmetic: the factor is more than the roundings of the test. It is
+  // then also between the rounded bounds, as it is a float itself.
+  let reach = radius * 1.000001;
+  let y0 = grid3_axis(p.y - reach, g.lo.y, g.inverse, g.ny);
+  let z0 = grid3_axis(p.z - reach, g.lo.z, g.inverse, g.nz);
+  grid3_cursor { item: -1, d2: 0.0, left: if radius >= 0.0 { n } else { 0 }, stop: 0, y: y0 - 1, z: z0, x0: grid3_axis(p.x - reach, g.lo.x, g.inverse, g.nx), x1: grid3_axis(p.x + reach, g.lo.x, g.inverse, g.nx), y0: y0, y1: grid3_axis(p.y + reach, g.lo.y, g.inverse, g.ny), z1: grid3_axis(p.z + reach, g.lo.z, g.inverse, g.nz), center: p, r2: radius * radius }
+}
+
+// grid3_next goes on from c to the next point within the radius.
+fn grid3_next(g: &grid3(n, nx, ny, nz), c: grid3_cursor) -> (o: grid3_cursor)
+  ensures -1 <= o.item && o.item < n && 0 <= o.left
+  ensures c.left > 0 ==> o.left < c.left
+  ensures o.item < 0 ==> o.left == 0
+  ensures o.item >= 0 ==> 0.0 <= o.d2 && o.d2 <= c.r2 && is_finite(o.d2)
+{
+  let ok = 0 < c.left && c.left <= n && c.stop <= n && 0 <= c.x0 && c.x0 < nx
+    && 0 <= c.x1 && c.x1 < nx && 0 <= c.y0 && 0 <= c.z && c.z <= c.z1
+    && c.y1 < ny && c.z1 < nz;
+  var at = if ok { n - c.left } else { 0 };
+  var stop = if ok { c.stop } else { 0 };
+  var y = c.y;
+  var z = c.z;
+  var item = -1;
+  var d2 = 0.0;
+  var more = ok;
+  while more && item < 0
+    invariant more ==> ok && z <= c.z1
+    invariant 0 <= at && at <= n && stop <= n && -1 <= item && item < n && z >= c.z
+    invariant ok ==> at >= n - c.left && (item >= 0 ==> at > n - c.left)
+    invariant item >= 0 ==> ok && 0.0 <= d2 && d2 <= c.r2 && is_finite(d2)
+    decreases c.z1 - z + 1, c.y1 - y + 1, stop - at, if item < 0 { 1 } else { 0 }
+  {
+    if at < stop {
+      let d = vec3_length2(vec3_sub(g.points[at], c.center));
+      if d <= c.r2 && is_finite(d) {
+        item = g.items[at];
+        d2 = d;
+      }
+      at = at + 1;
+    } else {
+      if y < c.y1 {
+        y = y + 1;
+      } else {
+        y = c.y0;
+        z = z + 1;
+      }
+      if z <= c.z1 && 0 <= y && y <= c.y1 {
+        // The rows come in the order of the table, so start is never
+        // below at; taking the larger says so to the checker.
+        let from = g.start[grid3_at(g.nx, g.ny, g.nz, c.x0, y, z)];
+        at = if from > at { from } else { at };
+        stop = g.start[grid3_at(g.nx, g.ny, g.nz, c.x1, y, z) + 1];
+      } else {
+        more = false;
+      }
+    }
+  }
+  grid3_cursor { item: item, d2: d2, left: if item >= 0 { n - at } else { 0 }, stop: stop, y: y, z: z, x0: c.x0, x1: c.x1, y0: c.y0, y1: c.y1, z1: c.z1, center: c.center, r2: c.r2 }
+}
+
+// ---- building ----
+
+// grid3_count is the number of cells along an axis of the given length.
+fn grid3_count(length: float, cell: float) -> (r: int)
+  ensures 1 <= r && r <= 0x10_0000
+{
+  let i = to_int(length / cell);
+  if i < 0 {
+    1
+  } else if i < 0x10_0000 {
+    i + 1
+  } else {
+    0x10_0000
+  }
+}
+
+// grid3_length is x if it is finite and not negative, else 0: an axis on
+// which the box has a NaN or an infinity or lo > hi gets one cell.
+fn grid3_length(x: float) -> (r: float)
+  ensures r >= 0.0 && is_finite(r)
+= if x >= 0.0 && is_finite(x) { x } else { 0.0 }
+
+// grid3_fit is the size of a cell, cell or larger, with which a box of
+// the given size has at most limit cells.
+fn grid3_fit(size: vec3, cell: float, limit: int) -> (r: float)
+  requires cell > 0.0 && 1 <= limit
+  ensures r > 0.0
+{
+  let most = aabb3_upper(size.x, aabb3_upper(size.y, size.z)) / 1048574.0;
+  var r = if most > cell { most } else { cell };
+  // From 2^60 cells down to one takes 63 steps of 1.25 along each axis.
+  var tries = 64;
+  while tries > 0 && grid3_count(size.x, r) * grid3_count(size.y, r) * grid3_count(size.z, r) > limit
+    invariant r > 0.0 && tries <= 64
+    decreases tries
+  {
+    r = r * 1.25;
+    tries = tries - 1;
+  }
+  r
+}
+
+impl grid3 {
+  // grid3_new is the grid over the n points, which are copied. O(n) time.
+  fn grid3_new(points: &arr(vec3, n), bounds: aabb3, cell: float) -> grid3(n, nx, ny, nz)
+    requires n <= 0x1000_0000_0000 && cell > 0.0
+  {
+    let s = aabb3_size(bounds);
+    let size = vec3 { x: grid3_length(s.x), y: grid3_length(s.y), z: grid3_length(s.z) };
+    let edge = grid3_fit(size, cell, 4 * n + 64);
+    let nx = grid3_count(size.x, edge);
+    let ny = grid3_count(size.y, edge);
+    let nz = grid3_count(size.z, edge);
+    let cells = nx * ny * nz;
+    let inverse = 1.0 / edge;
+    // Counting sort: the size of each cell, then where each begins, then
+    // each point to the next free place of its cell.
+    let at = arr_new(n, 0);
+    let next = arr_new(cells, 0);
+    for i in 0..n
+      invariant forall k {at[k]} :: 0 <= k && k < i ==> 0 <= at[k] && at[k] < cells
+      invariant forall c {next[c]} :: 0 <= c && c < cells ==> 0 <= next[c] && next[c] <= i
+    {
+      let p = points[i];
+      let x = grid3_axis(p.x, bounds.lo.x, inverse, nx);
+      let y = grid3_axis(p.y, bounds.lo.y, inverse, ny);
+      let z = grid3_axis(p.z, bounds.lo.z, inverse, nz);
+      let c = grid3_at(nx, ny, nz, x, y, z);
+      at[i] = c;
+      next[c] = next[c] + 1;
+    }
+    // The sizes add up to n, so the test 'sum > n' never holds; nor does
+    // 'j >= n' below. They spare a proof about sums.
+    let start = arr_new(cells + 1, 0);
+    var sum = 0;
+    for c in 0..cells
+      invariant 0 <= sum && sum <= n
+      invariant forall k {next[k]} :: 0 <= k && k < cells ==> 0 <= next[k] && next[k] <= n
+      invariant forall k {start[k]} :: 0 <= k && k < c ==> 0 <= start[k] && start[k] <= sum
+      invariant forall i, k {start[i], start[k]} :: 0 <= i && i <= k && k < c ==> start[i] <= start[k]
+    {
+      start[c] = sum;
+      let here = next[c];
+      next[c] = sum;
+      sum = if here > n - sum { n } else { sum + here };
+    }
+    start[cells] = sum;
+    let zero = vec3_zero();
+    let sorted = arr_new(n, zero);
+    let items = arr_new(n, 0);
+    for i in 0..n
+      invariant forall k {items[k]} :: 0 <= k && k < n ==> 0 <= items[k] && items[k] < n
+      invariant forall k {next[k]} :: 0 <= k && k < cells ==> 0 <= next[k] && next[k] <= n
+    {
+      let c = at[i];
+      let j = next[c];
+      if j < n {
+        sorted[j] = points[i];
+        items[j] = i;
+        next[c] = j + 1;
+      }
+    }
+    free(at);
+    free(next);
+    grid3 { points: sorted, items: items, start: start, nx: nx, ny: ny, nz: nz, lo: bounds.lo, cell: edge, inverse: inverse }
+  }
+}

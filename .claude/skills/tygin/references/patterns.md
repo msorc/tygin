@@ -955,7 +955,9 @@ and inverses are not proved (test them with `vec3_near`/`mat4_near` in `test fn`
 rules; compare rotations with `quat_same_rotation`, since `q` and `-q`
 are the same one. `std/geom` has rays, planes, boxes, spheres and their
 intersection tests; `examples/picking.tgn` finds the nearest hit with a
-proved index.
+proved index. With thousands of triangles or points use `std/bvh` (a tree of boxes) or
+`std/grid3` (a grid): `examples/spatial.tgn` picks in a mesh and counts
+neighbours with both.
 
 ```tygin
 import "std/vec3"

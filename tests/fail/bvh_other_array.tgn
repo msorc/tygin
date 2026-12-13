@@ -1,0 +1,10 @@
+// expect: array index may be out of bounds
+// The items of a tree over n boxes are numbers below n, not below the
+// length of some other array.
+import "std/vec3"
+import "std/bvh"
+
+fn first_at(tree: &bvh(n), names: &arr(str, m), p: vec3) -> str {
+  let c = bvh_point_next(tree, bvh_start(tree), p);
+  if c.item >= 0 { names[c.item] } else { "nothing" }
+}

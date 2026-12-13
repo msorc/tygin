@@ -1,0 +1,15 @@
+// expect: array index may be out of bounds
+// A query hands out -1 when there are no more items: test c.item >= 0.
+import "std/vec3"
+import "std/geom"
+import "std/bvh"
+
+fn sum_hits(tree: &bvh(n), prices: &arr(float, n), r: ray3) -> float {
+  var sum = 0.0;
+  var c = bvh_start(tree);
+  while c.left > 0 decreases c.left {
+    c = bvh_ray_next(tree, c, r, 100.0);
+    sum = sum + prices[c.item];
+  }
+  sum
+}

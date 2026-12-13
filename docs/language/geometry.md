@@ -6,7 +6,8 @@ are the same modules with [`f32`](floats.md#f32-32-bit-floats) entries,
 the width GPU buffers use. [`std/vec2`](#2d-vectors-and-projections)
 is the 2D version and [`std/quat`](#rotations-quaternions) holds
 rotations; [`std/geom`](#shapes-and-intersection-tests) has rays, boxes
-and intersection tests. All have f32 twins. They are written in Tygin and verified by
+and intersection tests, and [`std/bvh` and `std/grid3`](#finding-things-a-box-tree-and-a-grid)
+find things among thousands. All have f32 twins. They are written in Tygin and verified by
 the checker: each function's contract states what it computes, so code
 built on them can prove facts about positions, directions and
 transforms.
@@ -439,6 +440,182 @@ answer, not `None`. Squares of lengths that overflow or vanish give
 an area, needs edges between about `1e-11` and `1e9`.
 [`examples/picking.tgn`](../../examples/picking.tgn) picks the nearest
 of a few triangles and boxes, and checks the numbers on 2000 random rays.
+
+## Finding things: a box tree and a grid
+
+A loop over every triangle or every object is fine for a hundred of
+them. Two modules find the few that matter among thousands:
+
+| Module | Finds | Use it for |
+|---|---|---|
+| `std/bvh` | the boxes that a ray meets, a box overlaps or a point is in | picking and ray casts on a mesh, CAD queries: things of any size that stay, or move a little |
+| `std/grid3` | the points within a radius of a place | neighbours and the broad phase of collisions: many things of similar size that move every frame |
+
+`std/bvhf` and `std/grid3f` are the same for `f32`. Both hand out item
+numbers, one per call, and the caller does the rest, with no callback.
+A query is a *cursor*, a plain value: start one, and call `next` while
+`c.left > 0`. `c.item` is the item found, or `-1` when there are no more.
+
+```tygin
+import "std/vec3"
+import "std/geom"
+import "std/bvh"
+
+extern struct tri {
+  a: vec3,
+  b: vec3,
+  c: vec3,
+}
+
+// The t at which r hits the nearest triangle, or infinity.
+fn cast(tree: &bvh(n), mesh: &arr(tri, n), r: ray3) -> float {
+  var best = fabs(1.0 / 0.0);
+  var c = bvh_start(tree);
+  while c.left > 0 decreases c.left {
+    c = bvh_ray_next(tree, c, r, best);  // only boxes entered at t <= best
+    if c.item >= 0 {
+      let s = mesh[c.item];  // proved: 0 <= c.item < n
+      match ray3_hit_triangle(r, s.a, s.b, s.c) {
+        Some(h) => {
+          if h.t < best {
+            best = h.t;  // a shorter ray from here on
+          }
+        }
+        None => {}
+      }
+    }
+  }
+  best
+}
+
+fn main() {
+  // A staircase of 1000 triangles, each 1 above the one before.
+  let zero = vec3_zero();
+  let mesh = arr_new(1000, tri { a: zero, b: zero, c: zero });
+  let boxes = arr_new(1000, aabb3 { lo: zero, hi: zero });
+  for i in 0..1000 {
+    let a = vec3_new(to_float(i), to_float(i), 0.0);
+    let b = vec3_add(a, vec3_new(2.0, 0.0, 0.0));
+    let c = vec3_add(a, vec3_new(0.0, 0.0, 2.0));
+    mesh[i] = tri { a: a, b: b, c: c };
+    boxes[i] = aabb3_expand(aabb3_new(a, b), c);
+  }
+  let tree = bvh_new(boxes);
+  let down = ray3 { origin: vec3_new(500.5, 2000.0, 0.5), dir: vec3_new(0.0, -1.0, 0.0) };
+  println(cast(tree, mesh, down));  // 1.5e+03
+  free(tree);
+  free(boxes);
+  free(mesh);
+}
+```
+
+No invariant is needed: that `c.item < n` and that `c.left` falls are in
+the contract of each `next`. To use `c.item` after the loop, keep it in a
+`var` with an invariant, as `pick_tri` in
+[`examples/spatial.tgn`](../../examples/spatial.tgn) does.
+
+| Function of `std/bvh` | Meaning |
+|---|---|
+| `bvh_new(boxes)` | the tree `bvh(n)` over `boxes: &arr(aabb3, n)`, which it copies. **Requires** `n <= 2^44`; `n == 0` is fine. O(n log n) for every input. Free it when done |
+| `bvh_refit(tree, boxes)` | new boxes for the same items, in O(n): right however far they moved, but queries get slower as neighbours drift apart |
+| `bvh_start(tree)` | the cursor of a new query |
+| `bvh_ray_next(tree, c, r, limit)` | the next item whose box `r` enters at some `t <= limit`, as `ray3_hit_aabb` says; that `t` is `c.t`, proved finite, `>= 0.0` and `<= limit`. The nearer half of the tree comes first, but the items are not sorted by `t` |
+| `bvh_box_next(tree, c, q)` | the next item whose box overlaps `q`, as `aabb3_overlaps` says |
+| `bvh_point_next(tree, c, p)` | the next item whose box contains `p`, as `aabb3_contains` says |
+
+The grid sorts the points into cells. The caller gives the box in which
+the points are expected and the size of a cell, best about the radius of
+the queries:
+
+```tygin
+import "std/vec3"
+import "std/geom"
+import "std/grid3"
+
+// The pairs of balls of the given radius that touch, each pair once.
+fn touching(centers: &arr(vec3, n), world: aabb3, radius: float) -> int
+  requires n <= 100_000 && radius > 0.1 && radius < 100.0
+{
+  let grid = grid3_new(centers, world, 2.0 * radius);
+  var pairs = 0;
+  for i in 0..n invariant 0 <= pairs && pairs <= i * 100_000 {
+    var c = grid3_near(grid, centers[i], 2.0 * radius);
+    var mine = 0;
+    while c.left > 0 && mine < 100_000
+      invariant 0 <= mine && mine <= 100_000
+      decreases c.left
+    {
+      c = grid3_next(grid, c);
+      if c.item > i {  // c.item < n: centers[c.item] is in bounds
+        mine = mine + 1;
+      }
+    }
+    pairs = pairs + mine;
+  }
+  free(grid);
+  pairs
+}
+
+fn main() {
+  let centers = arr_new(50, vec3_zero());
+  for i in 0..50 {
+    centers[i] = vec3_new(to_float(i) * 1.5, 0.0, 0.0);
+  }
+  let world = aabb3 { lo: vec3_zero(), hi: vec3_new(20.0, 10.0, 10.0) };
+  println(touching(centers, world, 1.0));  // 49, also outside the world
+  free(centers);
+}
+```
+
+| Function of `std/grid3` | Meaning |
+|---|---|
+| `grid3_new(points, bounds, cell)` | the grid over `points: &arr(vec3, n)`, which it copies, in O(n). **Requires** `cell > 0.0` and `n <= 2^44` |
+| `grid3_near(grid, p, radius)` | the cursor of a query for the points within `radius` of `p`, the distance itself included |
+| `grid3_next(grid, c)` | the next point; its squared distance from `p` is `c.d2`, proved finite, `>= 0.0` and `<= radius * radius` |
+
+A grid's type is `grid3(n, nx, ny, nz)`, with the number of cells along
+each axis; a parameter `grid: &grid3(n, nx, ny, nz)` takes any grid and
+names its `n`. The rules for odd input:
+
+- A point outside `bounds` is kept, in the cell at the border nearest to
+  it, and found like every other point. Many of them only make queries
+  slower.
+- A point with a NaN is never found, and a NaN in `p` or a negative or
+  NaN `radius` finds nothing. Neither does a pair whose squared distance
+  overflows.
+- There are at most `4 * n + 64` cells and at most `2^20` along an axis.
+  Where `bounds` needs more, the cells are made larger (`grid.cell` is the
+  size used). An axis on which `bounds` is empty, infinite or NaN gets one
+  cell.
+- A box that is empty or has a NaN stays an item of a tree, is found only
+  where the query's own test accepts it, and does not disturb the others.
+
+Proved, with no assumption: every item number is in `0..n`; building and
+queries stay in bounds and end, for every input; the conversion of
+coordinates to cell numbers is safe for every float. A cursor is checked
+when it is used, so one kept from another tree or made by hand may miss
+items but cannot do harm.
+
+Not proved, but tested against a loop over all items (random and tied
+input, flat and broken boxes, rays along faces and at corners, points on
+the borders of cells): that a query finds every item its test accepts,
+once. Note what that test is for a mesh: the ray must meet the
+triangle's *box*. At the very edge of a triangle `ray3_hit_triangle` may
+round to a hit where `ray3_hit_aabb` rounds to a miss; make the boxes a
+little larger if that matters.
+
+The tree splits at the median of the box centers. That is quick to build
+and never deep, but for a mesh of very large and very small triangles a
+tree built by surface area would answer faster. On one core of a Ryzen
+5950X, `tygin bench examples/spatial.tgn` gives for 10,000 items (time
+per call, the making of the input subtracted):
+
+| | Index | Loop over all |
+|---|---|---|
+| build the tree | 2.8 ms | |
+| pick a triangle | 0.9 us | 410 us |
+| build the grid | 0.4 ms | |
+| neighbours of a point (about 5) | 0.25 us | 6.6 us |
 
 ## Meshes: vertex and index buffers
 

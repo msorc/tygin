@@ -55,6 +55,18 @@ var f32Twins = []f32Twin{
 // lengths overflow above about 1e19 and vanish below about 1e-23, so
 // very large or small shapes have no hits; scale them, or use std/geom.
 `},
+	{"bvh.tgn", "bvhf.tgn", `// A bounding volume hierarchy over n boxes of f32s, for picking, ray
+// casts and overlap queries: std/bvh on std/geomf's aabb3f and ray3f.
+// The functions and their contracts are std/bvh's with bvhf_ names; see
+// std/bvh.tgn for how to use them and for what is and is not proved.
+`},
+	{"grid3.tgn", "grid3f.tgn", `// A uniform grid over n points of f32s, for what is within a radius of a
+// place: std/grid3 on std/vec3f. The functions and their contracts are
+// std/grid3's with grid3f_ names; see std/grid3.tgn for how to use them,
+// for the rule for points outside the box and for what is and is not
+// proved. Squares of differences below about 1e-23 vanish, so scale
+// coordinates that small, or use std/grid3.
+`},
 	{"math.tgn", "mathf.tgn", `// Math functions of libm beyond the built-ins on f32s: std/math with an f
 // after each name (acosf, hypotf, ...), computed by libm's float
 // functions. The contracts are std/math's, with one difference: the
@@ -73,7 +85,7 @@ var f32Twins = []f32Twin{
 var (
 	f32Word  = regexp.MustCompile(`\bfloat\b`)
 	f32Lit   = regexp.MustCompile(`\b[0-9][0-9_]*\.[0-9][0-9_]*([eE][-+]?[0-9]+)?\b`)
-	f32Names = regexp.MustCompile(`\b(vec2|vec3|vec4|mat4|quat|ray3|plane3|aabb3|sphere3|segment3)(\b|_)`)
+	f32Names = regexp.MustCompile(`\b(vec2|vec3|vec4|mat4|quat|ray3|plane3|aabb3|sphere3|segment3|bvh|grid3)(\b|_)`)
 	// std/math's functions, their C symbols, and the double pi().
 	f32Math = regexp.MustCompile(`\b(math_c_)?(acos|asin|atan|hypot|cbrt|fmod|trunc)\b`)
 	f32Pi   = regexp.MustCompile(`\bpi\(\)`)
@@ -83,8 +95,8 @@ const f32Generated = "// Code generated from std/%s by TestF32Twins (std/f32_tes
 
 // f32Of turns a float module into its f32 twin: the leading comment
 // block becomes header, 'float' becomes 'f32', float literals get the
-// f32 suffix, and the names vec3, vec4, mat4, quat (and their 'name_'
-// functions and imports) get an 'f', as do std/math's functions in
+// f32 suffix, and the names in f32Names (and their 'name_' functions and
+// imports) get an 'f', as do std/math's functions in
 // math.tgn and in files that import it. The result is formatted.
 func f32Of(t *testing.T, tw f32Twin, src string) string {
 	t.Helper()
@@ -99,6 +111,7 @@ func f32Of(t *testing.T, tw f32Twin, src string) string {
 	body = f32Word.ReplaceAllString(body, "f32")
 	body = f32Lit.ReplaceAllString(body, "${0}f32")
 	body = f32Names.ReplaceAllString(body, "${1}f${2}")
+	body = strings.ReplaceAll(body, `import "geom"`, `import "geomf"`)
 	if tw.src == "math.tgn" || strings.Contains(src, "\nimport \"math\"\n") {
 		body = strings.ReplaceAll(body, `import "math"`, `import "mathf"`)
 		body = f32Math.ReplaceAllString(body, "${0}f")

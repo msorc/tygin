@@ -1,0 +1,452 @@
+// A bounding volume hierarchy: a binary tree of boxes over n boxes, built
+// once, that finds the boxes a ray meets, a box overlaps or a point is
+// in without looking at all n. The items are whatever the boxes surround
+// (triangles, objects): the tree hands out their numbers and the caller
+// runs its own test, shrinking the ray as it finds hits.
+//
+//   var c = bvh_start(tree);
+//   var best = fabs(1.0 / 0.0);
+//   while c.left > 0 decreases c.left {
+//     c = bvh_ray_next(tree, c, ray, best);
+//     if c.item >= 0 {
+//       // test item c.item; lower best when it is hit
+//     }
+//   }
+//
+// Proved: every item number handed out is in 0..n, every query and the
+// build stay in bounds and end, whatever the boxes hold (NaN and empty
+// boxes, all boxes the same, n == 0), and c.left falls with each call, so
+// the loop above ends too. Not proved but tested against all n boxes:
+// that a query hands out each item that its test accepts, and only
+// those, once. The test is std/geom's on the item's own box
+// (ray3_hit_aabb, aabb3_overlaps, aabb3_contains). Rounding should not make
+// a query lose an item: the box of a node reaches as far as the boxes
+// below it, every operation in those tests is monotone, and the faster
+// test that rays use above the leaves leaves room for its rounding.
+//
+// The nodes are numbered like a binary heap: node 1 is the root, node k
+// has the children 2k and 2k + 1, and the nodes n..2n-1 are the leaves,
+// one item each. So there are no links to store or to check, and a query
+// needs no stack: it climbs back with k / 2. The split is the median of
+// the box centers on the longest axis: O(n log n) and never deeper than
+// log2(n) + 1, though for items of very mixed sizes a tree built by
+// surface area would visit fewer nodes.
+// std/bvhf is the same module for f32 boxes; it is generated from this
+// file.
+
+import "vec3"
+import "geom"
+
+// bvh is a tree over n items. boxes[k] is the box of node k (slot 0 is
+// unused) and items[j] the item of leaf n + j.
+type bvh(n)
+  requires 0 <= n && n <= 0x1000_0000_0000
+  requires forall j {items[j]} :: 0 <= j && j < n ==> 0 <= items[j] && items[j] < n
+{
+  boxes: arr(aabb3, 2 * n),
+  items: arr(int, n),
+}
+
+// bvh_cursor is how far a query has come. item is the item found, or -1
+// when there are no more; t is where the ray enters its box (0.0 in the
+// other queries). left is > 0 while there may be more and falls with each
+// call: it is the part of the tree not yet passed, where the whole tree
+// counts bvh_span and each child half of its parent. node is the subtree
+// to visit next and width its part. The queries check a cursor
+// before they use it, so one made by hand or kept from another tree
+// cannot do harm; it may miss items.
+extern struct bvh_cursor {
+  item: int,
+  t: float,
+  left: int,
+  node: int,
+  width: int,
+}
+
+// bvh_span is a power of 2 that can be halved at every level of a tree.
+fn bvh_span() -> int(0x2000_0000_0000) = 0x2000_0000_0000
+
+// bvh_start is the cursor at the beginning of a query.
+fn bvh_start(b: &bvh(n)) -> (c: bvh_cursor)
+  ensures c.item == -1 && 0 <= c.left
+= bvh_cursor { item: -1, t: 0.0, left: if n > 0 { bvh_span() } else { 0 }, node: 1, width: bvh_span() }
+
+// bvh_end is the cursor after the last item.
+fn bvh_end() -> (c: bvh_cursor)
+  ensures c.item == -1 && c.left == 0 && c.node == 1 && c.width == 1
+= bvh_cursor { item: -1, t: 0.0, left: 0, node: 1, width: 1 }
+
+// bvh_skip is the cursor past the subtree of node k. bvh_span() - left is the
+// place of that subtree in the order of the visit; its bit 'width' tells
+// whether its sibling was visited before it. While it was, go up: that
+// keeps left - width. Then the sibling comes next.
+fn bvh_skip(b: &bvh(n), k: int, left: int, width: int, item: int, t: float) -> (c: bvh_cursor)
+  requires 1 <= k && k < 2 * n && 1 <= width && width <= left
+  ensures c.item == item && 0 <= c.left && c.left < left
+  ensures c.left > 0 ==> 1 <= c.node && c.node < 2 * n && 1 <= c.width && c.width <= c.left
+  ensures c.t == t || is_nan(t)
+{
+  var node = k;
+  var l = left;
+  var w = width;
+  while node > 1 && l <= bvh_span() && (bvh_span() - l) & w != 0
+    invariant 1 <= node && node < 2 * n && 1 <= w && w <= l && l - w == left - width
+    decreases node
+  {
+    node = node / 2;
+    l = l + w;
+    w = w + w;
+  }
+  // l - w is what is left after this subtree. The width of the sibling is
+  // at most that; the test only tells the checker so.
+  if node > 1 && w <= l - w {
+    bvh_cursor { item: item, t: t, left: l - w, node: if node % 2 == 0 {
+      node + 1
+    } else {
+      node - 1
+    }, width: w }
+  } else {
+    bvh_cursor { item: item, t: t, left: 0, node: 1, width: 1 }
+  }
+}
+
+// bvh_usable tells whether c can continue a query of b.
+fn bvh_usable(b: &bvh(n), c: bvh_cursor) -> (r: bool)
+  ensures r ==> c.left > 0 && 1 <= c.node && c.node < 2 * n && 1 <= c.width && c.width <= c.left
+= c.left > 0 && 1 <= c.node && c.node < 2 * n && 1 <= c.width && c.width <= c.left
+
+// bvh_child is the cursor at a child of the inner node c.node.
+fn bvh_child(b: &bvh(n), c: bvh_cursor, child: int) -> (r: bvh_cursor)
+  requires 1 <= c.width && c.width <= c.left
+  ensures r.item == -1 && r.left == c.left && r.node == child && 1 <= r.width && r.width <= r.left
+= bvh_cursor { item: -1, t: 0.0, left: c.left, node: child, width: if c.width > 1 {
+  c.width / 2
+} else {
+  1
+} }
+
+// bvh_near is the child of k whose box lies first in direction d.
+fn bvh_near(b: &bvh(n), k: int, d: vec3) -> (r: int)
+  requires 1 <= k && k < n
+  ensures r == 2 * k || r == 2 * k + 1
+{
+  let p = b.boxes[2 * k];
+  let q = b.boxes[2 * k + 1];
+  let x = (p.lo.x + p.hi.x - q.lo.x - q.hi.x) * d.x;
+  let y = (p.lo.y + p.hi.y - q.lo.y - q.hi.y) * d.y;
+  let z = (p.lo.z + p.hi.z - q.lo.z - q.hi.z) * d.z;
+  if x + y + z > 0.0 { 2 * k + 1 } else { 2 * k }
+}
+
+// bvh_inverse is 1 / d for bvh_enters: an infinity for d == 0 and a NaN,
+// which rules nothing out, where 1 / d is too large or too small to be
+// accurate.
+fn bvh_inverse(d: float) -> float {
+  let i = 1.0 / d;
+  if d == 0.0 {
+    fabs(i)
+  } else if fabs(i * d - 1.0) <= 0.0000003 {
+    i
+  } else {
+    0.0 / 0.0
+  }
+}
+
+// bvh_enters is a fast test for the inner nodes: false only if
+// ray3_hit_aabb finds no t <= limit for b, nor for any box in b. It
+// multiplies by inv, the bvh_inverse of r.dir, and allows for the
+// rounding of that; a comparison with a NaN leaves t0 and t1 alone.
+fn bvh_enters(r: ray3, inv: vec3, b: aabb3, limit: float) -> bool {
+  let x0 = ((if r.dir.x >= 0.0 { b.lo.x } else { b.hi.x }) - r.origin.x) * inv.x;
+  let x1 = ((if r.dir.x >= 0.0 { b.hi.x } else { b.lo.x }) - r.origin.x) * inv.x;
+  let y0 = ((if r.dir.y >= 0.0 { b.lo.y } else { b.hi.y }) - r.origin.y) * inv.y;
+  let y1 = ((if r.dir.y >= 0.0 { b.hi.y } else { b.lo.y }) - r.origin.y) * inv.y;
+  let z0 = ((if r.dir.z >= 0.0 { b.lo.z } else { b.hi.z }) - r.origin.z) * inv.z;
+  let z1 = ((if r.dir.z >= 0.0 { b.hi.z } else { b.lo.z }) - r.origin.z) * inv.z;
+  var t0 = if x0 > 0.0 { x0 } else { 0.0 };
+  t0 = if y0 > t0 { y0 } else { t0 };
+  t0 = if z0 > t0 { z0 } else { t0 };
+  var t1 = if x1 < limit { x1 } else { limit };
+  t1 = if y1 < t1 { y1 } else { t1 };
+  t1 = if z1 < t1 { z1 } else { t1 };
+  t0 <= t1 * 1.000002 + 1.0e-30
+}
+
+// bvh_ray_next goes on from c to the next item whose box r enters at some
+// t <= limit, as ray3_hit_aabb says (0.0 from inside). The nearer half of
+// each node comes first, so hits tend to come front to back, but the
+// order is not sorted by t: the first item need not be the nearest. Pass
+// the t of the best hit so far as limit and what lies behind it is
+// skipped; an infinite limit takes all, a NaN or negative one none.
+fn bvh_ray_next(b: &bvh(n), c: bvh_cursor, r: ray3, limit: float) -> (o: bvh_cursor)
+  ensures -1 <= o.item && o.item < n && 0 <= o.left
+  ensures c.left > 0 ==> o.left < c.left
+  ensures o.item < 0 ==> o.left == 0
+  ensures o.item >= 0 ==> 0.0 <= o.t && o.t <= limit && is_finite(o.t)
+{
+  let ray_ok = !is_nan(r.origin.x) && !is_nan(r.origin.y) && !is_nan(r.origin.z)
+    && is_finite(r.dir.x) && is_finite(r.dir.y) && is_finite(r.dir.z);
+  if bvh_usable(b, c) && ray_ok {
+    let inv = vec3 { x: bvh_inverse(r.dir.x), y: bvh_inverse(r.dir.y), z: bvh_inverse(r.dir.z) };
+    var at = bvh_cursor { item: -1, t: 0.0, left: c.left, node: c.node, width: c.width };
+    while at.left > 0 && at.item < 0
+      invariant -1 <= at.item && at.item < n && 0 <= at.left && at.left <= c.left
+      invariant at.left > 0 ==> 1 <= at.node && at.node < 2 * n && 1 <= at.width && at.width <= at.left
+      invariant at.item >= 0 ==> at.left < c.left && 0.0 <= at.t && at.t <= limit && is_finite(at.t)
+      decreases at.left, 2 * n - at.node
+    {
+      let k = at.node;
+      if k < n {
+        at = if bvh_enters(r, inv, b.boxes[k], limit) {
+          bvh_child(b, at, bvh_near(b, k, r.dir))
+        } else {
+          bvh_skip(b, k, at.left, at.width, -1, 0.0)
+        };
+      } else {
+        match ray3_hit_aabb(r, b.boxes[k]) {
+          Some(t) => {
+            if t <= limit {
+              at = bvh_skip(b, k, at.left, at.width, b.items[k - n], t);
+            } else {
+              at = bvh_skip(b, k, at.left, at.width, -1, 0.0);
+            }
+          }
+          None => {
+            at = bvh_skip(b, k, at.left, at.width, -1, 0.0);
+          }
+        }
+      }
+    }
+    at
+  } else {
+    bvh_end()
+  }
+}
+
+// bvh_box_next goes on from c to the next item whose box overlaps q, as
+// aabb3_overlaps says: boxes that touch do.
+fn bvh_box_next(b: &bvh(n), c: bvh_cursor, q: aabb3) -> (o: bvh_cursor)
+  ensures -1 <= o.item && o.item < n && 0 <= o.left
+  ensures c.left > 0 ==> o.left < c.left
+  ensures o.item < 0 ==> o.left == 0
+{
+  if bvh_usable(b, c) {
+    var at = bvh_cursor { item: -1, t: 0.0, left: c.left, node: c.node, width: c.width };
+    while at.left > 0 && at.item < 0
+      invariant -1 <= at.item && at.item < n && 0 <= at.left && at.left <= c.left
+      invariant at.left > 0 ==> 1 <= at.node && at.node < 2 * n && 1 <= at.width && at.width <= at.left
+      invariant at.item >= 0 ==> at.left < c.left
+      decreases at.left, 2 * n - at.node
+    {
+      let k = at.node;
+      if !aabb3_overlaps(b.boxes[k], q) {
+        at = bvh_skip(b, k, at.left, at.width, -1, 0.0);
+      } else if k < n {
+        at = bvh_child(b, at, 2 * k);
+      } else {
+        at = bvh_skip(b, k, at.left, at.width, b.items[k - n], 0.0);
+      }
+    }
+    at
+  } else {
+    bvh_end()
+  }
+}
+
+// bvh_point_next goes on from c to the next item whose box contains p, as
+// aabb3_contains says: faces included.
+fn bvh_point_next(b: &bvh(n), c: bvh_cursor, p: vec3) -> (o: bvh_cursor)
+  ensures -1 <= o.item && o.item < n && 0 <= o.left
+  ensures c.left > 0 ==> o.left < c.left
+  ensures o.item < 0 ==> o.left == 0
+= bvh_box_next(b, c, aabb3 { lo: p, hi: p })
+
+// ---- building ----
+
+// bvh_left is the number of leaves below the left child of a node with m
+// leaves, in a tree numbered like a heap.
+fn bvh_left(m: int) -> (r: int)
+  requires 2 <= m && m <= 0x1000_0000_0000
+  ensures 1 <= r && r < m
+{
+  var p = 2;
+  while p <= m - p
+    invariant 2 <= p && p <= m
+    decreases m - p
+  {
+    p = p + p;
+  }
+  if m - p >= p / 2 { p } else { m - p / 2 }
+}
+
+fn bvh_swap(keys: &arr(float, n), order: &arr(int, n), i: int, j: int)
+  requires 0 <= i && i < n && 0 <= j && j < n
+  requires forall k {order[k]} :: 0 <= k && k < n ==> 0 <= order[k] && order[k] < n
+  ensures forall k {order[k]} :: 0 <= k && k < n ==> 0 <= order[k] && order[k] < n
+{
+  let x = keys[i];
+  let a = order[i];
+  keys[i] = keys[j];
+  order[i] = order[j];
+  keys[j] = x;
+  order[j] = a;
+}
+
+// bvh_select moves the items order[lo..hi] so that no key before mid is
+// above one from mid on (quickselect, the median of 3 as pivot). Any
+// order gives a correct tree, only a slower one: so when the keys defeat
+// the choice of pivots it stops after 8 passes' worth of work, and the
+// build is O(n log n) for every input.
+fn bvh_select(keys: &arr(float, n), order: &arr(int, n), lo: int, hi: int, mid: int)
+  requires 0 <= lo && lo < mid && mid < hi && hi <= n && n <= 0x1000_0000_0000
+  requires forall k {order[k]} :: 0 <= k && k < n ==> 0 <= order[k] && order[k] < n
+  ensures forall k {order[k]} :: 0 <= k && k < n ==> 0 <= order[k] && order[k] < n
+{
+  var l = lo;
+  var r = hi;
+  var work = 8 * (hi - lo);
+  while r - l > 1 && work > 0
+    invariant lo <= l && l <= r && r <= hi && work <= 8 * (hi - lo)
+    invariant forall k {order[k]} :: 0 <= k && k < n ==> 0 <= order[k] && order[k] < n
+    decreases work
+  {
+    work = work - (r - l);
+    let a = keys[l];
+    let b = keys[l + (r - l) / 2];
+    let c = keys[r - 1];
+    let pivot = aabb3_upper(aabb3_lower(a, b), aabb3_lower(aabb3_upper(a, b), c));
+    var i = l;
+    var j = r - 1;
+    while i <= j
+      invariant l <= i && i <= r && l - 1 <= j && j < r
+      invariant forall k {order[k]} :: 0 <= k && k < n ==> 0 <= order[k] && order[k] < n
+      decreases j - i + 1
+    {
+      if keys[i] < pivot {
+        i = i + 1;
+      } else if pivot < keys[j] {
+        j = j - 1;
+      } else {
+        bvh_swap(keys, order, i, j);
+        i = i + 1;
+        j = j - 1;
+      }
+    }
+    // Now l..j holds keys <= pivot and i..r - 1 keys >= pivot.
+    if mid <= j {
+      r = j + 1;
+    } else if mid >= i {
+      l = i;
+    } else {
+      r = l;
+    }
+  }
+}
+
+// bvh_key is x as a sort key: a NaN would compare false with all others.
+fn bvh_key(x: float) -> float = if is_nan(x) {
+  0.0
+} else {
+  x
+}
+
+// bvh_keys sets keys[lo..hi] to the centers of the items order[lo..hi]
+// along the axis on which they are spread the most.
+fn bvh_keys(centers: &arr(vec3, n), keys: &arr(float, n), order: &arr(int, n), lo: int, hi: int)
+  requires 0 <= lo && lo < hi && hi <= n
+  requires forall k {order[k]} :: 0 <= k && k < n ==> 0 <= order[k] && order[k] < n
+  ensures forall k {order[k]} :: 0 <= k && k < n ==> order[k] == old(order)[k]
+{
+  let c0 = centers[order[lo]];
+  var b = aabb3 { lo: c0, hi: c0 };
+  for i in lo + 1..hi {
+    b = aabb3_expand(b, centers[order[i]]);
+  }
+  let d = aabb3_size(b);
+  if d.x >= d.y && d.x >= d.z {
+    for i in lo..hi {
+      keys[i] = centers[order[i]].x;
+    }
+  } else if d.y >= d.z {
+    for i in lo..hi {
+      keys[i] = centers[order[i]].y;
+    }
+  } else {
+    for i in lo..hi {
+      keys[i] = centers[order[i]].z;
+    }
+  }
+}
+
+impl bvh {
+  // bvh_new is the tree over the n boxes; item i is boxes[i], which is
+  // copied. Any boxes will do: one that is empty or has a NaN is found only
+  // where the test of a query accepts it, and does not disturb the others.
+  // O(n log n) time.
+  fn bvh_new(boxes: &arr(aabb3, n)) -> bvh(n)
+    requires n <= 0x1000_0000_0000
+  {
+    let zero = vec3_zero();
+    let centers = arr_new(n, zero);
+    let order = arr_new(n, 0);
+    for i in 0..n
+      invariant forall k {order[k]} :: 0 <= k && k < n ==> 0 <= order[k] && order[k] < n
+    {
+      let c = aabb3_center(boxes[i]);
+      centers[i] = vec3 { x: bvh_key(c.x), y: bvh_key(c.y), z: bvh_key(c.z) };
+      order[i] = i;
+    }
+    let keys = arr_new(n, 0.0);
+    // Node k is made of the items order[first[k]..first[k] + count[k]].
+    let first = arr_new(2 * n, 0);
+    let count = arr_new(2 * n, 1);
+    if n > 1 {
+      count[1] = n;
+    }
+    for k in 1..n
+      invariant forall j {first[j]} {count[j]} :: 0 <= j && j < 2 * n ==> 0 <= first[j] && 1 <= count[j] && first[j] + count[j] <= n
+      invariant forall j {order[j]} :: 0 <= j && j < n ==> 0 <= order[j] && order[j] < n
+    {
+      let lo = first[k];
+      let m = count[k];
+      if m >= 2 {  // always: the nodes below n are the inner ones
+        let left = bvh_left(m);
+        if m > 2 {
+          bvh_keys(centers, keys, order, lo, lo + m);
+          bvh_select(keys, order, lo, lo + m, lo + left);
+        }
+        first[2 * k] = lo;
+        count[2 * k] = left;
+        first[2 * k + 1] = lo + left;
+        count[2 * k + 1] = m - left;
+      }
+    }
+    let items = arr_new(n, 0);
+    for j in 0..n
+      invariant forall i {items[i]} :: 0 <= i && i < n ==> 0 <= items[i] && items[i] < n
+    {
+      items[j] = order[first[n + j]];
+    }
+    free(centers);
+    free(order);
+    free(keys);
+    free(first);
+    free(count);
+    let b = bvh { boxes: arr_new(2 * n, aabb3 { lo: zero, hi: zero }), items: items };
+    bvh_refit(b, boxes);
+    b
+  }
+}
+
+// bvh_refit gives the items new boxes and keeps the tree: for things that
+// moved a little, in O(n) and much faster than a new tree. Queries stay
+// right however far the items moved, but get slower as neighbours in the
+// tree drift apart; build a new tree then.
+fn bvh_refit(b: &bvh(n), boxes: &arr(aabb3, n)) {
+  for j in 0..n {
+    b.boxes[n + j] = boxes[b.items[j]];
+  }
+  for k in 1..n rev {
+    b.boxes[k] = aabb3_union(b.boxes[2 * k], b.boxes[2 * k + 1]);
+  }
+}

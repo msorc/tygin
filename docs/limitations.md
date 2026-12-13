@@ -409,6 +409,12 @@ See [Collections](language/collections.md),
   rounding), that no hit is missed, that a closest point is the closest,
   and that `aabb3_from_points` contains each element of its array (the
   contents of float arrays are not tracked).
+- **Spatial indexes** (`std/bvh`, `std/grid3` and their f32 twins): proved
+  are the bounds of every item number, memory safety and termination for
+  every input. Not proved, but tested against all items: that a query
+  finds each item its test accepts, once. The tree splits at the median
+  of the box centers, not by surface area, and both are rebuilt (or, for
+  the tree, refitted) as a whole: no single item can be added or removed.
 - **Texts are bytes**: `len`/`slice`/`byte_at` count bytes, and UTF-8 is
   `std/utf8` (decoding forward only, no normalization or case mapping, no
   `\u{..}` escapes, and validity is proved kept by `utf8_append` only,

@@ -1,0 +1,9 @@
+// expect: precondition of 'grid3_new' may not hold
+// The size of a cell must be above 0.
+import "std/vec3"
+import "std/geom"
+import "std/grid3"
+
+fn build(points: &arr(vec3, n), bounds: aabb3, cell: float) -> grid3(n, a, b, c)
+  requires n <= 10_000 && cell >= 0.0
+= grid3_new(points, bounds, cell)

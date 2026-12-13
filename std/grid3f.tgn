@@ -1,0 +1,269 @@
+// Code generated from std/grid3.tgn by TestF32Twins (std/f32_test.go): DO NOT EDIT.
+// Change the source file, then run: TYGIN_UPDATE_STD=1 go test ./std
+//
+// A uniform grid over n points of f32s, for what is within a radius of a
+// place: std/grid3 on std/vec3f. The functions and their contracts are
+// std/grid3's with grid3f_ names; see std/grid3.tgn for how to use them,
+// for the rule for points outside the box and for what is and is not
+// proved. Squares of differences below about 1e-23 vanish, so scale
+// coordinates that small, or use std/grid3.
+
+import "vec3f"
+import "geomf"
+
+// grid3f is a grid of nx * ny * nz cells over n points. The points of
+// cell c are points[start[c]..start[c + 1]], copies sorted by cell, and
+// items[j] is the number of points[j] in the array the grid was built
+// from. lo is the low corner and cell the edge of a cell.
+type grid3f(n, nx, ny, nz)
+  requires 0 <= n && n <= 0x1000_0000_0000
+  requires 1 <= nx && nx <= 0x10_0000 && 1 <= ny && ny <= 0x10_0000 && 1 <= nz && nz <= 0x10_0000
+  requires forall j {items[j]} :: 0 <= j && j < n ==> 0 <= items[j] && items[j] < n
+  requires forall c {start[c]} :: 0 <= c && c <= nx * ny * nz ==> 0 <= start[c] && start[c] <= n
+  requires forall c, d {start[c], start[d]} :: 0 <= c && c <= d && d <= nx * ny * nz ==> start[c] <= start[d]
+{
+  points: arr(vec3f, n),
+  items: arr(int, n),
+  start: arr(int, nx * ny * nz + 1),
+  nx: int(nx),
+  ny: int(ny),
+  nz: int(nz),
+  lo: vec3f,
+  cell: f32,
+  inverse: f32,
+}
+
+// grid3f_cursor is how far a query has come. item is the point found, or
+// -1 when there are no more, and d2 its squared distance from center
+// (0.0f32 without one). left is > 0 while there may be more and falls with
+// each call: the number of points not yet passed. The rest says which
+// cells to visit: the query is at row (y, z), whose points end at stop,
+// of the rows up to (y1, z1), and takes the cells x0..x1 of each. A
+// cursor made by hand or kept from another grid cannot do harm: the
+// numbers are checked before they are used.
+extern struct grid3f_cursor {
+  item: int,
+  d2: f32,
+  left: int,
+  stop: int,
+  y: int,
+  z: int,
+  x0: int,
+  x1: int,
+  y0: int,
+  y1: int,
+  z1: int,
+  center: vec3f,
+  r2: f32,
+}
+
+// grid3f_axis is the cell of x among k cells from lo on: 0 also for what
+// lies below and for a NaN, k - 1 also for what lies above. It never
+// decreases when x grows, rounding included, which is why clamping loses
+// no point.
+fn grid3f_axis(x: f32, lo: f32, inverse: f32, k: int) -> (r: int)
+  requires 1 <= k && k <= 0x10_0000
+  ensures 0 <= r && r < k
+{
+  let i = to_int((x - lo) * inverse);  // total: saturates, and a NaN is 0
+  if i < 0 {
+    0
+  } else if i < k {
+    i
+  } else {
+    k - 1
+  }
+}
+
+// grid3f_at is the number of cell (x, y, z).
+fn grid3f_at(nx: int, ny: int, nz: int, x: int, y: int, z: int) -> (r: int)
+  requires 0 <= x && x < nx && 0 <= y && y < ny && 0 <= z && z < nz
+  requires nx <= 0x10_0000 && ny <= 0x10_0000 && nz <= 0x10_0000
+  ensures 0 <= r && r < nx * ny * nz
+{
+  let row = z * ny + y;
+  assert row <= (nz - 1) * ny + ny - 1;
+  assert row < ny * nz;
+  assert row * nx <= (ny * nz - 1) * nx;
+  row * nx + x
+}
+
+// grid3f_near starts a query for the points within radius of p, those at
+// exactly the radius included. The test is on rounded numbers: that the
+// sum of the squared differences is finite and <= radius * radius. A
+// negative or NaN radius or a NaN in p finds nothing.
+fn grid3f_near(g: &grid3f(n, nx, ny, nz), p: vec3f, radius: f32) -> (c: grid3f_cursor)
+  ensures c.item == -1 && 0 <= c.left
+{
+  // A point that passes the test is in p - reach..p + reach in exact
+  // arithmetic: the factor is more than the roundings of the test. It is
+  // then also between the rounded bounds, as it is a f32 itself.
+  let reach = radius * 1.000001f32;
+  let y0 = grid3f_axis(p.y - reach, g.lo.y, g.inverse, g.ny);
+  let z0 = grid3f_axis(p.z - reach, g.lo.z, g.inverse, g.nz);
+  grid3f_cursor { item: -1, d2: 0.0f32, left: if radius >= 0.0f32 {
+    n
+  } else {
+    0
+  }, stop: 0, y: y0 - 1, z: z0, x0: grid3f_axis(p.x - reach, g.lo.x, g.inverse, g.nx), x1: grid3f_axis(p.x + reach, g.lo.x, g.inverse, g.nx), y0: y0, y1: grid3f_axis(p.y + reach, g.lo.y, g.inverse, g.ny), z1: grid3f_axis(p.z + reach, g.lo.z, g.inverse, g.nz), center: p, r2: radius * radius }
+}
+
+// grid3f_next goes on from c to the next point within the radius.
+fn grid3f_next(g: &grid3f(n, nx, ny, nz), c: grid3f_cursor) -> (o: grid3f_cursor)
+  ensures -1 <= o.item && o.item < n && 0 <= o.left
+  ensures c.left > 0 ==> o.left < c.left
+  ensures o.item < 0 ==> o.left == 0
+  ensures o.item >= 0 ==> 0.0f32 <= o.d2 && o.d2 <= c.r2 && is_finite(o.d2)
+{
+  let ok = 0 < c.left && c.left <= n && c.stop <= n && 0 <= c.x0 && c.x0 < nx
+    && 0 <= c.x1 && c.x1 < nx && 0 <= c.y0 && 0 <= c.z && c.z <= c.z1
+    && c.y1 < ny && c.z1 < nz;
+  var at = if ok { n - c.left } else { 0 };
+  var stop = if ok { c.stop } else { 0 };
+  var y = c.y;
+  var z = c.z;
+  var item = -1;
+  var d2 = 0.0f32;
+  var more = ok;
+  while more && item < 0
+    invariant more ==> ok && z <= c.z1
+    invariant 0 <= at && at <= n && stop <= n && -1 <= item && item < n && z >= c.z
+    invariant ok ==> at >= n - c.left && (item >= 0 ==> at > n - c.left)
+    invariant item >= 0 ==> ok && 0.0f32 <= d2 && d2 <= c.r2 && is_finite(d2)
+    decreases c.z1 - z + 1, c.y1 - y + 1, stop - at, if item < 0 { 1 } else { 0 }
+  {
+    if at < stop {
+      let d = vec3f_length2(vec3f_sub(g.points[at], c.center));
+      if d <= c.r2 && is_finite(d) {
+        item = g.items[at];
+        d2 = d;
+      }
+      at = at + 1;
+    } else {
+      if y < c.y1 {
+        y = y + 1;
+      } else {
+        y = c.y0;
+        z = z + 1;
+      }
+      if z <= c.z1 && 0 <= y && y <= c.y1 {
+        // The rows come in the order of the table, so start is never
+        // below at; taking the larger says so to the checker.
+        let from = g.start[grid3f_at(g.nx, g.ny, g.nz, c.x0, y, z)];
+        at = if from > at { from } else { at };
+        stop = g.start[grid3f_at(g.nx, g.ny, g.nz, c.x1, y, z) + 1];
+      } else {
+        more = false;
+      }
+    }
+  }
+  grid3f_cursor { item: item, d2: d2, left: if item >= 0 { n - at } else { 0 }, stop: stop, y: y, z: z, x0: c.x0, x1: c.x1, y0: c.y0, y1: c.y1, z1: c.z1, center: c.center, r2: c.r2 }
+}
+
+// ---- building ----
+
+// grid3f_count is the number of cells along an axis of the given length.
+fn grid3f_count(length: f32, cell: f32) -> (r: int)
+  ensures 1 <= r && r <= 0x10_0000
+{
+  let i = to_int(length / cell);
+  if i < 0 {
+    1
+  } else if i < 0x10_0000 {
+    i + 1
+  } else {
+    0x10_0000
+  }
+}
+
+// grid3f_length is x if it is finite and not negative, else 0: an axis on
+// which the box has a NaN or an infinity or lo > hi gets one cell.
+fn grid3f_length(x: f32) -> (r: f32)
+  ensures r >= 0.0f32 && is_finite(r)
+= if x >= 0.0f32 && is_finite(x) { x } else { 0.0f32 }
+
+// grid3f_fit is the size of a cell, cell or larger, with which a box of
+// the given size has at most limit cells.
+fn grid3f_fit(size: vec3f, cell: f32, limit: int) -> (r: f32)
+  requires cell > 0.0f32 && 1 <= limit
+  ensures r > 0.0f32
+{
+  let most = aabb3f_upper(size.x, aabb3f_upper(size.y, size.z)) / 1048574.0f32;
+  var r = if most > cell { most } else { cell };
+  // From 2^60 cells down to one takes 63 steps of 1.25f32 along each axis.
+  var tries = 64;
+  while tries > 0 && grid3f_count(size.x, r) * grid3f_count(size.y, r) * grid3f_count(size.z, r) > limit
+    invariant r > 0.0f32 && tries <= 64
+    decreases tries
+  {
+    r = r * 1.25f32;
+    tries = tries - 1;
+  }
+  r
+}
+
+impl grid3f {
+  // grid3f_new is the grid over the n points, which are copied. O(n) time.
+  fn grid3f_new(points: &arr(vec3f, n), bounds: aabb3f, cell: f32) -> grid3f(n, nx, ny, nz)
+    requires n <= 0x1000_0000_0000 && cell > 0.0f32
+  {
+    let s = aabb3f_size(bounds);
+    let size = vec3f { x: grid3f_length(s.x), y: grid3f_length(s.y), z: grid3f_length(s.z) };
+    let edge = grid3f_fit(size, cell, 4 * n + 64);
+    let nx = grid3f_count(size.x, edge);
+    let ny = grid3f_count(size.y, edge);
+    let nz = grid3f_count(size.z, edge);
+    let cells = nx * ny * nz;
+    let inverse = 1.0f32 / edge;
+    // Counting sort: the size of each cell, then where each begins, then
+    // each point to the next free place of its cell.
+    let at = arr_new(n, 0);
+    let next = arr_new(cells, 0);
+    for i in 0..n
+      invariant forall k {at[k]} :: 0 <= k && k < i ==> 0 <= at[k] && at[k] < cells
+      invariant forall c {next[c]} :: 0 <= c && c < cells ==> 0 <= next[c] && next[c] <= i
+    {
+      let p = points[i];
+      let x = grid3f_axis(p.x, bounds.lo.x, inverse, nx);
+      let y = grid3f_axis(p.y, bounds.lo.y, inverse, ny);
+      let z = grid3f_axis(p.z, bounds.lo.z, inverse, nz);
+      let c = grid3f_at(nx, ny, nz, x, y, z);
+      at[i] = c;
+      next[c] = next[c] + 1;
+    }
+    // The sizes add up to n, so the test 'sum > n' never holds; nor does
+    // 'j >= n' below. They spare a proof about sums.
+    let start = arr_new(cells + 1, 0);
+    var sum = 0;
+    for c in 0..cells
+      invariant 0 <= sum && sum <= n
+      invariant forall k {next[k]} :: 0 <= k && k < cells ==> 0 <= next[k] && next[k] <= n
+      invariant forall k {start[k]} :: 0 <= k && k < c ==> 0 <= start[k] && start[k] <= sum
+      invariant forall i, k {start[i], start[k]} :: 0 <= i && i <= k && k < c ==> start[i] <= start[k]
+    {
+      start[c] = sum;
+      let here = next[c];
+      next[c] = sum;
+      sum = if here > n - sum { n } else { sum + here };
+    }
+    start[cells] = sum;
+    let zero = vec3f_zero();
+    let sorted = arr_new(n, zero);
+    let items = arr_new(n, 0);
+    for i in 0..n
+      invariant forall k {items[k]} :: 0 <= k && k < n ==> 0 <= items[k] && items[k] < n
+      invariant forall k {next[k]} :: 0 <= k && k < cells ==> 0 <= next[k] && next[k] <= n
+    {
+      let c = at[i];
+      let j = next[c];
+      if j < n {
+        sorted[j] = points[i];
+        items[j] = i;
+        next[c] = j + 1;
+      }
+    }
+    free(at);
+    free(next);
+    grid3f { points: sorted, items: items, start: start, nx: nx, ny: ny, nz: nz, lo: bounds.lo, cell: edge, inverse: inverse }
+  }
+}

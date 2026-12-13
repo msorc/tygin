@@ -494,7 +494,14 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   `quat_from_to` (option). `std/geom`: `ray3 { origin, dir }`,
   `plane3`, `aabb3 { lo, hi }`, `sphere3`; `ray3_hit_plane`/`_aabb`/
   `_sphere` (`option[float]`, finite, `>= 0.0`), `ray3_hit_triangle`,
-  `aabb3_contains`/`_overlaps`/`_expand`/`_closest`. See
+  `aabb3_contains`/`_overlaps`/`_expand`/`_closest`.
+  Many items: `std/bvh` (`let tree = bvh_new(boxes); var c =
+  bvh_start(tree); while c.left > 0 decreases c.left { c =
+  bvh_ray_next(tree, c, r, best); if c.item >= 0 { .. } }`, also
+  `bvh_box_next`, `bvh_point_next`, `bvh_refit`) and `std/grid3`
+  (`grid3_new(points, bounds, cell)`, `grid3_near(grid, p, radius)`,
+  `grid3_next(grid, c)`); `c.item < n` is proved, no invariant needed.
+  f32: `bvhf_..`, `grid3f_..`. See
   [references/patterns.md](references/patterns.md#geometry-vectors-and-matrices).
   A mesh record with `idx: arr(u32, ni)` and `requires (forall k :: 0 <=
   k && k < ni ==> idx[k] < nv)` makes `m.verts[m.idx[k]]` proved.

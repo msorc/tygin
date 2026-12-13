@@ -1748,6 +1748,27 @@ generated from the float ones by a test (`std/f32_test.go`: `float` to
 fails when they drift; this keeps one source of truth without a macro
 or a generic struct feature in the language.
 
+`std/bvh` and `std/grid3` are laid out so that the bounds need almost no
+proof. The tree is numbered like a heap (children `2k` and `2k + 1`,
+leaves `n..2n-1`), so there are no links whose validity an invariant
+would have to carry, and no stack: a query climbs with `k / 2`. One bit
+per level of the place in the visit says whether the sibling is done,
+which allows the nearer child first, and the measure is the part of the
+tree not yet passed (each child counts half of its parent): climbing
+keeps `left - width`, so no power of two enters the proof. A query is a
+cursor, a copyable extern struct, not a callback: a closure cannot borrow
+the caller's mesh, and the caller's loop can shorten the ray. The cursor
+is checked when it is used, so the contracts need no precondition that
+the caller's loop would have to carry as an invariant. Above the leaves a
+ray is tested with a reciprocal and a margin for its rounding; the leaf
+test is `ray3_hit_aabb` itself, so the result is that of a loop over all
+boxes, and the tests compare for equality. Where a fact needs a proof
+that buys no safety (the sizes of the grid's cells add up to `n`), the
+code has a test that never fails instead. The median split was chosen
+over surface area for this layout; the grid over hashed cells, because
+clamping to a given box keeps rows of cells contiguous and a flat world
+costs no empty layers.
+
 ## Gradual verification
 
 Proving everything is the goal, not the price of entry. Three levels

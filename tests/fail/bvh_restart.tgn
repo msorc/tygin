@@ -1,0 +1,12 @@
+// expect: cannot show this loop terminates
+// Starting again at every step finds the first item for ever.
+import "std/vec3"
+import "std/geom"
+import "std/bvh"
+
+fn visit(tree: &bvh(n), q: aabb3) {
+  var c = bvh_start(tree);
+  while c.left > 0 decreases c.left {
+    c = bvh_box_next(tree, bvh_start(tree), q);
+  }
+}

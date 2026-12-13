@@ -1,0 +1,823 @@
+// Finding things in space without looking at all of them: std/bvh, a tree
+// of boxes, finds the triangle of a mesh under a picking ray, and
+// std/grid3, a uniform grid, finds the neighbours of a point in a cloud.
+// The checker proves that every number the two hand out is that of a
+// triangle or a point and that the query loops end. That no hit is
+// missed is tested: the test fns compare both with looking at every item,
+// for random, tied, flat, broken and far away input, for floats and for
+// the f32 twins. 'tygin bench examples/spatial.tgn' times them on 10,000
+// items against the plain loops.
+
+import "std/vec3"
+import "std/geom"
+import "std/bvh"
+import "std/grid3"
+import "std/vec3f"
+import "std/geomf"
+import "std/bvhf"
+import "std/grid3f"
+
+extern struct tri {
+  a: vec3,
+  b: vec3,
+  c: vec3,
+}
+
+// ---- picking in a mesh ----
+
+// A hit names which of n triangles was hit, and where on the ray.
+enum pick(n) {
+  Missed,
+  Hit(i: int(k), t: float) where 0 <= k && k < n,
+}
+
+fn infinity() -> (r: float) ensures r > 0.0 = fabs(1.0 / 0.0)
+
+fn tri_box(s: tri) -> aabb3 = aabb3_expand(aabb3_new(s.a, s.b), s.c)
+
+fn mesh_tree(mesh: &arr(tri, n)) -> bvh(n) requires n <= 1_000_000 {
+  let zero = vec3_zero();
+  let boxes = arr_new(n, aabb3 { lo: zero, hi: zero });
+  for i in 0..n {
+    boxes[i] = tri_box(mesh[i]);
+  }
+  let tree = bvh_new(boxes);
+  free(boxes);
+  tree
+}
+
+// The nearest triangle r hits. The tree yields the triangles whose boxes
+// the ray enters before the best hit so far, so the ray gets shorter
+// with each hit. mesh[c.item] needs no check: c.item < n is bvh_ray_next's
+// contract, and c.left falls with each call, so the loop ends.
+fn pick_tri(tree: &bvh(n), mesh: &arr(tri, n), r: ray3) -> pick(n) {
+  var best = -1;
+  var t = infinity();
+  var c = bvh_start(tree);
+  while c.left > 0
+    invariant -1 <= best && best < n
+    decreases c.left
+  {
+    c = bvh_ray_next(tree, c, r, t);
+    if c.item >= 0 {
+      let s = mesh[c.item];
+      match ray3_hit_triangle(r, s.a, s.b, s.c) {
+        Some(h) => {
+          if h.t < t {
+            best = c.item;
+            t = h.t;
+          }
+        }
+        None => {}
+      }
+    }
+  }
+  if best >= 0 { Hit(best, t) } else { Missed }
+}
+
+// The same by testing every triangle.
+fn pick_tri_all(mesh: &arr(tri, n), r: ray3) -> pick(n) {
+  var best = -1;
+  var t = infinity();
+  for i in 0..n invariant -1 <= best && best < n {
+    let s = mesh[i];
+    match ray3_hit_triangle(r, s.a, s.b, s.c) {
+      Some(h) => {
+        if h.t < t {
+          best = i;
+          t = h.t;
+        }
+      }
+      None => {}
+    }
+  }
+  if best >= 0 { Hit(best, t) } else { Missed }
+}
+
+// ---- neighbours in a cloud ----
+
+// How many of the points are within radius of p, p's own point included.
+fn count_near(grid: &grid3(n, nx, ny, nz), p: vec3, radius: float) -> (k: int)
+  ensures 0 <= k
+{
+  var k = 0;
+  var c = grid3_near(grid, p, radius);
+  let most = c.left;
+  while c.left > 0
+    invariant 0 <= k && 0 <= c.left && k + c.left <= most
+    decreases c.left
+  {
+    c = grid3_next(grid, c);
+    if c.item >= 0 {
+      k = k + 1;
+    }
+  }
+  k
+}
+
+fn count_near_all(points: &arr(vec3, n), p: vec3, radius: float) -> (k: int)
+  ensures 0 <= k
+{
+  var k = 0;
+  for i in 0..n invariant 0 <= k && k <= i {
+    if vec3_length2(vec3_sub(points[i], p)) <= radius * radius {
+      k = k + 1;
+    }
+  }
+  k
+}
+
+// ---- a torus and a cloud ----
+
+fn on_torus(u: float, v: float) -> vec3 {
+  let r = 3.0 + cos(v);
+  vec3_new(r * cos(u), r * sin(u), sin(v))
+}
+
+// 2 * rings * sides triangles around the z axis.
+fn torus(rings: int, sides: int) -> arr(tri, 2 * (rings * sides))
+  requires 3 <= rings && rings <= 1000 && 3 <= sides && sides <= 1000
+{
+  let zero = vec3_zero();
+  let quads = rings * sides;
+  let mesh = arr_new(2 * quads, tri { a: zero, b: zero, c: zero });
+  let du = 2.0 * pi() / to_float(rings);
+  let dv = 2.0 * pi() / to_float(sides);
+  for q in 0..quads {
+    let i = to_float(q / sides);
+    let j = to_float(q % sides);
+    let a = on_torus(i * du, j * dv);
+    let b = on_torus((i + 1.0) * du, j * dv);
+    let c = on_torus((i + 1.0) * du, (j + 1.0) * dv);
+    let d = on_torus(i * du, (j + 1.0) * dv);
+    mesh[2 * q] = tri { a: a, b: b, c: c };
+    mesh[2 * q + 1] = tri { a: a, b: c, c: d };
+  }
+  mesh
+}
+
+// A number in -1..1 from a small generator.
+fn noise(seed: &arr(u64, 1)) -> float {
+  seed[0] = wrap_u64(wrap_u64(seed[0] * 6364136223846793005) + 1442695040888963407);
+  to_float(to_int(seed[0] >> 33)) / 1073741824.0 - 1.0
+}
+
+fn noise3(seed: &arr(u64, 1), k: float) -> vec3 {
+  let x = noise(seed);
+  let y = noise(seed);
+  let z = noise(seed);
+  vec3_new(x * k, y * k, z * k)
+}
+
+fn cube(k: float) -> aabb3 =
+  aabb3 { lo: vec3_new(-k, -k, -k), hi: vec3_new(k, k, k) }
+
+fn cloud(n: int, k: float) -> arr(vec3, n) requires 0 <= n {
+  let seed = arr_new(1, to_u64(5));
+  let points = arr_new(n, vec3_zero());
+  for i in 0..n {
+    points[i] = noise3(seed, k);
+  }
+  free(seed);
+  points
+}
+
+// ---- tests: the tree ----
+
+// Numbers that tie often: multiples of 1 / 2 in -k / 2..k / 2.
+fn coarse(seed: &arr(u64, 1), k: float) -> float = floor(noise(seed) * k) * 0.5
+
+fn coarse3(seed: &arr(u64, 1), k: float) -> vec3 {
+  let x = coarse(seed, k);
+  let y = coarse(seed, k);
+  let z = coarse(seed, k);
+  vec3_new(x, y, z)
+}
+
+// The box of item i: mostly small boxes on a coarse lattice, many of them
+// flat or a point or equal, with some broken ones if 'odd'.
+fn some_box(seed: &arr(u64, 1), i: int, odd: bool) -> aabb3 {
+  let lo = coarse3(seed, 12.0);
+  let d = coarse3(seed, 3.0);
+  let nan = 0.0 / 0.0;
+  let inf = infinity();
+  let b = aabb3_new(lo, vec3_add(lo, d));
+  if !odd || i % 5 != 0 {
+    b
+  } else if i % 4 == 0 {
+    aabb3 { lo: vec3 { x: nan, y: lo.y, z: lo.z }, hi: b.hi }
+  } else if i % 4 == 1 {
+    aabb3 { lo: vec3 { x: nan, y: nan, z: nan }, hi: vec3 { x: nan, y: nan, z: nan } }
+  } else if i % 4 == 2 {
+    aabb3 { lo: b.hi, hi: b.lo }  // empty, unless it is a point
+  } else {
+    aabb3 { lo: vec3 { x: -inf, y: b.lo.y, z: b.lo.z }, hi: vec3 { x: inf, y: b.hi.y, z: b.hi.z } }
+  }
+}
+
+// The three queries against all n boxes: each item is handed out once if
+// the test of the query accepts its box, and never otherwise.
+fn check_tree(tree: &bvh(n), boxes: &arr(aabb3, n), r: ray3, limit: float, q: aabb3) {
+  let seen = arr_new(n, 0);
+  var c = bvh_start(tree);
+  while c.left > 0 decreases c.left {
+    c = bvh_ray_next(tree, c, r, limit);
+    if c.item >= 0 {
+      expect_eq(seen[c.item], 0);
+      seen[c.item] = 1;
+      match ray3_hit_aabb(r, boxes[c.item]) {
+        Some(t) => expect_eq(c.t, t),
+        None => expect(false),
+      }
+    }
+  }
+  for i in 0..n {
+    let want = match ray3_hit_aabb(r, boxes[i]) {
+      Some(t) => t <= limit,
+      None => false,
+    };
+    expect_eq(seen[i] == 1, want);
+    seen[i] = 0;
+  }
+  c = bvh_start(tree);
+  while c.left > 0 decreases c.left {
+    c = bvh_box_next(tree, c, q);
+    if c.item >= 0 {
+      expect_eq(seen[c.item], 0);
+      seen[c.item] = 1;
+    }
+  }
+  for i in 0..n {
+    expect_eq(seen[i] == 1, aabb3_overlaps(boxes[i], q));
+    seen[i] = 0;
+  }
+  c = bvh_start(tree);
+  while c.left > 0 decreases c.left {
+    c = bvh_point_next(tree, c, q.lo);
+    if c.item >= 0 {
+      expect_eq(seen[c.item], 0);
+      seen[c.item] = 1;
+    }
+  }
+  for i in 0..n {
+    expect_eq(seen[i] == 1, aabb3_contains(boxes[i], q.lo));
+  }
+  free(seen);
+}
+
+// Rays from lattice points with a lattice direction run along faces and
+// edges all the time; every third one is in general position.
+fn check_queries(tree: &bvh(n), boxes: &arr(aabb3, n), rounds: int) {
+  let seed = arr_new(1, to_u64(11));
+  for k in 0..rounds {
+    let from = if k % 3 == 0 { noise3(seed, 8.0) } else { coarse3(seed, 14.0) };
+    let dir = if k % 3 == 0 { noise3(seed, 1.0) } else { coarse3(seed, 2.0) };
+    let limit = if k % 2 == 0 { infinity() } else { fabs(noise(seed)) * 8.0 };
+    let q = aabb3_new(from, vec3_add(from, coarse3(seed, 4.0)));
+    check_tree(tree, boxes, ray3 { origin: from, dir: dir }, limit, q);
+  }
+  free(seed);
+}
+
+// All sizes from 0 on, so that every shape of tree occurs.
+fn check_sizes(odd: bool) {
+  let zero = vec3_zero();
+  for n in 0..70 {
+    let seed = arr_new(1, to_u64(n + 1));
+    let boxes = arr_new(n, aabb3 { lo: zero, hi: zero });
+    for i in 0..n {
+      boxes[i] = some_box(seed, i, odd);
+    }
+    let tree = bvh_new(boxes);
+    check_queries(tree, boxes, 60);
+    free(seed);
+    free(boxes);
+    free(tree);
+  }
+}
+
+test fn tree_finds_all() {
+  check_sizes(false);
+}
+
+test fn tree_with_broken_boxes() {
+  check_sizes(true);
+}
+
+test fn tree_larger() {
+  let seed = arr_new(1, to_u64(3));
+  let zero = vec3_zero();
+  let boxes = arr_new(1500, aabb3 { lo: zero, hi: zero });
+  for i in 0..1500 {
+    boxes[i] = some_box(seed, i, i % 2 == 0);
+  }
+  let tree = bvh_new(boxes);
+  check_queries(tree, boxes, 400);
+  // The same tree after the boxes moved.
+  for i in 0..1500 {
+    boxes[i] = some_box(seed, i, i % 3 == 0);
+  }
+  bvh_refit(tree, boxes);
+  check_queries(tree, boxes, 400);
+  // All boxes the same.
+  for i in 0..1500 {
+    boxes[i] = cube(1.0);
+  }
+  let same = bvh_new(boxes);
+  check_queries(same, boxes, 50);
+  free(seed);
+  free(boxes);
+  free(tree);
+  free(same);
+}
+
+// Directions whose inverse is not a normal number, and broken rays.
+test fn tree_extreme_rays() {
+  let seed = arr_new(1, to_u64(3));
+  let zero = vec3_zero();
+  let boxes = arr_new(300, aabb3 { lo: zero, hi: zero });
+  for i in 0..300 {
+    boxes[i] = some_box(seed, i, i % 2 == 0);
+  }
+  let tree = bvh_new(boxes);
+  let inf = infinity();
+  let nan = 0.0 / 0.0;
+  let ds = arr_new(8, 0.0);
+  ds[1] = -0.0;
+  ds[2] = 1e-310;
+  ds[3] = -1.5e308;
+  ds[4] = 1e-300;
+  ds[5] = 1.0;
+  ds[6] = inf;
+  ds[7] = nan;
+  for i in 0..8 {
+    for j in 0..8 {
+      for k in 0..8 {
+        let dir = vec3 { x: ds[i], y: ds[j], z: ds[k] };
+        let from = coarse3(seed, 6.0);
+        check_tree(tree, boxes, ray3 { origin: from, dir: dir }, inf, cube(1.0));
+        let off = vec3 { x: from.x, y: ds[k], z: ds[i] };
+        check_tree(tree, boxes, ray3 { origin: off, dir: from }, nan, aabb3 { lo: off, hi: off });
+      }
+    }
+  }
+  free(ds);
+  free(seed);
+  free(boxes);
+  free(tree);
+}
+
+// Rays aimed at corners of small boxes: there the entry and the exit are
+// equal up to rounding, so any lost digit loses the hit.
+test fn tree_grazing_rays() {
+  let seed = arr_new(1, to_u64(3));
+  let zero = vec3_zero();
+  let boxes = arr_new(40, aabb3 { lo: zero, hi: zero });
+  for i in 0..40 {
+    let lo = noise3(seed, 5.0);
+    boxes[i] = aabb3_new(lo, if i % 2 == 0 {
+      lo
+    } else {
+      vec3_add(lo, noise3(seed, 0.5))
+    });
+  }
+  let tree = bvh_new(boxes);
+  for k in 0..20_000 {
+    let from = noise3(seed, 9.0);
+    let r = ray3 { origin: from, dir: vec3_sub(boxes[k % 40].lo, from) };
+    check_tree(tree, boxes, r, if k % 4 < 2 { 1.0 } else { infinity() }, cube(1.0));
+  }
+  free(seed);
+  free(boxes);
+  free(tree);
+}
+
+test fn cursors_made_by_hand() {
+  let boxes = arr_new(9, cube(1.0));
+  let tree = bvh_new(boxes);
+  let r = ray3 { origin: vec3_zero(), dir: vec3_new(1.0, 0.0, 0.0) };
+  for node in -2..20 {
+    for k in -2..40 {
+      var c = bvh_cursor { item: 7, t: 0.0, left: 9 * k, node: node, width: k };
+      while c.left > 0 decreases c.left {
+        c = bvh_ray_next(tree, c, r, infinity());
+        assert c.item < 9;
+      }
+    }
+  }
+  free(boxes);
+  free(tree);
+}
+
+// The hit of the tree is as near as the nearest of all triangles.
+test fn picks_agree() {
+  let mesh = torus(60, 40);
+  let tree = mesh_tree(mesh);
+  let seed = arr_new(1, to_u64(7));
+  var hits = 0;
+  for k in 0..1000 invariant 0 <= hits && hits <= k {
+    let from = noise3(seed, 6.0);
+    let r = ray3 { origin: from, dir: vec3_sub(noise3(seed, 3.0), from) };
+    match pick_tri(tree, mesh, r) {
+      Hit(_, t) => {
+        hits = hits + 1;
+        match pick_tri_all(mesh, r) {
+          Hit(_, u) => expect_eq(t, u),
+          Missed => expect(false),
+        }
+      }
+      Missed => {
+        match pick_tri_all(mesh, r) {
+          Hit(_, _) => expect(false),
+          Missed => {}
+        }
+      }
+    }
+  }
+  expect(300 < hits && hits < 1000);
+  free(seed);
+  free(mesh);
+  free(tree);
+}
+
+// ---- tests: the grid ----
+
+// The points found against all n: each within the radius once, with its
+// squared distance, and no other.
+fn check_near(grid: &grid3(n, nx, ny, nz), points: &arr(vec3, n), p: vec3, radius: float) {
+  let seen = arr_new(n, 0);
+  var c = grid3_near(grid, p, radius);
+  while c.left > 0 decreases c.left {
+    c = grid3_next(grid, c);
+    if c.item >= 0 {
+      expect_eq(seen[c.item], 0);
+      seen[c.item] = 1;
+      expect_eq(c.d2, vec3_length2(vec3_sub(points[c.item], p)));
+    }
+  }
+  for i in 0..n {
+    let d2 = vec3_length2(vec3_sub(points[i], p));
+    expect_eq(seen[i] == 1, radius >= 0.0 && is_finite(d2) && d2 <= radius * radius);
+  }
+  free(seen);
+}
+
+// Points on the borders of the cells (multiples of 1 / 2, with cells of
+// 1 / 2, 1 and others), equal points, points outside the box and broken
+// ones; queries at points, at distances that are met exactly.
+fn check_grid(n: int, bounds: aabb3, cell: float)
+  requires 0 <= n && n <= 5000 && cell > 0.0
+{
+  let seed = arr_new(1, to_u64(n + 1));
+  let points = arr_new(n, vec3_zero());
+  for i in 0..n {
+    points[i] = if i % 3 == 0 { noise3(seed, 4.0) } else { coarse3(seed, 10.0) };
+    if i % 17 == 16 {
+      points[i] = vec3 { x: points[i].x, y: 0.0 / 0.0, z: 1.0 };
+    }
+    if i % 19 == 18 {
+      points[i] = vec3 { x: 1e300, y: -infinity(), z: 1.0 };
+    }
+    if i % 23 == 22 {
+      points[i] = vec3_new(1e17, 1.0 + to_float(i), 1e17);
+    }
+  }
+  let grid = grid3_new(points, bounds, cell);
+  expect(grid.cell >= cell && grid.nx * grid.ny * grid.nz <= 4 * n + 64);
+  for k in 0..60 {
+    let p = if k % 2 == 0 { coarse3(seed, 12.0) } else { noise3(seed, 5.0) };
+    check_near(grid, points, p, floor(fabs(noise(seed)) * 6.0) * 0.5);
+    check_near(grid, points, p, fabs(noise(seed)) * 3.0);
+  }
+  for i in 0..n {
+    if i % 7 == 0 {
+      check_near(grid, points, points[i], 1.0);
+    }
+  }
+  let inf = infinity();
+  let origin = vec3_zero();
+  check_near(grid, points, origin, inf);
+  check_near(grid, points, origin, 1e200);
+  check_near(grid, points, origin, -1.0);
+  check_near(grid, points, origin, 0.0 / 0.0);
+  check_near(grid, points, vec3 { x: inf, y: 0.0, z: 0.0 }, inf);
+  check_near(grid, points, vec3 { x: 1e17, y: 1.0, z: 1e17 }, 30.0);
+  free(seed);
+  free(points);
+  free(grid);
+}
+
+test fn grid_finds_all() {
+  let sizes = arr_new(6, 0);
+  sizes[1] = 1;
+  sizes[2] = 2;
+  sizes[3] = 50;
+  sizes[4] = 300;
+  sizes[5] = 1200;
+  for n in sizes {
+    if 0 <= n && n <= 5000 {
+      check_grid(n, cube(5.0), 1.0);
+      check_grid(n, cube(5.0), 0.5);  // too many cells for a small n
+      check_grid(n, cube(2.0), 0.3);  // many points outside
+      check_grid(n, cube(5.0), 1e-200);
+      check_grid(n, cube(5.0), infinity());
+    }
+  }
+  free(sizes);
+}
+
+// Points on the border of a cell, met exactly at the radius from the
+// cells beside it.
+test fn grid_borders() {
+  let seed = arr_new(1, to_u64(3));
+  let points = arr_new(101, vec3_zero());
+  for i in 0..101 {
+    points[i] = vec3_new(to_float(i) * 0.1 - 5.0, 0.0, 0.0);
+  }
+  let grid = grid3_new(points, aabb3 { lo: points[0], hi: points[100] }, 0.1);
+  for k in 0..20_000 {
+    let p = vec3_new(noise(seed) * 6.0, 0.0, 0.0);
+    check_near(grid, points, p, fabs(points[k % 101].x - p.x));
+  }
+  free(seed);
+  free(points);
+  free(grid);
+}
+
+// Boxes that are flat, empty, infinite or broken still give a grid.
+test fn grid_odd_bounds() {
+  let inf = infinity();
+  let nan = 0.0 / 0.0;
+  let lo = vec3_new(-5.0, -5.0, 0.0);
+  check_grid(300, aabb3 { lo: lo, hi: vec3_new(5.0, 5.0, 0.0) }, 0.5);
+  check_grid(300, aabb3 { lo: cube(5.0).hi, hi: lo }, 0.5);
+  check_grid(300, aabb3 { lo: vec3 { x: -inf, y: -5.0, z: nan }, hi: vec3 { x: inf, y: 5.0, z: 1.0 } }, 1.0);
+  check_grid(300, cube(1.7e308), 1.0);  // hi - lo overflows
+  check_grid(300, cube(1e300), 1.0);
+}
+
+// ---- tests: the f32 twins ----
+
+fn coarse3f(seed: &arr(u64, 1), k: float) -> vec3f {
+  let v = coarse3(seed, k);
+  vec3f_new(to_f32(v.x), to_f32(v.y), to_f32(v.z))
+}
+
+fn noise3f(seed: &arr(u64, 1), k: float) -> vec3f {
+  let v = noise3(seed, k);
+  vec3f_new(to_f32(v.x), to_f32(v.y), to_f32(v.z))
+}
+
+fn check_tree_f32(tree: &bvhf(n), boxes: &arr(aabb3f, n), r: ray3f, limit: f32) {
+  let seen = arr_new(n, 0);
+  var c = bvhf_start(tree);
+  while c.left > 0 decreases c.left {
+    c = bvhf_ray_next(tree, c, r, limit);
+    if c.item >= 0 {
+      expect_eq(seen[c.item], 0);
+      seen[c.item] = 1;
+    }
+  }
+  for i in 0..n {
+    let want = match ray3f_hit_aabb(r, boxes[i]) {
+      Some(t) => t <= limit,
+      None => false,
+    };
+    expect_eq(seen[i] == 1, want);
+    seen[i] = 0;
+  }
+  let q = aabb3f_new(r.origin, vec3f_add(r.origin, r.dir));
+  c = bvhf_start(tree);
+  while c.left > 0 decreases c.left {
+    c = bvhf_box_next(tree, c, q);
+    if c.item >= 0 {
+      expect_eq(seen[c.item], 0);
+      seen[c.item] = 1;
+    }
+  }
+  for i in 0..n {
+    expect_eq(seen[i] == 1, aabb3f_overlaps(boxes[i], q));
+  }
+  free(seen);
+}
+
+test fn tree_f32() {
+  let seed = arr_new(1, to_u64(3));
+  let zero = vec3f_zero();
+  let boxes = arr_new(800, aabb3f { lo: zero, hi: zero });
+  for i in 0..800 {
+    let lo = if i % 2 == 0 { coarse3f(seed, 12.0) } else { noise3f(seed, 6.0) };
+    boxes[i] = aabb3f_new(lo, vec3f_add(lo, coarse3f(seed, 3.0)));
+  }
+  let tree = bvhf_new(boxes);
+  for k in 0..2000 {
+    let from = if k % 3 == 0 {
+      noise3f(seed, 8.0)
+    } else {
+      coarse3f(seed, 14.0)
+    };
+    let dir = if k % 3 == 0 { noise3f(seed, 1.0) } else { coarse3f(seed, 2.0) };
+    let limit = if k % 2 == 0 {
+      fabs(1.0f32 / 0.0f32)
+    } else {
+      to_f32(fabs(noise(seed)) * 8.0)
+    };
+    check_tree_f32(tree, boxes, ray3f { origin: from, dir: dir }, limit);
+  }
+  free(seed);
+  free(boxes);
+  free(tree);
+}
+
+test fn tree_grazing_rays_f32() {
+  let seed = arr_new(1, to_u64(3));
+  let zero = vec3f_zero();
+  let boxes = arr_new(40, aabb3f { lo: zero, hi: zero });
+  for i in 0..40 {
+    let lo = noise3f(seed, 5.0);
+    boxes[i] = aabb3f_new(lo, if i % 2 == 0 {
+      lo
+    } else {
+      vec3f_add(lo, noise3f(seed, 0.5))
+    });
+  }
+  let tree = bvhf_new(boxes);
+  for k in 0..20_000 {
+    let from = noise3f(seed, 9.0);
+    let r = ray3f { origin: from, dir: vec3f_sub(boxes[k % 40].lo, from) };
+    check_tree_f32(tree, boxes, r, if k % 4 < 2 {
+      1.0f32
+    } else {
+      fabs(1.0f32 / 0.0f32)
+    });
+  }
+  free(seed);
+  free(boxes);
+  free(tree);
+}
+
+test fn grid_f32() {
+  let seed = arr_new(1, to_u64(3));
+  let points = arr_new(1000, vec3f_zero());
+  for i in 0..1000 {
+    points[i] = if i % 2 == 0 {
+      coarse3f(seed, 12.0)
+    } else {
+      noise3f(seed, 6.0)
+    };
+  }
+  let bounds = aabb3f { lo: vec3f_new(-5.0f32, -5.0f32, -5.0f32), hi: vec3f_new(5.0f32, 5.0f32, 5.0f32) };
+  let grid = grid3f_new(points, bounds, 0.7f32);
+  let seen = arr_new(1000, -1);
+  for k in 0..2000 {
+    let p = if k % 2 == 0 { coarse3f(seed, 12.0) } else { noise3f(seed, 6.0) };
+    let radius = to_f32(if k % 4 < 2 {
+      fabs(coarse(seed, 6.0))
+    } else {
+      fabs(noise(seed)) * 2.0
+    });
+    var c = grid3f_near(grid, p, radius);
+    while c.left > 0 decreases c.left {
+      c = grid3f_next(grid, c);
+      if c.item >= 0 {
+        expect(seen[c.item] != k);
+        seen[c.item] = k;
+      }
+    }
+    for i in 0..1000 {
+      let d2 = vec3f_length2(vec3f_sub(points[i], p));
+      expect_eq(seen[i] == k, d2 <= radius * radius);
+    }
+  }
+  free(seen);
+  free(seed);
+  free(points);
+  free(grid);
+}
+
+// ---- benchmarks: about 10,000 items ----
+
+bench fn tree_build() {
+  let mesh = torus(100, 50);
+  let tree = mesh_tree(mesh);
+  black_box(tree.items[0]);
+  free(mesh);
+  free(tree);
+}
+
+fn pick_t(p: pick(n)) -> float = match p {
+  Hit(_, t) => t,
+  Missed => 0.0,
+}
+
+// 1000 rays, so that making the mesh does not count.
+bench fn tree_pick_1000_rays() {
+  let mesh = torus(100, 50);
+  let tree = mesh_tree(mesh);
+  let seed = arr_new(1, to_u64(7));
+  for k in 0..1000 {
+    let from = noise3(seed, 6.0);
+    black_box(pick_t(pick_tri(tree, mesh, ray3 { origin: from, dir: vec3_sub(noise3(seed, 3.0), from) })));
+  }
+  free(seed);
+  free(mesh);
+  free(tree);
+}
+
+bench fn all_pick_1000_rays() {
+  let mesh = torus(100, 50);
+  let seed = arr_new(1, to_u64(7));
+  for k in 0..1000 {
+    let from = noise3(seed, 6.0);
+    black_box(pick_t(pick_tri_all(mesh, ray3 { origin: from, dir: vec3_sub(noise3(seed, 3.0), from) })));
+  }
+  free(seed);
+  free(mesh);
+}
+
+bench fn grid_build() {
+  let points = cloud(10_000, 10.0);
+  let grid = grid3_new(points, cube(10.0), 1.0);
+  black_box(grid.items[0]);
+  free(points);
+  free(grid);
+}
+
+// The neighbours of every point.
+bench fn grid_near_10000_points() {
+  let points = cloud(10_000, 10.0);
+  let grid = grid3_new(points, cube(10.0), 1.0);
+  for i in 0..10_000 {
+    black_box(count_near(grid, points[i], 1.0));
+  }
+  free(points);
+  free(grid);
+}
+
+bench fn all_near_10000_points() {
+  let points = cloud(10_000, 10.0);
+  for i in 0..10_000 {
+    black_box(count_near_all(points, points[i], 1.0));
+  }
+  free(points);
+}
+
+// What the benchmarks above spend on their input.
+bench fn input_mesh() {
+  let mesh = torus(100, 50);
+  black_box(mesh[0].a.x);
+  free(mesh);
+}
+
+bench fn input_cloud() {
+  let points = cloud(10_000, 10.0);
+  black_box(points[0].x);
+  free(points);
+}
+
+// ---- the demo ----
+
+fn show(p: pick(n), r: ray3) {
+  match p {
+    Hit(i, t) => {
+      let at = ray3_at(r, t);
+      println(f"triangle {i} at t = {t:.3}, point ({at.x:.3}, {at.y:.3}, {at.z:.3})");
+    }
+    Missed => println("no triangle"),
+  }
+}
+
+fn main() {
+  let mesh = torus(60, 40);
+  let tree = mesh_tree(mesh);
+  println(f"a torus of {len(mesh)} triangles");
+  let ahead = ray3 { origin: vec3_new(9.0, 0.3, 0.2), dir: vec3_new(-1.0, 0.0, 0.0) };
+  let hole = ray3 { origin: vec3_new(0.1, 0.2, 9.0), dir: vec3_new(0.0, 0.0, -1.0) };
+  show(pick_tri(tree, mesh, ahead), ahead);
+  show(pick_tri(tree, mesh, hole), hole);  // through the hole
+
+  // Which boxes of triangles reach into a small box around (4, 0, 0)?
+  var touching = 0;
+  var c = bvh_start(tree);
+  let probe = aabb3_new(vec3_new(3.9, -0.1, -0.1), vec3_new(4.1, 0.1, 0.1));
+  let most = c.left;
+  while c.left > 0
+    invariant 0 <= touching && 0 <= c.left && touching + c.left <= most
+    decreases c.left
+  {
+    c = bvh_box_next(tree, c, probe);
+    if c.item >= 0 {
+      touching = touching + 1;
+    }
+  }
+  println(f"{touching} triangles near the probe");
+
+  let points = cloud(5000, 10.0);
+  let grid = grid3_new(points, cube(10.0), 2.0);
+  println(f"{count_near(grid, points[0], 2.0)} of {len(points)} points within 2 of the first");
+  println(f"{count_near_all(points, points[0], 2.0)} by looking at all");
+  free(mesh);
+  free(tree);
+  free(points);
+  free(grid);
+}
