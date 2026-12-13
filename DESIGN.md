@@ -631,8 +631,8 @@ the termination graph's measure check (like function values, a
 every impl for the write sets and recursive groups, as static calls of
 the method are.
 
-The standard collections (`vec`, `map`, `set`, `deque`, `hashmap` in
-`std/`) are written in Tygin on top of these
+The standard collections (`vec`, `map`, `set`, `deque`, `hashmap`,
+`slotmap` in `std/`) are written in Tygin on top of these
 pieces rather than built in: a generic record owning `arr(T, c)` with
 its size as an index, functions
 that take it and give it back (linearity makes that an in-place update),
@@ -854,6 +854,29 @@ are instantiated from the goal's terms. Measured: files importing
 and record keys still drop these clauses (their contents are not
 tracked), keeping size bounds and, through `hashmap_put`/
 `hashmap_take`'s `option`, whether the key was there.
+
+**Slot maps.** `std/slotmap` names values by a copyable handle (slot,
+generation). The values and their slot numbers are dense arrays of
+exactly `n` (swap-remove), and each slot has a generation and a position.
+Four choices. (1) *One signed array for generation and liveness*:
+`gens[s]` is the generation of a live slot and minus the last one of an
+empty slot. A handle's generation is a `u32`, so one comparison tells both
+"live" and "the same value", and the whole effect of an operation on
+which handles are valid is one array store (`r.gens == m.gens[h.slot :=
+h.gen]`), which callers reason about without quantifiers. The price is
+one bit: generations stop at 2^31 - 1. (2) *Retire, never wrap*: a slot
+is dropped from the free list when its last generation is removed, so
+"stale stays stale" holds without a bound on the number of operations.
+(3) *A free stack, not a list threaded through the slots*: the threaded list
+saves 4 bytes per empty slot but needs a proof that it has no cycle; with
+the stack, "no slot is listed twice" is the same back-pointer fact as for
+the values (`pos[avail[i]] == i`). Its length is not an index of the type
+(`avail: arr(u32)`, named by `len(avail)` in the invariant), so it does not
+show in signatures. (4) *The cross links are an opaque spec fn*
+(`slotmap_linked`), revealed only in the library. This does what
+`hashmap_table_ok` and `hashmap_private` do for the hash map, without an
+axiom. The library checks in 0.15 s on its own and
+`examples/slotmap.tgn`, with three instances, in 1.7 s.
 
 ## Errors as values
 

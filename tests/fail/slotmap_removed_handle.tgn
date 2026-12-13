@@ -1,0 +1,15 @@
+// expect: cannot prove: slotmap_has(...)
+// A handle whose value was removed is stale: claiming it is still in the
+// map fails with a counterexample.
+import "std/slotmap"
+
+fn main() {
+  let (a, m1) = slotmap_insert(slotmap_new(0), 10);
+  let (b, m2) = slotmap_insert(m1, 20);
+  let m3 = slotmap_remove(m2, a);
+  let h = slotmap_has(m3, b);
+  assert h;  // proved: the other handle is kept
+  let g = slotmap_has(m3, a);
+  assert g;
+  free(m3);
+}

@@ -1,0 +1,382 @@
+// std/slotmap: objects named by small copyable handles. Units on a map
+// fight the unit their target handle names; a unit that dies is removed,
+// and whoever aimed at it finds its handle stale, even after the slot
+// has gone to a new unit.
+import "std/slotmap"
+import "std/hashmap"
+
+type unit_t(hp) requires 0 <= hp && hp <= 1000 {
+  name: text,
+  hp: int(hp),
+  power: u8,
+  target: slotmap_handle,  // slotmap_none(): no target
+}
+
+impl unit_t {
+  fn unit_new(name: str, hp: int, power: u8) -> unit_t(hp)
+    requires 0 <= hp && hp <= 1000
+  = unit_t { name: text_of(name), hp: hp, power: power, target: slotmap_none() }
+}
+
+// aim makes the unit of 'who' target the unit of 'at' (both may be stale).
+fn aim(m: &slotmap[unit_t](n, c), who: slotmap_handle, at: slotmap_handle) {
+  let i = slotmap_index(m, who);
+  if i >= 0 {
+    m.vals[i].target = at;
+  }
+}
+
+// strike lets every unit hit its target; a target that is gone is
+// noticed and dropped.
+fn strike(m: &slotmap[unit_t](n, c)) {
+  for i in 0..slotmap_len(m) {
+    let t = m.vals[i].target;
+    if t != slotmap_none() {
+      let j = slotmap_index(m, t);
+      if j < 0 {
+        println(f"{m.vals[i].name}: target gone");
+        m.vals[i].target = slotmap_none();
+      } else {
+        let left = m.vals[j].hp - m.vals[i].power;
+        m.vals[j].hp = if left > 0 { left } else { 0 };
+        println(f"{m.vals[i].name} hits {m.vals[j].name}: {m.vals[j].hp} hp left");
+      }
+    }
+  }
+}
+
+// bury removes the units with no hp left. It walks down, so the unit that
+// moves into a removed one's place has been looked at already.
+fn bury(m: slotmap[unit_t](n, c)) -> slotmap[unit_t](_, c) {
+  var r = m;
+  for i in 0..slotmap_len(r) rev invariant i < r.n && r.c == c {
+    if r.vals[i].hp == 0 {
+      let (u, rest) = slotmap_take_at(r, i);
+      println(f"{u.name} is dead");
+      free(u);
+      r = rest;
+    }
+  }
+  r
+}
+
+// The facts are proved, not tested: after the removal 'a' is stale, and
+// stays so whatever is inserted; 'b' still has its value.
+fn proved() {
+  let (a, m1) = slotmap_insert(slotmap_new(0), 10);
+  let (b, m2) = slotmap_insert(m1, 20);
+  var m = slotmap_remove(m2, a);
+  for i in 0..5
+    invariant slotmap_stale(m.gens, m.c, a.slot, a.gen)
+    invariant slotmap_in(m.gens, m.c, b.slot, b.gen) && m.vals[m.pos[b.slot]] == 20
+  {
+    let (_, r) = slotmap_insert(m, i);
+    m = r;
+  }
+  let has_a = slotmap_has(m, a);
+  assert !has_a;
+  match slotmap_get(m, b) {
+    Some(x) => {
+      assert x == 20;
+      println(f"b is still {x}");
+    }
+    None => {
+      assert false;  // proved unreachable
+    }
+  }
+  free(m);
+}
+
+// The same for any map: writing the value of b leaves that of a.
+fn keeps(m: &slotmap[int](n, c), a: slotmap_handle, b: slotmap_handle)
+  requires slotmap_in(m.gens, c, a.slot, a.gen) && slotmap_in(m.gens, c, b.slot, b.gen)
+  requires !(a.slot == b.slot && a.gen == b.gen)
+  ensures slotmap_in(m.gens, c, a.slot, a.gen)
+  ensures m.vals[m.pos[a.slot]] == old(m.vals)[m.pos[a.slot]]
+{
+  let ok = slotmap_set(m, b, 7);
+  assert ok;
+}
+
+fn main() {
+  let (ann, m1) = slotmap_insert(slotmap_empty[T = unit_t](), unit_new("ann", 30, 25));
+  let (bob, m2) = slotmap_insert(m1, unit_new("bob", 20, 5));
+  let (cat, m3) = slotmap_insert(m2, unit_new("cat", 50, 10));
+  aim(m3, ann, bob);
+  aim(m3, bob, cat);
+  aim(m3, cat, bob);
+  strike(m3);
+  let m4 = bury(m3);
+  let (dan, m5) = slotmap_insert(m4, unit_new("dan", 40, 1));
+  println(f"dan has bob's slot: {dan.slot == bob.slot}, but is not bob: {dan != bob}");
+  strike(m5);
+  for i in 0..slotmap_len(m5) {
+    let h = slotmap_handle_at(m5, i);
+    println(f"slot {h.slot} generation {h.gen}: {m5.vals[i].name}, {m5.vals[i].hp} hp");
+  }
+  free(m5);
+  proved();
+}
+
+test fn handles_of_removed_values_are_stale() {
+  let (a, m1) = slotmap_insert(slotmap_empty[T = text](), text_of("first"));
+  let (b, m2) = slotmap_insert(m1, text_of("second"));
+  let (o, m3) = slotmap_take(m2, a);
+  expect_eq(o != None, true);
+  free(o);
+  let (c, m4) = slotmap_insert(m3, text_of("third"));
+  expect_eq(c.slot, a.slot);  // the slot is used again
+  expect_eq(c.gen, a.gen + 1);
+  expect(a != c && b != c && !slotmap_same(a, c) && slotmap_same(a, a));
+  expect(!slotmap_has(m4, a) && slotmap_has(m4, b) && slotmap_has(m4, c));
+  let (gone, m5) = slotmap_take(m4, a);
+  expect_eq(gone == None, true);
+  free(gone);
+  let old = slotmap_replace(m5, b, text_of("2nd"));
+  let want = text_of("second");
+  expect(old == want);
+  free(want);
+  free(old);
+  expect_eq(slotmap_len(m5), 2);
+  free(m5);
+}
+
+test fn clear_makes_every_handle_stale() {
+  var m = slotmap_new(0);
+  var last = slotmap_none();
+  for i in 0..100 invariant m.n == i {
+    let (h, r) = slotmap_insert(m, i);
+    m = r;
+    last = h;
+  }
+  let m2 = slotmap_clear(m);
+  expect_eq(slotmap_len(m2), 0);
+  expect(!slotmap_has(m2, last));
+  var r = m2;
+  for i in 0..100 invariant r.n == i {
+    let (h, next) = slotmap_insert(r, i);
+    r = next;
+    expect_eq(h.gen, 2);  // the 100 slots are used again, none is new
+  }
+  expect_eq(len(r.gens), 100);
+  expect(!slotmap_has(r, last));
+  expect(!slotmap_has(r, slotmap_none()));
+  expect(!slotmap_has(r, slotmap_handle { slot: 4_000_000_000, gen: 1 }));
+  free(r);
+}
+
+enum entry { Gone, Live(x: int) }
+
+// agree compares the map with a model: every handle ever given, with what
+// it should find, and the walk over the values with both.
+fn agree(m: &slotmap[int](n, c), hs: &arr(slotmap_handle, k), model: &arr(entry, k)) {
+  var live = 0;
+  for i in 0..len(hs) invariant 0 <= live && live <= i {
+    match model[i] {
+      Gone => {
+        expect(!slotmap_has(m, hs[i]) && slotmap_index(m, hs[i]) < 0);
+      }
+      Live(x) => {
+        expect(slotmap_get(m, hs[i]) == Some(x));
+        live = live + 1;
+      }
+    }
+  }
+  expect_eq(slotmap_len(m), live);
+  for i in 0..slotmap_len(m) {
+    let h = slotmap_handle_at(m, i);
+    expect_eq(slotmap_index(m, h), i);
+    expect(slotmap_get(m, h) == Some(m.vals[i]));
+  }
+}
+
+// Random inserts, removals, writes and (rarely) clears, checked against
+// the model as it goes.
+test fn random_against_a_model() {
+  for round in 0..20 {
+    var m = slotmap_new(0);
+    var hs = arr_empty[T = slotmap_handle](64);
+    var model = arr_empty[T = entry](64);
+    let grow = random_int(30, 70);  // percent of inserts
+    for step in 0..1000 invariant len(hs) == len(model) {
+      let x = random_int(0, 1000);
+      let dice = random_int(0, 100);
+      if dice < grow || len(hs) == 0 {
+        let (h, r) = slotmap_insert(m, x);
+        m = r;
+        hs = arr_push(hs, h);
+        model = arr_push(model, Live(x));
+      } else {
+        // Any handle ever given, stale ones too.
+        let i = random_int(0, len(hs));
+        let was = model[i];
+        if random_int(0, 4) == 0 {
+          let ok = slotmap_set(m, hs[i], x);
+          expect_eq(ok, was != Gone);
+          if ok {
+            model[i] = Live(x);
+          }
+        } else {
+          let (o, r) = slotmap_take(m, hs[i]);
+          m = r;
+          match o {
+            Some(y) => expect(was == Live(y)),
+            None => expect(was == Gone),
+          }
+          model[i] = Gone;
+        }
+      }
+      if random_int(0, 400) == 0 {
+        m = slotmap_clear(m);
+        for i in 0..len(model) {
+          model[i] = Gone;
+        }
+      }
+      if step % 50 == 0 {
+        agree(m, hs, model);
+      }
+    }
+    agree(m, hs, model);
+    free(m);
+    free(hs);
+    free(model);
+  }
+}
+
+// Benchmarks, next to a hash map with int keys. Each does its operation
+// 100,000 times on 1000 values in a scattered order, so that filling the
+// map first (1000 inserts) hardly counts: divide ns/op by 100,000.
+fn scattered(i: int) -> (r: int)
+  requires 0 <= i && i <= 1_000_000
+  ensures 0 <= r && r < 1000
+= i * 387 % 1000
+
+fn slotmap_filled(hs: &arr(slotmap_handle, 1000)) -> slotmap[int](1000, _) {
+  var m = slotmap_new(0);
+  for i in 0..1000 invariant m.n == i {
+    let (h, r) = slotmap_insert(m, i);
+    m = r;
+    hs[i] = h;
+  }
+  m
+}
+
+fn hashmap_filled(keys: &arr(int, 1000)) -> hashmap[int, int] {
+  var m = hashmap_new(0, 0);
+  for i in 0..1000 {
+    keys[i] = i * 7919;
+    m = hashmap_insert(m, i * 7919, i);
+  }
+  m
+}
+
+bench fn slotmap_get_100k() {
+  let hs = arr_new(1000, slotmap_none());
+  let m = slotmap_filled(hs);
+  var s = 0;
+  for i in 0..100_000 {
+    match slotmap_get(m, hs[scattered(i)]) {
+      Some(x) => {
+        s = s ^ x;
+      }
+      None => {}
+    }
+  }
+  black_box(s);
+  free(m);
+  free(hs);
+}
+
+bench fn hashmap_get_100k() {
+  let ks = arr_new(1000, 0);
+  let m = hashmap_filled(ks);
+  var s = 0;
+  for i in 0..100_000 {
+    match hashmap_get(m, ks[scattered(i)]) {
+      Some(x) => {
+        s = s ^ x;
+      }
+      None => {}
+    }
+  }
+  black_box(s);
+  free(m);
+  free(ks);
+}
+
+// A removal and an insert, with 1000 values in the map.
+bench fn slotmap_replace_100k() {
+  let hs = arr_new(1000, slotmap_none());
+  var m = slotmap_filled(hs);
+  for i in 0..100_000 {
+    let j = scattered(i);
+    let (h, r) = slotmap_insert(slotmap_remove(m, hs[j]), i);
+    m = r;
+    hs[j] = h;
+  }
+  black_box(slotmap_len(m));
+  free(m);
+  free(hs);
+}
+
+bench fn hashmap_replace_100k() {
+  let ks = arr_new(1000, 0);
+  var m = hashmap_filled(ks);
+  for i in 0..100_000 {
+    let j = scattered(i);
+    m = hashmap_insert(hashmap_remove(m, ks[j]), i * 7919, i);
+    ks[j] = i * 7919;
+  }
+  black_box(hashmap_size(m));
+  free(m);
+  free(ks);
+}
+
+// Inserts into an empty map, growing it.
+bench fn slotmap_insert_100k() {
+  var m = slotmap_new(0);
+  for i in 0..100_000 {
+    let (_, r) = slotmap_insert(m, i);
+    m = r;
+  }
+  black_box(slotmap_len(m));
+  free(m);
+}
+
+bench fn hashmap_insert_100k() {
+  var m = hashmap_new(0, 0);
+  for i in 0..100_000 {
+    m = hashmap_insert(m, i * 7919, i);
+  }
+  black_box(hashmap_size(m));
+  free(m);
+}
+
+// A walk over 1000 values with their handles or keys, 100 times.
+bench fn slotmap_walk_100k() {
+  let hs = arr_new(1000, slotmap_none());
+  let m = slotmap_filled(hs);
+  var s = 0;
+  for round in 0..100 {
+    for i in 0..slotmap_len(m) {
+      s = s ^ m.vals[i] ^ slotmap_handle_at(m, i).gen;
+    }
+    black_box(s);
+  }
+  free(m);
+  free(hs);
+}
+
+bench fn hashmap_walk_100k() {
+  let ks = arr_new(1000, 0);
+  let m = hashmap_filled(ks);
+  var s = 0;
+  for round in 0..100 {
+    for i in 0..hashmap_size(m) {
+      s = s ^ m.vals[i] ^ m.keys[i];
+    }
+    black_box(s);
+  }
+  free(m);
+  free(ks);
+}

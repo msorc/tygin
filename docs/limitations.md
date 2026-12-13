@@ -337,11 +337,17 @@ See [Collections](language/collections.md),
   `map_insert`; no lookup by receiver type). The copying functions
   (`vec_get`, `vec_set`, `vec_new(fill)`, `map_insert`/`map_get` on
   values, `map_key`, `set_at`, `hashmap_get`/`_get_or`/`_val`,
-  `hashmap_key`) need `Copy`; the moving ones (`vec_push`, `vec_pop`,
-  `vec_replace`, `map_put`, `map_take`, `map_take_entry`, `hashmap_put`,
-  `hashmap_take`, ...) take any type. `map_insert_at`/`map_remove_at`
+  `hashmap_key`, `slotmap_get`, `slotmap_set`) need `Copy`; the moving
+  ones (`vec_push`, `vec_pop`, `vec_replace`, `map_put`, `map_take`,
+  `map_take_entry`, `hashmap_put`, `hashmap_take`, `slotmap_insert`,
+  `slotmap_take`, ...) take any type. `map_insert_at`/`map_remove_at`
   are O(n). A hash map index is valid until the next removal
   (swap-with-last).
+- A `std/slotmap` handle is not tied to its map: handles of two slot maps
+  have one type, also when the maps hold different types, and a foreign
+  one may by chance name an unrelated value (never memory out of bounds).
+  Wrap handles in an extern struct per map to keep them apart. A slot map
+  has at most 2^32 slots, and a slot is retired after 2^31 - 1 values.
 - What is proved depends on the element types: maps and sets state
   sortedness and membership only for int and simple-enum keys and
   int/bool/simple-enum values; with text or record keys only sizes are
@@ -469,6 +475,11 @@ See [Calling C](language/ffi.md).
   cannot be messages, `var`s or type arguments, and are always live (a C
   `NULL` must be handled by the C side). C writes to stdout bypass
   Tygin's task output buffer.
+- `==` on extern structs (and records) gives a bool the checker knows
+  nothing about, also when all fields are ints: after `if a == b` it does
+  not know `a.x == b.x`, and `assert a == b` fails. Compare the fields
+  (`a.slot == b.slot && a.gen == b.gen`), or for slot map handles call
+  `slotmap_same(a, b)`.
 - An `extern struct`'s members are trusted to match the C declaration
   (order and types); it cannot hold arrays, unions or pointers other
   than `str`, its `str` fields carry no facts (each read is some

@@ -1,0 +1,13 @@
+// expect: array index may be out of bounds
+// An index into the values is good only until the next removal; the
+// handle stays good.
+import "std/slotmap"
+
+fn main() {
+  let (a, m1) = slotmap_insert(slotmap_new(0), 10);
+  let (b, m2) = slotmap_insert(m1, 20);
+  let i = slotmap_index(m2, b);
+  let m3 = slotmap_remove(m2, a);
+  println(m3.vals[i]);
+  free(m3);
+}

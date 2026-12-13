@@ -367,13 +367,22 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   v0)`, `map_insert`, `map_get` -> `option[V]`, `map_get_or`, `map_has`,
   `map_remove`, `map_size`, `map_key(m, i)`), `set.tgn` (`set_add`,
   `set_has`, `set_remove`, `set_size`, `set_at`), `deque.tgn`
-  (`deque_push_back/front`, `deque_pop_front/back`, `deque_get`) and
+  (`deque_push_back/front`, `deque_pop_front/back`, `deque_get`),
   `hashmap.tgn` (`hashmap[K, V]`: `hashmap_new(k0, v0)` or
   `hashmap_empty[K = text, V = order]()`, `hashmap_insert`,
   `hashmap_get`, `hashmap_get_or`, `hashmap_has`, `hashmap_remove`;
   keys need `impl Hash`, given for int, u64, bool, text and option[T];
   an impl must be deterministic and its type hold no float, which the
-  checker enforces). With **int or simple-enum keys** maps and sets also prove
+  checker enforces), and `slotmap.tgn` (objects that refer to each other: `slotmap[T](n, c)`,
+  `let (h, m) = slotmap_insert(slotmap_empty[T = unit_t](), u);` gives a
+  copyable `slotmap_handle` to keep in fields and arrays; `slotmap_has(m,
+  h)`, `slotmap_get(m, h)` (option, Copy), `slotmap_index(m, h)` (-1 when
+  stale) then `m.vals[i].hp = 5` in place, `slotmap_take(m, h)` ->
+  `(option[T], map)`, `slotmap_remove(m, h)`, `slotmap_none()`; walk
+  `for i in 0..slotmap_len(m) { .. slotmap_handle_at(m, i) .. m.vals[i] .. }`,
+  remove in a walk with `rev` and `slotmap_take_at(m, i)`; loop invariants
+  `slotmap_in(m.gens, m.c, h.slot, h.gen)` / `slotmap_stale(..)`; after `==` on
+  handles the checker knows nothing, use `slotmap_same(a, b)`). With **int or simple-enum keys** maps and sets also prove
   membership: `map_has(m, k)` / `set_has(s, x)` equal
   `map_in_keys(m.keys, n, k)` / `map_in_keys(s.items.keys, n, x)`,
   inserts add and keep keys (and the other keys' values), removals take

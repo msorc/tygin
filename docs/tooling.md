@@ -48,7 +48,7 @@ library: `import "std/vec"`, `import "std/hashmap" as hm`. It works
 from any file in any directory, because the library (the `.tgn` files of
 the repository's [std/](../std) directory) is embedded in the `tygin`
 binary. The modules are `vec`, `map`, `set`, `deque`, `hashmap`, `hash`,
-`order` and `mset`
+`slotmap`, `order` and `mset`
 ([collections](language/collections.md)), `time` and `tz`, `utf8`,
 `json`, and `vec3`, `vec3f`, `mat4` and `mat4f`
 ([geometry](language/geometry.md)). Diagnostics

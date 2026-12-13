@@ -2,7 +2,8 @@
 
 Tygin's standard collections are ordinary Tygin code in `std/`,
 verified like any program: a growable vector, an ordered map, an
-ordered set, a double-ended queue and a hash map. Lookups that may find nothing
+ordered set, a double-ended queue, a hash map and a slot map (a store
+whose objects are named by handles). Lookups that may find nothing
 give the built-in [`option[T]`](errors.md) (`None` / `Some(value)`). Import the ones you need
 (`import "std/vec"`: the standard library, found wherever your file is) instead of hand-rolling arrays with a
 length:
@@ -14,11 +15,12 @@ length:
 | `std/set.tgn` | `set[T](n)` | ordered set of `n` elements (also texts and records), on top of `map` |
 | `std/deque.tgn` | `deque[T](n, f)` | double-ended queue: two stacks; also of records and texts |
 | `std/hashmap.tgn` | `hashmap[K, V](n, c)` | hash map: `n` dense entries behind an index table of `c` slots, open addressing; keys need the trait `Hash` (`std/hash.tgn`), also texts and records; values of any type |
+| `std/slotmap.tgn` | `slotmap[T](n, c)` | slot map: `n` dense values in `c` slots, named by copyable handles that go stale when their value is removed; values of any type |
 
 Every library file is checked in the default `check` overflow mode,
 so no library arithmetic overflows: capacities are bounded in the type's invariant
 (`vec`, `map`, `set` and `deque` at most 2^48,
-`hashmap` at most 2^40). A collection that is full at its maximum capacity stops the
+`hashmap` at most 2^40, `slotmap` at most 2^32 slots). A collection that is full at its maximum capacity stops the
 program with an error when it would grow; no machine holds that many
 elements.
 
@@ -863,6 +865,176 @@ fn main() {
 }
 ```
 
+## `slotmap`: objects named by handles
+
+A slot map is a store whose objects are named by small copyable
+**handles**: `slotmap_insert` moves a value in and gives its
+`slotmap_handle`, and the handle finds the value until it is removed.
+From then on the handle is **stale**: `slotmap_has` is false and
+`slotmap_get` gives `None`, also after the slot has gone to another
+value. So objects can refer to each other without owning each other,
+which a linear value cannot do: game entities that aim at each other,
+the vertices, edges and faces of a mesh, the nodes of a graph.
+
+```tygin
+import "std/slotmap"
+
+type unit_t {
+  name: text,
+  hp: int,
+  target: slotmap_handle,
+}
+
+impl unit_t {
+  fn unit_new(name: str, hp: int) -> unit_t =
+    unit_t { name: text_of(name), hp: hp, target: slotmap_none() }
+}
+
+fn main() {
+  let (ann, m1) = slotmap_insert(slotmap_empty[T = unit_t](), unit_new("ann", 30));
+  let (bob, m2) = slotmap_insert(m1, unit_new("bob", 20));
+  let i = slotmap_at(m2, ann);  // proved to be in the map: no test
+  m2.vals[i].target = bob;      // a handle is a plain value: copy it freely
+  let m3 = slotmap_remove(m2, bob);
+  let (cat, m4) = slotmap_insert(m3, unit_new("cat", 50));
+  println(cat.slot == bob.slot);  // true: the slot is used again
+  let j = slotmap_index(m4, ann);
+  if j >= 0 {
+    println(slotmap_has(m4, m4.vals[j].target));  // false: bob is gone
+  }
+  for k in 0..slotmap_len(m4) {
+    let h = slotmap_handle_at(m4, k);
+    println(f"{h.slot} {h.gen} {m4.vals[k].name}");  // 0 1 ann, then 1 2 cat
+  }
+  free(m4);  // frees the units left
+}
+```
+
+A handle is an [extern struct](ffi.md#extern-struct) `slotmap_handle {
+slot: u32, gen: u32 }`: 8 bytes, compared with `==`, kept in arrays
+(`arr_new(n, slotmap_none())`), records, enums and other slot maps. `gen`
+is the **generation** of the slot: 1 for its first value, one more for
+each later one. A lookup compares it with the slot's own.
+
+The values are dense: `m.vals[0 .. n)`, in no particular order, so a walk
+is a loop over a packed array and `slotmap_handle_at(m, i)` gives the
+handle of `m.vals[i]`. A removal moves the last value into the gap. An
+index is therefore good only until the next removal (the checker refuses
+one kept longer, unless you prove it is still in range); keep the handle.
+To remove while walking, go down, so that the value that moves has been
+visited:
+
+```
+for i in 0..slotmap_len(m) rev invariant i < m.n {
+  if m.vals[i].hp == 0 {
+    let (u, rest) = slotmap_take_at(m, i);
+    free(u);
+    m = rest;
+  }
+}
+```
+
+| Function | Type | Notes |
+|---|---|---|
+| `slotmap_empty[T = unit_t]()` | `-> slotmap[T](0, 0)` | any value type |
+| `slotmap_new(fill)` | `T -> slotmap[T](0, 0)` | `fill` names the type (dropped) |
+| `slotmap_insert(m, x)` | `slotmap[T](n, c), T -> (slotmap_handle, slotmap[T](n + 1, q))` | moves `x` in, as the last value; amortized O(1) |
+| `slotmap_has(m, h)` | `-> bool` | `slotmap_in(m.gens, c, h.slot, h.gen)` |
+| `slotmap_index(m, h)` | `-> int` | the index of `h`'s value, or -1; then `m.vals[i]` is read, lent or written in place |
+| `slotmap_at(m, h)` | `-> int` | the same for a handle proved to be in the map (after `if slotmap_has(m, h)`): no test is made |
+| `slotmap_get(m, h)` | `-> option[T]` | `T: Copy`; `None` exactly when `h` is not in the map |
+| `slotmap_set(m, h, x)` | `&slotmap[T](n, c), slotmap_handle, T -> bool` | `T: Copy`; false, and nothing written, when `h` is not in the map |
+| `slotmap_replace(m, h, x)` | `&slotmap[T](n, c), slotmap_handle, T -> T` | swaps `x` in, gives the old value; requires `h` in the map |
+| `slotmap_take(m, h)` | `slotmap[T](n, c), slotmap_handle -> (option[T], slotmap[T](p, c))` | moves the value out; `None` and the same map when `h` is not in it |
+| `slotmap_remove(m, h)` | `-> slotmap[T](p, c)` | drops the value, if `h` is in the map |
+| `slotmap_take_at(m, i)` | `slotmap[T](n, c), int -> (T, slotmap[T](n - 1, c))` | moves `m.vals[i]` out; requires `0 <= i < n` |
+| `slotmap_handle_at(m, i)` | `&slotmap[T](n, c), int -> slotmap_handle` | the handle of `m.vals[i]`; requires `0 <= i < n` |
+| `slotmap_len(m)` | `-> int(n)` | |
+| `slotmap_clear(m)` | `-> slotmap[T](0, c)` | drops all values; every handle given so far is stale; O(n) |
+| `slotmap_none()` | `-> slotmap_handle` | `{ slot: 0, gen: 0 }`, never in any map: "no object" |
+| `slotmap_same(a, b)` | `-> bool` | `a == b` with a result the checker knows; after a plain `==` on structs it knows nothing |
+
+### What a slot map proves
+
+Two spec fns speak about a handle, given the array of generations
+`m.gens` (`m.gens[s]` is the generation of the value in slot `s`, or
+minus the last one when the slot is empty):
+
+- `slotmap_in(m.gens, c, h.slot, h.gen)`: `h` names a value of `m`;
+- `slotmap_stale(m.gens, c, h.slot, h.gen)`: `h` named one that is gone.
+
+The functions state exactly what happens to `m.gens`, at every value type:
+an insert is `r.gens == m.gens[h.slot := h.gen]`, a removal of `h`
+`m.gens[h.slot := -h.gen]`, and the others leave it alone. It follows that
+after an insert the new handle is in the map, and that it was never given
+before (it was neither in the map nor stale); that after a removal the
+handle is stale; that every other handle is as it was; and that a stale
+handle stays stale through all later inserts, removals and clears. The size is
+exact too: `n` goes down by one exactly when the handle was in the map.
+
+The value of a handle is `m.vals[m.pos[h.slot]]`. For int, bool and
+simple-enum values the functions state that it is the one put in, and that
+inserts, removals and writes through other handles keep it. For texts and
+arrays they state its length, for other types nothing, as in a `vec`.
+
+```tygin
+import "std/slotmap"
+
+fn main() {
+  let (a, m1) = slotmap_insert(slotmap_new(0), 10);
+  let (b, m2) = slotmap_insert(m1, 20);
+  var m = slotmap_remove(m2, a);
+  for i in 0..5
+    invariant slotmap_stale(m.gens, m.c, a.slot, a.gen)
+    invariant slotmap_in(m.gens, m.c, b.slot, b.gen) && m.vals[m.pos[b.slot]] == 20
+  {
+    let (_, r) = slotmap_insert(m, i);  // one of them takes a's slot
+    m = r;
+  }
+  let has_a = slotmap_has(m, a);
+  assert !has_a;
+  match slotmap_get(m, b) {
+    Some(x) => {
+      assert x == 20;
+      println(x);
+    }
+    None => {
+      assert false;  // proved unreachable
+    }
+  }
+  free(m);
+}
+```
+
+Why it is right: the type's invariant, `slotmap_linked`, says that value
+`i` is in slot `ids[i]`, that the slot points back (`pos`) and has a
+positive generation, and that the empty slots to use again are listed in
+`avail`, each once and none forgotten. So every access is in bounds, and
+the only tests at run time are those of the handle: its slot number
+against the number of slots, and its generation. The invariant is
+[opaque](specs.md#opaque-spec-fns): it is revealed only inside the
+library, and a program's own proofs do not carry it.
+
+### Generations and other maps
+
+- **A generation never wraps around.** Generations go up to 2^31 - 1. A
+  slot whose value of that last generation is removed is *retired*: it is
+  not used again (8 bytes are lost), so a handle kept for ever can never
+  come to name another value.
+- **A handle does not say which map it is from.** The types do not tell
+  apart handles from two slot maps, of the same element type or not. A
+  foreign handle is tested like any other, so it is never an error in
+  memory, but it may by chance name an unrelated value. Where that
+  matters, wrap handles in a struct per map: `extern struct enemy_id { h:
+  slotmap_handle }`. The proofs do keep maps apart: `slotmap_in` of one
+  map says nothing about another, so `slotmap_at` refuses the handle.
+- A handle can also be built by hand (`slotmap_handle { slot: 3, gen: 1
+  }`, read from a save file, say): that is safe for the same reason.
+
+[`examples/slotmap.tgn`](../../examples/slotmap.tgn) has units that aim at
+each other, a random test against a model, and benchmarks next to
+`hashmap` with int keys.
+
 ## With `?` and in `checked fn`s
 
 `vec_try_pop`, `vec_try_get` and `map_get` give the built-in `option`
@@ -963,3 +1135,6 @@ fn main() {
   the removed one's place, so an index from `hashmap_index` is valid
   only until the next insert or removal, and a walk over the entries
   sees them in no particular order.
+- **Slot map handles are not tied to their map** or its element type
+  ([above](#generations-and-other-maps)), and an index into `m.vals` is
+  valid only until the next removal.

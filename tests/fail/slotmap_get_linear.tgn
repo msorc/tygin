@@ -1,0 +1,11 @@
+// expect: type 'text' does not satisfy 'Copy' required by 'slotmap_get'
+// slotmap_get copies the value, which a text does not allow: read it in
+// place through slotmap_index, or move it out with slotmap_take.
+import "std/slotmap"
+
+fn main() {
+  let (h, m) = slotmap_insert(slotmap_empty[T = text](), text_of("a"));
+  let o = slotmap_get(m, h);
+  free(o);
+  free(m);
+}

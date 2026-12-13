@@ -1,0 +1,13 @@
+// expect: precondition of 'slotmap_at' may not hold
+// slotmap_at makes no test, so a handle from anywhere needs one first
+// (slotmap_has, or slotmap_index instead).
+import "std/slotmap"
+
+fn read(m: &slotmap[int](n, c), h: slotmap_handle) -> int =
+  m.vals[slotmap_at(m, h)]
+
+fn main() {
+  let (h, m) = slotmap_insert(slotmap_new(0), 10);
+  println(read(m, h));
+  free(m);
+}

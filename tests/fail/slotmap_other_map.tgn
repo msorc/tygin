@@ -1,0 +1,13 @@
+// expect: precondition of 'slotmap_at' may not hold
+// Two slot maps: a handle proved to be in one says nothing about the other.
+import "std/slotmap"
+
+fn main() {
+  let (a, m) = slotmap_insert(slotmap_new(0), 10);
+  let (_, w) = slotmap_insert(slotmap_new(0), 20);
+  let w2 = slotmap_clear(w);
+  println(m.vals[slotmap_at(m, a)]);
+  println(w2.vals[slotmap_at(w2, a)]);
+  free(m);
+  free(w2);
+}
