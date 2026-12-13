@@ -23,6 +23,11 @@ exactly once. Its indices make facts part of the type: an
 - **Indices from fields**: building `order { id: 1, state: Created, price: 30 }`
   infers `order(Created, 30)`. When a field doesn't determine an index,
   give it explicitly: `order[p = 30] { ... }`.
+- **Literals in heads**: after the head of an `if`, `while`, `for` or
+  `match`, and after a clause, a `{` starts the body. A record literal
+  stands there only inside brackets: `match find(cell { x: 3, y: 2 })
+  { ... }`, `if (cell { x: 1, y: 9 }).y > 8 { ... }`. See
+  `examples/record_heads.tgn`.
 - **Field types**: fields are `int`, `nat`, `bool`, `str`, enums, arrays
   or other records, with or without indices. See
   [Records that own values](#records-that-own-values) below.

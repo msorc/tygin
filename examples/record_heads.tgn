@@ -1,0 +1,55 @@
+// Record literals in the head of a match, if, while or for. The '{'
+// after a head starts the body, so a literal stands there only inside
+// brackets: call arguments, an index, parentheses, an f-text hole.
+
+extern struct cell {
+  x: int,
+  y: int,
+}
+
+// Cells of an 8x8 board, by number.
+fn slot(c: cell) -> int(c.y * 8 + c.x)
+  requires 0 <= c.x && c.x < 8 && 0 <= c.y && c.y < 8
+= c.y * 8 + c.x
+
+fn find(c: cell) -> option[int] =
+  if 0 <= c.x && c.x < 8 && 0 <= c.y && c.y < 8 { Some(slot(c)) } else { None }
+
+fn walk() -> int {
+  let board = arr_new(64, 1);
+  var sum = 0;
+  for i in slot(cell { x: 6, y: 0 })..slot(cell { x: 2, y: 1 })
+    invariant 0 <= sum && sum <= i
+  {
+    if board[slot(cell { x: i % 8, y: i / 8 })] == 1 {
+      sum = sum + 1;
+    }
+  }
+  while sum < slot(cell { x: 5, y: 0 })
+    invariant sum <= 10
+    decreases 5 - sum
+  {
+    sum = sum + 1;
+  }
+  free(board);
+  sum
+}
+
+fn main() {
+  match find(cell { x: 3, y: 2 }) {
+    Some(i) => println(i),
+    None => println("outside"),
+  }
+  if (cell { x: 1, y: 9 }).y >= 8 {
+    println(f"row 1, column 4 is {slot(cell { x: 4, y: 1 })}");
+  }
+  println(walk());
+}
+
+test fn outside_is_none() {
+  match find(cell { x: 8, y: 0 }) {
+    Some(i) => expect_eq(i, -1),
+    None => {}
+  }
+  expect_eq(walk(), 5);
+}

@@ -9,9 +9,10 @@ import (
 )
 
 type parser struct {
-	toks     []Token
-	i        int
-	noStruct bool // inside an 'if' condition: 'x {' starts the block
+	toks       []Token
+	i          int
+	noStruct   bool // in the head of an if/while/for/match or a clause: 'x {' starts the block (see bracketed)
+	fieldsNext bool // in the requires of a type: its fields follow, "{ name: type"
 	// noClauses is set while a function's result type is parsed: a
 	// 'requires' there belongs to the function, not to a function type
 	// (a result fn type with a contract is written in parentheses).
@@ -450,7 +451,9 @@ func (p *parser) typeDecl() *TypeDecl {
 		td.Params = p.staticParams(")", "a type index name")
 	}
 	for p.accept("requires") {
+		p.fieldsNext = true
 		td.Requires = append(td.Requires, p.clause())
+		p.fieldsNext = false
 	}
 	p.lay.Opens[td] = p.expect("{").Pos
 	for !p.is("}") {
@@ -835,6 +838,17 @@ func (p *parser) fnType(t Token) *TFn {
 			return ft
 		}
 	}
+}
+
+// bracketed parses what stands between an opening bracket and its
+// closing one: there a '{' cannot be the body of the statement whose
+// head the bracket is in, so a record literal is allowed again, as in
+// 'match f(p { x: 1 }) { ... }'.
+func (p *parser) bracketed(parse func()) {
+	saved := p.noStruct
+	p.noStruct = false
+	parse()
+	p.noStruct = saved
 }
 
 // clause parses a requires/ensures/decreases expression; a following
@@ -1324,21 +1338,19 @@ func (p *parser) postfix(e Expr) Expr {
 		switch {
 		case p.is("["):
 			t := p.next()
-			idx := p.expr()
-			if p.accept(":=") {
-				val := p.expr()
-				p.expect("]")
-				e = &UpdE{Node: Node{Pos: t.Pos}, Arr: e, Idx: idx, Val: val}
-				continue
-			}
-			if p.accept("..") {
-				hi := p.expr()
-				p.expect("]")
-				e = &SliceE{Node: Node{Pos: t.Pos}, Arr: e, Lo: idx, Hi: hi}
-				continue
-			}
+			arr := e
+			p.bracketed(func() {
+				idx := p.expr()
+				switch {
+				case p.accept(":="):
+					e = &UpdE{Node: Node{Pos: t.Pos}, Arr: arr, Idx: idx, Val: p.expr()}
+				case p.accept(".."):
+					e = &SliceE{Node: Node{Pos: t.Pos}, Arr: arr, Lo: idx, Hi: p.expr()}
+				default:
+					e = &IndexE{Node: Node{Pos: t.Pos}, Arr: arr, Idx: idx}
+				}
+			})
 			p.expect("]")
-			e = &IndexE{Node: Node{Pos: t.Pos}, Arr: e, Idx: idx}
 		case p.is("."):
 			p.next()
 			if n := p.peek(); n.Kind == IntLit && n.Raw == "" && tuplePart(n.Text) {
@@ -1376,20 +1388,37 @@ func (p *parser) postfix(e Expr) Expr {
 	}
 }
 
+// startsRecLit tells whether the '{' of a record literal of type name
+// follows. In a head it does not (the '{' opens the body), and there
+// 'p { x:' gets an error of its own: no body starts that way, except
+// the fields of a type after its requires.
+func (p *parser) startsRecLit(name Token) bool {
+	if !p.is("{") {
+		return false
+	}
+	if !p.noStruct {
+		return true
+	}
+	if c := p.peekN(2); !p.fieldsNext && p.peekN(1).Kind == Ident && c.Kind == Punct && c.Text == ":" {
+		panic(bail{diag.Errorf(name.Pos, "the record literal '%s { ... }' needs parentheses here", name.Text).
+			Note("a '{' after a condition, a matched value, a range or a clause starts the body: write (%s { %s: ... })", name.Text, p.peekN(1).Text)})
+	}
+	return false
+}
+
 func (p *parser) recLit(name Token, sargs []StaticArg) *RecE {
 	p.expect("{")
 	r := &RecE{Node: Node{Pos: name.Pos}, Type: name.Text, StaticArgs: sargs}
-	saved := p.noStruct
-	p.noStruct = false
-	for !p.is("}") {
-		fn := p.ident("a field name")
-		p.expect(":")
-		r.Fields = append(r.Fields, FieldInit{Name: fn.Text, Val: p.expr(), Pos: fn.Pos})
-		if !p.accept(",") {
-			break
+	p.bracketed(func() {
+		for !p.is("}") {
+			fn := p.ident("a field name")
+			p.expect(":")
+			r.Fields = append(r.Fields, FieldInit{Name: fn.Text, Val: p.expr(), Pos: fn.Pos})
+			if !p.accept(",") {
+				break
+			}
 		}
-	}
-	p.noStruct = saved
+	})
 	p.expect("}")
 	return r
 }
@@ -1453,22 +1482,24 @@ func (p *parser) primary() Expr {
 		if p.is("[") && p.peekN(1).Kind == Ident && p.peekN(2).Kind == Punct && p.peekN(2).Text == "=" {
 			p.next()
 			var sargs []StaticArg
-			for !p.is("]") {
-				nt := p.ident("a static parameter name")
-				p.expect("=")
-				sa := StaticArg{Name: nt.Text, Pos: nt.Pos}
-				if p.isTypeStart() || p.isGenericTypeStart() {
-					sa.Ty = p.typ()
-				} else {
-					sa.Val = p.expr()
+			p.bracketed(func() {
+				for !p.is("]") {
+					nt := p.ident("a static parameter name")
+					p.expect("=")
+					sa := StaticArg{Name: nt.Text, Pos: nt.Pos}
+					if p.isTypeStart() || p.isGenericTypeStart() {
+						sa.Ty = p.typ()
+					} else {
+						sa.Val = p.expr()
+					}
+					sargs = append(sargs, sa)
+					if !p.accept(",") {
+						break
+					}
 				}
-				sargs = append(sargs, sa)
-				if !p.accept(",") {
-					break
-				}
-			}
+			})
 			p.expect("]")
-			if p.is("{") && !p.noStruct {
+			if p.startsRecLit(t) {
 				return p.recLit(t, sargs)
 			}
 			if !p.is("(") {
@@ -1481,7 +1512,7 @@ func (p *parser) primary() Expr {
 		if p.is("(") {
 			return p.call(t)
 		}
-		if p.is("{") && !p.noStruct {
+		if p.startsRecLit(t) {
 			return p.recLit(t, nil)
 		}
 		return &VarE{Node: Node{Pos: t.Pos}, Name: t.Text}
@@ -1490,20 +1521,20 @@ func (p *parser) primary() Expr {
 		if p.accept(")") {
 			return &UnitE{Node: Node{Pos: t.Pos}}
 		}
-		saved := p.noStruct
-		p.noStruct = false
-		e := p.expr()
-		if p.is(",") {
-			tup := &TupleE{Node: Node{Pos: t.Pos}, Elems: []Expr{e}}
-			for p.accept(",") {
-				if p.is(")") {
-					break
+		var e Expr
+		p.bracketed(func() {
+			e = p.expr()
+			if p.is(",") {
+				tup := &TupleE{Node: Node{Pos: t.Pos}, Elems: []Expr{e}}
+				for p.accept(",") {
+					if p.is(")") {
+						break
+					}
+					tup.Elems = append(tup.Elems, p.expr())
 				}
-				tup.Elems = append(tup.Elems, p.expr())
+				e = tup
 			}
-			e = tup
-		}
-		p.noStruct = saved
+		})
 		p.expect(")")
 		p.lay.Parens[e] = true
 		return e
@@ -1541,12 +1572,14 @@ func (p *parser) primary() Expr {
 			// a trigger: '{a[i], f(j)}' is one (multi-)pattern
 			p.next()
 			var g []Expr
-			for {
-				g = append(g, p.expr())
-				if !p.accept(",") {
-					break
+			p.bracketed(func() {
+				for {
+					g = append(g, p.expr())
+					if !p.accept(",") {
+						break
+					}
 				}
-			}
+			})
 			p.expect("}")
 			q.Triggers = append(q.Triggers, g)
 		}
@@ -1655,12 +1688,14 @@ func (p *parser) closure() *ClosureE {
 func (p *parser) call(name Token) *CallE {
 	p.expect("(")
 	c := &CallE{Node: Node{Pos: name.Pos}, Name: name.Text}
-	for !p.is(")") {
-		c.Args = append(c.Args, p.expr())
-		if !p.accept(",") {
-			break
+	p.bracketed(func() {
+		for !p.is(")") {
+			c.Args = append(c.Args, p.expr())
+			if !p.accept(",") {
+				break
+			}
 		}
-	}
+	})
 	p.expect(")")
 	return c
 }

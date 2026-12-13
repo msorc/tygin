@@ -161,6 +161,7 @@ error: array index may be out of bounds
 | `'c.xs' names an array in a payload of 'c': it exists only in proofs` | A payload path read at run time | `match c { Full(xs) => xs[0], ... }`; keep `c.xs` for `requires`/`ensures`/`assert` |
 | `'p.xs' is ambiguous: the variants Left and Right each have a field 'xs'` | Several variants declare the field | Name the variant: `p.Left.xs` |
 | `the length of 'h.b.items' is not known here: no index holds it` | A payload record written without indices (`Boxed(b: box)`) | Give the enum an index for it: `enum held(n) { Boxed(b: box(n)) }` |
+| `the record literal 'p { ... }' needs parentheses here` | A record literal at the top level of a `match`/`if`/`while`/`for` head | `match (p { x: 1 }) { .. }`; inside brackets (`f(p { x: 1 })`, `a[..]`) it needs none |
 | `a ghost cannot hold 'l' (...)` | `ghost let` of a list, record, file or str/float/payload-enum array | Name an index or `len(a)` instead; ghosts are ints, bools and int/bool/simple-enum array contents |
 | `'g' cannot be assigned: it is a ghost` | Assigning a `ghost let` | Bind a new ghost (`ghost let g2 = ...;`), or declare `ghost var g = ...;` |
 | `'g' is a ghost var: assign it with 'ghost g = ...;'` | Plain `g = e;` on a ghost var | Write `ghost g = e;` (the assignment is erased) |
