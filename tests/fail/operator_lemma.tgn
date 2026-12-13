@@ -1,0 +1,7 @@
+// expect: operator '+' cannot call 'f': a lemma or axiom does not run
+lemma f(a: int, b: int)
+  ensures true
+{
+}
+
+operator + = f

@@ -256,8 +256,8 @@ fn slotmap_none() -> (h: slotmap_handle)
   ensures h.slot == 0 && h.gen == 0
 = slotmap_handle { slot: 0, gen: 0 }
 
-// slotmap_same tells whether a and b are the same handle, as a == b does
-// at run time; the checker learns nothing from '==' on extern structs.
+// slotmap_same tells whether a and b are the same handle: a == b, as a
+// function.
 fn slotmap_same(a: slotmap_handle, b: slotmap_handle) -> bool(a.slot == b.slot && a.gen == b.gen) =
   a.slot == b.slot && a.gen == b.gen
 

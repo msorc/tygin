@@ -59,12 +59,27 @@ fn vec3_scale(v: vec3, k: float) -> (r: vec3)
   ensures r.z == v.z * k || is_nan(v.z * k)
 = vec3 { x: v.x * k, y: v.y * k, z: v.z * k }
 
+// vec3_scale_left is k * v, vec3_scale with the number first.
+fn vec3_scale_left(k: float, v: vec3) -> (r: vec3)
+  ensures r.x == k * v.x || is_nan(k * v.x)
+  ensures r.y == k * v.y || is_nan(k * v.y)
+  ensures r.z == k * v.z || is_nan(k * v.z)
+= vec3 { x: k * v.x, y: k * v.y, z: k * v.z }
+
 // vec3_neg is -v (exact: negation only flips the sign).
 fn vec3_neg(v: vec3) -> (r: vec3)
   ensures r.x == -v.x || is_nan(v.x)
   ensures r.y == -v.y || is_nan(v.y)
   ensures r.z == -v.z || is_nan(v.z)
 = vec3 { x: -v.x, y: -v.y, z: -v.z }
+
+// a + b, a - b, -v, v * k and k * v call the functions above. There is no
+// v * v: write vec3_dot or vec3_cross, whichever is meant.
+operator + = vec3_add
+operator - = vec3_sub
+operator - = vec3_neg
+operator * = vec3_scale
+operator * = vec3_scale_left
 
 // vec3_dot is a.x * b.x + a.y * b.y + a.z * b.z, rounded in that order.
 fn vec3_dot(a: vec3, b: vec3) -> (r: float)

@@ -53,6 +53,14 @@ type checker struct {
 	// groups maps a declaration index (Sig.Index) to its recursive group
 	// (scc.go); computed before bodies are checked, read-only afterwards.
 	groups map[int]*recGroup
+	// callNodes and callEdges are the call graph the groups were made
+	// from, kept for the calls of declared operators, which are found
+	// while bodies are checked (under mu) and recorded in opCalls
+	// (operators.go).
+	callNodes []string
+	callEdges map[string][]string
+	ops       operators
+	opCalls   []opCall
 	// specsReady is set once spec fns are elaborated; record invariants
 	// (which may use them) elaborated before that wait in lateInv.
 	specsReady bool
@@ -330,8 +338,10 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 	// An error in a clause drops only that clause (Sig.Partial): bodies
 	// and callers are still checked.
 	errs = append(errs, clauseErrs...)
+	c.registerOperators(prog, guard) // operators.go
 	errs = append(errs, c.buildGroups(prog)...)
-	c.hashAgreement(prog, guard) // hashagree.go: equal keys hash alike
+	declared := prog.Decls                   // without instances: Sig.Index is an index of it
+	c.hashAgreement(prog, prog.Decls, guard) // hashagree.go: equal keys hash alike
 	c.passSums = c.passSummaries()
 	// A bounded generic is checked once against its bounds (bounds.go):
 	// its archetype instance is queued like any instance.
@@ -415,6 +425,8 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 			errs = append(errs, f.err)
 		}
 	}
+	errs = append(errs, c.operatorCycles(declared)...)
+	c.hashOperators(prog, declared, guard) // hashagree.go
 	// Instances of generic types become ordinary declarations too (the
 	// C generator orders them by dependency).
 	for _, k := range c.enums.keys() {
@@ -490,6 +502,11 @@ type fstate struct {
 	// wrapping marks the u64 operators under a wrap_u64 that C computes
 	// modulo 2^64: they are not checked for overflow (u64.go).
 	wrapping map[*syntax.BinE]bool
+	// known are the types of operands that were checked already, taken
+	// out when the call an operator stands for (opCall) infers its
+	// arguments (operators.go).
+	known  map[syntax.Expr]Ty
+	opCall *syntax.CallE
 	// placeOK is a field or element expression that may be linear
 	// because it is only looked at (placeArg, structural.go).
 	placeOK syntax.Expr

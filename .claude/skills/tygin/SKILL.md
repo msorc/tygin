@@ -381,8 +381,8 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   `(option[T], map)`, `slotmap_remove(m, h)`, `slotmap_none()`; walk
   `for i in 0..slotmap_len(m) { .. slotmap_handle_at(m, i) .. m.vals[i] .. }`,
   remove in a walk with `rev` and `slotmap_take_at(m, i)`; loop invariants
-  `slotmap_in(m.gens, m.c, h.slot, h.gen)` / `slotmap_stale(..)`; after `==` on
-  handles the checker knows nothing, use `slotmap_same(a, b)`). With **int or simple-enum keys** maps and sets also prove
+  `slotmap_in(m.gens, m.c, h.slot, h.gen)` / `slotmap_stale(..)`; compare
+  handles with `a == b`). With **int or simple-enum keys** maps and sets also prove
   membership: `map_has(m, k)` / `set_has(s, x)` equal
   `map_in_keys(m.keys, n, k)` / `map_in_keys(s.items.keys, n, x)`,
   inserts add and keep keys (and the other keys' values), removals take
@@ -439,7 +439,9 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   `extern type session drop "session_close"` is a linear handle;
   `extern struct vec2 { x: f32, y: f32 }` is a C struct by value
   (copyable; int fields are indices: `ensures r.quot * d + r.rem == n`;
-  float/f32 fields carry their values like a record's);
+  float/f32 fields carry their values like a record's; after `a == b` the
+  fields are known equal; `operator + = vec2_add` beside the struct makes
+  `a + b` that call);
   a param `f: fn(int) -> bool` is a C callback (pass a top-level fn's
   name, no closures, no `requires`; `&h` param = C's `void *` user
   data); `link "m"` /
@@ -478,7 +480,9 @@ Then add invariants and `requires` until `tygin emit-c` shows no
 - **Geometry**: `import "std/vec3"`, `import "std/mat4"` (f32:
   `std/vec3f`, `std/mat4f`, names `vec3f_..`, `mat4f_..`): copyable
   `vec3 { x, y, z }` and column-major `mat4 { c0..c3 }` of `vec4`
-  columns (no `free`). `vec3_add`, `vec3_sub`, `vec3_scale`, `vec3_dot`,
+  columns (no `free`). Operators in code: `p + v * dt`, `a - b`, `-v`,
+  `2.0 * v`, `m1 * m2`, `m * v4`, `q1 * q2`, `-q` (not in contracts: name
+  the fields; no `v * v`, no `mat4 * vec3`). `vec3_add`, `vec3_sub`, `vec3_scale`, `vec3_dot`,
   `vec3_cross`, `vec3_length`, `vec3_lerp`, `vec3_clamp`, `vec3_near`,
   `mat4_mul`, `mat4_mul_point`/`_dir`, `mat4_translation`, `mat4_scale`,
   `mat4_rotation_x/y/z`, `mat4_perspective`, `mat4_ortho` (`_zo`: depth

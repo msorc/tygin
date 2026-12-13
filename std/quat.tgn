@@ -82,6 +82,11 @@ fn quat_mul(a: quat, b: quat) -> (r: quat)
   quat { x: x, y: y, z: z, w: w }
 }
 
+// a * b and -q call the functions above. To turn a vector, write
+// quat_rotate(q, v).
+operator * = quat_mul
+operator - = quat_neg
+
 // quat_dot is the dot product of the four components. For unit
 // quaternions it is the cosine of half the angle between the rotations,
 // negative when a and b are more than half a turn apart as they are

@@ -1,0 +1,11 @@
+// expect: operator '*' cannot call 'neg': it has one parameter
+extern struct p {
+  x: int,
+}
+
+fn add(a: p, b: p) -> p = p { x: a.x }
+
+fn neg(a: p) -> p = a
+
+operator - = neg
+operator * = neg

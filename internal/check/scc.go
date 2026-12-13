@@ -87,7 +87,7 @@ func (c *checker) buildGroups(prog *syntax.Program) []*diag.Error {
 			}
 		})
 	}
-	c.groups = map[int]*recGroup{}
+	c.groups, c.callNodes, c.callEdges = map[int]*recGroup{}, nodes, edges
 	var errs []*diag.Error
 	for _, comp := range sccs(nodes, edges) {
 		g := &recGroup{recursive: len(comp) > 1 || self[comp[0]]}

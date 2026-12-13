@@ -936,8 +936,14 @@ func (g *gen) expr0(e syntax.Expr) string {
 		}
 		return g.lookup(e.Name)
 	case *syntax.UnE:
+		if e.Call != nil {
+			return g.expr(e.Call) // an operator of extern structs (check/operators.go)
+		}
 		return fmt.Sprintf("(%s%s)", e.Op, g.expr(e.X))
 	case *syntax.BinE:
+		if e.Call != nil {
+			return g.expr(e.Call)
+		}
 		if e.StructEq {
 			return g.structEq(e) // structural.go
 		}

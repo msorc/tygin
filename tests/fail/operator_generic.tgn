@@ -1,0 +1,10 @@
+// expect: operator '+' cannot call 'f': it is generic
+extern struct p {
+  x: int,
+}
+
+fn add(a: p, b: p) -> p = p { x: a.x }
+
+fn f[T: type](a: p, b: T) -> p = a
+
+operator + = f

@@ -127,11 +127,15 @@ type (
 		// StructOrd is set on a '<', '<=', '>' or '>=' that compares
 		// texts (bytes) or records (field by field).
 		StructOrd bool
+		// Call is set by the checker on an operator of extern structs:
+		// the call it stands for (check/operators.go).
+		Call *CallE
 	}
 	UnE struct {
 		Node
-		Op string
-		X  Expr
+		Op   string
+		X    Expr
+		Call *CallE // as BinE.Call
 	}
 	StaticArg struct {
 		Name string
@@ -824,6 +828,8 @@ type Program struct {
 	Externs []*ExternTypeDecl
 	Traits  []*TraitDecl
 	Consts  []*ConstDecl
+	// Operators are the 'operator + = f' lines.
+	Operators []*OperatorDecl
 	// ConstScope gives the constants each file may name (its own and
 	// those of the files it imports), by diag.Pos.File, in a program
 	// merged by the loader; nil: every file may name every constant.
@@ -862,7 +868,7 @@ type Import struct {
 }
 
 // Item is one top-level declaration; exactly one of Enum, Type, Fn,
-// Impl, Extern, Trait and Const is set. End is the position of its last token.
+// Impl, Extern, Trait, Const and Operator is set. End is the position of its last token.
 type Item struct {
 	Pos, End diag.Pos
 	Enum     *EnumDecl
@@ -872,6 +878,7 @@ type Item struct {
 	Extern   *ExternTypeDecl
 	Trait    *TraitDecl
 	Const    *ConstDecl
+	Operator *OperatorDecl
 }
 
 // ImplBlock is 'impl T { fns }' as written (each FnDecl also has

@@ -1532,7 +1532,34 @@ any record (see Floats), so they carry their values and a borrowed
 struct's float field may be written (the Tygin callee's post-state
 reaches the caller; C receives a `const` pointer and writes nothing);
 graphics APIs' C floats are `f32` members, stored as C `float` and
-never promoted.
+never promoted. `==` on two of them is the conjunction of the fields'
+equalities (IEEE's for floats, so it is what C computes also for NaN and
+-0.0), not an unknown bool as on records: every field has a value here.
+
+**Operators on extern structs.** `operator + = vec3_add` makes `a + b`
+a call, and nothing else: `fs.operator` types the operands, finds the
+function by their types, and hands an ordinary `CallE` to `fs.call`
+with the types it has (`fstate.known`, so no operand is checked twice);
+cgen compiles the call left on the node. Contracts, proofs and messages
+of the call need no second mechanism. Decisions:
+
+- A line that names a function, not a special function name or a trait:
+  the library's functions stay as they are and usable by name, and
+  `v * k` and `k * v` are two visible lines. A trait `Add` would need
+  associated result types and a second type parameter for `vec3 * float`.
+- Only in the file of one of the structs, once per operand types, so the
+  meaning of `a + b` is a property of its types and no import can change
+  it.
+- Extern structs only. They are copied; an operator on linear values
+  would use its operands up, which `a + b` does not show.
+- Code only. In contracts an operator would have to mean the function's
+  `ensures`, which need not determine the result (`|| is_nan(..)`);
+  naming the fields says exactly what is meant.
+- The call graph for termination is made from syntax, before operands
+  have types. Instead of typing it, the checker records each operator's
+  call and rejects one that closes a cycle (`operatorCycles`): the same
+  call written by name is seen by the graph and gets its `decreases`
+  proof. The determinism rule of Hash impls reads the record too.
 
 **Callbacks.** A function-typed parameter of an extern fn is a C
 function pointer, and its argument must name a top-level function:

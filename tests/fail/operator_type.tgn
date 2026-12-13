@@ -1,0 +1,13 @@
+// expect: operator '+' cannot call 'f': parameter 'b' is an arr(int, _)
+extern struct p {
+  x: int,
+}
+
+fn add(a: p, b: p) -> p = p { x: a.x }
+
+fn f(a: p, b: arr(int, n)) -> p {
+  free(b);
+  a
+}
+
+operator + = f

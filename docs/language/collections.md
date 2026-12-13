@@ -953,7 +953,7 @@ for i in 0..slotmap_len(m) rev invariant i < m.n {
 | `slotmap_len(m)` | `-> int(n)` | |
 | `slotmap_clear(m)` | `-> slotmap[T](0, c)` | drops all values; every handle given so far is stale; O(n) |
 | `slotmap_none()` | `-> slotmap_handle` | `{ slot: 0, gen: 0 }`, never in any map: "no object" |
-| `slotmap_same(a, b)` | `-> bool` | `a == b` with a result the checker knows; after a plain `==` on structs it knows nothing |
+| `slotmap_same(a, b)` | `-> bool` | the same as `a == b`, as a function |
 
 ### What a slot map proves
 

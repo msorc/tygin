@@ -1,0 +1,8 @@
+// expect: this '+' calls 'add', the function it is written in
+extern struct p {
+  x: int,
+}
+
+fn add(a: p, b: p) -> p = a + b
+
+operator + = add

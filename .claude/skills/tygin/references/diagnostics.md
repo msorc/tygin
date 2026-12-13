@@ -155,6 +155,10 @@ error: array index may be out of bounds
 | `the callback 'f' of extern fn 'g' must be the name of a top-level function` | A closure or a local function value passed where C expects a function pointer | Declare `fn name(..)` at the top level and pass `name`; keep state behind an extern handle passed as C's user data (`&h` parameter) |
 | `'f' has a 'requires', so it cannot be the callback` | C may call the callback with any values | Drop the `requires` and test the arguments in the body (`if 0 <= x && x < 100 { .. } else { .. }`) |
 | `extern fn 'f' cannot take a callback with ...` | A callback type with a contract, `own`/`once`, or a parameter that owns memory | Use a plain `fn` type over ints, bools, floats, f32s, extern structs and `&h` |
+| `no operator 'vec3 * int' is declared` | No `operator` line fits the operands' types; nothing is converted | Write `2.0` (or `2.0f32`); call the function by name (`vec3_dot`, `mat4_mul_point`) |
+| `this operator must be declared in the file of 's'` | `operator` lines stand beside the struct they are for | Call your function by name |
+| `'p + p' on extern structs works in code only` / `operators on a whole record or struct ... do not work in contracts` | An operator or `==` on structs in a contract or proof | Name the fields: `r.x == a.x + b.x` |
+| `this '+' calls 'f', the function it is written in` | The operator's function recurses through the operator | Compute the fields, or write the call by name |
 | `extern struct 's' cannot hold a field of type T` | A C struct member Tygin cannot lay out (array, text, record, enum) | Keep such members in C behind an `extern type`, or split the struct in glue |
 | `an extern fn has no body` | `extern fn f(..) { ... }` | End the declaration after its clauses, optionally `= "c_symbol"`; write a normal `fn` around it for Tygin code |
 | `cannot find the C file "x.c" to link` | `link "x.c"` is relative to the `.tgn` file | Fix the path; libraries are `link "m"` (no extension) |

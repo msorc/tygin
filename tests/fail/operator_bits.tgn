@@ -1,0 +1,11 @@
+// expect: '&' does not work on extern structs
+extern struct p {
+  x: int,
+}
+
+fn add(a: p, b: p) -> p = p { x: a.x }
+
+fn main() {
+  let a = p { x: 1 };
+  println(a & a);
+}

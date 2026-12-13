@@ -234,7 +234,7 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 		indirect = fs.c.fnSig(indirectTy)
 		e.Name = describe(e.Field)
 		defer func() { e.Name = "" }()
-	} else if b := fs.lookupBinding(e.Name); b != nil {
+	} else if b := fs.lookupBinding(e.Name); b != nil && e != fs.opCall { // not for an operator's call (operators.go)
 		if ft, ok := b.ty.(TyFn); ok {
 			indirectTy = ft
 			indirect = fs.fnValueCall(e, b, ft)

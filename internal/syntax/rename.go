@@ -67,6 +67,9 @@ func Rename(prog *Program, f func(name string, pos diag.Pos) string, method func
 		r.ty(cd.Ty)
 		r.expr(cd.Val)
 	}
+	for _, od := range prog.Operators {
+		od.Fn = f(od.Fn, od.FnPos)
+	}
 	for _, it := range prog.Items {
 		if ib := it.Impl; ib != nil {
 			if ib.Type != "" {

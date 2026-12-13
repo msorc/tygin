@@ -1,0 +1,6 @@
+// expect: this operator must be declared in the file of 'vec3'
+import "std/vec3"
+
+fn vec3_div(v: vec3, k: float) -> vec3 = vec3_scale(v, 1.0 / k)
+
+operator / = vec3_div

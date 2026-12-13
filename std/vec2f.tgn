@@ -41,11 +41,25 @@ fn vec2f_scale(v: vec2f, k: f32) -> (r: vec2f)
   ensures r.y == v.y * k || is_nan(v.y * k)
 = vec2f { x: v.x * k, y: v.y * k }
 
+// vec2f_scale_left is k * v, vec2f_scale with the number first.
+fn vec2f_scale_left(k: f32, v: vec2f) -> (r: vec2f)
+  ensures r.x == k * v.x || is_nan(k * v.x)
+  ensures r.y == k * v.y || is_nan(k * v.y)
+= vec2f { x: k * v.x, y: k * v.y }
+
 // vec2f_neg is -v (exact: negation only flips the sign).
 fn vec2f_neg(v: vec2f) -> (r: vec2f)
   ensures r.x == -v.x || is_nan(v.x)
   ensures r.y == -v.y || is_nan(v.y)
 = vec2f { x: -v.x, y: -v.y }
+
+// a + b, a - b, -v, v * k and k * v call the functions above. There is no
+// v * v: write vec2f_dot or vec2f_cross, whichever is meant.
+operator + = vec2f_add
+operator - = vec2f_sub
+operator - = vec2f_neg
+operator * = vec2f_scale
+operator * = vec2f_scale_left
 
 // vec2f_dot is a.x * b.x + a.y * b.y, rounded in that order.
 fn vec2f_dot(a: vec2f, b: vec2f) -> (r: f32)

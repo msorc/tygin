@@ -433,6 +433,35 @@ fn last(a: &arr(int, CELLS)) -> int
 	}
 }
 
+// The function of an 'operator' line is a reference to it.
+func TestOperatorNavigation(t *testing.T) {
+	needZ3(t)
+	const src = `extern struct p {
+  x: float,
+}
+fn p_add(a: p, b: p) -> p = p { x: a.x + b.x }
+operator + = p_add
+fn f(a: p) -> p = p_add(a, a + a)
+`
+	uri := pathToURI(filepath.Join(t.TempDir(), "main.tgn"))
+	c, _ := startServer(t)
+	c.call("initialize", map[string]any{"capabilities": map[string]any{}})
+	c.open(uri, src)
+	want := []string{"main.tgn:3:3", "main.tgn:4:13", "main.tgn:5:18"}
+	if got := c.refs(uri, at(t, src, "p_add", 1, 1), true); strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Errorf("references: got %v, want %v", got, want)
+	}
+	def := c.call("textDocument/definition", tdp(uri, at(t, src, "p_add", 1, 0)))
+	if get(def, "range", "start", "line") != 3.0 || get(def, "range", "start", "character") != 3.0 {
+		t.Errorf("definition: %v", def)
+	}
+	m := tdp(uri, at(t, src, "p_add", 0, 0))
+	m["newName"] = "plus"
+	if out := applyEdits(t, src, get(c.call("textDocument/rename", m), "changes", uri)); out != strings.ReplaceAll(src, "p_add", "plus") {
+		t.Errorf("rename:\n%s", out)
+	}
+}
+
 func TestDocumentSymbols(t *testing.T) {
 	needZ3(t)
 	dir := t.TempDir()

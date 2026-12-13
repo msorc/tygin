@@ -201,6 +201,13 @@ func (fs *fstate) structEq(e *syntax.BinE, lt, rt Ty) Ty {
 	}
 	fs.needStruct(lt, "Eq", e.Pos, "'"+e.Op+"'")
 	e.StructEq = true
+	if a, ok := lt.(TyRec); ok && fs.c.isCStruct(a.Name) {
+		res := fs.fieldsEq(a, rt.(TyRec), srcText(e.L), srcText(e.R))
+		if e.Op == "!=" {
+			return TyBool{static.Not(res)}
+		}
+		return TyBool{res}
+	}
 	res := fs.fresh("("+srcText(e)+")", static.SBool)
 	if a, ok := lt.(TyEnum); ok {
 		if def := fs.c.enums.at(a.Name); def.Tagged {
@@ -212,6 +219,34 @@ func (fs *fstate) structEq(e *syntax.BinE, lt, rt Ty) Ty {
 		return TyBool{static.Not(res)}
 	}
 	return TyBool{res}
+}
+
+// fieldsEq is the value of 'a == b' on two extern structs: every pair of
+// fields is equal, floats as IEEE compares them (0.0 == -0.0, and a NaN
+// equals nothing), which is what the generated C does.
+func (fs *fstate) fieldsEq(a, b TyRec, an, bn string) static.Term {
+	def := fs.c.recs.at(a.Name)
+	var conj []static.Term
+	for _, fd := range def.Fields {
+		fa, fb := an+"."+fd.Name, bn+"."+fd.Name
+		x := fs.fieldTy(def.Params, a.Idx, fd, fa)
+		y := fs.fieldTy(def.Params, b.Idx, fd, fb)
+		switch x := x.(type) {
+		case TyInt:
+			conj = append(conj, static.Eq(x.Idx, y.(TyInt).Idx))
+		case TyU64:
+			conj = append(conj, static.Eq(x.Idx, y.(TyU64).Idx))
+		case TyBool:
+			conj = append(conj, static.Eq(x.Idx, y.(TyBool).Idx))
+		case TyFloat:
+			conj = append(conj, static.FBin("==", fs.fval(x, fa), fs.fval(y, fb), nil))
+		case TyRec:
+			conj = append(conj, fs.fieldsEq(x, y.(TyRec), fa, fb))
+		default:
+			conj = append(conj, fs.fresh("("+fa+" == "+fb+")", static.SBool))
+		}
+	}
+	return static.And(conj...)
 }
 
 // textCompare checks '==', '!=', '<', '<=', '>' and '>=' on two texts:

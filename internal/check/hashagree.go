@@ -58,7 +58,7 @@ func init() {
 
 // hashAgreement checks rules 1 and 2 for every impl of the standard
 // Hash trait.
-func (c *checker) hashAgreement(prog *syntax.Program, guard func(func())) {
+func (c *checker) hashAgreement(prog *syntax.Program, decls []*syntax.FnDecl, guard func(func())) {
 	trait := ""
 	for _, t := range prog.Traits {
 		if t.Pos.File == hashTraitFile && (t.Name == "Hash" || strings.HasSuffix(t.Name, ".Hash")) {
@@ -68,15 +68,15 @@ func (c *checker) hashAgreement(prog *syntax.Program, guard func(func())) {
 	if trait == "" {
 		return
 	}
-	for _, d := range prog.Decls {
+	for _, d := range decls {
 		if d.Trait != trait || d.For == nil || d.Body == nil {
 			continue
 		}
-		guard(func() { c.hashImpl(d) })
+		guard(func() { c.hashImpl(d, decls) })
 	}
 }
 
-func (c *checker) hashImpl(d *syntax.FnDecl) {
+func (c *checker) hashImpl(d *syntax.FnDecl, decls []*syntax.FnDecl) {
 	if sig := c.sigs[d.Name]; sig != nil {
 		for _, p := range sig.Params {
 			if c.holdsFloat(p.Ty, map[string]bool{}) {
@@ -85,6 +85,10 @@ func (c *checker) hashImpl(d *syntax.FnDecl) {
 			}
 		}
 	}
+	ops := map[*syntax.FnDecl][]opCall{}
+	for _, oc := range c.opCalls {
+		ops[decls[oc.from]] = append(ops[decls[oc.from]], oc)
+	}
 	seen := map[*syntax.FnDecl]bool{}
 	var visit func(f *syntax.FnDecl, via []string)
 	visit = func(f *syntax.FnDecl, via []string) {
@@ -92,15 +96,22 @@ func (c *checker) hashImpl(d *syntax.FnDecl) {
 			return
 		}
 		seen[f] = true
-		walkExpr(f.Body, func(e syntax.Expr) {
-			bad := func(pos diag.Pos, what string) {
-				err := diag.Errorf(pos, "this Hash impl may not be deterministic: %s", what).
-					Note("the hash map needs equal keys to hash alike, so 'hash' may compute only from its argument (no input, clocks, random numbers, files, sockets, channels, extern fns or function values)")
-				if len(via) > 0 {
-					err.Note("reached from the impl at %s through %s", lineRef(pos, d.Pos), strings.Join(via, " -> "))
-				}
-				throw(err)
+		bad := func(pos diag.Pos, what string) {
+			err := diag.Errorf(pos, "this Hash impl may not be deterministic: %s", what).
+				Note("the hash map needs equal keys to hash alike, so 'hash' may compute only from its argument (no input, clocks, random numbers, files, sockets, channels, extern fns or function values)")
+			if len(via) > 0 {
+				err.Note("reached from the impl at %s through %s", lineRef(pos, d.Pos), strings.Join(via, " -> "))
 			}
+			throw(err)
+		}
+		for _, oc := range ops[f] {
+			to := decls[oc.to]
+			if to.Extern {
+				bad(oc.pos, fmt.Sprintf("this '%s' calls the extern fn '%s' (C code may read anything)", oc.op, to.Name))
+			}
+			visit(to, append(via, to.Name))
+		}
+		walkExpr(f.Body, func(e syntax.Expr) {
 			switch e := e.(type) {
 			case *syntax.SelectE:
 				bad(e.Pos, "'select' receives from channels")
@@ -139,6 +150,15 @@ func (c *checker) hashImpl(d *syntax.FnDecl) {
 		})
 	}
 	visit(d, nil)
+}
+
+// hashOperators checks the Hash impls again once bodies are checked: the
+// functions that declared operators call are known only then
+// (operators.go). An error found before is not reported twice.
+func (c *checker) hashOperators(prog *syntax.Program, decls []*syntax.FnDecl, guard func(func())) {
+	if len(c.opCalls) > 0 {
+		c.hashAgreement(prog, decls, guard)
+	}
 }
 
 // holdsFloat tells whether values of t contain a float.

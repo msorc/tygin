@@ -102,6 +102,8 @@ func Program(prog *syntax.Program) string {
 			p.traitDecl(it.Trait)
 		case it.Const != nil:
 			p.constDecl(it.Const)
+		case it.Operator != nil:
+			p.write("operator " + it.Operator.Op + " = " + it.Operator.Fn)
 		}
 		p.lastLine = it.End.Line
 	}

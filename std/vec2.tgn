@@ -51,11 +51,25 @@ fn vec2_scale(v: vec2, k: float) -> (r: vec2)
   ensures r.y == v.y * k || is_nan(v.y * k)
 = vec2 { x: v.x * k, y: v.y * k }
 
+// vec2_scale_left is k * v, vec2_scale with the number first.
+fn vec2_scale_left(k: float, v: vec2) -> (r: vec2)
+  ensures r.x == k * v.x || is_nan(k * v.x)
+  ensures r.y == k * v.y || is_nan(k * v.y)
+= vec2 { x: k * v.x, y: k * v.y }
+
 // vec2_neg is -v (exact: negation only flips the sign).
 fn vec2_neg(v: vec2) -> (r: vec2)
   ensures r.x == -v.x || is_nan(v.x)
   ensures r.y == -v.y || is_nan(v.y)
 = vec2 { x: -v.x, y: -v.y }
+
+// a + b, a - b, -v, v * k and k * v call the functions above. There is no
+// v * v: write vec2_dot or vec2_cross, whichever is meant.
+operator + = vec2_add
+operator - = vec2_sub
+operator - = vec2_neg
+operator * = vec2_scale
+operator * = vec2_scale_left
 
 // vec2_dot is a.x * b.x + a.y * b.y, rounded in that order.
 fn vec2_dot(a: vec2, b: vec2) -> (r: float)

@@ -36,6 +36,10 @@ func (fs *fstate) expected() expect { return expect{fs.want, fs.wantIdx, fs.want
 
 // inferExpect infers e where x is expected.
 func (fs *fstate) inferExpect(e syntax.Expr, x expect) Ty {
+	if t, ok := fs.known[e]; ok {
+		delete(fs.known, e)
+		return t // an operand of a declared operator (operators.go)
+	}
 	saved := fs.expected()
 	fs.want, fs.wantIdx, fs.wantParts = x.name, x.idx, x.parts
 	defer func() { fs.want, fs.wantIdx, fs.wantParts = saved.name, saved.idx, saved.parts }()
@@ -231,6 +235,10 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 			t = fs.inferWant(e.X, "u64") // ~0 where a u64 is expected (u64.go)
 		} else {
 			t = fs.infer(e.X)
+		}
+		if fs.hasCStruct(t) {
+			e.Call, t = fs.operator(e.Op, e.Pos, []syntax.Expr{e.X}, []Ty{t})
+			return t
 		}
 		if f, ok := t.(TyFloat); ok && e.Op == "-" {
 			return TyFloat{static.FCall("fneg", fs.fval(t, srcText(e.X))), f.W32}
@@ -1157,6 +1165,11 @@ func (fs *fstate) binary(e *syntax.BinE) Ty {
 		} else {
 			rt = fs.placeArg(e.R)
 		}
+	}
+	if fs.hasCStruct(lt, rt) && (syntax.Operators[e.Op] || static.BitOps[e.Op]) {
+		var t Ty
+		e.Call, t = fs.operator(e.Op, e.Pos, []syntax.Expr{e.L, e.R}, []Ty{lt, rt})
+		return t
 	}
 	_, lf := lt.(TyFloat)
 	_, rf := rt.(TyFloat)

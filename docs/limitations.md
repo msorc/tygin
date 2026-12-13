@@ -499,11 +499,16 @@ See [Calling C](language/ffi.md).
   cannot be messages, `var`s or type arguments, and are always live (a C
   `NULL` must be handled by the C side). C writes to stdout bypass
   Tygin's task output buffer.
-- `==` on extern structs (and records) gives a bool the checker knows
-  nothing about, also when all fields are ints: after `if a == b` it does
-  not know `a.x == b.x`, and `assert a == b` fails. Compare the fields
-  (`a.slot == b.slot && a.gen == b.gen`), or for slot map handles call
-  `slotmap_same(a, b)`.
+- **[Operators](language/ffi.md#operators-on-extern-structs)** are for
+  extern structs: records, enums and arrays have none. They are
+  `+ - * / %` and the unary `-`; there is no `a[i]`, `<` or `==` of your
+  own, and a generic function cannot be given one. They work in code, not
+  in contracts, where a struct's fields are named (`r.x == a.x + b.x`).
+- `==` on records (and enums with payloads) gives a bool the checker
+  knows nothing about, also when all fields are ints: after `if a == b`
+  it does not know `a.x == b.x`, and `assert a == b` fails. Compare the
+  fields. On extern structs it is known field by field, but contracts
+  cannot say `r == a` there either.
 - An `extern struct`'s members are trusted to match the C declaration
   (order and types); it cannot hold arrays, unions or pointers other
   than `str`, its `str` fields carry no facts (each read is some

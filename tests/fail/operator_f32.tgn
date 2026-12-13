@@ -1,0 +1,6 @@
+// expect: it takes an f32 there
+import "std/vec3f"
+
+fn main() {
+  println(vec3f_zero() * 2.0);
+}

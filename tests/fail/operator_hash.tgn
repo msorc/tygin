@@ -1,0 +1,17 @@
+// expect: this '+' calls the extern fn 'c_mix'
+import "std/hash"
+
+extern struct key {
+  x: int,
+}
+
+extern fn c_mix(a: key, b: key) -> key
+
+operator + = c_mix
+
+impl Hash for key {
+  fn hash(k: &key) -> int {
+    let a = key { x: k.x };
+    (a + a).x
+  }
+}

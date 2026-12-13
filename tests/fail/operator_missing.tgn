@@ -1,0 +1,6 @@
+// expect: no operator 'vec3 / float' is declared
+import "std/vec3"
+
+fn main() {
+  println(vec3_zero() / 2.0);
+}

@@ -1,0 +1,21 @@
+// expect: this '+' calls 'add', which can call 'twice[p]' again
+extern struct p {
+  x: int,
+}
+
+trait Body {
+  fn val(s: &Self) -> p
+  fn twice(s: &Self) -> p = val(s) + val(s)
+}
+
+impl Body for p {
+  fn val(s: &p) -> p = p { x: s.x }
+}
+
+fn add(a: p, b: p) -> p = twice(a)
+
+operator + = add
+
+fn main() {
+  println(twice(p { x: 1 }));
+}

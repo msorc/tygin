@@ -1,0 +1,6 @@
+// expect: assertion may not hold
+import "std/vec3"
+
+fn f(v: vec3) {
+  assert v == v;
+}

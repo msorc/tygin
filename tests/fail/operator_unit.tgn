@@ -1,0 +1,12 @@
+// expect: operator '+' cannot call 'f': it returns nothing
+extern struct p {
+  x: int,
+}
+
+fn add(a: p, b: p) -> p = p { x: a.x }
+
+fn f(a: p, b: p) {
+  println(a.x);
+}
+
+operator + = f

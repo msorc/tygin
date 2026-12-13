@@ -399,6 +399,10 @@ error: the impl of 'inv' may require more than trait 'Inv' allows
 | `'link' must come before all declarations` | Put `link "m"` lines after the imports, before any `fn` |
 | `cannot find the C file` | `link "glue.c"` is relative to the `.tgn` file |
 | `an extern fn cannot be generic` / `has no body` / `has no 'decreases'` | Extern fns are a C symbol and a contract only |
+| `no operator 'vec3 * int' is declared` | No `operator` line fits the operands; nothing is converted, so write `2.0` (`operator_convert.tgn`) |
+| `this operator must be declared in the file of 'vec3'` | `operator` lines stand beside the struct; call the function by name (`operator_foreign.tgn`) |
+| `'p + p' on extern structs works in code only` | Contracts and proofs name the fields: `r.x == a.x + b.x` (`operator_assert.tgn`) |
+| `this '+' calls 'add', the function it is written in` | The recursion hides in the operator: compute the fields, or write the call by name (`operator_recursion.tgn`) |
 
 ### Texts, files, sockets and arguments ([texts](language/text-and-files.md), [network](language/network.md))
 

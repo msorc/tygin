@@ -89,6 +89,11 @@ fn mat4f_mul_vec4(m: mat4f, v: vec4f) -> (r: vec4f)
   vec4f { x: x, y: y, z: z, w: w }
 }
 
+// a * b and m * v call the functions above. There is no m * vec3f: write
+// mat4f_mul_point or mat4f_mul_dir, whichever is meant.
+operator * = mat4f_mul
+operator * = mat4f_mul_vec4
+
 // mat4f_transpose swaps rows and columns.
 fn mat4f_transpose(a: mat4f) -> (r: mat4f)
   ensures (r.c0.x == a.c0.x || is_nan(a.c0.x)) && (r.c0.y == a.c1.x || is_nan(a.c1.x)) && (r.c0.z == a.c2.x || is_nan(a.c2.x)) && (r.c0.w == a.c3.x || is_nan(a.c3.x))

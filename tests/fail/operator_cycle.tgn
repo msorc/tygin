@@ -1,0 +1,12 @@
+// expect: this '+' calls 'add', which can call 'sum' again
+extern struct p {
+  x: int,
+}
+
+fn sum(a: p, n: nat) -> p
+  decreases n
+= if n == 0 { a } else { a + a }
+
+fn add(a: p, b: p) -> p = sum(a, 3)
+
+operator + = add

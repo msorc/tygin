@@ -1,0 +1,16 @@
+// expect: precondition of 'half' may not hold
+extern struct p {
+  x: int,
+}
+
+fn add(a: p, b: p) -> p = p { x: a.x }
+
+fn half(a: p, k: int) -> p
+  requires k > 0
+= p { x: a.x / k }
+
+operator / = half
+
+fn main() {
+  println(p { x: 1 } / read_int());
+}

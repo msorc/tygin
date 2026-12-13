@@ -1,0 +1,10 @@
+// expect: operator '+' cannot call 'f': its result, a text, has to be freed
+extern struct p {
+  x: int,
+}
+
+fn add(a: p, b: p) -> p = p { x: a.x }
+
+fn f(a: p, b: p) -> text = text_of("p")
+
+operator + = f

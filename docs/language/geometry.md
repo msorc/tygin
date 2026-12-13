@@ -67,7 +67,8 @@ layout, **copied freely** (no `free`, `let w = v;` keeps `v`), held in
 `var`s, arrays (`arr_new(n, vec3_zero())` is a C array of `struct {
 double x, y, z; }`), enum payloads and `option[vec3]`, built by any
 function with a literal (`vec3 { x: 1.0, y: 2.0, z: 3.0 }`), and
-printed and compared with `==` field by field. Their float fields
+printed and compared with `==` field by field (after `a == b` the
+checker knows `a.x == b.x`). Their float fields
 [carry their values](floats.md#float-fields-and-payloads) to the
 checker, which is what lets contracts say `r.x == a.x + b.x`.
 
@@ -85,6 +86,37 @@ functions are named `vec3f_...` and `mat4f_...` and take `f32`s
 (`vec3f_scale(v, 2.0f32)`). The f32 files are generated from the float
 ones (`std/f32_test.go` checks that they match), so the two never drift
 apart. Both may be imported into one program.
+
+## Operators
+
+The usual arithmetic is available as
+[operators](ffi.md#operators-on-extern-structs), each a call of the
+function beside it, with that function's contract:
+
+| Operator | Function |
+|---|---|
+| `a + b`, `a - b`, `-v` (`vec2`, `vec3`) | `vec3_add`, `vec3_sub`, `vec3_neg` |
+| `v * k`, `k * v` (a number `k`) | `vec3_scale`, `vec3_scale_left` |
+| `a * b` (`mat4`) | `mat4_mul`: applies `b`, then `a` |
+| `m * v` (a `vec4`) | `mat4_mul_vec4` |
+| `a * b`, `-q` (`quat`) | `quat_mul`: turns by `b`, then by `a`; `quat_neg` |
+
+```tygin
+import "std/vec3"
+
+fn step(p: vec3, v: vec3, dt: float) -> (next: vec3)
+  ensures next.y == p.y + v.y * dt || is_nan(p.y + v.y * dt)
+= p + v * dt
+
+fn main() {
+  println(step(vec3_zero(), vec3_new(1.0, 2.0, 0.0), 0.5));
+}
+```
+
+The `f32` types have the same ones, with `f32` numbers (`v * 2.0f32`).
+Products with several meanings have no operator: for two vectors write
+`vec3_dot` or `vec3_cross`, for a matrix and a `vec3` `mat4_mul_point`
+or `mat4_mul_dir`, for a quaternion and a vector `quat_rotate`.
 
 ## What the contracts say
 

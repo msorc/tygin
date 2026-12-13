@@ -68,6 +68,27 @@ type sym struct {
 	why func(e syntax.Expr, parts []string) *diag.Error
 }
 
+// someField names a part of a record or struct that has a static value,
+// for messages ("" if there is none).
+func someField(s sym) string {
+	var names []string
+	for n, t := range s.idx {
+		if t != nil {
+			names = append(names, n)
+		}
+	}
+	for n, f := range s.fields {
+		if f.term != nil {
+			names = append(names, n)
+		}
+	}
+	sort.Strings(names)
+	if len(names) == 0 {
+		return ""
+	}
+	return names[0]
+}
+
 type lookupFn func(name string) (sym, bool)
 
 // implicitFn introduces an unbound name of the given sort.
@@ -122,7 +143,11 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 			case s.other == "float" || s.other == "f32":
 				throwIf(true, diag.Errorf(e.Pos, "'%s' is a float without a static value here", e.Name))
 			default:
-				throwIf(s.opaqueVal, diag.Errorf(e.Pos, "'%s' (%s) cannot appear in a static expression", e.Name, s.other))
+				err := diag.Errorf(e.Pos, "'%s' (%s) cannot appear in a static expression", e.Name, s.other)
+				if f := someField(s); f != "" {
+					err.Note("name the parts, as in '%s.%s': operators on a whole record or struct, '==' included, do not work in contracts", e.Name, f)
+				}
+				throwIf(s.opaqueVal, err)
 			}
 		}
 		if implicit != nil {

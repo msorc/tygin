@@ -1,0 +1,8 @@
+// expect: unknown function 'ad'
+extern struct p {
+  x: int,
+}
+
+fn add(a: p, b: p) -> p = p { x: a.x }
+
+operator + = ad

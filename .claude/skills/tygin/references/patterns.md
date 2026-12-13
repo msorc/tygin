@@ -784,8 +784,8 @@ fn main() {
   `(option[T], map)`, `slotmap_remove(m, h)`, `slotmap_none()`; walk
   `for i in 0..slotmap_len(m) { .. slotmap_handle_at(m, i) .. m.vals[i] .. }`,
   remove in a walk with `rev` and `slotmap_take_at(m, i)`; loop invariants
-  `slotmap_in(m.gens, m.c, h.slot, h.gen)` / `slotmap_stale(..)`; after `==` on
-  handles the checker knows nothing, use `slotmap_same(a, b)`.
+  `slotmap_in(m.gens, m.c, h.slot, h.gen)` / `slotmap_stale(..)`; compare
+  handles with `a == b`.
 - `hashmap.tgn` is a hash map with the same shape (`hashmap_new(k0, v0)`,
   `hashmap_empty[K = text, V = order]()`, `hashmap_insert`,
   `hashmap_get_or`, `hashmap_has`, `hashmap_remove`, and for linear
@@ -951,6 +951,10 @@ length (test `vec3_length2(v)` first, or use `vec3_try_normalize` ->
 (`fabs(r.c1.y) <= 1.0`), and `mat4_perspective`'s `c2.z`, `c3.z` are
 `<= 0.0` for `0.0 < near < far`; unit length, rotations' trigonometry
 and inverses are not proved (test them with `vec3_near`/`mat4_near` in `test fn`s).
+In code write operators: `p + v * dt`, `a - b`, `-v`, `2.0 * v` (vec2,
+vec3), `m1 * m2`, `m * vec4` (mat4), `q1 * q2`, `-q` (quat); each is the
+named function's call. No `v * v` (use `vec3_dot`/`vec3_cross`) and no
+`mat4 * vec3` (`mat4_mul_point`/`_dir`); contracts name the fields.
 `std/vec2` and `std/quat` (f32: `std/vec2f`, `std/quatf`) follow the same
 rules; compare rotations with `quat_same_rotation`, since `q` and `-q`
 are the same one. `std/geom` has rays, planes, boxes, spheres and their

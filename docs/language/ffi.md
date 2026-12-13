@@ -315,12 +315,77 @@ In Tygin an extern struct is a plain value, unlike a record:
   an index, a function cannot change one through a `&s` parameter (as
   for any indexed record field): take the struct by value and return
   the new one;
-- `==` and `print` work field by field, like a record's.
+- `print` and `==` work field by field, like a record's, and here the
+  checker knows what `==` says: after `if a == b` every pair of int,
+  bool and float fields is equal (floats as IEEE compares them, so a
+  struct with a NaN is not equal to itself; of a struct inside it only
+  the float fields are known, as for any read). A struct with a `str`
+  field has no `==`;
+- it can have [operators](#operators-on-extern-structs): `a + b`,
+  `v * 2.0`, `-v`.
 
 A `&s` parameter of an extern fn passes a `const` pointer to the
 caller's struct (or to a copy of a struct built in the call); like a
 borrowed array, C must not write it. An array of structs (`&arr(vec2,
 n)`) passes the elements as one C array.
+
+### Operators on extern structs
+
+`operator + = cell_add` makes `a + b` on two `cell`s another way to
+write `cell_add(a, b)`:
+
+```tygin
+extern struct cell {
+  q: i32,
+  r: i32,
+}
+
+fn cell_add(a: cell, b: cell) -> (c: cell)
+  requires -1000 <= a.q && a.q <= 1000 && -1000 <= a.r && a.r <= 1000
+  requires -1000 <= b.q && b.q <= 1000 && -1000 <= b.r && b.r <= 1000
+  ensures c.q == a.q + b.q && c.r == a.r + b.r
+= cell { q: a.q + b.q, r: a.r + b.r }
+
+fn cell_neg(a: cell) -> (c: cell)
+  requires a.q > -1000 && a.r > -1000
+  ensures c.q == -a.q && c.r == -a.r
+= cell { q: -a.q, r: -a.r }
+
+operator + = cell_add
+operator - = cell_neg  // one parameter: the unary minus
+
+fn main() {
+  let a = cell { q: 2, r: -1 };
+  let b = a + a + -cell { q: 1, r: 0 };
+  assert b.q == 3 && b.r == -2;
+  println(b);
+}
+```
+
+- **It is a call.** The function's `requires` is proved where the
+  operator stands, its `ensures` is known afterwards, and the generated
+  C calls it. Precedence is the usual one.
+- **Operators** are `+ - * / %` of two operands and the unary `-`. The
+  function takes its operands by value: at least one extern struct, and
+  ints, `u64`s, floats, `f32`s or bools beside it. Its result is any
+  copyable value (`vec3 * vec3` could give a `float`).
+- **The parameter types decide.** `v * k` and `k * v` are two lines with
+  two functions, and one operator may have a function for each pair of
+  types. Nothing is converted: with only `vec3 * float` declared,
+  `v * 2` is an error that asks for `v * 2.0`.
+- **The line stands in the file of one of its structs**, so what `a + b`
+  means never depends on which files a program imports. To use a struct
+  of a library with a function of your own, call the function by name.
+- **Code only.** `requires`, `ensures`, invariants and `assert` name the
+  fields (`r.x == a.x + b.x`), not `r == a + b`.
+- **No hidden recursion.** An operator whose function can call the
+  function it is written in is an error; write that call by name, where
+  its `decreases` is proved.
+
+`std/vec2`, `std/vec3`, `std/mat4` and `std/quat` declare
+[theirs](geometry.md#operators). Records, enums and generic functions
+cannot have operators, but a generic function may use them
+(`fn doubled[T: type](x: T) -> T = x + x` at a `vec3`).
 
 ## Callbacks: C calling Tygin
 

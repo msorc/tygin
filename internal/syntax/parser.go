@@ -225,6 +225,10 @@ func (p *parser) program() (prog *Program, err *diag.Error) {
 			cd := p.constDecl()
 			prog.Consts = append(prog.Consts, cd)
 			it.Const = cd
+		case p.isOperator():
+			od := p.operatorDecl()
+			prog.Operators = append(prog.Operators, od)
+			it.Operator = od
 		case p.is("type"):
 			td := p.typeDecl()
 			prog.Types = append(prog.Types, td)
@@ -1219,6 +1223,10 @@ func (p *parser) block() *BlockE {
 			if t.Kind == Ident && t.Text == "const" && p.peekN(1).Kind == Ident {
 				panic(bail{diag.Errorf(t.Pos, "'const' declares a constant at the top level, not inside a function").
 					Note("write 'let %s = ...;' for a local value, or move the 'const' out of the function", p.peekN(1).Text)})
+			}
+			if p.isOperator() && Operators[p.peekN(1).Text] && p.peekN(2).Text == "=" && p.peekN(3).Kind == Ident {
+				panic(bail{diag.Errorf(t.Pos, "'operator' declares an operator at the top level, not inside a function").
+					Note("move the line out of the function, into the file that declares the struct")})
 			}
 			e := p.expr()
 			if p.is("=") {

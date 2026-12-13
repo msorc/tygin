@@ -25,6 +25,7 @@ Declarations (top level, any order; lemmas may only call earlier lemmas):
 
 | Form | Notes |
 |---|---|
+| `operator + = f` | `a + b` on extern structs is `f(a, b)` (see [Calling C](#calling-c)) |
 | `const MAX = 64`, `const SEED: u64 = 7`, `const G = -9.81f32` | constant: int, fixed width, `u64`, bool, float, f32 or str, from literals, operators and other constants; usable in types (`arr(int, MAX)`) |
 | `fn f(x: int, a: &arr(int, n)) -> (r: int) requires P ensures Q decreases m { body }` | `= expr` instead of `{ body }`; no `->` means unit; `result` names an unnamed result |
 | `test fn name() { expect_eq(f(1), 2); expect(ok); }` | a test, run by `tygin test`; no params or result; not called, not emitted by `run`; `expect_eq(got, want)` for int/bool/float/str/enum/record (records and payload enums compare field by field and are borrowed) |
@@ -1648,6 +1649,21 @@ extern fn c_div(n: i32, d: i32) -> (q: div_t)
   ensures q.quot * d + q.rem == n
   = "div"
 fn area(s: size) -> int requires s.w >= 0 && s.w <= 1000 = s.w * s.w
+```
+
+- Operators on extern structs: top-level lines in the file that declares
+  the struct make `a + b` a call of the named function (its `requires`
+  proved, its `ensures` known). `+ - * / %`, and unary `-` from a
+  function of one parameter; by-value parameters, at least one extern
+  struct; one function per operator and operand types; no conversions
+  (`v * 2.0`, not `v * 2`). Code only: contracts name the fields. `==`
+  needs no line, and after `if a == b` the fields are known equal:
+
+```
+operator + = vec2_add
+operator * = vec2_scale       // vec2 * f32
+operator * = vec2_scale_left  // f32 * vec2
+operator - = vec2_neg         // -v
 ```
 
 - Callbacks: an extern fn parameter `f: fn(int, int) -> int` is a C

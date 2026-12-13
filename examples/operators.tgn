@@ -1,0 +1,94 @@
+// Operators on extern structs: 'operator + = cell_add' makes 'a + b' on
+// two cells another way to write 'cell_add(a, b)'. The call is checked
+// as if it were written out: its 'requires' is proved, its 'ensures'
+// known. std/vec2, vec3, mat4 and quat declare theirs.
+
+import "std/vec3"
+import "std/mat4"
+import "std/quat"
+
+// A cell of a hexagonal board, in axial coordinates.
+extern struct cell {
+  q: i32,
+  r: i32,
+}
+
+fn cell_add(a: cell, b: cell) -> (c: cell)
+  requires -1000 <= a.q && a.q <= 1000 && -1000 <= a.r && a.r <= 1000
+  requires -1000 <= b.q && b.q <= 1000 && -1000 <= b.r && b.r <= 1000
+  ensures c.q == a.q + b.q && c.r == a.r + b.r
+= cell { q: a.q + b.q, r: a.r + b.r }
+
+fn cell_scale(a: cell, k: int) -> (c: cell)
+  requires -1000 <= a.q && a.q <= 1000 && -1000 <= a.r && a.r <= 1000
+  requires -1000 <= k && k <= 1000
+  ensures c.q == a.q * k && c.r == a.r * k
+= cell { q: a.q * k, r: a.r * k }
+
+// One parameter: the unary minus.
+fn cell_neg(a: cell) -> (c: cell)
+  requires a.q > -1000 && a.r > -1000
+  ensures c.q == -a.q && c.r == -a.r
+= cell { q: -a.q, r: -a.r }
+
+// The types of the parameters say where each operator applies. The lines
+// stand in the file of the struct, so 'a + b' means the same everywhere.
+operator + = cell_add
+operator * = cell_scale
+operator - = cell_neg
+
+// '==' needs no declaration, and the checker knows what it says: after
+// 'a == b' every pair of fields is equal.
+fn same_row(a: cell, b: cell) -> (r: bool)
+  ensures r ==> a.r == b.r
+= a == b || a.r == b.r
+
+// The operators work in generic functions too: on vectors and floats.
+fn doubled[T: type](x: T) -> T = x + x
+
+// One step of a falling body.
+fn step(p: vec3, v: vec3, dt: float) -> (next: vec3)
+  ensures next.y == p.y + v.y * dt || is_nan(p.y + v.y * dt)
+= p + v * dt
+
+fn main() {
+  let start = cell { q: 2, r: -1 };
+  let east = cell { q: 1, r: 0 };
+  let there = start + east * 3;
+  assert there.q == 5 && there.r == -1;
+  println(there);
+  println(there + -start);
+  println(same_row(start, there));
+  println(doubled(0.25));
+
+  var p = vec3 { x: 0.0, y: 10.0, z: 0.0 };
+  var v = vec3 { x: 1.0, y: 0.0, z: 0.0 };
+  let g = vec3 { x: 0.0, y: -9.5, z: 0.0 };
+  let dt = 0.25;
+  for i in 0..4 {
+    v = v + g * dt;
+    p = step(p, v, dt);
+  }
+  println(p);
+  println(doubled(p) - 2.0 * p == vec3_zero());
+
+  // Matrices and quaternions: the right one is applied first.
+  let m = mat4_translation(vec3 { x: 5.0, y: 0.0, z: 0.0 })
+    * mat4_scale(vec3 { x: 2.0, y: 2.0, z: 2.0 });
+  println(m * vec4 { x: 1.0, y: 1.0, z: 1.0, w: 1.0 });
+  let turn = quat { x: 0.0, y: 0.0, z: 1.0, w: 0.0 };
+  println(turn * turn == -quat_identity());
+}
+
+test fn operators_call_their_functions() {
+  let a = vec3 { x: 1.5, y: -2.0, z: 4.0 };
+  let b = vec3 { x: 0.5, y: 3.0, z: -1.0 };
+  expect_eq(a + b, vec3_add(a, b));
+  expect_eq(a - b, vec3_sub(a, b));
+  expect_eq(-a, vec3_neg(a));
+  expect_eq(a * 3.0, vec3_scale(a, 3.0));
+  expect_eq(3.0 * a, a * 3.0);
+  // usual precedence: a + (b * 2.0), and (a - b) - b from the left
+  expect_eq(a + b * 2.0, vec3_add(a, vec3_scale(b, 2.0)));
+  expect_eq(a - b - b, vec3_sub(vec3_sub(a, b), b));
+}

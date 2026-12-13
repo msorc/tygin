@@ -1,0 +1,10 @@
+// expect: 'operator' declares an operator at the top level, not inside a function
+extern struct p {
+  x: int,
+}
+
+fn add(a: p, b: p) -> p = p { x: a.x }
+
+fn main() {
+  operator + = add;
+}
