@@ -1,4 +1,4 @@
 // expect: cannot prove: 1.0 / x > 0.0
-// 1.0 / 0.0 is an infinity of either sign (the sign of the zero).
+// x may be -0.0: only a zero written as a literal has a known sign.
 fn inv(x: float) -> float requires x >= 0.0 ensures result > 0.0 = 1.0 / x
 fn main() { println(inv(2.0)); }

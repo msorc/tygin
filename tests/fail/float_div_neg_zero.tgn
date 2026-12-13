@@ -1,0 +1,5 @@
+// expect: cannot prove: x / -0.0 > 0.0
+// A zero written with a '-' flips the sign of the quotient.
+fn f(x: float) -> float requires x > 0.0 ensures result > 0.0 = x / -0.0
+
+fn main() {}

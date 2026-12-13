@@ -3,6 +3,7 @@ package static
 
 import (
 	"fmt"
+	"math"
 	"strings"
 )
 
@@ -412,7 +413,7 @@ func prec(t Term) int {
 	}
 	a, ok := t.(*App)
 	if !ok {
-		if c, ok := t.(FloatC); ok && (c.V < 0 || c.Text != "" && c.Text[0] == '-') {
+		if c, ok := t.(FloatC); ok && (math.Signbit(c.V) || c.Text != "" && c.Text[0] == '-') {
 			return precUnary
 		}
 		if c, ok := t.(IntC); ok && c.V < 0 {

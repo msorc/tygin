@@ -31,7 +31,7 @@ enum pick(n) {
   Hit(i: int(k), t: float) where 0 <= k && k < n,
 }
 
-fn infinity() -> (r: float) ensures r > 0.0 = fabs(1.0 / 0.0)
+fn infinity() -> (r: float) ensures r > 0.0 = 1.0 / 0.0
 
 fn tri_box(s: tri) -> aabb3 = aabb3_expand(aabb3_new(s.a, s.b), s.c)
 

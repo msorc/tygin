@@ -469,7 +469,7 @@ extern struct tri {
 
 // The t at which r hits the nearest triangle, or infinity.
 fn cast(tree: &bvh(n), mesh: &arr(tri, n), r: ray3) -> float {
-  var best = fabs(1.0 / 0.0);
+  var best = 1.0 / 0.0;
   var c = bvh_start(tree);
   while c.left > 0 decreases c.left {
     c = bvh_ray_next(tree, c, r, best);  // only boxes entered at t <= best

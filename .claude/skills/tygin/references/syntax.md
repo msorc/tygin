@@ -1258,9 +1258,10 @@ fn main() {
   with float literals (`x >= 0.0`; `x >= 0` mixes int and float). The
   checker knows: comparisons are IEEE (NaN: all false but `!=`;
   `-inf`/`inf` at the ends); `+ - * /` round with a small error, are
-  monotone and exact on integers up to 2^53; `x / 0.0` is an infinity of
-  unknown sign; `inf - inf`, `0.0 * inf`, `inf / inf` are NaN; `sqrt` of
-  a negative is NaN, else `>= 0.0`; `floor`, `ceil`, `round`, `fabs`,
+  monotone and exact on integers up to 2^53; `x / 0.0` written with
+  the literal has the sign of `x` (`1.0 / 0.0` is +inf), but `1.0 / z`
+  with `z == 0.0` is an infinity of unknown sign; `inf - inf`,
+  `0.0 * inf`, `inf / inf` are NaN; `sqrt` of a negative is NaN, else `>= 0.0`; `floor`, `ceil`, `round`, `fabs`,
   `to_int` are exact; `pow`, `exp`, `log`, `tan` give no facts, `sin`,
   `cos`, `atan2` only their ranges (`let s = sin(x); assert fabs(s) <=
   1.0;` with `x` finite); for finite `a`, `b`, `a - b == 0.0` only when

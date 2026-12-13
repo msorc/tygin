@@ -386,8 +386,7 @@ fn ray3f_hit_aabb(r: ray3f, b: aabb3f) -> (o: option[f32])
   ensures o == Some && r.dir.z < 0.0f32 ==> !(o.value < (b.hi.z - r.origin.z) / r.dir.z) && !(o.value > (b.lo.z - r.origin.z) / r.dir.z)
   ensures is_finite(r.origin.x) && is_finite(r.origin.y) && is_finite(r.origin.z) && is_finite(r.dir.x) && is_finite(r.dir.y) && is_finite(r.dir.z) && b.lo.x <= r.origin.x && r.origin.x <= b.hi.x && b.lo.y <= r.origin.y && r.origin.y <= b.hi.y && b.lo.z <= r.origin.z && r.origin.z <= b.hi.z ==> o == Some && o.value == 0.0f32
 {
-  // fabs: the checker knows 1.0f32 / 0.0f32 as an infinity of unknown sign.
-  let all = ray3f_span { t0: 0.0f32, t1: fabs(1.0f32 / 0.0f32) };
+  let all = ray3f_span { t0: 0.0f32, t1: 1.0f32 / 0.0f32 };
   let sx = ray3f_slab(r.origin.x, r.dir.x, b.lo.x, b.hi.x, all);
   let sy = ray3f_slab(r.origin.y, r.dir.y, b.lo.y, b.hi.y, sx);
   let sz = ray3f_slab(r.origin.z, r.dir.z, b.lo.z, b.hi.z, sy);

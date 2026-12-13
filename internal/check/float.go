@@ -324,13 +324,32 @@ func (fs *fstate) floatBinary(e *syntax.BinE, lt, rt Ty) Ty {
 		return TyFloat{static.FBin(e.Op, l, r, nil), w32}
 	case "/":
 		// A quotient by a zero is an infinity whose sign depends on the
-		// sign of the zero, which the model does not keep: a fresh bool.
+		// sign of the zero, which the model does not keep: a fresh bool,
+		// unless the zero is written here.
+		if neg, ok := zeroLit(e.R); ok {
+			return TyFloat{static.FBin("/", l, r, static.LitZeroDiv(l, neg)), w32}
+		}
 		return TyFloat{static.FBin("/", l, r, fs.fresh("", static.SBool)), w32}
 	case "<", "<=", ">", ">=", "==", "!=":
 		return TyBool{static.FBin(e.Op, l, r, nil)}
 	}
 	errf(e.Pos, "'%s' does not take floats", e.Op)
 	return nil
+}
+
+// zeroLit reports whether e is written as a zero, 0.0 or -0.0, and
+// whether it is the negative one.
+func zeroLit(e syntax.Expr) (neg, ok bool) {
+	switch e := e.(type) {
+	case *syntax.FloatE:
+		return false, e.Val == 0
+	case *syntax.UnE:
+		if e.Op == "-" {
+			neg, ok = zeroLit(e.X)
+			return !neg, ok
+		}
+	}
+	return false, false
 }
 
 // convFloat converts a binary operator over floats in a static
@@ -372,6 +391,9 @@ func convFloat(e *syntax.BinE, l, r static.Term) static.Term {
 	case "+", "-", "*", "<", "<=", ">", ">=", "==", "!=":
 		return static.FBin(e.Op, l, r, nil)
 	case "/":
+		if neg, ok := zeroLit(e.R); ok {
+			return static.FBin("/", l, r, static.LitZeroDiv(l, neg))
+		}
 		return static.FBin("/", l, r, static.FloatDivZero(l, r))
 	case "%":
 		throw(diag.Errorf(e.Pos, "'%%' works on ints only, not floats").

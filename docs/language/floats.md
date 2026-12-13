@@ -33,8 +33,9 @@ fn main() {
 A float literal has a fraction, an exponent or both: `1.5`, `0.25`,
 `2.0e10`, `1e-3`, `6.022E23`, `1_000.5`. A digit is needed on both sides
 of the `.`, so `0..n` is still a range and `1.` or `.5` are not floats.
-There is no literal for infinity or NaN; write `1.0 / 0.0` and
-`0.0 / 0.0`. `tygin fmt` keeps a literal as written.
+There is no literal for infinity or NaN; write `1.0 / 0.0`,
+`-1.0 / 0.0` and `0.0 / 0.0` (`1.0f32 / 0.0f32` for an f32): the checker
+knows which is which. `tygin fmt` keeps a literal as written.
 
 ## Operators
 
@@ -101,8 +102,13 @@ the C code computes:
   at run time and in contracts.
 - **Arithmetic** `+ - * /` is the exact result, rounded. NaN and the
   infinities propagate as IEEE says (`inf - inf`, `0.0 * inf`, `0.0 /
-  0.0` and `inf / inf` are NaN; `x / 0.0` is an infinity whose sign the
-  checker does not know, since it depends on the sign of the zero).
+  0.0` and `inf / inf` are NaN; a nonzero number over a zero is an
+  infinity). The sign of that infinity depends on the sign of the zero,
+  which `==` does not show and the checker does not track. It is known
+  only when the divisor is written as a zero in the division itself:
+  `x / 0.0` has the sign of `x`, `x / -0.0` the opposite one. After
+  `let z = 0.0;`, or for a parameter `z` with `z >= 0.0`, `1.0 / z` may
+  be either infinity.
 - **Rounding** is known only through facts that are true of it, never
   assumed away: the result is never NaN; it is infinite exactly when the
   exact value is beyond the largest double; it is within half a unit in

@@ -1,0 +1,7 @@
+// expect: cannot prove: q > 0.0f32
+// z is -0.0: the sign of a zero is known only where the division writes it.
+fn main() {
+  let z = 0.0f32 * -1.0f32;
+  let q = 1.0f32 / z;
+  assert q > 0.0f32;
+}

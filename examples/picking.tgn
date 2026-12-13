@@ -143,7 +143,7 @@ test fn box_hits() {
 // slab method that multiplies by 1 / dir computes 0 * inf.
 test fn box_nan_traps() {
   let nan = 0.0 / 0.0;
-  let inf = fabs(1.0 / 0.0);
+  let inf = 1.0 / 0.0;
   expect_eq(box_t(-3.0, 1.0, 0.0, 1.0, 0.0, 0.0), 2.0);   // along the top face
   expect_eq(box_t(-3.0, 1.0, -1.0, 1.0, 0.0, 0.0), 2.0);  // along an edge
   expect_eq(box_t(-3.0, -1.0, 0.0, 1.0, -0.0, -0.0), 2.0);
@@ -175,7 +175,7 @@ test fn planes() {
       expect_eq(or_miss(ray3_hit_plane(ray3 { origin: o, dir: v(1.0, 0.0, -0.5) }, p)), -1.0);
       expect_eq(or_miss(ray3_hit_plane(ray3 { origin: o, dir: v(1.0, 1.0, 0.0) }, p)), -1.0);
       // dot(normal, dir) overflows or is inf: no hit, not a hit at 0.
-      let far = vec3 { x: 0.0, y: 0.0, z: fabs(1.0 / 0.0) };
+      let far = vec3 { x: 0.0, y: 0.0, z: 1.0 / 0.0 };
       expect_eq(or_miss(ray3_hit_plane(ray3 { origin: o, dir: far }, p)), -1.0);
     }
     None => expect(false),
@@ -229,7 +229,7 @@ test fn triangles() {
   let away = ray3 { origin: r.origin, dir: v(0.0, 0.0, -1.0) };
   let beside = ray3 { origin: v(3.0, 3.0, 0.0), dir: r.dir };
   let along = ray3 { origin: r.origin, dir: v(1.0, 0.0, 0.0) };
-  let huge = ray3 { origin: r.origin, dir: vec3 { x: 0.0, y: 0.0, z: fabs(1.0 / 0.0) } };
+  let huge = ray3 { origin: r.origin, dir: vec3 { x: 0.0, y: 0.0, z: 1.0 / 0.0 } };
   expect(hits(r, a, b, c) && !hits(away, a, b, c) && !hits(beside, a, b, c));
   expect(!hits(along, a, b, c) && !hits(huge, a, b, c) && !hits(r, a, b, b));
 }

@@ -68,22 +68,23 @@ See [Integers](language/overflow.md) and [Floats](language/floats.md).
   (logical shift), and no bit operations on bools.
 - **Floats**: rounding is known only by facts (error bound, monotone,
   fixed points at the doubles a proof names, exact small integers), so
-  `x / 2.0 < x` or `w + 1.0 < 11.0` from `w < 10.0` are not proved, and a
-  counterexample may pick a real that is not a double (`~0.333..`) or a
-  rounding the hardware would not do. A product of two unknown floats
+  `x / 2.0 < x` or `w + 1.0 < 11.0` from `w < 10.0` are not proved, and
+  a counterexample may pick a real that is not a double (`~0.333..`) or
+  a rounding the hardware would not do. A product of two unknown floats
   gets only range facts (no error bound), and long chains of such
   products can still run into the solver's timeout. The sign of a zero
-  is not modelled (`x / 0.0` has an unknown sign each time). Float
-  array elements carry no facts (fresh per read; so does a record read
-  from an array, `a[i].x`); float fields and payloads are tracked, but a
-  function that writes a `&` record leaves its float fields known only
-  through its `ensures` (also fields it never touches), and a generic's
-  own contracts cannot name a field of type `T` (only an instance's
-  can). `spec fn`s and quantifiers do not take floats (lemmas do).
-  `std/map` with `float` or `f32` keys or values, and `std/set` with
-  float elements, do not verify (`map_insert_at`'s invariant `carry ==
-  x` fails for NaN; `std/hashmap` takes float values, and a float cannot
-  be its key).
+  is not modelled: `x / 0.0` with the zero written there has the sign of
+  `x`, but a zero reached through a name (`1.0 / z`) gives an infinity
+  of unknown sign. Float array elements carry no facts (fresh per read;
+  so does a record read from an array, `a[i].x`); float fields and
+  payloads are tracked, but a function that writes a `&` record leaves
+  its float fields known only through its `ensures` (also fields it
+  never touches), and a generic's own contracts cannot name a field of
+  type `T` (only an instance's can). `spec fn`s and quantifiers do not
+  take floats (lemmas do). `std/map` with `float` or `f32` keys or
+  values, and `std/set` with float elements, do not verify
+  (`map_insert_at`'s invariant `carry == x` fails for NaN; `std/hashmap`
+  takes float values, and a float cannot be its key).
   `pow`/`exp`/`log`/`tan` give unknown values, and `sin`/`cos`/`atan2`
   unknown values in a known range (no identities between them). The
   subtraction fact (`a != b` gives `a - b != 0.0`) covers only a `-`:
@@ -91,8 +92,8 @@ See [Integers](language/overflow.md) and [Floats](language/floats.md).
   further. The C compiler must give IEEE binary64 round-to-nearest per
   operation (x86-64 SSE2; no x87, no `-ffast-math`; tygin passes
   `-ffp-contract=off`), with subnormals on (no flush-to-zero, which a
-  linked C library may switch on). No `%` on floats (`fmod` is in `std/math`),
-  no literals for inf/NaN, and no hex/`inf`/`nan` parsing.
+  linked C library may switch on). No `%` on floats (`fmod` is in
+  `std/math`), no literals for inf/NaN, and no hex/`inf`/`nan` parsing.
 - **f32**: everything above holds for `f32` with binary32's bounds.
   Literals need the suffix (`2.0f32`; a plain `2.0` next to an f32 is a
   `float` and an error, not taken from the context), the checker relates

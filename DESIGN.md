@@ -1554,34 +1554,37 @@ length or a measure.
 
 **The model.** A float is a value of an SMT datatype `num(r: Real) |
 inf(positive: Bool) | nan`, both zeros being `num(0)`. Comparisons are
-IEEE's (with NaN all false but `!=`; `-inf < num < inf`). An operation on
-two numbers is the exact real result passed through `round`, an
+IEEE's (with NaN all false but `!=`; `-inf < num < inf`). An operation
+on two numbers is the exact real result passed through `round`, an
 uninterpreted function, with the IEEE rules for NaN and the infinities
-around it (`inf - inf`, `0 * inf`, `0 / 0`, `inf / inf` are NaN). `round`
-gets, per application in a query, only facts that are true of
+around it (`inf - inf`, `0 * inf`, `0 / 0`, `inf / inf` are NaN).
+`round` gets, per application in a query, only facts that are true of
 round-to-nearest-even: never NaN; finite exactly below the overflow
 threshold `2^1024 - 2^970`, infinite with the argument's sign above it;
 within `|a| * 2^-53 + 2^-1074` of its argument; monotone between any two
 applications; a fixed point at every double the query names (literals,
-float variables and other rounded results, whose values are all
-doubles: `a <= d` gives `round(a) <= d`); and exact on integers up to
-`2^53`. `fabs`, `floor`, `ceil`, `round` and `to_int` are exact
-definitions; `sqrt` is NaN below zero and otherwise an uninterpreted
-real with its own facts (non-negative, monotone, fixed at 0 and 1,
-between 1 and `x` above 1); `pow`, `exp`, `log` and the trigonometric
-functions are fresh (C does not round them correctly), those of `sin`,
-`cos` and `atan2` with a range (below). The facts are
-generated per query, like those of `x & y` (bits.go), so the solver
-never sees a quantifier for them. The abstraction is sound because every
-concrete run maps to a model value: doubles are reals, and every fact is
-true of the real rounding. Two places need care. The sign of a zero is
-not in the model, so `x / 0.0` is an infinity whose sign is a fresh bool
-at each runtime division (a static `1.0 / x` uses an uninterpreted sign
-of `x` and `y`, a fixed meaning that runtime values never claim to
-match). And a value with no term (a float array element) is "some
-float", fresh at each read; a name always stands for one value, joins
-take the branches' values or none, and loops forget float `var`s they
-assign, like ints.
+float variables and other rounded results, whose values are all doubles:
+`a <= d` gives `round(a) <= d`); and exact on integers up to `2^53`.
+`fabs`, `floor`, `ceil`, `round` and `to_int` are exact definitions;
+`sqrt` is NaN below zero and otherwise an uninterpreted real with its
+own facts (non-negative, monotone, fixed at 0 and 1, between 1 and `x`
+above 1); `pow`, `exp`, `log` and the trigonometric functions are fresh
+(C does not round them correctly), those of `sin`, `cos` and `atan2`
+with a range (below). The facts are generated per query, like those of
+`x & y` (bits.go), so the solver never sees a quantifier for them. The
+abstraction is sound because every concrete run maps to a model value:
+doubles are reals, and every fact is true of the real rounding. Two
+places need care. The sign of a zero is not in the model, so a nonzero
+`x` over a zero is an infinity whose sign is a fresh bool at each
+runtime division (a static `1.0 / x` uses an uninterpreted sign of `x`
+and `y`, a fixed meaning that runtime values never claim to match). Only
+a divisor written as `0.0` or `-0.0` in the division has a known sign
+(`LitZeroDiv`): the syntax is asked, never the term, because both zeros
+are one value in the solver and a term that folds to `0.0` may stand for
+`-0.0` after a join or an equality. And a value with no term (a float
+array element) is "some float", fresh at each read; a name always stands
+for one value, joins take the branches' values or none, and loops forget
+float `var`s they assign, like ints.
 
 **Ranges of libm results.** `sin`, `cos`, `atan2` give a fresh value
 per call, about which the checker assumes (`LibmRange`): NaN exactly for

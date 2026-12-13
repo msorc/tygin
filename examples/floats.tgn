@@ -59,6 +59,20 @@ fn area(s: shape) -> float =
     Rect(w, h) => w * h,
   }
 
+// The smallest element, or 1.0 / 0.0, the infinity above every float,
+// for an empty array: a zero written as a literal has a known sign.
+fn least(a: &arr(float, n)) -> (r: float)
+  ensures !is_nan(r) && r <= 1.0 / 0.0
+{
+  var m = 1.0 / 0.0;
+  for x in a invariant !is_nan(m) {
+    if x < m {
+      m = x;
+    }
+  }
+  m
+}
+
 type point {
   x: float,
   y: float,
@@ -86,6 +100,7 @@ fn main() {
   println(mean(xs));
   println(variance(xs));
   println(argmax(xs));
+  println(least(xs));
   free(xs);
   println(area(Circle(1.0)) + area(Rect(2.0, 0.25)));
   let p = at(0.0, 0.0);

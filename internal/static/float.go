@@ -35,8 +35,9 @@ import (
 // and everything is linear unless the program multiplies two unknowns.
 //
 // Infinities and NaN follow IEEE (inf - inf, 0 * inf, 0 / 0, inf / inf
-// are NaN; x / 0 for x != 0 is an infinity whose sign the model does not
-// know, since it depends on the sign of the zero). sqrt is NaN below 0
+// are NaN; x / 0 for x != 0 is an infinity whose sign depends on the sign
+// of the zero, so the model knows it only when the divisor is written as
+// a literal zero: LitZeroDiv). sqrt is NaN below 0
 // and otherwise some value tgf_rsqrt(v) with its own facts (0 and 1 are
 // fixed, monotone, between 1 and v, never negative); floor, ceil, round,
 // fabs, negation and to_int are exact. pow, exp, log, sin, ... (whose C
@@ -71,6 +72,9 @@ func (c FloatC) Sort() Sort {
 func (c FloatC) String() string {
 	if c.Text != "" {
 		return c.Text
+	}
+	if c.V == 0 && math.Signbit(c.V) { // matters in 'x / -0.0'
+		return "-" + FloatC{W32: c.W32}.String()
 	}
 	if c.W32 {
 		return FormatF32(c.V) + "f32"
@@ -196,7 +200,8 @@ func FloatFromBits(b Term, w32 bool) Term {
 
 // FBin builds x op y for op one of + - * / < <= > >= == != on floats.
 // For "/", dz is the sign an infinite quotient by zero takes (a fresh
-// bool at run time; FloatDivZero in a static expression). Literals fold
+// bool at run time, FloatDivZero in a static expression, LitZeroDiv for a
+// divisor written as a literal zero in either). Literals fold
 // exactly (Go's float64 arithmetic is IEEE round-to-nearest-even; an f32
 // result is the double result rounded to binary32, which for + - * / of
 // binary32 operands is the correctly rounded result, since 53 >= 2*24+2).
@@ -220,6 +225,17 @@ func FBin(op string, x, y, dz Term) Term {
 		case "/":
 			if b.V != 0 {
 				return res(float64(a.V / b.V))
+			}
+			// b.V's own sign says nothing (a term equal to 0 may stand for
+			// either zero): only a known dz does.
+			if pos, ok := dz.(BoolC); ok {
+				switch {
+				case a.V == 0 || math.IsNaN(a.V):
+					return res(math.NaN())
+				case pos.V:
+					return res(math.Inf(1))
+				}
+				return res(math.Inf(-1))
 			}
 		case "<":
 			return BoolC{a.V < b.V}
@@ -249,6 +265,18 @@ func FBin(op string, x, y, dz Term) Term {
 // use a fresh one each, since the sign of a zero is not in the model).
 func FloatDivZero(x, y Term) Term {
 	return &UF{Name: "tgf_dz", Display: "sign_of_div_by_zero", ArgSorts: []Sort{x.Sort(), y.Sort()}, Ret: SBool, Args: []Term{x, y}}
+}
+
+// LitZeroDiv is the sign of x / 0.0 (of x / -0.0 with neg) for a divisor
+// that is a zero of known sign: the sign of x, or its opposite. A zero or
+// NaN x gives NaN whatever the bool. The caller must know the sign from
+// the program text, never from a term, which both zeros share.
+func LitZeroDiv(x Term, neg bool) Term {
+	zero := FloatC{W32: x.Sort() == SF32}
+	if neg {
+		return FBin("<", x, zero, nil)
+	}
+	return FBin("<", zero, x, nil)
 }
 
 // FCall applies a float function of FloatCalls (or "fneg"). An f32
