@@ -73,17 +73,3 @@ func (c *checker) isCStruct(name string) bool {
 	def, ok := c.recs.get(name)
 	return ok && def != nil && def.Decl != nil && def.Decl.CStruct
 }
-
-// cstructSym adds the indices of an extern struct value (its int and
-// bool fields) to s, so a contract can name them: 'p.x' for 'p: vec2'.
-func (c *checker) cstructSym(s sym, t TyRec) sym {
-	if !t.Copy {
-		return s
-	}
-	def := c.recs.at(t.Name)
-	s.idx = map[string]static.Term{}
-	for i, p := range def.Params[:len(def.Params)-def.Extra] {
-		s.idx[p.Display] = t.Idx[i]
-	}
-	return s
-}

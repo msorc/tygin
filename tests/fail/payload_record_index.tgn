@@ -1,0 +1,14 @@
+// expect: cannot prove: (if c { 3 } else { 4 }) == 4
+// The index of a record inside a result, on both paths.
+type box(n) {
+  items: arr(int, n),
+}
+
+impl box {
+  fn make(n: nat) -> box(n) = box { items: arr_new(n, 0) }
+}
+
+fn f(c: bool) -> (r: result[box, int]) ensures r.value.n == 4 =
+  if c { Ok(make(3)) } else { Ok(make(4)) }
+
+fn main() {}

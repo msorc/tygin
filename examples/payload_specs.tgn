@@ -1,4 +1,5 @@
-// Contracts that name the arrays in a payload.
+// Contracts that name what a payload holds: arrays, scalars, and the
+// indices of a record.
 //
 // An array inside a payload is tracked by the enum value: its contents
 // (int, bool and simple-enum elements) and, when the type leaves it
@@ -85,7 +86,104 @@ fn some_threes(n: nat) -> (o: option[arr(int)])
   Some(arr_new(n, 3))
 }
 
+// A scalar payload is part of the value: 'r.at' is the index the
+// function found, 'r.code' the reason it did not.
+enum found { At(at: int, v: int), Missing(code: u8) }
+
+fn find(a: &arr(int, n), x: int) -> (r: found)
+  ensures r == At ==> 0 <= r.at && r.at < n && a[r.at] == x && r.v == x
+  ensures r == Missing ==> r.code == 4
+{
+  var r = Missing(4);
+  for i in 0..n rev
+    invariant r == At ==> i < r.at && r.at < n && a[r.at] == x && r.v == x
+    invariant r == Missing ==> r.code == 4
+  {
+    if a[i] == x {
+      r = At(i, x);
+    }
+  }
+  r
+}
+
+// The fields of an extern struct in a payload: the int field 'tri' like
+// the float field 'dist'.
+extern struct hit {
+  tri: int,
+  dist: float,
+}
+
+fn nearest(d: &arr(float, n)) -> (o: option[hit])
+  ensures o == Some ==> 0 <= o.value.tri && o.value.tri < n && o.value.dist >= 0.0
+{
+  var o: option[hit] = None;
+  for i in 0..n
+    invariant o == Some ==> 0 <= o.value.tri && o.value.tri < n && o.value.dist >= 0.0
+  {
+    let x = d[i];
+    let closer = match o { Some(h) => x < h.dist, None => true };
+    if x >= 0.0 && closer {
+      o = Some(hit { tri: i, dist: x });
+    }
+  }
+  o
+}
+
+// An index of a record in a payload, also without 'box(n)' in the type.
+fn try_box(n: int) -> (r: result[box, int])
+  ensures r == Ok ==> r.value.n == n && len(r.value.items) == n && all_eq(r.value.items, n, 1)
+  ensures r == Err ==> r.error == n
+= if 0 < n && n < 100 { Ok(box_new(n)) } else { Err(n) }
+
+fn scalars() {
+  let a = arr_new(3, 5);
+  a[1] = 9;
+  match find(a, 9) {
+    At(i, v) => {
+      assert v == 9;
+      println(a[i]);  // in bounds by 'r.at < n'
+    }
+    Missing(c) => println(c),
+  }
+  match find(a, 1) {
+    At(i, _) => println(i),
+    Missing(c) => {
+      assert c == 4;
+      println(c);
+    }
+  }
+  free(a);
+  let d = arr_new(3, 2.5);
+  d[2] = 0.5;
+  match nearest(d) {
+    Some(h) => println(d[h.tri]),
+    None => println("none"),
+  }
+  free(d);
+  match try_box(4) {
+    Ok(b) => {
+      println(b.items[3]);
+      free(b);
+    }
+    Err(e) => println(e),
+  }
+}
+
+test fn finds() {
+  let a = arr_new(4, 7);
+  match find(a, 7) {
+    At(i, _) => expect_eq(i, 0),
+    Missing(_) => expect(false),
+  }
+  match find(a, 8) {
+    At(_, _) => expect(false),
+    Missing(c) => expect_eq(c, 4),
+  }
+  free(a);
+}
+
 fn main() {
+  scalars();
   let c = filled(3, 7);
   assert c.xs[3] == 7 && len(c.xs) == 4;
   ghost let before = c.xs;

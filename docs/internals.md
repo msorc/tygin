@@ -17,6 +17,7 @@ source ─▶ load   (parse the file and its imports, merge into one program)
 | | `check.go` | Driver, per-function state, `prove`, return matching |
 | | `infer.go` | Expressions, statements, linearity, records |
 | | `enum.go` | Enums, field templates, constructors, `match`, branch joins |
+| | `slots.go`, `untracked.go` | Hidden indices of records and enums (array contents, float fields, scalar payloads) and the paths by which contracts name them; `untracked.go` words the error for a path that no index holds |
 | | `generic.go` | Type-argument inference and instantiation |
 | | `bounds.go` | Bounds on type parameters: checks at the call, and the archetype instance that checks a bounded generic once |
 | | `traits.go` | Traits: method templates `m[Self: Tr]`, impls (renamed `m[T]`, one per trait and type), the check that an impl refines the trait's contract, static dispatch at calls, bounds on generic types |

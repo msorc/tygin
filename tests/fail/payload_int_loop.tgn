@@ -1,0 +1,18 @@
+// expect: cannot prove: i == 1
+// A loop that assigns the enum forgets its payload.
+enum found { At(at: int), Missing }
+
+fn f(n: int) {
+  var r = At(1);
+  for k in 0..n {
+    r = At(2);
+  }
+  match r {
+    At(i) => {
+      assert i == 1;
+    }
+    Missing => {}
+  }
+}
+
+fn main() {}

@@ -2,6 +2,7 @@ package check
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/misha/tygin/internal/diag"
@@ -299,16 +300,23 @@ func (c *checker) enumSlots(def *EnumDef) {
 	def.slots = slotsBusy
 	defer func() { def.slots = 0 }()
 	def.Slots = map[string]int{}
-	add := func(path string, s static.Sort, names []string) {
+	put := func(path string, s static.Sort, names []string) {
 		// Shown as the payload reads it: 'a' or 'len(a)' for "Full.a" and
 		// "Full.a.len", not with the variant's name.
 		v := c.freshVar(slotDisplay(path[strings.Index(path, ".")+1:]), s)
 		v.Names = names
 		def.Slots[path] = len(def.Params)
-		def.Paths = append(def.Paths, path)
 		def.Params = append(def.Params, v)
 		def.ParamEnums = append(def.ParamEnums, nil)
 		def.Extra++
+	}
+	add := func(path string, s static.Sort, names []string) {
+		put(path, s, names)
+		def.Paths = append(def.Paths, path)
+	}
+	scalar := func(path string, s static.Sort, names []string) {
+		put(path, s, names)
+		def.Scalars = append(def.Scalars, path)
 	}
 	for i := range def.Decl.Variants {
 		vd := &def.Decl.Variants[i]
@@ -318,6 +326,7 @@ func (c *checker) enumSlots(def *EnumDef) {
 				f.Ty = c.resolveType(t) // in place, as enumBody would
 			}
 			path := vd.Name + "." + f.Name
+			c.scalarSlots(def, f.Ty, path, scalar)
 			switch t := f.Ty.(type) {
 			case *syntax.TFloat:
 				add(path, floatSort(t.W32), nil) // a float payload's value (floatslot.go)
@@ -343,6 +352,10 @@ func (c *checker) enumSlots(def *EnumDef) {
 						p := ed.Params[ed.Slots[q]]
 						add(path+"."+q, p.S, p.Names)
 					}
+					for _, q := range ed.Scalars {
+						p := ed.Params[ed.Slots[q]]
+						scalar(path+"."+q, p.S, p.Names)
+					}
 					continue
 				}
 				inner, ok := c.recs.get(t.Name)
@@ -359,9 +372,58 @@ func (c *checker) enumSlots(def *EnumDef) {
 	}
 }
 
+// scalarSlots gives the payload at path, of type t, the slots of its
+// scalar parts: the value of an int or bool, the variant of an enum, and
+// the indices of a record or an indexed enum written without them
+// ('b: box' for 'type box(n)', and the int fields of an extern struct).
+// With them 'Failed(3)' records 3, a 'match' hands it back, and a
+// contract names it ('r.code', 'o.value.n').
+//
+// They are sound for the reason the other slots are: a payload never
+// changes in place. A record's field does (through a '&' parameter too,
+// and then the caller keeps the type it had), so a record that holds
+// the enum in a field does not carry them (recSlots copies only Paths),
+// and a read of the field gives fresh ones.
+func (c *checker) scalarSlots(def *EnumDef, t syntax.TypeExpr, path string, add func(path string, s static.Sort, names []string)) {
+	switch t := t.(type) {
+	case *syntax.TInt:
+		if t.Idx == nil {
+			add(path, static.SInt, nil)
+		}
+	case *syntax.TNat:
+		add(path, static.SInt, nil)
+	case *syntax.TU64:
+		if t.Idx == nil {
+			add(path, static.SInt, nil)
+		}
+	case *syntax.TBool:
+		if t.Idx == nil {
+			add(path, static.SBool, nil)
+		}
+	case *syntax.TNamed:
+		if len(t.TypeArgs) > 0 || len(t.Args) > 0 || t.Name == def.Name {
+			return
+		}
+		if ed, ok := c.enums.get(t.Name); ok && ed != nil {
+			if ed.Tagged && len(ed.Params) > 0 {
+				add(path, static.SInt, ed.names())
+				return
+			}
+			for _, p := range ed.Params[:len(ed.Params)-ed.Extra] {
+				add(path+"@"+p.Display, p.S, p.Names)
+			}
+		} else if rd, ok := c.recs.get(t.Name); ok && rd != nil {
+			for _, p := range rd.Params[:len(rd.Params)-rd.Extra] {
+				add(path+"@"+p.Display, p.S, p.Names)
+			}
+		}
+	}
+}
+
 // slotDisplay names a slot's variable: "len(a)" for the length slot
-// "a.len", else the path.
+// "a.len", "b.n" for the index slot "b@n", else the path.
 func slotDisplay(path string) string {
+	path = strings.ReplaceAll(path, "@", ".")
 	if rest, ok := strings.CutSuffix(path, ".len"); ok {
 		return "len(" + rest + ")"
 	}
@@ -375,6 +437,22 @@ func subDisplay(prefix, d string) string {
 		return "len(" + prefix + "." + rest
 	}
 	return prefix + "." + d
+}
+
+// namePayloads shows the payload indices of an enum value of type t,
+// called name, as contracts name them: 'r.code', 'len(r.xs)'. Only the
+// variables in fresh are renamed (nil: all of them).
+func (c *checker) namePayloads(t Ty, name string, fresh map[string]bool) {
+	et, ok := t.(TyEnum)
+	if !ok {
+		return
+	}
+	def := c.enums.at(et.Name)
+	for i := len(def.Params) - def.Extra; i < len(et.Idx); i++ {
+		if v, ok := et.Idx[i].(*static.Var); ok && (fresh == nil || fresh[v.ID]) {
+			v.Display = subDisplay(name, def.Params[i].Display)
+		}
+	}
 }
 
 // takeSlot replaces the hole h of the field fd by the slot of path in
@@ -398,7 +476,30 @@ func takeSlot(slots map[string]int, params []*static.Var, fd *FieldDef, path str
 // payload) into its elaborated field fd: the contents (and, for an enum,
 // a left-out length) of an array, the slots of a record.
 func (c *checker) slotField(slots map[string]int, params []*static.Var, fd *FieldDef, path string) {
+	scalar := func(path string, h static.Term) static.Term {
+		t := takeSlot(slots, params, fd, path, h)
+		if v, ok := h.(*static.Var); ok && t != h {
+			for i, hyp := range fd.Hyps { // the range of a nat or u8 payload
+				fd.Hyps[i] = static.Subst(hyp, map[string]static.Term{v.ID: t})
+			}
+		}
+		return t
+	}
+	declared := func(idx []static.Term, ps []*static.Var) {
+		for i, p := range ps {
+			idx[i] = scalar(path+"@"+p.Display, idx[i])
+		}
+	}
 	switch t := fd.Ty.(type) {
+	case TyInt:
+		t.Idx = scalar(path, t.Idx)
+		fd.Ty = t
+	case TyBool:
+		t.Idx = scalar(path, t.Idx)
+		fd.Ty = t
+	case TyU64:
+		t.Idx = scalar(path, t.Idx)
+		fd.Ty = t
 	case TyFloat:
 		if j, ok := slots[path]; ok && t.Idx == nil {
 			t.Idx = params[j]
@@ -416,12 +517,18 @@ func (c *checker) slotField(slots map[string]int, params []*static.Var, fd *Fiel
 		for q, j := range inner.Slots {
 			idx[j] = takeSlot(slots, params, fd, path+"."+q, idx[j])
 		}
+		declared(idx, inner.Params[:len(inner.Params)-inner.Extra])
 		fd.Ty = TyRec{t.Name, idx, t.Copy}
 	case TyEnum:
 		inner := c.enums.at(t.Name)
 		idx := append([]static.Term(nil), t.Idx...)
 		for q, j := range inner.Slots {
 			idx[j] = takeSlot(slots, params, fd, path+"."+q, idx[j])
+		}
+		if inner.Tagged && len(idx) > 0 {
+			idx[0] = scalar(path, idx[0])
+		} else {
+			declared(idx, inner.Params[:len(inner.Params)-inner.Extra])
 		}
 		fd.Ty = TyEnum{t.Name, idx, t.Lin}
 	}
@@ -495,11 +602,56 @@ func (c *checker) recInv(def *RecDef) {
 // invariant can speak about a 'var' record whose indices change.
 func (c *checker) recSym(t TyRec) sym {
 	def := c.recs.at(t.Name)
-	idx := map[string]static.Term{}
+	s := sym{other: tyString(t), fields: c.fieldSyms(def, t.Idx), idx: map[string]static.Term{}, opaqueVal: true} // a whole record: dropped in an instance (opaque.go)
 	for i, p := range def.Params[:len(def.Params)-def.Extra] {
-		idx[p.Display] = t.Idx[i]
+		s.idx[p.Display] = t.Idx[i]
+		if f, ok := s.fields[p.Display]; ok && f.term != nil && !static.IsFloatSort(f.term.Sort()) {
+			delete(s.fields, p.Display) // 'v.n' is the index
+		}
 	}
-	return sym{other: tyString(t), fields: c.fieldSyms(def, t.Idx), idx: idx, opaqueVal: true} // a whole record: dropped in an instance (opaque.go)
+	s.why = c.whyOf(t)
+	return s
+}
+
+// recParamSym is what a record parameter or result means in a contract:
+// the same, except that an index hidden by a field of its name (an
+// 'n: int' that is not 'int(n)') is left out: 'r.n' would mean one thing
+// in the contract and another in the program.
+func (c *checker) recParamSym(t TyRec) sym {
+	s := c.recPartSym(t, 0)
+	s.opaqueVal, s.why = true, c.whyOf(t)
+	return s
+}
+
+// recPartSym is the static meaning of a record value t: its tracked
+// fields and its declared indices (recParamSym).
+func (c *checker) recPartSym(t TyRec, depth int) sym {
+	def := c.recs.at(t.Name)
+	s := sym{other: "a " + t.Name, fields: c.fieldSymsAt(def, t.Idx, depth)}
+	for i, p := range def.Params[:len(def.Params)-def.Extra] {
+		if fd, ok := def.field(p.Display); ok && scalarOf(fd.Ty) != static.Term(p) {
+			continue
+		}
+		if s.idx == nil {
+			s.idx = map[string]static.Term{}
+		}
+		s.idx[p.Display] = t.Idx[i]
+	}
+	return s
+}
+
+// scalarOf is the static value of an int, a bool or an enum's variant,
+// or nil.
+func scalarOf(t Ty) static.Term {
+	switch t := t.(type) {
+	case TyInt:
+		return t.Idx
+	case TyBool:
+		return t.Idx
+	case TyU64:
+		return t.Idx
+	}
+	return nil
 }
 
 // fieldSyms is what the fields of a record value with indices idx mean
@@ -514,17 +666,25 @@ func (c *checker) fieldSyms(def *RecDef, idx []static.Term) map[string]sym {
 func (c *checker) fieldSymsAt(def *RecDef, idx []static.Term, depth int) map[string]sym {
 	out := map[string]sym{}
 	c.opaqueFields(def, out, 0)
-	// A field holding an enum: the arrays in its payloads, 'p.e.xs'.
+	// What the record's indices fix of its fields: the arrays in the
+	// payloads of an enum ('p.e.xs') and its variant, the indices of a
+	// record ('p.b.n' for 'b: box(n)'), the value of an 'int(n)'.
 	if depth <= 4 && len(idx) == len(def.Params) {
 		for _, f := range def.Fields {
-			if t, ok := f.Ty.(TyEnum); ok {
-				inner := c.payloadSyms(c.enums.at(t.Name), t.Idx, depth+1)
-				if inner == nil {
-					continue
+			var s sym
+			switch t := f.Ty.(type) {
+			case TyEnum:
+				s = c.enumPartSym(t, depth+1)
+			case TyRec:
+				s = sym{other: "a " + t.Name, idx: c.recPartSym(t, depth+1).idx}
+				if o, ok := out[f.Name]; ok {
+					s.fields = o.fields // arrays marked by opaqueFields
 				}
-				if s, ok := instSym(sym{other: "a " + t.Name, fields: inner}, def.Params, idx); ok {
-					out[f.Name] = s
-				}
+			default:
+				s = sym{term: scalarOf(t)}
+			}
+			if s, ok := instSym(s, def.Params, idx); ok {
+				out[f.Name] = s
 			}
 		}
 	}
@@ -551,8 +711,8 @@ func (c *checker) fieldSymsAt(def *RecDef, idx []static.Term, depth int) map[str
 				break
 			}
 			s, ok := m[p]
-			if !ok {
-				s = sym{other: "a record", fields: map[string]sym{}}
+			if !ok || s.fields == nil {
+				s = sym{other: "a record", fields: map[string]sym{}, idx: s.idx}
 				m[p] = s
 			}
 			m = s.fields
@@ -650,11 +810,15 @@ func fieldPath(e syntax.Expr) (*syntax.VarE, []string) {
 	}
 }
 
-// lookField resolves the fields path of s (a record's sym).
+// lookField resolves the fields path of s (a record's sym), which may
+// end in an index of the record or enum it reaches ('o.value.n').
 func lookField(s sym, parts []string) (sym, bool) {
-	for _, p := range parts {
+	for i, p := range parts {
 		f, ok := s.fields[p]
 		if !ok {
+			if t, isIdx := s.idx[p]; isIdx && i == len(parts)-1 {
+				return sym{term: t}, true
+			}
 			return sym{}, false
 		}
 		s = f
@@ -663,7 +827,8 @@ func lookField(s sym, parts []string) (sym, bool) {
 }
 
 // convField converts a field path in a static expression: the contents
-// of an array inside a record. old says it is inside old(...).
+// of an array inside a record or a payload, or the value of a scalar
+// there. old says it is inside old(...).
 func convField(e syntax.Expr, look lookupFn, old bool) (sym, bool) {
 	root, parts := fieldPath(e)
 	if root == nil || len(parts) == 0 {
@@ -674,27 +839,30 @@ func convField(e syntax.Expr, look lookupFn, old bool) (sym, bool) {
 		name = "old " + name
 	}
 	s, ok := look(name)
-	if !ok || s.fields == nil {
+	if !ok || s.fields == nil && (len(parts) == 1 || s.why == nil) {
 		return sym{}, false
 	}
 	f, ok := lookField(s, parts)
 	if ok && f.term != nil {
-		return f, true // a float field's value (floatslot.go)
+		return f, true // a float field's value (floatslot.go), an int payload, an index
 	}
 	if !ok || f.arrData == nil {
-		if _, isIdx := s.idx[parts[0]]; isIdx && len(parts) == 1 && !old {
-			return sym{}, false // v.n: an index of a record, like cur.n for a list
-		}
-		if _, isPay := s.payload[parts[0]]; (isPay || s.opaqueIdx[parts[0]]) && len(parts) == 1 && !ok {
-			return sym{}, false // o.value: a scalar payload (enum.go: payloadIdx)
+		// A payload typed by a type parameter: a clause that names one
+		// without a static value is dropped in an instance (opaque.go).
+		opaque := s.opaqueIdx[parts[0]] && len(parts) == 1
+		if opaque && f.variants == nil && f.arrLen == nil {
+			return sym{}, false
 		}
 		if ok && f.variants != nil {
 			last := parts[len(parts)-1]
-			throw(diag.Errorf(e.Info().Pos, "'%s' is ambiguous: the variants %s each have a field '%s'", describe(e), strings.Join(f.variants, " and "), last).
+			throwIf(opaque, diag.Errorf(e.Info().Pos, "'%s' is ambiguous: the variants %s each have a field '%s'", describe(e), strings.Join(f.variants, " and "), last).
 				Note("name the variant: '%s.%s.%s'", strings.Join(append([]string{root.Name}, parts[:len(parts)-1]...), "."), f.variants[0], last))
 		}
 		if ok && f.arrLen != nil {
 			return f, true // an array whose contents are not tracked: len(c.t) only
+		}
+		if s.why != nil && !(ok && f.opaque) {
+			throw(s.why(e, parts))
 		}
 		throwIf(ok && f.opaque, diag.Errorf(e.Info().Pos, "'%s' is not an int, bool or simple-enum array inside '%s'", describe(e), root.Name).
 			Note("in a static expression, a field path names the contents of an array field, like sorted(p.items, n)"))
@@ -728,15 +896,26 @@ func instSym(s sym, params []*static.Var, idx []static.Term) (sym, bool) {
 	}
 	var walk func(s sym) (sym, bool)
 	walk = func(s sym) (sym, bool) {
-		if s.fields != nil {
+		if s.fields != nil || s.idx != nil {
 			out := map[string]sym{}
 			for k, f := range s.fields {
 				if g, ok := walk(f); ok {
 					out[k] = g
 				}
 			}
-			s.fields = out
-			return s, len(out) > 0
+			for k, f := range out { // an ambiguous payload name none of whose meanings is left
+				if f.variants != nil && !slices.ContainsFunc(f.variants, func(v string) bool { _, ok := out[v].fields[k]; return ok }) {
+					delete(out, k)
+				}
+			}
+			ix := map[string]static.Term{}
+			for k, t := range s.idx {
+				if t = clean(t); t != nil {
+					ix[k] = t
+				}
+			}
+			s.fields, s.idx, s.term = out, ix, clean(s.term)
+			return s, len(out) > 0 || len(ix) > 0 || s.term != nil
 		}
 		if s.variants != nil {
 			return s, true
@@ -744,7 +923,7 @@ func instSym(s sym, params []*static.Var, idx []static.Term) (sym, bool) {
 		if s.opaque && s.arrData == nil && s.arrLen == nil {
 			return s, true
 		}
-		if s.term != nil { // a float's value (floatslot.go)
+		if s.arrData == nil && s.arrLen == nil { // a scalar's value
 			s.term = clean(s.term)
 			return s, s.term != nil
 		}
@@ -787,17 +966,14 @@ func (c *checker) payloadSyms(def *EnumDef, idx []static.Term, depth int) map[st
 				}
 				s = sym{term: t.Idx} // a float payload's value (floatslot.go)
 			case TyRec:
-				s = sym{other: "a record", fields: c.fieldSymsAt(c.recs.at(t.Name), t.Idx, depth+1)}
+				s = c.recPartSym(t, depth+1)
 			case TyEnum:
 				if t.Name == def.Name {
 					continue // a recursive field: its indices are holes
 				}
-				s = sym{other: "a " + t.Name, fields: c.payloadSyms(c.enums.at(t.Name), t.Idx, depth+1)}
+				s = c.enumPartSym(t, depth+1)
 			default:
-				continue
-			}
-			if _, isArr := fd.Ty.(TyArr); !isArr && s.fields == nil && s.term == nil {
-				continue
+				s = sym{term: scalarOf(t)} // an int or bool payload (scalarSlots)
 			}
 			s, ok := cleanSym(s)
 			if !ok {
@@ -828,6 +1004,25 @@ func (c *checker) payloadSyms(def *EnumDef, idx []static.Term, depth int) map[st
 		}
 	}
 	return out
+}
+
+// enumPartSym is the static meaning of an enum value t held in a payload
+// or a field: its variant (or its declared indices) and its payloads.
+func (c *checker) enumPartSym(t TyEnum, depth int) sym {
+	def := c.enums.at(t.Name)
+	s := sym{other: "a " + t.Name, fields: c.payloadSyms(def, t.Idx, depth)}
+	if def.Tagged && len(t.Idx) > 0 {
+		s.term = t.Idx[0]
+		return s
+	}
+	for i, p := range def.Params[:len(def.Params)-def.Extra] {
+		if s.idx == nil {
+			s.idx = map[string]static.Term{}
+		}
+		s.idx[p.Display] = t.Idx[i]
+		delete(s.fields, p.Display)
+	}
+	return s
 }
 
 // payloadPath reports whether e, in erased code, is a path into the
@@ -861,7 +1056,9 @@ func (fs *fstate) payloadPath(e syntax.Expr) bool {
 			def := fs.c.recs.at(tt.Name)
 			fd, ok := def.field(p)
 			if !ok {
-				return false
+				// An index of a record in a field ('p.b.n'); of the
+				// variable itself ('p.n') it is read by infer.
+				return i > 0 && i == len(parts)-1 && fs.c.recPartSym(tt, 0).idx[p] != nil
 			}
 			t = substTy(fd.Ty, inst(def.Params, tt.Idx))
 		default:

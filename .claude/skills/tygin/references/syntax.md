@@ -318,6 +318,21 @@ fn first_of(c: &parcel) -> int
   }
 }
 
+// A scalar payload is part of the value too: 'r.at' in a contract.
+enum found { At(at: int), Missing(code: u8) }
+
+fn find(a: &arr(int, n), x: int) -> (r: found)
+  ensures r == At ==> 0 <= r.at && r.at < n && a[r.at] == x
+{
+  var r = Missing(4);
+  for i in 0..n rev invariant r == At ==> i < r.at && r.at < n && a[r.at] == x {
+    if a[i] == x {
+      r = At(i);
+    }
+  }
+  r
+}
+
 // An indexed enum: each variant's 'where' is proved when it is built
 // and known in its match arm.
 enum reply(ok: bool) {

@@ -304,7 +304,8 @@ In Tygin an extern struct is a plain value, unlike a record:
 - each **int and bool field is also an index** of the same name, so a
   field read knows its value and contracts name fields directly:
   `requires r.w > 0`, `ensures q.quot * d + q.rem == n`,
-  `fn width(r: &size) -> int(r.w)`. A fixed-width field's range is
+  `fn width(r: &size) -> int(r.w)`, also inside a payload
+  (`ensures o == Some ==> o.value.w > 0` of an `option[size]`). A fixed-width field's range is
   proved where a value is built and known for every value. Float and
   `f32` fields carry their values as a record's do
   ([Floats](floats.md#float-fields-and-payloads)): `ensures v.x >=

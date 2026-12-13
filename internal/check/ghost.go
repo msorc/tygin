@@ -224,6 +224,6 @@ func (fs *fstate) recordGhost(name string, shown, bound Ty, pos diag.Pos) {
 	if fs.c.info == nil {
 		return
 	}
-	fs.c.info.add(&Entry{Pos: pos, Name: name, Type: tyString(shown), Facts: fs.factsAbout("", shown, bound),
+	fs.c.info.add(&Entry{Pos: pos, Name: name, Type: fs.c.typeText(shown), Facts: fs.factsAbout("", shown, bound),
 		Decl: fs.fnName(), Binding: true, Ghost: true})
 }

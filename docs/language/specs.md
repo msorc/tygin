@@ -31,6 +31,9 @@ element at `i` and `a` alone is the whole contents.
   `xs` of `c`'s `Full` payload, with `len(c.xs)` and `c.xs[i]`;
   meaningful when `c` is `Full`, unconstrained otherwise (see
   [Payload arrays in contracts](enums.md#payload-arrays-in-contracts)).
+  Int, bool and float payloads and the indices of record payloads are
+  named the same way: `r.code`, `o.value.n` ([Payload
+  scalars](enums.md#payload-scalars)).
 - Asserts and other erased code cannot write arrays or assign `var`s:
   they never run.
 

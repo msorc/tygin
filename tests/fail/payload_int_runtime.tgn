@@ -1,0 +1,7 @@
+// expect: 'r.at' names a payload of 'r': it exists only in proofs
+// At run time a payload is reached by 'match'.
+enum found { At(at: int), Missing }
+
+fn f(r: found) -> int requires r == At = r.at
+
+fn main() {}

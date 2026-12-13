@@ -108,17 +108,19 @@ func (c *checker) constSym(n string) (sym, bool) {
 // expression: its tag, when the enum is indexed by its tag.
 func (c *checker) enumSym(t TyEnum) sym {
 	def := c.enums.at(t.Name)
-	fields := c.payloadSyms(def, t.Idx, 0) // c.xs, c.Full.xs (slots.go)
+	fields := c.payloadSyms(def, t.Idx, 0) // c.xs, c.Full.xs, c.code (slots.go)
+	why := c.whyOf(t)
 	if def.Tagged {
-		s := sym{term: t.Idx[0], fields: fields}
+		s := sym{term: t.Idx[0], fields: fields, why: why}
 		s.payload, s.opaqueIdx = c.payloadIdx(def, t)
 		return s
 	}
 	idx := map[string]static.Term{}
 	for i, p := range def.Params[:len(def.Params)-def.Extra] {
 		idx[p.Display] = t.Idx[i]
+		delete(fields, p.Display) // 'l.n' is the index; 'l.Cons.n' a payload of that name
 	}
-	s := sym{other: "a " + t.Name, idx: idx, fields: fields, opaqueVal: def.Arch != nil || def.Dyn != ""}
+	s := sym{other: "a " + t.Name, idx: idx, fields: fields, why: why, opaqueVal: def.Arch != nil || def.Dyn != ""}
 	s.payload, s.opaqueIdx = c.payloadIdx(def, t)
 	return s
 }
@@ -646,12 +648,15 @@ func (fs *fstate) fieldTyIn(base map[string]static.Term, fd FieldDef, display st
 	for k, x := range base {
 		m[k] = x
 	}
+	holes := map[string]bool{}
 	for _, h := range fd.Holes {
 		v := fs.fresh(display, h.S)
 		v.Names = h.Names
 		m[h.ID] = v
+		holes[v.ID] = true
 	}
 	t := substTy(fd.Ty, m)
+	fs.c.namePayloads(t, display, holes)
 	if a, ok := t.(TyArr); ok {
 		fs.assume(static.Bin(">=", a.Len, static.Int(0)))
 	}
@@ -1398,17 +1403,14 @@ func describe(e syntax.Expr) string {
 	return "value"
 }
 
-// aliasPayload gives an array or text payload bound by a match arm
-// ('Some(t)' of an 'option[text]') its own length and contents
-// variables, equal to the ones the scrutinee's promoted indices hold, so
-// messages say 'len(t)' and 't[0]' rather than 'value' or 'o.value'.
+// aliasPayload gives a scalar, array or text payload bound by a match
+// arm ('Failed(c)', 'Some(t)' of an 'option[text]') its own value, length
+// and contents variables, equal to the ones the scrutinee's indices
+// hold, so messages say 'c', 'len(t)' and 't[0]' rather than 'r.code' or
+// 'o.value'.
 // Other types and parts that are not the scrutinee's indices are left as
 // they are.
 func (fs *fstate) aliasPayload(name string, et TyEnum, t Ty) Ty {
-	a, ok := t.(TyArr)
-	if !ok {
-		return t
-	}
 	own := func(x static.Term) *static.Var {
 		v, isVar := x.(*static.Var)
 		if !isVar {
@@ -1420,6 +1422,29 @@ func (fs *fstate) aliasPayload(name string, et TyEnum, t Ty) Ty {
 			}
 		}
 		return nil
+	}
+	value := func(x static.Term) static.Term {
+		v := own(x)
+		if v == nil {
+			return x
+		}
+		nv := fs.fresh(name, v.S)
+		nv.Names = v.Names
+		fs.assume(static.Eq(nv, v))
+		return nv
+	}
+	switch t := t.(type) {
+	case TyInt:
+		t.Idx = value(t.Idx)
+		return t
+	case TyU64:
+		return TyU64{value(t.Idx)}
+	case TyBool:
+		return TyBool{value(t.Idx)}
+	}
+	a, ok := t.(TyArr)
+	if !ok {
+		return t
 	}
 	if v := own(a.Len); v != nil {
 		nv := fs.fresh("len("+name+")", static.SInt)

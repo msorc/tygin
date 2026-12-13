@@ -548,6 +548,7 @@ func (fs *fstate) elemValue(el Elem, display string) Ty {
 			idx[i] = v
 		}
 		t := TyEnum{el.Name, idx, def.Linear}
+		fs.c.namePayloads(t, display, nil)
 		for _, h := range fs.c.tyInvariants(t) {
 			fs.assume(h)
 		}
@@ -749,20 +750,19 @@ func (fs *fstate) fieldPlace(e *syntax.FieldE) Ty {
 	if inner, ok := e.X.(*syntax.FieldE); ok {
 		t = fs.fieldPlace(inner)
 	} else {
+		if v, ok := e.X.(*syntax.VarE); ok {
+			if b := fs.lookupBinding(v.Name); b != nil {
+				if et, isEnum := b.ty.(TyEnum); isEnum && !isLinear(et) {
+					fs.payloadRead(e, et) // before the borrow: it is a copyable value
+				}
+			}
+		}
 		t = fs.borrowAny(e.X)
 	}
 	r, ok := t.(TyRec)
 	if !ok {
 		if et, isEnum := t.(TyEnum); isEnum {
-			if _, found := fs.c.enumSym(et).fields[e.Field]; found {
-				root, _ := fieldPath(e)
-				name := describe(e.X)
-				if root != nil {
-					name = root.Name
-				}
-				throw(diag.Errorf(e.Pos, "'%s' names an array in a payload of '%s': it exists only in proofs", describe(e), name).
-					Note("use it in requires, ensures, assert or an invariant; at run time, 'match' on '%s' to reach the array", name))
-			}
+			fs.payloadRead(e, et)
 		}
 		errf(e.Pos, "%s has no fields", shape(t))
 	}
@@ -784,6 +784,26 @@ func (fs *fstate) fieldPlace(e *syntax.FieldE) Ty {
 	ft := fs.fieldTy(def.Params, r.Idx, fd, describe(e))
 	e.RT = rtOf(ft)
 	return ft
+}
+
+// payloadRead rejects the run-time read e of a payload of an enum value
+// of type et by its path, which exists only in proofs.
+func (fs *fstate) payloadRead(e *syntax.FieldE, et TyEnum) {
+	f, found := fs.c.enumSym(et).fields[e.Field]
+	if !found {
+		return
+	}
+	root, _ := fieldPath(e)
+	name := describe(e.X)
+	if root != nil {
+		name = root.Name
+	}
+	what, reach := "an array in a payload", "the array"
+	if f.arrData == nil && f.arrLen == nil {
+		what, reach = "a payload", "it"
+	}
+	throw(diag.Errorf(e.Pos, "'%s' names %s of '%s': it exists only in proofs", describe(e), what, name).
+		Note("use it in requires, ensures, assert or an invariant; at run time, 'match' on '%s' to reach %s", name, reach))
 }
 
 // rootVar is the variable a place x.f.g (or a[i], r.f[i]) starts from,
@@ -1813,15 +1833,15 @@ func (fs *fstate) checkAnnot(s *syntax.LetS, t Ty) {
 			if v, ok := w.(*static.Var); ok && bare[v] {
 				return
 			}
-			fs.prove(static.Eq(w, h), s.Pos, fmt.Sprintf("'%s' does not match its annotation %s", s.Name, tyString(want)),
-				fmt.Sprintf("the value is %s", tyString(t)))
+			fs.prove(static.Eq(w, h), s.Pos, fmt.Sprintf("'%s' does not match its annotation %s", s.Name, fs.c.typeText(want)),
+				fmt.Sprintf("the value is %s", fs.c.typeText(t)))
 		})
 	case *syntax.TRef:
 		errf(s.Pos, "local variables cannot be borrowed references")
 	case *syntax.TFn:
 		want := fs.c.fnType(a)
 		if g, ok := t.(TyFn); !ok || g.key != want.key {
-			errf(s.Pos, "'%s' is annotated as %s but the value is %s", s.Name, tyString(want), tyString(t))
+			errf(s.Pos, "'%s' is annotated as %s but the value is %s", s.Name, fs.c.typeText(want), fs.c.typeText(t))
 		}
 	}
 }

@@ -424,7 +424,8 @@ bool, float or simple enum in that instance (an array or text payload
 means its contents, as for any payload array). For other payloads (a
 record, an archetype in a bounded generic's own check) such a clause is
 dropped in generic code and an error elsewhere ("'o.value' is a payload
-with no static value here").
+with no static value here"); outside generic code name a part of the
+record, `o.value.n` ([Payload scalars](enums.md#payload-scalars)).
 
 For **text and array values** the collections state the *length*:
 `len(o.value)` is the length of the text or array inside `Some`.

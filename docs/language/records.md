@@ -58,7 +58,9 @@ call `pay`. That is what makes the index trustworthy.
   binds the fields you name (`price: q` renames).
 - `o.price` reads a field anywhere, borrowing `o`.
 - `&order(s, p)` borrows a record.
-- `o: &order`, without indices, means an order with any indices.
+- `o: &order`, without indices, means an order with any indices. A
+  contract names one by its name, `requires o.p > 0`, also of a result
+  (`-> (o: order) ensures o.p == price`), like a loop invariant does.
 
 See `apps/orders.tgn` for a full state machine.
 

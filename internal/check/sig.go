@@ -63,6 +63,9 @@ type sym struct {
 	// variants: a payload field name that several variants of an enum
 	// declare, so 'c.f' must name one: 'c.V.f' (payloadSyms).
 	variants []string
+	// why explains, for a record or enum value, why the path of fields
+	// and payloads below it has no static meaning (untracked.go).
+	why func(e syntax.Expr, parts []string) *diag.Error
 }
 
 type lookupFn func(name string) (sym, bool)
@@ -212,7 +215,7 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 		// v.n: the index n of an enum value, e.g. the length of a list
 		// var in a loop invariant.
 		if v, ok := e.X.(*syntax.VarE); ok {
-			if s, ok := look(v.Name); ok && (s.idx != nil || s.payload != nil || s.opaqueIdx != nil) {
+			if s, ok := look(v.Name); ok && (s.idx != nil || s.payload != nil || s.opaqueIdx != nil || s.why != nil) {
 				if t, ok := s.idx[e.Field]; ok {
 					return t
 				}
@@ -221,6 +224,9 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 				}
 				if s.opaqueIdx[e.Field] {
 					throwIf(true, diag.Errorf(e.Pos, "'%s.%s' is a payload with no static value here: only int, bool, float and simple-enum payloads can be named in a static expression", v.Name, e.Field))
+				}
+				if s.why != nil {
+					throw(s.why(e, []string{e.Field}))
 				}
 				names := make([]string, 0, len(s.idx))
 				for n := range s.idx {
@@ -867,11 +873,10 @@ func (c *checker) elabSigPartial(d *syntax.FnDecl, index int) *Sig {
 		// The same for the arrays inside a borrowed record, which the
 		// function leaves satisfying the record's invariant.
 		if r, ok := p.Ty.(TyRec); ok && p.Borrow {
-			def := c.recs.at(r.Name)
-			names["old "+p.Name] = sym{other: "a " + r.Name, fields: c.fieldSyms(def, r.Idx), opaqueVal: true}
+			names["old "+p.Name] = c.recParamSym(r)
 			if p.PostIdx != nil {
 				post := postRec(p)
-				names[p.Name] = sym{other: "a " + r.Name, fields: c.fieldSyms(def, post.Idx), opaqueVal: true}
+				names[p.Name] = c.recParamSym(post)
 				s.Ens = append(s.Ens, c.tyInvariants(post)...)
 			}
 		}
@@ -1035,12 +1040,13 @@ func (c *checker) elabParam(s *Sig, d *syntax.FnDecl, p syntax.Param, names map[
 			s.Statics = append(s.Statics, v)
 			return v
 		})
+		c.namePayloads(nt, name, nil)
 		switch nt := nt.(type) {
 		case TyRec:
 			if d.Kind != syntax.KFn {
 				errf(t.Pos, "lemmas and axioms take only int, bool and enum parameters")
 			}
-			names[p.Name] = c.cstructSym(sym{other: "a " + t.Name, fields: c.fieldSyms(c.recs.at(nt.Name), nt.Idx), opaqueVal: true}, nt)
+			names[p.Name] = c.recParamSym(nt)
 		case TyEnum:
 			if tr, ok := dynOf(nt); ok && d.Kind != syntax.KFn {
 				errf(t.Pos, "lemmas and axioms cannot take the trait object 'dyn %s': it is a runtime value with no indices", tr)
@@ -1297,6 +1303,7 @@ func (c *checker) retComp(s *Sig, d *syntax.FnDecl, name string, single bool, rt
 			}
 			return addExist(sort)
 		})
+		c.namePayloads(nt, display, nil)
 		s.Ens = append(s.Ens, c.tyInvariants(nt)...)
 		switch nt := nt.(type) {
 		case TyEnum:
@@ -1304,7 +1311,7 @@ func (c *checker) retComp(s *Sig, d *syntax.FnDecl, name string, single bool, rt
 		case TyChan:
 			bind(sym{other: "a channel endpoint", chanLeft: nt.Count})
 		case TyRec:
-			bind(c.cstructSym(sym{other: "a " + t.Name, fields: c.fieldSyms(c.recs.at(nt.Name), nt.Idx), opaqueVal: true}, nt))
+			bind(c.recParamSym(nt))
 		default:
 			if t.Name == "text" || isHandleName(t.Name) {
 				bind(textSym(nt))

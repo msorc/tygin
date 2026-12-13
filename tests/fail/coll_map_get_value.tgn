@@ -1,4 +1,4 @@
-// expect: cannot prove: map_get(...) == 71
+// expect: cannot prove: v == 71
 // map_get's Some holds the value stored for the key, 70, and the second
 // insert keeps it: 71 is wrong.
 import "std/map"

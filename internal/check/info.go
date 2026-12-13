@@ -124,7 +124,7 @@ func (fs *fstate) recordBind(name string, shown, bound Ty, pos diag.Pos) {
 			skip = static.Eq(b.Idx, a.Idx).String() // the definition itself
 		}
 	}
-	ts := tyString(shown)
+	ts := fs.c.typeText(shown)
 	if strings.Contains(ts, "index of ") { // the hidden counter of 'for x in a': say only the kind
 		if i := strings.Index(ts, "("); i > 0 {
 			ts = ts[:i]
@@ -139,7 +139,7 @@ func (fs *fstate) recordParam(b *binding) {
 	if fs.c.info == nil {
 		return
 	}
-	fs.c.info.add(&Entry{Pos: b.pos, Name: b.name, Type: bindingType(b), Facts: fs.factsAbout("", b.ty),
+	fs.c.info.add(&Entry{Pos: b.pos, Name: b.name, Type: fs.c.bindingType(b), Facts: fs.factsAbout("", b.ty),
 		Decl: fs.fnName(), Binding: true})
 }
 
@@ -148,15 +148,15 @@ func (fs *fstate) recordUse(e *syntax.VarE, b *binding) {
 	if fs.c.info == nil || strings.Contains(e.Name, "?") || strings.HasPrefix(e.Name, "index of ") {
 		return
 	}
-	fs.c.info.add(&Entry{Pos: e.Pos, Name: e.Name, Type: bindingType(b), Facts: fs.factsAbout("", b.ty),
+	fs.c.info.add(&Entry{Pos: e.Pos, Name: e.Name, Type: fs.c.bindingType(b), Facts: fs.factsAbout("", b.ty),
 		Decl: fs.fnName(), Ghost: b.ghost})
 }
 
-func bindingType(b *binding) string {
+func (c *checker) bindingType(b *binding) string {
 	if b.borrowed {
-		return "&" + tyString(b.ty)
+		return "&" + c.typeText(b.ty)
 	}
-	return tyString(b.ty)
+	return c.typeText(b.ty)
 }
 
 const maxFacts = 6

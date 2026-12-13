@@ -146,15 +146,7 @@ func (fs *fstate) netBuiltin(e *syntax.CallE) Ty {
 		m := fs.intArg(e.Args[1])
 		fs.prove(static.Bin(">=", m, static.Int(1)), e.Args[1].Info().Pos,
 			"read_text needs max >= 1", "max is "+m.String())
-		def := fs.c.enums.at("chunk")
-		if def == nil {
-			errf(e.Pos, "internal error: built-in enum 'chunk' is missing")
-		}
-		t := TyEnum{"chunk", []static.Term{m}, def.Linear}
-		for _, h := range fs.c.tyInvariants(t) {
-			fs.assume(h)
-		}
-		return t
+		return fs.indexedEnum("chunk", m, e)
 	case "read_text_within":
 		// read_text_within(c, max, ms): like read_text, or TimedOut after ms.
 		fs.arity(e, 3)
@@ -229,7 +221,13 @@ func (fs *fstate) indexedEnum(name string, max static.Term, e *syntax.CallE) Ty 
 	if def == nil {
 		errf(e.Pos, "internal error: built-in enum '%s' is missing", name)
 	}
-	t := TyEnum{name, []static.Term{max}, def.Linear}
+	idx := []static.Term{max}
+	for _, p := range def.Params[1:] { // the payloads' slots: unknown values
+		v := fs.fresh(p.Display, p.S)
+		v.Names = p.Names
+		idx = append(idx, v)
+	}
+	t := TyEnum{name, idx, def.Linear}
 	for _, h := range fs.c.tyInvariants(t) {
 		fs.assume(h)
 	}

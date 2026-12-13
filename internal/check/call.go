@@ -532,7 +532,7 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 			}
 		case TyFn:
 			if g, ok := got.(TyFn); !ok || g.key != want.key {
-				err := diag.Errorf(pos, "argument '%s' of '%s' should be %s, found %s", pname, e.Name, tyString(want), tyString(got))
+				err := diag.Errorf(pos, "argument '%s' of '%s' should be %s, found %s", pname, e.Name, fs.c.typeText(want), fs.c.typeText(got))
 				if ok && g.kind() != want.kind() {
 					err.Note("%s", fnKindNote(g, want))
 				} else if ok {

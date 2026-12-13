@@ -148,7 +148,7 @@ func (fs *fstate) assign(s *syntax.AssignS) {
 		throw(err)
 	}
 	if f, ok := b.ty.(TyFn); ok && t.(TyFn).key != f.key {
-		errf(s.Val.Info().Pos, "cannot assign %s to '%s', which holds %s", tyString(t), s.Name, tyString(b.ty))
+		errf(s.Val.Info().Pos, "cannot assign %s to '%s', which holds %s", fs.c.typeText(t), s.Name, fs.c.typeText(b.ty))
 	}
 	if b.nat != nil && b.nat.Fixed == "" {
 		fs.prove(static.Bin(">=", t.(TyInt).Idx, static.Int(0)), s.Val.Info().Pos,

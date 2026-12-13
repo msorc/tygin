@@ -98,6 +98,71 @@ is read-only". An enum held in an array element or received from a
 channel has fresh contents at each read. See
 `examples/payload_contents.tgn`.
 
+### Payload scalars
+
+The value of an int, `nat`, fixed-width, `u64`, bool or float payload is
+part of the enum value too, and so are the variant of an enum payload
+and the indices of a record payload. `At(i)` records `i`, a `match` hands
+it back, and contracts name it like an array, `r.at`:
+
+```tygin
+enum found { At(at: int), Missing(code: u8) }
+
+fn find(a: &arr(int, n), x: int) -> (r: found)
+  ensures r == At ==> 0 <= r.at && r.at < n && a[r.at] == x
+  ensures r == Missing ==> r.code == 4
+{
+  var r = Missing(4);
+  for i in 0..n rev
+    invariant r == At ==> i < r.at && r.at < n && a[r.at] == x
+    invariant r == Missing ==> r.code == 4
+  {
+    if a[i] == x {
+      r = At(i);
+    }
+  }
+  r
+}
+
+fn main() {
+  let a = arr_new(3, 5);
+  match find(a, 5) {
+    At(i) => println(a[i]),  // in bounds by the 'ensures'
+    Missing(c) => println(c),
+  }
+  free(a);
+}
+```
+
+The path goes on through what the payload holds:
+
+| Payload | Path |
+|---|---|
+| `At(at: int)`, `bool`, `u8`, `float`, ... | `r.at` |
+| `Set(c: Color)`, an enum | `r.c == Red`, and its payloads: `r.c.x` |
+| a record `type box(n)`, also written without its indices | `r.b.n`, `len(r.b.items)`, `o.value.n` of an `option[box]` |
+| an [extern struct](ffi.md) | its int, bool and float fields: `o.value.tri` |
+
+A part that the value does not record is an error that says what to
+write:
+
+- "the type of 'o.value' does not record its field 'id'": a plain field
+  of a record (`id: int`) is known only if it is an index (`type
+  order(id) { id: int(id) }`).
+- "'j.st.code' has no static value: the type 'job' does not record what
+  its field 'st' holds": a record that keeps an enum in a *field* does
+  not carry the enum's scalar payloads, because a write `j.st =
+  Failed(3)` through a `&job` parameter may change them while the caller
+  keeps the type it had. Give the record an index, or state the fact about the
+  enum value itself, as a parameter or a result. The same holds of a record
+  without indices inside a record.
+- "'l.tail.head' is inside another list held by 'l'": only the outer
+  value's payloads are known.
+
+The range of a `nat` or `u8` payload is proved when the value is built
+and known in the `match` arm that binds it. A contract that needs it
+states it (`r == Missing ==> r.code <= 255`).
+
 ### Payload arrays in contracts
 
 In a static expression (`requires`, `ensures`, `assert`, invariants,
@@ -154,10 +219,10 @@ fn main() {
   (`arr(int)`), and a length written over the enum's own indices
   (`Full(xs: arr(int, n))` in `enum cell(n)`). Other arrays have a
   length only (`len(w.ws)` of an `arr(str)`: "the contents of 'w.ws' are
-  not tracked"), and an array inside a record payload written without
-  indices (`Boxed(b: box)`) has none: write the index (`enum held(n) {
-  Boxed(b: box(n)) }`).
-- The paths exist only in proofs: at run time reach the array with a
+  not tracked"), and an array of a record held in a *field* written
+  without indices (`type shelf { b: box }`) has none: write the index
+  (`type shelf(n) { b: box(n) }`).
+- The paths exist only in proofs: at run time reach the payload with a
   `match` ("'c.xs' names an array in a payload of 'c'").
 - See `examples/payload_specs.tgn`.
 

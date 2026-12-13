@@ -1,0 +1,13 @@
+// expect: cannot prove: v == 1
+// The instance learns which payload the result holds: the new one.
+fn put[T: Copy](o: option[T], x: T) -> option[T] =
+  match o { Some(_) => Some(x), None => None }
+
+fn main() {
+  match put(Some(1), 2) {
+    Some(v) => {
+      assert v == 1;
+    }
+    None => {}
+  }
+}

@@ -292,7 +292,10 @@ when `o != None`), so `vec_try_get` can say `ensures 0 <= i && i < n
 (see above), and only an int, bool, float or simple-enum payload has
 one (an array or text payload names its contents); at a record or the
 archetype a clause naming it is dropped like untracked contents
-([Collections](collections.md#the-value-inside-some)).
+([Collections](collections.md#the-value-inside-some)). Code that knows
+`T` is a record names its parts: `o.value.n` is the index `n` of the
+record in an `option[box]`, and `o.value.tri` an int field of an extern
+struct ([Payload scalars](enums.md#payload-scalars)).
 
 A contract written over int contents (a spec fn taking `arr(int)`,
 like `std/hashmap`'s `hashmap_dom(keys, n)`) also means something at

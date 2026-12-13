@@ -201,13 +201,19 @@ See [Records](language/records.md), [Enums](language/enums.md) and
   change it by an owned `match` and a new value), nor through a borrowed
   `match`. Writes into str/enum arrays in records are allowed (nothing
   tracked).
-- A payload's arrays are named in contracts by a path (`c.xs`,
-  `c.Full.xs`) that does not test the variant (write `c == Full` beside
-  it; an indexed enum's tag is not static, use a `where`), reaches only
-  what the value's indices hold (no length for `Boxed(b: box)` without
-  an index), and is not allowed at run time (match instead). An enum
-  field without an index for its variant may be any variant at each
-  read (its payload contents are still known per variant).
+- What a payload holds is named in contracts by a path (`r.at`, `c.xs`,
+  `c.Full.xs`, `o.value.n`) that does not test the variant (write `c ==
+  Full` beside it; an indexed enum's tag is not static, use a `where`),
+  and is not allowed at run time (match instead). It reaches only what
+  the value records. Not recorded: a plain field of a record (`id:
+  int`), the scalar payloads of an enum in a record's *field*
+  (`j.st.code`), the indices of a record in a record's field written
+  without them, the int fields of a struct inside an extern struct, and
+  the inner values of a recursive enum (`l.tail.head`). The range of a
+  `nat` or `u8` payload is known in the `match` arm, not from the path
+  (`r.code <= 255` in a contract has to be stated). An enum field
+  without an index for its variant may be any variant at each read (its
+  array and float payloads are still known per variant).
 - Field assignment changes the type only of a local variable written
   directly (`o.price = v`): a `&` record's indexed fields and a field of
   a field (`b.o.price = v`) keep their value, and a loop that assigns a

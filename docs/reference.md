@@ -162,6 +162,7 @@ their length (`len(s)`, `s[i..j]`): `sorted(a[lo..hi])` passes `hi - lo` along.
 | `enum list(n: nat) { Nil where n == 0, Cons(h: int, t: list(m)) where n == m + 1 }` | a recursive (linear, heap) enum | [Recursive enums](language/recursive-types.md) |
 | `enum parcel { Nothing, Numbers(a: arr(int)) }` | arrays in payloads (and in record payloads, `option`, ...): contents and a left-out length are known from the constructor to the `match` | [Enums](language/enums.md#arrays-in-payloads) |
 | `ensures r == Full && len(r.xs) == k && r.xs[0] == v` | a payload array in a contract: `c.xs`, `c.Full.xs` (needed when several variants have `xs`), `h.b.items`, `o.value`; unconstrained for another variant; proofs only | [Enums](language/enums.md#payload-arrays-in-contracts) |
+| `ensures r == At ==> r.at < n` | a scalar payload in a contract: ints, bools, floats, an enum payload's variant, the indices of a record payload (`o.value.n`) and the fields of an extern struct (`o.value.tri`); proofs only | [Enums](language/enums.md#payload-scalars) |
 | `enum option[T: type] { .. }`, `type pair[A: type, B: type] { .. }` | generic types | [Generics](language/generics.md#generic-enums-and-records) |
 | `type R(i, ..) requires Inv { f: T, .. }` | an indexed linear record with an invariant | [Records](language/records.md) |
 | `impl R { fn .. }` | functions that may build and take apart `R` | [Records](language/records.md#encapsulation-with-impl) |

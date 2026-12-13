@@ -755,7 +755,7 @@ func (fs *fstate) look(name string) (sym, bool) {
 				return sym{arrData: a.Data, opaque: a.Data == nil, rows: rows, grid: grid}, true // the contents on entry
 			}
 			if r, isRec := ps.Ty.(TyRec); isRec && ps.Name == p && ps.Borrow {
-				return sym{other: "a " + r.Name, fields: fs.c.fieldSyms(fs.c.recs.at(r.Name), r.Idx)}, true
+				return fs.c.recParamSym(r), true
 			}
 		}
 		return sym{}, false
@@ -1399,8 +1399,8 @@ func (fs *fstate) checkReturn(got Ty, body syntax.Expr) {
 	fs.contract = true // a trusted fn skips these (gradual.go)
 	defer func() { fs.contract = false }()
 	for _, eq := range eqs {
-		notes := []string{fmt.Sprintf("declared: %s", tyString(substTy(sig.RetTy, m))),
-			fmt.Sprintf("actual:   %s", tyString(got))}
+		notes := []string{fmt.Sprintf("declared: %s", fs.c.typeText(substTy(sig.RetTy, m))),
+			fmt.Sprintf("actual:   %s", fs.c.typeText(got))}
 		if fs.early.Line > 0 {
 			notes = append(notes, fmt.Sprintf("here: the early return of the '?' on line %d", fs.early.Line))
 		}

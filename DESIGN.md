@@ -264,26 +264,51 @@ Contracts reach them by a static field path: `c.xs` is the slot of the
 array `xs` in some payload of `c`, `c.Full.xs` names the variant
 (required when several variants declare `xs`), and the path goes on
 through record and enum payloads and record fields (`h.b.items`,
-`s.top.xs`, `o.value`). Two other designs were weighed. Enum indices
-the user declares for the contents (`enum cell(a: arr) { Full(xs:
-arr(int)) where xs == a }`) would make every signature carry them and
-need a new index sort, and an expression that tests the variant
-(`c is Full`) would add a construct where `c == Full` already exists.
-A path reuses what records have (`fieldSyms`/`convField`: the same
-`len(p.items)`, `p.items[i]` and contents), so `payloadSyms` only
-builds the tree of slots per variant. The meaning is total: the
-slot is an index of every value, and for a value of another variant it
-is simply unconstrained (`constructPre` leaves it free). That is sound without a variant
-guard: a contract about another variant's array can never be proved
-(an `ensures` on an `Empty` result fails, a `requires` is never met
-for it) and assuming it constrains a variable nothing else reads.
-Programs state the variant beside it (`c == Full && len(c.xs) > 0`),
-the same way a `where` would. Only what the value's indices hold is
-reachable: a term mentioning a field's hole or a variant's own index
-(fresh per read) is dropped, so `len(h.b.items)` of a `Boxed(b: box)`
-is an error that asks for the index (`enum held(n) { Boxed(b:
-box(n)) }`). The paths exist only in erased code: at run time the array
-is reached by `match`.
+`s.top.xs`, `o.value`). Two other designs were weighed. Enum indices the
+user declares for the contents (`enum cell(a: arr) { Full(xs: arr(int))
+where xs == a }`) would make every signature carry them and need a new
+index sort, and an expression that tests the variant (`c is Full`) would
+add a construct where `c == Full` already exists. A path reuses what
+records have (`fieldSyms`/`convField`: the same `len(p.items)`,
+`p.items[i]` and contents), so `payloadSyms` only builds the tree of
+slots per variant. The meaning is total: the slot is an index of every
+value, and for a value of another variant it is simply unconstrained
+(`constructPre` leaves it free). That is sound without a variant guard:
+a contract about another variant's array can never be proved (an
+`ensures` on an `Empty` result fails, a `requires` is never met for it)
+and assuming it constrains a variable nothing else reads. Programs state
+the variant beside it (`c == Full && len(c.xs) > 0`), the same way a
+`where` would. Only what the value's indices hold is reachable: a term
+mentioning a hole of a record in a field or a variant's own index (fresh
+per read) has no static value, and the error names the type that stops
+recording it (untracked.go). The paths exist only in erased code: at run
+time the array is reached by `match`.
+
+Scalar payloads are slots too (`EnumDef.Scalars`, made with the array
+and float slots by `enumSlots`): an int, bool, fixed-width or `u64`
+payload, the tag of an enum payload, and the indices of a record payload
+written without them. So `At(i)` records `i`, `r.at` names it, and the
+`match` arm that takes it out gets the same term. Nothing new is
+assumed: the constructor equates the slot with the value it stores,
+joins and loops treat it like any index, and the slot of another variant
+is free. An int field of an extern struct and a declared index of a
+record were already indices of a generic instance (`option[hit]`,
+`option[box]`); they only lacked a name, which `o.value.tri` and
+`o.value.n` now are.
+
+Scalar slots go from a payload to the enum around it, but not to a
+record that holds the enum in a field. A record's field can be written,
+also through a `&job` parameter, and the caller keeps the type it
+passed: if `job` carried the payload of its field `st: status`, then
+`j.st = Failed(3)` in the callee would be an error, and it is ordinary
+code today. (Float and array payloads of an enum in a field are slots of
+the record, and have that error already.) Carrying them would need what
+float fields have: a post-state index per slot of a `&` parameter,
+forgotten by the caller unless an `ensures` states it, and forgotten by
+loops that write the field. That is a larger change (`floatWritesIn` and
+`havocKeep` for slots that belong to one field as a group, since a write
+replaces the tag and every payload together), so for now `j.st.code` is
+an error that says so.
 
 Arrays of arrays (`arr(arr(int), n)`, and `arr(text, n)`) use the same
 machinery with a different meaning. A row is a linear element (built

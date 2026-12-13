@@ -1,0 +1,8 @@
+// expect: cannot prove: (if c { 1 } else { at }) == 1
+// Another variant leaves the payload unconstrained: nothing to assume.
+enum found { At(at: int), Missing }
+
+fn f(c: bool) -> (r: found) ensures r.at == 1 =
+  if c { At(1) } else { Missing }
+
+fn main() {}

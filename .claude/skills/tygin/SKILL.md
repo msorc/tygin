@@ -704,7 +704,9 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   changes only by an owned `match` and a new value. Contracts name it by
   a path: `requires c == Full && len(c.xs) > 0`, `ensures r == Full &&
   r.xs[0] == 7` (`c.Full.xs` when several variants have `xs`; nested
-  `h.b.items`, `o.value` of an `option[arr(int)]`); proofs only (at run
+  `h.b.items`, `o.value` of an `option[arr(int)]`); int, bool and float
+  payloads and the indices of a record payload are named too: `ensures
+  r == At ==> r.at < n`, `o.value.n` of an `option[box]`; proofs only (at run
   time `match`), and meaningless unless the variant is stated beside it.
   Without one, a `&parcel` parameter may hold any array: check `len(a)`.
 - A loop body cannot use up a linear value created outside the loop

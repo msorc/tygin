@@ -1,0 +1,19 @@
+// expect: cannot prove: k == h
+// The payload of the outer node says nothing about the inner one.
+enum list { Nil, Cons(head: int, tail: list) }
+
+fn f(l: &list) requires l == Cons && l.head == 1 {
+  match l {
+    Cons(h, t) => {
+      match t {
+        Cons(k, _) => {
+          assert k == h;
+        }
+        Nil => {}
+      }
+    }
+    Nil => {}
+  }
+}
+
+fn main() {}

@@ -1,4 +1,4 @@
-// expect: cannot prove: hashmap_get(...) == 40
+// expect: cannot prove: v == 40
 // The later insert of key 4 replaced its value: hashmap_get gives 41.
 import "std/hashmap"
 

@@ -325,6 +325,30 @@ func tyString(t Ty) string {
 	return "?"
 }
 
+// typeText is tyString for messages: the values of the payloads of an
+// ordinary enum are indices that no type writes ('reply', not 'reply(3,
+// 0)'), so they are left out. A generic enum's say what the instance
+// holds ('option[int](Some, 3)').
+func (c *checker) typeText(t Ty) string {
+	var shown func(t Ty) Ty
+	shown = func(t Ty) Ty {
+		switch t := t.(type) {
+		case TyEnum:
+			if def := c.enums.at(t.Name); def != nil && def.Generic == "" && len(t.Idx) == len(def.Params) {
+				return TyEnum{t.Name, t.Idx[:len(t.Idx)-def.Extra], t.Lin}
+			}
+		case TyTup:
+			es := make([]Ty, len(t.Elems))
+			for i, x := range t.Elems {
+				es[i] = shown(x)
+			}
+			return TyTup{es}
+		}
+		return t
+	}
+	return tyString(shown(t))
+}
+
 // noContents drops the indices that are array contents (slots).
 func noContents(idx []static.Term) []static.Term {
 	var out []static.Term
@@ -578,6 +602,12 @@ type EnumDef struct {
 	// enumSlots). They are counted in Extra; Paths lists them in order.
 	Slots map[string]int
 	Paths []string
+	// Scalars lists, in order, the slots that hold a payload's int or
+	// bool value ("Failed.code"), the variant of an enum in a payload, or
+	// an index of a record or enum there ("Full.b@n"). They reach the
+	// enum that holds this one in a payload, but not a record that holds
+	// it in a field (scalarSlots).
+	Scalars []string
 	// slots is the state of enumSlots: slotsPending for a shell of a type
 	// group whose slots are not made yet, slotsBusy while they are made.
 	slots int

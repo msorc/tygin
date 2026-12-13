@@ -1,0 +1,9 @@
+// expect: 'o.value.n' is unclear: 'span' has an index 'n' and a field 'n' that does not carry it
+type span(n) {
+  n: int,
+  len: int(n),
+}
+
+fn f(o: &option[span]) requires o == Some ==> o.value.n > 0 {}
+
+fn main() {}
