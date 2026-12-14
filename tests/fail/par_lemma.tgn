@@ -1,0 +1,2 @@
+// expect: a proof has no parallel loops
+lemma l(a: arr(int), n: int) { parallel for i in 0..n owns a[i] { } }

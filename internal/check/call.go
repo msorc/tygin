@@ -88,6 +88,7 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 				}
 			}
 		}
+		fs.parPlace(e.Args[0]) // no iteration changes a length
 		a := fs.borrow(e.Args[0])
 		return TyInt{Idx: a.Len}
 	case "arr_new":

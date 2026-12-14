@@ -155,6 +155,7 @@ func (fs *fstate) gradualBuiltin(e *syntax.CallE) Ty {
 			throw(diag.Errorf(e.Args[0].Info().Pos, "try_set writes into an array variable or a '&' parameter, not %s", srcText(e.Args[0])).
 				Note("for an array field, write 'p.items[i] = v' inside a 'checked fn' (the index is then tested at run time if it is not proved)"))
 		}
+		fs.parWrite(v, e.Pos) // parallel.go
 		if fs.readOnly(v) {
 			fs.borrow(e.Args[0])
 			throw(fs.readOnlyErr(e.Args[0], e.Pos, "cannot write into this array"))

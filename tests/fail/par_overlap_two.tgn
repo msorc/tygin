@@ -1,0 +1,4 @@
+// expect: two iterations may own the same cell: 'owns a[i]' and 'owns a[i + 1]'
+fn f(a: &arr(int, n)) requires n >= 4 && n < 1000 {
+  parallel for i in 0..n - 1 owns a[i], a[i + 1] { a[i] = 1; }
+}

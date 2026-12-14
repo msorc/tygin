@@ -1,0 +1,2 @@
+// expect: 'owns' names an element or a range of an array
+fn f(b: int) { parallel for i in 0..3 owns b { } }

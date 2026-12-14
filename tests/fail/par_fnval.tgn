@@ -1,0 +1,2 @@
+// expect: calls a function value, which may do anything
+fn f(a: &arr(int, n), g: fn(int) -> int) { parallel for i in 0..n owns a[i] { a[i] = g(i); } }

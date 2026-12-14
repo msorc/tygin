@@ -142,6 +142,10 @@ func (fs *fstate) forIn(s *syntax.ForS) bool {
 // 'var' declared outside the loop, which could outlive l.
 func (fs *fstate) forList(s *syntax.ForS) {
 	what := "for " + s.Elem + " in ..."
+	if s.Par != nil {
+		throw(diag.Errorf(s.Iter.Info().Pos, "a parallel loop cannot walk a list: an element is reached only through the ones before it").
+			Note("copy the elements into an array first"))
+	}
 	if s.Rev || s.Step != nil {
 		throw(diag.Errorf(s.Iter.Info().Pos, "'%s' walks a list from its first element: 'rev' and 'step' are for ranges and arrays", what).
 			Note("reverse the list first, or walk it with a 'while' loop"))

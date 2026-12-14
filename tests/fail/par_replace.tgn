@@ -1,0 +1,2 @@
+// expect: 'g' is shared by the iterations of a parallel loop
+fn f(g: &arr(arr(int), n), b: &arr(int, n)) { parallel for i in 0..n owns b[i] { let o = replace(g, i, arr_new(1, 0)); free(o); } }

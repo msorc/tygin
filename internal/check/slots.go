@@ -1246,6 +1246,7 @@ func (fs *fstate) reprove(b *binding, before TyRec, parts []string, pos diag.Pos
 // writeField checks 'v.f[i] = x' (the place is s.Arr).
 func (fs *fstate) writeField(s *syntax.AssignIdxS, fe *syntax.FieldE) {
 	const what = "cannot write into this array"
+	own := fs.parPlace(s.Arr) // parallel.go
 	a := fs.borrow(s.Arr)
 	b, parts := fs.fieldTarget(fe, what)
 	if fs.c.linElem(a.Elem) {
@@ -1258,6 +1259,7 @@ func (fs *fstate) writeField(s *syntax.AssignIdxS, fe *syntax.FieldE) {
 	_, gone := fs.consumed[b]
 	i := fs.wantInt(s.Idx, fs.infer(s.Idx))
 	fs.boundsCheck(s.Idx.Info().Pos, s.Arr, i, a, &s.RTCheck)
+	fs.inRegion(own, i, s.Idx.Info().Pos)
 	vt := fs.inferWant(s.Val, elemWant(a.Elem))
 	if !fs.fitsElem(vt, a.Elem, s.Val.Info().Pos, "the value") {
 		errf(s.Val.Info().Pos, "cannot store %s in an array of %s", shape(vt), elemName(a.Elem))
@@ -1292,6 +1294,7 @@ type argPlace struct {
 // borrowed parameter p.
 func (fs *fstate) writableArg(arg syntax.Expr, p ParamSig, fn string) {
 	what := fmt.Sprintf("'%s' may write its parameter '%s'", fn, p.Name)
+	fs.parWrite(arg, arg.Info().Pos) // parallel.go
 	switch a := arg.(type) {
 	case *syntax.VarE:
 		if fs.readOnly(a) {

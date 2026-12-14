@@ -84,6 +84,25 @@ func (c *checker) checkExtern(d *syntax.FnDecl) {
 		}
 	}
 	checkWrites(d)
+	if d.Parallel {
+		for _, p := range d.Params {
+			t := p.Ty
+			if r, ok := t.(*syntax.TRef); ok {
+				t = r.Inner
+			}
+			n, named := t.(*syntax.TNamed)
+			if _, fn := t.(*syntax.TFn); fn || named && c.externs[n.Name] != nil {
+				throw(diag.Errorf(d.ParallelPos, "extern fn '%s' cannot be 'parallel': its parameter '%s' is a C handle or a callback", d.Name, p.Name).
+					Note("several iterations could reach the same C object at once"))
+			}
+		}
+		if d.Ret != nil && len(d.Ret.Tys) == 1 {
+			if n, ok := d.Ret.Tys[0].(*syntax.TNamed); ok && c.externs[n.Name] != nil {
+				throw(diag.Errorf(d.ParallelPos, "extern fn '%s' cannot be 'parallel': it returns a C handle", d.Name).
+					Note("freeing one calls C code that may do anything"))
+			}
+		}
+	}
 	if d.Ret == nil {
 		return
 	}

@@ -445,6 +445,20 @@ error: the impl of 'inv' may require more than trait 'Inv' allows
 | `expect_eq compares values of one type` | Both sides must have the same type |
 | `calls to 'expect' are not allowed here` | `expect` is a runtime check: not in an `assert` or a lemma |
 
+### Parallel loops
+
+See [Parallel loops](language/parallel.md).
+
+| Message | Fix |
+|---|---|
+| `two iterations may own the same cell: 'owns ...'` | The counterexample shows two iterations that collide. Own a smaller part, or state in `requires` why the parts differ (a table that only grows, indices without duplicates); for `y * w` ranges bound `w` from below |
+| `this element of 'a' may belong to another iteration` | Reads count too: to read neighbours write into a second array; for a range, help with `assert y * w + x < (y + 1) * w;` |
+| `'a' cannot be used as a whole here: other iterations are writing their parts of 'a'` | Use only `a[..]` inside the part and `len(a)`; do the call before or after the loop, or write into a second array |
+| `'s' is shared by the iterations of a parallel loop, so none may change it` | An array needs `owns`; a sum needs an element per iteration, added up after the loop |
+| `an iteration may not do what the parallel loop 'ensures'` | Only the iteration's own part is known; `old(a)` is `a` when the loop started |
+| `a parallel loop may only compute, but it calls 'f', which ...` | Move printing, I/O, clocks, random numbers and calls of function values out of the loop; end an `extern fn` that is pure and thread-safe with `parallel` |
+| `a parallel loop cannot own this array: the invariant of 't' speaks of the contents of 'r.xs'` | Fill a plain array in parallel and build the record from it |
+
 ## Runtime messages
 
 A verified program has no runtime checks, but a few things can still stop

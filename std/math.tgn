@@ -17,19 +17,24 @@ link "m"
 
 extern fn math_c_acos(x: float) -> (r: float)
   ensures is_nan(r) == !(-1.0 <= x && x <= 1.0)
+  parallel
   = "acos"
 extern fn math_c_asin(x: float) -> (r: float)
   ensures is_nan(r) == !(-1.0 <= x && x <= 1.0)
+  parallel
   = "asin"
 extern fn math_c_atan(x: float) -> (r: float)
   ensures is_nan(r) == is_nan(x)
+  parallel
   = "atan"
 extern fn math_c_cbrt(x: float) -> (r: float)
   ensures is_nan(r) == is_nan(x)
+  parallel
   = "cbrt"
 // With a NaN the result is NaN, or inf if the other side is infinite.
 extern fn math_c_hypot(x: float, y: float) -> (r: float)
   ensures is_nan(x) || is_nan(y) || !is_nan(r)
+  parallel
   = "hypot"
 
 // math_clamp keeps r in lo..hi (NaN stays NaN).
@@ -105,6 +110,7 @@ extern fn fmod(x: float, y: float) -> (r: float)
   ensures is_nan(r) || fabs(r) < fabs(y) && fabs(r) <= fabs(x)
   ensures x >= 0.0 && !is_nan(r) ==> r >= 0.0
   ensures x <= 0.0 && !is_nan(r) ==> r <= 0.0
+  parallel
 
 // trunc drops the fraction: the nearest integral float toward 0.
 fn trunc(x: float) -> (r: float)

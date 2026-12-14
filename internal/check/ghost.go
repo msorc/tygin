@@ -68,6 +68,7 @@ func (fs *fstate) ghostAssign(s *syntax.AssignS) {
 		throw(diag.Errorf(s.Pos, "'%s' cannot be assigned: it is a 'ghost let', a name for one value", s.Name).
 			Note("declare it with 'ghost var %s = ...;' to change it with 'ghost %s = ...;'", s.Name, s.Name))
 	}
+	fs.parAssign(b, s.Pos) // parallel.go
 	mark := len(fs.vars)
 	t := fs.ghostValue(s.Val)
 	_, oldPoison := b.ty.(TyErr)

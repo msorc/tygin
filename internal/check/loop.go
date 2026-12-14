@@ -114,6 +114,7 @@ func (fs *fstate) assign(s *syntax.AssignS) {
 		throw(diag.Errorf(s.Pos, "'%s' cannot be assigned: it was bound with 'let'", s.Name).
 			Note("declare it with 'var %s = ...' to make it mutable", s.Name))
 	}
+	fs.parAssign(b, s.Pos) // parallel.go
 	mark := len(fs.vars)
 	var t Ty
 	if b.borrowed {
@@ -520,6 +521,7 @@ type loopCtx struct {
 	exits []exitState           // one per 'break'
 	end   func(cont string)     // proves the invariant and the measure step (cont: "the 'continue' on line N", or "")
 	paths [][]loopPath          // the alternatives of each if/match/select in the body
+	par   bool                  // a parallel loop (parallel.go): no 'break'
 }
 
 // loopPath is one alternative of a branch in a loop body: its condition
@@ -547,6 +549,9 @@ func (fs *fstate) jump(pos diag.Pos, cont bool) {
 	word := "break"
 	if cont {
 		word = "continue"
+	} else if l.par {
+		throw(diag.Errorf(pos, "'break' cannot leave a parallel loop: other iterations are running").
+			Note("'continue' ends this iteration; to stop at the first hit, use an ordinary loop"))
 	}
 	// Linear values made inside the body must be gone before leaving it.
 	for s := fs.scope; s != l.scope && s != nil; s = s.up {
@@ -644,6 +649,10 @@ type forCtr struct {
 // loop head (rangeBounds in forin.go); 'for x in a' is desugared to a
 // range over the indices of a (forin.go).
 func (fs *fstate) forLoop(s *syntax.ForS) {
+	if s.Par != nil {
+		fs.parallelFor(s) // parallel.go
+		return
+	}
 	if s.Iter != nil && fs.forIn(s) {
 		return // a list: checked by forList (forin.go)
 	}

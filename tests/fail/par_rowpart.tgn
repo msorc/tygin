@@ -1,0 +1,2 @@
+// expect: which is not a variable or a field
+fn f(g: &arr(arr(int), n)) requires n > 0 { parallel for i in 0..len(g[0]) owns g[0][i] { g[0][i] = 2; } }

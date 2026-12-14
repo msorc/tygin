@@ -1,0 +1,2 @@
+// expect: a parallel loop may only compute, but this prints ('println')
+fn f(a: &arr(int, n)) { parallel for i in 0..n owns a[i] { println(i); } }

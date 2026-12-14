@@ -1173,6 +1173,45 @@ names become C identifiers through a prefix and a 64-bit hash. A plain `fn` is `
 no `Eq`, `Ord` or `Show`; an `own fn`/`once fn` instance is linear
 through the ordinary rule (its fields' linearity).
 
+### Parallel loops
+
+A task owns what it works on, so N tasks that read one mesh need N
+copies. `parallel for` shares arrays instead. The aim is the sequential
+loop's result to the bit, so everything rests on the iterations being
+independent, and that is proved or rejected, never assumed.
+
+`owns` is always written. It could be inferred for `out[i]`, but then the
+proofs of no overlap would hang on a guess, and their errors would point
+at nothing. The proofs are for an arbitrary iteration `i` and a later
+`j`: the parts are in bounds, and `end(i) <= start(j)`, or else merely
+apart. Order is tried first because it is easier to prove and because it
+gives a frame: below the first and above the last part nothing changed.
+For unordered parts "every cell that nobody owns" would need an `exists`
+under a `forall`, so nothing is promised.
+
+An iteration sees its own part as it was before the loop, and unknown
+values elsewhere. This is what makes the one check stand for all: it
+holds whatever the others have done, in particular for the final
+contents, so `forall i :: ensures(i)` follows. Reads outside the part are
+rejected, not just unknown, since they race. The other outer bindings
+reuse the flag of read-only borrowed values (`view`). A mention of an
+owned array that is not an element access is rejected by default, as is a
+built-in that is not on the list of those that only compute
+(`check/effects.go`): a new one must be decided on, and a test says so.
+The effects of callees are checked once every call is resolved, so an
+instance's trait impls and operators count.
+
+The body becomes a C function over a range. It runs on a pool of its own:
+the task runtime wakes idle workers every millisecond to look for
+deadlocks, and a long chunk must not hold up a task's worker. Waking every thread
+for a short loop made it up to 5 times slower than no threads at all in
+the prototype, so the caller starts alone, measures itself, and wakes one
+helper per 10 microseconds of estimated remaining work.
+
+There are no reductions: an order of float additions that depends on the
+number of threads would break the aim, and fixed blocks summed in order
+are three more lines.
+
 ## Loops
 
 `var` bindings are tracked SSA-style: a binding's type is the type of its

@@ -1,0 +1,2 @@
+// expect: a parallel loop takes no 'rev'
+fn f(a: &arr(int, n)) { parallel for i in 0..n rev owns a[i] { } }

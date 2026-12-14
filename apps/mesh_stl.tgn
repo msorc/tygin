@@ -122,9 +122,10 @@ fn torus(major: f32, minor: f32, rings: int, sides: int) -> mesh(rings * sides, 
 // ---- Moving and measuring ----
 
 // Moves every vertex by t, in place. A mirroring t (negative determinant)
-// would turn the mesh inside out.
+// would turn the mesh inside out. The vertices are moved in parallel; the
+// mesh's invariant speaks only of idx, so they may be changed one by one.
 fn transform(m: &mesh(nv, ni), t: mat4f) {
-  for i in 0..nv {
+  parallel for i in 0..nv owns m.verts[i] {
     m.verts[i] = mat4f_mul_point(t, m.verts[i]);
   }
 }

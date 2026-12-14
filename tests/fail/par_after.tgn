@@ -1,0 +1,2 @@
+// expect: cannot prove: a[2] == old(a)[2]
+fn f(a: &arr(int, n)) requires n > 5 ensures a[2] == old(a)[2] { parallel for i in 0..n owns a[i] { a[i] = 2; } }

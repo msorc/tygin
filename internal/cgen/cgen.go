@@ -49,11 +49,23 @@ static void __attribute__((unused)) tl_fn_drop(tl_fn f) {
 typedef struct { int64_t len; int64_t *data; int64_t cap; } tl_arr_int;
 typedef struct { int64_t len; bool *data; int64_t cap; } tl_arr_bool;
 ` + dynSupport + `
-static void tl_oom(void) { fputs("tygin: out of memory\n", stderr); exit(2); }
+/* Stops the program with a message. Several threads may want to at once
+   (tasks, parallel loops): only the first does, and exit runs once. */
+static _Noreturn void tl_stop(int code, const char *msg) {
+	static bool stopping;
+	while (__atomic_exchange_n(&stopping, true, __ATOMIC_SEQ_CST)) {
+		struct timespec ts = { 1, 0 };
+		nanosleep(&ts, NULL);
+	}
+	fflush(stdout);
+	fputs(msg, stderr);
+	exit(code);
+}
+static void tl_oom(void) { tl_stop(2, "tygin: out of memory\n"); }
 /* Byte size of n elements of size sz; an overflowing size is an out-of-memory exit, not a short buffer. */
 static size_t tl_bytes(size_t sz, int64_t n) {
 	size_t r;
-	if (n < 0 || __builtin_mul_overflow(sz, (size_t)n, &r)) { fputs("tygin: out of memory: array too large\n", stderr); exit(2); }
+	if (n < 0 || __builtin_mul_overflow(sz, (size_t)n, &r)) tl_stop(2, "tygin: out of memory: array too large\n");
 	return r;
 }
 static tl_arr_int tl_arr_new_int(int64_t n, int64_t v) {
@@ -108,6 +120,8 @@ type gen struct {
 	convs    map[string]string // fnConv: thunk per signature and kinds
 	closures strings.Builder
 	nclo     int
+	par      bool // the program has a parallel loop (parallel.go)
+	npar     int
 	tests    bool // 'tygin test' / 'tygin bench': test fns are compiled (testing.go)
 	bench    bool // 'tygin bench': the entry times a bench fn (bench.go)
 	expects  bool // the program calls expect or expect_eq (testing.go)
@@ -712,14 +726,14 @@ func generate1(prog *syntax.Program, root string, debug, tests, bench bool) stri
 		// main runs tf_main on a large stack (stack.go).
 		g.b.WriteString(strings.ReplaceAll(mainPlain, "tf_main()", entry+"()"))
 		body := g.b.String()
-		return prelude + stackC + ioPlain + g.textSupport() + g.floatSupport() + g.i128Support() + g.stdSupport() + "\n" + g.types.String() + g.checkSupport() + g.testSupport() + g.benchSupport() + "\n" +
+		return prelude + stackC + g.parSupport() + ioPlain + g.textSupport() + g.floatSupport() + g.i128Support() + g.stdSupport() + "\n" + g.types.String() + g.checkSupport() + g.testSupport() + g.benchSupport() + "\n" +
 			body[:protos] + g.spawns.String() + g.thunks.String() + g.closures.String() + body[protos:]
 	}
 	// With green threads, main is the first task (on a stack as large
 	// as main's), and the program ends when every task has.
 	g.b.WriteString("\nstatic void tlrt_main_task(void *p) { (void)p; " + entry + "(); }\nint main(int argc, char **argv) { tl_argc = argc; tl_argv = argv; tlrt_run(tlrt_main_task); return 0; }\n")
 	body := g.b.String()
-	return prelude + stackC + runtimeC + g.textSupport() + g.floatSupport() + g.i128Support() + g.stdSupport() + "\n" + g.types.String() + g.checkSupport() + g.testSupport() + g.benchSupport() + "\n" +
+	return prelude + stackC + runtimeC + g.parSupport() + g.textSupport() + g.floatSupport() + g.i128Support() + g.stdSupport() + "\n" + g.types.String() + g.checkSupport() + g.testSupport() + g.benchSupport() + "\n" +
 		body[:protos] + g.spawns.String() + g.thunks.String() + g.closures.String() + body[protos:]
 }
 
@@ -1141,6 +1155,10 @@ func (g *gen) stmt(b *strings.Builder, s syntax.Stmt) {
 			fmt.Fprintf(b, "tl_brk_%d:; ", l.n)
 		}
 	case *syntax.ForS:
+		if s.Par != nil {
+			g.parallelFor(b, s) // parallel.go
+			break
+		}
 		// for (i = lo, hi once; i < hi; i++): no checks, the bounds come
 		// from the proofs. A 'continue' jumps to the end of the body, so
 		// the counter is still stepped.

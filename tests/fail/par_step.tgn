@@ -1,0 +1,2 @@
+// expect: a parallel loop takes no 'step'
+fn f(a: &arr(int, n)) { parallel for i in 0..n step 2 owns a[i] { } }

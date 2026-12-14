@@ -1,0 +1,2 @@
+// expect: uses the program's random numbers
+fn f(b: &arr(int, n)) { parallel for i in 0..n owns b[i] { b[i] = random_int(0, 3); } }

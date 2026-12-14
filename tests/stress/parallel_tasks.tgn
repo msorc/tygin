@@ -1,0 +1,55 @@
+// Parallel loops in programs with tasks: eight tasks run loops at the
+// same time (one of them gets the helpers, the others run alone) while
+// main loops too and receives what they found.
+
+fn mix(x: int) -> int = (x ^ x >> 7) & 0xffff
+
+fn work(a: &arr(int, n), seed: int)
+  requires 0 <= seed && seed <= 1000 && n <= 100_000
+{
+  parallel for i in 0..n owns a[i] {
+    var v = i + seed;
+    for k in 0..20 {
+      v = mix((v & 0xffff) * 31 + k);
+    }
+    a[i] = v;
+  }
+}
+
+fn total(a: &arr(int, n)) -> int {
+  var s = 0;
+  for x in a {
+    s = (s & 0xffff_ffff) + (x & 0xffff);
+  }
+  s
+}
+
+fn worker(id: int, rounds: int, tx: sender[int])
+  requires 0 <= id && id < 8 && 0 <= rounds && rounds <= 100
+{
+  let a = arr_new(2000, 0);
+  for r in 0..rounds {
+    work(a, id * 100 + r);
+    send(tx, total(a));
+  }
+  free(a);
+  close(tx);
+}
+
+fn main() {
+  let (tx, rx) = channel[T = int](4);
+  for id in 0..8 {
+    spawn worker(id, 25, clone(tx));
+  }
+  close(tx);
+  let b = arr_new(5000, 0);
+  var s = 0;
+  for k in 0..200 {
+    work(b, k);
+    s = (s & 0xffff_ffff) + (recv(rx) & 0xffff_ffff);
+  }
+  close(rx);
+  println(s);
+  println(total(b));
+  free(b);
+}

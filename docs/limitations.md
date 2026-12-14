@@ -268,6 +268,16 @@ See [Loops](language/loops.md).
   the counter `i`, and without a length index the loop does not prove
   termination.
 
+- [Parallel loops](language/parallel.md) have no reductions (give each
+  iteration an element and add them up afterwards), no `rev`, `step`,
+  `break` or lists, and stand neither directly inside each other nor in a
+  closure. An iteration cannot lend part of an array (`fill(a[lo..hi])`),
+  own part of a row of an array of arrays, or read what others own.
+  Afterwards nothing is known about the cells between the parts. Calls
+  through function values and trait objects are rejected even if they only
+  compute. Which of several failing runtime checks of a `checked fn` is
+  reported may vary.
+
 ## Generics, traits and functions
 
 See [Generics](language/generics.md), [Traits](language/traits.md) and

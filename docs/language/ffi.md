@@ -109,6 +109,24 @@ indices of a model.
 Only borrowed arrays can be named: texts do not change in place (fill an
 `arr(u8, n)`), and a borrowed extern struct stays `const`.
 
+### C in parallel loops: `parallel`
+
+```tygin
+extern fn noise(x: float, y: float) -> (r: float)
+  ensures -1.0 <= r && r <= 1.0
+  parallel
+  = "tg_noise"
+```
+
+A [parallel loop](parallel.md) may call C only through an extern fn that
+ends with `parallel`. The word is trusted. It says that the C function
+**may run on several threads at once**, **depends on its arguments alone**
+(no global state, no clock, no random numbers) and **never waits** for
+another thread. Functions of libm are like that, and so `std/math` is
+declared that way. With `writes`, C still changes only the arrays named, and the loop must
+own what it passes. A function that takes or returns an extern type, or
+takes a callback, cannot be `parallel`.
+
 ### Types across the boundary
 
 cgen writes the C prototype itself, so no header is needed. Each Tygin

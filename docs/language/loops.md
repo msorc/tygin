@@ -390,6 +390,9 @@ fn main() {
   frees each node), or to walk an enum of another shape (a tree), use a
   `var` and `match` (see [Lists in `var`](#lists-in-var)).
 
+To run the iterations on every core, see [parallel
+loops](parallel.md).
+
 ## `break` and `continue`
 
 `break;` leaves the innermost loop, and `continue;` goes on to its next

@@ -1662,6 +1662,9 @@ extern fn image_read(px: &arr(u8, n), w: int, h: int)
 ```
 
   Do not promise file contents in the `ensures`: test them in Tygin.
+- `extern fn noise(x: float) -> float parallel = "tg_noise"`: trusted to be
+  thread-safe, to depend on its arguments alone and never to wait; only
+  such extern fns may be called in a `parallel for`.
 - Extern handles are linear like files:
 
 ```

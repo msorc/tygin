@@ -1,0 +1,3 @@
+// expect: a parallel loop cannot walk a list
+enum list { Nil, Cons(h: int, t: list) }
+fn f(l: &list, a: &arr(int, n)) { parallel for i, x in l owns a[i] { } }

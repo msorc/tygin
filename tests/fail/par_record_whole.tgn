@@ -1,0 +1,4 @@
+// expect: 'r' cannot be used as a whole here
+type t(n) { xs: arr(int, n), count: int }
+fn g(r: &t(n)) -> int = r.count
+fn f(r: &t(n)) { parallel for i in 0..n owns r.xs[i] { r.xs[i] = g(r); } }

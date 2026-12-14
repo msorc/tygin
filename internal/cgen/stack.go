@@ -39,6 +39,9 @@ void __sanitizer_finish_switch_fiber(void *fake_stack_save, const void **bottom_
 static int tl_argc;
 static char **tl_argv;
 
+/* The lowest address of the stack of a parallel loop's helper (parallel.go). */
+static __thread char *tl_helper_stack __attribute__((unused));
+
 #define TL_MAIN_STACK ((size_t)1 << 30)
 #define TL_TASK_STACK ((size_t)64 << 20)
 
@@ -89,7 +92,7 @@ static void tl_main_entry(void) {
 }
 static void tl_on_segv(int sig, siginfo_t *si, void *uc) {
 	(void)uc;
-	uintptr_t a = (uintptr_t)si->si_addr, lo = (uintptr_t)tl_main_stack;
+	uintptr_t a = (uintptr_t)si->si_addr, lo = (uintptr_t)(tl_helper_stack ? tl_helper_stack : tl_main_stack);
 	if (a + ((uintptr_t)1 << 20) >= lo && a < lo + 4096) {
 		static const char msg[] = "tygin: stack overflow (set TYGIN_STACK to a larger size, e.g. TYGIN_STACK=4G)\n";
 		if (write(2, msg, sizeof msg - 1) < 0) {}

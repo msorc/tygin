@@ -1,0 +1,3 @@
+// expect: its elements may hold a file, a socket, a channel
+trait T { fn m(x: &Self) -> int }
+fn f(a: &arr(dyn T, n)) { parallel for i in 0..n owns a[i] { } }

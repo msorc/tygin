@@ -93,6 +93,8 @@ func (fs *fstate) replace(e *syntax.CallE) Ty {
 		errf(e.Pos, "erased code (an assert or a lemma argument) cannot write into an array: it never runs")
 	}
 	arr := e.Args[0]
+	fs.parWrite(arr, e.Pos) // parallel.go
+	own := fs.parPlace(arr)
 	a := fs.borrow(arr)
 	if a.Elem.Kind == syntax.RByte {
 		throw(diag.Errorf(e.Pos, "cannot replace a byte of the text '%s': texts are immutable", describe(arr)).
@@ -114,6 +116,7 @@ func (fs *fstate) replace(e *syntax.CallE) Ty {
 	_, gone := fs.consumed[root]
 	i := fs.wantInt(e.Args[1], fs.infer(e.Args[1]))
 	fs.boundsCheck(e.Args[1].Info().Pos, arr, i, a, &e.RTCheck)
+	fs.inRegion(own, i, e.Args[1].Info().Pos)
 	vt := fs.inferWant(e.Args[2], elemWant(a.Elem))
 	if !hasErr(vt) && !fs.fitsElem(vt, a.Elem, e.Args[2].Info().Pos, "the value") {
 		errf(e.Args[2].Info().Pos, "cannot put %s into an array of %s", shape(vt), elemName(a.Elem))

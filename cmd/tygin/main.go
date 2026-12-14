@@ -377,8 +377,8 @@ func compileC(csrc, bin, cflags string, links []syntax.Link, ldflags string) err
 	// -ffp-contract=off: no fused multiply-add, so every float operation
 	// rounds once, as the checker's model of floats says (static/float.go).
 	args := append([]string{"-std=gnu11", "-w", "-ffp-contract=off"}, strings.Fields(cflags)...)
-	if strings.Contains(csrc, "TYGIN_RUNTIME") {
-		args = append(args, "-pthread") // green threads
+	if strings.Contains(csrc, "TYGIN_RUNTIME") || strings.Contains(csrc, "TYGIN_PARALLEL") {
+		args = append(args, "-pthread") // green threads, parallel loops
 	}
 	args = append(args, "-o", bin, tmp.Name())
 	for _, ln := range links {

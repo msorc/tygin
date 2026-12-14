@@ -548,6 +548,8 @@ loop matters:
   3x faster than `dot`).
 - **Int division does not vectorize**, since ints are 64-bit. Divide by
   a power of two with `>>` (`blend` in the example).
+- **More cores**: a [parallel loop](language/parallel.md) runs the same
+  C loop on ranges of the iterations.
 - `--cflags "-O2 -fvect-cost-model=dynamic -march=native"` also uses
   your processor's wider vectors; the program may then not run on older
   ones. `--cflags` replaces the defaults, so repeat those you want.

@@ -39,6 +39,9 @@ ordinary names):
 | `ghost` | `ghost let s = a;`, `ghost var k = 0;`, `ghost k = k + 1;` | a proof-only name or var and its assignment, erased ([Proofs](language/proofs.md#ghost-lets)) |
 | `opaque`, `reveal` | `opaque spec fn f(..) = ..`, `reveal f;` | a spec fn known only where revealed ([Specs](language/specs.md#opaque-spec-fns)) |
 | `by` | `assert P by { .. }` | proof steps whose facts are dropped after `P` ([Specs](language/specs.md#assert-by)) |
+| `parallel` | `parallel for i in 0..n owns a[i] { .. }` | a loop whose iterations run on every core ([Parallel loops](language/parallel.md)) |
+| `owns` | in the header of a `parallel for` | the elements or ranges an iteration may touch ([Parallel loops](language/parallel.md#owns)) |
+| `parallel` | `extern fn f(x: float) -> float parallel` | the C function may be called in parallel loops ([Calling C](language/ffi.md#c-in-parallel-loops-parallel)) |
 | `in`, `rev`, `step` | `for i in lo..hi rev step 2` | loop ranges ([Loops](language/loops.md#for)) |
 | `result` | in `ensures` | the function's result, when it has no name |
 | `old` | `old(a)` in `ensures` and bodies | an array's contents on entry ([Specs](language/specs.md#calls-and-olda)) |
@@ -187,6 +190,7 @@ their length (`len(s)`, `s[i..j]`): `sorted(a[lo..hi])` passes `hi - lo` along.
 | `dyn Tr(x)` | packs `x` (its type has an impl of `Tr`) into a trait object; `m(d)` calls the packed type's impl; `free(d)` | [Traits](language/traits.md#trait-objects) |
 | `extern fn f(x: int) -> int requires P ensures Q = "c_name"` | a C function with a trusted contract | [Calling C](language/ffi.md) |
 | `extern fn f(a: &arr(u8, n)) writes a ensures Q` | C may change the contents of `a`: afterwards only `Q` is known of them; `old(a)` is the array before the call | [Calling C](language/ffi.md#c-that-fills-an-array-writes) |
+| `extern fn f(x: float) -> float parallel` | trusted to be callable from several threads at once, to depend on its arguments alone and never to wait, so parallel loops may call it | [Calling C](language/ffi.md#c-in-parallel-loops-parallel) |
 | `extern type h drop "c_free"` | an opaque linear C handle | [Calling C](language/ffi.md) |
 | `extern struct s { f: T, .. }`, `extern struct s[T: type] { .. }` | a C struct passed by value, or [one per `T`](language/ffi.md#generic-extern-structs); fields int, nat, fixed widths, u64, i128, bool, float, f32, str or extern structs, in C's order | [Calling C](language/ffi.md#extern-struct) |
 | `operator + = f` | `a + b` on the types of `f`'s parameters is `f(a, b)`: `+ - * / %`, unary `-` (one parameter); in the file of an extern struct that `f` takes; `f` may be generic | [Calling C](language/ffi.md#operators-on-extern-structs) |
@@ -215,6 +219,7 @@ their length (`len(s)`, `s[i..j]`): `sorted(a[lo..hi])` passes `hi - lo` along.
 | `x == V`, `x != V` | variant test (also on linear enums and `a[i]`) | [Recursive enums](language/recursive-types.md) |
 | `while c invariant I decreases m { .. }` | a loop (several `invariant`s allowed) | [Loops](language/loops.md#while) |
 | `for i in lo..hi invariant I { .. }` | a counted loop; `rev`, `step s` | [Loops](language/loops.md#for) |
+| `parallel for i in lo..hi owns a[i], b[l..h] ensures P { .. }` | iterations on every core, each touching only the parts it owns (proved disjoint); `P` holds for every iteration afterwards; `old(a)` is `a` when the loop started | [Parallel loops](language/parallel.md) |
 | `for x in a { .. }`, `for i, x in a { .. }` | over an array or text | [Loops](language/loops.md#over-arrays-for-x-in-a) |
 | `for x in l { .. }`, `for i, x in l { .. }` | over a list (an enum with an empty variant and an element + rest variant), borrowed; `i < n` and termination from a length index | [Loops](language/loops.md#over-lists-for-x-in-l) |
 | `break;`, `continue;` | statements only | [Loops](language/loops.md#break-and-continue) |
@@ -503,6 +508,6 @@ Environment: `TYGIN_SMT` (solver binary, default `z3`), `CC` (default
 `TYGIN_SMT_ONESHOT` (a solver per query), `TYGIN_STD` (standard library
 directory), `TYGIN_PKG` (module cache of [packages](packages.md), default
 `~/.cache/tygin/pkg`), `TYGIN_PKG_GIT` (fetch package `PATH` from
-`$TYGIN_PKG_GIT/PATH` instead of `https://PATH`), and for compiled programs `TYGIN_WORKERS` (task threads, besides `main`'s; 1: one thread for all),
+`$TYGIN_PKG_GIT/PATH` instead of `https://PATH`), and for compiled programs `TYGIN_WORKERS` (task threads, besides `main`'s; 1: one thread for all; also the threads of a parallel loop, the caller included),
 `TYGIN_STACK` (main's stack, default `1G`), `TYGIN_TASK_STACK` (each
 task's, default `64M`). Details: [Getting started](getting-started.md#the-tygin-command).

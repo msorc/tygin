@@ -1,0 +1,2 @@
+// expect: 'break' cannot leave a parallel loop
+fn f(a: &arr(int, n)) { parallel for i in 0..n owns a[i] { break; } }

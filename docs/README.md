@@ -79,6 +79,7 @@ reference.
 | Page | What it covers |
 |---|---|
 | [Concurrency](language/concurrency.md) | `spawn`, channels, counted channels (a proved number of messages), arrays, records and lists as messages, `select` and timeouts, the M:N work-stealing runtime and its I/O poller, why there are no data races |
+| [Parallel loops](language/parallel.md) | `parallel for i in 0..n owns a[i] { .. }`: iterations on every core with the result of the ordinary loop; `owns` and why its parts never overlap, what an iteration may do, `ensures` and `old(a)`, sums, when threads join and what it gains |
 
 ### Interop
 

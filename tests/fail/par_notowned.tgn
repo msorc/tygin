@@ -1,0 +1,4 @@
+// expect: give each iteration its part: 'owns b[i]'
+fn f(a: &arr(int, n), b: &arr(int, n)) requires n < 1000 {
+  parallel for i in 1..n owns a[i] { b[i] = 1; }
+}

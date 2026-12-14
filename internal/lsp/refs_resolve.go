@@ -40,6 +40,9 @@ func (a *fileAn) resolve(r *rootAn) {
 		if a.unitOf[i] >= 0 {
 			u = a.units[a.unitOf[i]]
 		}
+		if name == "owns" && a.isIdent(i+1) || name == "parallel" && (a.isK(i+1, "for") || u != nil && a.isK(u.start, "extern") && a.encl[i] < 0) {
+			continue // 'parallel for', 'owns a[i]', an extern fn's 'parallel' clause
+		}
 		key, decl := "", false
 		bound := func() *binder {
 			var best *binder

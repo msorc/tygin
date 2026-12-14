@@ -1,0 +1,3 @@
+// expect: extern fn 'h_get' cannot be 'parallel': its parameter 'h' is a C handle
+extern type h drop "h_free"
+extern fn h_get(h: &h) -> int parallel

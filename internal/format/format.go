@@ -637,6 +637,9 @@ func (p *printer) fnHead(d *syntax.FnDecl) (string, []string) {
 	if len(d.Decreases) > 0 {
 		cl = append(cl, "decreases "+p.flatExprs(d.Decreases))
 	}
+	if d.Parallel {
+		cl = append(cl, "parallel")
+	}
 	return b.String(), cl
 }
 
@@ -654,6 +657,9 @@ func clausePos(d *syntax.FnDecl) []diag.Pos {
 	}
 	if len(d.Decreases) > 0 {
 		out = append(out, d.Decreases[0].Info().Pos)
+	}
+	if d.Parallel {
+		out = append(out, d.ParallelPos)
 	}
 	return out
 }
@@ -1102,12 +1108,27 @@ func (p *printer) forLoop(s *syntax.ForS) {
 		head += " step " + p.flatExpr(s.Step)
 	}
 	var cl []string
+	var at []diag.Pos // where each clause starts
+	if s.Par != nil {
+		head = "parallel " + head
+		if len(s.Par.Owns) > 0 {
+			owns := "owns " + p.flatExprs(s.Par.Owns)
+			if first := s.Par.Owns[0].Info().Pos; p.fits(head+" "+owns+" {") && first.Line == s.Pos.Line {
+				head += " " + owns
+			} else {
+				cl, at = append(cl, owns), append(at, first)
+			}
+		}
+		for _, e := range s.Par.Ensures {
+			cl, at = append(cl, "ensures "+p.flatExpr(e)), append(at, e.Info().Pos)
+		}
+	}
 	for _, inv := range s.Invs {
-		cl = append(cl, "invariant "+p.flatExpr(inv))
+		cl, at = append(cl, "invariant "+p.flatExpr(inv)), append(at, inv.Info().Pos)
 	}
 	one := strings.Join(append([]string{head}, cl...), " ")
-	if len(cl) == 0 || (p.fits(one+" {") && !p.hasComment(s.Invs[0].Info().Pos, s.Body.Pos) &&
-		s.Invs[0].Info().Pos.Line == s.Pos.Line) {
+	if len(cl) == 0 || (p.fits(one+" {") && !p.hasComment(at[0], s.Body.Pos) &&
+		at[0].Line == s.Pos.Line) {
 		p.write(one + " ")
 		p.block(s.Body, true)
 		return
@@ -1115,7 +1136,7 @@ func (p *printer) forLoop(s *syntax.ForS) {
 	p.write(head)
 	p.indent++
 	for i, c := range cl {
-		p.flush(s.Invs[i].Info().Pos)
+		p.flush(at[i])
 		p.nl()
 		p.write(c)
 	}

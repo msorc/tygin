@@ -262,6 +262,21 @@ func (s *Solver) Check(vars []*Var, hyps []Term, goal Term) (Result, map[string]
 	return r, m, err
 }
 
+// Try reports whether the goal is proved within a fraction of the time
+// limit: for a fact that is worth having only if it is cheap.
+func (s *Solver) Try(vars []*Var, hyps []Term, goal Term) bool {
+	if b, ok := goal.(BoolC); ok && b.V {
+		return true
+	}
+	if hasB2I(goal) || hasB2IAny(hyps) {
+		hyps = mapTerms(hyps, lowerB2I)
+		goal = lowerB2I(goal)
+	}
+	vars, goal = openGoal(vars, goal)
+	r, _, err := s.check(vars, lowerAll(hyps), lowerSeg(goal), true)
+	return err == nil && r == Valid
+}
+
 // lowerAll is lowerSeg of every term.
 func lowerAll(ts []Term) []Term {
 	out := make([]Term, len(ts))

@@ -29,6 +29,10 @@ fn main() {
 }
 ```
 
+To split one loop over an array, a [parallel loop](parallel.md) is
+shorter and faster: its iterations share the arrays, where a task has to
+own what it works on.
+
 ## `spawn`
 
 `spawn f(x, y);` is checked like the call `f(x, y)`, so preconditions are

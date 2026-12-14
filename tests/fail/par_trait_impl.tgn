@@ -1,0 +1,18 @@
+// expect: it calls 'area[pr]', which prints ('println')
+trait Shape { fn area(s: &Self) -> int }
+type sq { w: int }
+type pr { w: int }
+impl Shape for sq { fn area(s: &sq) -> int = 3 }
+impl Shape for pr { fn area(s: &pr) -> int { println(1); 3 } }
+impl sq { fn mk() -> sq = sq { w: 1 } }
+impl pr { fn mkp() -> pr = pr { w: 1 } }
+fn all[T: Shape](a: &arr(T, n), out: &arr(int, n)) {
+  parallel for i in 0..n owns out[i] { out[i] = area(a[i]); }
+}
+fn main() {
+  var a = arr_empty[T = sq](2); a = arr_push(a, mk());
+  let o = arr_new(1, 0);
+  all(a, o); println(o[0]); free(a);
+  var b = arr_empty[T = pr](2); b = arr_push(b, mkp());
+  all(b, o); free(b); free(o);
+}

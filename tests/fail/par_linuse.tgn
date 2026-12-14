@@ -1,0 +1,2 @@
+// expect: 'b' is used up inside the loop
+fn f(a: &arr(int, n), b: arr(int, n)) { parallel for i in 0..n owns a[i] { free(b); } }

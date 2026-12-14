@@ -1,0 +1,2 @@
+// expect: a parallel loop needs 'owns'
+fn f(a: &arr(int, n)) { parallel for i in 0..n { } }

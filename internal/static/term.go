@@ -892,6 +892,17 @@ func FreeVars(t Term, out map[string]*Var) {
 	}
 }
 
+// HasQuant reports whether t contains a quantifier.
+func HasQuant(t Term) bool {
+	has := false
+	walk(t, func(x Term) {
+		if _, ok := x.(*Quant); ok {
+			has = true
+		}
+	})
+	return has
+}
+
 // walk visits t and its subterms.
 func walk(t Term, f func(Term)) {
 	f(t)

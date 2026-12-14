@@ -399,9 +399,11 @@ func (fs *fstate) index(e *syntax.IndexE) Ty {
 	if fs.contents(e.Arr, false) {
 		return fs.staticOnly(e, "reading array contents")
 	}
+	own := fs.parPlace(e.Arr) // parallel.go
 	a := fs.borrow(e.Arr)
 	i := fs.wantIndex(e.Idx, fs.infer(e.Idx))
 	fs.boundsCheck(e.Idx.Info().Pos, e.Arr, i, a, &e.RTCheck)
+	fs.inRegion(own, i, e.Idx.Info().Pos)
 	var t Ty
 	if a.Elem.Kind == syntax.RByte {
 		t = fs.textByte(a, i) // text.go
@@ -637,6 +639,7 @@ func (fs *fstate) recoverStatic(e *syntax.VarE) Ty {
 			continue
 		}
 		if path := fs.c.lenPath(s.b.ty, v, 0); path != "" {
+			fs.parCapture(s.b)
 			if strings.HasPrefix(path, "=") { // an int field or variable of index v: its value is v
 				e.LenOf = "=" + s.name + strings.TrimSuffix(strings.TrimPrefix(path, "="), ".")
 			} else {
@@ -789,6 +792,7 @@ func (fs *fstate) use(e *syntax.VarE) *binding {
 		fs.setLenient(b)
 	}
 	fs.recordUse(e, b)
+	fs.parUse(e, b) // parallel.go
 	return b
 }
 
@@ -807,6 +811,7 @@ func (fs *fstate) borrow(e syntax.Expr) TyArr {
 // field read, and returns the field's type. Nothing is moved: a linear
 // field is borrowed, like the record that holds it.
 func (fs *fstate) fieldPlace(e *syntax.FieldE) Ty {
+	fs.parField(e) // parallel.go
 	var t Ty
 	if inner, ok := e.X.(*syntax.FieldE); ok {
 		t = fs.fieldPlace(inner)
@@ -1630,6 +1635,7 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 		if fs.erased > 0 {
 			errf(s.Pos, "erased code (an assert or a lemma argument) cannot write into an array: it never runs")
 		}
+		fs.parWrite(s.Arr, s.Pos) // parallel.go
 		if fe, ok := s.Arr.(*syntax.FieldE); ok {
 			if root, _ := fieldPath(fe); root == nil {
 				if ie := elemRoot(fe); ie != nil {
@@ -1647,6 +1653,7 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 			fs.borrow(s.Arr) // report a dead or unknown name first
 			throw(fs.readOnlyErr(s.Arr, s.Pos, "cannot write into this array"))
 		}
+		own := fs.parPlace(s.Arr)
 		a := fs.borrow(s.Arr)
 		if a.Elem.Kind == syntax.RByte {
 			throw(diag.Errorf(s.Pos, "cannot write into the text '%s': texts are immutable", exprName(s.Arr)).
@@ -1659,6 +1666,7 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 		_, gone := fs.consumed[root]
 		i := fs.wantIndex(s.Idx, fs.infer(s.Idx))
 		fs.boundsCheck(s.Idx.Info().Pos, s.Arr, i, a, &s.RTCheck)
+		fs.inRegion(own, i, s.Idx.Info().Pos)
 		vt := fs.inferWant(s.Val, elemWant(a.Elem))
 		if !fs.fitsElem(vt, a.Elem, s.Val.Info().Pos, "the value") {
 			errf(s.Val.Info().Pos, "cannot store %s in an array of %s", shape(vt), elemName(a.Elem))

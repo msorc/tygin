@@ -1,0 +1,2 @@
+// expect: an iteration may not do what the parallel loop 'ensures'
+fn f(a: &arr(int, n)) { parallel for i in 0..n owns a[i] ensures a[i] == 1 { a[i] = 2; } }

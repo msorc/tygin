@@ -538,6 +538,10 @@ func (fs *fstate) closure(e *syntax.ClosureE) Ty {
 		throw(diag.Errorf(e.Pos, "a closure cannot be used here: closures are function values, which exist only at run time").
 			Note("lemmas, asserts and other erased code cannot hold or call function values"))
 	}
+	if fs.par != nil {
+		throw(diag.Errorf(e.Pos, "a closure cannot be made in a parallel loop").
+			Note("a parallel loop calls no function values: write the code in place, or in a function"))
+	}
 	want, hasWant := fs.c.wantFn(fs.want)
 	clauses := len(e.Requires)+len(e.Ensures) > 0
 	inferRet := false

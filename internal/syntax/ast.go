@@ -486,6 +486,33 @@ type ForS struct {
 	// 'match cursor { Nil => break, Cons(x, t) => { cursor = t; body } }'
 	// (check/forin.go), and Lo, Hi are unused.
 	Cursor string
+	// Par is set for 'parallel for' (check/parallel.go).
+	Par *ParS
+}
+
+// ParS is what only a parallel loop has: 'owns a[i], b[lo..hi]' (each an
+// IndexE or a SliceE, both erased) and its 'ensures' clauses.
+type ParS struct {
+	Pos     diag.Pos // 'parallel'
+	Owns    []Expr
+	Ensures []Expr
+	// Captures are the locals around the loop that its body uses at run
+	// time, set by the checker.
+	Captures []Capture
+}
+
+// clauses are the expressions of the loop's own clauses.
+func (s *ParS) clauses() []Expr {
+	if s == nil {
+		return nil
+	}
+	return append(append([]Expr(nil), s.Owns...), s.Ensures...)
+}
+
+// Clauses are the erased expressions of a 'for': its invariants, or what
+// a parallel loop owns and ensures.
+func (s *ForS) Clauses() []Expr {
+	return append(append([]Expr(nil), s.Invs...), s.Par.clauses()...)
 }
 
 // ReturnS returns Val from the function at once. It has no syntax: the
@@ -727,6 +754,11 @@ type FnDecl struct {
 	// Writes are the parameters an extern fn's 'writes a, b' clause
 	// names: the borrowed arrays the C function may write (check/ffi.go).
 	Writes []WriteName
+	// Parallel is an extern fn's 'parallel' clause: the C function may be
+	// called from several threads at once, gives the same result for the
+	// same arguments and never waits (trusted).
+	Parallel    bool
+	ParallelPos diag.Pos
 	// Checked marks 'checked fn': an array index, divisor or 'match'
 	// whose proof fails becomes a runtime check instead of an error.
 	// Trusted marks 'trusted fn': the same, and no other proof

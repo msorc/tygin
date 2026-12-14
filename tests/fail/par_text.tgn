@@ -1,0 +1,2 @@
+// expect: 'b' is a text, and texts are immutable
+fn f(b: &text(n)) { parallel for i in 0..n owns b[i] { } }

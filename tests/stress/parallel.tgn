@@ -1,0 +1,77 @@
+// Parallel loops: many short loops in a row, uneven iterations, local
+// allocation and callees that loop in parallel themselves. The result of
+// every round must be that of the sequential loop.
+
+// The number of steps 'x' takes to reach 1, at most 'left'.
+fn steps(x: int, left: int) -> (r: int)
+  requires 0 < x && x < 1_000_000 && 0 <= left && left <= 1000
+  ensures 0 <= r && r <= left
+{
+  var v = x;
+  var n = 0;
+  while v != 1 && n < left
+    invariant 0 < v && v <= 4_000_000_000_000 && 0 <= n && n <= left
+    decreases left - n
+  {
+    v = if v % 2 == 0 {
+      v / 2
+    } else if v < 1_000_000_000_000 {
+      3 * v + 1
+    } else {
+      1
+    };
+    n = n + 1;
+  }
+  n
+}
+
+// Allocates, loops in parallel (on its own thread when it is called from
+// a parallel loop) and frees.
+fn row_sum(y: int, w: int) -> (r: int)
+  requires 0 <= y && y < 1000 && 0 <= w && w <= 64
+  ensures 0 <= r && r <= 64000
+{
+  let t = arr_new(w, 0);
+  parallel for x in 0..w owns t[x] ensures 0 <= t[x] && t[x] <= 1000 {
+    t[x] = steps(y * w + x + 1, 1000);
+  }
+  var s = 0;
+  for x in 0..w invariant 0 <= s && s <= 1000 * x {
+    s = s + t[x];
+  }
+  free(t);
+  s
+}
+
+fn fill(out: &arr(int, h), grid: &arr(int, n), w: int)
+  requires h <= 1000 && 0 <= w && w <= 64 && n == w * h
+{
+  parallel for y in 0..h owns out[y], grid[y * w..(y + 1) * w] {
+    out[y] = row_sum(y, y % 65);
+    for x in 0..w {
+      assert y * w + x < (y + 1) * w;
+      grid[y * w + x] = steps(y + x + 1, y % 50);
+    }
+  }
+}
+
+fn hash(a: &arr(int, n), seed: u64) -> u64 {
+  var h = seed;
+  for x in a {
+    h = wrap_u64((h ^ wrap_u64(x)) * 1_099_511_628_211);
+  }
+  h
+}
+
+fn main() {
+  let out = arr_new(300, 0);
+  let grid = arr_new(300 * 40, 0);
+  var h: u64 = 14_695_981_039_346_656_037;
+  for k in 0..200 {
+    fill(out, grid, 40);
+    h = hash(grid, hash(out, h));
+  }
+  println(h);
+  free(out);
+  free(grid);
+}

@@ -1,0 +1,2 @@
+// expect: cannot prove: a[1] == 5
+fn f(a: &arr(int, n)) requires n == 10 && a[1] == 5 { parallel for i in 0..5 owns a[2 * i] { a[2 * i] = 0; } assert a[1] == 5; }

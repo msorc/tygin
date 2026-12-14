@@ -19,6 +19,7 @@ proof needs and where it comes from.
 11. [Parsing and printing JSON](#parsing-and-printing-json)
 12. [UTF-8: code points of a text](#utf-8-code-points-of-a-text)
 13. [Geometry: vectors and matrices](#geometry-vectors-and-matrices)
+14. [Parallel loops over shared arrays](#parallel-loops-over-shared-arrays)
 
 The stdin skeleton (read `n`, then `n` ints; `argmax` with a `forall`
 ensures) is in SKILL.md.
@@ -1013,3 +1014,52 @@ fast; proofs about its operands or result carry all of them and take
 seconds. So assert what you need about the operands before the product,
 and keep code that reasons about matrix entries in small functions.
 
+## Parallel loops over shared arrays
+
+`owns` names what an iteration may touch; the parts are proved disjoint.
+`ensures` is per iteration and holds for all of them afterwards. Sums go
+through one element per block.
+
+```tygin
+// Fills an image row by row and sums it by blocks, on every core.
+fn fill(img: &arr(int, n), w: int, h: int)
+  requires 0 < w && w <= 10_000 && 0 <= h && h <= 10_000 && n == w * h
+{
+  parallel for y in 0..h owns img[y * w..(y + 1) * w] {
+    for x in 0..w {
+      assert y * w + x < (y + 1) * w;  // the hint the range proof needs
+      img[y * w + x] = x & 255;
+    }
+  }
+}
+
+fn row_sums(img: &arr(int, n), w: int, sums: &arr(int, h))
+  requires 0 < w && w <= 10_000 && h <= 10_000 && n == w * h
+  ensures forall y :: 0 <= y && y < h ==> 0 <= sums[y] && sums[y] <= 2_550_000
+{
+  parallel for y in 0..h owns sums[y]
+    ensures 0 <= sums[y] && sums[y] <= 2_550_000
+  {
+    var s = 0;
+    for x in 0..w invariant 0 <= s && s <= 255 * x {
+      assert y * w + x < (y + 1) * w && (y + 1) * w <= h * w;
+      s = s + (img[y * w + x] & 255);
+    }
+    sums[y] = s;
+  }
+}
+
+fn main() {
+  let img = arr_new(640 * 480, 0);
+  fill(img, 640, 480);
+  let sums = arr_new(480, 0);
+  row_sums(img, 640, sums);
+  var total = 0;
+  for s in sums invariant 0 <= total && total <= 2_550_000 * 480 {
+    total = (total + (s & 0x3f_ffff)) % 1_000_000_007;
+  }
+  println(total);
+  free(img);
+  free(sums);
+}
+```

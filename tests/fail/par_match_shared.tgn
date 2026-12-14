@@ -1,0 +1,7 @@
+// expect: 'xs' is part of a borrowed value, which is read-only
+enum slot { Empty, Full(xs: arr(int)) }
+fn f(b: &arr(slot, n), a: &arr(int, n)) {
+  parallel for i in 0..n owns a[i] {
+    match b[0] { Empty => { }, Full(xs) => { if len(xs) > 0 { xs[0] = i; } } }
+  }
+}

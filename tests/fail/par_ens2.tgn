@@ -1,0 +1,2 @@
+// expect: an iteration knows only its own part of an owned array
+fn f(a: &arr(int, n)) requires n > 1 { parallel for i in 0..n owns a[i] ensures a[0] == old(a)[0] { a[i] = 2; } }

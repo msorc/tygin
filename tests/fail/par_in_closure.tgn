@@ -1,0 +1,2 @@
+// expect: a closure cannot hold a parallel loop
+fn main() { let f: own fn() -> unit = || { let a = arr_new(3, 0); parallel for i in 0..3 owns a[i] { a[i] = i; } free(a); }; f(); free(f); }

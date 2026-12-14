@@ -1,0 +1,2 @@
+// expect: else { i }]' may be outside the array
+fn f(o: &arr(int, m), p: &arr(u8, n)) requires n > 5 { parallel for i in 0..n owns o[if (forall k :: 0 <= k && k < n ==> p[k] < 3) { 0 } else { i }] { } }

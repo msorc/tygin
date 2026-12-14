@@ -1,0 +1,213 @@
+// Parallel loops: 'parallel for' runs its iterations on every core and
+// leaves exactly the bits the ordinary loop would. 'owns' says which part
+// of which array an iteration may touch; that two iterations never own
+// the same cell is proved, so there is nothing to lock and no data race.
+// (docs/language/parallel.md)
+import "std/vec"
+import "std/vec3f"
+
+// The (unnormalized) normal of each triangle of an index buffer. Every
+// iteration reads the shared vertices and writes its own normal.
+fn normals(v: &arr(vec3f, nv), idx: &arr(u32, 3 * nt), out: &arr(vec3f, nt))
+  requires nt <= 1_000_000_000
+  requires forall k :: 0 <= k && k < 3 * nt ==> idx[k] < nv
+{
+  parallel for t in 0..nt owns out[t] {
+    let a = v[idx[3 * t]];
+    let b = v[idx[3 * t + 1]];
+    let c = v[idx[3 * t + 2]];
+    out[t] = vec3f_cross(b - a, c - a);
+  }
+}
+
+extern struct particle {
+  pos: vec3f,
+  vel: vec3f,
+  alive: bool,
+}
+
+// One step of motion. 'ensures' says what an iteration does to its own
+// particle; after the loop it holds for all of them, so this function can
+// promise that nobody dies or comes back. In a parallel loop old(p) is p
+// when the loop started.
+fn move_all(p: &arr(particle, n), dt: f32)
+  ensures forall k :: 0 <= k && k < n ==> p[k].alive == old(p)[k].alive
+{
+  parallel for i in 0..n owns p[i] ensures p[i].alive == old(p)[i].alive {
+    if !p[i].alive {
+      continue;  // ends this iteration only
+    }
+    p[i].pos = p[i].pos + p[i].vel * dt;
+  }
+}
+
+// Row y of an image owns a range: w pixels from y * w on.
+fn gradient(img: &arr(u8, n), w: int, h: int)
+  requires 0 < w && w <= 100_000 && 0 <= h && h <= 100_000 && n == w * h
+{
+  parallel for y in 0..h owns img[y * w..(y + 1) * w] {
+    for x in 0..w {
+      assert y * w + x < (y + 1) * w;
+      img[y * w + x] = wrap_u8(x ^ y);
+    }
+  }
+}
+
+// A sum: every iteration adds up one block into its own element, and an
+// ordinary loop adds the blocks. The blocks do not depend on the number
+// of threads, so neither does the rounding of the result.
+fn sum(a: &arr(float, n)) -> float requires n <= 1_000_000_000_000 {
+  let size = 4096;
+  let blocks = (n + size - 1) / size;
+  let part = arr_new(blocks, 0.0);
+  parallel for b in 0..blocks owns part[b] {
+    var s = 0.0;
+    let end = if b * size + size < n { b * size + size } else { n };
+    for i in b * size..end {
+      s = s + a[i];
+    }
+    part[b] = s;
+  }
+  var total = 0.0;
+  for s in part {
+    total = total + s;
+  }
+  free(part);
+  total
+}
+
+// Bounds may come from a table. The facts about it that the caller proves
+// are what makes the parts disjoint: here row y of a sparse matrix writes
+// the cells start[y] to start[y + 1].
+fn fill_rows(cells: &arr(int, n), start: &arr(int, r))
+  requires r > 0 && start[0] >= 0 && start[r - 1] <= n
+  requires forall i, j :: 0 <= i && i <= j && j < r ==> start[i] <= start[j]
+{
+  parallel for y in 0..r - 1 owns cells[start[y]..start[y + 1]] {
+    for k in start[y]..start[y + 1] {
+      cells[k] = y;
+    }
+  }
+}
+
+// An owned element can also be swapped for a new one, here one of another
+// length, and an iteration may use any library that only computes.
+fn names(a: &arr(text, n)) {
+  parallel for i in 0..n owns a[i] {
+    var digits = vec_new(0);
+    for k in 0..i % 10 invariant digits.n == k {
+      digits = vec_push(digits, k);
+    }
+    free(replace(a, i, f"item {i} has {vec_len(digits)} digits"));
+    free(digits);
+  }
+}
+
+test fn names_are_replaced() {
+  var a = arr_empty[T = text](50);
+  for i in 0..50 invariant len(a) == i {
+    a = arr_push(a, text_of(""));
+  }
+  names(a);
+  let want = text_of("item 47 has 7 digits");
+  expect(a[47] == want);
+  free(want);
+  free(a);
+}
+
+// A table of indices without duplicates.
+fn scatter(out: &arr(int, m), at: &arr(u32, n))
+  requires forall k :: 0 <= k && k < n ==> at[k] < m
+  requires forall i, j :: 0 <= i && i < j && j < n ==> at[i] != at[j]
+  ensures forall k :: 0 <= k && k < n ==> out[at[k]] == k
+{
+  parallel for i in 0..n owns out[at[i]] ensures out[at[i]] == i {
+    out[at[i]] = i;
+  }
+}
+
+test fn sum_is_the_block_sum() {
+  let a = arr_new(100_000, 0.0);
+  for i in 0..100_000 {
+    a[i] = 1.0 / to_float(i + 1);
+  }
+  var total = 0.0;
+  for b in 0..25 {
+    var s = 0.0;
+    for i in b * 4096..(if b < 24 { (b + 1) * 4096 } else { 100_000 }) {
+      s = s + a[i];
+    }
+    total = total + s;
+  }
+  expect_eq(sum(a), total);  // not "close to": the same bits
+  free(a);
+}
+
+test fn rows_of_a_table() {
+  let start = arr_new(4, 0);
+  start[1] = 2;
+  start[2] = 2;
+  start[3] = 5;
+  let cells = arr_new(6, -1);
+  fill_rows(cells, start);
+  expect_eq(cells[0], 0);
+  expect_eq(cells[1], 0);
+  expect_eq(cells[2], 2);
+  expect_eq(cells[4], 2);
+  expect_eq(cells[5], -1);
+  free(cells);
+  free(start);
+}
+
+// nt triangles over nv vertices.
+fn strip(nt: int, nv: int) -> (idx: arr(u32, 3 * nt))
+  requires 0 <= nt && nt <= 1_000_000 && 0 < nv && nv <= 1_000_000
+  ensures forall k :: 0 <= k && k < 3 * nt ==> idx[k] < nv
+{
+  let idx = arr_new[T = u32](3 * nt, 0);
+  parallel for k in 0..3 * nt owns idx[k] ensures idx[k] < nv {
+    idx[k] = to_u32((k / 3 + k % 3) % nv);
+  }
+  idx
+}
+
+bench fn bench_normals() {
+  let v = arr_new(50_000, vec3f_new(1.0f32, 2.0f32, 3.0f32));
+  let idx = strip(100_000, 50_000);
+  let out = arr_new(100_000, vec3f_zero());
+  normals(v, idx, out);
+  black_box(out[7].x);
+  free(v);
+  free(idx);
+  free(out);
+}
+
+fn main() {
+  let v = arr_new(3, vec3f_zero());
+  v[1] = vec3f_new(1.0f32, 0.0f32, 0.0f32);
+  v[2] = vec3f_new(0.0f32, 1.0f32, 0.0f32);
+  let idx = strip(1, 3);
+  let out = arr_new(1, vec3f_zero());
+  normals(v, idx, out);
+  println(out[0].z);  // 1.0
+  free(v);
+  free(idx);
+  free(out);
+
+  let up = vec3f_new(0.0f32, 2.0f32, 0.0f32);
+  let p = arr_new(1000, particle { pos: vec3f_zero(), vel: up, alive: true });
+  p[7].alive = false;
+  move_all(p, 0.5f32);
+  assert !p[7].alive && p[8].alive;       // by move_all's ensures
+  println(f"{p[7].pos.y} {p[8].pos.y}");  // 0.0 1.0
+  free(p);
+
+  let img = arr_new[T = u8](640 * 480, 0);
+  gradient(img, 640, 480);
+  println(img[2 * 640 + 5]);  // 7
+  free(img);
+
+  let a = arr_new(100_000, 0.5);
+  println(sum(a));  // 50000.0
+  free(a);
+}

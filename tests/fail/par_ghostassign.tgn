@@ -1,0 +1,5 @@
+// expect: 's' is shared by the iterations of a parallel loop
+fn f(a: &arr(int, n)) requires n < 1000 {
+  ghost var s = 0;
+  parallel for i in 1..n owns a[i] { ghost s = s + 1; }
+}

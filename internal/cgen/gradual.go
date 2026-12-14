@@ -17,21 +17,13 @@ import (
 
 // checkC is the support code for failed checks, without the runtime.
 const checkC = `
-static _Noreturn void tl_check_stop(const char *msg) {
-	fflush(stdout);
-	fputs(msg, stderr);
-	exit(4);
-}
+static _Noreturn void tl_check_stop(const char *msg) { tl_stop(4, msg); }
 `
 
 // checkTasks: with the runtime, through tlrt_fatal (flushes the task
-// output buffers, one exit).
+// output buffers, one exit; it does not return, so msg may be a local).
 const checkTasks = `
-static _Noreturn void tl_check_stop(const char *msg) {
-	static char copy[512];
-	snprintf(copy, sizeof copy, "%s", msg);
-	tlrt_fatal(4, copy);
-}
+static _Noreturn void tl_check_stop(const char *msg) { tlrt_fatal(4, msg); }
 `
 
 const checkCommon = `

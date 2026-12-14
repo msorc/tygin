@@ -679,6 +679,12 @@ func (p *parser) decl1() *FnDecl {
 					break
 				}
 			}
+		case d.Extern && p.peek().Kind == Ident && p.peek().Text == "parallel": // a word only here
+			kt := p.next()
+			if d.Parallel {
+				p.fail(kt, "'parallel' is given twice")
+			}
+			d.Parallel, d.ParallelPos = true, kt.Pos
 		default:
 			goto body
 		}
@@ -871,6 +877,17 @@ func (p *parser) clause() Expr {
 	p.noStruct = true
 	defer func() { p.noStruct = saved }()
 	return p.expr()
+}
+
+// owned parses one part of an 'owns' clause: a[i] or a[lo..hi].
+func (p *parser) owned() Expr {
+	e := p.clause()
+	switch e.(type) {
+	case *IndexE, *SliceE:
+		return e
+	}
+	panic(bail{diag.Errorf(e.Info().Pos, "'owns' names an element or a range of an array").
+		Note("write 'owns a[i]' or 'owns a[i * w..(i + 1) * w]'")})
 }
 
 // measures parses the expressions of a 'decreases' clause: one measure,
@@ -1163,10 +1180,15 @@ func (p *parser) block() *BlockE {
 			s.Body = p.block()
 			p.accept(";")
 			b.Stmts = append(b.Stmts, s)
-		case p.is("for"):
+		case p.is("for") || t.Kind == Ident && t.Text == "parallel" && p.peekN(1).Kind == Keyword && p.peekN(1).Text == "for":
 			p.next()
+			s := &ForS{Pos: t.Pos}
+			if t.Text == "parallel" { // a contextual word
+				s.Par = &ParS{Pos: t.Pos}
+				p.next()
+			}
 			name := p.ident("a loop variable name")
-			s := &ForS{Pos: t.Pos, Var: name.Text, VarPos: name.Pos}
+			s.Var, s.VarPos = name.Text, name.Pos
 			pair := p.accept(",")
 			if pair {
 				el := p.ident("the element's name")
@@ -1192,6 +1214,10 @@ func (p *parser) block() *BlockE {
 					s.Var, s.Elem, s.ElemPos = "", name.Text, name.Pos
 				}
 			}
+			if r := p.peek(); s.Par != nil && r.Kind == Ident && (r.Text == "rev" || r.Text == "step") {
+				panic(bail{diag.Errorf(r.Pos, "a parallel loop takes no '%s': its iterations run in any order", r.Text).
+					Note("compute the index in the body and in 'owns', as in 'parallel for i in 0..n owns a[2 * i]'")})
+			}
 			if r := p.peek(); r.Kind == Ident && r.Text == "rev" {
 				p.next()
 				s.Rev = true
@@ -1205,7 +1231,18 @@ func (p *parser) block() *BlockE {
 			}
 			p.noStruct = saved
 			for {
-				if p.accept("invariant") {
+				if w := p.peek(); s.Par != nil && w.Kind == Ident && w.Text == "owns" {
+					p.next()
+					s.Par.Owns = append(s.Par.Owns, p.owned())
+					for p.accept(",") {
+						s.Par.Owns = append(s.Par.Owns, p.owned())
+					}
+				} else if s.Par != nil && p.accept("ensures") {
+					s.Par.Ensures = append(s.Par.Ensures, p.clause())
+				} else if s.Par != nil && p.is("invariant") {
+					panic(bail{diag.Errorf(w.Pos, "a parallel loop has no invariant: its iterations run in any order").
+						Note("say with 'ensures' what one iteration does, as in 'ensures a[%s] == 0'; after the loop it holds for every iteration", name.Text)})
+				} else if p.accept("invariant") {
 					s.Invs = append(s.Invs, p.clause())
 				} else if p.is("decreases") {
 					p.fail(p.peek(), "a 'for' loop needs no 'decreases': it always ends (its measure is the distance of '%s' to the end of the range)", name.Text)

@@ -1,0 +1,5 @@
+// expect: the invariant of 't' speaks of the contents of 'r.xs'
+type t(n) requires (forall k :: 0 <= k && k < n ==> xs[k] >= 0) { xs: arr(int, n), m: arr(int, n) }
+fn f(r: &t(n)) { parallel for i in 0..n owns r.xs[i] { r.xs[i] = 1; } }
+fn g(r: &t(n)) { parallel for i in 0..n owns r.m[i] { r.m[i] = r.xs[i]; } }
+fn h(r: &t(n)) { parallel for i in 0..n owns r.m[i] { r.xs[i] = r.m[i]; } }

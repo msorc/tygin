@@ -1,0 +1,2 @@
+// expect: a parallel loop has no invariant
+fn f(a: &arr(int, n)) { parallel for i in 0..n owns a[i] invariant true { } }

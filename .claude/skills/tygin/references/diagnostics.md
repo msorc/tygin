@@ -271,6 +271,18 @@ error: array index may be out of bounds
 | `... 'f' (called on line N) has no 'ensures' about its result, so the caller knows nothing of it` (a note on a failed proof) | Callers see only contracts, not bodies | Add `ensures` to `f`, or give its result an index (`-> int(x + 1)`) |
 | `'cur.n' is an index of 'cur': it exists only in proofs` (or `list has no fields`) | An enum index used at runtime | Count at runtime with a `var`, or call `length` |
 
+## Parallel loops
+
+| Message | Fix |
+|---|---|
+| `two iterations may own the same cell: 'owns ...'` | The counterexample shows two iterations that collide. Own a smaller part, or state in `requires` why the parts differ (a table that only grows, indices without duplicates); for `y * w` ranges bound `w` from below |
+| `this element of 'a' may belong to another iteration` | Reads count too: to read neighbours write into a second array; for a range, help with `assert y * w + x < (y + 1) * w;` |
+| `'a' cannot be used as a whole here: other iterations are writing their parts of 'a'` | Use only `a[..]` inside the part and `len(a)`; do the call before or after the loop, or write into a second array |
+| `'s' is shared by the iterations of a parallel loop, so none may change it` | An array needs `owns`; a sum needs an element per iteration, added up after the loop |
+| `an iteration may not do what the parallel loop 'ensures'` | Only the iteration's own part is known; `old(a)` is `a` when the loop started |
+| `a parallel loop may only compute, but it calls 'f', which ...` | Move printing, I/O, clocks, random numbers and calls of function values out of the loop; end an `extern fn` that is pure and thread-safe with `parallel` |
+| `a parallel loop cannot own this array: the invariant of 't' speaks of the contents of 'r.xs'` | Fill a plain array in parallel and build the record from it |
+
 ## Runtime messages
 
 | Message | Meaning |

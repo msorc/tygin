@@ -291,7 +291,7 @@ func (ds *desugarer) stmt(s syntax.Stmt, bs *[]tryBind) {
 		s.Hi = ds.hoist(s.Hi, bs)
 		s.Step = ds.hoist(s.Step, bs)
 		ds.loopBody(s.Body)
-		for _, inv := range s.Invs {
+		for _, inv := range s.Clauses() {
 			ds.inLoop(inv)
 		}
 	case *syntax.WhileS:

@@ -1,0 +1,3 @@
+// expect: 'r' is shared by the iterations of a parallel loop
+type t(n) { xs: arr(int, n), count: int }
+fn f(r: &t(n)) { parallel for i in 0..n owns r.xs[i] { r.count = i; } }

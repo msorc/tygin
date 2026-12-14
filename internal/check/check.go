@@ -443,6 +443,9 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 	}
 	errs = append(errs, c.operatorCycles(declared)...)
 	c.hashOperators(prog, declared, guard) // hashagree.go
+	if hard, _ := diag.Split(errs); len(hard) == 0 {
+		errs = append(errs, c.parallelEffects(prog)...) // effects.go
+	}
 	// Instances of generic types become ordinary declarations too (the
 	// C generator orders them by dependency).
 	for _, k := range c.enums.keys() {
@@ -592,6 +595,8 @@ type fstate struct {
 	// clo is set in the body of a closure: names not bound in it are
 	// looked up in the enclosing function and captured (closure.go).
 	clo *closureCtx
+	// par is the parallel loop whose body is being checked (parallel.go).
+	par *parCtx
 }
 
 // MaxErrors caps the errors reported for one declaration.
@@ -805,6 +810,9 @@ func (fs *fstate) look(name string) (sym, bool) {
 		return sym{term: v}, true
 	}
 	if p, ok := strings.CutPrefix(name, "old "); ok {
+		if fs.par != nil {
+			return fs.oldSym(p) // parallel.go
+		}
 		for _, ps := range fs.sig.Params {
 			if a, isArr := ps.Ty.(TyArr); isArr && ps.Name == p && ps.Borrow {
 				rows, grid := gridSym(a.Elem, a.Data, inInstanceOf(fs.sig.Decl))
@@ -1073,6 +1081,10 @@ func (fs *fstate) earlyReturn(s *syntax.ReturnS) {
 	if fs.dead {
 		return
 	}
+	if fs.par != nil {
+		throw(diag.Errorf(s.Pos, "'?' cannot leave the function from a parallel loop: other iterations are running").
+			Note("keep the result of each iteration in an array, and look for an error after the loop"))
+	}
 	if fs.params == nil && len(fs.sig.Params) > 0 {
 		errf(s.Pos, "'?' cannot return early here")
 	}
@@ -1211,7 +1223,7 @@ func walkExpr(e syntax.Expr, f func(syntax.Expr)) {
 				walkExpr(s.Lo, f)
 				walkExpr(s.Hi, f)
 				walkExpr(s.Step, f)
-				for _, inv := range s.Invs {
+				for _, inv := range s.Clauses() {
 					walkExpr(inv, f)
 				}
 				walkExpr(s.Body, f)

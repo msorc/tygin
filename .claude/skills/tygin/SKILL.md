@@ -241,6 +241,18 @@ and `parse_int(t)`, or parse bytes until `read_byte()` is `-1`
   the enum is `list(n)` with `n` its length); `for i in lo..hi rev` runs
   `hi-1` down to `lo` (invariant proved first at `i == hi - 1`; write it
   as "all above `i` done"), `step k` needs `k > 0`.
+- Heavy independent iterations over arrays: `parallel for i in 0..n owns
+  out[i] ensures Q(i) { out[i] = f(a[i]); }` runs them on every core, same
+  bits as the plain loop. `owns` (required) lists cells or ranges
+  (`img[y * w..(y + 1) * w]`, `r.xs[i]`, whole rows `g[y]`), proved in
+  bounds and disjoint between iterations; each iteration may read and
+  write only its own part of those arrays (not `a[i - 1]`, not `f(a)`,
+  only `len(a)`), everything else outside is read-only (no `s = s + ..`:
+  write `part[b]` per block, sum afterwards). No `invariant`, `break`,
+  `?`, `rev`, `step`, printing, I/O, clocks, random, tasks, closures, fn
+  values or `dyn` in the body or its callees; extern fns only if declared
+  `parallel`. `old(a)` there is `a` at the loop's start; after the loop
+  `Q` holds for all `i`.
 - `while c invariant P decreases m { }` for everything else. `m` must be
   `>= 0` and shrink on **every** path that goes on to the next
   iteration: an early exit uses `break`, never a path that leaves the
@@ -452,6 +464,8 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   = "c_symbol"` binds a C function (requires proved, ensures trusted);
   `writes a, b` names the `&arr` params C may change (images, meshes,
   out-params as `&arr(i32, 1)`): contents are forgotten, length kept;
+  a trailing `parallel` (trusted: thread-safe, pure, never waits) lets
+  parallel loops call it;
   `extern type session drop "session_close"` is a linear handle;
   `extern struct vec2 { x: f32, y: f32 }` is a C struct by value
   (copyable; contracts name its fields: `ensures r.quot * d + r.rem == n`, `s.a.x`; `s.n = 3` works through `&s`, and callers keep what they know of fields the function never writes; generic: `extern struct point[T: type] { x: T, y: T }`, `id[T: type] { n: u32 }` for typed ids;

@@ -291,7 +291,7 @@ func walk(e Expr, f func(Expr)) {
 				walk(s.Lo, f)
 				walk(s.Hi, f)
 				walk(s.Step, f)
-				for _, inv := range s.Invs {
+				for _, inv := range s.Clauses() {
 					walk(inv, f)
 				}
 				walk(s.Body, f)

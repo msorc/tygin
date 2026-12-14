@@ -10,19 +10,24 @@ link "m"
 
 extern fn math_c_acosf(x: f32) -> (r: f32)
   ensures is_nan(r) == !(-1.0f32 <= x && x <= 1.0f32)
+  parallel
   = "acosf"
 extern fn math_c_asinf(x: f32) -> (r: f32)
   ensures is_nan(r) == !(-1.0f32 <= x && x <= 1.0f32)
+  parallel
   = "asinf"
 extern fn math_c_atanf(x: f32) -> (r: f32)
   ensures is_nan(r) == is_nan(x)
+  parallel
   = "atanf"
 extern fn math_c_cbrtf(x: f32) -> (r: f32)
   ensures is_nan(r) == is_nan(x)
+  parallel
   = "cbrtf"
 // With a NaN the result is NaN, or inf if the other side is infinite.
 extern fn math_c_hypotf(x: f32, y: f32) -> (r: f32)
   ensures is_nan(x) || is_nan(y) || !is_nan(r)
+  parallel
   = "hypotf"
 
 // math_clampf keeps r in lo..hi (NaN stays NaN).
@@ -98,6 +103,7 @@ extern fn fmodf(x: f32, y: f32) -> (r: f32)
   ensures is_nan(r) || fabs(r) < fabs(y) && fabs(r) <= fabs(x)
   ensures x >= 0.0f32 && !is_nan(r) ==> r >= 0.0f32
   ensures x <= 0.0f32 && !is_nan(r) ==> r <= 0.0f32
+  parallel
 
 // truncf drops the fraction: the nearest integral f32 toward 0.
 fn truncf(x: f32) -> (r: f32)

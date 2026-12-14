@@ -615,7 +615,8 @@ func (a *fileAn) collect(r *rootAn) {
 				body = a.skip(body) + 1
 			}
 			from := in + 1
-			for from < n && !a.isP(from, "{") && !a.isK(from, "invariant") {
+			for from < n && !a.isP(from, "{") && !a.isK(from, "invariant") && !a.isK(from, "ensures") &&
+				!(a.isIdent(from) && a.toks[from].Text == "owns" && a.isIdent(from+1)) {
 				if a.isIdent(from) && (a.toks[from].Text == "rev" || a.toks[from].Text == "step") {
 					claimed[from] = true // contextual words of the loop header
 				}

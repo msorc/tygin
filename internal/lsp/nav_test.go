@@ -259,6 +259,34 @@ fn main() {
 	eq("revealed spec fn", c.refs(uri, at(t, prog, "sq(x", 0, 0), true), "main.tgn:0:15", "main.tgn:3:9", "main.tgn:4:11")
 }
 
+// A parallel loop's counter is bound in its 'owns' and 'ensures' clauses;
+// 'parallel' and 'owns' are no names there, but may be names elsewhere.
+func TestReferencesParallel(t *testing.T) {
+	needZ3(t)
+	const prog = `extern fn c_abs(x: int) -> int parallel = "llabs"
+fn f(a: &arr(int, n), i: int, owns: int) {
+  parallel for i in 0..n owns a[i] ensures a[i] == owns {
+    a[i] = owns;
+  }
+}
+fn main() { let a = arr_new(3, c_abs(1)); f(a, 1, 2); free(a); }
+`
+	dir := t.TempDir()
+	uri := pathToURI(filepath.Join(dir, "main.tgn"))
+	c, _ := startServer(t)
+	c.call("initialize", map[string]any{"capabilities": map[string]any{}})
+	c.open(uri, prog)
+	eq := func(what string, got []string, want ...string) {
+		t.Helper()
+		if strings.Join(got, " ") != strings.Join(want, " ") {
+			t.Errorf("%s: got %v, want %v", what, got, want)
+		}
+	}
+	eq("counter", c.refs(uri, at(t, prog, "i in", 0, 0), true), "main.tgn:2:15", "main.tgn:2:32", "main.tgn:2:45", "main.tgn:3:6")
+	eq("parameter i", c.refs(uri, at(t, prog, "i: int", 0, 0), true), "main.tgn:1:22")
+	eq("a parameter named owns", c.refs(uri, at(t, prog, "owns: int", 0, 0), true), "main.tgn:1:30", "main.tgn:2:51", "main.tgn:3:11")
+}
+
 // Tuple parameters and nested tuple patterns bind plain locals; the
 // implicit indices inside a tuple type are the function's.
 func TestReferencesTuples(t *testing.T) {

@@ -6,7 +6,8 @@
 #
 # Each tests/stress/X.tgn is verified, emitted as C and built four ways:
 # plain -O2, ThreadSanitizer, AddressSanitizer+UBSan, and the poll(2)
-# fallback (-DTLRT_POLL_FALLBACK). Every build runs RUNS times with
+# fallback (-DTLRT_POLL_FALLBACK). Programs with parallel loops are built
+# with -DTL_PAR_EAGER, which makes every loop use the pool. Every build runs RUNS times with
 # TYGIN_WORKERS=1, 2 and the default (all cores), under a timeout, and
 # must print X.out with no sanitizer report and exit with the status in
 # X.code (0 if there is none). TLS programs (TYGIN_TLS in the C) link
@@ -37,6 +38,8 @@ for src in tests/stress/*.tgn; do
   fi
   b="$tmp/$name"
   libs=""
+  # Parallel loops: chunks of one iteration, shared from the start.
+  if grep -q TYGIN_PARALLEL "$b.c"; then libs="-DTL_PAR_EAGER"; fi
   if grep -q TYGIN_TLS "$b.c"; then libs="-lssl -lcrypto"; fi
   $cc -O2 -pthread -w "$b.c" -o "${b}_plain" $libs &&
   $cc -O1 -g -pthread -w -fsanitize=thread "$b.c" -o "${b}_tsan" $libs &&

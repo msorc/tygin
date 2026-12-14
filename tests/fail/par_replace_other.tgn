@@ -1,0 +1,2 @@
+// expect: this element of 'g' may belong to another iteration
+fn f(g: &arr(arr(int), n)) { parallel for i in 1..n owns g[i] { let o = replace(g, i - 1, arr_new(1, 0)); free(o); } }

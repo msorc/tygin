@@ -1,0 +1,5 @@
+// expect: cannot prove: len(g[1]) == 4
+fn f(g: &arr(arr(int), n)) requires n > 2 && len(g[1]) == 4 {
+  parallel for i in 0..n owns g[i] { let o = replace(g, i, arr_new(2, i)); free(o); }
+  assert len(g[1]) == 4;
+}

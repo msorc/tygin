@@ -1,0 +1,4 @@
+// expect: 'owns a[i + 1]' may be outside the array
+fn f(a: &arr(int, n)) requires n < 1000 {
+  parallel for i in 0..n owns a[i + 1] { a[i + 1] = 1; }
+}

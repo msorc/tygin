@@ -1,0 +1,3 @@
+// expect: '?' cannot leave the function from a parallel loop
+fn g(x: int) -> option[int] = None
+fn f(a: &arr(int, n)) -> option[int] { parallel for i in 0..n owns a[i] { a[i] = g(i)?; } None }

@@ -1,0 +1,4 @@
+// expect: this element of 'a' may belong to another iteration
+fn f(a: &arr(int, n)) requires n < 1000 {
+  parallel for i in 1..n owns a[i] { a[i] = a[i - 1]; }
+}

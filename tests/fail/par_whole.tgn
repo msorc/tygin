@@ -1,0 +1,5 @@
+// expect: 'a' cannot be used as a whole here
+fn sum(a: &arr(int, n)) -> int = 0
+fn f(a: &arr(int, n)) requires n < 1000 {
+  parallel for i in 1..n owns a[i] { a[i] = sum(a); }
+}

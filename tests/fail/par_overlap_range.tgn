@@ -1,0 +1,4 @@
+// expect: cannot prove: i + 2 <= other i || other i + 2 <= i
+fn f(a: &arr(int, n)) requires n >= 4 && n < 1000 {
+  parallel for i in 0..n - 2 owns a[i..i + 2] { a[i] = 1; }
+}

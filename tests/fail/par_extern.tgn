@@ -1,0 +1,3 @@
+// expect: calls the extern fn 'c_f', and C code may do anything
+extern fn c_f(x: int) -> int = "abs"
+fn f(a: &arr(int, n)) { parallel for i in 0..n owns a[i] { a[i] = c_f(i); } }

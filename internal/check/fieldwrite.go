@@ -48,6 +48,7 @@ func (fs *fstate) assignField(s *syntax.AssignFieldS) {
 		errf(s.Pos, "erased code (an assert or a lemma argument) cannot write a field: it never runs")
 	}
 	fe := s.Place
+	fs.parWrite(fe.X, s.Pos) // parallel.go
 	root := fs.placeRoot(fe.X, what)
 	pt := fs.borrowAny(fe.X)
 	if hasErr(pt) {

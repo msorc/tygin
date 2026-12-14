@@ -1,0 +1,4 @@
+// expect: two iterations may own the same cell: 'owns a[p[i]]'
+checked fn f(a: &arr(int, n), b: &arr(int, m)) { parallel for i in 0..n owns a[i] { a[i] = b[i]; } }
+checked fn g(a: &arr(int, n), p: &arr(int, n)) { parallel for i in 0..n owns a[p[i]] { a[p[i]] = 0; } }
+fn main() { let a = arr_new(10, 3); let b = arr_new(5, 3); f(a, b); free(a); free(b); }

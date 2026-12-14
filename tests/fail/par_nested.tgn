@@ -1,0 +1,2 @@
+// expect: a parallel loop cannot stand directly inside another one
+fn f(a: &arr(int, n)) { parallel for i in 0..n owns a[i] { parallel for j in 0..n owns a[j] { } } }
