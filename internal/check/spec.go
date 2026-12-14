@@ -58,9 +58,9 @@ func (s *SpecDef) uf(args []static.Term) static.Term {
 }
 
 // specSort is the sort of a spec fn's (or lemma's) parameter or result
-// type: int, bool, a float, a simple enum (its tag, an int), an extern
-// struct with a static value, or the contents of an array of these
-// (arr(Color) is an int array of tags).
+// type: int, bool, a float, a real, a simple enum (its tag, an int), an
+// extern struct with a static value, or the contents of an array. Array
+// elements may be any of these but a real; rows hold ints or tags.
 func (c *checker) specSort(t syntax.TypeExpr, what string) static.Sort {
 	switch t := t.(type) {
 	case *syntax.TInt:
@@ -112,7 +112,9 @@ func (c *checker) specSort(t syntax.TypeExpr, what string) static.Sort {
 			}
 		}
 	}
-	errf(t.TPos(), "%s must be plain 'int', 'bool', 'float', 'f32', 'real', a simple enum, an extern struct without a str field, or 'arr(T)' of one of these (array contents, without a length)", what)
+	throw(diag.Errorf(t.TPos(), "%s must be plain 'int', 'bool', 'float', 'f32', 'real', a simple enum, an extern struct without a str field, or array contents", what).
+		Note("write 'arr(T)' without a length for int, bool, float, f32, a simple enum or such an extern struct").
+		Note("for 'arr(arr(T))', T must be int or a simple enum"))
 	return 0
 }
 

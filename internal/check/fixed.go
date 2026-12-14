@@ -194,6 +194,9 @@ func (fs *fstate) arrNewWidth(e *syntax.CallE) string {
 // arrWant is the expected-type hint (fstate.want) for an array of a
 // fixed-width element type, read by arr_new; "" for other arrays.
 func arrWant(el Elem) string {
+	if el == i128Elem {
+		return "arr(i128)"
+	}
 	if el == u64Elem {
 		return "arr(u64)"
 	}

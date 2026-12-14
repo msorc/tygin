@@ -127,11 +127,20 @@ func TestExamplesVerifyUncached(t *testing.T) {
 		t.Skip(err)
 	}
 	t.Cleanup(s.Close)
-	forFiles(t, "../../examples/*.tgn", func(t *testing.T, path string, _ []byte) {
-		for _, e := range diagsWith(t, path, s) {
-			t.Errorf("%s: %s %s", path, e.Msg, strings.Join(e.Notes, " "))
-		}
-	})
+	// Each file already checks its declarations in parallel. Running
+	// many uncached files at once can exhaust the solver timeout under
+	// CPU contention, even when each proof passes on its own.
+	files, err := filepath.Glob("../../examples/*.tgn")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range files {
+		t.Run(filepath.Base(path), func(t *testing.T) {
+			for _, e := range diagsWith(t, path, s) {
+				t.Errorf("%s: %s %s", path, e.Msg, strings.Join(e.Notes, " "))
+			}
+		})
+	}
 }
 
 // The files of tests/test (run by 'tygin test') have no 'fn main' and

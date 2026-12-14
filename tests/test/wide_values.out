@@ -2,4 +2,5 @@ ok order_and_free
 ok checked_division
 ok containers
 ok shown
-4 passed
+ok array_literals
+5 passed

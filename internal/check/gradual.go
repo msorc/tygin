@@ -169,7 +169,7 @@ func (fs *fstate) gradualBuiltin(e *syntax.CallE) Ty {
 				Note("swap an element with replace(%s, i, v), after testing 'i < len(%s)'", v.Name, v.Name))
 		}
 		i := fs.wantInt(e.Args[1], fs.infer(e.Args[1]))
-		vt := fs.infer(e.Args[2])
+		vt := fs.inferWant(e.Args[2], elemWant(a.Elem))
 		if !hasErr(vt) && !fs.fitsElem(vt, a.Elem, e.Args[2].Info().Pos, "the value") {
 			errf(e.Args[2].Info().Pos, "cannot store %s in an array of %s", shape(vt), elemName(a.Elem))
 		}

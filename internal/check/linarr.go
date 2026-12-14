@@ -260,8 +260,11 @@ func (fs *fstate) elemTagTest(e *syntax.BinE, ie *syntax.IndexE) Ty {
 }
 
 // elemWant is the expected-type hint (fstate.want) for a value stored
-// as an element of type el: the enum or record instance's name.
+// as an element of type el.
 func elemWant(el Elem) string {
+	if el == i128Elem {
+		return "i128"
+	}
 	if el.Kind == syntax.REnum || el.Kind == syntax.RRec || el.Kind == syntax.RFn {
 		return el.Name // a closure stored there gets the element's function type
 	}

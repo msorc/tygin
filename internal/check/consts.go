@@ -423,6 +423,19 @@ func (c *constEnv) call(e *syntax.CallE) (constVal, bool) {
 		errf(e.Pos, "'%s' takes a number, not %s", e.Name, aType(x.name()))
 	}
 	switch e.Name {
+	case "to_i128":
+		if isFloat {
+			throw(diag.Errorf(e.Pos, "to_i128 takes an int or a u64, found %s", x.kind).
+				Note("use to_int first to truncate toward zero"))
+		}
+		if x.wide == "i128" {
+			errf(e.Pos, "to_i128 takes an int or a u64, and this is already an i128")
+		}
+		if x.wide == "" && !x.i.IsInt64() && !x.i.IsUint64() {
+			errf(e.Pos, "%s is too large for an int, and to_i128 takes one; convert the parts instead", x.i)
+		}
+		x.wide = "i128"
+		return x, true
 	case "to_float", "to_f32":
 		w32 := e.Name == "to_f32"
 		if !isFloat {
@@ -442,18 +455,12 @@ func (c *constEnv) call(e *syntax.CallE) (constVal, bool) {
 		}
 		x = constVal{kind: "int", i: i}
 	}
-	switch from := x.wide; {
-	case e.Name == "to_u64":
+	if e.Name == "to_u64" {
 		x.wide = "u64"
 		if !x.i.IsUint64() {
 			errf(e.Pos, "%s is not a u64: the range is 0..%d", x.i, uint64(math.MaxUint64))
 		}
-	case e.Name == "to_i128":
-		x.wide = "i128"
-		if from == "" && !x.i.IsInt64() && !x.i.IsUint64() {
-			errf(e.Pos, "%s is too large for an int, and to_i128 takes one; convert the parts instead", x.i)
-		}
-	default:
+	} else {
 		x.wide = ""
 	}
 	return x, true

@@ -96,7 +96,7 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 		fs.arity(&syntax.CallE{Node: e.Node, Name: e.Name, Args: e.Args}, 2)
 		n := fs.wantInt(e.Args[0], fs.infer(e.Args[0]))
 		fs.prove(static.Bin(">=", n, static.Int(0)), e.Args[0].Info().Pos, "array length may be negative")
-		vt := fs.infer(e.Args[1])
+		vt := fs.inferWant(e.Args[1], w)
 		k, ok := elemOfTy(vt)
 		if isLinear(vt) {
 			return fs.arrNewLinear(e, n, vt) // linarr.go

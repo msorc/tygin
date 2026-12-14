@@ -1,0 +1,2 @@
+// expect: write 'arr(T)' without a length for int, bool, float, f32, a simple enum or such an extern struct
+spec fn bad(a: arr(real)) -> int = 0

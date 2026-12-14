@@ -74,3 +74,18 @@ test fn shown() {
   free(t);
   free(want);
 }
+
+test fn array_literals() {
+  let a = arr_new[T = i128](1, 18446744073709551615);
+  expect_eq(a[0], TWO_64 - 1);
+  a[0] = -18446744073709551615;
+  expect_eq(a[0], 1 - TWO_64);
+  expect(try_set(a, 0, 9223372036854775808));
+  expect_eq(a[0], TWO_64 / 2);
+  let b = arr_push(a, -9223372036854775809);
+  expect_eq(b[1], -TWO_64 / 2 - 1);
+  free(b);
+  let c = arr_push(arr_empty[T = i128](1), 18446744073709551615);
+  expect_eq(c[0], TWO_64 - 1);
+  free(c);
+}

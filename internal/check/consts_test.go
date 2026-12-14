@@ -49,6 +49,8 @@ func TestConstValues(t *testing.T) {
 		{"const X: i16 = -32768", &syntax.IntE{Val: -32768, Type: "i16"}},
 		{"const X: u64 = ~0", &syntax.IntE{Val: -1, Wide: true, Type: "u64"}},
 		{"const X: u64 = ~1 >> 63", &syntax.IntE{Val: 1, Type: "u64"}},
+		{"const Y: u64 = 1 << 63\nconst X = to_i128(Y)", &syntax.IntE{Big: "9223372036854775808", Type: "i128"}},
+		{"const X = to_i128(to_int(1.75))", &syntax.IntE{Val: 1, Type: "i128"}},
 		{"const X = to_i128(3) * -2", &syntax.IntE{Val: -6, Type: "i128"}},
 		{"const X: i128 = 1 << 63", &syntax.IntE{Big: "9223372036854775808", Type: "i128"}},
 		{"const Y: i128 = -4294967296 * 4294967296 * 4\nconst X = Y - 1", &syntax.IntE{Big: "-73786976294838206465", Type: "i128"}},
@@ -94,6 +96,9 @@ func TestConstErrors(t *testing.T) {
 	for decl, want := range map[string]string{
 		"const X = 1 << 64":                          "out of range (0..63)",
 		"const X: u64 = 0 - 1":                       "not a u64",
+		"const X = to_i128(1.75)":                    "to_i128 takes an int or a u64, found float",
+		"const X = to_i128(1.75f32)":                 "to_i128 takes an int or a u64, found f32",
+		"const Y: i128 = 1\nconst X = to_i128(Y)":    "already an i128",
 		"const X = ~to_i128(1)":                      "'~' does not apply to an i128",
 		"const X = to_i128(4294967296 * 4294967296)": "too large for an int",
 		"const X: nat = -1":                          "not a nat",
