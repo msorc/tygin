@@ -1,6 +1,17 @@
-// expect: the value of field 'w' does not match
-extern struct size { w: i32, h: i32 }
-fn widen(s: &size) {
-  s.w = 10;  // an int field is an index: return a new struct instead
+// expect: cannot prove: s.w == 1
+// A function may write the int fields of a '&' struct; the caller then
+// knows them from its 'ensures' only.
+extern struct size {
+  w: i32,
+  h: i32,
 }
-fn main() {}
+fn widen(s: &size) {
+  s.w = 10;
+}
+fn f(s: &size)
+  requires s.w == 1 && s.h == 2
+{
+  widen(s);
+  assert s.h == 2;  // widen never writes h
+  assert s.w == 1;
+}

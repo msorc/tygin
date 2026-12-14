@@ -112,6 +112,10 @@ func (c *checker) recSlots(def *RecDef, visiting map[*RecDef]bool) {
 			def.Decl.Fields[j].Ty = c.resolveType(t)
 			f = def.Decl.Fields[j]
 		}
+		if s, ok := cstructSlot(def.Decl, f.Ty); ok {
+			add(f.Name, s, nil, false) // an int or bool field (cstruct.go)
+			continue
+		}
 		switch t := f.Ty.(type) {
 		case *syntax.TFloat:
 			// A float field: its value (floatslot.go).
@@ -564,9 +568,13 @@ func (c *checker) recBody(def *RecDef, look lookupFn) {
 		seen[f.Name] = true
 		fd := c.elabField(f, look, nil, "record fields")
 		if td.CStruct {
-			c.cstructField(def, f, &fd) // cstruct.go
+			c.cstructField(def, f) // cstruct.go
 		}
+		free := fd.Ty
 		c.slotField(def.Slots, def.Params, &fd, f.Name)
+		if td.CStruct {
+			cstructFacts(def, free, &fd) // cstruct.go
+		}
 		def.Fields = append(def.Fields, fd)
 	}
 }
@@ -654,6 +662,12 @@ func (c *checker) recPartSym(t TyRec, depth int) sym {
 	return s
 }
 
+// scalarSort reports whether s is the sort of a scalar field's value: a
+// slot of any other sort is the contents of an array.
+func scalarSort(s static.Sort) bool {
+	return static.IsFloatSort(s) || s == static.SInt || s == static.SBool
+}
+
 // scalarOf is the static value of an int, a bool or an enum's variant,
 // or nil.
 func scalarOf(t Ty) static.Term {
@@ -714,8 +728,8 @@ func (c *checker) fieldSymsAt(def *RecDef, idx []static.Term, depth int) map[str
 		parts := strings.Split(path, ".")
 		data := idx[def.Slots[path]]
 		var leaf sym
-		if static.IsFloatSort(data.Sort()) {
-			leaf = sym{term: data} // a float field's value (floatslot.go)
+		if scalarSort(data.Sort()) {
+			leaf = sym{term: data} // a scalar field's value (floatslot.go)
 		} else {
 			leaf = sym{arrData: data, arrLen: c.slotLen(def, idx, parts), rows: def.Rows[path]}
 			leaf.grid = leaf.rows && !def.instance && data.Sort().Is2D() // rows.go
@@ -1146,7 +1160,11 @@ func (fs *fstate) setSlots(b *binding, upd map[int]static.Term) {
 	r := b.ty.(TyRec)
 	def := fs.c.recs.at(r.Name)
 	idx := append([]static.Term(nil), r.Idx...)
-	for j, t := range upd {
+	for j := range idx { // in order: the names of fresh terms are in the proof cache's keys
+		t, ok := upd[j]
+		if !ok {
+			continue
+		}
 		if _, isVar := t.(*static.Var); !isVar {
 			nv := fs.fresh(subDisplay(b.name, def.Params[j].Display), t.Sort())
 			nv.Names = def.Params[j].Names
@@ -1489,7 +1507,10 @@ func (fs *fstate) writtenArgs(e *syntax.CallE, callee *Sig, m map[string]static.
 // With rowsOnly (the function writes the record only through elements
 // of its arrays) only the slots of two-dimensional arrays of rows
 // (rows.go) and of arrays of structs (structarr.go) change.
-func (c *checker) recPost(ps *ParamSig, r TyRec, rowsOnly bool) {
+//
+// A scalar slot that d, whose parameter i this is, never writes keeps its
+// value and has no post-state (fieldpaths.go).
+func (c *checker) recPost(ps *ParamSig, r TyRec, rowsOnly bool, d *syntax.FnDecl, i int) {
 	def := c.recs.at(r.Name)
 	if len(def.Paths) == 0 {
 		return
@@ -1507,6 +1528,9 @@ func (c *checker) recPost(ps *ParamSig, r TyRec, rowsOnly bool) {
 	for _, q := range def.Paths {
 		j := def.Slots[q]
 		if rowsOnly && !writtenInside(r.Idx[j].Sort()) {
+			continue
+		}
+		if scalarSort(r.Idx[j].Sort()) && !c.writesSlot(d, i, q) {
 			continue
 		}
 		ps.PostIdx[j] = c.freshVar(ps.Name+"."+q, r.Idx[j].Sort())

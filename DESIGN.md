@@ -1540,17 +1540,16 @@ header would tie the build to include paths and a C parser; declaring
 the members is what the FFI already does for functions.) It is a record
 underneath, with two changes: its values own nothing, so it is copied
 (`TyRec.Copy`; linearity, encapsulation and drops do not apply), and
-the parser gives it one index per int or bool field, named like the
-field, whose field template is that index. That is what makes contracts
-useful at the boundary: `ensures q.quot * d + q.rem == n` speaks about
-a result by its fields, a field read knows its value, and the
-fixed-width ranges become the struct's invariant. The price is the
-indexed-field rule of records: a field of a borrowed struct cannot be
-written, so changes return a new struct, which is the natural style for
-small C value types anyway. Float and `f32` members are slots, as in
-any record (see Floats), so they carry their values and a borrowed
-struct's float field may be written (the Tygin callee's post-state
-reaches the caller; C receives a `const` pointer and writes nothing);
+every int and bool field is a slot, as float fields are in any record
+(see Floats). That is what makes contracts useful at the boundary:
+`ensures q.quot * d + q.rem == n` speaks about a result by its fields, a
+field read knows its value, and the fixed-width ranges, also those of
+nested structs, become the struct's invariant. A Tygin function may
+write any field of a borrowed struct, and its post-state reaches the
+caller; C receives a `const` pointer and writes nothing. Int fields were
+indices of the struct's type at first. Then a borrowed struct's int field
+could not be written, one inside a nested struct was unknown, and a
+function over `T` fields would have worked at float and not at int;
 graphics APIs' C floats are `f32` members, stored as C `float` and
 never promoted. `==` on two of them is the conjunction of the fields'
 equalities (IEEE's for floats, so it is what C computes also for NaN and
@@ -1747,6 +1746,20 @@ A generic whose own contents clauses say `==` was accepted at `T = float`
 while those clauses were dropped there. They are now checked, and fail for
 NaN, with a note that names `same_value`.
 
+**Which fields a call changes** (`check/fieldpaths.go`). A function that
+writes `p.x` used to make its caller forget every float field of `p`. For
+int fields, which could not change before they were slots, that would have
+broken programs that rely on `p.id` after a call. So the write analysis
+collects paths, through calls and to a fixed point, and only the scalar
+slots under a written path get a post-state. It is the one fact about a
+callee that does not come from its contract, like the existing one that
+an array is not written at all: an edit of a body that writes a new field
+can break a caller. Arrays inside a record stay coarse. The analysis is
+syntactic and errs to "written": a call through a function value or a
+field of function type writes everything lent to it. (The older analysis
+of arrays missed calls through a field, so `h.cb(a)` inside a called
+function left `a` "unchanged" for the caller.)
+
 **Arrays of structs.** An element of an `arr(vec3, n)` is one value of a
 solver datatype made per struct, flat: a constructor and a selector for
 each int, bool and float, `pos.x` for a nested one
@@ -1769,8 +1782,7 @@ invariant, which is proved again on a stand-in. Rows lacked that proof:
 `gs[0].cells[0][0] = 2` was accepted against an invariant about that
 entry until this was written.
 
-A struct with a `str`, or with an int inside a nested struct, has parts
-without a term. Tracking the rest would make `same_value(a[0], a[1])` hold
+A struct with a `str` has a part without a term. Tracking the rest would make `same_value(a[0], a[1])` hold
 for structs that differ, so their arrays are not tracked at all.
 
 `==` on two structs stays out of contracts. It would have to be the

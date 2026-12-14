@@ -78,7 +78,7 @@ func (fs *fstate) assignField(s *syntax.AssignFieldS) {
 		return
 	}
 	_, elem := fe.X.(*syntax.IndexE)
-	if !elem && fs.writeFloatSlot(fe, fd, vt, s) { // floatslot.go
+	if !elem && fs.writeSlot(fe, r.Name, fd, vt, s) { // floatslot.go
 		fs.assignElemField(fe, vt, s.Pos) // structarr.go
 		if root != nil {
 			fs.wrote = append(fs.wrote, root)
@@ -95,7 +95,7 @@ func (fs *fstate) assignField(s *syntax.AssignFieldS) {
 		solv = soleParams(def, fd)
 	}
 	if ft, ok := fd.Ty.(TyFloat); ok && ft.Idx != nil {
-		// A float slot the root does not track (writeFloatSlot): like a
+		// A float slot the root does not track (writeSlot): like a
 		// hole, any value may go in.
 		collectVars(ft.Idx, solv)
 	}

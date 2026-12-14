@@ -378,9 +378,7 @@ func (p *parser) externType() *ExternTypeDecl {
 }
 
 // externStruct parses 'extern struct name { field: T, ... }': a C
-// struct passed by value. Each int-like or bool field becomes an index
-// of the same name (int(x) is the field x), so contracts can state facts
-// about fields and every value knows its own (check/cstruct.go).
+// struct passed by value (check/cstruct.go).
 func (p *parser) externStruct() *TypeDecl {
 	t := p.expect("extern")
 	p.next() // struct
@@ -400,7 +398,6 @@ func (p *parser) externStruct() *TypeDecl {
 			if ty.Idx != nil {
 				p.fail(Token{Pos: ty.Pos, Text: "int"}, "a field of an extern struct is a plain C value: write 'int', not an index")
 			}
-			td.Params = append(td.Params, StaticParam{Name: fn.Text, Sort: "int", Pos: fn.Pos})
 		case *TNat, *TU64, *TI128:
 			if u, ok := ty.(*TU64); ok && u.Idx != nil {
 				p.fail(Token{Pos: u.Pos, Text: "u64"}, "a field of an extern struct is a plain C value: write 'u64', not an index")
@@ -408,12 +405,10 @@ func (p *parser) externStruct() *TypeDecl {
 			if w, ok := ty.(*TI128); ok && w.Idx != nil {
 				p.fail(Token{Pos: w.Pos, Text: "i128"}, "a field of an extern struct is a plain C value: write 'i128', not an index")
 			}
-			td.Params = append(td.Params, StaticParam{Name: fn.Text, Sort: "int", Pos: fn.Pos})
 		case *TBool:
 			if ty.Idx != nil {
 				p.fail(Token{Pos: ty.Pos, Text: "bool"}, "a field of an extern struct is a plain C value: write 'bool', not an index")
 			}
-			td.Params = append(td.Params, StaticParam{Name: fn.Text, Sort: "bool", Pos: fn.Pos})
 		}
 		if !p.accept(",") {
 			break

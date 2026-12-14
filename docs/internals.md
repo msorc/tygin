@@ -24,6 +24,7 @@ source ─▶ load   (parse the file and its imports, merge into one program)
 | | `dyn.go` | Trait objects (`dyn Tr`): an opaque linear enum per trait, object safety, packing (`dyn Tr(x)`), method tables, calls that go through a table |
 | | `operators.go` | Operators on extern structs: the `operator` lines, the function for the operands' types, the call an operator stands for (`BinE.Call`), and the recursion an operator would hide |
 | | `real.go` | `real(x)` and the proof-only type `real`: exact values of ints and floats, their operators and errors (the terms are in `internal/static/real.go`) |
+| | `fieldpaths.go` | Which fields of a `&` record a function may write, so that a caller keeps the others |
 | | `structarr.go` | Elements of arrays of extern structs: the struct's sort, `a[k].x` in contracts, writes through an element (the solver side is `internal/static/struct.go`) |
 | | `samevalue.go` | `same_value(a, b)`, the `==` of proofs that holds for NaN, and the note that suggests it |
 | | `u64.go`, `i128.go` | The integer types with a C type of their own: conversions, operators and their range proofs, literals taking the type, wrapping |
@@ -37,7 +38,7 @@ source ─▶ load   (parse the file and its imports, merge into one program)
 | | `binio.go` | `read_bytes`, `write_bytes`, `seek_file`, `file_pos`, `file_size` and the enum `bytes_read(max)`; `builtinWrites` names the built-ins that write an array argument |
 | | `try.go` | The `?` operator: before checking, rewrites each `e?` in tail position into a `match` whose `Ok` arm holds the rest of the function, marks a `?` it cannot rewrite with its error, and checks error types and live linear values at each `?` |
 | | `ffi.go` | Foreign functions: extern types (`TyHandle`), the shape check of `extern fn` signatures (only types with a fixed C form); their bodies are skipped, so `ensures` is trusted |
-| | `cstruct.go` | Extern structs: records with `TyRec.Copy` (copyable, built anywhere) whose int and bool fields are indices of the same name (`s.x` in contracts), field types limited to C members |
+| | `cstruct.go` | Extern structs: records with `TyRec.Copy` (copyable, built anywhere) whose int, bool and float fields are slots (`s.x` in contracts), field types limited to C members |
 | | `callback.go` | Callbacks: the shape check of function-typed extern fn parameters, and the rule that their arguments name top-level functions without `requires` |
 | | `gradual.go` | Gradual verification: `try_get`/`try_set`/`try_div` (the built-in generic enum `maybe[T]`), `proveCheck` (in checked and trusted fns a failed index, divisor or `match` proof marks the node `RTCheck` for a runtime test), the trusted-fn skip of its own contract in `proveWhy` (`fs.contract`, set by `checkReturn`), `assume` |
 | | `float.go` | Floats (`TyFloat`, no index; `W32` for an `f32`): operators on floats, int/float and f32/float mixing errors, floats rejected in static expressions, `to_float`/`to_f32`/`to_int` and the math built-ins |

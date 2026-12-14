@@ -92,10 +92,9 @@ See [Integers](language/overflow.md) and [Floats](language/floats.md).
   but gives no rounding facts about one: before using what `a[3] + b[3]`
   is known to be, write `assert r[3] == a[3] + b[3];`. A record read from an array is known by its
   invariant only (`a[i].x` is fresh per read); so is a struct with a `str`
-  field or an int in a nested struct. Float fields and
-  payloads are tracked, but a function that writes a `&` record leaves
-  its float fields known only through its `ensures` (also fields it
-  never touches), and a generic's own contracts cannot name a field of
+  field. Float fields and
+  payloads are tracked (of the fields a function writes through `&`, the
+  caller knows what its `ensures` says), and a generic's own contracts cannot name a field of
   type `T` (only an instance's can). Quantifiers do not
   range over floats or reals (spec fns and lemmas take both).
   [Reals](language/floats.md#exact-values-real) have no division, no
@@ -229,7 +228,7 @@ See [Records](language/records.md), [Enums](language/enums.md) and
   the value records. Not recorded: a plain field of a record (`id:
   int`), the scalar payloads of an enum in a record's *field*
   (`j.st.code`), the indices of a record in a record's field written
-  without them, the int fields of a struct inside an extern struct, and
+  without them, and
   the inner values of a recursive enum (`l.tail.head`). The range of a
   `nat` or `u8` payload is known in the `match` arm, not from the path
   (`r.code <= 255` in a contract has to be stated). An enum field
@@ -530,9 +529,8 @@ See [Calling C](language/ffi.md).
   cannot say `r == a` there either; they say `same_value(r, a)`.
 - An `extern struct`'s members are trusted to match the C declaration
   (order and types); it cannot hold arrays, unions or pointers other
-  than `str`, its `str` fields carry no facts (each read is some
-  `str`), and the int fields of a nested struct are known only through
-  the nested struct's own indices.
+  than `str`, and its `str` fields carry no facts (each read is some
+  `str`).
 - Callbacks are top-level functions only (no closures: a C function
   pointer has no environment), without `requires`, taking and returning
   only scalars, extern structs and (as user data) a borrowed handle. A

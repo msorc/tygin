@@ -1,0 +1,104 @@
+// Int, bool and float fields of extern structs behave alike: known by
+// name, also inside nested structs, and writable through '&'. A function
+// changes only the fields that it writes.
+extern struct cell {
+  x: int,
+  y: int,
+}
+extern struct seg {
+  a: cell,
+  b: cell,
+  w: u8,
+  on: bool,
+  len: float,
+}
+
+type track {
+  id: int,
+  at: cell,
+  last: seg,
+}
+
+impl track {
+  fn track_new(s: seg) -> (r: track)
+    ensures r.at.x == 0 && r.last.w == s.w
+  = track { id: 1, at: cell { x: 0, y: 0 }, last: s }
+}
+
+fn seg_of(n: u8) -> (r: seg)
+  ensures r.a.x == 1 && r.a.y == 2 && r.b.x == 3 && r.b.y == 4
+  ensures r.w == n && r.on && r.len == 1.5
+= seg { a: cell { x: 1, y: 2 }, b: cell { x: 3, y: 4 }, w: n, on: true, len: 1.5 }
+
+fn zero_x(c: &cell)
+  ensures c.x == 0
+{
+  c.x = 0;
+}
+
+fn set_a(s: &seg, c: cell)
+  ensures s.a.x == c.x && s.a.y == c.y
+{
+  s.a = c;
+}
+
+fn advance(t: &track)
+  ensures t.at.x == 7 && t.last.a.x == 0
+{
+  t.at.x = 7;
+  zero_x(t.last.a);
+}
+
+fn width(s: &seg) -> int(s.w) = s.w
+
+fn apply(f: fn(&cell), c: &cell) {
+  f(c);
+}
+
+test fn through_calls() {
+  var s = seg_of(9);
+  zero_x(s.a);
+  assert s.a.x == 0 && s.a.y == 2 && s.b.x == 3 && s.w == 9 && s.len == 1.5;
+  set_a(s, cell { x: 5, y: 6 });
+  assert s.a.y == 6 && s.b.y == 4 && s.on;
+  for i in 0..3
+    invariant s.w <= 12
+  {
+    s.w = if s.w < 12 { s.w + 1 } else { s.w };
+  }
+  assert s.a.x == 5 && s.b.y == 4;
+  assert 0 <= s.w;
+  expect_eq(width(s), 12);
+  expect_eq(s.a, cell { x: 5, y: 6 });
+  apply(zero_x, s.b);
+  expect_eq(s.b, cell { x: 0, y: 4 });
+}
+
+test fn in_records() {
+  let t = track_new(seg_of(3));
+  advance(t);
+  assert t.at.y == t.at.y && t.last.w == 3;
+  expect_eq(t.last.a.x, 0);
+  expect_eq(t.last.a.y, 2);
+  expect_eq(t.at.x, 7);
+  free(t);
+}
+
+test fn in_arrays() {
+  let a = arr_new(3, seg_of(1));
+  a[1].b.y = 40;
+  zero_x(a[2].a);
+  assert a[1].b.y == 40 && a[0].b.y == 4 && a[2].a.x == 0 && a[1].a.x == 1;
+  let o = Some(a[1]);
+  match o {
+    Some(s) => {
+      assert s.b.y == 40 && s.w == 1;
+    }
+    None => {}
+  }
+  if a[0] == a[1] {
+    assert a[0].b.y == a[1].b.y;
+  }
+  expect(a[0] != a[1]);
+  free(a);
+}

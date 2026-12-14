@@ -1,7 +1,7 @@
 // C structs by value and callbacks (C calling Tygin), against a glue
 // file shaped like a game library's API (ffi_callbacks_glue.c) and the
 // C library's div. An extern struct is a plain copyable value whose int
-// and bool fields are indices, so contracts can talk about them; a
+// and bool fields carry their values, so contracts name them; a
 // callback is a top-level Tygin function passed as a C function pointer.
 link "ffi_callbacks_glue.c"
 

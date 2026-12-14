@@ -1675,13 +1675,14 @@ type tally { name: str, hits: counter }   // records and payloads may hold handl
   float, str, other extern structs). Values are copyable, built and
   read anywhere (`vec2 { x: 1.0f32, y: 2.0f32 }`, `v.x`, `let vec2 { x, y } =
   v;`), held in arrays and `var`s; extern fns take them by value, as
-  `&s` (const pointer) or `&arr(s, n)`, and return them. Each int/bool
-  field is an index, and float/f32 fields carry their values (as in
-  records), so contracts name fields. Elements of `arr(s, n)` too:
+  `&s` (const pointer) or `&arr(s, n)`, and return them. Int, bool and
+  float/f32 fields carry their values, so contracts name fields
+  (`s.a.x` in a nested struct too), and a Tygin fn may write them
+  through `&s`. Elements of `arr(s, n)` too:
   `ensures forall k :: 0 <= k && k < n ==> p[k].x <= wall`, `old(p)[k].x`,
   `same_value(p[k], old(p)[k])` (whole structs; no `==` on them in
   contracts); `p[i].x = v` and `f(p[i])` change only element `i`. Not for
-  structs with a `str` or an int in a nested struct:
+  structs with a `str`:
 
 ```
 extern struct div_t { quot: i32, rem: i32 }

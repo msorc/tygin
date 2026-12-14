@@ -115,9 +115,7 @@ func (c *checker) freshPart(pos diag.Pos, whole, at, field, rec, note string) *d
 		return e
 	}
 	e := diag.Errorf(pos, "'%s' has no static value: the type '%s' does not record what its field '%s' holds (a write may change it)", whole, rec, field[strings.LastIndex(field, ".")+1:])
-	if note == "" && c.isCStruct(rec) {
-		note = fmt.Sprintf("an extern struct records its own int and bool fields, not those of a struct inside it: state the fact about a value of the inner type (a parameter or a result), or about a field of '%s' itself", rec)
-	} else if note == "" {
+	if note == "" {
 		note = fmt.Sprintf("give '%s' an index that the field carries, or state the fact about the value itself, as a parameter or a result", rec)
 	}
 	return e.Note("%s", note)

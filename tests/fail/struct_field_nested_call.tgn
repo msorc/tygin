@@ -1,0 +1,28 @@
+// expect: cannot prove: s.b.y == 3
+// The fields a function writes are followed through its calls.
+extern struct cell {
+  x: int,
+  y: int,
+}
+extern struct seg {
+  a: cell,
+  b: cell,
+}
+fn bump(c: &cell) {
+  c.y = 0;
+}
+fn both(c: &cell) {
+  bump(c);
+}
+fn end(s: &seg) {
+  both(s.b);
+}
+fn f(s: &seg)
+  requires s.b.x == 2 && s.b.y == 3 && s.a.y == 4
+{
+  for i in 0..2 {
+    end(s);
+  }
+  assert s.b.x == 2 && s.a.y == 4;
+  assert s.b.y == 3;
+}

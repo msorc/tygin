@@ -346,8 +346,9 @@ func computeWrites(decls []*syntax.FnDecl, contents bool) map[string][]bool {
 					index[p.Name] = i
 				}
 			}
-			// A call through a local may be through a function value, which
-			// may write every argument it borrows.
+			// A call through a local may be through a function value, and one
+			// through a field ('h.cb(a)') is: either may write every
+			// argument it borrows.
 			locals := syntax.DeclLocals(d)
 			mark := func(name string) {
 				if i, ok := index[name]; ok && !out[baseName(d.Name)][i] {
@@ -378,7 +379,7 @@ func computeWrites(decls []*syntax.FnDecl, contents bool) map[string][]bool {
 					}
 					w := out[x.Name]
 					for j, a := range x.Args {
-						if v := rootVar(a); v != nil && !deep(a) && (j < len(w) && w[j] || locals[x.Name]) {
+						if v := rootVar(a); v != nil && !deep(a) && (x.Field == nil && j < len(w) && w[j] || x.Field != nil || locals[x.Name]) {
 							mark(v.Name)
 						}
 					}
@@ -398,9 +399,9 @@ func (fs *fstate) havoc(b *binding, reassigned bool) {
 }
 
 // havocKeep is havoc, except that a record that is not reassigned keeps
-// the float slots that floats says nothing may write (floatslot.go;
-// floats nil: every slot is forgotten).
-func (fs *fstate) havocKeep(b *binding, reassigned bool, floats *floatWrites) {
+// the scalar slots that ws says nothing may write (floatslot.go; ws nil:
+// every slot is forgotten).
+func (fs *fstate) havocKeep(b *binding, reassigned bool, ws *slotWrites) {
 	if _, poisoned := b.ty.(TyErr); poisoned {
 		return
 	}
@@ -438,8 +439,8 @@ func (fs *fstate) havocKeep(b *binding, reassigned bool, floats *floatWrites) {
 		}
 		for _, q := range def.Paths {
 			j := def.Slots[q]
-			if !reassigned && floats != nil && static.IsFloatSort(idx[j].Sort()) && !floats.may(b.name, q) {
-				continue // a float field the loop never writes
+			if !reassigned && ws != nil && scalarSort(idx[j].Sort()) && !ws.may(b.name, q) {
+				continue // a field the loop never writes
 			}
 			idx[j] = fs.fresh(b.name+"."+q, idx[j].Sort())
 		}
@@ -701,10 +702,10 @@ func (fs *fstate) loopStmt(cond func() static.Term, invs []syntax.Expr, decs []s
 	rw := map[string]bool{}
 	fs.c.rowWritesIn(body, rw)
 	fs.fnValueWritesIn(body, names, rw)
-	flw := fs.floatWritesIn(body)
+	sw := fs.slotWritesIn(body)
 	for _, b := range fs.mutables() {
 		if names[b.name] {
-			fs.havocKeep(b, re[b.name], flw)
+			fs.havocKeep(b, re[b.name], sw)
 			if !re[b.name] {
 				fs.havocFields(b, fw[b.name])
 			}

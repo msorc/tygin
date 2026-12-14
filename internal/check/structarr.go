@@ -12,13 +12,11 @@ import (
 //
 // The contents of an 'arr(vec3, n)' are tracked: an element is one value
 // of the struct's sort (static/struct.go), and a contract names its
-// fields, 'p[k].x'. A read gives a struct whose indices and float slots
-// are the fields of that value, so all that is known of a struct in a
+// fields, 'p[k].x'. A read gives a struct whose slots are the fields of that value, so all that is known of a struct in a
 // variable is known of one read from an array.
 //
-// A struct qualifies when all of it has a static value: no str field, and
-// no int or bool inside a nested struct (those are holes, fresh at each
-// read: recSlots). Otherwise two elements could differ where no term
+// A struct qualifies when all of it has a static value: no str field.
+// Otherwise two elements could differ where no term
 // shows it, and same_value would be wrong. Arrays of other structs stay
 // as arrays of records are: every read is fresh.
 //
@@ -38,7 +36,7 @@ func (c *checker) structSort(name string) (static.Sort, bool) {
 		return 0, false
 	}
 	def := c.recs.at(name)
-	if !c.allStatic(def.Decl, true) {
+	if !c.allStatic(def.Decl) {
 		return 0, false
 	}
 	c.recSlots(def, nil)
@@ -55,9 +53,9 @@ func (c *checker) structSort(name string) (static.Sort, bool) {
 	return s, true
 }
 
-// allStatic reports whether every field of the struct td has an index or
-// a slot: floats, and at the top ints and bools.
-func (c *checker) allStatic(td *syntax.TypeDecl, top bool) bool {
+// allStatic reports whether every field of the struct td has a slot: all
+// but strs.
+func (c *checker) allStatic(td *syntax.TypeDecl) bool {
 	if len(td.Fields) == 0 {
 		return false
 	}
@@ -65,11 +63,8 @@ func (c *checker) allStatic(td *syntax.TypeDecl, top bool) bool {
 		switch t := f.Ty.(type) {
 		case *syntax.TFloat:
 		case *syntax.TInt, *syntax.TNat, *syntax.TU64, *syntax.TI128, *syntax.TBool:
-			if !top {
-				return false
-			}
 		case *syntax.TNamed:
-			if !c.isCStruct(t.Name) || !c.allStatic(c.recs.at(t.Name).Decl, false) {
+			if !c.isCStruct(t.Name) || !c.allStatic(c.recs.at(t.Name).Decl) {
 				return false
 			}
 		default:
@@ -205,7 +200,7 @@ func convElemField(e *syntax.FieldE, look lookupFn, implicit implicitFn) (t stat
 	if v, isVar := ie.Arr.(*syntax.VarE); isVar {
 		if s, found := look(v.Name); found && s.opaque {
 			throwIf(true, diag.Errorf(e.Pos, "'%s' has no static value: the elements of '%s' are not tracked", describe(e), v.Name).
-				Note("contracts name fields of the elements of an extern struct array, when the struct has no str field and no int or bool in a nested struct").
+				Note("contracts name fields of the elements of an extern struct array, when the struct has no str field").
 				Note("an element of an array of records is known by the record's invariant: state the fact there, 'type t requires x >= 0.0 { x: float }'"))
 		}
 	}

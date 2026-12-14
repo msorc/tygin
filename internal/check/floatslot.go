@@ -27,15 +27,15 @@ import (
 // of records is read fresh each time (linarr.go), so 'a[i].x = v' keeps
 // the old rule. Elements of arrays of floats are contents, like ints.
 
-// writeFloatSlot checks the write 'x.f = v' of a float field whose
-// value is a slot of the record bound at the root of the place, and
-// gives the slot v's value. It reports false (nothing done) for any
-// other field.
-func (fs *fstate) writeFloatSlot(fe *syntax.FieldE, fd FieldDef, vt Ty, s *syntax.AssignFieldS) bool {
-	ft, ok := fd.Ty.(TyFloat)
-	if !ok {
-		return false
-	}
+// The int and bool fields of an extern struct are slots in the same way
+// (cstruct.go), so a struct's fields behave alike whatever their types. A
+// record's are not: an int field that no index carries is read fresh.
+
+// writeSlot checks the write 'x.f = v' of a field whose value is a slot of
+// the record bound at the root of the place (a scalar, or a struct, whose
+// fields are), and gives the slots v's values. It reports false (nothing
+// done) for any other field.
+func (fs *fstate) writeSlot(fe *syntax.FieldE, owner string, fd FieldDef, vt Ty, s *syntax.AssignFieldS) bool {
 	var b *binding
 	root, parts := fieldPath(fe)
 	if root != nil {
@@ -53,80 +53,99 @@ func (fs *fstate) writeFloatSlot(fe *syntax.FieldE, fd FieldDef, vt Ty, s *synta
 	if !ok {
 		return false
 	}
-	j, ok := fs.c.recs.at(before.Name).Slots[strings.Join(parts, ".")]
-	if !ok {
-		return false
+	slots, path := fs.c.recs.at(before.Name).Slots, strings.Join(parts, ".")
+	upd := map[int]static.Term{}
+	if ft, isFloat := fd.Ty.(TyFloat); isFloat {
+		j, ok := slots[path]
+		if !ok {
+			return false
+		}
+		upd[j] = fs.wantFloat(s.Val, vt, ft.W32)
+	} else {
+		// The slots of the field in the type that declares it.
+		def := fs.c.recs.at(owner)
+		own := map[string]*static.Var{} // by the path inside the field
+		for q, j := range def.Slots {
+			if q == fd.Name && scalarSort(def.Params[j].S) {
+				own[""] = def.Params[j]
+			} else if rest, ok := strings.CutPrefix(q, fd.Name+"."); ok && fs.c.isCStruct(recName(fd.Ty)) {
+				own[rest] = def.Params[j]
+			}
+		}
+		if len(own) == 0 {
+			return false
+		}
+		var params []*static.Var
+		for _, p := range own {
+			params = append(params, p)
+		}
+		vals := []fieldVal{{fd: fd, val: s.Val, pre: vt}}
+		m := map[string]static.Term{}
+		fs.fillFields(owner, params, m, vals) // the params are the whole of its type
+		fs.proveFields(owner, m, vals, nil)
+		for rest, p := range own {
+			q := path
+			if rest != "" {
+				q += "." + rest
+			}
+			j, ok := slots[q]
+			if !ok {
+				return false
+			}
+			upd[j] = m[p.ID]
+		}
 	}
-	v := fs.wantFloat(s.Val, vt, ft.W32)
-	fs.setSlots(b, map[int]static.Term{j: v})
+	fs.setSlots(b, upd)
 	fs.reprove(b, before, parts, s.Pos)
 	return true
 }
 
-// floatWrites is what a loop body may write of the float fields of the
-// records it changes: per variable, the field paths written ('pos.x')
-// and the places lent to a function that may write them ('pos', or ""
-// for the whole record). A loop forgets a float slot only if one of
-// them is the slot's path or a prefix of it, so a loop that moves
-// 'b.pos.x' keeps what is known about 'b.m'.
-type floatWrites struct {
+// recName is the name of the record type t, or "".
+func recName(t Ty) string {
+	r, _ := t.(TyRec)
+	return r.Name
+}
+
+// slotWrites is what a loop body may write of the scalar fields of the
+// records it changes: per variable, the field paths written ('pos.x') and
+// what the functions it calls write of the places lent to them
+// (fieldpaths.go). A loop that moves 'b.pos.x' keeps what is known about
+// 'b.m'.
+type slotWrites struct {
 	paths map[string][]string
 }
 
 // may reports whether the slot at path q of the variable name may be
 // written.
-func (w *floatWrites) may(name, q string) bool {
+func (w *slotWrites) may(name, q string) bool {
 	for _, p := range w.paths[name] {
-		if p == "" || p == q || strings.HasPrefix(q, p+".") {
+		if covers(p, q) {
 			return true
 		}
 	}
 	return false
 }
 
-// floatWritesIn finds the float-field writes inside e (floatWrites):
-// direct writes 'r.f.g = v', and arguments passed to a function that
-// may write them (dataWrites), to a function value or a function field
-// (which may write anything they borrow). Built-ins never write a
-// record's scalar fields; a place inside an array element is not a
-// slot of the record.
-func (fs *fstate) floatWritesIn(e syntax.Expr) *floatWrites {
-	w := &floatWrites{paths: map[string][]string{}}
-	add := func(x syntax.Expr) {
-		if deepPlace(x) {
-			return
-		}
-		root, parts := fieldPath(x)
-		if root == nil {
-			return
-		}
-		w.paths[root.Name] = append(w.paths[root.Name], strings.Join(parts, "."))
-	}
-	var locals map[string]bool
+// slotWritesIn finds the writes inside e.
+func (fs *fstate) slotWritesIn(e syntax.Expr) *slotWrites {
+	locals := map[string]bool{}
 	if fs.sig != nil && fs.sig.Decl != nil {
-		locals = syntax.DeclLocals(fs.sig.Decl)
+		for n := range syntax.DeclLocals(fs.sig.Decl) {
+			locals[n] = true
+		}
 	}
 	walkExpr(e, func(x syntax.Expr) {
-		switch x := x.(type) {
-		case *syntax.BlockE:
-			for _, s := range x.Stmts {
-				if a, ok := s.(*syntax.AssignFieldS); ok {
-					add(a.Place)
-				}
-			}
-		case *syntax.CallE:
-			ws, known := fs.c.dataWrites[baseName(x.Name)]
-			fnVal := x.Field != nil || locals[x.Name]
-			if b := fs.lookupBinding(x.Name); b != nil {
-				_, isFn := b.ty.(TyFn)
-				fnVal = fnVal || isFn
-			}
-			for j, a := range x.Args {
-				if fnVal || known && j < len(ws) && ws[j] {
-					add(a)
+		if c, ok := x.(*syntax.CallE); ok {
+			if b := fs.lookupBinding(c.Name); b != nil {
+				if _, isFn := b.ty.(TyFn); isFn {
+					locals[c.Name] = true
 				}
 			}
 		}
+	})
+	w := &slotWrites{paths: map[string][]string{}}
+	fs.c.fieldWrites.in(e, locals, func(root, path string) {
+		w.paths[root] = append(w.paths[root], path)
 	})
 	return w
 }

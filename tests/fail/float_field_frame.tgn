@@ -1,6 +1,7 @@
 // expect: assertion may not hold
-// A function that writes a '&' record may change every float field:
-// the caller knows only what its 'ensures' says.
+// A function that writes a float field of a '&' record: the caller knows
+// only what its 'ensures' says of it. Fields that no line of the function
+// writes keep their values.
 type pt {
   x: float,
   y: float,
@@ -21,5 +22,6 @@ fn main() {
   var p = mk(0.0, 2.0);
   nudge(p);
   assert p.y == 2.0;
+  assert p.x == 0.0;
   free(p);
 }

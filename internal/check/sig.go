@@ -1234,9 +1234,9 @@ func (c *checker) elabParam(s *Sig, d *syntax.FnDecl, p syntax.Param, names map[
 	}
 	if r, ok := et.(TyRec); ok && borrow {
 		if c.writesData(d, len(s.Params)) {
-			c.recPost(&ps, r, false)
+			c.recPost(&ps, r, false, d, len(s.Params))
 		} else if c.writes(d, len(s.Params)) {
-			c.recPost(&ps, r, true) // writes into rows only (rows.go)
+			c.recPost(&ps, r, true, d, len(s.Params)) // writes into rows only (rows.go)
 		}
 	}
 	s.Params = append(s.Params, ps)

@@ -50,6 +50,9 @@ type checker struct {
 	// dataWrites[f][i]: f may change the tracked contents of parameter i
 	// (writeSets without the writes into elements, rows.go).
 	dataWrites map[string][]bool
+	// fieldWrites says which fields of its parameters a function may
+	// write (fieldpaths.go).
+	fieldWrites fieldWrites
 	// structSorts holds the static.Sort of each extern struct whose
 	// arrays' contents are tracked (structarr.go).
 	structSorts sync.Map
@@ -270,6 +273,7 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 	}
 	c.writeSets = computeWrites(prog.Decls, false) // after impls get their names
 	c.dataWrites = computeWrites(prog.Decls, true)
+	c.fieldWrites = computeFieldWrites(prog.Decls, c.writeSets)
 	var clauseErrs []*diag.Error
 	for i, d := range prog.Decls {
 		if d.Kind == syntax.KSpec {

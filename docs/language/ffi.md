@@ -303,25 +303,21 @@ In Tygin an extern struct is a plain value, unlike a record:
   field given), reads its fields (`v.x`), takes it apart (`let vec2 { x,
   y } = v;`) and writes a field of a local one (`var w = v; w.x =
   0.5f32;`);
-- each **int and bool field is also an index** of the same name, so a
-  field read knows its value and contracts name fields directly:
-  `requires r.w > 0`, `ensures q.quot * d + q.rem == n`,
-  `fn width(r: &size) -> int(r.w)`, also inside a payload
-  (`ensures o == Some ==> o.value.w > 0` of an `option[size]`). A fixed-width field's range is
-  proved where a value is built and known for every value. Float and
-  `f32` fields carry their values as a record's do
-  ([Floats](floats.md#float-fields-and-payloads)): `ensures v.x >=
-  0.0f32`, `r.hi.x` through a nested struct, and a write `v.x = 1.0f32`
-  even through a `&s` parameter of a Tygin function. `str` fields carry
-  no facts (each read is some `str`). Because every int field is
-  an index, a function cannot change one through a `&s` parameter (as
-  for any indexed record field): take the struct by value and return
-  the new one;
+- each int, bool, float and `f32` field **carries its value**, so a field
+  read knows it and contracts name fields directly: `requires r.w > 0`,
+  `ensures q.quot * d + q.rem == n`, `fn width(r: &size) -> int(r.w)`,
+  `s.a.x` through a nested struct, also inside a payload (`ensures o ==
+  Some ==> o.value.w > 0` of an `option[size]`). A fixed-width field's
+  range is proved where a value is built or the field written, and known
+  for every value. `str` fields carry no facts (each read is some `str`);
+- a Tygin function may write any field of a `&s` parameter (`s.w = 3`,
+  `s.a = c`). Its caller keeps what it knew of the fields that the
+  function, and what it calls, never writes; the others are known from
+  its `ensures`;
 - `print` and `==` work field by field, like a record's, and here the
   checker knows what `==` says: after `if a == b` every pair of int,
   bool and float fields is equal (floats as IEEE compares them, so a
-  struct with a NaN is not equal to itself; of a struct inside it only
-  the float fields are known, as for any read). A struct with a `str`
+  struct with a NaN is not equal to itself), also in a struct inside it. A struct with a `str`
   field has no `==`;
 - it can have [operators](#operators-on-extern-structs): `a + b`,
   `v * 2.0`, `-v`.
@@ -389,7 +385,7 @@ fn main() {
   proves it again.
 - A `spec fn` takes the contents as `p: arr(dot)`.
 - Not tracked, so that each read gives some value: arrays of structs with
-  a `str` field, or with an int or bool field inside a nested struct.
+  a `str` field.
   Elements of arrays of *records* (`type`) are known by the record's
   invariant only.
 

@@ -1,0 +1,12 @@
+// expect: field 'n' is u8 but the value may not fit in 0..255
+extern struct hp {
+  n: u8,
+  on: bool,
+}
+extern struct unit_ {
+  hp: hp,
+  id: int,
+}
+fn heal(u: &unit_, by: u8) {
+  u.hp.n = u.hp.n + by;
+}

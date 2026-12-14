@@ -125,8 +125,8 @@ find them with `tygin check -stability 5 prog.tgn`.
   `float`, `f32` and `real` parameters; floats themselves
   are never indices, lengths or measures. Float fields and payloads
   carry their values (`ensures r.x == a.x + b.x`, `old(p.x)`, record
-  invariants on them; a function writing a `&` record must `ensures`
-  what callers need), and float arrays are known like int arrays (`forall
+  invariants on them; a function must `ensures` what callers need of the
+  fields it writes through `&`; the others they keep), and float arrays are known like int arrays (`forall
   k :: 0 <= k && k < n ==> 0.0 <= a[k] && a[k] <= 1.0`). Code that moves
   floats states `same_value(r[k], a[k])` (proofs only), not `==`, which is
   false for NaN. An `arr(vec3f, n)` is known field by field (`p[k].x`,
@@ -451,7 +451,7 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   out-params as `&arr(i32, 1)`): contents are forgotten, length kept;
   `extern type session drop "session_close"` is a linear handle;
   `extern struct vec2 { x: f32, y: f32 }` is a C struct by value
-  (copyable; int fields are indices: `ensures r.quot * d + r.rem == n`;
+  (copyable; contracts name its fields: `ensures r.quot * d + r.rem == n`, `s.a.x`; `s.n = 3` works through `&s`, and callers keep what they know of fields the function never writes;
   float/f32 fields carry their values like a record's; after `a == b` the
   fields are known equal; `operator + = vec2_add` beside the struct makes
   `a + b` that call);

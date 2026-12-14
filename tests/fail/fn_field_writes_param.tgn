@@ -1,0 +1,18 @@
+// expect: cannot prove: a[0] == 3
+// A function in a record's field may write what it borrows, also when the
+// call is inside another function.
+type handler {
+  cb: fn(&arr(int, 1)),
+}
+impl handler {
+  fn handler_new(cb: fn(&arr(int, 1))) -> handler = handler { cb: cb }
+}
+fn run(h: &handler, a: &arr(int, 1)) {
+  h.cb(a);
+}
+fn f(h: &handler, a: &arr(int, 1))
+  requires a[0] == 3
+{
+  run(h, a);
+  assert a[0] == 3;
+}

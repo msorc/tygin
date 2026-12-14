@@ -9,10 +9,11 @@ package check
 //   - its values own nothing, so they are copied freely: no linearity,
 //     no free, and any function may build one (vec2 { x: 1.0, y: 2.0 })
 //     or take one apart (let vec2 { x, y } = v;);
-//   - every int-like or bool field is also an index of the same name
-//     (the parser declares them), so a field read knows its value and a
-//     contract names a field like an index: 'requires r.w > 0',
-//     'ensures q.quot * d + q.rem == n';
+//   - every int-like or bool field carries its value, as float fields do
+//     in any record: a slot (slots.go, floatslot.go), also through nested
+//     structs. So a field read knows its value, a contract names a field,
+//     'requires r.w > 0', 'ensures q.quot * d + q.rem == n', and a '&'
+//     parameter's field may be written;
 //   - field types are limited to what has one C form: int (int64_t),
 //     nat, u8..i32, u64, bool (C's bool), float (double), f32 (C's
 //     float), str (const char *) and other extern structs, held by
@@ -21,8 +22,7 @@ package check
 //
 // The C layout is the C compiler's for those member types in that order
 // (cgen emits the struct itself), so it matches any C struct declared
-// with the same member types. Float and f32 fields carry their values
-// as slots, like a record's (floatslot.go).
+// with the same member types.
 
 import (
 	"github.com/misha/tygin/internal/diag"
@@ -33,39 +33,52 @@ import (
 // cstructNote lists what an extern struct's fields may be.
 const cstructNote = "an extern struct's fields are int, nat, u8/u16/u32/i8/i16/i32, u64, bool, float, f32, str or another extern struct, the C types of its members in order"
 
-// cstructField checks the type of a field of an extern struct and ties
-// an int or bool field's value to the struct's index of the same name.
-func (c *checker) cstructField(def *RecDef, f syntax.FieldDecl, fd *FieldDef) {
+// cstructSlot is the sort of an int or bool field of an extern struct,
+// whose value is a slot of the struct like a float field's (recSlots).
+// Outside extern structs an int field without an index has no value.
+func cstructSlot(td *syntax.TypeDecl, t syntax.TypeExpr) (static.Sort, bool) {
+	if !td.CStruct {
+		return 0, false
+	}
+	switch t.(type) {
+	case *syntax.TInt, *syntax.TNat, *syntax.TU64, *syntax.TI128:
+		return static.SInt, true
+	case *syntax.TBool:
+		return static.SBool, true
+	}
+	return 0, false
+}
+
+// cstructField checks the type of a field of an extern struct.
+func (c *checker) cstructField(def *RecDef, f syntax.FieldDecl) {
 	switch t := f.Ty.(type) {
-	case *syntax.TInt, *syntax.TNat, *syntax.TU64, *syntax.TBool, *syntax.TI128:
-	case *syntax.TFloat, *syntax.TStr:
+	case *syntax.TInt, *syntax.TNat, *syntax.TU64, *syntax.TBool, *syntax.TI128, *syntax.TFloat, *syntax.TStr:
 		return
 	case *syntax.TNamed:
-		if inner, ok := c.recs.get(t.Name); ok && inner.Decl.CStruct && len(t.Args) == 0 && len(t.TypeArgs) == 0 {
+		if c.isCStruct(t.Name) && len(t.Args) == 0 && len(t.TypeArgs) == 0 {
 			return
 		}
-		throw(diag.Errorf(f.Ty.TPos(), "extern struct '%s' cannot hold a field of type %s", def.Decl.Name, syntax.TypeString(f.Ty)).
-			Note(cstructNote))
-	default:
-		throw(diag.Errorf(f.Ty.TPos(), "extern struct '%s' cannot hold a field of type %s", def.Decl.Name, syntax.TypeString(f.Ty)).
-			Note(cstructNote))
 	}
-	var param *static.Var
-	for _, p := range def.Params {
-		if p.Display == f.Name {
-			param = p
+	throw(diag.Errorf(f.Ty.TPos(), "extern struct '%s' cannot hold a field of type %s", def.Decl.Name, syntax.TypeString(f.Ty)).
+		Note(cstructNote))
+}
+
+// cstructFacts makes the range of a fixed-width field, also of one inside
+// a nested struct, part of the struct's invariant: it is known of every
+// value. free is the field's type before its values became slots.
+func cstructFacts(def *RecDef, free Ty, fd *FieldDef) {
+	m := map[string]static.Term{}
+	if r, ok := free.(TyRec); ok {
+		for i, t := range r.Idx {
+			if v, isVar := t.(*static.Var); isVar {
+				m[v.ID] = fd.Ty.(TyRec).Idx[i]
+			}
 		}
 	}
-	if param == nil || len(fd.Holes) != 1 {
-		errf(f.Pos, "internal error: extern struct field '%s' has no index", f.Name)
-	}
-	m := map[string]static.Term{fd.Holes[0].ID: param}
-	fd.Ty = substTy(fd.Ty, m)
 	for i, h := range fd.Hyps {
 		fd.Hyps[i] = static.Subst(h, m)
-		def.Inv = append(def.Inv, fd.Hyps[i]) // known of every value
+		def.Inv = append(def.Inv, fd.Hyps[i])
 	}
-	fd.Holes = nil
 }
 
 // isCStruct reports whether name is an extern struct.
