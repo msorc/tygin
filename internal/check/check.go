@@ -777,6 +777,8 @@ func (fs *fstate) look(name string) (sym, bool) {
 			return fs.c.recSym(t), true
 		case TyTup:
 			return fs.c.tupSym(t), true
+		case TyStr:
+			return strSym, true
 		case TyErr:
 			// Its 'let' failed. (An int: where a bool is wanted, the error
 			// that follows is dropped as a consequence.)

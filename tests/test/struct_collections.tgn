@@ -24,6 +24,8 @@ test fn vec_of_structs() {
   v.data[0].x = 4.0;
   assert v.data[0].x == 4.0 && v.data[0].y == 2.0;
   expect_eq(vec_replace(v, 0, at(5.0)), at(4.0));
+  expect_eq(vec_find(v, at(5.0)), 0);
+  expect_eq(vec_find(v, at(0.0 / 0.0)), -1);
   let l = vec_last(v);
   assert is_nan(l.x);
   expect(is_nan(l.x));

@@ -501,7 +501,7 @@ fn main() {
 ```
 
 For **other key types** (texts, records; a `map` with float keys does
-not verify at all) and for values other
+not verify at all) and for values (strs, texts, records) other
 than ints, bools, floats, extern structs and simple enums, these clauses say nothing: their
 arrays' contents
 are not tracked, so in those instances of the generic functions the

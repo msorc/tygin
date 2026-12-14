@@ -295,8 +295,9 @@ different layout, and nothing can check that against the C header.
 
 In Tygin an extern struct is a plain value, unlike a record:
 
-- it owns nothing, so it is **copied** freely (`let w = v;` keeps `v`),
-  needs no `free`, can be held in `var`s, arrays (`arr_new(4, v)`),
+- it owns nothing, so it is **copied** freely (`let w = v;` keeps `v`,
+  also when `v` is a borrowed `&vec2` parameter: the copy keeps its
+  value when `v` changes), needs no `free`, can be held in `var`s, arrays (`arr_new(4, v)`),
   enum payloads and type arguments (`option[vec2]`);
 - **any function** builds one (`vec2 { x: 1.0f32, y: 2.0f32 }`, every
   field given), reads its fields (`v.x`), takes it apart (`let vec2 { x,

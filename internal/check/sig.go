@@ -48,7 +48,7 @@ type sym struct {
 	// contents of the array, 'b.book.limits' a nested one (see recSlots).
 	fields map[string]sym
 	// opaque: an array whose contents are not tracked (its elements
-	// are not int or bool); opaqueVal: a value of an archetype type or a whole record.
+	// are not int or bool); opaqueVal: a value of an archetype type, a whole record or a str.
 	// In an instance of a generic, a clause that needs either is
 	// dropped (opaque.go).
 	opaque, opaqueVal bool
@@ -1189,7 +1189,7 @@ func (c *checker) elabParam(s *Sig, d *syntax.FnDecl, p syntax.Param, names map[
 		names[p.Name] = sym{other: "unit"}
 	case *syntax.TStr:
 		et = TyStr{}
-		names[p.Name] = sym{other: "str"}
+		names[p.Name] = strSym
 	case *syntax.TFloat:
 		et = TyFloat{s.Names[p.Name], t.W32}
 	case *syntax.TU64:
@@ -1336,6 +1336,11 @@ func (c *checker) tupleType(t *syntax.TTuple, name string, lenless bool, look lo
 // isInstance reports whether d is an instance of a generic function.
 func isInstance(d *syntax.FnDecl) bool { return d.InstPos != (diag.Pos{}) }
 
+// strSym is the static meaning of a str: it has none, so a clause of a
+// generic that names one is dropped in the instance at T = str
+// (opaque.go).
+var strSym = sym{other: "str", opaqueVal: true}
+
 // retComp elaborates one result component and binds its name (or
 // 'result' for a single unnamed result) for use in 'ensures'.
 func (c *checker) retComp(s *Sig, d *syntax.FnDecl, name string, single bool, rty syntax.TypeExpr,
@@ -1443,6 +1448,7 @@ func (c *checker) retComp(s *Sig, d *syntax.FnDecl, name string, single bool, rt
 	case *syntax.TUnit:
 		return TyUnit{}
 	case *syntax.TStr:
+		bind(strSym)
 		return TyStr{}
 	case *syntax.TFloat:
 		v := addExist(floatSort(t.W32))

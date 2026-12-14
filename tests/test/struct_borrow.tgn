@@ -1,0 +1,63 @@
+// A borrowed extern struct is read in place, and copied where a value is
+// wanted: the copy is a value of its own.
+extern struct pt {
+  x: float,
+  n: int,
+}
+
+fn twice(p: pt) -> (r: float)
+  ensures same_value(r, p.x + p.x)
+= p.x + p.x
+
+fn lent(p: &pt) -> (r: float)
+  ensures same_value(r, p.x + p.x)
+= twice(p)
+
+fn same(p: &pt, q: &pt) -> bool = p == q
+
+// The old value stays in the copies when p changes.
+fn reset(p: &pt) -> (r: pt)
+  ensures p.x == 0.0
+  ensures same_value(r.x, old(p.x)) && r.n == p.n
+{
+  let before = p;
+  var other = p;
+  p.x = 0.0;
+  other.x = 9.0;
+  before
+}
+
+fn fill(a: &arr(pt, n), p: &pt)
+  ensures forall k :: 0 <= k && k < n ==> a[k].n == p.n
+{
+  for i in 0..n
+    invariant forall k :: 0 <= k && k < i ==> a[k].n == p.n
+  {
+    a[i] = p;
+  }
+}
+
+fn getter(p: &pt) -> own fn() -> float {
+  let g: own fn() -> float = || { p.x };
+  g
+}
+
+test fn copies() {
+  let a = arr_new(1, pt { x: 1.5, n: 7 });
+  expect_eq(lent(a[0]), 3.0);
+  let get = getter(a[0]);
+  let r = reset(a[0]);
+  assert r.x == 1.5 && a[0].x == 0.0;
+  expect_eq(r, pt { x: 1.5, n: 7 });
+  expect_eq(a[0], pt { x: 0.0, n: 7 });
+  expect_eq(get(), 1.5);
+  expect(!same(a[0], r));
+  expect(same(r, r));
+  free(get);
+  let b = arr_new(2, r);
+  fill(b, a[0]);
+  assert b[1].n == 7;
+  expect_eq(b[1], pt { x: 0.0, n: 7 });
+  free(a);
+  free(b);
+}

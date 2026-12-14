@@ -1,0 +1,11 @@
+// expect: cannot prove: old(p.x) == 7.0
+// A copy of a borrowed struct keeps the value it had.
+extern struct pt {
+  x: float,
+  n: int,
+}
+fn f(p: &pt) {
+  let before = p;
+  p.x = 7.0;
+  assert before.x == 7.0;
+}

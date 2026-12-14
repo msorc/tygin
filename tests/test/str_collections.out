@@ -1,0 +1,6 @@
+ok vec_of_strs
+ok map_of_strs
+ok hashmap_of_strs
+ok slotmap_of_strs
+ok deque_of_strs
+5 passed

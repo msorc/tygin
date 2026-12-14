@@ -1,0 +1,77 @@
+// The collections hold strs: a str has no static value, so the contracts'
+// clauses about values are dropped at T = str, and sizes stay proved.
+import "std/vec"
+import "std/map"
+import "std/hashmap"
+import "std/slotmap"
+import "std/deque"
+
+test fn vec_of_strs() {
+  var v = vec_new("a");
+  v = vec_push(v, "a");
+  v = vec_push(v, "b");
+  assert v.n == 2;
+  expect_eq(vec_get(v, 0), "a");
+  expect_eq(vec_last(v), "b");
+  vec_set(v, 0, "c");
+  expect_eq(vec_replace(v, 0, "d"), "c");
+  match vec_try_get(v, 0) {
+    Some(y) => expect_eq(y, "d"),
+    None => expect(false),
+  }
+  let (x, w) = vec_pop(v);
+  expect_eq(x, "b");
+  free(w);
+}
+
+test fn map_of_strs() {
+  var m = map_new(0, "");
+  m = map_insert(m, 3, "c");
+  m = map_insert(m, 1, "a");
+  expect_eq(map_get_or(m, 3, "none"), "c");
+  expect_eq(map_get_or(m, 4, "none"), "none");
+  expect_eq(map_val(m, 0), "a");
+  match map_get(m, 1) {
+    Some(x) => expect_eq(x, "a"),
+    None => expect(false),
+  }
+  let (o, m2) = map_put(m, 3, "d");
+  expect(o != None);
+  expect_eq(map_get_or(m2, 3, "none"), "d");
+  let m3 = map_remove(m2, 3);
+  assert !map_in_keys(m3.keys, m3.n, 3);
+  free(m3);
+}
+
+test fn hashmap_of_strs() {
+  var m = hashmap_new(0, "");
+  m = hashmap_insert(m, 3, "c");
+  m = hashmap_insert(m, 4, "d");
+  expect_eq(hashmap_get_or(m, 3, "none"), "c");
+  match hashmap_get(m, 4) {
+    Some(x) => expect_eq(x, "d"),
+    None => expect(false),
+  }
+  free(hashmap_remove(m, 4));
+}
+
+test fn slotmap_of_strs() {
+  let (h, m) = slotmap_insert(slotmap_empty[T = str](), "a");
+  match slotmap_get(m, h) {
+    Some(x) => expect_eq(x, "a"),
+    None => expect(false),
+  }
+  expect(slotmap_set(m, h, "b"));
+  expect_eq(slotmap_len(m), 1);
+  free(m);
+}
+
+test fn deque_of_strs() {
+  var d = deque_new("");
+  d = deque_push_back(d, "a");
+  d = deque_push_front(d, "b");
+  expect_eq(deque_get(d, 1), "a");
+  let (x, e) = deque_pop_back(d);
+  expect_eq(x, "a");
+  free(e);
+}

@@ -229,7 +229,7 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 		}
 		if b.linear() {
 			fs.consumed[b] = e.Pos
-		} else if b.borrowed {
+		} else if b.borrowed && isLinear(b.ty) { // an extern struct behind '&' is copied
 			e := diag.Errorf(e.Pos, "cannot move borrowed %s '%s'", kindWord(b.ty), b.name)
 			fs.borrowNote(e, b)
 			throw(e)

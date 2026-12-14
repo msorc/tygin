@@ -1,0 +1,5 @@
+// expect: 'r' (str) cannot appear in a static expression
+// Outside a generic's instances a clause about a str is an error.
+fn f(a: str) -> (r: str)
+  ensures r == a
+= a

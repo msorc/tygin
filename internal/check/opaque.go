@@ -14,7 +14,7 @@ import (
 // K = Color and nothing at K = float or at the archetype. In an
 // instance, a conjunct of a 'requires', 'ensures', record invariant,
 // loop invariant or 'assert' whose conversion needs such untracked
-// contents (or a value of an archetype type, or a float) is dropped
+// contents (or a value of an archetype type, a str, or a float) is dropped
 // there: it is neither proved nor assumed. So is a lemma call
 // statement (lemmaCall), which only adds facts.
 //
