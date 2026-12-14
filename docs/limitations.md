@@ -438,8 +438,10 @@ See [Collections](language/collections.md),
   of the box centers, not by surface area, and both are rebuilt (or, for
   the tree, refitted) as a whole: no single item can be added or removed.
 - **Exact predicates** (`std/predicates`) take `int` coordinates within
-  limits (`insphere` only ±2^23); there are none for floats, so float
-  input is snapped to a grid first. Proved are the values of the
+  limits (`insphere` only ±2^23). `std/predicates_float` takes floats of a
+  size from 1e-45 to 1e45 (or 0) and gives signs only; its exact path,
+  for values too close to zero for rounded arithmetic, is trusted and
+  tested, not proved. Proved are the values (or signs) of the
   determinants, not their geometric meaning.
 - **Texts are bytes**: `len`/`slice`/`byte_at` count bytes, and UTF-8 is
   `std/utf8` (decoding forward only, no normalization or case mapping, no

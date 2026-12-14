@@ -1916,8 +1916,8 @@ over surface area for this layout; the grid over hashed cells, because
 clamping to a given box keeps rows of cells contiguous and a flat world
 costs no empty layers.
 
-`std/predicates` takes integer coordinates instead of making float
-predicates exact: snapping is one visible rounding, after which every
+`std/predicates` takes integer coordinates, the first choice where a
+program owns its data: snapping is one visible rounding, after which every
 answer is consistent, and the contract is the textbook determinant with
 nothing about rounding. The functions return the `i128` value, not a
 sign, because the value is what callers can reason with (and
@@ -1927,6 +1927,28 @@ into hundreds of monomials and times out, so the differences become
 parameters of a helper, each product gets its bound in a helper's
 `ensures`, and `orient3d_det` is opaque so that `insphere` multiplies it
 as one unknown. Each then takes milliseconds.
+
+`std/predicates_float` is for coordinates that must not move. The usual
+design is kept: floats with an error bound first (the filter), and an
+exact sum of floats (Dekker, Shewchuk) when the bound does not decide. An
+error bound was chosen over interval arithmetic because it needs no
+rounding-mode changes, which C compilers do not respect, costs two or
+three extra operations, and is what the checker can prove. The filter is
+proved for each predicate, underflow included: `pf_add`, `pf_sub` and
+`pf_mul` are the only rounded operations and state their error as a
+multiple of the rounded result; lemmas over reals alone add the errors
+up, always against a computed size (the same formula with absolute
+values), so no step divides or compares two unknown products. The
+constants are 1.35 to 2.1 times the best published ones, which only sends a
+few more inputs to the exact path. The exact path is
+`trusted`: its correctness is a theorem about bits (when the error of a
+sum is itself a float), and the checker knows rounding only by bounds. It
+is kept short, works with plain loops over arrays instead of unrolled
+sums, and is tested alone as well as behind the filter. The limits of a
+coordinate make it exact: 1e-45 is a multiple of 2^-202, so a product of
+five is one of 2^-1010, above the smallest float. They also hold every
+finite f32. Shewchuk's stages of growing precision between the two were left
+out: they matter only on nearly degenerate input.
 
 ## Gradual verification
 

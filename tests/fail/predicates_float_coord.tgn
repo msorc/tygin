@@ -1,0 +1,7 @@
+// expect: precondition of 'orient2d_sign' may not hold
+// A coordinate from outside may be NaN, infinite or too large for an
+// exact answer: test it with float_coord_ok first.
+import "std/predicates_float"
+
+fn left(ax: float, ay: float, bx: float, by: float) -> bool =
+  orient2d_sign(0.0, 0.0, ax, ay, bx, by) > 0

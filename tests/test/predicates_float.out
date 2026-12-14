@@ -1,0 +1,8 @@
+ok orient2d_signs
+ok incircle_signs
+ok orient3d_signs
+ok insphere_signs
+ok filter_answers
+ok segments_and_triangles
+ok coordinates
+7 passed

@@ -964,7 +964,9 @@ proved index. With thousands of triangles or points use `std/bvh` (a tree of box
 neighbours with both. Where a wrong sign breaks the algorithm use
 `std/predicates` on integer coordinates: `examples/delaunay.tgn` keeps
 `forall k :: 0 <= k && k < n ==> coord_in(x[k], INCIRCLE_MAX)` for its
-points and indexes with proved corner numbers.
+points and indexes with proved corner numbers. For floats that must stay
+as they are use `std/predicates_float`: `examples/hull.tgn` keeps its
+points in records with `requires float_coord(x) && float_coord(y)`.
 
 ```tygin
 import "std/vec3"

@@ -9,7 +9,8 @@ rotations; [`std/geom`](#shapes-and-intersection-tests) has rays, boxes
 and intersection tests, and [`std/bvh` and `std/grid3`](#finding-things-a-box-tree-and-a-grid)
 find things among thousands. All have f32 twins. For algorithms that
 break on a wrong sign, [`std/predicates`](#exact-predicates) answers
-exactly, on integer coordinates. They are written in Tygin and verified by
+exactly, on integer coordinates, and
+[`std/predicates_float`](#exact-predicates-on-floats) on floats. They are written in Tygin and verified by
 the checker: each function's contract states what it computes, so code
 built on them can prove facts about positions, directions and
 transforms.
@@ -713,14 +714,77 @@ other way, as their determinants do.
   were compared with Python's integers on random and extreme input.
 - **Snapping moves points**, by at most half a grid step, so it can turn
   a thin triangle over once. Snap first and only then build anything on
-  the points. Exact signs for floats that are not snapped are not in the
-  library.
+  the points. Where the points must stay as they are, use
+  [`std/predicates_float`](#exact-predicates-on-floats).
 - **Your own predicate** of degree 4 or more: give the coordinate
   differences to a helper function with stated bounds, as `incircle` does.
   Over the coordinates themselves the solver runs out of time.
 
 [examples/delaunay.tgn](../../examples/delaunay.tgn) triangulates points
 of a grid, where many lie on one line or on one circle.
+
+### Exact predicates on floats
+
+`std/predicates_float` answers the same questions for `float` coordinates
+as they are, such as an imported file's. It returns the sign (`1`, `0` or
+`-1`) of the exact value, with no rounding anywhere:
+
+```tygin
+import "std/predicates_float"
+
+fn main() {
+  // As floats, (0.3, 0.1 + 0.2) is just above the line y = x.
+  println(orient2d_sign(0.0, 0.0, 1.0, 1.0, 0.3, 0.1 + 0.2));  // 1
+  println(orient2d_sign(0.0, 0.0, 1.0, 1.0, 0.3, 0.3));  // 0
+
+  // A coordinate from outside is tested first: it may be NaN.
+  let x = to_float(read_int()) * 0.1;
+  if float_coord_ok(x) {
+    println(incircle_sign(1.0, 0.0, 0.0, 1.0, -1.0, 0.0, x, 0.0));
+  }
+}
+```
+
+| Function | Result |
+|---|---|
+| `orient2d_sign`, `incircle_sign`, `orient3d_sign`, `insphere_sign` | the sign of the value in the table above, for the same points in the same order |
+| `segments_cross_float`, `point_in_triangle_float` | as `segments_cross` and `point_in_triangle` |
+| `float_coord_ok(x)` | is `x` a coordinate these functions take? Contracts say `float_coord(x)` |
+
+- **Limits**: a coordinate is 0 or of a size from `1e-45` to `1e45`. Every
+  finite f32 is (convert it with `to_float`, which is exact). Inside the
+  limits nothing overflows or is lost below the smallest float.
+- **How it works**: the value is computed with floats, together with a
+  bound on its error. If the value is larger than the bound, its sign is
+  the answer, which is nearly always. Otherwise it is computed again
+  without rounding, as a sum of floats.
+- **The contracts** state the sign over [exact reals](floats.md#exact-values-real):
+  `ensures is_sign(s, orient2d_exact(ax, ay, bx, by, cx, cy))`.
+- **Proved**: that the first step's answer is the sign of the exact value,
+  for every input within the limits, from the rules of rounding; and that
+  all of it is memory safe.
+- **Trusted**: that the second step, which adds without rounding, gives the
+  sign (its four functions are [`trusted fn`](gradual.md)s). It was
+  compared with Python's exact fractions, on its own and as part of the
+  whole, on random, nearly degenerate and extreme input.
+- **Speed**: an answer of the first step takes nanoseconds. One of the
+  second takes much longer (table below), and allocates. Data with very
+  many points exactly on one line or plane is better snapped to a grid for
+  `std/predicates`, whose cost is always the same.
+
+| gcc -O2, one desktop core | Points anywhere | On one line, circle or plane | Exact path, coordinates with 53 random bits |
+|---|---|---|---|
+| `orient2d_sign` | 6 ns | 0.2 µs | 0.2 µs |
+| `incircle_sign` | 17 ns | 0.7 µs | 5 µs |
+| `orient3d_sign` | 16 ns | 0.4 µs | 2 µs |
+| `insphere_sign` | 44 ns | 1.4 µs | 16 µs |
+
+Coordinates of very different sizes make the exact sums longer: an
+`insphere_sign` that mixes 1e-44 and 1e40 took 0.16 ms.
+
+[examples/hull.tgn](../../examples/hull.tgn) finds the hull of points
+computed to be on a line, where a rounded test gets two signs in three
+wrong.
 
 ## Meshes: vertex and index buffers
 

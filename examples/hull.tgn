@@ -1,0 +1,175 @@
+// The convex hull of float points, with the exact predicates of
+// std/predicates_float: the points stay the floats they are, and no sign
+// is a rounded guess.
+//
+// Points computed to lie on one line are, as floats, a hair to one side
+// or the other. A rounded test says "on the line" for some, and gets the
+// side wrong for others, so a hull built on it can leave a point outside.
+// Here the result is right for the floats given.
+import "std/predicates_float"
+
+// Coordinates the predicates can take: every element of an array of
+// points is known to have them, wherever it is read.
+type point requires float_coord(x) && float_coord(y) {
+  x: float,
+  y: float,
+}
+
+impl point {
+  // The point (x, y), with 0.0 for a coordinate that is NaN, infinite,
+  // or too large or small for the predicates.
+  fn point_at(x: float, y: float) -> point =
+    point { x: if float_coord_ok(x) { x } else { 0.0 }, y: if float_coord_ok(y) {
+      y
+    } else {
+      0.0
+    } }
+}
+
+// 1 when c is left of the line from a to b, -1 when right, 0 on it.
+fn turn(a: &point, b: &point, c: &point) -> int =
+  orient2d_sign(a.x, a.y, b.x, b.y, c.x, c.y)
+
+// The same with floats alone.
+fn rounded_turn(a: &point, b: &point, c: &point) -> int {
+  let d = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+  if d > 0.0 { 1 } else if d < 0.0 { -1 } else { 0 }
+}
+
+// The numbers of n points.
+spec fn places(h: arr(int), m: int, n: int) -> bool =
+  forall k :: 0 <= k && k < m ==> 0 <= h[k] && h[k] < n
+
+// Goes over the points from the first to the last, or back, and leaves
+// the corners of the hull below (or above) them in h[base..].
+fn chain(p: &arr(point, n), h: arr(int, m), back: bool) -> (r: arr(int, _))
+  requires places(h, m, n)
+  ensures places(r, len(r), n) && len(r) >= m
+{
+  let base = len(h);
+  var r = h;
+  for k in 0..n invariant places(r, len(r), n) && len(r) >= m {
+    let i = if back { n - 1 - k } else { k };
+    var go = true;
+    while go && len(r) - base >= 2
+      invariant places(r, len(r), n) && len(r) >= m
+      decreases len(r), if go { 1 } else { 0 }
+    {
+      let a = r[len(r) - 2];
+      let b = r[len(r) - 1];
+      if turn(p[a], p[b], p[i]) <= 0 {
+        let (_, rest) = arr_pop(r);
+        r = rest;
+      } else {
+        go = false;
+      }
+    }
+    r = arr_push(r, i);
+  }
+  r
+}
+
+// The corners of the hull, counterclockwise, as places in p. The points
+// are sorted by x, then y, and no two are equal.
+fn hull(p: &arr(point, n)) -> (h: arr(int, _))
+  ensures places(h, len(h), n) && len(h) >= 0
+{
+  let low = chain(p, arr_empty[T = int](8), false);
+  let h = if len(low) > 0 {
+    let (_, rest) = arr_pop(low);  // the last point starts the way back
+    rest
+  } else {
+    low
+  };
+  let both = chain(p, h, true);
+  if len(both) > 1 {
+    let (_, rest) = arr_pop(both);
+    rest
+  } else {
+    both
+  }
+}
+
+// How many points are outside the hull (right of one of its edges)?
+fn outside(p: &arr(point, n), h: &arr(int, m)) -> (c: int)
+  requires places(h, m, n)
+  ensures 0 <= c && c <= n
+{
+  var c = 0;
+  for i in 0..n invariant 0 <= c && c <= i {
+    var out = false;
+    for e in 0..m {
+      let b = h[if e == m - 1 { 0 } else { e + 1 }];
+      if turn(p[h[e]], p[b], p[i]) < 0 {
+        out = true;
+      }
+    }
+    if out {
+      c = c + 1;
+    }
+  }
+  c
+}
+
+// n points computed to be on the line y = x / 3 + 0.1.
+fn on_line(n: nat) -> (p: arr(point, n)) {
+  var p = arr_empty[T = point](n);
+  for i in 0..n invariant len(p) == i {
+    let x = to_float(i) * 0.1;
+    p = arr_push(p, point_at(x, x / 3.0 + 0.1));
+  }
+  p
+}
+
+fn main() {
+  let p = on_line(200);
+  var zero = 0;
+  var wrong = 0;
+  for i in 1..199 invariant 0 <= zero && zero < i && 0 <= wrong && wrong < i {
+    let s = turn(p[0], p[199], p[i]);
+    if s == 0 {
+      zero = zero + 1;
+    }
+    if rounded_turn(p[0], p[199], p[i]) != s {
+      wrong = wrong + 1;
+    }
+  }
+  println(f"of 198 points computed to be on a line, {zero} are");
+  println(f"a rounded test gets {wrong} of them wrong");
+  let h = hull(p);
+  println(f"the hull has {len(h)} corners, {outside(p, h)} points are outside");
+  free(h);
+  free(p);
+}
+
+test fn square() {
+  var p = arr_empty[T = point](5);
+  p = arr_push(p, point_at(0.0, 0.0));
+  p = arr_push(p, point_at(0.0, 1.0));
+  p = arr_push(p, point_at(0.5, 0.5));
+  p = arr_push(p, point_at(1.0, 0.0));
+  p = arr_push(p, point_at(1.0, 1.0));
+  let h = hull(p);
+  expect_eq(len(h), 4);
+  expect_eq(outside(p, h), 0);
+  free(h);
+  free(p);
+}
+
+test fn nearly_a_line() {
+  let p = on_line(300);
+  let h = hull(p);
+  expect_eq(outside(p, h), 0);
+  free(h);
+  free(p);
+}
+
+test fn few_points() {
+  for n in 0..3 {
+    let p = on_line(n);
+    let h = hull(p);
+    expect_eq(len(h), n);
+    free(h);
+    free(p);
+  }
+}

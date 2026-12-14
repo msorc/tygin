@@ -520,7 +520,12 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   cy) > 0` (c left of a b), `incircle(.., dx, dy) > 0` (d inside, a b c
   counterclockwise), `orient3d`, `insphere`, `segments_cross`,
   `point_in_triangle`; i128 results; each needs `coord_in(x,
-  ORIENT2D_MAX)` (`INCIRCLE_MAX`, ..), tested with `coord_ok(x, m)`. See
+  ORIENT2D_MAX)` (`INCIRCLE_MAX`, ..), tested with `coord_ok(x, m)`.
+  Floats that must not move: `std/predicates_float`, `orient2d_sign(ax,
+  ..)` (1, 0, -1; also `incircle_sign`, ..), each coordinate
+  `float_coord(x)`, tested with `float_coord_ok(x)`; keep them in records
+  with that as their invariant, since float array elements carry no facts
+  (`examples/hull.tgn`). See
   [references/patterns.md](references/patterns.md#geometry-vectors-and-matrices).
   A mesh record with `idx: arr(u32, ni)` and `requires (forall k :: 0 <=
   k && k < ni ==> idx[k] < nv)` makes `m.verts[m.idx[k]]` proved.

@@ -1,0 +1,795 @@
+// Exact geometric predicates on float coordinates.
+//
+// The same questions as std/predicates (which side of a line, inside or
+// outside a circle), for coordinates that must stay as they are: an
+// imported CAD file, a mesh that goes back to another tool. The answer
+// is the sign of the exact value for the floats given, never a rounded
+// guess. Where the program owns its data, snapping it to a grid and
+// std/predicates is simpler, and faster on points that really are on one
+// line or plane.
+//
+// Each function first computes with floats and a bound on the error. If
+// the result is larger than the bound, its sign is right: that is proved
+// here, from the rules of rounding. Otherwise the value is computed
+// without rounding, as a sum of floats (Dekker's and Shewchuk's error-free
+// sums and products). That part is trusted, and tested: the functions
+// marked 'trusted' below state a sign that the checker does not prove.
+//
+// A coordinate is 0 or of a size from 1e-45 to 1e45, which every finite
+// f32 is (float_coord; test input with float_coord_ok). Inside these
+// limits nothing overflows, and no product is lost below the smallest
+// float. An f32 converts exactly with to_float.
+//
+// Names that start with 'pf_' are parts of these functions.
+
+// x is 0, or neither too large nor too small.
+spec fn float_coord(x: float) -> bool =
+  x == 0.0 || 1.0e-45 <= x && x <= 1.0e45 || -1.0e45 <= x && x <= -1.0e-45
+
+fn float_coord_ok(x: float) -> (b: bool)
+  ensures b == float_coord(x)
+= x == 0.0 || 1.0e-45 <= x && x <= 1.0e45 || -1.0e45 <= x && x <= -1.0e-45
+
+// s is the sign of v: 1, 0 or -1.
+spec fn is_sign(s: int, v: real) -> bool =
+  s == 1 && v > 0.0 || s == 0 && v == 0.0 || s == -1 && v < 0.0
+
+// ---- the exact values ----
+
+// The determinants, over the reals. As in std/predicates, orient2d takes
+// the points and the others coordinates relative to the last point.
+spec fn orient2d_real(ax: real, ay: real, bx: real, by: real, cx: real, cy: real) -> real =
+  (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+
+opaque spec fn incircle_real(ax: real, ay: real, bx: real, by: real, cx: real, cy: real) -> real =
+  (ax * ax + ay * ay) * (bx * cy - by * cx)
+    + (bx * bx + by * by) * (cx * ay - cy * ax)
+    + (cx * cx + cy * cy) * (ax * by - ay * bx)
+
+opaque spec fn orient3d_real(ax: real, ay: real, az: real, bx: real, by: real, bz: real, cx: real, cy: real, cz: real) -> real =
+  ax * (by * cz - bz * cy) + bx * (cy * az - cz * ay) + cx * (ay * bz - az * by)
+
+opaque spec fn insphere_real(ax: real, ay: real, az: real, bx: real, by: real, bz: real, cx: real, cy: real, cz: real, dx: real, dy: real, dz: real) -> real =
+  (dx * dx + dy * dy + dz * dz) * orient3d_real(ax, ay, az, bx, by, bz, cx, cy, cz)
+    - (cx * cx + cy * cy + cz * cz) * orient3d_real(dx, dy, dz, ax, ay, az, bx, by, bz)
+    + (bx * bx + by * by + bz * bz) * orient3d_real(cx, cy, cz, dx, dy, dz, ax, ay, az)
+    - (ax * ax + ay * ay + az * az) * orient3d_real(bx, by, bz, cx, cy, cz, dx, dy, dz)
+
+// The same for floats, by their points.
+spec fn orient2d_exact(ax: float, ay: float, bx: float, by: float, cx: float, cy: float) -> real =
+  orient2d_real(real(ax), real(ay), real(bx), real(by), real(cx), real(cy))
+
+spec fn incircle_exact(ax: float, ay: float, bx: float, by: float, cx: float, cy: float, dx: float, dy: float) -> real =
+  incircle_real(real(ax) - real(dx), real(ay) - real(dy), real(bx) - real(dx), real(by) - real(dy), real(cx) - real(dx), real(cy) - real(dy))
+
+spec fn orient3d_exact(ax: float, ay: float, az: float, bx: float, by: float, bz: float, cx: float, cy: float, cz: float, dx: float, dy: float, dz: float) -> real =
+  orient3d_real(real(ax) - real(dx), real(ay) - real(dy), real(az) - real(dz), real(bx) - real(dx), real(by) - real(dy), real(bz) - real(dz), real(cx) - real(dx), real(cy) - real(dy), real(cz) - real(dz))
+
+spec fn insphere_exact(ax: float, ay: float, az: float, bx: float, by: float, bz: float, cx: float, cy: float, cz: float, dx: float, dy: float, dz: float, ex: float, ey: float, ez: float) -> real =
+  insphere_real(real(ax) - real(ex), real(ay) - real(ey), real(az) - real(ez), real(bx) - real(ex), real(by) - real(ey), real(bz) - real(ez), real(cx) - real(ex), real(cy) - real(ey), real(cz) - real(ez), real(dx) - real(ex), real(dy) - real(ey), real(dz) - real(ez))
+
+// ---- the predicates ----
+
+// 1 when a, b, c turn counterclockwise (c is left of the line from a to
+// b), -1 when they turn clockwise, 0 when they are on one line.
+fn orient2d_sign(ax: float, ay: float, bx: float, by: float, cx: float, cy: float) -> (s: int)
+  requires float_coord(ax) && float_coord(ay) && float_coord(bx) && float_coord(by)
+  requires float_coord(cx) && float_coord(cy)
+  ensures is_sign(s, orient2d_exact(ax, ay, bx, by, cx, cy))
+{
+  let s = pf_orient2d(ax, ay, bx, by, cx, cy);
+  if s != 0 { s } else { pf_orient2d_exact(ax, ay, bx, by, cx, cy) }
+}
+
+// p is in the box with corners a and b.
+spec fn in_box_float(ax: float, ay: float, bx: float, by: float, px: float, py: float) -> bool =
+  (ax <= px && px <= bx || bx <= px && px <= ax)
+    && (ay <= py && py <= by || by <= py && py <= ay)
+
+fn pf_box(ax: float, ay: float, bx: float, by: float, px: float, py: float) -> (b: bool)
+  ensures b == in_box_float(ax, ay, bx, by, px, py)
+= (ax <= px && px <= bx || bx <= px && px <= ax) && (ay <= py && py <= by || by <= py && py <= ay)
+
+// p is on the segment from a to b, ends included.
+spec fn on_segment_float(ax: float, ay: float, bx: float, by: float, px: float, py: float) -> bool =
+  orient2d_exact(ax, ay, bx, by, px, py) == 0.0
+    && in_box_float(ax, ay, bx, by, px, py)
+
+spec fn opposite_real(x: real, y: real) -> bool =
+  x < 0.0 && y > 0.0 || x > 0.0 && y < 0.0
+
+// Do the segments a b and c d share a point? Ends count, and so do
+// segments that overlap along one line.
+fn segments_cross_float(ax: float, ay: float, bx: float, by: float, cx: float, cy: float, dx: float, dy: float) -> (r: bool)
+  requires float_coord(ax) && float_coord(ay) && float_coord(bx) && float_coord(by)
+  requires float_coord(cx) && float_coord(cy) && float_coord(dx) && float_coord(dy)
+  ensures r == (opposite_real(orient2d_exact(ax, ay, bx, by, cx, cy), orient2d_exact(ax, ay, bx, by, dx, dy)) && opposite_real(orient2d_exact(cx, cy, dx, dy, ax, ay), orient2d_exact(cx, cy, dx, dy, bx, by)) || on_segment_float(ax, ay, bx, by, cx, cy) || on_segment_float(ax, ay, bx, by, dx, dy) || on_segment_float(cx, cy, dx, dy, ax, ay) || on_segment_float(cx, cy, dx, dy, bx, by))
+{
+  let c = orient2d_sign(ax, ay, bx, by, cx, cy);
+  let d = orient2d_sign(ax, ay, bx, by, dx, dy);
+  let a = orient2d_sign(cx, cy, dx, dy, ax, ay);
+  let b = orient2d_sign(cx, cy, dx, dy, bx, by);
+  (c < 0 && d > 0 || c > 0 && d < 0) && (a < 0 && b > 0 || a > 0 && b < 0)
+    || c == 0 && pf_box(ax, ay, bx, by, cx, cy)
+    || d == 0 && pf_box(ax, ay, bx, by, dx, dy)
+    || a == 0 && pf_box(cx, cy, dx, dy, ax, ay)
+    || b == 0 && pf_box(cx, cy, dx, dy, bx, by)
+}
+
+// Is p in the triangle a b c, its edges included? The corners may turn
+// either way. A triangle without area is the segment it covers.
+fn point_in_triangle_float(px: float, py: float, ax: float, ay: float, bx: float, by: float, cx: float, cy: float) -> (r: bool)
+  requires float_coord(px) && float_coord(py) && float_coord(ax) && float_coord(ay)
+  requires float_coord(bx) && float_coord(by) && float_coord(cx) && float_coord(cy)
+  ensures orient2d_exact(ax, ay, bx, by, cx, cy) > 0.0 ==> r == (orient2d_exact(ax, ay, bx, by, px, py) >= 0.0 && orient2d_exact(bx, by, cx, cy, px, py) >= 0.0 && orient2d_exact(cx, cy, ax, ay, px, py) >= 0.0)
+  ensures orient2d_exact(ax, ay, bx, by, cx, cy) < 0.0 ==> r == (orient2d_exact(ax, ay, bx, by, px, py) <= 0.0 && orient2d_exact(bx, by, cx, cy, px, py) <= 0.0 && orient2d_exact(cx, cy, ax, ay, px, py) <= 0.0)
+  ensures orient2d_exact(ax, ay, bx, by, cx, cy) == 0.0 ==> r == (on_segment_float(ax, ay, bx, by, px, py) || on_segment_float(bx, by, cx, cy, px, py) || on_segment_float(cx, cy, ax, ay, px, py))
+{
+  let area = orient2d_sign(ax, ay, bx, by, cx, cy);
+  let ab = orient2d_sign(ax, ay, bx, by, px, py);
+  let bc = orient2d_sign(bx, by, cx, cy, px, py);
+  let ca = orient2d_sign(cx, cy, ax, ay, px, py);
+  if area > 0 {
+    ab >= 0 && bc >= 0 && ca >= 0
+  } else if area < 0 {
+    ab <= 0 && bc <= 0 && ca <= 0
+  } else {
+    ab == 0 && pf_box(ax, ay, bx, by, px, py)
+      || bc == 0 && pf_box(bx, by, cx, cy, px, py)
+      || ca == 0 && pf_box(cx, cy, ax, ay, px, py)
+  }
+}
+
+// Where is d to the circle through a, b, c? 1 inside, -1 outside, 0 on
+// it, when a, b, c turn counterclockwise; the other sign when they turn
+// clockwise.
+fn incircle_sign(ax: float, ay: float, bx: float, by: float, cx: float, cy: float, dx: float, dy: float) -> (s: int)
+  requires float_coord(ax) && float_coord(ay) && float_coord(bx) && float_coord(by)
+  requires float_coord(cx) && float_coord(cy) && float_coord(dx) && float_coord(dy)
+  ensures is_sign(s, incircle_exact(ax, ay, bx, by, cx, cy, dx, dy))
+{
+  let s = pf_incircle(ax, ay, bx, by, cx, cy, dx, dy);
+  if s != 0 { s } else { pf_incircle_exact(ax, ay, bx, by, cx, cy, dx, dy) }
+}
+
+// 1 when d is below the plane through a, b, c, where 'above' is the side
+// from which a, b, c turn counterclockwise; -1 above it, 0 on it.
+fn orient3d_sign(ax: float, ay: float, az: float, bx: float, by: float, bz: float, cx: float, cy: float, cz: float, dx: float, dy: float, dz: float) -> (s: int)
+  requires float_coord(ax) && float_coord(ay) && float_coord(az) && float_coord(bx)
+  requires float_coord(by) && float_coord(bz) && float_coord(cx) && float_coord(cy)
+  requires float_coord(cz) && float_coord(dx) && float_coord(dy) && float_coord(dz)
+  ensures is_sign(s, orient3d_exact(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz))
+{
+  let s = pf_orient3d(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz);
+  if s != 0 {
+    s
+  } else {
+    pf_orient3d_exact(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz)
+  }
+}
+
+// Where is e to the sphere through a, b, c, d? 1 inside, -1 outside, 0 on
+// it, when orient3d_sign(a, b, c, d) is 1; the other sign when it is -1.
+fn insphere_sign(ax: float, ay: float, az: float, bx: float, by: float, bz: float, cx: float, cy: float, cz: float, dx: float, dy: float, dz: float, ex: float, ey: float, ez: float) -> (s: int)
+  requires float_coord(ax) && float_coord(ay) && float_coord(az) && float_coord(bx)
+  requires float_coord(by) && float_coord(bz) && float_coord(cx) && float_coord(cy)
+  requires float_coord(cz) && float_coord(dx) && float_coord(dy) && float_coord(dz)
+  requires float_coord(ex) && float_coord(ey) && float_coord(ez)
+  ensures is_sign(s, insphere_exact(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, ex, ey, ez))
+{
+  let s = pf_insphere(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, ex, ey, ez);
+  if s != 0 {
+    s
+  } else {
+    pf_insphere_exact(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, ex, ey, ez)
+  }
+}
+
+// ---- the filter ----
+
+// What the proofs below do: pf_add, pf_sub and pf_mul are the only
+// rounded operations, and state their error. Each larger value comes with
+// a float that bounds its size, and the lemmas, which are about reals
+// alone, add the errors up as a multiple of that size.
+
+spec fn pf_abs(x: real) -> real = if x < 0.0 { -x } else { x }
+
+// r is within e of x.
+spec fn pf_near(r: real, x: real, e: real) -> bool = -e <= r - x && r - x <= e
+
+fn pf_add(a: float, b: float) -> (r: float)
+  requires is_finite(a) && is_finite(b) && pf_abs(real(a)) <= 1.0e300 && pf_abs(real(b)) <= 1.0e300
+  ensures is_finite(r) && pf_near(real(r), real(a) + real(b), 1.12e-16 * pf_abs(real(r)))
+= a + b
+
+fn pf_sub(a: float, b: float) -> (r: float)
+  requires is_finite(a) && is_finite(b) && pf_abs(real(a)) <= 1.0e300 && pf_abs(real(b)) <= 1.0e300
+  ensures is_finite(r) && pf_near(real(r), real(a) - real(b), 1.12e-16 * pf_abs(real(r)))
+= a - b
+
+fn pf_mul(a: float, b: float) -> (r: float)
+  requires is_finite(a) && is_finite(b) && pf_abs(real(a) * real(b)) <= 1.0e300
+  ensures is_finite(r) && pf_near(real(r), real(a) * real(b), 1.12e-16 * pf_abs(real(r)) + 1.0e-320)
+  ensures a >= 0.0 && b >= 0.0 || a <= 0.0 && b <= 0.0 ==> r >= 0.0
+= a * b
+
+lemma pf_mul_le(x: real, y: real, a: real, b: real)
+  requires pf_abs(x) <= a && pf_abs(y) <= b
+  ensures pf_abs(x * y) <= a * b
+{
+}
+
+// The error of a product of two values that are off by e and f, where a
+// bounds x and b bounds Y.
+lemma pf_mul_err(x: real, X: real, e: real, y: real, Y: real, f: real, a: real, b: real)
+  requires pf_near(x, X, e) && pf_near(y, Y, f) && pf_abs(x) <= a && pf_abs(Y) <= b
+  ensures pf_near(x * y, X * Y, a * f + b * e)
+{
+  pf_mul_le(x, y - Y, a, f);
+  pf_mul_le(Y, x - X, b, e);
+}
+
+lemma pf_abs_mul(x: real, y: real)
+  ensures pf_abs(x * y) == pf_abs(x) * pf_abs(y)
+{
+}
+
+// The product p of two differences x and y.
+lemma pf_prod_err(p: real, x: real, X: real, y: real, Y: real)
+  requires pf_near(x, X, 1.12e-16 * pf_abs(x)) && pf_near(y, Y, 1.12e-16 * pf_abs(y))
+  requires pf_near(p, x * y, 1.12e-16 * pf_abs(p) + 1.0e-320)
+  ensures pf_near(p, X * Y, 3.4e-16 * pf_abs(p) + 1.0e-319)
+{
+  pf_mul_err(x, X, 1.12e-16 * pf_abs(x), y, Y, 1.12e-16 * pf_abs(y), pf_abs(x), 1.0001 * pf_abs(y));
+  pf_abs_mul(x, y);
+}
+
+// (a - b) * (c - d).
+fn pf_prod(a: float, b: float, c: float, d: float) -> (p: float)
+  requires float_coord(a) && float_coord(b) && float_coord(c) && float_coord(d)
+  ensures is_finite(p) && pf_abs(real(p)) <= 5.0e90
+  ensures pf_near(real(p), (real(a) - real(b)) * (real(c) - real(d)), 3.4e-16 * pf_abs(real(p)) + 1.0e-319)
+  ensures a == c && b == d ==> p >= 0.0
+{
+  let x = pf_sub(a, b);
+  let y = pf_sub(c, d);
+  pf_mul_le(real(x), real(y), 2.1e45, 2.1e45);
+  let p = pf_mul(x, y);
+  pf_prod_err(real(p), real(x), real(a) - real(b), real(y), real(c) - real(d));
+  p
+}
+
+// The sign of d where it is larger than k * n, else 0.
+fn pf_decide(d: float, n: float, k: float) -> (s: int)
+  requires is_finite(d) && is_finite(n) && 0.0 <= k && k <= 1.0e-10 && 0.0 <= n && n <= 1.0e300
+  ensures -1 <= s && s <= 1
+  ensures s == 1 ==> real(d) > real(k) * real(n) * 0.999 + 1.0e-100
+  ensures s == -1 ==> -real(d) > real(k) * real(n) * 0.999 + 1.0e-100
+{
+  pf_mul_le(real(k), real(n), 1.0e-10, 1.0e300);
+  let e = pf_add(pf_mul(k, n), 1.1e-100);
+  if d > e { 1 } else if d < -e { -1 } else { 0 }
+}
+
+fn pf_orient2d(ax: float, ay: float, bx: float, by: float, cx: float, cy: float) -> (s: int)
+  requires float_coord(ax) && float_coord(ay) && float_coord(bx)
+  requires float_coord(by) && float_coord(cx) && float_coord(cy)
+  ensures -1 <= s && s <= 1
+  ensures s == 1 ==> orient2d_exact(ax, ay, bx, by, cx, cy) > 0.0
+  ensures s == -1 ==> orient2d_exact(ax, ay, bx, by, cx, cy) < 0.0
+{
+  let l = pf_prod(bx, ax, cy, ay);
+  let r = pf_prod(by, ay, cx, ax);
+  let d = pf_sub(l, r);
+  let n = pf_add(fabs(l), fabs(r));
+  pf_minor_err(real(d), real(n), real(l), (real(bx) - real(ax)) * (real(cy) - real(ay)), real(r), (real(by) - real(ay)) * (real(cx) - real(ax)));
+  pf_decide(d, n, 4.7e-16)
+}
+
+// A minor p - q of two products, r, and its size m.
+lemma pf_minor_err(r: real, m: real, p: real, P: real, q: real, Q: real)
+  requires pf_near(p, P, 3.4e-16 * pf_abs(p) + 1.0e-319) && pf_near(q, Q, 3.4e-16 * pf_abs(q) + 1.0e-319)
+  requires pf_near(r, p - q, 1.12e-16 * pf_abs(r)) && pf_near(m, pf_abs(p) + pf_abs(q), 1.12e-16 * pf_abs(m))
+  ensures m >= 0.0 && pf_abs(r) <= 1.0001 * m && pf_near(r, P - Q, 4.6e-16 * m + 1.0e-318)
+{
+}
+
+// The size of a lift: x^2 + y^2, or x^2 + y^2 + z^2.
+lemma pf_lift_err(l: real, p: real, P: real, q: real, Q: real)
+  requires 0.0 <= p && 0.0 <= q && pf_near(p, P, 4.6e-16 * p + 5.0e-319) && pf_near(q, Q, 3.4e-16 * q + 1.0e-319)
+  requires pf_near(l, p + q, 1.12e-16 * pf_abs(l))
+  ensures 0.0 <= l && pf_near(l, P + Q, 5.8e-16 * l + 1.0e-318)
+  ensures pf_near(p, P, 3.4e-16 * p + 1.0e-319) ==> pf_near(l, P + Q, 4.6e-16 * l + 5.0e-319)
+{
+}
+
+// The product t of a lift (or a difference) l and a minor r of size m,
+// and its size n.
+lemma pf_term_err(t: real, n: real, l: real, L: real, r: real, R: real, m: real)
+  requires pf_abs(l) <= 1.0e92 && 0.0 <= m && m <= 1.0e92 && pf_abs(r) <= 1.0001 * m
+  requires pf_near(l, L, 5.8e-16 * pf_abs(l) + 1.0e-318) && pf_near(r, R, 4.6e-16 * m + 1.0e-318)
+  requires pf_near(t, l * r, 1.12e-16 * pf_abs(t) + 1.0e-320) && pf_near(n, pf_abs(l) * m, 1.12e-16 * pf_abs(n) + 1.0e-320)
+  ensures pf_near(t, L * R, 1.2e-15 * pf_abs(n) + 1.0e-220)
+  ensures pf_abs(t) <= 1.001 * pf_abs(n) + 1.0e-220
+{
+  pf_mul_le(l, r, pf_abs(l), 1.0001 * m);
+  pf_mul_err(l, L, 5.8e-16 * pf_abs(l) + 1.0e-318, r, R, 4.6e-16 * m + 1.0e-318, pf_abs(l), 1.0002 * m + 1.0e-317);
+}
+
+// A sum s of two terms a and b, of sizes u and v, and its size n.
+lemma pf_sum_err(s: real, n: real, a: real, A: real, u: real, b: real, B: real, v: real, k: real, t: real)
+  requires 0.0 <= u && 0.0 <= v && 0.0 <= k && k <= 1.0e-14 && 0.0 <= t
+  requires pf_near(a, A, k * u + t) && pf_abs(a) <= 1.03 * u + t
+  requires pf_near(b, B, k * v + t) && pf_abs(b) <= 1.03 * v + t
+  requires pf_near(s, a + b, 1.12e-16 * pf_abs(s)) && pf_near(n, u + v, 1.12e-16 * pf_abs(n))
+  ensures pf_near(s, A + B, (k + 1.2e-16) * n + 3.0 * t) && pf_abs(s) <= 1.031 * n + 3.0 * t && n >= 0.0
+{
+}
+
+// One term of incircle: a lift times a minor. It is opaque, so that the
+// solver adds three unknowns, not three products.
+opaque spec fn pf_term2(px: real, py: real, x1: real, y1: real, x2: real, y2: real) -> real =
+  (px * px + py * py) * (x1 * y2 - y1 * x2)
+
+lemma pf_incircle_terms(ax: real, ay: real, bx: real, by: real, cx: real, cy: real)
+  ensures incircle_real(ax, ay, bx, by, cx, cy) == pf_term2(ax, ay, bx, by, cx, cy) + pf_term2(bx, by, cx, cy, ax, ay) + pf_term2(cx, cy, ax, ay, bx, by)
+{
+  reveal incircle_real;
+  reveal pf_term2;
+}
+
+lemma pf_term2_near(t: real, e: real, px: real, py: real, x1: real, y1: real, x2: real, y2: real)
+  requires pf_near(t, (px * px + py * py) * (x1 * y2 - y1 * x2), e)
+  ensures pf_near(t, pf_term2(px, py, x1, y1, x2, y2), e)
+{
+  reveal pf_term2;
+}
+
+// The term of a and the minor of b and c, about d, and its size.
+fn pf_term(ax: float, ay: float, bx: float, by: float, cx: float, cy: float, dx: float, dy: float) -> (t: float, n: float)
+  requires float_coord(ax) && float_coord(ay) && float_coord(bx) && float_coord(by)
+  requires float_coord(cx) && float_coord(cy) && float_coord(dx) && float_coord(dy)
+  ensures is_finite(t) && is_finite(n) && pf_abs(real(t)) <= 1.0e200 && 0.0 <= n && n <= 1.0e200
+  ensures pf_abs(real(t)) <= 1.001 * real(n) + 1.0e-220
+  ensures pf_near(real(t), pf_term2(real(ax) - real(dx), real(ay) - real(dy), real(bx) - real(dx), real(by) - real(dy), real(cx) - real(dx), real(cy) - real(dy)), 1.2e-15 * real(n) + 1.0e-220)
+{
+  let x = pf_prod(ax, dx, ax, dx);
+  let y = pf_prod(ay, dy, ay, dy);
+  let l = pf_add(x, y);
+  let p = pf_prod(bx, dx, cy, dy);
+  let q = pf_prod(by, dy, cx, dx);
+  let r = pf_sub(p, q);
+  let m = pf_add(fabs(p), fabs(q));
+  pf_lift_err(real(l), real(x), (real(ax) - real(dx)) * (real(ax) - real(dx)), real(y), (real(ay) - real(dy)) * (real(ay) - real(dy)));
+  pf_minor_err(real(r), real(m), real(p), (real(bx) - real(dx)) * (real(cy) - real(dy)), real(q), (real(by) - real(dy)) * (real(cx) - real(dx)));
+  pf_mul_le(real(l), real(r), 2.0e91, 2.0e91);
+  pf_mul_le(real(l), real(m), 2.0e91, 2.0e91);
+  let t = pf_mul(l, r);
+  let n = pf_mul(l, m);
+  pf_term_err(real(t), real(n), real(l), (real(ax) - real(dx)) * (real(ax) - real(dx)) + (real(ay) - real(dy)) * (real(ay) - real(dy)), real(r), (real(bx) - real(dx)) * (real(cy) - real(dy)) - (real(by) - real(dy)) * (real(cx) - real(dx)), real(m));
+  pf_term2_near(real(t), 1.2e-15 * real(n) + 1.0e-220, real(ax) - real(dx), real(ay) - real(dy), real(bx) - real(dx), real(by) - real(dy), real(cx) - real(dx), real(cy) - real(dy));
+  (t, n)
+}
+
+// The sum of three terms, and of their sizes.
+fn pf_sum3(t1: float, n1: float, t2: float, n2: float, t3: float, n3: float) -> (s: float, n: float)
+  requires is_finite(t1) && 0.0 <= n1 && n1 <= 1.0e200 && pf_abs(real(t1)) <= 1.001 * real(n1) + 1.0e-220
+  requires is_finite(t2) && 0.0 <= n2 && n2 <= 1.0e200 && pf_abs(real(t2)) <= 1.001 * real(n2) + 1.0e-220
+  requires is_finite(t3) && 0.0 <= n3 && n3 <= 1.0e200 && pf_abs(real(t3)) <= 1.001 * real(n3) + 1.0e-220
+  ensures is_finite(s) && is_finite(n) && 0.0 <= n && n <= 4.0e200 && real(n) <= 1.001 * (real(n1) + real(n2) + real(n3))
+  ensures real(n1) + real(n2) + real(n3) <= 1.001 * real(n) && pf_abs(real(s)) <= 1.01 * real(n) + 1.0e-219
+  ensures pf_near(real(s), real(t1) + real(t2) + real(t3), 2.4e-16 * real(n) + 1.0e-218)
+{
+  let a = pf_add(t1, t2);
+  let b = pf_add(n1, n2);
+  pf_sum_err(real(a), real(b), real(t1), real(t1), real(n1), real(t2), real(t2), real(n2), 0.0, 1.0e-220);
+  let s = pf_add(a, t3);
+  let n = pf_add(b, n3);
+  pf_sum_err(real(s), real(n), real(a), real(t1) + real(t2), real(b), real(t3), real(t3), real(n3), 1.2e-16, 3.0e-220);
+  (s, n)
+}
+
+fn pf_incircle(ax: float, ay: float, bx: float, by: float, cx: float, cy: float, dx: float, dy: float) -> (s: int)
+  requires float_coord(ax) && float_coord(ay) && float_coord(bx) && float_coord(by)
+  requires float_coord(cx) && float_coord(cy) && float_coord(dx) && float_coord(dy)
+  ensures -1 <= s && s <= 1
+  ensures s == 1 ==> incircle_exact(ax, ay, bx, by, cx, cy, dx, dy) > 0.0
+  ensures s == -1 ==> incircle_exact(ax, ay, bx, by, cx, cy, dx, dy) < 0.0
+{
+  pf_incircle_terms(real(ax) - real(dx), real(ay) - real(dy), real(bx) - real(dx), real(by) - real(dy), real(cx) - real(dx), real(cy) - real(dy));
+  let (t1, n1) = pf_term(ax, ay, bx, by, cx, cy, dx, dy);
+  let (t2, n2) = pf_term(bx, by, cx, cy, ax, ay, dx, dy);
+  let (t3, n3) = pf_term(cx, cy, ax, ay, bx, by, dx, dy);
+  let (d, n) = pf_sum3(t1, n1, t2, n2, t3, n3);
+  pf_decide(d, n, 1.5e-15)
+}
+
+// One term of orient3d: a coordinate times a minor.
+opaque spec fn pf_term3(x: real, y1: real, z1: real, y2: real, z2: real) -> real =
+  x * (y1 * z2 - z1 * y2)
+
+lemma pf_orient3d_terms(ax: real, ay: real, az: real, bx: real, by: real, bz: real, cx: real, cy: real, cz: real)
+  ensures orient3d_real(ax, ay, az, bx, by, bz, cx, cy, cz) == pf_term3(ax, by, bz, cy, cz) + pf_term3(bx, cy, cz, ay, az) + pf_term3(cx, ay, az, by, bz)
+{
+  reveal orient3d_real;
+  reveal pf_term3;
+}
+
+lemma pf_term3_near(t: real, e: real, x: real, y1: real, z1: real, y2: real, z2: real)
+  requires pf_near(t, x * (y1 * z2 - z1 * y2), e)
+  ensures pf_near(t, pf_term3(x, y1, z1, y2, z2), e)
+{
+  reveal pf_term3;
+}
+
+// The term of px and the minor of a and b, about o, and its size.
+fn pf_xterm(px: float, ay: float, az: float, by: float, bz: float, ox: float, oy: float, oz: float) -> (t: float, n: float)
+  requires float_coord(px) && float_coord(ay) && float_coord(az) && float_coord(by)
+  requires float_coord(bz) && float_coord(ox) && float_coord(oy) && float_coord(oz)
+  ensures is_finite(t) && 0.0 <= n && n <= 1.0e137
+  ensures pf_abs(real(t)) <= 1.001 * real(n) + 1.0e-220
+  ensures pf_near(real(t), pf_term3(real(px) - real(ox), real(ay) - real(oy), real(az) - real(oz), real(by) - real(oy), real(bz) - real(oz)), 1.2e-15 * real(n) + 1.0e-220)
+{
+  let l = pf_sub(px, ox);
+  let p = pf_prod(ay, oy, bz, oz);
+  let q = pf_prod(az, oz, by, oy);
+  let r = pf_sub(p, q);
+  let m = pf_add(fabs(p), fabs(q));
+  pf_minor_err(real(r), real(m), real(p), (real(ay) - real(oy)) * (real(bz) - real(oz)), real(q), (real(az) - real(oz)) * (real(by) - real(oy)));
+  pf_mul_le(real(l), real(r), 2.1e45, 2.0e91);
+  pf_mul_le(real(l), real(m), 2.1e45, 2.0e91);
+  let t = pf_mul(l, r);
+  let n = pf_mul(fabs(l), m);
+  pf_term_err(real(t), real(n), real(l), real(px) - real(ox), real(r), (real(ay) - real(oy)) * (real(bz) - real(oz)) - (real(az) - real(oz)) * (real(by) - real(oy)), real(m));
+  pf_term3_near(real(t), 1.2e-15 * real(n) + 1.0e-220, real(px) - real(ox), real(ay) - real(oy), real(az) - real(oz), real(by) - real(oy), real(bz) - real(oz));
+  (t, n)
+}
+
+// orient3d of a, b, c about o, and its size.
+fn pf_det3(ax: float, ay: float, az: float, bx: float, by: float, bz: float, cx: float, cy: float, cz: float, ox: float, oy: float, oz: float) -> (d: float, n: float)
+  requires float_coord(ax) && float_coord(ay) && float_coord(az) && float_coord(bx)
+  requires float_coord(by) && float_coord(bz) && float_coord(cx) && float_coord(cy)
+  requires float_coord(cz) && float_coord(ox) && float_coord(oy) && float_coord(oz)
+  ensures is_finite(d) && is_finite(n) && 0.0 <= n && n <= 1.0e138
+  ensures pf_abs(real(d)) <= 1.01 * real(n) + 1.0e-210
+  ensures pf_near(real(d), orient3d_exact(ax, ay, az, bx, by, bz, cx, cy, cz, ox, oy, oz), 1.5e-15 * real(n) + 1.0e-210)
+{
+  pf_orient3d_terms(real(ax) - real(ox), real(ay) - real(oy), real(az) - real(oz), real(bx) - real(ox), real(by) - real(oy), real(bz) - real(oz), real(cx) - real(ox), real(cy) - real(oy), real(cz) - real(oz));
+  let (t1, n1) = pf_xterm(ax, by, bz, cy, cz, ox, oy, oz);
+  let (t2, n2) = pf_xterm(bx, cy, cz, ay, az, ox, oy, oz);
+  let (t3, n3) = pf_xterm(cx, ay, az, by, bz, ox, oy, oz);
+  pf_sum3(t1, n1, t2, n2, t3, n3)
+}
+
+fn pf_orient3d(ax: float, ay: float, az: float, bx: float, by: float, bz: float, cx: float, cy: float, cz: float, dx: float, dy: float, dz: float) -> (s: int)
+  requires float_coord(ax) && float_coord(ay) && float_coord(az) && float_coord(bx)
+  requires float_coord(by) && float_coord(bz) && float_coord(cx) && float_coord(cy)
+  requires float_coord(cz) && float_coord(dx) && float_coord(dy) && float_coord(dz)
+  ensures -1 <= s && s <= 1
+  ensures s == 1 ==> orient3d_exact(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz) > 0.0
+  ensures s == -1 ==> orient3d_exact(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz) < 0.0
+{
+  let (d, n) = pf_det3(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz);
+  pf_decide(d, n, 1.6e-15)
+}
+
+// One term of insphere: a lift times an orient3d.
+opaque spec fn pf_lifted(px: real, py: real, pz: real, ax: real, ay: real, az: real, bx: real, by: real, bz: real, cx: real, cy: real, cz: real) -> real =
+  (px * px + py * py + pz * pz)
+    * orient3d_real(ax, ay, az, bx, by, bz, cx, cy, cz)
+
+lemma pf_insphere_terms(ax: real, ay: real, az: real, bx: real, by: real, bz: real, cx: real, cy: real, cz: real, dx: real, dy: real, dz: real)
+  ensures insphere_real(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz) == (pf_lifted(dx, dy, dz, ax, ay, az, bx, by, bz, cx, cy, cz) - pf_lifted(cx, cy, cz, dx, dy, dz, ax, ay, az, bx, by, bz)) + (pf_lifted(bx, by, bz, cx, cy, cz, dx, dy, dz, ax, ay, az) - pf_lifted(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz))
+{
+  reveal insphere_real;
+  reveal pf_lifted;
+}
+
+// The product t of a lift l and a determinant d of size n, and its size w.
+lemma pf_lifted_err(t: real, w: real, l: real, L: real, d: real, D: real, n: real)
+  requires 0.0 <= l && l <= 1.0e92 && 0.0 <= n && n <= 1.0e138 && pf_abs(d) <= 1.01 * n + 1.0e-210
+  requires pf_near(l, L, 5.8e-16 * l + 1.0e-318) && pf_near(d, D, 1.5e-15 * n + 1.0e-210)
+  requires pf_near(t, l * d, 1.12e-16 * pf_abs(t) + 1.0e-320) && pf_near(w, l * n, 1.12e-16 * pf_abs(w) + 1.0e-320)
+  ensures pf_near(t, L * D, 2.3e-15 * pf_abs(w) + 1.0e-110)
+  ensures pf_abs(t) <= 1.02 * pf_abs(w) + 1.0e-110
+{
+  pf_mul_le(l, d, l, 1.01 * n + 1.0e-210);
+  pf_mul_err(l, L, 5.8e-16 * l + 1.0e-318, d, D, 1.5e-15 * n + 1.0e-210, l, 1.011 * n + 1.0e-209);
+}
+
+lemma pf_lifted_near(t: real, e: real, px: real, py: real, pz: real, ax: real, ay: real, az: real, bx: real, by: real, bz: real, cx: real, cy: real, cz: real)
+  requires pf_near(t, (px * px + py * py + pz * pz) * orient3d_real(ax, ay, az, bx, by, bz, cx, cy, cz), e)
+  ensures pf_near(t, pf_lifted(px, py, pz, ax, ay, az, bx, by, bz, cx, cy, cz), e)
+{
+  reveal pf_lifted;
+}
+
+// The term of p and the orient3d of a, b, c, about o, and its size.
+fn pf_lift_det(px: float, py: float, pz: float, ax: float, ay: float, az: float, bx: float, by: float, bz: float, cx: float, cy: float, cz: float, ox: float, oy: float, oz: float) -> (t: float, w: float)
+  requires float_coord(px) && float_coord(py) && float_coord(pz) && float_coord(ax)
+  requires float_coord(ay) && float_coord(az) && float_coord(bx) && float_coord(by)
+  requires float_coord(bz) && float_coord(cx) && float_coord(cy) && float_coord(cz)
+  requires float_coord(ox) && float_coord(oy) && float_coord(oz)
+  ensures is_finite(t) && 0.0 <= w && w <= 1.0e231 && pf_abs(real(t)) <= 1.02 * real(w) + 1.0e-110
+  ensures pf_near(real(t), pf_lifted(real(px) - real(ox), real(py) - real(oy), real(pz) - real(oz), real(ax) - real(ox), real(ay) - real(oy), real(az) - real(oz), real(bx) - real(ox), real(by) - real(oy), real(bz) - real(oz), real(cx) - real(ox), real(cy) - real(oy), real(cz) - real(oz)), 2.3e-15 * real(w) + 1.0e-110)
+{
+  let x = pf_prod(px, ox, px, ox);
+  let y = pf_prod(py, oy, py, oy);
+  let z = pf_prod(pz, oz, pz, oz);
+  let s = pf_add(x, y);
+  let l = pf_add(s, z);
+  pf_lift_err(real(s), real(x), (real(px) - real(ox)) * (real(px) - real(ox)), real(y), (real(py) - real(oy)) * (real(py) - real(oy)));
+  pf_lift_err(real(l), real(s), (real(px) - real(ox)) * (real(px) - real(ox)) + (real(py) - real(oy)) * (real(py) - real(oy)), real(z), (real(pz) - real(oz)) * (real(pz) - real(oz)));
+  let (d, n) = pf_det3(ax, ay, az, bx, by, bz, cx, cy, cz, ox, oy, oz);
+  pf_mul_le(real(l), real(d), 2.0e91, 1.1e138);
+  pf_mul_le(real(l), real(n), 2.0e91, 1.1e138);
+  let t = pf_mul(l, d);
+  let w = pf_mul(l, n);
+  pf_lifted_err(real(t), real(w), real(l), (real(px) - real(ox)) * (real(px) - real(ox)) + (real(py) - real(oy)) * (real(py) - real(oy)) + (real(pz) - real(oz)) * (real(pz) - real(oz)), real(d), orient3d_exact(ax, ay, az, bx, by, bz, cx, cy, cz, ox, oy, oz), real(n));
+  pf_lifted_near(real(t), 2.3e-15 * real(w) + 1.0e-110, real(px) - real(ox), real(py) - real(oy), real(pz) - real(oz), real(ax) - real(ox), real(ay) - real(oy), real(az) - real(oz), real(bx) - real(ox), real(by) - real(oy), real(bz) - real(oz), real(cx) - real(ox), real(cy) - real(oy), real(cz) - real(oz));
+  (t, w)
+}
+
+fn pf_insphere(ax: float, ay: float, az: float, bx: float, by: float, bz: float, cx: float, cy: float, cz: float, dx: float, dy: float, dz: float, ex: float, ey: float, ez: float) -> (s: int)
+  requires float_coord(ax) && float_coord(ay) && float_coord(az) && float_coord(bx)
+  requires float_coord(by) && float_coord(bz) && float_coord(cx) && float_coord(cy)
+  requires float_coord(cz) && float_coord(dx) && float_coord(dy) && float_coord(dz)
+  requires float_coord(ex) && float_coord(ey) && float_coord(ez)
+  ensures -1 <= s && s <= 1
+  ensures s == 1 ==> insphere_exact(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, ex, ey, ez) > 0.0
+  ensures s == -1 ==> insphere_exact(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, ex, ey, ez) < 0.0
+{
+  pf_insphere_terms(real(ax) - real(ex), real(ay) - real(ey), real(az) - real(ez), real(bx) - real(ex), real(by) - real(ey), real(bz) - real(ez), real(cx) - real(ex), real(cy) - real(ey), real(cz) - real(ez), real(dx) - real(ex), real(dy) - real(ey), real(dz) - real(ez));
+  let (t1, w1) = pf_lift_det(dx, dy, dz, ax, ay, az, bx, by, bz, cx, cy, cz, ex, ey, ez);
+  let (t2, w2) = pf_lift_det(cx, cy, cz, dx, dy, dz, ax, ay, az, bx, by, bz, ex, ey, ez);
+  let (t3, w3) = pf_lift_det(bx, by, bz, cx, cy, cz, dx, dy, dz, ax, ay, az, ex, ey, ez);
+  let (t4, w4) = pf_lift_det(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, ex, ey, ez);
+  let a = pf_sub(t1, t2);
+  let u = pf_add(w1, w2);
+  let b = pf_sub(t3, t4);
+  let v = pf_add(w3, w4);
+  let s = pf_add(a, b);
+  let n = pf_add(u, v);
+  pf_sum_err(real(a), real(u), real(t1), pf_lifted(real(dx) - real(ex), real(dy) - real(ey), real(dz) - real(ez), real(ax) - real(ex), real(ay) - real(ey), real(az) - real(ez), real(bx) - real(ex), real(by) - real(ey), real(bz) - real(ez), real(cx) - real(ex), real(cy) - real(ey), real(cz) - real(ez)), real(w1), -real(t2), -pf_lifted(real(cx) - real(ex), real(cy) - real(ey), real(cz) - real(ez), real(dx) - real(ex), real(dy) - real(ey), real(dz) - real(ez), real(ax) - real(ex), real(ay) - real(ey), real(az) - real(ez), real(bx) - real(ex), real(by) - real(ey), real(bz) - real(ez)), real(w2), 2.3e-15, 1.0e-110);
+  pf_sum_err(real(b), real(v), real(t3), pf_lifted(real(bx) - real(ex), real(by) - real(ey), real(bz) - real(ez), real(cx) - real(ex), real(cy) - real(ey), real(cz) - real(ez), real(dx) - real(ex), real(dy) - real(ey), real(dz) - real(ez), real(ax) - real(ex), real(ay) - real(ey), real(az) - real(ez)), real(w3), -real(t4), -pf_lifted(real(ax) - real(ex), real(ay) - real(ey), real(az) - real(ez), real(bx) - real(ex), real(by) - real(ey), real(bz) - real(ez), real(cx) - real(ex), real(cy) - real(ey), real(cz) - real(ez), real(dx) - real(ex), real(dy) - real(ey), real(dz) - real(ez)), real(w4), 2.3e-15, 1.0e-110);
+  pf_sum_err(real(s), real(n), real(a), pf_lifted(real(dx) - real(ex), real(dy) - real(ey), real(dz) - real(ez), real(ax) - real(ex), real(ay) - real(ey), real(az) - real(ez), real(bx) - real(ex), real(by) - real(ey), real(bz) - real(ez), real(cx) - real(ex), real(cy) - real(ey), real(cz) - real(ez)) - pf_lifted(real(cx) - real(ex), real(cy) - real(ey), real(cz) - real(ez), real(dx) - real(ex), real(dy) - real(ey), real(dz) - real(ez), real(ax) - real(ex), real(ay) - real(ey), real(az) - real(ez), real(bx) - real(ex), real(by) - real(ey), real(bz) - real(ez)), real(u), real(b), pf_lifted(real(bx) - real(ex), real(by) - real(ey), real(bz) - real(ez), real(cx) - real(ex), real(cy) - real(ey), real(cz) - real(ez), real(dx) - real(ex), real(dy) - real(ey), real(dz) - real(ez), real(ax) - real(ex), real(ay) - real(ey), real(az) - real(ez)) - pf_lifted(real(ax) - real(ex), real(ay) - real(ey), real(az) - real(ez), real(bx) - real(ex), real(by) - real(ey), real(bz) - real(ez), real(cx) - real(ex), real(cy) - real(ey), real(cz) - real(ez), real(dx) - real(ex), real(dy) - real(ey), real(dz) - real(ez)), real(v), 2.42e-15, 3.0e-110);
+  pf_decide(s, n, 2.7e-15)
+}
+
+// ---- the exact path ----
+
+// An exact number is the sum of the floats in an array, ordered by size,
+// the smallest first, without zeros and with no two of them overlapping
+// in their bits. So its sign is that of the last one. The functions
+// below are memory safe by proof; that they keep this order and lose
+// nothing is trusted, and rests on rounding to nearest and on the limits
+// of float_coord: a coordinate is a multiple of 2^-202, so a product of
+// five is one of 2^-1010, and the smallest float is 2^-1074.
+
+// h + b. Each step adds exactly: q + e is the sum of q and h[i].
+fn pf_grow(h: arr(float, n), b: float) -> (r: arr(float, _))
+  ensures len(r) >= 0
+{
+  var h = h;
+  var q = b;
+  var m = 0;
+  for i in 0..n invariant 0 <= m && m <= i && len(h) == n {
+    let x = h[i];
+    let s = q + x;
+    let v = s - q;
+    let e = (q - (s - v)) + (x - v);
+    q = s;
+    if e != 0.0 {
+      h[m] = e;
+      m = m + 1;
+    }
+  }
+  while len(h) > m invariant len(h) >= m && m >= 0 decreases len(h) {
+    let (_, rest) = arr_pop(h);
+    h = rest;
+  }
+  if q != 0.0 {
+    h = arr_push(h, q);
+  }
+  h
+}
+
+// h + a * b. Each factor is split into halves whose products are exact.
+fn pf_grow_prod(h: arr(float, n), a: float, b: float) -> (r: arr(float, _))
+  ensures len(r) >= 0
+{
+  let p = a * b;
+  let s = 134217729.0 * a;  // 2^27 + 1
+  let a1 = s - (s - a);
+  let a0 = a - a1;
+  let t = 134217729.0 * b;
+  let b1 = t - (t - b);
+  let b0 = b - b1;
+  let e = a0 * b0 - (((p - a1 * b1) - a0 * b1) - a1 * b0);
+  pf_grow(pf_grow(h, e), p)
+}
+
+// a - b.
+fn pf_exact_diff(a: float, b: float) -> (r: arr(float, _))
+  ensures len(r) >= 0
+= pf_grow(pf_grow(arr_empty[T = float](2), a), -b)
+
+// h + c * x * y, for c = 1.0 or -1.0.
+fn pf_add_mul(h: arr(float, k), c: float, x: &arr(float, n), y: &arr(float, m)) -> (r: arr(float, _))
+  ensures len(r) >= 0
+{
+  var h = h;
+  for i in 0..n invariant len(h) >= 0 {
+    for j in 0..m invariant len(h) >= 0 {
+      h = pf_grow_prod(h, c * x[i], y[j]);
+    }
+  }
+  h
+}
+
+fn pf_exact_zero() -> arr(float, 0) = arr_empty[T = float](16)
+
+fn pf_last_sign(h: arr(float, n)) -> int {
+  let s = if n == 0 {
+    0
+  } else if h[n - 1] > 0.0 {
+    1
+  } else {
+    -1
+  };
+  free(h);
+  s
+}
+
+// x1 * y2 - x2 * y1.
+fn pf_exact_minor(x1: &arr(float, n1), y1: &arr(float, m1), x2: &arr(float, n2), y2: &arr(float, m2)) -> (r: arr(float, _))
+  ensures len(r) >= 0
+= pf_add_mul(pf_add_mul(pf_exact_zero(), 1.0, x1, y2), -1.0, x2, y1)
+
+trusted fn pf_orient2d_exact(ax: float, ay: float, bx: float, by: float, cx: float, cy: float) -> (s: int)
+  requires float_coord(ax) && float_coord(ay) && float_coord(bx) && float_coord(by)
+  requires float_coord(cx) && float_coord(cy)
+  ensures is_sign(s, orient2d_exact(ax, ay, bx, by, cx, cy))
+{
+  let x1 = pf_exact_diff(bx, ax);
+  let y1 = pf_exact_diff(by, ay);
+  let x2 = pf_exact_diff(cx, ax);
+  let y2 = pf_exact_diff(cy, ay);
+  let h = pf_exact_minor(x1, y1, x2, y2);
+  free(x1);
+  free(y1);
+  free(x2);
+  free(y2);
+  pf_last_sign(h)
+}
+
+// x*x + y*y.
+fn pf_exact_lift(x: &arr(float, n), y: &arr(float, m)) -> (r: arr(float, _))
+  ensures len(r) >= 0
+= pf_add_mul(pf_add_mul(pf_exact_zero(), 1.0, x, x), 1.0, y, y)
+
+// h + (px*px + py*py) * (x1 * y2 - x2 * y1).
+fn pf_exact_term(h: arr(float, k), px: &arr(float, n0), py: &arr(float, m0), x1: &arr(float, n1), y1: &arr(float, m1), x2: &arr(float, n2), y2: &arr(float, m2)) -> (r: arr(float, _))
+  ensures len(r) >= 0
+{
+  let l = pf_exact_lift(px, py);
+  let m = pf_exact_minor(x1, y1, x2, y2);
+  let r = pf_add_mul(h, 1.0, l, m);
+  free(l);
+  free(m);
+  r
+}
+
+trusted fn pf_incircle_exact(ax: float, ay: float, bx: float, by: float, cx: float, cy: float, dx: float, dy: float) -> (s: int)
+  requires float_coord(ax) && float_coord(ay) && float_coord(bx) && float_coord(by)
+  requires float_coord(cx) && float_coord(cy) && float_coord(dx) && float_coord(dy)
+  ensures is_sign(s, incircle_exact(ax, ay, bx, by, cx, cy, dx, dy))
+{
+  let x1 = pf_exact_diff(ax, dx);
+  let y1 = pf_exact_diff(ay, dy);
+  let x2 = pf_exact_diff(bx, dx);
+  let y2 = pf_exact_diff(by, dy);
+  let x3 = pf_exact_diff(cx, dx);
+  let y3 = pf_exact_diff(cy, dy);
+  let t1 = pf_exact_term(pf_exact_zero(), x1, y1, x2, y2, x3, y3);
+  let t2 = pf_exact_term(t1, x2, y2, x3, y3, x1, y1);
+  let h = pf_exact_term(t2, x3, y3, x1, y1, x2, y2);
+  free(x1);
+  free(y1);
+  free(x2);
+  free(y2);
+  free(x3);
+  free(y3);
+  pf_last_sign(h)
+}
+
+// The determinant of the rows (x1, y1, z1), (x2, y2, z2), (x3, y3, z3).
+fn pf_exact_det3(x1: &arr(float, nx1), y1: &arr(float, ny1), z1: &arr(float, nz1), x2: &arr(float, nx2), y2: &arr(float, ny2), z2: &arr(float, nz2), x3: &arr(float, nx3), y3: &arr(float, ny3), z3: &arr(float, nz3)) -> (r: arr(float, _))
+  ensures len(r) >= 0
+{
+  let m1 = pf_exact_minor(y2, z2, y3, z3);
+  let m2 = pf_exact_minor(y3, z3, y1, z1);
+  let m3 = pf_exact_minor(y1, z1, y2, z2);
+  let h = pf_add_mul(pf_add_mul(pf_add_mul(pf_exact_zero(), 1.0, x1, m1), 1.0, x2, m2), 1.0, x3, m3);
+  free(m1);
+  free(m2);
+  free(m3);
+  h
+}
+
+trusted fn pf_orient3d_exact(ax: float, ay: float, az: float, bx: float, by: float, bz: float, cx: float, cy: float, cz: float, dx: float, dy: float, dz: float) -> (s: int)
+  requires float_coord(ax) && float_coord(ay) && float_coord(az) && float_coord(bx)
+  requires float_coord(by) && float_coord(bz) && float_coord(cx) && float_coord(cy)
+  requires float_coord(cz) && float_coord(dx) && float_coord(dy) && float_coord(dz)
+  ensures is_sign(s, orient3d_exact(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz))
+{
+  let x1 = pf_exact_diff(ax, dx);
+  let y1 = pf_exact_diff(ay, dy);
+  let z1 = pf_exact_diff(az, dz);
+  let x2 = pf_exact_diff(bx, dx);
+  let y2 = pf_exact_diff(by, dy);
+  let z2 = pf_exact_diff(bz, dz);
+  let x3 = pf_exact_diff(cx, dx);
+  let y3 = pf_exact_diff(cy, dy);
+  let z3 = pf_exact_diff(cz, dz);
+  let h = pf_exact_det3(x1, y1, z1, x2, y2, z2, x3, y3, z3);
+  free(x1);
+  free(y1);
+  free(z1);
+  free(x2);
+  free(y2);
+  free(z2);
+  free(x3);
+  free(y3);
+  free(z3);
+  pf_last_sign(h)
+}
+
+// h + c * (x*x + y*y + z*z) * det, for c = 1.0 or -1.0; uses det up.
+fn pf_exact_lifted(h: arr(float, k), c: float, x: &arr(float, nx), y: &arr(float, ny), z: &arr(float, nz), det: arr(float, nd)) -> (r: arr(float, _))
+  ensures len(r) >= 0
+{
+  let l = pf_add_mul(pf_exact_lift(x, y), 1.0, z, z);
+  let r = pf_add_mul(h, c, l, det);
+  free(l);
+  free(det);
+  r
+}
+
+trusted fn pf_insphere_exact(ax: float, ay: float, az: float, bx: float, by: float, bz: float, cx: float, cy: float, cz: float, dx: float, dy: float, dz: float, ex: float, ey: float, ez: float) -> (s: int)
+  requires float_coord(ax) && float_coord(ay) && float_coord(az) && float_coord(bx)
+  requires float_coord(by) && float_coord(bz) && float_coord(cx) && float_coord(cy)
+  requires float_coord(cz) && float_coord(dx) && float_coord(dy) && float_coord(dz)
+  requires float_coord(ex) && float_coord(ey) && float_coord(ez)
+  ensures is_sign(s, insphere_exact(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, ex, ey, ez))
+{
+  let x1 = pf_exact_diff(ax, ex);
+  let y1 = pf_exact_diff(ay, ey);
+  let z1 = pf_exact_diff(az, ez);
+  let x2 = pf_exact_diff(bx, ex);
+  let y2 = pf_exact_diff(by, ey);
+  let z2 = pf_exact_diff(bz, ez);
+  let x3 = pf_exact_diff(cx, ex);
+  let y3 = pf_exact_diff(cy, ey);
+  let z3 = pf_exact_diff(cz, ez);
+  let x4 = pf_exact_diff(dx, ex);
+  let y4 = pf_exact_diff(dy, ey);
+  let z4 = pf_exact_diff(dz, ez);
+  let t1 = pf_exact_lifted(pf_exact_zero(), 1.0, x4, y4, z4, pf_exact_det3(x1, y1, z1, x2, y2, z2, x3, y3, z3));
+  let t2 = pf_exact_lifted(t1, -1.0, x3, y3, z3, pf_exact_det3(x4, y4, z4, x1, y1, z1, x2, y2, z2));
+  let t3 = pf_exact_lifted(t2, 1.0, x2, y2, z2, pf_exact_det3(x3, y3, z3, x4, y4, z4, x1, y1, z1));
+  let h = pf_exact_lifted(t3, -1.0, x1, y1, z1, pf_exact_det3(x2, y2, z2, x3, y3, z3, x4, y4, z4));
+  free(x1);
+  free(y1);
+  free(z1);
+  free(x2);
+  free(y2);
+  free(z2);
+  free(x3);
+  free(y3);
+  free(z3);
+  free(x4);
+  free(y4);
+  free(z4);
+  pf_last_sign(h)
+}
