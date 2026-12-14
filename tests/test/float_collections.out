@@ -1,0 +1,8 @@
+ok vec_of_floats
+ok map_of_floats
+ok hashmap_of_floats
+ok slotmap_of_floats
+ok deque_of_floats
+ok sorts_floats
+ok swaps_floats
+7 passed

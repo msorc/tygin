@@ -1,0 +1,5 @@
+// expect: 's' (str) cannot appear in a static expression
+fn f(s: str)
+  requires same_value(s, s)
+{
+}

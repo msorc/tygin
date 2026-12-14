@@ -96,7 +96,7 @@ axiom hashmap_distinct_def(keys: arr(int), n: int)
 // The value is well defined since a map's keys are distinct.
 axiom hashmap_at_def(keys: arr(int), vals: arr(int), n: int)
   requires hashmap_distinct(keys, n)
-  ensures forall i :: 0 <= i && i < n ==> hashmap_at(keys, vals, n)[keys[i]] == vals[i]
+  ensures forall i :: 0 <= i && i < n ==> same_value(hashmap_at(keys, vals, n)[keys[i]], vals[i])
 
 // Adding the key b[n] as entry n adds it to the set of keys.
 lemma hashmap_dom_add(a: arr(int), b: arr(int), n: nat)
@@ -187,8 +187,8 @@ impl hashmap {
     ensures n <= p && p <= n + 1
     ensures (p == n) == hashmap_dom(m.keys, n)[k]
     ensures hashmap_dom(r.keys, p) == hashmap_dom(m.keys, n)[k := true]
-    ensures hashmap_at(r.keys, r.vals, p)[k] == v
-    ensures forall x :: hashmap_dom(m.keys, n)[x] && x != k ==> hashmap_at(r.keys, r.vals, p)[x] == hashmap_at(m.keys, m.vals, n)[x]
+    ensures same_value(hashmap_at(r.keys, r.vals, p)[k], v)
+    ensures forall x :: hashmap_dom(m.keys, n)[x] && x != k ==> same_value(hashmap_at(r.keys, r.vals, p)[x], hashmap_at(m.keys, m.vals, n)[x])
     ensures forall e :: 0 <= e && e < p && r.keys[e] == k ==> len(r.vals[e]) == len(v)
     ensures exists e :: 0 <= e && e < p && r.keys[e] == k && len(r.vals[e]) == len(v)
     ensures forall e :: 0 <= e && e < n && m.keys[e] != k ==> (exists j :: 0 <= j && j < p && r.keys[j] == m.keys[e] && len(r.vals[j]) == len(m.vals[e]))
@@ -205,10 +205,10 @@ impl hashmap {
     ensures n <= p && p <= n + 1
     ensures (p == n) == hashmap_dom(m.keys, n)[k]
     ensures (o != None) == (p == n)
-    ensures hashmap_dom(m.keys, n)[k] ==> o.value == hashmap_at(m.keys, m.vals, n)[k]
+    ensures hashmap_dom(m.keys, n)[k] ==> same_value(o.value, hashmap_at(m.keys, m.vals, n)[k])
     ensures hashmap_dom(r.keys, p) == hashmap_dom(m.keys, n)[k := true]
-    ensures hashmap_at(r.keys, r.vals, p)[k] == v
-    ensures forall x :: hashmap_dom(m.keys, n)[x] && x != k ==> hashmap_at(r.keys, r.vals, p)[x] == hashmap_at(m.keys, m.vals, n)[x]
+    ensures same_value(hashmap_at(r.keys, r.vals, p)[k], v)
+    ensures forall x :: hashmap_dom(m.keys, n)[x] && x != k ==> same_value(hashmap_at(r.keys, r.vals, p)[x], hashmap_at(m.keys, m.vals, n)[x])
     ensures forall e :: 0 <= e && e < p && r.keys[e] == k ==> len(r.vals[e]) == len(v)
     ensures exists e :: 0 <= e && e < p && r.keys[e] == k && len(r.vals[e]) == len(v)
     ensures forall e :: 0 <= e && e < n && m.keys[e] == k ==> len(o.value) == len(m.vals[e])
@@ -239,9 +239,9 @@ impl hashmap {
   fn hashmap_add[K: Hash + Eq, V: type](m: hashmap[K, V](n, c), k: K, v: V) -> (r: hashmap[K, V](n + 1, q))
     requires forall e :: 0 <= e && e < n ==> m.keys[e] != k
     ensures r.keys[n] == k
-    ensures r.vals[n] == v
+    ensures same_value(r.vals[n], v)
     ensures forall e :: 0 <= e && e < n ==> r.keys[e] == m.keys[e]
-    ensures forall e :: 0 <= e && e < n ==> r.vals[e] == m.vals[e]
+    ensures forall e :: 0 <= e && e < n ==> same_value(r.vals[e], m.vals[e])
     ensures len(r.vals[n]) == len(v)
     ensures forall e :: 0 <= e && e < n ==> len(r.vals[e]) == len(m.vals[e])
   {
@@ -261,7 +261,7 @@ impl hashmap {
     ensures p == n || p == n - 1
     ensures (p == n - 1) == hashmap_dom(m.keys, n)[k]
     ensures hashmap_dom(r.keys, p) == hashmap_dom(m.keys, n)[k := false]
-    ensures forall x :: hashmap_dom(r.keys, p)[x] ==> hashmap_at(r.keys, r.vals, p)[x] == hashmap_at(m.keys, m.vals, n)[x]
+    ensures forall x :: hashmap_dom(r.keys, p)[x] ==> same_value(hashmap_at(r.keys, r.vals, p)[x], hashmap_at(m.keys, m.vals, n)[x])
     ensures forall e :: 0 <= e && e < n && m.keys[e] != k ==> (exists j :: 0 <= j && j < p && r.keys[j] == m.keys[e] && len(r.vals[j]) == len(m.vals[e]))
   {
     let (key, o, r) = hashmap_take_entry(m, k);
@@ -276,9 +276,9 @@ impl hashmap {
     ensures p == n || p == n - 1
     ensures (p == n - 1) == hashmap_dom(m.keys, n)[k]
     ensures (o != None) == (p == n - 1)
-    ensures hashmap_dom(m.keys, n)[k] ==> o.value == hashmap_at(m.keys, m.vals, n)[k]
+    ensures hashmap_dom(m.keys, n)[k] ==> same_value(o.value, hashmap_at(m.keys, m.vals, n)[k])
     ensures hashmap_dom(r.keys, p) == hashmap_dom(m.keys, n)[k := false]
-    ensures forall x :: hashmap_dom(r.keys, p)[x] ==> hashmap_at(r.keys, r.vals, p)[x] == hashmap_at(m.keys, m.vals, n)[x]
+    ensures forall x :: hashmap_dom(r.keys, p)[x] ==> same_value(hashmap_at(r.keys, r.vals, p)[x], hashmap_at(m.keys, m.vals, n)[x])
     ensures forall e :: 0 <= e && e < n && m.keys[e] == k ==> len(o.value) == len(m.vals[e])
     ensures forall e :: 0 <= e && e < n && m.keys[e] != k ==> (exists j :: 0 <= j && j < p && r.keys[j] == m.keys[e] && len(r.vals[j]) == len(m.vals[e]))
   {
@@ -295,9 +295,9 @@ impl hashmap {
     ensures (p == n - 1) == hashmap_dom(m.keys, n)[k]
     ensures (key != None) == (p == n - 1)
     ensures (o != None) == (p == n - 1)
-    ensures hashmap_dom(m.keys, n)[k] ==> o.value == hashmap_at(m.keys, m.vals, n)[k]
+    ensures hashmap_dom(m.keys, n)[k] ==> same_value(o.value, hashmap_at(m.keys, m.vals, n)[k])
     ensures hashmap_dom(r.keys, p) == hashmap_dom(m.keys, n)[k := false]
-    ensures forall x :: hashmap_dom(r.keys, p)[x] ==> hashmap_at(r.keys, r.vals, p)[x] == hashmap_at(m.keys, m.vals, n)[x]
+    ensures forall x :: hashmap_dom(r.keys, p)[x] ==> same_value(hashmap_at(r.keys, r.vals, p)[x], hashmap_at(m.keys, m.vals, n)[x])
     ensures forall e :: 0 <= e && e < n && m.keys[e] == k ==> len(o.value) == len(m.vals[e])
     ensures forall e :: 0 <= e && e < n && m.keys[e] != k ==> (exists j :: 0 <= j && j < p && r.keys[j] == m.keys[e] && len(r.vals[j]) == len(m.vals[e]))
   {
@@ -324,11 +324,11 @@ impl hashmap {
   fn hashmap_remove_entry[K: Hash + Eq, V: type](m: hashmap[K, V](n, c), e: int) -> (key: K, val: V, r: hashmap[K, V](n - 1, c))
     requires 0 <= e && e < n
     ensures key == m.keys[e]
-    ensures val == m.vals[e]
+    ensures same_value(val, m.vals[e])
     ensures forall i :: 0 <= i && i < n - 1 && i != e ==> r.keys[i] == m.keys[i]
-    ensures forall i :: 0 <= i && i < n - 1 && i != e ==> r.vals[i] == m.vals[i]
+    ensures forall i :: 0 <= i && i < n - 1 && i != e ==> same_value(r.vals[i], m.vals[i])
     ensures e < n - 1 ==> r.keys[e] == m.keys[n - 1]
-    ensures e < n - 1 ==> r.vals[e] == m.vals[n - 1]
+    ensures e < n - 1 ==> same_value(r.vals[e], m.vals[n - 1])
     ensures len(val) == len(m.vals[e])
     ensures forall i :: 0 <= i && i < n - 1 && i != e ==> len(r.vals[i]) == len(m.vals[i])
     ensures e < n - 1 ==> len(r.vals[e]) == len(m.vals[n - 1])
@@ -525,7 +525,7 @@ fn hashmap_index[K: Hash + Eq, V: type](m: &hashmap[K, V](n, c), k: &K) -> (i: i
 // values o.value (the value inside Some) is k's value.
 fn hashmap_get[K: Hash + Eq, V: Copy](m: &hashmap[K, V](n, c), k: &K) -> (o: option[V])
   ensures (o != None) == hashmap_dom(m.keys, n)[k]
-  ensures hashmap_dom(m.keys, n)[k] ==> o.value == hashmap_at(m.keys, m.vals, n)[k]
+  ensures hashmap_dom(m.keys, n)[k] ==> same_value(o.value, hashmap_at(m.keys, m.vals, n)[k])
 {
   hashmap_private_def();
   hashmap_dom_def(m.keys, n);
@@ -536,8 +536,8 @@ fn hashmap_get[K: Hash + Eq, V: Copy](m: &hashmap[K, V](n, c), k: &K) -> (o: opt
 
 // hashmap_get_or gives the value of k, or d.
 fn hashmap_get_or[K: Hash + Eq, V: Copy](m: &hashmap[K, V](n, c), k: &K, d: V) -> (r: V)
-  ensures hashmap_dom(m.keys, n)[k] ==> r == hashmap_at(m.keys, m.vals, n)[k]
-  ensures !hashmap_dom(m.keys, n)[k] ==> r == d
+  ensures hashmap_dom(m.keys, n)[k] ==> same_value(r, hashmap_at(m.keys, m.vals, n)[k])
+  ensures !hashmap_dom(m.keys, n)[k] ==> same_value(r, d)
 {
   hashmap_private_def();
   hashmap_dom_def(m.keys, n);
@@ -573,8 +573,8 @@ fn hashmap_key[K: Hash + Eq + Copy, V: type](m: &hashmap[K, V](n, c), i: int) ->
 
 fn hashmap_val[K: Hash + Eq, V: Copy](m: &hashmap[K, V](n, c), i: int) -> (r: V)
   requires 0 <= i && i < n
-  ensures r == m.vals[i]
-  ensures hashmap_at(m.keys, m.vals, n)[m.keys[i]] == r
+  ensures same_value(r, m.vals[i])
+  ensures same_value(hashmap_at(m.keys, m.vals, n)[m.keys[i]], r)
 {
   hashmap_private_def();
   hashmap_at_def(m.keys, m.vals, n);

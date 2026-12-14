@@ -24,6 +24,7 @@ source ─▶ load   (parse the file and its imports, merge into one program)
 | | `dyn.go` | Trait objects (`dyn Tr`): an opaque linear enum per trait, object safety, packing (`dyn Tr(x)`), method tables, calls that go through a table |
 | | `operators.go` | Operators on extern structs: the `operator` lines, the function for the operands' types, the call an operator stands for (`BinE.Call`), and the recursion an operator would hide |
 | | `real.go` | `real(x)` and the proof-only type `real`: exact values of ints and floats, their operators and errors (the terms are in `internal/static/real.go`) |
+| | `samevalue.go` | `same_value(a, b)`, the `==` of proofs that holds for NaN, and the note that suggests it |
 | | `u64.go`, `i128.go` | The integer types with a C type of their own: conversions, operators and their range proofs, literals taking the type, wrapping |
 | | `consts.go` | Constants: evaluates every `const` (exact ints, IEEE floats) and, before anything else is checked, puts a literal in place of each use (`syntax.SubstConsts`); rejects other uses of a constant's name |
 | | `passthru.go` | Indices through type parameters: the pass-through summaries of generic bodies, stated as `ensures` of each instance |

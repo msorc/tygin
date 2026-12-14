@@ -63,9 +63,9 @@ impl map {
     ensures n <= p && p <= n + 1 && p > 0
     ensures map_in_keys(r.keys, p, k)
     ensures map_in_keys(m.keys, n, k) == (p == n)
-    ensures exists i :: 0 <= i && i < p && r.keys[i] == k && r.vals[i] == v
+    ensures exists i :: 0 <= i && i < p && r.keys[i] == k && same_value(r.vals[i], v)
     ensures forall i :: 0 <= i && i < n ==> map_in_keys(r.keys, p, m.keys[i])
-    ensures forall i :: 0 <= i && i < n && m.keys[i] != k ==> (exists j :: 0 <= j && j < p && r.keys[j] == m.keys[i] && r.vals[j] == m.vals[i])
+    ensures forall i :: 0 <= i && i < n && m.keys[i] != k ==> (exists j :: 0 <= j && j < p && r.keys[j] == m.keys[i] && same_value(r.vals[j], m.vals[i]))
   {
     let i = map_find(m, k);
     if i < len(m.keys) && m.keys[i] == k {
@@ -110,11 +110,11 @@ impl map {
     requires forall j :: 0 <= j && j < i ==> m.keys[j] < k
     requires forall j :: i <= j && j < n ==> k < m.keys[j]
     ensures r.keys[i] == k
-    ensures r.vals[i] == v
+    ensures same_value(r.vals[i], v)
     ensures forall j :: 0 <= j && j < i ==> r.keys[j] == m.keys[j]
-    ensures forall j :: 0 <= j && j < i ==> r.vals[j] == m.vals[j]
+    ensures forall j :: 0 <= j && j < i ==> same_value(r.vals[j], m.vals[j])
     ensures forall j :: i <= j && j < n ==> r.keys[j + 1] == m.keys[j]
-    ensures forall j :: i <= j && j < n ==> r.vals[j + 1] == m.vals[j]
+    ensures forall j :: i <= j && j < n ==> same_value(r.vals[j + 1], m.vals[j])
     ensures len(r.vals[i]) == len(v)
     ensures forall j :: 0 <= j && j < i ==> len(r.vals[j]) == len(m.vals[j])
     ensures forall j :: i <= j && j < n ==> len(r.vals[j + 1]) == len(m.vals[j])
@@ -137,7 +137,7 @@ impl map {
     ensures !map_in_keys(r.keys, p, k)
     ensures map_in_keys(m.keys, n, k) == (p == n - 1)
     ensures forall i :: 0 <= i && i < n && m.keys[i] != k ==> map_in_keys(r.keys, p, m.keys[i])
-    ensures forall i :: 0 <= i && i < n && m.keys[i] != k ==> (exists j :: 0 <= j && j < p && r.keys[j] == m.keys[i] && r.vals[j] == m.vals[i])
+    ensures forall i :: 0 <= i && i < n && m.keys[i] != k ==> (exists j :: 0 <= j && j < p && r.keys[j] == m.keys[i] && same_value(r.vals[j], m.vals[i]))
     ensures forall i :: 0 <= i && i < n && m.keys[i] != k ==> (exists j :: 0 <= j && j < p && r.keys[j] == m.keys[i] && len(r.vals[j]) == len(m.vals[i]))
   {
     let (key, o, r) = map_take_entry(m, k);
@@ -154,8 +154,8 @@ impl map {
     ensures map_in_keys(m.keys, n, k) == (p == n - 1)
     ensures (o != None) == (p == n - 1)
     ensures forall i :: 0 <= i && i < n && m.keys[i] != k ==> map_in_keys(r.keys, p, m.keys[i])
-    ensures forall i :: 0 <= i && i < n && m.keys[i] != k ==> (exists j :: 0 <= j && j < p && r.keys[j] == m.keys[i] && r.vals[j] == m.vals[i])
-    ensures forall i :: 0 <= i && i < n && m.keys[i] == k ==> o.value == m.vals[i]
+    ensures forall i :: 0 <= i && i < n && m.keys[i] != k ==> (exists j :: 0 <= j && j < p && r.keys[j] == m.keys[i] && same_value(r.vals[j], m.vals[i]))
+    ensures forall i :: 0 <= i && i < n && m.keys[i] == k ==> same_value(o.value, m.vals[i])
     ensures forall i :: 0 <= i && i < n && m.keys[i] == k ==> len(o.value) == len(m.vals[i])
     ensures forall i :: 0 <= i && i < n && m.keys[i] != k ==> (exists j :: 0 <= j && j < p && r.keys[j] == m.keys[i] && len(r.vals[j]) == len(m.vals[i]))
   {
@@ -174,8 +174,8 @@ impl map {
     ensures (key != None) == (p == n - 1)
     ensures (o != None) == (p == n - 1)
     ensures forall i :: 0 <= i && i < n && m.keys[i] != k ==> map_in_keys(r.keys, p, m.keys[i])
-    ensures forall i :: 0 <= i && i < n && m.keys[i] != k ==> (exists j :: 0 <= j && j < p && r.keys[j] == m.keys[i] && r.vals[j] == m.vals[i])
-    ensures forall i :: 0 <= i && i < n && m.keys[i] == k ==> o.value == m.vals[i]
+    ensures forall i :: 0 <= i && i < n && m.keys[i] != k ==> (exists j :: 0 <= j && j < p && r.keys[j] == m.keys[i] && same_value(r.vals[j], m.vals[i]))
+    ensures forall i :: 0 <= i && i < n && m.keys[i] == k ==> same_value(o.value, m.vals[i])
     ensures forall i :: 0 <= i && i < n && m.keys[i] == k ==> len(o.value) == len(m.vals[i])
     ensures forall i :: 0 <= i && i < n && m.keys[i] != k ==> (exists j :: 0 <= j && j < p && r.keys[j] == m.keys[i] && len(r.vals[j]) == len(m.vals[i]))
   {
@@ -198,10 +198,10 @@ impl map {
 // so any element type works.
 fn map_insert_at[T: type](a: arr(T, n), i: int, x: T) -> (r: arr(T, n + 1))
   requires 0 <= i && i <= n
-  ensures r[i] == x
-  ensures forall q :: 0 <= q && q < i ==> r[q] == a[q]
-  ensures forall q :: i < q && q <= n ==> r[q] == a[q - 1]
-  ensures forall q :: i <= q && q < n ==> r[q + 1] == a[q]
+  ensures same_value(r[i], x)
+  ensures forall q :: 0 <= q && q < i ==> same_value(r[q], a[q])
+  ensures forall q :: i < q && q <= n ==> same_value(r[q], a[q - 1])
+  ensures forall q :: i <= q && q < n ==> same_value(r[q + 1], a[q])
   ensures len(r[i]) == len(x)
   ensures forall q :: 0 <= q && q < i ==> len(r[q]) == len(a[q])
   ensures forall q :: i <= q && q < n ==> len(r[q + 1]) == len(a[q])
@@ -212,12 +212,12 @@ fn map_insert_at[T: type](a: arr(T, n), i: int, x: T) -> (r: arr(T, n + 1))
   var j = i;
   while j < k
     invariant i <= j && j <= n && len(b) == n
-    invariant forall q :: 0 <= q && q < i ==> b[q] == a[q]
-    invariant forall q :: j <= q && q < n ==> b[q] == a[q]
-    invariant j > i ==> b[i] == x
-    invariant forall q :: i < q && q < j ==> b[q] == a[q - 1]
-    invariant j == i ==> carry == x
-    invariant j > i ==> carry == a[j - 1]
+    invariant forall q :: 0 <= q && q < i ==> same_value(b[q], a[q])
+    invariant forall q :: j <= q && q < n ==> same_value(b[q], a[q])
+    invariant j > i ==> same_value(b[i], x)
+    invariant forall q :: i < q && q < j ==> same_value(b[q], a[q - 1])
+    invariant j == i ==> same_value(carry, x)
+    invariant j > i ==> same_value(carry, a[j - 1])
     invariant forall q :: 0 <= q && q < i ==> len(b[q]) == len(a[q])
     invariant forall q :: j <= q && q < n ==> len(b[q]) == len(a[q])
     invariant j > i ==> len(b[i]) == len(x)
@@ -235,11 +235,11 @@ fn map_insert_at[T: type](a: arr(T, n), i: int, x: T) -> (r: arr(T, n + 1))
 // map_remove_at moves a[i] out of a, moving a[i + 1 ..] down by one.
 fn map_remove_at[T: type](a: arr(T, n), i: int) -> (x: T, r: arr(T, n - 1))
   requires 0 <= i && i < n
-  ensures x == a[i]
+  ensures same_value(x, a[i])
   ensures len(x) == len(a[i])
-  ensures forall q :: 0 <= q && q < i ==> r[q] == a[q]
-  ensures forall q :: i <= q && q < n - 1 ==> r[q] == a[q + 1]
-  ensures forall q :: i < q && q < n ==> r[q - 1] == a[q]
+  ensures forall q :: 0 <= q && q < i ==> same_value(r[q], a[q])
+  ensures forall q :: i <= q && q < n - 1 ==> same_value(r[q], a[q + 1])
+  ensures forall q :: i < q && q < n ==> same_value(r[q - 1], a[q])
   ensures forall q :: 0 <= q && q < i ==> len(r[q]) == len(a[q])
   ensures forall q :: i <= q && q < n - 1 ==> len(r[q]) == len(a[q + 1])
 {
@@ -249,9 +249,9 @@ fn map_remove_at[T: type](a: arr(T, n), i: int) -> (x: T, r: arr(T, n - 1))
   var j = len(b);
   while j > i
     invariant i <= j && j <= n - 1 && len(b) == n - 1
-    invariant forall q :: 0 <= q && q < j ==> b[q] == a[q]
-    invariant forall q :: j <= q && q < n - 1 ==> b[q] == a[q + 1]
-    invariant carry == a[j]
+    invariant forall q :: 0 <= q && q < j ==> same_value(b[q], a[q])
+    invariant forall q :: j <= q && q < n - 1 ==> same_value(b[q], a[q + 1])
+    invariant same_value(carry, a[j])
     invariant forall q :: 0 <= q && q < j ==> len(b[q]) == len(a[q])
     invariant forall q :: j <= q && q < n - 1 ==> len(b[q]) == len(a[q + 1])
     invariant len(carry) == len(a[j])
@@ -322,7 +322,7 @@ fn map_index[K: Ord, V: type](m: &map[K, V](n), k: &K) -> (i: int)
 // simple-enum values o.value (the value inside Some) is k's value.
 fn map_get[K: Ord, V: Copy](m: &map[K, V](n), k: &K) -> (o: option[V])
   ensures (o != None) == map_in_keys(m.keys, n, k)
-  ensures forall i :: 0 <= i && i < n && m.keys[i] == k ==> o.value == m.vals[i]
+  ensures forall i :: 0 <= i && i < n && m.keys[i] == k ==> same_value(o.value, m.vals[i])
 {
   let i = map_find(m, k);
   if i < len(m.keys) && m.keys[i] == k { Some(m.vals[i]) } else { None }
@@ -330,8 +330,8 @@ fn map_get[K: Ord, V: Copy](m: &map[K, V](n), k: &K) -> (o: option[V])
 
 // map_get_or gives the value of k, or d.
 fn map_get_or[K: Ord, V: Copy](m: &map[K, V](n), k: &K, d: V) -> (r: V)
-  ensures forall i :: 0 <= i && i < n && m.keys[i] == k ==> r == m.vals[i]
-  ensures !map_in_keys(m.keys, n, k) ==> r == d
+  ensures forall i :: 0 <= i && i < n && m.keys[i] == k ==> same_value(r, m.vals[i])
+  ensures !map_in_keys(m.keys, n, k) ==> same_value(r, d)
 {
   let i = map_find(m, k);
   if i < len(m.keys) && m.keys[i] == k { m.vals[i] } else { d }
@@ -358,5 +358,5 @@ fn map_key[K: Ord + Copy, V: type](m: &map[K, V](n), i: int) -> (r: K)
 
 fn map_val[K: Ord, V: Copy](m: &map[K, V](n), i: int) -> (r: V)
   requires 0 <= i && i < n
-  ensures r == m.vals[i]
+  ensures same_value(r, m.vals[i])
 = m.vals[i]

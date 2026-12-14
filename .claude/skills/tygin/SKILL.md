@@ -126,7 +126,10 @@ find them with `tygin check -stability 5 prog.tgn`.
   are never indices, lengths or measures. Float fields and payloads
   carry their values (`ensures r.x == a.x + b.x`, `old(p.x)`, record
   invariants on them; a function writing a `&` record must `ensures`
-  what callers need); float array elements carry no facts. Ints and
+  what callers need), and float arrays are known like int arrays (`forall
+  k :: 0 <= k && k < n ==> 0.0 <= a[k] && a[k] <= 1.0`). Code that moves
+  floats states `same_value(r[k], a[k])` (proofs only), not `==`, which is
+  false for NaN. Ints and
   floats never mix implicitly (also in contracts: `x >= 0.0`, not
   `x >= 0`): `to_float(i)`,
   `to_int(x)` (truncates, saturates, NaN is 0); `is_nan(x)`,
@@ -346,7 +349,7 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   (never in runtime code): `invariant perm(a, s, n)` for a loop that
   rearranges what an earlier step left, `assert perm(a, input, n)` in
   `main` (which has no `old`), or `mset_store(s, n, i, v)` after the
-  write `a[i] = v`. Ghosts hold ints, bools and int/bool/simple-enum
+  write `a[i] = v`. Ghosts hold ints, bools and int/bool/float/simple-enum
   array contents only. A `ghost let` cannot be assigned; a `ghost var k = 0;` changes
   only by the erased `ghost k = k + 1;` (never plain `k = ...`) and is
   kept through loops by invariants like a `var`: use it to count steps
@@ -369,7 +372,7 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   list, a dictionary, a set or a queue, import the verified library from
   the standard library (`import "std/vec"` and so on, from any file; the repository's checks run the skill's programs as if one level inside it, but `std/` needs no path):
   `vec.tgn` (`vec[T](n, c)`: `vec_new(fill)`, `vec_push`, `vec_pop`,
-  `vec_try_pop`, `vec_get`, `vec_set`, `vec_len`; for int, bool and
+  `vec_try_pop`, `vec_get`, `vec_set`, `vec_len`; for int, bool, float and
   simple-enum elements they also state contents: `vec_push` puts `x` at
   `v.data[n]`, `vec_get` gives `v.data[i]`, `vec_set` leaves
   `old(v.data)[i := x]`), `map.tgn` (ordered `map[K, V]`: `map_new(k0,
@@ -396,10 +399,10 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   `map_in_keys(m.keys, n, k)` / `map_in_keys(s.items.keys, n, x)`,
   inserts add and keep keys (and the other keys' values), removals take
   one out, `map_get_or` gives the stored value, so does `map_get`'s
-  `Some` (`match map_get(m, k) { Some(v) => ..` knows `v`, for int, bool
-  and simple-enum values; contracts name it `o.value`), and the keys are sorted (`map_key(m, i) <
-  map_key(m, i + 1)`); float keys or values in `map`/`set` do not verify
-  (NaN). Hash maps
+  `Some` (`match map_get(m, k) { Some(v) => ..` knows `v`, for int, bool,
+  float and simple-enum values; contracts name it `o.value`), and the keys are sorted (`map_key(m, i) <
+  map_key(m, i + 1)`); float keys in `map`/`set` do not verify
+  (NaN; float values do). Hash maps
   with int, bool or simple-enum keys state theirs through the key set
   `hashmap_dom(m.keys, n)` (an array indexed by key):
   `hashmap_has(m, k) == hashmap_dom(..)[k]`, `hashmap_insert` gives
@@ -524,8 +527,8 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   Floats that must not move: `std/predicates_float`, `orient2d_sign(ax,
   ..)` (1, 0, -1; also `incircle_sign`, ..), each coordinate
   `float_coord(x)`, tested with `float_coord_ok(x)`; keep them in records
-  with that as their invariant, since float array elements carry no facts
-  (`examples/hull.tgn`). See
+  with that as their invariant (`examples/hull.tgn`), or in float arrays
+  with a `forall` about them. See
   [references/patterns.md](references/patterns.md#geometry-vectors-and-matrices).
   A mesh record with `idx: arr(u32, ni)` and `requires (forall k :: 0 <=
   k && k < ni ==> idx[k] < nv)` makes `m.verts[m.idx[k]]` proved.
@@ -720,11 +723,11 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   (`area(a[i])` borrows in place, `replace` swaps one out). The
   trait must be object safe (each method takes `Self` once, first). See
   [references/syntax.md](references/syntax.md#traits).
-- Contents are tracked for `int`, `bool` and *simple enum* arrays
+- Contents are tracked for `int`, `bool`, `float`, `f32` and *simple enum* arrays
   (`enum Color { Red, Green }`: no payloads; contents are the tags, so
   `a[1] = Blue; assert a[1] == Blue;`, `spec fn f(a: arr(Color), n:
   int)`, `perm`/`swap` and `map[Color, V]` membership all work); a read
-  from a str, float or payload-enum array is "some value". Lemmas take
+  from a str or payload-enum array is "some value". Lemmas take
   contents `arr(int)` (or `arr(Color)`, which knows nothing of the tag
   range) plus a separate length, never arrays or lists. An array
   *inside* a payload (`Numbers(a: arr(int))`, a record payload,

@@ -281,9 +281,9 @@ slices, record slots and `std/mset`'s `perm` work on `arr(Color)`
 unchanged, and generic code (`map[Color, int]`) keeps its contents
 clauses. The range is not a fact about whole contents (a quantifier
 over every index on each array would slow every proof), so a lemma's
-`arr(Color)` is just an int array. Strings, floats and enums with
-payloads are untracked as array *elements* (fresh per read): there is
-no int that stands for their value.
+`arr(Color)` is just an int array. Strings and enums with payloads are
+untracked as array *elements* (fresh per read): there is no term that
+stands for their value. Floats have one (below, "Float arrays").
 
 An array *inside* a payload is another matter: a payload never changes
 in place (a borrowed `match` binds its parts read-only, an owned one
@@ -1644,8 +1644,8 @@ and `y`, a fixed meaning that runtime values never claim to match). Only
 a divisor written as `0.0` or `-0.0` in the division has a known sign
 (`LitZeroDiv`): the syntax is asked, never the term, because both zeros
 are one value in the solver and a term that folds to `0.0` may stand for
-`-0.0` after a join or an equality. And a value with no term (a float
-array element) is "some float", fresh at each read; a name always stands
+`-0.0` after a join or an equality. And a value with no term (a `pow`, a
+float read from a record in an array) is "some float", fresh at each read; a name always stands
 for one value, joins take the branches' values or none, and loops forget
 float `var`s they assign, like ints.
 
@@ -1711,13 +1711,40 @@ in every signature and still left `&` writes out. A loop forgets a
 record's slots when it writes the record; for float slots that is
 narrowed to the ones it may write (a direct write to that field or a
 prefix of its path, or the record or part of it lent to a function that
-may write it), so moving `b.pos.x` in a loop keeps `b.mass`. Array
-elements stay untracked: contents of float sort would need a
-`(Array Int TgF)` sort in every place contents go (spec fns, `perm`,
-rows, generic contents clauses), which is a larger change than fields.
+may write it), so moving `b.pos.x` in a loop keeps `b.mass`.
 `examples/float_fields.tgn` (45 obligations: exact vector sums,
 scaling through `&`, an invariant on a mass, a loop on a field,
 payloads) verifies in 0.06 s with `TYGIN_CACHE=off`.
+
+**Float arrays.** The contents of an `arr(float, n)` are a `(Array Int
+TgF)`, of a sort of their own for each width (`SArrFloat`, `SArrF32`) so
+that a read has its width's facts. Everything that handles contents
+(slots, spec fns, slices, ghosts, loops, generic clauses) already worked
+on a sort, so it needed no change. Three things did:
+
+- *Every write must update the contents or forget them.* A float may have
+  no term (`exp(x)`), where an int always has an index; such a write
+  stores a fresh value (`stored` in `rows.go`). Skipping it would leave
+  the old value proved.
+- *Rounding facts are made per query, for the terms it names*, and a term
+  with a bound variable is not one of them. A goal that rounds under a
+  `forall` is therefore proved for fresh variables (`openGoal`); other
+  goals are left as they are, because opening them made proofs in
+  `std/geom` time out. A *fact* that rounds under a `forall` gets no
+  rounding facts for its instances: the solver instantiates it after the
+  facts were made. The program names the instance with an `assert`.
+  Axioms about every rounding would cover it, and would bring back the
+  quantified float facts that the per-query ones exist to avoid.
+- *`==` is not the equality of contents.* IEEE's `==` is false for NaN, so
+  "the result is the element" needs another word. It could not be `===`
+  or a different `==` in contracts, which would make a contract and the
+  `if` beside it disagree; it is a spec function, `same_value`, the
+  solver's own equality. In the library it replaced `==` wherever a
+  value is moved; `vec_find` keeps `==`, because that is what it tests.
+
+A generic whose own contents clauses say `==` was accepted at `T = float`
+while those clauses were dropped there. They are now checked, and fail for
+NaN, with a note that names `same_value`.
 
 **Relevance filtering** (`relevance.go`). The facts about rounding grow
 with the square of the roundings in a query: each result against every

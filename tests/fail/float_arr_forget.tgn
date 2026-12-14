@@ -1,0 +1,8 @@
+// expect: assertion may not hold
+// A value about which nothing is known replaces what was known.
+fn main() {
+  let a = arr_new(3, 1.0);
+  a[0] = exp(1.0);
+  assert a[0] == 1.0;
+  free(a);
+}

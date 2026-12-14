@@ -174,7 +174,8 @@ error: array index may be out of bounds
 | `'j.st.code' has no static value: the type 'job' does not record what its field 'st' holds (a write may change it)` | A payload of an enum in a record's field | Give the record an index, or state the fact about the enum value as a parameter or result |
 | `the type of 'o.value' does not record its field 'id'` | A plain record field in a contract | Make it an index: `type order(id) { id: int(id) }` |
 | `the record literal 'p { ... }' needs parentheses here` | A record literal at the top level of a `match`/`if`/`while`/`for` head | `match (p { x: 1 }) { .. }`; inside brackets (`f(p { x: 1 })`, `a[..]`) it needs none |
-| `a ghost cannot hold 'l' (...)` | `ghost let` of a list, record, file or str/float/payload-enum array | Name an index or `len(a)` instead; ghosts are ints, bools and int/bool/simple-enum array contents |
+| `a ghost cannot hold 'l' (...)` | `ghost let` of a list, record, file or str/payload-enum array | Name an index or `len(a)` instead; ghosts are ints, bools and int/bool/float/simple-enum array contents |
+| `NaN is not == to itself: ...` under a failed `==` of floats | The code moves or stores a float that may be NaN | `same_value(a[k], v)` instead of `a[k] == v`, or `requires !is_nan(v)` |
 | `'g' cannot be assigned: it is a ghost` | Assigning a `ghost let` | Bind a new ghost (`ghost let g2 = ...;`), or declare `ghost var g = ...;` |
 | `'g' is a ghost var: assign it with 'ghost g = ...;'` | Plain `g = e;` on a ghost var | Write `ghost g = e;` (the assignment is erased) |
 | `'ghost x = ...' assigns only a ghost var` | `ghost x = e;` on a runtime `var` | Drop `ghost`, or keep the value in a `ghost var` |

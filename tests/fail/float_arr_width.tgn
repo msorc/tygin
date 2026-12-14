@@ -1,0 +1,7 @@
+// expect: the elements of 'old(a)' are of type f32, and this value is of type float
+fn f(a: &arr(f32, n))
+  requires n > 0
+  ensures a == old(a)[0 := 1.0]
+{
+  a[0] = 1.0f32;
+}

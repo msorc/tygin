@@ -255,7 +255,7 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 			}
 			noRows(f, e.Pos, describe(e))
 			if f.arrData == nil {
-				throwIf(true, diag.Errorf(e.Pos, "the contents of '%s' are not tracked (only int, bool and simple-enum arrays have contents)", describe(e)).
+				throwIf(true, diag.Errorf(e.Pos, "the contents of '%s' are not tracked (only int, bool, float and simple-enum arrays have contents)", describe(e)).
 					Note("its length is known: len(%s)", describe(e)))
 			}
 			return f.arrData
@@ -291,7 +291,7 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 	case *syntax.IndexE:
 		arr := conv(e.Arr, look, implicit)
 		if !arr.Sort().IsArray() && !arr.Sort().Is2D() {
-			errf(e.Arr.Info().Pos, "only arrays of int, bool or a simple enum can be indexed in a static expression")
+			errf(e.Arr.Info().Pos, "only arrays of int, bool, float or a simple enum can be indexed in a static expression")
 		}
 		i := coerceTo(conv(e.Idx, look, implicit), static.SInt, look)
 		wantSort(e.Idx, i, static.SInt)
@@ -299,17 +299,21 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 	case *syntax.UpdE:
 		arr := conv(e.Arr, look, implicit)
 		if !arr.Sort().IsArray() {
-			errf(e.Arr.Info().Pos, "only the contents of an int, bool or simple-enum array can be updated with [i := v]")
+			errf(e.Arr.Info().Pos, "only the contents of an int, bool, float or simple-enum array can be updated with [i := v]")
 		}
 		i := coerceTo(conv(e.Idx, look, implicit), static.SInt, look)
 		wantSort(e.Idx, i, static.SInt)
 		v := coerceTo(conv(e.Val, look, implicit), static.ElemOf(arr.Sort()), look)
-		wantSort(e.Val, v, static.ElemOf(arr.Sort()))
+		if el := static.ElemOf(arr.Sort()); v.Sort() != el && (static.IsFloatSort(el) || static.IsFloatSort(v.Sort())) {
+			errf(e.Val.Info().Pos, "the elements of '%s' are of type %s, and this value is of type %s", srcText(e.Arr), el, v.Sort())
+		} else {
+			wantSort(e.Val, v, el)
+		}
 		return static.Store(arr, i, v)
 	case *syntax.SliceE:
 		arr := conv(e.Arr, look, implicit)
 		if !arr.Sort().IsArray() {
-			errf(e.Arr.Info().Pos, "only the contents of an int, bool or simple-enum array can be sliced with [i..j]")
+			errf(e.Arr.Info().Pos, "only the contents of an int, bool, float or simple-enum array can be sliced with [i..j]")
 		}
 		lo := conv(e.Lo, look, implicit)
 		wantSort(e.Lo, lo, static.SInt)
@@ -322,7 +326,7 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 				if s, ok := look("old " + v.Name); ok {
 					noRows(s, e.Pos, "old("+v.Name+")")
 					if s.arrData == nil {
-						throwIf(s.opaque, diag.Errorf(e.Pos, "old(%s): the contents of '%s' are not tracked (only int, bool and simple-enum arrays have contents)", v.Name, v.Name))
+						throwIf(s.opaque, diag.Errorf(e.Pos, "old(%s): the contents of '%s' are not tracked (only int, bool, float and simple-enum arrays have contents)", v.Name, v.Name))
 					}
 					return s.arrData
 				}
@@ -375,6 +379,9 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 		}
 		if t, ok := u64Static(e, look, implicit); ok { // u64.go
 			return t
+		}
+		if e.Name == "same_value" {
+			return convSameValue(e, look, implicit) // samevalue.go
 		}
 		if e.Name == "real" {
 			return convReal(e, look, implicit) // real.go

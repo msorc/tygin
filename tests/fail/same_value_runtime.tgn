@@ -1,0 +1,2 @@
+// expect: 'same_value' can only be used in erased code
+fn f(x: float, y: float) -> bool = same_value(x, y)

@@ -163,10 +163,7 @@ func (fs *fstate) replaceCopy(e *syntax.CallE, root *binding, parts []string, i 
 	if cur.Data == nil || root == nil || hasErr(vt) {
 		return old
 	}
-	v := elemIdx(vt)
-	if v == nil {
-		return old
-	}
+	v := fs.stored(cur, vt)
 	if _, isField := arr.(*syntax.FieldE); isField {
 		before, ok := root.ty.(TyRec)
 		if !ok {

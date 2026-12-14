@@ -1,0 +1,11 @@
+// expect: NaN is not == to itself: exclude it with !is_nan(x), or write same_value(a, b)
+// A stored NaN is not '==' to the value it was stored from.
+fn fill(a: &arr(float, n), v: float)
+  ensures forall k :: 0 <= k && k < n ==> a[k] == v
+{
+  for i in 0..n
+    invariant forall k :: 0 <= k && k < i ==> a[k] == v
+  {
+    a[i] = v;
+  }
+}

@@ -18,6 +18,8 @@ const (
 	// arrays): row i is entry i, an int array whose entry -1 holds the
 	// row's length (check/rows.go).
 	SArr2Int
+	SArrFloat // the contents of an array of floats (float.go)
+	SArrF32   // and of f32s: the same solver sort, read with f32's facts
 )
 
 func (s Sort) String() string {
@@ -36,6 +38,10 @@ func (s Sort) String() string {
 		return "f32"
 	case SReal:
 		return "real"
+	case SArrFloat:
+		return "arr(float)"
+	case SArrF32:
+		return "arr(f32)"
 	}
 	return "int"
 }
@@ -54,6 +60,8 @@ func (s Sort) smt() string {
 		return "TgF"
 	case SReal:
 		return "Real"
+	case SArrFloat, SArrF32:
+		return "(Array Int TgF)"
 	}
 	return "Int"
 }
@@ -65,6 +73,10 @@ func ArrayOf(s Sort) Sort {
 		return SArrBool
 	case SArrInt:
 		return SArr2Int
+	case SFloat:
+		return SArrFloat
+	case SF32:
+		return SArrF32
 	}
 	return SArrInt
 }
@@ -76,13 +88,23 @@ func ElemOf(s Sort) Sort {
 		return SBool
 	case SArr2Int:
 		return SArrInt
+	case SArrFloat:
+		return SFloat
+	case SArrF32:
+		return SF32
 	}
 	return SInt
 }
 
 // IsArray reports whether s is a contents sort (of a one-dimensional
 // array; Is2D for an array of rows).
-func (s Sort) IsArray() bool { return s == SArrInt || s == SArrBool }
+func (s Sort) IsArray() bool {
+	return s == SArrInt || s == SArrBool || s.IsFloatArray()
+}
+
+// IsFloatArray reports whether s is the contents sort of an array of
+// floats or f32s.
+func (s Sort) IsFloatArray() bool { return s == SArrFloat || s == SArrF32 }
 
 // Is2D reports whether s is the contents sort of an array of rows.
 func (s Sort) Is2D() bool { return s == SArr2Int }

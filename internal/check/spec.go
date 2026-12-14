@@ -85,6 +85,8 @@ func (c *checker) specSort(t syntax.TypeExpr, what string) static.Sort {
 				if e.Idx == nil {
 					return static.SArrBool
 				}
+			case *syntax.TFloat:
+				return static.ArrayOf(floatSort(e.W32))
 			case *syntax.TNamed:
 				if _, ok := c.tagElemType(e); ok {
 					return static.SArrInt
@@ -104,7 +106,7 @@ func (c *checker) seqSort(t syntax.TypeExpr, what string) (static.Sort, bool) {
 		return 0, false
 	}
 	if len(n.TypeArgs) != 1 || len(n.Args) != 0 {
-		errf(n.Pos, "a seq is written seq(T), with T int, bool or a simple enum")
+		errf(n.Pos, "a seq is written seq(T), with T int, bool, float or a simple enum")
 	}
 	return c.specSort(&syntax.TArr{Pos: n.Pos, Elem: n.TypeArgs[0]}, what+" ('seq(T)')"), true
 }

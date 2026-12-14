@@ -44,6 +44,9 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 	if binBuiltins[e.Name] {
 		return fs.binBuiltin(e) // binio.go
 	}
+	if e.Name == "same_value" {
+		return fs.staticOnly(e, "'same_value'") // samevalue.go
+	}
 	if e.Name == "real" {
 		return fs.realBuiltin(e) // real.go
 	}
@@ -120,9 +123,11 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 			}
 		}
 		var data static.Term
-		if _, ok := fs.c.dataSort(k); ok {
+		if so, ok := fs.c.dataSort(k); ok {
 			if x := elemIdx(vt); x != nil {
 				data = static.Const(x)
+			} else if so.IsFloatArray() {
+				data = fs.fresh("", so) // some float (float.go), in every slot
 			}
 		}
 		return TyArr{k, n, data}
@@ -665,7 +670,7 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 				"give the type an 'ensures' (like 'fn(x: int) -> (r: int) ensures r >= x') to know more", e.Name, e.Pos.Line, tyString(indirectTy)))
 		} else if len(callee.Ens) == 0 && callee.Dropped && (v.S == static.SInt || v.S == static.SBool) {
 			fs.explain(nv, fmt.Sprintf("the 'ensures' of '%s' (called on line %d) speak about array contents that are not tracked at this instance "+
-				"(only int, bool and simple-enum arrays have contents), so they were dropped and the caller knows nothing of its result", callee.Decl.Name, e.Pos.Line))
+				"(only int, bool, float and simple-enum arrays have contents), so they were dropped and the caller knows nothing of its result", callee.Decl.Name, e.Pos.Line))
 		} else if len(callee.Ens) == 0 && (v.S == static.SInt || v.S == static.SBool) {
 			// A caller sees only the contract: say so when a goal fails
 			// on a result the callee promises nothing about.

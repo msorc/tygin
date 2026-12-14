@@ -153,9 +153,9 @@ lemma mset_swap_seq(s: seq(int), i: int, j: int)
 }
 
 // Swaps a[i] and a[j] in place: the result is exactly the swapped
-// contents, and so a permutation of the input. For ints and simple
-// enums (tracked contents); at other element types (floats) it swaps
-// with no contents facts.
+// contents, and so a permutation of the input. The first is stated for
+// ints, simple enums and floats, the second for ints and simple enums
+// (multisets are of ints); at other element types it only swaps.
 fn swap[T: Ord + Copy](a: &arr(T, n), i: int, j: int)
   requires 0 <= i && i < n && 0 <= j && j < n
   ensures a == old(a)[i := old(a)[j]][j := old(a)[i]]

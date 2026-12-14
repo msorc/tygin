@@ -117,10 +117,11 @@ text, V = int]()`, `set_empty[T = text]()`, `hashmap_empty[K = text, V
 | `vec_sort_by(v, before)` | `&vec[T](n, c), fn(T, T) -> bool` | stable insertion sort with a comparator; nothing proved about the order |
 
 The functions know lengths, and where the elements' contents are
-tracked (`vec[int]`, `nat`, `u8` .. `i32`, `bool` and simple enums) they
+tracked (`vec[int]`, `nat`, `u8` .. `i32`, `bool`, floats and simple enums) they
 also say what the elements are, in terms of the field `v.data` (an
-`arr(T, n)` of exactly the elements). At other element types (floats,
-strs, records, texts, arrays) these clauses are dropped
+`arr(T, n)` of exactly the elements), with
+[`same_value`](floats.md#float-arrays) for `==`, so that NaN is kept too. At other
+element types (strs, records, texts, arrays) these clauses are dropped
 ([contents specs in generics](generics.md#contents-specs-in-generic-code)) and
 only lengths are proved (for texts and arrays also each element's
 length: `vec_push`, `vec_pop`, `vec_try_pop` and `vec_replace` state
@@ -253,7 +254,7 @@ a text key is lent (`map_has(m, t)`, `t` stays yours).
 | `map_find(m, k)` | `-> int` | where `k` is or would go: `0 <= i <= n` |
 | `map_index(m, k)` | `&map[K, V](n), &K -> int` | the index of `k` (then `m.keys[i] == k`), or `-1` when `k` is missing |
 | `map_put(m, k, v)` | `map[K, V](n), K, V -> (option[V], map[K, V](p))` | moves `k` and `v` in; gives back the value `k` had (`None` exactly when `k` is new) |
-| `map_take(m, k)` | `map[K, V](n), &K -> (option[V], map[K, V](p))` | moves the value of `k` out and drops the entry (`None` and `p == n` when `k` is missing); for int, bool and simple-enum values `o.value` is the value `k` had (for texts and arrays its length, `len(o.value)`), and the other keys keep theirs |
+| `map_take(m, k)` | `map[K, V](n), &K -> (option[V], map[K, V](p))` | moves the value of `k` out and drops the entry (`None` and `p == n` when `k` is missing); for int, bool, float and simple-enum values `o.value` is the value `k` had (for texts and arrays its length, `len(o.value)`), and the other keys keep theirs |
 | `map_take_entry(m, k)` | `map[K, V](n), &K -> (option[K], option[V], map[K, V](p))` | moves the stored key and value out |
 
 `map_insert`, `map_get`, `map_get_or` and `map_val` copy values, so they
@@ -369,7 +370,7 @@ spec fn map_in_keys(a: arr(int), n: int, k: int) -> bool   // k is one of the fi
   n, k) == (p == n)` for an insert.
 - `map_has(m, k)` is `map_in_keys(m.keys, n, k)`; `map_get(m, k)` is
   `None` exactly when it is false, and its `Some` holds the value
-  stored with `k` (for int, bool and simple-enum values; below);
+  stored with `k` (for int, bool, float and simple-enum values; below);
   `map_get_or(m, k, d)` is that value, or `d` when `k` is missing.
 
 So a value written is the value read back, as a proof rather than a
@@ -1107,14 +1108,15 @@ fn main() {
   `v.vec_push`). `option` is the built-in one; a program that declares
   its own `option` replaces it for the libraries too, so keep the shape
   `enum option[T: type] { None, Some(value: T) }` if you do.
-- **Contents are specified for int, bool and simple-enum arrays
+- **Contents are specified for int, bool, float and simple-enum arrays
   only**: maps and sets state membership and sortedness for int and
-  simple-enum keys (and int, bool or simple-enum values); a `vec`
-  states its contents for int, bool and simple-enum elements. With
+  simple-enum keys (and int, bool, float or simple-enum values); a `vec`
+  states its contents for int, bool, float and simple-enum elements. With
   text or record keys, only the sizes are proved and membership is a
-  run-time answer (`map_has`). A `map` or `set` of floats (keys, values
-  or elements) does not verify: NaN breaks its `==` invariants. The value inside `map_get`'s `Some` is stated only for int,
-  bool and simple-enum values (`o.value`); for text and array values
+  run-time answer (`map_has`). A `map` with float keys or a `set` of
+  floats does not verify: NaN has no place in their order. The value
+  inside `map_get`'s `Some` is stated only for int, bool, float and
+  simple-enum values (`o.value`); for text and array values
   only its length (`len(o.value)`), and for records nothing: a record's
   indices are not named by a generic contract, and a text's or array's
   contents are not comparable to a stored one inside generic code (an

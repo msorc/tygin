@@ -178,9 +178,8 @@ func (fs *fstate) gradualBuiltin(e *syntax.CallE) Ty {
 		if b != nil {
 			if cur, ok := b.ty.(TyArr); ok && a.Data != nil {
 				a = cur // the value may have written the array too
-				x := elemIdx(vt)
-				if x != nil && a.Data != nil {
-					a.Data = static.Ite(in, static.Store(a.Data, i, x), a.Data)
+				if a.Data != nil {
+					a.Data = static.Ite(in, static.Store(a.Data, i, fs.stored(a, vt)), a.Data)
 					b.ty = fs.named(b.name, a, len(fs.vars))
 				}
 			}

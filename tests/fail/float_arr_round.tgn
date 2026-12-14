@@ -1,0 +1,7 @@
+// expect: cannot prove: a[0] + b == 1.0
+// Elements round like any float.
+fn f(a: &arr(float, n), b: float)
+  requires n > 0 && 0.0 <= a[0] && a[0] <= 1.0 && b == 1.0 - a[0]
+{
+  assert a[0] + b == 1.0;
+}

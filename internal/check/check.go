@@ -862,6 +862,9 @@ func (fs *fstate) proveWhy(goal static.Term, pos diag.Pos, msg string, why *fail
 			}
 		}
 	}
+	if r == static.Invalid {
+		nanNote(e, goal, model) // samevalue.go
+	}
 	if why != nil && why.explain != nil {
 		var m map[string]string
 		if r == static.Invalid {

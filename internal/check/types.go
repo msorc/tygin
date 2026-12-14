@@ -38,7 +38,7 @@ type TyFloat struct {
 type TyArr struct { // a heap array of Len elements; linear unless borrowed
 	Elem Elem
 	Len  static.Term
-	Data static.Term // the contents, for int and bool elements (nil otherwise)
+	Data static.Term // the contents, when tracked (dataSort; nil otherwise)
 }
 
 // TyData is the contents of an array (an SMT array term) as a lemma or
@@ -51,14 +51,18 @@ type TyData struct{ Idx, Len static.Term }
 func (TyData) isTy() {}
 
 // dataSort reports the sort of an array's contents, if they are tracked:
-// int and bool arrays, texts (bytes), and arrays of simple enums, whose
-// contents are their tags (ints; each read assumes the tag range).
+// int, bool and float arrays, texts (bytes), and arrays of simple enums,
+// whose contents are their tags (ints; each read assumes the tag range).
 func (c *checker) dataSort(el Elem) (static.Sort, bool) {
 	switch el.Kind {
 	case syntax.RInt, syntax.RByte, syntax.RU64, syntax.RI128: // a text's bytes are ints in 0..255
 		return static.SArrInt, true
 	case syntax.RBool:
 		return static.SArrBool, true
+	case syntax.RFloat:
+		return static.SArrFloat, true
+	case syntax.RF32:
+		return static.SArrF32, true
 	case syntax.REnum:
 		if c.tagElem(el.Name) {
 			return static.SArrInt, true

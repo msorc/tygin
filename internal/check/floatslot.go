@@ -25,7 +25,7 @@ import (
 // in place, so 'Circle(r)' records r and a 'match' hands it back, and
 // 'o.value' of an 'option[float]' is its value. An element of an array
 // of records is read fresh each time (linarr.go), so 'a[i].x = v' keeps
-// the old rule; float array elements are not tracked.
+// the old rule. Elements of arrays of floats are contents, like ints.
 
 // writeFloatSlot checks the write 'x.f = v' of a float field whose
 // value is a slot of the record bound at the root of the place, and

@@ -1,0 +1,141 @@
+// The collections hold floats, NaN included: every generic contract about
+// values verifies at T = float (and f32) and is known to the caller.
+import "std/vec"
+import "std/map"
+import "std/hashmap"
+import "std/slotmap"
+import "std/deque"
+import "std/order"
+import "std/mset"
+
+fn nan() -> (r: float)
+  ensures is_nan(r)
+= 0.0 / 0.0
+
+test fn vec_of_floats() {
+  var v = vec_new(0.0);
+  v = vec_push(v, 2.5);
+  v = vec_push(v, nan());
+  assert v.data[0] == 2.5 && is_nan(v.data[1]);
+  let x = vec_get(v, 1);
+  assert is_nan(x);
+  expect(is_nan(x));
+  vec_set(v, 0, 1.5);
+  assert v.data[0] == 1.5 && is_nan(v.data[1]);
+  expect_eq(vec_replace(v, 0, 4.0), 1.5);
+  let l = vec_last(v);
+  assert is_nan(v.data[1]) ==> is_nan(l);
+  match vec_try_get(v, 0) {
+    Some(y) => expect_eq(y, 4.0),
+    None => expect(false),
+  }
+  expect_eq(vec_find(v, 4.0), 0);
+  expect_eq(vec_find(v, l), -1);
+  let (last, w) = vec_pop(v);
+  expect(is_nan(last));
+  let (o, u) = vec_try_pop(w);
+  expect(o != None);
+  free(vec_clear(u));
+}
+
+test fn map_of_floats() {
+  var m = map_new(0, 0.0);
+  m = map_insert(m, 3, 1.5);
+  m = map_insert(m, 1, nan());
+  m = map_insert(m, 2, 2.5);
+  expect_eq(map_get_or(m, 3, 0.0), 1.5);
+  expect(is_nan(map_get_or(m, 1, 0.0)));
+  match map_get(m, 2) {
+    Some(x) => expect_eq(x, 2.5),
+    None => expect(false),
+  }
+  expect(is_nan(map_val(m, 0)));
+  m = map_remove(m, 1);
+  let (o, m2) = map_put(m, 2, 7.0);
+  expect(o != None);
+  let (p, m3) = map_take(m2, 3);
+  expect(p != None);
+  let (k, q, m4) = map_take_entry(m3, 2);
+  expect(k != None && q != None);
+  expect_eq(map_size(m4), 0);
+  free(m4);
+}
+
+test fn hashmap_of_floats() {
+  var m = hashmap_new(0, 0.0f32);
+  m = hashmap_insert(m, 3, 1.5f32);
+  m = hashmap_insert(m, 4, to_f32(nan()));
+  expect_eq(hashmap_get_or(m, 3, 0.0f32), 1.5f32);
+  expect(is_nan(hashmap_get_or(m, 4, 0.0f32)));
+  match hashmap_get(m, 3) {
+    Some(x) => {
+      expect_eq(x, 1.5f32);
+    }
+    None => expect(false),
+  }
+  let (o, m2) = hashmap_put(m, 3, 2.0f32);
+  expect(o != None);
+  let (p, m3) = hashmap_take(m2, 4);
+  expect(p != None);
+  let (k, q, m4) = hashmap_take_entry(m3, 3);
+  expect(k != None && q != None);
+  m = hashmap_insert(m4, 9, 9.0f32);
+  if hashmap_size(m) > 0 {
+    expect_eq(hashmap_val(m, 0), 9.0f32);
+  }
+  free(hashmap_remove(m, 9));
+}
+
+test fn slotmap_of_floats() {
+  let (h, m) = slotmap_insert(slotmap_empty[T = float](), 2.0);
+  let (g, m2) = slotmap_insert(m, nan());
+  match slotmap_get(m2, h) {
+    Some(x) => expect_eq(x, 2.0),
+    None => expect(false),
+  }
+  expect(slotmap_set(m2, h, 3.0));
+  if slotmap_has(m2, h) {
+    expect_eq(slotmap_replace(m2, h, 4.0), 3.0);
+  }
+  let (o, m3) = slotmap_take(m2, g);
+  expect(o != None);
+  let m4 = slotmap_remove(m3, h);
+  expect_eq(slotmap_len(m4), 0);
+  free(slotmap_clear(m4));
+}
+
+test fn deque_of_floats() {
+  var d = deque_new(0.0);
+  d = deque_push_back(d, 1.0);
+  d = deque_push_front(d, 2.0);
+  d = deque_push_back(d, 3.0);
+  expect_eq(deque_get(d, 1), 1.0);
+  let (x, e) = deque_pop_back(d);
+  expect_eq(x, 3.0);
+  let (y, f) = deque_pop_front(e);
+  expect_eq(y, 2.0);
+  free(f);
+}
+
+test fn sorts_floats() {
+  let a = arr_new(4, 1.0);
+  a[1] = 3.0;
+  a[3] = -2.0;
+  expect_eq(max_of(a), 3.0);
+  expect_eq(min_of(a), -2.0);
+  expect_eq(index_of(a, 3.0), 1);
+  sort(a);
+  expect(is_sorted(a));
+  expect_eq(a[0], -2.0);
+  expect_eq(clamp(5.0, 0.0, 1.0), 1.0);
+  free(a);
+}
+
+test fn swaps_floats() {
+  let a = arr_new(3, 1.0);
+  a[0] = nan();
+  swap(a, 0, 2);
+  assert a[0] == 1.0 && is_nan(a[2]);
+  expect(is_nan(a[2]));
+  free(a);
+}

@@ -394,6 +394,9 @@ func segZero(s Sort) Term {
 	if s == SArrBool {
 		return Bool(false)
 	}
+	if s.IsFloatArray() {
+		return FloatC{W32: s == SArrF32}
+	}
 	return Int(0)
 }
 
@@ -401,6 +404,9 @@ func segZero(s Sort) Term {
 func segFun(s Sort) string {
 	if s == SArrBool {
 		return "tg_seg_b"
+	}
+	if s.IsFloatArray() {
+		return "tg_seg_f"
 	}
 	return "tg_seg_i"
 }
@@ -416,13 +422,19 @@ func segSupport(ts []Term) []string {
 		})
 	}
 	var out []string
-	for _, s := range []Sort{SArrInt, SArrBool} {
+	for _, s := range []Sort{SArrInt, SArrBool, SArrFloat, SArrF32} {
 		if !used[s] {
 			continue
 		}
 		zero := "0"
 		if s == SArrBool {
 			zero = "false"
+		}
+		if s.IsFloatArray() {
+			if s == SArrF32 && used[SArrFloat] {
+				continue // one macro for both widths
+			}
+			zero = segZero(s).SMT()
 		}
 		out = append(out, "(define-fun "+segFun(s)+" ((tg_sa "+s.smt()+") (tg_slo Int) (tg_shi Int)) "+s.smt()+
 			" (lambda ((tg_sk Int)) (ite (and (<= 0 tg_sk) (< tg_sk (- tg_shi tg_slo))) (select tg_sa (+ tg_slo tg_sk)) "+zero+")))")

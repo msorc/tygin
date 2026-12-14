@@ -53,8 +53,8 @@ impl vec {
   // (amortized O(1)). x is at index n, and the elements before it are
   // unchanged.
   fn vec_push[T: type](v: vec[T](n, c), x: T) -> (r: vec[T](n + 1, _))
-    ensures forall k :: 0 <= k && k < n ==> r.data[k] == v.data[k]
-    ensures r.data[n] == x
+    ensures forall k :: 0 <= k && k < n ==> same_value(r.data[k], v.data[k])
+    ensures same_value(r.data[n], x)
     ensures forall k :: 0 <= k && k < n ==> len(r.data[k]) == len(v.data[k])
     ensures len(r.data[n]) == len(x)
   {
@@ -70,8 +70,8 @@ impl vec {
   // element n - 1, and the rest keep their values.
   fn vec_pop[T: type](v: vec[T](n, c)) -> (x: T, r: vec[T](n - 1, c))
     requires n > 0
-    ensures forall k :: 0 <= k && k < n - 1 ==> r.data[k] == v.data[k]
-    ensures v.data[n - 1] == x
+    ensures forall k :: 0 <= k && k < n - 1 ==> same_value(r.data[k], v.data[k])
+    ensures same_value(v.data[n - 1], x)
     ensures forall k :: 0 <= k && k < n - 1 ==> len(r.data[k]) == len(v.data[k])
     ensures len(v.data[n - 1]) == len(x)
   {
@@ -83,8 +83,8 @@ impl vec {
   // vec_try_pop is vec_pop for any vector: None (and the same vector) if empty.
   fn vec_try_pop[T: type](v: vec[T](n, c)) -> (o: option[T], r: vec[T](m, c))
     ensures (n == 0 && m == 0 && o == None) || (n > 0 && m == n - 1 && o != None)
-    ensures forall k :: 0 <= k && k < m ==> r.data[k] == v.data[k]
-    ensures n > 0 ==> o.value == v.data[n - 1]
+    ensures forall k :: 0 <= k && k < m ==> same_value(r.data[k], v.data[k])
+    ensures n > 0 ==> same_value(o.value, v.data[n - 1])
     ensures forall k :: 0 <= k && k < m ==> len(r.data[k]) == len(v.data[k])
     ensures n > 0 ==> len(o.value) == len(v.data[n - 1])
   {
@@ -126,13 +126,13 @@ fn vec_grown(c: int) -> (r: int)
 // vec_get reads element i.
 fn vec_get[T: Copy](v: &vec[T](n, c), i: int) -> (r: T)
   requires 0 <= i && i < n
-  ensures r == v.data[i]
+  ensures same_value(r, v.data[i])
 = v.data[i]
 
 // vec_try_get reads element i, or gives None when i is out of range.
 fn vec_try_get[T: Copy](v: &vec[T](n, c), i: int) -> (o: option[T])
   ensures (0 <= i && i < n) == (o != None)
-  ensures 0 <= i && i < n ==> o.value == v.data[i]
+  ensures 0 <= i && i < n ==> same_value(o.value, v.data[i])
 {
   if 0 <= i && i < len(v.data) { Some(v.data[i]) } else { None }
 }
@@ -150,7 +150,7 @@ fn vec_set[T: Copy](v: &vec[T](n, c), i: int, x: T)
 // vec_get and vec_set).
 fn vec_replace[T: type](v: &vec[T](n, c), i: int, x: T) -> (r: T)
   requires 0 <= i && i < n
-  ensures old(v.data)[i] == r
+  ensures same_value(old(v.data)[i], r)
   ensures v.data == old(v.data)[i := x]
   ensures len(old(v.data)[i]) == len(r)
   ensures len(v.data[i]) == len(x)
@@ -160,7 +160,7 @@ fn vec_replace[T: type](v: &vec[T](n, c), i: int, x: T) -> (r: T)
 // vec_last reads the last element of a non-empty vector.
 fn vec_last[T: Copy](v: &vec[T](n, c)) -> (r: T)
   requires n > 0
-  ensures r == v.data[n - 1]
+  ensures same_value(r, v.data[n - 1])
 = v.data[len(v.data) - 1]
 
 // vec_map replaces every element x by f(x), in place.

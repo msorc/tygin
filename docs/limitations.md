@@ -87,8 +87,12 @@ See [Integers](language/overflow.md) and [Floats](language/floats.md).
   products can still run into the solver's timeout. The sign of a zero
   is not modelled: `x / 0.0` with the zero written there has the sign of
   `x`, but a zero reached through a name (`1.0 / z`) gives an infinity
-  of unknown sign. Float array elements carry no facts (fresh per read;
-  so does a record read from an array, `a[i].x`); float fields and
+  of unknown sign, and `0.0` and `-0.0` are one value to
+  `same_value`. A fact `forall k :: r[k] == a[k] + b[k]` names each sum
+  but gives no rounding facts about one: before using what `a[3] + b[3]`
+  is known to be, write `assert r[3] == a[3] + b[3];`. A record or
+  struct read from an array carries no facts (`a[i].x` is fresh per
+  read). Float fields and
   payloads are tracked, but a function that writes a `&` record leaves
   its float fields known only through its `ensures` (also fields it
   never touches), and a generic's own contracts cannot name a field of
@@ -96,10 +100,10 @@ See [Integers](language/overflow.md) and [Floats](language/floats.md).
   range over floats or reals (spec fns and lemmas take both).
   [Reals](language/floats.md#exact-values-real) have no division, no
   `sqrt` and no arrays, and error bounds over long formulas need to be
-  split into lemmas by hand. `std/map` with `float` or `f32` keys or
-  values, and `std/set` with float elements, do not verify
-  (`map_insert_at`'s invariant `carry == x` fails for NaN; `std/hashmap`
-  takes float values, and a float cannot be its key).
+  split into lemmas by hand. `std/map` with `float` or `f32` keys and
+  `std/set` with float elements do not verify: NaN has no place in an
+  order (float values are fine, and a float cannot be a `std/hashmap`
+  key).
   `pow`/`exp`/`log`/`tan` give unknown values, and `sin`/`cos`/`atan2`
   unknown values in a known range (no identities between them). The
   subtraction fact (`a != b` gives `a - b != 0.0`) covers only a `-`:
@@ -123,10 +127,11 @@ See [Integers](language/overflow.md) and [Floats](language/floats.md).
 
 See [Arrays](language/arrays.md) and [Specifications](language/specs.md).
 
-- **Contents** are tracked only for int (fixed widths, u64 and i128 too), bool
-  and simple-enum arrays (and
+- **Contents** are tracked only for int (fixed widths, u64 and i128 too), bool,
+  float, f32 and simple-enum arrays (and
   arrays of rows: their lengths, and the contents of int rows); reads of
-  str, float, payload-enum, record and text arrays are unknown values. In
+  str, payload-enum, record, struct and text arrays are unknown values, and
+  rows of floats or bools are known by their lengths only. In
   a lemma or spec fn an `arr(Color)` is an int array with no tag range
   (state it in `requires`).
 - Arrays of records and texts start empty (`arr_empty`) and grow with
@@ -430,7 +435,7 @@ See [Collections](language/collections.md),
   `u` and `v`. Not proved: that the point hit lies on the surface (up to
   rounding), that no hit is missed, that a closest point is the closest,
   and that `aabb3_from_points` contains each element of its array (the
-  contents of float arrays are not tracked).
+  contents of arrays of structs are not tracked).
 - **Spatial indexes** (`std/bvh`, `std/grid3` and their f32 twins): proved
   are the bounds of every item number, memory safety and termination for
   every input. Not proved, but tested against all items: that a query

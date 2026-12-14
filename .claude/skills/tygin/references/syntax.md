@@ -61,7 +61,7 @@ Types: `int`, `nat`, `u8`, `u16`, `u32`, `i8`, `i16`, `i32` (ints with a range),
 `arr(T, n)`, `&arr(T, n)` (borrow), `text(n)`, `&text(n)`, `file`,
 `sender[T]`, `receiver[T]`, `sender[T](k)` (counted), enum and record
 names with or without indices (`order(Paid, p)`, `order` = some indices).
-Lemma/spec-fn parameters: `int`, `bool`, `float`, `f32`, `real` (exact, proofs only: `real(x)`), `arr(int)`, `arr(bool)` (contents).
+Lemma/spec-fn parameters: `int`, `bool`, `float`, `f32`, `real` (exact, proofs only: `real(x)`), `arr(int)`, `arr(bool)`, `arr(float)` (contents).
 
 Statements: `let x = e;` `let x: T = e;` `let (a, b) = f();`
 `var x = e;` `var k: nat = e;` `x = e;` `a[i] = e;` `r.f[i] = e;`
@@ -908,7 +908,7 @@ fn main() {
   arguments). A ghost of an array is a snapshot: `ghost let s = a;
   a[0] = 9; assert s[0] == 0;` holds for a zeroed `a`. It cannot be
   assigned, read at runtime, or hold a list, record, file or
-  str/float/payload-enum array.
+  str/payload-enum array.
 - `ghost var x = e;` is a ghost that changes by `ghost x = e2;` (the
   `ghost` is required: plain `x = e2` is an error). Branches join it,
   loops keep only what their invariant says about it: `ghost var steps
@@ -1304,8 +1304,12 @@ fn main() {
   `cos`, `atan2` only their ranges (`let s = sin(x); assert fabs(s) <=
   1.0;` with `x` finite); for finite `a`, `b`, `a - b == 0.0` only when
   `a == b` (so `lo < hi` gives `hi - lo > 0.0`);
-  `random_float()` is in `[0.0, 1.0)`. Float array elements carry no
-  facts (each read is some float). A float is never an array length,
+  `random_float()` is in `[0.0, 1.0)`. Float arrays are
+  known like int arrays (`a[i] = v`, `old(a)[k]`, `a: arr(float)` in spec
+  fns, record invariants). State moved values as `same_value(r[k],
+  a[k])`: `==` is false for NaN, and the failure says so. A fact `forall k
+  :: r[k] == a[k] + b[k]` gives no rounding facts at an index until you
+  `assert r[3] == a[3] + b[3];`. A float is never an array length,
   index or measure (`'x' is a float: a float cannot be an index, a
   length or a measure`).
 - Float (and f32) **fields and payloads carry their values**: `r.x` is

@@ -205,7 +205,7 @@ Their specs are modest: for ints, `max` and `min` give back one of
 their arguments with its index, through the inferred pass-through facts;
 `index_of` returns `-1` or an index in bounds; the contents of a sorted
 array of a generic `T` are not described (contents are tracked only for
-int, bool and simple-enum arrays; see below for how a generic can still
+int, bool, float and simple-enum arrays; see below for how a generic can still
 state them).
 
 The [collections](collections.md) (`vec`, `map`, `set`, `deque`,
@@ -220,29 +220,30 @@ with arguments, so `map[bool, int]` is "type 'bool' does not satisfy
 
 ## Contents specs in generic code
 
-Contents are tracked only for int, bool and simple-enum arrays, so a
-clause about the contents of an `arr(T, n)` means something at `T = int`
-or `T = Color` (an enum without payloads) and nothing at a float, a
+Contents are tracked only for int, bool, float and simple-enum arrays, so a
+clause about the contents of an `arr(T, n)` means something at `T = int`,
+`T = float` or `T = Color` (an enum without payloads) and nothing at a
 `str`, an enum with payloads or the archetype of a bounded declaration. A
 generic may still write such clauses: in each instance, a conjunct of a
 `requires`, `ensures`, record invariant, loop invariant or `assert`
 that names contents not tracked there (or a value of the archetype
-type, or a float) is **dropped**: it is neither proved nor assumed in
+type) is **dropped**: it is neither proved nor assumed in
 that instance. At `T = int` it is an ordinary clause, proved by the
 body and assumed by callers.
 
 ```tygin
 // a[i .. s) moves one place up; the contents clauses hold at T = int.
+// same_value is == that also holds for a NaN, for T = float.
 fn shift_up[T: Copy](a: &arr(T, c), i: int, s: int)
   requires 0 <= i && i <= s && s < c
-  ensures forall q :: 0 <= q && q < i ==> a[q] == old(a)[q]
-  ensures forall q :: i < q && q <= s ==> a[q] == old(a)[q - 1]
+  ensures forall q :: 0 <= q && q < i ==> same_value(a[q], old(a)[q])
+  ensures forall q :: i < q && q <= s ==> same_value(a[q], old(a)[q - 1])
 {
   var j = s;
   while j > i
     invariant i <= j && j <= s
-    invariant forall q :: 0 <= q && q <= j ==> a[q] == old(a)[q]
-    invariant forall q :: j < q && q <= s ==> a[q] == old(a)[q - 1]
+    invariant forall q :: 0 <= q && q <= j ==> same_value(a[q], old(a)[q])
+    invariant forall q :: j < q && q <= s ==> same_value(a[q], old(a)[q - 1])
     decreases j - i
   {
     a[j] = a[j - 1];
@@ -262,13 +263,22 @@ fn main() {
   shift_up(b, 0, 3);
   assert b[1] == Blue;  // shift_up[Color]: tags are tracked too
   let f = arr_new(4, 0.5);
-  shift_up(f, 0, 3);  // shift_up[float]: the contents clauses are dropped
+  f[0] = 0.25;
+  shift_up(f, 0, 3);
+  assert f[1] == 0.25;  // and floats
+  let w = arr_new(4, "x");
+  shift_up(w, 0, 3);  // shift_up[str]: the contents clauses are dropped
   println(a[1]);
   free(a);
   free(b);
   free(f);
+  free(w);
 }
 ```
+
+With `a[q] == old(a)[q]` instead, `shift_up[float]` would fail: the
+float instance is checked for every float, and a NaN that was moved is
+not `==` to itself ([Float arrays](floats.md#float-arrays)).
 
 This is sound: a dropped `ensures` or invariant only gives fewer facts,
 and a dropped `requires` asks less of callers while the body, checked

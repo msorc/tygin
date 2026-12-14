@@ -105,7 +105,7 @@ or spec fn parameter is array *contents* ([Specs](language/specs.md));
 so is `arr(Color)` for a simple enum (its tags, ints), and `seq(int)`
 (`seq(bool)`, `seq(Color)`) is contents with their length, `len(s)`
 ([Slices](language/specs.md#slices-aij-and-seqt)). Contents are
-tracked for int, bool and simple-enum arrays ([Arrays](language/arrays.md)).
+tracked for int, bool, float and simple-enum arrays ([Arrays](language/arrays.md)).
 
 ## Operators
 
@@ -143,6 +143,8 @@ int, bool, float or simple enum ([Collections](language/collections.md#the-value
 `real(x)` is the exact number an int or a finite float stands for, with
 `+ - *` and comparisons that never round
 ([Exact values](language/floats.md#exact-values-real)).
+`same_value(a, b)` is `a == b`, and for floats also true when both are NaN
+([Float arrays](language/floats.md#float-arrays)).
 A `spec fn`, lemma or axiom parameter `s: seq(int)` takes contents with
 their length (`len(s)`, `s[i..j]`): `sorted(a[lo..hi])` passes `hi - lo` along.
 
@@ -326,7 +328,7 @@ a NaN argument). For finite `a`, `b`: `a - b == 0.0` exactly when `a ==
 b` ([ranges](language/floats.md#ranges-of-sin-cos-and-atan2)). Float
 fields and payloads carry their values: `r.x`, `old(p.x)`, `b.pos.x`,
 `s.r` of a payload and `o.value` of an `option[float]` name them in
-contracts and record invariants (array elements are not tracked). Pages:
+contracts and record invariants, and so do the elements of float arrays. Pages:
 [Floats](language/floats.md#what-the-checker-knows-about-floats),
 [float fields](language/floats.md#float-fields-and-payloads).
 

@@ -47,7 +47,8 @@ fn main() {
   `maybe[T]`, a built-in enum `enum maybe[T: type] { Nothing, Just(value: T) }`:
   `Just(a[i])` when `0 <= i < len(a)`, else `Nothing`. The checker knows
   exactly that, so where the index *is* proved the `Nothing` arm can be
-  left out, and for int, bool and simple-enum arrays `Just(v)` gives `v == a[i]`.
+  left out, and for int, bool and simple-enum arrays `Just(v)` gives `v == a[i]`
+  (`same_value(v, a[i])` for floats).
   Elements are copied out, so arrays of linear enums are rejected (look at
   `a[i]` in place after testing `i < len(a)`).
 - `try_set(a, i, v)` writes `a[i] = v` when `i` is in bounds and returns

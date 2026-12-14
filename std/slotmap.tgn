@@ -107,11 +107,11 @@ impl slotmap {
     ensures r.gens == m.gens[h.slot := h.gen]
     ensures h.gen > 0 && q == (if h.slot < c { c } else { c + 1 })
     ensures h.slot < c ==> m.gens[h.slot] == 1 - h.gen
-    ensures r.pos[h.slot] == n && r.vals[n] == x && len(r.vals[n]) == len(x)
-    ensures forall s :: 0 <= s && s < c && m.gens[s] >= 0 ==> r.vals[r.pos[s]] == m.vals[m.pos[s]]
+    ensures r.pos[h.slot] == n && same_value(r.vals[n], x) && len(r.vals[n]) == len(x)
+    ensures forall s :: 0 <= s && s < c && m.gens[s] >= 0 ==> same_value(r.vals[r.pos[s]], m.vals[m.pos[s]])
     ensures forall s :: 0 <= s && s < c && m.gens[s] >= 0 ==> len(r.vals[r.pos[s]]) == len(m.vals[m.pos[s]])
     ensures r.ids == m.ids[n := h.slot] && r.pos == m.pos[h.slot := n]
-    ensures forall k :: 0 <= k && k < n ==> r.vals[k] == m.vals[k]
+    ensures forall k :: 0 <= k && k < n ==> same_value(r.vals[k], m.vals[k])
     ensures forall k :: 0 <= k && k < n ==> len(r.vals[k]) == len(m.vals[k])
   {
     reveal slotmap_linked;
@@ -139,13 +139,13 @@ impl slotmap {
   // that the value that moves has been visited.
   fn slotmap_take_at[T: type](m: slotmap[T](n, c), i: int) -> (x: T, r: slotmap[T](n - 1, c))
     requires 0 <= i && i < n
-    ensures x == m.vals[i] && len(x) == len(m.vals[i])
+    ensures same_value(x, m.vals[i]) && len(x) == len(m.vals[i])
     ensures m.ids[i] < c && m.gens[m.ids[i]] > 0 && m.pos[m.ids[i]] == i
     ensures r.gens == m.gens[m.ids[i] := -m.gens[m.ids[i]]]
-    ensures forall s :: 0 <= s && s < c && r.gens[s] >= 0 ==> r.vals[r.pos[s]] == m.vals[m.pos[s]]
+    ensures forall s :: 0 <= s && s < c && r.gens[s] >= 0 ==> same_value(r.vals[r.pos[s]], m.vals[m.pos[s]])
     ensures forall s :: 0 <= s && s < c && r.gens[s] >= 0 ==> len(r.vals[r.pos[s]]) == len(m.vals[m.pos[s]])
     ensures r.ids == m.ids[i := m.ids[n - 1]]
-    ensures forall k :: 0 <= k && k < n - 1 ==> r.vals[k] == m.vals[if k == i { n - 1 } else { k }]
+    ensures forall k :: 0 <= k && k < n - 1 ==> same_value(r.vals[k], m.vals[if k == i { n - 1 } else { k }])
     ensures forall k :: 0 <= k && k < n - 1 ==> len(r.vals[k]) == len(m.vals[if k == i { n - 1 } else { k }])
   {
     reveal slotmap_linked;
@@ -175,11 +175,11 @@ impl slotmap {
   fn slotmap_take[T: type](m: slotmap[T](n, c), h: slotmap_handle) -> (o: option[T], r: slotmap[T](p, c))
     ensures (o != None) == slotmap_in(m.gens, c, h.slot, h.gen)
     ensures p == (if slotmap_in(m.gens, c, h.slot, h.gen) { n - 1 } else { n })
-    ensures slotmap_in(m.gens, c, h.slot, h.gen) ==> o.value == m.vals[m.pos[h.slot]]
+    ensures slotmap_in(m.gens, c, h.slot, h.gen) ==> same_value(o.value, m.vals[m.pos[h.slot]])
     ensures slotmap_in(m.gens, c, h.slot, h.gen) ==> slotmap_stale(r.gens, c, h.slot, h.gen)
     ensures slotmap_in(m.gens, c, h.slot, h.gen) ==> len(o.value) == len(m.vals[m.pos[h.slot]])
     ensures r.gens == (if slotmap_in(m.gens, c, h.slot, h.gen) { m.gens[h.slot := -h.gen] } else { m.gens })
-    ensures forall s :: 0 <= s && s < c && r.gens[s] >= 0 ==> r.vals[r.pos[s]] == m.vals[m.pos[s]]
+    ensures forall s :: 0 <= s && s < c && r.gens[s] >= 0 ==> same_value(r.vals[r.pos[s]], m.vals[m.pos[s]])
     ensures forall s :: 0 <= s && s < c && r.gens[s] >= 0 ==> len(r.vals[r.pos[s]]) == len(m.vals[m.pos[s]])
   {
     let i = slotmap_index(m, h);
@@ -197,7 +197,7 @@ impl slotmap {
     ensures p == (if slotmap_in(m.gens, c, h.slot, h.gen) { n - 1 } else { n })
     ensures slotmap_in(m.gens, c, h.slot, h.gen) ==> slotmap_stale(r.gens, c, h.slot, h.gen)
     ensures r.gens == (if slotmap_in(m.gens, c, h.slot, h.gen) { m.gens[h.slot := -h.gen] } else { m.gens })
-    ensures forall s :: 0 <= s && s < c && r.gens[s] >= 0 ==> r.vals[r.pos[s]] == m.vals[m.pos[s]]
+    ensures forall s :: 0 <= s && s < c && r.gens[s] >= 0 ==> same_value(r.vals[r.pos[s]], m.vals[m.pos[s]])
     ensures forall s :: 0 <= s && s < c && r.gens[s] >= 0 ==> len(r.vals[r.pos[s]]) == len(m.vals[m.pos[s]])
   {
     let (o, r) = slotmap_take(m, h);
@@ -300,7 +300,7 @@ fn slotmap_at[T: type](m: &slotmap[T](n, c), h: slotmap_handle) -> (i: int)
 // slotmap_get gives the value of h, or None.
 fn slotmap_get[T: Copy](m: &slotmap[T](n, c), h: slotmap_handle) -> (o: option[T])
   ensures (o != None) == slotmap_in(m.gens, c, h.slot, h.gen)
-  ensures slotmap_in(m.gens, c, h.slot, h.gen) ==> o.value == m.vals[m.pos[h.slot]]
+  ensures slotmap_in(m.gens, c, h.slot, h.gen) ==> same_value(o.value, m.vals[m.pos[h.slot]])
 {
   let i = slotmap_index(m, h);
   if i >= 0 { Some(m.vals[i]) } else { None }
@@ -312,7 +312,7 @@ fn slotmap_set[T: Copy](m: &slotmap[T](n, c), h: slotmap_handle, x: T) -> (r: bo
   ensures r == slotmap_in(m.gens, c, h.slot, h.gen)
   ensures m.gens == old(m.gens) && m.pos == old(m.pos) && m.ids == old(m.ids)
   ensures m.vals == (if r { old(m.vals)[m.pos[h.slot] := x] } else { old(m.vals) })
-  ensures forall s :: 0 <= s && s < c && m.gens[s] >= 0 && s != h.slot ==> m.vals[m.pos[s]] == old(m.vals)[m.pos[s]]
+  ensures forall s :: 0 <= s && s < c && m.gens[s] >= 0 && s != h.slot ==> same_value(m.vals[m.pos[s]], old(m.vals)[m.pos[s]])
 {
   reveal slotmap_linked;
   let i = slotmap_index(m, h);
@@ -329,11 +329,11 @@ fn slotmap_set[T: Copy](m: &slotmap[T](n, c), h: slotmap_handle, x: T) -> (r: bo
 fn slotmap_replace[T: type](m: &slotmap[T](n, c), h: slotmap_handle, x: T) -> (r: T)
   requires slotmap_in(m.gens, c, h.slot, h.gen)
   ensures m.gens == old(m.gens) && m.pos == old(m.pos) && m.ids == old(m.ids)
-  ensures r == old(m.vals)[m.pos[h.slot]] && len(r) == len(old(m.vals)[m.pos[h.slot]])
+  ensures same_value(r, old(m.vals)[m.pos[h.slot]]) && len(r) == len(old(m.vals)[m.pos[h.slot]])
   ensures m.vals == old(m.vals)[m.pos[h.slot] := x]
   ensures len(m.vals[m.pos[h.slot]]) == len(x)
   ensures forall k :: 0 <= k && k < n && k != m.pos[h.slot] ==> len(m.vals[k]) == len(old(m.vals)[k])
-  ensures forall s :: 0 <= s && s < c && m.gens[s] >= 0 && s != h.slot ==> m.vals[m.pos[s]] == old(m.vals)[m.pos[s]]
+  ensures forall s :: 0 <= s && s < c && m.gens[s] >= 0 && s != h.slot ==> same_value(m.vals[m.pos[s]], old(m.vals)[m.pos[s]])
   ensures forall s :: 0 <= s && s < c && m.gens[s] >= 0 && s != h.slot ==> len(m.vals[m.pos[s]]) == len(old(m.vals)[m.pos[s]])
 {
   reveal slotmap_linked;

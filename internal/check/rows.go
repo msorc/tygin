@@ -111,7 +111,9 @@ func rowLen(v Ty) static.Term {
 }
 
 // stored is the term the contents of a keep for the value vt: elemIdx,
-// or a fresh one of the right sort when vt has none (a poisoned value).
+// or a fresh one of the right sort when vt has none (a poisoned value,
+// "some float"). Every write into tracked contents goes through it: one
+// that were skipped would leave the old value in place for the checker.
 func (fs *fstate) stored(a TyArr, vt Ty) static.Term {
 	want := static.ElemOf(a.Data.Sort())
 	if v := elemIdx(vt); v != nil && v.Sort() == want {

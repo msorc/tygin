@@ -1,0 +1,8 @@
+// expect: counterexample: a = [1: 2.5, others: 1.0]
+// The contents of a float array are known, so a wrong claim is refuted.
+fn main() {
+  let a = arr_new(3, 1.0);
+  a[1] = 2.5;
+  assert a[1] == 1.0;
+  free(a);
+}

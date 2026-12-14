@@ -1,0 +1,5 @@
+// expect: 'same_value' takes 2 arguments, got 1
+fn f(x: float)
+  requires same_value(x)
+{
+}

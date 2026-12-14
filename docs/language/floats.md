@@ -138,8 +138,8 @@ the C code computes:
   `pow`, `exp`, `log` and `tan` give a float about which nothing is
   known.
 - **Fields and payloads** carry their values ([below](#float-fields-and-payloads)):
-  `r.x` is what construction or the last write put there. Array
-  elements of type `float` carry no facts: each read is some float.
+  `r.x` is what construction or the last write put there. So do
+  [array elements](#float-arrays): `a[i]` is what the last write stored.
 
 ### Ranges of sin, cos and atan2
 
@@ -374,9 +374,8 @@ The rules are those of the record's other tracked parts:
   contract `s.r` is a `Circle`'s radius (state the variant beside it:
   `s == Circle ==> s.r >= 0.0`), and a `match` hands the value back;
   `o.value` of an `option[float]` is the float inside a `Some`.
-- **Not tracked**: array elements (`arr(float, n)`; a record in an
-  array, `a[i].x`, is fresh at each read as all its indices are), and
-  in a generic, a field of type `T` is named only at the instance
+- **Not tracked**: a record in an array (`a[i].x` is fresh at each read,
+  as all its indices are), and in a generic, a field of type `T` is named only at the instance
   (`pair[float, int]`'s `p.a`), never in the generic's own contracts.
 
 The standard library's [`std/vec3` and `std/mat4`](geometry.md) are
@@ -505,15 +504,95 @@ value gets `.0` (`100.0`, `-0.0`); exponents are used from `1e16` up and
 below `0.0001` (`1e+16`, `1e-05`). Infinities print as `inf` and `-inf`,
 NaN as `nan`.
 
+## Float arrays
+
+The contents of an `arr(float, n)` or `arr(f32, n)` are tracked like an
+int array's: after `a[2] = 0.25` the checker knows `a[2] == 0.25` and
+that the other elements are as before, and contracts, invariants, spec
+fns (`a: arr(float)`), slices, ghosts, `old(a)`, `a[i := v]` and record
+invariants speak about elements. A range proved once for all elements
+holds at every read:
+
+```tygin
+spec fn all_in(a: arr(float), n: int, lo: float, hi: float) -> bool =
+  forall k :: 0 <= k && k < n ==> lo <= a[k] && a[k] <= hi
+
+// Every element ends up in 0..1; NaN becomes 0.
+fn clamp_all(a: &arr(float, n))
+  ensures all_in(a, n, 0.0, 1.0)
+{
+  for i in 0..n
+    invariant all_in(a, i, 0.0, 1.0)
+  {
+    let x = a[i];
+    a[i] = if !(x >= 0.0) { 0.0 } else if x > 1.0 { 1.0 } else { x };
+  }
+}
+
+// So a palette of 256 entries needs no test at the read.
+fn shade(a: &arr(float, n), i: int) -> (r: u8)
+  requires 0 <= i && i < n && all_in(a, n, 0.0, 1.0)
+= to_int(a[i] * 255.0)
+
+fn main() {
+  let a = arr_new(4, 0.5);
+  a[1] = 7.0;
+  a[2] = 0.0 / 0.0;
+  clamp_all(a);
+  println(shade(a, 1));  // 255
+  println(shade(a, 2));  // 0
+  free(a);
+}
+```
+
+**NaN and `same_value`.** An element may be NaN, and NaN is not `==` to
+itself, so code that only moves values cannot promise `r[k] == a[k]`:
+
+```text
+  = cannot prove: forall k :: 0 <= k && k < i + 1 ==> a[k] == v
+  = counterexample: a = [0: nan, others: 2.0], i = 0, v = nan
+  = NaN is not == to itself: exclude it with !is_nan(x), or write same_value(a, b), which is true of two NaNs
+```
+
+`same_value(x, y)`, in proofs only, says that `x` and `y` are the same
+value, NaN included; on ints, bools and simple enums it is `==`, so a
+generic contract (`same_value(r, v.data[i])` in `std/vec`) works for all
+of them. It is also the way to state a computed element without asking
+whether it is NaN: `ensures forall k :: 0 <= k && k < n ==>
+same_value(p[k], old(p)[k] + v[k] * dt)`. From `same_value(x, y)` and
+`!is_nan(x)` follows `x == y`. The model has one zero, so it does not
+tell `0.0` from `-0.0`, and it has one NaN: the bits of two NaNs may
+differ.
+
+**Rounding under a `forall`.** A `forall` that computes (`r[k] == a[k] +
+b[k]`) is proved with all the rounding facts about the sum. Used as a
+*fact* it only names the sum: to use what is known of one element's sum
+(its sign, its error), write that element's instance first:
+
+```tygin
+fn third(r: &arr(float, n), a: &arr(float, n), b: &arr(float, n)) -> (s: float)
+  requires n > 3 && a[3] >= 0.0 && b[3] >= 0.0
+  requires forall k :: 0 <= k && k < n ==> r[k] == a[k] + b[k]
+  ensures s >= 0.0
+{
+  assert r[3] == a[3] + b[3];  // the sum of two non-negative floats
+  r[3]
+}
+```
+
+Rows of floats (`arr(arr(float), n)`) are known by their lengths only,
+and multisets (`perm`) are of ints. `examples/float_arrays.tgn` has a
+checked input, a largest element, a rotation that keeps NaN, an f32
+integration step and a record of samples.
+
 ## Where floats go
 
 Everywhere other scalars go: `let` and `var` (with `let x: float = ...`
 annotations), function parameters and results, tuples, `if` and `match`
 results, record fields and enum payloads (`enum shape { Circle(r:
 float), Rect(w: float, h: float) }`; their values are tracked, see
-above), arrays (`arr(float, n)`,
-`arr_new(n, 0.0)`; element values are not tracked, like `str`
-elements), generic type arguments (`option[float]`, `id[T =
+above), arrays (`arr(float, n)`, `arr_new(n, 0.0)`; their
+[contents](#float-arrays) are tracked like an int array's), generic type arguments (`option[float]`, `id[T =
 float](x)`) and channels (`channel[T = float](4)`, `sender[float]`).
 
 `f32` goes in all the same places (`arr(f32, n)`, `option[f32]`,

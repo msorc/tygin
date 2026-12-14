@@ -42,7 +42,9 @@ see [Arrays of linear values](#arrays-of-linear-values) and
   say `a[i] != Red`, and everything below about contents (`old(a)`,
   slices, record fields, spec fns and lemmas over `arr(Color)`, ghosts,
   `perm`) works for them. Every read also knows the tag's range.
-- `str`, `float` and payload-enum elements carry no tracked contents, so
+- `float` and `f32` elements are tracked like ints; NaN needs care in
+  contracts ([Float arrays](floats.md#float-arrays)).
+- `str` and payload-enum elements carry no tracked contents, so
   a read from an `arr(str, n)` or an `arr(shape, n)` (an enum with
   payloads) is *some* value, but not which one. An indexed enum works
   the same way: an element of `arr(list, n)` is a `list(m)` for some

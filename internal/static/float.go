@@ -586,9 +586,9 @@ func floatSupport(ts []Term, vars map[string]*Var) (decls, facts []string) {
 	ws := map[*fwidth]*floatUses{width64: newFloatUses(), width32: newFloatUses()}
 	note := func(s Sort) {
 		switch s {
-		case SFloat:
+		case SFloat, SArrFloat:
 			uses = true
-		case SF32:
+		case SF32, SArrF32:
 			uses, uses32 = true, true
 		case SReal:
 			reals = true
@@ -605,6 +605,9 @@ func floatSupport(ts []Term, vars map[string]*Var) (decls, facts []string) {
 				ws[widthOf(t.S)].val(t.ID)
 			}
 		case *App:
+			if t.Op == "select" && IsFloatSort(t.Sort()) && !mentions(t, bound) {
+				ws[widthOf(t.Sort())].read(t.SMT())
+			}
 			if IsFloatOp(t.Op) {
 				uses = true
 				for _, a := range t.Args {
@@ -683,6 +686,7 @@ type floatUses struct {
 	subs   map[string][2]string // the roundings that are subtractions: their operands
 	sums   map[string][2]string // those that are additions or subtractions
 	vals   map[string]bool      // terms whose values are of this width
+	reads  map[string]bool      // those of them that are array elements
 	// first is the order in which the query mentions them: the facts
 	// follow it, so that the query's text depends on its terms alone
 	// and not on the variables' internal IDs (which may be numbered in
@@ -691,7 +695,7 @@ type floatUses struct {
 }
 
 func newFloatUses() *floatUses {
-	p := &floatUses{rounds: map[string]bool{}, sqrts: map[string]bool{}, subs: map[string][2]string{}, sums: map[string][2]string{}, vals: map[string]bool{}, first: map[string]int{}}
+	p := &floatUses{rounds: map[string]bool{}, sqrts: map[string]bool{}, subs: map[string][2]string{}, sums: map[string][2]string{}, vals: map[string]bool{}, reads: map[string]bool{}, first: map[string]int{}}
 	p.val("(tgf_num 0.0)")
 	p.val("(tgf_num 1.0)")
 	return p
@@ -708,6 +712,13 @@ func (p *floatUses) see(k string) {
 func (p *floatUses) val(k string) {
 	p.see(k)
 	p.vals[k] = true
+}
+
+// read records an array element. Like a variable, and unlike a literal or
+// a rounded result, only the fact says that it is of the width.
+func (p *floatUses) read(k string) {
+	p.val(k)
+	p.reads[k] = true
 }
 
 // inOrder lists the keys of m in the order the query mentions them.
@@ -732,7 +743,7 @@ func (p *floatUses) facts(w *fwidth, isNum func(string) string, reals bool) (fac
 	// Every value is of its width: a number is at most the largest.
 	ds := p.inOrder(p.vals)
 	for _, d := range ds {
-		if strings.HasPrefix(d, "(") {
+		if strings.HasPrefix(d, "(") && !p.reads[d] {
 			continue
 		}
 		facts = append(facts, "("+w.isVal+" "+d+")")
@@ -923,4 +934,21 @@ func realValue(s *sexp) (*big.Rat, bool) {
 		return a.Quo(a, b), true
 	}
 	return nil, false
+}
+
+// ComparesFloats reports whether t holds an '==' of floats.
+func ComparesFloats(t Term) bool {
+	found := false
+	walk(t, func(x Term) {
+		if a, ok := x.(*App); ok && a.Op == "f==" {
+			found = true
+		}
+	})
+	return found
+}
+
+// HasNaN reports whether v, a value of a counterexample as Check gives
+// it, is NaN or holds one ('[0: nan, others: 2.0]').
+func HasNaN(v string) bool {
+	return v == "nan" || strings.Contains(v, ": nan,") || strings.Contains(v, ": nan]")
 }

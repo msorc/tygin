@@ -215,7 +215,7 @@ fn main() {
   `ensures r.xs[0] == 1` on a function returning `Empty` cannot be
   proved, and a `requires` about `c.xs` is never met by an `Empty`.
 - What is reachable is what the value's type tracks: the contents of
-  int, bool and simple-enum arrays, a length left out of the type
+  int, bool, float and simple-enum arrays, a length left out of the type
   (`arr(int)`), and a length written over the enum's own indices
   (`Full(xs: arr(int, n))` in `enum cell(n)`). Other arrays have a
   length only (`len(w.ws)` of an `arr(str)`: "the contents of 'w.ws' are

@@ -1,0 +1,159 @@
+// The contents of float arrays in contracts: what each element is, and
+// in what range, is proved like for ints.
+//
+//  - 'all_in(a, n, lo, hi)' is proved once, by a check of the input or by
+//    'clamp_all', and every later read knows it.
+//  - 'same_value(a, b)' is '==' that also holds for NaN: the contract of
+//    code that moves values, where 'a == b' would be false for NaN.
+//  - 'integrate' states the exact rounded result of each element.
+
+// No element is NaN: a comparison with NaN is false.
+spec fn all_in(a: arr(float), n: int, lo: float, hi: float) -> bool =
+  forall k :: 0 <= k && k < n ==> lo <= a[k] && a[k] <= hi
+
+// check_all tests input once; after it, the caller knows every element.
+fn check_all(a: &arr(float, n), lo: float, hi: float) -> (ok: bool)
+  ensures ok ==> all_in(a, n, lo, hi)
+{
+  var ok = true;
+  for i in 0..n
+    invariant ok ==> all_in(a, i, lo, hi)
+  {
+    if !(lo <= a[i] && a[i] <= hi) {
+      ok = false;
+    }
+  }
+  ok
+}
+
+// clamp_all moves every element into 0..1; NaN becomes 0.
+fn clamp_all(a: &arr(float, n))
+  ensures all_in(a, n, 0.0, 1.0)
+{
+  for i in 0..n
+    invariant all_in(a, i, 0.0, 1.0)
+  {
+    let x = a[i];
+    a[i] = if !(x >= 0.0) { 0.0 } else if x > 1.0 { 1.0 } else { x };
+  }
+}
+
+// Index of a largest element. Without NaN, floats are ordered like ints.
+fn max_at(a: &arr(float, n)) -> (m: int)
+  requires n > 0 && (forall k :: 0 <= k && k < n ==> !is_nan(a[k]))
+  ensures 0 <= m && m < n
+  ensures forall k :: 0 <= k && k < n ==> a[k] <= a[m]
+{
+  var m = 0;
+  for i in 1..n
+    invariant 0 <= m && m < n && (forall k :: 0 <= k && k < i ==> a[k] <= a[m])
+  {
+    if a[i] > a[m] {
+      m = i;
+    }
+  }
+  m
+}
+
+// rotate moves every element one place down and the first to the end. It
+// moves whatever is there, NaN too, so it says same_value, not '=='.
+fn rotate(a: &arr(float, n))
+  requires n > 0
+  ensures forall k :: 0 <= k && k < n - 1 ==> same_value(a[k], old(a)[k + 1])
+  ensures same_value(a[n - 1], old(a)[0])
+{
+  let first = a[0];
+  for i in 0..n - 1
+    invariant forall k :: 0 <= k && k < i ==> same_value(a[k], old(a)[k + 1])
+    invariant forall k :: i <= k && k < n ==> same_value(a[k], old(a)[k])
+  {
+    a[i] = a[i + 1];
+  }
+  a[n - 1] = first;
+}
+
+// integrate steps positions by velocities, in f32 as a game stores them.
+fn integrate(p: &arr(f32, n), v: &arr(f32, n), dt: f32)
+  ensures forall k :: 0 <= k && k < n ==> same_value(p[k], old(p)[k] + v[k] * dt)
+{
+  for i in 0..n
+    invariant forall k :: 0 <= k && k < i ==> same_value(p[k], old(p)[k] + v[k] * dt)
+    invariant forall k :: i <= k && k < n ==> same_value(p[k], old(p)[k])
+  {
+    p[i] = p[i] + v[i] * dt;
+  }
+}
+
+// A record whose invariant speaks about its samples: no reader needs to
+// test one.
+type signal(n) requires n >= 0 && all_in(xs, n, -1.0, 1.0) {
+  xs: arr(float, n),
+}
+
+impl signal {
+  fn signal_new(n: nat) -> signal(n) = signal { xs: arr_new(n, 0.0) }
+
+  fn signal_set(s: &signal(n), i: int, x: float)
+    requires 0 <= i && i < n && -1.0 <= x && x <= 1.0
+  {
+    s.xs[i] = x;
+  }
+}
+
+// A sample as a 16-bit PCM value: the range comes from the invariant.
+fn pcm(s: &signal(n), i: int) -> (r: i16)
+  requires 0 <= i && i < n
+= to_int(s.xs[i] * 32767.0)
+
+test fn stores() {
+  let a = arr_new(5, 0.5);
+  a[2] = 0.25;
+  assert a[2] == 0.25 && a[3] == 0.5;
+  a[3] = 7.0;
+  a[4] = 0.0 / 0.0;
+  clamp_all(a);
+  assert 0.0 <= a[3] && a[3] <= 1.0;
+  expect_eq(a[3], 1.0);
+  expect_eq(a[4], 0.0);
+  free(a);
+}
+
+test fn rotates_nan() {
+  let a = arr_new(3, 1.0);
+  a[0] = 0.0 / 0.0;
+  rotate(a);
+  assert is_nan(a[2]) && a[0] == 1.0;
+  expect(is_nan(a[2]));
+  free(a);
+}
+
+test fn steps() {
+  let p = arr_new(4, 1.0f32);
+  let v = arr_new(4, 2.0f32);
+  integrate(p, v, 0.5f32);
+  assert same_value(p[3], 1.0f32 + v[3] * 0.5f32);
+  assert p[3] == 2.0f32;
+  expect_eq(p[3], 2.0f32);
+  free(p);
+  free(v);
+}
+
+fn main() {
+  let a = arr_new(6, 0.0);
+  for i in 0..6 {
+    a[i] = to_float(i * i) / 10.0;
+  }
+  println(check_all(a, 0.0, 1.0));
+  clamp_all(a);
+  let m = max_at(a);
+  assert a[0] <= a[m];
+  println(f"largest {a[m]} at {m}");
+
+  let s = signal_new(3);
+  if check_all(a, -1.0, 1.0) {
+    signal_set(s, 1, a[3]);
+  }
+  println(pcm(s, 1));
+  free(s);
+  free(a);
+}

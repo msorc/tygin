@@ -413,7 +413,7 @@ func (fs *fstate) index(e *syntax.IndexE) Ty {
 }
 
 // readElem is the value at index i of an array: from its contents when
-// they are tracked (int, bool and simple-enum arrays; a fixed width or
+// they are tracked (int, bool, float and simple-enum arrays; a fixed width or
 // an enum's tag range is assumed), else a fresh value (elemValue).
 func (fs *fstate) readElem(a TyArr, i static.Term, display string) Ty {
 	if a.Data == nil {
@@ -433,6 +433,8 @@ func (fs *fstate) readElem(a TyArr, i static.Term, display string) Ty {
 		return fs.rowValue(a.Elem, n, display)
 	case syntax.RBool:
 		return TyBool{v}
+	case syntax.RFloat, syntax.RF32:
+		return TyFloat{v, a.Elem.Kind == syntax.RF32}
 	case syntax.RU64:
 		fs.assume(u64Range(v)) // stored as a uint64_t
 		return TyU64{v}
@@ -488,6 +490,10 @@ func elemIdx(v Ty) static.Term {
 	case TyEnum:
 		if len(v.Idx) == 1 && !v.Lin {
 			return v.Idx[0]
+		}
+	case TyFloat:
+		if v.Idx != nil {
+			return v.Idx
 		}
 	case TyArr: // a row: its contents with its length, or its length (rows.go)
 		return rowEntry(v)
@@ -1640,10 +1646,7 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 		}
 		fs.notUsedUpBy(root, gone, describe(s.Arr)+"[...]") // fieldwrite.go
 		if a.Data != nil {
-			v := elemIdx(vt)
-			if v == nil { // a poisoned value: anything
-				v = fs.fresh("", static.ElemOf(a.Data.Sort()))
-			}
+			v := fs.stored(a, vt)
 			if b := fs.arrBinding(s.Arr); b != nil {
 				if cur, ok := b.ty.(TyArr); ok {
 					a = cur // the value may have written the array too
@@ -1930,7 +1933,7 @@ func (fs *fstate) pure(e syntax.Expr) {
 		if t, ok := x.(*syntax.TryE); ok && t.Bad != nil {
 			throw(t.Bad) // try.go
 		}
-		if c, ok := x.(*syntax.CallE); ok && c.Name != "len" && c.Name != "byte_at" && c.Name != "arg_count" && c.Name != "old" && !fixedBuiltins[c.Name] && !u64Builtins[c.Name] && c.Name != "to_i128" && c.Name != "real" && !static.FloatCalls[c.Name] && c.Name != "pi" && fs.c.variants[c.Name] == nil && fs.c.genVariants[c.Name] == nil && fs.c.specs[c.Name] == nil && !fs.c.isHashSpec(c.Name) {
+		if c, ok := x.(*syntax.CallE); ok && c.Name != "len" && c.Name != "byte_at" && c.Name != "arg_count" && c.Name != "old" && !fixedBuiltins[c.Name] && !u64Builtins[c.Name] && c.Name != "to_i128" && c.Name != "real" && c.Name != "same_value" && !static.FloatCalls[c.Name] && c.Name != "pi" && fs.c.variants[c.Name] == nil && fs.c.genVariants[c.Name] == nil && fs.c.specs[c.Name] == nil && !fs.c.isHashSpec(c.Name) {
 			if sig, ok := fs.c.sig(c.Name); !ok || sig.Decl.Kind == syntax.KFn {
 				if ok && sig.Decl.Extern {
 					throw(diag.Errorf(c.Pos, "the extern fn '%s' cannot be called in erased code (asserts, lemma arguments)", c.Name).

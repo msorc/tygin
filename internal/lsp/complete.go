@@ -110,7 +110,7 @@ var completionBuiltins = map[string]string{
 	"make_dir": "make_dir(path)", "remove_dir": "remove_dir(path)",
 	"connect_tls": "connect_tls(host, port)", "connect_tls_ca": "connect_tls_ca(host, port, ca)",
 	"listen_tls": "listen_tls(host, port, cert, key)",
-	"sleep_ms":   "sleep_ms(ms)", "to_float": "to_float(i)", "to_int": "to_int(x)", "to_u64": "to_u64(x)", "wrap_u64": "wrap_u64(x)", "to_i128": "to_i128(x)", "real": "real(x)", "sqrt": "sqrt(x)",
+	"sleep_ms":   "sleep_ms(ms)", "to_float": "to_float(i)", "to_int": "to_int(x)", "to_u64": "to_u64(x)", "wrap_u64": "wrap_u64(x)", "to_i128": "to_i128(x)", "real": "real(x)", "same_value": "same_value(a, b)", "sqrt": "sqrt(x)",
 	"floor": "floor(x)", "ceil": "ceil(x)", "fabs": "fabs(x)",
 	"pow": "pow(x, y)", "exp": "exp(x)", "log": "log(x)", "sin": "sin(x)", "cos": "cos(x)", "tan": "tan(x)",
 	"atan2": "atan2(y, x)", "round": "round(x)", "pi": "pi()", "is_nan": "is_nan(x)", "is_finite": "is_finite(x)", "parse_float": "parse_float(t)",

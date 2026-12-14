@@ -1,0 +1,2 @@
+// expect: 'same_value' is a built-in and cannot be redefined
+fn same_value(x: int, y: int) -> bool = x == y

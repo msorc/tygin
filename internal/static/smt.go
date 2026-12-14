@@ -243,6 +243,7 @@ func (s *Solver) Check(vars []*Var, hyps []Term, goal Term) (Result, map[string]
 		hyps = mapTerms(hyps, lowerB2I)
 		goal = lowerB2I(goal)
 	}
+	vars, goal = openGoal(vars, goal)
 	// Facts unrelated to the goal can carry megabytes of float facts:
 	// ask without them first (relevance.go).
 	if kept, ok := relevantHyps(hyps, goal); ok {
@@ -795,6 +796,9 @@ func scalarValue(s *sexp) (string, bool) {
 // cellValue is an element of an array value: a scalar, or the row of an
 // array of rows (arrayValue).
 func cellValue(s *sexp) (string, bool) {
+	if v, ok := floatValue(s); ok {
+		return v, true
+	}
 	if v, ok := scalarValue(s); ok {
 		return v, true
 	}
@@ -841,3 +845,39 @@ func arrayValue(s *sexp, row bool) (string, bool) {
 		return "", false
 	}
 }
+
+// openGoal proves a goal that rounds floats under a 'forall' for fresh
+// variables instead of the bound ones: the facts about a rounding are made
+// per query for the terms it names (floatSupport), and no term with a
+// bound variable gets them. Other goals stay as they are: opening them
+// gains nothing, and changes how the solver searches.
+func openGoal(vars []*Var, goal Term) ([]*Var, Term) {
+	under := false
+	walk(goal, func(t Term) {
+		if q, ok := t.(*Quant); ok && q.All && !under {
+			walk(q.Body, func(t Term) {
+				if a, ok := t.(*App); ok && roundingOps[a.Op] {
+					under = true
+				}
+			})
+		}
+	})
+	if !under {
+		return vars, goal
+	}
+	goal = skolem(goal, new(int)) // bitvec.go
+	free := map[string]*Var{}
+	FreeVars(goal, free)
+	for _, v := range vars {
+		delete(free, v.ID)
+	}
+	var fresh []*Var
+	for _, v := range free {
+		fresh = append(fresh, v)
+	}
+	sort.Slice(fresh, func(i, j int) bool { return fresh[i].ID < fresh[j].ID })
+	return append(append([]*Var(nil), vars...), fresh...), goal
+}
+
+// roundingOps are the operations whose results are rounded.
+var roundingOps = map[string]bool{"f+": true, "f-": true, "f*": true, "f/": true, "sqrt": true, "to_float": true, "to_f32": true}

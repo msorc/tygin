@@ -8,7 +8,7 @@ import (
 // Contents specs in generic code.
 //
 // A generic is checked per instance (and once at its archetypes, when
-// it has bounds). Contents are tracked only for int, bool and
+// it has bounds). Contents are tracked only for int, bool, float and
 // simple-enum arrays (dataSort), so a clause like 'sorted(m.keys, n)'
 // over an 'arr(K, c)' means something in the instance at K = int or
 // K = Color and nothing at K = float or at the archetype. In an

@@ -43,7 +43,8 @@ or lemma takes `arr(Color)` (and a `Color` parameter, a tag) and
 compares elements with variants (`a[i] == Red`). In a lemma or spec fn
 an `arr(Color)` is just an int array: nothing says its elements are in
 the tag range (state it in a `requires` if a proof needs it); in code,
-every read knows the range. Arrays of `str`, floats and enums with
+every read knows the range. Arrays of floats have contents too
+([Float arrays](floats.md#float-arrays)). Arrays of `str`, records and enums with
 payloads have no tracked contents: each read is *some* value of the
 element type.
 
@@ -514,8 +515,9 @@ fn main() {
 }
 ```
 
-`str`, float and payload-enum arrays have no tracked contents (each
-read is some value of the element type), so they have no multisets.
+`str` and payload-enum arrays have no tracked contents (each read is
+some value of the element type), so they have no multisets. Nor do
+float arrays, whose contents are tracked: a multiset counts ints.
 
 ## Proof hints
 
@@ -608,8 +610,8 @@ block only there. `reveal` of a spec fn that is not opaque is an error.
 
 ## Limits
 
-- Contents are tracked for `int`, `bool` and simple-enum arrays only
-  (not `str`, float, record, text or payload-enum arrays).
+- Contents are tracked for `int`, `bool`, float and simple-enum arrays
+  only (not `str`, record, text or payload-enum arrays).
 - Lemma and axiom parameters are contents, not arrays: a lemma cannot
   take a `str` or payload-enum array, or one with a length; pass `n`
   separately. A lemma's `arr(Color)` knows nothing of the tag range.

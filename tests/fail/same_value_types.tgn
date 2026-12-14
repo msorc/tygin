@@ -1,0 +1,5 @@
+// expect: same_value compares two values of one type, not float with int
+fn f(a: &arr(float, n))
+  requires n > 0 && same_value(a[0], 1)
+{
+}

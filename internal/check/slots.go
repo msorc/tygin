@@ -213,6 +213,8 @@ func (c *checker) slotElem(elem syntax.TypeExpr) (static.Sort, []string, bool) {
 		if e.Idx == nil {
 			return static.SArrBool, nil, true
 		}
+	case *syntax.TFloat:
+		return static.ArrayOf(floatSort(e.W32)), nil, true
 	case *syntax.TNat: // u8, i32, ...: ints, each read in its range (fixed.go)
 		if e.Fixed != "" {
 			return static.SArrInt, nil, true
@@ -873,7 +875,7 @@ func convField(e syntax.Expr, look lookupFn, old bool) (sym, bool) {
 		if s.why != nil && !(ok && f.opaque) {
 			throw(s.why(e, parts))
 		}
-		throwIf(ok && f.opaque, diag.Errorf(e.Info().Pos, "'%s' is not an int, bool or simple-enum array inside '%s'", describe(e), root.Name).
+		throwIf(ok && f.opaque, diag.Errorf(e.Info().Pos, "'%s' is not an int, bool, float or simple-enum array inside '%s'", describe(e), root.Name).
 			Note("in a static expression, a field path names the contents of an array field, like sorted(p.items, n)"))
 	}
 	return f, true
@@ -1226,7 +1228,7 @@ func (fs *fstate) writeField(s *syntax.AssignIdxS, fe *syntax.FieldE) {
 		return
 	}
 	cur := before.Idx[j] // now: the value may have written the array too
-	fs.setSlots(b, map[int]static.Term{j: static.Store(cur, i, elemIdx(vt))})
+	fs.setSlots(b, map[int]static.Term{j: static.Store(cur, i, fs.stored(a, vt))})
 	fs.reprove(b, before, parts, s.Pos)
 }
 

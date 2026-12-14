@@ -265,7 +265,9 @@ error: 'b' is annotated 'u8' but may not fit in 0..255
 | `counterexample: x = 10.0` for `to_int(x) < 10` (`float_to_int_range.tgn`) | `to_int` truncates: bound `x` strictly (`x < 10.0`) |
 | `'>=' on float and int: ints and floats do not mix implicitly` / `write the literal as a float: 0.0` (`float_int_literal.tgn`) | In a contract too, compare a float with a float literal |
 | `'x' is a float: a float cannot be an index, a length or a measure` (`float_length.tgn`) | Lengths, indices and `decreases` are ints: convert with `to_int(x)` |
-| `assertion may not hold` about a float field or array element (`float_field_unknown.tgn`, `float_field_frame.tgn`) | A field is known from contracts only: add an `ensures` about `r.x` to the function that builds or writes the record (with `!is_nan`: NaN is not equal to itself); array elements of type `float` carry no facts: bind the value with `let` and test it |
+| `assertion may not hold` about a float field or array element (`float_field_unknown.tgn`, `float_field_frame.tgn`) | A field is known from contracts only: add an `ensures` about `r.x` to the function that builds or writes the record (with `!is_nan`: NaN is not equal to itself); a float array is known like an int array, so a loop or a callee that writes it must state what it leaves |
+| `NaN is not == to itself: exclude it with !is_nan(x), or write same_value(a, b)` (`float_arr_nan.tgn`) | The counterexample holds a NaN and the goal an `==` of floats. Code that moves or stores values states `same_value(a[k], v)`; code that needs real numbers says `requires !is_nan(v)` |
+| `same_value compares two values of one type, not float with int` (`same_value_types.tgn`), `the elements of 'a' are of type f32, and this value is of type float` (`float_arr_width.tgn`) | Write the literal of the element's type: `1.0`, `1.0f32` |
 | `assertion may not hold` after a loop (`float_loop_havoc.tgn`) | A loop forgets a float `var` it assigns: state what you need in the `invariant` (`invariant s >= 0.0`) |
 
 ### Errors as values: `result`, `option` and `?` ([page](language/errors.md))
@@ -318,7 +320,7 @@ assigns only a ghost var` (a runtime `var` is assigned without
 `ghost`), `'g' cannot be assigned: it is a 'ghost let'`, `a ghost's
 contents change as a whole: write 'ghost s = s[i := v];'` and `a ghost
 cannot hold 'l' (list ...)` (ghosts hold ints, bools and the contents of
-int, bool and simple-enum arrays). A slice used as a value, `let b = a[0..2];`, is `the
+int, bool, float and simple-enum arrays). A slice used as a value, `let b = a[0..2];`, is `the
 slice 'a[0..2]' is a contents value for specifications, not an array`
 (at run time write `slice(a, 0, 2)`).
 

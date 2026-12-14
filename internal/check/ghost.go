@@ -107,7 +107,7 @@ func (fs *fstate) ghostValue(val syntax.Expr) Ty {
 			a, isArr := b.ty.(TyArr)
 			if isArr && a.Data == nil || !isArr && !ghostable(b.ty) {
 				err := diag.Errorf(v.Pos, "a ghost cannot hold '%s' (%s)", v.Name, shape(b.ty)).
-					Note("a ghost names an int, a bool or the contents of an int, bool or simple-enum array (str, float, record and payload-enum arrays have no tracked contents)")
+					Note("a ghost names an int, a bool or the contents of an int, bool, float or simple-enum array (str, record and payload-enum arrays have no tracked contents)")
 				if isArr {
 					err.Note("name its length instead: 'ghost let k = len(%s);'", v.Name)
 				} else {
@@ -130,7 +130,7 @@ func (fs *fstate) ghostValue(val syntax.Expr) Ty {
 	}
 	if _, poisoned := t.(TyErr); !poisoned && !ghostable(t) {
 		throw(diag.Errorf(val.Info().Pos, "a ghost cannot hold %s", shape(t)).
-			Note("a ghost names an int, a bool or the contents of an int, bool or simple-enum array"))
+			Note("a ghost names an int, a bool or the contents of an int, bool, float or simple-enum array"))
 	}
 	return t
 }

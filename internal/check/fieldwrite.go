@@ -369,10 +369,7 @@ func (fs *fstate) writeElemField(s *syntax.AssignIdxS, fe *syntax.FieldE, ie *sy
 	if j < 0 || hasErr(vt) {
 		return
 	}
-	v := elemIdx(vt)
-	if v == nil {
-		return
-	}
+	v := fs.stored(a, vt)
 	// A stand-in binding for the element: what the write leaves is
 	// checked and then forgotten (the next read is fresh).
 	tb := &binding{name: describe(ie), ty: rec}
