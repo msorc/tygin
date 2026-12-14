@@ -360,7 +360,7 @@ func (fs *fstate) writeElemField(s *syntax.AssignIdxS, fe *syntax.FieldE, ie *sy
 	_, gone := fs.consumed[root]
 	i := fs.wantInt(s.Idx, fs.infer(s.Idx))
 	fs.boundsCheck(s.Idx.Info().Pos, s.Arr, i, a, &s.RTCheck)
-	vt := fs.infer(s.Val)
+	vt := fs.inferWant(s.Val, elemWant(a.Elem))
 	if !fs.fitsElem(vt, a.Elem, s.Val.Info().Pos, "the value") {
 		errf(s.Val.Info().Pos, "cannot store %s in an array of %s", shape(vt), elemName(a.Elem))
 	}

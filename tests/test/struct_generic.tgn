@@ -1,0 +1,140 @@
+overflow off
+// Generic extern structs: one C struct per instance, copied, with fields
+// known by name; type arguments from the fields or the expected type;
+// operators of generic functions; a parameter that no field uses.
+import "std/slotmap"
+
+extern struct vec[T: type] {
+  x: T,
+  y: T,
+}
+extern struct span[A: type, B: type] {
+  a: A,
+  b: B,
+}
+extern struct id[T: type] {
+  n: u32,
+}
+
+operator + = vec_add
+operator - = vec_sub
+operator - = vec_neg
+operator * = vec_dot
+operator * = vec_scale
+operator * = scale_vec
+
+fn vec_add[T: type](a: vec[T], b: vec[T]) -> (r: vec[T])
+  ensures same_value(r.x, a.x + b.x) && same_value(r.y, a.y + b.y)
+= vec { x: a.x + b.x, y: a.y + b.y }
+
+fn vec_sub[T: type](a: vec[T], b: vec[T]) -> vec[T] =
+  vec { x: a.x - b.x, y: a.y - b.y }
+
+fn vec_neg[T: type](a: vec[T]) -> vec[T] = vec { x: -a.x, y: -a.y }
+
+fn vec_dot[T: type](a: vec[T], b: vec[T]) -> T = a.x * b.x + a.y * b.y
+
+fn vec_scale[T: type](a: vec[T], k: T) -> vec[T] =
+  vec { x: a.x * k, y: a.y * k }
+
+fn scale_vec[T: type](k: T, a: vec[T]) -> vec[T] = a * k
+
+fn swap_xy[T: Copy](v: vec[T]) -> (r: vec[T])
+  ensures same_value(r.x, v.y) && same_value(r.y, v.x)
+= vec { x: v.y, y: v.x }
+
+fn same[T: Eq + Copy](a: vec[T], b: vec[T]) -> bool = a == b
+
+fn set_x[T: Copy](v: &vec[T], x: T)
+  ensures same_value(v.x, x)
+{
+  v.x = x;
+}
+
+// A type that holds ids of itself.
+extern struct node {
+  next: id[node],
+  other: id[light],
+}
+
+type light {
+  name: text,
+  twin: id[light],
+}
+
+impl light {
+  fn light_new(t: id[light]) -> light = light { name: text_of("sun"), twin: t }
+}
+
+fn no_id[T: type]() -> (r: id[T])
+  ensures r.n == 0
+= id { n: 0 }
+
+test fn floats_and_ints() {
+  let a = vec { x: 1.5, y: 2.5 };
+  let b = vec { x: 0.5, y: 0.5 };
+  expect_eq(a + b, vec { x: 2.0, y: 3.0 });
+  expect_eq(a - b, vec { x: 1.0, y: 2.0 });
+  expect_eq(-a, vec { x: -1.5, y: -2.5 });
+  expect_eq(a * b, 2.0);
+  expect_eq(a * 2.0, vec { x: 3.0, y: 5.0 });
+  expect_eq(2.0 * a, a * 2.0);
+  let c = vec { x: 1.5f32, y: 2.5f32 };
+  expect_eq(c + c, 2.0f32 * c);
+  let r = swap_xy(a);
+  assert same_value(r.x, a.y);
+  let i = vec { x: 3, y: 4 };
+  let s = i + i;
+  assert s.x == 6 && s.y == 8;
+  expect_eq(i * i, 25);
+  expect(same(i, i) && !same(a, b));
+  println(f"{a} {c} {s}");
+}
+
+test fn written_through_a_borrow() {
+  var v = vec { x: 1, y: 2 };
+  set_x(v, 9);
+  assert v.x == 9 && v.y == 2;
+  let a = arr_new(3, vec { x: 0.0, y: 1.0 });
+  a[1].x = 4.0;
+  assert a[1].x == 4.0 && a[1].y == 1.0 && a[2].x == 0.0;
+  free(a);
+}
+
+test fn strs() {
+  let v = swap_xy(vec { x: "a", y: "b" });  // the 'ensures' says nothing of a str
+  println(v.x);
+}
+
+test fn nested() {
+  let p = span { a: vec { x: 1, y: 2 }, b: 0.5 };
+  assert p.a.y == 2 && p.b == 0.5;
+  let q: span[vec[u8], bool] = span { a: vec { x: 200, y: 7 }, b: true };
+  assert q.a.x + q.a.y == 207;
+  let o = Some(p);
+  match o {
+    Some(s) => expect_eq(s.a, vec { x: 1, y: 2 }),
+    None => {}
+  }
+}
+
+test fn phantoms() {
+  let n = node { next: id { n: 1 }, other: no_id() };
+  assert n.next.n == 1 && n.other.n == 0;
+  let l = light_new(no_id());
+  assert l.twin.n == l.twin.n;
+  expect(l.twin == no_id() && n.next != no_id());
+  free(l);
+}
+
+test fn typed_handles() {
+  let (h, m) = slotmap_insert(slotmap_empty[T = vec[float]](), vec { x: 1.0, y: 2.0 });
+  match slotmap_get(m, h) {
+    Some(v) => {
+      expect_eq(v.y, 2.0);
+      expect_eq(v.x, 1.0);
+    }
+    None => expect(false),
+  }
+  free(m);
+}

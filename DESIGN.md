@@ -1555,6 +1555,28 @@ never promoted. `==` on two of them is the conjunction of the fields'
 equalities (IEEE's for floats, so it is what C computes also for NaN and
 -0.0), not an unknown bool as on records: every field has a value here.
 
+**Generic extern structs.** An instance is an ordinary extern struct, so
+the checker and cgen have nothing to learn: `genRecs` already held
+generic records, and what differs is that a struct's fields of type `T`
+are slots, not promoted indices, and that a struct is never linear
+whatever `T` is. Decisions:
+
+- The keyword stays `extern struct`. Plain `struct` would be a second
+  name for one thing, and these do have C's layout.
+- A type argument that no field holds does not count as held
+  (`heldTypes`): `half { next: handle[half] }` is finite, and a handle of
+  a linear record is copied. This is why handles can be typed at all.
+- Type arguments are taken from the expected type first, since a phantom
+  one is in no field; a generic call takes what no argument gives from
+  the result's expected type, and an argument is inferred with what the
+  earlier ones fixed (`slotmap_has(m, slotmap_none())`).
+- A field of type `T` at an archetype is allowed when the bound has
+  `Copy`; the error asks for it. Contracts on it are dropped there, as
+  for array contents.
+- Generic types that contain themselves, or need ever larger instances
+  (`a[T] { x: id[a[b[T]]] }`), are found on the templates
+  (`checkGenericCycles`), before an instance would recurse for ever.
+
 **Operators on extern structs.** `operator + = vec3_add` makes `a + b`
 a call, and nothing else: `fs.operator` types the operands, finds the
 function by their types, and hands an ordinary `CallE` to `fs.call`
@@ -1566,6 +1588,10 @@ of the call need no second mechanism. Decisions:
   the library's functions stay as they are and usable by name, and
   `v * k` and `k * v` are two visible lines. A trait `Add` would need
   associated result types and a second type parameter for `vec3 * float`.
+- A generic function is matched against the operands' types when the
+  operator is used (`genOperator.fits`). Whether two declarations can
+  overlap is not decided up front: if two fit one use, that use is the
+  error, which is exact and needs no unification.
 - Only in the file of one of the structs, once per operand types, so the
   meaning of `a + b` is a property of its types and no import can change
   it.
@@ -1959,12 +1985,13 @@ decide (containment, a ray that points away from a box misses it) and
 tests what rounding decides (the hit point is on the surface). Its slab
 test compares where a direction component is 0 instead of multiplying
 by an infinite reciprocal: `0 * inf` is NaN, and the branch is also what
-makes the contract provable. Tygin has no generic copyable struct (an
-extern struct takes no type parameters), so the f32 modules are
+makes the contract provable. The f32 modules are
 generated from the float ones by a test (`std/f32_test.go`: `float` to
 `f32`, literals suffixed, names given an `f`, then formatted) that also
-fails when they drift; this keeps one source of truth without a macro
-or a generic struct feature in the language.
+fails when they drift. They predate generic extern structs, and a
+`vec3[T]` would not replace them: nearly half of the functions have float
+literals (`0.5`, a tolerance), which are of one width, and there is no
+bound that says "a float of either width".
 
 `std/bvh` and `std/grid3` are laid out so that the bounds need almost no
 proof. The tree is numbered like a heap (children `2k` and `2k + 1`,

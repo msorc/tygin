@@ -114,6 +114,9 @@ func (fs *fstate) annotWant(t *syntax.TypeExpr) string {
 		if _, isEnum := fs.c.enums.get(n.Name); isEnum {
 			return n.Name
 		}
+		if _, isRec := fs.c.recs.get(n.Name); isRec {
+			return n.Name
+		}
 	}
 	if f, ok := (*t).(*syntax.TFn); ok {
 		return fs.c.fnType(f).key
@@ -153,6 +156,8 @@ func wantOf(t Ty) string {
 	switch t := t.(type) {
 	case TyEnum:
 		return t.Name
+	case TyRec:
+		return t.Name // 'handle { .. }' is the instance expected (genericRecord)
 	case TyFn:
 		return t.key // a function used as a value gets this type (fnval.go)
 	case TyArr:
@@ -1213,8 +1218,9 @@ func (fs *fstate) binary(e *syntax.BinE) Ty {
 		lt = fs.inferWant(e.L, wantOf(rt))
 	} else {
 		lt = fs.placeArg(e.L)
-		if signedLiteral(e.R) {
-			rt = fs.inferWant(e.R, wantOf(lt))
+		rec, isRec := lt.(TyRec)
+		if signedLiteral(e.R) || isRec && fs.c.isCStruct(rec.Name) && fs.c.recs.at(rec.Name).Generic != "" && (e.Op == "==" || e.Op == "!=") {
+			rt = fs.inferWant(e.R, wantOf(lt)) // also 'h == slotmap_none()'
 		} else {
 			rt = fs.placeArg(e.R)
 		}
@@ -1650,7 +1656,7 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 		_, gone := fs.consumed[root]
 		i := fs.wantIndex(s.Idx, fs.infer(s.Idx))
 		fs.boundsCheck(s.Idx.Info().Pos, s.Arr, i, a, &s.RTCheck)
-		vt := fs.infer(s.Val)
+		vt := fs.inferWant(s.Val, elemWant(a.Elem))
 		if !fs.fitsElem(vt, a.Elem, s.Val.Info().Pos, "the value") {
 			errf(s.Val.Info().Pos, "cannot store %s in an array of %s", shape(vt), elemName(a.Elem))
 		}

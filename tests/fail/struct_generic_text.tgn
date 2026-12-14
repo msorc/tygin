@@ -1,0 +1,6 @@
+// expect: extern struct 'box[text]' cannot hold a field of type text
+extern struct box[T: type] {
+  v: T,
+}
+
+fn f(b: &box[text]) -> int = 1

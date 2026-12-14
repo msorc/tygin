@@ -392,6 +392,59 @@ fn main() {
 `examples/particles.tgn` moves particles with nested structs and keeps a
 point cloud in a box.
 
+### Generic extern structs
+
+`extern struct name[T: type]` is one declaration for a family of structs:
+
+```tygin
+extern struct point[T: type] {
+  x: T,
+  y: T,
+}
+
+extern struct id[T: type] {
+  n: u32,
+}
+
+// A node may hold ids of nodes: an id holds no node.
+extern struct node {
+  at: point[float],
+  next: id[node],
+}
+
+fn flip[T: Copy](p: point[T]) -> (r: point[T])
+  ensures same_value(r.x, p.y) && same_value(r.y, p.x)
+= point { x: p.y, y: p.x }
+
+fn main() {
+  let p = flip(point { x: 1, y: 2 });  // a point[int]
+  assert p.x == 2;
+  let q = point { x: 0.5f32, y: 1.0f32 };  // a point[f32]: C's struct { float x, y; }
+  println(q);
+  let n = node { at: point { x: 0.0, y: 0.0 }, next: id { n: 7 } };  // an id[node]
+  println(n.next.n);
+}
+```
+
+- Each instance is an extern struct of its own, with everything said
+  above: `point[f32]` goes to C as `struct { float x, y; }`, also from an
+  extern fn's signature, in an `&arr(point[f32], n)` and in a callback.
+- The type arguments come from the field values, or from the type that is
+  expected there (a field, a parameter, a result, an annotation, an
+  array's element). Where nothing says them, write them:
+  `id[T = node] { n: 7 }`.
+- `T` can be whatever a field can be: numbers, bools, `str` and extern
+  structs. A parameter that no field uses can be any type, `text` or a
+  record too. It tells apart values that look the same: an `id[node]` is
+  not an `id[light]`. [`slotmap_handle[T]`](collections.md#slotmap-objects-named-by-handles) is
+  such a type.
+- In a function with [bounds](generics.md#bounds), `point[T]` needs a
+  bound that has `Copy` (`[T: Copy]`, `[T: Eq + Copy]`), because a struct
+  is copied as a whole. Such a `T` has no arithmetic; a function that
+  computes takes `[T: type]` and is checked at each type it is used with.
+
+`examples/halfedge.tgn` links a mesh with typed handles.
+
 ### Operators on extern structs
 
 `operator + = cell_add` makes `a + b` on two `cell`s another way to
@@ -444,10 +497,15 @@ fn main() {
 - **No hidden recursion.** An operator whose function can call the
   function it is written in is an error; write that call by name, where
   its `decreases` is proved.
+- **A generic function** works too: with `fn point_add[T: type](a:
+  point[T], b: point[T]) -> point[T]`, the line `operator + = point_add`
+  serves every `point[T]`. The operands say what `T` is, so each type
+  parameter must occur in a parameter. Where two operators fit the same
+  operands (this one and one for `point[int]`), using it is an error.
 
 `std/vec2`, `std/vec3`, `std/mat4` and `std/quat` declare
-[theirs](geometry.md#operators). Records, enums and generic functions
-cannot have operators, but a generic function may use them
+[theirs](geometry.md#operators). Records and enums cannot have
+operators. A generic function may use them
 (`fn doubled[T: type](x: T) -> T = x + x` at a `vec3`).
 
 ## Callbacks: C calling Tygin

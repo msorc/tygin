@@ -1693,11 +1693,18 @@ extern fn c_div(n: i32, d: i32) -> (q: div_t)
 fn area(s: size) -> int requires s.w >= 0 && s.w <= 1000 = s.w * s.w
 ```
 
+- Generic extern structs: `extern struct point[T: type] { x: T, y: T }`,
+  `extern struct id[T: type] { n: u32 }` (a typed handle; `T` may be the
+  type that holds it). `T` comes from the fields or the expected type,
+  else write `id[T = node] { n: 1 }`; bounded functions need `Copy`
+  (`[T: Copy]`), ones that compute take `[T: type]`; contracts say
+  `same_value(r.x, v.y)`. Extern fns take instances (`point[f32]`).
 - Operators on extern structs: top-level lines in the file that declares
   the struct make `a + b` a call of the named function (its `requires`
   proved, its `ensures` known). `+ - * / %`, and unary `-` from a
   function of one parameter; by-value parameters, at least one extern
-  struct; one function per operator and operand types; no conversions
+  struct; one function per operator and operand types (or a generic one
+  for all `point[T]`); no conversions
   (`v * 2.0`, not `v * 2`). Code only: contracts name the fields. `==`
   needs no line, and after `if a == b` the fields are known equal:
 

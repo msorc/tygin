@@ -1,0 +1,6 @@
+// expect: extern struct 'box[T]' needs a copyable T
+extern struct box[T: type] {
+  v: T,
+}
+
+fn same[T: Eq](a: box[T], b: box[T]) -> bool = a == b

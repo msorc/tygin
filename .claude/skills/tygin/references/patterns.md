@@ -778,10 +778,10 @@ fn main() {
   for them.
 - `slotmap.tgn`: objects that refer to each other: `slotmap[T](n, c)`,
   `let (h, m) = slotmap_insert(slotmap_empty[T = unit_t](), u);` gives a
-  copyable `slotmap_handle` to keep in fields and arrays; `slotmap_has(m,
+  copyable `slotmap_handle[unit_t]` to keep in fields and arrays (of `unit_t` itself too; another type's handle is a type error); `slotmap_has(m,
   h)`, `slotmap_get(m, h)` (option, Copy), `slotmap_index(m, h)` (-1 when
   stale) then `m.vals[i].hp = 5` in place, `slotmap_take(m, h)` ->
-  `(option[T], map)`, `slotmap_remove(m, h)`, `slotmap_none()`; walk
+  `(option[T], map)`, `slotmap_remove(m, h)`, `slotmap_none()` (`slotmap_none[T = unit_t]()` where no type is expected); walk
   `for i in 0..slotmap_len(m) { .. slotmap_handle_at(m, i) .. m.vals[i] .. }`,
   remove in a walk with `rev` and `slotmap_take_at(m, i)`; loop invariants
   `slotmap_in(m.gens, m.c, h.slot, h.gen)` / `slotmap_stale(..)`; compare

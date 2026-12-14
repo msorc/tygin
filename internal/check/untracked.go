@@ -92,15 +92,19 @@ func (c *checker) untracked(e syntax.Expr, t Ty, parts []string) *diag.Error {
 	case TyInt, TyU64, TyBool, TyFloat, TyI128:
 		return c.freshPart(pos, whole, whole, inField, inRec, "")
 	case TyRec:
-		return diag.Errorf(pos, "'%s' is a whole record, which has no static value", whole).
-			Note("name its indices, its int, bool or float parts, or its arrays: '%s.x'", whole)
+		throwIf(true, diag.Errorf(pos, "'%s' is a whole record, which has no static value", whole).
+			Note("name its indices, its int, bool or float parts, or its arrays: '%s.x'", whole))
 	case TyEnum:
 		if inField != "" {
 			return c.freshPart(pos, whole, whole, inField, inRec, "")
 		}
 	}
-	return diag.Errorf(pos, "'%s' is %s, which has no static value", whole, shape(t)).
-		Note("a contract can name int, bool, float and enum parts, and the contents and lengths of arrays of ints, bools and simple enums")
+	// In a generic's instance the part may be there because of a type
+	// argument ('r.x' of a vec[T] at its archetype, at a str): the clause
+	// is dropped there (opaque.go).
+	throwIf(true, diag.Errorf(pos, "'%s' is %s, which has no static value", whole, shape(t)).
+		Note("a contract can name int, bool, float and enum parts, and the contents and lengths of arrays of ints, bools and simple enums"))
+	return nil
 }
 
 // freshPart is the error for a part that is tracked nowhere: at is the

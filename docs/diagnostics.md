@@ -413,6 +413,10 @@ error: the impl of 'inv' may require more than trait 'Inv' allows
 | `an extern fn cannot be generic` / `has no body` / `has no 'decreases'` | Extern fns are a C symbol and a contract only |
 | `no operator 'vec3 * int' is declared` | No `operator` line fits the operands; nothing is converted, so write `2.0` (`operator_convert.tgn`) |
 | `this operator must be declared in the file of 'vec3'` | `operator` lines stand beside the struct; call the function by name (`operator_foreign.tgn`) |
+| `two operators fit 'p[int] + p[int]'` | A generic function's operator and another one both take these operands: call one by name, or remove a line (`operator_generic_two.tgn`) |
+| `extern struct 'box[T]' needs a copyable T` | A struct is copied as a whole: write the bound with `Copy`, `[T: Eq + Copy]` (`struct_generic_copy.tgn`) |
+| `cannot infer type parameter 'T' of 'id' from the fields` | No field says what `T` is and no type is expected there: write `id[T = node] { .. }`, or annotate (`struct_generic_infer.tgn`) |
+| `generic type 'tree' contains itself`, `needs ever larger types` | Refer to the other value by a handle or an index, or put the recursive part in an enum (`generic_type_recursive.tgn`, `generic_type_growing.tgn`) |
 | `'p + p' on extern structs works in code only` | Contracts and proofs name the fields: `r.x == a.x + b.x` (`operator_assert.tgn`) |
 | `this '+' calls 'add', the function it is written in` | The recursion hides in the operator: compute the fields, or write the call by name (`operator_recursion.tgn`) |
 

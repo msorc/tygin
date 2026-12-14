@@ -75,7 +75,7 @@ func (c *checker) callbackValue(t syntax.TypeExpr, param bool) bool {
 	case *syntax.TFloat:
 		return true // double, or float for an f32
 	case *syntax.TNamed:
-		return c.isCStruct(t.Name) && len(t.Args) == 0
+		return c.namesCStruct(t) && len(t.Args) == 0
 	case *syntax.TRef:
 		n, ok := t.Inner.(*syntax.TNamed)
 		return param && ok && c.externs[n.Name] != nil

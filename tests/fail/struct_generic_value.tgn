@@ -1,0 +1,15 @@
+// expect: cannot prove: w.x == 1
+extern struct vec[T: type] {
+  x: T,
+  y: T,
+}
+
+fn swap_xy[T: Copy](v: vec[T]) -> (r: vec[T])
+  ensures same_value(r.x, v.y)
+= vec { x: v.y, y: v.x }
+
+fn main() {
+  let w = swap_xy(vec { x: 1, y: 2 });
+  assert w.x == 2;
+  assert w.x == 1;
+}

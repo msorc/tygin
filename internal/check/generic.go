@@ -388,7 +388,8 @@ func noteInstance(d *syntax.FnDecl, e *diag.Error) {
 // call's expected result has: 'some(x)' where an option[u32] is expected
 // is some[T = u32]. A value alone says int whatever its width (typeArg),
 // so only parameters found to be int from plain values ('x: T', 'x: &T')
-// change; the instance's parameter types then prove the range.
+// change; the instance's parameter types then prove the range. A type
+// parameter that no argument gives is taken from the result too.
 func (fs *fstate) widthsFromResult(d *syntax.FnDecl, tys []Ty, isTP, given map[string]bool, targs map[string]syntax.TypeExpr, want expect) {
 	if d.Ret == nil {
 		return
@@ -405,6 +406,10 @@ func (fs *fstate) widthsFromResult(d *syntax.FnDecl, tys []Ty, isTP, given map[s
 		fs.c.bindTypeArgs(p.Ty, tys[i], isTP, firm, d.Pos, d.Name)
 	}
 	record := func(name string, te syntax.TypeExpr) {
+		if targs[name] == nil {
+			targs[name] = te // no argument mentions it: 'slotmap_none()'
+			return
+		}
 		n, fixed := te.(*syntax.TNat)
 		have, isInt := targs[name].(*syntax.TInt)
 		if fixed && n.Fixed != "" && isInt && have.Idx == nil && firm[name] == nil && !given[name] {
@@ -488,6 +493,8 @@ func (fs *fstate) genericCall(e *syntax.CallE, g *generic, argTy func(i int, bor
 				if f, ok := targs[n.Name].(*syntax.TFn); ok {
 					want = fs.c.typeArgWant(f) // keep[T = own fn() -> int](|| ..)
 				}
+			} else if ok && len(n.TypeArgs) > 0 && len(n.Args) == 0 {
+				want = fs.c.knownWant(n, d.TypeParams, targs) // has(m, none()), T known from m
 			}
 			tys[i] = argTy(i, ref, copyOK, want)
 			fs.c.bindTypeArgs(p.Ty, tys[i], isTP, targs, e.Args[i].Info().Pos, d.Name)

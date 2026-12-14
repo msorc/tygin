@@ -226,6 +226,9 @@ func (c *checker) slotElem(elem syntax.TypeExpr) (static.Sort, []string, bool) {
 	case *syntax.TU64, *syntax.TI128: // u64.go: math ints in 0..2^64 - 1
 		return static.SArrInt, nil, true
 	case *syntax.TNamed: // a simple enum: its tags
+		if td := c.genRecs[e.Name]; td != nil && td.CStruct && c.earlyGeneric(e) {
+			e = c.resolveType(e).(*syntax.TNamed) // arr(vec[float], n)
+		}
 		if name, ok := c.tagElemType(e); ok {
 			return static.SArrInt, c.enums.at(name).names(), true
 		}
@@ -281,7 +284,7 @@ func (c *checker) earlyArgs(n *syntax.TNamed) bool {
 		})
 		return good
 	}
-	return ok(n)
+	return ok(c.heldTypes(n))
 }
 
 // Array contents inside enum payloads.

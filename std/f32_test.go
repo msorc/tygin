@@ -10,9 +10,9 @@ import (
 )
 
 // The f32 geometry modules are generated from the float ones, so that
-// the two widths never drift apart: Tygin has no generic copyable
-// struct (an extern struct takes no type parameters, and a record is
-// linear), so vec3f and mat4f are separate types with the same code.
+// the two widths never drift apart: vec3f and mat4f are separate types
+// with the same code. A generic vec3[T] could not replace them, since
+// float literals have one width (see DESIGN.md, Geometry).
 // TestF32Twins checks that each generated file is up to date;
 // TYGIN_UPDATE_STD=1 go test ./std rewrites them.
 

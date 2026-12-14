@@ -1,0 +1,19 @@
+// expect: type parameter 'T' of 'slotmap_has' would be both mesh and light
+// A handle says which type of value it names.
+import "std/slotmap"
+
+extern struct mesh {
+  verts: u32,
+}
+
+extern struct light {
+  power: f32,
+}
+
+fn main() {
+  let (sun, lights) = slotmap_insert(slotmap_empty[T = light](), light { power: 1.0f32 });
+  let meshes = slotmap_empty[T = mesh]();
+  println(slotmap_has(meshes, sun));
+  free(lights);
+  free(meshes);
+}

@@ -114,6 +114,102 @@ func (c *checker) registerGenericTypes(prog *syntax.Program) {
 		tparams(td.TypeParams)
 		c.genRecs[td.Name] = td
 	}
+	c.checkGenericCycles(prog)
+}
+
+// checkGenericCycles rejects generic records that contain themselves
+// (linearity in group.go does it for the others, once instances exist),
+// and those whose instances would have no end: 'type a[T: type] { x:
+// id[a[box[T]]] }' needs a at T, box[T], box[box[T]], ...
+func (c *checker) checkGenericCycles(prog *syntax.Program) {
+	var nodes []string
+	fields := map[string][]syntax.FieldDecl{}
+	params := map[string][]syntax.StaticParam{}
+	decls := map[string]*syntax.TypeDecl{}
+	for _, td := range prog.Types {
+		nodes = append(nodes, td.Name)
+		fields[td.Name], params[td.Name], decls[td.Name] = td.Fields, td.TypeParams, td
+	}
+	for _, ed := range prog.Enums {
+		nodes = append(nodes, ed.Name)
+		params[ed.Name] = ed.TypeParams
+		for _, v := range ed.Variants {
+			fields[ed.Name] = append(fields[ed.Name], v.Fields...)
+		}
+	}
+	// inline: the records a record holds in itself or in arrays (the value
+	// of an enum is a pointer); mentions: all types that its fields name.
+	inline, mentions := map[string][]string{}, map[string][]string{}
+	var held func(from string, t syntax.TypeExpr)
+	held = func(from string, t syntax.TypeExpr) {
+		switch t := t.(type) {
+		case *syntax.TArr:
+			held(from, t.Elem)
+		case *syntax.TNamed:
+			if decls[t.Name] != nil {
+				inline[from] = append(inline[from], t.Name)
+				for _, a := range t.TypeArgs {
+					held(from, a)
+				}
+			}
+		}
+	}
+	for _, n := range nodes {
+		for _, f := range fields[n] {
+			if decls[n] != nil {
+				held(n, c.heldTypes(syntax.StripFns(f.Ty)))
+			}
+			syntax.MapTypes(f.Ty, func(t syntax.TypeExpr) syntax.TypeExpr {
+				if x, ok := t.(*syntax.TNamed); ok {
+					mentions[n] = append(mentions[n], x.Name)
+				}
+				return t
+			})
+		}
+	}
+	for _, comp := range sccs(nodes, inline) {
+		self := len(comp) > 1
+		for _, x := range inline[comp[0]] {
+			self = self || x == comp[0]
+		}
+		for _, n := range comp {
+			if self && len(params[n]) > 0 {
+				throw(diag.Errorf(decls[n].Pos, "generic type '%s' contains itself, so its values would be infinite", n).
+					Note("a type holds its fields inline; refer to the other value by an index or a handle, or put the recursive part in an enum, whose values are heap nodes"))
+			}
+		}
+	}
+	for _, comp := range sccs(nodes, mentions) {
+		in := map[string]bool{}
+		for _, n := range comp {
+			in[n] = true
+		}
+		for _, n := range comp {
+			for _, f := range fields[n] {
+				syntax.MapTypes(f.Ty, func(t syntax.TypeExpr) syntax.TypeExpr {
+					if x, ok := t.(*syntax.TNamed); ok && in[x.Name] {
+						for _, a := range x.TypeArgs {
+							if !isTypeParam(a, params[n]) && mentionsParam(a, params[n]) {
+								throw(diag.Errorf(x.Pos, "'%s' inside '%s' needs ever larger types: its type argument %s holds a type parameter", x.Name, n, syntax.TypeString(a)).
+									Note("a type that comes back to itself does so with plain type parameters, like '%s'", x.Name+"["+params[n][0].Name+"]"))
+							}
+						}
+					}
+					return t
+				})
+			}
+		}
+	}
+}
+
+// mentionsParam tells whether t names one of the type parameters tps.
+func mentionsParam(t syntax.TypeExpr, tps []syntax.StaticParam) bool {
+	found := false
+	syntax.MapTypes(t, func(x syntax.TypeExpr) syntax.TypeExpr {
+		found = found || isTypeParam(x, tps)
+		return x
+	})
+	return found
 }
 
 // checkSelfRefs makes sure a generic enum refers to itself only as a
@@ -320,7 +416,7 @@ func (c *checker) instType(n *syntax.TNamed) string {
 	def := c.elabTypeAs(inst, true)
 	def.Generic, def.TypeArgs = n.Name, sub
 	for j, f := range td.Fields {
-		if isTypeParam(f.Ty, td.TypeParams) {
+		if isTypeParam(f.Ty, td.TypeParams) && !td.CStruct { // a struct's fields are slots
 			def.Params, def.ParamEnums = promote(&def.Fields[j], def.Params, def.ParamEnums, &def.Extra)
 		}
 	}
@@ -521,11 +617,20 @@ func (fs *fstate) genericRecord(td *syntax.TypeDecl, e *syntax.RecE) map[string]
 		}
 	}
 	e.StaticArgs = rest
+	// Expected type first, as for a variant: it fixes every parameter,
+	// also one that no field uses (a 'handle[T]' of numbers).
+	if g, wargs := fs.c.typeArgsOf(fs.want); g == td.Name {
+		for i, tp := range td.TypeParams {
+			if _, given := targs[tp.Name]; !given {
+				targs[tp.Name] = wargs[i]
+			}
+		}
+	}
 	pre := map[string]Ty{}
 	for _, fi := range e.Fields {
 		for _, f := range td.Fields {
 			if f.Name == fi.Name {
-				pre[fi.Name] = fs.infer(fi.Val)
+				pre[fi.Name] = fs.inferWant(fi.Val, fs.c.knownWant(f.Ty, td.TypeParams, targs))
 				fs.c.bindTypeArgs(f.Ty, pre[fi.Name], isTP, targs, fi.Val.Info().Pos, td.Name)
 			}
 		}
@@ -541,4 +646,89 @@ func (fs *fstate) genericRecord(td *syntax.TypeDecl, e *syntax.RecE) map[string]
 	}
 	e.Type = fs.c.instType(&syntax.TNamed{Pos: e.Pos, Name: td.Name, TypeArgs: list})
 	return pre
+}
+
+// knownWant is what a value for a field or parameter of type t is
+// expected to be, given the type arguments for tps known so far: "" if
+// they do not say.
+func (c *checker) knownWant(t syntax.TypeExpr, tps []syntax.StaticParam, targs map[string]syntax.TypeExpr) string {
+	n, ok := t.(*syntax.TNamed)
+	if !ok {
+		return ""
+	}
+	if len(n.TypeArgs) == 0 {
+		return c.typeArgWant(targs[n.Name])
+	}
+	if c.genRecs[n.Name] == nil && c.genEnums[n.Name] == nil {
+		return ""
+	}
+	known := true
+	inst := syntax.MapTypes(n, func(x syntax.TypeExpr) syntax.TypeExpr {
+		if x, ok := x.(*syntax.TNamed); ok && isTypeParam(x, tps) {
+			a, has := targs[x.Name]
+			if has {
+				return a
+			}
+			known = false
+		}
+		return x
+	})
+	if !known {
+		return ""
+	}
+	return c.resolveType(inst).(*syntax.TNamed).Name
+}
+
+// heldTypes is t without the type arguments that its generic structs do
+// not hold: 'handle[node]' of numbers holds no node, so a node may keep
+// one (an argument held nowhere is replaced by int).
+func (c *checker) heldTypes(t syntax.TypeExpr) syntax.TypeExpr {
+	return syntax.MapTypes(t, func(x syntax.TypeExpr) syntax.TypeExpr {
+		n, ok := x.(*syntax.TNamed)
+		if !ok || len(n.TypeArgs) == 0 {
+			return x
+		}
+		td := c.genRecs[n.Name]
+		if td == nil || !td.CStruct || len(n.TypeArgs) != len(td.TypeParams) {
+			return x
+		}
+		for i, tp := range td.TypeParams {
+			if !c.holds(td, tp.Name, map[string]bool{}) {
+				n.TypeArgs[i] = &syntax.TInt{Pos: n.Pos}
+			}
+		}
+		return n
+	})
+}
+
+// holds reports whether a field of the generic struct td holds a value of
+// its type parameter tp, itself or inside another generic struct.
+func (c *checker) holds(td *syntax.TypeDecl, tp string, seen map[string]bool) bool {
+	if seen[td.Name+"/"+tp] {
+		return false
+	}
+	seen[td.Name+"/"+tp] = true
+	var in func(t syntax.TypeExpr) bool
+	in = func(t syntax.TypeExpr) bool {
+		n, ok := t.(*syntax.TNamed)
+		if !ok {
+			return false
+		}
+		if n.Name == tp && len(n.TypeArgs) == 0 {
+			return true
+		}
+		inner := c.genRecs[n.Name]
+		for i, a := range n.TypeArgs {
+			if in(a) && (inner == nil || !inner.CStruct || i >= len(inner.TypeParams) || c.holds(inner, inner.TypeParams[i].Name, seen)) {
+				return true
+			}
+		}
+		return false
+	}
+	for _, f := range td.Fields {
+		if in(f.Ty) {
+			return true
+		}
+	}
+	return false
 }

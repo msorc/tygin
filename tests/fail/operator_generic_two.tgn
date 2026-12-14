@@ -1,0 +1,16 @@
+// expect: two operators fit 'p[int] + p[int]'
+extern struct p[T: type] {
+  x: T,
+}
+
+fn add[T: type](a: p[T], b: p[T]) -> p[T] = a
+
+fn add_int(a: p[int], b: p[int]) -> p[int] = b
+
+operator + = add
+operator + = add_int
+
+fn main() {
+  let a = p { x: 1 };
+  println(a + a);
+}

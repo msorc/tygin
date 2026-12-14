@@ -1,0 +1,10 @@
+// expect: needs ever larger types: its type argument id[T] holds a type parameter
+extern struct id[T: type] {
+  n: u32,
+}
+
+extern struct link_[T: type] {
+  next: id[link_[id[T]]],
+}
+
+fn f(l: link_[int]) -> int = 1

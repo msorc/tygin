@@ -1,0 +1,176 @@
+// Generic extern structs: a half-edge mesh whose parts name each other by
+// typed handles. 'slotmap_handle[half]' finds a half-edge and
+// 'slotmap_handle[face]' a face; mixing them up is a type error, and so is
+// adding a point[float] to a point[f32]. The handles are two numbers: a
+// half-edge can hold handles of half-edges, and nothing is freed by hand.
+import "std/slotmap"
+
+// One struct for every coordinate type: point[float], point[f32], ...
+extern struct point[T: type] {
+  x: T,
+  y: T,
+}
+
+operator + = point_add
+operator - = point_sub
+operator * = point_scale
+
+fn point_add[T: type](a: point[T], b: point[T]) -> (r: point[T])
+  ensures same_value(r.x, a.x + b.x) && same_value(r.y, a.y + b.y)
+= point { x: a.x + b.x, y: a.y + b.y }
+
+fn point_sub[T: type](a: point[T], b: point[T]) -> (r: point[T])
+  ensures same_value(r.x, a.x - b.x) && same_value(r.y, a.y - b.y)
+= point { x: a.x - b.x, y: a.y - b.y }
+
+fn point_scale[T: type](a: point[T], k: T) -> (r: point[T])
+  ensures same_value(r.x, a.x * k) && same_value(r.y, a.y * k)
+= point { x: a.x * k, y: a.y * k }
+
+extern struct half {
+  from: point[float],
+  next: slotmap_handle[half],  // around the same face
+  twin: slotmap_handle[half],  // the other way along the same edge
+  side: slotmap_handle[face],
+}
+
+extern struct face {
+  first: slotmap_handle[half],
+  color: u8,
+}
+
+type mesh {
+  halves: slotmap[half],
+  faces: slotmap[face],
+}
+
+impl mesh {
+  fn mesh_new() -> mesh =
+    mesh { halves: slotmap_empty[T = half](), faces: slotmap_empty[T = face]() }
+
+  // mesh_triangle adds a face with three half-edges that have no twins.
+  fn mesh_triangle(m: mesh, a: point[float], b: point[float], c: point[float], color: u8) -> (f: slotmap_handle[face], r: mesh) {
+    let mesh { halves: h0, faces: f0 } = m;
+    let (f, f1) = slotmap_insert(f0, face { first: slotmap_none(), color: color });
+    let blank = half { from: c, next: slotmap_none(), twin: slotmap_none(), side: f };
+    let (hc, h1) = slotmap_insert(h0, blank);
+    let (hb, h2) = slotmap_insert(h1, half { from: b, next: hc, twin: slotmap_none(), side: f });
+    let (ha, h3) = slotmap_insert(h2, half { from: a, next: hb, twin: slotmap_none(), side: f });
+    var last = blank;
+    last.next = ha;  // the ring is closed
+    let _ = slotmap_set(h3, hc, last);
+    let _ = slotmap_set(f1, f, face { first: ha, color: color });
+    (f, mesh { halves: h3, faces: f1 })
+  }
+}
+
+// edge_of is the half-edge of face f that starts at p, none if there is
+// none. The steps are counted: nothing proves that a ring is closed.
+fn edge_of(m: &mesh, f: slotmap_handle[face], p: point[float]) -> slotmap_handle[half] {
+  var found = slotmap_none[T = half]();
+  match slotmap_get(m.faces, f) {
+    Some(side) => {
+      var at = side.first;
+      for step in 0..3 {
+        match slotmap_get(m.halves, at) {
+          Some(e) => {
+            if e.from == p {
+              found = at;
+            }
+            at = e.next;
+          }
+          None => {}
+        }
+      }
+    }
+    None => {}
+  }
+  found
+}
+
+// pair makes two half-edges twins of each other.
+fn pair(halves: &slotmap[half](n, c), a: slotmap_handle[half], b: slotmap_handle[half]) {
+  let i = slotmap_index(halves, a);
+  let j = slotmap_index(halves, b);
+  if i >= 0 && j >= 0 {
+    halves.vals[i].twin = b;
+    halves.vals[j].twin = a;
+  }
+}
+
+// across is the face on the other side of the edge of f that starts at p.
+fn across(m: &mesh, f: slotmap_handle[face], p: point[float]) -> option[face] {
+  match slotmap_get(m.halves, edge_of(m, f, p)) {
+    Some(e) => {
+      match slotmap_get(m.halves, e.twin) {
+        Some(t) => slotmap_get(m.faces, t.side),
+        None => None,
+      }
+    }
+    None => None,
+  }
+}
+
+// center is the middle of a face's corners.
+fn center(m: &mesh, f: slotmap_handle[face]) -> point[float] {
+  var sum = point { x: 0.0, y: 0.0 };
+  match slotmap_get(m.faces, f) {
+    Some(side) => {
+      var at = side.first;
+      for step in 0..3 {
+        match slotmap_get(m.halves, at) {
+          Some(e) => {
+            sum = sum + e.from;
+            at = e.next;
+          }
+          None => {}
+        }
+      }
+    }
+    None => {}
+  }
+  sum * (1.0 / 3.0)
+}
+
+// Two triangles of a square, joined along the diagonal a - c.
+fn square() -> (f: slotmap_handle[face], g: slotmap_handle[face], m: mesh) {
+  let a = point { x: 0.0, y: 0.0 };
+  let c = point { x: 3.0, y: 3.0 };
+  let (f, m1) = mesh_triangle(mesh_new(), a, point { x: 3.0, y: 0.0 }, c, 1);
+  let (g, m2) = mesh_triangle(m1, a, c, point { x: 0.0, y: 3.0 }, 2);
+  pair(m2.halves, edge_of(m2, f, c), edge_of(m2, g, a));
+  (f, g, m2)
+}
+
+fn main() {
+  let (f, g, m) = square();
+  println(f"centers {center(m, f)} and {center(m, g)}");
+  match across(m, f, point { x: 3.0, y: 3.0 }) {
+    Some(n) => println(f"across the diagonal: color {n.color}"),
+    None => println("a border"),
+  }
+  free(m);
+  // The same functions for another coordinate type; fields are proved.
+  let p = point { x: 2.0f32, y: 0.5f32 };
+  let q = (p + p - p) * 2.0f32;
+  println(q);
+  let cell = point { x: 3, y: 4 };
+  assert cell.x + cell.y == 7;
+}
+
+test fn neighbours() {
+  let (f, g, m) = square();
+  let a = point { x: 0.0, y: 0.0 };
+  expect(across(m, g, a) == slotmap_get(m.faces, f));
+  expect(across(m, f, a) == None[T = face]);  // a border
+  expect(edge_of(m, f, point { x: 9.0, y: 9.0 }) == slotmap_none());
+  free(m);
+}
+
+test fn a_removed_face_is_noticed() {
+  let (f, g, m) = square();
+  expect_eq(slotmap_len(m.halves), 6);
+  expect(slotmap_has(m.faces, g) && !slotmap_has(m.faces, slotmap_none()));
+  expect(center(m, g) - center(m, f) == point { x: -1.0, y: 1.0 });
+  free(m);
+}

@@ -3,7 +3,7 @@
 // (slotmap_has, or slotmap_index instead).
 import "std/slotmap"
 
-fn read(m: &slotmap[int](n, c), h: slotmap_handle) -> int =
+fn read(m: &slotmap[int](n, c), h: slotmap_handle[int]) -> int =
   m.vals[slotmap_at(m, h)]
 
 fn main() {

@@ -36,11 +36,8 @@ func (c *checker) structSort(name string) (static.Sort, bool) {
 		return 0, false
 	}
 	def := c.recs.at(name)
-	if !c.allStatic(def.Decl) {
-		return 0, false
-	}
-	c.recSlots(def, nil)
-	if def.slotBusy {
+	c.recSlots(def, nil) // also makes the generic instances that its fields name
+	if def.slotBusy || !c.allStatic(def.Decl) {
 		return 0, false
 	}
 	names := structPaths(def)

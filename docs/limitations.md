@@ -94,8 +94,8 @@ See [Integers](language/overflow.md) and [Floats](language/floats.md).
   invariant only (`a[i].x` is fresh per read); so is a struct with a `str`
   field. Float fields and
   payloads are tracked (of the fields a function writes through `&`, the
-  caller knows what its `ensures` says), and a generic's own contracts cannot name a field of
-  type `T` (only an instance's can). Quantifiers do not
+  caller knows what its `ensures` says), and what a generic's contract says of a field of type
+  `T` counts only in the instances where `T` has a static value. Quantifiers do not
   range over floats or reals (spec fns and lemmas take both).
   [Reals](language/floats.md#exact-values-real) have no division, no
   `sqrt` and no arrays, and error bounds over long formulas need to be
@@ -369,10 +369,10 @@ See [Collections](language/collections.md),
   `slotmap_take`, ...) take any type. `map_insert_at`/`map_remove_at`
   are O(n). A hash map index is valid until the next removal
   (swap-with-last).
-- A `std/slotmap` handle is not tied to its map: handles of two slot maps
-  have one type, also when the maps hold different types, and a foreign
-  one may by chance name an unrelated value (never memory out of bounds).
-  Wrap handles in an extern struct per map to keep them apart. A slot map
+- A `std/slotmap` handle says the type of its value, not its map: between
+  two maps of one type a foreign handle may by chance name an unrelated
+  value (never memory out of bounds). Wrap handles in an extern struct per
+  map to keep them apart. A slot map
   has at most 2^32 slots, and a slot is retired after 2^31 - 1 values.
 - What is proved depends on the element types: maps and sets state
   sortedness and membership only for int and simple-enum keys and
@@ -520,7 +520,7 @@ See [Calling C](language/ffi.md).
 - **[Operators](language/ffi.md#operators-on-extern-structs)** are for
   extern structs: records, enums and arrays have none. They are
   `+ - * / %` and the unary `-`; there is no `a[i]`, `<` or `==` of your
-  own, and a generic function cannot be given one. They work in code, not
+  own. They work in code, not
   in contracts, where a struct's fields are named (`r.x == a.x + b.x`).
 - `==` on records (and enums with payloads) gives a bool the checker
   knows nothing about, also when all fields are ints: after `if a == b`
@@ -529,7 +529,7 @@ See [Calling C](language/ffi.md).
   cannot say `r == a` there either; they say `same_value(r, a)`.
 - An `extern struct`'s members are trusted to match the C declaration
   (order and types); it cannot hold arrays, unions or pointers other
-  than `str`, and its `str` fields carry no facts (each read is some
+  than `str`, a generic one takes no index parameters, and its `str` fields carry no facts (each read is some
   `str`).
 - Callbacks are top-level functions only (no closures: a C function
   pointer has no environment), without `requires`, taking and returning

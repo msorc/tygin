@@ -18,6 +18,9 @@ import (
 // generator: 'requires' is proved, 'ensures' known, as if it were
 // written out.
 //
+// The function may be generic ('operator + = vec_add' for 'vec[T] +
+// vec[T]'): the operands' types give its type arguments.
+//
 // An operator is declared in the file of one of its structs, once per
 // operator and operand types, so what 'a + b' means does not depend on
 // what a file imports.
@@ -32,6 +35,17 @@ import (
 type operators struct {
 	fns  map[string]*syntax.OperatorDecl
 	defs map[string][]string // per operator, its operand types: "vec3 * float"
+	// gens are the operators of generic functions, by operator.
+	gens map[string][]genOperator
+}
+
+// genOperator is an operator whose function is generic: it applies where
+// the operands' types are its parameters' for some type arguments
+// (fits).
+type genOperator struct {
+	od      *syntax.OperatorDecl
+	fn      *generic
+	written string // "vec[T] * T"
 }
 
 func opKey(op string, operands []string) string { return op + " " + strings.Join(operands, " ") }
@@ -53,7 +67,7 @@ func (c *checker) opType(t Ty) string {
 
 // registerOperators checks the 'operator' lines, after signatures.
 func (c *checker) registerOperators(prog *syntax.Program, guard func(func())) {
-	c.ops = operators{fns: map[string]*syntax.OperatorDecl{}, defs: map[string][]string{}}
+	c.ops = operators{fns: map[string]*syntax.OperatorDecl{}, defs: map[string][]string{}, gens: map[string][]genOperator{}}
 	for _, od := range prog.Operators {
 		guard(func() { c.registerOperator(od) })
 	}
@@ -63,11 +77,13 @@ func (c *checker) registerOperator(od *syntax.OperatorDecl) {
 	bad := func(format string, args ...any) *diag.Error {
 		return diag.Errorf(od.FnPos, "operator '%s' cannot call '%s': "+format, append([]any{od.Op, od.Fn}, args...)...)
 	}
-	sig := c.sigs[od.Fn]
+	sig, g := c.sigs[od.Fn], c.generics[od.Fn]
+	if g != nil && c.methodOf[od.Fn] == "" {
+		c.registerGenericOperator(od, g, bad)
+		return
+	}
 	if sig == nil {
 		switch {
-		case c.generics[od.Fn] != nil:
-			throw(bad("it is generic").Note("give the operator a function for one pair of types"))
 		case c.methodOf[od.Fn] != "":
 			throw(bad("it is a method of trait '%s'", c.methodOf[od.Fn]).Note("give the operator a function for one pair of types"))
 		case c.specs[od.Fn] != nil:
@@ -78,25 +94,7 @@ func (c *checker) registerOperator(od *syntax.OperatorDecl) {
 		throw(diag.Errorf(od.FnPos, "unknown function '%s'", od.Fn).
 			Note("an 'operator' line names a function of this program: 'operator %s = vec3_add'", od.Op))
 	}
-	d := sig.Decl
-	switch {
-	case d.Kind != syntax.KFn:
-		throw(bad("a lemma or axiom does not run"))
-	case d.Test:
-		throw(bad("it is a test"))
-	case len(d.StaticParams) > 0:
-		throw(bad("it has static parameters in '[..]', which an operator cannot give"))
-	}
-	if n := len(sig.Params); n != 2 && !(n == 1 && od.Op == "-") {
-		want, count := "two parameters", fmt.Sprintf("%d parameters", n)
-		if n == 1 {
-			count = "one parameter"
-		}
-		if od.Op == "-" {
-			want = "two parameters ('a - b') or one ('-a')"
-		}
-		throw(bad("it has %s", count).Note("the function of '%s' has %s", od.Op, want))
-	}
+	checkOperatorFn(od, sig.Decl, bad)
 	var operands []string
 	ours, structs := false, []string{}
 	for _, p := range sig.Params {
@@ -117,13 +115,7 @@ func (c *checker) registerOperator(od *syntax.OperatorDecl) {
 			ours = ours || c.recs.at(rec.Name).Decl.Pos.File == od.Pos.File
 		}
 	}
-	switch {
-	case len(structs) == 0:
-		throw(bad("no parameter is an extern struct").Note("the operators of numbers keep their meaning"))
-	case !ours:
-		throw(diag.Errorf(od.Pos, "this operator must be declared in the file of %s", strings.Join(dedup(structs), " or ")).
-			Note("so that 'a %s b' means the same in every file, whatever it imports; here, call '%s' by name", od.Op, od.Fn))
-	}
+	checkOperatorHome(od, structs, ours, bad)
 	if _, unit := sig.RetTy.(TyUnit); unit {
 		throw(bad("it returns nothing"))
 	}
@@ -138,6 +130,181 @@ func (c *checker) registerOperator(od *syntax.OperatorDecl) {
 	}
 	c.ops.fns[key] = od
 	c.ops.defs[od.Op] = append(c.ops.defs[od.Op], written)
+}
+
+// checkOperatorFn checks what an operator's function must be, generic or
+// not.
+func checkOperatorFn(od *syntax.OperatorDecl, d *syntax.FnDecl, bad func(string, ...any) *diag.Error) {
+	switch {
+	case d.Kind != syntax.KFn:
+		throw(bad("a lemma or axiom does not run"))
+	case d.Test:
+		throw(bad("it is a test"))
+	case len(d.StaticParams) > 0:
+		throw(bad("it has static parameters in '[..]', which an operator cannot give"))
+	}
+	if n := len(d.Params); n != 2 && !(n == 1 && od.Op == "-") {
+		want, count := "two parameters", fmt.Sprintf("%d parameters", n)
+		if n == 1 {
+			count = "one parameter"
+		}
+		if od.Op == "-" {
+			want = "two parameters ('a - b') or one ('-a')"
+		}
+		throw(bad("it has %s", count).Note("the function of '%s' has %s", od.Op, want))
+	}
+}
+
+// checkOperatorHome checks that an operator takes an extern struct, and
+// one of its own file.
+func checkOperatorHome(od *syntax.OperatorDecl, structs []string, ours bool, bad func(string, ...any) *diag.Error) {
+	switch {
+	case len(structs) == 0:
+		throw(bad("no parameter is an extern struct").Note("the operators of numbers keep their meaning"))
+	case !ours:
+		throw(diag.Errorf(od.Pos, "this operator must be declared in the file of %s", strings.Join(dedup(structs), " or ")).
+			Note("so that 'a %s b' means the same in every file, whatever it imports; here, call '%s' by name", od.Op, od.Fn))
+	}
+}
+
+// registerGenericOperator checks 'operator + = vec_add' for a generic
+// vec_add. What depends on the type arguments (that the result is not
+// linear) is checked where the operator is used.
+func (c *checker) registerGenericOperator(od *syntax.OperatorDecl, g *generic, bad func(string, ...any) *diag.Error) {
+	d := g.decl
+	checkOperatorFn(od, d, bad)
+	tps := map[string]bool{}
+	for _, tp := range d.TypeParams {
+		tps[tp.Name] = true
+	}
+	var operands []string
+	ours, structs, mentioned := false, []string{}, map[string]bool{}
+	for _, p := range d.Params {
+		syntax.MapTypes(p.Ty, func(t syntax.TypeExpr) syntax.TypeExpr {
+			if n, ok := t.(*syntax.TNamed); ok && tps[n.Name] {
+				mentioned[n.Name] = true
+			}
+			return t
+		})
+		switch t := p.Ty.(type) {
+		case *syntax.TRef:
+			throw(bad("parameter '%s' is borrowed ('&')", p.Name).Note("operators take extern structs and numbers, by value"))
+		case *syntax.TInt, *syntax.TNat, *syntax.TBool, *syntax.TU64, *syntax.TI128, *syntax.TFloat:
+		case *syntax.TNamed:
+			if tps[t.Name] {
+				break
+			}
+			if !c.namesCStruct(t) {
+				throw(bad("parameter '%s' is %s", p.Name, aType(syntax.TypeString(t))).
+					Note("operators take extern structs, and int, u64, float, f32 or bool beside them"))
+			}
+			td := c.genRecs[t.Name]
+			if td == nil {
+				td = c.recs.at(t.Name).Decl
+			}
+			structs = append(structs, "'"+t.Name+"'")
+			ours = ours || td.Pos.File == od.Pos.File
+		default:
+			throw(bad("parameter '%s' is %s", p.Name, aType(syntax.TypeString(t))).
+				Note("operators take extern structs, and int, u64, float, f32 or bool beside them"))
+		}
+		operands = append(operands, syntax.TypeString(p.Ty))
+	}
+	checkOperatorHome(od, structs, ours, bad)
+	for _, tp := range d.TypeParams {
+		if !mentioned[tp.Name] {
+			throw(bad("no parameter says what its type parameter '%s' is", tp.Name))
+		}
+	}
+	if d.Ret == nil {
+		throw(bad("it returns nothing"))
+	}
+	written := opWritten(od.Op, operands)
+	c.ops.gens[od.Op] = append(c.ops.gens[od.Op], genOperator{od, g, written})
+	c.ops.defs[od.Op] = append(c.ops.defs[od.Op], written)
+}
+
+// fits tells whether operands of these types (opType) can be given to
+// the operator's function.
+func (o genOperator) fits(c *checker, names []string) bool {
+	d := o.fn.decl
+	if len(d.Params) != len(names) {
+		return false
+	}
+	bound := map[string]string{}
+	for _, tp := range d.TypeParams {
+		bound[tp.Name] = ""
+	}
+	var match func(t syntax.TypeExpr, name string) bool
+	match = func(t syntax.TypeExpr, name string) bool {
+		n, ok := t.(*syntax.TNamed)
+		if !ok {
+			return syntax.TypeString(t) == name
+		}
+		if prev, isTP := bound[n.Name]; isTP {
+			if prev == "" {
+				bound[n.Name] = name
+			}
+			return bound[n.Name] == name
+		}
+		if len(n.TypeArgs) == 0 {
+			return n.Name == name
+		}
+		gen, args := c.typeArgsOf(name)
+		if gen != n.Name || len(args) != len(n.TypeArgs) {
+			return false
+		}
+		for i, a := range n.TypeArgs {
+			if !match(a, syntax.TypeString(args[i])) {
+				return false
+			}
+		}
+		return true
+	}
+	// The structs first: they say what T is, and a plain number is an int
+	// also where T is a u8 (its range is proved at the call).
+	for i, p := range d.Params {
+		if n, ok := p.Ty.(*syntax.TNamed); ok && len(n.TypeArgs) > 0 && !match(n, names[i]) {
+			return false
+		}
+	}
+	for i, p := range d.Params {
+		t := p.Ty
+		if n, ok := t.(*syntax.TNamed); ok && len(n.TypeArgs) > 0 {
+			continue
+		} else if ok && names[i] == "int" && fixedName(bound[n.Name]) {
+			continue
+		}
+		if _, ok := t.(*syntax.TNat); ok && names[i] == "int" {
+			continue
+		}
+		if !match(t, names[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+// fixedName tells whether a type's name is nat's or a fixed width's: an
+// int in a range.
+func fixedName(name string) bool { return name == "nat" || syntax.IsFixed(name) }
+
+// findOperator is the operator declared for operands of these types, nil
+// when there is none. Two that fit are an error, as two declarations for
+// the same types are.
+func (c *checker) findOperator(op string, pos diag.Pos, names []string) *syntax.OperatorDecl {
+	od := c.ops.fns[opKey(op, names)]
+	for _, o := range c.ops.gens[op] {
+		if !o.fits(c, names) {
+			continue
+		}
+		if od != nil {
+			throw(diag.Errorf(pos, "two operators fit '%s'", opWritten(op, names)).
+				Note("'%s' at %s and '%s' at %s; call one of them by name", od.Fn, lineRef(pos, od.Pos), o.od.Fn, lineRef(pos, o.od.Pos)))
+		}
+		od = o.od
+	}
+	return od
 }
 
 // opWritten shows an operator with its operand types: 'vec3 * float'.
@@ -177,12 +344,18 @@ func (fs *fstate) operator(op string, pos diag.Pos, operands []syntax.Expr, tys 
 		throw(diag.Errorf(pos, "'%s' on extern structs works in code only", opWritten(op, names)).
 			Note("a proof names the fields, as in 'r.x == a.x + b.x'"))
 	}
-	od := fs.c.ops.fns[opKey(op, names)]
+	od := fs.c.findOperator(op, pos, names)
 	if od == nil {
 		throw(fs.noOperator(op, pos, names))
 	}
-	sig, _ := fs.c.sig(od.Fn)
-	fs.c.recordOperator(fs.declIndex(), sig.Index, pos, op)
+	index := -1
+	if g := fs.c.generics[od.Fn]; g != nil {
+		index = g.index
+	} else {
+		sig, _ := fs.c.sig(od.Fn)
+		index = sig.Index
+	}
+	fs.c.recordOperator(fs.declIndex(), index, pos, op)
 	call := &syntax.CallE{Node: syntax.Node{Pos: pos}, Name: od.Fn, Args: operands}
 	// The call infers its arguments; they were checked already.
 	defer func(call *syntax.CallE, known map[syntax.Expr]Ty) { fs.opCall, fs.known = call, known }(fs.opCall, fs.known)
@@ -191,6 +364,10 @@ func (fs *fstate) operator(op string, pos diag.Pos, operands []syntax.Expr, tys 
 		fs.known[e] = tys[i]
 	}
 	t := fs.call(call)
+	if isLinear(t) { // only a generic's: the others were looked at when declared
+		throw(diag.Errorf(pos, "the result of this '%s', %s, has to be freed", op, aType(shape(t))).
+			Note("a value inside an expression has no name to free; call '%s' by name", od.Fn))
+	}
 	call.RT = rtOf(t)
 	return call, t
 }
@@ -203,10 +380,11 @@ func (fs *fstate) noOperator(op string, pos diag.Pos, names []string) *diag.Erro
 			Note("the operators a struct can have are + - * / %%; call a function for the rest")
 	}
 	var same []string
-	var near [2]string // the number given, and the one an operator takes
+	var near [2]string                                                        // the number given, and the one an operator takes
+	base := func(n string) string { n, _, _ = strings.Cut(n, "["); return n } // vec[float] and vec[T]
 	for _, w := range fs.c.ops.defs[op] {
 		for _, n := range names {
-			if rec := strings.Fields(strings.TrimPrefix(w, "-")); fs.c.isCStruct(n) && (rec[0] == n || rec[len(rec)-1] == n) {
+			if rec := strings.Split(strings.TrimPrefix(w, "-"), " "+op+" "); fs.c.isCStruct(n) && (base(rec[0]) == base(n) || base(rec[len(rec)-1]) == base(n)) {
 				same = append(same, "'"+w+"'")
 				break
 			}

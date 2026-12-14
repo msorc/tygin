@@ -22,7 +22,7 @@ source ─▶ load   (parse the file and its imports, merge into one program)
 | | `bounds.go` | Bounds on type parameters: checks at the call, and the archetype instance that checks a bounded generic once |
 | | `traits.go` | Traits: method templates `m[Self: Tr]`, impls (renamed `m[T]`, one per trait and type), the check that an impl refines the trait's contract, static dispatch at calls, bounds on generic types |
 | | `dyn.go` | Trait objects (`dyn Tr`): an opaque linear enum per trait, object safety, packing (`dyn Tr(x)`), method tables, calls that go through a table |
-| | `operators.go` | Operators on extern structs: the `operator` lines, the function for the operands' types, the call an operator stands for (`BinE.Call`), and the recursion an operator would hide |
+| | `operators.go` | Operators on extern structs: the `operator` lines, the function for the operands' types, generic functions matched at the use, the call an operator stands for (`BinE.Call`), and the recursion an operator would hide |
 | | `real.go` | `real(x)` and the proof-only type `real`: exact values of ints and floats, their operators and errors (the terms are in `internal/static/real.go`) |
 | | `fieldpaths.go` | Which fields of a `&` record a function may write, so that a caller keeps the others |
 | | `structarr.go` | Elements of arrays of extern structs: the struct's sort, `a[k].x` in contracts, writes through an element (the solver side is `internal/static/struct.go`) |

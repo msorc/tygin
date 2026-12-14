@@ -1,0 +1,12 @@
+// expect: no operator 'p[float] + p[f32]' is declared
+extern struct p[T: type] {
+  x: T,
+}
+
+fn add[T: type](a: p[T], b: p[T]) -> p[T] = p { x: a.x + b.x }
+
+operator + = add
+
+fn main() {
+  println(p { x: 1.0 } + p { x: 1.0f32 });
+}

@@ -95,7 +95,7 @@ func (c *checker) checkExtern(d *syntax.FnDecl) {
 	case *syntax.TInt, *syntax.TNat, *syntax.TBool, *syntax.TFloat, *syntax.TStr, *syntax.TUnit, *syntax.TU64, *syntax.TI128:
 		return
 	case *syntax.TNamed:
-		if c.externs[t.Name] != nil || c.isCStruct(t.Name) {
+		if c.externs[t.Name] != nil || c.namesCStruct(t) {
 			return
 		}
 	}
@@ -180,12 +180,19 @@ func (c *checker) externParam(t syntax.TypeExpr) bool {
 		case *syntax.TNat:
 			return el.Fixed != "" // arr(u8, n) is a uint8_t buffer
 		case *syntax.TNamed:
-			return c.isCStruct(el.Name) && len(el.Args) == 0 // an array of C structs
+			return c.namesCStruct(el) && len(el.Args) == 0 // an array of C structs
 		}
 	case *syntax.TNamed:
-		return t.Name == "text" || c.externs[t.Name] != nil || c.isCStruct(t.Name)
+		return t.Name == "text" || c.externs[t.Name] != nil || c.namesCStruct(t)
 	}
 	return false
+}
+
+// namesCStruct tells whether t names an extern struct, or an instance of
+// a generic one (signatures are looked at before they are resolved).
+func (c *checker) namesCStruct(t *syntax.TNamed) bool {
+	td := c.genRecs[t.Name]
+	return c.isCStruct(t.Name) || td != nil && td.CStruct
 }
 
 // handleType elaborates a use of an extern type: it has no indices.

@@ -58,6 +58,14 @@ func (c *checker) cstructField(def *RecDef, f syntax.FieldDecl) {
 		if c.isCStruct(t.Name) && len(t.Args) == 0 && len(t.TypeArgs) == 0 {
 			return
 		}
+		// A field of type T where a generic is checked at its bounds.
+		if ed, ok := c.enums.get(t.Name); ok && ed != nil && ed.Arch != nil {
+			if ed.Arch.caps.copy {
+				return
+			}
+			throw(diag.Errorf(f.Ty.TPos(), "extern struct '%s' needs a copyable %s", def.Decl.Name, ed.Arch.param).
+				Note("a struct is copied as a whole: add Copy to the bound ('%s: Copy', or '+ Copy')", ed.Arch.param))
+		}
 	}
 	throw(diag.Errorf(f.Ty.TPos(), "extern struct '%s' cannot hold a field of type %s", def.Decl.Name, syntax.TypeString(f.Ty)).
 		Note(cstructNote))

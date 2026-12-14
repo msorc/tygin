@@ -1,0 +1,12 @@
+// expect: generic type 'tree' contains itself, so its values would be infinite
+type tree[T: type] {
+  v: T,
+  kids: pair[T],
+}
+
+type pair[T: type] {
+  l: tree[T],
+  r: tree[T],
+}
+
+fn f(t: &tree[int]) -> int = t.v

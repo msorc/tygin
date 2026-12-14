@@ -1,0 +1,7 @@
+ok floats_and_ints
+ok written_through_a_borrow
+ok strs
+ok nested
+ok phantoms
+ok typed_handles
+6 passed

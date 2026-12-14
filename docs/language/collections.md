@@ -885,7 +885,7 @@ import "std/slotmap"
 type unit_t {
   name: text,
   hp: int,
-  target: slotmap_handle,
+  target: slotmap_handle[unit_t],
 }
 
 impl unit_t {
@@ -913,9 +913,9 @@ fn main() {
 }
 ```
 
-A handle is an [extern struct](ffi.md#extern-struct) `slotmap_handle {
+A handle is an [extern struct](ffi.md#extern-struct) `slotmap_handle[T] {
 slot: u32, gen: u32 }`: 8 bytes, compared with `==`, kept in arrays
-(`arr_new(n, slotmap_none())`), records, enums and other slot maps. `gen`
+(`arr_new(n, slotmap_none[T = unit_t]())`), records, enums and other slot maps. `gen`
 is the **generation** of the slot: 1 for its first value, one more for
 each later one. A lookup compares it with the slot's own.
 
@@ -941,20 +941,20 @@ for i in 0..slotmap_len(m) rev invariant i < m.n {
 |---|---|---|
 | `slotmap_empty[T = unit_t]()` | `-> slotmap[T](0, 0)` | any value type |
 | `slotmap_new(fill)` | `T -> slotmap[T](0, 0)` | `fill` names the type (dropped) |
-| `slotmap_insert(m, x)` | `slotmap[T](n, c), T -> (slotmap_handle, slotmap[T](n + 1, q))` | moves `x` in, as the last value; amortized O(1) |
+| `slotmap_insert(m, x)` | `slotmap[T](n, c), T -> (slotmap_handle[T], slotmap[T](n + 1, q))` | moves `x` in, as the last value; amortized O(1) |
 | `slotmap_has(m, h)` | `-> bool` | `slotmap_in(m.gens, c, h.slot, h.gen)` |
 | `slotmap_index(m, h)` | `-> int` | the index of `h`'s value, or -1; then `m.vals[i]` is read, lent or written in place |
 | `slotmap_at(m, h)` | `-> int` | the same for a handle proved to be in the map (after `if slotmap_has(m, h)`): no test is made |
 | `slotmap_get(m, h)` | `-> option[T]` | `T: Copy`; `None` exactly when `h` is not in the map |
-| `slotmap_set(m, h, x)` | `&slotmap[T](n, c), slotmap_handle, T -> bool` | `T: Copy`; false, and nothing written, when `h` is not in the map |
-| `slotmap_replace(m, h, x)` | `&slotmap[T](n, c), slotmap_handle, T -> T` | swaps `x` in, gives the old value; requires `h` in the map |
-| `slotmap_take(m, h)` | `slotmap[T](n, c), slotmap_handle -> (option[T], slotmap[T](p, c))` | moves the value out; `None` and the same map when `h` is not in it |
+| `slotmap_set(m, h, x)` | `&slotmap[T](n, c), slotmap_handle[T], T -> bool` | `T: Copy`; false, and nothing written, when `h` is not in the map |
+| `slotmap_replace(m, h, x)` | `&slotmap[T](n, c), slotmap_handle[T], T -> T` | swaps `x` in, gives the old value; requires `h` in the map |
+| `slotmap_take(m, h)` | `slotmap[T](n, c), slotmap_handle[T] -> (option[T], slotmap[T](p, c))` | moves the value out; `None` and the same map when `h` is not in it |
 | `slotmap_remove(m, h)` | `-> slotmap[T](p, c)` | drops the value, if `h` is in the map |
 | `slotmap_take_at(m, i)` | `slotmap[T](n, c), int -> (T, slotmap[T](n - 1, c))` | moves `m.vals[i]` out; requires `0 <= i < n` |
-| `slotmap_handle_at(m, i)` | `&slotmap[T](n, c), int -> slotmap_handle` | the handle of `m.vals[i]`; requires `0 <= i < n` |
+| `slotmap_handle_at(m, i)` | `&slotmap[T](n, c), int -> slotmap_handle[T]` | the handle of `m.vals[i]`; requires `0 <= i < n` |
 | `slotmap_len(m)` | `-> int(n)` | |
 | `slotmap_clear(m)` | `-> slotmap[T](0, c)` | drops all values; every handle given so far is stale; O(n) |
-| `slotmap_none()` | `-> slotmap_handle` | `{ slot: 0, gen: 0 }`, never in any map: "no object" |
+| `slotmap_none()` | `-> slotmap_handle[T]` | `{ slot: 0, gen: 0 }`, never in any map: "no object" |
 | `slotmap_same(a, b)` | `-> bool` | the same as `a == b`, as a function |
 
 ### What a slot map proves
@@ -1024,13 +1024,17 @@ library, and a program's own proofs do not carry it.
   slot whose value of that last generation is removed is *retired*: it is
   not used again (8 bytes are lost), so a handle kept for ever can never
   come to name another value.
-- **A handle does not say which map it is from.** The types do not tell
-  apart handles from two slot maps, of the same element type or not. A
-  foreign handle is tested like any other, so it is never an error in
-  memory, but it may by chance name an unrelated value. Where that
-  matters, wrap handles in a struct per map: `extern struct enemy_id { h:
-  slotmap_handle }`. The proofs do keep maps apart: `slotmap_in` of one
-  map says nothing about another, so `slotmap_at` refuses the handle.
+- **A handle says the type of its value, not its map.** A handle of a
+  `slotmap[light]` given to a `slotmap[mesh]` is a type error; one from
+  another `slotmap[light]` is not. It is tested like any other, so it is
+  never an error in memory, but it may by chance name an unrelated value.
+  Where that matters, wrap handles in a struct per map: `extern struct
+  enemy_id { h: slotmap_handle[unit_t] }`. The proofs do keep maps apart:
+  `slotmap_in` of one map says nothing about another, so `slotmap_at`
+  refuses the handle.
+- The type of a handle comes from where it goes: `target: slotmap_none()`
+  and `h == slotmap_none()` need nothing, `var last = slotmap_none[T =
+  unit_t]();` does.
 - A handle can also be built by hand (`slotmap_handle { slot: 3, gen: 1
   }`, read from a save file, say): that is safe for the same reason.
 

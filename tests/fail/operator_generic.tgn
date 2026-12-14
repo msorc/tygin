@@ -1,10 +1,9 @@
-// expect: operator '+' cannot call 'f': it is generic
-extern struct p {
-  x: int,
+// expect: operator '+' cannot call 'f': no parameter says what its type parameter 'U' is
+// An operator gives no type arguments: the operands' types say them.
+extern struct p[T: type] {
+  x: T,
 }
 
-fn add(a: p, b: p) -> p = p { x: a.x }
-
-fn f[T: type](a: p, b: T) -> p = a
+fn f[T: type, U: type](a: p[T], b: p[T]) -> p[T] = a
 
 operator + = f

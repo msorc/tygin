@@ -388,10 +388,10 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   an impl must be deterministic and its type hold no float, which the
   checker enforces), and `slotmap.tgn` (objects that refer to each other: `slotmap[T](n, c)`,
   `let (h, m) = slotmap_insert(slotmap_empty[T = unit_t](), u);` gives a
-  copyable `slotmap_handle` to keep in fields and arrays; `slotmap_has(m,
+  copyable `slotmap_handle[unit_t]` to keep in fields and arrays (of `unit_t` itself too; another type's handle is a type error); `slotmap_has(m,
   h)`, `slotmap_get(m, h)` (option, Copy), `slotmap_index(m, h)` (-1 when
   stale) then `m.vals[i].hp = 5` in place, `slotmap_take(m, h)` ->
-  `(option[T], map)`, `slotmap_remove(m, h)`, `slotmap_none()`; walk
+  `(option[T], map)`, `slotmap_remove(m, h)`, `slotmap_none()` (`slotmap_none[T = unit_t]()` where no type is expected); walk
   `for i in 0..slotmap_len(m) { .. slotmap_handle_at(m, i) .. m.vals[i] .. }`,
   remove in a walk with `rev` and `slotmap_take_at(m, i)`; loop invariants
   `slotmap_in(m.gens, m.c, h.slot, h.gen)` / `slotmap_stale(..)`; compare
@@ -451,7 +451,7 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   out-params as `&arr(i32, 1)`): contents are forgotten, length kept;
   `extern type session drop "session_close"` is a linear handle;
   `extern struct vec2 { x: f32, y: f32 }` is a C struct by value
-  (copyable; contracts name its fields: `ensures r.quot * d + r.rem == n`, `s.a.x`; `s.n = 3` works through `&s`, and callers keep what they know of fields the function never writes;
+  (copyable; contracts name its fields: `ensures r.quot * d + r.rem == n`, `s.a.x`; `s.n = 3` works through `&s`, and callers keep what they know of fields the function never writes; generic: `extern struct point[T: type] { x: T, y: T }`, `id[T: type] { n: u32 }` for typed ids;
   float/f32 fields carry their values like a record's; after `a == b` the
   fields are known equal; `operator + = vec2_add` beside the struct makes
   `a + b` that call);

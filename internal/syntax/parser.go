@@ -378,14 +378,18 @@ func (p *parser) externType() *ExternTypeDecl {
 }
 
 // externStruct parses 'extern struct name { field: T, ... }': a C
-// struct passed by value (check/cstruct.go).
+// struct passed by value (check/cstruct.go); 'extern struct name[T:
+// type] { ... }' is generic.
 func (p *parser) externStruct() *TypeDecl {
 	t := p.expect("extern")
 	p.next() // struct
 	name := p.ident("a struct name")
 	td := &TypeDecl{Pos: t.Pos, Name: name.Text, CStruct: true}
-	if p.is("(") || p.is("[") {
-		p.fail(p.peek(), "an extern struct takes no indices or type parameters: each int or bool field is an index of its own (s.x)")
+	if p.accept("[") {
+		td.TypeParams = p.typeParams()
+	}
+	if p.is("(") {
+		p.fail(p.peek(), "an extern struct takes no indices: contracts name its fields (s.x)")
 	}
 	p.lay.Opens[td] = p.expect("{").Pos
 	for !p.is("}") {

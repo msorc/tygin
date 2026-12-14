@@ -139,7 +139,7 @@ func (c *checker) linearity(enums []*syntax.EnumDecl, recs []*syntax.TypeDecl) {
 		for _, f := range fieldsOf(n) {
 			// A function value holds nothing: the types its parameters
 			// mention are not part of it.
-			syntax.MapTypes(syntax.StripFns(f.Ty), func(x syntax.TypeExpr) syntax.TypeExpr {
+			syntax.MapTypes(c.heldTypes(syntax.StripFns(f.Ty)), func(x syntax.TypeExpr) syntax.TypeExpr {
 				if t, ok := x.(*syntax.TNamed); ok && (isEnum[t.Name] != nil || isRec[t.Name] != nil) && !seen[t.Name] {
 					seen[t.Name] = true
 					edges[n] = append(edges[n], t.Name)
@@ -191,7 +191,7 @@ func (c *checker) linearity(enums []*syntax.EnumDecl, recs []*syntax.TypeDecl) {
 	for _, td := range recs {
 		rnames = append(rnames, td.Name)
 		for _, f := range td.Fields {
-			refs(td.Name, f.Ty, false)
+			refs(td.Name, c.heldTypes(f.Ty), false)
 		}
 	}
 	for _, comp := range sccs(rnames, direct) {
@@ -228,6 +228,8 @@ func (c *checker) linearity(enums []*syntax.EnumDecl, recs []*syntax.TypeDecl) {
 				return true
 			case isRec[t.Name] != nil:
 				return !isRec[t.Name].CStruct // an extern struct is a copyable C value
+			case c.genRecs[t.Name] != nil && c.genRecs[t.Name].CStruct:
+				return false // and so is an instance of a generic one
 			case c.genRecs[t.Name] != nil || c.externs[t.Name] != nil:
 				return true
 			case isEnum[t.Name] != nil:
