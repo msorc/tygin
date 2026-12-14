@@ -952,12 +952,19 @@ length (test `vec3_length2(v)` first, or use `vec3_try_normalize` ->
 `<= 0.0` for `0.0 < near < far`; unit length, rotations' trigonometry
 and inverses are not proved (test them with `vec3_near`/`mat4_near` in `test fn`s).
 In code write operators: `p + v * dt`, `a - b`, `-v`, `2.0 * v` (vec2,
-vec3), `m1 * m2`, `m * vec4` (mat4), `q1 * q2`, `-q` (quat); each is the
-named function's call. No `v * v` (use `vec3_dot`/`vec3_cross`) and no
+vec3), `m1 * m2`, `m * vec4` (mat4), `m * vec3` (mat3),
+`q1 * q2`, `-q` (quat); each is the named function's call. No `v * v` (use `vec3_dot`/`vec3_cross`) and no
 `mat4 * vec3` (`mat4_mul_point`/`_dir`); contracts name the fields.
 `std/vec2` and `std/quat` (f32: `std/vec2f`, `std/quatf`) follow the same
 rules; compare rotations with `quat_same_rotation`, since `q` and `-q`
-are the same one. `std/geom` has rays, planes, boxes, spheres and their
+are the same one. `std/mat3` (f32: `std/mat3f`) has 3x3 matrices of `vec3`
+columns: `mat3_normal_matrix(model)` for normals (an `option`; normalize
+the results), `mat3_outer` for inertia tensors, and 2D transforms,
+`mat3_translation_2d(t) * mat3_rotation_2d(a) * mat3_scale_2d(s)` applied
+with `mat3_mul_point_2d`; `mat3_inverse` is `Some` exactly when the
+determinant is not 0 and finite (`examples/mat3.tgn`). A `mat3f` is
+`float[9]` with no padding; in a std140 uniform block use a `mat4f`.
+`std/geom` has rays, planes, boxes, spheres and their
 intersection tests; `examples/picking.tgn` finds the nearest hit with a
 proved index. With thousands of triangles or points use `std/bvh` (a tree of boxes) or
 `std/grid3` (a grid): `examples/spatial.tgn` picks in a mesh and counts

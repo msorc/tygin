@@ -503,7 +503,7 @@ fn main() {
   parameter must occur in a parameter. Where two operators fit the same
   operands (this one and one for `point[int]`), using it is an error.
 
-`std/vec2`, `std/vec3`, `std/mat4` and `std/quat` declare
+`std/vec2`, `std/vec3`, `std/mat3`, `std/mat4` and `std/quat` declare
 [theirs](geometry.md#operators). Records and enums cannot have
 operators. A generic function may use them
 (`fn doubled[T: type](x: T) -> T = x + x` at a `vec3`).

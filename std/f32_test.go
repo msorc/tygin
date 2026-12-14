@@ -47,6 +47,14 @@ var f32Twins = []f32Twin{
 // std/mat4's with mat4f_ and vec4f_ names and f32 literals; see
 // std/mat4.tgn for what is and is not proved.
 `},
+	{"mat3.tgn", "mat3f.tgn", `// 3x3 matrices of f32s: std/mat3 with f32 entries (column-major, column
+// vectors). A mat3f is an extern struct of three columns c0..c2, each a
+// vec3f { x, y, z } of C floats, so its memory is the 'float[9]' that
+// glUniformMatrix3fv takes. A uniform block (std140) pads each column to
+// 16 bytes: put a mat4f there. The functions and their contracts are
+// std/mat3's with mat3f_ names, on vec2f, vec3f, mat4f, quatf and f32
+// literals; see std/mat3.tgn for what is and is not proved.
+`},
 	{"geom.tgn", "geomf.tgn", `// Shapes and intersection tests over std/vec3f, for picking, collision
 // and CAD queries: std/geom with f32 components (ray3f, plane3f, aabb3f,
 // sphere3f, ray3f_tri_hit, and segment3f_closest). The functions and
@@ -85,7 +93,7 @@ var f32Twins = []f32Twin{
 var (
 	f32Word  = regexp.MustCompile(`\bfloat\b`)
 	f32Lit   = regexp.MustCompile(`\b[0-9][0-9_]*\.[0-9][0-9_]*([eE][-+]?[0-9]+)?\b`)
-	f32Names = regexp.MustCompile(`\b(vec2|vec3|vec4|mat4|quat|ray3|plane3|aabb3|sphere3|segment3|bvh|grid3)(\b|_)`)
+	f32Names = regexp.MustCompile(`\b(vec2|vec3|vec4|mat3|mat4|quat|ray3|plane3|aabb3|sphere3|segment3|bvh|grid3)(\b|_)`)
 	// std/math's functions, their C symbols, and the double pi().
 	f32Math = regexp.MustCompile(`\b(math_c_)?(acos|asin|atan|hypot|cbrt|fmod|trunc)\b`)
 	f32Pi   = regexp.MustCompile(`\bpi\(\)`)

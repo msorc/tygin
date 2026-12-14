@@ -1,0 +1,310 @@
+// Code generated from std/mat3.tgn by TestF32Twins (std/f32_test.go): DO NOT EDIT.
+// Change the source file, then run: TYGIN_UPDATE_STD=1 go test ./std
+//
+// 3x3 matrices of f32s: std/mat3 with f32 entries (column-major, column
+// vectors). A mat3f is an extern struct of three columns c0..c2, each a
+// vec3f { x, y, z } of C floats, so its memory is the 'float[9]' that
+// glUniformMatrix3fv takes. A uniform block (std140) pads each column to
+// 16 bytes: put a mat4f there. The functions and their contracts are
+// std/mat3's with mat3f_ names, on vec2f, vec3f, mat4f, quatf and f32
+// literals; see std/mat3.tgn for what is and is not proved.
+
+import "vec2f"
+import "vec3f"
+import "mat4f"
+import "quatf"
+
+extern struct mat3f {
+  c0: vec3f,
+  c1: vec3f,
+  c2: vec3f,
+}
+
+// mat3f_from_columns is the matrix with the columns c0, c1 and c2: where
+// the x, y and z axes go. For a matrix given by rows, transpose it.
+fn mat3f_from_columns(c0: vec3f, c1: vec3f, c2: vec3f) -> (r: mat3f)
+  ensures (r.c0.x == c0.x || is_nan(c0.x)) && (r.c0.y == c0.y || is_nan(c0.y)) && (r.c0.z == c0.z || is_nan(c0.z))
+  ensures (r.c1.x == c1.x || is_nan(c1.x)) && (r.c1.y == c1.y || is_nan(c1.y)) && (r.c1.z == c1.z || is_nan(c1.z))
+  ensures (r.c2.x == c2.x || is_nan(c2.x)) && (r.c2.y == c2.y || is_nan(c2.y)) && (r.c2.z == c2.z || is_nan(c2.z))
+= mat3f { c0: c0, c1: c1, c2: c2 }
+
+// mat3f_identity is the identity matrix.
+fn mat3f_identity() -> (r: mat3f)
+  ensures r.c0.x == 1.0f32 && r.c0.y == 0.0f32 && r.c0.z == 0.0f32
+  ensures r.c1.x == 0.0f32 && r.c1.y == 1.0f32 && r.c1.z == 0.0f32
+  ensures r.c2.x == 0.0f32 && r.c2.y == 0.0f32 && r.c2.z == 1.0f32
+{
+  let c0 = vec3f { x: 1.0f32, y: 0.0f32, z: 0.0f32 };
+  let c1 = vec3f { x: 0.0f32, y: 1.0f32, z: 0.0f32 };
+  let c2 = vec3f { x: 0.0f32, y: 0.0f32, z: 1.0f32 };
+  mat3f { c0: c0, c1: c1, c2: c2 }
+}
+
+// mat3f_mul is the product a * b: applying it applies b, then a. Entry
+// (column c, row r) is row r of a times column c of b, rounded from
+// left to right.
+fn mat3f_mul(a: mat3f, b: mat3f) -> (r: mat3f)
+  ensures r.c0.x == a.c0.x * b.c0.x + a.c1.x * b.c0.y + a.c2.x * b.c0.z || is_nan(a.c0.x * b.c0.x + a.c1.x * b.c0.y + a.c2.x * b.c0.z)
+  ensures r.c0.y == a.c0.y * b.c0.x + a.c1.y * b.c0.y + a.c2.y * b.c0.z || is_nan(a.c0.y * b.c0.x + a.c1.y * b.c0.y + a.c2.y * b.c0.z)
+  ensures r.c0.z == a.c0.z * b.c0.x + a.c1.z * b.c0.y + a.c2.z * b.c0.z || is_nan(a.c0.z * b.c0.x + a.c1.z * b.c0.y + a.c2.z * b.c0.z)
+  ensures r.c1.x == a.c0.x * b.c1.x + a.c1.x * b.c1.y + a.c2.x * b.c1.z || is_nan(a.c0.x * b.c1.x + a.c1.x * b.c1.y + a.c2.x * b.c1.z)
+  ensures r.c1.y == a.c0.y * b.c1.x + a.c1.y * b.c1.y + a.c2.y * b.c1.z || is_nan(a.c0.y * b.c1.x + a.c1.y * b.c1.y + a.c2.y * b.c1.z)
+  ensures r.c1.z == a.c0.z * b.c1.x + a.c1.z * b.c1.y + a.c2.z * b.c1.z || is_nan(a.c0.z * b.c1.x + a.c1.z * b.c1.y + a.c2.z * b.c1.z)
+  ensures r.c2.x == a.c0.x * b.c2.x + a.c1.x * b.c2.y + a.c2.x * b.c2.z || is_nan(a.c0.x * b.c2.x + a.c1.x * b.c2.y + a.c2.x * b.c2.z)
+  ensures r.c2.y == a.c0.y * b.c2.x + a.c1.y * b.c2.y + a.c2.y * b.c2.z || is_nan(a.c0.y * b.c2.x + a.c1.y * b.c2.y + a.c2.y * b.c2.z)
+  ensures r.c2.z == a.c0.z * b.c2.x + a.c1.z * b.c2.y + a.c2.z * b.c2.z || is_nan(a.c0.z * b.c2.x + a.c1.z * b.c2.y + a.c2.z * b.c2.z)
+{
+  let c0 = vec3f { x: a.c0.x * b.c0.x + a.c1.x * b.c0.y + a.c2.x * b.c0.z, y: a.c0.y * b.c0.x + a.c1.y * b.c0.y + a.c2.y * b.c0.z, z: a.c0.z * b.c0.x + a.c1.z * b.c0.y + a.c2.z * b.c0.z };
+  let c1 = vec3f { x: a.c0.x * b.c1.x + a.c1.x * b.c1.y + a.c2.x * b.c1.z, y: a.c0.y * b.c1.x + a.c1.y * b.c1.y + a.c2.y * b.c1.z, z: a.c0.z * b.c1.x + a.c1.z * b.c1.y + a.c2.z * b.c1.z };
+  let c2 = vec3f { x: a.c0.x * b.c2.x + a.c1.x * b.c2.y + a.c2.x * b.c2.z, y: a.c0.y * b.c2.x + a.c1.y * b.c2.y + a.c2.y * b.c2.z, z: a.c0.z * b.c2.x + a.c1.z * b.c2.y + a.c2.z * b.c2.z };
+  mat3f { c0: c0, c1: c1, c2: c2 }
+}
+
+// mat3f_mul_vec3 is m * v.
+fn mat3f_mul_vec3(m: mat3f, v: vec3f) -> (r: vec3f)
+  ensures r.x == m.c0.x * v.x + m.c1.x * v.y + m.c2.x * v.z || is_nan(m.c0.x * v.x + m.c1.x * v.y + m.c2.x * v.z)
+  ensures r.y == m.c0.y * v.x + m.c1.y * v.y + m.c2.y * v.z || is_nan(m.c0.y * v.x + m.c1.y * v.y + m.c2.y * v.z)
+  ensures r.z == m.c0.z * v.x + m.c1.z * v.y + m.c2.z * v.z || is_nan(m.c0.z * v.x + m.c1.z * v.y + m.c2.z * v.z)
+{
+  let x = m.c0.x * v.x + m.c1.x * v.y + m.c2.x * v.z;
+  let y = m.c0.y * v.x + m.c1.y * v.y + m.c2.y * v.z;
+  let z = m.c0.z * v.x + m.c1.z * v.y + m.c2.z * v.z;
+  vec3f { x: x, y: y, z: z }
+}
+
+// a * b and m * v call the functions above. There is no m * vec2f: write
+// mat3f_mul_point_2d or mat3f_mul_dir_2d, whichever is meant.
+operator * = mat3f_mul
+operator * = mat3f_mul_vec3
+
+// mat3f_transpose swaps rows and columns. For a rotation it is the
+// inverse: the rotation back.
+fn mat3f_transpose(a: mat3f) -> (r: mat3f)
+  ensures (r.c0.x == a.c0.x || is_nan(a.c0.x)) && (r.c0.y == a.c1.x || is_nan(a.c1.x)) && (r.c0.z == a.c2.x || is_nan(a.c2.x))
+  ensures (r.c1.x == a.c0.y || is_nan(a.c0.y)) && (r.c1.y == a.c1.y || is_nan(a.c1.y)) && (r.c1.z == a.c2.y || is_nan(a.c2.y))
+  ensures (r.c2.x == a.c0.z || is_nan(a.c0.z)) && (r.c2.y == a.c1.z || is_nan(a.c1.z)) && (r.c2.z == a.c2.z || is_nan(a.c2.z))
+{
+  let c0 = vec3f { x: a.c0.x, y: a.c1.x, z: a.c2.x };
+  let c1 = vec3f { x: a.c0.y, y: a.c1.y, z: a.c2.y };
+  let c2 = vec3f { x: a.c0.z, y: a.c1.z, z: a.c2.z };
+  mat3f { c0: c0, c1: c1, c2: c2 }
+}
+
+// mat3f_scale scales by s.x, s.y and s.z along the axes.
+fn mat3f_scale(s: vec3f) -> (r: mat3f)
+  ensures r.c0.y == 0.0f32 && r.c0.z == 0.0f32
+  ensures r.c1.x == 0.0f32 && r.c1.z == 0.0f32
+  ensures r.c2.x == 0.0f32 && r.c2.y == 0.0f32
+  ensures r.c0.x == s.x || is_nan(s.x)
+  ensures r.c1.y == s.y || is_nan(s.y)
+  ensures r.c2.z == s.z || is_nan(s.z)
+{
+  let c0 = vec3f { x: s.x, y: 0.0f32, z: 0.0f32 };
+  let c1 = vec3f { x: 0.0f32, y: s.y, z: 0.0f32 };
+  let c2 = vec3f { x: 0.0f32, y: 0.0f32, z: s.z };
+  mat3f { c0: c0, c1: c1, c2: c2 }
+}
+
+// mat3f_outer is the outer product of a and b, the matrix a * transpose(b):
+// column c is a times component c of b, and applied to v it gives a *
+// dot(b, v). The inertia tensor of a point mass and a covariance matrix
+// are sums of outer products.
+fn mat3f_outer(a: vec3f, b: vec3f) -> (r: mat3f)
+  ensures (r.c0.x == a.x * b.x || is_nan(a.x * b.x)) && (r.c0.y == a.y * b.x || is_nan(a.y * b.x)) && (r.c0.z == a.z * b.x || is_nan(a.z * b.x))
+  ensures (r.c1.x == a.x * b.y || is_nan(a.x * b.y)) && (r.c1.y == a.y * b.y || is_nan(a.y * b.y)) && (r.c1.z == a.z * b.y || is_nan(a.z * b.y))
+  ensures (r.c2.x == a.x * b.z || is_nan(a.x * b.z)) && (r.c2.y == a.y * b.z || is_nan(a.y * b.z)) && (r.c2.z == a.z * b.z || is_nan(a.z * b.z))
+{
+  let c0 = vec3f { x: a.x * b.x, y: a.y * b.x, z: a.z * b.x };
+  let c1 = vec3f { x: a.x * b.y, y: a.y * b.y, z: a.z * b.y };
+  let c2 = vec3f { x: a.x * b.z, y: a.y * b.z, z: a.z * b.z };
+  mat3f { c0: c0, c1: c1, c2: c2 }
+}
+
+// mat3f_determinant is the determinant of a, dot(c0, cross(c1, c2)): the
+// signed volume of the box the columns span, 1 for a rotation and
+// negative for a mirror image. The formula is stated, rounding included.
+fn mat3f_determinant(a: mat3f) -> (r: f32)
+  ensures r == a.c0.x * (a.c1.y * a.c2.z - a.c1.z * a.c2.y) + a.c0.y * (a.c1.z * a.c2.x - a.c1.x * a.c2.z) + a.c0.z * (a.c1.x * a.c2.y - a.c1.y * a.c2.x) || is_nan(r)
+= a.c0.x * (a.c1.y * a.c2.z - a.c1.z * a.c2.y) + a.c0.y * (a.c1.z * a.c2.x - a.c1.x * a.c2.z) + a.c0.z * (a.c1.x * a.c2.y - a.c1.y * a.c2.x)
+
+// mat3f_inverse is the inverse of a, or None exactly when the determinant
+// (as mat3f_determinant rounds it) is 0, infinite or NaN. The entries are
+// not specified; test a result at run time with mat3f_near(a * inv,
+// mat3f_identity(), eps). For a rotation, mat3f_transpose is cheaper.
+fn mat3f_inverse(a: mat3f) -> (o: option[mat3f])
+  ensures (o == Some) == (a.c0.x * (a.c1.y * a.c2.z - a.c1.z * a.c2.y) + a.c0.y * (a.c1.z * a.c2.x - a.c1.x * a.c2.z) + a.c0.z * (a.c1.x * a.c2.y - a.c1.y * a.c2.x) != 0.0f32 && is_finite(a.c0.x * (a.c1.y * a.c2.z - a.c1.z * a.c2.y) + a.c0.y * (a.c1.z * a.c2.x - a.c1.x * a.c2.z) + a.c0.z * (a.c1.x * a.c2.y - a.c1.y * a.c2.x)))
+{
+  let det = a.c0.x * (a.c1.y * a.c2.z - a.c1.z * a.c2.y)
+    + a.c0.y * (a.c1.z * a.c2.x - a.c1.x * a.c2.z)
+    + a.c0.z * (a.c1.x * a.c2.y - a.c1.y * a.c2.x);
+  if det != 0.0f32 && is_finite(det) {
+    // The rows of the inverse, times det.
+    let r0 = vec3f_cross(a.c1, a.c2);
+    let r1 = vec3f_cross(a.c2, a.c0);
+    let r2 = vec3f_cross(a.c0, a.c1);
+    // Divide: 1 / det would overflow for a det near 0.
+    let c0 = vec3f { x: r0.x / det, y: r1.x / det, z: r2.x / det };
+    let c1 = vec3f { x: r0.y / det, y: r1.y / det, z: r2.y / det };
+    let c2 = vec3f { x: r0.z / det, y: r1.z / det, z: r2.z / det };
+    Some(mat3f { c0: c0, c1: c1, c2: c2 })
+  } else {
+    None
+  }
+}
+
+// mat3f_from_mat4 is the upper-left 3x3 part of m: what mat4f_mul_dir
+// applies, without the translation and the bottom row.
+fn mat3f_from_mat4(m: mat4f) -> (r: mat3f)
+  ensures (r.c0.x == m.c0.x || is_nan(m.c0.x)) && (r.c0.y == m.c0.y || is_nan(m.c0.y)) && (r.c0.z == m.c0.z || is_nan(m.c0.z))
+  ensures (r.c1.x == m.c1.x || is_nan(m.c1.x)) && (r.c1.y == m.c1.y || is_nan(m.c1.y)) && (r.c1.z == m.c1.z || is_nan(m.c1.z))
+  ensures (r.c2.x == m.c2.x || is_nan(m.c2.x)) && (r.c2.y == m.c2.y || is_nan(m.c2.y)) && (r.c2.z == m.c2.z || is_nan(m.c2.z))
+{
+  let c0 = vec3f { x: m.c0.x, y: m.c0.y, z: m.c0.z };
+  let c1 = vec3f { x: m.c1.x, y: m.c1.y, z: m.c1.z };
+  let c2 = vec3f { x: m.c2.x, y: m.c2.y, z: m.c2.z };
+  mat3f { c0: c0, c1: c1, c2: c2 }
+}
+
+// mat3f_to_mat4 is the 4x4 matrix that does what a does, without a
+// translation: a in the upper-left part, and (0, 0, 0, 1) as the last
+// column and the bottom row.
+fn mat3f_to_mat4(a: mat3f) -> (r: mat4f)
+  ensures r.c0.w == 0.0f32 && r.c1.w == 0.0f32 && r.c2.w == 0.0f32
+  ensures r.c3.x == 0.0f32 && r.c3.y == 0.0f32 && r.c3.z == 0.0f32 && r.c3.w == 1.0f32
+  ensures (r.c0.x == a.c0.x || is_nan(a.c0.x)) && (r.c0.y == a.c0.y || is_nan(a.c0.y)) && (r.c0.z == a.c0.z || is_nan(a.c0.z))
+  ensures (r.c1.x == a.c1.x || is_nan(a.c1.x)) && (r.c1.y == a.c1.y || is_nan(a.c1.y)) && (r.c1.z == a.c1.z || is_nan(a.c1.z))
+  ensures (r.c2.x == a.c2.x || is_nan(a.c2.x)) && (r.c2.y == a.c2.y || is_nan(a.c2.y)) && (r.c2.z == a.c2.z || is_nan(a.c2.z))
+{
+  let c0 = vec4f { x: a.c0.x, y: a.c0.y, z: a.c0.z, w: 0.0f32 };
+  let c1 = vec4f { x: a.c1.x, y: a.c1.y, z: a.c1.z, w: 0.0f32 };
+  let c2 = vec4f { x: a.c2.x, y: a.c2.y, z: a.c2.z, w: 0.0f32 };
+  let c3 = vec4f { x: 0.0f32, y: 0.0f32, z: 0.0f32, w: 1.0f32 };
+  mat4f { c0: c0, c1: c1, c2: c2, c3: c3 }
+}
+
+// mat3f_normal_matrix is the inverse transpose of m's upper-left 3x3 part:
+// when m places a model, it takes the model's normals to normals of the
+// placed surface, also under a scale that differs between the axes,
+// where m itself would tilt them. The results are not of length 1:
+// normalize them. None exactly when mat3f_inverse of that part is (the
+// model is flattened). For a rotation, with or without a translation,
+// mat3f_from_mat4(m) is the same matrix up to rounding.
+fn mat3f_normal_matrix(m: mat4f) -> (o: option[mat3f])
+  ensures (o == Some) == (m.c0.x * (m.c1.y * m.c2.z - m.c1.z * m.c2.y) + m.c0.y * (m.c1.z * m.c2.x - m.c1.x * m.c2.z) + m.c0.z * (m.c1.x * m.c2.y - m.c1.y * m.c2.x) != 0.0f32 && is_finite(m.c0.x * (m.c1.y * m.c2.z - m.c1.z * m.c2.y) + m.c0.y * (m.c1.z * m.c2.x - m.c1.x * m.c2.z) + m.c0.z * (m.c1.x * m.c2.y - m.c1.y * m.c2.x)))
+{
+  // Not mat3f_from_mat4(m): its contract leaves a NaN entry open, and the
+  // ensures needs the entries themselves.
+  let c0 = vec3f { x: m.c0.x, y: m.c0.y, z: m.c0.z };
+  let c1 = vec3f { x: m.c1.x, y: m.c1.y, z: m.c1.z };
+  let c2 = vec3f { x: m.c2.x, y: m.c2.y, z: m.c2.z };
+  match mat3f_inverse(mat3f { c0: c0, c1: c1, c2: c2 }) {
+    Some(inv) => Some(mat3f_transpose(inv)),
+    None => None,
+  }
+}
+
+// mat3f_from_quat is the rotation matrix of the unit quaternion q, the
+// upper-left part of quatf_to_mat4(q): no diagonal entry is above 1, and
+// each entry is stated. For a q that is not of length 1 the matrix is not
+// a rotation.
+fn mat3f_from_quat(q: quatf) -> (r: mat3f)
+  ensures r.c0.x <= 1.0f32 || is_nan(r.c0.x)
+  ensures r.c1.y <= 1.0f32 || is_nan(r.c1.y)
+  ensures r.c2.z <= 1.0f32 || is_nan(r.c2.z)
+  ensures r.c0.x == 1.0f32 - 2.0f32 * (q.y * q.y + q.z * q.z) || is_nan(1.0f32 - 2.0f32 * (q.y * q.y + q.z * q.z))
+  ensures r.c0.y == 2.0f32 * (q.x * q.y + q.w * q.z) || is_nan(2.0f32 * (q.x * q.y + q.w * q.z))
+  ensures r.c0.z == 2.0f32 * (q.x * q.z - q.w * q.y) || is_nan(2.0f32 * (q.x * q.z - q.w * q.y))
+  ensures r.c1.x == 2.0f32 * (q.x * q.y - q.w * q.z) || is_nan(2.0f32 * (q.x * q.y - q.w * q.z))
+  ensures r.c1.y == 1.0f32 - 2.0f32 * (q.x * q.x + q.z * q.z) || is_nan(1.0f32 - 2.0f32 * (q.x * q.x + q.z * q.z))
+  ensures r.c1.z == 2.0f32 * (q.y * q.z + q.w * q.x) || is_nan(2.0f32 * (q.y * q.z + q.w * q.x))
+  ensures r.c2.x == 2.0f32 * (q.x * q.z + q.w * q.y) || is_nan(2.0f32 * (q.x * q.z + q.w * q.y))
+  ensures r.c2.y == 2.0f32 * (q.y * q.z - q.w * q.x) || is_nan(2.0f32 * (q.y * q.z - q.w * q.x))
+  ensures r.c2.z == 1.0f32 - 2.0f32 * (q.x * q.x + q.y * q.y) || is_nan(1.0f32 - 2.0f32 * (q.x * q.x + q.y * q.y))
+{
+  let c0 = vec3f { x: 1.0f32 - 2.0f32 * (q.y * q.y + q.z * q.z), y: 2.0f32 * (q.x * q.y + q.w * q.z), z: 2.0f32 * (q.x * q.z - q.w * q.y) };
+  let c1 = vec3f { x: 2.0f32 * (q.x * q.y - q.w * q.z), y: 1.0f32 - 2.0f32 * (q.x * q.x + q.z * q.z), z: 2.0f32 * (q.y * q.z + q.w * q.x) };
+  let c2 = vec3f { x: 2.0f32 * (q.x * q.z + q.w * q.y), y: 2.0f32 * (q.y * q.z - q.w * q.x), z: 1.0f32 - 2.0f32 * (q.x * q.x + q.y * q.y) };
+  mat3f { c0: c0, c1: c1, c2: c2 }
+}
+
+// mat3f_to_quat is the unit quaternion of the rotation matrix a, as
+// quatf_from_mat4 finds it: None when a is not a rotation (a scale, a
+// shear, a mirror image or a NaN that moves an entry by more than 0.001f32).
+fn mat3f_to_quat(a: mat3f) -> (o: option[quatf])
+  ensures o == Some ==> !is_nan(o.value.x) && !is_nan(o.value.y) && !is_nan(o.value.z) && !is_nan(o.value.w)
+= quatf_from_mat4(mat3f_to_mat4(a))
+
+// The 2D transforms below work on points (x, y, 1) and directions (x, y,
+// 0). Their bottom row is (0, 0, 1), so products of them are 2D
+// transforms again: t * r * s scales, then rotates, then moves.
+
+// mat3f_translation_2d moves by t: a point p goes to p + t (exactly, for
+// finite p and t), a direction stays.
+fn mat3f_translation_2d(t: vec2f) -> (r: mat3f)
+  ensures r.c0.x == 1.0f32 && r.c0.y == 0.0f32 && r.c0.z == 0.0f32
+  ensures r.c1.x == 0.0f32 && r.c1.y == 1.0f32 && r.c1.z == 0.0f32
+  ensures r.c2.z == 1.0f32
+  ensures r.c2.x == t.x || is_nan(t.x)
+  ensures r.c2.y == t.y || is_nan(t.y)
+{
+  let c0 = vec3f { x: 1.0f32, y: 0.0f32, z: 0.0f32 };
+  let c1 = vec3f { x: 0.0f32, y: 1.0f32, z: 0.0f32 };
+  let c2 = vec3f { x: t.x, y: t.y, z: 1.0f32 };
+  mat3f { c0: c0, c1: c1, c2: c2 }
+}
+
+// mat3f_rotation_2d rotates counter-clockwise by angle radians about the
+// origin (x toward y), as vec2f_rotate does: c0 = (c, s, 0), c1 = (-s, c,
+// 0). It is also the 3D rotation about the z axis. As for
+// mat4f_rotation_z, the fixed entries, the shape and, for a finite angle,
+// the range -1..1 are stated.
+fn mat3f_rotation_2d(angle: f32) -> (r: mat3f)
+  ensures r.c0.z == 0.0f32 && r.c1.z == 0.0f32
+  ensures r.c2.x == 0.0f32 && r.c2.y == 0.0f32 && r.c2.z == 1.0f32
+  ensures r.c0.x == r.c1.y || is_nan(r.c0.x)
+  ensures r.c1.x == -r.c0.y || is_nan(r.c0.y)
+  ensures is_finite(angle) ==> fabs(r.c0.x) <= 1.0f32 && fabs(r.c0.y) <= 1.0f32 && fabs(r.c1.x) <= 1.0f32 && fabs(r.c1.y) <= 1.0f32
+{
+  let c = cos(angle);
+  let s = sin(angle);
+  let c0 = vec3f { x: c, y: s, z: 0.0f32 };
+  let c1 = vec3f { x: -s, y: c, z: 0.0f32 };
+  let c2 = vec3f { x: 0.0f32, y: 0.0f32, z: 1.0f32 };
+  mat3f { c0: c0, c1: c1, c2: c2 }
+}
+
+// mat3f_scale_2d scales by s.x and s.y along the axes, about the origin.
+fn mat3f_scale_2d(s: vec2f) -> (r: mat3f)
+  ensures r.c0.y == 0.0f32 && r.c0.z == 0.0f32
+  ensures r.c1.x == 0.0f32 && r.c1.z == 0.0f32
+  ensures r.c2.x == 0.0f32 && r.c2.y == 0.0f32 && r.c2.z == 1.0f32
+  ensures r.c0.x == s.x || is_nan(s.x)
+  ensures r.c1.y == s.y || is_nan(s.y)
+{
+  let c0 = vec3f { x: s.x, y: 0.0f32, z: 0.0f32 };
+  let c1 = vec3f { x: 0.0f32, y: s.y, z: 0.0f32 };
+  let c2 = vec3f { x: 0.0f32, y: 0.0f32, z: 1.0f32 };
+  mat3f { c0: c0, c1: c1, c2: c2 }
+}
+
+// mat3f_mul_point_2d transforms the 2D point p: m * (p.x, p.y, 1), keeping
+// x and y. The bottom row of m is not used.
+fn mat3f_mul_point_2d(m: mat3f, p: vec2f) -> (r: vec2f)
+  ensures r.x == m.c0.x * p.x + m.c1.x * p.y + m.c2.x || is_nan(m.c0.x * p.x + m.c1.x * p.y + m.c2.x)
+  ensures r.y == m.c0.y * p.x + m.c1.y * p.y + m.c2.y || is_nan(m.c0.y * p.x + m.c1.y * p.y + m.c2.y)
+= vec2f { x: m.c0.x * p.x + m.c1.x * p.y + m.c2.x, y: m.c0.y * p.x + m.c1.y * p.y + m.c2.y }
+
+// mat3f_mul_dir_2d transforms the 2D direction d: m * (d.x, d.y, 0). A
+// translation does not move it.
+fn mat3f_mul_dir_2d(m: mat3f, d: vec2f) -> (r: vec2f)
+  ensures r.x == m.c0.x * d.x + m.c1.x * d.y || is_nan(m.c0.x * d.x + m.c1.x * d.y)
+  ensures r.y == m.c0.y * d.x + m.c1.y * d.y || is_nan(m.c0.y * d.x + m.c1.y * d.y)
+= vec2f { x: m.c0.x * d.x + m.c1.x * d.y, y: m.c0.y * d.x + m.c1.y * d.y }
+
+// mat3f_near tells whether every entry of a and b differs by at most eps
+// (false when an entry is NaN).
+fn mat3f_near(a: mat3f, b: mat3f, eps: f32) -> (r: bool)
+  ensures r ==> fabs(a.c0.x - b.c0.x) <= eps && fabs(a.c0.y - b.c0.y) <= eps && fabs(a.c0.z - b.c0.z) <= eps
+  ensures r ==> fabs(a.c1.x - b.c1.x) <= eps && fabs(a.c1.y - b.c1.y) <= eps && fabs(a.c1.z - b.c1.z) <= eps
+  ensures r ==> fabs(a.c2.x - b.c2.x) <= eps && fabs(a.c2.y - b.c2.y) <= eps && fabs(a.c2.z - b.c2.z) <= eps
+= vec3f_near(a.c0, b.c0, eps) && vec3f_near(a.c1, b.c1, eps) && vec3f_near(a.c2, b.c2, eps)

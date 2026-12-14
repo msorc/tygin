@@ -508,7 +508,13 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   `std/quat`: rotations `quat { x, y, z, w }`, `w` last;
   `quat_from_axis_angle` (option), `quat_mul(a, b)` (b first),
   `quat_rotate`, `quat_slerp`, `quat_to_mat4`, `quat_from_mat4` (option),
-  `quat_from_to` (option). `std/geom`: `ray3 { origin, dir }`,
+  `quat_from_to` (option). `std/mat3` (f32 `std/mat3f`): `mat3 { c0..c2 }`
+  of `vec3` columns, `m1 * m2`, `m * v3`; `mat3_from_columns`,
+  `_transpose`, `_determinant`, `_inverse` (option), `_outer`,
+  `_from_mat4`, `_from_quat`, `_to_quat` (option),
+  `mat3_normal_matrix(mat4)` (option); 2D: `mat3_translation_2d(vec2)`,
+  `_rotation_2d`, `_scale_2d`, `_mul_point_2d`, `_mul_dir_2d`.
+  `std/geom`: `ray3 { origin, dir }`,
   `plane3`, `aabb3 { lo, hi }`, `sphere3`; `ray3_hit_plane`/`_aabb`/
   `_sphere` (`option[float]`, finite, `>= 0.0`), `ray3_hit_triangle`,
   `aabb3_contains`/`_overlaps`/`_expand`/`_closest`.

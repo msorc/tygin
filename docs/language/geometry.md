@@ -4,8 +4,8 @@
 for games, graphics and CAD-style geometry; `std/vec3f` and `std/mat4f`
 are the same modules with [`f32`](floats.md#f32-32-bit-floats) entries,
 the width GPU buffers use. [`std/vec2`](#2d-vectors-and-projections)
-is the 2D version and [`std/quat`](#rotations-quaternions) holds
-rotations; [`std/geom`](#shapes-and-intersection-tests) has rays, boxes
+is the 2D version, [`std/mat3`](#3x3-matrices) has 3x3 matrices and
+[`std/quat`](#rotations-quaternions) holds rotations; [`std/geom`](#shapes-and-intersection-tests) has rays, boxes
 and intersection tests, and [`std/bvh` and `std/grid3`](#finding-things-a-box-tree-and-a-grid)
 find things among thousands. All have f32 twins. For algorithms that
 break on a wrong sign, [`std/predicates`](#exact-predicates) answers
@@ -102,6 +102,7 @@ function beside it, with that function's contract:
 | `v * k`, `k * v` (a number `k`) | `vec3_scale`, `vec3_scale_left` |
 | `a * b` (`mat4`) | `mat4_mul`: applies `b`, then `a` |
 | `m * v` (a `vec4`) | `mat4_mul_vec4` |
+| `a * b`, `m * v` (`mat3`, a `vec3`) | `mat3_mul`, `mat3_mul_vec3` |
 | `a * b`, `-q` (`quat`) | `quat_mul`: turns by `b`, then by `a`; `quat_neg` |
 
 ```tygin
@@ -118,8 +119,9 @@ fn main() {
 
 The `f32` types have the same ones, with `f32` numbers (`v * 2.0f32`).
 Products with several meanings have no operator: for two vectors write
-`vec3_dot` or `vec3_cross`, for a matrix and a `vec3` `mat4_mul_point`
-or `mat4_mul_dir`, for a quaternion and a vector `quat_rotate`.
+`vec3_dot` or `vec3_cross`, for a `mat4` and a `vec3` `mat4_mul_point`
+or `mat4_mul_dir`, for a `mat3` and a `vec2` `mat3_mul_point_2d` or
+`mat3_mul_dir_2d`, for a quaternion and a vector `quat_rotate`.
 
 ## What the contracts say
 
@@ -364,6 +366,86 @@ lengths, and that products, matrices and rotated vectors agree with each
 other. These need the values of products of unknown floats and of `sin`
 and `cos`. [`examples/quat.tgn`](../../examples/quat.tgn) tests them
 against `std/mat4` and known values, for both widths.
+
+## 3x3 matrices
+
+`std/mat3` (f32: `std/mat3f`) is for the cases where a `mat4` is too
+much: a rotation or a scale without a translation, the matrix that
+transforms normals, an inertia tensor, and 2D transforms.
+
+```tygin
+import "std/vec2"
+import "std/vec3"
+import "std/mat4"
+import "std/mat3"
+
+// A 2D translation moves a point by exactly its offsets: proved for
+// every finite point and offset.
+fn move_by(p: vec2, t: vec2) -> (r: vec2)
+  requires is_finite(p.x) && is_finite(p.y) && is_finite(t.x) && is_finite(t.y)
+  ensures r.x == p.x + t.x && r.y == p.y + t.y
+= mat3_mul_point_2d(mat3_translation_2d(t), p)
+
+fn main() {
+  println(move_by(vec2_new(1.0, 2.0), vec2_new(0.5, 0.0)));
+  // Scale, then turn, then move: read the product from right to left.
+  let m = mat3_translation_2d(vec2_new(10.0, 20.0))
+    * mat3_rotation_2d(pi() / 2.0) * mat3_scale_2d(vec2_new(2.0, 3.0));
+  let p = mat3_mul_point_2d(m, vec2_new(1.0, 1.0));
+  println(f"({p.x:.3}, {p.y:.3})");  // (7.000, 22.000)
+  // Normals of a model that is stretched along x.
+  match mat3_normal_matrix(mat4_scale(vec3_new(4.0, 1.0, 1.0))) {
+    Some(n) => println(n * vec3_new(1.0, -1.0, 0.0)),  // (0.25, -1, 0)
+    None => println("the model is flat"),
+  }
+}
+```
+
+The type is an extern struct, copied freely:
+
+```tygin
+extern struct mat3 {
+  c0: vec3,
+  c1: vec3,
+  c2: vec3,
+}
+```
+
+Conventions are `std/mat4`'s: column-major, column vectors, `a * b`
+applies `b` first. `m.c2.x` is column 2, row 0.
+
+**Memory.** A `mat3` is 9 doubles and a `mat3f` 9 floats with no padding:
+the `float[9]` of `glUniformMatrix3fv`. A GPU uniform block (std140) is
+different: it pads each column of a 3x3 matrix to 16 bytes. Put a `mat4f`
+there (`mat3f_to_mat4` makes one).
+
+| Function | Contract |
+|---|---|
+| `mat3_identity()`, `mat3_from_columns(c0, c1, c2)`, `mat3_scale(s)` | all 9 entries |
+| `mat3_mul(a, b)`, `mat3_mul_vec3(m, v)` | each entry is the rounded dot product of a row and a column (unless NaN) |
+| `mat3_transpose(a)` | `r.c0.y == a.c1.x` and so on (NaN entries aside) |
+| `mat3_outer(a, b)` | `a * transpose(b)`: `r.c1.x` is the rounded `a.x * b.y`, and so on |
+| `mat3_determinant(a)` | the rounded formula `dot(c0, cross(c1, c2))`, written out (unless NaN) |
+| `mat3_inverse(a)` | `option[mat3]`: `Some` exactly when that determinant is not 0 and finite; the entries are not stated |
+| `mat3_from_mat4(m)`, `mat3_to_mat4(a)` | the upper-left part of `m`; the `mat4` with `a` there and `(0, 0, 0, 1)` as last column and bottom row |
+| `mat3_normal_matrix(m)` | `option[mat3]` from a `mat4`: the inverse transpose of its upper-left part, `Some` when `mat3_inverse` of that part is |
+| `mat3_from_quat(q)` | for a unit `q`; each entry is stated, and the diagonal is `<= 1.0` (unless NaN) |
+| `mat3_to_quat(a)` | `option[quat]`: `None` when `a` is not a rotation, as for `quat_from_mat4`; no NaN in a `Some` |
+| `mat3_translation_2d(t)`, `mat3_scale_2d(s)` (a `vec2`) | all 9 entries |
+| `mat3_rotation_2d(angle)` | the fixed entries, the shape of the rotation block and, for a finite angle, its entries in -1..1 |
+| `mat3_mul_point_2d(m, p)`, `mat3_mul_dir_2d(m, d)` | each component is the rounded dot product with `(p.x, p.y, 1)`, `(d.x, d.y, 0)` |
+| `mat3_near(a, b, eps)` | `r ==>` every entry within `eps` |
+
+- **Normals.** When a model is scaled by different amounts along its axes,
+  its own matrix tilts the normals. Use `mat3_normal_matrix`, and
+  normalize the results: they are not of length 1.
+- **Inertia.** The tensor of a point mass `m` at `p` is `m * (dot(p, p) *
+  identity - outer(p, p))`; add the columns of the points' tensors.
+- **The inverse of a rotation** is its transpose, which is cheaper.
+
+[`examples/mat3.tgn`](../../examples/mat3.tgn) has each of these, with
+tests against `std/mat4` and `std/quat`, and C code that reads the
+entries.
 
 ## Shapes and intersection tests
 

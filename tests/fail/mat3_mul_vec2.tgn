@@ -1,0 +1,10 @@
+// expect: no operator 'mat3 * vec2' is declared
+// A vec2 is a point or a direction: mat3_mul_point_2d and
+// mat3_mul_dir_2d say which.
+import "std/vec2"
+import "std/mat3"
+
+fn main() {
+  let m = mat3_translation_2d(vec2_new(1.0, 2.0));
+  println(m * vec2_new(0.0, 0.0));
+}

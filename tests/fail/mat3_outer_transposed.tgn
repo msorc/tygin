@@ -1,0 +1,13 @@
+// expect: postcondition may not hold
+// mat3_outer(a, b) is a * transpose(b): column 1 is a times b.y, so its x
+// entry is a.x * b.y, not a.y * b.x.
+import "std/vec3"
+import "std/mat3"
+
+fn outer(a: vec3, b: vec3) -> (r: mat3)
+  requires is_finite(a.x) && is_finite(a.y) && is_finite(b.x) && is_finite(b.y)
+  ensures r.c0.x == a.x * b.x
+  ensures r.c1.x == a.y * b.x
+= mat3_outer(a, b)
+
+fn main() {}

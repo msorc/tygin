@@ -1,0 +1,12 @@
+// expect: postcondition may not hold
+// A scale by 0 along an axis has no inverse: the determinant must be
+// known not to be 0 (here it is x).
+import "std/vec3"
+import "std/mat3"
+
+fn unscale(x: float) -> (o: option[mat3])
+  requires is_finite(x)
+  ensures o == Some
+= mat3_inverse(mat3_scale(vec3 { x: x, y: 1.0, z: 1.0 }))
+
+fn main() {}

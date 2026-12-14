@@ -1,0 +1,388 @@
+// 3x3 matrices with std/mat3 (and its f32 twin std/mat3f): rotations,
+// inverses, the matrix of normals, an inertia tensor and 2D transforms.
+// The proofs are about IEEE arithmetic and hold for every finite input;
+// what needs trigonometry or the value of an inverse is checked by the
+// test fns against std/mat4, std/quat and known values. The C side
+// (mat3_glue.c) reads the matrices as plain arrays of numbers.
+link "mat3_glue.c"
+
+import "std/vec2"
+import "std/vec3"
+import "std/mat4"
+import "std/quat"
+import "std/mat3"
+import "std/vec2f"
+import "std/vec3f"
+import "std/mat4f"
+import "std/quatf"
+import "std/mat3f"
+
+extern fn mat3_entry(m: &mat3, i: int) -> float
+  requires 0 <= i && i < 9
+  = "tg_mat3_entry"
+
+extern fn mat3s_entry(ms: &arr(mat3, n), i: int) -> float
+  requires 0 <= i && i < 9 * n
+  = "tg_mat3s_entry"
+
+extern fn mat3fs_entry(ms: &arr(mat3f, n), i: int) -> f32
+  requires 0 <= i && i < 9 * n
+  = "tg_mat3fs_entry"
+
+// The identity moves nothing, exactly.
+fn unmoved(v: vec3) -> (r: vec3)
+  requires is_finite(v.x) && is_finite(v.y) && is_finite(v.z)
+  ensures r.x == v.x && r.y == v.y && r.z == v.z
+= mat3_mul_vec3(mat3_identity(), v)
+
+// Transposing twice gives the matrix back.
+fn transpose_twice(a: mat3) -> (r: mat3)
+  requires !is_nan(a.c0.x) && !is_nan(a.c0.y) && !is_nan(a.c0.z)
+  requires !is_nan(a.c1.x) && !is_nan(a.c1.y) && !is_nan(a.c1.z)
+  requires !is_nan(a.c2.x) && !is_nan(a.c2.y) && !is_nan(a.c2.z)
+  ensures r.c0.x == a.c0.x && r.c0.y == a.c0.y && r.c0.z == a.c0.z
+  ensures r.c1.x == a.c1.x && r.c1.y == a.c1.y && r.c1.z == a.c1.z
+  ensures r.c2.x == a.c2.x && r.c2.y == a.c2.y && r.c2.z == a.c2.z
+= mat3_transpose(mat3_transpose(a))
+
+// A 2D translation moves a point by exactly its offsets ...
+fn move_point(p: vec2, t: vec2) -> (r: vec2)
+  requires is_finite(p.x) && is_finite(p.y) && is_finite(t.x) && is_finite(t.y)
+  ensures r.x == p.x + t.x && r.y == p.y + t.y
+= mat3_mul_point_2d(mat3_translation_2d(t), p)
+
+// ... and a direction not at all.
+fn move_dir(d: vec2, t: vec2) -> (r: vec2)
+  requires is_finite(d.x) && is_finite(d.y)
+  ensures r.x == d.x && r.y == d.y
+= mat3_mul_dir_2d(mat3_translation_2d(t), d)
+
+// The rotation by angle about axis, or the identity if there is none.
+fn turn(axis: vec3, angle: float) -> quat {
+  match quat_from_axis_angle(axis, angle) {
+    Some(q) => q,
+    None => quat_identity(),
+  }
+}
+
+fn turnf(axis: vec3f, angle: f32) -> quatf {
+  match quatf_from_axis_angle(axis, angle) {
+    Some(q) => q,
+    None => quatf_identity(),
+  }
+}
+
+// A matrix with no special shape; its determinant is 23.
+fn some_matrix() -> mat3 =
+  mat3_from_columns(vec3_new(2.0, 1.0, 0.0), vec3_new(-1.0, 3.0, 2.0), vec3_new(1.0, 0.0, 3.0))
+
+// Whether a has an inverse that gives the identity on both sides.
+fn inverts(a: mat3, eps: float) -> bool {
+  match mat3_inverse(a) {
+    Some(inv) => mat3_near(a * inv, mat3_identity(), eps) && mat3_near(inv * a, mat3_identity(), eps),
+    None => false,
+  }
+}
+
+fn has_inverse(a: mat3) -> bool {
+  match mat3_inverse(a) {
+    Some(_) => true,
+    None => false,
+  }
+}
+
+// Whether q goes through its matrix and comes back as the same rotation.
+fn round_trip(q: quat) -> bool {
+  match mat3_to_quat(mat3_from_quat(q)) {
+    Some(r) => quat_same_rotation(q, r, 1e-14),
+    None => false,
+  }
+}
+
+fn is_rotation(a: mat3) -> bool {
+  match mat3_to_quat(a) {
+    Some(_) => true,
+    None => false,
+  }
+}
+
+// The inertia tensor of a point of mass m at p about the origin: m *
+// (dot(p, p) * identity - outer(p, p)).
+fn point_inertia(m: float, p: vec3) -> mat3 {
+  let d = vec3_length2(p);
+  let o = mat3_outer(p, p);
+  let c0 = m * (vec3_new(d, 0.0, 0.0) - o.c0);
+  let c1 = m * (vec3_new(0.0, d, 0.0) - o.c1);
+  let c2 = m * (vec3_new(0.0, 0.0, d) - o.c2);
+  mat3_from_columns(c0, c1, c2)
+}
+
+fn mat3_sum(a: mat3, b: mat3) -> mat3 =
+  mat3_from_columns(a.c0 + b.c0, a.c1 + b.c1, a.c2 + b.c2)
+
+// A dumbbell: masses of 2 and 1 on both sides of the origin.
+fn dumbbell(p: vec3) -> mat3 =
+  mat3_sum(point_inertia(2.0, p), point_inertia(1.0, -2.0 * p))
+
+test fn proved() {
+  let v = unmoved(vec3_new(1.0, -2.0, 3.0));
+  assert v.x == 1.0 && v.y == -2.0 && v.z == 3.0;
+  let p = move_point(vec2_new(1.0, 2.0), vec2_new(0.5, -4.0));
+  assert p.x == 1.5 && p.y == -2.0;
+  expect_eq(p, vec2_new(1.5, -2.0));
+  expect_eq(move_dir(vec2_new(1.0, 2.0), vec2_new(0.5, -4.0)), vec2_new(1.0, 2.0));
+  let o = mat3_translation_2d(vec2_new(3.0, 4.0));
+  expect_eq(transpose_twice(o), o);
+}
+
+test fn products() {
+  let a = some_matrix();
+  expect_eq(a * vec3_new(1.0, 2.0, 3.0), vec3_new(3.0, 7.0, 13.0));
+  expect_eq(a * mat3_identity(), a);
+  expect_eq(mat3_identity() * a, a);
+  // The order matters: b first, then a.
+  let b = mat3_outer(vec3_new(1.0, 2.0, 3.0), vec3_new(4.0, 5.0, 6.0));
+  let v = vec3_new(-1.0, 0.5, 2.0);
+  expect_eq(a * b * v, a * (b * v));
+  expect(!mat3_near(a * b, b * a, 1.0));
+  // transpose(a * b) == transpose(b) * transpose(a).
+  expect_eq(mat3_transpose(a * b), mat3_transpose(b) * mat3_transpose(a));
+  // The same product as std/mat4's.
+  expect_eq(mat3_from_mat4(mat3_to_mat4(a) * mat3_to_mat4(b)), a * b);
+  expect_eq(mat3_scale(vec3_new(2.0, 3.0, 4.0)) * v, vec3_new(-2.0, 1.5, 8.0));
+}
+
+test fn determinants() {
+  expect_eq(mat3_determinant(some_matrix()), 23.0);
+  expect_eq(mat3_determinant(mat3_transpose(some_matrix())), 23.0);
+  expect_eq(mat3_determinant(mat3_outer(vec3_new(1.0, 2.0, 3.0), vec3_new(4.0, 5.0, 6.0))), 0.0);
+  expect_eq(mat3_determinant(mat3_scale(vec3_new(-1.0, 2.0, 3.0))), -6.0);
+  expect_eq(mat3_determinant(some_matrix()), mat4_determinant(mat3_to_mat4(some_matrix())));
+  let r = mat3_from_quat(turn(vec3_new(1.0, -2.0, 0.5), 2.2));
+  expect(fabs(mat3_determinant(r) - 1.0) <= 1e-14);
+}
+
+test fn inverses() {
+  let a = some_matrix();
+  expect(inverts(a, 1e-15));
+  // The same inverse as std/mat4's.
+  match mat3_inverse(a) {
+    Some(inv) => match mat4_inverse(mat3_to_mat4(a)) {
+      Some(inv4) => expect(mat3_near(inv, mat3_from_mat4(inv4), 1e-15)),
+      None => expect(false),
+    }
+    None => expect(false),
+  }
+  // The inverse of a rotation is its transpose.
+  let r = mat3_from_quat(turn(vec3_new(1.0, -2.0, 0.5), 2.2));
+  match mat3_inverse(r) {
+    Some(inv) => expect(mat3_near(inv, mat3_transpose(r), 1e-14)),
+    None => expect(false),
+  }
+  // A determinant of 1e-315, whose reciprocal overflows.
+  expect(inverts(mat3_scale(vec3_new(1e-105, 1e-105, 1e-105)), 1e-6));
+  // Singular, and not finite.
+  expect(!has_inverse(mat3_outer(vec3_new(1.0, 2.0, 3.0), vec3_new(4.0, 5.0, 6.0))));
+  expect(!has_inverse(mat3_scale(vec3_new(1.0, 0.0, 1.0))));
+  expect(!has_inverse(mat3_scale(vec3_new(0.0 / 0.0, 1.0, 1.0))));
+  expect(!has_inverse(mat3_scale(vec3_new(1e200, 1e200, 1.0))));
+}
+
+test fn rotations() {
+  let v = vec3_new(0.3, -4.0, 2.0);
+  let axis = vec3_new(1.0, -2.0, 0.5);
+  for i in -8..9 {
+    let q = turn(axis, to_float(i) * 0.75);
+    let r = mat3_from_quat(q);
+    expect_eq(r, mat3_from_mat4(quat_to_mat4(q)));
+    expect(vec3_near(r * v, quat_rotate(q, v), 1e-14));
+    expect(round_trip(q));
+  }
+  let x = turn(vec3_new(1.0, 0.0, 0.0), 0.7);
+  let z = turn(vec3_new(0.0, 0.0, 1.0), -1.9);
+  expect(mat3_near(mat3_from_quat(x), mat3_from_mat4(mat4_rotation_x(0.7)), 1e-15));
+  expect(mat3_near(mat3_from_quat(z), mat3_rotation_2d(-1.9), 1e-15));
+  // Products of matrices and of quaternions compose alike.
+  expect(mat3_near(mat3_from_quat(x * z), mat3_from_quat(x) * mat3_from_quat(z), 1e-15));
+}
+
+// Each of x, y, z and w the largest, and what is not a rotation.
+test fn to_quat() {
+  expect(round_trip(quat_identity()));
+  expect(round_trip(turn(vec3_new(5.0, 1.0, -1.0), 3.0)));
+  expect(round_trip(turn(vec3_new(1.0, -5.0, 1.0), 3.0)));
+  expect(round_trip(turn(vec3_new(-1.0, 1.0, 5.0), 3.0)));
+  expect(is_rotation(mat3_identity()));
+  expect(!is_rotation(some_matrix()));
+  expect(!is_rotation(mat3_scale(vec3_new(2.0, 2.0, 2.0))));
+  expect(!is_rotation(mat3_scale(vec3_new(-1.0, 1.0, 1.0))));
+  expect(!is_rotation(mat3_scale(vec3_new(0.0 / 0.0, 1.0, 1.0))));
+}
+
+// A slope whose normal is at a right angle to it stays so when the model
+// is stretched, turned and moved, if the normal matrix carries it.
+test fn normals() {
+  let slope = vec3_new(1.0, 1.0, 0.0);
+  let normal = vec3_new(1.0, -1.0, 0.0);
+  let stretch = mat4_scale(vec3_new(4.0, 1.0, 0.5));
+  let turned = quat_to_mat4(turn(vec3_new(1.0, 2.0, 3.0), 0.8));
+  let m = mat4_translation(vec3_new(7.0, 8.0, 9.0)) * turned * stretch;
+  let placed = mat4_mul_dir(m, slope);
+  match mat3_normal_matrix(m) {
+    Some(nm) => expect(fabs(vec3_dot(nm * normal, placed)) <= 1e-14),
+    None => expect(false),
+  }
+  // The model matrix itself tilts it.
+  expect(fabs(vec3_dot(mat4_mul_dir(m, normal), placed)) > 1.0);
+  // By hand: the normal of a stretched slope.
+  match mat3_normal_matrix(stretch) {
+    Some(nm) => expect_eq(nm * normal, vec3_new(0.25, -1.0, 0.0)),
+    None => expect(false),
+  }
+  // A rotation is its own normal matrix.
+  match mat3_normal_matrix(turned) {
+    Some(nm) => expect(mat3_near(nm, mat3_from_mat4(turned), 1e-14)),
+    None => expect(false),
+  }
+  match mat3_normal_matrix(mat4_scale(vec3_new(1.0, 0.0, 1.0))) {
+    Some(_) => expect(false),
+    None => {}
+  }
+}
+
+test fn outer_products() {
+  let a = vec3_new(1.0, 2.0, 3.0);
+  let b = vec3_new(4.0, 5.0, 6.0);
+  let o = mat3_outer(a, b);
+  expect_eq(o.c1, vec3_new(5.0, 10.0, 15.0));
+  expect_eq(mat3_transpose(o), mat3_outer(b, a));
+  let v = vec3_new(-1.0, 0.5, 2.0);
+  expect_eq(o * v, a * vec3_dot(b, v));
+}
+
+test fn inertia() {
+  // About an axis through the masses there is none; across it, m * d * d.
+  let i = dumbbell(vec3_new(1.0, 0.0, 0.0));
+  expect_eq(i, mat3_scale(vec3_new(0.0, 6.0, 6.0)));
+  // Turning the body turns its tensor: r * i * transpose(r).
+  let q = turn(vec3_new(1.0, 2.0, 3.0), 0.8);
+  let r = mat3_from_quat(q);
+  let turned = dumbbell(quat_rotate(q, vec3_new(1.0, 0.0, 0.0)));
+  expect(mat3_near(turned, r * i * mat3_transpose(r), 1e-14));
+  // The angular momentum p x (w x p) of one mass, from the tensor.
+  let p = vec3_new(0.5, -1.0, 2.0);
+  let w = vec3_new(3.0, 0.25, -1.0);
+  expect(vec3_near(point_inertia(1.5, p) * w, 1.5 * vec3_cross(p, vec3_cross(w, p)), 1e-14));
+}
+
+test fn transforms_2d() {
+  let t = vec2_new(10.0, 20.0);
+  let s = vec2_new(2.0, 3.0);
+  let m = mat3_translation_2d(t) * mat3_rotation_2d(pi() / 2.0)
+    * mat3_scale_2d(s);
+  // (1, 1) scales to (2, 3), turns to (-3, 2) and moves to (7, 22).
+  let p = vec2_new(1.0, 1.0);
+  expect(vec2_near(mat3_mul_point_2d(m, p), vec2_new(7.0, 22.0), 1e-14));
+  expect(vec2_near(mat3_mul_dir_2d(m, p), vec2_new(-3.0, 2.0), 1e-14));
+  // The same step by step, with std/vec2.
+  let a = 0.6;
+  let chain = mat3_translation_2d(t) * mat3_rotation_2d(a) * mat3_scale_2d(s);
+  let q = vec2_new(-0.5, 4.0);
+  let steps = vec2_rotate(vec2_new(q.x * s.x, q.y * s.y), a) + t;
+  expect(vec2_near(mat3_mul_point_2d(chain, q), steps, 1e-14));
+  // The inverse maps back: from the screen to the sprite.
+  match mat3_inverse(chain) {
+    Some(back) => expect(vec2_near(mat3_mul_point_2d(back, steps), q, 1e-14)),
+    None => expect(false),
+  }
+  expect_eq(mat3_determinant(mat3_translation_2d(t) * mat3_scale_2d(s)), 6.0);
+}
+
+// The numbers 1 to 9 column by column, as C sees them.
+test fn layout() {
+  let m = mat3_from_columns(vec3_new(1.0, 2.0, 3.0), vec3_new(4.0, 5.0, 6.0), vec3_new(7.0, 8.0, 9.0));
+  for i in 0..9 {
+    expect_eq(mat3_entry(m, i), to_float(i + 1));
+  }
+  // The second matrix starts right after the first one's 9 numbers.
+  let ms = arr_new(2, m);
+  ms[1] = mat3_from_columns(vec3_new(10.0, 11.0, 12.0), vec3_new(13.0, 14.0, 15.0), vec3_new(16.0, 17.0, 18.0));
+  for i in 0..18 {
+    expect_eq(mat3s_entry(ms, i), to_float(i + 1));
+  }
+  free(ms);
+  let c0 = vec3f_new(1.0f32, 2.0f32, 3.0f32);
+  let c1 = vec3f_new(4.0f32, 5.0f32, 6.0f32);
+  let c2 = vec3f_new(7.0f32, 8.0f32, 9.0f32);
+  let nine = vec3f_new(9.0f32, 9.0f32, 9.0f32);
+  let fs = arr_new(2, mat3f_from_columns(c0, c1, c2));
+  fs[1] = mat3f_from_columns(c0 + nine, c1 + nine, c2 + nine);
+  for i in 0..18 {
+    expect_eq(mat3fs_entry(fs, i), to_f32(i + 1));
+  }
+  free(fs);
+}
+
+test fn f32_twin() {
+  let q = turnf(vec3f_new(1.0f32, -2.0f32, 0.5f32), 2.2f32);
+  let r = mat3f_from_quat(q);
+  let v = vec3f_new(1.0f32, 2.0f32, 3.0f32);
+  expect(vec3f_near(r * v, quatf_rotate(q, v), 2e-6f32));
+  match mat3f_to_quat(r) {
+    Some(p) => expect(quatf_same_rotation(p, q, 5e-7f32)),
+    None => expect(false),
+  }
+  let m = mat4f_translation(v) * quatf_to_mat4(q)
+    * mat4f_scale(vec3f_new(4.0f32, 1.0f32, 0.5f32));
+  let part = mat3f_from_mat4(m);
+  match mat3f_inverse(part) {
+    Some(inv) => {
+      expect(mat3f_near(part * inv, mat3f_identity(), 1e-6f32));
+      match mat3f_normal_matrix(m) {
+        Some(nm) => expect_eq(nm, mat3f_transpose(inv)),
+        None => expect(false),
+      }
+    }
+    None => expect(false),
+  }
+  let o = mat3f_outer(v, v);
+  expect_eq(o * v, 14.0f32 * v);
+  expect_eq(mat3f_determinant(o), 0.0f32);
+  let t = mat3f_translation_2d(vec2f_new(10.0f32, 20.0f32));
+  let chain = t * mat3f_rotation_2d(0.6f32)
+    * mat3f_scale_2d(vec2f_new(2.0f32, 3.0f32));
+  let want = vec2f_rotate(vec2f_new(2.0f32, 12.0f32), 0.6f32)
+    + vec2f_new(10.0f32, 20.0f32);
+  expect(vec2f_near(mat3f_mul_point_2d(chain, vec2f_new(1.0f32, 4.0f32)), want, 5e-6f32));
+}
+
+fn show(name: str, v: vec3) {
+  // Adding 0.0 turns -0.0 into 0.0.
+  println(f"{name}: ({v.x + 0.0:.3}, {v.y + 0.0:.3}, {v.z + 0.0:.3})");
+}
+
+fn main() {
+  // A 2D sprite: twice as large, a quarter turn, at (100, 50).
+  let place = mat3_translation_2d(vec2_new(100.0, 50.0))
+    * mat3_rotation_2d(pi() / 2.0) * mat3_scale_2d(vec2_new(2.0, 2.0));
+  let corner = mat3_mul_point_2d(place, vec2_new(8.0, 0.0));
+  println(f"sprite corner: ({corner.x:.3}, {corner.y:.3})");
+  match mat3_inverse(place) {
+    Some(back) => {
+      let p = mat3_mul_point_2d(back, corner);
+      println(f"in the sprite: ({p.x:.3}, {p.y + 0.0:.3})");
+    }
+    None => println("flat sprite"),
+  }
+
+  // The normal of a slope on a model stretched 4 times along x.
+  match mat3_normal_matrix(mat4_scale(vec3_new(4.0, 1.0, 1.0))) {
+    Some(nm) => show("normal", nm * vec3_new(1.0, -1.0, 0.0)),
+    None => println("flat model"),
+  }
+
+  // How hard a dumbbell along x is to turn about x and about y.
+  let inertia = dumbbell(vec3_new(1.0, 0.0, 0.0));
+  show("about x", inertia * vec3_new(1.0, 0.0, 0.0));
+  show("about y", inertia * vec3_new(0.0, 1.0, 0.0));
+}

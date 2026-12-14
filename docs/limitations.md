@@ -409,21 +409,23 @@ See [Collections](language/collections.md),
   a day; a footer without rules makes the last transition's offset last
   forever; transition times beyond ±2^40 s are clamped. No leap seconds,
   and the text round trip of offsets is tested rather than proved.
-- **Geometry** (`std/vec2`, `std/vec3`, `std/mat4`, `std/quat` and their
-  f32 twins `std/vec2f`, ...): contracts state each computed component
-  (unless it is NaN), not properties that need the value of a product
-  of unknown floats or of trigonometry. Not proved: that
+- **Geometry** (`std/vec2`, `std/vec3`, `std/mat3`, `std/mat4`,
+  `std/quat` and their f32 twins `std/vec2f`, ...): contracts state each
+  computed component (unless it is NaN), not properties that need the
+  value of a product of unknown floats or of trigonometry. Not proved: that
   `vec3_normalize` and `quat_try_normalize` give length 1, what rotations
   and projections do beyond their fixed entries and bounds (nothing is
   stated of `vec2_rotate`), that `quat_mul` composes rotations, that
-  `quat_slerp`, `quat_from_mat4` and `quat_from_to` return the rotation
-  they describe, `mat4_perspective`'s focal
+  `quat_slerp`, `quat_from_mat4`, `mat3_to_quat` and `quat_from_to`
+  return the rotation they describe, `mat4_perspective`'s focal
   length and depth values (only their sign; rounding is not known to be
   symmetric under negation), anything about
   `mat4_determinant`, `mat4_adjugate` and `mat4_inverse` (test with
-  `mat4_near`), and `identity * m == m` for a whole matrix of unknown
-  entries (it is proved per column and for known entries; the 64
-  rounded products of a symbolic product time out). After a
+  `mat4_near`), the entries of `mat3_inverse` and `mat3_normal_matrix`
+  (when they are `Some` is proved), and `identity * m == m` for a whole
+  `mat3` or `mat4` of unknown entries (it is proved per column and for
+  known entries; the 27 or 64 rounded products of a symbolic product time
+  out). After a
   `mat4_mul`, a later proof about its operands or result carries all 16
   entry equations and takes seconds (proofs about unrelated values are
   first tried without them and stay fast): keep code that reasons about

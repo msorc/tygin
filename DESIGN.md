@@ -1980,7 +1980,12 @@ rotation at all; interpolation, called per frame and bone, returns its
 first argument instead when the result cannot be normalized, which keeps
 "no NaN in, no NaN out" provable. `quat_from_mat4` converts its answer
 back and compares, because a scale or a mirror image would otherwise
-become a plausible wrong rotation. `std/geom` proves what comparisons
+become a plausible wrong rotation. `std/mat3` sits above both: it
+imports `std/mat4` and `std/quat` and holds every conversion, so they do
+not depend on it. Its determinant is short enough to state, so when
+an inverse exists is proved too. 2D transforms are `mat3`s with functions
+named `_2d`, not a type of their own, because their products are the
+same products. `std/geom` proves what comparisons
 decide (containment, a ray that points away from a box misses it) and
 tests what rounding decides (the hit point is on the surface). Its slab
 test compares where a direction component is 0 instead of multiplying
