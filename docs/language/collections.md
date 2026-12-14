@@ -398,8 +398,10 @@ fn main() {
 A contract names the value inside an `option`'s `Some` as `o.value`
 (the payload field of `enum option[T] { None, Some(value: T) }`): for
 an `option[int]`, `option[bool]` or `option[Color]` it is the payload's
-value, meaningful when `o != None`. `map_get`, `hashmap_get`,
-`vec_try_get` and `vec_try_pop` state it, so a `match` on their result
+value, meaningful when `o != None`. For an extern struct name a field,
+`o.value.x`, or the whole struct in `same_value(o.value, s)`. `map_get`,
+`vec_try_get`, `vec_try_pop` and `slotmap_get` state it (`hashmap_get`
+too, for int, bool and simple-enum values), so a `match` on their result
 knows what its `Some` arm binds:
 
 ```tygin
@@ -422,7 +424,7 @@ fn main() {
 
 Any generic enum's payload fields work this way in contracts
 (`ensures r != Nothing ==> r.value == x`), when the payload is an int,
-bool, float or simple enum in that instance (an array or text payload
+bool, float, extern struct or simple enum in that instance (an array or text payload
 means its contents, as for any payload array). For other payloads (a
 record, an archetype in a bounded generic's own check) such a clause is
 dropped in generic code and an error elsewhere ("'o.value' is a payload

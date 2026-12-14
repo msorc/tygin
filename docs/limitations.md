@@ -378,8 +378,10 @@ See [Collections](language/collections.md),
   sortedness and membership only for int and simple-enum keys and
   int/bool/simple-enum values; with text or record keys only sizes are
   proved (float keys do not verify at all: [Integers and
-  floats](#integers-and-floats)). `map_get`/`hashmap_get`/`vec_try_get` state the
-  value inside `Some` only for int/bool/float/simple-enum values; for
+  floats](#integers-and-floats)). `map_get`/`vec_try_get`/`slotmap_get` state
+  the value inside `Some` for int, bool, float, extern struct and
+  simple-enum values, `hashmap_get` only for int, bool and simple-enum
+  ones (`hashmap_at` is a spec fn over ints); for
   text and array values only lengths, for records nothing. A hash map
   states its key set, values and exact size changes (`hashmap_dom`,
   `hashmap_at`) only for int, bool and simple-enum keys; other keys get

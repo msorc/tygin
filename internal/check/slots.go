@@ -653,6 +653,7 @@ func (c *checker) recParamSym(t TyRec) sym {
 func (c *checker) recPartSym(t TyRec, depth int) sym {
 	def := c.recs.at(t.Name)
 	s := sym{other: "a " + t.Name, fields: c.fieldSymsAt(def, t.Idx, depth)}
+	s.structOf, _ = c.structSort(t.Name)
 	for i, p := range def.Params[:len(def.Params)-def.Extra] {
 		if fd, ok := def.field(p.Display); ok && scalarOf(fd.Ty) != static.Term(p) {
 			continue
@@ -751,7 +752,23 @@ func (c *checker) fieldSymsAt(def *RecDef, idx []static.Term, depth int) map[str
 			m = s.fields
 		}
 	}
+	c.markStructs(def, out)
 	return out
+}
+
+// markStructs sets structOf in the syms of def's fields that hold extern
+// structs, also inside other records.
+func (c *checker) markStructs(def *RecDef, syms map[string]sym) {
+	for _, f := range def.Fields {
+		t, ok := f.Ty.(TyRec)
+		s := syms[f.Name]
+		if !ok || s.fields == nil {
+			continue
+		}
+		s.structOf, _ = c.structSort(t.Name)
+		syms[f.Name] = s
+		c.markStructs(c.recs.at(t.Name), s.fields)
+	}
 }
 
 // opaqueFields marks the arrays inside a record (nested through record

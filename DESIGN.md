@@ -1811,6 +1811,11 @@ entry until this was written.
 A struct with a `str` has a part without a term. Tracking the rest would make `same_value(a[0], a[1])` hold
 for structs that differ, so their arrays are not tracked at all.
 
+Outside an array a struct is its fields, one term each, so a path to one
+(`o.value`, `r.at`) has no term of its own. `same_value` puts the struct's
+value together from them (`wholeAt`): this is what lets a collection's
+generic contract, `same_value(o.value, v.data[i])`, hold for structs.
+
 `==` on two structs stays out of contracts. It would have to be the
 fieldwise IEEE `==` that the program computes, so false for NaN, and in a
 generic contract it would turn clauses that were dropped for a struct

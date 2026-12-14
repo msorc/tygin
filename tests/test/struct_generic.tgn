@@ -131,7 +131,7 @@ test fn typed_handles() {
   let (h, m) = slotmap_insert(slotmap_empty[T = vec[float]](), vec { x: 1.0, y: 2.0 });
   match slotmap_get(m, h) {
     Some(v) => {
-      expect_eq(v.y, 2.0);
+      assert v.y == 2.0;
       expect_eq(v.x, 1.0);
     }
     None => expect(false),

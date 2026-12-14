@@ -183,8 +183,48 @@ func convWhole(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 		}
 	case *syntax.IndexE:
 		return convElem(e, look, implicit)
+	case *syntax.FieldE:
+		if t := wholeAt(e, look, ""); t != nil {
+			return t
+		}
+	case *syntax.CallE:
+		if e.Name == "old" && len(e.Args) == 1 {
+			if t := wholeAt(e.Args[0], look, "old "); t != nil {
+				return t
+			}
+		}
 	}
 	return conv(e, look, implicit)
+}
+
+// wholeAt is the value of the struct at the path e, 'o.value' or
+// 'r.at.pos' (before the call, when when is "old "), nil if there is none
+// with a static value.
+func wholeAt(e syntax.Expr, look lookupFn, when string) static.Term {
+	root, parts := fieldPath(e)
+	if root == nil {
+		return nil
+	}
+	s, ok := look(when + root.Name)
+	if !ok {
+		return nil
+	}
+	if len(parts) == 0 {
+		return s.whole
+	}
+	if s, ok = lookField(s, parts); !ok || s.structOf == 0 {
+		return nil
+	}
+	sf := s.structOf.StructFields()
+	fields := make([]static.Term, len(sf))
+	for i, f := range sf {
+		v, ok := lookField(s, strings.Split(f.Name, "."))
+		if !ok || v.term == nil {
+			return nil
+		}
+		fields[i] = v.term
+	}
+	return static.Struct(s.structOf, fields)
 }
 
 // convElemField converts 'p[k].x' and 'old(p)[k].pos.x': a field of an

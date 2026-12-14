@@ -1,0 +1,20 @@
+// expect: cannot prove: o.value.x == 1
+// What is known of a struct read from a slot map is what was put in.
+import "std/slotmap"
+
+extern struct cell {
+  x: int,
+  y: int,
+}
+
+fn main() {
+  let (h, m) = slotmap_insert(slotmap_empty[T = cell](), cell { x: 2, y: 1 });
+  match slotmap_get(m, h) {
+    Some(c) => {
+      assert c.y == 1;
+      assert c.x == 1;
+    }
+    None => {}
+  }
+  free(m);
+}

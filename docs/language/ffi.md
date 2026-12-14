@@ -375,6 +375,9 @@ fn main() {
   (`nudge(p[i])`) change what is known about element `i`, and about no
   other. A loop that does any of them forgets the array except for its
   invariant.
+- `same_value` takes a whole struct wherever one has a name: a variable,
+  an element, a field (`same_value(s.a, old(s.b))`), a payload
+  (`ensures o == Some ==> same_value(o.value, p)`).
 - [`same_value(p[k], old(p)[k])`](floats.md#float-arrays) says that two
   whole structs are the same, every field, NaN included; `p == old(p)[i :=
   d]` says it of all elements. `==` on two structs does not work in

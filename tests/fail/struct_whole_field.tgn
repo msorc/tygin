@@ -1,0 +1,17 @@
+// expect: postcondition may not hold
+// A function that changes one field does not leave the whole struct.
+extern struct cell {
+  x: int,
+  y: int,
+}
+extern struct seg {
+  a: cell,
+  b: cell,
+}
+
+fn f(s: &seg)
+  ensures same_value(s.b, old(s.b))
+  ensures same_value(s.a, old(s.a))
+{
+  s.a.y = 3;
+}

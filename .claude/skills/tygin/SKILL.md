@@ -130,7 +130,7 @@ find them with `tygin check -stability 5 prog.tgn`.
   k :: 0 <= k && k < n ==> 0.0 <= a[k] && a[k] <= 1.0`). Code that moves
   floats states `same_value(r[k], a[k])` (proofs only), not `==`, which is
   false for NaN. An `arr(vec3f, n)` is known field by field (`p[k].x`,
-  `old(p)[k].pos.x`, `same_value(p[k], old(p)[k])` for whole structs). Ints and
+  `old(p)[k].pos.x`, `same_value(p[k], old(p)[k])` for whole structs, also `same_value(o.value, s)`, `same_value(r.at, old(r.at))`). Ints and
   floats never mix implicitly (also in contracts: `x >= 0.0`, not
   `x >= 0`): `to_float(i)`,
   `to_int(x)` (truncates, saturates, NaN is 0); `is_nan(x)`,

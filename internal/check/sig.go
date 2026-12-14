@@ -64,6 +64,9 @@ type sym struct {
 	// whole: the value of an extern struct, as arrays store it
 	// (structarr.go: only where a whole struct may stand).
 	whole static.Term
+	// structOf: an extern struct in a record's field or a payload is of
+	// this sort (0: not one); wholeAt puts its value together from fields.
+	structOf static.Sort
 	// variants: a payload field name that several variants of an enum
 	// declare, so 'c.f' must name one: 'c.V.f' (payloadSyms).
 	variants []string

@@ -1,0 +1,120 @@
+// same_value takes a whole extern struct wherever one has a name: a
+// payload (o.value), a field of a record (r.at), their values on entry
+// (old(p)). So what is known of a struct survives a collection.
+import "std/vec"
+import "std/map"
+import "std/slotmap"
+
+extern struct cell {
+  x: int,
+  y: float,
+}
+extern struct seg {
+  a: cell,
+  b: cell,
+  on: bool,
+}
+
+type holder[T: type] {
+  at: T,
+  tag: int,
+}
+
+impl holder {
+  fn holder_new[T: Copy](at: T) -> (r: holder[T])
+    ensures same_value(r.at, at)
+  = holder { at: at, tag: 0 }
+
+  fn holder_swap[T: Copy](h: &holder[T], o: &holder[T])
+    ensures same_value(h.at, old(o.at)) && same_value(o.at, old(h.at))
+  {
+    let t = h.at;
+    h.at = o.at;
+    o.at = t;
+  }
+}
+
+fn one() -> (r: cell)
+  ensures r.x == 1 && r.y == 2.0
+= cell { x: 1, y: 2.0 }
+
+fn pass(c: cell, yes: bool) -> (o: option[cell])
+  ensures (o == Some) == yes
+  ensures yes ==> same_value(o.value, c)
+= if yes { Some(c) } else { None }
+
+fn flip(s: &seg)
+  ensures same_value(s.a, old(s.b)) && same_value(s.b, old(s.a))
+{
+  let t = s.a;
+  s.a = s.b;
+  s.b = t;
+}
+
+fn touch(c: &cell)
+  ensures same_value(c, old(c))
+{
+  c.x = c.x;
+}
+
+test fn paths() {
+  match pass(one(), true) {
+    Some(c) => {
+      assert c.x == 1 && c.y == 2.0;
+    }
+    None => {
+      assert false;
+    }
+  }
+  var s = seg { a: one(), b: cell { x: 5, y: 6.0 }, on: true };
+  flip(s);
+  touch(s.a);
+  assert s.a.x == 5 && s.a.y == 6.0 && s.b.x == 1 && s.on;
+  let h = holder_new(s);
+  assert h.at.b.x == 1 && h.at.a.y == 6.0;
+  let k = holder_new(seg { a: one(), b: one(), on: false });
+  holder_swap(h, k);
+  assert k.at.a.x == 5 && h.at.a.x == 1 && !h.at.on;
+  free(h);
+  free(k);
+}
+
+test fn collections() {
+  let v = vec_push(vec_empty[T = cell](), one());
+  match vec_try_get(v, 0) {
+    Some(c) => {
+      assert c.x == 1 && c.y == 2.0;
+    }
+    None => {
+      assert false;
+    }
+  }
+  free(v);
+  let (h, m) = slotmap_insert(slotmap_empty[T = seg](), seg { a: one(), b: one(), on: true });
+  match slotmap_get(m, h) {
+    Some(s) => {
+      assert s.a.x == 1 && s.b.y == 2.0 && s.on;
+    }
+    None => {
+      assert false;
+    }
+  }
+  let (o, rest) = slotmap_take(m, h);
+  match o {
+    Some(s) => {
+      assert s.b.x == 1;
+    }
+    None => {}
+  }
+  free(rest);
+  let km = map_insert(map_empty[K = int, V = cell](), 4, one());
+  match map_get(km, 4) {
+    Some(c) => {
+      assert c.x == 1;
+    }
+    None => {
+      assert false;
+    }
+  }
+  free(km);
+}
