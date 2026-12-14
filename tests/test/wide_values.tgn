@@ -89,3 +89,21 @@ test fn array_literals() {
   expect_eq(c[0], TWO_64 - 1);
   free(c);
 }
+
+type wide_box(n) {
+  xs: arr(i128, n),
+}
+
+impl wide_box {
+  fn wide_box_new() -> wide_box(2) = wide_box { xs: arr_new[T = i128](2, 0) }
+}
+
+test fn field_literals() {
+  let b = wide_box_new();
+  b.xs[1] = -18446744073709551615;
+  assert b.xs[1] == 0 - 18446744073709551615;
+  expect_eq(b.xs[1], 1 - TWO_64);
+  b.xs[0] = 18446744073709551615;
+  expect_eq(b.xs[0], TWO_64 - 1);
+  free(b);
+}
