@@ -1,0 +1,9 @@
+// expect: same_value compares two values of one type, not pt with float
+extern struct pt {
+  x: float,
+  y: float,
+}
+fn f(a: &arr(pt, n))
+  requires n > 0 && same_value(a[0], 1.0)
+{
+}

@@ -1,0 +1,11 @@
+// expect: writing 'gs[0].cells' may break the invariant of 'gs[0]' (grid)
+// A row inside a record that is an element: the record's invariant is
+// proved again after a write into the row.
+type grid requires len(cells) > 0 && len(cells[0]) > 0 && cells[0][0] == 1 {
+  cells: arr(arr(int)),
+}
+fn f(gs: &arr(grid, n))
+  requires n > 0
+{
+  gs[0].cells[0][0] = 2;
+}

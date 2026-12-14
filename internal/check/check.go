@@ -50,6 +50,9 @@ type checker struct {
 	// dataWrites[f][i]: f may change the tracked contents of parameter i
 	// (writeSets without the writes into elements, rows.go).
 	dataWrites map[string][]bool
+	// structSorts holds the static.Sort of each extern struct whose
+	// arrays' contents are tracked (structarr.go).
+	structSorts sync.Map
 	// groups maps a declaration index (Sig.Index) to its recursive group
 	// (scc.go); computed before bodies are checked, read-only afterwards.
 	groups map[int]*recGroup

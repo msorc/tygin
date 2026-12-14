@@ -124,7 +124,9 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 		}
 		var data static.Term
 		if so, ok := fs.c.dataSort(k); ok {
-			if x := elemIdx(vt); x != nil {
+			if r, ok := vt.(TyRec); ok && so.IsStructArray() {
+				data = static.Const(static.Struct(static.ElemOf(so), r.Idx)) // structarr.go
+			} else if x := elemIdx(vt); x != nil {
 				data = static.Const(x)
 			} else if so.IsFloatArray() {
 				data = fs.fresh("", so) // some float (float.go), in every slot

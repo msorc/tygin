@@ -38,6 +38,9 @@ import (
 // written only deeply gets fresh contents with its lengths kept
 // (keepLens: in loop havoc, havocRows, and in a callee's Post).
 //
+// Arrays of structs use the same machinery (writtenInside): there too a
+// deep write changes the contents (structarr.go).
+//
 // In static expressions a two-dimensional array is contents (g, g[i],
 // g[i][j], old(g)[i][j]; sym.grid) outside generic instances; the
 // lengths are len(a[i]) for every array of rows.
@@ -116,14 +119,23 @@ func rowLen(v Ty) static.Term {
 // that were skipped would leave the old value in place for the checker.
 func (fs *fstate) stored(a TyArr, vt Ty) static.Term {
 	want := static.ElemOf(a.Data.Sort())
+	if r, ok := vt.(TyRec); ok && want.IsStruct() && r.Name == want.StructName() {
+		return static.Struct(want, r.Idx) // structarr.go
+	}
+	if n := rowLen(vt); n != nil && want == static.SArrInt && a.Data.Sort().Is2D() && elemIdx(vt).Sort() != want {
+		v := fs.fresh("", want)
+		fs.assume(static.Eq(rowLenTerm(v), n))
+		return v
+	}
+	return fs.storedAs(want, vt)
+}
+
+// storedAs is the term of sort want for the scalar vt, or a fresh one.
+func (fs *fstate) storedAs(want static.Sort, vt Ty) static.Term {
 	if v := elemIdx(vt); v != nil && v.Sort() == want {
 		return v
 	}
-	v := fs.fresh("", want)
-	if n := rowLen(vt); n != nil && want == static.SArrInt && a.Data.Sort().Is2D() {
-		fs.assume(static.Eq(rowLenTerm(v), n))
-	}
-	return v
+	return fs.fresh("", want)
 }
 
 // keepLens is the fact that the rows of the two-dimensional contents
@@ -186,12 +198,19 @@ type rowPlace struct {
 	parts  []string
 }
 
+// writtenInside reports whether contents of sort s change by a write into
+// an element (a[i][j] = v, a[i].x = v, f(a[i])): rows and structs. Other
+// elements are scalars, or carry nothing tracked.
+func writtenInside(s static.Sort) bool { return s.Is2D() || s.IsStructArray() }
+
 // storeIntoRow writes the row place ie (g[i], read just before with its
-// index kept in fs.rowIdx) of a two-dimensional array: row i becomes
+// index kept in fs.rowIdx) of a two-dimensional array, or the struct
+// place ie of an array of structs (structarr.go): element i becomes
 // f(row i), stored back into g (a variable, or the slot of a record's
 // field; keep, if set, sees the record first). It returns the record to
-// re-prove, if any. A row of an array that is itself inside an element
-// (a[k].rows[i]) or of untracked rows changes nothing tracked.
+// re-prove, if any: for a place inside a record that is itself an element
+// (a[k].rows[i]), a stand-in for that record. A write into an untracked
+// array changes nothing tracked.
 func (fs *fstate) storeIntoRow(ie *syntax.IndexE, f func(row static.Term) static.Term, keep func(*binding)) *rowPlace {
 	i, ok := fs.rowIdx[ie]
 	if !ok {
@@ -205,7 +224,7 @@ func (fs *fstate) storeIntoRow(ie *syntax.IndexE, f func(row static.Term) static
 			return nil
 		}
 		cur, ok := b.ty.(TyArr)
-		if !ok || cur.Data == nil || !cur.Data.Sort().Is2D() {
+		if !ok || cur.Data == nil || !writtenInside(cur.Data.Sort()) {
 			return nil
 		}
 		cur.Data = static.Store(cur.Data, i, f(static.Select(cur.Data, i)))
@@ -213,10 +232,15 @@ func (fs *fstate) storeIntoRow(ie *syntax.IndexE, f func(row static.Term) static
 		fs.wrote = append(fs.wrote, b)
 	case *syntax.FieldE:
 		root, parts := fieldPath(x)
-		if root == nil {
-			return nil
+		var b *binding
+		if root != nil {
+			b = fs.lookupBinding(root.Name)
+		} else {
+			// In a record that is itself an element (a[k].rows[i],
+			// a[k].verts[i]): a stand-in for that record, whose invariant
+			// is re-proved and which is then forgotten (slots.go).
+			b, parts = fs.elemStandIn(x, "")
 		}
-		b := fs.lookupBinding(root.Name)
 		if b == nil {
 			return nil
 		}
@@ -225,7 +249,7 @@ func (fs *fstate) storeIntoRow(ie *syntax.IndexE, f func(row static.Term) static
 			return nil
 		}
 		j, ok := fs.c.recs.at(before.Name).Slots[strings.Join(parts, ".")]
-		if !ok || !before.Idx[j].Sort().Is2D() {
+		if !ok || !writtenInside(before.Idx[j].Sort()) {
 			return nil
 		}
 		if keep != nil {
@@ -395,15 +419,17 @@ func (c *checker) rowWritesIn(e syntax.Expr, out map[string]bool) {
 // havocRows forgets what a loop (or a failed statement) may have written
 // into the rows of the two-dimensional arrays b holds: their contents
 // become fresh with every row's length kept (keepLens), and a record's
-// invariant is assumed again.
+// invariant is assumed again. The structs of an array are forgotten too.
 func (fs *fstate) havocRows(b *binding) {
 	switch t := b.ty.(type) {
 	case TyArr:
-		if t.Data == nil || !t.Data.Sort().Is2D() {
+		if t.Data == nil || !writtenInside(t.Data.Sort()) {
 			return
 		}
 		v := fs.fresh(b.name, t.Data.Sort())
-		fs.assume(keepLens(v, t.Data, t.Len))
+		if v.S.Is2D() {
+			fs.assume(keepLens(v, t.Data, t.Len))
+		}
 		t.Data = v
 		b.ty = t
 	case TyRec:
@@ -412,11 +438,13 @@ func (fs *fstate) havocRows(b *binding) {
 		changed := false
 		for _, q := range def.Paths {
 			j := def.Slots[q]
-			if !idx[j].Sort().Is2D() {
+			if !writtenInside(idx[j].Sort()) {
 				continue
 			}
 			v := fs.fresh(b.name+"."+q, idx[j].Sort())
-			fs.assume(keepLens(v, idx[j], fs.c.slotLen(def, t.Idx, strings.Split(q, "."))))
+			if v.S.Is2D() {
+				fs.assume(keepLens(v, idx[j], fs.c.slotLen(def, t.Idx, strings.Split(q, "."))))
+			}
 			idx[j] = v
 			changed = true
 		}

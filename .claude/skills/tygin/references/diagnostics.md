@@ -175,6 +175,8 @@ error: array index may be out of bounds
 | `the type of 'o.value' does not record its field 'id'` | A plain record field in a contract | Make it an index: `type order(id) { id: int(id) }` |
 | `the record literal 'p { ... }' needs parentheses here` | A record literal at the top level of a `match`/`if`/`while`/`for` head | `match (p { x: 1 }) { .. }`; inside brackets (`f(p { x: 1 })`, `a[..]`) it needs none |
 | `a ghost cannot hold 'l' (...)` | `ghost let` of a list, record, file or str/payload-enum array | Name an index or `len(a)` instead; ghosts are ints, bools and int/bool/float/simple-enum array contents |
+| `'a[0]' is a whole pt; ... name a field` | `==` on struct elements in a contract | Name fields (`a[0].x == b.x`) or `same_value(a[0], b)` |
+| `'a[0].x' has no static value: the elements of 'a' are not tracked` | Elements of an array of records, or structs with a `str` | Put the fact in the record's invariant, or `let x = a[0].x;` and test `x` |
 | `NaN is not == to itself: ...` under a failed `==` of floats | The code moves or stores a float that may be NaN | `same_value(a[k], v)` instead of `a[k] == v`, or `requires !is_nan(v)` |
 | `'g' cannot be assigned: it is a ghost` | Assigning a `ghost let` | Bind a new ghost (`ghost let g2 = ...;`), or declare `ghost var g = ...;` |
 | `'g' is a ghost var: assign it with 'ghost g = ...;'` | Plain `g = e;` on a ghost var | Write `ghost g = e;` (the assignment is erased) |

@@ -91,6 +91,9 @@ func (c *checker) specSort(t syntax.TypeExpr, what string) static.Sort {
 				if _, ok := c.tagElemType(e); ok {
 					return static.SArrInt
 				}
+				if s, ok := c.structSort(e.Name); ok && len(e.Args) == 0 && len(e.TypeArgs) == 0 {
+					return static.ArrayOf(s)
+				}
 			}
 		}
 	}
@@ -245,7 +248,7 @@ func quant(e *syntax.QuantE, look lookupFn, implicit implicitFn) static.Term {
 func trigger(g []syntax.Expr, vars []*static.Var, look lookupFn, implicit implicitFn) []static.Term {
 	ts := make([]static.Term, len(g))
 	for i, x := range g {
-		ts[i] = conv(x, look, implicit)
+		ts[i] = convWhole(x, look, implicit) // 'forall k {p[k]} :: p[k].x ..'
 		if call, ok := x.(*syntax.CallE); ok {
 			if _, uf := ts[i].(*static.UF); !uf {
 				throw(diag.Errorf(x.Info().Pos, "'%s' cannot be a trigger: a spec fn with a body is replaced by its body at each use", format.ExprString(x)).
@@ -270,10 +273,12 @@ func (fs *fstate) staticOnly(e syntax.Expr, what string) Ty {
 		throw(diag.Errorf(e.Info().Pos, "%s can only be used in erased code", what).
 			Note("use it in requires, ensures, assert, a loop invariant or a lemma"))
 	}
-	t := conv(e, fs.look, nil)
+	t := convWhole(e, fs.look, nil)
 	fs.recordUses(e)
 	fs.sliceBounds(e)
 	switch {
+	case t.Sort().IsStruct():
+		return fs.structElem(t) // an element of a snapshot (structarr.go)
 	case t.Sort() == static.SBool:
 		return TyBool{t}
 	case t.Sort() == static.SReal:

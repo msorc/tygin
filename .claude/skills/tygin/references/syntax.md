@@ -1677,7 +1677,11 @@ type tally { name: str, hits: counter }   // records and payloads may hold handl
   v;`), held in arrays and `var`s; extern fns take them by value, as
   `&s` (const pointer) or `&arr(s, n)`, and return them. Each int/bool
   field is an index, and float/f32 fields carry their values (as in
-  records), so contracts name fields:
+  records), so contracts name fields. Elements of `arr(s, n)` too:
+  `ensures forall k :: 0 <= k && k < n ==> p[k].x <= wall`, `old(p)[k].x`,
+  `same_value(p[k], old(p)[k])` (whole structs; no `==` on them in
+  contracts); `p[i].x = v` and `f(p[i])` change only element `i`. Not for
+  structs with a `str` or an int in a nested struct:
 
 ```
 extern struct div_t { quot: i32, rem: i32 }

@@ -205,7 +205,7 @@ Their specs are modest: for ints, `max` and `min` give back one of
 their arguments with its index, through the inferred pass-through facts;
 `index_of` returns `-1` or an index in bounds; the contents of a sorted
 array of a generic `T` are not described (contents are tracked only for
-int, bool, float and simple-enum arrays; see below for how a generic can still
+int, bool, float, extern struct and simple-enum arrays; see below for how a generic can still
 state them).
 
 The [collections](collections.md) (`vec`, `map`, `set`, `deque`,
@@ -220,7 +220,7 @@ with arguments, so `map[bool, int]` is "type 'bool' does not satisfy
 
 ## Contents specs in generic code
 
-Contents are tracked only for int, bool, float and simple-enum arrays, so a
+Contents are tracked only for int, bool, float, extern struct and simple-enum arrays, so a
 clause about the contents of an `arr(T, n)` means something at `T = int`,
 `T = float` or `T = Color` (an enum without payloads) and nothing at a
 `str`, an enum with payloads or the archetype of a bounded declaration. A

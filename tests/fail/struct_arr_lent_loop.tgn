@@ -1,0 +1,17 @@
+// expect: assertion may not hold
+// So does a loop that lends elements.
+extern struct pt {
+  x: float,
+  y: float,
+}
+fn touch(p: &pt) {
+  p.x = 9.0;
+}
+fn f(a: &arr(pt, n))
+  requires n > 0 && a[0].x == 1.0
+{
+  for i in 0..n {
+    touch(a[i]);
+  }
+  assert a[0].x == 1.0;
+}

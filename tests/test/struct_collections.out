@@ -1,0 +1,6 @@
+ok vec_of_structs
+ok map_of_structs
+ok hashmap_of_structs
+ok slotmap_of_structs
+ok deque_of_structs
+5 passed

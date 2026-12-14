@@ -1,0 +1,103 @@
+// The collections hold extern structs: every generic contract about values
+// verifies at T = vec3 and is known to the caller, field by field.
+import "std/vec"
+import "std/map"
+import "std/hashmap"
+import "std/slotmap"
+import "std/deque"
+import "std/vec3"
+
+fn at(x: float) -> (v: vec3)
+  ensures same_value(v.x, x) && v.y == 2.0
+= vec3 { x: x, y: 2.0, z: 3.0 }
+
+test fn vec_of_structs() {
+  var v = vec_new(at(0.0));
+  v = vec_push(v, at(2.5));
+  v = vec_push(v, at(0.0 / 0.0));
+  assert v.data[0].x == 2.5 && is_nan(v.data[1].x);
+  let x = vec_get(v, 1);
+  assert is_nan(x.x) && x.y == 2.0;
+  expect(is_nan(x.x));
+  vec_set(v, 0, at(1.5));
+  assert v.data[0].x == 1.5;
+  v.data[0].x = 4.0;
+  assert v.data[0].x == 4.0 && v.data[0].y == 2.0;
+  expect_eq(vec_replace(v, 0, at(5.0)), at(4.0));
+  let l = vec_last(v);
+  assert is_nan(l.x);
+  expect(is_nan(l.x));
+  match vec_try_get(v, 0) {
+    Some(y) => expect_eq(y, at(5.0)),
+    None => expect(false),
+  }
+  let (last, w) = vec_pop(v);
+  expect(is_nan(last.x));
+  let (o, u) = vec_try_pop(w);
+  match o {
+    Some(y) => expect_eq(y, at(5.0)),
+    None => expect(false),
+  }
+  free(vec_clear(u));
+}
+
+test fn map_of_structs() {
+  var m = map_new(0, at(0.0));
+  m = map_insert(m, 3, at(1.5));
+  m = map_insert(m, 1, at(2.5));
+  expect_eq(map_get_or(m, 3, at(0.0)), at(1.5));
+  match map_get(m, 1) {
+    Some(x) => expect_eq(x, at(2.5)),
+    None => expect(false),
+  }
+  expect_eq(map_val(m, 0), at(2.5));
+  let (o, m2) = map_put(m, 3, at(7.0));
+  expect_eq(map_get_or(m2, 3, at(0.0)), at(7.0));
+  match o {
+    Some(x) => expect_eq(x, at(1.5)),
+    None => expect(false),
+  }
+  free(map_remove(m2, 3));
+}
+
+test fn hashmap_of_structs() {
+  var m = hashmap_new(0, at(0.0));
+  m = hashmap_insert(m, 3, at(1.5));
+  m = hashmap_insert(m, 4, at(2.5));
+  expect_eq(hashmap_get_or(m, 3, at(0.0)), at(1.5));
+  match hashmap_get(m, 4) {
+    Some(x) => expect_eq(x, at(2.5)),
+    None => expect(false),
+  }
+  expect_eq(hashmap_size(m), 2);
+  free(hashmap_remove(m, 4));
+}
+
+test fn slotmap_of_structs() {
+  let (h, m) = slotmap_insert(slotmap_empty[T = vec3](), at(2.0));
+  let (g, m2) = slotmap_insert(m, at(3.0));
+  match slotmap_get(m2, h) {
+    Some(x) => expect_eq(x, at(2.0)),
+    None => expect(false),
+  }
+  expect(slotmap_set(m2, h, at(4.0)));
+  let i = slotmap_index(m2, h);
+  if i >= 0 {
+    m2.vals[i].x = 6.0;
+    assert m2.vals[i].x == 6.0;
+    expect_eq(m2.vals[i], at(6.0));
+  }
+  let m3 = slotmap_remove(m2, g);
+  expect_eq(slotmap_len(m3), 1);
+  free(slotmap_clear(m3));
+}
+
+test fn deque_of_structs() {
+  var d = deque_new(at(0.0));
+  d = deque_push_back(d, at(1.0));
+  d = deque_push_front(d, at(2.0));
+  expect_eq(deque_get(d, 1), at(1.0));
+  let (x, e) = deque_pop_back(d);
+  expect_eq(x, at(1.0));
+  free(e);
+}

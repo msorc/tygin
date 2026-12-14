@@ -225,6 +225,11 @@ func (c *checker) slotElem(elem syntax.TypeExpr) (static.Sort, []string, bool) {
 		if name, ok := c.tagElemType(e); ok {
 			return static.SArrInt, c.enums.at(name).names(), true
 		}
+		if len(e.Args) == 0 && len(e.TypeArgs) == 0 {
+			if s, ok := c.structSort(e.Name); ok {
+				return static.ArrayOf(s), nil, true
+			}
+		}
 	}
 	return 0, nil, false
 }
@@ -611,7 +616,7 @@ func (c *checker) recInv(def *RecDef) {
 // invariant can speak about a 'var' record whose indices change.
 func (c *checker) recSym(t TyRec) sym {
 	def := c.recs.at(t.Name)
-	s := sym{other: tyString(t), fields: c.fieldSyms(def, t.Idx), idx: map[string]static.Term{}, opaqueVal: true} // a whole record: dropped in an instance (opaque.go)
+	s := sym{other: tyString(t), fields: c.fieldSyms(def, t.Idx), idx: map[string]static.Term{}, opaqueVal: true, whole: c.structIdx(t)} // a whole record: dropped in an instance (opaque.go)
 	for i, p := range def.Params[:len(def.Params)-def.Extra] {
 		s.idx[p.Display] = t.Idx[i]
 		if f, ok := s.fields[p.Display]; ok && f.term != nil && !static.IsFloatSort(f.term.Sort()) {
@@ -628,7 +633,7 @@ func (c *checker) recSym(t TyRec) sym {
 // in the contract and another in the program.
 func (c *checker) recParamSym(t TyRec) sym {
 	s := c.recPartSym(t, 0)
-	s.opaqueVal, s.why = true, c.whyOf(t)
+	s.opaqueVal, s.why, s.whole = true, c.whyOf(t), c.structIdx(t)
 	return s
 }
 
@@ -1255,8 +1260,7 @@ func (fs *fstate) writableArg(arg syntax.Expr, p ParamSig, fn string) {
 			throw(fs.readOnlyErr(a, a.Pos, what))
 		}
 	case *syntax.IndexE:
-		// An element: nothing about it is tracked (each read is fresh),
-		// but the array must be one we may change.
+		// An element: the array must be one we may change.
 		if root := rootVar(a); root != nil && fs.readOnly(root) {
 			throw(fs.readOnlyErr(root, a.Pos, what))
 		}
@@ -1386,6 +1390,15 @@ func (fs *fstate) writtenArgs(e *syntax.CallE, callee *Sig, m map[string]static.
 			// then forgotten (the next read of it is fresh).
 			b, parts = fs.elemStandIn(fe, "")
 		}
+		var elem *syntax.IndexE // the struct element that the place is, or is in
+		if p.PostIdx != nil && root == nil {
+			if ie, _, ok := fs.trackedElem(arg); ok {
+				elem = ie
+				if b == nil { // f(a[i]) itself
+					b, parts = &binding{name: describe(ie), ty: fs.elemReads[ie]}, nil
+				}
+			}
+		}
 		// A callee that writes only into the rows of a two-dimensional
 		// array keeps their lengths (rows.go).
 		lensKept := callee.Decl != nil && !fs.c.writesData(callee.Decl, i)
@@ -1454,6 +1467,11 @@ func (fs *fstate) writtenArgs(e *syntax.CallE, callee *Sig, m map[string]static.
 				if len(parts) > 0 {
 					todo = append(todo, redo{b, parts, arg.Info().Pos})
 				}
+				if elem != nil { // the element goes back into its array
+					if rp := fs.storeElem(elem, upd, keep); rp != nil {
+						todo = append(todo, redo{rp.b, rp.parts, arg.Info().Pos})
+					}
+				}
 			}
 		}
 	}
@@ -1470,7 +1488,7 @@ func (fs *fstate) writtenArgs(e *syntax.CallE, callee *Sig, m map[string]static.
 //
 // With rowsOnly (the function writes the record only through elements
 // of its arrays) only the slots of two-dimensional arrays of rows
-// change (rows.go).
+// (rows.go) and of arrays of structs (structarr.go) change.
 func (c *checker) recPost(ps *ParamSig, r TyRec, rowsOnly bool) {
 	def := c.recs.at(r.Name)
 	if len(def.Paths) == 0 {
@@ -1479,7 +1497,7 @@ func (c *checker) recPost(ps *ParamSig, r TyRec, rowsOnly bool) {
 	if rowsOnly {
 		any := false
 		for _, q := range def.Paths {
-			any = any || r.Idx[def.Slots[q]].Sort().Is2D()
+			any = any || writtenInside(r.Idx[def.Slots[q]].Sort())
 		}
 		if !any {
 			return
@@ -1488,7 +1506,7 @@ func (c *checker) recPost(ps *ParamSig, r TyRec, rowsOnly bool) {
 	ps.PostIdx = make([]*static.Var, len(r.Idx))
 	for _, q := range def.Paths {
 		j := def.Slots[q]
-		if rowsOnly && !r.Idx[j].Sort().Is2D() {
+		if rowsOnly && !writtenInside(r.Idx[j].Sort()) {
 			continue
 		}
 		ps.PostIdx[j] = c.freshVar(ps.Name+"."+q, r.Idx[j].Sort())

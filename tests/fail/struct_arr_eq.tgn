@@ -1,0 +1,9 @@
+// expect: 'a[0]' is a whole pt; in a static expression name a field, like 'a[0].x'
+extern struct pt {
+  x: float,
+  y: float,
+}
+fn f(a: &arr(pt, n))
+  requires n > 1 && a[0] == a[1]
+{
+}

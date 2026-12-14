@@ -1,0 +1,8 @@
+// expect: an element of an array of records is known by the record's invariant
+type item {
+  x: float,
+}
+fn f(a: &arr(item, n))
+  requires n > 0 && a[0].x == 1.0
+{
+}

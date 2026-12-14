@@ -90,9 +90,9 @@ See [Integers](language/overflow.md) and [Floats](language/floats.md).
   of unknown sign, and `0.0` and `-0.0` are one value to
   `same_value`. A fact `forall k :: r[k] == a[k] + b[k]` names each sum
   but gives no rounding facts about one: before using what `a[3] + b[3]`
-  is known to be, write `assert r[3] == a[3] + b[3];`. A record or
-  struct read from an array carries no facts (`a[i].x` is fresh per
-  read). Float fields and
+  is known to be, write `assert r[3] == a[3] + b[3];`. A record read from an array is known by its
+  invariant only (`a[i].x` is fresh per read); so is a struct with a `str`
+  field or an int in a nested struct. Float fields and
   payloads are tracked, but a function that writes a `&` record leaves
   its float fields known only through its `ensures` (also fields it
   never touches), and a generic's own contracts cannot name a field of
@@ -128,10 +128,10 @@ See [Integers](language/overflow.md) and [Floats](language/floats.md).
 See [Arrays](language/arrays.md) and [Specifications](language/specs.md).
 
 - **Contents** are tracked only for int (fixed widths, u64 and i128 too), bool,
-  float, f32 and simple-enum arrays (and
-  arrays of rows: their lengths, and the contents of int rows); reads of
-  str, payload-enum, record, struct and text arrays are unknown values, and
-  rows of floats or bools are known by their lengths only. In
+  float, f32, simple-enum and [extern struct](language/ffi.md#arrays-of-extern-structs)
+  arrays (and arrays of rows: their lengths, and the contents of int rows); reads of
+  str, payload-enum, record and text arrays are unknown values, and
+  rows of floats, bools or structs are known by their lengths only. In
   a lemma or spec fn an `arr(Color)` is an int array with no tag range
   (state it in `requires`).
 - Arrays of records and texts start empty (`arr_empty`) and grow with
@@ -147,7 +147,7 @@ See [Arrays](language/arrays.md) and [Specifications](language/specs.md).
   even at another index.
 - **Arrays of arrays**: the rows' contents are tracked only for rows of
   ints, fixed widths, u64s, i128s, simple enums and texts (their lengths); rows
-  of bools, floats, strs, payload enums, records and rows are known by
+  of bools, floats, structs, strs, payload enums, records and rows are known by
   their lengths only (lend such a row to a `&` parameter to work on it),
   and a text's bytes in an `arr(text)` are not tracked. In a generic
   instance (`vec[arr(int)]`) the rows' contents cannot be named in
@@ -434,8 +434,7 @@ See [Collections](language/collections.md),
   comparisons, that a hit's `t` is finite and `>= 0`, and the bounds of
   `u` and `v`. Not proved: that the point hit lies on the surface (up to
   rounding), that no hit is missed, that a closest point is the closest,
-  and that `aabb3_from_points` contains each element of its array (the
-  contents of arrays of structs are not tracked).
+  and that `aabb3_from_points` contains each element of its array.
 - **Spatial indexes** (`std/bvh`, `std/grid3` and their f32 twins): proved
   are the bounds of every item number, memory safety and termination for
   every input. Not proved, but tested against all items: that a query
@@ -528,7 +527,7 @@ See [Calling C](language/ffi.md).
   knows nothing about, also when all fields are ints: after `if a == b`
   it does not know `a.x == b.x`, and `assert a == b` fails. Compare the
   fields. On extern structs it is known field by field, but contracts
-  cannot say `r == a` there either.
+  cannot say `r == a` there either; they say `same_value(r, a)`.
 - An `extern struct`'s members are trusted to match the C declaration
   (order and types); it cannot hold arrays, unions or pointers other
   than `str`, its `str` fields carry no facts (each read is some

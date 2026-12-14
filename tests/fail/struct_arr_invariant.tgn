@@ -1,0 +1,16 @@
+// expect: writing 'm.pts' may break the invariant of 'm' (mesh)
+// A write into an element proves the invariant of the record again.
+extern struct pt {
+  x: float,
+  y: float,
+}
+type mesh(n) requires forall k :: 0 <= k && k < n ==> pts[k].x >= 0.0 {
+  pts: arr(pt, n),
+}
+impl mesh {
+  fn put(m: &mesh(n), i: int, x: float)
+    requires 0 <= i && i < n
+  {
+    m.pts[i].x = x;
+  }
+}

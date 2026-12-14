@@ -38,8 +38,8 @@
 // map, a removed one is not, and all others are as before; and
 // slotmap_stale(m.gens, c, h.slot, h.gen), true of a removed handle, stays
 // true through every later insert, removal and clear. The value of a
-// handle is m.vals[m.pos[h.slot]]; where contents are tracked (int, bool
-// and simple-enum values) the functions state that it is the value put
+// handle is m.vals[m.pos[h.slot]]; where contents are tracked (int, bool,
+// float, struct and simple-enum values) the functions state that it is the value put
 // in, and that the other handles keep theirs. For texts and arrays the
 // same is stated of the length, for other types nothing (those clauses
 // are dropped, as in a vec).

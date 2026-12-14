@@ -1,0 +1,12 @@
+// expect: counterexample: a = [1: pt { x: 2.5, y: 0.0 }, others: pt { x: 1.0, y: 0.0 }]
+// The structs in an array are known, field by field.
+extern struct pt {
+  x: float,
+  y: float,
+}
+fn main() {
+  let a = arr_new(3, pt { x: 1.0, y: 0.0 });
+  a[1].x = 2.5;
+  assert a[0].x == 1.0 && a[1].x == 1.0;
+  free(a);
+}

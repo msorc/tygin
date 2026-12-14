@@ -1,0 +1,20 @@
+// expect: assertion may not hold
+// And a function that lends elements of the array it borrows.
+extern struct pt {
+  x: float,
+  y: float,
+}
+fn touch(p: &pt) {
+  p.x = 9.0;
+}
+fn all(a: &arr(pt, n)) {
+  for i in 0..n {
+    touch(a[i]);
+  }
+}
+fn f(a: &arr(pt, n))
+  requires n > 0 && a[0].x == 1.0
+{
+  all(a);
+  assert a[0].x == 1.0;
+}

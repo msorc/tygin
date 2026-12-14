@@ -129,7 +129,8 @@ find them with `tygin check -stability 5 prog.tgn`.
   what callers need), and float arrays are known like int arrays (`forall
   k :: 0 <= k && k < n ==> 0.0 <= a[k] && a[k] <= 1.0`). Code that moves
   floats states `same_value(r[k], a[k])` (proofs only), not `==`, which is
-  false for NaN. Ints and
+  false for NaN. An `arr(vec3f, n)` is known field by field (`p[k].x`,
+  `old(p)[k].pos.x`, `same_value(p[k], old(p)[k])` for whole structs). Ints and
   floats never mix implicitly (also in contracts: `x >= 0.0`, not
   `x >= 0`): `to_float(i)`,
   `to_int(x)` (truncates, saturates, NaN is 0); `is_nan(x)`,
@@ -723,7 +724,7 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   (`area(a[i])` borrows in place, `replace` swaps one out). The
   trait must be object safe (each method takes `Self` once, first). See
   [references/syntax.md](references/syntax.md#traits).
-- Contents are tracked for `int`, `bool`, `float`, `f32` and *simple enum* arrays
+- Contents are tracked for `int`, `bool`, `float`, `f32`, extern struct (`a[k].x`) and *simple enum* arrays
   (`enum Color { Red, Green }`: no payloads; contents are the tags, so
   `a[1] = Blue; assert a[1] == Blue;`, `spec fn f(a: arr(Color), n:
   int)`, `perm`/`swap` and `map[Color, V]` membership all work); a read

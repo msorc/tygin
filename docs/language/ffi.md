@@ -330,6 +330,71 @@ caller's struct (or to a copy of a struct built in the call); like a
 borrowed array, C must not write it. An array of structs (`&arr(vec2,
 n)`) passes the elements as one C array.
 
+### Arrays of extern structs
+
+The elements of an array of extern structs are known to the checker like
+the elements of an int array, and contracts name their fields: `p[k].x`,
+`old(p)[k].x`, `b[k].pos.x` through a nested struct.
+
+```tygin
+extern struct dot { x: f32, y: f32, id: i32 }
+
+// nudge may change the dot it borrows: its contract says how.
+fn nudge(d: &dot)
+  ensures same_value(d.x, old(d.x) + 1.0f32) && same_value(d.y, old(d.y))
+{
+  d.x = d.x + 1.0f32;
+}
+
+// Dots keep their y and their id, and x stays in front of the wall.
+fn push(p: &arr(dot, n), wall: f32)
+  requires !is_nan(wall)
+  ensures forall k :: 0 <= k && k < n ==> p[k].x <= wall
+  ensures forall k :: 0 <= k && k < n ==> same_value(p[k].y, old(p)[k].y) && p[k].id == old(p)[k].id
+{
+  for i in 0..n
+    invariant forall k :: 0 <= k && k < i ==> p[k].x <= wall
+    invariant forall k :: 0 <= k && k < n ==> same_value(p[k].y, old(p)[k].y) && p[k].id == old(p)[k].id
+  {
+    nudge(p[i]);
+    if !(p[i].x <= wall) {
+      p[i].x = wall;
+    }
+  }
+}
+
+fn main() {
+  let p = arr_new(3, dot { x: 0.5f32, y: 2.0f32, id: 7 });
+  p[1].x = 9.0f32;
+  push(p, 4.0f32);
+  assert p[1].x <= 4.0f32 && p[1].id == 7;
+  println(p[1]);  // dot { x: 4.0, y: 2.0, id: 7 }
+  free(p);
+}
+```
+
+- A write of a field (`p[i].x = v`, `b[i].pos.x = v`), of a whole element
+  (`p[i] = d`) and a call that may change the element it borrows
+  (`nudge(p[i])`) change what is known about element `i`, and about no
+  other. A loop that does any of them forgets the array except for its
+  invariant.
+- [`same_value(p[k], old(p)[k])`](floats.md#float-arrays) says that two
+  whole structs are the same, every field, NaN included; `p == old(p)[i :=
+  d]` says it of all elements. `==` on two structs does not work in
+  contracts: name fields.
+- Records with such arrays state facts about the elements in their
+  invariant (`type mesh(n) requires forall k :: 0 <= k && k < n ==>
+  pts[k].x >= 0.0f32 { pts: arr(dot, n) }`), and a write into an element
+  proves it again.
+- A `spec fn` takes the contents as `p: arr(dot)`.
+- Not tracked, so that each read gives some value: arrays of structs with
+  a `str` field, or with an int or bool field inside a nested struct.
+  Elements of arrays of *records* (`type`) are known by the record's
+  invariant only.
+
+`examples/particles.tgn` moves particles with nested structs and keeps a
+point cloud in a box.
+
 ### Operators on extern structs
 
 `operator + = cell_add` makes `a + b` on two `cell`s another way to

@@ -167,7 +167,7 @@ fn aabb3_expand(b: aabb3, p: vec3) -> (r: aabb3)
 // aabb3_from_points is the smallest box that contains every point of a
 // (NaN components are ignored). Its corners are in order, or both NaN
 // where every point's component is. That each point is inside is not
-// stated: the checker does not track the contents of float arrays.
+// stated.
 fn aabb3_from_points(a: &arr(vec3, n)) -> (r: aabb3)
   requires n > 0
   ensures r.lo.x <= r.hi.x || is_nan(r.lo.x) && is_nan(r.hi.x)

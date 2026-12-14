@@ -25,7 +25,7 @@ func convSameValue(e *syntax.CallE, look lookupFn, implicit implicitFn) static.T
 	if len(e.Args) != 2 {
 		errf(e.Pos, "'same_value' takes 2 arguments, got %d", len(e.Args))
 	}
-	x, y := conv(e.Args[0], look, implicit), conv(e.Args[1], look, implicit)
+	x, y := convWhole(e.Args[0], look, implicit), convWhole(e.Args[1], look, implicit)
 	x, y = coerceTo(x, y.Sort(), look), coerceTo(y, x.Sort(), look) // boolint.go
 	if x.Sort() != y.Sort() {
 		errf(e.Pos, "same_value compares two values of one type, not %s with %s", x.Sort(), y.Sort())

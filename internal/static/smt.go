@@ -394,6 +394,9 @@ func (s *Solver) check(vars []*Var, hyps []Term, goal Term, attempt bool) (Resul
 	for _, d := range fdecls { // the float sort, before functions over it
 		b.WriteString(d + "\n")
 	}
+	for _, d := range structSupport(all, used) { // struct.go
+		b.WriteString(d + "\n")
+	}
 	fnames := make([]string, 0, len(funs))
 	for n := range funs {
 		fnames = append(fnames, n)
@@ -798,6 +801,9 @@ func scalarValue(s *sexp) (string, bool) {
 func cellValue(s *sexp) (string, bool) {
 	if v, ok := floatValue(s); ok {
 		return v, true
+	}
+	if v, ok := structValue(s); ok {
+		return v, true // struct.go
 	}
 	if v, ok := scalarValue(s); ok {
 		return v, true

@@ -1,0 +1,9 @@
+// expect: pt has no field 'z'
+extern struct pt {
+  x: float,
+  y: float,
+}
+fn f(a: &arr(pt, n))
+  requires n > 0 && a[0].z == 1.0
+{
+}

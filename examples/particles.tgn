@@ -1,0 +1,135 @@
+// Particles in an array of C structs, as a game or a simulation keeps
+// them: contracts name the fields of the elements.
+//
+//  - 'p[k].pos.x' in a contract is the field of element k, also in a
+//    nested struct; 'same_value(p[k], q[k])' compares whole structs.
+//  - A write 'p[i].vel.y = v', a whole element 'p[i] = e' and a call that
+//    changes an element in place ('bounce(p[i])') all update what is
+//    known, and leave the other elements alone.
+
+extern struct vec2f {
+  x: f32,
+  y: f32,
+}
+
+extern struct particle {
+  pos: vec2f,
+  vel: vec2f,
+  age: f32,
+}
+
+// The floor of the world is y = 0.
+spec fn above(p: arr(particle), n: int) -> bool =
+  forall k :: 0 <= k && k < n ==> p[k].pos.y >= 0.0f32
+
+// bounce turns a particle below the floor around; it keeps x.
+fn bounce(p: &particle)
+  ensures p.pos.y >= 0.0f32
+  ensures same_value(p.pos.x, old(p.pos.x)) && same_value(p.vel.x, old(p.vel.x))
+{
+  if !(p.pos.y >= 0.0f32) {
+    p.pos.y = 0.0f32;
+    p.vel.y = -p.vel.y;
+  }
+}
+
+// step moves every particle and keeps all of them above the floor.
+fn step(p: &arr(particle, n), dt: f32)
+  ensures above(p, n)
+  ensures forall k :: 0 <= k && k < n ==> same_value(p[k].pos.x, old(p)[k].pos.x + old(p)[k].vel.x * dt)
+{
+  for i in 0..n
+    invariant above(p, i)
+    invariant forall k :: 0 <= k && k < i ==> same_value(p[k].pos.x, old(p)[k].pos.x + old(p)[k].vel.x * dt)
+    invariant forall k :: i <= k && k < n ==> same_value(p[k], old(p)[k])
+  {
+    p[i].pos.x = p[i].pos.x + p[i].vel.x * dt;
+    p[i].pos.y = p[i].pos.y + p[i].vel.y * dt;
+    p[i].age = p[i].age + dt;
+    bounce(p[i]);
+  }
+}
+
+// lowest is the index of a particle nearest to the floor.
+fn lowest(p: &arr(particle, n)) -> (m: int)
+  requires n > 0 && above(p, n)
+  ensures 0 <= m && m < n
+  ensures forall k :: 0 <= k && k < n ==> p[m].pos.y <= p[k].pos.y
+{
+  var m = 0;
+  for i in 1..n
+    invariant 0 <= m && m < n && (forall k :: 0 <= k && k < i ==> p[m].pos.y <= p[k].pos.y)
+  {
+    if p[i].pos.y < p[m].pos.y {
+      m = i;
+    }
+  }
+  m
+}
+
+// A mesh whose vertices are all in the box -1..1, whoever reads them.
+type cloud(n)
+  requires n >= 0 && (forall k :: 0 <= k && k < n ==> -1.0f32 <= pts[k].x && pts[k].x <= 1.0f32)
+{
+  pts: arr(vec2f, n),
+}
+
+impl cloud {
+  fn cloud_new(n: nat) -> cloud(n) =
+    cloud { pts: arr_new(n, vec2f { x: 0.0f32, y: 0.0f32 }) }
+
+  fn cloud_put(c: &cloud(n), i: int, x: f32, y: f32)
+    requires 0 <= i && i < n && -1.0f32 <= x && x <= 1.0f32
+    ensures c.pts[i].x == x
+  {
+    c.pts[i].x = x;
+    c.pts[i].y = y;
+  }
+}
+
+// The column of a pixel grid that point i falls in: in range by the
+// invariant, without a test.
+fn column(c: &cloud(n), i: int) -> (r: int)
+  requires 0 <= i && i < n
+  ensures 0 <= r && r <= 200
+= to_int((c.pts[i].x + 1.0f32) * 100.0f32)
+
+fn falling(x: f32, y: f32) -> (p: particle)
+  ensures same_value(p.pos.y, y)
+= particle { pos: vec2f { x: x, y: y }, vel: vec2f { x: 1.0f32, y: -2.0f32 }, age: 0.0f32 }
+
+test fn moves() {
+  let p = arr_new(3, falling(0.0f32, 1.0f32));
+  p[1] = falling(5.0f32, 0.25f32);
+  assert p[1].pos.y == 0.25f32 && p[2].pos.y == 1.0f32;
+  step(p, 0.25f32);
+  expect_eq(p[0].pos.x, 0.25f32);
+  expect_eq(p[0].pos.y, 0.5f32);
+  expect_eq(p[1].pos.y, 0.0f32);
+  expect_eq(p[1].vel.y, 2.0f32);
+  expect_eq(lowest(p), 1);
+  free(p);
+}
+
+test fn columns() {
+  let c = cloud_new(2);
+  cloud_put(c, 1, 0.5f32, 9.0f32);
+  expect_eq(column(c, 0), 100);
+  expect_eq(column(c, 1), 150);
+  free(c);
+}
+
+fn main() {
+  let p = arr_new(4, falling(0.0f32, 1.0f32));
+  for i in 0..4 {
+    p[i].pos.y = to_f32(i) + 0.5f32;
+  }
+  for t in 0..3 {
+    step(p, 0.125f32);
+  }
+  step(p, 0.125f32);
+  let m = lowest(p);
+  assert p[m].pos.y <= p[3].pos.y;
+  println(p[m]);
+  free(p);
+}

@@ -399,14 +399,17 @@ func (fs *fstate) index(e *syntax.IndexE) Ty {
 		t = fs.textByte(a, i) // text.go
 	} else if isRow(a.Elem) {
 		t = fs.readElem(a, i, describe(e)) // len(g[i]) in messages
-		if a.Data != nil && a.Data.Sort().Is2D() {
-			if fs.rowIdx == nil {
-				fs.rowIdx = map[*syntax.IndexE]static.Term{}
-			}
-			fs.rowIdx[e] = i // a write into the row stores it back (rows.go)
-		}
 	} else {
 		t = fs.readElem(a, i, fmt.Sprintf("%s[...]", exprName(e.Arr)))
+	}
+	if a.Data != nil && writtenInside(a.Data.Sort()) {
+		if fs.rowIdx == nil {
+			fs.rowIdx = map[*syntax.IndexE]static.Term{}
+		}
+		fs.rowIdx[e] = i // a write into the element stores it back (rows.go)
+		if r, ok := t.(TyRec); ok {
+			fs.readAt(e, r)
+		}
 	}
 	e.RT = rtOf(t)
 	return t
@@ -435,6 +438,8 @@ func (fs *fstate) readElem(a TyArr, i static.Term, display string) Ty {
 		return TyBool{v}
 	case syntax.RFloat, syntax.RF32:
 		return TyFloat{v, a.Elem.Kind == syntax.RF32}
+	case syntax.RRec:
+		return fs.structElem(v) // structarr.go
 	case syntax.RU64:
 		fs.assume(u64Range(v)) // stored as a uint64_t
 		return TyU64{v}
@@ -824,14 +829,19 @@ func (fs *fstate) fieldPlace(e *syntax.FieldE) Ty {
 		errf(e.Pos, "%s has no field '%s'", r.Name, e.Field)
 	}
 	if ie, ok := e.X.(*syntax.IndexE); ok {
-		if fs.elemReads == nil {
-			fs.elemReads = map[*syntax.IndexE]TyRec{}
-		}
-		fs.elemReads[ie] = r
+		fs.readAt(ie, r)
 	}
 	ft := fs.fieldTy(def.Params, r.Idx, fd, describe(e))
 	e.RT = rtOf(ft)
 	return ft
+}
+
+// readAt keeps what the element ie was when it was last read.
+func (fs *fstate) readAt(ie *syntax.IndexE, r TyRec) {
+	if fs.elemReads == nil {
+		fs.elemReads = map[*syntax.IndexE]TyRec{}
+	}
+	fs.elemReads[ie] = r
 }
 
 // payloadRead rejects the run-time read e of a payload of an enum value

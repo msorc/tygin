@@ -593,6 +593,12 @@ func floatSupport(ts []Term, vars map[string]*Var) (decls, facts []string) {
 		case SReal:
 			reals = true
 		}
+		if s.IsStruct() || s.IsStructArray() { // struct.go
+			for _, f := range s.StructFields() {
+				uses = uses || IsFloatSort(f.Sort)
+				uses32 = uses32 || f.Sort == SF32
+			}
+		}
 	}
 	var visit func(t Term, bound map[string]bool)
 	visit = func(t Term, bound map[string]bool) {
@@ -605,7 +611,7 @@ func floatSupport(ts []Term, vars map[string]*Var) (decls, facts []string) {
 				ws[widthOf(t.S)].val(t.ID)
 			}
 		case *App:
-			if t.Op == "select" && IsFloatSort(t.Sort()) && !mentions(t, bound) {
+			if (t.Op == "select" || strings.HasPrefix(t.Op, getStruct)) && IsFloatSort(t.Sort()) && !mentions(t, bound) {
 				ws[widthOf(t.Sort())].read(t.SMT())
 			}
 			if IsFloatOp(t.Op) {
@@ -950,5 +956,5 @@ func ComparesFloats(t Term) bool {
 // HasNaN reports whether v, a value of a counterexample as Check gives
 // it, is NaN or holds one ('[0: nan, others: 2.0]').
 func HasNaN(v string) bool {
-	return v == "nan" || strings.Contains(v, ": nan,") || strings.Contains(v, ": nan]")
+	return v == "nan" || strings.Contains(v, ": nan,") || strings.Contains(v, ": nan]") || strings.Contains(v, ": nan }")
 }

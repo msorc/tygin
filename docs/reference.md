@@ -95,7 +95,7 @@ Comments are `// ...` and `/* ... */`.
 | `arr(arr(int), n)` | an array of rows of any lengths: `g[i][j]` reads and writes in place, `len(g[i])` is tracked, and for rows of ints, fixed widths, simple enums and texts (their lengths) the contents too (`g[i][j]`, `old(g)[i][j]` in contracts; spec fn and lemma parameters `g: arr(arr(int))`) | [Arrays](language/arrays.md#contents-of-rows) |
 | `arr(arr(text), n)`, `arr(arr(order), n)` | rows of linear values: `g[i][j]` borrows in place, `replace(g[i], j, v)`, `free(g)` frees every element | [Arrays](language/arrays.md#rows-of-linear-values) |
 | extern `h` | an opaque linear C handle (`extern type h drop "f"`) | [Calling C](language/ffi.md) |
-| extern struct `s` | a C struct by value (`extern struct s { x: f32, n: i32 }`): copyable, built and read anywhere, its int and bool fields are indices (`s.n` in contracts) | [Calling C](language/ffi.md#extern-struct) |
+| extern struct `s` | a C struct by value (`extern struct s { x: f32, n: i32 }`): copyable, built and read anywhere, its int and bool fields are indices (`s.n` in contracts); elements of `arr(s, n)` are known field by field, `a[k].x` ([Arrays of extern structs](language/ffi.md#arrays-of-extern-structs)) | [Calling C](language/ffi.md#extern-struct) |
 | `Self` | the impl's type, in a trait | [Traits](language/traits.md) |
 | `dyn Tr` | a trait object: linear, a value of any type with an impl of the (object-safe) trait `Tr`; `&dyn Tr` borrows | [Traits](language/traits.md#trait-objects) |
 
@@ -105,7 +105,7 @@ or spec fn parameter is array *contents* ([Specs](language/specs.md));
 so is `arr(Color)` for a simple enum (its tags, ints), and `seq(int)`
 (`seq(bool)`, `seq(Color)`) is contents with their length, `len(s)`
 ([Slices](language/specs.md#slices-aij-and-seqt)). Contents are
-tracked for int, bool, float and simple-enum arrays ([Arrays](language/arrays.md)).
+tracked for int, bool, float, extern struct and simple-enum arrays ([Arrays](language/arrays.md)).
 
 ## Operators
 
@@ -144,7 +144,8 @@ int, bool, float or simple enum ([Collections](language/collections.md#the-value
 `+ - *` and comparisons that never round
 ([Exact values](language/floats.md#exact-values-real)).
 `same_value(a, b)` is `a == b`, and for floats also true when both are NaN
-([Float arrays](language/floats.md#float-arrays)).
+([Float arrays](language/floats.md#float-arrays)); on extern structs it
+compares every field so.
 A `spec fn`, lemma or axiom parameter `s: seq(int)` takes contents with
 their length (`len(s)`, `s[i..j]`): `sorted(a[lo..hi])` passes `hi - lo` along.
 

@@ -1,0 +1,13 @@
+// expect: 'a[0].at' is a whole struct; in a static expression name one of its fields, like 'a[0].at.x'
+extern struct pt {
+  x: float,
+  y: float,
+}
+extern struct body {
+  at: pt,
+  m: float,
+}
+fn f(a: &arr(body, n))
+  requires n > 1 && same_value(a[0].at, a[1].at)
+{
+}

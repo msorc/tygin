@@ -1,0 +1,14 @@
+// expect: writing 'ms[0].pts' may break the invariant of 'ms[0]' (mesh)
+// Also when the record is an element itself.
+extern struct pt {
+  x: float,
+  y: float,
+}
+type mesh requires len(pts) > 0 && pts[0].x == 1.0 {
+  pts: arr(pt),
+}
+fn f(ms: &arr(mesh, n))
+  requires n > 0
+{
+  ms[0].pts[0].x = 2.0;
+}

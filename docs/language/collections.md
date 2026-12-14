@@ -120,7 +120,8 @@ The functions know lengths, and where the elements' contents are
 tracked (`vec[int]`, `nat`, `u8` .. `i32`, `bool`, floats and simple enums) they
 also say what the elements are, in terms of the field `v.data` (an
 `arr(T, n)` of exactly the elements), with
-[`same_value`](floats.md#float-arrays) for `==`, so that NaN is kept too. At other
+[`same_value`](floats.md#float-arrays) for `==`, so that NaN is kept too, and
+the same for extern structs (`v.data[i].x`). At other
 element types (strs, records, texts, arrays) these clauses are dropped
 ([contents specs in generics](generics.md#contents-specs-in-generic-code)) and
 only lengths are proved (for texts and arrays also each element's
@@ -501,7 +502,7 @@ fn main() {
 
 For **other key types** (texts, records; a `map` with float keys does
 not verify at all) and for values other
-than ints, bools and simple enums, these clauses say nothing: their
+than ints, bools, floats, extern structs and simple enums, these clauses say nothing: their
 arrays' contents
 are not tracked, so in those instances of the generic functions the
 clauses are dropped (see [Generics](generics.md#contents-specs-in-generic-code)).

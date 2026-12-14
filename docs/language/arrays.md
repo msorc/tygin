@@ -43,7 +43,8 @@ see [Arrays of linear values](#arrays-of-linear-values) and
   slices, record fields, spec fns and lemmas over `arr(Color)`, ghosts,
   `perm`) works for them. Every read also knows the tag's range.
 - `float` and `f32` elements are tracked like ints; NaN needs care in
-  contracts ([Float arrays](floats.md#float-arrays)).
+  contracts ([Float arrays](floats.md#float-arrays)). So are the fields of
+  extern structs, `p[i].x` ([Calling C](ffi.md#arrays-of-extern-structs)).
 - `str` and payload-enum elements carry no tracked contents, so
   a read from an `arr(str, n)` or an `arr(shape, n)` (an enum with
   payloads) is *some* value, but not which one. An indexed enum works

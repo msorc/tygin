@@ -157,7 +157,7 @@ fn aabb3f_expand(b: aabb3f, p: vec3f) -> (r: aabb3f)
 // aabb3f_from_points is the smallest box that contains every point of a
 // (NaN components are ignored). Its corners are in order, or both NaN
 // where every point's component is. That each point is inside is not
-// stated: the checker does not track the contents of f32 arrays.
+// stated.
 fn aabb3f_from_points(a: &arr(vec3f, n)) -> (r: aabb3f)
   requires n > 0
   ensures r.lo.x <= r.hi.x || is_nan(r.lo.x) && is_nan(r.hi.x)

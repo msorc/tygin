@@ -138,7 +138,7 @@ fn vec3_add_contract(a: vec3, b: vec3) -> (r: vec3)
 ```
 
 Nothing is required of the inputs, so the functions take values the
-checker knows nothing about (array elements, results of `sin`), and a
+checker knows nothing about (results of `sin`, a file's contents), and a
 caller that knows its inputs are finite gets the plain equation: a sum
 of finite floats is never NaN.
 

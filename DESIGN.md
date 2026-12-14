@@ -283,7 +283,8 @@ clauses. The range is not a fact about whole contents (a quantifier
 over every index on each array would slow every proof), so a lemma's
 `arr(Color)` is just an int array. Strings and enums with payloads are
 untracked as array *elements* (fresh per read): there is no term that
-stands for their value. Floats have one (below, "Float arrays").
+stands for their value. Floats and extern structs have one (below, "Float
+arrays", "Arrays of structs").
 
 An array *inside* a payload is another matter: a payload never changes
 in place (a borrowed `match` binds its parts read-only, an owned one
@@ -700,10 +701,10 @@ that take it and give it back (linearity makes that an in-place update),
 and bounds for what the elements must support. The library is checked
 like user code, so its specs are proved, not trusted. What a generic
 signature can say is limited by the type system: sizes always;
-contents only where they are tracked, that is for int, bool and
-simple-enum arrays. A generic may still state contents: in each instance, a
+contents only where they are tracked, that is for int, bool, float,
+extern struct and simple-enum arrays. A generic may still state contents: in each instance, a
 conjunct of a contract, record invariant, loop invariant or assert
-that names contents not tracked there (an `arr(T, c)` at `T = float`
+that names contents not tracked there (an `arr(T, c)` at `T = text`
 or at an archetype, a float, an archetype value) is dropped, neither
 proved nor assumed (`check/opaque.go`). Dropping is sound because a
 clause about untracked contents could not have been used by the body
@@ -1745,6 +1746,37 @@ on a sort, so it needed no change. Three things did:
 A generic whose own contents clauses say `==` was accepted at `T = float`
 while those clauses were dropped there. They are now checked, and fail for
 NaN, with a note that names `same_value`.
+
+**Arrays of structs.** An element of an `arr(vec3, n)` is one value of a
+solver datatype made per struct, flat: a constructor and a selector for
+each int, bool and float, `pos.x` for a nested one
+(`static/struct.go`, `check/structarr.go`). The other encoding, an array
+per field, needs no datatype and would have let the fields be independent
+slots. It proves correct loops as well, but a loop that mixes up two
+fields had no answer in 10 s where the datatype gives a counterexample in
+0.03 s; and a contents term per array is what every other part of the
+checker expects. Outside arrays a struct stays a set of indices and
+slots; a read selects the fields, a store constructs the value.
+
+The risk is in the writes. For other scalars `a[i] = v` is the only write
+of an element; a struct element also changes by `a[i].x = v`, `a[i].pos.x =
+v` and by a call that borrows it, `f(a[i])`. Arrays of rows have the same
+kinds, so structs use their machinery (`storeIntoRow`, `havocRows`, the
+"deep" writes of the write analysis) instead of one of their own. A place
+in a record that is itself an element (`ms[0].pts[0].x = v`) changes
+nothing that outlives the statement, but may break that record's
+invariant, which is proved again on a stand-in. Rows lacked that proof:
+`gs[0].cells[0][0] = 2` was accepted against an invariant about that
+entry until this was written.
+
+A struct with a `str`, or with an int inside a nested struct, has parts
+without a term. Tracking the rest would make `same_value(a[0], a[1])` hold
+for structs that differ, so their arrays are not tracked at all.
+
+`==` on two structs stays out of contracts. It would have to be the
+fieldwise IEEE `==` that the program computes, so false for NaN, and in a
+generic contract it would turn clauses that were dropped for a struct
+(`m.keys[i] == k` for a struct key) into new obligations.
 
 **Relevance filtering** (`relevance.go`). The facts about rounding grow
 with the square of the roundings in a query: each result against every

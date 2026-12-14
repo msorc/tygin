@@ -1,0 +1,10 @@
+// expect: 'a[0].x' has no static value: the elements of 'a' are not tracked
+// A str has no static value, so neither has a struct that holds one.
+extern struct tag {
+  name: str,
+  x: float,
+}
+fn f(a: &arr(tag, n))
+  requires n > 0 && a[0].x == 1.0
+{
+}

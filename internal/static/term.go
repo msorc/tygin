@@ -43,6 +43,12 @@ func (s Sort) String() string {
 	case SArrF32:
 		return "arr(f32)"
 	}
+	if s.IsStruct() {
+		return s.StructName()
+	}
+	if s.IsStructArray() {
+		return "arr(" + s.StructName() + ")"
+	}
 	return "int"
 }
 
@@ -63,6 +69,12 @@ func (s Sort) smt() string {
 	case SArrFloat, SArrF32:
 		return "(Array Int TgF)"
 	}
+	if s.IsStruct() {
+		return "TgS_" + s.info().hash
+	}
+	if s.IsStructArray() {
+		return "(Array Int TgS_" + s.info().hash + ")"
+	}
 	return "Int"
 }
 
@@ -77,6 +89,9 @@ func ArrayOf(s Sort) Sort {
 		return SArrFloat
 	case SF32:
 		return SArrF32
+	}
+	if s.IsStruct() {
+		return s + 1
 	}
 	return SArrInt
 }
@@ -93,13 +108,16 @@ func ElemOf(s Sort) Sort {
 	case SArrF32:
 		return SF32
 	}
+	if s.IsStructArray() {
+		return s - 1
+	}
 	return SInt
 }
 
 // IsArray reports whether s is a contents sort (of a one-dimensional
 // array; Is2D for an array of rows).
 func (s Sort) IsArray() bool {
-	return s == SArrInt || s == SArrBool || s.IsFloatArray()
+	return s == SArrInt || s == SArrBool || s.IsFloatArray() || s.IsStructArray()
 }
 
 // IsFloatArray reports whether s is the contents sort of an array of
@@ -179,6 +197,9 @@ func (a *App) Sort() Sort {
 	}
 	if IsWrapOp(a.Op) {
 		return SInt
+	}
+	if isStructOp(a.Op) {
+		return a.structOpSort() // struct.go
 	}
 	return SBool
 }
@@ -397,6 +418,9 @@ func (a *App) SMT() string {
 	if op == "real" {
 		return a.realSMTApp() // real.go
 	}
+	if isStructOp(op) {
+		op = a.structOpSMT() // struct.go
+	}
 	parts := make([]string, len(a.Args))
 	for i, x := range a.Args {
 		parts[i] = x.SMT()
@@ -522,6 +546,10 @@ func (a *App) String() string {
 		return "[" + a.Args[0].String() + ", ...]"
 	case "b2i":
 		return a.Args[0].String() // the same value, read as an int (b2i.go)
+	case "=":
+		if s := a.Args[0].Sort(); IsFloatSort(s) || s.IsStruct() {
+			return "same_value(" + a.Args[0].String() + ", " + a.Args[1].String() + ")" // '==' of floats is f==
+		}
 	}
 	if IsWrapOp(a.Op) {
 		return a.Op + "(" + a.Args[0].String() + ")"
@@ -531,6 +559,9 @@ func (a *App) String() string {
 	}
 	if a.Op == "real" {
 		return "real(" + a.Args[0].String() + ")"
+	}
+	if isStructOp(a.Op) {
+		return a.structOpString() // struct.go
 	}
 	op := a.Op
 	if s, ok := surface[op]; ok {
@@ -815,6 +846,12 @@ func rebuild(op string, args []Term) Term {
 	}
 	if op == "real" {
 		return Real(args[0])
+	}
+	if strings.HasPrefix(op, getStruct) {
+		return Field(args[0], fieldNum(op)) // struct.go
+	}
+	if strings.HasPrefix(op, mkStruct) {
+		return &App{Op: op, Args: args}
 	}
 	if len(args) == 2 {
 		return Bin(op, args[0], args[1])

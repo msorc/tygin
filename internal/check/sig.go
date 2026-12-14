@@ -61,6 +61,9 @@ type sym struct {
 	rows, grid bool
 	// tup: the parts of a tuple, named t.0, t.1 (tuples.go).
 	tup []sym
+	// whole: the value of an extern struct, as arrays store it
+	// (structarr.go: only where a whole struct may stand).
+	whole static.Term
 	// variants: a payload field name that several variants of an enum
 	// declare, so 'c.f' must name one: 'c.V.f' (payloadSyms).
 	variants []string
@@ -94,6 +97,17 @@ type lookupFn func(name string) (sym, bool)
 
 // implicitFn introduces an unbound name of the given sort.
 type implicitFn func(name string, pos diag.Pos, s static.Sort) static.Term
+
+// convElem converts a[i], which may be a whole struct (structarr.go).
+func convElem(e *syntax.IndexE, look lookupFn, implicit implicitFn) static.Term {
+	arr := conv(e.Arr, look, implicit)
+	if !arr.Sort().IsArray() && !arr.Sort().Is2D() {
+		errf(e.Arr.Info().Pos, "only arrays of int, bool, float, an extern struct or a simple enum can be indexed in a static expression")
+	}
+	i := coerceTo(conv(e.Idx, look, implicit), static.SInt, look)
+	wantSort(e.Idx, i, static.SInt)
+	return static.Select(arr, i)
+}
 
 // convAt is conv for a position that expects sort s, so that an
 // unbound name there is introduced with that sort.
@@ -248,6 +262,9 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 		if t, ok := tupPartStatic(e, look); ok {
 			return t // t.0: a part of a tuple (tuples.go)
 		}
+		if t, ok := convElemField(e, look, implicit); ok {
+			return t // p[k].x: a field of an array's element (structarr.go)
+		}
 		// p.items: the contents of an array inside a record.
 		if f, ok := convField(e, look, false); ok {
 			if f.term != nil {
@@ -289,22 +306,20 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 		}
 		errf(e.Pos, "in a static expression, '.%s' names an index of an enum or record variable, like 'cur.n' for 'cur: list(n)'", e.Field)
 	case *syntax.IndexE:
-		arr := conv(e.Arr, look, implicit)
-		if !arr.Sort().IsArray() && !arr.Sort().Is2D() {
-			errf(e.Arr.Info().Pos, "only arrays of int, bool, float or a simple enum can be indexed in a static expression")
+		t := convElem(e, look, implicit)
+		if t.Sort().IsStruct() {
+			wholeStruct(e, t.Sort()) // structarr.go
 		}
-		i := coerceTo(conv(e.Idx, look, implicit), static.SInt, look)
-		wantSort(e.Idx, i, static.SInt)
-		return static.Select(arr, i)
+		return t
 	case *syntax.UpdE:
 		arr := conv(e.Arr, look, implicit)
 		if !arr.Sort().IsArray() {
-			errf(e.Arr.Info().Pos, "only the contents of an int, bool, float or simple-enum array can be updated with [i := v]")
+			errf(e.Arr.Info().Pos, "only the contents of an int, bool, float, struct or simple-enum array can be updated with [i := v]")
 		}
 		i := coerceTo(conv(e.Idx, look, implicit), static.SInt, look)
 		wantSort(e.Idx, i, static.SInt)
-		v := coerceTo(conv(e.Val, look, implicit), static.ElemOf(arr.Sort()), look)
-		if el := static.ElemOf(arr.Sort()); v.Sort() != el && (static.IsFloatSort(el) || static.IsFloatSort(v.Sort())) {
+		v := coerceTo(convWhole(e.Val, look, implicit), static.ElemOf(arr.Sort()), look)
+		if el := static.ElemOf(arr.Sort()); v.Sort() != el && (el.IsStruct() || v.Sort().IsStruct() || static.IsFloatSort(el) || static.IsFloatSort(v.Sort())) {
 			errf(e.Val.Info().Pos, "the elements of '%s' are of type %s, and this value is of type %s", srcText(e.Arr), el, v.Sort())
 		} else {
 			wantSort(e.Val, v, el)
@@ -1209,8 +1224,9 @@ func (c *checker) elabParam(s *Sig, d *syntax.FnDecl, p syntax.Param, names map[
 	}
 	ps := ParamSig{Name: p.Name, Ty: et, Borrow: borrow}
 	// A two-dimensional array (rows.go) changes by writes into its rows
-	// too, which keep its rows' lengths (the caller assumes keepLens).
-	if a, ok := et.(TyArr); ok && borrow && a.Data != nil && (c.writesData(d, len(s.Params)) || a.Data.Sort().Is2D() && c.writes(d, len(s.Params))) {
+	// too, which keep its rows' lengths (the caller assumes keepLens), and
+	// an array of structs by writes into its elements (structarr.go).
+	if a, ok := et.(TyArr); ok && borrow && a.Data != nil && (c.writesData(d, len(s.Params)) || writtenInside(a.Data.Sort()) && c.writes(d, len(s.Params))) {
 		ps.Post = c.freshVar(p.Name, a.Data.Sort())
 		if v, ok := a.Data.(*static.Var); ok {
 			v.Display = "old(" + p.Name + ")" // so messages tell it from the final contents

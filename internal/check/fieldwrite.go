@@ -79,6 +79,7 @@ func (fs *fstate) assignField(s *syntax.AssignFieldS) {
 	}
 	_, elem := fe.X.(*syntax.IndexE)
 	if !elem && fs.writeFloatSlot(fe, fd, vt, s) { // floatslot.go
+		fs.assignElemField(fe, vt, s.Pos) // structarr.go
 		if root != nil {
 			fs.wrote = append(fs.wrote, root)
 		}
@@ -157,6 +158,7 @@ func (fs *fstate) assignField(s *syntax.AssignFieldS) {
 	if local && len(params) > 0 {
 		root.ty = TyRec{r.Name, idx, r.Copy}
 	}
+	fs.assignElemField(fe, vt, s.Pos) // structarr.go
 	if root != nil {
 		fs.wrote = append(fs.wrote, root)
 	}

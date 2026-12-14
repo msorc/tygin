@@ -51,8 +51,9 @@ type TyData struct{ Idx, Len static.Term }
 func (TyData) isTy() {}
 
 // dataSort reports the sort of an array's contents, if they are tracked:
-// int, bool and float arrays, texts (bytes), and arrays of simple enums,
-// whose contents are their tags (ints; each read assumes the tag range).
+// int, bool and float arrays, texts (bytes), arrays of simple enums, whose
+// contents are their tags (ints; each read assumes the tag range), and
+// arrays of extern structs (structarr.go).
 func (c *checker) dataSort(el Elem) (static.Sort, bool) {
 	switch el.Kind {
 	case syntax.RInt, syntax.RByte, syntax.RU64, syntax.RI128: // a text's bytes are ints in 0..255
@@ -63,6 +64,10 @@ func (c *checker) dataSort(el Elem) (static.Sort, bool) {
 		return static.SArrFloat, true
 	case syntax.RF32:
 		return static.SArrF32, true
+	case syntax.RRec:
+		if s, ok := c.structSort(el.Name); ok {
+			return static.ArrayOf(s), true // structarr.go
+		}
 	case syntax.REnum:
 		if c.tagElem(el.Name) {
 			return static.SArrInt, true

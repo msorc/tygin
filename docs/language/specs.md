@@ -44,7 +44,9 @@ compares elements with variants (`a[i] == Red`). In a lemma or spec fn
 an `arr(Color)` is just an int array: nothing says its elements are in
 the tag range (state it in a `requires` if a proof needs it); in code,
 every read knows the range. Arrays of floats have contents too
-([Float arrays](floats.md#float-arrays)). Arrays of `str`, records and enums with
+([Float arrays](floats.md#float-arrays)), and so have arrays of extern
+structs, whose contracts name fields, `p[k].x`
+([Calling C](ffi.md#arrays-of-extern-structs)). Arrays of `str`, records and enums with
 payloads have no tracked contents: each read is *some* value of the
 element type.
 
@@ -610,7 +612,7 @@ block only there. `reveal` of a spec fn that is not opaque is an error.
 
 ## Limits
 
-- Contents are tracked for `int`, `bool`, float and simple-enum arrays
+- Contents are tracked for `int`, `bool`, float, extern struct and simple-enum arrays
   only (not `str`, record, text or payload-enum arrays).
 - Lemma and axiom parameters are contents, not arrays: a lemma cannot
   take a `str` or payload-enum array, or one with a length; pass `n`
