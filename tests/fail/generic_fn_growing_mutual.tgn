@@ -1,0 +1,22 @@
+// expect: needs itself at ever larger types
+// Through another function, and two ways at once.
+fn f[T: Copy](x: T, n: nat)
+  decreases n, 0
+{
+  if n > 0 {
+    g(x, n - 1);
+  }
+}
+
+fn g[T: Copy](x: T, n: nat)
+  decreases n, 1
+{
+  if n > 0 {
+    f(Some(x), n - 1);
+    f(Just(x), n - 1);
+  }
+}
+
+fn main() {
+  f(1, 3);
+}

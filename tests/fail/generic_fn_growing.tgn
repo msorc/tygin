@@ -1,0 +1,12 @@
+// expect: 'f' needs itself at ever larger types
+// f[T] calls f[option[T]], which calls f[option[option[T]]], and so on:
+// 'n' ends the calls at run time, but every instance is compiled.
+fn f[T: Copy](x: T, n: nat) -> int
+  decreases n
+{
+  if n == 0 { 0 } else { f(Some(x), n - 1) }
+}
+
+fn main() {
+  println(f(1, 3));
+}

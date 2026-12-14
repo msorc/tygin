@@ -1,0 +1,27 @@
+// expect: needs itself at ever larger types
+// The impl for option[T] calls the one for option[option[T]].
+trait Depth {
+  fn depth(x: &Self, n: nat) -> int
+}
+
+impl Depth for int {
+  fn depth(x: int, n: nat) -> int = 0
+}
+
+impl[T: Depth + Copy] Depth for option[T] {
+  fn depth(x: &option[T], n: nat) -> int
+    decreases n
+  {
+    if n == 0 {
+      0
+    } else {
+      let y: option[option[T]] = None;
+      depth(y, n - 1)
+    }
+  }
+}
+
+fn main() {
+  let o = Some(1);
+  println(depth(o, 2));
+}

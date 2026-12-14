@@ -3,6 +3,7 @@ package check
 import (
 	"fmt"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -356,7 +357,7 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 	// its archetype instance is queued like any instance.
 	for _, d := range prog.Decls {
 		if g := c.generics[d.Name]; g != nil && g.decl == d && bounded(d) {
-			guard(func() { c.instantiateAs(g, c.archetypes(g), d.Pos, true) })
+			guard(func() { c.instantiateAs(g, c.archetypes(g), d.Pos, nil, true) })
 		}
 	}
 	// So are default methods and generic impls (traits.go).
@@ -429,7 +430,13 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 			}
 		}
 	}
+	// The instances of a generic that grows without end (generic.go) repeat
+	// its errors, up to hundreds of times: one at each place is enough.
+	grows := slices.ContainsFunc(inst, func(f found) bool { return strings.HasSuffix(f.err.Msg, growingMsg) })
 	for _, f := range inst {
+		if grows && hasDiag(errs, f.err) {
+			continue
+		}
 		if f.arch || !archSeen[errKey(f.err)] {
 			errs = append(errs, f.err)
 		}

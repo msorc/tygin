@@ -389,7 +389,7 @@ func (c *checker) checkDefaults(guard func(func())) {
 				d.TypeParams = []syntax.StaticParam{{Name: selfParam, Sort: "type", Pos: dm.Pos, Bounds: []string{name}}}
 				d.For = &syntax.TNamed{Pos: dm.Pos, Name: selfParam} // checked like an impl's method
 				g := &generic{d, -1}
-				c.instantiateAs(g, c.archetypes(g), dm.Pos, true)
+				c.instantiateAs(g, c.archetypes(g), dm.Pos, nil, true)
 			})
 		}
 	}
@@ -588,8 +588,8 @@ func (fs *fstate) implFits(sig *Sig) {
 // traitImpl is the impl method that a call of the trait method template
 // d with Self = self dispatches to, or nil when Self is an archetype
 // (the call then uses the trait's contract). A generic impl that covers
-// Self is instantiated for it (genimpl.go); pos is the call.
-func (c *checker) traitImpl(d *syntax.FnDecl, self syntax.TypeExpr, pos diag.Pos) *Sig {
+// Self is instantiated for it (genimpl.go); pos is the call, in the body of from.
+func (c *checker) traitImpl(d *syntax.FnDecl, self syntax.TypeExpr, pos diag.Pos, from *Sig) *Sig {
 	key := implKey(self)
 	if isArch(key) {
 		return nil
@@ -597,7 +597,7 @@ func (c *checker) traitImpl(d *syntax.FnDecl, self syntax.TypeExpr, pos diag.Pos
 	im := c.impls[d.Trait][key]
 	if im == nil || im.fns[d.Name] == nil {
 		if gi, targs := c.genImplFor(d.Trait, self); gi != nil {
-			return c.implInstance(gi, d.Name, targs, pos, false)
+			return c.implInstance(gi, d.Name, targs, pos, from, false)
 		}
 		return nil
 	}

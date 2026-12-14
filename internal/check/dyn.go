@@ -170,7 +170,7 @@ func (c *checker) dynLayout(tr string, pos diag.Pos) []dynEntry {
 	var out []dynEntry
 	for _, t := range c.dynTraits(tr) {
 		for _, m := range c.traits[t].decl.Methods {
-			sig := c.instantiate(c.generics[m.Name], []syntax.TypeExpr{self}, pos)
+			sig := c.instantiate(c.generics[m.Name], []syntax.TypeExpr{self}, pos, nil)
 			e := dynEntry{trait: t, method: m.Name, m: syntax.DynMethod{Name: m.Name, Ret: rtOf(sig.RetTy), Consume: !sig.Params[0].Borrow}}
 			for _, p := range sig.Params[1:] {
 				rt := rtOf(p.Ty)
@@ -242,7 +242,7 @@ func (fs *fstate) dynPack(e *syntax.CallE, tr string) Ty {
 	layout := fs.c.dynLayout(tr, e.Pos)
 	p := &syntax.DynPack{Trait: tr, Key: syntax.TypeString(te), Value: rtOf(t)}
 	for _, en := range layout {
-		s := fs.c.traitImpl(fs.c.traits[en.trait].methods[en.method], te, e.Pos)
+		s := fs.c.traitImpl(fs.c.traits[en.trait].methods[en.method], te, e.Pos, fs.sig)
 		cname := ""
 		if s != nil {
 			cname = s.Decl.CName

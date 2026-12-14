@@ -245,7 +245,7 @@ func (c *checker) genImplBounds(gi *genImpl, targs []syntax.TypeExpr) (bool, str
 // for the type arguments targs, creating and queueing it the first
 // time. root makes the instance that checks the impl on its own (with
 // archetypes), whose errors are the declaration's own.
-func (c *checker) implInstance(gi *genImpl, full string, targs []syntax.TypeExpr, pos diag.Pos, root bool) *Sig {
+func (c *checker) implInstance(gi *genImpl, full string, targs []syntax.TypeExpr, pos diag.Pos, from *Sig, root bool) *Sig {
 	sub := map[string]syntax.TypeExpr{}
 	for i, tp := range gi.params {
 		sub[tp.Name] = targs[i]
@@ -259,6 +259,7 @@ func (c *checker) implInstance(gi *genImpl, full string, targs []syntax.TypeExpr
 		return s
 	}
 	g := gi.fns[full]
+	growing(g.decl, name, from, pos)
 	d := syntax.Instantiate(g.decl, sub)
 	d.Name = name
 	h := fnv.New32a()
@@ -272,6 +273,7 @@ func (c *checker) implInstance(gi *genImpl, full string, targs []syntax.TypeExpr
 	}
 	sig := c.elabSig(d, g.index)
 	sig.Arch, sig.ArchRoot = isArch(key), root
+	sig.from, sig.gen = from, g.decl
 	if !gi.defaults[full] { // a default copy has the trait's contract
 		t := c.traits[gi.trait].methods[full]
 		spec := syntax.Instantiate(t, map[string]syntax.TypeExpr{selfParam: self})
@@ -309,7 +311,7 @@ func (c *checker) checkGenericImpls(guard func(func())) {
 				c.needSupers(def, self, gi.pos)
 				for _, m := range sortedMethods(def) {
 					if gi.fns[m] != nil {
-						c.implInstance(gi, m, targs, gi.pos, true)
+						c.implInstance(gi, m, targs, gi.pos, nil, true)
 					}
 				}
 			})

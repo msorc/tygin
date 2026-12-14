@@ -329,6 +329,9 @@ at another is dropped at the scalar, so a generic may state
   `arr(T, n)` or a function type mentioning `T` (`fn(T, T) -> bool`;
   such arguments are inferred last, see [Function values](functions.md#generics)).
   Two arguments that disagree are an error: "would be both int and bool".
+- A generic function, impl or lemma cannot call itself at ever larger
+  types (`f(Some(x), n - 1)` in `f[T]`): every instance is compiled, so
+  there would be no end of them, whatever the program does at run time.
 - A generic function is a value only as an instance: `max[T = int]`.
 - When nothing determines one, pass it: `f[T = bool](...)`.
 - A type argument is a plain type without indices: `int`, `nat`, a

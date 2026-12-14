@@ -312,15 +312,16 @@ func (c *checker) bindTypeArgs(pt syntax.TypeExpr, got Ty, isTP map[string]bool,
 }
 
 // instantiate returns the signature of gen applied to targs, creating
-// and queueing the instance the first time.
-func (c *checker) instantiate(g *generic, targs []syntax.TypeExpr, pos diag.Pos) (sig *Sig) {
-	return c.instantiateAs(g, targs, pos, false)
+// and queueing the instance the first time. from is the function whose
+// body needs it (nil: none).
+func (c *checker) instantiate(g *generic, targs []syntax.TypeExpr, pos diag.Pos, from *Sig) (sig *Sig) {
+	return c.instantiateAs(g, targs, pos, from, false)
 }
 
 // instantiateAs is instantiate; root makes the instance that checks a
 // bounded generic against its bounds (bounds.go), whose errors are the
 // declaration's own.
-func (c *checker) instantiateAs(g *generic, targs []syntax.TypeExpr, pos diag.Pos, root bool) (sig *Sig) {
+func (c *checker) instantiateAs(g *generic, targs []syntax.TypeExpr, pos diag.Pos, from *Sig, root bool) (sig *Sig) {
 	names := make([]string, len(targs))
 	sub := map[string]syntax.TypeExpr{}
 	arch := false
@@ -335,6 +336,7 @@ func (c *checker) instantiateAs(g *generic, targs []syntax.TypeExpr, pos diag.Po
 	if s, ok := c.insts[key]; ok {
 		return s
 	}
+	growing(g.decl, key, from, pos)
 	d := syntax.Instantiate(g.decl, sub)
 	d.Name = key
 	// Named from the key, so the C output does not depend on the order
@@ -350,6 +352,7 @@ func (c *checker) instantiateAs(g *generic, targs []syntax.TypeExpr, pos diag.Po
 	}
 	sig = c.elabSig(d, g.index)
 	sig.Arch, sig.ArchRoot = arch, root
+	sig.from, sig.gen = from, g.decl
 	// Indices flow through T: the instance states which inputs its
 	// results are, before its own 'ensures' (see passthru.go).
 	if pt := c.passThrough(g, sig); len(pt) > 0 {
@@ -361,6 +364,40 @@ func (c *checker) instantiateAs(g *generic, targs []syntax.TypeExpr, pos diag.Po
 	c.sigs[key] = sig
 	c.pending = append(c.pending, sig)
 	return sig
+}
+
+// maxGrowth is how many times a generic may need a larger instance of
+// itself. In a generic that is checked per instance nothing ends such a
+// chain but a trait whose impls differ, and then each step needs a type of
+// its own.
+const maxGrowth = 8
+
+// growing rejects the instance name of the generic d, needed at pos by
+// from, when it ends a chain of ever larger instances of d: 'f(Some(x))'
+// in f[T] needs f[option[T]], which needs f[option[option[T]]], and so on
+// without end, whatever the program does at run time.
+func growing(d *syntax.FnDecl, name string, from *Sig, pos diag.Pos) {
+	size := typeSize(name)
+	n := 0
+	for s := from; s != nil; s = s.from {
+		if s.gen == d && typeSize(s.Decl.Name) < size {
+			size = typeSize(s.Decl.Name)
+			n++
+		}
+	}
+	if n < maxGrowth {
+		return
+	}
+	throw(diag.Errorf(pos, "'%s' "+growingMsg, d.Name).
+		Note("each instance of a generic is compiled on its own, so calling it at a type that holds its own type parameter, like 'option[T]' in a function of T, never ends").
+		Note("call it at the same types, or keep the growing part in a value: a recursive enum or an array"))
+}
+
+const growingMsg = "needs itself at ever larger types"
+
+// typeSize counts the types written in an instance's name.
+func typeSize(name string) int {
+	return strings.Count(name, "[") + strings.Count(name, "(") + strings.Count(name, ",")
 }
 
 // inInstance adds the instance to an error raised while elaborating or
@@ -529,12 +566,12 @@ func (fs *fstate) genericCall(e *syntax.CallE, g *generic, argTy func(i int, bor
 	if d.Trait != "" {
 		// A trait method: the impl for Self (traits.go), unless Self is
 		// an archetype, which knows only the trait's contract.
-		if s := fs.c.traitImpl(d, list[0], e.Pos); s != nil {
+		if s := fs.c.traitImpl(d, list[0], e.Pos, fs.sig); s != nil {
 			e.CName = s.Decl.CName
 			return s, tys
 		}
 	}
-	sig := fs.c.instantiate(g, list, e.Pos)
+	sig := fs.c.instantiate(g, list, e.Pos, fs.sig)
 	e.CName = sig.Decl.CName
 	if tr, ok := dynTrait(list[0]); ok && d.Trait != "" {
 		fs.dynCall(e, d, tr) // dyn.go: through the object's table

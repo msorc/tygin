@@ -735,7 +735,7 @@ func (fs *fstate) closureSig(e *syntax.ClosureE, t TyFn) *Sig {
 	}
 	cd := &syntax.FnDecl{Pos: e.Pos, Kind: syntax.KFn, Name: closureName, Body: e.Body,
 		Owner: fs.sig.Decl.Owner, Checked: fs.sig.Decl.Checked, Trusted: fs.sig.Decl.Trusted}
-	cs := &Sig{Decl: cd, Index: fs.sig.Index, Statics: statics, Names: map[string]*static.Var{},
+	cs := &Sig{Decl: cd, from: fs.sig, Index: fs.sig.Index, Statics: statics, Names: map[string]*static.Var{},
 		RetVars: ts.RetVars, Dec: fs.sig.Dec}
 	for k, v := range fs.sig.Names {
 		cs.Names[k] = v

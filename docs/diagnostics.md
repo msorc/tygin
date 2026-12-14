@@ -416,6 +416,7 @@ error: the impl of 'inv' may require more than trait 'Inv' allows
 | `two operators fit 'p[int] + p[int]'` | A generic function's operator and another one both take these operands: call one by name, or remove a line (`operator_generic_two.tgn`) |
 | `extern struct 'box[T]' needs a copyable T` | A struct is copied as a whole: write the bound with `Copy`, `[T: Eq + Copy]` (`struct_generic_copy.tgn`) |
 | `cannot infer type parameter 'T' of 'id' from the fields` | No field says what `T` is and no type is expected there: write `id[T = node] { .. }`, or annotate (`struct_generic_infer.tgn`) |
+| `'f' needs itself at ever larger types` | A generic function, impl or lemma calls itself at a type that holds its own parameter (`f(Some(x), n - 1)` in `f[T]`); each instance is compiled, so this never ends, whatever `n` is. Call it at the same types, or put the growing part in a recursive enum or an array (`generic_fn_growing.tgn`) |
 | `generic type 'tree' contains itself`, `needs ever larger types` | Refer to the other value by a handle or an index, or put the recursive part in an enum (`generic_type_recursive.tgn`, `generic_type_growing.tgn`) |
 | `'p + p' on extern structs works in code only` | Contracts and proofs name the fields: `r.x == a.x + b.x` (`operator_assert.tgn`) |
 | `this '+' calls 'add', the function it is written in` | The recursion hides in the operator: compute the fields, or write the call by name (`operator_recursion.tgn`) |

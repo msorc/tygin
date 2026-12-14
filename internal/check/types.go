@@ -729,6 +729,10 @@ type Sig struct {
 	// (bounds.go); it is checked but never compiled. ArchRoot: the
 	// instance that checks a bounded generic against its bounds.
 	Arch, ArchRoot bool
+	// from is the function whose body first needed this instance, and gen
+	// the generic it is an instance of (growing, generic.go).
+	from *Sig
+	gen  *syntax.FnDecl
 	// Partial: some 'requires', 'ensures' or 'decreases' clause had an
 	// error and was left out (nil: none). See partialSig.
 	Partial *partialSig

@@ -632,7 +632,7 @@ func (fs *fstate) fnInstanceValue(e *syntax.CallE, g *generic) Ty {
 	}
 	fs.c.checkBounds(g.decl, list, e.Pos)
 	if g.decl.Trait != "" {
-		if s := fs.c.traitImpl(g.decl, list[0], e.Pos); s != nil { // traits.go
+		if s := fs.c.traitImpl(g.decl, list[0], e.Pos, fs.sig); s != nil { // traits.go
 			e.CName = s.Decl.CName
 			e.FnValue = true
 			return fs.fnRef(s.Decl.Name, e.Pos, s)
@@ -642,7 +642,7 @@ func (fs *fstate) fnInstanceValue(e *syntax.CallE, g *generic) Ty {
 		throw(diag.Errorf(e.Pos, "'%s' on 'dyn %s' cannot be a function value", e.Name, tr).
 			Note("call it directly: '%s(x)' with x a 'dyn %s' (or '&dyn %s')", e.Name, tr, tr))
 	}
-	sig := fs.c.instantiate(g, list, e.Pos)
+	sig := fs.c.instantiate(g, list, e.Pos, fs.sig)
 	e.CName = sig.Decl.CName
 	e.FnValue = true
 	return fs.fnRef(sig.Decl.Name, e.Pos, sig)

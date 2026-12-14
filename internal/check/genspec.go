@@ -293,7 +293,7 @@ func (fs *fstate) lemmaInstance(e *syntax.CallE, g *generic) *Sig {
 	for i, s := range sorts {
 		targs[i] = sortType(s)
 	}
-	sig := fs.c.instantiate(g, targs, e.Pos)
+	sig := fs.c.instantiate(g, targs, e.Pos, fs.sig)
 	e.CName = sig.Decl.CName
 	return sig
 }

@@ -1616,6 +1616,13 @@ whatever `T` is. Decisions:
 - Generic types that contain themselves, or need ever larger instances
   (`a[T] { x: id[a[b[T]]] }`), are found on the templates
   (`checkGenericCycles`), before an instance would recurse for ever.
+- A generic function has the same problem (`f(Some(x), n - 1)` in `f[T]`),
+  but what it calls is known only when an instance is checked, after
+  inference and the choice of impls. So each instance remembers the
+  function that first needed it, and one that ends a chain of 8 ever
+  larger instances of the same generic is refused (`growing`,
+  generic.go). Only ancestors count: nesting a type deeply from outside
+  (`wrap(wrap(..))`) is no chain.
 
 **Operators on extern structs.** `operator + = vec3_add` makes `a + b`
 a call, and nothing else: `fs.operator` types the operands, finds the
