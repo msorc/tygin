@@ -1,0 +1,2 @@
+// expect: possible division by zero
+fn f(b: i128) -> i128 = 7 % b

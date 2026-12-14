@@ -188,7 +188,10 @@ Two built-ins per type make intent explicit:
 
 (and `to_u16`, `wrap_i32`, ... for the others). `arr_new` takes its
 element type from the annotation (`let d: arr(u8, 5) = ...`) or from
-`arr_new[T = u8](5, 0)`. There is no `u64`: `int` is the 64-bit type.
+`arr_new[T = u8](5, 0)`. For all 64
+unsigned bits there is [`u64`](../language/overflow.md#u64-unsigned-64-bit-integers),
+and for products too large for an int
+[`i128`](../language/overflow.md#i128-signed-128-bit-integers).
 
 A plain `var` set from a `u8` is a `u8` too: `var m = d[0];` keeps its
 range through a loop without an invariant (each assignment must fit),

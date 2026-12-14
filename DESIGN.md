@@ -141,13 +141,32 @@ source ─▶ load   (file and its imports ─▶ one program)
   instead of opaque values. Bit operators reuse the int encodings (the
   operands are non-negative, so two's complement on infinitely many
   bits is the u64 operation; `~x` is `2^64 - 1 - x` and `>>` is the
-  logical shift, `div` by `2^k`); constants above int64 are `BigC`
-  terms with overflow-free folding. `u64(e)` is
+  logical shift, `div` by `2^k`); constants outside int64 are `BigC`
+  terms (a decimal of any size) with overflow-free folding. `u64(e)` is
   `TU64{Idx}` like `int(e)`: the value is the term, and the range fact
   is a hypothesis/ensures like any `u64` parameter's. `parse_u64`
   accepts digits only (no sign: a u64 has none, and `+` would be the one
   odd sign to allow); `to_float` of a u64 is the same SMT rounding of the
   integer as for an int, since the term is an int of sort `SInt`.
+- **`i128`** (`TyI128`, C `__int128`) is a third value kind, built like
+  `u64`: a mathematical integer in its range, separate from int, with
+  explicit conversions. It exists because exact geometry and money need
+  products of ints, and `int` cannot bound its way out: a sign test on
+  64-bit coordinates has no 64-bit form. Making `int * int` give an
+  i128, or converting silently, was rejected: the width of every
+  operation should be read off the source, and the checker already says
+  where an int is too narrow (`widenNote` then suggests the widened
+  expression). `to_i128` has nothing to prove, so the cost of using the
+  type is one word per operand. C's `__int128` is the whole
+  implementation; a 256-bit type or a bignum would need a library and,
+  with it, a different cost model, so it is not a small step from here.
+  Literals stay within 64 bits (`IntE.Val`), since a larger one is
+  readable as a product; a computed constant may be larger
+  (`IntE.Big`). The operators go through `tl_i128_add` etc., which
+  compute in `unsigned __int128`: with `overflow off` the term is
+  `wrap_i128(math)`, and signed overflow would be undefined in C. A
+  copyable closure's environment holds single words, so an i128 is
+  captured only by a linear one.
 - **Bitwise operators** keep ints mathematical: they are two's
   complement on infinitely many bits, which is int64's behavior on int64
   operands. Bit-vectors were measured and rejected: Z3's `int2bv`

@@ -28,15 +28,15 @@ import (
 type constVal struct {
 	kind string // "int", "bool", "float", "f32", "str"
 	i    *big.Int
-	u64  bool    // an int that is a u64
+	wide string  // "u64" or "i128": an int that is one
 	f    float64 // a binary32 value when kind is "f32"
 	b    bool
 	s    string
 }
 
 func (v constVal) name() string {
-	if v.u64 {
-		return "u64"
+	if v.wide != "" {
+		return v.wide
 	}
 	return v.kind
 }
@@ -183,6 +183,9 @@ func (d *constDef) literal(pos diag.Pos) syntax.Expr {
 		if v.i.IsInt64() {
 			return &syntax.IntE{Node: node, Val: v.i.Int64(), Const: n, Type: d.ty}
 		}
+		if d.ty == "i128" {
+			return &syntax.IntE{Node: node, Big: v.i.String(), Const: n, Type: d.ty}
+		}
 		return &syntax.IntE{Node: node, Val: int64(v.i.Uint64()), Wide: true, Const: n, Type: d.ty}
 	}
 	return &syntax.IntE{Node: node, Const: n}
@@ -231,7 +234,7 @@ func (c *constEnv) fit(d *constDef, v constVal) {
 			err.Note("write a float, like 2.0, or convert with to_float(...)")
 		case want == "an f32" && (v.kind == "int" || v.kind == "float"):
 			err.Note("write an f32, like 2.0f32, or convert with to_f32(...)")
-		case want != "a u64" && v.u64:
+		case want != "a u64" && want != "an i128" && v.wide != "":
 			err.Note("convert with to_int(...)")
 		}
 		throw(err)
@@ -239,7 +242,7 @@ func (c *constEnv) fit(d *constDef, v constVal) {
 	lo, hi := big.NewInt(math.MinInt64), big.NewInt(math.MaxInt64)
 	what := "an int"
 	isInt := func() {
-		if v.kind != "int" || v.u64 {
+		if v.kind != "int" || v.wide != "" {
 			mismatch(what)
 		}
 	}
@@ -251,8 +254,8 @@ func (c *constEnv) fit(d *constDef, v constVal) {
 	}
 	switch t := d.decl.Ty.(type) {
 	case nil:
-		if v.u64 {
-			what = "a u64"
+		if v.wide != "" {
+			what = aType(v.wide)
 		}
 	case *syntax.TInt:
 		indexed(t.Idx)
@@ -268,10 +271,17 @@ func (c *constEnv) fit(d *constDef, v constVal) {
 	case *syntax.TU64:
 		indexed(t.Idx)
 		what = "a u64"
-		if v.kind != "int" {
+		if v.kind != "int" || v.wide == "i128" {
 			mismatch(what)
 		}
-		v.u64 = true
+		v.wide = "u64"
+	case *syntax.TI128:
+		indexed(t.Idx)
+		what = "an i128"
+		if v.kind != "int" || v.wide == "u64" {
+			mismatch(what)
+		}
+		v.wide = "i128"
 	case *syntax.TBool:
 		indexed(t.Idx)
 		if v.kind != "bool" {
@@ -287,16 +297,25 @@ func (c *constEnv) fit(d *constDef, v constVal) {
 		}
 	default:
 		throw(diag.Errorf(t.TPos(), "a constant cannot be %s", aType(syntax.TypeString(t))).
-			Note("a constant is an int, a fixed-width int, a u64, a bool, a float, an f32 or a str; for other values write a function without parameters"))
+			Note("a constant is an int, a fixed-width int, a u64, an i128, a bool, a float, an f32 or a str; for other values write a function without parameters"))
 	}
 	if v.kind == "int" {
-		if v.u64 {
+		switch v.wide {
+		case "u64":
 			d.ty, lo, hi = "u64", big.NewInt(0), new(big.Int).SetUint64(math.MaxUint64)
+		case "i128":
+			d.ty = "i128"
+			lo, _ = static.ConstBig(static.I128Min)
+			hi, _ = static.ConstBig(static.I128Max)
 		}
 		if v.i.Cmp(lo) < 0 || v.i.Cmp(hi) > 0 {
 			err := diag.Errorf(e.Info().Pos, "the constant '%s' is %s, which is not %s: the range is %s..%s", name, v.i, what, lo, hi)
-			if d.decl.Ty == nil && v.i.IsUint64() {
-				err.Note("declare it as a u64: 'const %s: u64 = ...'", name)
+			if d.decl.Ty == nil && v.wide == "" {
+				if v.i.IsUint64() {
+					err.Note("declare it as a u64: 'const %s: u64 = ...'", name)
+				} else if v.i.BitLen() < 128 {
+					err.Note("declare it as an i128: 'const %s: i128 = ...'", name)
+				}
 			}
 			throw(err)
 		}
@@ -321,6 +340,10 @@ func aType(ty string) string {
 func (c *constEnv) eval(e syntax.Expr, wantU64 bool) constVal {
 	switch e := e.(type) {
 	case *syntax.IntE:
+		if e.Big != "" { // another constant, already in place
+			i, _ := new(big.Int).SetString(e.Big, 10)
+			return constVal{kind: "int", i: i, wide: e.Type}
+		}
 		if e.Wide {
 			return constVal{kind: "int", i: new(big.Int).SetUint64(uint64(e.Val))}
 		}
@@ -345,7 +368,10 @@ func (c *constEnv) eval(e syntax.Expr, wantU64 bool) constVal {
 			x.i = new(big.Int).Neg(x.i)
 			return x
 		case e.Op == "~" && x.kind == "int":
-			if x.i = new(big.Int).Not(x.i); wantU64 || x.u64 {
+			if x.wide == "i128" {
+				errf(e.Pos, "'~' does not apply to an i128")
+			}
+			if x.i = new(big.Int).Not(x.i); wantU64 || x.wide != "" {
 				x.i.And(x.i, new(big.Int).SetUint64(math.MaxUint64))
 			}
 			return x
@@ -370,7 +396,7 @@ func (c *constEnv) eval(e syntax.Expr, wantU64 bool) constVal {
 			Note("a constant may use constants of its file and of the files it imports, in any order"))
 	}
 	throw(diag.Errorf(e.Info().Pos, "'%s' is not known at compile time, so it cannot define a constant", srcText(e)).
-		Note("a constant is made of literals, other constants, operators, pi(), to_float, to_f32, to_int and to_u64").
+		Note("a constant is made of literals, other constants, operators, pi(), to_float, to_f32, to_int, to_u64 and to_i128").
 		Note("for a value computed at run time write a function: 'fn size() -> int = ...'"))
 	return constVal{}
 }
@@ -384,7 +410,7 @@ func (c *constEnv) call(e *syntax.CallE) (constVal, bool) {
 		return constVal{kind: "float", f: math.Pi}, true
 	}
 	switch e.Name {
-	case "to_float", "to_f32", "to_int", "to_u64":
+	case "to_float", "to_f32", "to_int", "to_u64", "to_i128":
 	default:
 		return constVal{}, false
 	}
@@ -416,9 +442,19 @@ func (c *constEnv) call(e *syntax.CallE) (constVal, bool) {
 		}
 		x = constVal{kind: "int", i: i}
 	}
-	x.u64 = e.Name == "to_u64"
-	if x.u64 && (x.i.Sign() < 0 || !x.i.IsUint64()) {
-		errf(e.Pos, "%s is not a u64: the range is 0..%d", x.i, uint64(math.MaxUint64))
+	switch from := x.wide; {
+	case e.Name == "to_u64":
+		x.wide = "u64"
+		if !x.i.IsUint64() {
+			errf(e.Pos, "%s is not a u64: the range is 0..%d", x.i, uint64(math.MaxUint64))
+		}
+	case e.Name == "to_i128":
+		x.wide = "i128"
+		if from == "" && !x.i.IsInt64() && !x.i.IsUint64() {
+			errf(e.Pos, "%s is too large for an int, and to_i128 takes one; convert the parts instead", x.i)
+		}
+	default:
+		x.wide = ""
 	}
 	return x, true
 }
@@ -447,6 +483,9 @@ func (c *constEnv) binary(e *syntax.BinE, l, r constVal) constVal {
 			err.Note("f32 and float do not mix: write the literal with the suffix f32, or convert with to_f32(...) or to_float(...)")
 		}
 		throw(err)
+	}
+	if l.kind == "int" && l.wide != r.wide && (l.wide == "i128" || r.wide == "i128") && l.wide != "" && r.wide != "" {
+		throw(diag.Errorf(e.Pos, "'%s' on %s and %s", e.Op, l.name(), r.name()).Note("convert the u64 with to_i128(...)"))
 	}
 	bad := func() constVal {
 		errf(e.Pos, "'%s' does not apply to %s in a constant", e.Op, aType(l.kind))
@@ -507,7 +546,13 @@ func (c *constEnv) binary(e *syntax.BinE, l, r constVal) constVal {
 		}
 		return finite(e, v) // an f32 is rounded twice, which + - * / survive
 	case "int":
-		v := constVal{kind: "int", i: new(big.Int), u64: l.u64 || r.u64}
+		v := constVal{kind: "int", i: new(big.Int), wide: l.wide}
+		if v.wide == "" {
+			v.wide = r.wide
+		}
+		if v.wide == "i128" && static.BitOps[e.Op] {
+			errf(e.Pos, "'%s' does not take i128 values: an i128 has no bit operators", e.Op)
+		}
 		switch e.Op {
 		case "+":
 			v.i.Add(l.i, r.i)
@@ -534,7 +579,7 @@ func (c *constEnv) binary(e *syntax.BinE, l, r constVal) constVal {
 			if !r.i.IsInt64() || r.i.Int64() < 0 || r.i.Int64() > 63 {
 				errf(e.R.Info().Pos, "the shift amount %s is out of range (0..63)", r.i)
 			}
-			if v.u64 = l.u64; e.Op == "<<" {
+			if v.wide = l.wide; e.Op == "<<" {
 				v.i.Lsh(l.i, uint(r.i.Int64()))
 			} else {
 				v.i.Rsh(l.i, uint(r.i.Int64()))

@@ -89,7 +89,7 @@ func (c *checker) untracked(e syntax.Expr, t Ty, parts []string) *diag.Error {
 		t = fd.Ty
 	}
 	switch t.(type) {
-	case TyInt, TyU64, TyBool, TyFloat:
+	case TyInt, TyU64, TyBool, TyFloat, TyI128:
 		return c.freshPart(pos, whole, whole, inField, inRec, "")
 	case TyRec:
 		return diag.Errorf(pos, "'%s' is a whole record, which has no static value", whole).

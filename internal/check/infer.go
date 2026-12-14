@@ -96,12 +96,18 @@ func (fs *fstate) annotWant(t *syntax.TypeExpr) string {
 	if _, ok := (*t).(*syntax.TU64); ok {
 		return "u64"
 	}
+	if _, ok := (*t).(*syntax.TI128); ok {
+		return "i128"
+	}
 	if a, ok := (*t).(*syntax.TArr); ok {
 		if n, ok := a.Elem.(*syntax.TNat); ok && n.Fixed != "" {
 			return "arr(" + n.Fixed + ")" // for arr_new (fixed.go)
 		}
 		if _, ok := a.Elem.(*syntax.TU64); ok {
 			return "arr(u64)"
+		}
+		if _, ok := a.Elem.(*syntax.TI128); ok {
+			return "arr(i128)"
 		}
 	}
 	if n, ok := (*t).(*syntax.TNamed); ok {
@@ -153,6 +159,8 @@ func wantOf(t Ty) string {
 		return arrWant(t.Elem) // arr_new of u8, i32, ... (fixed.go)
 	case TyU64:
 		return "u64" // a literal is a u64 there (u64.go)
+	case TyI128:
+		return "i128" // a literal is an i128 there (i128.go)
 	}
 	return ""
 }
@@ -168,8 +176,10 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 	}()
 	switch e := e.(type) {
 	case *syntax.IntE:
-		if e.Wide { // 2^63 .. 2^64 - 1: only a u64 (u64.go)
-			return TyU64{static.Big(uint64(e.Val))}
+		if v := intLit(e); e.Type == "i128" || fs.want == "i128" && e.Type != "u64" {
+			return TyI128{v} // i128.go
+		} else if e.Wide { // 2^63 .. 2^64 - 1: only a u64 (u64.go)
+			return TyU64{v}
 		}
 		if e.Type == "u64" || fs.want == "u64" && e.Val >= 0 {
 			return TyU64{static.Int(e.Val)}
@@ -233,6 +243,8 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 		var t Ty
 		if e.Op == "~" && fs.want == "u64" {
 			t = fs.inferWant(e.X, "u64") // ~0 where a u64 is expected (u64.go)
+		} else if e.Op == "-" && fs.want == "i128" && signedLiteral(e) {
+			t = fs.inferWant(e.X, "i128")
 		} else {
 			t = fs.infer(e.X)
 		}
@@ -254,13 +266,23 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 					Note("for the two's complement write wrap_u64(0 - %s); for a signed result convert first with to_int(%s)", srcText(e.X), srcText(e.X)))
 			}
 		}
+		if w, ok := t.(TyI128); ok && e.Op == "-" {
+			if fs.ghost || fs.erased > 0 {
+				return TyInt{Idx: static.Neg(w.Idx)}
+			}
+			return TyI128{fs.i128Result(e.Pos, "-", static.Neg(w.Idx), w.Idx)}
+		}
 		if e.Op == "-" {
 			i := fs.wantInt(e.X, t)
 			fs.noOverflow(e.Pos, "-", static.Neg(i), i)
 			return TyInt{Idx: static.Neg(i)}
 		}
 		if e.Op == "~" {
-			return fs.bitNot(e, t) // bits.go
+			if isI128(t) && !fs.ghost && fs.erased == 0 {
+				throw(diag.Errorf(e.Pos, "'~' does not take i128 values: an i128 has no bit operators").
+					Note("-1 - x is the same number"))
+			}
+			return fs.bitNot(e, wideAsInt(t)) // bits.go
 		}
 		return TyBool{static.Not(fs.wantBool(e.X, t))}
 	case *syntax.BinE:
@@ -411,6 +433,9 @@ func (fs *fstate) readElem(a TyArr, i static.Term, display string) Ty {
 	case syntax.RU64:
 		fs.assume(u64Range(v)) // stored as a uint64_t
 		return TyU64{v}
+	case syntax.RI128:
+		fs.assume(i128Range(v))
+		return TyI128{v}
 	case syntax.REnum:
 		t := TyEnum{a.Elem.Name, []static.Term{v}, false}
 		for _, h := range fs.c.tyInvariants(t) {
@@ -452,6 +477,8 @@ func elemIdx(v Ty) static.Term {
 	case TyInt:
 		return v.Idx
 	case TyU64:
+		return v.Idx
+	case TyI128:
 		return v.Idx
 	case TyBool:
 		return v.Idx
@@ -521,6 +548,10 @@ func (fs *fstate) elemValue(el Elem, display string) Ty {
 		v := fs.fresh(display, static.SInt)
 		fs.assume(u64Range(v))
 		return TyU64{v}
+	case syntax.RI128:
+		v := fs.fresh(display, static.SInt)
+		fs.assume(i128Range(v))
+		return TyI128{v}
 	case syntax.RFn: // a function value carries no indices
 		if f, ok := fs.c.fnWants.Load(el.Name); ok {
 			return f.(TyFn)
@@ -995,6 +1026,9 @@ func (fs *fstate) wantInt(e syntax.Expr, t Ty) static.Term {
 		if isU64(t) {
 			throw(intOfU64(e)) // u64.go
 		}
+		if isI128(t) {
+			throw(intOfI128(e)) // i128.go
+		}
 		if f, isFloat := t.(TyFloat); isFloat {
 			throw(diag.Errorf(e.Info().Pos, "expected int, found %s", floatName(f.W32)).
 				Note("floats are never indices, lengths or counts; convert with to_int(%s) (truncates toward zero)", srcText(e)))
@@ -1153,14 +1187,14 @@ func (fs *fstate) binary(e *syntax.BinE) Ty {
 		}
 	}
 	var lt, rt Ty
-	if lit := u64Literal(e.L); lit && !u64Literal(e.R) {
+	if lit := signedLiteral(e.L); lit && !signedLiteral(e.R) {
 		// A literal takes its type from the other side: 1 + x is a u64
 		// sum when x is (u64.go), and so is 0xcbf2.. ^ x.
 		rt = fs.placeArg(e.R)
 		lt = fs.inferWant(e.L, wantOf(rt))
 	} else {
 		lt = fs.placeArg(e.L)
-		if u64Literal(e.R) {
+		if signedLiteral(e.R) {
 			rt = fs.inferWant(e.R, wantOf(lt))
 		} else {
 			rt = fs.placeArg(e.R)
@@ -1176,10 +1210,14 @@ func (fs *fstate) binary(e *syntax.BinE) Ty {
 	if lf || rf {
 		return fs.floatBinary(e, lt, rt) // float.go
 	}
+	if fs.ghost || fs.erased > 0 {
+		lt, rt = wideAsInt(lt), wideAsInt(rt) // math in specifications
+	}
+	if isI128(lt) || isI128(rt) {
+		return fs.i128Binary(e, lt, rt) // i128.go
+	}
 	if isU64(lt) || isU64(rt) {
-		if fs.ghost || fs.erased > 0 {
-			lt, rt = u64AsInt(lt), u64AsInt(rt) // math in specifications
-		} else if e.Op == "<<" || e.Op == ">>" {
+		if e.Op == "<<" || e.Op == ">>" {
 			if isU64(lt) || u64Literal(e.L) {
 				return fs.u64Binary(e, lt, rt) // u64.go
 			}
@@ -1339,9 +1377,18 @@ func joinTy(c static.Term, x, y Ty) Ty {
 				return TyU64{static.Ite(c, ai, b.Idx)}
 			}
 		}
+		if b, ok := y.(TyI128); ok {
+			if ai, ok := asI128(a); ok {
+				return TyI128{static.Ite(c, ai, b.Idx)}
+			}
+		}
 	case TyU64:
 		if bi, ok := asU64(y); ok {
 			return TyU64{static.Ite(c, a.Idx, bi)}
+		}
+	case TyI128:
+		if bi, ok := asI128(y); ok {
+			return TyI128{static.Ite(c, a.Idx, bi)}
 		}
 	case TyBool:
 		if b, ok := y.(TyBool); ok {
@@ -1456,9 +1503,7 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 		t := fs.inferExpect(s.Val, fs.annotExpect(&s.Ty))
 		if s.Ty != nil {
 			fs.checkAnnot(s, t)
-			if _, ok := s.Ty.(*syntax.TU64); ok {
-				t = coerceU64(s.Val, t) // let x: u64 = 5;
-			}
+			t = coerceAnnot(s.Ty, s.Val, t) // let x: u64 = 5;
 		}
 		b := fs.letBind(s.Name, t, s.Pos, mark)
 		fs.lenientAfter(errs, b)
@@ -1710,6 +1755,14 @@ func (fs *fstate) named(name string, t Ty, mark int) Ty {
 		} else if fs.isNew(v, mark) {
 			v.Display = name
 		}
+	case TyI128:
+		if v, isVar := tt.Idx.(*static.Var); !isVar {
+			nv := fs.fresh(name, static.SInt)
+			fs.assume(static.Eq(nv, tt.Idx))
+			t = TyI128{nv}
+		} else if fs.isNew(v, mark) {
+			v.Display = name
+		}
 	case TyFloat:
 		if v, isVar := tt.Idx.(*static.Var); !isVar {
 			nv := fs.fresh(name, floatSort(tt.W32))
@@ -1832,6 +1885,12 @@ func (fs *fstate) checkAnnot(s *syntax.LetS, t Ty) {
 			want := conv(a.Idx, look, nil)
 			fs.prove(static.Eq(want, v), s.Pos, fmt.Sprintf("'%s' does not match its annotation u64(%s)", s.Name, want))
 		}
+	case *syntax.TI128:
+		v := fs.wantI128(s.Val, t)
+		if a.Idx != nil {
+			want := conv(a.Idx, look, nil)
+			fs.prove(static.Eq(want, v), s.Pos, fmt.Sprintf("'%s' does not match its annotation i128(%s)", s.Name, want))
+		}
 	case *syntax.TNamed:
 		bare := map[*static.Var]bool{}
 		want := fs.c.namedType(a, look, nil, func(display string, sort static.Sort) *static.Var {
@@ -1865,7 +1924,7 @@ func (fs *fstate) pure(e syntax.Expr) {
 		if t, ok := x.(*syntax.TryE); ok && t.Bad != nil {
 			throw(t.Bad) // try.go
 		}
-		if c, ok := x.(*syntax.CallE); ok && c.Name != "len" && c.Name != "byte_at" && c.Name != "arg_count" && c.Name != "old" && !fixedBuiltins[c.Name] && !u64Builtins[c.Name] && !static.FloatCalls[c.Name] && c.Name != "pi" && fs.c.variants[c.Name] == nil && fs.c.genVariants[c.Name] == nil && fs.c.specs[c.Name] == nil && !fs.c.isHashSpec(c.Name) {
+		if c, ok := x.(*syntax.CallE); ok && c.Name != "len" && c.Name != "byte_at" && c.Name != "arg_count" && c.Name != "old" && !fixedBuiltins[c.Name] && !u64Builtins[c.Name] && c.Name != "to_i128" && !static.FloatCalls[c.Name] && c.Name != "pi" && fs.c.variants[c.Name] == nil && fs.c.genVariants[c.Name] == nil && fs.c.specs[c.Name] == nil && !fs.c.isHashSpec(c.Name) {
 			if sig, ok := fs.c.sig(c.Name); !ok || sig.Decl.Kind == syntax.KFn {
 				if ok && sig.Decl.Extern {
 					throw(diag.Errorf(c.Pos, "the extern fn '%s' cannot be called in erased code (asserts, lemma arguments)", c.Name).

@@ -52,13 +52,13 @@ fn main() {
 ```
 
 - **Types.** A constant is an `int`, a fixed-width int (`u8`, ...), a
-  `nat`, a `u64`, a `bool`, a `float`, an `f32` or a `str`. Without
+  `nat`, a `u64`, an `i128`, a `bool`, a `float`, an `f32` or a `str`. Without
   `: T` it has the type of its value, and an int constant is used like a
-  literal: where a `u64` is expected it is one. With `: u8` the range is
-  checked. A value above `2^63 - 1` needs `: u64`.
+  literal: where a `u64` or an `i128` is expected it is one. With `: u8` the range is
+  checked. A value above `2^63 - 1` needs `: u64` or `: i128`.
 - **Values** are made of literals, other constants (in any order, not in
-  a cycle), the operators, `pi()`, `to_float`, `to_f32`, `to_int` and
-  `to_u64`. Ints are computed exactly, so only the constant itself has to
+  a cycle), the operators, `pi()`, `to_float`, `to_f32`, `to_int`,
+  `to_u64` and `to_i128`. Ints are computed exactly, so only the constant itself has to
   fit its type; floats round as they do at run time, and an infinite or
   NaN result is an error. Function calls are not allowed.
 - **Names** start with a capital letter. In a parameter type,

@@ -9,6 +9,7 @@ section for the feature you need.
 2. [Basics: functions, contracts, loops, tuples](#basics)
 3. [Types: enums, indexed enums, generics, records, function values](#types)
    - [u64](#u64)
+   - [i128](#i128)
    - [Errors: result, option and ?](#errors-result-option-and-)
 4. [Proofs: spec fn, quantifiers, old, lemmas, axioms](#proofs)
 5. [Tasks and channels](#tasks-and-channels)
@@ -26,7 +27,7 @@ Declarations (top level, any order; lemmas may only call earlier lemmas):
 | Form | Notes |
 |---|---|
 | `operator + = f` | `a + b` on extern structs is `f(a, b)` (see [Calling C](#calling-c)) |
-| `const MAX = 64`, `const SEED: u64 = 7`, `const G = -9.81f32` | constant: int, fixed width, `u64`, bool, float, f32 or str, from literals, operators and other constants; usable in types (`arr(int, MAX)`) |
+| `const MAX = 64`, `const SEED: u64 = 7`, `const G = -9.81f32` | constant: int, fixed width, `u64`, `i128`, bool, float, f32 or str, from literals, operators and other constants; usable in types (`arr(int, MAX)`) |
 | `fn f(x: int, a: &arr(int, n)) -> (r: int) requires P ensures Q decreases m { body }` | `= expr` instead of `{ body }`; no `->` means unit; `result` names an unnamed result |
 | `test fn name() { expect_eq(f(1), 2); expect(ok); }` | a test, run by `tygin test`; no params or result; not called, not emitted by `run`; `expect_eq(got, want)` for int/bool/float/str/enum/record (records and payload enums compare field by field and are borrowed) |
 | `fn f[T: type](x: T) -> T` | generic; `f[T = int](...)` to give `T` |
@@ -56,7 +57,7 @@ Declarations (top level, any order; lemmas may only call earlier lemmas):
 | `checked fn f(...) ...` | unproved indices, divisors and `match` coverage become runtime checks (exit status 4); everything else is proved |
 | `trusted fn f(...) ensures Q { ... }` | a checked fn whose own `ensures` and result indices are not proved (callers trust them); all other obligations proved; `assume P;` allowed only here |
 
-Types: `int`, `nat`, `u8`, `u16`, `u32`, `i8`, `i16`, `i32` (ints with a range), `u64` (unsigned 64-bit, its own arithmetic), `bool`, `float`, `f32` (C float; literals `1.5f32`), `str`, `unit`, `int(e)`, `bool(e)`,
+Types: `int`, `nat`, `u8`, `u16`, `u32`, `i8`, `i16`, `i32` (ints with a range), `u64` (unsigned 64-bit, its own arithmetic), `i128` (signed 128-bit, exact products of ints), `bool`, `float`, `f32` (C float; literals `1.5f32`), `str`, `unit`, `int(e)`, `bool(e)`,
 `arr(T, n)`, `&arr(T, n)` (borrow), `text(n)`, `&text(n)`, `file`,
 `sender[T]`, `receiver[T]`, `sender[T](k)` (counted), enum and record
 names with or without indices (`order(Paid, p)`, `order` = some indices).
@@ -511,6 +512,38 @@ fn main() {
   (owned text), `parse_u64(t)` (`IsU64(v)` | `NotU64`: digits only, no
   sign, at most 2^64 - 1) and `u64(e)` (a u64 whose value is `e`, like
   `int(e)`: `fn next(x: u64(k)) -> u64(k + 1) requires k < 18446744073709551615`).
+
+### i128
+
+```tygin
+// i128 is -2^127..2^127 - 1: the exact product of any two ints.
+const TWO_64: i128 = 4294967296 * 4294967296  // above 2^64 - 1: a product
+
+fn mul(a: int, b: int) -> (r: i128)
+  ensures r == a * b
+= to_i128(a) * to_i128(b)
+
+fn scale(x: int, percent: int) -> int
+  requires 0 <= percent && percent <= 100
+= to_int(mul(x, percent) / 100)  // proved to fit
+
+fn main() {
+  println(mul(9223372036854775807, -2));
+  println(scale(9223372036854775807, 99));
+  var sum: i128 = 0;
+  sum = sum + TWO_64 - 1;
+  println(f"{sum}");
+}
+```
+
+- Widen the operands: `to_i128(a * b)` overflows as an int first.
+- An `i128` with an `int` or `u64` in one operation is an error; literals
+  adapt. `to_i128(x)` always fits; `to_int(w)`, `to_u64(w)` are proved.
+- `+ - * / %` are proved in range (two products may be added: bound the
+  ints, or `requires`); `overflow off` wraps. No bit operators, no
+  parsing, not an index.
+- Fields, arrays, `vec[i128]`, `hashmap[i128, V]`, channels, f-texts,
+  `extern fn` (C `__int128`) take it.
 
 ### Function values
 
@@ -1600,7 +1633,7 @@ fn main() {
   `str` as `const char *`, `&text(n)` / `&arr(int|bool|float, n)` as a
   `const` pointer plus an `int64_t` length (owned ones as a pointer C
   must `free`), an extern type as `void *`, `f32` as `float`, an extern
-  struct as the struct. Results: int, nat, a fixed width, u64, bool,
+  struct as the struct. Results: int, nat, a fixed width, u64, i128, bool,
   float, f32, str, unit, an extern type or an extern struct. libm: `link "m"` and
   `extern fn c_gamma(x: float) -> float = "tgamma"`; a built-in name (`pow`, `sqrt`) needs
   another Tygin name: `extern fn c_pow(x: float, y: float) -> float = "pow"`.
@@ -1634,7 +1667,7 @@ type tally { name: str, hits: counter }   // records and payloads may hold handl
   through a slot enum.
 
 - C structs by value: `extern struct vec2 { x: f32, y: f32 }` lists the
-  members in C's order (int, nat, u8..i32, u64, bool, float, `f32` = C
+  members in C's order (int, nat, u8..i32, u64, i128, bool, float, `f32` = C
   float, str, other extern structs). Values are copyable, built and
   read anywhere (`vec2 { x: 1.0f32, y: 2.0f32 }`, `v.x`, `let vec2 { x, y } =
   v;`), held in arrays and `var`s; extern fns take them by value, as

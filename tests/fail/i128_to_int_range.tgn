@@ -1,0 +1,2 @@
+// expect: a may not fit in an int (-2^63..2^63 - 1)
+fn f(a: i128) -> int = to_int(a)

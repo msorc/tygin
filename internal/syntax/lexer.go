@@ -169,7 +169,7 @@ func LexFile(file, src string) ([]Token, []Comment, *diag.Error) {
 			}
 			v, err := strconv.ParseUint(strings.ReplaceAll(src[i+2:j], "_", ""), base, 64)
 			if err != nil {
-				return nil, nil, diag.Errorf(pos, "integer literal %s out of range (the largest u64 is 0xffff_ffff_ffff_ffff)", src[i:j])
+				return nil, nil, diag.Errorf(pos, "integer literal %s out of range (the largest u64 is 0xffff_ffff_ffff_ffff); write a larger i128 as a product", src[i:j])
 			}
 			toks = append(toks, Token{Kind: IntLit, Text: strconv.FormatUint(v, 10), Pos: pos, Raw: src[i:j]})
 			adv(j - i)

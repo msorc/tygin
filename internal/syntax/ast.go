@@ -29,6 +29,7 @@ const (
 	RDyn    // a trait object 'dyn Tr' (Name is the trait): a box and a method table
 	RU64    // an unsigned 64-bit integer: uint64_t
 	RF32    // an f32: C float (RFloat is a double)
+	RI128   // a signed 128-bit integer: __int128
 )
 
 type RType struct {
@@ -74,9 +75,12 @@ type (
 		// Wide marks a literal above the largest int (2^63 .. 2^64 - 1):
 		// Val holds its bits, and it can only be a u64 (check/u64.go).
 		Wide bool
+		// Big is the value of a constant that neither form holds (an i128
+		// beyond 64 bits), in decimal; "" otherwise.
+		Big string
 		// Const is the name of the constant this literal was put in place
 		// of ("" for one that was written), for messages; Type is then
-		// its type when it is "u64" or a fixed width ("u8", ...).
+		// its type when it is "u64", "i128" or a fixed width ("u8", ...).
 		Const, Type string
 	}
 	BoolE struct {
@@ -584,6 +588,12 @@ type (
 		Pos diag.Pos
 		Idx Expr
 	}
+	// TI128 is a signed 128-bit integer (check/i128.go), separate from int
+	// as a u64 is.
+	TI128 struct {
+		Pos diag.Pos
+		Idx Expr
+	}
 	TArr struct {
 		Pos  diag.Pos
 		Elem TypeExpr
@@ -637,6 +647,7 @@ func (t *TUnit) TPos() diag.Pos  { return t.Pos }
 func (t *TStr) TPos() diag.Pos   { return t.Pos }
 func (t *TFloat) TPos() diag.Pos { return t.Pos }
 func (t *TU64) TPos() diag.Pos   { return t.Pos }
+func (t *TI128) TPos() diag.Pos  { return t.Pos }
 func (t *TArr) TPos() diag.Pos   { return t.Pos }
 func (t *TRef) TPos() diag.Pos   { return t.Pos }
 

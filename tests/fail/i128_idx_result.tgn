@@ -1,0 +1,4 @@
+// expect: the result does not match the declared return type
+fn f(x: i128(k)) -> i128(k + 1)
+  requires k < 100
+= x + 2

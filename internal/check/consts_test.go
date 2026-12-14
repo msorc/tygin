@@ -49,6 +49,10 @@ func TestConstValues(t *testing.T) {
 		{"const X: i16 = -32768", &syntax.IntE{Val: -32768, Type: "i16"}},
 		{"const X: u64 = ~0", &syntax.IntE{Val: -1, Wide: true, Type: "u64"}},
 		{"const X: u64 = ~1 >> 63", &syntax.IntE{Val: 1, Type: "u64"}},
+		{"const X = to_i128(3) * -2", &syntax.IntE{Val: -6, Type: "i128"}},
+		{"const X: i128 = 1 << 63", &syntax.IntE{Big: "9223372036854775808", Type: "i128"}},
+		{"const Y: i128 = -4294967296 * 4294967296 * 4\nconst X = Y - 1", &syntax.IntE{Big: "-73786976294838206465", Type: "i128"}},
+		{"const Y: i128 = 4294967296 * 4294967296\nconst X = to_int(Y / 4)", &syntax.IntE{Val: 1 << 62}},
 		{"const X = to_u64(3) * 2", &syntax.IntE{Val: 6, Type: "u64"}},
 		{"const Y: u64 = 1 << 63\nconst X = to_int(Y / 2)", &syntax.IntE{Val: 1 << 62}},
 		{"const X = to_int(-2.9)", &syntax.IntE{Val: -2}},
@@ -69,7 +73,7 @@ func TestConstValues(t *testing.T) {
 		switch w := c.want.(type) {
 		case *syntax.IntE:
 			g, ok := got.(*syntax.IntE)
-			same = ok && g.Val == w.Val && g.Wide == w.Wide && g.Type == w.Type
+			same = ok && g.Val == w.Val && g.Wide == w.Wide && g.Big == w.Big && g.Type == w.Type
 		case *syntax.FloatE:
 			g, ok := got.(*syntax.FloatE)
 			same = ok && g.Val == w.Val && g.F32 == w.F32
@@ -90,6 +94,8 @@ func TestConstErrors(t *testing.T) {
 	for decl, want := range map[string]string{
 		"const X = 1 << 64":                          "out of range (0..63)",
 		"const X: u64 = 0 - 1":                       "not a u64",
+		"const X = ~to_i128(1)":                      "'~' does not apply to an i128",
+		"const X = to_i128(4294967296 * 4294967296)": "too large for an int",
 		"const X: nat = -1":                          "not a nat",
 		"const X: int(3) = 3":                        "no index",
 		"const X = to_int(1.0e300)":                  "too large for an int",

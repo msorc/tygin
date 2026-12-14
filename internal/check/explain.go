@@ -200,6 +200,10 @@ func sameIndex(h, t Ty, name string) (static.Term, string) {
 		if t, ok := t.(TyU64); ok {
 			return static.Eq(h.Idx, t.Idx), q
 		}
+	case TyI128:
+		if t, ok := t.(TyI128); ok {
+			return static.Eq(h.Idx, t.Idx), q
+		}
 	case TyBool:
 		if t, ok := t.(TyBool); ok {
 			return static.Eq(h.Idx, t.Idx), q

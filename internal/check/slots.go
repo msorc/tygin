@@ -187,7 +187,7 @@ func (c *checker) rowsSort(row *syntax.TArr) static.Sort {
 		if e.Fixed != "" {
 			return static.SArr2Int
 		}
-	case *syntax.TU64:
+	case *syntax.TU64, *syntax.TI128:
 		return static.SArr2Int
 	case *syntax.TNamed:
 		if e.Name == "text" && len(e.Args) == 0 && len(e.TypeArgs) == 0 {
@@ -217,7 +217,7 @@ func (c *checker) slotElem(elem syntax.TypeExpr) (static.Sort, []string, bool) {
 		if e.Fixed != "" {
 			return static.SArrInt, nil, true
 		}
-	case *syntax.TU64: // u64.go: math ints in 0..2^64 - 1
+	case *syntax.TU64, *syntax.TI128: // u64.go: math ints in 0..2^64 - 1
 		return static.SArrInt, nil, true
 	case *syntax.TNamed: // a simple enum: its tags
 		if name, ok := c.tagElemType(e); ok {
@@ -396,6 +396,10 @@ func (c *checker) scalarSlots(def *EnumDef, t syntax.TypeExpr, path string, add 
 		if t.Idx == nil {
 			add(path, static.SInt, nil)
 		}
+	case *syntax.TI128:
+		if t.Idx == nil {
+			add(path, static.SInt, nil)
+		}
 	case *syntax.TBool:
 		if t.Idx == nil {
 			add(path, static.SBool, nil)
@@ -498,6 +502,9 @@ func (c *checker) slotField(slots map[string]int, params []*static.Var, fd *Fiel
 		t.Idx = scalar(path, t.Idx)
 		fd.Ty = t
 	case TyU64:
+		t.Idx = scalar(path, t.Idx)
+		fd.Ty = t
+	case TyI128:
 		t.Idx = scalar(path, t.Idx)
 		fd.Ty = t
 	case TyFloat:
@@ -649,6 +656,8 @@ func scalarOf(t Ty) static.Term {
 	case TyBool:
 		return t.Idx
 	case TyU64:
+		return t.Idx
+	case TyI128:
 		return t.Idx
 	}
 	return nil

@@ -66,6 +66,8 @@ func (g *gen) testCall(e *syntax.CallE, args []string) string {
 		return fmt.Sprintf("tl_expect_f32(%s, %s, %s)", at, args[0], args[1])
 	case syntax.RU64:
 		return fmt.Sprintf("tl_expect_u64(%s, %s, %s)", at, args[0], args[1])
+	case syntax.RI128:
+		return fmt.Sprintf("tl_expect_i128(%s, %s, %s)", at, args[0], args[1])
 	}
 	return fmt.Sprintf("tl_expect_int(%s, %s, %s)", at, args[0], args[1])
 }
@@ -83,9 +85,9 @@ func (g *gen) testSupport() string {
 		return ""
 	}
 	if g.threads {
-		return testTasksC + testC
+		return testTasksC + testC + g.i128Expect()
 	}
-	return testPlainC + testC
+	return testPlainC + testC + g.i128Expect()
 }
 
 const testPlainC = `

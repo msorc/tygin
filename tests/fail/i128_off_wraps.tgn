@@ -1,0 +1,9 @@
+// expect: assertion may not hold
+overflow off
+// The sum wraps, and the checker knows it.
+fn f(a: i128, b: i128)
+  requires a > 0 && b > 0
+{
+  let s = a + b;
+  assert s > 0;
+}

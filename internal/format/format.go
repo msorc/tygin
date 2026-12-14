@@ -805,6 +805,11 @@ func (p *printer) typ(t syntax.TypeExpr) string {
 			return "u64(" + p.flatExpr(t.Idx) + ")"
 		}
 		return "u64"
+	case *syntax.TI128:
+		if t.Idx != nil {
+			return "i128(" + p.flatExpr(t.Idx) + ")"
+		}
+		return "i128"
 	case *syntax.TArr:
 		if t.Len == nil {
 			return "arr(" + p.typ(t.Elem) + ")"
@@ -1229,6 +1234,8 @@ func (p *printer) bare(e syntax.Expr) {
 	case *syntax.IntE:
 		if t, ok := p.lay.IntText[e]; ok {
 			p.write(t)
+		} else if e.Big != "" {
+			p.write(e.Big)
 		} else if e.Wide {
 			p.write(strconv.FormatUint(uint64(e.Val), 10))
 		} else {

@@ -1,0 +1,2 @@
+// expect: '&' does not take i128 values: an i128 has no bit operators
+fn f(a: i128) -> i128 = a & 1

@@ -1,0 +1,2 @@
+// expect: '+' on i128 and u64: the two do not mix implicitly
+fn f(a: i128, b: u64) -> i128 = a + b

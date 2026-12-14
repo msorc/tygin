@@ -1,0 +1,3 @@
+// expect: '+' on i128 and u64
+const U: u64 = 3
+const A = to_i128(2) + U

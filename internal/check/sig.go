@@ -2,6 +2,7 @@ package check
 
 import (
 	"fmt"
+	"math/big"
 	"sort"
 	"strings"
 
@@ -107,14 +108,23 @@ func convAt(e syntax.Expr, look lookupFn, implicit implicitFn, s static.Sort) st
 	return t
 }
 
+// intLit is the value of an integer literal.
+func intLit(e *syntax.IntE) static.Term {
+	if e.Big != "" {
+		v, _ := new(big.Int).SetString(e.Big, 10)
+		return static.BigInt(v)
+	}
+	if e.Wide { // 2^63 .. 2^64 - 1 (u64.go)
+		return static.Big(uint64(e.Val))
+	}
+	return static.Int(e.Val)
+}
+
 // conv translates a surface expression into a static term.
 func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 	switch e := e.(type) {
 	case *syntax.IntE:
-		if e.Wide { // 2^63 .. 2^64 - 1 (u64.go)
-			return static.Big(uint64(e.Val))
-		}
-		return static.Int(e.Val)
+		return intLit(e)
 	case *syntax.BoolE:
 		return static.Bool(e.Val)
 	case *syntax.FloatE:
@@ -432,6 +442,8 @@ func (c *checker) elemOf(t syntax.TypeExpr) Elem {
 		return floatElem(t.W32)
 	case *syntax.TU64:
 		return u64Elem
+	case *syntax.TI128:
+		return i128Elem
 	case *syntax.TFn:
 		ft := c.fnType(t)
 		if ft.lin() {
@@ -752,6 +764,15 @@ func (c *checker) elabSigPartial(d *syntax.FnDecl, index int) *Sig {
 					s.HypWhy = map[int]string{}
 				}
 				s.HypWhy[len(s.Hyps)-1] = fmt.Sprintf("'%s: u64' must be in %s", p.Name, u64RangeText)
+			}
+		case *syntax.TI128:
+			if t.Idx == nil {
+				v := addStatic(p.Name, static.SInt)
+				s.Hyps = append(s.Hyps, i128Range(v))
+				if s.HypWhy == nil {
+					s.HypWhy = map[int]string{}
+				}
+				s.HypWhy[len(s.Hyps)-1] = fmt.Sprintf("'%s: i128' must be in %s", p.Name, i128RangeText)
 			}
 		case *syntax.TNamed:
 			// 's: State' names the variant of s, as 'x: int' names x.
@@ -1126,6 +1147,16 @@ func (c *checker) elabParam(s *Sig, d *syntax.FnDecl, p syntax.Param, names map[
 			et = TyU64{idx}
 			names[p.Name] = sym{term: idx}
 		}
+	case *syntax.TI128:
+		if t.Idx == nil {
+			et = TyI128{s.Names[p.Name]}
+		} else {
+			idx := conv(t.Idx, look, implicit)
+			wantSort(t.Idx, idx, static.SInt)
+			s.Hyps = append(s.Hyps, i128Range(idx))
+			et = TyI128{idx}
+			names[p.Name] = sym{term: idx}
+		}
 	case *syntax.TRef:
 		errf(t.Pos, "'&&' types are not allowed")
 	case *syntax.TFn:
@@ -1225,6 +1256,14 @@ func (c *checker) tupleType(t *syntax.TTuple, name string, lenless bool, look lo
 			}
 			fact(u64Range(v))
 			es[i] = TyU64{v}
+		case *syntax.TI128:
+			v := static.Term(fresh(part, static.SInt))
+			if et.Idx != nil {
+				v = conv(et.Idx, look, implicit)
+				wantSort(et.Idx, v, static.SInt)
+			}
+			fact(i128Range(v))
+			es[i] = TyI128{v}
 		case *syntax.TTuple:
 			es[i] = c.tupleType(et, part, lenless, look, implicit, fresh, fact)
 		case *syntax.TFn:
@@ -1368,6 +1407,21 @@ func (c *checker) retComp(s *Sig, d *syntax.FnDecl, name string, single bool, rt
 		s.EnsWhy[s.Ens[len(s.Ens)-1].String()] = "the result is declared 'u64', so it must be in " + u64RangeText
 		bind(sym{term: v})
 		return TyU64{v}
+	case *syntax.TI128:
+		var v static.Term
+		if t.Idx != nil {
+			v = conv(t.Idx, look, existential)
+			wantSort(t.Idx, v, static.SInt)
+		} else {
+			v = addExist(static.SInt)
+		}
+		s.Ens = append(s.Ens, i128Range(v))
+		if s.EnsWhy == nil {
+			s.EnsWhy = map[string]string{}
+		}
+		s.EnsWhy[s.Ens[len(s.Ens)-1].String()] = "the result is declared 'i128', so it must be in " + i128RangeText
+		bind(sym{term: v})
+		return TyI128{v}
 	case *syntax.TTuple:
 		bind(sym{other: "a tuple"})
 		return c.tupleType(t, display, isInstance(d), look, existential, func(_ string, sort static.Sort) *static.Var { return addExist(sort) },

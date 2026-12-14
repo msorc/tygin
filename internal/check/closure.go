@@ -413,7 +413,7 @@ func (cc *closureCtx) capture(fs *fstate, name string) *binding {
 // copyable closure's inline environment.
 func (c *checker) inlineCap(t Ty) bool {
 	switch t := t.(type) {
-	case TyInt, TyBool, TyFloat, TyStr, TyUnit, TyErr, TyU64:
+	case TyInt, TyBool, TyFloat, TyStr, TyUnit, TyErr, TyU64: // not an i128: two words
 		return true
 	case TyEnum:
 		if t.Lin {
@@ -445,6 +445,8 @@ func (cc *closureCtx) captureErr(fs *fstate, name string, ob *binding) *diag.Err
 		}
 		var err *diag.Error
 		switch t := t.(type) {
+		case TyI128:
+			err = diag.Errorf(pos, "the closure cannot capture '%s': an i128 takes two words, and the expected type %s is a copyable 'fn'", name, cc.ty.text)
 		case TyFn:
 			err = diag.Errorf(pos, "the closure cannot capture the function value '%s': the expected type %s is a copyable 'fn'", name, cc.ty.text)
 		case TyEnum:
@@ -778,6 +780,11 @@ func (fs *fstate) closureSig(e *syntax.ClosureE, t TyFn) *Sig {
 				v.Display = name
 				cs.Names[name] = v
 			}
+		case TyI128:
+			if v, ok := pt.Idx.(*static.Var); ok {
+				v.Display = name
+				cs.Names[name] = v
+			}
 		}
 		cs.Params = append(cs.Params, np)
 	}
@@ -920,6 +927,8 @@ func (c *checker) surfaceOf(t Ty) (*syntax.Ret, bool) {
 		return one(&syntax.TFloat{W32: t.W32})
 	case TyU64:
 		return one(&syntax.TU64{})
+	case TyI128:
+		return one(&syntax.TI128{})
 	case TyStr:
 		return one(&syntax.TStr{})
 	case TyFn:
@@ -947,6 +956,8 @@ func (c *checker) surfaceOf(t Ty) (*syntax.Ret, bool) {
 			el = &syntax.TFloat{W32: t.Elem.Kind == syntax.RF32}
 		case syntax.RU64:
 			el = &syntax.TU64{}
+		case syntax.RI128:
+			el = &syntax.TI128{}
 		case syntax.REnum:
 			el = &syntax.TNamed{Name: t.Elem.Name}
 		default:

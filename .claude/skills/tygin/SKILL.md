@@ -100,6 +100,12 @@ find them with `tygin check -stability 5 prog.tgn`.
   unless wrapped on purpose with `wrap_u64(a * b)` (hashes, PRNGs), `>>`
   is logical, and literals take the type from context (`let h: u64 =
   0xcbf2_9ce4_8422_2325`).
+  `i128` (signed 128-bit) holds any product of two ints exactly:
+  `to_i128(a) * to_i128(b)` needs no bounds (not `to_i128(a * b)`, whose
+  int product overflows first). It never mixes with `int` either;
+  `to_int(w)`/`to_u64(w)` are proved to fit; no bit operators; constants
+  above 2^64 - 1 are products (`const TWO_64: i128 = 4294967296 *
+  4294967296`).
   A parameter `x: int` names its value, so `requires 0 <= x` works, and
   any other unbound name in a parameter type (`n` in `a: &arr(int, n)`)
   is an implicit universal fixed by the caller. In code, `n` then means
@@ -371,7 +377,7 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   `hashmap.tgn` (`hashmap[K, V]`: `hashmap_new(k0, v0)` or
   `hashmap_empty[K = text, V = order]()`, `hashmap_insert`,
   `hashmap_get`, `hashmap_get_or`, `hashmap_has`, `hashmap_remove`;
-  keys need `impl Hash`, given for int, u64, bool, text and option[T];
+  keys need `impl Hash`, given for int, u64, i128, bool, text and option[T];
   an impl must be deterministic and its type hold no float, which the
   checker enforces), and `slotmap.tgn` (objects that refer to each other: `slotmap[T](n, c)`,
   `let (h, m) = slotmap_insert(slotmap_empty[T = unit_t](), u);` gives a
@@ -558,8 +564,8 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   `?`.
 - No `return`, `+=`, `loop` or global variables. Constants exist:
   `const CELLS = WIDTH * HEIGHT` at the top level (int, `: u8`,
-  `: u64`, bool, float, f32, str; literals, operators, other constants,
-  `pi()`, `to_float`/`to_f32`/`to_int`/`to_u64`, no function calls) is its
+  `: u64`, `: i128`, bool, float, f32, str; literals, operators, other constants,
+  `pi()`, `to_float`/`to_f32`/`to_int`/`to_u64`/`to_i128`, no function calls) is its
   value in code, contracts and types (`&arr(u8, CELLS)`); the name starts
   with a capital letter and cannot be reused for a local, parameter or
   field, nor as a `match` pattern. Method-call syntax is sugar: `x.f(a)` is `f(x, a)`

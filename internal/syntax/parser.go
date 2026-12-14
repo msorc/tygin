@@ -400,9 +400,12 @@ func (p *parser) externStruct() *TypeDecl {
 				p.fail(Token{Pos: ty.Pos, Text: "int"}, "a field of an extern struct is a plain C value: write 'int', not an index")
 			}
 			td.Params = append(td.Params, StaticParam{Name: fn.Text, Sort: "int", Pos: fn.Pos})
-		case *TNat, *TU64:
+		case *TNat, *TU64, *TI128:
 			if u, ok := ty.(*TU64); ok && u.Idx != nil {
 				p.fail(Token{Pos: u.Pos, Text: "u64"}, "a field of an extern struct is a plain C value: write 'u64', not an index")
+			}
+			if w, ok := ty.(*TI128); ok && w.Idx != nil {
+				p.fail(Token{Pos: w.Pos, Text: "i128"}, "a field of an extern struct is a plain C value: write 'i128', not an index")
 			}
 			td.Params = append(td.Params, StaticParam{Name: fn.Text, Sort: "int", Pos: fn.Pos})
 		case *TBool:
@@ -964,6 +967,17 @@ func (p *parser) typ() TypeExpr {
 		}
 		return ty
 	}
+	if t.Kind == Ident && t.Text == "i128" {
+		if p.is("[") {
+			p.fail(t, "'i128' takes no type arguments")
+		}
+		ty := &TI128{Pos: t.Pos}
+		if p.accept("(") {
+			ty.Idx = p.expr()
+			p.expect(")")
+		}
+		return ty
+	}
 	if t.Kind == Ident && t.Text == "f32" {
 		if p.is("(") || p.is("[") {
 			p.fail(t, "'f32' takes no indices or type arguments")
@@ -1450,7 +1464,7 @@ func (p *parser) primary() Expr {
 			// 2^63 .. 2^64 - 1: a u64 literal (its bits in Val).
 			u, uerr := strconv.ParseUint(t.Text, 10, 64)
 			if uerr != nil {
-				p.fail(t, "integer literal out of range (the largest u64 is 18446744073709551615)")
+				p.fail(t, "integer literal out of range (the largest u64 is 18446744073709551615); write a larger i128 as a product")
 			}
 			v, wide = int64(u), true
 		}

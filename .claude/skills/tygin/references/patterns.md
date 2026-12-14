@@ -798,7 +798,7 @@ fn main() {
   `hashmap_get_or` gives `hashmap_at(m.keys, m.vals, n)[k]`,
   other keys keep their values; bool values too; text and array values
   keep their lengths, `len(o.value)` after `hashmap_take`). Its keys need the trait `Hash`
-  (from `hash.tgn`, which it imports; impls for int, u64, bool, text and
+  (from `hash.tgn`, which it imports; impls for int, u64, i128, bool, text and
   option[T]) and `Eq`, so texts and records (with an impl) are keys too.
   The checker proves every impl hashes equal keys alike: `hash` may
   compute only from its argument (no input, clocks, random numbers,

@@ -1,0 +1,2 @@
+// expect: the result is computed as an int before to_i128 sees it; widen the operands instead: to_i128(a) * to_i128(b)
+fn f(a: int, b: int) -> i128 = to_i128(a * b)

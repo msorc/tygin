@@ -68,6 +68,8 @@ func (c *checker) callbackValue(t syntax.TypeExpr, param bool) bool {
 		return t.Idx == nil
 	case *syntax.TU64:
 		return t.Idx == nil
+	case *syntax.TI128:
+		return t.Idx == nil
 	case *syntax.TNat:
 		return true
 	case *syntax.TFloat:

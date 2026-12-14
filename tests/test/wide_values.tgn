@@ -1,0 +1,76 @@
+// u64 and i128 values in records with an order, in generics that free
+// them, in containers, and divided in a checked fn.
+import "std/hashmap"
+import "std/map"
+import "std/vec"
+
+type key {
+  a: u64,
+  b: i128,
+}
+
+impl key {
+  fn key_new(a: u64, b: i128) -> key = key { a: a, b: b }
+}
+
+const TWO_64: i128 = 4294967296 * 4294967296
+
+fn larger[T: Ord](a: T, b: T) -> T =
+  if b < a {
+    free(b);
+    a
+  } else {
+    free(a);
+    b
+  }
+
+checked fn udiv(a: u64, b: u64) -> u64 = a / b
+
+checked fn idiv(a: i128, b: i128) -> i128
+  requires b >= 0
+= a / b
+
+test fn order_and_free() {
+  let k = larger(key_new(18446744073709551615, 2), key_new(3, -7));
+  expect_eq(k.b, 2);
+  free(k);
+  let l = larger(key_new(3, TWO_64), key_new(3, -TWO_64));
+  expect_eq(l.b, TWO_64);
+  free(l);
+  expect_eq(larger(to_u64(3), 18446744073709551615), 18446744073709551615);
+  expect_eq(larger(to_i128(3), -4), 3);
+}
+
+test fn checked_division() {
+  expect_eq(udiv(18446744073709551615, 2), 9223372036854775807);
+  expect_eq(idiv(-TWO_64, 4), -4611686018427387904);
+}
+
+test fn containers() {
+  var v = vec_new(to_i128(0));
+  v = vec_push(v, 5 * TWO_64);
+  assert v.data[0] == 5 * TWO_64;
+  expect_eq(vec_get(v, 0), 5 * TWO_64);
+  free(v);
+  var m = map_new(to_i128(0), 0);
+  m = map_insert(m, 7, 3);
+  m = map_insert(m, -9 * TWO_64, 4);
+  assert map_in_keys(m.keys, m.n, 7);
+  expect_eq(map_key(m, 0), -9 * TWO_64);
+  free(m);
+  var h = hashmap_new(to_i128(0), to_i128(0));
+  h = hashmap_insert(h, TWO_64, 3);
+  h = hashmap_insert(h, TWO_64 * 2, -9);
+  expect_eq(hashmap_get_or(h, TWO_64, 0), 3);
+  expect_eq(hashmap_get_or(h, TWO_64 * 2, 0), -9);
+  expect_eq(hashmap_get_or(h, 1, 5), 5);
+  free(h);
+}
+
+test fn shown() {
+  let t = f"{-TWO_64:24}|{TWO_64}|{to_float(TWO_64)}";
+  let want = text_of("   -18446744073709551616|18446744073709551616|18446744073709552000.0");
+  expect_eq(len(t), len(want));
+  free(t);
+  free(want);
+}

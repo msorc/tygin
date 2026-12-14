@@ -120,6 +120,7 @@ type has one C representation:
 | `u8`, `u16`, `u32` | `uint8_t`, `uint16_t`, `uint32_t` | a parameter's range is proved at the call; a result's range holds by its C type ([fixed-width integers](overflow.md#fixed-width-integers)) |
 | `i8`, `i16`, `i32` | `int8_t`, `int16_t`, `int32_t` | so a C `int` parameter or result is `i32` |
 | `u64` | `uint64_t` | the full unsigned range ([u64](overflow.md#u64-unsigned-64-bit-integers)); `&arr(u64, n)` is `const uint64_t *` |
+| `i128` | `__int128` | [i128](overflow.md#i128-signed-128-bit-integers); `&arr(i128, n)` is `const __int128 *` |
 | `bool` | `int` | C's `int`: the result is true when nonzero, so `isdigit`, `isalpha` work as `-> bool`; a C function declared with `bool` or `_Bool` is fine too (0 or 1) |
 | `float` | `double` | an `ensures` may state facts about it (`ensures result >= 0.0`), trusted like any other (see [Floats](floats.md)) |
 | `f32` | `float` | likewise (`ensures result >= 0.0f32`); a prototype, so never promoted to `double` |
@@ -136,7 +137,7 @@ type has one C representation:
 | `&arr(s, n)` / `arr(s, n)` | `const struct *data, int64_t len` / `struct *data, int64_t len` | a contiguous array of the structs (a vertex buffer); C frees an owned one |
 | `fn(..) -> ..` | a C function pointer | a [callback](#callbacks-c-calling-tygin) |
 
-Results are `int`, `nat`, a fixed-width int, `u64`, `bool`, `float`,
+Results are `int`, `nat`, a fixed-width int, `u64`, `i128`, `bool`, `float`,
 `f32`, `str`, unit, an extern type or an extern struct: C cannot build
 a Tygin array, text or record. Anything else in a signature is an error
 that lists these types.
@@ -278,7 +279,7 @@ fields are:
 
 | Field type | C member |
 |---|---|
-| `int`, `nat`, `u64` | `int64_t`, `int64_t`, `uint64_t` |
+| `int`, `nat`, `u64`, `i128` | `int64_t`, `int64_t`, `uint64_t`, `__int128` |
 | `u8`, `u16`, `u32`, `i8`, `i16`, `i32` | `uint8_t`, ..., `int32_t` (C's `int` is `i32`, `unsigned char` is `u8`) |
 | `bool` | `bool` (C's `_Bool`; a C `int` flag is an `i32` field) |
 | `float`, `f32` | `double`, `float` |
@@ -417,7 +418,7 @@ The callback's type is a plain `fn` without indices or a contract.
 Its parameters cross as in the table above (`bool` is C's `int`,
 `float` a `double`, `f32` a `float`, never promoted) and may be:
 
-- `int`, `nat`, `u64`, a fixed-width int, `bool`, `float`, `f32`;
+- `int`, `nat`, `u64`, `i128`, a fixed-width int, `bool`, `float`, `f32`;
 - an extern struct, by value;
 - a borrowed extern type, `&h`: C's `void *` user data.
 

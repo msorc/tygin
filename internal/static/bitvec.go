@@ -116,7 +116,11 @@ func bwidth(t Term) int {
 	case EnumC:
 		return constWidth(t.V)
 	case BigC:
-		return 65
+		v := t.val()
+		if v.Sign() < 0 {
+			v.Not(v)
+		}
+		return v.BitLen() + 1
 	case BoolC:
 		return 0
 	case *App:
@@ -143,6 +147,9 @@ func bwidth(t Term) int {
 				return max(m, ws[0]+int(k.V))
 			}
 			return max(m, ws[0]+64)
+		}
+		if t.Op == "wrap_i128" {
+			return max(m, 130)
 		}
 		if IsWrapOp(t.Op) {
 			return max(m, 66)
@@ -184,7 +191,7 @@ func (e *bvEnc) enc(t Term) string {
 	case EnumC:
 		return e.lit(big.NewInt(t.V))
 	case BigC:
-		return e.lit(new(big.Int).SetUint64(t.V))
+		return e.lit(t.val())
 	case BoolC:
 		return t.SMT()
 	}
@@ -262,6 +269,8 @@ func (e *bvEnc) enc(t Term) string {
 			b = 16
 		case "wrap_u32", "wrap_i32":
 			b = 32
+		case "wrap_i128":
+			b = 128
 		}
 		signed = strings.HasPrefix(a.Op, "wrap_i")
 		ext := "zero_extend"

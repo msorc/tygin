@@ -1,0 +1,2 @@
+// expect: expected int, found i128
+fn f(a: i128) -> int = a

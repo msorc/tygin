@@ -37,7 +37,7 @@ const cstructNote = "an extern struct's fields are int, nat, u8/u16/u32/i8/i16/i
 // an int or bool field's value to the struct's index of the same name.
 func (c *checker) cstructField(def *RecDef, f syntax.FieldDecl, fd *FieldDef) {
 	switch t := f.Ty.(type) {
-	case *syntax.TInt, *syntax.TNat, *syntax.TU64, *syntax.TBool:
+	case *syntax.TInt, *syntax.TNat, *syntax.TU64, *syntax.TBool, *syntax.TI128:
 	case *syntax.TFloat, *syntax.TStr:
 		return
 	case *syntax.TNamed:

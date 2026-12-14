@@ -235,6 +235,11 @@ error: 'b' is annotated 'u8' but may not fit in 0..255
 | `this '*' may overflow int64` (also `+ - / %` and unary `-`; `overflow_default.tgn`) | An error by default: every runtime result must fit in int64. Bound the operands with `requires`, an invariant or a runtime test, wrap on purpose (`wrap_u32`, `wrap_u64`), or opt out for the file: `overflow off` (no checks) or `overflow warn` (warnings) in its header; `--no-check-overflow` / `--warn-overflow` for a whole run ([Overflow checking](language/overflow.md#overflow-checking)) |
 | `warning: this '*' may overflow int64` | The same in a file that says `overflow warn` (or with `--warn-overflow`): printed, never fails the check |
 | `this '+' may overflow u64 (above 18446744073709551615)` / `this '-' may go below 0: a u64 has no negative values` (`u64_overflow.tgn`, `u64_underflow.tgn`) | Bound the operands, or wrap on purpose: `wrap_u64(a + b)` |
+| `this '+' may overflow i128` (`i128_overflow.tgn`) | The result may leave `-2^127..2^127 - 1`: bound the operands. Products of two ints always fit; products of three need bounds |
+| `the result is computed as an int before to_i128 sees it` (a note of `this '*' may overflow int64`; `i128_late_widening.tgn`) | Widen the operands: `to_i128(a) * to_i128(b)`, not `to_i128(a * b)` |
+| `'*' on int and i128: the two do not mix implicitly` (`i128_mix.tgn`), `expected i128, found int` | Convert the int with `to_i128(x)`, which always fits |
+| `w may not fit in an int (-2^63..2^63 - 1)` (`i128_to_int_range.tgn`), `... in a u64` | `to_int(w)` and `to_u64(w)` need a proof: bound `w` in `requires`, or test it first |
+| `the closure cannot capture 'w': an i128 takes two words` (`i128_capture.tgn`) | A copyable `fn` holds one-word copies: expect an `own fn`, or pass `w` as a parameter |
 | `--check-overflow and --warn-overflow contradict each other` | Give at most one of `--check-overflow`, `--warn-overflow`, `--no-check-overflow` |
 | `this file already has an 'overflow' line` | A file has one `overflow off\|warn\|check` line |
 | `the shift amount k may be out of range (0..63)` (`bits_shift_range.tgn`) | Shifting by a negative amount or by 64 or more is undefined in C: test `k` first, or mask it (`k & 63`) |

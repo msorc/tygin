@@ -419,6 +419,9 @@ func prec(t Term) int {
 		if c, ok := t.(IntC); ok && c.V < 0 {
 			return precUnary // -1 prints like a negation
 		}
+		if c, ok := t.(BigC); ok && c.neg() {
+			return precUnary
+		}
 		return precAtom
 	}
 	switch a.Op {
@@ -671,11 +674,8 @@ func Not(t Term) Term {
 }
 
 func Neg(t Term) Term {
-	if c, ok := t.(IntC); ok {
-		if c.V == math.MinInt64 {
-			return Big(1 << 63) // terms are mathematical: 2^63, not -2^63 again
-		}
-		return IntC{-c.V}
+	if c, ok := ConstBig(t); ok {
+		return BigInt(c.Neg(c)) // terms are mathematical: -(-2^63) is 2^63
 	}
 	return &App{Op: "neg", Args: []Term{t}}
 }

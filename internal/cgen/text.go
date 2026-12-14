@@ -207,6 +207,9 @@ func (g *gen) fmtText(e *syntax.CallE, args []string, n int) string {
 			fmt.Fprintf(&b, "{ char b_%d[24]; int l_%d = snprintf(b_%d, sizeof b_%d, \"%%\" PRId64, (int64_t)(%s)); %sb_%d, l_%d%s} ", n, n, n, n, arg, put, n, n, tail)
 		case syntax.RU64:
 			fmt.Fprintf(&b, "{ char b_%d[24]; int l_%d = snprintf(b_%d, sizeof b_%d, \"%%\" PRIu64, (uint64_t)(%s)); %sb_%d, l_%d%s} ", n, n, n, n, arg, put, n, n, tail)
+		case syntax.RI128:
+			g.i128 = true
+			fmt.Fprintf(&b, "{ char b_%d[48]; int l_%d = tl_i128_fmt(b_%d, %s); %sb_%d, l_%d%s} ", n, n, n, arg, put, n, n, tail)
 		case syntax.RBool:
 			fmt.Fprintf(&b, "{ const char *s_%d = (%s) ? \"true\" : \"false\"; %ss_%d, (int)strlen(s_%d)%s} ", n, arg, put, n, n, tail)
 		case syntax.RStr:

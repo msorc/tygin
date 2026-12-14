@@ -1,0 +1,2 @@
+// expect: declare it as an i128
+const A = 4294967296 * 4294967296

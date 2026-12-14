@@ -1,0 +1,2 @@
+// expect: a may not fit in a u64 (0..2^64 - 1)
+fn f(a: i128) -> u64 = to_u64(a)

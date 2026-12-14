@@ -644,7 +644,7 @@ last entry into its place; the table is rebuilt (twice as large, or as
 large when most slots are marks) before it gets half full, so inserts
 and lookups take O(1) expected time. Keys need `Hash + Eq`:
 `std/hash.tgn` (imported by `hashmap.tgn`) has the trait and impls for
-`int`, `u64`, `bool`, `text` and `option[T]`; give your own key types
+`int`, `u64`, `i128`, `bool`, `text` and `option[T]`; give your own key types
 (enums, records) an `impl Hash`. Values may be of any type.
 
 Like `map`, a hash map moves keys and values in and lends what it
@@ -726,7 +726,7 @@ error: this Hash impl may not be deterministic: it calls 'now_ms', whose result 
 
 ### What a hash map proves
 
-For **int keys** (and `nat`, `u8` .. `i32`, `u64`), **bool keys** and
+For **int keys** (and `nat`, `u8` .. `i32`, `u64`, `i128`), **bool keys** and
 **simple-enum keys** the contents are specified as two functions of the
 entry arrays:
 

@@ -52,6 +52,11 @@ See [Integers](language/overflow.md) and [Floats](language/floats.md).
 - **u64**: no `to_u8` of a u64 (go through `to_int`), `~` in specs is
   int's (`-x - 1`; write `18446744073709551615 - x`), and no `i64` (int
   is it).
+- **i128**: no bit operators or shifts, no literals above `2^64 - 1`
+  (write a product), no parsing from text, not an index or a shift
+  amount (convert with `to_int`), and not captured by a copyable `fn`
+  closure. There is no 256-bit integer. It needs gcc or clang for a
+  64-bit target.
 - **Fixed-width ints**: arithmetic on a `u8` gives an int
   (`var s = b + 1` is a plain int), `arr_new` without `[T = u8]` or an
   expected `arr(u8, ..)` type makes an `arr(int)`, and an `arr(u8)` is
@@ -114,7 +119,7 @@ See [Integers](language/overflow.md) and [Floats](language/floats.md).
 
 See [Arrays](language/arrays.md) and [Specifications](language/specs.md).
 
-- **Contents** are tracked only for int (fixed widths and u64 too), bool
+- **Contents** are tracked only for int (fixed widths, u64 and i128 too), bool
   and simple-enum arrays (and
   arrays of rows: their lengths, and the contents of int rows); reads of
   str, float, payload-enum, record and text arrays are unknown values. In
@@ -132,7 +137,7 @@ See [Arrays](language/arrays.md) and [Specifications](language/specs.md).
   a borrowed `match` on `a[i]` may not change `a` at all in its arms,
   even at another index.
 - **Arrays of arrays**: the rows' contents are tracked only for rows of
-  ints, fixed widths, u64s, simple enums and texts (their lengths); rows
+  ints, fixed widths, u64s, i128s, simple enums and texts (their lengths); rows
   of bools, floats, strs, payload enums, records and rows are known by
   their lengths only (lend such a row to a `&` parameter to work on it),
   and a text's bytes in an `arr(text)` are not tracked. In a generic

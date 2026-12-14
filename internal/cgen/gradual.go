@@ -124,8 +124,15 @@ func (g *gen) checkedDiv(e *syntax.BinE) string {
 	g.checks = true
 	g.counter++
 	n := g.counter
-	return fmt.Sprintf("({ int64_t cl_%d = %s; int64_t cr_%d = %s; if (cr_%d == 0) tl_check_div(%s); cl_%d %s cr_%d; })",
-		n, g.expr(e.L), n, g.expr(e.R), n, g.at(e.R.Info().Pos), n, e.Op, n)
+	ct, op := "int64_t", fmt.Sprintf("cl_%d %s cr_%d", n, e.Op, n)
+	switch {
+	case e.RT.Kind == syntax.RU64:
+		ct = "uint64_t"
+	case isI128(e.RT):
+		ct, op = g.ctype(e.RT), fmt.Sprintf("%s(cl_%d, cr_%d)", i128Ops[e.Op], n, n)
+	}
+	return fmt.Sprintf("({ %s cl_%d = %s; %s cr_%d = %s; if (cr_%d == 0) tl_check_div(%s); %s; })",
+		ct, n, g.expr(e.L), ct, n, g.expr(e.R), n, g.at(e.R.Info().Pos), op)
 }
 
 // gradualCall emits try_get, try_set and try_div ("" for other calls).

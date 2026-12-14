@@ -1,0 +1,2 @@
+// expect: '*' on int and i128: the two do not mix implicitly
+fn f(a: int, b: i128) -> i128 = a * b

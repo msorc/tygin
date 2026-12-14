@@ -56,6 +56,9 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 	if fixedBuiltins[e.Name] {
 		return fs.fixedBuiltin(e) // fixed.go
 	}
+	if e.Name == "to_i128" {
+		return fs.i128Builtin(e) // i128.go
+	}
 	if u64Builtins[e.Name] {
 		return fs.u64Builtin(e) // u64.go
 	}
@@ -101,6 +104,12 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 				throw(u64Mismatch(e.Args[1], vt))
 			}
 			vt = TyU64{elemIdx(vt)}
+		} else if w == "i128" { // i128.go
+			k = i128Elem
+			if !fs.fitsElem(vt, k, e.Args[1].Info().Pos, "the initial value") {
+				throw(i128Mismatch(e.Args[1], vt))
+			}
+			vt = TyI128{elemIdx(vt)}
 		} else if w != "" { // an array of u8, i32, ... (fixed.go)
 			k = Elem{Kind: syntax.RInt, Name: w}
 			if !fs.fitsElem(vt, k, e.Args[1].Info().Pos, "the initial value") {
@@ -155,7 +164,7 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 		fs.arity(e, 1)
 		t := fs.outArg(e.Args[0]) // text.go: a text is borrowed, or a temporary
 		switch t := t.(type) {
-		case TyInt, TyBool, TyStr, TyFloat, TyU64:
+		case TyInt, TyBool, TyStr, TyFloat, TyU64, TyI128:
 		case TyArr:
 			if t.Elem.Kind != syntax.RByte {
 				errf(e.Args[0].Info().Pos, "%s prints int, bool, float, str or text, not %s", e.Name, shape(t))
@@ -431,6 +440,9 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 				if isU64(got) {
 					err.Note("ints and u64 values do not mix implicitly: convert with to_int(x) (proved <= 2^63 - 1)")
 				}
+				if isI128(got) {
+					err.Note(i128Mix + "convert with to_int(x) (proved to fit)")
+				}
 				throw(err)
 			}
 			unify(want.Idx, g.Idx, pos, pname)
@@ -440,6 +452,17 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 				err := diag.Errorf(pos, "argument '%s' of '%s' should be u64, found %s", pname, e.Name, shape(got))
 				if _, isInt := got.(TyInt); isInt {
 					err.Note("ints and u64 values do not mix implicitly: convert with to_u64(x) (proved >= 0) or wrap_u64(x) (its bits)")
+				}
+				throw(err)
+			}
+			unify(want.Idx, g, pos, pname)
+		case TyI128:
+			g, ok := asI128(got) // an i128, or a constant int >= 0 (i128.go)
+			if !ok {
+				err := diag.Errorf(pos, "argument '%s' of '%s' should be i128, found %s", pname, e.Name, shape(got))
+				switch got.(type) {
+				case TyInt, TyU64:
+					err.Note(i128Mix + "convert with to_i128(x)")
 				}
 				throw(err)
 			}

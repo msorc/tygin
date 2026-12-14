@@ -100,7 +100,7 @@ channel has fresh contents at each read. See
 
 ### Payload scalars
 
-The value of an int, `nat`, fixed-width, `u64`, bool or float payload is
+The value of an int, `nat`, fixed-width, `u64`, `i128`, bool or float payload is
 part of the enum value too, and so are the variant of an enum payload
 and the indices of a record payload. `At(i)` records `i`, a `match` hands
 it back, and contracts name it like an array, `r.at`:

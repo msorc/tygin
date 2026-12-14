@@ -1,0 +1,2 @@
+// expect: '~' does not take i128 values
+fn f(a: i128) -> i128 = ~a

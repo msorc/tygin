@@ -53,7 +53,7 @@ Comments are `// ...` and `/* ... */`.
 | Form | Type |
 |---|---|
 | `42`, `-7`, `1_000_000` | `int(42)`: the literal's value is its index |
-| `0xff`, `0x811c_9dc5`, `0b1010` | hex and binary ints (the formatter keeps the spelling; at most `0x7fff_ffff_ffff_ffff`; above it, up to `0xffff_ffff_ffff_ffff`, a `u64`) |
+| `0xff`, `0x811c_9dc5`, `0b1010` | hex and binary ints (the formatter keeps the spelling; at most `0x7fff_ffff_ffff_ffff`; above it, up to `0xffff_ffff_ffff_ffff`, a `u64`, or an `i128` where one is expected) |
 | `1.5`, `2.0e10`, `1e-3` | `float` ([Floats](language/floats.md)) |
 | `1.5f32`, `2f32`, `1e-3f32` | `f32`, read straight into the nearest f32 ([f32](language/floats.md#f32-32-bit-floats)) |
 | `true`, `false` | `bool(true)`, `bool(false)` |
@@ -69,6 +69,7 @@ Comments are `// ...` and `/* ... */`.
 | `nat` | an `int` that is `>= 0` | [Basics](language/basics.md) |
 | `u8` `u16` `u32` `i8` `i16` `i32` | an `int` in that range, stored compactly | [Integers](language/overflow.md) |
 | `u64` | unsigned 64-bit integer, its own arithmetic (never mixed with `int`) | [u64](language/overflow.md#u64-unsigned-64-bit-integers) |
+| `i128` | signed 128-bit integer (never mixed with `int`): exact products of ints | [i128](language/overflow.md#i128-signed-128-bit-integers) |
 | `bool`, `bool(e)` | a boolean; with an index, one equal to `e` | [Indexed types](language/indexed-types.md) |
 | `float` | IEEE double; contracts may compare floats (NaN, infinities and rounding as IEEE) | [Floats](language/floats.md) |
 | `f32` | IEEE single (C `float`), its own type (never mixed with `float`); the same model with binary32 rounding | [f32](language/floats.md#f32-32-bit-floats) |
@@ -149,7 +150,7 @@ their length (`len(s)`, `s[i..j]`): `sorted(a[lo..hi])` passes `hi - lo` along.
 | `import "github.com/u/lib/file"` | a file of a versioned package (through `tygin.pkg` and `tygin.lock`) | [Packages](packages.md) |
 | `link "m"` / `link "glue.c"` | link a C library or file | [Calling C](language/ffi.md) |
 | `overflow off` / `overflow warn` / `overflow check` | this file's int64 overflow mode: no checks / failures are warnings / failures are errors (the default, also without the line) | [Overflow](language/overflow.md#overflow-checking) |
-| `const MAX = 64`, `const SEED: u64 = 7`, `const HALF = 0.5f32 * SCALE` | a constant: an int, fixed-width int, `u64`, `bool`, `float`, `f32` or `str` usable in code, contracts and types (`arr(int, MAX)`); the name starts with a capital letter | [Basics](language/basics.md#constants) |
+| `const MAX = 64`, `const SEED: u64 = 7`, `const HALF = 0.5f32 * SCALE` | a constant: an int, fixed-width int, `u64`, `i128`, `bool`, `float`, `f32` or `str` usable in code, contracts and types (`arr(int, MAX)`); the name starts with a capital letter | [Basics](language/basics.md#constants) |
 | `fn f(x: int, a: &arr(int, n)) -> T requires P ensures Q decreases m { body }` | a function; `= expr` for a one-expression body | [Basics](language/basics.md), [Indexed types](language/indexed-types.md) |
 | `fn f[T: type](..)`, `fn f[T: Ord + Show](..)` | generic function, with bounds `Eq`, `Ord`, `Copy`, `Show` or a trait | [Generics](language/generics.md) |
 | `decreases a, b` | lexicographic measure | [Proofs](language/proofs.md#lexicographic-measures) |
@@ -179,7 +180,7 @@ their length (`len(s)`, `s[i..j]`): `sorted(a[lo..hi])` passes `hi - lo` along.
 | `extern fn f(x: int) -> int requires P ensures Q = "c_name"` | a C function with a trusted contract | [Calling C](language/ffi.md) |
 | `extern fn f(a: &arr(u8, n)) writes a ensures Q` | C may change the contents of `a`: afterwards only `Q` is known of them; `old(a)` is the array before the call | [Calling C](language/ffi.md#c-that-fills-an-array-writes) |
 | `extern type h drop "c_free"` | an opaque linear C handle | [Calling C](language/ffi.md) |
-| `extern struct s { f: T, .. }` | a C struct passed by value; fields int, nat, fixed widths, u64, bool, float, f32, str or extern structs, in C's order | [Calling C](language/ffi.md#extern-struct) |
+| `extern struct s { f: T, .. }` | a C struct passed by value; fields int, nat, fixed widths, u64, i128, bool, float, f32, str or extern structs, in C's order | [Calling C](language/ffi.md#extern-struct) |
 | `operator + = f` | `a + b` on the types of `f`'s parameters is `f(a, b)`: `+ - * / %`, unary `-` (one parameter); in the file of an extern struct that `f` takes | [Calling C](language/ffi.md#operators-on-extern-structs) |
 | `extern fn f(cb: fn(int) -> bool) ..` | a callback parameter: a C function pointer; the argument is the name of a top-level fn without `requires` | [Calling C](language/ffi.md#callbacks-c-calling-tygin) |
 
@@ -357,6 +358,17 @@ as an int, `u <= 2^63 - 1` proved; `to_float(u)`, `u64_to_text(u)`,
 the type from the context (`let h: u64 = 5`); above `2^63 - 1` they are
 always `u64`. `arr_new[T = u64](n, v)`, `vec[u64]`, `hashmap[u64, V]`.
 Page: [u64](language/overflow.md#u64-unsigned-64-bit-integers).
+
+### i128
+
+`to_i128(x)`: an int or a `u64` as an `i128` (always fits); `to_int(w)`,
+`to_u64(w)`: back, proved to fit; `to_float(w)`, `to_f32(w)`; `i128(e)`
+is an i128 whose value is `e`. `+ - * / %` and unary `-` are checked in
+`-2^127 .. 2^127 - 1` by the overflow mode (with `overflow off` they
+wrap); no bit operators. Literals take the type from the context; above
+`2^64 - 1` write a product. `arr_new[T = i128](n, v)`, `vec[i128]`,
+`hashmap[i128, V]`; C's `__int128`.
+Page: [i128](language/overflow.md#i128-signed-128-bit-integers).
 
 ### Channels and tasks
 

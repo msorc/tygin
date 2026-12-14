@@ -194,10 +194,7 @@ func condOK(e syntax.Expr, env passEnv, isVariant func(string) bool) bool {
 func exprText(e syntax.Expr) string {
 	switch e := e.(type) {
 	case *syntax.IntE:
-		if e.Wide {
-			return fmt.Sprint(uint64(e.Val))
-		}
-		return fmt.Sprint(e.Val)
+		return intLit(e).String()
 	case *syntax.BoolE:
 		return fmt.Sprint(e.Val)
 	case *syntax.VarE:
@@ -707,7 +704,7 @@ func mentionsTypeParam(t syntax.TypeExpr, tps []syntax.StaticParam) bool {
 
 func hasIndex(t Ty) bool {
 	switch t := t.(type) {
-	case TyInt, TyBool:
+	case TyInt, TyBool, TyU64, TyI128:
 		return true
 	case TyEnum:
 		return len(t.Idx) > 0
@@ -891,6 +888,8 @@ func (c *checker) condTerm(e syntax.Expr, params map[string]Ty) (t static.Term) 
 			names[n] = sym{term: ty.Idx}
 		case TyU64:
 			names[n] = sym{term: ty.Idx}
+		case TyI128:
+			names[n] = sym{term: ty.Idx}
 		case TyBool:
 			names[n] = sym{term: ty.Idx}
 		case TyFloat:
@@ -929,6 +928,10 @@ func tyEq(a, b Ty) (static.Term, bool) {
 		}
 	case TyU64:
 		if b, ok := b.(TyU64); ok {
+			return static.Eq(a.Idx, b.Idx), true
+		}
+	case TyI128:
+		if b, ok := b.(TyI128); ok {
 			return static.Eq(a.Idx, b.Idx), true
 		}
 	case TyBool:

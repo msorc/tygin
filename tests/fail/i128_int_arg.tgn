@@ -1,0 +1,4 @@
+// expect: argument 'x' of 'g' should be i128, found int
+fn g(x: i128) -> i128 = x
+
+fn f(a: int) -> i128 = g(a)

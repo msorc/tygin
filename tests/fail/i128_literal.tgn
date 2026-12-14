@@ -1,0 +1,2 @@
+// expect: write a larger i128 as a product
+fn f(a: i128) -> bool = a < 18446744073709551616

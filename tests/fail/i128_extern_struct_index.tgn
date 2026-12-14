@@ -1,0 +1,2 @@
+// expect: a field of an extern struct is a plain C value: write 'i128', not an index
+extern struct s { a: i128(3) }

@@ -686,7 +686,7 @@ func (c *checker) callTargets(name string) []string {
 // borrowed: '&t' then means t (elabSig).
 func (c *checker) copied(t syntax.TypeExpr) bool {
 	switch t := t.(type) {
-	case *syntax.TInt, *syntax.TNat, *syntax.TBool, *syntax.TStr, *syntax.TFloat, *syntax.TUnit, *syntax.TFn, *syntax.TU64:
+	case *syntax.TInt, *syntax.TNat, *syntax.TBool, *syntax.TStr, *syntax.TFloat, *syntax.TUnit, *syntax.TFn, *syntax.TU64, *syntax.TI128:
 		return true
 	case *syntax.TNamed:
 		if def, ok := c.enums.get(t.Name); ok {

@@ -1,0 +1,6 @@
+// expect: cannot assign int to 's', which holds i128
+fn f(a: int) -> i128 {
+  var s: i128 = 0;
+  s = a;
+  s
+}

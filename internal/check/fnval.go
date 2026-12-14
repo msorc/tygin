@@ -187,6 +187,8 @@ func (c *checker) surfRT(t syntax.TypeExpr) *syntax.RType {
 		return floatRT(t.W32)
 	case *syntax.TU64:
 		return &syntax.RType{Kind: syntax.RU64}
+	case *syntax.TI128:
+		return &syntax.RType{Kind: syntax.RI128}
 	case *syntax.TRef:
 		return syntax.RefRT(c.surfRT(t.Inner))
 	case *syntax.TArr:
@@ -315,6 +317,8 @@ func stripIdx(t syntax.TypeExpr) syntax.TypeExpr {
 		return &syntax.TBool{Pos: t.Pos}
 	case *syntax.TU64:
 		return &syntax.TU64{Pos: t.Pos}
+	case *syntax.TI128:
+		return &syntax.TI128{Pos: t.Pos}
 	case *syntax.TArr:
 		return &syntax.TArr{Pos: t.Pos, Elem: t.Elem}
 	case *syntax.TRef:

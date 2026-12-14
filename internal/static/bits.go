@@ -2,6 +2,7 @@ package static
 
 import (
 	"fmt"
+	"math/big"
 	"sort"
 	"strconv"
 	"strings"
@@ -37,10 +38,11 @@ import (
 // BitOps are the binary bitwise operators, as written.
 var BitOps = map[string]bool{"&": true, "|": true, "^": true, "<<": true, ">>": true}
 
-// IsWrapOp reports whether op is a wrap_W reduction (wrap_u64 too).
+// IsWrapOp reports whether op is a wrap_W reduction (wrap_u64 and
+// wrap_i128 too: u64.go).
 func IsWrapOp(op string) bool {
 	_, _, ok := wrapRange(op)
-	return ok || op == "wrap_u64"
+	return ok || op == "wrap_u64" || op == "wrap_i128"
 }
 
 // wrapRange gives the low end and size of wrap_W's range.
@@ -65,11 +67,14 @@ func wrapRange(op string) (lo int64, size int64, ok bool) {
 // Wrap is wrap_W(x) for op "wrap_W".
 func Wrap(op string, x Term) Term {
 	if op == "wrap_u64" {
-		switch c := x.(type) {
-		case IntC:
-			return Big(uint64(c.V)) // two's complement: c mod 2^64
-		case BigC:
-			return c
+		if c, ok := ConstBig(x); ok {
+			return BigInt(c.Mod(c, new(big.Int).Lsh(big.NewInt(1), 64)))
+		}
+		return &App{Op: op, Args: []Term{x}}
+	}
+	if op == "wrap_i128" {
+		if c, ok := ConstBig(x); ok {
+			return BigInt(wrapI128(c))
 		}
 		return &App{Op: op, Args: []Term{x}}
 	}
@@ -172,6 +177,9 @@ func (a *App) bitSMT() string {
 	if a.Op == "wrap_u64" {
 		return fmt.Sprintf("(mod %s %s)", a.Args[0].SMT(), u64Mod)
 	}
+	if a.Op == "wrap_i128" {
+		return fmt.Sprintf("(- (mod (+ %s %s) %s) %s)", a.Args[0].SMT(), i128Half, i128Mod, i128Half)
+	}
 	lo, size, _ := wrapRange(a.Op)
 	x := a.Args[0].SMT()
 	if lo == 0 {
@@ -183,17 +191,11 @@ func (a *App) bitSMT() string {
 // bandSMT is x & y: exact with a literal operand, else tg_band (with the
 // operands in a canonical order, as & commutes).
 func bandSMT(x, y Term) string {
-	if c, ok := y.(IntC); ok {
-		return maskSMT(x.SMT(), c.V)
+	if c, ok := ConstBig(y); ok {
+		return maskSMT(x.SMT(), c)
 	}
-	if c, ok := x.(IntC); ok {
-		return maskSMT(y.SMT(), c.V)
-	}
-	if c, ok := y.(BigC); ok {
-		return maskU64SMT(x.SMT(), c.V)
-	}
-	if c, ok := x.(BigC); ok {
-		return maskU64SMT(y.SMT(), c.V)
+	if c, ok := ConstBig(x); ok {
+		return maskSMT(y.SMT(), c)
 	}
 	a, b := x.SMT(), y.SMT()
 	if b < a {
@@ -203,51 +205,25 @@ func bandSMT(x, y Term) string {
 }
 
 // maskSMT is x & m for a literal m.
-func maskSMT(x string, m int64) string {
-	switch {
-	case m == 0:
+func maskSMT(x string, m *big.Int) string {
+	if m.Sign() == 0 {
 		return "0"
-	case m == -1:
-		return x
-	case m < 0:
-		return fmt.Sprintf("(- %s %s)", x, maskSMT(x, ^m))
+	}
+	if m.Sign() < 0 {
+		rest := new(big.Int).Not(m)
+		if rest.Sign() == 0 {
+			return x // m is -1
+		}
+		return fmt.Sprintf("(- %s %s)", x, maskSMT(x, rest))
 	}
 	var parts []string
-	for i := 0; i < 63; {
-		if m>>uint(i)&1 == 0 {
+	for i, n := 0, m.BitLen(); i < n; {
+		if m.Bit(i) == 0 {
 			i++
 			continue
 		}
 		j := i
-		for j < 63 && m>>uint(j)&1 == 1 {
-			j++
-		}
-		hi := fmt.Sprintf("(mod %s %s)", x, pow2(int64(j)))
-		if i == 0 {
-			parts = append(parts, hi)
-		} else {
-			parts = append(parts, fmt.Sprintf("(- %s (mod %s %s))", hi, x, pow2(int64(i))))
-		}
-		i = j
-	}
-	if len(parts) == 1 {
-		return parts[0]
-	}
-	return "(+ " + strings.Join(parts, " ") + ")"
-}
-
-// maskU64SMT is x & m for a literal m above the int64 range (a u64
-// mask, bit 63 set): runs of ones as in maskSMT, up to bit 64. It is
-// exact for x >= 0; a u64 operand always is.
-func maskU64SMT(x string, m uint64) string {
-	var parts []string
-	for i := 0; i < 64; {
-		if m>>uint(i)&1 == 0 {
-			i++
-			continue
-		}
-		j := i
-		for j < 64 && m>>uint(j)&1 == 1 {
+		for j < n && m.Bit(j) == 1 {
 			j++
 		}
 		hi := fmt.Sprintf("(mod %s %s)", x, pow2s(j))
@@ -323,14 +299,8 @@ func bitSupport(ts []Term) (decls, facts []string) {
 		case *App:
 			switch t.Op {
 			case "&", "|", "^":
-				_, c1 := ConstU64(t.Args[0])
-				_, c2 := ConstU64(t.Args[1])
-				if _, neg := t.Args[0].(IntC); neg {
-					c1 = true
-				}
-				if _, neg := t.Args[1].(IntC); neg {
-					c2 = true
-				}
+				_, c1 := ConstBig(t.Args[0])
+				_, c2 := ConstBig(t.Args[1])
 				if !c1 && !c2 {
 					band = true
 					if !mentions(t, bound) {

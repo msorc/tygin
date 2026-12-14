@@ -39,7 +39,7 @@ func opKey(op string, operands []string) string { return op + " " + strings.Join
 // opType names the type of an operand, "" when no operator takes it.
 func (c *checker) opType(t Ty) string {
 	switch t := t.(type) {
-	case TyInt, TyU64, TyBool:
+	case TyInt, TyU64, TyBool, TyI128:
 		return shape(t)
 	case TyFloat:
 		return floatName(t.W32)

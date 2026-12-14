@@ -98,6 +98,7 @@ type gen struct {
 	root    string          // the root file's path, for positions with Pos.File == ""
 	paths   map[string]string
 	checks  bool // the program has runtime checks (gradual.go)
+	i128    bool // the program has i128 values (i128.go)
 	// Function values (closure.go): the functions used as values, by
 	// name and C name; the thunks that call them through a tl_fn; and
 	// the C functions of closures, innermost first.
@@ -239,6 +240,8 @@ func mangle(t *syntax.RType) string {
 		return "g"
 	case syntax.RU64:
 		return "U"
+	case syntax.RI128:
+		return "I"
 	case syntax.RArr:
 		if t.Elem.Kind == syntax.RInt && t.Elem.Name != "" {
 			return "aw" + t.Elem.Name // an array of u8, i32, ...: its own C type
@@ -284,6 +287,9 @@ func (g *gen) ctype(t *syntax.RType) string {
 		return "float"
 	case syntax.RU64:
 		return "uint64_t"
+	case syntax.RI128:
+		g.i128 = true
+		return "tl_i128" // i128.go
 	case syntax.RArr:
 		switch {
 		case t.Elem.Kind == syntax.RInt && t.Elem.Name != "":
@@ -354,6 +360,8 @@ func (g *gen) surfRT(t syntax.TypeExpr) *syntax.RType {
 		return &syntax.RType{Kind: syntax.RFloat}
 	case *syntax.TU64:
 		return &syntax.RType{Kind: syntax.RU64}
+	case *syntax.TI128:
+		return &syntax.RType{Kind: syntax.RI128}
 	case *syntax.TRef:
 		return syntax.RefRT(g.surfRT(t.Inner))
 	case *syntax.TArr:
@@ -704,14 +712,14 @@ func generate1(prog *syntax.Program, root string, debug, tests, bench bool) stri
 		// main runs tf_main on a large stack (stack.go).
 		g.b.WriteString(strings.ReplaceAll(mainPlain, "tf_main()", entry+"()"))
 		body := g.b.String()
-		return prelude + stackC + ioPlain + g.textSupport() + g.floatSupport() + g.stdSupport() + "\n" + g.types.String() + g.checkSupport() + g.testSupport() + g.benchSupport() + "\n" +
+		return prelude + stackC + ioPlain + g.textSupport() + g.floatSupport() + g.i128Support() + g.stdSupport() + "\n" + g.types.String() + g.checkSupport() + g.testSupport() + g.benchSupport() + "\n" +
 			body[:protos] + g.spawns.String() + g.thunks.String() + g.closures.String() + body[protos:]
 	}
 	// With green threads, main is the first task (on a stack as large
 	// as main's), and the program ends when every task has.
 	g.b.WriteString("\nstatic void tlrt_main_task(void *p) { (void)p; " + entry + "(); }\nint main(int argc, char **argv) { tl_argc = argc; tl_argv = argv; tlrt_run(tlrt_main_task); return 0; }\n")
 	body := g.b.String()
-	return prelude + stackC + runtimeC + g.textSupport() + g.floatSupport() + g.stdSupport() + "\n" + g.types.String() + g.checkSupport() + g.testSupport() + g.benchSupport() + "\n" +
+	return prelude + stackC + runtimeC + g.textSupport() + g.floatSupport() + g.i128Support() + g.stdSupport() + "\n" + g.types.String() + g.checkSupport() + g.testSupport() + g.benchSupport() + "\n" +
 		body[:protos] + g.spawns.String() + g.thunks.String() + g.closures.String() + body[protos:]
 }
 
@@ -751,7 +759,7 @@ func (g *gen) dropOf(t syntax.TypeExpr, x string) string {
 // copyable tells whether a value of runtime type t owns nothing.
 func (g *gen) copyable(t *syntax.RType) bool {
 	switch t.Kind {
-	case syntax.RInt, syntax.RBool, syntax.RUnit, syntax.RStr, syntax.RByte, syntax.RFloat, syntax.RF32:
+	case syntax.RInt, syntax.RBool, syntax.RUnit, syntax.RStr, syntax.RByte, syntax.RFloat, syntax.RF32, syntax.RU64, syntax.RI128:
 		return true
 	case syntax.REnum:
 		return !g.boxed[t.Name]
@@ -895,6 +903,9 @@ func (g *gen) expr(e syntax.Expr) string {
 func (g *gen) expr0(e syntax.Expr) string {
 	switch e := e.(type) {
 	case *syntax.IntE:
+		if e.Big != "" || e.RT != nil && e.RT.Kind == syntax.RI128 {
+			return g.i128Lit(e) // i128.go
+		}
 		if e.Wide || e.RT != nil && e.RT.Kind == syntax.RU64 {
 			return fmt.Sprintf("UINT64_C(%d)", uint64(e.Val))
 		}
@@ -939,6 +950,9 @@ func (g *gen) expr0(e syntax.Expr) string {
 		if e.Call != nil {
 			return g.expr(e.Call) // an operator of extern structs (check/operators.go)
 		}
+		if isI128(e.RT) && e.Op == "-" {
+			return fmt.Sprintf("tl_i128_sub(0, %s)", g.expr(e.X)) // i128.go
+		}
 		return fmt.Sprintf("(%s%s)", e.Op, g.expr(e.X))
 	case *syntax.BinE:
 		if e.Call != nil {
@@ -961,6 +975,9 @@ func (g *gen) expr0(e syntax.Expr) string {
 		}
 		if e.RTCheck {
 			return g.checkedDiv(e) // gradual.go
+		}
+		if f := i128Ops[e.Op]; f != "" && isI128(e.RT) {
+			return fmt.Sprintf("%s(%s, %s)", f, g.expr(e.L), g.expr(e.R)) // i128.go
 		}
 		if rt := e.RT; rt != nil && rt.Kind == syntax.RU64 && (e.Op == "<<" || e.Op == ">>") {
 			// a u64 shift: logical, modulo 2^64 (the amount proved in 0..63)
@@ -1506,6 +1523,10 @@ func (g *gen) call(e *syntax.CallE) string {
 	if e.Name == "to_u64" || e.Name == "wrap_u64" {
 		return u64Call(args) // fixed.go
 	}
+	if e.Name == "to_i128" {
+		g.i128 = true
+		return "((tl_i128)(" + args[0] + "))" // of an int64_t or a uint64_t: exact
+	}
 	if floatBuiltins[e.Name] {
 		return g.floatCall(e, args) // float.go
 	}
@@ -1542,7 +1563,7 @@ func (g *gen) call(e *syntax.CallE) string {
 		g.counter++
 		n := g.counter
 		et := g.stype(el)
-		if !narrowed(el) && el.Kind != syntax.RU64 {
+		if !narrowed(el) && el.Kind != syntax.RU64 && el.Kind != syntax.RI128 {
 			et = g.ctype(e.Args[1].Info().RT)
 		}
 		return fmt.Sprintf("({ int64_t n_%d = %s; %s v_%d = %s; %s a_%d = { n_%d, malloc(tl_bytes(sizeof(%s), n_%d ? n_%d : 1)) }; "+
@@ -1637,6 +1658,10 @@ func (g *gen) call(e *syntax.CallE) string {
 		case syntax.RU64:
 			g.counter++
 			return fmt.Sprintf("({ char b_%d[24]; snprintf(b_%d, sizeof b_%d, \"%%\" PRIu64, (uint64_t)(%s)); %sstr(b_%d); })", g.counter, g.counter, g.counter, args[0], p, g.counter)
+		case syntax.RI128:
+			g.counter++
+			g.i128 = true
+			return fmt.Sprintf("({ char b_%d[48]; tl_i128_fmt(b_%d, %s); %sstr(b_%d); })", g.counter, g.counter, args[0], p, g.counter)
 		case syntax.RArr:
 			p += "text"
 			if isTempText(e.Args[0]) { // a temporary: freed after printing

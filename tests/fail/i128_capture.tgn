@@ -1,0 +1,4 @@
+// expect: the closure cannot capture 'w': an i128 takes two words
+fn apply(f: fn(int) -> i128) -> i128 = f(3)
+
+fn f(w: i128) -> i128 = apply(|x| w + to_i128(x))

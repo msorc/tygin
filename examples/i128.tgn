@@ -1,0 +1,144 @@
+// i128: signed 128-bit integers. A product of two ints needs up to 127
+// bits, so it always fits an i128, and the contracts below state exact
+// results where an int would have to be bounded or rounded. An i128 is
+// never mixed with an int: to_i128(x) widens one (it always fits), and
+// to_int(w) is proved to fit.
+
+// Literals end at 2^64 - 1; a larger constant is a product.
+const TWO_64: i128 = 4294967296 * 4294967296
+const LARGEST: i128 = (TWO_64 / 2 - 1) * TWO_64 + (TWO_64 - 1)
+const SMALLEST: i128 = -LARGEST - 1
+
+// The exact product of any two ints: nothing to bound.
+fn mul(a: int, b: int) -> (r: i128)
+  ensures r == a * b
+= to_i128(a) * to_i128(b)
+
+// a * b / c without losing the bits a * b has above 2^63.
+fn mul_div(a: int, b: int, c: int) -> int
+  requires 0 <= a && 0 <= b && b <= c && 0 < c
+{
+  let w = mul(a, b);
+  quotient_fits(w, a, b, c);
+  to_int(w / to_i128(c))
+}
+
+// The quotient is at most a. Not linear, so the solver gets a hand.
+lemma quotient_fits(w: i128, a: int, b: int, c: int)
+  requires 0 <= a && 0 <= b && b <= c && 0 < c && w == a * b
+  ensures 0 <= w / c && w / c <= a
+{
+  assert w <= a * c;
+}
+
+// Is p/q below r/s? Cross-multiplied, so there is no rounding.
+fn less(p: int, q: int, r: int, s: int) -> (b: bool)
+  requires q > 0 && s > 0
+  ensures b == (p * s < r * q)
+= mul(p, s) < mul(r, q)
+
+// The exact sum of any array of fewer than 2^62 ints.
+fn total(a: &arr(int, n)) -> i128
+  requires n < 4611686018427387904
+{
+  var s: i128 = 0;
+  for i, x in a
+    invariant -i * 9223372036854775808 <= s && s <= i * 9223372036854775808
+  {
+    s = s + to_i128(x);
+  }
+  s
+}
+
+// Where an int sum would overflow, the mean still fits an int.
+fn mean(a: &arr(int, n)) -> option[int]
+  requires 0 < n && n < 4611686018427387904
+{
+  let m = total(a) / to_i128(n);
+  if -9223372036854775807 <= m && m <= 9223372036854775807 {
+    Some(to_int(m))
+  } else {
+    None
+  }
+}
+
+// An i128 is a value like any other: in records, arrays, options,
+// channel messages.
+type account(total) {
+  total: i128(total),
+  name: str,
+}
+
+impl account {
+  fn account_new(name: str) -> account(0) = account { total: 0, name: name }
+
+  fn account_add(a: account(t), x: int) -> account(t + x)
+    requires -TWO_64 * TWO_64 / 4 <= t && t <= TWO_64 * TWO_64 / 4
+  {
+    let account { total, name } = a;
+    account { total: total + to_i128(x), name: name }
+  }
+}
+
+fn powers(out: sender[i128](4)) {
+  var tx = out;
+  var p: i128 = 1;
+  for i in 0..4
+    invariant len(tx) == 4 - i && 0 < p && p <= LARGEST
+    invariant (i == 0 ==> p == 1) && (i == 1 ==> p == 4294967296) && (i == 2 ==> p == TWO_64)
+  {
+    tx = put(tx, p);
+    if i < 3 {
+      p = p * 4294967296;
+    }
+  }
+  close(tx);
+}
+
+fn put(tx: sender[i128](k), x: i128) -> sender[i128](k - 1)
+  requires k > 0
+{
+  send(tx, x);
+  tx
+}
+
+fn main() {
+  println(mul(9223372036854775807, 9223372036854775807));
+  println(mul_div(9223372036854775807, 999999999999, 1000000000000));
+  println(less(3037000499, 3037000500, 3037000500, 3037000501));
+  println(f"{SMALLEST} .. {LARGEST}");
+
+  let a = arr_new(3, 9223372036854775807);
+  a[1] = 9223372036854775801;
+  println(total(a));
+  match mean(a) {
+    Some(m) => println(m),
+    None => println("no mean"),
+  }
+  free(a);
+
+  let acc = account_add(account_add(account_new("ops"), 9223372036854775807), 5);
+  assert acc.total == 9223372036854775812;
+  println(acc);
+  free(acc);
+
+  let (tx, rx) = channel[T = i128, n = 4](4);
+  spawn powers(tx);
+  for i in 0..4 invariant len(rx) == 4 - i {
+    println(recv(rx));
+  }
+  close(rx);
+}
+
+test fn products() {
+  expect_eq(mul(-9223372036854775807, 9223372036854775807) + 1, -(TWO_64 / 2) * (TWO_64 / 2) + TWO_64);
+  expect_eq(mul(3, -4), -12);
+  expect_eq(mul(-7, 1) / 2, -3);
+  expect_eq(mul(-7, 1) % 2, -1);
+}
+
+test fn limits() {
+  expect_eq(black_box(LARGEST) / TWO_64, 9223372036854775807);
+  expect_eq(black_box(SMALLEST) / TWO_64 + 1, -9223372036854775807);
+  expect(SMALLEST < black_box(to_i128(0)));
+}

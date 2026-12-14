@@ -1,0 +1,2 @@
+// expect: to_i128 takes an int or a u64, and this is already an i128
+fn f(a: i128) -> i128 = to_i128(a)

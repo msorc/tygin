@@ -195,6 +195,9 @@ func (fs *fstate) floatBuiltin(e *syntax.CallE) Ty {
 		if u, ok := t.(TyU64); ok { // a u64 (u64.go): rounded to the nearest double, exact up to 2^53
 			return TyFloat{Idx: static.FCall("to_float", u.Idx)}
 		}
+		if w, ok := t.(TyI128); ok { // likewise
+			return TyFloat{Idx: static.FCall("to_float", w.Idx)}
+		}
 		return TyFloat{Idx: static.FCall("to_float", fs.wantInt(arg, t))}
 	case "to_f32":
 		if f, ok := t.(TyFloat); ok {
@@ -206,6 +209,9 @@ func (fs *fstate) floatBuiltin(e *syntax.CallE) Ty {
 		if u, ok := t.(TyU64); ok { // rounded to the nearest f32, exact up to 2^24
 			return TyFloat{static.FCall("to_f32", u.Idx), true}
 		}
+		if w, ok := t.(TyI128); ok {
+			return TyFloat{static.FCall("to_f32", w.Idx), true}
+		}
 		return TyFloat{static.FCall("to_f32", fs.wantInt(arg, t)), true}
 	case "float_to_text", "f32_to_text":
 		fs.wantFloat(arg, t, e.Name == "f32_to_text")
@@ -215,6 +221,9 @@ func (fs *fstate) floatBuiltin(e *syntax.CallE) Ty {
 	case "to_int":
 		if u, ok := t.(TyU64); ok {
 			return fs.u64ToInt(arg, u) // u64.go
+		}
+		if w, ok := t.(TyI128); ok {
+			return TyInt{Idx: fs.i128Narrow(arg, w, false)} // i128.go
 		}
 		// Truncates toward zero and saturates (NaN gives 0): exact.
 		x, _ := fs.anyFloat(arg, t)
@@ -416,7 +425,7 @@ func convFloatCall(e *syntax.CallE, look lookupFn, implicit implicitFn) static.T
 	}
 	x := conv(e.Args[0], look, implicit)
 	if e.Name == "to_int" && x.Sort() == static.SInt {
-		return x // to_int of a u64 (u64.go): the same number
+		return x // to_int of a u64 or an i128: the same number
 	}
 	switch e.Name {
 	case "float_from_bits", "f32_from_bits":

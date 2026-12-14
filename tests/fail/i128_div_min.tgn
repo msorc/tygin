@@ -1,0 +1,5 @@
+// expect: this '/' may overflow i128
+// -2^127 / -1 is the one quotient out of range.
+fn f(a: i128, b: i128) -> i128
+  requires b != 0
+= a / b

@@ -4,14 +4,14 @@
 // this trait: hash must be deterministic (compute only from its
 // argument: no input, clocks, random numbers, files, sockets,
 // channels, extern fns or function values) and the type must hold no
-// float (0.0 == -0.0). Impls for int, u64, bool, text and option[T] are here; write your own
+// float (0.0 == -0.0). Impls for int, u64, i128, bool, text and option[T] are here; write your own
 // for an enum or a record:
 //
 //   impl Hash for Color {
 //     fn hash(c: &Color) -> int = match c { Red => 1, Green => 2, Blue => 3 }
 //   }
 //
-// For int, u64, bool and simple-enum keys the hash is also a static function:
+// For int, u64, i128, bool and simple-enum keys the hash is also a static function:
 // in specifications hash[Self = T](x) is the hash of x at type T, and
 // every call of the impl gives exactly that value. Nothing else is known
 // about it (not even what the impl computes), so a proof may rely only
@@ -29,6 +29,13 @@ impl Hash for int {
 // A u64 keeps its low 63 bits (an int holds them all).
 impl Hash for u64 {
   fn hash(x: u64) -> int = to_int(x & 0x7fff_ffff_ffff_ffff)
+}
+
+// An i128 is cut into two ints, both below 2^63 in size, and their bits
+// are mixed.
+impl Hash for i128 {
+  fn hash(x: i128) -> int =
+    to_int(x % 0x7fff_ffff_ffff_ffff) ^ to_int(x / 4294967296 / 4294967296)
 }
 
 impl Hash for bool {

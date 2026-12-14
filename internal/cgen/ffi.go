@@ -11,6 +11,8 @@ package cgen
 //	int, nat          int64_t
 //	u8, u16, u32      uint8_t, uint16_t, uint32_t (also in arrays)
 //	i8, i16, i32      int8_t, int16_t, int32_t (also in arrays)
+//	u64               uint64_t (also in arrays)
+//	i128              __int128 (also in arrays)
 //	bool              int (C's int; any nonzero result is true)
 //	float             double
 //	f32               float

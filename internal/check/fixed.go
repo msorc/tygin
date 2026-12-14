@@ -36,8 +36,11 @@ func fixedRange(name string, x static.Term) static.Term {
 
 // rangeText spells the range of a nat or fixed-width type for messages.
 func rangeText(name string) string {
-	if name == "u64" {
+	switch name {
+	case "u64":
 		return u64RangeText
+	case "i128":
+		return i128RangeText
 	}
 	lo, hi, _, ok := syntax.FixedRange(name)
 	if !ok {
@@ -48,8 +51,8 @@ func rangeText(name string) string {
 
 // rangePhrase is rangeText for a sentence: ">= 0" or "in 0..255".
 func rangePhrase(name string) string {
-	if name == "u64" {
-		return "in " + u64RangeText
+	if name == "u64" || name == "i128" {
+		return "in " + rangeText(name)
 	}
 	if _, _, _, ok := syntax.FixedRange(name); ok {
 		return "in " + rangeText(name)
@@ -73,6 +76,10 @@ func fixedElem(el Elem) string {
 func (fs *fstate) fitsElem(vt Ty, el Elem, pos diag.Pos, what string) bool {
 	if el == u64Elem { // u64.go: a u64, or a constant int >= 0
 		_, ok := asU64(vt)
+		return ok
+	}
+	if el == i128Elem { // an i128, or a constant int
+		_, ok := asI128(vt)
 		return ok
 	}
 	if w := fixedElem(el); w != "" {
@@ -158,7 +165,7 @@ func (fs *fstate) arrNewWidth(e *syntax.CallE) string {
 	if len(e.StaticArgs) == 0 {
 		w, _ := strings.CutPrefix(fs.want, "arr(")
 		w, _ = strings.CutSuffix(w, ")")
-		if syntax.IsFixed(w) || w == "u64" {
+		if syntax.IsFixed(w) || w == "u64" || w == "i128" {
 			return w
 		}
 		return ""
@@ -176,8 +183,10 @@ func (fs *fstate) arrNewWidth(e *syntax.CallE) string {
 		return ""
 	case *syntax.TU64:
 		return "u64"
+	case *syntax.TI128:
+		return "i128"
 	}
-	throw(diag.Errorf(sa.Pos, "arr_new[T = ...] names a fixed-width int type (u8, u16, u32, i8, i16, i32), u64 or int").
+	throw(diag.Errorf(sa.Pos, "arr_new[T = ...] names a fixed-width int type (u8, u16, u32, i8, i16, i32), u64, i128 or int").
 		Note("other element types come from the value: arr_new(n, false), arr_new(n, Empty)"))
 	return ""
 }

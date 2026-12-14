@@ -1,0 +1,6 @@
+// expect: this '+' may overflow int64
+// A ghost may be any integer, so it says nothing about a + b.
+fn f(a: int, b: int) -> int {
+  ghost let g = 9223372036854775807 * 4;
+  a + b
+}

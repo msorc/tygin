@@ -62,6 +62,8 @@ func typeArg(t Ty) (syntax.TypeExpr, bool) {
 		return &syntax.TFloat{W32: t.W32}, true
 	case TyU64:
 		return &syntax.TU64{}, true
+	case TyI128:
+		return &syntax.TI128{}, true
 	case TyUnit:
 		return &syntax.TUnit{}, true
 	case TyEnum:
@@ -95,6 +97,8 @@ func elemTypeArg(e Elem) syntax.TypeExpr {
 		return &syntax.TFloat{W32: e.Kind == syntax.RF32}
 	case syntax.RU64:
 		return &syntax.TU64{}
+	case syntax.RI128:
+		return &syntax.TI128{}
 	case syntax.REnum, syntax.RRec:
 		return &syntax.TNamed{Name: e.Name}
 	case syntax.RArr: // a row: a text or an array without its length
@@ -147,6 +151,9 @@ func (c *checker) explicitTypeArg(sa syntax.StaticArg) syntax.TypeExpr {
 		if v.Name == "u64" {
 			t = &syntax.TU64{Pos: v.Pos}
 		}
+		if v.Name == "i128" {
+			t = &syntax.TI128{Pos: v.Pos}
+		}
 		if v.Name == "f32" {
 			t = &syntax.TFloat{Pos: v.Pos, W32: true}
 		}
@@ -160,7 +167,7 @@ func (c *checker) explicitTypeArg(sa syntax.StaticArg) syntax.TypeExpr {
 		if t.Idx == nil {
 			return t
 		}
-	case *syntax.TNat, *syntax.TStr, *syntax.TFloat, *syntax.TUnit, *syntax.TU64:
+	case *syntax.TNat, *syntax.TStr, *syntax.TFloat, *syntax.TUnit, *syntax.TU64, *syntax.TI128:
 		return t
 	case *syntax.TFn: // T = own fn(int) -> int
 		a := fnTypeArg(c.resolveType(syntax.CloneType(t)).(*syntax.TFn))
@@ -200,6 +207,15 @@ func (c *checker) explicitTypeArg(sa syntax.StaticArg) syntax.TypeExpr {
 	return nil
 }
 
+// wideType reports whether t is u64 or i128.
+func wideType(t syntax.TypeExpr) bool {
+	switch t.(type) {
+	case *syntax.TU64, *syntax.TI128:
+		return true
+	}
+	return false
+}
+
 // bindTypeArgs matches a parameter's surface type against the
 // argument's type to find the type parameters it mentions.
 func (c *checker) bindTypeArgs(pt syntax.TypeExpr, got Ty, isTP map[string]bool, out map[string]syntax.TypeExpr, pos diag.Pos, fn string) {
@@ -213,12 +229,13 @@ func (c *checker) bindTypeArgs(pt syntax.TypeExpr, got Ty, isTP map[string]bool,
 		if ok && prevNat && syntax.TypeString(te) == "int" {
 			return
 		}
-		// A constant int fits a u64 too (u64.go: asU64; a non-constant
-		// int argument is then rejected where the u64 parameter is).
-		if _, prevU := prev.(*syntax.TU64); ok && prevU && syntax.TypeString(te) == "int" {
+		// A constant int fits a u64 or an i128 too (u64.go: asU64; a
+		// non-constant int argument is then rejected where the parameter
+		// is).
+		if ok && wideType(prev) && syntax.TypeString(te) == "int" {
 			return
 		}
-		if _, isU := te.(*syntax.TU64); ok && isU && syntax.TypeString(prev) == "int" {
+		if ok && wideType(te) && syntax.TypeString(prev) == "int" {
 			out[name] = te
 			return
 		}

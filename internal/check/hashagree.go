@@ -51,6 +51,7 @@ func init() {
 	for n := range fixedBuiltins {
 		pureBuiltins[n] = true
 	}
+	pureBuiltins["to_i128"] = true
 	for n := range u64Builtins {
 		pureBuiltins[n] = true
 	}

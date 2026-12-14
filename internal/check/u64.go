@@ -107,14 +107,6 @@ func (fs *fstate) wantIndex(e syntax.Expr, t Ty) static.Term {
 	return fs.wantInt(e, t)
 }
 
-// u64AsInt is t with a u64 read as the int it equals (erased code).
-func u64AsInt(t Ty) Ty {
-	if u, ok := t.(TyU64); ok {
-		return TyInt{Idx: u.Idx}
-	}
-	return t
-}
-
 // coerceU64 gives a value of type t (accepted as a u64 by asU64) stored
 // as a u64, e.g. 'let x: u64 = 5;': the expression's C type becomes
 // uint64_t, so the binding is one.
@@ -280,10 +272,13 @@ func (fs *fstate) u64Builtin(e *syntax.CallE) Ty {
 		return TyU64{fs.poisonVar(static.SInt)}
 	}
 	if e.Name == "to_u64" {
+		if w, ok := t.(TyI128); ok {
+			return TyU64{fs.i128Narrow(arg, w, true)} // i128.go
+		}
 		if isU64(t) && runtime {
 			errf(arg.Info().Pos, "to_u64 takes an int, and this is already a u64")
 		}
-		x := fs.wantInt(arg, u64AsInt(t))
+		x := fs.wantInt(arg, wideAsInt(t))
 		if runtime {
 			fs.prove(static.Bin(">=", x, static.Int(0)), arg.Info().Pos, fmt.Sprintf("%s may be negative, so it is not a u64", srcText(arg)),
 				fmt.Sprintf("test it first, or take its two's complement bits with wrap_u64(%s)", srcText(arg)))
@@ -343,11 +338,11 @@ func (fs *fstate) u64ToInt(arg syntax.Expr, t TyU64) Ty {
 	return TyInt{Idx: t.Idx}
 }
 
-// u64Static converts to_u64(x) and wrap_u64(x) in a static expression
-// (conv): to_u64(x) is x, wrap_u64(x) the exact reduction. ok is false
+// u64Static converts to_u64(x), to_i128(x) and wrap_u64(x) in a static
+// expression (conv): the first two are x, wrap_u64(x) the exact reduction. ok is false
 // for other names.
 func u64Static(e *syntax.CallE, look lookupFn, implicit implicitFn) (static.Term, bool) {
-	if !u64Builtins[e.Name] || len(e.Args) != 1 {
+	if !u64Builtins[e.Name] && e.Name != "to_i128" || len(e.Args) != 1 {
 		return nil, false
 	}
 	if _, user := look(e.Name); user {
@@ -355,7 +350,7 @@ func u64Static(e *syntax.CallE, look lookupFn, implicit implicitFn) (static.Term
 	}
 	x := conv(e.Args[0], look, implicit)
 	wantSort(e.Args[0], x, static.SInt)
-	if e.Name == "to_u64" {
+	if e.Name != "wrap_u64" {
 		return x, true
 	}
 	return static.Wrap(e.Name, x), true

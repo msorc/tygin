@@ -403,6 +403,17 @@ func (c *checker) elabField(f syntax.FieldDecl, look lookupFn, implicit implicit
 		fd.Hyps = append(fd.Hyps, u64Range(v))
 		fd.Fixed = "u64"
 		fd.Ty = TyU64{v}
+	case *syntax.TI128:
+		var v static.Term
+		if t.Idx != nil {
+			v = conv(t.Idx, look, implicit)
+			wantSort(t.Idx, v, static.SInt)
+		} else {
+			v = hole(static.SInt)
+		}
+		fd.Hyps = append(fd.Hyps, i128Range(v))
+		fd.Fixed = "i128"
+		fd.Ty = TyI128{v}
 	case *syntax.TArr:
 		// An array is owned by the value holding it. Its length is an
 		// index expression (or a hole for 'arr(int)'); its contents are
@@ -698,9 +709,7 @@ func (fs *fstate) fillFields(owner string, params []*static.Var, m map[string]st
 		if got == nil {
 			got = fs.inferWant(fv.val, wantOf(fv.fd.Ty))
 		}
-		if isU64(fv.fd.Ty) {
-			got = coerceU64(fv.val, got) // a constant int field value (u64.go)
-		}
+		got = coerceWide(fv.fd.Ty, fv.val, got) // a constant int field value (u64.go)
 		pos := fv.val.Info().Pos
 		if shape(got) != shape(fv.fd.Ty) {
 			errf(pos, "field '%s' of %s should be %s, found %s", fv.fd.Name, owner, shape(fv.fd.Ty), shape(got))
@@ -1444,6 +1453,8 @@ func (fs *fstate) aliasPayload(name string, et TyEnum, t Ty) Ty {
 		return t
 	case TyU64:
 		return TyU64{value(t.Idx)}
+	case TyI128:
+		return TyI128{value(t.Idx)}
 	case TyBool:
 		return TyBool{value(t.Idx)}
 	}

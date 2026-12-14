@@ -23,6 +23,7 @@ source ─▶ load   (parse the file and its imports, merge into one program)
 | | `traits.go` | Traits: method templates `m[Self: Tr]`, impls (renamed `m[T]`, one per trait and type), the check that an impl refines the trait's contract, static dispatch at calls, bounds on generic types |
 | | `dyn.go` | Trait objects (`dyn Tr`): an opaque linear enum per trait, object safety, packing (`dyn Tr(x)`), method tables, calls that go through a table |
 | | `operators.go` | Operators on extern structs: the `operator` lines, the function for the operands' types, the call an operator stands for (`BinE.Call`), and the recursion an operator would hide |
+| | `u64.go`, `i128.go` | The integer types with a C type of their own: conversions, operators and their range proofs, literals taking the type, wrapping |
 | | `consts.go` | Constants: evaluates every `const` (exact ints, IEEE floats) and, before anything else is checked, puts a literal in place of each use (`syntax.SubstConsts`); rejects other uses of a constant's name |
 | | `passthru.go` | Indices through type parameters: the pass-through summaries of generic bodies, stated as `ensures` of each instance |
 | | `call.go` | Calls, built-ins, index unification, termination |

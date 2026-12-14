@@ -7,7 +7,8 @@ every operation that may overflow is an error unless it is proved to
 fit ([Overflow checking](#overflow-checking); a file can opt out).
 Fixed-width types (`u8`, `i32`, ...) bound values in the types, and
 [`u64`](#u64-unsigned-64-bit-integers) is unsigned 64-bit arithmetic of
-its own. [Bitwise operators](#bitwise-operators) work on ints with an
+its own; [`i128`](#i128-signed-128-bit-integers) holds exact products of
+two ints. [Bitwise operators](#bitwise-operators) work on ints with an
 exact meaning.
 
 ## Fixed-width integers
@@ -157,8 +158,9 @@ parameters and results ([Calling C](ffi.md)). A read converts back to
 `int64_t`. `wrap_u8(x)` is the C conversion `(uint8_t)x`.
 
 For the full 64 unsigned bits there is [`u64`](#u64-unsigned-64-bit-integers),
-a type with its own arithmetic; `i64` does not exist (`int` is the
-signed 64-bit type).
+a type with its own arithmetic, and for results beyond int64
+[`i128`](#i128-signed-128-bit-integers); `i64` does not exist (`int` is
+the signed 64-bit type).
 
 ## u64: unsigned 64-bit integers
 
@@ -296,6 +298,83 @@ own.
 Not there (yet): fixed-width conversions (`to_u8(u)`: go through
 `to_int`).
 
+## i128: signed 128-bit integers
+
+`i128` holds `-2^127 .. 2^127 - 1`. A product of two ints always fits,
+and so does the sum of an array of ints, so code that would
+have to bound its inputs, round, or fail with an `int` can compute the
+exact result: the sign of a determinant, `a * b / c`, two fractions
+compared by cross-multiplying.
+
+```tygin
+const TWO_64: i128 = 4294967296 * 4294967296
+
+// The exact product of any two ints: nothing to bound.
+fn mul(a: int, b: int) -> (r: i128)
+  ensures r == a * b
+= to_i128(a) * to_i128(b)
+
+// Is p/q below r/s?
+fn less(p: int, q: int, r: int, s: int) -> (b: bool)
+  requires q > 0 && s > 0
+  ensures b == (p * s < r * q)
+= mul(p, s) < mul(r, q)
+
+fn main() {
+  println(mul(9223372036854775807, 9223372036854775807));
+  println(less(3037000499, 3037000500, 3037000500, 3037000501));
+  let w = mul(3000000000, 4000000000) / 1000;
+  println(to_int(w));  // proved to fit
+  println(w * TWO_64);
+}
+```
+
+**Never mixed with int.** `a * w` with an `int` and an `i128` is an
+error, as for `u64`; convert where the code gets wider or narrower:
+
+| Built-in | Result |
+|---|---|
+| `to_i128(x)` | an int or a `u64` as an i128; it always fits |
+| `to_int(w)` | an i128 as an int; proved to be in `-2^63 .. 2^63 - 1` |
+| `to_u64(w)` | an i128 as a `u64`; proved to be in `0 .. 2^64 - 1` |
+| `to_float(w)`, `to_f32(w)` | rounded to the nearest float, f32 |
+
+Widen the operands, not the result: in `to_i128(a * b)` the product is
+computed as an int first, and its overflow is the usual error, whose
+note gives the fix, `to_i128(a) * to_i128(b)`.
+
+**Literals** take their type from where they are used (`w * 2`,
+`let w: i128 = -1`, `f(5)` for an `i128` parameter). A literal ends at
+`2^64 - 1`; write a larger constant as a product, like `TWO_64` above
+(`const` computes exactly, and the result must fit its type).
+
+**Arithmetic.** To the checker an `i128` is an integer in its range, and
+specifications compute with it as with ints: `ensures r == a * b` above
+is the mathematical product. At run time `+ - * / %` and unary `-`
+follow the file's [overflow mode](#overflow-checking) like int's
+("this '+' may overflow i128"); with `overflow off` the result wraps to
+128 bits and the checker knows it does. `/` and `%` truncate toward
+zero, the divisor is proved nonzero, and `-2^127 / -1` is the one
+quotient out of range. `i128(e)` is an i128 whose value is `e`.
+
+**Where it goes.** Everywhere a `u64` does: variables, parameters,
+results, fields, payloads, tuples, channels, `print` and f-text, arrays
+(`arr_new[T = i128](n, 0)`, 16 bytes an element, contents tracked), type
+arguments (`vec[i128]`, `map[i128, V]`, `hashmap[i128, V]`, with `Eq`,
+`Ord`, `Copy`, `Show`, `Hash`), `extern fn`s and extern structs (C's
+`__int128`).
+
+**Cost.** C keeps it in an `__int128`: two registers. `+`, `-` and
+comparisons take two or three instructions and the product of two widened
+ints is one multiplication; `/` and `%` call a library function,
+and loops over i128s do not vectorize. The
+C compiler must be gcc or clang for a 64-bit target.
+
+Not there: bit operators and shifts (multiply or divide by a power of
+two), an `i128` as an index or a shift amount (`to_int`), reading one
+from a text, and a copyable closure (`fn`) capturing one, since it takes
+two words (an `own fn` can).
+
 ## Bitwise operators
 
 | Operator | Meaning | Precedence |
@@ -423,7 +502,8 @@ spec fns); that costs tens of milliseconds per goal
 Every runtime `+`, `-`, `*`, `/`, `%`, `<<` and unary `-` is checked to
 produce a result in `[-2^63, 2^63 - 1]`, and every `u64` `+`, `-`, `*`
 and `<<` one in `[0, 2^64 - 1]` (unless it is inside a `wrap_u64`; with
-`overflow off` a u64 result wraps, and the checker knows it does). A
+`overflow off` a u64 result wraps, and the checker knows it does). An
+`i128` result must be in `[-2^127, 2^127 - 1]`. A
 failed proof is an **error** by default. There are three modes:
 
 | Mode | A failed proof is | How to ask |
@@ -515,6 +595,8 @@ Ways to fix it:
 - test the bound at runtime and handle the big case separately (see
   `add_sat` in `examples/overflow.tgn`);
 - carry a bound in a loop invariant or an `ensures`;
+- compute in [`i128`](#i128-signed-128-bit-integers), where a product of
+  two ints always fits;
 - wrap on purpose where the arithmetic is meant to wrap (`wrap_u32(h *
   33 + c)`, `wrap_u64(x * p)`);
 - when the arithmetic is unbounded on purpose (a factorial demo), say

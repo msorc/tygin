@@ -502,6 +502,9 @@ type fstate struct {
 	// wrapping marks the u64 operators under a wrap_u64 that C computes
 	// modulo 2^64: they are not checked for overflow (u64.go).
 	wrapping map[*syntax.BinE]bool
+	// widening holds the arguments of the enclosing to_i128 calls
+	// (i128.go), for a note on their overflow.
+	widening []syntax.Expr
 	// known are the types of operands that were checked already, taken
 	// out when the call an operator stands for (opCall) infers its
 	// arguments (operators.go).
@@ -641,27 +644,40 @@ func (fs *fstate) noOverflow(pos diag.Pos, op string, result static.Term, operan
 	for _, o := range operands {
 		fs.assume(inInt64(o))
 	}
-	// Every int and array length bound to a name is (or was) a runtime
-	// value, so it is in range too. (Static-only indices are not.)
-	for s := fs.scope; s != nil; s = s.up {
-		for _, t := range runtimeInts(fs.c, s.b.ty) {
-			fs.assume(inInt64(t))
-		}
+	fix := "bound the operands with 'requires' or a runtime check"
+	if n := fs.widenNote(pos); n != "" {
+		fix = n // i128.go
 	}
+	fs.assumeRuntimeInts()
 	msg := fmt.Sprintf("this '%s' may overflow int64", op)
 	if mode == overflowWarn {
 		fs.warning = true
 		fs.prove(inInt64(result), pos, msg,
 			"every runtime result should fit in [-2^63, 2^63 - 1]; this is a warning only because of 'overflow warn' (or --warn-overflow)",
-			"bound the operands with 'requires' or a runtime check")
+			fix)
 		fs.warning = false
 	} else {
 		fs.prove(inInt64(result), pos, msg,
 			"every runtime result must fit in [-2^63, 2^63 - 1] ('overflow off' at the top of the file turns the check off)",
-			"bound the operands with 'requires' or a runtime check")
+			fix)
 	}
 	fs.hyps = fs.hyps[:mark]
 	fs.assume(inInt64(result)) // a checked result is a runtime value from now on
+}
+
+// assumeRuntimeInts assumes that every int and array length bound to a
+// name is in the int64 range: it is (or was) a runtime value.
+// Static-only indices are not, and neither are ghosts, which may be any
+// integers.
+func (fs *fstate) assumeRuntimeInts() {
+	for s := fs.scope; s != nil; s = s.up {
+		if s.b.ghost {
+			continue
+		}
+		for _, t := range runtimeInts(fs.c, s.b.ty) {
+			fs.assume(inInt64(t))
+		}
+	}
 }
 
 // runtimeInts lists the index terms of a value's runtime ints: an int,
@@ -729,6 +745,8 @@ func (fs *fstate) look(name string) (sym, bool) {
 		case TyInt:
 			return sym{term: t.Idx}, true
 		case TyU64:
+			return sym{term: t.Idx}, true
+		case TyI128:
 			return sym{term: t.Idx}, true
 		case TyBool:
 			return sym{term: t.Idx}, true
@@ -1223,6 +1241,9 @@ func matchTy(want, got Ty, pos diag.Pos, solve func(want, have static.Term)) {
 				throw(diag.Errorf(pos, "expected int, found u64").
 					Note("ints and u64 values do not mix implicitly: convert with to_int(x) (proved <= 2^63 - 1)"))
 			}
+			if isI128(got) {
+				throw(diag.Errorf(pos, "expected int, found i128").Note(i128Mix + "convert with to_int(x) (proved to fit)"))
+			}
 			bad()
 		}
 		solve(w.Idx, g.Idx)
@@ -1232,6 +1253,16 @@ func matchTy(want, got Ty, pos diag.Pos, solve func(want, have static.Term)) {
 			if _, isInt := got.(TyInt); isInt {
 				throw(diag.Errorf(pos, "expected u64, found int").
 					Note("ints and u64 values do not mix implicitly: convert with to_u64(x) (proved >= 0) or wrap_u64(x) (its bits)"))
+			}
+			bad()
+		}
+		solve(w.Idx, g)
+	case TyI128:
+		g, ok := asI128(got)
+		if !ok {
+			switch got.(type) {
+			case TyInt, TyU64:
+				throw(diag.Errorf(pos, "expected i128, found %s", shape(got)).Note(i128Mix + "convert with to_i128(x)"))
 			}
 			bad()
 		}
