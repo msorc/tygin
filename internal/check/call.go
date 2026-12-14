@@ -330,7 +330,11 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 			}
 			return fs.unknownName(e.Pos, "function", e.Name)
 		}
-		callee, tys = fs.genericCall(e, g, argTy)
+		if g.decl.Kind != syntax.KFn {
+			callee = fs.lemmaInstance(e, g) // genspec.go
+		} else {
+			callee, tys = fs.genericCall(e, g, argTy)
+		}
 	}
 	cd := callee.Decl
 	if cd.Test {
@@ -371,6 +375,9 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 		universal[v.ID] = v
 	}
 	for _, sa := range e.StaticArgs {
+		if g := fs.c.generics[e.Name]; indirect == nil && g != nil && hasTypeParam(g.decl, sa.Name) {
+			continue // of a lemma (genspec.go); genericCall took a function's out
+		}
 		v, ok := callee.Names[sa.Name]
 		if !ok {
 			errf(sa.Pos, "'%s' has no static parameter named '%s'", e.Name, sa.Name)
@@ -450,6 +457,9 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 		case TyInt:
 			if erased { // a lemma's ints are any integers: a u64 or an i128 is one
 				got = wideAsInt(got)
+				if en, ok := got.(TyEnum); ok && cd.CName != "" && fs.c.tagElem(en.Name) {
+					got = TyInt{Idx: en.Idx[0]} // a generic lemma's T at an enum is its tag (genspec.go)
+				}
 			}
 			g, ok := got.(TyInt)
 			if !ok {

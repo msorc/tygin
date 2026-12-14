@@ -37,6 +37,8 @@ type checker struct {
 	insts    map[string]*Sig // instances of generics, by "f[int, State]"
 	pending  []*Sig          // instances whose bodies still need checking
 	specs    map[string]*SpecDef
+	// specInsts holds the instances of generic spec fns (genspec.go).
+	specInsts sync.Map
 	// Generic types, by name, and the variants of generic enums. These
 	// are written before bodies are checked; instances go to enums/recs.
 	genEnums    map[string]*syntax.EnumDecl
@@ -252,7 +254,7 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 			if d.Owner != "" {
 				errf(d.Pos, "a 'spec fn' cannot be inside 'impl'")
 			}
-			c.specs[d.Name] = c.elabSpec(d)
+			c.specs[d.Name] = c.elabSpec(d, len(c.specs))
 		})
 	}
 	if len(errs) > 0 {

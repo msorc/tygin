@@ -1,0 +1,17 @@
+// expect: lemma 'b1' is declared later
+lemma a1[T: type](a: arr(T), n: int)
+  ensures n == 0
+{
+  b1(a, n);
+}
+
+lemma b1[T: type](a: arr(T), n: int)
+  ensures n == 0
+{
+}
+
+fn main() {
+  let a = arr_new(1, true);
+  a1(a, 1);
+  free(a);
+}

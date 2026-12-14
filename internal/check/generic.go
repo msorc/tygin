@@ -24,12 +24,23 @@ type generic struct {
 
 // registerGeneric validates a generic declaration's type parameters.
 func (c *checker) registerGeneric(d *syntax.FnDecl, index int) {
-	if d.Kind != syntax.KFn {
-		errf(d.Pos, "only functions can have type parameters; a %s works on ints and bools", d.Kind)
-	}
 	if d.Name == "main" {
 		errf(d.Pos, "'main' cannot be generic")
 	}
+	if d.Kind != syntax.KFn {
+		c.registerSpecParams(d) // genspec.go
+		// An instance has a name of its own, so checkDecl cannot see this.
+		if d.Kind == syntax.KLemma && len(d.Decreases) == 0 && callsSelf(d.Body, d.Name) {
+			errf(d.Pos, "recursive lemma '%s' needs a 'decreases' clause to show it terminates", d.Name)
+		}
+	} else {
+		c.checkTypeParams(d)
+	}
+	c.generics[d.Name] = &generic{d, index}
+}
+
+// checkTypeParams checks the names of d's type parameters.
+func (c *checker) checkTypeParams(d *syntax.FnDecl) {
 	seen := map[string]bool{}
 	for _, tp := range d.TypeParams {
 		if seen[tp.Name] {
@@ -45,7 +56,6 @@ func (c *checker) registerGeneric(d *syntax.FnDecl, index int) {
 			errf(sp.Pos, "'%s' is both a type parameter and a static parameter", sp.Name)
 		}
 	}
-	c.generics[d.Name] = &generic{d, index}
 }
 
 // typeArg turns the type of an argument into a type argument. Type

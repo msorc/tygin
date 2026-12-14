@@ -400,9 +400,8 @@ A contract names the value inside an `option`'s `Some` as `o.value`
 an `option[int]`, `option[bool]` or `option[Color]` it is the payload's
 value, meaningful when `o != None`. For an extern struct name a field,
 `o.value.x`, or the whole struct in `same_value(o.value, s)`. `map_get`,
-`vec_try_get`, `vec_try_pop` and `slotmap_get` state it (`hashmap_get`
-too, for int, bool and simple-enum values), so a `match` on their result
-knows what its `Some` arm binds:
+`vec_try_get`, `vec_try_pop`, `slotmap_get` and `hashmap_get` state it,
+so a `match` on their result knows what its `Some` arm binds:
 
 ```tygin
 import "std/map"
@@ -738,13 +737,15 @@ entry arrays:
   (`dom[k]` is true when `k` is a key); `hashmap_in(m.keys, n, k)` is
   `dom[k]`.
 - `hashmap_at(m.keys, m.vals, n)`: the value of each key (`at[k]`,
-  meaningful when `k` is a key), for int, bool and simple-enum values.
+  meaningful when `k` is a key), for int, bool, float, extern struct
+  (without a `str`) and simple-enum values.
 
-Both are spec fns over `arr(int)` contents; at a bool key or value
-type each bool reads as 0 or 1 (in an instance of a generic the checker
+`hashmap_at` is a [generic spec fn](specs.md#generic-spec-fns-and-lemmas)
+over the type of the values. The keys are `arr(int)` contents; at a bool
+key type each bool reads as 0 or 1 (in an instance of a generic the checker
 converts bool contents passed for int contents, a bool index and the
-sides of `==`), which means the same thing, so a `hashmap[bool, V]` or
-a `hashmap[K, bool]` proves what an int one does.
+sides of `==`), which means the same thing, so a `hashmap[bool, V]`
+proves what one with int keys does.
 
 `hashmap_insert` gives `dom(r) == dom(m)[k := true]`, `at(r)[k] == v`
 and the old value for every other key; `hashmap_remove` gives `dom(r)
@@ -810,10 +811,10 @@ so a program's own proofs never see them (they need only `dom` and
 counterexample as fast as one about a single map. The size is the
 length of the entry arrays, which is what makes sizes exact.
 
-With other key types (records, texts, `option[T]`) or float, bool, str,
-record or text values, the clauses that need their contents are
-dropped (bool and float contents do not fit the `arr(int)` functions;
-other contents are not tracked) and only sizes are proved, and not
+With str, record or text values, the clauses about the values are dropped
+(their contents are not tracked); the key set and the exact sizes stay.
+With other key types (records, texts, `option[T]`) the clauses about keys
+and values are dropped, and only sizes are proved, and not
 exactly: an insert adds at most one entry (`n <= p <= n + 1`), but
 "exactly when the key is new" is stated through `dom`. (`hashmap_put`
 and `hashmap_take` still say through their `option` whether the key
@@ -1130,11 +1131,11 @@ fn main() {
   array of texts or arrays keeps its rows' contents with their lengths
   at index -1, a plain array does not, see DESIGN.md).
 - **Hash maps prove their contents for int, bool and simple-enum keys
-  only**: with record, text or `option` keys (and for float, str,
-  record or text values) the membership or value clauses are dropped,
-  and the size is not exact for them (an insert adds at most one entry;
+  only**: with record, text or `option` keys the membership and value
+  clauses are dropped, and the size is not exact (an insert adds at most one entry;
   `hashmap_put` and `hashmap_take` still say through their `option`
-  whether the key was there). Text and array values keep their lengths
+  whether the key was there). Str, record and text values drop only the
+  value clauses. Text and array values keep their lengths
   (above). Every `impl Hash` is still checked to hash equal keys
   alike.
 - **Records and texts as keys**: `vec`, `deque`, `map` and `hashmap`

@@ -1,0 +1,15 @@
+// expect: counterexample: o.value = 2.0
+// The value of a key in a hash map of floats is the one stored, not another.
+import "std/hashmap"
+
+fn main() {
+  let m = hashmap_insert(hashmap_empty[K = int, V = float](), 4, 2.0);
+  match hashmap_get(m, 4) {
+    Some(v) => {
+      assert v == 3.0;
+    }
+    None => {
+    }
+  }
+  free(m);
+}

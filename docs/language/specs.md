@@ -277,13 +277,16 @@ spec fn sq(x: int) -> int = x * x
 The rules:
 
 - Parameters and the result are `int`, `bool`, `float`, `f32`, `real`
-  (an [exact number](floats.md#exact-values-real)), a simple enum,
-  `arr(int)` or `arr(bool)` (array contents, without a length). A spec fn that returns
+  (an [exact number](floats.md#exact-values-real)), a simple enum, an
+  extern struct without a `str` field, or `arr(T)` of one of these but
+  `real` (array contents, without a length). A spec fn that returns
   `arr(int)` can be indexed: `mset(a, n)[x]`. A parameter may also be
   the contents of an array of rows, `g: arr(arr(int))` (or
   `arr(arr(Color))`): the body reads `g[i][j]` and `len(g[i])`, and so
   may a lemma's (`spec fn rect(g: arr(arr(int)), h: int, w: int) ->
   bool = forall i :: 0 <= i && i < h ==> len(g[i]) == w`).
+- It may have type parameters ([below](#generic-spec-fns-and-lemmas)),
+  but no index parameters.
 - **Defined** (`= expr`): uses are expanded, so the solver sees the body.
   A body may call earlier spec fns but not itself.
 - **Uninterpreted** (no body): the solver knows nothing about it except
@@ -327,6 +330,71 @@ fn main() {
 ```
 
 Axioms are trusted, so keep them few and obviously true.
+
+## Generic spec fns and lemmas
+
+A spec fn, an axiom or a lemma may have type parameters, so a fact about
+"an array of anything" is written once:
+
+```tygin
+overflow off
+extern struct cell { x: int, y: float }
+
+// count(a, n, x): how often x occurs in a[0 .. n).
+spec fn count[T: type](a: arr(T), n: int, x: T) -> int
+
+axiom count_0[T: type](a: arr(T), x: T)
+  ensures count(a, 0, x) == 0
+
+axiom count_step[T: type](a: arr(T), n: int, x: T)
+  requires n >= 0
+  ensures count(a, n + 1, x) == count(a, n, x) + (if same_value(a[n], x) { 1 } else { 0 })
+
+lemma count_bounds[T: type](a: arr(T), n: nat, x: T)
+  ensures 0 <= count(a, n, x) && count(a, n, x) <= n
+  decreases n
+{
+  if n == 0 {
+    count_0(a, x);
+  } else {
+    count_step(a, n - 1, x);
+    count_bounds(a, n - 1, x);
+  }
+}
+
+fn main() {
+  let a = arr_new(3, 0.5);
+  count_bounds(a, 3, 2.5);
+  assert count(a, 3, 2.5) <= 3;
+  let d = cell { x: 1, y: 2.0 };
+  let c = arr_new(3, d);
+  count_bounds(c, 3, d);
+  assert count(c, 3, d) <= 3;
+  free(a);
+  free(c);
+}
+```
+
+- The arguments say what `T` is; `count[T = float](a, n, x)` writes it.
+  In a parameter's type, `T` is used as `T`, `arr(T)`, `arr(arr(T))` or
+  `seq(T)`, and each type parameter needs such a parameter.
+- `T` stands for a type whose values proofs know: `int` (with `nat`, the
+  fixed widths, `u64`, `i128` and simple enums, which are all ints in
+  proofs), `bool`, `real`, `float`, `f32`, or an extern struct without a
+  `str` field. In a generic function, a clause that uses a spec fn at
+  another type is dropped there, and so is a lemma call
+  ([Contents specs in generic code](generics.md#contents-specs-in-generic-code)).
+- `T` has no bounds: the body is checked at each type that uses it, so
+  `a[i] + a[j]` is fine at numbers and an error at a struct. Compare
+  values with [`same_value`](floats.md#float-arrays), which works at all
+  of these types and for NaN.
+- **A generic lemma is proved at each type that uses it.** One that
+  nothing calls is not proved at all: call it once, in a lemma or a test.
+- An `opaque spec fn` cannot be generic, and quantifiers still range over
+  ints and bools only (no `forall x: T`).
+
+See `examples/generic_specs.tgn`. `std/hashmap` uses one for its values
+(`hashmap_at`), so a lookup knows the float or the struct that was stored.
 
 ## Lemmas over arrays
 
@@ -629,7 +697,7 @@ block only there. `reveal` of a spec fn that is not opaque is an error.
   most 6 elements, and none when a slice's bounds are a quantifier's
   variable.
 - Floats are values in contracts and lemmas (`requires x >= 0.0`), but
-  `spec fn`s and quantifiers range over ints, bools and contents only, and
+  quantifiers range over ints and bools only, and
   the solver knows rounding only by its error bounds (see
   [Floats](floats.md#what-the-checker-knows-about-floats)).
 - Quantifier reasoning can fail (or be slow) where a human sees the proof

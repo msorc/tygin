@@ -1,0 +1,12 @@
+// expect: in 'sum2[cell]', needed at line
+// The body is checked at each type: a struct has no '+'.
+extern struct cell {
+  x: int,
+}
+spec fn sum2[T: type](a: arr(T)) -> int = a[0] + a[1]
+
+fn main() {
+  let a = arr_new(2, cell { x: 1 });
+  assert sum2(a) == 2;
+  free(a);
+}

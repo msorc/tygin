@@ -1,0 +1,9 @@
+// expect: 'l' is a lemma; only functions ('fn') can be used as values
+lemma l[T: type](x: T)
+  ensures true
+{
+}
+
+fn main() {
+  let f = l;
+}

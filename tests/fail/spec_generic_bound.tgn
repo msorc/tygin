@@ -1,0 +1,5 @@
+// expect: the type parameter 'T' of a 'spec fn' takes no bounds
+spec fn f[T: Ord](a: arr(T)) -> int = 1
+
+fn main() {
+}

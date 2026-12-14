@@ -221,7 +221,10 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 					e.Fn = e.Name
 					return t
 				}
-				if fs.c.generics[e.Name] != nil {
+				if g := fs.c.generics[e.Name]; g != nil {
+					if g.decl.Kind != syntax.KFn {
+						throw(lemmaAsValue(e.Pos, g.decl))
+					}
 					throw(diag.Errorf(e.Pos, "'%s' is generic: name the instance to use it as a value", e.Name).
 						Note("give its type arguments, like %s[T = int]", e.Name))
 				}

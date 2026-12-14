@@ -1,0 +1,126 @@
+overflow off
+// Generic specifications: a spec fn, an axiom or a lemma with a type
+// parameter works on every type whose values proofs know: ints, bools,
+// floats, f32s, simple enums and extern structs without a str.
+//
+// count(a, n, x) is how often x occurs in a[0 .. n). Written once, it
+// shows that swapping two elements keeps every count, for arrays of any
+// of these types. (std/mset does the same for ints with an array indexed
+// by the element, which a float or a struct cannot be.)
+//
+// std/hashmap uses one too: hashmap_at[V] is the value of each key, so a
+// lookup knows the float or the struct that was stored.
+import "std/hashmap"
+
+extern struct cell {
+  x: int,
+  y: float,
+}
+enum Color { Red, Green }
+
+spec fn count[T: type](a: arr(T), n: int, x: T) -> int
+
+axiom count_0[T: type](a: arr(T), x: T)
+  ensures count(a, 0, x) == 0
+
+axiom count_s[T: type](a: arr(T), n: int, x: T)
+  requires n >= 0
+  ensures count(a, n + 1, x) == count(a, n, x) + (if same_value(a[n], x) { 1 } else { 0 })
+
+lemma count_ext[T: type](a: arr(T), b: arr(T), n: nat, x: T)
+  requires forall k :: 0 <= k && k < n ==> same_value(a[k], b[k])
+  ensures count(a, n, x) == count(b, n, x)
+  decreases n
+{
+  if n == 0 {
+    count_0(a, x);
+    count_0(b, x);
+  } else {
+    count_s(a, n - 1, x);
+    count_s(b, n - 1, x);
+    count_ext(a, b, n - 1, x);
+  }
+}
+
+lemma count_store[T: type](a: arr(T), n: nat, i: int, v: T, x: T)
+  requires 0 <= i && i < n
+  ensures count(a[i := v], n, x) == count(a, n, x) - (if same_value(a[i], x) { 1 } else { 0 }) + (if same_value(v, x) { 1 } else { 0 })
+  decreases n
+{
+  count_s(a, n - 1, x);
+  count_s(a[i := v], n - 1, x);
+  if i == n - 1 {
+    count_ext(a, a[i := v], n - 1, x);
+  } else {
+    count_store(a, n - 1, i, v, x);
+  }
+}
+
+lemma count_swap[T: type](a: arr(T), n: nat, i: int, j: int, x: T)
+  requires 0 <= i && i < n && 0 <= j && j < n
+  ensures count(a[i := a[j]][j := a[i]], n, x) == count(a, n, x)
+{
+  count_store(a, n, i, a[j], x);
+  count_store(a[i := a[j]], n, j, a[i], x);
+}
+
+// The clause about the counts holds at every type above; in an instance
+// like swap_any[str] it is dropped, with the lemma call.
+fn swap_any[T: Copy](a: &arr(T, n), i: int, j: int, x: T)
+  requires 0 <= i && i < n && 0 <= j && j < n
+  ensures count(a, n, x) == count(old(a), n, x)
+{
+  count_swap(a, n, i, j, x);
+  let t = a[i];
+  a[i] = a[j];
+  a[j] = t;
+}
+
+fn main() {
+  let a = arr_new(4, 0.5);
+  a[2] = 2.5;
+  ghost let before = a;
+  swap_any(a, 0, 2, 2.5);
+  assert count(a, 4, 2.5) == count(before, 4, 2.5);
+  println(a[0]);  // 2.5
+
+  let c = arr_new(3, cell { x: 1, y: 2.0 });
+  let d = cell { x: 7, y: 0.5 };
+  c[1] = d;
+  ghost let cells = c;
+  swap_any(c, 0, 1, d);
+  assert count(c, 3, d) == count(cells, 3, d);
+  println(c[0].x);  // 7
+
+  let e = arr_new(2, Red);
+  swap_any(e, 0, 1, Green);
+  let s = arr_new(2, "a");
+  swap_any(s, 0, 1, "b");  // nothing is known of the strs
+
+  // A type argument can be written: count[T = float](..).
+  assert count[T = float](a, 4, 2.5) == count(before, 4, 2.5);
+
+  // The value inside Some is the one stored.
+  let m = hashmap_insert(hashmap_empty[K = int, V = float](), 4, 2.0);
+  match hashmap_get(m, 4) {
+    Some(v) => {
+      assert v == 2.0;
+      println(v);  // 2.0
+    }
+    None => {
+      assert false;
+    }
+  }
+  let p = hashmap_insert(hashmap_empty[K = int, V = cell](), 4, d);
+  assert same_value(hashmap_at(p.keys, p.vals, p.n)[4], d);
+  let q = hashmap_get_or(p, 4, cell { x: 0, y: 0.0 });
+  assert q.x == 7;
+  println(q.x);  // 7
+
+  free(a);
+  free(c);
+  free(e);
+  free(s);
+  free(m);
+  free(p);
+}

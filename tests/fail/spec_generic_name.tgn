@@ -1,0 +1,6 @@
+// expect: 'f' has no type parameter named 'U'
+spec fn f[T: type](x: T) -> int
+
+fn main() {
+  assert f[U = int](1) == 0;
+}

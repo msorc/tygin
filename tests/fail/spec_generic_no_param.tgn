@@ -1,0 +1,5 @@
+// expect: no parameter of 'f' has the type parameter 'T'
+spec fn f[T: type](n: int) -> arr(T)
+
+fn main() {
+}

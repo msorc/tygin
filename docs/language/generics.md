@@ -307,6 +307,11 @@ archetype a clause naming it is dropped like untracked contents
 record in an `option[box]`, and `o.value.tri` an int field of an extern
 struct ([Payload scalars](enums.md#payload-scalars)).
 
+A spec fn, lemma or axiom can have type parameters too
+([Generic spec fns and lemmas](specs.md#generic-spec-fns-and-lemmas)):
+`hashmap_at(m.keys, m.vals, n)` in `std/hashmap` follows the type of the
+values, so its clauses hold for floats and extern structs as for ints.
+
 A contract written over int contents (a spec fn taking `arr(int)`,
 like `std/hashmap`'s `hashmap_dom(keys, n)`) also means something at
 `T = bool`: in an instance, bool contents passed where int contents are

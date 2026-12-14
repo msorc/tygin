@@ -1,0 +1,13 @@
+// expect: cannot show this recursive call terminates
+lemma bad[T: type](a: arr(T), n: int)
+  ensures n == 0
+  decreases n
+{
+  bad(a, n);
+}
+
+fn main() {
+  let a = arr_new(1, 0.5);
+  bad(a, 1);
+  free(a);
+}

@@ -1,0 +1,5 @@
+// expect: an 'opaque spec fn' cannot have type parameters
+opaque spec fn f[T: type](a: arr(T)) -> int = 1
+
+fn main() {
+}

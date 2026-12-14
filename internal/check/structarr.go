@@ -86,16 +86,21 @@ func structPaths(def *RecDef) []string {
 
 // structElem is the struct whose value is the term v, an array's element.
 func (fs *fstate) structElem(v static.Term) TyRec {
+	r := structValue(v)
+	for _, h := range fs.c.tyInvariants(r) {
+		fs.assume(h) // the ranges of fixed-width fields
+	}
+	return r
+}
+
+// structValue is the struct whose value is the term v.
+func structValue(v static.Term) TyRec {
 	fields := v.Sort().StructFields()
 	idx := make([]static.Term, len(fields))
 	for i := range fields {
 		idx[i] = static.Field(v, i)
 	}
-	r := TyRec{v.Sort().StructName(), idx, true}
-	for _, h := range fs.c.tyInvariants(r) {
-		fs.assume(h) // the ranges of fixed-width fields
-	}
-	return r
+	return TyRec{v.Sort().StructName(), idx, true}
 }
 
 // storeElem records a write into the struct element ie of an array: the

@@ -1,3 +1,0 @@
-// expect: only functions can have type parameters
-lemma l[T: type](x: int) ensures x == x { }
-fn main() { }

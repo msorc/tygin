@@ -1,0 +1,8 @@
+// expect: the type parameter 'T' of 'f' would be both int and float
+spec fn f[T: type](a: arr(T), x: T) -> int
+
+fn main() {
+  let a = arr_new(1, 1);
+  assert f(a, 1.0) == 2;
+  free(a);
+}

@@ -34,14 +34,14 @@
 // contents are specified too, as two functions of the entry arrays: the
 // set of keys, hashmap_dom(m.keys, n)[k] (also written hashmap_in(m.keys,
 // n, k)), and the value of a key, hashmap_at(m.keys, m.vals, n)[k] (for
-// int, bool and simple-enum values; at bools these int spec fns read
-// each bool as 0 or 1). hashmap_insert adds its key with its
+// values that arrays track: ints, bools, floats, simple enums and extern
+// structs without a str). hashmap_insert adds its key with its
 // value and keeps the other entries, hashmap_remove takes its key out
 // and keeps the others, hashmap_has / hashmap_get tell whether a key is
 // in the set, and hashmap_get_or gives its value; so sizes are exact
 // (an insert adds an entry exactly when its key is new). For other key
-// or value types these clauses are dropped (float contents do not fit
-// them, the contents of other arrays are not tracked). Text and array
+// or value types these clauses are dropped (the contents of their arrays
+// are not tracked, or are no ints). Text and array
 // values keep their lengths (len(m.vals[e]), len(o.value)).
 //
 // Why this is right: the type's invariant says that the full slots and
@@ -73,8 +73,9 @@ spec fn hashmap_before(h: int, j: int, s: int, c: int) -> bool =
 spec fn hashmap_dom(keys: arr(int), n: int) -> arr(bool)
 
 // hashmap_at(m.keys, m.vals, n)[k] is the value of the key k (when k is
-// a key).
-spec fn hashmap_at(keys: arr(int), vals: arr(int), n: int) -> arr(int)
+// a key). It is generic: at a V without static values the clauses that
+// use it are dropped.
+spec fn hashmap_at[V: type](keys: arr(int), vals: arr(V), n: int) -> arr(V)
 
 // hashmap_in: k is a key of the map.
 spec fn hashmap_in(keys: arr(int), n: int, k: int) -> bool =
@@ -94,7 +95,7 @@ axiom hashmap_distinct_def(keys: arr(int), n: int)
   ensures hashmap_distinct(keys, n) == (forall i, j :: 0 <= i && i < j && j < n ==> keys[i] != keys[j])
 
 // The value is well defined since a map's keys are distinct.
-axiom hashmap_at_def(keys: arr(int), vals: arr(int), n: int)
+axiom hashmap_at_def[V: type](keys: arr(int), vals: arr(V), n: int)
   requires hashmap_distinct(keys, n)
   ensures forall i :: 0 <= i && i < n ==> same_value(hashmap_at(keys, vals, n)[keys[i]], vals[i])
 
@@ -521,8 +522,8 @@ fn hashmap_index[K: Hash + Eq, V: type](m: &hashmap[K, V](n, c), k: &K) -> (i: i
   hashmap_find(m, k)
 }
 
-// hashmap_get gives the value of k, or None. For int and simple-enum
-// values o.value (the value inside Some) is k's value.
+// hashmap_get gives the value of k, or None. For values that arrays
+// track (above) o.value (the value inside Some) is k's value.
 fn hashmap_get[K: Hash + Eq, V: Copy](m: &hashmap[K, V](n, c), k: &K) -> (o: option[V])
   ensures (o != None) == hashmap_dom(m.keys, n)[k]
   ensures hashmap_dom(m.keys, n)[k] ==> same_value(o.value, hashmap_at(m.keys, m.vals, n)[k])

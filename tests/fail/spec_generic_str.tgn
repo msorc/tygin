@@ -1,0 +1,6 @@
+// expect: 'T' of 'f' cannot be str: its values have no static value
+spec fn f[T: type](x: T) -> int
+
+fn main() {
+  assert f[T = str]("x") == 0;
+}

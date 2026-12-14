@@ -1,0 +1,6 @@
+// expect: 'f' takes the contents of an arr(T) here, found int
+spec fn f[T: type](a: arr(T), x: T) -> int
+
+fn main() {
+  assert f(1, 1) == 2;
+}

@@ -1,0 +1,25 @@
+// expect: cannot prove: v.x == 1
+// A spec fn and a lemma may take one extern struct.
+extern struct cell {
+  x: int,
+  y: float,
+}
+spec fn left(v: cell) -> bool = v.x < 2
+
+lemma left_is_small(v: cell)
+  requires left(v)
+  ensures v.x <= 1
+{
+}
+
+fn f(v: cell)
+  requires left(v)
+{
+  left_is_small(v);
+  assert v.x <= 1;
+  assert v.x == 1;
+}
+
+fn main() {
+  f(cell { x: 0, y: 0.5 });
+}

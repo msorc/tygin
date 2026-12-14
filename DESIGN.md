@@ -896,7 +896,8 @@ insert is then `dom(r) == dom(m)[k := true]`, quantifier-free, and user
 proofs about keys are fast both ways (stating the effect as "for every
 old entry there is a new one with its key, and the reverse" makes two
 existential facts that feed each other, and Z3 loops on them). The
-functions take `arr(int)`; at bool keys or values (whose contents are
+key set takes `arr(int)`, and `hashmap_at` is generic in the values
+(`check/genspec.go`); at bool keys (whose contents are
 `arr(bool)`) an instance reads each bool as the int 0 or 1
 (`check/boolint.go`, `static/b2i.go`): bool contents passed for int
 contents become `((_ map tg_b2i) a)` (Z3's array map of `ite(b, 1,
@@ -1232,6 +1233,25 @@ Bool arrays get the same through a count of trues. `perm_seq` and
 `mset_swap_seq` are `perm` and `mset_swap` over `seq(int)` parameters,
 so slices pass their own length; the old forms stay because a `ghost
 let` snapshot and a lemma's `arr(int)` have no length to pass.
+
+A spec fn, lemma or axiom may have type parameters (`check/genspec.go`).
+It is instantiated by *sort*, not by type: a call inside a formula knows
+only the sorts of its arguments, and the solver sees nothing else, so
+`u8`, `nat` and a simple enum share the int instance. An uninterpreted
+spec fn's instance is a solver function of its own, named after its sorts
+(plainly at int, so a library spec that became generic asks at int the
+queries it asked before); a defined one's body is converted per instance.
+Checking per instance rather than once was chosen because the second
+needs an abstract sort, and because a lemma could then use no `+` or `<`
+on `T`; the price is that a lemma nothing uses is not proved. The two
+orders that make definitions and proofs well founded survive: a body
+converted late still sees only the spec fns declared before its own
+(`SpecDef.order`), and the instances of a lemma share its declaration
+index, so "only earlier lemmas" and the `decreases` check of a recursive
+group apply to them. At a type without static values a use is dropped
+like any clause about untracked contents. Type parameters have no bounds,
+since a bound would promise operations that proofs check anyway.
+`opaque` is refused: `reveal f;` could not say which instance.
 
 `std/utf8.tgn` follows the same shape for texts: the well-formedness
 table of the Unicode standard is a quantifier-free spec per byte

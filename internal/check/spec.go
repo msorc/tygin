@@ -23,6 +23,13 @@ type SpecDef struct {
 	Seq    []bool
 	Ret    static.Sort
 	Body   static.Term // nil: uninterpreted
+
+	// order is its place among the spec fns: a body sees earlier ones.
+	// A generic one (genspec.go) only holds its declaration, and c makes
+	// its instances; Inst tells their solver functions apart.
+	order int
+	c     *checker
+	Inst  string
 }
 
 // apply builds the term for a use of the spec on args.
@@ -43,12 +50,17 @@ func (s *SpecDef) uf(args []static.Term) static.Term {
 	for i, p := range s.Params {
 		sorts[i] = p.S
 	}
-	return &static.UF{Name: "spec_" + s.Decl.Name, Display: s.Decl.Name, ArgSorts: sorts, Ret: s.Ret, Args: args}
+	name := "spec_" + s.Decl.Name
+	if s.Inst != "" {
+		name += "!" + s.Inst // '!' is in no Tygin name
+	}
+	return &static.UF{Name: name, Display: s.Decl.Name, ArgSorts: sorts, Ret: s.Ret, Args: args}
 }
 
 // specSort is the sort of a spec fn's (or lemma's) parameter or result
-// type: int, bool, a simple enum (its tag, an int), or the contents of
-// an array of these (arr(Color) is an int array of tags).
+// type: int, bool, a float, a simple enum (its tag, an int), an extern
+// struct with a static value, or the contents of an array of these
+// (arr(Color) is an int array of tags).
 func (c *checker) specSort(t syntax.TypeExpr, what string) static.Sort {
 	switch t := t.(type) {
 	case *syntax.TInt:
@@ -66,6 +78,9 @@ func (c *checker) specSort(t syntax.TypeExpr, what string) static.Sort {
 	case *syntax.TNamed:
 		if _, ok := c.tagElemType(t); ok {
 			return static.SInt
+		}
+		if s, ok := c.structSort(t.Name); ok && len(t.Args) == 0 && len(t.TypeArgs) == 0 {
+			return s
 		}
 	case *syntax.TArr:
 		if row, ok := t.Elem.(*syntax.TArr); ok && t.Len == nil && row.Len == nil {
@@ -97,7 +112,7 @@ func (c *checker) specSort(t syntax.TypeExpr, what string) static.Sort {
 			}
 		}
 	}
-	errf(t.TPos(), "%s must be plain 'int', 'bool', 'float', 'f32', 'real', a simple enum, or 'arr(T)' of one of these (array contents, without a length)", what)
+	errf(t.TPos(), "%s must be plain 'int', 'bool', 'float', 'f32', 'real', a simple enum, an extern struct without a str field, or 'arr(T)' of one of these (array contents, without a length)", what)
 	return 0
 }
 
@@ -114,9 +129,11 @@ func (c *checker) seqSort(t syntax.TypeExpr, what string) (static.Sort, bool) {
 	return c.specSort(&syntax.TArr{Pos: n.Pos, Elem: n.TypeArgs[0]}, what+" ('seq(T)')"), true
 }
 
-func (c *checker) elabSpec(d *syntax.FnDecl) *SpecDef {
-	if len(d.TypeParams) > 0 || len(d.StaticParams) > 0 {
-		errf(d.Pos, "a 'spec fn' cannot have type or index parameters")
+// elabSpec elaborates the declaration of a spec fn, the order-th one.
+func (c *checker) elabSpec(d *syntax.FnDecl, order int) *SpecDef {
+	if len(d.StaticParams) > 0 {
+		throw(diag.Errorf(d.Pos, "a 'spec fn' cannot have index parameters").
+			Note("take the index as an ordinary parameter: a spec fn's parameters are static values already"))
 	}
 	if len(d.Requires) > 0 || len(d.Ensures) > 0 || len(d.Decreases) > 0 {
 		errf(d.Pos, "a 'spec fn' has no requires/ensures/decreases; state facts about it with an axiom or lemma")
@@ -128,7 +145,32 @@ func (c *checker) elabSpec(d *syntax.FnDecl) *SpecDef {
 		throw(diag.Errorf(d.Pos, "an 'opaque spec fn' needs a body: 'reveal %s;' states it", d.Name).
 			Note("a spec fn without a body is uninterpreted already; drop 'opaque'"))
 	}
-	s := &SpecDef{Decl: d, Ret: c.specSort(d.Ret.Tys[0], "the result of a 'spec fn'")}
+	if d.Body != nil {
+		walkExpr(d.Body, func(x syntax.Expr) {
+			if call, ok := x.(*syntax.CallE); ok && callName(call) == d.Name {
+				throw(diag.Errorf(call.Pos, "a 'spec fn' body cannot call itself").
+					Note("declare '%s' without a body and state its equations as axioms", d.Name))
+			}
+		})
+	}
+	if len(d.TypeParams) == 0 {
+		return c.elabSpecAt(d, order)
+	}
+	c.registerSpecParams(d)
+	// The sort of the result is known at each instance; a user of the
+	// declaration itself only asks whether it is contents.
+	sub := map[string]syntax.TypeExpr{}
+	for _, tp := range d.TypeParams {
+		sub[tp.Name] = &syntax.TInt{}
+	}
+	shape := syntax.Instantiate(d, sub)
+	shape.Body = nil
+	return &SpecDef{Decl: d, Ret: c.elabSpecAt(shape, order).Ret, order: order, c: c}
+}
+
+// elabSpecAt elaborates a spec fn that is not generic, or an instance.
+func (c *checker) elabSpecAt(d *syntax.FnDecl, order int) *SpecDef {
+	s := &SpecDef{Decl: d, order: order, c: c, Ret: c.specSort(d.Ret.Tys[0], "the result of a 'spec fn'")}
 	names := map[string]sym{}
 	for _, p := range d.Params {
 		if _, dup := names[p.Name]; dup {
@@ -145,17 +187,18 @@ func (c *checker) elabSpec(d *syntax.FnDecl) *SpecDef {
 		v := c.freshVar(p.Name, c.specSort(p.Ty, "a parameter of a 'spec fn'"))
 		s.Params = append(s.Params, v)
 		s.Seq = append(s.Seq, false)
+		if v.S.IsStruct() {
+			names[p.Name] = c.recParamSym(structValue(v))
+			continue
+		}
 		names[p.Name] = dataSym(v)
 	}
 	if d.Body != nil {
-		walkExpr(d.Body, func(x syntax.Expr) {
-			if call, ok := x.(*syntax.CallE); ok && call.Name == d.Name {
-				throw(diag.Errorf(call.Pos, "a 'spec fn' body cannot call itself").
-					Note("declare '%s' without a body and state its equations as axioms", d.Name))
-			}
-		})
-		// Registered only afterwards, so the body cannot call itself.
-		t := conv(d.Body, c.scoped(names), nil)
+		look := c.specLook(names, order)
+		if inInstanceOf(d) {
+			look = withBoolInt(look) // boolint.go
+		}
+		t := convWhole(d.Body, look, nil)
 		if s.Ret == static.SReal {
 			t, _ = asReal(d.Body, t)
 		}
@@ -167,11 +210,29 @@ func (c *checker) elabSpec(d *syntax.FnDecl) *SpecDef {
 
 // specCall converts a call to a spec fn inside a static expression.
 func specCall(e *syntax.CallE, s *SpecDef, look lookupFn, implicit implicitFn) static.Term {
-	if len(e.Args) != len(s.Seq) {
-		errf(e.Pos, "'%s' takes %d argument(s), found %d", e.Name, len(s.Seq), len(e.Args))
+	if len(e.Args) != len(s.Decl.Params) {
+		errf(e.Pos, "'%s' takes %d argument(s), found %d", e.Name, len(s.Decl.Params), len(e.Args))
+	}
+	for _, sa := range e.StaticArgs {
+		if !hasTypeParam(s.Decl, sa.Name) {
+			errf(sa.Pos, "'%s' has no type parameter named '%s'", e.Name, sa.Name)
+		}
+	}
+	var known []specArg
+	if s.generic() { // genspec.go
+		var sorts []static.Sort
+		sorts, known = s.c.specTypeArgs(e, s.Decl, look, implicit)
+		s = s.at(sorts, e.Pos)
 	}
 	args := make([]static.Term, 0, len(s.Params))
 	for i, a := range e.Args {
+		if known != nil && known[i].val != nil {
+			args = append(args, known[i].val)
+			if s.Seq[i] {
+				args = append(args, known[i].length)
+			}
+			continue
+		}
 		p := s.Params[len(args)]
 		if s.Seq[i] {
 			data, n, ok := seqOf(a, look, implicit)
@@ -190,6 +251,12 @@ func specCall(e *syntax.CallE, s *SpecDef, look lookupFn, implicit implicitFn) s
 			if t.Sort().IsArray() && t.Sort() != p.S {
 				throwIf(true, diag.Errorf(a.Info().Pos, "'%s' takes the contents of an %s here, found %s", e.Name, p.S, t.Sort()))
 			}
+			wantSort(a, t, p.S)
+			args = append(args, t)
+			continue
+		}
+		if p.S.IsStruct() {
+			t := convWhole(a, look, implicit)
 			wantSort(a, t, p.S)
 			args = append(args, t)
 			continue

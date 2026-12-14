@@ -343,8 +343,7 @@ func (fs *fstate) fnRef(name string, pos diag.Pos, g *Sig) TyFn {
 		fs.testNotCallable(pos, name)
 	}
 	if g.Decl.Kind != syntax.KFn {
-		throw(diag.Errorf(pos, "'%s' is a %s; only functions ('fn') can be used as values", name, g.Decl.Kind).
-			Note("a %s is erased: there is nothing to call at run time", g.Decl.Kind))
+		throw(lemmaAsValue(pos, g.Decl))
 	}
 	t, ok := fs.c.wantFn(fs.want)
 	if !ok {
@@ -603,6 +602,9 @@ func (fs *fstate) fnInstanceValue(e *syntax.CallE, g *generic) Ty {
 		throw(diag.Errorf(e.Pos, "'%s' cannot be used as a value here: function values exist only at run time", e.Name).
 			Note("lemmas, asserts and other erased code cannot hold or call function values"))
 	}
+	if g.decl.Kind != syntax.KFn {
+		throw(lemmaAsValue(e.Pos, g.decl))
+	}
 	isTP := map[string]bool{}
 	for _, tp := range g.decl.TypeParams {
 		isTP[tp.Name] = true
@@ -666,4 +668,11 @@ func (c *checker) fnWantIn(t *syntax.TFn, targs map[string]syntax.TypeExpr, isTP
 	}
 	inst := syntax.Instantiate(&syntax.FnDecl{Params: []syntax.Param{{Ty: t}}}, sub).Params[0].Ty.(*syntax.TFn)
 	return c.fnType(inst).key
+}
+
+// lemmaAsValue is the error for the name of the lemma or axiom d where a
+// function value is expected.
+func lemmaAsValue(pos diag.Pos, d *syntax.FnDecl) *diag.Error {
+	return diag.Errorf(pos, "'%s' is a %s; only functions ('fn') can be used as values", d.Name, d.Kind).
+		Note("a %s is erased: there is nothing to call at run time", d.Kind)
 }

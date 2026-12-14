@@ -1,0 +1,5 @@
+// expect: a 'spec fn' body cannot call itself
+spec fn f[T: type](a: arr(T)) -> int = f(a) + 1
+
+fn main() {
+}

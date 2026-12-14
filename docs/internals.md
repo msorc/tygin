@@ -19,6 +19,7 @@ source ─▶ load   (parse the file and its imports, merge into one program)
 | | `enum.go` | Enums, field templates, constructors, `match`, branch joins |
 | | `slots.go`, `untracked.go` | Hidden indices of records and enums (array contents, float fields, scalar payloads) and the paths by which contracts name them; `untracked.go` words the error for a path that no index holds |
 | | `generic.go` | Type-argument inference and instantiation |
+| | `genspec.go` | Generic spec fns, lemmas and axioms: type arguments from the sorts of the arguments, one instance per sort |
 | | `bounds.go` | Bounds on type parameters: checks at the call, and the archetype instance that checks a bounded generic once |
 | | `traits.go` | Traits: method templates `m[Self: Tr]`, impls (renamed `m[T]`, one per trait and type), the check that an impl refines the trait's contract, static dispatch at calls, bounds on generic types |
 | | `dyn.go` | Trait objects (`dyn Tr`): an opaque linear enum per trait, object safety, packing (`dyn Tr(x)`), method tables, calls that go through a table |

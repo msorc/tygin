@@ -1,10 +1,11 @@
 // Bool keys and values in hash maps, and the lengths of texts and
 // arrays kept in collections.
 //
-// std/hashmap states its key set and values with spec fns over int
-// contents (hashmap_dom, hashmap_at); at a bool key or value type they
-// read each bool as 0 or 1, so a hashmap[bool, V] or hashmap[K, bool]
-// keeps its membership, values and exact sizes like an int one.
+// std/hashmap states its key set with a spec fn over int contents
+// (hashmap_dom); at a bool key type it reads each bool as 0 or 1, and the
+// values' spec fn (hashmap_at) is generic, so a hashmap[bool, V] or
+// hashmap[K, bool] keeps its membership, values and exact sizes like an
+// int one.
 //
 // A text or an array held in a vec, a map or a hash map keeps its
 // length: vec_push, map_put and hashmap_insert record it, and vec_pop,

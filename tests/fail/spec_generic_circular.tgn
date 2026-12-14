@@ -1,0 +1,11 @@
+// expect: 'g' cannot be called in a static expression
+// A body sees only earlier spec fns, also when it is expanded later, at a
+// type: these two would define each other.
+spec fn f[T: type](a: arr(T)) -> int = g(a) + 1
+spec fn g[T: type](a: arr(T)) -> int = f(a) + 1
+
+fn main() {
+  let a = arr_new(1, 0);
+  assert g(a) == 0;
+  free(a);
+}

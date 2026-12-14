@@ -380,8 +380,7 @@ See [Collections](language/collections.md),
   proved (float keys do not verify at all: [Integers and
   floats](#integers-and-floats)). `map_get`/`vec_try_get`/`slotmap_get` state
   the value inside `Some` for int, bool, float, extern struct and
-  simple-enum values, `hashmap_get` only for int, bool and simple-enum
-  ones (`hashmap_at` is a spec fn over ints); for
+  simple-enum values, and so does `hashmap_get`; for
   text and array values only lengths, for records nothing. A hash map
   states its key set, values and exact size changes (`hashmap_dom`,
   `hashmap_at`) only for int, bool and simple-enum keys; other keys get
@@ -390,6 +389,12 @@ See [Collections](language/collections.md),
   `hashmap_dom`/`hashmap_at` say what they need. `hash[Self = T](x)` in
   specs exists only for int, bool and simple enums, and says nothing
   about the value.
+- Generic `spec fn`s, lemmas and axioms take type parameters without
+  bounds and cannot be `opaque`; a generic lemma is proved only at the
+  types that use it, so one that nothing calls is not proved. A spec
+  over keys (`map_sorted_keys`, `hashmap_dom`, `std/mset`) is over ints
+  still: an array is indexed by ints only, and a quantifier cannot range
+  over `T`.
 - Contract clauses about contents a generic instance does not track are
   dropped per top-level `&&` conjunct, in contracts, record invariants,
   loop invariants and asserts (not lemma calls or `ghost let`s), and

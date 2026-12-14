@@ -1,0 +1,8 @@
+// expect: in a lemma, the type parameter 'T' is used as 'T', 'arr(T)'
+lemma l[T: type](a: option[T])
+  ensures true
+{
+}
+
+fn main() {
+}

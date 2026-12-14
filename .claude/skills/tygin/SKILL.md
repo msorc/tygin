@@ -411,7 +411,7 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   `hashmap_get_or` the value `hashmap_at(m.keys, m.vals, n)[k]` (so
   does `hashmap_get`'s `Some`), other keys keep theirs, and sizes are
   exact (`(p == n) == dom(m)[k]` for an insert; `h.n` is a var map's
-  size); bool values are stated like int ones. A text or array kept in
+  size); float, bool and extern struct values are stated like int ones. A text or array kept in
   a `vec`, `map` or `hashmap` keeps its length: `len(v.data[i])` after
   `vec_push`, `len(o.value)` inside the `Some` of `map_take`/`map_put`/
   `hashmap_take`/`hashmap_put` (so `a[15]` of an `arr(int)` taken back

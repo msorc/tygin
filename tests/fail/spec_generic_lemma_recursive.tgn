@@ -1,0 +1,10 @@
+// expect: recursive lemma 'bad' needs a 'decreases' clause
+// A circular proof proves nothing, also when nothing calls the lemma yet.
+lemma bad[T: type](a: arr(T), n: int)
+  ensures n == 0
+{
+  bad(a, n);
+}
+
+fn main() {
+}

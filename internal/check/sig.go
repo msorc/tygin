@@ -1147,8 +1147,9 @@ func (c *checker) elabParam(s *Sig, d *syntax.FnDecl, p syntax.Param, names map[
 		c.namePayloads(nt, name, nil)
 		switch nt := nt.(type) {
 		case TyRec:
-			if d.Kind != syntax.KFn {
-				errf(t.Pos, "lemmas and axioms take only int, bool and enum parameters")
+			if _, ok := c.structSort(nt.Name); !ok && d.Kind != syntax.KFn {
+				throw(diag.Errorf(t.Pos, "lemmas and axioms take only int, bool and enum parameters").
+					Note("and extern structs without a str field; a record is not one value: pass the fields the lemma speaks about"))
 			}
 			names[p.Name] = c.recParamSym(nt)
 		case TyEnum:

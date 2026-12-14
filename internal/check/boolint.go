@@ -4,14 +4,15 @@ import "github.com/misha/tygin/internal/static"
 
 // Bools as ints in instances of generics.
 //
-// Library spec fns are written over int contents (std/hashmap's
-// hashmap_dom(keys: arr(int), n) and hashmap_at(.., vals: arr(int), ..),
-// std/map's map_in_keys), and a generic's clauses apply them to its
+// Library spec fns about keys are written over int contents (std/hashmap's
+// hashmap_dom(keys: arr(int), n), std/map's map_in_keys), since arrays
+// are indexed by ints, and a generic's clauses apply them to its
 // 'arr(K)' fields and index their results with a 'K' key. At K = int or
-// a simple enum the sorts agree. At K = bool (or V = bool) the clause
+// a simple enum the sorts agree. At K = bool the clause
 // would need bool contents where int contents are expected; such a
-// clause used to be dropped (opaque.go), so bool keys and values lost
-// the key set, values and exact sizes.
+// clause used to be dropped (opaque.go), so bool keys lost
+// the key set, values and exact sizes. (Specs about values are generic
+// instead: genspec.go.)
 //
 // Now, in an instance of a generic function or record (only there: in
 // ordinary code a bool for an int stays an error), a static expression

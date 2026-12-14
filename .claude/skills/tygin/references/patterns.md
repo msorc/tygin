@@ -796,7 +796,7 @@ fn main() {
   `hashmap_dom(m.keys, n)`: `hashmap_has(m, k) ==
   hashmap_dom(..)[k]`, an insert is `dom(r) == dom(m)[k := true]`,
   `hashmap_get_or` gives `hashmap_at(m.keys, m.vals, n)[k]`,
-  other keys keep their values; bool values too; text and array values
+  other keys keep their values; float, bool and struct values too; text and array values
   keep their lengths, `len(o.value)` after `hashmap_take`). Its keys need the trait `Hash`
   (from `hash.tgn`, which it imports; impls for int, u64, i128, bool, text and
   option[T]) and `Eq`, so texts and records (with an impl) are keys too.

@@ -113,6 +113,19 @@ func Field(t Term, i int) Term {
 	return &App{Op: getStruct + strconv.Itoa(i), Args: []Term{t}}
 }
 
+// SortsID names a list of sorts, for a solver function made for them: a
+// text that is the same in every run and can end a solver symbol.
+func SortsID(sorts []Sort) string {
+	parts := make([]string, len(sorts))
+	for i, s := range sorts {
+		parts[i] = s.String()
+		if s.IsStruct() {
+			parts[i] = s.info().hash
+		}
+	}
+	return strings.Join(parts, "!")
+}
+
 func isStructOp(op string) bool {
 	return strings.HasPrefix(op, mkStruct) || strings.HasPrefix(op, getStruct)
 }

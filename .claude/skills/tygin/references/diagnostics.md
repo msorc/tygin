@@ -165,6 +165,8 @@ error: array index may be out of bounds
 | `extern struct 's' cannot hold a field of type T` | A C struct member Tygin cannot lay out (array, text, record, enum) | Keep such members in C behind an `extern type`, or split the struct in glue |
 | `an extern fn has no body` | `extern fn f(..) { ... }` | End the declaration after its clauses, optionally `= "c_symbol"`; write a normal `fn` around it for Tygin code |
 | `cannot find the C file "x.c" to link` | `link "x.c"` is relative to the `.tgn` file | Fix the path; libraries are `link "m"` (no extension) |
+| `no parameter of 'f' has the type parameter 'T'` / `the type parameter 'T' is used as 'T', 'arr(T)', ...` | A generic spec fn, lemma or axiom finds `T` from its arguments | Give it a parameter of type `T`, `arr(T)`, `arr(arr(T))` or `seq(T)` |
+| `'T' of 'f' cannot be str: its values have no static value` | Proofs know no strs, texts, records or payload enums | Use an int type, bool, float, f32, a simple enum or an extern struct without a str |
 | `the 'spec fn' sq can only be used in erased code` / `a quantifier can only be used in erased code` | Spec-only feature in runtime code | Compute it with a runtime function |
 | `'s' is a ghost: it exists only in proofs` | A `ghost let` read by runtime code | Use it only in asserts, invariants and lemma arguments; for a runtime value use plain `let` |
 | `'c.xs' names an array in a payload of 'c': it exists only in proofs` | A payload path read at run time | `match c { Full(xs) => xs[0], ... }`; keep `c.xs` for `requires`/`ensures`/`assert` |

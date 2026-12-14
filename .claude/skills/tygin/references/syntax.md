@@ -47,6 +47,7 @@ Declarations (top level, any order; lemmas may only call earlier lemmas):
 | `type order(s: State, p) requires p >= 0 { state: State(s), price: int(p) }` | record: linear; built only in its impl |
 | `impl order { fn ... }` | the only place to write `order { .. }` and `let order { .. } = o;` |
 | `spec fn sorted(a: arr(int), n: int) -> bool = ...` | erased; without `= ...` it is uninterpreted |
+| `spec fn count[T: type](a: arr(T), n: int, x: T) -> int` | generic, like `lemma l[T: type](..)` and `axiom a[T: type](..)`: for int types, bool, float, f32, simple enums, extern structs without a str; `T` comes from the arguments, no bounds, not `opaque`; compare with `same_value`; a lemma is proved only at types that use it |
 | `lemma l(a: nat) requires P ensures Q decreases a { ... }` | proof by calls/induction; erased |
 | `axiom ax(a: int) requires P ensures Q` | trusted fact |
 | `import "lib/ints"` / `import "lib/stock" as stock` / `import "std/vec"` / `import "github.com/u/lib/file"` | at file start; path relative to this file; `std/...` is the built-in standard library; a host-name path is a versioned package (`tygin.pkg`, `tygin pkg get`) |

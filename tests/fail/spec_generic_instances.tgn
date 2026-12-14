@@ -1,0 +1,14 @@
+// expect: cannot prove: f(a) == 3
+// The float instance of f and a spec fn named f_float have nothing to do
+// with each other.
+spec fn f[T: type](a: arr(T)) -> int
+spec fn f_float(a: arr(float)) -> int
+axiom three(a: arr(float)) ensures f_float(a) == 3
+
+fn main() {
+  let a = arr_new(1, 1.0);
+  three(a);
+  assert f_float(a) == 3;
+  assert f(a) == 3;
+  free(a);
+}

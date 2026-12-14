@@ -81,6 +81,9 @@ func (fs *fstate) lemmaCall(e *syntax.CallE) bool {
 	if e.Field != nil || fs.lookupBinding(e.Name) != nil {
 		return false // through a function value
 	}
+	if g := fs.c.generics[e.Name]; g != nil {
+		return g.decl.Kind != syntax.KFn
+	}
 	s, ok := fs.c.sig(e.Name)
 	return ok && s.Decl != nil && (s.Decl.Kind == syntax.KLemma || s.Decl.Kind == syntax.KAxiom)
 }
