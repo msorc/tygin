@@ -304,7 +304,7 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 	var places []argPlace // the borrowed arguments
 	argTy := func(i int, borrow, copyOK bool, want string) Ty {
 		arg := e.Args[i]
-		if !borrow {
+		if !borrow || copyOK && signedLiteral(arg) { // a literal has no place
 			return fs.inferWant(arg, want)
 		}
 		t := fs.borrowIn(arg, copyOK)

@@ -107,3 +107,35 @@ test fn field_literals() {
   expect_eq(b.xs[0], TWO_64 - 1);
   free(b);
 }
+
+test fn message_literals() {
+  let (tx, rx) = channel[T = i128](3);
+  send(tx, 5);
+  send(tx, 18446744073709551615);
+  send(tx, -18446744073709551615);
+  close(tx);
+  expect_eq(recv(rx), to_i128(5));
+  expect_eq(recv(rx), TWO_64 - 1);
+  expect_eq(recv(rx), 1 - TWO_64);
+  close(rx);
+  let (a, b) = channel[T = u64](2);
+  send(a, 5);
+  send(a, 18446744073709551615);
+  close(a);
+  expect_eq(recv(b), to_u64(5));
+  expect_eq(recv(b), 18446744073709551615);
+  close(b);
+}
+
+test fn generic_literals() {
+  let o: option[i128] = Some(-18446744073709551615);
+  expect(match o {
+    Some(v) => v == 1 - TWO_64,
+    None => false,
+  });
+  var m = hashmap_empty[K = i128, V = i128]();
+  m = hashmap_insert(m, -18446744073709551615, 18446744073709551615);
+  expect(hashmap_has(m, -18446744073709551615));
+  expect_eq(hashmap_get_or(m, -18446744073709551615, 0), TWO_64 - 1);
+  free(m);
+}

@@ -4,4 +4,6 @@ ok containers
 ok shown
 ok array_literals
 ok field_literals
-6 passed
+ok message_literals
+ok generic_literals
+8 passed

@@ -1,0 +1,11 @@
+// expect: cannot send int on a channel of i128
+// Only a constant int is an i128 as it stands; another is converted with
+// to_i128(x).
+fn f(tx: sender[i128], x: int) {
+  send(tx, 5);
+  send(tx, x);
+  close(tx);
+}
+
+fn main() {
+}

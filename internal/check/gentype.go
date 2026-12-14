@@ -500,13 +500,16 @@ func (c *checker) bindNamed(pt *syntax.TNamed, have string, isTP map[string]bool
 
 // typeArgWant is the want key of a known type argument t (nil: none):
 // an enum or record instance's name, or a function type's key, so a
-// closure given for T = own fn(int) -> int gets that type.
+// closure given for T = own fn(int) -> int gets that type, or i128, so a
+// literal is one.
 func (c *checker) typeArgWant(t syntax.TypeExpr) string {
 	switch t := t.(type) {
 	case *syntax.TNamed:
 		return t.Name
 	case *syntax.TFn:
 		return c.fnType(t).key
+	case *syntax.TI128:
+		return "i128"
 	}
 	return ""
 }

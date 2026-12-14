@@ -300,8 +300,14 @@ func chanOpTarget(x *syntax.CallE) string {
 // sendValue checks the message of a send on ch. A scalar is copied; an
 // array, record or linear enum is moved into the channel.
 func (fs *fstate) sendValue(ch TyChan, e syntax.Expr) {
-	vt := fs.inferWant(e, enumName(ch.Elem))
-	if !ch.Arr && fixedElem(ch.Elem) != "" { // a u8, i32, ... message (fixed.go)
+	want := enumName(ch.Elem)
+	if !ch.Arr {
+		want = elemWant(ch.Elem)
+	}
+	vt := fs.inferWant(e, want)
+	// A u8, i32, ... message (fixed.go), or a u64 or an i128, which a
+	// constant int fits.
+	if !ch.Arr && (fixedElem(ch.Elem) != "" || ch.Elem == u64Elem || ch.Elem == i128Elem) {
 		if !fs.fitsElem(vt, ch.Elem, e.Info().Pos, "the message") {
 			errf(e.Info().Pos, "cannot send %s on a channel of %s", shape(vt), ch.msgName())
 		}
