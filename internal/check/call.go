@@ -434,6 +434,9 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 	argMatch = func(pname string, want, got Ty, pos diag.Pos) {
 		switch want := want.(type) {
 		case TyInt:
+			if erased { // a lemma's ints are any integers: a u64 or an i128 is one
+				got = wideAsInt(got)
+			}
 			g, ok := got.(TyInt)
 			if !ok {
 				err := diag.Errorf(pos, "argument '%s' of '%s' should be int, found %s", pname, e.Name, shape(got))

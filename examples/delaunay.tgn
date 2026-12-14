@@ -1,0 +1,266 @@
+// A Delaunay triangulation of points on an integer grid, with the exact
+// predicates of std/predicates.
+//
+// On a grid, many points lie on one line or on one circle, which is where
+// rounded tests contradict each other: the flips below would then run
+// for ever or turn a triangle inside out. Here every sign is exact, so
+// three points on a line are on a line, four on a circle are on a
+// circle, and the flips stop.
+//
+// The triangulation is a list of corners, three per triangle, as point
+// numbers in counterclockwise order. The checker proves that every
+// number is that of a point, so no index below is tested at run time.
+import "std/predicates"
+
+// Grid coordinates that incircle can take.
+spec fn on_grid(x: arr(int), n: int) -> bool =
+  forall k :: 0 <= k && k < n ==> coord_in(x[k], INCIRCLE_MAX)
+
+// Every corner of t is one of n points.
+spec fn corners(t: arr(int), m: int, n: int) -> bool =
+  forall k :: 0 <= k && k < m ==> 0 <= t[k] && t[k] < n
+
+fn turn(x: &arr(int, n), y: &arr(int, n), a: int, b: int, c: int) -> (d: i128)
+  requires on_grid(x, n) && on_grid(y, n)
+  requires 0 <= a && a < n && 0 <= b && b < n && 0 <= c && c < n
+  ensures d == orient2d_det(x[a], y[a], x[b], y[b], x[c], y[c])
+= orient2d(x[a], y[a], x[b], y[b], x[c], y[c])
+
+// Is point d inside the circle through the corners a, b, c?
+fn inside(x: &arr(int, n), y: &arr(int, n), a: int, b: int, c: int, d: int) -> bool
+  requires on_grid(x, n) && on_grid(y, n)
+  requires 0 <= a && a < n && 0 <= b && b < n && 0 <= c && c < n && 0 <= d && d < n
+= incircle(x[a], y[a], x[b], y[b], x[c], y[c], x[d], y[d]) > 0
+
+// t with the triangle a b c at its end.
+fn add(t: arr(int, m), n: int, a: int, b: int, c: int) -> (r: arr(int, m + 3))
+  requires corners(t, m, n)
+  requires 0 <= a && a < n && 0 <= b && b < n && 0 <= c && c < n
+  ensures corners(r, m + 3, n)
+= arr_push(arr_push(arr_push(t, a), b), c)
+
+// The triangle (its first corner's place in t) with an edge from a to b,
+// and the place of the corner across it; -1 if no triangle has the edge.
+// Two triangles that share an edge have it in opposite directions.
+fn across(t: &arr(int, m), a: int, b: int) -> (k: int, at: int)
+  requires m < 1 << 40
+  ensures k == -1 || 0 <= k && k + 2 < m && k <= at && at <= k + 2
+{
+  var k = -1;
+  var at = 0;
+  for i in 0..m - 2 step 3
+    invariant k == -1 || 0 <= k && k + 2 < m && k <= at && at <= k + 2
+  {
+    for e in 0..3
+      invariant k == -1 || 0 <= k && k + 2 < m && k <= at && at <= k + 2
+    {
+      let next = if e == 2 { 0 } else { e + 1 };
+      if t[i + e] == a && t[i + next] == b {
+        k = i;
+        at = i + (3 - e - next);
+      }
+    }
+  }
+  (k, at)
+}
+
+// Joins point p, which no triangle has yet and which is to the right of
+// them all, to the outer edges that it can see.
+fn join(x: &arr(int, n), y: &arr(int, n), t: arr(int, m), p: int) -> (r: arr(int, _))
+  requires on_grid(x, n) && on_grid(y, n) && corners(t, m, n) && 0 <= p && p < n && m < 1 << 38
+  ensures corners(r, len(r), n) && 0 <= len(r) && len(r) <= 4 * m
+{
+  var r = t;
+  for i in 0..m - 2 step 3
+    invariant m <= len(r) && len(r) <= m + 3 * i && corners(r, len(r), n)
+  {
+    for e in 0..3
+      invariant m <= len(r) && len(r) <= m + 3 * i + 3 * e && corners(r, len(r), n)
+    {
+      let a = r[i + e];
+      let b = r[if e == 2 { i } else { i + e + 1 }];
+      let (mate, _) = across(r, b, a);
+      if mate < 0 && turn(x, y, a, b, p) < 0 {
+        r = add(r, n, b, a, p);
+      }
+    }
+  }
+  r
+}
+
+// A triangulation of the points' convex hull. The points are sorted by x,
+// then y, and no two are equal, so each is outside the hull of those
+// before it. The result is empty when all points are on one line.
+fn sweep(x: &arr(int, n), y: &arr(int, n)) -> (t: arr(int, _))
+  requires on_grid(x, n) && on_grid(y, n) && n < 100000
+  ensures corners(t, len(t), n) && 0 <= len(t) && len(t) < 1 << 40
+{
+  // The first points may be on one line: i is the first that is not.
+  var i = 2;
+  while i < n && turn(x, y, 0, 1, i) == 0
+    invariant 2 <= i && (n >= 2 ==> i <= n)
+    decreases n - i
+  {
+    i = i + 1;
+  }
+  var t = arr_empty[T = int](0);
+  if i < n {
+    let left = turn(x, y, 0, 1, i) > 0;
+    for k in 0..i - 1 invariant corners(t, len(t), n) && len(t) == 3 * k {
+      t = if left { add(t, n, k, k + 1, i) } else { add(t, n, k + 1, k, i) };
+    }
+    for p in i + 1..n invariant corners(t, len(t), n) && len(t) < 1 << 40 {
+      if len(t) < 1 << 38 {
+        t = join(x, y, t, p);
+      }
+    }
+  }
+  t
+}
+
+// Flips edges until every circle through a triangle's corners is empty:
+// where the point d across the edge a b is inside the circle of a b c,
+// the triangles a b c and b a d become a d c and d b c. Returns the
+// number of flips. Each flip lowers the surface that lifts the points to
+// x^2 + y^2, so there are finitely many; the checker is not told.
+fn flip_all(x: &arr(int, n), y: &arr(int, n), t: &arr(int, m)) -> int
+  requires on_grid(x, n) && on_grid(y, n) && corners(t, m, n) && m < 1 << 40
+  ensures corners(t, m, n)
+{
+  var flips = 0;
+  var again = true;
+  while again invariant corners(t, m, n) {
+    again = false;
+    for i in 0..m - 2 step 3 invariant corners(t, m, n) {
+      for e in 0..3 invariant corners(t, m, n) {
+        let next = if e == 2 { 0 } else { e + 1 };
+        let a = t[i + e];
+        let b = t[i + next];
+        let c = t[i + (3 - e - next)];
+        let (mate, at) = across(t, b, a);
+        if mate >= 0 {
+          let d = t[at];
+          if inside(x, y, a, b, c, d) {
+            t[i] = a;
+            t[i + 1] = d;
+            t[i + 2] = c;
+            t[mate] = d;
+            t[mate + 1] = b;
+            t[mate + 2] = c;
+            flips = if flips < 1000000 { flips + 1 } else { flips };
+            again = true;
+          }
+        }
+      }
+    }
+  }
+  flips
+}
+
+// Points of a size * size grid in sorted order: its four corners and
+// about one in 'sparse' of the rest.
+fn scatter(size: int, sparse: int) -> (x: arr(int, _), y: arr(int, _))
+  requires 2 <= size && size <= 100 && sparse > 0
+  ensures len(x) == len(y) && 0 <= len(x) && len(x) <= size * size
+  ensures on_grid(x, len(x)) && on_grid(y, len(y))
+{
+  var x = arr_empty[T = int](0);
+  var y = arr_empty[T = int](0);
+  var seed = 7;
+  for i in 0..size
+    invariant len(x) == len(y) && len(x) <= i * size && 0 <= seed && seed < 1 << 31
+    invariant on_grid(x, len(x)) && on_grid(y, len(y))
+  {
+    for j in 0..size
+      invariant len(x) == len(y) && len(x) <= i * size + j && 0 <= seed && seed < 1 << 31
+      invariant on_grid(x, len(x)) && on_grid(y, len(y))
+    {
+      seed = wrap_u32(seed * 1103515245 + 12345) >> 1;
+      let corner = (i == 0 || i == size - 1) && (j == 0 || j == size - 1);
+      if corner || (seed >> 8) % sparse == 0 {
+        x = arr_push(x, i);
+        y = arr_push(y, j);
+      }
+    }
+  }
+  (x, y)
+}
+
+// Does every circle through a triangle's corners have no point inside?
+fn is_delaunay(x: &arr(int, n), y: &arr(int, n), t: &arr(int, m)) -> bool
+  requires on_grid(x, n) && on_grid(y, n) && corners(t, m, n) && m < 1 << 40
+{
+  var ok = true;
+  for i in 0..m - 2 step 3 {
+    for d in 0..n {
+      if inside(x, y, t[i], t[i + 1], t[i + 2], d) {
+        ok = false;
+      }
+    }
+  }
+  ok
+}
+
+// Twice the area of the triangles. One that were inside out would count
+// as negative.
+fn area2(x: &arr(int, n), y: &arr(int, n), t: &arr(int, m)) -> i128
+  requires on_grid(x, n) && on_grid(y, n) && corners(t, m, n) && m < 1 << 40
+{
+  var sum: i128 = 0;
+  for i in 0..m - 2 step 3
+    invariant -i * (1 << 62) <= sum && sum <= i * (1 << 62)
+  {
+    sum = sum + turn(x, y, t[i], t[i + 1], t[i + 2]);
+  }
+  sum
+}
+
+fn main() {
+  let (x, y) = scatter(12, 3);
+  let t = sweep(x, y);
+  let before = is_delaunay(x, y, t);
+  let flips = flip_all(x, y, t);
+  println(f"{len(x)} points, {len(t) / 3} triangles, {flips} flips");
+  println(f"Delaunay: {before} before, {is_delaunay(x, y, t)} after");
+  println(f"area: {area2(x, y, t) / 2} of {11 * 11}");
+  free(x);
+  free(y);
+  free(t);
+}
+
+test fn full_grid() {
+  // Every point: each unit square has its corners on one circle.
+  let (x, y) = scatter(9, 1);
+  let t = sweep(x, y);
+  flip_all(x, y, t);
+  expect(is_delaunay(x, y, t));
+  expect_eq(area2(x, y, t), 2 * 8 * 8);
+  expect_eq(len(t), 3 * 2 * 8 * 8);
+  free(x);
+  free(y);
+  free(t);
+}
+
+test fn sparse_grid() {
+  let (x, y) = scatter(40, 9);
+  let t = sweep(x, y);
+  flip_all(x, y, t);
+  expect(is_delaunay(x, y, t));
+  expect_eq(area2(x, y, t), 2 * 39 * 39);
+  free(x);
+  free(y);
+  free(t);
+}
+
+test fn one_line() {
+  let x = arr_new(4, 0);
+  let y = arr_new(4, 0);
+  for i in 0..4 invariant on_grid(y, 4) && on_grid(x, 4) {
+    y[i] = i;
+  }
+  let t = sweep(x, y);
+  expect_eq(len(t), 0);
+  free(x);
+  free(y);
+  free(t);
+}

@@ -511,7 +511,13 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   `bvh_box_next`, `bvh_point_next`, `bvh_refit`) and `std/grid3`
   (`grid3_new(points, bounds, cell)`, `grid3_near(grid, p, radius)`,
   `grid3_next(grid, c)`); `c.item < n` is proved, no invariant needed.
-  f32: `bvhf_..`, `grid3f_..`. See
+  f32: `bvhf_..`, `grid3f_..`. Exact signs (triangulation, clipping):
+  `import "std/predicates"` on `int` coordinates, float input snapped
+  once with `to_int(round(x * scale))`: `orient2d(ax, ay, bx, by, cx,
+  cy) > 0` (c left of a b), `incircle(.., dx, dy) > 0` (d inside, a b c
+  counterclockwise), `orient3d`, `insphere`, `segments_cross`,
+  `point_in_triangle`; i128 results; each needs `coord_in(x,
+  ORIENT2D_MAX)` (`INCIRCLE_MAX`, ..), tested with `coord_ok(x, m)`. See
   [references/patterns.md](references/patterns.md#geometry-vectors-and-matrices).
   A mesh record with `idx: arr(u32, ni)` and `requires (forall k :: 0 <=
   k && k < ni ==> idx[k] < nv)` makes `m.verts[m.idx[k]]` proved.

@@ -961,7 +961,10 @@ are the same one. `std/geom` has rays, planes, boxes, spheres and their
 intersection tests; `examples/picking.tgn` finds the nearest hit with a
 proved index. With thousands of triangles or points use `std/bvh` (a tree of boxes) or
 `std/grid3` (a grid): `examples/spatial.tgn` picks in a mesh and counts
-neighbours with both.
+neighbours with both. Where a wrong sign breaks the algorithm use
+`std/predicates` on integer coordinates: `examples/delaunay.tgn` keeps
+`forall k :: 0 <= k && k < n ==> coord_in(x[k], INCIRCLE_MAX)` for its
+points and indexes with proved corner numbers.
 
 ```tygin
 import "std/vec3"

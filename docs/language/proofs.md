@@ -98,7 +98,8 @@ an error (write `ghost s = s[i := v];`).
 A lemma is a function over ints, bools, enums and array contents
 (`a: arr(int)`, see [lemmas over arrays](specs.md#lemmas-over-arrays))
 whose `ensures` is the theorem and whose body is the proof. Calling a lemma adds its `ensures` to
-the known facts.
+the known facts. An `int` parameter takes a `u64` or an `i128` too: in a
+proof they are the integers they equal.
 
 ```tygin
 lemma mul_mono(a: nat, b: nat, c: nat)

@@ -433,6 +433,10 @@ See [Collections](language/collections.md),
   finds each item its test accepts, once. The tree splits at the median
   of the box centers, not by surface area, and both are rebuilt (or, for
   the tree, refitted) as a whole: no single item can be added or removed.
+- **Exact predicates** (`std/predicates`) take `int` coordinates within
+  limits (`insphere` only ±2^23); there are none for floats, so float
+  input is snapped to a grid first. Proved are the values of the
+  determinants, not their geometric meaning.
 - **Texts are bytes**: `len`/`slice`/`byte_at` count bytes, and UTF-8 is
   `std/utf8` (decoding forward only, no normalization or case mapping, no
   `\u{..}` escapes, and validity is proved kept by `utf8_append` only,

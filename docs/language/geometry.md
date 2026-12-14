@@ -7,7 +7,9 @@ the width GPU buffers use. [`std/vec2`](#2d-vectors-and-projections)
 is the 2D version and [`std/quat`](#rotations-quaternions) holds
 rotations; [`std/geom`](#shapes-and-intersection-tests) has rays, boxes
 and intersection tests, and [`std/bvh` and `std/grid3`](#finding-things-a-box-tree-and-a-grid)
-find things among thousands. All have f32 twins. They are written in Tygin and verified by
+find things among thousands. All have f32 twins. For algorithms that
+break on a wrong sign, [`std/predicates`](#exact-predicates) answers
+exactly, on integer coordinates. They are written in Tygin and verified by
 the checker: each function's contract states what it computes, so code
 built on them can prove facts about positions, directions and
 transforms.
@@ -648,6 +650,77 @@ per call, the making of the input subtracted):
 | pick a triangle | 0.9 us | 410 us |
 | build the grid | 0.4 ms | |
 | neighbours of a point (about 5) | 0.25 us | 6.6 us |
+
+## Exact predicates
+
+Triangulation, clipping, meshing and booleans branch on signs: on which
+side of a line is a point, is it inside a circle? With floats the answer
+near zero is a guess, and two guesses can contradict each other: the
+algorithm then loops for ever or builds a broken mesh. `std/predicates`
+takes `int` coordinates, computes in
+[`i128`](overflow.md#i128-signed-128-bit-integers) and returns the exact
+value, so every sign is right.
+
+```tygin
+import "std/predicates"
+
+// Snaps a coordinate to a grid of 1/1000 (micrometres, say): the only
+// rounding there is.
+fn snap(x: float) -> int = to_int(round(x * 1000.0))
+
+fn side(ax: int, ay: int, bx: int, by: int, px: int, py: int) -> str
+  requires coord_in(ax, ORIENT2D_MAX) && coord_in(ay, ORIENT2D_MAX)
+  requires coord_in(bx, ORIENT2D_MAX) && coord_in(by, ORIENT2D_MAX)
+  requires coord_in(px, ORIENT2D_MAX) && coord_in(py, ORIENT2D_MAX)
+{
+  let d = orient2d(ax, ay, bx, by, px, py);
+  if d > 0 { "left" } else if d < 0 { "right" } else { "on the line" }
+}
+
+fn main() {
+  let x = snap(0.3);
+  let y = snap(0.1 + 0.2);
+  if coord_ok(x, ORIENT2D_MAX) && coord_ok(y, ORIENT2D_MAX) {
+    println(side(0, 0, 1000, 1000, x, y));  // on the line
+  }
+}
+```
+
+| Function | Value | Coordinates |
+|---|---|---|
+| `orient2d(ax, ay, bx, by, cx, cy)` | twice the signed area of a b c: `> 0` when they turn counterclockwise (c is left of the line from a to b), `0` when they are on one line | `ORIENT2D_MAX`, ±2^61 |
+| `incircle(ax, ay, bx, by, cx, cy, dx, dy)` | `> 0` when d is inside the circle through a, b, c, `0` on it; for a, b, c counterclockwise | `INCIRCLE_MAX`, ±2^29 |
+| `orient3d(a, b, c, d)`, as 12 ints | six times the signed volume: `> 0` when d is below the plane through a, b, c, which turn counterclockwise seen from above | `ORIENT3D_MAX`, ±2^40 |
+| `insphere(a, b, c, d, e)`, as 15 ints | `> 0` when e is inside the sphere through a, b, c, d, `0` on it; for `orient3d(a, b, c, d) > 0` | `INSPHERE_MAX`, ±2^23 |
+| `segments_cross(ax, ay, bx, by, cx, cy, dx, dy)` | do the segments a b and c d share a point (ends and overlaps count)? | `ORIENT2D_MAX` |
+| `point_in_triangle(px, py, ax, ay, bx, by, cx, cy)` | is p in the triangle, edges included? Either turning direction | `ORIENT2D_MAX` |
+| `coord_ok(x, m)` | is `x` in `-m..m`? For testing input; contracts say `coord_in(x, m)` | any |
+
+`incircle` and `insphere` change sign when their first points turn the
+other way, as their determinants do.
+
+- **The limits** keep every value within 128 bits and are proved at each
+  call. As lengths: 2^40 nanometres are 1.1 km, 2^29 micrometres 537 m,
+  2^23 tenths of a millimetre 838 m.
+- **The contracts are the formulas**, over the integers:
+  `ensures d == orient2d_det(ax, ay, bx, by, cx, cy)`, where
+  `orient2d_det` is `(bx - ax) * (cy - ay) - (by - ay) * (cx - ax)`, and
+  likewise `orient3d_det`, `incircle_det` and `insphere_det`.
+  `orient3d_det` is [opaque](specs.md#opaque-spec-fns): a proof that needs
+  its formula says `reveal orient3d_det;`.
+- **Not proved**: what a determinant means (that its sign is the side or
+  the inside) is geometry, not arithmetic. It is tested, and the values
+  were compared with Python's integers on random and extreme input.
+- **Snapping moves points**, by at most half a grid step, so it can turn
+  a thin triangle over once. Snap first and only then build anything on
+  the points. Exact signs for floats that are not snapped are not in the
+  library.
+- **Your own predicate** of degree 4 or more: give the coordinate
+  differences to a helper function with stated bounds, as `incircle` does.
+  Over the coordinates themselves the solver runs out of time.
+
+[examples/delaunay.tgn](../../examples/delaunay.tgn) triangulates points
+of a grid, where many lie on one line or on one circle.
 
 ## Meshes: vertex and index buffers
 

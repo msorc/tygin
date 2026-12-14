@@ -1,0 +1,9 @@
+ok orient2d_values
+ok orient3d_values
+ok incircle_values
+ok insphere_values
+ok meaning_of_signs
+ok segments
+ok triangles
+ok swapped_corners
+8 passed

@@ -1891,6 +1891,18 @@ over surface area for this layout; the grid over hashed cells, because
 clamping to a given box keeps rows of cells contiguous and a flat world
 costs no empty layers.
 
+`std/predicates` takes integer coordinates instead of making float
+predicates exact: snapping is one visible rounding, after which every
+answer is consistent, and the contract is the textbook determinant with
+nothing about rounding. The functions return the `i128` value, not a
+sign, because the value is what callers can reason with (and
+`orient2d`'s is an area). The proofs are shaped by the solver: a
+determinant of degree 4 or 5 over coordinate differences is expanded
+into hundreds of monomials and times out, so the differences become
+parameters of a helper, each product gets its bound in a helper's
+`ensures`, and `orient3d_det` is opaque so that `insphere` multiplies it
+as one unknown. Each then takes milliseconds.
+
 ## Gradual verification
 
 Proving everything is the goal, not the price of entry. Three levels

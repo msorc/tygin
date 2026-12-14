@@ -1,0 +1,5 @@
+// expect: precondition of 'incircle' may not hold
+import "std/predicates"
+
+// Input has to be tested first: coord_ok(x, INCIRCLE_MAX).
+fn f(x: int) -> bool = incircle(0, 0, 1, 0, 0, 1, x, 0) > 0

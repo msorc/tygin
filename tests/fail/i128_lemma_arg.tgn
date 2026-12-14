@@ -1,0 +1,14 @@
+// expect: argument 'w' of 'g' should be int, found i128
+// A lemma takes any integer, a function an int.
+lemma l(x: int)
+  ensures x * x >= 0
+{
+}
+
+fn g(w: int) {
+}
+
+fn f(w: i128) {
+  l(w);
+  g(w);
+}
