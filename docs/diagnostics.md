@@ -240,6 +240,9 @@ error: 'b' is annotated 'u8' but may not fit in 0..255
 | `'*' on int and i128: the two do not mix implicitly` (`i128_mix.tgn`), `expected i128, found int` | Convert the int with `to_i128(x)`, which always fits |
 | `w may not fit in an int (-2^63..2^63 - 1)` (`i128_to_int_range.tgn`), `... in a u64` | `to_int(w)` and `to_u64(w)` need a proof: bound `w` in `requires`, or test it first |
 | `the closure cannot capture 'w': an i128 takes two words` (`i128_capture.tgn`) | A copyable `fn` holds one-word copies: expect an `own fn`, or pass `w` as a parameter |
+| `'<' with a real needs reals on both sides, found int` (`real_int_literal.tgn`, `real_mix.tgn`), `expected a real here, found float` (`real_lemma_arg.tgn`) | Write `1.0` for `1`, and `real(a)` for a float or an int `a` |
+| `reals have no '/'` (`real_divide.tgn`) | Multiply the other side (`r * b == a`), or multiply by a literal (`0.5`) |
+| `'real' can only be used in proofs` (`real_runtime.tgn`), `'real' is a type of proofs only` (`real_runtime_type.tgn`) | A real has no run-time value: keep it in contracts, asserts, spec fns and lemmas, or name it with `ghost let` |
 | `--check-overflow and --warn-overflow contradict each other` | Give at most one of `--check-overflow`, `--warn-overflow`, `--no-check-overflow` |
 | `this file already has an 'overflow' line` | A file has one `overflow off\|warn\|check` line |
 | `the shift amount k may be out of range (0..63)` (`bits_shift_range.tgn`) | Shifting by a negative amount or by 64 or more is undefined in C: test `k` first, or mask it (`k & 63`) |

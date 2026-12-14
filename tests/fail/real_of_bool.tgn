@@ -1,0 +1,4 @@
+// expect: real takes an int or a float, found bool
+fn f(a: float) {
+  assert real(true) < 1.0;
+}

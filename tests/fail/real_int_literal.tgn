@@ -1,0 +1,4 @@
+// expect: write the literal with a decimal point: 1.0
+fn f(a: float) {
+  assert real(a) < 1;
+}

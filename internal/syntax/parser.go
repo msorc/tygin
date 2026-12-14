@@ -17,6 +17,7 @@ type parser struct {
 	// 'requires' there belongs to the function, not to a function type
 	// (a result fn type with a contract is written in parentheses).
 	noClauses bool
+	proof     bool // parsing the signature of a spec fn, lemma or axiom: 'real' is a type
 	inTrait   bool // parsing a trait's method signatures: no bodies
 	lay       *Layout
 	aliases   map[string]bool // aliases of qualified imports (see qualify)
@@ -628,6 +629,7 @@ func (p *parser) decl1() *FnDecl {
 		p.fail(t, "expected 'fn', 'lemma', 'axiom', 'spec fn', 'extern fn' or 'const' at top level, found %s", t)
 	}
 	d.Name = p.ident("a name").Text
+	p.proof = d.Kind != KFn
 	if p.accept("[") {
 		for _, sp := range p.staticParams("]", "a static parameter name") {
 			if sp.Sort == "type" {
@@ -683,6 +685,7 @@ func (p *parser) decl1() *FnDecl {
 		}
 	}
 body:
+	p.proof = false
 	if p.inTrait {
 		if len(d.TypeParams)+len(d.StaticParams) > 0 {
 			p.fail(Token{Pos: d.Pos, Text: d.Name}, "a trait method cannot have type or static parameters; it is generic over 'Self' only")
@@ -955,6 +958,16 @@ func (p *parser) typ() TypeExpr {
 		}
 		p.expect(")")
 		return &TNamed{Pos: t.Pos, Name: "seq", TypeArgs: []TypeExpr{elem}}
+	}
+	if t.Kind == Ident && t.Text == "real" {
+		if p.is("(") || p.is("[") {
+			p.fail(t, "'real' takes no indices or type arguments")
+		}
+		if !p.proof {
+			panic(bail{diag.Errorf(t.Pos, "'real' is a type of proofs only: a program cannot hold a real number").
+				Note("use it for the parameters and results of 'spec fn's, lemmas and axioms; a value at run time is a float")})
+		}
+		return &TReal{Pos: t.Pos}
 	}
 	if t.Kind == Ident && t.Text == "u64" {
 		if p.is("[") {

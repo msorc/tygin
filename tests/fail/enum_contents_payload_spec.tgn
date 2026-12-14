@@ -1,4 +1,4 @@
-// expect: a parameter of a 'spec fn' must be plain 'int', 'bool', a simple enum
+// expect: a parameter of a 'spec fn' must be plain 'int', 'bool'
 // Enums with payloads have no tracked contents, so no spec takes them.
 enum shape { Dot, Box(w: int) }
 

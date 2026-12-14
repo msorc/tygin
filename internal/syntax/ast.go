@@ -588,6 +588,11 @@ type (
 		Pos diag.Pos
 		Idx Expr
 	}
+	// TReal is a real number (check/real.go). It exists only in proofs:
+	// the parser takes it in spec fns, lemmas and axioms alone.
+	TReal struct {
+		Pos diag.Pos
+	}
 	// TI128 is a signed 128-bit integer (check/i128.go), separate from int
 	// as a u64 is.
 	TI128 struct {
@@ -647,6 +652,7 @@ func (t *TUnit) TPos() diag.Pos  { return t.Pos }
 func (t *TStr) TPos() diag.Pos   { return t.Pos }
 func (t *TFloat) TPos() diag.Pos { return t.Pos }
 func (t *TU64) TPos() diag.Pos   { return t.Pos }
+func (t *TReal) TPos() diag.Pos  { return t.Pos }
 func (t *TI128) TPos() diag.Pos  { return t.Pos }
 func (t *TArr) TPos() diag.Pos   { return t.Pos }
 func (t *TRef) TPos() diag.Pos   { return t.Pos }

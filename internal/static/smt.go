@@ -696,6 +696,14 @@ func readSexp(toks []string, i int) (string, int) {
 }
 
 func prettyValue(v string) string {
+	if strings.Contains(v, ".") && !strings.Contains(v, "tgf_") { // a real
+		toks := strings.Fields(strings.NewReplacer("(", " ( ", ")", " ) ").Replace(v))
+		if tree, _ := parseTree(toks, 0); tree != nil {
+			if r, ok := realValue(expandLets(tree, nil)); ok {
+				return realText(r) // real.go
+			}
+		}
+	}
 	if strings.Contains(v, "tgf_") {
 		toks := strings.Fields(strings.NewReplacer("(", " ( ", ")", " ) ").Replace(v))
 		if tree, _ := parseTree(toks, 0); tree != nil {

@@ -1,0 +1,9 @@
+// expect: expected a real here, found float
+lemma square(x: real)
+  ensures x * x >= 0.0
+{
+}
+
+fn f(a: float) {
+  square(a);
+}

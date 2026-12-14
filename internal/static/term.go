@@ -34,6 +34,8 @@ func (s Sort) String() string {
 		return "float"
 	case SF32:
 		return "f32"
+	case SReal:
+		return "real"
 	}
 	return "int"
 }
@@ -50,6 +52,8 @@ func (s Sort) smt() string {
 		return "(Array Int (Array Int Int))"
 	case SFloat, SF32:
 		return "TgF"
+	case SReal:
+		return "Real"
 	}
 	return "Int"
 }
@@ -128,7 +132,14 @@ func (a *App) Sort() Sort {
 		return floatSort(a) // float.go
 	}
 	switch a.Op {
-	case "+", "-", "*", "div", "mod", "neg", "/", "%", "&", "|", "^", "~", "<<", ">>":
+	case "+", "-", "*", "neg":
+		if a.Args[0].Sort() == SReal {
+			return SReal // real.go
+		}
+		return SInt
+	case "real":
+		return SReal
+	case "div", "mod", "/", "%", "&", "|", "^", "~", "<<", ">>":
 		return SInt
 	case "ite":
 		return a.Args[1].Sort()
@@ -361,6 +372,9 @@ func (a *App) SMT() string {
 	if IsFloatOp(op) {
 		return a.floatSMT() // float.go
 	}
+	if op == "real" {
+		return a.realSMTApp() // real.go
+	}
 	parts := make([]string, len(a.Args))
 	for i, x := range a.Args {
 		parts[i] = x.SMT()
@@ -420,6 +434,9 @@ func prec(t Term) int {
 			return precUnary // -1 prints like a negation
 		}
 		if c, ok := t.(BigC); ok && c.neg() {
+			return precUnary
+		}
+		if c, ok := t.(RealC); ok && c.R[0] == '-' {
 			return precUnary
 		}
 		return precAtom
@@ -490,6 +507,9 @@ func (a *App) String() string {
 	if IsFloatOp(a.Op) {
 		return a.floatString() // float.go
 	}
+	if a.Op == "real" {
+		return "real(" + a.Args[0].String() + ")"
+	}
 	op := a.Op
 	if s, ok := surface[op]; ok {
 		op = s
@@ -531,6 +551,9 @@ func Int(v int64) Term { return IntC{v} }
 func Bool(v bool) Term { return BoolC{v} }
 
 func Bin(op string, l, r Term) Term {
+	if t := realFold(op, l, r); t != nil {
+		return t // real.go
+	}
 	li, lok := l.(IntC)
 	ri, rok := r.(IntC)
 	if lok && rok {
@@ -677,6 +700,10 @@ func Neg(t Term) Term {
 	if c, ok := ConstBig(t); ok {
 		return BigInt(c.Neg(c)) // terms are mathematical: -(-2^63) is 2^63
 	}
+	if c, ok := t.(RealC); ok {
+		r := c.rat()
+		return realOf(r.Neg(r))
+	}
 	return &App{Op: "neg", Args: []Term{t}}
 }
 
@@ -763,6 +790,9 @@ func rebuild(op string, args []Term) Term {
 	}
 	if IsWrapOp(op) {
 		return Wrap(op, args[0])
+	}
+	if op == "real" {
+		return Real(args[0])
 	}
 	if len(args) == 2 {
 		return Bin(op, args[0], args[1])

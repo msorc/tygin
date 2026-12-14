@@ -82,7 +82,8 @@ See [Integers](language/overflow.md) and [Floats](language/floats.md).
   `x / 2.0 < x` or `w + 1.0 < 11.0` from `w < 10.0` are not proved, and
   a counterexample may pick a real that is not a double (`~0.333..`) or
   a rounding the hardware would not do. A product of two unknown floats
-  gets only range facts (no error bound), and long chains of such
+  gets only range facts (no error bound) unless the goal or a fact in
+  scope mentions a `real`, and long chains of such
   products can still run into the solver's timeout. The sign of a zero
   is not modelled: `x / 0.0` with the zero written there has the sign of
   `x`, but a zero reached through a name (`1.0 / z`) gives an infinity
@@ -91,8 +92,11 @@ See [Integers](language/overflow.md) and [Floats](language/floats.md).
   payloads are tracked, but a function that writes a `&` record leaves
   its float fields known only through its `ensures` (also fields it
   never touches), and a generic's own contracts cannot name a field of
-  type `T` (only an instance's can). `spec fn`s and quantifiers do not
-  take floats (lemmas do). `std/map` with `float` or `f32` keys or
+  type `T` (only an instance's can). Quantifiers do not
+  range over floats or reals (spec fns and lemmas take both).
+  [Reals](language/floats.md#exact-values-real) have no division, no
+  `sqrt` and no arrays, and error bounds over long formulas need to be
+  split into lemmas by hand. `std/map` with `float` or `f32` keys or
   values, and `std/set` with float elements, do not verify
   (`map_insert_at`'s invariant `carry == x` fails for NaN; `std/hashmap`
   takes float values, and a float cannot be its key).

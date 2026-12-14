@@ -59,6 +59,10 @@ func (c *checker) specSort(t syntax.TypeExpr, what string) static.Sort {
 		if t.Idx == nil {
 			return static.SBool
 		}
+	case *syntax.TReal:
+		return static.SReal
+	case *syntax.TFloat:
+		return floatSort(t.W32)
 	case *syntax.TNamed:
 		if _, ok := c.tagElemType(t); ok {
 			return static.SInt
@@ -88,7 +92,7 @@ func (c *checker) specSort(t syntax.TypeExpr, what string) static.Sort {
 			}
 		}
 	}
-	errf(t.TPos(), "%s must be plain 'int', 'bool', a simple enum, or 'arr(T)' of one of these (array contents, without a length)", what)
+	errf(t.TPos(), "%s must be plain 'int', 'bool', 'float', 'f32', 'real', a simple enum, or 'arr(T)' of one of these (array contents, without a length)", what)
 	return 0
 }
 
@@ -147,6 +151,9 @@ func (c *checker) elabSpec(d *syntax.FnDecl) *SpecDef {
 		})
 		// Registered only afterwards, so the body cannot call itself.
 		t := conv(d.Body, c.scoped(names), nil)
+		if s.Ret == static.SReal {
+			t, _ = asReal(d.Body, t)
+		}
 		wantSort(d.Body, t, s.Ret)
 		s.Body = t
 	}
@@ -267,6 +274,10 @@ func (fs *fstate) staticOnly(e syntax.Expr, what string) Ty {
 	switch {
 	case t.Sort() == static.SBool:
 		return TyBool{t}
+	case t.Sort() == static.SReal:
+		return TyData{Idx: t}
+	case static.IsFloatSort(t.Sort()):
+		return TyFloat{t, t.Sort() == static.SF32}
 	case t.Sort().IsArray():
 		return TyData{Idx: t, Len: lenOf(e, fs.look, nil)}
 	case t.Sort().Is2D():

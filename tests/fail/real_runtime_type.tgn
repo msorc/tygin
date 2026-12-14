@@ -1,0 +1,3 @@
+// expect: 'real' is a type of proofs only
+fn f(a: real) {
+}

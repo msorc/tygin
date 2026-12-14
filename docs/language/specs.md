@@ -273,8 +273,9 @@ spec fn sq(x: int) -> int = x * x
 
 The rules:
 
-- Parameters and the result are `int`, `bool`, `arr(int)` or
-  `arr(bool)` (array contents, without a length). A spec fn that returns
+- Parameters and the result are `int`, `bool`, `float`, `f32`, `real`
+  (an [exact number](floats.md#exact-values-real)), a simple enum,
+  `arr(int)` or `arr(bool)` (array contents, without a length). A spec fn that returns
   `arr(int)` can be indexed: `mset(a, n)[x]`. A parameter may also be
   the contents of an array of rows, `g: arr(arr(int))` (or
   `arr(arr(Color))`): the body reads `g[i][j]` and `len(g[i])`, and so

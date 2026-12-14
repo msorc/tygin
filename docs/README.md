@@ -28,7 +28,7 @@ reference.
 | [Indexed types](language/indexed-types.md) | `int(n)`, implicit indices, `requires`/`ensures`, existential results, path facts |
 | [Loops](language/loops.md) | `var` locals, `var` arrays and records, `while` with `invariant` and `decreases`, counted `for i in lo..hi`, `break`, `continue` |
 | [Integers: fixed widths, bits and overflow](language/overflow.md) | `u8`, `u16`, `u32`, `i8`, `i16`, `i32` (ranges proved where values are stored, compact arrays and fields, `to_u8`/`wrap_u8`); `u64`, unsigned 64-bit arithmetic of its own (`to_u64`, `wrap_u64`, `to_int`); `i128`, exact products and sums of ints; bitwise operators `& \| ^ ~ << >>`, hex and binary literals; overflow checking: proving arithmetic fits in int64 (an error by default; `overflow warn`/`overflow off` header lines and `--warn-overflow`/`--no-check-overflow` opt out) and how to migrate code written for the old warning default |
-| [Floats](language/floats.md) | `float` (C double): literals, IEEE arithmetic, what the checker knows (NaN, infinities, rounding; floats in contracts), `is_nan`/`is_finite`, `to_float`/`to_int`, `sqrt`, `pow`, trigonometry, `std/math` (`acos`, `hypot`, `fmod`, ...), the bits of a float, `parse_float`, clocks and random numbers, how floats print |
+| [Floats](language/floats.md) | `float` (C double): literals, IEEE arithmetic, what the checker knows (NaN, infinities, rounding; floats in contracts, exact values with `real(x)`), `is_nan`/`is_finite`, `to_float`/`to_int`, `sqrt`, `pow`, trigonometry, `std/math` (`acos`, `hypot`, `fmod`, ...), the bits of a float, `parse_float`, clocks and random numbers, how floats print |
 
 ### Proofs
 

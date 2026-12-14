@@ -104,6 +104,9 @@ func convAt(e syntax.Expr, look lookupFn, implicit implicitFn, s static.Sort) st
 		}
 	}
 	t := coerceTo(conv(e, look, implicit), s, look) // boolint.go
+	if s == static.SReal {
+		t, _ = asReal(e, t)
+	}
 	wantSort(e, t, s)
 	return t
 }
@@ -173,6 +176,9 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 		if e.Op == "-" && static.IsFloatSort(x.Sort()) {
 			return static.FCall("fneg", x)
 		}
+		if e.Op == "-" && x.Sort() == static.SReal {
+			return static.Neg(x)
+		}
 		if e.Op == "-" {
 			wantSort(e.X, x, static.SInt)
 			return static.Neg(x)
@@ -182,6 +188,13 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 	case *syntax.BinE:
 		l := conv(e.L, look, implicit)
 		r := conv(e.R, look, implicit)
+		if l.Sort() == static.SReal || r.Sort() == static.SReal {
+			switch e.Op {
+			case "&&", "||", "==>":
+			default:
+				return realOp(e, l, r) // real.go
+			}
+		}
 		if static.IsFloatSort(l.Sort()) || static.IsFloatSort(r.Sort()) {
 			switch e.Op {
 			case "&&", "||", "==>":
@@ -363,6 +376,9 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 		if t, ok := u64Static(e, look, implicit); ok { // u64.go
 			return t
 		}
+		if e.Name == "real" {
+			return convReal(e, look, implicit) // real.go
+		}
 		if static.FloatCalls[e.Name] || e.Name == "pi" {
 			if _, user := look(e.Name); !user {
 				return convFloatCall(e, look, implicit) // float.go
@@ -389,6 +405,11 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 		}
 		a := conv(th, look, implicit)
 		b := conv(el, look, implicit)
+		if a.Sort() == static.SReal {
+			b, _ = asReal(el, b) // a literal beside a real
+		} else if b.Sort() == static.SReal {
+			a, _ = asReal(th, a)
+		}
 		if a.Sort() != b.Sort() {
 			errf(e.Pos, "branches of static 'if' have different sorts")
 		}
@@ -413,6 +434,12 @@ func blockValue(e syntax.Expr) syntax.Expr {
 
 func wantSort(e syntax.Expr, t static.Term, s static.Sort) {
 	if t.Sort() != s {
+		if s == static.SReal {
+			throw(wantReal(e, "expected a real here", t.Sort().String()))
+		}
+		if t.Sort() == static.SReal {
+			errf(e.Info().Pos, "expected a static %s here, found the real '%s'", s, srcText(e))
+		}
 		if static.IsFloatSort(t.Sort()) {
 			throw(floatStatic(e.Info().Pos, "'"+srcText(e)+"' is a float"))
 		}
@@ -1023,6 +1050,12 @@ func (c *checker) elabParam(s *Sig, d *syntax.FnDecl, p syntax.Param, names map[
 			et = TyBool{idx}
 			names[p.Name] = sym{term: idx}
 		}
+	case *syntax.TReal: // in lemmas and axioms only (the parser)
+		v := c.freshVar(p.Name, static.SReal)
+		s.Statics = append(s.Statics, v)
+		s.Names[p.Name] = v
+		names[p.Name] = dataSym(v)
+		et = TyData{Idx: v}
 	case *syntax.TArr:
 		if d.Kind != syntax.KFn {
 			// Lemmas and axioms are erased: an array parameter is

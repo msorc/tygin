@@ -1,0 +1,4 @@
+// expect: reals have no '/'
+fn f(a: float) {
+  assert real(a) / 2.0 < 1.0;
+}

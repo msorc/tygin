@@ -85,7 +85,7 @@ var completionKeywords = []string{
 	"fn", "lemma", "axiom", "spec", "let", "var", "if", "else", "match", "while", "for", "in",
 	"invariant", "decreases", "requires", "ensures", "writes", "assert", "assume", "ghost", "checked", "trusted", "test", "bench", "convert", "forall", "exists", "opaque", "reveal", "by",
 	"type", "enum", "impl", "trait", "const", "operator", "Self", "where", "import", "spawn", "true", "false", "extern", "link", "drop",
-	"int", "bool", "nat", "u8", "u16", "u32", "i8", "i16", "i32", "u64", "i128", "str", "float", "f32", "unit", "arr", "seq", "text", "file", "conn", "listener", "udp",
+	"int", "bool", "nat", "u8", "u16", "u32", "i8", "i16", "i32", "u64", "i128", "str", "float", "f32", "real", "unit", "arr", "seq", "text", "file", "conn", "listener", "udp",
 }
 
 var completionBuiltins = map[string]string{
@@ -110,7 +110,7 @@ var completionBuiltins = map[string]string{
 	"make_dir": "make_dir(path)", "remove_dir": "remove_dir(path)",
 	"connect_tls": "connect_tls(host, port)", "connect_tls_ca": "connect_tls_ca(host, port, ca)",
 	"listen_tls": "listen_tls(host, port, cert, key)",
-	"sleep_ms":   "sleep_ms(ms)", "to_float": "to_float(i)", "to_int": "to_int(x)", "to_u64": "to_u64(x)", "wrap_u64": "wrap_u64(x)", "to_i128": "to_i128(x)", "sqrt": "sqrt(x)",
+	"sleep_ms":   "sleep_ms(ms)", "to_float": "to_float(i)", "to_int": "to_int(x)", "to_u64": "to_u64(x)", "wrap_u64": "wrap_u64(x)", "to_i128": "to_i128(x)", "real": "real(x)", "sqrt": "sqrt(x)",
 	"floor": "floor(x)", "ceil": "ceil(x)", "fabs": "fabs(x)",
 	"pow": "pow(x, y)", "exp": "exp(x)", "log": "log(x)", "sin": "sin(x)", "cos": "cos(x)", "tan": "tan(x)",
 	"atan2": "atan2(y, x)", "round": "round(x)", "pi": "pi()", "is_nan": "is_nan(x)", "is_finite": "is_finite(x)", "parse_float": "parse_float(t)",

@@ -1,0 +1,2 @@
+// expect: 'real' is a built-in and cannot be redefined
+fn real(x: int) -> int = x

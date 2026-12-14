@@ -1,0 +1,6 @@
+// expect: counterexample: a =
+// The product is rounded, so it is near 3 * a, not equal to it.
+fn triple(a: float) -> (r: float)
+  requires 0.0 <= a && a <= 100.0
+  ensures real(r) == real(a) * 3.0
+= a * 3.0

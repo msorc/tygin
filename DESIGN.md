@@ -1792,6 +1792,31 @@ assume no NaN). Literals are the doubles Go's `strconv` reads, which C
 reads the same; `pi()` is the double nearest to pi; `sqrt` is correctly
 rounded in C as in IEEE; `round` is half away from zero in both.
 
+**Exact values.** A contract that compares only floats cannot say how
+wrong a result is: its own arithmetic would round. `real(x)`
+(`check/real.go`, `static/real.go`) is the number inside the model's
+`num`, an SMT `Real`, and reals have the exact `+ - *`. They exist in
+proofs only, which the parser enforces for the type (spec fns, lemmas,
+axioms) and the checker for the call, so nothing had to be decided about
+representing them. Spec fns take floats and reals for the same reason
+they take ints; a bound is usually worth a name. A float literal beside a
+real is the double it denotes, not the decimal written: otherwise `x <=
+0.1` and `real(x) <= 0.1` would differ, and a constant would change its
+value with its neighbour. There is no division: it would need its divisor
+proved nonzero where nothing runs, or a value for `a / 0.0` that readers
+would have to know.
+
+A query that mentions a real gets two facts that others do without. One
+is the error bound of a product or quotient of unknowns, left out
+elsewhere because it is costly (above) and here what the goal is about.
+The other is that a finite sum has a *relative* error only: values below
+the normal range add exactly, so the absolute `2^-1074` of the general
+bound never applies to `+` and `-`. Without it, an error of a coordinate
+difference would carry a constant that the next product multiplies by the
+other factor, and no bound relative to the result would follow.
+`TestSumErrorIsRelative` samples the fact for both widths. Queries
+without reals are unchanged.
+
 **f32.** `f32` (C `float`, IEEE binary32) reuses the datatype model
 rather than adding one: its values are the same `TgF` values, of a
 static sort of their own (`SF32`) so that the checker keeps the widths

@@ -380,6 +380,7 @@ func floatSubFact(x, y, a, r string) string {
 type fwidth struct {
 	round, rsqrt string // uninterpreted functions
 	close        string // the error bound of a finite rounding (prelude)
+	closeSum     string // the error bound of a finite sum (prelude)
 	isVal        string // a TgF value of this width (prelude)
 	overflowAt   string // reals of at least this magnitude round to infinities
 	exactIntMax  string // integers up to this magnitude are exact
@@ -387,9 +388,9 @@ type fwidth struct {
 }
 
 var (
-	width64 = &fwidth{"tgf_round", "tgf_rsqrt", "tgf_close", "tgf_double", overflowAt, exactIntMax,
+	width64 = &fwidth{"tgf_round", "tgf_rsqrt", "tgf_close", "tgf_close_sum", "tgf_double", overflowAt, exactIntMax,
 		realSMT(new(big.Rat).SetInt(new(big.Int).Lsh(big.NewInt(1), 512)))}
-	width32 = &fwidth{"tgf32_round", "tgf32_rsqrt", "tgf32_close", "tgf_single",
+	width32 = &fwidth{"tgf32_round", "tgf32_rsqrt", "tgf32_close", "tgf32_close_sum", "tgf_single",
 		realSMT(new(big.Rat).Sub(new(big.Rat).SetInt(new(big.Int).Lsh(big.NewInt(1), 128)), new(big.Rat).SetInt(new(big.Int).Lsh(big.NewInt(1), 103)))),
 		"16777216.0", // 2^24
 		realSMT(new(big.Rat).SetInt(new(big.Int).Lsh(big.NewInt(1), 64)))}
@@ -557,7 +558,18 @@ var f32Prelude = []string{
 
 // closeDef defines name(a, v): v is within |a| * 2^rel + 2^abs of a.
 func closeDef(name string, rel, abs int) string {
-	return "(define-fun " + name + " ((a Real) (v Real)) Bool (let ((e (+ (* (ite (>= a 0.0) a (- a)) " + realSMT(new(big.Rat).SetFloat64(math.Ldexp(1, rel))) + ") " + realSMT(new(big.Rat).SetFloat64(math.Ldexp(1, abs))) + "))) (and (<= (- v a) e) (<= (- a v) e))))"
+	return closeTo(name, "(+ "+relErr(rel)+" "+realSMT(new(big.Rat).SetFloat64(math.Ldexp(1, abs)))+")")
+}
+
+// closeSumDef defines name(a, v): v is within |a| * 2^rel of a.
+func closeSumDef(name string, rel int) string { return closeTo(name, relErr(rel)) }
+
+func relErr(rel int) string {
+	return "(* (ite (>= a 0.0) a (- a)) " + realSMT(new(big.Rat).SetFloat64(math.Ldexp(1, rel))) + ")"
+}
+
+func closeTo(name, e string) string {
+	return "(define-fun " + name + " ((a Real) (v Real)) Bool (let ((e " + e + ")) (and (<= (- v a) e) (<= (- a v) e))))"
 }
 
 // roundLimit bounds the pairs of rounding facts per query: beyond it,
@@ -570,6 +582,7 @@ const roundLimit = 24
 // f32s round with different functions and bounds).
 func floatSupport(ts []Term, vars map[string]*Var) (decls, facts []string) {
 	uses, uses32 := false, false
+	reals := false // the query speaks of exact values (real.go)
 	ws := map[*fwidth]*floatUses{width64: newFloatUses(), width32: newFloatUses()}
 	note := func(s Sort) {
 		switch s {
@@ -577,6 +590,8 @@ func floatSupport(ts []Term, vars map[string]*Var) (decls, facts []string) {
 			uses = true
 		case SF32:
 			uses, uses32 = true, true
+		case SReal:
+			reals = true
 		}
 	}
 	var visit func(t Term, bound map[string]bool)
@@ -603,6 +618,9 @@ func floatSupport(ts []Term, vars map[string]*Var) (decls, facts []string) {
 							a := roundArg(t)
 							p.see(a)
 							p.rounds[a] = p.rounds[a] || linearRound(t)
+							if t.Op == "f+" || t.Op == "f-" {
+								p.sums[a] = [2]string{t.Args[0].SMT(), t.Args[1].SMT()}
+							}
 							if t.Op == "f-" {
 								p.subs[a] = [2]string{t.Args[0].SMT(), t.Args[1].SMT()}
 							}
@@ -645,12 +663,15 @@ func floatSupport(ts []Term, vars map[string]*Var) (decls, facts []string) {
 		return nil, nil
 	}
 	decls = floatPrelude
+	if reals {
+		decls = append(append([]string(nil), decls...), closeSumDef("tgf_close_sum", -53), closeSumDef("tgf32_close_sum", -24))
+	}
 	if uses32 {
-		decls = append(append([]string(nil), floatPrelude...), f32Prelude...)
+		decls = append(append([]string(nil), decls...), f32Prelude...)
 	}
 	isNum := func(x string) string { return "((_ is tgf_num) " + x + ")" }
 	for _, w := range []*fwidth{width64, width32} {
-		facts = append(facts, ws[w].facts(w, isNum)...)
+		facts = append(facts, ws[w].facts(w, isNum, reals)...)
 	}
 	return decls, facts
 }
@@ -660,6 +681,7 @@ type floatUses struct {
 	rounds map[string]bool // arguments of the rounding, in SMT: true when linear
 	sqrts  map[string]bool
 	subs   map[string][2]string // the roundings that are subtractions: their operands
+	sums   map[string][2]string // those that are additions or subtractions
 	vals   map[string]bool      // terms whose values are of this width
 	// first is the order in which the query mentions them: the facts
 	// follow it, so that the query's text depends on its terms alone
@@ -669,7 +691,7 @@ type floatUses struct {
 }
 
 func newFloatUses() *floatUses {
-	p := &floatUses{rounds: map[string]bool{}, sqrts: map[string]bool{}, subs: map[string][2]string{}, vals: map[string]bool{}, first: map[string]int{}}
+	p := &floatUses{rounds: map[string]bool{}, sqrts: map[string]bool{}, subs: map[string][2]string{}, sums: map[string][2]string{}, vals: map[string]bool{}, first: map[string]int{}}
 	p.val("(tgf_num 0.0)")
 	p.val("(tgf_num 1.0)")
 	return p
@@ -699,7 +721,14 @@ func (p *floatUses) inOrder(m map[string]bool) []string {
 }
 
 // facts are the facts about the roundings, sqrts and values of width w.
-func (p *floatUses) facts(w *fwidth, isNum func(string) string) (facts []string) {
+// With reals, the query speaks of exact values: then the error of a
+// product or quotient of unknowns is a fact too (it is what such a goal
+// is about, and worth its cost), and so is that a sum has no absolute
+// error: gradual underflow makes every sum of two values below the normal
+// range exact, so the error of a + b is at most |a + b| * 2^-53. (The
+// absolute error of a factor would be multiplied by the other factor,
+// however large, and no bound on the product would follow.)
+func (p *floatUses) facts(w *fwidth, isNum func(string) string, reals bool) (facts []string) {
 	// Every value is of its width: a number is at most the largest.
 	ds := p.inOrder(p.vals)
 	for _, d := range ds {
@@ -730,6 +759,11 @@ func (p *floatUses) facts(w *fwidth, isNum func(string) string) (facts []string)
 			facts = append(facts,
 				fmt.Sprintf("(=> (and (is_int %s) (<= (- %s) %s) (<= %s %s)) (= %s (tgf_num %s)))", a, w.exactIntMax, a, a, w.exactIntMax, r, a),
 				fmt.Sprintf("(=> %s (%s %s (tgf_val %s)))", isNum(r), w.close, a, r))
+		} else if reals {
+			facts = append(facts, fmt.Sprintf("(=> %s (%s %s (tgf_val %s)))", isNum(r), w.close, a, r))
+		}
+		if s, ok := p.sums[a]; ok && reals {
+			facts = append(facts, fmt.Sprintf("(=> (and %s %s %s) (%s %s (tgf_val %s)))", isNum(s[0]), isNum(s[1]), isNum(r), w.closeSum, a, r))
 		}
 		// A fixed point at every value of the width the query names.
 		for _, d := range ds {

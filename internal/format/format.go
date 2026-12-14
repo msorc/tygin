@@ -800,6 +800,8 @@ func (p *printer) typ(t syntax.TypeExpr) string {
 			return "f32"
 		}
 		return "float"
+	case *syntax.TReal:
+		return "real"
 	case *syntax.TU64:
 		if t.Idx != nil {
 			return "u64(" + p.flatExpr(t.Idx) + ")"

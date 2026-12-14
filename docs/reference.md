@@ -73,6 +73,7 @@ Comments are `// ...` and `/* ... */`.
 | `bool`, `bool(e)` | a boolean; with an index, one equal to `e` | [Indexed types](language/indexed-types.md) |
 | `float` | IEEE double; contracts may compare floats (NaN, infinities and rounding as IEEE) | [Floats](language/floats.md) |
 | `f32` | IEEE single (C `float`), its own type (never mixed with `float`); the same model with binary32 rounding | [f32](language/floats.md#f32-32-bit-floats) |
+| `real` | an exact real number, in proofs only (parameters and results of spec fns, lemmas, axioms) | [Floats](language/floats.md#exact-values-real) |
 | `str` | string literal, copyable | [Basics](language/basics.md) |
 | `unit` | no value (`()`) | [Basics](language/basics.md) |
 | `arr(T, n)`, `arr(T)` | linear array of `n` elements of `T` (int, bool, float, f32, str, a fixed-width int, an enum, also a linear one, a record or `text`); without a length: any length | [Arrays](language/arrays.md) |
@@ -139,6 +140,9 @@ T](x)`, the hash of an int, bool or simple-enum `x` as a function
 ([Traits](language/traits.md#hashing)), and `o.value`, the payload of a
 generic enum value (`Some(value: T)` of an `option[int]`) when it is an
 int, bool, float or simple enum ([Collections](language/collections.md#the-value-inside-some)).
+`real(x)` is the exact number an int or a finite float stands for, with
+`+ - *` and comparisons that never round
+([Exact values](language/floats.md#exact-values-real)).
 A `spec fn`, lemma or axiom parameter `s: seq(int)` takes contents with
 their length (`len(s)`, `s[i..j]`): `sorted(a[lo..hi])` passes `hi - lo` along.
 

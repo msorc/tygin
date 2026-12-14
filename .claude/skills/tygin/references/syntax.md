@@ -61,7 +61,7 @@ Types: `int`, `nat`, `u8`, `u16`, `u32`, `i8`, `i16`, `i32` (ints with a range),
 `arr(T, n)`, `&arr(T, n)` (borrow), `text(n)`, `&text(n)`, `file`,
 `sender[T]`, `receiver[T]`, `sender[T](k)` (counted), enum and record
 names with or without indices (`order(Paid, p)`, `order` = some indices).
-Lemma/spec-fn parameters: `int`, `bool`, `arr(int)`, `arr(bool)` (contents).
+Lemma/spec-fn parameters: `int`, `bool`, `float`, `f32`, `real` (exact, proofs only: `real(x)`), `arr(int)`, `arr(bool)` (contents).
 
 Statements: `let x = e;` `let x: T = e;` `let (a, b) = f();`
 `var x = e;` `var k: nat = e;` `x = e;` `a[i] = e;` `r.f[i] = e;`

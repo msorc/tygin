@@ -17,7 +17,7 @@ func Eval(t Term, model map[string]string) (int64, bool) {
 		return b2i(t.V), true
 	case *Var:
 		s, ok := model[t.ID]
-		if !ok {
+		if !ok || t.S == SReal {
 			return 0, false
 		}
 		switch s {

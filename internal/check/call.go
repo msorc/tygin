@@ -44,6 +44,9 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 	if binBuiltins[e.Name] {
 		return fs.binBuiltin(e) // binio.go
 	}
+	if e.Name == "real" {
+		return fs.realBuiltin(e) // real.go
+	}
 	if floatBuiltins[e.Name] {
 		return fs.floatBuiltin(e) // float.go
 	}
@@ -215,6 +218,10 @@ func (fs *fstate) contentsArg(arg syntax.Expr, sort static.Sort, seq bool, calle
 			throw(diag.Errorf(arg.Info().Pos, "expected the contents of an %s here, found %s", sort, data.Sort()))
 		}
 		return TyData{Idx: data, Len: n}
+	}
+	if sort == static.SReal { // not contents, but a ghost value too (real.go)
+		fs.recordUses(arg)
+		return TyData{Idx: convAt(arg, fs.look, nil, sort)}
 	}
 	t := coerceTo(conv(arg, fs.look, nil), sort, fs.look) // boolint.go
 	if t.Sort() != sort {

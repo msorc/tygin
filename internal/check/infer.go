@@ -255,6 +255,9 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 		if f, ok := t.(TyFloat); ok && e.Op == "-" {
 			return TyFloat{static.FCall("fneg", fs.fval(t, srcText(e.X))), f.W32}
 		}
+		if isReal(t) && e.Op == "-" {
+			return TyData{Idx: static.Neg(t.(TyData).Idx)} // real.go
+		}
 		if u, ok := t.(TyU64); ok {
 			switch {
 			case e.Op == "~":
@@ -1205,6 +1208,9 @@ func (fs *fstate) binary(e *syntax.BinE) Ty {
 		e.Call, t = fs.operator(e.Op, e.Pos, []syntax.Expr{e.L, e.R}, []Ty{lt, rt})
 		return t
 	}
+	if isReal(lt) || isReal(rt) {
+		return fs.realBinary(e, lt, rt) // real.go
+	}
 	_, lf := lt.(TyFloat)
 	_, rf := rt.(TyFloat)
 	if lf || rf {
@@ -1924,7 +1930,7 @@ func (fs *fstate) pure(e syntax.Expr) {
 		if t, ok := x.(*syntax.TryE); ok && t.Bad != nil {
 			throw(t.Bad) // try.go
 		}
-		if c, ok := x.(*syntax.CallE); ok && c.Name != "len" && c.Name != "byte_at" && c.Name != "arg_count" && c.Name != "old" && !fixedBuiltins[c.Name] && !u64Builtins[c.Name] && c.Name != "to_i128" && !static.FloatCalls[c.Name] && c.Name != "pi" && fs.c.variants[c.Name] == nil && fs.c.genVariants[c.Name] == nil && fs.c.specs[c.Name] == nil && !fs.c.isHashSpec(c.Name) {
+		if c, ok := x.(*syntax.CallE); ok && c.Name != "len" && c.Name != "byte_at" && c.Name != "arg_count" && c.Name != "old" && !fixedBuiltins[c.Name] && !u64Builtins[c.Name] && c.Name != "to_i128" && c.Name != "real" && !static.FloatCalls[c.Name] && c.Name != "pi" && fs.c.variants[c.Name] == nil && fs.c.genVariants[c.Name] == nil && fs.c.specs[c.Name] == nil && !fs.c.isHashSpec(c.Name) {
 			if sig, ok := fs.c.sig(c.Name); !ok || sig.Decl.Kind == syntax.KFn {
 				if ok && sig.Decl.Extern {
 					throw(diag.Errorf(c.Pos, "the extern fn '%s' cannot be called in erased code (asserts, lemma arguments)", c.Name).

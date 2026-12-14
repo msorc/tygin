@@ -1,0 +1,4 @@
+// expect: 'real(a)' is already a real
+fn f(a: float) {
+  assert real(real(a)) < 1.0;
+}

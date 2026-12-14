@@ -175,6 +175,8 @@ func TypeString(t TypeExpr) string {
 			return "f32"
 		}
 		return "float"
+	case *TReal:
+		return "real"
 	case *TU64:
 		return "u64"
 	case *TI128:
@@ -428,6 +430,8 @@ func atPos(t TypeExpr, at diag.Pos) TypeExpr {
 		t.Pos = at
 	case *TFloat:
 		t.Pos = at
+	case *TReal:
+		t.Pos = at
 	case *TU64:
 		t.Pos = at
 	case *TI128:
@@ -458,6 +462,8 @@ func (c *cloner) ty(t TypeExpr) TypeExpr {
 		return &TStr{Pos: t.Pos}
 	case *TFloat:
 		return &TFloat{Pos: t.Pos, W32: t.W32}
+	case *TReal:
+		return &TReal{Pos: t.Pos}
 	case *TU64:
 		return &TU64{Pos: t.Pos, Idx: c.expr(t.Idx)}
 	case *TI128:

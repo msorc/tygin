@@ -1,0 +1,4 @@
+// expect: reals do not mix with ints and floats implicitly: write real(a), its exact value
+fn f(a: float, b: float) {
+  assert real(b) < a;
+}

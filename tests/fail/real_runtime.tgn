@@ -1,0 +1,4 @@
+// expect: 'real' can only be used in proofs
+fn f(a: float) {
+  let b = real(a);
+}

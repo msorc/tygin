@@ -119,6 +119,8 @@ the C code computes:
   && y >= 0.0` proves `x + y >= 0.0`, `0.0 <= x <= 1.0` proves `x * x <=
   1.0`, and `to_float(i) + 1.0 == to_float(i + 1)` for `0 <= i <= 1000`,
   but `x / 2.0 < x` is not proved for `x > 0.0` (it is false for `inf`).
+  To state how large a rounding error is, see [exact
+  values](#exact-values-real).
 - **A difference of two different numbers is not 0**: for finite `a` and
   `b` of one width, `a - b == 0.0` exactly when `a == b` ([gradual
   underflow](https://en.wikipedia.org/wiki/Subnormal_number): the
@@ -234,6 +236,71 @@ fn argmax(a: &arr(float, n)) -> (r: int)
   best
 }
 ```
+
+## Exact values: `real`
+
+`real(x)` is the exact number that an int or a float stands for. Reals
+have `+ - *`, unary `-` and the comparisons, and nothing about them is
+rounded. So a contract can say how far a computed float is from the
+exact result:
+
+```tygin
+spec fn abs_real(x: real) -> real = if x < 0.0 { -x } else { x }
+spec fn near(r: real, x: real, e: real) -> bool = -e <= r - x && r - x <= e
+spec fn small(x: float) -> bool = -1.0e6 <= x && x <= 1.0e6
+
+fn product(a: float, b: float) -> (p: float)
+  requires small(a) && small(b)
+  ensures is_finite(p) && near(real(p), real(a) * real(b), 1.12e-16 * abs_real(real(p)) + 1.0e-300)
+= a * b
+
+// 1 or -1 only when that is the sign of the exact a * b - c * d.
+fn side(a: float, b: float, c: float, d: float) -> (s: int)
+  requires small(a) && small(b) && small(c) && small(d)
+  ensures s == 1 ==> real(a) * real(b) > real(c) * real(d)
+  ensures s == -1 ==> real(a) * real(b) < real(c) * real(d)
+{
+  let det = product(a, b) - product(c, d);
+  if det > 0.001 {
+    1
+  } else if det < -0.001 {
+    -1
+  } else {
+    0  // too close to say
+  }
+}
+
+fn main() {
+  println(side(3.0, 2.0, 1.0, 5.0));  // 1
+}
+```
+
+- **Reals exist in proofs only**: in `requires`, `ensures`, `assert`,
+  invariants and ghosts, and as the type `real` of parameters and results
+  of `spec fn`s, lemmas and axioms. `let r = real(x);` and a run-time
+  parameter `r: real` are errors. `forall x: real ::` is not supported:
+  state a lemma with a `real` parameter instead.
+- **They do not mix** with ints and floats implicitly: write `real(a) <
+  real(b)`. A float literal (or constant) beside a real is a real, and
+  means the number the float holds: `real(x) <= 0.1` says the same as `x
+  <= 0.1`, and `real(0.1) * 10.0 != 1.0`, since no double is one tenth.
+- **No division**: multiply the other side (`r * b == a`), or multiply by
+  a literal (`0.5`).
+- **NaN and infinities**: `real(x)` of one is a number about which nothing
+  is known. Say `is_finite(x)`, or bound `x`, beside it.
+- **What is known of a rounded result** when a goal mentions reals: for
+  `+` and `-`, it is within `|exact| * 2^-53` of the exact sum (`2^-24`
+  for f32); for `*` and `/`, within that plus `2^-1074` (`2^-149`), the
+  step between the smallest floats. These hold whenever the operands and
+  the result are finite.
+
+Some advice for larger error bounds, which are nonlinear and can exhaust
+the solver: put each rounded operation in a small function whose `ensures`
+states its error (like `product`), so callers see one fact per operation;
+state errors as a multiple of the *computed* value, which the program can
+use; add errors up in lemmas over reals alone; and give a large formula a
+name with an [`opaque spec fn`](specs.md#opaque-spec-fns).
+`examples/reals.tgn` has more.
 
 ## Float fields and payloads
 
