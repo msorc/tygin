@@ -249,8 +249,11 @@ type (
 		Node
 		All    bool
 		Vars   []string
-		Sorts  []string // "int" or "bool"
+		Tys    []TypeExpr // int when not written
 		VarPos []diag.Pos
+		// Param[i]: the type of variable i was a type parameter, which
+		// an instance replaced.
+		Param []bool
 		// Triggers are the instantiation patterns 'forall i {a[i]} {f(i)}
 		// :: body': each brace group is one (multi-)pattern.
 		Triggers [][]Expr

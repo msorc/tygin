@@ -100,9 +100,27 @@ const (
 	getStruct = "."   // the selector of field number N: .N
 )
 
-// Struct is the value of the struct sort s with these fields.
+// Struct is the value of the struct sort s with these fields; the fields
+// of a value v, all in place, make v itself.
 func Struct(s Sort, fields []Term) Term {
+	if v := wholeOf(s, fields); v != nil {
+		return v
+	}
 	return &App{Op: mkStruct + s.info().hash, Args: append([]Term(nil), fields...)}
+}
+
+// wholeOf is v when fields are v.0, v.1, ..: all the fields of one value v
+// of the sort s.
+func wholeOf(s Sort, fields []Term) Term {
+	var v Term
+	for i, f := range fields {
+		a, ok := f.(*App)
+		if !ok || a.Op != getStruct+strconv.Itoa(i) || a.Args[0].Sort() != s || v != nil && a.Args[0] != v {
+			return nil
+		}
+		v = a.Args[0]
+	}
+	return v
 }
 
 // Field is field number i of the struct value t.

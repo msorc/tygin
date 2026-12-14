@@ -294,7 +294,8 @@ that with multisets: `mset(a, n)` counts how often each value occurs in
 `a[0..n)`, and `perm(a, b, n)` is `mset(a, n) == mset(b, n)`. It also
 has a `swap` whose `ensures` includes `perm(a, old(a), n)`, so a routine
 that only rearranges through `swap` keeps `perm` as an invariant for
-free.
+free. (It is for ints. `std/perm` has the same for floats and extern
+structs: `perm_swap` and `perm_of`.)
 
 Here is a selection sort, proved sorted *and* a permutation:
 

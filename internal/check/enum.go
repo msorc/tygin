@@ -73,6 +73,9 @@ func (c *checker) scoped(names map[string]sym) lookupFn {
 }
 
 func (c *checker) constSym(n string) (sym, bool) {
+	if n == checkerKey {
+		return sym{c: c}, true
+	}
 	if s := c.specs[n]; s != nil {
 		return sym{spec: s}, true
 	}

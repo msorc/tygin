@@ -1,0 +1,8 @@
+// expect: not int
+lemma l()
+  ensures forall t: int(3) :: t == 3
+{
+}
+
+fn main() {
+}

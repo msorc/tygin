@@ -1,0 +1,106 @@
+overflow off
+// Rearranging arrays of any type, with the elements proved to stay the
+// same: std/perm's perm_of(a, b, n) says that two arrays hold the same
+// elements in any order, for ints, bools, floats, simple enums and extern
+// structs alike, and std/order's sort promises it.
+//
+// perm_of is a 'forall x: T': a quantifier ranges over every value of a
+// type that proofs know, floats and structs too.
+import "std/order"
+
+extern struct hit {
+  tri: int,
+  t: float,
+}
+
+// reverse turns a around, in place.
+fn reverse[T: Copy](a: &arr(T, n))
+  ensures perm_of(a, old(a), n)
+{
+  var i = 0;
+  while i < n - 1 - i
+    invariant 0 <= i && i <= n
+    invariant perm_of(a, old(a), n)
+    decreases n - i
+  {
+    perm_swap(a, i, n - 1 - i);
+    i = i + 1;
+  }
+}
+
+// The sorted weights are still between 0 and 1: each of them is one of
+// the old ones (perm_from).
+fn sort_weights(w: &arr(float, n))
+  requires forall k :: 0 <= k && k < n ==> 0.0 <= w[k] && w[k] <= 1.0
+  ensures forall k :: 0 <= k && k < n ==> 0.0 <= w[k] && w[k] <= 1.0
+  ensures perm_of(w, old(w), n)
+{
+  sort(w);
+  perm_from(w, old(w), n);
+}
+
+// The nearest hit goes first, by exchanging it with the first.
+fn nearest_first(h: &arr(hit, n))
+  requires n > 0
+  ensures perm_of(h, old(h), n)
+{
+  var best = 0;
+  for i in 1..n invariant 0 <= best && best < n {
+    if h[i].t < h[best].t {
+      best = i;
+    }
+  }
+  perm_swap(h, 0, best);
+}
+
+// A quantifier over floats.
+lemma shifted(d: float)
+  requires is_finite(d) && d >= 0.0
+  ensures forall x: float :: x >= 1.0 ==> x + d >= 1.0
+{
+}
+
+// The lemmas hold at each type.
+lemma at_types(a: arr(int), b: arr(bool), c: arr(f32), d: arr(hit), n: nat, i: int)
+  requires 0 <= i && i < n
+  ensures perm_of(a[i := a[0]][0 := a[i]], a, n)
+  ensures perm_of(b[i := b[0]][0 := b[i]], b, n)
+  ensures perm_of(c[i := c[0]][0 := c[i]], c, n)
+  ensures perm_of(d[i := d[0]][0 := d[i]], d, n)
+{
+  perm_swapped(a, n, i, 0);
+  perm_swapped(b, n, i, 0);
+  perm_swapped(c, n, i, 0);
+  perm_swapped(d, n, i, 0);
+  perm_from(a, a, n);
+  perm_from(b, b, n);
+  perm_from(c, c, n);
+  perm_from(d, d, n);
+}
+
+fn main() {
+  let w = arr_new(4, 0.5);
+  w[1] = 0.25;
+  w[3] = 0.125;
+  ghost let first = w;
+  sort_weights(w);
+  reverse(w);
+  assert perm_of(w, first, 4);  // through both
+  perm_from(w, first, 4);
+  for x in w {
+    println(x);  // 0.5 0.5 0.25 0.125
+  }
+  free(w);
+
+  let h = arr_new(3, hit { tri: 7, t: 4.0 });
+  h[2] = hit { tri: 9, t: 1.5 };
+  nearest_first(h);
+  println(h[0].tri);  // 9
+  free(h);
+
+  let s = arr_new(2, "a");
+  s[1] = "b";
+  reverse(s);     // perm_of is dropped: proofs know no strs
+  println(s[0]);  // b
+  free(s);
+}

@@ -600,6 +600,16 @@ func floatSupport(ts []Term, vars map[string]*Var) (decls, facts []string) {
 			}
 		}
 	}
+	// A variable that stands for a bound one is any TgF, like the bound one:
+	// the solver's own instances of an 'exists' are, so a fact that holds
+	// for doubles only would let a proved 'forall' contradict a proved
+	// 'exists'. What is known of rounding any real is still stated.
+	anys := map[string]bool{}
+	for _, v := range vars {
+		if v.Any && (IsFloatSort(v.S) || v.S.IsStruct()) {
+			anys[v.ID] = true
+		}
+	}
 	var visit func(t Term, bound map[string]bool)
 	visit = func(t Term, bound map[string]bool) {
 		note(t.Sort())
@@ -607,11 +617,11 @@ func floatSupport(ts []Term, vars map[string]*Var) (decls, facts []string) {
 		case FloatC:
 			ws[widthOf(t.Sort())].val(t.SMT())
 		case *Var:
-			if IsFloatSort(t.S) && !bound[t.ID] {
+			if IsFloatSort(t.S) && !bound[t.ID] && !anys[t.ID] {
 				ws[widthOf(t.S)].val(t.ID)
 			}
 		case *App:
-			if (t.Op == "select" || strings.HasPrefix(t.Op, getStruct)) && IsFloatSort(t.Sort()) && !mentions(t, bound) {
+			if (t.Op == "select" || strings.HasPrefix(t.Op, getStruct)) && IsFloatSort(t.Sort()) && !mentions(t, bound) && !mentions(t, anys) {
 				ws[widthOf(t.Sort())].read(t.SMT())
 			}
 			if IsFloatOp(t.Op) {
@@ -627,6 +637,9 @@ func floatSupport(ts []Term, vars map[string]*Var) (decls, facts []string) {
 							a := roundArg(t)
 							p.see(a)
 							p.rounds[a] = p.rounds[a] || linearRound(t)
+							if mentions(t, anys) {
+								break // the rest is true of two doubles only
+							}
 							if t.Op == "f+" || t.Op == "f-" {
 								p.sums[a] = [2]string{t.Args[0].SMT(), t.Args[1].SMT()}
 							}
@@ -635,6 +648,9 @@ func floatSupport(ts []Term, vars map[string]*Var) (decls, facts []string) {
 							}
 						}
 					case "sqrt":
+						if mentions(t, anys) {
+							break // the root of a double is bounded
+						}
 						p := ws[widthOf(t.Args[0].Sort())]
 						a := "(tgf_val " + t.Args[0].SMT() + ")"
 						p.see(a)
@@ -657,6 +673,7 @@ func floatSupport(ts []Term, vars map[string]*Var) (decls, facts []string) {
 				inner[k] = true
 			}
 			for _, v := range t.Vars {
+				note(v.S) // declared also when the body does not read it
 				inner[v.ID] = true
 			}
 			visit(t.Body, inner)

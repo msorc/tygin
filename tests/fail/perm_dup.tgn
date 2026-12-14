@@ -32,4 +32,4 @@ fn sort(a: &arr(int, n)) ensures sorted(a, n) && perm(a, old(a), n) {
   }
 }
 
-fn main() { }
+fn main() {}

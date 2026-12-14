@@ -1,0 +1,8 @@
+// expect: not text
+lemma l()
+  ensures forall t: text :: true
+{
+}
+
+fn main() {
+}

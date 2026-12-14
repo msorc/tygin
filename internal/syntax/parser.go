@@ -1595,16 +1595,13 @@ func (p *parser) primary() Expr {
 		q := &QuantE{Node: Node{Pos: t.Pos}, All: t.Text == "forall"}
 		for {
 			v := p.ident("a bound variable")
-			sort := "int"
+			var ty TypeExpr = &TInt{Pos: v.Pos}
 			if p.accept(":") {
-				st := p.next()
-				if st.Text != "int" && st.Text != "bool" {
-					p.fail(st, "bound variables have sort 'int' or 'bool', found %s", st)
-				}
-				sort = st.Text
+				ty = p.typ()
 			}
 			q.Vars = append(q.Vars, v.Text)
-			q.Sorts = append(q.Sorts, sort)
+			q.Tys = append(q.Tys, ty)
+			q.Param = append(q.Param, false)
 			q.VarPos = append(q.VarPos, v.Pos)
 			if !p.accept(",") {
 				break

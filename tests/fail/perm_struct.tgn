@@ -1,0 +1,15 @@
+// expect: counterexample:
+// The structs of two arrays of one length need not be the same.
+import "std/perm"
+
+extern struct hit {
+  tri: int,
+  t: float,
+}
+
+fn same(a: &arr(hit, n), b: &arr(hit, n)) {
+  assert perm_of(a, b, n);
+}
+
+fn main() {
+}

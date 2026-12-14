@@ -144,6 +144,9 @@ type Var struct {
 	// Names, when set, are the variant names of the enum this variable
 	// is a tag of; counterexamples print Names[value] instead of a number.
 	Names []string
+	// Any marks a variable that stands for a bound one (skolem): it is any
+	// value of its sort, and a float one need not be a double (float.go).
+	Any bool
 }
 
 type IntC struct{ V int64 }

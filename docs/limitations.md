@@ -95,8 +95,9 @@ See [Integers](language/overflow.md) and [Floats](language/floats.md).
   field. Float fields and
   payloads are tracked (of the fields a function writes through `&`, the
   caller knows what its `ensures` says), and what a generic's contract says of a field of type
-  `T` counts only in the instances where `T` has a static value. Quantifiers do not
-  range over floats or reals (spec fns and lemmas take both).
+  `T` counts only in the instances where `T` has a static value. A quantifier
+  over floats ranges over all reals, so facts that need `x` to be a double
+  (an exact difference, the largest float) take a lemma with a parameter.
   [Reals](language/floats.md#exact-values-real) have no division, no
   `sqrt` and no arrays, and error bounds over long formulas need to be
   split into lemmas by hand. `std/map` with `float` or `f32` keys and
@@ -171,7 +172,8 @@ See [Proofs](language/proofs.md) and [Specifications](language/specs.md).
   Ghosts (`ghost let`, `ghost var`) hold only ints, bools and
   int/bool/simple-enum contents; a ghost var's contents change as a
   whole (`ghost s = s[i := v];`). Multisets (`std/mset`) are for int and
-  simple-enum (`mset`) and bool (`trues`) arrays.
+  simple-enum (`mset`) and bool (`trues`) arrays; `std/perm` takes floats
+  and extern structs too, without `seq` forms for slices.
 - Slices `a[i..j]` passed as plain contents (`mset`, `perm`: `arr(int)`
   params) need their length written (`j - i`); only `seq(T)` params of
   spec fns, lemmas and axioms take it along (no seq results; `ghost let`
@@ -393,8 +395,10 @@ See [Collections](language/collections.md),
   bounds and cannot be `opaque`; a generic lemma is proved only at the
   types that use it, so one that nothing calls is not proved. A spec
   over keys (`map_sorted_keys`, `hashmap_dom`, `std/mset`) is over ints
-  still: an array is indexed by ints only, and a quantifier cannot range
-  over `T`.
+  still: an array is indexed by ints only. (`std/perm` counts elements
+  of any type instead.)
+- `std/order`'s `sort` promises a permutation, not that the result is in
+  order.
 - Contract clauses about contents a generic instance does not track are
   dropped per top-level `&&` conjunct, in contracts, record invariants,
   loop invariants and asserts (not lemma calls or `ghost let`s), and

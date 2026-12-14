@@ -339,8 +339,15 @@ func (c *cloner) expr(e Expr) Expr {
 		}
 		return b
 	case *QuantE:
-		return &QuantE{Node: node(e.Node), All: e.All, Vars: append([]string(nil), e.Vars...), Sorts: append([]string(nil), e.Sorts...),
+		n := &QuantE{Node: node(e.Node), All: e.All, Vars: append([]string(nil), e.Vars...), Param: append([]bool(nil), e.Param...),
 			VarPos: append([]diag.Pos(nil), e.VarPos...), Triggers: c.triggers(e.Triggers), Body: c.expr(e.Body)}
+		for i, t := range e.Tys {
+			if nt, ok := t.(*TNamed); ok && c.sub[nt.Name] != nil {
+				n.Param[i] = true
+			}
+			n.Tys = append(n.Tys, c.ty(t))
+		}
+		return n
 	case *MatchE:
 		m := &MatchE{Node: node(e.Node), Scrut: c.expr(e.Scrut), Try: e.Try}
 		for _, a := range e.Arms {

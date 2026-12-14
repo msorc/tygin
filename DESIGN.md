@@ -1253,6 +1253,26 @@ like any clause about untracked contents. Type parameters have no bounds,
 since a bound would promise operations that proofs check anyway.
 `opaque` is refused: `reveal f;` could not say which instance.
 
+A quantifier ranges over any of these sorts. Over floats it ranges over
+the whole solver sort, which has every real number and not only the
+doubles, and that has to be the same in every use. An `exists` is proved
+by the solver with any value of the sort, so a `forall` must not be proved
+with a fact that only doubles have: it once could be, when a goal that
+rounds is opened and its variables become free ones (`openGoal`), and then
+"some finite float is above the largest double" and "none is" were both
+provable. Such variables are marked (`Var.Any`) and get only the facts
+true of rounding any real (`floatSupport`; `tests/fail/quant_float_exists.tgn`).
+The other way, a guard "is a double" on every quantifier, would need the
+set of doubles in the solver's terms, and would make `perm_of` carry it.
+
+`std/perm` is the multiset for elements that cannot index an array:
+`perm_count(a, n, x)` is an uninterpreted function with the two axioms of
+`mset`, and `perm_of` says `forall x: T` that the counts agree. The
+quantifier has the two counts as triggers, so the solver uses it only for
+counts already in the query, and goals stay fast both ways (a wrong
+insertion sort of floats gets its counterexample in under a second).
+`std/mset` stays: equality of two count arrays needs no quantifier.
+
 `std/utf8.tgn` follows the same shape for texts: the well-formedness
 table of the Unicode standard is a quantifier-free spec per byte
 position (`utf8_width_bytes`, `utf8_cp_bytes`), named by uninterpreted

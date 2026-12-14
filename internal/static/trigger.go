@@ -44,6 +44,14 @@ func TriggerOK(vars []*Var, group []Term) string {
 			}
 			return true
 		case *App:
+			if isStructOp(t.Op) { // a struct value, or a field of one
+				for _, a := range t.Args {
+					if !ok(a) {
+						return false
+					}
+				}
+				return true
+			}
 			switch t.Op {
 			case "select", "store", "+", "-", "*", "neg":
 				for _, a := range t.Args {

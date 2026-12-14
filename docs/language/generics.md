@@ -203,10 +203,10 @@ fn top(xs: &arr(int, n)) -> int requires n > 0 {
 
 Their specs are modest: for ints, `max` and `min` give back one of
 their arguments with its index, through the inferred pass-through facts;
-`index_of` returns `-1` or an index in bounds; the contents of a sorted
-array of a generic `T` are not described (contents are tracked only for
-int, bool, float, extern struct and simple-enum arrays; see below for how a generic can still
-state them).
+`index_of` returns `-1` or an index in bounds; `sort` keeps the elements,
+`perm_of(a, old(a), n)` ([`std/perm`](specs.md#any-element-type-stdperm)),
+where their contents are tracked (int, float and simple-enum arrays). That
+the result is in order is not stated.
 
 The [collections](collections.md) (`vec`, `map`, `set`, `deque`,
 `hashmap` in `std/`) are generic records built the same way: `type

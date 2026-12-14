@@ -9,6 +9,8 @@
 // functions that copy elements out of an array need 'Ord + Copy';
 // index_of borrows the value it looks for.
 
+import "std/perm"
+
 // max returns the larger argument (b when they are equal). For ints
 // the result is known to be one of them: max(3, 9) is int(9).
 
@@ -99,14 +101,21 @@ fn is_sorted[T: Ord](a: &arr(T, n)) -> bool {
   ok
 }
 
-// sort puts a in non-decreasing order (insertion sort, in place).
-fn sort[T: Ord + Copy](a: &arr(T, n)) {
-  for i in 1..n invariant true {
+// sort puts a in non-decreasing order (insertion sort, in place). It only
+// moves elements: perm_of is in std/perm, where perm_from carries a fact
+// about every element over to the sorted array. That the result is in
+// order is not stated; is_sorted tests it.
+fn sort[T: Ord + Copy](a: &arr(T, n))
+  ensures perm_of(a, old(a), n)
+{
+  for i in 1..n invariant perm_of(a, old(a), n) {
     var j = i;
     while j > 0 && a[j] < a[j - 1]
       invariant 0 <= j && j <= i && i < n
+      invariant perm_of(a, old(a), n)
       decreases j
     {
+      perm_swapped(a, n, j, j - 1);
       let t = a[j];
       a[j] = a[j - 1];
       a[j - 1] = t;

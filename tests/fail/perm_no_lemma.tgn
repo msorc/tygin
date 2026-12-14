@@ -12,4 +12,4 @@ fn my_swap(a: &arr(int, n), i: int, j: int)
   a[j] = t;
 }
 
-fn main() { }
+fn main() {}

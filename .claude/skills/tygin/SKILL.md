@@ -342,7 +342,10 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   `std/mset.tgn` (`import "std/mset"`: `std/...` is the standard
   library built into `tygin`, found from any directory) and use
   `swap(a, i, j)` and `perm(a, old(a), n)` (`swap_bool` and `bperm`
-  for bool arrays). A complete verified sort is
+  for bool arrays). For floats, extern structs and generic code:
+  `import "std/perm"`, `perm_swap(a, i, j)` and `perm_of(a, old(a), n)`;
+  `perm_from(a, b, n)` says each element of `a` is one of `b`, which
+  carries a bound on all elements over a `sort`. A complete verified sort is
   in [references/patterns.md](references/patterns.md#sorting-and-binary-search).
 - **Naming a value mid-body**: `ghost let s = a;` is a snapshot of `a`'s
   contents (later writes change `a`, not `s`); `ghost let k = i + 1;`
@@ -707,7 +710,8 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   { free(a); b } }` works for ints and texts. In a bounded
   generic a `T` has no arithmetic, `match` or static value. Generic
   `max`, `min`, `clamp` (any `Ord`), `index_of(a, &x)`, `is_sorted`,
-  and `max_of`, `min_of`, `sort` (`Ord + Copy`) are in `std/order.tgn`.
+  and `max_of`, `min_of`, `sort` (`Ord + Copy`) are in `std/order.tgn`
+  (`sort` ensures `perm_of(a, old(a), n)`, not that the result is in order).
 - **Traits** are bounds you define: `trait Shape { fn area(s: &Self) ->
   int ensures result >= 0 }` (every method takes a `Self`; a method
   with a body is a default, used by impls that leave it out),

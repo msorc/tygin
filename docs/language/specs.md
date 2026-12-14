@@ -254,14 +254,35 @@ fn main() {
 
 ## Quantifiers and `==>`
 
-`forall x, y :: body` and `exists x :: body` range over all ints (write
-`x: bool` for a bool). `p ==> q` is implication; it binds looser than
+`forall x, y :: body` and `exists x :: body` range over all ints. A
+variable may have another type that proofs know: `x: bool`, `x: float`,
+`x: f32`, `x: real`, an extern struct without a `str` field (its body
+names the fields, `v.x`, or compares the whole with `same_value`), or a
+type parameter `T` of a generic. `p ==> q` is implication; it binds looser than
 `||` and groups to the right. Quantifiers are erased-only, while `==>`
 also works at runtime as `!p || q`.
 
 Keep quantifiers *guarded*, as in `forall k :: 0 <= k && k < n ==> ...`:
 the solver instantiates them from the terms it sees, and guarded,
 array-indexed bodies are what it handles well.
+
+Over floats, a quantifier means every real number, the infinities and
+NaN, not only the numbers that a double can hold. Arithmetic rounds in it
+as it does in code, so this is proved:
+
+```tygin
+lemma shifted(d: float)
+  requires is_finite(d) && d >= 0.0
+  ensures forall x: float :: x >= 1.0 ==> x + d >= 1.0
+{
+}
+```
+
+A fact that holds only because `x` is a double is not (`x - y == 0.0 ==>
+x == y`, say): state it in a lemma with parameters `x: float, y: float`.
+An int field of a struct likewise ranges over all ints, also a `u8`. A
+quantifier cannot range over `u8`, `nat` or an enum: write the range as a
+condition.
 
 ## `spec fn`
 
@@ -390,8 +411,9 @@ fn main() {
   of these types and for NaN.
 - **A generic lemma is proved at each type that uses it.** One that
   nothing calls is not proved at all: call it once, in a lemma or a test.
-- An `opaque spec fn` cannot be generic, and quantifiers still range over
-  ints and bools only (no `forall x: T`).
+- `forall x: T` ranges over the values of `T` (at an int type, over all
+  ints). Give it a trigger: `std/perm` is built this way.
+- An `opaque spec fn` cannot be generic.
 
 See `examples/generic_specs.tgn`. `std/hashmap` uses one for its values
 (`hashmap_at`), so a lookup knows the float or the struct that was stored.
@@ -471,8 +493,52 @@ fn main() {
 
 ## Multisets and permutations
 
-`std/mset.tgn` is a small library for proving that a routine
-permutes an array. Import it (the path is relative to your file):
+Two libraries prove that a routine permutes an array. `std/perm` works
+for elements of any type that proofs know, floats and structs too;
+`std/mset`, below, is for ints (and simple enums and bools), where it
+needs no quantifier and has `seq` forms for slices.
+
+### Any element type: `std/perm`
+
+```tygin
+import "std/order"
+
+fn sort_weights(w: &arr(float, n))
+  requires forall k :: 0 <= k && k < n ==> 0.0 <= w[k] && w[k] <= 1.0
+  ensures forall k :: 0 <= k && k < n ==> 0.0 <= w[k] && w[k] <= 1.0
+  ensures perm_of(w, old(w), n)
+{
+  sort(w);
+  perm_from(w, old(w), n);
+}
+
+fn main() {
+  let w = arr_new(3, 0.5);
+  w[2] = 0.25;
+  sort_weights(w);
+  println(w[0]);  // 0.25
+  free(w);
+}
+```
+
+- `perm_of(a, b, n)`: `a[0..n)` and `b[0..n)` hold the same elements, in
+  any order. That it holds both ways round and through a third array
+  needs no lemma. Elements are compared by `same_value`.
+- `perm_swap(a, i, j)` exchanges two elements and ensures `perm_of(a,
+  old(a), n)`. To write them yourself, call the lemma `perm_swapped(a, n,
+  i, j)` before the writes.
+- `perm_from(a, b, n)`: each element of `a` is one of `b`. This carries a
+  fact about every element over, as above.
+- `perm_same(a, b, n)`: arrays with equal elements are permutations.
+- `perm_count(a, n, x)`: how often `x` occurs, with `perm_count_store`
+  (one write), `perm_count_has` and `perm_count_find`.
+
+`sort` of `std/order` ensures `perm_of(a, old(a), n)` (not that the result
+is in order: `is_sorted` tests it). See `examples/perm.tgn`.
+
+### Ints: `std/mset`
+
+Import it (the path is relative to your file):
 
 ```tygin
 import "std/mset"
@@ -696,8 +762,7 @@ block only there. `reveal` of a spec fn that is not opaque is an error.
   uninterpreted spec fn of a slice (`mset`, so `perm`) show slices of at
   most 6 elements, and none when a slice's bounds are a quantifier's
   variable.
-- Floats are values in contracts and lemmas (`requires x >= 0.0`), but
-  quantifiers range over ints and bools only, and
+- Floats are values in contracts, lemmas and quantifiers, but
   the solver knows rounding only by its error bounds (see
   [Floats](floats.md#what-the-checker-knows-about-floats)).
 - Quantifier reasoning can fail (or be slow) where a human sees the proof

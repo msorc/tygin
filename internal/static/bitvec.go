@@ -438,7 +438,7 @@ func skolem(t Term, n *int) Term {
 		*n++
 		m := map[string]Term{}
 		for _, v := range t.Vars {
-			m[v.ID] = &Var{ID: fmt.Sprintf("%s.sk%d", v.ID, *n), Display: v.Display, S: v.S}
+			m[v.ID] = &Var{ID: fmt.Sprintf("%s.sk%d", v.ID, *n), Display: v.Display, S: v.S, Any: true}
 		}
 		return skolem(Subst(t.Body, m), n)
 	case *App:

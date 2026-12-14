@@ -1,0 +1,157 @@
+// Permutations of arrays of any type that proofs know the values of:
+// ints, bools, floats, f32s, simple enums and extern structs without a
+// str. perm_of(a, b, n) says that a[0..n) and b[0..n) hold the same
+// elements, in any order, so
+//
+//   ensures perm_of(a, old(a), n)
+//
+// says of a function that it only rearranges a (std/order's sort does).
+// Elements are compared by same_value: a NaN is one element like another,
+// and 0.0 and -0.0 are the same one.
+//
+// perm_count(a, n, x) is how many times x occurs in a[0..n), and two
+// arrays are permutations of each other when every x occurs equally often
+// in both. (std/mset says the same of ints with an array indexed by the
+// element, without a quantifier; a float or a struct cannot be an index.)
+//
+// To rearrange an array, use perm_swap(a, i, j), or write the elements
+// yourself and call the lemma perm_swapped(a, n, i, j) before. That a
+// permutation is one of itself, both ways round and through a third array
+// needs no lemma. To carry a fact about every element over, call
+// perm_from(a, b, n): each element of a is one of b.
+//
+// The lemmas are generic, so each is proved at the types a program uses it
+// with, and checking this file alone proves none (examples/perm.tgn uses
+// all of them).
+
+spec fn perm_count[T: type](a: arr(T), n: int, x: T) -> int
+
+spec fn perm_of[T: type](a: arr(T), b: arr(T), n: int) -> bool =
+  forall x: T {perm_count(a, n, x)} {perm_count(b, n, x)} :: perm_count(a, n, x) == perm_count(b, n, x)
+
+// The definition, by recursion on n: the only trusted facts.
+axiom perm_count_empty[T: type](a: arr(T))
+  ensures forall x: T {perm_count(a, 0, x)} :: perm_count(a, 0, x) == 0
+
+axiom perm_count_step[T: type](a: arr(T), n: int)
+  requires n >= 0
+  ensures forall x: T {perm_count(a, n + 1, x)} :: perm_count(a, n + 1, x) == perm_count(a, n, x) + (if same_value(a[n], x) { 1 } else { 0 })
+
+// Arrays with the same elements at the same places.
+lemma perm_same[T: type](a: arr(T), b: arr(T), n: nat)
+  requires forall k :: 0 <= k && k < n ==> same_value(a[k], b[k])
+  ensures perm_of(a, b, n)
+  decreases n
+{
+  if n == 0 {
+    perm_count_empty(a);
+    perm_count_empty(b);
+  } else {
+    perm_count_step(a, n - 1);
+    perm_count_step(b, n - 1);
+    perm_same(a, b, n - 1);
+  }
+}
+
+// Writing v over a[i]: one a[i] less, one v more.
+lemma perm_count_store[T: type](a: arr(T), n: nat, i: int, v: T)
+  requires 0 <= i && i < n
+  ensures forall x: T {perm_count(a[i := v], n, x)} :: perm_count(a[i := v], n, x) == perm_count(a, n, x) - (if same_value(a[i], x) { 1 } else { 0 }) + (if same_value(v, x) { 1 } else { 0 })
+  decreases n
+{
+  perm_count_step(a, n - 1);
+  perm_count_step(a[i := v], n - 1);
+  if i == n - 1 {
+    perm_same(a, a[i := v], n - 1);
+  } else {
+    perm_count_store(a, n - 1, i, v);
+  }
+}
+
+// Exchanging two elements.
+lemma perm_swapped[T: type](a: arr(T), n: nat, i: int, j: int)
+  requires 0 <= i && i < n && 0 <= j && j < n
+  ensures perm_of(a[i := a[j]][j := a[i]], a, n)
+{
+  perm_count_store(a, n, i, a[j]);
+  perm_count_store(a[i := a[j]], n, j, a[i]);
+}
+
+lemma perm_count_nonneg[T: type](a: arr(T), n: nat, x: T)
+  ensures perm_count(a, n, x) >= 0
+  decreases n
+{
+  if n == 0 {
+    perm_count_empty(a);
+  } else {
+    perm_count_step(a, n - 1);
+    perm_count_nonneg(a, n - 1, x);
+  }
+}
+
+// Every element is counted ...
+lemma perm_count_has[T: type](a: arr(T), n: nat, i: int)
+  requires 0 <= i && i < n
+  ensures perm_count(a, n, a[i]) >= 1
+  decreases n
+{
+  perm_count_step(a, n - 1);
+  if i == n - 1 {
+    perm_count_nonneg(a, n - 1, a[i]);
+  } else {
+    perm_count_has(a, n - 1, i);
+  }
+}
+
+// ... and what is counted is an element.
+lemma perm_count_find[T: type](a: arr(T), n: nat, x: T)
+  requires perm_count(a, n, x) >= 1
+  ensures exists j :: 0 <= j && j < n && same_value(a[j], x)
+  decreases n
+{
+  if n == 0 {
+    perm_count_empty(a);
+  } else {
+    perm_count_step(a, n - 1);
+    if perm_count(a, n - 1, x) >= 1 {
+      perm_count_find(a, n - 1, x);
+    } else {
+      assert same_value(a[n - 1], x);
+    }
+  }
+}
+
+// Each of the first m elements of a is one of b.
+lemma perm_from_below[T: type](a: arr(T), b: arr(T), n: nat, m: nat)
+  requires perm_of(a, b, n) && m <= n
+  ensures forall i {a[i]} :: 0 <= i && i < m ==> (exists j :: 0 <= j && j < n && same_value(b[j], a[i]))
+  decreases m
+{
+  if m > 0 {
+    perm_from_below(a, b, n, m - 1);
+    perm_count_has(a, n, m - 1);
+    perm_count_find(b, n, a[m - 1]);
+  }
+}
+
+// Each element of a is one of b, so what holds for all of b's elements
+// holds for all of a's.
+lemma perm_from[T: type](a: arr(T), b: arr(T), n: nat)
+  requires perm_of(a, b, n)
+  ensures forall i {a[i]} :: 0 <= i && i < n ==> (exists j :: 0 <= j && j < n && same_value(b[j], a[i]))
+{
+  perm_from_below(a, b, n, n);
+}
+
+// perm_swap exchanges a[i] and a[j].
+fn perm_swap[T: Copy](a: &arr(T, n), i: int, j: int)
+  requires 0 <= i && i < n && 0 <= j && j < n
+  ensures same_value(a[i], old(a)[j]) && same_value(a[j], old(a)[i])
+  ensures forall k :: 0 <= k && k < n && k != i && k != j ==> same_value(a[k], old(a)[k])
+  ensures perm_of(a, old(a), n)
+{
+  perm_swapped(a, n, i, j);
+  let x = a[i];
+  a[i] = a[j];
+  a[j] = x;
+}

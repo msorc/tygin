@@ -1,0 +1,8 @@
+// expect: a bound variable is an int, a bool, a float, an f32, a real or an extern struct
+lemma small()
+  ensures forall x: u8 :: x < 256
+{
+}
+
+fn main() {
+}

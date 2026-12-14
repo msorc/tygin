@@ -283,24 +283,71 @@ var boundCounter atomic.Int64
 // renaming then took a free variable for a bound one.
 func boundID() string { return fmt.Sprintf("q!%d", boundCounter.Add(1)) }
 
-// quant converts forall/exists. Bound names shadow outer ones.
-func quant(e *syntax.QuantE, look lookupFn, implicit implicitFn) static.Term {
+// checkerKey is the name a lookup answers with the checker (sym.c), for a
+// conversion that needs the program's types. It cannot be a Tygin name.
+const checkerKey = "\x00checker"
+
+// bindQuant makes the variables of a quantifier and the lookup of its body.
+// A variable ranges over all values of its sort: for a float these are the
+// infinities, NaN and every real number, not only the doubles
+// (static/float.go: Var.Any).
+func bindQuant(e *syntax.QuantE, look lookupFn) ([]*static.Var, lookupFn) {
+	k, _ := look(checkerKey)
+	c := k.c
 	vars := make([]*static.Var, len(e.Vars))
 	inner := map[string]sym{}
 	for i, n := range e.Vars {
-		s := static.SInt
-		if e.Sorts[i] == "bool" {
-			s = static.SBool
+		vars[i] = &static.Var{ID: boundID(), Display: n, S: c.quantSort(e, i)}
+		if vars[i].S.IsStruct() {
+			inner[n] = c.recParamSym(structValue(vars[i]))
+			continue
 		}
-		vars[i] = &static.Var{ID: boundID(), Display: n, S: s}
 		inner[n] = sym{term: vars[i]}
 	}
-	lookIn := func(n string) (sym, bool) {
+	return vars, func(n string) (sym, bool) {
 		if s, ok := inner[n]; ok {
 			return s, true
 		}
 		return look(n)
 	}
+}
+
+// quantSort is the sort of variable i of a quantifier.
+func (c *checker) quantSort(e *syntax.QuantE, i int) static.Sort {
+	ty := e.Tys[i]
+	switch t := ty.(type) {
+	case *syntax.TInt:
+		if t.Idx == nil {
+			return static.SInt
+		}
+	case *syntax.TBool:
+		if t.Idx == nil {
+			return static.SBool
+		}
+	}
+	s, ok := c.typeSort(ty) // genspec.go
+	if e.Param[i] {
+		// T of a generic. At an int type the ints: so does a spec fn's
+		// instance, which is made by sort.
+		if !ok {
+			throwIf(true, diag.Errorf(e.VarPos[i], "'%s' cannot range over %s: its values have no static value", e.Vars[i], syntax.TypeString(ty)))
+		}
+		return s
+	}
+	if ok && (s != static.SInt && s != static.SBool) {
+		return s
+	}
+	err := diag.Errorf(ty.TPos(), "a bound variable is an int, a bool, a float, an f32, a real or an extern struct without a str field, not %s", syntax.TypeString(ty))
+	if ok {
+		err.Note("a quantifier ranges over all ints: write '%s' without a type and its range as a condition, like 'forall k :: 0 <= k && k < 256 ==> ..'", e.Vars[i])
+	}
+	throw(err)
+	return 0
+}
+
+// quant converts forall/exists. Bound names shadow outer ones.
+func quant(e *syntax.QuantE, look lookupFn, implicit implicitFn) static.Term {
+	vars, lookIn := bindQuant(e, look)
 	body := conv(e.Body, lookIn, implicit)
 	wantSort(e.Body, body, static.SBool)
 	q := &static.Quant{All: e.All, Vars: vars, Body: body}
@@ -425,22 +472,7 @@ func sliceGoals(e syntax.Expr, look lookupFn) []sliceGoal {
 				walk(el, look, under(guards, static.Not(c)), bound)
 			}
 		case *syntax.QuantE:
-			vars := make([]*static.Var, len(e.Vars))
-			inner := map[string]sym{}
-			for i, n := range e.Vars {
-				s := static.SInt
-				if e.Sorts[i] == "bool" {
-					s = static.SBool
-				}
-				vars[i] = &static.Var{ID: boundID(), Display: n, S: s}
-				inner[n] = sym{term: vars[i]}
-			}
-			ilook := func(n string) (sym, bool) {
-				if s, ok := inner[n]; ok {
-					return s, true
-				}
-				return look(n)
-			}
+			vars, ilook := bindQuant(e, look)
 			// 'forall' and 'exists' alike: the slice must make sense
 			// for every value its guards allow.
 			walk(e.Body, ilook, guards, append(bound[:len(bound):len(bound)], vars...))

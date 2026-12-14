@@ -1,0 +1,20 @@
+// expect: cannot prove: forall x :: (is_finite(x) ==> real(x) <=
+// A quantifier over floats ranges over every real number (and the
+// infinities and NaN), not only the doubles, in a forall as in an exists.
+// If 'none' could use that a float variable is a double, the two lemmas
+// together would prove anything.
+lemma some()
+  ensures exists x: float :: is_finite(x) && real(x) > real(1.7e308) * real(2.0)
+{
+}
+
+lemma none()
+  ensures forall x: float :: (is_finite(x) ==> real(x) <= real(1.7e308) * real(2.0)) && (is_nan(x + 1.0) || x + 1.0 == x + 1.0)
+{
+}
+
+fn main() {
+  some();
+  none();
+  assert false;
+}

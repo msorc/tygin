@@ -1,0 +1,10 @@
+// expect: cannot prove: a[0] <= 1.0
+// That sort keeps the elements says nothing of one place: perm_from does.
+import "std/order"
+
+fn main() {
+  let a = arr_new(4, 0.5);
+  sort(a);
+  assert a[0] <= 1.0;
+  free(a);
+}

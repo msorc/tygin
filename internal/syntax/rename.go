@@ -369,6 +369,10 @@ func (r *renamer) expr(e Expr) {
 					r.ty(t)
 				}
 			}
+		case *QuantE:
+			for i, t := range x.Tys {
+				x.Tys[i] = r.ty(t)
+			}
 		case *RecE:
 			x.Type = r.typeName(x.Type, x.Pos)
 			r.sargs(x.StaticArgs)

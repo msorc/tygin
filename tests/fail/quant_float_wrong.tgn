@@ -1,0 +1,9 @@
+// expect: cannot prove: forall x :: x >= 0.0 ==> x + 1.0 > 1.0
+// x + 1.0 rounds to 1.0 for a small x.
+lemma grows()
+  ensures forall x: float :: x >= 0.0 ==> x + 1.0 > 1.0
+{
+}
+
+fn main() {
+}

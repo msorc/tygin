@@ -1395,8 +1395,8 @@ func (p *printer) bare(e syntax.Expr) {
 				p.write(", ")
 			}
 			p.write(v)
-			if e.Sorts[i] != "int" {
-				p.write(": " + e.Sorts[i])
+			if ty := p.typ(e.Tys[i]); ty != "int" {
+				p.write(": " + ty)
 			}
 		}
 		for _, g := range e.Triggers {

@@ -8,10 +8,13 @@ spec fn sorted(a: arr(int), n: int) -> bool =
 
 fn sort(a: &arr(int, n)) ensures sorted(a, n) && perm(a, old(a), n) {
   var i = 0;
-  while i < n invariant 0 <= i && i <= n && (forall k :: 0 <= k && k < i ==> a[k] == 0) decreases n - i {
+  while i < n
+    invariant 0 <= i && i <= n && (forall k :: 0 <= k && k < i ==> a[k] == 0)
+    decreases n - i
+  {
     a[i] = 0;
     i = i + 1;
   }
 }
 
-fn main() { }
+fn main() {}

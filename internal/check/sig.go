@@ -26,6 +26,7 @@ func errf(p diag.Pos, format string, args ...any) {
 
 // sym is what a name means inside a static expression.
 type sym struct {
+	c       *checker    // the answer to checkerKey (spec.go)
 	spec    *SpecDef    // set if the name is a spec fn
 	extern  bool        // set if the name is an extern fn (never static)
 	term    static.Term // int/bool value

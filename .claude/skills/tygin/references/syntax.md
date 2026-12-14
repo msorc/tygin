@@ -980,6 +980,10 @@ fn main() {
 
 - `assert e by { ... }`: the block holds lemma/axiom calls, asserts,
   ghost lets and `reveal`s only; afterwards only `e` is known.
+- Quantified variables are ints; also `x: bool`, `x: float`, `x: f32`,
+  `x: real`, `v: some_extern_struct`, `x: T` in a generic (not `u8`, `nat`
+  or an enum: write the range as a condition). Over floats, `x` is any real
+  number: facts special to doubles need a lemma with a float parameter.
 - A trigger `{...}` goes between the bound variables and `::`; its terms
   are array reads or calls of uninterpreted/opaque spec fns (`+ - *`
   inside are fine), and together they name every bound variable. A spec

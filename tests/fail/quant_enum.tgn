@@ -1,0 +1,10 @@
+// expect: a quantifier ranges over all ints
+enum Color { Red, Green }
+
+lemma two()
+  ensures forall c: Color :: c == Red || c == Green
+{
+}
+
+fn main() {
+}
