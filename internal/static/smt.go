@@ -28,6 +28,10 @@ const (
 	Invalid
 	Unknown // the solver gave up at once (quantifiers, nonlinear arithmetic)
 	Timeout // the solver ran out of time (Solver.TimeoutMs)
+	// Canceled: the solver's context ended (an editor session closing or
+	// moving on) before an answer. Never cached; the checker drops the
+	// obligation without a report, as the whole check is abandoned.
+	Canceled
 )
 
 // Solver discharges proof obligations by calling an external SMT
@@ -47,8 +51,13 @@ type Solver struct {
 	RetryFailures bool
 	queries       atomic.Int64
 
-	mu         sync.Mutex
+	mu sync.Mutex
+	// The in-memory proof cache, in two generations: answers go into
+	// cache; when it is full it becomes older (whose answers are
+	// dropped) and a new cache starts. A hit in older moves to cache, so
+	// what a session keeps asking stays.
 	cache      map[[sha256.Size]byte]cached
+	older      map[[sha256.Size]byte]cached
 	cacheBytes int
 	// slots limits how many queries run at once; idle holds the started
 	// processes that are free (guarded by mu). Taking the most recently
@@ -82,16 +91,38 @@ type cached struct {
 }
 
 // Keep long editor sessions bounded. Charge an allowance for each map
-// entry as well as the model strings. Evict a generation at a time:
-// older answers are still available on disk when caching is enabled.
+// entry as well as the model strings. Each generation holds at most half
+// the budget, and the older one is dropped a generation at a time:
+// dropped answers are still on disk when caching is enabled.
 const proofCacheBudget = 16 << 20
 
-func (s *Solver) remember(key [sha256.Size]byte, c cached) {
+func cachedSize(c cached) int {
 	size := 128
 	for k, v := range c.m {
 		size += 96 + len(k) + len(v)
 	}
-	if size > proofCacheBudget {
+	return size
+}
+
+// recall looks key up in both generations, moving an older hit to the
+// current one.
+func (s *Solver) recall(key [sha256.Size]byte) (cached, bool) {
+	s.mu.Lock()
+	c, ok := s.cache[key]
+	if !ok {
+		c, ok = s.older[key]
+		if ok {
+			delete(s.older, key)
+			s.store(key, c, cachedSize(c))
+		}
+	}
+	s.mu.Unlock()
+	return c, ok
+}
+
+func (s *Solver) remember(key [sha256.Size]byte, c cached) {
+	size := cachedSize(c)
+	if size > proofCacheBudget/2 {
 		return
 	}
 	if c.m != nil {
@@ -107,8 +138,16 @@ func (s *Solver) remember(key [sha256.Size]byte, c cached) {
 	if _, ok := s.cache[key]; ok {
 		return
 	}
-	if s.cacheBytes+size > proofCacheBudget {
-		clear(s.cache)
+	delete(s.older, key)
+	s.store(key, c, size)
+}
+
+// store adds an entry to the current generation, starting a new one
+// when it is full (s.mu held).
+func (s *Solver) store(key [sha256.Size]byte, c cached, size int) {
+	if s.cacheBytes+size > proofCacheBudget/2 {
+		s.older = s.cache
+		s.cache = make(map[[sha256.Size]byte]cached)
 		s.cacheBytes = 0
 	}
 	s.cache[key] = c
@@ -282,7 +321,7 @@ func (s *Solver) Check(vars []*Var, hyps []Term, goal Term) (Result, map[string]
 		}
 	}
 	r, m, err := s.checkSeg(vars, hyps, goal)
-	if err != nil || r == Valid {
+	if err != nil || r == Valid || r == Canceled {
 		return r, m, err
 	}
 	if needsBits(hyps, goal) {
@@ -488,9 +527,7 @@ func (s *Solver) answer(script string, order []string, attempt bool) (Result, ma
 		s.OnQuery(script)
 	}
 	key := sha256.Sum256([]byte(script))
-	s.mu.Lock()
-	c, ok := s.cache[key]
-	s.mu.Unlock()
+	c, ok := s.recall(key)
 	if !ok {
 		c, ok = s.loadDisk(script)
 		if ok {
@@ -501,6 +538,9 @@ func (s *Solver) answer(script string, order []string, attempt bool) (Result, ma
 		return back(c)
 	}
 	text := s.ask(script)
+	if text == "canceled" {
+		return Canceled, nil, nil // not counted, never cached
+	}
 	if !attempt || strings.HasPrefix(text, "unsat") {
 		s.queries.Add(1)
 	}
@@ -648,11 +688,11 @@ func (s *Solver) askContext(parent context.Context, script string) string {
 	select {
 	case s.slots <- struct{}{}:
 	case <-parent.Done():
-		return "timeout"
+		return "canceled"
 	}
 	defer func() { <-s.slots }()
 	if parent.Err() != nil {
-		return "timeout"
+		return "canceled"
 	}
 	// Z3's own timeout covers check-sat only. Bound the entire exchange,
 	// including pipe writes, model reads and any one-shot retry.
@@ -683,7 +723,10 @@ func (s *Solver) askContext(parent context.Context, script string) string {
 				<-interrupted
 				p.stop()
 				// The deadline may pass just after a complete answer.
-				if err == nil && !strings.Contains(text, "(error") && parent.Err() == nil {
+				if parent.Err() != nil {
+					return "canceled"
+				}
+				if err == nil && !strings.Contains(text, "(error") {
 					return strings.TrimSpace(text)
 				}
 				return "timeout"
@@ -706,6 +749,9 @@ func (s *Solver) askContext(parent context.Context, script string) string {
 	cmd.Stdout = &out
 	cmd.Stderr = &out
 	_ = cmd.Run() // z3 exits non-zero when (get-model) follows unsat
+	if parent.Err() != nil {
+		return "canceled"
+	}
 	if ctx.Err() != nil {
 		return "timeout"
 	}

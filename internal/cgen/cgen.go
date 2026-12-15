@@ -50,7 +50,14 @@ typedef struct { int64_t len; int64_t *data; int64_t cap; } tl_arr_int;
 typedef struct { int64_t len; bool *data; int64_t cap; } tl_arr_bool;
 ` + dynSupport + `
 /* Stops the program with a message. Several threads may want to at once
-   (tasks, parallel loops): only the first does, and exit runs once. */
+   (tasks, parallel loops): only the first does, and exit runs once. With
+   the task runtime (TL_TASKS) that is tlrt_fatal, which every other stop
+   (failed checks, deadlock) also takes, and which writes the buffered
+   task output first. */
+#ifdef TL_TASKS
+static _Noreturn void tlrt_fatal(int code, const char *msg);
+static _Noreturn void tl_stop(int code, const char *msg) { tlrt_fatal(code, msg); }
+#else
 static _Noreturn void tl_stop(int code, const char *msg) {
 	static bool stopping;
 	while (__atomic_exchange_n(&stopping, true, __ATOMIC_SEQ_CST)) {
@@ -61,6 +68,7 @@ static _Noreturn void tl_stop(int code, const char *msg) {
 	fputs(msg, stderr);
 	exit(code);
 }
+#endif
 static void tl_oom(void) { tl_stop(2, "tygin: out of memory\n"); }
 /* Byte size of n elements of size sz; an overflowing size is an out-of-memory exit, not a short buffer. */
 static size_t tl_bytes(size_t sz, int64_t n) {
@@ -733,7 +741,7 @@ func generate1(prog *syntax.Program, root string, debug, tests, bench bool) stri
 	// as main's), and the program ends when every task has.
 	g.b.WriteString("\nstatic void tlrt_main_task(void *p) { (void)p; " + entry + "(); }\nint main(int argc, char **argv) { tl_argc = argc; tl_argv = argv; tlrt_run(tlrt_main_task); return 0; }\n")
 	body := g.b.String()
-	return prelude + stackC + runtimeC + g.parSupport() + g.textSupport() + g.floatSupport() + g.i128Support() + g.stdSupport() + "\n" + g.types.String() + g.checkSupport() + g.testSupport() + g.benchSupport() + "\n" +
+	return "#define TL_TASKS 1\n" + prelude + stackC + runtimeC + g.parSupport() + g.textSupport() + g.floatSupport() + g.i128Support() + g.stdSupport() + "\n" + g.types.String() + g.checkSupport() + g.testSupport() + g.benchSupport() + "\n" +
 		body[:protos] + g.spawns.String() + g.thunks.String() + g.closures.String() + body[protos:]
 }
 

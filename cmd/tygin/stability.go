@@ -191,6 +191,8 @@ func resultWord(r static.Result) string {
 		return "refuted"
 	case static.Unknown:
 		return "gave up"
+	case static.Canceled:
+		return "canceled"
 	}
 	return "timed out"
 }

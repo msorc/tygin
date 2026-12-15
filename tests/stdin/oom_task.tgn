@@ -1,0 +1,20 @@
+// An array too large to allocate, in a program with tasks: the program
+// stops with status 2 after the output printed so far, as with any
+// runtime error (the tasks' output buffer is written first).
+fn worker(out: sender[int]) {
+  send(out, 1);
+  close(out);
+}
+
+fn main() {
+  let n = read_int();
+  let (tx, rx) = channel[T = int](1);
+  spawn worker(tx);
+  println(recv(rx));
+  close(rx);
+  if n >= 0 {
+    let a = arr_new(n, 0);
+    println(len(a));
+    free(a);
+  }
+}

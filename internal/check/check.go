@@ -856,6 +856,9 @@ func (fs *fstate) proveWhy(goal static.Term, pos diag.Pos, msg string, why *fail
 	if r == static.Valid {
 		return true
 	}
+	if r == static.Canceled {
+		return false // the check is abandoned: nothing to report
+	}
 	if fs.dependsOnPoison(goal) {
 		return false // about a value whose checking failed: not meaningful
 	}

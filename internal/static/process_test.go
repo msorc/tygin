@@ -25,7 +25,9 @@ func fakeSolver(t *testing.T, body string) *Solver {
 	return s
 }
 
-func TestSolverDeadline(t *testing.T) {
+// A query whose context ends is stopped at once and answers
+// "canceled", not "timeout": nothing was decided about the goal.
+func TestSolverCanceled(t *testing.T) {
 	for _, oneShot := range []bool{false, true} {
 		s := fakeSolver(t, "exec sleep 4")
 		s.OneShot = oneShot
@@ -33,7 +35,7 @@ func TestSolverDeadline(t *testing.T) {
 		start := time.Now()
 		got := s.askContext(ctx, strings.Repeat(" ", 1<<20))
 		cancel()
-		if got != "timeout" || time.Since(start) > 2*time.Second || len(s.idle) != 0 || len(s.slots) != 0 {
+		if got != "canceled" || time.Since(start) > 2*time.Second || len(s.idle) != 0 || len(s.slots) != 0 {
 			t.Fatalf("oneShot=%t: %q after %v, %d idle, %d slots", oneShot, got, time.Since(start), len(s.idle), len(s.slots))
 		}
 	}
@@ -81,5 +83,26 @@ if test -f "$ASKED"; then echo unsat; else touch "$ASKED"; echo `+result+`; fi`)
 				t.Fatalf("got %d queries, want 1", s.Queries())
 			}
 		})
+	}
+}
+
+// A canceled query is neither counted nor cached: asked again on a live
+// solver, it goes to the solver.
+func TestCanceledNotCached(t *testing.T) {
+	s := fakeSolver(t, "cat >/dev/null; echo unsat")
+	s.OneShot = true
+	live := s.ctx
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	s.ctx = ctx
+	if got, _, err := s.answer("", nil, false); err != nil || got != Canceled {
+		t.Fatalf("canceled: %v, %v", got, err)
+	}
+	s.ctx = live
+	if got, _, err := s.answer("", nil, false); err != nil || got != Valid {
+		t.Fatalf("after cancel: %v, %v", got, err)
+	}
+	if s.Queries() != 1 {
+		t.Fatalf("got %d queries, want 1", s.Queries())
 	}
 }

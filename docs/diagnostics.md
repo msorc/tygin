@@ -475,3 +475,7 @@ it:
 | `tygin: deadlock: every task is waiting on a channel` | 3 | No task can go on |
 | `tygin: runtime check failed at FILE:L:C: ...` | 4 | A runtime check of a `checked fn` (or `trusted fn`) failed ([gradual](language/gradual.md)) |
 | `expectation failed at FILE:L:C: ...` | 1 | An `expect`/`expect_eq` in a test (`tygin test`) |
+
+Each of them but the stack overflow first writes everything the program
+printed before it, also what tasks printed (the task runtime buffers
+output), and only one stops the program when several tasks fail at once.

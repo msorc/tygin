@@ -15,15 +15,11 @@ import (
 // because their proofs failed. A failed check prints where and why and
 // stops the program with exit status 4.
 
-// checkC is the support code for failed checks, without the runtime.
+// checkC is the support code for failed checks. tl_stop goes through
+// tlrt_fatal when the program has the task runtime (flushes the task
+// output buffers, one exit; it does not return, so msg may be a local).
 const checkC = `
 static _Noreturn void tl_check_stop(const char *msg) { tl_stop(4, msg); }
-`
-
-// checkTasks: with the runtime, through tlrt_fatal (flushes the task
-// output buffers, one exit; it does not return, so msg may be a local).
-const checkTasks = `
-static _Noreturn void tl_check_stop(const char *msg) { tlrt_fatal(4, msg); }
 `
 
 const checkCommon = `
@@ -52,9 +48,6 @@ static _Noreturn void tl_check_match(const char *at, const char *variant) {
 func (g *gen) checkSupport() string {
 	if !g.checks {
 		return ""
-	}
-	if g.threads {
-		return checkTasks + checkCommon
 	}
 	return checkC + checkCommon
 }

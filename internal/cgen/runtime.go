@@ -160,7 +160,7 @@ static __thread tlrt_worker *tlrt_self;
 static void tlrt_out_final(void);
 
 /* Stops the program on a runtime error (deadlock, recv with no senders,
-   bad input). Only the first caller goes on: two workers can see the same
+   bad input, a failed check, out of memory: tl_stop). Only the first caller goes on: two workers can see the same
    deadlock at once, and exit must not run twice concurrently; later
    callers wait for the exit. The stopped program's stuck tasks still own
    their values, so under ASan it ends with _exit: a leak check of an
