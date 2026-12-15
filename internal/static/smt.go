@@ -3,6 +3,7 @@ package static
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -37,12 +38,18 @@ const (
 // without paying for a process start per obligation. Solver is safe
 // for concurrent use.
 type Solver struct {
+	ctx       context.Context
 	Path      string
 	TimeoutMs int
-	queries   atomic.Int64
+	// RetryFailures keeps unknown and timed-out answers out of the
+	// in-memory cache, for long sessions (the editor) where a query
+	// that failed under load may succeed later.
+	RetryFailures bool
+	queries       atomic.Int64
 
-	mu    sync.Mutex
-	cache map[string]cached
+	mu         sync.Mutex
+	cache      map[[sha256.Size]byte]cached
+	cacheBytes int
 	// slots limits how many queries run at once; idle holds the started
 	// processes that are free (guarded by mu). Taking the most recently
 	// used one keeps a few warm processes busy instead of starting a new
@@ -74,7 +81,47 @@ type cached struct {
 	m map[string]string
 }
 
+// Keep long editor sessions bounded. Charge an allowance for each map
+// entry as well as the model strings. Evict a generation at a time:
+// older answers are still available on disk when caching is enabled.
+const proofCacheBudget = 16 << 20
+
+func (s *Solver) remember(key [sha256.Size]byte, c cached) {
+	size := 128
+	for k, v := range c.m {
+		size += 96 + len(k) + len(v)
+	}
+	if size > proofCacheBudget {
+		return
+	}
+	if c.m != nil {
+		// Model tokens can be slices of a much larger solver response.
+		model := make(map[string]string, len(c.m))
+		for k, v := range c.m {
+			model[strings.Clone(k)] = strings.Clone(v)
+		}
+		c.m = model
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.cache[key]; ok {
+		return
+	}
+	if s.cacheBytes+size > proofCacheBudget {
+		clear(s.cache)
+		s.cacheBytes = 0
+	}
+	s.cache[key] = c
+	s.cacheBytes += size
+}
+
 func NewSolver() (*Solver, error) {
+	return NewSolverContext(context.Background())
+}
+
+// NewSolverContext cancels running queries when ctx is done. Call Close
+// after all users have returned to release idle processes.
+func NewSolverContext(ctx context.Context) (*Solver, error) {
 	path := os.Getenv("TYGIN_SMT")
 	if path == "" {
 		path = "z3"
@@ -83,7 +130,7 @@ func NewSolver() (*Solver, error) {
 	if err != nil {
 		return nil, fmt.Errorf("SMT solver %q not found on PATH (install Z3, or set TYGIN_SMT)", path)
 	}
-	s := &Solver{Path: full, TimeoutMs: 5000, cache: map[string]cached{}}
+	s := &Solver{ctx: ctx, Path: full, TimeoutMs: 5000, cache: make(map[[sha256.Size]byte]cached)}
 	s.OneShot = os.Getenv("TYGIN_SMT_ONESHOT") != ""
 	switch dir := os.Getenv("TYGIN_CACHE"); dir {
 	case "off":
@@ -111,9 +158,10 @@ func (s *Solver) Close() {
 
 // proc is one interactive solver process.
 type proc struct {
-	cmd *exec.Cmd
-	in  io.WriteCloser
-	out *bufio.Reader
+	cmd    *exec.Cmd
+	in     io.WriteCloser
+	stdout io.ReadCloser
+	out    *bufio.Reader
 	// opts are the options the process starts with (and gets again
 	// after a reset).
 	opts string
@@ -135,12 +183,8 @@ func startProc(path string, timeoutMs, seed int) (*proc, error) {
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
-	p := &proc{cmd: cmd, in: in, out: bufio.NewReader(out),
+	p := &proc{cmd: cmd, in: in, stdout: out, out: bufio.NewReader(out),
 		opts: fmt.Sprintf("(set-option :print-success false)\n(set-option :produce-models true)\n(set-option :timeout %d)\n%s", timeoutMs, seedOptions(seed))}
-	if _, err := io.WriteString(in, p.opts); err != nil {
-		p.stop()
-		return nil, err
-	}
 	return p, nil
 }
 
@@ -152,6 +196,7 @@ func (p *proc) stop() {
 	case <-done:
 	case <-time.After(time.Second):
 		p.cmd.Process.Kill()
+		<-done
 	}
 }
 
@@ -167,12 +212,12 @@ func (p *proc) stop() {
 // the same however the queries are spread over processes. The query is
 // still asked inside (push), so Z3 uses the same (incremental) solver
 // in every process, including the first query of a fresh one.
-func (p *proc) run(body string, deadline time.Duration) (string, error) {
+func (p *proc) run(body string) (string, error) {
 	q := "(reset)\n" + p.opts + "(push 1)\n" + body + "(check-sat)\n(echo \"" + doneMark + "\")\n"
 	if _, err := io.WriteString(p.in, q); err != nil {
 		return "", err
 	}
-	first, err := p.readUntilMark(deadline)
+	first, err := p.readUntilMark()
 	if err != nil {
 		return "", err
 	}
@@ -183,7 +228,7 @@ func (p *proc) run(body string, deadline time.Duration) (string, error) {
 		if _, err := io.WriteString(p.in, "(get-model)\n(echo \""+doneMark+"\")\n"); err != nil {
 			return "", err
 		}
-		out, err := p.readUntilMark(deadline)
+		out, err := p.readUntilMark()
 		if err != nil {
 			return "", err
 		}
@@ -194,7 +239,7 @@ func (p *proc) run(body string, deadline time.Duration) (string, error) {
 		if _, err := io.WriteString(p.in, "(get-info :reason-unknown)\n(echo \""+doneMark+"\")\n"); err != nil {
 			return "", err
 		}
-		out, err := p.readUntilMark(deadline)
+		out, err := p.readUntilMark()
 		if err != nil {
 			return "", err
 		}
@@ -203,33 +248,17 @@ func (p *proc) run(body string, deadline time.Duration) (string, error) {
 	return text, nil
 }
 
-func (p *proc) readUntilMark(deadline time.Duration) (string, error) {
-	type res struct {
-		s   string
-		err error
-	}
-	ch := make(chan res, 1)
-	go func() {
-		var b strings.Builder
-		for {
-			line, err := p.out.ReadString('\n')
-			if strings.TrimSpace(line) == doneMark {
-				ch <- res{b.String(), nil}
-				return
-			}
-			b.WriteString(line)
-			if err != nil {
-				ch <- res{b.String(), err}
-				return
-			}
+func (p *proc) readUntilMark() (string, error) {
+	var b strings.Builder
+	for {
+		line, err := p.out.ReadString('\n')
+		if strings.TrimSpace(line) == doneMark {
+			return b.String(), nil
 		}
-	}()
-	select {
-	case r := <-ch:
-		return r.s, r.err
-	case <-time.After(deadline):
-		p.cmd.Process.Kill()
-		return "", fmt.Errorf("solver did not answer in time")
+		b.WriteString(line)
+		if err != nil {
+			return b.String(), err
+		}
 	}
 }
 
@@ -458,11 +487,15 @@ func (s *Solver) answer(script string, order []string, attempt bool) (Result, ma
 	if s.OnQuery != nil {
 		s.OnQuery(script)
 	}
+	key := sha256.Sum256([]byte(script))
 	s.mu.Lock()
-	c, ok := s.cache[script]
+	c, ok := s.cache[key]
 	s.mu.Unlock()
 	if !ok {
 		c, ok = s.loadDisk(script)
+		if ok {
+			s.remember(key, c)
+		}
 	}
 	if ok {
 		return back(c)
@@ -488,11 +521,15 @@ func (s *Solver) answer(script string, order []string, attempt bool) (Result, ma
 	default:
 		return Unknown, nil, fmt.Errorf("unexpected solver output: %s\n--- query ---\n%s", text, script)
 	}
-	s.mu.Lock()
-	s.cache[script] = res
-	s.mu.Unlock()
-	if res.r != Unknown && res.r != Timeout { // they depend on the machine; never keep them
+	// Unknown and timeout depend on the machine and its load: never on
+	// disk, and in memory only for one-off runs. An editor session asks
+	// again, as a later check can succeed after a transient failure.
+	switch {
+	case res.r == Valid || res.r == Invalid:
+		s.remember(key, res)
 		s.storeDisk(script, res)
+	case !s.RetryFailures && s.ctx.Err() == nil:
+		s.remember(key, res)
 	}
 	return back(res)
 }
@@ -570,9 +607,6 @@ func (s *Solver) loadDisk(script string) (cached, bool) {
 	default:
 		return cached{}, false
 	}
-	s.mu.Lock()
-	s.cache[script] = c
-	s.mu.Unlock()
 	return c, true
 }
 
@@ -607,9 +641,24 @@ func (s *Solver) storeDisk(script string, c cached) {
 // ask runs a query on a pooled process, falling back to a fresh
 // one-shot process if the pooled one fails.
 func (s *Solver) ask(script string) string {
+	return s.askContext(s.ctx, script)
+}
+
+func (s *Solver) askContext(parent context.Context, script string) string {
+	select {
+	case s.slots <- struct{}{}:
+	case <-parent.Done():
+		return "timeout"
+	}
+	defer func() { <-s.slots }()
+	if parent.Err() != nil {
+		return "timeout"
+	}
+	// Z3's own timeout covers check-sat only. Bound the entire exchange,
+	// including pipe writes, model reads and any one-shot retry.
+	ctx, cancel := context.WithTimeout(parent, time.Duration(s.TimeoutMs)*time.Millisecond+10*time.Second)
+	defer cancel()
 	if !s.OneShot {
-		s.slots <- struct{}{}
-		defer func() { <-s.slots }()
 		var p *proc
 		s.mu.Lock()
 		if k := len(s.idle); k > 0 {
@@ -622,7 +671,23 @@ func (s *Solver) ask(script string) string {
 			p, err = startProc(s.Path, s.TimeoutMs, s.Seed)
 		}
 		if err == nil {
-			text, err := p.run(script, time.Duration(s.TimeoutMs)*time.Millisecond+10*time.Second)
+			interrupted := make(chan struct{})
+			stop := context.AfterFunc(ctx, func() {
+				p.cmd.Process.Kill()
+				p.in.Close()
+				p.stdout.Close()
+				close(interrupted)
+			})
+			text, err := p.run(script)
+			if !stop() {
+				<-interrupted
+				p.stop()
+				// The deadline may pass just after a complete answer.
+				if err == nil && !strings.Contains(text, "(error") && parent.Err() == nil {
+					return strings.TrimSpace(text)
+				}
+				return "timeout"
+			}
 			if err == nil && !strings.Contains(text, "(error") {
 				s.mu.Lock()
 				s.idle = append(s.idle, p)
@@ -634,12 +699,16 @@ func (s *Solver) ask(script string) string {
 	}
 	// Inside (push) like the pooled processes, so the answer is the same.
 	full := fmt.Sprintf("(set-option :produce-models true)\n(set-option :timeout %d)\n%s(push 1)\n%s(check-sat)\n(get-info :reason-unknown)\n(get-model)\n", s.TimeoutMs, seedOptions(s.Seed), script)
-	cmd := exec.Command(s.Path, "-in", "-smt2")
+	cmd := exec.CommandContext(ctx, s.Path, "-in", "-smt2")
+	cmd.WaitDelay = time.Second
 	cmd.Stdin = strings.NewReader(full)
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &out
 	_ = cmd.Run() // z3 exits non-zero when (get-model) follows unsat
+	if ctx.Err() != nil {
+		return "timeout"
+	}
 	return strings.TrimSpace(out.String())
 }
 

@@ -1,10 +1,12 @@
 package static
 
 import (
+	"context"
 	"fmt"
 	"math/rand"
 	"os/exec"
 	"strings"
+	"time"
 )
 
 // Proof stability. A proof that holds only by the luck of the solver's
@@ -44,7 +46,11 @@ func (s *Solver) DisableDiskCache() { s.cacheDir = "" }
 // or "" if it does not say.
 func (s *Solver) Version() string {
 	s.versionOnce.Do(func() {
-		out, err := exec.Command(s.Path, "--version").Output()
+		ctx, cancel := context.WithTimeout(s.ctx, 5*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, s.Path, "--version")
+		cmd.WaitDelay = time.Second
+		out, err := cmd.Output()
 		if err == nil {
 			s.version = strings.TrimSpace(strings.SplitN(string(out), "\n", 2)[0])
 		}

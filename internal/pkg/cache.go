@@ -127,24 +127,46 @@ func store(cache, p, version, src, commit string) (string, error) {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return "", err
 	}
-	if _, err := os.Stat(dst); err == nil {
-		// a partial earlier download (no info file): replace it
-		makeWritable(dst)
-		if err := os.RemoveAll(dst); err != nil {
-			return "", err
+	// Prepare the tree privately. Only publication needs serialization.
+	if err := filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
 		}
+		if d.Type().IsRegular() {
+			return os.Chmod(path, 0444)
+		}
+		return nil
+	}); err != nil {
+		return "", err
+	}
+	lock, err := os.OpenFile(dst+".lock", os.O_CREATE|os.O_RDWR, 0644)
+	if err != nil {
+		return "", err
+	}
+	defer lock.Close()
+	if err := flock(lock, lockExclusive); err != nil {
+		return "", err
+	}
+
+	// A competing fetch may have finished since Env.fetch checked.
+	if Cached(cache, p, version) {
+		winner, _ := ReadInfo(cache, p, version)
+		if winner.Commit != commit || winner.Hash != hash {
+			return "", fmt.Errorf("concurrent fetch of %s@%s produced a different commit or hash", p, version)
+		}
+		return hash, nil
+	}
+	// Remove stale metadata before installing the tree. The .info file
+	// is the completion marker and must appear last.
+	if err := os.Remove(infoFile(cache, p, version)); err != nil && !os.IsNotExist(err) {
+		return "", err
+	}
+	if err := os.RemoveAll(dst); err != nil {
+		return "", err
 	}
 	if err := os.Rename(src, dst); err != nil {
 		return "", err
 	}
-	// Files are read-only (directories stay writable, so the cache can be
-	// deleted with rm -rf); the hash in tygin.lock catches edits anyway.
-	filepath.WalkDir(dst, func(p string, d fs.DirEntry, err error) error {
-		if err == nil && d.Type().IsRegular() {
-			os.Chmod(p, 0o444)
-		}
-		return nil
-	})
 	info := fmt.Sprintf("commit %s\nhash %s\n", commit, hash)
 	if err := writeAtomic(infoFile(cache, p, version), []byte(info), 0o644); err != nil {
 		return "", err
@@ -165,18 +187,32 @@ func makeWritable(dir string) {
 	})
 }
 
-// writeAtomic writes a file through a temporary file and a rename.
-func writeAtomic(file string, data []byte, perm os.FileMode) error {
+// stage finishes writing and closes the file before it can be published.
+// The caller owns the temporary name on success.
+func stage(file string, data []byte, perm os.FileMode) (string, error) {
 	tmp, err := os.CreateTemp(filepath.Dir(file), "."+filepath.Base(file)+".*")
+	if err != nil {
+		return "", err
+	}
+	_, err = tmp.Write(data)
+	if err == nil {
+		err = tmp.Chmod(perm)
+	}
+	if closeErr := tmp.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		os.Remove(tmp.Name())
+		return "", err
+	}
+	return tmp.Name(), nil
+}
+
+func writeAtomic(file string, data []byte, perm os.FileMode) error {
+	tmp, err := stage(file, data, perm)
 	if err != nil {
 		return err
 	}
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		os.Remove(tmp.Name())
-		return err
-	}
-	tmp.Close()
-	os.Chmod(tmp.Name(), perm)
-	return os.Rename(tmp.Name(), file)
+	defer os.Remove(tmp)
+	return os.Rename(tmp, file)
 }

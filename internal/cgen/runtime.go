@@ -653,7 +653,7 @@ static void tlrt_io_start(void) { /* with mu held */
    (POLLOUT) without blocking. It may return early (the caller checks
    again); a level-triggered poll set reports readiness that came before
    the registration, so none is missed. */
-static void tlrt_wait_fd(int fd, short events) {
+static void tlrt_wait_fd_unlock(int fd, short events, tlrt_lock *held) {
 	tlrt_lock_take(&tlrt_io.mu);
 	tlrt_io_start();
 	short old = tlrt_fd_mask(fd);
@@ -661,6 +661,7 @@ static void tlrt_wait_fd(int fd, short events) {
 #ifdef TLRT_EPOLL
 		if (!tlrt_ep_set(fd, old, old | events)) {
 			tlrt_lock_give(&tlrt_io.mu); /* not pollable (a regular file): always ready */
+			if (held) tlrt_lock_give(held);
 			return;
 		}
 #else
@@ -669,8 +670,15 @@ static void tlrt_wait_fd(int fd, short events) {
 	}
 	tlrt_fdwait me = { fd, events, tlrt_me()->cur, tlrt_io.fds };
 	tlrt_io.fds = &me;
-	tlrt_lock *ls[1] = { &tlrt_io.mu };
-	tlrt_block(ls, 1, 0);
+	/* Keep the input buffer locked from the empty check through
+	   registration. Otherwise another reader can drain the fd before
+	   this task parks, leaving unread bytes in the shared buffer. */
+	tlrt_lock *ls[2] = { &tlrt_io.mu, held };
+	tlrt_block(ls, held ? 2 : 1, 0);
+}
+
+static void tlrt_wait_fd(int fd, short events) {
+	tlrt_wait_fd_unlock(fd, events, NULL);
 }
 
 /* tlrt_wait_fd with a deadline: also wakes at at (CLOCK_MONOTONIC, ns).
@@ -1138,7 +1146,7 @@ static struct {
 
 /* With tlrt_in.mu held: moves the unread bytes to the front and reads
    what stdin has. Returns 0 if nothing has arrived yet (the caller
-   gives the lock and waits for POLLIN). */
+   hands the lock to the scheduler and waits for POLLIN). */
 static int tlrt_in_fill(void) {
 	char *b = tlrt_in.buf;
 	memmove(b, b + tlrt_in.start, (size_t)(tlrt_in.end - tlrt_in.start));
@@ -1174,8 +1182,7 @@ static int64_t tl_read_int(void) {
 			tlrt_lock_give(&tlrt_in.mu);
 			continue;
 		}
-		tlrt_lock_give(&tlrt_in.mu);
-		tlrt_wait_fd(0, POLLIN);
+		tlrt_wait_fd_unlock(0, POLLIN, &tlrt_in.mu);
 	}
 	tlrt_fatal(1, "tygin: expected an integer on stdin\n");
 }
@@ -1193,8 +1200,8 @@ static int64_t tl_read_byte(void) {
 			return -1;
 		}
 		int got = tlrt_in_fill();
-		tlrt_lock_give(&tlrt_in.mu);
-		if (!got) tlrt_wait_fd(0, POLLIN);
+		if (got) tlrt_lock_give(&tlrt_in.mu);
+		else tlrt_wait_fd_unlock(0, POLLIN, &tlrt_in.mu);
 	}
 }
 
@@ -1221,7 +1228,10 @@ static void tlrt_run(void (*entry)(void *)) {
 	tlrt_task *t = tlrt_task_new(entry, NULL, main_stack ? main_stack : TL_TASK_STACK);
 	t->is_main = 1;
 	if (!tlrt_main.own) tlrt_push(&tlrt_workers[0], t);
-	for (int i = 1; i < n; i++) pthread_create(&tlrt_workers[i].th, NULL, tlrt_worker_main, &tlrt_workers[i]);
+	for (int i = 1; i < n; i++) {
+		if (pthread_create(&tlrt_workers[i].th, NULL, tlrt_worker_main, &tlrt_workers[i]) != 0)
+			tlrt_fatal(2, "tygin: cannot start worker thread (try reducing TYGIN_WORKERS)\n");
+	}
 	if (tlrt_main.own) tlrt_main_thread(&tlrt_workers[0], t);
 	else tlrt_worker_main(&tlrt_workers[0]);
 	for (int i = 1; i < n; i++) pthread_join(tlrt_workers[i].th, NULL);

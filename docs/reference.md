@@ -491,7 +491,7 @@ write `T: Ord + Copy`, or take `&T` and `free` what is dropped; see
 | `tygin lsp [--check-overflow \| --warn-overflow \| --no-check-overflow]` | language server on stdio ([Tooling](tooling.md#language-server)) |
 | `tygin pkg init [NAME]` | write a `tygin.pkg` manifest here ([Packages](packages.md)) |
 | `tygin pkg get [PATH[@VERSION]...]` | require packages (default: the latest `vX.Y.Z` tag), fetch the build list into the module cache, write `tygin.lock` |
-| `tygin pkg tidy` | drop requires no file imports; rewrite `tygin.lock` |
+| `tygin pkg tidy` | drop requires no file imports; rewrite `tygin.lock` (changes nothing if an import has no require) |
 | `tygin pkg verify` | check `tygin.lock` against the manifests and the cached files' hashes (no network) |
 
 Flags: `-j N` (parallel checking), `--warn-overflow` (possible

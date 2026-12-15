@@ -13,6 +13,7 @@ package lsp
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -54,7 +55,6 @@ type Server struct {
 	docs  map[string]*document
 	dirty map[string]bool
 	wake  chan struct{}
-	done  chan struct{}
 
 	solver    *static.Solver
 	solverErr error
@@ -83,7 +83,6 @@ func NewServer(in io.Reader, out io.Writer, logw io.Writer) *Server {
 		docs:     map[string]*document{},
 		dirty:    map[string]bool{},
 		wake:     make(chan struct{}, 1),
-		done:     make(chan struct{}),
 	}
 }
 
@@ -156,8 +155,17 @@ func (s *Server) notify(method string, params any) {
 
 // Serve reads and handles messages until 'exit' or end of input.
 func (s *Server) Serve() int {
-	go s.worker()
-	defer close(s.done)
+	ctx, cancel := context.WithCancel(context.Background())
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() { defer wg.Done(); s.worker(ctx) }()
+	defer func() {
+		cancel()
+		wg.Wait()
+		if s.solver != nil {
+			s.solver.Close()
+		}
+	}()
 	for {
 		body, err := readMessage(s.in)
 		if err != nil {
@@ -308,15 +316,15 @@ func (s *Server) schedule(uri string) {
 }
 
 // worker checks dirty documents one at a time, after a quiet period.
-func (s *Server) worker() {
+func (s *Server) worker(ctx context.Context) {
 	for {
 		select {
-		case <-s.done:
+		case <-ctx.Done():
 			return
 		case <-s.wake:
 		}
 		select {
-		case <-s.done:
+		case <-ctx.Done():
 			return
 		case <-time.After(s.Debounce):
 		}
@@ -341,7 +349,13 @@ func (s *Server) worker() {
 			if d == nil {
 				continue
 			}
-			diags, res, info := s.diagnose(&snap)
+			if ctx.Err() != nil {
+				return
+			}
+			diags, res, info := s.diagnose(ctx, &snap)
+			if ctx.Err() != nil {
+				return
+			}
 			s.mu.Lock()
 			stale := s.dirty[uri] || s.docs[uri] != d || d.text != snap.text
 			if res != nil && res.Prog != nil && d.text == snap.text {
@@ -405,7 +419,7 @@ type diagnostic struct {
 	Related  []related `json:"relatedInformation,omitempty"`
 }
 
-func (s *Server) diagnose(d *document) (out []diagnostic, res *load.Result, info *check.Info) {
+func (s *Server) diagnose(ctx context.Context, d *document) (out []diagnostic, res *load.Result, info *check.Info) {
 	out = []diagnostic{}
 	defer func() {
 		if r := recover(); r != nil {
@@ -419,7 +433,10 @@ func (s *Server) diagnose(d *document) (out []diagnostic, res *load.Result, info
 		return append(out, s.toDiag(d, res, lerr)), res, nil
 	}
 	if s.solver == nil && s.solverErr == nil {
-		s.solver, s.solverErr = static.NewSolver()
+		s.solver, s.solverErr = static.NewSolverContext(ctx)
+		if s.solver != nil {
+			s.solver.RetryFailures = true
+		}
 	}
 	if s.solverErr != nil {
 		return append(out, diagnostic{Severity: 2, Source: "tygin",

@@ -19,6 +19,12 @@ type Project struct {
 // OpenProject reads a manifest and the lock file next to it. read reads
 // a file (os.ReadFile when nil).
 func OpenProject(manifest string, read func(string) ([]byte, error)) (*Project, *Error) {
+	// The shared lock only keeps a concurrent 'tygin pkg get' from
+	// being seen half-written. Without it (no directory yet in an
+	// editor, or a file system without flock) read unlocked.
+	if dir, err := projectLock(manifest, lockShared); err == nil {
+		defer dir.Close()
+	}
 	if read == nil {
 		read = os.ReadFile
 	}
@@ -38,6 +44,8 @@ func OpenProject(manifest string, read func(string) ([]byte, error)) (*Project, 
 			return nil, lerr
 		}
 		p.Lock = l
+	} else if !os.IsNotExist(err) {
+		return nil, errorf("cannot read %s: %v", lf, unwrap(err))
 	}
 	return p, nil
 }

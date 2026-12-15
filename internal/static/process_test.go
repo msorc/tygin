@@ -1,0 +1,85 @@
+package static
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func fakeSolver(t *testing.T, body string) *Solver {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "solver")
+	if err := os.WriteFile(path, []byte("#!/bin/sh\n"+body+"\n"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TYGIN_SMT", path)
+	t.Setenv("TYGIN_CACHE", "off")
+	s, err := NewSolver()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.Close)
+	return s
+}
+
+func TestSolverDeadline(t *testing.T) {
+	for _, oneShot := range []bool{false, true} {
+		s := fakeSolver(t, "exec sleep 4")
+		s.OneShot = oneShot
+		ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+		start := time.Now()
+		got := s.askContext(ctx, strings.Repeat(" ", 1<<20))
+		cancel()
+		if got != "timeout" || time.Since(start) > 2*time.Second || len(s.idle) != 0 || len(s.slots) != 0 {
+			t.Fatalf("oneShot=%t: %q after %v, %d idle, %d slots", oneShot, got, time.Since(start), len(s.idle), len(s.slots))
+		}
+	}
+}
+
+func TestRetryTransientAnswer(t *testing.T) {
+	for _, result := range []string{"timeout", "unknown"} {
+		t.Run(result, func(t *testing.T) {
+			marker := filepath.Join(t.TempDir(), "asked")
+			t.Setenv("ASKED", marker)
+			s := fakeSolver(t, `cat >/dev/null
+if test -f "$ASKED"; then echo unsat; else touch "$ASKED"; echo `+result+`; fi`)
+			s.OneShot = true
+			s.RetryFailures = true
+			for i, want := range []Result{Timeout, Valid, Valid} {
+				if i == 0 && result == "unknown" {
+					want = Unknown
+				}
+				if got, _, err := s.answer("", nil, false); err != nil || got != want {
+					t.Fatalf("attempt %d: %v, %v", i, got, err)
+				}
+			}
+			if s.Queries() != 2 {
+				t.Fatalf("got %d queries, want 2", s.Queries())
+			}
+		})
+		// A one-off run keeps the failure: asking again would cost
+		// another full timeout for the same answer.
+		t.Run(result+"/kept", func(t *testing.T) {
+			marker := filepath.Join(t.TempDir(), "asked")
+			t.Setenv("ASKED", marker)
+			s := fakeSolver(t, `cat >/dev/null
+if test -f "$ASKED"; then echo unsat; else touch "$ASKED"; echo `+result+`; fi`)
+			s.OneShot = true
+			want := Timeout
+			if result == "unknown" {
+				want = Unknown
+			}
+			for i := 0; i < 2; i++ {
+				if got, _, err := s.answer("", nil, false); err != nil || got != want {
+					t.Fatalf("attempt %d: %v, %v", i, got, err)
+				}
+			}
+			if s.Queries() != 1 {
+				t.Fatalf("got %d queries, want 1", s.Queries())
+			}
+		})
+	}
+}

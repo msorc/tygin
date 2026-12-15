@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -37,7 +38,9 @@ func startServer(t *testing.T) (*client, chan int) {
 	s := NewServer(sin, sout, io.Discard)
 	s.Debounce = 10 * time.Millisecond
 	code := make(chan int, 1)
-	go func() { code <- s.Serve(); sout.Close() }()
+	stopped := make(chan struct{})
+	go func() { defer close(stopped); code <- s.Serve(); sout.Close() }()
+	t.Cleanup(func() { cout.Close(); cin.Close(); <-stopped })
 	c := &client{t: t, w: cout, msgs: make(chan map[string]any, 100)}
 	go func() {
 		r := bufio.NewReader(cin)
@@ -153,12 +156,14 @@ func get(v any, path ...any) any {
 	return v
 }
 
+const proofFixture = "// helpers\nfn first(a: &arr(int, n)) -> int { a[0] }\n"
+
 func TestServer(t *testing.T) {
 	if _, err := exec.LookPath("z3"); err != nil && os.Getenv("TYGIN_SMT") == "" {
 		t.Skip("z3 not found")
 	}
 	dir := t.TempDir()
-	lib := "// helpers\nfn first(a: &arr(int, n)) -> int { a[0] }\n"
+	lib := proofFixture
 	if err := os.WriteFile(filepath.Join(dir, "lib.tgn"), []byte(lib), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -525,5 +530,45 @@ func TestServerShadowedResult(t *testing.T) {
 		if !strings.Contains(v, h.want) || strings.Contains(v, h.not) {
 			t.Errorf("hover at %d:%d: %q, want %q and no %q", h.line, h.char, v, h.want, h.not)
 		}
+	}
+}
+
+func TestExitDuringProof(t *testing.T) {
+	dir := t.TempDir()
+	marker := filepath.Join(dir, "started")
+	path := filepath.Join(dir, "solver")
+	t.Setenv("TYGIN_SMT", path)
+	t.Setenv("TYGIN_CACHE", "off")
+	t.Setenv("STARTED", marker)
+	if err := os.WriteFile(path, []byte("#!/bin/sh\necho $$ > \"$STARTED\"\nexec sleep 10\n"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	c, code := startServer(t)
+	c.open(pathToURI(filepath.Join(dir, "lib.tgn")), proofFixture)
+	for start := time.Now(); ; {
+		if b, err := os.ReadFile(marker); err == nil && len(b) > 0 {
+			break
+		}
+		if time.Since(start) > 3*time.Second {
+			t.Fatal("no solver started")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	c.notify("exit", nil)
+	select {
+	case <-code:
+		b, err := os.ReadFile(marker)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var pid int
+		if _, err := fmt.Sscan(string(b), &pid); err != nil {
+			t.Fatal(err)
+		}
+		if err := syscall.Kill(pid, 0); err != syscall.ESRCH {
+			t.Fatalf("solver %d still running after exit: %v", pid, err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("shutdown did not interrupt the solver")
 	}
 }

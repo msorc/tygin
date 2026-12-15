@@ -41,23 +41,6 @@ func Init(dir, name string) (string, error) {
 	return file, nil
 }
 
-// readLock reads the lock file next to a manifest (nil if there is none).
-func readLock(manifest string) (*Lock, error) {
-	lf := LockPath(manifest)
-	src, err := os.ReadFile(lf)
-	if os.IsNotExist(err) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	l, perr := ParseLock(lf, src)
-	if perr != nil {
-		return nil, perr
-	}
-	return l, nil
-}
-
 // fetch makes sure a package version is in the cache.
 func (e Env) fetch(p, version string) *Error {
 	if Cached(e.Cache, p, version) {
@@ -119,11 +102,7 @@ func (e Env) latest(p string) (string, *Error) {
 // file. A package version already in the lock file must still hash to
 // the locked hash: a moved tag or a changed cache is an error.
 func Get(manifest string, args []string, env Env) error {
-	m, perr := ReadManifest(manifest)
-	if perr != nil {
-		return perr
-	}
-	old, err := readLock(manifest)
+	base, m, old, err := readProject(manifest)
 	if err != nil {
 		return err
 	}
@@ -160,12 +139,7 @@ func Get(manifest string, args []string, env Env) error {
 	if berr != nil {
 		return berr
 	}
-	if changed {
-		if err := m.Write(); err != nil {
-			return err
-		}
-	}
-	return writeLockFile(manifest, old, l, env)
+	return base.commit(m, changed, old, l, env)
 }
 
 // writeLock computes the build list (fetching what is missing) and its
@@ -198,7 +172,7 @@ func writeLock(m *Manifest, old *Lock, env Env) (*Lock, error) {
 	return l, nil
 }
 
-func writeLockFile(manifest string, old, l *Lock, env Env) error {
+func reportChanges(old, l *Lock, env Env) {
 	for _, e := range l.Entries {
 		if o := old.Entry(e.Path); o == nil || o.Version != e.Version {
 			c := e.Commit
@@ -215,10 +189,6 @@ func writeLockFile(manifest string, old, l *Lock, env Env) error {
 			}
 		}
 	}
-	if len(l.Entries) == 0 && old == nil {
-		return nil // nothing to lock and no lock file to update
-	}
-	return writeAtomic(LockPath(manifest), l.Bytes(), 0o644)
 }
 
 var importLine = regexp.MustCompile(`(?m)^\s*import\s+"([^"]*)"`)
@@ -275,11 +245,7 @@ func ProjectImports(m *Manifest) (map[string][]string, error) {
 // list and rewrites the lock file. Imports that no require provides are
 // reported.
 func Tidy(manifest string, env Env) error {
-	m, perr := ReadManifest(manifest)
-	if perr != nil {
-		return perr
-	}
-	old, err := readLock(manifest)
+	base, m, old, err := readProject(manifest)
 	if err != nil {
 		return err
 	}
@@ -310,28 +276,25 @@ func Tidy(manifest string, env Env) error {
 			used[best] = true
 		}
 	}
-	changed := false
+	if len(missing) > 0 {
+		return fmt.Errorf("%s", strings.Join(missing, "\n"))
+	}
+	var dropped []Require
 	for _, r := range append([]Require(nil), m.Requires...) {
 		if !used[r.Path] {
 			m.DropRequire(r.Path)
-			env.printf("dropped require %s %s (not imported)\n", r.Path, r.Version)
-			changed = true
+			dropped = append(dropped, r)
 		}
 	}
 	l, werr := writeLock(m, old, env)
 	if werr != nil {
 		return werr
 	}
-	if changed {
-		if err := m.Write(); err != nil {
-			return err
-		}
-	}
-	if err := writeLockFile(manifest, old, l, env); err != nil {
+	if err := base.commit(m, len(dropped) > 0, old, l, env); err != nil {
 		return err
 	}
-	if len(missing) > 0 {
-		return fmt.Errorf("%s", strings.Join(missing, "\n"))
+	for _, r := range dropped {
+		env.printf("dropped require %s %s (not imported)\n", r.Path, r.Version)
 	}
 	return nil
 }
@@ -351,11 +314,7 @@ func requirePaths(m *Manifest) []string {
 // list of the manifests in the cache and that every locked package's
 // files hash to its locked hash (and its commit is the one fetched).
 func Verify(manifest string, env Env) error {
-	m, perr := ReadManifest(manifest)
-	if perr != nil {
-		return perr
-	}
-	l, err := readLock(manifest)
+	_, m, l, err := readProject(manifest)
 	if err != nil {
 		return err
 	}

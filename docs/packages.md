@@ -125,7 +125,7 @@ change. Replaced packages are not locked: they are your own directories.
 | `tygin pkg init [NAME]` | write `tygin.pkg` in the current directory for the package `NAME` (default: the directory's name) |
 | `tygin pkg get` | fetch everything the build list needs into the cache and write `tygin.lock` |
 | `tygin pkg get PATH[@VERSION]...` | require `PATH` at `VERSION` (default, or `@latest`: the highest `vX.Y.Z` tag), then as above |
-| `tygin pkg tidy` | drop the `require` lines that no `.tgn` file of the project imports (the manifest's directory tree, without hidden directories and nested projects), recompute the build list and rewrite `tygin.lock`; reports imports that no require provides |
+| `tygin pkg tidy` | drop the `require` lines that no `.tgn` file of the project imports (the manifest's directory tree, without hidden directories and nested projects), recompute the build list and rewrite `tygin.lock`; if an import has no require that provides it, reports it and changes nothing |
 | `tygin pkg verify` | without the network: check that `tygin.lock` is the build list of the cached manifests, and that every locked package is in the cache with its locked hash and commit |
 
 The `pkg` commands find `tygin.pkg` in the current directory or the
@@ -146,13 +146,21 @@ network or git.
 
 A version lives in `$TYGIN_PKG/PATH@VERSION/` (for example
 `~/.cache/tygin/pkg/github.com/you/geom@v1.2.0/`), with the commit and
-hash in `PATH@VERSION.info` beside it. Its files are read-only. The
+hash in `PATH@VERSION.info` beside it (and `PATH@VERSION.lock`, which
+serializes two fetches of the same version). Its files are read-only. The
 language server's go-to-definition opens them there, diagnostics link to
 them, and rename refuses names declared in a package. Debug builds
 (`-g`) point their `#line` directives at the cached files.
 
 To fetch a version again, delete its directory and `.info` file and run
 `tygin pkg get`.
+
+`tygin pkg get` and `tidy` write `tygin.pkg` and `tygin.lock` together:
+if either changed since the command read them, it stops with "changed
+during package update; retry the command", and if the lock file cannot
+be written the manifest is restored. Loading a project takes a shared
+lock on its directory so it never sees one file updated without the
+other (on Unix; without `flock` support it reads unlocked).
 
 ## Errors you may meet
 

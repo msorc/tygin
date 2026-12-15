@@ -373,8 +373,8 @@ func TestRenameQualifiedImport(t *testing.T) {
 // check passes), and must produce edits that parse.
 func TestRenameEverywhere(t *testing.T) {
 	needZ3(t)
-	if testing.Short() {
-		t.Skip("slow")
+	if testing.Short() || raceEnabled {
+		t.Skip("slow (minutes, and past the test timeout under -race)")
 	}
 	files, _ := filepath.Glob("../../examples/*.tgn")
 	more, _ := filepath.Glob("../../apps/*.tgn")
