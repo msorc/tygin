@@ -2,8 +2,8 @@
 
 **Goal:** run work in parallel tasks, move arrays and records between
 them over channels, wait on several things at once with `select`, prove
-how many messages a channel carries, and see why linear values rule out
-data races.
+how many messages a channel carries, see why linear values rule out
+data races, and spread a loop over every core with `parallel for`.
 
 ## Tasks
 
@@ -284,6 +284,90 @@ Waiting tasks don't hold their worker thread: `recv`, `send`, `select`,
 `sleep_ms`, reading stdin and sockets all park the task and let the
 worker run others.
 
+## Parallel loops
+
+Tasks and channels suit jobs that differ, wait or talk to each other.
+When the same computation runs over every element of an array,
+`parallel for` is simpler: it runs the iterations of a loop on every
+core, with no tasks, channels or locks.
+
+```tygin
+// Prices in cents, converted to whole euros (rounded down).
+fn to_euros(cents: &arr(int, n), out: &arr(int, n))
+  ensures forall k :: 0 <= k && k < n ==> out[k] == cents[k] / 100
+{
+  parallel for i in 0..n owns out[i] ensures out[i] == cents[i] / 100 {
+    out[i] = cents[i] / 100;
+  }
+}
+
+fn main() {
+  let cents = arr_new(100_000, 1_250);
+  cents[7] = 99;
+  let out = arr_new(100_000, 0);
+  to_euros(cents, out);
+  assert out[0] == 12 && out[7] == 0;
+  println(f"{out[0]} {out[7]}");
+  free(cents);
+  free(out);
+}
+```
+
+```text
+12 0
+```
+
+- `owns out[i]` says which part of which array an iteration may write.
+  The checker proves each part is in bounds and that no two iterations
+  own the same cell. A part can also be a range, such as a row
+  `img[y * w..(y + 1) * w]`.
+- Everything else from outside the loop is read-only. That is why
+  there are no data races, as with linear values and tasks.
+- A parallel loop has no `invariant`, because there is no "so far".
+  Its `ensures` says what one iteration does, and after the loop it
+  holds for every `i`.
+- The body may only compute: no printing, I/O, channels, tasks or
+  `break`.
+- The result is exactly that of an ordinary `for`, floats included,
+  whatever the number of threads. `TYGIN_WORKERS=1` runs it on one
+  thread.
+
+The two mistakes everyone makes first:
+
+```tygin
+fn smooth(a: &arr(int, n))
+  requires n <= 1000
+{
+  var total = 0;
+  parallel for i in 1..n owns a[i] {
+    a[i] = a[i - 1];
+    total = total + 1;
+  }
+}
+```
+
+```text
+error: this element of 'a' may belong to another iteration
+  --> smooth.tgn:6:14
+  |
+6 |     a[i] = a[i - 1];
+  |              ^
+  = this loop says 'owns a[i]', and an iteration may neither read nor write outside of that
+  = to read other elements, write the results into a second array
+  = cannot prove: i - 1 == i
+  = counterexample: i = 1
+
+error: 'total' is shared by the iterations of a parallel loop, so none may change it
+  --> smooth.tgn:7:5
+  |
+7 |     total = total + 1;
+  |     ^
+  = for a sum or a count, let each iteration write its own element of an array and add them up in an ordinary loop after it
+```
+
+[Parallel loops](../language/parallel.md) has the full rules, sums,
+and how the work is spread over the threads.
+
 ## When it goes wrong
 
 ```
@@ -479,4 +563,5 @@ about the contents of arrays, `spec fn`s, quantifiers and lemmas.
 
 Reference: [Concurrency](../language/concurrency.md) (channels, closing
 rules, counted channels in full, select, the runtime),
+[Parallel loops](../language/parallel.md),
 [Networking](../language/network.md) (a task per connection).

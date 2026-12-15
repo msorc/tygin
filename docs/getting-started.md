@@ -86,7 +86,7 @@ All of these, with every keyword and built-in, are listed in the
 - Results are cached on disk, keyed by the query with its variables
   renamed canonically. Re-checking an edited program only sends the
   obligations that changed, and `tygin check` reports how many were sent.
-  Timeouts are never cached.
+  Timeouts are never cached on disk.
 
 ## Your first program
 

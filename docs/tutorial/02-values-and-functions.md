@@ -264,15 +264,64 @@ in [chapter 4](04-arrays-and-loops.md).
 
 ## Tuples
 
-`split_cents` above returns two values. Tuples are for results only:
+`split_cents` above returns two values as a tuple:
 
 - The result type is `(euros: int, cents: int)` (names optional:
   `(int, int)`), and `ensures` can talk about each name.
 - The body builds one with `(x, y)`.
-- The caller takes it apart with `let (e, c) = split_cents(amount);`.
+- The caller takes it apart with `let (e, c) = split_cents(amount);`,
+  or keeps it whole and reads `t.0`, `t.1`.
 
-Tuples cannot be nested, passed as parameters or stored; for that, use
-a record ([chapter 7](07-records.md)).
+A tuple is a value like any other: a `let` or `var` may hold it, a
+function may take it as a parameter, and tuples nest (`((a, b), c)`).
+Tuples cannot be stored in record fields, arrays or channels; for that,
+use a record ([chapter 7](07-records.md)).
+
+## Constants
+
+`const NAME = value` at the top level names a value known at compile
+time. The name means exactly that value, in code, in contracts and
+(from [chapter 4](04-arrays-and-loops.md) on) in types such as
+`arr(int, SIZE)`:
+
+```tygin
+const FREE_SHIPPING = 5_000  // cents
+const SHIPPING = 490
+const MAX_ORDER = 100 * FREE_SHIPPING
+const SHOP = "widgets & co"
+
+fn shipping(total: nat) -> (fee: int)
+  requires total <= MAX_ORDER
+  ensures total >= FREE_SHIPPING ==> fee == 0
+  ensures total < FREE_SHIPPING ==> fee == SHIPPING
+{
+  if total >= FREE_SHIPPING { 0 } else { SHIPPING }
+}
+
+fn main() {
+  let total = 3 * 1_250;
+  let fee = shipping(total);
+  assert fee == SHIPPING;
+  println(f"{SHOP}: {total} + {fee} cents");
+}
+```
+
+```text
+widgets & co: 3750 + 490 cents
+```
+
+- A constant's name starts with a capital letter, and nothing else
+  (parameter, `let`, field) may reuse it.
+- Its value is built from literals, other constants, operators and
+  conversions such as `to_float`; no function calls. Ints are computed
+  exactly, and `const MASK: u8 = 0xf0` checks that the value fits the
+  type.
+- It costs nothing at run time: the generated C has the value.
+
+Remove the second `ensures` and the `assert` fails, with the
+counterexample `fee = 0`: the caller knows only what the contract says.
+
+The full rules are in [Basics](../language/basics.md#constants).
 
 ## When it goes wrong
 
