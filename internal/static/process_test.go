@@ -86,6 +86,22 @@ if test -f "$ASKED"; then echo unsat; else touch "$ASKED"; echo `+result+`; fi`)
 	}
 }
 
+// A query past its own deadline (the solver's context still live) is
+// stopped and answers "timeout", leaving no process or slot behind.
+func TestSolverDeadline(t *testing.T) {
+	for _, oneShot := range []bool{false, true} {
+		s := fakeSolver(t, "exec sleep 4")
+		s.OneShot = oneShot
+		s.TimeoutMs = 0
+		s.slack = 100 * time.Millisecond
+		start := time.Now()
+		got := s.ask(strings.Repeat(" ", 1<<20))
+		if got != "timeout" || time.Since(start) > 2*time.Second || len(s.idle) != 0 || len(s.slots) != 0 {
+			t.Fatalf("oneShot=%t: %q after %v, %d idle, %d slots", oneShot, got, time.Since(start), len(s.idle), len(s.slots))
+		}
+	}
+}
+
 // A canceled query is neither counted nor cached: asked again on a live
 // solver, it goes to the solver.
 func TestCanceledNotCached(t *testing.T) {

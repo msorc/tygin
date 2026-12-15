@@ -77,6 +77,9 @@ type Solver struct {
 	// OnQuery, when set, sees the canonical text of every query asked
 	// (cache hits too), for tests that compare runs.
 	OnQuery func(script string)
+	// slack is how long past TimeoutMs a whole exchange may take (pipe
+	// writes, model reads, a one-shot retry); tests shorten it.
+	slack time.Duration
 
 	versionOnce sync.Once
 	version     string
@@ -169,7 +172,7 @@ func NewSolverContext(ctx context.Context) (*Solver, error) {
 	if err != nil {
 		return nil, fmt.Errorf("SMT solver %q not found on PATH (install Z3, or set TYGIN_SMT)", path)
 	}
-	s := &Solver{ctx: ctx, Path: full, TimeoutMs: 5000, cache: make(map[[sha256.Size]byte]cached)}
+	s := &Solver{ctx: ctx, Path: full, TimeoutMs: 5000, cache: make(map[[sha256.Size]byte]cached), slack: 10 * time.Second}
 	s.OneShot = os.Getenv("TYGIN_SMT_ONESHOT") != ""
 	switch dir := os.Getenv("TYGIN_CACHE"); dir {
 	case "off":
@@ -696,7 +699,7 @@ func (s *Solver) askContext(parent context.Context, script string) string {
 	}
 	// Z3's own timeout covers check-sat only. Bound the entire exchange,
 	// including pipe writes, model reads and any one-shot retry.
-	ctx, cancel := context.WithTimeout(parent, time.Duration(s.TimeoutMs)*time.Millisecond+10*time.Second)
+	ctx, cancel := context.WithTimeout(parent, time.Duration(s.TimeoutMs)*time.Millisecond+s.slack)
 	defer cancel()
 	if !s.OneShot {
 		var p *proc
