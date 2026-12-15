@@ -419,6 +419,28 @@ func roundWidth(t *App) *fwidth {
 	return widthOf(t.Args[0].Sort())
 }
 
+func init() {
+	floatPrelude = append(floatPrelude, roundedMacros("tgf_round")[:4]...) // no narrowing to a double
+	f32Prelude = append(f32Prelude, roundedMacros("tgf32_round")...)
+}
+
+// roundedOps names the macros of the rounded operations.
+var roundedOps = map[string]string{"f+": "add", "f-": "sub", "f*": "mul"}
+
+// roundedMacros defines, for the rounding function round, the operations
+// that use it: round_add, round_sub, round_mul, round_div (each of a
+// rounding of the exact result, as roundArg spells it) and round_narrow.
+func roundedMacros(round string) []string {
+	r := func(op string) string { return "(" + round + " (" + op + " (tgf_val x) (tgf_val y)))" }
+	return []string{
+		"(define-fun " + round + "_add ((x TgF) (y TgF)) TgF (tgf_add x y " + r("+") + "))",
+		"(define-fun " + round + "_sub ((x TgF) (y TgF)) TgF (tgf_add x (tgf_neg y) " + r("-") + "))",
+		"(define-fun " + round + "_mul ((x TgF) (y TgF)) TgF (tgf_mul x y " + r("*") + "))",
+		"(define-fun " + round + "_div ((x TgF) (y TgF) (dz Bool)) TgF (tgf_div x y " + r("/") + " dz))",
+		"(define-fun " + round + "_narrow ((x TgF)) TgF (tgf_narrow x (" + round + " (tgf_val x))))",
+	}
+}
+
 // floatSMTApp spells a float operator application.
 func (a *App) floatSMT() string {
 	arg := func(i int) string { return a.Args[i].SMT() }
@@ -429,21 +451,19 @@ func (a *App) floatSMT() string {
 		if w == nil {
 			return arg(0) // to_float of an f32: the same value
 		}
-		r := "(" + w.round + " " + roundArg(a) + ")"
+		// Through the macros of roundedOps, which name each operand once:
+		// spelled out, an operand is also inside the rounding's argument,
+		// and the text doubled with each level of an expression.
 		switch a.Op {
-		case "f+":
-			return fmt.Sprintf("(tgf_add %s %s %s)", arg(0), arg(1), r)
-		case "f-":
-			return fmt.Sprintf("(tgf_add %s (tgf_neg %s) %s)", arg(0), arg(1), r)
-		case "f*":
-			return fmt.Sprintf("(tgf_mul %s %s %s)", arg(0), arg(1), r)
+		case "f+", "f-", "f*":
+			return fmt.Sprintf("(%s_%s %s %s)", w.round, roundedOps[a.Op], arg(0), arg(1))
 		case "f/":
-			return fmt.Sprintf("(tgf_div %s %s %s %s)", arg(0), arg(1), r, arg(2))
+			return fmt.Sprintf("(%s_div %s %s %s)", w.round, arg(0), arg(1), arg(2))
 		}
 		if a.Args[0].Sort() == SInt {
-			return r
+			return "(" + w.round + " " + roundArg(a) + ")"
 		}
-		return fmt.Sprintf("(tgf_narrow %s %s)", arg(0), r) // to_f32 of a float
+		return fmt.Sprintf("(%s_narrow %s)", w.round, arg(0)) // to_f32 of a float
 	case "fneg":
 		return "(tgf_neg " + arg(0) + ")"
 	case "sqrt":
@@ -579,7 +599,8 @@ const roundLimit = 24
 // floatSupport lists what a query over ts (and its free variables vars)
 // needs for floats: the prelude, and the facts about each rounding and
 // sqrt application and each float variable, per width (doubles and
-// f32s round with different functions and bounds).
+// f32s round with different functions and bounds). The last of ts is the
+// goal, the others are known.
 func floatSupport(ts []Term, vars map[string]*Var) (decls, facts []string) {
 	uses, uses32 := false, false
 	reals := false // the query speaks of exact values (real.go)
@@ -699,6 +720,8 @@ func floatSupport(ts []Term, vars map[string]*Var) (decls, facts []string) {
 	for _, w := range []*fwidth{width64, width32} {
 		facts = append(facts, ws[w].facts(w, isNum, reals)...)
 	}
+	last := len(ts) - 1 // interval.go
+	facts = append(facts, intervalFacts(ts[:last], ts[last], reals, anys)...)
 	return decls, facts
 }
 

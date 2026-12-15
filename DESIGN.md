@@ -2005,6 +2005,42 @@ other factor, and no bound relative to the result would follow.
 `TestSumErrorIsRelative` samples the fact for both widths. Queries
 without reals are unchanged.
 
+**Interval facts.** Those facts are per rounding, and an error bound over
+a formula is their sum over a nonlinear problem: Z3 ran out of time on
+the error of `a * b * c`, of a sum of eight, of a 2D orientation and of a
+3x3 determinant, and did not prove `is_finite(a * b * c)` for factors in
+-100..100 (the product of two unknowns gets range facts only, above).
+When the inputs have constant bounds, the answer is arithmetic the
+checker can do itself. `static/interval.go` walks each float expression
+of a query, takes bounds for its inputs from the facts and from the
+negated goal (comparisons with constants, `fabs`, the `if x < 0.0 { -x }
+else { x }` spelling, `let` definitions), and computes with exact
+rationals an interval of doubles for the result and a constant bound on
+its distance from the exact formula: rounding is monotone, so the ends of
+the exact interval rounded give the result's interval; the error of a
+product is `|x| e_y + |y| e_x + e_x e_y` plus its own rounding; a
+quotient's denominator is kept as a factor (`|v * D - N| <= c`), which is
+also how a contract has to state it without division. The query gets
+"bounds ==> finite and in [lo, hi]", and with reals "bounds ==> error at
+most c". The bounds are premises of each fact, so finding them is a
+heuristic that can only miss: a wrong guess leaves a fact that never
+applies. What is trusted is the arithmetic, and `TestIntervalFactsHold`
+samples it against hardware doubles and f32s (subnormals and the ends of
+the bounds included); it fails when the error carried from the operands,
+that of the rounding itself or that of a quotient is made smaller.
+Facts are limited to 64 expressions a query, error bounds to expressions
+of 48 operations. The bound is the worst case: a goal relative to the
+computed value (`std/predicates_float`) still needs its lemmas.
+
+The same change spells each rounded operation as a macro
+(`tgf_round_mul x y`, defined in the prelude as `tgf_mul x y (tgf_round
+(* (tgf_val x) (tgf_val y)))`). Spelled out, each operand appeared twice,
+once as the operand and once inside the rounding's argument, so the text
+of a query doubled with each level of an expression: a Horner polynomial
+of degree 8 was a 730 MB query. Z3 shares the expanded terms, so the
+macro changes nothing it sees. Uncached, the examples, apps and std went
+from 101 s to 86 s, mostly in the matrix and quaternion files.
+
 **f32.** `f32` (C `float`, IEEE binary32) reuses the datatype model
 rather than adding one: its values are the same `TgF` values, of a
 static sort of their own (`SF32`) so that the checker keeps the widths

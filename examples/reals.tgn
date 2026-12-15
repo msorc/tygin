@@ -40,6 +40,27 @@ fn angle_side(ax: float, ay: float, bx: float, by: float) -> (s: int)
   }
 }
 
+// With constant bounds on the inputs, the checker works out the error
+// of a whole formula itself: no function per operation is needed.
+spec fn unit(x: float) -> bool = -1.0 <= x && x <= 1.0
+
+fn poly(x: float) -> (p: float)
+  requires unit(x)
+  ensures is_finite(p) && near(real(p), ((0.125 * real(x) - 0.5) * real(x) + 0.25) * real(x) + 1.0, 1.0e-15)
+= ((0.125 * x - 0.5) * x + 0.25) * x + 1.0
+
+// The determinant of a 3x3 matrix by its rows, to 1e-14.
+fn det3(a: float, b: float, c: float, d: float, e: float, f: float, g: float, h: float, i: float) -> (r: float)
+  requires unit(a) && unit(b) && unit(c) && unit(d) && unit(e) && unit(f) && unit(g) && unit(h) && unit(i)
+  ensures is_finite(r) && near(real(r), real(a) * (real(e) * real(i) - real(f) * real(h)) - real(b) * (real(d) * real(i) - real(f) * real(g)) + real(c) * (real(d) * real(h) - real(e) * real(g)), 1.0e-14)
+= a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g)
+
+// A quotient is stated without '/': m * w is near a + b.
+fn mean2(a: float, b: float, w: float) -> (m: float)
+  requires unit(a) && unit(b) && 1.0 <= w && w <= 4.0
+  ensures is_finite(m) && near(real(m) * real(w), real(a) + real(b), 1.0e-14)
+= (a + b) / w
+
 // A float literal beside a real is the number the float holds, which for
 // 0.1 is not one tenth, and the sum of two floats is rounded.
 fn literals() {
@@ -60,11 +81,15 @@ test fn answers() {
   expect_eq(angle_side(1.0, 0.0, 1.0, 1.0), 1);
   expect_eq(angle_side(1.0, 0.0, -1.0, 1.0), -1);
   expect_eq(angle_side(1.0, 0.0, 0.0, 1.0), 0);
+  expect_eq(poly(0.0), 1.0);
+  expect_eq(det3(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0), 1.0);
+  expect_eq(mean2(0.5, 0.25, 2.0), 0.375);
 }
 
 fn main() {
   literals();
-  println(dot(1.5, 2.0, 4.0, 0.25));         // 6.5
-  println(angle_side(3.0, 4.0, 4.0, -2.9));  // 1
-  println(angle_side(3.0, 4.0, 4.0, -3.0));  // 0
+  println(dot(1.5, 2.0, 4.0, 0.25));                           // 6.5
+  println(angle_side(3.0, 4.0, 4.0, -2.9));                    // 1
+  println(angle_side(3.0, 4.0, 4.0, -3.0));                    // 0
+  println(det3(1.0, 0.0, 0.0, 0.0, 0.5, 0.0, 0.0, 0.0, 1.0));  // 0.5
 }

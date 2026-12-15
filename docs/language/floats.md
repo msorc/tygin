@@ -120,7 +120,9 @@ the C code computes:
   1.0`, and `to_float(i) + 1.0 == to_float(i + 1)` for `0 <= i <= 1000`,
   but `x / 2.0 < x` is not proved for `x > 0.0` (it is false for `inf`).
   To state how large a rounding error is, see [exact
-  values](#exact-values-real).
+  values](#exact-values-real). With constant bounds on every input, a
+  whole expression is known to be finite and within a range
+  ([bounded inputs](#bounded-inputs)).
 - **A difference of two different numbers is not 0**: for finite `a` and
   `b` of one width, `a - b == 0.0` exactly when `a == b` ([gradual
   underflow](https://en.wikipedia.org/wiki/Subnormal_number): the
@@ -293,13 +295,65 @@ fn main() {
   for f32); for `*` and `/`, within that plus `2^-1074` (`2^-149`), the
   step between the smallest floats. These hold whenever the operands and
   the result are finite.
+- **Whole formulas over bounded inputs** get their error worked out:
+  [below](#bounded-inputs).
 
-Some advice for larger error bounds, which are nonlinear and can exhaust
-the solver: put each rounded operation in a small function whose `ensures`
-states its error (like `product`), so callers see one fact per operation;
-state errors as a multiple of the *computed* value, which the program can
-use; add errors up in lemmas over reals alone; and give a large formula a
-name with an [`opaque spec fn`](specs.md#opaque-spec-fns).
+### Bounded inputs
+
+When every input of a float expression has a constant lower and upper
+bound, the checker computes, in exact arithmetic, an interval for the
+result and how far it can be from the exact value of the formula. A
+polynomial, a determinant or a dot product then needs no step-by-step
+proof:
+
+```tygin
+spec fn near(r: real, x: real, e: real) -> bool = -e <= r - x && r - x <= e
+spec fn unit(x: float) -> bool = -1.0 <= x && x <= 1.0
+
+fn orient(ax: float, ay: float, bx: float, by: float, cx: float, cy: float) -> (d: float)
+  requires unit(ax) && unit(ay) && unit(bx) && unit(by) && unit(cx) && unit(cy)
+  ensures is_finite(d) && near(real(d), (real(bx) - real(ax)) * (real(cy) - real(ay)) - (real(by) - real(ay)) * (real(cx) - real(ax)), 1.0e-14)
+= (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+
+// Not near 1/w as a real (reals have no '/'): m * w is near a + b.
+fn mean2(a: float, b: float, w: float) -> (m: float)
+  requires unit(a) && unit(b) && 1.0 <= w && w <= 4.0
+  ensures is_finite(m) && near(real(m) * real(w), real(a) + real(b), 1.0e-14)
+= (a + b) / w
+
+fn main() {
+  println(orient(0.0, 0.0, 1.0, 0.0, 0.0, 1.0));  // 1.0
+  println(mean2(0.5, 0.25, 2.0));                 // 0.375
+}
+```
+
+Without reals in the goal the same intervals still say that a result is
+finite and within its range: `is_finite(a * b * c)` for factors in
+`-100.0..100.0`, or `x * x <= 1.0` for `x` in `-1.0..1.0`.
+
+- **Where the bounds come from**: `requires`, conditions of an enclosing
+  `if`, earlier `assert`s, and the goal's own premises, for floats as
+  `lo <= x && x <= hi` (also through a spec fn like `unit`) or `fabs(x)
+  <= c`, as `abs(real(x)) <= c` with a spec fn `abs` spelled `if x < 0.0
+  { -x } else { x }` beside `is_finite(x)` (the real of an infinity is
+  any number), and for ints converted with `to_float(i)`. A `let` keeps what is known of its value. A bound that
+  is not a constant, or is stated only inside a `forall` (`a[k]` of an
+  array), does not count.
+- **Every input needs both bounds**; a divisor's bounds must exclude 0.
+- **The error is a constant**, from the worst case of the inputs. A bound
+  relative to the result (`1.12e-16 * abs(real(p))`, as in
+  `std/predicates_float`) still takes the advice below, and so does a
+  goal tighter than the worst case: the checker then gives a
+  counterexample or runs out of time.
+- **A division** is stated multiplied out, `m * w` against the exact
+  numerator; the error then grows with the largest divisor.
+
+For other error bounds, which are nonlinear and can exhaust the solver:
+put each rounded operation in a small function whose `ensures` states its
+error (like `product`), so callers see one fact per operation; state
+errors as a multiple of the *computed* value, which the program can use;
+add errors up in lemmas over reals alone; and give a large formula a name
+with an [`opaque spec fn`](specs.md#opaque-spec-fns).
 `examples/reals.tgn` has more.
 
 ## Float fields and payloads

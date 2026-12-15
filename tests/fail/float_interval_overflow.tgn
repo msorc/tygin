@@ -1,0 +1,7 @@
+// expect: counterexample: a =
+// The bounds allow a product beyond the largest double: no fact says it
+// is finite.
+fn volume(a: float, b: float, c: float) -> (v: float)
+  requires -1.0e306 <= a && a <= 1.0e306 && -100.0 <= b && b <= 100.0 && -100.0 <= c && c <= 100.0
+  ensures is_finite(v)
+= a * b * c

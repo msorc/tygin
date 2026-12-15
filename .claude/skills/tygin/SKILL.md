@@ -121,7 +121,11 @@ find them with `tygin check -stability 5 prog.tgn`.
   (`0.0 <= x && x < 10.0` gives an index in `0..9`), and for finite
   floats `a != b` gives `a - b != 0.0`; in proofs `real(x)` is the exact
   value (`+ - *`, no `/`, never rounded), so `real(a * b) - real(a) *
-  real(b)` is a rounding error to bound; spec fns and lemmas take
+  real(b)` is a rounding error to bound (with constant bounds on every
+  input, `-1.0 <= x && x <= 1.0`, the checker proves a whole formula's
+  finiteness, range and error itself: `ensures near(real(r), real(a) *
+  real(b) * real(c), 1.0e-12)`; a quotient is stated multiplied out,
+  `real(m) * real(w)` near the numerator); spec fns and lemmas take
   `float`, `f32` and `real` parameters; floats themselves
   are never indices, lengths or measures. Float fields and payloads
   carry their values (`ensures r.x == a.x + b.x`, `old(p.x)`, record

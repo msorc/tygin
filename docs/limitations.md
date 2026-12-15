@@ -84,7 +84,10 @@ See [Integers](language/overflow.md) and [Floats](language/floats.md).
   a rounding the hardware would not do. A product of two unknown floats
   gets only range facts (no error bound) unless the goal or a fact in
   scope mentions a `real`, and long chains of such
-  products can still run into the solver's timeout. The sign of a zero
+  products can still run into the solver's timeout, unless every input
+  has constant bounds ([bounded
+  inputs](language/floats.md#bounded-inputs): bounds inside a `forall`
+  do not count, and the error is the worst case of the inputs). The sign of a zero
   is not modelled: `x / 0.0` with the zero written there has the sign of
   `x`, but a zero reached through a name (`1.0 / z`) gives an infinity
   of unknown sign, and `0.0` and `-0.0` are one value to
@@ -100,7 +103,8 @@ See [Integers](language/overflow.md) and [Floats](language/floats.md).
   (an exact difference, the largest float) take a lemma with a parameter.
   [Reals](language/floats.md#exact-values-real) have no division, no
   `sqrt` and no arrays, and error bounds over long formulas need to be
-  split into lemmas by hand. `std/map` with `float` or `f32` keys and
+  split into lemmas by hand where the inputs are not bounded by
+  constants or the bound is relative to the result. `std/map` with `float` or `f32` keys and
   `std/set` with float elements do not verify: NaN has no place in an
   order (float values are fine, and a float cannot be a `std/hashmap`
   key).

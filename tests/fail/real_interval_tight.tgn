@@ -1,0 +1,9 @@
+// expect: counterexample: a =
+// Bounded inputs give the error of the whole product, but 1e-20 is less
+// than what three factors near 100 can round by.
+spec fn near(r: real, x: real, e: real) -> bool = -e <= r - x && r - x <= e
+
+fn volume(a: float, b: float, c: float) -> (v: float)
+  requires -100.0 <= a && a <= 100.0 && -100.0 <= b && b <= 100.0 && -100.0 <= c && c <= 100.0
+  ensures near(real(v), real(a) * real(b) * real(c), 1.0e-20)
+= a * b * c
