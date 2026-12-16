@@ -14,7 +14,7 @@ the work that is planned.
   constant's value, not its name. There is no global variable.
 - **Tuples** ([Records](language/records.md)) cannot be borrowed (`&(..)`,
   or a `&` part: a tuple is not a place, and there is no borrowed
-  `let (..)`), compared, printed, captured by closures, or be fields,
+  `let (..)`), compared, printed, or be fields,
   payloads, array elements, channel messages or type arguments. A tuple
   `var` changes only as a whole (no `t.0 = v`), `t.0` reads only copyable
   parts at run time, part paths go two levels deep at most (`t.0.1`;
@@ -333,7 +333,8 @@ See [Generics](language/generics.md), [Traits](language/traits.md) and
   proves termination modulo the values called. A result fn type with
   clauses needs parentheses: `-> (fn(int) -> int ensures result > 0)`.
 - **Closures**: a copyable `fn` closure captures at most four word-sized
-  copyable values; anything more makes it an `own fn`. Nothing is known
+  copyable values (a tuple of them counts one per part); anything more
+  makes it an `own fn`. Nothing is known
   about a closure's state at a call, and a closure with state takes no
   `own fn`/`once fn`/`dyn` parameters (no reentry). Closures cannot
   capture channel endpoints or borrowed values. A closure's own

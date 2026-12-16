@@ -337,7 +337,7 @@ error: the closure cannot capture 'a': it is arr(int, _), which is linear, and t
   |
 4 |   let f: fn(int) -> int = |i| a[0] + i;
   |                               ^
-  = a copyable 'fn' holds at most 4 word-sized copies (ints, bools, floats, strs, enums without payloads)
+  = a copyable 'fn' holds at most 4 word-sized copies (ints, bools, floats, strs, enums without payloads; a tuple of them takes a word per part)
   = expect an 'own fn' (or a 'once fn') instead, which owns what it captures; or pass 'a' as a parameter of the closure
 ```
 
@@ -349,7 +349,7 @@ error: the closure cannot capture 'a': it is arr(int, _), which is linear, and t
 | `'count' cannot be assigned in the closure: it is not a 'var'` / `... a closure keeps changing copies only of ints, ...` / `... a copyable 'fn', whose copies would each change their own state` | An `own fn` keeps state only in captured scalar `var`s: declare it `var`, keep arrays read-only, expect an `own fn` |
 | `this closure keeps state between calls, so its parameter 'c' cannot hold a linear function value or a trait object` | A closure that changes what it captured could be reached again through such a parameter (`c.f(c)`) in the middle of a call: return the new state instead, or take plain `fn` values |
 | `the closure keeps 'buf' between calls, but this call leaves it used up` | A linear value the closure changes is its state: give it a new value (`buf = ...;`) before every return, `?` included |
-| `this closure captures 5 values (...), but a copyable 'fn' holds at most 4` | Expect an `own fn` instead, group them in a parameter or compute them inside |
+| `this closure captures 5 values (...), but a copyable 'fn' holds at most 4 words` | A tuple counts one word per part. Expect an `own fn` instead, group them in a parameter or compute them inside |
 | `function value 'f' (own fn(int) -> int) is never used up` | A closure that captured linear values owns them: `free(f)` when done (a `once fn` is used up by its call) |
 | `cannot write into this array: 'a' is captured by an 'own fn' closure, which only reads it` | An `own fn` is called many times and keeps `a` for each call; return the new values instead, or make it a `once fn` |
 | `cannot free borrowed array 'a'` with `'a' is captured by an 'own fn' closure` | Only a `once fn` may use up what it captured: `let f: once fn() -> int = \|\| { ...; free(a); ... };` |

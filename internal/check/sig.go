@@ -1128,6 +1128,7 @@ func (c *checker) elabParam(s *Sig, d *syntax.FnDecl, p syntax.Param, names map[
 		names[p.Name] = sym{arrLen: n, arrData: data, opaque: data == nil, rows: rows, grid: grid}
 	case *syntax.TNamed:
 		name := p.Name
+		var bares []*static.Var
 		nt := c.namedType(t, look, implicit, func(display string, sort static.Sort) *static.Var {
 			if v := tagOf[name]; v != nil {
 				delete(tagOf, name) // the tag; payload indices come after it
@@ -1147,8 +1148,19 @@ func (c *checker) elabParam(s *Sig, d *syntax.FnDecl, p syntax.Param, names map[
 			}
 			v := c.freshVar(display, sort) // an unnamed universal index
 			s.Statics = append(s.Statics, v)
+			bares = append(bares, v)
 			return v
 		})
+		if _, ok := nt.(TyRec); ok {
+			// A record's unwritten indices are shown through the
+			// parameter (a.x, b.x), not as the bare index name, which
+			// every parameter of the type shares.
+			for _, v := range bares {
+				if !strings.Contains(v.Display, ".") && !strings.HasPrefix(v.Display, "len(") {
+					v.Display = subDisplay(name, v.Display)
+				}
+			}
+		}
 		c.namePayloads(nt, name, nil)
 		switch nt := nt.(type) {
 		case TyRec:

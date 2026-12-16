@@ -1095,7 +1095,8 @@ The representation decides what can be captured. A value is
 `{code, env[4]}` in C: the environment is four 64-bit words inline in
 the value, so a copyable closure (`fn`) may capture at most four values
 that fit in a word (ints, bools, floats, `str`s, enums without
-payloads). Copying the value copies the captures; nothing is allocated
+payloads); a tuple of such values counts one word per part, and cgen
+places each capture at the word after the previous one's size. Copying the value copies the captures; nothing is allocated
 or freed, and plain function values use the same struct (their thunk
 ignores `env`). In C every call through a value passes a pointer to the
 value first and casts `code` to the real type, so struct ordering never

@@ -674,7 +674,8 @@ the file's line). See
   function type, `own fn`/`once fn` too, wins over a method; a name that
   is both is an error). A closure
   with at most four small copyable captures (ints, bools, floats, strs,
-  payload-free enums) is a copyable `fn`. One that captures an array,
+  payload-free enums; a tuple of them counts one per part) is a
+  copyable `fn`. One that captures an array,
   record, text, list, function value or more is *linear*: an `own
   fn(int) -> int` (the values move in at the closure; its body reads
   them, or changes them as its state; call it any number of times, pass it as `&own fn(..)`,

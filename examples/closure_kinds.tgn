@@ -10,6 +10,10 @@
 // expected, and an 'own fn' where a 'once fn' is: each direction only
 // takes uses away. Function types are type arguments like any plain
 // type: option[fn() -> int], vec[own fn(int) -> int].
+//
+// A tuple of copyable word-sized values is captured like its parts, a
+// word each, so a closure over one stays a plain 'fn'; a tuple with a
+// linear part moves into an 'own fn'.
 import "std/vec"
 
 enum oops { TooBig(at: int) }
@@ -36,6 +40,10 @@ fn total(f: own fn(int) -> int) -> int {
 }
 
 fn finish(job: once fn() -> int) -> int = job()
+
+fn apply(f: fn(int) -> int, x: int) -> int = f(x)
+
+fn make_row() -> (arr(int, 3), int) = (arr_new(3, 4), 2)
 
 fn pick(b: bool) -> option[fn(int) -> int] = if b {
   Some(|x: int| if -1000 <= x && x <= 1000 { x * 3 } else { 0 })
@@ -103,6 +111,19 @@ fn main() {
   let a = arr_new(3, 5);
   let g: own fn() -> int = || a[0] + len(a);
   println(finish(g));  // an 'own fn' used up as a 'once fn'
+
+  // Tuples: (3, true) takes two of the four words of a plain 'fn'.
+  let shift = (3, true);
+  let by = |x: int| if shift.1 && -1000 <= x && x <= 1000 {
+    x + shift.0
+  } else {
+    x
+  };
+  println(apply(by, 4));
+  println(apply(by, 5));  // 'by' is copyable: no free
+  let row = make_row();
+  let read_row: own fn() -> int = || row.1;  // the array moves in too
+  println(finish(read_row));
 
   // Function types as type arguments.
   println(apply_or(pick(true), 4));

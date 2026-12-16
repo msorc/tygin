@@ -18,7 +18,8 @@ import (
 // function of its own (tl_clo_N) that copies its captured values out of
 // self->env into locals and runs the body; building the closure copies
 // the current values of the captured locals into env. A copyable
-// closure ('fn') holds at most four word-sized captures inline, so it
+// closure ('fn') holds at most four words of captures inline (a tuple
+// of word-sized parts takes a word per part, at most), so it
 // owns nothing and is copied like any other function value.
 //
 // A linear closure ('own fn', 'once fn') keeps its captures in a heap
@@ -155,7 +156,7 @@ func (g *gen) closure(e *syntax.ClosureE) string {
 		fmt.Fprintf(&b, "c_%d.env[0] = (uint64_t)(uintptr_t)ce_%d; ", n, n)
 	} else {
 		for i, c := range e.Captures {
-			fmt.Fprintf(&b, "{ %s cv = %s; __builtin_memcpy(&c_%d.env[%d], &cv, sizeof cv); } ", g.ctype(c.RT), g.lookup(c.Name), n, i)
+			fmt.Fprintf(&b, "{ %s cv = %s; __builtin_memcpy(&c_%d.env[%s], &cv, sizeof cv); } ", g.ctype(c.RT), g.lookup(c.Name), n, g.envWord(e.Captures, i))
 		}
 	}
 	fmt.Fprintf(&b, "c_%d; })", n)
@@ -178,7 +179,7 @@ func (g *gen) closure(e *syntax.ClosureE) string {
 		if heap {
 			fmt.Fprintf(&unpack, "%s %s = ce->c%d; ", g.ctype(c.RT), v, i)
 		} else {
-			fmt.Fprintf(&unpack, "%s %s; __builtin_memcpy(&%s, &self->env[%d], sizeof %s); ", g.ctype(c.RT), v, v, i, v)
+			fmt.Fprintf(&unpack, "%s %s; __builtin_memcpy(&%s, &self->env[%s], sizeof %s); ", g.ctype(c.RT), v, v, g.envWord(e.Captures, i), v)
 		}
 	}
 	if heap && e.Kind == "once" {
@@ -199,4 +200,19 @@ func (g *gen) closure(e *syntax.ClosureE) string {
 	}
 	g.env, g.loops = savedEnv, savedLoops
 	return b.String()
+}
+
+// envWord is the word of a copyable closure's inline environment where
+// capture i starts: each capture takes its size in words (a tuple of
+// word-sized parts up to one word per part; the checker keeps the total
+// within the four words of tl_fn.env).
+func (g *gen) envWord(cs []syntax.Capture, i int) string {
+	if i == 0 {
+		return "0"
+	}
+	var parts []string
+	for _, c := range cs[:i] {
+		parts = append(parts, fmt.Sprintf("(sizeof(%s) + 7) / 8", g.ctype(c.RT)))
+	}
+	return strings.Join(parts, " + ")
 }

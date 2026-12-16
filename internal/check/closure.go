@@ -426,8 +426,46 @@ func (c *checker) inlineCap(t Ty) bool {
 			}
 		}
 		return true
+	case TyTup:
+		// Its parts side by side, a word each.
+		for _, e := range t.Elems {
+			if !c.inlineCap(e) {
+				return false
+			}
+		}
+		return true
 	}
 	return false
+}
+
+// capWords is how many words of a copyable closure's inline
+// environment the captured values bs take (a tuple: one per part).
+func capWords(bs []*binding) int {
+	var words func(t Ty) int
+	words = func(t Ty) int {
+		if tt, ok := t.(TyTup); ok {
+			n := 0
+			for _, e := range tt.Elems {
+				n += words(e)
+			}
+			return n
+		}
+		return 1
+	}
+	n := 0
+	for _, b := range bs {
+		n += words(b.ty)
+	}
+	return n
+}
+
+// tupWords spells the words that w words of n captured values take,
+// when tuples (a word per part) make them more than n.
+func tupWords(w, n int) string {
+	if w == n {
+		return ""
+	}
+	return fmt.Sprintf(" in %d words (a tuple takes a word per part)", w)
 }
 
 // captureErr explains why the local ob cannot be captured (nil if it
@@ -461,7 +499,7 @@ func (cc *closureCtx) captureErr(fs *fstate, name string, ob *binding) *diag.Err
 		if err == nil {
 			err = diag.Errorf(pos, "the closure cannot capture '%s': it is %s, which is linear, and the expected type %s is a copyable 'fn'", name, shape(t), cc.ty.text)
 		}
-		return err.Note("a copyable 'fn' holds at most %d word-sized copies (ints, bools, floats, strs, enums without payloads)", maxCaptures).
+		return err.Note("a copyable 'fn' holds at most %d word-sized copies (ints, bools, floats, strs, enums without payloads; a tuple of them takes a word per part)", maxCaptures).
 			Note("expect an 'own fn' (or a 'once fn') instead, which owns what it captures; or pass '%s' as a parameter of the closure", name)
 	}
 	if isLinear(t) && ob.borrowed {
@@ -878,7 +916,7 @@ func (fs *fstate) checkClosure(e *syntax.ClosureE, t TyFn, cs *Sig, inferRet boo
 				kind = "own"
 			}
 		}
-		if len(cc.list) > maxCaptures {
+		if capWords(cc.list) > maxCaptures {
 			kind = "own"
 		}
 	}
@@ -887,12 +925,12 @@ func (fs *fstate) checkClosure(e *syntax.ClosureE, t TyFn, cs *Sig, inferRet boo
 			in.errs = append(in.errs, err)
 		}
 	}
-	if kind == "" && len(cc.list) > maxCaptures {
+	if w := capWords(cc.list); kind == "" && w > maxCaptures {
 		var names []string
 		for _, b := range cc.list {
 			names = append(names, "'"+b.name+"'")
 		}
-		in.errs = append(in.errs, diag.Errorf(e.Pos, "this closure captures %d values (%s), but a copyable 'fn' holds at most %d", len(cc.list), strings.Join(names, ", "), maxCaptures).
+		in.errs = append(in.errs, diag.Errorf(e.Pos, "this closure captures %d values (%s)%s, but a copyable 'fn' holds at most %d words", len(cc.list), strings.Join(names, ", "), tupWords(w, len(cc.list)), maxCaptures).
 			Note("compute fewer values before it (like 'let base = a * k + b;' to capture 'base' alone), pass some as parameters, or expect an 'own fn', which keeps any number on the heap"))
 	}
 	e.Kind = kind
@@ -1024,7 +1062,7 @@ func fnKindNote(got, want TyFn) string {
 		return "a 'once fn' is called at most once, so it fits no other kind; expect a 'once fn' there"
 	}
 	if got.kind() != "" && want.kind() == "" {
-		return "the value is linear: a closure that captures linear values, function values, enums with payloads or more than four values owns them; write the closure where the value is expected (it then gets that type and must fit it), or expect an 'own fn'"
+		return "the value is linear: a closure that captures linear values, function values, enums with payloads or more than four words of values owns them; write the closure where the value is expected (it then gets that type and must fit it), or expect an 'own fn'"
 	}
 	return fmt.Sprintf("a function value keeps its kind ('fn', 'own fn' or 'once fn'); write the closure where the value is expected, so it gets the type %s", want.text)
 }

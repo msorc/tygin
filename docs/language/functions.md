@@ -178,18 +178,22 @@ may be captured depends on the closure's kind:
 
 - a copyable `fn` keeps at most four values that fit in one machine
   word each: ints, `nat`s, bools, floats, `str`s and enums without
-  payloads. Anything else is rejected where a `fn` type is expected
-  ("the closure cannot capture 'a': it is arr(int, _), which is linear,
-  and the expected type fn(int) -> int is a copyable 'fn'"; a fifth
-  value: "this closure captures 5 values ..., but a copyable 'fn' holds
-  at most 4"). Compute what the closure needs first (`let n =
+  payloads. A tuple of such values (nested too) counts one per part:
+  `let t = (1, 2); let f = || t.0 + 1;` is a `fn`, and a tuple of three
+  leaves room for one more value. Anything else is rejected where a
+  `fn` type is expected ("the closure cannot capture 'a': it is
+  arr(int, _), which is linear, and the expected type fn(int) -> int is
+  a copyable 'fn'"; a fifth value: "this closure captures 5 values ...,
+  but a copyable 'fn' holds at most 4 words"). Compute what the closure needs first (`let n =
   len(a);`), or make the value a parameter of the closure.
 - an `own fn` or `once fn` keeps any number of values of any type but
   channel endpoints, on the heap: linear ones (arrays, texts, records,
-  lists, trait objects, files, linear function values) *move* into the
-  closure when it is built, so the local is used up there ("'a' was
-  already used up"); copyable ones (other function values, enums with
-  payloads too) are copied. A borrowed value (a `&` parameter or a part
+  lists, trait objects, files, linear function values, tuples with a
+  linear part) *move* into the closure when it is built, so the local is
+  used up there ("'a' was already used up"); copyable ones (other function values, enums with
+  payloads too) are copied. An `own fn` body reads the copyable parts
+  of a captured tuple (`p.1`); a `once fn` body takes it apart (`let
+  (a, k) = p;`). A borrowed value (a `&` parameter or a part
   of one) cannot be captured: the closure could outlive the borrow.
 
 A closure inside a closure captures through it. Top-level functions are

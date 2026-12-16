@@ -1,0 +1,8 @@
+// expect: this closure captures 2 values ('t', 'u') in 5 words (a tuple takes a word per part), but a copyable 'fn' holds at most 4 words
+fn apply(f: fn(int) -> int, x: int) -> int = f(x)
+
+fn main() {
+  let t = (1, 2, 3);
+  let u = (4, 5);
+  println(apply(|x: int| -> int { if 0 <= x && x < 10 { x + t.0 + u.0 } else { 0 } }, 1));
+}

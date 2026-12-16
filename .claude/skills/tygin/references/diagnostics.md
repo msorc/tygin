@@ -247,7 +247,7 @@ error: array index may be out of bounds
 | `lemmas and axioms cannot take function values` / `... function values exist only at run time` | Function values in erased code | Keep them in runtime code |
 | `'spawn' needs a named function, but 'f' is a function value` | `spawn f(x)` with a value | Spawn a named function that takes `f` and calls it |
 | `the closure cannot capture 'a': it is arr(int, _), which is linear, and the expected type fn(int) -> int is a copyable 'fn'` (also function values, enums with payloads) | A plain `fn` holds only small copies | Take an `own fn(int) -> int` (or `once fn`) instead, or `let n = len(a);` before the closure, or pass `a` as a parameter |
-| `this closure captures 5 values (...), but a copyable 'fn' holds at most 4` | Too many captured locals for a plain `fn` | Expect an `own fn`, or combine them first (`let base = a * k + b;`) |
+| `this closure captures 5 values (...), but a copyable 'fn' holds at most 4 words` | Too many captured locals for a plain `fn` (a tuple counts one word per part) | Expect an `own fn`, or combine them first (`let base = a * k + b;`) |
 | `function value 'f' (own fn(int) -> int) is never used up` | The closure owns captured linear values | `free(f)` after the last call |
 | `cannot write into this array: 'a' is captured by an 'own fn' closure, which only reads it` / `cannot free borrowed array 'a'` (captured) | An `own fn` body changes or frees a capture | Return new values instead; to use it up, make it a `once fn` (`let f: once fn() -> int = \|\| ...`) |
 | `the 'once fn' closure owns the array 'a' it captured, but does not use it up` | A `once fn` body leaves a capture alive | `free(a)` (or return/pass it on) in the body |

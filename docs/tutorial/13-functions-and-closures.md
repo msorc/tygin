@@ -176,7 +176,8 @@ known about the value there is known in the body. That is why
 `0 <= pct && pct <= 100` from the `requires`. The rules:
 
 - A plain `fn` closure keeps small copyable values: ints, bools,
-  floats, strs and enums without payloads, at most four.
+  floats, strs and enums without payloads, at most four. A tuple of
+  them counts one per part: `(x, y)` takes two of the four.
 - Capturing anything else (an array, a text, a record, a list, another
   function value, an enum with payloads, a fifth value) makes the
   closure *linear*: an `own fn` ([below](#closures-that-own-their-captures)).
@@ -368,7 +369,7 @@ error: the closure cannot capture 'a': it is arr(int, _), which is linear, and t
    |
 29 |   let get: fn(i: int) -> int = |i| a[i];
    |                                    ^
-  = a copyable 'fn' holds at most 4 word-sized copies (ints, bools, floats, strs, enums without payloads)
+  = a copyable 'fn' holds at most 4 word-sized copies (ints, bools, floats, strs, enums without payloads; a tuple of them takes a word per part)
   = expect an 'own fn' (or a 'once fn') instead, which owns what it captures; or pass 'a' as a parameter of the closure
 ```
 
