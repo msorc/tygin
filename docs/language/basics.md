@@ -136,7 +136,13 @@ and the C code are those of the plain call, and it works in contracts and
 invariants too (`ensures result == a.all_below(n, m)`). `tygin fmt`
 keeps the call as written.
 
-Which call `x.f(args)` is depends on the name `f` alone:
+Which call `x.f(args)` is depends on the names alone:
+
+- when `x` is a type parameter of the enclosing function or impl, or
+  `Self` in a trait or an impl of one, `T.f(args)` is the
+  [static trait method](traits.md#static-methods) call `f[Self =
+  T](args)` (`T.zero()`); no value may be named like a type parameter
+  of its function, so this never means anything else;
 
 - when some record declares a field `f` holding a
   [function value](functions.md#records-enums-and-vars), it calls that

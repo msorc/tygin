@@ -1,0 +1,10 @@
+// expect: 'T' is a type parameter of 'make', so it cannot name a value here
+trait Default {
+  fn default() -> Self
+}
+fn make[T: Default](n: int) -> T {
+  let T = n;
+  T.default()
+}
+fn main() {
+}

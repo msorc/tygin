@@ -1,0 +1,8 @@
+// expect: 'T.helper(...)' calls a trait method on the type 'T', but 'helper' is not a method of a trait
+fn helper() -> int = 1
+fn make[T: type](x: T) -> T {
+  let y = T.helper();
+  x
+}
+fn main() {
+}

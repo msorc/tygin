@@ -1,0 +1,10 @@
+// expect: the impl of 'from_int' may require more than trait 'FromInt' allows
+trait FromInt {
+  fn from_int(x: int) -> Self requires x >= 0
+}
+impl FromInt for int {
+  fn from_int(x: int) -> int requires x >= 1 = x
+}
+fn main() {
+  println(from_int[Self = int](3));
+}

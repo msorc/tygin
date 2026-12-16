@@ -1,0 +1,45 @@
+// std/default: the Default trait ('fn default() -> Self', a static
+// method) with impls for int, bool, float, str, text, unit, option[T]
+// and vec[T], and arr_default(n), an array of n default values.
+
+import "std/default"
+
+type point {
+  x: int,
+  y: int,
+}
+
+impl point {
+  fn point_new(x: int, y: int) -> point = point { x: x, y: y }
+}
+
+// A record gets a default by an impl of its own.
+impl Default for point {
+  fn default() -> point = point_new(0, 0)
+}
+
+// One function for every type with a default.
+fn start[T: Default]() -> T = T.default()
+
+fn show(p: &point) {
+  println(f"({p.x}, {p.y})");
+}
+
+fn main() {
+  let n: int = default();
+  assert n == 0;  // the int impl's contract: int(0)
+  let ok = default[Self = bool]();
+  assert !ok;
+  let p: point = start();
+  show(p);
+  free(p);
+  let t: text = default();  // the empty text
+  println(len(t));
+  free(t);
+  let v: vec[int] = default();
+  println(vec_len(v));
+  free(v);
+  let zs = arr_default[T = float](4);
+  println(zs[3]);
+  free(zs);
+}

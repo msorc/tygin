@@ -189,8 +189,9 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 		implFor: map[string]syntax.TypeExpr{}, implSpec: map[string]*Sig{}, genImpls: map[string][]*genImpl{},
 		defaultCopies: map[string]string{}, dynLayouts: map[string][]dynEntry{}}
 	var errs []*diag.Error
-	c.fnFields, c.fields = desugarMethods(prog), fieldNames(prog, false) // method.go: x.f(a) becomes f(x, a)
-	if err := addTextPrelude(prog); err != nil {                         // text.go: line, opened, maybe_int, result, option
+	c.fnFields, errs = desugarMethods(prog) // method.go: x.f(a) becomes f(x, a), T.m(a) m[Self = T](a)
+	c.fields = fieldNames(prog, false)
+	if err := addTextPrelude(prog); err != nil { // text.go: line, opened, maybe_int, result, option
 		return []*diag.Error{err}
 	}
 	guard := func(f func()) {
@@ -547,6 +548,9 @@ type fstate struct {
 	// wantParts are the expectations of a tuple's parts, where a tuple
 	// is expected (expect).
 	wantParts []expect
+	// wantArg is the expected type as a type argument (nil: unknown),
+	// so a static trait method's Self can come from it (expect.arg).
+	wantArg syntax.TypeExpr
 	// spawning is set while the call of a 'spawn' statement is checked.
 	spawning bool
 	// spawnCall is the call of a 'spawn f(x)' expression while it is

@@ -1,0 +1,62 @@
+// Default values. A type has a default when it has an 'impl Default
+// for T': a value to start from, for filling arrays (arr_default),
+// initial accumulators and the like. 'default' is a static trait
+// method: it takes no value, so a call names the type, by an argument
+// 'default[Self = int]()', by the type the result is expected to have
+// ('let z: int = default();', a parameter, a field, a function's
+// result), or in a generic as 'T.default()'. Impls for int, bool,
+// float, str, text, unit, option[T] and vec[T] are here; write your
+// own for an enum or a record:
+//
+//   impl Default for point {
+//     fn default() -> point = point_new(0, 0)
+//   }
+//
+// At a concrete type a call knows that impl's contract
+// ('default[Self = int]()' is 0); in a generic only that it is a T.
+
+import "std/vec"
+
+trait Default {
+  fn default() -> Self
+}
+
+impl Default for int {
+  fn default() -> int(0) = 0
+}
+
+impl Default for bool {
+  fn default() -> bool(false) = false
+}
+
+impl Default for float {
+  fn default() -> float ensures result == 0.0 = 0.0
+}
+
+impl Default for str {
+  fn default() -> str = ""
+}
+
+// The empty text.
+impl Default for text {
+  fn default() -> text(0) = text_of("")
+}
+
+impl Default for unit {
+  fn default() -> unit = ()
+}
+
+// None, whatever the payload type.
+impl[T: type] Default for option[T] {
+  fn default() -> option[T] = None
+}
+
+// The empty vector.
+impl[T: type] Default for vec[T] {
+  fn default() -> vec[T](0, 8) = vec_empty[T = T]()
+}
+
+// arr_default(n) is an array of n default values: arr_default[T =
+// int](3) is [0, 0, 0]. Its contents are not stated (a contract cannot
+// call a trait method): fill with arr_new(n, x) where they must be known.
+fn arr_default[T: Default + Copy](n: nat) -> arr(T, n) = arr_new(n, T.default())

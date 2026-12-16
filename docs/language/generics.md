@@ -173,6 +173,15 @@ at all: its values may be linear, so each must be used exactly once
 (returned, passed on or dropped with `free`), and it cannot be compared
 or printed.
 
+A generic makes a `T` it was not given with a
+[static trait method](traits.md#static-methods): `T.zero()` (the call
+`zero[Self = T]()`) for `T: Zero`, or `zero()` where a `T` is expected
+(`var s: T = zero();`). The trait's clauses about `T` values (`ensures
+result == 0`) are left out of the declaration's own check, like every
+clause about `T` values, and hold in each instance through the impl's
+own contract. A local cannot be named like a type parameter of its
+function, so `T.zero()` always means the type.
+
 Each instance is still checked per type as well, so proofs that depend
 on the concrete type (indices through `T`, array contents for ints)
 work as before, and an error that the declaration's own check already
@@ -350,6 +359,11 @@ at another is dropped at the scalar, so a generic may state
   `arr(T, n)` or a function type mentioning `T` (`fn(T, T) -> bool`;
   such arguments are inferred last, see [Function values](functions.md#generics)).
   Two arguments that disagree are an error: "would be both int and bool".
+- A parameter that no argument gives and the result is (`-> T`, or
+  inside `option[T]` and other generic types) comes from the type the
+  call is expected to have: a `let`/`var` annotation, the function's
+  result, an argument for a parameter of known type, a field.
+  `fn start[T: Default]() -> T` is called as `let n: int = start();`.
 - A generic function, impl or lemma cannot call itself at ever larger
   types (`f(Some(x), n - 1)` in `f[T]`): every instance is compiled, so
   there would be no end of them, whatever the program does at run time.

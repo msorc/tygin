@@ -1,0 +1,14 @@
+// expect: method 'get' requires something of its Self value: a > k
+trait Sh {
+  fn get(a: &Self, k: int) -> int requires a > k
+}
+
+impl Sh for int {
+  fn get(a: &int, k: int) -> int requires a > k = k
+}
+
+fn main() {
+  let d = dyn Sh(5);
+  println(get(d, 30));
+  free(d);
+}

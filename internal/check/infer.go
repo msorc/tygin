@@ -24,15 +24,21 @@ func (fs *fstate) inferWant(e syntax.Expr, want string) Ty {
 // function type key) and, when the context gives them, its indices
 // (a result type, an annotation), so a constructor whose indices its
 // fields do not fix can take them from there. For a tuple, parts are
-// what its parts are expected to be.
+// what its parts are expected to be. arg is the expected type as a type
+// argument (index-free: int, a record, option[int], ...; nil when not
+// known), from which a call of a generic whose result is a bare type
+// parameter takes it: 'let z: int = default();' (widthsFromResult).
 type expect struct {
 	name  string
 	idx   []static.Term
 	parts []expect
+	arg   syntax.TypeExpr
 }
 
 // expected is the current expectation, for passing on to sub-results.
-func (fs *fstate) expected() expect { return expect{fs.want, fs.wantIdx, fs.wantParts} }
+func (fs *fstate) expected() expect {
+	return expect{fs.want, fs.wantIdx, fs.wantParts, fs.wantArg}
+}
 
 // inferExpect infers e where x is expected.
 func (fs *fstate) inferExpect(e syntax.Expr, x expect) Ty {
@@ -41,8 +47,8 @@ func (fs *fstate) inferExpect(e syntax.Expr, x expect) Ty {
 		return t // an operand of a declared operator (operators.go)
 	}
 	saved := fs.expected()
-	fs.want, fs.wantIdx, fs.wantParts = x.name, x.idx, x.parts
-	defer func() { fs.want, fs.wantIdx, fs.wantParts = saved.name, saved.idx, saved.parts }()
+	fs.want, fs.wantIdx, fs.wantParts, fs.wantArg = x.name, x.idx, x.parts, x.arg
+	defer func() { fs.want, fs.wantIdx, fs.wantParts, fs.wantArg = saved.name, saved.idx, saved.parts, saved.arg }()
 	t := fs.infer0(e)
 	if f, ok := t.(TyFn); ok && x.name != "" && x.name != f.key {
 		if w, ok := fs.c.wantFn(x.name); ok && fnConverts(f, w) {
@@ -56,7 +62,7 @@ func (fs *fstate) inferExpect(e syntax.Expr, x expect) Ty {
 // expectTy expects a value of type t. Indices mentioning a var in skip
 // (a result's existentials) are not passed on.
 func expectTy(t Ty, skip []*static.Var) expect {
-	x := expect{name: wantOf(t)}
+	x := expect{name: wantOf(t), arg: argOf(t)}
 	if tup, ok := t.(TyTup); ok {
 		for _, e := range tup.Elems {
 			x.parts = append(x.parts, expectTy(e, skip))
@@ -128,6 +134,9 @@ func (fs *fstate) annotWant(t *syntax.TypeExpr) string {
 // writes them all as static expressions over names in scope.
 func (fs *fstate) annotExpect(t *syntax.TypeExpr) (x expect) {
 	x.name = fs.annotWant(t)
+	if *t != nil {
+		x.arg = fs.c.annotArg(*t)
+	}
 	if x.name == "" {
 		return x
 	}

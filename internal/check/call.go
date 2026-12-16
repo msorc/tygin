@@ -309,10 +309,10 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 	borrowed := map[*binding]bool{}
 	before := copyConsumed(fs.consumed)
 	var places []argPlace // the borrowed arguments
-	argTy := func(i int, borrow, copyOK bool, want string) Ty {
+	argTy := func(i int, borrow, copyOK bool, want expect) Ty {
 		arg := e.Args[i]
 		if !borrow || copyOK && signedLiteral(arg) { // a literal has no place
-			return fs.inferWant(arg, want)
+			return fs.inferExpect(arg, want)
 		}
 		t := fs.borrowIn(arg, copyOK)
 		if v, parts := placePath(arg); v != nil {
@@ -434,7 +434,7 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 					}
 				}
 			}
-			tys[i] = argTy(i, borrow, false, wantOf(p.Ty))
+			tys[i] = argTy(i, borrow, false, expect{name: wantOf(p.Ty), arg: argOf(p.Ty)})
 		}
 	}
 	for _, pl := range places {

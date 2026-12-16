@@ -1,0 +1,13 @@
+// expect: trait 'Default' cannot be used as 'dyn Default': method 'default' takes no Self value
+trait Default {
+  fn default() -> Self
+  fn show(x: &Self) -> int
+}
+impl Default for int {
+  fn default() -> int = 0
+  fn show(x: &int) -> int = 1
+}
+fn main() {
+  let d = dyn Default(5);
+  free(d);
+}

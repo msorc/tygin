@@ -17,11 +17,10 @@ or becomes a general-purpose language that also verifies.
 
 ### E. Type system (design document first, then one at a time)
 
-1. Static trait methods (`fn zero() -> Self`).
-2. Associated types in traits.
-3. Structural `==` on records known to the checker (field by field for
+1. Associated types in traits.
+2. Structural `==` on records known to the checker (field by field for
    tracked fields).
-4. Tuples as fields, elements, messages and type arguments.
+3. Tuples as fields, elements, messages and type arguments.
 
 Not planned, by design (see DESIGN.md): implicit drops (use `defer`),
 method lookup by receiver type, preemptive tasks, shared mutable state

@@ -1,0 +1,9 @@
+// expect: method 'zero' of supertrait 'Zero' takes no Self value
+trait Zero {
+  fn zero() -> Self
+}
+trait Size: Zero {
+  fn size(x: &Self) -> int
+}
+fn total(s: &dyn Size) -> int = size(s)
+fn main() {}

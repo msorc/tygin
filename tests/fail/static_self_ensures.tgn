@@ -1,0 +1,9 @@
+// expect: the impl of 'zero' may not promise what trait 'Zero' does
+trait Zero {
+  fn zero() -> Self ensures result == 0
+}
+impl Zero for int {
+  fn zero() -> int = 1
+}
+fn main() {
+}

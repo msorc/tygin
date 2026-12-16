@@ -1,0 +1,10 @@
+// expect: cannot tell which type's 'default' to call
+trait Default {
+  fn default() -> Self
+}
+impl Default for int {
+  fn default() -> int = 0
+}
+fn main() {
+  println(default());
+}

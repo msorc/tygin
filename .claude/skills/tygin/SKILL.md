@@ -793,8 +793,8 @@ the file's line). See
   `requires in_order(a, n)` on a binary search takes a sorted array as it
   is; for floats only when `no_nan(old(a), n)`, no element a NaN).
 - **Traits** are bounds you define: `trait Shape { fn area(s: &Self) ->
-  int ensures result >= 0 }` (every method takes a `Self`; a method
-  with a body is a default, used by impls that leave it out),
+  int ensures result >= 0 }` (a method with a body is a default, used
+  by impls that leave it out),
   `impl Shape for rect { fn area(r: &rect(w, h)) -> int ensures result
   == w * h = r.w * r.h }` (one impl per type; it may require less and
   ensure more than the trait, never the reverse), then `fn total[T:
@@ -802,7 +802,19 @@ the file's line). See
   picks the impl from `x`'s type at compile time. A trait bound alone is
   not `Copy` (nor is `Eq`/`Ord`/`Show`): borrow (`&T`) or add `Copy`. `trait Sized2: Measure`
   makes Measure a supertrait (every impl's type needs both; `T: Sized2`
-  can call Measure's methods). `impl[T: Hash] Hash for option[T] { ... }`
+  can call Measure's methods). A *static method* takes no `Self` and
+  makes one: `trait Zero { fn zero() -> Self ensures result == 0 }`;
+  call it `zero[Self = int]()`, by the expected type (`let z: int =
+  zero();`, `var s: T = zero();`, a result or argument type), or in a
+  generic as `T.zero()` (T a type parameter or `Self`; a local may not
+  be named like a type parameter); `import "std/default"` gives
+  `Default` (`default()`) for int, bool, float, str, text, unit,
+  option, vec, and `arr_default[T = int](n)`. Contracts may speak about
+  `Self` values (`ensures result == 0`, `requires a + b < 100` over
+  `Self` params): each impl must refine them at its type (and restate a
+  `requires` it relies on), a bounded generic's own check drops them,
+  and each concrete instance proves them with the impl's contract.
+  `impl[T: Hash] Hash for option[T] { ... }`
   is a generic impl for every instance (impls may not overlap; the
   library already has this one, so option keys hash). Generic types take
   bounds too: `type map[K: Ord, V: Copy]`. For run-time dispatch (a
@@ -812,7 +824,8 @@ the file's line). See
   the mixed array is `arr(dyn Shape, n)`, built with `var a =
   arr_empty[T = dyn Shape](k);` and `a = arr_push(a, dyn Shape(x));`
   (`area(a[i])` borrows in place, `replace` swaps one out). The
-  trait must be object safe (each method takes `Self` once, first). See
+  trait must be object safe (each method takes `Self` once, first, and
+  no `requires` names it: no static methods). See
   [references/syntax.md](references/syntax.md#traits).
 - Contents are tracked for `int`, `bool`, `float`, `f32`, extern struct (`a[k].x`) and *simple enum* arrays
   (`enum Color { Red, Green }`: no payloads; contents are the tags, so

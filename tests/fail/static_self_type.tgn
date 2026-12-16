@@ -1,0 +1,8 @@
+// expect: in the contract of trait 'Zero' at Self = float, which the impl's 'zero' (line 6) must refine
+trait Zero {
+  fn zero() -> Self ensures result == 0
+}
+impl Zero for float {
+  fn zero() -> float = 0.0
+}
+fn main() {}

@@ -720,6 +720,9 @@ type Sig struct {
 	EnsPos []diag.Pos
 	// Dropped: some 'ensures' conjunct of this instance was dropped.
 	Dropped bool
+	// ReqDropped: some 'requires' conjunct of this instance was dropped
+	// (callers do not prove it; a dyn call must never meet one, dyn.go).
+	ReqDropped bool
 	// Slices are the bounds obligations of the slices a[i..j] in the
 	// 'requires' and 'ensures', proved at the start of the body
 	// (sigSlices, spec.go).

@@ -386,6 +386,11 @@ error: the impl of 'inv' may require more than trait 'Inv' allows
 | `the impl of 'pos' may not promise what trait 'Pos' does` | The impl's `ensures` must imply the trait's |
 | `the impl of trait 'Two' for 'int' is missing 'two'` | Every trait method needs an impl |
 | `trait 'Same' cannot be used as 'dyn Same': method 'same' takes Self again` | Only object-safe traits make trait objects (each method takes `Self` once, first): split the method off, or use a bound instead of `dyn` |
+| `trait 'Zero' cannot be used as 'dyn Zero': method 'zero' takes no Self value` (or `requires something of its Self value`) | A static method, or a `requires` about the packed value, cannot go through a table: keep such methods in a trait of their own, or use a bound instead of `dyn` |
+| `cannot tell which type's 'zero' to call` | A static method gets `Self` from the call: `zero[Self = int]()`, or give the result a type (`let z: int = zero();`) |
+| `'T' is a type parameter of 'f', so it cannot name a value here` | `T.m()` calls a static trait method on the type `T`: rename the value |
+| `'T.f(...)' calls a trait method on the type 'T', but 'f' is not a method of a trait` | `T.f()` is only for static trait methods: call `f(...)` directly |
+| `trait method 'count' never mentions Self; make it a function` | A trait method takes or makes a `Self`; one that does neither is an ordinary `fn` |
 | `type 'color' does not implement trait 'Shape', so it cannot be packed into 'dyn Shape'` | Add `impl Shape for color { ... }` |
 | `'match' cannot take apart a 'dyn Shape' value` | A trait object has only its trait's methods: call one, or add one to the trait |
 | `trait object 'd' (dyn Shape) is never freed` | `free(d)` (frees the packed value too), or pass it on |

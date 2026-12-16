@@ -1,0 +1,151 @@
+// Static trait methods: a method that takes no Self value and makes
+// one ('fn default() -> Self'). A call names the type, by an argument
+// 'default[Self = int]()', by the type its result is expected to have
+// ('let z: int = default();', a parameter, a function's result), or in
+// a generic as 'T.default()' (T a type parameter, or Self). Dispatch is
+// static, as for every trait method, and a call at a concrete type
+// knows that impl's own contract.
+//
+// The trait's contract may speak about Self values too ('ensures
+// result == 0'): every impl is held to it at its own type, and a
+// generic, which sees T as an unknown type, drops those clauses (each
+// concrete instance is checked again with the impl's contract).
+
+// A value to start from.
+trait Initial {
+  fn initial() -> Self
+}
+
+// The ends of a range; 'mid' has a default body.
+trait Bounded {
+  fn lo() -> Self
+  fn hi() -> Self
+  fn mid() -> Self = Self.lo()
+}
+
+// A constructor from a non-negative int.
+trait FromInt {
+  fn from_int(x: int) -> Self requires 0 <= x && x <= 1000000
+}
+
+// Numeric traits with contracts about Self values.
+trait Zero {
+  fn zero() -> Self ensures result == 0
+}
+
+trait Add {
+  fn add(a: Self, b: Self) -> Self
+    requires -1000000 <= a && a <= 1000000 && -1000000 <= b && b <= 1000000
+    ensures result == a + b
+}
+
+enum Level { Low, High }
+
+type money {
+  cents: int,
+}
+
+impl money {
+  fn money_of(c: int) -> money = money { cents: c }
+}
+
+impl Initial for int {
+  fn initial() -> int(0) = 0
+}
+
+impl Initial for Level {
+  fn initial() -> Level(Low) = Low
+}
+
+impl Initial for money {
+  fn initial() -> money = money_of(0)
+}
+
+// option[T] starts empty, whatever T is.
+impl[T: type] Initial for option[T] {
+  fn initial() -> option[T] = None
+}
+
+impl Bounded for int {
+  fn lo() -> int(1) = 1
+  fn hi() -> int(6) = 6
+}
+
+impl Bounded for Level {
+  fn lo() -> Level(Low) = Low
+  fn hi() -> Level(High) = High
+}
+
+impl FromInt for money {
+  fn from_int(x: int) -> money requires 0 <= x && x <= 1000000 =
+    money_of(x * 100)
+}
+
+impl Zero for int {
+  fn zero() -> int(0) = 0
+}
+
+impl Add for int {
+  fn add(a: int, b: int) -> int
+    requires -1000000 <= a && a <= 1000000 && -1000000 <= b && b <= 1000000
+    ensures result == a + b
+  = a + b
+}
+
+// A generic makes values of its T: 'T.initial()' is initial[Self = T]().
+fn fill[T: Initial + Copy](n: nat) -> arr(T, n) = arr_new(n, T.initial())
+
+// Self comes from the expected type: the 'var' annotation here, and
+// add's arguments carry T. Checked once at an unknown T, where the
+// clauses about T values (the elements' bounds, the invariant, add's
+// 'requires') are dropped, and again at each T it is used with: at int
+// they are ints, and add's 'requires' is proved for the impl.
+fn sum[T: Zero + Add + Copy](a: &arr(T, n)) -> T
+  requires n <= 100
+  requires forall k :: 0 <= k && k < n ==> -1000 <= a[k] && a[k] <= 1000
+{
+  var s: T = zero();
+  for i in 0..n invariant -1000 * i <= s && s <= 1000 * i {
+    s = add(s, a[i]);
+  }
+  s
+}
+
+// The result type also gives Self.
+fn top[T: Bounded]() -> T = hi()
+
+fn level_text(l: Level) -> str = match l { Low => "low", High => "high" }
+
+fn cents(m: &money) -> int = m.cents
+
+fn main() {
+  let z: int = initial();           // from the annotation
+  assert z == 0;                    // impl Initial for int: int(0)
+  let l = initial[Self = Level]();  // named
+  assert l == Low;
+  println(level_text(l));
+  let m: money = initial();
+  println(cents(m));
+  free(m);
+  let o: option[int] = initial();  // through the generic impl
+  match o {
+    Some(x) => println(x),
+    None => println("none"),
+  }
+  let die: int = top();  // the result type; a generic tells only that it is an int
+  println(die);
+  println(level_text(mid()));  // an argument of a known type: Level
+  let k = from_int[Self = money](3);
+  println(cents(k));
+  free(k);
+  let f = lo[Self = int];  // a function value: fn() -> int
+  println(f());
+  let a = fill[T = Level](3);  // Low, Low, Low
+  println(level_text(a[2]));
+  free(a);
+  let b = arr_new(3, 0);
+  b[0] = 7;
+  b[1] = 8;
+  println(sum(b));  // 7 + 8 + 0
+  free(b);
+}

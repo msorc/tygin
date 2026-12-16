@@ -43,10 +43,51 @@ func fieldNames(prog *syntax.Program, fnOnly bool) map[string]string {
 	return m
 }
 
+// T.m(args), where T is a bare name that is Self (in a trait or an
+// impl of one) or a type parameter of the enclosing declaration (its
+// own, or its generic impl's), is the call m[Self = T](args) of the
+// trait method m: how a generic calls a static method ('T.zero()').
+// That too is decided by syntax: no local may be named like a type
+// parameter of its function, so 'T.m()' never means a method call on a
+// value named T; and m must be a trait method.
+
+// typeParamNames are the names that stand for types in d: its type
+// parameters (a bare trait bound 'T: Hash' still parses as an index
+// sort, so traits tells those apart), its generic impl's, and Self in a
+// trait method or an impl of a trait.
+func typeParamNames(d *syntax.FnDecl, traits map[string]bool) map[string]diag.Pos {
+	out := map[string]diag.Pos{}
+	for _, sp := range d.TypeParams {
+		out[sp.Name] = sp.Pos
+	}
+	for _, sps := range [][]syntax.StaticParam{d.StaticParams, d.ImplParams} {
+		for _, sp := range sps {
+			if sp.Sort == "type" || traits[sp.Sort] {
+				out[sp.Name] = sp.Pos
+			}
+		}
+	}
+	if d.Trait != "" {
+		out[selfParam] = d.Pos
+	}
+	return out
+}
+
 // desugarMethods rewrites the method calls of every function, clause
-// and invariant of prog (see above).
-func desugarMethods(prog *syntax.Program) map[string]string {
+// and invariant of prog (see above). It returns the record fields of
+// function type and the errors of the static-method sugar.
+func desugarMethods(prog *syntax.Program) (map[string]string, []*diag.Error) {
 	fields := fieldNames(prog, true)
+	traits := map[string]bool{}
+	methods := map[string]bool{}
+	for _, td := range prog.Traits {
+		traits[td.Name] = true
+		for _, m := range td.Methods {
+			methods[m.Name] = true
+		}
+	}
+	var errs []*diag.Error
+	var tps map[string]diag.Pos // of the declaration being rewritten
 	var rewrite func(x syntax.Expr)
 	rewrite = func(x syntax.Expr) {
 		if cl, ok := x.(*syntax.ClosureE); ok { // walkExpr skips its clauses
@@ -57,6 +98,19 @@ func desugarMethods(prog *syntax.Program) map[string]string {
 		e, ok := x.(*syntax.CallE)
 		if !ok || e.Field == nil || e.Method == "" {
 			return
+		}
+		if v, ok := e.Field.X.(*syntax.VarE); ok {
+			if _, isTP := tps[v.Name]; isTP {
+				if !methods[e.Method] {
+					errs = append(errs, diag.Errorf(e.Pos, "'%s.%s(...)' calls a trait method on the type '%s', but '%s' is not a method of a trait", v.Name, e.Method, v.Name, e.Method).
+						Note("'%s' is a type parameter here, so '%s.f(...)' is the static call 'f[Self = %s](...)' of a trait method 'f'", v.Name, v.Name, v.Name))
+					return
+				}
+				e.Name = e.Method
+				e.StaticArgs = append([]syntax.StaticArg{{Name: selfParam, Val: &syntax.VarE{Node: v.Node, Name: v.Name}, Pos: v.Pos}}, e.StaticArgs...)
+				e.Field, e.Method = nil, ""
+				return
+			}
 		}
 		if _, field := fields[e.Field.Field]; field {
 			return
@@ -71,11 +125,21 @@ func desugarMethods(prog *syntax.Program) map[string]string {
 		}
 	}
 	for _, d := range withTraitMethods(prog) {
+		tps = typeParamNames(d, traits)
+		if len(tps) > 0 {
+			syntax.Binders(d, func(name string, pos diag.Pos) {
+				if at, ok := tps[name]; ok && at != pos {
+					errs = append(errs, diag.Errorf(pos, "'%s' is a type parameter of '%s', so it cannot name a value here", name, bareMethod(d.Name)).
+						Note("'%s.f(...)' calls the trait method f at the type %s; pick another name for the value", name, name))
+				}
+			})
+		}
 		walkExpr(d.Body, rewrite)
 		all(d.Requires)
 		all(d.Ensures)
 		all(d.Decreases)
 	}
+	tps = nil
 	for _, td := range prog.Types {
 		all(td.Requires)
 	}
@@ -84,7 +148,7 @@ func desugarMethods(prog *syntax.Program) map[string]string {
 			walkExpr(v.Where, rewrite)
 		}
 	}
-	return fields
+	return fields, errs
 }
 
 // isFunctionName tells whether a call named name may reach a function:

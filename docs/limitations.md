@@ -308,9 +308,14 @@ See [Generics](language/generics.md), [Traits](language/traits.md) and
   takes `&T` or frees what it drops. A bounded declaration cannot use a
   `T` value in contracts (`requires x < y` over `T`) or `match` on it,
   and its `T: type` parameters are treated as linear.
-- **Traits**: no associated types. Every method takes a `Self` argument
-  (no `fn zero() -> Self`), method names are global, and a trait's
-  contract cannot speak about `Self` values (only ints and bools). A
+- **Traits**: no associated types, and method names are global. A
+  static method (`fn zero() -> Self`) is called with `zero[Self =
+  T]()`, from the expected type or as `T.zero()` for a type parameter,
+  never with a dot on a concrete type (`int.zero()`) nor in
+  specifications. A trait's contract about `Self` values binds the
+  impls and concrete instances only: a bounded generic's own check
+  leaves those clauses out, and an impl at a type where one cannot be
+  stated (`result == 0` for a record) is not held to it. A
   generic impl is for a generic type applied to its parameters (no
   blanket `impl[T] Tr for T`), overlap ignores bounds (no
   specialization), and inside a generic impl's own check a call at a
@@ -321,7 +326,8 @@ See [Generics](language/generics.md), [Traits](language/traits.md) and
   borrowed argument (or recurses) makes every call of that method count
   as writing (or recursive).
 - **Trait objects** (`dyn Tr`) need object-safe traits (each method
-  takes `Self` once, first), are always boxed and linear (even holding an
+  takes `Self` once, first, and no `requires` names it; so no static
+  methods), are always boxed and linear (even holding an
   int), are array elements only through `arr_empty`/`arr_push`, cannot be
   channel messages, are never packed again (no upcast from `dyn Sub` to
   `dyn Super`: pack the value as the one you need), and have no

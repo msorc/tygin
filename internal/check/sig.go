@@ -877,12 +877,14 @@ func (c *checker) elabSigPartial(d *syntax.FnDecl, index int) *Sig {
 	inst := d.InstPos != (diag.Pos{})
 	for _, r := range d.Requires {
 		if !s.clause(func() {
-			keepTracked(inst, r, func(r syntax.Expr) {
+			if keepTracked(inst, r, func(r syntax.Expr) {
 				t := conv(r, look, nil)
 				wantSort(r, t, static.SBool)
 				s.Hyps = append(s.Hyps, t)
 				s.Slices = append(s.Slices, sliceGoals(r, look)...)
-			})
+			}) {
+				s.ReqDropped = true
+			}
 		}) {
 			s.poisonClause(r)
 		}

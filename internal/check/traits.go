@@ -91,9 +91,9 @@ func (c *checker) registerTraits(prog *syntax.Program, guard func(func())) {
 				if len(d.Decreases) > 0 && d.Body == nil {
 					errf(d.Pos, "a trait method without a body has no 'decreases'; each impl gives its own")
 				}
-				if !mentionsSelf(d) {
-					throw(diag.Errorf(d.Pos, "trait method '%s' must take a 'Self' value", d.Name).
-						Note("a call 'f(x)' finds the impl from the type of its 'Self' argument; add a parameter like 'x: &Self'"))
+				if !mentionsSelf(d) && !selfInResult(d) {
+					throw(diag.Errorf(d.Pos, "trait method '%s' never mentions Self; make it a function", bareMethod(d.Name)).
+						Note("a trait method is about the implementing type: it takes a 'Self' value ('x: &Self') or makes one ('-> Self', 'fn zero() -> Self'), and each impl gives its own"))
 				}
 				t := *d
 				t.TypeParams = []syntax.StaticParam{{Name: selfParam, Sort: "type", Pos: d.Pos, Bounds: []string{td.Name}}}
@@ -145,7 +145,22 @@ func (c *checker) registerTraits(prog *syntax.Program, guard func(func())) {
 	}
 }
 
-// mentionsSelf tells whether a parameter type of d mentions Self.
+// selfInResult tells whether a result type of d mentions Self.
+func selfInResult(d *syntax.FnDecl) bool {
+	if d.Ret != nil {
+		for _, t := range d.Ret.Tys {
+			if selfIn(t) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// mentionsSelf tells whether a parameter type of d mentions Self. A
+// trait method without one is static ('fn zero() -> Self'): a call
+// finds Self from 'zero[Self = T]()' or from the type it is expected to
+// have, never from an argument.
 func mentionsSelf(d *syntax.FnDecl) bool {
 	found := false
 	for _, p := range d.Params {
@@ -284,6 +299,10 @@ func (c *checker) registerImpls(prog *syntax.Program, guard func(func())) {
 			c.implFor[nd.Name] = ty
 			if synth[d] {
 				c.defaultCopies[nd.Name] = d.Trait
+				// Checked like an instance of the trait's method at this
+				// type: a clause about Self values that the type does not
+				// track is dropped here, as at the archetype (opaque.go).
+				nd.InstPos = d.For.TPos()
 			}
 		})
 	}
@@ -509,6 +528,16 @@ func mentionsSelfAnywhere(d *syntax.FnDecl) bool {
 		}
 	}
 	walkExpr(d.Body, func(x syntax.Expr) {
+		if e, ok := x.(*syntax.CallE); ok { // zero[Self = Self](), Self.zero()
+			for _, sa := range e.StaticArgs {
+				if v, ok := sa.Val.(*syntax.VarE); ok && sa.Ty == nil && v.Name == selfParam {
+					found = true
+				}
+				if sa.Ty != nil {
+					check(sa.Ty)
+				}
+			}
+		}
 		if b, ok := x.(*syntax.BlockE); ok {
 			for _, s := range b.Stmts {
 				switch s := s.(type) {
@@ -557,6 +586,21 @@ func (c *checker) implSpecs(prog *syntax.Program, guard func(func())) {
 			t := c.traits[d.Trait].methods[full]
 			inst := syntax.Instantiate(t, map[string]syntax.TypeExpr{selfParam: ty})
 			inst.Name = full
+			// The trait's contract at this type, as in an instance of a
+			// generic: a conjunct about Self values that this type does
+			// not track (a record's '==', a text's contents) is dropped
+			// (opaque.go), so the impl need not promise it and may not
+			// rely on it. Nothing relies on the trait's contract at a
+			// concrete type but this check: callers there use the impl's.
+			inst.InstPos = d.Pos
+			defer func() {
+				if r := recover(); r != nil {
+					if fl, ok := r.(fail); ok {
+						fl.err.Note("in the contract of trait '%s' at Self = %s, which the impl's '%s' (%s) must refine", d.Trait, archDisplay(syntax.TypeString(ty)), bareMethod(full), lineRef(fl.err.Pos, d.Pos))
+					}
+					panic(r)
+				}
+			}()
 			c.implSpec[d.Name] = c.elabSig(inst, -1)
 		})
 	}

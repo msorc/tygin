@@ -1,0 +1,7 @@
+// expect: type 'T' does not implement trait 'Default'
+trait Default {
+  fn default() -> Self
+}
+fn make[T: Copy]() -> T = default[Self = T]()
+fn main() {
+}

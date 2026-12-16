@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/misha/tygin/internal/diag"
+	"github.com/misha/tygin/internal/format"
 	"github.com/misha/tygin/internal/syntax"
 )
 
@@ -98,6 +99,13 @@ func (c *checker) objectSafe(tr string, pos diag.Pos) {
 			switch {
 			case len(m.TypeParams) > 0:
 				why = "has type parameters"
+			case !mentionsSelf(m):
+				from := ""
+				if t != tr {
+					from = fmt.Sprintf(" of supertrait '%s'", t)
+				}
+				throw(diag.Errorf(pos, "trait '%s' cannot be used as 'dyn %s': method '%s'%s takes no Self value", tr, tr, bareMethod(m.Name), from).
+					Note("a 'dyn' value calls each method through a table, given the packed value; a method without one is called on a type ('%s[Self = int](...)'), never through an object (%s)", m.Name, lineRef(pos, m.Pos)))
 			case len(m.Params) == 0 || !isSelfParam(m.Params[0].Ty):
 				why = "does not take Self as its first parameter ('s: &Self' or 's: Self')"
 			default:
@@ -117,6 +125,15 @@ func (c *checker) objectSafe(tr string, pos diag.Pos) {
 				}
 			}
 			if why == "" {
+				if r := selfRequires(m); r != nil {
+					from := ""
+					if t != tr {
+						from = fmt.Sprintf(" of supertrait '%s'", t)
+					}
+					throw(diag.Errorf(pos, "trait '%s' cannot be used as 'dyn %s': method '%s'%s requires something of its Self value: %s", tr, tr, bareMethod(m.Name), from, format.ExprString(r)).
+						Note("a call through 'dyn' knows only the trait's contract, where a clause about a Self value means nothing (the packed type is unknown), so it could not check this one (%s)", lineRef(pos, m.Pos)).
+						Note("state it about the other parameters, or move the check into the impls (a result that says whether it worked)"))
+				}
 				continue
 			}
 			from := ""
@@ -127,6 +144,33 @@ func (c *checker) objectSafe(tr string, pos diag.Pos) {
 				Note("a 'dyn' value calls each method through a table, given the packed value as the first argument; the other parameters and the result cannot depend on the packed type (%s)", lineRef(pos, m.Pos)))
 		}
 	}
+}
+
+// selfRequires is the first conjunct of an object-safe method's
+// 'requires' that names its Self parameter (nil: none). At Self = dyn
+// Tr such a clause cannot be stated, so the instance a dyn call uses
+// would drop it (opaque.go) and the call would not check it, while the
+// impl the table runs relies on it: a trait with one is not object
+// safe.
+func selfRequires(m *syntax.FnDecl) syntax.Expr {
+	if len(m.Params) == 0 {
+		return nil
+	}
+	self := m.Params[0].Name
+	for _, r := range m.Requires {
+		for _, c := range conjuncts(r) {
+			found := false
+			syntax.Walk(c, func(x syntax.Expr) {
+				if v, ok := x.(*syntax.VarE); ok && v.Name == self {
+					found = true
+				}
+			})
+			if found {
+				return c
+			}
+		}
+	}
+	return nil
 }
 
 // isSelfParam tells whether a parameter type is Self or &Self.
@@ -171,6 +215,9 @@ func (c *checker) dynLayout(tr string, pos diag.Pos) []dynEntry {
 	for _, t := range c.dynTraits(tr) {
 		for _, m := range c.traits[t].decl.Methods {
 			sig := c.instantiate(c.generics[m.Name], []syntax.TypeExpr{self}, pos, nil)
+			if sig.ReqDropped { // objectSafe (selfRequires) rules this out
+				errf(pos, "'dyn %s' cannot check the 'requires' of '%s' through its table", tr, bareMethod(m.Name))
+			}
 			e := dynEntry{trait: t, method: m.Name, m: syntax.DynMethod{Name: m.Name, Ret: rtOf(sig.RetTy), Consume: !sig.Params[0].Borrow}}
 			for _, p := range sig.Params[1:] {
 				rt := rtOf(p.Ty)

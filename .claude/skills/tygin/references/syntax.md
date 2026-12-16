@@ -1620,7 +1620,7 @@ See docs/packages.md.
 ```tygin
 overflow off
 // A trait: method signatures with contracts. Self is the type that
-// implements it; every method takes a Self argument.
+// implements it; a method takes a Self argument or makes a Self.
 trait Shape {
   fn area(s: &Self) -> int ensures result >= 0
   fn sides(s: &Self) -> int
@@ -1729,6 +1729,52 @@ fn main() {
   free(s);
 }
 ```
+
+Static methods take no `Self` and make one. A call names the type:
+`zero[Self = int]()`, the expected type (`let z: int = zero();`, `var
+s: T = zero();`, a result or parameter type), or `T.zero()` in a
+generic (`T` a type parameter or `Self`; no local may be named `T`).
+Contracts may speak about `Self` values: impls must refine them at
+their type, a bounded generic's own check drops them, and each concrete
+instance proves them through the impl's own contract (so an impl
+restates a `requires` its body needs). Not object safe.
+
+```tygin
+trait Zero {
+  fn zero() -> Self ensures result == 0
+}
+
+trait Add {
+  fn add(a: Self, b: Self) -> Self
+    requires 0 <= a && a <= 100 && 0 <= b && b <= 100
+    ensures result == a + b
+}
+
+impl Zero for int {
+  fn zero() -> int(0) = 0
+}
+
+impl Add for int {
+  fn add(a: int, b: int) -> int
+    requires 0 <= a && a <= 100 && 0 <= b && b <= 100
+    ensures result == a + b
+  = a + b
+}
+
+fn plus_zero[T: Zero + Add + Copy](x: T) -> T requires 0 <= x && x <= 100 =
+  add(x, T.zero())
+
+fn main() {
+  let z: int = zero();  // Self = int from the annotation
+  assert z == 0;
+  println(plus_zero(7));  // the instance at int proves add's requires
+  println(zero[Self = int]());
+}
+```
+
+`import "std/default"`: `trait Default { fn default() -> Self }` for
+int, bool, float, str, text, unit, `option[T]`, `vec[T]`, and
+`arr_default[T = int](n)`.
 
 Trait objects (`dyn Tr`): a value of some type with an impl, its
 methods dispatched at run time. The checker knows only the trait's

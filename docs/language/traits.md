@@ -55,9 +55,13 @@ fn main() {
 `trait Name { fn m(x: &Self, ...) -> T requires ... ensures ... }` lists
 methods (a `;` after each is optional); a method may have a body, its
 [default](#default-methods). `Self` stands for
-the type that implements the trait. Every method takes at least one
-parameter that mentions `Self` (`x: Self`, `x: &Self`, `a: arr(Self,
-n)`, ...): a call finds the impl from that argument's type.
+the type that implements the trait. A method usually takes a parameter
+that mentions `Self` (`x: Self`, `x: &Self`, `a: arr(Self, n)`, ...),
+and a call finds the impl from that argument's type; one that takes no
+`Self` value but makes one (`fn zero() -> Self`) is a
+[static method](#static-methods), called on a type. A method that never
+mentions `Self` is an error ("trait method 'count' never mentions Self;
+make it a function").
 
 Method names are global, like function names: `hash` declared by a
 trait cannot also be a function, and two traits cannot both declare
@@ -170,6 +174,114 @@ and checked again there; an error the copy shares with the default's
 own check is reported once, at the trait. A default may recurse through
 the trait's methods with a `decreases` clause (a method without a body
 cannot have one).
+
+## Static methods
+
+A method without a `Self` parameter is *static*: it makes a value of
+the type rather than taking one, like a constructor or a constant of
+each type (`fn default() -> Self`, `fn from_int(x: int) -> Self`, `fn
+lo() -> Self`). With no argument to find the impl from, a call gets
+`Self` from
+
+- an explicit type argument: `zero[Self = int]()`;
+- the type the call's result is expected to have: a `let`/`var`
+  annotation (`let z: int = zero();`), the function's result type, an
+  argument for a parameter of known type, a field;
+- in a generic, `T.zero()`: when `T` is a type parameter of the
+  enclosing function (or impl), or `Self` in a trait or an impl,
+  `T.m(args)` is the call `m[Self = T](args)`. This is decided by
+  syntax, so a value cannot be named like a type parameter of its
+  function ("'T' is a type parameter of 'make', so it cannot name a
+  value here"), and `m` must be a trait method. There is no such form on
+  concrete types (`int.zero()`): write `zero[Self = int]()` or annotate.
+
+Without any of them the call is an error ("cannot tell which type's
+'zero' to call", with both fixes).
+
+```tygin
+trait Zero {
+  fn zero() -> Self ensures result == 0
+}
+
+trait Add {
+  fn add(a: Self, b: Self) -> Self
+    requires -1000 <= a && a <= 1000 && -1000 <= b && b <= 1000
+    ensures result == a + b
+}
+
+impl Zero for int {
+  fn zero() -> int(0) = 0
+}
+
+impl Add for int {
+  fn add(a: int, b: int) -> int
+    requires -1000 <= a && a <= 1000 && -1000 <= b && b <= 1000
+    ensures result == a + b
+  = a + b
+}
+
+// Self = T from the annotation, and T.zero() for the second start.
+fn twice[T: Zero + Add + Copy](x: T) -> T
+  requires -500 <= x && x <= 500
+{
+  var s: T = zero();
+  s = add(s, x);
+  add(add(s, x), T.zero())
+}
+
+fn main() {
+  let z: int = zero();
+  assert z == 0;             // the int impl's contract
+  println(twice(21));        // 42
+  let f = zero[Self = int];  // a function value, fn() -> int
+  println(f());
+}
+```
+
+Everything else is as for other methods: dispatch is static (a call at
+a concrete type runs that type's impl, with its own contract), a
+generic needs the bound (`[T: Zero]`), impls refine the trait's
+contract, a static method may have a default body (`fn mid() -> Self =
+Self.lo()`), and a generic impl may give one (`impl[T: type] Default
+for option[T] { fn default() -> option[T] = None }`). A trait with a
+static method cannot be a [trait object](#trait-objects). Static
+methods cannot be called in specifications (only `hash[Self = T]` can,
+see [Hashing](#hashing)).
+
+`std/default.tgn` has the trait `Default` (`fn default() -> Self`) with
+impls for `int` (0), `bool` (false), `float` (0.0), `str` (""), `text`
+(empty), `unit`, `option[T]` (None) and `vec[T]` (empty), and
+`arr_default[T: Default + Copy](n)`, an array of `n` default values
+([examples/defaults.tgn](../../examples/defaults.tgn)).
+[examples/static_methods.tgn](../../examples/static_methods.tgn) has
+more.
+
+### Contracts about Self values
+
+A trait's contract may speak about `Self` values, as `zero` and `add`
+above do (`ensures result == 0`, `requires -1000 <= a`). What such a
+clause means depends on the type, so it is used where `Self` is known:
+
+- **Each impl** is held to it at its own type: `impl Zero for int` must
+  ensure `result == 0` ("the impl of 'zero' may not promise what trait
+  'Zero' does"), and may require no more than the trait's `requires`
+  say at int. At a type where the clause cannot be stated (a record with
+  `result == 0`), it is left out for that impl, as in a generic
+  instance.
+- **In a bounded generic's own check**, `T` is an unknown type, so the
+  clauses about `T` values are left out (neither proved nor assumed,
+  like every clause about values a generic cannot see,
+  [Generics](generics.md#bounds)): `twice` above is checked there
+  without `add`'s `requires`.
+- **Each instance** (`twice[int]`) is checked again with the impls'
+  own contracts, so `add`'s `requires` is proved there, for the
+  arguments `twice` passes ("in 'twice[int]', needed at ...").
+
+So a contract about `Self` values constrains every impl and is proved
+at every concrete use; a generic cannot rely on it at its own check,
+only on what its instances prove. A trait whose `requires` names its
+`Self` parameter cannot be a trait object (a call through the table
+could not check it).
 
 ## Supertraits
 
@@ -471,8 +583,15 @@ Only an **object-safe** trait can be used as `dyn Tr`: every method
 result. `fn same(a: &Self, b: &Self) -> bool` or `fn twin(a: &Self) ->
 Self` would need the packed type at the call, so `dyn` rejects the
 trait, naming the method ("trait 'Same' cannot be used as 'dyn Same':
-method 'same' takes Self again (parameter 'b')"). Such traits still
-work as bounds.
+method 'same' takes Self again (parameter 'b')"). So does a
+[static method](#static-methods) ("method 'zero' takes no Self value":
+there is no packed value to find the impl from), and a `requires` that
+names the `Self` parameter ("method 'get' requires something of its
+Self value: s > k": at a call through the table the packed type is
+unknown, so the clause could not be checked). Such traits still work
+as bounds. A trait object satisfies its trait as a bound, so these
+rules are what keep a static method from ever being called with `Self
+= dyn Tr`.
 
 `dyn Shape(x)` is explicit: there is no implicit conversion from a
 `rect` to a `dyn Shape`, so the allocation and the move of `x` are
@@ -500,7 +619,8 @@ qualified trait is `dyn m.Shape`, packed with `dyn m.Shape(x)`.
   termination modulo the impls such calls reach (like calls through
   [function values](functions.md)).
 - No associated types or constants, and no methods generic over more
-  than `Self`.
+  than `Self`. Static methods are not called on concrete types with a
+  dot (`int.zero()`), nor in specifications.
 - A generic impl is for a generic type applied to its parameters, never
   for a bare `T` (no blanket impls), and overlap is decided by the
   types alone: two impls whose types unify are rejected even when their
@@ -509,8 +629,8 @@ qualified trait is `dyn m.Shape`, packed with `dyn m.Shape(x)`.
   impl of it, so one impl that recurses through the method puts every
   impl calling that method in its recursive group (which then needs
   `decreases` clauses).
-- A trait method takes a `Self` argument; there are no constructors like
-  `fn zero() -> Self` (no argument to find the impl from).
 - Method names are global, so two traits cannot share a method name.
-- A trait's contract can only talk about ints and bools: `Self` values
-  have no indices a generic function can name.
+- A trait's contract about `Self` values binds the impls and the
+  concrete instances only: a bounded generic's own check leaves those
+  clauses out ([above](#contracts-about-self-values)), and an impl at a
+  type where such a clause cannot be stated is not held to it.

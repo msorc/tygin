@@ -1,0 +1,5 @@
+// expect: trait method 'zero' never mentions Self; make it a function
+trait Zero {
+  fn zero() -> int
+}
+fn main() {}

@@ -220,6 +220,48 @@ func (c *checker) explicitTypeArg(sa syntax.StaticArg) syntax.TypeExpr {
 	return nil
 }
 
+// argOf is the type t expects of a value as a type argument (nil: none
+// fits), for expect.arg.
+func argOf(t Ty) syntax.TypeExpr {
+	if a, ok := typeArg(t); ok {
+		return a
+	}
+	return nil
+}
+
+// annotArg is an annotation (resolved) as a type argument, without its
+// indices ('int(0)' is int, 'text(n)' text, 'arr(int, n)' arr(int)), or
+// nil when it is not one (a tuple).
+func (c *checker) annotArg(t syntax.TypeExpr) (out syntax.TypeExpr) {
+	var a syntax.TypeExpr
+	switch t := t.(type) {
+	case *syntax.TInt:
+		a = &syntax.TInt{Pos: t.Pos}
+	case *syntax.TBool:
+		a = &syntax.TBool{Pos: t.Pos}
+	case *syntax.TArr:
+		a = &syntax.TArr{Pos: t.Pos, Elem: t.Elem}
+	case *syntax.TNamed:
+		if isTextType(t) {
+			return &syntax.TNamed{Pos: t.Pos, Name: "text"}
+		}
+		a = &syntax.TNamed{Pos: t.Pos, Name: t.Name, TypeArgs: t.TypeArgs}
+	case *syntax.TNat, *syntax.TStr, *syntax.TFloat, *syntax.TUnit, *syntax.TU64, *syntax.TI128, *syntax.TFn:
+		a = t
+	default:
+		return nil
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			if _, ok := r.(fail); !ok {
+				panic(r)
+			}
+			out = nil // not a type argument: the annotation's own check reports it
+		}
+	}()
+	return c.explicitTypeArg(syntax.StaticArg{Ty: a, Pos: t.TPos()})
+}
+
 // wideType reports whether t is u64 or i128.
 func wideType(t syntax.TypeExpr) bool {
 	switch t.(type) {
@@ -472,6 +514,8 @@ func (fs *fstate) widthsFromResult(d *syntax.FnDecl, tys []Ty, isTP, given map[s
 		case *syntax.TNamed:
 			if len(t.TypeArgs) > 0 {
 				fs.c.bindNamed(t, x.name, isTP, record)
+			} else if isTP[t.Name] && targs[t.Name] == nil && x.arg != nil {
+				targs[t.Name] = x.arg // a bare T that no argument gives: 'let z: int = default();'
 			}
 		case *syntax.TTuple:
 			for i, e := range t.Elems {
@@ -492,7 +536,7 @@ func (fs *fstate) widthsFromResult(d *syntax.FnDecl, tys []Ty, isTP, given map[s
 
 // genericCall infers the type arguments of a call to a generic function
 // from the arguments' types (computed with argTy) and instantiates it.
-func (fs *fstate) genericCall(e *syntax.CallE, g *generic, argTy func(i int, borrow, copyOK bool, want string) Ty) (*Sig, []Ty) {
+func (fs *fstate) genericCall(e *syntax.CallE, g *generic, argTy func(i int, borrow, copyOK bool, want expect) Ty) (*Sig, []Ty) {
 	d := g.decl
 	if fs.ghost {
 		errf(e.Pos, "lemmas cannot call runtime function '%s'", e.Name)
@@ -551,7 +595,11 @@ func (fs *fstate) genericCall(e *syntax.CallE, g *generic, argTy func(i int, bor
 			} else if ok && len(n.TypeArgs) > 0 && len(n.Args) == 0 {
 				want = fs.c.knownWant(n, d.TypeParams, targs) // has(m, none()), T known from m
 			}
-			tys[i] = argTy(i, ref, copyOK, want)
+			x := expect{name: want}
+			if n, ok := p.Ty.(*syntax.TNamed); ok && isTP[n.Name] {
+				x.arg = targs[n.Name] // vec_push(v, default()), T known from v
+			}
+			tys[i] = argTy(i, ref, copyOK, x)
 			fs.c.bindTypeArgs(p.Ty, tys[i], isTP, targs, e.Args[i].Info().Pos, d.Name)
 		}
 	}
@@ -565,6 +613,16 @@ func (fs *fstate) genericCall(e *syntax.CallE, g *generic, argTy func(i int, bor
 			continue
 		}
 		list = append(list, t)
+	}
+	if len(missing) > 0 && d.Trait != "" && !mentionsSelf(d) {
+		// A static trait method: no argument is a Self value.
+		m, args := bareMethod(e.Name), "(...)"
+		if len(d.Params) == 0 {
+			args = "()"
+		}
+		throw(diag.Errorf(e.Pos, "cannot tell which type's '%s' to call", m).
+			Note("'%s' is a method of trait '%s' with no 'Self' argument, so the type comes from the call", m, d.Trait).
+			Note("name it, '%s[Self = int]%s', or give the result a type, 'let x: int = %s%s;'", e.Name, args, e.Name, args))
 	}
 	if len(missing) > 0 {
 		throw(diag.Errorf(e.Pos, "cannot infer the type parameter(s) of '%s' from its arguments", e.Name).

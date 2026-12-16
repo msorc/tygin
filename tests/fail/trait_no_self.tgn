@@ -1,5 +1,0 @@
-// expect: trait method 'zero' must take a 'Self' value
-trait Zero {
-  fn zero() -> int
-}
-fn main() {}

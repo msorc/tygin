@@ -667,6 +667,55 @@ That rules out specialization and blanket `impl[T] Tr for T` impls, but
 keeps the question "which impl" a syntactic one, answered before any
 body is checked.
 
+*Static methods* (`fn zero() -> Self`, no parameter that mentions
+`Self`) need nothing new either: the template `zero[Self: Zero]() ->
+Self` is an ordinary generic function whose only type parameter no
+argument gives. So `Self` comes from an explicit `zero[Self = int]()`,
+or from the call's expected type: `widthsFromResult`, which already
+bound type parameters inside an expected `option[T]`, also binds a bare
+`T` result from the expectation's type argument (`expect.arg`, carried
+from `let`/`var` annotations, the function's result, arguments of known
+parameter types and fields). That rule is not specific to traits: any
+generic whose result is a type parameter no argument gives is inferred
+the same way. `T.zero()` is the call `zero[Self = T]()` when `T` is a
+type parameter of the enclosing declaration or `Self`; method sugar is
+decided by syntax before anything is resolved, so a local named like a
+type parameter of its function is an error, and `T.m()` never depends
+on what is in scope. A trait method must still mention `Self` somewhere
+(a parameter or the result), or it would not be about the type.
+Dispatch, refinement, defaults, archetypes and the call graph are those
+of any method; a static method recurses like any function (a call of
+`zero` is an edge to every impl's `zero`, and termination is proved
+only where a `decreases` says so).
+
+A trait's contract may speak about `Self` values (`ensures result ==
+0`, `requires a + b < 1000` over `a: Self`). The template is
+instantiated in three places, and each treats such a clause as an
+instance of a generic treats a clause about `T` values (opaque.go):
+at a concrete impl type the trait's signature is elaborated as the
+refinement target (`implSpecs`, marked as an instance), so the impl is
+held to the clause where the type tracks it (an int, a float) and to
+nothing where it does not (a record's `==` today); at an archetype
+(a bounded generic's own check, a default body's check) the clause
+cannot be stated and is dropped, neither proved nor assumed; default
+copies are checked as instances of the default at the impl's type.
+That is sound for the reason opaque.go gives: a dropped `ensures` only
+gives fewer facts, and a dropped `requires` at an archetype is not
+relied on, because every compiled instance is checked again at its
+concrete type, where the call goes to the impl's own sig and its
+`requires` is proved. The archetype check is an early report, not the
+guarantee. The one place where a trait's contract is the guarantee
+for a compiled call is dynamic dispatch, which no later check repeats,
+so object safety now has two more conditions: every method takes a
+`Self` value (a static method has no packed value to find the impl
+from), and no `requires` names the `Self` parameter (at `Self = dyn
+Tr` such a clause would be dropped, the call would not prove it, and
+the impl the table runs would rely on it). Both are whole-trait rules
+checked where `dyn Tr` is first written, so a `dyn Tr` can never stand
+for `T` in a generic that calls a static method or relies on a `Self`
+requirement: the type does not exist. `dynLayout` re-checks that no
+`requires` was dropped from a dyn instance, as a guard.
+
 *Trait objects* (`dyn Shape`) add dynamic dispatch without a new proof
 rule. A `dyn Shape` is a value of some type that implements `Shape`,
 packed by `dyn Shape(x)`; the checker sees exactly what a bounded
@@ -687,7 +736,8 @@ runtime machinery for little gain). Borrowing is the usual `&dyn
 Shape`. A trait is *object safe* when each method takes `Self` once,
 as its first parameter (`&Self` borrows the object, `Self` uses it
 up), and nowhere else: then a table entry's signature does not depend
-on the packed type. Other traits are rejected at the first `dyn`, with
+on the packed type; and no `requires` names that parameter (see static
+methods above). Other traits are rejected at the first `dyn`, with
 the method named; nothing is checked for traits never used as objects.
 The syntax is Rust's `dyn Tr`, because the type is not a trait but an
 existential over it, and packing is explicit (`dyn Shape(r)`) rather
