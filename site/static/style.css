@@ -122,7 +122,7 @@ h1:hover .anchor, h2:hover .anchor, h3:hover .anchor, h4:hover .anchor { visibil
 .prose ul > li::before { content: "*"; position: absolute; left: -2ch; color: var(--dim); }
 .prose ol { padding-left: 3ch; }
 .prose li { margin: .2rem 0; }
-.prose code { background: var(--panel); padding: 0 .4ch; font-size: .95em; }
+.prose code { background: var(--panel); padding: 0 .4ch; font-size: .95em; overflow-wrap: anywhere; }
 .prose blockquote { margin: 1rem 0; padding: 0 0 0 2ch; border-left: 2px solid var(--rule); color: var(--ink); }
 .prose hr { border: 0; border-top: 1px dashed var(--dim); margin: 2rem 0; }
 .prose details { margin: 1rem 0; border: 1px dashed var(--dim); padding: .2rem 1ch; }
@@ -135,7 +135,7 @@ h1:hover .anchor, h2:hover .anchor, h3:hover .anchor, h4:hover .anchor { visibil
 .prose td { border-bottom: 1px solid var(--faint); padding: .25rem 1.4ch; vertical-align: top; }
 .prose table tbody tr:last-child td { border-bottom: 1px solid var(--rule); }
 .prose th:not(:first-child), .prose td:not(:first-child) { border-left: 1px solid var(--faint); }
-.prose td code { background: none; padding: 0; white-space: pre-wrap; }
+.prose td code { background: none; padding: 0; white-space: pre-wrap; overflow-wrap: normal; }
 
 /* code blocks: a framed listing */
 .code { position: relative; margin: 1.1rem 0; border: 1px solid var(--rule); background: var(--panel); }
@@ -143,7 +143,7 @@ h1:hover .anchor, h2:hover .anchor, h3:hover .anchor, h4:hover .anchor { visibil
   content: attr(data-lang); position: absolute; top: 0; right: 0; font-size: 11px; color: var(--dim);
   padding: 0 1ch; border-left: 1px solid var(--faint); border-bottom: 1px solid var(--faint);
 }
-.code pre { font: 13.5px/1.5 var(--mono); margin: 0; padding: .7rem 1rem; overflow-x: auto; tab-size: 2; }
+.code pre { font: 13.5px/1.5 var(--mono); margin: 0; padding: .7rem 1rem; overflow-x: auto; tab-size: 2; -webkit-overflow-scrolling: touch; }
 .code code, .prose .code code { font: inherit; background: none; padding: 0; color: var(--ink); }
 .copy { position: absolute; bottom: 2px; right: 4px; font: 11px var(--mono); padding: 0 .6ch; cursor: pointer; opacity: 0; background: var(--bg); color: var(--ink); border: 1px solid var(--rule); }
 .code:hover .copy, .copy:focus { opacity: 1; }
@@ -157,11 +157,12 @@ h1:hover .anchor, h2:hover .anchor, h3:hover .anchor, h4:hover .anchor { visibil
 .pager a:hover { background: var(--sel-bg); color: var(--sel-fg); }
 
 /* ---- landing ---- */
-.landing { max-width: 124ch; margin: 0 auto; padding: 1.5rem 1rem 1rem; display: grid; gap: 2rem; }
+.landing { max-width: 124ch; margin: 0 auto; padding: 1.5rem 1rem 1rem; display: grid; gap: 2rem; grid-template-columns: minmax(0, 1fr); }
+.landing > *, .cols > * { min-width: 0; }
 .landing .wtitle { padding-left: 0; border-bottom: 1px solid var(--rule); color: var(--ink); margin-bottom: .8rem; }
 .hero .wtitle { display: none; }
 .hero .herobody, .tastebody, .cols .window > :not(.wtitle) { padding: 0; }
-.banner { font: bold clamp(9px, 2.4vw, 16px)/1.15 var(--mono); margin: 0 0 .8rem; color: var(--ink); }
+.banner { font: bold clamp(9px, 2.4vw, 16px)/1.15 var(--mono); margin: 0 0 .8rem; color: var(--ink); overflow-x: auto; }
 .hero h1 { font-size: 1.6rem; margin: .2rem 0 1rem; }
 .intro p { max-width: 90ch; }
 .intro code, .cols code, .tastebody p code { background: var(--panel); padding: 0 .4ch; }
@@ -169,7 +170,7 @@ h1:hover .anchor, h2:hover .anchor, h3:hover .anchor, h4:hover .anchor { visibil
 .bigbtn, .bigbtn:visited { color: var(--ink); text-decoration: none; border: 1px solid var(--rule); padding: .25rem 1.5ch; font-weight: bold; }
 .bigbtn::before { content: "$ "; color: var(--dim); font-weight: normal; }
 .bigbtn:hover { background: var(--sel-bg); color: var(--sel-fg); } .bigbtn:hover::before { color: inherit; }
-.cols { display: grid; gap: 2rem; grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr)); align-items: start; }
+.cols { display: grid; gap: 2rem; grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr)); align-items: start; }
 .feat { list-style: none; padding: 0 !important; font-size: 14px; }
 .feat li { margin: .6rem 0; padding-left: 2ch; position: relative; }
 .feat li::before { content: ">"; position: absolute; left: 0; color: var(--dim); }
@@ -178,12 +179,45 @@ h1:hover .anchor, h2:hover .anchor, h3:hover .anchor, h4:hover .anchor { visibil
 /* ---- small screens ---- */
 @media (max-width: 1180px) { .layout { grid-template-columns: 17rem minmax(0, 1fr); } .toc { display: none; } }
 @media (max-width: 800px) {
+  html { scroll-padding-top: 6.5rem; }
+  body { font-size: 14px; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   .layout { grid-template-columns: minmax(0, 1fr); }
   .layout > .side { position: static; max-height: none; border-right: 0; border-bottom: 1px solid var(--faint); }
-  .side summary { display: block; padding: .4rem 1rem; cursor: pointer; font-weight: bold; }
+  .side .wtitle { display: none; }
+  .side .sidebody { padding: 0 1rem .6rem; font-size: 14px; }
+  .side summary { display: block; padding: .55rem 0; cursor: pointer; font-weight: bold; list-style: none; }
+  .side summary::-webkit-details-marker { display: none; }
+  .side summary::before { content: "[+] "; color: var(--dim); }
+  .side details[open] summary::before { content: "[-] "; }
+  .side li a { padding: .3rem .5ch; }
   .logo-sub { display: none; }
-  .titlebar { flex-wrap: wrap; gap: .4rem 1rem; }
+  .titlebar { flex-wrap: wrap; gap: .4rem 1rem; padding: .45rem .8rem; }
   .search { flex-basis: 100%; order: 3; }
+  .search input { font-size: 16px; padding: 3px 2px; }
+  #results { max-height: 60vh; }
+  .topnav { flex-wrap: nowrap; overflow-x: auto; white-space: nowrap; padding: .3rem .8rem; scrollbar-width: none; }
+  .topnav::-webkit-scrollbar { display: none; }
+  .prose { padding: .8rem .8rem 1.2rem; }
+  .prose h1 { font-size: 1.25rem; }
+  .prose h2 { margin-top: 2rem; }
+  .prose ul { padding-left: 1.6ch; }
+  .prose blockquote { padding-left: 1.2ch; }
+  .prose table { font-size: 12.5px; min-width: 100%; }
+  .prose th, .prose td { padding: .2rem .8ch; min-width: 11ch; }
+  .prose td:first-child { min-width: 8ch; }
+  .code { margin-left: -.8rem; margin-right: -.8rem; border-left: 0; border-right: 0; }
+  .code pre { font-size: 12.5px; padding: .6rem .8rem; }
+  .pager { flex-direction: column; padding: .8rem; }
+  .pager a { max-width: 100%; }
+  .pager .next { text-align: right; }
+  .landing { padding: 1rem .8rem; gap: 1.5rem; }
+  .hero h1 { font-size: 1.25rem; }
+  .cta { gap: .8rem; }
+  .foot { padding: 0 .8rem 1.5rem; }
+}
+@media (hover: none) {
+  .copy { opacity: .75; }
+  .anchor { visibility: visible; opacity: .4; }
 }
 @media print {
   .titlebar, .topnav, .side, .toc, .pager, .foot, .copy { display: none; }
