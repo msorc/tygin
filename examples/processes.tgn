@@ -1,0 +1,130 @@
+// Child processes: run a program with its streams inherited, captured
+// through pipes, or sent to /dev/null, and wait for it.
+//
+// spawn_process(argv, stdin, stdout, stderr) gives Spawned(p, i, o, e)
+// or SpawnFailed(errno). Each stream is Inherit, Discard or Piped, and
+// a Piped one comes back as PipeEnd(f), an ordinary file: the checker
+// knows which streams are pipes, so each match below needs one arm. A
+// process is linear like a file: wait_process(p) uses it up, so no
+// child is ever left unreaped, and every pipe end must be closed.
+
+// All lines of a pipe end, printed with a prefix; how many there were.
+fn drain(f: file, tag: str) -> nat {
+  var n = 0;
+  var going = true;
+  while going invariant n >= 0 {
+    match read_line_from(f) {
+      Eof => {
+        going = false;
+      }
+      Line(t) => {
+        println(f"{tag}: {t}");
+        free(t);
+        if n < 1000000 {
+          n += 1;
+        }
+      }
+    }
+  }
+  close_file(f);
+  n
+}
+
+// Runs a shell command, reads what it prints, and returns its status.
+fn sh(cmd: str) -> int {
+  let argv = arr_new(3, "sh");
+  argv[1] = "-c";
+  argv[2] = cmd;
+  let r = match spawn_process(argv, Discard, Piped, Inherit) {
+    SpawnFailed(code) => {
+      println(f"cannot run sh ({code})");
+      -1
+    }
+    Spawned(p, i, o, e) => {
+      free(i);
+      free(e);
+      match o {
+        PipeEnd(f) => {
+          drain(f, "sh");
+        }
+      }
+      wait_process(p)
+    }
+  };
+  free(argv);
+  r
+}
+
+// Feeds lines to 'sort' and reads them back in order: one task writes
+// while this one reads, so neither waits on a full pipe for long.
+fn feed(w: file) {
+  write_text(w, "pear\napple\nfig\n");
+  close_file(w);
+}
+
+fn sorted() {
+  var argv = arr_empty[T = text](1);
+  argv = arr_push(argv, text_of("sort"));
+  match spawn_process(argv, Piped, Piped, Inherit) {
+    SpawnFailed(code) => println(f"cannot run sort ({code})"),
+    Spawned(p, i, o, e) => {
+      free(e);
+      match i {
+        PipeEnd(w) => {
+          spawn feed(w);
+        }
+      }
+      let n = match o {
+        PipeEnd(f) => drain(f, "sorted"),
+      };
+      println(f"{n} lines, status {wait_process(p)}");
+    }
+  }
+  free(argv);
+}
+
+fn main() {
+  println(sh("echo hello; echo world"));  // sh: hello, sh: world, 0
+  println(sh("exit 3"));                  // 3
+  sorted();                               // sorted: apple, fig, pear
+  // An environment of its own and another working directory.
+  let argv = arr_new(3, "sh");
+  argv[1] = "-c";
+  argv[2] = "echo \"$GREETING from $(pwd)\"";
+  let env = arr_new(1, "GREETING=hi");
+  match spawn_process_with(argv, env, "/", Discard, Inherit, Inherit) {
+    SpawnFailed(code) => println(f"cannot run sh ({code})"),
+    Spawned(p, i, o, e) => {
+      free(i);
+      free(o);
+      free(e);
+      println(wait_process(p));  // hi from /, then 0
+    }
+  }
+  free(env);
+  // A program that does not exist: errno 2 (ENOENT).
+  argv[0] = "/no/such/program";
+  match spawn_process(argv, Inherit, Inherit, Inherit) {
+    SpawnFailed(code) => println(f"cannot run it ({code})"),
+    Spawned(p, i, o, e) => {
+      free(i);
+      free(o);
+      free(e);
+      println(wait_process(p));
+    }
+  }
+  // Killed: the status is minus the signal's number (SIGTERM is 15).
+  argv[0] = "sh";
+  argv[2] = "sleep 10";
+  match spawn_process(argv, Inherit, Inherit, Inherit) {
+    SpawnFailed(code) => println(f"cannot run sh ({code})"),
+    Spawned(p, i, o, e) => {
+      free(i);
+      free(o);
+      free(e);
+      kill_process(p, SigTerm);
+      println(wait_process(p));  // -15
+    }
+  }
+  free(argv);
+}

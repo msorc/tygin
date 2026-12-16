@@ -85,7 +85,7 @@ var completionKeywords = []string{
 	"fn", "lemma", "axiom", "spec", "let", "var", "if", "else", "match", "while", "for", "in", "parallel", "owns",
 	"invariant", "decreases", "requires", "ensures", "writes", "assert", "assume", "ghost", "checked", "trusted", "test", "bench", "convert", "forall", "exists", "opaque", "reveal", "by", "defer", "errdefer",
 	"type", "enum", "impl", "trait", "const", "operator", "Self", "where", "import", "spawn", "true", "false", "extern", "link", "drop",
-	"int", "bool", "nat", "u8", "u16", "u32", "i8", "i16", "i32", "u64", "i128", "str", "float", "f32", "real", "unit", "arr", "seq", "text", "file", "conn", "listener", "udp",
+	"int", "bool", "nat", "u8", "u16", "u32", "i8", "i16", "i32", "u64", "i128", "str", "float", "f32", "real", "unit", "arr", "seq", "text", "file", "conn", "listener", "udp", "process",
 }
 
 var completionBuiltins = map[string]string{
@@ -105,6 +105,8 @@ var completionBuiltins = map[string]string{
 	"flush": "flush(f)", "listen_tcp": "listen_tcp(host, port)", "accept": "accept(l)",
 	"connect_tcp": "connect_tcp(host, port)", "local_port": "local_port(l)", "read_text": "read_text(c, max)",
 	"close_conn": "close_conn(c)", "close_listener": "close_listener(l)", "close_udp": "close_udp(u)",
+	"spawn_process": "spawn_process(argv, stdin, stdout, stderr)", "spawn_process_with": "spawn_process_with(argv, env, dir, stdin, stdout, stderr)",
+	"wait_process": "wait_process(p)", "kill_process": "kill_process(p, sig)", "watch_signals": "watch_signals(SigInt, SigTerm)",
 	"read_text_within": "read_text_within(c, max, ms)", "wait_readable": "wait_readable(h, ms)", "bind_udp": "bind_udp(host, port)",
 	"send_to": "send_to(u, host, port, x)", "recv_from": "recv_from(u, max)", "list_dir": "list_dir(path)", "file_info": "file_info(path)", "file_exists": "file_exists(path)",
 	"write_bytes": "write_bytes(f, a, i, j)", "read_bytes": "read_bytes(f, a, i, j)",

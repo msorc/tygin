@@ -84,6 +84,7 @@ Comments are `// ...` and `/* ... */`.
 | `&T` | a borrow (parameters, function types) | [Arrays](language/arrays.md#borrowing) |
 | `text(n)`, `text` | linear owned byte string of length `n` | [Texts](language/text-and-files.md) |
 | `file`, `conn`, `listener` | linear I/O handles | [Files](language/text-and-files.md#files), [Network](language/network.md) |
+| `process` | a child process: linear, used up by `wait_process` | [Processes](language/processes.md) |
 | `sender[T]`, `receiver[T]` | linear channel endpoints | [Concurrency](language/concurrency.md) |
 | `sender[T](k)`, `receiver[T](k)` | counted endpoints: `k` messages left | [Counted channels](language/concurrency.md#counted-channels) |
 | `E`, `E(s)`, `E(i, ..)` | an enum; a simple enum is indexed by its variant | [Enums](language/enums.md) |
@@ -338,6 +339,18 @@ Page: [Texts and files](language/text-and-files.md#files).
 
 Page: [Networking](language/network.md).
 
+### Processes and signals
+
+| Function | Result |
+|---|---|
+| `spawn_process(argv, stdin, stdout, stderr)` | `spawned(...)`: `Spawned(p, i, o, e)` / `SpawnFailed(code)`; `argv` an `&arr(str, n)` or `&arr(text, n)`, `n >= 1` proved; each stream `Inherit`, `Discard` or `Piped` (a piped one is `PipeEnd(f: file)`, the others `NoPipe`) |
+| `spawn_process_with(argv, env, dir, stdin, stdout, stderr)` | the same, with an environment (`NAME=value` strs or texts; empty: this program's) and a working directory (`""`: this program's) |
+| `wait_process(p)` | `int` in `-128..255`: the exit status, or `-s` after death by signal `s`; uses up `p` (parks the task) |
+| `kill_process(p, sig)` | `bool`; `sig` a `signal` |
+| `watch_signals(s, ...)` | `receiver[signal]`: one to six of `SigHup`, `SigInt`, `SigQuit`, `SigTerm`, `SigUsr1`, `SigUsr2` arrive as messages instead of taking their default action (not `SigKill`: proved) |
+
+Page: [Processes and signals](language/processes.md).
+
 ### Floats
 
 `to_float(i)`, `to_int(x)` (truncating, saturating, NaN is 0), `is_nan(x)`,
@@ -454,6 +467,10 @@ otherwise.
 | `timed_chunk(max)` | `TimedOut`, `TimedClosed`, `TimedData(t: text(n))` with `1 <= n <= max` | `read_text_within` |
 | `bound` | `BindFailed(code)`, `Bound(u: udp)` | `bind_udp` |
 | `datagram(max)` | `RecvFailed(code)`, `Datagram(t: text(n), host: text, port: int)` with `0 <= n <= max` | `recv_from` |
+| `stdio` | `Inherit`, `Discard`, `Piped` | `spawn_process`, `spawn_process_with` |
+| `signal` | `SigHup`, `SigInt`, `SigQuit`, `SigKill`, `SigTerm`, `SigUsr1`, `SigUsr2` | `kill_process`, `watch_signals` |
+| `pipe_end(on)` | `NoPipe` (only when `!on`), `PipeEnd(f: file)` (only when `on`) | `spawned`'s streams |
+| `spawned(pi, po, pe)` | `SpawnFailed(code)`, `Spawned(proc: process, stdin: pipe_end(pi), stdout: pipe_end(po), stderr: pipe_end(pe))` | `spawn_process`, `spawn_process_with` |
 
 Built-in bounds: `Eq` (`==`), `Ord` (`<` and the rest: also texts and
 records whose fields have it), `Copy` (no linear parts), `Show` (`print`,

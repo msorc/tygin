@@ -1,0 +1,60 @@
+// Shutting down on a signal: a server loop selects over its work and a
+// receiver of signals.
+//
+// watch_signals(SigTerm, SigInt) gives a receiver[signal], an ordinary
+// channel endpoint: a 'select' waits on it beside other channels, and
+// it is closed like any receiver. From the call on, SIGTERM and SIGINT
+// no longer end the program; they arrive as messages. Here a child
+// process ('kill -TERM $PPID') plays the part of the operator.
+
+// Sends a job every few milliseconds until the receiver is gone.
+fn jobs(out: sender[int]) {
+  var going = true;
+  while going {
+    sleep_ms(2);
+    select {
+      send(out, 1) => {}
+      closed(out) => {
+        going = false;
+      }
+    }
+  }
+  close(out);
+}
+
+fn main() {
+  let sigs = watch_signals(SigTerm, SigInt);
+  let (tx, work) = channel[T = int](4);
+  spawn jobs(tx);
+  let argv = arr_new(3, "sh");
+  argv[1] = "-c";
+  argv[2] = "sleep 0.05; kill -TERM $PPID";
+  match spawn_process(argv, Inherit, Inherit, Inherit) {
+    SpawnFailed(code) => println(f"cannot run sh ({code})"),
+    Spawned(p, i, o, e) => {
+      free(i);
+      free(o);
+      free(e);
+      var done = 0;
+      var going = true;
+      while going invariant done >= 0 {
+        select {
+          job = recv(work) => {
+            if done < 1000000 {
+              done += 1;
+            }
+          }
+          s = recv(sigs) => {
+            println(f"{s}: shutting down");  // SigTerm: shutting down
+            going = false;
+          }
+        }
+      }
+      println(done > 0);         // true: jobs ran until the signal came
+      println(wait_process(p));  // 0
+    }
+  }
+  free(argv);
+  close(work);
+  close(sigs);
+}

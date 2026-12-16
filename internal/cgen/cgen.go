@@ -106,6 +106,7 @@ type gen struct {
 	loops   []*loopLabels // enclosing loops, innermost last
 	text    bool          // the program uses texts or files (text.go)
 	net     bool          // the program uses sockets or directories (net.go)
+	proc    bool          // the program starts processes or watches signals (process.go)
 	bin     bool          // the program reads or writes bytes, or seeks (binio.go)
 	tls     bool          // ... and TLS (tls.go: OpenSSL, -lssl -lcrypto)
 	float   bool          // the program converts or prints floats (float.go)
@@ -394,7 +395,7 @@ func (g *gen) surfRT(t syntax.TypeExpr) *syntax.RType {
 			return &syntax.RType{Kind: syntax.RArr, Elem: &syntax.RType{Kind: syntax.RByte}}
 		case "file":
 			return &syntax.RType{Kind: syntax.RFile}
-		case "conn", "listener", "udp":
+		case "conn", "listener", "udp", "process":
 			return &syntax.RType{Kind: syntax.RFile, Name: t.Name}
 		}
 		if g.handles[t.Name] {
@@ -755,7 +756,7 @@ func (g *gen) dropOf(t syntax.TypeExpr, x string) string {
 		switch t.Name {
 		case "text":
 			return fmt.Sprintf(" free(%s.data);", x)
-		case "file", "conn", "listener", "udp":
+		case "file", "conn", "listener", "udp", "process":
 			return fmt.Sprintf(" tl_close_file(%s);", x)
 		}
 		if g.handles[t.Name] {
@@ -1569,6 +1570,9 @@ func (g *gen) callArgs(e *syntax.CallE, args []string) string {
 	}
 	if netBuiltins[e.Name] {
 		return g.netCall(e, args) // net.go
+	}
+	if procBuiltins[e.Name] {
+		return g.procCall(e, args) // process.go
 	}
 	if binBuiltins[e.Name] {
 		return g.binCall(e, args) // binio.go

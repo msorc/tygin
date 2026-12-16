@@ -1,0 +1,18 @@
+// expect: file 'w' is never closed
+fn main() {
+  let argv = arr_new(1, "cat");
+  match spawn_process(argv, Piped, Inherit, Inherit) {
+    SpawnFailed(code) => println(code),
+    Spawned(p, i, o, e) => {
+      match i {
+        PipeEnd(w) => {
+          write_text(w, "hi\n");
+        }
+      }
+      free(o);
+      free(e);
+      println(wait_process(p));
+    }
+  }
+  free(argv);
+}

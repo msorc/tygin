@@ -1,0 +1,93 @@
+overflow off
+// (kept off: counters and sums of a runtime stress test)
+
+// Many tasks, each running a 'cat' whose stdin a task of its own fills
+// while the first reads stdout: both pipes fill up, so writes and reads
+// park on the poller, and each wait_process parks until the child is
+// gone. Then a child sends SIGUSR1 to the program, a watcher receives
+// it, and a killed child reports its signal.
+fn feed(w: file, id: int, lines: nat) {
+  for i in 0..lines {
+    write_text(w, f"task {id} line {i}\n");
+  }
+  close_file(w);
+}
+
+fn run(id: int, lines: nat, done: sender[int]) {
+  let argv = arr_new(1, "cat");
+  match spawn_process(argv, Piped, Piped, Discard) {
+    SpawnFailed(code) => send(done, -1000000 - code),
+    Spawned(p, i, o, e) => {
+      free(e);
+      match i {
+        PipeEnd(w) => {
+          spawn feed(w, id, lines);
+        }
+      }
+      var got = 0;
+      match o {
+        PipeEnd(r) => {
+          var going = true;
+          while going {
+            match read_line_from(r) {
+              Eof => {
+                going = false;
+              }
+              Line(t) => {
+                got = got + 1;
+                free(t);
+              }
+            }
+          }
+          close_file(r);
+        }
+      }
+      send(done, got + 1000000 * wait_process(p));
+    }
+  }
+  free(argv);
+  close(done);
+}
+
+fn main() {
+  let tasks = 30;
+  let lines = 3000;
+  let (tx, rx) = channel[T = int](4);
+  for k in 0..tasks {
+    spawn run(k, lines, clone(tx));
+  }
+  close(tx);
+  var total = 0;
+  for k in 0..tasks {
+    total = total + recv(rx);
+  }
+  close(rx);
+  println(total);  // 90000: every line came back, every status was 0
+  let sigs = watch_signals(SigUsr1, SigTerm);
+  let argv = arr_new(3, "sh");
+  argv[1] = "-c";
+  argv[2] = "kill -USR1 $PPID";
+  match spawn_process(argv, Inherit, Inherit, Inherit) {
+    SpawnFailed(code) => println(code),
+    Spawned(p, i, o, e) => {
+      free(i);
+      free(o);
+      free(e);
+      println(recv(sigs));       // SigUsr1
+      println(wait_process(p));  // 0
+    }
+  }
+  close(sigs);
+  argv[2] = "sleep 30";
+  match spawn_process(argv, Inherit, Inherit, Inherit) {
+    SpawnFailed(code) => println(code),
+    Spawned(p, i, o, e) => {
+      free(i);
+      free(o);
+      free(e);
+      println(kill_process(p, SigKill));  // true
+      println(wait_process(p));           // -9
+    }
+  }
+  free(argv);
+}

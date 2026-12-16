@@ -15,12 +15,6 @@ or becomes a general-purpose language that also verifies.
 
 ## Everyday language gaps (agreed order)
 
-### C. Operating system (after kqueue)
-
-1. Child processes: spawn with argv, env, working directory and pipes;
-   a linear handle that must be waited on.
-2. Signals: a receiver of SIGINT/SIGTERM/SIGHUP through the poller.
-
 ### D. Concurrency
 
 1. Join handles: `spawn` as an expression gives a linear `task[T]`;

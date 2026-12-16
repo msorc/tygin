@@ -624,6 +624,17 @@ the file's line). See
   `Perms(mode, uid, gid)`, `chmod(p, 0o644)` (mode proved in
   `0..0o7777`). See
   [references/syntax.md](references/syntax.md#sockets-and-directories).
+- **Child processes and signals**: `match spawn_process(argv, Discard,
+  Piped, Inherit) { SpawnFailed(code) => .., Spawned(p, i, o, e) => {
+  free(i); free(e); match o { PipeEnd(f) => { ..; close_file(f); } }
+  let st = wait_process(p); } }` (`argv` an `&arr(str, n)`/`&arr(text,
+  n)`, `n >= 1`; each stream `Inherit`/`Discard`/`Piped`; a piped one is
+  `PipeEnd(f)`, a plain `file`, the others `NoPipe`: one arm each).
+  `process` is linear: `wait_process(p)` (exit status, `-s` after
+  signal `s`) uses it up; `kill_process(p, SigTerm)`;
+  `spawn_process_with(argv, env, dir, ..)`. `watch_signals(SigTerm,
+  SigInt)` is a `receiver[signal]` to `select` on for a clean shutdown.
+  See [references/syntax.md](references/syntax.md#processes-and-signals).
 
 - **Packages**: `import "github.com/u/lib/file" as lib` reads a file of
   a versioned package. The project needs a `tygin.pkg` (`tygin pkg init

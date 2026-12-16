@@ -157,6 +157,10 @@ static struct {
 	pthread_cond_t cv;
 } tlrt_main = { .mu = PTHREAD_MUTEX_INITIALIZER, .cv = PTHREAD_COND_INITIALIZER };
 static __thread tlrt_worker *tlrt_self;
+/* Set once something outside the tasks can send on a channel (a signal
+   watcher, process.go): it tells whether that may still happen, and the
+   deadlock check then waits. */
+static int (*_Atomic tlrt_hold)(void);
 static void tlrt_out_final(void);
 
 /* Stops the program on a runtime error (deadlock, recv with no senders,
@@ -369,7 +373,11 @@ static void *tlrt_worker_main(void *p) {
 		long long live = c >> 32, blocked = c & 0xffffffff;
 		if (live == 0) break;
 		if (live == blocked) {
-			tlrt_fatal(3, "tygin: deadlock: every task is waiting on a channel\n");
+			/* With a signal watcher, c may be old by the time hold says
+			   that nobody watches any more: look again. */
+			int (*hold)(void) = atomic_load(&tlrt_hold);
+			if (!hold || (!hold() && atomic_load(&tlrt_counts) == c))
+				tlrt_fatal(3, "tygin: deadlock: every task is waiting on a channel\n");
 		}
 		/* The timeout is for the two checks above. */
 		struct timespec ts;

@@ -45,7 +45,7 @@ func builtinEffect(name string) string {
 		return "reads a clock"
 	case "random_int", "random_float", "seed_random":
 		return "uses the program's random numbers"
-	case "channel", "send", "recv", "clone", "close":
+	case "channel", "send", "recv", "clone", "close", "watch_signals":
 		return "uses a channel"
 	case "sleep_ms":
 		return "waits"
@@ -58,7 +58,8 @@ func builtinEffect(name string) string {
 		"listen_tls_with", "listen_unix", "set_keepalive", "set_nodelay", "tls_alpn", "tls_peer_verified",
 		"local_port", "make_dir", "open_read", "open_write", "open_append", "open_update", "open_new", "file_perms", "chmod",
 		"lock_file", "try_lock_file", "unlock_file", "read_bytes", "read_line_from", "read_text", "read_text_within",
-		"recv_from", "remove_dir", "remove_file", "seek_file", "send_to", "wait_readable", "write_bytes", "write_text":
+		"recv_from", "remove_dir", "remove_file", "seek_file", "send_to", "wait_readable", "write_bytes", "write_text",
+		"spawn_process", "spawn_process_with", "wait_process", "kill_process":
 		return "does input or output"
 	case "real", "same_value":
 		return "exists only in proofs"

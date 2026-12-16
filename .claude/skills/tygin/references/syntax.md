@@ -15,6 +15,7 @@ section for the feature you need.
 5. [Tasks and channels](#tasks-and-channels)
 6. [Texts and files](#texts-and-files)
    - [Sockets and directories](#sockets-and-directories)
+   - [Processes and signals](#processes-and-signals)
 7. [Floats](#floats)
 8. [Imports](#imports)
 9. [Calling C](#calling-c)
@@ -1301,6 +1302,54 @@ fn main() {
   free(p);
 }
 ```
+
+### Processes and signals
+
+```tygin
+// Runs a command, reads its stdout through a pipe, waits for it.
+fn main() {
+  let argv = arr_new(3, "sh");  // &arr(str, n) or &arr(text, n), n >= 1 proved
+  argv[1] = "-c";
+  argv[2] = "echo hi; exit 2";
+  match spawn_process(argv, Discard, Piped, Inherit) {  // Inherit | Discard | Piped
+    SpawnFailed(code) => println(code),  // the errno: 2 = no such program
+    Spawned(p, i, o, e) => {
+      free(i);  // NoPipe: stdin was not piped
+      free(e);
+      match o {
+        PipeEnd(f) => {  // the only arm: stdout was Piped
+          match read_line_from(f) {  // a pipe end is a plain file
+            Eof => {}
+            Line(t) => {
+              println(t);  // hi
+              free(t);
+            }
+          }
+          close_file(f);
+        }
+      }
+      println(wait_process(p));  // 2; uses p up (-s if signal s killed it)
+    }
+  }
+  free(argv);
+}
+```
+
+- A `process` must be waited for on every path (`process 'p' is never
+  waited for`); `kill_process(p, SigTerm)` borrows it. Pipe ends are
+  `file`s: closed with `close_file`, writes unbuffered (close the
+  child's stdin to end its input), a write to a gone reader is `false`.
+- `spawn_process_with(argv, env, dir, stdin, stdout, stderr)`: `env` an
+  array of `"NAME=value"` (empty: inherit), `dir` a str/text (`""`:
+  inherit).
+- A child that both reads a lot and writes a lot: give its stdin pipe
+  end to a task (`spawn feed(w);`) and read stdout in this one.
+- Signals: `let sigs = watch_signals(SigTerm, SigInt);` is a
+  `receiver[signal]` (not `SigKill`); use it in `select` (`s = recv(sigs)
+  => { going = false; }`) and `close(sigs)` at the end. Signals are
+  `SigHup`, `SigInt`, `SigQuit`, `SigKill`, `SigTerm`, `SigUsr1`,
+  `SigUsr2`; a child can signal this program with `sh -c "kill -TERM
+  $PPID"`.
 
 ## Floats
 

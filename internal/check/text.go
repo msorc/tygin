@@ -32,7 +32,8 @@ var textElem = Elem{Kind: syntax.RByte}
 // TyFile is an open file, or a socket (net.go): linear, borrowed by
 // reads and writes, used up by close_file (close_conn, close_listener).
 // Kind is "" for a file, "conn" for a TCP connection, "listener" for
-// a listening TCP socket and "udp" for a UDP socket; all are a tl_file in C.
+// a listening TCP socket, "udp" for a UDP socket and "process" for a
+// child process (process.go); all are a tl_file in C.
 type TyFile struct{ Kind string }
 
 func (TyFile) isTy() {}
@@ -46,9 +47,9 @@ func (t TyFile) Name() string {
 }
 
 // handleNames are the built-in handle types and their TyFile kinds.
-var handleNames = map[string]string{"file": "", "conn": "conn", "listener": "listener", "udp": "udp"}
+var handleNames = map[string]string{"file": "", "conn": "conn", "listener": "listener", "udp": "udp", "process": "process"}
 
-// isHandleName tells whether name is file, conn, listener or udp.
+// isHandleName tells whether name is file, conn, listener, udp or process.
 func isHandleName(name string) bool {
 	_, ok := handleNames[name]
 	return ok
@@ -142,6 +143,10 @@ func textLeak(b *binding) *diag.Error {
 	if isText(b.ty) {
 		return diag.Errorf(b.pos, "text '%s' is never freed", b.name).
 			Note("texts are linear: call free(%s), return it, or pass it on before it goes out of scope", b.name)
+	}
+	if f, ok := b.ty.(TyFile); ok && f.Kind == "process" {
+		return diag.Errorf(b.pos, "process '%s' is never waited for", b.name).
+			Note("child processes are linear: call wait_process(%s), return it, or pass it on before it goes out of scope", b.name)
 	}
 	if f, ok := b.ty.(TyFile); ok {
 		closer := map[string]string{"": "close_file", "conn": "close_conn", "listener": "close_listener", "udp": "close_udp"}[f.Kind]

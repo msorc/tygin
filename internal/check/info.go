@@ -66,7 +66,7 @@ func BuiltinNames() []string {
 	for n := range preludeVariants {
 		out = append(out, n)
 	}
-	return append(out, "conn", "listener", "udp", "text", "file", "sender", "receiver")
+	return append(out, "conn", "listener", "udp", "process", "text", "file", "sender", "receiver")
 }
 
 // At returns the entries at a position: usually one, several for the

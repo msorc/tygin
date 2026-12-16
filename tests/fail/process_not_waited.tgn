@@ -1,0 +1,13 @@
+// expect: process 'p' is never waited for
+fn main() {
+  let argv = arr_new(1, "true");
+  match spawn_process(argv, Inherit, Inherit, Inherit) {
+    SpawnFailed(code) => println(code),
+    Spawned(p, i, o, e) => {
+      free(i);
+      free(o);
+      free(e);
+    }
+  }
+  free(argv);
+}

@@ -435,6 +435,10 @@ error: the impl of 'inv' may require more than trait 'Inv' allows
 | `read_text needs max >= 1` (`read_text_within`, `recv_from`) | Read at least one byte at a time |
 | `read_text_within needs a timeout >= 0` | Prove `ms >= 0` (a `nat` parameter does) |
 | `udp 'u' is never closed` | `close_udp(u)` |
+| `process 'p' is never waited for` | A spawned child must be waited for on every path: `wait_process(p)` ([processes](language/processes.md); `process_not_waited.tgn`) |
+| `this 'match' does not cover 'NoPipe'` | Only a `Piped` stream has a `PipeEnd`: match `NoPipe` (or `free` it) for the others (`pipe_not_asked.tgn`) |
+| `'spawn_process' needs the program's name in argv[0]: len(argv) >= 1` | argv holds at least the program (`spawn_empty_argv.tgn`) |
+| `SigKill cannot be watched` | The system never delivers SIGKILL to a handler: watch other signals (`signal_kill_watched.tgn`) |
 | `'serve' borrows 'c', so it cannot be spawned` | Move the connection into the task: `fn serve(c: conn)` |
 | `argument index may be out of range` | `arg(i)` needs `0 <= i < arg_count()` |
 | `text 't' is never freed` | Texts from `f"..."`, `float_to_text`, `get_env`, `arg` are owned; `print`/`println`/`write_text` free an `f"..."` argument themselves |

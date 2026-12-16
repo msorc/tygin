@@ -41,6 +41,9 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 	if netBuiltins[e.Name] {
 		return fs.netBuiltin(e) // net.go
 	}
+	if procBuiltins[e.Name] {
+		return fs.procBuiltin(e) // process.go
+	}
 	if binBuiltins[e.Name] {
 		return fs.binBuiltin(e) // binio.go
 	}

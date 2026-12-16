@@ -1,0 +1,16 @@
+// expect: does not cover 'NoPipe'
+fn main() {
+  let argv = arr_new(1, "true");
+  match spawn_process(argv, Inherit, Discard, Inherit) {
+    SpawnFailed(code) => println(code),
+    Spawned(p, i, o, e) => {
+      free(i);
+      free(e);
+      match o {
+        PipeEnd(f) => close_file(f),
+      }
+      println(wait_process(p));
+    }
+  }
+  free(argv);
+}

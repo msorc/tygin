@@ -1,0 +1,14 @@
+// expect: 'spawn_process' expects a stdio
+fn main() {
+  let argv = arr_new(1, "true");
+  match spawn_process(argv, 0, Inherit, Inherit) {
+    SpawnFailed(code) => println(code),
+    Spawned(p, i, o, e) => {
+      free(i);
+      free(o);
+      free(e);
+      println(wait_process(p));
+    }
+  }
+  free(argv);
+}

@@ -1684,6 +1684,61 @@ connection that ends at once, which a server must tolerate anyway.
 Socket options are two bool setters on a borrowed conn; `listen_tcp`
 already sets `SO_REUSEADDR`, so there is no setter for it.
 
+## Processes and signals
+
+A child is a `process`: one more kind of the file handle (`TyFile`,
+a `tl_file` in C whose fd is a pidfd or -1, with the pid beside it),
+so linearity, records holding one, `spawn` and the leak message come
+for free; only `wait_process` uses it up, so every child is reaped
+exactly once. That also makes `kill_process` safe: an unreaped child
+stays a zombie, so the pid a live handle names cannot have been reused.
+Dropping a record that holds one waits for it.
+
+Its pipes are not a new type. A piped stream comes back as a plain
+`file` (C kind `TL_PIPE`), so every file built-in works on it; only the
+C side differs: writes are unbuffered, as for a `conn`, and never raise
+SIGPIPE (macOS: `F_SETNOSIGPIPE`; elsewhere SIGPIPE is blocked in the
+thread for the write and a SIGPIPE it raised is taken back with
+`sigtimedwait`, since ignoring it process-wide would change what a
+closed stdout does). Which streams are pipes is static: the modes are
+the simple enum `stdio`, whose tag is an index, so `spawned(pi, po,
+pe)` carries `pi == (stdin == Piped)` and the `pipe_end(on)` of each
+stream has its other variant `where`-excluded, as `TlsFailed` is for
+plain sockets. A `match` needs one arm, and no `option` of a file
+appears.
+
+Spawning uses `posix_spawnp`, not `fork`: after a `fork` in a
+multi-threaded process only async-signal-safe calls are allowed, and a
+lock held by another worker would stay held in the child. Pipes are made
+close-on-exec (`pipe2`), so a child spawned by another thread at the
+same time does not inherit them, and the child gets an empty signal mask.
+Errors from the exec (no such program) come back from `posix_spawnp` as
+an errno, so `SpawnFailed(code)` covers them. Print's buffer is written
+out first, so the child's output on an inherited stdout follows it.
+
+`wait_process` in a task parks: on Linux the task waits on the child's
+pidfd through the poller like any fd, which needs no SIGCHLD handler
+(one would be process-wide and fight a C library's own); elsewhere it
+polls `waitpid(WNOHANG)` with a timer backing off to 32 ms, which is
+portable and costs nothing while it sleeps. Without tasks it blocks.
+
+Signals arrive as messages so that `select` covers them with no new
+arm kind: `watch_signals` returns an ordinary `receiver[signal]`. The
+handler only writes the tag to a self-pipe (async-signal-safe); a
+thread of the runtime reads it and does a non-blocking send to each
+watcher's channel under the channel lock, dropping a signal a full
+buffer cannot take, as Go's `signal.Notify` does. A thread rather than
+a task, because a task would keep the program alive and count in the
+deadlock check; a thread rather than the poller, so the poller's loop
+stays as it is. The runtime keeps the sender, so a recv never finds the
+channel without senders; while a watcher's receiver is open the
+deadlock check asks a hook (`tlrt_hold`) and waits instead of stopping
+the program, and since that answer can come later than the counts it
+read, it reads them again. When the receiver is closed the watcher is
+dropped at its next signal, and a signal nobody watches gets its default
+action back and is raised again, so closing a watcher restores the old
+behaviour without a hook in `close`.
+
 ## Foreign functions
 
 An `extern fn` is a C function with a Tygin signature and no body. What

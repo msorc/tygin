@@ -544,7 +544,8 @@ with an `after` arm can still wake up by itself, so it does not count as
 stuck. A `select` whose only arms can never be ready (a `send` to a
 closed receiver, a `recv` from a channel with no senders) waits on a
 channel forever, so it counts as stuck, and the deadlock check reports
-it once nothing else can run.
+it once nothing else can run. While a [signal watcher](processes.md#signals)
+is open, a signal may still arrive, so the check waits instead.
 
 ## Input and output
 
@@ -581,6 +582,11 @@ for the terminal or a pipe parks and its worker runs other tasks:
   with tasks: `accept`, `connect_tcp`, `read_text`, `read_line_from`
   and `write_text` on a `conn` park the task on the poller until the
   socket is ready, so a server can run a task per connection.
+- Child processes ([Processes and signals](processes.md)): reads and
+  writes on their pipes park like a pipe's, and `wait_process` parks the
+  task until the child has ended. `watch_signals(SigTerm, SigInt)` gives
+  a receiver of signals, so a `select` can wait for a shutdown request
+  beside its work.
 - Texts are messages too: `channel[T = text](n)` moves owned texts
   between tasks, like arrays.
 

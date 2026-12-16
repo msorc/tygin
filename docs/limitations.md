@@ -509,8 +509,9 @@ See [Collections](language/collections.md),
 ## Concurrency and I/O
 
 See [Concurrency](language/concurrency.md),
-[Texts and files](language/text-and-files.md) and
-[Networking](language/network.md).
+[Texts and files](language/text-and-files.md),
+[Networking](language/network.md) and
+[Processes and signals](language/processes.md).
 
 - For uncounted channels closing is a runtime matter, not proved: a
   plain `recv` with no senders left stops the program (status 3), and a
@@ -551,6 +552,21 @@ See [Concurrency](language/concurrency.md),
   a worker. Buffered file bytes are lost on runtime error exits, and
   output being written when the program stops on an error may be cut.
   macOS uses poll(2) (no kqueue).
+- Child processes: no pseudo-terminals, process groups, sessions,
+  resource limits or user changes; stdin/stdout/stderr only (no other
+  descriptors passed on, no stderr merged into stdout); the program is
+  looked up in this program's `PATH`; an environment replaces this
+  program's whole (no adding one variable to it). Without a pidfd
+  (macOS, Linux before 5.3) a task's `wait_process` polls every few
+  milliseconds. Sockets are made close-on-exec just after they are
+  created, so a child started by another thread at that instant may
+  inherit one. Untested on macOS.
+- Signals: only SIGHUP, SIGINT, SIGQUIT, SIGTERM, SIGUSR1 and SIGUSR2
+  can be watched, only in programs with tasks, 16 buffered per
+  receiver (more are dropped); a signal ignored when the program
+  started is caught all the same once watched. While a watcher is open
+  the deadlock check does not fire. No `raise` of a signal to the
+  program itself (a child's `kill $PPID` does it).
 
 ## Calling C
 

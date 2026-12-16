@@ -1,0 +1,5 @@
+// expect: SigKill cannot be watched
+fn main() {
+  let s = watch_signals(SigTerm, SigKill);
+  close(s);
+}
