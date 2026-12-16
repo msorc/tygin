@@ -84,8 +84,13 @@ func (c *checker) recSlots(def *RecDef, visiting map[*RecDef]bool) {
 	def.slotBusy = true
 	defer func() { def.slotBusy = false }()
 	def.Slots = map[string]int{}
+	shown := "" // the next slot's display, if not its path's
 	add := func(path string, s static.Sort, names []string, frozen bool) {
-		v := c.freshVar(slotDisplay(path), s)
+		d := slotDisplay(path)
+		if shown != "" {
+			d, shown = shown, ""
+		}
+		v := c.freshVar(d, s)
 		v.Names = names // variant names of an enum array's tags
 		def.Slots[path] = len(def.Params)
 		if frozen {
@@ -112,8 +117,8 @@ func (c *checker) recSlots(def *RecDef, visiting map[*RecDef]bool) {
 			def.Decl.Fields[j].Ty = c.resolveType(t)
 			f = def.Decl.Fields[j]
 		}
-		if s, ok := cstructSlot(def.Decl, f.Ty); ok {
-			add(f.Name, s, nil, false) // an int or bool field (cstruct.go)
+		if s, ok := scalarFieldSlot(def.Decl, f.Ty); ok {
+			add(f.Name, s, nil, false) // an int or bool field (floatslot.go)
 			continue
 		}
 		switch t := f.Ty.(type) {
@@ -144,9 +149,37 @@ func (c *checker) recSlots(def *RecDef, visiting map[*RecDef]bool) {
 				if ed.slots == slotsBusy {
 					continue
 				}
-				for _, q := range ed.Paths {
+				// Its variant (unless an index carries it) and its scalar
+				// payloads: written with the field.
+				if ed.Tagged && len(ed.Params) > 0 && len(t.Args) == 0 {
+					var names []string
+					if ed.Decl != nil {
+						for _, v := range ed.Decl.Variants {
+							names = append(names, v.Name)
+						}
+					}
+					if len(names) == 0 {
+						names = ed.names()
+					}
+					add(f.Name, static.SInt, names, false)
+					if v := def.Params[len(def.Params)-1]; len(names) > 0 {
+						def.Inv = append(def.Inv, static.And(static.Bin(">=", v, static.Int(0)), static.Bin("<", v, static.Int(int64(len(names))))))
+					}
+				}
+				for _, q := range ed.Scalars {
 					p := ed.Params[ed.Slots[q]]
-					add(f.Name+"."+q, p.S, p.Names, true)
+					shown = f.Name + "." + p.Display // 'st.code', not 'st.Failed.code'
+					add(f.Name+"."+q, p.S, p.Names, false)
+				}
+				for _, q := range ed.Paths {
+					// A float payload is written with the field; an
+					// array's only by a new record value (frozen).
+					p := ed.Params[ed.Slots[q]]
+					float := static.IsFloatSort(p.S)
+					if float {
+						shown = f.Name + "." + p.Display
+					}
+					add(f.Name+"."+q, p.S, p.Names, !float)
 				}
 				continue
 			}
@@ -160,6 +193,9 @@ func (c *checker) recSlots(def *RecDef, visiting map[*RecDef]bool) {
 				if inner.Rows[q] {
 					addRows(f.Name+"."+q, p.S)
 				} else {
+					if p.Display != slotDisplay(q) && !strings.HasPrefix(p.Display, "len(") {
+						shown = f.Name + "." + p.Display
+					}
 					add(f.Name+"."+q, p.S, p.Names, false)
 				}
 			}
@@ -396,8 +432,8 @@ func (c *checker) enumSlots(def *EnumDef) {
 // They are sound for the reason the other slots are: a payload never
 // changes in place. A record's field does (through a '&' parameter too,
 // and then the caller keeps the type it had), so a record that holds
-// the enum in a field does not carry them (recSlots copies only Paths),
-// and a read of the field gives fresh ones.
+// the enum in a field carries them as ordinary slots, which writes,
+// post-states and loops change together with the field (recSlots).
 func (c *checker) scalarSlots(def *EnumDef, t syntax.TypeExpr, path string, add func(path string, s static.Sort, names []string)) {
 	switch t := t.(type) {
 	case *syntax.TInt:
@@ -710,9 +746,18 @@ func (c *checker) fieldSymsAt(def *RecDef, idx []static.Term, depth int) map[str
 			case TyEnum:
 				s = c.enumPartSym(t, depth+1)
 			case TyRec:
-				s = sym{other: "a " + t.Name, idx: c.recPartSym(t, depth+1).idx}
+				inner := c.recPartSym(t, depth+1)
+				s = sym{other: "a " + t.Name, idx: inner.idx}
 				if o, ok := out[f.Name]; ok {
 					s.fields = o.fields // arrays marked by opaqueFields
+				}
+				for k, g := range inner.fields {
+					if c.enumField(c.recs.at(t.Name), k) { // its variant and payloads
+						if s.fields == nil {
+							s.fields = map[string]sym{}
+						}
+						s.fields[k] = g
+					}
 				}
 			default:
 				s = sym{term: scalarOf(t)}
@@ -730,6 +775,9 @@ func (c *checker) fieldSymsAt(def *RecDef, idx []static.Term, depth int) map[str
 	}
 	for _, path := range def.Paths {
 		parts := strings.Split(path, ".")
+		if c.inEnumField(def, parts) {
+			continue // the variant and payloads of an enum field: as its type says (above)
+		}
 		data := idx[def.Slots[path]]
 		var leaf sym
 		if scalarSort(data.Sort()) {
@@ -754,6 +802,46 @@ func (c *checker) fieldSymsAt(def *RecDef, idx []static.Term, depth int) map[str
 	}
 	c.markStructs(def, out)
 	return out
+}
+
+// slotShown is how the slot at path q of def is named after a value:
+// its path, except inside an enum held by a field, whose payloads are
+// named without the variant ('st.code' for "st.Failed.code").
+func slotShown(def *RecDef, q string) string {
+	if d := def.Params[def.Slots[q]].Display; d != slotDisplay(q) && !strings.HasPrefix(d, "len(") {
+		return d
+	}
+	return q
+}
+
+// enumField reports whether the field name of def holds an enum.
+func (c *checker) enumField(def *RecDef, name string) bool {
+	fd, ok := def.field(name)
+	if !ok {
+		return false
+	}
+	_, isEnum := fd.Ty.(TyEnum)
+	return isEnum
+}
+
+// inEnumField reports whether the slot path parts of def lies in an enum
+// held by a field, at any depth ('st' or 'st.Failed.code', 'o.st').
+func (c *checker) inEnumField(def *RecDef, parts []string) bool {
+	for _, p := range parts {
+		fd, ok := def.field(p)
+		if !ok {
+			return false
+		}
+		switch t := fd.Ty.(type) {
+		case TyEnum:
+			return true
+		case TyRec:
+			def = c.recs.at(t.Name)
+		default:
+			return false
+		}
+	}
+	return false
 }
 
 // markStructs sets structOf in the syms of def's fields that hold extern
@@ -1486,8 +1574,14 @@ func (fs *fstate) writtenArgs(e *syntax.CallE, callee *Sig, m map[string]static.
 				if pv == nil {
 					continue // not written (rowsOnly, recPost)
 				}
-				nv := fs.fresh(describe(arg)+"."+q, pv.S)
+				shown := describe(arg) + "." + slotShown(inner, q)
+				nv := fs.fresh(shown, pv.S)
+				nv.Names = pv.Names
 				m[pv.ID] = nv
+				if scalarSort(pv.S) && callee.Decl != nil {
+					fs.explain(nv, fmt.Sprintf("'%s' (called on line %d) may write '%s', so the caller knows of it only what the 'ensures' of '%s' says",
+						e.Name, e.Pos.Line, shown, e.Name))
+				}
 				if rdef == nil {
 					continue
 				}
@@ -1556,9 +1650,11 @@ func (c *checker) recPost(ps *ParamSig, r TyRec, rowsOnly bool, d *syntax.FnDecl
 		if scalarSort(r.Idx[j].Sort()) && !c.writesSlot(d, i, q) {
 			continue
 		}
-		ps.PostIdx[j] = c.freshVar(ps.Name+"."+q, r.Idx[j].Sort())
+		shown := ps.Name + "." + slotShown(def, q)
+		ps.PostIdx[j] = c.freshVar(shown, r.Idx[j].Sort())
+		ps.PostIdx[j].Names = def.Params[j].Names
 		if v, ok := r.Idx[j].(*static.Var); ok {
-			v.Display = "old(" + ps.Name + "." + q + ")"
+			v.Display = "old(" + shown + ")"
 		}
 	}
 }

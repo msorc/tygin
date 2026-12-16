@@ -1,0 +1,14 @@
+// expect: counterexample: o.id = 7
+// A wrong claim about a plain field fails with its value in the user's names.
+type order { id: int, qty: u8 }
+
+impl order {
+  fn mk() -> order = order { id: 1, qty: 2 }
+}
+
+fn main() {
+  var o = mk();
+  o.id = 7;
+  assert o.id == 8;
+  free(o);
+}

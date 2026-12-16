@@ -151,8 +151,24 @@ The rules:
   float` (or `f32`) field is what construction or the last write `r.x =
   v` put there, and contracts and invariants name it (`ensures r.x ==
   a.x + b.x`, `type particle requires mass > 0.0 { mass: float }`); see
-  [Floats](floats.md#float-fields-and-payloads). Plain `int` fields
-  (`id: int`) carry nothing unless an index is written in their type.
+  [Floats](floats.md#float-fields-and-payloads).
+- **Plain fields carry their values too.** An `int`, `nat`, fixed-width,
+  `u64`, `i128` or `bool` field that no index carries (`id: int`, `qty:
+  u8`) is known from construction and the last write: `o.id = 7; assert
+  o.id == 7` holds, every read agrees, and contracts, invariants and
+  `old(...)` name it (`ensures o.id == old(o.id) + 1`, `b.pos.id`). An
+  enum in a field is known by its variant and its scalar and float
+  payloads (`requires j.st == Failed && j.st.code > 0`, and `match j.st
+  { Failed(c) => .. }` needs no other arm); `j.st = Failed(3)` writes
+  them together. A function that writes a field of a `&` record tells
+  its callers what it wrote only by `ensures` ("'renumber' (called on
+  line 9) may write 'o.id', so the caller knows of it only what the
+  'ensures' of 'renumber' says"); the fields it never writes they keep
+  without one. A loop forgets the fields it writes except what its
+  invariant says. Elements of arrays of records are still read fresh
+  (`a[i].id = 5; assert a[i].id == 5` fails), and `==` on whole records
+  and payload enums in code is not known yet. See
+  [`examples/plain_fields.tgn`](../../examples/plain_fields.tgn).
 - **`free(r)` frees a record and everything it holds**: its arrays, the
   nodes of its enums and the records inside it, in any record.
 - A record can hold a record (`type branch(n, k) { book: portfolio(n, k) }`)
@@ -346,7 +362,8 @@ fn renumber(o: &order(p), id: int) {
 
 fn main() {
   let o = new_order(1, 30);
-  o.id = 7;      // a field the type does not index: any int
+  o.id = 7;      // a field the type does not index: any int, known after
+  assert o.id == 7;
   o.price = 40;  // an index: o is an order(40) now
   assert o.p == 40;
   renumber(o, 8);
@@ -378,7 +395,8 @@ fn main() {
   needs a check (`checked fn`) or a `requires` on the type.
 - **A local record** (`let o = ...`, a `var`, or a parameter taken by
   value) may be assigned too, and its type follows: a field the type
-  does not index (`id: int`) takes any value, and a field that carries
+  does not index (`id: int`) takes any value (known until the next write),
+  and a field that carries
   an index no other field carries (`price: int(p)`) gives the variable
   that index (`o.price = 40` makes `o` an `order(40)`, so `o.p == 40`;
   `o.state = Paid` turns an `order(Created, p)` into an `order(Paid,
@@ -392,7 +410,8 @@ fn main() {
 - **A `&` record parameter's own fields** may be assigned: C passes a
   borrowed record by pointer, so the caller sees the write. Its type is
   fixed by the signature, which the caller keeps, so only fields the
-  type does not index change freely ("'o' is borrowed, so its type is
+  type does not index change freely (the caller learns their values from
+  the function's `ensures`) ("'o' is borrowed, so its type is
   fixed by the signature (the caller keeps it) and a field it indexes
   keeps its value"); take the record by value and return it to change
   an index. Its arrays (`b.limits[i] = v`) and the elements of an array

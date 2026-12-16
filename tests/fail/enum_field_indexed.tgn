@@ -1,0 +1,20 @@
+// expect: this 'match' does not cover 'Done'
+// The variant of an indexed enum in a field written without its index
+// is not tracked: it may be any variant at each read.
+enum reply(ok: bool) { Fail(code: int) where !ok, Done(value: int) where ok }
+
+type call { id: int, r: reply }
+
+impl call {
+  fn mk() -> call = call { id: 1, r: Done(2) }
+}
+
+fn main() {
+  var c = mk();
+  c.r = Fail(3);
+  let k = match c.r {
+    Fail(k) => k,
+  };
+  println(k);
+  free(c);
+}

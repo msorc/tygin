@@ -146,16 +146,13 @@ The path goes on through what the payload holds:
 A part that the value does not record is an error that says what to
 write:
 
-- "the type of 'o.value' does not record its field 'id'": a plain field
-  of a record (`id: int`) is known only if it is an index (`type
-  order(id) { id: int(id) }`).
-- "'j.st.code' has no static value: the type 'job' does not record what
-  its field 'st' holds": a record that keeps an enum in a *field* does
-  not carry the enum's scalar payloads, because a write `j.st =
-  Failed(3)` through a `&job` parameter may change them while the caller
-  keeps the type it had. Give the record an index, or state the fact about the
-  enum value itself, as a parameter or a result. The same holds of a record
-  without indices inside a record.
+- "'s.b.n' has no static value: the type 'shelf' does not record what
+  its field 'b' holds": a record without its indices inside a record
+  (`type shelf { b: box }`) does not carry them. Give the holder
+  an index for it (`type shelf(n) { b: box(n) }`). The same holds of the
+  indices of an indexed enum in a field (`r: reply` for `enum
+  reply(ok: bool)`). Plain fields (`o.value.id`) and the variant and
+  payloads of a tag-indexed enum in a field (`j.st.code`) are known.
 - "'l.tail.head' is inside another list held by 'l'": only the outer
   value's payloads are known.
 

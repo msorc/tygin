@@ -343,19 +343,16 @@ record were already indices of a generic instance (`option[hit]`,
 `option[box]`); they only lacked a name, which `o.value.tri` and
 `o.value.n` now are.
 
-Scalar slots go from a payload to the enum around it, but not to a
-record that holds the enum in a field. A record's field can be written,
-also through a `&job` parameter, and the caller keeps the type it
-passed: if `job` carried the payload of its field `st: status`, then
-`j.st = Failed(3)` in the callee would be an error, and it is ordinary
-code today. (Float and array payloads of an enum in a field are slots of
-the record, and have that error already.) Carrying them would need what
-float fields have: a post-state index per slot of a `&` parameter,
-forgotten by the caller unless an `ensures` states it, and forgotten by
-loops that write the field. That is a larger change (`floatWritesIn` and
-`havocKeep` for slots that belong to one field as a group, since a write
-replaces the tag and every payload together), so for now `j.st.code` is
-an error that says so.
+Scalar slots go from a payload to the enum around it, and to a record
+that holds the enum in a field, where they are ordinary slots rather
+than frozen ones. A record's field can be written, also through a
+`&job` parameter, and the caller keeps the type it passed; that is what
+post-states handle (see Records): a callee that writes `j.st` has a
+post-state for the variant and every payload slot of `st` (the path
+"st" covers them all), forgotten by the caller unless an `ensures`
+states it, and a loop that writes the field forgets them as a group.
+Only the array payloads of an enum in a field stay frozen: such an enum
+is linear, so the field is never assigned.
 
 Arrays of arrays (`arr(arr(int), n)`, and `arr(text, n)`) use the same
 machinery with a different meaning. A row is a linear element (built
@@ -450,10 +447,35 @@ needs every type the instance mentions to have its slots already: they
 are made on demand, and a type still being given slots (a cycle through
 an enum) makes the instance late, its arrays untracked through the
 field. What cannot change in place is kept as *frozen* slots
-(`RecDef.Frozen`): the slots of an enum held by a field and the length
-of an `arr(int)` field. Writes, calls and loops leave them alone, and
-only a new value of the record changes them. Float and f32 fields are
-slots too, of a float sort (see Floats).
+(`RecDef.Frozen`): the array payloads of an enum held by a field and the
+length of an `arr(int)` field. Writes, calls and loops leave them alone,
+and only a new value of the record changes them. Float and f32 fields
+are slots too, of a float sort (see Floats).
+
+So are the other scalar fields that no index carries (`id: int`, `qty:
+u8`, `ok: bool`, also `nat`, `u64`, `i128`), as the fields of an extern
+struct always were (`scalarFieldSlot`): construction records the value,
+every read gives the same term, `r.f = v` gives the slot v's value on a
+local and through a `&` parameter (whose post-state carries it, only
+for the paths the function writes: fieldpaths.go), joins take `ite`,
+loops forget the slots they write, and contracts name them. Before,
+such a field was a hole, fresh at every read, so `o.id = 7; assert o.id
+== 7` failed. An enum held by a field contributes its parts as ordinary
+(not frozen) slots: its variant (a tag-indexed enum written without an
+index; the range is part of the record's invariant), its scalar
+payloads (`EnumDef.Scalars`, shown as `j.st.code`) and its float
+payloads. A write `j.st = Failed(3)` gives them all new values at once
+(writeSlot); contracts reach them through the enum's own meaning
+(`enumPartSym` over the field's type, whose indices are now these
+slots), not as paths, so `j.st == Failed && j.st.code == 3` reads them
+like a parameter's. This is what the post-states made possible: the
+reason given below (under Enums) for leaving `j.st.code` untracked was
+that a `&job` callee could change it behind the caller's type. The cost
+is one more term per scalar field per record value; `make bench-check`
+showed no measurable change (terms are free until a goal mentions them,
+and loops havoc only the paths they write). Elements of arrays of
+records are still read fresh, and the indices of an indexed enum or a
+record in a field written without them are still holes.
 
 Tuples are anonymous products with no invariant and no owner, so
 anything may build or take one apart. Each part keeps its own index:
@@ -539,8 +561,8 @@ and a loop forgets the indices only the assigned fields carry, so a
 state transition can be a field write instead of a rebuild in the
 impl. A `&` record parameter is different: the caller keeps its type
 from the signature, so there a field that carries an index must keep
-its value and only unindexed fields (`id: int`, a hole, fresh at each
-read, so callers had nothing to forget) change freely. For that, C
+its value and only unindexed fields (`id: int`, a slot with a
+post-state, which the caller learns from the `ensures`) change freely. For that, C
 passes a borrowed record by pointer (`tl_rec_R *`, the parameter used
 as `(*p)`); it used to pass a copy of the struct, which shared the
 arrays' buffers but not the scalars. The pointer is uniform (every

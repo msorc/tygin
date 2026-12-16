@@ -1,0 +1,125 @@
+// Plain fields carry their values: an int, nat, fixed-width, u64, i128,
+// bool or enum field that no index carries is known from its
+// construction, reads of it agree, a write changes it, and contracts,
+// 'old(...)' and loop invariants name it ('o.id', 'j.st.code'). A callee
+// that writes a field through '&' tells its callers what it wrote with
+// 'ensures'; the fields it never writes they keep.
+
+enum Phase { Draft, Sent, Paid }
+
+enum status { Queued, Running(pct: u8), Failed(code: int) }
+
+type order {
+  id: int,
+  qty: u8,
+  rush: bool,
+  phase: Phase,
+}
+
+type job {
+  id: int,
+  tries: nat,
+  st: status,
+}
+
+type desk {
+  owner: int,
+  cur: job,
+}
+
+impl order {
+  fn new_order(id: int) -> (r: order)
+    ensures r.id == id && r.qty == 1 && !r.rush && r.phase == Draft
+  = order { id: id, qty: 1, rush: false, phase: Draft }
+}
+
+impl job {
+  fn new_job(id: int) -> (r: job)
+    ensures r.id == id && r.tries == 0 && r.st == Queued
+  = job { id: id, tries: 0, st: Queued }
+}
+
+impl desk {
+  fn new_desk(owner: int) -> (d: desk)
+    ensures d.owner == owner && d.cur.st == Queued && d.cur.tries == 0
+  = desk { owner: owner, cur: new_job(1) }
+}
+
+// What a write through '&' leaves is stated by 'ensures'.
+fn ship(o: &order)
+  requires o.phase == Draft
+  ensures o.phase == Sent
+{
+  o.phase = Sent;
+}
+
+// A field this function never writes ('id', 'phase') keeps its value
+// for the caller without an 'ensures'.
+fn add_qty(o: &order, k: u8)
+  requires o.qty + k <= 255
+  ensures o.qty == old(o.qty) + k
+{
+  o.qty = o.qty + k;
+}
+
+// The variant and the payloads of an enum in a field.
+fn fail(j: &job, code: int)
+  requires j.tries < 1000
+  ensures j.st == Failed && j.st.code == code
+  ensures j.tries == old(j.tries) + 1
+{
+  j.st = Failed(code);
+  j.tries = j.tries + 1;
+}
+
+fn code_of(j: &job) -> (c: int)
+  requires j.st == Failed
+  ensures c == j.st.code
+{
+  match j.st {
+    Failed(c) => c,
+  }
+}
+
+fn main() {
+  var o = new_order(7);
+  o.id = 8;
+  assert o.id == 8;  // the field holds what was written
+  ship(o);
+  add_qty(o, 2);
+  assert o.qty == 3 && o.id == 8 && o.phase == Sent;
+  if o.id > 5 {
+    o.rush = true;
+  }
+  assert o.rush;  // joins keep what both branches know
+  for i in 0..4
+    invariant o.qty == 3 + i && o.id == 8
+  {
+    o.qty = o.qty + 1;  // the loop forgets only what it writes
+  }
+  assert o.qty == 7 && o.phase == Sent;
+  println(o);
+  free(o);
+
+  var j = new_job(1);
+  j.st = Running(40);
+  match j.st {
+    Running(p) => {
+      assert p == 40;  // no other arm: the variant is known
+      println(p);
+    }
+  }
+  fail(j, 3);
+  let c = code_of(j);
+  assert c == 3 && j.tries == 1;
+  println(c);
+  free(j);
+
+  var d = new_desk(5);
+  d.cur.tries = 2;  // a field of a field
+  assert d.cur.tries == 2 && d.owner == 5;
+  match d.cur.st {
+    Queued => println(d.cur.tries),  // still Queued: the only arm
+  }
+  free(d);
+}

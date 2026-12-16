@@ -9,9 +9,9 @@ package check
 //   - its values own nothing, so they are copied freely: no linearity,
 //     no free, and any function may build one (vec2 { x: 1.0, y: 2.0 })
 //     or take one apart (let vec2 { x, y } = v;);
-//   - every int-like or bool field carries its value, as float fields do
-//     in any record: a slot (slots.go, floatslot.go), also through nested
-//     structs. So a field read knows its value, a contract names a field,
+//   - every int-like or bool field carries its value, as in any record
+//     (an unindexed field there): a slot (slots.go, floatslot.go), also
+//     through nested structs. So a field read knows its value, a contract names a field,
 //     'requires r.w > 0', 'ensures q.quot * d + q.rem == n', and a '&'
 //     parameter's field may be written;
 //   - field types are limited to what has one C form: int (int64_t),
@@ -33,18 +33,22 @@ import (
 // cstructNote lists what an extern struct's fields may be.
 const cstructNote = "an extern struct's fields are int, nat, u8/u16/u32/i8/i16/i32, u64, bool, float, f32, str or another extern struct, the C types of its members in order"
 
-// cstructSlot is the sort of an int or bool field of an extern struct,
-// whose value is a slot of the struct like a float field's (recSlots).
-// Outside extern structs an int field without an index has no value.
-func cstructSlot(td *syntax.TypeDecl, t syntax.TypeExpr) (static.Sort, bool) {
-	if !td.CStruct {
-		return 0, false
-	}
-	switch t.(type) {
-	case *syntax.TInt, *syntax.TNat, *syntax.TU64, *syntax.TI128:
+// scalarFieldSlot is the sort of an int-like or bool field whose value
+// is a slot of its record like a float field's (recSlots, floatslot.go):
+// every field of an extern struct, and a field of any other record that
+// no index carries ('id: int', not 'len: int(n)').
+func scalarFieldSlot(td *syntax.TypeDecl, t syntax.TypeExpr) (static.Sort, bool) {
+	switch t := t.(type) {
+	case *syntax.TInt:
+		return static.SInt, t.Idx == nil || td.CStruct
+	case *syntax.TNat:
 		return static.SInt, true
+	case *syntax.TU64:
+		return static.SInt, t.Idx == nil || td.CStruct
+	case *syntax.TI128:
+		return static.SInt, t.Idx == nil || td.CStruct
 	case *syntax.TBool:
-		return static.SBool, true
+		return static.SBool, t.Idx == nil || td.CStruct
 	}
 	return 0, false
 }
@@ -93,4 +97,10 @@ func cstructFacts(def *RecDef, free Ty, fd *FieldDef) {
 func (c *checker) isCStruct(name string) bool {
 	def, ok := c.recs.get(name)
 	return ok && def != nil && def.Decl != nil && def.Decl.CStruct
+}
+
+// isRec reports whether name is a record type (an extern struct too).
+func (c *checker) isRec(name string) bool {
+	def, ok := c.recs.get(name)
+	return ok && def != nil
 }

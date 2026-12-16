@@ -1494,6 +1494,15 @@ fn main() {
   `!is_nan`), and a loop forgets the fields it writes except what the
   invariant says. NaN is not equal to itself: `ensures r.x == x` needs
   `requires !is_nan(x)` or `|| is_nan(x)`.
+- Plain **int, nat, fixed-width, u64, i128 and bool fields** (no index
+  in their type: `id: int`, `qty: u8`) carry their values the same way,
+  without the NaN caveats: `o.id = 7; assert o.id == 7`, `ensures o.id
+  == old(o.id) + 1`, `d.cur.tries`. So does an **enum in a field**: its
+  variant and scalar/float payloads (`requires j.st == Failed &&
+  j.st.code > 0`; after `j.st = Running(40)`, `match j.st { Running(p)
+  => .. }` needs no other arm). A `&` callee states what it writes in
+  `ensures` (the fields it never writes are kept); elements of arrays of
+  records are read fresh. See `examples/plain_fields.tgn`.
 
 ```tygin
 type vec2 {

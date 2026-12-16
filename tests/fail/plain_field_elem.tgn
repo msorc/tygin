@@ -1,0 +1,15 @@
+// expect: cannot prove: a[...].id == 5
+// An element of an array of records is read fresh: a write is not remembered.
+type order { id: int, qty: u8 }
+
+impl order {
+  fn mk() -> order = order { id: 1, qty: 2 }
+}
+
+fn main() {
+  var a = arr_empty[T = order](1);
+  a = arr_push(a, mk());
+  a[0].id = 5;
+  assert a[0].id == 5;
+  free(a);
+}

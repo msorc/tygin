@@ -70,7 +70,7 @@ go test ./...
 | Proof hints | `assert P by { lemma(x); }` (the lemma's facts prove `P`, then are dropped), triggers `forall i {a[i]} :: ...`, `opaque spec fn` + `reveal f;`; `tygin check -stability 5 f.tgn` finds proofs that depend on the solver's luck ([docs/language/specs.md](docs/language/specs.md#proof-hints)) |
 | Path sensitivity | `if`, `&&` and `||` add facts on each path, so `i < n && a[i] > 0` is safe |
 | Static arguments | `f[k = 3]()` when an index can't be inferred |
-| Linear records | `type order(s: State, p) requires p >= 0 { id: int, state: State(s), price: int(p) }`, with indices, an invariant, and use-exactly-once semantics |
+| Linear records | `type order(s: State, p) requires p >= 0 { id: int, state: State(s), price: int(p) }`, with indices, an invariant, and use-exactly-once semantics; plain fields carry their values (`o.id = 7; assert o.id == 7`, `ensures j.st == Failed && j.st.code == c`) ([examples/plain_fields.tgn](examples/plain_fields.tgn)) |
 | Encapsulation | only functions in `impl order { ... }` can build `order { ... }` or take it apart with `let order { id } = o;` |
 | Fields | `o.price` reads a field without consuming `o` |
 | Tuples | `-> (paid: order(Paid, p), left: nat)`, `(a, b)`, `let (o, b) = pay(o, bal);`; parameters `fn span(r: (int(lo), int(hi)))` with an index per part, nested `let ((a, b), c) = e;`, and tuples holding arrays or records (linear: taken apart to be used up); `var`s hold tuples (`st = (st.1, st.0 + st.1);`) and `t.0` names a part, also in invariants |

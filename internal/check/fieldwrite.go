@@ -26,11 +26,11 @@ import (
 //   - 'r.f = v' on a '&' parameter, and 'r.g.f = v' on any field path:
 //     the type is fixed (a parameter's by its signature, which the
 //     caller keeps; a field's by the indices of the record holding it),
-//     so v must equal the index the field carries; a field whose type
-//     is unconstrained ('id: int', a hole, fresh at each read) takes
-//     any value of its type. C passes a borrowed record by pointer
-//     (syntax.RType.Ref), so the caller sees the write; holes being
-//     fresh at each read, the caller needs to learn nothing.
+//     so v must equal the index the field carries; a field that no
+//     index carries ('id: int') takes any value of its type: it is a
+//     slot (floatslot.go, writeSlot), and the parameter's post-state
+//     tells the caller. C passes a borrowed record by pointer
+//     (syntax.RType.Ref), so the caller sees the write.
 //
 // The field must hold a copyable value: a linear one would be dropped
 // without being freed (take the record apart, or 'replace' an element).

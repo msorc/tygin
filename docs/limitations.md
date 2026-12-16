@@ -234,11 +234,10 @@ See [Records](language/records.md), [Enums](language/enums.md) and
   `c.Full.xs`, `o.value.n`) that does not test the variant (write `c ==
   Full` beside it; an indexed enum's tag is not static, use a `where`),
   and is not allowed at run time (match instead). It reaches only what
-  the value records. Not recorded: a plain field of a record (`id:
-  int`), the scalar payloads of an enum in a record's *field*
-  (`j.st.code`), the indices of a record in a record's field written
-  without them, and
-  the inner values of a recursive enum (`l.tail.head`). The range of a
+  the value records. Not recorded: the indices of a record in a
+  record's field written without them (`b: box`), the indices (and so
+  the variant) of an indexed enum in a field written without them (`r:
+  reply`), and the inner values of a recursive enum (`l.tail.head`). The range of a
   `nat` or `u8` payload is known in the `match` arm, not from the path
   (`r.code <= 255` in a contract has to be stated). An enum field
   without an index for its variant may be any variant at each read (its
@@ -247,8 +246,13 @@ See [Records](language/records.md), [Enums](language/enums.md) and
   directly (`o.price = v`): a `&` record's indexed fields and a field of
   a field (`b.o.price = v`) keep their value, and a loop that assigns a
   field forgets the indices only that field carries (invariants restate
-  them). Unindexed scalar fields are unknown at each read, so
-  `o.id = 7; assert o.id == 7` is not provable.
+  them). Unindexed scalar fields and enum fields are known (`o.id = 7;
+  assert o.id == 7`), but an element of an array of records is read
+  fresh (`a[i].id = 5; assert a[i].id == 5` is not provable; state what
+  you need as an invariant of the record type), and a function that
+  writes a field of a `&` record tells its callers only what its
+  `ensures` says. `==` on whole records and payload enums is not known
+  to the checker yet (a fresh bool; compare fields, or `match`).
 - A record's invariant must hold after every single write (temporarily
   breaking it needs taking the record apart in its impl). A record can
   recurse only through an enum.

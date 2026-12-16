@@ -1,0 +1,14 @@
+// expect: counterexample: j.st = Failed, j.st.code = 3
+// The payload of an enum in a field is known after a write, and a wrong
+// claim about it fails with the value in the user's names.
+enum status { Queued, Failed(code: int) }
+
+type job { id: int, st: status }
+
+fn fail(j: &job)
+  ensures j.st == Failed && j.st.code == 4
+{
+  j.st = Failed(3);
+}
+
+fn main() {}

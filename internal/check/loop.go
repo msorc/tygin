@@ -449,7 +449,9 @@ func (fs *fstate) havocKeep(b *binding, reassigned bool, ws *slotWrites) {
 			if !reassigned && ws != nil && scalarSort(idx[j].Sort()) && !ws.may(b.name, q) {
 				continue // a field the loop never writes
 			}
-			idx[j] = fs.fresh(b.name+"."+q, idx[j].Sort())
+			v := fs.fresh(b.name+"."+slotShown(def, q), idx[j].Sort())
+			v.Names = def.Params[j].Names
+			idx[j] = v
 		}
 		r.Idx = idx
 		for _, h := range fs.c.tyInvariants(r) {

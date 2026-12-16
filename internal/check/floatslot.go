@@ -1,13 +1,15 @@
 package check
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/misha/tygin/internal/static"
 	"github.com/misha/tygin/internal/syntax"
 )
 
-// Float fields and payloads carry their values.
+// Float fields and payloads carry their values, and so do the other
+// scalar fields of a record.
 //
 // A float field of a record ('x: float', 'w: f32') is a slot (slots.go)
 // of a float sort: an index of the record that no type writes, like the
@@ -27,9 +29,20 @@ import (
 // of records is read fresh each time (linarr.go), so 'a[i].x = v' keeps
 // the old rule. Elements of arrays of floats are contents, like ints.
 
-// The int and bool fields of an extern struct are slots in the same way
-// (cstruct.go), so a struct's fields behave alike whatever their types. A
-// record's are not: an int field that no index carries is read fresh.
+// Every int, nat, fixed-width, u64, i128 and bool field that no index
+// carries ('id: int', 'qty: u8') is a slot in the same way
+// (scalarFieldSlot), as are all such fields of an extern struct
+// (cstruct.go): 'o.id = 7; assert o.id == 7' holds, a callee's 'ensures'
+// names 'o.id', and a callee that never writes 'o.id' keeps it for its
+// callers (fieldpaths.go). An enum held in a field ('st: status') is
+// tracked as its parts: the variant (a slot unless an index carries it,
+// with the enum's range in the record's invariant), its scalar payloads
+// ('j.st.code', shown without the variant) and float payloads. A write
+// 'j.st = Failed(3)' gives them all new values together; contracts name
+// them through the enum's own meaning (fieldSymsAt), so 'j.st ==
+// Failed && j.st.code == 3' reads them. The array payloads of an enum in
+// a field stay frozen: the field is linear then, and only a new record
+// value changes it.
 
 // writeSlot checks the write 'x.f = v' of a field whose value is a slot of
 // the record bound at the root of the place (a scalar, or a struct, whose
@@ -65,10 +78,16 @@ func (fs *fstate) writeSlot(fe *syntax.FieldE, owner string, fd FieldDef, vt Ty,
 		// The slots of the field in the type that declares it.
 		def := fs.c.recs.at(owner)
 		own := map[string]*static.Var{} // by the path inside the field
+		_, isEnum := fd.Ty.(TyEnum)
 		for q, j := range def.Slots {
 			if q == fd.Name && scalarSort(def.Params[j].S) {
 				own[""] = def.Params[j]
-			} else if rest, ok := strings.CutPrefix(q, fd.Name+"."); ok && fs.c.isCStruct(recName(fd.Ty)) {
+			} else if rest, ok := strings.CutPrefix(q, fd.Name+"."); ok && (isEnum || fs.c.isCStruct(recName(fd.Ty))) {
+				if slices.Contains(def.Frozen, q) {
+					// An array or float payload, which only a new
+					// record value changes (assignField).
+					return false
+				}
 				own[rest] = def.Params[j]
 			}
 		}

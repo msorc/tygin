@@ -1,0 +1,17 @@
+// expect: cannot prove: o.id == 0
+// A loop that writes a field forgets it, except what its invariant says.
+type order { id: int, qty: u8 }
+
+impl order {
+  fn mk() -> order = order { id: 1, qty: 2 }
+}
+
+fn main() {
+  var o = mk();
+  o.id = 0;
+  for i in 0..3 {
+    o.id = 5;
+  }
+  assert o.id == 0;
+  free(o);
+}

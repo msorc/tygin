@@ -1,0 +1,20 @@
+// expect: 'renumber' (called on line 17) may write 'o.id', so the caller knows of it only what the 'ensures' of 'renumber' says
+// A callee that writes a field without an 'ensures' about it: the caller forgets it.
+type order { id: int, qty: u8 }
+
+impl order {
+  fn mk() -> (r: order)
+    ensures r.id == 1
+  = order { id: 1, qty: 2 }
+}
+
+fn renumber(o: &order) {
+  o.id = 2;
+}
+
+fn main() {
+  var o = mk();
+  renumber(o);
+  assert o.id == 1;
+  free(o);
+}

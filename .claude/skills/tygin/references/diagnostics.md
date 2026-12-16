@@ -180,8 +180,7 @@ error: array index may be out of bounds
 | `'p.xs' is ambiguous: the variants Left and Right each have a field 'xs'` | Several variants declare the field | Name the variant: `p.Left.xs` |
 | `'s.b.items' has no static value: the type 'shelf' does not record ...` | A record in a record's *field* written without indices (`type shelf { b: box }`) | Give the holder an index for it: `type shelf(n) { b: box(n) }` |
 | `'r.at' names a payload of 'r': it exists only in proofs` | A scalar payload path read at run time | `match r { At(i) => i, ... }` |
-| `'j.st.code' has no static value: the type 'job' does not record what its field 'st' holds (a write may change it)` | A payload of an enum in a record's field | Give the record an index, or state the fact about the enum value as a parameter or result |
-| `the type of 'o.value' does not record its field 'id'` | A plain record field in a contract | Make it an index: `type order(id) { id: int(id) }` |
+| `'f' (called on line N) may write 'o.id', so the caller knows of it only what the 'ensures' of 'f' says` | A callee writes a plain field of a `&` record and promises nothing about it | Add `ensures o.id == ...` to `f` (fields it never writes are kept without one) |
 | `the record literal 'p { ... }' needs parentheses here` | A record literal at the top level of a `match`/`if`/`while`/`for` head | `match (p { x: 1 }) { .. }`; inside brackets (`f(p { x: 1 })`, `a[..]`) it needs none |
 | `a ghost cannot hold 'l' (...)` | `ghost let` of a list, record, file or str/payload-enum array | Name an index or `len(a)` instead; ghosts are ints, bools and int/bool/float/simple-enum array contents |
 | `'a[0]' is a whole pt; ... name a field` | `==` on struct elements in a contract | Name fields (`a[0].x == b.x`) or `same_value(a[0], b)` |

@@ -710,7 +710,13 @@ the file's line). See
   record (`o.id = 7`; `o.state = Paid` turns `order(Created, p)` into
   `order(Paid, p)`, invariant proved), and on a `&` record parameter's
   unindexed fields (`r.count = k` reaches the caller; its indexed
-  fields keep their value). Calls may write inside an element
+  fields keep their value). Unindexed int, fixed-width, u64, bool and
+  enum fields carry their values like float fields: `o.id = 7; assert
+  o.id == 7`, contracts name `o.id`, `old(o.id)`, `j.st == Failed &&
+  j.st.code > 0` (an enum field's variant and payloads); a function
+  that writes `&` record fields must `ensures` what callers need of
+  them (fields it never writes are kept); elements of record arrays are
+  read fresh. Calls may write inside an element
   (`fill(a[i].items, 0)`). Otherwise rebuild the record in its impl.
 - `var` holds ints, bools, strs, enums, arrays, texts, lists, records,
   function values (`own fn` too), tuples and channel endpoints. A record `var` changes by `r =

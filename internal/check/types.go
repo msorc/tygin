@@ -627,8 +627,8 @@ type EnumDef struct {
 	// Scalars lists, in order, the slots that hold a payload's int or
 	// bool value ("Failed.code"), the variant of an enum in a payload, or
 	// an index of a record or enum there ("Full.b@n"). They reach the
-	// enum that holds this one in a payload, but not a record that holds
-	// it in a field (scalarSlots).
+	// enum that holds this one in a payload, and a record that holds it
+	// in a field, as slots written with the field (recSlots).
 	Scalars []string
 	// slots is the state of enumSlots: slotsPending for a shell of a type
 	// group whose slots are not made yet, slotsBusy while they are made.

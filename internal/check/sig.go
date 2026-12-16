@@ -1145,8 +1145,8 @@ func (c *checker) elabParam(s *Sig, d *syntax.FnDecl, p syntax.Param, names map[
 				case "len":
 					display = "len(" + name + ")"
 				}
-			} else if sort.IsArray() || static.IsFloatSort(sort) || strings.HasPrefix(display, "len(") || c.isCStruct(t.Name) {
-				display = subDisplay(name, display) // a slot: b.items, len(b.items), b.x
+			} else if sort.IsArray() || static.IsFloatSort(sort) || strings.HasPrefix(display, "len(") || c.isCStruct(t.Name) || strings.Contains(display, ".") && c.isRec(t.Name) {
+				display = subDisplay(name, display) // a slot: b.items, len(b.items), b.x, b.at.x
 			}
 			v := c.freshVar(display, sort) // an unnamed universal index
 			s.Statics = append(s.Statics, v)
