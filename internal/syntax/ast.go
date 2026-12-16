@@ -391,6 +391,8 @@ type (
 		Arr, Idx, Val Expr
 		// RTCheck: as IndexE.RTCheck, for a write a[i] = v.
 		RTCheck bool
+		// Op is "+" for 'a[i] += v' (Val is then 'a[i] + v'); else "".
+		Op string
 	}
 	// AssignFieldS sets a copyable field in place: a[i].price = 5;
 	// r.id = 7; (the place is always a field read).
@@ -398,6 +400,7 @@ type (
 		Pos   diag.Pos
 		Place *FieldE
 		Val   Expr
+		Op    string // as AssignIdxS.Op
 	}
 	ExprS struct {
 		Pos diag.Pos
@@ -449,6 +452,7 @@ type AssignS struct {
 	Name  string
 	Val   Expr
 	Ghost bool
+	Op    string // as AssignIdxS.Op: 'x += v' has Val 'x + v'
 }
 
 // SpawnS: spawn f(args); runs the call as a new green thread.

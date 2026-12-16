@@ -384,9 +384,9 @@ func (c *cloner) stmt(s Stmt) Stmt {
 	case *RevealS:
 		return &RevealS{Pos: s.Pos, Fn: c.expr(s.Fn).(*VarE)}
 	case *AssignIdxS:
-		return &AssignIdxS{Pos: s.Pos, Arr: c.expr(s.Arr), Idx: c.expr(s.Idx), Val: c.expr(s.Val)}
+		return &AssignIdxS{Pos: s.Pos, Arr: c.expr(s.Arr), Idx: c.expr(s.Idx), Val: c.expr(s.Val), Op: s.Op}
 	case *AssignFieldS:
-		return &AssignFieldS{Pos: s.Pos, Place: c.expr(s.Place).(*FieldE), Val: c.expr(s.Val)}
+		return &AssignFieldS{Pos: s.Pos, Place: c.expr(s.Place).(*FieldE), Val: c.expr(s.Val), Op: s.Op}
 	case *ExprS:
 		return &ExprS{Pos: s.Pos, X: c.expr(s.X), Defer: s.Defer}
 	case *DeferS:
@@ -405,7 +405,7 @@ func (c *cloner) stmt(s Stmt) Stmt {
 	case *VarS:
 		return &VarS{Pos: s.Pos, Name: s.Name, Ty: c.ty(s.Ty), Val: c.expr(s.Val), Ghost: s.Ghost}
 	case *AssignS:
-		return &AssignS{Pos: s.Pos, Name: s.Name, Val: c.expr(s.Val), Ghost: s.Ghost}
+		return &AssignS{Pos: s.Pos, Name: s.Name, Val: c.expr(s.Val), Ghost: s.Ghost, Op: s.Op}
 	case *BreakS:
 		return &BreakS{Pos: s.Pos}
 	case *ContinueS:

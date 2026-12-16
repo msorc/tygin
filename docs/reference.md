@@ -134,8 +134,11 @@ From loosest to tightest:
 
 The table goes from loosest to tightest. Comparisons do not chain (`a <
 b && b < c`); bitwise operators bind tighter than comparisons and looser
-than arithmetic, as in Rust (`x & 1 == 0` is `(x & 1) == 0`). There is no
-compound assignment (`s = s + 1;`).
+than arithmetic, as in Rust (`x & 1 == 0` is `(x & 1) == 0`). Compound assignment `x op= e;` with `+ - * / % & | ^ << >>`
+is sugar for `x = x op e;` on a `var`, an array element or a field (`a[i] += 1;`,
+`a[i].price *= 2;`, `o.n <<= 1;`): the same proofs and overflow checks apply to
+`x op e`. The place is read twice, so `a[f(i)] += 1;` is an error: bind `let k =
+f(i);` first.
 In static expressions (contracts, invariants, asserts) also:
 `forall i, j :: P`, `exists k :: P` (ints; or `x: bool`, `float`, `f32`, `real`, an extern struct, a type parameter), `a[i := v]` (an array with one
 element replaced), `a[i..j]` (the slice `a[i]`, ..., `a[j - 1]` from

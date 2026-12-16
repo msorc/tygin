@@ -1,6 +1,0 @@
-// expect: Tygin has no compound assignment '+=': write 's = s + e;'
-fn main() {
-  var s = 0;
-  s += 1;
-  println(s);
-}

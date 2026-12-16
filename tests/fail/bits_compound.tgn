@@ -1,6 +1,0 @@
-// expect: Tygin has no compound assignment '&='
-fn f(x: int) -> int {
-  var y = x;
-  y &= 1;
-  y
-}

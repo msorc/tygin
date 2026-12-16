@@ -1302,6 +1302,10 @@ func (p *parser) block() *BlockE {
 					Note("move the line out of the function, into the file that declares the struct")})
 			}
 			e := p.expr()
+			if op := p.peek(); op.Kind == Punct && compoundOps[op.Text] && p.peekN(1).Text == "=" {
+				b.Stmts = append(b.Stmts, p.compoundAssign(e))
+				continue
+			}
 			if p.is("=") {
 				eq := p.next()
 				if v, ok := e.(*VarE); ok {
@@ -1376,8 +1380,8 @@ var Precedence = map[string]int{
 	"*": 9, "/": 9, "%": 9,
 }
 
-// compoundOps are the operators that a '=' right after them would turn
-// into a compound assignment, which Tygin does not have.
+// compoundOps are the operators that a '=' right after them turns into
+// a compound assignment (see compoundAssign).
 var compoundOps = map[string]bool{"+": true, "-": true, "*": true, "/": true, "%": true,
 	"&": true, "|": true, "^": true, "<<": true, ">>": true}
 
@@ -1391,14 +1395,11 @@ func (p *parser) binary(minPrec int) Expr {
 		if t.Kind != Punct || !ok || prec < minPrec {
 			return left
 		}
-		p.next()
-		if compoundOps[t.Text] && p.is("=") {
-			x := "x"
-			if v, ok := left.(*VarE); ok {
-				x = v.Name
-			}
-			p.fail(t, "Tygin has no compound assignment '%s=': write '%s = %s %s e;'", t.Text, x, x, t.Text)
+		if compoundOps[t.Text] && p.peekN(1).Text == "=" {
+			// 'x op= e': the statement parser takes it (compoundAssign)
+			return left
 		}
+		p.next()
 		next := prec + 1
 		if t.Text == "==>" {
 			next = prec // right-associative: a ==> b ==> c is a ==> (b ==> c)
@@ -1878,4 +1879,44 @@ func (p *parser) ifExpr() Expr {
 // 'defer = 1;' and 'defer + 1' still use a variable named defer.
 func StartsDeferred(t Token) bool {
 	return t.Text == "{" || t.Kind == Ident || t.Kind == Keyword && t.Text != "in"
+}
+
+// compoundAssign parses the rest of 'place op= e;' (place already read,
+// the parser at 'op') as sugar for 'place = place op e;': the three
+// assignment nodes get Op set (so 'tygin fmt' prints the spelling back)
+// and Val is the BinE 'place op e'. The place is read twice, so it may
+// not contain a call, '?' or block: those could run twice or differ.
+func (p *parser) compoundAssign(place Expr) Stmt {
+	op := p.next()
+	eq := p.next()
+	switch pl := place.(type) {
+	case *VarE:
+	case *FieldE, *IndexE:
+		var bad Expr
+		walk(pl, func(x Expr) {
+			switch x.(type) {
+			case *CallE, *TryE, *BlockE:
+				if bad == nil {
+					bad = x
+				}
+			}
+		})
+		if bad != nil {
+			panic(bail{diag.Errorf(bad.Info().Pos, "this place is evaluated twice by '%s=', so it cannot contain a call, '?' or block", op.Text).
+				Note("bind the part to a name first: 'let k = ...;', then write the place with 'k'")})
+		}
+	default:
+		p.fail(eq, "only 'var' locals, array elements and fields can be assigned")
+	}
+	rhs := p.expr()
+	p.expect(";")
+	bin := &BinE{Node: Node{Pos: place.Info().Pos}, Op: op.Text, L: CloneExpr(place), R: rhs}
+	switch pl := place.(type) {
+	case *VarE:
+		return &AssignS{Pos: pl.Pos, Name: pl.Name, Val: bin, Op: op.Text}
+	case *FieldE:
+		return &AssignFieldS{Pos: eq.Pos, Place: pl, Val: bin, Op: op.Text}
+	}
+	ix := place.(*IndexE)
+	return &AssignIdxS{Pos: eq.Pos, Arr: ix.Arr, Idx: ix.Idx, Val: bin, Op: op.Text}
 }

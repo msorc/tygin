@@ -989,20 +989,20 @@ func (p *printer) stmt(s syntax.Stmt, lastNoResult bool, nxt any) {
 		if s.Ghost {
 			p.write("ghost ")
 		}
-		p.write(s.Name + " = ")
-		p.exprWrap(s.Val)
+		p.write(s.Name + assignOp(s.Op))
+		p.assignVal(s.Op, s.Val)
 		p.write(";")
 	case *syntax.AssignFieldS:
 		p.expr(s.Place)
-		p.write(" = ")
-		p.exprWrap(s.Val)
+		p.write(assignOp(s.Op))
+		p.assignVal(s.Op, s.Val)
 		p.write(";")
 	case *syntax.AssignIdxS:
 		p.postfixOperand(s.Arr)
 		p.write("[")
 		p.expr(s.Idx)
-		p.write("] = ")
-		p.exprWrap(s.Val)
+		p.write("]" + assignOp(s.Op))
+		p.assignVal(s.Op, s.Val)
 		p.write(";")
 	case *syntax.AssertS:
 		if s.Assume {
@@ -1689,4 +1689,17 @@ func quote(s string) string {
 	}
 	b.WriteByte('"')
 	return b.String()
+}
+
+// assignOp is the text between a place and its value: " = " or, for a
+// compound assignment, " += " and so on.
+func assignOp(op string) string { return " " + op + "= " }
+
+// assignVal prints the right side of an assignment; of 'x += e' only e
+// (the parser made Val 'x + e').
+func (p *printer) assignVal(op string, val syntax.Expr) {
+	if b, ok := val.(*syntax.BinE); ok && op != "" && b.Op == op {
+		val = b.R
+	}
+	p.exprWrap(val)
 }

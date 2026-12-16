@@ -1,0 +1,4 @@
+// expect: only 'var' locals, array elements and fields can be assigned
+fn main() {
+  1 += 2;
+}

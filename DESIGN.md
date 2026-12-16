@@ -1237,6 +1237,15 @@ are three more lines.
 
 ## Loops
 
+Compound assignment (`x += e;`, also `-= *= /= %= &= |= ^= <<= >>=`) is
+sugar made by the parser: `x op= e;` becomes the ordinary assignment `x =
+x op e;` (var, `a[i]`, `a[i].f`, `o.f`), so the checker, the overflow
+rule and cgen never see it. The assignment node keeps the operator in
+`Op` so that `tygin fmt` prints the user's spelling back. The place is
+duplicated, so a place with a call, `?` or block is rejected (the call
+could run twice or differ); a name bound first fixes it. Diagnostics point
+at the statement as for `x = x op e`.
+
 `var` bindings are tracked SSA-style: a binding's type is the type of its
 current value. A `while` proves the invariant on entry, havocs every var
 the body assigns (fresh values, lengths and contents), assumes the

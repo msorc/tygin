@@ -85,7 +85,7 @@ parameter. A missing file is reported without a source line.
 
 ### Habits from other languages
 
-`return`, compound assignment (`s += 1`), `==` on `str` and
+`return`, `==` on `str` and
 redefining a built-in (`fn close`) each get a message that says what to
 write instead: the result is the body's last expression; `s = s + 1;`;
 `text_eq` on texts; another name, since built-in names (`free`, `len`,

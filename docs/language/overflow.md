@@ -392,8 +392,8 @@ is `(a + b) << 2` and `set | 1 << k` is `set | (1 << k)`. They work on
 ints (fixed-width ones included), not on bools (`&&`, `||`, `!=`, `!`)
 or floats. `&` and `|` between two operands are these operators; a `&`
 in a type is a borrow and a `|` where an expression starts opens a
-closure (`|x| x | 1` is a closure returning `x | 1`). There is no
-compound assignment (`x = x | m;`).
+closure (`|x| x | 1` is a closure returning `x | 1`). `x |= m;` is
+`x = x | m;` (compound assignment, see [Basics](basics.md)).
 
 Number literals may be written in hex and binary: `0xff`, `0x811c_9dc5`,
 `0b1011_0110` (with `_` between digits). The formatter keeps the

@@ -1,0 +1,7 @@
+// expect: may overflow
+fn bump(x: int) -> int {
+  var y = x;
+  y += 1;
+  y
+}
+fn main() { println(bump(read_int())); }

@@ -276,8 +276,8 @@ and `parse_int(t)`, or parse bytes until `read_byte()` is `-1`
 - After `break`, the code after the loop knows that break's facts, not
   the invariant plus `!cond`. A `continue` must re-establish the
   invariant.
-- No `return`, no `+=`, no `loop`: end with an expression, use `var` and
-  `break`, write `x = x + 1`.
+- No `return`, no `loop`: end with an expression, use `var` and
+  `break`; `x += 1` is sugar for `x = x + 1`.
 
 ## Top pitfalls and their fixes
 
@@ -303,7 +303,8 @@ and `parse_int(t)`, or parse bytes until `read_byte()` is `-1`
 | `'x' would leak if this '?' returns early` (in a loop) | a `?` in a loop returns from the function: values owned before the loop leak too; `defer free(x);` after its declaration covers the loop's `?`s too; or borrow it (`&` param) |
 | `'x' was already used up ..., before the 'defer' on line N runs` | A deferred value must stay owned until its block ends: borrow it (`&`), don't pass it by value or return it |
 | `'x' is used up by this 'errdefer' when a '?' returns early, but it is still owned when no '?' does` | On success the value must still be used up: return it, hand it on, or use `defer` instead |
-| `Tygin has no 'return'` / `Tygin has no compound assignment '+='` | Make the body an `if`/`match` expression, or use a `var` and `break`; write `x = x + e;` |
+| `Tygin has no 'return'` | Make the body an `if`/`match` expression, or use a `var` and `break` |
+| `this place is evaluated twice by '+='...` | `let k = f(i);` first, then `a[k] += 1;` |
 | `cannot prove: r == 4` with `'f' (called on line N) has no 'ensures' about its result` | Callers see only contracts: add `ensures` to `f`, or an index on its result (`-> int(x + 1)`) |
 
 The full message table is in [references/diagnostics.md](references/diagnostics.md).
@@ -611,7 +612,7 @@ Then add invariants and `requires` until `tygin emit-c` shows no
 
 - No exceptions: failure is a `result`/`option` value, propagated with
   `?`.
-- No `return`, `+=`, `loop` or global variables. Constants exist:
+- No `return`, `loop` or global variables. `x op= e;` (`+= -= *= /= %= &= |= ^= <<= >>=`) is sugar for `x = x op e;` on a var, `a[i]` or a field (the place may not contain a call). Constants exist:
   `const CELLS = WIDTH * HEIGHT` at the top level (int, `: u8`,
   `: u64`, `: i128`, bool, float, f32, str; literals, operators, other constants,
   `pi()`, `to_float`/`to_f32`/`to_int`/`to_u64`/`to_i128`, no function calls) is its

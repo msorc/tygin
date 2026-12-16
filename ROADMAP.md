@@ -17,11 +17,9 @@ or becomes a general-purpose language that also verifies.
 
 ### A. Small additions
 
-1. Compound assignment (`+= -= *= /= %= &= |= ^= <<= >>=`) on `var`s,
-   array elements and fields, as sugar for `x = x op e`.
-2. `>>>` (logical shift right) on int and i128.
-3. `%` on floats (`fmod` semantics).
-4. `inf()`/`nan()` (and f32 forms); text parsing of `inf`, `nan` and hex
+1. `>>>` (logical shift right) on int and i128.
+2. `%` on floats (`fmod` semantics).
+3. `inf()`/`nan()` (and f32 forms); text parsing of `inf`, `nan` and hex
    floats.
 
 ### B. Prototyping without proofs

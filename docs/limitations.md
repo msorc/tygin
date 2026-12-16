@@ -75,7 +75,7 @@ See [Integers](language/overflow.md) and [Floats](language/floats.md).
   quantifiers, spec fns or floats; a goal with a quantifier other than a
   positive `forall`, an array read or a spec fn is not tried that way
   (its counterexample may be spurious), and neither are products nested
-  past 512 bits. No compound assignment (`x = x | m;`), no `>>>`
+  past 512 bits. No `>>>`
   (logical shift), and no bit operations on bools.
 - **Floats**: rounding is known only by facts (error bound, monotone,
   fixed points at the doubles a proof names, exact small integers), so

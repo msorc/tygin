@@ -1,0 +1,7 @@
+// expect: evaluated twice
+fn idx(i: int) -> int requires true { i }
+fn main() {
+  let a = arr_new(4, 0);
+  a[idx(1)] += 1;
+  free(a);
+}

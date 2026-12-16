@@ -205,7 +205,6 @@ like one is an error, so call a transition `close_account`, not
 `close`.
 
 Coming from other languages: there is no `return` (a function's result
-is the last expression of its body, written without `;`), no compound
-assignment (`s = s + 1;`, not `s += 1;`), and `==` does not compare
+is the last expression of its body, written without `;`), and `==` does not compare
 `str` values (compare texts with `text_eq`). Each gets a diagnostic that
 says so.

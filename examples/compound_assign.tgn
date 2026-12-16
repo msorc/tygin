@@ -1,0 +1,45 @@
+overflow off
+// Compound assignment: `x op= e;` is sugar for `x = x op e;`, so the
+// same proofs and overflow checks apply.
+
+type item {
+  price: int,
+  qty: int,
+}
+
+impl item {
+  fn new_item(price: int, qty: int) -> item = item { price: price, qty: qty }
+}
+
+fn main() {
+  var s = 0;
+  var m = 0xf0;
+  var a = arr_new(4, 1);
+  for i in 0..4
+    invariant s == 2 * i
+  {
+    s += 2;
+    a[i] += i;
+    a[i] *= 3;
+  }
+  m &= 0x3c;
+  m |= 1;
+  m ^= 0xff;
+  m <<= 1;
+  m >>= 2;
+  s -= 1;
+  s %= 5;
+  s /= 1;
+  println(s);
+  println(a[3]);
+  println(m);
+  free(a);
+
+  var book = arr_empty[T = item](2);
+  book = arr_push(book, new_item(10, 3));
+  book[0].price += 5;
+  book[0].qty *= 2;
+  println(book[0].price);
+  println(book[0].qty);
+  free(book);
+}

@@ -267,7 +267,7 @@ error: array index may be out of bounds
 | `'for x in ...' walks an array or a list named by a variable or a field` / `... cannot copy the elements of this array` / `'a' cannot be given a new array inside a loop over it` | `for x in a` reads `len(a)` once and copies elements | bind the array first; for linear elements `for i in 0..len(a) { match a[i] { ... } }`; use `while` if the loop reassigns `a` |
 | `'Ok' is a variant of the built-in enum 'result', which this program uses` | Your enum has a variant `Ok`/`Err`/`Some`/`None` and the program uses the built-in `result`/`option` | Rename your variant, or declare your own `result`/`option` |
 | `Tygin has no 'return': ...` | `return` does not exist | Make the body an expression; use `var` + `break` in loops |
-| `Tygin has no compound assignment '+=': write 's = s + e;'` | No `+=`, `-=`, ... | `s = s + e;` |
+| `this place is evaluated twice by '+=', so it cannot contain a call, '?' or block` | `a[f(i)] += 1;` would call `f` twice | `let k = f(i);` then `a[k] += 1;` |
 | `... 'f' (called on line N) has no 'ensures' about its result, so the caller knows nothing of it` (a note on a failed proof) | Callers see only contracts, not bodies | Add `ensures` to `f`, or give its result an index (`-> int(x + 1)`) |
 | `'cur.n' is an index of 'cur': it exists only in proofs` (or `list has no fields`) | An enum index used at runtime | Count at runtime with a `var`, or call `length` |
 
