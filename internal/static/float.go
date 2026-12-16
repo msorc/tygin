@@ -42,7 +42,14 @@ import (
 // fixed, monotone, between 1 and v, never negative); floor, ceil, round,
 // fabs, negation and to_int are exact. pow, exp, log, sin, ... (whose C
 // results are not correctly rounded) give fresh values, of which sin,
-// cos and atan2 have their range (LibmRange).
+// cos and atan2 have their range (LibmRange). x % y (C's fmod) is the
+// uninterpreted tgf_fmod(x, y), one function for both widths (fmod is
+// exact, so an f32 remainder is the double one), with the facts of
+// fmodFacts for each application: NaN exactly when x is not finite or y
+// is NaN or 0, else smaller than y and no larger than x in magnitude,
+// with the sign of x, and x itself when |x| < |y|. When an application
+// is under a quantifier, the same facts are one axiom with the pattern
+// tgf_fmod(x, y), so they hold of the solver's instances too.
 
 // SFloat is the sort of a float value; SF32 that of an f32 (a C float,
 // IEEE binary32). Both are TgF values in the solver: they differ in the
@@ -169,7 +176,7 @@ func realSMT(r *big.Rat) string {
 
 // floatOps maps each float operator to its result sort.
 var floatOps = map[string]Sort{
-	"f+": SFloat, "f-": SFloat, "f*": SFloat, "f/": SFloat, "fneg": SFloat,
+	"f+": SFloat, "f-": SFloat, "f*": SFloat, "f/": SFloat, "f%": SFloat, "fneg": SFloat,
 	"sqrt": SFloat, "fabs": SFloat, "floor": SFloat, "ceil": SFloat, "round": SFloat,
 	"to_float": SFloat, "to_f32": SF32, "to_int": SInt,
 	"f<": SBool, "f<=": SBool, "f>": SBool, "f>=": SBool, "f==": SBool,
@@ -271,6 +278,32 @@ func FBin(op string, x, y, dz Term) Term {
 		return &App{Op: "f/", Args: []Term{x, y, dz}}
 	}
 	return &App{Op: "f" + op, Args: []Term{x, y}}
+}
+
+// FMod is x % y on floats (or f32s): C's fmod, the remainder x - n * y
+// for the n that x / y truncates to. It is exact, so two literals fold
+// (Go's math.Mod is fmod, and the remainder of two f32s is one).
+func FMod(x, y Term) Term {
+	a, aok := x.(FloatC)
+	b, bok := y.(FloatC)
+	if aok && bok && a.W32 == b.W32 {
+		return FloatC{V: math.Mod(a.V, b.V), W32: a.W32}
+	}
+	return &App{Op: "f%", Args: []Term{x, y}}
+}
+
+// fmodFacts are true facts about r = tgf_fmod(x, y) (in SMT).
+func fmodFacts(x, y string) []string {
+	r := fmt.Sprintf("(tgf_fmod %s %s)", x, y)
+	abs := func(t string) string { return "(tgf_f_fabs " + t + ")" }
+	num := "(not ((_ is tgf_nan) " + r + "))"
+	return []string{
+		fmt.Sprintf("(= ((_ is tgf_nan) %s) (or (not ((_ is tgf_num) %s)) ((_ is tgf_nan) %s) (tgf_zero %s)))", r, x, y, y),
+		fmt.Sprintf("(=> %s (and (tgf_lt %s %s) (tgf_le %s %s)))", num, abs(r), abs(y), abs(r), abs(x)),
+		fmt.Sprintf("(=> (and %s (tgf_le (tgf_num 0.0) %s)) (tgf_le (tgf_num 0.0) %s))", num, x, r),
+		fmt.Sprintf("(=> (and %s (tgf_le %s (tgf_num 0.0))) (tgf_le %s (tgf_num 0.0)))", num, x, r),
+		fmt.Sprintf("(=> (and %s (tgf_lt %s %s)) (tgf_eq %s %s))", num, abs(x), abs(y), r, x),
+	}
 }
 
 // FloatDivZero is the sign of x / y when y is a zero, in a static
@@ -479,6 +512,8 @@ func (a *App) floatSMT() string {
 		return fmt.Sprintf("(%s_narrow %s)", w.round, arg(0)) // to_f32 of a float
 	case "fneg":
 		return "(tgf_neg " + arg(0) + ")"
+	case "f%":
+		return fmt.Sprintf("(tgf_fmod %s %s)", arg(0), arg(1))
 	case "sqrt":
 		return fmt.Sprintf("(tgf_sqrt %s (%s %s))", arg(0), widthOf(a.Args[0].Sort()).rsqrt, val(0))
 	case "f<":
@@ -503,7 +538,7 @@ func (a *App) floatString() string {
 			return "-(" + s + ")"
 		}
 		return "-" + wrap(a.Args[0], precUnary)
-	case "f+", "f-", "f*", "f/", "f<", "f<=", "f>", "f>=", "f==":
+	case "f+", "f-", "f*", "f/", "f%", "f<", "f<=", "f>", "f>=", "f==":
 		p := prec(a)
 		l, r := p, p+1
 		if p == precCmp {
@@ -644,6 +679,9 @@ func floatSupport(ts []Term, vars map[string]*Var) (decls, facts []string) {
 			anys[v.ID] = true
 		}
 	}
+	fmod, fmodBound := false, false
+	var fmods [][2]string // the applications of tgf_fmod outside quantifiers
+	seenFmod := map[string]bool{}
 	var visit func(t Term, bound map[string]bool)
 	visit = func(t Term, bound map[string]bool) {
 		note(t.Sort())
@@ -660,6 +698,8 @@ func floatSupport(ts []Term, vars map[string]*Var) (decls, facts []string) {
 			}
 			if IsFloatOp(t.Op) {
 				uses = true
+				fmod = fmod || t.Op == "f%"
+				fmodBound = fmodBound || t.Op == "f%" && mentions(t, bound)
 				for _, a := range t.Args {
 					note(a.Sort())
 				}
@@ -680,6 +720,11 @@ func floatSupport(ts []Term, vars map[string]*Var) (decls, facts []string) {
 							if t.Op == "f-" {
 								p.subs[a] = [2]string{t.Args[0].SMT(), t.Args[1].SMT()}
 							}
+						}
+					case "f%":
+						if k := t.SMT(); !seenFmod[k] {
+							seenFmod[k] = true
+							fmods = append(fmods, [2]string{t.Args[0].SMT(), t.Args[1].SMT()})
 						}
 					case "sqrt":
 						if mentions(t, anys) {
@@ -728,6 +773,18 @@ func floatSupport(ts []Term, vars map[string]*Var) (decls, facts []string) {
 	}
 	if uses32 {
 		decls = append(append([]string(nil), decls...), f32Prelude...)
+	}
+	if fmod {
+		decls = append(append([]string(nil), decls...), "(declare-fun tgf_fmod (TgF TgF) TgF)")
+	}
+	for _, p := range fmods {
+		facts = append(facts, fmodFacts(p[0], p[1])...)
+	}
+	if fmodBound {
+		// an application under a quantifier: the facts hold of the
+		// instances the solver makes of it
+		facts = append(facts, fmt.Sprintf("(forall ((tgf_mx TgF) (tgf_my TgF)) (! (and %s) :pattern ((tgf_fmod tgf_mx tgf_my))))",
+			strings.Join(fmodFacts("tgf_mx", "tgf_my"), " ")))
 	}
 	isNum := func(x string) string { return "((_ is tgf_num) " + x + ")" }
 	for _, w := range []*fwidth{width64, width32} {

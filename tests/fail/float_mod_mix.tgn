@@ -1,0 +1,2 @@
+// expect: '%' on f32 and float: f32 and float do not mix implicitly
+fn rem(x: f32, y: float) -> f32 = x % y

@@ -72,7 +72,7 @@ func bvOK(t Term) bool {
 		return true
 	case *App:
 		switch t.Op {
-		case "+", "-", "*", "neg", "div", "mod", "/", "%", "&", "|", "^", "~", "<<", ">>",
+		case "+", "-", "*", "neg", "div", "mod", "/", "%", "&", "|", "^", "~", "<<", ">>", ">>>",
 			"ite", "and", "or", "not", "=>", "<", "<=", ">", ">=":
 		case "=", "distinct":
 			if s := t.Args[0].Sort(); s != SInt && s != SBool {
@@ -147,6 +147,9 @@ func bwidth(t Term) int {
 				return max(m, ws[0]+int(k.V))
 			}
 			return max(m, ws[0]+64)
+		}
+		if t.Op == ">>>" {
+			return max(m, 66) // works on the low 64 bits
 		}
 		if t.Op == "wrap_i128" {
 			return max(m, 130)
@@ -244,6 +247,16 @@ func (e *bvEnc) enc(t Term) string {
 			return bin("bvshl")
 		}
 		return bin("bvashr") // floor(x / 2^k)
+	case ">>>":
+		k := a.Args[1]
+		if c, ok := k.(IntC); !ok || c.V < 0 || c.V >= 64 {
+			e.cond(And(Bin(">=", k, Int(0)), Bin("<", k, Int(64))))
+		}
+		s := args()
+		lo := func(t string) string { return fmt.Sprintf("((_ extract 63 0) %s)", t) }
+		// the low 64 bits shifted as unsigned; k == 0 keeps x whole
+		sh := fmt.Sprintf("((_ zero_extend %d) (bvlshr %s %s))", e.w-64, lo(s[0]), lo(s[1]))
+		return fmt.Sprintf("(ite (= %s %s) %s %s)", s[1], e.lit(big.NewInt(0)), s[0], sh)
 	case "div", "mod":
 		y := a.Args[1]
 		if c, ok := constInt(y); !ok || c == 0 {

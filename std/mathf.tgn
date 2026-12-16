@@ -97,7 +97,7 @@ fn cbrtf(x: f32) -> (r: f32)
 
 // fmodf is the remainder x - n * y for the n that x / y truncates to: it
 // is exact, has the sign of x and is smaller than y. NaN if x is
-// infinite or y is 0. (The % operator is for ints.)
+// infinite or y is 0. The % operator on floats calls the same C function.
 extern fn fmodf(x: f32, y: f32) -> (r: f32)
   ensures is_nan(r) == (!is_finite(x) || is_nan(y) || y == 0.0f32)
   ensures is_nan(r) || fabs(r) < fabs(y) && fabs(r) <= fabs(x)

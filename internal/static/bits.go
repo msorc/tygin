@@ -9,7 +9,7 @@ import (
 )
 
 // Bitwise operators on ints: x & y, x | y, x ^ y, ~x, x << k, x >> k,
-// and the reductions wrap_u8(x) ... wrap_i32(x).
+// x >>> k, and the reductions wrap_u8(x) ... wrap_i32(x).
 //
 // Ints are mathematical, and these are the operators of two's
 // complement with infinitely many bits, which agree with C's int64_t
@@ -20,6 +20,9 @@ import (
 //   - ~x is -x - 1, and x << k / x >> k are x * 2^k and floor(x / 2^k)
 //     (exact; linear for a literal k, else 2^k is the function tg_pow2,
 //     a table of 2^0 .. 2^63);
+//   - x >>> k (logical shift) is x for k == 0, else floor((x mod 2^64) /
+//     2^k): C's (int64_t)((uint64_t)x >> k) for an int64 x, and plain
+//     x >> k for a u64 value;
 //   - x & m with a literal m is exact and linear: each run of ones from
 //     bit i to bit j - 1 in m keeps (x mod 2^j) - (x mod 2^i) of x, and a
 //     negative m is x - (x & ~m);
@@ -36,7 +39,7 @@ import (
 // (x + 128) mod 256 - 128, and so on: exact and linear.
 
 // BitOps are the binary bitwise operators, as written.
-var BitOps = map[string]bool{"&": true, "|": true, "^": true, "<<": true, ">>": true}
+var BitOps = map[string]bool{"&": true, "|": true, "^": true, "<<": true, ">>": true, ">>>": true}
 
 // IsWrapOp reports whether op is a wrap_W reduction (wrap_u64 and
 // wrap_i128 too: u64.go).
@@ -113,6 +116,10 @@ func BitBin(op string, x, y Term) Term {
 			if b.V >= 0 && b.V < 64 {
 				return IntC{a.V >> uint(b.V)}
 			}
+		case ">>>":
+			if b.V > 0 && b.V < 64 {
+				return IntC{int64(uint64(a.V) >> uint(b.V))}
+			}
 		case "<<":
 			if b.V >= 0 && b.V < 63 {
 				if r := a.V << uint(b.V); r>>uint(b.V) == a.V {
@@ -139,7 +146,7 @@ func BitBin(op string, x, y Term) Term {
 		if bok && b.V == 0 {
 			return x
 		}
-	case "<<", ">>":
+	case "<<", ">>", ">>>":
 		if bok && b.V == 0 {
 			return x
 		}
@@ -173,6 +180,16 @@ func (a *App) bitSMT() string {
 			return fmt.Sprintf("(* %s %s)", x, p)
 		}
 		return fmt.Sprintf("(div %s %s)", x, p)
+	case ">>>":
+		x := a.Args[0].SMT()
+		if k, ok := a.Args[1].(IntC); ok && k.V >= 0 && k.V < 64 {
+			if k.V == 0 {
+				return x
+			}
+			return fmt.Sprintf("(div (mod %s %s) %s)", x, u64Mod, pow2(k.V))
+		}
+		k := a.Args[1].SMT()
+		return fmt.Sprintf("(ite (= %s 0) %s (div (mod %s %s) (tg_pow2 %s)))", k, x, x, u64Mod, k)
 	}
 	if a.Op == "wrap_u64" {
 		return fmt.Sprintf("(mod %s %s)", a.Args[0].SMT(), u64Mod)
@@ -311,7 +328,7 @@ func bitSupport(ts []Term) (decls, facts []string) {
 						pairs[a+"\x00"+b] = [2]string{a, b}
 					}
 				}
-			case "<<", ">>":
+			case "<<", ">>", ">>>":
 				if k, ok := t.Args[1].(IntC); !ok || k.V < 0 || k.V >= 64 {
 					shift = true
 				}
@@ -398,12 +415,18 @@ func evalBit(op string, a []int64) (int64, bool) {
 		return x | y, true
 	case "^":
 		return x ^ y, true
-	case "<<", ">>":
+	case "<<", ">>", ">>>":
 		if y < 0 || y >= 64 {
 			return 0, false
 		}
-		if op == "<<" {
+		switch op {
+		case "<<":
 			return int64(uint64(x) << uint(y)), true
+		case ">>>":
+			if y == 0 {
+				return x, true
+			}
+			return int64(uint64(x) >> uint(y)), true
 		}
 		return x >> uint(y), true
 	}

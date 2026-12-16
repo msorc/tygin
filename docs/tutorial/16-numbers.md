@@ -106,9 +106,11 @@ Things to notice:
 - `parse_float(t)` reads a float from a text and gives `IsFloat(v)` or
   `NotFloat`; `float_to_text(x)` is the reverse.
 
-There is no `%` on floats (write `x - y * floor(x / y)`), and
-overflow checking does not apply to them: float overflow is a defined
-infinity.
+`x % y` on floats is C's `fmod`: the remainder with the sign of `x`
+(`-7.5 % 2.0` is `-1.5`), NaN for an infinite `x` or a zero `y`, so
+there is nothing to prove; the checker knows it is smaller than `y` in
+magnitude. Overflow checking does not apply to floats: float overflow
+is a defined infinity.
 
 ## Fixed-width integers
 

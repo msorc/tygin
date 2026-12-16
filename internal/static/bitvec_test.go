@@ -99,6 +99,8 @@ func TestBitRetryAgreesWithInt64(t *testing.T) {
 			func(a, b int64) (int64, bool) { return (a & b) ^ ^a, true }},
 		"(x | y) >> (y & 63)": {func(a, b Term) Term { return BitBin(">>", BitBin("|", a, b), BitBin("&", b, Int(63))) },
 			func(a, b int64) (int64, bool) { return (a | b) >> uint(b&63), true }},
+		"(x & y) >>> (y & 63)": {func(a, b Term) Term { return BitBin(">>>", BitBin("&", a, b), BitBin("&", b, Int(63))) },
+			func(a, b int64) (int64, bool) { return int64(uint64(a&b) >> uint(b&63)), true }},
 		"(x ^ y) % 1000 / 7": {func(a, b Term) Term { return TruncDiv(TruncMod(BitBin("^", a, b), Int(1000)), Int(7)) },
 			func(a, b int64) (int64, bool) { return (a ^ b) % 1000 / 7, true }},
 		"wrap_i8(x & y)": {func(a, b Term) Term { return Wrap("wrap_i8", BitBin("&", a, b)) },

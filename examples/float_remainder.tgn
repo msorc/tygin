@@ -1,0 +1,70 @@
+// '%' on floats is C's fmod (fmodf for f32): the remainder x - n * y for
+// the n that x / y truncates to. It is exact and has the sign of x; it
+// is NaN when x is infinite or NaN or y is 0 or NaN, so like '/' there is
+// nothing to prove. The checker knows those facts, in code and in
+// contracts alike.
+
+// An angle in degrees brought into -360 .. 360, its sign kept.
+fn wrap_degrees(a: float) -> (r: float)
+  requires is_finite(a)
+  ensures -360.0 < r && r < 360.0
+  ensures a >= 0.0 ==> 0.0 <= r
+= a % 360.0
+
+// ... and into 0 .. 360: a negative remainder moves up by one turn.
+fn heading(a: float) -> (r: float)
+  requires is_finite(a)
+  ensures 0.0 <= r && r < 360.0
+{
+  let m = a % 360.0;
+  if m < 0.0 {
+    let up = m + 360.0;
+    if up < 360.0 {
+      up
+    } else {
+      0.0  // m + 360.0 may round up to 360.0
+    }
+  } else {
+    m
+  }
+}
+
+// The phase of t in a cycle of length p, in f32.
+fn phase(t: f32, p: f32) -> (r: f32)
+  requires 0.0f32 <= t && t < 1.0e6f32 && 0.0f32 < p
+  ensures 0.0f32 <= r && r < p
+= t % p
+
+// Every element reduced in place; the contract names the same '%'.
+fn wrap_all(a: &arr(float, n))
+  ensures forall k :: 0 <= k && k < n ==> same_value(a[k], old(a)[k] % 360.0)
+{
+  for i in 0..n
+    invariant forall k :: 0 <= k && k < i ==> same_value(a[k], old(a)[k] % 360.0)
+    invariant forall k :: i <= k && k < n ==> same_value(a[k], old(a)[k])
+  {
+    a[i] = a[i] % 360.0;
+  }
+}
+
+test fn remainders() {
+  expect_eq(7.5 % 2.0, 1.5);
+  expect_eq(-7.5 % 2.0, -1.5);
+  expect_eq(7.5 % -2.0, 1.5);
+  expect_eq(heading(-90.0), 270.0);
+  expect_eq(phase(10.0f32, 4.0f32), 2.0f32);
+  expect(is_nan(1.0 % 0.0));
+}
+
+fn main() {
+  println(wrap_degrees(725.0));
+  println(wrap_degrees(-725.0));
+  println(heading(-725.0));
+  println(phase(10.5f32, 4.0f32));
+  let a = arr_new(3, 400.0);
+  a[1] = -30.0;
+  wrap_all(a);
+  assert a[0] < 360.0 && a[1] <= 0.0;
+  println(f"{a[0]} {a[1]} {a[2]}");
+  free(a);
+}

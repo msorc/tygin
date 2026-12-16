@@ -182,7 +182,7 @@ func (a *App) Sort() Sort {
 		return SInt
 	case "real":
 		return SReal
-	case "div", "mod", "/", "%", "&", "|", "^", "~", "<<", ">>":
+	case "div", "mod", "/", "%", "&", "|", "^", "~", "<<", ">>", ">>>":
 		return SInt
 	case "ite":
 		return a.Args[1].Sort()
@@ -505,11 +505,11 @@ func prec(t Term) int {
 		return precBxor
 	case "&":
 		return precBand
-	case "<<", ">>":
+	case "<<", ">>", ">>>":
 		return precShift
 	case "+", "-", "f+", "f-":
 		return precAdd
-	case "*", "/", "%", "div", "mod", "f*", "f/":
+	case "*", "/", "%", "div", "mod", "f*", "f/", "f%":
 		return precMul
 	case "neg", "not", "~", "fneg":
 		return precUnary
@@ -840,6 +840,8 @@ func rebuild(op string, args []Term) Term {
 		return TruncMod(args[0], args[1])
 	case "~":
 		return BitNot(args[0])
+	case "f%":
+		return FMod(args[0], args[1])
 	}
 	if BitOps[op] {
 		return BitBin(op, args[0], args[1])

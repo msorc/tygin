@@ -124,9 +124,9 @@ From loosest to tightest:
 | `\|` | bitwise or (ints) |
 | `^` | bitwise exclusive or |
 | `&` | bitwise and (`x & 0xff` is exactly `x mod 256`; `0 <= x & m <= m` for `m >= 0`; identities such as `(x ^ y) ^ y == x` proved over 64 bits) |
-| `<<` `>>` | shifts: `x * 2^k`, `x / 2^k` rounded down (logical on `u64`); `k` proved in `0..63` ([Bitwise operators](language/overflow.md#bitwise-operators)) |
+| `<<` `>>` `>>>` | shifts: `x * 2^k`, `x / 2^k` rounded down (logical on `u64`), logical shift of the 64 bits (zeros in from the left; on `u64` the same as `>>`; not on `i128`); `k` proved in `0..63` ([Bitwise operators](language/overflow.md#bitwise-operators)) |
 | `+` `-` | add, subtract |
-| `*` `/` `%` | multiply, divide and remainder with C truncation; a divisor is proved `!= 0`; `%` is for ints only |
+| `*` `/` `%` | multiply, divide and remainder with C truncation; an int divisor is proved `!= 0`; on floats `%` is C's `fmod` (sign of `x`, NaN for an infinite `x` or a zero `y`, nothing to prove; [Floats](language/floats.md#operators)) |
 | `+` `-` `*` `/` `%` on extern structs | a call of the function an `operator` line names (`v * 2.0` is `vec3_scale(v, 2.0)`); in code only ([Calling C](language/ffi.md#operators-on-extern-structs)) |
 | `e?` | unwrap a `result`/`option`, or return its `Err`/`None` (an `Err` converted by a `convert fn` when the error types differ) ([Errors](language/errors.md)) |
 | `e?` | unwrap a `result`/`option`, or return its `Err`/`None` ([Errors](language/errors.md)) |
@@ -334,8 +334,9 @@ Page: [Networking](language/network.md).
 (+infinity; `-inf()`), `nan()`. In contracts,
 floats compare as IEEE (`requires x >= 0.0 && !is_nan(y)`), and
 `to_float`, `to_int`, `is_nan`, `is_finite`, `sqrt`, `floor`, `ceil`,
-`fabs`, `round`, `pi`, `inf`, `nan` may be used (`inf()` and `nan()` are
-exact; they cannot define a `const`). `pow`, `exp`, `log`, `tan` give no
+`fabs`, `round`, `pi`, `inf`, `nan` and `x % y` (C's `fmod`: its NaN
+cases, `fabs(x % y) < fabs(y)`, `<= fabs(x)`, the sign of `x`) may be
+used (`inf()` and `nan()` are exact; they cannot define a `const`). `pow`, `exp`, `log`, `tan` give no
 facts; `sin(x)`, `cos(x)` are in -1..1 (NaN exactly for a non-finite
 `x`) and `atan2(y, x)` in -pi..pi rounded to the width (NaN exactly for
 a NaN argument). For finite `a`, `b`: `a - b == 0.0` exactly when `a ==
@@ -375,7 +376,7 @@ int's two's complement bits, or, around `u64` arithmetic, its
 as an int, `u <= 2^63 - 1` proved; `to_float(u)`, `u64_to_text(u)`,
 `parse_u64(t)`; `u64(e)` is a u64 whose value is `e`. `+ - * <<` on u64 are checked in
 `0 .. 2^64 - 1` by the overflow mode (with `overflow off` they wrap);
-`/ % <` are unsigned, `>>` logical, unary `-` an error. Literals take
+`/ % <` are unsigned, `>>` (and `>>>`) logical, unary `-` an error. Literals take
 the type from the context (`let h: u64 = 5`); above `2^63 - 1` they are
 always `u64`. `arr_new[T = u64](n, v)`, `vec[u64]`, `hashmap[u64, V]`.
 Page: [u64](language/overflow.md#u64-unsigned-64-bit-integers).

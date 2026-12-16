@@ -236,7 +236,7 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 			wantSort(e.L, l, static.SInt)
 			wantSort(e.R, r, static.SInt)
 			return static.Bin(e.Op, l, r)
-		case "&", "|", "^", "<<", ">>":
+		case "&", "|", "^", "<<", ">>", ">>>":
 			wantSort(e.L, l, static.SInt)
 			wantSort(e.R, r, static.SInt)
 			return static.BitBin(e.Op, l, r) // a shift amount outside 0..63 has no meaning here

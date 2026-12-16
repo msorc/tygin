@@ -143,13 +143,17 @@ func (fs *fstate) u64Binary(e *syntax.BinE, lt, rt Ty) Ty {
 		return TyU64{fs.fresh("", static.SInt)}
 	}
 	switch e.Op {
-	case "<<", ">>":
+	case "<<", ">>", ">>>":
 		l := fs.wantU64(e.L, lt)
 		k := fs.shiftAmount(e.R, rt)
 		fs.prove(static.And(static.Bin(">=", k, static.Int(0)), static.Bin("<", k, static.Int(64))), e.R.Info().Pos,
 			fmt.Sprintf("the shift amount %s may be out of range (0..63)", srcText(e.R)),
 			"C leaves shifts by 64 or more undefined; test the amount first, or mask it: 'k & 63'")
-		t := static.BitBin(e.Op, l, k)
+		op := e.Op
+		if op == ">>>" {
+			op = ">>" // '>>' on a u64 is already logical
+		}
+		t := static.BitBin(op, l, k)
 		if e.Op == "<<" {
 			return TyU64{fs.u64Result(e, t, l)}
 		}

@@ -1,0 +1,62 @@
+// '>>>' shifts the 64 bits of an int as unsigned: zeros come in from the
+// left, so the result of a shift by 1 or more is never negative, where
+// '>>' keeps the sign. On u64 values '>>' is already logical and '>>>'
+// means the same.
+
+// The high and low halves of a 64-bit word, for any int, negative ones
+// included.
+fn hi32(x: int) -> (r: int) ensures 0 <= r && r < 4294967296 = x >>> 32
+fn lo32(x: int) -> (r: int) ensures 0 <= r && r < 4294967296 = x & 0xffff_ffff
+
+// For a nonnegative x the two shifts agree.
+fn halve(x: int, k: int) -> (r: int)
+  requires x >= 0 && 0 <= k && k < 64
+  ensures r == x >> k
+= x >>> k
+
+// The number of significant bits of a word read as unsigned: '>>>' takes
+// a negative x to a nonnegative one, which then shrinks to 0.
+fn bit_length(x: int) -> (r: int) ensures 0 <= r && r <= 64 {
+  if x == 0 {
+    0
+  } else {
+    var v = x >>> 1;
+    var r = 1;
+    while v != 0
+      invariant v >= 0 && 1 <= r && r <= 64 && v < 1 << (64 - r)
+      decreases v
+    {
+      v = v >>> 1;
+      r = r + 1;
+    }
+    r
+  }
+}
+
+// xorshift64* on u64, written with '>>>' as in Java.
+fn xorshift(s: u64) -> u64 {
+  let a = s ^ s >>> 12;
+  let b = a ^ wrap_u64(a << 25);
+  b ^ b >>> 27
+}
+
+test fn halves() {
+  expect_eq(hi32(-1), 4294967295);
+  expect_eq(lo32(-2), 4294967294);
+  expect_eq(hi32(0x1234_5678_9abc_def0), 0x1234_5678);
+}
+
+test fn lengths() {
+  expect_eq(bit_length(0), 0);
+  expect_eq(bit_length(1), 1);
+  expect_eq(bit_length(255), 8);
+  expect_eq(bit_length(-1), 64);
+}
+
+fn main() {
+  println(f"{-16 >> 2} {-16 >>> 2}");  // -4 4611686018427387900
+  println(f"{hi32(-1)} {lo32(-1)}");
+  println(halve(1000, 3));
+  println(bit_length(-1));
+  println(xorshift(88172645463325252));
+}

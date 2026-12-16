@@ -74,9 +74,11 @@ Expressions: blocks `{ s; s; e }` (last expression is the value),
 `if c { a } else if d { b } else { c }`, `match e { V(x, _) => e, W => { ... } _ => e }`,
 `select { ... }`, calls, `a[i]`, `r.f`, `len(a)`, `e?` (propagate Err/None),
 `+ - * / %` (C truncation; divisor proved `!= 0`), `== != < <= > >=`,
-`&& || !`, `==>`, bitwise on ints `& | ^ ~ << >>` (Rust precedence:
+`&& || !`, `==>`, bitwise on ints `& | ^ ~ << >> >>>` (Rust precedence:
 tighter than comparisons, looser than `+`, so `x & 1 == 0` is `(x & 1)
-== 0`; shift amounts proved in `0..63`; `x & 0xff` is exactly `x mod
+== 0`; shift amounts proved in `0..63`; `>>` keeps the sign, `>>>` is
+the logical shift of the 64 bits (`-1 >>> 60 == 15`; on u64 the same as
+`>>`; not on i128); `x & 0xff` is exactly `x mod
 256`, `0 <= x & m <= m` for `m >= 0`; identities between unknowns such as
 `(x ^ y) ^ y == x` or bit `k` of `s | 1 << k` are proved for int64/u64
 values, so a lemma needs `requires` bounds on its ints); erased only: `forall i, j :: P`, `exists i :: P`,
@@ -1381,11 +1383,14 @@ fn main() {
 - A counterexample prints floats like `print` (`nan`, `inf`, `1.5`); a
   `~` marks a real the checker picked that is not a double (the goal may
   still hold: rounding is known only by bounds).
-- No `%` on floats (`x - y * floor(x / y)`). Infinity and NaN are
-  built-ins, not literals: `inf()`, `-inf()`, `nan()` (`inf_f32()`,
-  `nan_f32()`), exact in code and contracts (`ensures n == 0 ==> r ==
-  inf()`; `nan() == nan()` is false, `same_value(nan(), nan())` true);
-  not usable in a `const`.
+- `x % y` on floats (and f32s) is C's `fmod`: sign of `x`, NaN for an
+  infinite `x` or a zero `y` (nothing to prove, like `/`); known:
+  `fabs(x % y) < fabs(y)`, `<= fabs(x)`, `x >= 0.0 ==> x % y >= 0.0`,
+  the NaN cases; the same in contracts (`same_value(r, x % y)`).
+  Infinity and NaN are built-ins, not literals: `inf()`, `-inf()`,
+  `nan()` (`inf_f32()`, `nan_f32()`), exact in code and contracts
+  (`ensures n == 0 ==> r == inf()`; `nan() == nan()` is false,
+  `same_value(nan(), nan())` true); not usable in a `const`.
 - Floats go in `var`s, fields, payloads, `arr(float, n)`, `option[float]`
   and `sender[float]`. `println` prints the shortest round-trip decimal
   (`0.30000000000000004`, `100.0`, `1e-05`).

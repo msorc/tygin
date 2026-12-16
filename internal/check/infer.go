@@ -1263,7 +1263,7 @@ func (fs *fstate) binary(e *syntax.BinE) Ty {
 		return fs.i128Binary(e, lt, rt) // i128.go
 	}
 	if isU64(lt) || isU64(rt) {
-		if e.Op == "<<" || e.Op == ">>" {
+		if e.Op == "<<" || e.Op == ">>" || e.Op == ">>>" {
 			if isU64(lt) || u64Literal(e.L) {
 				return fs.u64Binary(e, lt, rt) // u64.go
 			}
@@ -1346,7 +1346,7 @@ func (fs *fstate) binary(e *syntax.BinE) Ty {
 		return TyInt{Idx: t}
 	case "<", "<=", ">", ">=":
 		return TyBool{static.Bin(e.Op, l, r)}
-	case "&", "|", "^", "<<", ">>":
+	case "&", "|", "^", "<<", ">>", ">>>":
 		return fs.bitBinary(e, l, r) // bits.go
 	}
 	errf(e.Pos, "unknown operator %s", e.Op)

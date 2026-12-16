@@ -1375,7 +1375,7 @@ func isBlockLike(e Expr) bool {
 var Precedence = map[string]int{
 	"==>": 0, "||": 1, "&&": 2,
 	"==": 3, "!=": 3, "<": 3, "<=": 3, ">": 3, ">=": 3,
-	"|": 4, "^": 5, "&": 6, "<<": 7, ">>": 7,
+	"|": 4, "^": 5, "&": 6, "<<": 7, ">>": 7, ">>>": 7,
 	"+": 8, "-": 8,
 	"*": 9, "/": 9, "%": 9,
 }
@@ -1383,7 +1383,7 @@ var Precedence = map[string]int{
 // compoundOps are the operators that a '=' right after them turns into
 // a compound assignment (see compoundAssign).
 var compoundOps = map[string]bool{"+": true, "-": true, "*": true, "/": true, "%": true,
-	"&": true, "|": true, "^": true, "<<": true, ">>": true}
+	"&": true, "|": true, "^": true, "<<": true, ">>": true, ">>>": true}
 
 func (p *parser) expr() Expr { return p.binary(0) }
 

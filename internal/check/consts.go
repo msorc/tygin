@@ -381,7 +381,7 @@ func (c *constEnv) eval(e syntax.Expr, wantU64 bool) constVal {
 		}
 		errf(e.Pos, "'%s' does not apply to %s", e.Op, aType(x.name()))
 	case *syntax.BinE:
-		shift := e.Op == "<<" || e.Op == ">>"
+		shift := e.Op == "<<" || e.Op == ">>" || e.Op == ">>>"
 		return c.binary(e, c.eval(e.L, wantU64), c.eval(e.R, wantU64 && !shift))
 	case *syntax.CallE:
 		if v, ok := c.call(e); ok {
@@ -547,6 +547,8 @@ func (c *constEnv) binary(e *syntax.BinE, l, r constVal) constVal {
 			v.f = l.f * r.f
 		case "/":
 			v.f = l.f / r.f
+		case "%":
+			v.f = math.Mod(l.f, r.f) // C's fmod: exact
 		default:
 			switch {
 			case l.f < r.f:
@@ -587,14 +589,18 @@ func (c *constEnv) binary(e *syntax.BinE, l, r constVal) constVal {
 			v.i.Or(l.i, r.i)
 		case "^":
 			v.i.Xor(l.i, r.i)
-		case "<<", ">>":
+		case "<<", ">>", ">>>":
 			if !r.i.IsInt64() || r.i.Int64() < 0 || r.i.Int64() > 63 {
 				errf(e.R.Info().Pos, "the shift amount %s is out of range (0..63)", r.i)
 			}
-			if v.wide = l.wide; e.Op == "<<" {
-				v.i.Lsh(l.i, uint(r.i.Int64()))
-			} else {
-				v.i.Rsh(l.i, uint(r.i.Int64()))
+			k := uint(r.i.Int64())
+			switch v.wide = l.wide; {
+			case e.Op == "<<":
+				v.i.Lsh(l.i, k)
+			case e.Op == ">>" || k == 0:
+				v.i.Rsh(l.i, k)
+			default: // the low 64 bits, shifted as unsigned
+				v.i.Rsh(v.i.Mod(l.i, new(big.Int).Lsh(big.NewInt(1), 64)), k)
 			}
 		default:
 			return compare(l.i.Cmp(r.i))

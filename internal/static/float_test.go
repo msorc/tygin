@@ -23,9 +23,15 @@ func TestFloatFoldAndPrint(t *testing.T) {
 		{FBin("!=", x, y, nil), "!(x == y)"},
 		{FCall("fneg", FCall("sqrt", x)), "-sqrt(x)"},
 		{FCall("to_int", FBin("/", x, y, &Var{ID: "d", S: SBool})), "to_int(x / y)"},
+		{FBin("+", FMod(x, y), FMod(FBin("+", x, y, nil), y), nil), "x % y + (x + y) % y"},
 	} {
 		if got := c.t.String(); got != c.want {
 			t.Errorf("printed %q, want %q", got, c.want)
+		}
+	}
+	for _, c := range [][3]float64{{7.5, 2, 1.5}, {-7.5, 2, -1.5}, {7.5, -2, 1.5}, {5, math.Inf(1), 5}} {
+		if got := FMod(Float(c[0], ""), Float(c[1], "")).(FloatC).V; got != c[2] {
+			t.Errorf("%v %% %v folds to %v, want %v", c[0], c[1], got, c[2])
 		}
 	}
 	for v, want := range map[float64]string{1: "1.0", -2.5: "-2.5", 1e300: "1e+300", math.Inf(-1): "-inf"} {
@@ -81,6 +87,13 @@ func TestFloatSolver(t *testing.T) {
 			FBin("==", FBin("+", FCall("to_float", i), one, nil), FCall("to_float", Bin("+", i, Int(1))), nil), true, ""},
 		{"to_int of a bounded float", []Term{le(zero, x), FBin("<", x, Float(10, ""), nil)},
 			And(Bin("<=", Int(0), FCall("to_int", x)), Bin("<", FCall("to_int", x), Int(10))), true, ""},
+		{"a remainder is below the divisor", []Term{FCall("is_finite", x)},
+			And(FBin("<", FMod(x, Float(360, "")), Float(360, ""), nil), FBin("<", Float(-360, ""), FMod(x, Float(360, "")), nil)), true, ""},
+		{"a remainder has the dividend's sign", []Term{le(zero, x), FCall("is_finite", y)}, Or(FCall("is_nan", FMod(x, y)), le(zero, FMod(x, y))), true, ""},
+		{"a remainder by zero is NaN", nil, FCall("is_nan", FMod(x, zero)), true, ""},
+		{"a remainder of a small x is x", []Term{le(zero, x), FBin("<", x, Float(2, ""), nil)}, FBin("==", FMod(x, Float(2, "")), x, nil), true, ""},
+		{"a remainder may be negative", []Term{FCall("is_finite", x)}, le(zero, FMod(x, Float(2, ""))), false, ""},
+		{"a remainder of an infinity", []Term{Not(FCall("is_nan", x))}, Not(FCall("is_nan", FMod(x, one))), false, ""},
 		{"x - 1.0 may be negative", []Term{le(zero, x), le(x, Float(0.5, ""))}, le(zero, FBin("-", x, one, nil)), false, ""},
 	} {
 		r, m, err := s.Check([]*Var{x, y, i}, c.hyps, c.goal)

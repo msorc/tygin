@@ -343,17 +343,18 @@ func (fs *fstate) floatBinary(e *syntax.BinE, lt, rt Ty) Ty {
 		throw(mixWidths(e.Pos, "'"+e.Op+"' on "+floatName(lf.W32)+" and "+floatName(rf.W32), side, to32))
 	}
 	switch e.Op {
-	case "&", "|", "^", "<<", ">>":
+	case "&", "|", "^", "<<", ">>", ">>>":
 		throw(diag.Errorf(e.Pos, "'%s' works on ints only, not floats", e.Op).
 			Note("convert first with to_int(x)"))
-	case "%":
-		throw(diag.Errorf(e.Pos, "'%%' works on ints only, not floats").
-			Note("for a float remainder write x - y * floor(x / y)"))
 	}
 	l, r := fs.fval(lt, srcText(e.L)), fs.fval(rt, srcText(e.R))
 	switch e.Op {
 	case "+", "-", "*":
 		return TyFloat{static.FBin(e.Op, l, r, nil), w32}
+	case "%":
+		// C's fmod (fmodf): exact, NaN for an infinite x or a zero y, so
+		// like '/' it needs no proof about y.
+		return TyFloat{static.FMod(l, r), w32}
 	case "/":
 		// A quotient by a zero is an infinity whose sign depends on the
 		// sign of the zero, which the model does not keep: a fresh bool,
@@ -428,8 +429,7 @@ func convFloat(e *syntax.BinE, l, r static.Term) static.Term {
 		}
 		return static.FBin("/", l, r, static.FloatDivZero(l, r))
 	case "%":
-		throw(diag.Errorf(e.Pos, "'%%' works on ints only, not floats").
-			Note("for a float remainder write x - y * floor(x / y)"))
+		return static.FMod(l, r)
 	}
 	errf(e.Pos, "'%s' works on ints only, not floats", e.Op)
 	return nil

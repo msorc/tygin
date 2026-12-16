@@ -1,0 +1,2 @@
+// expect: '>>>' works on ints, not bools
+fn f(b: bool) -> bool = b >>> 1

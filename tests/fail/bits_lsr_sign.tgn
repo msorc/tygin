@@ -1,0 +1,6 @@
+// expect: cannot prove: x >>> k == x >> k
+// '>>>' and '>>' differ on negative values.
+fn f(x: int, k: int) -> (r: int)
+  requires 1 <= k && k < 64
+  ensures r == x >> k
+= x >>> k

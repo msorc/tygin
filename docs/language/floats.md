@@ -69,7 +69,7 @@ fn min_of(a: &arr(float, n)) -> (r: float)
 | `+ - * /`, unary `-` | IEEE arithmetic, rounded to nearest. Division by zero is allowed and gives an infinity or NaN, so there is nothing to prove |
 | `< <= > >= == !=` | a `bool` (NaN compares unequal to everything, itself included) |
 | `is_nan(x)`, `is_finite(x)` | a `bool`: NaN; neither NaN nor infinite |
-| `%` | not for floats: write `x - y * floor(x / y)` |
+| `%` | C's `fmod` (`fmodf` for f32): the remainder `x - n * y` for the `n` that `x / y` truncates to, exact, with the sign of `x` (`-7.5 % 2.0` is `-1.5`). NaN when `x` is infinite or NaN or `y` is 0 or NaN, so like `/` there is nothing to prove |
 
 Ints and floats never mix implicitly: `1.5 * n` with `n: int` is an
 error that says to write `1.5 * to_float(n)`.
@@ -155,6 +155,31 @@ the C code computes:
   b` proves `a - b < 0.0`, and `hi - lo` with `lo < hi` is a positive
   divisor. The fact is about a subtraction only: a product of two
   positive numbers, or half of a difference, may still round to 0.
+- **Remainder** `x % y` is a function of `x` and `y` (so the same in
+  code and in contracts: `ensures same_value(r, x % y)`) known by the
+  facts that C's `fmod` guarantees: NaN exactly when `x` is not finite
+  or `y` is NaN or zero; otherwise `fabs(x % y) < fabs(y)` and `fabs(x %
+  y) <= fabs(x)`, the sign of `x` (`x >= 0.0` gives `x % y >= 0.0`), and
+  `x` itself when `fabs(x) < fabs(y)`. Its exact value is not known
+  beyond that (`7.5 % 2.0` folds to `1.5` only when both are literals).
+  `std/math`'s `fmod` calls the same C function and states the same
+  facts (each call a fresh value, where `x % y` is one term).
+
+```tygin
+// An angle in degrees brought into -360.0 .. 360.0, with the sign kept.
+fn wrap_degrees(a: float) -> (r: float)
+  requires is_finite(a)
+  ensures -360.0 < r && r < 360.0
+  ensures a >= 0.0 ==> r >= 0.0
+= a % 360.0
+
+fn main() {
+  println(wrap_degrees(725.0));  // 5.0
+  println(wrap_degrees(-725.0)); // -5.0
+  println(5.5f32 % 2.0f32);      // 1.5
+}
+```
+
 - **Functions**: `fabs`, `floor`, `ceil`, `round`, `to_int` and `pi()`
   are exact (`pi()` may be written in contracts). `sqrt(x)` is NaN below zero and otherwise a value that is
   at least 0, monotone, `sqrt(0.0) == 0.0`, `sqrt(1.0) == 1.0`, between
@@ -687,7 +712,8 @@ shapes and points; `examples/float_facts.tgn` has contracts over floats
 (clamping, bucketing with `to_int`, a root mean square that is never
 negative, exact float counting); `examples/float_fields.tgn` has
 vectors, a particle and shapes whose float fields are stated in
-contracts.
+contracts; `examples/float_remainder.tgn` wraps angles and phases with
+`%`.
 
 ## f32: 32-bit floats
 

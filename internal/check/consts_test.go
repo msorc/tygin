@@ -107,7 +107,7 @@ func TestConstErrors(t *testing.T) {
 		"const X = to_f32(1.0e300)":                  "not a finite f32",
 		"const X = 0.0 / 0.0":                        "nan, not a finite float",
 		"const X = !1":                               "'!' does not apply to an int",
-		"const X = 1.5 % 1.0":                        "'%' does not apply to a float",
+		"const X = 1.5 % 0.0":                        "nan, not a finite float",
 		"const X = true + false":                     "'+' does not apply to a bool",
 		"const X = \"a\" == \"b\"":                   "'==' does not apply to a str",
 		"const X: u64 = 1\nconst Y: int = X":         "declared an int, but its value is a u64",

@@ -216,6 +216,16 @@ source ─▶ load   (file and its imports ─▶ one program)
   (bitwise between comparisons and arithmetic) avoids C's `x & 1 == 0`
   trap; `&`/`|` stay unambiguous because a borrow is only in types and a
   closure only where an operand starts.
+- **`>>>`** is the logical shift Java and JavaScript spell that way: on
+  an int, C's `(int64_t)((uint64_t)x >> k)`. Its term is `x` for `k ==
+  0` and `(x mod 2^64) div 2^k` otherwise, which is that for every int64
+  `x` and still linear for a literal `k` (`tg_pow2` otherwise, so the
+  bit-vector retry covers it as `bvlshr` of the low 64 bits). An `x`
+  outside int64 (only in erased code) loses its bits above 64, the one
+  sensible reading of "the 64 bits shifted". On a u64 `>>` is already
+  logical, so `>>>` is accepted as the same operator rather than
+  rejected: code moved between int and u64 keeps its meaning. i128 has
+  no bit operators, so no `>>>` either. There is no `>>>=`.
 
 ## Errors and recovery
 
@@ -1237,7 +1247,7 @@ are three more lines.
 
 ## Loops
 
-Compound assignment (`x += e;`, also `-= *= /= %= &= |= ^= <<= >>=`) is
+Compound assignment (`x += e;`, also `-= *= /= %= &= |= ^= <<= >>= >>>=`) is
 sugar made by the parser: `x op= e;` becomes the ordinary assignment `x =
 x op e;` (var, `a[i]`, `a[i].f`, `o.f`), so the checker, the overflow
 rule and cgen never see it. The assignment node keeps the operator in
@@ -1831,6 +1841,24 @@ is unbounded and gets nothing. `std/math` (`acos`, `hypot`, ...) does the
 same in Tygin: its extern fns state only the NaN cases, and a wrapper
 clamps, so the ranges are proved rather than trusted (`fmod` is exact in
 C, so its bounds are stated on the extern fn).
+
+**Remainder.** `x % y` on floats is C's `fmod`/`fmodf`, which is exact
+(no rounding), so unlike libm's functions it can be a function of its
+operands: `tgf_fmod(x, y)`, one uninterpreted function for both widths
+(the remainder of two f32s is the double remainder, an f32). It is
+well defined on the model's values: the zeros' signs only decide the
+sign of a zero result, which the model does not keep either. Its facts
+are those of `std/math`'s `fmod` (NaN exactly for a non-finite `x` or a
+NaN or zero `y`; `|r| < |y|`, `|r| <= |x|`; the sign of `x`) plus `r ==
+x` when `|x| < |y|`, added per application like rounding's. An exact
+definition (`x - y * trunc(x / y)`) was not taken: it is nonlinear for
+every variable divisor. Because it is a function, `x % y` means the same
+in contracts as in code (`ensures same_value(r, x % y)`), and since a
+quantified contract over an array (`a[k] % 360.0`) has applications the
+per-query facts cannot name, a query with an application under a
+quantifier also gets the facts as one axiom with the pattern
+`tgf_fmod(x, y)`, the only float fact stated that way. Like `/`, `%`
+needs no proof: a zero divisor gives NaN.
 
 **Bits.** `float_bits` gives a fresh value, not a function of its static
 argument: the model has one zero, so a term would prove that `0.0` and

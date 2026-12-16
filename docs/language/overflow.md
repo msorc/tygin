@@ -272,7 +272,8 @@ error.
 - `/` and `%` are unsigned (the divisor is proved non-zero), and so are
   the comparisons: `0xffff_ffff_ffff_ffff > 1`.
 - `& | ^` and `~` work on the 64 bits (`~x` is `2^64 - 1 - x`), and
-  `>>` is a *logical* shift (zeros come in from the left). A shift
+  `>>` is a *logical* shift (zeros come in from the left); `>>>` is
+  allowed and means the same. A shift
   amount (an int or a u64) is proved in `0..63`.
 - Unary `-` is an error: write `wrap_u64(0 - x)` for the two's
   complement, or `to_int` first.
@@ -370,8 +371,8 @@ ints is one multiplication; `/` and `%` call a library function,
 and loops over i128s do not vectorize. The
 C compiler must be gcc or clang for a 64-bit target.
 
-Not there: bit operators and shifts (multiply or divide by a power of
-two), an `i128` as an index or a shift amount (`to_int`), reading one
+Not there: bit operators and shifts, `>>>` too (multiply or divide by a
+power of two), an `i128` as an index or a shift amount (`to_int`), reading one
 from a text, and a copyable closure (`fn`) capturing one, since it takes
 two words (an `own fn` can).
 
@@ -382,7 +383,8 @@ two words (an `own fn` can).
 | `~x` | complement, `-x - 1` | unary, like `-x` and `!b` |
 | `x << k` | `x * 2^k`; `k` proved in `0..63` | below `+ -` |
 | `x >> k` | `x / 2^k` rounded down (arithmetic shift: `-7 >> 1` is `-4`); `k` proved in `0..63` | below `+ -` |
-| `x & y` | and | below `<< >>` |
+| `x >>> k` | logical shift: the 64 bits shifted as unsigned, zeros in from the left (`-1 >>> 60` is `15`); `k` proved in `0..63` | like `>>` |
+| `x & y` | and | below `<< >> >>>` |
 | `x ^ y` | exclusive or | below `&` |
 | `x \| y` | or | below `^`, above comparisons |
 
@@ -399,7 +401,8 @@ Number literals may be written in hex and binary: `0xff`, `0x811c_9dc5`,
 `0b1011_0110` (with `_` between digits). The formatter keeps the
 spelling. The largest int is `0x7fff_ffff_ffff_ffff`; a literal above
 it, up to `0xffff_ffff_ffff_ffff`, is a [`u64`](#u64-unsigned-64-bit-integers).
-On u64 values `>>` is a logical shift and `~x` is `2^64 - 1 - x`.
+On u64 values `>>` is a logical shift (`>>>` is the same there) and `~x`
+is `2^64 - 1 - x`.
 
 **What the checker knows.** Ints are mathematical; the operators are
 those of two's complement with infinitely many bits, which agree with
@@ -407,7 +410,11 @@ C's `int64_t` on int64 operands (and the result is one then too).
 
 - `~x`, shifts and `&` with a literal mask are **exact**: `x & 0xff` is
   `x mod 256` (so it equals `wrap_u8(x)`), `x & -8` clears the low three
-  bits, `x >> 4` is `x / 16` rounded down. `|` and `^` with a literal are
+  bits, `x >> 4` is `x / 16` rounded down, `x >>> k` is `x` for `k == 0`
+  and otherwise `(x mod 2^64) / 2^k` rounded down (C's
+  `(int64_t)((uint64_t)x >> k)` for an int64 `x`, so never negative for
+  `k >= 1`; in erased code an `x` outside int64 loses its bits above 64
+  the same way). `|` and `^` with a literal are
   exact too (`x | y` is `x + y - (x & y)`, `x ^ y` is `x + y - 2 * (x & y)`).
 - `x & y` with **neither operand a literal** is first known through
   facts: `0 <= x & y <= y` when `y >= 0` (and likewise for `x`),
@@ -481,16 +488,27 @@ fn main() {
 proved in range ("the shift amount k may be out of range (0..63)"):
 test it first or mask it (`k & 63`). `x << k` is a multiplication, so
 it is checked for overflow like `*`; the other operators cannot leave
-int64. In C, `<<` is done on `uint64_t` and `>>` rounds down for negative
-values without relying on the compiler, so neither has undefined
-behavior.
+int64. In C, `<<` and `>>>` are done on `uint64_t` and `>>` rounds down
+for negative values without relying on the compiler, so none has
+undefined behavior.
+
+```tygin
+// The top 32 bits of a 64-bit word, whatever its sign.
+fn hi32(x: int) -> (r: int) ensures 0 <= r && r < 4294967296 = x >>> 32
+
+fn main() {
+  println(hi32(-1));  // 4294967295
+  println(-1 >> 32);  // -1: '>>' keeps the sign
+  println(-16 >>> 0); // -16: a shift by 0 changes nothing
+}
+```
 
 **Cost.** The main encoding uses no bit-vectors: Z3's bridge between
 ints and 64-bit vectors times out even on small goals. It is linear for
 literal masks and shift amounts (`mod` and `div` by a power of two), and
 `x & y` is an uninterpreted function with its facts added to each query
 that mentions it, so bit-twiddling code verifies about as fast as
-ordinary arithmetic (`examples/bits.tgn`: a few milliseconds per
+ordinary arithmetic (`examples/bits.tgn`, `examples/logical_shift.tgn`: a few milliseconds per
 obligation). Only a goal with `x & y` of two unknowns or a shift by a
 variable that this does not prove is asked again over bit-vectors, with
 the facts that share variables with it (no arrays, quantified facts or

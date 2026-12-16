@@ -52,7 +52,7 @@ See [Integers](language/overflow.md) and [Floats](language/floats.md).
 - **u64**: no `to_u8` of a u64 (go through `to_int`), `~` in specs is
   int's (`-x - 1`; write `18446744073709551615 - x`), and no `i64` (int
   is it).
-- **i128**: no bit operators or shifts, no literals above `2^64 - 1`
+- **i128**: no bit operators or shifts (`>>>` neither), no literals above `2^64 - 1`
   (write a product), no parsing from text, not an index or a shift
   amount (convert with `to_int`), and not captured by a copyable `fn`
   closure. There is no 256-bit integer. It needs gcc or clang for a
@@ -75,8 +75,7 @@ See [Integers](language/overflow.md) and [Floats](language/floats.md).
   quantifiers, spec fns or floats; a goal with a quantifier other than a
   positive `forall`, an array read or a spec fn is not tried that way
   (its counterexample may be spurious), and neither are products nested
-  past 512 bits. No `>>>`
-  (logical shift), and no bit operations on bools.
+  past 512 bits. No bit operations on bools.
 - **Floats**: rounding is known only by facts (error bound, monotone,
   fixed points at the doubles a proof names, exact small integers), so
   `x / 2.0 < x` or `w + 1.0 < 11.0` from `w < 10.0` are not proved, and
@@ -115,10 +114,12 @@ See [Integers](language/overflow.md) and [Floats](language/floats.md).
   further. The C compiler must give IEEE binary64 round-to-nearest per
   operation (x86-64 SSE2; no x87, no `-ffast-math`; tygin passes
   `-ffp-contract=off`), with subnormals on (no flush-to-zero, which a
-  linked C library may switch on). No `%` on floats (`fmod` is in
-  `std/math`). Infinity and NaN are the built-ins `inf()` and `nan()`,
-  not literals, and cannot define a `const`; `parse_float` has no
-  `nan(...)` payloads and turns down a number that overflows (`1e400`).
+  linked C library may switch on). Of a float `%` (C's `fmod`) the
+  checker knows the facts `fmod` guarantees (NaN cases, magnitude below
+  both operands', sign of the dividend), not its exact value unless both
+  operands are literals. Infinity and NaN are the built-ins `inf()` and
+  `nan()`, not literals, and cannot define a `const`; `parse_float` has
+  no `nan(...)` payloads and turns down a number that overflows (`1e400`).
 - **f32**: everything above holds for `f32` with binary32's bounds.
   Literals need the suffix (`2.0f32`; a plain `2.0` next to an f32 is a
   `float` and an error, not taken from the context), the checker relates

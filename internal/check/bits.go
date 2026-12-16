@@ -9,7 +9,7 @@ import (
 )
 
 // Bitwise operators on ints (static/bits.go has their meaning for the
-// solver): x & y, x | y, x ^ y, ~x, x << k, x >> k. Values stay
+// solver): x & y, x | y, x ^ y, ~x, x << k, x >> k, x >>> k. Values stay
 // mathematical ints; the operators are two's complement ones, which
 // agree with C's int64_t on int64 operands. A shift amount is proved to
 // be in 0..63. '<<' is multiplication by 2^k, so overflow checking
@@ -35,7 +35,7 @@ func bitBoolNote(e *syntax.BinE, lt, rt Ty) {
 // bitBinary checks x op y for a binary bitwise operator.
 func (fs *fstate) bitBinary(e *syntax.BinE, l, r static.Term) Ty {
 	t := static.BitBin(e.Op, l, r)
-	if e.Op == "<<" || e.Op == ">>" {
+	if e.Op == "<<" || e.Op == ">>" || e.Op == ">>>" {
 		fs.prove(static.And(static.Bin(">=", r, static.Int(0)), static.Bin("<", r, static.Int(64))), e.R.Info().Pos,
 			fmt.Sprintf("the shift amount %s may be out of range (0..63)", srcText(e.R)),
 			"C leaves shifts by a negative amount or by 64 or more undefined; test the amount first, or mask it: 'k & 63'")

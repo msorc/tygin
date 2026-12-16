@@ -62,6 +62,9 @@ func TestBitsAgreeWithInt64(t *testing.T) {
 			check(fmt.Sprintf("%d >> %d", a, k), []Term{is}, Eq(BitBin(">>", x, Int(k)), Int(a>>uint(k))))
 			kv := []Term{is, Eq(y, Int(k))}
 			check(fmt.Sprintf("%d >> y=%d", a, k), kv, Eq(BitBin(">>", x, y), Int(a>>uint(k))))
+			lsr := int64(uint64(a) >> uint(k)) // C's (int64_t)((uint64_t)x >> k)
+			check(fmt.Sprintf("%d >>> %d", a, k), []Term{is}, Eq(BitBin(">>>", x, Int(k)), Int(lsr)))
+			check(fmt.Sprintf("%d >>> y=%d", a, k), kv, Eq(BitBin(">>>", x, y), Int(lsr)))
 			if p := a << uint(k); p>>uint(k) == a { // no overflow: the mathematical product
 				check(fmt.Sprintf("%d << y=%d", a, k), kv, Eq(BitBin("<<", x, y), Int(p)))
 			}
@@ -97,6 +100,8 @@ func TestBitsFoldAndEval(t *testing.T) {
 		{BitBin("|", Int(12), Int(10)), 14},
 		{BitBin("^", Int(12), Int(10)), 6},
 		{BitBin(">>", Int(-7), Int(1)), -4},
+		{BitBin(">>>", Int(-1), Int(60)), 15},
+		{BitBin(">>>", Int(-16), Int(0)), -16},
 		{BitBin("<<", Int(3), Int(4)), 48},
 		{BitNot(Int(5)), -6},
 		{Wrap("wrap_u8", Int(-1)), 255},
@@ -115,6 +120,7 @@ func TestBitsFoldAndEval(t *testing.T) {
 	}{
 		{BitBin("&", x, Int(6)), -7 & 6},
 		{BitBin(">>", x, Int(1)), -4},
+		{BitBin(">>>", x, Int(62)), 3},
 		{BitNot(x), 6},
 		{Wrap("wrap_u8", x), 249},
 	} {

@@ -1,0 +1,6 @@
+// expect: cannot prove: x % 360.0 >= 0.0
+// The remainder has the sign of the dividend, not of the divisor.
+fn rem(x: float) -> (r: float)
+  requires is_finite(x)
+  ensures r >= 0.0
+= x % 360.0

@@ -171,10 +171,10 @@ fn f(x: int) -> int {
   use a `var` ([Loops](loops.md)).
 - Operators: `+ - * / %` (C semantics: division truncates toward zero, and
   the divisor must be proved non-zero), `== != < <= > >=`, `&& || !`, and
-  on ints the bitwise `& | ^ ~ << >>` ([Bitwise operators](overflow.md#bitwise-operators)).
+  on ints the bitwise `& | ^ ~ << >> >>>` ([Bitwise operators](overflow.md#bitwise-operators)).
   Comparisons do not chain. Int literals may be hex or binary
-  (`0xff`, `0b1010`). On floats, `+ - * /` and comparisons are IEEE
-  ([Floats](floats.md)), with nothing to prove.
+  (`0xff`, `0b1010`). On floats, `+ - * /` and comparisons are IEEE and
+  `%` is C's `fmod` ([Floats](floats.md)), with nothing to prove.
 
 ## Built-ins
 

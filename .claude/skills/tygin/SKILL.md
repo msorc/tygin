@@ -87,12 +87,13 @@ find them with `tygin check -stability 5 prog.tgn`.
   known where it is received; `a + b` on two `u8`s is an int that may be
   510, and nothing wraps unless you write `wrap_u8(x)`. A `var` set
   from a `u8` (`var m = px[0];`) is a `u8`: its assignments must fit
-  (write `var m: int = ...` otherwise). Bitwise `& | ^ ~ << >>` work on
+  (write `var m: int = ...` otherwise). Bitwise `& | ^ ~ << >> >>>` work on
   ints (`x & 0xff == wrap_u8(x)` is known exactly; `h & (n - 1)` is in
   `0..n-1` for `n >= 1`; identities between unknowns such as `(x ^ y)
   ^ y == x`, the xor swap or bit `k` of `s | 1 << k` are proved for
   int64/u64 values, so in a lemma bound its ints in `requires`;
-  shift amounts must be proved in `0..63`;
+  shift amounts must be proved in `0..63`; `x >> k` keeps the sign,
+  `x >>> k` shifts the 64 bits as unsigned, `-1 >>> 60 == 15`;
   `x & 1 == 0` parses as `(x & 1) == 0`); literals `0xff`, `0b1010`.
   `u64` is different: unsigned 64-bit (`0..2^64 - 1`) with C's own
   arithmetic, never mixed with `int` (`to_u64(x)` proves `x >= 0`,
@@ -117,7 +118,10 @@ find them with `tygin check -stability 5 prog.tgn`.
   number, and every `+ - * /` is rounded: the checker knows the rounding
   error is small and monotone, never that it is zero. So `x - 1.0 >=
   0.0` does not follow from `x >= 0.0`, `x + y >= 0.0` does from both
-  non-negative, and a clamp needs `!is_nan(x)`. `to_int(x)` is exact
+  non-negative, and a clamp needs `!is_nan(x)`. `x % y` is C's `fmod`
+  (exact, sign of `x`, NaN for an infinite `x` or a zero `y`: nothing to
+  prove; `a % 360.0` of a finite `a` is in `-360.0 < r < 360.0`, `>=
+  0.0` for `a >= 0.0`; same in contracts). `to_int(x)` is exact
   (`0.0 <= x && x < 10.0` gives an index in `0..9`), and for finite
   floats `a != b` gives `a - b != 0.0`; in proofs `real(x)` is the exact
   value (`+ - *`, no `/`, never rounded), so `real(a * b) - real(a) *
@@ -613,7 +617,7 @@ Then add invariants and `requires` until `tygin emit-c` shows no
 
 - No exceptions: failure is a `result`/`option` value, propagated with
   `?`.
-- No `return`, `loop` or global variables. `x op= e;` (`+= -= *= /= %= &= |= ^= <<= >>=`) is sugar for `x = x op e;` on a var, `a[i]` or a field (the place may not contain a call). Constants exist:
+- No `return`, `loop` or global variables. `x op= e;` (`+= -= *= /= %= &= |= ^= <<= >>= >>>=`) is sugar for `x = x op e;` on a var, `a[i]` or a field (the place may not contain a call). Constants exist:
   `const CELLS = WIDTH * HEIGHT` at the top level (int, `: u8`,
   `: u64`, `: i128`, bool, float, f32, str; literals, operators, other constants,
   `pi()`, `to_float`/`to_f32`/`to_int`/`to_u64`/`to_i128`, no function calls) is its
@@ -648,8 +652,8 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   in place (`hist[k] = ..`, `t.sum = ..`) or replaced (`v = vec_push(v,
   x);` for a captured `var`), alive again at every return; such a
   closure cannot take `own fn`/`once fn`/`dyn` parameters. Floats follow
-  IEEE in proofs too (NaN, infinities, rounding; no `%`, no float
-  indices). A `str` is a
+  IEEE in proofs too (NaN, infinities, rounding; float `%` is C's
+  `fmod`, sign of the dividend; no float indices). A `str` is a
   literal only: to compare or build strings use `text` (`text_eq`,
   `append_text`). Field assignment `x.f = v` works on copyable fields:
   in an element of an array of records (`a[i].price = 5`, invariant

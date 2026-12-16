@@ -42,4 +42,8 @@ fn main() {
   println(book[0].price);
   println(book[0].qty);
   free(book);
+
+  var w = -1;
+  w >>>= 60;
+  println(w);
 }

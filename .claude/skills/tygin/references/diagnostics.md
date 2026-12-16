@@ -100,7 +100,7 @@ error: array index may be out of bounds
 | `w may not fit in an int` | `to_int(w)` of an unbounded i128 | `requires` or an `if` on `w` first |
 | `'b' is annotated 'u8' but may not fit in 0..255` / `field 'r' is u8 but the value may not fit` / `x may not fit in u8 (0..255)` / postcondition `cannot prove: r >= 0 && r <= 255` | A value stored as a fixed-width int is not proved in range (arithmetic on `u8`s gives an int, which may be 256) | Bound it (`if x <= 255`), widen the type (`-> u16`), or wrap on purpose: `wrap_u8(x)` |
 | `'m' is a u8 (from its initial value) but the new value may not fit in 0..255` | A `var` set from a `u8` value is a `u8` | Keep it in range, `wrap_u8(...)` on purpose, or declare `var m: int = ...` |
-| `the shift amount k may be out of range (0..63)` | `x << k` / `x >> k` with `k` not proved in `0..63` (undefined in C) | Guard (`if 0 <= k && k < 64`), `requires`, or mask: `x << (k & 63)` |
+| `the shift amount k may be out of range (0..63)` | `x << k` / `x >> k` / `x >>> k` with `k` not proved in `0..63` (undefined in C) | Guard (`if 0 <= k && k < 64`), `requires`, or mask: `x << (k & 63)` |
 | `'&' works on ints, not bools` / `'~' works on ints, not bools` | Bitwise operators are for ints | `&&`, `\|\|`, `!=` (xor), `!` |
 | `cannot prove: x & y >= 0` (huge counterexample values) | `&` of two non-literal operands is known only by facts (signs, `0 <= x & y <= y` for `y >= 0`) | `requires y >= 0`, or a literal mask (`x & 0xff` is exact) |
 | `argument 'a' of 'f' should be arr(u8, _), found arr(int, _)` | `arr(u8, n)` is a compact array, not an `arr(int, n)` | Build it with `arr_new[T = u8](n, v)` or an annotated `let` |
@@ -194,7 +194,6 @@ error: array index may be out of bounds
 | `counterexample: x = inf, ...` | `inf - inf`, `inf / inf`, `0.0 * inf` are NaN; sums overflow to `inf` | `requires is_finite(x)` |
 | `cannot prove: x - 1.0 >= 0.0` (or another bound on rounded arithmetic) | The arithmetic does not give it, or only exact reals would | Strengthen the `requires`; leave room for rounding (`<=` rather than `<`); test at run time |
 | a counterexample value with `~` (`x = ~0.333`) | The checker picked a real that is not a double; rounding is known only by bounds, so the goal may hold | Strengthen the contract, or test at run time |
-| `'%' works on ints only, not floats` | Float remainder | `x - y * floor(x / y)` |
 | `a 'var' holds an int, bool, str, enum, array or record, not sender[int]` | Channel endpoints cannot be `var`s | Pass the endpoint along, or rebind with `let` |
 | `assigning to 'v' would leak the vec[int] it holds` | A record `var` reassigned while it still holds one | Use the old one up in the new value: `v = vec_push(v, x);`, or `free(v)` first |
 | `'v.n' is an index of 'v': it exists only in proofs` | A record's index used at run time | `vec_len(v)` (or another function/field that gives it); `v.n` is for invariants and `assert` |

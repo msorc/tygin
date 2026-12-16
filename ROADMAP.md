@@ -15,11 +15,6 @@ or becomes a general-purpose language that also verifies.
 
 ## Everyday language gaps (agreed order)
 
-### A. Small additions
-
-1. `>>>` (logical shift right) on int and i128.
-2. `%` on floats (`fmod` semantics).
-
 ### B. Prototyping without proofs
 
 1. Overflow in a `checked fn` becomes a runtime check where its proof

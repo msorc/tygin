@@ -1,2 +1,6 @@
-// expect: works on ints only, not floats
-fn main() { println(7.5 % 2.0); }
+// expect: cannot prove: !is_nan(x % 3.0)
+// x % y is NaN for an infinite x: being a number is not enough.
+fn rem(x: float) -> (r: float)
+  requires !is_nan(x)
+  ensures !is_nan(r)
+= x % 3.0

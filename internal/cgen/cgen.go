@@ -1001,15 +1001,30 @@ func (g *gen) expr0(e syntax.Expr) string {
 		if f := i128Ops[e.Op]; f != "" && isI128(e.RT) {
 			return fmt.Sprintf("%s(%s, %s)", f, g.expr(e.L), g.expr(e.R)) // i128.go
 		}
-		if rt := e.RT; rt != nil && rt.Kind == syntax.RU64 && (e.Op == "<<" || e.Op == ">>") {
+		if rt := e.RT; rt != nil && e.Op == "%" && (rt.Kind == syntax.RFloat || rt.Kind == syntax.RF32) {
+			f := "fmod"
+			g.float, g.libm = true, true
+			if rt.Kind == syntax.RF32 {
+				f, g.f32 = "fmodf", true
+			}
+			return fmt.Sprintf("%s(%s, %s)", f, g.expr(e.L), g.expr(e.R)) // C has no '%' on floats
+		}
+		if rt := e.RT; rt != nil && rt.Kind == syntax.RU64 && (e.Op == "<<" || e.Op == ">>" || e.Op == ">>>") {
 			// a u64 shift: logical, modulo 2^64 (the amount proved in 0..63)
-			return fmt.Sprintf("((uint64_t)(%s) %s (%s))", g.expr(e.L), e.Op, g.expr(e.R))
+			op := e.Op
+			if op == ">>>" {
+				op = ">>" // already logical on a u64
+			}
+			return fmt.Sprintf("((uint64_t)(%s) %s (%s))", g.expr(e.L), op, g.expr(e.R))
 		}
 		switch e.Op {
 		case "<<":
 			// in uint64_t: a signed left shift of a negative value is
 			// undefined in C (the checker proved 0 <= k < 64)
 			return fmt.Sprintf("((int64_t)((uint64_t)(%s) << (%s)))", g.expr(e.L), g.expr(e.R))
+		case ">>>":
+			// logical: the bits shifted as unsigned, zeros in from the left
+			return fmt.Sprintf("((int64_t)((uint64_t)(%s) >> (%s)))", g.expr(e.L), g.expr(e.R))
 		case ">>":
 			// floor(x / 2^k) without relying on how C shifts negative values
 			g.counter++

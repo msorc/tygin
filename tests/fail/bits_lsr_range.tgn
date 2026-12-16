@@ -1,0 +1,2 @@
+// expect: the shift amount k may be out of range (0..63)
+fn f(x: int, k: int) -> int requires k <= 64 = x >>> k
