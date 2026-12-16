@@ -1020,13 +1020,25 @@ archetype the clause is about untracked contents and is dropped, and
 each instance proves it with that type's own `<` (int, the tags of an
 enum, IEEE for floats). `!(a[j] < a[i])` rather than `<=` is what a
 generic can write (`Ord` gives `<`); at ints it is the same. Floats are
-why the promise has a condition: a NaN is unordered, so an insertion
-sort over one leaves the array out of order, and `no_nan` (`a[k] ==
+why the promise has a condition: a NaN is unordered, so a sort over
+one leaves the array out of order, and `no_nan` (`a[k] ==
 a[k]`, true at every other `Ord + Copy` type, so ints and enums pay
 nothing) says there is none. The alternatives were a sort per tracked
 type (`sort_int`, ..), which duplicates the algorithm, and a trait
 contract on `Ord` (a strict weak order), which contracts cannot state
 (they never relate two `Self` values).
+
+The sort itself is a heapsort: it moves elements only by exchanging two,
+so `perm_of` is kept by the same `perm_swapped` step per exchange as an
+insertion sort, and it needs no scratch array. Its order proof is
+`heap_from` (no child above its parent, children `2p + 1` and `2p + 2`,
+stated without a division), `split_ok` (the heap is below the sorted
+tail) and a lemma that the top of a heap is its largest element; every
+fact is under `no_nan`, as a NaN breaks the transitivity they use. A
+merge sort would be stable, but merging into a second array changes
+which positions hold what, so its permutation needs counts over ranges
+of two arrays rather than one lemma per exchange; stability is not
+promised.
 
 The hash map takes its hash function from a trait (`K: Hash + Eq`).
 That equal keys hash alike cannot be a trait contract (contracts

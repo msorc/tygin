@@ -205,8 +205,8 @@ an instance.
 The library `std/order.tgn` has bounded helpers: `max`, `min`,
 `clamp` (any `Ord` type, texts too: they free the arguments they do not
 return), `index_of(a, &x)` (`Eq`, borrows `x`) and `is_sorted` (`Ord`),
-and `max_of`, `min_of` and an in-place insertion `sort`, which copy
-elements and need `Ord + Copy`. Import it (the
+and `max_of`, `min_of` and an in-place `sort` (heapsort, O(n log n),
+not stable), which copy elements and need `Ord + Copy`. Import it (the
 path is relative to your file); [examples/bounds.tgn](../../examples/bounds.tgn)
 uses all of them:
 

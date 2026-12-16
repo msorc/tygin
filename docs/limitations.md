@@ -472,7 +472,8 @@ See [Collections](language/collections.md),
   still: an array is indexed by ints only. (`std/perm` counts elements
   of any type instead.)
 - `std/order`'s `sort` promises floats in order only when none is a NaN
-  (`no_nan(old(a), n)`), and is an insertion sort (O(n^2)).
+  (`no_nan(old(a), n)`), and is not stable (a heapsort: equal elements
+  may change places, which matters only for records).
 - Contract clauses about contents a generic instance does not track are
   dropped per top-level `&&` conjunct, in contracts, record invariants,
   loop invariants and asserts (not lemma calls or `ghost let`s), and

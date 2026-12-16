@@ -79,3 +79,88 @@ fn main() {
   }
   free(w);
 }
+
+// sorts_to sorts a and compares the result with want, element by
+// element.
+fn sorts_to(a: arr(int, n), want: &arr(int, n)) {
+  sort(a);
+  expect(is_sorted(a));
+  for i in 0..n {
+    expect_eq(a[i], want[i]);
+  }
+  free(a);
+}
+
+test fn sort_small_sizes() {
+  let e = arr_new(0, 0);
+  sort(e);
+  free(e);
+  let one = arr_new(1, 5);
+  sort(one);
+  expect_eq(one[0], 5);
+  free(one);
+  let two = arr_new(2, 0);
+  two[0] = 9;
+  two[1] = -3;
+  let w2 = arr_new(2, 0);
+  w2[0] = -3;
+  w2[1] = 9;
+  sorts_to(two, w2);
+  free(w2);
+}
+
+// reversed(n) is n - 1, n - 2, ..., 0.
+fn reversed(n: nat) -> arr(int, n) {
+  let a = arr_new(n, 0);
+  for i in 0..n {
+    a[i] = n - 1 - i;
+  }
+  a
+}
+
+test fn sort_odd_even_reversed() {
+  for n in 3..10 {
+    let a = reversed(n);
+    sort(a);
+    for i in 0..n {
+      expect_eq(a[i], i);
+    }
+    free(a);
+  }
+}
+
+test fn sort_duplicates() {
+  // 3 1 3 0 1 3 0 sorts to 0 0 1 1 3 3 3
+  let a = arr_new(7, 3);
+  a[1] = 1;
+  a[3] = 0;
+  a[4] = 1;
+  a[6] = 0;
+  let w = arr_new(7, 3);
+  w[0] = 0;
+  w[1] = 0;
+  w[2] = 1;
+  w[3] = 1;
+  sorts_to(a, w);
+  free(w);
+  let same = arr_new(6, 4);
+  sort(same);
+  for i in 0..6 {
+    expect_eq(same[i], 4);
+  }
+  free(same);
+}
+
+// 100000 ints from a linear congruential generator, sorted.
+bench fn sort_100k_ints() {
+  let n = 100000;
+  let a = arr_new(n, 0);
+  var x = wrap_u32(black_box(12345));
+  for i in 0..n {
+    x = wrap_u32(x * 1103515245 + 12345);
+    a[i] = x;
+  }
+  sort(a);
+  black_box(a[n / 2]);
+  free(a);
+}

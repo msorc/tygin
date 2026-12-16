@@ -120,34 +120,101 @@ fn is_sorted[T: Ord](a: &arr(T, n)) -> (r: bool)
   ok
 }
 
-// sort puts a in non-decreasing order (insertion sort, in place). It only
-// moves elements: perm_of is in std/perm, where perm_from carries a fact
-// about every element over to the sorted array. The result is in order
-// (in_order) unless the input holds a NaN: at ints the condition no_nan
-// is true and needs nothing, at floats it is the caller's to show.
+// heap_from(a, lo, m) says that a[0..m) is a max-heap below lo: no
+// child is greater than its parent, for every parent at lo or after
+// (the children of p are 2p + 1 and 2p + 2).
+spec fn heap_from[T: type](a: arr(T), lo: int, m: int) -> bool =
+  forall p, c :: lo <= p && c < m && (c == 2 * p + 1 || c == 2 * p + 2) ==> !(a[p] < a[c])
+
+// split_ok(a, m, n) says that no element of a[0..m) is greater than one
+// of a[m..n).
+spec fn split_ok[T: type](a: arr(T), m: int, n: int) -> bool =
+  forall p, q :: 0 <= p && p < m && m <= q && q < n ==> !(a[q] < a[p])
+
+// The top of a heap is a largest element (with no NaN, which no order
+// puts in place).
+lemma heap_top[T: type](a: arr(T), m: int, j: int)
+  requires 0 <= j && j <= m
+  ensures no_nan(a, m) && heap_from(a, 0, m) ==> (forall k :: 0 <= k && k < j ==> !(a[0] < a[k]))
+  decreases j
+{
+  if j > 1 {
+    heap_top(a, m, j - 1);
+    // a[j - 1]'s parent is before it, and is not less than a[j - 1].
+    let p = (j - 2) / 2;
+    assert no_nan(a, m) && heap_from(a, 0, m) ==> !(a[0] < a[p]) && !(a[p] < a[j - 1]);
+  }
+}
+
+// sift_down moves a[lo] down the heap a[0..m) until the subtree at lo is a
+// heap again. It only exchanges elements of a[lo..m), so whatever is
+// after m stays, and so does split_ok(a, m, n).
+fn sift_down[T: Ord + Copy](a: &arr(T, n), lo: int, m: int)
+  requires 0 <= lo && lo < m && m <= n
+  ensures perm_of(a, old(a), n)
+  ensures forall k :: m <= k && k < n ==> same_value(a[k], old(a)[k])
+  ensures no_nan(old(a), n) ==> no_nan(a, n)
+  ensures no_nan(old(a), n) && heap_from(old(a), lo + 1, m) ==> heap_from(a, lo, m)
+  ensures no_nan(old(a), n) && split_ok(old(a), m, n) ==> split_ok(a, m, n)
+{
+  var i = lo;
+  var go = true;
+  while go && i < m / 2
+    invariant lo <= i && i < m
+    invariant perm_of(a, old(a), n)
+    invariant forall k :: m <= k && k < n ==> same_value(a[k], old(a)[k])
+    invariant no_nan(old(a), n) ==> no_nan(a, n)
+    invariant no_nan(old(a), n) && split_ok(old(a), m, n) ==> split_ok(a, m, n)
+    invariant no_nan(old(a), n) && heap_from(old(a), lo + 1, m) ==> (forall p, c :: lo <= p && p != i && c < m && (c == 2 * p + 1 || c == 2 * p + 2) ==> !(a[p] < a[c]))
+    invariant no_nan(old(a), n) && heap_from(old(a), lo + 1, m) ==> (forall p, c :: lo <= p && (i == 2 * p + 1 || i == 2 * p + 2) && c < m && (c == 2 * i + 1 || c == 2 * i + 2) ==> !(a[p] < a[c]))
+    invariant !go ==> (no_nan(old(a), n) && heap_from(old(a), lo + 1, m) ==> heap_from(a, lo, m))
+    decreases m - i, if go { 1 } else { 0 }
+  {
+    var c = 2 * i + 1;
+    if c + 1 < m && a[c] < a[c + 1] {
+      c = c + 1;
+    }
+    if a[i] < a[c] {
+      perm_swapped(a, n, i, c);
+      let t = a[i];
+      a[i] = a[c];
+      a[c] = t;
+      i = c;
+    } else {
+      go = false;
+    }
+  }
+}
+
+// sort puts a in non-decreasing order (heapsort, in place, O(n log n);
+// equal elements may change places). It only moves elements: perm_of is
+// in std/perm, where perm_from carries a fact about every element over
+// to the sorted array. The result is in order (in_order) unless the
+// input holds a NaN: at ints the condition no_nan is true and needs
+// nothing, at floats it is the caller's to show.
 fn sort[T: Ord + Copy](a: &arr(T, n))
   ensures perm_of(a, old(a), n)
   ensures no_nan(old(a), n) ==> no_nan(a, n) && in_order(a, n)
 {
-  for i in 1..n
+  for s in 0..n / 2 rev
     invariant perm_of(a, old(a), n)
     invariant no_nan(old(a), n) ==> no_nan(a, n)
-    invariant no_nan(old(a), n) ==> (forall p, q :: 0 <= p && p <= q && q < i ==> !(a[q] < a[p]))
+    invariant no_nan(old(a), n) ==> heap_from(a, s + 1, n)
   {
-    var j = i;
-    while j > 0 && a[j] < a[j - 1]
-      invariant 0 <= j && j <= i && i < n
-      invariant perm_of(a, old(a), n)
-      invariant no_nan(old(a), n) ==> no_nan(a, n)
-      invariant no_nan(old(a), n) ==> (forall p, q :: 0 <= p && p <= q && q <= i && p != j && q != j ==> !(a[q] < a[p]))
-      invariant no_nan(old(a), n) ==> (forall q :: j < q && q <= i ==> a[j] < a[q])
-      decreases j
-    {
-      perm_swapped(a, n, j, j - 1);
-      let t = a[j];
-      a[j] = a[j - 1];
-      a[j - 1] = t;
-      j = j - 1;
-    }
+    sift_down(a, s, n);
+  }
+  for e in 1..n rev
+    invariant perm_of(a, old(a), n)
+    invariant no_nan(old(a), n) ==> no_nan(a, n)
+    invariant no_nan(old(a), n) ==> heap_from(a, 0, e + 1)
+    invariant no_nan(old(a), n) ==> split_ok(a, e + 1, n)
+    invariant no_nan(old(a), n) ==> (forall p, q :: e < p && p <= q && q < n ==> !(a[q] < a[p]))
+  {
+    heap_top(a, e + 1, e + 1);
+    perm_swapped(a, n, 0, e);
+    let t = a[0];
+    a[0] = a[e];
+    a[e] = t;
+    sift_down(a, 0, e);
   }
 }

@@ -104,7 +104,8 @@ Bad(code: int) where !ok, Good(v: int(n)) where ok && 300 <= n && n <=
 
 ## Sorting and binary search
 
-To sort, `import "std/order"` and call `sort(a)`: it ensures
+To sort, `import "std/order"` and call `sort(a)` (heapsort, O(n log n),
+not stable): it ensures
 `perm_of(a, old(a), n)` and `in_order(a, n)` (`forall i, j :: 0 <= i &&
 i <= j && j < n ==> !(a[j] < a[i])`), for any `Ord + Copy` element
 (floats: when `no_nan(old(a), n)`). A search can `requires in_order(a,

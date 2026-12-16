@@ -822,7 +822,7 @@ the file's line). See
   generic a `T` has no arithmetic, `match` or static value. Generic
   `max`, `min`, `clamp` (any `Ord`), `index_of(a, &x)`, `is_sorted`,
   and `max_of`, `min_of`, `sort` (`Ord + Copy`) are in `std/order.tgn`
-  (`sort` ensures `perm_of(a, old(a), n)` and `in_order(a, n)`, i.e. `a[i]
+  (`sort`, a heapsort, ensures `perm_of(a, old(a), n)` and `in_order(a, n)`, i.e. `a[i]
   <= a[j]` for `i <= j`: for ints and enums with nothing to show, so
   `requires in_order(a, n)` on a binary search takes a sorted array as it
   is; for floats only when `no_nan(old(a), n)`, no element a NaN).
