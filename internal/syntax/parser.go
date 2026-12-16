@@ -1273,6 +1273,16 @@ func (p *parser) block() *BlockE {
 				p.expect(";")
 			}
 			b.Stmts = append(b.Stmts, s)
+		case t.Kind == Ident && (t.Text == "defer" || t.Text == "errdefer") && StartsDeferred(p.peekN(1)):
+			// 'defer e;' and 'errdefer e;' (contextual words)
+			p.next()
+			s := &DeferS{Pos: t.Pos, Err: t.Text == "errdefer", X: p.expr()}
+			if isBlockLike(s.X) {
+				p.accept(";")
+			} else {
+				p.expect(";")
+			}
+			b.Stmts = append(b.Stmts, s)
 		case t.Kind == Ident && t.Text == "reveal" && p.peekN(1).Kind == Ident && p.peekN(2).Text == ";":
 			// 'reveal f;' ('reveal' is contextual)
 			p.next()
@@ -1861,4 +1871,11 @@ func (p *parser) ifExpr() Expr {
 		}
 	}
 	return e
+}
+
+// StartsDeferred reports whether t, the token after 'defer' or
+// 'errdefer', starts the deferred expression: a call or a block, so
+// 'defer = 1;' and 'defer + 1' still use a variable named defer.
+func StartsDeferred(t Token) bool {
+	return t.Text == "{" || t.Kind == Ident || t.Kind == Keyword && t.Text != "in"
 }

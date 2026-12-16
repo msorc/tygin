@@ -516,6 +516,11 @@ type scope struct {
 
 type fstate struct {
 	c *checker
+	// deferring is the 'defer' whose copy is being checked (defer.go).
+	deferring *syntax.DeferS
+	// deferUses are the places where deferred copies use values, by
+	// the position of the use (defer.go), to explain joins.
+	deferUses map[diag.Pos]*syntax.DeferS
 	// warning makes the next failed proof a warning (noOverflow).
 	warning bool
 	// wrapping marks the u64 operators under a wrap_u64 that C computes
@@ -1199,6 +1204,8 @@ func walkExpr(e syntax.Expr, f func(syntax.Expr)) {
 				walkExpr(s.Place, f)
 				walkExpr(s.Val, f)
 			case *syntax.ExprS:
+				walkExpr(s.X, f)
+			case *syntax.DeferS:
 				walkExpr(s.X, f)
 			case *syntax.LetTupS:
 				walkExpr(s.Val, f)

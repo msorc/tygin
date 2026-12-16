@@ -1,0 +1,104 @@
+overflow off
+// (kept off: the numbers read from the file are unbounded ints; the example is about cleanup)
+
+// Cleanup with 'defer' and 'errdefer'. 'defer e;' runs e whenever its
+// block is left: at its end, at a 'break' or 'continue' out of it, and
+// when a '?' returns early. 'errdefer e;' runs e only when a '?'
+// returns early. The checker puts the deferred code at each of those
+// exits, so frees stay proved and nothing is left behind on any path.
+
+import "std/vec"
+
+enum load_error { Missing, NotANumber(line: int) }
+
+// The numbers of a file, one per line. On an error the vector built so
+// far is freed (errdefer); on success it is handed to the caller.
+fn load(path: &text) -> result[vec[int], load_error] {
+  match open_read(path) {
+    OpenFailed(_) => Err(Missing),
+    Opened(f) => {
+      // Closing a file that was only read cannot lose data.
+      defer if !close_file(f) {
+        println("close failed");
+      }
+      var nums = vec_empty[T = int]();
+      errdefer free(nums);
+      var line = 0;
+      while true {
+        match read_line_from(f) {
+          Eof => {
+            break;
+          }
+          Line(t) => {
+            defer free(t);
+            line = line + 1;
+            let v = number(t, line)?;
+            nums = vec_push(nums, v);
+          }
+        }
+      }
+      Ok(nums)
+    }
+  }
+}
+
+fn number(t: &text(n), line: int) -> result[int, load_error] {
+  match parse_int(t) {
+    NotInt => Err(NotANumber(line)),
+    IsInt(v) => Ok(v),
+  }
+}
+
+fn total(path: &text) -> result[int, load_error] {
+  let nums = load(path)?;
+  defer free(nums);
+  var s = 0;
+  for i in 0..vec_len(nums) {
+    s = s + vec_get(nums, i);
+  }
+  Ok(s)
+}
+
+// Writes the lines into a fresh file at path: true if all went well.
+fn write_lines(path: &text, lines: str) -> bool {
+  match open_write(path) {
+    OpenFailed(_) => false,
+    Opened(f) => {
+      let ok = write_text(f, lines);
+      close_file(f) && ok
+    }
+  }
+}
+
+fn report(path: &text) {
+  match total(path) {
+    Ok(s) => {
+      print("total ");
+      println(s);
+    }
+    Err(e) => match e {
+      Missing => println("no such file"),
+      NotANumber(l) => {
+        print("not a number on line ");
+        println(l);
+      }
+    }
+  }
+}
+
+fn main() {
+  let base = text_of("/tmp/tygin_defer_");
+  let id = int_to_text(process_id());
+  let path = concat(base, id);
+  free(base);
+  free(id);
+  defer free(path);
+  if write_lines(path, "3\n4\n35\n") {
+    report(path);
+  }
+  if write_lines(path, "3\nfour\n35\n") {
+    report(path);
+  }
+  println(remove_file(path));
+  report(path);
+}

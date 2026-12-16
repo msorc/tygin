@@ -1,0 +1,7 @@
+// expect: 'a' is bound again here, but the 'defer' on line 4 uses 'a'
+fn main() {
+    let a = arr_new(3, 0);
+    defer free(a);
+    let a = arr_new(2, 0);
+    free(a);
+}

@@ -784,12 +784,22 @@ func (fs *fstate) use(e *syntax.VarE) *binding {
 	if at, gone := fs.consumed[b]; gone && !fs.lenient[b] {
 		// Report it and go on as if the use were fine.
 		err := usedUpErr(e.Pos, e.Name, at)
+		if d := fs.deferring; d != nil {
+			err = diag.Errorf(e.Pos, "'%s' was already used up at line %d:%d, before the '%s' on line %d runs", e.Name, at.Line, at.Col, d.Keyword(), d.Pos.Line).
+				Note("a '%s' runs when its block is left, so '%s' must stay owned until then: borrow it ('&') or copy what you need, but do not use it up", d.Keyword(), e.Name)
+		}
 		if et, ok := b.ty.(TyEnum); ok && isArch(et.Name) {
 			p := archDisplay(et.Name)
 			err.Notes = []string{fmt.Sprintf("without a bound, '%s' may be linear, so a value is used once; to copy it, declare [%s: Copy]", p, p)}
 		}
 		fs.report(fs.c.archLinear(err, b.ty))
 		fs.setLenient(b)
+	}
+	if fs.deferring != nil {
+		if fs.deferUses == nil {
+			fs.deferUses = map[diag.Pos]*syntax.DeferS{}
+		}
+		fs.deferUses[e.Pos] = fs.deferring
 	}
 	fs.recordUse(e, b)
 	fs.parUse(e, b) // parallel.go
@@ -1695,11 +1705,20 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 			tryTracked(s.X, func(x syntax.Expr) { fs.infer(x) })
 			return
 		}
+		if s.Defer != nil {
+			fs.deferred(s)
+			return
+		}
 		t := fs.infer(s.X)
 		if isLinear(t) {
 			fs.report(diag.Errorf(s.Pos, "this %s result is dropped and would leak", shape(t)).
 				Note("bind it with 'let' and use it up"))
 		}
+	case *syntax.DeferS:
+		if s.Bad != nil {
+			throw(s.Bad)
+		}
+		errf(s.Pos, "'%s' cannot be used here", s.Keyword())
 	}
 }
 

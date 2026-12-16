@@ -1,0 +1,5 @@
+// expect: 'defer' cannot be used in a lemma
+lemma l(x: int) ensures x == x {
+    defer println(1);
+}
+fn main() { }

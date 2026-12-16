@@ -131,7 +131,7 @@ error: array index may be out of bounds
 | `a '_' arm would drop this list without freeing it` / `'_' would drop the field 'tail'` | `_` on an owned linear enum | Name every variant and field; `free` the parts |
 | `this temporary text would be leaked; bind it with 'let' first` | A temporary passed where the callee only borrows | `let s = text_of("x");` then pass `s`, then `free(s)` |
 | `'sum' borrows 'a', so it cannot be spawned` | Spawned function has a `&` parameter | Take it by value and use it up in the task |
-| `'buf' would leak if this '?' returns early` | An owned linear value is alive where `?` may return `Err`/`None` | Use it up before the `?` (`free(buf);`), or `match` the value by hand and use it up in both arms |
+| `'buf' would leak if this '?' returns early` | An owned linear value is alive where `?` may return `Err`/`None` | `defer free(buf);` right after `buf` is made (`errdefer free(buf);` if it is returned on success), or use it up before the `?` |
 | `session 'c' is never released` | An `extern type` handle reaches the end of its scope | `free(c)` (calls its drop function), or pass it by value to an extern fn that takes it over |
 
 ## Structure and types

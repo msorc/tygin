@@ -265,6 +265,8 @@ func walk(e Expr, f func(Expr)) {
 				walk(s.Val, f)
 			case *ExprS:
 				walk(s.X, f)
+			case *DeferS:
+				walk(s.X, f)
 			case *LetTupS:
 				walk(s.Val, f)
 			case *LetRecS:

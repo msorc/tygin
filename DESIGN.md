@@ -962,6 +962,29 @@ used later still reject `?`. The early path would skip the code that
 uses up linear values, so an owned linear value alive at a `?` is an
 error rather than an implicit drop: every use stays written.
 
+*Deferred cleanup* (`defer e;`, `errdefer e;`) lifts most of that cost
+without giving the principle up. Destructors that run implicitly (Rust's
+`Drop`) would make values affine rather than linear, and would hide the
+result of a fallible cleanup: `close_file` reports a failed flush with
+`false`, which a silent drop would lose. A `defer` is still written,
+once, next to the value; the checker (`check/defer.go`, before `?` is
+desugared) copies its expression to every exit of its block: the end
+(around the block's result, into the branches of a result `if`/`match`,
+else `let r = result; e; r`, typed with the function's result where
+it is a `result` or `option` so a bare `Ok` still finds its type), each
+`break`/`continue` that leaves it, and each `?` in it, whose Err arm
+runs its `TryE.Cleanup` first. `errdefer` goes only to the last. From
+then on the checker sees written frees: nothing new is proved, linearity
+counts them like any others, and C gets them inline with no run-time
+bookkeeping. The copies carry the `defer` they came from, which only
+improves messages (a value used up before its deferred free; an
+`errdefer`'s value still owned on success) and requires the expression
+to be `unit`, so a result is never discarded. Scoping is by block, as
+in Zig, not by function as in Go: a `defer` in a loop body runs every
+iteration, and no run-time list of pending calls exists. A name the
+`defer` uses must not be bound again in its block, since the copy at
+the exit would see the new binding.
+
 When the operand's error type differs from the function's, `?` applies
 a *conversion*, declared as `convert fn f(e: E1) -> E2`. Rust's answer,
 `impl From<E1> for E2`, needs traits with type parameters, which Tygin's

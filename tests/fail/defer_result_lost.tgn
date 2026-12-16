@@ -1,0 +1,10 @@
+// expect: a 'defer' runs its expression for its effect only, but this one gives a bool
+fn main() {
+    match open_write("/dev/null") {
+        Opened(f) => {
+            defer close_file(f);
+            println(1);
+        }
+        OpenFailed(_) => println(0)
+    }
+}

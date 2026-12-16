@@ -356,7 +356,11 @@ func (c *cloner) expr(e Expr) Expr {
 		}
 		return m
 	case *TryE:
-		return &TryE{Node: node(e.Node), X: c.expr(e.X), Bad: e.Bad}
+		n := &TryE{Node: node(e.Node), X: c.expr(e.X), Bad: e.Bad}
+		for _, st := range e.Cleanup {
+			n.Cleanup = append(n.Cleanup, c.stmt(st))
+		}
+		return n
 	case *SelectE:
 		m := &SelectE{Node: node(e.Node)}
 		for _, a := range e.Arms {
@@ -384,7 +388,9 @@ func (c *cloner) stmt(s Stmt) Stmt {
 	case *AssignFieldS:
 		return &AssignFieldS{Pos: s.Pos, Place: c.expr(s.Place).(*FieldE), Val: c.expr(s.Val)}
 	case *ExprS:
-		return &ExprS{Pos: s.Pos, X: c.expr(s.X)}
+		return &ExprS{Pos: s.Pos, X: c.expr(s.X), Defer: s.Defer}
+	case *DeferS:
+		return &DeferS{Pos: s.Pos, X: c.expr(s.X), Err: s.Err, Bad: s.Bad}
 	case *LetTupS:
 		n := &LetTupS{Pos: s.Pos, Names: append([]string(nil), s.Names...), NamePos: append([]diag.Pos(nil), s.NamePos...), Val: c.expr(s.Val)}
 		if s.Sub != nil {

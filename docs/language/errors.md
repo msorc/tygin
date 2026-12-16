@@ -226,9 +226,10 @@ fn main() {
 - Nothing owned may be alive at the `?`, including values from before
   the loop (a `var` buffer the loop fills): the early return would leak
   them ("'buf' would leak if this '?' returns early ... a '?' in a loop
-  returns from the whole function"). Borrow them from the caller, or
-  `match` the value by hand, `break` on the error and free them after
-  the loop.
+  returns from the whole function"). Free them with a `defer` or an
+  `errdefer` ([below](#cleanup-with-defer-and-errdefer)), borrow them
+  from the caller, or `match` the value by hand, `break` on the error
+  and free them after the loop.
 - The loop's invariants are not needed on the early path: it leaves the
   loop.
 
@@ -244,17 +245,101 @@ error: 'buf' would leak if this '?' returns early
   |
 6 |     let v = g(x)?;
   |                 ^
-  = 'buf' (declared on line 5) is linear: use it up before the '?', or take the value apart with 'match' and use up 'buf' in both arms
+  = 'buf' (declared on line 5) is linear: use it up before the '?', or write 'defer free(buf);' (or 'errdefer free(buf);' to free it only when a '?' returns early) after its declaration
 ```
 
-Free it (or hand it on) before the `?`, or write the `match` by hand
+Free it (or hand it on) before the `?`, say where it is freed with a
+`defer` or an `errdefer` (next section), or write the `match` by hand
 and free it on both paths. Borrowed values (`&` parameters) are fine:
-the caller still owns them. The checker does not insert frees for you:
-in Tygin every use of a linear value is written in the program.
+the caller still owns them. The checker never frees a value you did not
+name: every use of a linear value is written in the program, once.
 
 An `Ok` value that is itself linear (`option[list]`) is moved into the
 name the `let` binds, like any other value, and an error value is
 moved into the `Err` the function returns.
+
+## Cleanup with `defer` and `errdefer`
+
+`defer e;` runs `e` whenever its block is left: at the end of the
+block, at a `break` or `continue` that leaves it, and when a `?` inside
+it returns early. `errdefer e;` runs `e` only when a `?` returns early,
+for a value the function hands back on success. Several run latest
+first. Write one right after the value it frees:
+
+```tygin
+import "std/vec"
+
+enum bad { Negative(at: int) }
+
+fn check(x: int, i: int) -> result[int, bad] =
+  if x < 0 { Err(Negative(i)) } else { Ok(x) }
+
+// The values of a that are at most 100; on an error the vector built
+// so far is freed, on success the caller gets it.
+fn small(a: &arr(int, n)) -> result[vec[int], bad] {
+  var out = vec_empty[T = int]();
+  errdefer free(out);
+  for i, x in a {
+    let v = check(x, i)?;
+    if v <= 100 {
+      out = vec_push(out, v);
+    }
+  }
+  Ok(out)
+}
+
+// How many values are small, with a scratch array freed on every exit.
+fn count(a: &arr(int, n)) -> result[int, bad] {
+  let s = small(a)?;
+  defer free(s);
+  let scratch = arr_new(4, 0);
+  defer free(scratch);
+  Ok(vec_len(s) + scratch[0])
+}
+
+fn main() {
+  let a = arr_new(3, 5);
+  match count(a) {
+    Ok(v) => println(v),
+    Err(e) => match e { Negative(at) => println(at) }
+  }
+  a[1] = -1;
+  match count(a) {
+    Ok(v) => println(v),
+    Err(e) => match e { Negative(at) => println(at) }
+  }
+  free(a);
+}
+```
+
+The checker puts a copy of the deferred code at each exit of the block
+and then checks the function as if you had written those copies: the
+frees are counted like any others, and there is no run-time cost.
+So:
+
+- A deferred value must still be owned when its block is left: it can
+  be borrowed or read until then, but using it up first is an error
+  ("'a' was already used up at line 5:9, before the 'defer' on line 4
+  runs"). An `errdefer`'s value may be used up on the success path
+  (returned, as above), and must be: an `errdefer` alone leaves it
+  owned when no `?` returns ("'buf' is used up by this 'errdefer' when
+  a '?' returns early, but it is still owned when no '?' does").
+- The deferred expression must have type `unit`: a value it gives would
+  be lost. `defer close_file(f);` is an error, because `close_file`
+  reports a failed write with `false`. Close a file you wrote where you
+  test the result; for a file you only read, write what to do with it:
+  `defer if !close_file(f) { println("close failed"); }`.
+- A `defer` uses the names it mentions as they are at the exit. Binding
+  one of them again later in the block is an error; a `var` that is
+  assigned is fine (the `defer` frees its value at the exit).
+- A `defer` belongs to the code that runs: it is an error in a lemma,
+  a `spec fn` or a proof. It cannot contain a `?`, or a `break` or
+  `continue` that would leave it. In a closure, it belongs to the
+  closure's body.
+
+[examples/defer.tgn](../../examples/defer.tgn) reads numbers from a
+file with a `defer` for the file and for each line, and an `errdefer`
+for the vector it returns.
 
 ## How it works
 

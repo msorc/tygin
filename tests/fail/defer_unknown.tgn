@@ -1,0 +1,4 @@
+// expect: unknown variable 'b'
+fn main() {
+    defer free(b);
+}

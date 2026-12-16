@@ -36,6 +36,7 @@ ordinary names):
 | `checked` | `checked fn f(...)` | unproved indices, divisors and `match` coverage become runtime checks ([Gradual](language/gradual.md)) |
 | `trusted` | `trusted fn f(...)` | a checked fn whose own contract is not proved; may use `assume` ([Gradual](language/gradual.md)) |
 | `convert` | `convert fn f(e: E1) -> E2 = ..` | the conversion `?` applies from errors of type `E1` to `E2` ([Errors](language/errors.md#converting-errors)) |
+| `defer`, `errdefer` | `defer free(a);`, `errdefer free(v);` in a block | run the expression at every exit of the block (`errdefer`: only at the early return of a `?`) ([Errors](language/errors.md#cleanup-with-defer-and-errdefer)) |
 | `ghost` | `ghost let s = a;`, `ghost var k = 0;`, `ghost k = k + 1;` | a proof-only name or var and its assignment, erased ([Proofs](language/proofs.md#ghost-lets)) |
 | `opaque`, `reveal` | `opaque spec fn f(..) = ..`, `reveal f;` | a spec fn known only where revealed ([Specs](language/specs.md#opaque-spec-fns)) |
 | `by` | `assert P by { .. }` | proof steps whose facts are dropped after `P` ([Specs](language/specs.md#assert-by)) |
@@ -223,6 +224,7 @@ their length (`len(s)`, `s[i..j]`): `sorted(a[lo..hi])` passes `hi - lo` along.
 | `for x in a { .. }`, `for i, x in a { .. }` | over an array or text | [Loops](language/loops.md#over-arrays-for-x-in-a) |
 | `for x in l { .. }`, `for i, x in l { .. }` | over a list (an enum with an empty variant and an element + rest variant), borrowed; `i < n` and termination from a length index | [Loops](language/loops.md#over-lists-for-x-in-l) |
 | `break;`, `continue;` | statements only | [Loops](language/loops.md#break-and-continue) |
+| `defer e;`, `errdefer e;` | `e` (of type `unit`) runs when the block is left: at its end, a `break`/`continue` out of it and a `?`'s early return (`errdefer`: only the last); latest first, no run-time cost | [Errors](language/errors.md#cleanup-with-defer-and-errdefer) |
 | `x.f(a, b)` | the method call `f(x, a, b)` (`x` passed as `f`'s first parameter says); a call through the field when some record has a field `f` of function type (`fn`, `own fn` or `once fn`) | [Basics](language/basics.md#method-calls) |
 | `f[n = e](..)`, `V[i = e](..)`, `f[T = int](..)`, `None[T = int]` | static and type arguments, when they cannot be inferred | [Indexed types](language/indexed-types.md), [Generics](language/generics.md) |
 | `\|x\| x + k`, `\|x: int\| -> int requires x > 0 { .. }`, `\|\| 42` | a closure: a copyable `fn` holds at most four word-sized copies; capturing more (arrays, records, function values, ...) makes it an `own fn` (or a `once fn` where expected), linear values moved in | [Function values](language/functions.md#closures) |

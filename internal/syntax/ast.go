@@ -282,6 +282,10 @@ type (
 		Node
 		X   Expr
 		Bad *diag.Error
+		// Cleanup are the deferred statements its early return runs
+		// first, innermost first: copies of the 'defer' and 'errdefer'
+		// expressions in scope (check/defer.go).
+		Cleanup []Stmt
 	}
 	// ClosureE is a function value written in place, which may use
 	// (capture) the locals around it: |x: int, y| x + y + k, or with a
@@ -333,6 +337,9 @@ type Capture struct {
 type TryInfo struct {
 	Kind string
 	Pos  diag.Pos
+	// Cleaned names the values the early return's cleanup (its
+	// 'defer's and 'errdefer's) uses up, so they do not leak there.
+	Cleaned map[string]bool
 }
 
 // CtorRef tells the code generator which variant a constructor builds.
@@ -395,6 +402,9 @@ type (
 	ExprS struct {
 		Pos diag.Pos
 		X   Expr
+		// Defer is set on the copies of a deferred expression that the
+		// checker puts at the exits of its block (check/defer.go).
+		Defer *DeferS
 	}
 	// LetTupS: let (a, b) = e; or, nested, let ((a, b), c) = e;
 	LetTupS struct {
@@ -525,6 +535,29 @@ type ReturnS struct {
 }
 
 func (s *ReturnS) StmtPos() diag.Pos { return s.Pos }
+
+// DeferS is 'defer e;': e runs at every exit of the enclosing block
+// (its end, a 'break' or 'continue' out of it, and the early return of
+// a '?'), the latest 'defer' first. With Err, 'errdefer e;', e runs
+// only at the early return of a '?'. The checker replaces it by copies
+// of e at those exits (check/defer.go) and keeps it only when it is not
+// allowed, with Bad set.
+type DeferS struct {
+	Pos diag.Pos
+	X   Expr
+	Err bool
+	Bad *diag.Error
+}
+
+func (s *DeferS) StmtPos() diag.Pos { return s.Pos }
+
+// Keyword is 'defer' or 'errdefer'.
+func (s *DeferS) Keyword() string {
+	if s.Err {
+		return "errdefer"
+	}
+	return "defer"
+}
 
 // RevealS is 'reveal f;': the definition of the opaque spec fn f holds
 // from here on in this path (inside an 'assert ... by' block: only

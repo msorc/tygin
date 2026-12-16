@@ -1,0 +1,8 @@
+// expect: '?' cannot be used in a 'defer'
+enum oops { Bad }
+fn g(x: int) -> result[int, oops] = if x > 0 { Ok(x) } else { Err(Bad) }
+fn f(x: int) -> result[int, oops] {
+    defer println(g(x)?);
+    Ok(1)
+}
+fn main() { }

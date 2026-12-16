@@ -1,0 +1,10 @@
+// expect: 'buf' is used up by this 'errdefer' when a '?' returns early
+enum oops { Bad }
+fn g(x: int) -> result[int, oops] = if x > 0 { Ok(x) } else { Err(Bad) }
+fn f(x: int) -> result[int, oops] {
+    let buf = arr_new(4, 0);
+    errdefer free(buf);
+    let v = g(x)?;
+    Ok(v)
+}
+fn main() { match f(1) { Ok(v) => println(v), Err(_) => println("error") } }

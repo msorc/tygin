@@ -46,7 +46,8 @@ func tryKind(d *syntax.FnDecl) string {
 // desugarTry rewrites the '?'s of every function of prog (see above).
 func desugarTry(prog *syntax.Program) {
 	for _, d := range withTraitMethods(prog) {
-		desugarFors(d) // forin.go: 'for x in a' becomes a counted loop
+		desugarFors(d)   // forin.go: 'for x in a' becomes a counted loop
+		desugarDefers(d) // defer.go: deferred code goes to the exits
 		desugarClosures(d)
 		if !hasTry(d) {
 			continue
@@ -183,9 +184,10 @@ type desugarer struct {
 
 // tryBind is one hoisted '?': its operand, and the name its value gets.
 type tryBind struct {
-	name string
-	x    syntax.Expr
-	pos  diag.Pos
+	name    string
+	x       syntax.Expr
+	pos     diag.Pos
+	cleanup []syntax.Stmt // what the early return runs first (defer.go)
 }
 
 // tail rewrites the '?'s of e, an expression in tail position.
@@ -380,7 +382,7 @@ func (ds *desugarer) hoist(e syntax.Expr, bs *[]tryBind) syntax.Expr {
 		}
 		op := ds.hoist(x.X, bs)
 		name := ds.fresh(op)
-		*bs = append(*bs, tryBind{name: name, x: op, pos: x.Pos})
+		*bs = append(*bs, tryBind{name: name, x: op, pos: x.Pos, cleanup: x.Cleanup})
 		return &syntax.VarE{Node: syntax.Node{Pos: x.Pos}, Name: name}
 	case *syntax.BinE:
 		x.L = ds.hoist(x.L, bs)
@@ -446,12 +448,25 @@ func (ds *desugarer) wrap(bs []tryBind, body syntax.Expr) syntax.Expr {
 			errArm.Body = &syntax.CallE{Node: syntax.Node{Pos: b.pos}, Name: bad,
 				Args: []syntax.Expr{&syntax.VarE{Node: syntax.Node{Pos: b.pos}, Name: "error?"}}}
 		}
+		info := &syntax.TryInfo{Kind: ds.kind, Pos: b.pos}
 		if ds.stmtMode {
 			// The rest of the function is not this match's arm: return now.
 			errArm.Body = &syntax.BlockE{Node: syntax.Node{Pos: b.pos},
-				Stmts: []syntax.Stmt{&syntax.ReturnS{Pos: b.pos, Val: errArm.Body}}}
+				Stmts: append(b.cleanup, &syntax.ReturnS{Pos: b.pos, Val: errArm.Body})}
+		} else if len(b.cleanup) > 0 {
+			errArm.Body = &syntax.BlockE{Node: syntax.Node{Pos: b.pos}, Stmts: b.cleanup, Result: errArm.Body}
 		}
-		body = &syntax.MatchE{Node: syntax.Node{Pos: b.pos}, Scrut: b.x, Try: &syntax.TryInfo{Kind: ds.kind, Pos: b.pos},
+		if len(b.cleanup) > 0 {
+			info.Cleaned = map[string]bool{}
+			for _, st := range b.cleanup {
+				walkExpr(st.(*syntax.ExprS).X, func(x syntax.Expr) {
+					if v, ok := x.(*syntax.VarE); ok {
+						info.Cleaned[v.Name] = true
+					}
+				})
+			}
+		}
+		body = &syntax.MatchE{Node: syntax.Node{Pos: b.pos}, Scrut: b.x, Try: info,
 			Arms: []*syntax.MatchArm{
 				{Pos: b.pos, Variant: ok, Binds: []string{b.name}, BindPos: []diag.Pos{b.pos}, Body: body},
 				errArm,
@@ -499,15 +514,15 @@ func (fs *fstate) tryCheck(e *syntax.MatchE, et TyEnum) {
 	}
 	for s := fs.scope; s != nil; s = s.up {
 		b := s.b
-		if !fs.mustUse(b) {
+		if !fs.mustUse(b) || t.Cleaned[b.name] {
 			continue
 		}
 		e := diag.Errorf(t.Pos, "'%s' would leak if this '?' returns early", b.name)
 		if fs.loop != nil && outsideLoop(fs.loop, b) {
 			e.Note("a '?' in a loop returns from the whole function, and '%s' (declared on line %d, before the loop) is linear and still owned there", b.name, b.pos.Line).
-				Note("take the value apart with 'match' and 'break' on the error (then free '%s' after the loop), or borrow '%s' from the caller ('&' parameter)", b.name, b.name)
+				Note("free it on every exit with 'defer free(%s);' after its declaration, or 'errdefer free(%s);' to free it only when a '?' returns early", b.name, b.name)
 		} else {
-			e.Note("'%s' (declared on line %d) is linear: use it up before the '?', or take the value apart with 'match' and use up '%s' in both arms", b.name, b.pos.Line, b.name)
+			e.Note("'%s' (declared on line %d) is linear: use it up before the '?', or write 'defer free(%s);' (or 'errdefer free(%s);' to free it only when a '?' returns early) after its declaration", b.name, b.pos.Line, b.name, b.name)
 		}
 		fs.report(e)
 		fs.setLenient(b)

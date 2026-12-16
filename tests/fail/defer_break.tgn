@@ -1,0 +1,6 @@
+// expect: 'break' and 'continue' cannot leave a 'defer'
+fn main() {
+    for i in 0..3 {
+        defer { println(i); break; }
+    }
+}

@@ -354,9 +354,17 @@ See [Error handling](language/errors.md).
   tail branches, loop bodies and branches of statement `if`/`match`es:
   not in branches whose value is used, loop conditions or invariants,
   `&&`/`||` right sides or erased code. Its operands run before the rest
-  of their statement. No owned linear value may be alive at a `?` (no
-  automatic drops). A structural error in a `?` operand hides errors in
-  the rest of the function.
+  of their statement. No owned linear value may be alive at a `?` unless
+  a `defer` or `errdefer` uses it up (nothing is dropped implicitly). A
+  structural error in a `?` operand hides errors in the rest of the
+  function.
+- `defer` and `errdefer` are scoped to their block, not the function:
+  a deferred expression runs when its own block is left. It must have
+  type `unit`, so a fallible close (`close_file`) is written out, e.g.
+  `defer if !close_file(f) { .. }`. Its names may not be bound again
+  later in the block (a `var` that is assigned is fine). A deferred
+  value cannot be used up before the block ends; there is no way to
+  cancel a `defer`.
 
 ## Gradual verification
 

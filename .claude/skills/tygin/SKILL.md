@@ -298,9 +298,11 @@ and `parse_int(t)`, or parse bytes until `read_byte()` is `-1`
 | `calls to 'f' are not allowed here` | `assert`/contracts cannot call runtime functions: bind the result with `let` first, or state the property with a `spec fn` |
 | `'==' compares ints, bools, enums, texts or records, not str` | Strings cannot be compared: `let ta = text_of(a); let tb = text_of(b);`, then `ta == tb` and free both; or use an enum |
 | `expected index Paid, got Created` | A typed transition was skipped: call the transition function first (this is the point of state-indexed records) |
-| `'x' would leak if this '?' returns early` | Free (or hand on) owned arrays/texts/records before the `?`, or `match` by hand and use them up in both arms |
+| `'x' would leak if this '?' returns early` | Write `defer free(x);` right after `x` is made (or `errdefer free(x);` if `x` is returned on success), or free it before the `?` |
 | `'?' cannot be used in a loop's condition, invariant or measure` | bind the value with `let v = e?;` before the loop or in the body |
-| `'x' would leak if this '?' returns early` (in a loop) | a `?` in a loop returns from the function: values owned before the loop leak too; borrow them (`&` param) or `match` and `break` on `Err`, free after the loop |
+| `'x' would leak if this '?' returns early` (in a loop) | a `?` in a loop returns from the function: values owned before the loop leak too; `defer free(x);` after its declaration covers the loop's `?`s too; or borrow it (`&` param) |
+| `'x' was already used up ..., before the 'defer' on line N runs` | A deferred value must stay owned until its block ends: borrow it (`&`), don't pass it by value or return it |
+| `'x' is used up by this 'errdefer' when a '?' returns early, but it is still owned when no '?' does` | On success the value must still be used up: return it, hand it on, or use `defer` instead |
 | `Tygin has no 'return'` / `Tygin has no compound assignment '+='` | Make the body an `if`/`match` expression, or use a `var` and `break`; write `x = x + e;` |
 | `cannot prove: r == 4` with `'f' (called on line N) has no 'ensures' about its result` | Callers see only contracts: add `ensures` to `f`, or an index on its result (`-> int(x + 1)`) |
 
@@ -488,8 +490,10 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   perr) -> app_error = Parse(e)` must exist (one per pair of types, by
   value, no `requires`), which `?` then applies; no owned linear value may be
   alive at a `?` (free it first, and in a loop nothing owned from before
-  the loop either); `?` works in loop bodies, not in loop conditions or
-  invariants. See
+  the loop either) unless `defer free(x);` (every exit of the block) or
+  `errdefer free(x);` (only a `?`'s early return; for a value returned on
+  success) right after `x` frees it; `?` works in loop bodies, not in loop
+  conditions or invariants. See
   [references/syntax.md](references/syntax.md#errors-result-option-and-).
 - **Unproved code**: `checked fn` (runtime checks where proofs fail),
   `try_get`/`try_set`/`try_div`, and `trusted fn` + `assume` as the

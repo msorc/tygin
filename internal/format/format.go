@@ -1024,6 +1024,12 @@ func (p *printer) stmt(s syntax.Stmt, lastNoResult bool, nxt any) {
 		if !isBlockLike(s.X) || p.lay.Parens[s.X] || lastNoResult || startsWithMinus(nxt) {
 			p.write(";")
 		}
+	case *syntax.DeferS:
+		p.write(s.Keyword() + " ")
+		p.exprWrap(s.X)
+		if !isBlockLike(s.X) || p.lay.Parens[s.X] || startsWithMinus(nxt) {
+			p.write(";")
+		}
 	case *syntax.LetTupS:
 		p.write("let " + s.Pattern() + " = ")
 		p.exprWrap(s.Val)

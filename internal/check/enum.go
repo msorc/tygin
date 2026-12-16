@@ -1006,6 +1006,11 @@ func (fs *fstate) branches(bs []branch, note string) []Ty {
 						Note("%s", note))
 					continue
 				}
+				if d := fs.deferUses[final[i][x]]; d != nil && d.Err {
+					fs.report(diag.Errorf(final[i][x], "'%s' is used up by this 'errdefer' when a '?' returns early, but it is still owned when no '?' does", x.name).
+						Note("an 'errdefer' runs only at the early return of a '?': on success, use '%s' up too (return it, hand it on or free it), or write 'defer' to free it at every exit", x.name))
+					continue
+				}
 				fs.report(fs.c.archLinear(diag.Errorf(final[i][x], "'%s' is used up in %s but not in %s", x.name, bs[i].label, bs[k].label).
 					Note("%s", note), x.ty))
 			}

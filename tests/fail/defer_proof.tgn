@@ -1,0 +1,8 @@
+// expect: an 'assert ... by' block holds only proof steps
+fn main() {
+    let x = 3;
+    assert x > 0 by {
+        defer println(1);
+    }
+    println(x);
+}

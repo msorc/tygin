@@ -773,8 +773,21 @@ fn scaled(t: &text(n), k: int) -> result[int, bad] {
   Ok(v * f)
 }
 
+// Or 'defer free(buf);' right after it: the checker puts the free at
+// every exit of the block (its end, break/continue, each '?'). It must
+// stay owned until then (borrow it, don't use it up). 'errdefer free(v);'
+// frees only when a '?' returns early: for a value returned on success.
+// The deferred expression must be unit: write 'defer if !close_file(f)
+// { .. }', not 'defer close_file(f);' (a failed close would be lost).
+fn scaled_defer(t: &text(n), k: int) -> result[int, bad] {
+  let buf = arr_new(2, k);
+  defer free(buf);
+  let v = number(t)?;
+  Ok(v * buf[0])
+}
+
 // In a loop a '?' returns from the whole function; nothing owned from
-// before the loop may be alive there (borrow it instead).
+// before the loop may be alive there (borrow it, or 'defer' its free).
 fn all_digits(t: &text(n)) -> option[int] {
   var v = 0;
   for b in t {
