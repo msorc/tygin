@@ -3,7 +3,7 @@ package cgen
 import (
 	"fmt"
 
-	"github.com/misha/tygin/internal/syntax"
+	"github.com/msorc/tygin/internal/syntax"
 )
 
 // Conversions between texts, arr(u8) and arr(int): each copies its

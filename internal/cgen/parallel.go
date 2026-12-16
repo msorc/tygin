@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/misha/tygin/internal/syntax"
+	"github.com/msorc/tygin/internal/syntax"
 )
 
 // Parallel loops (check/parallel.go proves that the iterations are

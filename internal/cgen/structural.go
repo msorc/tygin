@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/misha/tygin/internal/syntax"
+	"github.com/msorc/tygin/internal/syntax"
 )
 
 // Structural '==' and print on records and enums with payloads. Each

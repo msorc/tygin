@@ -1,8 +1,8 @@
 package check
 
 import (
-	"github.com/misha/tygin/internal/diag"
-	"github.com/misha/tygin/internal/syntax"
+	"github.com/msorc/tygin/internal/diag"
+	"github.com/msorc/tygin/internal/syntax"
 )
 
 // Contents specs in generic code.

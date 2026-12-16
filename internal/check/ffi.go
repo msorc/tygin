@@ -19,8 +19,8 @@ package check
 // which calls the drop function. Records and payloads may hold one.
 
 import (
-	"github.com/misha/tygin/internal/diag"
-	"github.com/misha/tygin/internal/syntax"
+	"github.com/msorc/tygin/internal/diag"
+	"github.com/msorc/tygin/internal/syntax"
 )
 
 // TyHandle is a handle of the extern type Name.

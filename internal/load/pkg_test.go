@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/misha/tygin/internal/load"
-	"github.com/misha/tygin/internal/pkg"
+	"github.com/msorc/tygin/internal/load"
+	"github.com/msorc/tygin/internal/pkg"
 )
 
 // src is a pkg.Source over in-memory files.

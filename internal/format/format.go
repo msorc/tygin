@@ -36,8 +36,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/misha/tygin/internal/diag"
-	"github.com/misha/tygin/internal/syntax"
+	"github.com/msorc/tygin/internal/diag"
+	"github.com/msorc/tygin/internal/syntax"
 )
 
 // Width is the line width the layout rules aim for.

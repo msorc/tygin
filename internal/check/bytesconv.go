@@ -3,9 +3,9 @@ package check
 import (
 	"fmt"
 
-	"github.com/misha/tygin/internal/diag"
-	"github.com/misha/tygin/internal/static"
-	"github.com/misha/tygin/internal/syntax"
+	"github.com/msorc/tygin/internal/diag"
+	"github.com/msorc/tygin/internal/static"
+	"github.com/msorc/tygin/internal/syntax"
 )
 
 // Conversions between texts, arr(u8) and arr(int). All four borrow

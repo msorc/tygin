@@ -27,12 +27,12 @@ import (
 	"time"
 	"unicode/utf16"
 
-	"github.com/misha/tygin/internal/check"
-	"github.com/misha/tygin/internal/diag"
-	"github.com/misha/tygin/internal/format"
-	"github.com/misha/tygin/internal/load"
-	"github.com/misha/tygin/internal/static"
-	"github.com/misha/tygin/internal/syntax"
+	"github.com/msorc/tygin/internal/check"
+	"github.com/msorc/tygin/internal/diag"
+	"github.com/msorc/tygin/internal/format"
+	"github.com/msorc/tygin/internal/load"
+	"github.com/msorc/tygin/internal/static"
+	"github.com/msorc/tygin/internal/syntax"
 )
 
 // Run serves LSP on in/out until 'exit' and returns the exit code.

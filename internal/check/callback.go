@@ -26,8 +26,8 @@ package check
 // call through any function value: the call graph has no edge for it.
 
 import (
-	"github.com/misha/tygin/internal/diag"
-	"github.com/misha/tygin/internal/syntax"
+	"github.com/msorc/tygin/internal/diag"
+	"github.com/msorc/tygin/internal/syntax"
 )
 
 // checkCallbackType checks the type of a callback parameter of the

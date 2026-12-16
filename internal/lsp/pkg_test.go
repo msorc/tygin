@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/misha/tygin/internal/pkg"
+	"github.com/msorc/tygin/internal/pkg"
 )
 
 // oneVersion is a pkg.Source with one package version.

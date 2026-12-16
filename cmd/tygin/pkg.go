@@ -5,7 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/misha/tygin/internal/pkg"
+	"github.com/msorc/tygin/internal/pkg"
 )
 
 const pkgUsage = `usage:

@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/misha/tygin/internal/diag"
-	"github.com/misha/tygin/internal/static"
-	"github.com/misha/tygin/internal/syntax"
+	"github.com/msorc/tygin/internal/diag"
+	"github.com/msorc/tygin/internal/static"
+	"github.com/msorc/tygin/internal/syntax"
 )
 
 // Mutable locals are checked in SSA style: a 'var' binding's type is

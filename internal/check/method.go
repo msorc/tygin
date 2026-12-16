@@ -4,8 +4,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/misha/tygin/internal/diag"
-	"github.com/misha/tygin/internal/syntax"
+	"github.com/msorc/tygin/internal/diag"
+	"github.com/msorc/tygin/internal/syntax"
 )
 
 // Method-call syntax: x.f(a, b) is the call f(x, a, b).

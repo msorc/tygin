@@ -7,8 +7,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/misha/tygin/internal/check"
-	"github.com/misha/tygin/internal/syntax"
+	"github.com/msorc/tygin/internal/check"
+	"github.com/msorc/tygin/internal/syntax"
 )
 
 // Quick fixes. Each one is driven by the text of a diagnostic the

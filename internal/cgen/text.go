@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/misha/tygin/internal/syntax"
+	"github.com/msorc/tygin/internal/syntax"
 )
 
 // Texts and files. A text is a tl_text: a length and a heap buffer that

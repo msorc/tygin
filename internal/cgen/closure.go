@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/misha/tygin/internal/syntax"
+	"github.com/msorc/tygin/internal/syntax"
 )
 
 // Function values. A value is a tl_fn: a code pointer and an inline

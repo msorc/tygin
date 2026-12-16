@@ -1,6 +1,6 @@
 package syntax
 
-import "github.com/misha/tygin/internal/diag"
+import "github.com/msorc/tygin/internal/diag"
 
 // Rename rewrites, in place, every top-level name that prog declares or
 // refers to: functions, lemmas, spec fns, constants, records, enums and variants,

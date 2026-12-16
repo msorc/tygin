@@ -3,8 +3,8 @@ package check
 import (
 	"fmt"
 
-	"github.com/misha/tygin/internal/static"
-	"github.com/misha/tygin/internal/syntax"
+	"github.com/msorc/tygin/internal/static"
+	"github.com/msorc/tygin/internal/syntax"
 )
 
 // Clocks and randomness. Time and random values are read at run time

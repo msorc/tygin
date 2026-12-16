@@ -1,8 +1,8 @@
 package check
 
 import (
-	"github.com/misha/tygin/internal/diag"
-	"github.com/misha/tygin/internal/syntax"
+	"github.com/msorc/tygin/internal/diag"
+	"github.com/msorc/tygin/internal/syntax"
 )
 
 // checkJumps rejects 'break' and 'continue' outside a loop, inside an

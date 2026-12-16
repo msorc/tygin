@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/misha/tygin/internal/format"
-	"github.com/misha/tygin/internal/syntax"
+	"github.com/msorc/tygin/internal/format"
+	"github.com/msorc/tygin/internal/syntax"
 )
 
 // Tests (docs/tooling.md, "Testing"). 'tygin test' generates the program

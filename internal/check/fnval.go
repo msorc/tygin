@@ -5,10 +5,10 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/misha/tygin/internal/diag"
-	"github.com/misha/tygin/internal/format"
-	"github.com/misha/tygin/internal/static"
-	"github.com/misha/tygin/internal/syntax"
+	"github.com/msorc/tygin/internal/diag"
+	"github.com/msorc/tygin/internal/format"
+	"github.com/msorc/tygin/internal/static"
+	"github.com/msorc/tygin/internal/syntax"
 )
 
 // TyFn is a function value: a top-level function or a closure. A

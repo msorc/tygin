@@ -14,8 +14,8 @@ package check
 // listen_tcp, so matches on those need no new arm.
 
 import (
-	"github.com/misha/tygin/internal/static"
-	"github.com/misha/tygin/internal/syntax"
+	"github.com/msorc/tygin/internal/static"
+	"github.com/msorc/tygin/internal/syntax"
 )
 
 var netBuiltins = map[string]bool{

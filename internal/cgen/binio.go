@@ -3,7 +3,7 @@ package cgen
 import (
 	"fmt"
 
-	"github.com/misha/tygin/internal/syntax"
+	"github.com/msorc/tygin/internal/syntax"
 )
 
 // Binary files (check/binio.go): bytes between a tl_file (text.go) and

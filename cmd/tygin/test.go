@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/misha/tygin/internal/cgen"
-	"github.com/misha/tygin/internal/syntax"
+	"github.com/msorc/tygin/internal/cgen"
+	"github.com/msorc/tygin/internal/syntax"
 )
 
 // runTests implements 'tygin test': the program is already verified. It

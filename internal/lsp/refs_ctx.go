@@ -1,6 +1,6 @@
 package lsp
 
-import "github.com/misha/tygin/internal/load"
+import "github.com/msorc/tygin/internal/load"
 
 // declKind is the kind of the top-level declaration the name means here.
 func (a *fileAn) declKind(r *rootAn, name string) string {

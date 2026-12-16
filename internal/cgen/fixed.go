@@ -11,7 +11,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/misha/tygin/internal/syntax"
+	"github.com/msorc/tygin/internal/syntax"
 )
 
 var fixedBuiltins = map[string]bool{}

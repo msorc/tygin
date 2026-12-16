@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/misha/tygin/internal/syntax"
+	"github.com/msorc/tygin/internal/syntax"
 )
 
 // Floats are C doubles (f32s C floats), and the checker's model of them (static/float.go)

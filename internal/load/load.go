@@ -49,10 +49,10 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/misha/tygin/internal/diag"
-	"github.com/misha/tygin/internal/pkg"
-	"github.com/misha/tygin/internal/syntax"
-	"github.com/misha/tygin/std"
+	"github.com/msorc/tygin/internal/diag"
+	"github.com/msorc/tygin/internal/pkg"
+	"github.com/msorc/tygin/internal/syntax"
+	"github.com/msorc/tygin/std"
 )
 
 // Ext is the extension of Tygin source files.

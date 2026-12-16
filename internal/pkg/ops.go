@@ -10,7 +10,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/misha/tygin/internal/syntax"
+	"github.com/msorc/tygin/internal/syntax"
 )
 
 // Env is what the 'tygin pkg' commands work with.

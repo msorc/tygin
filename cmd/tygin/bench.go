@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/misha/tygin/internal/cgen"
-	"github.com/misha/tygin/internal/syntax"
+	"github.com/msorc/tygin/internal/cgen"
+	"github.com/msorc/tygin/internal/syntax"
 )
 
 // runBench implements 'tygin bench': the program is already verified. It

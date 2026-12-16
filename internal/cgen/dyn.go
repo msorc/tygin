@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/misha/tygin/internal/syntax"
+	"github.com/msorc/tygin/internal/syntax"
 )
 
 // Trait objects ('dyn Tr', check/dyn.go). A value is a tl_dyn: a heap

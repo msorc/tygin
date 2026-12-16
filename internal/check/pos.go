@@ -3,7 +3,7 @@ package check
 import (
 	"fmt"
 
-	"github.com/misha/tygin/internal/diag"
+	"github.com/msorc/tygin/internal/diag"
 )
 
 // lineRef cites the line of ref in a message about a place at: "line 3"

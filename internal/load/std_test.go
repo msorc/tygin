@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/misha/tygin/internal/load"
+	"github.com/msorc/tygin/internal/load"
 )
 
 func TestStdImport(t *testing.T) {

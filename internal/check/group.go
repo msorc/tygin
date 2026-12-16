@@ -3,8 +3,8 @@ package check
 import (
 	"strings"
 
-	"github.com/misha/tygin/internal/diag"
-	"github.com/misha/tygin/internal/syntax"
+	"github.com/msorc/tygin/internal/diag"
+	"github.com/msorc/tygin/internal/syntax"
 )
 
 // The enums and records of a program are elaborated as one group, so

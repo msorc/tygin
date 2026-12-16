@@ -8,10 +8,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/misha/tygin/internal/check"
-	"github.com/misha/tygin/internal/diag"
-	"github.com/misha/tygin/internal/load"
-	"github.com/misha/tygin/internal/static"
+	"github.com/msorc/tygin/internal/check"
+	"github.com/msorc/tygin/internal/diag"
+	"github.com/msorc/tygin/internal/load"
+	"github.com/msorc/tygin/internal/static"
 )
 
 var (

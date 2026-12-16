@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/misha/tygin/internal/diag"
+	"github.com/msorc/tygin/internal/diag"
 )
 
 type parser struct {

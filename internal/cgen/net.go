@@ -3,7 +3,7 @@ package cgen
 import (
 	"fmt"
 
-	"github.com/misha/tygin/internal/syntax"
+	"github.com/msorc/tygin/internal/syntax"
 )
 
 // TCP and Unix domain sockets and directories. A conn or listener is a tl_file (text.go)

@@ -11,7 +11,7 @@ import (
 	"fmt"
 	"math/big"
 
-	"github.com/misha/tygin/internal/syntax"
+	"github.com/msorc/tygin/internal/syntax"
 )
 
 var i128Ops = map[string]string{"+": "tl_i128_add", "-": "tl_i128_sub", "*": "tl_i128_mul", "/": "tl_i128_div", "%": "tl_i128_rem"}

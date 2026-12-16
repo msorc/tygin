@@ -14,8 +14,8 @@ package check
 // channel endpoint, so a select can wait on it beside other channels.
 
 import (
-	"github.com/misha/tygin/internal/static"
-	"github.com/misha/tygin/internal/syntax"
+	"github.com/msorc/tygin/internal/static"
+	"github.com/msorc/tygin/internal/syntax"
 )
 
 var procBuiltins = map[string]bool{

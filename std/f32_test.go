@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/misha/tygin/internal/format"
+	"github.com/msorc/tygin/internal/format"
 )
 
 // The f32 geometry modules are generated from the float ones, so that

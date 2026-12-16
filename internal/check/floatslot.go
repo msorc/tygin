@@ -4,8 +4,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/misha/tygin/internal/static"
-	"github.com/misha/tygin/internal/syntax"
+	"github.com/msorc/tygin/internal/static"
+	"github.com/msorc/tygin/internal/syntax"
 )
 
 // Float fields and payloads carry their values, and so do the other

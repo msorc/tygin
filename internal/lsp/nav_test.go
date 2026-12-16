@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/misha/tygin/internal/syntax"
+	"github.com/msorc/tygin/internal/syntax"
 )
 
 // callRaw is call that returns the error message instead of failing.

@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/misha/tygin/internal/cgen"
-	"github.com/misha/tygin/internal/check"
-	"github.com/misha/tygin/internal/load"
-	"github.com/misha/tygin/internal/static"
+	"github.com/msorc/tygin/internal/cgen"
+	"github.com/msorc/tygin/internal/check"
+	"github.com/msorc/tygin/internal/load"
+	"github.com/msorc/tygin/internal/static"
 )
 
 // TestDebugLines emits C with #line directives for examples and checks

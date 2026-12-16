@@ -3,7 +3,7 @@ package syntax
 import (
 	"strings"
 
-	"github.com/misha/tygin/internal/diag"
+	"github.com/msorc/tygin/internal/diag"
 )
 
 // Interpolated texts: f"total: {n} items, mean {m:.2}".

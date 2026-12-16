@@ -1,6 +1,6 @@
 package syntax
 
-import "github.com/misha/tygin/internal/diag"
+import "github.com/msorc/tygin/internal/diag"
 
 // ConstDecl is 'const NAME = e' or 'const NAME: T = e': a name for a
 // value known at compile time. The checker computes it and puts a

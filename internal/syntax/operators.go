@@ -1,6 +1,6 @@
 package syntax
 
-import "github.com/misha/tygin/internal/diag"
+import "github.com/msorc/tygin/internal/diag"
 
 // OperatorDecl is 'operator + = vec3_add': 'a + b' on the types of the
 // function's parameters is another way to write 'vec3_add(a, b)'. A

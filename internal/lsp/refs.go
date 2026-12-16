@@ -5,10 +5,10 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/misha/tygin/internal/check"
-	"github.com/misha/tygin/internal/diag"
-	"github.com/misha/tygin/internal/load"
-	"github.com/misha/tygin/internal/syntax"
+	"github.com/msorc/tygin/internal/check"
+	"github.com/msorc/tygin/internal/diag"
+	"github.com/msorc/tygin/internal/load"
+	"github.com/msorc/tygin/internal/syntax"
 )
 
 // Name resolution for references and rename.

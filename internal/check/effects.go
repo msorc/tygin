@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/misha/tygin/internal/diag"
-	"github.com/misha/tygin/internal/syntax"
+	"github.com/msorc/tygin/internal/diag"
+	"github.com/msorc/tygin/internal/syntax"
 )
 
 // What a parallel loop runs (parallel.go) may only compute: its

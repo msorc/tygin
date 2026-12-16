@@ -3,7 +3,7 @@ package cgen
 import (
 	"fmt"
 
-	"github.com/misha/tygin/internal/syntax"
+	"github.com/msorc/tygin/internal/syntax"
 )
 
 // Clocks and randomness. The random state is one atomic 64-bit counter

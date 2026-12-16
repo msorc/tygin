@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/misha/tygin/internal/check"
-	"github.com/misha/tygin/internal/load"
-	"github.com/misha/tygin/internal/pkg"
-	"github.com/misha/tygin/internal/static"
+	"github.com/msorc/tygin/internal/check"
+	"github.com/msorc/tygin/internal/load"
+	"github.com/msorc/tygin/internal/pkg"
+	"github.com/msorc/tygin/internal/static"
 )
 
 type oneVersion map[string]string

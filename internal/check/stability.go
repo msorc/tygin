@@ -3,8 +3,8 @@ package check
 import (
 	"time"
 
-	"github.com/misha/tygin/internal/diag"
-	"github.com/misha/tygin/internal/static"
+	"github.com/msorc/tygin/internal/diag"
+	"github.com/msorc/tygin/internal/static"
 )
 
 // Obligation is one proof obligation as the solver answered it, for

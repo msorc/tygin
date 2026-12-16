@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/misha/tygin/internal/load"
-	"github.com/misha/tygin/internal/syntax"
+	"github.com/msorc/tygin/internal/load"
+	"github.com/msorc/tygin/internal/syntax"
 )
 
 // memFS serves files from a map, keyed by slash paths.

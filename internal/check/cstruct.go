@@ -25,9 +25,9 @@ package check
 // with the same member types.
 
 import (
-	"github.com/misha/tygin/internal/diag"
-	"github.com/misha/tygin/internal/static"
-	"github.com/misha/tygin/internal/syntax"
+	"github.com/msorc/tygin/internal/diag"
+	"github.com/msorc/tygin/internal/static"
+	"github.com/msorc/tygin/internal/syntax"
 )
 
 // cstructNote lists what an extern struct's fields may be.

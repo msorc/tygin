@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/misha/tygin/internal/check"
-	"github.com/misha/tygin/internal/diag"
+	"github.com/msorc/tygin/internal/check"
+	"github.com/msorc/tygin/internal/diag"
 )
 
 // TestMain turns the overflow warnings off: most tests expect no

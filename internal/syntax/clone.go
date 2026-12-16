@@ -3,7 +3,7 @@ package syntax
 import (
 	"strings"
 
-	"github.com/misha/tygin/internal/diag"
+	"github.com/msorc/tygin/internal/diag"
 )
 
 // Instantiate copies a generic function, replacing each type parameter

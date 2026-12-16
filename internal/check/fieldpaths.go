@@ -3,7 +3,7 @@ package check
 import (
 	"strings"
 
-	"github.com/misha/tygin/internal/syntax"
+	"github.com/msorc/tygin/internal/syntax"
 )
 
 // Which fields of a borrowed record a function may write.

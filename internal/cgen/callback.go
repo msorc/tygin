@@ -25,7 +25,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/misha/tygin/internal/syntax"
+	"github.com/msorc/tygin/internal/syntax"
 )
 
 // cbParamC is the C type of a callback's parameter or result of type t.

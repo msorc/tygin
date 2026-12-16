@@ -4,9 +4,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/misha/tygin/internal/diag"
-	"github.com/misha/tygin/internal/static"
-	"github.com/misha/tygin/internal/syntax"
+	"github.com/msorc/tygin/internal/diag"
+	"github.com/msorc/tygin/internal/static"
+	"github.com/msorc/tygin/internal/syntax"
 )
 
 // Arrays of arrays. An array may hold arrays, arr(arr(int), n), and

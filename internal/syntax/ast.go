@@ -3,7 +3,7 @@ package syntax
 import (
 	"strings"
 
-	"github.com/misha/tygin/internal/diag"
+	"github.com/msorc/tygin/internal/diag"
 )
 
 // RKind is the runtime representation kind, filled in by the checker

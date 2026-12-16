@@ -5,8 +5,8 @@ import (
 	"math/big"
 	"strings"
 
-	"github.com/misha/tygin/internal/diag"
-	"github.com/misha/tygin/internal/syntax"
+	"github.com/msorc/tygin/internal/diag"
+	"github.com/msorc/tygin/internal/syntax"
 )
 
 // Runtime checks (gradual verification, docs/language/gradual.md). The

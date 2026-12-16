@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/misha/tygin/internal/pkg"
+	"github.com/msorc/tygin/internal/pkg"
 )
 
 func TestParseManifest(t *testing.T) {

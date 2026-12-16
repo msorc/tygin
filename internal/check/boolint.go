@@ -1,6 +1,6 @@
 package check
 
-import "github.com/misha/tygin/internal/static"
+import "github.com/msorc/tygin/internal/static"
 
 // Bools as ints in instances of generics.
 //

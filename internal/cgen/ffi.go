@@ -33,7 +33,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/misha/tygin/internal/syntax"
+	"github.com/msorc/tygin/internal/syntax"
 )
 
 func dropName(typ string) string { return "tlx_drop_" + cid(typ) }

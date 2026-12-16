@@ -7,9 +7,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/misha/tygin/internal/diag"
-	"github.com/misha/tygin/internal/load"
-	"github.com/misha/tygin/internal/syntax"
+	"github.com/msorc/tygin/internal/diag"
+	"github.com/msorc/tygin/internal/load"
+	"github.com/msorc/tygin/internal/syntax"
 )
 
 // ---- the workspace: every open document, loaded ----

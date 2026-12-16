@@ -3,7 +3,7 @@ package lsp
 import (
 	"sort"
 
-	"github.com/misha/tygin/internal/syntax"
+	"github.com/msorc/tygin/internal/syntax"
 )
 
 // resolve gives every identifier that collect did not claim its key.
