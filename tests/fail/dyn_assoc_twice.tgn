@@ -1,0 +1,7 @@
+// expect: 'Item' is fixed twice in 'dyn Iter[...]'
+trait Iter {
+  type Item;
+  fn next(it: &Self) -> option[Self.Item]
+}
+
+fn f(d: &dyn Iter[Item = int, Item = int]) -> int = 0

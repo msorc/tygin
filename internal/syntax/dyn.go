@@ -14,8 +14,21 @@ const dynPrefix = "dyn "
 // DynName is the type name of the trait objects of trait.
 func DynName(trait string) string { return dynPrefix + trait }
 
-// DynTrait returns the trait of a trait object's type name.
+// DynTrait returns the trait of a trait object's type name. The
+// checker names a trait object that fixes associated types with them,
+// 'dyn Iter[Item = int]' (check/dyn.go); its trait is 'Iter'.
 func DynTrait(name string) (string, bool) {
+	tr, ok := strings.CutPrefix(name, dynPrefix)
+	if i := strings.IndexByte(tr, '['); ok && i >= 0 {
+		tr = tr[:i]
+	}
+	return tr, ok
+}
+
+// DynKey returns what follows 'dyn ' in a trait object's type name:
+// the trait and the associated types it fixes ('Iter[Item = int]'), so
+// that DynName(DynKey(n)) == n.
+func DynKey(name string) (string, bool) {
 	return strings.CutPrefix(name, dynPrefix)
 }
 

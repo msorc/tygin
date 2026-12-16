@@ -318,7 +318,9 @@ See [Generics](language/generics.md), [Traits](language/traits.md) and
   `T` value in contracts (`requires x < y` over `T`) or `match` on it,
   and its `T: type` parameters are treated as linear.
 - **Traits**: method names are global. Associated types (`type Item;`)
-  have no equality constraints (`I: Iter[Item = int]`), defaults,
+  are fixed (`I: Iter[Item = int]`) only on a function's type
+  parameters (not a generic type's or impl's, nor in an associated
+  type's declared bounds), and have no defaults,
   parameters or indices (`type Item = int(n)`), are projected only from
   `Self` and type parameters (`countdown.Item` is not a type: write
   `int`), and bounds on them go only in a function's brackets, on a
@@ -343,7 +345,8 @@ holding an array of records) is not held to it. A
   as writing (or recursive).
 - **Trait objects** (`dyn Tr`) need object-safe traits (each method
   takes `Self` once, first, and no `requires` names it; so no static
-  methods, and no associated types), are always boxed and linear (even holding an
+  methods, and associated types only fixed in the type, `dyn Iter[Item =
+  int]`), are always boxed and linear (even holding an
   int), are array elements only through `arr_empty`/`arr_push`, cannot be
   channel messages, are never packed again (no upcast from `dyn Sub` to
   `dyn Super`: pack the value as the one you need), and have no

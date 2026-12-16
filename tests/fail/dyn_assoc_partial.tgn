@@ -1,0 +1,16 @@
+// expect: its associated type 'Value' depends on the packed type
+trait Table {
+  type Key;
+  type Value;
+  fn get(t: &Self, k: Self.Key) -> option[Self.Value]
+}
+
+fn lookup(t: &dyn Table[Key = int], k: int) -> bool {
+  match get(t, k) {
+    Some(v) => {
+      free(v);
+      true
+    }
+    None => false,
+  }
+}

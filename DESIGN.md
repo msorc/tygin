@@ -818,10 +818,33 @@ binding names only its impl's parameters, strictly smaller than the
 impl's type; a depth limit (32) reports what the checks miss.
 Inference skips parameters whose type is a projection (`I.Item = int`
 does not determine `I`), and projection bounds are checked after
-inference, like any bound. A trait with an associated type is not
-object safe: the packed type, and so the binding, is unknown (phase 2
-may allow `dyn Iter[Item = int]` with equality constraints). cgen
-never sees a projection, and asserts so.
+inference, like any bound. cgen never sees a projection, and asserts
+so.
+
+*Equality constraints* (`I: Iter[Item = int]`) stay inside the same
+rule: a projection is resolved, never reasoned about. At the archetype
+check the constrained projection resolves to the given type (its other
+type parameters as archetypes) instead of a new archetype, so the body
+uses ints as ints; at each call the impl's binding must be that type,
+compared on resolved types, so every instance is again a program a user
+could have written by hand. A type parameter that only a constraint
+names is inferred by matching the constraint against the binding once
+its base is known. Only a function's type parameters take constraints:
+on a generic type's or impl's parameters they would make impl
+selection and type instances depend on bindings, which nothing needs
+yet. *Trait objects with associated types* fix them in the type, `dyn
+Iter[Item = int]`, named canonically (every associated type of the
+trait and its supertraits, in declaration order, as resolved type
+arguments), so two spellings of one type are one type; object safety
+requires every one fixed, and then `Self.Item` in a method is a type
+that does not depend on the packed value, so the table's signatures
+are fixed. Packing projects each associated type from the packed
+type's impl and rejects a written or expected type that differs, so
+whichever impl the table runs was checked (by refinement at its own
+binding) against the trait's contract at exactly the fixed types,
+which is what a call through the object assumes and proves (a
+`requires` about an `x: Self.Item` included; one about the `Self`
+value stays excluded).
 
 *Trait objects* (`dyn Shape`) add dynamic dispatch without a new proof
 rule. A `dyn Shape` is a value of some type that implements `Shape`,

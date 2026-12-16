@@ -719,6 +719,9 @@ type (
 		Name     string
 		TypeArgs []TypeExpr // option[int]: arguments of a generic type
 		Args     []Expr
+		// ArgNames is set on a trait object that fixes associated types
+		// ('dyn Iter[Item = int]'): the name of each of TypeArgs.
+		ArgNames []string
 	}
 	TTuple struct {
 		Pos   diag.Pos
@@ -805,6 +808,20 @@ type StaticParam struct {
 	// brackets ('[I: Iter, I.Item: Ord + Copy]'); Name is then its
 	// spelling, and FnDecl.AssocBounds holds it.
 	Proj *TProj
+	// Eqs are the equality constraints on associated types written
+	// with the bounds ('I: Iter[Item = int]').
+	Eqs []AssocEq
+}
+
+// AssocEq is 'Item = int' in the bound 'Iter[Item = int]': the
+// associated type Name of the bound's trait (or of a supertrait) must
+// be Ty. Trait is the trait that declares Name, set by the checker.
+type AssocEq struct {
+	Bound string
+	Trait string
+	Name  string
+	Ty    TypeExpr
+	Pos   diag.Pos
 }
 
 // BoundNames are the built-in bounds a type parameter may have.

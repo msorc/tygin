@@ -1,0 +1,7 @@
+// expect: 'Item' of 'Iter' is fixed twice for 'I'
+trait Iter {
+  type Item;
+  fn next(it: &Self) -> option[Self.Item]
+}
+
+fn total[I: Iter[Item = int, Item = bool]](it: &I) -> int = 0

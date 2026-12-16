@@ -1,0 +1,14 @@
+// expect: fix 'Item' there: 'Iter[Item = int]'
+trait Iter {
+  type Item;
+  fn next(it: &Self) -> option[Self.Item]
+}
+
+fn total[I: Iter[Item = int]](it: &I) -> int {
+  match next(it) {
+    Some(x) => x,
+    None => 0,
+  }
+}
+
+fn twice[J: Iter](it: &J) -> int = total(it) + total(it)

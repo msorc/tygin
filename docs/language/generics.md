@@ -186,7 +186,10 @@ A trait's [associated type](traits.md#associated-types) is named from
 a type parameter: `I.Item` for `I: Iter`, bounded in the brackets
 (`[I: Iter, I.Item: Ord + Copy]`). In the declaration's own check it is
 one more placeholder type with those bounds (linear unless `Copy`); in
-each instance it is the impl's binding, as if written there.
+each instance it is the impl's binding, as if written there. A bound
+that fixes it, `[I: Iter[Item = int]]`, makes it that type in the
+declaration's own check too, and each call checks the impl's binding
+([Fixing an associated type](traits.md#fixing-an-associated-type)).
 
 Each instance is still checked per type as well, so proofs that depend
 on the concrete type (indices through `T`, array contents for ints)
@@ -372,7 +375,9 @@ at another is dropped at the scalar, so a generic may state
   `fn start[T: Default]() -> T` is called as `let n: int = start();`.
 - A parameter whose type is an associated type (`x: I.Item`, `&I.Item`,
   `option[I.Item]`) gives no type argument: `I` comes from the other
-  arguments, and then `I.Item` is the impl's binding.
+  arguments, and then `I.Item` is the impl's binding. A type parameter
+  named only in an equality constraint (`T` in `[T: type, I: Iter[Item =
+  T]]`, or in `d: &dyn Iter[Item = T]`) is that binding.
 - A generic function, impl or lemma cannot call itself at ever larger
   types (`f(Some(x), n - 1)` in `f[T]`): every instance is compiled, so
   there would be no end of them, whatever the program does at run time.

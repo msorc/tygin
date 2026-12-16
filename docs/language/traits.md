@@ -507,10 +507,79 @@ frees each item and works for texts), with no `match`, arithmetic or
 indices, like a bounded `T`. A clause about `I.Item` values is left out
 of that check and proved in each instance, as for `T` values.
 
-A trait with an associated type is not object safe ("its associated
-type 'Item' depends on the packed type"): what `Item` is would depend on
-the packed value. Equality constraints (`I: Iter[Item = int]`) and `dyn
-Iter[Item = int]` are not available yet.
+### Fixing an associated type
+
+A bound may fix an associated type: `I: Iter[Item = int]` (several:
+`Table[Key = int, Value = text]`; one of a supertrait's too). The
+generic's own check then sees `I.Item` as `int` itself, not as a
+placeholder, so the body may add, compare and match items with no
+`Zero` or `Add` trait; each call checks that the impl binds `Item` to
+`int`:
+
+```tygin
+fn sum[I: Iter[Item = int]](it: &I) -> int {
+  let n = left(it);
+  var s = 0;
+  for k in 0..n {
+    match next(it) {
+      Some(x) => {
+        s = s + x;
+      }
+      None => {
+        break;
+      }
+    }
+  }
+  s
+}
+```
+
+`sum(words_new(3))`, whose impl has `type Item = text`, is rejected at
+the call ("type 'words' does not satisfy 'Iter[Item = int]' required by
+'sum' for 'I': its 'Item' is text, not int"); so is a generic `[J:
+Iter]` passing its `J` on, with a note to fix `Item` in its own
+brackets. The fixed type may use other type parameters (`I: Iter[Item =
+vec[T]]`), and a type parameter that only a constraint names is inferred
+from it: `fn first[T: type, I: Iter[Item = T]](it: &I) -> option[T]`
+is called as `first(it)`, T being what the impl of `it`'s type binds.
+A bound on an associated type may fix that type's own associated types
+(`[J: Iter, J.Item: Iter[Item = int]]`). Only a function's type
+parameters take equality constraints: a generic type's or impl's
+parameters and an associated type's declared bounds do not.
+
+### Trait objects with associated types
+
+A trait object hides its packed type, so it must say what the
+associated types are: `dyn Iter[Item = int]` is object safe once every
+associated type of the trait and its supertraits is fixed (the other
+[object-safety](#trait-objects) rules still apply); `dyn Iter` alone
+is rejected ("its associated type 'Item' depends on the packed type",
+with the note "'dyn Iter[Item = ...]'"). In its methods `Self.Item` is
+the fixed type, so calls through the object see the trait's contract
+at `int` (a `requires x > 0` on an `x: Self.Item` is proved at the
+call, and every impl refines it at its own binding). Packing takes the
+associated types from the packed type's impl: `dyn Iter(c)` is a `dyn
+Iter[Item = int]` when `c`'s impl binds `Item` to `int`; written ones
+(`dyn Iter[Item = int](c)`) or an expected `dyn Iter[Item = int]` must
+agree with the impl ("cannot pack 'words' into 'dyn Iter[Item = int]'
+with 'Item = int': its impl of 'Iter' has 'type Item = text'"). Objects
+with different fixed types are different types; objects with the same
+ones share arrays whatever they pack:
+
+```tygin
+fn sum_all(its: &arr(dyn Iter[Item = int], n)) -> int {
+  var s = 0;
+  for i in 0..n {
+    s = s + sum(its[i]);
+  }
+  s
+}
+```
+
+A generic may leave the fixed type open, `fn peek[T: type](d: &dyn
+Iter[Item = T]) -> option[T]`, with T taken from the object's type.
+[examples/assoc_fixed.tgn](../../examples/assoc_fixed.tgn) has both
+forms.
 
 ## Bounds on generic types
 
@@ -710,8 +779,10 @@ there is no packed value to find the impl from), and a `requires` that
 names the `Self` parameter ("method 'get' requires something of its
 Self value: s > k": at a call through the table the packed type is
 unknown, so the clause could not be checked). Such traits still work
-as bounds. So does a trait with an [associated type](#associated-types)
-("its associated type 'Item' depends on the packed type"). A trait
+as bounds. A trait with an [associated type](#associated-types) is
+object safe only with every associated type fixed in the type, `dyn
+Iter[Item = int]` (["Trait objects with associated
+types"](#trait-objects-with-associated-types)). A trait
 object satisfies its trait as a bound, so these
 rules are what keep a static method from ever being called with `Self
 = dyn Tr`.
@@ -744,8 +815,9 @@ import alias, so `m.Item` always means the import's `Item`.
   against the trait's contract only, and a `decreases` clause proves
   termination modulo the impls such calls reach (like calls through
   [function values](functions.md)).
-- No associated constants, no equality constraints on associated types
-  (`I: Iter[Item = int]`), no generic or defaulted associated types,
+- No associated constants, no equality constraints outside a
+  function's type parameters (a generic type's or impl's parameters, an
+  associated type's declared bounds), no generic or defaulted associated types,
   and no methods generic over more than `Self`. Static methods are not called on concrete types with a
   dot (`int.zero()`), nor in specifications.
 - A generic impl is for a generic type applied to its parameters, never

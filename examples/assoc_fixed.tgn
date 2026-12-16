@@ -1,0 +1,204 @@
+// Fixing associated types: 'I: Iter[Item = int]' in a bound and
+// 'dyn Iter[Item = int]' for a trait object.
+//
+// A bound that fixes 'Item' makes 'I.Item' the given type in the
+// generic's own check too, so 'sum' adds items with '+' and needs no
+// Zero or Add trait. Each call checks that the impl binds 'Item' to
+// int. A trait object of a trait with associated types names them in
+// its type, so one array holds iterators of different types that all
+// yield ints.
+overflow off
+
+trait Iter {
+  type Item;
+  // At most this many more items.
+  fn left(it: &Self) -> nat
+  // The next item, or None once done; advances the iterator in place.
+  fn next(it: &Self) -> option[Self.Item]
+}
+
+// k, k - 1, ..., 1.
+type countdown {
+  k: nat,
+}
+
+impl countdown {
+  fn countdown_new(n: nat) -> countdown = countdown { k: n }
+}
+
+impl Iter for countdown {
+  type Item = int;
+  fn left(c: &countdown) -> nat = c.k
+  fn next(c: &countdown) -> option[int] {
+    let k = c.k;
+    if k == 0 {
+      None
+    } else {
+      c.k = k - 1;
+      Some(k)
+    }
+  }
+}
+
+// The first n squares, 0, 1, 4, ...
+type squares {
+  i: nat,
+  n: nat,
+}
+
+impl squares {
+  fn squares_new(n: nat) -> squares = squares { i: 0, n: n }
+}
+
+impl Iter for squares {
+  type Item = int;
+  fn left(s: &squares) -> nat {
+    let i = s.i;
+    let n = s.n;
+    if i < n { n - i } else { 0 }
+  }
+  fn next(s: &squares) -> option[int] {
+    let i = s.i;
+    if i < s.n {
+      s.i = i + 1;
+      Some(i * i)
+    } else {
+      None
+    }
+  }
+}
+
+// n texts "w0", "w1", ...: an iterator of linear items.
+type words {
+  n: nat,
+  i: nat,
+}
+
+impl words {
+  fn words_new(n: nat) -> words = words { n: n, i: 0 }
+}
+
+impl Iter for words {
+  type Item = text;
+  fn left(w: &words) -> nat {
+    let i = w.i;
+    let n = w.n;
+    if i < n { n - i } else { 0 }
+  }
+  fn next(w: &words) -> option[text] {
+    let i = w.i;
+    if i < w.n {
+      w.i = i + 1;
+      Some(f"w{i}")
+    } else {
+      None
+    }
+  }
+}
+
+// 'I.Item' is int here: '+' works, with no Zero or Add bound.
+fn sum[I: Iter[Item = int]](it: &I) -> int {
+  let n = left(it);
+  var s = 0;
+  for k in 0..n {
+    match next(it) {
+      Some(x) => {
+        s = s + x;
+      }
+      None => {
+        break;
+      }
+    }
+  }
+  s
+}
+
+// The total length of the texts: 'I.Item' is text, used up by 'free'.
+fn total_len[I: Iter[Item = text]](it: &I) -> int {
+  let n = left(it);
+  var s = 0;
+  for k in 0..n {
+    match next(it) {
+      Some(t) => {
+        s = s + len(t);
+        free(t);
+      }
+      None => {
+        break;
+      }
+    }
+  }
+  s
+}
+
+// T is never passed: it is what the impl of I binds 'Item' to.
+fn first[T: type, I: Iter[Item = T]](it: &I) -> option[T] = next(it)
+
+// The sum of every iterator in the array, whatever its type.
+fn sum_all(its: &arr(dyn Iter[Item = int], n)) -> int {
+  var s = 0;
+  for i in 0..n {
+    s = s + sum(its[i]);  // I = dyn Iter[Item = int]
+  }
+  s
+}
+
+// A generic over the fixed type: T comes from the object's type.
+fn peek[T: type](d: &dyn Iter[Item = T]) -> option[T] = next(d)
+
+// An associated type in a parameter: through a trait object the
+// contract is stated at the fixed type and proved at each call.
+trait Sink {
+  type Item;
+  fn put(s: &Self, x: Self.Item) -> int requires x > 0
+}
+
+type counter {
+  total: int,
+}
+
+impl counter {
+  fn counter_new() -> counter = counter { total: 0 }
+}
+
+impl Sink for counter {
+  type Item = int;
+  fn put(c: &counter, x: int) -> int requires x > 0 {
+    let t = c.total + x;
+    c.total = t;
+    t
+  }
+}
+
+fn feed(s: &dyn Sink[Item = int], k: int) -> int =
+  if k > 0 { put(s, k) } else { 0 }
+
+fn main() {
+  let c = countdown_new(4);
+  println(sum(c));  // 4 + 3 + 2 + 1 = 10
+  free(c);
+  let w = words_new(3);
+  println(total_len(w));  // 6
+  free(w);
+  let q = squares_new(3);
+  match first(q) {
+    Some(x) => println(x),  // 0
+    None => println("empty"),
+  }
+  free(q);
+  // dyn Iter(..) takes 'Item' from the packed type's impl; it may be
+  // written too: dyn Iter[Item = int](..).
+  var its = arr_empty[T = dyn Iter[Item = int]](3);
+  its = arr_push(its, dyn Iter(countdown_new(3)));
+  its = arr_push(its, dyn Iter[Item = int](squares_new(4)));
+  match peek(its[1]) {
+    Some(x) => println(x),  // 0
+    None => println("empty"),
+  }
+  println(sum_all(its));  // 6 + 1 + 4 + 9 = 20
+  free(its);
+  let s = dyn Sink(counter_new());
+  println(feed(s, 5));  // 5
+  println(feed(s, 7));  // 12
+  free(s);
+}

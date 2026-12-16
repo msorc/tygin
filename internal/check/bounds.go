@@ -88,6 +88,10 @@ type archInfo struct {
 	// proj are the function's bounds on the parameter's associated
 	// types ('[I: Iter, I.Item: Copy]'), by "Trait.Name" (assoc.go).
 	proj map[string]syntax.StaticParam
+	// eqs fix associated types ('I: Iter[Item = int]'); their types are
+	// read with sub, the declaration's type parameters as archetypes.
+	eqs []syntax.AssocEq
+	sub map[string]syntax.TypeExpr
 }
 
 // bounded tells whether some type parameter of d has a bound.
@@ -147,8 +151,15 @@ func boundsText(param string, bounds []string) string {
 func (c *checker) archetypes(g *generic) []syntax.TypeExpr {
 	d := g.decl
 	out := make([]syntax.TypeExpr, len(d.TypeParams))
+	sub := map[string]syntax.TypeExpr{}
 	for i, tp := range d.TypeParams {
 		out[i] = c.newArch(tp, d.Name, d.Name, d.AssocBounds...)
+		sub[tp.Name] = out[i]
+	}
+	for i, tp := range d.TypeParams {
+		if def, ok := c.enums.get(out[i].(*syntax.TNamed).Name); ok && def.Arch != nil {
+			def.Arch.eqs, def.Arch.sub = tp.Eqs, sub // assoc.go
+		}
 	}
 	return out
 }
@@ -341,6 +352,7 @@ func (c *checker) checkBounds(d *syntax.FnDecl, targs []syntax.TypeExpr, pos dia
 			throw(err)
 		}
 	}
+	c.checkEqs(d, targs, pos)         // assoc.go
 	c.checkAssocBounds(d, targs, pos) // assoc.go
 }
 

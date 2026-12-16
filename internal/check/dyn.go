@@ -2,6 +2,7 @@ package check
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/misha/tygin/internal/diag"
 	"github.com/misha/tygin/internal/format"
@@ -52,30 +53,131 @@ func dynOf(t Ty) (string, bool) {
 }
 
 // dynDef registers (once) the type 'dyn Tr' named name, after checking
-// that Tr is an object-safe trait.
-func (c *checker) dynDef(name string, pos diag.Pos) *EnumDef {
+// that Tr is an object-safe trait once fixed fixes its associated types
+// ('dyn Iter[Item = int]', named so: see dynType).
+func (c *checker) dynDef(name string, pos diag.Pos, fixed map[string]syntax.TypeExpr) *EnumDef {
 	if def, ok := c.enums.get(name); ok {
 		return def
 	}
 	tr, _ := syntax.DynTrait(name)
-	if !c.isTrait(tr) {
-		switch {
-		case syntax.BoundNames[tr]:
-			errf(pos, "'dyn %s': '%s' is a built-in bound; 'dyn' takes a trait declared with 'trait %s { ... }'", tr, tr, tr)
-		case c.declared[tr] != "" || c.externs[tr] != nil:
-			errf(pos, "'dyn %s': '%s' is a type; 'dyn' takes a trait, and packs values of the types that implement it", tr, tr)
-		}
-		errf(pos, "unknown trait '%s' in 'dyn %s'", tr, tr)
-	}
-	c.objectSafe(tr, pos)
+	c.dynKnown(tr, pos)
+	c.objectSafe(tr, fixed, pos)
 	def := &EnumDef{
-		Decl:   &syntax.EnumDecl{Pos: pos, Name: name, Linear: true},
-		Name:   name,
-		Linear: true,
-		Dyn:    tr,
+		Decl:     &syntax.EnumDecl{Pos: pos, Name: name, Linear: true},
+		Name:     name,
+		Linear:   true,
+		Dyn:      tr,
+		DynFixed: fixed,
 	}
 	def, _ = c.enums.putNew(name, def)
 	return def
+}
+
+// dynKnown rejects 'dyn Tr' when Tr is not a trait.
+func (c *checker) dynKnown(tr string, pos diag.Pos) {
+	if c.isTrait(tr) {
+		return
+	}
+	switch {
+	case syntax.BoundNames[tr]:
+		errf(pos, "'dyn %s': '%s' is a built-in bound; 'dyn' takes a trait declared with 'trait %s { ... }'", tr, tr, tr)
+	case c.declared[tr] != "" || c.externs[tr] != nil:
+		errf(pos, "'dyn %s': '%s' is a type; 'dyn' takes a trait, and packs values of the types that implement it", tr, tr)
+	}
+	errf(pos, "unknown trait '%s' in 'dyn %s'", tr, tr)
+}
+
+// dynAssoc is an associated type of a trait object's trait or of one
+// of its supertraits.
+type dynAssoc struct {
+	trait string
+	decl  *syntax.AssocDecl
+}
+
+// dynAssocs are the associated types of tr and its supertraits, in
+// order: the ones 'dyn tr' must fix.
+func (c *checker) dynAssocs(tr string) []dynAssoc {
+	var out []dynAssoc
+	for _, t := range c.dynTraits(tr) {
+		for _, ad := range c.traits[t].decl.Assoc {
+			out = append(out, dynAssoc{t, ad})
+		}
+	}
+	return out
+}
+
+// dynFixedName is the type name of the trait objects of tr that fix
+// the associated types fixed: 'dyn Iter[Item = int]', in declaration
+// order, so that one type has one name.
+func (c *checker) dynFixedName(tr string, fixed map[string]syntax.TypeExpr) string {
+	var parts []string
+	for _, a := range c.dynAssocs(tr) {
+		if t, ok := fixed[a.decl.Name]; ok {
+			parts = append(parts, a.decl.Name+" = "+syntax.TypeString(t))
+		}
+	}
+	if len(parts) == 0 {
+		return syntax.DynName(tr)
+	}
+	return syntax.DynName(tr + "[" + strings.Join(parts, ", ") + "]")
+}
+
+// dynType registers the trait object type n as written ('dyn Iter[Item
+// = int]', its type arguments resolved) and returns its name.
+func (c *checker) dynType(n *syntax.TNamed) string {
+	if len(n.ArgNames) == 0 {
+		c.dynDef(n.Name, n.Pos, nil)
+		return n.Name
+	}
+	tr, _ := syntax.DynTrait(n.Name)
+	c.dynKnown(tr, n.Pos)
+	assocs := c.dynAssocs(tr)
+	fixed := map[string]syntax.TypeExpr{}
+	for i, name := range n.ArgNames {
+		pos := n.TypeArgs[i].TPos()
+		c.dynAssocName(tr, name, assocs, pos)
+		if fixed[name] != nil {
+			errf(pos, "'%s' is fixed twice in 'dyn %s[...]'", name, tr)
+		}
+		fixed[name] = c.dynAssocArg(syntax.StaticArg{Name: name, Ty: n.TypeArgs[i], Pos: pos})
+	}
+	name := c.dynFixedName(tr, fixed)
+	c.dynDef(name, n.Pos, fixed)
+	return name
+}
+
+// dynAssocName rejects fixing name in 'dyn tr[...]' when neither tr
+// nor a supertrait declares it.
+func (c *checker) dynAssocName(tr, name string, assocs []dynAssoc, pos diag.Pos) {
+	for _, a := range assocs {
+		if a.decl.Name == name {
+			return
+		}
+	}
+	var names []string
+	for _, a := range assocs {
+		names = append(names, "'"+a.decl.Name+"'")
+	}
+	has := "none"
+	if len(names) > 0 {
+		has = strings.Join(names, ", ")
+	}
+	throw(diag.Errorf(pos, "trait '%s' has no associated type '%s', so 'dyn %s' cannot fix it", tr, name, tr).
+		Note("'dyn %s[...]' fixes the associated types of '%s' and its supertraits: %s", tr, tr, has))
+}
+
+// dynAssocArg reads the type an associated type is fixed to, as a type
+// argument (no indices).
+func (c *checker) dynAssocArg(sa syntax.StaticArg) syntax.TypeExpr {
+	defer func() {
+		if r := recover(); r != nil {
+			if fl, ok := r.(fail); ok && strings.HasPrefix(fl.err.Msg, "a type argument is") {
+				fl.err.Note("'%s' of a trait object is fixed like a type argument, to a plain type without indices", sa.Name)
+			}
+			panic(r)
+		}
+	}()
+	return c.explicitTypeArg(sa)
 }
 
 // selfIn tells whether t mentions Self.
@@ -92,16 +194,24 @@ func selfIn(t syntax.TypeExpr) bool {
 
 // objectSafe rejects 'dyn Tr' when a method of Tr or of a supertrait
 // cannot be called through a table.
-func (c *checker) objectSafe(tr string, pos diag.Pos) {
-	for _, t := range c.dynTraits(tr) {
-		if as := c.traits[t].decl.Assoc; len(as) > 0 {
-			from := ""
-			if t != tr {
-				from = fmt.Sprintf(" (from supertrait '%s')", t)
-			}
-			throw(diag.Errorf(pos, "trait '%s' cannot be used as 'dyn %s': its associated type '%s'%s depends on the packed type", tr, tr, as[0].Name, from).
-				Note("a 'dyn' value hides its type, so what '%s' is would be unknown (%s); use a generic '[T: %s]' instead", as[0].Name, lineRef(pos, as[0].Pos), tr))
+func (c *checker) objectSafe(tr string, fixed map[string]syntax.TypeExpr, pos diag.Pos) {
+	seen := map[string]string{}
+	for _, a := range c.dynAssocs(tr) {
+		if prev, ok := seen[a.decl.Name]; ok {
+			throw(diag.Errorf(pos, "trait '%s' cannot be used as 'dyn %s': traits '%s' and '%s' both declare the associated type '%s'", tr, tr, prev, a.trait, a.decl.Name).
+				Note("'dyn %s[%s = ...]' could not say which one it fixes; use a generic '[T: %s]' instead", tr, a.decl.Name, tr))
 		}
+		seen[a.decl.Name] = a.trait
+		if _, ok := fixed[a.decl.Name]; ok {
+			continue
+		}
+		from := ""
+		if a.trait != tr {
+			from = fmt.Sprintf(" (from supertrait '%s')", a.trait)
+		}
+		throw(diag.Errorf(pos, "trait '%s' cannot be used as 'dyn %s': its associated type '%s'%s depends on the packed type", tr, tr, a.decl.Name, from).
+			Note("a 'dyn' value hides its type, so it must say what '%s' is (%s): 'dyn %s'", a.decl.Name, lineRef(pos, a.decl.Pos), c.dynExample(tr, fixed)).
+			Note("or use a generic '[T: %s]' instead", tr))
 	}
 	for _, t := range c.dynTraits(tr) {
 		for _, m := range c.traits[t].decl.Methods {
@@ -119,15 +229,16 @@ func (c *checker) objectSafe(tr string, pos diag.Pos) {
 			case len(m.Params) == 0 || !isSelfParam(m.Params[0].Ty):
 				why = "does not take Self as its first parameter ('s: &Self' or 's: Self')"
 			default:
+				// Self.Item is fixed by the type: it may appear.
 				for _, p := range m.Params[1:] {
-					if selfIn(p.Ty) {
+					if selfOutsideProj(p.Ty) {
 						why = fmt.Sprintf("takes Self again (parameter '%s')", p.Name)
 						break
 					}
 				}
 				if why == "" && m.Ret != nil {
 					for _, r := range m.Ret.Tys {
-						if selfIn(r) {
+						if selfOutsideProj(r) {
 							why = "returns Self"
 							break
 						}
@@ -154,6 +265,20 @@ func (c *checker) objectSafe(tr string, pos diag.Pos) {
 				Note("a 'dyn' value calls each method through a table, given the packed value as the first argument; the other parameters and the result cannot depend on the packed type (%s)", lineRef(pos, m.Pos)))
 		}
 	}
+}
+
+// dynExample spells 'dyn tr' with every associated type fixed, for a
+// note: the ones fixed already as they are, the others '...'.
+func (c *checker) dynExample(tr string, fixed map[string]syntax.TypeExpr) string {
+	var parts []string
+	for _, a := range c.dynAssocs(tr) {
+		t := "..."
+		if f, ok := fixed[a.decl.Name]; ok {
+			t = archDisplay(syntax.TypeString(f))
+		}
+		parts = append(parts, a.decl.Name+" = "+t)
+	}
+	return tr + "[" + strings.Join(parts, ", ") + "]"
 }
 
 // selfRequires is the first conjunct of an object-safe method's
@@ -214,13 +339,14 @@ type dynEntry struct {
 // methods of tr and then of each supertrait, in declaration order. Each
 // method is instantiated at Self = dyn tr (the trait's contract, never
 // compiled), which also gives the C types of its other parameters.
-func (c *checker) dynLayout(tr string, pos diag.Pos) []dynEntry {
+func (c *checker) dynLayout(name string, pos diag.Pos) []dynEntry {
 	c.dynMu.Lock()
 	defer c.dynMu.Unlock()
-	if l, ok := c.dynLayouts[tr]; ok {
+	if l, ok := c.dynLayouts[name]; ok {
 		return l
 	}
-	self := &syntax.TNamed{Pos: pos, Name: syntax.DynName(tr)}
+	tr, _ := syntax.DynTrait(name)
+	self := &syntax.TNamed{Pos: pos, Name: name}
 	var out []dynEntry
 	for _, t := range c.dynTraits(tr) {
 		for _, m := range c.traits[t].decl.Methods {
@@ -239,18 +365,19 @@ func (c *checker) dynLayout(tr string, pos diag.Pos) []dynEntry {
 			out = append(out, e)
 		}
 	}
-	c.dynLayouts[tr] = out
+	c.dynLayouts[name] = out
 	return out
 }
 
 // dynCall marks a call of the trait method d on a trait object of trait
 // tr for the code generator: which table entry it goes through.
-func (fs *fstate) dynCall(e *syntax.CallE, d *syntax.FnDecl, tr string) {
+func (fs *fstate) dynCall(e *syntax.CallE, d *syntax.FnDecl, name string) {
+	tr, _ := syntax.DynTrait(name)
 	if fs.spawning {
 		throw(diag.Errorf(e.Pos, "cannot spawn '%s' on a 'dyn %s' value", e.Name, tr).
 			Note("spawn a function of your own that takes the value and calls '%s'", e.Name))
 	}
-	for i, en := range fs.c.dynLayout(tr, e.Pos) {
+	for i, en := range fs.c.dynLayout(name, e.Pos) {
 		if en.method == d.Name {
 			e.Dyn = &syntax.DynCall{Slot: i + 1, Method: en.m}
 			return
@@ -259,21 +386,48 @@ func (fs *fstate) dynCall(e *syntax.CallE, d *syntax.FnDecl, tr string) {
 	errf(e.Pos, "'%s' is not a method of 'dyn %s'", e.Name, tr) // checkBounds rules this out
 }
 
-// dynPack checks 'dyn tr(x)': x is moved into a new trait object.
+// dynPack checks 'dyn tr(x)': x is moved into a new trait object. The
+// associated types of tr come from the impl of x's type: 'dyn Iter(c)'
+// is a 'dyn Iter[Item = int]' when that impl binds Item to int. Ones
+// written ('dyn Iter[Item = int](c)') or expected (a 'dyn Iter[Item =
+// int]' parameter) must be the impl's.
 func (fs *fstate) dynPack(e *syntax.CallE, tr string) Ty {
 	fs.noGhost(e)
 	if fs.erased > 0 {
 		errf(e.Pos, "'dyn %s(..)' builds a runtime value; it cannot be used in assertions and specifications", tr)
 	}
-	name := syntax.DynName(tr)
-	fs.c.dynDef(name, e.Pos)
-	if len(e.StaticArgs) > 0 || len(e.Args) != 1 {
+	c := fs.c
+	c.dynKnown(tr, e.Pos)
+	assocs := c.dynAssocs(tr)
+	all := map[string]syntax.TypeExpr{}
+	for _, a := range assocs {
+		all[a.decl.Name] = nil
+	}
+	c.objectSafe(tr, all, e.Pos) // the associated types are fixed below
+	written := map[string]syntax.TypeExpr{}
+	for _, sa := range e.StaticArgs {
+		if len(assocs) == 0 {
+			break
+		}
+		c.dynAssocName(tr, sa.Name, assocs, sa.Pos)
+		if _, ok := written[sa.Name]; ok {
+			errf(sa.Pos, "'%s' is fixed twice in 'dyn %s[...]'", sa.Name, tr)
+		}
+		written[sa.Name] = c.dynAssocArg(sa)
+	}
+	if len(assocs) == 0 && len(e.StaticArgs) > 0 || len(e.Args) != 1 {
 		errf(e.Pos, "'dyn %s(x)' packs one value: the value whose type implements '%s'", tr, tr)
+	}
+	var expected map[string]syntax.TypeExpr
+	if et, ok := syntax.DynTrait(fs.want); ok && et == tr {
+		if def, ok := c.enums.get(fs.want); ok {
+			expected = def.DynFixed
+		}
 	}
 	arg := e.Args[0]
 	t := fs.infer(arg) // moved in
 	if hasErr(t) {
-		return TyEnum{Name: name, Lin: true}
+		return TyErr{}
 	}
 	if inner, ok := dynOf(t); ok {
 		throw(diag.Errorf(arg.Info().Pos, "this is already a 'dyn %s' value; 'dyn %s(..)' packs a value of a type that implements '%s'", inner, tr, tr).
@@ -284,8 +438,8 @@ func (fs *fstate) dynPack(e *syntax.CallE, tr string) Ty {
 		throw(diag.Errorf(arg.Info().Pos, "cannot pack %s into 'dyn %s'", shape(t), tr).
 			Note("a trait object holds a value of a type with an impl: int, bool, str, float, unit, an enum, a record or text"))
 	}
-	for _, s := range fs.c.dynTraits(tr) {
-		if ok, why := fs.c.satisfiesTrait(te, s); !ok {
+	for _, s := range c.dynTraits(tr) {
+		if ok, why := c.satisfiesTrait(te, s); !ok {
 			err := diag.Errorf(arg.Info().Pos, "type '%s' does not implement trait '%s', so it cannot be packed into 'dyn %s'", archDisplay(syntax.TypeString(te)), s, tr)
 			if s != tr {
 				err = err.Note("'%s' is a supertrait of '%s': 'dyn %s' has its methods too", s, tr, tr)
@@ -296,10 +450,36 @@ func (fs *fstate) dynPack(e *syntax.CallE, tr string) Ty {
 			throw(err)
 		}
 	}
-	layout := fs.c.dynLayout(tr, e.Pos)
+	var fixed map[string]syntax.TypeExpr
+	if len(assocs) > 0 {
+		fixed = map[string]syntax.TypeExpr{}
+		for _, a := range assocs {
+			n := a.decl.Name
+			b := c.project(&syntax.TProj{Pos: e.Pos, Base: te, Trait: a.trait, Name: n}, 0)
+			want, from := written[n], "written"
+			if want == nil {
+				want, from = expected[n], "expected"
+			}
+			if want != nil && !sameTypeArg(want, b) {
+				pos := e.Pos
+				for _, sa := range e.StaticArgs {
+					if sa.Name == n {
+						pos = sa.Pos
+					}
+				}
+				ty := archDisplay(syntax.TypeString(te))
+				throw(diag.Errorf(pos, "cannot pack '%s' into 'dyn %s' with '%s = %s': its impl of '%s' has 'type %s = %s'", ty, c.dynExample(tr, mergeFixed(fixed, written, expected)), n, archDisplay(syntax.TypeString(want)), a.trait, n, archDisplay(syntax.TypeString(b))).
+					Note("a trait object's associated types are its packed type's (%s here); '%s' packs into 'dyn %s[%s = %s]'", from, ty, tr, n, archDisplay(syntax.TypeString(b))))
+			}
+			fixed[n] = b
+		}
+	}
+	name := c.dynFixedName(tr, fixed)
+	c.dynDef(name, e.Pos, fixed)
+	layout := c.dynLayout(name, e.Pos)
 	p := &syntax.DynPack{Trait: tr, Key: syntax.TypeString(te), Value: rtOf(t)}
 	for _, en := range layout {
-		s := fs.c.traitImpl(fs.c.traits[en.trait].methods[en.method], te, e.Pos, fs.sig)
+		s := c.traitImpl(c.traits[en.trait].methods[en.method], te, e.Pos, fs.sig)
 		cname := ""
 		if s != nil {
 			cname = s.Decl.CName
@@ -311,6 +491,25 @@ func (fs *fstate) dynPack(e *syntax.CallE, tr string) Ty {
 	}
 	e.DynPack = p
 	return TyEnum{Name: name, Lin: true}
+}
+
+// mergeFixed is the associated types known so far, for a message.
+func mergeFixed(ms ...map[string]syntax.TypeExpr) map[string]syntax.TypeExpr {
+	out := map[string]syntax.TypeExpr{}
+	for i := len(ms) - 1; i >= 0; i-- {
+		for k, v := range ms[i] {
+			if v != nil {
+				out[k] = v
+			}
+		}
+	}
+	return out
+}
+
+// sameTypeArg tells whether two resolved type arguments are the same
+// type (nat and int are one type argument).
+func sameTypeArg(a, b syntax.TypeExpr) bool {
+	return implKey(a) == implKey(b)
 }
 
 // dynWhy says why a trait object lacks a built-in bound.

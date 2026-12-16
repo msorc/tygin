@@ -1806,9 +1806,18 @@ parameters, results, annotations, type arguments (`option[I.Item]`,
 `arr_empty[T = I.Item](0)`). Bound it next to the parameter, `[I: Iter,
 I.Item: Ord + Copy]`; without `Copy` its values are linear in the
 generic (free what you drop). In each instance it is the impl's type
-(`int`); `(T as Iter).Item` when two bounds declare `Item`. Not object
-safe. An iterator owns its state and advances through `&Self`; loop
-`for k in 0..left(it)` so no `decreases` is needed.
+(`int`); `(T as Iter).Item` when two bounds declare `Item`. An iterator
+owns its state and advances through `&Self`; loop `for k in
+0..left(it)` so no `decreases` is needed.
+
+Fixing it: `[I: Iter[Item = int]]` makes `I.Item` an `int` in the
+generic's own check (arithmetic, `match`, no `Copy` bound needed) and
+each call checks the impl's binding ("its 'Item' is text, not int");
+`[T: type, I: Iter[Item = T]]` infers `T` from the impl. Only a
+function's type parameters take this. A trait object must fix every
+associated type: `dyn Iter[Item = int]` (`dyn Iter` alone: "depends on
+the packed type"); `dyn Iter(c)` takes `Item` from `c`'s impl, and a
+written `dyn Iter[Item = int](c)` or an expected type must agree.
 
 ```tygin
 overflow off
@@ -1875,6 +1884,22 @@ fn biggest[I: Iter, I.Item: Ord + Copy](it: &I, d: I.Item) -> I.Item {
   best
 }
 
+// Item fixed to int: '+' on items, no Add bound.
+fn total[I: Iter[Item = int]](it: &I) -> int {
+  var s = 0;
+  for k in 0..left(it) {
+    match next(it) {
+      Some(x) => {
+        s = s + x;
+      }
+      None => {
+        break;
+      }
+    }
+  }
+  s
+}
+
 fn main() {
   let c = countdown_new(3);
   println(count(c));  // 3
@@ -1882,6 +1907,11 @@ fn main() {
   let d = countdown_new(5);
   println(biggest(d, 0));  // 5
   free(d);
+  var its = arr_empty[T = dyn Iter[Item = int]](2);
+  its = arr_push(its, dyn Iter(countdown_new(2)));
+  its = arr_push(its, dyn Iter[Item = int](countdown_new(3)));
+  println(total(its[0]) + total(its[1]));  // 3 + 6 = 9
+  free(its);
 }
 ```
 

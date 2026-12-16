@@ -167,7 +167,7 @@ func elemRT(el Elem) *syntax.RType {
 	if isRow(el) {
 		return &syntax.RType{Kind: syntax.RArr, Elem: elemRT(innerOf(el))}
 	}
-	if tr, ok := syntax.DynTrait(el.Name); ok && el.Kind == syntax.REnum {
+	if tr, ok := syntax.DynKey(el.Name); ok && el.Kind == syntax.REnum {
 		return &syntax.RType{Kind: syntax.RDyn, Name: tr}
 	}
 	if el.Kind == syntax.RFn { // a tl_fn; Name is its kind (cgen: drops)
@@ -443,7 +443,7 @@ func rtOf(t Ty) *syntax.RType {
 	case TyRec:
 		return &syntax.RType{Kind: syntax.RRec, Name: t.Name}
 	case TyEnum:
-		if tr, ok := syntax.DynTrait(t.Name); ok {
+		if tr, ok := syntax.DynKey(t.Name); ok {
 			return &syntax.RType{Kind: syntax.RDyn, Name: tr}
 		}
 		return &syntax.RType{Kind: syntax.REnum, Name: t.Name}
@@ -618,6 +618,9 @@ type EnumDef struct {
 	// Dyn is the trait of a trait object's type 'dyn Tr' (dyn.go): no
 	// variants, no indices, linear.
 	Dyn string
+	// DynFixed are the associated types a trait object fixes, by name
+	// ('dyn Iter[Item = int]': Item is int), resolved.
+	DynFixed map[string]syntax.TypeExpr
 	// Slots maps the path of an array in a payload ("Full.a"; "Full.o.items"
 	// inside a record payload; "Full.a.len" for the length of an 'arr(int)')
 	// to the index of Params that holds its contents or length (see

@@ -267,8 +267,11 @@ func (c *checker) resolveType(t syntax.TypeExpr) syntax.TypeExpr {
 			return x // built in: its argument is already resolved
 		}
 		if syntax.IsDyn(n.Name) {
-			c.dynDef(n.Name, n.Pos) // dyn.go
-			return x
+			if len(n.ArgNames) == 0 {
+				c.dynDef(n.Name, n.Pos, nil) // dyn.go
+				return x
+			}
+			return &syntax.TNamed{Pos: n.Pos, Name: c.dynType(n)} // dyn Iter[Item = int]
 		}
 		if len(n.TypeArgs) == 0 {
 			if c.genEnums[n.Name] != nil || c.genRecs[n.Name] != nil {
@@ -488,11 +491,33 @@ func (c *checker) typeArgsOf(name string) (string, []syntax.TypeExpr) {
 // bindNamed matches a surface type naming a generic type (option[T])
 // against an instance name (option[int]) to find type parameters.
 func (c *checker) bindNamed(pt *syntax.TNamed, have string, isTP map[string]bool, record func(string, syntax.TypeExpr)) {
+	if tr, ok := syntax.DynTrait(pt.Name); ok && len(pt.ArgNames) > 0 {
+		// 'dyn Iter[Item = T]' against 'dyn Iter[Item = int]' (dyn.go)
+		def, ok := c.enums.get(have)
+		if !ok || def.Dyn != tr {
+			return
+		}
+		var args []syntax.TypeExpr
+		for _, n := range pt.ArgNames {
+			args = append(args, def.DynFixed[n])
+		}
+		c.bindArgs(pt.TypeArgs, args, isTP, record)
+		return
+	}
 	g, args := c.typeArgsOf(have)
 	if g != pt.Name || len(args) != len(pt.TypeArgs) {
 		return
 	}
-	for i, a := range pt.TypeArgs {
+	c.bindArgs(pt.TypeArgs, args, isTP, record)
+}
+
+// bindArgs binds the type parameters among the type arguments pats to
+// the resolved args.
+func (c *checker) bindArgs(pats, args []syntax.TypeExpr, isTP map[string]bool, record func(string, syntax.TypeExpr)) {
+	for i, a := range pats {
+		if args[i] == nil {
+			continue
+		}
 		switch a := a.(type) {
 		case *syntax.TNamed:
 			if isTP[a.Name] && len(a.TypeArgs) == 0 {

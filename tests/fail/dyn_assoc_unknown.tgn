@@ -1,0 +1,7 @@
+// expect: trait 'Iter' has no associated type 'Elem', so 'dyn Iter' cannot fix it
+trait Iter {
+  type Item;
+  fn next(it: &Self) -> option[Self.Item]
+}
+
+fn f(d: &dyn Iter[Elem = int]) -> int = 0

@@ -396,7 +396,11 @@ func staticParams(ps []syntax.StaticParam) string {
 		if sp.Sort == "int" {
 			parts = append(parts, sp.Name)
 		} else if len(sp.Bounds) > 0 {
-			parts = append(parts, sp.Name+": "+strings.Join(sp.Bounds, " + "))
+			bs := make([]string, len(sp.Bounds))
+			for i, b := range sp.Bounds {
+				bs[i] = b + syntax.EqsString(b, sp.Eqs, TypeString)
+			}
+			parts = append(parts, sp.Name+": "+strings.Join(bs, " + "))
 		} else {
 			parts = append(parts, sp.Name+": "+sp.Sort)
 		}
@@ -891,7 +895,11 @@ func (p *printer) typ(t syntax.TypeExpr) string {
 		name := t.Name
 		if len(t.TypeArgs) > 0 {
 			var ts []string
-			for _, a := range t.TypeArgs {
+			for i, a := range t.TypeArgs {
+				if i < len(t.ArgNames) { // dyn Iter[Item = int]
+					ts = append(ts, t.ArgNames[i]+" = "+p.typ(a))
+					continue
+				}
 				ts = append(ts, p.typ(a))
 			}
 			name += "[" + strings.Join(ts, ", ") + "]"

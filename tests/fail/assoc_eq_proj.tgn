@@ -1,0 +1,47 @@
+// expect: required by 'flat' for 'J.Item': its 'Item' is text, not int
+trait Iter {
+  type Item;
+  fn next(it: &Self) -> option[Self.Item]
+}
+
+type ctr {
+  k: int,
+}
+
+impl ctr {
+  fn ctr_new() -> ctr = ctr { k: 0 }
+}
+
+impl Iter for ctr {
+  type Item = text;
+  fn next(c: &ctr) -> option[text] = None
+}
+
+type outer {
+  k: int,
+}
+
+impl Iter for outer {
+  type Item = ctr;
+  fn next(o: &outer) -> option[ctr] = None
+}
+
+impl outer {
+  fn outer_new() -> outer = outer { k: 0 }
+}
+
+fn flat[J: Iter, J.Item: Iter[Item = int]](it: &J) -> int {
+  match next(it) {
+    Some(inner) => {
+      free(inner);
+      1
+    }
+    None => 0,
+  }
+}
+
+fn main() {
+  let o = outer_new();
+  println(flat(o));
+  free(o);
+}

@@ -373,7 +373,12 @@ func (p *parser) assocDecl() *AssocDecl {
 	name := p.ident("the name of an associated type")
 	ad := &AssocDecl{Pos: t.Pos, Name: name.Text}
 	if p.accept(":") {
-		ad.Bounds = p.boundList(name.Text)
+		var eqs []AssocEq
+		ad.Bounds, eqs = p.boundList(name.Text)
+		if len(eqs) > 0 {
+			panic(bail{diag.Errorf(eqs[0].Pos, "an associated type's bounds cannot fix '%s' ('%s[%s = ...]')", eqs[0].Name, eqs[0].Bound, eqs[0].Name).
+				Note("equality constraints go on a function's type parameters: 'fn f[I: %s[%s = int]](..)'", eqs[0].Bound, eqs[0].Name)})
+		}
 	}
 	if p.is("=") {
 		panic(bail{diag.Errorf(p.peek().Pos, "an associated type has no default: each impl binds it ('type %s = int;')", name.Text).
@@ -401,8 +406,9 @@ func (p *parser) assocBind() *AssocBind {
 }
 
 // boundList parses 'Ord + Copy + Hash' (the bounds of what).
-func (p *parser) boundList(what string) []string {
+func (p *parser) boundList(what string) ([]string, []AssocEq) {
 	var out []string
+	var eqs []AssocEq
 	for {
 		bt := p.qident("a bound (Eq, Ord, Copy, Show or a trait)")
 		for _, b := range out {
@@ -411,10 +417,40 @@ func (p *parser) boundList(what string) []string {
 			}
 		}
 		out = append(out, bt.Text)
+		eqs = append(eqs, p.boundEqs(bt)...)
 		if !p.accept("+") {
-			return out
+			return out, eqs
 		}
 	}
+}
+
+// boundEqs parses the equality constraints after a trait bound
+// ('Iter[Item = int, Key = str]'), if any.
+func (p *parser) boundEqs(bt Token) []AssocEq {
+	if !p.is("[") {
+		return nil
+	}
+	p.next()
+	var out []AssocEq
+	p.bracketed(func() {
+		for !p.is("]") {
+			nt := p.ident("the name of an associated type")
+			if !p.is("=") {
+				panic(bail{diag.Errorf(p.peek().Pos, "expected '=' after '%s' in '%s[...]'", nt.Text, bt.Text).
+					Note("a bound fixes associated types by name: '%s[%s = int]'", bt.Text, nt.Text)})
+			}
+			p.next()
+			out = append(out, AssocEq{Bound: bt.Text, Name: nt.Text, Ty: p.typ(), Pos: nt.Pos})
+			if !p.accept(",") {
+				break
+			}
+		}
+	})
+	p.expect("]")
+	if len(out) == 0 {
+		p.fail(bt, "'%s[]' fixes nothing; write '%s' or '%s[Item = int]'", bt.Text, bt.Text, bt.Text)
+	}
+	return out
 }
 
 // projs parses the '.Name' parts after the base of an associated type
@@ -538,6 +574,11 @@ func (p *parser) typeParams() []StaticParam {
 			panic(bail{diag.Errorf(sp.Pos, "bounds on an associated type ('%s: ...') go in a function's brackets", sp.Name).
 				Note("a generic type or impl bounds its own type parameters only")})
 		}
+		if len(sp.Eqs) > 0 {
+			eq := sp.Eqs[0]
+			panic(bail{diag.Errorf(eq.Pos, "'%s[%s = ...]' fixes an associated type, which only a function's type parameters may do", eq.Bound, eq.Name).
+				Note("bound '%s' by '%s' here, and fix '%s' on the functions that use it: 'fn f[%s: %s[%s = int]](..)'", sp.Name, eq.Bound, eq.Name, sp.Name, eq.Bound, eq.Name)})
+		}
 		switch sp.Sort {
 		case "type":
 		case "int", "bool", "nat":
@@ -594,7 +635,8 @@ func (p *parser) staticParams(close, what string) []StaticParam {
 				panic(bail{diag.Errorf(p.peek().Pos, "expected ':' and bounds after '%s'", TypeString(pt)).
 					Note("bounds on an associated type go in the brackets: '%s: Ord + Copy'", TypeString(pt))})
 			}
-			out = append(out, StaticParam{Name: TypeString(pt), Sort: "type", Pos: pos, Bounds: p.boundList(TypeString(pt)), Proj: pt})
+			bounds, eqs := p.boundList(TypeString(pt))
+			out = append(out, StaticParam{Name: TypeString(pt), Sort: "type", Pos: pos, Bounds: bounds, Proj: pt, Eqs: eqs})
 			if !p.accept(",") {
 				break
 			}
@@ -608,7 +650,10 @@ func (p *parser) staticParams(close, what string) []StaticParam {
 				p.fail(st, "an index has sort 'int', 'bool', 'nat' or an enum type, found %s", st)
 			}
 			sp.Sort = st.Text
-			if st.Kind == Ident && BoundNames[st.Text] || p.is("+") {
+			if st.Kind == Ident && p.is("[") {
+				sp.Eqs = p.boundEqs(st) // 'I: Iter[Item = int]'
+			}
+			if st.Kind == Ident && BoundNames[st.Text] || p.is("+") || len(sp.Eqs) > 0 {
 				// A bounded type parameter: 'T: Ord + Show', 'T: Hash + Eq'.
 				// A trait alone ('T: Hash') reads as an enum sort here; the
 				// checker tells them apart.
@@ -627,6 +672,7 @@ func (p *parser) staticParams(close, what string) []StaticParam {
 						}
 					}
 					sp.Bounds = append(sp.Bounds, bt.Text)
+					sp.Eqs = append(sp.Eqs, p.boundEqs(bt)...)
 				}
 			}
 		}
@@ -1177,10 +1223,19 @@ func (p *parser) typ() TypeExpr {
 	if t.Kind == Ident && t.Text == "dyn" && p.peek().Kind == Ident {
 		// A trait object: 'dyn Shape' (dyn.go). It has no indices.
 		tr := p.next()
-		if p.is("(") || p.is("[") {
-			p.fail(p.peek(), "'dyn %s' takes no indices or type arguments: it holds a value of any type with an impl of '%s'", tr.Text, tr.Text)
+		nt := &TNamed{Pos: t.Pos, Name: DynName(tr.Text)}
+		if p.is("[") && p.peekN(1).Kind == Ident && p.peekN(2).Kind == Punct && p.peekN(2).Text == "=" {
+			// 'dyn Iter[Item = int]' fixes the trait's associated types.
+			for _, eq := range p.boundEqs(tr) {
+				nt.TypeArgs = append(nt.TypeArgs, eq.Ty)
+				nt.ArgNames = append(nt.ArgNames, eq.Name)
+			}
 		}
-		return &TNamed{Pos: t.Pos, Name: DynName(tr.Text)}
+		if p.is("(") || p.is("[") {
+			panic(bail{diag.Errorf(p.peek().Pos, "'dyn %s' takes no indices or type arguments: it holds a value of any type with an impl of '%s'", tr.Text, tr.Text).
+				Note("associated types are fixed by name: 'dyn %s[Item = int]'", tr.Text)})
+		}
+		return nt
 	}
 	if t.Kind == Ident {
 		nt := &TNamed{Pos: t.Pos, Name: t.Text}
@@ -1735,34 +1790,24 @@ func (p *parser) primary() Expr {
 	case t.Kind == Keyword && (t.Text == "true" || t.Text == "false"):
 		p.next()
 		return &BoolE{Node: Node{Pos: t.Pos}, Val: t.Text == "true"}
-	case t.Kind == Ident && t.Text == "dyn" && p.peekN(1).Kind == Ident && p.peekN(2).Kind == Punct && p.peekN(2).Text == "(":
-		// 'dyn Shape(x)' packs x into a trait object (dyn.go).
+	case t.Kind == Ident && t.Text == "dyn" && p.peekN(1).Kind == Ident && p.peekN(2).Kind == Punct && (p.peekN(2).Text == "(" || p.peekN(2).Text == "["):
+		// 'dyn Shape(x)' packs x into a trait object (dyn.go);
+		// 'dyn Iter[Item = int](x)' names the associated types too.
 		p.next()
 		tr := p.next()
-		return p.call(Token{Kind: Ident, Text: DynName(tr.Text), Pos: t.Pos})
+		name := Token{Kind: Ident, Text: DynName(tr.Text), Pos: t.Pos}
+		var sargs []StaticArg
+		if p.is("[") {
+			sargs = p.staticArgList()
+		}
+		c := p.call(name)
+		c.StaticArgs = sargs
+		return c
 	case t.Kind == Ident:
 		p.next()
 		// static arguments: f[n = e, ...](...)
 		if p.is("[") && p.peekN(1).Kind == Ident && p.peekN(2).Kind == Punct && p.peekN(2).Text == "=" {
-			p.next()
-			var sargs []StaticArg
-			p.bracketed(func() {
-				for !p.is("]") {
-					nt := p.ident("a static parameter name")
-					p.expect("=")
-					sa := StaticArg{Name: nt.Text, Pos: nt.Pos}
-					if p.isTypeStart() || p.isGenericTypeStart() {
-						sa.Ty = p.typ()
-					} else {
-						sa.Val = p.expr()
-					}
-					sargs = append(sargs, sa)
-					if !p.accept(",") {
-						break
-					}
-				}
-			})
-			p.expect("]")
+			sargs := p.staticArgList()
 			if p.startsRecLit(t) {
 				return p.recLit(t, sargs)
 			}
@@ -1946,6 +1991,30 @@ func (p *parser) closure() *ClosureE {
 	}
 	p.end(c)
 	return c
+}
+
+// staticArgList parses '[n = e, T = int, ...]' before a call.
+func (p *parser) staticArgList() []StaticArg {
+	p.expect("[")
+	var sargs []StaticArg
+	p.bracketed(func() {
+		for !p.is("]") {
+			nt := p.ident("a static parameter name")
+			p.expect("=")
+			sa := StaticArg{Name: nt.Text, Pos: nt.Pos}
+			if p.isTypeStart() || p.isGenericTypeStart() {
+				sa.Ty = p.typ()
+			} else {
+				sa.Val = p.expr()
+			}
+			sargs = append(sargs, sa)
+			if !p.accept(",") {
+				break
+			}
+		}
+	})
+	p.expect("]")
+	return sargs
 }
 
 func (p *parser) call(name Token) *CallE {

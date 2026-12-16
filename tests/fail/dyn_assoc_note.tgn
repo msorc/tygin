@@ -1,0 +1,9 @@
+// expect: must say what 'Item' is (line 3): 'dyn Iter[Item = ...]'
+trait Iter {
+  type Item;
+  fn next(it: &Self) -> option[Self.Item]
+}
+
+fn drop_all(a: arr(dyn Iter)) {
+  free(a);
+}

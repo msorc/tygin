@@ -410,7 +410,7 @@ func (g *gen) surfRT(t syntax.TypeExpr) *syntax.RType {
 		if g.handles[t.Name] {
 			return &syntax.RType{Kind: syntax.RHandle, Name: t.Name}
 		}
-		if tr, ok := syntax.DynTrait(t.Name); ok {
+		if tr, ok := syntax.DynKey(t.Name); ok {
 			return &syntax.RType{Kind: syntax.RDyn, Name: tr}
 		}
 		if (t.Name == "sender" || t.Name == "receiver" || t.Name == "task") && len(t.TypeArgs) == 1 {

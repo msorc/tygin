@@ -558,8 +558,7 @@ func (c *checker) arrElemOf(t syntax.TypeExpr) Elem {
 	if n, ok := t.(*syntax.TNamed); ok && syntax.IsDyn(n.Name) {
 		// A trait object is a linear element, like a linear enum: arrays of
 		// them are built with arr_empty and arr_push.
-		c.dynDef(n.Name, n.Pos)
-		return Elem{Kind: syntax.REnum, Name: n.Name}
+		return Elem{Kind: syntax.REnum, Name: c.dynType(c.resolveType(n).(*syntax.TNamed))}
 	}
 	if n, ok := t.(*syntax.TNamed); ok {
 		ed, isEnum := c.enums.get(n.Name)

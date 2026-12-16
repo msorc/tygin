@@ -609,6 +609,7 @@ func (fs *fstate) genericCall(e *syntax.CallE, g *generic, argTy func(i int, bor
 		}
 	}
 	fs.widthsFromResult(d, tys, isTP, given, targs, want)
+	fs.c.eqInfer(d, isTP, targs) // assoc.go: T from 'I: Iter[Item = T]'
 	var list []syntax.TypeExpr
 	var missing []string
 	for _, tp := range d.TypeParams {
@@ -644,8 +645,8 @@ func (fs *fstate) genericCall(e *syntax.CallE, g *generic, argTy func(i int, bor
 	}
 	sig := fs.c.instantiate(g, list, e.Pos, fs.sig)
 	e.CName = sig.Decl.CName
-	if tr, ok := dynTrait(list[0]); ok && d.Trait != "" {
-		fs.dynCall(e, d, tr) // dyn.go: through the object's table
+	if _, ok := dynTrait(list[0]); ok && d.Trait != "" {
+		fs.dynCall(e, d, list[0].(*syntax.TNamed).Name) // dyn.go: through the object's table
 	}
 	return sig, tys
 }

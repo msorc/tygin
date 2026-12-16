@@ -1,0 +1,7 @@
+// expect: may not hold
+trait Sink {
+  type Item;
+  fn put(s: &Self, x: Self.Item) -> int requires x > 0
+}
+
+fn feed(s: &dyn Sink[Item = int]) -> int = put(s, 0)

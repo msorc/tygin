@@ -1,0 +1,7 @@
+// expect: trait 'Iter' has no associated type 'Elem', so 'I' cannot fix it
+trait Iter {
+  type Item;
+  fn next(it: &Self) -> option[Self.Item]
+}
+
+fn total[I: Iter[Elem = int]](it: &I) -> int = 0

@@ -833,7 +833,10 @@ the file's line). See
   Iter).Item` if two bounds declare it) and bounds it in the brackets:
   `fn sum[I: Iter, I.Item: Add + Copy](it: &I) -> I.Item`. Without
   `Copy` an `I.Item` is linear in the generic (free it); each instance
-  sees the impl's type.
+  sees the impl's type. Fix it in the bound to use it as that type in
+  the body: `fn total[I: Iter[Item = int]](it: &I) -> int` adds items
+  with `+` (each call checks the impl binds `int`; `[T: type, I:
+  Iter[Item = T]]` infers `T`); only on a function's type parameters.
   `impl[T: Hash] Hash for option[T] { ... }`
   is a generic impl for every instance (impls may not overlap; the
   library already has this one, so option keys hash). Generic types take
@@ -845,7 +848,9 @@ the file's line). See
   arr_empty[T = dyn Shape](k);` and `a = arr_push(a, dyn Shape(x));`
   (`area(a[i])` borrows in place, `replace` swaps one out). The
   trait must be object safe (each method takes `Self` once, first, and
-  no `requires` names it: no static methods or associated types). See
+  no `requires` names it: no static methods; associated types only
+  fixed in the type: `dyn Iter[Item = int]`, packed by `dyn Iter(c)`
+  (fixed from `c`'s impl) or `dyn Iter[Item = int](c)`). See
   [references/syntax.md](references/syntax.md#traits).
 - Contents are tracked for `int`, `bool`, `float`, `f32`, extern struct (`a[k].x`) and *simple enum* arrays
   (`enum Color { Red, Green }`: no payloads; contents are the tags, so

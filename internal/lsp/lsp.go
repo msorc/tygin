@@ -753,7 +753,11 @@ func param(res *load.Result, info *check.Info, name string, at diag.Pos) (string
 				if sp.Sort == "type" {
 					sort := "type"
 					if len(sp.Bounds) > 0 {
-						sort = strings.Join(sp.Bounds, " + ")
+						var bs []string
+						for _, b := range sp.Bounds {
+							bs = append(bs, b+syntax.EqsString(b, sp.Eqs, format.TypeString))
+						}
+						sort = strings.Join(bs, " + ")
 					}
 					return "type parameter " + sp.Name + ": " + sort, sp.Pos, true
 				}

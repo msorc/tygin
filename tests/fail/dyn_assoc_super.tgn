@@ -1,0 +1,11 @@
+// expect: its associated type 'Item' (from supertrait 'Iter') depends on the packed type
+trait Iter {
+  type Item;
+  fn next(it: &Self) -> option[Self.Item]
+}
+
+trait Sized: Iter {
+  fn size(it: &Self) -> int
+}
+
+fn size_of(d: &dyn Sized) -> int = size(d)

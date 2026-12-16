@@ -1,0 +1,10 @@
+// expect: an associated type's bounds cannot fix 'Item'
+trait Iter {
+  type Item;
+  fn next(it: &Self) -> option[Self.Item]
+}
+
+trait Nested {
+  type Inner: Iter[Item = int];
+  fn inner(n: &Self) -> Self.Inner
+}

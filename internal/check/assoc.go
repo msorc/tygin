@@ -285,8 +285,13 @@ func (c *checker) project(p *syntax.TProj, depth int) syntax.TypeExpr {
 		if def, ok := c.enums.get(bn.Name); ok && def.Arch != nil {
 			return c.projArch(bn.Name, def.Arch, p)
 		}
-		if syntax.IsDyn(bn.Name) {
-			errf(p.Pos, "a trait object has no associated types: '%s' is not known for a 'dyn' value", syntax.TypeString(p))
+		if syntax.IsDyn(bn.Name) { // dyn.go: 'dyn Iter[Item = int]' fixes them
+			if def, ok := c.enums.get(bn.Name); ok {
+				if t, ok := def.DynFixed[p.Name]; ok && t != nil {
+					return repos(syntax.CloneType(t), p.Pos)
+				}
+			}
+			errf(p.Pos, "'%s' has no associated type '%s'", archDisplay(bn.Name), p.Name)
 		}
 	}
 	traits := []string{p.Trait}
@@ -397,6 +402,9 @@ func (c *checker) projArch(baseName string, a *archInfo, p *syntax.TProj) syntax
 			errf(p.Pos, "type parameter '%s' has no associated type '%s' from trait '%s'", a.param, p.Name, tr)
 		}
 	}
+	if t := c.archEq(a, tr, p); t != nil {
+		return t
+	}
 	param := a.param + "." + p.Name
 	if len(traits) > 1 {
 		param = "(" + a.param + " as " + tr + ")." + p.Name
@@ -425,10 +433,142 @@ func (c *checker) projArch(baseName string, a *archInfo, p *syntax.TProj) syntax
 		Decl:   &syntax.EnumDecl{Pos: pos, Name: name},
 		Name:   name,
 		Linear: !k.copy,
-		Arch:   &archInfo{param: param, fn: a.fn, bounds: bounds, caps: k, pos: pos},
+		Arch:   &archInfo{param: param, fn: a.fn, bounds: bounds, caps: k, pos: pos, sub: a.sub},
+	}
+	if more, ok := a.proj[tr+"."+p.Name]; ok {
+		def.Arch.eqs = more.Eqs // '[I: Iter, I.Item: Iter[Item = int]]'
 	}
 	c.enums.putNew(name, def)
 	return &syntax.TNamed{Pos: p.Pos, Name: name}
+}
+
+// eqTrait is the trait that declares the associated type an equality
+// constraint fixes: its bound or a supertrait ("" if none does).
+func (c *checker) eqTrait(eq syntax.AssocEq) string {
+	if eq.Trait != "" {
+		return eq.Trait
+	}
+	for _, t := range c.boundClosure([]string{eq.Bound}) {
+		if c.assocOf(t, eq.Name) != nil {
+			return t
+		}
+	}
+	return ""
+}
+
+// archEq is what the archetype a's equality constraints fix the
+// projection p (of trait tr) to, resolved, or nil when they leave it
+// open.
+func (c *checker) archEq(a *archInfo, tr string, p *syntax.TProj) syntax.TypeExpr {
+	for _, eq := range a.eqs {
+		if eq.Name != p.Name || c.eqTrait(eq) != tr {
+			continue
+		}
+		t := syntax.SubstType(eq.Ty, a.sub, c.resolver(1))
+		return repos(c.explicitTypeArg(syntax.StaticArg{Ty: t, Pos: p.Pos}), p.Pos)
+	}
+	return nil
+}
+
+// eqText spells the bound an equality constraint belongs to with all of
+// its constraints: 'Iter[Item = int]'.
+func eqText(bound string, eqs []syntax.AssocEq) string {
+	return bound + syntax.EqsString(bound, eqs, format.TypeString)
+}
+
+// checkEqs checks, at a call of d with type arguments targs, that each
+// equality constraint holds: the impl's binding is the given type.
+func (c *checker) checkEqs(d *syntax.FnDecl, targs []syntax.TypeExpr, pos diag.Pos) {
+	var sub map[string]syntax.TypeExpr
+	for i, tp := range d.TypeParams {
+		if len(tp.Eqs) == 0 || i >= len(targs) {
+			continue
+		}
+		if sub == nil {
+			sub = map[string]syntax.TypeExpr{}
+			for j, tq := range d.TypeParams {
+				if j < len(targs) {
+					sub[tq.Name] = targs[j]
+				}
+			}
+		}
+		c.checkEqsOf(d, tp.Name, tp.Eqs, targs[i], sub, pos, tp.Pos)
+	}
+}
+
+// checkEqsOf checks the equality constraints eqs of what (a type
+// parameter or a projection), which stands for t at this call.
+func (c *checker) checkEqsOf(d *syntax.FnDecl, what string, eqs []syntax.AssocEq, t syntax.TypeExpr, sub map[string]syntax.TypeExpr, pos, declPos diag.Pos) {
+	for _, eq := range eqs {
+		tr := c.eqTrait(eq)
+		if tr == "" {
+			continue // checkProjections reports it
+		}
+		got := c.project(&syntax.TProj{Pos: pos, Base: t, Trait: tr, Name: eq.Name}, 0)
+		want := c.explicitTypeArg(syntax.StaticArg{Ty: syntax.SubstType(eq.Ty, sub, c.resolver(1)), Pos: pos})
+		if sameTypeArg(got, want) {
+			continue
+		}
+		name := archDisplay(syntax.TypeString(t))
+		err := diag.Errorf(pos, "type '%s' does not satisfy '%s' required by '%s' for '%s': its '%s' is %s, not %s", name, eqText(eq.Bound, eqs), d.Name, what, eq.Name,
+			archDisplay(syntax.TypeString(got)), archDisplay(syntax.TypeString(want))).
+			Note("'%s' declares [%s: %s] at %s", d.Name, what, eqText(eq.Bound, eqs), lineRef(pos, declPos))
+		if a := c.archOfType(t); a != nil {
+			err = err.Note("'%s' declares [%s]; fix '%s' there: '%s[%s = %s]'", a.fn, boundsText(a.param, a.bounds), eq.Name, eq.Bound, eq.Name, archDisplay(syntax.TypeString(want)))
+		} else {
+			err = err.Note("%s = %s, whose '%s' impl has 'type %s = %s'", what, name, tr, eq.Name, archDisplay(syntax.TypeString(got)))
+		}
+		throw(err)
+	}
+}
+
+// archOfType is the archetype info of the type argument t, if it is one.
+func (c *checker) archOfType(t syntax.TypeExpr) *archInfo {
+	if n, ok := t.(*syntax.TNamed); ok {
+		if def, ok := c.enums.get(n.Name); ok {
+			return def.Arch
+		}
+	}
+	return nil
+}
+
+// eqInfer binds type parameters of d that only an equality constraint
+// mentions ('fn first[T: type, I: Iter[Item = T]](it: &I) -> option[T]'):
+// once I is known, T is what its Item is.
+func (c *checker) eqInfer(d *syntax.FnDecl, isTP map[string]bool, targs map[string]syntax.TypeExpr) {
+	for changed := true; changed; {
+		changed = false
+		for _, tp := range d.TypeParams {
+			base, ok := targs[tp.Name]
+			if !ok {
+				continue
+			}
+			for _, eq := range tp.Eqs {
+				vars := map[string]bool{}
+				syntax.MapTypes(eq.Ty, func(x syntax.TypeExpr) syntax.TypeExpr {
+					if n, ok := x.(*syntax.TNamed); ok && isTP[n.Name] && targs[n.Name] == nil && len(n.TypeArgs) == 0 {
+						vars[n.Name] = true
+					}
+					return x
+				})
+				tr := c.eqTrait(eq)
+				if len(vars) == 0 || tr == "" {
+					continue
+				}
+				got := c.project(&syntax.TProj{Pos: eq.Pos, Base: base, Trait: tr, Name: eq.Name}, 0)
+				sub := map[string]syntax.TypeExpr{}
+				if !c.matchPat(eq.Ty, got, vars, sub) {
+					continue // checkEqs reports it
+				}
+				for n, t := range sub {
+					if targs[n] == nil {
+						targs[n] = t
+						changed = true
+					}
+				}
+			}
+		}
+	}
 }
 
 // checkAssocBounds checks, at a call of d with type arguments targs, the
@@ -465,6 +605,15 @@ func (c *checker) checkAssocBounds(d *syntax.FnDecl, targs []syntax.TypeExpr, po
 			}
 			throw(err)
 		}
+		if len(sp.Eqs) > 0 {
+			sub := map[string]syntax.TypeExpr{}
+			for j, tq := range d.TypeParams {
+				if j < len(targs) {
+					sub[tq.Name] = targs[j]
+				}
+			}
+			c.checkEqsOf(d, sp.Name, sp.Eqs, t, sub, pos, sp.Pos)
+		}
 	}
 }
 
@@ -498,6 +647,12 @@ func (c *checker) checkProjections(prog *syntax.Program, guard func(func())) {
 			c.projSargs(d, s)
 			for _, sp := range d.AssocBounds {
 				c.projBound(d, sp, s)
+			}
+			for _, tp := range d.TypeParams {
+				c.checkEqDecls(d, tp, s)
+			}
+			for _, sp := range d.AssocBounds {
+				c.checkEqDecls(d, sp, s)
 			}
 			syntax.VisitTypes(d, func(t syntax.TypeExpr) {
 				if p, ok := t.(*syntax.TProj); ok {
@@ -557,6 +712,50 @@ func (c *checker) checkProjections(prog *syntax.Program, guard func(func())) {
 			s.params[tp.Name] = tp.Bounds
 		}
 		guard(func() { visitProj(ab.Ty, func(p *syntax.TProj) { c.checkProj(p, s) }) })
+	}
+}
+
+// checkEqDecls checks the equality constraints written with the bounds
+// of sp ('I: Iter[Item = int]'): each fixes an associated type of its
+// trait (or a supertrait), once, to a type whose projections are in
+// scope.
+func (c *checker) checkEqDecls(d *syntax.FnDecl, sp syntax.StaticParam, s *projScope) {
+	if len(sp.Eqs) == 0 {
+		return
+	}
+	if d.Kind != syntax.KFn {
+		errf(sp.Eqs[0].Pos, "equality constraints on associated types go on a function's type parameters, not a %s's", d.Kind)
+	}
+	seen := map[string]diag.Pos{}
+	for _, eq := range sp.Eqs {
+		if !c.isTrait(eq.Bound) {
+			throw(diag.Errorf(eq.Pos, "'%s[%s = ...]': '%s' is not a trait, so it has no associated type to fix", eq.Bound, eq.Name, eq.Bound).
+				Note("only a trait's associated types ('type %s;' in a trait) can be fixed in a bound", eq.Name))
+		}
+		tr := c.eqTrait(eq)
+		if tr == "" {
+			var names []string
+			for _, t := range c.boundClosure([]string{eq.Bound}) {
+				if def := c.traits[t]; def != nil {
+					for _, ad := range def.decl.Assoc {
+						names = append(names, "'"+ad.Name+"'")
+					}
+				}
+			}
+			has := "none"
+			if len(names) > 0 {
+				has = strings.Join(names, ", ")
+			}
+			throw(diag.Errorf(eq.Pos, "trait '%s' has no associated type '%s', so '%s' cannot fix it", eq.Bound, eq.Name, sp.Name).
+				Note("trait '%s' (with its supertraits) declares %s", eq.Bound, has))
+		}
+		key := tr + "." + eq.Name
+		if prev, ok := seen[key]; ok {
+			throw(diag.Errorf(eq.Pos, "'%s' of '%s' is fixed twice for '%s'", eq.Name, tr, sp.Name).
+				Note("first at %s", lineRef(eq.Pos, prev)))
+		}
+		seen[key] = eq.Pos
+		visitProj(eq.Ty, func(p *syntax.TProj) { c.checkProj(p, s) })
 	}
 }
 

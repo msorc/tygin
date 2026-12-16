@@ -1,0 +1,23 @@
+// expect: cannot pack 'ctr' into 'dyn Iter[Item = int]' with 'Item = int': its impl of 'Iter' has 'type Item = text'
+trait Iter {
+  type Item;
+  fn next(it: &Self) -> option[Self.Item]
+}
+
+type ctr {
+  k: int,
+}
+
+impl ctr {
+  fn ctr_new() -> ctr = ctr { k: 0 }
+}
+
+impl Iter for ctr {
+  type Item = text;
+  fn next(c: &ctr) -> option[text] = None
+}
+
+fn main() {
+  let d = dyn Iter[Item = int](ctr_new());
+  free(d);
+}

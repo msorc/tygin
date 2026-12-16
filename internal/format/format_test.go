@@ -392,3 +392,34 @@ fn f[I: Iter, I.Item: Ord + Copy, (I as Iter).Key: Show](it: &I) -> arr(I.Item.K
 		t.Errorf("instance types: %s", got)
 	}
 }
+
+// Equality constraints and trait objects that fix associated types
+// print as written and survive cloning.
+func TestFormatAssocEq(t *testing.T) {
+	src := `fn f[T: Copy, I: Iter[Item = vec[T]] + Show, J: Iter, J.Item: Table[Key = int, Value = T]](it: &I, d: &dyn Iter[Item = T]) -> int {
+  let e = dyn Iter[Item = int](3);
+  0
+}
+`
+	prog, perr := syntax.Parse(src)
+	if perr != nil {
+		t.Fatal(perr)
+	}
+	roundTrip(t, "assoc_eq", prog)
+	out := format.Program(prog)
+	for _, want := range []string{"fn f[T: Copy, I: Iter[Item = vec[T]] + Show, J: Iter, J.Item: Table[Key = int, Value = T]](it: &I, d: &dyn Iter[Item = T])",
+		"dyn Iter[Item = int](3)"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("formatted output lacks %q:\n%s", want, out)
+		}
+	}
+	d := prog.Decls[0]
+	inst := syntax.Instantiate(d, map[string]syntax.TypeExpr{"T": &syntax.TInt{}})
+	if got := syntax.TypeString(inst.Params[1].Ty); got != "&dyn Iter[Item = int]" {
+		t.Errorf("instance type: %s", got)
+	}
+	ps := syntax.CloneParams(d.TypeParams)
+	if got := syntax.EqsString("Iter", ps[1].Eqs, syntax.TypeString); got != "[Item = vec[T]]" {
+		t.Errorf("cloned constraints: %s", got)
+	}
+}

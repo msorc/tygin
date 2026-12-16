@@ -1,0 +1,7 @@
+// expect: 'Item' of a trait object is fixed like a type argument
+trait Iter {
+  type Item;
+  fn next(it: &Self) -> option[Self.Item]
+}
+
+fn f(d: &dyn Iter[Item = int(3)]) -> int = 0

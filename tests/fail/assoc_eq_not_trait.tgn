@@ -1,0 +1,2 @@
+// expect: 'Copy[Item = ...]': 'Copy' is not a trait
+fn f[T: Copy[Item = int]](x: T) -> T = x

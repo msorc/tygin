@@ -22,8 +22,8 @@ source ─▶ load   (parse the file and its imports, merge into one program)
 | | `genspec.go` | Generic spec fns, lemmas and axioms: type arguments from the sorts of the arguments, one instance per sort |
 | | `bounds.go` | Bounds on type parameters: checks at the call, and the archetype instance that checks a bounded generic once |
 | | `traits.go` | Traits: method templates `m[Self: Tr]`, impls (renamed `m[T]`, one per trait and type), the check that an impl refines the trait's contract, static dispatch at calls, bounds on generic types |
-| | `assoc.go` | Associated types: impls' bindings (collected before types are elaborated, validated after), the syntactic check of projections (`T.Item`, `(T as Tr).Item`) and their bounds, resolution at substitution time (`project`: an impl's binding, or a shared projection archetype `I.Item@f`), projection bounds at calls |
-| | `dyn.go` | Trait objects (`dyn Tr`): an opaque linear enum per trait, object safety, packing (`dyn Tr(x)`), method tables, calls that go through a table |
+| | `assoc.go` | Associated types: impls' bindings (collected before types are elaborated, validated after), the syntactic check of projections (`T.Item`, `(T as Tr).Item`) and their bounds, resolution at substitution time (`project`: an impl's binding, or a shared projection archetype `I.Item@f`), projection bounds and equality constraints (`I: Iter[Item = int]`) at calls |
+| | `dyn.go` | Trait objects (`dyn Tr`, `dyn Tr[Item = int]`): an opaque linear enum per trait and fixed associated types, object safety, packing (`dyn Tr(x)`), method tables, calls that go through a table |
 | | `operators.go` | Operators on extern structs: the `operator` lines, the function for the operands' types, generic functions matched at the use, the call an operator stands for (`BinE.Call`), and the recursion an operator would hide |
 | | `real.go` | `real(x)` and the proof-only type `real`: exact values of ints and floats, their operators and errors (the terms are in `internal/static/real.go`) |
 | | `fieldpaths.go` | Which fields of a `&` record a function may write, so that a caller keeps the others |
@@ -111,13 +111,20 @@ source ─▶ load   (parse the file and its imports, merge into one program)
   arguments (`c.inst`, generic type instances) resolves the projections
   whose base it substituted: a concrete base by its impl's binding, an
   archetype by one more archetype named from it (`I.Item@f`, one per
-  base, trait and name). So instances hold no projections, and a
-  bounded generic's own check treats `I.Item` like a bounded `T`.
+  base, trait and name), unless an equality constraint (`I: Iter[Item
+  = int]`, `archInfo.eqs`) fixes it to a type; `checkEqs` checks the
+  constraints at calls and `eqInfer` binds type parameters only they
+  name. So instances hold no projections, and a bounded generic's own
+  check treats `I.Item` like a bounded `T`.
 - **Trait objects** (`dyn.go`): `dyn Tr` is an opaque linear enum
   without variants, like an archetype; a method call on one
   instantiates the body-less template (the trait's contract) and is
   marked for the code generator, which calls through the object's table
-  (`cgen/dyn.go`: a box plus a table of thunks per trait and type).
+  (`cgen/dyn.go`: a box plus a table of thunks per trait and type). A
+  trait with associated types gets one such type per set of fixed
+  types, named canonically (`dyn Iter[Item = int]`, `EnumDef.DynFixed`),
+  through which `project` resolves `Self.Item`; packing takes them from
+  the packed type's impl.
 - **Parallelism**: signatures are elaborated sequentially, and then bodies
   are checked on `Jobs` workers. Shared state written while checking is
   limited to the variable counter (atomic) and generic instantiation (under

@@ -1,0 +1,12 @@
+// expect: expected int, found bool
+trait Iter {
+  type Item;
+  fn next(it: &Self) -> option[Self.Item]
+}
+
+fn total[I: Iter[Item = bool]](it: &I) -> int {
+  match next(it) {
+    Some(x) => x + 1,
+    None => 0,
+  }
+}

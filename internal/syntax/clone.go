@@ -82,6 +82,20 @@ func SubstType(t TypeExpr, sub map[string]TypeExpr, proj Resolver) TypeExpr {
 	return (&cloner{sub: sub, proj: proj}).ty(t)
 }
 
+// EqsString writes a bound's equality constraints: '[Item = int]'.
+func EqsString(bound string, eqs []AssocEq, ty func(TypeExpr) string) string {
+	var parts []string
+	for _, eq := range eqs {
+		if eq.Bound == bound {
+			parts = append(parts, eq.Name+" = "+ty(eq.Ty))
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "[" + strings.Join(parts, ", ") + "]"
+}
+
 // CloneParams copies static parameters with their bounds.
 func CloneParams(sps []StaticParam) []StaticParam {
 	if sps == nil {
@@ -90,6 +104,14 @@ func CloneParams(sps []StaticParam) []StaticParam {
 	out := make([]StaticParam, len(sps))
 	for i, sp := range sps {
 		sp.Bounds = append([]string(nil), sp.Bounds...)
+		if sp.Eqs != nil {
+			eqs := make([]AssocEq, len(sp.Eqs))
+			for j, eq := range sp.Eqs {
+				eq.Ty = CloneType(eq.Ty)
+				eqs[j] = eq
+			}
+			sp.Eqs = eqs
+		}
 		if sp.Proj != nil {
 			sp.Proj = CloneType(sp.Proj).(*TProj)
 		}
@@ -214,6 +236,9 @@ func TypeString(t TypeExpr) string {
 		parts := make([]string, len(t.TypeArgs))
 		for i, a := range t.TypeArgs {
 			parts[i] = TypeString(a)
+			if i < len(t.ArgNames) {
+				parts[i] = t.ArgNames[i] + " = " + parts[i]
+			}
 		}
 		return t.Name + "[" + strings.Join(parts, ", ") + "]"
 	case *TRef:
@@ -530,7 +555,7 @@ func (c *cloner) ty(t TypeExpr) TypeExpr {
 		if r, ok := c.sub[t.Name]; ok && len(t.Args) == 0 && len(t.TypeArgs) == 0 {
 			return atPos((&cloner{}).ty(r), t.Pos)
 		}
-		n := &TNamed{Pos: t.Pos, Name: t.Name, Args: c.exprs(t.Args)}
+		n := &TNamed{Pos: t.Pos, Name: t.Name, Args: c.exprs(t.Args), ArgNames: append([]string(nil), t.ArgNames...)}
 		for _, a := range t.TypeArgs {
 			n.TypeArgs = append(n.TypeArgs, c.ty(a))
 		}

@@ -152,6 +152,11 @@ func (r *renamer) bounds(sps []StaticParam) {
 				sps[i].Bounds[j] = r.f(b, sps[i].Pos)
 			}
 		}
+		for j := range sps[i].Eqs {
+			eq := &sps[i].Eqs[j]
+			eq.Bound = r.f(eq.Bound, eq.Pos)
+			r.ty(eq.Ty)
+		}
 	}
 }
 

@@ -1,0 +1,31 @@
+// expect: type 'ctr' does not satisfy 'Iter[Item = int]' required by 'total' for 'I': its 'Item' is text, not int
+trait Iter {
+  type Item;
+  fn next(it: &Self) -> option[Self.Item]
+}
+
+type ctr {
+  k: int,
+}
+
+impl ctr {
+  fn ctr_new() -> ctr = ctr { k: 0 }
+}
+
+impl Iter for ctr {
+  type Item = text;
+  fn next(c: &ctr) -> option[text] = None
+}
+
+fn total[I: Iter[Item = int]](it: &I) -> int {
+  match next(it) {
+    Some(x) => x,
+    None => 0,
+  }
+}
+
+fn main() {
+  let c = ctr_new();
+  println(total(c));
+  free(c);
+}
