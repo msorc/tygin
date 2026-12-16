@@ -2,6 +2,7 @@ package check
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -116,6 +117,9 @@ func (c *checker) enumSym(t TyEnum) sym {
 	if def.Tagged {
 		s := sym{term: t.Idx[0], fields: fields, why: why}
 		s.payload, s.opaqueIdx = c.payloadIdx(def, t)
+		if !def.Simple {
+			s.val = t // a == b compares payloads too (valueeq.go)
+		}
 		return s
 	}
 	idx := map[string]static.Term{}
@@ -123,7 +127,7 @@ func (c *checker) enumSym(t TyEnum) sym {
 		idx[p.Display] = t.Idx[i]
 		delete(fields, p.Display) // 'l.n' is the index; 'l.Cons.n' a payload of that name
 	}
-	s := sym{other: "a " + t.Name, idx: idx, fields: fields, why: why, opaqueVal: def.Arch != nil || def.Dyn != ""}
+	s := sym{other: "a " + t.Name, idx: idx, fields: fields, why: why, opaqueVal: def.Arch != nil || def.Dyn != "", val: t}
 	s.payload, s.opaqueIdx = c.payloadIdx(def, t)
 	return s
 }
@@ -1402,7 +1406,7 @@ func (fs *fstate) explainNotes(t static.Term) []string {
 		}
 	}
 	sort.Strings(out)
-	return out
+	return slices.Compact(out) // one note per call, not per part of its result
 }
 
 func describe(e syntax.Expr) string {

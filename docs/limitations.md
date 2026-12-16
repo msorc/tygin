@@ -27,9 +27,13 @@ the work that is planned.
   field; not on payload enums, nor on records with bool, str, array or
   payload-enum fields), `str` fields cannot be compared (texts can), and
   a bare array (not a text) cannot be compared or printed whole (only
-  inside a record or enum). The checker knows nothing about the result
-  of a structural comparison, except that equal tag-indexed enums have
-  equal tags and equal texts equal lengths.
+  inside a record or enum). The checker knows a structural comparison
+  through the tracked parts only ([Records](language/records.md#structural-equality-and-order)):
+  a part no term holds (an array of records, a text field's bytes, the
+  tail of a recursive enum, an indexed enum like `reply(ok)`) leaves the
+  result partly unknown in code and makes `==` on that type an error in
+  a contract (dropped in a generic's instance). The order of two texts
+  is unknown beyond whether they are equal.
 - **`var`** ([Loops](language/loops.md)) holds scalars, arrays, linear
   enums, records, function values, tuples and channel endpoints, not
   files; a record `var` cannot borrow (no `var w = v` from
@@ -251,8 +255,9 @@ See [Records](language/records.md), [Enums](language/enums.md) and
   fresh (`a[i].id = 5; assert a[i].id == 5` is not provable; state what
   you need as an invariant of the record type), and a function that
   writes a field of a `&` record tells its callers only what its
-  `ensures` says. `==` on whole records and payload enums is not known
-  to the checker yet (a fresh bool; compare fields, or `match`).
+  `ensures` says. `==` and `<` on whole records and payload enums are
+  known through the tracked parts only (see "`==`, `<` and `print` on
+  records and enums" above).
 - A record's invariant must hold after every single write (temporarily
   breaking it needs taking the record apart in its impl). A record can
   recurse only through an enum.
@@ -325,7 +330,8 @@ See [Generics](language/generics.md), [Traits](language/traits.md) and
   specifications. A trait's contract about `Self` values binds the
   impls and concrete instances only: a bounded generic's own check
   leaves those clauses out, and an impl at a type where one cannot be
-  stated (`result == 0` for a record) is not held to it. A
+  stated (`result == 0` for a record, or `result == a` for a record
+holding an array of records) is not held to it. A
   generic impl is for a generic type applied to its parameters (no
   blanket `impl[T] Tr for T`), overlap ignores bounds (no
   specialization), and inside a generic impl's own check a call at a
@@ -620,11 +626,6 @@ See [Calling C](language/ffi.md).
   `+ - * / %` and the unary `-`; there is no `a[i]`, `<` or `==` of your
   own. They work in code, not
   in contracts, where a struct's fields are named (`r.x == a.x + b.x`).
-- `==` on records (and enums with payloads) gives a bool the checker
-  knows nothing about, also when all fields are ints: after `if a == b`
-  it does not know `a.x == b.x`, and `assert a == b` fails. Compare the
-  fields. On extern structs it is known field by field, but contracts
-  cannot say `r == a` there either; they say `same_value(r, a)`.
 - An `extern struct`'s members are trusted to match the C declaration
   (order and types); it cannot hold arrays, unions or pointers other
   than `str`, a generic one takes no index parameters, and its `str` fields carry no facts (each read is some

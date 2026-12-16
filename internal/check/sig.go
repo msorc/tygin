@@ -74,6 +74,9 @@ type sym struct {
 	// why explains, for a record or enum value, why the path of fields
 	// and payloads below it has no static meaning (untracked.go).
 	why func(e syntax.Expr, parts []string) *diag.Error
+	// val: the whole value of a record or payload enum, for '==', '<'
+	// and same_value between two of them (valueeq.go).
+	val Ty
 }
 
 // someField names a part of a record or struct that has a static value,
@@ -176,7 +179,7 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 			default:
 				err := diag.Errorf(e.Pos, "'%s' (%s) cannot appear in a static expression", e.Name, s.other)
 				if f := someField(s); f != "" {
-					err.Note("name the parts, as in '%s.%s': operators on a whole record or struct, '==' included, do not work in contracts", e.Name, f)
+					err.Note("name the parts, as in '%s.%s': in contracts a whole record or struct is only compared with another named value ('==', '!=', '<', same_value)", e.Name, f)
 				}
 				throwIf(s.opaqueVal, err)
 			}
@@ -204,6 +207,9 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 		wantSort(e.X, x, static.SBool)
 		return static.Not(x)
 	case *syntax.BinE:
+		if t, ok := convValueOp(e, look); ok {
+			return t // two whole records or enums (valueeq.go)
+		}
 		l := conv(e.L, look, implicit)
 		r := conv(e.R, look, implicit)
 		if l.Sort() == static.SReal || r.Sort() == static.SReal {
@@ -1444,7 +1450,7 @@ func (c *checker) retComp(s *Sig, d *syntax.FnDecl, name string, single bool, rt
 		return TyArr{k, n, data}
 	case *syntax.TNamed:
 		nt := c.namedType(t, look, existential, func(d string, sort static.Sort) *static.Var {
-			if c.isCStruct(t.Name) { // a field of an extern struct: r.x
+			if c.isRec(t.Name) { // a field or index of a record: r.x, not r
 				v := c.freshVar(subDisplay(display, d), sort)
 				s.RetVars = append(s.RetVars, v)
 				return v

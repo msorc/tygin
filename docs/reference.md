@@ -123,7 +123,7 @@ From loosest to tightest:
 | `==>` | implication (static expressions only) |
 | `\|\|` | or (the right side is checked knowing the left is false) |
 | `&&` | and (the right side is checked knowing the left is true) |
-| `==` `!=` `<` `<=` `>` `>=` | comparisons; `==`/`print` work structurally on records and enums ([Equality](language/enums.md#equality-and-printing)); `<` needs `Ord`; texts compare by bytes (`a == b`, `a < b`, borrowed), records with `<` field by field; after `a == b` on extern structs the fields are known equal |
+| `==` `!=` `<` `<=` `>` `>=` | comparisons; `==`/`print` work structurally on records and enums ([Equality](language/enums.md#equality-and-printing)); `<` needs `Ord`; texts compare by bytes (`a == b`, `a < b`, borrowed), records with `<` field by field; the checker knows both through the tracked parts (`if a == b` gives `a.x == b.x`; [Records](language/records.md#structural-equality-and-order)) |
 | `\|` | bitwise or (ints) |
 | `^` | bitwise exclusive or |
 | `&` | bitwise and (`x & 0xff` is exactly `x mod 256`; `0 <= x & m <= m` for `m >= 0`; identities such as `(x ^ y) ^ y == x` proved over 64 bits) |
@@ -157,8 +157,12 @@ int, bool, float or simple enum ([Collections](language/collections.md#the-value
 `+ - *` and comparisons that never round
 ([Exact values](language/floats.md#exact-values-real)).
 `same_value(a, b)` is `a == b`, and for floats also true when both are NaN
-([Float arrays](language/floats.md#float-arrays)); on extern structs it
-compares every field so.
+([Float arrays](language/floats.md#float-arrays)); on two whole records
+or enums it compares every tracked part so. `a == b`, `a != b` and `a <
+b` (`<=`, `>`, `>=`) between two whole records or enums named in a
+contract (a name, a field path, `old(..)`) are the field-by-field comparison of the run time
+([Records](language/records.md#structural-equality-and-order)); a part
+the checker does not track is an error there.
 A `spec fn`, lemma or axiom parameter `s: seq(int)` takes contents with
 their length (`len(s)`, `s[i..j]`): `sorted(a[lo..hi])` passes `hi - lo` along.
 

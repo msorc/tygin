@@ -1503,6 +1503,20 @@ fn main() {
   => .. }` needs no other arm). A `&` callee states what it writes in
   `ensures` (the fields it never writes are kept); elements of arrays of
   records are read fresh. See `examples/plain_fields.tgn`.
+- **`==` and `<` on whole records and enums** are known through these
+  parts: `a == b` is `a.x == b.x && a.y == b.y` (floats IEEE, so a NaN
+  field makes `a == a` false; arrays and texts by length and a `forall`
+  over tracked contents; an enum by variant, then that variant's
+  payloads), `a < b` compares field by field like the run time (`a.x <
+  b.x || a.x == b.x && a.y < b.y`). Contracts compare named values:
+  `ensures result == p`, `requires old(r) != r`, `same_value(r, old(r))`
+  (NaN equal to itself). Indices no field carries are not compared. A
+  part with no static value (an array of records, a text field's bytes,
+  the tail of a list, an indexed enum like `reply(ok)`) makes the
+  comparison an error in a contract or `assert` ("'r == a' has no
+  static value: 'r.orders' is an array of order, whose contents are not
+  tracked"); in code it only leaves the result partly unknown. See
+  `examples/structural_eq.tgn`.
 
 ```tygin
 type vec2 {
@@ -2001,8 +2015,9 @@ type tally { name: str, hits: counter }   // records and payloads may hold handl
   (`s.a.x` in a nested struct too), and a Tygin fn may write them
   through `&s`. Elements of `arr(s, n)` too:
   `ensures forall k :: 0 <= k && k < n ==> p[k].x <= wall`, `old(p)[k].x`,
-  `same_value(p[k], old(p)[k])` (whole structs; no `==` on them in
-  contracts); `p[i].x = v` and `f(p[i])` change only element `i`. Not for
+  `same_value(p[k], old(p)[k])` (whole elements; no `==` or `<` between
+  whole elements in contracts, but between named structs yes: `ensures
+  r == a`); `p[i].x = v` and `f(p[i])` change only element `i`. Not for
   structs with a `str`:
 
 ```

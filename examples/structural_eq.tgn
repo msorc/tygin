@@ -1,0 +1,181 @@
+// Structural '==', '!=' and '<' on records and enums, known to the
+// checker: 'a == b' is the conjunction of the fields' equalities (floats
+// by IEEE '==', arrays by length and elements), '<' compares field by
+// field as the generated C does, and same_value(a, b) is '==' with a NaN
+// equal to itself.
+import "std/order"
+
+type pt {
+  x: int,
+  y: int,
+}
+
+impl pt {
+  fn pt_of(x: int, y: int) -> pt
+    ensures result.x == x && result.y == y
+  = pt { x: x, y: y }
+
+  fn pt_free(p: pt) {
+    let pt { x, y } = p;
+  }
+}
+
+// The meaning of '==' and '<' on pt, stated in its fields.
+fn same(a: &pt, b: &pt) -> bool
+  ensures result == (a.x == b.x && a.y == b.y)
+= a == b
+
+fn before(a: &pt, b: &pt) -> bool
+  ensures result == (a.x < b.x || a.x == b.x && a.y < b.y)
+= a < b
+
+// A record moved in and handed back is the same value.
+fn pass(p: pt) -> pt
+  ensures result == p
+= p
+
+// A bag of ints: equal bags hold the same elements.
+type bag(n) {
+  items: arr(int, n),
+  tag: int,
+}
+
+impl bag {
+  fn bag_of(n: nat, v: int) -> bag(n)
+    ensures result.tag == 0
+    ensures forall k :: 0 <= k && k < n ==> result.items[k] == v
+  = bag { items: arr_new(n, v), tag: 0 }
+
+  fn bag_free(b: bag(n)) {
+    let bag { items, tag } = b;
+    free(items);
+  }
+}
+
+// A float field: '==' is IEEE's, so a NaN makes a value unequal to
+// itself; same_value says it is the same value.
+type reading {
+  v: float,
+  id: int,
+}
+
+impl reading {
+  fn reading_of(v: float, id: int) -> reading
+    ensures same_value(result.v, v) && result.id == id
+  = reading { v: v, id: id }
+
+  fn reading_free(r: reading) {
+    let reading { v, id } = r;
+  }
+}
+
+enum shape { Circle(r: int), Rect(w: int, h: int), Dot }
+
+fn radius(s: shape) -> int {
+  if s == Circle(3) {
+    // '==' says the variant and the payload
+    match s {
+      Circle(r) => {
+        assert r == 3;
+        r
+      }
+      Rect(w, h) => {
+        assert false;
+        0
+      }
+      Dot => {
+        assert false;
+        0
+      }
+    }
+  } else {
+    -1
+  }
+}
+
+// A trait contract about Self values: at pt, whose parts are all
+// tracked, the impl must promise 'result == a'; at shelf, whose array of
+// records is not tracked, the clause is dropped (as in a generic).
+trait Dup {
+  fn dup(a: &Self) -> Self ensures result == a
+}
+
+impl Dup for pt {
+  fn dup(a: &pt) -> pt ensures result == a = pt_of(a.x, a.y)
+}
+
+type shelf {
+  items: arr(pt),
+  size: int,
+}
+
+impl shelf {
+  fn shelf_of(size: int) -> shelf =
+    shelf { items: arr_empty[T = pt](0), size: size }
+}
+
+impl Dup for shelf {
+  fn dup(a: &shelf) -> shelf = shelf_of(a.size)
+}
+
+// An extern struct is copyable and ordered field by field: std/order
+// sorts an array of it (its contract states the order only for scalar
+// elements).
+extern struct cell {
+  row: int,
+  col: int,
+}
+
+fn earlier(a: cell, b: cell) -> bool
+  ensures result == (a.row < b.row || a.row == b.row && a.col < b.col)
+= a < b
+
+fn main() {
+  let a = pt_of(1, 2);
+  let b = pt_of(1, 2);
+  assert a == b;
+  let c = pt_of(1, 3);
+  assert a != c && a < c && !(c <= a);
+  if same(a, c) {
+    println("never");
+  }
+  let e = dup(a);
+  assert e == a;
+  pt_free(e);
+  let s = shelf_of(2);
+  let t = dup(s);
+  free(s);
+  free(t);
+  let d = pass(a);
+  assert d == b && d.y == 2;
+  pt_free(b);
+  pt_free(c);
+  pt_free(d);
+
+  let p = bag_of(3, 7);
+  let q = bag_of(3, 7);
+  assert p == q;
+  p.items[1] = 8;
+  assert p != q;
+  if p == q {
+    assert false;
+  }
+  bag_free(p);
+  bag_free(q);
+
+  let r = reading_of(nan(), 1);
+  assert same_value(r, r);
+  assert !(r == r);
+  reading_free(r);
+
+  println(radius(Circle(3)));
+
+  let cells = arr_new(3, cell { row: 0, col: 0 });
+  cells[0] = cell { row: 2, col: 1 };
+  cells[1] = cell { row: 1, col: 5 };
+  sort(cells);
+  println(cells[0].row);
+  let up = earlier(cell { row: 1, col: 9 }, cell { row: 2, col: 0 });
+  assert up;
+  free(cells);
+}

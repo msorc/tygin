@@ -1,0 +1,7 @@
+// expect: 'r == a' has no static value: 'r.orders' is an array of order, whose contents are not tracked
+type order { id: int }
+type book { orders: arr(order), owner: int }
+
+fn keep(a: book) -> (r: book)
+  ensures r == a
+= a

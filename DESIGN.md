@@ -477,6 +477,52 @@ and loops havoc only the paths they write). Elements of arrays of
 records are still read fresh, and the indices of an indexed enum or a
 record in a field written without them are still holes.
 
+**Structural equality and order** (valueeq.go). A value is its tracked
+parts, so `a == b` on records and enums is a walk over them
+(`valWalk.eq`): per field the equality of its terms, IEEE `==` for
+floats (what `tl_eq_rec_*` computes, false for NaN), for arrays and
+texts the lengths and a bounded `forall k :: 0 <= k < len ==> a[k] ==
+b[k]` (not SMT array equality: contents past the length are free in
+the model, so equal arrays built differently would differ), records
+recursively, and an enum's tag plus, under `tag == V`, V's payloads. The
+walk substitutes the owner's indices into each field's template and
+treats a term that mentions one of the template's holes as untracked:
+a hole is fresh at every read, and both operands would share the same
+template variable, which would make the conjunct trivially true. What
+cannot be expressed (an array of records, a text field's bytes, an
+index left out of a field type, the self-typed field of a recursive
+enum, a cycle of enums, an indexed enum's variant, a type parameter)
+makes the term K incomplete. In code the result is then `K && u` with
+one fresh bool u per comparison, sound because u is free; with every
+part tracked it is K, so `assert a == b` is provable and a
+counterexample shows the fields. In an `assert` or a contract the
+incomplete case is an error naming the part (the owner's choice over a
+silently weaker clause), thrown as opaque so that an instance of a
+generic drops the clause, as for other untracked contents. Phantom
+indices (no field carries them) are not compared, because the run time
+does not compare them.
+
+`<` mirrors `tl_cmp_rec_*`: each field gives `lt`, `gt` and `eq` (for a
+float `eq` is `!(a < b) && !(a > b)`, C's `c == 0`, so a NaN field
+passes the decision on), and the record's order folds them from the
+last field: `lt = lt_1 || eq_1 && (lt_2 || eq_2 && ...)`. This is
+quantifier-free, linear in the fields, and prints as the user would
+write it (`a.x < b.x || a.x == b.x && a.y < b.y`). `a <= b` is `!(a >
+b)`, so it does not give `a < b || a == b` when a float is NaN. Texts'
+order is a fresh -1/0/1 tied to their equality. In contracts both sides
+must be whole values named by a path (`valueView`: a name, record fields
+of it, `old(..)`), the type must have `Eq`/`Ord`, and the walk must be
+complete. `same_value(a, b)` on whole values is the same walk with sort
+equality for floats. Trait contracts about `Self` values (`ensures
+result == a`) now bind an impl at a record type whose parts are all
+tracked. Elements of extern struct arrays (`a[i] < a[j]`) are left out
+on purpose: tried, it made `std/order`'s `sort` prove `in_order` for
+struct elements, but it also turned std/map's clauses about struct keys
+(`m.keys[j] < k`) into obligations while the map's invariant
+(`map_sorted_keys`, over `arr(int)`) is still dropped at a struct key,
+so maps with struct keys stopped verifying. They stay as before: a
+clause comparing whole elements is dropped in an instance.
+
 Tuples are anonymous products with no invariant and no owner, so
 anything may build or take one apart. Each part keeps its own index:
 a tuple type in a parameter is elaborated part by part like separate
@@ -717,7 +763,8 @@ instance of a generic treats a clause about `T` values (opaque.go):
 at a concrete impl type the trait's signature is elaborated as the
 refinement target (`implSpecs`, marked as an instance), so the impl is
 held to the clause where the type tracks it (an int, a float) and to
-nothing where it does not (a record's `==` today); at an archetype
+nothing where it does not (a record's `==` when the record holds an
+array of records); at an archetype
 (a bounded generic's own check, a default body's check) the clause
 cannot be stated and is dropped, neither proved nor assumed; default
 copies are checked as instances of the default at the impl's type.
@@ -1979,7 +2026,8 @@ function over `T` fields would have worked at float and not at int;
 graphics APIs' C floats are `f32` members, stored as C `float` and
 never promoted. `==` on two of them is the conjunction of the fields'
 equalities (IEEE's for floats, so it is what C computes also for NaN and
--0.0), not an unknown bool as on records: every field has a value here.
+-0.0): every field has a value here. The same walk now serves every
+record (Records: structural equality).
 
 **Generic extern structs.** An instance is an ordinary extern struct, so
 the checker and cgen have nothing to learn: `genRecs` already held
@@ -2286,9 +2334,10 @@ Outside an array a struct is its fields, one term each, so a path to one
 value together from them (`wholeAt`): this is what lets a collection's
 generic contract, `same_value(o.value, v.data[i])`, hold for structs.
 
-`==` on two structs stays out of contracts. It would have to be the
-fieldwise IEEE `==` that the program computes, so false for NaN, and in a
-generic contract it would turn clauses that were dropped for a struct
+`==` on two structs named in a contract is the fieldwise IEEE `==` that
+the program computes, so false for NaN (Records: structural equality).
+On elements of struct arrays it stays out of contracts: in a generic
+contract it would turn clauses that are dropped for a struct
 (`m.keys[i] == k` for a struct key) into new obligations.
 
 **Relevance filtering** (`relevance.go`). The facts about rounding grow

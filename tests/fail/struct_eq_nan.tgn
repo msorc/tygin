@@ -1,0 +1,6 @@
+// expect: NaN is not == to itself
+type reading { v: float, id: int }
+
+fn f(a: &reading) {
+  assert a == a;
+}

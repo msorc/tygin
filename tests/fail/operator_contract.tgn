@@ -1,4 +1,4 @@
-// expect: operators on a whole record or struct, '==' included, do not work in contracts
+// expect: in contracts a whole record or struct is only compared with another named value
 extern struct p {
   x: int,
 }
@@ -8,5 +8,5 @@ fn add(a: p, b: p) -> p = p { x: a.x }
 operator + = add
 
 fn f(a: p) -> (r: p)
-  ensures r == a
+  ensures r == a + a
 = a

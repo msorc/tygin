@@ -1,0 +1,8 @@
+// expect: cannot prove: n == m
+type tok(n) { id: int }
+
+fn f(a: &tok(n), b: &tok(m)) {
+  if a == b {
+    assert a.n == b.n;
+  }
+}

@@ -1,0 +1,6 @@
+// expect: is a value of the indexed enum 'reply', whose variant is not tracked
+enum reply(ok: bool) { Fail(code: int) where !ok, Done(value: int) where ok }
+
+fn same(a: reply(p), b: reply(q)) -> bool
+  ensures result == (a == b)
+= a == b

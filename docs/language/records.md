@@ -166,8 +166,9 @@ The rules:
   'ensures' of 'renumber' says"); the fields it never writes they keep
   without one. A loop forgets the fields it writes except what its
   invariant says. Elements of arrays of records are still read fresh
-  (`a[i].id = 5; assert a[i].id == 5` fails), and `==` on whole records
-  and payload enums in code is not known yet. See
+  (`a[i].id = 5; assert a[i].id == 5` fails). `==` and `<` on whole
+  records are known through these fields
+  ([below](#structural-equality-and-order)). See
   [`examples/plain_fields.tgn`](../../examples/plain_fields.tgn).
 - **`free(r)` frees a record and everything it holds**: its arrays, the
   nodes of its enums and the records inside it, in any record.
@@ -457,6 +458,61 @@ A field that is a `str`, `unit`, file, connection or function value makes
 `==` an error naming the field (`print` accepts a `str`). Floats compare
 by IEEE `==`. The format and the rules for operands that are not names
 are in [Enums](enums.md#equality-and-printing).
+
+## Structural equality and order
+
+The checker knows what `a == b` and `a < b` compute, from the parts of
+the values it tracks: `a == b` is the conjunction of the fields'
+equalities (`a.x == b.x && a.y == b.y`), with floats compared by IEEE
+`==` (a NaN field makes `a == a` false; 0.0 equals -0.0), arrays and
+texts by their lengths and a `forall` over their elements (when their
+contents are tracked), records inside recursively, and an enum by its
+variant and that variant's payloads. `a < b` (`<=`, `>`, `>=`) compares
+field by field in declaration order, the first field where the two
+differ deciding, as the generated C does (a NaN field compares as
+neither below nor above, so the next field decides). So `if a == b`
+gives the field facts, `assert a == b` holds of two values built from
+the same fields, and contracts compare whole values:
+
+```tygin
+type pt { x: int, y: int }
+
+fn same(a: &pt, b: &pt) -> bool
+  ensures result == (a.x == b.x && a.y == b.y)
+= a == b
+
+fn before(a: &pt, b: &pt) -> bool
+  ensures result == (a.x < b.x || a.x == b.x && a.y < b.y)
+= a < b
+
+fn pass(p: pt) -> pt
+  ensures result == p
+= p
+```
+
+In a contract (`requires`, `ensures`, invariants), the two sides are
+names, field paths (`a.inner`) or `old(p)`; an element of an array of
+extern structs is compared by its fields (`a[i].x < a[j].x`), or whole
+with `same_value(a[i], b)`. So `std/order`'s `sort` sorts an array of
+extern structs (the only records with `Ord + Copy`) and keeps it a
+permutation, but its `in_order` clause, about whole elements, is
+dropped there, as for texts. `same_value(a, b)` on two whole values is
+the same comparison with floats compared as values (a NaN is the same
+value as itself). Indices no field carries (`n` in `type tok(n) { id:
+int }`) are not compared, since the run time does not compare them.
+
+Some parts have no term: the contents of an array of records, a text
+field's bytes, an index left out of a field's type (`b: box` for `type
+box(n)`), the inner node of a recursive enum (only the outer one is
+known) and the variant of an indexed enum (`reply(ok)`). In code such a
+part leaves the result partly unknown (`a == b` still implies every
+tracked field equal); in an `assert` or a contract it is an error that
+names it ("'r == a' has no static value: 'r.orders' is an array of
+order, whose contents are not tracked"), and in an instance of a
+generic the clause is dropped. Compare the parts you need instead
+(`len(a.items) == len(b.items)`), or state the fact with a spec fn. The
+order of two texts is known only as far as whether they are equal. See
+[`examples/structural_eq.tgn`](../../examples/structural_eq.tgn).
 
 ## Tuples
 

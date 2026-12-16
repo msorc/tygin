@@ -1,0 +1,6 @@
+// expect: 'l1.tail' holds another list, and only the outer node is known
+enum list { Nil, Cons(head: int, tail: list) }
+
+fn f(l1: &list, l2: &list) -> bool
+  requires l1 == l2
+= true

@@ -28,6 +28,7 @@ source ─▶ load   (parse the file and its imports, merge into one program)
 | | `real.go` | `real(x)` and the proof-only type `real`: exact values of ints and floats, their operators and errors (the terms are in `internal/static/real.go`) |
 | | `fieldpaths.go` | Which fields of a `&` record a function may write, so that a caller keeps the others |
 | | `structarr.go` | Elements of arrays of extern structs: the struct's sort, `a[k].x` in contracts, writes through an element, a whole struct in `same_value` (the solver side is `internal/static/struct.go`) |
+| | `valueeq.go` | Structural `==`, `<` and whole-value `same_value` on records and enums as terms over their tracked parts (`valWalk`), and the contract form between named values (`valueView`) |
 | | `samevalue.go` | `same_value(a, b)`, the `==` of proofs that holds for NaN, and the note that suggests it |
 | | `u64.go`, `i128.go` | The integer types with a C type of their own: conversions, operators and their range proofs, literals taking the type, wrapping |
 | | `consts.go` | Constants: evaluates every `const` (exact ints, IEEE floats) and, before anything else is checked, puts a literal in place of each use (`syntax.SubstConsts`); rejects other uses of a constant's name |

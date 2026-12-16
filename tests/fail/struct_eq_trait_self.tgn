@@ -1,0 +1,10 @@
+// expect: the trait promises result.x == a.x && result.y == a.y
+trait Dup {
+  fn dup(a: &Self) -> Self ensures result == a
+}
+
+type pt { x: int, y: int }
+
+impl Dup for pt {
+  fn dup(a: &pt) -> pt = pt { x: a.x, y: 0 }
+}

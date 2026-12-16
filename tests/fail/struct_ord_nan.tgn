@@ -1,0 +1,8 @@
+// expect: = nan
+type pt { x: float, y: int }
+
+fn f(a: &pt, b: &pt) {
+  if a <= b {
+    assert a < b || a == b;
+  }
+}

@@ -1,0 +1,8 @@
+// expect: counterexample: a.x = 
+type pt { x: int, y: int }
+
+fn f(a: &pt, b: &pt) {
+  if a == b {
+    assert a.x == b.y;
+  }
+}

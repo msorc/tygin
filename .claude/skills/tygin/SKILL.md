@@ -496,8 +496,8 @@ the file's line). See
   `extern type session drop "session_close"` is a linear handle;
   `extern struct vec2 { x: f32, y: f32 }` is a C struct by value
   (copyable; contracts name its fields: `ensures r.quot * d + r.rem == n`, `s.a.x`; `s.n = 3` works through `&s`, and callers keep what they know of fields the function never writes; generic: `extern struct point[T: type] { x: T, y: T }`, `id[T: type] { n: u32 }` for typed ids;
-  float/f32 fields carry their values like a record's; after `a == b` the
-  fields are known equal; `operator + = vec2_add` beside the struct makes
+  float/f32 fields carry their values like a record's; `a == b` is known
+  field by field, also in contracts (`ensures r == a`); `operator + = vec2_add` beside the struct makes
   `a + b` that call);
   a param `f: fn(int) -> bool` is a C callback (pass a top-level fn's
   name, no closures, no `requires`; `&h` param = C's `void *` user
@@ -716,7 +716,14 @@ the file's line). See
   j.st.code > 0` (an enum field's variant and payloads); a function
   that writes `&` record fields must `ensures` what callers need of
   them (fields it never writes are kept); elements of record arrays are
-  read fresh. Calls may write inside an element
+  read fresh. `==`, `!=`, `<` on whole records and payload enums are
+  known field by field (floats by IEEE `==`, arrays by length and
+  elements, an enum by variant and payloads): `if a == b` gives `a.x ==
+  b.x`, `ensures result == p`, `ensures result == (a.x < b.x || a.x ==
+  b.x && a.y < b.y)` for `a < b`, `same_value(r, old(r))` (NaN equal to
+  itself). A part the checker does not track (array of records, text
+  field bytes, a list's tail, an indexed enum) makes such a contract an
+  error naming it: compare the parts instead. Calls may write inside an element
   (`fill(a[i].items, 0)`). Otherwise rebuild the record in its impl.
 - `var` holds ints, bools, strs, enums, arrays, texts, lists, records,
   function values (`own fn` too), tuples and channel endpoints. A record `var` changes by `r =

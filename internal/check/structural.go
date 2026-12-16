@@ -185,6 +185,9 @@ func (fs *fstate) placeOrText(e syntax.Expr, temp bool) Ty {
 }
 
 // structEq checks '==' and '!=' on two records or enums with payloads.
+// The result is the known part K of the structural equality (valueeq.go),
+// with a fresh bool for the parts no term holds ('K && u'); in erased
+// code such a part is an error.
 func (fs *fstate) structEq(e *syntax.BinE, lt, rt Ty) Ty {
 	if hasErr(lt) || hasErr(rt) {
 		return TyBool{fs.fresh("", static.SBool)}
@@ -203,19 +206,18 @@ func (fs *fstate) structEq(e *syntax.BinE, lt, rt Ty) Ty {
 	}
 	fs.needStruct(lt, "Eq", e.Pos, "'"+e.Op+"'")
 	e.StructEq = true
-	if a, ok := lt.(TyRec); ok && fs.c.isCStruct(a.Name) {
-		res := fs.fieldsEq(a, rt.(TyRec), srcText(e.L), srcText(e.R))
-		if e.Op == "!=" {
-			return TyBool{static.Not(res)}
+	return fs.valueEqTy(e, lt, rt)
+}
+
+// valueEqTy is the bool of '==' or '!=' (e) on two values of one type.
+func (fs *fstate) valueEqTy(e *syntax.BinE, lt, rt Ty) Ty {
+	w := fs.codeWalk()
+	res := w.eq(lt, rt, nil, srcText(e.L))
+	if w.miss != "" {
+		if fs.erasedCmp() {
+			throwIf(true, w.err(e))
 		}
-		return TyBool{res}
-	}
-	res := fs.fresh("("+srcText(e)+")", static.SBool)
-	if a, ok := lt.(TyEnum); ok {
-		if def := fs.c.enums.at(a.Name); def.Tagged {
-			// equal values have equal tags
-			fs.assume(static.Implies(res, static.Eq(a.Idx[0], rt.(TyEnum).Idx[0])))
-		}
+		res = static.And(res, fs.fresh("("+srcText(e)+")", static.SBool))
 	}
 	if e.Op == "!=" {
 		return TyBool{static.Not(res)}
@@ -223,39 +225,10 @@ func (fs *fstate) structEq(e *syntax.BinE, lt, rt Ty) Ty {
 	return TyBool{res}
 }
 
-// fieldsEq is the value of 'a == b' on two extern structs: every pair of
-// fields is equal, floats as IEEE compares them (0.0 == -0.0, and a NaN
-// equals nothing), which is what the generated C does.
-func (fs *fstate) fieldsEq(a, b TyRec, an, bn string) static.Term {
-	def := fs.c.recs.at(a.Name)
-	var conj []static.Term
-	for _, fd := range def.Fields {
-		fa, fb := an+"."+fd.Name, bn+"."+fd.Name
-		x := fs.fieldTy(def.Params, a.Idx, fd, fa)
-		y := fs.fieldTy(def.Params, b.Idx, fd, fb)
-		switch x := x.(type) {
-		case TyInt:
-			conj = append(conj, static.Eq(x.Idx, y.(TyInt).Idx))
-		case TyU64:
-			conj = append(conj, static.Eq(x.Idx, y.(TyU64).Idx))
-		case TyI128:
-			conj = append(conj, static.Eq(x.Idx, y.(TyI128).Idx))
-		case TyBool:
-			conj = append(conj, static.Eq(x.Idx, y.(TyBool).Idx))
-		case TyFloat:
-			conj = append(conj, static.FBin("==", fs.fval(x, fa), fs.fval(y, fb), nil))
-		case TyRec:
-			conj = append(conj, fs.fieldsEq(x, y.(TyRec), fa, fb))
-		default:
-			conj = append(conj, fs.fresh("("+fa+" == "+fb+")", static.SBool))
-		}
-	}
-	return static.And(conj...)
-}
-
 // textCompare checks '==', '!=', '<', '<=', '>' and '>=' on two texts:
-// both are borrowed in place (placeArg), and the result is a bool the
-// checker knows little about (equal texts have equal lengths).
+// both are borrowed in place (placeArg). '==' is the lengths and the
+// bytes, where they are tracked (valueeq.go); of the order only whether
+// it is 0 is known.
 func (fs *fstate) textCompare(e *syntax.BinE, lt, rt Ty) Ty {
 	if hasErr(lt) || hasErr(rt) {
 		return TyBool{fs.fresh("", static.SBool)}
@@ -263,23 +236,26 @@ func (fs *fstate) textCompare(e *syntax.BinE, lt, rt Ty) Ty {
 	if !isText(rt) {
 		errf(e.R.Info().Pos, "cannot compare %s with %s", shape(lt), shape(rt))
 	}
-	res := fs.fresh("("+srcText(e)+")", static.SBool)
-	a, b := lt.(TyArr), rt.(TyArr)
 	switch e.Op {
 	case "==", "!=":
 		e.StructEq = true
-		fs.assume(static.Implies(res, static.Eq(a.Len, b.Len)))
+		w := fs.codeWalk()
+		res := w.eq(lt, rt, nil, srcText(e.L))
+		if w.miss != "" {
+			res = static.And(res, fs.fresh("("+srcText(e)+")", static.SBool))
+		}
 		if e.Op == "!=" {
 			return TyBool{static.Not(res)}
 		}
 		return TyBool{res}
 	}
 	e.StructOrd = true
-	return TyBool{res}
+	return TyBool{cmpOp(e.Op, fs.codeWalk().order(lt, rt, nil, srcText(e.L)))}
 }
 
 // structOrder checks '<', '<=', '>' and '>=' on two records of one type
-// whose fields all have an order: compared field by field.
+// whose fields all have an order: compared field by field, as
+// tl_cmp_rec_* does (valueeq.go).
 func (fs *fstate) structOrder(e *syntax.BinE, lt, rt Ty) Ty {
 	if hasErr(lt) || hasErr(rt) {
 		return TyBool{fs.fresh("", static.SBool)}
@@ -290,5 +266,10 @@ func (fs *fstate) structOrder(e *syntax.BinE, lt, rt Ty) Ty {
 	}
 	fs.needStruct(lt, "Ord", e.Pos, "'"+e.Op+"'")
 	e.StructOrd = true
-	return TyBool{fs.fresh("("+srcText(e)+")", static.SBool)}
+	w := fs.codeWalk()
+	o := w.order(lt, rt, nil, srcText(e.L))
+	if w.miss != "" && fs.erasedCmp() {
+		throwIf(true, w.err(e))
+	}
+	return TyBool{cmpOp(e.Op, o)}
 }

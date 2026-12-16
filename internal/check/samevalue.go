@@ -25,6 +25,9 @@ func convSameValue(e *syntax.CallE, look lookupFn, implicit implicitFn) static.T
 	if len(e.Args) != 2 {
 		errf(e.Pos, "'same_value' takes 2 arguments, got %d", len(e.Args))
 	}
+	if t, ok := convSameWhole(e, look); ok {
+		return t // two whole records or enums (valueeq.go)
+	}
 	x, y := convWhole(e.Args[0], look, implicit), convWhole(e.Args[1], look, implicit)
 	x, y = coerceTo(x, y.Sort(), look), coerceTo(y, x.Sort(), look) // boolint.go
 	if x.Sort() != y.Sort() {

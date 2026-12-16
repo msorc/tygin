@@ -670,7 +670,7 @@ func (c *checker) recSym(t TyRec) sym {
 			delete(s.fields, p.Display) // 'v.n' is the index
 		}
 	}
-	s.why = c.whyOf(t)
+	s.why, s.val = c.whyOf(t), t
 	return s
 }
 
@@ -680,7 +680,7 @@ func (c *checker) recSym(t TyRec) sym {
 // in the contract and another in the program.
 func (c *checker) recParamSym(t TyRec) sym {
 	s := c.recPartSym(t, 0)
-	s.opaqueVal, s.why, s.whole = true, c.whyOf(t), c.structIdx(t)
+	s.opaqueVal, s.why, s.whole, s.val = true, c.whyOf(t), c.structIdx(t), t
 	return s
 }
 

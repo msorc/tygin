@@ -315,8 +315,14 @@ named by a variable, a field or an array element is borrowed in place,
 not moved, and can be used afterwards. A linear value that is not a name
 (`a == make()`) would be leaked and is rejected: bind it with `let` and
 free it. A nullary variant (`l == Nil`) is fine. Statically the result
-is an unknown `bool`, except that for an enum without indices, equal
-values have equal tags.
+is known through the tracked parts: for an enum without indices, the
+tags are equal and, under each variant, its payloads are (so after `if s
+== Circle(3)` a `match` knows `r == 3`), with the same rules as records
+([Records](records.md#structural-equality-and-order)). The inner node of
+a recursive enum and the variant of an indexed enum (`reply(ok)`) are
+not tracked: in code the result is then partly unknown, and in a
+contract such a comparison is an error. The order of records is known
+the same way, field by field.
 
 `<`, `<=`, `>` and `>=` order simple enums by declaration, texts by
 their bytes (a proper prefix first: `"ab" < "abc" < "b"`) and records
