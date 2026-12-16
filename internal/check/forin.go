@@ -61,7 +61,7 @@ func (fs *fstate) forIn(s *syntax.ForS) bool {
 		return true
 	}
 	if root := rootVar(s.Iter); root == nil || !placeExpr(s.Iter) {
-		throw(diag.Errorf(s.Iter.Info().Pos, "'%s' walks an array or a list named by a variable or a field, not a computed value", what).
+		throw(diag.Errorf(s.Iter.Info().Pos, "'%s' walks an array, a list or an iterator named by a variable or a field, not a computed value", what).
 			Note("bind it first and free it after the loop: 'let a = ...; for %s in a { ... } free(a);'", s.Elem))
 	}
 	var t Ty
@@ -75,6 +75,10 @@ func (fs *fstate) forIn(s *syntax.ForS) bool {
 	if t == nil {
 		t = fs.borrowAny(syntax.CloneExpr(s.Iter))
 	}
+	if tr := fs.c.iterTrait(t); tr != "" {
+		fs.forIter(s, tr)
+		return false // now a range loop
+	}
 	if et, ok := t.(TyEnum); ok && et.Lin {
 		fs.forList(s)
 		return true
@@ -84,8 +88,9 @@ func (fs *fstate) forIn(s *syntax.ForS) bool {
 		if _, poisoned := t.(TyErr); poisoned {
 			return false
 		}
-		throw(diag.Errorf(s.Iter.Info().Pos, "'%s' walks an array, a text or a list, but this is %s", what, shape(t)).
-			Note("for a range of numbers write 'for i in lo..hi'"))
+		throw(diag.Errorf(s.Iter.Info().Pos, "'%s' walks an array, a text, a list or an iterator, but this is %s", what, shape(t)).
+			Note("for a range of numbers write 'for i in lo..hi'").
+			Note("an iterator is a value whose type has an 'impl Iter' (import \"std/iter\")"))
 	}
 	if fs.c.linElem(a.Elem) {
 		hint := "match a[i] { ... }"
@@ -250,6 +255,94 @@ func (fs *fstate) forList(s *syntax.ForS) {
 	if user := arm.Stmts[1].(*syntax.ExprS).X; user.Info().RT != nil && user.Info().RT.Kind != syntax.RUnit {
 		errf(user.Info().Pos, "a loop body must produce unit, but this one produces a value")
 	}
+}
+
+// 'for x in it' and 'for i, x in it' also walk an iterator: a value
+// whose type has an impl of a trait named Iter with the methods
+// 'left(it: &Self) -> nat' (at most this many more items) and
+// 'next(it: &Self) -> option[Self.Item]' (std/iter.tgn's, or one of the
+// same shape). Like a list, this is known only from the type, so the
+// rewrite happens here, into the counted loop
+//
+//	for i in 0..left(it) invariant I {
+//	  match next(it) { Some(x) => body, None => { break; } }
+//	}
+//
+// which then is checked (and compiled) as any range loop: it terminates
+// with no 'decreases', i < left(it) at the start holds in the body,
+// and an impl whose 'left' is too small only stops the loop early. x
+// is owned by the body, as a 'match' on next's result binds it: a
+// linear item must be used up there. it stays borrowed: the body may
+// not use it up (loopLinear) or give it a new value; it may call next
+// on it itself (the loop then sees None sooner and stops).
+//
+// Dispatch is by the type of the walked value: arrays and texts walk
+// their indices, a type with an Iter impl is an iterator, and other
+// linear enums of list shape are lists.
+
+// iterTrait is the trait that makes values of type t iterators: a
+// trait named Iter (also through 'as') with 'left' and 'next', that t
+// implements; "" if none.
+func (c *checker) iterTrait(t Ty) string {
+	if _, arr := t.(TyArr); arr {
+		return ""
+	}
+	ta, ok := typeArg(t)
+	if !ok {
+		return ""
+	}
+	for _, name := range c.traitNames() {
+		if bareMethod(name) != "Iter" {
+			continue
+		}
+		def := c.traits[name]
+		if def.methods[qualifiedMethod(name, "left")] == nil || def.methods[qualifiedMethod(name, "next")] == nil {
+			continue
+		}
+		if ok, _ := c.satisfiesTrait(ta, name); ok {
+			return name
+		}
+	}
+	return ""
+}
+
+// forIter rewrites 'for x in it' over an iterator of trait tr into the
+// counted loop above (once: Iter is nil afterwards).
+func (fs *fstate) forIter(s *syntax.ForS, tr string) {
+	what := "for " + s.Elem + " in ..."
+	pos := s.Iter.Info().Pos
+	if s.Par != nil {
+		throw(diag.Errorf(pos, "a parallel loop cannot walk an iterator: each item comes from the one call to 'next' before it").
+			Note("collect the items into an array first (iter_collect in std/iter.tgn)"))
+	}
+	if s.Rev || s.Step != nil {
+		throw(diag.Errorf(pos, "'%s' walks an iterator from its next item: 'rev' and 'step' are for ranges and arrays", what).
+			Note("collect the items into an array first, or skip items in the body"))
+	}
+	re := map[string]bool{}
+	reassignedIn(s.Body, re)
+	if root := rootVar(s.Iter); re[root.Name] {
+		throw(diag.Errorf(pos, "'%s' cannot be given a new value inside a loop over it", root.Name).
+			Note("the loop calls 'next' on the iterator '%s' held when it started; use a 'while' loop to step through another one", root.Name))
+	}
+	body := s.Body
+	if len(body.Stmts) > 0 { // take out desugarFors' array read
+		if l, ok := body.Stmts[0].(*syntax.LetS); ok && l.Name == s.Elem {
+			if _, read := l.Val.(*syntax.IndexE); read {
+				body = &syntax.BlockE{Node: body.Node, Stmts: body.Stmts[1:], Result: body.Result}
+			}
+		}
+	}
+	call := func(m string) *syntax.CallE {
+		return &syntax.CallE{Node: syntax.Node{Pos: pos}, Name: qualifiedMethod(tr, m), Args: []syntax.Expr{syntax.CloneExpr(s.Iter)}}
+	}
+	at := s.ElemPos
+	some := &syntax.MatchArm{Pos: at, Variant: "Some", Binds: []string{s.Elem}, BindPos: []diag.Pos{at}, Body: body}
+	none := &syntax.MatchArm{Pos: at, Variant: "None",
+		Body: &syntax.BlockE{Node: syntax.Node{Pos: at}, Stmts: []syntax.Stmt{&syntax.BreakS{Pos: at}}}}
+	s.Hi = call("left")
+	s.Body = &syntax.BlockE{Node: syntax.Node{Pos: body.Pos}, Result: &syntax.MatchE{Node: syntax.Node{Pos: at}, Scrut: call("next"), Arms: []*syntax.MatchArm{some, none}}}
+	s.Iter = nil
 }
 
 // hiddenIndex reports whether name is the hidden counter of 'for x in a'.

@@ -1,0 +1,171 @@
+// Iterators from std/iter and 'for x in it'.
+//
+// An iterator owns what it walks (a record holds no borrows): iter_arr
+// takes the array and arr_iter_done gives it back. 'for x in it' calls
+// next(it) up to left(it) times, so it ends without a 'decreases';
+// the body owns each item, so a linear one (a text) must be used up
+// there. Adapters wrap an iterator in a record (iter_map, iter_filter,
+// iter_take) and consumers walk what is left (iter_sum, iter_count,
+// iter_fold, iter_collect, iter_any, iter_all).
+import "std/iter"
+import "std/vec"
+import "std/map"
+import "std/set"
+
+fn square(x: int) -> int = if -1000 <= x && x <= 1000 { x * x } else { 0 }
+
+fn even(x: int) -> option[int] = if x % 2 == 0 { Some(x) } else { None }
+
+fn short(t: text) -> bool {
+  let n = len(t);
+  free(t);
+  n < 3
+}
+
+fn above_ten(x: int) -> bool = x > 10
+
+fn longer(acc: int, t: text) -> int {
+  let n = len(t);
+  free(t);
+  if acc < n { n } else { acc }
+}
+
+// A generic walk: works for every iterator whose items are ints.
+fn largest[I: Iter[Item = int]](it: &I, d: int) -> int {
+  var best = d;
+  for x in it {
+    if x > best {
+      best = x;
+    }
+  }
+  best
+}
+
+// Its own iterator: k texts "w0", "w1", ...
+type words {
+  total: nat,
+  at: nat,
+}
+
+impl words {
+  fn words_new(k: nat) -> words = words { total: k, at: 0 }
+}
+
+impl Iter for words {
+  type Item = text;
+  fn left(w: &words) -> nat {
+    let a = w.at;
+    let t = w.total;
+    if a < t { t - a } else { 0 }
+  }
+  fn next(w: &words) -> option[text] {
+    let a = w.at;
+    if a < w.total {
+      w.at = a + 1;
+      Some(f"w{a}")
+    } else {
+      None
+    }
+  }
+}
+
+fn main() {
+  // A range: the contracts of next say which int comes, so the
+  // invariant proves the sum.
+  let r = iter_range(1, 5);
+  var s = 0;
+  for i, x in r invariant r.pos == 1 + i && r.hi == 5 && s == i * (i + 1) / 2 {
+    s = s + x;
+  }
+  assert s == 10;
+  println(s);  // 10
+  free(r);
+
+  // An array, walked and given back.
+  let a = arr_new(4, 3);
+  a[1] = 8;
+  let it = iter_arr(a);
+  println(largest(it, 0));  // 8
+  let back = arr_iter_done(it);
+  println(len(back));  // 4
+  free(back);
+
+  // A slice of an array, through iter_map and iter_filter.
+  let b = arr_new(6, 0);
+  for i in 0..6 {
+    b[i] = i;
+  }
+  let evens = iter_filter_map(iter_slice(b, 1, 6), even);
+  let squares = iter_map(evens, square);
+  for x in squares {
+    println(x);  // 4, 16
+  }
+  free(squares);
+
+  // Linear items: the body owns each text.
+  let w = words_new(3);
+  for t in w {
+    println(t);  // w0, w1, w2
+    free(t);
+  }
+  free(w);
+
+  // iter_take bounds what is left: left(t) <= 2.
+  let t = iter_take(words_new(5), 2);
+  let k = left(t);
+  assert k <= 2;
+  println(iter_count(t));  // 2
+  free(t);
+
+  // A vector: copies of its elements, then the vector back.
+  var v = vec_empty[T = int]();
+  v = vec_push(v, 4);
+  v = vec_push(v, 20);
+  v = vec_push(v, 7);
+  let vi = iter_vec(v);
+  match iter_sum(vi) {
+    Some(total) => println(total),  // 31
+    None => println("too large"),
+  }
+  let v2 = vec_iter_done(vi);
+  let again = iter_vec(v2);
+  println(iter_any(again, above_ten));  // true: 20
+  free(again);
+
+  // Draining a vector of texts moves each one out.
+  var names = vec_empty[T = text]();
+  names = vec_push(names, text_of("ada"));
+  names = vec_push(names, text_of("bo"));
+  names = vec_push(names, text_of("cyril"));
+  let d = iter_drain(names);
+  let first = iter_take(d, 1);
+  let kept = iter_collect(first);
+  println(vec_len(kept));  // 1
+  free(kept);
+  free(first);
+  let ws2 = words_new(3);
+  println(iter_all(ws2, short));  // true
+  free(ws2);
+  let ws = words_new(12);
+  println(iter_fold(ws, 0, longer));  // 3: "w10"
+  free(ws);
+
+  // The keys and values of a map, and the members of a set, in order.
+  var m = map_empty[K = int, V = int]();
+  m = map_insert(m, 3, 30);
+  m = map_insert(m, 1, 10);
+  let ks = iter_map_keys(m);
+  for k in ks {
+    println(k);  // 1, 3
+  }
+  let m2 = map_keys_iter_done(ks);
+  let vs = iter_map_vals(m2);
+  println(iter_all(vs, above_ten));  // false: 10
+  free(vs);
+  var st = set_empty[T = int]();
+  st = set_add(st, 5);
+  st = set_add(st, 2);
+  let si = iter_set(st);
+  println(largest(si, -1));  // 5
+  free(si);
+}

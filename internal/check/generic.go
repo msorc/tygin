@@ -177,6 +177,12 @@ func (c *checker) elemTypeArgOf(sa syntax.StaticArg) syntax.TypeExpr {
 // explicitTypeArg reads 'T = int' or 'T = State' from a call.
 func (c *checker) explicitTypeArg(sa syntax.StaticArg) syntax.TypeExpr {
 	t := sa.Ty
+	if ix, ok := sa.Val.(*syntax.IndexE); t == nil && ok {
+		// 'T = option[U]' with U a name parses as an index expression.
+		if g := syntax.IndexAsType(ix, nil); g != nil {
+			return c.explicitTypeArg(syntax.StaticArg{Name: sa.Name, Ty: g, Pos: sa.Pos})
+		}
+	}
 	if t == nil {
 		v, ok := sa.Val.(*syntax.VarE)
 		if !ok {

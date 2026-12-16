@@ -1,0 +1,18 @@
+// expect: walks an array, a text, a list or an iterator, but this is
+// A record without an 'impl Iter' is not an iterator.
+type point {
+  x: int,
+  y: int,
+}
+
+impl point {
+  fn point_new(x: int, y: int) -> point = point { x: x, y: y }
+}
+
+fn main() {
+  let p = point_new(1, 2);
+  for c in p {
+    println(c);
+  }
+  free(p);
+}

@@ -1549,6 +1549,30 @@ borrowing `var` declared outside the loop cannot take one, so nothing
 that points into the list survives the loop; the body may not use the
 list up or reassign it (the rules for `for x in a`).
 
+`for x in it` over an *iterator* (a value whose type implements a trait
+named `Iter` with `left(&Self) -> nat` and `next(&Self) ->
+option[Self.Item]`: `std/iter`'s, or the program's own of that shape)
+is the third reading of the same syntax, also decided by type in the
+checker (`forIter`): arrays and texts walk indices, an `Iter` impl
+makes an iterator (ahead of the list shape, since an impl is the more
+specific request), other linear list-shaped enums are lists. It is
+rewritten once into the plain counted loop `for i in 0..left(it) {
+match next(it) { Some(x) => body, None => break } }` and from then on is
+an ordinary range loop for the checker and for cgen, so termination,
+`break`/`continue`, invariants over `i` and the linearity of items (the
+body owns `x` like any `match` binding) need no new rule. The bound
+`left` replaces a measure: a trait cannot state that `left` shrinks on
+each `Some` (contracts cannot call trait methods, and a Self-value
+contract relating two calls is not expressible), and does not need to,
+because a counted loop ends whatever `next` does; a `left` that is too
+small only stops the loop early, which is safe. Iterators own what they
+walk because records hold no borrows; std/iter gives the source back
+with `*_done` functions. What an iterator promises lives in its impl's
+contracts (`range_iter`'s `next` gives `Some(old(r.pos))` while
+`r.pos < r.hi`), which calls at the concrete type see, so loops over
+std iterators prove facts about their items through invariants over the
+iterator's fields.
+
 A `var` may hold an array, a list or a record; all three stay linear (a
 new value only after the old one is used up), and a loop that reassigns
 one forgets its indices, keeping the type's invariant. In invariants

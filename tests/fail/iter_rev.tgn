@@ -1,0 +1,10 @@
+// expect: walks an iterator from its next item: 'rev' and 'step' are for ranges and arrays
+import "std/iter"
+
+fn main() {
+  let r = iter_range(0, 3);
+  for x in r rev {
+    println(x);
+  }
+  free(r);
+}

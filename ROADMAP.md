@@ -13,11 +13,15 @@ or becomes a general-purpose language that also verifies.
 2. **Tooling.** Windows and
    cross-compilation.
 
-## Everyday language gaps (agreed order)
+## Follow-ups
 
-### E. Type system (design document first, then one at a time)
-
-1. std/iter and `for x in it` over iterators.
+1. `std/iter`: `iter_enumerate` and `iter_zip` (tuples are type
+   arguments now), a plain `iter_filter` and `iter_chain`.
+2. `std/order`: an O(n log n) `sort` with the same proved contract
+   (insertion sort today).
+3. Checked fns: runtime checks for conversions (`to_u8`, `to_u64`,
+   `to_int`) and fixed-width stores; argument values in a failed
+   precondition's message.
 
 Not planned, by design (see DESIGN.md): implicit drops (use `defer`),
 method lookup by receiver type, preemptive tasks, shared mutable state

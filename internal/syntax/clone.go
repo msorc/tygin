@@ -331,6 +331,13 @@ func (c *cloner) sargs(sa []StaticArg) []StaticArg {
 				continue
 			}
 		}
+		// 'g[T = option[T]]' parses its argument as an index expression.
+		if ix, ok := a.Val.(*IndexE); ok && a.Ty == nil {
+			if t := IndexAsType(ix, c.sub); t != nil {
+				out[i] = StaticArg{Name: a.Name, Ty: c.ty(t), Pos: a.Pos}
+				continue
+			}
+		}
 		out[i] = StaticArg{Name: a.Name, Val: c.expr(a.Val), Ty: c.ty(a.Ty), Pos: a.Pos}
 	}
 	return out
@@ -613,4 +620,38 @@ func (c *cloner) ret(r *Ret) *Ret {
 		n.Tys = append(n.Tys, c.ty(rt))
 	}
 	return n
+}
+
+// IndexAsType reads the expression g[U] of a static argument ('T =
+// option[U]', U a name or such an expression again) as the generic
+// type g[U], or gives nil. With tps not nil, some name inside must be
+// one of tps (a type parameter): otherwise it may be an index value.
+func IndexAsType(ix *IndexE, tps map[string]TypeExpr) TypeExpr {
+	found := tps == nil
+	var conv func(ix *IndexE) TypeExpr
+	conv = func(ix *IndexE) TypeExpr {
+		g, ok := ix.Arr.(*VarE)
+		if !ok {
+			return nil
+		}
+		var arg TypeExpr
+		switch x := ix.Idx.(type) {
+		case *VarE:
+			if _, ok := tps[x.Name]; ok {
+				found = true
+			}
+			arg = &TNamed{Pos: x.Pos, Name: x.Name}
+		case *IndexE:
+			arg = conv(x)
+		}
+		if arg == nil {
+			return nil
+		}
+		return &TNamed{Pos: g.Pos, Name: g.Name, TypeArgs: []TypeExpr{arg}}
+	}
+	t := conv(ix)
+	if t == nil || !found {
+		return nil
+	}
+	return t
 }

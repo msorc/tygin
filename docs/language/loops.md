@@ -311,8 +311,8 @@ with `len(a)` evaluated once. With `for x in a` the index is hidden
 
 - `a` is a variable or a field path (`for m in s.marks`), an int, bool,
   str, enum or float array, or a text (`x` is then a byte). A computed
-  value is an error ("walks an array or a list named by a variable or a field,
-  not a computed value": bind it, loop, free it); so are arrays of
+  value is an error ("walks an array, a list or an iterator named by a
+  variable or a field, not a computed value": bind it, loop, free it); so are arrays of
   linear enums ("cannot copy the elements of this array"; walk the
   indices and `match a[i]`, which borrows in place).
 - For int, bool and simple-enum arrays `x == a[i]` is known from the contents
@@ -392,6 +392,35 @@ fn main() {
 
 To run the iterations on every core, see [parallel
 loops](parallel.md).
+
+### Over iterators: `for x in it`
+
+`for x in it` and `for i, x in it` walk an iterator: a value whose type
+has an `impl Iter` (`import "std/iter"`, or a trait of the same shape
+named `Iter`). The loop is `for i in 0..left(it)` with `match next(it) {
+Some(x) => body, None => break }` inside, so it ends without a
+`decreases`, the body owns each item (a linear one must be used up
+there), and the iterator stays borrowed (free an owned one after the
+loop). See [Iterators](iterators.md).
+
+```tygin
+import "std/iter"
+
+fn main() {
+  let r = iter_range(0, 4);
+  var s = 0;
+  for i, x in r invariant r.pos == i && r.hi == 4 && s == i * (i - 1) / 2 {
+    s = s + x;
+  }
+  assert s == 6;
+  println(s);  // 6
+  free(r);
+}
+```
+
+Which loop a `for x in e` is depends on the type of `e`: an array or a
+text walks its indices, a type with an `Iter` impl is an iterator, and
+any other linear enum of list shape is a list.
 
 ## `break` and `continue`
 
@@ -583,7 +612,9 @@ distance left to the end (computed unsigned) is at most the step, so the
 counter never overflows. `for x in a` reads `a[i]` at the top of the
 body. `for x in l` over a list is a C `for` with a cursor pointer: a
 `switch` on the cursor's tag leaves at the empty variant, and otherwise
-binds `x`, moves the cursor to the tail and runs the body. `break` and
+binds `x`, moves the cursor to the tail and runs the body. `for x in it`
+over an iterator is the counted loop up to `left(it)` with a call of
+`next(it)` and a `switch` on its result at the top of the body. `break` and
 `continue` become `goto`s to labels after the loop and at the end of its
 body (a `match` compiles to a C `switch`, where a C `break` would mean
 something else). Invariants and measures are erased.

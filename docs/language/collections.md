@@ -6,7 +6,8 @@ ordered set, a double-ended queue, a hash map and a slot map (a store
 whose objects are named by handles). Lookups that may find nothing
 give the built-in [`option[T]`](errors.md) (`None` / `Some(value)`). Import the ones you need
 (`import "std/vec"`: the standard library, found wherever your file is) instead of hand-rolling arrays with a
-length:
+length. `std/iter` walks any of them as an [iterator](iterators.md)
+(`iter_vec`, `iter_map_keys`, `iter_set`, ...):
 
 | Module | Type | What |
 |---|---|---|

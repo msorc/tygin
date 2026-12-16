@@ -16,6 +16,7 @@ proof needs and where it comes from.
 8. [Ints until the end of input](#ints-until-the-end-of-input)
 9. [Line input into a growing buffer](#line-input-into-a-growing-buffer)
 10. [Collections: vec, map, set, deque](#collections-vec-map-set-deque)
+    and [iterators](#iterators-stditer-and-for-x-in-it)
 11. [Parsing and printing JSON](#parsing-and-printing-json)
 12. [UTF-8: code points of a text](#utf-8-code-points-of-a-text)
 13. [Geometry: vectors and matrices](#geometry-vectors-and-matrices)
@@ -836,6 +837,76 @@ fn main() {
   free(votes);
 }
 ```
+
+## Iterators: std/iter and for x in it
+
+`import "std/iter"`. An iterator owns what it walks (records hold no
+borrows): `iter_arr(a)` takes `a`, `arr_iter_done(it)` gives it back.
+`for x in it` is `for i in 0..left(it) { match next(it) { Some(x) =>
+body, None => break } }`: it always ends, the body owns `x` (free a
+linear one), and the iterator stays borrowed (free it after). Each std
+`next` states its item, so invariants over the iterator's fields prove
+things about the items.
+
+```tygin
+import "std/iter"
+import "std/vec"
+
+fn even(x: int) -> option[int] = if x % 2 == 0 { Some(x) } else { None }
+
+fn add(acc: int, x: int) -> int =
+  if 0 <= acc && acc < 1000 && 0 <= x && x < 1000 { acc + x } else { acc }
+
+// Works for every iterator of ints, std's or your own impl Iter.
+fn biggest[I: Iter[Item = int]](it: &I, d: int) -> int {
+  var best = d;
+  for x in it {
+    if x > best {
+      best = x;
+    }
+  }
+  best
+}
+
+fn main() {
+  let r = iter_range(0, 4);
+  var s = 0;
+  for i, x in r invariant r.pos == i && r.hi == 4 && s == i * (i - 1) / 2 {
+    s = s + x;  // x == i, from next's contract and the invariant
+  }
+  assert s == 6;
+  free(r);
+
+  let a = arr_new(5, 2);
+  a[3] = 9;
+  let it = iter_arr(a);
+  println(biggest(it, 0));  // 9
+  // The array back, then into an adapter, which owns what it wraps.
+  let a2 = arr_iter_done(it);
+  let evens = iter_filter_map(iter_arr(a2), even);
+  println(iter_fold(evens, 0, add));  // 2 + 2 + 2 + 2 = 8
+  free(evens);
+
+  var names = vec_empty[T = text]();
+  names = vec_push(names, text_of("ada"));
+  names = vec_push(names, text_of("bo"));
+  let d = iter_drain(names);  // moves linear elements out, in order
+  for t in d {
+    println(t);
+    free(t);  // the body owns each item
+  }
+  free(d);
+}
+```
+
+Sources: `iter_range`, `iter_arr`/`iter_slice` (`T: Copy`), `iter_vec`,
+`iter_drain` (any `T`), `iter_map_keys`, `iter_map_vals`, `iter_set`,
+each with a `*_done` to get the source back. Adapters: `iter_map(it,
+f)`, `iter_filter_map(it, f)` (`f` gives `Some(y)` to keep), `iter_take(it,
+k)`. Consumers borrow: `iter_count`, `iter_sum` (`Item = int`, `None`
+on overflow), `iter_fold`, `iter_collect` (a `vec`), `iter_any`,
+`iter_all` (predicates take items by value). No `enumerate`/`zip` (use
+`for i, x in it`), no reverse or parallel walk.
 
 ## Parsing and printing JSON
 

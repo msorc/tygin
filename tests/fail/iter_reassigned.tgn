@@ -1,0 +1,11 @@
+// expect: 'r' cannot be given a new value inside a loop over it
+import "std/iter"
+
+fn main() {
+  var r = iter_range(0, 3);
+  for x in r {
+    free(r);
+    r = iter_range(0, 1);
+  }
+  free(r);
+}

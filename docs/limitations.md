@@ -283,6 +283,11 @@ See [Loops](language/loops.md).
   goes needs a `var`); invariants name the rest of the list only through
   the counter `i`, and without a length index the loop does not prove
   termination.
+- `for x in it` over an [iterator](language/iterators.md) needs a named
+  iterator (a variable or field), walks forward only (no `rev`, `step`
+  or `parallel for`), and calls `left(it)` once: an impl whose `left`
+  is too small ends the loop early. Its invariants speak about the
+  iterator through its fields and the counter `i`.
 
 - [Parallel loops](language/parallel.md) reduce only ints, u64s, floats
   and bools with `+ * min max & | ^ && ||` (give each iteration an
@@ -420,6 +425,16 @@ See [Collections](language/collections.md),
 [Dates and times](language/time.md), [UTF-8](language/utf8.md) and
 [Geometry](language/geometry.md).
 
+- **Iterators** (`std/iter`) own what they walk (no borrowing
+  iterators: records hold no borrows; get the source back with
+  `arr_iter_done`, `vec_iter_done`, ...). Generic consumers cannot state
+  their results against `left(it)` (contracts cannot call trait
+  methods), and the trait does not say that `left` shrinks. There is no
+  `enumerate`/`zip` (tuples are not type arguments), no plain
+  `iter_filter` (an impl cannot bound `I.Item: Copy`: use
+  `iter_filter_map`) and no `iter_chain` (impls cannot fix an associated
+  type). Predicates take items by value: a `fn(&T)` type at `T = int` is
+  an error.
 - **Collections** are library code with prefixed names (`vec_push`,
   `map_insert`; no lookup by receiver type). The copying functions
   (`vec_get`, `vec_set`, `vec_new(fill)`, `map_insert`/`map_get` on

@@ -247,7 +247,18 @@ and `parse_int(t)`, or parse bytes until `read_byte()` is `-1`
   write `a` but not free or reassign it); `for x in l` / `for i, x in l`
   walk a list (an enum like `Nil | Cons(head, tail)`), borrowing it,
   with `i` the count so far (`i < n` known and no `decreases` needed when
-  the enum is `list(n)` with `n` its length); `for i in lo..hi rev` runs
+  the enum is `list(n)` with `n` its length); `for x in it` / `for i, x
+  in it` walk an iterator (a type with an `impl Iter`, `import
+  "std/iter"`: `iter_range(lo, hi)`, `iter_arr(a)`, `iter_vec(v)`,
+  `iter_drain(v)`, `iter_map_keys(m)`, `iter_set(s)`, adapters
+  `iter_map`/`iter_filter_map`/`iter_take`, consumers `iter_sum`/
+  `iter_fold`/`iter_collect`/`iter_count`/`iter_any`/`iter_all`): it is
+  `for i in 0..left(it) { match next(it) { Some(x) => body, None =>
+  break } }`, so it always ends, the body owns `x` (free a linear one),
+  `it` stays borrowed (free it after), and an iterator owns its source
+  (`arr_iter_done(it)` gives the array back; see
+  [references/patterns.md](references/patterns.md#iterators-stditer-and-for-x-in-it));
+  `for i in lo..hi rev` runs
   `hi-1` down to `lo` (invariant proved first at `i == hi - 1`; write it
   as "all above `i` done"), `step k` needs `k > 0`.
 - Heavy independent iterations over arrays: `parallel for i in 0..n owns

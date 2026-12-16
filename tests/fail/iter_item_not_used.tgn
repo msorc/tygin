@@ -1,0 +1,14 @@
+// expect: text 't' is never freed
+// The body of 'for t in it' owns each item: a linear one must be used up.
+import "std/iter"
+import "std/vec"
+
+fn main() {
+  var v = vec_empty[T = text]();
+  v = vec_push(v, text_of("a"));
+  let d = iter_drain(v);
+  for t in d {
+    println(len(t));
+  }
+  free(d);
+}

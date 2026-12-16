@@ -1,0 +1,17 @@
+// expect: 'x' of type parameter 'I.Item' is never used up
+// In a generic, an item of I.Item without 'Copy' is linear: the body must use it up.
+import "std/iter"
+
+fn count_all[I: Iter](it: &I) -> int {
+  var c = 0;
+  for x in it {
+    c = 1;
+  }
+  c
+}
+
+fn main() {
+  let r = iter_range(0, 3);
+  println(count_all(r));
+  free(r);
+}

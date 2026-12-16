@@ -56,6 +56,7 @@ reference.
 |---|---|
 | [Generics](language/generics.md) | Generic functions, enums and records by monomorphization; bounds (`T: Ord`, `Eq`, `Copy`, `Show`) |
 | [Traits](language/traits.md) | User-defined bounds: `trait Hash { fn hash(x: &Self) -> int }`, `impl Hash for point`, contracts that impls must refine, default methods, supertraits, generic impls (`impl[T: Hash] Hash for option[T]`), static dispatch, trait objects (`dyn Shape`: dynamic dispatch, mixed arrays), bounds on generic types |
+| [Iterators](language/iterators.md) | `std/iter`: the `Iter` trait (`left`, `next`, `type Item`), iterators over ranges, arrays, vectors, maps and sets, adapters (`iter_map`, `iter_filter_map`, `iter_take`) and consumers (`iter_sum`, `iter_fold`, `iter_collect`, ...); `for x in it` with termination for every iterator |
 | [Function values](language/functions.md) | `fn(int) -> bool` types, passing and storing functions, closures (`\|x\| x + k`) and what they capture, contracts in function types and what a function must fit, calls through values and fields |
 
 ### Errors

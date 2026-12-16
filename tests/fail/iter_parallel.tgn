@@ -1,0 +1,11 @@
+// expect: a parallel loop cannot walk an iterator
+import "std/iter"
+
+fn main() {
+  let r = iter_range(0, 3);
+  let a = arr_new(3, 0);
+  parallel for x in r owns a[0] {
+  }
+  free(a);
+  free(r);
+}

@@ -1,4 +1,4 @@
-// expect: walks an array or a list named by a variable or a field, not a computed value
+// expect: walks an array, a list or an iterator named by a variable or a field, not a computed value
 fn main() {
     for x in arr_new(3, 0) {
         print(x);

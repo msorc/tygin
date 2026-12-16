@@ -1,0 +1,495 @@
+// Iterators. An iterator is a value whose type has an 'impl Iter': it
+// owns its state (a record holds no borrows), 'next' gives the next
+// item and advances it in place, and 'left' bounds the items still to
+// come. 'for x in it' walks one (docs/language/iterators.md).
+
+import "vec"
+import "map"
+import "set"
+
+trait Iter {
+  type Item;
+  // At most this many more items (every iterator here says exactly).
+  fn left(it: &Self) -> nat
+  // The next item, or None once done; advances the iterator in place.
+  fn next(it: &Self) -> option[Self.Item]
+}
+
+// ---- sources ----
+
+// The ints lo, lo + 1, ..., hi - 1.
+type range_iter requires pos <= hi && hi - pos <= 0x7fff_ffff_ffff_ffff {
+  pos: int,
+  hi: int,
+}
+
+impl range_iter {
+  // iter_range(lo, hi) yields lo, lo + 1, ..., hi - 1 (nothing if hi <= lo).
+  fn iter_range(lo: int, hi: int) -> (r: range_iter)
+    requires lo <= hi ==> hi - lo <= 0x7fff_ffff_ffff_ffff
+    ensures r.hi == hi && r.pos == (if lo <= hi { lo } else { hi })
+  = if lo <= hi {
+    range_iter { pos: lo, hi: hi }
+  } else {
+    range_iter { pos: hi, hi: hi }
+  }
+}
+
+impl Iter for range_iter {
+  type Item = int;
+  fn left(r: &range_iter) -> (k: nat) ensures k == r.hi - r.pos = r.hi - r.pos
+  fn next(r: &range_iter) -> (o: option[int])
+    ensures (o != None) == (old(r.pos) < r.hi)
+    ensures o != None ==> o.value == old(r.pos) && r.pos == old(r.pos) + 1
+    ensures o == None ==> r.pos == old(r.pos)
+  {
+    let p = r.pos;
+    if p < r.hi {
+      r.pos = p + 1;
+      Some(p)
+    } else {
+      None
+    }
+  }
+}
+
+// The elements items[pos], ..., items[hi - 1] of an array it owns.
+type arr_iter[T: type](n) requires 0 <= pos && pos <= hi && hi <= n {
+  items: arr(T, n),
+  pos: int,
+  hi: int,
+}
+
+impl arr_iter {
+  // iter_arr(a) yields the elements of a in order; arr_iter_done gives a back.
+  fn iter_arr[T: type](a: arr(T, n)) -> (r: arr_iter[T](n))
+    ensures r.pos == 0 && r.hi == n
+  {
+    let k = len(a);
+    arr_iter { items: a, pos: 0, hi: k }
+  }
+
+  // iter_slice(a, lo, hi) yields a[lo], ..., a[hi - 1].
+  fn iter_slice[T: type](a: arr(T, n), lo: int, hi: int) -> (r: arr_iter[T](n))
+    requires 0 <= lo && lo <= hi && hi <= n
+    ensures r.pos == lo && r.hi == hi
+  = arr_iter { items: a, pos: lo, hi: hi }
+
+  // arr_iter_done gives the array back, whatever was walked.
+  fn arr_iter_done[T: type](it: arr_iter[T](n)) -> arr(T, n) {
+    let arr_iter { items: a, pos: _, hi: _ } = it;
+    a
+  }
+}
+
+impl[T: Copy] Iter for arr_iter[T] {
+  type Item = T;
+  fn left(it: &arr_iter[T](n)) -> (k: nat) ensures k == it.hi - it.pos =
+    it.hi - it.pos
+  fn next(it: &arr_iter[T](n)) -> (o: option[T])
+    ensures (o != None) == (old(it.pos) < it.hi)
+    ensures o != None ==> it.pos == old(it.pos) + 1 && same_value(o.value, it.items[old(it.pos)])
+    ensures o == None ==> it.pos == old(it.pos)
+  {
+    let p = it.pos;
+    if p < it.hi {
+      let x = it.items[p];
+      it.pos = p + 1;
+      Some(x)
+    } else {
+      None
+    }
+  }
+}
+
+// The elements of a vector it owns, in order (copies of them).
+type vec_iter[T: type](n, c)
+  requires 0 <= pos && pos <= n && n <= 0x1_0000_0000_0000
+{
+  src: vec[T](n, c),
+  pos: int,
+}
+
+impl vec_iter {
+  // iter_vec(v) yields the elements of v in order; vec_iter_done gives v back.
+  fn iter_vec[T: type](v: vec[T](n, c)) -> (r: vec_iter[T](n, c))
+    ensures r.pos == 0
+  = vec_iter { src: v, pos: 0 }
+
+  // vec_iter_done gives the vector back, whatever was walked.
+  fn vec_iter_done[T: type](it: vec_iter[T](n, c)) -> vec[T](n, c) {
+    let vec_iter { src: v, pos: _ } = it;
+    v
+  }
+}
+
+impl[T: Copy] Iter for vec_iter[T] {
+  type Item = T;
+  fn left(it: &vec_iter[T](n, c)) -> (k: nat) ensures k == n - it.pos =
+    vec_len(it.src) - it.pos
+  fn next(it: &vec_iter[T](n, c)) -> (o: option[T])
+    ensures (o != None) == (old(it.pos) < n)
+    ensures o != None ==> it.pos == old(it.pos) + 1 && same_value(o.value, it.src.data[old(it.pos)])
+    ensures o == None ==> it.pos == old(it.pos)
+  {
+    let p = it.pos;
+    if p < vec_len(it.src) {
+      let x = vec_get(it.src, p);
+      it.pos = p + 1;
+      Some(x)
+    } else {
+      None
+    }
+  }
+}
+
+// The elements of a vector moved out one by one, in order: any element
+// type, records and texts too. Freeing it frees the ones not taken.
+type drain_iter[T: type](n)
+  requires 0 <= pos && pos <= n && n <= 0x1_0000_0000_0000
+{
+  slots: arr(option[T], n),
+  pos: int,
+}
+
+impl drain_iter {
+  // iter_drain(v) takes v apart: each element is the item once.
+  fn iter_drain[T: type](v: vec[T](n, c)) -> (r: drain_iter[T](n))
+    ensures r.pos == 0
+  {
+    let k = vec_len(v);
+    var slots = arr_empty[T = option[T]](k + 1);
+    for i in 0..k invariant len(slots) == i {
+      let none: option[T] = None;
+      slots = arr_push(slots, none);
+    }
+    var rest = v;
+    for i in 0..k invariant rest.n == k - i && len(slots) == k {
+      let (x, r) = vec_pop(rest);
+      rest = r;
+      free(replace(slots, k - 1 - i, Some(x)));
+    }
+    free(rest);
+    drain_iter { slots: slots, pos: 0 }
+  }
+}
+
+impl[T: type] Iter for drain_iter[T] {
+  type Item = T;
+  fn left(it: &drain_iter[T](n)) -> (k: nat) ensures k == n - it.pos =
+    len(it.slots) - it.pos
+  fn next(it: &drain_iter[T](n)) -> (o: option[T])
+    ensures old(it.pos) < n ==> it.pos == old(it.pos) + 1
+    ensures old(it.pos) == n ==> it.pos == n && o == None
+  {
+    let p = it.pos;
+    if p < len(it.slots) {
+      it.pos = p + 1;
+      replace(it.slots, p, None)
+    } else {
+      None
+    }
+  }
+}
+
+// The keys of a map it owns, in increasing order.
+type map_keys_iter[K: Ord, V: type](n)
+  requires 0 <= pos && pos <= n && n <= 0x1_0000_0000_0000
+{
+  src: map[K, V](n),
+  pos: int,
+}
+
+// The values of a map it owns, in the order of their keys.
+type map_vals_iter[K: Ord, V: type](n)
+  requires 0 <= pos && pos <= n && n <= 0x1_0000_0000_0000
+{
+  src: map[K, V](n),
+  pos: int,
+}
+
+impl map_keys_iter {
+  // iter_map_keys(m) yields the keys of m in increasing order;
+  // map_keys_iter_done gives m back.
+  fn iter_map_keys[K: Ord, V: type](m: map[K, V](n)) -> (r: map_keys_iter[K, V](n))
+    ensures r.pos == 0
+  = map_keys_iter { src: m, pos: 0 }
+
+  fn map_keys_iter_done[K: Ord, V: type](it: map_keys_iter[K, V](n)) -> map[K, V](n) {
+    let map_keys_iter { src: m, pos: _ } = it;
+    m
+  }
+}
+
+impl map_vals_iter {
+  // iter_map_vals(m) yields the values of m by increasing key;
+  // map_vals_iter_done gives m back.
+  fn iter_map_vals[K: Ord, V: type](m: map[K, V](n)) -> (r: map_vals_iter[K, V](n))
+    ensures r.pos == 0
+  = map_vals_iter { src: m, pos: 0 }
+
+  fn map_vals_iter_done[K: Ord, V: type](it: map_vals_iter[K, V](n)) -> map[K, V](n) {
+    let map_vals_iter { src: m, pos: _ } = it;
+    m
+  }
+}
+
+impl[K: Ord + Copy, V: type] Iter for map_keys_iter[K, V] {
+  type Item = K;
+  fn left(it: &map_keys_iter[K, V](n)) -> (k: nat) ensures k == n - it.pos =
+    map_size(it.src) - it.pos
+  fn next(it: &map_keys_iter[K, V](n)) -> (o: option[K])
+    ensures (o != None) == (old(it.pos) < n)
+    ensures o != None ==> it.pos == old(it.pos) + 1 && same_value(o.value, it.src.keys[old(it.pos)])
+    ensures o == None ==> it.pos == old(it.pos)
+  {
+    let p = it.pos;
+    if p < map_size(it.src) {
+      let k = map_key(it.src, p);
+      it.pos = p + 1;
+      Some(k)
+    } else {
+      None
+    }
+  }
+}
+
+impl[K: Ord, V: Copy] Iter for map_vals_iter[K, V] {
+  type Item = V;
+  fn left(it: &map_vals_iter[K, V](n)) -> (k: nat) ensures k == n - it.pos =
+    map_size(it.src) - it.pos
+  fn next(it: &map_vals_iter[K, V](n)) -> (o: option[V])
+    ensures (o != None) == (old(it.pos) < n)
+    ensures o != None ==> it.pos == old(it.pos) + 1 && same_value(o.value, it.src.vals[old(it.pos)])
+    ensures o == None ==> it.pos == old(it.pos)
+  {
+    let p = it.pos;
+    if p < map_size(it.src) {
+      let v = map_val(it.src, p);
+      it.pos = p + 1;
+      Some(v)
+    } else {
+      None
+    }
+  }
+}
+
+// The members of a set it owns, in increasing order.
+type set_iter[T: Ord](n)
+  requires 0 <= pos && pos <= n && n <= 0x1_0000_0000_0000
+{
+  src: set[T](n),
+  pos: int,
+}
+
+impl set_iter {
+  // iter_set(s) yields the members of s in increasing order;
+  // set_iter_done gives s back.
+  fn iter_set[T: Ord](s: set[T](n)) -> (r: set_iter[T](n))
+    ensures r.pos == 0
+  {
+    let k = len(s.items.keys);
+    assert k >= 0 && k <= 0x1_0000_0000_0000;
+    set_iter { src: s, pos: 0 }
+  }
+
+  fn set_iter_done[T: Ord](it: set_iter[T](n)) -> set[T](n) {
+    let set_iter { src: s, pos: _ } = it;
+    s
+  }
+}
+
+impl[T: Ord + Copy] Iter for set_iter[T] {
+  type Item = T;
+  fn left(it: &set_iter[T](n)) -> (k: nat) ensures k == n - it.pos =
+    set_size(it.src) - it.pos
+  fn next(it: &set_iter[T](n)) -> (o: option[T])
+    ensures (o != None) == (old(it.pos) < n)
+    ensures o != None ==> it.pos == old(it.pos) + 1 && same_value(o.value, it.src.items.keys[old(it.pos)])
+    ensures o == None ==> it.pos == old(it.pos)
+  {
+    let p = it.pos;
+    if p < set_size(it.src) {
+      let x = set_at(it.src, p);
+      it.pos = p + 1;
+      Some(x)
+    } else {
+      None
+    }
+  }
+}
+
+// ---- adapters: each owns the iterator it wraps (free frees both) ----
+
+// f applied to each item of inner.
+type mapped[I: Iter, U: type] {
+  inner: I,
+  f: fn(I.Item) -> U,
+}
+
+impl mapped {
+  // iter_map(it, f) yields f(x) for each item x of it.
+  fn iter_map[U: type, I: Iter](it: I, f: fn(I.Item) -> U) -> mapped[I, U] =
+    mapped { inner: it, f: f }
+}
+
+impl[I: Iter, U: type] Iter for mapped[I, U] {
+  type Item = U;
+  fn left(m: &mapped[I, U]) -> nat = left(m.inner)
+  fn next(m: &mapped[I, U]) -> option[U] {
+    match next(m.inner) {
+      Some(x) => Some(m.f(x)),
+      None => None,
+    }
+  }
+}
+
+// The results Some(y) of f over the items of inner; items for which f
+// gives None are skipped. As a filter: f gives Some(x) back to keep x.
+type filter_mapped[I: Iter, U: type] {
+  inner: I,
+  f: fn(I.Item) -> option[U],
+}
+
+impl filter_mapped {
+  // iter_filter_map(it, f) yields y for each item x of it with f(x) == Some(y).
+  fn iter_filter_map[U: type, I: Iter](it: I, f: fn(I.Item) -> option[U]) -> filter_mapped[I, U] =
+    filter_mapped { inner: it, f: f }
+}
+
+impl[I: Iter, U: type] Iter for filter_mapped[I, U] {
+  type Item = U;
+  fn left(m: &filter_mapped[I, U]) -> nat = left(m.inner)
+  fn next(m: &filter_mapped[I, U]) -> option[U] {
+    var out: option[U] = None;
+    let n = left(m.inner);
+    for k in 0..n {
+      match next(m.inner) {
+        Some(x) => {
+          match m.f(x) {
+            Some(y) => {
+              free(out);
+              out = Some(y);
+              break;
+            }
+            None => {}
+          }
+        }
+        None => {
+          break;
+        }
+      }
+    }
+    out
+  }
+}
+
+// At most k more items of inner.
+type taken[I: Iter] {
+  inner: I,
+  k: nat,
+}
+
+impl taken {
+  // iter_take(it, k) yields the first k items of it (fewer if it has fewer).
+  fn iter_take[I: Iter](it: I, k: nat) -> (r: taken[I]) ensures r.k == k =
+    taken { inner: it, k: k }
+}
+
+impl[I: Iter] Iter for taken[I] {
+  type Item = I.Item;
+  fn left(t: &taken[I]) -> (r: nat) ensures r <= t.k {
+    let l = left(t.inner);
+    let k = t.k;
+    if l < k { l } else { k }
+  }
+  fn next(t: &taken[I]) -> (o: option[I.Item])
+    ensures old(t.k) == 0 ==> o == None && t.k == 0
+    ensures old(t.k) > 0 ==> t.k == old(t.k) - 1
+  {
+    let k = t.k;
+    if k == 0 {
+      None
+    } else {
+      t.k = k - 1;
+      next(t.inner)
+    }
+  }
+}
+
+// ---- consumers: each walks what is left of an iterator it borrows ----
+
+// iter_count is the number of items left; each item is dropped (freed).
+fn iter_count[I: Iter](it: &I) -> nat {
+  var c = 0;
+  for i, x in it invariant 0 <= c && c <= i {
+    free(x);
+    if c < 0x7fff_ffff_ffff_ffff {
+      c = c + 1;
+    }
+  }
+  c
+}
+
+// iter_sum adds the items; None if the sum leaves int64 (the items
+// after that point are not taken).
+fn iter_sum[I: Iter[Item = int]](it: &I) -> option[int] {
+  var s = 0;
+  var ok = true;
+  for x in it {
+    if x > 0 && s > 0x7fff_ffff_ffff_ffff - x || x < 0 && s < -0x7fff_ffff_ffff_ffff - 1 - x {
+      ok = false;
+      break;
+    }
+    s = s + x;
+  }
+  if ok { Some(s) } else { None }
+}
+
+// iter_fold gives f(...f(f(init, x0), x1)..., xk) over the items left.
+fn iter_fold[A: type, I: Iter](it: &I, init: A, f: fn(A, I.Item) -> A) -> A {
+  var acc = init;
+  for x in it {
+    acc = f(acc, x);
+  }
+  acc
+}
+
+// iter_collect moves the items left into a new vector, in order.
+fn iter_collect[I: Iter](it: &I) -> vec[I.Item] {
+  var v = vec_empty[T = I.Item]();
+  for x in it invariant v.n == len(v.data) {
+    if vec_len(v) < 0x1_0000_0000_0000 {
+      v = vec_push(v, x);
+    } else {
+      free(x);
+    }
+  }
+  v
+}
+
+// iter_any tells whether some item left has p; it stops at the first.
+// p takes each item (a linear one it must use up).
+fn iter_any[I: Iter](it: &I, p: fn(I.Item) -> bool) -> bool {
+  var found = false;
+  for x in it {
+    if p(x) {
+      found = true;
+      break;
+    }
+  }
+  found
+}
+
+// iter_all tells whether every item left has p; it stops at the first
+// that does not.
+fn iter_all[I: Iter](it: &I, p: fn(I.Item) -> bool) -> bool {
+  var all = true;
+  for x in it {
+    if !p(x) {
+      all = false;
+      break;
+    }
+  }
+  all
+}

@@ -415,7 +415,9 @@ error: the impl of 'inv' may require more than trait 'Inv' allows
 |---|---|
 | `the step of a 'for' loop must be positive, and this one may not be` | Prove `step > 0` before the loop |
 | `write 'rev' before 'step'` | `for i in lo..hi rev step 2` |
-| `'for x in ...' walks an array, a text or a list, but this is int` | Use a range `lo..hi` |
+| `'for x in ...' walks an array, a text, a list or an iterator, but this is int` | Use a range `lo..hi`; for a record, give its type an `impl Iter` ([Iterators](language/iterators.md)) |
+| `'for x in ...' walks an iterator from its next item: 'rev' and 'step' are for ranges and arrays` | Collect the items first (`iter_collect`) |
+| `a parallel loop cannot walk an iterator` | Collect the items into an array first |
 | `'for x in ...' walks a list, but tree is not shaped like one` | `for x in l` takes enums with one empty variant and one (element, rest) variant; walk others with a `var` and `match` |
 | `'x' points into 'l', which a 'for' loop borrows only while it runs, so 'p' ... cannot keep it` | Declare the borrowing `var` inside the loop, or take `l` as a `&` parameter |
 | `cannot copy the elements of this array: they are linear (slot)` | Walk the indices and borrow `a[i]` |

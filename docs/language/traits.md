@@ -397,7 +397,8 @@ A trait can leave a type to each impl: `type Item;` in the trait
 declares an *associated type*, `type Item = int;` in an impl binds it,
 and `T.Item` (`Self.Item` inside the trait) names it. An iterator
 trait says what it yields this way, while the impl is still found from
-`Self` alone:
+`Self` alone (`std/iter` has this trait with iterators, adapters and
+`for x in it`: see [Iterators](iterators.md)):
 
 ```tygin
 overflow off

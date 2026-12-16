@@ -1,0 +1,10 @@
+// expect: range_iter 'r' is never used up
+// 'for x in r' borrows the iterator: it must still be freed after the loop.
+import "std/iter"
+
+fn main() {
+  let r = iter_range(0, 3);
+  for x in r {
+    println(x);
+  }
+}
