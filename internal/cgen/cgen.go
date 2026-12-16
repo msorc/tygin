@@ -140,6 +140,11 @@ type gen struct {
 	eqText      bool
 	cmpText     bool
 	expectShown bool
+	// evaluation order (order.go): operands bound to temporaries, and
+	// what expressions may do
+	bound  map[syntax.Expr]string
+	fxMemo map[syntax.Expr]*fx
+	impure map[*syntax.FnDecl]bool
 }
 
 // resetMarker is a line that Generate (in debug mode) rewrites to a
@@ -917,6 +922,20 @@ func cstring(s string) string {
 }
 
 func (g *gen) expr(e syntax.Expr) string {
+	if c, ok := g.bound[e]; ok {
+		return c // an operand evaluated before the others (order.go)
+	}
+	if ops, keep, lent := g.operands(e); ops != nil {
+		if pre, done := g.order(ops, keep, lent); pre != "" {
+			c := g.expr1(e)
+			done()
+			return "({ " + pre + c + "; })"
+		}
+	}
+	return g.expr1(e)
+}
+
+func (g *gen) expr1(e syntax.Expr) string {
 	if k := e.Info().FnConv; k != "" {
 		return g.fnConv(g.expr0(e), e.Info().RT, k) // closure.go
 	}
@@ -1279,7 +1298,14 @@ func (g *gen) stmt(b *strings.Builder, s syntax.Stmt) {
 			g.checkedStore(b, s) // gradual.go
 			return
 		}
-		fmt.Fprintf(b, "%s = %s; ", g.elemAt(s.Arr, s.Idx), g.expr(s.Val))
+		// the index before the value (order.go)
+		pre, done := g.order([]syntax.Expr{s.Arr, s.Idx, s.Val}, nil, nil)
+		if pre != "" {
+			fmt.Fprintf(b, "{ %s%s = %s; } ", pre, g.elemAt(s.Arr, s.Idx), g.expr(s.Val))
+		} else {
+			fmt.Fprintf(b, "%s = %s; ", g.elemAt(s.Arr, s.Idx), g.expr(s.Val))
+		}
+		done()
 	case *syntax.ExprS:
 		if c, ok := s.X.(*syntax.CallE); ok && c.Erased {
 			return
@@ -1297,6 +1323,9 @@ func (g *gen) stmt(b *strings.Builder, s syntax.Stmt) {
 // into b.data plus an index of its own. (clang joins both forms.)
 func (g *gen) elemAt(arr, idx syntax.Expr) string {
 	a := g.expr(arr)
+	if _, ok := g.bound[idx]; ok {
+		return fmt.Sprintf("%s.data[%s]", a, g.expr(idx))
+	}
 	if bin, ok := idx.(*syntax.BinE); ok && bin.Op == "+" && isByteArr(arr.Info().RT) {
 		if k, ok := bin.R.(*syntax.IntE); ok && k.Val > 0 && k.Val < 64 {
 			g.counter++
@@ -1471,8 +1500,10 @@ func (g *gen) selectE(e *syntax.SelectE) string {
 			fmt.Fprintf(&b, "%s rb_%d_%d; so_%d[%d] = (tlrt_selop){ %s, TLRT_RECV, &rb_%d_%d }; ",
 				g.ctype(args[0].Info().RT.Elem), n, k, n, k, g.expr(args[0]), n, k)
 		case "send":
-			fmt.Fprintf(&b, "%s sb_%d_%d = %s; so_%d[%d] = (tlrt_selop){ %s, TLRT_SEND, &sb_%d_%d }; ",
-				g.ctype(args[1].Info().RT), n, k, g.expr(args[1]), n, k, g.expr(args[0]), n, k)
+			pre, done := g.order(args[:2], nil, nil) // the channel before the message (order.go)
+			fmt.Fprintf(&b, "%s%s sb_%d_%d = %s; so_%d[%d] = (tlrt_selop){ %s, TLRT_SEND, &sb_%d_%d }; ",
+				pre, g.ctype(args[1].Info().RT), n, k, g.expr(args[1]), n, k, g.expr(args[0]), n, k)
+			done()
 		case "closed":
 			kind := "TLRT_RCLOSED"
 			if args[0].Info().RT.Name == "send" {

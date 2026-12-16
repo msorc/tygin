@@ -175,6 +175,12 @@ fn f(x: int) -> int {
   Comparisons do not chain. Int literals may be hex or binary
   (`0xff`, `0o644`, `0b1010`). On floats, `+ - * /` and comparisons are IEEE and
   `%` is C's `fmod` ([Floats](floats.md)), with nothing to prove.
+- Evaluation is left to right: the arguments of a call (also of
+  built-ins, methods, function values, constructors, records and
+  `spawn`), the operands of an operator, an array and its index, and in
+  `a[i] = v` the index before the value. `f(read_int(), read_int())`
+  passes the first number read as the first argument. `&&` and `||`
+  evaluate their right side only when needed.
 
 ## Built-ins
 

@@ -2463,6 +2463,22 @@ committed 1 GiB stack, and `-O2` turns tail calls and accumulations into
 loops, so recursion over long lists works. Runtime support (tasks, texts)
 is included only when a program uses it.
 
+**Evaluation order.** Tygin evaluates arguments and operands left to
+right, as the checker reads them; C leaves the order of a call's
+arguments and of most operators' operands unspecified (gcc evaluated
+`f(read_int(), read_int())` right to left). Temporaries for every
+operand would keep the order but bury the C in statement expressions, so
+`cgen/order.go` binds an operand to an `__auto_type` temporary only when
+a later operand could tell the difference: both may have an effect
+(input or output, a channel, a runtime check that may stop the program,
+a call of a function value, trait object, non-`parallel` extern fn or a
+fn that does one of these, or that may not end), or one may write a
+variable the other reads. With no global state a call writes only what
+it is lent or moved, and a lent array passes a struct that no borrow can
+change, so `f(g(x), h(y))` with pure fns `g` and `h`, `x + read_int()`
+and `f(a, g(a))` lending an array stay as they are. Tuples, records, payloads and `spawn` arguments were
+already built field by field in order.
+
 **C compiler flags.** The default is `-O2`, and with gcc also
 `-fvect-cost-model=dynamic`. The generated loops have no bounds checks,
 so they vectorize like hand-written C, but a loop over two array

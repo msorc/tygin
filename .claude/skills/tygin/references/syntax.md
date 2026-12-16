@@ -280,6 +280,9 @@ fn main() {
   body produces unit, but 'f' returns int".
 - `&&`/`||` short-circuit, and the right side is checked assuming the
   left (`i < n && a[i] > 0` is safe).
+- Arguments and operands are evaluated left to right: `f(read_int(),
+  read_int())` passes the first number read first; in `a[i] = v` the
+  index comes before the value.
 
 ## Types
 

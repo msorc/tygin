@@ -1,0 +1,82 @@
+overflow off
+// Arguments and operands are evaluated left to right: each t(k) prints
+// k, so the output shows the order (DESIGN.md "Code generation").
+
+fn t(k: int) -> int(k) {
+  print(k);
+  print(" ");
+  k
+}
+
+fn tf(x: float) -> float {
+  print(x);
+  print(" ");
+  x
+}
+
+fn f(a: int, b: int) -> int = a * 10 + b
+
+fn g3(a: int, b: int, c: int) -> int = a * 100 + b * 10 + c
+
+fn add(a: int, b: int) -> int = a + b
+
+fn bump(a: &arr(int, n)) -> int
+  requires n > 0
+{
+  a[0] = 100;
+  1
+}
+
+type pt {
+  x: int,
+  y: int,
+}
+
+impl pt {
+  fn mk(x: int, y: int) -> pt = pt { x: x, y: y }
+
+  fn mk_read() -> pt = pt { x: t(3), y: t(4) }
+}
+
+enum shape {
+  Rect(w: int, h: int),
+  Dot,
+}
+
+fn area(s: shape) -> int = match s {
+  Rect(w, h) => w * h,
+  Dot => 0,
+}
+
+fn main() {
+  // input
+  println(f(read_int(), read_int()));
+  println(read_int() - read_int());
+  // calls, nested calls, method calls, function values
+  println(g3(t(1), t(2), t(3)));
+  println(f(f(t(1), t(2)), add(t(3), t(4))));
+  println(t(1).add(t(2)));
+  let h: fn(int, int) -> int = add;
+  println(h(t(5), t(6)));
+  // operators
+  println(t(1) * 10 + t(2));
+  println(t(7) - t(3) - t(1));
+  println(t(1) < t(2));
+  println(t(6) & t(3));
+  println(t(1) << t(4));
+  println(tf(1.5) - tf(0.25));
+  // records and enums
+  let p = mk(t(1), t(2));
+  println(p.x * 10 + p.y);
+  let q = mk_read();
+  println(q.x * 10 + q.y);
+  println(area(Rect(t(3), t(4))));
+  // an array store, and a call that writes what an earlier operand read
+  let a = arr_new(3, 0);
+  a[t(0)] = t(5);
+  println(f(a[0], bump(a)));
+  println(bump(a) + a[0]);
+  free(a);
+  free(p);
+  free(q);
+}

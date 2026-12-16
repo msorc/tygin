@@ -136,7 +136,10 @@ From loosest to tightest:
 
 The table goes from loosest to tightest. Comparisons do not chain (`a <
 b && b < c`); bitwise operators bind tighter than comparisons and looser
-than arithmetic, as in Rust (`x & 1 == 0` is `(x & 1) == 0`). Compound assignment `x op= e;` with `+ - * / % & | ^ << >>`
+than arithmetic, as in Rust (`x & 1 == 0` is `(x & 1) == 0`).
+Operands and call arguments are evaluated left to right (`&&` and `||`
+skip their right side when the left decides;
+[Basics](language/basics.md#blocks-let-and-if)). Compound assignment `x op= e;` with `+ - * / % & | ^ << >>`
 is sugar for `x = x op e;` on a `var`, an array element or a field (`a[i] += 1;`,
 `a[i].price *= 2;`, `o.n <<= 1;`): the same proofs and overflow checks apply to
 `x op e`. The place is read twice, so `a[f(i)] += 1;` is an error: bind `let k =
