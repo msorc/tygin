@@ -280,7 +280,7 @@ Pages: [Basics](language/basics.md#built-ins), [Texts and files](language/text-a
 | `slice(t, i, j)` | `text(j - i)` |
 | `text_eq(a, b)`, `text_cmp(a, b)` | `bool`; `-1`, `0`, `1` (also `a == b`, `a < b`) |
 | `int_to_text(x)`, `u64_to_text(x)`, `float_to_text(x)`, `f32_to_text(x)` | owned digits |
-| `parse_int(t)`, `parse_u64(t)`, `parse_float(t)`, `parse_f32(t)` | `maybe_int` (`IsInt(v)`/`NotInt`), `maybe_u64` (`IsU64(v)`/`NotU64`, digits only, up to `2^64 - 1`), `maybe_float` (`IsFloat(v)`/`NotFloat`), `maybe_f32` (`IsF32(v)`/`NotF32`) |
+| `parse_int(t)`, `parse_u64(t)`, `parse_float(t)`, `parse_f32(t)` | `maybe_int` (`IsInt(v)`/`NotInt`), `maybe_u64` (`IsU64(v)`/`NotU64`, digits only, up to `2^64 - 1`), `maybe_float` (`IsFloat(v)`/`NotFloat`: a decimal, a C99 hex float `0x1.8p3`, or `inf`/`infinity`/`nan` in any case, with an optional sign; not a number that overflows), `maybe_f32` (`IsF32(v)`/`NotF32`, the same syntax) |
 
 Page: [Texts and files](language/text-and-files.md).
 
@@ -330,10 +330,12 @@ Page: [Networking](language/network.md).
 
 `to_float(i)`, `to_int(x)` (truncating, saturating, NaN is 0), `is_nan(x)`,
 `is_finite(x)`, `sqrt`, `floor`, `ceil`, `fabs`, `round`, `pow(x, y)`,
-`exp`, `log`, `sin`, `cos`, `tan`, `atan2(y, x)`, `pi()`. In contracts,
+`exp`, `log`, `sin`, `cos`, `tan`, `atan2(y, x)`, `pi()`, `inf()`
+(+infinity; `-inf()`), `nan()`. In contracts,
 floats compare as IEEE (`requires x >= 0.0 && !is_nan(y)`), and
 `to_float`, `to_int`, `is_nan`, `is_finite`, `sqrt`, `floor`, `ceil`,
-`fabs`, `round`, `pi` may be used. `pow`, `exp`, `log`, `tan` give no
+`fabs`, `round`, `pi`, `inf`, `nan` may be used (`inf()` and `nan()` are
+exact; they cannot define a `const`). `pow`, `exp`, `log`, `tan` give no
 facts; `sin(x)`, `cos(x)` are in -1..1 (NaN exactly for a non-finite
 `x`) and `atan2(y, x)` in -pi..pi rounded to the width (NaN exactly for
 a NaN argument). For finite `a`, `b`: `a - b == 0.0` exactly when `a ==
@@ -347,7 +349,8 @@ contracts and record invariants, and so do the elements of float arrays. Pages:
 f32: `to_f32(x)` (a float or an int, rounded to the nearest f32),
 `to_float(x)` of an f32 (exact), `to_int(x)`; the operators, `is_nan`,
 `is_finite` and the math built-ins (not `pi()`) take f32s and return
-f32s; in contracts too (the same ranges and subtraction fact;
+f32s; `inf_f32()`, `nan_f32()` are the f32 infinity and NaN; in
+contracts too (the same ranges and subtraction fact;
 `atan2`'s bound is `to_f32(pi())`). Page: [f32](language/floats.md#f32-32-bit-floats).
 
 ### Fixed-width integers

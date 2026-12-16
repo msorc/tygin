@@ -23,6 +23,7 @@ var floatBuiltins = map[string]bool{
 	"pow": true, "exp": true, "log": true, "sin": true, "cos": true, "tan": true, "atan2": true,
 	"round": true, "pi": true, "parse_float": true, "float_to_text": true,
 	"is_nan": true, "is_finite": true,
+	"inf": true, "nan": true, "inf_f32": true, "nan_f32": true,
 	"to_f32": true, "parse_f32": true, "f32_to_text": true,
 	"float_bits": true, "float_from_bits": true, "f32_bits": true, "f32_from_bits": true,
 }
@@ -79,6 +80,16 @@ func (g *gen) floatCall(e *syntax.CallE, args []string) string {
 			return "((int64_t)(" + args[0] + "))" // proved to fit (check/i128.go)
 		}
 		return "tl_to_int(" + args[0] + ")" // an f32 widens exactly
+	case "inf":
+		return "__builtin_inf()" // constant expressions (GCC and clang)
+	case "nan":
+		return "__builtin_nan(\"\")"
+	case "inf_f32":
+		g.f32 = true
+		return "__builtin_inff()"
+	case "nan_f32":
+		g.f32 = true
+		return "__builtin_nanf(\"\")"
 	case "is_nan":
 		return "(__builtin_isnan(" + args[0] + ") != 0)"
 	case "is_finite":
@@ -213,13 +224,42 @@ static tl_text tl_float_to_text(double x) {
 	char b[40];
 	return tl_text_bytes(b, (int64_t)tl_float_fmt(b, sizeof b, x));
 }
-/* A decimal float, the whole text: [+-] digits [. digits] [e [+-] digits];
-   no spaces, hex, "inf" or "nan", and no overflow to infinity. */
+/* The syntax parse_float and parse_f32 accept, the whole text: an
+   optional sign, then a decimal (digits [. digits] [e [+-] digits]), a C99
+   hex float (0x digits [. digits] [p [+-] digits], hex digits) or inf,
+   infinity or nan in any case. No spaces. 1 is a number for strtod/strtof
+   (which then must read all of it), 2 an infinity, 3 a NaN, 0 none. */
+static int tl_float_syntax(tl_text t, bool *neg) {
+	int64_t i = 0, n = t.len;
+	*neg = false;
+	if (n > 0 && (t.data[0] == '+' || t.data[0] == '-')) *neg = t.data[0] == '-', i = 1;
+	if (i == n) return 0;
+	static const char *const words[] = { "inf", "infinity", "nan" };
+	static const int64_t lens[] = { 3, 8, 3 };
+	for (int w = 0; w < 3; w++) {
+		int64_t k = lens[w];
+		if (n - i != k) continue;
+		int64_t j = 0;
+		while (j < k && (t.data[i + j] | 0x20) == words[w][j]) j++;
+		if (j == k) return w == 2 ? 3 : 2;
+	}
+	bool hex = n - i > 2 && t.data[i] == '0' && (t.data[i + 1] | 0x20) == 'x';
+	for (int64_t j = hex ? i + 2 : i; j < n; j++) {
+		uint8_t c = t.data[j], l = c | 0x20;
+		bool ok = (c >= '0' && c <= '9') || c == '+' || c == '-' || c == '.' ||
+			(hex ? (l >= 'a' && l <= 'f') || l == 'p' : l == 'e');
+		if (!ok) return 0;
+	}
+	return 1;
+}
+/* A float, the whole text (tl_float_syntax); a number that overflows to
+   infinity is not one. */
 static bool tl_parse_float(tl_text t, double *out) {
-	if (t.len == 0) return false;
-	for (int64_t i = 0; i < t.len; i++) {
-		uint8_t c = t.data[i];
-		if (!((c >= '0' && c <= '9') || c == '+' || c == '-' || c == '.' || c == 'e' || c == 'E')) return false;
+	bool neg;
+	switch (tl_float_syntax(t, &neg)) {
+	case 2: *out = neg ? -__builtin_inf() : __builtin_inf(); return true;
+	case 3: *out = __builtin_nan(""); return true;
+	case 0: return false;
 	}
 	char *end;
 	double v = strtod((const char *)t.data, &end);
@@ -289,10 +329,11 @@ static tl_text tl_f32_to_text(float x) {
 }
 /* parse_float's syntax, read by strtof: rounded once, to the nearest f32. */
 static bool tl_parse_f32(tl_text t, float *out) {
-	if (t.len == 0) return false;
-	for (int64_t i = 0; i < t.len; i++) {
-		uint8_t c = t.data[i];
-		if (!((c >= '0' && c <= '9') || c == '+' || c == '-' || c == '.' || c == 'e' || c == 'E')) return false;
+	bool neg;
+	switch (tl_float_syntax(t, &neg)) {
+	case 2: *out = neg ? -__builtin_inff() : __builtin_inff(); return true;
+	case 3: *out = __builtin_nanf(""); return true;
+	case 0: return false;
 	}
 	char *end;
 	float v = strtof((const char *)t.data, &end);

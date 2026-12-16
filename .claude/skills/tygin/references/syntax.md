@@ -100,9 +100,9 @@ Built-ins:
 | `to_u64(x)`, `wrap_u64(x)`, `to_int(u)` | int to `u64` (proved `>= 0`); an int's two's complement bits, or around u64 arithmetic its `+ - * <<` modulo 2^64 (unchecked); `u64` to int (proved `<= 2^63 - 1`) |
 | `to_float(i)`, `to_int(x)`, `sqrt(x)`, `floor(x)`, `ceil(x)`, `fabs(x)` | floats; `to_int` truncates toward zero, saturates, NaN gives 0 (exact for the checker: a bounded float gives a bounded int); all usable in contracts |
 | `is_nan(x)`, `is_finite(x)` | bools (NaN; neither NaN nor infinite), at run time and in contracts |
-| `pow(x, y)`, `exp`, `log`, `sin`, `cos`, `tan`, `atan2(y, x)`, `round`, `pi()` | float math; `round` and `pi()` are exact (both usable in contracts); `sin`, `cos` of a finite `x` are in -1..1 (else NaN), `atan2` of non-NaN arguments is in -pi()..pi() (f32: `to_f32(pi())`); the others give no facts; names reserved (an `extern fn` binds C `pow` as `c_pow`) |
+| `pow(x, y)`, `exp`, `log`, `sin`, `cos`, `tan`, `atan2(y, x)`, `round`, `pi()`, `inf()`, `nan()` | float math; `round`, `pi()`, `inf()` (+infinity), `nan()` are exact (both usable in contracts); `sin`, `cos` of a finite `x` are in -1..1 (else NaN), `atan2` of non-NaN arguments is in -pi()..pi() (f32: `to_f32(pi())`); the others give no facts; names reserved (an `extern fn` binds C `pow` as `c_pow`) |
 | `f"a {x} b {y:5} {z:.2} {t:<8}"` | interpolated owned `text` (free it); holes: int, float, bool, str, borrowed text, simple enum; `{{`/`}}` braces; `:5` width, `:<5` left-aligned, `:.N` float precision; `print`/`println`/`write_text`/`send_to` take it, or any call that returns a text, as a temporary and free it, so `println(f"n = {n}")` needs no `let` (anywhere else a temporary is a leak) |
-| `parse_float(t)`, `float_to_text(x)` | `IsFloat(v)` / `NotFloat` (whole text, decimal only); owned text |
+| `parse_float(t)`, `float_to_text(x)` | `IsFloat(v)` / `NotFloat` (whole text: decimal, C99 hex `0x1.8p3`, `inf`/`infinity`/`nan` any case, optional sign; overflow is `NotFloat`); owned text that reads back as the same value |
 | `to_f32(x)`, `parse_f32(t)`, `f32_to_text(x)` | f32 (C float): from a float or int, rounded; `IsF32(v)` / `NotF32`; owned text. `to_float(x)` of an f32 is exact |
 | `now_ms()`, `now_ns()`, `wall_time_s()` | monotonic ms / ns (`>= 0`), Unix seconds |
 | `float_bits(x)`, `float_from_bits(b)`, `f32_bits(x)`, `f32_from_bits(b)` | the bits of a float as a `u64` / of an f32 as a `u32`, and back (binary files); known: the range, and that from_bits of the bits gives the float back |
@@ -1381,8 +1381,11 @@ fn main() {
 - A counterexample prints floats like `print` (`nan`, `inf`, `1.5`); a
   `~` marks a real the checker picked that is not a double (the goal may
   still hold: rounding is known only by bounds).
-- No `%` on floats (`x - y * floor(x / y)`); no float literal for
-  infinity or NaN (`1.0 / 0.0`, `0.0 / 0.0`).
+- No `%` on floats (`x - y * floor(x / y)`). Infinity and NaN are
+  built-ins, not literals: `inf()`, `-inf()`, `nan()` (`inf_f32()`,
+  `nan_f32()`), exact in code and contracts (`ensures n == 0 ==> r ==
+  inf()`; `nan() == nan()` is false, `same_value(nan(), nan())` true);
+  not usable in a `const`.
 - Floats go in `var`s, fields, payloads, `arr(float, n)`, `option[float]`
   and `sender[float]`. `println` prints the shortest round-trip decimal
   (`0.30000000000000004`, `100.0`, `1e-05`).

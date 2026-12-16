@@ -1793,6 +1793,25 @@ float read from a record in an array) is "some float", fresh at each read; a nam
 for one value, joins take the branches' values or none, and loops forget
 float `var`s they assign, like ints.
 
+**Infinity and NaN as values.** `inf()`, `nan()` (and `inf_f32()`,
+`nan_f32()`) are built-ins, not literals, like `pi()`: a call with no
+arguments is already how a constant is spelled, and a literal would need
+a lexer change and a spelling `tygin fmt` and C both keep. Their terms
+are the model's own constants `tgf_inf(true)` and `tgf_nan` (`-inf()` is
+`fneg` of the first, folded), so they are exact in code and contracts at
+no cost: the rounding facts already guard every fixed-point and range
+fact with "is a number", and the interval pass skips non-finite
+constants. Since the model has one NaN, `same_value(nan(), x)` says
+only that `x` is a NaN, never which bits it has (NaN payloads and signs
+are not in the model, as the sign of a zero is not). They cannot define
+a `const`: constant folding compares with Go's operators, which would
+need NaN's rules spelled out everywhere, and a `const` is documented as
+finite. In C they are `__builtin_inf()` and `__builtin_nan("")`.
+`parse_float` reads what `print` writes (`inf`, `-inf`, `nan`), in any
+case, plus `infinity` and C99 hex floats; it still turns down a decimal
+or hex number that overflows, so only a text that says infinity gives
+one.
+
 **Ranges of libm results.** `sin`, `cos`, `atan2` give a fresh value
 per call, about which the checker assumes (`LibmRange`): NaN exactly for
 the arguments IEEE/C Annex F say, else in [-1, 1], or in [-P, P] with P

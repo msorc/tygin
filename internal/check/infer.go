@@ -1979,7 +1979,7 @@ func (fs *fstate) pure(e syntax.Expr) {
 		if t, ok := x.(*syntax.TryE); ok && t.Bad != nil {
 			throw(t.Bad) // try.go
 		}
-		if c, ok := x.(*syntax.CallE); ok && c.Name != "len" && c.Name != "byte_at" && c.Name != "arg_count" && c.Name != "old" && !fixedBuiltins[c.Name] && !u64Builtins[c.Name] && c.Name != "to_i128" && c.Name != "real" && c.Name != "same_value" && !static.FloatCalls[c.Name] && c.Name != "pi" && fs.c.variants[c.Name] == nil && fs.c.genVariants[c.Name] == nil && fs.c.specs[c.Name] == nil && !fs.c.isHashSpec(c.Name) {
+		if c, ok := x.(*syntax.CallE); ok && c.Name != "len" && c.Name != "byte_at" && c.Name != "arg_count" && c.Name != "old" && !fixedBuiltins[c.Name] && !u64Builtins[c.Name] && c.Name != "to_i128" && c.Name != "real" && c.Name != "same_value" && !static.FloatCalls[c.Name] && !isFloatConst(c.Name) && fs.c.variants[c.Name] == nil && fs.c.genVariants[c.Name] == nil && fs.c.specs[c.Name] == nil && !fs.c.isHashSpec(c.Name) {
 			if sig, ok := fs.c.sig(c.Name); !ok || sig.Decl.Kind == syntax.KFn {
 				if ok && sig.Decl.Extern {
 					throw(diag.Errorf(c.Pos, "the extern fn '%s' cannot be called in erased code (asserts, lemma arguments)", c.Name).

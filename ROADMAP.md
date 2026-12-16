@@ -19,8 +19,6 @@ or becomes a general-purpose language that also verifies.
 
 1. `>>>` (logical shift right) on int and i128.
 2. `%` on floats (`fmod` semantics).
-3. `inf()`/`nan()` (and f32 forms); text parsing of `inf`, `nan` and hex
-   floats.
 
 ### B. Prototyping without proofs
 

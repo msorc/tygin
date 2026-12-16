@@ -33,9 +33,34 @@ fn main() {
 A float literal has a fraction, an exponent or both: `1.5`, `0.25`,
 `2.0e10`, `1e-3`, `6.022E23`, `1_000.5`. A digit is needed on both sides
 of the `.`, so `0..n` is still a range and `1.` or `.5` are not floats.
-There is no literal for infinity or NaN; write `1.0 / 0.0`,
-`-1.0 / 0.0` and `0.0 / 0.0` (`1.0f32 / 0.0f32` for an f32): the checker
-knows which is which. `tygin fmt` keeps a literal as written.
+`tygin fmt` keeps a literal as written.
+
+Infinity and NaN are built-ins rather than literals: `inf()` is
++infinity, `-inf()` is -infinity and `nan()` is a NaN (`inf_f32()` and
+`nan_f32()` for an f32). The checker knows them exactly, in code and in
+contracts (`ensures n == 0 ==> r == inf()`, `assert is_nan(nan())`), so
+`inf() > 1.0e308`, `is_nan(inf() - inf())` and `1.0 / inf() == 0.0` are
+proved, and `nan() == nan()` is false (`same_value(nan(), nan())` is
+true). They cannot define a `const`, which is always a finite number.
+
+```tygin
+// The smallest element; inf() for an empty array.
+fn min_of(a: &arr(float, n)) -> (r: float)
+  ensures !is_nan(r) && (n == 0 ==> r == inf())
+  ensures forall k :: 0 <= k && k < n && !is_nan(a[k]) ==> r <= a[k]
+{
+  var m = inf();
+  for i in 0..n
+    invariant !is_nan(m) && (i == 0 ==> m == inf())
+    invariant forall k :: 0 <= k && k < i && !is_nan(a[k]) ==> m <= a[k]
+  {
+    if a[i] < m {
+      m = a[i];
+    }
+  }
+  m
+}
+```
 
 ## Operators
 
@@ -453,8 +478,9 @@ a field, shapes with float payloads and an `option[float]`.
 | `sin(x)`, `cos(x)`, `tan(x)`, `atan2(y, x)` | Trigonometry, in radians ([ranges](#ranges-of-sin-cos-and-atan2) of all but `tan`) |
 | `round(x)` | Nearest integral value, halves away from zero (`round(2.5)` is `3.0`) |
 | `pi()` | The constant 3.14159... |
+| `inf()`, `nan()` | +infinity and NaN (`-inf()` is -infinity); exact for the checker |
 | `float_to_text(x)` | An owned `text` with the digits `print` would write (shortest round-trip); free it |
-| `parse_float(t)` | Borrows a text; `maybe_float`: `IsFloat(value)` or `NotFloat`. Strict: the whole text must be an optional sign, digits, an optional `.digits` and an optional exponent (`3.25`, `-1e3`); no spaces, hex, `inf`/`nan`, or values that overflow |
+| `parse_float(t)` | Borrows a text; `maybe_float`: `IsFloat(value)` or `NotFloat`. Strict: the whole text must be an optional sign and then a decimal (digits, an optional `.digits` and an optional exponent: `3.25`, `-1e3`, `.5`), a C99 hex float (`0x1.8p3` is 12.0, `-0X1P-2`, `0xff`; the `p` exponent is optional), or `inf`, `infinity` or `nan` in any case (`-Inf`, `NaN`). No spaces, no `nan(...)`, and a number that overflows to infinity (`1e400`, `0x1p1024`) is `NotFloat`; what `print` writes always reads back as the same value |
 
 All math built-ins take and return floats (an int is an error: write
 `to_float(i)`) and link the program with `-lm`. `sqrt`, `floor`, `ceil`,
@@ -556,7 +582,8 @@ tasks. Clock values are unknown to the solver apart from `now_ms() >= 0` and
 the same double: `0.1 + 0.2` prints `0.30000000000000004`. An integral
 value gets `.0` (`100.0`, `-0.0`); exponents are used from `1e16` up and
 below `0.0001` (`1e+16`, `1e-05`). Infinities print as `inf` and `-inf`,
-NaN as `nan`.
+NaN as `nan`, which `parse_float` reads back, so every printed float
+reads back as the same value (a NaN as a NaN).
 
 ## Float arrays
 
@@ -710,7 +737,8 @@ The operators, `is_nan`, `is_finite`, and the math built-ins `sqrt`,
 `tan` and `atan2` take f32s too and then return an f32 (all arguments of
 one call have the same width), computed by C's float functions (`sqrtf`,
 ...) in single precision. `pi()` is a float: `to_f32(pi())` is the f32
-nearest to pi. There is no f32 `random_float`: write
+nearest to pi. `inf_f32()` and `nan_f32()` are the f32 infinity and NaN
+(`-inf_f32()`; `to_float(inf_f32()) == inf()`). There is no f32 `random_float`: write
 `to_f32(random_float())` (which may round up to `1.0f32`).
 
 **What the checker knows.** The model is the one above with binary32's

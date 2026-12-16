@@ -1,0 +1,97 @@
+// Infinities and NaN as values: inf(), -inf() and nan() (inf_f32() and
+// nan_f32() for f32s) are constants the checker knows exactly, in code
+// and in contracts. An empty range has minimum inf() and maximum -inf(),
+// a ratio with no answer is nan(), and parse_float reads them back from
+// the text print writes.
+
+// The smallest element, inf() for an empty array: every element but a
+// NaN is at least the result, and the result is never NaN.
+fn min_of(a: &arr(float, n)) -> (r: float)
+  ensures forall k :: 0 <= k && k < n && !is_nan(a[k]) ==> r <= a[k]
+  ensures !is_nan(r) && (n == 0 ==> r == inf())
+{
+  var m = inf();
+  for i in 0..n
+    invariant forall k :: 0 <= k && k < i && !is_nan(a[k]) ==> m <= a[k]
+    invariant !is_nan(m) && (i == 0 ==> m == inf())
+  {
+    if a[i] < m {
+      m = a[i];
+    }
+  }
+  m
+}
+
+// The largest element, -inf() for an empty array.
+fn max_of(a: &arr(float, n)) -> (r: float)
+  ensures forall k :: 0 <= k && k < n && !is_nan(a[k]) ==> a[k] <= r
+  ensures !is_nan(r) && (n == 0 ==> r == -inf())
+{
+  var m = -inf();
+  for i in 0..n
+    invariant forall k :: 0 <= k && k < i && !is_nan(a[k]) ==> a[k] <= m
+    invariant !is_nan(m) && (i == 0 ==> m == -inf())
+  {
+    if a[i] > m {
+      m = a[i];
+    }
+  }
+  m
+}
+
+// A mean that says "no answer" with NaN, which every comparison rejects.
+fn mean(total: float, count: int) -> (r: float)
+  requires count >= 0
+  ensures count == 0 ==> is_nan(r)
+= if count == 0 { nan() } else { total / to_float(count) }
+
+// The infinities are ordered against every number; NaN against nothing.
+fn facts(x: float) {
+  assert -inf() < inf() && !is_finite(inf()) && !is_nan(inf());
+  assert is_nan(x) || -inf() <= x && x <= inf();
+  assert !(nan() < x) && !(nan() >= x) && nan() != x;
+  assert is_nan(inf() - inf()) && is_nan(0.0 * inf());
+  assert 1.0 / inf() == 0.0 && inf() + 1.0e308 == inf();
+  assert same_value(nan(), nan());  // the same value, though nan() != nan()
+  assert to_float(inf_f32()) == inf() && is_nan(nan_f32());
+}
+
+// A value that print writes reads back as itself, infinities and NaN too.
+fn reads_back(x: float) -> bool {
+  let t = float_to_text(x);
+  let ok = match parse_float(t) {
+    IsFloat(y) => y == x || is_nan(x) && is_nan(y),
+    NotFloat => false,
+  };
+  free(t);
+  ok
+}
+
+fn main() {
+  let a = arr_new(3, 0.0);
+  a[0] = 2.5;
+  a[1] = -1.0;
+  a[2] = 4.0;
+  println(f"{min_of(a)} {max_of(a)}");
+  let e = arr_new(0, 0.0);
+  let lo = min_of(e);
+  assert lo == inf();
+  println(f"{lo} {max_of(e)}");
+  facts(1.0);
+  let m = mean(0.0, 0);
+  assert is_nan(m);
+  println(f"{m} {mean(7.0, 2)}");
+  println(f"{reads_back(inf())} {reads_back(-inf())} {reads_back(nan())}");
+  let t = text_of("0x1.8p3");
+  match parse_float(t) {
+    IsFloat(v) => {
+      println(v);
+    }
+    NotFloat => {
+      println("not a float");
+    }
+  }
+  free(t);
+  free(a);
+  free(e);
+}

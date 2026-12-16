@@ -1,0 +1,9 @@
+// expect: counterexample: b = false
+// nan() is never equal to itself, so 'r == r' fails on the NaN branch.
+fn pick(b: bool) -> (r: float)
+  ensures r == r
+= if b { 1.0 } else { nan() }
+
+fn main() {
+  println(pick(true));
+}

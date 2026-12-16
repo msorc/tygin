@@ -1,0 +1,10 @@
+// expect: cannot prove: (if x < -inf() { -1e+308 } else { x }) >= -1e+308
+// -inf() is below every number: a lower clamp at -inf() is no bound.
+fn lo(x: float) -> (r: float)
+  requires !is_nan(x)
+  ensures r >= -1.0e308
+= if x < -inf() { -1.0e308 } else { x }
+
+fn main() {
+  println(lo(-inf()));
+}

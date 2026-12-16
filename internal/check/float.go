@@ -25,15 +25,37 @@ var floatBuiltins = map[string]bool{
 	"pow": true, "exp": true, "log": true, "sin": true, "cos": true, "tan": true, "atan2": true,
 	"round": true, "pi": true, "parse_float": true, "float_to_text": true,
 	"is_nan": true, "is_finite": true,
+	"inf": true, "nan": true, "inf_f32": true, "nan_f32": true,
 	"to_f32": true, "parse_f32": true, "f32_to_text": true,
 	"float_bits": true, "float_from_bits": true, "f32_bits": true, "f32_from_bits": true,
 }
 
 // mathArity is the argument count of the float -> float math built-ins
-// (all but pi take doubles or f32s, every argument of the same width).
+// (every argument a double or an f32, all of the same width).
 var mathArity = map[string]int{
 	"sqrt": 1, "floor": 1, "ceil": 1, "fabs": 1, "exp": 1, "log": 1, "sin": 1, "cos": 1,
-	"tan": 1, "round": 1, "pow": 2, "atan2": 2, "pi": 0,
+	"tan": 1, "round": 1, "pow": 2, "atan2": 2,
+}
+
+// floatConst is the value of a built-in that names one float: pi() (the
+// double nearest pi, as C reads the literal), inf() and nan() and their
+// f32 forms. They are constants in code and in contracts alike; the
+// model has one NaN and both infinities (static/float.go), so inf() is
+// exactly +infinity and nan() is the NaN.
+func floatConst(name string) (static.Term, bool) {
+	switch name {
+	case "pi":
+		return static.Float(math.Pi, "pi()"), true
+	case "inf":
+		return static.Float(math.Inf(1), "inf()"), true
+	case "nan":
+		return static.Float(math.NaN(), "nan()"), true
+	case "inf_f32":
+		return static.F32(float32(math.Inf(1)), "inf_f32()"), true
+	case "nan_f32":
+		return static.F32(float32(math.NaN()), "nan_f32()"), true
+	}
+	return nil, false
 }
 
 func init() {
@@ -144,14 +166,15 @@ func mixWidths(pos diag.Pos, msg string, e syntax.Expr, w32 bool) *diag.Error {
 // give terms, and are allowed in erased code; the others give fresh
 // values.
 func (fs *fstate) floatBuiltin(e *syntax.CallE) Ty {
-	if !static.FloatCalls[e.Name] && e.Name != "pi" {
+	if c, ok := floatConst(e.Name); ok {
+		fs.arity(e, 0)
+		return TyFloat{c, c.Sort() == static.SF32}
+	}
+	if !static.FloatCalls[e.Name] {
 		fs.noGhost(e)
 	}
 	if n, ok := mathArity[e.Name]; ok {
 		fs.arity(e, n)
-		if e.Name == "pi" {
-			return TyFloat{Idx: static.Float(math.Pi, "pi()")} // the double C's literal reads as
-		}
 		// The first argument gives the width; the others must have it.
 		x, w32 := fs.anyFloat(e.Args[0], fs.infer(e.Args[0]))
 		args := []static.Term{x}
@@ -414,11 +437,11 @@ func convFloat(e *syntax.BinE, l, r static.Term) static.Term {
 
 // convFloatCall converts a float function with a static meaning.
 func convFloatCall(e *syntax.CallE, look lookupFn, implicit implicitFn) static.Term {
-	if e.Name == "pi" { // the double nearest to pi: a constant
+	if c, ok := floatConst(e.Name); ok {
 		if len(e.Args) != 0 {
-			errf(e.Pos, "'pi' takes no arguments, got %d", len(e.Args))
+			errf(e.Pos, "'%s' takes no arguments, got %d", e.Name, len(e.Args))
 		}
-		return static.Float(math.Pi, "pi()")
+		return c
 	}
 	if len(e.Args) != 1 {
 		errf(e.Pos, "'%s' takes 1 argument, got %d", e.Name, len(e.Args))
@@ -445,4 +468,10 @@ func convFloatCall(e *syntax.CallE, look lookupFn, implicit implicitFn) static.T
 		}
 	}
 	return static.FCall(e.Name, x)
+}
+
+// isFloatConst reports whether name is a built-in float constant (pi, inf, nan, ...).
+func isFloatConst(name string) bool {
+	_, ok := floatConst(name)
+	return ok
 }

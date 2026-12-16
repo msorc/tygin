@@ -139,10 +139,11 @@ find them with `tygin check -stability 5 prog.tgn`.
   `x >= 0`): `to_float(i)`,
   `to_int(x)` (truncates, saturates, NaN is 0); `is_nan(x)`,
   `is_finite(x)`. Math: `sqrt`, `pow`, `exp`,
-  `log`, `sin`, `cos`, `tan`, `atan2`, `round`, `pi()` (also in
-  contracts), `parse_float(t)` (only `sin`/`cos` in -1..1 for a finite
-  argument and `atan2` in -pi()..pi() are known of the libm ones),
-  `float_to_text(x)`; `random_int(lo, hi)` needs `lo < hi` proved.
+  `log`, `sin`, `cos`, `tan`, `atan2`, `round`, `pi()`, `inf()`
+  (`-inf()`), `nan()` (exact, also in contracts; f32: `inf_f32()`,
+  `nan_f32()`; only `sin`/`cos` in -1..1 for a finite argument and
+  `atan2` in -pi()..pi() are known of the libm ones), `parse_float(t)`
+  (decimal, hex `0x1.8p3`, `inf`, `nan`), `float_to_text(x)`; `random_int(lo, hi)` needs `lo < hi` proved.
   `f32` is the 32-bit C `float`: literals need the suffix (`0.5f32`;
   `x * 2.0` with an f32 `x` is an error), f32 and float never mix
   (`to_f32(x)` rounds a float or int, exact up to `2^24`; `to_float(x)`

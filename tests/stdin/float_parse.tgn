@@ -1,0 +1,73 @@
+// parse_float and parse_f32 read decimals, C99 hex floats, inf, infinity
+// and nan (any case, optional sign); what print writes reads back as the
+// same value (NaN as a NaN).
+
+fn same(a: float, b: float) -> bool = a == b || is_nan(a) && is_nan(b)
+
+fn same32(a: f32, b: f32) -> bool = a == b || is_nan(a) && is_nan(b)
+
+// The text print writes for x parses back to x.
+fn round_trip(x: float) -> bool {
+  let t = float_to_text(x);
+  let ok = match parse_float(t) {
+    IsFloat(y) => same(x, y),
+    NotFloat => false,
+  };
+  free(t);
+  ok
+}
+
+fn round_trip32(x: f32) -> bool {
+  let t = f32_to_text(x);
+  let ok = match parse_f32(t) {
+    IsF32(y) => same32(x, y),
+    NotF32 => false,
+  };
+  free(t);
+  ok
+}
+
+fn show(t: &text) {
+  match parse_float(t) {
+    IsFloat(v) => {
+      print(f"{t}: {v} {round_trip(v)}");
+    }
+    NotFloat => {
+      print(f"{t}: not a float");
+    }
+  }
+  match parse_f32(t) {
+    IsF32(v) => {
+      println(f", f32 {v} {round_trip32(v)}");
+    }
+    NotF32 => {
+      println(", not an f32");
+    }
+  }
+}
+
+fn main() {
+  var line = read_line();
+  var more = true;
+  while more {
+    match line {
+      Line(t) => {
+        show(t);
+        free(t);
+        line = read_line();
+      }
+      Eof => {
+        more = false;
+        line = Eof;
+      }
+    }
+  }
+  match line {
+    Line(t) => {
+      free(t);
+    }
+    Eof => {}
+  }
+  println(round_trip(inf()) && round_trip(-inf()) && round_trip(nan()));
+  println(round_trip32(inf_f32()) && round_trip32(-inf_f32()) && round_trip32(nan_f32()));
+}

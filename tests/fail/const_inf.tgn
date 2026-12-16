@@ -1,0 +1,6 @@
+// expect: 'inf()' is not a finite number, so it cannot define a constant
+const BIG = inf();
+
+fn main() {
+  println(BIG);
+}

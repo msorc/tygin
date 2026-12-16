@@ -1,0 +1,4 @@
+// expect: takes 0 argument
+fn main() {
+  println(nan(1.0));
+}

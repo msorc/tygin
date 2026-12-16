@@ -1,0 +1,35 @@
+2.5: 2.5 true, f32 2.5 true
+-1e3: -1000.0 true, f32 -1000.0 true
+inf: inf true, f32 inf true
+-inf: -inf true, f32 -inf true
++INF: inf true, f32 inf true
+Infinity: inf true, f32 inf true
+-iNfInItY: -inf true, f32 -inf true
+nan: nan true, f32 nan true
+NaN: nan true, f32 nan true
+-nan: nan true, f32 nan true
+0x1.8p3: 12.0 true, f32 12.0 true
+-0X1P-2: -0.25 true, f32 -0.25 true
+0x10: 16.0 true, f32 16.0 true
+0xff.8: 255.5 true, f32 255.5 true
+0x1p1024: not a float, not an f32
+0x1p2000: not a float, not an f32
+1e400: not a float, not an f32
+3.4e38: 3.4e+38 true, f32 3.4e+38 true
+1e39: 1e+39 true, not an f32
+0x1.fffffep127: 3.4028234663852886e+38 true, f32 3.4028235e+38 true
+infin: not a float, not an f32
+in: not a float, not an f32
+nanx: not a float, not an f32
+nan(1): not a float, not an f32
+0x: not a float, not an f32
+0x.p1: not a float, not an f32
+0xg: not a float, not an f32
+: not a float, not an f32
+ 1: not a float, not an f32
+1.5e: not a float, not an f32
++: not a float, not an f32
+0x1p-: not a float, not an f32
+0x1.8P+3: 12.0 true, f32 12.0 true
+true
+true

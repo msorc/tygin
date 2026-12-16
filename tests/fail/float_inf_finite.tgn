@@ -1,0 +1,4 @@
+// expect: assertion may not hold
+fn main() {
+  assert is_finite(inf());
+}

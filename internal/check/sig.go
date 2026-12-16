@@ -405,7 +405,7 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 		if e.Name == "real" {
 			return convReal(e, look, implicit) // real.go
 		}
-		if static.FloatCalls[e.Name] || e.Name == "pi" {
+		if static.FloatCalls[e.Name] || isFloatConst(e.Name) {
 			if _, user := look(e.Name); !user {
 				return convFloatCall(e, look, implicit) // float.go
 			}

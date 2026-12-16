@@ -8,10 +8,6 @@ import "std/deque"
 import "std/order"
 import "std/mset"
 
-fn nan() -> (r: float)
-  ensures is_nan(r)
-= 0.0 / 0.0
-
 test fn vec_of_floats() {
   var v = vec_new(0.0);
   v = vec_push(v, 2.5);

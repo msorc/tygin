@@ -76,6 +76,19 @@ func (c FloatC) String() string {
 	if c.V == 0 && math.Signbit(c.V) { // matters in 'x / -0.0'
 		return "-" + FloatC{W32: c.W32}.String()
 	}
+	if math.IsNaN(c.V) || math.IsInf(c.V, 0) { // as the built-ins that make them
+		s := "nan"
+		if math.IsInf(c.V, 0) {
+			s = "inf"
+		}
+		if c.W32 {
+			s += "_f32"
+		}
+		if math.IsInf(c.V, -1) {
+			return "-" + s + "()"
+		}
+		return s + "()"
+	}
 	if c.W32 {
 		return FormatF32(c.V) + "f32"
 	}

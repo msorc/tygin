@@ -410,6 +410,11 @@ func (c *constEnv) call(e *syntax.CallE) (constVal, bool) {
 		return constVal{kind: "float", f: math.Pi}, true
 	}
 	switch e.Name {
+	case "inf", "nan", "inf_f32", "nan_f32":
+		throw(diag.Errorf(e.Pos, "'%s()' is not a finite number, so it cannot define a constant", e.Name).
+			Note("a constant float is a finite number: write %s() where the value is needed", e.Name))
+	}
+	switch e.Name {
 	case "to_float", "to_f32", "to_int", "to_u64", "to_i128":
 	default:
 		return constVal{}, false

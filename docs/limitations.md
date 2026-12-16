@@ -116,7 +116,9 @@ See [Integers](language/overflow.md) and [Floats](language/floats.md).
   operation (x86-64 SSE2; no x87, no `-ffast-math`; tygin passes
   `-ffp-contract=off`), with subnormals on (no flush-to-zero, which a
   linked C library may switch on). No `%` on floats (`fmod` is in
-  `std/math`), no literals for inf/NaN, and no hex/`inf`/`nan` parsing.
+  `std/math`). Infinity and NaN are the built-ins `inf()` and `nan()`,
+  not literals, and cannot define a `const`; `parse_float` has no
+  `nan(...)` payloads and turns down a number that overflows (`1e400`).
 - **f32**: everything above holds for `f32` with binary32's bounds.
   Literals need the suffix (`2.0f32`; a plain `2.0` next to an f32 is a
   `float` and an error, not taken from the context), the checker relates

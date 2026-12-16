@@ -1,0 +1,9 @@
+// expect: counterexample: x = nan
+// x == x fails for nan() passed in.
+fn same(x: float) -> bool
+  ensures result
+= x == x
+
+fn main() {
+  println(same(nan()));
+}

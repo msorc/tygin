@@ -1,0 +1,5 @@
+// expect: f32 and float do not mix implicitly
+fn main() {
+  let x = inf_f32() + 1.0;
+  println(x);
+}
