@@ -253,6 +253,12 @@ func selfName(ed *syntax.EnumDecl) string {
 // to the name of its instance, creating instances as needed.
 func (c *checker) resolveType(t syntax.TypeExpr) syntax.TypeExpr {
 	return syntax.MapTypes(t, func(x syntax.TypeExpr) syntax.TypeExpr {
+		if p, ok := x.(*syntax.TProj); ok { // its base is resolved already (assoc.go)
+			if r := c.project(p, 0); r != nil {
+				return r
+			}
+			return x
+		}
 		n, ok := x.(*syntax.TNamed)
 		if !ok {
 			return x
@@ -360,7 +366,7 @@ func (c *checker) instType(n *syntax.TNamed) string {
 		if _, ok := c.enums.get(key); ok {
 			return key
 		}
-		inst := syntax.InstantiateEnum(ed, sub)
+		inst := syntax.InstantiateEnum(ed, sub, c.resolver(0))
 		inst.Name = key
 		for i := range inst.Variants {
 			for j := range inst.Variants[i].Fields {
@@ -408,7 +414,7 @@ func (c *checker) instType(n *syntax.TNamed) string {
 	if _, ok := c.recs.get(key); ok {
 		return key
 	}
-	inst := syntax.InstantiateType(td, sub)
+	inst := syntax.InstantiateType(td, sub, c.resolver(0))
 	inst.Name = key
 	for j := range inst.Fields {
 		inst.Fields[j].Ty = c.resolveType(inst.Fields[j].Ty)

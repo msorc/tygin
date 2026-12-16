@@ -1,0 +1,12 @@
+// expect: unknown type 'U'
+trait Iter {
+  type Item;
+  fn next(it: &Self) -> option[Self.Item]
+}
+type box[T: type] {
+  x: T,
+}
+impl[T: Copy] Iter for box[T] {
+  type Item = U;
+  fn next(b: &box[T]) -> option[T] = None
+}

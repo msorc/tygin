@@ -373,6 +373,10 @@ func (g *gen) ctype(t *syntax.RType) string {
 // surfRT maps a surface type to its runtime representation.
 func (g *gen) surfRT(t syntax.TypeExpr) *syntax.RType {
 	switch t := t.(type) {
+	case *syntax.TProj:
+		// The checker replaces every associated type in an instance by
+		// the impl's binding, and never compiles archetype instances.
+		panic("cgen: unresolved associated type " + syntax.TypeString(t))
 	case *syntax.TInt:
 		return &syntax.RType{Kind: syntax.RInt}
 	case *syntax.TNat: // Name: the fixed width, for arrays and fields ("" for nat)

@@ -1,0 +1,10 @@
+// expect: 'T.Item' is ambiguous: traits 'Iter' and 'Seq' both declare 'Item'
+trait Iter {
+  type Item;
+  fn next(it: &Self) -> option[Self.Item]
+}
+trait Seq {
+  type Item;
+  fn size(s: &Self) -> int
+}
+fn f[T: Iter + Seq](x: &T) -> option[T.Item] = next(x)

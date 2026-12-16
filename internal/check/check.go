@@ -92,6 +92,7 @@ type checker struct {
 	implFor       map[string]syntax.TypeExpr
 	implSpec      map[string]*Sig
 	genImpls      map[string][]*genImpl
+	assocImpls    map[string][]*assocImpl // impls' associated types (assoc.go)
 	defaultCopies map[string]string
 	// hashTrait and hashName name the standard Hash trait and its method
 	// (hashspec.go), "" when the program has none.
@@ -230,7 +231,9 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 			c.declared[td.Name] = "type"
 		}
 	}
-	c.registerTraits(prog, guard)  // traits.go
+	c.registerTraits(prog, guard) // traits.go
+	c.registerAssoc(prog, guard)  // assoc.go
+	c.checkProjections(prog, guard)
 	c.hashName = c.stdHashMethod() // hashspec.go
 	if c.hashName != "" {
 		c.hashTrait = c.methodOf[c.hashName]
@@ -273,6 +276,7 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 	}
 	c.registerTraitMethods(guard) // traits.go
 	c.registerImpls(prog, guard)
+	c.checkImplBindings(guard) // assoc.go
 	if len(errs) > 0 {
 		return errs
 	}

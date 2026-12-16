@@ -248,7 +248,7 @@ func (s *SpecDef) at(sorts []static.Sort, pos diag.Pos) *SpecDef {
 	}
 	// Two checks may make an instance at the same time: the two are equal,
 	// and the first is kept.
-	d := syntax.Instantiate(s.Decl, sub)
+	d := c.inst(s.Decl, sub)
 	d.InstPos = pos
 	var inst *SpecDef
 	func() {

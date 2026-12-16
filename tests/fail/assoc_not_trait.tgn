@@ -1,0 +1,14 @@
+// expect: 'I' is not bounded by trait 'Show2', so '(I as Show2).Item' names no type
+trait Iter {
+  type Item;
+  fn next(it: &Self) -> option[Self.Item]
+}
+type ctr {
+  k: int,
+}
+
+trait Show2 {
+  type Item;
+  fn sh(x: &Self) -> int
+}
+fn f[I: Iter](x: &I) -> option[(I as Show2).Item] = None

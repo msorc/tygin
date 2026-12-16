@@ -1,0 +1,12 @@
+// expect: 'type Key = T' does not satisfy 'Ord', which trait 'Keyed' requires of 'Key'
+trait Keyed {
+  type Key: Ord + Copy;
+  fn key(x: &Self) -> Self.Key
+}
+type box[T: type] {
+  x: T,
+}
+impl[T: Copy] Keyed for box[T] {
+  type Key = T;
+  fn key(b: &box[T]) -> T = b.x
+}

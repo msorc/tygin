@@ -312,7 +312,13 @@ See [Generics](language/generics.md), [Traits](language/traits.md) and
   takes `&T` or frees what it drops. A bounded declaration cannot use a
   `T` value in contracts (`requires x < y` over `T`) or `match` on it,
   and its `T: type` parameters are treated as linear.
-- **Traits**: no associated types, and method names are global. A
+- **Traits**: method names are global. Associated types (`type Item;`)
+  have no equality constraints (`I: Iter[Item = int]`), defaults,
+  parameters or indices (`type Item = int(n)`), are projected only from
+  `Self` and type parameters (`countdown.Item` is not a type: write
+  `int`), and bounds on them go only in a function's brackets, on a
+  projection of one of its own type parameters (`[I: Iter, I.Item:
+  Copy]`, not `I.Item.Key: Copy`); no associated constants. A
   static method (`fn zero() -> Self`) is called with `zero[Self =
   T]()`, from the expected type or as `T.zero()` for a type parameter,
   never with a dot on a concrete type (`int.zero()`) nor in
@@ -331,7 +337,7 @@ See [Generics](language/generics.md), [Traits](language/traits.md) and
   as writing (or recursive).
 - **Trait objects** (`dyn Tr`) need object-safe traits (each method
   takes `Self` once, first, and no `requires` names it; so no static
-  methods), are always boxed and linear (even holding an
+  methods, and no associated types), are always boxed and linear (even holding an
   int), are array elements only through `arr_empty`/`arr_push`, cannot be
   channel messages, are never packed again (no upcast from `dyn Sub` to
   `dyn Super`: pack the value as the one you need), and have no

@@ -206,6 +206,7 @@ func LoadSource(path, src string, opt Options) (*Result, *diag.Error) {
 		merged.Traits = append(merged.Traits, f.Prog.Traits...)
 		merged.Consts = append(merged.Consts, f.Prog.Consts...)
 		merged.Operators = append(merged.Operators, f.Prog.Operators...)
+		merged.AssocBinds = append(merged.AssocBinds, f.Prog.AssocBinds...)
 		merged.Items = append(merged.Items, f.Prog.Items...)
 		for _, ln := range f.Prog.Links {
 			r, err := l.resolveLink(f, ln)

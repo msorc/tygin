@@ -1,0 +1,10 @@
+// expect: 'ctr' is not a type parameter, so 'ctr.…' names no associated type
+trait Iter {
+  type Item;
+  fn next(it: &Self) -> option[Self.Item]
+}
+type ctr {
+  k: int,
+}
+
+fn f(x: ctr.Item) -> int = 0

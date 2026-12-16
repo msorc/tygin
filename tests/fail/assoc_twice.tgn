@@ -1,0 +1,14 @@
+// expect: 'type Item' is bound twice in this impl
+trait Iter {
+  type Item;
+  fn next(it: &Self) -> option[Self.Item]
+}
+type ctr {
+  k: int,
+}
+
+impl Iter for ctr {
+  type Item = int;
+  type Item = bool;
+  fn next(c: &ctr) -> option[int] = None
+}

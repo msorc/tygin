@@ -1,0 +1,10 @@
+// expect: 'I' has no associated type 'Elem'
+trait Iter {
+  type Item;
+  fn next(it: &Self) -> option[Self.Item]
+}
+type ctr {
+  k: int,
+}
+
+fn f[I: Iter](x: &I) -> option[I.Elem] = None

@@ -391,6 +391,127 @@ option[T]` and `impl Hash for option[int]` both cover `option[int]`
 `pair[A, int]` and `pair[int, B]` (both cover `pair[int, int]`), whatever
 their bounds.
 
+## Associated types
+
+A trait can leave a type to each impl: `type Item;` in the trait
+declares an *associated type*, `type Item = int;` in an impl binds it,
+and `T.Item` (`Self.Item` inside the trait) names it. An iterator
+trait says what it yields this way, while the impl is still found from
+`Self` alone:
+
+```tygin
+overflow off
+
+trait Iter {
+  type Item;
+  fn left(it: &Self) -> nat  // at most this many more items
+  fn next(it: &Self) -> option[Self.Item]
+}
+
+trait Zero {
+  fn zero() -> Self
+}
+
+trait Add {
+  fn add(a: Self, b: Self) -> Self
+}
+
+impl Zero for int {
+  fn zero() -> int(0) = 0
+}
+
+impl Add for int {
+  fn add(a: int, b: int) -> int = a + b
+}
+
+type countdown {
+  k: nat,
+}
+
+impl countdown {
+  fn countdown_new(n: nat) -> countdown = countdown { k: n }
+}
+
+impl Iter for countdown {
+  type Item = int;
+  fn left(c: &countdown) -> nat = c.k
+  fn next(c: &countdown) -> option[int] {
+    let k = c.k;
+    if k == 0 {
+      None
+    } else {
+      c.k = k - 1;
+      Some(k)
+    }
+  }
+}
+
+// I.Item is bounded in the brackets, next to I.
+fn sum[I: Iter, I.Item: Zero + Add + Copy](it: &I) -> I.Item {
+  var s: I.Item = zero();
+  for k in 0..left(it) {
+    match next(it) {
+      Some(x) => {
+        s = add(s, x);
+      }
+      None => {
+        break;
+      }
+    }
+  }
+  s
+}
+
+fn main() {
+  let c = countdown_new(4);
+  println(sum(c));  // 10
+  free(c);
+}
+```
+
+- **In a trait**, `type Name;` or `type Name: Ord + Copy;`: the bounds
+  are what every impl's choice must have ("'type Key = text' does not
+  satisfy 'Copy', which trait 'Keyed' requires of 'Key'"), and what
+  generic code may use.
+- **In an impl**, every associated type is bound exactly once ("the
+  impl of trait 'Iter' for 'ctr' is missing 'type Item'"), to a type
+  written as a type argument is: no indices (`type Item = int(3)` is an
+  error), arrays without their length. A [generic impl](#generic-impls)
+  binds to its own type parameters, `impl[T: Copy] Iter for arr_iter[T]
+  { type Item = T; ... }`, or to their associated types (`type Item =
+  T.Item`), never to `Self` (`type Item = option[Self.Item]` would
+  define it by itself).
+- **A projection** `T.Item` starts from `Self` or a type parameter in
+  scope whose bounds declare `Item` (supertraits included: `trait
+  DoubleEnded: Iter` sees `Self.Item`). It stands wherever a type does:
+  parameters, results, annotations, record fields of generic records,
+  type arguments (`option[I.Item]`, `arr_empty[T = I.Item](0)`,
+  `zero[Self = I.Item]()`), and nests (`I.Item.Key`). When two of the
+  bounds declare `Item`, `T.Item` is ambiguous; write `(T as Iter).Item`.
+  `countdown.Item` is not a projection: write `int`.
+- **Bounds on a projection** go in the brackets of a function: `[I:
+  Iter, I.Item: Ord + Copy]`, checked at each call after `I` is known
+  ("type 'text' does not satisfy 'Copy' required by 'first_twice' for
+  'I.Item'"). A parameter of type `I.Item` never decides `I`: it comes
+  from the other arguments.
+
+A projection is resolved, not reasoned about. In every instance it is
+replaced by the impl's binding, so `sum` at `countdown` is checked and
+compiled as if `int` had been written, with the impls' own contracts.
+In a bounded generic's own check (and in a default body, and in a
+generic impl's own check) `I.Item` is one placeholder type, the same
+everywhere in that check, with the bounds of the trait's declaration
+and the function's brackets: linear unless one of them is `Copy` (so
+`count` above in [examples/assoc_types.tgn](../../examples/assoc_types.tgn)
+frees each item and works for texts), with no `match`, arithmetic or
+indices, like a bounded `T`. A clause about `I.Item` values is left out
+of that check and proved in each instance, as for `T` values.
+
+A trait with an associated type is not object safe ("its associated
+type 'Item' depends on the packed type"): what `Item` is would depend on
+the packed value. Equality constraints (`I: Iter[Item = int]`) and `dyn
+Iter[Item = int]` are not available yet.
+
 ## Bounds on generic types
 
 Generic enums and records take bounds too, checked wherever the type is
@@ -589,7 +710,9 @@ there is no packed value to find the impl from), and a `requires` that
 names the `Self` parameter ("method 'get' requires something of its
 Self value: s > k": at a call through the table the packed type is
 unknown, so the clause could not be checked). Such traits still work
-as bounds. A trait object satisfies its trait as a bound, so these
+as bounds. So does a trait with an [associated type](#associated-types)
+("its associated type 'Item' depends on the packed type"). A trait
+object satisfies its trait as a bound, so these
 rules are what keep a static method from ever being called with `Self
 = dyn Tr`.
 
@@ -609,6 +732,9 @@ bounds and impls and call `m.hash(x)`. Inside `impl m.Hash for T`, the
 methods keep their short names (`fn hash(...)`). Impls in any imported
 file are found, whichever file the trait is in. A trait object of a
 qualified trait is `dyn m.Shape`, packed with `dyn m.Shape(x)`.
+Associated types keep their short names (`I.Item` for `I: m.Iter`,
+`(I as m.Iter).Item`), and a type parameter cannot be named like an
+import alias, so `m.Item` always means the import's `Item`.
 
 ## Limits
 
@@ -618,8 +744,9 @@ qualified trait is `dyn m.Shape`, packed with `dyn m.Shape(x)`.
   against the trait's contract only, and a `decreases` clause proves
   termination modulo the impls such calls reach (like calls through
   [function values](functions.md)).
-- No associated types or constants, and no methods generic over more
-  than `Self`. Static methods are not called on concrete types with a
+- No associated constants, no equality constraints on associated types
+  (`I: Iter[Item = int]`), no generic or defaulted associated types,
+  and no methods generic over more than `Self`. Static methods are not called on concrete types with a
   dot (`int.zero()`), nor in specifications.
 - A generic impl is for a generic type applied to its parameters, never
   for a bare `T` (no blanket impls), and overlap is decided by the

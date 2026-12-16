@@ -1785,6 +1785,92 @@ fn main() {
 int, bool, float, str, text, unit, `option[T]`, `vec[T]`, and
 `arr_default[T = int](n)`.
 
+Associated types: `type Item;` (or `type Key: Ord + Copy;`) in a trait,
+`type Item = int;` in every impl (a generic impl binds its own
+parameter, `type Item = T;`), and `T.Item` / `Self.Item` in types:
+parameters, results, annotations, type arguments (`option[I.Item]`,
+`arr_empty[T = I.Item](0)`). Bound it next to the parameter, `[I: Iter,
+I.Item: Ord + Copy]`; without `Copy` its values are linear in the
+generic (free what you drop). In each instance it is the impl's type
+(`int`); `(T as Iter).Item` when two bounds declare `Item`. Not object
+safe. An iterator owns its state and advances through `&Self`; loop
+`for k in 0..left(it)` so no `decreases` is needed.
+
+```tygin
+overflow off
+
+trait Iter {
+  type Item;
+  fn left(it: &Self) -> nat
+  fn next(it: &Self) -> option[Self.Item]
+}
+
+type countdown {
+  k: nat,
+}
+
+impl countdown {
+  fn countdown_new(n: nat) -> countdown = countdown { k: n }
+}
+
+impl Iter for countdown {
+  type Item = int;
+  fn left(c: &countdown) -> nat = c.k
+  fn next(c: &countdown) -> option[int] {
+    let k = c.k;
+    if k == 0 {
+      None
+    } else {
+      c.k = k - 1;
+      Some(k)
+    }
+  }
+}
+
+// Works for linear items too: each one is freed.
+fn count[I: Iter](it: &I) -> (c: nat) {
+  var c = 0;
+  for k in 0..left(it) invariant 0 <= c && c <= k {
+    match next(it) {
+      Some(x) => {
+        free(x);
+        c = c + 1;
+      }
+      None => {
+        break;
+      }
+    }
+  }
+  c
+}
+
+fn biggest[I: Iter, I.Item: Ord + Copy](it: &I, d: I.Item) -> I.Item {
+  var best = d;
+  for k in 0..left(it) {
+    match next(it) {
+      Some(x) => {
+        if best < x {
+          best = x;
+        }
+      }
+      None => {
+        break;
+      }
+    }
+  }
+  best
+}
+
+fn main() {
+  let c = countdown_new(3);
+  println(count(c));  // 3
+  free(c);
+  let d = countdown_new(5);
+  println(biggest(d, 0));  // 5
+  free(d);
+}
+```
+
 Trait objects (`dyn Tr`): a value of some type with an impl, its
 methods dispatched at run time. The checker knows only the trait's
 contract at such a call (every impl refines it).

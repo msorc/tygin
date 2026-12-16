@@ -745,7 +745,23 @@ type (
 		// those of the plain type (option[fn(int) -> int]).
 		ArgKey string
 	}
+	// TProj is an associated type: 'T.Item' or '(T as Iter).Item' (Base
+	// is the type parameter, or Self, it is projected from; nested
+	// projections 'T.Item.Key' have a TProj base). Explicit marks the
+	// 'as' form; Trait is the trait declaring Name, as written there or
+	// filled in by the checker. In every instance the checker replaces a
+	// projection by the impl's binding (check/assoc.go), so none reaches
+	// the code generator.
+	TProj struct {
+		Pos      diag.Pos
+		Base     TypeExpr
+		Trait    string
+		Name     string
+		Explicit bool
+	}
 )
+
+func (t *TProj) TPos() diag.Pos { return t.Pos }
 
 func (t *TNamed) TPos() diag.Pos { return t.Pos }
 func (t *TFn) TPos() diag.Pos    { return t.Pos }
@@ -785,6 +801,10 @@ type StaticParam struct {
 	// has none. A single trait bound in a function's brackets ('[T:
 	// Hash]') parses as an index sort; the checker moves it here.
 	Bounds []string
+	// Proj is set on a bound of an associated type in a function's
+	// brackets ('[I: Iter, I.Item: Ord + Copy]'); Name is then its
+	// spelling, and FnDecl.AssocBounds holds it.
+	Proj *TProj
 }
 
 // BoundNames are the built-in bounds a type parameter may have.
@@ -868,6 +888,29 @@ type FnDecl struct {
 	// Hash] Hash for option[T]'), copied to each of its methods; For
 	// then mentions them.
 	ImplParams []StaticParam
+	// AssocBounds are the bounds on associated types in the brackets
+	// ('[I: Iter, I.Item: Ord + Copy]'), each with Proj set.
+	AssocBounds []StaticParam
+}
+
+// AssocDecl is 'type Item;' or 'type Key: Ord + Copy;' in a trait: an
+// associated type, which each impl binds ('type Item = int;').
+type AssocDecl struct {
+	Pos    diag.Pos
+	Name   string
+	Bounds []string // every impl's binding must have them
+}
+
+// AssocBind is 'type Item = int;' in 'impl Tr for T { ... }'. Each has
+// its own copy of the impl's trait, type (For, at the same position as
+// its methods' For) and type parameters, like the impl's methods.
+type AssocBind struct {
+	Pos        diag.Pos
+	Name       string
+	Ty         TypeExpr
+	Trait      string
+	For        TypeExpr
+	ImplParams []StaticParam
 }
 
 // TraitDecl is 'trait Name { fn m(x: &Self) -> int ... }': a bound that
@@ -879,6 +922,7 @@ type TraitDecl struct {
 	// or built-in bounds every impl's type must also have.
 	Supers  []string
 	Methods []*FnDecl // each has Trait == Name; a Body is a default method
+	Assoc   []*AssocDecl
 }
 
 type FieldDecl struct {
@@ -958,6 +1002,8 @@ type Program struct {
 	Consts  []*ConstDecl
 	// Operators are the 'operator + = f' lines.
 	Operators []*OperatorDecl
+	// AssocBinds are the 'type Item = int;' lines of every trait impl.
+	AssocBinds []*AssocBind
 	// ConstScope gives the constants each file may name (its own and
 	// those of the files it imports), by diag.Pos.File, in a program
 	// merged by the loader; nil: every file may name every constant.
@@ -1025,6 +1071,7 @@ type ImplBlock struct {
 	// TypeParams of a generic impl: 'impl[T: Hash] Hash for option[T]'.
 	TypeParams []StaticParam
 	Fns        []*FnDecl
+	Types      []*AssocBind // 'type Item = int;' (impls of traits only)
 }
 
 // Layout records what the parser sees but the AST does not keep.

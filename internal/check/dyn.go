@@ -94,6 +94,16 @@ func selfIn(t syntax.TypeExpr) bool {
 // cannot be called through a table.
 func (c *checker) objectSafe(tr string, pos diag.Pos) {
 	for _, t := range c.dynTraits(tr) {
+		if as := c.traits[t].decl.Assoc; len(as) > 0 {
+			from := ""
+			if t != tr {
+				from = fmt.Sprintf(" (from supertrait '%s')", t)
+			}
+			throw(diag.Errorf(pos, "trait '%s' cannot be used as 'dyn %s': its associated type '%s'%s depends on the packed type", tr, tr, as[0].Name, from).
+				Note("a 'dyn' value hides its type, so what '%s' is would be unknown (%s); use a generic '[T: %s]' instead", as[0].Name, lineRef(pos, as[0].Pos), tr))
+		}
+	}
+	for _, t := range c.dynTraits(tr) {
 		for _, m := range c.traits[t].decl.Methods {
 			why := ""
 			switch {

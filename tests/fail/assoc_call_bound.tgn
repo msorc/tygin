@@ -1,0 +1,20 @@
+// expect: type 'text' does not satisfy 'Copy' required by 'first_twice' for 'I.Item'
+trait Iter {
+  type Item;
+  fn next(it: &Self) -> option[Self.Item]
+}
+type ctr {
+  k: int,
+}
+
+impl Iter for ctr {
+  type Item = text;
+  fn next(c: &ctr) -> option[text] = None
+}
+fn first_twice[I: Iter, I.Item: Copy](it: &I) -> int {
+  match next(it) {
+    Some(x) => 1,
+    None => 0,
+  }
+}
+fn use_it(c: &ctr) -> int = first_twice(c)

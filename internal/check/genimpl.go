@@ -76,6 +76,26 @@ func paramsText(sps []syntax.StaticParam) string {
 // registerGenImpl checks a method of a generic impl and makes it a
 // template named 'm[option[T]]' in place of prog.Decls[i].
 func (c *checker) registerGenImpl(prog *syntax.Program, i int, d *syntax.FnDecl, full string, dflt bool, byPos map[diag.Pos]*genImpl) {
+	gi := c.genImplBlock(d.Trait, d.For, d.ImplParams, byPos)
+	if prev := gi.fns[full]; prev != nil {
+		throw(diag.Errorf(d.Pos, "'%s' is defined twice in this impl", d.Name).
+			Note("first definition at %s", lineRef(d.Pos, prev.decl.Pos)))
+	}
+	nd := syntax.Instantiate(d, map[string]syntax.TypeExpr{selfParam: d.For})
+	nd.TypeParams = syntax.CloneParams(d.ImplParams)
+	nd.Name = full + "[" + syntax.TypeString(d.For) + "]"
+	if pat := d.For.(*syntax.TNamed); c.genRecs[pat.Name] == nil {
+		nd.Owner = "" // only a record's impl may construct it
+	}
+	prog.Decls[i] = nd
+	gi.fns[full] = &generic{nd, i}
+	gi.defaults[full] = dflt
+}
+
+// genImplBlock is the generic impl 'impl[params] trait for For',
+// checked and registered the first time one of its items is seen.
+func (c *checker) genImplBlock(trait string, For syntax.TypeExpr, params []syntax.StaticParam, byPos map[diag.Pos]*genImpl) *genImpl {
+	d := &syntax.FnDecl{Trait: trait, For: For, ImplParams: params}
 	gi := byPos[d.For.TPos()]
 	if gi == nil {
 		pat, ok := d.For.(*syntax.TNamed)
@@ -106,19 +126,7 @@ func (c *checker) registerGenImpl(prog *syntax.Program, i int, d *syntax.FnDecl,
 		byPos[gi.pos] = gi
 		c.genImpls[d.Trait] = append(c.genImpls[d.Trait], gi)
 	}
-	if prev := gi.fns[full]; prev != nil {
-		throw(diag.Errorf(d.Pos, "'%s' is defined twice in this impl", d.Name).
-			Note("first definition at %s", lineRef(d.Pos, prev.decl.Pos)))
-	}
-	nd := syntax.Instantiate(d, map[string]syntax.TypeExpr{selfParam: d.For})
-	nd.TypeParams = syntax.CloneParams(d.ImplParams)
-	nd.Name = full + "[" + syntax.TypeString(d.For) + "]"
-	if pat := d.For.(*syntax.TNamed); c.genRecs[pat.Name] == nil {
-		nd.Owner = "" // only a record's impl may construct it
-	}
-	prog.Decls[i] = nd
-	gi.fns[full] = &generic{nd, i}
-	gi.defaults[full] = dflt
+	return gi
 }
 
 // mentionsName tells whether the type t mentions the type name n.
@@ -260,7 +268,7 @@ func (c *checker) implInstance(gi *genImpl, full string, targs []syntax.TypeExpr
 	}
 	g := gi.fns[full]
 	growing(g.decl, name, from, pos)
-	d := syntax.Instantiate(g.decl, sub)
+	d := c.inst(g.decl, sub)
 	d.Name = name
 	h := fnv.New32a()
 	h.Write([]byte(name))
@@ -276,7 +284,7 @@ func (c *checker) implInstance(gi *genImpl, full string, targs []syntax.TypeExpr
 	sig.from, sig.gen = from, g.decl
 	if !gi.defaults[full] { // a default copy has the trait's contract
 		t := c.traits[gi.trait].methods[full]
-		spec := syntax.Instantiate(t, map[string]syntax.TypeExpr{selfParam: self})
+		spec := c.inst(t, map[string]syntax.TypeExpr{selfParam: self})
 		spec.Name = full
 		c.implSpec[name] = c.elabSig(spec, -1)
 	}
@@ -309,6 +317,7 @@ func (c *checker) checkGenericImpls(guard func(func())) {
 				}
 				self := c.resolveType(substType(gi.pattern, sub))
 				c.needSupers(def, self, gi.pos)
+				c.genBindings(gi, sub) // assoc.go
 				for _, m := range sortedMethods(def) {
 					if gi.fns[m] != nil {
 						c.implInstance(gi, m, targs, gi.pos, nil, true)

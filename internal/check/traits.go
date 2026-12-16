@@ -91,7 +91,7 @@ func (c *checker) registerTraits(prog *syntax.Program, guard func(func())) {
 				if len(d.Decreases) > 0 && d.Body == nil {
 					errf(d.Pos, "a trait method without a body has no 'decreases'; each impl gives its own")
 				}
-				if !mentionsSelf(d) && !selfInResult(d) {
+				if !selfInParams(d) && !selfInResult(d) {
 					throw(diag.Errorf(d.Pos, "trait method '%s' never mentions Self; make it a function", bareMethod(d.Name)).
 						Note("a trait method is about the implementing type: it takes a 'Self' value ('x: &Self') or makes one ('-> Self', 'fn zero() -> Self'), and each impl gives its own"))
 				}
@@ -145,6 +145,17 @@ func (c *checker) registerTraits(prog *syntax.Program, guard func(func())) {
 	}
 }
 
+// selfInParams tells whether a parameter type of d mentions Self, also
+// as the base of an associated type.
+func selfInParams(d *syntax.FnDecl) bool {
+	for _, p := range d.Params {
+		if selfIn(p.Ty) {
+			return true
+		}
+	}
+	return false
+}
+
 // selfInResult tells whether a result type of d mentions Self.
 func selfInResult(d *syntax.FnDecl) bool {
 	if d.Ret != nil {
@@ -161,17 +172,57 @@ func selfInResult(d *syntax.FnDecl) bool {
 // trait method without one is static ('fn zero() -> Self'): a call
 // finds Self from 'zero[Self = T]()' or from the type it is expected to
 // have, never from an argument.
+// A parameter of type 'Self.Item' does not count: it does not tell
+// which type Self is.
 func mentionsSelf(d *syntax.FnDecl) bool {
-	found := false
 	for _, p := range d.Params {
-		syntax.MapTypes(p.Ty, func(x syntax.TypeExpr) syntax.TypeExpr {
-			if n, ok := x.(*syntax.TNamed); ok && n.Name == selfParam {
-				found = true
-			}
-			return x
-		})
+		if selfOutsideProj(p.Ty) {
+			return true
+		}
 	}
-	return found
+	return false
+}
+
+// selfOutsideProj tells whether t mentions Self other than as the base
+// of an associated type.
+func selfOutsideProj(t syntax.TypeExpr) bool {
+	switch t := t.(type) {
+	case *syntax.TProj:
+		return false
+	case *syntax.TNamed:
+		if t.Name == selfParam {
+			return true
+		}
+		for _, a := range t.TypeArgs {
+			if selfOutsideProj(a) {
+				return true
+			}
+		}
+	case *syntax.TRef:
+		return selfOutsideProj(t.Inner)
+	case *syntax.TArr:
+		return selfOutsideProj(t.Elem)
+	case *syntax.TTuple:
+		for _, e := range t.Elems {
+			if selfOutsideProj(e) {
+				return true
+			}
+		}
+	case *syntax.TFn:
+		for _, p := range t.Params {
+			if selfOutsideProj(p.Ty) {
+				return true
+			}
+		}
+		if t.Ret != nil {
+			for _, r := range t.Ret.Tys {
+				if selfOutsideProj(r) {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // registerTraitMethods registers the method templates as generic
@@ -284,7 +335,7 @@ func (c *checker) registerImpls(prog *syntax.Program, guard func(func())) {
 			}
 			nd := d
 			if mentionsSelfAnywhere(d) {
-				nd = syntax.Instantiate(d, map[string]syntax.TypeExpr{selfParam: ty})
+				nd = c.inst(d, map[string]syntax.TypeExpr{selfParam: ty})
 				nd.TypeParams = d.TypeParams
 			}
 			nd.Name = full + "[" + key + "]"
@@ -305,6 +356,32 @@ func (c *checker) registerImpls(prog *syntax.Program, guard func(func())) {
 				nd.InstPos = d.For.TPos()
 			}
 		})
+	}
+	// An impl with associated types and no methods (assoc.go).
+	for _, tr := range c.traitNames() {
+		for _, b := range c.assocImpls[tr] {
+			if byPos[b.pos] != nil || genByPos[b.pos] != nil {
+				continue
+			}
+			guard(func() {
+				if len(b.params) > 0 {
+					c.genImplBlock(tr, b.pattern, b.params, genByPos)
+					return
+				}
+				ty := c.implType(b.pattern)
+				key := syntax.TypeString(ty)
+				if prev := c.impls[tr][key]; prev != nil {
+					throw(diag.Errorf(b.pos, "trait '%s' is implemented twice for '%s'", tr, archDisplay(key)).
+						Note("the first impl is at %s; a type has at most one impl of a trait", lineRef(b.pos, prev.pos)))
+				}
+				im := &implDef{trait: tr, key: key, ty: ty, pos: b.pos, fns: map[string]*syntax.FnDecl{}}
+				byPos[b.pos] = im
+				if c.impls[tr] == nil {
+					c.impls[tr] = map[string]*implDef{}
+				}
+				c.impls[tr][key] = im
+			})
+		}
 	}
 	// Every method of the trait must be there.
 	type block struct {
@@ -360,6 +437,18 @@ func (c *checker) addDefaults(prog *syntax.Program) map[*syntax.FnDecl]bool {
 			order = append(order, b)
 		}
 		b.has[qualifiedMethod(d.Trait, d.Name)] = true
+	}
+	// An impl block may hold only associated types (assoc.go).
+	for _, ab := range prog.AssocBinds {
+		if blocks[ab.For.TPos()] == nil {
+			owner := ""
+			if n, ok := ab.For.(*syntax.TNamed); ok {
+				owner = n.Name
+			}
+			b := &block{first: &syntax.FnDecl{Trait: ab.Trait, For: ab.For, ImplParams: ab.ImplParams, Owner: owner}, has: map[string]bool{}}
+			blocks[ab.For.TPos()] = b
+			order = append(order, b)
+		}
 	}
 	synth := map[*syntax.FnDecl]bool{}
 	for _, b := range order {
@@ -584,7 +673,7 @@ func (c *checker) implSpecs(prog *syntax.Program, guard func(func())) {
 		guard(func() {
 			full := qualifiedMethod(d.Trait, strings.TrimSuffix(d.Name, "["+syntax.TypeString(ty)+"]"))
 			t := c.traits[d.Trait].methods[full]
-			inst := syntax.Instantiate(t, map[string]syntax.TypeExpr{selfParam: ty})
+			inst := c.inst(t, map[string]syntax.TypeExpr{selfParam: ty})
 			inst.Name = full
 			// The trait's contract at this type, as in an instance of a
 			// generic: a conjunct about Self values that this type does

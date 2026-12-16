@@ -57,6 +57,20 @@ func Rename(prog *Program, f func(name string, pos diag.Pos) string, method func
 			d.Trait = td.Name
 			r.decl(d)
 		}
+		for _, ad := range td.Assoc {
+			for i, b := range ad.Bounds {
+				if !BoundNames[b] {
+					ad.Bounds[i] = f(b, ad.Pos)
+				}
+			}
+		}
+	}
+	for _, ab := range prog.AssocBinds {
+		r.locals, r.tparams = map[string]bool{}, staticNames(ab.ImplParams)
+		r.bounds(ab.ImplParams)
+		ab.Trait = f(ab.Trait, ab.Pos)
+		ab.For = r.ty(ab.For)
+		ab.Ty = r.ty(ab.Ty)
 	}
 	for _, d := range prog.Decls {
 		r.decl(d)
@@ -111,6 +125,10 @@ func (r *renamer) decl(d *FnDecl) {
 		d.Owner = r.f(d.Owner, d.Pos)
 	}
 	r.bounds(d.TypeParams)
+	r.bounds(d.AssocBounds)
+	for i := range d.AssocBounds {
+		r.ty(d.AssocBounds[i].Proj)
+	}
 	r.statics(d.StaticParams)
 	for i := range d.Params {
 		d.Params[i].Ty = r.ty(d.Params[i].Ty)
@@ -428,6 +446,11 @@ func (r *renamer) ty(t TypeExpr) TypeExpr {
 			r.ty(a)
 		}
 		r.exprs(t.Args)
+	case *TProj:
+		r.ty(t.Base)
+		if t.Explicit {
+			t.Trait = r.f(t.Trait, t.Pos)
+		}
 	case *TFn:
 		for _, p := range t.Params {
 			r.ty(p.Ty)

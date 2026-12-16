@@ -666,7 +666,7 @@ func (c *checker) fnWantIn(t *syntax.TFn, targs map[string]syntax.TypeExpr, isTP
 	for k, v := range targs {
 		sub[k] = v
 	}
-	inst := syntax.Instantiate(&syntax.FnDecl{Params: []syntax.Param{{Ty: t}}}, sub).Params[0].Ty.(*syntax.TFn)
+	inst := c.inst(&syntax.FnDecl{Params: []syntax.Param{{Ty: t}}}, sub).Params[0].Ty.(*syntax.TFn)
 	return c.fnType(inst).key
 }
 

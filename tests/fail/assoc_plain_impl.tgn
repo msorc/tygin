@@ -1,0 +1,7 @@
+// expect: 'type' inside 'impl ctr' binds an associated type, which only an impl of a trait has
+type ctr {
+  k: int,
+}
+impl ctr {
+  type Item = int;
+}

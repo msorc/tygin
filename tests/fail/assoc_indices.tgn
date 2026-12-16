@@ -1,0 +1,13 @@
+// expect: in 'type Item = int(3)': an associated type is bound like a type argument
+trait Iter {
+  type Item;
+  fn next(it: &Self) -> option[Self.Item]
+}
+type ctr {
+  k: int,
+}
+
+impl Iter for ctr {
+  type Item = int(3);
+  fn next(c: &ctr) -> option[int] = None
+}

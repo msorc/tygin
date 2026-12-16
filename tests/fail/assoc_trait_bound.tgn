@@ -1,0 +1,12 @@
+// expect: 'type Key = text' does not satisfy 'Copy', which trait 'Keyed' requires of 'Key'
+trait Keyed {
+  type Key: Ord + Copy;
+  fn key(x: &Self) -> Self.Key
+}
+type word {
+  t: text,
+}
+impl Keyed for word {
+  type Key = text;
+  fn key(w: &word) -> text = text_of("x")
+}

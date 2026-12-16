@@ -350,3 +350,45 @@ fn main() {
 		t.Errorf("got:\n%s\nwant:\n%s\n%s", got, want, firstDiff(got, want))
 	}
 }
+
+// Associated types: declarations in traits, bindings in impls,
+// projections in types and static arguments, bounds on them in the
+// brackets, kept in source order.
+func TestFormatAssoc(t *testing.T) {
+	src := `trait Iter {
+  type Item;
+  // the next one
+  fn next(it: &Self) -> option[Self.Item]
+  type Key: Ord + Copy;
+}
+impl[T: Copy] Iter for box[T] {
+  fn next(b: &box[T]) -> option[T] = None
+  type Item = T;
+  type Key = (T as Iter).Item;
+}
+fn f[I: Iter, I.Item: Ord + Copy, (I as Iter).Key: Show](it: &I) -> arr(I.Item.Key) = arr_empty[T = I.Item](0)
+`
+	prog, perr := syntax.Parse(src)
+	if perr != nil {
+		t.Fatal(perr)
+	}
+	roundTrip(t, "assoc", prog)
+	out := format.Program(prog)
+	for _, want := range []string{"  type Item;\n  // the next one\n  fn next", "  type Key: Ord + Copy;\n}", "  type Item = T;\n  type Key = (T as Iter).Item;\n}",
+		"fn f[I: Iter, I.Item: Ord + Copy, (I as Iter).Key: Show](it: &I) -> arr(I.Item.Key)"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("formatted output lacks %q:\n%s", want, out)
+		}
+	}
+	// Instantiation substitutes the base and resolves the projection.
+	d := prog.Decls[len(prog.Decls)-1]
+	inst := syntax.InstantiateWith(d, map[string]syntax.TypeExpr{"I": &syntax.TNamed{Name: "ctr"}}, func(p *syntax.TProj) syntax.TypeExpr {
+		if b, ok := p.Base.(*syntax.TNamed); ok && b.Name == "ctr" {
+			return &syntax.TInt{}
+		}
+		return nil
+	})
+	if got := syntax.TypeString(inst.Params[0].Ty) + " " + syntax.TypeString(inst.Ret.Tys[0]); got != "&ctr arr(int.Key)" {
+		t.Errorf("instance types: %s", got)
+	}
+}

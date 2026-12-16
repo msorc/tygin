@@ -391,6 +391,17 @@ error: the impl of 'inv' may require more than trait 'Inv' allows
 | `'T' is a type parameter of 'f', so it cannot name a value here` | `T.m()` calls a static trait method on the type `T`: rename the value |
 | `'T.f(...)' calls a trait method on the type 'T', but 'f' is not a method of a trait` | `T.f()` is only for static trait methods: call `f(...)` directly |
 | `trait method 'count' never mentions Self; make it a function` | A trait method takes or makes a `Self`; one that does neither is an ordinary `fn` |
+| `the impl of trait 'Iter' for 'ctr' is missing 'type Item'` | Bind every associated type of the trait in the impl: `type Item = int;` |
+| `trait 'Iter' has no associated type 'Elem'`, `'type Item' is bound twice in this impl` | An impl binds exactly the trait's associated types, once each |
+| `'type Key = text' does not satisfy 'Copy', which trait 'Keyed' requires of 'Key'` | The binding must have the bounds of the trait's `type Key: ...;` |
+| `'type Item = option[Self.Item]' names Self, so it is defined in terms of itself` | Bind to a type without `Self`: concrete, or the impl's own type parameters |
+| `'I' has no associated type 'Item'` | `I.Item` needs a bound on `I` whose trait declares `type Item;` |
+| `'T.Item' is ambiguous: traits 'Iter' and 'Seq' both declare 'Item'` | Name the trait: `(T as Iter).Item` |
+| `'ctr' is not a type parameter, so 'ctr.…' names no associated type` | Projections start from `Self` or a type parameter; for a concrete type write the bound type itself |
+| `type 'text' does not satisfy 'Copy' required by 'f' for 'I.Item'` | The bracket bound `I.Item: Copy` fails for this argument's impl: relax the bound (borrow and free items) or pass another type |
+| `the associated type 'Item' of 'w[int]' does not resolve` | Resolving went through more than 32 bindings in turn: a binding leads back to itself, or the type is nested too deeply |
+| `trait 'Iter' cannot be used as 'dyn Iter': its associated type 'Item' depends on the packed type` | A trait with an associated type is not object safe: use a bound `[T: Iter]` |
+| `type parameter 'v' has the name of an import ('as v')` | Rename the parameter: `v.x` would mean the import's `x` |
 | `type 'color' does not implement trait 'Shape', so it cannot be packed into 'dyn Shape'` | Add `impl Shape for color { ... }` |
 | `'match' cannot take apart a 'dyn Shape' value` | A trait object has only its trait's methods: call one, or add one to the trait |
 | `trait object 'd' (dyn Shape) is never freed` | `free(d)` (frees the packed value too), or pass it on |

@@ -38,6 +38,9 @@ func (a *fileAn) resolve(r *rootAn) {
 		if t.Text == "writes" && a.isIdent(i+1) {
 			continue // an extern fn's 'writes a, b' clause
 		}
+		if t.Text == "as" && a.isIdent(i-1) && a.isIdent(i+1) {
+			continue // '(T as Iter).Item'
+		}
 		name := t.Text
 		var u *unit
 		if a.unitOf[i] >= 0 {

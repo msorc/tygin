@@ -280,6 +280,18 @@ func (p *parser) program() (prog *Program, err *diag.Error) {
 				if p.is("extern") {
 					p.fail(p.peek(), "an extern fn cannot be inside 'impl'; declare it at the top level and call it from the impl's functions")
 				}
+				if p.is("type") {
+					if ib.Trait == "" {
+						panic(bail{diag.Errorf(p.peek().Pos, "'type' inside 'impl %s' binds an associated type, which only an impl of a trait has", ib.Type).
+							Note("declare types at the top level; 'impl Tr for %s { type Item = int; ... }' binds a trait's associated type", ib.Type)})
+					}
+					ab := p.assocBind()
+					ab.Trait, ab.For = ib.Trait, CloneType(ib.For)
+					ab.ImplParams = CloneParams(ib.TypeParams)
+					prog.AssocBinds = append(prog.AssocBinds, ab)
+					ib.Types = append(ib.Types, ab)
+					continue
+				}
 				d := p.decl()
 				d.Owner = ib.Type
 				if ib.Trait != "" {
@@ -336,8 +348,12 @@ func (p *parser) traitDecl() *TraitDecl {
 		if p.peek().Kind == EOF {
 			p.fail(p.peek(), "unterminated 'trait' block")
 		}
+		if p.is("type") {
+			td.Assoc = append(td.Assoc, p.assocDecl())
+			continue
+		}
 		if !p.is("fn") {
-			p.fail(p.peek(), "a trait holds method signatures 'fn name(x: &Self, ...) -> T', found %s", p.peek())
+			p.fail(p.peek(), "a trait holds method signatures 'fn name(x: &Self, ...) -> T' and associated types 'type Item;', found %s", p.peek())
 		}
 		saved := p.inTrait
 		p.inTrait = true
@@ -349,6 +365,67 @@ func (p *parser) traitDecl() *TraitDecl {
 	p.expect("}")
 	p.end(td)
 	return td
+}
+
+// assocDecl parses 'type Name;' or 'type Name: Bound + Other;' in a trait.
+func (p *parser) assocDecl() *AssocDecl {
+	t := p.expect("type")
+	name := p.ident("the name of an associated type")
+	ad := &AssocDecl{Pos: t.Pos, Name: name.Text}
+	if p.accept(":") {
+		ad.Bounds = p.boundList(name.Text)
+	}
+	if p.is("=") {
+		panic(bail{diag.Errorf(p.peek().Pos, "an associated type has no default: each impl binds it ('type %s = int;')", name.Text).
+			Note("declare it 'type %s;' (or with bounds, 'type %s: Ord + Copy;') in the trait", name.Text, name.Text)})
+	}
+	p.expect(";")
+	p.end(ad)
+	return ad
+}
+
+// assocBind parses 'type Name = T;' in an impl of a trait.
+func (p *parser) assocBind() *AssocBind {
+	t := p.expect("type")
+	name := p.ident("the name of an associated type")
+	ab := &AssocBind{Pos: t.Pos, Name: name.Text}
+	if !p.is("=") {
+		panic(bail{diag.Errorf(p.peek().Pos, "expected '=' and a type after 'type %s' in an impl, found %s", name.Text, p.peek()).
+			Note("an impl binds each associated type of its trait: 'type %s = int;'", name.Text)})
+	}
+	p.next()
+	ab.Ty = p.typ()
+	p.expect(";")
+	p.end(ab)
+	return ab
+}
+
+// boundList parses 'Ord + Copy + Hash' (the bounds of what).
+func (p *parser) boundList(what string) []string {
+	var out []string
+	for {
+		bt := p.qident("a bound (Eq, Ord, Copy, Show or a trait)")
+		for _, b := range out {
+			if b == bt.Text {
+				p.fail(bt, "bound '%s' is given twice", bt.Text)
+			}
+		}
+		out = append(out, bt.Text)
+		if !p.accept("+") {
+			return out
+		}
+	}
+}
+
+// projs parses the '.Name' parts after the base of an associated type
+// ('T.Item', 'T.Item.Key').
+func (p *parser) projs(base TypeExpr) TypeExpr {
+	for p.is(".") && p.peekN(1).Kind == Ident {
+		p.next()
+		n := p.next()
+		base = &TProj{Pos: base.TPos(), Base: base, Name: n.Text}
+	}
+	return base
 }
 
 // isLink tells whether a 'link "..."' line starts here ('link' is not
@@ -457,6 +534,10 @@ func cIdent(s string) bool {
 func (p *parser) typeParams() []StaticParam {
 	sps := p.staticParams("]", "a type parameter name")
 	for i, sp := range sps {
+		if sp.Proj != nil {
+			panic(bail{diag.Errorf(sp.Pos, "bounds on an associated type ('%s: ...') go in a function's brackets", sp.Name).
+				Note("a generic type or impl bounds its own type parameters only")})
+		}
 		switch sp.Sort {
 		case "type":
 		case "int", "bool", "nat":
@@ -502,6 +583,23 @@ func (p *parser) typeDecl() *TypeDecl {
 func (p *parser) staticParams(close, what string) []StaticParam {
 	var out []StaticParam
 	for !p.is(close) {
+		if close == "]" && (p.is("(") || p.peek().Kind == Ident && p.peekN(1).Kind == Punct && p.peekN(1).Text == ".") {
+			// 'I.Item: Ord + Copy': bounds on an associated type.
+			pos := p.peek().Pos
+			pt, ok := p.typ().(*TProj)
+			if !ok {
+				p.fail(Token{Pos: pos}, "expected a type parameter or an associated type like 'T.Item'")
+			}
+			if !p.accept(":") {
+				panic(bail{diag.Errorf(p.peek().Pos, "expected ':' and bounds after '%s'", TypeString(pt)).
+					Note("bounds on an associated type go in the brackets: '%s: Ord + Copy'", TypeString(pt))})
+			}
+			out = append(out, StaticParam{Name: TypeString(pt), Sort: "type", Pos: pos, Bounds: p.boundList(TypeString(pt)), Proj: pt})
+			if !p.accept(",") {
+				break
+			}
+			continue
+		}
 		nt := p.ident(what)
 		sp := StaticParam{Name: nt.Text, Sort: "int", Pos: nt.Pos}
 		if p.accept(":") {
@@ -531,6 +629,10 @@ func (p *parser) staticParams(close, what string) []StaticParam {
 					sp.Bounds = append(sp.Bounds, bt.Text)
 				}
 			}
+		}
+		if p.aliases[sp.Name] && close == "]" && sp.Sort != "int" && sp.Sort != "bool" && sp.Sort != "nat" {
+			panic(bail{diag.Errorf(nt.Pos, "type parameter '%s' has the name of an import ('as %s')", nt.Text, nt.Text).
+				Note("'%s.x' would mean the import's 'x', never an associated type of the parameter; rename the parameter", nt.Text)})
 		}
 		out = append(out, sp)
 		if !p.accept(",") {
@@ -652,7 +754,9 @@ func (p *parser) decl1() *FnDecl {
 	p.proof = d.Kind != KFn
 	if p.accept("[") {
 		for _, sp := range p.staticParams("]", "a static parameter name") {
-			if sp.Sort == "type" {
+			if sp.Proj != nil {
+				d.AssocBounds = append(d.AssocBounds, sp)
+			} else if sp.Sort == "type" {
 				d.TypeParams = append(d.TypeParams, sp)
 			} else {
 				d.StaticParams = append(d.StaticParams, sp)
@@ -975,6 +1079,16 @@ func (p *parser) typ() TypeExpr {
 			p.noClauses = false
 			for !p.is(")") {
 				elems = append(elems, p.typ())
+				if len(elems) == 1 && p.peek().Kind == Ident && p.peek().Text == "as" {
+					// '(T as Iter).Item': the associated type of one trait.
+					p.next()
+					tr := p.qident("a trait name after 'as'")
+					p.noClauses = saved
+					p.expect(")")
+					p.expect(".")
+					n := p.ident("the name of an associated type")
+					return p.projs(&TProj{Pos: t.Pos, Base: elems[0], Trait: tr.Text, Name: n.Text, Explicit: true})
+				}
 				if !p.accept(",") {
 					break
 				}
@@ -1087,6 +1201,9 @@ func (p *parser) typ() TypeExpr {
 				}
 			}
 			p.expect(")")
+		}
+		if len(nt.TypeArgs) == 0 && len(nt.Args) == 0 {
+			return p.projs(nt) // T.Item: an associated type
 		}
 		return nt
 	}
@@ -1752,6 +1869,8 @@ func (p *parser) isTypeStart() bool {
 		return true
 	case t.Kind == Punct && t.Text == "&":
 		return true
+	case t.Kind == Punct && t.Text == "(" && p.peekN(1).Kind == Ident && p.peekN(2).Kind == Ident && p.peekN(2).Text == "as":
+		return true // (T as Iter).Item
 	}
 	return false
 }

@@ -820,6 +820,13 @@ the file's line). See
   `Self` params): each impl must refine them at its type (and restate a
   `requires` it relies on), a bounded generic's own check drops them,
   and each concrete instance proves them with the impl's contract.
+  *Associated types*: `trait Iter { type Item; fn next(it: &Self) ->
+  option[Self.Item] }`, each impl binds it (`type Item = int;`, a
+  generic impl `type Item = T;`), generic code writes `I.Item` (`(I as
+  Iter).Item` if two bounds declare it) and bounds it in the brackets:
+  `fn sum[I: Iter, I.Item: Add + Copy](it: &I) -> I.Item`. Without
+  `Copy` an `I.Item` is linear in the generic (free it); each instance
+  sees the impl's type.
   `impl[T: Hash] Hash for option[T] { ... }`
   is a generic impl for every instance (impls may not overlap; the
   library already has this one, so option keys hash). Generic types take
@@ -831,7 +838,7 @@ the file's line). See
   arr_empty[T = dyn Shape](k);` and `a = arr_push(a, dyn Shape(x));`
   (`area(a[i])` borrows in place, `replace` swaps one out). The
   trait must be object safe (each method takes `Self` once, first, and
-  no `requires` names it: no static methods). See
+  no `requires` names it: no static methods or associated types). See
   [references/syntax.md](references/syntax.md#traits).
 - Contents are tracked for `int`, `bool`, `float`, `f32`, extern struct (`a[k].x`) and *simple enum* arrays
   (`enum Color { Red, Green }`: no payloads; contents are the tags, so

@@ -85,6 +85,9 @@ type archInfo struct {
 	bounds []string // as written
 	caps   caps
 	pos    diag.Pos // of the type parameter
+	// proj are the function's bounds on the parameter's associated
+	// types ('[I: Iter, I.Item: Copy]'), by "Trait.Name" (assoc.go).
+	proj map[string]syntax.StaticParam
 }
 
 // bounded tells whether some type parameter of d has a bound.
@@ -145,14 +148,16 @@ func (c *checker) archetypes(g *generic) []syntax.TypeExpr {
 	d := g.decl
 	out := make([]syntax.TypeExpr, len(d.TypeParams))
 	for i, tp := range d.TypeParams {
-		out[i] = c.newArch(tp, d.Name, d.Name)
+		out[i] = c.newArch(tp, d.Name, d.Name, d.AssocBounds...)
 	}
 	return out
 }
 
 // newArch registers the archetype 'T@label' of type parameter tp,
 // declared by fn (as messages name it).
-func (c *checker) newArch(tp syntax.StaticParam, label, fn string) syntax.TypeExpr {
+// assoc are the declaration's bounds on associated types; those of tp's
+// go with its archetype.
+func (c *checker) newArch(tp syntax.StaticParam, label, fn string, assoc ...syntax.StaticParam) syntax.TypeExpr {
 	name := tp.Name + "@" + label
 	k := capsOf(c.boundClosure(tp.Bounds)) // supertraits too (traits.go)
 	def := &EnumDef{
@@ -160,6 +165,14 @@ func (c *checker) newArch(tp syntax.StaticParam, label, fn string) syntax.TypeEx
 		Name:   name,
 		Linear: !k.copy,
 		Arch:   &archInfo{param: tp.Name, fn: fn, bounds: tp.Bounds, caps: k, pos: tp.Pos},
+	}
+	for _, sp := range assoc {
+		if b, ok := sp.Proj.Base.(*syntax.TNamed); ok && b.Name == tp.Name {
+			if def.Arch.proj == nil {
+				def.Arch.proj = map[string]syntax.StaticParam{}
+			}
+			def.Arch.proj[sp.Proj.Trait+"."+sp.Proj.Name] = sp
+		}
 	}
 	c.enums.putNew(name, def)
 	return &syntax.TNamed{Pos: tp.Pos, Name: name}
@@ -225,6 +238,9 @@ func (c *checker) archNote(t Ty) string {
 	}
 	a := def.Arch
 	only := strings.Join(a.bounds, " + ")
+	if only == "" { // an associated type without bounds (assoc.go)
+		only = "type"
+	}
 	return fmt.Sprintf("'%s' is only '%s' here, so its values must be used exactly once; %s (%s) if this works only for copyable types, or take '&%s' (and free the values it drops) so it works for texts and records too",
 		a.param, only, ArchCopyNote, boundsText(a.param, append(append([]string(nil), a.bounds...), "Copy")), a.param)
 }
@@ -325,6 +341,7 @@ func (c *checker) checkBounds(d *syntax.FnDecl, targs []syntax.TypeExpr, pos dia
 			throw(err)
 		}
 	}
+	c.checkAssocBounds(d, targs, pos) // assoc.go
 }
 
 // noBoundName rejects a user type named like a built-in bound: '[s: Ord]'

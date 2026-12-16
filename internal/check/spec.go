@@ -165,7 +165,7 @@ func (c *checker) elabSpec(d *syntax.FnDecl, order int) *SpecDef {
 	for _, tp := range d.TypeParams {
 		sub[tp.Name] = &syntax.TInt{}
 	}
-	shape := syntax.Instantiate(d, sub)
+	shape := c.inst(d, sub)
 	shape.Body = nil
 	return &SpecDef{Decl: d, Ret: c.elabSpecAt(shape, order).Ret, order: order, c: c}
 }

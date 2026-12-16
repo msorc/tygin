@@ -738,6 +738,44 @@ for `T` in a generic that calls a static method or relies on a `Self`
 requirement: the type does not exist. `dynLayout` re-checks that no
 `requires` was dropped from a dyn instance, as a guard.
 
+*Associated types* (`type Item;` in a trait, `type Item = int;` in each
+impl, `I.Item` in generic code) keep the rule that the impl is found
+from `Self` alone: an associated type is a function of `Self`, fixed by
+its one impl, which is why traits still have no type parameters. A
+projection is resolved, never reasoned about (assoc.go). Every place
+that substitutes type arguments into a declaration (instances, impl
+methods at `Self = T`, the trait's contract at an impl's type, generic
+type instances) resolves a projection whose base it substituted, at
+once: a concrete base gives the impl's binding (a generic impl's with
+its own type arguments substituted, matched like any generic impl), so
+the instance is a program a user could have written by hand and the
+existing proofs apply unchanged; an archetype base gives one more
+archetype, `I.Item@f`, named from the base's name so that every
+occurrence in one check is the same type, the instantiated trait
+templates included (an opaque archetype per occurrence would make
+`zero()` annotated `I.Item` and `next(it)`'s payload different types).
+Its bounds are the trait's (`type Key: Ord + Copy;`) and the
+function's (`[I: Iter, I.Item: Copy]`); like any archetype it is linear
+unless `Copy`, with no variants or indices, so a bounded generic's own
+check stays an early report and each compiled instance is checked
+again. Impls' bindings are collected before types are elaborated (a
+record field may already need one) and validated after: every
+associated type bound once, to a plain type argument with the trait's
+bounds (a generic impl's at its archetypes), never mentioning `Self`.
+Declarations are checked syntactically first: a projection starts
+from `Self` or a type parameter in scope whose bounds declare the name,
+the trait is recorded on it (`(T as Tr).Item` when two bounds declare
+it), and a type parameter cannot be named like an import alias, so
+`m.Shape` and `T.Item` never mix. Resolution terminates because a
+binding names only its impl's parameters, strictly smaller than the
+impl's type; a depth limit (32) reports what the checks miss.
+Inference skips parameters whose type is a projection (`I.Item = int`
+does not determine `I`), and projection bounds are checked after
+inference, like any bound. A trait with an associated type is not
+object safe: the packed type, and so the binding, is unknown (phase 2
+may allow `dyn Iter[Item = int]` with equality constraints). cgen
+never sees a projection, and asserts so.
+
 *Trait objects* (`dyn Shape`) add dynamic dispatch without a new proof
 rule. A `dyn Shape` is a value of some type that implements `Shape`,
 packed by `dyn Shape(x)`; the checker sees exactly what a bounded

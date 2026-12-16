@@ -1,0 +1,20 @@
+// expect: trait 'Iter' cannot be used as 'dyn Iter': its associated type 'Item' depends on the packed type
+trait Iter {
+  type Item;
+  fn next(it: &Self) -> option[Self.Item]
+}
+type ctr {
+  k: int,
+}
+
+impl ctr {
+  fn ctr_new() -> ctr = ctr { k: 0 }
+}
+impl Iter for ctr {
+  type Item = int;
+  fn next(c: &ctr) -> option[int] = None
+}
+fn main() {
+  let d = dyn Iter(ctr_new());
+  free(d);
+}

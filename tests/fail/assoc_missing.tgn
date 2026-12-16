@@ -1,0 +1,12 @@
+// expect: the impl of trait 'Iter' for 'ctr' is missing 'type Item'
+trait Iter {
+  type Item;
+  fn next(it: &Self) -> option[Self.Item]
+}
+type ctr {
+  k: int,
+}
+
+impl Iter for ctr {
+  fn next(c: &ctr) -> option[int] = None
+}

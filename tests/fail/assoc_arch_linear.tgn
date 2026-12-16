@@ -1,0 +1,17 @@
+// expect: 'I.Item' is only 'type' here
+trait Iter {
+  type Item;
+  fn next(it: &Self) -> option[Self.Item]
+}
+fn twice[I: Iter](it: &I) -> int {
+  match next(it) {
+    Some(x) => {
+      let y = x;
+      let z = x;
+      free(y);
+      free(z);
+      1
+    }
+    None => 0,
+  }
+}

@@ -1,0 +1,260 @@
+// Associated types: a trait names a type that each impl chooses
+// ('type Item;'), and generic code speaks of it as 'I.Item'.
+//
+// 'Iter' is an iterator that owns its state: 'next' advances it through
+// '&Self' and 'left' bounds the items still to come, so a generic loop
+// counts up to it with 'for' and needs no 'decreases'. 'sum' and 'count'
+// are checked once with 'I' and 'I.Item' as placeholders (archetypes)
+// and again for each type they are used at.
+overflow off
+
+trait Iter {
+  type Item;
+  // At most this many more items.
+  fn left(it: &Self) -> nat
+  // The next item, or None once done; advances the iterator in place.
+  fn next(it: &Self) -> option[Self.Item]
+  // A default body: impls that leave it out get this one.
+  fn skip_one(it: &Self) -> option[Self.Item] = next(it)
+}
+
+// A supertrait's associated type is seen through 'Self.Item'.
+trait DoubleEnded: Iter {
+  fn next_back(it: &Self) -> option[Self.Item]
+}
+
+trait Zero {
+  fn zero() -> Self
+}
+
+trait Add {
+  fn add(a: Self, b: Self) -> Self
+}
+
+impl Zero for int {
+  fn zero() -> int(0) = 0
+}
+
+impl Add for int {
+  fn add(a: int, b: int) -> int = a + b
+}
+
+// k, k - 1, ..., 1, then nothing.
+type countdown {
+  k: nat,
+}
+
+impl countdown {
+  fn countdown_new(n: nat) -> countdown = countdown { k: n }
+}
+
+impl Iter for countdown {
+  type Item = int;
+  fn left(c: &countdown) -> nat = c.k
+  fn next(c: &countdown) -> option[int] {
+    let k = c.k;
+    if k == 0 {
+      None
+    } else {
+      c.k = k - 1;
+      Some(k)
+    }
+  }
+}
+
+impl DoubleEnded for countdown {
+  fn next_back(c: &countdown) -> option[int] = next(c)
+}
+
+// The elements of an array, in order: a generic impl binds 'Item' to
+// its own type parameter.
+type arr_iter[T: type] {
+  items: arr(T),
+  pos: nat,
+}
+
+impl arr_iter {
+  fn arr_iter_new[T: type](a: arr(T)) -> arr_iter[T] =
+    arr_iter { items: a, pos: 0 }
+}
+
+impl[T: Copy] Iter for arr_iter[T] {
+  type Item = T;
+  fn left(it: &arr_iter[T]) -> nat {
+    let p = it.pos;
+    if p < len(it.items) { len(it.items) - p } else { 0 }
+  }
+  fn next(it: &arr_iter[T]) -> option[T] {
+    let p = it.pos;
+    if p < len(it.items) {
+      let x = it.items[p];
+      it.pos = p + 1;
+      Some(x)
+    } else {
+      None
+    }
+  }
+}
+
+// n texts "w0", "w1", ...: an iterator of linear items.
+type words {
+  n: nat,
+  i: nat,
+}
+
+impl words {
+  fn words_new(n: nat) -> words = words { n: n, i: 0 }
+}
+
+impl Iter for words {
+  type Item = text;
+  fn left(w: &words) -> nat {
+    let i = w.i;
+    let n = w.n;
+    if i < n { n - i } else { 0 }
+  }
+  fn next(w: &words) -> option[text] {
+    let i = w.i;
+    if i < w.n {
+      w.i = i + 1;
+      Some(f"w{i}")
+    } else {
+      None
+    }
+  }
+}
+
+// Terminates for every impl: a counted loop. 'I.Item: Zero + Add +
+// Copy' bounds the associated type; 'Self' of 'zero' comes from the
+// annotation.
+fn sum[I: Iter, I.Item: Zero + Add + Copy](it: &I) -> I.Item {
+  var s: I.Item = zero();
+  let n = left(it);
+  for k in 0..n {
+    match next(it) {
+      Some(x) => {
+        s = add(s, x);
+      }
+      None => {
+        break;
+      }
+    }
+  }
+  s
+}
+
+// Works for linear items too: each one is freed.
+fn count[I: Iter](it: &I) -> (c: nat) {
+  let n = left(it);
+  var c = 0;
+  for k in 0..n invariant 0 <= c && c <= k {
+    match next(it) {
+      Some(x) => {
+        free(x);
+        c = c + 1;
+      }
+      None => {
+        break;
+      }
+    }
+  }
+  c
+}
+
+// The items into an array: 'arr_empty[T = I.Item]' names the type.
+fn collect[I: Iter](it: &I) -> arr(I.Item) {
+  var out = arr_empty[T = I.Item](0);
+  let n = left(it);
+  for k in 0..n {
+    match next(it) {
+      Some(x) => {
+        out = arr_push(out, x);
+      }
+      None => {
+        break;
+      }
+    }
+  }
+  out
+}
+
+fn last_of[I: DoubleEnded](it: &I) -> option[I.Item] = next_back(it)
+
+// An associated type with bounds every impl's choice must have.
+trait Keyed {
+  type Key: Ord + Copy;
+  fn key(x: &Self) -> Self.Key
+}
+
+type person {
+  age: int,
+  id: int,
+}
+
+impl person {
+  fn person_new(age: int, id: int) -> person = person { age: age, id: id }
+}
+
+impl Keyed for person {
+  type Key = int;
+  fn key(p: &person) -> int = p.age
+}
+
+// The larger key of the two: '<' and copying come from Key's bounds.
+fn max_key[T: Keyed](a: &T, b: &T) -> T.Key {
+  let ka = key(a);
+  let kb = key(b);
+  if ka < kb { kb } else { ka }
+}
+
+// Several bounds declaring 'Item' would make 'T.Item' ambiguous; the
+// '(T as Iter).Item' form names the trait (here only for show).
+fn print_all[I: Iter, (I as Iter).Item: Show](it: &I) {
+  let n = left(it);
+  for k in 0..n {
+    match next(it) {
+      Some(x) => {
+        println(x);
+        free(x);
+      }
+      None => {
+        break;
+      }
+    }
+  }
+}
+
+fn main() {
+  let c = countdown_new(4);
+  println(sum(c));  // 4 + 3 + 2 + 1 = 10
+  free(c);
+  let a = arr_new(3, 5);
+  a[2] = 7;
+  let it = arr_iter_new(a);
+  match skip_one(it) {
+    Some(x) => println(x),  // 5
+    None => println("empty"),
+  }
+  println(sum(it));  // 5 + 7 = 12
+  free(it);
+  let w = words_new(3);
+  println(count(w));  // 3
+  free(w);
+  let w2 = words_new(2);
+  print_all(w2);  // w0, w1
+  free(w2);
+  let d = countdown_new(3);
+  let got = collect(d);
+  println(len(got));  // 3
+  free(got);
+  match last_of(d) {
+    Some(x) => println(x),
+    None => println("done"),  // done: collect used it up
+  }
+  free(d);
+  let p = person_new(30, 1);
+  let q = person_new(41, 2);
+  println(max_key(p, q));  // 41
+  free(p);
+  free(q);
+}

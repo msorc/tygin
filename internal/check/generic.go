@@ -172,6 +172,8 @@ func (c *checker) explicitTypeArg(sa syntax.StaticArg) syntax.TypeExpr {
 		}
 	}
 	switch t := t.(type) {
+	case *syntax.TProj: // an associated type (assoc.go): what it names
+		return c.explicitTypeArg(syntax.StaticArg{Ty: c.resolveType(t), Pos: sa.Pos})
 	case *syntax.TInt:
 		if t.Idx == nil {
 			return t
@@ -382,7 +384,7 @@ func (c *checker) instantiateAs(g *generic, targs []syntax.TypeExpr, pos diag.Po
 		return s
 	}
 	growing(g.decl, key, from, pos)
-	d := syntax.Instantiate(g.decl, sub)
+	d := c.inst(g.decl, sub)
 	d.Name = key
 	// Named from the key, so the C output does not depend on the order
 	// in which parallel checking reached the instances.
@@ -578,12 +580,15 @@ func (fs *fstate) genericCall(e *syntax.CallE, g *generic, argTy func(i int, bor
 			copyOK := false
 			if ref {
 				n, ok := r.Inner.(*syntax.TNamed)
-				copyOK = ok && isTP[n.Name]
+				_, proj := r.Inner.(*syntax.TProj) // '&I.Item' at Item = int
+				copyOK = ok && isTP[n.Name] || proj
 			}
 			want := ""
 			if copyOK {
-				if t, ok := targs[r.Inner.(*syntax.TNamed).Name].(*syntax.TI128); ok {
-					want = fs.c.typeArgWant(t) // map_has(m, -5), K known from m
+				if n, ok := r.Inner.(*syntax.TNamed); ok {
+					if t, ok := targs[n.Name].(*syntax.TI128); ok {
+						want = fs.c.typeArgWant(t) // map_has(m, -5), K known from m
+					}
 				}
 			} else if isFn {
 				want = fs.c.fnWantIn(p.Ty.(*syntax.TFn), targs, isTP)

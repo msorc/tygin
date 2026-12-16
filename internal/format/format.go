@@ -553,15 +553,49 @@ func TraitHead(td *syntax.TraitDecl) string {
 	return "trait " + td.Name
 }
 
+// AssocDecl prints 'type Item;' or 'type Key: Ord + Copy;'.
+func AssocDecl(ad *syntax.AssocDecl) string {
+	if len(ad.Bounds) > 0 {
+		return "type " + ad.Name + ": " + strings.Join(ad.Bounds, " + ") + ";"
+	}
+	return "type " + ad.Name + ";"
+}
+
+// members prints the associated types and the functions of a trait or
+// an impl in source order.
+func (p *printer) members(types []any, typePos []diag.Pos, fns []*syntax.FnDecl) {
+	i, j := 0, 0
+	for i < len(types) || j < len(fns) {
+		if i < len(types) && (j == len(fns) || typePos[i].Before(fns[j].Pos)) {
+			p.item(typePos[i])
+			switch t := types[i].(type) {
+			case *syntax.AssocDecl:
+				p.write(AssocDecl(t))
+			case *syntax.AssocBind:
+				p.write("type " + t.Name + " = " + p.typ(t.Ty) + ";")
+			}
+			p.lastLine = p.end(types[i]).Line
+			i++
+			continue
+		}
+		d := fns[j]
+		p.item(d.Pos)
+		p.fnDecl(d)
+		p.lastLine = p.end(d).Line
+		j++
+	}
+}
+
 func (p *printer) traitDecl(td *syntax.TraitDecl) {
 	p.write(TraitHead(td) + " {")
 	p.indent++
 	p.start = true
-	for _, d := range td.Methods {
-		p.item(d.Pos)
-		p.fnDecl(d)
-		p.lastLine = p.end(d).Line
+	var types []any
+	var pos []diag.Pos
+	for _, ad := range td.Assoc {
+		types, pos = append(types, ad), append(pos, ad.Pos)
 	}
+	p.members(types, pos, td.Methods)
 	p.flush(p.end(td))
 	p.indent--
 	p.nl()
@@ -572,6 +606,9 @@ func (p *printer) traitDecl(td *syntax.TraitDecl) {
 func Trait(td *syntax.TraitDecl) string {
 	var b strings.Builder
 	b.WriteString(TraitHead(td) + " {\n")
+	for _, ad := range td.Assoc {
+		b.WriteString("  " + AssocDecl(ad) + "\n")
+	}
 	for _, d := range td.Methods {
 		b.WriteString("  " + Signature(d) + "\n")
 	}
@@ -583,11 +620,12 @@ func (p *printer) impl(ib *syntax.ImplBlock) {
 	p.write(ImplHead(ib) + " {")
 	p.indent++
 	p.start = true
-	for _, d := range ib.Fns {
-		p.item(d.Pos)
-		p.fnDecl(d)
-		p.lastLine = p.end(d).Line
+	var types []any
+	var pos []diag.Pos
+	for _, ab := range ib.Types {
+		types, pos = append(types, ab), append(pos, ab.Pos)
 	}
+	p.members(types, pos, ib.Fns)
 	p.flush(ib.End)
 	p.indent--
 	p.nl()
@@ -619,6 +657,13 @@ func (p *printer) fnHead(d *syntax.FnDecl) (string, []string) {
 	}
 	b.WriteString(d.Kind.String() + " " + d.Name)
 	if sp := append(append([]syntax.StaticParam(nil), d.TypeParams...), d.StaticParams...); len(sp) > 0 {
+		for _, ab := range d.AssocBounds { // in source order
+			i := len(sp)
+			for i > 0 && ab.Pos.Before(sp[i-1].Pos) {
+				i--
+			}
+			sp = append(sp[:i], append([]syntax.StaticParam{ab}, sp[i:]...)...)
+		}
 		b.WriteString("[" + staticParams(sp) + "]")
 	}
 	var ps []string
@@ -834,6 +879,11 @@ func (p *printer) typ(t syntax.TypeExpr) string {
 		return "arr(" + p.typ(t.Elem) + ", " + p.flatExpr(t.Len) + ")"
 	case *syntax.TRef:
 		return "&" + p.typ(t.Inner)
+	case *syntax.TProj:
+		if t.Explicit {
+			return "(" + p.typ(t.Base) + " as " + t.Trait + ")." + t.Name
+		}
+		return p.typ(t.Base) + "." + t.Name
 	case *syntax.TNamed:
 		if t.Name == "seq" && len(t.TypeArgs) == 1 && len(t.Args) == 0 {
 			return "seq(" + p.typ(t.TypeArgs[0]) + ")"

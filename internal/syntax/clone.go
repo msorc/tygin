@@ -10,9 +10,20 @@ import (
 // by its argument. The copy shares nothing with d that the checker
 // writes to, so every instance is checked and annotated on its own.
 func Instantiate(d *FnDecl, sub map[string]TypeExpr) *FnDecl {
-	c := &cloner{sub: sub}
+	return InstantiateWith(d, sub, nil)
+}
+
+// Resolver replaces an associated type whose base the substitution
+// changed ('I.Item' at I = countdown) by the type it stands for, or
+// returns nil to keep the projection.
+type Resolver func(p *TProj) TypeExpr
+
+// InstantiateWith is Instantiate, resolving with proj every projection
+// whose base mentions a substituted type parameter.
+func InstantiateWith(d *FnDecl, sub map[string]TypeExpr, proj Resolver) *FnDecl {
+	c := &cloner{sub: sub, proj: proj}
 	n := *d
-	n.TypeParams = nil
+	n.TypeParams, n.AssocBounds = nil, nil
 	n.StaticParams = append([]StaticParam(nil), d.StaticParams...)
 	n.Params = make([]Param, len(d.Params))
 	for i, p := range d.Params {
@@ -34,8 +45,8 @@ func Instantiate(d *FnDecl, sub map[string]TypeExpr) *FnDecl {
 
 // InstantiateEnum copies a generic enum with its type parameters
 // replaced; the copy is named by the caller.
-func InstantiateEnum(d *EnumDecl, sub map[string]TypeExpr) *EnumDecl {
-	c := &cloner{sub: sub}
+func InstantiateEnum(d *EnumDecl, sub map[string]TypeExpr, proj Resolver) *EnumDecl {
+	c := &cloner{sub: sub, proj: proj}
 	n := *d
 	n.TypeParams = nil
 	n.Params = append([]StaticParam(nil), d.Params...)
@@ -52,8 +63,8 @@ func InstantiateEnum(d *EnumDecl, sub map[string]TypeExpr) *EnumDecl {
 
 // InstantiateType copies a generic record type with its type
 // parameters replaced.
-func InstantiateType(d *TypeDecl, sub map[string]TypeExpr) *TypeDecl {
-	c := &cloner{sub: sub}
+func InstantiateType(d *TypeDecl, sub map[string]TypeExpr, proj Resolver) *TypeDecl {
+	c := &cloner{sub: sub, proj: proj}
 	n := *d
 	n.TypeParams = nil
 	n.Params = append([]StaticParam(nil), d.Params...)
@@ -65,6 +76,12 @@ func InstantiateType(d *TypeDecl, sub map[string]TypeExpr) *TypeDecl {
 	return &n
 }
 
+// SubstType copies t with the type parameters in sub replaced, resolving
+// projections with proj (as InstantiateWith does).
+func SubstType(t TypeExpr, sub map[string]TypeExpr, proj Resolver) TypeExpr {
+	return (&cloner{sub: sub, proj: proj}).ty(t)
+}
+
 // CloneParams copies static parameters with their bounds.
 func CloneParams(sps []StaticParam) []StaticParam {
 	if sps == nil {
@@ -73,6 +90,9 @@ func CloneParams(sps []StaticParam) []StaticParam {
 	out := make([]StaticParam, len(sps))
 	for i, sp := range sps {
 		sp.Bounds = append([]string(nil), sp.Bounds...)
+		if sp.Proj != nil {
+			sp.Proj = CloneType(sp.Proj).(*TProj)
+		}
 		out[i] = sp
 	}
 	return out
@@ -102,6 +122,10 @@ func MapTypes(t TypeExpr, f func(TypeExpr) TypeExpr) TypeExpr {
 		for _, a := range x.TypeArgs {
 			n.TypeArgs = append(n.TypeArgs, MapTypes(a, f))
 		}
+		t = &n
+	case *TProj:
+		n := *x
+		n.Base = MapTypes(x.Base, f)
 		t = &n
 	case *TFn:
 		n := *x
@@ -194,6 +218,11 @@ func TypeString(t TypeExpr) string {
 		return t.Name + "[" + strings.Join(parts, ", ") + "]"
 	case *TRef:
 		return "&" + TypeString(t.Inner)
+	case *TProj:
+		if t.Explicit {
+			return "(" + TypeString(t.Base) + " as " + t.Trait + ")." + t.Name
+		}
+		return TypeString(t.Base) + "." + t.Name
 	case *TArr:
 		return "arr(" + TypeString(t.Elem) + ")"
 	case *TFn:
@@ -223,6 +252,7 @@ func TypeString(t TypeExpr) string {
 
 type cloner struct {
 	sub   map[string]TypeExpr
+	proj  Resolver
 	con   func(*VarE) Expr // the literal of a constant, or nil (SubstConsts)
 	plain bool             // drop the constants' names (PlainType)
 }
@@ -464,6 +494,8 @@ func atPos(t TypeExpr, at diag.Pos) TypeExpr {
 		t.Pos = at
 	case *TNamed:
 		t.Pos = at
+	case *TProj:
+		t.Pos = at
 	}
 	return t
 }
@@ -509,6 +541,14 @@ func (c *cloner) ty(t TypeExpr) TypeExpr {
 			n.Elems = append(n.Elems, c.ty(e))
 		}
 		return n
+	case *TProj:
+		n := &TProj{Pos: t.Pos, Base: c.ty(t.Base), Trait: t.Trait, Name: t.Name, Explicit: t.Explicit}
+		if c.proj != nil && c.touches(t.Base) {
+			if r := c.proj(n); r != nil {
+				return r
+			}
+		}
+		return n
 	case *TFn:
 		n := &TFn{Pos: t.Pos, Kind: t.Kind, Requires: c.exprs(t.Requires), Ensures: c.exprs(t.Ensures), ArgKey: t.ArgKey}
 		for _, p := range t.Params {
@@ -518,6 +558,19 @@ func (c *cloner) ty(t TypeExpr) TypeExpr {
 		return n
 	}
 	panic("syntax: cannot clone type")
+}
+
+// touches tells whether the (original) type t mentions a type parameter
+// that c substitutes.
+func (c *cloner) touches(t TypeExpr) bool {
+	found := false
+	MapTypes(t, func(x TypeExpr) TypeExpr {
+		if n, ok := x.(*TNamed); ok && len(n.TypeArgs) == 0 && len(n.Args) == 0 && c.sub[n.Name] != nil {
+			found = true
+		}
+		return x
+	})
+	return found
 }
 
 func (c *cloner) ret(r *Ret) *Ret {

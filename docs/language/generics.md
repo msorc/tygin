@@ -182,6 +182,12 @@ clause about `T` values, and hold in each instance through the impl's
 own contract. A local cannot be named like a type parameter of its
 function, so `T.zero()` always means the type.
 
+A trait's [associated type](traits.md#associated-types) is named from
+a type parameter: `I.Item` for `I: Iter`, bounded in the brackets
+(`[I: Iter, I.Item: Ord + Copy]`). In the declaration's own check it is
+one more placeholder type with those bounds (linear unless `Copy`); in
+each instance it is the impl's binding, as if written there.
+
 Each instance is still checked per type as well, so proofs that depend
 on the concrete type (indices through `T`, array contents for ints)
 work as before, and an error that the declaration's own check already
@@ -364,6 +370,9 @@ at another is dropped at the scalar, so a generic may state
   call is expected to have: a `let`/`var` annotation, the function's
   result, an argument for a parameter of known type, a field.
   `fn start[T: Default]() -> T` is called as `let n: int = start();`.
+- A parameter whose type is an associated type (`x: I.Item`, `&I.Item`,
+  `option[I.Item]`) gives no type argument: `I` comes from the other
+  arguments, and then `I.Item` is the impl's binding.
 - A generic function, impl or lemma cannot call itself at ever larger
   types (`f(Some(x), n - 1)` in `f[T]`): every instance is compiled, so
   there would be no end of them, whatever the program does at run time.

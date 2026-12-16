@@ -1,0 +1,23 @@
+// expect: the associated type 'Item' of
+trait Iter {
+  type Item;
+  fn next(it: &Self) -> option[Self.Item]
+}
+type w[T: type] {
+  x: T,
+}
+impl Iter for int {
+  type Item = int;
+  fn next(x: &int) -> option[int] = None
+}
+impl[T: Iter] Iter for w[T] {
+  type Item = T.Item;
+  fn next(b: &w[T]) -> option[T.Item] = next(b.x)
+}
+fn first[I: Iter](it: &I) -> option[I.Item] = next(it)
+fn deep(v: &w[w[w[w[w[w[w[w[w[w[w[w[w[w[w[w[w[w[w[w[w[w[w[w[w[w[w[w[w[w[w[w[w[w[int]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]) -> int {
+  match first(v) {
+    Some(x) => x,
+    None => 0,
+  }
+}

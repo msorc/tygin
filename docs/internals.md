@@ -22,6 +22,7 @@ source ─▶ load   (parse the file and its imports, merge into one program)
 | | `genspec.go` | Generic spec fns, lemmas and axioms: type arguments from the sorts of the arguments, one instance per sort |
 | | `bounds.go` | Bounds on type parameters: checks at the call, and the archetype instance that checks a bounded generic once |
 | | `traits.go` | Traits: method templates `m[Self: Tr]`, impls (renamed `m[T]`, one per trait and type), the check that an impl refines the trait's contract, static dispatch at calls, bounds on generic types |
+| | `assoc.go` | Associated types: impls' bindings (collected before types are elaborated, validated after), the syntactic check of projections (`T.Item`, `(T as Tr).Item`) and their bounds, resolution at substitution time (`project`: an impl's binding, or a shared projection archetype `I.Item@f`), projection bounds at calls |
 | | `dyn.go` | Trait objects (`dyn Tr`): an opaque linear enum per trait, object safety, packing (`dyn Tr(x)`), method tables, calls that go through a table |
 | | `operators.go` | Operators on extern structs: the `operator` lines, the function for the operands' types, generic functions matched at the use, the call an operator stands for (`BinE.Call`), and the recursion an operator would hide |
 | | `real.go` | `real(x)` and the proof-only type `real`: exact values of ints and floats, their operators and errors (the terms are in `internal/static/real.go`) |
@@ -105,6 +106,12 @@ source ─▶ load   (parse the file and its imports, merge into one program)
   contract is the trait's. Each impl method starts its body check by
   proving that it refines the trait's method at its type (`refinesSig`,
   shared with function values).
+- **Associated types** (`assoc.go`): every substitution of type
+  arguments (`c.inst`, generic type instances) resolves the projections
+  whose base it substituted: a concrete base by its impl's binding, an
+  archetype by one more archetype named from it (`I.Item@f`, one per
+  base, trait and name). So instances hold no projections, and a
+  bounded generic's own check treats `I.Item` like a bounded `T`.
 - **Trait objects** (`dyn.go`): `dyn Tr` is an opaque linear enum
   without variants, like an archetype; a method call on one
   instantiates the body-less template (the trait's contract) and is

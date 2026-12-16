@@ -1,0 +1,3 @@
+// expect: type parameter 'v' has the name of an import ('as v')
+import "std/vec" as v
+fn f[v: type](x: v) -> v = x

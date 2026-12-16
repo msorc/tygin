@@ -196,6 +196,9 @@ their length (`len(s)`, `s[i..j]`): `sorted(a[lo..hi])` passes `hi - lo` along.
 | `trait Tr { fn m(x: &Self) -> int ensures .. }` | a trait | [Traits](language/traits.md) |
 | `trait Tr { fn m(x: &Self) -> int = .. }` | a default method, used by impls that leave `m` out | [Traits](language/traits.md#default-methods) |
 | `trait Tr { fn zero() -> Self }` | a static method (no `Self` parameter); called as `zero[Self = int]()`, with `Self` from the expected type (`let z: int = zero();`), or `T.zero()` for a type parameter `T` (or `Self`); not object safe | [Traits](language/traits.md#static-methods) |
+| `trait Tr { type Item; type Key: Ord + Copy; .. }` | associated types: each impl binds them (`impl Tr for R { type Item = int; .. }`), with the trait's bounds; not object safe | [Traits](language/traits.md#associated-types) |
+| `T.Item`, `Self.Item`, `(T as Tr).Item` | the associated type of a type parameter (or `Self`) bounded by a trait declaring it: the impl's binding in each instance, a placeholder type in a bounded generic's own check; `as` picks the trait when two bounds declare the name | [Traits](language/traits.md#associated-types) |
+| `fn f[I: Iter, I.Item: Ord + Copy](..)` | bounds on an associated type, checked at each call | [Traits](language/traits.md#associated-types) |
 | `trait Sub: Tr + Eq { .. }` | supertraits: every impl's type also has them; `T: Sub` gives them | [Traits](language/traits.md#supertraits) |
 | `impl Tr for R { fn m(..) .. }` | an impl, proved to refine the trait's contract | [Traits](language/traits.md) |
 | `impl[T: Hash] Hash for option[T] { .. }` | a generic impl, instantiated per covered type; impls may not overlap | [Traits](language/traits.md#generic-impls) |

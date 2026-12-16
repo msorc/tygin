@@ -1,0 +1,14 @@
+// expect: trait 'Iter' has no associated type 'Elem'
+trait Iter {
+  type Item;
+  fn next(it: &Self) -> option[Self.Item]
+}
+type ctr {
+  k: int,
+}
+
+impl Iter for ctr {
+  type Item = int;
+  type Elem = int;
+  fn next(c: &ctr) -> option[int] = None
+}

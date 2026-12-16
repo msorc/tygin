@@ -1,0 +1,2 @@
+// expect: 'T' has no associated type 'Item'
+fn f[T: type](x: T.Item) -> int = 0
