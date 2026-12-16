@@ -12,7 +12,7 @@ import (
 
 var stdBuiltins = map[string]bool{
 	"now_ms": true, "now_ns": true, "wall_time_s": true, "random_int": true, "random_float": true, "seed_random": true, "abort": true,
-	"file_info": true, "file_exists": true,
+	"file_info": true, "file_exists": true, "file_perms": true, "chmod": true,
 }
 
 func (g *gen) stdCall(e *syntax.CallE, args []string) string {
@@ -41,6 +41,17 @@ func (g *gen) stdCall(e *syntax.CallE, args []string) string {
 				fmt.Sprintf("(kd_%d == 0 ? %s : kd_%d == 1 ? %s : %s)", n, g.variant("file_kind", "RegularFile"), n,
 					g.variant("file_kind", "Directory"), g.variant("file_kind", "OtherFile")),
 				fmt.Sprintf("mt_%d", n)))
+	case "file_perms":
+		g.text = true
+		g.counter++
+		n := g.counter
+		return fmt.Sprintf("({ int64_t md_%d, ui_%d, gi_%d; int e_%d = tl_file_perms(%s, &md_%d, &ui_%d, &gi_%d); e_%d ? %s : %s; })",
+			n, n, n, n, cstr(e.Args[0], args[0]), n, n, n, n,
+			g.variant("perms", "PermsFailed", fmt.Sprintf("(int64_t)e_%d", n)),
+			g.variant("perms", "Perms", fmt.Sprintf("md_%d", n), fmt.Sprintf("ui_%d", n), fmt.Sprintf("gi_%d", n)))
+	case "chmod":
+		g.text = true
+		return fmt.Sprintf("(chmod(%s, (mode_t)(%s)) == 0)", cstr(e.Args[0], args[0]), args[1])
 	case "file_exists":
 		g.text = true
 		return fmt.Sprintf("(access(%s, F_OK) == 0)", cstr(e.Args[0], args[0]))
@@ -66,6 +77,15 @@ static int tl_file_info(const char *path, int64_t *size, int64_t *kind, int64_t 
 	*size = (int64_t)st.st_size;
 	*kind = S_ISREG(st.st_mode) ? 0 : S_ISDIR(st.st_mode) ? 1 : 2;
 	*mtime = (int64_t)st.st_mtime;
+	return 0;
+}
+/* stat(2): 0 and the permission bits (07777), owner and group; or the errno. */
+static int tl_file_perms(const char *path, int64_t *mode, int64_t *uid, int64_t *gid) {
+	struct stat st;
+	if (stat(path, &st) != 0) return errno ? errno : EIO;
+	*mode = (int64_t)(st.st_mode & 07777);
+	*uid = (int64_t)st.st_uid;
+	*gid = (int64_t)st.st_gid;
 	return 0;
 }
 static int64_t tl_now_ms(void) {

@@ -22,7 +22,7 @@ import (
 var textBuiltins = map[string]bool{
 	"text_of": true, "concat": true, "append_text": true, "append_byte": true, "slice": true,
 	"byte_at": true, "text_eq": true, "text_cmp": true, "int_to_text": true, "parse_int": true,
-	"parse_u64": true, "u64_to_text": true, "read_line": true, "open_read": true, "open_write": true, "read_line_from": true,
+	"parse_u64": true, "u64_to_text": true, "read_line": true, "open_read": true, "open_write": true, "open_append": true, "open_update": true, "open_new": true, "read_line_from": true,
 	"write_text": true, "close_file": true, "remove_file": true, "process_id": true,
 	"arg_count": true, "arg": true, "get_env": true, syntax.FmtName: true,
 }
@@ -134,11 +134,8 @@ func (g *gen) textCall(e *syntax.CallE, args []string) string {
 		}
 		return fmt.Sprintf("({ tl_text t_%d; %s ? %s : %s; })",
 			n, call, g.variant("line", "Line", fmt.Sprintf("t_%d", n)), g.variant("line", "Eof"))
-	case "open_read", "open_write":
-		wr := 0
-		if e.Name == "open_write" {
-			wr = 1
-		}
+	case "open_read", "open_write", "open_append", "open_update", "open_new":
+		wr := map[string]int{"open_read": 0, "open_write": 1, "open_append": 2, "open_update": 3, "open_new": 4}[e.Name]
 		return fmt.Sprintf("({ tl_file *f_%d; int e_%d = tl_open(%s, %d, &f_%d); e_%d ? %s : %s; })",
 			n, n, cstr(e.Args[0], args[0]), wr, n, n,
 			g.variant("opened", "OpenFailed", fmt.Sprintf("(int64_t)e_%d", n)), g.variant("opened", "Opened", fmt.Sprintf("f_%d", n)))
@@ -399,17 +396,33 @@ static tl_file *tl_file_new(int fd, int kind) {
 	f->ssl = f->sslctx = NULL;
 	return f;
 }
-/* 0, or the errno of the failed open. */
-static int tl_open(const char *path, int wr, tl_file **out) {
-	int flags = (wr ? O_WRONLY | O_CREAT | O_TRUNC : O_RDONLY) | O_CLOEXEC | TL_OPEN_NONBLOCK;
+/* 0, or the errno of the failed open. mode: 0 read, 1 write (truncate),
+   2 append, 3 update (read and write, created if missing), 4 new (read
+   and write, the file must not exist). */
+static int tl_open(const char *path, int mode, tl_file **out) {
+	static const int how[] = { O_RDONLY, O_WRONLY | O_CREAT | O_TRUNC, O_WRONLY | O_CREAT | O_APPEND,
+		O_RDWR | O_CREAT, O_RDWR | O_CREAT | O_EXCL };
+	int flags = how[mode] | O_CLOEXEC | TL_OPEN_NONBLOCK;
 	int fd;
 	while ((fd = open(path, flags, 0666)) < 0 && errno == EINTR) {}
 	if (fd < 0) return errno ? errno : EIO;
 	*out = tl_file_new(fd, TL_FILE);
 	return 0;
 }
+static bool tl_flush(tl_file *f);
+/* A file open for update both reads and writes: before a read, what was
+   written goes out (the read starts after it); before a write, what was
+   read ahead is given back to the kernel's position, so the write lands
+   where the program is. A pipe cannot seek back: its read-ahead stays. */
+static void tl_file_reading(tl_file *f) {
+	if (f->wlen > 0) tl_flush(f);
+}
+static void tl_file_unread(tl_file *f) {
+	if (f->start < f->end && lseek(f->fd, -(off_t)(f->end - f->start), SEEK_CUR) >= 0) f->start = f->end = 0;
+}
 /* Reads more of f: 1 if bytes came, 0 at the end or on an error. */
 static int tl_file_fill(tl_file *f) {
+	tl_file_reading(f);
 #ifdef TL_TLS
 	if (f->ssl) {
 		long r = tl_tls_read(f, f->buf, (long)sizeof f->buf, INT64_MAX);
@@ -498,6 +511,7 @@ static bool tl_flush(tl_file *f) {
 static bool tl_write_bytes(tl_file *f, const void *p, int64_t n) {
 	if (f->kind != TL_FILE) return tl_write_raw(f, p, n);
 	if (f->werr) return false;
+	tl_file_unread(f);
 	if (f->wlen + n > TL_WBUF && !tl_flush(f)) return false;
 	if (n >= TL_WBUF) {
 		if (!tl_write_raw(f, p, n)) f->werr = 1;

@@ -1,0 +1,10 @@
+// expect: 'unlock_file' expects a file, found conn
+fn main() {
+  match connect_tcp("127.0.0.1", 1) {
+    ConnectFailed(code) => println(code),
+    Connected(c) => {
+      unlock_file(c);
+      close_conn(c);
+    }
+  }
+}

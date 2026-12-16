@@ -144,16 +144,22 @@ func LexFile(file, src string) ([]Token, []Comment, *diag.Error) {
 			}
 			toks = append(toks, Token{Kind: k, Text: word, Pos: pos})
 			adv(j - i)
-		case c == '0' && i+1 < len(src) && (src[i+1] == 'x' || src[i+1] == 'b'):
-			// 0xff, 0b1010 (with '_' allowed): Text is the decimal value,
-			// Raw the spelling, which the formatter keeps.
+		case c == '0' && i+1 < len(src) && (src[i+1] == 'x' || src[i+1] == 'b' || src[i+1] == 'o'):
+			// 0xff, 0o644, 0b1010 (with '_' allowed): Text is the decimal
+			// value, Raw the spelling, which the formatter keeps.
 			base, j := 16, i+2
-			if src[i+1] == 'b' {
+			switch src[i+1] {
+			case 'b':
 				base = 2
+			case 'o':
+				base = 8
 			}
 			digit := func(ch byte) bool {
 				if base == 2 {
 					return ch == '0' || ch == '1'
+				}
+				if base == 8 {
+					return ch >= '0' && ch <= '7'
 				}
 				return isDigit(ch) || ch >= 'a' && ch <= 'f' || ch >= 'A' && ch <= 'F'
 			}

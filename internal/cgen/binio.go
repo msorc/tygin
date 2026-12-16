@@ -15,6 +15,7 @@ import (
 // binBuiltins are the built-ins compiled by binCall.
 var binBuiltins = map[string]bool{
 	"write_bytes": true, "read_bytes": true, "seek_file": true, "file_pos": true, "file_size": true,
+	"lock_file": true, "try_lock_file": true, "unlock_file": true,
 }
 
 // binSupport is the C code for them, or "" if the program uses none (it
@@ -45,6 +46,12 @@ func (g *gen) binCall(e *syntax.CallE, args []string) string {
 			n, args[0], n, n, n, n, n,
 			n, g.variant("bytes_read", "ReadFailed", fmt.Sprintf("(int64_t)e_%d", n)),
 			n, g.variant("bytes_read", "ReadSome", fmt.Sprintf("k_%d", n)), g.variant("bytes_read", "ReadEnd"))
+	case "lock_file", "try_lock_file":
+		wait := 1
+		if e.Name == "try_lock_file" {
+			wait = 0
+		}
+		return fmt.Sprintf("tl_lock_file(%s, %s, %d)", args[0], args[1], wait)
 	}
 	return fmt.Sprintf("tl_%s(%s)", e.Name, joinArgs(args))
 }
@@ -52,6 +59,38 @@ func (g *gen) binCall(e *syntax.CallE, args []string) string {
 const binC = `
 /* ---- binary files ---- */
 #include <sys/stat.h>
+#include <sys/file.h>
+/* flock(2) on f: shared or exclusive. A blocking flock would hold up the
+   worker, so with tasks the lock is tried without blocking and the task
+   sleeps between tries (1 ms, doubling up to 50 ms), letting the worker
+   run others; without tasks flock waits. Read-ahead is given back first,
+   so what is read under the lock is read after it was taken. */
+static bool tl_lock_file(tl_file *f, bool ex, int wait) {
+	tl_file_unread(f);
+	int op = ex ? LOCK_EX : LOCK_SH;
+#ifndef TL_TASKS
+	if (wait) {
+		while (flock(f->fd, op) != 0)
+			if (errno != EINTR) return false;
+		return true;
+	}
+#endif
+	int64_t ms = 1;
+	for (;;) {
+		if (flock(f->fd, op | LOCK_NB) == 0) return true;
+		if (errno == EINTR) continue;
+		if (!wait || errno != EWOULDBLOCK) return false;
+		tl_sleep_ms(ms);
+		if (ms < 50) ms *= 2;
+	}
+}
+/* Writes the buffer out, so other holders see it, then releases the lock. */
+static bool tl_unlock_file(tl_file *f) {
+	bool ok = tl_flush(f);
+	while (flock(f->fd, LOCK_UN) != 0)
+		if (errno != EINTR) return false;
+	return ok;
+}
 /* One read into p[0..n), n >= 1: 0 with *got bytes (0 at the end), or an
    errno. Bytes already in f's buffer come first. */
 static int tl_read_bytes(tl_file *f, uint8_t *p, int64_t n, int64_t *got) {
@@ -62,6 +101,7 @@ static int tl_read_bytes(tl_file *f, uint8_t *p, int64_t n, int64_t *got) {
 			if (!tl_file_fill(f)) return f->rerr;
 		} else {
 			size_t want = n < ((int64_t)1 << 30) ? (size_t)n : (size_t)1 << 30;
+			tl_file_reading(f);
 #ifdef TL_TLS
 			if (f->ssl) {
 				long r = tl_tls_read(f, p, (long)want, INT64_MAX);

@@ -11,7 +11,7 @@ package check
 //
 // A file is a linear handle (TyFile) that must be closed. Operations
 // that can fail return enums the program has to match on: open_read and
-// open_write give 'opened', read_line and read_line_from give 'line',
+// open_write (open_append, open_update, open_new) give 'opened', read_line and read_line_from give 'line',
 // parse_int gives 'maybe_int'. These enums are declared in Tygin source
 // (textPrelude) and added to a program that uses them.
 
@@ -84,7 +84,7 @@ func textTypeArg(sa syntax.StaticArg) bool {
 var textBuiltins = map[string]bool{
 	"text_of": true, "concat": true, "append_text": true, "append_byte": true, "slice": true,
 	"byte_at": true, "text_eq": true, "text_cmp": true, "int_to_text": true, "parse_int": true,
-	"parse_u64": true, "u64_to_text": true, "read_line": true, "open_read": true, "open_write": true, "read_line_from": true,
+	"parse_u64": true, "u64_to_text": true, "read_line": true, "open_read": true, "open_write": true, "open_append": true, "open_update": true, "open_new": true, "read_line_from": true,
 	"write_text": true, "close_file": true, "remove_file": true, "process_id": true,
 	"arg_count": true, "arg": true, "get_env": true, syntax.FmtName: true,
 }
@@ -526,7 +526,7 @@ func (fs *fstate) textBuiltin(e *syntax.CallE) Ty {
 		fs.arity(e, 1)
 		fs.fileRef(e.Args[0], e.Name)
 		return fs.someValue("line")
-	case "open_read", "open_write":
+	case "open_read", "open_write", "open_append", "open_update", "open_new":
 		fs.arity(e, 1)
 		fs.strOrText(e.Args[0], e.Name)
 		return fs.someValue("opened")
@@ -598,7 +598,7 @@ var textPrelude = map[string]string{
 // preludeUsers maps each built-in to the enum it returns.
 var preludeUsers = map[string]string{
 	"read_line": "line", "read_line_from": "line",
-	"open_read": "opened", "open_write": "opened",
+	"open_read": "opened", "open_write": "opened", "open_append": "opened", "open_update": "opened", "open_new": "opened",
 	"parse_int": "maybe_int", "get_env": "env", "parse_float": "maybe_float", "parse_u64": "maybe_u64",
 	"parse_f32": "maybe_f32", "try_get": "maybe", "try_div": "maybe",
 }

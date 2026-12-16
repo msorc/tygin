@@ -1,0 +1,84 @@
+// A counter in a file, bumped by several tasks at once: each opens the
+// file for update, takes an exclusive lock, reads the number, writes the
+// next one in its place and unlocks. A task waiting for the lock sleeps
+// and lets its worker run the others.
+
+// Adds one to the number in the file at path; false if anything failed.
+fn bump(path: &text) -> bool {
+  match open_update(path) {
+    OpenFailed(code) => false,
+    Opened(f) => {
+      var ok = lock_file(f, true);
+      match read_line_from(f) {
+        Eof => {
+          ok = false;
+        }
+        Line(t) => {
+          match parse_int(t) {
+            IsInt(v) => {
+              if 0 <= v && v < 1_000_000 {
+                ok = seek_file(f, 0) && write_text(f, f"{v + 1}\n") && ok;
+              } else {
+                ok = false;
+              }
+            }
+            NotInt => {
+              ok = false;
+            }
+          }
+          free(t);
+        }
+      }
+      ok = unlock_file(f) && ok;
+      close_file(f) && ok
+    }
+  }
+}
+
+fn worker(path: text, times: int, done: sender[bool](1)) requires times >= 0 {
+  var ok = true;
+  for i in 0..times {
+    ok = bump(path) && ok;
+  }
+  send(done, ok);
+  close(done);
+  free(path);
+}
+
+fn main() {
+  let path = f"/tmp/tygin_file_lock_{process_id()}";
+  match open_write(path) {
+    OpenFailed(code) => println(code),
+    Opened(f) => {
+      write_text(f, "0\n");
+      close_file(f);
+    }
+  }
+  let (tx, rx) = channel[T = bool, n = 4](4);
+  for k in 0..4 invariant len(tx) == 4 - k {
+    let mine = slice(path, 0, len(path));  // each task owns a copy
+    spawn worker(mine, 25, clone[n = 1](tx));
+  }
+  close(tx);
+  var all = true;
+  for k in 0..4 invariant len(rx) == 4 - k {
+    all = recv(rx) && all;
+  }
+  close(rx);
+  println(all);
+  match open_read(path) {
+    OpenFailed(code) => println(code),
+    Opened(f) => {
+      match read_line_from(f) {
+        Eof => println("empty"),
+        Line(t) => {
+          println(t);  // 100
+          free(t);
+        }
+      }
+      close_file(f);
+    }
+  }
+  remove_file(path);
+  free(path);
+}

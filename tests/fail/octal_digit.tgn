@@ -1,0 +1,4 @@
+// expect: malformed number
+fn main() {
+  println(0o648);
+}

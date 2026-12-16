@@ -13,12 +13,15 @@ import (
 
 var stdBuiltins = map[string]bool{
 	"now_ms": true, "now_ns": true, "wall_time_s": true, "random_int": true, "random_float": true, "seed_random": true, "abort": true,
-	"file_info": true, "file_exists": true,
+	"file_info": true, "file_exists": true, "file_perms": true, "chmod": true,
 }
 
 // File metadata: file_info(path) returns the built-in enum file_stat
 // (Info(size, kind, mtime_s) or InfoFailed(code)); file_exists(path) is
 // a plain bool. Nothing about the file is known statically but size >= 0.
+// file_perms(path) gives the permission bits and owner (Perms(mode, uid,
+// gid) or PermsFailed(code)), the mode in 0..0o7777 at run time; chmod(path, mode)
+// needs that range proved and returns a bool like remove_file.
 func init() {
 	for n := range stdBuiltins {
 		builtins[n] = true
@@ -26,6 +29,10 @@ func init() {
 	textPrelude["file_kind"] = "enum file_kind { RegularFile, Directory, OtherFile }"
 	textPrelude["file_stat"] = "enum file_stat { InfoFailed(code: int), Info(size: nat, kind: file_kind, mtime_s: int) }"
 	preludeUsers["file_info"] = "file_stat"
+	textPrelude["perms"] = "enum perms { PermsFailed(code: int), Perms(mode: nat, uid: nat, gid: nat) }"
+	preludeUsers["file_perms"] = "perms"
+	preludeVariants["PermsFailed"] = "perms"
+	preludeVariants["Perms"] = "perms"
 	for v, en := range map[string]string{"RegularFile": "file_kind", "Directory": "file_kind", "OtherFile": "file_kind",
 		"InfoFailed": "file_stat", "Info": "file_stat"} {
 		preludeVariants[v] = en
@@ -51,6 +58,18 @@ func (fs *fstate) stdBuiltin(e *syntax.CallE) Ty {
 		fs.arity(e, 1)
 		fs.strOrText(e.Args[0], e.Name)
 		return fs.someValue("file_stat")
+	case "file_perms":
+		fs.arity(e, 1)
+		fs.strOrText(e.Args[0], e.Name)
+		return fs.someValue("perms")
+	case "chmod":
+		fs.arity(e, 2)
+		fs.strOrText(e.Args[0], e.Name)
+		m := fs.intArg(e.Args[1])
+		fs.prove(static.And(static.Bin(">=", m, static.Int(0)), static.Bin("<=", m, static.Int(4095))), e.Args[1].Info().Pos,
+			"chmod needs a mode in 0..0o7777", "chmod(path, mode) sets permission bits only; the mode is "+m.String(),
+			"write the bits as an octal literal, such as 0o644, or test the mode first")
+		return TyBool{fs.freshBool("chmod(...)")}
 	case "file_exists":
 		fs.arity(e, 1)
 		fs.strOrText(e.Args[0], e.Name)

@@ -1,0 +1,9 @@
+// expect: file 'f' is never closed
+fn main() {
+  match open_update("/tmp/x") {
+    OpenFailed(code) => println(code),
+    Opened(f) => {
+      write_text(f, "x");
+    }
+  }
+}

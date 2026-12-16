@@ -210,6 +210,9 @@ handled, and the file exists only inside the `Opened` arm.
 |---|---|---|
 | `open_read(path)` | `opened` | `path` is a str or a (borrowed) text |
 | `open_write(path)` | `opened` | creates the file or truncates it (mode 0666 before the umask) |
+| `open_append(path)` | `opened` | for writing at the end: creates the file if it is missing, keeps what is there, and every write goes after the end ([below](#appending-updating-and-new-files)) |
+| `open_update(path)` | `opened` | for reading and writing: creates the file if it is missing, never truncates it |
+| `open_new(path)` | `opened` | for reading and writing a file that must not exist yet: `OpenFailed(17)` (`EEXIST`) if it does |
 | `read_line_from(f)` | `line` | like `read_line`, buffered per file |
 | `read_text(f, max)` | `chunk(max)` | the next bytes of a file (`Data(t)`, `1 <= len(t) <= max`; `Closed` at the end), for any data; bytes buffered by `read_line_from` come first |
 | `read_bytes(f, a, i, j)` | `bytes_read(j - i)` | one read into `a[i..j]` of an `arr(u8)`, see [below](#bytes-and-positions) |
@@ -377,9 +380,30 @@ fn main() {
 }
 ```
 
-Files are opened for reading or for writing, not for both, and
-`open_write` empties the file: there is no way yet to change a few bytes
-of an existing file or to append to one.
+### Appending, updating and new files
+
+All five opens give the same `opened`, so a file is a `file` whatever
+its mode:
+
+- `open_append(path)` (`O_APPEND`) writes every buffered piece at the
+  end of the file as it is when the piece goes out, so several processes
+  appending to one log do not overwrite each other (a piece is one
+  `write`: up to the 8 KiB buffer). It cannot read, and a `seek_file`
+  does not move where writes go.
+- `open_update(path)` (`O_RDWR | O_CREAT`) reads and writes one file
+  from position 0, keeping its contents: change a few bytes with
+  `seek_file` and `write_bytes`, or read a header and rewrite it. Reads
+  and writes may follow each other without a seek: before a read what
+  was written goes out, and before a write the bytes read ahead into the
+  buffer are given back, so each one happens where the last one ended,
+  as in the program.
+- `open_new(path)` (`O_RDWR | O_CREAT | O_EXCL`) is `open_update` for a
+  file that must not exist yet: of two processes that race to create
+  the same path, exactly one gets `Opened`, the other `OpenFailed(17)`.
+  A lock file or a temporary file with a guessed name is made this way.
+
+A write past the end of a file opened for update grows it; nothing
+shrinks a file except `open_write`.
 
 ### Whole files: `std/files`
 
@@ -543,6 +567,79 @@ fn main() {
 
 See [`examples/file_info.tgn`](../../examples/file_info.tgn).
 
+### Permissions and owner
+
+| Built-in | Result | Notes |
+|---|---|---|
+| `file_perms(path)` | `perms` | `stat(2)`: `Perms(mode, uid, gid)`, or `PermsFailed(code)` (the errno) |
+| `chmod(path, mode)` | `bool` | sets the permission bits; `0 <= mode <= 0o7777` is proved; `false` if it failed |
+
+```
+enum perms { PermsFailed(code: int), Perms(mode: nat, uid: nat, gid: nat) }
+```
+
+`mode` is the permission bits only (`st_mode & 0o7777`: read, write and
+execute for owner, group and others, then set-user-id, set-group-id and
+sticky), written best as an octal literal (`0o644`). `uid` and `gid` are
+the numeric owner and group. The mode `file_perms` gives is not known to
+the checker to be in range, so a mode computed from it is masked:
+`chmod(path, (mode | 0o200) & 0o7777)` proves itself. Symbolic links are
+followed. The owner cannot be changed (no `chown`).
+
+## File locks
+
+| Built-in | Result | Notes |
+|---|---|---|
+| `lock_file(f, exclusive)` | `bool` | waits until `f` holds the lock: exclusive (`true`, for a writer) or shared (`false`, for readers); `false` on an error |
+| `try_lock_file(f, exclusive)` | `bool` | takes the lock if it is free now; `false` if another holds it (or on an error) |
+| `unlock_file(f)` | `bool` | writes `f`'s buffer out, then releases the lock; `false` if either failed |
+
+These are `flock(2)` locks on the whole file. They are advisory: they
+keep out only programs that lock too. A lock belongs to the open file,
+so two `open_*` of one path, also in one program, exclude each other,
+and `close_file` releases what is still held. Taking the lock gives back
+bytes read ahead into the buffer, so what is read under the lock was
+read after it was taken; `unlock_file` writes the buffer out first, so
+the next holder sees every write made under the lock.
+
+In a program with tasks, `lock_file` does not hold up its worker: it
+tries the lock without blocking and, while another holds it, the task
+sleeps (1 ms, doubling up to 50 ms) and tries again, so other tasks run
+meanwhile; a waiter is not served first-come-first-served. Without tasks
+it waits in `flock`. Locks are not proved to be released: a task that
+never unlocks keeps the others waiting (the lock goes with
+`close_file`).
+
+```tygin
+fn main() {
+  let path = f"/tmp/tygin_doc_lock_{process_id()}";
+  match open_update(path) {
+    OpenFailed(code) => println(code),
+    Opened(a) => {
+      lock_file(a, true);
+      match open_read(path) {
+        OpenFailed(code) => println(code),
+        Opened(b) => {
+          println(try_lock_file(b, false));  // false: a holds it
+          write_text(a, "done\n");
+          unlock_file(a);                    // the line goes out first
+          println(try_lock_file(b, false));  // true
+          close_file(b);                     // releases b's lock
+        }
+      }
+      close_file(a);
+    }
+  }
+  remove_file(path);
+  free(path);
+}
+```
+
+[`examples/file_lock_tasks.tgn`](../../examples/file_lock_tasks.tgn)
+keeps a counter in a file that several tasks update under a lock, and
+[`examples/file_modes.tgn`](../../examples/file_modes.tgn) shows every
+mode of opening.
+
 ## Arguments and environment
 
 | Call | Result | Meaning |
@@ -586,8 +683,8 @@ fn main() {
 
 ## Built-in enums
 
-`line`, `opened`, `bytes_read`, `maybe_int`, `env`, `listing` and `entries` (and their variants `Eof`, `Line`,
-`OpenFailed`, `Opened`, `ReadFailed`, `ReadEnd`, `ReadSome`, `NotInt`, `IsInt`, `Unset`, `Set`, `ListFailed`,
+`line`, `opened`, `bytes_read`, `maybe_int`, `env`, `perms`, `listing` and `entries` (and their variants `Eof`, `Line`,
+`OpenFailed`, `Opened`, `PermsFailed`, `Perms`, `ReadFailed`, `ReadEnd`, `ReadSome`, `NotInt`, `IsInt`, `Unset`, `Set`, `ListFailed`,
 `Listed`, `NoEntry`, `Entry`; the socket enums are in
 [Networking](network.md)) are declared only in programs
 that use them: a call to a built-in that returns one, or a use of one of
@@ -632,7 +729,8 @@ Each result is owned and must be freed.
   The other collections take `Copy` elements only. Type parameters can stand for texts elsewhere:
   `option[text]`, `result[text, E]`, `id(t)` with `fn id[T: type](x: T) -> T`
   (see [Generics](generics.md)).
-- Files are opened by path only, for reading or for writing from empty:
-  not for both, and not to append. `file_info` gives size, kind and
-  modification time, nothing else: no permissions or owner. After `Eof`
-  or `Closed`, only `read_bytes` tells an error from the end of the file.
+- Files are opened by path only, with the fixed modes above (no
+  `O_SYNC`, no choice of creation mode: 0666 before the umask, then
+  `chmod`). No `chown`, no locks on byte ranges (`fcntl`), no change
+  notification. After `Eof` or `Closed`, only `read_bytes` tells an
+  error from the end of the file.

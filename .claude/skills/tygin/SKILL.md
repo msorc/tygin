@@ -94,7 +94,7 @@ find them with `tygin check -stability 5 prog.tgn`.
   int64/u64 values, so in a lemma bound its ints in `requires`;
   shift amounts must be proved in `0..63`; `x >> k` keeps the sign,
   `x >>> k` shifts the 64 bits as unsigned, `-1 >>> 60 == 15`;
-  `x & 1 == 0` parses as `(x & 1) == 0`); literals `0xff`, `0b1010`.
+  `x & 1 == 0` parses as `(x & 1) == 0`); literals `0xff`, `0o644`, `0b1010`.
   `u64` is different: unsigned 64-bit (`0..2^64 - 1`) with C's own
   arithmetic, never mixed with `int` (`to_u64(x)` proves `x >= 0`,
   `to_int(u)` proves `u <= 2^63 - 1`); `+ - * <<` are proved in range
@@ -601,7 +601,13 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   is `-1` past the end and stays so: test once; invariant `-1 <= p && p
   <= n`); `write_bytes(f, b)`, `match read_bytes(f, b, i, j) {
   ReadSome(k) => .., ReadEnd => .., ReadFailed(code) => .. }`,
-  `seek_file(f, pos)`, `file_pos(f)`, `file_size(f)` (-1: none). See
+  `seek_file(f, pos)`, `file_pos(f)`, `file_size(f)` (-1: none).
+  `open_append(p)`, `open_update(p)` (read and write in place, no
+  truncation), `open_new(p)` (fails with 17 if it exists) give `opened`
+  too; `lock_file(f, exclusive)`, `try_lock_file`, `unlock_file(f)`
+  (whole-file `flock`; unlock flushes); `file_perms(p)` gives
+  `Perms(mode, uid, gid)`, `chmod(p, 0o644)` (mode proved in
+  `0..0o7777`). See
   [references/syntax.md](references/syntax.md#sockets-and-directories).
 
 - **Packages**: `import "github.com/u/lib/file" as lib` reads a file of

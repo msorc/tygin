@@ -17,6 +17,9 @@ import (
 //	seek_file(f, pos)        -> bool        pos bytes from the start
 //	file_pos(f)              -> int         -1 if f has no position
 //	file_size(f)             -> int         -1 if f is not a regular file
+//	lock_file(f, exclusive)  -> bool        flock(2), waits for the lock
+//	try_lock_file(f, excl.)  -> bool        false if another holds it
+//	unlock_file(f)           -> bool        writes the buffer out first
 //
 // read_bytes is the only built-in of files that changes a value of the
 // program. It writes its array the way a function with a '&arr(u8, n)'
@@ -27,6 +30,7 @@ import (
 
 var binBuiltins = map[string]bool{
 	"write_bytes": true, "read_bytes": true, "seek_file": true, "file_pos": true, "file_size": true,
+	"lock_file": true, "try_lock_file": true, "unlock_file": true,
 }
 
 // builtinWrites names the built-ins that write an array they borrow
@@ -75,6 +79,15 @@ func (fs *fstate) binBuiltin(e *syntax.CallE) Ty {
 			"a file position must be >= 0", "seek_file(f, pos) counts from the start of the file; pos is "+p.String(),
 			"for the end, or a place before it, start from file_size(f) and test that it is not -1")
 		return TyBool{fs.freshBool("seek_file(...)")}
+	case "lock_file", "try_lock_file":
+		fs.arity(e, 2)
+		fs.handleArg(e.Args[0], e.Name, false, "")
+		fs.wantBool(e.Args[1], fs.infer(e.Args[1]))
+		return TyBool{fs.freshBool(e.Name + "(...)")}
+	case "unlock_file":
+		fs.arity(e, 1)
+		fs.handleArg(e.Args[0], e.Name, false, "")
+		return TyBool{fs.freshBool("unlock_file(...)")}
 	}
 	// file_pos(f), file_size(f): -1 if there is none.
 	fs.arity(e, 1)

@@ -57,7 +57,7 @@ Comments are `// ...` and `/* ... */`.
 | Form | Type |
 |---|---|
 | `42`, `-7`, `1_000_000` | `int(42)`: the literal's value is its index |
-| `0xff`, `0x811c_9dc5`, `0b1010` | hex and binary ints (the formatter keeps the spelling; at most `0x7fff_ffff_ffff_ffff`; above it, up to `0xffff_ffff_ffff_ffff`, a `u64`, or an `i128` where one is expected) |
+| `0xff`, `0x811c_9dc5`, `0o644`, `0b1010` | hex, octal and binary ints (the formatter keeps the spelling; at most `0x7fff_ffff_ffff_ffff`; above it, up to `0xffff_ffff_ffff_ffff`, a `u64`, or an `i128` where one is expected) |
 | `1.5`, `2.0e10`, `1e-3` | `float` ([Floats](language/floats.md)) |
 | `1.5f32`, `2f32`, `1e-3f32` | `f32`, read straight into the nearest f32 ([f32](language/floats.md#f32-32-bit-floats)) |
 | `true`, `false` | `bool(true)`, `bool(false)` |
@@ -289,6 +289,7 @@ Page: [Texts and files](language/text-and-files.md).
 | Function | Result |
 |---|---|
 | `open_read(path)`, `open_write(path)` | `opened`: `Opened(f)` or `OpenFailed(code)` |
+| `open_append(path)`, `open_update(path)`, `open_new(path)` | `opened`: writes at the end; read and write without truncating; read and write a file that must not exist (`OpenFailed(17)` if it does); all create a missing file |
 | `read_line_from(f)` | `line` (files and `conn`s) |
 | `write_text(f, x)` | `bool`; buffered for files, whole for `conn`s; `x` is a str, text or `f"..."` |
 | `write_bytes(f, a)`, `write_bytes(f, a, i, j)` | `bool`; an `arr(u8, n)` or its part `a[i..j]` (`0 <= i <= j <= n` proved), to a file or a `conn`; buffered like `write_text` |
@@ -302,6 +303,10 @@ Page: [Texts and files](language/text-and-files.md).
 | `make_dir(path)`, `remove_dir(path)` | `bool` |
 | `file_info(path)` | `file_stat`: `Info(size, kind, mtime_s)` (`kind` is `RegularFile`, `Directory` or `OtherFile`) or `InfoFailed(code)` |
 | `file_exists(path)` | `bool` |
+| `file_perms(path)` | `perms`: `Perms(mode, uid, gid)` (`mode` the permission bits, `0..0o7777`) or `PermsFailed(code)` |
+| `chmod(path, mode)` | `bool`; `0 <= mode <= 0o7777` proved |
+| `lock_file(f, exclusive)`, `try_lock_file(f, exclusive)` | `bool`; `flock(2)` on the whole file, exclusive or shared; `lock_file` waits (a task sleeps and retries, its worker runs others), `try_lock_file` gives `false` if another holds it |
+| `unlock_file(f)` | `bool`; flushes, then releases the lock (`close_file` releases it too) |
 
 Page: [Texts and files](language/text-and-files.md#files).
 
@@ -424,7 +429,7 @@ otherwise.
 | `result[T, E]` | `Ok(value: T)`, `Err(error: E)` | your code, `?` |
 | `maybe[T]` | `Nothing`, `Just(value: T)` | `try_get`, `try_div` |
 | `line` | `Eof`, `Line(t: text)` | `read_line`, `read_line_from` |
-| `opened` | `OpenFailed(code: int)`, `Opened(f: file)` | `open_read`, `open_write` |
+| `opened` | `OpenFailed(code: int)`, `Opened(f: file)` | `open_read`, `open_write`, `open_append`, `open_update`, `open_new` |
 | `maybe_int` | `NotInt`, `IsInt(value: int)` | `parse_int` |
 | `maybe_float` | `NotFloat`, `IsFloat(value: float)` | `parse_float` |
 | `maybe_u64` | `NotU64`, `IsU64(value: u64)` | `parse_u64` |
@@ -434,6 +439,7 @@ otherwise.
 | `listened(tls)` | `ListenFailed(code)`, `CertFailed(reason: text)` (only when `tls`), `Listening(l: listener)` | `listen_tcp` (`tls` false), `listen_tls` |
 | `accepted` | `AcceptFailed(code)`, `Accepted(c: conn)` | `accept` |
 | `file_stat`, `file_kind` | `InfoFailed(code)`, `Info(size: nat, kind: file_kind, mtime_s: int)`; `RegularFile`, `Directory`, `OtherFile` | `file_info` |
+| `perms` | `PermsFailed(code)`, `Perms(mode: nat, uid: nat, gid: nat)` | `file_perms` |
 | `connected(tls)` | `ConnectFailed(code)`, `TlsFailed(reason: text)` (only when `tls`), `Connected(c: conn)` | `connect_tcp` (`tls` false), `connect_tls`, `connect_tls_ca` |
 | `chunk(max)` | `Closed`, `Data(t: text(n))` with `1 <= n <= max` | `read_text` |
 | `bytes_read(max)` | `ReadFailed(code)`, `ReadEnd`, `ReadSome(count: int(n))` with `1 <= n <= max` | `read_bytes` |

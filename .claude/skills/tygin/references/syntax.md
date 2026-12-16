@@ -114,7 +114,9 @@ Built-ins:
 | `read_byte()` | `-1..255`, `-1` at end of input |
 | `read_line()`, `read_line_from(f)` | `Eof` or `Line(t)` (owned text) |
 | `text_of(s)`, `concat(a, b)`, `append_text(a, b)`, `append_byte(t, b)`, `byte_at(t, i)`, `t[i]`, `text_eq`, `text_cmp`, `int_to_text(x)`, `parse_int(t)` | texts; `parse_int` gives `IsInt(value)` or `NotInt` |
-| `open_read(p)`, `open_write(p)` | `OpenFailed(code)` or `Opened(f)` |
+| `open_read(p)`, `open_write(p)`, `open_append(p)`, `open_update(p)`, `open_new(p)` | `OpenFailed(code)` or `Opened(f)`; write truncates, append writes at the end, update reads and writes in place (no truncation), new is update for a file that must not exist (`OpenFailed(17)`) |
+| `lock_file(f, exclusive)`, `try_lock_file(f, exclusive)`, `unlock_file(f)` | `bool`; whole-file `flock`, exclusive or shared; a waiting task sleeps and retries; unlock flushes first; `close_file` releases |
+| `file_perms(p)`, `chmod(p, mode)` | `PermsFailed(code)` or `Perms(mode, uid, gid)` (mode: permission bits); `bool`, `0 <= mode <= 0o7777` proved (`0o644`, or mask: `m & 0o7777`) |
 | `write_text(f, x)`, `write_bytes(f, a)`, `read_bytes(f, a, i, j)`, `seek_file(f, pos)`, `file_pos(f)`, `file_size(f)`, `close_file(f)`, `remove_file(p)`, `process_id()` | files |
 | `arg_count()`, `arg(i)`, `get_env(name)` | `arg_count() >= 1` (argument 0 is the program name); `arg(i)` needs `0 <= i < arg_count()` and gives an owned `text` to free; `get_env` gives `Unset` or `Set(value)` (owned text). `tygin run f.tgn -- a b` |
 | `channel[T = int](cap)`, `channel[T = int, n = k](cap)` | `(sender, receiver)`; `T = arr(int)`, `text`, a record or a linear enum also work |
@@ -1242,6 +1244,46 @@ fn main() {
 - Walk `entries(n)` with `match` (`NoEntry`, `Entry(name, rest)`) and
   `decreases n`, freeing each `name`.
 - `make_dir(path)`, `remove_dir(path)` return `bool`.
+- Update a file under a lock (reads and writes may alternate; each
+  happens where the last ended):
+
+```tygin
+fn bump(path: &text) -> bool {
+  match open_update(path) {
+    OpenFailed(code) => false,
+    Opened(f) => {
+      var ok = lock_file(f, true);  // waits; try_lock_file does not
+      let b = arr_new[T = u8](1, 0);
+      match read_bytes(f, b, 0, 1) {
+        ReadSome(k) => {
+          if b[0] < 255 {
+            b[0] = b[0] + 1;
+          }
+        }
+        ReadEnd => {}
+        ReadFailed(code) => {
+          ok = false;
+        }
+      }
+      ok = seek_file(f, 0) && write_bytes(f, b) && ok;
+      free(b);
+      ok = unlock_file(f) && ok;  // writes the buffer out, then unlocks
+      close_file(f) && ok
+    }
+  }
+}
+
+fn main() {
+  let p = f"/tmp/tygin_skill_lock_{process_id()}";
+  println(bump(p) && bump(p));  // true: open_update creates the file
+  match file_perms(p) {
+    PermsFailed(code) => println(code),
+    Perms(mode, uid, gid) => println(chmod(p, mode & 0o7777)),
+  }
+  remove_file(p);
+  free(p);
+}
+```
 
 ## Floats
 

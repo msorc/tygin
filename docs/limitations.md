@@ -528,8 +528,9 @@ See [Concurrency](language/concurrency.md),
   waits keeps its worker. Only `main` stays on one thread; a spawned task
   cannot be tied to a thread.
 - I/O is stdin, stdout, files opened by path, directories, TCP, TLS and
-  UDP sockets: no permissions or owners, no opening for update or
-  append, no connected UDP sockets or multicast. TLS has no client
+  UDP sockets: no `chown`, no byte-range locks (only whole-file
+  `flock`, which a waiting task polls), no connected UDP sockets or
+  multicast. TLS has no client
   certificates, ALPN, session resumption, version/cipher choice or
   handshake timeout for `connect_tls`, and is untested on macOS. A read
   error looks like EOF/`Closed`, except to `read_bytes`.

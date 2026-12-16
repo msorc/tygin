@@ -1549,6 +1549,26 @@ when full, at `flush` and at `close_file`. Linearity makes this safe
 without an exit hook: a verified program closes every file it opens on
 every path, so only the runtime's error exits can drop buffered bytes.
 
+The other ways to open (`open_append`, `open_update`, `open_new`) are
+more built-ins that give the same `opened`, not a mode argument: the
+mode is fixed at each call site, the result type stays one, and a mode
+enum would add a prelude type for five cases. A file open for update has
+both buffers, but never both full: a read writes the write buffer out
+first, a write gives the read-ahead back with an `lseek` (a pipe, which
+cannot, keeps it), so the program's order of reads and writes is the
+file's. Permission bits and owner are `file_perms`, beside `file_info`
+rather than three more fields of `Info`, so existing patterns
+`Info(size, kind, mtime)` stay valid; `chmod` proves its mode is
+permission bits. Locks are `flock(2)`, which exists on Linux and macOS
+alike and conflicts between two opens of a file in one process, so
+tasks of one program exclude each other. A blocking `flock` would hold
+up a worker of the task runtime, which has no thread to hand a blocking
+call to, so with tasks `lock_file` tries `LOCK_NB` and sleeps the task
+between tries (1 ms doubling to 50 ms): no FIFO order, but the worker
+runs other tasks, also the one that will unlock. `unlock_file` flushes
+first, since buffered bytes written under a lock must reach the file
+before the next holder reads it.
+
 Bytes go to and from an `arr(u8)` without a text in between.
 `read_bytes(f, a, i, j)` is a write into `a` for the checker:
 `builtinWrites` names its array argument, so loops and callers forget

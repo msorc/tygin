@@ -27,13 +27,11 @@ or becomes a general-purpose language that also verifies.
 
 ### C. Operating system (after kqueue)
 
-1. Files: open for append and update, permissions and owner in a stat,
-   file locks.
-2. Child processes: spawn with argv, env, working directory and pipes;
+1. Child processes: spawn with argv, env, working directory and pipes;
    a linear handle that must be waited on.
-3. Signals: a receiver of SIGINT/SIGTERM/SIGHUP through the poller.
-4. Sockets: Unix domain sockets; TCP_NODELAY, SO_REUSEADDR, keepalive.
-5. TLS: ALPN, client certificates, handshake timeout for `connect_tls`.
+2. Signals: a receiver of SIGINT/SIGTERM/SIGHUP through the poller.
+3. Sockets: Unix domain sockets; TCP_NODELAY, SO_REUSEADDR, keepalive.
+4. TLS: ALPN, client certificates, handshake timeout for `connect_tls`.
 
 ### D. Concurrency
 

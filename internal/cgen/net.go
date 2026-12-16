@@ -262,6 +262,7 @@ static int tl_read_text_until(tl_file *f, int64_t max, int64_t at, tl_text *out)
 		return 1;
 	}
 	if (f->eof) return 0;
+	tl_file_reading(f);
 	int64_t cap = max < 65536 ? max : 65536;
 	tl_text t = tl_text_new(cap);
 #ifdef TL_TLS

@@ -1,0 +1,5 @@
+// expect: chmod needs a mode in 0..0o7777
+fn main() {
+  // 0o10000 is past the permission bits
+  println(chmod("/tmp/x", 0o10000));
+}

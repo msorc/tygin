@@ -1,0 +1,10 @@
+// expect: bool
+fn main() {
+  match open_append("/tmp/x") {
+    OpenFailed(code) => println(code),
+    Opened(f) => {
+      lock_file(f, 1);
+      close_file(f);
+    }
+  }
+}

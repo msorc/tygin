@@ -1,0 +1,108 @@
+// Opening files to append, to update in place and only if new;
+// permission bits and owner; and file locks.
+
+// Prints each line of the file at path.
+fn show(path: &text) {
+  match open_read(path) {
+    OpenFailed(code) => println(f"cannot read ({code})"),
+    Opened(f) => {
+      var going = true;
+      while going {
+        match read_line_from(f) {
+          Eof => {
+            going = false;
+          }
+          Line(t) => {
+            println(t);
+            free(t);
+          }
+        }
+      }
+      close_file(f);
+    }
+  }
+}
+
+fn main() {
+  let path = f"/tmp/tygin_file_modes_{process_id()}";
+
+  // open_new fails if the file exists: a fresh file is ours alone.
+  match open_new(path) {
+    OpenFailed(code) => println(f"cannot create ({code})"),
+    Opened(f) => {
+      write_text(f, "alpha\nbravo\n");
+      close_file(f);
+    }
+  }
+  match open_new(path) {
+    OpenFailed(code) => println(f"exists already: {code == 17}"),
+    Opened(f) => {
+      println("created twice?");
+      close_file(f);
+    }
+  }
+
+  // open_append writes after what is there.
+  match open_append(path) {
+    OpenFailed(code) => println(f"cannot append ({code})"),
+    Opened(f) => {
+      write_text(f, "charlie\n");
+      close_file(f);
+    }
+  }
+
+  // open_update reads and writes without emptying the file: read the
+  // first line, then overwrite the start of the second one in place.
+  match open_update(path) {
+    OpenFailed(code) => println(f"cannot update ({code})"),
+    Opened(f) => {
+      match read_line_from(f) {
+        Eof => println("empty"),
+        Line(t) => {
+          println(f"first: {t}");
+          free(t);
+        }
+      }
+      write_text(f, "BR");  // at byte 6, right after the first line
+      println(f"now at {file_pos(f)}");
+      close_file(f);
+    }
+  }
+  show(path);
+
+  // Permission bits and owner.
+  println(chmod(path, 0o640));
+  match file_perms(path) {
+    PermsFailed(code) => println(f"cannot stat ({code})"),
+    Perms(mode, uid, gid) => {
+      println(f"mode {mode == 0o640}, owner {uid >= 0}");
+      // '& 0o7777' proves the new mode is permission bits only
+      println(chmod(path, (mode | 0o200) & 0o7777));
+    }
+  }
+
+  // Locks: an exclusive lock on one open file keeps another out until it
+  // is released.
+  match open_update(path) {
+    OpenFailed(code) => println(code),
+    Opened(a) => {
+      println(lock_file(a, true));
+      match open_read(path) {
+        OpenFailed(code) => println(code),
+        Opened(b) => {
+          println(f"shared while held: {try_lock_file(b, false)}");
+          write_text(a, "A");  // goes out before the unlock
+          unlock_file(a);
+          println(f"shared after: {try_lock_file(b, false)}");
+          unlock_file(b);
+          close_file(b);
+        }
+      }
+      close_file(a);
+    }
+  }
+  show(path);
+
+  remove_file(path);
+  free(path);
+}
