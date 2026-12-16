@@ -122,8 +122,10 @@ fn main() {
 - Linear results (arrays, texts, records, lists, `own fn` values) move
   from the task to the joiner. `T` is what a channel can carry (a
   scalar, an enum, an array of scalars, a text, a record, a linear enum,
-  a function value) or `unit`; tuples, trait objects, files, endpoints
-  and tasks cannot be results.
+  a function value, a tuple of those) or `unit`; trait objects, files,
+  endpoints and tasks cannot be results. A tuple result keeps the
+  function's `ensures` like any other (`let r = join(h); assert r.1 ==
+  5;`).
 - A handle can be passed to a function (`fn finish(t: task[int]) -> int
   = join(t)`), returned (`fn start(n: int) -> task[int] { spawn
   triangle(n) }`), moved into another task, and kept in a `var` (which,
@@ -169,8 +171,10 @@ handles passed to functions) is
   too: a plain `fn` is copied, an `own fn` or `once fn` moved
   (`channel[T = once fn() -> int](n)` is a job queue: a worker calls
   each job it receives; [Function
-  values](functions.md#arrays-and-channels-of-function-values)). Files
-  and endpoints cannot be sent.
+  values](functions.md#arrays-and-channels-of-function-values)). Tuples
+  of those are messages too (`channel[T = (int, text), n = 2](2)`,
+  moved whole when a part is linear; `let (k, t) = recv(rx);` takes one
+  apart). Files and endpoints cannot be sent, nor a tuple holding one.
 - Endpoints are linear. Every `sender[T]` and `receiver[T]` must be
   closed exactly once, or handed to a task that closes it. A forgotten one
   is a compile error ("channel endpoint 'rx' (receiver[int]) is never

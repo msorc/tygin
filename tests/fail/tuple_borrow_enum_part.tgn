@@ -1,0 +1,9 @@
+// expect: cannot assign the part 't.0' of the borrowed tuple 't'
+// An enum part of a borrowed tuple carries its variant in the caller's type.
+enum color { Red, Green }
+
+fn paint(t: &(color, int)) {
+  t.0 = Green;
+}
+
+fn main() { }

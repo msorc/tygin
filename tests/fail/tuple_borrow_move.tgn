@@ -1,0 +1,9 @@
+// expect: cannot move borrowed tuple 't'
+// A borrowed tuple cannot be taken apart: its parts are the caller's.
+fn g(t: &(arr(int, n), int)) -> int {
+  let (a, b) = t;
+  free(a);
+  b
+}
+
+fn main() { }

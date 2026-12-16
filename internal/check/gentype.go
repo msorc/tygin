@@ -314,6 +314,14 @@ func (c *checker) checkTypeArg(t syntax.TypeExpr, of string) {
 		}
 		throw(diag.Errorf(t.Pos, "a type argument of '%s' is an array written without its length: arr(T)", of).
 			Note("the length becomes an index of the instance, so it is known where the value is"))
+	case *syntax.TTuple: // each part is a type argument itself
+		for _, e := range t.Elems {
+			if _, isRef := e.(*syntax.TRef); isRef {
+				errf(e.TPos(), "a part of a tuple cannot be borrowed: a tuple holds its parts")
+			}
+			c.checkTypeArg(e, of)
+		}
+		return
 	case *syntax.TNamed:
 		if len(t.Args) == 0 && len(t.TypeArgs) == 0 {
 			if _, ok := c.enums.get(t.Name); ok {

@@ -1,0 +1,9 @@
+// expect: part 0 of the value may not fit in u8
+fn put(a: &arr((u8, int), n), x: int) {
+  if n > 0 {
+    a[0] = (x, 1);
+  }
+}
+
+fn main() {
+}

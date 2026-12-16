@@ -1,0 +1,154 @@
+// First-class tuples: arrays of tuples with tracked parts, borrowed
+// tuples, part writes, tuples as record fields, payloads, type
+// arguments and channel messages, and '==', '<' and print on tuples.
+
+import "std/vec"
+
+// An edge list: the parts of each element are known to the checker.
+fn ordered(e: &arr((int, int), n)) -> bool
+  ensures result ==> (forall k :: 0 <= k && k < n ==> e[k].0 <= e[k].1)
+{
+  var ok = true;
+  for i in 0..n
+    invariant ok ==> (forall k :: 0 <= k && k < i ==> e[k].0 <= e[k].1)
+  {
+    if e[i].0 > e[i].1 {
+      ok = false;
+    }
+  }
+  ok
+}
+
+// Writes each element in place: afterwards every edge is ordered.
+fn orient(e: &arr((int, int), n))
+  ensures forall k :: 0 <= k && k < n ==> e[k].0 <= e[k].1
+{
+  for i in 0..n
+    invariant forall k :: 0 <= k && k < i ==> e[k].0 <= e[k].1
+  {
+    if e[i].0 > e[i].1 {
+      e[i] = (e[i].1, e[i].0);
+    }
+  }
+}
+
+// A borrowed tuple: the caller sees the writes, as the 'ensures' says.
+fn bump(p: &(arr(int, n), int))
+  requires p.1 < 1000
+  ensures p.1 == old(p.1) + 1
+{
+  if len(p.0) > 0 {
+    p.0[0] = p.1;
+  }
+  p.1 = p.1 + 1;
+}
+
+// A record with tuple fields: contracts name the parts.
+type seg(n) requires n >= 0 {
+  ends: (int, int),
+  data: (arr(int, n), bool),
+}
+
+impl seg {
+  fn mk(a: int, b: int, n: nat) -> seg(n)
+    ensures result.ends.0 == a && result.ends.1 == b
+  = seg { ends: (a, b), data: (arr_new(n, 0), true) }
+
+  fn drop_seg(s: seg(n)) {
+    let seg { ends, data } = s;
+    let (xs, _) = data;
+    free(xs);
+  }
+}
+
+// A tuple payload.
+enum shape {
+  Dot(at: (int, int)),
+  Box(corners: ((int, int), (int, int))),
+}
+
+fn area(s: shape) -> int {
+  match s {
+    Dot(at) => 0,
+    Box(c) => {
+      if 0 <= c.0.0 && c.0.0 <= c.1.0 && c.1.0 <= 1000 && 0 <= c.0.1 && c.0.1 <= c.1.1 && c.1.1 <= 1000 {
+        (c.1.0 - c.0.0) * (c.1.1 - c.0.1)
+      } else {
+        0
+      }
+    }
+  }
+}
+
+fn worker(tx: sender[(int, text)](2)) {
+  send(tx, (1, text_of("one")));
+  send(tx, (2, text_of("two")));
+  close(tx);
+}
+
+fn main() {
+  // arrays of tuples
+  let e = arr_new(3, (0, 0));
+  e[0] = (5, 1);
+  e[1] = (2, 3);
+  e[2].1 = 9;
+  assert e[2].0 == 0 && e[2].1 == 9;
+  orient(e);
+  assert e[0].0 <= e[0].1;
+  if ordered(e) {
+    println(e[0]);  // (1, 5)
+  }
+  free(e);
+
+  // a linear part, borrowed in place and written through '&'
+  var t = (arr_new(2, 0), 7);
+  bump(t);
+  assert t.1 == 8;
+  t.0[1] = t.1;
+  println(t.0[1]);  // 8
+  let (a, _) = t;
+  free(a);
+
+  // nested parts
+  let deep = (1, (2, (3, 4)));
+  assert deep.1.1.0 == 3;
+  println(deep.1.1.1);  // 4
+
+  // a record with tuple fields
+  let s = mk(2, 5, 3);
+  s.ends.0 = 1;
+  assert s.ends.0 == 1 && s.ends.1 == 5;
+  s.data.0[1] = 7;
+  assert s.data.0[1] == 7;
+  println(s);  // seg { ends: (1, 5), data: ([0, 7, 0], true) }
+  drop_seg(s);
+
+  println(area(Box(((0, 0), (3, 4)))));  // 12
+
+  // a vec of tuples: its contents are stated like ints
+  var v = vec_empty[T = (int, bool)]();
+  v = vec_push(v, (4, true));
+  v = vec_push(v, (6, false));
+  let x = v.data[1];
+  assert x.0 == 6 && !x.1;
+  free(v);
+
+  // '==' and '<' part by part
+  let p = (1, (2, 3));
+  let q = (1, (2, 4));
+  if p < q && p != q {
+    println("p comes first");
+  }
+
+  // tuples over a channel
+  let (tx, rx) = channel[T = (int, text), n = 2](2);
+  spawn worker(tx);
+  for i in 0..2
+    invariant len(rx) == 2 - i
+  {
+    let (k, w) = recv(rx);
+    println(f"{k}: {w}");
+    free(w);
+  }
+  close(rx);
+}

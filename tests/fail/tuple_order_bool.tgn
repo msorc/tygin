@@ -1,0 +1,6 @@
+// expect: not every part of it has '<'
+fn main() {
+  let a = (1, true);
+  let b = (2, false);
+  println(a < b);
+}

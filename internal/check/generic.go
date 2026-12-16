@@ -96,6 +96,16 @@ func typeArg(t Ty) (syntax.TypeExpr, bool) {
 			name = "task"
 		}
 		return &syntax.TNamed{Name: name, TypeArgs: []syntax.TypeExpr{msgTypeArg(t)}}, true
+	case TyTup: // each part
+		parts := make([]syntax.TypeExpr, len(t.Elems))
+		for i, e := range t.Elems {
+			p, ok := typeArg(e)
+			if !ok {
+				return nil, false
+			}
+			parts[i] = p
+		}
+		return &syntax.TTuple{Elems: parts}, true
 	}
 	return nil, false
 }
@@ -119,6 +129,13 @@ func elemTypeArg(e Elem) syntax.TypeExpr {
 			return &syntax.TNamed{Name: "text"}
 		}
 		return &syntax.TArr{Elem: elemTypeArg(innerOf(e))}
+	case syntax.RTup: // tuparr.go
+		ps := tupParts(e)
+		parts := make([]syntax.TypeExpr, len(ps))
+		for i, p := range ps {
+			parts[i] = elemTypeArg(p)
+		}
+		return &syntax.TTuple{Elems: parts}
 	}
 	if w := fixedElem(e); w != "" {
 		return &syntax.TNat{Fixed: w}
@@ -135,6 +152,14 @@ func (c *checker) elemTypeArgFor(el Elem, pos diag.Pos) syntax.TypeExpr {
 			panic("check: unknown function element type " + el.Name)
 		}
 		return fnTypeArg(v.(TyFn).syn)
+	}
+	if el.Kind == syntax.RTup { // parts may be function types
+		ps := tupParts(el)
+		parts := make([]syntax.TypeExpr, len(ps))
+		for i, p := range ps {
+			parts[i] = c.elemTypeArgFor(p, pos)
+		}
+		return &syntax.TTuple{Elems: parts}
 	}
 	return elemTypeArg(el)
 }
@@ -193,6 +218,15 @@ func (c *checker) explicitTypeArg(sa syntax.StaticArg) syntax.TypeExpr {
 			c.arrElemOf(t.Elem)
 			return c.resolveType(t)
 		}
+	case *syntax.TTuple: // (int, text): each part a type argument
+		parts := make([]syntax.TypeExpr, len(t.Elems))
+		for i, e := range t.Elems {
+			if _, isRef := e.(*syntax.TRef); isRef {
+				errf(e.TPos(), "a part of a tuple cannot be borrowed: a tuple holds its parts")
+			}
+			parts[i] = c.explicitTypeArg(syntax.StaticArg{Ty: e, Pos: e.TPos()})
+		}
+		return &syntax.TTuple{Pos: t.Pos, Elems: parts}
 	case *syntax.TNamed:
 		if len(t.TypeArgs) > 0 && len(t.Args) == 0 {
 			return c.resolveType(t)

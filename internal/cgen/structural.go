@@ -71,7 +71,58 @@ func (g *gen) structEq(e *syntax.BinE) string {
 		g.eqText = true
 		return fmt.Sprintf("(%stl_eq_text(%s, %s))", not, g.expr(e.L), g.expr(e.R))
 	}
-	return fmt.Sprintf("(%s%s(%s, %s))", not, g.need(rt.Name, false), g.expr(e.L), g.expr(e.R))
+	return fmt.Sprintf("(%s%s)", not, g.eqCall(rt, g.expr(e.L), g.expr(e.R)))
+}
+
+// eqCall is a C expression that is 1 when the values a and b of the
+// record, enum or tuple type rt are equal. A tuple is compared part by
+// part in place, each side evaluated once.
+func (g *gen) eqCall(rt *syntax.RType, a, b string) string {
+	if rt.Kind != syntax.RTup {
+		return fmt.Sprintf("%s(%s, %s)", g.need(rt.Name, false), a, b)
+	}
+	g.counter++
+	n := g.counter
+	return fmt.Sprintf("({ __typeof__(%s) qa_%d = %s; __typeof__(%s) qb_%d = %s; %s; })",
+		a, n, a, b, n, b, g.eqExpr(rtTypeExpr(rt), fmt.Sprintf("qa_%d", n), fmt.Sprintf("qb_%d", n)))
+}
+
+// rtTypeExpr is a type with the runtime type rt, for the walks over
+// types that compare, order and show values (eqExpr, cmpExpr, showStmt).
+func rtTypeExpr(rt *syntax.RType) syntax.TypeExpr {
+	switch rt.Kind {
+	case syntax.RBool:
+		return &syntax.TBool{}
+	case syntax.RStr:
+		return &syntax.TStr{}
+	case syntax.RFloat:
+		return &syntax.TFloat{}
+	case syntax.RF32:
+		return &syntax.TFloat{W32: true}
+	case syntax.RU64:
+		return &syntax.TU64{}
+	case syntax.RI128:
+		return &syntax.TI128{}
+	case syntax.RUnit:
+		return &syntax.TUnit{}
+	case syntax.RRec, syntax.REnum:
+		return &syntax.TNamed{Name: rt.Name}
+	case syntax.RArr:
+		if rt.Elem != nil && rt.Elem.Kind == syntax.RByte {
+			return &syntax.TNamed{Name: "text"}
+		}
+		return &syntax.TArr{Elem: rtTypeExpr(rt.Elem)}
+	case syntax.RTup:
+		parts := make([]syntax.TypeExpr, len(rt.Elems))
+		for i, e := range rt.Elems {
+			parts[i] = rtTypeExpr(e)
+		}
+		return &syntax.TTuple{Elems: parts}
+	}
+	if narrowed(rt) {
+		return &syntax.TNat{Fixed: rt.Name}
+	}
+	return &syntax.TInt{}
 }
 
 // structOrd compiles a '<', '<=', '>' or '>=' on texts or records: the
@@ -79,6 +130,12 @@ func (g *gen) structEq(e *syntax.BinE) string {
 func (g *gen) structOrd(e *syntax.BinE) string {
 	rt := e.L.Info().RT
 	fn := "tl_cmp_text"
+	if rt.Kind == syntax.RTup { // part by part, in place
+		g.counter++
+		n := g.counter
+		return fmt.Sprintf("({ __typeof__(%s) qa_%d = %s; __typeof__(%s) qb_%d = %s; %s %s 0; })",
+			g.expr(e.L), n, g.expr(e.L), g.expr(e.R), n, g.expr(e.R), g.cmpExpr(rtTypeExpr(rt), fmt.Sprintf("qa_%d", n), fmt.Sprintf("qb_%d", n)), e.Op)
+	}
 	if isTextRT(rt) {
 		g.cmpText = true
 	} else {
@@ -103,6 +160,16 @@ func (g *gen) cmpExpr(t syntax.TypeExpr, a, b string) string {
 		}
 		// a simple enum: by declaration order (its tag)
 		return fmt.Sprintf("(((%s).tag > (%s).tag) - ((%s).tag < (%s).tag))", a, b, a, b)
+	case *syntax.TTuple: // lexicographic: the first part that differs decides
+		g.counter++
+		n := g.counter
+		var b2 strings.Builder
+		fmt.Fprintf(&b2, "({ int c_%d = 0;", n)
+		for i, e := range t.Elems {
+			fmt.Fprintf(&b2, " if (c_%d == 0) c_%d = %s;", n, n, g.cmpExpr(e, fmt.Sprintf("(%s).f%d", a, i), fmt.Sprintf("(%s).f%d", b, i)))
+		}
+		fmt.Fprintf(&b2, " c_%d; })", n)
+		return b2.String()
 	}
 	panic(fmt.Sprintf("cgen: cannot order %T", t))
 }
@@ -112,6 +179,11 @@ func (g *gen) cmpExpr(t syntax.TypeExpr, a, b string) string {
 func (g *gen) showString(rt *syntax.RType, x string) string {
 	g.counter++
 	n := g.counter
+	if rt.Kind == syntax.RTup { // (1, true, "x"): shown in place
+		g.showTup = true
+		return fmt.Sprintf("({ tl_sb sb_%d = {0, 0, 0}; __typeof__(%s) sv_%d = %s; { tl_sb *sb = &sb_%d; %s } tl_sb_take(&sb_%d); })",
+			n, x, n, x, n, g.showStmt(rtTypeExpr(rt), fmt.Sprintf("sv_%d", n)), n)
+	}
 	return fmt.Sprintf("({ tl_sb sb_%d = {0, 0, 0}; %s(&sb_%d, %s); tl_sb_take(&sb_%d); })", n, g.need(rt.Name, true), n, x, n)
 }
 
@@ -119,7 +191,7 @@ func (g *gen) showString(rt *syntax.RType, x string) string {
 // through a show function (records and enums with payloads).
 func (g *gen) structured(rt *syntax.RType) bool {
 	switch rt.Kind {
-	case syntax.RRec:
+	case syntax.RRec, syntax.RTup:
 		return true
 	case syntax.REnum:
 		ed := g.edecls[rt.Name]
@@ -171,6 +243,17 @@ func (g *gen) showStmt(t syntax.TypeExpr, x string) string {
 			return fmt.Sprintf("tl_sb_str(sb, tl_names_%s[(%s).tag]);", cid(t.Name), x)
 		}
 		return fmt.Sprintf("%s(sb, %s);", g.need(t.Name, true), x)
+	case *syntax.TTuple: // (1, true, "x")
+		var b strings.Builder
+		b.WriteString("{ tl_sb_str(sb, \"(\");")
+		for i, e := range t.Elems {
+			if i > 0 {
+				b.WriteString(" tl_sb_str(sb, \", \");")
+			}
+			fmt.Fprintf(&b, " %s", g.showStmt(e, fmt.Sprintf("(%s).f%d", x, i)))
+		}
+		b.WriteString(" tl_sb_str(sb, \")\"); }")
+		return b.String()
 	}
 	panic(fmt.Sprintf("cgen: cannot show %T", t))
 }
@@ -191,6 +274,12 @@ func (g *gen) eqExpr(t syntax.TypeExpr, a, b string) string {
 			return fmt.Sprintf("tl_eq_text(%s, %s)", a, b)
 		}
 		return fmt.Sprintf("%s(%s, %s)", g.need(t.Name, false), a, b)
+	case *syntax.TTuple: // part by part
+		var parts []string
+		for i, e := range t.Elems {
+			parts = append(parts, g.eqExpr(e, fmt.Sprintf("(%s).f%d", a, i), fmt.Sprintf("(%s).f%d", b, i)))
+		}
+		return "(" + strings.Join(parts, " && ") + ")"
 	}
 	panic(fmt.Sprintf("cgen: cannot compare %T", t))
 }
@@ -198,7 +287,7 @@ func (g *gen) eqExpr(t syntax.TypeExpr, a, b string) string {
 // structuralC emits the queued functions (and what they use) for all
 // types the program compares or shows.
 func (g *gen) structuralC() {
-	if len(g.needList) == 0 {
+	if len(g.needList) == 0 && !g.showTup {
 		if g.eqText || g.cmpText {
 			g.types.WriteString("#include <string.h>\n")
 		}

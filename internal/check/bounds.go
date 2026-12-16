@@ -280,6 +280,19 @@ func (c *checker) satisfies(t syntax.TypeExpr, b string) (bool, string) {
 			return true, ""
 		}
 		return false, "unit has no '==', '<' or print"
+	case *syntax.TTuple: // a tuple has a bound if every part has it
+		if b == "Eq" || b == "Ord" || b == "Show" {
+			return c.fieldSat(t, b, map[string]bool{}) // structural.go
+		}
+		for i, e := range t.Elems {
+			if ok, why := c.satisfies(e, b); !ok {
+				if why == "" {
+					why = fmt.Sprintf("%s does not have it", syntax.TypeString(e))
+				}
+				return false, fmt.Sprintf("part %d of %s: %s", i, syntax.TypeString(t), why)
+			}
+		}
+		return true, ""
 	case *syntax.TFn:
 		if b != "Copy" {
 			return false, "function values have no '==', '<' or print"

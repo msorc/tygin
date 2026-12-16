@@ -159,6 +159,14 @@ func (w *valWalk) eq(a, b Ty, holes map[string]bool, path string) static.Term {
 		if y, ok := b.(TyEnum); ok && y.Name == x.Name {
 			return w.enum(x, y, holes, path)
 		}
+	case TyTup: // part by part, as tl_eq_tup_* does
+		if y, ok := b.(TyTup); ok && len(y.Elems) == len(x.Elems) {
+			var conj []static.Term
+			for i := range x.Elems {
+				conj = append(conj, w.eq(x.Elems[i], y.Elems[i], holes, fmt.Sprintf("%s.%d", path, i)))
+			}
+			return static.And(conj...)
+		}
 	}
 	w.untracked("'%s' is %s, which has no static value", path, shape(a))
 	return static.Bool(true)
@@ -376,21 +384,35 @@ func (w *valWalk) order(a, b Ty, holes map[string]bool, path string) ord {
 				for i, fd := range def.Fields {
 					fs[i] = w.order(substTy(fd.Ty, ma), substTy(fd.Ty, mb), withHoles(holes, fd.Holes), path+"."+fd.Name)
 				}
-				res := ord{static.Bool(false), static.Bool(false), static.Bool(true)}
-				for i := len(fs) - 1; i >= 0; i-- {
-					f := fs[i]
-					res = ord{
-						static.Or(f.lt, static.And(f.eq, res.lt)),
-						static.Or(f.gt, static.And(f.eq, res.gt)),
-						static.And(f.eq, res.eq),
-					}
-				}
-				return res
+				return lexOrd(fs)
 			}
+		}
+	case TyTup: // lexicographic, as tl_cmp_tup_* does
+		if y, ok := b.(TyTup); ok && len(y.Elems) == len(x.Elems) {
+			fs := make([]ord, len(x.Elems))
+			for i := range x.Elems {
+				fs[i] = w.order(x.Elems[i], y.Elems[i], holes, fmt.Sprintf("%s.%d", path, i))
+			}
+			return lexOrd(fs)
 		}
 	}
 	w.untracked("'%s' is %s, which has no static order", path, shape(a))
 	return w.someOrd(path, nil)
+}
+
+// lexOrd folds the orders of the fields (or parts) fs from the last:
+// the first one where the values differ decides.
+func lexOrd(fs []ord) ord {
+	res := ord{static.Bool(false), static.Bool(false), static.Bool(true)}
+	for i := len(fs) - 1; i >= 0; i-- {
+		f := fs[i]
+		res = ord{
+			static.Or(f.lt, static.And(f.eq, res.lt)),
+			static.Or(f.gt, static.And(f.eq, res.gt)),
+			static.And(f.eq, res.eq),
+		}
+	}
+	return res
 }
 
 // cmpOp is the bool of 'a op b' for op '<', '<=', '>' or '>=' and the

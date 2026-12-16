@@ -188,6 +188,13 @@ func LexFile(file, src string) ([]Token, []Comment, *diag.Error) {
 			}
 			digits()
 			kind := IntLit
+			if n := len(toks); n > 0 && toks[n-1].Kind == Punct && toks[n-1].Text == "." && toks[n-1].Pos.Line == line && toks[n-1].Pos.Col == col-1 {
+				// A part of a tuple after '.': an integer only, so
+				// 't.0.1.2' is a path, not 't.(0.1).2'.
+				toks = append(toks, Token{Kind: IntLit, Text: src[i:j], Pos: pos})
+				adv(j - i)
+				continue
+			}
 			// A fraction needs a digit after the '.', so '0..n' stays a
 			// range and 'v.f' never follows a number.
 			if j+1 < len(src) && src[j] == '.' && isDigit(src[j+1]) {

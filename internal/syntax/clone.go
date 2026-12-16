@@ -250,6 +250,12 @@ func TypeString(t TypeExpr) string {
 		return TypeString(t.Base) + "." + t.Name
 	case *TArr:
 		return "arr(" + TypeString(t.Elem) + ")"
+	case *TTuple:
+		parts := make([]string, len(t.Elems))
+		for i, e := range t.Elems {
+			parts[i] = TypeString(e)
+		}
+		return "(" + strings.Join(parts, ", ") + ")"
 	case *TFn:
 		if t.ArgKey != "" {
 			return t.ArgKey

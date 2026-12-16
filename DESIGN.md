@@ -530,16 +530,34 @@ parameters (unbound names are implicit universals), in a result like
 separate results (existentials). A tuple with a linear part is linear
 as a whole, and the only way to use it up is to take it apart
 (`let (a, b) = p;`, nested patterns desugar to one `let` per level), so
-each part is still used exactly once. A `var` may hold a tuple, but
-only as a whole: there is no assignment to a part, so a tuple var is
-like a var record (SSA, linear when a part is, havocked part by part in
-loops), and `t.0` names a part the way `v.n` names a record's index:
-its value in proofs, and at run time a copy of a copyable part (a
-linear part would be moved out of a tuple that stays alive, so only
-`let (..)` owns it). Tuples are not borrowed: a borrow needs a place
-to read in, and a tuple is a value, not a place; there is no borrowed
-`let (..)` that could lend its linear parts, and passing the parts as
-`&` parameters of their own already gives that.
+each part is still used exactly once. A tuple variable is a place,
+like a record variable: `t.0` is a part's value in proofs, at run time
+a copy of a copyable part, and a linear part is borrowed in place
+(`len(t.1)`, `t.1[i]`, `f(t.1)` for a `&` parameter) the way a record's
+array field is. `t.0 = v` writes a copyable part (the binding gets a new
+type with that part replaced, SSA as for a whole reassignment); a
+linear part cannot be overwritten, since the old value would be
+dropped. Loops havoc only the parts they write. A `&(..)` parameter is
+passed by pointer and treated like a borrowed record whose fields are
+the parts: each written leaf (a scalar, an array's contents) gets a
+post-state named `p.0` in `ensures`, `old(p.0)` its value on entry, and
+an indexed part keeps its value, because the caller's type holds it.
+
+Everywhere else a tuple stands for the record it would be with fields
+`0`, `1`, ...: as a record field or a payload, its parts are fields
+`f.0`, `f.1` of the enclosing record, sharing its slots, paths, field
+writes and post-states, so no separate machinery was needed. An array
+element is a tuple type without indices (an `Elem` of kind `RTup`
+named by its type text); when every part is a scalar with a static
+value the contents are tracked as an array of struct values, exactly
+the extern-struct encoding (`a[k].0` in contracts, `a[i].0 = v` and
+`a[i] = (x, y)` stored into the element, `same_value` on whole
+elements); otherwise elements are read fresh like records'. Tuples are
+type arguments part by part (`vec[(int, int)]`), channel messages and
+task results (moved whole; a part that is an endpoint or a handle is
+rejected), and `==`, `<` and print work part by part when every part
+has the operation, compiled inline rather than through a per-type C
+function.
 
 ## Enums and match
 

@@ -48,6 +48,9 @@ func (fs *fstate) assignField(s *syntax.AssignFieldS) {
 		errf(s.Pos, "erased code (an assert or a lemma argument) cannot write a field: it never runs")
 	}
 	fe := s.Place
+	if fs.assignTuplePart(s) { // tuples.go
+		return
+	}
 	fs.parWrite(fe.X, s.Pos) // parallel.go
 	root := fs.placeRoot(fe.X, what)
 	pt := fs.borrowAny(fe.X)
@@ -323,6 +326,11 @@ func (fs *fstate) writeElemField(s *syntax.AssignIdxS, fe *syntax.FieldE, ie *sy
 	var t Ty = et
 	var parts []string
 	for _, f := range chain {
+		if tt, isTup := t.(TyTup); isTup { // a part of a tuple (tuparr.go)
+			t = fs.tuplePartOf(f, tt)
+			parts = append(parts, f.Field)
+			continue
+		}
 		r, ok := t.(TyRec)
 		if !ok {
 			errf(f.Pos, "%s has no fields", shape(t))
@@ -347,9 +355,9 @@ func (fs *fstate) writeElemField(s *syntax.AssignIdxS, fe *syntax.FieldE, ie *sy
 	if fs.c.linElem(a.Elem) {
 		throw(fs.c.archElem(linStoreErr(s, a), TyEnum{Name: a.Elem.Name}))
 	}
-	rec, _ := et.(TyRec)
+	rec, isRec := et.(TyRec)
 	j := -1
-	if a.Data != nil {
+	if a.Data != nil && isRec {
 		def := fs.c.recs.at(rec.Name)
 		k, ok := def.Slots[strings.Join(parts, ".")]
 		if !ok {

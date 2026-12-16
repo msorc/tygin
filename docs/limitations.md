@@ -12,16 +12,16 @@ the work that is planned.
   of functions or spec fns in their values, no `if`, and no `const`
   inside a function or an `impl`. Messages show a goal with the
   constant's value, not its name. There is no global variable.
-- **Tuples** ([Records](language/records.md)) cannot be borrowed (`&(..)`,
-  or a `&` part: a tuple is not a place, and there is no borrowed
-  `let (..)`), compared, printed, or be fields,
-  payloads, array elements, channel messages or type arguments. A tuple
-  `var` changes only as a whole (no `t.0 = v`), `t.0` reads only copyable
-  parts at run time, part paths go two levels deep at most (`t.0.1`;
-  `t.0.1.2` is a malformed number), and an array length inside a tuple
-  parameter is static only (`len(a)` after `let`). Indices through `T` do
-  not follow a tuple taken apart from a parameter in a generic body
-  (`swap[A, B](p: (A, B))` gives no facts).
+- **Tuples** ([Records](language/records.md)): a linear part cannot be
+  overwritten in place (`t.1 = arr_new(..)`: take the tuple apart, or
+  `replace` an element), and an element of an array of tuples is known
+  only when every part is a scalar (ints, fixed widths, u64, i128,
+  bools, floats, simple enums); others are read fresh at each read, like
+  records. `arr_new` builds an array of tuples of plain ints, not of
+  fixed-width parts (`arr((u8, int), n)`: start from `arr_empty` and
+  `arr_push`). Indices through `T` do not follow a tuple taken apart
+  from a parameter in a generic body (`swap[A, B](p: (A, B))` gives no
+  facts).
 - **`==`, `<` and `print` on records and enums**
   ([Records](language/records.md)): `<` works only on records (field by
   field; not on payload enums, nor on records with bool, str, array or
@@ -569,8 +569,8 @@ See [Concurrency](language/concurrency.md),
   only `T` (fresh indices, the invariant). A handle cannot be borrowed,
   held in a record, array or channel, captured by a closure, or waited
   on in a `select` arm (send the result over a channel to wait with a
-  timeout). There is no `detach`, and a task's result cannot be a tuple,
-  a trait object, a file or an endpoint.
+  timeout). There is no `detach`, and a task's result cannot be a trait
+  object, a file or an endpoint.
 - No cancellation: a task cannot be stopped or interrupted from outside.
   Workers stop cooperatively (a `done` receiver checked with `select`;
   [Cancellation](language/concurrency.md#cancellation)), and one blocked

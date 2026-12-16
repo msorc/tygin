@@ -451,8 +451,23 @@ func (c *checker) elabField(f syntax.FieldDecl, look lookupFn, implicit implicit
 		fd.Ty = c.namedType(t, look, implicit, func(_ string, s static.Sort) *static.Var { return hole(s) })
 	case *syntax.TFn:
 		fd.Ty = c.fnType(t) // a function value: copied, holds nothing
+	case *syntax.TTuple:
+		// An inline record without invariant or owner: each part is
+		// elaborated as a field 'f.0', 'f.1', ... of its own, whose holes
+		// and facts are the field's (tuples.go).
+		es := make([]Ty, len(t.Elems))
+		for i, e := range t.Elems {
+			if r, ok := e.(*syntax.TRef); ok {
+				errf(r.Pos, "a part of a tuple cannot be borrowed: a tuple holds its parts")
+			}
+			sub := c.elabField(syntax.FieldDecl{Pos: f.Pos, Name: fmt.Sprintf("%s.%d", f.Name, i), Ty: e}, look, implicit, what)
+			fd.Holes = append(fd.Holes, sub.Holes...)
+			fd.Hyps = append(fd.Hyps, sub.Hyps...)
+			es[i] = sub.Ty
+		}
+		fd.Ty = TyTup{es}
 	default:
-		errf(f.Ty.TPos(), "%s must be int, nat, bool, str, an array, an enum, a record or a function type", what)
+		errf(f.Ty.TPos(), "%s must be int, nat, bool, str, an array, an enum, a record, a tuple or a function type", what)
 	}
 	return fd
 }

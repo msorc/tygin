@@ -228,7 +228,7 @@ func (fs *fstate) fmtText(e *syntax.CallE) Ty {
 			} else if !fs.c.enums.at(t.Name).Simple {
 				fs.needStruct(t, "Show", pos, "an f-text")
 			}
-		case TyRec:
+		case TyRec, TyTup:
 			fs.needStruct(t, "Show", pos, "an f-text")
 		default:
 			throw(diag.Errorf(pos, "an f-text cannot show %s", shape(t)).Note("holes take int, bool, float, str, text, a record or an enum"))

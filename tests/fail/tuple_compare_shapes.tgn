@@ -1,0 +1,6 @@
+// expect: cannot compare (int, int) with (int, bool)
+fn main() {
+  let a = (1, 2);
+  let b = (1, true);
+  println(a == b);
+}

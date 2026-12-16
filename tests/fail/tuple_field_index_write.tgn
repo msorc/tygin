@@ -1,0 +1,14 @@
+// expect: carries an index of span, so it keeps its value
+type span(lo, hi) requires lo <= hi {
+  p: (int(lo), int(hi)),
+}
+
+impl span {
+  fn mk() -> span(0, 5) = span { p: (0, 5) }
+}
+
+fn main() {
+  var s = mk();
+  s.p.0 = 9;
+  free(s);
+}

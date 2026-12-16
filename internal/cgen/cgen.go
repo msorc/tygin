@@ -138,6 +138,7 @@ type gen struct {
 	needed      map[string]bool
 	needList    []structNeed
 	eqText      bool
+	showTup     bool // a tuple is shown in place: tl_sb is needed (structural.go)
 	cmpText     bool
 	expectShown bool
 	// evaluation order (order.go): operands bound to temporaries, and
@@ -357,6 +358,11 @@ func (g *gen) ctype(t *syntax.RType) string {
 		return "tl_enum_" + cid(t.Name)
 	case syntax.RTup:
 		name := "tl_tup_" + mangle(t)
+		if t.Ref { // a borrowed tuple: a pointer to the caller's
+			u := *t
+			u.Ref = false
+			return g.ctype(&u) + " *"
+		}
 		if !g.tuples[name] {
 			g.tuples[name] = true
 			var fields []string
@@ -784,6 +790,12 @@ func (g *gen) dropOf(t syntax.TypeExpr, x string) string {
 		if t.Kind != "" { // a linear function value: its environment
 			return fmt.Sprintf(" tl_fn_drop(%s);", x)
 		}
+	case *syntax.TTuple: // each part
+		var b strings.Builder
+		for i, e := range t.Elems {
+			b.WriteString(g.dropOf(e, fmt.Sprintf("%s.f%d", x, i)))
+		}
+		return b.String()
 	}
 	return ""
 }
@@ -837,10 +849,41 @@ func (g *gen) arrDropAt(el *syntax.RType, x string, depth int) string {
 		drop = fmt.Sprintf("tl_dyn_drop(%s);", elt)
 	case el.Kind == syntax.RFn && el.Name != "":
 		drop = fmt.Sprintf("tl_fn_drop(%s);", elt)
+	case el.Kind == syntax.RTup && !g.copyable(el): // each linear part
+		drop = strings.TrimPrefix(g.tupDropAt(el, elt, depth), " ")
 	default:
 		return fmt.Sprintf(" free(%s.data);", x) // copyable elements
 	}
 	return fmt.Sprintf(" { __typeof__(%s) %s = %s; for (int64_t %s = 0; %s < %s.len; %s++) %s free(%s.data); }", x, a, x, i, i, a, i, drop, a)
+}
+
+// tupDropAt drops the linear parts of the tuple x of runtime type rt,
+// inside depth enclosing element loops.
+func (g *gen) tupDropAt(rt *syntax.RType, x string, depth int) string {
+	var b strings.Builder
+	for i, e := range rt.Elems {
+		p := fmt.Sprintf("%s.f%d", x, i)
+		switch {
+		case g.copyable(e):
+		case e.Kind == syntax.REnum:
+			fmt.Fprintf(&b, " tl_drop_%s(%s);", cid(e.Name), p)
+		case e.Kind == syntax.RRec:
+			fmt.Fprintf(&b, " tl_drop_rec_%s(%s);", cid(e.Name), p)
+		case e.Kind == syntax.RArr:
+			b.WriteString(g.arrDropAt(e.Elem, p, depth+1))
+		case e.Kind == syntax.RDyn:
+			fmt.Fprintf(&b, " tl_dyn_drop(%s);", p)
+		case e.Kind == syntax.RFn:
+			fmt.Fprintf(&b, " tl_fn_drop(%s);", p)
+		case e.Kind == syntax.RTup:
+			b.WriteString(g.tupDropAt(e, p, depth))
+		case e.Kind == syntax.RHandle:
+			fmt.Fprintf(&b, " %s(%s);", dropName(e.Name), p)
+		case e.Kind == syntax.RFile:
+			fmt.Fprintf(&b, " tl_close_file(%s);", p)
+		}
+	}
+	return b.String()
 }
 
 // drops emits tl_drop_E for each linear enum E and tl_drop_rec_R for

@@ -1,0 +1,7 @@
+// expect: a part of a tuple cannot be borrowed
+type holder {
+  p: (&arr(int), int),
+}
+
+fn main() {
+}

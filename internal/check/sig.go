@@ -356,6 +356,17 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 					return s.arrData
 				}
 			}
+			if fe, ok := e.Args[0].(*syntax.FieldE); ok {
+				if s, ok := tupPartAs(fe, look, "old "); ok {
+					// old(p.1): a part of a borrowed tuple on entry (tuples.go)
+					if s.term != nil {
+						return s.term
+					}
+					if s.arrData != nil {
+						return s.arrData
+					}
+				}
+			}
 			if f, ok := convField(e.Args[0], look, true); ok {
 				if f.term != nil {
 					return f.term // old(p.x): a float field on entry
@@ -536,6 +547,9 @@ func (c *checker) elemOf(t syntax.TypeExpr) Elem {
 // (arr_empty) and grow with arr_push, or, for a linear enum, start
 // from arr_new(n, V) with a variant V without fields.
 func (c *checker) arrElemOf(t syntax.TypeExpr) Elem {
+	if tt, ok := t.(*syntax.TTuple); ok {
+		return c.tupElemOf(tt) // tuparr.go
+	}
 	if f, ok := t.(*syntax.TFn); ok {
 		// A function value: copyable ones are like ints, linear ones like
 		// records (arr_empty, arr_push, read in place).
@@ -976,6 +990,13 @@ func (c *checker) elabSigPartial(d *syntax.FnDecl, index int) *Sig {
 		} else if ok && p.Borrow {
 			names["old "+p.Name] = sym{opaque: true}
 		}
+		// The parts of a borrowed tuple (tuples.go).
+		if t, ok := p.Ty.(TyTup); ok && p.Borrow {
+			names["old "+p.Name] = c.tupSym(t)
+			if p.PostIdx != nil {
+				names[p.Name] = c.tupSym(postTup(p))
+			}
+		}
 		// The same for the arrays inside a borrowed record, which the
 		// function leaves satisfying the record's invariant.
 		if r, ok := p.Ty.(TyRec); ok && p.Borrow {
@@ -1041,8 +1062,7 @@ func (c *checker) elabParam(s *Sig, d *syntax.FnDecl, p syntax.Param, names map[
 					Note("take it by value and return it with its new count, e.g. fn f(tx: sender[int](k)) -> sender[int](k - 1)"))
 			}
 		case *syntax.TTuple:
-			throw(diag.Errorf(r.Pos, "a tuple cannot be borrowed with '&': it is not a place, so nothing could read a linear part without moving it").
-				Note("pass the parts as parameters of their own (fn f(k: int, a: &arr(int, n))); a tuple of copyable parts is passed by value"))
+			ok = true // a place: parts are read in place and written (tuples.go)
 		}
 		if !ok {
 			errf(r.Pos, "only arrays, records and linear enums can be borrowed with '&'; ints, bools and other enums are copied")
@@ -1259,6 +1279,9 @@ func (c *checker) elabParam(s *Sig, d *syntax.FnDecl, p syntax.Param, names map[
 		if v, ok := a.Data.(*static.Var); ok {
 			v.Display = "old(" + p.Name + ")" // so messages tell it from the final contents
 		}
+	}
+	if t, ok := et.(TyTup); ok && borrow && c.writes(d, len(s.Params)) {
+		c.tupPost(&ps, t, ty.(*syntax.TTuple), d, len(s.Params)) // tuples.go
 	}
 	if r, ok := et.(TyRec); ok && borrow {
 		if c.writesData(d, len(s.Params)) {

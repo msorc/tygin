@@ -462,6 +462,8 @@ func (fs *fstate) readElem(a TyArr, i static.Term, display string) Ty {
 		return TyFloat{v, a.Elem.Kind == syntax.RF32}
 	case syntax.RRec:
 		return fs.structElem(v) // structarr.go
+	case syntax.RTup:
+		return fs.tupFromStruct(a.Elem, v) // tuparr.go
 	case syntax.RU64:
 		fs.assume(u64Range(v)) // stored as a uint64_t
 		return TyU64{v}
@@ -593,6 +595,8 @@ func (fs *fstate) elemValue(el Elem, display string) Ty {
 			return f.(TyFn)
 		}
 		panic("check: unknown function element type " + el.Name)
+	case syntax.RTup: // fresh parts (tuparr.go)
+		return fs.tupElemValue(el, display)
 	case syntax.RRec: // fresh indices (slots too) and the invariant
 		def := fs.c.recs.at(el.Name)
 		idx := make([]static.Term, len(def.Params))
@@ -838,14 +842,23 @@ func (fs *fstate) fieldPlace(e *syntax.FieldE) Ty {
 	if inner, ok := e.X.(*syntax.FieldE); ok {
 		t = fs.fieldPlace(inner)
 	} else {
+		tupVar := false
 		if v, ok := e.X.(*syntax.VarE); ok {
 			if b := fs.lookupBinding(v.Name); b != nil {
 				if et, isEnum := b.ty.(TyEnum); isEnum && !isLinear(et) {
 					fs.payloadRead(e, et) // before the borrow: it is a copyable value
 				}
+				if _, isTup := b.ty.(TyTup); isTup {
+					t, tupVar = fs.tupleVar(v), true // tuples.go
+				}
 			}
 		}
-		t = fs.borrowAny(e.X)
+		if !tupVar {
+			t = fs.borrowAny(e.X)
+		}
+	}
+	if tt, ok := t.(TyTup); ok {
+		return fs.tuplePartOf(e, tt) // tuples.go
 	}
 	r, ok := t.(TyRec)
 	if !ok {
@@ -954,7 +967,7 @@ func (fs *fstate) borrowIn(e syntax.Expr, copyOK bool) Ty {
 			return t
 		}
 		switch t := t.(type) {
-		case TyArr, TyRec, TyFile, TyHandle:
+		case TyArr, TyRec, TyFile, TyHandle, TyTup:
 		case TyEnum:
 			if !t.Lin {
 				errf(fe.Pos, "'%s' is %s, which is copied rather than borrowed", describe(fe), shape(t))
@@ -973,6 +986,9 @@ func (fs *fstate) borrowIn(e syntax.Expr, copyOK bool) Ty {
 		t := fs.index(ie)
 		if !isLinear(t) {
 			if r, isRec := t.(TyRec); copyOK || isRec && r.Copy { // an extern struct: a copy to read
+				return t
+			}
+			if _, isTup := t.(TyTup); isTup { // a copyable tuple: its parts are read (tuparr.go)
 				return t
 			}
 			errf(ie.Pos, "'%s' is %s, which is copied rather than borrowed", describe(ie), shape(t))
@@ -1002,6 +1018,10 @@ func (fs *fstate) borrowIn(e syntax.Expr, copyOK bool) Ty {
 		if isLinear(t) {
 			throw(fs.c.archLinear(diag.Errorf(e.Info().Pos, "this temporary %s would be leaked; bind it with 'let' first", shape(t)), t))
 		}
+		if _, isTup := t.(TyTup); isTup {
+			throw(diag.Errorf(e.Info().Pos, "a '&' parameter borrows a tuple held in a variable, and this one is built on the spot").
+				Note("bind it first: let t = %s;", srcText(e)))
+		}
 		errf(e.Info().Pos, "expected an array or record, found %s", shape(t))
 	}
 	b := fs.use(v)
@@ -1013,7 +1033,7 @@ func (fs *fstate) borrowIn(e syntax.Expr, copyOK bool) Ty {
 	case TyErr:
 		fs.taint++
 		return t
-	case TyArr, TyRec, TyChan, TyFile, TyHandle:
+	case TyArr, TyRec, TyChan, TyFile, TyHandle, TyTup:
 	case TyEnum:
 		if !t.Lin {
 			errf(v.Pos, "'%s' is %s, which is copied rather than borrowed", v.Name, shape(b.ty))
@@ -1311,7 +1331,7 @@ func (fs *fstate) binary(e *syntax.BinE) Ty {
 				return fs.structEq(e, lt, rt) // structural.go
 			}
 			l, r = a.Idx[0], b.Idx[0]
-		case TyRec:
+		case TyRec, TyTup:
 			return fs.structEq(e, lt, rt)
 		default:
 			if isText(lt) {
@@ -1336,7 +1356,8 @@ func (fs *fstate) binary(e *syntax.BinE) Ty {
 		if isText(lt) {
 			return fs.textCompare(e, lt, rt) // structural.go
 		}
-		if _, ok := lt.(TyRec); ok {
+		switch lt.(type) {
+		case TyRec, TyTup:
 			return fs.structOrder(e, lt, rt) // structural.go
 		}
 	}

@@ -1,0 +1,6 @@
+// expect: a '&' parameter borrows a tuple held in a variable
+fn first(t: &(int, int)) -> int = t.0
+
+fn main() {
+  println(first((1, 2)));
+}

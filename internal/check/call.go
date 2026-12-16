@@ -133,6 +133,8 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 		if so, ok := fs.c.dataSort(k); ok {
 			if r, ok := vt.(TyRec); ok && so.IsStructArray() {
 				data = static.Const(static.Struct(static.ElemOf(so), r.Idx)) // structarr.go
+			} else if t, ok := vt.(TyTup); ok && so.IsStructArray() {
+				data = static.Const(fs.tupStructOf(static.ElemOf(so), t)) // tuparr.go
 			} else if x := elemIdx(vt); x != nil {
 				data = static.Const(x)
 			} else if so.IsFloatArray() {
@@ -192,10 +194,10 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 			} else if !fs.c.enums.at(t.Name).Simple {
 				fs.needStruct(t, "Show", e.Args[0].Info().Pos, e.Name)
 			}
-		case TyRec:
+		case TyRec, TyTup:
 			fs.needStruct(t, "Show", e.Args[0].Info().Pos, e.Name)
 		default:
-			errf(e.Args[0].Info().Pos, "%s prints ints, bools, floats, strs, texts, records and enums, not %s", e.Name, shape(t))
+			errf(e.Args[0].Info().Pos, "%s prints ints, bools, floats, strs, texts, records, enums and tuples, not %s", e.Name, shape(t))
 		}
 		return TyUnit{}
 	case "read_int":

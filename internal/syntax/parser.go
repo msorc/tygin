@@ -1920,6 +1920,38 @@ func (p *parser) isTypeStart() bool {
 	return false
 }
 
+// isTupleTypeArg reports whether a tuple type starts here, in a static
+// argument: '(' with a comma at its own level before its ')'. A static
+// value is an int or a bool, never a tuple.
+func (p *parser) isTupleTypeArg() bool {
+	if t := p.peek(); t.Kind != Punct || t.Text != "(" {
+		return false
+	}
+	depth := 0
+	for i := 0; ; i++ {
+		t := p.peekN(i)
+		if t.Kind == EOF {
+			return false
+		}
+		if t.Kind != Punct {
+			continue
+		}
+		switch t.Text {
+		case "(", "[", "{":
+			depth++
+		case ")", "]", "}":
+			depth--
+			if depth == 0 {
+				return false
+			}
+		case ",":
+			if depth == 1 {
+				return true
+			}
+		}
+	}
+}
+
 // isGenericTypeStart reports whether a generic type with a built-in
 // first argument starts here, like pair[int, bool] in channel[T =
 // pair[int, bool]]: 'a[int' cannot start an expression.
@@ -2002,7 +2034,7 @@ func (p *parser) staticArgList() []StaticArg {
 			nt := p.ident("a static parameter name")
 			p.expect("=")
 			sa := StaticArg{Name: nt.Text, Pos: nt.Pos}
-			if p.isTypeStart() || p.isGenericTypeStart() {
+			if p.isTypeStart() || p.isGenericTypeStart() || p.isTupleTypeArg() {
 				sa.Ty = p.typ()
 			} else {
 				sa.Val = p.expr()

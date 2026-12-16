@@ -91,6 +91,9 @@ func (fs *fstate) fitsElem(vt Ty, el Elem, pos diag.Pos, what string) bool {
 			fmt.Sprintf("convert it with to_%s(x) after a check, or reduce it on purpose with wrap_%s(x)", w, w))
 		return true
 	}
+	if el.Kind == syntax.RTup {
+		return fs.fitsTupElem(vt, el, pos, what) // tuparr.go
+	}
 	got, ok := elemOfTy(vt)
 	return ok && got == el
 }

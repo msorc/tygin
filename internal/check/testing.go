@@ -148,6 +148,12 @@ func (fs *fstate) testBuiltin(e *syntax.CallE) Ty {
 		}
 		fs.needStruct(lt, "Eq", e.Pos, "expect_eq")
 		fs.needStruct(lt, "Show", e.Pos, "expect_eq")
+	case TyTup:
+		if !sameTupShape(l, rt) {
+			mismatch()
+		}
+		fs.needStruct(lt, "Eq", e.Pos, "expect_eq")
+		fs.needStruct(lt, "Show", e.Pos, "expect_eq")
 	default:
 		bad(lt)
 	}

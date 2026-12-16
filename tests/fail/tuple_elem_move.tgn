@@ -1,0 +1,7 @@
+// expect: cannot move an element out of the array 'ws'
+fn main() {
+  var ws = arr_empty[T = (text, int)](1);
+  ws = arr_push(ws, (text_of("a"), 1));
+  let x = ws[0];
+  free(ws);
+}

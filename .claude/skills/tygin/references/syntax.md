@@ -176,6 +176,26 @@ fn fib(n: nat) -> (r: int) ensures r >= 0 {
   st.0
 }
 
+// A borrowed tuple, and an array of tuples whose parts are tracked.
+fn bump(p: &(int, int))
+  requires p.1 < 1000
+  ensures p.0 == old(p.0) && p.1 == old(p.1) + 1
+{
+  p.1 = p.1 + 1;
+}
+
+fn orient(e: &arr((int, int), n))
+  ensures forall k :: 0 <= k && k < n ==> e[k].0 <= e[k].1
+{
+  for i in 0..n
+    invariant forall k :: 0 <= k && k < i ==> e[k].0 <= e[k].1
+  {
+    if e[i].0 > e[i].1 {
+      e[i] = (e[i].1, e[i].0);
+    }
+  }
+}
+
 // Arrays of arrays: rows of any length; every len(g[i]) is tracked.
 fn diag_sum(g: &arr(arr(int), n)) -> int
   requires forall i :: 0 <= i && i < n ==> len(g[i]) == n
@@ -249,6 +269,13 @@ fn main() {
   println(r);
   println(span((3, 10)));  // 7
   println(fib(10));        // 55
+  var pt = (3, 4);
+  bump(pt);                // pt.1 == 5, pt.0 == 3
+  let edges = arr_new(2, (5, 1));
+  orient(edges);
+  assert edges[0].0 <= edges[0].1;
+  println(edges[0]);       // (1, 5)
+  free(edges);
   var g = arr_empty[T = arr(int)](2);
   for i in 0..2
     invariant len(g) == i && (forall k :: 0 <= k && k < i ==> len(g[k]) == 2)

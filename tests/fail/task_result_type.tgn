@@ -1,5 +1,7 @@
-// expect: a task cannot return (int, int)
-fn two(x: int) -> (int, int) = (x, x)
+// expect: a task cannot return (sender[int], int)
+fn two(tx: sender[int]) -> (sender[int], int) = (tx, 1)
 fn main() {
-  let t = spawn two(1);
+  let (tx, rx) = channel[T = int](1);
+  let t = spawn two(tx);
+  close(rx);
 }

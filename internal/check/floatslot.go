@@ -62,6 +62,11 @@ func (fs *fstate) writeSlot(fe *syntax.FieldE, owner string, fd FieldDef, vt Ty,
 	if b == nil {
 		return false
 	}
+	if sb, rest, commit, ok := fs.tupleStandIn(b, parts); ok {
+		// Inside a record held by a tuple ('t.0.x = v'; tuples.go).
+		defer commit()
+		b, parts = sb, rest
+	}
 	before, ok := b.ty.(TyRec)
 	if !ok {
 		return false
@@ -79,10 +84,11 @@ func (fs *fstate) writeSlot(fe *syntax.FieldE, owner string, fd FieldDef, vt Ty,
 		def := fs.c.recs.at(owner)
 		own := map[string]*static.Var{} // by the path inside the field
 		_, isEnum := fd.Ty.(TyEnum)
+		_, isTup := fd.Ty.(TyTup)
 		for q, j := range def.Slots {
 			if q == fd.Name && scalarSort(def.Params[j].S) {
 				own[""] = def.Params[j]
-			} else if rest, ok := strings.CutPrefix(q, fd.Name+"."); ok && (isEnum || fs.c.isCStruct(recName(fd.Ty))) {
+			} else if rest, ok := strings.CutPrefix(q, fd.Name+"."); ok && (isEnum || isTup || fs.c.isCStruct(recName(fd.Ty))) {
 				if slices.Contains(def.Frozen, q) {
 					// An array or float payload, which only a new
 					// record value changes (assignField).
@@ -100,8 +106,19 @@ func (fs *fstate) writeSlot(fe *syntax.FieldE, owner string, fd FieldDef, vt Ty,
 		}
 		vals := []fieldVal{{fd: fd, val: s.Val, pre: vt}}
 		m := map[string]static.Term{}
-		fs.fillFields(owner, params, m, vals) // the params are the whole of its type
-		fs.proveFields(owner, m, vals, nil)
+		eqs := fs.fillFields(owner, params, m, vals) // the params are the whole of its type
+		if isTup && len(eqs) > 0 && owner != before.Name {
+			return false // through a record field: the field's indices are fixed (assignField)
+		}
+		if isTup {
+			// The parts that carry an index of the record keep it.
+			for i := range eqs {
+				eqs[i].want = static.Subst(eqs[i].want, fs.c.recs.at(before.Name).inst(before.Idx))
+			}
+		} else {
+			eqs = nil
+		}
+		fs.proveFields(owner, m, vals, eqs)
 		for rest, p := range own {
 			q := path
 			if rest != "" {

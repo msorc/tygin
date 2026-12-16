@@ -82,6 +82,13 @@ func (c *checker) fieldSat(t syntax.TypeExpr, b string, seen map[string]bool) (b
 		return c.fieldSat(t.Elem, b, seen)
 	case *syntax.TFn:
 		return false, what("a function value")
+	case *syntax.TTuple: // part by part
+		for i, e := range t.Elems {
+			if ok, why := c.fieldSat(e, b, seen); !ok {
+				return false, fmt.Sprintf("part %d of %s: %s", i, syntax.TypeString(t), why)
+			}
+		}
+		return true, ""
 	case *syntax.TNamed:
 		switch t.Name {
 		case "text":
@@ -123,16 +130,22 @@ func opName(b string) string {
 // needStruct rejects, at pos, an operation ("==", print, ...) on a record
 // or an enum with payloads that lacks the bound b.
 func (fs *fstate) needStruct(t Ty, b string, pos diag.Pos, what string) {
-	var name string
+	var te syntax.TypeExpr
 	switch t := t.(type) {
 	case TyRec:
-		name = t.Name
+		te = &syntax.TNamed{Name: t.Name}
 	case TyEnum:
-		name = t.Name
+		te = &syntax.TNamed{Name: t.Name}
+	case TyTup: // part by part
+		var ok bool
+		if te, ok = typeArg(t); !ok {
+			throw(diag.Errorf(pos, "%s cannot be used on %s", what, shape(t)).
+				Note("compare or print the parts you need"))
+		}
 	default:
 		return
 	}
-	ok, why := fs.c.satisfies(&syntax.TNamed{Name: name}, b)
+	ok, why := fs.c.satisfies(te, b)
 	if ok {
 		return
 	}
@@ -200,6 +213,8 @@ func (fs *fstate) structEq(e *syntax.BinE, lt, rt Ty) Ty {
 	case TyEnum:
 		b, ok := rt.(TyEnum)
 		same = ok && a.Name == b.Name
+	case TyTup:
+		same = sameTupShape(a, rt)
 	}
 	if !same {
 		errf(e.R.Info().Pos, "cannot compare %s with %s", shape(lt), shape(rt))
@@ -260,8 +275,15 @@ func (fs *fstate) structOrder(e *syntax.BinE, lt, rt Ty) Ty {
 	if hasErr(lt) || hasErr(rt) {
 		return TyBool{fs.fresh("", static.SBool)}
 	}
-	a := lt.(TyRec)
-	if b, ok := rt.(TyRec); !ok || b.Name != a.Name {
+	same := false
+	switch a := lt.(type) {
+	case TyRec:
+		b, ok := rt.(TyRec)
+		same = ok && b.Name == a.Name
+	case TyTup:
+		same = sameTupShape(a, rt)
+	}
+	if !same {
 		errf(e.R.Info().Pos, "cannot compare %s with %s", shape(lt), shape(rt))
 	}
 	fs.needStruct(lt, "Ord", e.Pos, "'"+e.Op+"'")
@@ -272,4 +294,16 @@ func (fs *fstate) structOrder(e *syntax.BinE, lt, rt Ty) Ty {
 		throwIf(true, w.err(e))
 	}
 	return TyBool{cmpOp(e.Op, o)}
+}
+
+// sameTupShape reports whether rt is a tuple of the same type as a, so
+// that '==' or '<' may compare them part by part.
+func sameTupShape(a TyTup, rt Ty) bool {
+	b, ok := rt.(TyTup)
+	if !ok {
+		return false
+	}
+	x, okA := typeArg(a)
+	y, okB := typeArg(b)
+	return okA && okB && syntax.TypeString(x) == syntax.TypeString(y)
 }

@@ -578,18 +578,21 @@ fn main() {
 }
 ```
 
-`t.0`, `t.1`, ... name the parts of a tuple variable or parameter
-(`t.1.0` inside a nested one). At run time `t.0` copies a copyable part
-and leaves the tuple alive; a linear part is owned only by taking the
-tuple apart ("cannot move 't.0' out of the tuple"). In contracts,
-invariants and asserts `t.0` is the part's value and `len(t.1)` an
-array part's length.
+`t.0`, `t.1`, ... name the parts of a tuple (`t.1.0.2` inside nested
+ones). At run time `t.0` copies a copyable part and leaves the tuple
+alive; a linear part is borrowed in place, like a record's array field
+(`len(t.1)`, `t.1[i]`, `f(t.1)` for a `&` parameter), and owned only by
+taking the tuple apart ("cannot move 't.0' out of the tuple"). In
+contracts, invariants and asserts `t.0` is the part's value and
+`len(t.1)` an array part's length.
 
-A `var` may hold a tuple. It changes only as a whole (`t = (b, a +
-b);`, `t = step(t);`), and one with a linear part follows the rules of a
-var array: its old value must be used up (taken apart, or passed by
-value) before it is reassigned. A loop that reassigns it forgets its
-parts except what the invariant says about `t.0`, `t.1`:
+A `var` may hold a tuple. It changes as a whole (`t = (b, a + b);`,
+`t = step(t);`), and one with a linear part follows the rules of a var
+array: its old value must be used up (taken apart, or passed by value)
+before it is reassigned. `t.0 = v` writes a copyable part and `t.1[i] =
+v` writes into an array part; a linear part cannot be overwritten (the
+old value would be dropped). A loop forgets the parts it writes except
+what the invariant says about `t.0`, `t.1`:
 
 ```tygin
 overflow off
@@ -622,8 +625,75 @@ fn main() {
 }
 ```
 
-Tuples are not borrowed (`&(int, arr(int, n))` and a borrowed part are
-errors): a tuple is not a place, so nothing could read a linear part of
-a borrowed one without moving it; pass the parts as parameters of their
-own. Tuples cannot be record fields, payloads, array elements, channel
-messages or type arguments.
+### Borrowed tuples
+
+A `&(..)` parameter borrows a tuple held in a variable (a tuple built on
+the spot must be bound first). The function reads and writes its parts
+in place, like the fields of a borrowed record: what it writes reaches
+the caller, which knows of it only what the `ensures` says (`p.1` after
+the call, `old(p.1)` before); a part that carries an index of the
+caller's type keeps its value:
+
+```tygin
+fn bump(p: &(arr(int, n), int))
+  requires p.1 < 1000
+  ensures p.1 == old(p.1) + 1
+{
+  if len(p.0) > 0 {
+    p.0[0] = p.1;
+  }
+  p.1 = p.1 + 1;
+}
+
+fn main() {
+  var t = (arr_new(2, 0), 7);
+  bump(t);
+  assert t.1 == 8;
+  let (a, _) = t;
+  free(a);
+}
+```
+
+### Tuples in fields, arrays, generics and channels
+
+A tuple is a record field or a payload (`ends: (int, int)`, `Box(c:
+((int, int), (int, int)))`); its parts are fields of their own (`s.ends.0`
+in contracts, `s.ends.0 = 1` and `s.data.0[1] = 7` in place). An array
+holds tuples written without indices, `arr((int, int), n)`. When every
+part is a scalar (ints, fixed widths, u64, i128, bools, floats, simple
+enums) its contents are known part by part: `e[k].0` in contracts and
+invariants, `e[i] = (x, y)` and `e[i].1 = v` write them, and
+`arr_new(n, (0, 0))` fills it. Tuples with a linear part are elements
+like records: `arr_empty[T = (text, int)](k)`, `arr_push`, `arr_pop`,
+`replace`, borrowed in place (`len(a[i].0)`), read fresh:
+
+```tygin
+fn orient(e: &arr((int, int), n))
+  ensures forall k :: 0 <= k && k < n ==> e[k].0 <= e[k].1
+{
+  for i in 0..n
+    invariant forall k :: 0 <= k && k < i ==> e[k].0 <= e[k].1
+  {
+    if e[i].0 > e[i].1 {
+      e[i] = (e[i].1, e[i].0);
+    }
+  }
+}
+
+fn main() {
+  let e = arr_new(2, (5, 1));
+  e[1].1 = 9;
+  orient(e);
+  assert e[0].0 <= e[0].1;
+  println(e[0]);  // (1, 5)
+  free(e);
+}
+```
+
+Tuples are type arguments part by part (`vec_empty[T = (int, bool)]()`,
+`map[int, (text, int)]`), channel messages (`channel[T = (int, text),
+n = 2](2)`; not with an endpoint or a file inside) and task results.
+`==`, `!=`, `<` and print work on tuples part by part when every part
+has the operation (`(1, (2, 3)) < (1, (2, 4))`, `println((1, true,
+"x"))` shows `(1, true, "x")`), and so do the bounds `Eq`, `Ord` and
+`Show`. `examples/tuples2.tgn` uses all of these.

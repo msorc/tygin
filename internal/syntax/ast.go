@@ -44,9 +44,10 @@ type RType struct {
 }
 
 // RefRT is the runtime type of a parameter '&T' whose T has runtime
-// type t: a record is passed by pointer (Ref), anything else as t.
+// type t: a record or a tuple is passed by pointer (Ref), anything else
+// as t.
 func RefRT(t *RType) *RType {
-	if t == nil || t.Kind != RRec {
+	if t == nil || t.Kind != RRec && t.Kind != RTup {
 		return t
 	}
 	c := *t

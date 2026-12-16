@@ -209,7 +209,8 @@ func (fs *fstate) mutables() []*binding {
 		}
 		seen[s.name] = true
 		ch, isChan := s.b.ty.(TyChan)
-		if s.b.mutable || fs.hasContents(s.b.ty) || (isChan && ch.Count != nil) || fs.reindexable(s.b) {
+		_, isTup := s.b.ty.(TyTup)
+		if s.b.mutable || isTup || fs.hasContents(s.b.ty) || (isChan && ch.Count != nil) || fs.reindexable(s.b) {
 			out = append(out, s.b) // arrays and records: their contents change by writes; counted endpoints: their counts; owned records: indices by field writes
 		}
 	}
@@ -336,7 +337,7 @@ func computeWrites(decls []*syntax.FnDecl, contents bool) map[string][]bool {
 			return false
 		}
 		switch r.Inner.(type) {
-		case *syntax.TArr, *syntax.TNamed:
+		case *syntax.TArr, *syntax.TNamed, *syntax.TTuple:
 			return true
 		}
 		return false
@@ -721,7 +722,12 @@ func (fs *fstate) loopStmt(cond func() static.Term, invs []syntax.Expr, decs []s
 	fs.c.rowWritesIn(body, rw)
 	fs.fnValueWritesIn(body, names, rw)
 	sw := fs.slotWritesIn(body)
+	tw := fs.c.tupleWritesIn(body)
 	for _, b := range fs.mutables() {
+		if t, isTup := b.ty.(TyTup); isTup && names[b.name] && !re[b.name] {
+			b.ty = fs.havocParts(b.name, t, tw[b.name]) // only the parts written (tuples.go)
+			continue
+		}
 		if names[b.name] {
 			fs.havocKeep(b, re[b.name], sw)
 			if !re[b.name] {

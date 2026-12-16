@@ -72,6 +72,10 @@ func (c *checker) dataSort(el Elem) (static.Sort, bool) {
 		if c.tagElem(el.Name) {
 			return static.SArrInt, true
 		}
+	case syntax.RTup: // scalar parts: a struct per element (tuparr.go)
+		if s, ok := c.tupStructSort(el); ok {
+			return static.ArrayOf(s), true
+		}
 	case syntax.RArr: // an array of arrays or texts: the rows (rows.go)
 		if c.rows2D(el) {
 			return static.SArr2Int, true // contents and lengths
@@ -155,6 +159,8 @@ func (c *checker) linElem(el Elem) bool {
 		return ok && def != nil && def.Linear
 	case syntax.RFn:
 		return syntax.FnKeyKind(el.Name) != ""
+	case syntax.RTup:
+		return c.tupLinElem(el) // tuparr.go
 	}
 	return false
 }
@@ -172,6 +178,14 @@ func elemRT(el Elem) *syntax.RType {
 	}
 	if el.Kind == syntax.RFn { // a tl_fn; Name is its kind (cgen: drops)
 		return &syntax.RType{Kind: syntax.RFn, Name: syntax.FnKeyKind(el.Name)}
+	}
+	if el.Kind == syntax.RTup { // tuparr.go
+		ps := tupParts(el)
+		rt := &syntax.RType{Kind: syntax.RTup, Elems: make([]*syntax.RType, len(ps))}
+		for i, p := range ps {
+			rt.Elems[i] = elemRT(p)
+		}
+		return rt
 	}
 	return &syntax.RType{Kind: el.Kind, Name: el.Name}
 }
@@ -259,7 +273,7 @@ func elemName(e Elem) string {
 		return "byte"
 	case syntax.RArr: // "text" or "arr(int)" (rows.go)
 		return e.Name
-	case syntax.RFn:
+	case syntax.RFn, syntax.RTup:
 		return e.Name
 	}
 	if e.Name != "" { // u8, i32, ... (fixed.go)
@@ -276,6 +290,8 @@ func elemOfRT(rt *syntax.RType) (Elem, bool) {
 		return Elem{rt.Kind, rt.Name}, true
 	case syntax.RDyn: // a trait object is an element like a linear enum
 		return Elem{syntax.REnum, syntax.DynName(rt.Name)}, true
+	case syntax.RTup:
+		return tupElemOfRT(rt) // tuparr.go
 	case syntax.RArr:
 		if rt.Elem != nil && rt.Elem.Kind == syntax.RByte {
 			return textItem, true

@@ -1,0 +1,13 @@
+// expect: 't' and 't.0' overlap, and 'f' may write 't.0'
+// A call that may write one of two overlapping places is rejected.
+fn f(t: &(arr(int, n), int), a: &arr(int, m)) requires m > 0 {
+  a[0] = 1;
+}
+
+fn main() {
+  let t = (arr_new(2, 0), 1);
+  f(t, t.0);
+  let (a, b) = t;
+  free(a);
+  println(b);
+}

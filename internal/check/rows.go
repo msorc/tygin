@@ -122,6 +122,9 @@ func (fs *fstate) stored(a TyArr, vt Ty) static.Term {
 	if r, ok := vt.(TyRec); ok && want.IsStruct() && r.Name == want.StructName() {
 		return static.Struct(want, r.Idx) // structarr.go
 	}
+	if t, ok := vt.(TyTup); ok && want.IsStruct() {
+		return fs.tupStructOf(want, t) // tuparr.go
+	}
 	if n := rowLen(vt); n != nil && want == static.SArrInt && a.Data.Sort().Is2D() && elemIdx(vt).Sort() != want {
 		v := fs.fresh("", want)
 		fs.assume(static.Eq(rowLenTerm(v), n))

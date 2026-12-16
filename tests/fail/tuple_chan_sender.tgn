@@ -1,0 +1,6 @@
+// expect: channels cannot carry a tuple holding sender[int]
+fn main() {
+  let (tx, rx) = channel[T = (sender[int], int)](1);
+  close(tx);
+  close(rx);
+}

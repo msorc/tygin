@@ -232,7 +232,7 @@ func (g *gen) fmtText(e *syntax.CallE, args []string, n int) string {
 			}
 		case syntax.RArr: // a borrowed text
 			fmt.Fprintf(&b, "{ tl_text s_%d = %s; %ss_%d.data, s_%d.len%s} ", n, arg, put, n, n, tail)
-		case syntax.REnum, syntax.RRec:
+		case syntax.REnum, syntax.RRec, syntax.RTup:
 			if g.structured(rt) {
 				fmt.Fprintf(&b, "{ char *s_%d = %s; %ss_%d, (int64_t)strlen(s_%d)%s free(s_%d); } ", n, g.showString(rt, arg), put, n, n, strings.TrimSuffix(tail, " "), n)
 				break

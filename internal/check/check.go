@@ -1086,6 +1086,13 @@ func (fs *fstate) assumePosts() {
 		if a, ok := fs.params[i].ty.(TyArr); ok && p.Post != nil {
 			fs.assume(static.Eq(p.Post, a.Data))
 		}
+		if t, ok := fs.params[i].ty.(TyTup); ok && p.PostIdx != nil {
+			for j, l := range tupLeaves(t, "") {
+				if v := p.PostIdx[j]; v != nil {
+					fs.assume(static.Eq(v, l.term))
+				}
+			}
+		}
 		if r, ok := fs.params[i].ty.(TyRec); ok && p.PostIdx != nil {
 			for j, v := range p.PostIdx {
 				if v != nil {

@@ -1,0 +1,9 @@
+// expect: cannot assign the part 't.1': it holds arr(int, _), and the old value would be dropped
+// Writing over a linear part would lose the array it holds.
+fn main() {
+  let t = (1, arr_new(2, 0));
+  t.1 = arr_new(3, 0);
+  let (a, b) = t;
+  free(b);
+  println(a);
+}

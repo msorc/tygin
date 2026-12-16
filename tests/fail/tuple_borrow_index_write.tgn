@@ -1,0 +1,11 @@
+// expect: the value of 't.0' does not match its index
+// A part indexed in the signature keeps its value through '&': the caller keeps the type.
+fn set(t: &(int(k), int)) {
+  t.0 = 5;
+}
+
+fn main() {
+  let t = (1, 2);
+  set(t);
+  println(t.1);
+}

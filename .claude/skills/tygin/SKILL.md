@@ -741,12 +741,22 @@ the file's line). See
   parts are implicit indices), nested `((a, b), c)` and `let ((a, b), c)
   = e;`. A tuple holding an array/record/list is linear: take it apart
   with `let (..)` and use each part up (`_` drops only copyable parts).
-  `t.0`, `t.1.0` read a part (a copy; a linear part only by `let (..)`),
+  `t.0`, `t.1.0.2` read a part (a copy; a linear part is borrowed in
+  place, `len(t.1)`, `t.1[i]`, `f(t.1)`, and owned only by `let (..)`),
   and in invariants/contracts `t.0` is its value, `len(t.1)` an array
   part's length. A `var` may hold a tuple, reassigned whole (`st = (st.1,
-  st.0 + st.1);`, `acc = step(acc);`): a loop forgets its parts except
-  what the invariant says about `st.0`, `st.1`. No `&` tuples (pass the
-  parts as `&` params), no tuples in fields, arrays or channels.
+  st.0 + st.1);`, `acc = step(acc);`) or by part (`st.0 = 5`, `t.1[i] =
+  v`; a linear part cannot be overwritten): a loop forgets the parts it
+  writes except what the invariant says about `st.0`, `st.1`. `p:
+  &(arr(int, n), int)` borrows a tuple variable (writes reach the
+  caller; `ensures p.1 == old(p.1) + 1`). Tuples are record fields and
+  payloads (`ends: (int, int)`, `s.ends.0` in contracts, `s.ends.0 = 1`),
+  array elements written without indices (`arr((int, int), n)`: scalar
+  parts are tracked, `forall k :: .. e[k].0 <= e[k].1`, `e[i] = (x, y)`,
+  `e[i].1 = v`, `arr_new(n, (0, 0))`; linear ones via `arr_empty[T =
+  (text, int)](k)` + `arr_push`), type arguments (`vec_empty[T = (int,
+  bool)]()`), channel messages and task results; `==`, `<` and print
+  work part by part (`println((1, true))` shows `(1, true)`).
 - Arrays hold records and texts (`arr(order, n)`, `arr(text, n)`), but
   no value can fill every slot, so they start empty and grow:
   `var a = arr_empty[T = order](8); a = arr_push(a, new_order(1, 30));`,

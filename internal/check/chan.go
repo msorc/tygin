@@ -156,6 +156,11 @@ func (c *checker) msgOf(t syntax.TypeExpr) TyChan {
 		ft := c.fnType(f)
 		return TyChan{Elem: Elem{Kind: syntax.RFn, Name: ft.key}, Lin: ft.lin()}
 	}
+	if tt, ok := t.(*syntax.TTuple); ok { // moved whole, linear if a part is (tuparr.go)
+		c.msgTupParts(tt)
+		el := c.tupElemOf(tt)
+		return TyChan{Elem: el, Lin: c.tupLinElem(el)}
+	}
 	if n, ok := t.(*syntax.TNamed); ok && syntax.IsDyn(n.Name) {
 		throw(diag.Errorf(n.Pos, "channels cannot carry '%s' values in this version", n.Name).
 			Note("messages are int, bool, str, enums, arrays of those (arr(int)), texts, records and linear enums"))

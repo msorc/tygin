@@ -1,0 +1,9 @@
+// expect: cannot assign the part 'ws[0].0'
+fn main() {
+  var ws = arr_empty[T = (arr(int), int)](1);
+  ws = arr_push(ws, (arr_new(2, 0), 1));
+  if len(ws) > 0 {
+    ws[0].0 = arr_new(3, 0);
+  }
+  free(ws);
+}

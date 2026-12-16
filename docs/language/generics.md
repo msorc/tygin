@@ -390,7 +390,8 @@ at another is dropped at the scalar, so a generic may state
   indices and a contract, `fn(x: int) -> (r: int) ensures r > x`, which
   names an instance of its own and keeps its contract for calls; a
   plain `fn` is `Copy`, see [Function values](functions.md#generics))
-  or an array written without its length, `arr(int)` (records, texts and
+  an array written without its length, `arr(int)`, or a tuple of those,
+  `vec[(int, bool)]`, `map[int, (text, int)]` (records, texts and
   arrays stay linear: each value of `T` is then used exactly once, and
   the bounds `Copy`, `Eq`, `Ord` and `Show` reject them). With `T =
   arr(int)` a parameter `x: T` is an array of any length; a body that
@@ -454,7 +455,9 @@ Declaring your own, as above, replaces the built-in one.
   another instance and a linear enum), a record, `text`, a function type
   (`option[fn() -> int]`, `vec[own fn(int) -> int]`, `option[fn(x: int)
   -> int requires x > 0]`: the contract is part of the instance)
-  or an array without its length (`option[arr(int)]`, `pair[arr(bool), int]`). An
+  an array without its length (`option[arr(int)]`, `pair[arr(bool), int]`)
+  or a tuple of those (`vec[(int, int)]`; a tuple of scalars has its
+  contents stated like an int's: `vec_push` puts `x` at `v.data[n]`). An
   instance whose payload or field holds something linear is linear itself:
   `option[list]`, `option[text]`, `option[arr(int)]`, `result[order, str]`
   and every generic record are used exactly once, `free`d with everything

@@ -78,13 +78,17 @@ func (fs *fstate) taskOf(t Ty, e *syntax.CallE) TyChan {
 		}
 	case TyFn:
 		return TyChan{Elem: Elem{Kind: syntax.RFn, Name: t.key}, Lin: t.lin(), Task: true}
+	case TyTup: // what a channel of tuples carries (tuparr.go)
+		if el, ok := elemOfTy(t); ok && fs.c.msgTupOK(el) {
+			return TyChan{Elem: el, Lin: fs.c.tupLinElem(el), Task: true}
+		}
 	case TyInt, TyBool, TyStr, TyFloat, TyU64, TyI128:
 		if el, ok := elemOfTy(t); ok {
 			return TyChan{Elem: el, Task: true}
 		}
 	}
 	throw(diag.Errorf(e.Pos, "a task cannot return %s in this version", shape(t)).
-		Note("a task's result is what a channel carries (a scalar, an enum, an array of scalars, a text, a record or a linear enum) or unit"))
+		Note("a task's result is what a channel carries (a scalar, an enum, an array of scalars, a text, a record, a linear enum or a tuple of those) or unit"))
 	return TyChan{}
 }
 

@@ -174,6 +174,10 @@ func (c *checker) linearity(enums []*syntax.EnumDecl, recs []*syntax.TypeDecl) {
 		switch t := t.(type) {
 		case *syntax.TArr:
 			refs(from, t.Elem, true)
+		case *syntax.TTuple: // a tuple holds its parts inline
+			for _, e := range t.Elems {
+				refs(from, e, inArr)
+			}
 		case *syntax.TNamed:
 			if isRec[t.Name] != nil {
 				direct[from] = append(direct[from], t.Name)
@@ -218,6 +222,12 @@ func (c *checker) linearity(enums []*syntax.EnumDecl, recs []*syntax.TypeDecl) {
 		switch t := t.(type) {
 		case *syntax.TArr:
 			return true
+		case *syntax.TTuple: // linear if a part is
+			for _, e := range t.Elems {
+				if linTE(e, tparams) {
+					return true
+				}
+			}
 		case *syntax.TFn:
 			return t.Kind != "" // own fn / once fn own a heap environment
 		case *syntax.TNamed:

@@ -1,0 +1,5 @@
+// expect: array elements are written without indices: arr((int, int), n)
+fn f(e: &arr((int(k), int), n)) -> int = 0
+
+fn main() {
+}

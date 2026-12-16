@@ -3,6 +3,7 @@ package check
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/misha/tygin/internal/diag"
@@ -109,45 +110,53 @@ func (c *checker) recSlots(def *RecDef, visiting map[*RecDef]bool) {
 		}
 		def.Rows[path] = true
 	}
-	for j, f := range def.Decl.Fields {
-		if t, ok := f.Ty.(*syntax.TNamed); ok && c.earlyGeneric(t) {
+	var field func(name string, at *syntax.TypeExpr)
+	field = func(name string, at *syntax.TypeExpr) {
+		if t, ok := (*at).(*syntax.TNamed); ok && c.earlyGeneric(t) {
 			// A generic instance (map[int, int], tagged[order],
 			// option[order]): made now rather than in recBody, so its
 			// slots become slots of this record.
-			def.Decl.Fields[j].Ty = c.resolveType(t)
-			f = def.Decl.Fields[j]
+			*at = c.resolveType(t)
 		}
-		if s, ok := scalarFieldSlot(def.Decl, f.Ty); ok {
-			add(f.Name, s, nil, false) // an int or bool field (floatslot.go)
-			continue
+		fty := *at
+		if tt, ok := fty.(*syntax.TTuple); ok {
+			// A tuple: its parts are fields 'f.0', 'f.1', ... (tuples.go).
+			for k := range tt.Elems {
+				field(fmt.Sprintf("%s.%d", name, k), &tt.Elems[k])
+			}
+			return
 		}
-		switch t := f.Ty.(type) {
+		if s, ok := scalarFieldSlot(def.Decl, fty); ok {
+			add(name, s, nil, false) // an int or bool field (floatslot.go)
+			return
+		}
+		switch t := fty.(type) {
 		case *syntax.TFloat:
 			// A float field: its value (floatslot.go).
-			add(f.Name, floatSort(t.W32), nil, false)
+			add(name, floatSort(t.W32), nil, false)
 		case *syntax.TArr:
 			if s, names, ok := c.slotElem(t.Elem); ok {
-				add(f.Name, s, names, false)
+				add(name, s, names, false)
 			} else if e, ok := t.Elem.(*syntax.TNamed); ok && e.Name == "text" && len(e.Args) == 0 {
-				addRows(f.Name, static.SArrInt) // texts: their lengths (rows.go)
+				addRows(name, static.SArrInt) // texts: their lengths (rows.go)
 			} else if row, ok := t.Elem.(*syntax.TArr); ok {
-				addRows(f.Name, c.rowsSort(row)) // arrays: their rows (rows.go)
+				addRows(name, c.rowsSort(row)) // arrays: their rows (rows.go)
 			}
 			if t.Len == nil {
 				// 'arr(int)': its length is fixed for the record's value
 				// (writes keep it), so it is a frozen slot.
-				add(f.Name+".len", static.SInt, nil, true)
+				add(name+".len", static.SInt, nil, true)
 			}
 		case *syntax.TNamed:
 			if len(t.TypeArgs) > 0 {
-				continue
+				return
 			}
 			if ed, ok := c.enums.get(t.Name); ok && ed != nil {
 				if ed.slots == slotsPending {
 					c.enumSlots(ed)
 				}
 				if ed.slots == slotsBusy {
-					continue
+					return
 				}
 				// Its variant (unless an index carries it) and its scalar
 				// payloads: written with the field.
@@ -161,15 +170,15 @@ func (c *checker) recSlots(def *RecDef, visiting map[*RecDef]bool) {
 					if len(names) == 0 {
 						names = ed.names()
 					}
-					add(f.Name, static.SInt, names, false)
+					add(name, static.SInt, names, false)
 					if v := def.Params[len(def.Params)-1]; len(names) > 0 {
 						def.Inv = append(def.Inv, static.And(static.Bin(">=", v, static.Int(0)), static.Bin("<", v, static.Int(int64(len(names))))))
 					}
 				}
 				for _, q := range ed.Scalars {
 					p := ed.Params[ed.Slots[q]]
-					shown = f.Name + "." + p.Display // 'st.code', not 'st.Failed.code'
-					add(f.Name+"."+q, p.S, p.Names, false)
+					shown = name + "." + p.Display // 'st.code', not 'st.Failed.code'
+					add(name+"."+q, p.S, p.Names, false)
 				}
 				for _, q := range ed.Paths {
 					// A float payload is written with the field; an
@@ -177,33 +186,36 @@ func (c *checker) recSlots(def *RecDef, visiting map[*RecDef]bool) {
 					p := ed.Params[ed.Slots[q]]
 					float := static.IsFloatSort(p.S)
 					if float {
-						shown = f.Name + "." + p.Display
+						shown = name + "." + p.Display
 					}
-					add(f.Name+"."+q, p.S, p.Names, !float)
+					add(name+"."+q, p.S, p.Names, !float)
 				}
-				continue
+				return
 			}
 			inner, ok := c.recs.get(t.Name)
 			if !ok || inner == nil || visiting[inner] {
-				continue
+				return
 			}
 			c.recSlots(inner, visiting)
 			for _, q := range inner.Paths {
 				p := inner.Params[inner.Slots[q]]
 				if inner.Rows[q] {
-					addRows(f.Name+"."+q, p.S)
+					addRows(name+"."+q, p.S)
 				} else {
 					if p.Display != slotDisplay(q) && !strings.HasPrefix(p.Display, "len(") {
-						shown = f.Name + "." + p.Display
+						shown = name + "." + p.Display
 					}
-					add(f.Name+"."+q, p.S, p.Names, false)
+					add(name+"."+q, p.S, p.Names, false)
 				}
 			}
 			for _, q := range inner.Frozen {
 				p := inner.Params[inner.Slots[q]]
-				add(f.Name+"."+q, p.S, p.Names, true)
+				add(name+"."+q, p.S, p.Names, true)
 			}
 		}
+	}
+	for j := range def.Decl.Fields {
+		field(def.Decl.Fields[j].Name, &def.Decl.Fields[j].Ty)
 	}
 }
 
@@ -272,6 +284,10 @@ func (c *checker) slotElem(elem syntax.TypeExpr) (static.Sort, []string, bool) {
 			if s, ok := c.structSort(e.Name); ok {
 				return static.ArrayOf(s), nil, true
 			}
+		}
+	case *syntax.TTuple: // scalar parts: a struct per element (tuparr.go)
+		if s, ok := c.tupSlotSort(e); ok {
+			return static.ArrayOf(s), nil, true
 		}
 	}
 	return 0, nil, false
@@ -368,6 +384,61 @@ func (c *checker) enumSlots(def *EnumDef) {
 		put(path, s, names)
 		def.Scalars = append(def.Scalars, path)
 	}
+	var payload func(path string, fty syntax.TypeExpr)
+	payload = func(path string, fty syntax.TypeExpr) {
+		if tt, ok := fty.(*syntax.TTuple); ok {
+			// A tuple: its parts are payloads 'V.f.0', ... (tuples.go).
+			for k := range tt.Elems {
+				if t, ok := tt.Elems[k].(*syntax.TNamed); ok && c.earlyGeneric(t) {
+					tt.Elems[k] = c.resolveType(t)
+				}
+				payload(fmt.Sprintf("%s.%d", path, k), tt.Elems[k])
+			}
+			return
+		}
+		c.scalarSlots(def, fty, path, scalar)
+		switch t := fty.(type) {
+		case *syntax.TFloat:
+			add(path, floatSort(t.W32), nil) // a float payload's value (floatslot.go)
+		case *syntax.TArr:
+			if s, names, ok := c.slotElem(t.Elem); ok {
+				add(path, s, names)
+			}
+			if t.Len == nil {
+				add(path+".len", static.SInt, nil)
+			}
+		case *syntax.TNamed:
+			if len(t.TypeArgs) > 0 || t.Name == def.Name {
+				return
+			}
+			if ed, ok := c.enums.get(t.Name); ok && ed != nil {
+				if ed.slots == slotsPending {
+					c.enumSlots(ed)
+				}
+				if ed.slots == slotsBusy {
+					return // a cycle of enums: the inner one's slots stay holes
+				}
+				for _, q := range ed.Paths {
+					p := ed.Params[ed.Slots[q]]
+					add(path+"."+q, p.S, p.Names)
+				}
+				for _, q := range ed.Scalars {
+					p := ed.Params[ed.Slots[q]]
+					scalar(path+"."+q, p.S, p.Names)
+				}
+				return
+			}
+			inner, ok := c.recs.get(t.Name)
+			if !ok || inner == nil || inner.slotBusy {
+				return
+			}
+			c.recSlots(inner, nil)
+			for _, q := range append(append([]string(nil), inner.Paths...), inner.Frozen...) {
+				p := inner.Params[inner.Slots[q]]
+				add(path+"."+q, p.S, p.Names)
+			}
+		}
+	}
 	for i := range def.Decl.Variants {
 		vd := &def.Decl.Variants[i]
 		for j := range vd.Fields {
@@ -375,49 +446,7 @@ func (c *checker) enumSlots(def *EnumDef) {
 			if t, ok := f.Ty.(*syntax.TNamed); ok && c.earlyGeneric(t) {
 				f.Ty = c.resolveType(t) // in place, as enumBody would
 			}
-			path := vd.Name + "." + f.Name
-			c.scalarSlots(def, f.Ty, path, scalar)
-			switch t := f.Ty.(type) {
-			case *syntax.TFloat:
-				add(path, floatSort(t.W32), nil) // a float payload's value (floatslot.go)
-			case *syntax.TArr:
-				if s, names, ok := c.slotElem(t.Elem); ok {
-					add(path, s, names)
-				}
-				if t.Len == nil {
-					add(path+".len", static.SInt, nil)
-				}
-			case *syntax.TNamed:
-				if len(t.TypeArgs) > 0 || t.Name == def.Name {
-					continue
-				}
-				if ed, ok := c.enums.get(t.Name); ok && ed != nil {
-					if ed.slots == slotsPending {
-						c.enumSlots(ed)
-					}
-					if ed.slots == slotsBusy {
-						continue // a cycle of enums: the inner one's slots stay holes
-					}
-					for _, q := range ed.Paths {
-						p := ed.Params[ed.Slots[q]]
-						add(path+"."+q, p.S, p.Names)
-					}
-					for _, q := range ed.Scalars {
-						p := ed.Params[ed.Slots[q]]
-						scalar(path+"."+q, p.S, p.Names)
-					}
-					continue
-				}
-				inner, ok := c.recs.get(t.Name)
-				if !ok || inner == nil || inner.slotBusy {
-					continue
-				}
-				c.recSlots(inner, nil)
-				for _, q := range append(append([]string(nil), inner.Paths...), inner.Frozen...) {
-					p := inner.Params[inner.Slots[q]]
-					add(path+"."+q, p.S, p.Names)
-				}
-			}
+			payload(vd.Name+"."+f.Name, f.Ty)
 		}
 	}
 }
@@ -545,6 +574,15 @@ func (c *checker) slotField(slots map[string]int, params []*static.Var, fd *Fiel
 		}
 	}
 	switch t := fd.Ty.(type) {
+	case TyTup:
+		// Each part as a field of its own ('f.0', 'f.1'; tuples.go).
+		es := make([]Ty, len(t.Elems))
+		for i, e := range t.Elems {
+			sub := FieldDef{Name: fd.Name, Ty: e, Holes: fd.Holes, Hyps: fd.Hyps}
+			c.slotField(slots, params, &sub, fmt.Sprintf("%s.%d", path, i))
+			fd.Holes, fd.Hyps, es[i] = sub.Holes, sub.Hyps, sub.Ty
+		}
+		fd.Ty = TyTup{es}
 	case TyInt:
 		t.Idx = scalar(path, t.Idx)
 		fd.Ty = t
@@ -745,6 +783,8 @@ func (c *checker) fieldSymsAt(def *RecDef, idx []static.Term, depth int) map[str
 			switch t := f.Ty.(type) {
 			case TyEnum:
 				s = c.enumPartSym(t, depth+1)
+			case TyTup:
+				s = c.tupFieldSym(t, depth+1) // tuples.go
 			case TyRec:
 				inner := c.recPartSym(t, depth+1)
 				s = sym{other: "a " + t.Name, idx: inner.idx}
@@ -887,8 +927,8 @@ func (c *checker) opaqueFields(def *RecDef, out map[string]sym, depth int) {
 // indices idx, or nil if the indices do not fix it ('arr(int)').
 func (c *checker) slotLen(def *RecDef, idx []static.Term, parts []string) static.Term {
 	m := inst(def.Params, idx)
-	for i, p := range parts {
-		fd, ok := def.field(p)
+	for i := 0; i < len(parts); i++ {
+		fd, ok := def.field(parts[i])
 		if !ok {
 			return nil
 		}
@@ -907,6 +947,13 @@ func (c *checker) slotLen(def *RecDef, idx []static.Term, parts []string) static
 			return true
 		}
 		t := substTy(fd.Ty, m)
+		for tt, isTup := t.(TyTup); isTup && i+1 < len(parts); tt, isTup = t.(TyTup) {
+			k, err := strconv.Atoi(parts[i+1]) // a part of a tuple field (tuples.go)
+			if err != nil || k >= len(tt.Elems) {
+				return nil
+			}
+			t, i = tt.Elems[k], i+1
+		}
 		if i == len(parts)-1 {
 			if a, ok := t.(TyArr); ok && free(a.Len) {
 				return a.Len
@@ -1110,6 +1157,8 @@ func (c *checker) payloadSyms(def *EnumDef, idx []static.Term, depth int) map[st
 					continue // a recursive field: its indices are holes
 				}
 				s = c.enumPartSym(t, depth+1)
+			case TyTup:
+				s = c.tupFieldSym(t, depth+1) // tuples.go
 			default:
 				s = sym{term: scalarOf(t)} // an int or bool payload (scalarSlots)
 			}
@@ -1337,11 +1386,17 @@ func (fs *fstate) writeField(s *syntax.AssignIdxS, fe *syntax.FieldE) {
 	own := fs.parPlace(s.Arr) // parallel.go
 	a := fs.borrow(s.Arr)
 	b, parts := fs.fieldTarget(fe, what)
+	if sb, rest, commit, ok := fs.tupleStandIn(b, parts); ok {
+		// Into a part of a tuple ('t.1[i] = v', 't.0.items[i] = v'):
+		// written through a stand-in for the part (tuples.go).
+		defer commit()
+		b, parts = sb, rest
+	}
 	if fs.c.linElem(a.Elem) {
 		throw(fs.c.archElem(linStoreErr(s, a), TyEnum{Name: a.Elem.Name}))
 	}
 	j := -1
-	if a.Data != nil {
+	if a.Data != nil && len(parts) > 0 {
 		j = fs.slotOf(b, parts, fe, what)
 	}
 	_, gone := fs.consumed[b]
@@ -1353,6 +1408,12 @@ func (fs *fstate) writeField(s *syntax.AssignIdxS, fe *syntax.FieldE) {
 		errf(s.Val.Info().Pos, "cannot store %s in an array of %s", shape(vt), elemName(a.Elem))
 	}
 	fs.notUsedUpBy(b, gone, describe(fe)+"[...]")
+	if cur, isArr := b.ty.(TyArr); isArr && len(parts) == 0 && cur.Data != nil {
+		// The array part of a tuple itself.
+		cur.Data = static.Store(cur.Data, i, fs.stored(a, vt))
+		b.ty = fs.named(b.name, cur, len(fs.vars))
+		return
+	}
 	if j < 0 {
 		return // contents not tracked (str or enum elements)
 	}
@@ -1394,9 +1455,19 @@ func (fs *fstate) writableArg(arg syntax.Expr, p ParamSig, fn string) {
 			throw(fs.readOnlyErr(root, a.Pos, what))
 		}
 	case *syntax.FieldE:
+		if inTupElem(a) {
+			fs.placeRoot(elemRoot(a), what)
+			return // inside a tuple element: read fresh (tuparr.go)
+		}
 		b, parts := fs.elemStandIn(a, what)
 		if b == nil {
 			b, parts = fs.fieldTarget(a, what)
+		}
+		if sb, rest, _, ok := fs.tupleStandIn(b, parts); ok {
+			if len(rest) == 0 {
+				return // a part of a tuple: tracked as a whole (tuples.go)
+			}
+			b, parts = sb, rest
 		}
 		switch t := p.Ty.(type) {
 		case TyArr:
@@ -1528,6 +1599,12 @@ func (fs *fstate) writtenArgs(e *syntax.CallE, callee *Sig, m map[string]static.
 				}
 			}
 		}
+		var commit func() // a part of a tuple goes back into it (tuples.go)
+		if b != nil {
+			if sb, rest, cm, ok := fs.tupleStandIn(b, parts); ok {
+				b, parts, commit = sb, rest, cm
+			}
+		}
 		// A callee that writes only into the rows of a two-dimensional
 		// array keeps their lengths (rows.go).
 		lensKept := callee.Decl != nil && !fs.c.writesData(callee.Decl, i)
@@ -1557,7 +1634,36 @@ func (fs *fstate) writtenArgs(e *syntax.CallE, callee *Sig, m map[string]static.
 				}
 			}
 		}
-		if p.PostIdx != nil {
+		if pt, isTup := p.Ty.(TyTup); isTup && p.PostIdx != nil {
+			// A borrowed tuple: its free leaves get the post-states.
+			upd := map[int]static.Term{}
+			byPath := map[string]static.Term{}
+			for j, l := range tupLeaves(pt, "") {
+				pv := p.PostIdx[j]
+				if pv == nil {
+					continue
+				}
+				shown := describe(arg) + "." + l.path
+				nv := fs.fresh(shown, pv.S)
+				nv.Names = pv.Names
+				m[pv.ID] = nv
+				if scalarSort(pv.S) && callee.Decl != nil {
+					fs.explain(nv, fmt.Sprintf("'%s' (called on line %d) may write '%s', so the caller knows of it only what the 'ensures' of '%s' says",
+						e.Name, e.Pos.Line, shown, e.Name))
+				}
+				upd[j] = nv
+				byPath[l.path] = nv
+			}
+			if ie, ok := arg.(*syntax.IndexE); ok && fs.rowIdx[ie] != nil {
+				fs.storeTupElem(ie, byPath, keep) // an element of an array of tuples (tuparr.go)
+			}
+			if b != nil && len(parts) == 0 {
+				if cur, ok := b.ty.(TyTup); ok {
+					b.ty = setLeaves(cur, upd)
+					fs.wrote = append(fs.wrote, b)
+				}
+			}
+		} else if p.PostIdx != nil {
 			r, _ := p.Ty.(TyRec)
 			inner := fs.c.recs.at(r.Name)
 			upd := map[int]static.Term{}
@@ -1608,6 +1714,9 @@ func (fs *fstate) writtenArgs(e *syntax.CallE, callee *Sig, m map[string]static.
 					}
 				}
 			}
+		}
+		if commit != nil {
+			commit()
 		}
 	}
 	return func() {

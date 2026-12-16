@@ -1,0 +1,5 @@
+// expect: one value cannot fill every slot
+fn main() {
+  let a = arr_new(2, (text_of("a"), 1));
+  free(a);
+}
