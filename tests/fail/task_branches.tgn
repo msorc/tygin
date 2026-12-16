@@ -1,0 +1,8 @@
+// expect: cannot prove: r == 1
+fn one(x: int) -> (r: int) ensures r == x = x
+fn main() {
+  let c = read_int();
+  let t = if c > 0 { spawn one(1) } else { spawn one(2) };
+  let r = join(t);
+  assert r == 1;
+}

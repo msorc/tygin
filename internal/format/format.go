@@ -1320,6 +1320,9 @@ func (p *printer) bare(e syntax.Expr) {
 	case *syntax.ClosureE:
 		p.closure(e)
 	case *syntax.CallE:
+		if e.Spawn {
+			p.write("spawn ")
+		}
 		if e.Fmt != nil {
 			p.write(`f"`)
 			k := 0

@@ -14,7 +14,7 @@ import (
 
 func (c *checker) checkTypeName(pos diag.Pos, name string) {
 	switch name {
-	case "int", "bool", "nat", "unit", "str", "float", "arr", "sender", "receiver", "text", "file", "conn", "listener", "udp", "process", "seq":
+	case "int", "bool", "nat", "unit", "str", "float", "arr", "sender", "receiver", "task", "text", "file", "conn", "listener", "udp", "process", "seq":
 		errf(pos, "'%s' is a built-in type", name)
 	}
 	if syntax.IsFixed(name) {
@@ -222,6 +222,9 @@ func (c *checker) namedType(t *syntax.TNamed, look lookupFn, implicit implicitFn
 	t = c.resolveType(t).(*syntax.TNamed)
 	if t.Name == "sender" || t.Name == "receiver" {
 		return c.chanType(t, look, implicit)
+	}
+	if t.Name == "task" {
+		return c.taskType(t) // task.go
 	}
 	if t.Name == "text" || isHandleName(t.Name) {
 		return c.textType(t, look, implicit, bare) // text.go
@@ -437,6 +440,9 @@ func (c *checker) elabField(f syntax.FieldDecl, look lookupFn, implicit implicit
 	case *syntax.TNamed:
 		if t.Name == "sender" || t.Name == "receiver" {
 			errf(t.Pos, "%s cannot hold channel endpoints in this version", what)
+		}
+		if t.Name == "task" {
+			errf(t.Pos, "%s cannot hold task handles in this version", what)
 		}
 		fd.Ty = c.namedType(t, look, implicit, func(_ string, s static.Sort) *static.Var { return hole(s) })
 	case *syntax.TFn:

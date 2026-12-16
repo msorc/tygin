@@ -257,7 +257,7 @@ func (c *checker) resolveType(t syntax.TypeExpr) syntax.TypeExpr {
 		if !ok {
 			return x
 		}
-		if n.Name == "sender" || n.Name == "receiver" || n.Name == "seq" {
+		if n.Name == "sender" || n.Name == "receiver" || n.Name == "task" || n.Name == "seq" {
 			return x // built in: its argument is already resolved
 		}
 		if syntax.IsDyn(n.Name) {

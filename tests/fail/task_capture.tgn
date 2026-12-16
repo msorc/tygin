@@ -1,0 +1,7 @@
+// expect: the closure cannot capture the task 't'
+fn one(x: int) -> int = x
+fn main() {
+  let t = spawn one(1);
+  let f: own fn() -> int = || join(t);
+  free(f);
+}

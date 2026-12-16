@@ -1,0 +1,8 @@
+// expect: 'total' borrows 'a', so it cannot be spawned
+fn total(a: &arr(int, n)) -> int = 0
+fn main() {
+  let a = arr_new(3, 1);
+  let t = spawn total(a);
+  let s = join(t);
+  free(a);
+}

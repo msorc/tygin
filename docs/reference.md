@@ -87,6 +87,7 @@ Comments are `// ...` and `/* ... */`.
 | `process` | a child process: linear, used up by `wait_process` | [Processes](language/processes.md) |
 | `sender[T]`, `receiver[T]` | linear channel endpoints | [Concurrency](language/concurrency.md) |
 | `sender[T](k)`, `receiver[T](k)` | counted endpoints: `k` messages left | [Counted channels](language/concurrency.md#counted-channels) |
+| `task[T]` | linear handle of a task started by `spawn f(x)`; joined exactly once | [Join handles](language/concurrency.md#join-handles) |
 | `E`, `E(s)`, `E(i, ..)` | an enum; a simple enum is indexed by its variant | [Enums](language/enums.md) |
 | `R(i, ..)` | an indexed, linear record | [Records](language/records.md) |
 | `G[A, B]` (`option[int]`, `result[text, E]`, `option[arr(int)]`) | an instance of a generic type; a type argument is a plain type, `text` or `arr(T)` | [Generics](language/generics.md) |
@@ -233,7 +234,8 @@ their length (`len(s)`, `s[i..j]`): `sorted(a[lo..hi])` passes `hi - lo` along.
 | `x.f(a, b)` | the method call `f(x, a, b)` (`x` passed as `f`'s first parameter says); a call through the field when some record has a field `f` of function type (`fn`, `own fn` or `once fn`) | [Basics](language/basics.md#method-calls) |
 | `f[n = e](..)`, `V[i = e](..)`, `f[T = int](..)`, `None[T = int]` | static and type arguments, when they cannot be inferred | [Indexed types](language/indexed-types.md), [Generics](language/generics.md) |
 | `\|x\| x + k`, `\|x: int\| -> int requires x > 0 { .. }`, `\|\| 42` | a closure: a copyable `fn` holds at most four word-sized copies; capturing more (arrays, records, function values, ...) makes it an `own fn` (or a `once fn` where expected), linear values moved in | [Function values](language/functions.md#closures) |
-| `spawn f(args);` | start a task | [Concurrency](language/concurrency.md#spawn) |
+| `spawn f(args);` | start a task (`f` returns nothing) | [Concurrency](language/concurrency.md#spawn) |
+| `spawn f(args)` | start a task and give its handle, a linear `task[T]` (`T` is `f`'s result type) for `join` | [Concurrency](language/concurrency.md#join-handles) |
 | `select { x = recv(rx) => .., send(tx, v) => .., closed(rx) => .., after(ms) => .. }` | wait for the first ready operation | [Concurrency](language/concurrency.md#select) |
 
 ## Built-in functions
@@ -426,6 +428,8 @@ Page: [i128](language/overflow.md#i128-signed-128-bit-integers).
 | `send(tx, v)`, `recv(rx)` | put (moves linear values), take |
 | `clone(tx)`, `clone[n = j](tx)` | another sender; split a count |
 | `close(e)` | close an endpoint |
+| `join(t)` | wait for the task `t: task[T]` (uses it up) and give its result, with what the spawned call's `ensures` says while `t` is the handle `spawn` made |
+| `yield_now()` | let the other tasks queued on this worker run first (tasks are still not preempted) |
 
 Page: [Concurrency](language/concurrency.md).
 

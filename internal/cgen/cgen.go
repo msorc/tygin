@@ -404,7 +404,7 @@ func (g *gen) surfRT(t syntax.TypeExpr) *syntax.RType {
 		if tr, ok := syntax.DynTrait(t.Name); ok {
 			return &syntax.RType{Kind: syntax.RDyn, Name: tr}
 		}
-		if (t.Name == "sender" || t.Name == "receiver") && len(t.TypeArgs) == 1 {
+		if (t.Name == "sender" || t.Name == "receiver" || t.Name == "task") && len(t.TypeArgs) == 1 {
 			return &syntax.RType{Kind: syntax.RChan, Name: t.Name[:4], Elem: g.surfRT(t.TypeArgs[0])}
 		}
 		if g.enums[t.Name] {
@@ -1264,28 +1264,8 @@ func (g *gen) stmt(b *strings.Builder, s syntax.Stmt) {
 		// statement expression); nothing owned is left to free.
 		fmt.Fprintf(b, "return %s; ", g.expr(s.Val))
 	case *syntax.SpawnS:
-		// The arguments are moved into a heap block that the new task
-		// unpacks and frees before running the call.
-		g.threads = true
-		g.nspawn++
-		n := g.nspawn
-		var fields, unpack, sets []string
-		for i, a := range s.Call.Args {
-			fields = append(fields, fmt.Sprintf("%s a%d;", g.ctype(a.Info().RT), i))
-			unpack = append(unpack, fmt.Sprintf("v.a%d", i))
-			sets = append(sets, fmt.Sprintf("s_%d->a%d = %s; ", n, i, g.expr(a)))
-		}
-		if len(fields) == 0 {
-			fields = []string{"tl_unit _none;"}
-		}
-		fn := "tf_" + cid(s.Call.Name)
-		if s.Call.CName != "" {
-			fn = cid(s.Call.CName)
-		}
-		fmt.Fprintf(&g.spawns, "struct tlrt_spawn_%d { %s };\nstatic void tlrt_spawned_%d(void *p) { struct tlrt_spawn_%d v = *(struct tlrt_spawn_%d *)p; free(p); (void)v; (void)%s(%s); }\n",
-			n, strings.Join(fields, " "), n, n, n, fn, strings.Join(unpack, ", "))
-		fmt.Fprintf(b, "{ struct tlrt_spawn_%d *s_%d = malloc(sizeof *s_%d); if (!s_%d) tl_oom(); %stlrt_spawn(tlrt_spawned_%d, s_%d); } ",
-			n, n, n, n, strings.Join(sets, ""), n, n)
+		start, n := g.spawnStart(s.Call, nil)
+		fmt.Fprintf(b, "{ %stlrt_spawn(tlrt_spawned_%d, s_%d); } ", start, n, n)
 	case *syntax.AssertS:
 		// checked statically; erased
 	case *syntax.AssignFieldS:
@@ -1395,6 +1375,50 @@ func (g *gen) nullary(c *syntax.CtorRef) string {
 	return fmt.Sprintf("((tl_enum_%s){ .tag = %d })", cid(c.Enum), c.Tag)
 }
 
+// spawnStart emits the trampoline of a spawned call and returns the C
+// statements that move its arguments into a heap block s_N, which the
+// new task unpacks and frees before running the call. With msg set (a
+// 'spawn f(x)' expression) the block also holds the task's channel,
+// v.ch, which the task sends the result of type msg on and closes.
+func (g *gen) spawnStart(call *syntax.CallE, msg *syntax.RType) (string, int) {
+	g.threads = true
+	g.nspawn++
+	n := g.nspawn
+	var fields, unpack, sets []string
+	for i, a := range call.Args {
+		fields = append(fields, fmt.Sprintf("%s a%d;", g.ctype(a.Info().RT), i))
+		unpack = append(unpack, fmt.Sprintf("v.a%d", i))
+		sets = append(sets, fmt.Sprintf("s_%d->a%d = %s; ", n, i, g.expr(a)))
+	}
+	if msg != nil {
+		fields = append(fields, "tlrt_chan *ch;")
+	}
+	if len(fields) == 0 {
+		fields = []string{"tl_unit _none;"}
+	}
+	fn := "tf_" + cid(call.Name)
+	if call.CName != "" {
+		fn = cid(call.CName)
+	}
+	run := fmt.Sprintf("(void)%s(%s);", fn, strings.Join(unpack, ", "))
+	if msg != nil {
+		run = fmt.Sprintf("%s r = %s(%s); tlrt_chan_send(v.ch, &r); tlrt_chan_close(v.ch, 1);", g.ctype(msg), fn, strings.Join(unpack, ", "))
+	}
+	fmt.Fprintf(&g.spawns, "struct tlrt_spawn_%d { %s };\nstatic void tlrt_spawned_%d(void *p) { struct tlrt_spawn_%d v = *(struct tlrt_spawn_%d *)p; free(p); (void)v; %s }\n",
+		n, strings.Join(fields, " "), n, n, n, run)
+	return fmt.Sprintf("struct tlrt_spawn_%d *s_%d = malloc(sizeof *s_%d); if (!s_%d) tl_oom(); %s", n, n, n, n, strings.Join(sets, "")), n
+}
+
+// spawnExpr starts 'spawn f(x)' as a task and gives its handle: the
+// receiving end of a channel of capacity 1, which the task's one send
+// never blocks on (check/task.go).
+func (g *gen) spawnExpr(e *syntax.CallE) string {
+	msg := e.RT.Elem
+	start, n := g.spawnStart(e, msg)
+	return fmt.Sprintf("({ %stlrt_chan *t_%d = tlrt_chan_new(1, sizeof(%s), %s); s_%d->ch = t_%d; tlrt_spawn(tlrt_spawned_%d, s_%d); t_%d; })",
+		start, n, g.ctype(msg), g.msgDrop(msg), n, n, n, n, n)
+}
+
 // msgDrop names the C function a channel calls to free a message that
 // nobody can receive any more (buffered when the channel goes, or sent
 // after its receiver closed), or "NULL" for scalar messages. Records and
@@ -1478,6 +1502,9 @@ func (g *gen) selectE(e *syntax.SelectE) string {
 }
 
 func (g *gen) call(e *syntax.CallE) string {
+	if e.Spawn {
+		return g.spawnExpr(e)
+	}
 	if e.Erased {
 		return "((tl_unit)0)"
 	}
@@ -1690,6 +1717,15 @@ func (g *gen) callArgs(e *syntax.CallE, args []string) string {
 		return "tl_read_byte()"
 	case "sleep_ms":
 		return fmt.Sprintf("tl_sleep_ms(%s)", args[0])
+	case "join":
+		// The task's one message, then the end of its channel.
+		g.counter++
+		n := g.counter
+		return fmt.Sprintf("({ tlrt_chan *j_%d = %s; %s m_%d; tlrt_chan_recv(j_%d, &m_%d); tlrt_chan_close(j_%d, 0); m_%d; })",
+			n, args[0], g.ctype(e.Args[0].Info().RT.Elem), n, n, n, n, n)
+	case "yield_now":
+		g.threads = true
+		return "tl_yield_now()"
 	case "print", "println":
 		if len(e.Args) == 0 {
 			return "tl_newline()"

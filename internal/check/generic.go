@@ -92,6 +92,9 @@ func typeArg(t Ty) (syntax.TypeExpr, bool) {
 		if t.Send {
 			name = "sender"
 		}
+		if t.Task {
+			name = "task"
+		}
 		return &syntax.TNamed{Name: name, TypeArgs: []syntax.TypeExpr{msgTypeArg(t)}}, true
 	}
 	return nil, false
@@ -262,8 +265,8 @@ func (c *checker) bindTypeArgs(pt syntax.TypeExpr, got Ty, isTP map[string]bool,
 	case *syntax.TRef:
 		c.bindTypeArgs(pt.Inner, got, isTP, out, pos, fn)
 	case *syntax.TNamed:
-		if ch, ok := got.(TyChan); ok && len(pt.TypeArgs) == 1 && (pt.Name == "sender" || pt.Name == "receiver") {
-			if n, ok := pt.TypeArgs[0].(*syntax.TNamed); ok && isTP[n.Name] && !ch.Arr {
+		if ch, ok := got.(TyChan); ok && len(pt.TypeArgs) == 1 && (pt.Name == "sender" || pt.Name == "receiver" || pt.Name == "task") {
+			if n, ok := pt.TypeArgs[0].(*syntax.TNamed); ok && isTP[n.Name] && !ch.Arr && ch.Elem != unitElem {
 				record(n.Name, c.elemTypeArgFor(ch.Elem, pos))
 			}
 			return

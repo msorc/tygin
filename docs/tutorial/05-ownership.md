@@ -56,7 +56,7 @@ fn calibrate(a: arr(int, n), offset: int) -> arr(int, n) {
 }
 
 // Uses up both arrays and returns a new one.
-fn join(a: arr(int, n), b: arr(int, m)) -> arr(int, n + m) {
+fn concat_arrays(a: arr(int, n), b: arr(int, m)) -> arr(int, n + m) {
   let r = arr_new(n + m, 0);
   for i in 0..n {
     r[i] = a[i];
@@ -82,7 +82,7 @@ fn main() {
   let morning = read_batch(3, 100);
   let evening = read_batch(2, 200);
   let morning = calibrate(morning, 1);  // the old 'morning' moved into calibrate
-  let day = join(morning, evening);     // both used up here
+  let day = concat_arrays(morning, evening);     // both used up here
   report(day);                          // borrowed: still ours
   println(len(day));
   free(day);
@@ -99,12 +99,12 @@ Follow each array through `main`:
 | Array | Created by | Used up by |
 |---|---|---|
 | first `morning` | `read_batch` | moved into `calibrate` |
-| second `morning` | `calibrate` (returns it) | moved into `join` |
-| `evening` | `read_batch` | moved into `join` |
-| `day` | `join` | `free` |
+| second `morning` | `calibrate` (returns it) | moved into `concat_arrays` |
+| `evening` | `read_batch` | moved into `concat_arrays` |
+| `day` | `concat_arrays` | `free` |
 
 Every array has exactly one "used up" entry, and that is what the
-checker verifies. Note the lengths travel too: `join` returns an
+checker verifies. Note the lengths travel too: `concat_arrays` returns an
 `arr(int, n + m)`, so `main` knows `day` has length 5.
 
 Shadowing with `let morning = calibrate(morning, 1);` is fine because

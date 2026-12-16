@@ -1176,6 +1176,11 @@ func (p *parser) block() *BlockE {
 			if !ok || call.Bare {
 				p.fail(t, "'spawn' takes a function call: spawn f(x, y);")
 			}
+			if p.is("}") { // a block's value: the task handle of 'spawn f(x)'
+				call.Spawn = true
+				b.Result = call
+				continue
+			}
 			p.expect(";")
 			b.Stmts = append(b.Stmts, &SpawnS{Pos: t.Pos, Call: call})
 		case p.is("while"):
@@ -1440,6 +1445,17 @@ func (p *parser) unary() Expr {
 	if t.Kind == Punct && (t.Text == "-" || t.Text == "!" || t.Text == "~") {
 		p.next()
 		return &UnE{Node: Node{Pos: t.Pos}, Op: t.Text, X: p.unary()}
+	}
+	if p.is("spawn") {
+		// spawn f(args) as a value: a task[T] handle (the statement
+		// 'spawn f(args);' is parsed by block).
+		p.next()
+		call, ok := p.postfix(p.primary()).(*CallE)
+		if !ok || call.Bare {
+			p.fail(t, "'spawn' takes a function call: let t = spawn f(x, y);")
+		}
+		call.Spawn = true
+		return call
 	}
 	return p.postfix(p.primary())
 }

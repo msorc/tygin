@@ -66,7 +66,7 @@ fn across(t: &arr(int, m), a: int, b: int) -> (k: int, at: int)
 
 // Joins point p, which no triangle has yet and which is to the right of
 // them all, to the outer edges that it can see.
-fn join(x: &arr(int, n), y: &arr(int, n), t: arr(int, m), p: int) -> (r: arr(int, _))
+fn join_point(x: &arr(int, n), y: &arr(int, n), t: arr(int, m), p: int) -> (r: arr(int, _))
   requires on_grid(x, n) && on_grid(y, n) && corners(t, m, n) && 0 <= p && p < n && m < 1 << 38
   ensures corners(r, len(r), n) && 0 <= len(r) && len(r) <= 4 * m
 {
@@ -111,7 +111,7 @@ fn sweep(x: &arr(int, n), y: &arr(int, n)) -> (t: arr(int, _))
     }
     for p in i + 1..n invariant corners(t, len(t), n) && len(t) < 1 << 40 {
       if len(t) < 1 << 38 {
-        t = join(x, y, t, p);
+        t = join_point(x, y, t, p);
       }
     }
   }

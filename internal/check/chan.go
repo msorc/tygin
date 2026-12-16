@@ -40,6 +40,15 @@ type TyChan struct {
 	// sender owes exactly that many sends, a receiver may receive that
 	// many. It is nil for an uncounted endpoint.
 	Count static.Term
+	// Task marks a task[T] handle (task.go): the receiving end of a
+	// one-shot channel that the spawned call sends its result on. It
+	// takes no channel operations; join(t) receives and closes it. Elem
+	// is unitElem for a task[unit]. Res is the spawned call's result
+	// type, with what its 'ensures' says assumed, while the handle is
+	// the one 'spawn' made; nil once that is not known (a parameter,
+	// a var after a loop, a join of branches).
+	Task bool
+	Res  *taskRes
 }
 
 // moves reports whether messages are moved (arrays, texts, records,
@@ -62,6 +71,9 @@ func (t TyChan) msgKind() string {
 }
 
 func (t TyChan) msgName() string {
+	if t.Elem == unitElem {
+		return "unit"
+	}
 	if t.Arr && t.Elem == textElem {
 		return "text"
 	}
@@ -73,6 +85,9 @@ func (t TyChan) msgName() string {
 
 // base is the type without its count: sender[int].
 func (t TyChan) base() string {
+	if t.Task {
+		return "task[" + t.msgName() + "]"
+	}
 	if t.Send {
 		return "sender[" + t.msgName() + "]"
 	}
@@ -98,11 +113,14 @@ func (t TyChan) shape() string {
 // Counted and uncounted endpoints never mix: an uncounted sender may
 // close with messages still owed.
 func sameChan(a, b TyChan) bool {
-	return a.Elem == b.Elem && a.Arr == b.Arr && a.Send == b.Send && (a.Count == nil) == (b.Count == nil)
+	return a.Elem == b.Elem && a.Arr == b.Arr && a.Send == b.Send && a.Task == b.Task && (a.Count == nil) == (b.Count == nil)
 }
 
 // msgRT is the runtime type of one message.
 func (t TyChan) msgRT() *syntax.RType {
+	if t.Elem == unitElem {
+		return &syntax.RType{Kind: syntax.RUnit}
+	}
 	el := elemRT(t.Elem)
 	if t.Arr {
 		return &syntax.RType{Kind: syntax.RArr, Elem: el}
@@ -160,7 +178,7 @@ func (c *checker) msgOf(t syntax.TypeExpr) TyChan {
 			return TyChan{Elem: Elem{Kind: syntax.REnum, Name: n.Name}, Lin: true}
 		}
 		switch {
-		case isHandleName(n.Name) || n.Name == "sender" || n.Name == "receiver" || c.externs[n.Name] != nil:
+		case isHandleName(n.Name) || n.Name == "sender" || n.Name == "receiver" || n.Name == "task" || c.externs[n.Name] != nil:
 			throw(diag.Errorf(n.Pos, "channels cannot carry %s", syntax.TypeString(n)).
 				Note("messages are int, bool, str, enums, arrays of those (arr(int)), texts, records and linear enums"))
 		case !isEnum && c.declared[n.Name] == "":
@@ -198,6 +216,10 @@ func (fs *fstate) endpoint(e syntax.Expr, send bool, fn string) (TyChan, *bindin
 		errf(e.Info().Pos, "'%s' needs a channel endpoint bound to a name", fn)
 	}
 	t, ok := fs.borrowAny(e).(TyChan)
+	if ok && t.Task {
+		throw(diag.Errorf(e.Info().Pos, "'%s' needs a channel endpoint, but '%s' is a %s", fn, v.Name, t).
+			Note("a task takes no channel operations: join(%s) waits for its result and uses it up", v.Name))
+	}
 	if !ok || t.Send != send {
 		want := "a receiver"
 		if send {
@@ -272,7 +294,7 @@ func (fs *fstate) chanLen(e syntax.Expr) (Ty, bool) {
 		return nil, false
 	}
 	ch, isChan := b.ty.(TyChan)
-	if !isChan {
+	if !isChan || ch.Task {
 		return nil, false
 	}
 	if ch.Count == nil || (fs.erased == 0 && !fs.ghost) {
@@ -445,6 +467,10 @@ func (fs *fstate) chanBuiltin(e *syntax.CallE) Ty {
 		if !ok {
 			errf(e.Args[0].Info().Pos, "'close' takes a sender or receiver, found %s", shape(t))
 		}
+		if ch.Task {
+			throw(diag.Errorf(e.Args[0].Info().Pos, "a task is not closed: '%s' is a %s", describe(e.Args[0]), ch).
+				Note("join(%s) waits for the task's result and uses the handle up", describe(e.Args[0])))
+		}
 		if ch.Send && ch.Count != nil {
 			// A receiver may stop early (later sends are dropped), but a
 			// sender must deliver what it owes: that is what makes every
@@ -484,7 +510,8 @@ func (fs *fstate) spawn(s *syntax.SpawnS) {
 	fs.spawning = true
 	t := fs.infer(s.Call)
 	if _, ok := t.(TyUnit); !ok {
-		errf(s.Call.Pos, "a spawned function must return nothing, but '%s' returns %s", s.Call.Name, shape(t))
+		throw(diag.Errorf(s.Call.Pos, "a spawned function must return nothing, but '%s' returns %s, which this 'spawn' statement would lose", s.Call.Name, shape(t)).
+			Note("keep a handle and take the result later: 'let t = spawn %s(...);', then 'join(t)'", s.Call.Name))
 	}
 }
 

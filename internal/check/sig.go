@@ -1025,6 +1025,10 @@ func (c *checker) elabParam(s *Sig, d *syntax.FnDecl, p syntax.Param, names map[
 		case *syntax.TNamed:
 			ed, isEnum := c.enums.get(in.Name)
 			ok = !isEnum || ed.Linear
+			if in.Name == "task" {
+				throw(diag.Errorf(r.Pos, "a task handle cannot be borrowed: join uses it up").
+					Note("take it by value (t: task[int]) and join it, or return it"))
+			}
 			if (in.Name == "sender" || in.Name == "receiver") && len(in.Args) > 0 {
 				throw(diag.Errorf(r.Pos, "a counted endpoint cannot be borrowed: every send or recv changes its count").
 					Note("take it by value and return it with its new count, e.g. fn f(tx: sender[int](k)) -> sender[int](k - 1)"))

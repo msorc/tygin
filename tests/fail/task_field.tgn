@@ -1,0 +1,3 @@
+// expect: cannot hold task handles
+type job { t: task[int] }
+fn main() {}

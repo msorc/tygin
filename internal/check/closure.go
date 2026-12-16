@@ -435,6 +435,10 @@ func (c *checker) inlineCap(t Ty) bool {
 func (cc *closureCtx) captureErr(fs *fstate, name string, ob *binding) *diag.Error {
 	pos := firstMention(cc.e.Body, name, cc.e.Pos)
 	t := ob.ty
+	if ch, ok := t.(TyChan); ok && ch.Task {
+		return diag.Errorf(pos, "the closure cannot capture the task '%s'", name).
+			Note("join(%s) first and capture its result, or pass '%s' to a function that joins it", name, name)
+	}
 	if _, ok := t.(TyChan); ok {
 		return diag.Errorf(pos, "the closure cannot capture the channel endpoint '%s'", name).
 			Note("pass '%s' as an argument where the closure is called, or send from a task of its own", name)

@@ -51,7 +51,7 @@ impl portfolio {
   = portfolio { owner: owner, members: Done, limits: arr_new(months, limit) }
 
   // Taking the record apart moves its parts out; they go into a new one.
-  fn join(p: portfolio(n, k), c: customer) -> portfolio(n + 1, k)
+  fn add_member(p: portfolio(n, k), c: customer) -> portfolio(n + 1, k)
     requires n < 1000000
   {
     let portfolio { owner, members, limits } = p;
@@ -169,9 +169,9 @@ fn teams_max(ts: &teams(s)) -> int =
 
 fn main() {
   let p = open("acme", 3, 60);
-  let p = join(p, new_customer(1, 20));
-  let p = join(p, new_customer(2, 40));
-  let p = join(p, new_customer(3, 30));
+  let p = add_member(p, new_customer(1, 20));
+  let p = add_member(p, new_customer(2, 40));
+  let p = add_member(p, new_customer(3, 30));
   println(count(p.members));     // 3
   println(exposure(p.members));  // 90
   println(months_over(p, 70));   // 3

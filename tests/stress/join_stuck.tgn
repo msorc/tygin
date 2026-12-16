@@ -1,0 +1,20 @@
+overflow off
+// (kept off: counters and sums of a runtime stress test)
+
+// A task blocked in join counts as waiting on a channel: main joins a
+// worker that waits for a message only main could send, so every task
+// waits and the deadlock check reports it (status 3).
+fn worker(rx: receiver[int]) -> int {
+  let x = recv(rx);
+  close(rx);
+  x
+}
+
+fn main() {
+  println("before");
+  let (tx, rx) = channel[T = int](1);
+  let t = spawn worker(rx);
+  let r = join(t);
+  send(tx, r);
+  close(tx);
+}

@@ -291,8 +291,8 @@ func (c *checker) satisfies(t syntax.TypeExpr, b string) (bool, string) {
 			}
 			return false, "records are linear (each value is used exactly once), so they are not Copy; take them by '&' to use them with Eq, Ord or Show"
 		}
-		if t.Name == "sender" || t.Name == "receiver" {
-			return false, "channel endpoints are linear, so they have none of Copy, Eq, Ord and Show"
+		if t.Name == "sender" || t.Name == "receiver" || t.Name == "task" {
+			return false, "channel endpoints and task handles are linear, so they have none of Copy, Eq, Ord and Show"
 		}
 		if isTextType(t) {
 			if b == "Copy" {

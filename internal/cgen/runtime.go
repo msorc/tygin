@@ -128,6 +128,7 @@ typedef struct tlrt_worker {
 	tlrt_task *cur;
 	tlrt_lock **unlock; /* released once the task is switched out */
 	int nunlock;
+	struct tlrt_task *requeue; /* a task that yielded: queued once it is switched out */
 	tlrt_deque q;
 	pthread_t th;
 	uint64_t rng; /* xorshift state for select's choice among ready arms */
@@ -186,7 +187,10 @@ static __attribute__((noinline)) tlrt_worker *tlrt_me(void) {
 	return w;
 }
 
-static void tlrt_push(tlrt_worker *w, tlrt_task *t) {
+/* Queues t on w's deque: at the bottom, where w takes its next task, or
+   with front set at the top, behind every task already there (where
+   other workers steal from). */
+static void tlrt_push_at(tlrt_worker *w, tlrt_task *t, int front) {
 	pthread_mutex_lock(&w->q.mu);
 	if (w->q.len == w->q.cap) {
 		long ncap = w->q.cap ? 2 * w->q.cap : 64;
@@ -196,7 +200,12 @@ static void tlrt_push(tlrt_worker *w, tlrt_task *t) {
 		free(w->q.items);
 		w->q.items = items, w->q.head = 0, w->q.cap = ncap;
 	}
-	w->q.items[(w->q.head + w->q.len) % w->q.cap] = t;
+	if (front) {
+		w->q.head = (w->q.head + w->q.cap - 1) % w->q.cap;
+		w->q.items[w->q.head] = t;
+	} else {
+		w->q.items[(w->q.head + w->q.len) % w->q.cap] = t;
+	}
 	w->q.len++;
 	atomic_fetch_add(&tlrt_queued, 1);
 	pthread_mutex_unlock(&w->q.mu);
@@ -206,6 +215,8 @@ static void tlrt_push(tlrt_worker *w, tlrt_task *t) {
 		pthread_mutex_unlock(&tlrt_idle_mu);
 	}
 }
+
+static void tlrt_push(tlrt_worker *w, tlrt_task *t) { tlrt_push_at(w, t, 0); }
 
 /* Main's thread looks this often for its task before it sleeps (tens of
    microseconds). Without it every answer from a task costs a thread
@@ -344,6 +355,11 @@ static int tlrt_resume(tlrt_worker *w, tlrt_task *t) {
 		memcpy(ls, w->unlock, sizeof ls);
 		w->nunlock = 0;
 		for (int i = 0; i < n; i++) tlrt_lock_give(ls[i]);
+	}
+	if (w->requeue) { /* switched out by yield_now: now another worker may take it */
+		tlrt_task *r = w->requeue;
+		w->requeue = NULL;
+		tlrt_push_at(w, r, 1);
 	}
 	if (done) {
 		TLRT_FIBER(__tsan_destroy_fiber(t->fiber));
@@ -1137,6 +1153,23 @@ static void tlrt_chan_close(tlrt_chan *c, int sender) {
 		free(c->buf);
 		free(c);
 	}
+}
+
+/* yield_now(): the current task goes behind the other tasks waiting on
+   its worker and runs again when their turn is over (or when an idle
+   worker steals it). It is queued only after it is switched out, so no
+   other worker can resume it before its context is saved. Main's task,
+   on a thread of its own, has nobody to give way to. */
+static tl_unit __attribute__((unused)) tl_yield_now(void) {
+	tlrt_worker *w = tlrt_me();
+	tlrt_task *t = w ? w->cur : NULL;
+	if (!t || (t->is_main && tlrt_main.own)) return 0;
+	w->requeue = t;
+	TLRT_FIBER(__tsan_switch_to_fiber(w->fiber, 0));
+	TL_ASAN_DO(__sanitizer_start_switch_fiber(&t->afake, w->abot, w->asize);)
+	swapcontext(&t->ctx, &w->sched);
+	TL_ASAN_DO(tlrt_worker *aw = tlrt_me(); __sanitizer_finish_switch_fiber(t->afake, &aw->abot, &aw->asize);)
+	return 0;
 }
 
 static tl_unit tl_sleep_ms(int64_t ms) {

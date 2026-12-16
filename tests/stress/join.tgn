@@ -1,0 +1,64 @@
+overflow off
+// (kept off: counters and sums of a runtime stress test)
+
+// Stress: tasks that return arrays, records and ints to their joiners,
+// tasks that join tasks of their own, and CPU loops that yield_now().
+
+type acc {
+  sum: int,
+  items: arr(int),
+}
+
+impl acc {
+  fn make_acc(n: nat, v: int) -> acc = acc { sum: n * v, items: arr_new(n, v) }
+
+  fn sum_of(a: acc) -> int {
+    let acc { sum, items } = a;
+    free(items);
+    sum
+  }
+}
+
+fn fill(n: nat, v: int) -> arr(int, n) = arr_new(n, v)
+
+fn spin(n: nat) -> int {
+  var s = 0;
+  for i in 0..n {
+    s = s + i % 7;
+    if i % 64 == 0 {
+      yield_now();
+    }
+  }
+  s
+}
+
+// A tree of tasks: each joins the two it started.
+fn tree(d: nat) -> int {
+  if d == 0 {
+    1
+  } else {
+    let l = spawn tree(d - 1);
+    let r = spawn tree(d - 1);
+    join(l) + join(r)
+  }
+}
+
+fn one_round(k: int) -> int {
+  let a = spawn fill(100, k);
+  let b = spawn make_acc(50, k);
+  let c = spawn spin(5000);
+  let xs = join(a);
+  let s = xs[99] + sum_of(join(b));
+  free(xs);
+  s + join(c) - spin(5000)
+}
+
+fn main() {
+  var total = 0;
+  for k in 0..200 {
+    let t = spawn one_round(k);
+    total = total + join(t);
+  }
+  println(total);  // sum of 51 * k for k < 200
+  println(join(spawn tree(10)));
+}

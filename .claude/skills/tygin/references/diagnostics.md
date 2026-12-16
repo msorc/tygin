@@ -133,6 +133,9 @@ error: array index may be out of bounds
 | `a '_' arm would drop this list without freeing it` / `'_' would drop the field 'tail'` | `_` on an owned linear enum | Name every variant and field; `free` the parts |
 | `this temporary text would be leaked; bind it with 'let' first` | A temporary passed where the callee only borrows | `let s = text_of("x");` then pass `s`, then `free(s)` |
 | `'sum' borrows 'a', so it cannot be spawned` | Spawned function has a `&` parameter | Take it by value and use it up in the task |
+| `task 't' (task[int]) is never joined` | A `let t = spawn f(x);` handle is never used up | `let r = join(t);` (also for a `task[unit]`), or pass `t` to a function that joins it |
+| `a spawned function must return nothing, but 'f' returns int` | The statement `spawn f(x);` would drop a result | `let t = spawn f(x);` and later `join(t)` |
+| `'recv' needs a channel endpoint, but 't' is a task[int]` | Channel operations (`recv`, `close`, `select` arms) on a task handle | `join(t)`; to wait with a timeout, send the result over a channel and `select` on it |
 | `'buf' would leak if this '?' returns early` | An owned linear value is alive where `?` may return `Err`/`None` | `defer free(buf);` right after `buf` is made (`errdefer free(buf);` if it is returned on success), or use it up before the `?` |
 | `session 'c' is never released` | An `extern type` handle reaches the end of its scope | `free(c)` (calls its drop function), or pass it by value to an extern fn that takes it over |
 

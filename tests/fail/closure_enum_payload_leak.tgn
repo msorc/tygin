@@ -1,5 +1,5 @@
-// expect: task 't' is never used up
-enum task { Idle, Job(run: own fn() -> int) }
+// expect: job 't' is never used up
+enum job { Idle, Job(run: own fn() -> int) }
 
 fn main() {
   let a = arr_new(2, 1);

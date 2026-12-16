@@ -1,0 +1,9 @@
+// expect: lets other tasks run
+fn main() {
+  let a = arr_new(4, 0);
+  parallel for i in 0..4 owns a[i] {
+    yield_now();
+    a[i] = i;
+  }
+  free(a);
+}

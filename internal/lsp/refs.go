@@ -94,7 +94,7 @@ var builtinNames = func() map[string]bool {
 	for _, n := range check.BuiltinNames() {
 		m[n] = true
 	}
-	for _, n := range []string{"Eq", "Ord", "Copy", "Show", "Self", "sender", "receiver", "seq", "text", "file", "line", "opened",
+	for _, n := range []string{"Eq", "Ord", "Copy", "Show", "Self", "sender", "receiver", "task", "seq", "text", "file", "line", "opened",
 		"maybe_int", "Eof", "Line", "OpenFailed", "Opened", "NotInt", "IsInt", "after", "closed", "old", "to_str",
 		"byte", "in", "dyn", "own", "once", "_", "result", "option", "maybe", "maybe_float", "maybe_u64", "NotU64", "IsU64", "env", "Nothing", "Just", "Ok", "Err", "None", "Some", "Unset", "Set", "NotFloat", "IsFloat", "maybe_f32", "NotF32", "IsF32", "int", "u64", "i128", "bool", "nat", "str", "float", "f32", "unit", "arr"} {
 		m[n] = true

@@ -1,0 +1,10 @@
+// expect: starts a task
+fn one(x: int) -> int = x
+fn main() {
+  let a = arr_new(4, 0);
+  parallel for i in 0..4 owns a[i] {
+    let t = spawn one(i);
+    a[i] = join(t);
+  }
+  free(a);
+}

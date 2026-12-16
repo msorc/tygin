@@ -17,11 +17,7 @@ or becomes a general-purpose language that also verifies.
 
 ### D. Concurrency
 
-1. Join handles: `spawn` as an expression gives a linear `task[T]`;
-   `join(t)` gives `T`.
-2. Cancellation: a documented `done`-channel pattern and helpers.
-3. Parallel loop reductions in a fixed (deterministic) tree order.
-4. `yield_now()` for long-running loops (tasks stay unpreempted).
+1. Parallel loop reductions in a fixed (deterministic) tree order.
 
 ### E. Type system (design document first, then one at a time)
 

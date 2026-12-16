@@ -531,8 +531,21 @@ See [Concurrency](language/concurrency.md),
   otherwise).
 - Fair `select` is random, not round-robin; priority needs a nested
   `select` under `after(0)`. Tasks are not preempted: a loop that never
-  waits keeps its worker. Only `main` stays on one thread; a spawned task
-  cannot be tied to a thread.
+  waits keeps its worker unless it calls `yield_now()`. Only `main` stays
+  on one thread; a spawned task cannot be tied to a thread.
+- Join handles (`task[T]`): `join` knows what the spawned call's
+  `ensures` says only while the handle is the one `spawn` made in that
+  function; through a `task[T]` parameter or result, a `var` after a
+  loop, or a join of branches that spawned different calls it knows
+  only `T` (fresh indices, the invariant). A handle cannot be borrowed,
+  held in a record, array or channel, captured by a closure, or waited
+  on in a `select` arm (send the result over a channel to wait with a
+  timeout). There is no `detach`, and a task's result cannot be a tuple,
+  a trait object, a file or an endpoint.
+- No cancellation: a task cannot be stopped or interrupted from outside.
+  Workers stop cooperatively (a `done` receiver checked with `select`;
+  [Cancellation](language/concurrency.md#cancellation)), and one blocked
+  in a plain `recv`, `send` or `join` does not notice.
 - I/O is stdin, stdout, files opened by path, directories, TCP, TLS,
   Unix domain stream and UDP sockets: no `chown`, no byte-range locks
   (only whole-file `flock`, which a waiting task polls), no connected UDP

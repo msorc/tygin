@@ -70,7 +70,7 @@ func (c *checker) buildGroups(prog *syntax.Program) []*diag.Error {
 					}
 				}
 			case *syntax.CallE:
-				if spawned[x] {
+				if spawned[x] || x.Spawn {
 					return
 				}
 				// A trait method's call may reach any of its impls.

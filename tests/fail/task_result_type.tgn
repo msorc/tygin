@@ -1,0 +1,5 @@
+// expect: a task cannot return (int, int)
+fn two(x: int) -> (int, int) = (x, x)
+fn main() {
+  let t = spawn two(1);
+}

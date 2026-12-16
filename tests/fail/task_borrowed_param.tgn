@@ -1,0 +1,3 @@
+// expect: a task handle cannot be borrowed
+fn wait(t: &task[int]) -> int = 0
+fn main() {}

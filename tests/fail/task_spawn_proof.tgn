@@ -1,0 +1,6 @@
+// expect: 'spawn' starts a task when the program runs; proofs cannot
+fn one(x: int) -> int = x
+lemma l() {
+  let t = spawn one(1);
+}
+fn main() {}

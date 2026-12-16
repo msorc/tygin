@@ -172,6 +172,8 @@ func (fs *fstate) assign(s *syntax.AssignS) {
 			e := diag.Errorf(s.Pos, "assigning to '%s' would leak the %s it holds", s.Name, kindWord(b.ty))
 			if _, isArr := b.ty.(TyArr); isArr {
 				e.Note("free(%s) or pass it on first, e.g. 'free(%s); %s = ...;' or '%s = grow(%s);'", s.Name, s.Name, s.Name, s.Name, s.Name)
+			} else if ch, isChan := b.ty.(TyChan); isChan && ch.Task {
+				e.Note("join(%s) first, e.g. 'let r = join(%s); %s = spawn f(r);'", s.Name, s.Name, s.Name)
 			} else if _, isChan := b.ty.(TyChan); isChan {
 				e.Note("close(%s) or pass it on first, e.g. 'close(%s); %s = ...;' or '%s = put(%s);'", s.Name, s.Name, s.Name, s.Name, s.Name)
 			} else if _, isTup := b.ty.(TyTup); isTup {
@@ -471,8 +473,9 @@ func (fs *fstate) havocKeep(b *binding, reassigned bool, ws *slotWrites) {
 			n := fs.fresh("len("+b.name+")", static.SInt)
 			fs.assume(static.Bin(">=", n, static.Int(0)))
 			ch.Count = n
-			b.ty = ch
 		}
+		ch.Res = nil // a task var may hold another task by now (task.go)
+		b.ty = ch
 		return
 	}
 	if _, ok := b.ty.(TyFn); ok {

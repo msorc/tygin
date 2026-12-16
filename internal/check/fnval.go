@@ -209,7 +209,7 @@ func (c *checker) surfRT(t syntax.TypeExpr) *syntax.RType {
 			return &syntax.RType{Kind: syntax.RFile, Name: handleNames[t.Name]}
 		case c.externs[t.Name] != nil:
 			return &syntax.RType{Kind: syntax.RHandle, Name: t.Name}
-		case (t.Name == "sender" || t.Name == "receiver") && len(t.TypeArgs) == 1:
+		case (t.Name == "sender" || t.Name == "receiver" || t.Name == "task") && len(t.TypeArgs) == 1:
 			return &syntax.RType{Kind: syntax.RChan, Name: t.Name[:4], Elem: c.surfRT(t.TypeArgs[0])}
 		case c.declared[t.Name] == "enum":
 			return &syntax.RType{Kind: syntax.REnum, Name: t.Name}

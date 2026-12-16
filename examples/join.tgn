@@ -1,0 +1,86 @@
+// Join handles: 'spawn f(x)' gives a task[T]; join(t) waits for the
+// task and gives f's result, with what f's 'ensures' says about it.
+
+type stats(n) {
+  count: int(n),
+  total: int,
+}
+
+impl stats {
+  fn new_stats(n: int, total: int) -> stats(n) =
+    stats { count: n, total: total }
+
+  fn take_stats(s: stats(n)) -> (int, int) {
+    let stats { count, total } = s;
+    (count, total)
+  }
+}
+
+// The sum of 0 + 1 + ... + (n - 1), by a loop the checker follows.
+fn triangle(n: int) -> (r: int)
+  requires 0 <= n && n <= 1000000
+  ensures 2 * r == n * (n - 1)
+{
+  var s = 0;
+  for i in 0..n invariant 2 * s == i * (i - 1) {
+    s = s + i;
+  }
+  s
+}
+
+// An array made by a task moves back to the joiner, length and contents.
+fn squares(n: nat) -> (a: arr(int, n))
+  requires n <= 1000
+  ensures forall k :: 0 <= k && k < n ==> a[k] == k * k
+{
+  let a = arr_new(n, 0);
+  for i in 0..n invariant forall k :: 0 <= k && k < i ==> a[k] == k * k {
+    a[i] = i * i;
+  }
+  a
+}
+
+// A task owns what it is given: here a whole array, summed and freed.
+fn summarize(a: arr(int, n)) -> stats(n)
+  requires forall k :: 0 <= k && k < n ==> 0 <= a[k] && a[k] <= 1000000
+  requires n <= 1000
+{
+  var s = 0;
+  for i in 0..n invariant 0 <= s && s <= 1000000 * i {
+    s = s + a[i];
+  }
+  let m = len(a);
+  free(a);
+  new_stats(m, s)
+}
+
+fn hello(name: str) {
+  println(name);
+}
+
+// A handle may be returned and passed on; whoever joins it gets only
+// the result type then (here an int), not the spawned call's 'ensures'.
+fn start(n: int) -> task[int]
+  requires 0 <= n && n <= 1000
+{
+  spawn triangle(n)
+}
+
+fn finish(t: task[int]) -> int = join(t)
+
+fn main() {
+  let a = spawn triangle(1000);
+  let b = spawn squares(10);
+  let h = spawn hello("hello from a task");
+  join(h);  // a task[unit]: wait until it is done
+  let sq = join(b);
+  assert len(sq) == 10 && sq[9] == 81;  // from squares' ensures
+  let s = join(spawn summarize(sq));
+  assert s.count == 10;  // the index n of stats(n)
+  let (count, total) = take_stats(s);
+  println(f"{count} squares sum to {total}");
+  let r = join(a);
+  assert r == 499500;  // from triangle's ensures, with n = 1000
+  println(r);
+  println(finish(start(10)));
+}

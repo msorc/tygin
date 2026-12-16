@@ -1,0 +1,5 @@
+// expect: 'join' takes a task handle, found arr(int, _)
+fn main() {
+  let a = arr_new(3, 1);
+  join(a);
+}

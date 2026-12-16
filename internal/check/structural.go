@@ -90,6 +90,8 @@ func (c *checker) fieldSat(t syntax.TypeExpr, b string, seen map[string]bool) (b
 			return false, what("'" + t.Name + "'")
 		case "sender", "receiver":
 			return false, what("a channel endpoint")
+		case "task":
+			return false, what("a task handle")
 		}
 		if def, ok := c.enums.get(t.Name); ok {
 			if def.Arch != nil {

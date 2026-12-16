@@ -47,8 +47,10 @@ func builtinEffect(name string) string {
 		return "uses the program's random numbers"
 	case "channel", "send", "recv", "clone", "close", "watch_signals":
 		return "uses a channel"
-	case "sleep_ms":
+	case "sleep_ms", "join":
 		return "waits"
+	case "yield_now":
+		return "lets other tasks run"
 	case "expect", "expect_eq":
 		return "may stop the program"
 	case "arg", "arg_count", "get_env", "process_id":
@@ -158,6 +160,8 @@ func (ef *effects) call(e *syntax.CallE) *effect {
 		return bad("calls a method of a trait object, which may do anything")
 	case e.Ctor != nil || e.FnValue || e.DynPack != nil:
 		return nil
+	case e.Spawn:
+		return bad("starts a task")
 	}
 	name := e.CName
 	if name == "" {

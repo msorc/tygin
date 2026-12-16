@@ -1,0 +1,85 @@
+// Cooperative cancellation: a task cannot be stopped from outside, so a
+// long-running worker is given a 'done' receiver and checks it between
+// steps with a 'select'. Closing the matching sender cancels it: the
+// worker's closed(done) arm fires, it stops, and its handle is joined.
+
+enum outcome {
+  Found(steps: int),
+  Cancelled,
+}
+
+// The check a worker makes between steps: has the sender of 'done'
+// been closed? after(0) fires only when no other arm is ready, so this
+// never waits.
+fn stopped(done: &receiver[bool]) -> bool {
+  select {
+    closed(done) => true,
+    after(0) => false,
+  }
+}
+
+// Counts Collatz steps from x down to 1, one step per loop, until it
+// gets there or is cancelled. Nothing proves that it gets there, so the
+// loop has no 'decreases': only the cancellation is sure to end it.
+fn collatz(x: int, done: receiver[bool]) -> outcome
+  requires 1 <= x && x <= 2000000000
+{
+  var v = x;
+  var steps = 0;
+  var result = Cancelled;
+  var going = true;
+  while going
+    invariant 1 <= v && v <= 3000000001 && 0 <= steps && steps <= 1000000
+  {
+    if stopped(done) {
+      going = false;  // cancelled: give up
+    } else if v == 1 {
+      result = Found(steps);
+      going = false;
+    } else if v > 1000000000 || steps >= 1000000 {
+      yield_now();  // too far for this demo: let others run until cancelled
+    } else {
+      v = if v % 2 == 0 { v / 2 } else { 3 * v + 1 };
+      steps = steps + 1;
+    }
+  }
+  close(done);
+  result
+}
+
+// Waits at most 'ms' for something that never comes, the way a
+// deadline is written: the 'after' arm fires when the time is up.
+fn wait_for(rx: receiver[int], ms: nat) -> bool {
+  let got = select {
+    x = recv(rx) => true,
+    after(ms) => false,
+  };
+  close(rx);
+  got
+}
+
+fn show(o: outcome) {
+  match o {
+    Found(steps) => println(f"found 1 after {steps} steps"),
+    Cancelled => println("cancelled"),
+  }
+}
+
+fn main() {
+  // A job that ends by itself: cancelling it afterwards changes nothing.
+  let (stop1, done1) = channel[T = bool](1);
+  let t1 = spawn collatz(27, done1);
+  let o1 = join(t1);
+  close(stop1);
+  show(o1);
+  // A job that runs until it is cancelled: give it 20 ms, then stop it.
+  let (stop2, done2) = channel[T = bool](1);
+  let t2 = spawn collatz(1000000001, done2);
+  let (never_tx, never_rx) = channel[T = int](1);
+  if !wait_for(never_rx, 20) {
+    println("timed out");
+  }
+  close(never_tx);
+  close(stop2);  // the cancellation
+  show(join(t2));
+}

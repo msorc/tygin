@@ -119,7 +119,7 @@ var completionBuiltins = map[string]string{
 	"tls_alpn":         "tls_alpn(c)", "tls_peer_verified": "tls_peer_verified(c)",
 	"connect_unix": "connect_unix(path)", "listen_unix": "listen_unix(path)",
 	"set_nodelay": "set_nodelay(c, on)", "set_keepalive": "set_keepalive(c, on)",
-	"sleep_ms": "sleep_ms(ms)", "to_float": "to_float(i)", "to_int": "to_int(x)", "to_u64": "to_u64(x)", "wrap_u64": "wrap_u64(x)", "to_i128": "to_i128(x)", "real": "real(x)", "same_value": "same_value(a, b)", "sqrt": "sqrt(x)",
+	"sleep_ms": "sleep_ms(ms)", "join": "join(t)", "yield_now": "yield_now()", "to_float": "to_float(i)", "to_int": "to_int(x)", "to_u64": "to_u64(x)", "wrap_u64": "wrap_u64(x)", "to_i128": "to_i128(x)", "real": "real(x)", "same_value": "same_value(a, b)", "sqrt": "sqrt(x)",
 	"floor": "floor(x)", "ceil": "ceil(x)", "fabs": "fabs(x)",
 	"pow": "pow(x, y)", "exp": "exp(x)", "log": "log(x)", "sin": "sin(x)", "cos": "cos(x)", "tan": "tan(x)",
 	"atan2": "atan2(y, x)", "round": "round(x)", "pi": "pi()", "inf": "inf()", "nan": "nan()", "inf_f32": "inf_f32()", "nan_f32": "nan_f32()", "is_nan": "is_nan(x)", "is_finite": "is_finite(x)", "parse_float": "parse_float(t)",

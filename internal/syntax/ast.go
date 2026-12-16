@@ -204,6 +204,11 @@ type (
 		// Dyn on a trait method called on a trait object (dyn.go).
 		DynPack *DynPack
 		Dyn     *DynCall
+		// Spawn is set for the expression 'spawn f(args)': the call runs
+		// as a new task, and the value is a linear task[T] handle that
+		// join(t) waits on (check/task.go). The statement 'spawn f(x);'
+		// is a SpawnS instead.
+		Spawn bool
 	}
 	IndexE struct {
 		Node

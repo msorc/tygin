@@ -157,6 +157,7 @@ func parallel(n int, check func(i int) []*diag.Error) [][]*diag.Error {
 var builtins = map[string]bool{
 	"len": true, "arr_new": true, "replace": true, "free": true, "print": true, "println": true, "read_int": true, "read_byte": true,
 	"channel": true, "send": true, "recv": true, "clone": true, "close": true, "sleep_ms": true,
+	"join": true, "yield_now": true,
 }
 
 // Check type-checks a program. It returns all diagnostics found. In a
@@ -548,14 +549,17 @@ type fstate struct {
 	wantParts []expect
 	// spawning is set while the call of a 'spawn' statement is checked.
 	spawning bool
-	sig      *Sig
-	vars     []*static.Var
-	hyps     []static.Term
-	scope    *scope
-	ghost    bool
-	consumed map[*binding]diag.Pos
-	assigns  int        // counts assignments to 'var's, to spot them where they are not allowed
-	wrote    []*binding // the values whose array contents were written, in order (directly, through fields or by calls)
+	// spawnCall is the call of a 'spawn f(x)' expression while it is
+	// checked as a call (task.go).
+	spawnCall *syntax.CallE
+	sig       *Sig
+	vars      []*static.Var
+	hyps      []static.Term
+	scope     *scope
+	ghost     bool
+	consumed  map[*binding]diag.Pos
+	assigns   int        // counts assignments to 'var's, to spot them where they are not allowed
+	wrote     []*binding // the values whose array contents were written, in order (directly, through fields or by calls)
 	// elemReads is the record type of the last read of each array
 	// element used as a place 'a[i].f' (fieldPlace): a call that writes
 	// an array inside it re-proves the element's invariant (writtenArgs).
@@ -1387,6 +1391,10 @@ func paramLeakErr(b *binding) *diag.Error {
 }
 
 func leakErr(b *binding) *diag.Error {
+	if ch, ok := b.ty.(TyChan); ok && ch.Task {
+		return diag.Errorf(b.pos, "task '%s' (%s) is never joined", b.name, ch).
+			Note("a task handle is linear: join(%s) waits for the task and gives its result (also for a task[unit]), or pass it to a function that joins it", b.name)
+	}
 	if ch, ok := b.ty.(TyChan); ok {
 		return diag.Errorf(b.pos, "channel endpoint '%s' (%s) is never closed", b.name, ch).
 			Note("endpoints are linear: call close(%s), or pass it to a task that closes it", b.name)

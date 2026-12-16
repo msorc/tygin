@@ -334,6 +334,9 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 	case *syntax.BlockE:
 		return fs.block(e)
 	case *syntax.CallE:
+		if e.Spawn && fs.spawnCall != e {
+			return fs.spawnExpr(e) // task.go
+		}
 		return fs.call(e)
 	case *syntax.TupleE:
 		if fs.ghost {
@@ -1038,6 +1041,9 @@ func kindWord(t Ty) string {
 	case TyHandle:
 		return t.Name
 	case TyChan:
+		if t.Task {
+			return "task"
+		}
 		return "channel endpoint"
 	case TyFn:
 		return "function value"
@@ -1399,6 +1405,9 @@ func joinTy(c static.Term, x, y Ty) Ty {
 		if b, ok := y.(TyChan); ok && sameChan(a, b) {
 			if a.Count != nil {
 				a.Count = static.Ite(c, a.Count, b.Count)
+			}
+			if a.Res != b.Res {
+				a.Res = nil // two spawns: join knows only the result type
 			}
 			return a
 		}

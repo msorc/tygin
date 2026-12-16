@@ -513,8 +513,17 @@ the file's line). See
   `try_get`/`try_set`/`try_div`, and `trusted fn` + `assume` as the
   explicit, loud trust escape; see the section above.
 - **Concurrency**: `spawn f(args);` moves owned values into a task.
-  Use a *counted* channel `channel[T = int, n = k](cap)` when the number
-  of messages is known: then every `recv` is proved to get a message.
+  For one result per task use a join handle: `let t = spawn f(x);` is a
+  linear `task[T]` (T = f's result) that must be joined once, and
+  `let r = join(t);` waits and gives the result, with f's `ensures` for
+  those arguments (only while `t` is the handle that `spawn` made; via a
+  `task[int]` parameter, a `var` after a loop or a join of branches,
+  only the type). Use a *counted* channel `channel[T = int, n = k](cap)`
+  when the number of messages is known: then every `recv` is proved to
+  get a message. Tasks are not preempted: call `yield_now()` now and
+  then in long CPU loops. Cancel cooperatively: give the worker a
+  `done: receiver[bool]`, check `select { closed(done) => true, after(0)
+  => false }` between steps, and `close` the sender to stop it.
 - **Dates**: `import "std/time"`: `date(y, mo, d, h, mi, s)` is a linear
   record that is always a real UTC moment (leap years proved).
   `date_from_unix(t)` needs `-62135596800 <= t < 253402300800` (check

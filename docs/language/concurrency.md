@@ -1,8 +1,10 @@
 # Green threads and channels
 
 `spawn f(args);` runs a call as a *task*. Many tasks run on a small pool
-of worker threads, one per core, and they talk over channels. Linearity
-makes this race-free: no two tasks can touch the same array or record.
+of worker threads, one per core, and they talk over channels, or hand
+back one result through a [join handle](#join-handles) (`let t = spawn
+f(x); ... join(t)`). Linearity makes this race-free: no two tasks can
+touch the same array or record.
 
 ```tygin
 overflow off
@@ -38,8 +40,10 @@ own what it works on.
 `spawn f(x, y);` is checked like the call `f(x, y)`, so preconditions are
 proved and arguments are moved. In addition:
 
-- `f` must be a function (not a lemma), and it must return nothing,
-  since nobody waits for its result. Results come back over channels.
+- `f` must be a function (not a lemma). In the statement `spawn f(x);`
+  it must return nothing, since nobody waits for its result; to get a
+  result back, keep a [join handle](#join-handles) (`let t = spawn
+  f(x);`) or send it over a channel.
 - `f` may not take borrowed parameters (`&arr`, `&T`, `&sender[T]`). The
   task may outlive the caller's values, so it must *own* what it uses.
 - A `spawn` is not a call for [termination](proofs.md#mutual-recursion):
@@ -52,6 +56,95 @@ that rules out data races. Tasks share nothing mutable.
 
 The program ends when `main` and every task it started have finished.
 
+## Join handles
+
+`spawn f(x)` is also an expression. Its value is a `task[T]`, where `T`
+is `f`'s result type (`task[unit]` for a function that returns
+nothing), and `join(t)` waits until the task has finished and gives its
+result:
+
+```tygin
+fn triangle(n: int) -> (r: int)
+  requires 0 <= n && n <= 1000000
+  ensures 2 * r == n * (n - 1)
+{
+  var s = 0;
+  for i in 0..n invariant 2 * s == i * (i - 1) {
+    s = s + i;
+  }
+  s
+}
+
+fn squares(n: nat) -> (a: arr(int, n))
+  requires n <= 1000
+  ensures forall k :: 0 <= k && k < n ==> a[k] == k * k
+{
+  let a = arr_new(n, 0);
+  for i in 0..n invariant forall k :: 0 <= k && k < i ==> a[k] == k * k {
+    a[i] = i * i;
+  }
+  a
+}
+
+fn main() {
+  let a = spawn triangle(1000);  // runs while main goes on
+  let b = spawn squares(10);
+  let sq = join(b);  // waits for squares(10)
+  assert len(sq) == 10 && sq[9] == 81;
+  free(sq);
+  let r = join(a);
+  assert r == 499500;
+  println(r);
+}
+```
+
+- A `task[T]` is **linear**: it must be joined exactly once (`task 't'
+  (task[int]) is never joined`; a second `join` is `'t' was already used
+  up`). So a result is never dropped by accident, and a `task[unit]` is
+  joined too, to wait until the task is done. There is no `detach`: a
+  task whose result nobody needs is a `spawn f(x);` statement of a
+  function that returns nothing.
+- **What `join` knows.** The spawned call is checked like the call
+  `f(x)` at the `spawn`: preconditions are proved there, and the result
+  gets what `f`'s `ensures` and result type say about it, in terms of
+  the arguments as they were at the `spawn`. The task runs with exactly
+  those values (they were moved or copied into it, and a spawned
+  function takes no borrows), so the facts still hold when it ends, and
+  `join(t)` gives that result: above, `r == 499500` follows from
+  `triangle`'s `ensures` with `n = 1000`, and `sq`'s length and contents
+  from `squares`'. This holds while the handle is the one the `spawn`
+  made, in a `let` or passed along in the same function. Where that is
+  not known, `join` gives only the type `T`, with fresh indices and the
+  invariant of a record or enum, like a `recv`: a `task[int]` parameter
+  or result, a `var` holding a task after a loop (the loop may have put
+  another task in it), and an `if` or `match` whose branches spawn
+  different calls.
+- Linear results (arrays, texts, records, lists, `own fn` values) move
+  from the task to the joiner. `T` is what a channel can carry (a
+  scalar, an enum, an array of scalars, a text, a record, a linear enum,
+  a function value) or `unit`; tuples, trait objects, files, endpoints
+  and tasks cannot be results.
+- A handle can be passed to a function (`fn finish(t: task[int]) -> int
+  = join(t)`), returned (`fn start(n: int) -> task[int] { spawn
+  triangle(n) }`), moved into another task, and kept in a `var` (which,
+  like an array, must be joined before it is reassigned). It cannot be
+  borrowed (`&task[int]`), held in a record, array or channel, captured
+  by a closure, or used in a `select` arm (`join` is a wait of its own;
+  to wait for a result or a timeout, send the result over a channel and
+  `select` on it).
+- The rules of `spawn` hold for both forms: no borrowed parameters, no
+  termination check of the spawned call, not in proofs or [parallel
+  loops](parallel.md).
+- A task waiting in `join` waits on a channel, as far as the
+  [deadlock](#deadlocks) check goes: `main` joining a task that waits for
+  a message only `main` could send stops the program with status 3.
+
+At run time a `task[T]` is a channel with room for one message: the
+task sends its result and closes its end, and `join` receives it and
+closes the other end. A larger example (a record result, a `task[unit]`,
+handles passed to functions) is
+[examples/join.tgn](../../examples/join.tgn).
+
 ## Channels
 
 | Built-in | Type | Meaning |
@@ -62,6 +155,8 @@ The program ends when `main` and every task it started have finished.
 | `clone(tx)` | borrows `tx`, gives `sender[T]` | Another sender for the same channel (many producers) |
 | `close(e)` | consumes `e` | Drops a sender or the receiver |
 | `sleep_ms(ms)` | `ms >= 0` (proved) | Puts the task to sleep; its worker runs other tasks meanwhile |
+| `join(t)` | consumes `t: task[T]`, gives `T` | Waits until the task `t` has finished and gives its result ([Join handles](#join-handles)) |
+| `yield_now()` | | Lets the other tasks waiting for this worker run first ([Long loops](#long-loops-and-yield_now)) |
 
 - Messages are copyable scalars: `int`, `bool`, `float`, `str`, a
   fixed-width int (`channel[T = u8](4)`: the range is proved at `send`
@@ -530,9 +625,84 @@ fn main() {
 A fan-in loop that serves two producers until both say they are done
 is in [examples/select.tgn](../../examples/select.tgn).
 
+## Cancellation
+
+A task cannot be stopped from outside: there is no `kill`, and a task
+that is waiting keeps waiting. Cancellation is cooperative. Give the
+worker a receiver it never gets a message from, `done`, and have it ask
+between steps whether the sender is gone; closing the sender is the
+signal:
+
+```tygin
+// Never waits: closed(done) is ready once every sender of 'done' is
+// closed, and after(0) fires only when no other arm is ready.
+fn stopped(done: &receiver[bool]) -> bool =
+  select {
+    closed(done) => true,
+    after(0) => false,
+  }
+
+// Counts until it is cancelled (a 'while' without 'decreases' may run
+// forever; the cancellation is what ends it).
+fn count(done: receiver[bool]) -> int {
+  var n = 0;
+  var going = true;
+  while going invariant 0 <= n && n <= 1000000000 {
+    if stopped(done) || n == 1000000000 {
+      going = false;
+    } else {
+      n = n + 1;
+      yield_now();  // let other tasks on this worker run
+    }
+  }
+  close(done);
+  n
+}
+
+fn main() {
+  let (stop, done) = channel[T = bool](1);
+  let t = spawn count(done);
+  sleep_ms(10);
+  close(stop);  // cancel
+  let n = join(t);
+  println(n >= 0);  // true
+}
+```
+
+- One `stop` sender can cancel many workers: give each a `clone(stop)`
+  and close them all, or keep the clones and close the original last.
+  The `closed` arm is ready only once every sender is closed.
+- The worker decides where it can stop, so it stops in a consistent
+  state and frees what it owns; it can also return what it did so far
+  (`join` gives it to the canceller).
+- A deadline is an `after` arm on the wait for the result: send the
+  result over a channel and `select { r = recv(rx) => ..., after(ms) =>
+  ... }`; on the timeout, close `stop` and join the worker.
+- A worker blocked in a plain `recv` or `send` does not look at `done`:
+  wait in a `select` with a `closed(done)` arm instead.
+
+[examples/cancel.tgn](../../examples/cancel.tgn) cancels a search that
+does not end by itself after a 20 ms timeout.
+
+## Long loops and `yield_now`
+
+Tasks are not preempted ([The runtime](#the-runtime)): a task keeps its
+worker until it waits. A long loop that never waits (a computation, or
+a `select` whose `after(0)` arm always fires) holds its worker, and the
+tasks queued on that worker wait until it is done or an idle worker
+steals them. `yield_now()` in such a loop puts the task behind the other
+tasks waiting for its worker and lets them run first; the task goes on
+when their turn is over. It costs a context switch, so call it every so
+many iterations (`if i % 1024 == 0 { yield_now(); }`), not on every
+one. With nothing else to run it returns at once, and in `main`, which
+has a thread of its own when there is more than one worker, it does
+nothing. It is still not preemption: a loop that does not call it keeps
+its worker.
+
 ## Deadlocks
 
-If every live task is waiting on a channel, none can ever proceed. The
+If every live task is waiting on a channel (a task waiting in `join`
+too), none can ever proceed. The
 runtime then prints `tygin: deadlock: every task is waiting on a channel`
 and exits with status 3. This and a `recv` with no senders left
 ([Closing](#closing)) are the runtime checks Tygin programs have:
@@ -620,9 +790,12 @@ and they are linked with `-pthread`.
 - **No preemption.** A task keeps its worker until it waits: on a
   channel operation that cannot go ahead, `sleep_ms`, a `read_int` or
   `read_byte` that needs more input, a `print` that finds stdout full,
-  or a `select` with nothing ready. A loop that never
+  or a `select` with nothing ready, a `join` of a task that is still
+  running, or `yield_now()`. A loop that never
   waits (for example a `select` that always finds some arm ready) holds
-  its worker, and if every worker runs such a loop, other tasks starve.
+  its worker, and if every worker runs such a loop, other tasks starve;
+  `yield_now()` in the loop lets the worker's other tasks run
+  ([Long loops](#long-loops-and-yield_now)).
 - **Blocking.** A task that must wait registers itself while holding the
   locks of everything that could wake it, and its worker releases those
   locks only after switching away from the task. A waker needs one of the
@@ -685,7 +858,9 @@ ticker on the same single worker finishes first, counted channels (a
 senders that keep sending after their receiver stopped), records owning arrays and lists sent by plain
 sends and `select` arms, many of them dropped or left buffered when the
 receiver closes, `main` staying on its thread while busy tasks hold every
-worker, and a `recv` and a `select` that can never complete
+worker, tasks returning arrays and records through join handles
+(and a tree of tasks joining their own), CPU loops that `yield_now()`,
+and a `recv`, a `select` and a `join` that can never complete
 (exit status 3). Each program is built
 plain, with ThreadSanitizer, with AddressSanitizer and UBSan, and with
 the `poll(2)` fallback (`-DTLRT_POLL_FALLBACK`), and run with 1, 2 and

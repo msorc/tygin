@@ -1,0 +1,7 @@
+// expect: 't' was already used up
+fn sq(x: int) -> int = x * x
+fn main() {
+  let t = spawn sq(3);
+  let a = join(t);
+  let b = join(t);
+}

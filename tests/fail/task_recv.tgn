@@ -1,0 +1,7 @@
+// expect: 'recv' needs a channel endpoint, but 't' is a task[int]
+fn sq(x: int) -> int = x * x
+fn main() {
+  let t = spawn sq(3);
+  let v = recv(t);
+  let w = join(t);
+}

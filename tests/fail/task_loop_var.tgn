@@ -1,0 +1,11 @@
+// expect: cannot prove: r == 1
+fn one(x: int) -> (r: int) ensures r == x = x
+fn main() {
+  var t = spawn one(1);
+  for i in 0..3 {
+    let r = join(t);
+    t = spawn one(r + 1);
+  }
+  let r = join(t);
+  assert r == 1;
+}

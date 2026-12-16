@@ -224,7 +224,7 @@ func (c *checker) linearity(enums []*syntax.EnumDecl, recs []*syntax.TypeDecl) {
 			switch {
 			case tparams[t.Name] && len(t.TypeArgs) == 0:
 				return false
-			case t.Name == "sender" || t.Name == "receiver" || t.Name == "text" || isHandleName(t.Name) || syntax.IsDyn(t.Name):
+			case t.Name == "sender" || t.Name == "receiver" || t.Name == "task" || t.Name == "text" || isHandleName(t.Name) || syntax.IsDyn(t.Name):
 				return true
 			case isRec[t.Name] != nil:
 				return !isRec[t.Name].CStruct // an extern struct is a copyable C value

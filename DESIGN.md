@@ -1518,6 +1518,32 @@ sender closes only at zero. With linearity, `n = sent + open sender
 counts`, so a `recv` on a counted receiver never finds no sender and no
 message. Deadlock freedom is not claimed.
 
+A `spawn f(args)` expression gives a join handle, a linear `task[T]`:
+at run time the receiving end of a channel with room for one message,
+on which the task sends `f`'s result and closes; `join(t)` receives and
+closes, so a task waiting in `join` is blocked on a channel and the
+deadlock check counts it. In the checker a handle is a receiver type
+marked as a task, so linearity, `var`s and parameters work as for
+endpoints, and no channel operation takes it. The spawned call is
+checked as an ordinary call at the spawn, which assumes `f`'s `ensures`
+about a fresh result, in terms of the argument values then. Those are
+the values the task runs with (moved or copied in, no borrows, no
+shared mutable state), so the facts hold when it ends, and the handle
+carries that result type to `join`. Where the handle's origin is lost
+(a parameter, a `var` after a loop, a join of branches with different
+spawns) `join` gives fresh indices and the invariant, like `recv`. A
+handle must be joined: there is no `detach`, so a result is never
+dropped unnoticed; a task nobody waits for is a `spawn f(x);` statement
+of a function that returns nothing.
+
+Cancellation is cooperative and needs no runtime support: a worker
+checks a `done` receiver between steps with `select { closed(done) =>
+.., after(0) => .. }`, and closing the sender cancels it. Tasks are not
+preempted; `yield_now()` lets a long loop give way: the task is queued
+at the stealing end of its worker's deque (behind every waiting task,
+since the owner pops the other end) only after it is switched out, so
+no worker resumes it before its context is saved.
+
 An endpoint may live in a `var`, like an array: it is linear, so the
 old one must be closed or passed on before the `var` is reassigned, and
 a loop havocs a counted endpoint's count to a fresh `len(tx) >= 0` that

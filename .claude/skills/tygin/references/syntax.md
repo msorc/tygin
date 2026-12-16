@@ -1084,6 +1084,46 @@ fn main() {
 - `spawn f(args);`: `f` returns unit and takes no `&` parameters; its
   arguments are moved into the task. The program ends when every task
   is done.
+- Join handles: `let t = spawn f(args);` (any result type a channel can
+  carry, or unit) is a linear `task[T]`; `join(t)` waits and gives the
+  result (arrays and records move back), with what `f`'s `ensures` says
+  for the spawned arguments while `t` is the handle `spawn` made in this
+  function; through a `task[int]` parameter/result, a `var` after a loop
+  or a join of branches only the type. Join every handle exactly once
+  (`task 't' (task[int]) is never joined`); a handle cannot be borrowed,
+  stored in a record/array/channel, captured or used in `select`.
+
+```tygin
+fn sum_to(n: int) -> (r: int)
+  requires 0 <= n && n <= 1000
+  ensures 2 * r == n * (n + 1)
+{
+  var s = 0;
+  for i in 0..n invariant 2 * s == i * (i + 1) {
+    s = s + i + 1;
+  }
+  s
+}
+
+fn main() {
+  let t = spawn sum_to(100);
+  let u = spawn sum_to(10);
+  let a = join(t);
+  let b = join(u);
+  assert a == 5050 && b == 55;  // from sum_to's ensures
+  println(a + b);
+}
+```
+
+- `yield_now()`: lets the other tasks queued on this worker run first;
+  tasks are never preempted, so call it every so many iterations of a
+  long CPU loop.
+- Cancellation is cooperative: the worker gets a `done:
+  receiver[bool]` and checks `select { closed(done) => true, after(0)
+  => false }` between steps (a helper `fn stopped(done:
+  &receiver[bool]) -> bool`); the canceller `close`s the sender, then
+  `join`s the worker. A worker in a plain `recv`/`send`/`join` does not
+  see it: wait in a `select` with a `closed(done)` arm.
 - Uncounted channels: a plain `recv` with no sender left and nothing
   buffered stops the program (status 3); use a `closed(rx)` arm or a
   counted channel. A `send` to a closed receiver drops the message.

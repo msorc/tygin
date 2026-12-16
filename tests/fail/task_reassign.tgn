@@ -1,0 +1,7 @@
+// expect: join(t) first
+fn one(x: int) -> int = x
+fn main() {
+  var t = spawn one(1);
+  t = spawn one(2);
+  let r = join(t);
+}

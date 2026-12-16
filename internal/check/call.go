@@ -28,6 +28,8 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 	switch e.Name {
 	case "channel", "send", "recv", "clone", "close", "sleep_ms":
 		return fs.chanBuiltin(e)
+	case "join", "yield_now":
+		return fs.taskBuiltin(e) // task.go
 	}
 	if textBuiltins[e.Name] {
 		return fs.textBuiltin(e) // text.go
