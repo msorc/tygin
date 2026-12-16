@@ -1,0 +1,8 @@
+// expect: the sum in 's' may overflow int64
+fn f(a: &arr(int, n)) -> int {
+  var s = 0;
+  parallel for i in 0..n reduce s with + {
+    s += a[i];
+  }
+  s
+}

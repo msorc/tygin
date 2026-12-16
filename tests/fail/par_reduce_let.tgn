@@ -1,0 +1,7 @@
+// expect: 'reduce s' needs a 'var' declared before the loop
+fn f(a: &arr(int, n)) {
+  let s = 0;
+  parallel for i in 0..n reduce s with max {
+    s = max(s, a[i]);
+  }
+}

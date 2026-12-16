@@ -275,8 +275,11 @@ See [Loops](language/loops.md).
   the counter `i`, and without a length index the loop does not prove
   termination.
 
-- [Parallel loops](language/parallel.md) have no reductions (give each
-  iteration an element and add them up afterwards), no `rev`, `step`,
+- [Parallel loops](language/parallel.md) reduce only ints, u64s, floats
+  and bools with `+ * min max & | ^ && ||` (give each iteration an
+  element of an array and combine them afterwards for anything else);
+  after an int `+` reduction only bounds that the loop's `ensures` give
+  the share are known, after a float one nothing; they have no `rev`, `step`,
   `break` or lists, and stand neither directly inside each other nor in a
   closure. An iteration cannot lend part of an array (`fill(a[lo..hi])`),
   own part of a row of an array of arrays, or read what others own.

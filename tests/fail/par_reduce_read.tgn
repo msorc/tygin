@@ -1,0 +1,9 @@
+// expect: the body cannot read 's': it is the reduction
+fn f(a: &arr(int, n)) -> int requires n <= 1000 requires forall k :: 0 <= k && k < n ==> a[k] < 100 && a[k] > -100 {
+  var s = 0;
+  parallel for i in 0..n reduce s with + {
+    s += a[i];
+    if s > 10 { s += 1; }
+  }
+  s
+}

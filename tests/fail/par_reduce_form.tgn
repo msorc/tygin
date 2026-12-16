@@ -1,0 +1,8 @@
+// expect: so it may only be updated as 's = max(s, e)'
+fn f(a: &arr(int, n)) -> int {
+  var s = 0;
+  parallel for i in 0..n reduce s with max {
+    s = a[i] + 0;
+  }
+  s
+}

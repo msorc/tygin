@@ -1,2 +1,2 @@
-// expect: a parallel loop needs 'owns'
+// expect: a parallel loop needs 'owns' or 'reduce'
 fn f(a: &arr(int, n)) { parallel for i in 0..n { } }

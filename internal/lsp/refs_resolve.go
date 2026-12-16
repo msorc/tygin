@@ -46,6 +46,11 @@ func (a *fileAn) resolve(r *rootAn) {
 		if name == "owns" && a.isIdent(i+1) || name == "parallel" && (a.isK(i+1, "for") || u != nil && a.isK(u.start, "extern") && a.encl[i] < 0) {
 			continue // 'parallel for', 'owns a[i]', an extern fn's 'parallel' clause
 		}
+		if name == "reduce" && a.isIdent(i+1) && i+2 < len(a.toks) && a.toks[i+2].Text == "with" ||
+			name == "with" && a.isIdent(i-1) && i+1 < len(a.toks) && syntax.ReduceOps[a.toks[i+1].Text] ||
+			(name == "min" || name == "max") && i > 0 && a.toks[i-1].Text == "with" {
+			continue // a parallel loop's 'reduce s with max'
+		}
 		key, decl := "", false
 		bound := func() *binder {
 			var best *binder

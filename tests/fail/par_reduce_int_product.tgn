@@ -1,0 +1,8 @@
+// expect: 'reduce s with *' does not work on int
+fn f(a: &arr(int, n)) -> int {
+  var s = 1;
+  parallel for i in 0..n reduce s with * {
+    s *= a[i];
+  }
+  s
+}

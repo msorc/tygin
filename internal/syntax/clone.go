@@ -405,7 +405,7 @@ func (c *cloner) stmt(s Stmt) Stmt {
 	case *VarS:
 		return &VarS{Pos: s.Pos, Name: s.Name, Ty: c.ty(s.Ty), Val: c.expr(s.Val), Ghost: s.Ghost}
 	case *AssignS:
-		return &AssignS{Pos: s.Pos, Name: s.Name, Val: c.expr(s.Val), Ghost: s.Ghost, Op: s.Op}
+		return &AssignS{Pos: s.Pos, Name: s.Name, Val: c.expr(s.Val), Ghost: s.Ghost, Op: s.Op, Reduce: s.Reduce}
 	case *BreakS:
 		return &BreakS{Pos: s.Pos}
 	case *ContinueS:
@@ -418,6 +418,11 @@ func (c *cloner) stmt(s Stmt) Stmt {
 		var par *ParS
 		if s.Par != nil {
 			par = &ParS{Pos: s.Par.Pos, Owns: c.exprs(s.Par.Owns), Ensures: c.exprs(s.Par.Ensures)}
+			for _, r := range s.Par.Reduce {
+				r2 := *r
+				r2.RT = nil
+				par.Reduce = append(par.Reduce, &r2)
+			}
 		}
 		return &ForS{Par: par, Pos: s.Pos, Var: s.Var, VarPos: s.VarPos, Elem: s.Elem, ElemPos: s.ElemPos, Iter: c.expr(s.Iter),
 			Lo: c.expr(s.Lo), Hi: c.expr(s.Hi), Rev: s.Rev, Step: c.expr(s.Step), Invs: c.exprs(s.Invs), Body: c.expr(s.Body).(*BlockE), Cursor: s.Cursor}

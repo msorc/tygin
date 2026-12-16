@@ -1,0 +1,59 @@
+// Reductions: the float sums must have the same bits with one worker,
+// two, all cores and chunks of one block (TL_PAR_EAGER), and the counts
+// and extremes must be exact.
+
+fn sum(a: &arr(float, n)) -> float {
+  var s = 0.0;
+  parallel for i in 0..n reduce s with + {
+    s += a[i];
+  }
+  s
+}
+
+fn product(a: &arr(f32, n)) -> f32 {
+  var p = 1.0f32;
+  parallel for i in 0..n reduce p with * {
+    p *= a[i];
+  }
+  p
+}
+
+fn summary(a: &arr(int, n)) -> (lo: int, hi: int, odd: int, bits: int)
+  requires n <= 1_000_000_000
+{
+  var lo = 0;
+  var hi = 0;
+  var odd = 0;
+  var bits = 0;
+  parallel for i in 0..n
+    reduce lo with min, hi with max, odd with +, bits with ^
+    ensures 0 <= odd && odd <= 1
+  {
+    lo = min(lo, a[i]);
+    hi = max(hi, a[i]);
+    if a[i] % 2 != 0 {
+      odd += 1;
+    }
+    bits ^= a[i];
+  }
+  (lo, hi, odd, bits)
+}
+
+fn main() {
+  for round in 0..40 {
+    let n = round * round * round * 37 + round;
+    let a = arr_new(n, 0.0);
+    let f = arr_new(n, 1.0f32);
+    let c = arr_new(n, 0);
+    for i in 0..n {
+      a[i] = 1.0 / to_float(i + 1) - 0.001 * to_float(i % 5);
+      f[i] = if i % 3 == 0 { 1.0001f32 } else { 0.99995f32 };
+      c[i] = (i * 7919 + round) % 100_003 - 50_000;
+    }
+    let (lo, hi, odd, bits) = summary(c);
+    println(f"{n} {sum(a)} {product(f)} {lo} {hi} {odd} {bits}");
+    free(a);
+    free(f);
+    free(c);
+  }
+}

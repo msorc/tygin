@@ -1,0 +1,9 @@
+// expect: 'reduce t with +' does not work on bool
+fn f(a: &arr(int, n)) -> bool {
+  var s = 0;
+  var t = true;
+  parallel for i in 0..n reduce t with + {
+    t = t + true;
+  }
+  t
+}

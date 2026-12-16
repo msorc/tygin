@@ -1,0 +1,16 @@
+// expect: this '+' may overflow int64
+// The share grows in an inner loop: without an invariant on it, the
+// loop forgets it.
+fn f(g: &arr(int, n), w: int) -> int
+  requires 0 < w && w <= 100 && n == w * 100
+  requires forall k :: 0 <= k && k < n ==> 0 <= g[k] && g[k] <= 9
+{
+  var s = 0;
+  parallel for y in 0..100 reduce s with + ensures 0 <= s && s <= 900 {
+    for x in 0..w {
+      assert y * w + x < (y + 1) * w;
+      s += g[y * w + x];
+    }
+  }
+  s
+}

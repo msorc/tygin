@@ -1,0 +1,9 @@
+// expect: assertion may not hold
+// A float sum gives no facts, not even for nonnegative shares.
+fn f(a: &arr(float, n)) {
+  var s = 0.0;
+  parallel for i in 0..n reduce s with + {
+    s += 1.0;
+  }
+  assert s >= 0.0;
+}

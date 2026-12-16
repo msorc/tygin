@@ -475,6 +475,10 @@ type AssignS struct {
 	Val   Expr
 	Ghost bool
 	Op    string // as AssignIdxS.Op: 'x += v' has Val 'x + v'
+	// Reduce is set by the checker on 's = min(s, e)' or 's = max(s,
+	// e)' that updates a parallel loop's reduction (check/reduce.go):
+	// Val is then not a call but that operator on s and e.
+	Reduce string
 }
 
 // SpawnS: spawn f(args); runs the call as a new green thread.
@@ -532,10 +536,23 @@ type ParS struct {
 	Pos     diag.Pos // 'parallel'
 	Owns    []Expr
 	Ensures []Expr
+	Reduce  []*Reduction
 	// Captures are the locals around the loop that its body uses at run
 	// time, set by the checker.
 	Captures []Capture
 }
+
+// Reduction is one 's with op' of a 'reduce' clause (check/reduce.go).
+type Reduction struct {
+	Name    string
+	NamePos diag.Pos
+	Op      string // + * min max & | ^ && ||
+	OpPos   diag.Pos
+	RT      *RType // the type of s, set by the checker
+}
+
+// ReduceOps are the operators a 'reduce' clause may name.
+var ReduceOps = map[string]bool{"+": true, "*": true, "min": true, "max": true, "&": true, "|": true, "^": true, "&&": true, "||": true}
 
 // clauses are the expressions of the loop's own clauses.
 func (s *ParS) clauses() []Expr {

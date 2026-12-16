@@ -21,11 +21,41 @@ func (g *gen) parallelFor(b *strings.Builder, s *syntax.ForS) {
 	g.counter++
 	n := g.counter
 	lo, hi := g.expr(s.Lo), g.expr(s.Hi)
-	fmt.Fprintf(b, "{ int64_t lo_%d = %s; int64_t hi_%d = %s; struct tl_penv_%d pe_%d = { 0", n, lo, n, hi, id, n)
+	red := s.Par.Reduce
+	fmt.Fprintf(b, "{ int64_t lo_%d = %s; int64_t hi_%d = %s; ", n, lo, n, hi)
+	if len(red) > 0 {
+		// The blocks: the smallest power of two that makes at most
+		// 4096 of them; it depends on the number of iterations only.
+		fmt.Fprintf(b, "if (lo_%d < hi_%d) { uint64_t len_%d = (uint64_t)hi_%d - (uint64_t)lo_%d; uint64_t bs_%d = 1; "+
+			"while ((len_%d - 1) / bs_%d >= 4096) bs_%d *= 2; int64_t nb_%d = (int64_t)((len_%d - 1) / bs_%d + 1); ",
+			n, n, n, n, n, n, n, n, n, n, n, n)
+		for i, r := range red {
+			t := g.ctype(r.RT)
+			fmt.Fprintf(b, "%s *r%d_%d = malloc((size_t)nb_%d * sizeof(%s)); if (!r%d_%d) tl_oom(); ", t, i, n, n, t, i, n)
+		}
+	}
+	fmt.Fprintf(b, "struct tl_penv_%d pe_%d = { 0", id, n)
 	for i, c := range s.Par.Captures {
 		fmt.Fprintf(b, ", .c%d = %s", i, g.lookup(c.Name))
 	}
-	fmt.Fprintf(b, " }; tl_par_run(tl_par_%d, &pe_%d, lo_%d, hi_%d); } ", id, n, n, n)
+	if len(red) > 0 {
+		fmt.Fprintf(b, ", .lo = lo_%d, .hi = hi_%d, .bs = bs_%d", n, n, n)
+		for i := range red {
+			fmt.Fprintf(b, ", .r%d = r%d_%d", i, i, n)
+		}
+		fmt.Fprintf(b, " }; tl_par_run(tl_par_%d, &pe_%d, 0, nb_%d); ", id, n, n)
+		// The fixed tree: pairs of neighbours, then pairs of pairs.
+		for i, r := range red {
+			p := fmt.Sprintf("r%d_%d", i, n)
+			fmt.Fprintf(b, "for (int64_t w_%d = 1; w_%d < nb_%d; w_%d *= 2) for (int64_t k_%d = 0; k_%d + w_%d < nb_%d; k_%d += 2 * w_%d) %s[k_%d] = %s; ",
+				n, n, n, n, n, n, n, n, n, n, p, n, combine(r.Op, fmt.Sprintf("%s[k_%d]", p, n), fmt.Sprintf("%s[k_%d + w_%d]", p, n, n)))
+			v := g.lookup(r.Name)
+			fmt.Fprintf(b, "%s = %s; free(%s); ", v, combine(r.Op, v, p+"[0]"), p)
+		}
+		b.WriteString("} } ")
+	} else {
+		fmt.Fprintf(b, " }; tl_par_run(tl_par_%d, &pe_%d, lo_%d, hi_%d); } ", id, n, n, n)
+	}
 
 	savedEnv, savedLoops := g.env, g.loops
 	g.env, g.loops = nil, nil
@@ -37,6 +67,20 @@ func (g *gen) parallelFor(b *strings.Builder, s *syntax.ForS) {
 		v := g.local(c.Name)
 		fmt.Fprintf(&unpack, "\t%s %s = pe->c%d;\n", g.ctype(&rt), v, i)
 	}
+	if len(red) > 0 {
+		fields.WriteString(" int64_t lo, hi; uint64_t bs;")
+		for i, r := range red {
+			fmt.Fprintf(&fields, " %s *r%d;", g.ctype(r.RT), i)
+		}
+	}
+	var shares, start, end strings.Builder // of the reductions
+	for i, r := range red {
+		t := g.ctype(r.RT)
+		v := g.local(r.Name) // the iteration's share
+		fmt.Fprintf(&shares, "\t\t%s a%d = %s;\n", t, i, identity(r))
+		fmt.Fprintf(&start, " %s %s = %s;", t, v, identity(r))
+		fmt.Fprintf(&end, " a%d = %s;", i, combine(r.Op, fmt.Sprintf("a%d", i), v))
+	}
 	g.counter++
 	l := &loopLabels{n: g.counter}
 	i := g.local(s.Var)
@@ -47,12 +91,77 @@ func (g *gen) parallelFor(b *strings.Builder, s *syntax.ForS) {
 		cont = fmt.Sprintf(" tl_cont_%d:;", l.n)
 	}
 	fmt.Fprintf(&g.closures, "\nstruct tl_penv_%d { char none;%s };\n%sstatic void tl_par_%d(const void *env, int64_t lo, int64_t hi) {\n"+
-		"\tconst struct tl_penv_%d *pe = env;\n\t(void)pe;\n%s\tfor (int64_t %s = lo; %s < hi; %s++) { (void)%s;%s }\n}\n",
-		id, fields.String(), g.line(s.Pos), id, id, unpack.String(), i, i, i, body, cont)
+		"\tconst struct tl_penv_%d *pe = env;\n\t(void)pe;\n%s", id, fields.String(), g.line(s.Pos), id, id, unpack.String())
+	if len(red) == 0 {
+		fmt.Fprintf(&g.closures, "\tfor (int64_t %s = lo; %s < hi; %s++) { (void)%s;%s }\n}\n", i, i, i, body, cont)
+	} else {
+		// Iterations of blocks lo..hi: each block's shares are combined
+		// in index order, from the identity.
+		fmt.Fprintf(&g.closures, "\tfor (int64_t tl_b = lo; tl_b < hi; tl_b++) {\n"+
+			"\t\tint64_t tl_from = (int64_t)((uint64_t)pe->lo + (uint64_t)tl_b * pe->bs);\n"+
+			"\t\tint64_t tl_to = (uint64_t)pe->hi - (uint64_t)tl_from > pe->bs ? (int64_t)((uint64_t)tl_from + pe->bs) : pe->hi;\n%s"+
+			"\t\tfor (int64_t %s = tl_from; %s < tl_to; %s++) {%s (void)%s;%s%s }\n",
+			shares.String(), i, i, i, start.String(), body, cont, end.String())
+		for k := range red {
+			fmt.Fprintf(&g.closures, "\t\tpe->r%d[tl_b] = a%d;\n", k, k)
+		}
+		g.closures.WriteString("\t}\n}\n")
+	}
 	if g.debug {
 		g.closures.WriteString(resetMarker + "\n")
 	}
 	g.env, g.loops = savedEnv, savedLoops
+}
+
+// combine is the C for 'x op y' of a reduction; x and y are names.
+// min and max are std/order's: y unless y < x (min: y if y < x).
+func combine(op, x, y string) string {
+	switch op {
+	case "min":
+		return fmt.Sprintf("(%s < %s ? %s : %s)", y, x, y, x)
+	case "max":
+		return fmt.Sprintf("(%s < %s ? %s : %s)", y, x, x, y)
+	}
+	return fmt.Sprintf("(%s %s %s)", x, op, y)
+}
+
+// identity is the C value of a reduction's identity.
+func identity(r *syntax.Reduction) string {
+	switch r.RT.Kind {
+	case syntax.RBool:
+		if r.Op == "&&" {
+			return "true"
+		}
+		return "false"
+	case syntax.RFloat, syntax.RF32:
+		f := ""
+		if r.RT.Kind == syntax.RF32 {
+			f = "f"
+		}
+		switch r.Op {
+		case "+":
+			return "-0.0" + f
+		case "*":
+			return "1.0" + f
+		case "min":
+			return "__builtin_inf" + f + "()"
+		}
+		return "(-__builtin_inf" + f + "())"
+	case syntax.RU64:
+		if r.Op == "&" || r.Op == "min" {
+			return "UINT64_MAX"
+		}
+		return "(uint64_t)0"
+	}
+	switch r.Op {
+	case "&":
+		return "(int64_t)-1"
+	case "min":
+		return "INT64_MAX"
+	case "max":
+		return "INT64_MIN"
+	}
+	return "(int64_t)0"
 }
 
 func (g *gen) parSupport() string {

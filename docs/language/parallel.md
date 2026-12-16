@@ -40,7 +40,9 @@ fn main() {
 
 More examples are in
 [`examples/parallel.tgn`](../../examples/parallel.tgn): particles, image
-rows, a sum, and parts read from a table.
+rows, a sum in blocks, and parts read from a table; and in
+[`examples/parallel_reduce.tgn`](../../examples/parallel_reduce.tgn):
+[reductions](#reductions).
 
 Use it when iterations do not need each other and there is a lot of
 work. Use [tasks and channels](concurrency.md) when the jobs differ, wait
@@ -91,7 +93,8 @@ function and loop there.
 - **The owned array as a whole**: only `len(a)`. `f(a)` is an error, since
   `f` could read the rest.
 - **Everything else from outside the loop**: read it. Nothing outside can
-  be assigned, written or used up, not even a ghost var.
+  be assigned, written or used up, not even a ghost var, except a
+  [reduction](#reductions)'s var through its update.
 - **Its own locals**: anything, allocating included. What it allocates it
   must use up.
 - `continue` ends the iteration. `break` and `?` are errors: other
@@ -147,10 +150,138 @@ fn squares(a: &arr(int, n))
 - An array inside a record can be owned unless the record's invariant, or
   that of a record around it, speaks of its contents.
 
-## Sums
+## Reductions
 
-There are no built-in reductions. Let each iteration compute one part and
-add the parts up in an ordinary loop:
+`reduce s with op` lets every iteration add to a `var` declared before
+the loop: a sum, a count, a minimum, a maximum, an "all" or an "any".
+The result is the same with any number of threads, floats included.
+
+```tygin
+fn dot(a: &arr(float, n), b: &arr(float, n)) -> float {
+  var s = 0.0;
+  parallel for i in 0..n reduce s with + {
+    s += a[i] * b[i];
+  }
+  s
+}
+
+fn count_above(a: &arr(int, n), t: int) -> (c: int)
+  requires n <= 1_000_000_000
+  ensures 0 <= c && c <= n
+{
+  var c = 0;
+  parallel for i in 0..n reduce c with + ensures 0 <= c && c <= 1 {
+    if a[i] > t {
+      c += 1;
+    }
+  }
+  c
+}
+
+fn main() {
+  let a = arr_new(1000, 0.5);
+  let b = arr_new(1000, 2.0);
+  let c = arr_new(1000, 0);
+  c[7] = 3;
+  println(dot(a, b));          // 1000.0
+  println(count_above(c, 0));  // 1
+  free(a);
+  free(b);
+  free(c);
+}
+```
+
+| Operator | On | Update in the body |
+|---|---|---|
+| `+` | int, u64, float, f32 | `s = s + e`, `s += e` |
+| `*` | float, f32 | `s = s * e`, `s *= e` |
+| `min`, `max` | int, u64, float, f32 | `s = min(s, e)`, `s = max(s, e)` |
+| `&`, `\|`, `^` | int, u64 | `s = s & e`, `s &= e`, ... |
+| `&&`, `\|\|` | bool | `s = s && e`, `s = s \|\| e` |
+
+Several vars are separated by commas: `reduce lo with min, total with
++`. A loop may have `reduce` without `owns`, or both.
+
+- In the body, **`s` is the iteration's own share**. It starts at the
+  operator's identity (0, 1, the largest or smallest value, `true` or
+  `false`; `-0.0` for a float sum), and the body may only update it in
+  the form above, with an `e` that does not mention `s`, as often as it
+  likes, in branches and inner loops too. Reading it otherwise is an
+  error: at run time it is only the share. In an `assert`, an inner
+  loop's `invariant` and the loop's `ensures`, `s` means the share.
+- `min` and `max` are those of [`std/order`](generics.md#bounds) (`b`
+  unless `b < a`), built into the reduction: no import is needed.
+- `s` must be a plain `var`: not a `nat` or `u8` one (declare `var s:
+  int = ...`), not a ghost, not of a type parameter. `*` on ints is
+  not offered: a product overflows too easily to be proved.
+
+### What it computes
+
+The range is cut into blocks of the same size, the smallest power of two
+that makes at most 4096 of them. Each block combines its iterations'
+shares in index order, starting from the identity; then the blocks'
+results are combined in pairs of neighbours, those in pairs, and so on;
+and last the var's value before the loop with that. Blocks and tree
+depend only on the number of iterations, not on the threads, so the
+result is the same on every run and machine. For `+` and `*` on floats
+it may still differ from the ordinary loop's: the additions are grouped
+differently, so they round differently. With NaNs, float `min` and
+`max` give what `std/order` gives for that grouping.
+
+### What is proved and what is known
+
+An int or u64 `+` is proved not to overflow **for any grouping**, also
+in a `checked fn`: with `n` iterations, `n * share` and `s + n * share`
+(`s` before the loop) must fit, for every iteration's share. Then every
+partial sum does too. Bound the inputs and the count with `requires`,
+or the share with the loop's `ensures`:
+
+```text
+error: the sum in 's' may overflow int64
+  = cannot prove: n * share >= -9223372036854775808 && ... && s + n * share <= 9223372036854775807
+  = counterexample: n = 2, s = 0, share = 4611686018427387905
+```
+
+After the loop the loop's `ensures` hold for every iteration, with `s`
+there meaning that iteration's share. On an empty range `s` keeps its
+value (but for floats nothing is known). Besides:
+
+| Operator | Known of `s` after the loop |
+|---|---|
+| int, u64 `+` | between `s + n * L` and `s + n * H` (`s` before the loop) for each bound `L <= s` and `s <= H` (also `<`, `==`) that a conjunct of an `ensures` states of the share; `L` and `H` may not mention the counter, `s` or an owned array |
+| int, u64 `min`, `max` | at most (at least) its old value and every share, and equal to one of them |
+| `&&`, `\|\|` | exactly: the old value and all shares (and any share) |
+| floats, `*`, `&`, `\|`, `^` | only its type |
+
+So `count_above` above proves `c <= n` from the share's `0 <= c && c <=
+1`, and a maximum states its share:
+
+```tygin
+fn largest(a: &arr(int, n)) -> (m: int)
+  requires n > 0
+  ensures forall k :: 0 <= k && k < n ==> a[k] <= m
+{
+  var m = a[0];
+  parallel for i in 0..n reduce m with max ensures m == a[i] {
+    m = max(m, a[i]);
+  }
+  m
+}
+
+fn main() {
+  let a = arr_new(10, 1);
+  a[4] = 9;
+  println(largest(a));  // 9
+  free(a);
+}
+```
+
+More in [`examples/parallel_reduce.tgn`](../../examples/parallel_reduce.tgn),
+whose test writes the blocks and the tree out as an ordinary loop and
+gets the same bits.
+
+For a reduction that is none of these (a histogram, a sum of records),
+give each block an element of an array and combine them after the loop:
 
 ```tygin
 let part = arr_new(blocks, 0.0);
@@ -160,10 +291,6 @@ parallel for b in 0..blocks owns part[b] {
 var total = 0.0;
 for s in part { total = total + s; }
 ```
-
-Cut the work into blocks of a fixed size, not one per thread. Then the
-order of the float additions, and so the rounding, is the same on every
-machine.
 
 ## How it runs
 
@@ -207,7 +334,8 @@ compute more per element scale further.
 
 ## Limits
 
-- No reductions, no `rev` or `step` (compute the index), no lists, no
+- Reductions only of ints, u64s, floats, f32s and bools with the
+  operators above; no `rev` or `step` (compute the index), no lists, no
   parallel loops in closures or directly inside each other.
 - Part of an array cannot be lent to a function (`fill(a[lo..hi])`).
   Write the inner loop in the body, or use an array of arrays and lend a

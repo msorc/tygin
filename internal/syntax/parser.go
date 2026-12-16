@@ -900,6 +900,20 @@ func (p *parser) clause() Expr {
 	return p.expr()
 }
 
+// reduction parses one 's with op' of a 'reduce' clause.
+func (p *parser) reduction() *Reduction {
+	name := p.ident("the name of a 'var' to reduce into")
+	if w := p.peek(); w.Kind != Ident || w.Text != "with" { // a word only here
+		p.fail(w, "expected 'with' and an operator after 'reduce %s', found %s: write 'reduce %s with +'", name.Text, w, name.Text)
+	}
+	p.next()
+	op := p.next()
+	if !ReduceOps[op.Text] || op.Kind != Punct && op.Kind != Ident {
+		p.fail(op, "expected the operator of the reduction, found %s: one of + * min max & | ^ && ||", op)
+	}
+	return &Reduction{Name: name.Text, NamePos: name.Pos, Op: op.Text, OpPos: op.Pos}
+}
+
 // owned parses one part of an 'owns' clause: a[i] or a[lo..hi].
 func (p *parser) owned() Expr {
 	e := p.clause()
@@ -1262,6 +1276,12 @@ func (p *parser) block() *BlockE {
 					s.Par.Owns = append(s.Par.Owns, p.owned())
 					for p.accept(",") {
 						s.Par.Owns = append(s.Par.Owns, p.owned())
+					}
+				} else if w.Kind == Ident && w.Text == "reduce" && s.Par != nil {
+					p.next()
+					s.Par.Reduce = append(s.Par.Reduce, p.reduction())
+					for p.accept(",") {
+						s.Par.Reduce = append(s.Par.Reduce, p.reduction())
 					}
 				} else if s.Par != nil && p.accept("ensures") {
 					s.Par.Ensures = append(s.Par.Ensures, p.clause())

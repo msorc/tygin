@@ -1,0 +1,8 @@
+// expect: a reduction holds an int, u64, float, f32 or bool
+fn f(a: &arr(int, n)) {
+  var s = text_of("");
+  parallel for i in 0..n reduce s with + {
+    s = s + a[i];
+  }
+  free(s);
+}

@@ -42,6 +42,7 @@ ordinary names):
 | `by` | `assert P by { .. }` | proof steps whose facts are dropped after `P` ([Specs](language/specs.md#assert-by)) |
 | `parallel` | `parallel for i in 0..n owns a[i] { .. }` | a loop whose iterations run on every core ([Parallel loops](language/parallel.md)) |
 | `owns` | in the header of a `parallel for` | the elements or ranges an iteration may touch ([Parallel loops](language/parallel.md#owns)) |
+| `reduce`, `with` | `parallel for i in 0..n reduce s with + { s += a[i]; }` | a var each iteration adds its share to: `+ * min max & \| ^ && \|\|`; the same result with any number of threads ([Reductions](language/parallel.md#reductions)) |
 | `parallel` | `extern fn f(x: float) -> float parallel` | the C function may be called in parallel loops ([Calling C](language/ffi.md#c-in-parallel-loops-parallel)) |
 | `in`, `rev`, `step` | `for i in lo..hi rev step 2` | loop ranges ([Loops](language/loops.md#for)) |
 | `result` | in `ensures` | the function's result, when it has no name |
@@ -230,6 +231,7 @@ their length (`len(s)`, `s[i..j]`): `sorted(a[lo..hi])` passes `hi - lo` along.
 | `while c invariant I decreases m { .. }` | a loop (several `invariant`s allowed) | [Loops](language/loops.md#while) |
 | `for i in lo..hi invariant I { .. }` | a counted loop; `rev`, `step s` | [Loops](language/loops.md#for) |
 | `parallel for i in lo..hi owns a[i], b[l..h] ensures P { .. }` | iterations on every core, each touching only the parts it owns (proved disjoint); `P` holds for every iteration afterwards; `old(a)` is `a` when the loop started | [Parallel loops](language/parallel.md) |
+| `parallel for i in lo..hi reduce s with +, m with max ensures P { s += e; m = max(m, e2); }` | a reduction: in the body `s` is the iteration's share (from the identity), updated only as `s = s op e`; combined in fixed blocks and a fixed tree, so the result does not depend on the threads (float rounding may differ from the ordinary loop's); int/u64 `+` proved not to overflow for any grouping; afterwards bounds of the share in `P` bound the sum, `min`/`max`/`&&`/`\|\|` are exact, floats only typed | [Reductions](language/parallel.md#reductions) |
 | `for x in a { .. }`, `for i, x in a { .. }` | over an array or text | [Loops](language/loops.md#over-arrays-for-x-in-a) |
 | `for x in l { .. }`, `for i, x in l { .. }` | over a list (an enum with an empty variant and an element + rest variant), borrowed; `i < n` and termination from a length index | [Loops](language/loops.md#over-lists-for-x-in-l) |
 | `break;`, `continue;` | statements only | [Loops](language/loops.md#break-and-continue) |

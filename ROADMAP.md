@@ -15,10 +15,6 @@ or becomes a general-purpose language that also verifies.
 
 ## Everyday language gaps (agreed order)
 
-### D. Concurrency
-
-1. Parallel loop reductions in a fixed (deterministic) tree order.
-
 ### E. Type system (design document first, then one at a time)
 
 1. Static trait methods (`fn zero() -> Self`).

@@ -114,6 +114,10 @@ func (fs *fstate) assign(s *syntax.AssignS) {
 		throw(diag.Errorf(s.Pos, "'%s' cannot be assigned: it was bound with 'let'", s.Name).
 			Note("declare it with 'var %s = ...' to make it mutable", s.Name))
 	}
+	if fs.par != nil && fs.par.reds[b] != nil {
+		fs.reduceAssign(fs.par.reds[b], s) // reduce.go
+		return
+	}
 	fs.parAssign(b, s.Pos) // parallel.go
 	mark := len(fs.vars)
 	var t Ty

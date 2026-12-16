@@ -1134,6 +1134,18 @@ func (p *printer) forLoop(s *syntax.ForS) {
 				cl, at = append(cl, owns), append(at, first)
 			}
 		}
+		if len(s.Par.Reduce) > 0 {
+			var rs []string
+			for _, r := range s.Par.Reduce {
+				rs = append(rs, r.Name+" with "+r.Op)
+			}
+			red := "reduce " + strings.Join(rs, ", ")
+			if first := s.Par.Reduce[0].NamePos; len(cl) == 0 && p.fits(head+" "+red+" {") && first.Line == s.Pos.Line {
+				head += " " + red
+			} else {
+				cl, at = append(cl, red), append(at, first)
+			}
+		}
 		for _, e := range s.Par.Ensures {
 			cl, at = append(cl, "ensures "+p.flatExpr(e)), append(at, e.Info().Pos)
 		}

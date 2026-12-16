@@ -1258,9 +1258,50 @@ for a short loop made it up to 5 times slower than no threads at all in
 the prototype, so the caller starts alone, measures itself, and wakes one
 helper per 10 microseconds of estimated remaining work.
 
-There are no reductions: an order of float additions that depends on the
-number of threads would break the aim, and fixed blocks summed in order
-are three more lines.
+Reductions (`reduce s with op`, check/reduce.go) keep the aim in a
+weaker form: the result does not depend on the threads or the
+scheduling, but a float sum is grouped differently from the sequential
+loop's. The range is cut into blocks whose size is a function of the
+number of iterations only (the smallest power of two giving at most 4096
+blocks: enough to share among the threads, few enough that the partials
+are a small heap array and the final combine is cheap); each block
+combines its shares in index order from the identity, the partials are
+combined pairwise in a fixed balanced tree, and the var's old value comes
+last. Exact operators lose nothing by this; for floats the alternative,
+the sequential order, would forbid any parallelism.
+
+In the body the var is the iteration's *share*, starting at the
+operator's identity, and it may only be updated as `s = s op e` (or `s
+op= e`, `s = min(s, e)`): the body is checked once for an arbitrary
+iteration, so the share is the only value the var has there that the
+check can speak of, and reading it in running code would read a block's
+partial. Erased code may name the share, which is how the loop's
+`ensures` describes it. Each update is checked as written on the share,
+overflow included, which is exactly what the generated C does (a local
+per iteration, combined into the block's partial at the end of the
+iteration). `min` and `max` are spelled as calls but are the
+reduction's own operators (std/order's definition, `b` unless `b < a`):
+otherwise their meaning would hang on an import, and the checker could
+not use it. `*` on ints is left out, since no per-iteration bound makes
+an arbitrary grouping of a product safe without bounding the product
+itself.
+
+Overflow of an int `+` must be ruled out for every grouping, not just
+the sequential one. A partial sum over m of the n shares is m times
+their average, so if n * c and s0 + n * c fit for every share c, every
+partial sum (m/n of a point of the same interval, which contains 0) and
+s0 plus all of them fit by convexity. That is one per-iteration proof,
+with no bounds the user has to name. What is known afterwards needs
+bounds, though: a sum of n unknown values is no first-order fact. The
+loop's `ensures` conjuncts `L <= s`, `s <= H` over loop-invariant terms
+give `s0 + n * L <= s <= s0 + n * H`; finding such bounds by search was
+rejected as slow and loose. For the operators whose result is
+first-order in the shares (`min`, `max`, `&&`, `||`), the shares become
+an array of fresh values that the `ensures` constrain for every
+iteration, and the result is stated exactly in terms of it. Floats get
+nothing: IEEE comparisons make even "the minimum is at most every share"
+false with a NaN, and `==` cannot state that an empty loop keeps the
+value.
 
 ## Loops
 

@@ -1,0 +1,12 @@
+// expect: assertion may not hold
+// Each share is 0 or 1, so the count is at most n: not less than n.
+fn f(a: &arr(int, n)) requires 0 < n && n <= 1000 {
+  var c = 0;
+  parallel for i in 0..n reduce c with + ensures 0 <= c && c <= 1 {
+    if a[i] > 0 {
+      c += 1;
+    }
+  }
+  assert c <= n;
+  assert c < n;
+}

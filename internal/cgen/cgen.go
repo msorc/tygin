@@ -1187,6 +1187,12 @@ func (g *gen) stmt(b *strings.Builder, s syntax.Stmt) {
 		if s.Ghost {
 			return // erased
 		}
+		if s.Reduce != "" { // 's = max(s, e)' of a parallel loop's reduction (parallel.go)
+			v, x := g.lookup(s.Name), s.Val.(*syntax.CallE).Args[1]
+			g.counter++
+			fmt.Fprintf(b, "{ __typeof__(%s) e_%d = %s; %s = %s; } ", v, g.counter, g.expr(x), v, combine(s.Reduce, v, fmt.Sprintf("e_%d", g.counter)))
+			return
+		}
 		fmt.Fprintf(b, "%s = %s; ", g.lookup(s.Name), g.expr(s.Val))
 	case *syntax.WhileS:
 		g.counter++

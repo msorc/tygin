@@ -253,7 +253,9 @@ func walkRun(e syntax.Expr, f func(pos diag.Pos, what string, call *syntax.CallE
 					go1(s.Val)
 				}
 			case *syntax.AssignS:
-				if !s.Ghost {
+				if c, ok := s.Val.(*syntax.CallE); ok && s.Reduce != "" {
+					go1(c.Args[1]) // 's = max(s, e)': no call (reduce.go)
+				} else if !s.Ghost {
 					go1(s.Val)
 				}
 			case *syntax.LetTupS:

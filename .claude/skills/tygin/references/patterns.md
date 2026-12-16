@@ -1025,8 +1025,9 @@ and keep code that reasons about matrix entries in small functions.
 ## Parallel loops over shared arrays
 
 `owns` names what an iteration may touch; the parts are proved disjoint.
-`ensures` is per iteration and holds for all of them afterwards. Sums go
-through one element per block.
+`ensures` is per iteration and holds for all of them afterwards. A sum,
+count, minimum or maximum is a `reduce` clause; anything else goes
+through one element per row or block.
 
 ```tygin
 // Fills an image row by row and sums it by blocks, on every core.
@@ -1057,9 +1058,30 @@ fn row_sums(img: &arr(int, n), w: int, sums: &arr(int, h))
   }
 }
 
+// A reduction: in the body 'bright' is this row's share (from 0), which
+// the 'ensures' bounds; after the loop the count is at most h * w.
+fn count_bright(img: &arr(int, n), w: int, h: int) -> (c: int)
+  requires 0 < w && w <= 10_000 && 0 <= h && h <= 10_000 && n == w * h
+  ensures 0 <= c && c <= h * w
+{
+  var bright = 0;
+  parallel for y in 0..h reduce bright with +
+    ensures 0 <= bright && bright <= w
+  {
+    for x in 0..w invariant 0 <= bright && bright <= x {
+      assert y * w + x < (y + 1) * w && (y + 1) * w <= h * w;
+      if img[y * w + x] > 200 {
+        bright += 1;
+      }
+    }
+  }
+  bright
+}
+
 fn main() {
   let img = arr_new(640 * 480, 0);
   fill(img, 640, 480);
+  println(count_bright(img, 640, 480));
   let sums = arr_new(480, 0);
   row_sums(img, 640, sums);
   var total = 0;

@@ -284,7 +284,12 @@ error: array index may be out of bounds
 | `two iterations may own the same cell: 'owns ...'` | The counterexample shows two iterations that collide. Own a smaller part, or state in `requires` why the parts differ (a table that only grows, indices without duplicates); for `y * w` ranges bound `w` from below |
 | `this element of 'a' may belong to another iteration` | Reads count too: to read neighbours write into a second array; for a range, help with `assert y * w + x < (y + 1) * w;` |
 | `'a' cannot be used as a whole here: other iterations are writing their parts of 'a'` | Use only `a[..]` inside the part and `len(a)`; do the call before or after the loop, or write into a second array |
-| `'s' is shared by the iterations of a parallel loop, so none may change it` | An array needs `owns`; a sum needs an element per iteration, added up after the loop |
+| `'s' is shared by the iterations of a parallel loop, so none may change it` | An array needs `owns`; a sum, count, min or max needs `reduce s with +` (`min`, `max`, ...) in the loop header |
+| `the body cannot read 's': it is the reduction of this parallel loop` | In the body `s` is only the iteration's share: update it as `s = s + e` / `s += e` / `s = max(s, e)` with an `e` without `s`; read it after the loop (asserts and the loop's `ensures` may name the share) |
+| `'s' is the reduction of this parallel loop ('reduce s with max'), so it may only be updated as 's = max(s, e)'` | Write the update in that form; for another operator change the clause |
+| `'reduce s with *' does not work on int` | The note lists the operators of the type: ints `+ min max & \| ^`, floats `+ * min max`, bools `&& \|\|`; multiply ints in an ordinary loop |
+| `the sum in 's' may overflow int64` | Every grouping of the shares must fit: bound the inputs and the count with `requires` (`n * share` and `s + n * share` must fit), or the share with the loop's `ensures` |
+| `'s' is a u8, but a reduction holds a plain int` | Declare `var s: int = ...` |
 | `an iteration may not do what the parallel loop 'ensures'` | Only the iteration's own part is known; `old(a)` is `a` when the loop started |
 | `a parallel loop may only compute, but it calls 'f', which ...` | Move printing, I/O, clocks, random numbers and calls of function values out of the loop; end an `extern fn` that is pure and thread-safe with `parallel` |
 | `a parallel loop cannot own this array: the invariant of 't' speaks of the contents of 'r.xs'` | Fill a plain array in parallel and build the record from it |

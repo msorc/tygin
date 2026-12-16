@@ -1,0 +1,11 @@
+// expect: a parallel loop cannot stand directly inside another one
+fn f(a: &arr(int, n)) -> int {
+  var s = 0;
+  parallel for i in 0..n reduce s with max {
+    s = max(s, a[i]);
+    parallel for j in 0..n reduce s with max {
+      s = max(s, a[j]);
+    }
+  }
+  s
+}

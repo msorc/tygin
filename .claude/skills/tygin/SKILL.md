@@ -256,8 +256,15 @@ and `parse_int(t)`, or parse bytes until `read_byte()` is `-1`
   (`img[y * w..(y + 1) * w]`, `r.xs[i]`, whole rows `g[y]`), proved in
   bounds and disjoint between iterations; each iteration may read and
   write only its own part of those arrays (not `a[i - 1]`, not `f(a)`,
-  only `len(a)`), everything else outside is read-only (no `s = s + ..`:
-  write `part[b]` per block, sum afterwards). No `invariant`, `break`,
+  only `len(a)`), everything else outside is read-only except a
+  reduction: `parallel for i in 0..n reduce s with + ensures 0 <= s &&
+  s <= 1 { if p(a[i]) { s += 1; } }` (ops `+ * min max & | ^ && ||`;
+  `s = max(s, e)` needs no import). In the body (and its `ensures`) `s`
+  is the iteration's share from the identity, updated only as `s = s op
+  e`, never read; int `+` proves `n * share` and `s + n * share` fit;
+  afterwards `ensures` bounds on the share bound the sum (`0 <= s <= n`
+  here), min/max/&&/|| are exact, a float sum is only a float (the same
+  bits with any thread count, not the sequential loop's rounding). No `invariant`, `break`,
   `?`, `rev`, `step`, printing, I/O, clocks, random, tasks, closures, fn
   values or `dyn` in the body or its callees; extern fns only if declared
   `parallel`. `old(a)` there is `a` at the loop's start; after the loop

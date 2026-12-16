@@ -1,0 +1,7 @@
+// expect: 's' is reduced twice
+fn f(a: &arr(int, n)) {
+  var s = 0;
+  parallel for i in 0..n reduce s with max, s with min {
+    s = max(s, a[i]);
+  }
+}

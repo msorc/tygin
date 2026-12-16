@@ -52,6 +52,9 @@ type parCtx struct {
 	// or to its length: not a use of the whole.
 	ok   map[syntax.Expr]bool
 	caps map[*binding]bool
+	// reds are the reductions (reduce.go), by var and in clause order.
+	reds    map[*binding]*redVar
+	redList []*redVar
 }
 
 // ownedPart is one a[e] or a[l..h] of an 'owns' clause.
@@ -108,9 +111,9 @@ func (fs *fstate) parallelFor(s *syntax.ForS) {
 	case fs.clo != nil:
 		throw(diag.Errorf(s.Pos, "a closure cannot hold a parallel loop").
 			Note("put the loop in a function and call it from the closure"))
-	case len(s.Par.Owns) == 0:
-		throw(diag.Errorf(s.Pos, "a parallel loop needs 'owns': the part of an array each iteration writes").
-			Note("as in 'parallel for i in 0..n owns out[i] { out[i] = f(a[i]); }'; nothing else that is outside the loop can be changed in it"))
+	case len(s.Par.Owns) == 0 && len(s.Par.Reduce) == 0:
+		throw(diag.Errorf(s.Pos, "a parallel loop needs 'owns' or 'reduce': the part of an array each iteration writes, or a var it adds to").
+			Note("as in 'parallel for i in 0..n owns out[i] { out[i] = f(a[i]); }' or 'parallel for i in 0..n reduce s with + { s += a[i]; }'; nothing else that is outside the loop can be changed in it"))
 	}
 	if s.Iter != nil && fs.forIn(s) {
 		return // a list: forList has reported it
@@ -128,6 +131,7 @@ func (fs *fstate) parallelFor(s *syntax.ForS) {
 		par.outer[sc.b] = true
 		par.pre[sc.b] = sc.b.ty
 	}
+	fs.reductions(par) // reduce.go
 	outer, mark, start, dead, loop := fs.scope, len(fs.hyps), copyConsumed(fs.consumed), fs.dead, fs.loop
 	views := map[*binding]bool{}
 	leave := func() {
@@ -188,6 +192,7 @@ func (fs *fstate) parallelFor(s *syntax.ForS) {
 		}
 	}
 	fs.par = par
+	fs.startShares(par)
 	ensures := trackedClauses(inInstanceOf(fs.sig.Decl), s.Par.Ensures, func(e syntax.Expr) { fs.clauseTerm(e) })
 	wrote := len(fs.wrote)
 	l := &loopCtx{start: start, scope: fs.scope, mark: len(fs.hyps), par: true}
@@ -204,6 +209,14 @@ func (fs *fstate) parallelFor(s *syntax.ForS) {
 			fs.prove(fs.clauseTerm(e), e.Info().Pos, "an iteration may not do what the parallel loop 'ensures'",
 				"it must hold at the end of every iteration"+at,
 				"an iteration knows only its own part of an owned array; old(a) is a when the loop started")
+		}
+		if len(par.redList) > 0 {
+			mark := len(fs.hyps)
+			for _, e := range ensures {
+				fs.assume(fs.clauseTerm(e))
+			}
+			fs.reduceEnd(par, lo, hi)
+			fs.hyps = fs.hyps[:mark]
 		}
 	}
 	fs.loop = l
@@ -260,13 +273,15 @@ func (fs *fstate) parallelFor(s *syntax.ForS) {
 			return static.And(out...)
 		})
 	}
-	if len(ensures) > 0 {
+	if len(ensures) > 0 || len(par.redList) > 0 {
 		fs.par = par // for old(a)
 		q := &static.Var{ID: boundID(), Display: s.Var, S: static.SInt}
 		ctr.ty = TyInt{Idx: q}
+		shares := fs.shareArrays(par, q) // reduce.go: s is iteration q's share
 		for _, e := range ensures {
 			fs.assume(&static.Quant{All: true, Vars: []*static.Var{q}, Body: static.Implies(in(q), fs.clauseTerm(e))})
 		}
+		fs.reduceAfter(par, shares, lo, hi)
 	}
 }
 
@@ -580,7 +595,7 @@ func (par *parCtx) partsOf(b *binding, path string) []*ownedPart {
 // records what the loop's C function captures, and rejects an owned
 // array used as a whole.
 func (fs *fstate) parUse(e *syntax.VarE, b *binding) {
-	if !fs.running() || !fs.par.outer[b] {
+	if !fs.running() || !fs.par.outer[b] || fs.reduceUse(e, b) {
 		return
 	}
 	fs.parCapture(b)
@@ -590,7 +605,7 @@ func (fs *fstate) parUse(e *syntax.VarE, b *binding) {
 }
 
 func (fs *fstate) parCapture(b *binding) {
-	if !fs.running() || !fs.par.outer[b] || fs.par.caps[b] || b.ghost || hasErr(b.ty) {
+	if !fs.running() || !fs.par.outer[b] || fs.par.caps[b] || fs.par.reds[b] != nil || b.ghost || hasErr(b.ty) {
 		return
 	}
 	fs.par.caps[b] = true
@@ -728,7 +743,7 @@ func (fs *fstate) parAssign(b *binding, pos diag.Pos) {
 		return // what cannot be assigned at all has its own error
 	}
 	throw(diag.Errorf(pos, "'%s' is shared by the iterations of a parallel loop, so none may change it", b.name).
-		Note("for a sum or a count, let each iteration write its own element of an array and add them up in an ordinary loop after it"))
+		Note("for a sum, a count, a minimum or a maximum, name it in the loop: 'reduce %s with +' (or min, max, ...)", b.name))
 }
 
 // oldSym is what 'old(a)' means in a parallel loop: a as it was when
