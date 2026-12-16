@@ -370,6 +370,14 @@ you will need (`mset_has`, `mset_ext`, ...) and the same machinery for
 `bool` arrays (`trues`, `bperm`, `swap_bool`); see
 [Specifications](../language/specs.md#multisets-and-permutations).
 
+To sort in a real program, call `sort(a)` from `std/order`: a heapsort,
+O(n log n), for any `Ord + Copy` element type, whose contract says the
+same as the one above: `ensures perm_of(a, old(a), n)` (`std/perm`'s
+permutation, for any element type) and `in_order(a, n)` (for floats,
+when there is no NaN). Selection sort is here because its proof fits in
+a page; see [Bounds](../language/generics.md#bounds) and
+[examples/sort_search.tgn](../../examples/sort_search.tgn).
+
 ## Keeping proofs fast
 
 Every quantifier you write is a pattern the solver must decide when to

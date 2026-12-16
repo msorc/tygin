@@ -333,6 +333,18 @@ written: true
   bytes before you close. Since files are linear, every file is closed
   on every path, so nothing written is lost when the program ends
   normally.
+- **Other opens.** Besides `open_read` and `open_write`,
+  `open_append(path)` writes at the end (a log several processes share),
+  `open_update(path)` reads and writes a file in place, and
+  `open_new(path)` creates a file that must not exist yet (of two
+  racing programs exactly one gets it). All give the same `opened`
+  ([Appending, updating and new files](../language/text-and-files.md#appending-updating-and-new-files)).
+- **Permissions and locks.** `file_perms(path)` gives the mode, owner
+  and group, `chmod(path, 0o644)` sets the mode, and
+  `lock_file(f, exclusive)`, `try_lock_file` and `unlock_file` take
+  `flock` locks on an open file
+  ([Permissions](../language/text-and-files.md#permissions-and-owner),
+  [File locks](../language/text-and-files.md#file-locks)).
 - **Directories.** `make_dir(path)` and `remove_dir(path)` return
   `bool`. `list_dir(path)` gives `ListFailed(code)` or `Listed(names)`,
   where `names` is an `entries(n)`: a linear list of owned texts
@@ -453,6 +465,64 @@ same time.)
   buffering); build the message with `f"..."` and send it in one call.
 - `read_text(c, max)` reads whatever has arrived, as `Data(t)` with
   `1 <= len(t) <= max` known, or `Closed`.
+
+The same `conn` and `listener` come from other kinds of socket, so
+everything above works on them unchanged: `listen_unix(path)` and
+`connect_unix(path)` for a Unix domain socket named by a path, and
+`connect_tls(host, port)` and `listen_tls(host, port, cert, key)` for
+TLS through the system's OpenSSL (`connect_tls_with` and
+`listen_tls_with` add a CA file, client certificates and ALPN).
+`set_nodelay(c, on)` and `set_keepalive(c, on)` set TCP options; UDP
+has its own `udp` handle. See [Networking](../language/network.md).
+
+## Running other programs
+
+`spawn_process(argv, stdin, stdout, stderr)` starts a program; each
+stream is `Inherit`, `Discard` or `Piped`, and a piped one comes back as
+an ordinary `file`. The child is a linear `process`, so it must be
+waited for exactly once with `wait_process`, which gives its exit
+status:
+
+```tygin
+fn main() {
+  let argv = arr_new(3, "sh");
+  argv[1] = "-c";
+  argv[2] = "echo hello; exit 3";
+  match spawn_process(argv, Discard, Piped, Inherit) {
+    SpawnFailed(code) => println(f"cannot run sh ({code})"),
+    Spawned(p, i, o, e) => {
+      free(i);
+      free(e);
+      match o {
+        PipeEnd(f) => {
+          match read_line_from(f) {
+            Eof => println("no output"),
+            Line(t) => {
+              println(f"sh said '{t}'");
+              free(t);
+            }
+          }
+          close_file(f);
+        }
+      }
+      println(wait_process(p));
+    }
+  }
+  free(argv);
+}
+```
+
+```text
+sh said 'hello'
+3
+```
+
+The indices of `Spawned` say which streams were piped, so the match on
+`o` needs only the `PipeEnd` arm, and `free(i)` drops the stdin that
+was not. `kill_process(p, SigTerm)` sends a signal, and
+`watch_signals(SigTerm, SigInt)` turns signals sent *to this program*
+into messages ([chapter 14](14-concurrency.md)). See
+[Child processes and signals](../language/processes.md).
 
 ## When it goes wrong
 

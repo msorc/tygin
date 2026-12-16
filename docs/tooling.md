@@ -9,7 +9,7 @@ their variants, `impl` blocks), either sharing the importer's names or,
 with `as`, behind a prefix ([qualified imports](#qualified-imports)):
 
 ```tygin
-import "lib/ints"          // lib/ints.tgn, next to this file
+import "lib/ints"        // lib/ints.tgn, next to this file
 import "lib/arrays.tgn"  // the extension is optional
 ```
 
@@ -48,17 +48,21 @@ library: `import "std/vec"`, `import "std/hashmap" as hm`. It works
 from any file in any directory, because the library (the `.tgn` files of
 the repository's [std/](../std) directory) is embedded in the `tygin`
 binary. The modules are `vec`, `map`, `set`, `deque`, `hashmap`, `hash`,
-`slotmap`, `order` and `mset`
-([collections](language/collections.md)), `time` and `tz`, `utf8`,
-`json`, `bytes` and `files`
-([texts and files](language/text-and-files.md)), and `vec2`, `vec3`, `mat3`, `mat4`, `quat`, `geom`, `bvh` and `grid3`
-with their `f32` twins (`vec2f`, ...; [geometry](language/geometry.md)). Diagnostics
+`slotmap` and `order` ([collections](language/collections.md)), `iter`
+([iterators](language/iterators.md)), `default`
+([traits](language/traits.md#static-methods)), `mset` and `perm`
+([specifications](language/specs.md)), `time` and `tz`, `utf8`, `json`,
+`bytes` and `files` ([texts and files](language/text-and-files.md)),
+`math` and `mathf` ([floats](language/floats.md)), and `vec2`, `vec3`,
+`mat3`, `mat4`, `quat`, `geom`, `bvh`, `grid3`, `predicates` and
+`predicates_float` with their `f32` twins (`vec2f`, ...;
+[geometry](language/geometry.md)). Diagnostics
 inside them name the file `std/vec.tgn`. An unknown module is an error
 that lists the available ones:
 
 ```
 error: unknown standard library module "vecs"
-  = available: deque, hash, hashmap, map, mset, order, set, vec
+  = available: bvh, bvhf, bytes, default, deque, files, geom, ... vec3, vec3f
 ```
 
 `TYGIN_STD=/path/to/dir` replaces the embedded library by a directory of
@@ -238,11 +242,11 @@ It supports:
   point. In
 
   ```tygin
-  fn f(a: &arr(int, n), k: nat) -> int requires k < n {
-    let j = k + 1;
-    a[k] + j
-  }
-  ```
+fn f(a: &arr(int, n), k: nat) -> int requires k < n {
+  let j = k + 1;
+  a[k] + j
+}
+```
 
   hovering over `j` shows `j: int(j)`, known here: `j == k + 1`, `k >= 0`, `k < n`.
 

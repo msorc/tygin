@@ -37,6 +37,39 @@ fn main() {
   gave it (an `ite` over the conditions).
 - The right side of `&&` and `||` may not assign.
 
+### Compound assignment
+
+`x op= e;` with `op` one of `+ - * / % & | ^ << >> >>>` is sugar for
+`x = x op e;`, on a `var`, an array element or a field:
+
+```tygin
+fn main() {
+  var s = 0;
+  let a = arr_new(4, 1);
+  for i in 0..4
+    invariant s == 2 * i
+    invariant forall k :: i <= k && k < 4 ==> a[k] == 1
+  {
+    s += 2;
+    a[i] += i;
+  }
+  s -= 1;
+  var m = 0xf0;
+  m &= 0x3c;
+  m <<= 1;
+  println(s);
+  println(a[3]);
+  println(m);
+  free(a);
+}
+```
+
+The same proofs and overflow checks apply as for `x op e` (a divisor is
+proved `!= 0`, a shift amount in `0..63`). The place is read twice, so
+an index or field path with a call in it (`a[f(i)] += 1;`) is an error:
+bind `let k = f(i);` first. More in
+[examples/compound_assign.tgn](../../examples/compound_assign.tgn).
+
 ## `while`
 
 ```tygin
@@ -309,8 +342,10 @@ for i in 0..len(a) [rev] [step k] invariant I { let x = a[i]; body }
 with `len(a)` evaluated once. With `for x in a` the index is hidden
 (invariants cannot name it; use `for i, x in a` for that). So:
 
-- `a` is a variable or a field path (`for m in s.marks`), an int, bool,
-  str, enum or float array, or a text (`x` is then a byte). A computed
+- `a` is a variable or a field path (`for m in s.marks`), an array of
+  copyable elements (ints of any width, bool, str, float, f32, enum,
+  extern struct, copyable tuple, `fn` value), or a text (`x` is then a
+  byte). A computed
   value is an error ("walks an array, a list or an iterator named by a
   variable or a field, not a computed value": bind it, loop, free it); so are arrays of
   linear enums ("cannot copy the elements of this array"; walk the

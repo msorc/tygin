@@ -71,10 +71,10 @@ fn show_max[T: Ord + Show](a: T, b: T) {
 
 fn main() {
   let m = max(3, 9);
-  assert m == 9; // indices still flow through T
+  assert m == 9;  // indices still flow through T
   show_max(High, Mid);
   show_max(2.5, 1.5);
-  show_max(text_of("pear"), text_of("apple")); // texts are Ord too
+  show_max(text_of("pear"), text_of("apple"));  // texts are Ord too
   let xs = arr_new(4, 1);
   println(count(xs, 1));
   free(xs);
@@ -91,9 +91,9 @@ methods (`hash(x)` for `T: Hash`):
 
 | Bound | Allows | Satisfied by |
 |---|---|---|
-| `Eq` | `==`, `!=` | int, nat, float, bool, simple enums, texts, and records and enums whose fields all have `Eq` |
-| `Ord` | `<`, `<=`, `>`, `>=`, and `==` (Ord implies Eq) | int, nat, float, simple enums (by declaration order), texts (by bytes), records whose fields all have `Ord` (field by field) |
-| `Show` | `print`, `println` | int, nat, float, bool, str, simple enums, texts, and records and enums whose fields all have `Show` |
+| `Eq` | `==`, `!=` | int, nat, float, bool, simple enums, texts, and records, enums and tuples whose parts all have `Eq` |
+| `Ord` | `<`, `<=`, `>`, `>=`, and `==` (Ord implies Eq) | int, nat, float, simple enums (by declaration order), texts (by bytes), records and tuples whose parts all have `Ord` (part by part) |
+| `Show` | `print`, `println` | int, nat, float, bool, str, simple enums, texts, and records, enums and tuples whose parts all have `Show` |
 | `Copy` | using a value more than once, or not at all | int, nat, float, bool, str, unit, enums that are not linear |
 
 A *simple enum* is one without payloads or indices, like `Level` above.
@@ -393,7 +393,8 @@ at another is dropped at the scalar, so a generic may state
   an array written without its length, `arr(int)`, or a tuple of those,
   `vec[(int, bool)]`, `map[int, (text, int)]` (records, texts and
   arrays stay linear: each value of `T` is then used exactly once, and
-  the bounds `Copy`, `Eq`, `Ord` and `Show` reject them). With `T =
+  `Copy` rejects them; texts and records still have `Eq`, `Ord` and
+  `Show` as in the table above, arrays have none of the four). With `T =
   arr(int)` a parameter `x: T` is an array of any length; a body that
   puts a `T` where an array element goes (`arr(T, n)`) gets an array
   of arrays (rows, see [Arrays](arrays.md#arrays-of-arrays)); one whose
@@ -460,8 +461,9 @@ Declaring your own, as above, replaces the built-in one.
   contents stated like an int's: `vec_push` puts `x` at `v.data[n]`). An
   instance whose payload or field holds something linear is linear itself:
   `option[list]`, `option[text]`, `option[arr(int)]`, `result[order, str]`
-  and every generic record are used exactly once, `free`d with everything
-  they hold, and have none of `Copy`, `Eq`, `Ord`, `Show`. A type
+  and every generic record are used exactly once and `free`d with everything
+  they hold; they are not `Copy`, but have `Eq`, `Ord` and `Show` when
+  what they hold does (`option[text]` is `Eq`). A type
   parameter used as an array element (`items: arr(T, n)`) takes any
   element type, records, texts and arrays included (`vec[order]`,
   `vec[text]`, `vec[arr(int)]`), and a body that copies such an element

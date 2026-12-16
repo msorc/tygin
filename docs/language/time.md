@@ -53,7 +53,7 @@ fn main() {
   free(t);
   free(d);
   let now = wall_time_s();
-  if 0 <= now && now < 253402300800 {   // a clock reading is unchecked input
+  if 0 <= now && now < 253402300800 {  // a clock reading is unchecked input
     let n = date_from_unix(now);
     free(n);
   }
@@ -77,16 +77,16 @@ not tracked; the numeric round trips are theorems.
 import "std/time"
 
 fn main() {
-  let d = date_from_unix_at(1796983200, 180);   // 13:00 at +03:00
+  let d = date_from_unix_at(1796983200, 180);  // 13:00 at +03:00
   let s = date_format_at(d, 180);
-  println(s);                                    // 2026-12-11T13:00:00+03:00
+  println(s);  // 2026-12-11T13:00:00+03:00
   match time_parse_unix(s) {
-    Ok(u) => println(u),                         // 1796983200
+    Ok(u) => println(u),  // 1796983200
     Err(e) => println("bad"),
   }
   free(s);
   free(d);
-  let old = date_from_unix(-1);                  // 1969-12-31T23:59:59Z
+  let old = date_from_unix(-1);  // 1969-12-31T23:59:59Z
   free(old);
 }
 ```
@@ -177,10 +177,10 @@ fn main() {
   match tz_load(name) {
     Err(e) => println("no such zone (is the tz database installed?)"),
     Ok(z) => {
-      let t = 1782864000;   // 2026-07-01T00:00:00Z
+      let t = 1782864000;  // 2026-07-01T00:00:00Z
       let off = tz_offset(z, t);
       let d = date_in_zone(z, t);
-      println(f"{off} seconds from UTC, local hour {d.hour}");   // 7200, 2
+      println(f"{off} seconds from UTC, local hour {d.hour}");  // 7200, 2
       free(d);
       free(z);
     }
@@ -207,9 +207,9 @@ fn main() {
             match instant_in_zone(z, d) {
               Unique(t) => println(t),
               Ambiguous(first, second) => {
-                println(f"{first} or {second}");   // 1792888200 (CEST) or 1792891800 (CET)
+                println(f"{first} or {second}");  // 1792888200 (CEST) or 1792891800 (CET)
                 let a = tz_abbrev(z, 1792888200);
-                println(a);                          // CEST
+                println(a);  // CEST
                 free(a);
               }
               Skipped(before, after) => println(after),

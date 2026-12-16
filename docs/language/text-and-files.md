@@ -559,7 +559,7 @@ fn main() {
     Info(size, kind, mtime) => match kind {
       Directory => println("a directory"),
       _ => println("something else"),
-    },
+    }
   }
   println(file_exists("/no/such/path"));
 }

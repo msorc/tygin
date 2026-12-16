@@ -93,7 +93,10 @@ Things to notice:
   x && x < 10.0` it knows `0 <= to_int(x) && to_int(x) < 10`, so a
   bounded float can pick an array slot.
 - Division by `0.0` is allowed: IEEE gives an infinity or NaN, so there
-  is nothing to prove. `mean` still `requires n > 0`, because an
+  is nothing to prove. `inf()` and `nan()` name those values (`-inf()`
+  for -infinity); the checker knows them exactly, so `inf() > 1.0e308`
+  and `is_nan(inf() - inf())` are proved
+  ([examples/float_specials.tgn](../../examples/float_specials.tgn)). `mean` still `requires n > 0`, because an
   average of nothing is a bug, not a NaN we want to print.
 - In `argmax`, nothing is known about the elements, so nothing is known
   about `a[i] > a[best]`. That does not matter: whichever branch runs,
@@ -103,8 +106,9 @@ Things to notice:
   same double (hence `0.30000000000000004`), and integral values get a
   `.0`. In an f-string, `{m:.2}` fixes the number of decimals and
   `{x:8}` pads to a width.
-- `parse_float(t)` reads a float from a text and gives `IsFloat(v)` or
-  `NotFloat`; `float_to_text(x)` is the reverse.
+- `parse_float(t)` reads a float from a text (also hex such as
+  `0x1.8p1`, `inf` and `nan`) and gives `IsFloat(v)` or `NotFloat`;
+  `float_to_text(x)` is the reverse.
 
 `x % y` on floats is C's `fmod`: the remainder with the sign of `x`
 (`-7.5 % 2.0` is `-1.5`), NaN for an infinite `x` or a zero `y`, so
@@ -201,14 +205,16 @@ and `var m: int = d[0];` makes it an ordinary int.
 
 ## Bits
 
-`& | ^ ~ << >>` work on ints, with hex and binary literals for masks.
+`& | ^ ~ << >> >>>` work on ints, with hex and binary literals for
+masks, and each has a compound form (`flags |= 1 << k;`).
 They bind tighter than comparisons and looser than arithmetic, so
 `x & 1 == 0` means `(x & 1) == 0`:
 
 ```tygin
 // Bit k of 'flags' says whether option k is on.
 fn set(flags: int, k: int) -> int requires 0 <= k && k < 8 = flags | 1 << k
-fn is_set(flags: int, k: int) -> bool requires 0 <= k && k < 8 = flags >> k & 1 == 1
+fn is_set(flags: int, k: int) -> bool requires 0 <= k && k < 8 =
+  flags >> k & 1 == 1
 
 // The checker knows x & 0xff exactly: it is wrap_u8(x).
 fn low(x: int) -> u8 = x & 0xff
@@ -231,7 +237,9 @@ true
 A shift amount must be proved to be in `0..63` (C leaves other shifts
 undefined), `x >> k` rounds down (`-7 >> 1` is `-4`), and `x & m` with a
 mask `m` that is a variable is known to be in `0..m` when `m >= 0`,
-which is what indexing a table with `h & (n - 1)` needs.
+which is what indexing a table with `h & (n - 1)` needs. `x >>> k` is a
+logical shift: zeros come in from the left, so `-1 >>> 60` is 15 (on a
+`u64` it is the same as `>>`).
 
 ## Overflow checking
 

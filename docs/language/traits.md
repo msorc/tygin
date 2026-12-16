@@ -31,17 +31,19 @@ impl Shape for rect {
 }
 
 impl Shape for Tile {
-  fn area(t: &Tile) -> int ensures result > 0 = match t { Square => 4, Triangle => 2 }
+  fn area(t: &Tile) -> int ensures result > 0 =
+    match t { Square => 4, Triangle => 2 }
   fn sides(t: &Tile) -> int = match t { Square => 4, Triangle => 3 }
 }
 
 // Knows only the trait's contract, and that is enough for its 'ensures'.
-fn total_area[T: Shape](a: &T, b: &T) -> int ensures result >= 0 = area(a) + area(b)
+fn total_area[T: Shape](a: &T, b: &T) -> int ensures result >= 0 =
+  area(a) + area(b)
 
 fn main() {
   let r = rect_new(3, 4);
   let a = area(r);
-  assert a == 12;  // rect's own 'ensures' is known here
+  assert a == 12;             // rect's own 'ensures' is known here
   println(total_area(r, r));  // 24
   free(r);
   println(total_area(Square, Triangle));  // 6
@@ -618,7 +620,8 @@ written with arguments:
 ```tygin
 enum ranked[T: Ord] { Unranked, Ranked(top: T) }
 
-fn best[T: Ord + Copy](a: T, b: T) -> ranked[T] = if a < b { Ranked(b) } else { Ranked(a) }
+fn best[T: Ord + Copy](a: T, b: T) -> ranked[T] =
+  if a < b { Ranked(b) } else { Ranked(a) }
 
 fn main() {
   match best(3, 7) {

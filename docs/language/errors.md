@@ -38,7 +38,7 @@ fn number(t: &text(n)) -> result[int, parse_error] {
   } else {
     match parse_int(t) {
       NotInt => Err(NotANumber),
-      IsInt(v) => if v > 1000 { Err(TooBig(v)) } else { Ok(v) }
+      IsInt(v) => if v > 1000 { Err(TooBig(v)) } else { Ok(v) },
     }
   }
 }

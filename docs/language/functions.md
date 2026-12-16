@@ -1,5 +1,12 @@
 # Function values
 
+Examples: [closures.tgn](../../examples/closures.tgn),
+[closure_kinds.tgn](../../examples/closure_kinds.tgn) (`fn`, `own fn`
+and `once fn`, captured tuples),
+[linear_closures.tgn](../../examples/linear_closures.tgn) and
+[closure_state.tgn](../../examples/closure_state.tgn) (state between
+calls).
+
 ```tygin
 overflow off
 
@@ -81,13 +88,13 @@ named:
   only fits a type that requires at least as much:
 
   ```tygin
-  fn half(x: nat) -> int = x / 2
+fn half(x: nat) -> int = x / 2
 
-  fn main() {
-    let f: fn(nat) -> int = half;  // fine
-    println(f(8));
-  }
-  ```
+fn main() {
+  let f: fn(nat) -> int = half;  // fine
+  println(f(8));
+}
+```
 
   `let f: fn(int) -> int = half;` is rejected with "'half' cannot be used
   as a value of type fn(int) -> int: its precondition may not hold", and
@@ -99,22 +106,22 @@ named:
   type's `ensures` is what a caller learns:
 
   ```tygin
-  fn grow(x: int) -> (r: int) ensures r > x = x + 1
+fn grow(x: int) -> (r: int) ensures r > x = x + 1
 
-  fn climb(step: fn(x: int) -> (r: int) ensures r > x, start: int, times: nat) -> (r: int)
-    ensures r >= start
-  {
-    var v = start;
-    for i in 0..times invariant v >= start {
-      v = step(v);
-    }
-    v
+fn climb(step: fn(x: int) -> (r: int) ensures r > x, start: int, times: nat) -> (r: int)
+  ensures r >= start
+{
+  var v = start;
+  for i in 0..times invariant v >= start {
+    v = step(v);
   }
+  v
+}
 
-  fn main() {
-    println(climb(grow, 0, 3));
-  }
-  ```
+fn main() {
+  println(climb(grow, 0, 3));
+}
+```
 
   `climb(fn_without_ensures, ...)` is rejected: "the type's 'ensures' may
   not hold". A value of a type without `ensures` promises nothing about
@@ -128,21 +135,22 @@ overflow off
 
 fn apply(f: fn(int) -> int, x: int) -> int = f(x)
 
-fn climb(step: fn(x: int) -> (r: int) ensures r > x, start: int) -> (r: int) ensures r > start =
-  step(start)
+fn climb(step: fn(x: int) -> (r: int) ensures r > x, start: int) -> (r: int)
+  ensures r > start
+= step(start)
 
 fn adder(k: int) -> fn(int) -> int = |x| x + k
 
 fn main() {
   let k = 10;
-  let add = |x: int| x + k;    // add: fn(int) -> int
-  println(add(5));             // 15
+  let add = |x: int| x + k;      // add: fn(int) -> int
+  println(add(5));               // 15
   println(apply(|x| x * k, 3));  // 30: x's type comes from fn(int) -> int
   println(climb(|x| x + k, 1));  // 11: proves x + k > x, since k == 10
   let add5 = adder(5);
-  println(add5(1));            // 6
+  println(add5(1));  // 6
   let ratio = |d: int| -> int requires d != 0 { 100 / d };
-  println(ratio(4));           // 25
+  println(ratio(4));  // 25
   let answer = || 42;
   println(answer());
 }
@@ -208,8 +216,9 @@ closure, so it needs the closure's result type written as `result[T,
 E]` or `option[T]` (`|x: int| -> result[int, E] { let y = f(x)?; Ok(y)
 }`), and works in the closure's loops and statement branches too (a
 `once fn` must not own anything still alive there: "'t' would leak if
-this '?' returns early"); in a `checked fn` the closure's unproved index, divisor and match
-proofs become runtime checks; `break` and `continue` cannot leave the
+this '?' returns early"); in a `checked fn` the closure's unproved proofs become runtime checks
+as in the fn itself (indices, divisors, `match`, overflow, conversions,
+callee `requires`; [Gradual](gradual.md)); `break` and `continue` cannot leave the
 closure. Closures cannot appear in lemmas, asserts, contracts or spec
 fns. A recursive call inside a closure is a call of the enclosing
 function: it must shrink the function's `decreases` measure.

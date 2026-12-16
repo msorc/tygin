@@ -12,11 +12,53 @@ on a pool of worker threads, one per core, and switch only when they
 wait. A spawn is checked like the call `f(args)` (preconditions proved,
 arguments moved), plus two rules:
 
-- `f` returns nothing: results come back over channels.
+- In the statement `spawn f(args);`, `f` returns nothing: nobody waits
+  for a result. To get one back, keep the task's *join handle* (below)
+  or send it over a channel.
 - `f` takes no borrowed (`&`) parameters: a task may outlive the values
   of the code that spawned it, so it must *own* what it uses.
 
 The program ends when `main` and every task have finished.
+
+`let t = spawn f(args);` gives a `task[T]`, where `T` is `f`'s result
+type. `join(t)` waits until the task is done and gives its result,
+with `f`'s `ensures`. A handle is linear, so every task started this way
+is joined exactly once:
+
+```tygin
+// The task owns its part, frees it, and gives its count back.
+fn count_zeros(part: arr(int, n)) -> (r: int) ensures 0 <= r && r <= n {
+  var c = 0;
+  for i, x in part invariant 0 <= c && c <= i {
+    if x == 0 {
+      c += 1;
+    }
+  }
+  free(part);
+  c
+}
+
+fn main() {
+  let n = 1000000;
+  let a = arr_new(n, 0);
+  for i in 0..n {
+    a[i] = i % 7;
+  }
+  let t1 = spawn count_zeros(slice(a, 0, n / 2));  // task[int]
+  let t2 = spawn count_zeros(slice(a, n / 2, n));
+  let total = join(t1) + join(t2);  // waits, and keeps the ensures
+  assert 0 <= total && total <= n;
+  println(total);
+  free(a);
+}
+```
+
+```text
+142858
+```
+
+Each task gets an owned copy of its half (`slice`), frees it, and
+returns its count; `main` keeps `a`.
 
 ## Channels and moving data into tasks
 
@@ -284,6 +326,32 @@ Waiting tasks don't hold their worker thread: `recv`, `send`, `select`,
 `sleep_ms`, reading stdin and sockets all park the task and let the
 worker run others.
 
+### Stopping a task, and signals
+
+A task cannot be stopped from outside; it is asked to stop. Give it a
+`done` receiver and let it check between steps with
+`select { closed(done) => true, after(0) => false }`: closing the
+matching sender is the cancellation, and the task then returns and is
+joined. A long computation that never waits calls `yield_now()` now
+and then, so other tasks on its worker get to run
+([Cancellation](../language/concurrency.md#cancellation),
+[examples/cancel.tgn](../../examples/cancel.tgn)).
+
+Signals sent to the program arrive the same way:
+`watch_signals(SigTerm, SigInt)` gives a `receiver[signal]`, and a
+server's loop selects over its work and that receiver, stopping on the
+first signal:
+
+```
+select {
+  job = recv(work) => { ... }
+  s = recv(sigs) => { going = false; }
+}
+```
+
+See [Signals](../language/processes.md#signals) and
+[examples/signals.tgn](../../examples/signals.tgn).
+
 ## Parallel loops
 
 Tasks and channels suit jobs that differ, wait or talk to each other.
@@ -331,6 +399,28 @@ fn main() {
 - The result is exactly that of an ordinary `for`, floats included,
   whatever the number of threads. `TYGIN_WORKERS=1` runs it on one
   thread.
+- A sum, a count, a minimum or a maximum over the iterations is a
+  *reduction*: name the var with `reduce total with +` (or `*`, `min`,
+  `max`, `&`, `|`, `^`), and each thread adds its share:
+
+```tygin
+fn smooth(a: &arr(int, n)) -> int
+  requires n <= 1000
+{
+  var total = 0;
+  parallel for i in 1..n owns a[i] reduce total with + {
+    a[i] = a[i] / 2;
+    total += 1;
+  }
+  total
+}
+
+fn main() {
+  let a = arr_new(1000, 8);
+  println(smooth(a));
+  free(a);
+}
+```
 
 The two mistakes everyone makes first:
 
@@ -362,8 +452,11 @@ error: 'total' is shared by the iterations of a parallel loop, so none may chang
   |
 7 |     total = total + 1;
   |     ^
-  = for a sum or a count, let each iteration write its own element of an array and add them up in an ordinary loop after it
+  = for a sum, a count, a minimum or a maximum, name it in the loop: 'reduce total with +' (or min, max, ...)
 ```
+
+The first needs a second array to write into; the second, a
+`reduce total with +` in the loop header.
 
 [Parallel loops](../language/parallel.md) has the full rules, sums,
 and how the work is spread over the threads.

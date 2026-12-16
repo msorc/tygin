@@ -163,7 +163,7 @@ func (c *checker) msgOf(t syntax.TypeExpr) TyChan {
 	}
 	if n, ok := t.(*syntax.TNamed); ok && syntax.IsDyn(n.Name) {
 		throw(diag.Errorf(n.Pos, "channels cannot carry '%s' values in this version", n.Name).
-			Note("messages are int, bool, str, enums, arrays of those (arr(int)), texts, records and linear enums"))
+			Note("messages are int, bool, str, enums, arrays of those (arr(int)), texts, records, tuples, function values and linear enums"))
 	}
 	if n, ok := t.(*syntax.TNamed); ok {
 		_, isRec := c.recs.get(n.Name)
@@ -185,7 +185,7 @@ func (c *checker) msgOf(t syntax.TypeExpr) TyChan {
 		switch {
 		case isHandleName(n.Name) || n.Name == "sender" || n.Name == "receiver" || n.Name == "task" || c.externs[n.Name] != nil:
 			throw(diag.Errorf(n.Pos, "channels cannot carry %s", syntax.TypeString(n)).
-				Note("messages are int, bool, str, enums, arrays of those (arr(int)), texts, records and linear enums"))
+				Note("messages are int, bool, str, enums, arrays of those (arr(int)), texts, records, tuples, function values and linear enums"))
 		case !isEnum && c.declared[n.Name] == "":
 			errf(n.Pos, "unknown type '%s'", n.Name)
 		}
@@ -414,7 +414,7 @@ func (fs *fstate) chanBuiltin(e *syntax.CallE) Ty {
 		}
 		if msg == nil {
 			throw(diag.Errorf(e.Pos, "say what the channel carries: channel[T = int](capacity)").
-				Note("messages are int, bool, str, an enum, arrays of those (arr(int)), texts, records or linear enums"))
+				Note("messages are int, bool, str, an enum, arrays of those (arr(int)), texts, records, tuples, function values or linear enums"))
 		}
 		e.StaticArgs = nil
 		fs.arity(e, 1)

@@ -13,7 +13,7 @@ Reserved words (cannot name anything):
 `while` `for` `break` `continue` `invariant` `decreases` `requires`
 `ensures` `assert` `assume` `forall` `exists` `true` `false` `type`
 `impl` `enum` `extern` `import` `spawn` `select` `int` `nat` `bool`
-`float` `str` `unit` `arr`
+`float` `str` `arr`
 
 Contextual words, special only in their position (elsewhere they are
 ordinary names):
@@ -48,6 +48,10 @@ ordinary names):
 | `result` | in `ensures` | the function's result, when it has no name |
 | `old` | `old(a)` in `ensures` and bodies | an array's contents on entry ([Specs](language/specs.md#calls-and-olda)) |
 | `Self` | in a trait | the type an impl is for |
+| `type` (in a trait or impl) | `type Item;`, `type Item = int;` | an associated type ([Traits](language/traits.md#associated-types)) |
+| `as` (in a type) | `(T as Iter).Item` | an associated type of a named trait ([Traits](language/traits.md#associated-types)) |
+| `own`, `once` | `own fn(T) -> V`, `once fn() -> V` | linear function values ([Functions](language/functions.md#linear-closures-own-fn-and-once-fn)) |
+| `seq`, `real`, `unit` | `seq(int)`, `real` in proofs; `unit` | contents with a length, exact reals; the empty type ([Specs](language/specs.md#slices-aij-and-seqt), [Floats](language/floats.md#exact-values-real)) |
 | `after`, `closed` | `select` arms | a timeout; an endpoint at its end ([Concurrency](language/concurrency.md#select)) |
 | `return` | nowhere | not part of Tygin: the result is the last expression (the parser says so) |
 
@@ -84,7 +88,7 @@ Comments are `// ...` and `/* ... */`.
 | `arr(T, n)`, `arr(T)` | linear array of `n` elements of `T` (int, bool, float, f32, str, a fixed-width int, an enum, also a linear one, a record or `text`); without a length: any length | [Arrays](language/arrays.md) |
 | `&T` | a borrow (parameters, function types) | [Arrays](language/arrays.md#borrowing) |
 | `text(n)`, `text` | linear owned byte string of length `n` | [Texts](language/text-and-files.md) |
-| `file`, `conn`, `listener` | linear I/O handles | [Files](language/text-and-files.md#files), [Network](language/network.md) |
+| `file`, `conn`, `listener`, `udp` | linear I/O handles | [Files](language/text-and-files.md#files), [Network](language/network.md) |
 | `process` | a child process: linear, used up by `wait_process` | [Processes](language/processes.md) |
 | `sender[T]`, `receiver[T]` | linear channel endpoints | [Concurrency](language/concurrency.md) |
 | `sender[T](k)`, `receiver[T](k)` | counted endpoints: `k` messages left | [Counted channels](language/concurrency.md#counted-channels) |
@@ -134,7 +138,7 @@ From loosest to tightest:
 | `*` `/` `%` | multiply, divide and remainder with C truncation; an int divisor is proved `!= 0`; on floats `%` is C's `fmod` (sign of `x`, NaN for an infinite `x` or a zero `y`, nothing to prove; [Floats](language/floats.md#operators)) |
 | `+` `-` `*` `/` `%` on extern structs | a call of the function an `operator` line names (`v * 2.0` is `vec3_scale(v, 2.0)`); in code only ([Calling C](language/ffi.md#operators-on-extern-structs)) |
 | `e?` | unwrap a `result`/`option`, or return its `Err`/`None` (an `Err` converted by a `convert fn` when the error types differ) ([Errors](language/errors.md)) |
-| `e?` | unwrap a `result`/`option`, or return its `Err`/`None` ([Errors](language/errors.md)) |
+| `-x`, `!b`, `~x` | negate, not, bitwise not (`~x == -x - 1`) |
 | `a[i]`, `v.f`, `f(x)` | index (proved in bounds), field (borrows), call |
 
 The table goes from loosest to tightest. Comparisons do not chain (`a <
@@ -142,11 +146,11 @@ b && b < c`); bitwise operators bind tighter than comparisons and looser
 than arithmetic, as in Rust (`x & 1 == 0` is `(x & 1) == 0`).
 Operands and call arguments are evaluated left to right (`&&` and `||`
 skip their right side when the left decides;
-[Basics](language/basics.md#blocks-let-and-if)). Compound assignment `x op= e;` with `+ - * / % & | ^ << >>`
+[Basics](language/basics.md#blocks-let-and-if)). Compound assignment `x op= e;` with `+ - * / % & | ^ << >> >>>`
 is sugar for `x = x op e;` on a `var`, an array element or a field (`a[i] += 1;`,
 `a[i].price *= 2;`, `o.n <<= 1;`): the same proofs and overflow checks apply to
 `x op e`. The place is read twice, so `a[f(i)] += 1;` is an error: bind `let k =
-f(i);` first.
+f(i);` first ([Loops](language/loops.md#compound-assignment)).
 In static expressions (contracts, invariants, asserts) also:
 `forall i, j :: P`, `exists k :: P` (ints; or `x: bool`, `float`, `f32`, `real`, an extern struct, a type parameter), `a[i := v]` (an array with one
 element replaced), `a[i..j]` (the slice `a[i]`, ..., `a[j - 1]` from
@@ -278,7 +282,7 @@ their length (`len(s)`, `s[i..j]`): `sorted(a[lo..hi])` passes `hi - lo` along.
 
 | Function | Meaning |
 |---|---|
-| `print(x)`, `println(x)`, `println()` | print an int, bool, float, str, text, enum or record (structurally) |
+| `print(x)`, `println(x)`, `println()` | print an int, bool, float, str, text, enum, record or tuple (structurally) |
 | `read_int()` | an integer from stdin (status 1 if there is none) |
 | `read_byte()` | `-1..255`, `-1` at the end |
 | `read_line()` | `line`: `Line(t)` or `Eof` |
@@ -443,7 +447,7 @@ Page: [i128](language/overflow.md#i128-signed-128-bit-integers).
 
 | Function | Meaning |
 |---|---|
-| `channel[T = int](cap)` | `(sender[int], receiver[int])`; `T` also `arr(int)`, `text`, a record or a linear enum |
+| `channel[T = int](cap)` | `(sender[int], receiver[int])`; `T` also `arr(int)`, `text`, a record, a tuple or a linear enum |
 | `channel[T = int, n = k](cap)` | counted: both ends `(k)` |
 | `send(tx, v)`, `recv(rx)` | put (moves linear values), take |
 | `clone(tx)`, `clone[n = j](tx)` | another sender; split a count |
@@ -514,11 +518,11 @@ write `T: Ord + Copy`, or take `&T` and `free` what is dropped; see
 | `std/map` | `map[K: Ord, V](n)` (keys also texts and records, values of any type; lookups borrow the key): `map_new`, `map_empty`, `map_insert`, `map_remove`, `map_put`, `map_take`, `map_take_entry`, `map_index`, `map_get`, `map_get_or`, `map_has`, `map_size`, `map_key`, `map_val`, `map_find`; for int and simple-enum keys, specs over `map_in_keys(m.keys, n, k)` and the invariant `map_sorted_keys(keys, n)`; text and array values keep their lengths (`len(o.value)` after `map_take`/`map_put`) | [Collections](language/collections.md#map-ordered-maps) |
 | `std/set` | `set[T: Ord](n)` (also of texts and records): `set_new`, `set_empty`, `set_add`, `set_remove`, `set_has`, `set_size`, `set_at`; for int elements, membership `map_in_keys(s.items.keys, n, x)` | [Collections](language/collections.md#set-ordered-sets) |
 | `std/deque` | `deque[T](n, f)` (also of records and texts): `deque_new`, `deque_empty`, `deque_push_back`/`_front`, `deque_pop_front`/`_back`, `deque_get`, `deque_at`, `deque_front`, `deque_back`, `deque_len` | [Collections](language/collections.md#deque-double-ended-queues) |
-| `std/hashmap` | `hashmap[K: Hash + Eq, V](n, c)` (keys also texts and records, values of any type; dense entries behind an index table; lookups borrow the key): `hashmap_new`, `hashmap_empty`, `hashmap_insert`, `hashmap_remove`, `hashmap_put`, `hashmap_take`, `hashmap_take_entry`, `hashmap_index`, `hashmap_get`, `hashmap_get_or`, `hashmap_has`, `hashmap_size`, `hashmap_key`, `hashmap_val`; for int, bool and simple-enum keys `hashmap_dom(m.keys, n)` (the key set), `hashmap_at(..)` (int, bool, float, extern struct and simple-enum values, also inside `hashmap_get`'s `Some`) and exact sizes; text and array values keep their lengths (`len(o.value)` after `hashmap_take`/`hashmap_put`, `len(m.vals[i])`) | [Collections](language/collections.md#hashmap-hash-maps) |
+| `std/hashmap` | `hashmap[K: Hash + Eq, V](n, c)` (keys also texts and records, values of any type; dense entries behind an index table; lookups borrow the key): `hashmap_new`, `hashmap_empty`, `hashmap_insert`, `hashmap_remove`, `hashmap_put`, `hashmap_take`, `hashmap_take_entry`, `hashmap_index`, `hashmap_find` (entry or `-1`), `hashmap_get`, `hashmap_get_or`, `hashmap_has`, `hashmap_size`, `hashmap_key`, `hashmap_val`; for int, bool and simple-enum keys `hashmap_dom(m.keys, n)` (the key set), `hashmap_at(..)` (int, bool, float, extern struct and simple-enum values, also inside `hashmap_get`'s `Some`) and exact sizes; text and array values keep their lengths (`len(o.value)` after `hashmap_take`/`hashmap_put`, `len(m.vals[i])`) | [Collections](language/collections.md#hashmap-hash-maps) |
 | `std/slotmap` | `slotmap[T](n, c)`: `n` dense values of any type in `c` slots, named by `slotmap_handle[T] { slot, gen }` (copyable; stale once its value is removed): `slotmap_empty`, `slotmap_new`, `slotmap_insert`, `slotmap_has`, `slotmap_index`, `slotmap_at`, `slotmap_get`, `slotmap_set`, `slotmap_replace`, `slotmap_take`, `slotmap_remove`, `slotmap_take_at`, `slotmap_handle_at`, `slotmap_len`, `slotmap_clear`, `slotmap_none`, `slotmap_same`; spec fns `slotmap_in`, `slotmap_stale` over `m.gens` | [Collections](language/collections.md#slotmap-objects-named-by-handles) |
-| `std/iter` | `trait Iter` (`type Item;`, `left(&Self) -> nat`, `next(&Self) -> option[Self.Item]`); sources `iter_range`, `iter_arr`, `iter_slice`, `iter_vec`, `iter_drain`, `iter_map_keys`, `iter_map_vals`, `iter_set` (and `arr_iter_done`, `vec_iter_done`, `map_keys_iter_done`, `map_vals_iter_done`, `set_iter_done`); adapters `iter_map`, `iter_filter` (`p: fn(&I.Item) -> bool`), `iter_filter_map`, `iter_take`, `iter_enumerate` (items `(int, I.Item)`), `iter_zip` (items `(A.Item, B.Item)`, stops at the shorter), `iter_chain` (`B: Iter[Item = A.Item]`); consumers `iter_count`, `iter_sum`, `iter_fold`, `iter_collect`, `iter_any`, `iter_all` | [Iterators](language/iterators.md) |
+| `std/iter` | `trait Iter` (`type Item;`, `left(&Self) -> nat`, `next(&Self) -> option[Self.Item]`); sources `iter_range`, `iter_arr`, `iter_slice`, `iter_vec`, `iter_drain`, `iter_map_keys`, `iter_map_vals`, `iter_set` (and `arr_iter_done`, `vec_iter_done`, `map_keys_iter_done`, `map_vals_iter_done`, `set_iter_done`); adapters `iter_map`, `iter_filter` (`p: fn(&I.Item) -> bool`), `iter_filter_map`, `iter_take`, `iter_enumerate` (items `(int, I.Item)`), `iter_zip` (items `(A.Item, B.Item)`, stops at the shorter), `iter_chain` (`B: Iter[Item = A.Item]`); consumers `iter_count`, `iter_sum` (`option[int]`: `None` on overflow), `iter_fold`, `iter_collect`, `iter_any`, `iter_all` | [Iterators](language/iterators.md) |
 | `std/default` | `trait Default` (`fn default() -> Self`, a static method), impls for `int`, `bool`, `float`, `str`, `text`, `unit`, `option[T]` and `vec[T]`, `arr_default[T: Default + Copy](n)` | [Traits](language/traits.md#static-methods) |
-| `std/hash` | `trait Hash` (every impl is checked to hash equal keys alike: deterministic, no floats), impls for `int`, `bool`, `text` and `option[T]`, `hash_slot(h, c)` | [Traits](language/traits.md#hashing) |
+| `std/hash` | `trait Hash` (every impl is checked to hash equal keys alike: deterministic, no floats), impls for `int`, `u64`, `i128`, `bool`, `text` and `option[T]`, `hash_slot(h, c)` | [Traits](language/traits.md#hashing) |
 | `std/order` | `max`, `min`, `clamp` (`Ord`, texts too), `index_of(a, &x)` (`Eq`), `is_sorted` (`Ord`), `max_of`, `min_of`, `sort` (`Ord + Copy`; heapsort, O(n log n), not stable; ensures `perm_of(a, old(a), n)` and `no_nan(old(a), n) ==> no_nan(a, n) && in_order(a, n)`: in order for ints and enums, for floats without a NaN); spec fns `in_order(a, n)`, `no_nan(a, n)` | [Generics](language/generics.md#bounds) |
 | `std/perm` | `perm_of(a, b, n)` (the same elements in any order, for int, bool, float, f32, simple-enum and extern struct arrays), `perm_swap(a, i, j)`, lemmas `perm_swapped`, `perm_from` (each element of `a` is one of `b`), `perm_same`, and `perm_count(a, n, x)` | [Specs](language/specs.md#any-element-type-stdperm) |
 | `std/mset` | `mset`, `perm`, `swap` and multiset lemmas; `trues`, `bperm`, `swap_bool` for bool arrays; seq forms `perm_seq`, `bperm_seq`, `mset_swap_seq` (no length: `perm_seq(a[lo..hi], old(a)[lo..hi])`) | [Specs](language/specs.md#multisets-and-permutations) |
@@ -553,7 +557,7 @@ write `T: Ord + Copy`, or take `&T` and `free` what is dropped; see
 | `tygin emit-c FILE.tgn` | print the generated C |
 | `tygin test FILE.tgn [-run RE] [-v] [-timeout D]` | run the `test fn`s, each in its own process |
 | `tygin bench FILE.tgn [-run RE] [-time D] [-v]` | time the `bench fn`s (ns/op), each in its own process; `make bench-check` times `tygin check` over the repository |
-| `tygin fmt [-check] FILE...` | format in place, or list files that would change |
+| `tygin fmt [-check] [--no-color] FILE...` | format in place, or list files that would change |
 | `tygin lsp [--check-overflow \| --warn-overflow \| --no-check-overflow]` | language server on stdio ([Tooling](tooling.md#language-server)) |
 | `tygin pkg init [NAME]` | write a `tygin.pkg` manifest here ([Packages](packages.md)) |
 | `tygin pkg get [PATH[@VERSION]...]` | require packages (default: the latest `vX.Y.Z` tag), fetch the build list into the module cache, write `tygin.lock` |

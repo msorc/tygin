@@ -42,6 +42,8 @@ contracts (`ensures n == 0 ==> r == inf()`, `assert is_nan(nan())`), so
 `inf() > 1.0e308`, `is_nan(inf() - inf())` and `1.0 / inf() == 0.0` are
 proved, and `nan() == nan()` is false (`same_value(nan(), nan())` is
 true). They cannot define a `const`, which is always a finite number.
+More in [examples/float_specials.tgn](../../examples/float_specials.tgn),
+which also parses hex, `inf` and `nan` with `parse_float`.
 
 ```tygin
 // The smallest element; inf() for an empty array.
@@ -174,9 +176,9 @@ fn wrap_degrees(a: float) -> (r: float)
 = a % 360.0
 
 fn main() {
-  println(wrap_degrees(725.0));  // 5.0
-  println(wrap_degrees(-725.0)); // -5.0
-  println(5.5f32 % 2.0f32);      // 1.5
+  println(wrap_degrees(725.0));   // 5.0
+  println(wrap_degrees(-725.0));  // -5.0
+  println(5.5f32 % 2.0f32);       // 1.5
 }
 ```
 
@@ -224,7 +226,7 @@ fn heading(x: float, y: float) -> (a: float)
 = atan2(y, x)
 
 fn main() {
-  println(needle(0.0));  // 20
+  println(needle(0.0));         // 20
   println(heading(-1.0, 0.0));  // 3.141592653589793
 }
 ```
@@ -520,8 +522,12 @@ fn main() {
   println(pow(2.0, 10.0));
   let t = text_of("2.5");
   match parse_float(t) {
-    IsFloat(v) => { println(round(v)); }
-    NotFloat => { println(0.0); }
+    IsFloat(v) => {
+      println(round(v));
+    }
+    NotFloat => {
+      println(0.0);
+    }
   }
   free(t);
 }
@@ -554,8 +560,8 @@ fn angle(cosine: float) -> (r: float)
 
 fn main() {
   println(angle(1.0000000000000002));  // 0.0
-  println(hypot(3.0, 4.0));  // 5.0
-  println(fmod(-725.0, 360.0));  // -5.0
+  println(hypot(3.0, 4.0));            // 5.0
+  println(fmod(-725.0, 360.0));        // -5.0
 }
 ```
 

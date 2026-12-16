@@ -73,7 +73,7 @@ fn field(t: &text(n)) -> result[int, field_error] {
   } else {
     match parse_int(t) {
       NotInt => Err(NotANumber),
-      IsInt(v) => if v < 0 { Err(Negative(v)) } else { Ok(v) }
+      IsInt(v) => if v < 0 { Err(Negative(v)) } else { Ok(v) },
     }
   }
 }
@@ -104,13 +104,11 @@ fn line_total(t: &text(n)) -> result[int, import_error] {
     Err(NoComma)
   } else {
     let a = slice(t, 0, c);
+    defer free(a);  // runs at every exit, a '?' included
     let b = slice(t, c + 1, n);
-    let ra = field(a);
-    let rb = field(b);
-    free(a);  // nothing owned may be alive at a '?'
-    free(b);
-    let q = qty(ra)?;
-    let p = price(rb)?;
+    defer free(b);
+    let q = qty(field(a))?;
+    let p = price(field(b))?;
     Ok(q * p)
   }
 }
@@ -153,14 +151,64 @@ an error that says both what and why.
 
 ### Linear values at a `?`
 
-`slice` gives owned texts, and an early return would skip their `free`.
-So at a `?`, no owned linear value may be alive: `line_total` runs both
-parsers, frees `a` and `b`, and only then applies `?` to the saved
-results. Borrowed values, like `t`, are fine: the caller owns them.
+`slice` gives owned texts, and an early return would skip a `free`
+written after it. So every owned linear value alive at a `?` must have
+a `defer` (or an `errdefer`) that frees it, or be used up before the
+`?`. Borrowed values, like `t`, are fine: the caller owns them.
 
-The checker does not insert frees for you. In Tygin every use of a
-linear value is written in the program; the [last section](#when-it-goes-wrong)
-shows what happens if you forget.
+The checker does not insert frees on its own. In Tygin every use of a
+linear value is written in the program, a `defer` included; the
+[last section](#when-it-goes-wrong) shows what happens if you forget.
+
+### Cleanup with `defer` and `errdefer`
+
+`defer e;` runs `e` whenever its block is left: at its end, at a
+`break` or `continue` that leaves it, and when a `?` inside it returns
+early. Several run latest first. Write one right after the value it
+frees, as `line_total` does. The checker places a copy at each exit and
+checks those copies like frees you wrote, so a `defer` costs nothing at
+run time, and using the value up before the exit is an error.
+
+`errdefer e;` runs only when a `?` returns early. It is for a value the
+function hands back on success:
+
+```tygin
+import "std/vec"
+
+enum bad { Negative(at: int) }
+
+fn check(x: int, i: int) -> result[int, bad] =
+  if x < 0 { Err(Negative(i)) } else { Ok(x) }
+
+// On an error the vector built so far is freed; on success the caller
+// gets it.
+fn checked_all(a: &arr(int, n)) -> result[vec[int], bad] {
+  var out = vec_empty[T = int]();
+  errdefer free(out);
+  for i, x in a {
+    out = vec_push(out, check(x, i)?);
+  }
+  Ok(out)
+}
+
+fn main() {
+  let a = arr_new(3, 5);
+  a[2] = -1;
+  match checked_all(a) {
+    Ok(v) => free(v),
+    Err(e) => println(e),
+  }
+  free(a);
+}
+```
+
+```text
+Negative(2)
+```
+
+The deferred expression must be a `unit`: `defer close_file(f);` is an
+error, because `close_file` reports a failed write with `false`. More
+in [Cleanup with defer and errdefer](../language/errors.md#cleanup-with-defer-and-errdefer).
 
 ## `?` in loops, and `maybe` from `try_get`
 
@@ -248,7 +296,8 @@ loop. Nothing owned from before the loop may be alive at it either, so
 ### Reading input until the first error
 
 On `option`, `?` passes `None` on. This program sums one int per line of
-stdin; the line `t` is owned, so it is freed before the `?`:
+stdin; the line `t` is owned, so a `defer` frees it, also when the `?`
+returns:
 
 ```tygin
 overflow off
@@ -268,9 +317,8 @@ fn sum_lines() -> option[int] {
         going = false;
       }
       Line(t) => {
-        let v = number(t);
-        free(t);  // the line must be gone before the '?'
-        s = s + v?;
+        defer free(t);  // freed at the '?' too
+        s += number(t)?;
       }
     }
   }
@@ -323,24 +371,25 @@ Freeing the slices *after* the `?`s:
 
 ```text
 error: 'b' would leak if this '?' returns early
-  --> import.tgn:49:26
+  --> import.tgn:50:26
    |
-49 |     let q = qty(field(a))?;
+50 |     let q = qty(field(a))?;
    |                          ^
-  = 'b' (declared on line 48) is linear: use it up before the '?', or take the value apart with 'match' and use up 'b' in both arms
+  = 'b' (declared on line 49) is linear: use it up before the '?', or write 'defer free(b);' (or 'errdefer free(b);' to free it only when a '?' returns early) after its declaration
 
 error: 'a' would leak if this '?' returns early
-  --> import.tgn:49:26
+  --> import.tgn:50:26
    |
-49 |     let q = qty(field(a))?;
+50 |     let q = qty(field(a))?;
    |                          ^
-  = 'a' (declared on line 47) is linear: use it up before the '?', or take the value apart with 'match' and use up 'a' in both arms
+  = 'a' (declared on line 48) is linear: use it up before the '?', or write 'defer free(a);' (or 'errdefer free(a);' to free it only when a '?' returns early) after its declaration
 ```
 
-Two ways out: free the values first (as `line_total` does), or `match`
-by hand and free them in both arms. Inside a loop, values owned from
-before the loop count too: then `match`, `break` on the error, and free
-after the loop ([exercise 3](#exercises)).
+The simplest way out is a `defer free(a);` right after each `let`, as
+`line_total` does. The others: free the values before the `?`, or
+`match` by hand and free them in both arms. Inside a loop, values owned
+from before the loop count too: a `defer` written before the loop covers
+them ([exercise 3](#exercises)).
 
 A constructor whose type the checker cannot see:
 
@@ -368,7 +417,8 @@ arguments: `let q: result[int, stats_error] = match ...`.
    of `vals[i] / weights[i]`, with an error `Empty` for empty arrays and
    `ZeroWeight(at)` naming the first zero weight. Use `try_div`.
 3. Read up to three ints, one per line, into an `arr_new(3, 0)` buffer
-   and return their sum as a `result`. Why can't the loop use `?`?
+   and return their sum as a `result`. Write it first without `?` in
+   the loop (what would a `?` there leak?), then with a `defer`.
 
 <details><summary>Solution</summary>
 
@@ -443,8 +493,9 @@ fn main() {
 
 <details><summary>Solution</summary>
 
-A `?` in the loop would return while `buf` is still owned. Match the
-error by hand, `break`, and decide after `free(buf)`:
+A `?` in the loop would return while `buf` is still owned. Without a
+`defer`, match the error by hand, `break`, and decide after
+`free(buf)`:
 
 ```tygin
 overflow off
@@ -484,6 +535,41 @@ fn read_three() -> result[int, input_error] {
   let s = buf[0] + buf[1] + buf[2];
   free(buf);
   if ok { Ok(s) } else { Err(BadLine) }
+}
+
+fn main() {
+  println(read_three());
+}
+```
+
+With `defer free(buf);` right after `arr_new`, the buffer is freed at
+every exit, so the loop may use `?`:
+
+```tygin
+overflow off
+enum input_error { BadLine }
+
+fn number(t: &text(n)) -> result[int, input_error] =
+  match parse_int(t) {
+    IsInt(v) => Ok(v),
+    NotInt => Err(BadLine),
+  }
+
+fn read_three() -> result[int, input_error] {
+  let buf = arr_new(3, 0);
+  defer free(buf);
+  for i in 0..3 {
+    match read_line() {
+      Eof => {
+        break;
+      }
+      Line(t) => {
+        defer free(t);
+        buf[i] = number(t)?;
+      }
+    }
+  }
+  Ok(buf[0] + buf[1] + buf[2])
 }
 
 fn main() {

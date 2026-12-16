@@ -163,7 +163,9 @@ source ─▶ load   (parse the file and its imports, merge into one program)
   proved, except where the program asks (`gradual.go`): the `try_`
   built-ins, and in checked and trusted fns the nodes whose proof failed
   (`RTCheck` on `IndexE`, `AssignIdxS`, `BinE`, `replace`'s `CallE` and
-  `MatchE`), which test and call `tl_check_*` (message, exit status 4).
+  `MatchE`; `RTConv` on a conversion `CallE`; `RTFit` on a value stored
+  into a fixed-width element, var or field), which test and call
+  `tl_check_*` (message, exit status 4).
 - C `main` runs the program's `main` on a large stack (`stack.go`): an
   `mmap(MAP_NORESERVE)` region of `TYGIN_STACK` bytes (default 1 GiB)
   with a guard page, entered with `makecontext`/`swapcontext`. A SIGSEGV

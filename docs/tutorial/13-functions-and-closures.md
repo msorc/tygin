@@ -277,7 +277,7 @@ fn check(s: &sensor, raw: int, a: action) {
       println(f"{s.name}: {x} is {describe(x)}");
     } else {
       println(f"{s.name}: {x} ok");
-    }
+    },
   }
 }
 

@@ -244,14 +244,14 @@ fn safe_div(a: int, b: int) -> reply(b != 0) =
   a `let x: T(...) = ...` with indices written out:
 
   ```tygin
-  enum step(i, n) {
-    Stop(code: int),
-    Next(at: int(m)) where i < m && m <= n,
-  }
+enum step(i, n) {
+  Stop(code: int),
+  Next(at: int(m)) where i < m && m <= n,
+}
 
-  fn advance(i: int, n: int) -> step(i, n) requires i < n =
-    if i + 1 < n { Next(i + 1) } else { Stop(0) }   // i, n from '-> step(i, n)'
-  ```
+fn advance(i: int, n: int) -> step(i, n) requires i < n =
+  if i + 1 < n { Next(i + 1) } else { Stop(0) }  // i, n from '-> step(i, n)'
+```
 
   Otherwise give them: `None[some = false]`, `Stop[i = 0, n = 5](1)`.
 - A name in a payload type that is not an index of the enum is the
@@ -348,9 +348,9 @@ enum shape { Dot, Circle(r: int), Rect(w: int, h: int) }
 
 fn main() {
   let c = Circle(2);
-  println(c);                  // Circle(2)
-  println(c == Circle(2));     // true
-  println(c != Rect(2, 2));    // true
+  println(c);                // Circle(2)
+  println(c == Circle(2));   // true
+  println(c != Rect(2, 2));  // true
   println(f"shape: {c}");
 }
 ```

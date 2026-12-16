@@ -83,7 +83,15 @@ fn credit_tier(score: int) -> (t: int)
   requires 300 <= score && score <= 850
   ensures 0 <= t && t <= 3
 {
-  if score >= 750 { 3 } else if score >= 650 { 2 } else if score >= 500 { 1 } else { 0 }
+  if score >= 750 {
+    3
+  } else if score >= 650 {
+    2
+  } else if score >= 500 {
+    1
+  } else {
+    0
+  }
 }
 
 enum parsed(ok: bool, n) {

@@ -52,8 +52,8 @@ a dot) names a file of a package: the package path, then the file's path
 inside the package, without `.tgn`:
 
 ```tygin
-import "github.com/you/geom/shapes" as geom     // shapes.tgn at the package root
-import "github.com/you/geom/util/clamp"         // util/clamp.tgn, unqualified
+import "github.com/you/geom/shapes" as geom  // shapes.tgn at the package root
+import "github.com/you/geom/util/clamp"      // util/clamp.tgn, unqualified
 ```
 
 Everything about [imports](tooling.md#files-and-imports) works as for

@@ -11,7 +11,7 @@ loudest:
 | Tool | What is not proved | What keeps it safe |
 |---|---|---|
 | `try_get`, `try_set`, `try_div` | the index or divisor | the operation tests it and tells you |
-| `checked fn` (or a `checked` file) | array indices, divisors, `match` coverage, overflow, built-in bounds, plain callee `requires` | a runtime check wherever the proof failed |
+| `checked fn` (or a `checked` file) | array indices, divisors, `match` coverage, overflow, shift amounts, conversions and fixed-width stores, built-in bounds, plain callee `requires` | a runtime check wherever the proof failed |
 | `trusted fn` (+ `assume`) | its own `ensures` and result type | **you** vouch for them |
 
 ## Checked operations
@@ -141,7 +141,9 @@ error: possible division by zero
 Put `checked` before each `fn` (or a line `checked` alone at the top of
 the file, which makes every `fn` in it checked). In a checked fn the
 checker still tries every proof; when the proof of an **index**, a
-**divisor**, a **`match`'s coverage**, an **overflow**, a built-in's
+**divisor**, a **`match`'s coverage**, an **overflow**, a **shift
+amount**, a **conversion** (`to_u8(x)`, `to_int` of a `u64`, ...), a
+value **stored** into a fixed-width element, field or var, a built-in's
 bounds (`slice`, `arr_new`, ...) or a callee's plain **`requires`**
 fails, that one operation gets a runtime check instead of an error.
 Proved operations cost nothing.
@@ -360,8 +362,9 @@ Exactly what is trusted, and nothing more:
    which are a contract in the same way.
 
 Everything else in the body is treated as in a checked fn: indices,
-divisors, `match` coverage, overflow, `slice` bounds and the plain
-`requires` of callees get runtime checks where unproved, and **every
+divisors, `match` coverage, overflow, shift amounts, conversions,
+fixed-width stores, `slice` bounds and the plain `requires` of callees
+get runtime checks where unproved, and **every
 other obligation is still proved**: the rest of the `requires` of
 functions it calls, record invariants, enum `where` clauses, loop
 invariants you write, termination, linearity. A trusted fn cannot break
@@ -469,7 +472,7 @@ error: precondition of 'average' may not hold
   = this part cannot become a runtime check: it has a quantifier ('forall' or 'exists')
   = cannot prove: forall k :: 0 <= k && k < n - 1 - 1 ==> 0 <= m[k] && m[k] <= 100
   = counterexample: n = 3, m = [others: -1]
-  = 'middle_average' is a trusted fn: only its own 'ensures' and result type are trusted, and indices, divisors, 'match' coverage, overflow, built-in bounds and callee 'requires' over plain argument values become runtime checks; this must still be proved (or stated with 'assume')
+  = 'middle_average' is a trusted fn: only its own 'ensures' and result type are trusted, and indices, divisors, 'match' coverage, overflow, shift amounts, conversions, fixed-width stores, built-in bounds and callee 'requires' over plain argument values become runtime checks; this must still be proved (or stated with 'assume')
 ```
 
 `requires n >= 3 && scores(a, n)` fixes it (the scores of `m` follow

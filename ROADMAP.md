@@ -5,11 +5,8 @@ in detail today is in [docs/limitations.md](docs/limitations.md).
 
 ## Next (agreed order)
 
-The first item decides whether Tygin stays a verified niche language
-or becomes a general-purpose language that also verifies.
-
-1. **Standard library.** kqueue on
-   macOS.
+1. **Platform.** kqueue for the I/O poller on macOS (it uses poll(2)
+   today).
 2. **Tooling.** Windows and
    cross-compilation.
 

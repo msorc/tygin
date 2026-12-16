@@ -1,0 +1,7 @@
+// expect: a '&' parameter borrows a tuple held in a variable
+fn same[T: Eq](x: &T, y: &T) -> bool = x == y
+
+fn main() {
+  let t = (1, 2);
+  println(same(t, (1, 2)));
+}

@@ -363,12 +363,12 @@ fn renumber(o: &order(p), id: int) {
 
 fn main() {
   let o = new_order(1, 30);
-  o.id = 7;      // a field the type does not index: any int, known after
+  o.id = 7;  // a field the type does not index: any int, known after
   assert o.id == 7;
   o.price = 40;  // an index: o is an order(40) now
   assert o.p == 40;
   renumber(o, 8);
-  println(o);    // order { id: 8, price: 40, qty: 1 }
+  println(o);  // order { id: 8, price: 40, qty: 1 }
   free(o);
   var book = arr_empty[T = order](2);
   book = arr_push(book, new_order(1, 10));
@@ -438,7 +438,10 @@ the same kind), field by field. Both sides are borrowed, so the records
 stay usable (and must still be freed):
 
 ```tygin
-type pt { x: int, y: int }
+type pt {
+  x: int,
+  y: int,
+}
 
 impl pt {
   fn make(x: int, y: int) -> pt = pt { x: x, y: y }
@@ -447,8 +450,8 @@ impl pt {
 fn main() {
   let a = make(1, 2);
   let b = make(1, 2);
-  println(a == b);   // true
-  println(a);        // pt { x: 1, y: 2 }
+  println(a == b);  // true
+  println(a);       // pt { x: 1, y: 2 }
   free(a);
   free(b);
 }
@@ -475,7 +478,10 @@ gives the field facts, `assert a == b` holds of two values built from
 the same fields, and contracts compare whole values:
 
 ```tygin
-type pt { x: int, y: int }
+type pt {
+  x: int,
+  y: int,
+}
 
 fn same(a: &pt, b: &pt) -> bool
   ensures result == (a.x == b.x && a.y == b.y)
@@ -549,9 +555,9 @@ fn bounds(a: &arr(int, n)) -> ((int(0), int(n)), bool(n > 0)) = ((0, n), n > 0)
 
 fn main() {
   let r = (3, 10);
-  println(span(r));      // 7
+  println(span(r));  // 7
   let xs = arr_new(4, 0);
-  let ((lo, hi), some) = bounds(xs);   // a nested pattern
+  let ((lo, hi), some) = bounds(xs);  // a nested pattern
   assert lo == 0 && hi == 4 && some;
   free(xs);
 }
@@ -628,7 +634,8 @@ fn main() {
 ### Borrowed tuples
 
 A `&(..)` parameter borrows a tuple held in a variable (a tuple built on
-the spot must be bound first). The function reads and writes its parts
+the spot must be bound first, also for a generic `&T` with `T` a
+tuple). The function reads and writes its parts
 in place, like the fields of a borrowed record: what it writes reaches
 the caller, which knows of it only what the `ensures` says (`p.1` after
 the call, `old(p.1)` before); a part that carries an index of the

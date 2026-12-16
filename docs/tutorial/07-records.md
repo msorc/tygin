@@ -128,7 +128,18 @@ Things to notice:
 - `&parcel(s, w)` borrows a parcel at any stage: `s` and `w` are
   universal, as with `&arr(int, n)`. `&parcel` without indices means the
   same.
-- `println(p)` prints a record field by field.
+- `println(p)` prints a record field by field, and `==` and `<`
+  compare records field by field too. The checker knows what they
+  compute: `if a == b` gives `a.id == b.id` and so on, two values built
+  from the same fields are `==`, and an `ensures` may compare whole
+  values (`ensures result == p`). See
+  [Structural equality and order](../language/records.md#structural-equality-and-order).
+- A plain field (an int, a fixed-width int, a bool, an enum) that no
+  index carries is tracked by value like a `var`: after `p.id = 9;` the
+  checker knows `p.id == 9`. A callee that writes a field of a `&`
+  record tells its caller what it wrote through its `ensures`; the
+  fields it never writes keep what the caller knew
+  ([examples/plain_fields.tgn](../../examples/plain_fields.tgn)).
 - A parcel cannot silently vanish half-way: leaving one unused is a
   leak error, so every parcel ends somewhere visible, in `archive` or
   in an explicit `free(p)`.
@@ -169,7 +180,7 @@ fn set_qty(c: &cart(n), product: int, q: int)
 // Adds one, but never past the limit.
 fn add_one(c: &cart(n), product: int) requires 0 <= product && product < n {
   if c.qty[product] < 10 {
-    c.qty[product] = c.qty[product] + 1;
+    c.qty[product] += 1;
   }
 }
 

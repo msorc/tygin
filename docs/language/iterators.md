@@ -7,7 +7,8 @@ record (`iter_map`, `iter_filter`, `iter_filter_map`, `iter_take`,
 walk what is left of one (`iter_count`, `iter_sum`, `iter_fold`,
 `iter_collect`, `iter_any`, `iter_all`). `for x in it` walks any value
 whose type has an `impl Iter`, with termination proved for every
-iterator.
+iterator. Every source, adapter and consumer is used in
+[examples/iterators.tgn](../../examples/iterators.tgn).
 
 ```tygin
 import "std/iter"

@@ -7,6 +7,9 @@
 //   arr_new) or a callee's 'requires' over plain argument values whose
 //   proof fails becomes a runtime check (the program stops with status 4
 //   if it fails); proofs that succeed cost nothing at run time.
+// - Conversions (to_u8, to_int of a u64, ...) and stores into
+//   fixed-width elements, vars and fields that are not proved to fit are
+//   tested too.
 // - A 'trusted fn' is checked the same way, except that its own
 //   contract (its 'ensures' and result indices) is not proved: callers
 //   rely on it as stated. Everything else in it is still proved.
@@ -71,6 +74,14 @@ checked fn tail_len(t: &text(n), i: int) -> int {
   k
 }
 
+// The conversion and the store into the u8 element are tested: nothing
+// bounds x.
+checked fn low_byte(x: int) -> int = to_u8(x % 256) + 0
+
+checked fn put_byte(b: &arr(u8, n), x: int) requires n >= 1 {
+  b[0] = x;
+}
+
 // 'Circle' has no arm: if one reaches this match, the program stops
 // with a message instead of running into undefined behaviour.
 checked fn corners(s: Shape) -> int = match s {
@@ -128,6 +139,11 @@ fn main() {
   assert r * r <= 17;  // from the trusted 'ensures'
   println(r);
   println(at(a, 4));
+  println(low_byte(300));
+  let b = arr_new[T = u8](1, 0);
+  put_byte(b, 200);
+  println(b[0]);
+  free(b);
   if try_set(a, 1, 10) {
     println(a[1]);
   }

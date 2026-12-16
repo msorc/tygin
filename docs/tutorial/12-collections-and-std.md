@@ -39,6 +39,8 @@ instead (`map_empty[K = text, V = int]()`).
 | `std/set` | `set[T](n)` | ordered set (a map inside) | as map |
 | `std/deque` | `deque[T](n, f)` | two stacks | push/pop at both ends O(1) amortized |
 | `std/hashmap` | `hashmap[K, V](n, c)` | hash map: dense entries behind an index table, open addressing; text and record keys, values of any type | insert/lookup O(1) expected, no order |
+| `std/order` | on `arr(T, n)` | `sort` (proved in order and a permutation), `is_sorted`, `index_of`, `max`, `min`, `clamp` | sort O(n log n) (heapsort) |
+| `std/iter` | iterators | walking any of the above, adapters, consumers ([below](#walking-with-iterators)) | one item per `next` |
 
 Elements and values are `Copy` types (ints, floats, bools, strs,
 simple enums); map and set keys are `Ord`; hash map keys need
@@ -297,6 +299,75 @@ To read a big document without copying, write a function over a
 borrowed `&json` and `match` it: see the
 [JSON reference](../language/json.md#looking-inside-in-place).
 
+## Walking with iterators
+
+`std/iter` walks collections one item at a time. A *source* takes a
+collection and gives an iterator (`iter_range(lo, hi)`, `iter_arr(a)`,
+`iter_vec(v)`, `iter_map_keys(m)`, `iter_set(s)`, ...), an *adapter*
+wraps an iterator in another (`iter_map`, `iter_filter`,
+`iter_filter_map`, `iter_take`, `iter_enumerate`, `iter_zip`,
+`iter_chain`), and `for x in it` walks any of them:
+
+```tygin
+import "std/iter"
+import "std/order"
+import "std/vec"
+
+fn big(x: int) -> bool = x >= 100  // fits fn(&int) -> bool: ints are copied
+
+fn main() {
+  let codes = arr_new(5, 200);
+  codes[1] = 404;
+  codes[3] = 503;
+  codes[4] = 99;
+  sort(codes);  // proved: in order, and the same elements
+  println(f"{codes[0]} .. {codes[4]}");
+
+  let pairs = iter_enumerate(iter_filter(iter_arr(codes), big));
+  for p in pairs {
+    let (i, code) = p;
+    println(f"{i}: {code}");
+  }
+  free(pairs);  // frees what it wraps, the array too
+
+  var v = vec_new(1);
+  v = vec_push(v, 2);
+  v = vec_push(v, 3);
+  let it = iter_vec(v);
+  match iter_sum(it) {
+    Some(s) => println(f"sum {s}"),
+    None => println("too big"),
+  }
+  free(it);
+}
+```
+
+```text
+99 .. 503
+0: 200
+1: 200
+2: 404
+3: 503
+sum 5
+```
+
+- An iterator is linear: it owns what it walks (the array, the vector),
+  and `free` frees it all. The loop only borrows it.
+- `for x in it` always terminates: each iterator says how many items
+  are `left`, and the loop is checked as a counted one, so it needs no
+  `decreases`.
+- Consumers walk what is left: `iter_count`, `iter_sum` (`None` on
+  overflow), `iter_fold`, `iter_collect` (into a `vec`), `iter_any`,
+  `iter_all`.
+- `iter_enumerate` gives `(index, item)` tuples, `iter_zip` pairs two
+  iterators, and `iter_chain` runs one after another.
+- The `Iter` trait has an associated type `Item`
+  ([chapter 9](09-generics-and-traits.md#associated-types)), so your own
+  types can implement it too.
+
+See [Iterators](../language/iterators.md) and
+[examples/iterators.tgn](../../examples/iterators.tgn).
+
 ## Choosing a collection
 
 - **A list of things in order, indexed or appended to:** `vec`. Use it
@@ -471,7 +542,7 @@ fn main() {
           IsInt(x) => if !set_has(seen, x) {
             seen = set_add(seen, x);
             order = vec_push(order, x);
-          }
+          },
           NotInt => {}
         }
         free(t);

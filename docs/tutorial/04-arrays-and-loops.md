@@ -64,7 +64,7 @@ indexing needs:
 fn total(sales: &arr(int, n)) -> int {
   var s = 0;
   for i in 0..n {
-    s = s + sales[i];  // in bounds: 0 <= i < n
+    s += sales[i];  // in bounds: 0 <= i < n
   }
   s
 }
@@ -103,7 +103,7 @@ fn total(sales: &arr(int, n)) -> int
 {
   var s = 0;
   for i in 0..n invariant 0 <= s && s <= 1000000 * i {
-    s = s + sales[i];
+    s += sales[i];
   }
   s
 }
@@ -125,7 +125,7 @@ fn best_day(sales: &arr(int, n)) -> (b: int)
     if sales[i] > sales[b] {
       b = i;
     }
-    i = i + 1;
+    i += 1;
   }
   b
 }
@@ -198,6 +198,8 @@ the `ensures`.
 | `for i in lo..hi step k` | `lo, lo+k, ...` while `i < hi` (`k > 0` proved) |
 | `for x in a` | every element of `a`, `x` a copy |
 | `for i, x in a` | the same, with the index `i` |
+| `for x in l` | every element of a list ([chapter 8](08-lists-and-recursion.md)) |
+| `for x in it` | every item of an iterator ([chapter 12](12-collections-and-std.md#walking-with-iterators)) |
 
 `rev` and `step` combine (`for i in 0..7 rev step 2` gives 6, 4, 2, 0).
 `for x in a` hides the index, so invariants cannot mention it; use

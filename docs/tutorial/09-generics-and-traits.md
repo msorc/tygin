@@ -87,9 +87,9 @@ The built-in bounds:
 
 | Bound | Allows | Satisfied by |
 |---|---|---|
-| `Eq` | `==`, `!=` | ints, floats, bools, simple enums; records and enums whose fields all have `Eq` |
-| `Ord` | `<`, `<=`, `>`, `>=` and `==` | ints, floats, simple enums (in declaration order) |
-| `Show` | `print`, `println`, `f"{x}"` | ints, floats, bools, strs, simple enums; records and enums whose fields all have `Show` |
+| `Eq` | `==`, `!=` | ints, floats, bools, simple enums, texts; records, enums and tuples whose parts all have `Eq` |
+| `Ord` | `<`, `<=`, `>`, `>=` and `==` | ints, floats, simple enums (in declaration order), texts (by bytes); records and tuples whose parts all have `Ord` (part by part) |
+| `Show` | `print`, `println`, `f"{x}"` | ints, floats, bools, strs, simple enums, texts; records, enums and tuples whose parts all have `Show` |
 | `Copy` | using a value twice, or not at all | ints, floats, bools, strs, enums that are not linear |
 | `type` | nothing: each value is used exactly once | everything that can be a type argument |
 
@@ -295,8 +295,9 @@ fn main() {
 ```
 
 - `trait Priced { fn price(x: &Self) -> int ensures result >= 0 }`
-  declares the method. `Self` is the implementing type. Every method
-  takes a `Self` somewhere: that is how a call finds its impl.
+  declares the method. `Self` is the implementing type. A call finds
+  its impl from the type of its `Self` argument (a method without one is
+  [static](#static-methods)).
 - `impl Priced for item { ... }` and `impl Priced for Shipping { ... }`
   give the method for two types: one a record, one an enum. A type has
   at most one impl of a trait.
@@ -326,6 +327,45 @@ any function used through a contract:
 `p >= 0` by the record's invariant), so it fits. This is what makes
 bounded generics sound: `sum_of` is verified once against the trait, and
 every impl is proved to keep the trait's promises.
+
+### Static methods
+
+A method that takes no `Self` makes one instead, like a constructor:
+
+```tygin
+trait Zero {
+  fn zero() -> Self ensures result == 0
+}
+
+impl Zero for int {
+  fn zero() -> int(0) = 0
+}
+
+fn start[T: Zero]() -> T = T.zero()
+
+fn main() {
+  let z: int = zero();  // Self = int, from the annotation
+  assert z == 0;
+  println(start[T = int]());
+}
+```
+
+With no argument to find the impl from, the type comes from the
+expected type (an annotation, a parameter, the result), from
+`zero[Self = int]()`, or, inside a generic, from `T.zero()`.
+`std/default` has such a trait, `Default`, with impls for the basic
+types, `option[T]` and `vec[T]`. See
+[Static methods](../language/traits.md#static-methods).
+
+### Associated types
+
+A trait may name a type that each impl chooses: `trait Iter { type
+Item; fn next(it: &Self) -> option[Self.Item] ... }`. A generic writes
+it as `I.Item`, and a bound can fix it: `[I: Iter[Item = int]]` takes
+only iterators of ints. That is how `std/iter` works
+([chapter 12](12-collections-and-std.md#walking-with-iterators)); the
+details are in
+[Associated types](../language/traits.md#associated-types).
 
 ## Generic types with bounds; texts and records as type arguments
 

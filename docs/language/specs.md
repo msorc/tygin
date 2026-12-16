@@ -57,7 +57,10 @@ replaced by `v` (the array itself is not changed). It is what `a[i] = v`
 does to the contents, so a contract can state a write exactly:
 
 ```tygin
-fn bump(a: &arr(int, n)) requires n > 0 ensures a == old(a)[0 := old(a)[0] + 1] {
+fn bump(a: &arr(int, n))
+  requires n > 0
+  ensures a == old(a)[0 := old(a)[0] + 1]
+{
   a[0] = a[0] + 1;
 }
 ```
@@ -359,7 +362,10 @@ A spec fn, an axiom or a lemma may have type parameters, so a fact about
 
 ```tygin
 overflow off
-extern struct cell { x: int, y: float }
+extern struct cell {
+  x: int,
+  y: float,
+}
 
 // count(a, n, x): how often x occurs in a[0 .. n).
 spec fn count[T: type](a: arr(T), n: int, x: T) -> int
@@ -748,8 +754,9 @@ block only there. `reveal` of a spec fn that is not opaque is an error.
 
 ## Limits
 
-- Contents are tracked for `int`, `bool`, float, extern struct and simple-enum arrays
-  only (not `str`, record, text or payload-enum arrays).
+- Contents are tracked for `int` (fixed widths, `u64` and `i128` too), `bool`,
+  float, f32, extern struct, scalar-tuple and simple-enum arrays only (not `str`,
+  record, text or payload-enum arrays).
 - Lemma and axiom parameters are contents, not arrays: a lemma cannot
   take a `str` or payload-enum array, or one with a length; pass `n`
   separately. A lemma's `arr(Color)` knows nothing of the tag range.

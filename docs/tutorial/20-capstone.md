@@ -179,9 +179,12 @@ fn parse(t: &text(n)) -> result[command, bad_input] {
 Each `?` returns the error at once, so `parse` reads like the happy
 path. Two rules from [chapter 10](10-errors.md) shape it:
 
-- **No owned value may be alive at a `?`.** The verb is a `text` we own,
-  so `parse` asks everything it needs from it (six bools) and frees it
-  *before* the first `?`.
+- **An owned value alive at a `?` must be freed by a `defer`, or be
+  gone before it.** The verb is a `text` we own; `parse` asks
+  everything it needs from it (six bools) and frees it *before* the
+  first `?`. A `defer free(verb);` right after `let verb = ...` would do
+  as well and keep the verb usable to the end
+  ([Cleanup with `defer`](10-errors.md#cleanup-with-defer-and-errdefer)).
 - `Ok(v)` needs to know its full `result` type: in `number` the `match`
   result is bound with an annotation, `let r: result[int, bad_input]`.
 
@@ -769,8 +772,12 @@ error: 'verb' would leak if this '?' returns early
     |
 114 |     arity(t, 3)?;
     |                ^
-  = 'verb' (declared on line 106) is linear: use it up before the '?', or take the value apart with 'match' and use up 'verb' in both arms
+  = 'verb' (declared on line 106) is linear: use it up before the '?', or write 'defer free(verb);' (or 'errdefer free(verb);' to free it only when a '?' returns early) after its declaration
 ```
+
+As the note says, `defer free(verb);` after its declaration is the other
+fix: the verb then lives to the end of `parse` and is freed at every
+exit.
 
 ## Exercises
 

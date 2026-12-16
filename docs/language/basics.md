@@ -185,7 +185,10 @@ fn f(x: int) -> int {
   built-ins, methods, function values, constructors, records and
   `spawn`), the operands of an operator, an array and its index, and in
   `a[i] = v` the index before the value. `f(read_int(), read_int())`
-  passes the first number read as the first argument. `&&` and `||`
+  passes the first number read as the first argument. The one
+  exception is `?`: its operand runs before the rest of its statement
+  (in `g(read_int(), f(x)?)`, `f(x)` runs first;
+  [Errors](errors.md)). `&&` and `||`
   evaluate their right side only when needed.
 
 ## Built-ins

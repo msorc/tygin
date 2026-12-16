@@ -225,7 +225,8 @@ source ─▶ load   (file and its imports ─▶ one program)
   sensible reading of "the 64 bits shifted". On a u64 `>>` is already
   logical, so `>>>` is accepted as the same operator rather than
   rejected: code moved between int and u64 keeps its meaning. i128 has
-  no bit operators, so no `>>>` either. There is no `>>>=`.
+  no bit operators, so no `>>>` either. `>>>=` is the compound form, as
+for the other shifts.
 
 ## Errors and recovery
 

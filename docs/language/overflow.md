@@ -98,7 +98,8 @@ states the fact; it is proved where the program calls `to_u8`).
 ```tygin
 spec fn low(x: int) -> int = wrap_u8(x)
 
-fn last_byte(x: int) -> (r: u8) ensures r == low(x) && r == x & 0xff = wrap_u8(x)
+fn last_byte(x: int) -> (r: u8) ensures r == low(x) && r == x & 0xff =
+  wrap_u8(x)
 
 fn main() {
   let b = last_byte(300);
@@ -232,8 +233,8 @@ fn main() {
   let t = text_of("18446744073709551615");
   let v = read_u64(t);
   let s = u64_to_text(v);
-  println(s);                 // 18446744073709551615
-  println(to_float(v));       // 1.8446744073709552e+19
+  println(s);            // 18446744073709551615
+  println(to_float(v));  // 1.8446744073709552e+19
   free(s);
   free(t);
 }
@@ -395,7 +396,7 @@ ints (fixed-width ones included), not on bools (`&&`, `||`, `!=`, `!`)
 or floats. `&` and `|` between two operands are these operators; a `&`
 in a type is a borrow and a `|` where an expression starts opens a
 closure (`|x| x | 1` is a closure returning `x | 1`). `x |= m;` is
-`x = x | m;` (compound assignment, see [Basics](basics.md)).
+`x = x | m;` ([compound assignment](loops.md#compound-assignment)).
 
 Number literals may be written in hex and binary: `0xff`, `0x811c_9dc5`,
 `0b1011_0110` (with `_` between digits). The formatter keeps the
@@ -450,8 +451,8 @@ fn add(s: int, k: int) -> (r: int)
 
 fn main() {
   let (p, q) = xor_swap(3, -7);
-  println(f"{p} {q}");   // -7 3
-  println(add(0, 4));    // 16
+  println(f"{p} {q}");  // -7 3
+  println(add(0, 4));   // 16
 }
 ```
 
@@ -497,9 +498,9 @@ undefined behavior.
 fn hi32(x: int) -> (r: int) ensures 0 <= r && r < 4294967296 = x >>> 32
 
 fn main() {
-  println(hi32(-1));  // 4294967295
-  println(-1 >> 32);  // -1: '>>' keeps the sign
-  println(-16 >>> 0); // -16: a shift by 0 changes nothing
+  println(hi32(-1));   // 4294967295
+  println(-1 >> 32);   // -1: '>>' keeps the sign
+  println(-16 >>> 0);  // -16: a shift by 0 changes nothing
 }
 ```
 

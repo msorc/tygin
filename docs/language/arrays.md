@@ -17,8 +17,9 @@ fn main() {
 
 ## Element types
 
-Elements are plain `int`, a fixed-width int (`u8`, `i32`, ...), `bool`,
-`float`, `str`, an enum, a record, `text`, an array (`arr(arr(int), n)`,
+Elements are plain `int`, a fixed-width int (`u8`, `i32`, ...), `u64`,
+`i128`, `bool`, `float`, `f32`, `str`, an enum, a record, a tuple
+(`arr((int, int), n)`, [Tuples](records.md#tuples)), `text`, an array (`arr(arr(int), n)`,
 [Arrays of arrays](#arrays-of-arrays)) or a function type
 (`arr(fn(int) -> int, n)`), written without indices.
 Records, texts, arrays, linear enums (a list, a tree), trait objects

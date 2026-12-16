@@ -281,7 +281,7 @@ error: 'buf' would leak if this '?' returns early
   |
 6 |     let v = g(x)?;
   |                 ^
-  = 'buf' (declared on line 5) is linear: use it up before the '?', or take the value apart with 'match' and use up 'buf' in both arms
+  = 'buf' (declared on line 5) is linear: use it up before the '?', or write 'defer free(buf);' (or 'errdefer free(buf);' to free it only when a '?' returns early) after its declaration
 ```
 
 | Message | Fix |
@@ -401,7 +401,7 @@ error: the impl of 'inv' may require more than trait 'Inv' allows
 | `'ctr' is not a type parameter, so 'ctr.…' names no associated type` | Projections start from `Self` or a type parameter; for a concrete type write the bound type itself |
 | `type 'text' does not satisfy 'Copy' required by 'f' for 'I.Item'` | The bracket bound `I.Item: Copy` fails for this argument's impl: relax the bound (borrow and free items) or pass another type |
 | `the associated type 'Item' of 'w[int]' does not resolve` | Resolving went through more than 32 bindings in turn: a binding leads back to itself, or the type is nested too deeply |
-| `trait 'Iter' cannot be used as 'dyn Iter': its associated type 'Item' depends on the packed type` | A trait with an associated type is not object safe: use a bound `[T: Iter]` |
+| `trait 'Iter' cannot be used as 'dyn Iter': its associated type 'Item' depends on the packed type` | Fix the associated type in the type, `dyn Iter[Item = int]`, or use a bound `[T: Iter]` |
 | `type parameter 'v' has the name of an import ('as v')` | Rename the parameter: `v.x` would mean the import's `x` |
 | `type 'color' does not implement trait 'Shape', so it cannot be packed into 'dyn Shape'` | Add `impl Shape for color { ... }` |
 | `'match' cannot take apart a 'dyn Shape' value` | A trait object has only its trait's methods: call one, or add one to the trait |
@@ -423,6 +423,7 @@ error: the impl of 'inv' may require more than trait 'Inv' allows
 | `cannot copy the elements of this array: they are linear (slot)` | Walk the indices and borrow `a[i]` |
 | `the component that shrinks is negative on entry` | In `decreases a, b` the component that goes down must be `>= 0` |
 | `has a 'decreases' tuple of ...` | Every member of a recursive group needs a tuple of the same length |
+| `this place is evaluated twice by '+=', so it cannot contain a call, '?' or block` | Bind the index first: `let k = f(i); a[k] += 1;` ([Compound assignment](language/loops.md#compound-assignment)) |
 
 ### Calling C ([page](language/ffi.md))
 
@@ -480,7 +481,10 @@ See [Parallel loops](language/parallel.md).
 | `two iterations may own the same cell: 'owns ...'` | The counterexample shows two iterations that collide. Own a smaller part, or state in `requires` why the parts differ (a table that only grows, indices without duplicates); for `y * w` ranges bound `w` from below |
 | `this element of 'a' may belong to another iteration` | Reads count too: to read neighbours write into a second array; for a range, help with `assert y * w + x < (y + 1) * w;` |
 | `'a' cannot be used as a whole here: other iterations are writing their parts of 'a'` | Use only `a[..]` inside the part and `len(a)`; do the call before or after the loop, or write into a second array |
-| `'s' is shared by the iterations of a parallel loop, so none may change it` | An array needs `owns`; a sum needs an element per iteration, added up after the loop |
+| `'s' is shared by the iterations of a parallel loop, so none may change it` | An array needs `owns`; a sum, count, minimum or maximum is named in the loop: `reduce s with +` ([Reductions](language/parallel.md#reductions)) |
+| `'s' is the reduction of this parallel loop ('reduce s with +'), so it may only be updated as 's = s + e'` | Update it only with the reduction's own operator (`s += e` is the same), with an operand that does not mention `s` |
+| `the body cannot read 's': it is the reduction of this parallel loop, and an iteration holds only its own share` | Read it after the loop, or keep what you need in a separate local |
+| `a parallel loop needs 'owns' or 'reduce'` | Say which part of an array each iteration writes (`owns a[i]`) or which var it adds to (`reduce s with +`) |
 | `an iteration may not do what the parallel loop 'ensures'` | Only the iteration's own part is known; `old(a)` is `a` when the loop started |
 | `a parallel loop may only compute, but it calls 'f', which ...` | Move printing, I/O, clocks, random numbers and calls of function values out of the loop; end an `extern fn` that is pure and thread-safe with `parallel` |
 | `a parallel loop cannot own this array: the invariant of 't' speaks of the contents of 'r.xs'` | Fill a plain array in parallel and build the record from it |

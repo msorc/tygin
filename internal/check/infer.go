@@ -1012,13 +1012,14 @@ func (fs *fstate) borrowIn(e syntax.Expr, copyOK bool) Ty {
 	}
 	if !ok {
 		t := fs.infer(e)
-		if r, isRec := t.(TyRec); copyOK && !isLinear(t) || isRec && r.Copy {
+		_, isTup := t.(TyTup)
+		if r, isRec := t.(TyRec); copyOK && !isLinear(t) && !isTup || isRec && r.Copy {
 			return t
 		}
 		if isLinear(t) {
 			throw(fs.c.archLinear(diag.Errorf(e.Info().Pos, "this temporary %s would be leaked; bind it with 'let' first", shape(t)), t))
 		}
-		if _, isTup := t.(TyTup); isTup {
+		if isTup { // a tuple is passed by address, also as a copied T
 			throw(diag.Errorf(e.Info().Pos, "a '&' parameter borrows a tuple held in a variable, and this one is built on the spot").
 				Note("bind it first: let t = %s;", srcText(e)))
 		}

@@ -213,7 +213,7 @@ fn main() {
   for i in 0..vec_len(v) invariant v.n == 20 && sum >= 0 {
     sum = sum + v.data[i].price;  // price >= 0: the invariant of each read
   }
-  println(sum);  // 950
+  println(sum);         // 950
   v.data[3].price = 0;  // in place: the new price keeps p >= 0
   let first = vec_replace(v, 0, new_order(99, 1));
   free(first);
@@ -345,7 +345,7 @@ fn main() {
   println(o);  // Some(order { id: 1, price: 3 })
   drop(o);
   println(map_size(rest));  // 4
-  free(rest);  // frees the orders left
+  free(rest);               // frees the orders left
 }
 ```
 
@@ -599,7 +599,10 @@ the stored key back.
 import "std/map"
 import "std/set"
 
-type pt { x: int, y: int }
+type pt {
+  x: int,
+  y: int,
+}
 
 impl pt {
   fn pt_new(x: int, y: int) -> pt = pt { x: x, y: y }
@@ -765,7 +768,9 @@ without looking at the table, and a wrong claim gets a counterexample:
 ```tygin
 import "std/hashmap"
 
-fn swap_values(m: hashmap[int, int](n, c), a: int, b: int) -> int requires a != b {
+fn swap_values(m: hashmap[int, int](n, c), a: int, b: int) -> int
+  requires a != b
+{
   let m1 = hashmap_insert(m, a, 10);
   let m2 = hashmap_insert(m1, b, 20);
   let x = hashmap_get_or(m2, a, 0);

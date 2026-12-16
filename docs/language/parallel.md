@@ -2,7 +2,9 @@
 
 `parallel for` runs the iterations of a loop on every core and leaves
 exactly the bits that the ordinary loop would leave, floats included,
-whatever the number of threads. The checker proves that no iteration can
+whatever the number of threads (float `+` and `*`
+[reductions](#reductions) are the same for any number of threads but
+grouped differently from the ordinary loop). The checker proves that no iteration can
 see or disturb another one. So there are no locks, no data races, and no
 tasks or channels to set up.
 
@@ -50,8 +52,8 @@ for something, or hand values to each other.
 
 ## `owns`
 
-`owns` says which part of which array each iteration may touch. It is
-always needed. A part is one element or a range:
+`owns` says which part of which array each iteration may touch. A loop
+needs it unless it only computes a [reduction](#reductions). A part is one element or a range:
 
 ```tygin
 parallel for i in 0..n owns a[i] { .. }

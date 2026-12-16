@@ -81,9 +81,9 @@ fn report(a: &arr(int, n)) {
 fn main() {
   let morning = read_batch(3, 100);
   let evening = read_batch(2, 200);
-  let morning = calibrate(morning, 1);  // the old 'morning' moved into calibrate
-  let day = concat_arrays(morning, evening);     // both used up here
-  report(day);                          // borrowed: still ours
+  let morning = calibrate(morning, 1);        // the old 'morning' moved into calibrate
+  let day = concat_arrays(morning, evening);  // both used up here
+  report(day);                                // borrowed: still ours
   println(len(day));
   free(day);
 }
@@ -151,6 +151,10 @@ The same idea applies to loops: a loop body may run many times, so it
 may not use up a value from outside the loop (`'t' is used up inside
 the loop, which may run many times`). It can create and free its own,
 and it can refill a `var` array, which is next.
+
+When a block has many exits, `defer free(a);` right after `a` is made
+frees it at each of them, as if you had written every `free` yourself
+([chapter 10](10-errors.md#cleanup-with-defer-and-errdefer)).
 
 ## `var` arrays: refilling
 

@@ -218,7 +218,7 @@ error: array index may be out of bounds
 | `tuple 'p' (...) is never used up` | A tuple holding an array, record or list was not taken apart | `let (a, b) = p;` and use each part up |
 | `a part of a tuple cannot be borrowed` | `(&arr(int, n), int)` | Pass the borrowed value as a parameter of its own |
 | `cannot assign the part 't.1': it holds arr(int, _), and the old value would be dropped` | `t.1 = new_array` on a linear part | Take the tuple apart (`let (a, b) = t;`) and build a new one, or write into the part (`t.1[i] = v`); for an element, `replace(a, i, v)` |
-| `a '&' parameter borrows a tuple held in a variable, and this one is built on the spot` | `f((a, 1))` for a `&(..)` param | `let t = (a, 1); f(t);` |
+| `a '&' parameter borrows a tuple held in a variable, and this one is built on the spot` | `f((a, 1))` for a `&(..)` param, or a `&T` param with `T` a tuple | `let t = (a, 1); f(t);` |
 | `a channel of the record 'part' is written without its indices: part` | `sender[part(1)]` | `sender[part]` (likewise `sender[arr(int)]`) |
 | `cannot infer the index of this pval` | A variant's payload and `where` equations don't fix every enum index, and no expected type gives them | Return it from a fn whose result type names the indices (`-> pval(i, n)`), annotate `let r: pval(i, n) = ...`, or write `PFail[i = i, n = n](e)` |
 | `cannot pass arr(int, _) as type parameter 'T'` | Arrays are not type arguments | Write `arr(T, n)` in the generic signature |

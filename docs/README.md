@@ -24,18 +24,18 @@ reference.
 
 | Page | What it covers |
 |---|---|
-| [Basics](language/basics.md) | Values, constants (`const MAX = 64`), `let`, blocks, `if`, functions, built-ins |
+| [Basics](language/basics.md) | Values, constants (`const MAX = 64`), `let`, blocks, `if`, evaluation order, functions, built-ins |
 | [Indexed types](language/indexed-types.md) | `int(n)`, implicit indices, `requires`/`ensures`, existential results, path facts |
-| [Loops](language/loops.md) | `var` locals, `var` arrays and records, `while` with `invariant` and `decreases`, counted `for i in lo..hi`, `break`, `continue` |
-| [Integers: fixed widths, bits and overflow](language/overflow.md) | `u8`, `u16`, `u32`, `i8`, `i16`, `i32` (ranges proved where values are stored, compact arrays and fields, `to_u8`/`wrap_u8`); `u64`, unsigned 64-bit arithmetic of its own (`to_u64`, `wrap_u64`, `to_int`); `i128`, exact products and sums of ints; bitwise operators `& \| ^ ~ << >>`, hex and binary literals; overflow checking: proving arithmetic fits in int64 (an error by default; `overflow warn`/`overflow off` header lines and `--warn-overflow`/`--no-check-overflow` opt out) and how to migrate code written for the old warning default |
-| [Floats](language/floats.md) | `float` (C double): literals, IEEE arithmetic, what the checker knows (NaN, infinities, rounding; floats in contracts, exact values with `real(x)`, contents of float arrays), `is_nan`/`is_finite`, `to_float`/`to_int`, `sqrt`, `pow`, trigonometry, `std/math` (`acos`, `hypot`, `fmod`, ...), the bits of a float, `parse_float`, clocks and random numbers, how floats print |
+| [Loops](language/loops.md) | `var` locals and compound assignment (`x += 1`), `var` arrays and records, `while` with `invariant` and `decreases`, counted `for i in lo..hi`, `break`, `continue` |
+| [Integers: fixed widths, bits and overflow](language/overflow.md) | `u8`, `u16`, `u32`, `i8`, `i16`, `i32` (ranges proved where values are stored, compact arrays and fields, `to_u8`/`wrap_u8`); `u64`, unsigned 64-bit arithmetic of its own (`to_u64`, `wrap_u64`, `to_int`); `i128`, exact products and sums of ints; bitwise operators `& \| ^ ~ << >> >>>` (`>>>` a logical shift), hex and binary literals; overflow checking: proving arithmetic fits in int64 (an error by default; `overflow warn`/`overflow off` header lines and `--warn-overflow`/`--no-check-overflow` opt out) and how to migrate code written for the old warning default |
+| [Floats](language/floats.md) | `float` (C double): literals, IEEE arithmetic, what the checker knows (NaN, infinities, rounding; floats in contracts, exact values with `real(x)`, contents of float arrays), `inf()`/`nan()`, `%` on floats (`fmod`), `is_nan`/`is_finite`, `to_float`/`to_int`, `sqrt`, `pow`, trigonometry, `std/math` (`acos`, `hypot`, `fmod`, ...), the bits of a float, `parse_float`, clocks and random numbers, how floats print |
 
 ### Proofs
 
 | Page | What it covers |
 |---|---|
 | [Proofs](language/proofs.md) | `assert`, ghost lets (`ghost let s = a;`) and ghost vars (`ghost var k = 0;`), lemmas, axioms, termination with `decreases` |
-| [Specifications](language/specs.md) | Array contents in contracts, `old(a)`, `a[i := v]`, slices `a[i..j]` and `seq(int)` parameters, `forall`/`exists`, `==>`, `spec fn`, lemmas over arrays, multisets and permutations |
+| [Specifications](language/specs.md) | Array contents in contracts, `old(a)`, `a[i := v]`, slices `a[i..j]` and `seq(int)` parameters, `forall`/`exists`, `==>`, `spec fn`, lemmas over arrays, multisets and permutations (`std/mset`, `std/perm`) |
 | [Gradual verification](language/gradual.md) | Code that is not proved yet: `try_get`/`try_set`/`try_div`, `checked fn` and `checked` files (runtime checks where proofs fail; prototype first, prove later), `trusted fn` and `assume` |
 
 ### Data
@@ -43,11 +43,11 @@ reference.
 | Page | What it covers |
 |---|---|
 | [Arrays](language/arrays.md) | Linear arrays, borrowing, bounds proofs, element types |
-| [Records](language/records.md) | Linear indexed records, invariants, `impl` encapsulation, tuples |
+| [Records](language/records.md) | Linear indexed records, invariants, `impl` encapsulation, plain fields tracked by value, structural `==` and `<`, tuples (in fields, arrays, borrows, type arguments, messages) |
 | [Enums and match](language/enums.md) | Sum types, indexed variants, exhaustive `match` |
 | [Recursive enums](language/recursive-types.md) | Lists and trees: linear heap enums with indices through the recursion |
 | [Business rules](language/business-rules.md) | KYC state machines, eligibility decisions and validated input as types |
-| [Collections](language/collections.md) | The standard collections in `std/`: growable `vec`, ordered `map` and `set`, `deque`, `hashmap`, `slotmap` (objects named by handles), `option`; collections of records and texts, maps and sets keyed by them; API tables and what is proved |
+| [Collections](language/collections.md) | The standard collections in `std/`: growable `vec`, ordered `map` and `set`, `deque`, `hashmap`, `slotmap` (objects named by handles), `option`, sorting and searching (`std/order`: a heapsort proved to sort); collections of records and texts, maps and sets keyed by them; API tables and what is proved |
 | [Geometry](language/geometry.md) | `std/vec3` and `std/mat4` (`std/vec3f`, `std/mat4f` for f32): copyable 3D vectors and column-major 4x4 matrices with contracts on every component and operators (`p + v * dt`), transforms, a camera (`mat4_look_at`, `mat4_perspective`, `mat4_project`), `std/vec2`, 3x3 matrices for normals, inertia and 2D transforms (`std/mat3`), rotations as quaternions (`std/quat`), rays, boxes and intersection tests (`std/geom`), `std/bvh` (a tree of boxes: picking, overlaps) and `std/grid3` (points within a radius), exact predicates on integer and float coordinates (`std/predicates`, `std/predicates_float`), and what is and is not proved |
 
 ### Generics, traits and functions
@@ -55,32 +55,32 @@ reference.
 | Page | What it covers |
 |---|---|
 | [Generics](language/generics.md) | Generic functions, enums and records by monomorphization; bounds (`T: Ord`, `Eq`, `Copy`, `Show`) |
-| [Traits](language/traits.md) | User-defined bounds: `trait Hash { fn hash(x: &Self) -> int }`, `impl Hash for point`, contracts that impls must refine, default methods, supertraits, generic impls (`impl[T: Hash] Hash for option[T]`), static dispatch, trait objects (`dyn Shape`: dynamic dispatch, mixed arrays), bounds on generic types |
-| [Iterators](language/iterators.md) | `std/iter`: the `Iter` trait (`left`, `next`, `type Item`), iterators over ranges, arrays, vectors, maps and sets, adapters (`iter_map`, `iter_filter_map`, `iter_take`) and consumers (`iter_sum`, `iter_fold`, `iter_collect`, ...); `for x in it` with termination for every iterator |
+| [Traits](language/traits.md) | User-defined bounds: `trait Hash { fn hash(x: &Self) -> int }`, `impl Hash for point`, contracts that impls must refine, default methods, static methods (`fn zero() -> Self`, `T.zero()`, `std/default`), supertraits, associated types (`type Item;`, `I: Iter[Item = int]`, `dyn Tr[Item = int]`), generic impls (`impl[T: Hash] Hash for option[T]`), static dispatch, trait objects (`dyn Shape`: dynamic dispatch, mixed arrays), bounds on generic types |
+| [Iterators](language/iterators.md) | `std/iter`: the `Iter` trait (`left`, `next`, `type Item`), iterators over ranges, arrays, vectors, maps and sets, adapters (`iter_map`, `iter_filter`, `iter_filter_map`, `iter_take`, `iter_enumerate`, `iter_zip`, `iter_chain`) and consumers (`iter_count`, `iter_sum`, `iter_fold`, `iter_collect`, `iter_any`, `iter_all`); `for x in it` with termination for every iterator |
 | [Function values](language/functions.md) | `fn(int) -> bool` types, passing and storing functions, closures (`\|x\| x + k`) and what they capture, contracts in function types and what a function must fit, calls through values and fields |
 
 ### Errors
 
 | Page | What it covers |
 |---|---|
-| [Error handling](language/errors.md) | The built-in `result[T, E]` and `option[T]`, the `?` operator, linear values at an early return |
+| [Error handling](language/errors.md) | The built-in `result[T, E]` and `option[T]`, the `?` operator and `convert fn`, linear values at an early return, `defer` and `errdefer` |
 
 ### Text and I/O
 
 | Page | What it covers |
 |---|---|
-| [Texts and files](language/text-and-files.md) | Owned strings `text(n)` with proved byte and slice bounds, `read_line`, linear `file` handles, failed opens as values, buffered writes and `flush`, directories (`list_dir`, `make_dir`, `remove_dir`), bytes to and from an `arr(u8)` (`read_bytes`, `write_bytes`), seeking, whole files (`std/files`) and numbers as bytes (`std/bytes`) |
+| [Texts and files](language/text-and-files.md) | Owned strings `text(n)` with proved byte and slice bounds, `read_line`, linear `file` handles (read, write, append, update and exclusive opens), failed opens as values, permissions and file locks, buffered writes and `flush`, directories (`list_dir`, `make_dir`, `remove_dir`), bytes to and from an `arr(u8)` (`read_bytes`, `write_bytes`), seeking, whole files (`std/files`) and numbers as bytes (`std/bytes`) |
 | [UTF-8](language/utf8.md) | `std/utf8`: decoding code points at byte offsets (proved in range, no surrogates or overlong forms), validating, counting, walking boundaries and encoding, with per-position specs and a proved round trip |
-| [Dates and times](language/time.md) | `std/time`: UTC dates whose validity (leap years included) is proved, Unix seconds to date and back with a proved round trip, weekdays, adding days, ISO 8601 formatting and parsing; `file_info` metadata is in Texts and files |
+| [Dates and times](language/time.md) | `std/time`: UTC dates whose validity (leap years included) is proved, Unix seconds to date and back with a proved round trip, weekdays, adding days, ISO 8601 formatting and parsing, time zones (`std/tz`); `file_info` metadata is in Texts and files |
 | [JSON](language/json.md) | `std/json`: a verified parser with error positions, compact and pretty printers, accessors and the linear `json` value |
 | [Processes and signals](language/processes.md) | Child processes: `spawn_process` with argv, environment, directory and each stream inherited, discarded or piped; pipes as linear `file`s, a linear `process` that must be waited for (`wait_process`, `kill_process`), spawn failures as values; `watch_signals` turns SIGTERM, SIGINT, ... into messages for `select` |
-| [Networking](language/network.md) | TCP, TLS (`connect_tls`, `listen_tls`, through the system's OpenSSL) and UDP sockets, read timeouts (`read_text_within`, `wait_readable`): linear `conn` and `listener` handles, `listen_tcp`/`accept`/`connect_tcp` results as enums, `read_text` with a proved length bound, a task per connection, non-blocking I/O on the poller |
+| [Networking](language/network.md) | TCP, TLS (`connect_tls`, `listen_tls`, client certificates and ALPN, through the system's OpenSSL), UDP and Unix domain sockets, TCP options, read timeouts (`read_text_within`, `wait_readable`): linear `conn` and `listener` handles, `listen_tcp`/`accept`/`connect_tcp` results as enums, `read_text` with a proved length bound, a task per connection, non-blocking I/O on the poller |
 
 ### Concurrency
 
 | Page | What it covers |
 |---|---|
-| [Concurrency](language/concurrency.md) | `spawn`, channels, counted channels (a proved number of messages), arrays, records and lists as messages, `select` and timeouts, the M:N work-stealing runtime and its I/O poller, why there are no data races |
+| [Concurrency](language/concurrency.md) | `spawn`, join handles (`task[T]`, `join`), cooperative cancellation, `yield_now`, channels, counted channels (a proved number of messages), arrays, records and lists as messages, `select` and timeouts, the M:N work-stealing runtime and its I/O poller, why there are no data races |
 | [Parallel loops](language/parallel.md) | `parallel for i in 0..n owns a[i] { .. }`: iterations on every core with the result of the ordinary loop; `owns` and why its parts never overlap, what an iteration may do, `ensures` and `old(a)`, reductions (`reduce s with +`) and what is known after them, when threads join and what it gains |
 
 ### Interop
@@ -93,7 +93,7 @@ reference.
 
 | Page | What it covers |
 |---|---|
-| [Tooling](tooling.md) | `import` and multi-file programs, `tygin fmt`, `tygin test` (`test fn`, `expect`), `tygin bench` (`bench fn`, `black_box`), the language server (`tygin lsp`) and editor setup |
+| [Tooling](tooling.md) | `import` and multi-file programs, `tygin fmt`, `tygin test` (`test fn`, `expect`), `tygin bench` (`bench fn`, `black_box`), the language server (`tygin lsp`) and editor setup, debugging with `-g`, proof stability (`-stability`) |
 | [Packages](packages.md) | Versioned packages from git repositories: the manifest `tygin.pkg`, the lock file `tygin.lock` (commits and content hashes), `import "github.com/you/lib/file"`, minimal version selection, `replace`, the module cache, `tygin pkg init/get/tidy/verify` |
 | [Diagnostics](diagnostics.md) | Reading errors and counterexamples; representative messages of every feature with their fixes; runtime messages and exit statuses |
 | [Limitations](limitations.md) | What Tygin does not do yet, by area, with the ways around it |

@@ -112,7 +112,7 @@ enum payment {
 fn still_due(p: payment, total: nat) -> (due: int)
   ensures 0 <= due && due <= total
 = match p {
-  Voucher(_, v) => if v >= total { 0 } else { total - v }
+  Voucher(_, v) => if v >= total { 0 } else { total - v },
   _ => 0,  // cash and card pay in full
 }
 

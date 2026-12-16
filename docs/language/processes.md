@@ -137,7 +137,7 @@ fn main() {
       free(i);
       free(o);
       free(e);
-      println(recv(sigs));  // SigUsr1
+      println(recv(sigs));       // SigUsr1
       println(wait_process(p));  // 0
     }
   }

@@ -273,6 +273,6 @@ step's lemma facts out of the later goals, a trigger `forall k {a[k]}
 spec fn` is known only where `reveal`ed.
 
 When a proof is out of reach for now, [gradual verification](gradual.md)
-lets the code run anyway: a `checked fn` tests the indices and divisors
-it could not prove, and a `trusted fn` (where `assume e;` is allowed)
+lets the code run anyway: a `checked fn` tests the indices, divisors,
+overflow, conversions and callee `requires` it could not prove, and a `trusted fn` (where `assume e;` is allowed)
 states a contract without proving it.

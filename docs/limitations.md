@@ -40,8 +40,8 @@ the work that is planned.
   `v: &vec[int]`). A borrowing list `var` starts only from a `&`
   parameter (or a field of matching one, or the element of a
   `for x in l`; one from an owned list's loop stays inside that loop) and
-  only walks forward. `==` on a linear enum is only the variant test
-  `x == V` with a payload-free `V`.
+  only walks forward. `==` on a linear enum compares structurally,
+  like on records (see "`==`, `<` and `print` on records and enums").
 
 ## Integers and floats
 
@@ -139,7 +139,7 @@ See [Integers](language/overflow.md) and [Floats](language/floats.md).
 See [Arrays](language/arrays.md) and [Specifications](language/specs.md).
 
 - **Contents** are tracked only for int (fixed widths, u64 and i128 too), bool,
-  float, f32, simple-enum and [extern struct](language/ffi.md#arrays-of-extern-structs)
+  float, f32, simple-enum, scalar-tuple and [extern struct](language/ffi.md#arrays-of-extern-structs)
   arrays (and arrays of rows: their lengths, and the contents of int rows); reads of
   str, payload-enum, record and text arrays are unknown values, and
   rows of floats, bools or structs are known by their lengths only. In
@@ -227,8 +227,9 @@ See [Proofs](language/proofs.md) and [Specifications](language/specs.md).
 See [Records](language/records.md), [Enums](language/enums.md) and
 [Recursive enums](language/recursive-types.md).
 
-- Fields and payloads cannot hold channels (so records sent over
-  channels never hold endpoints or files).
+- Fields and payloads cannot hold channels or task handles (so records
+  sent over channels never hold endpoints; one holding a file can be
+  sent, though a bare `file` cannot).
 - Arrays inside records are written in place only when their contents
   are tracked: not inside an enum payload (tracked there, but read-only:
   change it by an owned `match` and a new value), nor through a borrowed
@@ -244,8 +245,9 @@ See [Records](language/records.md), [Enums](language/enums.md) and
   reply`), and the inner values of a recursive enum (`l.tail.head`). The range of a
   `nat` or `u8` payload is known in the `match` arm, not from the path
   (`r.code <= 255` in a contract has to be stated). An enum field
-  without an index for its variant may be any variant at each read (its
-  array and float payloads are still known per variant).
+  without an index for its variant keeps its variant and payloads
+  between reads in a function; a callee that takes the record learns
+  which variant only from a contract.
 - Field assignment changes the type only of a local variable written
   directly (`o.price = v`): a `&` record's indexed fields and a field of
   a field (`b.o.price = v`) keep their value, and a loop that assigns a
@@ -299,8 +301,8 @@ See [Loops](language/loops.md).
   own part of a row of an array of arrays, or read what others own.
   Afterwards nothing is known about the cells between the parts. Calls
   through function values and trait objects are rejected even if they only
-  compute. Which of several failing runtime checks of a `checked fn` is
-  reported may vary.
+  compute. When several iterations fail a runtime check of a `checked
+  fn`, which one is reported may vary.
 
 ## Generics, traits and functions
 
@@ -310,8 +312,8 @@ See [Generics](language/generics.md), [Traits](language/traits.md) and
 - **Type arguments** carry no indices; indices flow through `T` only when
   a result is (syntactically) one of the inputs, a payload/field of one,
   or built from them. Computed results (`x + 1`), array reads and `var`s
-  give no fact. Generic types take int/nat/bool/str/float/enum/record/
-  text/array/function type arguments; a text, array or record held
+  give no fact. Generic types take int/nat/fixed-width/bool/str/float/unit/enum/
+  record/text/array/function/tuple type arguments; a text, array or record held
   through `T` keeps its length, indices and contents, but an array there
   is read-only in place.
 - Generic bodies are checked only when instantiated, except functions
@@ -319,9 +321,10 @@ See [Generics](language/generics.md), [Traits](language/traits.md) and
   `Copy` lets a generic copy or drop a `T` value (Eq/Ord/Show and traits
   do not), so a generic that copies needs `T: Ord + Copy` and then
   rejects texts and records at the call; to work with linear types it
-  takes `&T` or frees what it drops. A bounded declaration cannot use a
-  `T` value in contracts (`requires x < y` over `T`) or `match` on it,
-  and its `T: type` parameters are treated as linear.
+  takes `&T` or frees what it drops. A bounded declaration's contract clauses
+  about `T` values (`requires x < y`) are left out of its own check and
+  proved per instance; it cannot `match` on a `T` value, and its `T:
+  type` parameters are treated as linear.
 - **Traits**: method names are global. Associated types (`type Item;`)
   are fixed (`I: Iter[Item = int]`) only on a function's or a generic
   impl's type parameters (not a generic type's, nor in an associated
@@ -434,8 +437,7 @@ See [Collections](language/collections.md),
   methods), and the trait does not say that `left` shrinks. Adapters
   state only their own fields (`iter_enumerate`'s count, `iter_take`'s
   `k`), not what they wrap: `left` of an `iter_zip` is not known to be
-  the smaller of the two. Bounds on an associated type (`I.Item: Copy`)
-  still go only in a function's brackets, not an impl's.
+  the smaller of the two.
 - **Collections** are library code with prefixed names (`vec_push`,
   `map_insert`; no lookup by receiver type). The copying functions
   (`vec_get`, `vec_set`, `vec_new(fill)`, `map_insert`/`map_get` on
@@ -482,9 +484,13 @@ See [Collections](language/collections.md),
 - A `vec`'s capacity, a map's, set's and deque's length are at most
   2^48, a hash map's 2^40 (a full collection would stop with `abort`).
   Lookups return the built-in `option` (a program's own `option`
-  replaces it for the libraries too). In a `checked fn` library
-  preconditions (`vec_get`'s `i < n`) are still proved; `v.data[i]` is
-  runtime-checked against the capacity only.
+  replaces it for the libraries too). In a `checked fn` the plain parts
+  of a library function's `requires` (`vec_get`'s `i < n`) are runtime
+  checks like any callee's; parts over contents or quantifiers are
+  still proved.
+- A collection of tuples states nothing about the tuple a lookup copies
+  out (`vec_get`, `vec_try_get`, `map_get` on a `vec[(int, bool)]`):
+  read `v.data[i]` (known part by part) or state it with an invariant.
 - `std/json`'s pretty printer takes a nesting level up to 2^32.
 - **`std/time`**: dates cover years 1..9999 (Unix
   `-62135596800 <= t < 253402300800`); fixed UTC offsets are `-840..840`
@@ -588,7 +594,7 @@ See [Concurrency](language/concurrency.md),
   on in a `select` arm (send the result over a channel to wait with a
   timeout). There is no `detach`, and a task's result cannot be a trait
   object, a file or an endpoint.
-- No cancellation: a task cannot be stopped or interrupted from outside.
+- No preemptive cancellation: a task cannot be stopped or interrupted from outside.
   Workers stop cooperatively (a `done` receiver checked with `select`;
   [Cancellation](language/concurrency.md#cancellation)), and one blocked
   in a plain `recv`, `send` or `join` does not notice.

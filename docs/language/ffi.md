@@ -352,7 +352,11 @@ the elements of an int array, and contracts name their fields: `p[k].x`,
 `old(p)[k].x`, `b[k].pos.x` through a nested struct.
 
 ```tygin
-extern struct dot { x: f32, y: f32, id: i32 }
+extern struct dot {
+  x: f32,
+  y: f32,
+  id: i32,
+}
 
 // nudge may change the dot it borrows: its contract says how.
 fn nudge(d: &dot)

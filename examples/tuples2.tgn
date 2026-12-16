@@ -131,6 +131,10 @@ fn main() {
   v = vec_push(v, (6, false));
   let x = v.data[1];
   assert x.0 == 6 && !x.1;
+  // vec_get copies one out (what it holds is not stated: see
+  // docs/limitations.md)
+  let y = vec_get(v, 0);
+  println(y.0);
   free(v);
 
   // '==' and '<' part by part

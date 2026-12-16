@@ -1536,7 +1536,7 @@ func (c *checker) retComp(s *Sig, d *syntax.FnDecl, name string, single bool, rt
 		bind(sym{term: v})
 		return TyI128{v}
 	case *syntax.TTuple:
-		bind(sym{other: "a tuple"})
+		bind(sym{other: "a tuple", opaqueVal: true}) // a whole tuple result: dropped in an instance (opaque.go)
 		return c.tupleType(t, display, isInstance(d), look, existential, func(_ string, sort static.Sort) *static.Var { return addExist(sort) },
 			func(f static.Term) { s.Ens = append(s.Ens, f) })
 	case *syntax.TRef:

@@ -142,8 +142,9 @@ Everything else is still proved in a checked fn, and a failure is an
 error as anywhere else, with a note saying the function is checked:
 
 - its own `ensures`, the result type, loop invariants that are written,
-  record invariants, `assert`s, `nat` and fixed-width annotations
-  (`let x: u8 = ...`, `to_u8(x)`), conversions (`to_u64`, `to_int`);
+  record invariants, `assert`s, `nat` annotations, a fixed-width part
+  of a tuple stored in an array, a fixed-width value sent on a channel,
+  and `f32_from_bits`'s argument;
 - the parts of a callee's `requires` that cannot be tested at run time
   (below);
 - counted channels;
@@ -201,8 +202,10 @@ does not fit in u8` (the target is `int` or `u64` for those). Where a
 stored value must fit a fixed width, the expression that supplies it
 is tested and the message reads `value 256 does not fit in u8`. Only
 the node whose proof failed gets a test, and the range holds after it.
-Parts of a tuple stored in an array of tuples are still proved.
-`wrap_u8(x)` never needs one: it reduces on purpose.
+Fixed-width parts of a tuple stored in an array of tuples are still
+proved. `wrap_u8(x)` never needs one: it reduces on purpose.
+`low_byte` and `put_byte` in
+[examples/checked.tgn](../../examples/checked.tgn) show both.
 
 ### Callee preconditions
 
@@ -283,7 +286,7 @@ fn mean(a: &arr(int, n)) -> int {
   for x in a {
     s = s + x;  // overflow tested
   }
-  s / n         // divisor tested
+  s / n  // divisor tested
 }
 
 fn main() {

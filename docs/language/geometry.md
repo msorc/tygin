@@ -817,7 +817,7 @@ import "std/predicates_float"
 fn main() {
   // As floats, (0.3, 0.1 + 0.2) is just above the line y = x.
   println(orient2d_sign(0.0, 0.0, 1.0, 1.0, 0.3, 0.1 + 0.2));  // 1
-  println(orient2d_sign(0.0, 0.0, 1.0, 1.0, 0.3, 0.3));  // 0
+  println(orient2d_sign(0.0, 0.0, 1.0, 1.0, 0.3, 0.3));        // 0
 
   // A coordinate from outside is tested first: it may be NaN.
   let x = to_float(read_int()) * 0.1;

@@ -263,7 +263,7 @@ fn contains(t: &tree(s), x: int) -> bool decreases s =
       contains(r, x)
     } else {
       true
-    }
+    },
   }
 
 // Inserting a key that is already there leaves the size unchanged.
@@ -278,7 +278,7 @@ fn insert(t: tree(s), x: int) -> (r: tree)
     Node(l, k, insert(r, x))
   } else {
     Node(l, k, r)
-  }
+  },
 }
 
 // Prints the keys in order.
@@ -484,7 +484,7 @@ fn count_over(l: &list(n), limit: int) -> (k: int)
     1 + count_over(t, limit)
   } else {
     count_over(t, limit)
-  }
+  },
 }
 
 fn main() {
@@ -516,7 +516,7 @@ fn take(l: list(n), k: nat) -> list(k) requires k <= n decreases n =
       Nil
     } else {
       Cons(h, take(t, k - 1))
-    }
+    },
   }
 
 fn main() {
@@ -543,7 +543,7 @@ enum tree(s: nat) {
 // The largest key of a search tree is its rightmost one.
 fn max_key(t: &tree(s)) -> int requires s > 0 decreases s =
   match t {
-    Node(_, k, r) => if r == Leaf { k } else { max_key(r) }
+    Node(_, k, r) => if r == Leaf { k } else { max_key(r) },
   }
 
 fn main() {

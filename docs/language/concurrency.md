@@ -174,7 +174,8 @@ handles passed to functions) is
   values](functions.md#arrays-and-channels-of-function-values)). Tuples
   of those are messages too (`channel[T = (int, text), n = 2](2)`,
   moved whole when a part is linear; `let (k, t) = recv(rx);` takes one
-  apart). Files and endpoints cannot be sent, nor a tuple holding one.
+  apart). Endpoints cannot be sent, nor a bare `file` (a record or enum that
+  holds one can), nor a tuple holding either.
 - Endpoints are linear. Every `sender[T]` and `receiver[T]` must be
   closed exactly once, or handed to a task that closes it. A forgotten one
   is a compile error ("channel endpoint 'rx' (receiver[int]) is never
@@ -590,15 +591,15 @@ fn first_of(a: &receiver[int], b: &receiver[int], stop: &receiver[bool]) -> int 
   only if it has nothing:
 
   ```tygin
-  fn next_job(stop: &receiver[bool], jobs: &receiver[int]) -> int =
-    select {
+fn next_job(stop: &receiver[bool], jobs: &receiver[int]) -> int =
+  select {
+    _ = recv(stop) => -1,
+    after(0) => select {  // stop had nothing: now wait for either
       _ = recv(stop) => -1,
-      after(0) => select {  // stop had nothing: now wait for either
-        _ = recv(stop) => -1,
-        j = recv(jobs) => j,
-      }
+      j = recv(jobs) => j,
     }
-  ```
+  }
+```
 - An array, text, record or list message must be named: `a = recv(rx)
   => ...` owns `a` and must use it up in the arm. `send(tx, a)` takes a
   name (not an expression) and moves `a` only if that arm runs, so every
@@ -611,7 +612,7 @@ fn offer(tx: &sender[arr(int)], a: arr(int, n)) -> bool =
     after(0) => {
       free(a);  // nobody had room: drop it instead
       false
-    },
+    }
   }
 
 fn main() {

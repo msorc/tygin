@@ -30,7 +30,7 @@ fn main() {
   let label = "widget";
   var total = quantity * unit_price;
   if member {
-    total = total - total / 10;  // members get 10% off
+    total -= total / 10;  // members get 10% off
   }
   print(label);
   print(" x");
@@ -49,8 +49,9 @@ widget x3: 3375 cents, member: true
 
 - `let x = e;` binds a name for good. It cannot be assigned again
   (you may *shadow* it with another `let x = ...`).
-- `var x = e;` declares a mutable local, changed with `x = e;`. There
-  is no `+=`: write `total = total + 1;`.
+- `var x = e;` declares a mutable local, changed with `x = e;`.
+  `x op= e;` (`+= -= *= /= %=`, and the bitwise `&= |= ^= <<= >>=
+  >>>=`) is short for `x = x op e;`, with the same proofs.
 - `if` is an expression: `let fee = if express { 900 } else { 500 };`.
   Without `else` its branch must produce unit.
 - Operators are the usual ones: `+ - * / %`, `== != < <= > >=`,
@@ -273,9 +274,13 @@ in [chapter 4](04-arrays-and-loops.md).
   or keeps it whole and reads `t.0`, `t.1`.
 
 A tuple is a value like any other: a `let` or `var` may hold it, a
-function may take it as a parameter, and tuples nest (`((a, b), c)`).
-Tuples cannot be stored in record fields, arrays or channels; for that,
-use a record ([chapter 7](07-records.md)).
+function may take it as a parameter (`&(int, int)` borrows it), and
+tuples nest (`((a, b), c)`). A tuple may also be a record field, an
+array element (`arr((int, int), n)`), a type argument
+(`vec[(int, bool)]`) or a channel message; `==`, `<` and `print` work
+part by part ([Tuples](../language/records.md#tuples-in-fields-arrays-generics-and-channels)).
+When the parts deserve names everywhere, use a record
+([chapter 7](07-records.md)).
 
 ## Constants
 

@@ -153,7 +153,8 @@ fn succ(x: int) -> int(x + 1) = x + 1
 // letter; no function calls in it; no global variables).
 const LIMIT = 10 * 10
 
-fn capped(x: int) -> (r: int) ensures r <= LIMIT = if x < LIMIT { x } else { LIMIT }
+fn capped(x: int) -> (r: int) ensures r <= LIMIT =
+  if x < LIMIT { x } else { LIMIT }
 
 // Tuples: build with (a, b), take apart with let (a, b) (nested too).
 fn divmod(a: nat, b: int) -> (q: int, r: int)
@@ -270,11 +271,11 @@ fn main() {
   println(span((3, 10)));  // 7
   println(fib(10));        // 55
   var pt = (3, 4);
-  bump(pt);                // pt.1 == 5, pt.0 == 3
+  bump(pt);  // pt.1 == 5, pt.0 == 3
   let edges = arr_new(2, (5, 1));
   orient(edges);
   assert edges[0].0 <= edges[0].1;
-  println(edges[0]);       // (1, 5)
+  println(edges[0]);  // (1, 5)
   free(edges);
   var g = arr_empty[T = arr(int)](2);
   for i in 0..2
@@ -467,7 +468,7 @@ fn main() {
   let cs = arr_new(3, Red);
   cs[2] = Blue;
   println(unwrap_or(find_first(cs, Blue), -1));  // 2 (Eq: ints, bools, simple enums; not str)
-  println(larger(Red, Blue));  // Blue: simple enums are Ord by declaration order
+  println(larger(Red, Blue));                    // Blue: simple enums are Ord by declaration order
   free(cs);
   let s = open("ann", 3);
   set_score(s, 1, 40);
@@ -644,27 +645,28 @@ fn main() {
 overflow off
 import "std/vec"
 
-fn climb(step: fn(x: int) -> (r: int) ensures r > x, v: int) -> (r: int) ensures r > v =
-  step(v)
+fn climb(step: fn(x: int) -> (r: int) ensures r > x, v: int) -> (r: int)
+  ensures r > v
+= step(v)
 
 fn adder(k: int) -> fn(int) -> int = |x| x + k
 
 fn main() {
   let k = 10;
-  let add = |x: int| x + k;                // fn(int) -> int; k copied in
-  println(add(1));                         // 11
-  println(climb(|x| x + k, 0));            // proves x + k > x from k == 10
+  let add = |x: int| x + k;      // fn(int) -> int; k copied in
+  println(add(1));               // 11
+  println(climb(|x| x + k, 0));  // proves x + k > x from k == 10
   let ratio = |d: int| -> int requires d != 0 { 100 / d };
-  println(ratio(4));                       // callers prove d != 0
+  println(ratio(4));  // callers prove d != 0
   var v = vec_new(0);
   v = vec_push(v, 3);
   v = vec_push(v, 1);
   vec_map(v, |x| x * k);
   vec_sort_by(v, |a, b| a < b);
-  println(vec_get(v, 0));                  // 10
+  println(vec_get(v, 0));  // 10
   free(v);
   let add5 = adder(5);
-  println(add5(1));                        // 6
+  println(add5(1));  // 6
 }
 ```
 
@@ -784,7 +786,7 @@ fn number(t: &text(n)) -> result[int, bad] {
   } else {
     match parse_int(t) {
       NotInt => Err(NotNumber),
-      IsInt(v) => if v < 0 { Err(Negative(v)) } else { Ok(v) }
+      IsInt(v) => if v < 0 { Err(Negative(v)) } else { Ok(v) },
     }
   }
 }
@@ -801,7 +803,11 @@ fn digit(b: int) -> option[int] =
   if 48 <= b && b <= 57 { Some(b - 48) } else { None }
 
 fn two_digits(t: &text(n)) -> option[int] {
-  if n < 2 { None } else { Some(digit(byte_at(t, 0))? * 10 + digit(byte_at(t, 1))?) }
+  if n < 2 {
+    None
+  } else {
+    Some(digit(byte_at(t, 0))? * 10 + digit(byte_at(t, 1))?)
+  }
 }
 
 // Owned linear values must be used up before a '?' (else: "'buf' would
@@ -1387,12 +1393,12 @@ fn main() {
   argv[1] = "-c";
   argv[2] = "echo hi; exit 2";
   match spawn_process(argv, Discard, Piped, Inherit) {  // Inherit | Discard | Piped
-    SpawnFailed(code) => println(code),  // the errno: 2 = no such program
+    SpawnFailed(code) => println(code),                 // the errno: 2 = no such program
     Spawned(p, i, o, e) => {
       free(i);  // NoPipe: stdin was not piped
       free(e);
       match o {
-        PipeEnd(f) => {  // the only arm: stdout was Piped
+        PipeEnd(f) => {              // the only arm: stdout was Piped
           match read_line_from(f) {  // a pipe end is a plain file
             Eof => {}
             Line(t) => {
@@ -1701,7 +1707,8 @@ impl Shape for rect {
 }
 
 impl Shape for Tile {
-  fn area(t: &Tile) -> int ensures result > 0 = match t { Square => 4, Triangle => 2 }
+  fn area(t: &Tile) -> int ensures result > 0 =
+    match t { Square => 4, Triangle => 2 }
   fn sides(t: &Tile) -> int = match t { Square => 4, Triangle => 3 }
 }
 

@@ -236,10 +236,10 @@ func (fs *fstate) justValue(t TyEnum) static.Term {
 // gradualNote names the rule for an error a checked fn still reports.
 func gradualNote(d *syntax.FnDecl) string {
 	if d.Checked {
-		return fmt.Sprintf("'%s' is a checked fn: only array indices, divisors, 'match' coverage, overflow, shift amounts, built-in bounds and callee 'requires' over plain argument values become runtime checks; this must still be proved", d.Name)
+		return fmt.Sprintf("'%s' is a checked fn: only array indices, divisors, 'match' coverage, overflow, shift amounts, conversions, fixed-width stores, built-in bounds and callee 'requires' over plain argument values become runtime checks; this must still be proved", d.Name)
 	}
 	if d.Trusted {
-		return fmt.Sprintf("'%s' is a trusted fn: only its own 'ensures' and result type are trusted, and indices, divisors, 'match' coverage, overflow, built-in bounds and callee 'requires' over plain argument values become runtime checks; this must still be proved (or stated with 'assume')", d.Name)
+		return fmt.Sprintf("'%s' is a trusted fn: only its own 'ensures' and result type are trusted, and indices, divisors, 'match' coverage, overflow, shift amounts, conversions, fixed-width stores, built-in bounds and callee 'requires' over plain argument values become runtime checks; this must still be proved (or stated with 'assume')", d.Name)
 	}
 	return ""
 }
