@@ -20,8 +20,6 @@ or becomes a general-purpose language that also verifies.
 1. Child processes: spawn with argv, env, working directory and pipes;
    a linear handle that must be waited on.
 2. Signals: a receiver of SIGINT/SIGTERM/SIGHUP through the poller.
-3. Sockets: Unix domain sockets; TCP_NODELAY, SO_REUSEADDR, keepalive.
-4. TLS: ALPN, client certificates, handshake timeout for `connect_tls`.
 
 ### D. Concurrency
 

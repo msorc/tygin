@@ -1,0 +1,120 @@
+overflow off
+// (kept off: counters and sums of a runtime stress test)
+
+// Mutual TLS with ALPN (the certificates of tests/tls): forty clients
+// handshake at once, half with a client certificate, each offering a
+// protocol list; the listener is closed as soon as all are accepted, so
+// the server's ALPN list (kept with its SSL_CTX) must outlive it while
+// the conns' handshakes run in their tasks. Every fourth client has a
+// handshake deadline. Each client checks what the server saw.
+fn serve(c: conn) {
+  let verified = tls_peer_verified(c);
+  match tls_alpn(c) {
+    NoProtocol => {
+      write_text(c, f"none {verified}\n");
+    }
+    Protocol(name) => {
+      write_text(c, f"{name} {verified}\n");
+      free(name);
+    }
+  }
+  close_conn(c);
+}
+
+fn client(id: int, port: int, done: sender[int])
+  requires 1 <= port && port <= 65535
+{
+  let ms = if id % 4 == 0 { 20000 } else { 0 };
+  let alpn = if id % 3 == 0 {
+    "x-none"
+  } else if id % 3 == 1 {
+    "h2"
+  } else {
+    "x-none,http/1.1"
+  };
+  let r = if id % 2 == 0 {
+    connect_tls_with("localhost", port, "tests/tls/ca.pem", "tests/tls/client.pem", "tests/tls/client.key", alpn, ms)
+  } else {
+    connect_tls_with("localhost", port, "tests/tls/ca.pem", "", "", alpn, ms)
+  };
+  match r {
+    ConnectFailed(code) => {
+      println(f"client {id}: connect failed ({code})");
+      send(done, 0);
+    }
+    TlsFailed(why) => {
+      println(why);
+      free(why);
+      send(done, 0);
+    }
+    Connected(c) => {
+      let want = if id % 3 == 0 {
+        "none"
+      } else if id % 3 == 1 {
+        "h2"
+      } else {
+        "http/1.1"
+      };
+      let tw = text_of(want);
+      let ok = match read_line_from(c) {
+        Eof => false,
+        Line(t) => {
+          let expect = f"{tw} {id % 2 == 0}";
+          let same = t == expect;
+          free(expect);
+          free(t);
+          same
+        }
+      };
+      let mine = match tls_alpn(c) {
+        NoProtocol => id % 3 == 0,
+        Protocol(name) => {
+          let same = name == tw;
+          free(name);
+          same
+        }
+      };
+      free(tw);
+      close_conn(c);
+      send(done, if ok && mine { 1 } else { 0 });
+    }
+  }
+  close(done);
+}
+
+fn main() {
+  match listen_tls_with("127.0.0.1", 0, "tests/tls/server.pem", "tests/tls/server.key", "tests/tls/client_ca.pem", false, "h2,http/1.1") {
+    ListenFailed(code) => println(f"cannot listen ({code})"),
+    CertFailed(why) => {
+      println(why);
+      free(why);
+    }
+    Listening(l) => {
+      let port = local_port(l);
+      if port >= 1 {
+        let (tx, rx) = channel[T = int](8);
+        for k in 0..40 {
+          spawn client(k, port, clone(tx));
+        }
+        close(tx);
+        for k in 0..40 {
+          match accept(l) {
+            AcceptFailed(code) => println(f"accept failed ({code})"),
+            Accepted(c) => {
+              spawn serve(c);
+            }
+          }
+        }
+        close_listener(l);
+        var total = 0;
+        for k in 0..40 {
+          total = total + recv(rx);
+        }
+        close(rx);
+        println(f"{total} clients saw what they expected");
+      } else {
+        close_listener(l);
+      }
+    }
+  }
+}

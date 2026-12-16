@@ -1,0 +1,10 @@
+// expect: 'set_nodelay' expects a conn, found listener
+fn main() {
+  match listen_tcp("127.0.0.1", 0) {
+    ListenFailed(code) => println(code),
+    Listening(l) => {
+      set_nodelay(l, true);
+      close_listener(l);
+    }
+  }
+}

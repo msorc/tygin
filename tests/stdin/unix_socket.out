@@ -1,0 +1,6 @@
+connect failed (2)
+listen failed (36)
+listen on a file failed (98)
+in use (98)
+nodelay on a Unix conn: false
+echoed 39 bytes

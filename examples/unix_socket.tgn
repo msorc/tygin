@@ -1,0 +1,86 @@
+// A Unix domain stream socket: listen_unix and connect_unix give the
+// same listener and conn as TCP, so accept, read_line_from, write_text
+// and close_conn work unchanged. Without tasks one thread is both ends:
+// the connect completes as soon as the backlog takes it.
+//
+// listen_unix replaces a stale socket file (one nobody listens on), so
+// a server that crashed can start again; a live one gives ListenFailed.
+// The file stays after close_listener: remove it with remove_file.
+// set_nodelay and set_keepalive set TCP options on a TCP conn.
+
+fn talk(l: &listener, path: &text) {
+  match connect_unix(path) {
+    ConnectFailed(code) => println(f"cannot connect ({code})"),
+    Connected(client) => {
+      write_text(client, "ping\n");
+      match accept(l) {
+        AcceptFailed(code) => println(f"accept failed ({code})"),
+        Accepted(server) => {
+          match read_line_from(server) {
+            Eof => println("eof"),
+            Line(t) => {
+              write_text(server, f"pong for {t}\n");
+              free(t);
+            }
+          }
+          close_conn(server);
+        }
+      }
+      match read_line_from(client) {
+        Eof => println("eof"),
+        Line(t) => {
+          println(f"client got '{t}'");  // client got 'pong for ping'
+          free(t);
+        }
+      }
+      close_conn(client);
+    }
+  }
+}
+
+// TCP options on a loopback connection.
+fn options() {
+  match listen_tcp("127.0.0.1", 0) {
+    ListenFailed(code) => println(f"cannot listen ({code})"),
+    Listening(l) => {
+      let port = local_port(l);
+      if port >= 1 {
+        match connect_tcp("127.0.0.1", port) {
+          ConnectFailed(code) => println(f"cannot connect ({code})"),
+          Connected(c) => {
+            println(f"nodelay {set_nodelay(c, true)}, keepalive {set_keepalive(c, true)}");
+            close_conn(c);
+          }
+        }
+      }
+      close_listener(l);
+    }
+  }
+}
+
+fn main() {
+  let path = f"/tmp/tygin-example-{process_id()}.sock";
+  match listen_unix(path) {
+    ListenFailed(code) => println(f"cannot listen ({code})"),
+    Listening(l) => {
+      talk(l, path);
+      match listen_unix(path) {  // l still listens: refused
+        ListenFailed(code) => println("the path is in use"),
+        Listening(other) => {
+          close_listener(other);
+        }
+      }
+      close_listener(l);
+      match listen_unix(path) {  // nobody listens now: the stale file is replaced
+        ListenFailed(code) => println(f"cannot listen again ({code})"),
+        Listening(again) => {
+          println("listening again");
+          close_listener(again);
+        }
+      }
+    }
+  }
+  remove_file(path);
+  free(path);
+  options();
+}

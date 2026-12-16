@@ -25,6 +25,12 @@ package cgen
 // raises SIGPIPE when the peer is gone, and Tygin programs keep the
 // default SIGPIPE action for stdout. Ours sends with MSG_NOSIGNAL.
 //
+// connect_tls_with adds a CA file, a client certificate, ALPN and a
+// deadline for connect and handshake; listen_tls_with asks for (or
+// requires) client certificates and picks an ALPN protocol from its own
+// list, kept in the SSL_CTX's ex_data. tls_alpn and tls_peer_verified
+// first complete an accepted conn's handshake.
+//
 // The marker TYGIN_TLS tells the CLI to link with -lssl -lcrypto.
 
 // tlsSupport is the C code for TLS, or "" if the program uses none (it
@@ -189,25 +195,64 @@ static SSL_CTX *tl_tls_system_ctx(tl_text *why) {
 	return c;
 }
 
-/* connect_tls(host, port) (ca NULL) and connect_tls_ca: 0 with *out
-   set, 1 with the errno of the TCP connect in *code, 2 with the reason
-   of a TLS failure in *why. SNI names host, and the certificate must
-   be valid for it (for an IP address: name that address). */
-static int tl_connect_tls(const char *host, int64_t port, const char *ca, tl_file **out, int64_t *code, tl_text *why) {
-	SSL_CTX *c = ca ? tl_tls_client_ctx(ca, why) : tl_tls_system_ctx(why);
-	if (!c) return 2;
+/* An ALPN protocol list in wire form (each name prefixed by its
+   length) from a comma-separated one ("h2,http/1.1"). NULL with *n 0
+   for "", NULL with *n -1 for a bad list (an empty name, or one over
+   255 bytes). The caller frees it. */
+static unsigned char *tl_alpn_wire(const char *list, int *n) {
+	size_t k = strlen(list);
+	*n = 0;
+	if (k == 0) return NULL;
+	unsigned char *w = malloc(k + 1);
+	if (!w) tl_oom();
+	size_t at = 0;
+	const char *p = list;
+	for (;;) {
+		const char *c = strchr(p, ',');
+		size_t m = c ? (size_t)(c - p) : strlen(p);
+		if (m == 0 || m > 255) {
+			free(w);
+			*n = -1;
+			return NULL;
+		}
+		w[at++] = (unsigned char)m;
+		memcpy(w + at, p, m);
+		at += m;
+		if (!c) break;
+		p = c + 1;
+	}
+	*n = (int)at;
+	return w;
+}
+
+static tl_text tl_alpn_bad(const char *alpn) {
+	char b[512];
+	snprintf(b, sizeof b, "bad ALPN protocol list '%.300s': names are 1 to 255 bytes, separated by commas", alpn);
+	return tl_text_of(b);
+}
+
+/* The client side of connect_tls, connect_tls_ca and connect_tls_with:
+   0 with *out set, 1 with an errno in *code (of the TCP connect, or
+   ETIMEDOUT once the deadline at has passed, handshake included), 2
+   with the reason of a TLS failure in *why. c is the context (freed
+   here if own); alpn (alpnlen bytes, wire form) is offered if any. SNI
+   names host, and the certificate must be valid for it (for an IP
+   address: name that address). */
+static int tl_tls_dial(const char *host, int64_t port, SSL_CTX *c, int own, const unsigned char *alpn, int alpnlen, int64_t at,
+		tl_file **out, int64_t *code, tl_text *why) {
 	tl_file *f;
-	int e = tl_connect_tcp(host, port, &f);
+	int e = tl_connect_tcp_until(host, port, at, &f);
 	if (e) {
-		if (ca) SSL_CTX_free(c);
+		if (own) SSL_CTX_free(c);
 		*code = e;
 		return 1;
 	}
 	ERR_clear_error();
 	SSL *s = tl_tls_new(c, f->fd);
-	if (ca) SSL_CTX_free(c); /* s holds its own reference */
-	if (!s) {
+	if (own) SSL_CTX_free(c); /* s holds its own reference */
+	if (!s || (alpnlen > 0 && SSL_set_alpn_protos(s, alpn, (unsigned)alpnlen) != 0)) {
 		*why = tl_tls_why(NULL, "cannot set up TLS%s", "");
+		if (s) SSL_free(s);
 		tl_close_file(f);
 		return 2;
 	}
@@ -224,7 +269,15 @@ static int tl_connect_tls(const char *host, int64_t port, const char *ca, tl_fil
 		errno = 0;
 		int r = SSL_connect(s);
 		if (r == 1) break;
-		if (tl_tls_wait(f, SSL_get_error(s, r), INT64_MAX)) {
+		int k = tl_tls_wait(f, SSL_get_error(s, r), at);
+		if (k == 2) {
+			ERR_clear_error();
+			SSL_free(s);
+			tl_close_file(f);
+			*code = ETIMEDOUT;
+			return 1;
+		}
+		if (k) {
 			*why = tl_tls_why(s, "TLS handshake with %s failed", name);
 			SSL_free(s);
 			tl_close_file(f);
@@ -235,14 +288,102 @@ static int tl_connect_tls(const char *host, int64_t port, const char *ca, tl_fil
 	*out = f;
 	return 0;
 }
+/* connect_tls(host, port) (ca NULL) and connect_tls_ca. */
+static int tl_connect_tls(const char *host, int64_t port, const char *ca, tl_file **out, int64_t *code, tl_text *why) {
+	SSL_CTX *c = ca ? tl_tls_client_ctx(ca, why) : tl_tls_system_ctx(why);
+	if (!c) return 2;
+	return tl_tls_dial(host, port, c, ca != NULL, NULL, 0, INT64_MAX, out, code, why);
+}
+/* connect_tls_with(host, port, ca, cert, key, alpn, ms): ca "" is the
+   system's trust store; cert and key "" send no client certificate
+   (both or neither); alpn is offered when not ""; ms > 0 bounds the
+   connect and the handshake. */
+static int tl_connect_tls_with(const char *host, int64_t port, const char *ca, const char *cert, const char *key, const char *alpn,
+		int64_t ms, tl_file **out, int64_t *code, tl_text *why) {
+	if (!*cert != !*key) {
+		*why = tl_text_of("a client certificate needs both its file and its key file");
+		return 2;
+	}
+	int alpnlen;
+	unsigned char *w = tl_alpn_wire(alpn, &alpnlen);
+	if (alpnlen < 0) {
+		*why = tl_alpn_bad(alpn);
+		return 2;
+	}
+	int own = *ca || *cert;
+	SSL_CTX *c = own ? tl_tls_client_ctx(*ca ? ca : NULL, why) : tl_tls_system_ctx(why);
+	if (!c) {
+		free(w);
+		return 2;
+	}
+	if (*cert) {
+		const char *bad = NULL, *arg = NULL;
+		if (SSL_CTX_use_certificate_chain_file(c, cert) != 1) bad = "cannot load the client certificate chain from %s", arg = cert;
+		else if (SSL_CTX_use_PrivateKey_file(c, key, SSL_FILETYPE_PEM) != 1) bad = "cannot load the client's private key from %s", arg = key;
+		else if (SSL_CTX_check_private_key(c) != 1) bad = "the key in %s does not match the client certificate", arg = key;
+		if (bad) {
+			*why = tl_tls_why(NULL, bad, arg);
+			SSL_CTX_free(c);
+			free(w);
+			return 2;
+		}
+	}
+	int r = tl_tls_dial(host, port, c, own, w, alpnlen, ms > 0 ? tl_deadline(ms) : INT64_MAX, out, code, why);
+	free(w);
+	return r;
+}
 
-/* listen_tls(host, port, cert, key): 0 with *out set, 1 with the errno
-   of the listen in *code, 2 with the reason the certificate chain (PEM,
-   leaf first) or the key did not load in *why. */
-static int tl_listen_tls(const char *host, int64_t port, const char *cert, const char *key, tl_file **out, int64_t *code, tl_text *why) {
+/* A server's ALPN list (wire form) lives in its SSL_CTX's ex_data and
+   is freed with the context, which outlives the listener while
+   accepted conns hold it. */
+typedef struct tl_alpn_list { unsigned len; unsigned char data[]; } tl_alpn_list;
+static void tl_alpn_free(void *parent, void *ptr, CRYPTO_EX_DATA *ad, int idx, long argl, void *argp) {
+	(void)parent, (void)ad, (void)idx, (void)argl, (void)argp;
+	free(ptr);
+}
+static int tl_alpn_index = -1;
+static int tl_alpn_ex_index(void) {
+	int i = __atomic_load_n(&tl_alpn_index, __ATOMIC_ACQUIRE);
+	if (i >= 0) return i;
+	i = SSL_CTX_get_ex_new_index(0, NULL, NULL, NULL, tl_alpn_free);
+	int had = -1;
+	if (i >= 0 && !__atomic_compare_exchange_n(&tl_alpn_index, &had, i, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) i = had;
+	return i;
+}
+/* Picks the first of the server's protocols that the client offers;
+   with none in common the handshake goes on without ALPN. */
+static int tl_alpn_select(SSL *s, const unsigned char **out, unsigned char *outlen, const unsigned char *in, unsigned inlen, void *arg) {
+	(void)s;
+	tl_alpn_list *w = arg;
+	unsigned char *o = NULL;
+	if (SSL_select_next_proto(&o, outlen, w->data, w->len, in, inlen) != OPENSSL_NPN_NEGOTIATED) return SSL_TLSEXT_ERR_NOACK;
+	*out = o;
+	return SSL_TLSEXT_ERR_OK;
+}
+
+/* listen_tls_with(host, port, cert, key, client_ca, require, alpn): 0
+   with *out set, 1 with the errno of the listen in *code, 2 with the
+   reason the certificate chain (PEM, leaf first), the key, the client
+   CA file or the ALPN list would not do in *why. client_ca "" asks for
+   no client certificate; otherwise the server asks for one, verifies
+   it against client_ca and, if require, fails the handshake without
+   one. alpn: the server's protocols, preferred first. */
+static int tl_listen_tls_with(const char *host, int64_t port, const char *cert, const char *key, const char *client_ca, bool require,
+		const char *alpn, tl_file **out, int64_t *code, tl_text *why) {
+	if (require && !*client_ca) {
+		*why = tl_text_of("a client certificate can be required only with a CA file to verify it (client_ca is empty)");
+		return 2;
+	}
+	int alpnlen;
+	unsigned char *w = tl_alpn_wire(alpn, &alpnlen);
+	if (alpnlen < 0) {
+		*why = tl_alpn_bad(alpn);
+		return 2;
+	}
 	ERR_clear_error();
 	SSL_CTX *c = SSL_CTX_new(TLS_server_method());
 	if (!c) {
+		free(w);
 		*why = tl_tls_why(NULL, "cannot set up TLS%s", "");
 		return 2;
 	}
@@ -256,6 +397,29 @@ static int tl_listen_tls(const char *host, int64_t port, const char *cert, const
 	if (SSL_CTX_use_certificate_chain_file(c, cert) != 1) bad = "cannot load the certificate chain from %s", arg = cert;
 	else if (SSL_CTX_use_PrivateKey_file(c, key, SSL_FILETYPE_PEM) != 1) bad = "cannot load the private key from %s", arg = key;
 	else if (SSL_CTX_check_private_key(c) != 1) bad = "the key in %s does not match the certificate", arg = key;
+	else if (*client_ca) {
+		STACK_OF(X509_NAME) *names = SSL_load_client_CA_file(client_ca);
+		if (!names || SSL_CTX_load_verify_locations(c, client_ca, NULL) != 1) {
+			if (names) sk_X509_NAME_pop_free(names, X509_NAME_free);
+			bad = "cannot load the client CA certificates from %s", arg = client_ca;
+		} else {
+			SSL_CTX_set_client_CA_list(c, names); /* the names sent in the request */
+			SSL_CTX_set_verify(c, SSL_VERIFY_PEER | (require ? SSL_VERIFY_FAIL_IF_NO_PEER_CERT : 0), NULL);
+		}
+	}
+	if (!bad && alpnlen > 0) {
+		tl_alpn_list *l = malloc(sizeof *l + (size_t)alpnlen);
+		int i = tl_alpn_ex_index();
+		if (!l || i < 0 || SSL_CTX_set_ex_data(c, i, l) != 1) {
+			free(l);
+			bad = "cannot set up ALPN%s", arg = "";
+		} else {
+			l->len = (unsigned)alpnlen;
+			memcpy(l->data, w, (size_t)alpnlen);
+			SSL_CTX_set_alpn_select_cb(c, tl_alpn_select, l);
+		}
+	}
+	free(w);
 	if (bad) {
 		*why = tl_tls_why(NULL, bad, arg);
 		SSL_CTX_free(c);
@@ -269,6 +433,10 @@ static int tl_listen_tls(const char *host, int64_t port, const char *cert, const
 	}
 	(*out)->sslctx = c;
 	return 0;
+}
+/* listen_tls(host, port, cert, key): no client certificates, no ALPN. */
+static int tl_listen_tls(const char *host, int64_t port, const char *cert, const char *key, tl_file **out, int64_t *code, tl_text *why) {
+	return tl_listen_tls_with(host, port, cert, key, "", false, "", out, code, why);
 }
 
 /* An accepted conn of a TLS listener gets its SSL (accept state): 0, or
@@ -338,6 +506,46 @@ static bool tl_tls_readable(tl_file *f, int64_t at) {
 		}
 		if (k == 2) return false;
 	}
+}
+/* Completes the handshake of f (an accepted conn's runs at its first
+   read or write): false if it failed, now or before. */
+static bool tl_tls_handshake(tl_file *f) {
+	for (;;) {
+		if (SSL_is_init_finished((SSL *)f->ssl)) return true;
+		ERR_clear_error();
+		int r = SSL_do_handshake(f->ssl);
+		if (r == 1) return true;
+		if (tl_tls_wait(f, SSL_get_error(f->ssl, r), INT64_MAX)) {
+			ERR_clear_error();
+			f->rerr = EPROTO;
+			return false;
+		}
+	}
+}
+/* tls_alpn(c): the protocol ALPN chose, as an owned text in *out; false
+   for none (no ALPN, no TLS, a failed handshake). */
+static bool tl_tls_alpn(tl_file *f, tl_text *out) {
+	if (!f->ssl || !tl_tls_handshake(f)) return false;
+	const unsigned char *p = NULL;
+	unsigned n = 0;
+	SSL_get0_alpn_selected(f->ssl, &p, &n);
+	if (!p || n == 0) return false;
+	*out = tl_text_bytes(p, (int64_t)n);
+	return true;
+}
+/* tls_peer_verified(c): the peer presented a certificate and it was
+   verified (a server's always is, to its client; a client's only when
+   the listener asks for one). */
+static bool tl_tls_peer_verified(tl_file *f) {
+	if (!f->ssl || !tl_tls_handshake(f)) return false;
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+	X509 *x = SSL_get1_peer_certificate(f->ssl);
+#else
+	X509 *x = SSL_get_peer_certificate(f->ssl);
+#endif
+	if (!x) return false;
+	X509_free(x);
+	return SSL_get_verify_result(f->ssl) == X509_V_OK;
 }
 /* Before close: a close_notify if the handshake was done (best effort,
    never waits), then the SSL or the listener's SSL_CTX is freed. */

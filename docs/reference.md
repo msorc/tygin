@@ -329,6 +329,12 @@ Page: [Texts and files](language/text-and-files.md#files).
 | `connect_tls(host, port)` | `connected(true)`: `Connected(c)` (a TLS conn, certificate verified against the system's trust store and `host`) / `ConnectFailed(code)` / `TlsFailed(reason: text)` |
 | `connect_tls_ca(host, port, ca)` | the same, trusting the CA PEM file `ca` instead |
 | `listen_tls(host, port, cert, key)` | `listened(true)`: `Listening(l)` (accepted conns speak TLS) / `ListenFailed(code)` / `CertFailed(reason: text)`; links OpenSSL (`-lssl -lcrypto`) |
+| `connect_tls_with(host, port, ca, cert, key, alpn, ms)` | `connected(true)`, with options: `ca` (`""`: the system's trust store), a client certificate `cert` and its `key` (`""`, `""`: none), `alpn` a comma-separated protocol list (`""`: none), `ms >= 0` bounds connect and handshake (`ConnectFailed(110)`, `ETIMEDOUT`; 0: no limit) |
+| `listen_tls_with(host, port, cert, key, client_ca, require, alpn)` | `listened(true)`, with options: `client_ca` (`""`: no client certificates) asks for a client certificate verified against it, `require` (bool) refuses a client without one, `alpn` the server's protocols, preferred first |
+| `tls_alpn(c)` | `negotiated`: `Protocol(name: text)` (the ALPN protocol chosen) or `NoProtocol`; completes an accepted conn's handshake first |
+| `tls_peer_verified(c)` | `bool`: the peer showed a certificate that verified |
+| `connect_unix(path)`, `listen_unix(path)` | `connected(false)`, `listened(false)`: a Unix domain stream socket at `path`, the same `conn`/`listener`; `listen_unix` replaces a stale socket file |
+| `set_nodelay(c, on)`, `set_keepalive(c, on)` | `bool`: sets `TCP_NODELAY` / `SO_KEEPALIVE` on a conn; `false` if the socket refuses (a Unix conn has no `TCP_NODELAY`). `listen_tcp` always sets `SO_REUSEADDR` |
 
 Page: [Networking](language/network.md).
 
@@ -437,11 +443,12 @@ otherwise.
 | `maybe_f32` | `NotF32`, `IsF32(value: f32)` | `parse_f32` |
 | `env` | `Unset`, `Set(value: text)` | `get_env` |
 | `listing`, `entries(n)` | `ListFailed(code)`, `Listed(e: entries)`; `NoEntry`, `Entry(name: text, rest: entries(m))` | `list_dir` |
-| `listened(tls)` | `ListenFailed(code)`, `CertFailed(reason: text)` (only when `tls`), `Listening(l: listener)` | `listen_tcp` (`tls` false), `listen_tls` |
+| `listened(tls)` | `ListenFailed(code)`, `CertFailed(reason: text)` (only when `tls`), `Listening(l: listener)` | `listen_tcp`, `listen_unix` (`tls` false), `listen_tls`, `listen_tls_with` |
 | `accepted` | `AcceptFailed(code)`, `Accepted(c: conn)` | `accept` |
 | `file_stat`, `file_kind` | `InfoFailed(code)`, `Info(size: nat, kind: file_kind, mtime_s: int)`; `RegularFile`, `Directory`, `OtherFile` | `file_info` |
 | `perms` | `PermsFailed(code)`, `Perms(mode: nat, uid: nat, gid: nat)` | `file_perms` |
-| `connected(tls)` | `ConnectFailed(code)`, `TlsFailed(reason: text)` (only when `tls`), `Connected(c: conn)` | `connect_tcp` (`tls` false), `connect_tls`, `connect_tls_ca` |
+| `connected(tls)` | `ConnectFailed(code)`, `TlsFailed(reason: text)` (only when `tls`), `Connected(c: conn)` | `connect_tcp`, `connect_unix` (`tls` false), `connect_tls`, `connect_tls_ca`, `connect_tls_with` |
+| `negotiated` | `NoProtocol`, `Protocol(name: text)` | `tls_alpn` |
 | `chunk(max)` | `Closed`, `Data(t: text(n))` with `1 <= n <= max` | `read_text` |
 | `bytes_read(max)` | `ReadFailed(code)`, `ReadEnd`, `ReadSome(count: int(n))` with `1 <= n <= max` | `read_bytes` |
 | `timed_chunk(max)` | `TimedOut`, `TimedClosed`, `TimedData(t: text(n))` with `1 <= n <= max` | `read_text_within` |

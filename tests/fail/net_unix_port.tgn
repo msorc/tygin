@@ -1,0 +1,9 @@
+// expect: 'listen_unix' takes 1 argument(s), got 2
+fn main() {
+  match listen_unix("/tmp/x.sock", 80) {
+    ListenFailed(code) => println(code),
+    Listening(l) => {
+      close_listener(l);
+    }
+  }
+}

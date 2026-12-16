@@ -602,6 +602,13 @@ the file's line). See
   verified; `TlsFailed(why)` arm, free `why`), `connect_tls_ca(host,
   port, ca_file)`, `listen_tls(host, port, cert, key)`
   (`CertFailed(why)`); the result is an ordinary `conn`/`listener`.
+  Client certificates, ALPN and a handshake timeout:
+  `connect_tls_with(host, port, ca, cert, key, alpn, ms)` and
+  `listen_tls_with(host, port, cert, key, client_ca, require, alpn)`
+  (`""`/0/`false` for an option not used), then `tls_alpn(c)`
+  (`Protocol(name)` / `NoProtocol`) and `tls_peer_verified(c)`. Unix
+  sockets: `connect_unix(path)`, `listen_unix(path)` (same enums);
+  `set_nodelay(c, on)`, `set_keepalive(c, on)`.
   Binary data: `import "std/files"`, `read_file(path, max)` ->
   `result[text, file_error]`; `import "std/bytes"`, `put_u32le(b, at,
   x)` / `get_u32le(b, at)` (`arr(u8)`), `text_u32le(t, at)` (offset

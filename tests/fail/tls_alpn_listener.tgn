@@ -1,0 +1,15 @@
+// expect: 'tls_alpn' expects a conn, found listener
+fn main() {
+  match listen_tcp("127.0.0.1", 0) {
+    ListenFailed(code) => println(code),
+    Listening(l) => {
+      match tls_alpn(l) {
+        NoProtocol => println("none"),
+        Protocol(name) => {
+          free(name);
+        }
+      }
+      close_listener(l);
+    }
+  }
+}

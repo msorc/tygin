@@ -1,0 +1,20 @@
+// expect: text 'name' is never freed
+fn show(c: &conn) {
+  match tls_alpn(c) {
+    NoProtocol => println("none"),
+    Protocol(name) => println("got one"),
+  }
+}
+
+fn main() {
+  match connect_tls_with("localhost", 8443, "", "", "", "h2", 1000) {
+    ConnectFailed(code) => println(code),
+    TlsFailed(why) => {
+      free(why);
+    }
+    Connected(c) => {
+      show(c);
+      close_conn(c);
+    }
+  }
+}

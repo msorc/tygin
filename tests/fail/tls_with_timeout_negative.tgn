@@ -1,0 +1,12 @@
+// expect: connect_tls_with needs a timeout >= 0
+fn main() {
+  match connect_tls_with("localhost", 8443, "ca.pem", "", "", "", -1) {
+    ConnectFailed(code) => println(code),
+    TlsFailed(why) => {
+      free(why);
+    }
+    Connected(c) => {
+      close_conn(c);
+    }
+  }
+}

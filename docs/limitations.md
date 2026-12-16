@@ -532,13 +532,18 @@ See [Concurrency](language/concurrency.md),
   `select` under `after(0)`. Tasks are not preempted: a loop that never
   waits keeps its worker. Only `main` stays on one thread; a spawned task
   cannot be tied to a thread.
-- I/O is stdin, stdout, files opened by path, directories, TCP, TLS and
-  UDP sockets: no `chown`, no byte-range locks (only whole-file
-  `flock`, which a waiting task polls), no connected UDP sockets or
-  multicast. TLS has no client
-  certificates, ALPN, session resumption, version/cipher choice or
-  handshake timeout for `connect_tls`, and is untested on macOS. A read
-  error looks like EOF/`Closed`, except to `read_bytes`.
+- I/O is stdin, stdout, files opened by path, directories, TCP, TLS,
+  Unix domain stream and UDP sockets: no `chown`, no byte-range locks
+  (only whole-file `flock`, which a waiting task polls), no connected UDP
+  sockets or multicast, no Unix datagram sockets, abstract (Linux
+  `@name`) socket names or passing file descriptors. Socket options are
+  `set_nodelay` and `set_keepalive` only (no keepalive timing, buffer
+  sizes or linger). TLS has no session resumption, version/cipher
+  choice, client certificate details beyond `tls_peer_verified` (no
+  subject or chain), revocation checks, or handshake timeout on the
+  server side (a server bounds it with `read_text_within`/
+  `wait_readable`), and is untested on macOS. A read error looks like
+  EOF/`Closed`, except to `read_bytes`.
 - Regular-file reads and writes in tasks run on the worker (the kernel
   reports them always ready); name resolution blocks the worker; a
   blocking C call blocks its worker. stdout stays blocking (shared with

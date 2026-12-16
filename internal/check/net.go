@@ -25,6 +25,8 @@ var netBuiltins = map[string]bool{
 	"read_text_within": true, "wait_readable": true,
 	"bind_udp": true, "send_to": true, "recv_from": true, "close_udp": true,
 	"connect_tls": true, "connect_tls_ca": true, "listen_tls": true,
+	"connect_unix": true, "listen_unix": true, "set_nodelay": true, "set_keepalive": true,
+	"connect_tls_with": true, "listen_tls_with": true, "tls_alpn": true, "tls_peer_verified": true,
 }
 
 // netPrelude declares the enums the socket and directory built-ins
@@ -37,6 +39,7 @@ var netPrelude = map[string]string{
 	"timed_chunk": "enum timed_chunk(max: int) { TimedOut, TimedClosed, TimedData(t: text(n)) where 1 <= n && n <= max }",
 	"bound":       "enum bound { BindFailed(code: int), Bound(u: udp) }",
 	"datagram":    "enum datagram(max: int) { RecvFailed(code: int), Datagram(t: text(n), host: text, port: int) where 0 <= n && n <= max }",
+	"negotiated":  "enum negotiated { NoProtocol, Protocol(name: text) }",
 	"listing":     "enum listing { ListFailed(code: int), Listed(e: entries) }",
 	"entries":     "enum entries(n: nat) { NoEntry where n == 0, Entry(name: text, rest: entries(m)) where n == m + 1 }",
 }
@@ -46,6 +49,8 @@ var netUsers = map[string]string{
 	"read_text": "chunk", "list_dir": "listing",
 	"read_text_within": "timed_chunk", "bind_udp": "bound", "recv_from": "datagram",
 	"connect_tls": "connected", "connect_tls_ca": "connected", "listen_tls": "listened",
+	"connect_unix": "connected", "listen_unix": "listened",
+	"connect_tls_with": "connected", "listen_tls_with": "listened", "tls_alpn": "negotiated",
 }
 
 var netVariants = map[string]string{
@@ -56,6 +61,7 @@ var netVariants = map[string]string{
 	"Closed":     "chunk", "Data": "chunk",
 	"TimedOut": "timed_chunk", "TimedClosed": "timed_chunk", "TimedData": "timed_chunk",
 	"BindFailed": "bound", "Bound": "bound", "RecvFailed": "datagram", "Datagram": "datagram",
+	"NoProtocol": "negotiated", "Protocol": "negotiated",
 	"ListFailed": "listing", "Listed": "listing",
 	"NoEntry": "entries", "Entry": "entries",
 }
@@ -129,6 +135,63 @@ func (fs *fstate) netBuiltin(e *syntax.CallE) Ty {
 			fs.strOrText(e.Args[2], e.Name)
 		}
 		return fs.indexedEnum("connected", static.Bool(true), e)
+	case "connect_unix", "listen_unix":
+		// A Unix domain stream socket at a path: the same conn and
+		// listener as TCP, so the results are connected(false) and
+		// listened(false). listen_unix replaces a stale socket file
+		// (cgen/net.go).
+		fs.arity(e, 1)
+		fs.strOrText(e.Args[0], e.Name)
+		if e.Name == "connect_unix" {
+			return fs.indexedEnum("connected", static.Bool(false), e)
+		}
+		return fs.indexedEnum("listened", static.Bool(false), e)
+	case "set_nodelay", "set_keepalive":
+		// set_nodelay(c, on): TCP_NODELAY; set_keepalive: SO_KEEPALIVE.
+		// false when the socket refuses (a Unix conn has no TCP_NODELAY).
+		fs.arity(e, 2)
+		fs.handleArg(e.Args[0], e.Name, false, "conn")
+		fs.wantBool(e.Args[1], fs.infer(e.Args[1]))
+		return TyBool{fs.freshBool(e.Name + "(...)")}
+	case "connect_tls_with":
+		// connect_tls_with(host, port, ca, cert, key, alpn, ms): ca ""
+		// is the system's trust store, cert and key "" send no client
+		// certificate, alpn is a comma-separated list ("" offers none),
+		// ms bounds the connect and handshake (0: no limit).
+		fs.arity(e, 7)
+		fs.strOrText(e.Args[0], e.Name)
+		fs.portArg(e.Args[1], 1, "TCP")
+		for _, a := range e.Args[2:6] {
+			fs.strOrText(a, e.Name)
+		}
+		fs.msArg(e.Args[6], e.Name)
+		return fs.indexedEnum("connected", static.Bool(true), e)
+	case "listen_tls_with":
+		// listen_tls_with(host, port, cert, key, client_ca, require, alpn):
+		// client_ca "" asks for no client certificate; otherwise one is
+		// asked for and verified against client_ca, and required when
+		// require is true. alpn is the server's protocols in preference
+		// order.
+		fs.arity(e, 7)
+		fs.strOrText(e.Args[0], e.Name)
+		fs.portArg(e.Args[1], 0, "TCP")
+		for _, a := range e.Args[2:5] {
+			fs.strOrText(a, e.Name)
+		}
+		fs.wantBool(e.Args[5], fs.infer(e.Args[5]))
+		fs.strOrText(e.Args[6], e.Name)
+		return fs.indexedEnum("listened", static.Bool(true), e)
+	case "tls_alpn":
+		// The protocol ALPN chose on a TLS conn (completing a server
+		// conn's handshake first), or NoProtocol.
+		fs.arity(e, 1)
+		fs.handleArg(e.Args[0], e.Name, false, "conn")
+		return fs.someValue("negotiated")
+	case "tls_peer_verified":
+		// Whether the peer presented a certificate that verified.
+		fs.arity(e, 1)
+		fs.handleArg(e.Args[0], e.Name, false, "conn")
+		return TyBool{fs.freshBool("tls_peer_verified(...)")}
 	case "accept":
 		fs.arity(e, 1)
 		fs.handleArg(e.Args[0], e.Name, false, "listener")

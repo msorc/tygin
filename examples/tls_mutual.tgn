@@ -1,0 +1,95 @@
+// Mutual TLS and ALPN. Run from the repository root: the certificates
+// are the test ones in tests/tls (never use their keys elsewhere).
+//
+// listen_tls_with(host, port, cert, key, client_ca, require, alpn): the
+// server asks each client for a certificate, verifies it against
+// client_ca and (require true) refuses a client without one; alpn lists
+// the server's protocols, preferred first.
+// connect_tls_with(host, port, ca, cert, key, alpn, ms): the client
+// trusts ca ("" is the system's trust store), shows its own certificate
+// (cert and key; "" for none), offers its protocols, and gives up with
+// ConnectFailed(ETIMEDOUT) when the connect and handshake take over ms
+// milliseconds (0: no limit).
+// tls_alpn(c) is the protocol chosen (Protocol(name) or NoProtocol);
+// tls_peer_verified(c) whether the peer showed a certificate that
+// verified.
+
+const CA = "tests/tls/ca.pem"
+const CLIENT_CA = "tests/tls/client_ca.pem"
+const SERVER = "tests/tls/server.pem"
+const SERVER_KEY = "tests/tls/server.key"
+const CLIENT = "tests/tls/client.pem"
+const CLIENT_KEY = "tests/tls/client.key"
+
+// Tells the client what the server saw of it, then closes.
+fn serve(c: conn) {
+  let verified = tls_peer_verified(c);
+  match tls_alpn(c) {
+    NoProtocol => {
+      write_text(c, f"no protocol, client verified: {verified}\n");
+    }
+    Protocol(name) => {
+      write_text(c, f"protocol {name}, client verified: {verified}\n");
+      free(name);
+    }
+  }
+  close_conn(c);
+}
+
+fn accept_one(l: listener) {
+  match accept(l) {
+    AcceptFailed(code) => println(f"accept failed ({code})"),
+    Accepted(c) => {
+      spawn serve(c);
+    }
+  }
+  close_listener(l);
+}
+
+fn ask(port: int)
+  requires 1 <= port && port <= 65535
+{
+  match connect_tls_with("localhost", port, CA, CLIENT, CLIENT_KEY, "http/1.1", 5000) {
+    ConnectFailed(code) => println(f"cannot connect ({code})"),
+    TlsFailed(why) => {
+      println(f"TLS failed: {why}");
+      free(why);
+    }
+    Connected(c) => {
+      match tls_alpn(c) {
+        NoProtocol => println("client: no protocol"),
+        Protocol(name) => {
+          println(f"client: protocol {name}");  // client: protocol http/1.1
+          free(name);
+        }
+      }
+      match read_line_from(c) {
+        Eof => println("no answer"),
+        Line(t) => {
+          println(f"server: {t}");  // server: protocol http/1.1, client verified: true
+          free(t);
+        }
+      }
+      close_conn(c);
+    }
+  }
+}
+
+fn main() {
+  match listen_tls_with("127.0.0.1", 0, SERVER, SERVER_KEY, CLIENT_CA, true, "h2,http/1.1") {
+    ListenFailed(code) => println(f"cannot listen ({code})"),
+    CertFailed(why) => {
+      println(f"bad certificate: {why}");
+      free(why);
+    }
+    Listening(l) => {
+      let port = local_port(l);
+      if port >= 1 {
+        spawn accept_one(l);
+        ask(port);
+      } else {
+        close_listener(l);
+      }
+    }
+  }
+}

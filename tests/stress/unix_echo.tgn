@@ -1,0 +1,85 @@
+overflow off
+// (kept off: counters and sums of a runtime stress test)
+
+// net_echo over a Unix domain socket: many clients and a task per
+// connection on the server side; every accept, connect, read and write
+// that would block parks its task on the poller. Client 0 prints its
+// echoes; main prints the totals after every client reported.
+fn serve(c: conn) {
+  var going = true;
+  while going {
+    match read_line_from(c) {
+      Eof => {
+        going = false;
+      }
+      Line(t) => {
+        write_text(c, f"echo: {t}\n");
+        free(t);
+      }
+    }
+  }
+  close_conn(c);
+}
+
+// Writes all its lines first, then reads the echoes: the server's
+// replies wait in the socket buffers meanwhile.
+fn client(id: int, path: text, lines: nat, done: sender[int]) {
+  match connect_unix(path) {
+    ConnectFailed(code) => {
+      send(done, -1000000);
+    }
+    Connected(c) => {
+      for i in 0..lines invariant true {
+        write_text(c, f"client {id} line {i}\n");
+      }
+      var got = 0;
+      for i in 0..lines invariant true {
+        match read_line_from(c) {
+          Eof => {}
+          Line(t) => {
+            if id == 0 {
+              println(t);
+            }
+            got = got + 1;
+            free(t);
+          }
+        }
+      }
+      close_conn(c);
+      send(done, got);
+    }
+  }
+  free(path);
+  close(done);
+}
+
+fn main() {
+  let path = f"/tmp/tygin-stress-{process_id()}.sock";
+  match listen_unix(path) {
+    ListenFailed(code) => println(f"cannot listen ({code})"),
+    Listening(l) => {
+      let (tx, rx) = channel[T = int](8);
+      for k in 0..40 invariant true {
+        spawn client(k, f"{path}", 3 + k, clone(tx));
+      }
+      close(tx);
+      for k in 0..40 invariant true {
+        match accept(l) {
+          AcceptFailed(code) => println(f"accept failed ({code})"),
+          Accepted(c) => {
+            spawn serve(c);
+          }
+        }
+      }
+      var total = 0;
+      for k in 0..40 invariant true {
+        total = total + recv(rx);
+      }
+      close(rx);
+      println(f"echoed {total} lines");
+      close_listener(l);
+    }
+  }
+  remove_file(path);
+  free(path);
+}

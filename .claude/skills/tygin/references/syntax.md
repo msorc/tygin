@@ -1242,6 +1242,22 @@ fn main() {
   accepts in another task (`spawn accept_one(l);` before
   `connect_tls_ca`). `TlsFailed`/`CertFailed` exist only for the TLS
   built-ins: `connect_tcp`/`listen_tcp` matches need no arm for them.
+- TLS options: `connect_tls_with(host, port, ca, cert, key, alpn, ms)`
+  (`ca` `""` = system store; `cert`/`key` a client certificate, `""`
+  for none; `alpn` like `"h2,http/1.1"`, `""` for none; `ms >= 0` bounds
+  connect + handshake, then `ConnectFailed(110)`; 0 = no limit) and
+  `listen_tls_with(host, port, cert, key, client_ca, require, alpn)`
+  (`client_ca` `""` = no client certificates; `require` a bool; `alpn`
+  server's preference order). After the handshake: `match tls_alpn(c) {
+  NoProtocol => .., Protocol(name) => { ..; free(name); } }` and
+  `tls_peer_verified(c)` (bool). A client the server refuses sees
+  `Connected(c)` and then `Eof` (TLS 1.3).
+- Unix domain sockets: `connect_unix(path)` / `listen_unix(path)` give
+  the same `connected`/`listened` enums and `conn`/`listener`;
+  `listen_unix` replaces a stale socket file, `close_listener` leaves
+  the file (`remove_file(path)`). Options: `set_nodelay(c, on)`,
+  `set_keepalive(c, on)` return `bool`; `listen_tcp` already sets
+  `SO_REUSEADDR`.
 - Walk `entries(n)` with `match` (`NoEntry`, `Entry(name, rest)`) and
   `decreases n`, freeing each `name`.
 - `make_dir(path)`, `remove_dir(path)` return `bool`.

@@ -1,0 +1,9 @@
+// expect: CertFailed
+fn main() {
+  match listen_tls_with("127.0.0.1", 0, "s.pem", "s.key", "ca.pem", true, "h2") {
+    ListenFailed(code) => println(code),
+    Listening(l) => {
+      close_listener(l);
+    }
+  }
+}

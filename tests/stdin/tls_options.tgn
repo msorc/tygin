@@ -1,0 +1,152 @@
+// connect_tls_with and listen_tls_with over loopback with the test
+// certificates of tests/tls (run from the repository root): client
+// certificates required and requested, ALPN chosen or not, a handshake
+// timeout, and the option errors.
+const CA = "tests/tls/ca.pem"
+const CLIENT_CA = "tests/tls/client_ca.pem"
+const SERVER = "tests/tls/server.pem"
+const SERVER_KEY = "tests/tls/server.key"
+const CLIENT = "tests/tls/client.pem"
+const CLIENT_KEY = "tests/tls/client.key"
+
+// Tells the client what the server saw; nothing if the handshake failed.
+fn serve(c: conn) {
+  let verified = tls_peer_verified(c);
+  match tls_alpn(c) {
+    NoProtocol => {
+      write_text(c, f"server: no protocol, verified {verified}\n");
+    }
+    Protocol(name) => {
+      write_text(c, f"server: protocol {name}, verified {verified}\n");
+      free(name);
+    }
+  }
+  close_conn(c);
+}
+
+fn acceptor(l: listener, k: nat) {
+  for i in 0..k {
+    match accept(l) {
+      AcceptFailed(code) => println(f"accept failed ({code})"),
+      Accepted(c) => {
+        spawn serve(c);
+      }
+    }
+  }
+  close_listener(l);
+}
+
+fn talk(port: int, cert: str, key: str, alpn: str)
+  requires 1 <= port && port <= 65535
+{
+  match connect_tls_with("localhost", port, CA, cert, key, alpn, 5000) {
+    ConnectFailed(code) => println(f"connect failed ({code})"),
+    TlsFailed(why) => {
+      println(why);
+      free(why);
+    }
+    Connected(c) => {
+      match read_line_from(c) {
+        Eof => println("connected, then the server hung up"),
+        Line(t) => {
+          match tls_alpn(c) {
+            NoProtocol => println(f"client: no protocol; {t}"),
+            Protocol(name) => {
+              println(f"client: protocol {name}; {t}");
+              free(name);
+            }
+          }
+          free(t);
+        }
+      }
+      close_conn(c);
+    }
+  }
+}
+
+fn show(r: connected(true)) {
+  match r {
+    ConnectFailed(code) => println(f"connect failed ({code})"),
+    TlsFailed(why) => {
+      println(why);
+      free(why);
+    }
+    Connected(c) => {
+      println("connected?");
+      close_conn(c);
+    }
+  }
+}
+
+fn show_listen(r: listened(true)) {
+  match r {
+    ListenFailed(code) => println(f"cannot listen ({code})"),
+    CertFailed(why) => {
+      println(why);
+      free(why);
+    }
+    Listening(l) => {
+      println("listening?");
+      close_listener(l);
+    }
+  }
+}
+
+fn main() {
+  show_listen(listen_tls_with("127.0.0.1", 0, SERVER, SERVER_KEY, "", true, ""));
+  show_listen(listen_tls_with("127.0.0.1", 0, SERVER, SERVER_KEY, "", false, "h2,"));
+  show_listen(listen_tls_with("127.0.0.1", 0, SERVER, SERVER_KEY, "tests/tls/missing.pem", false, ""));
+  show(connect_tls_with("localhost", 1, CA, "", "", ",h2", 0));
+  show(connect_tls_with("localhost", 1, CA, CLIENT, "", "", 0));
+  show(connect_tls_with("localhost", 1, CA, "tests/tls/missing.pem", CLIENT_KEY, "", 0));
+  match listen_tls_with("127.0.0.1", 0, SERVER, SERVER_KEY, CLIENT_CA, true, "h2,http/1.1") {
+    ListenFailed(code) => println(f"cannot listen ({code})"),
+    CertFailed(why) => {
+      println(why);
+      free(why);
+    }
+    Listening(strict) => {
+      match listen_tls_with("127.0.0.1", 0, SERVER, SERVER_KEY, CLIENT_CA, false, "") {
+        ListenFailed(code) => {
+          println(f"cannot listen ({code})");
+          close_listener(strict);
+        }
+        CertFailed(why) => {
+          println(why);
+          free(why);
+          close_listener(strict);
+        }
+        Listening(asks) => {
+          let p1 = local_port(strict);
+          let p2 = local_port(asks);
+          if p1 >= 1 && p2 >= 1 {
+            spawn acceptor(strict, 5);
+            spawn acceptor(asks, 2);
+            talk(p1, CLIENT, CLIENT_KEY, "h2");
+            talk(p1, CLIENT, CLIENT_KEY, "spdy/1,http/1.1");
+            talk(p1, CLIENT, CLIENT_KEY, "spdy/1");
+            talk(p1, "", "", "h2");              // no certificate: refused
+            talk(p1, SERVER, SERVER_KEY, "h2");  // not signed by the client CA: refused
+            talk(p2, "", "", "h2");
+            talk(p2, CLIENT, CLIENT_KEY, "");
+          } else {
+            close_listener(strict);
+            close_listener(asks);
+          }
+        }
+      }
+    }
+  }
+  // A server that never answers: the handshake times out.
+  match listen_tcp("127.0.0.1", 0) {
+    ListenFailed(code) => println(f"cannot listen ({code})"),
+    Listening(l) => {
+      let port = local_port(l);
+      if port >= 1 {
+        show(connect_tls_with("localhost", port, CA, "", "", "", 200));
+        show(connect_tls_with("localhost", port, "", "", "", "", 200));
+      }
+      close_listener(l);
+    }
+  }
+}

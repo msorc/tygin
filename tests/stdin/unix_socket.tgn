@@ -1,0 +1,121 @@
+// Unix domain sockets with tasks (non-blocking sockets on the poller):
+// an echo server task per connection, three clients, wait_readable on a
+// Unix conn, and the failures: no socket at the path, a path too long,
+// a path that is a regular file, a live socket, TCP_NODELAY on a Unix
+// conn.
+fn serve(c: conn) {
+  var going = true;
+  while going {
+    match read_line_from(c) {
+      Eof => {
+        going = false;
+      }
+      Line(t) => {
+        write_text(c, f"echo: {t}\n");
+        free(t);
+      }
+    }
+  }
+  close_conn(c);
+}
+
+fn acceptor(l: listener, k: nat) {
+  for i in 0..k {
+    match accept(l) {
+      AcceptFailed(code) => println(f"accept failed ({code})"),
+      Accepted(c) => {
+        spawn serve(c);
+      }
+    }
+  }
+  close_listener(l);
+}
+
+fn client(path: text, i: int, done: sender[int](1)) {
+  match connect_unix(path) {
+    ConnectFailed(code) => send(done, -1),
+    Connected(c) => {
+      write_text(c, f"hello {i}\n");
+      if wait_readable(c, 5000) {
+        match read_line_from(c) {
+          Eof => send(done, 0),
+          Line(t) => {
+            send(done, len(t));
+            free(t);
+          }
+        }
+      } else {
+        send(done, -1);
+      }
+      close_conn(c);
+    }
+  }
+  free(path);
+  close(done);
+}
+
+fn main() {
+  match connect_unix("/nonexistent-tygin-dir/x.sock") {
+    ConnectFailed(code) => println(f"connect failed ({code})"),
+    Connected(c) => {
+      close_conn(c);
+    }
+  }
+  match listen_unix("/tmp/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.sock") {
+    ListenFailed(code) => println(f"listen failed ({code})"),
+    Listening(l) => {
+      close_listener(l);
+    }
+  }
+  let plain = f"/tmp/tygin-test-{process_id()}.txt";
+  match open_write(plain) {
+    OpenFailed(code) => println(f"cannot write ({code})"),
+    Opened(f) => {
+      close_file(f);
+    }
+  }
+  match listen_unix(plain) {  // a regular file is never replaced
+    ListenFailed(code) => println(f"listen on a file failed ({code})"),
+    Listening(l) => {
+      close_listener(l);
+    }
+  }
+  remove_file(plain);
+  free(plain);
+  let path = f"/tmp/tygin-test-{process_id()}.sock";
+  match listen_unix(path) {
+    ListenFailed(code) => println(f"cannot listen ({code})"),
+    Listening(l) => {
+      match listen_unix(path) {
+        ListenFailed(code) => println(f"in use ({code})"),
+        Listening(l2) => {
+          close_listener(l2);
+        }
+      }
+      match connect_unix(path) {
+        ConnectFailed(code) => println(f"connect failed ({code})"),
+        Connected(c) => {
+          println(f"nodelay on a Unix conn: {set_nodelay(c, true)}");
+          close_conn(c);
+        }
+      }
+      spawn acceptor(l, 5);  // the probe of the second listen_unix, the nodelay conn, three clients
+      let (tx, rx) = channel[T = int, n = 3](3);
+      spawn client(f"{path}", 1, clone[n = 1](tx));
+      spawn client(f"{path}", 2, clone[n = 1](tx));
+      spawn client(f"{path}", 3, tx);
+      let a = recv(rx);
+      let b = recv(rx);
+      let d = recv(rx);
+      let sum = if 0 <= a && a <= 100 && 0 <= b && b <= 100 && 0 <= d && d <= 100 {
+        a + b + d
+      } else {
+        -1
+      };
+      println(f"echoed {sum} bytes");  // 3 * len("echo: hello i")
+      close(rx);
+    }
+  }
+  remove_file(path);
+  free(path);
+}

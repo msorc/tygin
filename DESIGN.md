@@ -1648,6 +1648,42 @@ stdout does. No resumption (no session cache or TLS 1.3 tickets: a
 client that closes before reading a ticket makes the server's kernel
 reset the connection).
 
+TLS options (client certificates, ALPN, a handshake timeout) are
+arguments of two more built-ins, `connect_tls_with` and
+`listen_tls_with`, with `""`/0/`false` for an option not used, rather
+than an options record: records are built only inside their `impl`, a
+built-in has no such impl, and a fixed argument list is checked by
+arity like every other built-in, while `connect_tls` and `listen_tls`
+stay as they were. ALPN lists are comma-separated strs (a protocol name
+never holds a comma). The negotiated protocol is a small enum
+(`negotiated`), like `env`, not `option[text]`, which would need a
+generic instance per program. A server picks the first of its own
+protocols the client offers and, with none in common, goes on without
+ALPN rather than failing the handshake: the program sees `NoProtocol`
+and decides. The server's list lives in its `SSL_CTX`'s ex_data and is
+freed with the context, which accepted conns keep alive after
+`close_listener`. The timeout of `connect_tls_with` covers the TCP
+connect and the handshake with one deadline and fails as
+`ConnectFailed(ETIMEDOUT)`, a code a program can test, not as a
+`TlsFailed` text; it makes the socket non-blocking even without tasks,
+so the same `TL_WAIT_FD_UNTIL` waits serve both runtimes. With TLS 1.3
+a client's handshake ends before the server has checked its
+certificate, so a refused client learns at its first read: that is the
+protocol, not something to paper over.
+
+Unix domain stream sockets reuse `conn` and `listener` whole: only the
+address differs, so `connect_unix`/`listen_unix` return
+`connected(false)`/`listened(false)` and no new type or enum exists.
+`listen_unix` replaces a stale socket file, tested by a connect that is
+refused, because a crashed server would otherwise need a manual
+cleanup before it could start again; it never removes a live socket or
+a file of another kind, and `close_listener` leaves the file (the
+program may have forked, or may want it kept), as C servers do. The
+probe connect reaches a live server's accept queue; that server sees a
+connection that ends at once, which a server must tolerate anyway.
+Socket options are two bool setters on a borrowed conn; `listen_tcp`
+already sets `SO_REUSEADDR`, so there is no setter for it.
+
 ## Foreign functions
 
 An `extern fn` is a C function with a Tygin signature and no body. What

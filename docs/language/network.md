@@ -1,4 +1,4 @@
-# Networking: TCP, TLS and UDP sockets
+# Networking: TCP, TLS, Unix and UDP sockets
 
 A TCP connection is a `conn` and a listening socket is a `listener`.
 Both are linear handles like a [`file`](text-and-files.md#files): each
@@ -27,6 +27,14 @@ so a refused connection or a failed `accept` is a value, never a crash.
 | `connect_tls(host, port)` | `connected` (with `TlsFailed`) | a TLS `conn`: the server's certificate is verified against the system's trust store and `host` ([TLS](#tls)) |
 | `connect_tls_ca(host, port, ca)` | `connected` (with `TlsFailed`) | the same, trusting the CA certificates of the PEM file `ca` instead |
 | `listen_tls(host, port, cert, key)` | `listened` (with `CertFailed`) | a listener whose `accept`ed conns speak TLS; `cert` is a PEM chain (leaf first), `key` its private key |
+| `connect_tls_with(host, port, ca, cert, key, alpn, ms)` | `connected` (with `TlsFailed`) | `connect_tls` with options: a CA file, a client certificate, ALPN, a timeout ([TLS options](#tls-options)) |
+| `listen_tls_with(host, port, cert, key, client_ca, require, alpn)` | `listened` (with `CertFailed`) | `listen_tls` with client certificates and ALPN |
+| `tls_alpn(c)` | `negotiated` | the ALPN protocol chosen on a TLS conn |
+| `tls_peer_verified(c)` | `bool` | the peer showed a certificate that verified |
+| `connect_unix(path)` | `connected` | a Unix domain stream socket ([Unix sockets](#unix-domain-sockets)) |
+| `listen_unix(path)` | `listened` | listens at `path`, replacing a stale socket file |
+| `set_nodelay(c, on)` | `bool` | `TCP_NODELAY` on a conn ([Socket options](#socket-options)) |
+| `set_keepalive(c, on)` | `bool` | `SO_KEEPALIVE` on a conn |
 
 The result enums are built in, and declared only in programs that use
 them (as `line` and `opened` are):
@@ -39,6 +47,7 @@ enum chunk(max: int) { Closed, Data(t: text(n)) where 1 <= n && n <= max }
 enum timed_chunk(max: int) { TimedOut, TimedClosed, TimedData(t: text(n)) where 1 <= n && n <= max }
 enum bound { BindFailed(code: int), Bound(u: udp) }
 enum datagram(max: int) { RecvFailed(code: int), Datagram(t: text(n), host: text, port: int) where 0 <= n && n <= max }
+enum negotiated { NoProtocol, Protocol(name: text) }
 ```
 
 `code` is the `errno` of the failed call (111, `ECONNREFUSED`, when
@@ -199,6 +208,50 @@ step), so it is woken exactly once, and then it removes the other from
 the poller's lists. Other tasks run meanwhile. The clock is monotonic.
 A timeout over about 12 days is cut to that.
 
+## Unix domain sockets
+
+`listen_unix(path)` and `connect_unix(path)` are `listen_tcp` and
+`connect_tcp` for a Unix domain stream socket, named by a path in the
+file system instead of a host and port. They give the same `listener`
+and `conn`, so `accept`, `read_text`, `read_line_from`, `write_text`,
+`read_text_within`, `wait_readable`, the close built-ins, tasks and
+records work unchanged; the results are `listened(false)` and
+`connected(false)`, with the same `ListenFailed(code)` and
+`ConnectFailed(code)` (2, `ENOENT`, when there is no socket at the
+path; 111, `ECONNREFUSED`, when nobody listens on it; 36,
+`ENAMETOOLONG`, for a path longer than the system allows: 107 bytes on
+Linux, 103 on macOS). `local_port` is 0 on them.
+
+A Unix socket's file outlives its server: `close_listener` leaves it,
+and so does a server that crashes. `listen_unix` therefore replaces a
+*stale* socket file, one that refuses a connection because nobody
+listens on it, so a restarted server comes back without cleaning up.
+Anything else at the path is kept and the listen fails with
+`ListenFailed(98)` (`EADDRINUSE`): a socket a server still listens on
+(its test connection reaches that server's `accept` as a connection
+that closes at once), a regular file, a directory. A program that wants
+the file gone removes it with `remove_file(path)` after
+`close_listener`.
+
+[`examples/unix_socket.tgn`](../../examples/unix_socket.tgn) is a
+complete program;
+[`tests/stdin/unix_socket.tgn`](../../tests/stdin/unix_socket.tgn) runs
+an echo server in tasks and shows the failures;
+[`tests/stress/unix_echo.tgn`](../../tests/stress/unix_echo.tgn) is
+`net_echo` over a Unix socket.
+
+## Socket options
+
+`set_nodelay(c, on)` turns `TCP_NODELAY` on or off for a conn (with it
+on, small writes go out at once instead of waiting to be coalesced),
+`set_keepalive(c, on)` turns on `SO_KEEPALIVE` (the system probes an
+idle connection and a dead peer ends it, with the system's timing).
+Both borrow `c` and return whether the socket took the option, so
+`set_nodelay` on a Unix conn is `false`. They work on TLS conns too.
+`listen_tcp` (and `listen_tls`) always set `SO_REUSEADDR`, so a server
+can listen again on its port at once after a restart; there is nothing
+to turn on.
+
 ## UDP
 
 A `udp` is a linear handle like a `conn` (`close_udp`, `&udp`, held in
@@ -353,13 +406,96 @@ without waiting, and `wait_readable` is true only when application data
 sends a close_notify if the handshake was done (best effort, never
 waiting), then closes.
 
-Not supported: client certificates (mutual TLS), ALPN, session
-resumption (no session cache, no TLS 1.3 tickets), choosing protocol
-versions or ciphers, and a handshake timeout for `connect_tls` (a server
-that never answers holds the calling task). A peer that closes without
-a close_notify looks like the end of the stream, as on a plain `conn`.
+Not supported: session resumption (no session cache, no TLS 1.3
+tickets), choosing protocol versions or ciphers, reading the peer's
+certificate (its subject or chain), and revocation checks. A peer that
+closes without a close_notify looks like the end of the stream, as on a
+plain `conn`.
+
+### TLS options
+
+`connect_tls_with` and `listen_tls_with` take every option as an
+argument, with `""` (or 0, or `false`) for "not used", so
+`connect_tls_with(host, port, "", "", "", "", 0)` is `connect_tls(host,
+port)` and `listen_tls_with(host, port, cert, key, "", false, "")` is
+`listen_tls(host, port, cert, key)`:
+
+- `connect_tls_with(host, port, ca, cert, key, alpn, ms)`: `ca` is a
+  CA file to trust instead of the system's store (`""`: the store);
+  `cert` and `key` are a client certificate chain and its key, shown to
+  a server that asks (`""`, `""`: none; one without the other is a
+  `TlsFailed`); `alpn` is the protocols to offer, separated by commas
+  (`"h2,http/1.1"`; `""`: no ALPN); `ms` bounds the TCP connect and the
+  handshake together: once `ms` milliseconds have passed the call gives
+  `ConnectFailed(110)` (`ETIMEDOUT`), so a server that accepts and then
+  never answers cannot hold the caller (0: no limit). Name resolution
+  is not bounded.
+- `listen_tls_with(host, port, cert, key, client_ca, require, alpn)`:
+  with a `client_ca` file the server asks every client for a
+  certificate and verifies it against those CAs (a certificate that
+  does not verify fails the handshake); with `require` true a client
+  without one fails it too (`require` without a `client_ca` is a
+  `CertFailed`). `alpn` lists the protocols the server speaks, the one
+  it prefers first: the chosen protocol is the first of these the client
+  offers, and with none in common the handshake goes on without ALPN.
+
+`tls_alpn(c)` gives the protocol chosen, as an owned text
+(`Protocol(name)`, free it), or `NoProtocol` (no ALPN, none in common,
+a plain conn, a failed handshake). `tls_peer_verified(c)` is true when
+the peer showed a certificate that verified: always, for a client's
+server; for a server's client, only when the listener asked and the
+client sent one. On an accepted conn both first complete the handshake,
+waiting like a read. A malformed ALPN list (an empty name, one over 255
+bytes) and files that do not load are `TlsFailed`/`CertFailed` with the
+reason.
+
+A server refuses a client certificate during the handshake, but with TLS
+1.3 the client's side of the handshake ends first: `connect_tls_with`
+returns `Connected(c)`, and the refusal shows at the client's first read
+(`Eof`/`Closed`) or write (`false`).
+
+```tygin
+fn main() {
+  match listen_tls_with("127.0.0.1", 0, "srv.pem", "srv.key", "clients.pem", true, "h2,http/1.1") {
+    ListenFailed(code) => println(f"cannot listen ({code})"),
+    CertFailed(why) => {
+      println(why);
+      free(why);
+    }
+    Listening(l) => {
+      match accept(l) {
+        AcceptFailed(code) => println(f"accept failed ({code})"),
+        Accepted(c) => {
+          if tls_peer_verified(c) {
+            match tls_alpn(c) {
+              NoProtocol => println("no protocol"),
+              Protocol(name) => {
+                println(f"speaking {name}");
+                free(name);
+              }
+            }
+          }
+          close_conn(c);
+        }
+      }
+      close_listener(l);
+    }
+  }
+}
+```
+
+[`examples/tls_mutual.tgn`](../../examples/tls_mutual.tgn) is a complete
+client and server (the client certificate and its CA are in
+`tests/tls`, made by `tests/tls/gen.sh`);
+[`tests/stdin/tls_options.tgn`](../../tests/stdin/tls_options.tgn) shows
+refused clients, ALPN without a common protocol, the timeout and the
+option errors, and
+[`tests/stress/tls_mutual.tgn`](../../tests/stress/tls_mutual.tgn)
+forty clients with and without certificates at once.
 
 ## Not covered
 
-`connect`ed UDP sockets, broadcast and multicast options, and kqueue
-(macOS uses poll(2); TLS on macOS is untested).
+`connect`ed UDP sockets, broadcast and multicast options, Unix
+datagram sockets, abstract (Linux `@name`) Unix socket names, passing
+file descriptors, socket options beyond `set_nodelay`/`set_keepalive`,
+and kqueue (macOS uses poll(2); TLS on macOS is untested).

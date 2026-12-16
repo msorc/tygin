@@ -1,0 +1,7 @@
+// expect: conn 'c' is never closed
+fn main() {
+  match connect_unix("/tmp/x.sock") {
+    ConnectFailed(code) => println(code),
+    Connected(c) => println("connected"),
+  }
+}
