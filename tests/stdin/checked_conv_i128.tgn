@@ -1,0 +1,9 @@
+// to_u64 and to_int of an i128 out of range stop a checked fn (status
+// 4); the value is in the message.
+checked fn unsigned(w: i128) -> u64 = to_u64(w)
+
+checked fn main() {
+  let w = to_i128(read_int()) * to_i128(1000000000000);
+  println(to_int(w / to_i128(1000000000000)));
+  println(unsigned(w));
+}

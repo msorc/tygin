@@ -1717,7 +1717,7 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 		fs.boundsCheck(s.Idx.Info().Pos, s.Arr, i, a, &s.RTCheck)
 		fs.inRegion(own, i, s.Idx.Info().Pos)
 		vt := fs.inferWant(s.Val, elemWant(a.Elem))
-		if !fs.fitsElem(vt, a.Elem, s.Val.Info().Pos, "the value") {
+		if !fs.fitsElem(vt, a.Elem, s.Val, s.Val.Info().Pos, "the value") {
 			errf(s.Val.Info().Pos, "cannot store %s in an array of %s", shape(vt), elemName(a.Elem))
 		}
 		fs.notUsedUpBy(root, gone, describe(s.Arr)+"[...]") // fieldwrite.go
@@ -1941,7 +1941,7 @@ func (fs *fstate) checkAnnot(s *syntax.LetS, t Ty) {
 		if a.Fixed == "" {
 			fs.prove(static.Bin(">=", i, static.Int(0)), s.Pos, fmt.Sprintf("'%s' is annotated 'nat' but may be negative", s.Name))
 		} else {
-			fs.prove(natRange(a, i), s.Pos, fmt.Sprintf("'%s' is annotated '%s' but may not fit in %s", s.Name, a.Fixed, rangeText(a.Fixed)),
+			fs.proveFit(natRange(a, i), s.Val, a.Fixed, s.Pos, fmt.Sprintf("'%s' is annotated '%s' but may not fit in %s", s.Name, a.Fixed, rangeText(a.Fixed)),
 				fmt.Sprintf("bound it, or reduce it on purpose with wrap_%s(x)", a.Fixed))
 		}
 	case *syntax.TBool:

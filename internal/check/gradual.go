@@ -186,7 +186,7 @@ func (fs *fstate) gradualBuiltin(e *syntax.CallE) Ty {
 		}
 		i := fs.wantInt(e.Args[1], fs.infer(e.Args[1]))
 		vt := fs.inferWant(e.Args[2], elemWant(a.Elem))
-		if !hasErr(vt) && !fs.fitsElem(vt, a.Elem, e.Args[2].Info().Pos, "the value") {
+		if !hasErr(vt) && !fs.fitsElem(vt, a.Elem, e.Args[2], e.Args[2].Info().Pos, "the value") {
 			errf(e.Args[2].Info().Pos, "cannot store %s in an array of %s", shape(vt), elemName(a.Elem))
 		}
 		in := static.And(static.Bin("<=", static.Int(0), i), static.Bin("<", i, a.Len))

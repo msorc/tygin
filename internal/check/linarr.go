@@ -118,7 +118,7 @@ func (fs *fstate) replace(e *syntax.CallE) Ty {
 	fs.boundsCheck(e.Args[1].Info().Pos, arr, i, a, &e.RTCheck)
 	fs.inRegion(own, i, e.Args[1].Info().Pos)
 	vt := fs.inferWant(e.Args[2], elemWant(a.Elem))
-	if !hasErr(vt) && !fs.fitsElem(vt, a.Elem, e.Args[2].Info().Pos, "the value") {
+	if !hasErr(vt) && !fs.fitsElem(vt, a.Elem, e.Args[2], e.Args[2].Info().Pos, "the value") {
 		errf(e.Args[2].Info().Pos, "cannot put %s into an array of %s", shape(vt), elemName(a.Elem))
 	}
 	if at, now := fs.consumed[root]; root != nil && now && !gone {

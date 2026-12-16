@@ -765,7 +765,7 @@ func (fs *fstate) proveFields(owner string, m map[string]static.Term, vals []fie
 	for _, fv := range vals {
 		for _, h := range fv.fd.Hyps {
 			if w := fv.fd.Fixed; w != "" {
-				fs.prove(static.Subst(h, m), fv.val.Info().Pos, fmt.Sprintf("field '%s' is %s but the value may not fit in %s", fv.fd.Name, w, rangeText(w)),
+				fs.proveFit(static.Subst(h, m), fv.val, w, fv.val.Info().Pos, fmt.Sprintf("field '%s' is %s but the value may not fit in %s", fv.fd.Name, w, rangeText(w)),
 					fmt.Sprintf("bound it, or reduce it on purpose with wrap_%s(x)", w))
 				continue
 			}

@@ -986,6 +986,9 @@ func (g *gen) expr1(e syntax.Expr) string {
 	if k := e.Info().FnConv; k != "" {
 		return g.fnConv(g.expr0(e), e.Info().RT, k) // closure.go
 	}
+	if w := e.Info().RTFit; w != "" {
+		return g.checkedFit(e, w) // gradual.go
+	}
 	return g.expr0(e)
 }
 
@@ -1639,6 +1642,9 @@ func (g *gen) call(e *syntax.CallE) string {
 	}
 	if len(e.ReqChecks) > 0 {
 		return g.reqCheckedCall(e, args, prts) // gradual.go
+	}
+	if e.RTConv {
+		return g.checkedConv(e, args) // gradual.go
 	}
 	return g.callArgs(e, args)
 }

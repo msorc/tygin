@@ -304,7 +304,7 @@ error: 'buf' would leak if this '?' returns early
 | `this part cannot become a runtime check: it reads array contents` (or `has a quantifier`, `divides`, `may not fit in 128 bits`; a note in a checked fn) | That part of a callee's `requires` does not exist at run time: prove it (a checking function with `ensures ok ==> P`, then `if ok`), or test a plain condition with `if` |
 | `a 'checked' line must come at the top of the file` | Move the line up to the imports, or write `checked fn` on one line |
 | `this file already has a 'checked' line` | Keep one |
-| `tygin: runtime check failed at prog.tgn:7:15: index 3 is out of bounds for length 3` (or `this '+' overflows int64`, `precondition of 'f' does not hold: i < n`, ...; at run time, status 4) | A `checked fn` reached a check it could not prove; prove it, or test with `if` |
+| `tygin: runtime check failed at prog.tgn:7:15: index 3 is out of bounds for length 3` (or `this '+' overflows int64`, `precondition of 'f' does not hold: i < n (i = 5, n = 3)`, `to_u8(...): 300 does not fit in u8`, `value 256 does not fit in u8`, ...; at run time, status 4) | A `checked fn` reached a check it could not prove; prove it, or test with `if` |
 
 A `trusted fn`'s callers still prove its `requires`, so `precondition of
 'get' may not hold` can point into trusted code too.

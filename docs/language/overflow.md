@@ -87,7 +87,7 @@ write `-> u16`, or decide what should happen above 255:
 
 | Built-in | Meaning |
 |---|---|
-| `to_u8(x)` (`to_u16`, `to_u32`, `to_i8`, `to_i16`, `to_i32`) | `x` itself, after proving that it fits: for a value checked by an `if` first |
+| `to_u8(x)` (`to_u16`, `to_u32`, `to_i8`, `to_i16`, `to_i32`) | `x` itself, after proving that it fits: for a value checked by an `if` first (in a [checked fn](gradual.md#conversions-and-fixed-width-stores) a failed proof is a runtime test instead) |
 | `wrap_u8(x)` (`wrap_u16`, ..., `wrap_i32`) | `x` reduced modulo 2^8 (2^16, 2^32) into the type's range, on purpose: checksums, hashes, two's complement. The checker knows the exact value (`x mod 256` for `u8`, `(x + 128) mod 256 - 128` for `i8`) |
 
 Both are also allowed in static expressions (`requires`, `ensures`,

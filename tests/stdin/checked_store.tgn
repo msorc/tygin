@@ -1,0 +1,27 @@
+// A value stored in a fixed-width element, var or field that the checker
+// cannot prove fits is tested at run time in a checked fn.
+type px {
+  r: u8,
+  g: u8,
+}
+
+impl px {
+  checked fn make(r: int) -> px = px { r: r, g: 2 }
+}
+
+checked fn main() {
+  let a = arr_new[T = u8](2, 0);
+  let n = read_int();
+  a[0] = n;
+  println(a[0]);
+  var v: u8 = 1;
+  v = n + 1;
+  println(v);
+  let p = make(n);
+  println(p.r);
+  free(p);
+  let m = read_int();
+  a[1] = m;
+  println(a[1]);
+  free(a);
+}

@@ -1,0 +1,20 @@
+// A checked fn converts values it cannot prove fit: each conversion is
+// tested at run time. The in-range ones go through; the first that does
+// not fit stops the program with status 4, naming the value.
+checked fn narrow(x: int) -> int = to_u8(x) + 0
+
+checked fn wide(u: u64) -> int = to_int(u)
+
+checked fn sign(x: int) -> u64 = to_u64(x)
+
+checked fn small(w: i128) -> int = to_int(w)
+
+checked fn main() {
+  let a = read_int();
+  println(narrow(a));
+  println(sign(a));
+  println(wide(to_u64(a)));
+  println(small(to_i128(a) * to_i128(a)));
+  let b = read_int();
+  println(narrow(b));
+}

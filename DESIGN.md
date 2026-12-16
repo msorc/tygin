@@ -2723,6 +2723,11 @@ they do on an axiom's. Every obligation that protects code outside it
 and every fact it would assume itself (loop invariants) is still proved
 or tested, so a trusted fn can mislead other code only through its
 stated contract.
+The range proofs of conversions (`to_u8`, `to_int` of a `u64` or `i128`,
+...) and of values stored in fixed widths work the same way: the failed
+node is marked (`CallE.RTConv`, `Node.RTFit`) and tested in C, and the
+range is assumed after. A failed `requires` check names the argument
+values it reads, by the names the term carries (`CheckTerm.Label`).
 The one other escape is `assume e;`, allowed only in a trusted fn, so
 every unproved fact sits in a function whose signature says so. See
 [docs/language/gradual.md](docs/language/gradual.md).

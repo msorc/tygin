@@ -1,0 +1,1 @@
+tygin: runtime check failed at tests/stdin/checked_store.tgn:24:10: value 256 does not fit in u8

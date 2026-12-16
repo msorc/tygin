@@ -73,7 +73,7 @@ func fixedElem(el Elem) string {
 // of type el (an array write, arr_new's value, a message): the same
 // element type, or an int proved to be in a fixed-width element's
 // range. It reports whether the shapes match.
-func (fs *fstate) fitsElem(vt Ty, el Elem, pos diag.Pos, what string) bool {
+func (fs *fstate) fitsElem(vt Ty, el Elem, val syntax.Expr, pos diag.Pos, what string) bool {
 	if el == u64Elem { // u64.go: a u64, or a constant int >= 0
 		_, ok := asU64(vt)
 		return ok
@@ -87,7 +87,7 @@ func (fs *fstate) fitsElem(vt Ty, el Elem, pos diag.Pos, what string) bool {
 		if !ok {
 			return false
 		}
-		fs.prove(fixedRange(w, ti.Idx), pos, fmt.Sprintf("%s may not fit in %s (%s)", what, w, rangeText(w)),
+		fs.proveFit(fixedRange(w, ti.Idx), val, w, pos, fmt.Sprintf("%s may not fit in %s (%s)", what, w, rangeText(w)),
 			fmt.Sprintf("convert it with to_%s(x) after a check, or reduce it on purpose with wrap_%s(x)", w, w))
 		return true
 	}
@@ -96,6 +96,22 @@ func (fs *fstate) fitsElem(vt Ty, el Elem, pos diag.Pos, what string) bool {
 	}
 	got, ok := elemOfTy(vt)
 	return ok && got == el
+}
+
+// proveFit proves that the value val stored in the fixed-width type w
+// fits (goal). In a checked or trusted fn a failed proof marks val
+// (Node.RTFit) instead: the C code tests it. val is nil for a part of
+// a tuple or a message, which is always proved.
+func (fs *fstate) proveFit(goal static.Term, val syntax.Expr, w string, pos diag.Pos, msg string, notes ...string) {
+	if val == nil {
+		fs.prove(goal, pos, msg, notes...)
+		return
+	}
+	var bad bool
+	fs.proveCheck(goal, pos, msg, &bad, notes...)
+	if bad {
+		val.Info().RTFit = w
+	}
 }
 
 var fixedBuiltins = map[string]bool{}
@@ -121,7 +137,7 @@ func (fs *fstate) fixedBuiltin(e *syntax.CallE) Ty {
 	x := fs.wantInt(arg, fs.infer(arg))
 	if conv == "to" {
 		if !fs.ghost && fs.erased == 0 {
-			fs.prove(fixedRange(w, x), arg.Info().Pos, fmt.Sprintf("%s may not fit in %s (%s)", srcText(arg), w, rangeText(w)),
+			fs.proveCheck(fixedRange(w, x), arg.Info().Pos, fmt.Sprintf("%s may not fit in %s (%s)", srcText(arg), w, rangeText(w)), &e.RTConv,
 				fmt.Sprintf("test the range first, or use wrap_%s(x) to reduce it modulo 2^%d", w, fixedBits(w)))
 		}
 		return TyInt{Idx: x, Fixed: w}

@@ -281,6 +281,7 @@ func (c *checker) rtVar(callee *Sig, v *static.Var) (*syntax.CheckTerm, *big.Int
 	for i, p := range callee.Params {
 		if ct, b := c.rtPath(p.Ty, v, 0); ct != nil {
 			ct.Arg = i
+			ct.Label = v.Display
 			return ct, b, ""
 		}
 	}

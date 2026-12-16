@@ -159,11 +159,11 @@ func (fs *fstate) assign(s *syntax.AssignS) {
 	} else if b.nat != nil {
 		w := b.nat.Fixed
 		if b.natInferred {
-			fs.prove(natRange(b.nat, t.(TyInt).Idx), s.Val.Info().Pos,
+			fs.proveFit(natRange(b.nat, t.(TyInt).Idx), s.Val, w, s.Val.Info().Pos,
 				fmt.Sprintf("'%s' is a %s (from its initial value) but the new value may not fit in %s", s.Name, w, rangeText(w)),
 				fmt.Sprintf("bound it, reduce it on purpose with wrap_%s(x), or declare 'var %s: int = ...' to hold any int", w, s.Name))
 		} else {
-			fs.prove(natRange(b.nat, t.(TyInt).Idx), s.Val.Info().Pos,
+			fs.proveFit(natRange(b.nat, t.(TyInt).Idx), s.Val, w, s.Val.Info().Pos,
 				fmt.Sprintf("'%s' is declared %s but the new value may not fit in %s", s.Name, w, rangeText(w)),
 				fmt.Sprintf("bound it, or reduce it on purpose with wrap_%s(x)", w))
 		}

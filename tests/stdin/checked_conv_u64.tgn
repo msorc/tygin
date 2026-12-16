@@ -1,0 +1,8 @@
+// to_int of a u64 above 2^63 - 1 stops a checked fn (status 4); the
+// value is in the message.
+checked fn wide(u: u64) -> int = to_int(u)
+
+checked fn main() {
+  println(wide(to_u64(read_int())));
+  println(wide(wrap_u64(read_int())));
+}

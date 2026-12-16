@@ -106,7 +106,14 @@ In a `checked fn` the checker still tries every proof. When the proof of
   `append_byte(t, b)` and the length of `arr_new(n, v)`, or
 - a callee's `requires` (and the range of a parameter's type, `x: u8`),
   where it is a plain condition over the call's arguments (see
-  [Callee preconditions](#callee-preconditions) below)
+  [Callee preconditions](#callee-preconditions) below),
+- a conversion that must fit: `to_u8`, `to_u16`, `to_u32`, `to_i8`,
+  `to_i16`, `to_i32` of an int, `to_u64` of an int or an `i128`, and
+  `to_int` of a `u64` or an `i128` (`to_int` of a float has no
+  obligation: it saturates), or
+- a value stored in a fixed-width array element, record field, `var` or
+  annotated `let` (`a[i] = n` into an `arr(u8, k)`, `px { r: n }`,
+  `var v: u8`) whose range is not proved
 
 fails, it is not an error: that one operation gets a runtime check
 instead, and after it the checker assumes the fact (the program would
@@ -122,7 +129,9 @@ tygin: runtime check failed at prog.tgn:7:15: index 3 is out of bounds for lengt
 tygin: runtime check failed at prog.tgn:3:59: division by zero
 tygin: runtime check failed at prog.tgn:5:39: no arm of this 'match' covers 'Circle'
 tygin: runtime check failed at prog.tgn:6:9: this '+' overflows int64
-tygin: runtime check failed at prog.tgn:9:3: precondition of 'pick' does not hold: i < j
+tygin: runtime check failed at prog.tgn:9:3: precondition of 'pick' does not hold: i < j (i = 5, j = 3)
+tygin: runtime check failed at prog.tgn:4:36: to_u8(...): 300 does not fit in u8
+tygin: runtime check failed at prog.tgn:10:3: value 256 does not fit in u8
 tygin: runtime check failed at prog.tgn:4:11: the bounds of slice(t, i, j) are out of range: 0 <= i <= j <= len(t) is false
 ```
 
@@ -180,6 +189,20 @@ fn main() {
   free(a);
 }
 ```
+
+### Conversions and fixed-width stores
+
+`to_u8(x)` and the other conversions that prove `x` fits are tested the
+same way: the argument is evaluated once, compared with the target's
+range (`to_int` of a `u64` against `2^63 - 1`, `to_u64` of an int
+against 0, of an `i128` against `0..2^64 - 1`, `to_int` of an `i128`
+against the int range), and the program stops with `to_u8(...): 300
+does not fit in u8` (the target is `int` or `u64` for those). Where a
+stored value must fit a fixed width, the expression that supplies it
+is tested and the message reads `value 256 does not fit in u8`. Only
+the node whose proof failed gets a test, and the range holds after it.
+Parts of a tuple stored in an array of tuples are still proved.
+`wrap_u8(x)` never needs one: it reduces on purpose.
 
 ### Callee preconditions
 
@@ -434,11 +457,13 @@ have caught it: the program may then read out of bounds.
 ## Known gaps
 
 - Callee `requires` over array contents, quantifiers or spec fns, and
-  conversions (`to_u8`, `to_u64`, `to_int`), fixed-width stores and
   counted channels, must still be proved in a checked fn (use `try_`
-  operations or `if` tests).
-- A tested `requires` reports which part failed, not the argument
-  values.
+  operations or `if` tests), as must the `to_u32` argument of
+  `f32_from_bits`, a fixed-width part of a tuple stored in an array and
+  a fixed-width value sent on a channel.
+- A failed `requires` check prints the values of the int, bool, `u64`
+  and `i128` parameters and the lengths its failed part mentions, not
+  of other things (fields, enum variants).
 - `try_set` writes array variables and `&` parameters, not fields.
 - `try_get`/`try_set` do not work on arrays of linear enums.
 - A trusted fn's skipped contract proofs are not reported as warnings;

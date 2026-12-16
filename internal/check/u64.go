@@ -277,14 +277,14 @@ func (fs *fstate) u64Builtin(e *syntax.CallE) Ty {
 	}
 	if e.Name == "to_u64" {
 		if w, ok := t.(TyI128); ok {
-			return TyU64{fs.i128Narrow(arg, w, true)} // i128.go
+			return TyU64{fs.i128Narrow(e, arg, w, true)} // i128.go
 		}
 		if isU64(t) && runtime {
 			errf(arg.Info().Pos, "to_u64 takes an int, and this is already a u64")
 		}
 		x := fs.wantInt(arg, wideAsInt(t))
 		if runtime {
-			fs.prove(static.Bin(">=", x, static.Int(0)), arg.Info().Pos, fmt.Sprintf("%s may be negative, so it is not a u64", srcText(arg)),
+			fs.proveCheck(static.Bin(">=", x, static.Int(0)), arg.Info().Pos, fmt.Sprintf("%s may be negative, so it is not a u64", srcText(arg)), &e.RTConv,
 				fmt.Sprintf("test it first, or take its two's complement bits with wrap_u64(%s)", srcText(arg)))
 			fs.assume(static.Bin("<=", x, static.Int(maxInt64))) // a runtime int
 		}
@@ -333,10 +333,10 @@ func (fs *fstate) markWrapping(e syntax.Expr, on bool) {
 }
 
 // u64ToInt checks to_int(x) on a u64: proved <= 2^63 - 1 (an int64).
-func (fs *fstate) u64ToInt(arg syntax.Expr, t TyU64) Ty {
+func (fs *fstate) u64ToInt(e *syntax.CallE, arg syntax.Expr, t TyU64) Ty {
 	if !fs.ghost && fs.erased == 0 {
-		fs.prove(static.Bin("<=", t.Idx, static.Int(maxInt64)), arg.Info().Pos,
-			fmt.Sprintf("%s may be above the largest int (2^63 - 1)", srcText(arg)),
+		fs.proveCheck(static.Bin("<=", t.Idx, static.Int(maxInt64)), arg.Info().Pos,
+			fmt.Sprintf("%s may be above the largest int (2^63 - 1)", srcText(arg)), &e.RTConv,
 			"test it first (x <= 9223372036854775807), or keep the bits you need: to_int(x >> 1), to_int(x & 0xffff_ffff)")
 	}
 	return TyInt{Idx: t.Idx}

@@ -335,7 +335,7 @@ func (fs *fstate) sendValue(ch TyChan, e syntax.Expr) {
 	// A u8, i32, ... message (fixed.go), or a u64 or an i128, which a
 	// constant int fits.
 	if !ch.Arr && (fixedElem(ch.Elem) != "" || ch.Elem == u64Elem || ch.Elem == i128Elem) {
-		if !fs.fitsElem(vt, ch.Elem, e.Info().Pos, "the message") {
+		if !fs.fitsElem(vt, ch.Elem, nil, e.Info().Pos, "the message") {
 			errf(e.Info().Pos, "cannot send %s on a channel of %s", shape(vt), ch.msgName())
 		}
 		return

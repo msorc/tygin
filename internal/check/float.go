@@ -243,10 +243,10 @@ func (fs *fstate) floatBuiltin(e *syntax.CallE) Ty {
 		return r
 	case "to_int":
 		if u, ok := t.(TyU64); ok {
-			return fs.u64ToInt(arg, u) // u64.go
+			return fs.u64ToInt(e, arg, u) // u64.go
 		}
 		if w, ok := t.(TyI128); ok {
-			return TyInt{Idx: fs.i128Narrow(arg, w, false)} // i128.go
+			return TyInt{Idx: fs.i128Narrow(e, arg, w, false)} // i128.go
 		}
 		// Truncates toward zero and saturates (NaN gives 0): exact.
 		x, _ := fs.anyFloat(arg, t)

@@ -33,7 +33,7 @@ ordinary names):
 | `dyn` | `dyn Shape` (a type), `dyn Shape(x)` (packs `x`) | a trait object: some type with an impl, methods dispatched at run time ([Traits](language/traits.md#trait-objects)) |
 | `test` | `test fn name() { ... }` | a test run by `tygin test` ([Testing](tooling.md#testing)) |
 | `bench` | `bench fn name() { ... }` | a benchmark run by `tygin bench` ([Benchmarks](tooling.md#benchmarks)) |
-| `checked` | `checked fn f(...)`; `checked` alone at the top of a file | unproved indices, divisors, `match` coverage, overflow, shift amounts, built-in bounds and plain callee `requires` become runtime checks; the file line makes every `fn` of the file checked ([Gradual](language/gradual.md)) |
+| `checked` | `checked fn f(...)`; `checked` alone at the top of a file | unproved indices, divisors, `match` coverage, overflow, shift amounts, built-in bounds, plain callee `requires`, `to_` conversions and fixed-width stores become runtime checks; the file line makes every `fn` of the file checked ([Gradual](language/gradual.md)) |
 | `trusted` | `trusted fn f(...)` | a checked fn whose own contract is not proved; may use `assume` ([Gradual](language/gradual.md)) |
 | `convert` | `convert fn f(e: E1) -> E2 = ..` | the conversion `?` applies from errors of type `E1` to `E2` ([Errors](language/errors.md#converting-errors)) |
 | `defer`, `errdefer` | `defer free(a);`, `errdefer free(v);` in a block | run the expression at every exit of the block (`errdefer`: only at the early return of a `?`) ([Errors](language/errors.md#cleanup-with-defer-and-errdefer)) |
@@ -180,7 +180,7 @@ their length (`len(s)`, `s[i..j]`): `sorted(a[lo..hi])` passes `hi - lo` along.
 | `fn f(x: int, a: &arr(int, n)) -> T requires P ensures Q decreases m { body }` | a function; `= expr` for a one-expression body | [Basics](language/basics.md), [Indexed types](language/indexed-types.md) |
 | `fn f[T: type](..)`, `fn f[T: Ord + Show](..)` | generic function, with bounds `Eq`, `Ord`, `Copy`, `Show` or a trait | [Generics](language/generics.md) |
 | `decreases a, b` | lexicographic measure | [Proofs](language/proofs.md#lexicographic-measures) |
-| `checked fn`, `trusted fn` | runtime checks where proofs fail (indices, divisors, `match`, overflow, built-in bounds, plain callee `requires`); unproved own contract | [Gradual](language/gradual.md) |
+| `checked fn`, `trusted fn` | runtime checks where proofs fail (indices, divisors, `match`, overflow, built-in bounds, plain callee `requires`, conversions, fixed-width stores); unproved own contract | [Gradual](language/gradual.md) |
 | `convert fn f(e: E1) -> E2 = ..` | how `?` turns an `Err(e)` of type `E1` into one of type `E2`; one per pair, no `requires` | [Errors](language/errors.md#converting-errors) |
 | `test fn t() { .. }` | a test | [Testing](tooling.md#testing) |
 | `bench fn b() { .. }` | a benchmark (same shape as a test) | [Benchmarks](tooling.md#benchmarks) |

@@ -2186,13 +2186,15 @@ fn main() {
 - A failed runtime check prints `tygin: runtime check failed at
   file:line:col: index 4 is out of bounds for length 4` (or `division by
   zero`, `no arm of this 'match' covers 'Circle'`, `this '+' overflows
-  int64`, `precondition of 'f' does not hold: i < n`, `the array length
-  is negative`, ...) and exits with status 4.
+  int64`, `precondition of 'f' does not hold: i < n (i = 5, n = 3)`, `to_u8(...):
+  300 does not fit in u8`, `value 256 does not fit in u8`, `the array
+  length is negative`, ...) and exits with status 4.
 - In a `checked fn` these become runtime checks where unproved: indices,
   divisors, `match` coverage, overflow of `+ - * << / %` and unary `-`
   (int, u64, i128; only where overflow is an error, not under `overflow
   warn`/`off`), shift amounts, `slice`/`byte_at`/`arg`/`append_byte`
-  bounds, `arr_new` lengths, and each `&&`-part of a callee's `requires`
+  bounds, `arr_new` lengths, `to_u8`/`to_u64`/`to_int` conversions that
+  must fit, values stored in `u8`/`i32`/... elements, fields and vars, and each `&&`-part of a callee's `requires`
   (and a `u8`/`nat` parameter's range) that is a plain condition over
   the arguments: ints, bools, u64/i128, `len`, int/bool fields, simple
   enum variants, `+ - *`, comparisons, `&& || ! ==>`, `if`.

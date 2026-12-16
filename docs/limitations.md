@@ -409,13 +409,15 @@ See [Gradual verification](language/gradual.md).
 
 - In a checked fn, indices, divisors, `match` coverage, overflow (where
   it is an error), shift amounts, `slice`/`byte_at`/`arg`/`append_byte`
-  bounds, `arr_new` lengths and the plain parts of callee `requires`
+  bounds, `arr_new` lengths, the plain parts of callee `requires`,
+  `to_u8`/`to_u64`/`to_int` conversions and fixed-width stores
   become runtime checks. Parts of a `requires` over array contents,
-  quantifiers, spec fns or division, conversions (`to_u8`, `to_u64`,
-  `to_int`), fixed-width stores, counted channels, invariants and
+  quantifiers, spec fns or division, counted channels, fixed-width
+  parts of tuples in arrays, invariants and
   `ensures` must still be proved; preconditions of calls through
   function values, trait objects and `spawn` too. A failed `requires`
-  check names the part, not the argument values. `try_set` does not
+  check names the part and the values of the parameters it mentions
+  (ints, bools, `u64`, `i128`, lengths), not of fields or enums. `try_set` does not
   write fields; `try_get`/`try_set` reject arrays of linear enums. A
   trusted fn's unproved contract is not reported.
 

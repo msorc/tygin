@@ -318,7 +318,7 @@ func (fs *fstate) widenNote(pos diag.Pos) string {
 }
 
 // i128Narrow checks to_int(x) and to_u64(x) on an i128: proved to fit.
-func (fs *fstate) i128Narrow(arg syntax.Expr, t TyI128, u64 bool) static.Term {
+func (fs *fstate) i128Narrow(e *syntax.CallE, arg syntax.Expr, t TyI128, u64 bool) static.Term {
 	if !fs.ghost && fs.erased == 0 {
 		fit, what := inInt64(t.Idx), "an int (-2^63..2^63 - 1)"
 		if u64 {
@@ -326,7 +326,7 @@ func (fs *fstate) i128Narrow(arg syntax.Expr, t TyI128, u64 bool) static.Term {
 		}
 		mark := len(fs.hyps)
 		fs.assumeRuntimeInts() // 'w <= a' for an int a is enough
-		fs.prove(fit, arg.Info().Pos, fmt.Sprintf("%s may not fit in %s", srcText(arg), what),
+		fs.proveCheck(fit, arg.Info().Pos, fmt.Sprintf("%s may not fit in %s", srcText(arg), what), &e.RTConv,
 			"bound the value with 'requires', or test it first with an 'if'")
 		fs.hyps = fs.hyps[:mark]
 		fs.assume(fit)

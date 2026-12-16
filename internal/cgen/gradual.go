@@ -45,14 +45,34 @@ static _Noreturn void tl_check_shift(const char *at, int64_t k) {
 	snprintf(msg, sizeof msg, "tygin: runtime check failed at %s: shift amount %" PRId64 " is out of range (0..63)\n", at, k);
 	tl_check_stop(msg);
 }
-static _Noreturn void tl_check_requires(const char *at, const char *what) {
-	char msg[1024];
-	snprintf(msg, sizeof msg, "tygin: runtime check failed at %s: %s\n", at, what);
+/* Appends ", name = value" (or "name = value" first) to b. */
+static void tl_req_val(char *b, size_t n, const char *name, __int128 v, int isbool) {
+	size_t k = __builtin_strlen(b);
+	char d[48];
+	int m = 0;
+	unsigned __int128 u = v < 0 ? -(unsigned __int128)v : (unsigned __int128)v;
+	if (isbool) { snprintf(b + k, n - k, "%s%s = %s", k ? ", " : "", name, v ? "true" : "false"); return; }
+	do d[m++] = (char)('0' + (int)(u % 10)); while (u /= 10);
+	if (v < 0) d[m++] = '-';
+	char s[48];
+	for (int i = 0; i < m; i++) s[i] = d[m - 1 - i];
+	s[m] = 0;
+	snprintf(b + k, n - k, "%s%s = %s", k ? ", " : "", name, s);
+}
+static _Noreturn void tl_check_requires(const char *at, const char *what, const char *vals) {
+	char msg[1536];
+	if (vals[0]) snprintf(msg, sizeof msg, "tygin: runtime check failed at %s: %s (%s)\n", at, what, vals);
+	else snprintf(msg, sizeof msg, "tygin: runtime check failed at %s: %s\n", at, what);
 	tl_check_stop(msg);
 }
 static _Noreturn void tl_check_overflow(const char *at, const char *what) {
 	char msg[512];
 	snprintf(msg, sizeof msg, "tygin: runtime check failed at %s: %s\n", at, what);
+	tl_check_stop(msg);
+}
+static _Noreturn void tl_check_fit(const char *at, const char *what, const char *v, const char *ty) {
+	char msg[512];
+	snprintf(msg, sizeof msg, "tygin: runtime check failed at %s: %s%s does not fit in %s\n", at, what, v, ty);
 	tl_check_stop(msg);
 }
 static _Noreturn void tl_check_match(const char *at, const char *variant) {
@@ -284,7 +304,8 @@ func (g *gen) reqCheckedCall(e *syntax.CallE, args []string, prts []*syntax.RTyp
 		}
 	}
 	for _, rc := range e.ReqChecks {
-		fmt.Fprintf(&b, "if (!(%s)) tl_check_requires(%s, %s); ", g.checkTerm(rc.Cond, vals), g.at(rc.Pos), cstring(rc.Msg))
+		fmt.Fprintf(&b, "if (!(%s)) { char vb[512]; vb[0] = 0; %stl_check_requires(%s, %s, vb); } ",
+			g.checkTerm(rc.Cond, vals), g.reqValues(rc.Cond, vals), g.at(rc.Pos), cstring(rc.Msg))
 	}
 	fmt.Fprintf(&b, "%s; })", g.callArgs(e, args))
 	return b.String()
@@ -337,4 +358,78 @@ func (g *gen) checkTerm(t *syntax.CheckTerm, vals []string) string {
 		return fmt.Sprintf("(!%s || %s)", a(0), a(1))
 	}
 	return fmt.Sprintf("(%s %s %s)", a(0), t.Op, a(1))
+}
+
+// checkedFit is the value of e, an int stored in the fixed-width type w
+// that the checker could not prove it fits (Node.RTFit), with a range
+// test.
+func (g *gen) checkedFit(e syntax.Expr, w string) string {
+	g.checks = true
+	g.counter++
+	n := g.counter
+	lo, hi, _, _ := syntax.FixedRange(w)
+	v := fmt.Sprintf("cf_%d", n)
+	return fmt.Sprintf("({ int64_t %s = %s; if (%s < INT64_C(%d) || %s > INT64_C(%d)) { char fb_%d[24]; snprintf(fb_%d, sizeof fb_%d, \"%%\" PRId64, %s); tl_check_fit(%s, \"value \", fb_%d, %s); } %s; })",
+		v, g.expr0(e), v, lo, v, hi, n, n, n, v, g.at(e.Info().Pos), n, cstring(w), v)
+}
+
+// checkedConv is the conversion e (to_u8(x), ..., to_u64(x), to_int(x))
+// whose argument the checker could not prove to fit: the argument is
+// evaluated once, tested, and then converted.
+func (g *gen) checkedConv(e *syntax.CallE, args []string) string {
+	g.checks = true
+	g.counter++
+	n := g.counter
+	q := fmt.Sprintf("cq_%d", n)
+	fb := fmt.Sprintf("fb_%d", n)
+	rt := e.Args[0].Info().RT
+	target := strings.TrimPrefix(e.Name, "to_")
+	var bad, show string
+	switch {
+	case rt.Kind == syntax.RU64: // to_int
+		bad = fmt.Sprintf("%s > (uint64_t)INT64_MAX", q)
+		show = fmt.Sprintf("snprintf(%s, sizeof %s, \"%%\" PRIu64, %s);", fb, fb, q)
+		target = "int"
+	case isI128(rt):
+		g.i128 = true
+		if target == "u64" {
+			bad = fmt.Sprintf("%s < 0 || %s > (tl_i128)UINT64_MAX", q, q)
+		} else {
+			bad = fmt.Sprintf("%s < (tl_i128)INT64_MIN || %s > (tl_i128)INT64_MAX", q, q)
+			target = "int"
+		}
+		show = fmt.Sprintf("tl_i128_fmt(%s, %s);", fb, q)
+	default: // an int
+		show = fmt.Sprintf("snprintf(%s, sizeof %s, \"%%\" PRId64, %s);", fb, fb, q)
+		if lo, hi, _, ok := syntax.FixedRange(target); ok {
+			bad = fmt.Sprintf("%s < INT64_C(%d) || %s > INT64_C(%d)", q, lo, q, hi)
+		} else { // to_u64
+			bad = fmt.Sprintf("%s < 0", q)
+		}
+	}
+	return fmt.Sprintf("({ __auto_type %s = %s; if (%s) { char %s[48]; %s tl_check_fit(%s, %s, %s, %s); } %s; })",
+		q, args[0], bad, fb, show, g.at(e.Pos), cstring(e.Name+"(...): "), fb, cstring(target), g.callArgs(e, []string{q}))
+}
+
+// reqValues is the C that writes the named argument values a failed
+// condition mentions into vb ("i = 5, j = 3").
+func (g *gen) reqValues(t *syntax.CheckTerm, vals []string) string {
+	var b strings.Builder
+	seen := map[string]bool{}
+	var walk func(*syntax.CheckTerm)
+	walk = func(t *syntax.CheckTerm) {
+		if t.Op == "arg" && t.Label != "" && (t.Get == "val" || t.Get == "bool" || t.Get == "len") && !seen[t.Label] {
+			seen[t.Label] = true
+			isb := 0
+			if t.Get == "bool" {
+				isb = 1
+			}
+			fmt.Fprintf(&b, "tl_req_val(vb, sizeof vb, %s, (__int128)(%s), %d); ", cstring(t.Label), g.checkTerm(t, vals), isb)
+		}
+		for _, a := range t.Args {
+			walk(a)
+		}
+	}
+	walk(t)
+	return b.String()
 }

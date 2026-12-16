@@ -1,0 +1,1 @@
+tygin: runtime check failed at tests/stdin/checked_conv.tgn:4:36: to_u8(...): 300 does not fit in u8

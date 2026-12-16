@@ -124,6 +124,11 @@ func (g *gen) effects(e syntax.Expr) *fx {
 		return f
 	}
 	f := g.effects0(e)
+	if e.Info().RTFit != "" { // a tested store value may stop the program
+		c := *f
+		c.eff = true
+		f = &c
+	}
 	if g.fxMemo == nil {
 		g.fxMemo = map[syntax.Expr]*fx{}
 	}
@@ -218,7 +223,7 @@ func (g *gen) callEffects(e *syntax.CallE) *fx {
 		f.read(e.Name)
 	}
 	switch {
-	case e.RTCheck || len(e.ReqChecks) > 0 || e.Indirect != nil || e.Field != nil || e.Dyn != nil:
+	case e.RTCheck || e.RTConv || len(e.ReqChecks) > 0 || e.Indirect != nil || e.Field != nil || e.Dyn != nil:
 		f.eff = true
 	case e.DynPack != nil:
 	case d != nil:
@@ -462,6 +467,10 @@ func (g *gen) walkCode(e syntax.Expr, call func(*syntax.CallE)) bool {
 		if bad {
 			return
 		}
+		if e != nil && e.Info().RTFit != "" {
+			bad = true
+			return
+		}
 		switch e := e.(type) {
 		case nil, *syntax.IntE, *syntax.BoolE, *syntax.StrE, *syntax.FloatE, *syntax.UnitE, *syntax.VarE, *syntax.ClosureE:
 		case *syntax.UnE:
@@ -514,7 +523,7 @@ func (g *gen) walkCode(e syntax.Expr, call func(*syntax.CallE)) bool {
 				w(e.Field)
 			}
 			switch {
-			case e.RTCheck || len(e.ReqChecks) > 0 || e.Indirect != nil || e.Field != nil || e.Dyn != nil:
+			case e.RTCheck || e.RTConv || len(e.ReqChecks) > 0 || e.Indirect != nil || e.Field != nil || e.Dyn != nil:
 				bad = true
 			case e.Ctor != nil || e.FnValue || e.DynPack != nil:
 			case g.fnCallee(e) != nil:

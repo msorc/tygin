@@ -343,7 +343,8 @@ prototype, input whose shape is not worth proving), keep it safe with:
   `match try_get(a, i) { Just(v) => v }` needs no `Nothing` arm.
 - `checked fn f(...)`: indices, divisors, `match` coverage, overflow
   (where it is an error), shift amounts, `slice`/`byte_at`/`arg`/
-  `arr_new` bounds and the plain parts of callee `requires` (conditions
+  `arr_new` bounds, `to_u8`/`to_u64`/`to_int` conversions, fixed-width
+  stores and the plain parts of callee `requires` (conditions
   over argument values, `len`, fields: not array contents, quantifiers
   or spec fns) that the checker cannot prove get a runtime check
   (status 4 with `tygin: runtime check failed at file:line:col: ...`);

@@ -247,7 +247,7 @@ func (fs *fstate) fitsTupElem(vt Ty, el Elem, pos diag.Pos, what string) bool {
 		return false
 	}
 	for i, p := range ps {
-		if !fs.fitsElem(t.Elems[i], p, pos, fmt.Sprintf("part %d of %s", i, what)) {
+		if !fs.fitsElem(t.Elems[i], p, nil, pos, fmt.Sprintf("part %d of %s", i, what)) {
 			return false
 		}
 	}
@@ -285,7 +285,7 @@ func (fs *fstate) assignElemTuplePart(s *syntax.AssignFieldS, ie *syntax.IndexE,
 		errf(s.Val.Info().Pos, "cannot assign %s to '%s', which holds %s", fs.c.typeText(vt), describe(s.Place), fs.c.typeText(pt))
 	}
 	if pi, ok := pt.(TyInt); ok && pi.Fixed != "" {
-		fs.prove(fixedRange(pi.Fixed, vt.(TyInt).Idx), s.Val.Info().Pos,
+		fs.proveFit(fixedRange(pi.Fixed, vt.(TyInt).Idx), s.Val, pi.Fixed, s.Val.Info().Pos,
 			fmt.Sprintf("'%s' is a %s but the new value may not fit in %s", describe(s.Place), pi.Fixed, rangeText(pi.Fixed)),
 			fmt.Sprintf("bound it, or reduce it on purpose with wrap_%s(x)", pi.Fixed))
 	}

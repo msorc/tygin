@@ -113,19 +113,19 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 		}
 		if w == "u64" { // u64.go
 			k = u64Elem
-			if !fs.fitsElem(vt, k, e.Args[1].Info().Pos, "the initial value") {
+			if !fs.fitsElem(vt, k, e.Args[1], e.Args[1].Info().Pos, "the initial value") {
 				throw(u64Mismatch(e.Args[1], vt))
 			}
 			vt = TyU64{elemIdx(vt)}
 		} else if w == "i128" { // i128.go
 			k = i128Elem
-			if !fs.fitsElem(vt, k, e.Args[1].Info().Pos, "the initial value") {
+			if !fs.fitsElem(vt, k, e.Args[1], e.Args[1].Info().Pos, "the initial value") {
 				throw(i128Mismatch(e.Args[1], vt))
 			}
 			vt = TyI128{elemIdx(vt)}
 		} else if w != "" { // an array of u8, i32, ... (fixed.go)
 			k = Elem{Kind: syntax.RInt, Name: w}
-			if !fs.fitsElem(vt, k, e.Args[1].Info().Pos, "the initial value") {
+			if !fs.fitsElem(vt, k, e.Args[1], e.Args[1].Info().Pos, "the initial value") {
 				errf(e.Args[1].Info().Pos, "an array of %s starts from an int, not %s", w, shape(vt))
 			}
 		}

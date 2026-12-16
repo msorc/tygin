@@ -342,7 +342,7 @@ func (fs *fstate) assignTuplePart(s *syntax.AssignFieldS) bool {
 		errf(s.Val.Info().Pos, "cannot assign %s to '%s', which holds %s", fs.c.typeText(vt), describe(fe), fs.c.typeText(pt))
 	}
 	if pi, ok := pt.(TyInt); ok && pi.Fixed != "" {
-		fs.prove(fixedRange(pi.Fixed, vt.(TyInt).Idx), s.Val.Info().Pos,
+		fs.proveFit(fixedRange(pi.Fixed, vt.(TyInt).Idx), s.Val, pi.Fixed, s.Val.Info().Pos,
 			fmt.Sprintf("'%s' is a %s but the new value may not fit in %s", describe(fe), pi.Fixed, rangeText(pi.Fixed)),
 			fmt.Sprintf("bound it, or reduce it on purpose with wrap_%s(x)", pi.Fixed))
 		vt = TyInt{Idx: vt.(TyInt).Idx, Fixed: pi.Fixed}

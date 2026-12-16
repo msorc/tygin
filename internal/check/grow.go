@@ -71,7 +71,7 @@ func (fs *fstate) growBuiltin(e *syntax.CallE) Ty {
 		if vt == nil {
 			vt = fs.inferWant(e.Args[1], elemWant(a.Elem))
 		}
-		if !hasErr(vt) && !fs.fitsElem(vt, a.Elem, e.Args[1].Info().Pos, "the value") {
+		if !hasErr(vt) && !fs.fitsElem(vt, a.Elem, e.Args[1], e.Args[1].Info().Pos, "the value") {
 			err := diag.Errorf(e.Args[1].Info().Pos, "cannot push %s onto an array of %s", shape(vt), elemName(a.Elem))
 			if tr, ok := syntax.DynTrait(a.Elem.Name); ok {
 				err = err.Note("pack the value first: arr_push(a, dyn %s(x))", tr)

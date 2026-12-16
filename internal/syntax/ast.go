@@ -63,6 +63,12 @@ type Node struct {
 	// used where a value of kind FnConv ("own" or "once") is expected:
 	// cgen wraps it (see cgen/closure.go).
 	FnConv string
+	// RTFit is set by the checker on an expression of a fixed-width
+	// store (an array element, a field, a var, a let with an annotation)
+	// in a checked or trusted fn whose value could not be proved to fit
+	// in the type it names ("u8", ...): the C code tests the value at
+	// run time (gradual verification).
+	RTFit string
 }
 
 func (n *Node) Info() *Node { return n }
@@ -183,6 +189,10 @@ type (
 		// checked or trusted fn whose index could not be proved in
 		// bounds: the C code tests it at run time.
 		RTCheck bool
+		// RTConv is set by the checker on a conversion to_u8(x), ...,
+		// to_u64(x) or to_int(x) in a checked or trusted fn whose
+		// argument could not be proved to fit: the C code tests it.
+		RTConv bool
 		// ReqChecks are set by the checker on a call in a checked or
 		// trusted fn: the preconditions (a callee's 'requires'
 		// conjuncts, a built-in's bounds) it could not prove, which the C
@@ -1130,6 +1140,10 @@ type CheckTerm struct {
 	Path []string
 	// Get is "val" (an int, u64 or i128), "bool", "len" (of an array or
 	// text) or "tag" (of a simple enum) for an "arg".
-	Get  string
-	Args []*CheckTerm
+	Get string
+	// Label is the source name of the value an "arg" reads (a
+	// parameter, a length like 'n'), for the runtime message; "" for
+	// values it does not name.
+	Label string
+	Args  []*CheckTerm
 }
