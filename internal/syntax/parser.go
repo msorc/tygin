@@ -170,7 +170,16 @@ func (p *parser) program() (prog *Program, err *diag.Error) {
 		}
 	}()
 	prog = &Program{}
-	for p.is("import") || p.isLink() || p.isOverflow() {
+	for p.is("import") || p.isLink() || p.isOverflow() || p.isCheckedLine() {
+		if p.isCheckedLine() {
+			t := p.next()
+			if prog.Checked {
+				p.fail(t, "this file already has a 'checked' line")
+			}
+			p.accept(";")
+			prog.Checked, prog.CheckedPos = true, t.Pos
+			continue
+		}
 		if p.isOverflow() {
 			t := p.next()
 			m := p.next()
@@ -355,6 +364,14 @@ func (p *parser) isOverflow() bool {
 	t, m := p.peek(), p.peekN(1)
 	return t.Kind == Ident && t.Text == "overflow" && m.Kind == Ident &&
 		(m.Text == "off" || m.Text == "warn" || m.Text == "check")
+}
+
+// isCheckedLine tells whether the file header line 'checked' starts
+// here: the word alone on its line (or followed by ';'), so that it is
+// not the start of a 'checked fn' declaration.
+func (p *parser) isCheckedLine() bool {
+	t, n := p.peek(), p.peekN(1)
+	return t.Kind == Ident && t.Text == "checked" && (n.Text == ";" && n.Kind != StrLit || n.Kind == EOF || n.Pos.Line > t.Pos.Line)
 }
 
 // externType parses 'extern type name drop "c_function"'.
@@ -594,6 +611,10 @@ func (p *parser) decl1() *FnDecl {
 		d.Convert = true
 		t = p.next()
 	} else if t.Kind == Ident && (t.Text == "checked" || t.Text == "trusted") {
+		if t.Text == "checked" && p.peek().Pos.Line > t.Pos.Line {
+			panic(bail{diag.Errorf(t.Pos, "a 'checked' line must come at the top of the file, before every declaration").
+				Note("a 'checked' line alone makes every fn of the file a checked fn: it goes at the top of the file, with the imports; for one function write 'checked fn name(...)' on one line")})
+		}
 		if !p.is("fn") {
 			panic(bail{diag.Errorf(p.peek().Pos, "'%s' applies only to 'fn', found %s", t.Text, p.peek()).
 				Note("write '%s fn name(...)'; lemmas, axioms, spec fns and extern fns have no runtime checks to add", t.Text)})

@@ -1,4 +1,7 @@
-// expect: precondition of 'get' may not hold
-fn get(a: &arr(int, n), i: int) -> int requires 0 <= i && i < n { a[i] }
+// expect: this part cannot become a runtime check: it reads array contents
+// A callee's 'requires' becomes a runtime check in a checked fn only
+// where it is a plain expression over the arguments: array contents
+// (a[i] > 0) are not kept at run time, so that part is still proved.
+fn get(a: &arr(int, n), i: int) -> int requires 0 <= i && i < n && a[i] > 0 { a[i] }
 checked fn use_it(a: &arr(int, n), k: int) -> int = get(a, k)
 fn main() { let a = arr_new(2, 1); println(use_it(a, 1)); free(a); }

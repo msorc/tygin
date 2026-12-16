@@ -36,13 +36,13 @@ func bitBoolNote(e *syntax.BinE, lt, rt Ty) {
 func (fs *fstate) bitBinary(e *syntax.BinE, l, r static.Term) Ty {
 	t := static.BitBin(e.Op, l, r)
 	if e.Op == "<<" || e.Op == ">>" || e.Op == ">>>" {
-		fs.prove(static.And(static.Bin(">=", r, static.Int(0)), static.Bin("<", r, static.Int(64))), e.R.Info().Pos,
-			fmt.Sprintf("the shift amount %s may be out of range (0..63)", srcText(e.R)),
+		fs.proveCheck(static.And(static.Bin(">=", r, static.Int(0)), static.Bin("<", r, static.Int(64))), e.R.Info().Pos,
+			fmt.Sprintf("the shift amount %s may be out of range (0..63)", srcText(e.R)), &e.RTShift,
 			"C leaves shifts by a negative amount or by 64 or more undefined; test the amount first, or mask it: 'k & 63'")
 	}
 	fs.bitOperands(e.Pos, l, r)
 	if e.Op == "<<" {
-		fs.noOverflow(e.Pos, e.Op, t, l, r)
+		fs.noOverflow(e.Pos, e.Op, &e.RTOverflow, t, l, r)
 	} else {
 		fs.inRange(t)
 	}

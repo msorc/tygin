@@ -1,0 +1,1 @@
+tygin: runtime check failed at tests/stdin/checked_lsr.tgn:3:46: shift amount 64 is out of range (0..63)

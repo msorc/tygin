@@ -125,6 +125,15 @@ type (
 		// trusted fn whose divisor could not be proved nonzero: the C
 		// code tests it at run time (gradual verification).
 		RTCheck bool
+		// RTOverflow is set by the checker on a runtime '+', '-', '*',
+		// '<<', '/' or '%' (of ints, u64 or i128 values) in a checked or
+		// trusted fn whose result could not be proved in range: the C
+		// code tests for overflow at run time (gradual verification).
+		RTOverflow bool
+		// RTShift is set by the checker on a runtime '<<' or '>>' in a
+		// checked or trusted fn whose amount could not be proved in
+		// 0..63: the C code tests it at run time.
+		RTShift bool
 		// StructEq is set by the checker on a '==' or '!=' that compares
 		// records or enums with payloads field by field (not by tag).
 		StructEq bool
@@ -140,6 +149,8 @@ type (
 		Op   string
 		X    Expr
 		Call *CallE // as BinE.Call
+		// RTOverflow: as BinE.RTOverflow, for a negation '-x'.
+		RTOverflow bool
 	}
 	StaticArg struct {
 		Name string
@@ -171,6 +182,12 @@ type (
 		// checked or trusted fn whose index could not be proved in
 		// bounds: the C code tests it at run time.
 		RTCheck bool
+		// ReqChecks are set by the checker on a call in a checked or
+		// trusted fn: the preconditions (a callee's 'requires'
+		// conjuncts, a built-in's bounds) it could not prove, which the C
+		// code tests before the call, after evaluating the arguments
+		// once, left to right.
+		ReqChecks []ReqCheck
 		// Field is set for a call through a function value held in a
 		// record field, x.f(args); Name is then "".
 		Field *FieldE
@@ -933,6 +950,11 @@ type Program struct {
 	// OverflowFiles maps a file (diag.Pos.File: "" is the root) to its
 	// Overflow line, in a program merged by the loader.
 	OverflowFiles map[string]string
+	// Checked is the file's 'checked' header line: the loader makes
+	// every plain 'fn' of the file a checked fn (FnDecl.Checked; not
+	// trusted, extern, convert fns, lemmas, axioms or spec fns).
+	Checked    bool
+	CheckedPos diag.Pos
 
 	// The fields below describe the source text. The checker and the
 	// code generator do not use them; the loader, the formatter and the
@@ -997,4 +1019,30 @@ type Layout struct {
 	EqBody map[*FnDecl]bool
 	// Opens maps a *TypeDecl to the position of the '{' of its fields.
 	Opens map[any]diag.Pos
+}
+
+// ReqCheck is a precondition of a call tested at run time (CallE.ReqChecks).
+type ReqCheck struct {
+	Cond *CheckTerm
+	Pos  diag.Pos
+	Msg  string // what failed, for the runtime message
+}
+
+// CheckTerm is a condition over a call's arguments that the C code
+// evaluates (ReqCheck). Integers are computed exactly: the checker
+// admits only terms whose every intermediate value fits in 127 bits,
+// and the C code computes them in __int128.
+type CheckTerm struct {
+	// Op is "int" (Val), "bool" (Val "true"/"false"), "arg" (argument
+	// Arg, then the record fields Path, then Get), "argc"
+	// (arg_count()), "neg", "!", "ite", or a binary operator: + - * < <=
+	// > >= == != && || ==>.
+	Op   string
+	Val  string
+	Arg  int
+	Path []string
+	// Get is "val" (an int, u64 or i128), "bool", "len" (of an array or
+	// text) or "tag" (of a simple enum) for an "arg".
+	Get  string
+	Args []*CheckTerm
 }

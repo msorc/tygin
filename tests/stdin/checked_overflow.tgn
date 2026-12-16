@@ -1,0 +1,19 @@
+// A checked fn whose sum is not proved to fit: the '+' is tested at run
+// time, and the program stops with status 4 when it overflows.
+checked fn total(a: &arr(int, n)) -> int {
+  var s = 0;
+  for i in 0..n {
+    s = s + a[i];
+  }
+  s
+}
+
+fn main() {
+  let a = arr_new(3, 0);
+  a[0] = read_int();
+  a[1] = read_int();
+  println(total(a));
+  a[2] = read_int();
+  println(total(a));
+  free(a);
+}

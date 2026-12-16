@@ -658,7 +658,10 @@ func inInt64(t static.Term) static.Term {
 
 // noOverflow proves, unless overflow checking is off where the
 // operation is, that result fits in int64. Operands are runtime values, so they are in range already.
-func (fs *fstate) noOverflow(pos diag.Pos, op string, result static.Term, operands ...static.Term) {
+// In a checked or trusted fn a failed proof (when overflow is an error
+// there) sets *flag instead, and the C code tests the operation
+// (gradual.go: proveOverflow).
+func (fs *fstate) noOverflow(pos diag.Pos, op string, flag *bool, result static.Term, operands ...static.Term) {
 	if fs.ghost || fs.erased > 0 {
 		return
 	}
@@ -683,7 +686,7 @@ func (fs *fstate) noOverflow(pos diag.Pos, op string, result static.Term, operan
 			fix)
 		fs.warning = false
 	} else {
-		fs.prove(inInt64(result), pos, msg,
+		fs.proveOverflow(inInt64(result), pos, msg, flag,
 			"every runtime result must fit in [-2^63, 2^63 - 1] ('overflow off' at the top of the file turns the check off)",
 			fix)
 	}

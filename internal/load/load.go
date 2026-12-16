@@ -196,6 +196,9 @@ func LoadSource(path, src string, opt Options) (*Result, *diag.Error) {
 			}
 			merged.OverflowFiles[l.posFile(f)] = f.Prog.Overflow
 		}
+		if f.Prog.Checked {
+			markChecked(f.Prog.Decls)
+		}
 		merged.Enums = append(merged.Enums, f.Prog.Enums...)
 		merged.Types = append(merged.Types, f.Prog.Types...)
 		merged.Decls = append(merged.Decls, f.Prog.Decls...)
@@ -815,4 +818,16 @@ func (r *Result) String() string {
 		parts = append(parts, f.Path)
 	}
 	return fmt.Sprintf("program(%s)", strings.Join(parts, ", "))
+}
+
+// markChecked applies a file's 'checked' header line: every plain fn
+// with a body becomes a checked fn. Trusted fns stay trusted; extern
+// and convert fns, lemmas, axioms and spec fns have no runtime checks to
+// add.
+func markChecked(decls []*syntax.FnDecl) {
+	for _, d := range decls {
+		if d.Kind == syntax.KFn && d.Body != nil && !d.Extern && !d.Trusted && !d.Convert {
+			d.Checked = true
+		}
+	}
 }

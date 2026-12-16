@@ -15,8 +15,10 @@ import (
 // need no proof. try_get and try_div return the built-in generic enum
 // maybe[T] { Nothing, Just(value: T) }, with the facts the test gives.
 //
-// Checked and trusted fns: in a 'checked fn' an array index, a divisor
-// or a 'match' whose proof fails is not an error: the node is marked
+// Checked and trusted fns: in a 'checked fn' an array index, a divisor,
+// a 'match', an overflow of a runtime operator (where overflow is an
+// error) or a runtime-testable callee 'requires' (callcheck.go) whose
+// proof fails is not an error: the node is marked
 // (RTCheck) and the C code tests it at run time, stopping the program
 // with exit status 4 when the test fails. After the test the goal holds,
 // so it is assumed. A 'trusted fn' does the same, and in addition its
@@ -54,6 +56,19 @@ func (fs *fstate) proveCheck(goal static.Term, pos diag.Pos, msg string, flag *b
 	*flag = true
 	fs.assume(goal) // the program stops when the test fails
 	return true
+}
+
+// proveOverflow proves that a runtime operation does not overflow (the
+// caller has decided overflow is an error at pos). In a checked or
+// trusted fn a failed proof marks the operation instead (*flag): the C
+// code computes it with an overflow test (cgen/gradual.go) and the
+// result is in range afterwards. 'overflow warn' and 'overflow off' keep
+// their meaning there: the caller does not come here for them.
+func (fs *fstate) proveOverflow(goal static.Term, pos diag.Pos, msg string, flag *bool, notes ...string) bool {
+	if flag == nil {
+		return fs.prove(goal, pos, msg, notes...)
+	}
+	return fs.proveCheck(goal, pos, msg, flag, notes...)
 }
 
 // assumeStmt checks 'assume e;'.
@@ -221,10 +236,10 @@ func (fs *fstate) justValue(t TyEnum) static.Term {
 // gradualNote names the rule for an error a checked fn still reports.
 func gradualNote(d *syntax.FnDecl) string {
 	if d.Checked {
-		return fmt.Sprintf("'%s' is a checked fn: only array indices, divisors and 'match' coverage become runtime checks; this must still be proved", d.Name)
+		return fmt.Sprintf("'%s' is a checked fn: only array indices, divisors, 'match' coverage, overflow, shift amounts, built-in bounds and callee 'requires' over plain argument values become runtime checks; this must still be proved", d.Name)
 	}
 	if d.Trusted {
-		return fmt.Sprintf("'%s' is a trusted fn: only its own 'ensures' and result type are trusted, and indices, divisors and 'match' coverage become runtime checks; this must still be proved (or stated with 'assume')", d.Name)
+		return fmt.Sprintf("'%s' is a trusted fn: only its own 'ensures' and result type are trusted, and indices, divisors, 'match' coverage, overflow, built-in bounds and callee 'requires' over plain argument values become runtime checks; this must still be proved (or stated with 'assume')", d.Name)
 	}
 	return ""
 }

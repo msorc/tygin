@@ -1,0 +1,8 @@
+// expect: a 'checked' line must come at the top of the file
+fn helper(x: int) -> int = x
+
+checked
+
+fn main() {
+  println(helper(1));
+}

@@ -323,23 +323,30 @@ prototype, input whose shape is not worth proving), keep it safe with:
   v)` → `bool` (wrote or not), `try_div(a, b)` → `maybe[int]`: tested at
   run time, no proof needed, usable anywhere. Where the index is proved,
   `match try_get(a, i) { Just(v) => v }` needs no `Nothing` arm.
-- `checked fn f(...)`: indices, divisors and `match` coverage that the
-  checker cannot prove get a runtime check (status 4 with
-  `tygin: runtime check failed at file:line:col: ...`); proved ones cost
-  nothing, and loops need no invariant for them. Everything else
-  (`ensures`, written invariants, callee `requires`, `slice` bounds,
-  termination, linearity) is still proved. **Default choice** for
-  unverified code.
+- `checked fn f(...)`: indices, divisors, `match` coverage, overflow
+  (where it is an error), shift amounts, `slice`/`byte_at`/`arg`/
+  `arr_new` bounds and the plain parts of callee `requires` (conditions
+  over argument values, `len`, fields: not array contents, quantifiers
+  or spec fns) that the checker cannot prove get a runtime check
+  (status 4 with `tygin: runtime check failed at file:line:col: ...`);
+  proved ones cost nothing, and loops need no invariant for them.
+  Everything else (`ensures`, written invariants, `requires` parts over
+  contents, termination, linearity) is still proved. **Default choice**
+  for unverified code. A line `checked` alone at the top of a file
+  makes every `fn` in that file checked: the way to prototype or port
+  a whole file.
 - `trusted fn f(...) ensures Q`: a checked fn whose own `ensures` and
   result-type indices are not proved; callers rely on them, like an
   axiom. Everything else (callee `requires`, record invariants, loop
-  invariants, termination) is still proved. `assume e;` is allowed
+  invariants, termination) is still proved or, as in a checked fn,
+  tested. `assume e;` is allowed
   only here and removes runtime checks. Use only for a contract you are
   sure of (often nonlinear arithmetic), keep it small, and say so to the
   user: a wrong `ensures` breaks safety elsewhere.
 
 Then add invariants and `requires` until `tygin emit-c` shows no
-`tl_check_` calls in the function, and drop `checked`. See
+`tl_check_` calls in the function, and drop `checked` (the fn's word or
+the file's line). See
 [references/syntax.md](references/syntax.md#gradual-verification).
 
 ## Modelling domain rules
@@ -469,8 +476,9 @@ Then add invariants and `requires` until `tygin emit-c` shows no
   `hashmap_get_or` need `V: Copy`. `vec_try_pop`,
   `vec_try_get` and `map_get` give the built-in `option`, so `?` works
   on them (free any collection still alive before the `?`). In a
-  `checked fn` their preconditions are still proved: use the `try`
-  functions there. See
+  `checked fn` their plain preconditions (`vec_get`'s `i < n`) are
+  tested at run time where unproved; the `try` functions return `None`
+  instead of stopping. See
   [references/patterns.md](references/patterns.md#collections-vec-map-set-deque).
 - **C libraries**: `extern fn f(x: int) -> (r: int) requires P ensures Q
   = "c_symbol"` binds a C function (requires proved, ensures trusted);

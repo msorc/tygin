@@ -281,11 +281,11 @@ func (fs *fstate) infer0(e syntax.Expr) (ty Ty) {
 			if fs.ghost || fs.erased > 0 {
 				return TyInt{Idx: static.Neg(w.Idx)}
 			}
-			return TyI128{fs.i128Result(e.Pos, "-", static.Neg(w.Idx), w.Idx)}
+			return TyI128{fs.i128Result(e.Pos, "-", &e.RTOverflow, static.Neg(w.Idx), w.Idx)}
 		}
 		if e.Op == "-" {
 			i := fs.wantInt(e.X, t)
-			fs.noOverflow(e.Pos, "-", static.Neg(i), i)
+			fs.noOverflow(e.Pos, "-", &e.RTOverflow, static.Neg(i), i)
 			return TyInt{Idx: static.Neg(i)}
 		}
 		if e.Op == "~" {
@@ -1332,7 +1332,7 @@ func (fs *fstate) binary(e *syntax.BinE) Ty {
 	switch e.Op {
 	case "+", "-", "*":
 		t := static.Bin(e.Op, l, r)
-		fs.noOverflow(e.Pos, e.Op, t, l, r)
+		fs.noOverflow(e.Pos, e.Op, &e.RTOverflow, t, l, r)
 		return TyInt{Idx: t}
 	case "/", "%":
 		fs.proveCheck(static.Bin("distinct", r, static.Int(0)), e.R.Info().Pos, "possible division by zero", &e.RTCheck)
@@ -1342,7 +1342,7 @@ func (fs *fstate) binary(e *syntax.BinE) Ty {
 		}
 		// INT64_MIN / -1 is the only quotient out of range (and C makes
 		// INT64_MIN % -1 undefined too).
-		fs.noOverflow(e.Pos, e.Op, TruncDiv(l, r), l, r)
+		fs.noOverflow(e.Pos, e.Op, &e.RTOverflow, TruncDiv(l, r), l, r)
 		return TyInt{Idx: t}
 	case "<", "<=", ">", ">=":
 		return TyBool{static.Bin(e.Op, l, r)}

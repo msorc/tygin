@@ -1,0 +1,16 @@
+// expect: this part cannot become a runtime check: it has a quantifier
+// A 'checked' file makes every fn a checked fn, which still proves the
+// callee 'requires' that cannot be tested at run time.
+checked
+
+fn all_pos(a: &arr(int, n)) -> int
+  requires forall k :: 0 <= k && k < n ==> a[k] > 0
+{
+  n
+}
+
+fn main() {
+  let a = arr_new(3, 0);
+  println(all_pos(a));
+  free(a);
+}

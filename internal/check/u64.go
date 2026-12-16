@@ -146,8 +146,8 @@ func (fs *fstate) u64Binary(e *syntax.BinE, lt, rt Ty) Ty {
 	case "<<", ">>", ">>>":
 		l := fs.wantU64(e.L, lt)
 		k := fs.shiftAmount(e.R, rt)
-		fs.prove(static.And(static.Bin(">=", k, static.Int(0)), static.Bin("<", k, static.Int(64))), e.R.Info().Pos,
-			fmt.Sprintf("the shift amount %s may be out of range (0..63)", srcText(e.R)),
+		fs.proveCheck(static.And(static.Bin(">=", k, static.Int(0)), static.Bin("<", k, static.Int(64))), e.R.Info().Pos,
+			fmt.Sprintf("the shift amount %s may be out of range (0..63)", srcText(e.R)), &e.RTShift,
 			"C leaves shifts by 64 or more undefined; test the amount first, or mask it: 'k & 63'")
 		op := e.Op
 		if op == ">>>" {
@@ -241,7 +241,7 @@ func (fs *fstate) u64Result(e *syntax.BinE, t static.Term, operands ...static.Te
 			"every u64 result should fit in 0..2^64 - 1; this is a warning only because of 'overflow warn' (or --warn-overflow)", wrapNote)
 		fs.warning = false
 	} else {
-		fs.prove(u64Range(t), e.Pos, msg, wrapNote)
+		fs.proveOverflow(u64Range(t), e.Pos, msg, &e.RTOverflow, wrapNote)
 	}
 	fs.hyps = fs.hyps[:mark]
 	fs.assume(u64Range(t))

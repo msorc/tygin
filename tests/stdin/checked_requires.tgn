@@ -1,0 +1,21 @@
+// A checked fn calls a function whose 'requires' it does not prove: the
+// condition is tested before the call, on the argument values, and the
+// program stops with status 4 when it is false.
+fn pick(a: &arr(int, n), i: int, j: int) -> int
+  requires 0 <= i && i < j && j < n
+{
+  if a[i] < a[j] { j - i } else { i - j }
+}
+
+checked fn spread(a: &arr(int, n), i: int, j: int) -> int = pick(a, i, j)
+
+fn main() {
+  let a = arr_new(4, 0);
+  a[3] = 10;
+  let i = read_int();
+  let j = read_int();
+  println(spread(a, i, j));
+  let k = read_int();
+  println(spread(a, k, k));
+  free(a);
+}

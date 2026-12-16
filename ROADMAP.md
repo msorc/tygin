@@ -15,16 +15,6 @@ or becomes a general-purpose language that also verifies.
 
 ## Everyday language gaps (agreed order)
 
-### B. Prototyping without proofs
-
-1. Overflow in a `checked fn` becomes a runtime check where its proof
-   fails.
-2. A callee `requires` in a `checked fn` becomes a runtime check where
-   its proof fails and it is a plain runtime expression (no quantifiers,
-   spec fns or `old`).
-3. A per-file `checked` header that makes every function a `checked fn`.
-4. A tutorial page: start checked, then prove the checks away.
-
 ### C. Operating system (after kqueue)
 
 1. Child processes: spawn with argv, env, working directory and pipes;

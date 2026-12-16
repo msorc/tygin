@@ -373,12 +373,17 @@ See [Error handling](language/errors.md).
 
 See [Gradual verification](language/gradual.md).
 
-- Only array indices, divisors and `match` coverage become runtime
-  checks in a checked fn; callee `requires`, `slice`/`byte_at`/`arg`
-  bounds, `arr_new` lengths, invariants, `ensures` and overflow must
-  still be proved. `try_set` does not write fields; `try_get`/`try_set`
-  reject arrays of linear enums. A trusted fn's unproved contract is not
-  reported.
+- In a checked fn, indices, divisors, `match` coverage, overflow (where
+  it is an error), shift amounts, `slice`/`byte_at`/`arg`/`append_byte`
+  bounds, `arr_new` lengths and the plain parts of callee `requires`
+  become runtime checks. Parts of a `requires` over array contents,
+  quantifiers, spec fns or division, conversions (`to_u8`, `to_u64`,
+  `to_int`), fixed-width stores, counted channels, invariants and
+  `ensures` must still be proved; preconditions of calls through
+  function values, trait objects and `spawn` too. A failed `requires`
+  check names the part, not the argument values. `try_set` does not
+  write fields; `try_get`/`try_set` reject arrays of linear enums. A
+  trusted fn's unproved contract is not reported.
 
 ## Standard library
 

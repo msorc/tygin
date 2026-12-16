@@ -1,0 +1,17 @@
+// slice bounds in a checked fn are tested at run time when they are not
+// proved.
+checked fn middle(t: &text(n), i: int, j: int) -> int {
+  let s = slice(t, i, j);
+  let k = len(s);
+  free(s);
+  k
+}
+
+fn main() {
+  let t = text_of("hello");
+  let i = read_int();
+  let j = read_int();
+  println(middle(t, i, j));
+  println(middle(t, j, i));
+  free(t);
+}

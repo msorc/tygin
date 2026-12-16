@@ -1,0 +1,4 @@
+// expect: this file already has a 'checked' line
+checked
+checked
+fn main() {}

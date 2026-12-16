@@ -1080,11 +1080,11 @@ A collection still alive at a `?` is an error ("'v' would leak if this
 '?' returns early"): free it or pass it on first.
 
 In a [`checked fn`](gradual.md) a loop that grows a collection needs no
-invariant, but the collections' preconditions are still proved (only
-array indices, divisors and `match` coverage become run-time checks), so
-use the `try` functions there. Indexing `v.data[i]` directly is checked
-at run time against the capacity, not the length: prefer
-`vec_try_get`.
+invariant, and the plain preconditions of the collection functions
+(`vec_get`'s `0 <= i && i < n`) are tested at run time where they are
+not proved, like any callee's `requires`: the program stops with status
+4 if one fails. Where a missing element is expected, use the `try`
+functions, which return `None` instead.
 
 ```tygin
 overflow off

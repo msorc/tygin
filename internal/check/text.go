@@ -447,8 +447,10 @@ func (fs *fstate) textBuiltin(e *syntax.CallE) Ty {
 		fs.arity(e, 2)
 		a := fs.ownedText(e.Args[0], e.Name)
 		v := fs.intArg(e.Args[1])
-		fs.prove(static.And(static.Bin(">=", v, static.Int(0)), static.Bin("<=", v, static.Int(255))),
-			e.Args[1].Info().Pos, "a byte must be in 0..255", fmt.Sprintf("the value is %s", v))
+		fs.builtinCheck(e, static.And(static.Bin(">=", v, static.Int(0)), static.Bin("<=", v, static.Int(255))),
+			e.Args[1].Info().Pos, "a byte must be in 0..255",
+			ctRange(ctInt(0), ctArg(1, "val"), ctInt(255), false), "the byte is outside 0..255", // callcheck.go
+			fmt.Sprintf("the value is %s", v))
 		var data static.Term
 		if a.Data != nil {
 			data = static.Store(a.Data, a.Len, v)
@@ -468,8 +470,10 @@ func (fs *fstate) textBuiltin(e *syntax.CallE) Ty {
 		if !isText(a) {
 			what, name = "a", "len(a)"
 		}
-		fs.prove(static.And(static.Bin("<=", static.Int(0), i), static.Bin("<=", i, j), static.Bin("<=", j, a.Len)),
+		fs.builtinCheck(e, static.And(static.Bin("<=", static.Int(0), i), static.Bin("<=", i, j), static.Bin("<=", j, a.Len)),
 			e.Pos, "slice bounds may be out of range",
+			ctBin("&&", ctRange(ctInt(0), ctArg(1, "val"), ctArg(2, "val"), false), ctBin("<=", ctArg(2, "val"), ctArg(0, "len"))),
+			fmt.Sprintf("the bounds of slice(%s, i, j) are out of range: 0 <= i <= j <= %s is false", what, name),
 			fmt.Sprintf("slice(%s, i, j) needs 0 <= i <= j <= %s; '%s' has length %s", what, name, exprName(e.Args[0]), a.Len))
 		l := static.Bin("-", j, i)
 		return TyArr{a.Elem, l, fs.sliceData(a, i, l)}
@@ -477,8 +481,9 @@ func (fs *fstate) textBuiltin(e *syntax.CallE) Ty {
 		fs.arity(e, 2)
 		a := fs.textRef(e.Args[0], e.Name)
 		i := fs.intArg(e.Args[1])
-		fs.prove(static.And(static.Bin("<=", static.Int(0), i), static.Bin("<", i, a.Len)),
+		fs.builtinCheck(e, static.And(static.Bin("<=", static.Int(0), i), static.Bin("<", i, a.Len)),
 			e.Args[1].Info().Pos, "byte index may be out of bounds",
+			ctRange(ctInt(0), ctArg(1, "val"), ctArg(0, "len"), true), "the byte index is out of bounds",
 			fmt.Sprintf("'%s' has length %s", exprName(e.Args[0]), a.Len))
 		return fs.textByte(a, i)
 	case "text_eq":
@@ -553,8 +558,9 @@ func (fs *fstate) textBuiltin(e *syntax.CallE) Ty {
 		fs.arity(e, 1)
 		i := fs.intArg(e.Args[0])
 		fs.assume(static.Bin(">=", argcVar, static.Int(1)))
-		fs.prove(static.And(static.Bin("<=", static.Int(0), i), static.Bin("<", i, argcVar)),
+		fs.builtinCheck(e, static.And(static.Bin("<=", static.Int(0), i), static.Bin("<", i, argcVar)),
 			e.Args[0].Info().Pos, "argument index may be out of range",
+			ctRange(ctInt(0), ctArg(0, "val"), &syntax.CheckTerm{Op: "argc"}, true), "the argument index is out of range (0..arg_count() - 1)",
 			fmt.Sprintf("arg(i) needs 0 <= i < arg_count(); the index is %s", i),
 			"compare with arg_count() first: if i < arg_count() { arg(i) ... }")
 		return fs.newText(nil, nil)

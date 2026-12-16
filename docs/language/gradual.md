@@ -8,15 +8,17 @@ Gradual verification gives such code a way in without giving up safety:
 | Tool | What is not proved | What keeps it safe |
 |---|---|---|
 | `try_get(a, i)`, `try_set(a, i, v)`, `try_div(a, b)` | the index or divisor | the operation tests it at run time and tells you |
-| `checked fn` | array indices, divisors and `match` coverage | a runtime check where the proof failed |
+| `checked fn` (or a `checked` line for a whole file) | array indices, divisors, `match` coverage, overflow, shift amounts, built-in bounds and the plain `requires` of callees | a runtime check where the proof failed |
 | `trusted fn` | its own `ensures` and result-type indices (everything else as in a checked fn) | **you** vouch for its contract; callers rely on it |
 | `assume e;` (trusted fns only) | `e` | **you** do |
 
 Verification is then something you add step by step: write a `checked
-fn`, see where runtime checks remain (`tygin emit-c` shows them as
-`tl_check_*` calls), and add invariants and `requires` until none do;
-then drop `checked`. A complete example is
-[examples/checked.tgn](../../examples/checked.tgn).
+fn` (or start the file with a `checked` line), see where runtime checks
+remain (`tygin emit-c` shows them as `tl_check_*` calls), and add
+invariants and `requires` until none do; then drop `checked`
+([Prototype first](#prototype-first) walks through it). Complete
+examples are [examples/checked.tgn](../../examples/checked.tgn) and
+[examples/prototype.tgn](../../examples/prototype.tgn).
 
 ## Checked operations
 
@@ -94,8 +96,17 @@ fn main() {
 In a `checked fn` the checker still tries every proof. When the proof of
 
 - an array index (`a[i]` read or written, `p.items[i]`, `replace(a, i, v)`),
-- a divisor (`/` and `%`), or
-- a `match`'s coverage (a variant without an arm, not proved impossible)
+- a divisor (`/` and `%`),
+- a `match`'s coverage (a variant without an arm, not proved impossible),
+- an overflow: a runtime `+`, `-`, `*`, `<<`, `/`, `%` or unary `-` of
+  ints, `u64` or `i128` values whose result may leave its type (where
+  overflow is an error, the default; see [Overflow](#overflow) below),
+- a shift amount (`<<`, `>>` by `0..63`),
+- a built-in's bounds: `slice(a, i, j)`, `byte_at(t, i)`, `arg(i)`,
+  `append_byte(t, b)` and the length of `arr_new(n, v)`, or
+- a callee's `requires` (and the range of a parameter's type, `x: u8`),
+  where it is a plain condition over the call's arguments (see
+  [Callee preconditions](#callee-preconditions) below)
 
 fails, it is not an error: that one operation gets a runtime check
 instead, and after it the checker assumes the fact (the program would
@@ -110,6 +121,9 @@ flushing what the program printed so far, and stops the program with
 tygin: runtime check failed at prog.tgn:7:15: index 3 is out of bounds for length 3
 tygin: runtime check failed at prog.tgn:3:59: division by zero
 tygin: runtime check failed at prog.tgn:5:39: no arm of this 'match' covers 'Circle'
+tygin: runtime check failed at prog.tgn:6:9: this '+' overflows int64
+tygin: runtime check failed at prog.tgn:9:3: precondition of 'pick' does not hold: i < j
+tygin: runtime check failed at prog.tgn:4:11: the bounds of slice(t, i, j) are out of range: 0 <= i <= j <= len(t) is false
 ```
 
 (Status 1 is bad input to `read_int`, 2 out of memory (or an array too large for memory), 3 a deadlock or
@@ -119,11 +133,11 @@ Everything else is still proved in a checked fn, and a failure is an
 error as anywhere else, with a note saying the function is checked:
 
 - its own `ensures`, the result type, loop invariants that are written,
-  record invariants, `assert`s, `nat` annotations;
-- the `requires` of the functions it calls (a callee's own safety rests
-  on them; test the condition with `if` first);
-- slice and byte bounds (`slice`, `byte_at`, `arg`), array lengths of
-  `arr_new`, counted channels, and overflow checking;
+  record invariants, `assert`s, `nat` and fixed-width annotations
+  (`let x: u8 = ...`, `to_u8(x)`), conversions (`to_u64`, `to_int`);
+- the parts of a callee's `requires` that cannot be tested at run time
+  (below);
+- counted channels;
 - termination of recursive calls and loops with `decreases` (loops
   without `decreases` are allowed, as everywhere);
 - linearity, borrowing and types.
@@ -135,6 +149,182 @@ Loops without invariants work as anywhere: the checker forgets what the
 body changes, so nothing is known about `i` after the loop head, and
 every index that depends on it is tested. Write an invariant (or use
 `for i in 0..n`) and the tests go away.
+
+### Overflow
+
+Where overflow is an error (the default, `overflow check`), an
+operation of a checked fn whose result the checker cannot prove in range
+is computed with a test: `+`, `-` and `*` with the C compiler's
+`__builtin_add_overflow` (`sub`, `mul`) in the operation's own type
+(`int64_t`, `uint64_t`, `__int128`), `x << k` by comparing `x` with the
+type's limits shifted right by `k`, `x / y` and `x % y` against the one
+quotient that does not fit (`MIN / -1`), and `-x` against `-MIN`. The
+result is then the mathematical one, as the checker assumes. A u64 `-`
+that would go below 0 stops with `this '-' goes below 0`. Operations
+under `wrap_u64(...)` wrap on purpose and are not tested. In a file with
+`overflow warn` or `overflow off` nothing changes: a failure there is a
+warning, or not checked at all ([Overflow](overflow.md)).
+
+```tygin
+checked fn total(a: &arr(int, n)) -> int {
+  var s = 0;
+  for x in a {
+    s = s + x;  // tested: nothing bounds the elements
+  }
+  s
+}
+
+fn main() {
+  let a = arr_new(3, 5);
+  println(total(a));
+  free(a);
+}
+```
+
+### Callee preconditions
+
+A callee's `requires` is split at its top-level `&&`s, and each part the
+checker cannot prove becomes a test before the call, if it is a plain
+condition over the call's arguments:
+
+- int, bool, `u64` and `i128` parameters, literals and constants;
+- `len` of an array or text argument (and the static lengths that name
+  it: `n` in `a: &arr(int, n)`), int and bool fields of a record
+  argument (and the indices they carry), the variant of a simple enum
+  (`s != Shipped`);
+- `+`, `-`, `*`, unary `-`, comparisons, `==`/`!=`, `&&`, `||`, `!`,
+  `==>` and `if c { x } else { y }`.
+
+The arguments are evaluated once, left to right, into temporaries; each
+failed part is tested on those values; then the function is called.
+The test computes the condition exactly as the proof reads it, with
+mathematical integers: the C code evaluates it in `__int128`, and the
+checker admits only conditions whose every intermediate value provably
+fits there (an int or a length is at most `2^63` in size, a product of
+two of them at most `2^126`). A condition with more arithmetic than
+that (`x * y * z < 100`) is not tested: test it with an `if` before
+the call. The range of a parameter's type (`x: u8`, `n:
+nat`) is tested the same way.
+
+```tygin
+fn pick(a: &arr(int, n), i: int, j: int) -> int
+  requires 0 <= i && i < j && j < n
+{
+  j - i
+}
+
+// Each part of pick's 'requires' that is not proved is tested before
+// the call: here all of them.
+checked fn spread(a: &arr(int, n), i: int, j: int) -> int = pick(a, i, j)
+
+fn main() {
+  let a = arr_new(4, 0);
+  println(spread(a, 1, 3));
+  free(a);
+}
+```
+
+A part that mentions what does not exist at run time stays a proof
+obligation, and its error says why it cannot be a check: array contents
+(`a[i] > 0`, `sorted(a, n)`), quantifiers, spec fns, division, `old`,
+ghost values, or a static index no argument carries. The same holds for
+calls through a function value or a trait object and for `spawn f(x)`:
+their preconditions are proved as anywhere.
+
+```text
+error: precondition of 'first' may not hold
+  --> prog.tgn:11:42
+   |
+11 | trusted fn bad(a: &arr(int, n)) -> int { first(a) }
+   |                                          ^
+  = 'first' (line 6) requires forall k :: 0 <= k && k < n ==> a[k] >= 0 (part of n > 0 && (forall k :: 0 <= k && k < n ==> a[k] >= 0))
+  = this part cannot become a runtime check: it has a quantifier ('forall' or 'exists')
+  = cannot prove: forall k :: 0 <= k && k < n ==> a[k] >= 0
+  = counterexample: a = [others: -1], n = 1
+```
+
+## `checked` files
+
+A line `checked` at the top of a file, with the imports (and the
+`overflow` line), makes every `fn` of that file a checked fn: `main`,
+`impl` functions and `test fn`s too. A `trusted fn` stays trusted;
+lemmas, axioms, spec fns, `extern fn`s and `convert fn`s are not
+affected. The line applies to its own file only, like `overflow`: an
+imported file keeps its own setting.
+
+```tygin
+checked
+
+fn mean(a: &arr(int, n)) -> int {
+  var s = 0;
+  for x in a {
+    s = s + x;  // overflow tested
+  }
+  s / n         // divisor tested
+}
+
+fn main() {
+  let a = arr_new(4, 3);
+  println(mean(a));
+  free(a);
+}
+```
+
+The word must be alone on its line (a `checked fn` declaration starts
+with the same word); `tygin fmt` keeps the line where it is.
+
+## Prototype first
+
+Start a new program, or a port, with a `checked` line, and it runs as
+soon as it type-checks and its resources are used up correctly. What
+the checker cannot prove is tested at run time; nothing is unsafe.
+
+1. **Write it checked.** [examples/prototype.tgn](../../examples/prototype.tgn)
+   counts scores into buckets with no `requires` and no invariant:
+
+   ```
+   checked
+
+   fn histogram(scores: &arr(int, n), buckets: int) -> arr(int, buckets) {
+     let h = arr_new(buckets, 0);
+     for s in scores {
+       let b = s * buckets / 100;
+       h[b] = h[b] + 1;
+     }
+     h
+   }
+   ```
+
+2. **See the checks.** `tygin emit-c` lists each one with its position:
+
+   ```sh
+   $ tygin emit-c prototype.tgn | grep -o 'tl_check_[a-z]*("[^"]*", "[^"]*"' | sort -u
+   tl_check_overflow("prototype.tgn:16:13", "this '*' overflows int64"
+   tl_check_overflow("prototype.tgn:17:13", "this '+' overflows int64"
+   tl_check_overflow("prototype.tgn:38:10", "this '*' overflows int64"
+   tl_check_requires("prototype.tgn:14:19", "the array length is negative"
+   tl_check_requires("prototype.tgn:38:5", "precondition of 'bar' does not hold: 0 <= width"
+   tl_check_requires("prototype.tgn:38:5", "precondition of 'bar' does not hold: width <= 60"
+   ```
+
+   (and `tl_check_index("prototype.tgn:17:7", ...)` for `h[b]`). Each
+   is a question the code does not answer yet: can `buckets` be
+   negative? Are the scores in `0..99`? Can a count reach `2^63`?
+
+3. **Answer them in the contract.** `requires 1 <= buckets && buckets <=
+   100`, `requires forall k :: 0 <= k && k < n ==> 0 <= scores[k] &&
+   scores[k] <= 99`, `requires n <= 1000000` and an invariant on the
+   counts (`h[b] <= i`), or `if` tests at the edge of the program where
+   the input comes in. Each one removes checks; `tygin emit-c` shows
+   which remain.
+
+4. **Drop `checked`.** When a function has no `tl_check_` calls left,
+   the proofs are complete: delete the `checked` line (or write
+   `checked fn` only on the functions still in progress). From then on
+   a change that breaks a proof is a compile error again.
+
+[Tutorial chapter 17](../tutorial/17-gradual-verification.md) does the
+same with a longer example.
 
 ## `trusted fn`
 
@@ -170,19 +360,23 @@ obligation are skipped, without a report:
 
 Callers rely on both as stated, the way they rely on an
 [axiom](proofs.md) or an [extern fn](ffi.md). Everything else in the
-body is checked as in a checked fn: indices, divisors and `match`
-coverage get runtime checks where unproved, and every other obligation
-is proved, with an error if it fails:
+body is checked as in a checked fn: indices, divisors, `match`
+coverage, overflow, built-in bounds and testable callee `requires` get
+runtime checks where unproved, and every other obligation is proved,
+with an error if it fails:
 
 - the `requires` of every function it calls (the callee was verified
   assuming them, so skipping one could break memory safety inside
-  verified code);
+  verified code); a part that can be tested at run time is tested, as
+  in a checked fn;
 - record invariants at construction and after writes through fields,
   and enum `where` clauses (other code reads those values relying on
   them);
 - loop invariants (they are assumed at the loop head, so an unproved
   one could remove a runtime check), `assert`s and annotations;
-- counted channels, `slice`/`byte_at`/`arg` bounds, `arr_new` lengths;
+- counted channels (`slice`/`byte_at`/`arg` bounds, `arr_new` lengths
+  and overflow are tested at run time where unproved, as in a checked
+  fn);
 - termination (a recursive call or a loop with `decreases`), linearity,
   borrowing and types.
 
@@ -229,6 +423,8 @@ have caught it: the program may then read out of bounds.
 - `checked` and `trusted` come before `fn`, also inside `impl`; not on
   `lemma`, `axiom`, `spec fn` or `extern fn`, and not both. They are
   keywords only there, so `checked` and `trusted` stay usable as names.
+- A `checked` line alone at the top of a file makes every plain `fn` of
+  that file checked (not trusted, extern or convert fns); one per file.
   Generic functions may be checked or trusted; each instance is.
 - `assume` is a keyword.
 - A runtime check stops the whole program (status 4), also from a task.
@@ -237,12 +433,13 @@ have caught it: the program may then read out of bounds.
 
 ## Known gaps
 
-- Only indices, divisors and `match` coverage become runtime checks;
-  `slice`, `byte_at`, `arg`, `arr_new` lengths and callee `requires` must
-  still be proved in a checked fn (use `try_` operations or `if` tests).
+- Callee `requires` over array contents, quantifiers or spec fns, and
+  conversions (`to_u8`, `to_u64`, `to_int`), fixed-width stores and
+  counted channels, must still be proved in a checked fn (use `try_`
+  operations or `if` tests).
+- A tested `requires` reports which part failed, not the argument
+  values.
 - `try_set` writes array variables and `&` parameters, not fields.
 - `try_get`/`try_set` do not work on arrays of linear enums.
-- Overflow checking stays a proof in checked fns (no overflow checks at
-  run time).
 - A trusted fn's skipped contract proofs are not reported as warnings;
   search for `trusted fn` and `assume`.

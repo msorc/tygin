@@ -618,7 +618,13 @@ Ways to fix it:
 - wrap on purpose where the arithmetic is meant to wrap (`wrap_u32(h *
   33 + c)`, `wrap_u64(x * p)`);
 - when the arithmetic is unbounded on purpose (a factorial demo), say
-  `overflow off` at the top of the file.
+  `overflow off` at the top of the file;
+- in code that is not proved yet, make the function a `checked fn` (or
+  the file `checked`): an operation whose overflow proof fails is then
+  tested at run time and stops the program (status 4) if it overflows,
+  instead of being an error ([Gradual verification](gradual.md#overflow)).
+  This holds where overflow is an error; with `overflow warn` or
+  `overflow off` a checked fn behaves as any other.
 
 `INT64_MIN / -1` is the one quotient that overflows, and `x % -1` is also
 undefined in C for `x = INT64_MIN`; both are caught.

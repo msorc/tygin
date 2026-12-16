@@ -1,0 +1,8 @@
+// A checked fn whose logical shift amount is not proved in range: it is
+// tested at run time, and 64 stops the program with status 4.
+checked fn sh(x: int, k: int) -> int = x >>> k
+
+fn main() {
+  println(sh(-1, 60));
+  println(sh(-1, read_int()));
+}

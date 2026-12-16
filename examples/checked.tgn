@@ -2,7 +2,9 @@
 //
 // - try_get / try_set / try_div test their precondition at run time and
 //   say whether it held, so they need no proof at all.
-// - In a 'checked fn', an array index, a divisor or a 'match' whose
+// - In a 'checked fn', an array index, a divisor, a 'match', an
+//   overflow, a shift amount, a built-in's bounds (slice, byte_at, arg,
+//   arr_new) or a callee's 'requires' over plain argument values whose
 //   proof fails becomes a runtime check (the program stops with status 4
 //   if it fails); proofs that succeed cost nothing at run time.
 // - A 'trusted fn' is checked the same way, except that its own
@@ -39,6 +41,34 @@ checked fn mean(a: &arr(int, n)) -> int
     s = s + a[i];
   }
   s / n
+}
+
+// No bounds on the elements: each '+' is tested for overflow at run
+// time instead.
+checked fn total(a: &arr(int, n)) -> int {
+  var s = 0;
+  for x in a {
+    s = s + x;
+  }
+  s
+}
+
+fn offset(lo: int, x: int, hi: int) -> int
+  requires lo <= x && x <= hi && hi - lo <= 1000
+{
+  x - lo
+}
+
+// offset's 'requires' is not proved here: each part is tested before
+// the call, on the argument values (and 'lo + 100' for overflow).
+checked fn offset_in(lo: int, x: int) -> int = offset(lo, x, lo + 100)
+
+// slice bounds are tested too.
+checked fn tail_len(t: &text(n), i: int) -> int {
+  let s = slice(t, i, n);
+  let k = len(s);
+  free(s);
+  k
 }
 
 // 'Circle' has no arm: if one reaches this match, the program stops
@@ -87,6 +117,11 @@ fn main() {
   println(sum_first(a, 3));
   println(mean(a));
   println(corners(Square));
+  println(total(a));
+  println(offset_in(10, 25));
+  let t = text_of("checked");
+  println(tail_len(t, 3));
+  free(t);
   println(first_or(a, -1));
   println(second(a));
   let r = isqrt(17);

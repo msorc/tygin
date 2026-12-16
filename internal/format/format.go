@@ -60,7 +60,16 @@ func Program(prog *syntax.Program) string {
 	// Imports and links, in source order.
 	ims, lns := prog.Imports, prog.Links
 	ov := prog.Overflow
-	for len(ims) > 0 || len(lns) > 0 || ov != "" {
+	ck := prog.Checked
+	for len(ims) > 0 || len(lns) > 0 || ov != "" || ck {
+		if ck && (len(ims) == 0 || prog.CheckedPos.Before(ims[0].Pos)) && (len(lns) == 0 || prog.CheckedPos.Before(lns[0].Pos)) &&
+			(ov == "" || prog.CheckedPos.Before(prog.OverflowPos)) {
+			p.item(prog.CheckedPos)
+			p.write("checked")
+			p.lastLine = prog.CheckedPos.Line
+			ck = false
+			continue
+		}
 		if ov != "" && (len(ims) == 0 || prog.OverflowPos.Before(ims[0].Pos)) && (len(lns) == 0 || prog.OverflowPos.Before(lns[0].Pos)) {
 			p.item(prog.OverflowPos)
 			p.write("overflow " + ov)

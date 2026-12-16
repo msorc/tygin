@@ -55,7 +55,8 @@ Declarations (top level, any order; lemmas may only call earlier lemmas):
 | `extern fn f(x: int) -> (r: int) requires P ensures Q = "c_f"` | a C function: no body, `requires` proved at calls, `ensures` trusted; `= "..."` names the C symbol (default: `f`) |
 | `extern fn f(a: &arr(u8, n)) writes a ensures Q` | C may change `a`'s contents: only `Q` is known of them after the call; the length stays |
 | `extern type session drop "session_close"` | opaque linear C handle (`void *`); `free(c)` calls `session_close` |
-| `checked fn f(...) ...` | unproved indices, divisors and `match` coverage become runtime checks (exit status 4); everything else is proved |
+| `checked fn f(...) ...` | unproved indices, divisors, `match` coverage, overflow, built-in bounds and plain callee `requires` become runtime checks (exit status 4); everything else is proved |
+| `checked` (a file's first lines) | every plain `fn` of the file is a `checked fn` |
 | `trusted fn f(...) ensures Q { ... }` | a checked fn whose own `ensures` and result indices are not proved (callers trust them); all other obligations proved; `assume P;` allowed only here |
 
 Types: `int`, `nat`, `u8`, `u16`, `u32`, `i8`, `i16`, `i32` (ints with a range), `u64` (unsigned 64-bit, its own arithmetic), `i128` (signed 128-bit, exact products of ints), `bool`, `float`, `f32` (C float; literals `1.5f32`), `str`, `unit`, `int(e)`, `bool(e)`,
@@ -1863,11 +1864,28 @@ fn main() {
 
 - A failed runtime check prints `tygin: runtime check failed at
   file:line:col: index 4 is out of bounds for length 4` (or `division by
-  zero`, or `no arm of this 'match' covers 'Circle'`) and exits with
-  status 4.
-- In a `checked fn`, still proved: its `ensures`, written invariants,
-  `assert`s (and any index inside them), callee `requires`, `slice` /
-  `byte_at` / `arg` bounds, `arr_new` lengths, termination, linearity.
+  zero`, `no arm of this 'match' covers 'Circle'`, `this '+' overflows
+  int64`, `precondition of 'f' does not hold: i < n`, `the array length
+  is negative`, ...) and exits with status 4.
+- In a `checked fn` these become runtime checks where unproved: indices,
+  divisors, `match` coverage, overflow of `+ - * << / %` and unary `-`
+  (int, u64, i128; only where overflow is an error, not under `overflow
+  warn`/`off`), shift amounts, `slice`/`byte_at`/`arg`/`append_byte`
+  bounds, `arr_new` lengths, and each `&&`-part of a callee's `requires`
+  (and a `u8`/`nat` parameter's range) that is a plain condition over
+  the arguments: ints, bools, u64/i128, `len`, int/bool fields, simple
+  enum variants, `+ - *`, comparisons, `&& || ! ==>`, `if`.
+- Still proved in a `checked fn`: its `ensures`, written invariants,
+  `assert`s (and any index inside them), `requires` parts over array
+  contents, quantifiers, spec fns or division ("this part cannot become
+  a runtime check: ..."), conversions (`to_u8`, `to_u64`, `to_int`),
+  counted channels, termination, linearity; preconditions of calls
+  through function values, trait objects and `spawn`.
+- A line `checked` alone at the top of a file (with the imports) makes
+  every plain `fn` of that file checked (`trusted fn` stays trusted;
+  lemmas, spec fns, extern and convert fns unaffected); per file, like
+  `overflow`. Prototype that way, then add `requires`/invariants until
+  `tygin emit-c FILE | grep tl_check_` is empty, then delete the line.
 - `checked`/`trusted` go before `fn` only (also in `impl`), not on
   lemmas, axioms, spec fns or extern fns, and not both.
 - `try_set` needs an array variable or a `&` param (not a field);

@@ -96,7 +96,8 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 		w := fs.arrNewWidth(e) // fixed.go: arr_new[T = u8](n, 0)
 		fs.arity(&syntax.CallE{Node: e.Node, Name: e.Name, Args: e.Args}, 2)
 		n := fs.wantInt(e.Args[0], fs.infer(e.Args[0]))
-		fs.prove(static.Bin(">=", n, static.Int(0)), e.Args[0].Info().Pos, "array length may be negative")
+		fs.builtinCheck(e, static.Bin(">=", n, static.Int(0)), e.Args[0].Info().Pos, "array length may be negative",
+			ctBin("<=", ctInt(0), ctArg(0, "val")), "the array length is negative") // callcheck.go
 		vt := fs.inferWant(e.Args[1], w)
 		k, ok := elemOfTy(vt)
 		if isLinear(vt) {
@@ -635,10 +636,12 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 			fmt.Sprintf("argument '%s' of '%s' has the wrong index", q.param, e.Name),
 			fmt.Sprintf("expected index %s, got %s", static.Subst(q.want, m), q.have))
 	}
+	testable := reqTestable(e, callee, spawned) // callcheck.go
 	for i, h := range callee.Hyps {
 		note := fmt.Sprintf("'%s' (%s) requires %s", e.Name, lineRef(e.Pos, cd.Pos), h)
 		msg := fmt.Sprintf("precondition of '%s' may not hold", e.Name)
-		if why, ok := callee.HypWhy[i]; ok {
+		why, ok := callee.HypWhy[i]
+		if ok {
 			msg = fmt.Sprintf("argument of '%s' may be outside the range of its type", e.Name)
 			note = fmt.Sprintf("'%s' (%s): %s", e.Name, lineRef(e.Pos, cd.Pos), why)
 		}
@@ -659,7 +662,7 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 				note += "; it is false for this call"
 			}
 		}
-		fs.prove(sub, e.Pos, msg, note)
+		fs.proveReq(e, callee, h, sub, m, msg, note, why, testable)
 	}
 	// Termination of direct and mutual recursion (scc.go).
 	if !spawned {

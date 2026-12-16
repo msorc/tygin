@@ -2286,19 +2286,32 @@ let unproved code in without losing safety. The checked operations
 `try_get`, `try_set` and `try_div` test their precondition and return
 it as a value (`maybe[T]`, a built-in generic enum, or a bool) together
 with the facts the test gives, so they need no proof and lose nothing
-where a proof exists. In a `checked fn` the proofs that guard the
-operation itself (an index in bounds, a divisor non-zero, a `match`
-covering its value) become runtime checks *only where they fail*: the
-checker marks that one node, cgen emits a test that stops the program
-with status 4, and the fact is assumed afterwards. Everything else
-(contracts, invariants, callee preconditions, termination, linearity)
-stays a proof, because those are what other code relies on. A `trusted
-fn` is a checked fn that skips exactly its own contract: its `ensures`
-and the indices of its result type, which callers rely on as they do on
-an axiom's. Every obligation that protects code outside it (callee
-`requires`, record invariants, enum `where`s, counted channels) and
-every fact it would assume itself (loop invariants) is still proved, so
-a trusted fn can mislead other code only through its stated contract.
+where a proof exists. In a `checked fn` the proofs that guard an
+operation (an index in bounds, a divisor non-zero, a `match` covering
+its value, a result that does not overflow, a shift amount in `0..63`,
+a built-in's bounds, a callee's `requires`) become runtime checks *only
+where they fail*: the checker marks that one node, cgen emits a test
+that stops the program with status 4, and the fact is assumed
+afterwards. Such a check stands for the proof exactly: the test is the
+goal itself, evaluated on the runtime values (an overflow test by the C
+compiler's overflow builtins; a callee's `requires` conjunct as the
+term the solver was asked about, over the call's arguments bound once,
+in `__int128`, admitted only when every intermediate value provably
+fits there). So only a condition that exists at run time can be tested:
+array contents, quantifiers, spec fns and ghosts cannot, and a
+`requires` part over them stays a proof, as do the function's own
+contract, written invariants, record invariants, termination and
+linearity, which are what other code relies on. Overflow becomes a
+check only where overflow is an error (`overflow warn` and `off` keep
+their meaning). A `checked` line at the top of a file marks every plain
+fn of that file checked (in the loader, per file like `overflow`). A
+`trusted fn` is a checked fn that skips exactly its own contract: its
+`ensures` and the indices of its result type, which callers rely on as
+they do on an axiom's. Every obligation that protects code outside it
+(callee `requires`, record invariants, enum `where`s, counted channels)
+and every fact it would assume itself (loop invariants) is still proved
+or tested, so a trusted fn can mislead other code only through its
+stated contract.
 The one other escape is `assume e;`, allowed only in a trusted fn, so
 every unproved fact sits in a function whose signature says so. See
 [docs/language/gradual.md](docs/language/gradual.md).

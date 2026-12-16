@@ -2,6 +2,7 @@ package cgen
 
 import (
 	"fmt"
+	"math/big"
 	"strings"
 
 	"github.com/misha/tygin/internal/diag"
@@ -10,9 +11,10 @@ import (
 
 // Runtime checks (gradual verification, docs/language/gradual.md). The
 // generated C has none, except where the program asks: the checked
-// operations try_get/try_set/try_div, and the indices, divisors and
-// 'match'es the checker marked (RTCheck) in checked and trusted fns
-// because their proofs failed. A failed check prints where and why and
+// operations try_get/try_set/try_div, and the indices, divisors,
+// 'match'es, overflows, shift amounts and callee preconditions the
+// checker marked (RTCheck, RTOverflow, RTShift, ReqChecks) in checked
+// and trusted fns because their proofs failed. A failed check prints where and why and
 // stops the program with exit status 4.
 
 // checkC is the support code for failed checks. tl_stop goes through
@@ -36,6 +38,21 @@ static _Noreturn void tl_check_div(const char *at) {
 static _Noreturn void tl_abort(const char *why) {
 	char msg[512];
 	snprintf(msg, sizeof msg, "tygin: aborted: %s\n", why);
+	tl_check_stop(msg);
+}
+static _Noreturn void tl_check_shift(const char *at, int64_t k) {
+	char msg[512];
+	snprintf(msg, sizeof msg, "tygin: runtime check failed at %s: shift amount %" PRId64 " is out of range (0..63)\n", at, k);
+	tl_check_stop(msg);
+}
+static _Noreturn void tl_check_requires(const char *at, const char *what) {
+	char msg[1024];
+	snprintf(msg, sizeof msg, "tygin: runtime check failed at %s: %s\n", at, what);
+	tl_check_stop(msg);
+}
+static _Noreturn void tl_check_overflow(const char *at, const char *what) {
+	char msg[512];
+	snprintf(msg, sizeof msg, "tygin: runtime check failed at %s: %s\n", at, what);
 	tl_check_stop(msg);
 }
 static _Noreturn void tl_check_match(const char *at, const char *variant) {
@@ -104,20 +121,118 @@ func (g *gen) checkedStore(b *strings.Builder, s *syntax.AssignIdxS) {
 		g.expr(s.Arr), n, g.expr(s.Arr), n, g.expr(s.Idx), n, n, g.at(s.Idx.Info().Pos), n, n, n, n, g.expr(s.Val))
 }
 
-// checkedDiv is l / r or l % r with a zero test of the divisor.
+// checkedDiv is l / r or l % r with a zero test of the divisor (if
+// RTCheck) and a test of the one quotient out of range, MIN / -1 (if
+// RTOverflow).
 func (g *gen) checkedDiv(e *syntax.BinE) string {
 	g.checks = true
 	g.counter++
 	n := g.counter
-	ct, op := "int64_t", fmt.Sprintf("cl_%d %s cr_%d", n, e.Op, n)
+	ct, op, min, width := "int64_t", fmt.Sprintf("cl_%d %s cr_%d", n, e.Op, n), "INT64_MIN", "int64"
 	switch {
 	case e.RT.Kind == syntax.RU64:
 		ct = "uint64_t"
 	case isI128(e.RT):
 		ct, op = g.ctype(e.RT), fmt.Sprintf("%s(cl_%d, cr_%d)", i128Ops[e.Op], n, n)
+		min, width = "((tl_i128)((tl_u128)1 << 127))", "i128"
 	}
-	return fmt.Sprintf("({ %s cl_%d = %s; %s cr_%d = %s; if (cr_%d == 0) tl_check_div(%s); %s; })",
-		ct, n, g.expr(e.L), ct, n, g.expr(e.R), n, g.at(e.R.Info().Pos), op)
+	test := ""
+	if e.RTCheck {
+		test = fmt.Sprintf("if (cr_%d == 0) tl_check_div(%s); ", n, g.at(e.R.Info().Pos))
+	}
+	if e.RTOverflow && ct != "uint64_t" {
+		test += fmt.Sprintf("if (cr_%d == -1 && cl_%d == %s) tl_check_overflow(%s, %s); ", n, n, min, g.at(e.Pos),
+			cstring(fmt.Sprintf("this '%s' overflows %s", e.Op, width)))
+	}
+	return fmt.Sprintf("({ %s cl_%d = %s; %s cr_%d = %s; %s%s; })",
+		ct, n, g.expr(e.L), ct, n, g.expr(e.R), test, op)
+}
+
+// overflowWidth names the C type and the Tygin type of a checked
+// arithmetic operator's result.
+func (g *gen) overflowWidth(rt *syntax.RType) (ct, name string) {
+	switch {
+	case rt != nil && rt.Kind == syntax.RU64:
+		return "uint64_t", "u64"
+	case isI128(rt):
+		return g.ctype(rt), "i128"
+	}
+	return "int64_t", "int64"
+}
+
+// checkedArith is l + r, l - r, l * r or l << k (ints, u64 or i128)
+// with an overflow test: the checker could not prove the mathematical
+// result in range (check/gradual.go), so the program stops (status 4)
+// where it is not, and otherwise the result is that mathematical value.
+// Operands are evaluated once, left to right. + - * use the compiler's
+// __builtin_*_overflow, exact for every width; x << k (k in 0..63,
+// proved or tested first) fits when x is within the type's range
+// shifted right by k.
+func (g *gen) checkedArith(e *syntax.BinE) string {
+	if e.Op == "/" || e.Op == "%" {
+		return g.checkedDiv(e)
+	}
+	g.checks = true
+	g.counter++
+	n := g.counter
+	ct, width := g.overflowWidth(e.RT)
+	what := fmt.Sprintf("this '%s' overflows %s", e.Op, width)
+	if width == "u64" && e.Op == "-" {
+		what = "this '-' goes below 0: a u64 has no negative values"
+	}
+	at := g.at(e.Pos)
+	if e.Op == "<<" {
+		k := fmt.Sprintf("({ int64_t ck_%d = (int64_t)(%s); if ((uint64_t)ck_%d > 63) tl_check_shift(%s, ck_%d); ck_%d; })",
+			n, g.expr(e.R), n, g.at(e.R.Info().Pos), n, n)
+		if !e.RTShift {
+			k = fmt.Sprintf("(int64_t)(%s)", g.expr(e.R))
+		}
+		if width == "u64" {
+			return fmt.Sprintf("({ uint64_t cl_%d = %s; int64_t cr_%d = %s; if (cl_%d > (UINT64_MAX >> cr_%d)) tl_check_overflow(%s, %s); cl_%d << cr_%d; })",
+				n, g.expr(e.L), n, k, n, n, at, cstring(what), n, n)
+		}
+		return fmt.Sprintf("({ int64_t cl_%d = %s; int64_t cr_%d = %s; if (cl_%d > (INT64_MAX >> cr_%d) || cl_%d < (INT64_MIN >> cr_%d)) tl_check_overflow(%s, %s); (int64_t)((uint64_t)cl_%d << cr_%d); })",
+			n, g.expr(e.L), n, k, n, n, n, n, at, cstring(what), n, n)
+	}
+	fn := map[string]string{"+": "__builtin_add_overflow", "-": "__builtin_sub_overflow", "*": "__builtin_mul_overflow"}[e.Op]
+	return fmt.Sprintf("({ %s cl_%d = %s; %s cr_%d = %s; %s cv_%d; if (%s(cl_%d, cr_%d, &cv_%d)) tl_check_overflow(%s, %s); cv_%d; })",
+		ct, n, g.expr(e.L), ct, n, g.expr(e.R), ct, n, fn, n, n, n, at, cstring(what), n)
+}
+
+// checkedNeg is -x (an int or an i128) with an overflow test: -MIN does
+// not fit.
+func (g *gen) checkedNeg(e *syntax.UnE) string {
+	g.checks = true
+	g.counter++
+	n := g.counter
+	ct, width := g.overflowWidth(e.RT)
+	return fmt.Sprintf("({ %s cx_%d = %s; %s cv_%d; if (__builtin_sub_overflow((%s)0, cx_%d, &cv_%d)) tl_check_overflow(%s, %s); cv_%d; })",
+		ct, n, g.expr(e.X), ct, n, ct, n, n, g.at(e.Pos), cstring("this '-' overflows "+width), n)
+}
+
+// checkedShift is x << k or x >> k (ints or u64) whose amount k the
+// checker could not prove in 0..63: tested first.
+func (g *gen) checkedShift(e *syntax.BinE) string {
+	g.checks = true
+	g.counter++
+	n := g.counter
+	ct, _ := g.overflowWidth(e.RT)
+	x, k := fmt.Sprintf("cl_%d", n), fmt.Sprintf("ck_%d", n)
+	var op string
+	switch {
+	case ct == "uint64_t" && e.Op == ">>>":
+		op = fmt.Sprintf("%s >> %s", x, k) // logical already on u64
+	case ct == "uint64_t":
+		op = fmt.Sprintf("%s %s %s", x, e.Op, k)
+	case e.Op == ">>>":
+		op = fmt.Sprintf("(int64_t)((uint64_t)%s >> %s)", x, k)
+	case e.Op == "<<":
+		op = fmt.Sprintf("(int64_t)((uint64_t)%s << %s)", x, k)
+	default:
+		op = fmt.Sprintf("%s < 0 ? ~(~%s >> %s) : %s >> %s", x, x, k, x, k)
+	}
+	return fmt.Sprintf("({ %s %s = %s; int64_t %s = (int64_t)(%s); if ((uint64_t)%s > 63) tl_check_shift(%s, %s); %s; })",
+		ct, x, g.expr(e.L), k, g.expr(e.R), k, g.at(e.R.Info().Pos), k, op)
 }
 
 // gradualCall emits try_get, try_set and try_div ("" for other calls).
@@ -144,4 +259,79 @@ func (g *gen) gradualCall(e *syntax.CallE, args []string) string {
 			n, args[0], n, args[1], n, n, n, id, id, n, n)
 	}
 	return ""
+}
+
+// reqCheckedCall is the call e whose preconditions the checker could
+// not prove (e.ReqChecks): the arguments are evaluated once, left to
+// right, into temporaries, each condition is tested on them, and then
+// the call is made with the temporaries.
+func (g *gen) reqCheckedCall(e *syntax.CallE, args []string, prts []*syntax.RType) string {
+	g.checks = true
+	var b strings.Builder
+	b.WriteString("({ ")
+	vals := make([]string, len(args))
+	for i, a := range args {
+		g.counter++
+		tmp := fmt.Sprintf("q_%d", g.counter)
+		fmt.Fprintf(&b, "__auto_type %s = %s; ", tmp, a)
+		args[i] = tmp
+		vals[i] = tmp
+		if i < len(prts) && prts[i] != nil && prts[i].Ref {
+			vals[i] = "(*" + tmp + ")" // a borrowed record: a pointer
+		}
+	}
+	for _, rc := range e.ReqChecks {
+		fmt.Fprintf(&b, "if (!(%s)) tl_check_requires(%s, %s); ", g.checkTerm(rc.Cond, vals), g.at(rc.Pos), cstring(rc.Msg))
+	}
+	fmt.Fprintf(&b, "%s; })", g.callArgs(e, args))
+	return b.String()
+}
+
+// checkTerm is the C for a condition the checker made (syntax.CheckTerm)
+// over argument values vals. Integers are computed in __int128: the
+// checker admitted the term only if every intermediate value fits.
+func (g *gen) checkTerm(t *syntax.CheckTerm, vals []string) string {
+	a := func(i int) string { return g.checkTerm(t.Args[i], vals) }
+	switch t.Op {
+	case "int":
+		v, _ := new(big.Int).SetString(t.Val, 10)
+		if v.IsInt64() {
+			return fmt.Sprintf("((__int128)INT64_C(%d))", v.Int64())
+		}
+		mask := new(big.Int).SetUint64(1<<64 - 1)
+		u := new(big.Int).Set(v)
+		if u.Sign() < 0 {
+			u.Add(u, new(big.Int).Lsh(big.NewInt(1), 128)) // two's complement
+		}
+		lo := new(big.Int).And(u, mask)
+		hi := new(big.Int).And(new(big.Int).Rsh(u, 64), mask)
+		return fmt.Sprintf("((__int128)((unsigned __int128)UINT64_C(0x%x) << 64 | UINT64_C(0x%x)))", hi, lo)
+	case "bool":
+		return t.Val
+	case "argc":
+		return "((__int128)tl_argc)"
+	case "arg":
+		x := vals[t.Arg]
+		for _, f := range t.Path {
+			x = fmt.Sprintf("(%s).%s", x, f)
+		}
+		switch t.Get {
+		case "len":
+			return fmt.Sprintf("((__int128)(%s).len)", x)
+		case "tag":
+			return fmt.Sprintf("((__int128)(%s).tag)", x)
+		case "bool":
+			return fmt.Sprintf("((bool)(%s))", x)
+		}
+		return fmt.Sprintf("((__int128)(%s))", x)
+	case "neg":
+		return fmt.Sprintf("(-%s)", a(0))
+	case "!":
+		return fmt.Sprintf("(!%s)", a(0))
+	case "ite":
+		return fmt.Sprintf("(%s ? %s : %s)", a(0), a(1), a(2))
+	case "==>":
+		return fmt.Sprintf("(!%s || %s)", a(0), a(1))
+	}
+	return fmt.Sprintf("(%s %s %s)", a(0), t.Op, a(1))
 }

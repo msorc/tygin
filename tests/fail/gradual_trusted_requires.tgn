@@ -1,7 +1,12 @@
-// expect: precondition of 'get' may not hold
+// expect: this part cannot become a runtime check: it has a quantifier
 overflow off
 // A trusted fn trusts only its own 'ensures': the 'requires' of what it
-// calls protect verified code and are proved as anywhere.
-fn get(a: &arr(int, n), i: int) -> int requires 0 <= i && i < n { a[i] }
-trusted fn bad(a: &arr(int, n)) -> int { get(a, n + 1000000) }
+// calls protect verified code, and a part that cannot be tested at run
+// time (a quantifier) is proved as anywhere.
+fn first(a: &arr(int, n)) -> int
+  requires n > 0 && (forall k :: 0 <= k && k < n ==> a[k] >= 0)
+{
+  a[0]
+}
+trusted fn bad(a: &arr(int, n)) -> int { first(a) }
 fn main() { let a = arr_new(3, 7); println(bad(a)); free(a); }

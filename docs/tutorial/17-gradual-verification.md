@@ -11,7 +11,7 @@ loudest:
 | Tool | What is not proved | What keeps it safe |
 |---|---|---|
 | `try_get`, `try_set`, `try_div` | the index or divisor | the operation tests it and tells you |
-| `checked fn` | array indices, divisors, `match` coverage | a runtime check wherever the proof failed |
+| `checked fn` (or a `checked` file) | array indices, divisors, `match` coverage, overflow, built-in bounds, plain callee `requires` | a runtime check wherever the proof failed |
 | `trusted fn` (+ `assume`) | its own `ensures` and result type | **you** vouch for them |
 
 ## Checked operations
@@ -138,10 +138,13 @@ error: possible division by zero
 
 ### Step 1: `checked fn`
 
-Put `checked` before each `fn`. In a checked fn the checker still tries
-every proof; when the proof of an **index**, a **divisor** or a
-**`match`'s coverage** fails, that one operation gets a runtime check
-instead of an error. Proved operations cost nothing.
+Put `checked` before each `fn` (or a line `checked` alone at the top of
+the file, which makes every `fn` in it checked). In a checked fn the
+checker still tries every proof; when the proof of an **index**, a
+**divisor**, a **`match`'s coverage**, an **overflow**, a built-in's
+bounds (`slice`, `arr_new`, ...) or a callee's plain **`requires`**
+fails, that one operation gets a runtime check instead of an error.
+Proved operations cost nothing.
 
 ```tygin
 overflow off
@@ -208,11 +211,14 @@ change `scores[1]` to `150` and it stops cleanly instead of writing past
 tygin: runtime check failed at scores.tgn:6:13: index 15 is out of bounds for length 11
 ```
 
-with **exit status 4** (output printed so far is flushed first). Only
-those three kinds of operation become checks. Everything else is still
-proved in a checked fn and is an error if it fails: the `requires` of
-the functions it calls, its own `ensures`, written invariants, `slice`
-bounds, `arr_new` lengths, termination with `decreases`, linearity.
+with **exit status 4** (output printed so far is flushed first). The
+example has `overflow off`, so its sums are not checked; without that
+line each `+` the checker cannot bound would get a test too
+(`tl_check_overflow`). Everything that is not an operation's own
+precondition is still proved in a checked fn and is an error if it
+fails: its own `ensures`, written invariants, the parts of a callee's
+`requires` that do not exist at run time (array contents, quantifiers),
+termination with `decreases`, linearity.
 
 ### Step 2: let loops carry their bounds
 
@@ -354,10 +360,11 @@ Exactly what is trusted, and nothing more:
    which are a contract in the same way.
 
 Everything else in the body is treated as in a checked fn: indices,
-divisors and `match` coverage get runtime checks where unproved, and
-**every other obligation is still proved**: the `requires` of functions
-it calls, record invariants, enum `where` clauses, loop invariants you
-write, `slice` bounds, termination, linearity. A trusted fn cannot break
+divisors, `match` coverage, overflow, `slice` bounds and the plain
+`requires` of callees get runtime checks where unproved, and **every
+other obligation is still proved**: the rest of the `requires` of
+functions it calls, record invariants, enum `where` clauses, loop
+invariants you write, termination, linearity. A trusted fn cannot break
 memory safety inside itself or inside the functions it calls.
 
 What it *can* break is its callers. They rely on its `ensures` as an
@@ -412,8 +419,9 @@ With `trusted` gone, the program has no unproved facts left.
 
 ## A checklist for migrating code
 
-1. Make it compile: `checked fn` on what does not verify; `try_get` and
-   friends where bad input is expected and has a sensible answer.
+1. Make it compile: `checked fn` on what does not verify (or a
+   `checked` line for the whole file); `try_get` and friends where bad
+   input is expected and has a sensible answer.
 2. Test it ([chapter 19](19-testing-and-tooling.md)): runtime checks
    that fire in tests show where your assumptions are wrong.
 3. Use `for` loops and add invariants; `tygin emit-c | grep tl_check_`
@@ -427,9 +435,17 @@ With `trusted` gone, the program has no unproved facts left.
 ## When it goes wrong
 
 A trusted fn still has to respect the contracts of what it calls. This
-one takes the middle of an array, which needs at least three elements:
+one takes the middle of an array and averages it; `average` needs a
+non-empty array of valid scores:
 
 ```
+spec fn scores(a: arr(int), n: int) -> bool =
+  forall k :: 0 <= k && k < n ==> 0 <= a[k] && a[k] <= 100
+
+fn average(a: &arr(int, n)) -> int
+  requires n > 0 && n <= 1000000 && scores(a, n)
+{ ... }
+
 trusted fn middle_average(a: &arr(int, n)) -> (r: int) ensures r >= 0 {
   let m = slice(a, 1, n - 1);
   let r = average(m);
@@ -438,32 +454,32 @@ trusted fn middle_average(a: &arr(int, n)) -> (r: int) ensures r >= 0 {
 }
 ```
 
-```text
-error: slice bounds may be out of range
-  --> middle.tgn:10:11
-   |
-10 |   let m = slice(a, 1, n - 1);
-   |           ^
-  = slice(a, i, j) needs 0 <= i <= j <= len(a); 'a' has length n
-  = cannot prove: 1 <= n - 1 && n - 1 <= n
-  = counterexample: n = 0
-  = 'middle_average' is a trusted fn: only its own 'ensures' and result type are trusted, and indices, divisors and 'match' coverage become runtime checks; this must still be proved (or stated with 'assume')
+The `slice` bounds and `n > 0` are not proved, but they are plain
+conditions on values the program has: they become runtime checks. The
+third part is about the contents of `m`, which exist only in the proof,
+so it stays an error, and the message says why:
 
+```text
 error: precondition of 'average' may not hold
-  --> middle.tgn:11:11
+  --> middle.tgn:13:11
    |
-11 |   let r = average(m);
+13 |   let r = average(m);
    |           ^
-  = 'average' (line 1) requires n > 0
-  = cannot prove: n - 1 - 1 > 0
-  = counterexample: n = 2
-  = 'middle_average' is a trusted fn: only its own 'ensures' and result type are trusted, and indices, divisors and 'match' coverage become runtime checks; this must still be proved (or stated with 'assume')
+  = 'average' (line 3) requires forall k :: 0 <= k && k < n ==> 0 <= a[k] && a[k] <= 100 (part of n > 0 && n <= 1000000 && (forall k :: 0 <= k && k < n ==> 0 <= a[k] && a[k] <= 100))
+  = this part cannot become a runtime check: it has a quantifier ('forall' or 'exists')
+  = cannot prove: forall k :: 0 <= k && k < n - 1 - 1 ==> 0 <= m[k] && m[k] <= 100
+  = counterexample: n = 3, m = [others: -1]
+  = 'middle_average' is a trusted fn: only its own 'ensures' and result type are trusted, and indices, divisors, 'match' coverage, overflow, built-in bounds and callee 'requires' over plain argument values become runtime checks; this must still be proved (or stated with 'assume')
 ```
 
-`requires n >= 3` fixes both. Note also what is *not* reported: `ensures
-r >= 0` is false for negative scores, and nothing says so. That is the
-trust, and why the example is wrong to use it: a plain `fn` would have
-rejected the `ensures` with a counterexample.
+`requires n >= 3 && scores(a, n)` fixes it (the scores of `m` follow
+from those of `a`) and removes the runtime checks of `slice` and `n >
+0`; `n <= 1000000` is still tested, until `requires n <= 1000002` says
+so too. Note
+also what is *not* reported: `ensures r >= 0` is never proved, and
+nothing would say so if it were false. That is the trust, and why the
+example is wrong to use it: a plain `fn` would have proved the
+`ensures` or rejected it with a counterexample.
 
 ## Exercises
 

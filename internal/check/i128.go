@@ -205,13 +205,13 @@ func (fs *fstate) i128Binary(e *syntax.BinE, lt, rt Ty) Ty {
 	case "<", "<=", ">", ">=":
 		return TyBool{static.Bin(e.Op, l, r)}
 	case "+", "-", "*":
-		return TyI128{fs.i128Result(e.Pos, e.Op, static.Bin(e.Op, l, r), l, r)}
+		return TyI128{fs.i128Result(e.Pos, e.Op, &e.RTOverflow, static.Bin(e.Op, l, r), l, r)}
 	case "/", "%":
 		fs.proveCheck(static.Bin("distinct", r, static.Int(0)), e.R.Info().Pos, "possible division by zero", &e.RTCheck)
 		q := static.TruncDiv(l, r)
 		// -2^127 / -1 is the only quotient out of range (and C makes
 		// -2^127 % -1 undefined too).
-		w := fs.i128Result(e.Pos, e.Op, q, l, r)
+		w := fs.i128Result(e.Pos, e.Op, &e.RTOverflow, q, l, r)
 		if e.Op == "/" {
 			return TyI128{w}
 		}
@@ -248,7 +248,7 @@ func (fs *fstate) i128Operand(e *syntax.BinE, x syntax.Expr, t, other Ty) static
 // result t, as the file's overflow mode decides: proved (an error or a
 // warning) to be in range, after which the range is known; with
 // overflow off, what C computes: t wrapped to 128 bits.
-func (fs *fstate) i128Result(pos diag.Pos, op string, t static.Term, operands ...static.Term) static.Term {
+func (fs *fstate) i128Result(pos diag.Pos, op string, flag *bool, t static.Term, operands ...static.Term) static.Term {
 	mode := fs.c.overflowModeAt(pos)
 	if mode == overflowOff {
 		return static.Wrap("wrap_i128", t)
@@ -266,7 +266,7 @@ func (fs *fstate) i128Result(pos diag.Pos, op string, t static.Term, operands ..
 			"every i128 result should fit in -2^127..2^127 - 1; this is a warning only because of 'overflow warn' (or --warn-overflow)", fix)
 		fs.warning = false
 	} else {
-		fs.prove(i128Range(t), pos, msg, "every i128 result must fit in -2^127..2^127 - 1", fix)
+		fs.proveOverflow(i128Range(t), pos, msg, flag, "every i128 result must fit in -2^127..2^127 - 1", fix)
 	}
 	fs.hyps = fs.hyps[:mark]
 	fs.assume(i128Range(t))

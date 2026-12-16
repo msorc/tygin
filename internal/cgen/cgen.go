@@ -972,6 +972,9 @@ func (g *gen) expr0(e syntax.Expr) string {
 		if e.Call != nil {
 			return g.expr(e.Call) // an operator of extern structs (check/operators.go)
 		}
+		if e.RTOverflow && e.Op == "-" {
+			return g.checkedNeg(e) // gradual.go
+		}
 		if isI128(e.RT) && e.Op == "-" {
 			return fmt.Sprintf("tl_i128_sub(0, %s)", g.expr(e.X)) // i128.go
 		}
@@ -995,8 +998,11 @@ func (g *gen) expr0(e syntax.Expr) string {
 		if e.Op == "==>" {
 			return fmt.Sprintf("(!%s || %s)", g.expr(e.L), g.expr(e.R))
 		}
-		if e.RTCheck {
-			return g.checkedDiv(e) // gradual.go
+		if e.RTCheck || e.RTOverflow {
+			return g.checkedArith(e) // gradual.go
+		}
+		if e.RTShift {
+			return g.checkedShift(e) // gradual.go
 		}
 		if f := i128Ops[e.Op]; f != "" && isI128(e.RT) {
 			return fmt.Sprintf("%s(%s, %s)", f, g.expr(e.L), g.expr(e.R)) // i128.go
@@ -1519,6 +1525,15 @@ func (g *gen) call(e *syntax.CallE) string {
 		}
 		args[i] = g.refArg(a, prts[i])
 	}
+	if len(e.ReqChecks) > 0 {
+		return g.reqCheckedCall(e, args, prts) // gradual.go
+	}
+	return g.callArgs(e, args)
+}
+
+// callArgs is the C for the call e of a function or built-in with the
+// arguments args, already in C.
+func (g *gen) callArgs(e *syntax.CallE, args []string) string {
 	if e.DynPack != nil {
 		return g.dynPack(e.DynPack, args[0]) // dyn.go
 	}
