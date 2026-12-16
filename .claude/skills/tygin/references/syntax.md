@@ -756,6 +756,11 @@ fn main() {
   vec), `option[fn(x: int) -> (r: int) requires x < 9 ensures r > x]`
   (its own instance; `Some(f) => f(v)` proves `v < 9`, knows `r > v`);
   a plain `fn` is `Copy`.
+- A `&` parameter in a function type borrows (`fn(&text) -> bool` takes
+  `fn short(t: &text) -> bool`); on a copied type it is a copy:
+  `fn(&int) -> bool` is `fn(int) -> bool`, so a generic `fn(&T) ->
+  bool` predicate takes `fn odd(x: int) -> bool` at `T = int` (a
+  top-level fn still writes `x: int`).
 - `?` in a closure (result type written) works in its loops too and
   returns from the closure.
 - Both kinds go in `var`s, fields (`free(r)` frees them), payloads,
@@ -1840,8 +1845,11 @@ owns its state and advances through `&Self`; loop `for k in
 Fixing it: `[I: Iter[Item = int]]` makes `I.Item` an `int` in the
 generic's own check (arithmetic, `match`, no `Copy` bound needed) and
 each call checks the impl's binding ("its 'Item' is text, not int");
-`[T: type, I: Iter[Item = T]]` infers `T` from the impl. Only a
-function's type parameters take this. A trait object must fix every
+`[T: type, I: Iter[Item = T]]` infers `T` from the impl. A function's
+type parameters take this, and a generic impl's: `impl[A: Iter, B:
+Iter[Item = A.Item]] Iter for chained[A, B]` sees `B.Item` as `A.Item`,
+and `chained[X, Y]` has `Iter` only when their items agree (a generic
+type's parameters take none). A trait object must fix every
 associated type: `dyn Iter[Item = int]` (`dyn Iter` alone: "depends on
 the packed type"); `dyn Iter(c)` takes `Item` from `c`'s impl, and a
 written `dyn Iter[Item = int](c)` or an expected type must agree.

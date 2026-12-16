@@ -651,6 +651,9 @@ func (c *checker) checkProjections(prog *syntax.Program, guard func(func())) {
 			for _, tp := range d.TypeParams {
 				c.checkEqDecls(d, tp, s)
 			}
+			for _, tp := range d.ImplParams { // 'impl[A: Iter, B: Iter[Item = A.Item]]'
+				c.checkEqDecls(d, tp, s)
+			}
 			for _, sp := range d.AssocBounds {
 				c.checkEqDecls(d, sp, s)
 			}

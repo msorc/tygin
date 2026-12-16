@@ -259,6 +259,9 @@ func (c *checker) resolveType(t syntax.TypeExpr) syntax.TypeExpr {
 			}
 			return x
 		}
+		if ft, ok := x.(*syntax.TFn); ok {
+			return c.copyRefParams(ft)
+		}
 		n, ok := x.(*syntax.TNamed)
 		if !ok {
 			return x
@@ -282,6 +285,35 @@ func (c *checker) resolveType(t syntax.TypeExpr) syntax.TypeExpr {
 		key := c.instType(n)
 		return &syntax.TNamed{Pos: n.Pos, Name: key, Args: n.Args}
 	})
+}
+
+// copyRefParams makes a '&' parameter of the function type t whose type
+// is copied a by-value one: 'fn(&I.Item) -> bool' at Item = int is
+// 'fn(int) -> bool', the way a '&T' parameter of a generic function's
+// instance is (elabSigPartial). A borrow of a copied value can only
+// read it, and a copy reads the same value, so both spellings are one
+// type; a linear parameter type keeps its '&'.
+func (c *checker) copyRefParams(t *syntax.TFn) *syntax.TFn {
+	var out *syntax.TFn
+	for i, p := range t.Params {
+		r, ok := p.Ty.(*syntax.TRef)
+		if !ok || !c.copied(r.Inner) {
+			continue
+		}
+		if _, fn := r.Inner.(*syntax.TFn); fn {
+			continue // '&fn(..)' keeps its own error (sig.go)
+		}
+		if out == nil {
+			n := *t
+			n.Params = append([]syntax.Param(nil), t.Params...)
+			out = &n
+		}
+		out.Params[i].Ty = r.Inner
+	}
+	if out == nil {
+		return t
+	}
+	return out
 }
 
 // checkTypeArg accepts what a generic type's parameter may stand for:

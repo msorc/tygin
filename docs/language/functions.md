@@ -48,7 +48,11 @@ A function type is written like a signature without a name:
 | `once fn() -> int` | linear: its call uses it up (and what it captured) |
 
 Parameters are types, optionally named (`x: int`); a borrowed parameter
-is `&T`. An array or text written without a length (`arr(int)`, `text`)
+is `&T`. On a copied type (int, bool, float, a simple enum, a `Copy`
+type parameter) `&` is a copy: `fn(&int) -> bool` is `fn(int) -> bool`,
+so a generic `fn(&T) -> bool` takes `fn short(t: &text) -> bool` at
+`T = text` and `fn odd(x: int) -> bool` at `T = int` (a top-level
+function still writes `x: int`, not `x: &int`). An array or text written without a length (`arr(int)`, `text`)
 has a length of its own, and a record or enum without indices has
 indices of its own, exactly as in a signature. A function type is
 *closed*: the names in it are its own parameters and results, never the

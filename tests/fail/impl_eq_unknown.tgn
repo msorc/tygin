@@ -1,0 +1,13 @@
+// expect: trait 'Iter' has no associated type 'Elem', so 'B' cannot fix it
+trait Iter {
+  type Item;
+  fn next(it: &Self) -> option[Self.Item]
+}
+type ch[A: type, B: type] {
+  a: A,
+  b: B,
+}
+impl[A: Iter, B: Iter[Elem = A.Item]] Iter for ch[A, B] {
+  type Item = A.Item;
+  fn next(c: &ch[A, B]) -> option[A.Item] = next(c.a)
+}

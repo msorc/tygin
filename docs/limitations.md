@@ -323,8 +323,8 @@ See [Generics](language/generics.md), [Traits](language/traits.md) and
   `T` value in contracts (`requires x < y` over `T`) or `match` on it,
   and its `T: type` parameters are treated as linear.
 - **Traits**: method names are global. Associated types (`type Item;`)
-  are fixed (`I: Iter[Item = int]`) only on a function's type
-  parameters (not a generic type's or impl's, nor in an associated
+  are fixed (`I: Iter[Item = int]`) only on a function's or a generic
+  impl's type parameters (not a generic type's, nor in an associated
   type's declared bounds), and have no defaults,
   parameters or indices (`type Item = int(n)`), are projected only from
   `Self` and type parameters (`countdown.Item` is not a type: write
@@ -431,12 +431,11 @@ See [Collections](language/collections.md),
   iterators: records hold no borrows; get the source back with
   `arr_iter_done`, `vec_iter_done`, ...). Generic consumers cannot state
   their results against `left(it)` (contracts cannot call trait
-  methods), and the trait does not say that `left` shrinks. There is no
-  `enumerate`/`zip` (tuples are not type arguments), no plain
-  `iter_filter` (an impl cannot bound `I.Item: Copy`: use
-  `iter_filter_map`) and no `iter_chain` (impls cannot fix an associated
-  type). Predicates take items by value: a `fn(&T)` type at `T = int` is
-  an error.
+  methods), and the trait does not say that `left` shrinks. Adapters
+  state only their own fields (`iter_enumerate`'s count, `iter_take`'s
+  `k`), not what they wrap: `left` of an `iter_zip` is not known to be
+  the smaller of the two. Bounds on an associated type (`I.Item: Copy`)
+  still go only in a function's brackets, not an impl's.
 - **Collections** are library code with prefixed names (`vec_push`,
   `map_insert`; no lookup by receiver type). The copying functions
   (`vec_get`, `vec_set`, `vec_new(fill)`, `map_insert`/`map_get` on

@@ -847,10 +847,20 @@ uses ints as ints; at each call the impl's binding must be that type,
 compared on resolved types, so every instance is again a program a user
 could have written by hand. A type parameter that only a constraint
 names is inferred by matching the constraint against the binding once
-its base is known. Only a function's type parameters take constraints:
-on a generic type's or impl's parameters they would make impl
-selection and type instances depend on bindings, which nothing needs
-yet. *Trait objects with associated types* fix them in the type, `dyn
+its base is known. A generic impl's parameters take constraints too
+(`impl[A: Iter, B: Iter[Item = A.Item]] Iter for chained[A, B]`), with
+the same two halves: its archetype check resolves `B.Item` to `A.Item`'s
+archetype, and a concrete type the pattern covers has the trait only
+when the bindings agree (`genImplBounds`, beside the bounds), so every
+instance the checker makes is one a user could have written by hand.
+Impl selection still never depends on bindings: an impl is found by its
+pattern alone and coherence ignores constraints as it ignores bounds,
+so a constraint can only make the one impl a pattern picked not apply
+(the type then has no impl), never pick another, and two impls that
+differ only in constraints overlap. A generic type's parameters still
+take none: a type instance would exist or not depending on bindings,
+and nothing needs that (`chained[A, B]` is any two iterators; only its
+impl, and `iter_chain` that builds one, ask for equal items). *Trait objects with associated types* fix them in the type, `dyn
 Iter[Item = int]`, named canonically (every associated type of the
 trait and its supertraits, in declaration order, as resolved type
 arguments), so two spellings of one type are one type; object safety
@@ -1277,6 +1287,20 @@ by their canonical spelling), so refinement is only ever checked against
 a named function's own, known contract, with no subtyping between
 contracts to get right.
 
+A `&` parameter of a function type whose type is copied (`fn(&int) ->
+bool`, and `fn(&I.Item) -> bool` at `Item = int` or `I.Item: Copy`) is
+the by-value parameter: the types are one type (`copyRefParams`, when
+types are resolved), as `&T` at `T = int` is a copy in an instance.
+A borrow of a copied value can only read it and a copy reads the same
+value, so nothing a caller or callee proves changes, and C passes the
+value either way. This lets one generic predicate type serve linear
+items (borrowed: `fn short(t: &text) -> bool`) and copied ones
+(`fn odd(x: int) -> bool`), so `iter_filter` keeps the very item it
+tested and needs no `I.Item: Copy` (which an impl's brackets cannot
+state). Top-level functions still write by-value parameters for copied
+types: `x: &int` stays an error there, where it would only be a
+second spelling.
+
 What the checker cannot know about an unknown callee it assumes the
 worst of: a call through a value may write every array and record it
 borrows (the write analysis treats a call through any local name that
@@ -1583,7 +1607,12 @@ with `*_done` functions. What an iterator promises lives in its impl's
 contracts (`range_iter`'s `next` gives `Some(old(r.pos))` while
 `r.pos < r.hi`), which calls at the concrete type see, so loops over
 std iterators prove facts about their items through invariants over the
-iterator's fields.
+iterator's fields. Adapters are records owning what they wrap; their
+contracts can speak only of their own fields (`iter_enumerate`'s count
+`e.i`, `iter_take`'s `k`), since the wrapped iterator's progress is a
+trait method's business. `iter_chain` needs both items to be one type,
+an equality constraint on its impl (Generics); its `left` saturates at
+int64's largest, which at worst stops a loop early.
 
 A `var` may hold an array, a list or a record; all three stay linear (a
 new value only after the old one is used up), and a loop that reassigns

@@ -1,0 +1,45 @@
+// expect: 'impl[A: Iter, B: Iter[Item = A.Item]] Iter for ch[A, B]' (line 28) needs 'Iter[Item = A.Item]' for B = bools: its 'Item' is bool, not int
+trait Iter {
+  type Item;
+  fn left(it: &Self) -> nat
+  fn next(it: &Self) -> option[Self.Item]
+}
+type ch[A: type, B: type] {
+  a: A,
+  b: B,
+}
+impl ch {
+  fn mk[A: type, B: type](a: A, b: B) -> ch[A, B] = ch { a: a, b: b }
+}
+type ints { k: nat }
+impl ints { fn ints_new() -> ints = ints { k: 0 } }
+impl Iter for ints {
+  type Item = int;
+  fn left(i: &ints) -> nat = 0
+  fn next(i: &ints) -> option[int] = None
+}
+type bools { k: nat }
+impl bools { fn bools_new() -> bools = bools { k: 0 } }
+impl Iter for bools {
+  type Item = bool;
+  fn left(i: &bools) -> nat = 0
+  fn next(i: &bools) -> option[bool] = None
+}
+impl[A: Iter, B: Iter[Item = A.Item]] Iter for ch[A, B] {
+  type Item = A.Item;
+  fn left(c: &ch[A, B]) -> nat = 0
+  fn next(c: &ch[A, B]) -> option[A.Item] {
+    match next(c.a) {
+      Some(x) => Some(x),
+      None => next(c.b),
+    }
+  }
+}
+// The impl's pattern covers ch[ints, bools], but its constraint does
+// not hold: the type has no Iter.
+fn main() {
+  let c = mk(ints_new(), bools_new());
+  let o = next(c);
+  free(o);
+  free(c);
+}

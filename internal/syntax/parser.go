@@ -256,7 +256,7 @@ func (p *parser) program() (prog *Program, err *diag.Error) {
 			var tps []StaticParam
 			if p.accept("[") {
 				// 'impl[T: Hash] Hash for option[T]': a generic impl.
-				tps = p.typeParams()
+				tps = p.typeParams(true)
 			}
 			owner := p.qident("a type name")
 			ib := &ImplBlock{Pos: start, Type: owner.Text, TypeParams: tps}
@@ -516,7 +516,7 @@ func (p *parser) externStruct() *TypeDecl {
 	name := p.ident("a struct name")
 	td := &TypeDecl{Pos: t.Pos, Name: name.Text, CStruct: true}
 	if p.accept("[") {
-		td.TypeParams = p.typeParams()
+		td.TypeParams = p.typeParams(false)
 	}
 	if p.is("(") {
 		p.fail(p.peek(), "an extern struct takes no indices: contracts name its fields (s.x)")
@@ -566,17 +566,19 @@ func cIdent(s string) bool {
 	return s != ""
 }
 
-// typeParams parses '[T: type, U: type]' after the '[' of a type declaration.
-func (p *parser) typeParams() []StaticParam {
+// typeParams parses '[T: type, U: type]' after the '[' of a type
+// declaration or an impl; only an impl's may fix associated types
+// ('impl[A: Iter, B: Iter[Item = A.Item]]').
+func (p *parser) typeParams(impl bool) []StaticParam {
 	sps := p.staticParams("]", "a type parameter name")
 	for i, sp := range sps {
 		if sp.Proj != nil {
 			panic(bail{diag.Errorf(sp.Pos, "bounds on an associated type ('%s: ...') go in a function's brackets", sp.Name).
 				Note("a generic type or impl bounds its own type parameters only")})
 		}
-		if len(sp.Eqs) > 0 {
+		if len(sp.Eqs) > 0 && !impl {
 			eq := sp.Eqs[0]
-			panic(bail{diag.Errorf(eq.Pos, "'%s[%s = ...]' fixes an associated type, which only a function's type parameters may do", eq.Bound, eq.Name).
+			panic(bail{diag.Errorf(eq.Pos, "'%s[%s = ...]' fixes an associated type, which only a function's or an impl's type parameters may do", eq.Bound, eq.Name).
 				Note("bound '%s' by '%s' here, and fix '%s' on the functions that use it: 'fn f[%s: %s[%s = int]](..)'", sp.Name, eq.Bound, eq.Name, sp.Name, eq.Bound, eq.Name)})
 		}
 		switch sp.Sort {
@@ -595,7 +597,7 @@ func (p *parser) typeDecl() *TypeDecl {
 	name := p.ident("a type name")
 	td := &TypeDecl{Pos: t.Pos, Name: name.Text}
 	if p.accept("[") {
-		td.TypeParams = p.typeParams()
+		td.TypeParams = p.typeParams(false)
 	}
 	if p.accept("(") {
 		td.Params = p.staticParams(")", "a type index name")
@@ -695,7 +697,7 @@ func (p *parser) enumDecl() *EnumDecl {
 	name := p.ident("an enum name")
 	ed := &EnumDecl{Pos: t.Pos, Name: name.Text}
 	if p.accept("[") {
-		ed.TypeParams = p.typeParams()
+		ed.TypeParams = p.typeParams(false)
 	}
 	if p.accept("(") {
 		ed.Params = p.staticParams(")", "an enum index name")

@@ -1,8 +1,9 @@
 # Iterators
 
 `import "std/iter"` gives the `Iter` trait, iterators over ranges,
-arrays, vectors, maps and sets, adapters that wrap an iterator in a
-record (`iter_map`, `iter_filter_map`, `iter_take`), and consumers that
+arrays, vectors, maps and sets, adapters that wrap iterators in a
+record (`iter_map`, `iter_filter`, `iter_filter_map`, `iter_take`,
+`iter_enumerate`, `iter_zip`, `iter_chain`), and consumers that
 walk what is left of one (`iter_count`, `iter_sum`, `iter_fold`,
 `iter_collect`, `iter_any`, `iter_all`). `for x in it` walks any value
 whose type has an `impl Iter`, with termination proved for every
@@ -174,7 +175,43 @@ both.
 |---|---|
 | `iter_map(it, f)` | `f(x)` for each item (`f: fn(I.Item) -> U`); `left` is `it`'s |
 | `iter_filter_map(it, f)` | `y` for each item with `f(x) == Some(y)`, skipping `None`s (`f: fn(I.Item) -> option[U]`); a filter gives `Some(x)` back to keep `x`; `left` is `it`'s (an upper bound) |
+| `iter_filter(it, p)` | the items `x` with `p(x)`, the items themselves (any item type: `p: fn(&I.Item) -> bool` borrows each; the others are freed); `left` is `it`'s (an upper bound) |
 | `iter_take(it, k)` | the first `k` items; `left(t) <= t.k` is stated, so `let k = left(t); assert k <= 2;` holds |
+| `iter_enumerate(it)` | `(i, x)` for the `i`-th item `x`, from 0 (items `(int, I.Item)`); `next` states the count: on `Some`, `o.value.0 == old(e.i)` and `e.i == old(e.i) + 1`, so `for k, p in e invariant e.i == k` gives `p.0 == k`; `left` is `it`'s, at most `0x7fff_ffff_ffff_ffff - e.i` |
+| `iter_zip(a, b)` | `(x, y)` for the items of `a` and `b` in step (items `(A.Item, B.Item)`), stopping at the shorter; an item of `a` taken when `b` has ended is freed; `left` is the smaller of the two |
+| `iter_chain(a, b)` | the items of `a`, then those of `b`; both must give one item type (`B: Iter[Item = A.Item]`, an [equality constraint on the impl](traits.md#fixing-an-associated-type)); `left` is the sum, or int64's largest if that would not fit |
+
+A predicate takes `&I.Item`: at a linear item it borrows (`fn short(t:
+&text) -> bool = len(t) < 3`), at a copied one `&` is a copy, so
+`fn(&int) -> bool` is `fn(int) -> bool` and `fn odd(x: int) -> bool` or
+`|x| x % 2 != 0` fits.
+
+```tygin
+import "std/iter"
+
+fn odd(x: int) -> bool = x % 2 != 0
+
+fn main() {
+  let e = iter_enumerate(iter_filter(iter_range(0, 10), odd));
+  for k, p in e invariant e.i == k {
+    let (i, x) = p;
+    assert i == k;         // proved: next states the count
+    println(f"{i}: {x}");  // 0: 1, 1: 3, ..., 4: 9
+  }
+  free(e);
+  let c = iter_chain(iter_range(0, 2), iter_range(7, 9));
+  let z = iter_zip(c, iter_range(100, 103));
+  for p in z {
+    let (x, y) = p;
+    println(f"{x} {y}");  // 0 100, 1 101, 7 102
+  }
+  free(z);
+}
+```
+
+What an adapter states is about its own fields (the count `e.i`, the
+limit `t.k`): its contracts cannot speak of the iterator it wraps,
+whose progress only that iterator's trait methods know.
 
 ## Consumers
 
@@ -186,7 +223,7 @@ Each borrows the iterator and walks what is left of it.
 | `iter_sum(it)` | for `Item = int`: `Some(sum)`, or `None` if the sum leaves int64 |
 | `iter_fold(it, init, f)` | `f(...f(f(init, x0), x1)..., xk)`; `f: fn(A, I.Item) -> A`, any `A` |
 | `iter_collect(it)` | a `vec[I.Item]` of the items, in order |
-| `iter_any(it, p)` / `iter_all(it, p)` | whether some / every item has `p` (`p: fn(I.Item) -> bool` takes each item); stop at the first that decides |
+| `iter_any(it, p)` / `iter_all(it, p)` | whether some / every item has `p` (`p: fn(&I.Item) -> bool` borrows each item, which is then freed); stop at the first that decides |
 
 ## Limits
 
@@ -196,12 +233,6 @@ Each borrows the iterator and walks what is left of it.
 - Generic consumers cannot state their result against `left(it)` (`c
   <= left(it)`), because contracts cannot call trait methods; inside
   `for x in it` the counter gives `i < left(it)`.
-- `enumerate` and `zip` would yield pairs: tuples cannot be type
-  arguments yet (`option[(int, T)]`). `for i, x in it` gives the count.
-- A plain `iter_filter(it, p)` with `p: fn(I.Item) -> bool` needs
-  `I.Item: Copy` on the impl, and impls cannot bound associated types:
-  use `iter_filter_map`. `iter_chain(a, b)` needs both items to be one
-  type, an equality constraint impls cannot state yet.
-- A `fn(&T) -> bool` type at `T = int` is an error ("only arrays,
-  records and linear enums can be borrowed"), so predicates take items
-  by value.
+- Adapters' contracts speak only of their own fields: `left` of an
+  `iter_zip` is not stated to be the smaller one, nor what `iter_map`
+  gives.

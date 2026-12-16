@@ -13,11 +13,6 @@ or becomes a general-purpose language that also verifies.
 2. **Tooling.** Windows and
    cross-compilation.
 
-## Follow-ups
-
-1. `std/iter`: `iter_enumerate` and `iter_zip` (tuples are type
-   arguments now), a plain `iter_filter` and `iter_chain`.
-
 Not planned, by design (see DESIGN.md): implicit drops (use `defer`),
 method lookup by receiver type, preemptive tasks, shared mutable state
 and atomics.

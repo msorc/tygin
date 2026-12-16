@@ -544,9 +544,37 @@ vec[T]]`), and a type parameter that only a constraint names is inferred
 from it: `fn first[T: type, I: Iter[Item = T]](it: &I) -> option[T]`
 is called as `first(it)`, T being what the impl of `it`'s type binds.
 A bound on an associated type may fix that type's own associated types
-(`[J: Iter, J.Item: Iter[Item = int]]`). Only a function's type
-parameters take equality constraints: a generic type's or impl's
-parameters and an associated type's declared bounds do not.
+(`[J: Iter, J.Item: Iter[Item = int]]`).
+
+A generic impl's type parameters take equality constraints too, so an
+impl can require two associated types to be one type. `std/iter`'s
+`iter_chain` walks one iterator, then another, so both must give the
+same items:
+
+```
+impl[A: Iter, B: Iter[Item = A.Item]] Iter for chained[A, B] {
+  type Item = A.Item;
+  fn next(c: &chained[A, B]) -> option[A.Item] {
+    match next(c.a) {
+      Some(x) => Some(x),
+      None => next(c.b),  // B.Item is A.Item here
+    }
+  }
+  ...
+}
+```
+
+The impl's own check sees `B.Item` as `A.Item`. A type its pattern
+covers has the trait only when the constraint holds, like a bound:
+`chained[range_iter, words]` has no `Iter` ("'impl[A: Iter, B:
+Iter[Item = A.Item]] Iter for chained[A, B]' (line N) needs
+'Iter[Item = A.Item]' for B = words: its 'Item' is text, not int").
+The impl is still picked by its type alone; a constraint never chooses
+between impls (two impls whose types unify overlap whatever their
+constraints). A generic type's parameters (`type chained[A: Iter, B:
+Iter[Item = A.Item]]`) and an associated type's declared bounds take no
+constraints: put them on the impl and on the functions that build the
+type.
 
 ### Trait objects with associated types
 
@@ -817,8 +845,8 @@ import alias, so `m.Item` always means the import's `Item`.
   termination modulo the impls such calls reach (like calls through
   [function values](functions.md)).
 - No associated constants, no equality constraints outside a
-  function's type parameters (a generic type's or impl's parameters, an
-  associated type's declared bounds), no generic or defaulted associated types,
+  function's or a generic impl's type parameters (a generic type's
+  parameters, an associated type's declared bounds), no generic or defaulted associated types,
   and no methods generic over more than `Self`. Static methods are not called on concrete types with a
   dot (`int.zero()`), nor in specifications.
 - A generic impl is for a generic type applied to its parameters, never

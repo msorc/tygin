@@ -417,6 +417,155 @@ impl[I: Iter] Iter for taken[I] {
   }
 }
 
+// The items x of inner with p(x); p borrows each item, so the kept ones
+// are the items themselves (any item type, texts and records too) and
+// the others are dropped (freed).
+type filtered[I: Iter] {
+  inner: I,
+  p: fn(&I.Item) -> bool,
+}
+
+impl filtered {
+  // iter_filter(it, p) yields the items x of it with p(x).
+  fn iter_filter[I: Iter](it: I, p: fn(&I.Item) -> bool) -> filtered[I] =
+    filtered { inner: it, p: p }
+}
+
+impl[I: Iter] Iter for filtered[I] {
+  type Item = I.Item;
+  fn left(m: &filtered[I]) -> nat = left(m.inner)
+  fn next(m: &filtered[I]) -> option[I.Item] {
+    var out: option[I.Item] = None;
+    let n = left(m.inner);
+    for k in 0..n {
+      match next(m.inner) {
+        Some(x) => {
+          if m.p(x) {
+            free(out);
+            out = Some(x);
+            break;
+          }
+          free(x);
+        }
+        None => {
+          break;
+        }
+      }
+    }
+    out
+  }
+}
+
+// The items of inner, each with its count: (0, x0), (1, x1), ...
+type enumerated[I: Iter] requires 0 <= i && i <= 0x7fff_ffff_ffff_ffff {
+  inner: I,
+  i: int,
+}
+
+impl enumerated {
+  // iter_enumerate(it) yields (i, x) for the i-th item x of it (from 0).
+  fn iter_enumerate[I: Iter](it: I) -> (r: enumerated[I]) ensures r.i == 0 =
+    enumerated { inner: it, i: 0 }
+}
+
+impl[I: Iter] Iter for enumerated[I] {
+  type Item = (int, I.Item);
+  // Its count cannot pass int64: left is inner's, cut to the counts left.
+  fn left(e: &enumerated[I]) -> (r: nat)
+    ensures r <= 0x7fff_ffff_ffff_ffff - e.i
+  {
+    let l = left(e.inner);
+    let m = 0x7fff_ffff_ffff_ffff - e.i;
+    if l < m { l } else { m }
+  }
+  fn next(e: &enumerated[I]) -> (o: option[(int, I.Item)])
+    ensures o != None ==> e.i == old(e.i) + 1 && o.value.0 == old(e.i)
+    ensures o == None ==> e.i == old(e.i)
+  {
+    let i = e.i;
+    if i < 0x7fff_ffff_ffff_ffff {
+      match next(e.inner) {
+        Some(x) => {
+          e.i = i + 1;
+          Some((i, x))
+        }
+        None => None,
+      }
+    } else {
+      None
+    }
+  }
+}
+
+// Pairs of the items of a and b, in step, until either ends.
+type zipped[A: Iter, B: Iter] {
+  a: A,
+  b: B,
+}
+
+impl zipped {
+  // iter_zip(a, b) yields (x, y) for the items x of a and y of b in
+  // step; it stops at the shorter (an item of a taken when b has ended
+  // is dropped).
+  fn iter_zip[A: Iter, B: Iter](a: A, b: B) -> zipped[A, B] =
+    zipped { a: a, b: b }
+}
+
+impl[A: Iter, B: Iter] Iter for zipped[A, B] {
+  type Item = (A.Item, B.Item);
+  fn left(z: &zipped[A, B]) -> nat {
+    let la = left(z.a);
+    let lb = left(z.b);
+    if la < lb { la } else { lb }
+  }
+  fn next(z: &zipped[A, B]) -> option[(A.Item, B.Item)] {
+    match next(z.a) {
+      Some(x) => {
+        match next(z.b) {
+          Some(y) => Some((x, y)),
+          None => {
+            free(x);
+            None
+          }
+        }
+      }
+      None => None,
+    }
+  }
+}
+
+// The items of a, then those of b: both give the same item type.
+type chained[A: Iter, B: Iter] {
+  a: A,
+  b: B,
+}
+
+impl chained {
+  // iter_chain(a, b) yields the items of a, then the items of b.
+  fn iter_chain[A: Iter, B: Iter[Item = A.Item]](a: A, b: B) -> chained[A, B] =
+    chained { a: a, b: b }
+}
+
+impl[A: Iter, B: Iter[Item = A.Item]] Iter for chained[A, B] {
+  type Item = A.Item;
+  // left(a) + left(b), or int64's largest if that sum would not fit.
+  fn left(c: &chained[A, B]) -> nat {
+    let la = left(c.a);
+    let lb = left(c.b);
+    if la <= 0x7fff_ffff_ffff_ffff - lb {
+      la + lb
+    } else {
+      0x7fff_ffff_ffff_ffff
+    }
+  }
+  fn next(c: &chained[A, B]) -> option[A.Item] {
+    match next(c.a) {
+      Some(x) => Some(x),
+      None => next(c.b),
+    }
+  }
+}
+
 // ---- consumers: each walks what is left of an iterator it borrows ----
 
 // iter_count is the number of items left; each item is dropped (freed).
@@ -469,11 +618,13 @@ fn iter_collect[I: Iter](it: &I) -> vec[I.Item] {
 }
 
 // iter_any tells whether some item left has p; it stops at the first.
-// p takes each item (a linear one it must use up).
-fn iter_any[I: Iter](it: &I, p: fn(I.Item) -> bool) -> bool {
+// p borrows each item; the items taken are dropped (freed).
+fn iter_any[I: Iter](it: &I, p: fn(&I.Item) -> bool) -> bool {
   var found = false;
   for x in it {
-    if p(x) {
+    let yes = p(x);
+    free(x);
+    if yes {
       found = true;
       break;
     }
@@ -483,10 +634,12 @@ fn iter_any[I: Iter](it: &I, p: fn(I.Item) -> bool) -> bool {
 
 // iter_all tells whether every item left has p; it stops at the first
 // that does not.
-fn iter_all[I: Iter](it: &I, p: fn(I.Item) -> bool) -> bool {
+fn iter_all[I: Iter](it: &I, p: fn(&I.Item) -> bool) -> bool {
   var all = true;
   for x in it {
-    if !p(x) {
+    let yes = p(x);
+    free(x);
+    if !yes {
       all = false;
       break;
     }

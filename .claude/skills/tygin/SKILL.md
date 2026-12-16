@@ -251,7 +251,10 @@ and `parse_int(t)`, or parse bytes until `read_byte()` is `-1`
   in it` walk an iterator (a type with an `impl Iter`, `import
   "std/iter"`: `iter_range(lo, hi)`, `iter_arr(a)`, `iter_vec(v)`,
   `iter_drain(v)`, `iter_map_keys(m)`, `iter_set(s)`, adapters
-  `iter_map`/`iter_filter_map`/`iter_take`, consumers `iter_sum`/
+  `iter_map`/`iter_filter`/`iter_filter_map`/`iter_take`/
+  `iter_enumerate`/`iter_zip`/`iter_chain` (predicates are `fn(&I.Item)
+  -> bool`: `&` on a copied type is a copy, so `fn odd(x: int) -> bool`
+  fits at int items), consumers `iter_sum`/
   `iter_fold`/`iter_collect`/`iter_count`/`iter_any`/`iter_all`): it is
   `for i in 0..left(it) { match next(it) { Some(x) => body, None =>
   break } }`, so it always ends, the body owns `x` (free a linear one),
@@ -858,7 +861,10 @@ the file's line). See
   sees the impl's type. Fix it in the bound to use it as that type in
   the body: `fn total[I: Iter[Item = int]](it: &I) -> int` adds items
   with `+` (each call checks the impl binds `int`; `[T: type, I:
-  Iter[Item = T]]` infers `T`); only on a function's type parameters.
+  Iter[Item = T]]` infers `T`); on a function's type parameters and a
+  generic impl's (`impl[A: Iter, B: Iter[Item = A.Item]] Iter for
+  chained[A, B]`: the type has the trait only when they agree), not a
+  generic type's.
   `impl[T: Hash] Hash for option[T] { ... }`
   is a generic impl for every instance (impls may not overlap; the
   library already has this one, so option keys hash). Generic types take

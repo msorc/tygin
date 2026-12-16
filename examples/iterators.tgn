@@ -5,8 +5,9 @@
 // next(it) up to left(it) times, so it ends without a 'decreases';
 // the body owns each item, so a linear one (a text) must be used up
 // there. Adapters wrap an iterator in a record (iter_map, iter_filter,
-// iter_take) and consumers walk what is left (iter_sum, iter_count,
-// iter_fold, iter_collect, iter_any, iter_all).
+// iter_filter_map, iter_take, iter_enumerate, iter_zip, iter_chain) and
+// consumers walk what is left (iter_sum, iter_count, iter_fold,
+// iter_collect, iter_any, iter_all).
 import "std/iter"
 import "std/vec"
 import "std/map"
@@ -16,11 +17,12 @@ fn square(x: int) -> int = if -1000 <= x && x <= 1000 { x * x } else { 0 }
 
 fn even(x: int) -> option[int] = if x % 2 == 0 { Some(x) } else { None }
 
-fn short(t: text) -> bool {
-  let n = len(t);
-  free(t);
-  n < 3
-}
+// A predicate borrows each item (fn(&I.Item) -> bool), so the filter
+// keeps the item itself. At a copied item such as int, '&' is a copy:
+// fn(&int) -> bool is fn(int) -> bool.
+fn short(t: &text) -> bool = len(t) < 3
+
+fn odd(x: int) -> bool = x % 2 != 0
 
 fn above_ten(x: int) -> bool = x > 10
 
@@ -168,4 +170,42 @@ fn main() {
   let si = iter_set(st);
   println(largest(si, -1));  // 5
   free(si);
+
+  // iter_filter keeps the items its predicate accepts: texts too.
+  var ns = vec_empty[T = text]();
+  ns = vec_push(ns, text_of("ada"));
+  ns = vec_push(ns, text_of("bo"));
+  ns = vec_push(ns, text_of("al"));
+  let few = iter_filter(iter_drain(ns), short);
+  for t in few {
+    println(t);  // bo, al
+    free(t);
+  }
+  free(few);
+
+  // iter_enumerate pairs each item with its count, which its contract
+  // states: the first part is e.i before the step.
+  let e = iter_enumerate(iter_filter(iter_range(0, 10), odd));
+  for k, p in e invariant e.i == k {
+    let (i, x) = p;
+    assert i == k;
+    println(f"{i}: {x}");  // 0: 1, 1: 3, ..., 4: 9
+  }
+  free(e);
+
+  // iter_zip walks two iterators in step and stops at the shorter;
+  // iter_chain walks one, then the other (both give ints here).
+  let z = iter_zip(iter_range(0, 3), words_new(10));
+  for p in z {
+    let (i, t) = p;
+    println(f"{i} {t}");  // 0 w0, 1 w1, 2 w2
+    free(t);
+  }
+  free(z);
+  let c = iter_chain(iter_range(0, 2), iter_range(7, 9));
+  match iter_sum(c) {
+    Some(total) => println(total),  // 0 + 1 + 7 + 8 = 16
+    None => println("too large"),
+  }
+  free(c);
 }

@@ -32,6 +32,7 @@
 package format
 
 import (
+	"sort"
 	"strconv"
 	"strings"
 
@@ -661,13 +662,11 @@ func (p *printer) fnHead(d *syntax.FnDecl) (string, []string) {
 	}
 	b.WriteString(d.Kind.String() + " " + d.Name)
 	if sp := append(append([]syntax.StaticParam(nil), d.TypeParams...), d.StaticParams...); len(sp) > 0 {
-		for _, ab := range d.AssocBounds { // in source order
-			i := len(sp)
-			for i > 0 && ab.Pos.Before(sp[i-1].Pos) {
-				i--
-			}
-			sp = append(sp[:i], append([]syntax.StaticParam{ab}, sp[i:]...)...)
-		}
+		sp = append(sp, d.AssocBounds...)
+		// In source order: 'A: Iter' (a bound the parser cannot tell
+		// from an enum sort) is a static parameter, 'B: Iter[Item =
+		// A.Item]' a type parameter.
+		sort.SliceStable(sp, func(i, j int) bool { return sp[i].Pos.Before(sp[j].Pos) })
 		b.WriteString("[" + staticParams(sp) + "]")
 	}
 	var ps []string

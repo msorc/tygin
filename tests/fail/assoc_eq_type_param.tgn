@@ -1,4 +1,4 @@
-// expect: 'Iter[Item = ...]' fixes an associated type, which only a function's type parameters may do
+// expect: 'Iter[Item = ...]' fixes an associated type, which only a function's or an impl's type parameters may do
 trait Iter {
   type Item;
   fn next(it: &Self) -> option[Self.Item]

@@ -1,0 +1,14 @@
+// expect: parameter 't' of 'short' does not fit the function type fn(&text) -> bool
+import "std/iter"
+fn short(t: text) -> bool {
+  let n = len(t);
+  free(t);
+  n < 3
+}
+fn main() {
+  var v = vec_empty[T = text]();
+  v = vec_push(v, text_of("a"));
+  let d = iter_drain(v);
+  println(iter_all(d, short));
+  free(d);
+}

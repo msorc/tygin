@@ -423,3 +423,26 @@ func TestFormatAssocEq(t *testing.T) {
 		t.Errorf("cloned constraints: %s", got)
 	}
 }
+
+// A plain trait bound ('A: Iter', parsed as a static parameter) before
+// an equality constraint that names it keeps its place, in a function's
+// brackets and an impl's.
+func TestFormatEqOrder(t *testing.T) {
+	src := `fn chain[A: Iter, B: Iter[Item = A.Item]](a: A, b: B) -> int = 0
+
+impl[A: Iter, B: Iter[Item = A.Item]] Iter for chained[A, B] {
+  type Item = A.Item;
+}
+`
+	prog, perr := syntax.Parse(src)
+	if perr != nil {
+		t.Fatal(perr)
+	}
+	out := format.Program(prog)
+	for _, want := range []string{"fn chain[A: Iter, B: Iter[Item = A.Item]](a: A, b: B)",
+		"impl[A: Iter, B: Iter[Item = A.Item]] Iter for chained[A, B]"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("formatted output lacks %q:\n%s", want, out)
+		}
+	}
+}

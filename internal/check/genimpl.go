@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/misha/tygin/internal/diag"
+	"github.com/misha/tygin/internal/format"
 	"github.com/misha/tygin/internal/syntax"
 )
 
@@ -68,7 +69,11 @@ func (gi *genImpl) display() string {
 func paramsText(sps []syntax.StaticParam) string {
 	var out []string
 	for _, sp := range sps {
-		out = append(out, boundsText(sp.Name, sp.Bounds))
+		bs := make([]string, len(sp.Bounds))
+		for i, b := range sp.Bounds { // 'B: Iter[Item = A.Item]'
+			bs[i] = b + syntax.EqsString(b, sp.Eqs, format.TypeString)
+		}
+		out = append(out, boundsText(sp.Name, bs))
 	}
 	return strings.Join(out, ", ")
 }
@@ -246,6 +251,33 @@ func (c *checker) genImplBounds(gi *genImpl, targs []syntax.TypeExpr) (bool, str
 			}
 		}
 	}
+	// Equality constraints ('B: Iter[Item = A.Item]') once every bound
+	// holds: the bindings must be the same type. They only decide
+	// whether the one impl the pattern picked applies (coherence ignores
+	// them, as it does bounds), never which impl it is.
+	sub := map[string]syntax.TypeExpr{}
+	for i, tp := range gi.params {
+		sub[tp.Name] = targs[i]
+	}
+	for i, tp := range gi.params {
+		for _, eq := range tp.Eqs {
+			tr := c.eqTrait(eq)
+			if tr == "" {
+				continue // checkEqDecls reports it
+			}
+			got := c.project(&syntax.TProj{Pos: gi.pos, Base: targs[i], Trait: tr, Name: eq.Name}, 0)
+			want := c.explicitTypeArg(syntax.StaticArg{Ty: syntax.SubstType(eq.Ty, sub, c.resolver(1)), Pos: gi.pos})
+			if sameTypeArg(got, want) {
+				continue
+			}
+			where := fmt.Sprintf("line %d", gi.pos.Line)
+			if gi.pos.File != "" {
+				where = fmt.Sprintf("%s:%d", gi.pos.File, gi.pos.Line)
+			}
+			return false, fmt.Sprintf("'%s' (%s) needs '%s' for %s = %s: its '%s' is %s, not %s", gi.display(), where, eqText(eq.Bound, tp.Eqs), tp.Name,
+				archDisplay(syntax.TypeString(targs[i])), eq.Name, archDisplay(syntax.TypeString(got)), archDisplay(syntax.TypeString(want)))
+		}
+	}
 	return true, ""
 }
 
@@ -314,6 +346,11 @@ func (c *checker) checkGenericImpls(guard func(func())) {
 				for i, tp := range gi.params {
 					targs[i] = c.newArch(tp, gi.label, "impl "+gi.trait+" for "+syntax.TypeString(gi.pattern))
 					sub[tp.Name] = targs[i]
+				}
+				for i, tp := range gi.params { // 'B: Iter[Item = A.Item]' (assoc.go)
+					if def, ok := c.enums.get(targs[i].(*syntax.TNamed).Name); ok && def.Arch != nil {
+						def.Arch.eqs, def.Arch.sub = tp.Eqs, sub
+					}
 				}
 				self := c.resolveType(substType(gi.pattern, sub))
 				c.needSupers(def, self, gi.pos)

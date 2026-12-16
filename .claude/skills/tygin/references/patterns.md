@@ -903,11 +903,17 @@ fn main() {
 Sources: `iter_range`, `iter_arr`/`iter_slice` (`T: Copy`), `iter_vec`,
 `iter_drain` (any `T`), `iter_map_keys`, `iter_map_vals`, `iter_set`,
 each with a `*_done` to get the source back. Adapters: `iter_map(it,
-f)`, `iter_filter_map(it, f)` (`f` gives `Some(y)` to keep), `iter_take(it,
-k)`. Consumers borrow: `iter_count`, `iter_sum` (`Item = int`, `None`
-on overflow), `iter_fold`, `iter_collect` (a `vec`), `iter_any`,
-`iter_all` (predicates take items by value). No `enumerate`/`zip` (use
-`for i, x in it`), no reverse or parallel walk.
+f)`, `iter_filter(it, p)` (`p: fn(&I.Item) -> bool` borrows each item:
+`fn short(t: &text) -> bool` for texts, `fn odd(x: int) -> bool` or
+`|x| x > 0` for ints, since `&` on a copied type is a copy),
+`iter_filter_map(it, f)` (`f` gives `Some(y)` to keep), `iter_take(it,
+k)`, `iter_enumerate(it)` (items `(int, I.Item)`; `for k, p in e
+invariant e.i == k { let (i, x) = p; assert i == k; }`), `iter_zip(a,
+b)` (items `(A.Item, B.Item)`, stops at the shorter), `iter_chain(a, b)`
+(both must give one item type). Consumers borrow: `iter_count`,
+`iter_sum` (`Item = int`, `None` on overflow), `iter_fold`,
+`iter_collect` (a `vec`), `iter_any`, `iter_all` (predicates borrow
+items, `fn(&I.Item) -> bool`). No reverse or parallel walk.
 
 ## Parsing and printing JSON
 
