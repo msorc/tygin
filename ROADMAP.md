@@ -26,7 +26,6 @@ or becomes a general-purpose language that also verifies.
 3. Structural `==` on records known to the checker (field by field for
    tracked fields).
 4. Tuples as fields, elements, messages and type arguments.
-5. `std/order`'s `sort` proved to return its input in order.
 
 Not planned, by design (see DESIGN.md): implicit drops (use `defer`),
 method lookup by receiver type, preemptive tasks, shared mutable state

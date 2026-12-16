@@ -814,6 +814,22 @@ out of arrays (`max_of`, `sort`, `swap`) and `&T` on the ones that only
 look at a value (`index_of`, `vec_find`); the LSP offers `+ Copy` as a
 quick fix on the error.
 
+A generic states an order on its elements with `<` of `T` itself, as
+in `std/order`'s `sort`: `ensures no_nan(old(a), n) ==> no_nan(a, n) &&
+in_order(a, n)`, where `in_order` is a generic spec fn `forall i, j ::
+.. ==> !(a[j] < a[i])`. This needed no change to the language: at the
+archetype the clause is about untracked contents and is dropped, and
+each instance proves it with that type's own `<` (int, the tags of an
+enum, IEEE for floats). `!(a[j] < a[i])` rather than `<=` is what a
+generic can write (`Ord` gives `<`); at ints it is the same. Floats are
+why the promise has a condition: a NaN is unordered, so an insertion
+sort over one leaves the array out of order, and `no_nan` (`a[k] ==
+a[k]`, true at every other `Ord + Copy` type, so ints and enums pay
+nothing) says there is none. The alternatives were a sort per tracked
+type (`sort_int`, ..), which duplicates the algorithm, and a trait
+contract on `Ord` (a strict weak order), which contracts cannot state
+(they never relate two `Self` values).
+
 The hash map takes its hash function from a trait (`K: Hash + Eq`).
 That equal keys hash alike cannot be a trait contract (contracts
 speak about ints and bools, never relate two `Self` values), so it is

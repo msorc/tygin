@@ -205,8 +205,29 @@ Their specs are modest: for ints, `max` and `min` give back one of
 their arguments with its index, through the inferred pass-through facts;
 `index_of` returns `-1` or an index in bounds; `sort` keeps the elements,
 `perm_of(a, old(a), n)` ([`std/perm`](specs.md#any-element-type-stdperm)),
-where their contents are tracked (int, float and simple-enum arrays). That
-the result is in order is not stated.
+and puts them in order:
+
+```
+spec fn in_order[T: type](a: arr(T), n: int) -> bool =
+  forall i, j :: 0 <= i && i <= j && j < n ==> !(a[j] < a[i])
+spec fn no_nan[T: type](a: arr(T), n: int) -> bool =
+  forall k :: 0 <= k && k < n ==> a[k] == a[k]
+
+fn sort[T: Ord + Copy](a: &arr(T, n))
+  ensures perm_of(a, old(a), n)
+  ensures no_nan(old(a), n) ==> no_nan(a, n) && in_order(a, n)
+```
+
+Both clauses are about contents, so they mean something where contents
+are tracked: ints (fixed widths, `u64`, `i128`), floats and simple enums,
+which are every `Ord + Copy` type. `no_nan` is true of ints and enums,
+so there the caller gets `in_order(a, n)` for nothing, and with it
+`a[i] <= a[j]` for `i <= j`: a binary search that `requires in_order(a,
+n)` takes the sorted array as it is
+([examples/sort_search.tgn](../../examples/sort_search.tgn)). For floats
+the caller shows that no element is a NaN (a NaN is not less, greater or
+equal to anything, so no order puts it in place). `is_sorted(a)` is
+`in_order(a, n)` where `no_nan(a, n)` holds.
 
 The [collections](collections.md) (`vec`, `map`, `set`, `deque`,
 `hashmap` in `std/`) are generic records built the same way: `type

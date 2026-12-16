@@ -533,8 +533,10 @@ fn main() {
 - `perm_count(a, n, x)`: how often `x` occurs, with `perm_count_store`
   (one write), `perm_count_has` and `perm_count_find`.
 
-`sort` of `std/order` ensures `perm_of(a, old(a), n)` (not that the result
-is in order: `is_sorted` tests it). See `examples/perm.tgn`.
+`sort` of `std/order` ensures `perm_of(a, old(a), n)`, and that the
+result is in order, `in_order(a, n)` (for floats when no element is a
+NaN: [Generics](generics.md#bounds)). See `examples/perm.tgn` and
+`examples/sort_search.tgn`.
 
 ### Ints: `std/mset`
 

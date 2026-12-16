@@ -1,0 +1,9 @@
+// expect: cannot prove: w[0] <= w[1]
+// sort promises floats in order only when none is a NaN (no_nan): these
+// may hold one, and then the order is not promised.
+import "std/order"
+
+fn order_two(w: &arr(float, 2)) {
+  sort(w);
+  assert w[0] <= w[1];
+}

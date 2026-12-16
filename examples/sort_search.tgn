@@ -1,0 +1,81 @@
+// std/order's sort promises that the result is in order (in_order) and
+// holds the same elements (perm_of), so a binary search over what it
+// returns is proved without assuming anything about the array. For ints
+// the order needs nothing; for floats it is promised when no element is
+// a NaN (no_nan), which a check of the input shows.
+import "std/order"
+
+// find returns an index of key in a sorted a, or -1 when key is not there.
+fn find(a: &arr(int, n), key: int) -> (r: int)
+  requires in_order(a, n)
+  ensures -1 <= r && r < n
+  ensures r >= 0 ==> a[r] == key
+  ensures r == -1 ==> (forall k :: 0 <= k && k < n ==> a[k] != key)
+{
+  var lo = 0;
+  var hi = n;
+  var r = -1;
+  while lo < hi
+    invariant 0 <= lo && lo <= hi && hi <= n && r == -1
+    invariant forall k :: 0 <= k && k < lo ==> a[k] < key
+    invariant forall k :: hi <= k && k < n ==> key < a[k]
+    decreases hi - lo
+  {
+    let mid = lo + (hi - lo) / 2;
+    if a[mid] == key {
+      r = mid;
+      break;
+    } else if a[mid] < key {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  r
+}
+
+// all_numbers tells whether no element of a is a NaN.
+fn all_numbers(a: &arr(float, n)) -> (ok: bool) ensures ok ==> no_nan(a, n) {
+  var ok = true;
+  for i in 0..n
+    invariant ok ==> (forall k :: 0 <= k && k < i ==> !is_nan(a[k]))
+  {
+    if is_nan(a[i]) {
+      ok = false;
+    }
+  }
+  ok
+}
+
+fn main() {
+  let n = 20;
+  let a = arr_new(n, 0);
+  for i in 0..n {
+    a[i] = i * 7919 % 101;
+  }
+  sort(a);
+  // No assumption: sort's ensures gives find's requires.
+  let at = find(a, 41);
+  if at >= 0 {
+    assert a[at] == 41;
+    println(f"41 is at {at}");
+  } else {
+    println("41 is not there");
+  }
+  let miss = find(a, 1000);
+  println(f"1000: {miss}");
+  // The smallest element comes first.
+  assert forall k :: 0 <= k && k < n ==> a[0] <= a[k];
+  println(f"from {a[0]} to {a[n - 1]}");
+  free(a);
+
+  let w = arr_new(4, 0.5);
+  w[0] = 2.5;
+  w[2] = -1.0;
+  if all_numbers(w) {
+    sort(w);
+    assert w[0] <= w[1] && w[1] <= w[2] && w[2] <= w[3];
+    println(f"{w[0]} {w[1]} {w[2]} {w[3]}");
+  }
+  free(w);
+}

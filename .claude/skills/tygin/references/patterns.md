@@ -103,6 +103,14 @@ Bad(code: int) where !ok, Good(v: int(n)) where ok && 300 <= n && n <=
 
 ## Sorting and binary search
 
+To sort, `import "std/order"` and call `sort(a)`: it ensures
+`perm_of(a, old(a), n)` and `in_order(a, n)` (`forall i, j :: 0 <= i &&
+i <= j && j < n ==> !(a[j] < a[i])`), for any `Ord + Copy` element
+(floats: when `no_nan(old(a), n)`). A search can `requires in_order(a,
+n)` and take the sorted array as it is (`examples/sort_search.tgn`).
+The program below proves its own sort instead, the way to state other
+orders (descending, by a key).
+
 `sorted` is a `spec fn`; `perm` and `swap` come from the multiset
 library of the standard library (`std/mset.tgn`, `import "std/mset"`). Doing every write
 through `swap` keeps `perm(a, old(a), n)` invariant for free. The

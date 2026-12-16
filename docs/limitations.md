@@ -427,8 +427,8 @@ See [Collections](language/collections.md),
   over keys (`map_sorted_keys`, `hashmap_dom`, `std/mset`) is over ints
   still: an array is indexed by ints only. (`std/perm` counts elements
   of any type instead.)
-- `std/order`'s `sort` promises a permutation, not that the result is in
-  order.
+- `std/order`'s `sort` promises floats in order only when none is a NaN
+  (`no_nan(old(a), n)`), and is an insertion sort (O(n^2)).
 - Contract clauses about contents a generic instance does not track are
   dropped per top-level `&&` conjunct, in contracts, record invariants,
   loop invariants and asserts (not lemma calls or `ghost let`s), and
