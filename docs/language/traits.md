@@ -143,6 +143,39 @@ With [method-call syntax](basics.md#method-calls) the same call reads
 A method for one type can be used as a [function value](functions.md):
 `let f = area[Self = Tile];`.
 
+Two traits may declare methods of the same name, and so may a trait
+and an `impl T { }` block: a call picks the one for the type of its
+first argument ([Methods that share a name](basics.md#methods-that-share-a-name)).
+A type that implements both traits names the one it means:
+
+```tygin
+trait Weight {
+  fn size(x: &Self) -> int
+}
+
+trait Length {
+  fn size(x: &Self) -> int
+}
+
+impl Weight for bool {
+  fn size(b: bool) -> int = if b { 1 } else { 0 }
+}
+
+impl Length for int {
+  fn size(n: int) -> int = 64
+}
+
+impl Weight for int {
+  fn size(n: int) -> int = 8
+}
+
+fn main() {
+  println(size(true));         // only Weight is for bool: 1
+  println(Length.size(5));     // int has both: name the trait, 64
+  println(Weight.size(5));     // 8
+}
+```
+
 ## Default methods
 
 A trait method with a body is a *default*: an impl that leaves the
@@ -863,7 +896,11 @@ import alias, so `m.Item` always means the import's `Item`.
   impl of it, so one impl that recurses through the method puts every
   impl calling that method in its recursive group (which then needs
   `decreases` clauses).
-- Method names are global, so two traits cannot share a method name.
+- Two traits that share a method name are told apart at a call by the
+  first argument's type. A static method of such a name has no argument
+  to tell by: call it through its trait with an expected type (`let z:
+  int = Zero.zero();`), or as `T.zero()` in a generic bounded by the
+  trait.
 - A trait's contract about `Self` values binds the impls and the
   concrete instances only: a bounded generic's own check leaves those
   clauses out ([above](#contracts-about-self-values)), and an impl at a

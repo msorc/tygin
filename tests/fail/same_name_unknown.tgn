@@ -1,0 +1,22 @@
+// expect: cannot tell which 'size' to call from the type of
+trait A {
+  fn size(x: &Self) -> int
+}
+
+trait B {
+  fn size(x: &Self) -> int
+}
+
+impl A for int {
+  fn size(x: int) -> int = 1
+}
+
+impl B for bool {
+  fn size(x: bool) -> int = 2
+}
+
+fn id[T: type](x: T) -> T = x
+
+fn main() {
+  println(size(id(3)));
+}

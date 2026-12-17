@@ -193,6 +193,11 @@ func (ws *workspace) renamable(o *occ) string {
 	if o.name == "Self" {
 		return "'Self' is built in and cannot be renamed"
 	}
+	if parts := strings.SplitN(o.key, "|", 3); (parts[0] == "top" || parts[0] == "imp") && len(parts) == 3 {
+		if an := ws.files[parts[1]]; an != nil && an.f.SharedMethod(o.name) {
+			return fmt.Sprintf("'%s' is a method name that several types or traits share, picked at each call by its argument's type; rename the methods in their 'impl' blocks and traits one by one", o.name)
+		}
+	}
 	switch {
 	case strings.HasPrefix(o.key, "top|"):
 		if o.name == "main" {

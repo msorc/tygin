@@ -1,0 +1,22 @@
+// expect: 'size' names several methods here
+trait A {
+  fn size(x: &Self) -> int
+}
+
+trait B {
+  fn size(x: &Self) -> int
+}
+
+impl A for int {
+  fn size(x: int) -> int = 1
+}
+
+impl B for bool {
+  fn size(x: bool) -> int = 2
+}
+
+fn apply(f: fn(int) -> int) -> int = f(1)
+
+fn main() {
+  println(apply(size));
+}

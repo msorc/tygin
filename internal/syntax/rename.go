@@ -13,19 +13,29 @@ import "github.com/msorc/tygin/internal/diag"
 // The loader uses it to qualify the declarations of a file imported
 // with 'import "path" as alias'.
 //
-// soft, when not nil, renames a name used as a value inside a type
-// ('arr(int, N)'): there an unbound name is an implicit index, not a
-// reference, so soft must not report it. When nil, f is used.
+// The hooks besides Name are optional:
 //
-// method, when not nil, renames the name f of each x.f(args)
-// (CallE.Method): it may be a method call f(x, args) or a call through
-// a field, which the checker decides, so it gets its own function. It
-// returns "" to make the call one through a field.
-func Rename(prog *Program, f, soft func(name string, pos diag.Pos) string, method func(name string, pos diag.Pos) string) {
+//   - Soft renames a name used as a value inside a type ('arr(int, N)'):
+//     there an unbound name is an implicit index, not a reference, so
+//     Soft must not report it. When nil, Name is used.
+//   - Method renames the name f of each x.f(args) (CallE.Method): it may
+//     be a method call f(x, args) or a call through a field, which the
+//     checker decides, so it gets its own function. It returns "" to
+//     make the call one through a field.
+//   - Overloads, asked first for the name of a call (f(args) or
+//     x.f(args)), returns the spellings of the several methods the name
+//     stands for, or nil; the call then keeps its name and gets
+//     CallE.Overloads.
+//   - Qualified is asked for 'T.f(args)' where T is no local or type
+//     parameter: when T names a type or trait with a method f, it
+//     returns f's spelling and true, and the call becomes the plain call
+//     of that method (the arguments as written, T dropped).
+func Rename(prog *Program, h Hooks) {
+	f, soft := h.Name, h.Soft
 	if soft == nil {
 		soft = f
 	}
-	r := &renamer{f: f, soft: soft, method: method}
+	r := &renamer{f: f, soft: soft, method: h.Method, over: h.Overloads, qual: h.Qualified, visible: h.Visible}
 	for _, ed := range prog.Enums {
 		r.locals, r.tparams = staticNames(ed.Params), staticNames(ed.TypeParams)
 		ed.Name = f(ed.Name, ed.Pos)
@@ -106,6 +116,18 @@ func Rename(prog *Program, f, soft func(name string, pos diag.Pos) string, metho
 	}
 }
 
+// Hooks are Rename's functions.
+type Hooks struct {
+	Name, Soft, Method func(name string, pos diag.Pos) string
+	Overloads          func(name string, pos diag.Pos) []string
+	Qualified          func(owner, method string, pos diag.Pos) (string, bool)
+	// Visible tells whether a name used as a value inside a function's
+	// parameter or result types is a top-level name the file sees; one
+	// it does not see is an implicit index, local to the function
+	// (its contracts and body name it too).
+	Visible func(name string) bool
+}
+
 // VisitTypes calls visit on every type written in d (its signature
 // and its body: annotations, closures, type arguments), outer types
 // before the types inside them.
@@ -121,6 +143,7 @@ func VisitTypes(d *FnDecl, visit func(TypeExpr)) {
 // T' keeps its name: it is matched with the trait's method by name.
 func (r *renamer) decl(d *FnDecl) {
 	r.locals, r.tparams = declLocals(d), staticNames(d.TypeParams, d.ImplParams)
+	r.implicit(d)
 	r.bounds(d.ImplParams)
 	if d.For == nil {
 		d.Name = r.f(d.Name, d.Pos)
@@ -151,6 +174,31 @@ func (r *renamer) decl(d *FnDecl) {
 	r.expr(d.Body)
 }
 
+// implicit adds to the locals the implicit indices of d: the names its
+// parameter and result types use as values that the file does not see.
+func (r *renamer) implicit(d *FnDecl) {
+	if r.visible == nil {
+		return
+	}
+	same := func(n string, _ diag.Pos) string { return n }
+	var names []string
+	c := &renamer{f: same, method: same, locals: r.locals, tparams: r.tparams,
+		soft: func(n string, _ diag.Pos) string { names = append(names, n); return n }}
+	for _, p := range d.Params {
+		c.ty(CloneType(p.Ty))
+	}
+	if d.Ret != nil {
+		for _, t := range d.Ret.Tys {
+			c.ty(CloneType(t))
+		}
+	}
+	for _, n := range names {
+		if !r.visible(n) {
+			r.locals[n] = true
+		}
+	}
+}
+
 // bounds renames the traits among type parameters' bounds.
 func (r *renamer) bounds(sps []StaticParam) {
 	for i := range sps {
@@ -171,6 +219,9 @@ type renamer struct {
 	f       func(string, diag.Pos) string
 	soft    func(string, diag.Pos) string // f for values inside types
 	method  func(string, diag.Pos) string
+	over    func(string, diag.Pos) []string
+	qual    func(owner, method string, pos diag.Pos) (string, bool)
+	visible func(string) bool
 	inType  int             // > 0 inside a type
 	visit   func(TypeExpr)  // set by VisitTypes: called on every type
 	locals  map[string]bool // values: parameters, lets, bindings, indices
@@ -335,6 +386,38 @@ func walk(e Expr, f func(Expr)) {
 	}
 }
 
+// call renames the name of a call (walk then renames its arguments).
+func (r *renamer) call(x *CallE) {
+	if x.Field != nil && x.Method != "" && r.qual != nil {
+		if v, ok := x.Field.X.(*VarE); ok && !r.locals[v.Name] && !r.tparams[v.Name] && v.Name != "Self" {
+			if sp, ok := r.qual(v.Name, x.Method, x.Pos); ok {
+				x.Name, x.Field, x.Method = sp, nil, "" // T.f(args): walk skips T
+				return
+			}
+		}
+	}
+	if x.Field == nil && !r.locals[x.Name] {
+		if r.over != nil && len(x.Overloads) == 0 {
+			if set := r.over(x.Name, x.Pos); set != nil {
+				x.Overloads = set
+				return
+			}
+		}
+		x.Name = r.value(x.Name, x.Pos) // a local function value shadows a function
+	}
+	if x.Method != "" && !r.locals[x.Method] {
+		if r.over != nil {
+			if set := r.over(x.Method, x.Pos); set != nil {
+				x.Overloads = set
+				return
+			}
+		}
+		if r.method != nil {
+			x.Method = r.method(x.Method, x.Pos)
+		}
+	}
+}
+
 // value renames a name used as a value (a payload-free variant, or an
 // enum named as a static argument), unless a local shadows it.
 func (r *renamer) value(n string, pos diag.Pos) string {
@@ -390,12 +473,7 @@ func (r *renamer) expr(e Expr) {
 		case *VarE:
 			x.Name = r.value(x.Name, x.Pos)
 		case *CallE:
-			if x.Field == nil {
-				x.Name = r.value(x.Name, x.Pos) // a local function value shadows a function
-			}
-			if x.Method != "" && r.method != nil && !r.locals[x.Method] {
-				x.Method = r.method(x.Method, x.Pos)
-			}
+			r.call(x)
 			r.sargs(x.StaticArgs)
 		case *ClosureE:
 			for _, p := range x.Params {

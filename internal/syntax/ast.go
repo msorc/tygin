@@ -208,6 +208,12 @@ type (
 		// call to the method call f(x, args) (Field nil, Name = Method;
 		// check/method.go), and Method stays set to say so.
 		Method string
+		// Overloads is set by the loader when Name (or Method) names
+		// several methods the file sees (functions of 'impl T' blocks or
+		// trait methods of different owners): their spellings. The
+		// checker picks the one for the first argument's type and sets
+		// Name to it (check/overload.go).
+		Overloads []string
 		// Fmt is set for an interpolated text f"...": Name is FmtName and
 		// Args are the holes' expressions, in order.
 		Fmt []FmtPart

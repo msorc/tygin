@@ -700,8 +700,15 @@ the file's line). See
   with a capital letter and cannot be reused for a local, parameter or
   field, nor as a `match` pattern. Method-call syntax is sugar: `x.f(a)` is `f(x, a)`
   (`r.area()`, `a.len()`, `v = v.vec_push(x)`, `a.free()`), `x` passed as
-  `f`'s first parameter says; no lookup by type (`v.push` is not
-  `vec_push`) and not for functions of an `as` import (`m.f(x)`).
+  `f`'s first parameter says; names are not derived from the type
+  (`v.push` is not `vec_push`) and not for functions of an `as` import
+  (`m.f(x)`). Functions of different `impl T` blocks, and methods of
+  different traits, may share a name (`fn area` in `impl square` and
+  `impl rect`): `area(x)`/`x.area()` picks by `x`'s type (a local, field,
+  literal, or call with a written result type; else bind it with `let`),
+  `rect.area(r)` / `Weight.size(x)` names one (needed when a type
+  implements two traits that share it); a plain fn cannot share a name
+  with methods, and a shared name cannot be passed as a function value.
   Function values exist
   (`f: fn(int) -> int`, pass a top-level function by name, or a closure
   `|x| x + k`), and `b.on_click(x)` calls a field's function (a field of

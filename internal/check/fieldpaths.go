@@ -143,7 +143,17 @@ func (w fieldWrites) in(e syntax.Expr, locals map[string]bool, found func(root, 
 			if (x.Name == "replace" || x.Name == "try_set") && len(x.Args) > 0 {
 				place(x.Args[0], "")
 			}
-			ps := w[baseName(x.Name)]
+			var ps []map[string]bool
+			for _, n := range calleeNames(x) { // every candidate of a shared method name
+				for j, m := range w[baseName(n)] {
+					for len(ps) <= j {
+						ps = append(ps, map[string]bool{})
+					}
+					for q := range m {
+						ps[j][q] = true
+					}
+				}
+			}
 			for j, a := range x.Args {
 				if x.Field != nil || locals[x.Name] {
 					place(a, "")

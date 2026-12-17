@@ -255,6 +255,9 @@ func singleNamedResult(d *syntax.FnDecl, name string) bool {
 }
 
 func (fs *fstate) call(e *syntax.CallE) Ty {
+	if len(e.Overloads) > 0 && e.Field == nil {
+		fs.pickOverload(e) // overload.go: a method several owners share
+	}
 	// A local function value shadows functions and built-ins (fnval.go).
 	var indirect *Sig
 	var indirectTy TyFn

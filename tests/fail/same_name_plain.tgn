@@ -1,0 +1,22 @@
+// expect: 'get' is a method of 'p', and this file also declares 'get' outside it
+type p {
+  x: int,
+}
+
+type q {
+  x: int,
+}
+
+impl p {
+  fn get(v: &p) -> int = v.x
+}
+
+impl q {
+  fn get(v: &q) -> int = v.x
+}
+
+fn get(n: int) -> int = n
+
+fn main() {
+  println(get(1));
+}

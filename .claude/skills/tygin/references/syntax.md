@@ -2032,6 +2032,38 @@ an enum payload, a type argument (`option[dyn Shape]`) or an array
 element (`arr(dyn Shape, n)`, built with `arr_empty`/`arr_push`, changed
 with `replace`), but not a channel message.
 
+### Methods that share a name
+
+Functions of different `impl T` blocks, and methods of different traits,
+may have the same name. A call picks the one whose receiver fits the
+first argument's type; `T.name(args)` or `Trait.name(args)` (every
+argument written, the receiver too) names one. Only methods share: a
+plain `fn` of the same name is an error.
+
+```tygin
+trait Weight {
+  fn size(x: &Self) -> int
+}
+
+trait Length {
+  fn size(x: &Self) -> int
+}
+
+impl Weight for bool {
+  fn size(b: bool) -> int = if b { 1 } else { 0 }
+}
+
+impl Length for int {
+  fn size(n: int) -> int = 64
+}
+
+impl Weight for int {
+  fn size(n: int) -> int = 8
+}
+
+fn sizes(b: bool, n: int) -> int = size(b) + Length.size(n) + Weight.size(n)
+```
+
 ## Calling C
 
 ```tygin

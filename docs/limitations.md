@@ -325,7 +325,9 @@ See [Generics](language/generics.md), [Traits](language/traits.md) and
   about `T` values (`requires x < y`) are left out of its own check and
   proved per instance; it cannot `match` on a `T` value, and its `T:
   type` parameters are treated as linear.
-- **Traits**: method names are global. Associated types (`type Item;`)
+- **Traits**: a method name several traits share is told apart by the
+  first argument's type; a static one needs `Trait.m()` and an expected
+  type. Associated types (`type Item;`)
   are fixed (`I: Iter[Item = int]`) only on a function's or a generic
   impl's type parameters (not a generic type's, nor in an associated
   type's declared bounds), and have no defaults,
@@ -377,13 +379,18 @@ holding an array of records) is not held to it. A
   `requires`/`ensures` mention only its parameters, so captured facts
   help the body but never callers. `?` in a closure needs its result
   type written.
-- **Method calls**: `x.f(..)` is decided by the name `f`, not by `x`'s
-  type: a function `f` the file sees makes it a method call, else a
-  field of function type `f` of any record makes it a field call; a
-  visible function that is also such a field is an error. Functions of
-  a file imported with `as` cannot be called as methods, type arguments cannot be
-  written (`x.f[T = int]()` parses as an index), and there is no lookup
-  by receiver type (`v.push` for `vec_push`).
+- **Method calls**: `x.f(..)` is decided by the name `f`: a function
+  `f` the file sees makes it a method call, else a field of function
+  type `f` of any record makes it a field call; a visible function that
+  is also such a field is an error. Only when several methods (of
+  `impl` blocks or traits) share the name does `x`'s type choose among
+  them, and only from what can be read off `x` without checking it (a
+  local, a field, a literal, a call with a written result type).
+  Functions of a file imported with `as` cannot be called as methods,
+  type arguments cannot be written (`x.f[T = int]()` parses as an
+  index), names are not derived from the receiver (`v.push` for
+  `vec_push`), and a shared method name cannot be passed as a function
+  value or renamed by the language server.
 
 ## Errors
 
@@ -440,7 +447,7 @@ See [Collections](language/collections.md),
   `k`), not what they wrap: `left` of an `iter_zip` is not known to be
   the smaller of the two.
 - **Collections** are library code with prefixed names (`vec_push`,
-  `map_insert`; no lookup by receiver type). The copying functions
+  `map_insert`; names are not derived from the receiver). The copying functions
   (`vec_get`, `vec_set`, `vec_new(fill)`, `map_insert`/`map_get` on
   values, `map_key`, `set_at`, `hashmap_get`/`_get_or`/`_val`,
   `hashmap_key`, `slotmap_get`, `slotmap_set`) need `Copy`; the moving

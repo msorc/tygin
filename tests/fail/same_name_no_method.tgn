@@ -1,0 +1,15 @@
+// expect: the type 'p' has no method 'put'
+type p {
+  x: int,
+}
+
+impl p {
+  fn p_new() -> p = p { x: 1 }
+  fn get(v: &p) -> int = v.x
+}
+
+fn main() {
+  let a = p_new();
+  println(p.put(a));
+  free(a);
+}

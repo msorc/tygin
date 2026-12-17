@@ -73,8 +73,9 @@ func (c *checker) buildGroups(prog *syntax.Program) []*diag.Error {
 				if spawned[x] || x.Spawn {
 					return
 				}
-				// A trait method's call may reach any of its impls.
-				for _, t := range c.callTargets(x.Name) {
+				// A trait method's call may reach any of its impls; a
+				// shared method name, any of its candidates (overload.go).
+				for _, t := range c.callTargetsOf(x) {
 					if _, ok := index[t]; !ok || seen[t] {
 						continue
 					}

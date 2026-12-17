@@ -305,3 +305,77 @@ func TestVisibility(t *testing.T) {
 		t.Errorf("calls in one: %s", got)
 	}
 }
+
+// TestSharedMethods: a method name several owners declare is spelled
+// Owner.name; a call of it gets the candidates the file sees, and
+// 'Owner.name(...)' names one.
+func TestSharedMethods(t *testing.T) {
+	opt := memFS(map[string]string{
+		"app.tgn": "import \"pq\"\nimport \"tr\"\nimport \"solo\"\n" +
+			"fn main() { let a = p_new(); println(get(a) + p.get(a) + only(a)); free(a); }\n",
+		"pq.tgn": "pub type p { x: int }\npub type q { x: int }\n" +
+			"impl p {\n  pub fn p_new() -> p = p { x: 1 }\n  pub fn get(v: &p) -> int = v.x\n}\n" +
+			"impl q {\n  pub fn get(v: &q) -> int = v.x\n}\n",
+		"tr.tgn":   "pub trait G {\n  fn get(x: &Self) -> int\n}\n",
+		"solo.tgn": "import \"pq\"\nimpl p {\n  pub fn only(v: &p) -> int = v.x\n}\n",
+	})
+	res, err := load.Load("app.tgn", opt)
+	if err != nil {
+		t.Fatal(res.Render(err, false))
+	}
+	var names []string
+	for _, d := range res.Prog.Decls {
+		names = append(names, d.Name)
+	}
+	if got, want := strings.Join(names, " "), "p_new p.get q.get only main"; got != want {
+		t.Errorf("decls: got %q, want %q", got, want)
+	}
+	if got := res.Prog.Traits[0].Methods[0].Name; got != "G.get" {
+		t.Errorf("trait method: got %q, want G.get", got)
+	}
+	main := res.Prog.Decls[4]
+	var over [][]string
+	var walk func(e syntax.Expr)
+	walk = func(e syntax.Expr) {
+		switch e := e.(type) {
+		case *syntax.CallE:
+			if len(e.Overloads) > 0 {
+				over = append(over, e.Overloads)
+			}
+			for _, a := range e.Args {
+				walk(a)
+			}
+		case *syntax.BinE:
+			walk(e.L)
+			walk(e.R)
+		case *syntax.BlockE:
+			for _, s := range e.Stmts {
+				if x, ok := s.(*syntax.ExprS); ok {
+					walk(x.X)
+				}
+			}
+			walk(e.Result)
+		}
+	}
+	walk(main.Body)
+	if got := fmt.Sprint(over); got != "[[p.get q.get G.get]]" {
+		t.Errorf("overload sets in main: %s", got)
+	}
+	if got := fmt.Sprint(callNames(main.Body)); !strings.Contains(got, "get p.get only") {
+		t.Errorf("calls in main: %s", got)
+	}
+}
+
+// TestImplicitIndexNames: a name a library's function types use as an
+// implicit index stays local to the function, also in its contracts,
+// whatever top-level names its importers declare.
+func TestImplicitIndexNames(t *testing.T) {
+	opt := memFS(map[string]string{
+		"app.tgn": "import \"lib\"\ntype p { x: int }\nfn main() { }\n",
+		"lib.tgn": "pub fn first(a: &arr(int, p)) -> int\n  requires p > 0\n  ensures p >= 1\n= a[0]\n",
+	})
+	res, err := load.Load("app.tgn", opt)
+	if err != nil {
+		t.Fatal(res.Render(err, false))
+	}
+}

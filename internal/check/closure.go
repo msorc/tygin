@@ -102,7 +102,7 @@ func (c *checker) writtenCaptures(e *syntax.ClosureE, outer *fstate) map[string]
 			return
 		}
 		value := call.Field != nil || local[call.Name] || outer.visible(call.Name)
-		w := c.writeSets[baseName(call.Name)]
+		w := callWrites(c.writeSets, call, baseName)
 		for j, a := range call.Args {
 			if v := rootVar(a); v != nil && (value || j < len(w) && w[j]) {
 				out[v.Name] = true

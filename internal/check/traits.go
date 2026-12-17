@@ -48,6 +48,7 @@ type traitDef struct {
 	decl     *syntax.TraitDecl
 	methods  map[string]*syntax.FnDecl // templates, by (qualified) name
 	defaults map[string]*syntax.FnDecl // the methods with a body
+	names    map[string]string         // method names as an impl writes them -> as methods has them
 }
 
 // implDef is 'impl Tr for T': its methods, by the trait's method names.
@@ -82,11 +83,11 @@ func (c *checker) registerTraits(prog *syntax.Program, guard func(func())) {
 				throw(diag.Errorf(td.Pos, "trait '%s' is defined twice", td.Name).
 					Note("first definition at %s", lineRef(td.Pos, c.traits[td.Name].decl.Pos)))
 			}
-			def := &traitDef{decl: td, methods: map[string]*syntax.FnDecl{}, defaults: map[string]*syntax.FnDecl{}}
+			def := &traitDef{decl: td, methods: map[string]*syntax.FnDecl{}, defaults: map[string]*syntax.FnDecl{}, names: map[string]string{}}
 			c.traits[td.Name] = def
 			for _, d := range td.Methods {
-				if prev := c.methodOf[d.Name]; prev != "" {
-					errf(d.Pos, "'%s' is already a method of trait '%s'; method names are global, like function names", d.Name, prev)
+				if def.methods[d.Name] != nil {
+					errf(d.Pos, "trait '%s' declares '%s' twice", td.Name, bareMethod(d.Name))
 				}
 				if len(d.Decreases) > 0 && d.Body == nil {
 					errf(d.Pos, "a trait method without a body has no 'decreases'; each impl gives its own")
@@ -99,6 +100,7 @@ func (c *checker) registerTraits(prog *syntax.Program, guard func(func())) {
 				t.TypeParams = []syntax.StaticParam{{Name: selfParam, Sort: "type", Pos: d.Pos, Bounds: []string{td.Name}}}
 				t.Body, t.Decreases = nil, nil // the template is the contract
 				def.methods[d.Name] = &t
+				def.names[bareMethod(d.Name)] = d.Name
 				if d.Body != nil {
 					def.defaults[d.Name] = d
 				}
@@ -245,8 +247,14 @@ func (c *checker) registerTraitMethods(guard func(func())) {
 }
 
 // qualifiedMethod is the trait's name for an impl's method: an impl of
-// the qualified trait 'm.Hash' writes 'fn hash', the trait's 'm.hash'.
-func qualifiedMethod(trait, name string) string {
+// the qualified trait 'm.Hash' writes 'fn hash', the trait's 'm.hash';
+// of a trait 'A' whose 'size' other owners share, 'A.size'.
+func (c *checker) qualifiedMethod(trait, name string) string {
+	if def := c.traits[trait]; def != nil {
+		if full := def.names[bareMethod(name)]; full != "" {
+			return full
+		}
+	}
 	if i := strings.LastIndexByte(trait, '.'); i >= 0 && !strings.Contains(name, ".") {
 		return trait[:i+1] + name
 	}
@@ -304,7 +312,7 @@ func (c *checker) registerImpls(prog *syntax.Program, guard func(func())) {
 			if len(d.TypeParams) > 0 {
 				errf(d.Pos, "an impl method cannot have type parameters: the impl is for one type")
 			}
-			full := qualifiedMethod(d.Trait, d.Name)
+			full := c.qualifiedMethod(d.Trait, d.Name)
 			if def.methods[full] == nil {
 				throw(diag.Errorf(d.Pos, "'%s' is not a method of trait '%s'", d.Name, d.Trait).
 					Note("trait '%s' declares %s", d.Trait, methodList(def)))
@@ -436,7 +444,7 @@ func (c *checker) addDefaults(prog *syntax.Program) map[*syntax.FnDecl]bool {
 			blocks[d.For.TPos()] = b
 			order = append(order, b)
 		}
-		b.has[qualifiedMethod(d.Trait, d.Name)] = true
+		b.has[c.qualifiedMethod(d.Trait, d.Name)] = true
 	}
 	// An impl block may hold only associated types (assoc.go).
 	for _, ab := range prog.AssocBinds {
@@ -671,7 +679,7 @@ func (c *checker) implSpecs(prog *syntax.Program, guard func(func())) {
 			continue
 		}
 		guard(func() {
-			full := qualifiedMethod(d.Trait, strings.TrimSuffix(d.Name, "["+syntax.TypeString(ty)+"]"))
+			full := c.qualifiedMethod(d.Trait, strings.TrimSuffix(d.Name, "["+syntax.TypeString(ty)+"]"))
 			t := c.traits[d.Trait].methods[full]
 			inst := c.inst(t, map[string]syntax.TypeExpr{selfParam: ty})
 			inst.Name = full
@@ -791,6 +799,21 @@ func (c *checker) checkTypeBounds(name string, params []syntax.StaticParam, args
 			throw(err)
 		}
 	}
+}
+
+// callTargetsOf are the declarations a call may run: callTargets of its
+// name, or of every candidate of a shared method name not yet picked.
+func (c *checker) callTargetsOf(x *syntax.CallE) []string {
+	ns := calleeNames(x)
+	if len(ns) == 1 {
+		return c.callTargets(ns[0])
+	}
+	var out []string
+	for _, n := range ns {
+		out = append(out, c.callTargets(n)...)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // callTargets are the declarations a call of name may run: the impls of

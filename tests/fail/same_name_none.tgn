@@ -1,0 +1,20 @@
+// expect: no 'get' for type 'int'
+type p {
+  x: int,
+}
+
+type q {
+  x: int,
+}
+
+impl p {
+  fn get(v: &p) -> int = v.x
+}
+
+impl q {
+  fn get(v: &q) -> int = v.x
+}
+
+fn main() {
+  println(get(5));
+}

@@ -20,6 +20,9 @@ import (
 type Info struct {
 	mu sync.Mutex
 	at map[diag.Pos][]*Entry
+	// picks: the calls of a method name several owners share, with the
+	// declaration each one runs (overload.go).
+	picks []Pick
 	// Warnings are the diagnostics that do not fail the check (CheckWarn).
 	Warnings []*diag.Error
 }
@@ -33,6 +36,35 @@ type Entry struct {
 	Decl    string   // the declaration (an instance name like "f[int]" for generics)
 	Binding bool     // bound here, rather than used
 	Ghost   bool     // a 'ghost let': exists only in proofs
+}
+
+// Pick is a call of a shared method name and the method it runs.
+type Pick struct {
+	Call     diag.Pos // the call (for x.f(), where x starts)
+	Name     string   // f as written
+	Decl     diag.Pos // the method's declaration
+	Spelling string   // its name in the merged program ("p.get")
+}
+
+// Picks lists the calls of shared method names the check resolved.
+func (in *Info) Picks() []Pick {
+	if in == nil {
+		return nil
+	}
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	return append([]Pick(nil), in.picks...)
+}
+
+func (in *Info) addPick(p Pick) {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	for _, q := range in.picks {
+		if q.Call == p.Call && q.Name == p.Name {
+			return
+		}
+	}
+	in.picks = append(in.picks, p)
 }
 
 // String renders the entry as Tygin-like text: "x: int(n + 1)".

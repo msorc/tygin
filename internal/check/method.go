@@ -73,6 +73,49 @@ func typeParamNames(d *syntax.FnDecl, traits map[string]bool) map[string]diag.Po
 	return out
 }
 
+// byBound picks, for a call of a method several traits share whose
+// first argument is a parameter of a bounded type parameter T, the
+// method of T's bound: every instance then calls that one, as the check
+// at the archetype did, even at a type that implements several of them.
+func byBound(e *syntax.CallE, paramTP map[string]string, bounds map[string][]string) {
+	if len(e.Overloads) == 0 || e.Field != nil || len(e.Args) == 0 {
+		return
+	}
+	v, ok := e.Args[0].(*syntax.VarE)
+	if !ok || paramTP[v.Name] == "" {
+		return
+	}
+	var fits []string
+	for _, n := range e.Overloads {
+		for _, b := range bounds[paramTP[v.Name]] {
+			if n == b+"."+bareMethod(n) {
+				fits = append(fits, n)
+			}
+		}
+	}
+	if len(fits) == 1 {
+		e.Name, e.Overloads = fits[0], nil
+	}
+}
+
+// typeParamBounds lists the trait bounds of d's type parameters (Self:
+// the trait of a trait method or of an impl's).
+func typeParamBounds(d *syntax.FnDecl, traits map[string]bool) map[string][]string {
+	out := map[string][]string{}
+	for _, sps := range [][]syntax.StaticParam{d.TypeParams, d.StaticParams, d.ImplParams} {
+		for _, sp := range sps {
+			if traits[sp.Sort] {
+				out[sp.Name] = append(out[sp.Name], sp.Sort)
+			}
+			out[sp.Name] = append(out[sp.Name], sp.Bounds...)
+		}
+	}
+	if d.Trait != "" {
+		out[selfParam] = append(out[selfParam], d.Trait)
+	}
+	return out
+}
+
 // desugarMethods rewrites the method calls of every function, clause
 // and invariant of prog (see above). It returns the record fields of
 // function type and the errors of the static-method sugar.
@@ -87,7 +130,9 @@ func desugarMethods(prog *syntax.Program) (map[string]string, []*diag.Error) {
 		}
 	}
 	var errs []*diag.Error
-	var tps map[string]diag.Pos // of the declaration being rewritten
+	var tps map[string]diag.Pos    // of the declaration being rewritten
+	var bounds map[string][]string // of its type parameters, for shared method names
+	var paramTP map[string]string  // its parameters whose type is a type parameter
 	var rewrite func(x syntax.Expr)
 	rewrite = func(x syntax.Expr) {
 		if cl, ok := x.(*syntax.ClosureE); ok { // walkExpr skips its clauses
@@ -96,11 +141,33 @@ func desugarMethods(prog *syntax.Program) (map[string]string, []*diag.Error) {
 			}
 		}
 		e, ok := x.(*syntax.CallE)
-		if !ok || e.Field == nil || e.Method == "" {
+		if !ok {
+			return
+		}
+		defer byBound(e, paramTP, bounds)
+		if e.Field == nil || e.Method == "" {
 			return
 		}
 		if v, ok := e.Field.X.(*syntax.VarE); ok {
 			if _, isTP := tps[v.Name]; isTP {
+				if len(e.Overloads) > 0 {
+					// A method several traits share: the one of T's bound.
+					var fits []string
+					for _, n := range e.Overloads {
+						for _, b := range bounds[v.Name] {
+							if n == b+"."+bareMethod(n) {
+								fits = append(fits, n)
+							}
+						}
+					}
+					if len(fits) != 1 {
+						errs = append(errs, diag.Errorf(e.Pos, "cannot tell which '%s' '%s.%s(...)' calls", e.Method, v.Name, e.Method).
+							Note("'%s' is a method of several traits (%s); call it through the trait: Trait.%s[Self = %s](...)", e.Method, overloadOwners(e.Overloads), e.Method, v.Name))
+						return
+					}
+					e.Overloads = nil
+					e.Method = fits[0]
+				}
 				if !methods[e.Method] {
 					errs = append(errs, diag.Errorf(e.Pos, "'%s.%s(...)' calls a trait method on the type '%s', but '%s' is not a method of a trait", v.Name, e.Method, v.Name, e.Method).
 						Note("'%s' is a type parameter here, so '%s.f(...)' is the static call 'f[Self = %s](...)' of a trait method 'f'", v.Name, v.Name, v.Name))
@@ -126,6 +193,17 @@ func desugarMethods(prog *syntax.Program) (map[string]string, []*diag.Error) {
 	}
 	for _, d := range withTraitMethods(prog) {
 		tps = typeParamNames(d, traits)
+		bounds = typeParamBounds(d, traits)
+		paramTP = map[string]string{}
+		for _, p := range d.Params {
+			t := p.Ty
+			if r, ok := t.(*syntax.TRef); ok {
+				t = r.Inner
+			}
+			if n, ok := t.(*syntax.TNamed); ok && len(bounds[n.Name]) > 0 {
+				paramTP[p.Name] = n.Name
+			}
+		}
 		if len(tps) > 0 {
 			syntax.Binders(d, func(name string, pos diag.Pos) {
 				if at, ok := tps[name]; ok && at != pos {

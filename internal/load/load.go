@@ -146,14 +146,15 @@ type File struct {
 	// files also declare (set only for files imported without 'as').
 	Hidden string
 
-	mod     *pkg.Resolved       // the package of a cached or replaced file (Sub: this file)
-	plain   bool                // imported without 'as' somewhere
-	viaPos  diag.Pos            // the import that first set plain or Prefix
-	decls   map[string]declInfo // top-level names as written
-	clash   map[string]bool     // groups (see declInfo) named with Hidden
-	exports map[string][]*File  // the pub names importers see, with the files declaring them
-	uses    []*File             // the files it imports
-	imports []fileImport        // the same, with how each is imported
+	mod     *pkg.Resolved          // the package of a cached or replaced file (Sub: this file)
+	plain   bool                   // imported without 'as' somewhere
+	viaPos  diag.Pos               // the import that first set plain or Prefix
+	decls   map[string]declInfo    // top-level names as written
+	meths   map[string][]*methDecl // methods (of 'impl T' blocks and traits) by name as written
+	clash   map[string]bool        // groups (see declInfo) named with Hidden
+	exports map[string][]*File     // the pub names importers see, with the files declaring them
+	uses    []*File                // the files it imports
+	imports []fileImport           // the same, with how each is imported
 }
 
 // fileImport is one import of a file.
@@ -170,11 +171,31 @@ type declInfo struct {
 	group string // the enum or trait a variant or method belongs to; else the name
 	konst bool
 	typ   bool // a type, enum, extern type or trait
+	plain bool // declared other than as a method
+	// over: the name is a method that several owners declare in the
+	// program (only methods of f have it): each is spelled
+	// "Owner.name" (methDecl.spell), and a use picks among those it sees.
+	over bool
+}
+
+// methDecl is one method a file declares: a function of 'impl T { }'
+// or a trait's method.
+type methDecl struct {
+	file       *File
+	owner      string // the type or trait, as the file writes it
+	trait      bool
+	pub        bool
+	pos        diag.Pos
+	spell      string // its name in the merged program
+	ownerSpell string
 }
 
 // Name is the name a top-level declaration of f written n has in the
 // merged program.
 func (f *File) Name(n string) string {
+	if d := f.decls[n]; d.over {
+		return f.meths[n][0].spell
+	}
 	switch {
 	case f.Prefix != "":
 		return f.Prefix + "." + n

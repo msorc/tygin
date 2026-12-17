@@ -296,7 +296,7 @@ func (c *checker) iterTrait(t Ty) string {
 			continue
 		}
 		def := c.traits[name]
-		if def.methods[qualifiedMethod(name, "left")] == nil || def.methods[qualifiedMethod(name, "next")] == nil {
+		if def.methods[c.qualifiedMethod(name, "left")] == nil || def.methods[c.qualifiedMethod(name, "next")] == nil {
 			continue
 		}
 		if ok, _ := c.satisfiesTrait(ta, name); ok {
@@ -334,7 +334,7 @@ func (fs *fstate) forIter(s *syntax.ForS, tr string) {
 		}
 	}
 	call := func(m string) *syntax.CallE {
-		return &syntax.CallE{Node: syntax.Node{Pos: pos}, Name: qualifiedMethod(tr, m), Args: []syntax.Expr{syntax.CloneExpr(s.Iter)}}
+		return &syntax.CallE{Node: syntax.Node{Pos: pos}, Name: fs.c.qualifiedMethod(tr, m), Args: []syntax.Expr{syntax.CloneExpr(s.Iter)}}
 	}
 	at := s.ElemPos
 	some := &syntax.MatchArm{Pos: at, Variant: "Some", Binds: []string{s.Elem}, BindPos: []diag.Pos{at}, Body: body}

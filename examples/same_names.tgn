@@ -1,0 +1,85 @@
+// Methods that share a name: functions of different 'impl T' blocks,
+// and methods of different traits, may have the same name. A call picks
+// the one for the type of its first argument; 'Owner.name(...)' names
+// one directly.
+
+type square requires 0 <= side && side <= 1000 {
+  side: int,
+}
+
+type rect requires 0 <= w && w <= 1000 && 0 <= h && h <= 1000 {
+  w: int,
+  h: int,
+}
+
+impl square {
+  fn square_new(s: int) -> square
+    requires 0 <= s && s <= 1000
+  = square { side: s }
+  fn area(q: &square) -> int = q.side * q.side
+  fn describe(q: &square) -> int = q.side
+}
+
+impl rect {
+  fn rect_new(w: int, h: int) -> rect
+    requires 0 <= w && w <= 1000 && 0 <= h && h <= 1000
+  = rect { w: w, h: h }
+  fn area(r: &rect) -> int = r.w * r.h
+  fn describe(r: &rect) -> int = r.w + r.h
+}
+
+// Two traits with a method 'size'.
+trait Weight {
+  fn size(x: &Self) -> int
+}
+
+trait Length {
+  fn size(x: &Self) -> int
+}
+
+enum box {
+  Small,
+  Large,
+}
+
+impl Weight for box {
+  fn size(b: &box) -> int = match b {
+    Small => 1,
+    Large => 10,
+  }
+}
+
+impl Weight for bool {
+  fn size(b: bool) -> int = if b { 1 } else { 0 }
+}
+
+impl Length for int {
+  fn size(n: int) -> int = 64
+}
+
+impl Length for box {
+  fn size(b: &box) -> int = 3
+}
+
+// In a bounded generic the bound picks the trait.
+fn twice[T: Weight](x: &T) -> int {
+  let s = size(x);
+  if s < 1000000 && s > -1000000 { 2 * s } else { 0 }
+}
+
+fn main() {
+  let q = square_new(3);
+  let r = rect_new(2, 5);
+  println(q.area());          // square's area: 9
+  println(area(r));           // rect's area: 10
+  println(rect.describe(r));  // named by its type: 7
+  println(describe(q));       // 3
+  free(q);
+  free(r);
+  println(size(64));     // only Length is for int: 64
+  println(true.size());  // only Weight is for bool: 1
+  let b = Large;
+  println(Weight.size(b));  // box has both: name the trait, 10
+  println(Length.size(b));  // 3
+  println(twice(b));        // 20
+}

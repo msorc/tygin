@@ -290,6 +290,12 @@ error: 'buf' would leak if this '?' returns early
 | `'?' would return an error of type low, but 'f' returns errors of type high` | Declare `convert fn low_to_high(e: low) -> high = ...` (then `?` applies it), or convert with `match` first |
 | `'b.on(...)' is ambiguous: 'on' is a function, and a field of 'button' that holds a function value` | Call the function as `on(b, ..)`, or the field through `let g = b.on; g(..)`, or rename one |
 | `unknown function 'f' in the method call '.f(...)'` | `x.f(a)` is `f(x, a)`: declare `f`, fix the name, read a plain field without `(...)`, or call a qualified import's function as `m.f(x)` |
+| `no 'get' for type 'int'` | `get` is a method of several types or traits, none for this argument: pass a value of one of them, or call another function |
+| `'size' is a method of both 'A' and 'B' for type 'int'` | The argument's type implements both traits: name one, `A.size(x)` |
+| `cannot tell which 'get' to call from the type of 'f(...)'` | Bind the argument with a type first (`let x: T = ...;`), or name the method, `T.get(x)` |
+| `'get' names several methods here: 'p.get', 'q.get'` | A shared method name must be called; to pass one as a function value, wrap the call in a closure |
+| `'get' is a method of 'p', and this file also declares 'get' outside it` | Only methods may share a name: rename the function |
+| `the type 'p' has no method 'put'` | `p.put(..)` names a method of `p`'s `impl` block or trait: fix the name |
 | `'?' needs option[T] here, since 'first' returns option[int], but this is maybe[int]` | `try_get` gives a `maybe`: `match` it |
 | `'?' cannot be used in a loop's condition, invariant or measure` (also `assert`, `requires`, lemmas, `ghost let`) | `?` returns at run time; it can only stand in a statement of the body |
 

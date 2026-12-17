@@ -409,7 +409,7 @@ func (c *checker) rowWritesIn(e syntax.Expr, out map[string]bool) {
 			if (x.Name == "replace" || x.Name == "try_set") && len(x.Args) > 0 {
 				mark(x.Args[0])
 			}
-			w := c.writeSets[baseName(x.Name)]
+			w := callWrites(c.writeSets, x, baseName)
 			for j, a := range x.Args {
 				if j < len(w) && w[j] {
 					mark(a)

@@ -1262,10 +1262,46 @@ name that is both such a field and a function is an error, since a
 silent choice would change meaning when a record gains a field. A
 syntactic rule (rather than the receiver's type) is what lets the
 rewrite run before type checking, and the language server, which
-resolves names without types, applies the same rule. There is no lookup
-by receiver type (`v.push(x)` finding `vec_push`): without overloading
-or namespaces per type, a short name could not say which collection it
-means, and the full names keep calls greppable.
+resolves names without types, applies the same rule. Names are not
+derived from the receiver (`v.push(x)` finding `vec_push`): the library's
+full names keep calls greppable.
+
+### Methods that share a name
+
+Functions of different `impl T { }` blocks and methods of different
+traits may share a name: `area` for every shape, `size` in two
+unrelated traits. The loader spells each such method `Owner.name` (the
+owner's own spelling: `p.get`, `m.A.size`, `hid.p.get`) and every other
+name as before, so C names and messages of programs without shared
+names do not change. A call of the bare name gets the spellings of
+those the file sees (`CallE.Overloads`), and the checker picks, at the
+call, the one whose receiver fits the first argument's type: a
+function of `impl T` for a `T`, a trait's method when the type
+implements the trait. `Owner.name(args)` names one; the loader rewrites
+it before renaming, while it still knows which names are types.
+
+The pick needs the argument's type before the argument is checked,
+since the callee decides whether it is moved, borrowed or copied. So it
+is read off the expression without side effects (`receiverType`): a
+local's type, a field or element of one, a literal, a constructor, the
+declared result of a call. Anything else is an error asking for a
+`let` or an explicit owner, never a guess. In a bounded generic, a
+parameter of type `T` picks by `T`'s bound once, syntactically, so
+every instance runs what the archetype check proved, even at a type
+that implements both traits.
+
+Passes that run before types (the call graph and its termination
+groups, write sets, field writes) take every candidate of an unpicked
+call: a call counts as reaching, and writing what, any of them writes.
+That is the rule trait methods already followed for their impls; it is
+sound and only loses precision where a name is shared.
+
+A plain function, a type or a constant cannot share a name with
+methods: a call `f(x)` would then mean a function or a method depending
+on `x`, and every non-method use (a function value, an `operator`
+line) needs one meaning. Whether a name is shared is decided for the
+whole program, so adding a method to one file can change another
+file's spellings (never its meaning).
 
 ## Function values
 

@@ -1,0 +1,20 @@
+// expect: 'size' is a method of both 'A' and 'B' for type 'int'
+trait A {
+  fn size(x: &Self) -> int
+}
+
+trait B {
+  fn size(x: &Self) -> int
+}
+
+impl A for int {
+  fn size(x: int) -> int = 1
+}
+
+impl B for int {
+  fn size(x: int) -> int = 2
+}
+
+fn main() {
+  println(size(3));
+}

@@ -80,3 +80,65 @@ func TestMethodReferencesOwnField(t *testing.T) {
 		t.Errorf("field run: got %v, want %v", got, want)
 	}
 }
+
+const sharedNav = `overflow off
+type p { x: int }
+type q { x: int }
+impl p {
+  fn p_new() -> p = p { x: 1 }
+  fn get(v: &p) -> int = v.x
+}
+impl q {
+  fn q_new() -> q = q { x: 2 }
+  fn get(v: &q) -> int = v.x + 1
+}
+fn main() {
+  let a = p_new();
+  let b = q_new();
+  println(a.get() + get(b));
+  free(a);
+  free(b);
+}
+`
+
+// A method name two types share: definition and hover follow the one
+// the check picked for each call.
+func TestSharedMethodNav(t *testing.T) {
+	needZ3(t)
+	dir := t.TempDir()
+	uri := pathToURI(filepath.Join(dir, "main.tgn"))
+	c, _ := startServer(t)
+	c.call("initialize", map[string]any{"capabilities": map[string]any{}})
+	c.open(uri, sharedNav)
+	if ds := c.diagnostics(uri); len(ds) > 0 {
+		t.Fatalf("diagnostics: %v", ds)
+	}
+	for _, tc := range []struct {
+		at   string
+		line float64
+		hov  string
+	}{{"get() +", 5, "fn get(v: &p)"}, {"get(b)", 9, "fn get(v: &q)"}} {
+		def := c.call("textDocument/definition", tdp(uri, at(t, sharedNav, tc.at, 0, 1)))
+		if l := get(def, "range", "start", "line"); l != tc.line {
+			t.Errorf("definition of %s: line %v, want %v", tc.at, l, tc.line)
+		}
+		hov := c.call("textDocument/hover", tdp(uri, at(t, sharedNav, tc.at, 0, 1)))
+		if v, _ := get(hov, "contents", "value").(string); !strings.Contains(v, tc.hov) {
+			t.Errorf("hover of %s: %q", tc.at, v)
+		}
+	}
+}
+
+// A shared method name is not renamed: one name, several declarations.
+func TestSharedMethodRename(t *testing.T) {
+	needZ3(t)
+	dir := t.TempDir()
+	uri := pathToURI(filepath.Join(dir, "main.tgn"))
+	c, _ := startServer(t)
+	c.call("initialize", map[string]any{"capabilities": map[string]any{}})
+	c.open(uri, sharedNav)
+	_, msg := c.callRaw("textDocument/prepareRename", tdp(uri, at(t, sharedNav, "get(b)", 0, 1)))
+	if !strings.Contains(msg, "several types or traits share") {
+		t.Errorf("prepareRename of a shared method: %q", msg)
+	}
+}

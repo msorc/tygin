@@ -696,7 +696,7 @@ func lookup(res *load.Result, name string) *found {
 			case it.Impl != nil && it.Impl.Trait == "": // a trait's impl methods are found through the trait
 				for _, d := range it.Impl.Fns {
 					if d.Name == name {
-						return &found{f, d.Pos, name, format.ImplHead(it.Impl) + " {\n  " + format.Signature(d) + "\n}"}
+						return &found{f, d.Pos, name, format.ImplHead(it.Impl) + " {\n  " + format.Signature(asWritten(d)) + "\n}"}
 					}
 				}
 			case it.Trait != nil:
@@ -705,7 +705,7 @@ func lookup(res *load.Result, name string) *found {
 				}
 				for _, d := range it.Trait.Methods {
 					if d.Name == name {
-						return &found{f, d.Pos, name, "trait " + it.Trait.Name + " {\n  " + format.Signature(d) + "\n}"}
+						return &found{f, d.Pos, name, "trait " + it.Trait.Name + " {\n  " + format.Signature(asWritten(d)) + "\n}"}
 					}
 				}
 			case it.Type != nil && it.Type.Name == name:
@@ -876,7 +876,7 @@ func (s *Server) hover(req request) {
 		text = "```tygin\nimport \"" + t.imp.Path + "\" as " + t.name + "\n```"
 	} else if ty, _, ok := param(res, d.info, t.name, t.at); ok {
 		text = "```tygin\n" + ty + "\n```"
-	} else if f := lookup(res, t.key); f != nil {
+	} else if f := lookup(res, picked(d.info, t)); f != nil {
 		text = "```tygin\n" + f.text + "\n```"
 		if f.file != res.Root {
 			text += "\n\nfrom `" + f.file.Path + "`"
@@ -934,7 +934,7 @@ func (s *Server) definition(req request) {
 			return
 		}
 	}
-	f := lookup(res, t.key)
+	f := lookup(res, picked(d.info, t))
 	if f == nil {
 		s.reply(req.ID, nil)
 		return
@@ -952,6 +952,31 @@ func (s *Server) definition(req request) {
 		short = short[i+1:]
 	}
 	s.reply(req.ID, location{URI: uri, Range: wordRange(f.file.Src, namePos(f.file.Src, f.pos, short))})
+}
+
+// picked is the declaration to look up for t: for a call of a method
+// name several types or traits share, the one the last check picked
+// (the call starts at t, or at the receiver before it on its line: x.f()).
+func picked(info *check.Info, t target) string {
+	best := check.Pick{}
+	for _, p := range info.Picks() {
+		if p.Name == t.name && p.Call.File == t.at.File && p.Call.Line == t.at.Line && p.Call.Col <= t.at.Col && p.Call.Col >= best.Call.Col {
+			best = p
+		}
+	}
+	if best.Spelling != "" {
+		return best.Spelling
+	}
+	return t.key
+}
+
+// asWritten is a method of an impl block or a trait under the name its
+// source gives it: without a qualifier ('p.get', 'm.hash' are 'get',
+// 'hash' there).
+func asWritten(d *syntax.FnDecl) *syntax.FnDecl {
+	c := *d
+	c.Name = d.Name[strings.LastIndexByte(d.Name, '.')+1:]
+	return &c
 }
 
 // namePos finds name at or after the declaration's first token.

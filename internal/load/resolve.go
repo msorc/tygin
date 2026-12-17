@@ -32,12 +32,16 @@ import (
 // the declaration it sees, and a name the file cannot see is an error
 // that says where the name is declared.
 func (l *loader) resolve() *diag.Error {
-	declared := map[string][]*File{} // name -> files declaring it
+	declared := map[string][]*File{} // name -> files declaring it, for messages
+	counted := map[string]int{}      // method name -> its declarations in the program
 	fnFields := map[string]bool{}    // fields of function type, in any file
 	for _, f := range l.res.Files {
-		f.decls = fileDecls(f.Prog)
+		f.decls, f.meths = fileDecls(f)
 		for n := range f.decls {
 			declared[n] = append(declared[n], f)
+		}
+		for n, ms := range f.meths {
+			counted[n] += len(ms)
 		}
 		for _, td := range f.Prog.Types {
 			for _, fd := range td.Fields {
@@ -45,6 +49,22 @@ func (l *loader) resolve() *diag.Error {
 					fnFields[fd.Name] = true
 				}
 			}
+		}
+	}
+	// A method name several owners declare: each is spelled Owner.name.
+	for _, f := range l.res.Files {
+		for _, n := range sortedMeths(f.meths) {
+			if counted[n] < 2 {
+				continue
+			}
+			d := f.decls[n]
+			if d.plain {
+				m := f.meths[n][0]
+				return diag.Errorf(m.pos, "'%s' is a method of '%s', and this file also declares '%s' outside it", n, m.owner, n).
+					Note("other types and traits have a method '%s' too, so a call picks one by its first argument; a function or other name '%s' cannot join them: rename one", n, n)
+			}
+			d.over = true
+			f.decls[n] = d
 		}
 	}
 	// Exports, in dependency order: a file's pub import is done before it.
@@ -66,13 +86,23 @@ func (l *loader) resolve() *diag.Error {
 			}
 		}
 	}
-	// Spellings: clashing groups of files imported without 'as'.
+	// Spellings: clashing groups of files imported without 'as'. Shared
+	// method names are told apart by their owners instead.
 	for _, f := range l.res.Files {
 		if f == l.res.Root || f.Prefix != "" {
 			continue
 		}
 		for n, d := range f.decls {
-			if len(declared[n]) > 1 {
+			if d.over {
+				continue
+			}
+			others := 0
+			for _, g := range declared[n] {
+				if !g.decls[n].over {
+					others++
+				}
+			}
+			if others > 1 {
 				if f.clash == nil {
 					f.clash = map[string]bool{}
 				}
@@ -84,30 +114,46 @@ func (l *loader) resolve() *diag.Error {
 		}
 	}
 	for _, f := range l.res.Files {
+		for _, n := range sortedMeths(f.meths) {
+			for _, m := range f.meths[n] {
+				m.ownerSpell = m.owner
+				if m.trait {
+					m.ownerSpell = f.Name(m.owner)
+				} else if cs := l.cands(f, m.owner); len(cs) == 1 {
+					m.ownerSpell = cs[0].spell
+				}
+				m.spell = f.Name(n)
+				if f.decls[n].over {
+					m.spell = m.ownerSpell + "." + n
+				}
+			}
+		}
+	}
+	for _, f := range l.res.Files {
 		var err *diag.Error
 		fail := func(e *diag.Error) {
 			if err == nil && e != nil {
 				err = e
 			}
 		}
-		// see resolves a bare name n in f: its spelling, or "" and the
-		// files that make it ambiguous.
-		see := func(n string) (string, []*File) {
-			if f.Declares(n) {
-				return f.Name(n), nil
+		// see resolves a bare name n in f: its spelling, or "" and what
+		// makes it ambiguous.
+		see := func(n string, pos diag.Pos) (string, []cand) {
+			cs := l.cands(f, n)
+			if len(cs) == 1 {
+				return cs[0].spell, nil
 			}
-			var hs []*File
-			for _, im := range f.imports {
-				if im.alias == "" {
-					for _, h := range im.file.exports[n] {
-						hs = addFile(hs, h)
-					}
-				}
+			return "", cs
+		}
+		// many reports a name that stands for several declarations, used
+		// where it must be one.
+		many := func(n string, cs []cand, pos diag.Pos) {
+			if overloaded(cs) {
+				fail(diag.Errorf(pos, "'%s' names several methods here: %s", n, spellings(cs)).
+					Note("a method that several types or traits share is picked by its first argument, so it must be called; write the call, or one of them as '%s(...)'", cs[0].spell))
+				return
 			}
-			if len(hs) == 1 {
-				return hs[0].Name(n), nil
-			}
-			return "", hs
+			fail(ambiguous(n, candFiles(cs), pos))
 		}
 		strict := func(name string, pos diag.Pos) string {
 			if alias, rest, ok := strings.Cut(name, "."); ok {
@@ -117,10 +163,17 @@ func (l *loader) resolve() *diag.Error {
 				}
 				hs := g.exports[rest]
 				switch {
-				case len(hs) == 1:
+				case len(hs) == 1 && !hs[0].decls[rest].over:
 					return hs[0].Name(rest)
-				case len(hs) > 1:
-					fail(ambiguous(rest, hs, pos))
+				case len(hs) >= 1:
+					var cs []cand
+					for _, h := range hs {
+						cs = h.candsOf(rest, cs, true)
+					}
+					if len(cs) == 1 {
+						return cs[0].spell
+					}
+					many(rest, cs, pos)
 				case g.Declares(rest):
 					fail(l.private(g, rest, pos))
 				default:
@@ -129,32 +182,39 @@ func (l *loader) resolve() *diag.Error {
 				}
 				return g.Name(rest)
 			}
-			sp, hs := see(name)
+			if ms := f.meths[name]; f.decls[name].over {
+				for _, m := range ms {
+					if m.pos == pos { // the declaration itself
+						return m.spell
+					}
+				}
+			}
+			sp, cs := see(name, pos)
 			switch {
 			case sp != "":
 				return sp
-			case len(hs) > 1:
-				fail(ambiguous(name, hs, pos))
+			case len(cs) > 1:
+				many(name, cs, pos)
 			default:
 				fail(l.unseen(f, name, declared[name], pos))
 			}
 			return name
 		}
 		soft := func(name string, pos diag.Pos) string {
-			if sp, _ := see(name); sp != "" {
+			if sp, _ := see(name, pos); sp != "" {
 				return sp
 			}
 			return name
 		}
 		method := func(name string, pos diag.Pos) string {
-			sp, hs := see(name)
+			sp, cs := see(name, pos)
 			switch {
 			case sp != "":
 				return sp
 			case fnFields[name]:
 				return "" // no function f here: x.f(args) calls the field
-			case len(hs) > 1:
-				fail(ambiguous(name, hs, pos))
+			case len(cs) > 1:
+				many(name, cs, pos)
 			default:
 				for _, alias := range sortedKeys(f.Aliases) {
 					if f.Aliases[alias].Exports(name) {
@@ -167,6 +227,52 @@ func (l *loader) resolve() *diag.Error {
 			}
 			return name
 		}
+		overloads := func(name string, pos diag.Pos) []string {
+			if counted[name] < 2 {
+				return nil
+			}
+			if cs := l.cands(f, name); len(cs) > 1 && overloaded(cs) {
+				out := make([]string, len(cs))
+				for i, c := range cs {
+					out[i] = c.spell
+				}
+				return out
+			}
+			return nil
+		}
+		qualified := func(owner, name string, pos diag.Pos) (string, bool) {
+			h, on := l.typeOwner(f, owner)
+			if h == nil {
+				return "", false
+			}
+			target := h.Name(on)
+			var found []*methDecl
+			for _, g := range l.res.Files {
+				for _, m := range g.meths[name] {
+					if m.ownerSpell == target {
+						found = append(found, m)
+					}
+				}
+			}
+			if len(found) == 0 {
+				what := "type"
+				if h.decls[on].group == on && isTrait(h, on) {
+					what = "trait"
+				}
+				fail(diag.Errorf(pos, "the %s '%s' has no method '%s'", what, owner, name).
+					Note("'%s.%s(...)' calls the method '%s' of '%s', declared in its 'impl %s { }' block or its trait", owner, name, name, owner, owner))
+				return name, true
+			}
+			m := found[0]
+			if !m.pub && m.file != f {
+				e := diag.Errorf(pos, "'%s.%s' is private to %s", owner, name, m.file.Path)
+				if !m.file.ReadOnly() {
+					e = e.Note("mark it 'pub' at %s to use it from other files", l.where(m.pos))
+				}
+				fail(e)
+			}
+			return m.spell, true
+		}
 		for _, d := range f.Prog.Decls {
 			if d.Pub && f != l.res.Root {
 				fail(l.publicSignature(f, d))
@@ -178,13 +284,16 @@ func (l *loader) resolve() *diag.Error {
 				if im.alias != "" {
 					continue
 				}
-				if h := im.file.ExportedBy(n); h != nil && h != f {
+				if h := im.file.ExportedBy(n); h != nil && h != f && !(d.over && h.decls[n].over) {
 					fail(diag.Errorf(d.pos, "'%s' is also declared in %s, which this file imports", n, h.Path).
 						Note("declared at %s; rename one of them, or import %s with 'as'", l.where(h.decls[n].pos), h.Path))
 				}
 			}
 		}
-		syntax.Rename(f.Prog, strict, soft, method)
+		visible := func(n string) bool {
+			return strings.Contains(n, ".") || len(l.cands(f, n)) > 0
+		}
+		syntax.Rename(f.Prog, syntax.Hooks{Name: strict, Soft: soft, Method: method, Overloads: overloads, Qualified: qualified, Visible: visible})
 		if err != nil {
 			return err
 		}
@@ -192,13 +301,154 @@ func (l *loader) resolve() *diag.Error {
 	return nil
 }
 
-// fileDecls lists the top-level names a file declares. Duplicates inside
-// one file are left to the checker.
-func fileDecls(prog *syntax.Program) map[string]declInfo {
+// cand is one declaration a bare name can stand for in a file.
+type cand struct {
+	file   *File
+	spell  string
+	method bool // a method whose name several owners share
+}
+
+// cands lists what the bare name n stands for in f: its own declaration,
+// else the pub ones of its plain imports. A method name several owners
+// share stands for each such method f sees: its own and the pub ones of
+// its imports.
+func (l *loader) cands(f *File, n string) []cand {
+	var out []cand
+	if d, ok := f.decls[n]; ok {
+		if !d.over {
+			return []cand{{file: f, spell: f.Name(n)}}
+		}
+		out = f.candsOf(n, out, false)
+	}
+	for _, im := range f.imports {
+		if im.alias == "" {
+			for _, h := range im.file.exports[n] {
+				out = h.candsOf(n, out, true)
+			}
+		}
+	}
+	return out
+}
+
+// candsOf adds f's declarations of n to out (only its pub ones, when
+// pubOnly), skipping those already there.
+func (f *File) candsOf(n string, out []cand, pubOnly bool) []cand {
+	add := func(c cand) {
+		for _, o := range out {
+			if o.spell == c.spell {
+				return
+			}
+		}
+		out = append(out, c)
+	}
+	if !f.decls[n].over {
+		add(cand{file: f, spell: f.Name(n)})
+		return out
+	}
+	for _, m := range f.meths[n] {
+		if m.pub || !pubOnly {
+			add(cand{file: f, spell: m.spell, method: true})
+		}
+	}
+	return out
+}
+
+// overloaded tells whether every candidate is a shared method.
+func overloaded(cs []cand) bool {
+	for _, c := range cs {
+		if !c.method {
+			return false
+		}
+	}
+	return len(cs) > 0
+}
+
+func spellings(cs []cand) string {
+	var out []string
+	for _, c := range cs {
+		out = append(out, "'"+c.spell+"'")
+	}
+	return strings.Join(out, ", ")
+}
+
+func candFiles(cs []cand) []*File {
+	var out []*File
+	for _, c := range cs {
+		out = addFile(out, c.file)
+	}
+	if len(out) == 1 {
+		out = append(out, out[0])
+	}
+	return out
+}
+
+// typeOwner finds the type or trait that owner (as f writes it, maybe
+// 'alias.T') names: the file declaring it and its name there.
+func (l *loader) typeOwner(f *File, owner string) (*File, string) {
+	if alias, rest, ok := strings.Cut(owner, "."); ok {
+		if g := f.Aliases[alias]; g != nil {
+			if h := g.ExportedBy(rest); h != nil && h.decls[rest].typ {
+				return h, rest
+			}
+		}
+		return nil, ""
+	}
+	if d, ok := f.decls[owner]; ok {
+		if d.typ {
+			return f, owner
+		}
+		return nil, ""
+	}
+	cs := l.cands(f, owner)
+	if len(cs) == 1 && cs[0].file.decls[owner].typ {
+		return cs[0].file, owner
+	}
+	return nil, ""
+}
+
+func isTrait(f *File, n string) bool {
+	for _, td := range f.Prog.Traits {
+		if td.Name == n {
+			return true
+		}
+	}
+	return false
+}
+
+func sortedMeths(m map[string][]*methDecl) []string {
+	out := make([]string, 0, len(m))
+	for n := range m {
+		out = append(out, n)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// fileDecls lists the top-level names a file declares, and its methods.
+// Duplicates inside one file are left to the checker.
+func fileDecls(f *File) (map[string]declInfo, map[string][]*methDecl) {
+	prog := f.Prog
 	m := map[string]declInfo{}
+	meths := map[string][]*methDecl{}
 	add := func(n string, pub bool, pos diag.Pos, group string, konst bool) {
-		if _, dup := m[n]; !dup {
-			m[n] = declInfo{pub: pub, pos: pos, group: group, konst: konst}
+		if d, dup := m[n]; !dup {
+			m[n] = declInfo{pub: pub, pos: pos, group: group, konst: konst, plain: true}
+		} else if !d.plain {
+			d.plain = true
+			m[n] = d
+		}
+	}
+	method := func(n, owner string, trait, pub bool, pos diag.Pos) {
+		meths[n] = append(meths[n], &methDecl{file: f, owner: owner, trait: trait, pub: pub, pos: pos})
+		group := n
+		if trait {
+			group = owner
+		}
+		if d, dup := m[n]; !dup {
+			m[n] = declInfo{pub: pub, pos: pos, group: group}
+		} else if pub && !d.pub {
+			d.pub = true
+			m[n] = d
 		}
 	}
 	typ := func(n string) {
@@ -230,7 +480,11 @@ func fileDecls(prog *syntax.Program) map[string]declInfo {
 		add(td.Name, td.Pub, td.Pos, td.Name, false)
 	}
 	for _, d := range prog.Decls {
-		if d.For == nil { // impl methods are found through their trait
+		switch {
+		case d.For != nil: // impl methods are found through their trait
+		case d.Owner != "":
+			method(d.Name, d.Owner, false, d.Pub, d.Pos)
+		default:
 			add(d.Name, d.Pub, d.Pos, d.Name, false)
 		}
 	}
@@ -243,10 +497,10 @@ func fileDecls(prog *syntax.Program) map[string]declInfo {
 	for _, td := range prog.Traits {
 		add(td.Name, td.Pub, td.Pos, td.Name, false)
 		for _, d := range td.Methods {
-			add(d.Name, td.Pub, d.Pos, td.Name, false)
+			method(d.Name, td.Name, true, td.Pub, d.Pos)
 		}
 	}
-	return m
+	return m, meths
 }
 
 func addFile(fs []*File, f *File) []*File {
@@ -544,4 +798,21 @@ func (l *loader) publicSignature(f *File, d *syntax.FnDecl) *diag.Error {
 		}
 	}
 	return err
+}
+
+// SharedMethod tells whether n, in f, is a method name that several
+// types or traits of the program share (spelled Owner.n): f declares
+// one, or sees one through its imports.
+func (f *File) SharedMethod(n string) bool {
+	if f.decls[n].over {
+		return true
+	}
+	for _, im := range f.imports {
+		for _, h := range im.file.exports[n] {
+			if h.decls[n].over {
+				return true
+			}
+		}
+	}
+	return false
 }

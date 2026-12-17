@@ -385,7 +385,7 @@ func computeWrites(decls []*syntax.FnDecl, contents bool) map[string][]bool {
 							mark(v.Name) // replace(a, i, v) and try_set(a, i, v) write a
 						}
 					}
-					w := out[x.Name]
+					w := callWrites(out, x, sameName)
 					for j, a := range x.Args {
 						if v := rootVar(a); v != nil && !deep(a) && (x.Field == nil && j < len(w) && w[j] || x.Field != nil || locals[x.Name]) {
 							mark(v.Name)

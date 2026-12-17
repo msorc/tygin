@@ -278,6 +278,10 @@ error: array index may be out of bounds
 | `'?' would return an error of type low, but 'f' returns errors of type high` / `'?' needs result[T, E] here ... but this is option[int]` | Error types (or result vs option) differ | Declare `convert fn low_to_high(e: low) -> high = Wrap(e)`, which `?` applies; or convert first with a `match` |
 | `'b.on(...)' is ambiguous: 'on' is a function, and a field of 'button' that holds a function value` | `x.f(..)` is a field call when a record has a function-typed field `f`, else `f(x, ..)`; both exist | Call `on(b, ..)`, or `let g = b.on; g(..)`, or rename one |
 | `unknown function 'f' in the method call '.f(...)'` | `x.f(a)` means `f(x, a)` and no `f` exists | Fix the name; a plain field is read without `(...)`; a qualified import's function is called `m.f(x)` |
+| `no 'get' for type 'int'` | `get` is shared by several types or traits, none of them this argument's | Pass a value of one of them |
+| `'size' is a method of both 'A' and 'B' for type 'int'` | The type implements both traits | Name one: `A.size(x)` |
+| `cannot tell which 'get' to call from the type of ...` | The argument's type cannot be read without checking it | `let x: T = ...;` first, or `T.get(x)` |
+| `'get' names several methods here` | A shared method name used as a value | Call it, or wrap the call in a closure |
 | `'f' is private to lib/x.tgn` | Only `pub` declarations are visible to importers | Write `pub fn f` in that file (std: use its public API instead) |
 | `'f' is declared in X, which this file does not import` | Imports are not transitive | Add the `import` the note names |
 | `'f' is declared in both A and B` | Two imports export `f` | Import one with `as`, write `m.f` |

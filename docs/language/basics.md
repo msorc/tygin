@@ -156,8 +156,67 @@ Which call `x.f(args)` is depends on the names alone:
 
 Functions of a file imported with `as` are called the usual way,
 `m.f(x)`: `x.f()` does not look inside `m`. Library functions keep
-their full names (`v.vec_push(x)`, not `v.push(x)`): there is no
-overloading, so a short name could not say which collection it means.
+their full names (`v.vec_push(x)`, not `v.push(x)`): a call finds a
+function by its name, never by the receiver's type alone.
+
+### Methods that share a name
+
+Functions of different `impl T { }` blocks may have the same name, and
+so may methods of different [traits](traits.md). A call of such a name,
+`get(x)` or `x.get()`, runs the one whose receiver fits the type of
+its first argument: the function of `impl T` when the argument is a
+`T`, a trait's method when the argument's type implements the trait.
+`T.get(args)` (`Trait.get(args)`, `m.T.get(args)` through an `as`
+import) names one directly; its arguments are written out in full, the
+receiver too.
+
+```tygin
+type square requires 0 <= side && side <= 1000 {
+  side: int,
+}
+
+type rect requires 0 <= w && w <= 1000 && 0 <= h && h <= 1000 {
+  w: int,
+  h: int,
+}
+
+impl square {
+  fn square_new(s: int) -> square
+    requires 0 <= s && s <= 1000
+  = square { side: s }
+  fn area(q: &square) -> int = q.side * q.side
+}
+
+impl rect {
+  fn rect_new(w: int, h: int) -> rect
+    requires 0 <= w && w <= 1000 && 0 <= h && h <= 1000
+  = rect { w: w, h: h }
+  fn area(r: &rect) -> int = r.w * r.h
+}
+
+fn main() {
+  let q = square_new(3);
+  let r = rect_new(2, 5);
+  println(q.area());       // square's: 9
+  println(area(r));        // rect's: 10
+  println(rect.area(r));   // named by its type: 10
+  free(q);
+  free(r);
+}
+```
+
+The type of the first argument is read without checking it: a local, a
+field or element of one, a literal, a record or variant, or a call
+whose declared result type is written out. Otherwise ("cannot tell
+which 'area' to call") bind the argument with `let` first, or name the
+method. When two traits the type implements both fit ("'size' is a
+method of both 'A' and 'B'"), name the trait: `A.size(x)`. In a
+bounded generic, a parameter of type `T` picks the method of `T`'s
+bound. A function or any other name cannot share a name with methods,
+and a name several methods share must be called, not passed as a
+function value. Every method of every file counts: one `impl` with a
+method `next` makes `next` such a name in the whole program, which
+changes nothing for calls whose argument tells them apart.
 
 ## Blocks, `let` and `if`
 
