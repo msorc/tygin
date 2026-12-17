@@ -142,11 +142,56 @@ type File struct {
 	// Aliases are this file's qualified imports, by the name after 'as'.
 	Aliases map[string]*File
 
-	mod    *pkg.Resolved   // the package of a cached or replaced file (Sub: this file)
-	plain  bool            // imported without 'as' somewhere
-	viaPos diag.Pos        // the import that first set plain or Prefix
-	names  map[string]bool // top-level names as written
-	uses   []*File         // the files it imports
+	// Hidden is the prefix of this file's declarations whose names other
+	// files also declare (set only for files imported without 'as').
+	Hidden string
+
+	mod     *pkg.Resolved       // the package of a cached or replaced file (Sub: this file)
+	plain   bool                // imported without 'as' somewhere
+	viaPos  diag.Pos            // the import that first set plain or Prefix
+	decls   map[string]declInfo // top-level names as written
+	clash   map[string]bool     // groups (see declInfo) named with Hidden
+	exports map[string][]*File  // the pub names importers see, with the files declaring them
+	uses    []*File             // the files it imports
+	imports []fileImport        // the same, with how each is imported
+}
+
+// fileImport is one import of a file.
+type fileImport struct {
+	file  *File
+	alias string
+	pub   bool
+}
+
+// declInfo describes one top-level name of a file.
+type declInfo struct {
+	pub   bool
+	pos   diag.Pos
+	group string // the enum or trait a variant or method belongs to; else the name
+	konst bool
+	typ   bool // a type, enum, extern type or trait
+}
+
+// Name is the name a top-level declaration of f written n has in the
+// merged program.
+func (f *File) Name(n string) string {
+	switch {
+	case f.Prefix != "":
+		return f.Prefix + "." + n
+	case f.Hidden != "" && f.clash[f.decls[n].group]:
+		return f.Hidden + "." + n
+	}
+	return n
+}
+
+// Exports tells whether f's top-level name n is visible to files that
+// import f: declared 'pub' in f or in a file f imports with 'pub import'.
+func (f *File) Exports(n string) bool { return len(f.exports[n]) > 0 }
+
+// Declares tells whether f declares the top-level name n.
+func (f *File) Declares(n string) bool {
+	_, ok := f.decls[n]
+	return ok
 }
 
 // ReadOnly tells whether the file is a standard library or cached
@@ -181,10 +226,7 @@ func LoadSource(path, src string, opt Options) (*Result, *diag.Error) {
 	if err := l.visit(root, diag.Pos{}); err != nil {
 		return l.res, err
 	}
-	if err := l.qualify(); err != nil {
-		return l.res, err
-	}
-	if err := l.duplicates(); err != nil {
+	if err := l.resolve(); err != nil {
 		return l.res, err
 	}
 	merged := &syntax.Program{}
@@ -224,26 +266,6 @@ func LoadSource(path, src string, opt Options) (*Result, *diag.Error) {
 	}
 	l.res.Prog = merged
 	return l.res, nil
-}
-
-// constScope gives the constants each file sees: its own and those of
-// the files it imports, directly or not. A library file's 'arr(int, N)'
-// keeps its implicit index N whatever constants its importers declare.
-func (l *loader) constScope() map[string]map[string]bool {
-	scope := map[string]map[string]bool{}
-	for _, f := range l.res.Files { // imported files first
-		m := map[string]bool{}
-		for _, cd := range f.Prog.Consts {
-			m[cd.Name] = true
-		}
-		for _, g := range f.uses {
-			for n := range scope[l.posFile(g)] {
-				m[n] = true
-			}
-		}
-		scope[l.posFile(f)] = m
-	}
-	return scope
 }
 
 // resolveLink resolves the path of a 'link "file.c"' line against the
@@ -429,6 +451,7 @@ func (l *loader) visit(f *File, via diag.Pos) *diag.Error {
 			f.Aliases[im.Alias] = nf
 		}
 		f.uses = append(f.uses, nf)
+		f.imports = append(f.imports, fileImport{file: nf, alias: im.Alias, pub: im.Pub})
 		if done {
 			continue
 		}
@@ -595,99 +618,6 @@ func (l *loader) where(p diag.Pos) string {
 	return fmt.Sprintf("%s:%d:%d", path, p.Line, p.Col)
 }
 
-// topNames lists the top-level names a file declares.
-func topNames(prog *syntax.Program) map[string]bool {
-	m := map[string]bool{}
-	for _, ed := range prog.Enums {
-		m[ed.Name] = true
-		for _, v := range ed.Variants {
-			m[v.Name] = true
-		}
-	}
-	for _, td := range prog.Types {
-		m[td.Name] = true
-	}
-	for _, d := range prog.Decls {
-		if d.For == nil { // impl methods are found through their trait
-			m[d.Name] = true
-		}
-	}
-	for _, xd := range prog.Externs {
-		m[xd.Name] = true
-	}
-	for _, cd := range prog.Consts {
-		m[cd.Name] = true
-	}
-	for _, td := range prog.Traits {
-		m[td.Name] = true
-		for _, d := range td.Methods {
-			m[d.Name] = true
-		}
-	}
-	return m
-}
-
-// qualify renames the declarations of files imported with 'as' and
-// resolves every qualified name 'alias.x' to the imported file's
-// prefix, reporting names the imported file does not declare.
-func (l *loader) qualify() *diag.Error {
-	any := false
-	for _, f := range l.res.Files {
-		f.names = topNames(f.Prog)
-		any = any || f.Prefix != "" || len(f.Aliases) > 0
-	}
-	if !any {
-		return nil
-	}
-	shared := map[string]bool{} // names visible without a prefix
-	for _, f := range l.res.Files {
-		if f.Prefix == "" {
-			for n := range f.names {
-				shared[n] = true
-			}
-		}
-	}
-	for _, f := range l.res.Files {
-		var err *diag.Error
-		syntax.Rename(f.Prog, func(name string, pos diag.Pos) string {
-			if alias, rest, ok := strings.Cut(name, "."); ok {
-				g := f.Aliases[alias]
-				if g == nil {
-					return name // not produced by the parser; left to the checker
-				}
-				if !g.names[rest] && err == nil {
-					err = diag.Errorf(pos, "'%s' is not declared in %s", rest, g.Path).
-						Note("'%s.' refers to the file imported as '%s'%s", alias, alias, suggest(g.names, rest))
-				}
-				return g.Prefix + "." + rest
-			}
-			if f.Prefix != "" && f.names[name] {
-				return f.Prefix + "." + name
-			}
-			if !shared[name] && err == nil {
-				for _, alias := range sortedKeys(f.Aliases) {
-					if g := f.Aliases[alias]; g.names[name] {
-						err = diag.Errorf(pos, "'%s' is declared in %s, which is imported as '%s'", name, g.Path, alias).
-							Note("write '%s.%s'", alias, name)
-						break
-					}
-				}
-			}
-			return name
-		}, func(name string) string {
-			// x.f(args): f may be a method; only the file's own names change.
-			if f.Prefix != "" && f.names[name] {
-				return f.Prefix + "." + name
-			}
-			return name
-		})
-		if err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 func sortedKeys(m map[string]*File) []string {
 	keys := make([]string, 0, len(m))
 	for k := range m {
@@ -729,67 +659,6 @@ func distance(a, b string) int {
 		prev = cur
 	}
 	return prev[len(b)]
-}
-
-type def struct {
-	file *File
-	pos  diag.Pos
-}
-
-// duplicates reports a top-level name declared in two different files.
-// Duplicates inside one file are left to the checker.
-func (l *loader) duplicates() *diag.Error {
-	seen := map[string]def{}
-	for _, f := range l.res.Files {
-		add := func(name string, pos diag.Pos) *diag.Error {
-			if prev, ok := seen[name]; ok && prev.file != f {
-				return diag.Errorf(pos, "'%s' is defined twice", name).
-					Note("first definition at %s:%d:%d", prev.file.Path, prev.pos.Line, prev.pos.Col).
-					Note("files imported without 'as' share their top-level names; rename one, or import with 'as'")
-			}
-			if _, ok := seen[name]; !ok {
-				seen[name] = def{f, pos}
-			}
-			return nil
-		}
-		for _, it := range f.Prog.Items {
-			var err *diag.Error
-			switch {
-			case it.Enum != nil:
-				err = add(it.Enum.Name, it.Enum.Pos)
-				for _, v := range it.Enum.Variants {
-					if err == nil {
-						err = add(v.Name, v.Pos)
-					}
-				}
-			case it.Type != nil:
-				err = add(it.Type.Name, it.Type.Pos)
-			case it.Extern != nil:
-				err = add(it.Extern.Name, it.Extern.Pos)
-			case it.Fn != nil:
-				err = add(it.Fn.Name, it.Fn.Pos)
-			case it.Const != nil:
-				err = add(it.Const.Name, it.Const.Pos)
-			case it.Impl != nil && it.Impl.Trait == "":
-				for _, d := range it.Impl.Fns {
-					if err == nil {
-						err = add(d.Name, d.Pos)
-					}
-				}
-			case it.Trait != nil:
-				err = add(it.Trait.Name, it.Trait.Pos)
-				for _, d := range it.Trait.Methods {
-					if err == nil {
-						err = add(d.Name, d.Pos)
-					}
-				}
-			}
-			if err != nil {
-				return err
-			}
-		}
-	}
-	return nil
 }
 
 // File returns the file that positions with the given File field

@@ -2,7 +2,7 @@
 // file can also call max and min from ints.
 import "ints"
 
-fn sum(a: &arr(int, n)) -> int
+pub fn sum(a: &arr(int, n)) -> int
   requires n <= 1000000 && (forall k :: 0 <= k && k < n ==> -1000000 <= a[k] && a[k] <= 1000000)
 {
   var i = 0;
@@ -18,7 +18,7 @@ fn sum(a: &arr(int, n)) -> int
 }
 
 // The largest element: at least the first one.
-fn max_of(a: &arr(int, n)) -> (m: int) requires n > 0 ensures m >= a[0] {
+pub fn max_of(a: &arr(int, n)) -> (m: int) requires n > 0 ensures m >= a[0] {
   var m = a[0];
   var i = 1;
   while i < n invariant 1 <= i && i <= n && m >= a[0] decreases n - i {
@@ -29,7 +29,7 @@ fn max_of(a: &arr(int, n)) -> (m: int) requires n > 0 ensures m >= a[0] {
 }
 
 // How many elements are above t: never more than there are.
-fn count_above(a: &arr(int, n), t: int) -> (k: nat) ensures k <= n {
+pub fn count_above(a: &arr(int, n), t: int) -> (k: nat) ensures k <= n {
   var i = 0;
   var k = 0;
   while i < n invariant 0 <= i && i <= n && 0 <= k && k <= i decreases n - i {

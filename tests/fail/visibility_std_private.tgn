@@ -1,0 +1,7 @@
+// expect: 'hashmap_private' is private to std/hashmap.tgn
+// The hash map's invariant guard is not part of its API.
+import "std/hashmap"
+
+fn main() {
+  assert hashmap_private();
+}

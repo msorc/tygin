@@ -1,0 +1,5 @@
+// One import for apps/shapes.tgn: 'pub import' passes on the pub names
+// of area.tgn and perimeter.tgn to the files that import this one.
+
+pub import "area"
+pub import "perimeter"

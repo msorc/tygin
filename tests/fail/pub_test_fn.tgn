@@ -1,0 +1,4 @@
+// expect: a test or bench fn takes no 'pub'
+pub test fn one() { expect(true); }
+
+fn main() { }

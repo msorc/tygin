@@ -1,5 +1,6 @@
 // expect: does not satisfy 'Iter[Item = A.Item]' required by 'iter_chain' for 'B': its 'Item' is text, not int
 import "std/iter"
+import "std/vec"
 fn main() {
   var v = vec_empty[T = text]();
   v = vec_push(v, text_of("a"));

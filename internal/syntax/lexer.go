@@ -48,6 +48,7 @@ var keywords = map[string]bool{
 	"str": true, "float": true, "type": true, "impl": true, "enum": true, "match": true, "where": true,
 	"var": true, "while": true, "invariant": true, "forall": true, "exists": true, "spec": true, "spawn": true,
 	"import": true, "break": true, "continue": true, "select": true, "for": true, "extern": true,
+	"pub": true,
 }
 
 var puncts = []string{

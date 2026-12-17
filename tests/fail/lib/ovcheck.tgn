@@ -1,1 +1,1 @@
-fn cube(x: int) -> int = x * x * x
+pub fn cube(x: int) -> int = x * x * x

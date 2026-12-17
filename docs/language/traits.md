@@ -683,6 +683,7 @@ arguments: no input, clocks, random numbers, files, sockets, channels,
 (`0.0 == -0.0`); see [Collections](collections.md#hashmap-hash-maps):
 
 ```tygin
+import "std/hash"
 import "std/hashmap"
 
 enum Fruit { Apple, Pear, Plum }
@@ -829,9 +830,11 @@ function value or spawned; call it from a function of your own.
 
 ## With imports
 
-Traits and their methods are top-level names, so they are shared by
-plain imports and qualified by `import ... as m`: write `m.Hash` in
-bounds and impls and call `m.hash(x)`. Inside `impl m.Hash for T`, the
+Traits and their methods are top-level names: a `pub trait` is visible,
+methods included, in the files that import its file, unqualified with a
+plain import and qualified by `import ... as m`: write `m.Hash` in
+bounds and impls and call `m.hash(x)`. An impl takes no `pub`: it holds
+wherever the trait and the type are visible. Inside `impl m.Hash for T`, the
 methods keep their short names (`fn hash(...)`). Impls in any imported
 file are found, whichever file the trait is in. A trait object of a
 qualified trait is `dyn m.Shape`, packed with `dyn m.Shape(x)`.

@@ -1,0 +1,12 @@
+// Part of the visibility tests: a library with a private helper that
+// imports another library.
+import "vis_base"
+
+// The double of x plus one, from the base library's one().
+pub fn api(x: int) -> int
+  requires 0 <= x && x <= 100
+= helper(x) + one()
+
+fn helper(x: int) -> int
+  requires 0 <= x && x <= 100
+= 2 * x

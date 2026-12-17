@@ -299,7 +299,7 @@ func suggestions(ws *workspace, d *document, toks []syntax.Token, at int, name s
 			for n := range ws.roots[0].decl[an.f] {
 				cands[n] = true
 			}
-			for n := range ws.roots[0].plain {
+			for _, n := range an.f.Visible() {
 				cands[n] = true
 			}
 		}

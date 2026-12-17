@@ -489,6 +489,18 @@ See [Parallel loops](language/parallel.md).
 | `a parallel loop may only compute, but it calls 'f', which ...` | Move printing, I/O, clocks, random numbers and calls of function values out of the loop; end an `extern fn` that is pure and thread-safe with `parallel` |
 | `a parallel loop cannot own this array: the invariant of 't' speaks of the contents of 'r.xs'` | Fill a plain array in parallel and build the record from it |
 
+### Files and imports ([page](tooling.md#files-and-imports))
+
+| Message | Fix |
+|---|---|
+| `'f' is private to lib/x.tgn` | Only `pub` declarations cross a file: write `pub fn f` in `lib/x.tgn` (`visibility_private.tgn`) |
+| `'f' is declared in lib/y.tgn, which this file does not import` | Imports are not transitive: add the import the note names (`visibility_transitive.tgn`) |
+| `'f' is declared in both lib/a.tgn and lib/b.tgn` | Two imported files make `f` visible: import one with `as` and write `m.f` (`visibility_ambiguous.tgn`) |
+| `'f' is also declared in lib/x.tgn, which this file imports` | Rename one, or import `lib/x` with `as` (`import_duplicate.tgn`) |
+| `the pub fn 'f' names the private type 't' in its signature` | Mark the type `pub`, or keep the function private (`visibility_private_type.tgn`) |
+| `an impl takes no 'pub'` / `a trait's methods take no 'pub'` | Impls and trait methods are visible with their trait and type; write `pub` before each fn of `impl T { .. }` (`pub_impl.tgn`) |
+| `'pub import' takes no 'as'` | A re-export is unqualified; import with `as` without `pub` (`pub_import_as.tgn`) |
+
 ## Runtime messages
 
 A verified program has no runtime checks, but a few things can still stop

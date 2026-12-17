@@ -49,8 +49,8 @@ func project(t *testing.T, main string) string {
 	t.Setenv("TYGIN_PKG", cache)
 	s := src{"example.com/u/lib": {"v1.0.0": {
 		"tygin.pkg":      "package example.com/u/lib\nversion 1.0.0\n",
-		"ints.tgn":       "overflow check\nimport \"util/half\"\nfn twice(x: int) -> int = x + x\n",
-		"util/half.tgn":  "fn half(x: int) -> int = x / 2\n",
+		"ints.tgn":       "overflow check\nimport \"util/half\"\npub fn twice(x: int) -> int = x + x\n",
+		"util/half.tgn":  "pub fn half(x: int) -> int = x / 2\n",
 		"bad/escape.tgn": "import \"../../outside\"\nfn e() -> int = 1\n",
 		"glue.c":         "int glue(void) { return 1; }\n",
 		"linked.tgn":     "link \"glue.c\"\nfn l() -> int = 1\n",
@@ -67,7 +67,7 @@ func project(t *testing.T, main string) string {
 
 func TestPackageImport(t *testing.T) {
 	app := project(t, "import \"example.com/u/lib/ints\" as ints\nimport \"example.com/u/lib/linked\"\nimport \"example.com/me/app/sub/own\"\nfn main() { println(ints.twice(own())); }\n")
-	put(t, filepath.Join(app, "sub", "own.tgn"), "fn own() -> int = 3\n")
+	put(t, filepath.Join(app, "sub", "own.tgn"), "pub fn own() -> int = 3\n")
 	res, err := load.Load(filepath.Join(app, "main.tgn"), load.Options{})
 	if err != nil {
 		t.Fatal(res.Render(err, false))

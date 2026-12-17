@@ -84,7 +84,7 @@ const (
 var completionKeywords = []string{
 	"fn", "lemma", "axiom", "spec", "let", "var", "if", "else", "match", "while", "for", "in", "parallel", "owns", "reduce",
 	"invariant", "decreases", "requires", "ensures", "writes", "assert", "assume", "ghost", "checked", "trusted", "test", "bench", "convert", "forall", "exists", "opaque", "reveal", "by", "defer", "errdefer",
-	"type", "enum", "impl", "trait", "const", "operator", "Self", "where", "import", "spawn", "true", "false", "extern", "link", "drop",
+	"type", "enum", "impl", "trait", "const", "operator", "Self", "where", "import", "pub", "spawn", "true", "false", "extern", "link", "drop",
 	"int", "bool", "nat", "u8", "u16", "u32", "i8", "i16", "i32", "u64", "i128", "str", "float", "f32", "real", "unit", "arr", "seq", "text", "file", "conn", "listener", "udp", "process",
 }
 
@@ -185,7 +185,9 @@ func complete(res *load.Result, d *document, pos lspPos) []completionItem {
 		before := l[q : start-1]
 		if res != nil && res.Root != nil {
 			if g := res.Root.Aliases[before]; g != nil {
-				declItems(g, add)
+				for _, h := range g.ExportFiles() {
+					declItems(h, add, g.Exports)
+				}
 				return items
 			}
 		}
@@ -205,9 +207,13 @@ func complete(res *load.Result, d *document, pos lspPos) []completionItem {
 		for _, b := range localsBefore(res, d, at) {
 			add(b.name, kindVariable, b.ty)
 		}
-		for _, f := range res.Files {
-			if f.Prefix == "" && f.Prog != nil {
-				declItems(f, add)
+		if res.Root != nil && res.Root.Prog != nil {
+			// the file's own names and the pub ones of its plain imports
+			declItems(res.Root, add, nil)
+			for _, g := range res.Root.PlainImports() {
+				for _, h := range g.ExportFiles() {
+					declItems(h, add, g.Exports)
+				}
 			}
 		}
 		if res.Root != nil {
@@ -230,14 +236,14 @@ func complete(res *load.Result, d *document, pos lspPos) []completionItem {
 	return items
 }
 
-// declItems adds the top-level declarations of f. Names of a qualified
-// file are offered without their prefix (the user has typed 'm.').
-func declItems(f *load.File, add func(string, int, string)) {
-	short := func(n string) string {
-		if f.Prefix != "" {
-			return strings.TrimPrefix(n, f.Prefix+".")
+// declItems adds the top-level declarations of f (those keep accepts,
+// when keep is not nil), without the prefix the loader gave them.
+func declItems(f *load.File, add0 func(string, int, string), keep func(string) bool) {
+	short := f.Written
+	add := func(n string, kind int, detail string) {
+		if keep == nil || keep(n) {
+			add0(n, kind, detail)
 		}
-		return n
 	}
 	for _, it := range f.Prog.Items {
 		switch {

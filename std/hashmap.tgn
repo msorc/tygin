@@ -70,15 +70,15 @@ spec fn hashmap_before(h: int, j: int, s: int, c: int) -> bool =
 // dom(m)[k := true]), so a program reasons about keys without looking at
 // the table. It is uninterpreted; the axiom below defines it, and only
 // this file calls the axiom.
-spec fn hashmap_dom(keys: arr(int), n: int) -> arr(bool)
+pub spec fn hashmap_dom(keys: arr(int), n: int) -> arr(bool)
 
 // hashmap_at(m.keys, m.vals, n)[k] is the value of the key k (when k is
 // a key). It is generic: at a V without static values the clauses that
 // use it are dropped.
-spec fn hashmap_at[V: type](keys: arr(int), vals: arr(V), n: int) -> arr(V)
+pub spec fn hashmap_at[V: type](keys: arr(int), vals: arr(V), n: int) -> arr(V)
 
 // hashmap_in: k is a key of the map.
-spec fn hashmap_in(keys: arr(int), n: int, k: int) -> bool =
+pub spec fn hashmap_in(keys: arr(int), n: int, k: int) -> bool =
   hashmap_dom(keys, n)[k]
 
 axiom hashmap_dom_def(keys: arr(int), n: int)
@@ -151,7 +151,7 @@ spec fn hashmap_private() -> bool
 axiom hashmap_private_def()
   ensures hashmap_private()
 
-type hashmap[K: Hash + Eq, V: type](n, c)
+pub type hashmap[K: Hash + Eq, V: type](n, c)
   requires 0 <= n && n < c && c <= 1099511627776
   requires hashmap_private() ==> hashmap_table_ok(hs, pos, slots, n, c)
   requires hashmap_private() ==> (forall i :: 0 <= i && i < n ==> hs[i] == hash[Self = K](keys[i]))
@@ -167,7 +167,7 @@ type hashmap[K: Hash + Eq, V: type](n, c)
 
 impl hashmap {
   // hashmap_empty makes an empty map: hashmap_empty[K = text, V = int]().
-  fn hashmap_empty[K: Hash + Eq, V: type]() -> (r: hashmap[K, V](0, 8))
+  pub fn hashmap_empty[K: Hash + Eq, V: type]() -> (r: hashmap[K, V](0, 8))
     ensures forall x :: !hashmap_dom(r.keys, 0)[x]
   {
     let hv = arr_empty[T = int](8);
@@ -184,7 +184,7 @@ impl hashmap {
   // hashmap_insert sets the value of k, adding the entry if k is new (k
   // is moved in; if the map has k already, the new k and the old value
   // are dropped). The other entries stay, and no other entry appears.
-  fn hashmap_insert[K: Hash + Eq, V: type](m: hashmap[K, V](n, c), k: K, v: V) -> (r: hashmap[K, V](p, q))
+  pub fn hashmap_insert[K: Hash + Eq, V: type](m: hashmap[K, V](n, c), k: K, v: V) -> (r: hashmap[K, V](p, q))
     ensures n <= p && p <= n + 1
     ensures (p == n) == hashmap_dom(m.keys, n)[k]
     ensures hashmap_dom(r.keys, p) == hashmap_dom(m.keys, n)[k := true]
@@ -202,7 +202,7 @@ impl hashmap {
   // hashmap_put moves v in as the value of k and gives back the value k
   // had (None if k is new). It works for every value type: records and
   // texts are moved in here and out by hashmap_take.
-  fn hashmap_put[K: Hash + Eq, V: type](m: hashmap[K, V](n, c), k: K, v: V) -> (o: option[V], r: hashmap[K, V](p, q))
+  pub fn hashmap_put[K: Hash + Eq, V: type](m: hashmap[K, V](n, c), k: K, v: V) -> (o: option[V], r: hashmap[K, V](p, q))
     ensures n <= p && p <= n + 1
     ensures (p == n) == hashmap_dom(m.keys, n)[k]
     ensures (o != None) == (p == n)
@@ -237,7 +237,7 @@ impl hashmap {
 
   // hashmap_add adds the new key k with v as entry n (growing the table
   // first if it would get half full).
-  fn hashmap_add[K: Hash + Eq, V: type](m: hashmap[K, V](n, c), k: K, v: V) -> (r: hashmap[K, V](n + 1, q))
+  pub fn hashmap_add[K: Hash + Eq, V: type](m: hashmap[K, V](n, c), k: K, v: V) -> (r: hashmap[K, V](n + 1, q))
     requires forall e :: 0 <= e && e < n ==> m.keys[e] != k
     ensures r.keys[n] == k
     ensures same_value(r.vals[n], v)
@@ -258,7 +258,7 @@ impl hashmap {
 
   // hashmap_remove drops the entry of k, if there is one (its key and its
   // value). The other entries stay.
-  fn hashmap_remove[K: Hash + Eq, V: type](m: hashmap[K, V](n, c), k: &K) -> (r: hashmap[K, V](p, c))
+  pub fn hashmap_remove[K: Hash + Eq, V: type](m: hashmap[K, V](n, c), k: &K) -> (r: hashmap[K, V](p, c))
     ensures p == n || p == n - 1
     ensures (p == n - 1) == hashmap_dom(m.keys, n)[k]
     ensures hashmap_dom(r.keys, p) == hashmap_dom(m.keys, n)[k := false]
@@ -273,7 +273,7 @@ impl hashmap {
 
   // hashmap_take moves the value of k out and drops its entry (None and
   // the same map if k has none). It works for every value type.
-  fn hashmap_take[K: Hash + Eq, V: type](m: hashmap[K, V](n, c), k: &K) -> (o: option[V], r: hashmap[K, V](p, c))
+  pub fn hashmap_take[K: Hash + Eq, V: type](m: hashmap[K, V](n, c), k: &K) -> (o: option[V], r: hashmap[K, V](p, c))
     ensures p == n || p == n - 1
     ensures (p == n - 1) == hashmap_dom(m.keys, n)[k]
     ensures (o != None) == (p == n - 1)
@@ -291,7 +291,7 @@ impl hashmap {
   // hashmap_take_entry moves the key and the value of k's entry out and
   // drops the entry (None, None and the same map if k has none): the
   // owned key comes back, which matters for texts and records.
-  fn hashmap_take_entry[K: Hash + Eq, V: type](m: hashmap[K, V](n, c), k: &K) -> (key: option[K], o: option[V], r: hashmap[K, V](p, c))
+  pub fn hashmap_take_entry[K: Hash + Eq, V: type](m: hashmap[K, V](n, c), k: &K) -> (key: option[K], o: option[V], r: hashmap[K, V](p, c))
     ensures p == n || p == n - 1
     ensures (p == n - 1) == hashmap_dom(m.keys, n)[k]
     ensures (key != None) == (p == n - 1)
@@ -322,7 +322,7 @@ impl hashmap {
 
   // hashmap_remove_entry moves entry e out: its slot becomes a removed
   // mark, and the last entry moves into its place.
-  fn hashmap_remove_entry[K: Hash + Eq, V: type](m: hashmap[K, V](n, c), e: int) -> (key: K, val: V, r: hashmap[K, V](n - 1, c))
+  pub fn hashmap_remove_entry[K: Hash + Eq, V: type](m: hashmap[K, V](n, c), e: int) -> (key: K, val: V, r: hashmap[K, V](n - 1, c))
     requires 0 <= e && e < n
     ensures key == m.keys[e]
     ensures same_value(val, m.vals[e])
@@ -468,7 +468,7 @@ fn hashmap_unlink(hv: arr(int, n), ps: arr(int, n), sl: &arr(int, c), e: int) ->
 
 // hashmap_new makes an empty map, its types given by a key k0 and a value
 // v0 (both dropped): hashmap_new(0, 0) is a hashmap[int, int].
-fn hashmap_new[K: Hash + Eq, V: type](k0: K, v0: V) -> (r: hashmap[K, V](0, 8))
+pub fn hashmap_new[K: Hash + Eq, V: type](k0: K, v0: V) -> (r: hashmap[K, V](0, 8))
   ensures forall x :: !hashmap_dom(r.keys, 0)[x]
 {
   free(k0);
@@ -477,7 +477,7 @@ fn hashmap_new[K: Hash + Eq, V: type](k0: K, v0: V) -> (r: hashmap[K, V](0, 8))
 }
 
 // hashmap_find is the entry of k, or -1 when k is not a key.
-fn hashmap_find[K: Hash + Eq, V: type](m: &hashmap[K, V](n, c), k: &K) -> (r: int)
+pub fn hashmap_find[K: Hash + Eq, V: type](m: &hashmap[K, V](n, c), k: &K) -> (r: int)
   ensures -1 <= r && r < n
   ensures r >= 0 ==> m.keys[r] == k
   ensures r < 0 ==> (forall e :: 0 <= e && e < n ==> m.keys[e] != k)
@@ -513,7 +513,7 @@ fn hashmap_find[K: Hash + Eq, V: type](m: &hashmap[K, V](n, c), k: &K) -> (r: in
 // (m.vals[i].price), borrowed (f(m.vals[i])) or written (m.vals[i].price
 // = 5) in place, or swapped with replace(m.vals, i, v); its key is
 // m.keys[i].
-fn hashmap_index[K: Hash + Eq, V: type](m: &hashmap[K, V](n, c), k: &K) -> (i: int)
+pub fn hashmap_index[K: Hash + Eq, V: type](m: &hashmap[K, V](n, c), k: &K) -> (i: int)
   ensures -1 <= i && i < n
   ensures (i >= 0) == hashmap_dom(m.keys, n)[k]
   ensures i >= 0 ==> m.keys[i] == k
@@ -524,7 +524,7 @@ fn hashmap_index[K: Hash + Eq, V: type](m: &hashmap[K, V](n, c), k: &K) -> (i: i
 
 // hashmap_get gives the value of k, or None. For values that arrays
 // track (above) o.value (the value inside Some) is k's value.
-fn hashmap_get[K: Hash + Eq, V: Copy](m: &hashmap[K, V](n, c), k: &K) -> (o: option[V])
+pub fn hashmap_get[K: Hash + Eq, V: Copy](m: &hashmap[K, V](n, c), k: &K) -> (o: option[V])
   ensures (o != None) == hashmap_dom(m.keys, n)[k]
   ensures hashmap_dom(m.keys, n)[k] ==> same_value(o.value, hashmap_at(m.keys, m.vals, n)[k])
 {
@@ -536,7 +536,7 @@ fn hashmap_get[K: Hash + Eq, V: Copy](m: &hashmap[K, V](n, c), k: &K) -> (o: opt
 }
 
 // hashmap_get_or gives the value of k, or d.
-fn hashmap_get_or[K: Hash + Eq, V: Copy](m: &hashmap[K, V](n, c), k: &K, d: V) -> (r: V)
+pub fn hashmap_get_or[K: Hash + Eq, V: Copy](m: &hashmap[K, V](n, c), k: &K, d: V) -> (r: V)
   ensures hashmap_dom(m.keys, n)[k] ==> same_value(r, hashmap_at(m.keys, m.vals, n)[k])
   ensures !hashmap_dom(m.keys, n)[k] ==> same_value(r, d)
 {
@@ -548,7 +548,7 @@ fn hashmap_get_or[K: Hash + Eq, V: Copy](m: &hashmap[K, V](n, c), k: &K, d: V) -
 }
 
 // hashmap_has tells whether k has an entry.
-fn hashmap_has[K: Hash + Eq, V: type](m: &hashmap[K, V](n, c), k: &K) -> (r: bool)
+pub fn hashmap_has[K: Hash + Eq, V: type](m: &hashmap[K, V](n, c), k: &K) -> (r: bool)
   ensures r == hashmap_dom(m.keys, n)[k]
 {
   hashmap_dom_def(m.keys, n);
@@ -556,14 +556,14 @@ fn hashmap_has[K: Hash + Eq, V: type](m: &hashmap[K, V](n, c), k: &K) -> (r: boo
 }
 
 // hashmap_size is the number of entries.
-fn hashmap_size[K: Hash + Eq, V: type](m: &hashmap[K, V](n, c)) -> int(n) =
+pub fn hashmap_size[K: Hash + Eq, V: type](m: &hashmap[K, V](n, c)) -> int(n) =
   len(m.keys)
 
 // hashmap_key and hashmap_val read entry i (0 <= i < hashmap_size(m)),
 // to walk a map: for i in 0..hashmap_size(m) { .. hashmap_val(m, i) .. }
 // (in no particular order). With keys or values that are not Copy
 // (texts, records) read m.keys[i] and m.vals[i] in place.
-fn hashmap_key[K: Hash + Eq + Copy, V: type](m: &hashmap[K, V](n, c), i: int) -> (r: K)
+pub fn hashmap_key[K: Hash + Eq + Copy, V: type](m: &hashmap[K, V](n, c), i: int) -> (r: K)
   requires 0 <= i && i < n
   ensures r == m.keys[i]
   ensures hashmap_dom(m.keys, n)[r]
@@ -572,7 +572,7 @@ fn hashmap_key[K: Hash + Eq + Copy, V: type](m: &hashmap[K, V](n, c), i: int) ->
   m.keys[i]
 }
 
-fn hashmap_val[K: Hash + Eq, V: Copy](m: &hashmap[K, V](n, c), i: int) -> (r: V)
+pub fn hashmap_val[K: Hash + Eq, V: Copy](m: &hashmap[K, V](n, c), i: int) -> (r: V)
   requires 0 <= i && i < n
   ensures same_value(r, m.vals[i])
   ensures same_value(hashmap_at(m.keys, m.vals, n)[m.keys[i]], r)

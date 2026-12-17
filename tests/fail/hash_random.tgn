@@ -1,6 +1,7 @@
 // expect: this Hash impl may not be deterministic: it calls 'random_int'
 // Equal keys must hash alike: a hash computed from random numbers is rejected.
 import "std/hashmap"
+import "std/hash"
 
 enum Color { Red, Green, Blue }
 

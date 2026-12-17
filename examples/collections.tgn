@@ -9,6 +9,8 @@ import "std/vec"
 import "std/set"
 import "std/deque"
 import "std/hashmap"
+import "std/hash"
+import "std/map"
 
 enum Fruit { Apple, Pear, Plum }
 

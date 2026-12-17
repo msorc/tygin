@@ -34,7 +34,7 @@ import "time"
 import "files" as files
 
 // off_ok: a UTC offset in seconds that a zone may hold (+-18 hours).
-spec fn off_ok(o: int) -> bool = -64800 <= o && o <= 64800
+pub spec fn off_ok(o: int) -> bool = -64800 <= o && o <= 64800
 
 // tsorted: strictly increasing transition times.
 spec fn tsorted(a: arr(int), k: int) -> bool =
@@ -75,11 +75,11 @@ spec fn foot_ok(f: arr(int)) -> bool =
 
 // tz_time_ok: the Unix times a zone answers for (a margin of a day and
 // more from the ends of the date range keeps the local date in 1..9999).
-spec fn tz_time_ok(t: int) -> bool = -62135500000 <= t && t < 253402200000
+pub spec fn tz_time_ok(t: int) -> bool = -62135500000 <= t && t < 253402200000
 
-enum tz_error { NoFile, BadName, TooBig, BadData }
+pub enum tz_error { NoFile, BadName, TooBig, BadData }
 
-type zone(k)
+pub type zone(k)
   requires k >= 0 && tsorted(times, k) && offs_ok(offs, k) && abbs_ok(abbs, k) && foot_ok(foot)
 {
   times: arr(int, k),
@@ -96,7 +96,7 @@ impl zone {
 }
 
 // tz_count: the number of transitions the zone lists.
-fn tz_count(z: &zone(k)) -> int(k) = k
+pub fn tz_count(z: &zone(k)) -> int(k) = k
 
 // tz_index: how many transitions are at or before t.
 fn tz_index(z: &zone(k), t: int) -> (r: int)
@@ -180,7 +180,7 @@ fn tz_rules(f: &arr(int, 18), t: int) -> (r: int)
 
 // tz_offset: the zone's UTC offset in seconds (east is positive) at the
 // Unix time t, within +-18 hours.
-fn tz_offset(z: &zone(k), t: int) -> (r: int)
+pub fn tz_offset(z: &zone(k), t: int) -> (r: int)
   requires tz_time_ok(t)
   ensures off_ok(r)
 {
@@ -214,7 +214,7 @@ fn tz_abbr_text(x: int) -> text
 
 // tz_abbrev: the abbreviation ("CET", "CEST", "+0530") in use at the Unix
 // time t, a new text (free it).
-fn tz_abbrev(z: &zone(k), t: int) -> text
+pub fn tz_abbrev(z: &zone(k), t: int) -> text
   requires tz_time_ok(t)
 {
   let i = tz_index(z, t);
@@ -231,7 +231,7 @@ fn tz_abbrev(z: &zone(k), t: int) -> text
 }
 
 // date_in_zone: the wall-clock date in the zone at the Unix time t.
-fn date_in_zone(z: &zone(k), t: int) -> date(y, mo, d, h, mi, s)
+pub fn date_in_zone(z: &zone(k), t: int) -> date(y, mo, d, h, mi, s)
   requires tz_time_ok(t)
   ensures off_ok(unix_of(y, mo, d, h, mi, s) - t)
 {
@@ -243,13 +243,13 @@ fn date_in_zone(z: &zone(k), t: int) -> date(y, mo, d, h, mi, s)
 // tz_local_ok: the wall-clock seconds (the date as if it were UTC) that
 // instant_in_zone answers for: a margin of +-18 hours inside tz_time_ok,
 // so every instant it considers is one the zone answers for.
-spec fn tz_local_ok(l: int) -> bool = -62135435200 <= l && l < 253402135200
+pub spec fn tz_local_ok(l: int) -> bool = -62135435200 <= l && l < 253402135200
 
 // What a wall-clock time was: Unique(t) one instant; Ambiguous(first,
 // second) two (the clocks went back, so the time showed twice); Skipped
 // (before, after) none (the clocks jumped forward over it): before is the
 // last instant before the gap, after the first one after it.
-enum tz_local {
+pub enum tz_local {
   Unique(t: int),
   Ambiguous(first: int, second: int),
   Skipped(before: int, after: int),
@@ -318,7 +318,7 @@ fn tz_event(z: &zone(k), l: int, tt: int, st: &arr(int, 6))
 // change in it (listed transitions and the footer's rules). A zone file
 // with several changes in one day may show more than two instants; the two
 // earliest are reported.
-fn tz_resolve(z: &zone(k), l: int) -> tz_local
+pub fn tz_resolve(z: &zone(k), l: int) -> tz_local
   requires tz_local_ok(l)
 {
   let st = arr_new(6, 0);
@@ -353,7 +353,7 @@ fn tz_resolve(z: &zone(k), l: int) -> tz_local
 // wall-clock date x. The last case of tz_resolve (no instant and no gap)
 // cannot happen for a zone whose offsets are as listed; it answers with the
 // offset at the start of the window.
-fn instant_in_zone(z: &zone(k), x: &date(y, mo, d, h, mi, s)) -> tz_local
+pub fn instant_in_zone(z: &zone(k), x: &date(y, mo, d, h, mi, s)) -> tz_local
   requires tz_local_ok(unix_of(y, mo, d, h, mi, s))
 {
   tz_resolve(z, date_unix(x))
@@ -878,7 +878,7 @@ fn tz_block(t: &text(n), h: int, w: int, v2: bool) -> result[zone, tz_error]
 
 // tz_parse reads a zone from the bytes of a TZif file (versions 1 to 4;
 // the 64-bit data of version 2 and later when there is one).
-fn tz_parse(t: &text(n)) -> result[zone, tz_error] {
+pub fn tz_parse(t: &text(n)) -> result[zone, tz_error] {
   if n > 16777216 {
     Err(TooBig)
   } else if n < 44 || !tz_magic(t, 0) {
@@ -900,7 +900,7 @@ fn tz_parse(t: &text(n)) -> result[zone, tz_error] {
 // ---- files ----
 
 // tz_load_file reads a zone from the TZif file at path (up to 4 MiB).
-fn tz_load_file(path: &text(n)) -> result[zone, tz_error] {
+pub fn tz_load_file(path: &text(n)) -> result[zone, tz_error] {
   match files.read_file(path, 4194304) {
     Ok(b) => {
       let z = tz_parse(b);
@@ -934,7 +934,7 @@ fn tz_name_ok(name: &text(n)) -> bool {
 
 // tz_load reads the zone called name ("Europe/Berlin") from the tz
 // database: the directory $TZDIR, else /usr/share/zoneinfo.
-fn tz_load(name: &text(n)) -> result[zone, tz_error] {
+pub fn tz_load(name: &text(n)) -> result[zone, tz_error] {
   if !tz_name_ok(name) {
     Err(BadName)
   } else {

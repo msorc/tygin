@@ -1,0 +1,19 @@
+// Perimeters, for apps/shapes.tgn. This file's 'square' (the perimeter
+// of a square) is private too: it does not clash with area.tgn's.
+
+// The perimeter of a w by h rectangle.
+pub fn rect_perimeter(w: int, h: int) -> (r: int)
+  requires 0 <= w && w <= 1000 && 0 <= h && h <= 1000
+  ensures r == 2 * (w + h)
+= 2 * (w + h)
+
+// The perimeter of a square with sides s.
+pub fn square_perimeter(s: int) -> (r: int)
+  requires 0 <= s && s <= 1000
+  ensures r == 4 * s
+= square(s)
+
+fn square(s: int) -> (r: int)
+  requires 0 <= s && s <= 1000
+  ensures r == 4 * s
+= 4 * s

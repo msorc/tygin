@@ -818,6 +818,7 @@ fn main() {
 
 ```tygin
 overflow off
+import "std/hash"
 import "std/hashmap"
 
 enum Color { Red, Green, Blue }

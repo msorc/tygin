@@ -13,12 +13,19 @@ import "github.com/msorc/tygin/internal/diag"
 // The loader uses it to qualify the declarations of a file imported
 // with 'import "path" as alias'.
 //
+// soft, when not nil, renames a name used as a value inside a type
+// ('arr(int, N)'): there an unbound name is an implicit index, not a
+// reference, so soft must not report it. When nil, f is used.
+//
 // method, when not nil, renames the name f of each x.f(args)
 // (CallE.Method): it may be a method call f(x, args) or a call through
-// a field, which the checker decides, so it gets its own function (one
-// that reports nothing).
-func Rename(prog *Program, f func(name string, pos diag.Pos) string, method func(name string) string) {
-	r := &renamer{f: f, method: method}
+// a field, which the checker decides, so it gets its own function. It
+// returns "" to make the call one through a field.
+func Rename(prog *Program, f, soft func(name string, pos diag.Pos) string, method func(name string, pos diag.Pos) string) {
+	if soft == nil {
+		soft = f
+	}
+	r := &renamer{f: f, soft: soft, method: method}
 	for _, ed := range prog.Enums {
 		r.locals, r.tparams = staticNames(ed.Params), staticNames(ed.TypeParams)
 		ed.Name = f(ed.Name, ed.Pos)
@@ -104,7 +111,7 @@ func Rename(prog *Program, f func(name string, pos diag.Pos) string, method func
 // before the types inside them.
 func VisitTypes(d *FnDecl, visit func(TypeExpr)) {
 	same := func(n string, _ diag.Pos) string { return n }
-	r := &renamer{f: same, method: func(n string) string { return n }, visit: visit}
+	r := &renamer{f: same, soft: same, method: same, visit: visit}
 	name, trait, owner := d.Name, d.Trait, d.Owner
 	r.decl(d)
 	d.Name, d.Trait, d.Owner = name, trait, owner
@@ -162,7 +169,9 @@ func (r *renamer) bounds(sps []StaticParam) {
 
 type renamer struct {
 	f       func(string, diag.Pos) string
-	method  func(string) string
+	soft    func(string, diag.Pos) string // f for values inside types
+	method  func(string, diag.Pos) string
+	inType  int             // > 0 inside a type
 	visit   func(TypeExpr)  // set by VisitTypes: called on every type
 	locals  map[string]bool // values: parameters, lets, bindings, indices
 	tparams map[string]bool // type parameters
@@ -335,6 +344,9 @@ func (r *renamer) value(n string, pos diag.Pos) string {
 	if r.locals[n] {
 		return n
 	}
+	if r.inType > 0 {
+		return r.soft(n, pos)
+	}
 	return r.f(n, pos)
 }
 
@@ -382,7 +394,7 @@ func (r *renamer) expr(e Expr) {
 				x.Name = r.value(x.Name, x.Pos) // a local function value shadows a function
 			}
 			if x.Method != "" && r.method != nil && !r.locals[x.Method] {
-				x.Method = r.method(x.Method)
+				x.Method = r.method(x.Method, x.Pos)
 			}
 			r.sargs(x.StaticArgs)
 		case *ClosureE:
@@ -427,6 +439,8 @@ func (r *renamer) ty(t TypeExpr) TypeExpr {
 	if r.visit != nil && t != nil {
 		r.visit(t)
 	}
+	r.inType++
+	defer func() { r.inType-- }()
 	switch t := t.(type) {
 	case *TInt:
 		r.expr(t.Idx)
@@ -485,8 +499,11 @@ func (r *renamer) ty(t TypeExpr) TypeExpr {
 			}
 		}
 		r.locals["result"] = true
+		depth := r.inType
+		r.inType = 0 // a clause names values, not indices
 		r.exprs(t.Requires)
 		r.exprs(t.Ensures)
+		r.inType = depth
 		r.locals = saved
 	}
 	return t

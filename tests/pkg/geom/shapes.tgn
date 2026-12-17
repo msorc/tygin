@@ -1,18 +1,18 @@
 // Rectangles of bounded sides, for the package test.
 import "util/clamp"
 
-type rect(w, h) requires 0 <= w && w <= 1000000 && 0 <= h && h <= 1000000 {
+pub type rect(w, h) requires 0 <= w && w <= 1000000 && 0 <= h && h <= 1000000 {
   w: int(w),
   h: int(h),
 }
 
 impl rect {
-  fn rect_new(w: nat, h: nat) -> rect(w, h)
+  pub fn rect_new(w: nat, h: nat) -> rect(w, h)
     requires w <= 1000000 && h <= 1000000
   = rect { w: w, h: h }
 }
 
-fn area(r: &rect(w, h)) -> int(w * h) = r.w * r.h
+pub fn area(r: &rect(w, h)) -> int(w * h) = r.w * r.h
 
-fn side(x: int) -> (r: int) ensures 0 <= r && r <= 1000000 =
+pub fn side(x: int) -> (r: int) ensures 0 <= r && r <= 1000000 =
   clamp(x, 0, 1000000)

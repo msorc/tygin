@@ -34,7 +34,7 @@ func TestPackageNavigation(t *testing.T) {
 	mf := filepath.Join(dir, "app", pkg.ManifestName)
 	os.MkdirAll(filepath.Dir(mf), 0o755)
 	os.WriteFile(mf, []byte("package example.com/me/app\n"), 0o644)
-	src := oneVersion{"ints.tgn": "fn twice(x: int) -> int = x + x\n"}
+	src := oneVersion{"ints.tgn": "pub fn twice(x: int) -> int = x + x\n"}
 	if err := pkg.Get(mf, []string{"example.com/u/lib"}, pkg.Env{Cache: cache, Source: src}); err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +50,7 @@ func TestPackageNavigation(t *testing.T) {
 	}
 	cached := filepath.Join(pkg.ModDir(cache, "example.com/u/lib", "v1.0.0"), "ints.tgn")
 	def := c.call("textDocument/definition", tdp(uri, at(t, text, "twice", 0, 1)))
-	if get(def, "uri") != pathToURI(cached) || get(def, "range", "start", "character") != float64(3) {
+	if get(def, "uri") != pathToURI(cached) || get(def, "range", "start", "character") != float64(7) {
 		t.Errorf("definition: %v", def)
 	}
 	def = c.call("textDocument/definition", tdp(uri, at(t, text, "ints.twice", 0, 1)))

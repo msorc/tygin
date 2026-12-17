@@ -23,56 +23,56 @@
 // Names that start with 'pf_' are parts of these functions.
 
 // x is 0, or neither too large nor too small.
-spec fn float_coord(x: float) -> bool =
+pub spec fn float_coord(x: float) -> bool =
   x == 0.0 || 1.0e-45 <= x && x <= 1.0e45 || -1.0e45 <= x && x <= -1.0e-45
 
-fn float_coord_ok(x: float) -> (b: bool)
+pub fn float_coord_ok(x: float) -> (b: bool)
   ensures b == float_coord(x)
 = x == 0.0 || 1.0e-45 <= x && x <= 1.0e45 || -1.0e45 <= x && x <= -1.0e-45
 
 // s is the sign of v: 1, 0 or -1.
-spec fn is_sign(s: int, v: real) -> bool =
+pub spec fn is_sign(s: int, v: real) -> bool =
   s == 1 && v > 0.0 || s == 0 && v == 0.0 || s == -1 && v < 0.0
 
 // ---- the exact values ----
 
 // The determinants, over the reals. As in std/predicates, orient2d takes
 // the points and the others coordinates relative to the last point.
-spec fn orient2d_real(ax: real, ay: real, bx: real, by: real, cx: real, cy: real) -> real =
+pub spec fn orient2d_real(ax: real, ay: real, bx: real, by: real, cx: real, cy: real) -> real =
   (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
 
-opaque spec fn incircle_real(ax: real, ay: real, bx: real, by: real, cx: real, cy: real) -> real =
+pub opaque spec fn incircle_real(ax: real, ay: real, bx: real, by: real, cx: real, cy: real) -> real =
   (ax * ax + ay * ay) * (bx * cy - by * cx)
     + (bx * bx + by * by) * (cx * ay - cy * ax)
     + (cx * cx + cy * cy) * (ax * by - ay * bx)
 
-opaque spec fn orient3d_real(ax: real, ay: real, az: real, bx: real, by: real, bz: real, cx: real, cy: real, cz: real) -> real =
+pub opaque spec fn orient3d_real(ax: real, ay: real, az: real, bx: real, by: real, bz: real, cx: real, cy: real, cz: real) -> real =
   ax * (by * cz - bz * cy) + bx * (cy * az - cz * ay) + cx * (ay * bz - az * by)
 
-opaque spec fn insphere_real(ax: real, ay: real, az: real, bx: real, by: real, bz: real, cx: real, cy: real, cz: real, dx: real, dy: real, dz: real) -> real =
+pub opaque spec fn insphere_real(ax: real, ay: real, az: real, bx: real, by: real, bz: real, cx: real, cy: real, cz: real, dx: real, dy: real, dz: real) -> real =
   (dx * dx + dy * dy + dz * dz) * orient3d_real(ax, ay, az, bx, by, bz, cx, cy, cz)
     - (cx * cx + cy * cy + cz * cz) * orient3d_real(dx, dy, dz, ax, ay, az, bx, by, bz)
     + (bx * bx + by * by + bz * bz) * orient3d_real(cx, cy, cz, dx, dy, dz, ax, ay, az)
     - (ax * ax + ay * ay + az * az) * orient3d_real(bx, by, bz, cx, cy, cz, dx, dy, dz)
 
 // The same for floats, by their points.
-spec fn orient2d_exact(ax: float, ay: float, bx: float, by: float, cx: float, cy: float) -> real =
+pub spec fn orient2d_exact(ax: float, ay: float, bx: float, by: float, cx: float, cy: float) -> real =
   orient2d_real(real(ax), real(ay), real(bx), real(by), real(cx), real(cy))
 
-spec fn incircle_exact(ax: float, ay: float, bx: float, by: float, cx: float, cy: float, dx: float, dy: float) -> real =
+pub spec fn incircle_exact(ax: float, ay: float, bx: float, by: float, cx: float, cy: float, dx: float, dy: float) -> real =
   incircle_real(real(ax) - real(dx), real(ay) - real(dy), real(bx) - real(dx), real(by) - real(dy), real(cx) - real(dx), real(cy) - real(dy))
 
-spec fn orient3d_exact(ax: float, ay: float, az: float, bx: float, by: float, bz: float, cx: float, cy: float, cz: float, dx: float, dy: float, dz: float) -> real =
+pub spec fn orient3d_exact(ax: float, ay: float, az: float, bx: float, by: float, bz: float, cx: float, cy: float, cz: float, dx: float, dy: float, dz: float) -> real =
   orient3d_real(real(ax) - real(dx), real(ay) - real(dy), real(az) - real(dz), real(bx) - real(dx), real(by) - real(dy), real(bz) - real(dz), real(cx) - real(dx), real(cy) - real(dy), real(cz) - real(dz))
 
-spec fn insphere_exact(ax: float, ay: float, az: float, bx: float, by: float, bz: float, cx: float, cy: float, cz: float, dx: float, dy: float, dz: float, ex: float, ey: float, ez: float) -> real =
+pub spec fn insphere_exact(ax: float, ay: float, az: float, bx: float, by: float, bz: float, cx: float, cy: float, cz: float, dx: float, dy: float, dz: float, ex: float, ey: float, ez: float) -> real =
   insphere_real(real(ax) - real(ex), real(ay) - real(ey), real(az) - real(ez), real(bx) - real(ex), real(by) - real(ey), real(bz) - real(ez), real(cx) - real(ex), real(cy) - real(ey), real(cz) - real(ez), real(dx) - real(ex), real(dy) - real(ey), real(dz) - real(ez))
 
 // ---- the predicates ----
 
 // 1 when a, b, c turn counterclockwise (c is left of the line from a to
 // b), -1 when they turn clockwise, 0 when they are on one line.
-fn orient2d_sign(ax: float, ay: float, bx: float, by: float, cx: float, cy: float) -> (s: int)
+pub fn orient2d_sign(ax: float, ay: float, bx: float, by: float, cx: float, cy: float) -> (s: int)
   requires float_coord(ax) && float_coord(ay) && float_coord(bx) && float_coord(by)
   requires float_coord(cx) && float_coord(cy)
   ensures is_sign(s, orient2d_exact(ax, ay, bx, by, cx, cy))
@@ -82,7 +82,7 @@ fn orient2d_sign(ax: float, ay: float, bx: float, by: float, cx: float, cy: floa
 }
 
 // p is in the box with corners a and b.
-spec fn in_box_float(ax: float, ay: float, bx: float, by: float, px: float, py: float) -> bool =
+pub spec fn in_box_float(ax: float, ay: float, bx: float, by: float, px: float, py: float) -> bool =
   (ax <= px && px <= bx || bx <= px && px <= ax)
     && (ay <= py && py <= by || by <= py && py <= ay)
 
@@ -91,16 +91,16 @@ fn pf_box(ax: float, ay: float, bx: float, by: float, px: float, py: float) -> (
 = (ax <= px && px <= bx || bx <= px && px <= ax) && (ay <= py && py <= by || by <= py && py <= ay)
 
 // p is on the segment from a to b, ends included.
-spec fn on_segment_float(ax: float, ay: float, bx: float, by: float, px: float, py: float) -> bool =
+pub spec fn on_segment_float(ax: float, ay: float, bx: float, by: float, px: float, py: float) -> bool =
   orient2d_exact(ax, ay, bx, by, px, py) == 0.0
     && in_box_float(ax, ay, bx, by, px, py)
 
-spec fn opposite_real(x: real, y: real) -> bool =
+pub spec fn opposite_real(x: real, y: real) -> bool =
   x < 0.0 && y > 0.0 || x > 0.0 && y < 0.0
 
 // Do the segments a b and c d share a point? Ends count, and so do
 // segments that overlap along one line.
-fn segments_cross_float(ax: float, ay: float, bx: float, by: float, cx: float, cy: float, dx: float, dy: float) -> (r: bool)
+pub fn segments_cross_float(ax: float, ay: float, bx: float, by: float, cx: float, cy: float, dx: float, dy: float) -> (r: bool)
   requires float_coord(ax) && float_coord(ay) && float_coord(bx) && float_coord(by)
   requires float_coord(cx) && float_coord(cy) && float_coord(dx) && float_coord(dy)
   ensures r == (opposite_real(orient2d_exact(ax, ay, bx, by, cx, cy), orient2d_exact(ax, ay, bx, by, dx, dy)) && opposite_real(orient2d_exact(cx, cy, dx, dy, ax, ay), orient2d_exact(cx, cy, dx, dy, bx, by)) || on_segment_float(ax, ay, bx, by, cx, cy) || on_segment_float(ax, ay, bx, by, dx, dy) || on_segment_float(cx, cy, dx, dy, ax, ay) || on_segment_float(cx, cy, dx, dy, bx, by))
@@ -118,7 +118,7 @@ fn segments_cross_float(ax: float, ay: float, bx: float, by: float, cx: float, c
 
 // Is p in the triangle a b c, its edges included? The corners may turn
 // either way. A triangle without area is the segment it covers.
-fn point_in_triangle_float(px: float, py: float, ax: float, ay: float, bx: float, by: float, cx: float, cy: float) -> (r: bool)
+pub fn point_in_triangle_float(px: float, py: float, ax: float, ay: float, bx: float, by: float, cx: float, cy: float) -> (r: bool)
   requires float_coord(px) && float_coord(py) && float_coord(ax) && float_coord(ay)
   requires float_coord(bx) && float_coord(by) && float_coord(cx) && float_coord(cy)
   ensures orient2d_exact(ax, ay, bx, by, cx, cy) > 0.0 ==> r == (orient2d_exact(ax, ay, bx, by, px, py) >= 0.0 && orient2d_exact(bx, by, cx, cy, px, py) >= 0.0 && orient2d_exact(cx, cy, ax, ay, px, py) >= 0.0)
@@ -143,7 +143,7 @@ fn point_in_triangle_float(px: float, py: float, ax: float, ay: float, bx: float
 // Where is d to the circle through a, b, c? 1 inside, -1 outside, 0 on
 // it, when a, b, c turn counterclockwise; the other sign when they turn
 // clockwise.
-fn incircle_sign(ax: float, ay: float, bx: float, by: float, cx: float, cy: float, dx: float, dy: float) -> (s: int)
+pub fn incircle_sign(ax: float, ay: float, bx: float, by: float, cx: float, cy: float, dx: float, dy: float) -> (s: int)
   requires float_coord(ax) && float_coord(ay) && float_coord(bx) && float_coord(by)
   requires float_coord(cx) && float_coord(cy) && float_coord(dx) && float_coord(dy)
   ensures is_sign(s, incircle_exact(ax, ay, bx, by, cx, cy, dx, dy))
@@ -154,7 +154,7 @@ fn incircle_sign(ax: float, ay: float, bx: float, by: float, cx: float, cy: floa
 
 // 1 when d is below the plane through a, b, c, where 'above' is the side
 // from which a, b, c turn counterclockwise; -1 above it, 0 on it.
-fn orient3d_sign(ax: float, ay: float, az: float, bx: float, by: float, bz: float, cx: float, cy: float, cz: float, dx: float, dy: float, dz: float) -> (s: int)
+pub fn orient3d_sign(ax: float, ay: float, az: float, bx: float, by: float, bz: float, cx: float, cy: float, cz: float, dx: float, dy: float, dz: float) -> (s: int)
   requires float_coord(ax) && float_coord(ay) && float_coord(az) && float_coord(bx)
   requires float_coord(by) && float_coord(bz) && float_coord(cx) && float_coord(cy)
   requires float_coord(cz) && float_coord(dx) && float_coord(dy) && float_coord(dz)
@@ -170,7 +170,7 @@ fn orient3d_sign(ax: float, ay: float, az: float, bx: float, by: float, bz: floa
 
 // Where is e to the sphere through a, b, c, d? 1 inside, -1 outside, 0 on
 // it, when orient3d_sign(a, b, c, d) is 1; the other sign when it is -1.
-fn insphere_sign(ax: float, ay: float, az: float, bx: float, by: float, bz: float, cx: float, cy: float, cz: float, dx: float, dy: float, dz: float, ex: float, ey: float, ez: float) -> (s: int)
+pub fn insphere_sign(ax: float, ay: float, az: float, bx: float, by: float, bz: float, cx: float, cy: float, cz: float, dx: float, dy: float, dz: float, ex: float, ey: float, ez: float) -> (s: int)
   requires float_coord(ax) && float_coord(ay) && float_coord(az) && float_coord(bx)
   requires float_coord(by) && float_coord(bz) && float_coord(cx) && float_coord(cy)
   requires float_coord(cz) && float_coord(dx) && float_coord(dy) && float_coord(dz)
@@ -271,7 +271,7 @@ fn pf_decide(d: float, n: float, k: float) -> (s: int)
   if d > e { 1 } else if d < -e { -1 } else { 0 }
 }
 
-fn pf_orient2d(ax: float, ay: float, bx: float, by: float, cx: float, cy: float) -> (s: int)
+pub fn pf_orient2d(ax: float, ay: float, bx: float, by: float, cx: float, cy: float) -> (s: int)
   requires float_coord(ax) && float_coord(ay) && float_coord(bx)
   requires float_coord(by) && float_coord(cx) && float_coord(cy)
   ensures -1 <= s && s <= 1
@@ -389,7 +389,7 @@ fn pf_sum3(t1: float, n1: float, t2: float, n2: float, t3: float, n3: float) -> 
   (s, n)
 }
 
-fn pf_incircle(ax: float, ay: float, bx: float, by: float, cx: float, cy: float, dx: float, dy: float) -> (s: int)
+pub fn pf_incircle(ax: float, ay: float, bx: float, by: float, cx: float, cy: float, dx: float, dy: float) -> (s: int)
   requires float_coord(ax) && float_coord(ay) && float_coord(bx) && float_coord(by)
   requires float_coord(cx) && float_coord(cy) && float_coord(dx) && float_coord(dy)
   ensures -1 <= s && s <= 1
@@ -461,7 +461,7 @@ fn pf_det3(ax: float, ay: float, az: float, bx: float, by: float, bz: float, cx:
   pf_sum3(t1, n1, t2, n2, t3, n3)
 }
 
-fn pf_orient3d(ax: float, ay: float, az: float, bx: float, by: float, bz: float, cx: float, cy: float, cz: float, dx: float, dy: float, dz: float) -> (s: int)
+pub fn pf_orient3d(ax: float, ay: float, az: float, bx: float, by: float, bz: float, cx: float, cy: float, cz: float, dx: float, dy: float, dz: float) -> (s: int)
   requires float_coord(ax) && float_coord(ay) && float_coord(az) && float_coord(bx)
   requires float_coord(by) && float_coord(bz) && float_coord(cx) && float_coord(cy)
   requires float_coord(cz) && float_coord(dx) && float_coord(dy) && float_coord(dz)
@@ -530,7 +530,7 @@ fn pf_lift_det(px: float, py: float, pz: float, ax: float, ay: float, az: float,
   (t, w)
 }
 
-fn pf_insphere(ax: float, ay: float, az: float, bx: float, by: float, bz: float, cx: float, cy: float, cz: float, dx: float, dy: float, dz: float, ex: float, ey: float, ez: float) -> (s: int)
+pub fn pf_insphere(ax: float, ay: float, az: float, bx: float, by: float, bz: float, cx: float, cy: float, cz: float, dx: float, dy: float, dz: float, ex: float, ey: float, ez: float) -> (s: int)
   requires float_coord(ax) && float_coord(ay) && float_coord(az) && float_coord(bx)
   requires float_coord(by) && float_coord(bz) && float_coord(cx) && float_coord(cy)
   requires float_coord(cz) && float_coord(dx) && float_coord(dy) && float_coord(dz)
@@ -646,7 +646,7 @@ fn pf_exact_minor(x1: &arr(float, n1), y1: &arr(float, m1), x2: &arr(float, n2),
   ensures len(r) >= 0
 = pf_add_mul(pf_add_mul(pf_exact_zero(), 1.0, x1, y2), -1.0, x2, y1)
 
-trusted fn pf_orient2d_exact(ax: float, ay: float, bx: float, by: float, cx: float, cy: float) -> (s: int)
+pub trusted fn pf_orient2d_exact(ax: float, ay: float, bx: float, by: float, cx: float, cy: float) -> (s: int)
   requires float_coord(ax) && float_coord(ay) && float_coord(bx) && float_coord(by)
   requires float_coord(cx) && float_coord(cy)
   ensures is_sign(s, orient2d_exact(ax, ay, bx, by, cx, cy))
@@ -680,7 +680,7 @@ fn pf_exact_term(h: arr(float, k), px: &arr(float, n0), py: &arr(float, m0), x1:
   r
 }
 
-trusted fn pf_incircle_exact(ax: float, ay: float, bx: float, by: float, cx: float, cy: float, dx: float, dy: float) -> (s: int)
+pub trusted fn pf_incircle_exact(ax: float, ay: float, bx: float, by: float, cx: float, cy: float, dx: float, dy: float) -> (s: int)
   requires float_coord(ax) && float_coord(ay) && float_coord(bx) && float_coord(by)
   requires float_coord(cx) && float_coord(cy) && float_coord(dx) && float_coord(dy)
   ensures is_sign(s, incircle_exact(ax, ay, bx, by, cx, cy, dx, dy))
@@ -717,7 +717,7 @@ fn pf_exact_det3(x1: &arr(float, nx1), y1: &arr(float, ny1), z1: &arr(float, nz1
   h
 }
 
-trusted fn pf_orient3d_exact(ax: float, ay: float, az: float, bx: float, by: float, bz: float, cx: float, cy: float, cz: float, dx: float, dy: float, dz: float) -> (s: int)
+pub trusted fn pf_orient3d_exact(ax: float, ay: float, az: float, bx: float, by: float, bz: float, cx: float, cy: float, cz: float, dx: float, dy: float, dz: float) -> (s: int)
   requires float_coord(ax) && float_coord(ay) && float_coord(az) && float_coord(bx)
   requires float_coord(by) && float_coord(bz) && float_coord(cx) && float_coord(cy)
   requires float_coord(cz) && float_coord(dx) && float_coord(dy) && float_coord(dz)
@@ -756,7 +756,7 @@ fn pf_exact_lifted(h: arr(float, k), c: float, x: &arr(float, nx), y: &arr(float
   r
 }
 
-trusted fn pf_insphere_exact(ax: float, ay: float, az: float, bx: float, by: float, bz: float, cx: float, cy: float, cz: float, dx: float, dy: float, dz: float, ex: float, ey: float, ez: float) -> (s: int)
+pub trusted fn pf_insphere_exact(ax: float, ay: float, az: float, bx: float, by: float, bz: float, cx: float, cy: float, cz: float, dx: float, dy: float, dz: float, ex: float, ey: float, ez: float) -> (s: int)
   requires float_coord(ax) && float_coord(ay) && float_coord(az) && float_coord(bx)
   requires float_coord(by) && float_coord(bz) && float_coord(cx) && float_coord(cy)
   requires float_coord(cz) && float_coord(dx) && float_coord(dy) && float_coord(dz)

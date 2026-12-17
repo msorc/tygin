@@ -22,28 +22,28 @@
 // (2^40 nanometres are 1.1 km; 2^29 micrometres are 537 m.) Test input
 // with coord_ok(x, INCIRCLE_MAX), whose result proves the bound.
 
-const ORIENT2D_MAX = 1 << 61
-const ORIENT3D_MAX = 1 << 40
-const INCIRCLE_MAX = 1 << 29
-const INSPHERE_MAX = 1 << 23
+pub const ORIENT2D_MAX = 1 << 61
+pub const ORIENT3D_MAX = 1 << 40
+pub const INCIRCLE_MAX = 1 << 29
+pub const INSPHERE_MAX = 1 << 23
 
 // x is in -m..m.
-spec fn coord_in(x: int, m: int) -> bool = -m <= x && x <= m
+pub spec fn coord_in(x: int, m: int) -> bool = -m <= x && x <= m
 
-fn coord_ok(x: int, m: int) -> (b: bool)
+pub fn coord_ok(x: int, m: int) -> (b: bool)
   requires m >= 0
   ensures b == coord_in(x, m)
 = -m <= x && x <= m
 
 // ---- two dimensions ----
 
-spec fn orient2d_det(ax: int, ay: int, bx: int, by: int, cx: int, cy: int) -> int =
+pub spec fn orient2d_det(ax: int, ay: int, bx: int, by: int, cx: int, cy: int) -> int =
   (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
 
 // Twice the signed area of the triangle a b c: positive when a, b, c
 // turn counterclockwise (c is left of the line from a to b), negative
 // when they turn clockwise, 0 when they are on one line.
-fn orient2d(ax: int, ay: int, bx: int, by: int, cx: int, cy: int) -> (d: i128)
+pub fn orient2d(ax: int, ay: int, bx: int, by: int, cx: int, cy: int) -> (d: i128)
   requires coord_in(ax, ORIENT2D_MAX) && coord_in(ay, ORIENT2D_MAX)
   requires coord_in(bx, ORIENT2D_MAX) && coord_in(by, ORIENT2D_MAX)
   requires coord_in(cx, ORIENT2D_MAX) && coord_in(cy, ORIENT2D_MAX)
@@ -53,7 +53,7 @@ fn orient2d(ax: int, ay: int, bx: int, by: int, cx: int, cy: int) -> (d: i128)
 // (Names that start with 'pred_' are parts of the functions here.)
 
 // p is in the box with corners a and b.
-spec fn pred_pred_box(ax: int, ay: int, bx: int, by: int, px: int, py: int) -> bool =
+pub spec fn pred_pred_box(ax: int, ay: int, bx: int, by: int, px: int, py: int) -> bool =
   (ax <= px && px <= bx || bx <= px && px <= ax)
     && (ay <= py && py <= by || by <= py && py <= ay)
 
@@ -62,16 +62,17 @@ fn pred_box(ax: int, ay: int, bx: int, by: int, px: int, py: int) -> (b: bool)
 = (ax <= px && px <= bx || bx <= px && px <= ax) && (ay <= py && py <= by || by <= py && py <= ay)
 
 // p is on the segment from a to b, ends included.
-spec fn on_segment2d(ax: int, ay: int, bx: int, by: int, px: int, py: int) -> bool =
+pub spec fn on_segment2d(ax: int, ay: int, bx: int, by: int, px: int, py: int) -> bool =
   orient2d_det(ax, ay, bx, by, px, py) == 0
     && pred_pred_box(ax, ay, bx, by, px, py)
 
-spec fn pred_opposite(x: int, y: int) -> bool = x < 0 && y > 0 || x > 0 && y < 0
+pub spec fn pred_opposite(x: int, y: int) -> bool =
+  x < 0 && y > 0 || x > 0 && y < 0
 
 // Do the segments a b and c d share a point? Ends count, and so do
 // segments that overlap along one line. Either the ends of each are on
 // different sides of the other, or an end of one is on the other.
-fn segments_cross(ax: int, ay: int, bx: int, by: int, cx: int, cy: int, dx: int, dy: int) -> (r: bool)
+pub fn segments_cross(ax: int, ay: int, bx: int, by: int, cx: int, cy: int, dx: int, dy: int) -> (r: bool)
   requires coord_in(ax, ORIENT2D_MAX) && coord_in(ay, ORIENT2D_MAX)
   requires coord_in(bx, ORIENT2D_MAX) && coord_in(by, ORIENT2D_MAX)
   requires coord_in(cx, ORIENT2D_MAX) && coord_in(cy, ORIENT2D_MAX)
@@ -91,7 +92,7 @@ fn segments_cross(ax: int, ay: int, bx: int, by: int, cx: int, cy: int, dx: int,
 
 // Is p in the triangle a b c, its edges included? The corners may turn
 // either way. A triangle without area is the segment it covers.
-fn point_in_triangle(px: int, py: int, ax: int, ay: int, bx: int, by: int, cx: int, cy: int) -> (r: bool)
+pub fn point_in_triangle(px: int, py: int, ax: int, ay: int, bx: int, by: int, cx: int, cy: int) -> (r: bool)
   requires coord_in(px, ORIENT2D_MAX) && coord_in(py, ORIENT2D_MAX)
   requires coord_in(ax, ORIENT2D_MAX) && coord_in(ay, ORIENT2D_MAX)
   requires coord_in(bx, ORIENT2D_MAX) && coord_in(by, ORIENT2D_MAX)
@@ -116,7 +117,7 @@ fn point_in_triangle(px: int, py: int, ax: int, ay: int, bx: int, by: int, cx: i
 }
 
 // The determinant of incircle, on coordinates relative to d.
-spec fn incircle_det(ax: int, ay: int, bx: int, by: int, cx: int, cy: int) -> int =
+pub spec fn incircle_det(ax: int, ay: int, bx: int, by: int, cx: int, cy: int) -> int =
   (ax * ax + ay * ay) * (bx * cy - by * cx)
     + (bx * bx + by * by) * (cx * ay - cy * ax)
     + (cx * cx + cy * cy) * (ax * by - ay * bx)
@@ -124,7 +125,7 @@ spec fn incircle_det(ax: int, ay: int, bx: int, by: int, cx: int, cy: int) -> in
 // Where is d to the circle through a, b, c? Positive: inside, negative:
 // outside, 0: on it, when a, b, c turn counterclockwise (orient2d > 0);
 // the sign is the other way round when they turn clockwise.
-fn incircle(ax: int, ay: int, bx: int, by: int, cx: int, cy: int, dx: int, dy: int) -> (r: i128)
+pub fn incircle(ax: int, ay: int, bx: int, by: int, cx: int, cy: int, dx: int, dy: int) -> (r: i128)
   requires coord_in(ax, INCIRCLE_MAX) && coord_in(ay, INCIRCLE_MAX)
   requires coord_in(bx, INCIRCLE_MAX) && coord_in(by, INCIRCLE_MAX)
   requires coord_in(cx, INCIRCLE_MAX) && coord_in(cy, INCIRCLE_MAX)
@@ -157,13 +158,13 @@ fn pred_term(l: int, m: int) -> (r: i128)
 // The determinant with rows a, b, c. It is opaque: a proof that uses the
 // formula, not just the value or its sign, says 'reveal orient3d_det;'
 // (over the spelled-out products of insphere the solver gives up).
-opaque spec fn orient3d_det(ax: int, ay: int, az: int, bx: int, by: int, bz: int, cx: int, cy: int, cz: int) -> int =
+pub opaque spec fn orient3d_det(ax: int, ay: int, az: int, bx: int, by: int, bz: int, cx: int, cy: int, cz: int) -> int =
   ax * (by * cz - bz * cy) + bx * (cy * az - cz * ay) + cx * (ay * bz - az * by)
 
 // Six times the signed volume of the tetrahedron a b c d: positive when
 // d is below the plane through a, b, c, where 'above' is the side from
 // which a, b, c turn counterclockwise; negative above it, 0 on it.
-fn orient3d(ax: int, ay: int, az: int, bx: int, by: int, bz: int, cx: int, cy: int, cz: int, dx: int, dy: int, dz: int) -> (r: i128)
+pub fn orient3d(ax: int, ay: int, az: int, bx: int, by: int, bz: int, cx: int, cy: int, cz: int, dx: int, dy: int, dz: int) -> (r: i128)
   requires coord_in(ax, ORIENT3D_MAX) && coord_in(ay, ORIENT3D_MAX) && coord_in(az, ORIENT3D_MAX)
   requires coord_in(bx, ORIENT3D_MAX) && coord_in(by, ORIENT3D_MAX) && coord_in(bz, ORIENT3D_MAX)
   requires coord_in(cx, ORIENT3D_MAX) && coord_in(cy, ORIENT3D_MAX) && coord_in(cz, ORIENT3D_MAX)
@@ -191,7 +192,7 @@ fn pred_term3(x: int, a: int, b: int, c: int, d: int) -> (r: i128)
 = to_i128(x) * (to_i128(a) * to_i128(b) - to_i128(c) * to_i128(d))
 
 // The determinant of insphere, on coordinates relative to e.
-spec fn insphere_det(ax: int, ay: int, az: int, bx: int, by: int, bz: int, cx: int, cy: int, cz: int, dx: int, dy: int, dz: int) -> int =
+pub spec fn insphere_det(ax: int, ay: int, az: int, bx: int, by: int, bz: int, cx: int, cy: int, cz: int, dx: int, dy: int, dz: int) -> int =
   (dx * dx + dy * dy + dz * dz) * orient3d_det(ax, ay, az, bx, by, bz, cx, cy, cz)
     - (cx * cx + cy * cy + cz * cz) * orient3d_det(dx, dy, dz, ax, ay, az, bx, by, bz)
     + (bx * bx + by * by + bz * bz) * orient3d_det(cx, cy, cz, dx, dy, dz, ax, ay, az)
@@ -200,7 +201,7 @@ spec fn insphere_det(ax: int, ay: int, az: int, bx: int, by: int, bz: int, cx: i
 // Where is e to the sphere through a, b, c, d? Positive: inside,
 // negative: outside, 0: on it, when orient3d(a, b, c, d) > 0; the sign
 // is the other way round when that is negative.
-fn insphere(ax: int, ay: int, az: int, bx: int, by: int, bz: int, cx: int, cy: int, cz: int, dx: int, dy: int, dz: int, ex: int, ey: int, ez: int) -> (r: i128)
+pub fn insphere(ax: int, ay: int, az: int, bx: int, by: int, bz: int, cx: int, cy: int, cz: int, dx: int, dy: int, dz: int, ex: int, ey: int, ez: int) -> (r: i128)
   requires coord_in(ax, INSPHERE_MAX) && coord_in(ay, INSPHERE_MAX) && coord_in(az, INSPHERE_MAX)
   requires coord_in(bx, INSPHERE_MAX) && coord_in(by, INSPHERE_MAX) && coord_in(bz, INSPHERE_MAX)
   requires coord_in(cx, INSPHERE_MAX) && coord_in(cy, INSPHERE_MAX) && coord_in(cz, INSPHERE_MAX)

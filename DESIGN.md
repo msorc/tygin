@@ -59,8 +59,9 @@ source ─▶ load   (file and its imports ─▶ one program)
   constant starts with a capital letter, because an unbound name in a
   parameter type is an implicit index and `const n = 5` would silently
   fix the `n` of every `arr(int, n)` in the file. It is visible only in
-  its file and that file's importers (`Program.ConstScope`), so a program
-  cannot change what a library's types mean. And it cannot be shadowed.
+  its file and, when `pub`, in the files that import it
+  (`Program.ConstScope`), so a program cannot change what a library's
+  types mean. And it cannot be shadowed.
   Ints are computed without bounds and fitted to the type at the end:
   compile-time arithmetic has no overflow to report halfway. Rejected:
   constants as functions with a known result (`fn max() -> int(64)`, the
@@ -2809,8 +2810,8 @@ apart.
 
 Imports are resolved before checking (`std/...` paths come from the
 standard library embedded in the binary, or `$TYGIN_STD`): the loader merges files into one
-program and implements qualified imports (`as m`) by renaming, so the
-checker and code generator see ordinary names. Proof obligations are
+program and implements visibility and qualified imports (`as m`) by
+renaming, so the checker and code generator see ordinary names. Proof obligations are
 canonicalized and cached on disk, and checked in parallel per
 declaration over a pool of persistent Z3 processes with push/pop. The
 formatter prints the AST back with the parser's comments and layout, and
@@ -2837,6 +2838,57 @@ with a memory operand, the cheapest barrier that works on every C
 compiler we target. Debug builds (`-g`) put `#line` directives into the C at
 each statement, so gdb and lldb step through `.tgn` lines without a
 Tygin-specific debugger.
+
+### Visibility
+
+A top-level declaration is private to its file unless it is `pub`, and a
+file sees its own names and the `pub` names of the files it imports
+directly; `pub import` passes a file's names on. Before this, a plain
+import put every name of a file, and of everything it imported, into one
+namespace: library helpers (the hash map's invariant guards, probing
+helpers) could be called from anywhere, a user function could not share
+a name with a helper of a file the user never imported (a user `fn f`
+even broke `std/iter`, whose `m.f(x)` calls a field), and code built
+because of imports it did not name.
+
+- **Private by default.** The safe default: a new helper stays hidden
+  until someone decides it is API. Tygin has no outside users, so the
+  repository's own code was updated in the same change, by hand for std,
+  where choosing what to hide is the point.
+- **The unit is the file**, the module `import` and `as` already name,
+  and the rule constants already followed. A package level (helpers
+  shared by the files of one library) is left out until a library needs
+  it.
+- **Not transitive.** Names clash only where they meet, and a file's
+  imports are the honest list of what it uses.
+- **In the loader, by renaming, like `as`.** Every name keeps its
+  spelling, except a name two files declare: each non-root declaration
+  of it (with the enum or trait it belongs to, whose variants or
+  methods `qualifiedMethod` expects under the same prefix) is spelled
+  `prefix.name`, the prefix made from the file's name. Uses are then
+  rewritten file by file to the declaration they see; a name a file
+  cannot see is an error that says where it is declared and which
+  import or `pub` is missing. The checker, instances and generated C are
+  unchanged: they only ever see unique names, as with `as` before.
+  Renaming only on a clash keeps messages and C names as they were for
+  almost every name (the alternative, a prefix on every library name,
+  would have made `std/vec.vec_push` of every diagnostic).
+- **Inside a type, an unbound name is an implicit index**, not a
+  reference, so `syntax.Rename` resolves names in index positions softly
+  (renamed if visible, else left alone, never an error).
+- **A method call `x.f(..)` resolves `f` like a call** among the names
+  the file sees; when none is visible and some record has a field `f`
+  of function type, the call becomes one through the field.
+- **A pub fn's signature names only pub types** (a caller could not name
+  them), but its contract may name private spec fns: callers carry them
+  along without stating them, which is how `std/hashmap` keeps its
+  invariant's guards private.
+- **A declaration named like one the file imports is an error**, not a
+  silent shadow: the reader of the file would expect the import.
+- Rejected: public by default with `priv` (every helper public until
+  hidden), an underscore convention (hides nothing, still clashes),
+  Go-style capitals (constants already start with one), private names
+  with transitive imports (public names would still be one namespace).
 
 ### Packages
 

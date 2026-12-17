@@ -1,5 +1,6 @@
 // expect: parameter 't' of 'short' does not fit the function type fn(&text) -> bool
 import "std/iter"
+import "std/vec"
 fn short(t: text) -> bool {
   let n = len(t);
   free(t);

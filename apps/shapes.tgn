@@ -1,0 +1,20 @@
+// Visibility across files. lib/measure.tgn passes on the pub functions
+// of lib/area.tgn and lib/perimeter.tgn ('pub import'); each of those
+// keeps a private helper named 'square', and this file declares a third.
+// Only 'pub' names cross a file boundary, and only to the files that
+// import them: no two of the three 'square's meet, so they do not clash.
+
+import "lib/measure"
+
+fn square(s: int) -> (r: int)
+  requires 0 <= s && s <= 1000
+  ensures r == s * s
+= s * s
+
+fn main() {
+  println(rect_area(3, 4));       // 12
+  println(rect_perimeter(3, 4));  // 14
+  println(square_area(5));        // 25
+  println(square_perimeter(5));   // 20
+  println(square(6));             // 36
+}

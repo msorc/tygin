@@ -37,14 +37,14 @@
 // map_sorted_keys: the first n keys strictly increase (so they are
 // distinct).
 
-spec fn map_sorted_keys(a: arr(int), n: int) -> bool =
+pub spec fn map_sorted_keys(a: arr(int), n: int) -> bool =
   forall i, j :: 0 <= i && i < j && j < n ==> a[i] < a[j]
 
 // map_in_keys: k is one of the first n keys.
-spec fn map_in_keys(a: arr(int), n: int, k: int) -> bool =
+pub spec fn map_in_keys(a: arr(int), n: int, k: int) -> bool =
   exists i :: 0 <= i && i < n && a[i] == k
 
-type map[K: Ord, V: type](n)
+pub type map[K: Ord, V: type](n)
   requires 0 <= n && n <= 0x1_0000_0000_0000 && map_sorted_keys(keys, n)
 {
   keys: arr(K, n),
@@ -53,13 +53,13 @@ type map[K: Ord, V: type](n)
 
 impl map {
   // map_empty makes an empty map: map_empty[K = text, V = order]().
-  fn map_empty[K: Ord, V: type]() -> map[K, V](0) =
+  pub fn map_empty[K: Ord, V: type]() -> map[K, V](0) =
     map { keys: arr_empty[T = K](8), vals: arr_empty[T = V](8) }
 
   // map_insert sets the value of k, adding the entry if k is new (k is
   // moved in; if the map has k already, the new k is dropped). The keys
   // that were there stay.
-  fn map_insert[K: Ord, V: Copy](m: map[K, V](n), k: K, v: V) -> (r: map[K, V](p))
+  pub fn map_insert[K: Ord, V: Copy](m: map[K, V](n), k: K, v: V) -> (r: map[K, V](p))
     ensures n <= p && p <= n + 1 && p > 0
     ensures map_in_keys(r.keys, p, k)
     ensures map_in_keys(m.keys, n, k) == (p == n)
@@ -81,7 +81,7 @@ impl map {
   // map_put moves v in as the value of k and gives back the value k
   // had (None if k is new). It works for every value type: records and
   // texts are moved in here and out by map_take.
-  fn map_put[K: Ord, V: type](m: map[K, V](n), k: K, v: V) -> (o: option[V], r: map[K, V](p))
+  pub fn map_put[K: Ord, V: type](m: map[K, V](n), k: K, v: V) -> (o: option[V], r: map[K, V](p))
     ensures n <= p && p <= n + 1 && p > 0
     ensures map_in_keys(r.keys, p, k)
     ensures map_in_keys(m.keys, n, k) == (p == n)
@@ -105,7 +105,7 @@ impl map {
 
   // map_put_new puts the new key k at index i, where it keeps the keys
   // sorted, and v with it, moving the entries from i up by one.
-  fn map_put_new[K: Ord, V: type](m: map[K, V](n), i: int, k: K, v: V) -> (r: map[K, V](n + 1))
+  pub fn map_put_new[K: Ord, V: type](m: map[K, V](n), i: int, k: K, v: V) -> (r: map[K, V](n + 1))
     requires 0 <= i && i <= n && n < 0x1_0000_0000_0000
     requires forall j :: 0 <= j && j < i ==> m.keys[j] < k
     requires forall j :: i <= j && j < n ==> k < m.keys[j]
@@ -132,7 +132,7 @@ impl map {
 
   // map_remove drops the entry of k, if there is one (its key and its
   // value). The other keys stay.
-  fn map_remove[K: Ord, V: type](m: map[K, V](n), k: &K) -> (r: map[K, V](p))
+  pub fn map_remove[K: Ord, V: type](m: map[K, V](n), k: &K) -> (r: map[K, V](p))
     ensures p == n || p == n - 1
     ensures !map_in_keys(r.keys, p, k)
     ensures map_in_keys(m.keys, n, k) == (p == n - 1)
@@ -148,7 +148,7 @@ impl map {
 
   // map_take moves the value of k out and drops its entry (None and the
   // same map if k has none). It works for every value type.
-  fn map_take[K: Ord, V: type](m: map[K, V](n), k: &K) -> (o: option[V], r: map[K, V](p))
+  pub fn map_take[K: Ord, V: type](m: map[K, V](n), k: &K) -> (o: option[V], r: map[K, V](p))
     ensures p == n || p == n - 1
     ensures !map_in_keys(r.keys, p, k)
     ensures map_in_keys(m.keys, n, k) == (p == n - 1)
@@ -167,7 +167,7 @@ impl map {
   // map_take_entry moves the key and the value of k's entry out and
   // drops the entry (None, None and the same map if k has none): the
   // owned key comes back, which matters for texts and records.
-  fn map_take_entry[K: Ord, V: type](m: map[K, V](n), k: &K) -> (key: option[K], o: option[V], r: map[K, V](p))
+  pub fn map_take_entry[K: Ord, V: type](m: map[K, V](n), k: &K) -> (key: option[K], o: option[V], r: map[K, V](p))
     ensures p == n || p == n - 1
     ensures !map_in_keys(r.keys, p, k)
     ensures map_in_keys(m.keys, n, k) == (p == n - 1)
@@ -196,7 +196,7 @@ impl map {
 // map_insert_at moves x in at index i of a, moving a[i ..] up by one:
 // each element is swapped with the one carried from below (O(n - i)),
 // so any element type works.
-fn map_insert_at[T: type](a: arr(T, n), i: int, x: T) -> (r: arr(T, n + 1))
+pub fn map_insert_at[T: type](a: arr(T, n), i: int, x: T) -> (r: arr(T, n + 1))
   requires 0 <= i && i <= n
   ensures same_value(r[i], x)
   ensures forall q :: 0 <= q && q < i ==> same_value(r[q], a[q])
@@ -233,7 +233,7 @@ fn map_insert_at[T: type](a: arr(T, n), i: int, x: T) -> (r: arr(T, n + 1))
 }
 
 // map_remove_at moves a[i] out of a, moving a[i + 1 ..] down by one.
-fn map_remove_at[T: type](a: arr(T, n), i: int) -> (x: T, r: arr(T, n - 1))
+pub fn map_remove_at[T: type](a: arr(T, n), i: int) -> (x: T, r: arr(T, n - 1))
   requires 0 <= i && i < n
   ensures same_value(x, a[i])
   ensures len(x) == len(a[i])
@@ -274,7 +274,7 @@ fn map_room(n: int) ensures n < 0x1_0000_0000_0000 {
 
 // map_find is where k is or would go: the first index whose key is not
 // below k (n if there is none).
-fn map_find[K: Ord, V: type](m: &map[K, V](n), k: &K) -> (i: int)
+pub fn map_find[K: Ord, V: type](m: &map[K, V](n), k: &K) -> (i: int)
   ensures 0 <= i && i <= n
   ensures forall j :: 0 <= j && j < i ==> m.keys[j] < k
   ensures forall j :: i <= j && j < n ==> k <= m.keys[j]
@@ -299,7 +299,7 @@ fn map_find[K: Ord, V: type](m: &map[K, V](n), k: &K) -> (i: int)
 
 // map_new makes an empty map, its types given by a key k0 and a value
 // v0 (both dropped): map_new(0, 0) is a map[int, int].
-fn map_new[K: Ord, V: type](k0: K, v0: V) -> map[K, V](0) {
+pub fn map_new[K: Ord, V: type](k0: K, v0: V) -> map[K, V](0) {
   free(k0);
   free(v0);
   map_empty[K = K, V = V]()
@@ -309,7 +309,7 @@ fn map_new[K: Ord, V: type](k0: K, v0: V) -> map[K, V](0) {
 // read (m.vals[i].price), borrowed (f(m.vals[i])) or written
 // (m.vals[i].price = 5) in place, or swapped with replace(m.vals, i, v);
 // its key is m.keys[i].
-fn map_index[K: Ord, V: type](m: &map[K, V](n), k: &K) -> (i: int)
+pub fn map_index[K: Ord, V: type](m: &map[K, V](n), k: &K) -> (i: int)
   ensures -1 <= i && i < n
   ensures (i >= 0) == map_in_keys(m.keys, n, k)
   ensures i >= 0 ==> m.keys[i] == k
@@ -320,7 +320,7 @@ fn map_index[K: Ord, V: type](m: &map[K, V](n), k: &K) -> (i: int)
 
 // map_get gives the value of k, or None. For int, bool, float or
 // simple-enum values o.value (the value inside Some) is k's value.
-fn map_get[K: Ord, V: Copy](m: &map[K, V](n), k: &K) -> (o: option[V])
+pub fn map_get[K: Ord, V: Copy](m: &map[K, V](n), k: &K) -> (o: option[V])
   ensures (o != None) == map_in_keys(m.keys, n, k)
   ensures forall i :: 0 <= i && i < n && m.keys[i] == k ==> same_value(o.value, m.vals[i])
 {
@@ -329,7 +329,7 @@ fn map_get[K: Ord, V: Copy](m: &map[K, V](n), k: &K) -> (o: option[V])
 }
 
 // map_get_or gives the value of k, or d.
-fn map_get_or[K: Ord, V: Copy](m: &map[K, V](n), k: &K, d: V) -> (r: V)
+pub fn map_get_or[K: Ord, V: Copy](m: &map[K, V](n), k: &K, d: V) -> (r: V)
   ensures forall i :: 0 <= i && i < n && m.keys[i] == k ==> same_value(r, m.vals[i])
   ensures !map_in_keys(m.keys, n, k) ==> same_value(r, d)
 {
@@ -338,7 +338,7 @@ fn map_get_or[K: Ord, V: Copy](m: &map[K, V](n), k: &K, d: V) -> (r: V)
 }
 
 // map_has tells whether k has an entry.
-fn map_has[K: Ord, V: type](m: &map[K, V](n), k: &K) -> (r: bool)
+pub fn map_has[K: Ord, V: type](m: &map[K, V](n), k: &K) -> (r: bool)
   ensures r == map_in_keys(m.keys, n, k)
 {
   let i = map_find(m, k);
@@ -346,17 +346,17 @@ fn map_has[K: Ord, V: type](m: &map[K, V](n), k: &K) -> (r: bool)
 }
 
 // map_size is the number of entries.
-fn map_size[K: Ord, V: type](m: &map[K, V](n)) -> int(n) = len(m.keys)
+pub fn map_size[K: Ord, V: type](m: &map[K, V](n)) -> int(n) = len(m.keys)
 
 // map_key and map_val read the i-th entry in key order, to walk a map:
 // for i in 0..map_size(m) { ... map_key(m, i) ... }. With keys that are
 // not Copy (texts, records) read m.keys[i] in place.
-fn map_key[K: Ord + Copy, V: type](m: &map[K, V](n), i: int) -> (r: K)
+pub fn map_key[K: Ord + Copy, V: type](m: &map[K, V](n), i: int) -> (r: K)
   requires 0 <= i && i < n
   ensures r == m.keys[i]
 = m.keys[i]
 
-fn map_val[K: Ord, V: Copy](m: &map[K, V](n), i: int) -> (r: V)
+pub fn map_val[K: Ord, V: Copy](m: &map[K, V](n), i: int) -> (r: V)
   requires 0 <= i && i < n
   ensures same_value(r, m.vals[i])
 = m.vals[i]

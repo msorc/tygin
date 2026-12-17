@@ -56,19 +56,19 @@
 //
 // A slot map has at most 2^32 slots; growing past that stops the program.
 
-extern struct slotmap_handle[T: type] {
+pub extern struct slotmap_handle[T: type] {
   slot: u32,
   gen: u32,
 }
 
 // slotmap_in: the handle (slot, gen) names a value of a map with these
 // generations.
-spec fn slotmap_in(gens: arr(int), c: int, slot: int, gen: int) -> bool =
+pub spec fn slotmap_in(gens: arr(int), c: int, slot: int, gen: int) -> bool =
   0 <= slot && slot < c && gens[slot] == gen
 
 // slotmap_stale: the handle (slot, gen) named a value that is gone. Once
 // true it stays true: the generations of a slot only go up.
-spec fn slotmap_stale(gens: arr(int), c: int, slot: int, gen: int) -> bool =
+pub spec fn slotmap_stale(gens: arr(int), c: int, slot: int, gen: int) -> bool =
   0 <= slot && slot < c && 0 < gen && (gen < gens[slot] || gen <= -gens[slot])
 
 // slotmap_linked is the part of the type's invariant that only this file
@@ -77,14 +77,14 @@ spec fn slotmap_stale(gens: arr(int), c: int, slot: int, gen: int) -> bool =
 // be used again, which points back too (so no slot is listed twice); and
 // every empty slot that is not retired is listed (so none is lost). It is
 // opaque, so it costs a program that uses slot maps nothing.
-opaque spec fn slotmap_linked(gens: arr(int), pos: arr(int), ids: arr(int), avail: arr(int), n: int, f: int, c: int) -> bool =
+pub opaque spec fn slotmap_linked(gens: arr(int), pos: arr(int), ids: arr(int), avail: arr(int), n: int, f: int, c: int) -> bool =
   (forall i :: 0 <= i && i < n ==> ids[i] < c && gens[ids[i]] > 0 && pos[ids[i]] == i)
     && (forall s :: 0 <= s && s < c && gens[s] > 0 ==> 0 <= pos[s] && pos[s] < n && ids[pos[s]] == s)
     && (forall i :: 0 <= i && i < f ==> avail[i] < c && gens[avail[i]] < 0 && gens[avail[i]] > -2147483647 && pos[avail[i]] == i)
     && (forall s :: 0 <= s && s < c && gens[s] < 0 && gens[s] > -2147483647 ==> pos[s] < f && avail[pos[s]] == s)
     && (forall s :: 0 <= s && s < c ==> gens[s] != 0 && gens[s] >= -2147483647)
 
-type slotmap[T: type](n, c)
+pub type slotmap[T: type](n, c)
   requires 0 <= n && n + len(avail) <= c && c <= 4294967296
   requires slotmap_linked(gens, pos, ids, avail, n, len(avail), c)
 {
@@ -97,7 +97,7 @@ type slotmap[T: type](n, c)
 
 impl slotmap {
   // slotmap_empty makes an empty slot map: slotmap_empty[T = entity]().
-  fn slotmap_empty[T: type]() -> slotmap[T](0, 0) {
+  pub fn slotmap_empty[T: type]() -> slotmap[T](0, 0) {
     reveal slotmap_linked;
     slotmap { vals: arr_empty[T = T](8), ids: arr_empty[T = u32](8), gens: arr_empty[T = i32](8), pos: arr_empty[T = u32](8), avail: arr_empty[T = u32](8) }
   }
@@ -105,7 +105,7 @@ impl slotmap {
   // slotmap_insert moves x in, as the last value, and gives its handle,
   // which no value of this map had before: it was neither in the map nor
   // stale.
-  fn slotmap_insert[T: type](m: slotmap[T](n, c), x: T) -> (h: slotmap_handle[T], r: slotmap[T](n + 1, q))
+  pub fn slotmap_insert[T: type](m: slotmap[T](n, c), x: T) -> (h: slotmap_handle[T], r: slotmap[T](n + 1, q))
     ensures slotmap_in(r.gens, q, h.slot, h.gen)
     ensures !slotmap_in(m.gens, c, h.slot, h.gen) && !slotmap_stale(m.gens, c, h.slot, h.gen)
     ensures r.gens == m.gens[h.slot := h.gen]
@@ -141,7 +141,7 @@ impl slotmap {
   // slotmap_take_at moves the value at index i out; the last value takes
   // its place. In a walk that removes, go down (for i in 0..n rev), so
   // that the value that moves has been visited.
-  fn slotmap_take_at[T: type](m: slotmap[T](n, c), i: int) -> (x: T, r: slotmap[T](n - 1, c))
+  pub fn slotmap_take_at[T: type](m: slotmap[T](n, c), i: int) -> (x: T, r: slotmap[T](n - 1, c))
     requires 0 <= i && i < n
     ensures same_value(x, m.vals[i]) && len(x) == len(m.vals[i])
     ensures m.ids[i] < c && m.gens[m.ids[i]] > 0 && m.pos[m.ids[i]] == i
@@ -176,7 +176,7 @@ impl slotmap {
 
   // slotmap_take moves the value of h out (None and the same map if h is
   // not in it). It works for every value type.
-  fn slotmap_take[T: type](m: slotmap[T](n, c), h: slotmap_handle[T]) -> (o: option[T], r: slotmap[T](p, c))
+  pub fn slotmap_take[T: type](m: slotmap[T](n, c), h: slotmap_handle[T]) -> (o: option[T], r: slotmap[T](p, c))
     ensures (o != None) == slotmap_in(m.gens, c, h.slot, h.gen)
     ensures p == (if slotmap_in(m.gens, c, h.slot, h.gen) { n - 1 } else { n })
     ensures slotmap_in(m.gens, c, h.slot, h.gen) ==> same_value(o.value, m.vals[m.pos[h.slot]])
@@ -197,7 +197,7 @@ impl slotmap {
   }
 
   // slotmap_remove drops the value of h, if h is in the map.
-  fn slotmap_remove[T: type](m: slotmap[T](n, c), h: slotmap_handle[T]) -> (r: slotmap[T](p, c))
+  pub fn slotmap_remove[T: type](m: slotmap[T](n, c), h: slotmap_handle[T]) -> (r: slotmap[T](p, c))
     ensures p == (if slotmap_in(m.gens, c, h.slot, h.gen) { n - 1 } else { n })
     ensures slotmap_in(m.gens, c, h.slot, h.gen) ==> slotmap_stale(r.gens, c, h.slot, h.gen)
     ensures r.gens == (if slotmap_in(m.gens, c, h.slot, h.gen) { m.gens[h.slot := -h.gen] } else { m.gens })
@@ -211,7 +211,7 @@ impl slotmap {
 
   // slotmap_clear drops every value, keeping the slots: every handle that
   // was in the map is stale, and stale ones stay so.
-  fn slotmap_clear[T: type](m: slotmap[T](n, c)) -> (r: slotmap[T](0, c))
+  pub fn slotmap_clear[T: type](m: slotmap[T](n, c)) -> (r: slotmap[T](0, c))
     ensures forall s :: 0 <= s && s < c ==> r.gens[s] < 0 && (r.gens[s] == m.gens[s] || r.gens[s] == -m.gens[s])
   {
     reveal slotmap_linked;
@@ -250,23 +250,23 @@ fn slotmap_release(is: &arr(u32, n), gs: &arr(i32, c), ps: &arr(u32, c), av: arr
 
 // slotmap_new makes an empty slot map; fill is dropped (it names the
 // value type): slotmap_new(0) is a slotmap[int].
-fn slotmap_new[T: type](fill: T) -> slotmap[T](0, 0) {
+pub fn slotmap_new[T: type](fill: T) -> slotmap[T](0, 0) {
   free(fill);
   slotmap_empty[T = T]()
 }
 
 // slotmap_none is a handle that is never in a map, for "no object".
-fn slotmap_none[T: type]() -> (h: slotmap_handle[T])
+pub fn slotmap_none[T: type]() -> (h: slotmap_handle[T])
   ensures h.slot == 0 && h.gen == 0
 = slotmap_handle { slot: 0, gen: 0 }
 
 // slotmap_same tells whether a and b are the same handle: a == b, as a
 // function.
-fn slotmap_same[T: type](a: slotmap_handle[T], b: slotmap_handle[T]) -> bool(a.slot == b.slot && a.gen == b.gen) =
+pub fn slotmap_same[T: type](a: slotmap_handle[T], b: slotmap_handle[T]) -> bool(a.slot == b.slot && a.gen == b.gen) =
   a.slot == b.slot && a.gen == b.gen
 
 // slotmap_has tells whether h names a value of m.
-fn slotmap_has[T: type](m: &slotmap[T](n, c), h: slotmap_handle[T]) -> (r: bool)
+pub fn slotmap_has[T: type](m: &slotmap[T](n, c), h: slotmap_handle[T]) -> (r: bool)
   ensures r == slotmap_in(m.gens, c, h.slot, h.gen)
   ensures r ==> h.gen > 0 && m.pos[h.slot] < n
 {
@@ -277,7 +277,7 @@ fn slotmap_has[T: type](m: &slotmap[T](n, c), h: slotmap_handle[T]) -> (r: bool)
 // slotmap_index is the index of h's value, or -1 when h is not in the
 // map: m.vals[i] is then read (m.vals[i].hp), lent (f(m.vals[i])) or
 // written (m.vals[i].hp = 5) in place. It is good until the next removal.
-fn slotmap_index[T: type](m: &slotmap[T](n, c), h: slotmap_handle[T]) -> (i: int)
+pub fn slotmap_index[T: type](m: &slotmap[T](n, c), h: slotmap_handle[T]) -> (i: int)
   ensures -1 <= i && i < n
   ensures (i >= 0) == slotmap_in(m.gens, c, h.slot, h.gen)
   ensures i >= 0 ==> m.pos[h.slot] == i && m.ids[i] == h.slot && h.gen > 0
@@ -292,7 +292,7 @@ fn slotmap_index[T: type](m: &slotmap[T](n, c), h: slotmap_handle[T]) -> (i: int
 
 // slotmap_at is slotmap_index for a handle proved to be in the map (after
 // 'if slotmap_has(m, h)', or an insert): no test is made.
-fn slotmap_at[T: type](m: &slotmap[T](n, c), h: slotmap_handle[T]) -> (i: int)
+pub fn slotmap_at[T: type](m: &slotmap[T](n, c), h: slotmap_handle[T]) -> (i: int)
   requires slotmap_in(m.gens, c, h.slot, h.gen)
   ensures 0 <= i && i < n
   ensures m.pos[h.slot] == i && m.ids[i] == h.slot && h.gen > 0
@@ -302,7 +302,7 @@ fn slotmap_at[T: type](m: &slotmap[T](n, c), h: slotmap_handle[T]) -> (i: int)
 }
 
 // slotmap_get gives the value of h, or None.
-fn slotmap_get[T: Copy](m: &slotmap[T](n, c), h: slotmap_handle[T]) -> (o: option[T])
+pub fn slotmap_get[T: Copy](m: &slotmap[T](n, c), h: slotmap_handle[T]) -> (o: option[T])
   ensures (o != None) == slotmap_in(m.gens, c, h.slot, h.gen)
   ensures slotmap_in(m.gens, c, h.slot, h.gen) ==> same_value(o.value, m.vals[m.pos[h.slot]])
 {
@@ -312,7 +312,7 @@ fn slotmap_get[T: Copy](m: &slotmap[T](n, c), h: slotmap_handle[T]) -> (o: optio
 
 // slotmap_set makes x the value of h, and tells whether h is in the map
 // (if not, nothing changes).
-fn slotmap_set[T: Copy](m: &slotmap[T](n, c), h: slotmap_handle[T], x: T) -> (r: bool)
+pub fn slotmap_set[T: Copy](m: &slotmap[T](n, c), h: slotmap_handle[T], x: T) -> (r: bool)
   ensures r == slotmap_in(m.gens, c, h.slot, h.gen)
   ensures m.gens == old(m.gens) && m.pos == old(m.pos) && m.ids == old(m.ids)
   ensures m.vals == (if r { old(m.vals)[m.pos[h.slot] := x] } else { old(m.vals) })
@@ -330,7 +330,7 @@ fn slotmap_set[T: Copy](m: &slotmap[T](n, c), h: slotmap_handle[T], x: T) -> (r:
 
 // slotmap_replace moves x in as the value of h and gives the old value
 // back, for values of any type. h must be proved to be in the map.
-fn slotmap_replace[T: type](m: &slotmap[T](n, c), h: slotmap_handle[T], x: T) -> (r: T)
+pub fn slotmap_replace[T: type](m: &slotmap[T](n, c), h: slotmap_handle[T], x: T) -> (r: T)
   requires slotmap_in(m.gens, c, h.slot, h.gen)
   ensures m.gens == old(m.gens) && m.pos == old(m.pos) && m.ids == old(m.ids)
   ensures same_value(r, old(m.vals)[m.pos[h.slot]]) && len(r) == len(old(m.vals)[m.pos[h.slot]])
@@ -346,7 +346,7 @@ fn slotmap_replace[T: type](m: &slotmap[T](n, c), h: slotmap_handle[T], x: T) ->
 
 // slotmap_handle_at is the handle of the value at index i, to walk a map:
 // for i in 0..slotmap_len(m) { .. slotmap_handle_at(m, i) .. m.vals[i] .. }.
-fn slotmap_handle_at[T: type](m: &slotmap[T](n, c), i: int) -> (h: slotmap_handle[T])
+pub fn slotmap_handle_at[T: type](m: &slotmap[T](n, c), i: int) -> (h: slotmap_handle[T])
   requires 0 <= i && i < n
   ensures slotmap_in(m.gens, c, h.slot, h.gen)
   ensures m.pos[h.slot] == i && m.ids[i] == h.slot && h.gen > 0
@@ -357,4 +357,4 @@ fn slotmap_handle_at[T: type](m: &slotmap[T](n, c), i: int) -> (h: slotmap_handl
 }
 
 // slotmap_len is the number of values.
-fn slotmap_len[T: type](m: &slotmap[T](n, c)) -> int(n) = len(m.vals)
+pub fn slotmap_len[T: type](m: &slotmap[T](n, c)) -> int(n) = len(m.vals)

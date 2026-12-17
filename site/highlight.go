@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-var keywords = set(`fn let var if else match while for in return enum type impl trait import as spec lemma axiom
+var keywords = set(`fn let var if else match while for in return enum type impl trait import as pub spec lemma axiom
 requires ensures invariant decreases assert assume ghost spawn select break continue extern link const operator test checked
 trusted forall exists old where drop rev step true false after closed channel opaque reveal by parallel owns`)
 

@@ -1,0 +1,7 @@
+// expect: 'helper' is private to
+// Only the pub declarations of a file can be named by its importers.
+import "lib/vis_lib"
+
+fn main() {
+  println(api(1) + helper(2));
+}

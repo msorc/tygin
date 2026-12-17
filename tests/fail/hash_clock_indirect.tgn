@@ -2,6 +2,7 @@
 overflow off
 // The rule follows calls: mix reads the clock, so the impl may not be deterministic.
 import "std/hashmap"
+import "std/hash"
 
 enum Color { Red, Green, Blue }
 

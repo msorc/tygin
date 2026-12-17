@@ -377,10 +377,11 @@ holding an array of records) is not held to it. A
   `requires`/`ensures` mention only its parameters, so captured facts
   help the body but never callers. `?` in a closure needs its result
   type written.
-- **Method calls**: `x.f(..)` is decided by the name `f` program-wide (a
-  field of function type anywhere makes it a field call), not by `x`'s
-  type; a name that is both is an error. Functions of a file imported
-  with `as` cannot be called as methods, type arguments cannot be
+- **Method calls**: `x.f(..)` is decided by the name `f`, not by `x`'s
+  type: a function `f` the file sees makes it a method call, else a
+  field of function type `f` of any record makes it a field call; a
+  visible function that is also such a field is an error. Functions of
+  a file imported with `as` cannot be called as methods, type arguments cannot be
   written (`x.f[T = int]()` parses as an index), and there is no lookup
   by receiver type (`v.push` for `vec_push`).
 
@@ -668,9 +669,16 @@ See [Calling C](language/ffi.md).
 
 See [Tooling](tooling.md) and [Packages](packages.md).
 
-- Plain imports share one namespace; `as` imports are qualified, but a
-  file has one prefix and cannot be imported both ways. Qualified
-  imports are not transitive (`m.n.f` does not exist). A user directory
+- Visibility has two levels: private to the file, or `pub` to the files
+  that import it. There is no level for the files of one library or
+  package, so a helper two files of a library share is `pub` to their
+  users too. Record fields have no visibility of their own: any file
+  that sees a type reads, writes and builds its fields, so a library
+  cannot change a `pub` type's representation without changing its
+  users. Two imported files that both make a name visible need one of
+  them imported with `as`. `as` imports are qualified, but a file has
+  one prefix and cannot be imported both ways. Qualified imports are not
+  transitive (`m.n.f` does not exist). A user directory
   named `std` cannot be imported by a relative path `std/...` from the
   root (the path always means the library).
 - Packages: versions are `vX.Y.Z` tags only (no pre-releases, branches

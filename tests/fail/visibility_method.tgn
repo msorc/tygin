@@ -1,0 +1,7 @@
+// expect: 'helper' is private to
+// A method call names its function like a plain call does.
+import "lib/vis_lib"
+
+fn main() {
+  println(2.helper());
+}

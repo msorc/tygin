@@ -1,0 +1,8 @@
+// expect: an impl takes no 'pub'
+type pt { x: int }
+
+pub impl pt {
+  fn get(p: &pt) -> int = p.x
+}
+
+fn main() { }

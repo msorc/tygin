@@ -18,7 +18,7 @@
 // on equal keys hashing alike; std/hashmap.tgn states its probe
 // sequences with it.
 
-trait Hash {
+pub trait Hash {
   fn hash(x: &Self) -> int
 }
 
@@ -66,14 +66,14 @@ impl[T: Hash] Hash for option[T] {
 // maps to. It is uninterpreted, with its definition in an axiom, so the
 // solver sees the remainder only where a proof calls the axiom (the hash
 // map's invariants mention the slot of every key).
-spec fn hash_slot_of(h: int, c: int) -> int
+pub spec fn hash_slot_of(h: int, c: int) -> int
 
 axiom hash_slot_of_def(h: int, c: int)
   requires c > 0
   ensures hash_slot_of(h, c) == (if h % c < 0 { h % c + c } else { h % c })
 
 // hash_slot maps a hash to a slot of a table of c slots.
-fn hash_slot(h: int, c: int) -> (i: int)
+pub fn hash_slot(h: int, c: int) -> (i: int)
   requires c > 0
   ensures 0 <= i && i < c && i == hash_slot_of(h, c)
 {

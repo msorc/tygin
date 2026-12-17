@@ -844,6 +844,7 @@ was there: `(o != None) == (p == n)`.)
 
 ```tygin
 overflow off
+import "std/hash"
 import "std/hashmap"
 
 enum Fruit { Apple, Pear, Plum }

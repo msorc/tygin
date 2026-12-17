@@ -3,6 +3,7 @@
 // and vec[T], and arr_default(n), an array of n default values.
 
 import "std/default"
+import "std/vec"
 
 type point {
   x: int,

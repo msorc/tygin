@@ -82,6 +82,9 @@ func Program(prog *syntax.Program) string {
 			im := ims[0]
 			ims = ims[1:]
 			p.item(im.Pos)
+			if im.Pub {
+				p.write("pub ")
+			}
 			p.write("import " + quote(im.Path))
 			if im.Alias != "" {
 				p.write(" as " + im.Alias)
@@ -148,6 +151,9 @@ func Const(cd *syntax.ConstDecl) string {
 }
 
 func (p *printer) constDecl(cd *syntax.ConstDecl) {
+	if cd.Pub {
+		p.write("pub ")
+	}
 	p.write("const " + cd.Name)
 	if cd.Ty != nil {
 		p.write(": " + p.typ(cd.Ty))
@@ -158,7 +164,7 @@ func (p *printer) constDecl(cd *syntax.ConstDecl) {
 
 // ExternType prints an extern type declaration.
 func ExternType(xd *syntax.ExternTypeDecl) string {
-	return "extern type " + xd.Name + " drop " + quote(xd.Drop)
+	return pubWord(xd.Pub) + "extern type " + xd.Name + " drop " + quote(xd.Drop)
 }
 
 // ExprString prints an expression on one line where possible.
@@ -410,7 +416,7 @@ func staticParams(ps []syntax.StaticParam) string {
 }
 
 func (p *printer) enumDecl(ed *syntax.EnumDecl) {
-	head := "enum " + ed.Name
+	head := pubWord(ed.Pub) + "enum " + ed.Name
 	if len(ed.TypeParams) > 0 {
 		head += "[" + staticParams(ed.TypeParams) + "]"
 	}
@@ -489,9 +495,9 @@ func (p *printer) flatExpr(e syntax.Expr) string {
 }
 
 func (p *printer) typeDecl(td *syntax.TypeDecl) {
-	head := "type " + td.Name
+	head := pubWord(td.Pub) + "type " + td.Name
 	if td.CStruct {
-		head = "extern struct " + td.Name // its indices are implicit
+		head = pubWord(td.Pub) + "extern struct " + td.Name // its indices are implicit
 	}
 	if len(td.TypeParams) > 0 {
 		head += "[" + staticParams(td.TypeParams) + "]"
@@ -553,9 +559,9 @@ func ImplHead(ib *syntax.ImplBlock) string {
 // TraitHead is 'trait Name' with its supertraits, without the '{'.
 func TraitHead(td *syntax.TraitDecl) string {
 	if len(td.Supers) > 0 {
-		return "trait " + td.Name + ": " + strings.Join(td.Supers, " + ")
+		return pubWord(td.Pub) + "trait " + td.Name + ": " + strings.Join(td.Supers, " + ")
 	}
-	return "trait " + td.Name
+	return pubWord(td.Pub) + "trait " + td.Name
 }
 
 // AssocDecl prints 'type Item;' or 'type Key: Ord + Copy;'.
@@ -640,6 +646,7 @@ func (p *printer) impl(ib *syntax.ImplBlock) {
 // fnHead returns the header ('fn f[..](..) -> T') and the clauses.
 func (p *printer) fnHead(d *syntax.FnDecl) (string, []string) {
 	var b strings.Builder
+	b.WriteString(pubWord(d.Pub))
 	if d.Extern {
 		b.WriteString("extern ")
 	}
@@ -1783,4 +1790,12 @@ func (p *printer) assignVal(op string, val syntax.Expr) {
 		val = b.R
 	}
 	p.exprWrap(val)
+}
+
+// pubWord is "pub " for a declaration marked 'pub'.
+func pubWord(pub bool) string {
+	if pub {
+		return "pub "
+	}
+	return ""
 }

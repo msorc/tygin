@@ -57,7 +57,8 @@ import "github.com/you/geom/util/clamp"      // util/clamp.tgn, unqualified
 ```
 
 Everything about [imports](tooling.md#files-and-imports) works as for
-local files: with or without `as`, transitively, once per file. A
+local files: only `pub` declarations cross the import, with or without
+`as`, not transitively, once per file. A
 package's own files import each other with relative paths
 (`import "util/clamp"` inside `shapes.tgn`), which must stay inside the
 package. The project may import its own files by its own path too

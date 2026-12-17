@@ -36,7 +36,7 @@ import "geom"
 // cell c are points[start[c]..start[c + 1]], copies sorted by cell, and
 // items[j] is the number of points[j] in the array the grid was built
 // from. lo is the low corner and cell the edge of a cell.
-type grid3(n, nx, ny, nz)
+pub type grid3(n, nx, ny, nz)
   requires 0 <= n && n <= 0x1000_0000_0000
   requires 1 <= nx && nx <= 0x10_0000 && 1 <= ny && ny <= 0x10_0000 && 1 <= nz && nz <= 0x10_0000
   requires forall j {items[j]} :: 0 <= j && j < n ==> 0 <= items[j] && items[j] < n
@@ -62,7 +62,7 @@ type grid3(n, nx, ny, nz)
 // of the rows up to (y1, z1), and takes the cells x0..x1 of each. A
 // cursor made by hand or kept from another grid cannot do harm: the
 // numbers are checked before they are used.
-extern struct grid3_cursor {
+pub extern struct grid3_cursor {
   item: int,
   d2: float,
   left: int,
@@ -113,7 +113,7 @@ fn grid3_at(nx: int, ny: int, nz: int, x: int, y: int, z: int) -> (r: int)
 // exactly the radius included. The test is on rounded numbers: that the
 // sum of the squared differences is finite and <= radius * radius. A
 // negative or NaN radius or a NaN in p finds nothing.
-fn grid3_near(g: &grid3(n, nx, ny, nz), p: vec3, radius: float) -> (c: grid3_cursor)
+pub fn grid3_near(g: &grid3(n, nx, ny, nz), p: vec3, radius: float) -> (c: grid3_cursor)
   ensures c.item == -1 && 0 <= c.left
 {
   // A point that passes the test is in p - reach..p + reach in exact
@@ -126,7 +126,7 @@ fn grid3_near(g: &grid3(n, nx, ny, nz), p: vec3, radius: float) -> (c: grid3_cur
 }
 
 // grid3_next goes on from c to the next point within the radius.
-fn grid3_next(g: &grid3(n, nx, ny, nz), c: grid3_cursor) -> (o: grid3_cursor)
+pub fn grid3_next(g: &grid3(n, nx, ny, nz), c: grid3_cursor) -> (o: grid3_cursor)
   ensures -1 <= o.item && o.item < n && 0 <= o.left
   ensures c.left > 0 ==> o.left < c.left
   ensures o.item < 0 ==> o.left == 0
@@ -221,7 +221,7 @@ fn grid3_fit(size: vec3, cell: float, limit: int) -> (r: float)
 
 impl grid3 {
   // grid3_new is the grid over the n points, which are copied. O(n) time.
-  fn grid3_new(points: &arr(vec3, n), bounds: aabb3, cell: float) -> grid3(n, nx, ny, nz)
+  pub fn grid3_new(points: &arr(vec3, n), bounds: aabb3, cell: float) -> grid3(n, nx, ny, nz)
     requires n <= 0x1000_0000_0000 && cell > 0.0
   {
     let s = aabb3_size(bounds);

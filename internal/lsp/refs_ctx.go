@@ -7,7 +7,7 @@ func (a *fileAn) declKind(r *rootAn, name string) string {
 	if k := r.decl[a.f][name]; k != "" {
 		return k
 	}
-	if g := r.plain[name]; g != nil {
+	if g := a.f.Lookup(name); g != nil {
 		return r.decl[g][name]
 	}
 	return ""
@@ -48,13 +48,15 @@ func (a *fileAn) implMethod(r *rootAn, i int, u *unit) string {
 	var g *load.File
 	switch {
 	case a.isIdent(impl+1) && a.isP(impl+2, ".") && a.isIdent(impl+3):
-		g = a.f.Aliases[a.toks[impl+1].Text]
+		if h := a.f.Aliases[a.toks[impl+1].Text]; h != nil {
+			g = h.ExportedBy(a.toks[impl+3].Text)
+		}
 	case a.isIdent(impl + 1):
 		tn := a.toks[impl+1].Text
 		if r.decl[a.f][tn] == "trait" {
 			g = a.f
 		} else {
-			g = r.plain[tn]
+			g = a.f.Lookup(tn)
 		}
 	}
 	if g == nil || r.decl[g][name] != "fn" {

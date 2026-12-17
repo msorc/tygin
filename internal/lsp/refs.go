@@ -74,7 +74,6 @@ type unit struct {
 // rootAn is what is known about one loaded program.
 type rootAn struct {
 	res       *load.Result
-	plain     map[string]*load.File // top-level name -> the file without a prefix that declares it
 	decl      map[*load.File]map[string]string
 	fields    map[string]map[string]bool // field name -> owners
 	fnFields  map[string]bool            // fields of function type: x.f(args) calls the field, else f(x, args)
@@ -198,12 +197,7 @@ func declaredNames(f *load.File) map[string]string {
 	if f.Prog == nil {
 		return m
 	}
-	strip := func(n string) string {
-		if f.Prefix != "" {
-			return strings.TrimPrefix(n, f.Prefix+".")
-		}
-		return n
-	}
+	strip := f.Written
 	for _, it := range f.Prog.Items {
 		switch {
 		case it.Fn != nil:
@@ -236,7 +230,7 @@ func declaredNames(f *load.File) map[string]string {
 }
 
 func newRootAn(res *load.Result) *rootAn {
-	r := &rootAn{res: res, plain: map[string]*load.File{}, decl: map[*load.File]map[string]string{},
+	r := &rootAn{res: res, decl: map[*load.File]map[string]string{},
 		fields: map[string]map[string]bool{}, fnFields: map[string]bool{}, kinds: map[string]string{}, venum: map[string]string{}, stdFields: map[string]bool{}}
 	// The payload fields of the built-in enums (option's 'value'): read
 	// in contracts as 'o.value', declared in no file, never renamed.
@@ -252,11 +246,6 @@ func newRootAn(res *load.Result) *rootAn {
 		r.decl[f] = d
 		for n, k := range d {
 			r.kinds[topKey(f.Abs, n)] = k
-			if f.Prefix == "" {
-				if _, dup := r.plain[n]; !dup {
-					r.plain[n] = f
-				}
-			}
 		}
 		if f.Prog == nil {
 			continue

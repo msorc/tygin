@@ -13,14 +13,14 @@
 import "vec3f"
 
 // vec4f is a column of a mat4f, or a point in homogeneous coordinates.
-extern struct vec4f {
+pub extern struct vec4f {
   x: f32,
   y: f32,
   z: f32,
   w: f32,
 }
 
-extern struct mat4f {
+pub extern struct mat4f {
   c0: vec4f,
   c1: vec4f,
   c2: vec4f,
@@ -28,13 +28,13 @@ extern struct mat4f {
 }
 
 // vec4f_new builds (x, y, z, w).
-fn vec4f_new(x: f32, y: f32, z: f32, w: f32) -> (r: vec4f)
+pub fn vec4f_new(x: f32, y: f32, z: f32, w: f32) -> (r: vec4f)
   ensures (r.x == x || is_nan(x)) && (r.y == y || is_nan(y))
   ensures (r.z == z || is_nan(z)) && (r.w == w || is_nan(w))
 = vec4f { x: x, y: y, z: z, w: w }
 
 // mat4f_identity is the identity matrix.
-fn mat4f_identity() -> (r: mat4f)
+pub fn mat4f_identity() -> (r: mat4f)
   ensures r.c0.x == 1.0f32 && r.c0.y == 0.0f32 && r.c0.z == 0.0f32 && r.c0.w == 0.0f32
   ensures r.c1.x == 0.0f32 && r.c1.y == 1.0f32 && r.c1.z == 0.0f32 && r.c1.w == 0.0f32
   ensures r.c2.x == 0.0f32 && r.c2.y == 0.0f32 && r.c2.z == 1.0f32 && r.c2.w == 0.0f32
@@ -50,7 +50,7 @@ fn mat4f_identity() -> (r: mat4f)
 // mat4f_mul is the product a * b: applying it applies b, then a. Entry
 // (column c, row r) is row r of a times column c of b, rounded from
 // left to right.
-fn mat4f_mul(a: mat4f, b: mat4f) -> (r: mat4f)
+pub fn mat4f_mul(a: mat4f, b: mat4f) -> (r: mat4f)
   ensures r.c0.x == a.c0.x * b.c0.x + a.c1.x * b.c0.y + a.c2.x * b.c0.z + a.c3.x * b.c0.w || is_nan(a.c0.x * b.c0.x + a.c1.x * b.c0.y + a.c2.x * b.c0.z + a.c3.x * b.c0.w)
   ensures r.c0.y == a.c0.y * b.c0.x + a.c1.y * b.c0.y + a.c2.y * b.c0.z + a.c3.y * b.c0.w || is_nan(a.c0.y * b.c0.x + a.c1.y * b.c0.y + a.c2.y * b.c0.z + a.c3.y * b.c0.w)
   ensures r.c0.z == a.c0.z * b.c0.x + a.c1.z * b.c0.y + a.c2.z * b.c0.z + a.c3.z * b.c0.w || is_nan(a.c0.z * b.c0.x + a.c1.z * b.c0.y + a.c2.z * b.c0.z + a.c3.z * b.c0.w)
@@ -76,7 +76,7 @@ fn mat4f_mul(a: mat4f, b: mat4f) -> (r: mat4f)
 }
 
 // mat4f_mul_vec4 is m * v.
-fn mat4f_mul_vec4(m: mat4f, v: vec4f) -> (r: vec4f)
+pub fn mat4f_mul_vec4(m: mat4f, v: vec4f) -> (r: vec4f)
   ensures r.x == m.c0.x * v.x + m.c1.x * v.y + m.c2.x * v.z + m.c3.x * v.w || is_nan(m.c0.x * v.x + m.c1.x * v.y + m.c2.x * v.z + m.c3.x * v.w)
   ensures r.y == m.c0.y * v.x + m.c1.y * v.y + m.c2.y * v.z + m.c3.y * v.w || is_nan(m.c0.y * v.x + m.c1.y * v.y + m.c2.y * v.z + m.c3.y * v.w)
   ensures r.z == m.c0.z * v.x + m.c1.z * v.y + m.c2.z * v.z + m.c3.z * v.w || is_nan(m.c0.z * v.x + m.c1.z * v.y + m.c2.z * v.z + m.c3.z * v.w)
@@ -95,7 +95,7 @@ operator * = mat4f_mul
 operator * = mat4f_mul_vec4
 
 // mat4f_transpose swaps rows and columns.
-fn mat4f_transpose(a: mat4f) -> (r: mat4f)
+pub fn mat4f_transpose(a: mat4f) -> (r: mat4f)
   ensures (r.c0.x == a.c0.x || is_nan(a.c0.x)) && (r.c0.y == a.c1.x || is_nan(a.c1.x)) && (r.c0.z == a.c2.x || is_nan(a.c2.x)) && (r.c0.w == a.c3.x || is_nan(a.c3.x))
   ensures (r.c1.x == a.c0.y || is_nan(a.c0.y)) && (r.c1.y == a.c1.y || is_nan(a.c1.y)) && (r.c1.z == a.c2.y || is_nan(a.c2.y)) && (r.c1.w == a.c3.y || is_nan(a.c3.y))
   ensures (r.c2.x == a.c0.z || is_nan(a.c0.z)) && (r.c2.y == a.c1.z || is_nan(a.c1.z)) && (r.c2.z == a.c2.z || is_nan(a.c2.z)) && (r.c2.w == a.c3.z || is_nan(a.c3.z))
@@ -112,7 +112,7 @@ fn mat4f_transpose(a: mat4f) -> (r: mat4f)
 // keeping x, y and z. The bottom row of m is not used, so this is the
 // whole story for affine transforms; for a projection, mat4f_project
 // divides by w.
-fn mat4f_mul_point(m: mat4f, p: vec3f) -> (r: vec3f)
+pub fn mat4f_mul_point(m: mat4f, p: vec3f) -> (r: vec3f)
   ensures r.x == m.c0.x * p.x + m.c1.x * p.y + m.c2.x * p.z + m.c3.x || is_nan(m.c0.x * p.x + m.c1.x * p.y + m.c2.x * p.z + m.c3.x)
   ensures r.y == m.c0.y * p.x + m.c1.y * p.y + m.c2.y * p.z + m.c3.y || is_nan(m.c0.y * p.x + m.c1.y * p.y + m.c2.y * p.z + m.c3.y)
   ensures r.z == m.c0.z * p.x + m.c1.z * p.y + m.c2.z * p.z + m.c3.z || is_nan(m.c0.z * p.x + m.c1.z * p.y + m.c2.z * p.z + m.c3.z)
@@ -125,7 +125,7 @@ fn mat4f_mul_point(m: mat4f, p: vec3f) -> (r: vec3f)
 
 // mat4f_mul_dir transforms the direction d (w = 0): a translation does
 // not move it.
-fn mat4f_mul_dir(m: mat4f, p: vec3f) -> (r: vec3f)
+pub fn mat4f_mul_dir(m: mat4f, p: vec3f) -> (r: vec3f)
   ensures r.x == m.c0.x * p.x + m.c1.x * p.y + m.c2.x * p.z || is_nan(m.c0.x * p.x + m.c1.x * p.y + m.c2.x * p.z)
   ensures r.y == m.c0.y * p.x + m.c1.y * p.y + m.c2.y * p.z || is_nan(m.c0.y * p.x + m.c1.y * p.y + m.c2.y * p.z)
   ensures r.z == m.c0.z * p.x + m.c1.z * p.y + m.c2.z * p.z || is_nan(m.c0.z * p.x + m.c1.z * p.y + m.c2.z * p.z)
@@ -139,7 +139,7 @@ fn mat4f_mul_dir(m: mat4f, p: vec3f) -> (r: vec3f)
 // mat4f_project transforms the point p (w = 1) and divides by the
 // resulting w, as the GPU does after a perspective projection: None
 // when that w is 0, infinite or NaN.
-fn mat4f_project(m: mat4f, p: vec3f) -> (o: option[vec3f])
+pub fn mat4f_project(m: mat4f, p: vec3f) -> (o: option[vec3f])
   ensures (o == Some) == (m.c0.w * p.x + m.c1.w * p.y + m.c2.w * p.z + m.c3.w != 0.0f32 && is_finite(m.c0.w * p.x + m.c1.w * p.y + m.c2.w * p.z + m.c3.w))
 {
   let w = m.c0.w * p.x + m.c1.w * p.y + m.c2.w * p.z + m.c3.w;
@@ -153,7 +153,7 @@ fn mat4f_project(m: mat4f, p: vec3f) -> (o: option[vec3f])
 
 // mat4f_translation moves by t: a point p goes to p + t (exactly, for
 // finite p and t), a direction stays.
-fn mat4f_translation(t: vec3f) -> (r: mat4f)
+pub fn mat4f_translation(t: vec3f) -> (r: mat4f)
   ensures r.c0.x == 1.0f32 && r.c0.y == 0.0f32 && r.c0.z == 0.0f32 && r.c0.w == 0.0f32
   ensures r.c1.x == 0.0f32 && r.c1.y == 1.0f32 && r.c1.z == 0.0f32 && r.c1.w == 0.0f32
   ensures r.c2.x == 0.0f32 && r.c2.y == 0.0f32 && r.c2.z == 1.0f32 && r.c2.w == 0.0f32
@@ -170,7 +170,7 @@ fn mat4f_translation(t: vec3f) -> (r: mat4f)
 }
 
 // mat4f_scale scales by s.x, s.y and s.z along the axes.
-fn mat4f_scale(s: vec3f) -> (r: mat4f)
+pub fn mat4f_scale(s: vec3f) -> (r: mat4f)
   ensures r.c0.y == 0.0f32 && r.c0.z == 0.0f32 && r.c0.w == 0.0f32
   ensures r.c1.x == 0.0f32 && r.c1.z == 0.0f32 && r.c1.w == 0.0f32
   ensures r.c2.x == 0.0f32 && r.c2.y == 0.0f32 && r.c2.w == 0.0f32
@@ -191,7 +191,7 @@ fn mat4f_scale(s: vec3f) -> (r: mat4f)
 // states the fixed entries, the shape of the rotation block, c1 = (0,
 // c, s, 0) and c2 = (0, -s, c, 0), and that for a finite angle those
 // entries are in -1..1 (for any other they are NaN).
-fn mat4f_rotation_x(angle: f32) -> (r: mat4f)
+pub fn mat4f_rotation_x(angle: f32) -> (r: mat4f)
   ensures r.c0.x == 1.0f32 && r.c0.y == 0.0f32 && r.c0.z == 0.0f32 && r.c0.w == 0.0f32
   ensures r.c1.x == 0.0f32 && r.c1.w == 0.0f32
   ensures r.c2.x == 0.0f32 && r.c2.w == 0.0f32
@@ -211,7 +211,7 @@ fn mat4f_rotation_x(angle: f32) -> (r: mat4f)
 
 // mat4f_rotation_y rotates by angle radians about the y axis (z toward
 // x): c0 = (c, 0, -s, 0), c2 = (s, 0, c, 0).
-fn mat4f_rotation_y(angle: f32) -> (r: mat4f)
+pub fn mat4f_rotation_y(angle: f32) -> (r: mat4f)
   ensures r.c0.y == 0.0f32 && r.c0.w == 0.0f32
   ensures r.c1.x == 0.0f32 && r.c1.y == 1.0f32 && r.c1.z == 0.0f32 && r.c1.w == 0.0f32
   ensures r.c2.y == 0.0f32 && r.c2.w == 0.0f32
@@ -231,7 +231,7 @@ fn mat4f_rotation_y(angle: f32) -> (r: mat4f)
 
 // mat4f_rotation_z rotates by angle radians about the z axis (x toward
 // y): c0 = (c, s, 0, 0), c1 = (-s, c, 0, 0).
-fn mat4f_rotation_z(angle: f32) -> (r: mat4f)
+pub fn mat4f_rotation_z(angle: f32) -> (r: mat4f)
   ensures r.c0.z == 0.0f32 && r.c0.w == 0.0f32
   ensures r.c1.z == 0.0f32 && r.c1.w == 0.0f32
   ensures r.c2.x == 0.0f32 && r.c2.y == 0.0f32 && r.c2.z == 1.0f32 && r.c2.w == 0.0f32
@@ -258,7 +258,7 @@ fn mat4f_rotation_z(angle: f32) -> (r: mat4f)
 // (near - far) it states what follows from near - far not being 0: c2.z
 // is not NaN for finite near != far, and for 0 < near < far both are at
 // most 0.
-fn mat4f_perspective(fovy: f32, aspect: f32, near: f32, far: f32) -> (r: mat4f)
+pub fn mat4f_perspective(fovy: f32, aspect: f32, near: f32, far: f32) -> (r: mat4f)
   ensures r.c0.y == 0.0f32 && r.c0.z == 0.0f32 && r.c0.w == 0.0f32
   ensures r.c1.x == 0.0f32 && r.c1.z == 0.0f32 && r.c1.w == 0.0f32
   ensures r.c2.x == 0.0f32 && r.c2.y == 0.0f32 && r.c2.w == -1.0f32
@@ -282,7 +282,7 @@ fn mat4f_perspective(fovy: f32, aspect: f32, near: f32, far: f32) -> (r: mat4f)
 // left < right and bottom < top, the x and y scales are not NaN and not
 // negative; for finite near != far, c2.z = -2 / (far - near) and c3.z
 // are not NaN, and for near < far c2.z <= 0.
-fn mat4f_ortho(left: f32, right: f32, bottom: f32, top: f32, near: f32, far: f32) -> (r: mat4f)
+pub fn mat4f_ortho(left: f32, right: f32, bottom: f32, top: f32, near: f32, far: f32) -> (r: mat4f)
   ensures r.c0.y == 0.0f32 && r.c0.z == 0.0f32 && r.c0.w == 0.0f32
   ensures r.c1.x == 0.0f32 && r.c1.z == 0.0f32 && r.c1.w == 0.0f32
   ensures r.c2.x == 0.0f32 && r.c2.y == 0.0f32 && r.c2.w == 0.0f32
@@ -307,7 +307,7 @@ fn mat4f_ortho(left: f32, right: f32, bottom: f32, top: f32, near: f32, far: f32
 // mat4f_ortho. The world is right-handed and the camera looks down -z.
 // The y axis is NOT flipped: Vulkan's clip space has y pointing down, so
 // a Vulkan renderer negates c1.y (or the viewport height) itself.
-fn mat4f_ortho_zo(left: f32, right: f32, bottom: f32, top: f32, near: f32, far: f32) -> (r: mat4f)
+pub fn mat4f_ortho_zo(left: f32, right: f32, bottom: f32, top: f32, near: f32, far: f32) -> (r: mat4f)
   ensures r.c0.y == 0.0f32 && r.c0.z == 0.0f32 && r.c0.w == 0.0f32
   ensures r.c1.x == 0.0f32 && r.c1.z == 0.0f32 && r.c1.w == 0.0f32
   ensures r.c2.x == 0.0f32 && r.c2.y == 0.0f32 && r.c2.w == 0.0f32
@@ -334,7 +334,7 @@ fn mat4f_ortho_zo(left: f32, right: f32, bottom: f32, top: f32, near: f32, far: 
 // contract states the zeros and the -1 as mat4f_perspective does; the
 // depth entries are c2.z = far / (near - far) and c3.z = far * near /
 // (near - far). For 0 < near < far, both are at most 0 and not NaN.
-fn mat4f_perspective_zo(fovy: f32, aspect: f32, near: f32, far: f32) -> (r: mat4f)
+pub fn mat4f_perspective_zo(fovy: f32, aspect: f32, near: f32, far: f32) -> (r: mat4f)
   ensures r.c0.y == 0.0f32 && r.c0.z == 0.0f32 && r.c0.w == 0.0f32
   ensures r.c1.x == 0.0f32 && r.c1.z == 0.0f32 && r.c1.w == 0.0f32
   ensures r.c2.x == 0.0f32 && r.c2.y == 0.0f32 && r.c2.w == -1.0f32
@@ -355,7 +355,7 @@ fn mat4f_perspective_zo(fovy: f32, aspect: f32, near: f32, far: f32) -> (r: mat4
 // matrix: eye and center are the same point, up is parallel to the line
 // of sight, or a value is NaN or infinite. The bottom row is (0, 0, 0,
 // 1).
-fn mat4f_look_at(eye: vec3f, center: vec3f, up: vec3f) -> (o: option[mat4f])
+pub fn mat4f_look_at(eye: vec3f, center: vec3f, up: vec3f) -> (o: option[mat4f])
   ensures o == Some ==> o.value.c0.w == 0.0f32 && o.value.c1.w == 0.0f32 && o.value.c2.w == 0.0f32
   ensures o == Some ==> o.value.c3.w == 1.0f32
 {
@@ -381,7 +381,7 @@ fn mat4f_look_at(eye: vec3f, center: vec3f, up: vec3f) -> (o: option[mat4f])
 // mat4f_determinant is the determinant of a, expanded along 2x2 minors.
 // Its value is not specified: it is a sum of products of the entries,
 // which the checker knows only through rounding facts.
-fn mat4f_determinant(a: mat4f) -> f32 {
+pub fn mat4f_determinant(a: mat4f) -> f32 {
   let s0 = a.c0.x * a.c1.y - a.c1.x * a.c0.y;
   let s1 = a.c0.x * a.c1.z - a.c1.x * a.c0.z;
   let s2 = a.c0.x * a.c1.w - a.c1.x * a.c0.w;
@@ -400,7 +400,7 @@ fn mat4f_determinant(a: mat4f) -> f32 {
 // mat4f_adjugate is the adjugate of a (the transposed matrix of
 // cofactors): a * adj(a) == adj(a) * a == det(a) * identity, so the
 // inverse is adj(a) / det(a). Its entries are not specified.
-fn mat4f_adjugate(a: mat4f) -> mat4f {
+pub fn mat4f_adjugate(a: mat4f) -> mat4f {
   let s0 = a.c0.x * a.c1.y - a.c1.x * a.c0.y;
   let s1 = a.c0.x * a.c1.z - a.c1.x * a.c0.z;
   let s2 = a.c0.x * a.c1.w - a.c1.x * a.c0.w;
@@ -440,7 +440,7 @@ fn mat4f_adjugate(a: mat4f) -> mat4f {
 // determinant is 0) or the determinant is not finite. The entries are
 // not specified (as for mat4f_determinant); test a result at run time
 // with mat4f_near(mat4f_mul(a, inv), mat4f_identity(), eps).
-fn mat4f_inverse(a: mat4f) -> option[mat4f] {
+pub fn mat4f_inverse(a: mat4f) -> option[mat4f] {
   let j = mat4f_adjugate(a);
   // Row 0 of a times column 0 of adj(a): entry (0, 0) of det(a) * I.
   let det = a.c0.x * j.c0.x + a.c1.x * j.c0.y + a.c2.x * j.c0.z
@@ -459,7 +459,7 @@ fn mat4f_inverse(a: mat4f) -> option[mat4f] {
 
 // mat4f_near tells whether every entry of a and b differs by at most eps
 // (false when an entry is NaN).
-fn mat4f_near(a: mat4f, b: mat4f, eps: f32) -> (r: bool)
+pub fn mat4f_near(a: mat4f, b: mat4f, eps: f32) -> (r: bool)
   ensures r ==> fabs(a.c0.x - b.c0.x) <= eps && fabs(a.c0.y - b.c0.y) <= eps && fabs(a.c0.z - b.c0.z) <= eps && fabs(a.c0.w - b.c0.w) <= eps
   ensures r ==> fabs(a.c1.x - b.c1.x) <= eps && fabs(a.c1.y - b.c1.y) <= eps && fabs(a.c1.z - b.c1.z) <= eps && fabs(a.c1.w - b.c1.w) <= eps
   ensures r ==> fabs(a.c2.x - b.c2.x) <= eps && fabs(a.c2.y - b.c2.y) <= eps && fabs(a.c2.z - b.c2.z) <= eps && fabs(a.c2.w - b.c2.w) <= eps
@@ -468,6 +468,6 @@ fn mat4f_near(a: mat4f, b: mat4f, eps: f32) -> (r: bool)
 
 // vec4f_near tells whether a and b differ by at most eps in every
 // component (false when a component is NaN).
-fn vec4f_near(a: vec4f, b: vec4f, eps: f32) -> (r: bool)
+pub fn vec4f_near(a: vec4f, b: vec4f, eps: f32) -> (r: bool)
   ensures r == (fabs(a.x - b.x) <= eps && fabs(a.y - b.y) <= eps && fabs(a.z - b.z) <= eps && fabs(a.w - b.w) <= eps)
 = fabs(a.x - b.x) <= eps && fabs(a.y - b.y) <= eps && fabs(a.z - b.z) <= eps && fabs(a.w - b.w) <= eps

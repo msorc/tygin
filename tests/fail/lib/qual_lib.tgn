@@ -1,12 +1,12 @@
 // Helper for the qualified_* tests: imported with 'as q'.
 
-fn need_pos(x: int) -> int requires x > 0 = x
+pub fn need_pos(x: int) -> int requires x > 0 = x
 
 // Wrong for empty arrays: only checked once instantiated.
-fn first[T: type](a: &arr(T, n)) -> T = a[0]
+pub fn first[T: type](a: &arr(T, n)) -> T = a[0]
 
-type box(v) { val: int(v) }
+pub type box(v) { val: int(v) }
 
 impl box {
-  fn mk(v: int) -> box(v) = box { val: v }
+  pub fn mk(v: int) -> box(v) = box { val: v }
 }

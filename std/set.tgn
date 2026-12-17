@@ -16,17 +16,17 @@
 
 import "map"
 
-type set[T: Ord](n) requires map_sorted_keys(items.keys, n) {
+pub type set[T: Ord](n) requires map_sorted_keys(items.keys, n) {
   items: map[T, bool](n),
 }
 
 impl set {
   // set_empty makes an empty set: set_empty[T = text]().
-  fn set_empty[T: Ord]() -> set[T](0) =
+  pub fn set_empty[T: Ord]() -> set[T](0) =
     set { items: map_empty[K = T, V = bool]() }
 
   // set_add adds x (nothing changes if it is already there).
-  fn set_add[T: Ord](s: set[T](n), x: T) -> (r: set[T](p))
+  pub fn set_add[T: Ord](s: set[T](n), x: T) -> (r: set[T](p))
     ensures n <= p && p <= n + 1 && p > 0
     ensures map_in_keys(r.items.keys, p, x)
     ensures map_in_keys(s.items.keys, n, x) == (p == n)
@@ -37,7 +37,7 @@ impl set {
   }
 
   // set_remove takes x out, if it is there.
-  fn set_remove[T: Ord](s: set[T](n), x: &T) -> (r: set[T](p))
+  pub fn set_remove[T: Ord](s: set[T](n), x: &T) -> (r: set[T](p))
     ensures p == n || p == n - 1
     ensures !map_in_keys(r.items.keys, p, x)
     ensures map_in_keys(s.items.keys, n, x) == (p == n - 1)
@@ -50,22 +50,22 @@ impl set {
 
 // set_new makes an empty set, its element type given by fill (dropped):
 // set_new(0) is a set[int].
-fn set_new[T: Ord](fill: T) -> set[T](0) {
+pub fn set_new[T: Ord](fill: T) -> set[T](0) {
   free(fill);
   set_empty[T = T]()
 }
 
 // set_has tells whether x is in the set.
-fn set_has[T: Ord](s: &set[T](n), x: &T) -> (r: bool)
+pub fn set_has[T: Ord](s: &set[T](n), x: &T) -> (r: bool)
   ensures r == map_in_keys(s.items.keys, n, x)
 = map_has(s.items, x)
 
 // set_size is the number of elements.
-fn set_size[T: Ord](s: &set[T](n)) -> int(n) = map_size(s.items)
+pub fn set_size[T: Ord](s: &set[T](n)) -> int(n) = map_size(s.items)
 
 // set_at is the i-th element in increasing order, to walk a set (with
 // elements that are not Copy, read s.items.keys[i] in place).
-fn set_at[T: Ord + Copy](s: &set[T](n), i: int) -> (r: T)
+pub fn set_at[T: Ord + Copy](s: &set[T](n), i: int) -> (r: T)
   requires 0 <= i && i < n
   ensures r == s.items.keys[i]
 = map_key(s.items, i)

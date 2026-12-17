@@ -1,0 +1,19 @@
+// Areas, for apps/shapes.tgn. 'square' is private to this file, so
+// perimeter.tgn can declare a 'square' of its own.
+
+// The area of a w by h rectangle.
+pub fn rect_area(w: int, h: int) -> (r: int)
+  requires 0 <= w && w <= 1000 && 0 <= h && h <= 1000
+  ensures r == w * h
+= w * h
+
+// The area of a square with sides s.
+pub fn square_area(s: int) -> (r: int)
+  requires 0 <= s && s <= 1000
+  ensures r == s * s
+= square(s)
+
+fn square(s: int) -> (r: int)
+  requires 0 <= s && s <= 1000
+  ensures r == s * s
+= s * s

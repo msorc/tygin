@@ -71,7 +71,7 @@ func (a *fileAn) resolve(r *rootAn) {
 				key = b.key
 			} else if own[name] != "" {
 				key = topKey(a.abs, name)
-			} else if g := r.plain[name]; g != nil {
+			} else if g := a.f.Lookup(name); g != nil {
 				key = topKey(g.Abs, name)
 			}
 		case a.isP(i-1, "."):
@@ -98,7 +98,7 @@ func (a *fileAn) resolve(r *rootAn) {
 			} else if own[name] != "" {
 				key = topKey(a.abs, name)
 				decl = a.declSite(i, u, own[name])
-			} else if g := r.plain[name]; g != nil {
+			} else if g := a.f.Lookup(name); g != nil {
 				key = topKey(g.Abs, name)
 			} else if builtinNames[name] {
 				// built-in: no key
@@ -161,7 +161,7 @@ func (a *fileAn) afterDot(r *rootAn, i int) string {
 	if r.decl[a.f][name] != "" {
 		return topKey(a.abs, name)
 	}
-	if g := r.plain[name]; g != nil {
+	if g := a.f.Lookup(name); g != nil {
 		return topKey(g.Abs, name)
 	}
 	return ""

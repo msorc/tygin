@@ -3,10 +3,9 @@
 ## Files and imports
 
 A program can be split into several files. A file may start with
-`import` lines; each one brings in **every top-level declaration** of
-another file (functions, lemmas, axioms, `spec fn`s, records, enums and
-their variants, `impl` blocks), either sharing the importer's names or,
-with `as`, behind a prefix ([qualified imports](#qualified-imports)):
+`import` lines; each one makes the **`pub` declarations** of another
+file visible in this one, under their own names or, with `as`, behind a
+prefix ([qualified imports](#qualified-imports)):
 
 ```tygin
 import "lib/ints"        // lib/ints.tgn, next to this file
@@ -22,24 +21,86 @@ The rules:
   declarations; a `link` path is also relative to its file.
 - `import` lines come before all declarations; an optional `;` may end
   them.
-- Imports are transitive: if `app` imports `arrays` and `arrays` imports
-  `ints`, then `app` can also call functions from `ints`.
 - Each file is loaded once, however many files import it.
 - Import cycles are errors (`import cycle: a.tgn imports b.tgn
   imports a.tgn`), reported at the import that closes the cycle.
-- Files imported this way share one set of top-level names. A name
-  declared in two of them is an error that shows both places (import one
-  of the files with `as`, below, to keep them apart):
+
+### Visibility: `pub`
+
+A top-level declaration is private to its file unless it is marked
+`pub`. A file sees its own declarations and the `pub` ones of the files
+it imports, and nothing else:
+
+```tygin
+// lib/area.tgn
+pub fn square_area(s: int) -> (r: int)
+  requires 0 <= s && s <= 1000
+  ensures r == s * s
+= square(s)
+
+fn square(s: int) -> (r: int)  // a helper: private to lib/area.tgn
+  requires 0 <= s && s <= 1000
+  ensures r == s * s
+= s * s
+```
+
+- `pub` goes before `fn`, `spec fn`, `lemma`, `axiom`, `checked fn` and
+  the other function forms, `type`, `enum`, `trait`, `const`,
+  `extern fn`, `extern type` and `extern struct`, and before each
+  function of an `impl T { ... }` block. An enum's variants are `pub`
+  with the enum, a trait's methods with the trait. An impl of a trait
+  and an `operator` line take no `pub`: they apply wherever their trait
+  and types are visible. `main`, `test fn` and `bench fn` take none
+  either.
+- **Imports are not transitive.** If `app` imports `arrays` and
+  `arrays` imports `ints`, `app` sees nothing of `ints` until it imports
+  it too; the error says which import to add:
 
 ```
-error: 'twice' is defined twice
+error: 'one' is declared in tests/fail/lib/vis_base.tgn, which this file does not import
+  --> tests/fail/visibility_transitive.tgn:5:32
+  |
+5 | fn main() { println(api(1) + one()); }
+  |                                ^
+  = add 'import "lib/vis_base"' (imports are not transitive: a file sees only what it imports itself)
+```
+
+- `pub import "x"` passes the `pub` names of `x` on: a file that
+  imports this one sees them as if it imported `x` itself. A file that
+  gathers others under one import is made of `pub import` lines
+  ([apps/lib/measure.tgn](../apps/lib/measure.tgn)). `pub import` takes
+  no `as`.
+- Naming a private declaration of another file is an error
+  (`'helper' is private to lib/vis_lib.tgn`) with a note on where to
+  write `pub`.
+- The signature of a `pub` function names only `pub` types: a caller
+  could not otherwise name what it passes or gets back. Its contract may
+  name private `spec fn`s, which callers then carry along without
+  stating them themselves: `std/hashmap` keeps the parts of the map's
+  invariant that only the library reads behind private predicates.
+- Names of different files clash only where they meet. Two files may
+  each have a private `helper`, and the file that imports both may
+  declare a third ([apps/shapes.tgn](../apps/shapes.tgn)). A name that
+  two imported files both make visible is an error where it is used
+  (import one of them with `as`), and so is a declaration named like
+  one the file imports:
+
+```
+error: 'twice' is also declared in tests/fail/lib/dup_lib.tgn, which this file imports
   --> tests/fail/import_duplicate.tgn:6:1
   |
 6 | fn twice(x: int) -> int = x + x
   | ^
-  = first definition at tests/fail/lib/dup_lib.tgn:4:1
-  = files imported without 'as' share their top-level names; rename one, or import with 'as'
+  = declared at tests/fail/lib/dup_lib.tgn:4:5; rename one of them, or import tests/fail/lib/dup_lib.tgn with 'as'
 ```
+
+- A method call `x.f(...)` names `f` like a call `f(x, ...)`: from the
+  file's own declarations and those it imports. When no such function is
+  visible, it calls a field `f` of function type.
+- Diagnostics, hover and generated C name a declaration that another
+  file of the program also declares with a prefix made from its file
+  name (`area.square`, `perimeter.square`), the way qualified imports
+  do; all other names keep their spelling.
 
 ### The standard library
 
@@ -82,16 +143,16 @@ module cache by `tygin pkg get`, listed in the project's manifest
 `tygin.pkg` and pinned (commit and content hash) in `tygin.lock`.
 Loading never touches the network; it finds `tygin.pkg` by walking up
 from the file, resolves the import to the cache and checks the hash.
-Everything else on this page (`as`, transitivity, diagnostics, `overflow`
+Everything else on this page (`pub`, `as`, diagnostics, `overflow`
 header lines) works the same for package files, which diagnostics name
 `github.com/you/geom@v1.2.0/shapes.tgn`. See [Packages](packages.md).
 
 ### Qualified imports
 
-`import "path" as name` keeps the file's declarations behind a prefix:
-the importer writes `name.f(...)`, `name.T`, `name.T(i)`, `name.V` (a
-variant, also in `match` arms) and `name.T { ... }`, and nothing of the
-file is visible without the prefix. The importer's own names never clash
+`import "path" as name` keeps the file's `pub` declarations behind a
+prefix: the importer writes `name.f(...)`, `name.T`, `name.T(i)`,
+`name.V` (a variant, also in `match` arms) and `name.T { ... }`, and
+nothing of the file is visible without the prefix. The importer's own names never clash
 with the file's, so a program can define its own `max` next to
 `ints.max` ([apps/inventory.tgn](../apps/inventory.tgn), with
 [apps/lib/stock.tgn](../apps/lib/stock.tgn)):
@@ -126,8 +187,8 @@ a prefix. Diagnostics, hover and generated C name the declarations
   error.
 - Qualified imports are not transitive: if `stock` imports `ints` (with
   or without `as`), the importer of `stock` does not see `stock.ints`.
-  Import `ints` yourself to use it. (A file that `stock` imports
-  *without* `as` is still shared by the whole program, as above.)
+  Import `ints` yourself to use it. `stock.f` names a `pub f` of
+  `stock`, or one that `stock` passes on with `pub import`.
 - A file is imported either with `as` everywhere or without it
   everywhere; mixing the two is an error that shows both imports. Two
   files may import the same file under different names; it is loaded

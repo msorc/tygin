@@ -1,0 +1,4 @@
+// expect: 'pub import' takes no 'as'
+pub import "lib/vis_base" as b
+
+fn main() { }

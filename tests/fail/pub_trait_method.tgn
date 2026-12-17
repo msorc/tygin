@@ -1,0 +1,6 @@
+// expect: a trait's methods take no 'pub'
+pub trait Size {
+  pub fn size(x: &Self) -> int
+}
+
+fn main() { }

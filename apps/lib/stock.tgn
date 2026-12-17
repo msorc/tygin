@@ -4,41 +4,43 @@
 // ints.min, and none of these names clash with the importer's.
 import "ints" as ints
 
-enum level { Empty, Low, Plenty }
+pub enum level { Empty, Low, Plenty }
 
 // item(q) holds q units; the count can never go negative.
-type item(q) requires 0 <= q && q <= 1000000000 {
+pub type item(q) requires 0 <= q && q <= 1000000000 {
   id: int,
   qty: int(q),
 }
 
 impl item {
-  fn new_item(id: int, qty: nat) -> item(qty) requires qty <= 1000000000 =
+  pub fn new_item(id: int, qty: nat) -> item(qty) requires qty <= 1000000000 =
     item { id: id, qty: qty }
 
-  fn restock(it: item(q), n: nat) -> item(q + n) requires q + n <= 1000000000 {
+  pub fn restock(it: item(q), n: nat) -> item(q + n)
+    requires q + n <= 1000000000
+  {
     let item { id, qty } = it;
     item { id: id, qty: qty + n }
   }
 
   // Taking more than there is does not type-check.
-  fn take(it: item(q), n: nat) -> item(q - n) requires n <= q {
+  pub fn take(it: item(q), n: nat) -> item(q - n) requires n <= q {
     let item { id, qty } = it;
     item { id: id, qty: qty - n }
   }
 
   // Retire an item; the result is what was left.
-  fn retire(it: item(q)) -> int(q) {
+  pub fn retire(it: item(q)) -> int(q) {
     let item { qty } = it;
     qty
   }
 }
 
-fn level_of(it: &item(q)) -> level =
+pub fn level_of(it: &item(q)) -> level =
   if it.qty == 0 { Empty } else if it.qty < 10 { Low } else { Plenty }
 
 // How many units an order for want units can get.
-fn available(it: &item(q), want: nat) -> (r: nat)
+pub fn available(it: &item(q), want: nat) -> (r: nat)
   ensures r <= q && r <= want
 {
   ints.min(it.qty, want)

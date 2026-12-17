@@ -21,13 +21,13 @@
 
 // leap(y): y is a leap year.
 
-spec fn leap(y: int) -> bool = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0)
+pub spec fn leap(y: int) -> bool = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0)
 
 // ydays(y): the number of days in year y.
-spec fn ydays(y: int) -> int = if leap(y) { 366 } else { 365 }
+pub spec fn ydays(y: int) -> int = if leap(y) { 366 } else { 365 }
 
 // dim(y, m): the number of days in month m of year y.
-spec fn dim(y: int, m: int) -> int =
+pub spec fn dim(y: int, m: int) -> int =
   if m == 2 {
     if leap(y) { 29 } else { 28 }
   } else if m == 4 || m == 6 || m == 9 || m == 11 {
@@ -37,7 +37,7 @@ spec fn dim(y: int, m: int) -> int =
   }
 
 // before(y, m): the days of year y before month m starts.
-spec fn before(y: int, m: int) -> int =
+pub spec fn before(y: int, m: int) -> int =
   (if m <= 1 {
     0
   } else if m == 2 {
@@ -65,24 +65,28 @@ spec fn before(y: int, m: int) -> int =
   }) + (if m > 2 && leap(y) { 1 } else { 0 })
 
 // dty(y): the days from 1970-01-01 to January 1st of year y (y >= 1).
-spec fn dty(y: int) -> int =
+pub spec fn dty(y: int) -> int =
   365 * (y - 1970) + ((y - 1) / 4 - (y - 1) / 100 + (y - 1) / 400) - 477
 
 // unix_of: the Unix seconds of a moment (valid or not, it is a formula).
-spec fn unix_of(y: int, mo: int, d: int, h: int, mi: int, s: int) -> int =
+pub spec fn unix_of(y: int, mo: int, d: int, h: int, mi: int, s: int) -> int =
   (dty(y) + before(y, mo) + d - 1) * 86400 + h * 3600 + mi * 60 + s
 
 // valid_date: the invariant of date.
-spec fn valid_date(y: int, mo: int, d: int, h: int, mi: int, s: int) -> bool =
+pub spec fn valid_date(y: int, mo: int, d: int, h: int, mi: int, s: int) -> bool =
   1 <= y && y <= 9999 && 1 <= mo && mo <= 12 && 1 <= d && d <= dim(y, mo)
     && 0 <= h && h <= 23 && 0 <= mi && mi <= 59 && 0 <= s && s <= 59
 
 // One year later starts ydays(y) days later.
-lemma dty_step(y: int) requires y >= 1 ensures dty(y + 1) == dty(y) + ydays(y) {}
+pub lemma dty_step(y: int)
+  requires y >= 1
+  ensures dty(y + 1) == dty(y) + ydays(y)
+{
+}
 
 // A month later starts dim(y, m) days later (m < 12), and December ends
 // the year.
-lemma before_step(y: int, m: int)
+pub lemma before_step(y: int, m: int)
   requires 1 <= m && m <= 11
   ensures before(y, m + 1) == before(y, m) + dim(y, m)
 {
@@ -103,7 +107,7 @@ lemma dty_mono(a: int, b: int)
 }
 
 // days_in_month(y, m) at run time.
-fn days_in_month(y: int, m: int) -> (r: int)
+pub fn days_in_month(y: int, m: int) -> (r: int)
   requires 1 <= m && m <= 12
   ensures r == dim(y, m)
 {
@@ -117,7 +121,7 @@ fn days_in_month(y: int, m: int) -> (r: int)
 }
 
 // year_days(y): the days in year y.
-fn year_days(y: int) -> (r: int)
+pub fn year_days(y: int) -> (r: int)
   ensures r == ydays(y)
 {
   if y % 4 == 0 && (y % 100 != 0 || y % 400 == 0) { 366 } else { 365 }
@@ -125,7 +129,7 @@ fn year_days(y: int) -> (r: int)
 
 // civil_from_days: the year, month and day n days after 1970-01-01 (before
 // it when negative), proved to be a real day that is n days from the epoch.
-fn civil_from_days(n: int) -> (y: int, m: int, d: int)
+pub fn civil_from_days(n: int) -> (y: int, m: int, d: int)
   requires dty(1) <= n && n < dty(10000)
   ensures 1 <= y && y <= 9999 && 1 <= m && m <= 12 && 1 <= d && d <= dim(y, m)
   ensures dty(y) + before(y, m) + d - 1 == n
@@ -160,7 +164,7 @@ fn civil_from_days(n: int) -> (y: int, m: int, d: int)
 }
 
 // days_from_civil: the days from 1970-01-01 to a real day (negative before).
-fn days_from_civil(y: int, m: int, d: int) -> (r: int)
+pub fn days_from_civil(y: int, m: int, d: int) -> (r: int)
   requires 1 <= y && y <= 9999 && 1 <= m && m <= 12 && 1 <= d && d <= 31
   ensures r == dty(y) + before(y, m) + d - 1
 {
@@ -199,9 +203,9 @@ fn days_from_civil(y: int, m: int, d: int) -> (r: int)
 }
 
 // Why a text is not a date.
-enum time_error { BadFormat, BadValue }
+pub enum time_error { BadFormat, BadValue }
 
-type date(y, mo, d, h, mi, s) requires valid_date(y, mo, d, h, mi, s) {
+pub type date(y, mo, d, h, mi, s) requires valid_date(y, mo, d, h, mi, s) {
   year: int(y),
   month: int(mo),
   day: int(d),
@@ -212,14 +216,14 @@ type date(y, mo, d, h, mi, s) requires valid_date(y, mo, d, h, mi, s) {
 
 impl date {
   // date_new builds a date from parts that are proved to be one.
-  fn date_new(y: int, mo: int, d: int, h: int, mi: int, s: int) -> date(y, mo, d, h, mi, s)
+  pub fn date_new(y: int, mo: int, d: int, h: int, mi: int, s: int) -> date(y, mo, d, h, mi, s)
     requires valid_date(y, mo, d, h, mi, s)
   {
     date { year: y, month: mo, day: d, hour: h, minute: mi, second: s }
   }
 
   // date_check builds a date from any parts: BadValue if they are not one.
-  fn date_check(y: int, mo: int, d: int, h: int, mi: int, s: int) -> result[date, time_error] {
+  pub fn date_check(y: int, mo: int, d: int, h: int, mi: int, s: int) -> result[date, time_error] {
     if 1 <= y && y <= 9999 && 1 <= mo && mo <= 12 && 1 <= d && d <= days_in_month(y, mo) && 0 <= h && h <= 23 && 0 <= mi && mi <= 59 && 0 <= s && s <= 59 {
       Ok(date { year: y, month: mo, day: d, hour: h, minute: mi, second: s })
     } else {
@@ -230,7 +234,7 @@ impl date {
   // date_from_unix converts Unix seconds (from 0001-01-01T00:00:00Z to
   // before the year 10000; negative before 1970) to the date, proved to
   // be that moment.
-  fn date_from_unix(t: int) -> date(y, mo, d, h, mi, s)
+  pub fn date_from_unix(t: int) -> date(y, mo, d, h, mi, s)
     requires -62135596800 <= t && t < 253402300800
     ensures unix_of(y, mo, d, h, mi, s) == t
   {
@@ -247,7 +251,7 @@ impl date {
 
   // date_from_unix_at: the wall-clock date at a fixed offset of off
   // minutes east of UTC (+03:00 is 180), for the moment t.
-  fn date_from_unix_at(t: int, off: int) -> date(y, mo, d, h, mi, s)
+  pub fn date_from_unix_at(t: int, off: int) -> date(y, mo, d, h, mi, s)
     requires -840 <= off && off <= 840
     requires -62135596800 <= t + off * 60 && t + off * 60 < 253402300800
     ensures unix_of(y, mo, d, h, mi, s) == t + off * 60
@@ -256,7 +260,7 @@ impl date {
   }
 
   // date_unix_at: the moment (Unix seconds) of a wall-clock date at an offset.
-  fn date_unix_at(x: &date(y, mo, d, h, mi, s), off: int) -> (r: int)
+  pub fn date_unix_at(x: &date(y, mo, d, h, mi, s), off: int) -> (r: int)
     requires -840 <= off && off <= 840
     ensures r == unix_of(y, mo, d, h, mi, s) - off * 60
   {
@@ -264,7 +268,7 @@ impl date {
   }
 
   // date_unix is the Unix seconds of a date.
-  fn date_unix(x: &date(y, mo, d, h, mi, s)) -> (r: int)
+  pub fn date_unix(x: &date(y, mo, d, h, mi, s)) -> (r: int)
     ensures r == unix_of(y, mo, d, h, mi, s)
   {
     days_from_civil(x.year, x.month, x.day) * 86400 + x.hour * 3600
@@ -272,7 +276,7 @@ impl date {
   }
 
   // date_weekday: 0 is Monday, 6 is Sunday.
-  fn date_weekday(x: &date(y, mo, d, h, mi, s)) -> (r: int)
+  pub fn date_weekday(x: &date(y, mo, d, h, mi, s)) -> (r: int)
     ensures 0 <= r && r < 7
   {
     // 1970-01-01 was a Thursday; days before it make the remainder negative.
@@ -282,7 +286,7 @@ impl date {
 
   // date_add_seconds moves a date by n seconds, as long as the result is
   // still a date in range.
-  fn date_add_seconds(x: date(y, mo, d, h, mi, s), n: int) -> date(y2, mo2, d2, h2, mi2, s2)
+  pub fn date_add_seconds(x: date(y, mo, d, h, mi, s), n: int) -> date(y2, mo2, d2, h2, mi2, s2)
     requires -62135596800 <= unix_of(y, mo, d, h, mi, s) + n && unix_of(y, mo, d, h, mi, s) + n < 253402300800
     ensures unix_of(y2, mo2, d2, h2, mi2, s2) == unix_of(y, mo, d, h, mi, s) + n
   {
@@ -292,7 +296,7 @@ impl date {
   }
 
   // date_add_days moves a date by n days.
-  fn date_add_days(x: date(y, mo, d, h, mi, s), n: int) -> date(y2, mo2, d2, h2, mi2, s2)
+  pub fn date_add_days(x: date(y, mo, d, h, mi, s), n: int) -> date(y2, mo2, d2, h2, mi2, s2)
     requires -62135596800 <= unix_of(y, mo, d, h, mi, s) + n * 86400 && unix_of(y, mo, d, h, mi, s) + n * 86400 < 253402300800
     ensures unix_of(y2, mo2, d2, h2, mi2, s2) == unix_of(y, mo, d, h, mi, s) + n * 86400
   {
@@ -301,7 +305,7 @@ impl date {
 }
 
 // weekday_name: "Monday" .. "Sunday" for 0..6.
-fn weekday_name(w: int) -> str
+pub fn weekday_name(w: int) -> str
   requires 0 <= w && w < 7
 {
   if w == 0 {
@@ -335,7 +339,7 @@ fn time_digits4(t: text(n), v: int) -> text(n + 4)
 }
 
 // date_format writes the ISO 8601 form "2026-12-11T10:00:00Z".
-fn date_format(x: &date(y, mo, d, h, mi, s)) -> text(20) {
+pub fn date_format(x: &date(y, mo, d, h, mi, s)) -> text(20) {
   var t = time_digits4(text_of(""), x.year);
   t = append_byte(t, 45);
   t = time_digits2(t, x.month);
@@ -401,7 +405,7 @@ fn time_local(t: &text(n)) -> result[date, time_error]
 }
 
 // date_parse reads "YYYY-MM-DDTHH:MM:SSZ" (exactly that shape).
-fn date_parse(t: &text(n)) -> result[date, time_error] {
+pub fn date_parse(t: &text(n)) -> result[date, time_error] {
   if n != 20 {
     Err(BadFormat)
   } else if byte_at(t, 19) != 90 {
@@ -413,7 +417,7 @@ fn date_parse(t: &text(n)) -> result[date, time_error] {
 
 // date_format_at writes "2026-12-11T13:00:00+03:00": the date's own
 // fields (wall clock at the offset) and the offset in minutes east of UTC.
-fn date_format_at(x: &date(y, mo, d, h, mi, s), off: int) -> text(25)
+pub fn date_format_at(x: &date(y, mo, d, h, mi, s), off: int) -> text(25)
   requires -840 <= off && off <= 840
 {
   var t = time_digits4(text_of(""), x.year);
@@ -437,7 +441,7 @@ fn date_format_at(x: &date(y, mo, d, h, mi, s), off: int) -> text(25)
 // time_parse_unix reads "YYYY-MM-DDTHH:MM:SSZ" or "...+hh:mm" /
 // "...-hh:mm" and gives the moment as Unix seconds. An offset beyond
 // +-14:00 or with minutes over 59 is BadValue.
-fn time_parse_unix(t: &text(n)) -> result[int, time_error] {
+pub fn time_parse_unix(t: &text(n)) -> result[int, time_error] {
   if n == 20 {
     match date_parse(t) {
       Ok(x) => {

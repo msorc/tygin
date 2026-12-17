@@ -170,7 +170,7 @@ func (p *parser) program() (prog *Program, err *diag.Error) {
 		}
 	}()
 	prog = &Program{}
-	for p.is("import") || p.isLink() || p.isOverflow() || p.isCheckedLine() {
+	for p.is("import") || p.isPubImport() || p.isLink() || p.isOverflow() || p.isCheckedLine() {
 		if p.isCheckedLine() {
 			t := p.next()
 			if prog.Checked {
@@ -201,13 +201,21 @@ func (p *parser) program() (prog *Program, err *diag.Error) {
 			continue
 		}
 		t := p.next()
+		pub := t.Text == "pub"
+		if pub {
+			p.next() // 'import'
+		}
 		path := p.peek()
 		if path.Kind != StrLit {
 			p.fail(path, "expected a file path in quotes after 'import', found %s", path)
 		}
 		p.next()
-		im := Import{Path: path.Text, Pos: t.Pos}
+		im := Import{Path: path.Text, Pos: t.Pos, Pub: pub}
 		if a := p.peek(); a.Kind == Ident && a.Text == "as" {
+			if pub {
+				panic(bail{diag.Errorf(a.Pos, "'pub import' takes no 'as'").
+					Note("'pub import' passes the imported file's pub names on to this file's importers unqualified; import it with 'as' without 'pub' to use it qualified here")})
+			}
 			p.next()
 			im.Alias = p.ident("a name for the import after 'as'").Text
 		}
@@ -218,6 +226,11 @@ func (p *parser) program() (prog *Program, err *diag.Error) {
 	for p.peek().Kind != EOF {
 		start := p.peek().Pos
 		var it Item
+		var pubTok *Token
+		if p.is("pub") {
+			t := p.next()
+			pubTok = &t
+		}
 		switch {
 		case p.is("import"):
 			p.fail(p.peek(), "'import' must come before all declarations")
@@ -292,7 +305,17 @@ func (p *parser) program() (prog *Program, err *diag.Error) {
 					ib.Types = append(ib.Types, ab)
 					continue
 				}
+				pub := false
+				if p.is("pub") {
+					t := p.next()
+					if ib.Trait != "" {
+						panic(bail{diag.Errorf(t.Pos, "the functions of 'impl %s for ...' take no 'pub'", ib.Trait).
+							Note("a trait's methods are visible wherever the trait is; write 'pub trait %s' where it is declared", ib.Trait)})
+					}
+					pub = true
+				}
 				d := p.decl()
+				d.Pub = pub
 				d.Owner = ib.Type
 				if ib.Trait != "" {
 					d.Trait, d.For = ib.Trait, CloneType(ib.For)
@@ -309,10 +332,49 @@ func (p *parser) program() (prog *Program, err *diag.Error) {
 			prog.Decls = append(prog.Decls, d)
 			it.Fn = d
 		}
+		if pubTok != nil {
+			p.markPub(*pubTok, &it)
+		}
 		it.Pos, it.End = start, p.last()
 		prog.Items = append(prog.Items, it)
 	}
 	return prog, nil
+}
+
+// isPubImport tells whether 'pub import' starts here.
+func (p *parser) isPubImport() bool {
+	return p.is("pub") && p.peekN(1).Kind == Keyword && p.peekN(1).Text == "import"
+}
+
+// markPub applies a 'pub' written before the item it.
+func (p *parser) markPub(t Token, it *Item) {
+	switch {
+	case it.Enum != nil:
+		it.Enum.Pub = true
+	case it.Type != nil:
+		it.Type.Pub = true
+	case it.Extern != nil:
+		it.Extern.Pub = true
+	case it.Trait != nil:
+		it.Trait.Pub = true
+	case it.Const != nil:
+		it.Const.Pub = true
+	case it.Fn != nil:
+		d := it.Fn
+		if d.Test || d.Bench {
+			p.fail(t, "a test or bench fn takes no 'pub': 'tygin test' runs it from its own file")
+		}
+		if d.Name == "main" {
+			p.fail(t, "'main' takes no 'pub': it is where the program starts, not a function other files call")
+		}
+		d.Pub = true
+	case it.Impl != nil:
+		panic(bail{diag.Errorf(t.Pos, "an impl takes no 'pub'").
+			Note("an impl of a trait is visible wherever its trait and type are; in 'impl T { ... }' write 'pub' before each function that other files may call")})
+	case it.Operator != nil:
+		panic(bail{diag.Errorf(t.Pos, "an 'operator' line takes no 'pub'").
+			Note("an operator applies wherever its types are visible; make the function it names 'pub' if other files call it by name")})
+	}
 }
 
 // isTrait tells whether 'trait Name {' starts here ('trait' is not a
@@ -351,6 +413,10 @@ func (p *parser) traitDecl() *TraitDecl {
 		if p.is("type") {
 			td.Assoc = append(td.Assoc, p.assocDecl())
 			continue
+		}
+		if p.is("pub") {
+			panic(bail{diag.Errorf(p.peek().Pos, "a trait's methods take no 'pub'").
+				Note("they are visible wherever the trait is: write 'pub trait %s'", td.Name)})
 		}
 		if !p.is("fn") {
 			p.fail(p.peek(), "a trait holds method signatures 'fn name(x: &Self, ...) -> T' and associated types 'type Item;', found %s", p.peek())

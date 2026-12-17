@@ -1,4 +1,4 @@
 // A trait whose method may write through its borrowed argument.
-trait Bump {
+pub trait Bump {
   fn bump(x: &Self)
 }

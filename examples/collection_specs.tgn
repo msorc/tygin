@@ -10,6 +10,8 @@
 // its key, a removal takes it out, the other entries stay.
 import "std/set"
 import "std/hashmap"
+import "std/map"
+import "std/hash"
 
 // Every element of a ends up in the set: set_add makes x a member and
 // keeps the members it had, which preserves the invariant.

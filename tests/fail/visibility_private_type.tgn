@@ -1,0 +1,5 @@
+// expect: the pub fn 'make' names the private type 'secret' in its signature
+// A caller of a pub fn must be able to name the types it gets back.
+import "lib/vis_secret"
+
+fn main() {}

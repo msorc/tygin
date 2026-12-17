@@ -508,6 +508,7 @@ needs no quantifier and has `seq` forms for slices.
 
 ```tygin
 import "std/order"
+import "std/perm"
 
 fn sort_weights(w: &arr(float, n))
   requires forall k :: 0 <= k && k < n ==> 0.0 <= w[k] && w[k] <= 1.0

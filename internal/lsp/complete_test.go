@@ -46,10 +46,10 @@ func TestServerQualified(t *testing.T) {
 		t.Skip("z3 not found")
 	}
 	dir := t.TempDir()
-	lib := "fn twice(x: int) -> (r: int) ensures r == x + x = x + x\n" +
-		"type pt(v) { x: int(v), y: int }\n" +
-		"impl pt {\n  fn mk(v: int) -> pt(v) = pt { x: v, y: 0 }\n  fn drop(p: pt(v)) {\n    let pt { x } = p;\n  }\n}\n" +
-		"enum color { Red, Green }\n"
+	lib := "pub fn twice(x: int) -> (r: int) ensures r == x + x = x + x\n" +
+		"pub type pt(v) { x: int(v), y: int }\n" +
+		"impl pt {\n  pub fn mk(v: int) -> pt(v) = pt { x: v, y: 0 }\n  pub fn drop(p: pt(v)) {\n    let pt { x } = p;\n  }\n}\n" +
+		"pub enum color { Red, Green }\n"
 	if err := os.WriteFile(filepath.Join(dir, "m.tgn"), []byte(lib), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +110,7 @@ func TestServerQualified(t *testing.T) {
 		t.Errorf("hover on the import name: %q", v)
 	}
 	def := c.call("textDocument/definition", map[string]any{"textDocument": map[string]any{"uri": uri}, "position": pos(5, 17)})
-	if get(def, "uri") != pathToURI(filepath.Join(dir, "m.tgn")) || get(def, "range", "start", "character") != float64(3) {
+	if get(def, "uri") != pathToURI(filepath.Join(dir, "m.tgn")) || get(def, "range", "start", "character") != float64(7) {
 		t.Errorf("definition of m.twice: %v", def)
 	}
 	def = c.call("textDocument/definition", map[string]any{"textDocument": map[string]any{"uri": uri}, "position": pos(6, 10)})
@@ -145,5 +145,34 @@ func TestServerQualified(t *testing.T) {
 	got = complete(6, 12) // after 'p.'
 	if _, ok := got["x"]; !ok || len(got) != 2 {
 		t.Errorf("completion of fields: %v", got)
+	}
+}
+
+// Completion offers the file's own names and the pub names of the files
+// it imports: not their private helpers, nor the files they import.
+func TestCompletionVisibility(t *testing.T) {
+	needZ3(t)
+	dir := t.TempDir()
+	for name, src := range map[string]string{
+		"lib.tgn":  "import \"base\"\npub fn api() -> int = helper() + base_fn()\nfn helper() -> int = 1\n",
+		"base.tgn": "pub fn base_fn() -> int = 2\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c, _ := startServer(t)
+	c.call("initialize", map[string]any{"capabilities": map[string]any{}})
+	uri := pathToURI(filepath.Join(dir, "main.tgn"))
+	text := "import \"lib\"\n\nfn main() {\n  println(api());\n}\n"
+	c.open(uri, text)
+	got := items(c.call("textDocument/completion", map[string]any{"textDocument": map[string]any{"uri": uri}, "position": pos(3, 2)}))
+	if _, ok := got["api"]; !ok {
+		t.Errorf("completion lacks the imported pub fn 'api': %v", got)
+	}
+	for _, n := range []string{"helper", "base_fn"} {
+		if _, ok := got[n]; ok {
+			t.Errorf("completion offers %q, which main.tgn cannot see", n)
+		}
 	}
 }

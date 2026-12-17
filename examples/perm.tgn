@@ -7,6 +7,7 @@ overflow off
 // perm_of is a 'forall x: T': a quantifier ranges over every value of a
 // type that proofs know, floats and structs too.
 import "std/order"
+import "std/perm"
 
 extern struct hit {
   tri: int,

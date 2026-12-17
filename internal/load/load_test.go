@@ -25,9 +25,9 @@ func memFS(files map[string]string) load.Options {
 func TestDiamondLoadsOnce(t *testing.T) {
 	opt := memFS(map[string]string{
 		"app.tgn":        "import \"lib/a\"\nimport \"lib/b\"\nfn main() { println(a() + b()); }\n",
-		"lib/a.tgn":      "import \"base\"\nfn a() -> int = base()\n",
-		"lib/b.tgn":      "import \"base.tgn\"\nfn b() -> int = base()\n",
-		"lib/base.tgn":   "fn base() -> int = 1\n",
+		"lib/a.tgn":      "import \"base\"\npub fn a() -> int = base()\n",
+		"lib/b.tgn":      "import \"base.tgn\"\npub fn b() -> int = base()\n",
+		"lib/base.tgn":   "pub fn base() -> int = 1\n",
 		"lib/unused.tgn": "fn base() -> int = 2\n",
 	})
 	res, err := load.Load("app.tgn", opt)
@@ -56,21 +56,23 @@ func TestDiamondLoadsOnce(t *testing.T) {
 	}
 }
 
-// A file sees the constants of the files it imports, not of those that
-// import it: the N of size's type stays an implicit index.
+// A file sees its own constants and the pub ones of the files it
+// imports directly, not those of the files that import it (the N of
+// size's type stays an implicit index), nor private ones (HIDDEN), nor
+// those of files imported by its imports (the root does not see BASE).
 func TestConstScope(t *testing.T) {
 	opt := memFS(map[string]string{
-		"app.tgn":      "import \"lib/a\"\nimport \"lib/b\" as b\nconst N = BASE + b.STEP\nfn main() {}\n",
-		"lib/a.tgn":    "import \"base\"\nfn size(a: &arr(int, N)) -> int = BASE\n",
-		"lib/b.tgn":    "const STEP = 2\nconst TWICE = STEP * 2\n",
-		"lib/base.tgn": "const BASE = 1\n",
+		"app.tgn":      "import \"lib/a\"\nimport \"lib/b\" as b\nconst N = b.STEP\nfn main() {}\n",
+		"lib/a.tgn":    "import \"base\"\npub fn size(a: &arr(int, N)) -> int = BASE\n",
+		"lib/b.tgn":    "pub const STEP = 2\npub const TWICE = STEP * 2\nconst HIDDEN = 3\n",
+		"lib/base.tgn": "pub const BASE = 1\n",
 	})
 	res, err := load.Load("app.tgn", opt)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for file, want := range map[string]string{
-		"": "BASE N b.STEP b.TWICE", "lib/a.tgn": "BASE", "lib/b.tgn": "b.STEP b.TWICE", "lib/base.tgn": "BASE",
+		"": "N b.STEP b.TWICE", "lib/a.tgn": "BASE", "lib/b.tgn": "b.HIDDEN b.STEP b.TWICE", "lib/base.tgn": "BASE",
 	} {
 		var names []string
 		for n := range res.Prog.ConstScope[file] {
@@ -90,7 +92,7 @@ func TestLinks(t *testing.T) {
 	dir := t.TempDir()
 	for name, src := range map[string]string{
 		"app.tgn":    "import \"lib/c\" as c\nlink \"m\"\nfn main() { }\n",
-		"lib/c.tgn":  "link \"glue.c\"\nlink \"m\"\nextern type h drop \"h_free\"\nextern fn mk() -> h = \"h_new\"\n",
+		"lib/c.tgn":  "link \"glue.c\"\nlink \"m\"\npub extern type h drop \"h_free\"\npub extern fn mk() -> h = \"h_new\"\n",
 		"lib/glue.c": "",
 		"bad.tgn":    "link \"nope.c\"\nfn main() { }\n",
 	} {
@@ -146,8 +148,30 @@ func TestLoadErrors(t *testing.T) {
 		}, []string{"import cycle: app.tgn imports app.tgn"}},
 		{"duplicate", map[string]string{
 			"app.tgn": "import \"lib.tgn\"\nenum E { A, Two }\nfn main() {}\n",
-			"lib.tgn": "// lib\nfn Two() -> int = 2\n",
-		}, []string{"'Two' is defined twice", "--> app.tgn:2:13", "first definition at lib.tgn:2:1"}},
+			"lib.tgn": "// lib\npub fn Two() -> int = 2\n",
+		}, []string{"'Two' is also declared in lib.tgn, which this file imports", "--> app.tgn:2:13", "declared at lib.tgn:2:5"}},
+		{"private", map[string]string{
+			"app.tgn": "import \"lib\"\nfn main() { println(h()); }\n",
+			"lib.tgn": "pub fn f() -> int = h()\nfn h() -> int = 2\n",
+		}, []string{"'h' is private to lib.tgn", "--> app.tgn:2:21", "mark it 'pub' at lib.tgn:2:1"}},
+		{"private variant", map[string]string{
+			"app.tgn": "import \"lib\"\nfn main() { let e = B; }\n",
+			"lib.tgn": "enum E { A, B }\n",
+		}, []string{"'B' is private to lib.tgn", "mark 'E' 'pub'"}},
+		{"not imported", map[string]string{
+			"app.tgn": "import \"a\"\nfn main() { println(g()); }\n",
+			"a.tgn":   "import \"b\"\npub fn f() -> int = g()\n",
+			"b.tgn":   "pub fn g() -> int = 2\n",
+		}, []string{"'g' is declared in b.tgn, which this file does not import", "--> app.tgn:2:21", `add 'import "b"'`}},
+		{"ambiguous", map[string]string{
+			"app.tgn": "import \"a\"\nimport \"b\"\nfn main() { println(g()); }\n",
+			"a.tgn":   "pub fn g() -> int = 1\n",
+			"b.tgn":   "pub fn g() -> int = 2\n",
+		}, []string{"'g' is declared in both a.tgn and b.tgn", "--> app.tgn:3:21", "import one of them with 'as'"}},
+		{"private qualified", map[string]string{
+			"app.tgn": "import \"a\" as m\nfn main() { println(m.g()); }\n",
+			"a.tgn":   "fn g() -> int = 1\n",
+		}, []string{"'g' is private to a.tgn", "--> app.tgn:2:21"}},
 		{"parse error in import", map[string]string{
 			"app.tgn": "import \"lib\"\nfn main() {}\n",
 			"lib.tgn": "fn f( {}\n",
@@ -176,9 +200,9 @@ func TestQualified(t *testing.T) {
 		// b imports a under another name; c and a are both imported as u.
 		"app.tgn": "import \"a\" as u\nimport \"b\"\nimport \"c\" as u2x\n" +
 			"fn f() -> int = 1\nfn main() { println(u.f() + f() + g() + u2x.f()); }\n",
-		"a.tgn": "enum E { A, B }\nfn f() -> int = match A { A => 1, B => 2 }\nfn h(e: E) -> E = e\n",
-		"b.tgn": "import \"a\" as w\nimport \"c\" as u\nfn g() -> int = w.f() + u.f()\n",
-		"c.tgn": "fn f() -> int = 3\n",
+		"a.tgn": "pub enum E { A, B }\npub fn f() -> int = match A { A => 1, B => 2 }\npub fn h(e: E) -> E = e\n",
+		"b.tgn": "import \"a\" as w\nimport \"c\" as u\npub fn g() -> int = w.f() + u.f()\n",
+		"c.tgn": "pub fn f() -> int = 3\n",
 	})
 	res, err := load.Load("app.tgn", opt)
 	if err != nil {
@@ -240,5 +264,44 @@ func TestAppsWithImports(t *testing.T) {
 	}
 	if len(res.Files) != 3 {
 		t.Errorf("scores.tgn: got %d files, want 3 (ints, arrays, scores)", len(res.Files))
+	}
+}
+
+// Names of files imported without 'as' keep their spelling, except a
+// name two files declare: each non-root declaration of it gets a prefix
+// made from its file's name, with the enum it belongs to. Files that do
+// not meet do not conflict, and 'pub import' passes names on.
+func TestVisibility(t *testing.T) {
+	opt := memFS(map[string]string{
+		"app.tgn": "import \"one\"\nimport \"facade\"\nfn helper() -> int = 0\n" +
+			"fn main() { println(helper() + one() + core() + pick(V)); }\n",
+		"one.tgn":    "import \"two\"\nfn helper() -> int = 1\npub fn one() -> int = helper() + two()\n",
+		"two.tgn":    "enum helper_kind { V }\nfn helper() -> int = 2\npub fn two() -> int = helper()\n",
+		"facade.tgn": "pub import \"core\"\n",
+		"core.tgn":   "pub fn core() -> int = 3\npub enum kind { V, W }\npub fn pick(k: kind) -> int = 4\n",
+	})
+	res, err := load.Load("app.tgn", opt)
+	if err != nil {
+		t.Fatal(res.Render(err, false))
+	}
+	var names []string
+	for _, d := range res.Prog.Decls {
+		names = append(names, d.Name)
+	}
+	if got, want := strings.Join(names, " "), "two.helper two one.helper one core pick helper main"; got != want {
+		t.Errorf("decls: got %q, want %q", got, want)
+	}
+	var enums []string
+	for _, e := range res.Prog.Enums {
+		enums = append(enums, e.Name+":"+e.Variants[0].Name)
+	}
+	if got, want := strings.Join(enums, " "), "two.helper_kind:two.V core.kind:core.V"; got != want {
+		t.Errorf("enums: got %q, want %q", got, want)
+	}
+	if got := fmt.Sprint(callNames(res.Prog.Decls[7].Body)); got != "[println helper one core pick]" {
+		t.Errorf("calls in main: %s", got)
+	}
+	if got := fmt.Sprint(callNames(res.Prog.Decls[3].Body)); got != "[one.helper two]" {
+		t.Errorf("calls in one: %s", got)
 	}
 }

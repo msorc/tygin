@@ -12,8 +12,8 @@ Reserved words (cannot name anything):
 `fn` `lemma` `axiom` `spec` `let` `var` `if` `else` `match` `where`
 `while` `for` `break` `continue` `invariant` `decreases` `requires`
 `ensures` `assert` `assume` `forall` `exists` `true` `false` `type`
-`impl` `enum` `extern` `import` `spawn` `select` `int` `nat` `bool`
-`float` `str` `arr`
+`impl` `enum` `extern` `import` `pub` `spawn` `select` `int` `nat`
+`bool` `float` `str` `arr`
 
 Contextual words, special only in their position (elsewhere they are
 ordinary names):
@@ -176,7 +176,9 @@ their length (`len(s)`, `s[i..j]`): `sorted(a[lo..hi])` passes `hi - lo` along.
 
 | Form | Meaning | Page |
 |---|---|---|
-| `import "lib/x"` / `import "std/vec"` / `import "lib/x" as x` | bring in another file, plainly or qualified | [Tooling](tooling.md#files-and-imports) |
+| `import "lib/x"` / `import "std/vec"` / `import "lib/x" as x` | see the `pub` declarations of another file, plainly or qualified; not transitive | [Tooling](tooling.md#files-and-imports) |
+| `pub fn`, `pub type`, `pub enum`, `pub trait`, `pub const`, `pub spec fn`, `pub extern fn`, ... | a declaration other files may name (without `pub`: private to its file); in `impl T { pub fn f(..) }` per function; variants and trait methods follow their enum or trait | [Tooling](tooling.md#visibility-pub) |
+| `pub import "lib/x"` | also pass the `pub` names of `lib/x` on to this file's importers | [Tooling](tooling.md#visibility-pub) |
 | `import "github.com/u/lib/file"` | a file of a versioned package (through `tygin.pkg` and `tygin.lock`) | [Packages](packages.md) |
 | `link "m"` / `link "glue.c"` | link a C library or file | [Calling C](language/ffi.md) |
 | `checked` (alone on a line) | every plain `fn` of this file is a `checked fn` (not trusted, extern or convert fns) | [Gradual](language/gradual.md#checked-files) |
@@ -510,7 +512,10 @@ write `T: Ord + Copy`, or take `&T` and `free` what is dropped; see
 ## Standard library
 
 `import "std/NAME"` (or `as` a prefix); the files are built into
-`tygin` (`TYGIN_STD` overrides them).
+`tygin` (`TYGIN_STD` overrides them). Each module's `pub` declarations
+are its API; import every module whose names you write (imports are
+not transitive: `std/iter` uses `std/vec`, but a file that writes
+`vec_push` imports `std/vec`).
 
 | Module | Main contents | Page |
 |---|---|---|

@@ -806,7 +806,11 @@ func resolve(res *load.Result, text string, pos lspPos) target {
 	}
 	if m, rest, ok := strings.Cut(name, "."); ok {
 		if g := aliases[m]; g != nil {
-			return target{name: name, at: at, key: g.Prefix + "." + rest}
+			key := g.Prefix + "." + rest
+			if h := g.ExportedBy(rest); h != nil {
+				key = h.Name(rest)
+			}
+			return target{name: name, at: at, key: key}
 		}
 		name, at = plainWordAt(text, pos) // a field: v.f
 	}

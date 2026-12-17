@@ -77,7 +77,7 @@ load (file + imports -> one Program) -> check (signatures -> bodies -> Z3) -> cg
 |---|---|
 | `cmd/tygin` | CLI; every subcommand loads through `internal/load` |
 | `internal/syntax` | lexer, parser, AST, `clone.go` (generic instantiation), `rename.go` (qualified imports) |
-| `internal/load` | imports, std (embedded `std/`), versioned packages, merging, diagnostics per file |
+| `internal/load` | imports, visibility (`pub`, `resolve.go`), std (embedded `std/`), versioned packages, merging, diagnostics per file |
 | `internal/pkg` | `tygin.pkg`/`tygin.lock`, module cache, MVS, git fetch (only `pkg get`/`tidy` fetch) |
 | `internal/static` | static terms, SMT encoding, Z3 process pool, proof cache, counterexample models |
 | `internal/check` | the checker: indices, proofs, linearity, generics, traits, termination, recovery |

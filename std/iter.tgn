@@ -7,7 +7,7 @@ import "vec"
 import "map"
 import "set"
 
-trait Iter {
+pub trait Iter {
   type Item;
   // At most this many more items (every iterator here says exactly).
   fn left(it: &Self) -> nat
@@ -18,14 +18,14 @@ trait Iter {
 // ---- sources ----
 
 // The ints lo, lo + 1, ..., hi - 1.
-type range_iter requires pos <= hi && hi - pos <= 0x7fff_ffff_ffff_ffff {
+pub type range_iter requires pos <= hi && hi - pos <= 0x7fff_ffff_ffff_ffff {
   pos: int,
   hi: int,
 }
 
 impl range_iter {
   // iter_range(lo, hi) yields lo, lo + 1, ..., hi - 1 (nothing if hi <= lo).
-  fn iter_range(lo: int, hi: int) -> (r: range_iter)
+  pub fn iter_range(lo: int, hi: int) -> (r: range_iter)
     requires lo <= hi ==> hi - lo <= 0x7fff_ffff_ffff_ffff
     ensures r.hi == hi && r.pos == (if lo <= hi { lo } else { hi })
   = if lo <= hi {
@@ -54,7 +54,7 @@ impl Iter for range_iter {
 }
 
 // The elements items[pos], ..., items[hi - 1] of an array it owns.
-type arr_iter[T: type](n) requires 0 <= pos && pos <= hi && hi <= n {
+pub type arr_iter[T: type](n) requires 0 <= pos && pos <= hi && hi <= n {
   items: arr(T, n),
   pos: int,
   hi: int,
@@ -62,7 +62,7 @@ type arr_iter[T: type](n) requires 0 <= pos && pos <= hi && hi <= n {
 
 impl arr_iter {
   // iter_arr(a) yields the elements of a in order; arr_iter_done gives a back.
-  fn iter_arr[T: type](a: arr(T, n)) -> (r: arr_iter[T](n))
+  pub fn iter_arr[T: type](a: arr(T, n)) -> (r: arr_iter[T](n))
     ensures r.pos == 0 && r.hi == n
   {
     let k = len(a);
@@ -70,13 +70,13 @@ impl arr_iter {
   }
 
   // iter_slice(a, lo, hi) yields a[lo], ..., a[hi - 1].
-  fn iter_slice[T: type](a: arr(T, n), lo: int, hi: int) -> (r: arr_iter[T](n))
+  pub fn iter_slice[T: type](a: arr(T, n), lo: int, hi: int) -> (r: arr_iter[T](n))
     requires 0 <= lo && lo <= hi && hi <= n
     ensures r.pos == lo && r.hi == hi
   = arr_iter { items: a, pos: lo, hi: hi }
 
   // arr_iter_done gives the array back, whatever was walked.
-  fn arr_iter_done[T: type](it: arr_iter[T](n)) -> arr(T, n) {
+  pub fn arr_iter_done[T: type](it: arr_iter[T](n)) -> arr(T, n) {
     let arr_iter { items: a, pos: _, hi: _ } = it;
     a
   }
@@ -103,7 +103,7 @@ impl[T: Copy] Iter for arr_iter[T] {
 }
 
 // The elements of a vector it owns, in order (copies of them).
-type vec_iter[T: type](n, c)
+pub type vec_iter[T: type](n, c)
   requires 0 <= pos && pos <= n && n <= 0x1_0000_0000_0000
 {
   src: vec[T](n, c),
@@ -112,12 +112,12 @@ type vec_iter[T: type](n, c)
 
 impl vec_iter {
   // iter_vec(v) yields the elements of v in order; vec_iter_done gives v back.
-  fn iter_vec[T: type](v: vec[T](n, c)) -> (r: vec_iter[T](n, c))
+  pub fn iter_vec[T: type](v: vec[T](n, c)) -> (r: vec_iter[T](n, c))
     ensures r.pos == 0
   = vec_iter { src: v, pos: 0 }
 
   // vec_iter_done gives the vector back, whatever was walked.
-  fn vec_iter_done[T: type](it: vec_iter[T](n, c)) -> vec[T](n, c) {
+  pub fn vec_iter_done[T: type](it: vec_iter[T](n, c)) -> vec[T](n, c) {
     let vec_iter { src: v, pos: _ } = it;
     v
   }
@@ -145,7 +145,7 @@ impl[T: Copy] Iter for vec_iter[T] {
 
 // The elements of a vector moved out one by one, in order: any element
 // type, records and texts too. Freeing it frees the ones not taken.
-type drain_iter[T: type](n)
+pub type drain_iter[T: type](n)
   requires 0 <= pos && pos <= n && n <= 0x1_0000_0000_0000
 {
   slots: arr(option[T], n),
@@ -154,7 +154,7 @@ type drain_iter[T: type](n)
 
 impl drain_iter {
   // iter_drain(v) takes v apart: each element is the item once.
-  fn iter_drain[T: type](v: vec[T](n, c)) -> (r: drain_iter[T](n))
+  pub fn iter_drain[T: type](v: vec[T](n, c)) -> (r: drain_iter[T](n))
     ensures r.pos == 0
   {
     let k = vec_len(v);
@@ -193,7 +193,7 @@ impl[T: type] Iter for drain_iter[T] {
 }
 
 // The keys of a map it owns, in increasing order.
-type map_keys_iter[K: Ord, V: type](n)
+pub type map_keys_iter[K: Ord, V: type](n)
   requires 0 <= pos && pos <= n && n <= 0x1_0000_0000_0000
 {
   src: map[K, V](n),
@@ -201,7 +201,7 @@ type map_keys_iter[K: Ord, V: type](n)
 }
 
 // The values of a map it owns, in the order of their keys.
-type map_vals_iter[K: Ord, V: type](n)
+pub type map_vals_iter[K: Ord, V: type](n)
   requires 0 <= pos && pos <= n && n <= 0x1_0000_0000_0000
 {
   src: map[K, V](n),
@@ -211,11 +211,11 @@ type map_vals_iter[K: Ord, V: type](n)
 impl map_keys_iter {
   // iter_map_keys(m) yields the keys of m in increasing order;
   // map_keys_iter_done gives m back.
-  fn iter_map_keys[K: Ord, V: type](m: map[K, V](n)) -> (r: map_keys_iter[K, V](n))
+  pub fn iter_map_keys[K: Ord, V: type](m: map[K, V](n)) -> (r: map_keys_iter[K, V](n))
     ensures r.pos == 0
   = map_keys_iter { src: m, pos: 0 }
 
-  fn map_keys_iter_done[K: Ord, V: type](it: map_keys_iter[K, V](n)) -> map[K, V](n) {
+  pub fn map_keys_iter_done[K: Ord, V: type](it: map_keys_iter[K, V](n)) -> map[K, V](n) {
     let map_keys_iter { src: m, pos: _ } = it;
     m
   }
@@ -224,11 +224,11 @@ impl map_keys_iter {
 impl map_vals_iter {
   // iter_map_vals(m) yields the values of m by increasing key;
   // map_vals_iter_done gives m back.
-  fn iter_map_vals[K: Ord, V: type](m: map[K, V](n)) -> (r: map_vals_iter[K, V](n))
+  pub fn iter_map_vals[K: Ord, V: type](m: map[K, V](n)) -> (r: map_vals_iter[K, V](n))
     ensures r.pos == 0
   = map_vals_iter { src: m, pos: 0 }
 
-  fn map_vals_iter_done[K: Ord, V: type](it: map_vals_iter[K, V](n)) -> map[K, V](n) {
+  pub fn map_vals_iter_done[K: Ord, V: type](it: map_vals_iter[K, V](n)) -> map[K, V](n) {
     let map_vals_iter { src: m, pos: _ } = it;
     m
   }
@@ -275,7 +275,7 @@ impl[K: Ord, V: Copy] Iter for map_vals_iter[K, V] {
 }
 
 // The members of a set it owns, in increasing order.
-type set_iter[T: Ord](n)
+pub type set_iter[T: Ord](n)
   requires 0 <= pos && pos <= n && n <= 0x1_0000_0000_0000
 {
   src: set[T](n),
@@ -285,7 +285,7 @@ type set_iter[T: Ord](n)
 impl set_iter {
   // iter_set(s) yields the members of s in increasing order;
   // set_iter_done gives s back.
-  fn iter_set[T: Ord](s: set[T](n)) -> (r: set_iter[T](n))
+  pub fn iter_set[T: Ord](s: set[T](n)) -> (r: set_iter[T](n))
     ensures r.pos == 0
   {
     let k = len(s.items.keys);
@@ -293,7 +293,7 @@ impl set_iter {
     set_iter { src: s, pos: 0 }
   }
 
-  fn set_iter_done[T: Ord](it: set_iter[T](n)) -> set[T](n) {
+  pub fn set_iter_done[T: Ord](it: set_iter[T](n)) -> set[T](n) {
     let set_iter { src: s, pos: _ } = it;
     s
   }
@@ -322,14 +322,14 @@ impl[T: Ord + Copy] Iter for set_iter[T] {
 // ---- adapters: each owns the iterator it wraps (free frees both) ----
 
 // f applied to each item of inner.
-type mapped[I: Iter, U: type] {
+pub type mapped[I: Iter, U: type] {
   inner: I,
   f: fn(I.Item) -> U,
 }
 
 impl mapped {
   // iter_map(it, f) yields f(x) for each item x of it.
-  fn iter_map[U: type, I: Iter](it: I, f: fn(I.Item) -> U) -> mapped[I, U] =
+  pub fn iter_map[U: type, I: Iter](it: I, f: fn(I.Item) -> U) -> mapped[I, U] =
     mapped { inner: it, f: f }
 }
 
@@ -346,14 +346,14 @@ impl[I: Iter, U: type] Iter for mapped[I, U] {
 
 // The results Some(y) of f over the items of inner; items for which f
 // gives None are skipped. As a filter: f gives Some(x) back to keep x.
-type filter_mapped[I: Iter, U: type] {
+pub type filter_mapped[I: Iter, U: type] {
   inner: I,
   f: fn(I.Item) -> option[U],
 }
 
 impl filter_mapped {
   // iter_filter_map(it, f) yields y for each item x of it with f(x) == Some(y).
-  fn iter_filter_map[U: type, I: Iter](it: I, f: fn(I.Item) -> option[U]) -> filter_mapped[I, U] =
+  pub fn iter_filter_map[U: type, I: Iter](it: I, f: fn(I.Item) -> option[U]) -> filter_mapped[I, U] =
     filter_mapped { inner: it, f: f }
 }
 
@@ -385,14 +385,14 @@ impl[I: Iter, U: type] Iter for filter_mapped[I, U] {
 }
 
 // At most k more items of inner.
-type taken[I: Iter] {
+pub type taken[I: Iter] {
   inner: I,
   k: nat,
 }
 
 impl taken {
   // iter_take(it, k) yields the first k items of it (fewer if it has fewer).
-  fn iter_take[I: Iter](it: I, k: nat) -> (r: taken[I]) ensures r.k == k =
+  pub fn iter_take[I: Iter](it: I, k: nat) -> (r: taken[I]) ensures r.k == k =
     taken { inner: it, k: k }
 }
 
@@ -420,14 +420,14 @@ impl[I: Iter] Iter for taken[I] {
 // The items x of inner with p(x); p borrows each item, so the kept ones
 // are the items themselves (any item type, texts and records too) and
 // the others are dropped (freed).
-type filtered[I: Iter] {
+pub type filtered[I: Iter] {
   inner: I,
   p: fn(&I.Item) -> bool,
 }
 
 impl filtered {
   // iter_filter(it, p) yields the items x of it with p(x).
-  fn iter_filter[I: Iter](it: I, p: fn(&I.Item) -> bool) -> filtered[I] =
+  pub fn iter_filter[I: Iter](it: I, p: fn(&I.Item) -> bool) -> filtered[I] =
     filtered { inner: it, p: p }
 }
 
@@ -457,14 +457,14 @@ impl[I: Iter] Iter for filtered[I] {
 }
 
 // The items of inner, each with its count: (0, x0), (1, x1), ...
-type enumerated[I: Iter] requires 0 <= i && i <= 0x7fff_ffff_ffff_ffff {
+pub type enumerated[I: Iter] requires 0 <= i && i <= 0x7fff_ffff_ffff_ffff {
   inner: I,
   i: int,
 }
 
 impl enumerated {
   // iter_enumerate(it) yields (i, x) for the i-th item x of it (from 0).
-  fn iter_enumerate[I: Iter](it: I) -> (r: enumerated[I]) ensures r.i == 0 =
+  pub fn iter_enumerate[I: Iter](it: I) -> (r: enumerated[I]) ensures r.i == 0 =
     enumerated { inner: it, i: 0 }
 }
 
@@ -498,7 +498,7 @@ impl[I: Iter] Iter for enumerated[I] {
 }
 
 // Pairs of the items of a and b, in step, until either ends.
-type zipped[A: Iter, B: Iter] {
+pub type zipped[A: Iter, B: Iter] {
   a: A,
   b: B,
 }
@@ -507,7 +507,7 @@ impl zipped {
   // iter_zip(a, b) yields (x, y) for the items x of a and y of b in
   // step; it stops at the shorter (an item of a taken when b has ended
   // is dropped).
-  fn iter_zip[A: Iter, B: Iter](a: A, b: B) -> zipped[A, B] =
+  pub fn iter_zip[A: Iter, B: Iter](a: A, b: B) -> zipped[A, B] =
     zipped { a: a, b: b }
 }
 
@@ -535,14 +535,14 @@ impl[A: Iter, B: Iter] Iter for zipped[A, B] {
 }
 
 // The items of a, then those of b: both give the same item type.
-type chained[A: Iter, B: Iter] {
+pub type chained[A: Iter, B: Iter] {
   a: A,
   b: B,
 }
 
 impl chained {
   // iter_chain(a, b) yields the items of a, then the items of b.
-  fn iter_chain[A: Iter, B: Iter[Item = A.Item]](a: A, b: B) -> chained[A, B] =
+  pub fn iter_chain[A: Iter, B: Iter[Item = A.Item]](a: A, b: B) -> chained[A, B] =
     chained { a: a, b: b }
 }
 
@@ -569,7 +569,7 @@ impl[A: Iter, B: Iter[Item = A.Item]] Iter for chained[A, B] {
 // ---- consumers: each walks what is left of an iterator it borrows ----
 
 // iter_count is the number of items left; each item is dropped (freed).
-fn iter_count[I: Iter](it: &I) -> nat {
+pub fn iter_count[I: Iter](it: &I) -> nat {
   var c = 0;
   for i, x in it invariant 0 <= c && c <= i {
     free(x);
@@ -582,7 +582,7 @@ fn iter_count[I: Iter](it: &I) -> nat {
 
 // iter_sum adds the items; None if the sum leaves int64 (the items
 // after that point are not taken).
-fn iter_sum[I: Iter[Item = int]](it: &I) -> option[int] {
+pub fn iter_sum[I: Iter[Item = int]](it: &I) -> option[int] {
   var s = 0;
   var ok = true;
   for x in it {
@@ -596,7 +596,7 @@ fn iter_sum[I: Iter[Item = int]](it: &I) -> option[int] {
 }
 
 // iter_fold gives f(...f(f(init, x0), x1)..., xk) over the items left.
-fn iter_fold[A: type, I: Iter](it: &I, init: A, f: fn(A, I.Item) -> A) -> A {
+pub fn iter_fold[A: type, I: Iter](it: &I, init: A, f: fn(A, I.Item) -> A) -> A {
   var acc = init;
   for x in it {
     acc = f(acc, x);
@@ -605,7 +605,7 @@ fn iter_fold[A: type, I: Iter](it: &I, init: A, f: fn(A, I.Item) -> A) -> A {
 }
 
 // iter_collect moves the items left into a new vector, in order.
-fn iter_collect[I: Iter](it: &I) -> vec[I.Item] {
+pub fn iter_collect[I: Iter](it: &I) -> vec[I.Item] {
   var v = vec_empty[T = I.Item]();
   for x in it invariant v.n == len(v.data) {
     if vec_len(v) < 0x1_0000_0000_0000 {
@@ -619,7 +619,7 @@ fn iter_collect[I: Iter](it: &I) -> vec[I.Item] {
 
 // iter_any tells whether some item left has p; it stops at the first.
 // p borrows each item; the items taken are dropped (freed).
-fn iter_any[I: Iter](it: &I, p: fn(&I.Item) -> bool) -> bool {
+pub fn iter_any[I: Iter](it: &I, p: fn(&I.Item) -> bool) -> bool {
   var found = false;
   for x in it {
     let yes = p(x);
@@ -634,7 +634,7 @@ fn iter_any[I: Iter](it: &I, p: fn(&I.Item) -> bool) -> bool {
 
 // iter_all tells whether every item left has p; it stops at the first
 // that does not.
-fn iter_all[I: Iter](it: &I, p: fn(&I.Item) -> bool) -> bool {
+pub fn iter_all[I: Iter](it: &I, p: fn(&I.Item) -> bool) -> bool {
   var all = true;
   for x in it {
     let yes = p(x);

@@ -278,6 +278,11 @@ error: array index may be out of bounds
 | `'?' would return an error of type low, but 'f' returns errors of type high` / `'?' needs result[T, E] here ... but this is option[int]` | Error types (or result vs option) differ | Declare `convert fn low_to_high(e: low) -> high = Wrap(e)`, which `?` applies; or convert first with a `match` |
 | `'b.on(...)' is ambiguous: 'on' is a function, and a field of 'button' that holds a function value` | `x.f(..)` is a field call when a record has a function-typed field `f`, else `f(x, ..)`; both exist | Call `on(b, ..)`, or `let g = b.on; g(..)`, or rename one |
 | `unknown function 'f' in the method call '.f(...)'` | `x.f(a)` means `f(x, a)` and no `f` exists | Fix the name; a plain field is read without `(...)`; a qualified import's function is called `m.f(x)` |
+| `'f' is private to lib/x.tgn` | Only `pub` declarations are visible to importers | Write `pub fn f` in that file (std: use its public API instead) |
+| `'f' is declared in X, which this file does not import` | Imports are not transitive | Add the `import` the note names |
+| `'f' is declared in both A and B` | Two imports export `f` | Import one with `as`, write `m.f` |
+| `'f' is also declared in X, which this file imports` | A local declaration shadows an imported one | Rename it, or import X with `as` |
+| `the pub fn 'f' names the private type 't'` | A pub signature needs pub types | Mark `t` `pub`, or make `f` private |
 | `'?' cannot be used in a loop's condition, invariant or measure` / `'?' cannot be used here: ...` / `... in an 'assert'` / `... in a lemma` | `?` works in statements, tail branches, loop bodies and branches of statement `if`/`match`, not where a value is still needed | `let v = e?;` before the loop or expression |
 | `the step of a 'for' loop must be positive, and this one may not be` | `step k` needs `k > 0` proved | `requires k > 0`, or `rev` to count down |
 | `'for x in ...' walks a list, but T is not shaped like one` | `for x in l` needs one variant without fields and one with exactly two (element, rest of type `T`) | walk other enums (trees) with a `var` and `match` |

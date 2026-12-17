@@ -1,0 +1,8 @@
+// expect: 'api' is declared in both
+// Two imported files export the same name: a use of it is ambiguous.
+import "lib/vis_lib"
+import "lib/vis_other"
+
+fn main() {
+  println(api(1));
+}

@@ -39,7 +39,7 @@ import "geom"
 
 // bvh is a tree over n items. boxes[k] is the box of node k (slot 0 is
 // unused) and items[j] the item of leaf n + j.
-type bvh(n)
+pub type bvh(n)
   requires 0 <= n && n <= 0x1000_0000_0000
   requires forall j {items[j]} :: 0 <= j && j < n ==> 0 <= items[j] && items[j] < n
 {
@@ -55,7 +55,7 @@ type bvh(n)
 // to visit next and width its part. The queries check a cursor
 // before they use it, so one made by hand or kept from another tree
 // cannot do harm; it may miss items.
-extern struct bvh_cursor {
+pub extern struct bvh_cursor {
   item: int,
   t: float,
   left: int,
@@ -67,7 +67,7 @@ extern struct bvh_cursor {
 fn bvh_span() -> int(0x2000_0000_0000) = 0x2000_0000_0000
 
 // bvh_start is the cursor at the beginning of a query.
-fn bvh_start(b: &bvh(n)) -> (c: bvh_cursor)
+pub fn bvh_start(b: &bvh(n)) -> (c: bvh_cursor)
   ensures c.item == -1 && 0 <= c.left
 = bvh_cursor { item: -1, t: 0.0, left: if n > 0 { bvh_span() } else { 0 }, node: 1, width: bvh_span() }
 
@@ -178,7 +178,7 @@ fn bvh_enters(r: ray3, inv: vec3, b: aabb3, limit: float) -> bool {
 // order is not sorted by t: the first item need not be the nearest. Pass
 // the t of the best hit so far as limit and what lies behind it is
 // skipped; an infinite limit takes all, a NaN or negative one none.
-fn bvh_ray_next(b: &bvh(n), c: bvh_cursor, r: ray3, limit: float) -> (o: bvh_cursor)
+pub fn bvh_ray_next(b: &bvh(n), c: bvh_cursor, r: ray3, limit: float) -> (o: bvh_cursor)
   ensures -1 <= o.item && o.item < n && 0 <= o.left
   ensures c.left > 0 ==> o.left < c.left
   ensures o.item < 0 ==> o.left == 0
@@ -225,7 +225,7 @@ fn bvh_ray_next(b: &bvh(n), c: bvh_cursor, r: ray3, limit: float) -> (o: bvh_cur
 
 // bvh_box_next goes on from c to the next item whose box overlaps q, as
 // aabb3_overlaps says: boxes that touch do.
-fn bvh_box_next(b: &bvh(n), c: bvh_cursor, q: aabb3) -> (o: bvh_cursor)
+pub fn bvh_box_next(b: &bvh(n), c: bvh_cursor, q: aabb3) -> (o: bvh_cursor)
   ensures -1 <= o.item && o.item < n && 0 <= o.left
   ensures c.left > 0 ==> o.left < c.left
   ensures o.item < 0 ==> o.left == 0
@@ -255,7 +255,7 @@ fn bvh_box_next(b: &bvh(n), c: bvh_cursor, q: aabb3) -> (o: bvh_cursor)
 
 // bvh_point_next goes on from c to the next item whose box contains p, as
 // aabb3_contains says: faces included.
-fn bvh_point_next(b: &bvh(n), c: bvh_cursor, p: vec3) -> (o: bvh_cursor)
+pub fn bvh_point_next(b: &bvh(n), c: bvh_cursor, p: vec3) -> (o: bvh_cursor)
   ensures -1 <= o.item && o.item < n && 0 <= o.left
   ensures c.left > 0 ==> o.left < c.left
   ensures o.item < 0 ==> o.left == 0
@@ -383,7 +383,7 @@ impl bvh {
   // copied. Any boxes will do: one that is empty or has a NaN is found only
   // where the test of a query accepts it, and does not disturb the others.
   // O(n log n) time.
-  fn bvh_new(boxes: &arr(aabb3, n)) -> bvh(n)
+  pub fn bvh_new(boxes: &arr(aabb3, n)) -> bvh(n)
     requires n <= 0x1000_0000_0000
   {
     let zero = vec3_zero();
@@ -442,7 +442,7 @@ impl bvh {
 // moved a little, in O(n) and much faster than a new tree. Queries stay
 // right however far the items moved, but get slower as neighbours in the
 // tree drift apart; build a new tree then.
-fn bvh_refit(b: &bvh(n), boxes: &arr(aabb3, n)) {
+pub fn bvh_refit(b: &bvh(n), boxes: &arr(aabb3, n)) {
   for j in 0..n {
     b.boxes[n + j] = boxes[b.items[j]];
   }

@@ -34,7 +34,7 @@ func TestStdUnknownAndOverride(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 	dir := t.TempDir()
-	if werr := os.WriteFile(filepath.Join(dir, "mine.tgn"), []byte("fn mine() -> int = 1\n"), 0o644); werr != nil {
+	if werr := os.WriteFile(filepath.Join(dir, "mine.tgn"), []byte("pub fn mine() -> int = 1\n"), 0o644); werr != nil {
 		t.Fatal(werr)
 	}
 	t.Setenv("TYGIN_STD", dir)

@@ -156,7 +156,7 @@ func get(v any, path ...any) any {
 	return v
 }
 
-const proofFixture = "// helpers\nfn first(a: &arr(int, n)) -> int { a[0] }\n"
+const proofFixture = "// helpers\npub fn first(a: &arr(int, n)) -> int { a[0] }\n"
 
 func TestServer(t *testing.T) {
 	if _, err := exec.LookPath("z3"); err != nil && os.Getenv("TYGIN_SMT") == "" {

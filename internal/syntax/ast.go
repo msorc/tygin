@@ -859,6 +859,7 @@ type WriteName struct {
 
 type FnDecl struct {
 	Owner        string // set for functions inside 'impl T { ... }'
+	Pub          bool   // 'pub fn': other files may name it
 	Pos          diag.Pos
 	Kind         DeclKind
 	Name         string
@@ -946,6 +947,7 @@ type AssocBind struct {
 type TraitDecl struct {
 	Pos  diag.Pos
 	Name string
+	Pub  bool // 'pub trait': other files may name it and its methods
 	// Supers are the supertraits ('trait Ord2: Eq2 + Show'): traits
 	// or built-in bounds every impl's type must also have.
 	Supers  []string
@@ -963,6 +965,7 @@ type FieldDecl struct {
 type TypeDecl struct {
 	Pos        diag.Pos
 	Name       string
+	Pub        bool          // 'pub type': other files may name it
 	TypeParams []StaticParam // type box[T: type] { ... }: generic
 	Params     []StaticParam
 	Requires   []Expr // invariant on the indices
@@ -980,6 +983,7 @@ type TypeDecl struct {
 type EnumDecl struct {
 	Pos        diag.Pos
 	Name       string
+	Pub        bool          // 'pub enum': other files may name it and its variants
 	TypeParams []StaticParam // enum option[T: type] { ... }: generic
 	Params     []StaticParam
 	Variants   []VariantDecl
@@ -1001,6 +1005,7 @@ type VariantDecl struct {
 type ExternTypeDecl struct {
 	Pos  diag.Pos
 	Name string
+	Pub  bool
 	Drop string // the C function that releases a handle
 }
 
@@ -1071,6 +1076,7 @@ type Program struct {
 type Import struct {
 	Path  string
 	Alias string // "" for a plain import
+	Pub   bool   // 'pub import': importers of this file see the imported file's pub names too
 	Pos   diag.Pos
 }
 

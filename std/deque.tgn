@@ -12,7 +12,7 @@
 // larger), which keeps the index arithmetic in int64 (its overflow
 // checks hold).
 
-type deque[T: type](n, f)
+pub type deque[T: type](n, f)
   requires 0 <= f && f <= n && n <= 0x1_0000_0000_0000
 {
   front: arr(T, f),
@@ -23,29 +23,29 @@ type deque[T: type](n, f)
 impl deque {
   // deque_new makes an empty deque. fill is not used (it names the
   // element type); deque_empty[T = order]() needs no value.
-  fn deque_new[T: Copy](fill: T) -> deque[T](0, 0) =
+  pub fn deque_new[T: Copy](fill: T) -> deque[T](0, 0) =
     deque { front: arr_empty[T = T](4), back: arr_empty[T = T](4), size: 0 }
 
   // deque_empty makes an empty deque of any element type.
-  fn deque_empty[T: type]() -> deque[T](0, 0) =
+  pub fn deque_empty[T: type]() -> deque[T](0, 0) =
     deque { front: arr_empty[T = T](4), back: arr_empty[T = T](4), size: 0 }
 
   // deque_push_back moves x in at the back.
-  fn deque_push_back[T: type](d: deque[T](n, f), x: T) -> deque[T](n + 1, f) {
+  pub fn deque_push_back[T: type](d: deque[T](n, f), x: T) -> deque[T](n + 1, f) {
     let deque { front: a, back: b, size: s } = d;
     deque_room(s);
     deque { front: a, back: arr_push(b, x), size: s + 1 }
   }
 
   // deque_push_front moves x in at the front.
-  fn deque_push_front[T: type](d: deque[T](n, f), x: T) -> deque[T](n + 1, f + 1) {
+  pub fn deque_push_front[T: type](d: deque[T](n, f), x: T) -> deque[T](n + 1, f + 1) {
     let deque { front: a, back: b, size: s } = d;
     deque_room(s);
     deque { front: arr_push(a, x), back: b, size: s + 1 }
   }
 
   // deque_pop_front moves the first element out of a non-empty deque.
-  fn deque_pop_front[T: type](d: deque[T](n, f)) -> (T, deque[T](n - 1, _))
+  pub fn deque_pop_front[T: type](d: deque[T](n, f)) -> (T, deque[T](n - 1, _))
     requires n > 0
   {
     let deque { front: a, back: b, size: s } = deque_fill_front(d);
@@ -54,7 +54,7 @@ impl deque {
   }
 
   // deque_pop_back moves the last element out of a non-empty deque.
-  fn deque_pop_back[T: type](d: deque[T](n, f)) -> (T, deque[T](n - 1, _))
+  pub fn deque_pop_back[T: type](d: deque[T](n, f)) -> (T, deque[T](n - 1, _))
     requires n > 0
   {
     let deque { front: a, back: b, size: s } = deque_fill_back(d);
@@ -65,7 +65,7 @@ impl deque {
   // deque_fill_front gives a non-empty front: d itself, or, when the
   // front is empty, d with the first half (rounded up) of the back
   // moved over in order.
-  fn deque_fill_front[T: type](d: deque[T](n, f)) -> deque[T](n, g)
+  pub fn deque_fill_front[T: type](d: deque[T](n, f)) -> deque[T](n, g)
     requires n > 0
     ensures g > 0
   {
@@ -87,7 +87,7 @@ impl deque {
 
   // deque_fill_back is deque_fill_front for the back: when it is empty,
   // the last half (rounded up) of the front moves over in order.
-  fn deque_fill_back[T: type](d: deque[T](n, f)) -> deque[T](n, g)
+  pub fn deque_fill_back[T: type](d: deque[T](n, f)) -> deque[T](n, g)
     requires n > 0
     ensures g < n
   {
@@ -109,7 +109,7 @@ impl deque {
 }
 
 // deque_move pops k elements off src and pushes each onto dst.
-fn deque_move[T: type](src: arr(T, s), dst: arr(T, t), k: int) -> (arr(T, s - k), arr(T, t + k))
+pub fn deque_move[T: type](src: arr(T, s), dst: arr(T, t), k: int) -> (arr(T, s - k), arr(T, t + k))
   requires 0 <= k && k <= s
 {
   var a = src;
@@ -133,7 +133,7 @@ fn deque_room(n: int) ensures n < 0x1_0000_0000_0000 {
 
 // deque_get reads the i-th element from the front (copyable elements;
 // for others see deque_at).
-fn deque_get[T: Copy](d: &deque[T](n, f), i: int) -> T
+pub fn deque_get[T: Copy](d: &deque[T](n, f), i: int) -> T
   requires 0 <= i && i < n
 = if i < len(d.front) {
   d.front[len(d.front) - 1 - i]
@@ -144,7 +144,7 @@ fn deque_get[T: Copy](d: &deque[T](n, f), i: int) -> T
 // deque_at says where the i-th element from the front is: (true, j) for
 // d.front[j], (false, j) for d.back[j]. Read it in place there
 // (d.front[j].price) or pass it to a '&' parameter.
-fn deque_at[T: type](d: &deque[T](n, f), i: int) -> (inf: bool, j: int)
+pub fn deque_at[T: type](d: &deque[T](n, f), i: int) -> (inf: bool, j: int)
   requires 0 <= i && i < n
   ensures inf ==> 0 <= j && j < f
   ensures !inf ==> 0 <= j && j < n - f
@@ -155,11 +155,11 @@ fn deque_at[T: type](d: &deque[T](n, f), i: int) -> (inf: bool, j: int)
 }
 
 // deque_front and deque_back read the ends of a non-empty deque.
-fn deque_front[T: Copy](d: &deque[T](n, f)) -> T requires n > 0 =
+pub fn deque_front[T: Copy](d: &deque[T](n, f)) -> T requires n > 0 =
   deque_get(d, 0)
 
-fn deque_back[T: Copy](d: &deque[T](n, f)) -> T requires n > 0 =
+pub fn deque_back[T: Copy](d: &deque[T](n, f)) -> T requires n > 0 =
   deque_get(d, d.size - 1)
 
 // deque_len is the number of elements.
-fn deque_len[T: type](d: &deque[T](n, f)) -> int(n) = d.size
+pub fn deque_len[T: type](d: &deque[T](n, f)) -> int(n) = d.size

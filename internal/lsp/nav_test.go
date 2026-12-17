@@ -320,7 +320,7 @@ fn main() {
 func TestRenameQualifiedImport(t *testing.T) {
 	needZ3(t)
 	dir := t.TempDir()
-	lib := "enum color { Red, Blue }\nfn twice(n: int) -> int = n * 2\nfn other(c: color) -> int = match c { Red => twice(1), Blue => 2 }\n"
+	lib := "pub enum color { Red, Blue }\npub fn twice(n: int) -> int = n * 2\npub fn other(c: color) -> int = match c { Red => twice(1), Blue => 2 }\n"
 	main := "import \"lib\" as m\n\nfn main() {\n  println(m.twice(3));\n  println(m.other(m.Red));\n}\n"
 	libURI, mainURI := pathToURI(filepath.Join(dir, "lib.tgn")), pathToURI(filepath.Join(dir, "main.tgn"))
 	if err := os.WriteFile(filepath.Join(dir, "lib.tgn"), []byte(lib), 0o644); err != nil {
@@ -333,13 +333,13 @@ func TestRenameQualifiedImport(t *testing.T) {
 
 	// from the use m.twice: the declaration and the unqualified use in lib
 	got := c.refs(mainURI, at(t, main, "twice", 0, 1), true)
-	if want := []string{"lib.tgn:1:3", "lib.tgn:2:45", "main.tgn:3:12"}; strings.Join(got, " ") != strings.Join(want, " ") {
+	if want := []string{"lib.tgn:1:7", "lib.tgn:2:49", "main.tgn:3:12"}; strings.Join(got, " ") != strings.Join(want, " ") {
 		t.Errorf("references of m.twice: %v, want %v", got, want)
 	}
 	// from the declaration in the library: the importer's use is found
 	// because main.tgn is open
 	got = c.refs(libURI, at(t, lib, "fn twice", 0, 4), false)
-	if want := []string{"lib.tgn:2:45", "main.tgn:3:12"}; strings.Join(got, " ") != strings.Join(want, " ") {
+	if want := []string{"lib.tgn:2:49", "main.tgn:3:12"}; strings.Join(got, " ") != strings.Join(want, " ") {
 		t.Errorf("references of twice from lib: %v, want %v", got, want)
 	}
 	// rename keeps the 'm.' prefix

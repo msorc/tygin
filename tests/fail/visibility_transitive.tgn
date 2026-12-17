@@ -1,0 +1,7 @@
+// expect: lib/vis_base.tgn, which this file does not import
+// Imports are not transitive: vis_lib imports vis_base, this file does not.
+import "lib/vis_lib"
+
+fn main() {
+  println(api(1) + one());
+}

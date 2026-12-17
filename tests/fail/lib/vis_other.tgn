@@ -1,0 +1,3 @@
+// Part of the visibility tests: another library with a pub 'api'.
+
+pub fn api(x: int) -> int = x

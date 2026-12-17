@@ -36,7 +36,7 @@ func TestPackageLineDirectives(t *testing.T) {
 	mf := filepath.Join(dir, "app", pkg.ManifestName)
 	os.MkdirAll(filepath.Dir(mf), 0o755)
 	os.WriteFile(mf, []byte("package example.com/me/app\n"), 0o644)
-	if err := pkg.Get(mf, []string{"example.com/u/lib"}, pkg.Env{Cache: cache, Source: oneVersion{"ints.tgn": "overflow off\nfn twice(x: int) -> int = x + x\n"}}); err != nil {
+	if err := pkg.Get(mf, []string{"example.com/u/lib"}, pkg.Env{Cache: cache, Source: oneVersion{"ints.tgn": "overflow off\npub fn twice(x: int) -> int = x + x\n"}}); err != nil {
 		t.Fatal(err)
 	}
 	main := filepath.Join(dir, "app", "main.tgn")

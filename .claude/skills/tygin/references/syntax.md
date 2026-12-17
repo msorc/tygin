@@ -1656,13 +1656,24 @@ fn main() {
 ## Imports
 
 ```
-import "lib/ints"            // every declaration of lib/ints.tgn, unqualified
+import "lib/ints"            // the pub declarations of lib/ints.tgn, unqualified
 import "lib/stock" as stock  // qualified: stock.item, stock.take(it, 3), stock.Low
+pub import "lib/shapes"      // also passes lib/shapes' pub names on to importers
 ```
 
 Paths are relative to the importing file, except `std/...`, the
-standard library built into `tygin`. Imports come first. Plain
-imports share one namespace (duplicate names are errors). `std/` has the collections (`vec`, `map`, `set`,
+standard library built into `tygin`. Imports come first. A top-level
+declaration is private to its file unless written `pub` (`pub fn`,
+`pub type`, `pub enum`, `pub trait`, `pub const`, `pub spec fn`; in
+`impl T { pub fn f(..) }` per function; variants and trait methods
+follow their enum or trait; trait impls, `main` and `test fn` take no
+`pub`). A file sees its own names and the `pub` names of the files it
+imports directly: imports are NOT transitive, so import every std
+module whose names you write (`std/hash` for `Hash`, `std/vec` for
+`vec_*`, even when another import uses them). A pub fn's signature may
+name only pub types. Private names of different files never clash; two
+imports that both export a name make its use ambiguous (import one
+`as`). `std/` has the collections (`vec`, `map`, `set`,
 `deque`, `hashmap` with the trait `Hash` in `hash`; map and hash map
 keys and set elements may be texts and records), `order` (generic
 `max`, `min`, `sort`) and `mset` (multisets for permutation proofs).

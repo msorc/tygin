@@ -21,7 +21,7 @@
 // so no real vector is larger), which keeps the arithmetic on sizes in
 // int64 (its overflow checks hold).
 
-type vec[T: type](n, c)
+pub type vec[T: type](n, c)
   requires 0 <= n && n <= c && c > 0 && c <= 0x1_0000_0000_0000
 {
   data: arr(T, n),
@@ -31,28 +31,28 @@ type vec[T: type](n, c)
 impl vec {
   // vec_new makes an empty vector with room for 8. fill is not used (it
   // names the element type); vec_empty[T = order]() needs no value.
-  fn vec_new[T: Copy](fill: T) -> vec[T](0, 8) =
+  pub fn vec_new[T: Copy](fill: T) -> vec[T](0, 8) =
     vec { data: arr_empty[T = T](8), cap: 8 }
 
   // vec_with makes an empty vector with room for cap elements.
-  fn vec_with[T: Copy](cap: int, fill: T) -> vec[T](0, cap)
+  pub fn vec_with[T: Copy](cap: int, fill: T) -> vec[T](0, cap)
     requires cap > 0 && cap <= 0x1_0000_0000_0000
   = vec { data: arr_empty[T = T](cap), cap: cap }
 
   // vec_empty makes an empty vector of any element type, with room for 8:
   // vec_empty[T = order]().
-  fn vec_empty[T: type]() -> vec[T](0, 8) =
+  pub fn vec_empty[T: type]() -> vec[T](0, 8) =
     vec { data: arr_empty[T = T](8), cap: 8 }
 
   // vec_empty_with is vec_empty with room for cap elements.
-  fn vec_empty_with[T: type](cap: int) -> vec[T](0, cap)
+  pub fn vec_empty_with[T: type](cap: int) -> vec[T](0, cap)
     requires cap > 0 && cap <= 0x1_0000_0000_0000
   = vec { data: arr_empty[T = T](cap), cap: cap }
 
   // vec_push moves x in at the end. When the room is used up it doubles
   // (amortized O(1)). x is at index n, and the elements before it are
   // unchanged.
-  fn vec_push[T: type](v: vec[T](n, c), x: T) -> (r: vec[T](n + 1, _))
+  pub fn vec_push[T: type](v: vec[T](n, c), x: T) -> (r: vec[T](n + 1, _))
     ensures forall k :: 0 <= k && k < n ==> same_value(r.data[k], v.data[k])
     ensures same_value(r.data[n], x)
     ensures forall k :: 0 <= k && k < n ==> len(r.data[k]) == len(v.data[k])
@@ -68,7 +68,7 @@ impl vec {
 
   // vec_pop moves the last element out of a non-empty vector: x was
   // element n - 1, and the rest keep their values.
-  fn vec_pop[T: type](v: vec[T](n, c)) -> (x: T, r: vec[T](n - 1, c))
+  pub fn vec_pop[T: type](v: vec[T](n, c)) -> (x: T, r: vec[T](n - 1, c))
     requires n > 0
     ensures forall k :: 0 <= k && k < n - 1 ==> same_value(r.data[k], v.data[k])
     ensures same_value(v.data[n - 1], x)
@@ -81,7 +81,7 @@ impl vec {
   }
 
   // vec_try_pop is vec_pop for any vector: None (and the same vector) if empty.
-  fn vec_try_pop[T: type](v: vec[T](n, c)) -> (o: option[T], r: vec[T](m, c))
+  pub fn vec_try_pop[T: type](v: vec[T](n, c)) -> (o: option[T], r: vec[T](m, c))
     ensures (n == 0 && m == 0 && o == None) || (n > 0 && m == n - 1 && o != None)
     ensures forall k :: 0 <= k && k < m ==> same_value(r.data[k], v.data[k])
     ensures n > 0 ==> same_value(o.value, v.data[n - 1])
@@ -99,7 +99,7 @@ impl vec {
   }
 
   // vec_clear empties the vector (freeing the elements), keeping its room.
-  fn vec_clear[T: type](v: vec[T](n, c)) -> vec[T](0, c) {
+  pub fn vec_clear[T: type](v: vec[T](n, c)) -> vec[T](0, c) {
     let vec { data: d, cap: k } = v;
     free(d);
     vec { data: arr_empty[T = T](k), cap: k }
@@ -124,13 +124,13 @@ fn vec_grown(c: int) -> (r: int)
 }
 
 // vec_get reads element i.
-fn vec_get[T: Copy](v: &vec[T](n, c), i: int) -> (r: T)
+pub fn vec_get[T: Copy](v: &vec[T](n, c), i: int) -> (r: T)
   requires 0 <= i && i < n
   ensures same_value(r, v.data[i])
 = v.data[i]
 
 // vec_try_get reads element i, or gives None when i is out of range.
-fn vec_try_get[T: Copy](v: &vec[T](n, c), i: int) -> (o: option[T])
+pub fn vec_try_get[T: Copy](v: &vec[T](n, c), i: int) -> (o: option[T])
   ensures (0 <= i && i < n) == (o != None)
   ensures 0 <= i && i < n ==> same_value(o.value, v.data[i])
 {
@@ -138,7 +138,7 @@ fn vec_try_get[T: Copy](v: &vec[T](n, c), i: int) -> (o: option[T])
 }
 
 // vec_set writes element i in place.
-fn vec_set[T: Copy](v: &vec[T](n, c), i: int, x: T)
+pub fn vec_set[T: Copy](v: &vec[T](n, c), i: int, x: T)
   requires 0 <= i && i < n
   ensures v.data == old(v.data)[i := x]
 {
@@ -148,7 +148,7 @@ fn vec_set[T: Copy](v: &vec[T](n, c), i: int, x: T)
 // vec_replace moves x in as element i and gives the old element back,
 // for vectors of records, texts and linear enums (copyable elements use
 // vec_get and vec_set).
-fn vec_replace[T: type](v: &vec[T](n, c), i: int, x: T) -> (r: T)
+pub fn vec_replace[T: type](v: &vec[T](n, c), i: int, x: T) -> (r: T)
   requires 0 <= i && i < n
   ensures same_value(old(v.data)[i], r)
   ensures v.data == old(v.data)[i := x]
@@ -158,13 +158,13 @@ fn vec_replace[T: type](v: &vec[T](n, c), i: int, x: T) -> (r: T)
 = replace(v.data, i, x)
 
 // vec_last reads the last element of a non-empty vector.
-fn vec_last[T: Copy](v: &vec[T](n, c)) -> (r: T)
+pub fn vec_last[T: Copy](v: &vec[T](n, c)) -> (r: T)
   requires n > 0
   ensures same_value(r, v.data[n - 1])
 = v.data[len(v.data) - 1]
 
 // vec_map replaces every element x by f(x), in place.
-fn vec_map[T: Copy](v: &vec[T](n, c), f: fn(T) -> T) {
+pub fn vec_map[T: Copy](v: &vec[T](n, c), f: fn(T) -> T) {
   for i in 0..vec_len(v) invariant true {
     vec_set(v, i, f(vec_get(v, i)));
   }
@@ -172,7 +172,7 @@ fn vec_map[T: Copy](v: &vec[T](n, c), f: fn(T) -> T) {
 
 // vec_sort_by sorts in place (insertion sort, stable) so that no element
 // comes 'before' the one in front of it.
-fn vec_sort_by[T: Copy](v: &vec[T](n, c), before: fn(T, T) -> bool) {
+pub fn vec_sort_by[T: Copy](v: &vec[T](n, c), before: fn(T, T) -> bool) {
   for i in 1..vec_len(v) invariant true {
     var j = i;
     while j > 0 && before(vec_get(v, j), vec_get(v, j - 1))
@@ -188,12 +188,12 @@ fn vec_sort_by[T: Copy](v: &vec[T](n, c), before: fn(T, T) -> bool) {
 }
 
 // vec_len is the number of elements, vec_cap the room.
-fn vec_len[T: type](v: &vec[T](n, c)) -> int(n) = len(v.data)
+pub fn vec_len[T: type](v: &vec[T](n, c)) -> int(n) = len(v.data)
 
-fn vec_cap[T: type](v: &vec[T](n, c)) -> int(c) = v.cap
+pub fn vec_cap[T: type](v: &vec[T](n, c)) -> int(c) = v.cap
 
 // vec_find gives the first index of x, or -1.
-fn vec_find[T: Eq](v: &vec[T](n, c), x: &T) -> (r: int)
+pub fn vec_find[T: Eq](v: &vec[T](n, c), x: &T) -> (r: int)
   ensures -1 <= r && r < n
   ensures r >= 0 ==> v.data[r] == x
   ensures forall k :: 0 <= k && k < n && (r < 0 || k < r) ==> v.data[k] != x

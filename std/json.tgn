@@ -8,7 +8,7 @@
 // terminates because every call moves the position forward
 // (decreases n - i).
 
-enum json(s: nat) {
+pub enum json(s: nat) {
   JNull where s == 0,
   JBool(b: bool) where s == 0,
   JInt(n: int) where s == 0,
@@ -18,18 +18,18 @@ enum json(s: nat) {
   JObj(fields: jfields(m)) where s == m + 1,
 }
 
-enum jlist(n: nat) {
+pub enum jlist(n: nat) {
   JNil where n == 0,
   JCons(head: json(a), tail: jlist(b)) where n == a + b + 1,
 }
 
-enum jfields(n: nat) {
+pub enum jfields(n: nat) {
   JFNil where n == 0,
   JFCons(key: text, val: json(a), rest: jfields(b)) where n == a + b + 1,
 }
 
 // Why a parse failed; every variant says at which byte offset.
-enum json_error {
+pub enum json_error {
   UnexpectedEnd(at: int),
   UnexpectedChar(at: int),
   BadNumber(at: int),
@@ -40,7 +40,7 @@ enum json_error {
   TooDeep(at: int),
 }
 
-fn json_error_at(e: json_error) -> int =
+pub fn json_error_at(e: json_error) -> int =
   match e {
     UnexpectedEnd(a) => a,
     UnexpectedChar(a) => a,
@@ -52,7 +52,7 @@ fn json_error_at(e: json_error) -> int =
     TooDeep(a) => a,
   }
 
-fn json_error_text(e: json_error) -> text {
+pub fn json_error_text(e: json_error) -> text {
   let at = json_error_at(e);
   match e {
     UnexpectedEnd(_) => f"unexpected end of input at {at}",
@@ -66,13 +66,13 @@ fn json_error_text(e: json_error) -> text {
   }
 }
 
-fn json_free(v: json) {
+pub fn json_free(v: json) {
   free(v);
 }
 
 // ---- copying ----
 
-fn json_clone(v: &json(s)) -> json(s) decreases s =
+pub fn json_clone(v: &json(s)) -> json(s) decreases s =
   match v {
     JNull => JNull,
     JBool(b) => JBool(b),
@@ -83,13 +83,13 @@ fn json_clone(v: &json(s)) -> json(s) decreases s =
     JObj(fields) => JObj(jfields_clone(fields)),
   }
 
-fn jlist_clone(l: &jlist(n)) -> jlist(n) decreases n =
+pub fn jlist_clone(l: &jlist(n)) -> jlist(n) decreases n =
   match l {
     JNil => JNil,
     JCons(h, t) => JCons(json_clone(h), jlist_clone(t)),
   }
 
-fn jfields_clone(l: &jfields(n)) -> jfields(n) decreases n =
+pub fn jfields_clone(l: &jfields(n)) -> jfields(n) decreases n =
   match l {
     JFNil => JFNil,
     JFCons(k, v, r) => JFCons(slice(k, 0, len(k)), json_clone(v), jfields_clone(r)),
@@ -98,7 +98,7 @@ fn jfields_clone(l: &jfields(n)) -> jfields(n) decreases n =
 // ---- printing ----
 
 // put appends the literal s to out.
-fn put(out: text, s: str) -> text {
+pub fn put(out: text, s: str) -> text {
   let t = text_of(s);
   let r = append_text(out, t);
   free(t);
@@ -206,7 +206,7 @@ fn write_members(out: text, l: &jfields(n), first: bool) -> text decreases n =
   }
 
 // json_to_text is the compact form: no spaces or newlines.
-fn json_to_text(v: &json) -> text = write_json(text_of(""), v)
+pub fn json_to_text(v: &json) -> text = write_json(text_of(""), v)
 
 // json_deeper is lvl + 1, for the nesting level of the pretty printer. A
 // value nested 2^32 levels deep cannot be in memory, so the last branch
@@ -279,7 +279,7 @@ fn write_pmembers(out: text, l: &jfields(n), lvl: int, first: bool) -> text
 }
 
 // json_to_pretty indents nested values by two spaces per level.
-fn json_to_pretty(v: &json) -> text = write_pretty(text_of(""), v, 0)
+pub fn json_to_pretty(v: &json) -> text = write_pretty(text_of(""), v, 0)
 
 // ---- parsing ----
 //
@@ -310,11 +310,11 @@ enum pstr(i, n) {
 }
 
 // Nested arrays and objects deeper than this are an error (TooDeep).
-fn json_max_depth() -> int(512) = 512
+pub fn json_max_depth() -> int(512) = 512
 
 fn is_digit(c: int) -> bool = 48 <= c && c <= 57
 
-fn is_space(c: int) -> bool = c == 32 || c == 10 || c == 13 || c == 9
+pub fn is_space(c: int) -> bool = c == 32 || c == 10 || c == 13 || c == 9
 
 // skip_ws is the first position at or after i that is not whitespace.
 fn skip_ws(t: &text(n), i: int) -> (j: int)
@@ -562,7 +562,7 @@ fn parse_number(t: &text(n), i: int) -> pval(i, n) requires 0 <= i && i < n {
 }
 
 // word_end is the position after the literal w when it is at i, else -1.
-fn word_end(t: &text(n), i: int, w: str) -> (r: int)
+pub fn word_end(t: &text(n), i: int, w: str) -> (r: int)
   requires 0 <= i
   ensures r == -1 || (i < r && r <= n)
 {
@@ -778,7 +778,7 @@ fn parse_members(t: &text(n), i: int, d: int) -> pfields(i, n)
 
 // json_parse parses a whole text: one value, whitespace around it, then
 // nothing. The text is only borrowed; the value owns its own copies.
-fn json_parse(t: &text(n)) -> result[json, json_error] =
+pub fn json_parse(t: &text(n)) -> result[json, json_error] =
   match parse_value(t, 0, 0) {
     PFail(e) => Err(e),
     POk(v, m) => {
@@ -800,7 +800,7 @@ fn json_parse(t: &text(n)) -> result[json, json_error] =
 // (json_get_int, ...) return plain values. To look at a value in place,
 // match on a borrowed one (see docs/language/json.md).
 
-fn json_is_null(v: &json) -> bool =
+pub fn json_is_null(v: &json) -> bool =
   match v {
     JNull => true,
     _ => false,
@@ -820,7 +820,7 @@ fn json_succ(r: int) -> (s: int)
   }
 }
 
-fn jlist_len(l: &jlist(n)) -> (r: int)
+pub fn jlist_len(l: &jlist(n)) -> (r: int)
   ensures 0 <= r && r <= n
   decreases n
 = match l {
@@ -828,7 +828,7 @@ fn jlist_len(l: &jlist(n)) -> (r: int)
   JCons(_, t) => json_succ(jlist_len(t)),
 }
 
-fn jfields_len(l: &jfields(n)) -> (r: int)
+pub fn jfields_len(l: &jfields(n)) -> (r: int)
   ensures 0 <= r && r <= n
   decreases n
 = match l {
@@ -838,7 +838,7 @@ fn jfields_len(l: &jfields(n)) -> (r: int)
 
 // json_len is the number of elements of an array, of members of an
 // object and of bytes of a string; 0 for the other values.
-fn json_len(v: &json) -> int =
+pub fn json_len(v: &json) -> int =
   match v {
     JArr(items) => jlist_len(items),
     JObj(fields) => jfields_len(fields),
@@ -846,34 +846,34 @@ fn json_len(v: &json) -> int =
     _ => 0,
   }
 
-fn json_as_int(v: &json) -> option[int] =
+pub fn json_as_int(v: &json) -> option[int] =
   match v {
     JInt(n) => Some(n),
     _ => None,
   }
 
 // json_as_float reads a JNum, or a JInt converted.
-fn json_as_float(v: &json) -> option[float] =
+pub fn json_as_float(v: &json) -> option[float] =
   match v {
     JNum(x) => Some(x),
     JInt(n) => Some(to_float(n)),
     _ => None,
   }
 
-fn json_as_bool(v: &json) -> option[bool] =
+pub fn json_as_bool(v: &json) -> option[bool] =
   match v {
     JBool(b) => Some(b),
     _ => None,
   }
 
 // json_as_text is a copy of a string's bytes.
-fn json_as_text(v: &json) -> option[text] =
+pub fn json_as_text(v: &json) -> option[text] =
   match v {
     JStr(t) => Some(slice(t, 0, len(t))),
     _ => None,
   }
 
-fn jlist_at(l: &jlist(n), k: int) -> option[json] decreases n =
+pub fn jlist_at(l: &jlist(n), k: int) -> option[json] decreases n =
   match l {
     JNil => None,
     JCons(h, t) => if k < 0 {
@@ -887,13 +887,13 @@ fn jlist_at(l: &jlist(n), k: int) -> option[json] decreases n =
 
 // json_at is a copy of element k of an array (None for a bad index or
 // another kind of value).
-fn json_at(v: &json, k: int) -> option[json] =
+pub fn json_at(v: &json, k: int) -> option[json] =
   match v {
     JArr(items) => jlist_at(items, k),
     _ => None,
   }
 
-fn jfields_find(l: &jfields(n), key: &text(m)) -> option[json] decreases n =
+pub fn jfields_find(l: &jfields(n), key: &text(m)) -> option[json] decreases n =
   match l {
     JFNil => None,
     JFCons(k, x, r) => if text_eq(k, key) {
@@ -906,21 +906,21 @@ fn jfields_find(l: &jfields(n), key: &text(m)) -> option[json] decreases n =
 // json_get_key is a copy of the member named key (the first one, if the
 // object repeats a name), None when v is not an object or has no such
 // member.
-fn json_get_key(v: &json, key: &text(m)) -> option[json] =
+pub fn json_get_key(v: &json, key: &text(m)) -> option[json] =
   match v {
     JObj(fields) => jfields_find(fields, key),
     _ => None,
   }
 
 // json_get is json_get_key with a literal key.
-fn json_get(v: &json, key: str) -> option[json] {
+pub fn json_get(v: &json, key: str) -> option[json] {
   let k = text_of(key);
   let r = json_get_key(v, k);
   free(k);
   r
 }
 
-fn json_has(v: &json, key: str) -> bool =
+pub fn json_has(v: &json, key: str) -> bool =
   match json_get(v, key) {
     None => false,
     Some(x) => {
@@ -929,7 +929,7 @@ fn json_has(v: &json, key: str) -> bool =
     }
   }
 
-fn json_get_int(v: &json, key: str) -> option[int] =
+pub fn json_get_int(v: &json, key: str) -> option[int] =
   match json_get(v, key) {
     None => None,
     Some(x) => {
@@ -939,7 +939,7 @@ fn json_get_int(v: &json, key: str) -> option[int] =
     }
   }
 
-fn json_get_float(v: &json, key: str) -> option[float] =
+pub fn json_get_float(v: &json, key: str) -> option[float] =
   match json_get(v, key) {
     None => None,
     Some(x) => {
@@ -949,7 +949,7 @@ fn json_get_float(v: &json, key: str) -> option[float] =
     }
   }
 
-fn json_get_bool(v: &json, key: str) -> option[bool] =
+pub fn json_get_bool(v: &json, key: str) -> option[bool] =
   match json_get(v, key) {
     None => None,
     Some(x) => {
@@ -960,7 +960,7 @@ fn json_get_bool(v: &json, key: str) -> option[bool] =
   }
 
 // json_get_string is a copy of a string member.
-fn json_get_string(v: &json, key: str) -> option[text] =
+pub fn json_get_string(v: &json, key: str) -> option[text] =
   match json_get(v, key) {
     None => None,
     Some(x) => {

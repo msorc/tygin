@@ -9,6 +9,7 @@ import "github.com/msorc/tygin/internal/diag"
 type ConstDecl struct {
 	Pos  diag.Pos // of the name
 	Name string
+	Pub  bool     // 'pub const': files that import this one may name it
 	Ty   TypeExpr // nil: the type of Val
 	Val  Expr
 }

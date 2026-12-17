@@ -667,6 +667,18 @@ the file's line). See
   SigInt)` is a `receiver[signal]` to `select` on for a clean shutdown.
   See [references/syntax.md](references/syntax.md#processes-and-signals).
 
+- **Files and visibility**: `import "lib/x"` sees only the `pub`
+  declarations of `lib/x.tgn`; everything is private to its file unless
+  written `pub` (`pub fn`, `pub type`, `pub enum`, `pub trait`,
+  `pub const`; in `impl T { pub fn f(..) }`). Imports are not
+  transitive: import every module whose names you write (a file using
+  `impl Hash` imports `std/hash`; one writing `vec_push` imports
+  `std/vec`, even with `std/iter` imported); "which this file does not
+  import" names the import to add. `pub import "x"` re-exports `x`.
+  When writing a library file, mark its API `pub` and leave helpers
+  private; a pub fn's signature may use only pub types. See
+  docs/tooling.md.
+
 - **Packages**: `import "github.com/u/lib/file" as lib` reads a file of
   a versioned package. The project needs a `tygin.pkg` (`tygin pkg init
   NAME`, then `tygin pkg get github.com/u/lib` or `...@v1.2.0`, which

@@ -1,6 +1,6 @@
-// expect: lib/dup_lib.tgn:4:1
-// The library already defines twice(); defining it again here is an error
-// that points at both files.
+// expect: lib/dup_lib.tgn:4:5
+// The library already defines twice() and this file imports it; defining
+// it again here is an error that points at both files.
 import "lib/dup_lib"
 
 fn twice(x: int) -> int = x + x
