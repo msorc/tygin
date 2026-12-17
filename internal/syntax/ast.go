@@ -965,6 +965,10 @@ type FieldDecl struct {
 	Name string
 	Ty   TypeExpr
 	Pos  diag.Pos
+	// Pub: the field is read and written outside the record's file
+	// too; a field without it is private to that file and the type's
+	// impl blocks (DESIGN.md, "Visibility").
+	Pub bool
 }
 
 // TypeDecl declares a linear record type indexed by static parameters.

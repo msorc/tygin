@@ -1,0 +1,10 @@
+// expect: 'balance' is a private field of 'account'
+import "lib/field_lib"
+
+fn main() {
+  let a = open(1);
+  for i in 0..3 invariant a.balance >= 0 {
+    println(i);
+  }
+  free(a);
+}

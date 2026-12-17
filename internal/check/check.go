@@ -260,6 +260,7 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 			if d.Owner != "" {
 				errf(d.Pos, "a 'spec fn' cannot be inside 'impl'")
 			}
+			c.contractFields(d)
 			c.specs[d.Name] = c.elabSpec(d, len(c.specs))
 		})
 	}
@@ -295,6 +296,7 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 			if c.specs[d.Name] != nil {
 				errf(d.Pos, "'%s' is already defined as a 'spec fn'", d.Name)
 			}
+			c.contractFields(d) // fieldvis.go: private fields in the contract
 			if d.Owner != "" && d.For == nil {
 				if _, ok := c.recs.get(d.Owner); !ok && c.genRecs[d.Owner] == nil {
 					errf(d.Pos, "'impl %s': no such type", d.Owner)

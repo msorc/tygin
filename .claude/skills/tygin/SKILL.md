@@ -670,7 +670,9 @@ the file's line). See
 - **Files and visibility**: `import "lib/x"` sees only the `pub`
   declarations of `lib/x.tgn`; everything is private to its file unless
   written `pub` (`pub fn`, `pub type`, `pub enum`, `pub trait`,
-  `pub const`; in `impl T { pub fn f(..) }`). Imports are not
+  `pub const`; in `impl T { pub fn f(..) }`; record fields `pub id:
+  int`: without it a field is used only in its record's file and `impl`
+  blocks, contracts included). Imports are not
   transitive: import every module whose names you write (a file using
   `impl Hash` imports `std/hash`; one writing `vec_push` imports
   `std/vec`, even with `std/iter` imported); "which this file does not

@@ -43,8 +43,8 @@ pub type bvh(n)
   requires 0 <= n && n <= 0x1000_0000_0000
   requires forall j {items[j]} :: 0 <= j && j < n ==> 0 <= items[j] && items[j] < n
 {
-  boxes: arr(aabb3, 2 * n),
-  items: arr(int, n),
+  pub boxes: arr(aabb3, 2 * n),
+  pub items: arr(int, n),
 }
 
 // bvh_cursor is how far a query has come. item is the item found, or -1
@@ -56,9 +56,9 @@ pub type bvh(n)
 // before they use it, so one made by hand or kept from another tree
 // cannot do harm; it may miss items.
 pub extern struct bvh_cursor {
-  item: int,
-  t: float,
-  left: int,
+  pub item: int,
+  pub t: float,
+  pub left: int,
   node: int,
   width: int,
 }

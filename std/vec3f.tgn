@@ -11,9 +11,9 @@
 // above 3.4e38.
 
 pub extern struct vec3f {
-  x: f32,
-  y: f32,
-  z: f32,
+  pub x: f32,
+  pub y: f32,
+  pub z: f32,
 }
 
 // vec3f_new builds (x, y, z), like the literal 'vec3f { x: x, y: y, z: z }'.

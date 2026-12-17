@@ -206,12 +206,12 @@ pub fn days_from_civil(y: int, m: int, d: int) -> (r: int)
 pub enum time_error { BadFormat, BadValue }
 
 pub type date(y, mo, d, h, mi, s) requires valid_date(y, mo, d, h, mi, s) {
-  year: int(y),
-  month: int(mo),
-  day: int(d),
-  hour: int(h),
-  minute: int(mi),
-  second: int(s),
+  pub year: int(y),
+  pub month: int(mo),
+  pub day: int(d),
+  pub hour: int(h),
+  pub minute: int(mi),
+  pub second: int(s),
 }
 
 impl date {

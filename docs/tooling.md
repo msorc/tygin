@@ -47,7 +47,9 @@ fn square(s: int) -> (r: int)  // a helper: private to lib/area.tgn
 - `pub` goes before `fn`, `spec fn`, `lemma`, `axiom`, `checked fn` and
   the other function forms, `type`, `enum`, `trait`, `const`,
   `extern fn`, `extern type` and `extern struct`, and before each
-  function of an `impl T { ... }` block. An enum's variants are `pub`
+  function of an `impl T { ... }` block, and before a record's fields
+  (`pub id: int`; a field without it is used only in its record's file
+  and `impl` blocks: [Records](language/records.md#private-fields)). An enum's variants are `pub`
   with the enum, a trait's methods with the trait. An impl of a trait
   and an `operator` line take no `pub`: they apply wherever their trait
   and types are visible. `main`, `test fn` and `bench fn` take none

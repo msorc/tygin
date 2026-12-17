@@ -30,10 +30,10 @@ import "vec3"
 import "mat4"
 
 pub extern struct quat {
-  x: float,
-  y: float,
-  z: float,
-  w: float,
+  pub x: float,
+  pub y: float,
+  pub z: float,
+  pub w: float,
 }
 
 // quat_new builds (x, y, z, w), the scalar part last.

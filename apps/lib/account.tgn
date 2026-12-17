@@ -1,0 +1,43 @@
+// An account whose balance only its own functions change: 'id' is pub,
+// so every importer reads it; 'balance' and 'ops' are private to this
+// file, so a deposit or a withdrawal is the only way to move money, and
+// the record can change its representation without breaking callers.
+
+pub type account
+  requires 0 <= balance && balance <= 1_000_000_000 && 0 <= ops && ops <= 1_000_000
+{
+  pub id: int,
+  balance: int,
+  ops: int,
+}
+
+impl account {
+  pub fn account_open(id: int) -> account =
+    account { id: id, balance: 0, ops: 0 }
+
+  pub fn account_balance(a: &account) -> (r: int)
+    ensures 0 <= r && r <= 1_000_000_000
+  = a.balance
+
+  // deposit adds amount, refusing what would go past the limit.
+  pub fn deposit(a: &account, amount: int) -> bool {
+    if 0 < amount && amount <= 1_000_000_000 - a.balance && a.ops < 1_000_000 {
+      a.balance = a.balance + amount;
+      a.ops = a.ops + 1;
+      true
+    } else {
+      false
+    }
+  }
+
+  // withdraw takes amount out, refusing an overdraft.
+  pub fn withdraw(a: &account, amount: int) -> bool {
+    if 0 < amount && amount <= a.balance && a.ops < 1_000_000 {
+      a.balance = a.balance - amount;
+      a.ops = a.ops + 1;
+      true
+    } else {
+      false
+    }
+  }
+}

@@ -15,9 +15,9 @@ import "mat4f"
 import "quatf"
 
 pub extern struct mat3f {
-  c0: vec3f,
-  c1: vec3f,
-  c2: vec3f,
+  pub c0: vec3f,
+  pub c1: vec3f,
+  pub c2: vec3f,
 }
 
 // mat3f_from_columns is the matrix with the columns c0, c1 and c2: where

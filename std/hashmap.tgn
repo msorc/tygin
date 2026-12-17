@@ -157,8 +157,8 @@ pub type hashmap[K: Hash + Eq, V: type](n, c)
   requires hashmap_private() ==> (forall i :: 0 <= i && i < n ==> hs[i] == hash[Self = K](keys[i]))
   requires hashmap_private() ==> hashmap_distinct(keys, n)
 {
-  keys: arr(K, n),
-  vals: arr(V, n),
+  pub keys: arr(K, n),
+  pub vals: arr(V, n),
   hs: arr(int, n),     // the hash of each key
   pos: arr(int, n),    // the slot of each entry
   slots: arr(int, c),  // per slot: 0 empty, -1 removed, i + 1 entry i

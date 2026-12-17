@@ -24,7 +24,7 @@
 pub type vec[T: type](n, c)
   requires 0 <= n && n <= c && c > 0 && c <= 0x1_0000_0000_0000
 {
-  data: arr(T, n),
+  pub data: arr(T, n),
   cap: int(c),
 }
 

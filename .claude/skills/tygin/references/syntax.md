@@ -1671,7 +1671,9 @@ follow their enum or trait; trait impls, `main` and `test fn` take no
 imports directly: imports are NOT transitive, so import every std
 module whose names you write (`std/hash` for `Hash`, `std/vec` for
 `vec_*`, even when another import uses them). A pub fn's signature may
-name only pub types. Private names of different files never clash; two
+name only pub types. Record fields are private to their record's file
+and `impl` blocks unless written `pub` (`pub id: int`): other files read
+and write only those, in contracts too. Private names of different files never clash; two
 imports that both export a name make its use ambiguous (import one
 `as`). `std/` has the collections (`vec`, `map`, `set`,
 `deque`, `hashmap` with the trait `Hash` in `hash`; map and hash map

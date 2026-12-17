@@ -70,6 +70,7 @@ func (fs *fstate) assignField(s *syntax.AssignFieldS) {
 		}
 		errf(fe.Pos, "%s has no field '%s'", r.Name, fe.Field)
 	}
+	fs.fieldVisible(r.Name, fe.Field, fe.Pos) // fieldvis.go
 	if isLinear(fd.Ty) {
 		throw(diag.Errorf(s.Pos, "cannot assign the field '%s': it holds %s, and the old value would be dropped without being freed", describe(fe), shape(fd.Ty)).
 			Note("take the record apart inside 'impl %s' (let %s { .. } = ..;) and build a new one, or change the parts in place (%s[i] = v)", r.Name, r.Name, describe(fe)))
@@ -340,6 +341,7 @@ func (fs *fstate) writeElemField(s *syntax.AssignIdxS, fe *syntax.FieldE, ie *sy
 		if !ok {
 			errf(f.Pos, "%s has no field '%s'", r.Name, f.Field)
 		}
+		fs.fieldVisible(r.Name, f.Field, f.Pos)
 		t = fs.fieldTy(def.Params, r.Idx, fd, describe(f))
 		f.RT = rtOf(t)
 		parts = append(parts, f.Field)

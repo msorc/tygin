@@ -23,17 +23,17 @@ import "vec3"
 
 // vec4 is a column of a mat4, or a point in homogeneous coordinates.
 pub extern struct vec4 {
-  x: float,
-  y: float,
-  z: float,
-  w: float,
+  pub x: float,
+  pub y: float,
+  pub z: float,
+  pub w: float,
 }
 
 pub extern struct mat4 {
-  c0: vec4,
-  c1: vec4,
-  c2: vec4,
-  c3: vec4,
+  pub c0: vec4,
+  pub c1: vec4,
+  pub c2: vec4,
+  pub c3: vec4,
 }
 
 // vec4_new builds (x, y, z, w).

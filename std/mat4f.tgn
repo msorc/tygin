@@ -14,17 +14,17 @@ import "vec3f"
 
 // vec4f is a column of a mat4f, or a point in homogeneous coordinates.
 pub extern struct vec4f {
-  x: f32,
-  y: f32,
-  z: f32,
-  w: f32,
+  pub x: f32,
+  pub y: f32,
+  pub z: f32,
+  pub w: f32,
 }
 
 pub extern struct mat4f {
-  c0: vec4f,
-  c1: vec4f,
-  c2: vec4f,
-  c3: vec4f,
+  pub c0: vec4f,
+  pub c1: vec4f,
+  pub c2: vec4f,
+  pub c3: vec4f,
 }
 
 // vec4f_new builds (x, y, z, w).

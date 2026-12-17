@@ -22,9 +22,9 @@
 // the signs, not that its length is near 1 (docs/limitations.md).
 
 pub extern struct vec3 {
-  x: float,
-  y: float,
-  z: float,
+  pub x: float,
+  pub y: float,
+  pub z: float,
 }
 
 // vec3_new builds (x, y, z), like the literal 'vec3 { x: x, y: y, z: z }'.

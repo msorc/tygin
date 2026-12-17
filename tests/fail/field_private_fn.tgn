@@ -1,0 +1,8 @@
+// expect: 'hook' is a private field of 'account'
+import "lib/field_lib"
+
+fn main() {
+  let a = open(1);
+  println(a.hook(3));
+  free(a);
+}

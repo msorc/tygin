@@ -505,6 +505,7 @@ See [Parallel loops](language/parallel.md).
 | `'f' is also declared in lib/x.tgn, which this file imports` | Rename one, or import `lib/x` with `as` (`import_duplicate.tgn`) |
 | `the pub fn 'f' names the private type 't' in its signature` | Mark the type `pub`, or keep the function private (`visibility_private_type.tgn`) |
 | `an impl takes no 'pub'` / `a trait's methods take no 'pub'` | Impls and trait methods are visible with their trait and type; write `pub` before each fn of `impl T { .. }` (`pub_impl.tgn`) |
+| `'balance' is a private field of 'account'` | Fields without `pub` are used only in their record's file and `impl` blocks: call the type's functions, or mark the field `pub` (`field_private_read.tgn`) |
 | `'pub import' takes no 'as'` | A re-export is unqualified; import with `as` without `pub` (`pub_import_as.tgn`) |
 
 ## Runtime messages

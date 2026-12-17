@@ -535,6 +535,9 @@ func (p *printer) typeDecl(td *syntax.TypeDecl) {
 	p.start = true
 	for _, f := range td.Fields {
 		p.item(f.Pos)
+		if f.Pub {
+			p.write("pub ")
+		}
 		p.write(f.Name + ": " + p.typ(f.Ty) + ",")
 		p.lastLine = f.Pos.Line
 	}

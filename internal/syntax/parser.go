@@ -589,10 +589,11 @@ func (p *parser) externStruct() *TypeDecl {
 	}
 	p.lay.Opens[td] = p.expect("{").Pos
 	for !p.is("}") {
+		pub := p.accept("pub")
 		fn := p.ident("a field name")
 		p.expect(":")
 		ty := p.typ()
-		td.Fields = append(td.Fields, FieldDecl{Name: fn.Text, Ty: ty, Pos: fn.Pos})
+		td.Fields = append(td.Fields, FieldDecl{Name: fn.Text, Ty: ty, Pos: fn.Pos, Pub: pub})
 		switch ty := ty.(type) {
 		case *TInt:
 			if ty.Idx != nil {
@@ -675,9 +676,10 @@ func (p *parser) typeDecl() *TypeDecl {
 	}
 	p.lay.Opens[td] = p.expect("{").Pos
 	for !p.is("}") {
+		pub := p.accept("pub")
 		fn := p.ident("a field name")
 		p.expect(":")
-		td.Fields = append(td.Fields, FieldDecl{Name: fn.Text, Ty: p.typ(), Pos: fn.Pos})
+		td.Fields = append(td.Fields, FieldDecl{Name: fn.Text, Ty: p.typ(), Pos: fn.Pos, Pub: pub})
 		if !p.accept(",") {
 			break
 		}

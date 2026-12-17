@@ -2921,6 +2921,21 @@ because of imports it did not name.
   invariant's guards private.
 - **A declaration named like one the file imports is an error**, not a
   silent shadow: the reader of the file would expect the import.
+- **Record fields are private too, unless `pub`.** Only `impl T` could
+  build or take apart a `T` already, which keeps its indices honest, but
+  any file could read and write its fields, so a library could not
+  change a type's representation, and a field with no invariant was
+  open to any value. A field without `pub` is used only in its record's
+  file and the type's `impl` blocks. The rule is in the checker, not the
+  loader: which record a field path names needs types. It is decided by
+  the position of the access against the record's file, so the
+  instances of a library's generic code, cloned with their template's
+  positions, keep the template's rights wherever they are made. Code
+  is checked at each field read and write with the record's type in
+  hand; a contract by its parameters' and results' declared types; a
+  loop invariant or ghost value by the types of the locals it names
+  (`receiverType`). Enum payloads have no visibility of their own: they
+  go with the enum, which `match` takes apart anywhere.
 - Rejected: public by default with `priv` (every helper public until
   hidden), an underscore convention (hides nothing, still clashes),
   Go-style capitals (constants already start with one), private names

@@ -125,6 +125,7 @@ func (fs *fstate) ghostValue(val syntax.Expr) Ty {
 		}
 		fs.recordUses(val)
 		fs.sliceBounds(val)
+		fs.fieldsVisibleIn(val)
 		t = TyData{Idx: conv(val, fs.look, nil), Len: lenOf(val, fs.look, nil)}
 	} else {
 		t = fs.infer(val)

@@ -1,0 +1,22 @@
+// Private record fields: lib/account.tgn keeps an account's balance to
+// itself. This file reads the pub 'id' directly and moves money only
+// through deposit and withdraw ('a.balance' here would be "'balance' is
+// a private field of 'account'").
+import "lib/account"
+
+fn main() {
+  let a = account_open(7);
+  println(deposit(a, 100));     // true
+  println(withdraw(a, 30));     // true
+  println(withdraw(a, 500));    // false: no overdraft
+  println(a.id);                // 7: a pub field
+  println(account_balance(a));  // 70
+  free(a);
+}
+
+test fn overdraft_refused() {
+  let a = account_open(1);
+  expect(!withdraw(a, 1));
+  expect_eq(account_balance(a), 0);
+  free(a);
+}

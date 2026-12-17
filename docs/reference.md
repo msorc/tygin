@@ -178,6 +178,7 @@ their length (`len(s)`, `s[i..j]`): `sorted(a[lo..hi])` passes `hi - lo` along.
 |---|---|---|
 | `import "lib/x"` / `import "std/vec"` / `import "lib/x" as x` | see the `pub` declarations of another file, plainly or qualified; not transitive | [Tooling](tooling.md#files-and-imports) |
 | `pub fn`, `pub type`, `pub enum`, `pub trait`, `pub const`, `pub spec fn`, `pub extern fn`, ... | a declaration other files may name (without `pub`: private to its file); in `impl T { pub fn f(..) }` per function; variants and trait methods follow their enum or trait | [Tooling](tooling.md#visibility-pub) |
+| `type t { pub id: int, balance: int }` | `pub` before a record field: other files that see `t` read and write it; a field without it is used only in `t`'s file and `impl t` blocks | [Records](language/records.md#private-fields) |
 | `pub import "lib/x"` | also pass the `pub` names of `lib/x` on to this file's importers | [Tooling](tooling.md#visibility-pub) |
 | `import "github.com/u/lib/file"` | a file of a versioned package (through `tygin.pkg` and `tygin.lock`) | [Packages](packages.md) |
 | `link "m"` / `link "glue.c"` | link a C library or file | [Calling C](language/ffi.md) |

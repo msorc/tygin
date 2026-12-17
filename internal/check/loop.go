@@ -696,6 +696,7 @@ func (fs *fstate) forLoop(s *syntax.ForS) {
 func (fs *fstate) loopStmt(cond func() static.Term, invs []syntax.Expr, decs []syntax.Expr, body *syntax.BlockE, ctr *forCtr) {
 	conv := func(e syntax.Expr) static.Term {
 		fs.pure(e)
+		fs.fieldsVisibleIn(e) // fieldvis.go
 		t := conv(e, fs.look, nil)
 		wantSort(e, t, static.SBool)
 		return t
@@ -867,6 +868,7 @@ func (fs *fstate) loopStmt(cond func() static.Term, invs []syntax.Expr, decs []s
 
 func conv0(e syntax.Expr, fs *fstate) static.Term {
 	fs.pure(e)
+	fs.fieldsVisibleIn(e)
 	t := conv(e, fs.look, nil)
 	wantSort(e, t, static.SInt)
 	return t

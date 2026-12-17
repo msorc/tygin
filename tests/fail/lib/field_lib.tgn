@@ -1,0 +1,13 @@
+// A record with a pub field and private ones.
+pub type account requires balance >= 0 {
+  pub id: int,
+  balance: int,
+  hook: fn(int) -> int,
+}
+
+impl account {
+  pub fn open(id: int) -> account = account { id: id, balance: 0, hook: same }
+  pub fn balance_of(a: &account) -> int = a.balance
+}
+
+fn same(x: int) -> int = x

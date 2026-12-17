@@ -47,7 +47,7 @@ func TestServerQualified(t *testing.T) {
 	}
 	dir := t.TempDir()
 	lib := "pub fn twice(x: int) -> (r: int) ensures r == x + x = x + x\n" +
-		"pub type pt(v) { x: int(v), y: int }\n" +
+		"pub type pt(v) { pub x: int(v), pub y: int }\n" +
 		"impl pt {\n  pub fn mk(v: int) -> pt(v) = pt { x: v, y: 0 }\n  pub fn drop(p: pt(v)) {\n    let pt { x } = p;\n  }\n}\n" +
 		"pub enum color { Red, Green }\n"
 	if err := os.WriteFile(filepath.Join(dir, "m.tgn"), []byte(lib), 0o644); err != nil {

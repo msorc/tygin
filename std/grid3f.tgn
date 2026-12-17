@@ -22,14 +22,14 @@ pub type grid3f(n, nx, ny, nz)
   requires forall c {start[c]} :: 0 <= c && c <= nx * ny * nz ==> 0 <= start[c] && start[c] <= n
   requires forall c, d {start[c], start[d]} :: 0 <= c && c <= d && d <= nx * ny * nz ==> start[c] <= start[d]
 {
-  points: arr(vec3f, n),
-  items: arr(int, n),
+  pub points: arr(vec3f, n),
+  pub items: arr(int, n),
   start: arr(int, nx * ny * nz + 1),
-  nx: int(nx),
-  ny: int(ny),
-  nz: int(nz),
-  lo: vec3f,
-  cell: f32,
+  pub nx: int(nx),
+  pub ny: int(ny),
+  pub nz: int(nz),
+  pub lo: vec3f,
+  pub cell: f32,
   inverse: f32,
 }
 
@@ -42,9 +42,9 @@ pub type grid3f(n, nx, ny, nz)
 // cursor made by hand or kept from another grid cannot do harm: the
 // numbers are checked before they are used.
 pub extern struct grid3f_cursor {
-  item: int,
-  d2: f32,
-  left: int,
+  pub item: int,
+  pub d2: f32,
+  pub left: int,
   stop: int,
   y: int,
   z: int,

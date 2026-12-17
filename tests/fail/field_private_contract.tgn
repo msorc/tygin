@@ -1,0 +1,8 @@
+// expect: 'balance' is a private field of 'account'
+import "lib/field_lib"
+
+fn positive(a: &account) -> int
+  requires a.balance > 0
+= balance_of(a)
+
+fn main() {}

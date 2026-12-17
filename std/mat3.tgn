@@ -24,9 +24,9 @@ import "mat4"
 import "quat"
 
 pub extern struct mat3 {
-  c0: vec3,
-  c1: vec3,
-  c2: vec3,
+  pub c0: vec3,
+  pub c1: vec3,
+  pub c2: vec3,
 }
 
 // mat3_from_columns is the matrix with the columns c0, c1 and c2: where

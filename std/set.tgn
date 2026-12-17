@@ -17,7 +17,7 @@
 import "map"
 
 pub type set[T: Ord](n) requires map_sorted_keys(items.keys, n) {
-  items: map[T, bool](n),
+  pub items: map[T, bool](n),
 }
 
 impl set {

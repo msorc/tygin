@@ -678,7 +678,8 @@ func (a *fileAn) collect(r *rootAn) {
 					claimed[j] = true
 				}
 			}
-		case t.Kind == syntax.Ident && a.isP(i+1, ":") && (a.isP(i-1, "{") || a.isP(i-1, ",") || (u.kind == "enum" && a.isP(i-1, "("))) && len(stack) > 0:
+		case t.Kind == syntax.Ident && a.isP(i+1, ":") && (a.isP(i-1, "{") || a.isP(i-1, ",") || (u.kind == "enum" && a.isP(i-1, "(")) ||
+			u.kind == "type" && a.isK(i-1, "pub") && (a.isP(i-2, "{") || a.isP(i-2, ","))) && len(stack) > 0: // 'pub id: int'
 			top := stack[len(stack)-1]
 			switch {
 			case a.isP(top, "{"):

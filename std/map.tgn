@@ -47,8 +47,8 @@ pub spec fn map_in_keys(a: arr(int), n: int, k: int) -> bool =
 pub type map[K: Ord, V: type](n)
   requires 0 <= n && n <= 0x1_0000_0000_0000 && map_sorted_keys(keys, n)
 {
-  keys: arr(K, n),
-  vals: arr(V, n),
+  pub keys: arr(K, n),
+  pub vals: arr(V, n),
 }
 
 impl map {

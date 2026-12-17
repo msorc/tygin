@@ -876,6 +876,7 @@ func (fs *fstate) fieldPlace(e *syntax.FieldE) Ty {
 		}
 		errf(e.Pos, "%s has no field '%s'", r.Name, e.Field)
 	}
+	fs.fieldVisible(r.Name, e.Field, e.Pos) // fieldvis.go
 	if ie, ok := e.X.(*syntax.IndexE); ok {
 		fs.readAt(ie, r)
 	}

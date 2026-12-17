@@ -56,13 +56,38 @@ call `pay`. That is what makes the index trustworthy.
 
 - `let order { id, price: q } = o;` destructures: it consumes `o` and
   binds the fields you name (`price: q` renames).
-- `o.price` reads a field anywhere, borrowing `o`.
+- `o.price` reads a field, borrowing `o`, in the record's own file; in
+  other files only a `pub` field (see below).
 - `&order(s, p)` borrows a record.
 - `o: &order`, without indices, means an order with any indices. A
   contract names one by its name, `requires o.p > 0`, also of a result
   (`-> (o: order) ensures o.p == price`), like a loop invariant does.
 
 See `apps/orders.tgn` for a full state machine.
+
+### Private fields
+
+A field is private to the file that declares its record unless it is
+marked `pub`. Other files that see the type read and write only its
+`pub` fields, in code, contracts and invariants alike, and use the
+record's functions for the rest. The type's `impl` blocks reach every
+field wherever they are.
+
+```tygin
+pub type account requires 0 <= balance && balance <= 1_000_000_000 {
+  pub id: int,   // every importer reads and writes it
+  balance: int,  // only this file and impl account
+}
+```
+
+A file that imports this one and writes `a.balance` gets "'balance' is
+a private field of 'account'", with the note to mark it `pub` or use the
+type's functions. So a deposit or a withdrawal is the only way to move
+money, and the library may change how it keeps the balance without
+breaking its users ([`apps/accounts.tgn`](../../apps/accounts.tgn)).
+The code of a generic function or impl runs with its own file's rights
+in every instance, so a library's generic code reaches its private
+fields wherever it is instantiated.
 
 ## Records that own values
 

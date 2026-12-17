@@ -679,10 +679,9 @@ See [Tooling](tooling.md) and [Packages](packages.md).
 - Visibility has two levels: private to the file, or `pub` to the files
   that import it. There is no level for the files of one library or
   package, so a helper two files of a library share is `pub` to their
-  users too. Record fields have no visibility of their own: any file
-  that sees a type reads, writes and builds its fields, so a library
-  cannot change a `pub` type's representation without changing its
-  users. Two imported files that both make a name visible need one of
+  users too. Record fields are private to their file or `pub`; enum
+  payloads have no visibility of their own (they go with the enum, and
+  `match` reads them anywhere). Two imported files that both make a name visible need one of
   them imported with `as`. `as` imports are qualified, but a file has
   one prefix and cannot be imported both ways. Qualified imports are not
   transitive (`m.n.f` does not exist). A user directory

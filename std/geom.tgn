@@ -23,35 +23,35 @@ import "vec3"
 
 // ray3 is the points origin + t * dir for t >= 0.
 pub extern struct ray3 {
-  origin: vec3,
-  dir: vec3,
+  pub origin: vec3,
+  pub dir: vec3,
 }
 
 // plane3 is the points p with dot(normal, p) + d == 0.
 pub extern struct plane3 {
-  normal: vec3,
-  d: float,
+  pub normal: vec3,
+  pub d: float,
 }
 
 // aabb3 is the axis-aligned box of the points p with lo <= p <= hi in
 // every component, its faces included. A box with lo > hi or a NaN in
 // some component contains no point.
 pub extern struct aabb3 {
-  lo: vec3,
-  hi: vec3,
+  pub lo: vec3,
+  pub hi: vec3,
 }
 
 pub extern struct sphere3 {
-  center: vec3,
-  radius: float,
+  pub center: vec3,
+  pub radius: float,
 }
 
 // ray3_tri_hit is a hit of the triangle (a, b, c): at ray3_at(r, t),
 // which is a * (1 - u - v) + b * u + c * v.
 pub extern struct ray3_tri_hit {
-  t: float,
-  u: float,
-  v: float,
+  pub t: float,
+  pub u: float,
+  pub v: float,
 }
 
 // ray3_at is the point origin + dir * t.

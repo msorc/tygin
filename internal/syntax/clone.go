@@ -71,7 +71,7 @@ func InstantiateType(d *TypeDecl, sub map[string]TypeExpr, proj Resolver) *TypeD
 	n.Requires = c.exprs(d.Requires)
 	n.Fields = nil
 	for _, f := range d.Fields {
-		n.Fields = append(n.Fields, FieldDecl{Name: f.Name, Ty: c.ty(f.Ty), Pos: f.Pos})
+		n.Fields = append(n.Fields, FieldDecl{Name: f.Name, Ty: c.ty(f.Ty), Pos: f.Pos, Pub: f.Pub})
 	}
 	return &n
 }

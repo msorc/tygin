@@ -775,6 +775,7 @@ func (fs *fstate) assignFieldPart(s *syntax.AssignFieldS) bool {
 	if !ok {
 		errf(base.Pos, "%s has no field '%s'", r.Name, base.Field)
 	}
+	fs.fieldVisible(r.Name, base.Field, base.Pos)
 	pt := fs.fieldPlace(fe)
 	if hasErr(pt) {
 		fs.taint++

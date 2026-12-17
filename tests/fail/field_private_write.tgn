@@ -1,0 +1,9 @@
+// expect: 'balance' is a private field of 'account'
+import "lib/field_lib"
+
+fn main() {
+  var a = open(1);
+  a.id = 2;
+  a.balance = 5;
+  free(a);
+}

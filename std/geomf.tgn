@@ -13,35 +13,35 @@ import "vec3f"
 
 // ray3f is the points origin + t * dir for t >= 0.
 pub extern struct ray3f {
-  origin: vec3f,
-  dir: vec3f,
+  pub origin: vec3f,
+  pub dir: vec3f,
 }
 
 // plane3f is the points p with dot(normal, p) + d == 0.
 pub extern struct plane3f {
-  normal: vec3f,
-  d: f32,
+  pub normal: vec3f,
+  pub d: f32,
 }
 
 // aabb3f is the axis-aligned box of the points p with lo <= p <= hi in
 // every component, its faces included. A box with lo > hi or a NaN in
 // some component contains no point.
 pub extern struct aabb3f {
-  lo: vec3f,
-  hi: vec3f,
+  pub lo: vec3f,
+  pub hi: vec3f,
 }
 
 pub extern struct sphere3f {
-  center: vec3f,
-  radius: f32,
+  pub center: vec3f,
+  pub radius: f32,
 }
 
 // ray3f_tri_hit is a hit of the triangle (a, b, c): at ray3f_at(r, t),
 // which is a * (1 - u - v) + b * u + c * v.
 pub extern struct ray3f_tri_hit {
-  t: f32,
-  u: f32,
-  v: f32,
+  pub t: f32,
+  pub u: f32,
+  pub v: f32,
 }
 
 // ray3f_at is the point origin + dir * t.

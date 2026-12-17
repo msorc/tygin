@@ -15,8 +15,8 @@ pub type bvhf(n)
   requires 0 <= n && n <= 0x1000_0000_0000
   requires forall j {items[j]} :: 0 <= j && j < n ==> 0 <= items[j] && items[j] < n
 {
-  boxes: arr(aabb3f, 2 * n),
-  items: arr(int, n),
+  pub boxes: arr(aabb3f, 2 * n),
+  pub items: arr(int, n),
 }
 
 // bvhf_cursor is how far a query has come. item is the item found, or -1
@@ -28,9 +28,9 @@ pub type bvhf(n)
 // before they use it, so one made by hand or kept from another tree
 // cannot do harm; it may miss items.
 pub extern struct bvhf_cursor {
-  item: int,
-  t: f32,
-  left: int,
+  pub item: int,
+  pub t: f32,
+  pub left: int,
   node: int,
   width: int,
 }

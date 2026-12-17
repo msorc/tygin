@@ -57,8 +57,8 @@
 // A slot map has at most 2^32 slots; growing past that stops the program.
 
 pub extern struct slotmap_handle[T: type] {
-  slot: u32,
-  gen: u32,
+  pub slot: u32,
+  pub gen: u32,
 }
 
 // slotmap_in: the handle (slot, gen) names a value of a map with these
@@ -88,11 +88,11 @@ pub type slotmap[T: type](n, c)
   requires 0 <= n && n + len(avail) <= c && c <= 4294967296
   requires slotmap_linked(gens, pos, ids, avail, n, len(avail), c)
 {
-  vals: arr(T, n),    // the values, dense
-  ids: arr(u32, n),   // the slot of each value
-  gens: arr(i32, c),  // per slot: its generation, negative when empty
-  pos: arr(u32, c),   // per slot: its index in vals, or in avail
-  avail: arr(u32),    // the empty slots that can be used again
+  pub vals: arr(T, n),    // the values, dense
+  pub ids: arr(u32, n),   // the slot of each value
+  pub gens: arr(i32, c),  // per slot: its generation, negative when empty
+  pub pos: arr(u32, c),   // per slot: its index in vals, or in avail
+  avail: arr(u32),        // the empty slots that can be used again
 }
 
 impl slotmap {

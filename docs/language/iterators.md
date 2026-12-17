@@ -164,8 +164,8 @@ Each `left` is exact (`k == n - it.pos`), and each `next` states what it
 gives: `Some` exactly while `it.pos` is below the end, the element at
 the old position (`same_value(o.value, it.items[old(it.pos)])`; at int,
 bool and simple-enum elements this is the value), and `it.pos` one
-further. The record fields (`pos`, `hi`, `src`) are readable in
-contracts and invariants.
+further. The fields `pos` and `hi` are `pub`, readable in contracts
+and invariants; the source an iterator owns is not.
 
 ## Adapters
 

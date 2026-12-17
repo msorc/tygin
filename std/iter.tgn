@@ -19,8 +19,8 @@ pub trait Iter {
 
 // The ints lo, lo + 1, ..., hi - 1.
 pub type range_iter requires pos <= hi && hi - pos <= 0x7fff_ffff_ffff_ffff {
-  pos: int,
-  hi: int,
+  pub pos: int,
+  pub hi: int,
 }
 
 impl range_iter {
@@ -56,8 +56,8 @@ impl Iter for range_iter {
 // The elements items[pos], ..., items[hi - 1] of an array it owns.
 pub type arr_iter[T: type](n) requires 0 <= pos && pos <= hi && hi <= n {
   items: arr(T, n),
-  pos: int,
-  hi: int,
+  pub pos: int,
+  pub hi: int,
 }
 
 impl arr_iter {
@@ -107,7 +107,7 @@ pub type vec_iter[T: type](n, c)
   requires 0 <= pos && pos <= n && n <= 0x1_0000_0000_0000
 {
   src: vec[T](n, c),
-  pos: int,
+  pub pos: int,
 }
 
 impl vec_iter {
@@ -149,7 +149,7 @@ pub type drain_iter[T: type](n)
   requires 0 <= pos && pos <= n && n <= 0x1_0000_0000_0000
 {
   slots: arr(option[T], n),
-  pos: int,
+  pub pos: int,
 }
 
 impl drain_iter {
@@ -197,7 +197,7 @@ pub type map_keys_iter[K: Ord, V: type](n)
   requires 0 <= pos && pos <= n && n <= 0x1_0000_0000_0000
 {
   src: map[K, V](n),
-  pos: int,
+  pub pos: int,
 }
 
 // The values of a map it owns, in the order of their keys.
@@ -205,7 +205,7 @@ pub type map_vals_iter[K: Ord, V: type](n)
   requires 0 <= pos && pos <= n && n <= 0x1_0000_0000_0000
 {
   src: map[K, V](n),
-  pos: int,
+  pub pos: int,
 }
 
 impl map_keys_iter {
@@ -279,7 +279,7 @@ pub type set_iter[T: Ord](n)
   requires 0 <= pos && pos <= n && n <= 0x1_0000_0000_0000
 {
   src: set[T](n),
-  pos: int,
+  pub pos: int,
 }
 
 impl set_iter {
@@ -387,7 +387,7 @@ impl[I: Iter, U: type] Iter for filter_mapped[I, U] {
 // At most k more items of inner.
 pub type taken[I: Iter] {
   inner: I,
-  k: nat,
+  pub k: nat,
 }
 
 impl taken {
@@ -459,7 +459,7 @@ impl[I: Iter] Iter for filtered[I] {
 // The items of inner, each with its count: (0, x0), (1, x1), ...
 pub type enumerated[I: Iter] requires 0 <= i && i <= 0x7fff_ffff_ffff_ffff {
   inner: I,
-  i: int,
+  pub i: int,
 }
 
 impl enumerated {
