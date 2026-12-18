@@ -1,0 +1,111 @@
+// A calculator for reverse Polish notation, one expression per line.
+import "std/vec"
+
+enum outcome { Value(v: int), Fail(why: str) }
+
+// The int64 result of an operator, or why there is none.
+checked fn apply(op: int, a: int, b: int) -> outcome {
+  let x = to_i128(a);
+  let y = to_i128(b);
+  if (op == 47 || op == 37) && b == 0 {
+    Fail("division by zero")
+  } else if op == 37 && b == -1 {
+    Value(0)
+  } else {
+    let r = if op == 43 {
+      x + y
+    } else if op == 45 {
+      x - y
+    } else if op == 42 {
+      x * y
+    } else if op == 47 {
+      x / y
+    } else {
+      x % y
+    };
+    if r < to_i128(-9223372036854775807 - 1) || r > to_i128(9223372036854775807) {
+      Fail("overflow")
+    } else {
+      Value(to_int(r))
+    }
+  }
+}
+
+fn is_op(t: &text(n)) -> bool =
+  n == 1 && (t[0] == 43 || t[0] == 45 || t[0] == 42 || t[0] == 47 || t[0] == 37)
+
+// Runs one token on the stack; the str is "" while all is well.
+fn step(st: vec[int], tok: &text) -> (vec[int], str) {
+  if is_op(tok) && len(tok) == 1 {
+    if vec_len(st) < 2 {
+      (st, "stack underflow")
+    } else {
+      let (b, s1) = vec_pop(st);
+      let (a, s2) = vec_pop(s1);
+      match apply(tok[0], a, b) {
+        Value(v) => (vec_push(s2, v), ""),
+        Fail(why) => (s2, why),
+      }
+    }
+  } else {
+    match parse_int(tok) {
+      IsInt(v) => (vec_push(st, v), ""),
+      NotInt => (st, "bad token"),
+    }
+  }
+}
+
+fn eval(line: &text(n)) {
+  var st = vec_new(0);
+  var i = 0;
+  var why = "";
+  var failed = false;
+  var any = false;
+  while i < n && !failed invariant 0 <= i && i <= n decreases n - i {
+    if line[i] == 32 {
+      i += 1;
+    } else {
+      var j = i + 1;
+      while j < n && line[j] != 32 invariant i < j && j <= n decreases n - j {
+        j += 1;
+      }
+      let tok = slice(line, i, j);
+      let (s, w) = step(st, tok);
+      st = s;
+      let e = text_of(w);
+      if len(e) > 0 {
+        failed = true;
+        why = w;
+      }
+      free(e);
+      free(tok);
+      any = true;
+      i = j;
+    }
+  }
+  if failed {
+    println(f"error: {why}");
+  } else if any {
+    if vec_len(st) == 1 {
+      println(vec_get(st, 0));
+    } else {
+      println("error: leftover values");
+    }
+  }
+  free(st);
+}
+
+fn main() {
+  var going = true;
+  while going {
+    match read_line() {
+      Eof => {
+        going = false;
+      }
+      Line(t) => {
+        eval(t);
+        free(t);
+      }
+    }
+  }
+}

@@ -1,0 +1,14 @@
+import "partition"
+
+fn use(a: &arr(int, n), pivot: int) {
+  let k = partition(a, pivot);
+  assert 0 <= k && k <= n;
+  assert forall i :: 0 <= i && i < k ==> a[i] < pivot;
+  assert forall i :: k <= i && i < n ==> a[i] >= pivot;
+  if k > 0 {
+    let m = largest(a, k);
+    assert forall i :: 0 <= i && i < k ==> a[i] <= m;
+    assert exists i :: 0 <= i && i < k && a[i] == m;
+    assert m < pivot;
+  }
+}

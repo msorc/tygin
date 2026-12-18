@@ -1,0 +1,40 @@
+import "upperserver"
+
+// Sends s and says whether the next line from the server is want.
+fn ask(c: &conn, s: str, want: str) -> bool {
+  write_text(c, s);
+  match read_line_from(c) {
+    Eof => false,
+    Line(t) => {
+      let w = text_of(want);
+      let r = t == w;
+      free(w);
+      free(t);
+      r
+    }
+  }
+}
+
+test fn answers_each_line() {
+  match listen_tcp("127.0.0.1", 0) {
+    ListenFailed(_) => expect(false),
+    Listening(l) => {
+      let port = local_port(l);
+      let server = spawn serve_upper(l);
+      if port >= 1 {
+        match connect_tcp("127.0.0.1", port) {
+          ConnectFailed(_) => expect(false),
+          Connected(c) => {
+            expect(ask(c, "hello, World 9!\n", "HELLO, WORLD 9!"));
+            expect(ask(c, "\n", ""));
+            expect(ask(c, "az{`@\n", "AZ{`@"));
+            expect(ask(c, "two\nlines\n", "TWO"));
+            expect(ask(c, "", "LINES"));
+            close_conn(c);
+          }
+        }
+      }
+      expect_eq(join(server), 5);
+    }
+  }
+}

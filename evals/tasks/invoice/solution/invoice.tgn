@@ -1,0 +1,106 @@
+// Prints the lines and the total of an invoice given as JSON on stdin.
+import "std/json"
+
+fn read_all() -> text {
+  var t = text_of("");
+  var b = read_byte();
+  while b >= 0 invariant b <= 255 {
+    t = append_byte(t, b);
+    b = read_byte();
+  }
+  t
+}
+
+// The int member key if it is within 0..max, else -1.
+fn member(v: &json, key: str, max: int) -> (r: int)
+  requires 0 <= max
+  ensures -1 <= r && r <= max
+= match json_get_int(v, key) {
+  None => -1,
+  Some(x) => if 0 <= x && x <= max { x } else { -1 },
+}
+
+// Prints one item; gives its cost, or -1 for a bad item.
+fn item(v: &json) -> (r: int)
+  ensures -1 <= r && r <= 1_000_000_000_000
+{
+  let qty = member(v, "qty", 10_000);
+  let price = member(v, "price", 100_000_000);
+  match json_get_string(v, "name") {
+    None => -1,
+    Some(name) => {
+      let r = if qty < 0 || price < 0 {
+        -1
+      } else {
+        println(f"{name}: {qty} x {price} = {qty * price}");
+        qty * price
+      };
+      free(name);
+      r
+    }
+  }
+}
+
+// The sum of the items, or -1 after saying which one is bad.
+fn items(l: &jlist(n), at: int) -> (r: int)
+  requires 0 <= at && at <= 1000
+  ensures -1 <= r && r <= 1_000_000_000_000 * (1001 - at)
+  decreases n
+= match l {
+  JNil => 0,
+  JCons(h, rest) => {
+    let x = item(h);
+    if x < 0 || at == 1000 {
+      println(f"error: bad item {at}");
+      -1
+    } else {
+      let r = items(rest, at + 1);
+      if r < 0 { -1 } else { x + r }
+    }
+  }
+}
+
+fn print_items(list: &json, off: int)
+  requires off <= 100
+{
+  match list {
+    JArr(l) => {
+      if off < 0 {
+        println("error: bad discount");
+      } else {
+        let sum = items(l, 0);
+        if sum >= 0 {
+          println(f"total {sum * (100 - off) / 100}");
+        }
+      }
+    }
+    _ => println("error: no items"),
+  }
+}
+
+fn invoice(doc: &json) {
+  let off = if json_has(doc, "discount") {
+    member(doc, "discount", 100)
+  } else {
+    0
+  };
+  match json_get(doc, "items") {
+    None => println("error: no items"),
+    Some(list) => {
+      print_items(list, off);
+      json_free(list);
+    }
+  }
+}
+
+fn main() {
+  let t = read_all();
+  match json_parse(t) {
+    Err(_) => println("error: not JSON"),
+    Ok(doc) => {
+      invoice(doc);
+      json_free(doc);
+    }
+  }
+  free(t);
+}

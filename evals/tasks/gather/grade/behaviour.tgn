@@ -1,0 +1,65 @@
+import "gather"
+
+fn produce(tx: sender[int], from: int, count: int, gap_ms: int, then_ms: int)
+  requires 0 <= from && from <= 2000 && 0 <= count && count <= 2000 && 0 <= gap_ms && 0 <= then_ms
+{
+  for i in 0..count {
+    send(tx, from + i);
+    if gap_ms > 0 {
+      sleep_ms(gap_ms);
+    }
+  }
+  sleep_ms(then_ms);
+  close(tx);
+}
+
+test fn until_closed() {
+  let (tx, rx) = channel[T = int](4);
+  spawn produce(tx, 1, 10, 0, 0);
+  let (c, s) = gather(rx, 100, 5000);
+  expect_eq(c, 10);
+  expect_eq(s, 55);
+}
+
+test fn until_most() {
+  let (tx, rx) = channel[T = int](4);
+  spawn produce(tx, 1, 50, 0, 0);
+  let (c, s) = gather(rx, 3, 5000);
+  expect_eq(c, 3);
+  expect_eq(s, 6);
+}
+
+test fn none_wanted() {
+  let (tx, rx) = channel[T = int](4);
+  spawn produce(tx, 1, 2, 0, 0);
+  let (c, s) = gather(rx, 0, 5000);
+  expect_eq(c, 0);
+  expect_eq(s, 0);
+}
+
+test fn until_quiet() {
+  let (tx, rx) = channel[T = int](4);
+  spawn produce(tx, 5, 2, 0, 1500);
+  let start = now_ms();
+  let (c, s) = gather(rx, 100, 200);
+  let took = now_ms() - start;
+  expect_eq(c, 2);
+  expect_eq(s, 11);
+  expect(150 <= took && took < 1200);
+}
+
+test fn slow_but_not_quiet() {
+  let (tx, rx) = channel[T = int](4);
+  spawn produce(tx, 0, 5, 150, 0);
+  let (c, s) = gather(rx, 100, 500);
+  expect_eq(c, 5);
+  expect_eq(s, 10);
+}
+
+test fn ignores_invalid() {
+  let (tx, rx) = channel[T = int](4);
+  spawn produce(tx, 998, 10, 0, 0);
+  let (c, s) = gather(rx, 100, 5000);
+  expect_eq(c, 3);
+  expect_eq(s, 2997);
+}

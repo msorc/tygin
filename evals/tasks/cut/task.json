@@ -1,0 +1,6 @@
+{
+  "kind": "cli",
+  "file": "cut.tgn",
+  "held_out": true,
+  "go": true
+}

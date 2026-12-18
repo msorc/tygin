@@ -1,0 +1,72 @@
+// Merges the closed intervals on stdin, one "LO HI" a line.
+import "std/vec"
+import "std/order"
+
+fn number(t: &text(n), i: int, j: int) -> option[int]
+  requires 0 <= i && i <= j && j <= n
+{
+  let w = slice(t, i, j);
+  let r: option[int] = match parse_int(w) {
+    IsInt(v) => Some(v),
+    NotInt => None,
+  };
+  free(w);
+  r
+}
+
+fn pair(t: &text(n)) -> option[(int, int)] {
+  var k = 0;
+  while k < n && t[k] != 32 invariant 0 <= k && k <= n decreases n - k {
+    k += 1;
+  }
+  if k == n {
+    None
+  } else {
+    let lo = number(t, 0, k)?;
+    let hi = number(t, k + 1, n)?;
+    if lo <= hi { Some((lo, hi)) } else { None }
+  }
+}
+
+fn before(a: (int, int), b: (int, int)) -> bool = a.0 < b.0
+
+fn main() {
+  var v = vec_empty[T = (int, int)]();
+  var bad = false;
+  var going = true;
+  while going {
+    match read_line() {
+      Eof => {
+        going = false;
+      }
+      Line(t) => {
+        match pair(t) {
+          Some(p) => {
+            v = vec_push(v, p);
+          }
+          None => {
+            bad = true;
+          }
+        }
+        free(t);
+      }
+    }
+  }
+  if bad {
+    println("bad input");
+  } else if vec_len(v) > 0 {
+    vec_sort_by(v, before);
+    var cur = vec_get(v, 0);
+    for i in 1..vec_len(v) {
+      let p = vec_get(v, i);
+      if p.0 <= cur.1 {
+        cur = (cur.0, max(cur.1, p.1));
+      } else {
+        println(f"{cur.0} {cur.1}");
+        cur = p;
+      }
+    }
+    println(f"{cur.0} {cur.1}");
+  }
+  free(v);
+}

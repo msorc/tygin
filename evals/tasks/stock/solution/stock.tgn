@@ -1,0 +1,36 @@
+// Stock levels on numbered shelves.
+
+// Moves qty pieces if the shelf has them; says whether it did.
+pub fn move_stock(shelf: &arr(int, n), from: int, to: int, qty: int) -> (ok: bool)
+  requires 0 <= from && from < n && 0 <= to && to < n && from != to
+  requires 0 <= qty && qty <= 1_000_000_000
+  requires forall k :: 0 <= k && k < n ==> 0 <= shelf[k] && shelf[k] <= 1_000_000_000_000
+  ensures ok == (old(shelf)[from] >= qty)
+  ensures ok ==> shelf == old(shelf)[from := old(shelf)[from] - qty][to := old(shelf)[to] + qty]
+  ensures !ok ==> shelf == old(shelf)
+{
+  if shelf[from] >= qty {
+    shelf[from] = shelf[from] - qty;
+    shelf[to] = shelf[to] + qty;
+    true
+  } else {
+    false
+  }
+}
+
+// The numbers of the shelves with fewer than limit pieces, in order.
+pub fn low_shelves(shelf: &arr(int, n), limit: int) -> (r: arr(int, m))
+  ensures m <= n
+  ensures forall k :: 0 <= k && k < m ==> 0 <= r[k] && r[k] < n && shelf[r[k]] < limit
+{
+  var r = arr_empty[T = int](4);
+  for i in 0..n
+    invariant len(r) <= i
+    invariant forall k :: 0 <= k && k < len(r) ==> 0 <= r[k] && r[k] < i && shelf[r[k]] < limit
+  {
+    if shelf[i] < limit {
+      r = arr_push(r, i);
+    }
+  }
+  r
+}

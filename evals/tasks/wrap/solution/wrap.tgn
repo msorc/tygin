@@ -1,0 +1,89 @@
+// Greedy line wrapping of stdin; the width is the first argument.
+
+// Prints w on the line with col bytes, or on a new line; gives the new col.
+fn put(w: text, col: int, width: int) -> (c: int)
+  requires 0 <= col && col <= 1_000_000_000_000
+  ensures 0 <= c && c <= 1_000_000_000_000
+{
+  let n = len(w);
+  if n == 0 {
+    free(w);
+    col
+  } else {
+    let next = if col > 0 && n < 1_000_000 && col + 1 + n <= width {
+      print(" ");
+      col + 1 + n
+    } else {
+      if col > 0 {
+        println();
+      }
+      n
+    };
+    print(w);
+    free(w);
+    if next < 1_000_000_000_000 { next } else { 1_000_000_000_000 }
+  }
+}
+
+fn width() -> int {
+  if arg_count() < 2 {
+    -1
+  } else {
+    let a = arg(1);
+    let r = match parse_int(a) {
+      IsInt(v) => if arg_count() == 2 { v } else { -1 },
+      NotInt => -1,
+    };
+    free(a);
+    r
+  }
+}
+
+fn main() {
+  let max = width();
+  if max < 1 {
+    println("usage: wrap WIDTH");
+  } else {
+    var col = 0;
+    var first = true;  // nothing printed yet
+    var gap = false;   // an empty line since the last word
+    var going = true;
+    while going invariant 0 <= col && col <= 1_000_000_000_000 {
+      match read_line() {
+        Eof => {
+          going = false;
+        }
+        Line(t) => {
+          var w = text_of("");
+          var any = false;
+          for b in t invariant 0 <= col && col <= 1_000_000_000_000 {
+            if b == 32 || b == 9 {
+              col = put(w, col, max);
+              w = text_of("");
+            } else {
+              if !any && gap && !first {
+                if col > 0 {
+                  println();
+                }
+                println();
+                col = 0;
+              }
+              any = true;
+              first = false;
+              gap = false;
+              w = append_byte(w, b);
+            }
+          }
+          col = put(w, col, max);
+          if !any {
+            gap = true;
+          }
+          free(t);
+        }
+      }
+    }
+    if col > 0 {
+      println();
+    }
+  }
+}

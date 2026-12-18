@@ -11,6 +11,8 @@ coverage.out
 !tests/test/*.out
 !tests/stress/*.out
 !tests/pkg/*/*.out
+!evals/tasks/*/grade/cases/*.out
+/evals/results/**/*.jsonl
 .claude/worktrees/
 .claude/scheduled_tasks.lock
 /site/dist/

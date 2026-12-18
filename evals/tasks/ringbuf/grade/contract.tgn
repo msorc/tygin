@@ -1,0 +1,30 @@
+import "ringbuf"
+
+fn sizes(r: &ring(n, c)) {
+  assert 0 <= n && n <= c;
+}
+
+fn fill(c: int) -> int
+  requires 1 <= c && c <= 1_000_000
+{
+  var r = ring_new(c);
+  for i in 0..c invariant r.n == i && r.c == c {
+    r = ring_push(r, i);
+  }
+  let k = ring_len(r);
+  assert k == c;
+  let (x, rest) = ring_pop(r);
+  let again = ring_push(rest, x);
+  free(again);
+  k
+}
+
+// The length read at run time is enough to push or pop.
+fn step(r: ring(n, c), x: int) -> ring(_, c) {
+  if ring_len(r) > 0 {
+    let (_, rest) = ring_pop(r);
+    rest
+  } else {
+    ring_push(r, x)
+  }
+}

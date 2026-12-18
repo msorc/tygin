@@ -1,0 +1,138 @@
+// Sums one column of a CSV read from stdin.
+import "std/vec"
+
+// The fields of one line; None for an unfinished quote.
+fn fields(t: &text(n)) -> option[vec[text]] {
+  var out = vec_empty[T = text]();
+  var f = text_of("");
+  var i = 0;
+  var quoted = false;
+  while i < n invariant 0 <= i && i <= n + 1 decreases n - i {
+    let b = t[i];
+    if quoted {
+      if b != 34 {
+        f = append_byte(f, b);
+      } else if i + 1 < n && t[i + 1] == 34 {
+        f = append_byte(f, 34);
+        i = i + 1;
+      } else {
+        quoted = false;
+      }
+    } else if b == 34 {
+      quoted = true;
+    } else if b == 44 {
+      out = vec_push(out, f);
+      f = text_of("");
+    } else {
+      f = append_byte(f, b);
+    }
+    i = i + 1;
+  }
+  out = vec_push(out, f);
+  if quoted {
+    free(out);
+    None
+  } else {
+    Some(out)
+  }
+}
+
+fn column(head: &vec[text](n, c), name: &text) -> (r: int)
+  ensures -1 <= r
+{
+  var r = -1;
+  for i in 0..vec_len(head) invariant -1 <= r {
+    if r < 0 && head.data[i] == name {
+      r = i;
+    }
+  }
+  r
+}
+
+// The int in field c of the line, if there is one.
+fn cell(t: &text, c: int) -> option[int] {
+  match fields(t) {
+    None => None,
+    Some(v) => {
+      let r: option[int] = if 0 <= c && c < vec_len(v) {
+        match parse_int(v.data[c]) {
+          IsInt(x) => Some(x),
+          NotInt => None,
+        }
+      } else {
+        None
+      };
+      free(v);
+      r
+    }
+  }
+}
+
+fn header(name: &text) -> int {
+  match read_line() {
+    Eof => -1,
+    Line(t) => {
+      let r = match fields(t) {
+        None => -1,
+        Some(v) => {
+          let c = column(v, name);
+          free(v);
+          c
+        }
+      };
+      free(t);
+      r
+    }
+  }
+}
+
+fn run(name: &text) {
+  let c = header(name);
+  if c < 0 {
+    println("no such column");
+  } else {
+    var sum = 0;
+    var skipped = 0;
+    var going = true;
+    while going
+      invariant 0 <= skipped && skipped <= 1_000_000_000_000
+      invariant -1_000_000_000_000_000 <= sum && sum <= 1_000_000_000_000_000
+    {
+      match read_line() {
+        Eof => {
+          going = false;
+        }
+        Line(t) => {
+          if len(t) > 0 {
+            match cell(t, c) {
+              Some(x) => {
+                let lim = 1_000_000_000_000_000;
+                if -lim <= x && x <= lim && -lim <= sum + x && sum + x <= lim {
+                  sum = sum + x;
+                }
+              }
+              None => {
+                if skipped < 1_000_000_000_000 {
+                  skipped += 1;
+                }
+              }
+            }
+          }
+          free(t);
+        }
+      }
+    }
+    println(f"sum {sum}");
+    println(f"skipped {skipped}");
+  }
+}
+
+fn main() {
+  if arg_count() == 2 {
+    let name = arg(1);
+    run(name);
+    free(name);
+  } else {
+    println("usage: csvsum COLUMN");
+  }
+}

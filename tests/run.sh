@@ -103,7 +103,10 @@ for f in "$tmpd"/*.tgn "$tmpd"/docs/*.tgn "$tmpd"/docs/*/*.tgn "$tmpd"/skill/*.t
   if $TYGIN_BIN check "$f" --no-color >/dev/null 2>"$ERRF"; then pass=$((pass+1)); else echo "FAIL (docs example): $(basename "$f")"; cat "$ERRF"; failn=$((failn+1)); fi
 done
 rm -rf "$tmpd"
+# The eval suite (evals/README.md): every reference solution passes its
+# task's graders, and wrong ones do not. Offline; no model is run.
+if out=$(TYGIN_BIN=$TYGIN_BIN evals/run.sh selftest 2>&1); then pass=$((pass+1)); else echo "FAIL (evals/run.sh selftest):"; printf '%s\n' "$out" | grep -v '^ok' | sed 's/^/  /'; failn=$((failn+1)); fi
 # Examples and apps are kept in canonical 'tygin fmt' style.
-if out=$($TYGIN_BIN fmt -check examples/*.tgn apps/*.tgn apps/lib/*.tgn std/*.tgn tests/stdin/*.tgn tests/test/*.tgn tests/warn/*.tgn tests/warn/lib/*.tgn tests/pkg/*/*.tgn tests/pkg/*/*/*.tgn 2>&1); then pass=$((pass+1)); else echo "FAIL (not formatted; run tygin fmt):"; printf '%s\n' "$out" | sed 's/^/  /'; failn=$((failn+1)); fi
+if out=$($TYGIN_BIN fmt -check examples/*.tgn apps/*.tgn apps/lib/*.tgn std/*.tgn tests/stdin/*.tgn tests/test/*.tgn tests/warn/*.tgn tests/warn/lib/*.tgn tests/pkg/*/*.tgn tests/pkg/*/*/*.tgn evals/tasks/*/*/*.tgn 2>&1); then pass=$((pass+1)); else echo "FAIL (not formatted; run tygin fmt):"; printf '%s\n' "$out" | sed 's/^/  /'; failn=$((failn+1)); fi
 echo "$pass passed, $failn failed"
 [ $failn -eq 0 ]

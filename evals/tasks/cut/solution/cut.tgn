@@ -1,0 +1,140 @@
+// cut -d C -f LIST: chosen fields of each line of stdin.
+import "std/vec"
+
+fn number(t: &text) -> int = match parse_int(t) { IsInt(v) => v, NotInt => 0 }
+
+// A field list like "1,3-5": pairs of first and last, or None.
+checked fn ranges(t: &text(n)) -> option[vec[(int, int)]] {
+  var out = vec_empty[T = (int, int)]();
+  var ok = true;
+  var i = 0;
+  while i <= n && ok invariant 0 <= i && i <= n + 1 decreases n + 1 - i {
+    var j = i;
+    var dash = -1;
+    while j < n && t[j] != 44
+      invariant i <= j && j <= n && (dash == -1 || i <= dash && dash < j)
+      decreases n - j
+    {
+      if t[j] == 45 && dash < 0 {
+        dash = j;
+      }
+      j += 1;
+    }
+    let a = slice(t, i, if dash < 0 { j } else { dash });
+    let b = slice(t, if dash < 0 { i } else { dash + 1 }, j);
+    let x = number(a);
+    let y = number(b);
+    if 1 <= x && x <= y {
+      out = vec_push(out, (x, y));
+    } else {
+      ok = false;
+    }
+    free(a);
+    free(b);
+    i = j + 1;
+  }
+  if ok {
+    Some(out)
+  } else {
+    free(out);
+    None
+  }
+}
+
+fn chosen(v: &vec[(int, int)](n, c), k: int) -> bool {
+  var hit = false;
+  for i in 0..vec_len(v) {
+    let (lo, hi) = v.data[i];
+    if lo <= k && k <= hi {
+      hit = true;
+    }
+  }
+  hit
+}
+
+checked fn cut_line(t: &text(n), d: int, v: &vec[(int, int)]) {
+  var k = 1;
+  var any = false;  // a field was printed
+  var on = chosen(v, 1);
+  var out = text_of("");
+  for i, b in t invariant 1 <= k && k <= i + 1 {
+    if b == d {
+      if on {
+        any = true;
+      }
+      k += 1;
+      on = chosen(v, k);
+      if on && any {
+        out = append_byte(out, b);
+      }
+    } else if on {
+      out = append_byte(out, b);
+    }
+  }
+  println(out);
+  free(out);
+}
+
+fn cut_all(d: int, v: &vec[(int, int)]) {
+  var going = true;
+  while going {
+    match read_line() {
+      Eof => {
+        going = false;
+      }
+      Line(t) => {
+        cut_line(t, d, v);
+        free(t);
+      }
+    }
+  }
+}
+
+fn is(t: &text, s: str) -> bool {
+  let u = text_of(s);
+  let r = t == u;
+  free(u);
+  r
+}
+
+// Reads "-d C -f LIST" in either order; false for anything else.
+checked fn run() -> bool {
+  var delim = 9;
+  var list = text_of("");
+  var ok = true;
+  var i = 1;
+  while i < arg_count() invariant 1 <= i decreases arg_count() - i {
+    let a = arg(i);
+    let v = if i + 1 < arg_count() { arg(i + 1) } else { text_of("") };
+    if is(a, "-d") && len(v) == 1 {
+      delim = v[0];
+      free(v);
+    } else if is(a, "-f") && len(v) > 0 {
+      free(list);
+      list = v;
+    } else {
+      ok = false;
+      free(v);
+    }
+    free(a);
+    i = if i + 1 < arg_count() { i + 2 } else { arg_count() };
+  }
+  let done = match ranges(list) {
+    None => false,
+    Some(v) => {
+      if ok {
+        cut_all(delim, v);
+      }
+      free(v);
+      ok
+    }
+  };
+  free(list);
+  done
+}
+
+fn main() {
+  if !run() {
+    println("usage: cut [-d CHAR] -f LIST");
+  }
+}

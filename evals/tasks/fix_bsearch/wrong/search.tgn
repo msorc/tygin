@@ -1,0 +1,40 @@
+// Binary search in a sorted array.
+
+pub spec fn sorted(a: arr(int), n: int) -> bool =
+  forall i, j :: 0 <= i && i <= j && j < n ==> a[i] <= a[j]
+
+// The first place whose element is at least x; n if there is none.
+pub fn lower_bound(a: &arr(int, n), x: int) -> (r: int)
+  requires sorted(a, n)
+  ensures 0 <= r && r <= n
+  ensures forall k :: 0 <= k && k < r ==> a[k] < x
+  ensures forall k :: r <= k && k < n ==> a[k] >= x
+{
+  var lo = 0;
+  var hi = n;
+  while lo < hi
+    invariant 0 <= lo && lo <= hi && hi <= n
+    invariant forall k :: 0 <= k && k < lo ==> a[k] < x
+    invariant forall k :: hi <= k && k < n ==> a[k] >= x
+    decreases hi - lo
+  {
+    let mid = lo + (hi - lo) / 2;
+    if a[mid] < x {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  lo
+}
+
+// The number of elements equal to x.
+pub fn count_equal(a: &arr(int, n), x: int) -> (c: int)
+  requires sorted(a, n) && x < 9223372036854775807
+  ensures 0 <= c && c <= n
+{
+  let hi = lower_bound(a, x + 1);
+  let lo = lower_bound(a, x);
+  assert hi < lo ==> a[hi] < x;
+  hi - lo
+}

@@ -1,0 +1,33 @@
+import "stock"
+
+spec fn held(a: arr(int), n: int) -> bool =
+  forall k :: 0 <= k && k < n ==> 0 <= a[k] && a[k] <= 1_000_000_000_000
+
+fn moving(s: &arr(int, n), from: int, to: int, qty: int)
+  requires 0 <= from && from < n && 0 <= to && to < n && from != to
+  requires 0 <= qty && qty <= 1_000_000_000 && held(s, n)
+{
+  ghost let before = s;
+  let ok = move_stock(s, from, to, qty);
+  if ok {
+    assert before[from] >= qty;
+    assert s[from] == before[from] - qty;
+    assert s[to] == before[to] + qty;
+    assert forall k :: 0 <= k && k < n && k != from && k != to ==> s[k] == before[k];
+  } else {
+    assert before[from] < qty;
+    assert forall k :: 0 <= k && k < n ==> s[k] == before[k];
+  }
+}
+
+fn refill(s: &arr(int, n), limit: int) {
+  let r = low_shelves(s, limit);
+  assert len(r) <= n;
+  for k in 0..len(r) {
+    assert s[r[k]] < limit;
+  }
+  for k in 0..len(r) {
+    s[r[k]] = limit;
+  }
+  free(r);
+}

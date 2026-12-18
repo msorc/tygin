@@ -1,0 +1,40 @@
+// A TCP server that sends every line back in upper case.
+
+fn upper(t: &text(n)) -> text {
+  var r = text_of("");
+  for b in t {
+    r = append_byte(r, if 97 <= b && b <= 122 { b - 32 } else { b });
+  }
+  r
+}
+
+// Serves one client until it closes; the number of lines, or -1.
+pub fn serve_upper(l: listener) -> int {
+  let r = match accept(l) {
+    AcceptFailed(_) => -1,
+    Accepted(c) => {
+      var k = 0;
+      var going = true;
+      while going invariant 0 <= k {
+        match read_line_from(c) {
+          Eof => {
+            going = false;
+          }
+          Line(t) => {
+            let u = upper(t);
+            write_text(c, f"{u}\n");
+            free(u);
+            free(t);
+            if k < 1_000_000_000_000 {
+              k += 1;
+            }
+          }
+        }
+      }
+      close_conn(c);
+      k
+    }
+  };
+  close_listener(l);
+  r
+}

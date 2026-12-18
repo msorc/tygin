@@ -1,0 +1,31 @@
+// Collects readings from a channel until it goes quiet.
+
+pub fn gather(rx: receiver[int], most: int, quiet_ms: int) -> (count: int, sum: int)
+  requires 0 <= most && most <= 1_000_000 && 0 <= quiet_ms && quiet_ms <= 60_000
+  ensures 0 <= count && count <= most
+  ensures 0 <= sum && sum <= 1000 * count
+{
+  var count = 0;
+  var sum = 0;
+  var going = true;
+  while going && count < most
+    invariant 0 <= count && count <= most && 0 <= sum && sum <= 1000 * count
+  {
+    select {
+      x = recv(rx) => {
+        if 0 <= x && x <= 1000 {
+          count += 1;
+          sum += x;
+        }
+      }
+      closed(rx) => {
+        going = false;
+      }
+      after(quiet_ms) => {
+        going = false;
+      }
+    }
+  }
+  close(rx);
+  (count, sum)
+}

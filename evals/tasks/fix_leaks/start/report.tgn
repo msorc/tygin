@@ -1,0 +1,64 @@
+// Reads "NAME SCORE" lines; prints the best score of each name in order
+// of the names, then the number of lines that could not be read.
+import "std/map"
+
+type entry {
+  name: text,
+  score: int,
+}
+
+impl entry {
+  fn parse(line: &text(n)) -> option[entry] {
+    var k = 0;
+    while k < n && line[k] != 32 invariant 0 <= k && k <= n decreases n - k {
+      k += 1;
+    }
+    if k == 0 || k == n {
+      None
+    } else {
+      let tail = slice(line, k, n);
+      let r: option[entry] = match parse_int(tail) {
+        IsInt(v) => Some(entry { name: line, score: v }),
+        NotInt => None,
+      };
+      r
+    }
+  }
+
+  fn add(best: map[text, int], e: entry) -> map[text, int] {
+    let entry { name, score } = e;
+    let best2 = map_insert(best, name, score);
+    if map_get_or(best, name, score) > score {
+      best
+    } else {
+      best2
+    }
+  }
+}
+
+fn main() {
+  var best = map_empty[K = text, V = int]();
+  var bad = 0;
+  var going = true;
+  while going {
+    match read_line() {
+      Eof => {
+        going = false;
+      }
+      Line(t) => {
+        match parse(t) {
+          Some(e) => {
+            best = add(best, e);
+          }
+          None => {
+            bad += 1;
+          }
+        }
+      }
+    }
+  }
+  for i in 0..map_size(best) {
+    println(f"{best.keys[i]} {best.vals[i]}");
+  }
+  println(f"{bad} bad");
+}

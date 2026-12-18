@@ -1,0 +1,37 @@
+// A first-in first-out queue of ints in an array of fixed size.
+
+pub type ring(n, c)
+  requires 0 <= n && n <= c && 0 < c && c <= 1_000_000 && 0 <= head && head < c
+{
+  data: arr(int, c),
+  head: int,
+  count: int(n),
+}
+
+impl ring {
+  pub fn ring_new(c: int) -> ring(0, c)
+    requires 0 < c && c <= 1_000_000
+  = ring { data: arr_new(c, 0), head: 0, count: 0 }
+
+  // Adds x at the back.
+  pub fn ring_push(r: ring(n, c), x: int) -> ring(n + 1, c)
+    requires n < c
+  {
+    let ring { data, head, count } = r;
+    let at = head + count;
+    data[if at < len(data) { at } else { at - len(data) }] = x;
+    ring { data: data, head: head, count: count + 1 }
+  }
+
+  // Takes the oldest element.
+  pub fn ring_pop(r: ring(n, c)) -> (int, ring(n - 1, c))
+    requires n > 0
+  {
+    let ring { data, head, count } = r;
+    let x = data[head];
+    let next = if head + 1 < len(data) { head + 1 } else { 0 };
+    (x, ring { data: data, head: next, count: count - 1 })
+  }
+
+  pub fn ring_len(r: &ring(n, c)) -> int(n) = r.count
+}

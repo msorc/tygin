@@ -1,0 +1,35 @@
+import "twosum"
+
+fn fill(a: &arr(int, n))
+  ensures forall k :: 0 <= k && k < n ==> 0 <= a[k] && a[k] <= 1_000_000
+{
+  for i in 0..n
+    invariant forall k :: 0 <= k && k < i ==> 0 <= a[k] && a[k] <= 1_000_000
+  {
+    a[i] = i % 1000 * 3;
+  }
+}
+
+test fn finds() {
+  let a = arr_new(10, 0);
+  fill(a);
+  let (i, j) = two_sum(a, 51);
+  expect_eq(i, 8);
+  expect_eq(j, 9);
+  free(a);
+}
+
+test fn none() {
+  let a = arr_new(10, 0);
+  fill(a);
+  let (i, j) = two_sum(a, 50);
+  expect_eq(i, -1);
+  expect_eq(j, -1);
+  let (p, q) = two_sum(a, 54);
+  expect_eq(p, -1);
+  free(a);
+  let e = arr_new(0, 0);
+  let (x, y) = two_sum(e, 0);
+  expect_eq(x, -1);
+  free(e);
+}

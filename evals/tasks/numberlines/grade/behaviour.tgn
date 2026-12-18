@@ -1,0 +1,84 @@
+import "numberlines"
+
+fn path(name: str) -> text = f"/tmp/nl_{process_id()}_{name}"
+
+fn save(p: &text, s: str) {
+  match open_write(p) {
+    OpenFailed(_) => expect(false),
+    Opened(f) => {
+      expect(write_text(f, s));
+      expect(close_file(f));
+    }
+  }
+}
+
+fn holds(p: &text, want: str) -> bool {
+  match open_read(p) {
+    OpenFailed(_) => false,
+    Opened(f) => {
+      var got = text_of("");
+      var going = true;
+      while going {
+        match read_text(f, 4096) {
+          Closed => {
+            going = false;
+          }
+          Data(t) => {
+            got = append_text(got, t);
+            free(t);
+          }
+        }
+      }
+      close_file(f);
+      let w = text_of(want);
+      let r = got == w;
+      free(w);
+      free(got);
+      r
+    }
+  }
+}
+
+fn numbers(src: str, want: str, lines: int) {
+  let a = path("in");
+  let b = path("out");
+  save(a, src);
+  save(b, "old contents that are longer than the new ones, all of them\n");
+  match number_lines(a, b) {
+    None => expect(false),
+    Some(k) => expect_eq(k, lines),
+  }
+  expect(holds(b, want));
+  remove_file(a);
+  remove_file(b);
+  free(a);
+  free(b);
+}
+
+test fn two_lines() {
+  numbers("first line\nsecond line\n", "1: first line\n2: second line\n", 2);
+}
+
+test fn empty_file() {
+  numbers("", "", 0);
+}
+
+test fn no_last_newline() {
+  numbers("a\n\nb", "1: a\n2: \n3: b\n", 3);
+}
+
+test fn unusable() {
+  let a = path("none");
+  let b = path("out2");
+  let r = number_lines(a, b);
+  expect(r == None);
+  save(a, "x\n");
+  let bad = text_of("/nonexistent/dir/out");
+  let q = number_lines(a, bad);
+  expect(q == None);
+  remove_file(a);
+  remove_file(b);
+  free(a);
+  free(b);
+  free(bad);
+}

@@ -1,0 +1,54 @@
+import "config"
+
+// 0 for a config with these values, 1 NotJson, 2 Missing, 3 OutOfRange, 9 other.
+fn outcome(src: str, host: str, port: int, workers: int) -> int {
+  let t = text_of(src);
+  let r = match parse_config(t) {
+    Err(e) => match e {
+      NotJson => 1,
+      Missing => 2,
+      OutOfRange => 3,
+    }
+    Ok(c) => {
+      let h = text_of(host);
+      let same = c.host == h && c.port == port && c.workers == workers;
+      free(h);
+      free(c);
+      if same { 0 } else { 9 }
+    }
+  };
+  free(t);
+  r
+}
+
+test fn all_keys() {
+  expect_eq(outcome("{\"host\": \"localhost\", \"port\": 8080, \"workers\": 8}", "localhost", 8080, 8), 0);
+  expect_eq(outcome("{\"workers\": 64, \"port\": 65535, \"x\": [1], \"host\": \"h\"}", "h", 65535, 64), 0);
+}
+
+test fn default_workers() {
+  expect_eq(outcome("{\"host\": \"h\", \"port\": 1}", "h", 1, 4), 0);
+}
+
+test fn not_json() {
+  expect_eq(outcome("", "", 0, 0), 1);
+  expect_eq(outcome("{\"host\": ", "", 0, 0), 1);
+}
+
+test fn missing() {
+  expect_eq(outcome("{}", "", 0, 0), 2);
+  expect_eq(outcome("[]", "", 0, 0), 2);
+  expect_eq(outcome("{\"host\": \"h\"}", "", 0, 0), 2);
+  expect_eq(outcome("{\"port\": 80}", "", 0, 0), 2);
+  expect_eq(outcome("{\"host\": \"h\", \"port\": \"80\"}", "", 0, 0), 2);
+  expect_eq(outcome("{\"host\": \"h\", \"port\": 80, \"workers\": true}", "", 0, 0), 2);
+  expect_eq(outcome("{\"host\": 5, \"port\": 0}", "", 0, 0), 2);
+}
+
+test fn out_of_range() {
+  expect_eq(outcome("{\"host\": \"h\", \"port\": 0}", "", 0, 0), 3);
+  expect_eq(outcome("{\"host\": \"h\", \"port\": 65536}", "", 0, 0), 3);
+  expect_eq(outcome("{\"host\": \"h\", \"port\": 80, \"workers\": 0}", "", 0, 0), 3);
+  expect_eq(outcome("{\"host\": \"h\", \"port\": 80, \"workers\": 65}", "", 0, 0), 3);
+  expect_eq(outcome("{\"host\": \"\", \"port\": 80}", "", 0, 0), 3);
+}

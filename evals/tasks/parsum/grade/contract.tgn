@@ -1,0 +1,11 @@
+import "parsum"
+
+// The mean in thousandths: no overflow, whatever the elements are.
+fn mean(a: &arr(int, n), workers: int) -> int
+  requires 1 <= workers && workers <= 16 && 0 < n && n <= 1_000_000
+  requires forall k :: 0 <= k && k < n ==> -1_000_000 <= a[k] && a[k] <= 1_000_000
+{
+  let s = parallel_sum(a, workers);
+  assert -1_000_000_000_000_000 <= s && s <= 1_000_000_000_000_000;
+  s * 1000 / n
+}

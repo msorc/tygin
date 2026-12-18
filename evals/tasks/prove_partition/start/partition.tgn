@@ -1,0 +1,26 @@
+// Splits an array around a pivot.
+
+// Moves the elements below pivot to the front; returns how many there are.
+pub checked fn partition(a: &arr(int, n), pivot: int) -> int {
+  var k = 0;
+  for i in 0..n {
+    if a[i] < pivot {
+      let x = a[k];
+      a[k] = a[i];
+      a[i] = x;
+      k += 1;
+    }
+  }
+  k
+}
+
+// The largest of the first k elements.
+pub checked fn largest(a: &arr(int, n), k: int) -> int {
+  var best = a[0];
+  for i in 1..k {
+    if a[i] > best {
+      best = a[i];
+    }
+  }
+  best
+}

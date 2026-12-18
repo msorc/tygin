@@ -1,0 +1,48 @@
+// The sum of an array, computed by several tasks.
+
+type part(s)
+  requires -1_000_000_000_000 <= s && s <= 1_000_000_000_000
+{
+  sum: int(s),
+}
+
+impl part {
+  fn make(s: int) -> part(s)
+    requires -1_000_000_000_000 <= s && s <= 1_000_000_000_000
+  = part { sum: s }
+}
+
+fn add(a: arr(int, n), out: sender[part](1))
+  requires n <= 1_000_000
+  requires forall k :: 0 <= k && k < n ==> -1_000_000 <= a[k] && a[k] <= 1_000_000
+{
+  var s = 0;
+  for i in 0..n invariant -1_000_000 * i <= s && s <= 1_000_000 * i {
+    s += a[i];
+  }
+  free(a);
+  send(out, make(s));
+  close(out);
+}
+
+pub fn parallel_sum(a: &arr(int, n), workers: int) -> (s: int)
+  requires 1 <= workers && workers <= 16 && n <= 1_000_000
+  requires forall k :: 0 <= k && k < n ==> -1_000_000 <= a[k] && a[k] <= 1_000_000
+{
+  let (tx, rx) = channel[T = part, n = workers](4);
+  for w in 0..workers invariant len(tx) == workers - w {
+    spawn add(slice(a, n * w / workers, n * (w + 1) / workers), clone[n = 1](tx));
+  }
+  close(tx);
+  var s = 0;
+  for got in 0..workers
+    invariant len(rx) == workers - got
+    invariant -1_000_000_000_000 * got <= s && s <= 1_000_000_000_000 * got
+  {
+    let p = recv(rx);
+    s += p.sum;
+    free(p);
+  }
+  close(rx);
+  s
+}

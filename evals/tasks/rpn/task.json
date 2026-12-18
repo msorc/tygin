@@ -1,0 +1,5 @@
+{
+  "kind": "cli",
+  "file": "rpn.tgn",
+  "go": true
+}

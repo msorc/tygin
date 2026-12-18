@@ -1,0 +1,18 @@
+import "search" as s
+
+spec fn in_order(a: arr(int), n: int) -> bool =
+  forall i, j :: 0 <= i && i <= j && j < n ==> a[i] <= a[j]
+
+fn use(a: &arr(int, n), x: int) requires in_order(a, n) {
+  let r = s.lower_bound(a, x);
+  assert 0 <= r && r <= n;
+  assert forall k :: 0 <= k && k < r ==> a[k] < x;
+  assert forall k :: r <= k && k < n ==> a[k] >= x;
+  if x < 9223372036854775807 {
+    let c = s.count_equal(a, x);
+    assert 0 <= c && c <= n;
+    if c == 0 {
+      assert forall k :: 0 <= k && k < n ==> a[k] != x;
+    }
+  }
+}

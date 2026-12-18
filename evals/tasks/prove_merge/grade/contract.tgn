@@ -1,0 +1,13 @@
+import "merge" as m
+
+spec fn in_order(a: arr(int), n: int) -> bool =
+  forall i, j :: 0 <= i && i <= j && j < n ==> a[i] <= a[j]
+
+fn use(a: &arr(int, n), b: &arr(int, k))
+  requires in_order(a, n) && in_order(b, k) && n <= 1_000_000_000 && k <= 1_000_000_000
+{
+  let r = m.merge(a, b);
+  assert len(r) == n + k;
+  assert in_order(r, n + k);
+  free(r);
+}

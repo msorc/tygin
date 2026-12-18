@@ -1,0 +1,10 @@
+import "gather"
+
+fn mean(rx: receiver[int], most: int) -> int
+  requires 0 <= most && most <= 1_000_000
+{
+  let (c, s) = gather(rx, most, 100);
+  assert 0 <= c && c <= most;
+  assert 0 <= s && s <= 1000 * c;
+  if c > 0 { s * 1000 / c } else { 0 }
+}

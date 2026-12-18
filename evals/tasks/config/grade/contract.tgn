@@ -1,0 +1,25 @@
+import "config"
+
+fn ranges(c: &config) {
+  assert 1 <= c.port && c.port <= 65535;
+  assert 1 <= c.workers && c.workers <= 64;
+}
+
+fn pool(c: &config) -> int {
+  let a = arr_new(c.workers, 7);
+  let x = a[0];
+  free(a);
+  x
+}
+
+fn use(src: &text) -> int {
+  match parse_config(src) {
+    Err(_) => 0,
+    Ok(c) => {
+      ranges(c);
+      let p = c.port * c.workers;
+      free(c);
+      p
+    }
+  }
+}

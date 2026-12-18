@@ -1,0 +1,78 @@
+import "rle"
+
+fn check(got: option[text], want: str) {
+  match got {
+    None => expect(false),
+    Some(g) => {
+      let w = text_of(want);
+      expect(g == w);
+      free(w);
+      free(g);
+    }
+  }
+}
+
+fn encodes(s: str, want: str) {
+  let t = text_of(s);
+  check(encode(t), want);
+  free(t);
+}
+
+fn decodes(s: str, want: str) {
+  let t = text_of(s);
+  check(decode(t), want);
+  free(t);
+}
+
+fn refuses(s: str) {
+  let t = text_of(s);
+  let r = decode(t);
+  expect(r == None);
+  free(r);
+  free(t);
+}
+
+test fn encode_runs() {
+  encodes("aaab", "3a1b");
+  encodes("", "");
+  encodes("x", "1x");
+  encodes("aaaaaaaaaaaab  a", "12a1b2 1a");
+}
+
+test fn encode_digit() {
+  let t = text_of("ab3");
+  let r = encode(t);
+  expect(r == None);
+  free(r);
+  free(t);
+}
+
+test fn decode_pairs() {
+  decodes("3a1b", "aaab");
+  decodes("", "");
+  decodes("1a2a", "aaa");
+  decodes("10-", "----------");
+}
+
+test fn decode_bad() {
+  refuses("a");
+  refuses("3");
+  refuses("3a4");
+  refuses("0a");
+  refuses("03a");
+  refuses("1000001a");
+  refuses("99999999999999999999999a");
+  refuses("-1a");
+}
+
+test fn decode_large() {
+  let t = text_of("1000000a1b");
+  match decode(t) {
+    None => expect(false),
+    Some(g) => {
+      expect_eq(len(g), 1000001);
+      free(g);
+    }
+  }
+  free(t);
+}

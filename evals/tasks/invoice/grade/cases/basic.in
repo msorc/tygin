@@ -1,0 +1,3 @@
+{"items": [{"name": "pen", "qty": 3, "price": 120},
+ {"name": "ink", "qty": 1, "price": 999}],
+ "discount": 10}

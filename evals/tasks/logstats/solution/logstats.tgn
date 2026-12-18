@@ -1,0 +1,67 @@
+// Counts the lines of a log file by level.
+
+fn starts(t: &text(n), s: str) -> bool {
+  let p = text_of(s);
+  let r = if len(p) <= n {
+    let h = slice(t, 0, len(p));
+    let same = h == p;
+    free(h);
+    same
+  } else {
+    false
+  };
+  free(p);
+  r
+}
+
+fn level(t: &text) -> (r: int)
+  ensures 0 <= r && r < 4
+= if starts(t, "ERROR ") {
+  0
+} else if starts(t, "WARN ") {
+  1
+} else if starts(t, "INFO ") {
+  2
+} else {
+  3
+}
+
+checked fn count(f: &file) {
+  let k = arr_new(4, 0);
+  var going = true;
+  while going {
+    match read_line_from(f) {
+      Eof => {
+        going = false;
+      }
+      Line(t) => {
+        if len(t) > 0 {
+          let at = level(t);
+          k[at] += 1;
+        }
+        free(t);
+      }
+    }
+  }
+  println(f"ERROR {k[0]}");
+  println(f"WARN {k[1]}");
+  println(f"INFO {k[2]}");
+  println(f"other {k[3]}");
+  free(k);
+}
+
+fn main() {
+  if arg_count() == 2 {
+    let path = arg(1);
+    match open_read(path) {
+      OpenFailed(_) => println(f"cannot open {path}"),
+      Opened(f) => {
+        count(f);
+        close_file(f);
+      }
+    }
+    free(path);
+  } else {
+    println("usage: logstats FILE");
+  }
+}

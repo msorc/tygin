@@ -1,0 +1,42 @@
+// Copies a text file with a number before each line.
+
+fn copy(f: &file, g: &file) -> (k: int)
+  ensures -1 <= k
+{
+  var k = 0;
+  var ok = true;
+  var going = true;
+  while going invariant 0 <= k {
+    match read_line_from(f) {
+      Eof => {
+        going = false;
+      }
+      Line(t) => {
+        if k < 1_000_000_000_000 {
+          k += 1;
+        }
+        ok = write_text(g, f"{k}: {t}\n") && ok;
+        free(t);
+      }
+    }
+  }
+  if ok { k } else { -1 }
+}
+
+// The number of lines copied, or None if a file cannot be used.
+pub fn number_lines(src: &text, dst: &text) -> option[int] {
+  match open_read(src) {
+    OpenFailed(_) => None,
+    Opened(f) => {
+      let r = match open_write(dst) {
+        OpenFailed(_) => -1,
+        Opened(g) => {
+          let k = copy(f, g);
+          if close_file(g) { k } else { -1 }
+        }
+      };
+      close_file(f);
+      if r < 0 { None } else { Some(r) }
+    }
+  }
+}

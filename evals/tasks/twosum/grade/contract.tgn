@@ -1,0 +1,14 @@
+import "twosum"
+
+fn use(a: &arr(int, n), t: int)
+  requires forall k :: 0 <= k && k < n ==> -1_000_000_000 <= a[k] && a[k] <= 1_000_000_000
+{
+  let (i, j) = two_sum(a, t);
+  if i != -1 {
+    assert 0 <= i && i < j && j < n;
+    assert a[i] + a[j] == t;
+  } else {
+    assert j == -1;
+    assert forall p, q :: 0 <= p && p < q && q < n ==> a[p] + a[q] != t;
+  }
+}

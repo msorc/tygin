@@ -1,0 +1,53 @@
+// The ten most frequent words of stdin, most frequent first.
+import "std/map"
+
+fn letter(b: int) -> (r: bool)
+  ensures r ==> 65 <= b && b <= 122
+= 97 <= b && b <= 122 || 65 <= b && b <= 90
+
+fn lower(b: int) -> (r: int)
+  requires 65 <= b && b <= 122
+  ensures 0 <= r && r <= 255
+= if 65 <= b && b <= 90 { b + 32 } else { b }
+
+fn count(m: map[text, int], w: text) -> map[text, int] {
+  if len(w) == 0 {
+    free(w);
+    m
+  } else {
+    let k = map_get_or(m, w, 0);
+    map_insert(m, w, if k < 1_000_000_000_000 { k + 1 } else { k })
+  }
+}
+
+fn main() {
+  var m = map_empty[K = text, V = int]();
+  var w = text_of("");
+  var b = read_byte();
+  while b >= 0 {
+    if letter(b) {
+      w = append_byte(w, lower(b));
+    } else {
+      m = count(m, w);
+      w = text_of("");
+    }
+    b = read_byte();
+  }
+  m = count(m, w);
+  // Keys are in order, so the first of the largest counts wins a tie.
+  let done = arr_new(map_size(m), false);
+  for round in 0..10 {
+    var best = -1;
+    for i in 0..map_size(m) invariant -1 <= best && best < i {
+      if !done[i] && (best < 0 || m.vals[i] > m.vals[best]) {
+        best = i;
+      }
+    }
+    if best >= 0 {
+      done[best] = true;
+      println(f"{m.vals[best]} {m.keys[best]}");
+    }
+  }
+  free(done);
+  free(m);
+}

@@ -1,0 +1,6 @@
+{
+  "kind": "collections",
+  "file": "intervals.tgn",
+  "held_out": true,
+  "go": true
+}

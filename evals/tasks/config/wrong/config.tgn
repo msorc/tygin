@@ -1,0 +1,52 @@
+// A server's settings read from JSON. A config is always within range.
+import "std/json"
+
+pub enum config_error { NotJson, Missing, OutOfRange }
+
+pub type config(p, w) {
+  pub host: text,
+  pub port: int(p),
+  pub workers: int(w),
+}
+
+impl config {
+  fn make(host: text, port: int, workers: int) -> config(port, workers)
+    requires 1 <= port && port <= 65535 && 1 <= workers && workers <= 64
+  = config { host: host, port: port, workers: workers }
+}
+
+fn from_json(v: &json) -> result[config, config_error] {
+  let workers = if json_has(v, "workers") {
+    json_get_int(v, "workers")
+  } else {
+    Some(4)
+  };
+  match json_get_int(v, "port") {
+    None => Err(Missing),
+    Some(p) => match workers {
+      None => Err(Missing),
+      Some(w) => match json_get_string(v, "host") {
+        None => Err(Missing),
+        Some(host) => {
+          if 1 <= p && p <= 65535 && 1 <= w && w <= 64 && len(host) > 0 {
+            Ok(make(host, p, w))
+          } else {
+            free(host);
+            Err(OutOfRange)
+          }
+        }
+      }
+    }
+  }
+}
+
+pub fn parse_config(src: &text) -> result[config, config_error] {
+  match json_parse(src) {
+    Err(_) => Err(NotJson),
+    Ok(v) => {
+      let r = from_json(v);
+      json_free(v);
+      r
+    }
+  }
+}

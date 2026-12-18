@@ -1,0 +1,29 @@
+// Merging sorted arrays.
+
+pub spec fn sorted(a: arr(int), n: int) -> bool =
+  forall i, j :: 0 <= i && i <= j && j < n ==> a[i] <= a[j]
+
+// The elements of a and b in one sorted array.
+pub fn merge(a: &arr(int, n), b: &arr(int, m)) -> (out: arr(int, n + m))
+  requires sorted(a, n) && sorted(b, m) && n <= 1_000_000_000 && m <= 1_000_000_000
+  ensures sorted(out, n + m)
+{
+  let out = arr_new(n + m, 0);
+  var i = 0;
+  var j = 0;
+  for k in 0..n + m
+    invariant 0 <= i && i <= n && 0 <= j && j <= m && i + j == k
+    invariant sorted(out, k)
+    invariant forall p :: 0 <= p && p < k && i < n ==> out[p] <= a[i]
+    invariant forall p :: 0 <= p && p < k && j < m ==> out[p] <= b[j]
+  {
+    if j == m || i < n && a[i] <= b[j] {
+      out[k] = a[i];
+      i += 1;
+    } else {
+      out[k] = b[j];
+      j += 1;
+    }
+  }
+  out
+}

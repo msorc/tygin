@@ -1,0 +1,8 @@
+name,qty,"a ""b"""
+x,3,1
+"y,z",4,2
+q,zz,9
+
+bad "x,5
+short
+w,"-12",7

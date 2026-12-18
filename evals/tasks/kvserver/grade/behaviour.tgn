@@ -1,0 +1,78 @@
+import "kvserver"
+
+// Sends s and says whether the next line from the server is want.
+fn ask(c: &conn, s: str, want: str) -> bool {
+  write_text(c, s);
+  match read_line_from(c) {
+    Eof => false,
+    Line(t) => {
+      let w = text_of(want);
+      let r = t == w;
+      free(w);
+      free(t);
+      r
+    }
+  }
+}
+
+fn first(port: int) requires 1 <= port && port <= 65535 {
+  match connect_tcp("127.0.0.1", port) {
+    ConnectFailed(_) => expect(false),
+    Connected(c) => {
+      expect(ask(c, "GET a\n", "NONE"));
+      expect(ask(c, "SET a 1\n", "OK"));
+      expect(ask(c, "SET b two words \n", "OK"));
+      expect(ask(c, "GET a\n", "VALUE 1"));
+      expect(ask(c, "GET b\n", "VALUE two words "));
+      expect(ask(c, "SET a 2\n", "OK"));
+      expect(ask(c, "GET a\n", "VALUE 2"));
+      expect(ask(c, "DEL a\n", "OK"));
+      expect(ask(c, "DEL a\n", "NONE"));
+      expect(ask(c, "GET a\n", "NONE"));
+      write_text(c, "QUIT\n");
+      match read_line_from(c) {
+        Eof => {}
+        Line(t) => {
+          expect(false);
+          free(t);
+        }
+      }
+      close_conn(c);
+    }
+  }
+}
+
+fn second(port: int) requires 1 <= port && port <= 65535 {
+  match connect_tcp("127.0.0.1", port) {
+    ConnectFailed(_) => expect(false),
+    Connected(c) => {
+      expect(ask(c, "GET b\n", "VALUE two words "));
+      expect(ask(c, "\n", "ERROR"));
+      expect(ask(c, "GET\n", "ERROR"));
+      expect(ask(c, "GET \n", "ERROR"));
+      expect(ask(c, "GET a b\n", "ERROR"));
+      expect(ask(c, "SET a\n", "ERROR"));
+      expect(ask(c, "SET a \n", "ERROR"));
+      expect(ask(c, "get b\n", "ERROR"));
+      expect(ask(c, "PUT b 1\n", "ERROR"));
+      expect(ask(c, "SET c 1\nGET c\n", "OK"));
+      expect(ask(c, "", "VALUE 1"));
+      close_conn(c);
+    }
+  }
+}
+
+test fn two_clients() {
+  match listen_tcp("127.0.0.1", 0) {
+    ListenFailed(_) => expect(false),
+    Listening(l) => {
+      let port = local_port(l);
+      let server = spawn serve_kv(l, 2);
+      if port >= 1 {
+        first(port);
+        second(port);
+      }
+      join(server);
+    }
+  }
+}

@@ -1,0 +1,23 @@
+import "partition"
+
+test fn splits() {
+  let a = arr_new(6, 5);
+  a[0] = 9;
+  a[1] = 1;
+  a[4] = 2;
+  a[5] = 4;
+  let k = partition(a, 5);
+  expect_eq(k, 3);
+  var sum = 0;
+  for i in 0..6 invariant -1000 * i <= sum && sum <= 1000 * i {
+    if -1000 <= a[i] && a[i] <= 1000 {
+      sum += a[i];
+    }
+  }
+  expect_eq(sum, 26);
+  expect_eq(largest(a, 3), 4);
+  expect_eq(largest(a, 6), 9);
+  expect_eq(partition(a, 0), 0);
+  expect_eq(partition(a, 100), 6);
+  free(a);
+}

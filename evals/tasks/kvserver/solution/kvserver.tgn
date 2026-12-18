@@ -1,0 +1,88 @@
+// A key-value store served over TCP, one client after the other.
+import "std/hashmap"
+
+// The place of the first space at or after i, or n.
+fn space(t: &text(n), i: int) -> (r: int)
+  requires 0 <= i && i <= n
+  ensures i <= r && r <= n
+{
+  var k = i;
+  while k < n && t[k] != 32 invariant i <= k && k <= n decreases n - k {
+    k += 1;
+  }
+  k
+}
+
+fn is(t: &text, s: str) -> bool {
+  let u = text_of(s);
+  let r = t == u;
+  free(u);
+  r
+}
+
+// Runs one command; the reply is sent to c, the store comes back.
+fn run(m: hashmap[text, text], t: &text(n), c: &conn) -> hashmap[text, text] {
+  let a = space(t, 0);
+  let op = slice(t, 0, a);
+  let from = if a < n { a + 1 } else { n };
+  let b = space(t, from);
+  let key = slice(t, from, b);
+  let r = if len(key) > 0 && is(op, "SET") && b < n && b + 1 < n {
+    let (old, m2) = hashmap_put(m, key, slice(t, b + 1, n));
+    free(old);
+    write_text(c, "OK\n");
+    m2
+  } else if len(key) > 0 && is(op, "GET") && b == n {
+    let i = hashmap_index(m, key);
+    if i < 0 {
+      write_text(c, "NONE\n");
+    } else {
+      write_text(c, f"VALUE {m.vals[i]}\n");
+    }
+    free(key);
+    m
+  } else if len(key) > 0 && is(op, "DEL") && b == n {
+    let (old, m2) = hashmap_take(m, key);
+    write_text(c, if old == None { "NONE\n" } else { "OK\n" });
+    free(old);
+    free(key);
+    m2
+  } else {
+    write_text(c, "ERROR\n");
+    free(key);
+    m
+  };
+  free(op);
+  r
+}
+
+// Serves the given number of clients, then closes the listener.
+pub fn serve_kv(l: listener, clients: int) {
+  var m = hashmap_empty[K = text, V = text]();
+  for i in 0..clients {
+    match accept(l) {
+      AcceptFailed(_) => {}
+      Accepted(c) => {
+        var going = true;
+        while going {
+          match read_line_from(c) {
+            Eof => {
+              going = false;
+            }
+            Line(t) => {
+              if is(t, "QUIT") {
+                going = false;
+              } else {
+                m = run(m, t, c);
+              }
+              free(t);
+            }
+          }
+        }
+        close_conn(c);
+      }
+    }
+  }
+  free(m);
+  close_listener(l);
+}

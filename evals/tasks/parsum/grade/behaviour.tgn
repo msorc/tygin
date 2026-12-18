@@ -1,0 +1,32 @@
+import "parsum"
+
+fn fill(a: &arr(int, n))
+  requires n <= 1_000_000
+  ensures forall k :: 0 <= k && k < n ==> -1_000_000 <= a[k] && a[k] <= 1_000_000
+{
+  for i in 0..n
+    invariant forall k :: 0 <= k && k < i ==> -1_000_000 <= a[k] && a[k] <= 1_000_000
+  {
+    a[i] = i - 1000;
+  }
+}
+
+test fn sums() {
+  let a = arr_new(100_000, 0);
+  fill(a);
+  expect_eq(parallel_sum(a, 4), 4_899_950_000);
+  expect_eq(parallel_sum(a, 7), 4_899_950_000);
+  expect_eq(parallel_sum(a, 1), 4_899_950_000);
+  expect_eq(parallel_sum(a, 16), 4_899_950_000);
+  free(a);
+}
+
+test fn small() {
+  let a = arr_new(3, 0);
+  fill(a);
+  expect_eq(parallel_sum(a, 16), -2997);
+  free(a);
+  let e = arr_new(0, 0);
+  expect_eq(parallel_sum(e, 5), 0);
+  free(e);
+}

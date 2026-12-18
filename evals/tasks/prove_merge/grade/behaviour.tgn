@@ -1,0 +1,24 @@
+import "merge"
+
+test fn merges() {
+  let a = arr_new(3, 4);
+  a[0] = 1;
+  a[2] = 7;
+  let b = arr_new(2, 4);
+  b[1] = 9;
+  let r = merge(a, b);
+  expect_eq(r[0], 1);
+  expect_eq(r[1], 4);
+  expect_eq(r[2], 4);
+  expect_eq(r[3], 7);
+  expect_eq(r[4], 9);
+  free(r);
+  free(b);
+  let e = arr_new(0, 0);
+  let s = merge(e, a);
+  expect_eq(s[0], 1);
+  expect_eq(s[2], 7);
+  free(s);
+  free(e);
+  free(a);
+}

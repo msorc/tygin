@@ -1,0 +1,64 @@
+// Run-length encoding of texts: "aaab" is "3a1b".
+
+fn digit(b: int) -> (r: bool)
+  ensures r == (48 <= b && b <= 57)
+= 48 <= b && b <= 57
+
+// None if t has a digit, which the encoding could not tell from a count.
+pub fn encode(t: &text(n)) -> option[text] {
+  var out = text_of("");
+  var ok = true;
+  var i = 0;
+  while i < n && ok invariant 0 <= i && i <= n decreases n - i {
+    let b = t[i];
+    var j = i + 1;
+    while j < n && t[j] == b invariant i < j && j <= n decreases n - j {
+      j += 1;
+    }
+    if digit(b) {
+      ok = false;
+    }
+    let k = int_to_text(j - i);
+    out = append_byte(append_text(out, k), b);
+    free(k);
+    i = j;
+  }
+  if ok {
+    Some(out)
+  } else {
+    free(out);
+    None
+  }
+}
+
+// None unless t is COUNT BYTE pairs, with no count 0 or above 1000000.
+pub fn decode(t: &text(n)) -> option[text] {
+  var out = text_of("");
+  var ok = true;
+  var i = 0;
+  while i < n && ok invariant 0 <= i && i <= n decreases n - i {
+    var k = 0;
+    var j = i;
+    while j < n && digit(t[j]) && k <= 1_000_000
+      invariant i <= j && j <= n && 0 <= k && k <= 10_000_009
+      decreases n - j
+    {
+      k = k * 10 + (t[j] - 48);
+      j += 1;
+    }
+    if j == n || k < 1 || k > 1_000_000 || t[i] == 48 {
+      ok = false;
+      break;
+    }
+    for c in 0..k {
+      out = append_byte(out, t[j]);
+    }
+    i = j + 1;
+  }
+  if ok {
+    Some(out)
+  } else {
+    free(out);
+    None
+  }
+}
