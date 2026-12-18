@@ -25,12 +25,13 @@ import (
 const usage = `tygin — the Tygin compiler
 
 usage:
-  tygin check  FILE.tgn          type-check and prove (no output)
+  tygin check  [-json] [FILE...]  type-check and prove (no output); without
+                                   FILE, the whole package (tygin.pkg)
   tygin emit-c FILE.tgn          print generated C
   tygin build  FILE.tgn [-o OUT] compile to a native binary
   tygin run    FILE.tgn [-- ARGS...]  build and run (ARGS go to the program)
-  tygin test   FILE.tgn [-run PATTERN] [-v]  run the file's 'test fn's, each in its
-                                   own process; exit 1 if any fails
+  tygin test   [-json] [FILE...] [-run PATTERN] [-v]  run the 'test fn's of the files (or
+                                   of the package), each in its own process; exit 1 if any fails
   tygin bench  FILE.tgn [-run PATTERN] [-time 1s] [-v]  time the file's 'bench fn's (ns/op),
                                    each in its own process
   tygin audit  [-deny KINDS] [-json] [-baseline FILE] FILE...  list by source line what
@@ -53,6 +54,7 @@ flags (before or after FILE):
   -j N              check N declarations in parallel (default: one per CPU)
   -stability N      check: prove every obligation under N solver seeds (no disk
                     cache) and report those whose answer (brittle) or time varies
+  -json             check, test: one JSON object per line on stdout, a summary last
   -v                check: print the solver's version; test/bench: show all output
   --check-overflow  overflow is an error in every file, whatever its 'overflow'
                     header says (without a header it is an error already)
@@ -93,7 +95,7 @@ func main() {
 			os.Exit(lsp.Run(os.Stdin, os.Stdout, os.Stderr))
 		}
 	}
-	if len(os.Args) < 3 {
+	if len(os.Args) < 2 || len(os.Args) < 3 && os.Args[1] != "check" && os.Args[1] != "test" {
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(2)
 	}
@@ -119,6 +121,7 @@ func main() {
 	timeout := fset.Duration("timeout", time.Minute, "test: time limit of each test")
 	benchTime := fset.Duration("time", time.Second, "bench: time to spend on each benchmark")
 	stability := fset.Int("stability", 0, "check: prove every obligation under N solver seeds and report the brittle and slow ones")
+	asJSON := fset.Bool("json", false, "check, test: print JSON lines")
 	// Flags may come before or after the file: the flag package stops at
 	// the first non-flag, so parse again after each file name.
 	// Arguments after "--" belong to the program ('tygin run f.tgn -- a b').
@@ -138,14 +141,42 @@ func main() {
 		files = append(files, fset.Arg(0))
 		args = fset.Args()[1:]
 	}
-	if len(files) != 1 {
+	several := cmd == "check" || cmd == "test" // check.go
+	if *asJSON && !several {
+		fmt.Fprintln(os.Stderr, "tygin: -json works with 'tygin check' and 'tygin test' only")
+		os.Exit(2)
+	}
+	if len(files) != 1 && !several {
 		fmt.Fprintf(os.Stderr, "tygin %s: expected one FILE.tgn, got %d: %s\n\n", cmd, len(files), strings.Join(files, " "))
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(2)
 	}
+	color := !*noColor && isTerminal()
+	check.Jobs = *jobs
+	if overflowFlagsClash(*overflow, *warnOverflow, *noOverflow) {
+		os.Exit(2)
+	}
+	check.CheckOverflow, check.WarnOverflow, check.NoCheckOverflow = *overflow, *warnOverflow, *noOverflow
+	if *stability > 0 && (cmd != "check" || *asJSON) {
+		fmt.Fprintln(os.Stderr, "tygin: -stability works with 'tygin check' only, and without -json")
+		os.Exit(2)
+	}
+	flags := *cflags // for the commands that run the C compiler
+	if cmd != "check" && cmd != "emit-c" {
+		given := false
+		fset.Visit(func(f *flag.Flag) { given = given || f.Name == "cflags" })
+		if !given {
+			flags = defaultCFlags(cCompiler(), *debug)
+		}
+	}
+	if several {
+		c := &checkCmd{cmd: cmd, files: files, json: *asJSON, color: color, verbose: *verbose, stability: *stability,
+			test: testOptions{pattern: *runPat, verbose: *verbose, timeout: *timeout, debug: *debug, cflags: flags, ldflags: *ldflags},
+			out:  os.Stdout, errw: os.Stderr}
+		os.Exit(c.run())
+	}
 	file := files[0]
 
-	color := !*noColor && isTerminal()
 	res, lerr := load.Load(file, load.Options{})
 	if lerr != nil {
 		fmt.Fprint(os.Stderr, res.Render(lerr, color))
@@ -153,28 +184,13 @@ func main() {
 	}
 	prog := res.Prog
 	setLineFix(res)
-	check.Jobs = *jobs
-	if overflowFlagsClash(*overflow, *warnOverflow, *noOverflow) {
-		os.Exit(2)
-	}
-	check.CheckOverflow, check.WarnOverflow, check.NoCheckOverflow = *overflow, *warnOverflow, *noOverflow
-	if *stability > 0 {
-		if cmd != "check" {
-			fmt.Fprintln(os.Stderr, "tygin: -stability works with 'tygin check' only")
-			os.Exit(2)
-		}
-		os.Exit(runStability(file, *stability, color, os.Stdout, os.Stderr)) // stability.go
-	}
 	solver, err := static.NewSolver()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "tygin:", err)
 		os.Exit(1)
 	}
-	if cmd == "check" && *verbose {
-		fmt.Fprintf(os.Stderr, "solver: %s (%s); tested with %s\n", solverVersion(solver), solver.Path, TestedSolver)
-	}
 	errs, warns := check.CheckWarn(prog, solver)
-	if (cmd == "check" || cmd == "test" || cmd == "bench") && !hasMain(res.Root) {
+	if cmd == "bench" && !hasMain(res.Root) {
 		// A library file: check its declarations, there is nothing to run.
 		errs = withoutMainError(errs) // audit.go
 	}
@@ -183,28 +199,9 @@ func main() {
 		printErrors(os.Stderr, res, errs, color)
 		os.Exit(1)
 	}
-	flags := *cflags // for the commands that run the C compiler
-	if cmd == "build" || cmd == "run" || cmd == "test" || cmd == "bench" {
-		given := false
-		fset.Visit(func(f *flag.Flag) { given = given || f.Name == "cflags" })
-		if !given {
-			flags = defaultCFlags(cCompiler(), *debug)
-		}
-	}
 	switch cmd {
-	case "check":
-		files := ""
-		if n := len(res.Files); n > 1 {
-			files = fmt.Sprintf(" with %d imported file(s)", n-1)
-		}
-		if !hasMain(res.Root) {
-			files += " as a library (no 'fn main')"
-		}
-		fmt.Printf("ok: %s verified%s (%d proof obligations sent to the solver)\n", file, files, solver.Queries())
 	case "bench":
 		os.Exit(runBench(prog, file, *runPat, *verbose, *timeout, *benchTime, *debug, flags, *ldflags))
-	case "test":
-		os.Exit(runTests(prog, file, *runPat, *verbose, *timeout, *debug, flags, *ldflags))
 	case "emit-c":
 		fmt.Print(generate(prog, file, *debug))
 	case "build", "run":
@@ -240,11 +237,16 @@ func main() {
 // does not drown its output (or its other warnings, all printed).
 const maxShownWarnings = 3
 
-func printErrors(w io.Writer, res *load.Result, errs []*diag.Error, color bool) {
+func showErrors(w io.Writer, res *load.Result, errs []*diag.Error, color bool) {
 	for _, e := range errs {
 		fmt.Fprint(w, res.Render(e, color))
 		fmt.Fprintln(w)
 	}
+}
+
+// printErrors prints the errors and how many there are.
+func printErrors(w io.Writer, res *load.Result, errs []*diag.Error, color bool) {
+	showErrors(w, res, errs, color)
 	if len(errs) > 0 {
 		fmt.Fprintf(w, "%d error(s)\n", len(errs))
 	}
@@ -459,6 +461,7 @@ var lineFix *strings.Replacer
 
 func setLineFix(res *load.Result) {
 	var pairs []string
+	lineFix = nil
 	for _, f := range res.Files {
 		if f.Package == "" || f.Disk == "" {
 			continue

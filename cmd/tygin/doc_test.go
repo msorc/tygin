@@ -157,3 +157,23 @@ func TestDocPackagePath(t *testing.T) {
 		t.Errorf("unknown package: code %d %q", code, errs)
 	}
 }
+
+// Private fields are not listed: another file cannot use them.
+func TestDocPrivateFields(t *testing.T) {
+	out, _, _ := doc(t, "std/args", "args")
+	if !strings.HasSuffix(out, "pub type args {\n  pub rest: arr(text),\n  // private fields\n}\n") {
+		t.Errorf("%s", out)
+	}
+	out, _, _ = doc(t, "std/deque", "deque") // all private, with a 'requires'
+	if !strings.HasSuffix(out, "\n{\n  // private fields\n}\n") {
+		t.Errorf("%s", out)
+	}
+	f := filepath.Join(t.TempDir(), "m.tgn")
+	if err := os.WriteFile(f, []byte("pub type p { pub x: int }\npub type q { y: int }\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, _, _ = doc(t, f)
+	if !strings.Contains(out, "pub type p {\n  pub x: int,\n}\n\npub type q {\n  // private fields\n}\n") {
+		t.Errorf("%s", out)
+	}
+}

@@ -33,11 +33,14 @@ type expect struct {
 	idx   []static.Term
 	parts []expect
 	arg   syntax.TypeExpr
+	// ty gives the whole type, when known, for an expression that has no
+	// type of its own ('todo', stop.go). Its indices mean nothing.
+	ty func() Ty
 }
 
 // expected is the current expectation, for passing on to sub-results.
 func (fs *fstate) expected() expect {
-	return expect{fs.want, fs.wantIdx, fs.wantParts, fs.wantArg}
+	return expect{fs.want, fs.wantIdx, fs.wantParts, fs.wantArg, fs.wantTy}
 }
 
 // inferExpect infers e where x is expected.
@@ -47,8 +50,10 @@ func (fs *fstate) inferExpect(e syntax.Expr, x expect) Ty {
 		return t // an operand of a declared operator (operators.go)
 	}
 	saved := fs.expected()
-	fs.want, fs.wantIdx, fs.wantParts, fs.wantArg = x.name, x.idx, x.parts, x.arg
-	defer func() { fs.want, fs.wantIdx, fs.wantParts, fs.wantArg = saved.name, saved.idx, saved.parts, saved.arg }()
+	fs.want, fs.wantIdx, fs.wantParts, fs.wantArg, fs.wantTy = x.name, x.idx, x.parts, x.arg, x.ty
+	defer func() {
+		fs.want, fs.wantIdx, fs.wantParts, fs.wantArg, fs.wantTy = saved.name, saved.idx, saved.parts, saved.arg, saved.ty
+	}()
 	t := fs.infer0(e)
 	if f, ok := t.(TyFn); ok && x.name != "" && x.name != f.key {
 		if w, ok := fs.c.wantFn(x.name); ok && fnConverts(f, w) {
@@ -62,7 +67,8 @@ func (fs *fstate) inferExpect(e syntax.Expr, x expect) Ty {
 // expectTy expects a value of type t. Indices mentioning a var in skip
 // (a result's existentials) are not passed on.
 func expectTy(t Ty, skip []*static.Var) expect {
-	x := expect{name: wantOf(t), arg: argOf(t)}
+	x := wantVal(t)
+	x.arg = argOf(t)
 	if tup, ok := t.(TyTup); ok {
 		for _, e := range tup.Elems {
 			x.parts = append(x.parts, expectTy(e, skip))
@@ -136,6 +142,7 @@ func (fs *fstate) annotExpect(t *syntax.TypeExpr) (x expect) {
 	x.name = fs.annotWant(t)
 	if *t != nil {
 		x.arg = fs.c.annotArg(*t)
+		x.ty = func() Ty { return fs.annotTy(*t) } // stop.go
 	}
 	if x.name == "" {
 		return x
@@ -1101,6 +1108,10 @@ func (fs *fstate) wantInt(e syntax.Expr, t Ty) static.Term {
 	if _, poisoned := t.(TyErr); poisoned {
 		return fs.poisonVar(static.SInt)
 	}
+	if _, never := t.(TyNever); never {
+		setStopRT(e, rtOf(TyInt{}))
+		return fs.fresh("", static.SInt)
+	}
 	i, ok := t.(TyInt)
 	if !ok {
 		if isU64(t) {
@@ -1125,6 +1136,10 @@ func (fs *fstate) wantInt(e syntax.Expr, t Ty) static.Term {
 func (fs *fstate) wantBool(e syntax.Expr, t Ty) static.Term {
 	if _, poisoned := t.(TyErr); poisoned {
 		return fs.poisonVar(static.SBool)
+	}
+	if _, never := t.(TyNever); never {
+		setStopRT(e, rtOf(TyBool{}))
+		return fs.fresh("", static.SBool)
 	}
 	b, ok := t.(TyBool)
 	if !ok {
@@ -1243,7 +1258,9 @@ func (fs *fstate) binary(e *syntax.BinE) Ty {
 		}
 		fs.assume(cond)
 		inner := len(fs.hyps)
+		dead := fs.dead
 		r := fs.wantBool(e.R, fs.infer(e.R))
+		fs.dead = dead // an abort on the right may not run
 		learned := static.And(fs.hyps[inner:]...)
 		fs.hyps = fs.hyps[:mark]
 		fs.assume(static.Implies(cond, learned))
@@ -1394,6 +1411,9 @@ func (fs *fstate) binary(e *syntax.BinE) Ty {
 
 func (fs *fstate) ifExpr(e *syntax.IfE) Ty {
 	want := fs.expected()
+	if e.Else == nil {
+		want = wantVal(TyUnit{})
+	}
 	c := fs.wantBool(e.Cond, fs.infer(e.Cond))
 	src := srcText(e.Cond)
 	then, els, note := "the 'then' branch", "the 'else' branch", "both branches must use up the same linear values (use it in the other branch too)"
@@ -1404,28 +1424,30 @@ func (fs *fstate) ifExpr(e *syntax.IfE) Ty {
 		}
 		note = fmt.Sprintf("the right side of '%s' may not run, so it cannot use up a linear value made before it", e.Op)
 	}
-	tys := fs.branches([]branch{
+	conds := []static.Term{c, static.Not(c)}
+	tys, dead := fs.branches([]branch{
 		{cond: c, label: then, path: fmt.Sprintf("where %s (line %d)", src, e.Cond.Info().Pos.Line),
 			run: func() Ty { return fs.inferExpect(e.Then, want) }},
-		{cond: static.Not(c), label: els, path: fmt.Sprintf("where not %s (line %d)", src, e.Cond.Info().Pos.Line), run: func() Ty {
+		{cond: conds[1], label: els, path: fmt.Sprintf("where not %s (line %d)", src, e.Cond.Info().Pos.Line), run: func() Ty {
 			if e.Else == nil {
 				return TyUnit{}
 			}
 			return fs.inferExpect(e.Else, want)
 		}},
 	}, note)
-	tt, et := tys[0], tys[1]
 	pos := e.Pos
 	if e.Else == nil {
-		if _, ok := tt.(TyUnit); !ok {
+		if tt := tys[0]; tt != (TyUnit{}) {
 			throw(diag.Errorf(pos, "'if' without 'else' must produce unit, but this branch produces %s", shape(tt)).
 				Note("add an 'else' branch"))
 		}
 		return TyUnit{}
 	}
-	if t := joinTy(c, tt, et); t != nil {
+	t, _ := joinArms(conds, tys, dead, []syntax.Expr{e.Then, e.Else})
+	if t != nil {
 		return t
 	}
+	tt, et := tys[0], tys[1]
 	_, f1 := tt.(TyFn)
 	_, f2 := et.(TyFn)
 	if f1 && f2 {
@@ -1578,7 +1600,7 @@ func (fs *fstate) block(e *syntax.BlockE) Ty {
 			t = TyErr{}
 		}
 	}
-	for s := fs.scope; s != saved && !fs.dead; s = s.up {
+	for s := fs.scope; s != saved && fs.dead == alive; s = s.up {
 		if fs.mustUse(s.b) {
 			fs.report(fs.c.archLinear(leakErr(s.b), s.b.ty))
 			fs.setLenient(s.b)
@@ -1597,6 +1619,14 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 		}
 		mark, errs := len(fs.vars), fs.errCount()
 		t := fs.inferExpect(s.Val, fs.annotExpect(&s.Ty))
+		if n, ok := t.(TyNever); ok {
+			if strings.Contains(s.Name, "?") { // a part of an expression with a '?' after it or before it (try.go)
+				throw(diag.Errorf(s.Val.Info().Pos, "the type of this value is not known: '%s' never gives one", n.by).
+					Note("bind it first, with its type: 'let v: int = ...;'"))
+			}
+			throw(diag.Errorf(s.Val.Info().Pos, "the type of '%s' is not known: '%s' never gives a value", s.Name, n.by).
+				Note("write it: 'let %s: int = %s(...);'", s.Name, n.by))
+		}
 		if s.Ty != nil {
 			fs.checkAnnot(s, t)
 			t = coerceAnnot(s.Ty, s.Val, t) // let x: u64 = 5;
@@ -1727,7 +1757,7 @@ func (fs *fstate) stmt(s syntax.Stmt) {
 		i := fs.wantIndex(s.Idx, fs.infer(s.Idx))
 		fs.boundsCheck(s.Idx.Info().Pos, s.Arr, i, a, &s.RTCheck)
 		fs.inRegion(own, i, s.Idx.Info().Pos)
-		vt := fs.inferWant(s.Val, elemWant(a.Elem))
+		vt := fs.inferExpect(s.Val, fs.wantElem(a.Elem))
 		if !fs.fitsElem(vt, a.Elem, s.Val, s.Val.Info().Pos, "the value") {
 			errf(s.Val.Info().Pos, "cannot store %s in an array of %s", shape(vt), elemName(a.Elem))
 		}

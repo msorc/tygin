@@ -329,7 +329,7 @@ func (fs *fstate) assignTuplePart(s *syntax.AssignFieldS) bool {
 	}
 	mark := len(fs.vars)
 	_, gone := fs.consumed[b]
-	vt := fs.inferWant(s.Val, wantOf(pt))
+	vt := fs.inferTy(s.Val, pt)
 	fs.notUsedUpBy(b, gone, describe(fe))
 	if hasErr(vt) {
 		return true
@@ -787,7 +787,7 @@ func (fs *fstate) assignFieldPart(s *syntax.AssignFieldS) bool {
 	}
 	part := partDef(fd, steps)
 	_, gone := fs.consumed[root]
-	vt := fs.inferWant(s.Val, wantOf(part.Ty))
+	vt := fs.inferTy(s.Val, part.Ty)
 	fs.notUsedUpBy(root, gone, describe(fe))
 	if hasErr(vt) {
 		return true

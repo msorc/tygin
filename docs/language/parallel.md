@@ -118,7 +118,7 @@ on that iteration's thread. A parallel loop cannot stand directly inside
 another one, or in a closure.
 
 In a [`checked fn`](gradual.md) the runtime checks work as usual and stop
-the program, and so does `abort`. If several iterations fail, which one the message names can
+the program, and so do `abort` and `todo`. If several iterations fail, which one the message names can
 differ from run to run. `owns` is always proved.
 
 ## What is known after the loop

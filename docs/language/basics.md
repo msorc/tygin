@@ -266,6 +266,7 @@ fn f(x: int) -> int {
 | `parse_float(t)`, `float_to_text(x)` | Float parsing (`IsFloat(v)` / `NotFloat`) and formatting ([Floats](floats.md), [Texts](text-and-files.md)) |
 | `now_ms()`, `now_ns()`, `wall_time_s()` | Monotonic milliseconds and nanoseconds (`>= 0`), Unix seconds |
 | `random_int(lo, hi)`, `random_float()`, `seed_random(s)` | Uniform random numbers; `random_int` needs `lo < hi` and returns a value in `[lo, hi)` ([Floats](floats.md#time-and-randomness)) |
+| `abort(msg)`, `todo(why)`, `exit(code)` | End the program ([below](#ending-the-program-abort-todo-exit)) |
 | `sleep_ms(ms)` | Wait `ms >= 0` milliseconds (proved); in a task, other tasks run meanwhile |
 | `text_to_bytes(t)`, `bytes_to_text(a)`, `bytes_to_ints(a)`, `ints_to_bytes(a)` | copies between `text(n)`, `arr(u8, n)` and `arr(int, n)` with equal contents; `ints_to_bytes` proves every element is in `0..255` ([Texts](text-and-files.md#converting-bytes)) |
 | `arr_new(n, v)` | A new array of `n` copies of `v` ([Arrays](arrays.md)); `arr_new[T = u8](n, v)` makes a compact array of a fixed-width type |
@@ -273,6 +274,52 @@ fn f(x: int) -> int {
 | `replace(a, i, v)` | Put `v` into slot `i` of an array of a linear enum and return the old element ([Arrays of linear values](arrays.md#arrays-of-linear-values)) |
 | `len(a)` | The length of an array |
 | `free(a)` | Release an array (with its elements, if they are linear) |
+
+### Ending the program: `abort`, `todo`, `exit`
+
+| Call | Prints on stderr | Exit status |
+|---|---|---|
+| `abort(msg)` | `tygin: aborted: msg` | 4 |
+| `todo(why)` | `tygin: todo at FILE:L:C: why` | 4 |
+| `exit(code)` | nothing | `code`, proved to be in `0..255` |
+
+All three first write what the program printed so far, and they may be
+called from any function or task: other tasks stop where they are. A
+`main` that returns gives status 0.
+
+They give no value, so they fit where one of **any type** is expected,
+also a linear or an indexed one. What follows never runs: the checker
+knows `false` there, and a value still owned is not a leak. A `defer`
+does not run: the process ends.
+
+```tygin
+// The contract is what callers verify against; the body is not finished.
+fn discount(price: int, member: bool) -> (r: int)
+  requires 0 <= price && price <= 1000
+  ensures 0 <= r && r <= price
+{
+  if member { todo("ask for the member rate") } else { 0 }
+}
+
+fn main() {
+  let n = read_int();
+  let p = if 0 <= n && n <= 1000 { n } else { exit(2) };
+  println(p - discount(p, false));
+}
+```
+
+- The type comes from the context: a result, an argument, a field, an
+  element, an assignment or the other branch. Where there is none, write
+  it: `let x: int = todo("x");`.
+- A `todo` does not excuse the rest of the function: the other branches
+  must keep the contract. `tygin check` counts the `todo`s left, and
+  [`tygin audit`](../tooling.md#audit) lists them (`-deny todo` fails
+  while there are any). So you can write signatures and contracts first,
+  check the callers, and fill in the bodies one by one
+  ([examples/spec_first.tgn](../../examples/spec_first.tgn)).
+- A lemma cannot use them: a proof has no holes (an `axiom` is trusted).
+  A [parallel loop](parallel.md) takes `abort` and `todo`, not `exit`.
+- In a `test fn`, `exit` fails the test, also `exit(0)`.
 
 Built-in names (these and the others on the language pages: `send`,
 `recv`, `close`, `clone`, `spawn`, ...) are reserved: a function named

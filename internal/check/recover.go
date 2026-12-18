@@ -79,7 +79,7 @@ type recoverState struct {
 	hyps     int
 	scope    *scope
 	loop     *loopCtx
-	dead     bool
+	dead     deadKind
 	erased   int
 	spawning bool
 	taint    int
@@ -264,47 +264,50 @@ func (fs *fstate) poisonVar(s static.Sort) *static.Var {
 
 // poisonLike is a value of t's shape with poison indices, standing for
 // an erroneous argument where a t is expected.
-func (fs *fstate) poisonLike(t Ty) Ty {
+func (fs *fstate) poisonLike(t Ty) Ty { return likeTy(t, fs.poisonVar) }
+
+// likeTy is a value of t's shape whose indices come from fresh.
+func likeTy(t Ty, fresh func(static.Sort) *static.Var) Ty {
 	switch t := t.(type) {
 	case TyInt:
-		return TyInt{Idx: fs.poisonVar(static.SInt)}
+		return TyInt{Idx: fresh(static.SInt)}
 	case TyBool:
-		return TyBool{fs.poisonVar(static.SBool)}
+		return TyBool{fresh(static.SBool)}
 	case TyFloat:
-		return TyFloat{fs.poisonVar(floatSort(t.W32)), t.W32}
+		return TyFloat{fresh(floatSort(t.W32)), t.W32}
 	case TyU64:
-		return TyU64{fs.poisonVar(static.SInt)}
+		return TyU64{fresh(static.SInt)}
 	case TyI128:
-		return TyI128{fs.poisonVar(static.SInt)}
+		return TyI128{fresh(static.SInt)}
 	case TyData:
-		return TyData{Idx: fs.poisonVar(t.Idx.Sort())}
+		return TyData{Idx: fresh(t.Idx.Sort())}
 	case TyArr:
-		a := TyArr{Elem: t.Elem, Len: fs.poisonVar(static.SInt)}
+		a := TyArr{Elem: t.Elem, Len: fresh(static.SInt)}
 		if t.Data != nil {
-			a.Data = fs.poisonVar(t.Data.Sort())
+			a.Data = fresh(t.Data.Sort())
 		}
 		return a
 	case TyRec:
 		idx := make([]static.Term, len(t.Idx))
 		for i, x := range t.Idx {
-			idx[i] = fs.poisonVar(x.Sort())
+			idx[i] = fresh(x.Sort())
 		}
 		return TyRec{t.Name, idx, t.Copy}
 	case TyEnum:
 		idx := make([]static.Term, len(t.Idx))
 		for i, x := range t.Idx {
-			idx[i] = fs.poisonVar(x.Sort())
+			idx[i] = fresh(x.Sort())
 		}
 		return TyEnum{t.Name, idx, t.Lin}
 	case TyChan:
 		if t.Count != nil {
-			t.Count = fs.poisonVar(static.SInt)
+			t.Count = fresh(static.SInt)
 		}
 		return t
 	case TyTup:
 		es := make([]Ty, len(t.Elems))
 		for i, x := range t.Elems {
-			es[i] = fs.poisonLike(x)
+			es[i] = likeTy(x, fresh)
 		}
 		return TyTup{es}
 	}

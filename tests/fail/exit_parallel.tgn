@@ -1,0 +1,12 @@
+// expect: which ends the program ('exit')
+fn stop(i: int) -> int {
+  if i == 7 { exit(1) } else { i }
+}
+
+fn main() {
+  var a = arr_new(10, 0);
+  parallel for i in 0..10 owns a[i] {
+    a[i] = stop(i);
+  }
+  free(a);
+}

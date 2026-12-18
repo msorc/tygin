@@ -1,0 +1,9 @@
+// expect: counterexample: n = 1
+// A todo in one branch does not excuse the other from the contract.
+fn f(n: int) -> (r: int)
+  ensures r == 5
+{
+  if n > 0 { n } else { todo("the other case") }
+}
+
+fn main() { println(f(5)); }

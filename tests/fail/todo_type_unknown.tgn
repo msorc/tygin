@@ -1,0 +1,4 @@
+// expect: the type of 'x' is not known: 'todo' never gives a value
+fn main() {
+  let x = todo("what?");
+}

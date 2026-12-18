@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,93 +16,130 @@ import (
 	"github.com/msorc/tygin/internal/syntax"
 )
 
-// runTests implements 'tygin test': the program is already verified. It
-// builds one binary with the root file's tests (cgen.GenerateTests) and
-// starts it once per test, so a failed expectation, a crash or a
-// deadlock ends only that test. Returns the exit status: 1 if a test
-// failed, or none was found.
-func runTests(prog *syntax.Program, file, pattern string, verbose bool, timeout time.Duration, debug bool, cflags, ldflags string) int {
-	var re *regexp.Regexp
-	if pattern != "" {
-		var err error
-		if re, err = regexp.Compile(pattern); err != nil {
-			fmt.Fprintf(os.Stderr, "tygin test: bad -run pattern: %v\n", err)
-			return 2
-		}
-	}
+// testOptions are the flags of 'tygin test'.
+type testOptions struct {
+	pattern         string
+	re              *regexp.Regexp // of pattern, nil when it is ""
+	verbose         bool
+	timeout         time.Duration
+	debug           bool
+	cflags, ldflags string
+}
+
+// isTest tells whether d is a 'test fn'.
+func isTest(d *syntax.FnDecl) bool { return d.Test && !d.Bench }
+
+// runTests implements 'tygin test' for one file: the program is already
+// verified. It builds one binary with the root file's tests
+// (cgen.GenerateTests) and starts it once per test, so a failed
+// expectation, a crash or a deadlock ends only that test. It counts the
+// tests in r and reports whether all is well: every test passed, and,
+// when the file is the only one, there was one.
+func (c *checkCmd) runTests(prog *syntax.Program, file string, r *jsonFile) bool {
+	opt := c.test
 	var names []string
 	total := 0
 	for _, d := range prog.Decls {
-		if d.Test && !d.Bench && d.Pos.File == "" {
+		if isTest(d) && d.Pos.File == "" {
 			total++
-			if re == nil || re.MatchString(d.Name) {
+			if opt.re == nil || opt.re.MatchString(d.Name) {
 				names = append(names, d.Name)
 			}
 		}
 	}
-	if total == 0 {
-		fmt.Fprintf(os.Stderr, "tygin test: %s has no 'test fn'\n", file)
-		return 1
-	}
 	if len(names) == 0 {
-		fmt.Fprintf(os.Stderr, "tygin test: no test matches -run %q\n", pattern)
-		return 1
+		switch {
+		case c.many && total == 0 && !c.json:
+			fmt.Fprintf(c.out, "%s: no tests\n", file)
+		case c.many: // run says when no file has one
+		case total == 0:
+			return c.testError(r, "%s has no 'test fn'", file)
+		default:
+			return c.testError(r, "no test matches -run %q", opt.pattern)
+		}
+		return c.many
+	}
+	if c.many && !c.json {
+		fmt.Fprintf(c.out, "%s:\n", file)
 	}
 	tmp, err := os.MkdirTemp("", "tygin-test")
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "tygin:", err)
-		return 1
+		return c.testError(r, "%v", err)
 	}
 	defer os.RemoveAll(tmp)
 	bin := filepath.Join(tmp, "tests")
-	if err := compileC(cgen.GenerateTests(prog, file, debug), bin, cflags, prog.Links, ldflags); err != nil {
-		fmt.Fprintln(os.Stderr, "tygin:", err)
-		return 1
+	if err := compileC(cgen.GenerateTests(prog, file, opt.debug), bin, opt.cflags, prog.Links, opt.ldflags); err != nil {
+		return c.testError(r, "%v", err)
 	}
-	passed, failed := 0, 0
 	for _, name := range names {
-		ctx, cancel := context.WithTimeout(context.Background(), timeout)
+		ctx, cancel := context.WithTimeout(context.Background(), opt.timeout)
 		out, err := exec.CommandContext(ctx, bin, name).CombinedOutput()
 		timedOut := ctx.Err() != nil
 		cancel()
 		if err == nil {
-			passed++
-			fmt.Println("ok", name)
-			if verbose {
-				printIndented(out)
+			*r.Passed++
+			if c.json {
+				c.emit(jsonTest{Type: "test", File: file, Name: name, OK: true, Output: string(out)})
+				continue
+			}
+			fmt.Fprintln(c.out, "ok", name)
+			if opt.verbose {
+				printIndented(c.out, out)
 			}
 			continue
 		}
-		failed++
+		*r.Failed++
 		why := ""
 		var ee *exec.ExitError
 		switch {
 		case timedOut:
-			why = fmt.Sprintf(" (timed out after %s)", timeout)
+			why = fmt.Sprintf("timed out after %s", opt.timeout)
 		case errors.As(err, &ee) && ee.ExitCode() > 1:
-			why = fmt.Sprintf(" (exit status %d)", ee.ExitCode())
+			why = fmt.Sprintf("exit status %d", ee.ExitCode())
 		case errors.As(err, &ee) && ee.ExitCode() < 0:
-			why = " (" + ee.String() + ")"
+			why = ee.String()
 		case !errors.As(err, &ee):
-			why = " (" + err.Error() + ")"
+			why = err.Error()
 		}
-		fmt.Println("FAIL", name+why)
-		printIndented(out)
+		if c.json {
+			c.emit(jsonTest{Type: "test", File: file, Name: name, Reason: why, Output: string(out)})
+			continue
+		}
+		if why != "" {
+			why = " (" + why + ")"
+		}
+		fmt.Fprintln(c.out, "FAIL", name+why)
+		printIndented(c.out, out)
 	}
-	if failed > 0 {
-		fmt.Printf("%d passed, %d failed\n", passed, failed)
-		return 1
+	if !c.json {
+		if *r.Failed > 0 {
+			fmt.Fprintf(c.out, "%d passed, %d failed\n", *r.Passed, *r.Failed)
+		} else {
+			fmt.Fprintf(c.out, "%d passed\n", *r.Passed)
+		}
 	}
-	fmt.Printf("%d passed\n", passed)
-	return 0
+	return *r.Failed == 0
 }
 
-func printIndented(out []byte) {
+// testError reports why a verified file's tests could not run.
+func (c *checkCmd) testError(r *jsonFile, format string, args ...any) bool {
+	msg := fmt.Sprintf(format, args...)
+	r.Errors++
+	c.sum.Errors++
+	if c.json {
+		c.emit(jsonDiag{Type: "diagnostic", Severity: "error", Message: msg, Notes: []string{}})
+	} else {
+		fmt.Fprintf(c.errw, "tygin test: %s\n", msg)
+	}
+	return false
+}
+
+func printIndented(w io.Writer, out []byte) {
 	s := strings.TrimRight(string(out), "\n")
 	if s == "" {
 		return
 	}
 	for _, l := range strings.Split(s, "\n") {
-		fmt.Println("    " + l)
+		fmt.Fprintln(w, "    "+l)
 	}
 }

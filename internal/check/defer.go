@@ -38,7 +38,7 @@ func desugarDefers(d *syntax.FnDecl) {
 	if d.Body == nil || !hasDefer(d.Body) {
 		return
 	}
-	df := &deferer{loopBase: -1}
+	df := &deferer{loopBase: -1, locals: localNames(d)}
 	if d.Kind != syntax.KFn {
 		df.erased = fmt.Sprintf("a %s", d.Kind)
 	}
@@ -101,6 +101,7 @@ type deferer struct {
 	loopBase int              // stack index where the innermost loop body starts; -1: not in a loop
 	erased   string           // set where nothing runs: what the code is
 	n        int              // results named so far
+	locals   map[string]bool  // every name the function binds
 }
 
 // cleanup copies the expressions of ds as statements, the latest first;
@@ -197,6 +198,10 @@ func (df *deferer) around(e syntax.Expr, cl []syntax.Stmt, ty syntax.TypeExpr) s
 			a.Body = df.around(a.Body, c, ty)
 		}
 		return x
+	case *syntax.CallE:
+		if stopBuiltins[x.Name] && x.Field == nil && !df.locals[x.Name] {
+			return x // the program ends: nothing after it runs
+		}
 	}
 	df.n++
 	name := "result?"
@@ -264,7 +269,7 @@ func (df *deferer) deferBad(s *syntax.DeferS, b *syntax.BlockE, i int) *diag.Err
 	}
 	// Its own expression: nested blocks, closures, '?'s are its own.
 	saved := *df
-	*df = deferer{loopBase: -1, n: saved.n}
+	*df = deferer{loopBase: -1, n: saved.n, locals: saved.locals}
 	df.expr(s.X)
 	saved.n = df.n
 	*df = saved
@@ -387,7 +392,7 @@ func (df *deferer) expr(e syntax.Expr) {
 		df.block(x, nil)
 	case *syntax.ClosureE:
 		saved := *df
-		*df = deferer{loopBase: -1, n: saved.n, erased: saved.erased}
+		*df = deferer{loopBase: -1, n: saved.n, erased: saved.erased, locals: saved.locals}
 		df.tail(x.Body, enumRet(x.Ret))
 		saved.n = df.n
 		*df = saved

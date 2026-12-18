@@ -37,6 +37,64 @@ type Error struct {
 	// Overflow marks a warning that is one only because of 'overflow
 	// warn' (or --warn-overflow): by default it is an error.
 	Overflow bool
+
+	// What the solver said about a failed proof (empty for other errors).
+	// The text shows the goal and the counterexample among the notes
+	// (AllNotes); set them with SetGoal and SetCounterexample.
+	Verdict        Verdict
+	Goal           string  // what could not be proved, as source
+	Counterexample []Value // in display order, by the program's names
+	// Partial marks a counterexample found without the facts that apply
+	// spec fns to slices.
+	Partial bool
+
+	goalAt, cexAt int // how many notes come before each
+}
+
+// Verdict is the solver's answer about a failed proof.
+type Verdict string
+
+const (
+	Refuted Verdict = "refuted" // the facts allow the goal to be false
+	Timeout Verdict = "timeout"
+	Unknown Verdict = "unknown" // the solver gave up
+)
+
+// Value is one name of a counterexample with its value.
+type Value struct{ Name, Value string }
+
+// SetGoal records the goal of a failed proof, shown after the notes so far.
+func (e *Error) SetGoal(goal string) { e.Goal, e.goalAt = goal, len(e.Notes) }
+
+// SetCounterexample records a counterexample, shown after the notes so far.
+func (e *Error) SetCounterexample(vs []Value, partial bool) {
+	e.Counterexample, e.Partial, e.cexAt = vs, partial, len(e.Notes)
+}
+
+// AllNotes is the notes as people read them, with the goal and the
+// counterexample in their places.
+func (e *Error) AllNotes() []string {
+	out := make([]string, 0, len(e.Notes)+2)
+	for i := 0; i <= len(e.Notes); i++ {
+		if e.Goal != "" && e.goalAt == i {
+			out = append(out, "cannot prove: "+e.Goal)
+		}
+		if len(e.Counterexample) > 0 && e.cexAt == i {
+			parts := make([]string, len(e.Counterexample))
+			for k, v := range e.Counterexample {
+				parts[k] = v.Name + " = " + v.Value
+			}
+			what := "counterexample: "
+			if e.Partial {
+				what = "counterexample, ignoring the facts that apply spec fns to slices a[i..j]: "
+			}
+			out = append(out, what+strings.Join(parts, ", "))
+		}
+		if i < len(e.Notes) {
+			out = append(out, e.Notes[i])
+		}
+	}
+	return out
 }
 
 func (e *Error) Error() string { return e.Pos.String() + ": " + e.Msg }
@@ -81,7 +139,7 @@ func Render(file, src string, e *Error, color bool) string {
 		}
 		fmt.Fprintf(&b, "%s %s|%s %s%s^%s\n", pad, blue, reset, strings.Repeat(" ", col), red, reset)
 	}
-	for _, n := range e.Notes {
+	for _, n := range e.AllNotes() {
 		for i, l := range strings.Split(n, "\n") {
 			if i == 0 {
 				fmt.Fprintf(&b, "  %s=%s %s\n", blue, reset, l)

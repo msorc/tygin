@@ -112,6 +112,12 @@ static _Noreturn void tl_expect_stop(const char *at, const char *detail) {
 `
 
 const testC = `
+/* exit ends a test before it is done, so it fails it, also with status 0. */
+static _Noreturn void tl_expect_exit(const char *at, int64_t code) {
+	char d[64];
+	snprintf(d, sizeof d, "exit(%" PRId64 ") called in a test", code);
+	tl_expect_stop(at, d);
+}
 static tl_unit tl_expect(const char *at, int cond, const char *src) {
 	if (!cond) {
 		char d[512];

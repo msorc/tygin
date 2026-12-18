@@ -27,6 +27,7 @@ const (
 	AuditExtern  = "extern"  // an extern fn's contract
 	AuditPartial = "partial" // a fn with 'ensures' not proved to terminate
 	AuditDropped = "dropped" // a contract clause dropped in an instance
+	AuditTodo    = "todo"    // a call of todo: code that is not written yet
 )
 
 // AuditEntry is one thing a program relies on.
@@ -205,7 +206,8 @@ func walkCalls(e syntax.Expr, f func(syntax.Expr)) {
 }
 
 // declared adds what d states without proof: itself, if it is a
-// trusted fn, an extern fn or an axiom, and its 'assume's.
+// trusted fn, an extern fn or an axiom, and its 'assume's; and the
+// 'todo's in it.
 func (a *auditor) declared(d *syntax.FnDecl) {
 	switch {
 	case d.Trusted:
@@ -221,6 +223,11 @@ func (a *auditor) declared(d *syntax.FnDecl) {
 				a.clauses[s.Pos] = "assume " + srcText(s.Cond)
 			}
 			a.add(AuditEntry{Kind: AuditTrusted, Pos: s.Pos, Decl: d.Pos, Detail: a.clauses[s.Pos]})
+		}
+	})
+	walkExpr(d.Body, func(x syntax.Expr) {
+		if c, ok := todoCall(x); ok {
+			a.add(AuditEntry{Kind: AuditTodo, Pos: c.Pos, Decl: d.Pos, Detail: auditText(c)})
 		}
 	})
 }

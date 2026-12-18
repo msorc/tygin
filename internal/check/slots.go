@@ -1431,7 +1431,7 @@ func (fs *fstate) writeField(s *syntax.AssignIdxS, fe *syntax.FieldE) {
 	i := fs.wantInt(s.Idx, fs.infer(s.Idx))
 	fs.boundsCheck(s.Idx.Info().Pos, s.Arr, i, a, &s.RTCheck)
 	fs.inRegion(own, i, s.Idx.Info().Pos)
-	vt := fs.inferWant(s.Val, elemWant(a.Elem))
+	vt := fs.inferExpect(s.Val, fs.wantElem(a.Elem))
 	if !fs.fitsElem(vt, a.Elem, s.Val, s.Val.Info().Pos, "the value") {
 		errf(s.Val.Info().Pos, "cannot store %s in an array of %s", shape(vt), elemName(a.Elem))
 	}

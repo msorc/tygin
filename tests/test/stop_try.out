@@ -1,0 +1,24 @@
+ok goes_on
+FAIL in_value_branch
+    test 'in_value_branch' failed at tests/test/stop_try.tgn:8:72: exit(3) called in a test
+FAIL in_value_branch_todo (exit status 4)
+    tygin: todo at tests/test/stop_try.tgn:8:24: big
+FAIL right_of_or (exit status 4)
+    tygin: todo at tests/test/stop_try.tgn:17:37: rhs or
+FAIL in_block_right_of_or
+    test 'in_block_right_of_or' failed at tests/test/stop_try.tgn:21:19: exit(5) called in a test
+FAIL in_condition (exit status 4)
+    tygin: todo at tests/test/stop_try.tgn:36:34: cond2
+FAIL whole_condition (exit status 4)
+    tygin: todo at tests/test/stop_try.tgn:43:9: always
+FAIL before_try (exit status 4)
+    tygin: aborted: then a ?
+FAIL beside_hoisted (exit status 4)
+    tygin: todo at tests/test/stop_try.tgn:63:48: hoisted
+FAIL with_defer (exit status 4)
+    tygin: aborted: one
+FAIL with_errdefer (exit status 4)
+    tygin: todo at tests/test/stop_try.tgn:98:14: move
+FAIL after_free (exit status 4)
+    tygin: aborted: five
+1 passed, 11 failed

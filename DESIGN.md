@@ -274,6 +274,17 @@ body may not change which outside values are used up, and leaks are
 errors at block end. A `var` holding an array or list is refilled only
 after its old value is used up.
 
+**The program's end** (`check/stop.go`): `abort`, `todo` and `exit` assume
+false and mark the path dead, as a `break` does, so what is owned there
+is no leak (the process ends) and the branch does not have to use up what
+the others do. Unlike after a `break`, code may follow (`abort(..); 0`),
+and it is compiled, so its types are still checked. They have the type
+the context expects, with fresh indices; where the context gives none,
+a branch takes the type of the others and only a `let` needs an
+annotation. A dead branch's value is left out of the join, so a `todo`
+neither weakens nor proves the contract of the other branches. Lemmas
+reject them: an unreachable end of a proof would prove anything.
+
 ## Termination
 
 Functions that call each other form recursive groups: the SCCs of the
@@ -2955,6 +2966,15 @@ first. std is a line of counts, and never denied: its authors' trust is
 not something a user can act on. There is no percentage of verified
 functions: it would reward trivial ones and says nothing about how
 strong the contracts are.
+
+`tygin check -json` prints JSON lines, not one document: a tool can show
+the first error while the rest is checked, and an output cut short still
+parses line by line; the summary comes last, so a missing one means the
+run did not finish. The goal, counterexample and verdict are fields of
+`diag.Error`, set where the proof fails, and the text is made from them,
+so the two cannot differ. Several files are checked one after another
+with one solver rather than merged: each is a program of its own (two may
+declare the same names), and the proof cache removes the repeated work.
 
 Tests are ordinary verified code: a `test fn` is checked like any
 function (so a test cannot pass by reading out of bounds), and

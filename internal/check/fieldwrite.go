@@ -77,7 +77,7 @@ func (fs *fstate) assignField(s *syntax.AssignFieldS) {
 	}
 	fe.RT = rtOf(fd.Ty)
 	_, gone := fs.consumed[root]
-	vt := fs.inferWant(s.Val, wantOf(fd.Ty))
+	vt := fs.inferTy(s.Val, fd.Ty)
 	fs.notUsedUpBy(root, gone, describe(fe))
 	if hasErr(vt) {
 		return
@@ -371,7 +371,7 @@ func (fs *fstate) writeElemField(s *syntax.AssignIdxS, fe *syntax.FieldE, ie *sy
 	_, gone := fs.consumed[root]
 	i := fs.wantInt(s.Idx, fs.infer(s.Idx))
 	fs.boundsCheck(s.Idx.Info().Pos, s.Arr, i, a, &s.RTCheck)
-	vt := fs.inferWant(s.Val, elemWant(a.Elem))
+	vt := fs.inferExpect(s.Val, fs.wantElem(a.Elem))
 	if !fs.fitsElem(vt, a.Elem, s.Val, s.Val.Info().Pos, "the value") {
 		errf(s.Val.Info().Pos, "cannot store %s in an array of %s", shape(vt), elemName(a.Elem))
 	}

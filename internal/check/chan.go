@@ -679,7 +679,7 @@ func (fs *fstate) selectE(e *syntax.SelectE) Ty {
 				}
 			}
 			t := fs.inferExpect(arm.Body, want)
-			for s := fs.scope; s != saved; s = s.up {
+			for s := fs.scope; s != saved && fs.dead == alive; s = s.up {
 				if b := s.b; b.linear() {
 					if _, ok := fs.consumed[b]; !ok {
 						throw(fs.c.archLinear(leakErr(b), b.ty))
@@ -690,14 +690,14 @@ func (fs *fstate) selectE(e *syntax.SelectE) Ty {
 			return t
 		}})
 	}
-	tys := fs.branches(bs, "every arm must use up the same linear values")
-	t := tys[len(tys)-1]
-	for j := len(tys) - 2; j >= 0; j-- {
-		joined := joinTy(conds[j], tys[j], t)
-		if joined == nil {
-			errf(e.Arms[j].Pos, "'select' arms have different types: %s and %s", shape(tys[j]), shape(t))
-		}
-		t = joined
+	tys, dead := fs.branches(bs, "every arm must use up the same linear values")
+	bodies := make([]syntax.Expr, len(e.Arms))
+	for i, arm := range e.Arms {
+		bodies[i] = arm.Body
+	}
+	t, bad := joinArms(conds, tys, dead, bodies)
+	if t == nil {
+		errf(e.Arms[bad].Pos, "'select' arms have different types: %s and %s", shape(tys[bad]), shape(tys[bad+1]))
 	}
 	return t
 }

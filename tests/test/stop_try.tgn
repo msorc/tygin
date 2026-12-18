@@ -1,0 +1,161 @@
+overflow off
+
+// abort, todo and exit beside '?', '&&', '||', loop conditions, defer and
+// errdefer: which one stops, where, and that the other paths go on.
+fn get(n: int) -> result[int, str] { if n == 7 { Err("seven") } else { Ok(n) } }
+
+fn val(n: int) -> result[int, str] {
+  let x = if n > 100 { todo("big") } else if n > 50 { get(n)? } else { exit(3) };
+  let y = match get(x) {
+    Ok(v) => if v > 0 { get(v)? } else { abort("neg") },
+    Err(_) => todo("err"),
+  };
+  Ok(y)
+}
+
+fn rhs(n: int) -> result[bool, str] {
+  let a = n > 3 && (get(n)? == 7 || todo("rhs or"));
+  let b = n < 0
+    || {
+      let k = get(n)?;
+      if k == 3 { exit(5) } else { k > 1 }
+    };
+  Ok(a || b)
+}
+
+fn cond(n: int) -> result[int, str] {
+  var i = 0;
+  while i < 10 && get(i)? != n && (i < 9 || todo("cond")) {
+    i = if i < 10 { i + 1 } else { abort("no") };
+  }
+  Ok(i)
+}
+
+fn cond2(n: int) -> result[int, str] {
+  var i = 0;
+  while get(i)? < n && (i < 5 || todo("cond2")) {
+    i = if i < 10 { i + 1 } else { 0 };
+  }
+  Ok(i)
+}
+
+fn whole(n: int) -> result[int, str] {
+  while todo("always") && get(n)? > 0 {
+  }
+  Ok(1)
+}
+
+fn after(n: int) -> result[int, str] {
+  var s = 0;
+  for i in 0..3 {
+    if n == i {
+      abort("then a ?");
+      let y = get(i)?;
+      s = y;
+    }
+  }
+  Ok(s)
+}
+
+fn arg2(a: int, b: int) -> int = a
+
+fn hoisted(n: int) -> result[int, str] {
+  Ok(arg2(get(n)?, if n > 3 { get(n)? } else { todo("hoisted") }))
+}
+
+fn used(n: int) -> int {
+  var a = arr_new(3, 1);
+  let b = arr_new(3, 2);
+  if n > 5 {
+    free(a);
+    free(b);
+    abort("five");
+  }
+  a[0] = n;
+  let r = a[0] + b[1];
+  free(a);
+  free(b);
+  r
+}
+
+fn deferred(n: int) -> result[int, str] {
+  let a = arr_new(3, n);
+  defer free(a);
+  let b = arr_new(3, 1);
+  errdefer free(b);
+  if n == 1 {
+    abort("one");
+  }
+  let k = if n > 2 { get(n)? } else { todo("small") };
+  let r = a[0] + b[0];
+  free(b);
+  if r > 100 { exit(6) } else { Ok(k) }
+}
+
+fn moved(n: int) -> result[text, str] {
+  let b = text_of("moved");
+  errdefer free(b);
+  if n > 9 { todo("move") }
+  let k = get(n)?;
+  if k > 100 { abort("k") } else { Ok(b) }
+}
+
+fn is(r: result[int, str], want: int) {
+  match r {
+    Ok(v) => expect_eq(v, want),
+    Err(_) => expect(false),
+  }
+}
+
+// Where nothing stops, every value and owned array is as without it.
+test fn goes_on() {
+  is(val(60), 60);
+  is(cond(3), 3);
+  is(hoisted(4), 4);
+  expect_eq(used(2), 4);
+  is(deferred(5), 5);
+  is(after(8), 0);
+  match deferred(7) { Ok(_) => expect(false), Err(_) => {} }
+  match moved(7) {
+    Ok(a) => {
+      free(a);
+      expect(false);
+    }
+    Err(_) => {}
+  }
+  match moved(3) {
+    Ok(a) => {
+      expect(len(a) == 5);
+      free(a);
+    }
+    Err(_) => expect(false),
+  }
+}
+
+test fn in_value_branch() {
+  is(val(1), 0);
+}
+test fn in_value_branch_todo() {
+  is(val(101), 0);
+}
+test fn right_of_or() { match rhs(4) { Ok(_) => {}, Err(_) => {} } }
+test fn in_block_right_of_or() { match rhs(3) { Ok(_) => {}, Err(_) => {} } }
+test fn in_condition() {
+  is(cond2(9), 0);
+}
+test fn whole_condition() {
+  is(whole(1), 0);
+}
+test fn before_try() {
+  is(after(1), 0);
+}
+test fn beside_hoisted() {
+  is(hoisted(1), 0);
+}
+test fn with_defer() {
+  is(deferred(1), 0);
+}
+test fn with_errdefer() { match moved(10) { Ok(a) => free(a), Err(_) => {} } }
+test fn after_free() {
+  expect_eq(used(6), 0);
+}

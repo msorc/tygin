@@ -562,6 +562,7 @@ type fstate struct {
 	// wantArg is the expected type as a type argument (nil: unknown),
 	// so a static trait method's Self can come from it (expect.arg).
 	wantArg syntax.TypeExpr
+	wantTy  func() Ty // the whole expected type (stop.go)
 	// spawning is set while the call of a 'spawn' statement is checked.
 	spawning bool
 	// spawnCall is the call of a 'spawn f(x)' expression while it is
@@ -587,8 +588,9 @@ type fstate struct {
 	// loop is the innermost loop being checked (nil outside loops).
 	loop *loopCtx
 	// dead is set after a 'break', a 'continue' or an early return
-	// (ReturnS): the rest of the path never runs (its facts include false).
-	dead bool
+	// (ReturnS), and after an abort, todo or exit (stop.go): the rest of
+	// the path never runs (its facts include false).
+	dead deadKind
 	// params are the function's parameters, for an early return.
 	params []*binding
 	// early is the position of the '?' whose early return is checked.
@@ -907,9 +909,9 @@ func (fs *fstate) proveWhy(goal static.Term, pos diag.Pos, msg string, why *fail
 	}
 	if b, ok := goal.(static.BoolC); !ok || b.V {
 		if why != nil && why.shown != "" {
-			e.Note("cannot prove: %s", why.shown)
+			e.SetGoal(why.shown)
 		} else {
-			e.Note("cannot prove: %s", goal)
+			e.SetGoal(goal.String())
 		}
 		for _, n := range fs.explainNotes(goal) {
 			e.Note("%s", n)
@@ -918,12 +920,9 @@ func (fs *fstate) proveWhy(goal static.Term, pos diag.Pos, msg string, why *fail
 	if _, ok := model[static.BitsRange]; ok && r == static.Invalid {
 		e.Note("%s", bitsRangeNote)
 	} else if r == static.Invalid {
-		if cx := formatModel(goal, fs.hyps, model); cx != "" {
-			if _, partial := model[static.PartialModel]; partial {
-				e.Note("counterexample, ignoring the facts that apply spec fns to slices a[i..j]: %s", cx)
-			} else {
-				e.Note("counterexample: %s", cx)
-			}
+		if cx := formatModel(goal, model); len(cx) > 0 {
+			_, partial := model[static.PartialModel]
+			e.SetCounterexample(cx, partial)
 			if _, uf := model[static.SliceModel]; uf {
 				e.Note("an uninterpreted spec fn of a slice (mset(a[i..j], n)) is known only through the facts and lemma calls about it: these values may break only what a lemma call about the slice (mset_swap, mset_store) would state")
 			}
@@ -942,10 +941,14 @@ func (fs *fstate) proveWhy(goal static.Term, pos diag.Pos, msg string, why *fail
 		}
 	}
 	switch r {
+	case static.Invalid:
+		e.Verdict = diag.Refuted
 	case static.Timeout:
+		e.Verdict = diag.Timeout
 		e.Note("the solver ran out of time (%gs) without an answer: the goal may hold, but it is too hard as stated", float64(fs.c.solver.TimeoutMs)/1000)
 		e.Note("break it into steps the solver can take one at a time: 'assert' the intermediate facts, call a lemma for the hard part, or state a 'forall' only over the range you use")
 	case static.Unknown:
+		e.Verdict = diag.Unknown
 		if static.MentionsSlice(goal) {
 			e.Note("the solver gave up without a counterexample: it finds none for an uninterpreted spec fn of a slice (mset(a[i..j], n)); check the lemma calls about the slice and their arguments")
 		} else {
@@ -973,10 +976,11 @@ func (fs *fstate) assumeIfConsistent(goal static.Term) {
 	}
 }
 
-func formatModel(goal static.Term, hyps []static.Term, model map[string]string) string {
+// formatModel is the part of a counterexample about goal, by source names.
+func formatModel(goal static.Term, model map[string]string) []diag.Value {
 	vs := map[string]*static.Var{}
 	static.FreeVars(goal, vs)
-	var parts []string
+	var parts []diag.Value
 	seen := map[string]bool{}
 	ids := make([]string, 0, len(vs))
 	for id := range vs {
@@ -995,9 +999,9 @@ func formatModel(goal static.Term, hyps []static.Term, model map[string]string) 
 		} else if v.Names != nil && v.S.IsArray() {
 			val = tagArray(val, v.Names)
 		}
-		parts = append(parts, fmt.Sprintf("%s = %s", v.Display, val))
+		parts = append(parts, diag.Value{Name: v.Display, Value: val})
 	}
-	return strings.Join(parts, ", ")
+	return parts
 }
 
 // tagArray shows the elements of a model array of enum tags,
@@ -1085,11 +1089,11 @@ func (c *checker) checkDecl(sig *Sig) (errs []*diag.Error) {
 	var body Ty = TyErr{}
 	fs.recovering(d.Body, nil, func() { body = fs.inferExpect(d.Body, expectTy(sig.RetTy, sig.RetVars)) })
 	fs.assumePosts()
-	if !hasErr(body) && !fs.dead {
+	if !hasErr(body) && fs.dead != jumped {
 		fs.recovering(nil, nil, func() { fs.checkReturn(body, d.Body) })
 	}
 	for _, b := range params {
-		if fs.mustUse(b) && !fs.dead {
+		if fs.mustUse(b) && fs.dead == alive {
 			fs.report(fs.c.archLinear(paramLeakErr(b), b.ty))
 		}
 	}
@@ -1126,7 +1130,7 @@ func (fs *fstate) assumePosts() {
 // the 'ensures', as at the end of the body. Owned linear values were
 // checked by tryCheck at the '?'. The rest of the path never runs.
 func (fs *fstate) earlyReturn(s *syntax.ReturnS) {
-	if fs.dead {
+	if fs.dead == jumped { // after an abort it never runs, but it is compiled
 		return
 	}
 	if fs.par != nil {
@@ -1145,7 +1149,7 @@ func (fs *fstate) earlyReturn(s *syntax.ReturnS) {
 		fs.checkReturn(t, s.Val)
 	}
 	fs.assume(static.Bool(false))
-	fs.dead = true
+	fs.dead = jumped
 }
 
 func callsSelf(e syntax.Expr, name string) bool {

@@ -1,0 +1,5 @@
+FAIL exits_well
+    test 'exits_well' failed at tests/test/exits.tgn:4:3: exit(0) called in a test
+FAIL not_written (exit status 4)
+    tygin: todo at tests/test/exits.tgn:7:21: later
+0 passed, 2 failed

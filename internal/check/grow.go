@@ -57,19 +57,19 @@ func (fs *fstate) growBuiltin(e *syntax.CallE) Ty {
 		// Other values may read a before it moves, as in arr_push(a, len(a)).
 		var vt Ty
 		if !signedLiteral(e.Args[1]) {
-			want := ""
+			var want expect
 			if v, ok := e.Args[0].(*syntax.VarE); ok {
 				if b := fs.lookupBinding(v.Name); b != nil {
 					if a, ok := b.ty.(TyArr); ok {
-						want = elemWant(a.Elem)
+						want = fs.wantElem(a.Elem)
 					}
 				}
 			}
-			vt = fs.inferWant(e.Args[1], want)
+			vt = fs.inferExpect(e.Args[1], want)
 		}
 		a := fs.growArr(e)
 		if vt == nil {
-			vt = fs.inferWant(e.Args[1], elemWant(a.Elem))
+			vt = fs.inferExpect(e.Args[1], fs.wantElem(a.Elem))
 		}
 		if !hasErr(vt) && !fs.fitsElem(vt, a.Elem, e.Args[1], e.Args[1].Info().Pos, "the value") {
 			err := diag.Errorf(e.Args[1].Info().Pos, "cannot push %s onto an array of %s", shape(vt), elemName(a.Elem))

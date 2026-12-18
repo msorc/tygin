@@ -1,0 +1,8 @@
+// expect: expected int, found bool
+// Code after an abort never runs, but its types must be right.
+fn f() -> int {
+  abort("stop");
+  true
+}
+
+fn main() { println(f()); }

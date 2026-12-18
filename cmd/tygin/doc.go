@@ -343,7 +343,7 @@ func parseDocModule(label string, read func() (string, error)) (*docModule, erro
 			m.entries = append(m.entries, e)
 		case it.Type != nil && it.Type.Pub:
 			e := docEntry{kind: "type", name: it.Type.Name, names: []string{it.Type.Name}, doc: d.docAbove(it.Pos.Line),
-				text: strings.Split(format.Decl(it.Type, nil), "\n")}
+				text: typeText(it.Type)}
 			m.entries = append(m.entries, e)
 		case it.Enum != nil && it.Enum.Pub:
 			e := docEntry{kind: "enum", name: it.Enum.Name, names: []string{it.Enum.Name}, doc: d.docAbove(it.Pos.Line),
@@ -361,6 +361,28 @@ func parseDocModule(label string, read func() (string, error)) (*docModule, erro
 		}
 	}
 	return m, nil
+}
+
+// typeText is a record as other files see it: private fields are not
+// listed, only that there are some.
+func typeText(td *syntax.TypeDecl) []string {
+	open := *td
+	open.Fields = nil
+	for _, f := range td.Fields {
+		if f.Pub {
+			open.Fields = append(open.Fields, f)
+		}
+	}
+	lines := strings.Split(format.Decl(&open, nil), "\n")
+	if len(open.Fields) == len(td.Fields) {
+		return lines
+	}
+	last := len(lines) - 1
+	lines[last] = strings.TrimSuffix(lines[last], "}") // "{}" on a line of its own, when every field is private
+	if lines[last] == "" {
+		lines = lines[:last]
+	}
+	return append(lines, "  // private fields", "}")
 }
 
 func fnEntry(f *syntax.FnDecl, doc []string, owner string) docEntry {

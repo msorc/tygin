@@ -134,7 +134,7 @@ func (cc *closureCtx) keepsState() bool {
 // values it keeps between calls are alive: the next call reads them.
 func (fs *fstate) stateKept(pos diag.Pos, how string) {
 	cc := fs.clo
-	if cc == nil || fs.dead {
+	if cc == nil || fs.dead != alive {
 		return
 	}
 	for _, b := range cc.list {
@@ -885,22 +885,22 @@ func (fs *fstate) checkClosure(e *syntax.ClosureE, t TyFn, cs *Sig, inferRet boo
 		}
 		in.params = params // an early '?' (try.go) returns from the closure
 		checkJumps(e.Body, false, false)
-		want := ""
+		var want expect
 		if !inferRet {
-			want = wantOf(cs.RetTy)
+			want = wantVal(cs.RetTy)
 		}
-		in.recovering(e.Body, nil, func() { body = in.inferWant(e.Body, want) })
+		in.recovering(e.Body, nil, func() { body = in.inferExpect(e.Body, want) })
 		in.stateKept(resultPos(e.Body), "this call")
 		in.assumePosts()
-		if !inferRet && !hasErr(body) && !in.dead {
+		if !inferRet && !hasErr(body) && in.dead != jumped {
 			in.recovering(nil, nil, func() { in.checkReturn(body, e.Body) })
 		}
 		for _, b := range params {
-			if in.mustUse(b) && !in.dead {
+			if in.mustUse(b) && in.dead == alive {
 				in.report(in.c.archLinear(paramLeakErr(b), b.ty))
 			}
 		}
-		if kind == "once" && !in.dead {
+		if kind == "once" && in.dead == alive {
 			for _, b := range cc.list {
 				if in.mustUse(b) {
 					in.report(diag.Errorf(resultPos(e.Body), "the 'once fn' closure owns the %s '%s' it captured, but does not use it up", kindWord(b.ty), b.name).

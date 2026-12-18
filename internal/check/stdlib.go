@@ -12,7 +12,8 @@ import (
 // random_int(lo, hi) is in [lo, hi) (proved lo < hi at each call).
 
 var stdBuiltins = map[string]bool{
-	"now_ms": true, "now_ns": true, "wall_time_s": true, "random_int": true, "random_float": true, "seed_random": true, "abort": true,
+	"now_ms": true, "now_ns": true, "wall_time_s": true, "random_int": true, "random_float": true, "seed_random": true,
+	"abort": true, "todo": true, "exit": true, // stop.go
 	"file_info": true, "file_exists": true, "file_perms": true, "chmod": true,
 }
 
@@ -80,13 +81,8 @@ func (fs *fstate) stdBuiltin(e *syntax.CallE) Ty {
 		fs.assume(static.FBin("<=", static.Float(0, ""), r.Idx, nil))
 		fs.assume(static.FBin("<", r.Idx, static.Float(1, ""), nil))
 		return r
-	case "abort":
-		// The program stops here (exit status 4), so what follows is
-		// unreachable: assume false, which proves anything after it.
-		fs.arity(e, 1)
-		fs.strOrText(e.Args[0], e.Name)
-		fs.assume(static.BoolC{V: false})
-		return TyUnit{}
+	case "abort", "todo", "exit":
+		return fs.stop(e) // stop.go
 	case "seed_random":
 		fs.arity(e, 1)
 		fs.intArg(e.Args[0])

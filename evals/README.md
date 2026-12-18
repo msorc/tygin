@@ -33,7 +33,7 @@ Claude Code login or `ANTHROPIC_API_KEY`.
 | `check` | `tygin check` accepts the file |
 | `behaviour` | `grade/behaviour.tgn` (`test fn`s that import the file) passes, or the built program gives the output of every case in `grade/cases/` |
 | `contract` | `grade/contract.tgn`, which imports the file and proves what a caller needs, verifies: a weakened contract fails |
-| `audit` | `tygin audit` finds no `trusted`, `assume`, `axiom`, `extern`, `overflow off` or `overflow warn`, unless `allow` in `task.json` has the kind; with `no_runtime_checks`, no runtime checks left |
+| `audit` | `tygin audit` finds no `trusted`, `assume`, `axiom`, `extern`, `todo`, `overflow off` or `overflow warn`, unless `allow` in `task.json` has the kind; with `no_runtime_checks`, no runtime checks left |
 
 A run passes if all its parts do. Runtime checks left by `checked` are
 recorded, not failed. What std relies on is not counted.

@@ -98,13 +98,13 @@ func runBench(prog *syntax.Program, file, pattern string, verbose bool, timeout,
 				why = " (" + err.Error() + ")"
 			}
 			fmt.Println("FAIL", name+why)
-			printIndented(append(stdout.Bytes(), []byte(strings.Join(rest, "\n"))...))
+			printIndented(os.Stdout, append(stdout.Bytes(), []byte(strings.Join(rest, "\n"))...))
 			continue
 		}
 		fmt.Printf("%-*s  %10d  %s\n", width, name, iters, perOp(ns, iters))
 		if verbose {
-			printIndented(stdout.Bytes())
-			printIndented([]byte(strings.Join(rest, "\n")))
+			printIndented(os.Stdout, stdout.Bytes())
+			printIndented(os.Stdout, []byte(strings.Join(rest, "\n")))
 		}
 	}
 	if failed > 0 {

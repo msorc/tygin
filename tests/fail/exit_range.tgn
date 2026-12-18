@@ -1,0 +1,4 @@
+// expect: exit needs a status in 0..255
+fn main() {
+  exit(read_int());
+}

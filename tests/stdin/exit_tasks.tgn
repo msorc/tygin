@@ -1,0 +1,21 @@
+// exit(code) from a task, while main waits and others run: the output so
+// far is written and the status is the code.
+fn worker(id: int, quit: bool, done: sender[int]) {
+  println(f"worker {id}");
+  if quit {
+    exit(40 + read_int() % 3)
+  }
+  sleep_ms(60_000);
+  send(done, id);
+  close(done);
+}
+
+fn main() {
+  let (tx, rx) = channel[T = int](1);
+  let tx2 = clone(tx);
+  spawn worker(1, false, tx2);
+  sleep_ms(20);
+  spawn worker(2, true, tx);
+  println(recv(rx));
+  close(rx);
+}

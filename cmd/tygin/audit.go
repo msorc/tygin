@@ -25,7 +25,7 @@ import (
 const auditOverflow = "overflow" // a file, or the command line, turns overflow errors off
 
 // auditKinds are the kinds of entries, in the order of the summary.
-var auditKinds = []string{check.AuditRuntime, check.AuditTrusted, check.AuditAxiom, check.AuditExtern, auditOverflow, check.AuditPartial, check.AuditDropped}
+var auditKinds = []string{check.AuditRuntime, check.AuditTrusted, check.AuditAxiom, check.AuditExtern, auditOverflow, check.AuditPartial, check.AuditDropped, check.AuditTodo}
 
 // auditVersion is the version of the -json format, which is also the
 // format of a baseline.
@@ -60,7 +60,7 @@ func (e auditEntry) key() auditKey { return auditKey{e.File, e.Function, e.Kind,
 
 const auditUsage = `usage: tygin audit [flags] FILE...
   -deny KINDS      exit 1 if there are entries of these kinds (comma-separated:
-                   runtime, trusted, axiom, extern, overflow, partial, dropped)
+                   runtime, trusted, axiom, extern, overflow, partial, dropped, todo)
   -json            print JSON, which is also what -baseline reads
   -baseline FILE   show only entries that are not in FILE, and exit 1 if there are any
                    (with -deny: any of those kinds)

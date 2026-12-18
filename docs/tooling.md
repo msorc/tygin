@@ -161,8 +161,8 @@ tygin doc lib/stock.tgn      # a file of your own, or a package import path
 ```
 
 Each declaration prints its doc comment, its signature and its `requires`
-and `ensures` on lines of their own; types and enums print their fields
-and variants, traits their methods, and trait impls their method
+and `ensures` on lines of their own; types and enums print their `pub`
+fields (`// private fields` stands for the others) and variants, traits their methods, and trait impls their method
 signatures. A bare word that is a std module name (`vec`) means the
 module; any other bare word is looked up as a declaration, a variant or
 a trait method. The output is plain text in a fixed order (source order
@@ -263,6 +263,57 @@ a subdirectory so `tests/run.sh` does not try to run them as programs.
 An `impl T` block may be in a different file from `type T`; the
 encapsulation rule is still "only functions in an `impl T` block", not
 "only functions in T's file".
+
+## Checking
+
+`tygin check FILE...` proves each file with what it imports, and prints
+one `ok:` line for it, or its diagnostics. Without a file it checks the
+[package](packages.md) the working directory is in: every `.tgn` file
+under the directory of `tygin.pkg`, except those that another one
+imports, because they are checked with it. The exit status is 1 if any
+file fails, 2 for wrong usage.
+
+With several files the output is grouped by file, in order. They share
+one solver, so what they have in common is proved once, and an error in
+a file that several import is shown once:
+
+```text
+$ tygin check a.tgn b.tgn
+error: postcondition may not hold
+  --> lib.tgn:1:57
+  ...
+a.tgn: 1 error(s)
+b.tgn: 1 error(s), 1 shown above
+2 of 2 file(s) failed
+```
+
+### JSON output
+
+`tygin check -json` prints one JSON object per line on standard output:
+each error and warning, also of a file that cannot be read or parsed, and
+a summary at the end. The exit status is the same as without it.
+
+```json
+{"type":"diagnostic","file":"a.tgn","line":2,"column":44,"severity":"error","message":"array index may be out of bounds","notes":["'a' has length n"],"verdict":"refuted","goal":"0 <= i && i < n","counterexample":{"i":"-1","n":"0"}}
+{"type":"summary","ok":false,"errors":1,"warnings":0,"obligations":2,"todos":0,"files":[{"file":"a.tgn","ok":false,"errors":1,"warnings":0,"obligations":2,"todos":0}]}
+```
+
+| Field | Meaning |
+|---|---|
+| `file`, `line`, `column` | as in the text: lines and columns (in bytes) from 1; line 0 for a problem that is not in a file, such as a missing solver |
+| `severity` | `error` or `warning`; every warning is listed, while the text stops after three overflows |
+| `notes` | the `=` lines of the text, without the goal and the counterexample |
+| `verdict` | of a failed proof: `refuted` (the facts allow the goal to be false), `timeout` or `unknown` (the solver gave up) |
+| `goal` | of a failed proof: what could not be proved |
+| `counterexample` | the values of your names that break the goal, as text; with `"counterexample_partial": true` some facts about slices were left out to find it |
+| `obligations` | the proofs sent to the solver: none if all were in the cache |
+| `todos` | the calls of [`todo`](language/basics.md#ending-the-program-abort-todo-exit) |
+
+In `files`, `errors` counts all errors of that file; the total counts the
+ones printed. `tygin test -json` adds an object for each test,
+`{"type":"test","file":..,"name":..,"ok":..,"output":..}`, with a
+`reason` such as `exit status 4` if there is one, and `passed` and
+`failed` in the summary.
 
 ## Formatter
 
@@ -508,7 +559,7 @@ args = ["lsp"]
 
 ## Testing
 
-`tygin test FILE.tgn` runs the tests of a file. A test is a `test fn`:
+`tygin test FILE...` runs the tests of files. A test is a `test fn`:
 
 ```tygin
 fn clamp(x: int, lo: int, hi: int) -> (r: int)
@@ -532,6 +583,8 @@ test fn clamp_outside() {
 tygin test file.tgn            # run every test, in source order
 tygin test file.tgn -run clamp # only tests whose name matches the regexp
 tygin test file.tgn -v         # show the output of passing tests too
+tygin test a.tgn b.tgn         # several files; those without tests are fine
+tygin test                     # every file with tests in the package (tygin.pkg)
 ```
 
 ```text
@@ -540,7 +593,7 @@ ok clamp_outside
 ```
 
 A failure shows where and why, and the exit status is 1 when any test
-fails (or the file has none):
+fails (or no file has one):
 
 ```text
 FAIL clamp_outside
@@ -558,7 +611,7 @@ What a test is:
   allocate), termination. A test that fails verification is a compile
   error, and `tygin check`, `run` and `build` verify tests too, but
   `run` and `build` do not emit them. `main` is optional with `tygin test`.
-- Only the tests of the file you name run; the tests of imported files are
+- Only the tests of the files you name run; the tests of imported files are
   checked but not run.
 
 `expect(cond)` and `expect_eq(got, want)` test at run time what the solver
@@ -711,6 +764,7 @@ examples/checked.tgn:122:3: trusted: at: assume 0 <= i && i < n
 | `extern` | each `extern fn`, with the contract its C code is trusted to keep |
 | `overflow` | each file with `overflow off` or `overflow warn`, or `--no-check-overflow` or `--warn-overflow` on the command line (which replace the files' lines, as `--check-overflow` does) |
 | `partial` | each function with an `ensures` that is not proved to terminate: the contract holds only if it returns. The note says why: a `while` or recursion without `decreases`, a call through a function value or trait object, or a call of a function that may not return itself |
+| `todo` | each call of [`todo`](language/basics.md#ending-the-program-abort-todo-exit): code that is not written yet |
 | `dropped` | each `requires`, `ensures` or record invariant with a part that an instance of a generic dropped, because it speaks of contents not tracked there; the note names the instances |
 
 What the standard library relies on, where the program reaches it, is

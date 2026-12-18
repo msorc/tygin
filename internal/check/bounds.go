@@ -136,6 +136,10 @@ func archClean(e *diag.Error) {
 	for i, n := range e.Notes {
 		e.Notes[i] = archDisplay(n)
 	}
+	e.Goal = archDisplay(e.Goal)
+	for i, v := range e.Counterexample {
+		e.Counterexample[i] = diag.Value{Name: archDisplay(v.Name), Value: archDisplay(v.Value)}
+	}
 }
 
 // boundsText writes a type parameter's bounds as in a declaration.

@@ -308,7 +308,7 @@ func TestFormattedProgramsVerify(t *testing.T) {
 			continue
 		}
 		for _, e := range check.Check(res.Prog, solver) {
-			t.Errorf("%s (formatted): %v %v", f, e, e.Notes)
+			t.Errorf("%s (formatted): %v %v", f, e, e.AllNotes())
 		}
 	}
 	check.CheckOverflow = false

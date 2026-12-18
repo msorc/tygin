@@ -206,7 +206,7 @@ func (fs *fstate) reduceAssign(rv *redVar, s *syntax.AssignS) {
 	mark := len(fs.vars)
 	var t Ty
 	if call == nil {
-		t = fs.inferWant(s.Val, wantOf(rv.b.ty))
+		t = fs.inferTy(s.Val, rv.b.ty)
 		t = coerceWide(rv.b.ty, s.Val, t)
 	} else {
 		s.Reduce = op

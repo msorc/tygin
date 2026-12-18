@@ -442,6 +442,9 @@ See [Gradual verification](language/gradual.md).
   write fields; `try_get`/`try_set` reject arrays of linear enums. A
   trusted fn's unproved contract is not reported by `check`; `tygin
   audit` lists it.
+- **`todo`, `abort` and `exit`** take their type from the context, and
+  not every place gives one: an argument of a generic function, an operand
+  of a comparison or a `print` needs `let x: T = todo(..);` first.
 - `tygin audit` ([Tooling](tooling.md#audit)) does not count a wait
   (`recv`, input), C code or a task started by the statement `spawn
   f(x);` as a reason not to terminate, and counts every call through a

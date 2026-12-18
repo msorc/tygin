@@ -24,6 +24,7 @@ var parallelBuiltins = map[string]bool{
 	"arr_empty": true, "arr_push": true, "arr_pop": true,
 	"try_get": true, "try_set": true, "try_div": true, "black_box": true,
 	"abort":   true, // stops the program, as a failed runtime check does: std's collections call it when they cannot grow
+	"todo":    true,
 	"text_of": true, "concat": true, "append_text": true, "append_byte": true, "byte_at": true,
 	"text_eq": true, "text_cmp": true, "int_to_text": true, "parse_int": true, "parse_u64": true, "u64_to_text": true,
 	"text_to_bytes": true, "bytes_to_text": true, "bytes_to_ints": true, "ints_to_bytes": true,
@@ -51,6 +52,8 @@ func builtinEffect(name string) string {
 		return "waits"
 	case "yield_now":
 		return "lets other tasks run"
+	case "exit":
+		return "ends the program"
 	case "expect", "expect_eq":
 		return "may stop the program"
 	case "arg", "arg_count", "get_env", "process_id":

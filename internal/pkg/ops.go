@@ -193,12 +193,11 @@ func reportChanges(old, l *Lock, env Env) {
 
 var importLine = regexp.MustCompile(`(?m)^\s*import\s+"([^"]*)"`)
 
-// ProjectImports lists the package imports of the project's own .tgn
-// files (the manifest's directory tree, without hidden directories and
-// directories with a manifest of their own), by importing file.
-func ProjectImports(m *Manifest) (map[string][]string, error) {
-	out := map[string][]string{}
-	root := m.Dir()
+// ProjectFiles lists the .tgn files of the project at root in lexical
+// order: the directory tree, without hidden directories and directories
+// with a manifest of their own.
+func ProjectFiles(root string) ([]string, error) {
+	var out []string
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -214,12 +213,23 @@ func ProjectImports(m *Manifest) (map[string][]string, error) {
 			}
 			return nil
 		}
-		if !strings.HasSuffix(p, ".tgn") {
-			return nil
+		if strings.HasSuffix(p, ".tgn") {
+			out = append(out, p)
 		}
+		return nil
+	})
+	return out, err
+}
+
+// ProjectImports lists the package imports of the project's own .tgn
+// files, by importing file.
+func ProjectImports(m *Manifest) (map[string][]string, error) {
+	out := map[string][]string{}
+	files, err := ProjectFiles(m.Dir())
+	for _, p := range files {
 		src, err := os.ReadFile(p)
 		if err != nil {
-			return err
+			return out, err
 		}
 		var imps []string
 		if prog, perr := syntax.ParseFile(p, string(src)); perr == nil {
@@ -236,8 +246,7 @@ func ProjectImports(m *Manifest) (map[string][]string, error) {
 				out[p] = append(out[p], im)
 			}
 		}
-		return nil
-	})
+	}
 	return out, err
 }
 

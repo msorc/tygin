@@ -133,7 +133,7 @@ func (fs *fstate) assign(s *syntax.AssignS) {
 		}
 		t = fs.borrowVal(s.Val)
 	} else {
-		t = fs.inferWant(s.Val, wantOf(b.ty))
+		t = fs.inferTy(s.Val, b.ty)
 	}
 	if _, poisoned := b.ty.(TyErr); poisoned {
 		b.ty = fs.named(s.Name, t, mark) // its 'var' failed: this is its type now
@@ -553,7 +553,7 @@ type exitState struct {
 // rest of the path is unreachable, so it assumes false.
 func (fs *fstate) jump(pos diag.Pos, cont bool) {
 	l := fs.loop
-	if fs.dead {
+	if fs.dead != alive {
 		return
 	}
 	word := "break"
@@ -582,7 +582,7 @@ func (fs *fstate) jump(pos diag.Pos, cont bool) {
 		l.exits = append(l.exits, st)
 	}
 	fs.assume(static.Bool(false))
-	fs.dead = true
+	fs.dead = jumped
 }
 
 // loopLinear checks that an iteration leaves every linear value from
@@ -825,12 +825,12 @@ func (fs *fstate) loopStmt(cond func() static.Term, invs []syntax.Expr, decs []s
 	}
 	outer, wasDead := fs.loop, fs.dead
 	fs.loop = l
-	bt := fs.infer(body)
+	bt := fs.inferExpect(body, wantVal(TyUnit{}))
 	fs.loop = outer
 	if _, ok := bt.(TyUnit); !ok {
 		errf(body.Pos, "a loop body must produce unit, but this one produces %s", shape(bt))
 	}
-	if !fs.dead {
+	if fs.dead == alive {
 		fs.loopLinear(l, body.Pos)
 		l.end("")
 	}

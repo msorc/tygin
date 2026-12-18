@@ -272,7 +272,7 @@ func (fs *fstate) assignElemTuplePart(s *syntax.AssignFieldS, ie *syntax.IndexE,
 			Note("swap the element out with replace(%s, i, v), or change the part in place (%s[j] = v)", describe(ie.Arr), describe(s.Place)))
 	}
 	_, gone := fs.consumed[root]
-	vt := fs.inferWant(s.Val, wantOf(pt))
+	vt := fs.inferTy(s.Val, pt)
 	fs.notUsedUpBy(root, gone, describe(s.Place))
 	if hasErr(vt) {
 		return

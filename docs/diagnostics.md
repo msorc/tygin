@@ -23,6 +23,10 @@ error: precondition of 'get' may not hold
 | "the solver gave up without a counterexample" | Z3 cannot decide the goal (nonlinear arithmetic, quantifiers, a spec fn of a slice); add an `assert` or a lemma |
 | "the solver ran out of time (5s)" | the goal may hold but is too hard as stated: `assert` intermediate facts, move the hard step into a lemma, guard `forall`s by their range |
 
+`tygin check -json` gives the same as fields: `message`, `goal`,
+`counterexample`, `verdict` and the other notes
+([Tooling](tooling.md#json-output)).
+
 Goals and facts print the way you would write them: `/` and `%` as
 written (the solver sees C's truncating division spelled out), only the
 parentheses precedence needs, a join of two paths as `if c { a } else {
@@ -534,6 +538,8 @@ See [Parallel loops](language/parallel.md).
 | `an impl takes no 'pub'` / `a trait's methods take no 'pub'` | Impls and trait methods are visible with their trait and type; write `pub` before each fn of `impl T { .. }` (`pub_impl.tgn`) |
 | `'balance' is a private field of 'account'` | Fields without `pub` are used only in their record's file and `impl` blocks: call the type's functions, or mark the field `pub` (`field_private_read.tgn`) |
 | `unknown function 'f'` with `'f' is in std/vec: add import "std/vec"` | The name is a pub declaration of a std module: add the import the note gives (`unknown_std_import.tgn`). `tygin doc -search WORDS` finds names |
+| `the type of 'x' is not known: 'todo' never gives a value` | `todo`, `abort` and `exit` take their type from the context: write `let x: int = todo(..);` (`todo_type_unknown.tgn`) |
+| `exit needs a status in 0..255` | Test or bound the code first (`exit_range.tgn`) |
 | `unknown function 'f'` with `did you mean 'g'?` | A typo of a visible or std name; the note says which module to import when `g` is in std (`unknown_name_typo.tgn`, `unknown_std_typo.tgn`) |
 | `'pub import' takes no 'as'` | A re-export is unqualified; import with `as` without `pub` (`pub_import_as.tgn`) |
 
@@ -548,6 +554,8 @@ it:
 | `tygin: out of memory` | 2 | `malloc` failed |
 | `tygin: out of memory: array too large` | 2 | An array, text or buffer size does not fit in the address space (the byte count overflows); never a short buffer |
 | `tygin: aborted: <message>` | 4 | The program called `abort("<message>")` |
+| `tygin: todo at FILE:L:C: <why>` | 4 | The program reached `todo("<why>")`: this code is not written yet |
+| nothing | `0..255` | The program called `exit(code)` |
 | `tygin: expected an integer on stdin` | 1 | `read_int` met something else |
 | `tygin: recv on a channel with no senders left ...` | 3 | A plain `recv` on an uncounted channel after every sender closed |
 | `tygin: deadlock: every task is waiting on a channel` | 3 | No task can go on |

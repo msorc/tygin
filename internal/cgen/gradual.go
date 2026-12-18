@@ -40,6 +40,11 @@ static _Noreturn void tl_abort(const char *why) {
 	snprintf(msg, sizeof msg, "tygin: aborted: %s\n", why);
 	tl_check_stop(msg);
 }
+static _Noreturn void tl_todo(const char *at, const char *why) {
+	char msg[512];
+	snprintf(msg, sizeof msg, "tygin: todo at %s: %s\n", at, why);
+	tl_check_stop(msg);
+}
 static _Noreturn void tl_check_shift(const char *at, int64_t k) {
 	char msg[512];
 	snprintf(msg, sizeof msg, "tygin: runtime check failed at %s: shift amount %" PRId64 " is out of range (0..63)\n", at, k);
@@ -87,6 +92,34 @@ func (g *gen) checkSupport() string {
 		return ""
 	}
 	return checkC + checkCommon
+}
+
+// stopsProgram are the built-ins that do not return.
+var stopsProgram = map[string]bool{"abort": true, "todo": true, "exit": true}
+
+// stopCall emits abort, todo or exit. Where the checker gave it a type
+// (check/stop.go), the C expression has that type, and no value: it is
+// never reached.
+func (g *gen) stopCall(e *syntax.CallE, args []string) string {
+	var stop string
+	switch {
+	case e.Name == "exit" && g.tests:
+		g.expects = true
+		stop = fmt.Sprintf("tl_expect_exit(%s, %s)", g.at(e.Pos), args[0])
+	case e.Name == "exit":
+		stop = fmt.Sprintf("tl_stop((int)(%s), \"\")", args[0])
+	case e.Name == "todo":
+		g.checks = true
+		stop = fmt.Sprintf("tl_todo(%s, %s)", g.at(e.Pos), cstr(e.Args[0], args[0]))
+	default:
+		g.checks = true
+		stop = fmt.Sprintf("tl_abort(%s)", cstr(e.Args[0], args[0]))
+	}
+	if e.RT == nil || e.RT.Kind == syntax.RUnit {
+		return "({ " + stop + "; (tl_unit)0; })"
+	}
+	g.counter++
+	return fmt.Sprintf("({ %s; %s nv_%d; nv_%d; })", stop, g.ctype(e.RT), g.counter, g.counter)
 }
 
 // at renders a position for a runtime check message: path:line:col.

@@ -1,0 +1,15 @@
+// exit and todo end a test before it is done, so they fail it, also
+// exit(0).
+fn give_up(code: int) requires 0 <= code && code <= 255 {
+  exit(code);
+}
+
+fn later() -> int = todo("later")
+
+test fn exits_well() {
+  give_up(0);
+}
+
+test fn not_written() {
+  expect_eq(later(), 1);
+}

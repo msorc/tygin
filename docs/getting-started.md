@@ -39,12 +39,12 @@ go build -o tygin ./cmd/tygin
 
 | Command | What it does |
 |---|---|
-| `tygin check FILE.tgn` | Type-check and prove; prints how many proof obligations went to the solver |
+| `tygin check [FILE...]` | Type-check and prove the files, or without one every file of the [package](packages.md); prints how many proof obligations went to the solver ([Checking](tooling.md#checking)) |
 | `tygin emit-c FILE.tgn` | Print the generated C |
 | `tygin build FILE.tgn [-o OUT]` | Compile to a native binary |
 | `tygin run FILE.tgn [-- ARGS...]` | Build into a temporary directory and run; `ARGS` go to the program ([arguments](language/text-and-files.md#arguments-and-environment)) |
 | `tygin fmt [-check] FILE...` | Format files in place; with `-check`, list the files that would change and exit 1 ([Tooling](tooling.md#formatter)) |
-| `tygin test FILE.tgn [-run PATTERN] [-v]` | Verify, then run each `test fn` of the file in its own process; prints `ok`/`FAIL` per test and exits 1 if any failed ([Testing](tooling.md#testing)) |
+| `tygin test [FILE...] [-run PATTERN] [-v]` | Verify, then run each `test fn` of the files (or the package) in its own process; prints `ok`/`FAIL` per test and exits 1 if any failed ([Testing](tooling.md#testing)) |
 | `tygin bench FILE.tgn [-run PATTERN] [-time 1s]` | Verify, then time each `bench fn` of the file in its own process; prints name, iterations and ns/op ([Benchmarks](tooling.md#benchmarks)) |
 | `tygin audit FILE...` | Verify, then list what the program relies on beyond proofs: runtime checks, trusted code, axioms, C contracts ([Audit](tooling.md#audit)) |
 | `tygin lsp` | Run the language server on stdin/stdout ([Tooling](tooling.md#language-server)) |
@@ -70,6 +70,7 @@ after the file, as in `tygin check --no-color f.tgn` or
 | `--cflags "..."` | C compiler flags (default `-O2`, with gcc also `-fvect-cost-model=dynamic`, see [Speed](tooling.md#speed-of-the-generated-code); `-std=gnu11 -ffp-contract=off` always come first, so floats compute what the checker assumes: never add `-ffast-math`) |
 | `--ldflags "..."` | extra linker arguments after the sources, e.g. `-L/opt/lib` (C files and libraries named by `link` lines are added automatically; see [Calling C](language/ffi.md)) |
 | `-g` | Debug build: `#line` directives to the `.tgn` source and `-g -O0` ([Debugging](tooling.md#debugging)) |
+| `-json` | `check` and `test`: JSON lines on stdout, for tools ([Checking](tooling.md#json-output)) |
 | `--no-color` | Plain diagnostics |
 | `-run PATTERN` | `test` only: run the tests whose name matches this regular expression |
 | `-v` | `test` only: show the output of passing tests too |

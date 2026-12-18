@@ -475,7 +475,7 @@ func severity(e *diag.Error) int {
 
 func message(e *diag.Error) string {
 	msg := e.Msg
-	for _, n := range e.Notes {
+	for _, n := range e.AllNotes() {
 		msg += "\n" + n
 	}
 	return msg

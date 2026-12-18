@@ -444,7 +444,7 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 					}
 				}
 			}
-			tys[i] = argTy(i, borrow, false, expect{name: wantOf(p.Ty), arg: argOf(p.Ty)})
+			tys[i] = argTy(i, borrow, false, expect{name: wantOf(p.Ty), arg: argOf(p.Ty), ty: func() Ty { return p.Ty }})
 		}
 	}
 	for _, pl := range places {

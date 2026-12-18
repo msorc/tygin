@@ -735,7 +735,7 @@ func (fs *fstate) fillFields(owner string, params []*static.Var, m map[string]st
 		}
 		got := fv.pre
 		if got == nil {
-			got = fs.inferWant(fv.val, wantOf(fv.fd.Ty))
+			got = fs.inferTy(fv.val, fv.fd.Ty)
 		}
 		got = coerceWide(fv.fd.Ty, fv.val, got) // a constant int field value (u64.go)
 		pos := fv.val.Info().Pos
@@ -948,12 +948,13 @@ type branch struct {
 // path is checked assuming its condition; afterwards the facts learned
 // on it survive as 'cond ⇒ facts'. Every path must use up the same
 // linear values, except paths that end in 'break' or 'continue' (dead:
-// they were checked where they jumped).
-func (fs *fstate) branches(bs []branch, note string) []Ty {
+// they were checked where they jumped) or in an 'abort' (stop.go). It
+// also tells which paths are dead.
+func (fs *fstate) branches(bs []branch, note string) ([]Ty, []deadKind) {
 	mark := len(fs.hyps)
 	start := copyConsumed(fs.consumed)
 	startDead := fs.dead
-	dead := make([]bool, len(bs))
+	dead := make([]deadKind, len(bs))
 	muts := fs.mutables()
 	startTy := make([]Ty, len(muts))
 	endTy := make([][]Ty, len(bs))
@@ -1010,14 +1011,14 @@ func (fs *fstate) branches(bs []branch, note string) []Ty {
 	// path, so compare the whole sets, not just what each path used.)
 	live := -1
 	for i := range bs {
-		if dead[i] {
+		if dead[i] != alive {
 			continue
 		}
 		if live < 0 {
 			live = i
 		}
 		for k := range bs {
-			if i == k || dead[k] {
+			if i == k || dead[k] != alive {
 				continue
 			}
 			for _, x := range byPos(final[i]) {
@@ -1047,11 +1048,11 @@ func (fs *fstate) branches(bs []branch, note string) []Ty {
 		fs.consumed = final[live]
 	case len(bs) > 0:
 		fs.consumed = final[0]
-		fs.dead = true // every path jumped away
+		fs.dead = slices.Min(dead) // every path jumped away or stopped
 	default:
 		fs.consumed = start
 	}
-	return tys
+	return tys, dead
 }
 
 func byPos(m map[*binding]diag.Pos) []*binding {
@@ -1164,6 +1165,7 @@ func (fs *fstate) match(e *syntax.MatchE) Ty {
 	wildcard := false
 	var bs []branch
 	var conds []static.Term
+	var bodies []syntax.Expr
 	for _, arm := range e.Arms {
 		if wildcard {
 			errf(arm.Pos, "this arm can never run: the '_' arm above already matches everything")
@@ -1210,6 +1212,7 @@ func (fs *fstate) match(e *syntax.MatchE) Ty {
 			label = fmt.Sprintf("the '%s' arm", v.Name)
 		}
 		conds = append(conds, cond)
+		bodies = append(bodies, arm.Body)
 		bs = append(bs, branch{cond: cond, label: label, path: fmt.Sprintf("through %s of the match on line %d", label, arm.Pos.Line), run: func() Ty {
 			saved := fs.scope
 			if v != nil && len(arm.Binds) == len(v.Fields) {
@@ -1259,7 +1262,7 @@ func (fs *fstate) match(e *syntax.MatchE) Ty {
 				// What its cleanup writes, nothing after the '?' sees.
 				fs.wrote, fs.assigns = fs.wrote[:wrote], assigns
 			}
-			for s := fs.scope; s != saved; s = s.up {
+			for s := fs.scope; s != saved && fs.dead == alive; s = s.up {
 				if s.b.linear() {
 					if _, ok := fs.consumed[s.b]; !ok {
 						throw(fs.c.archLinear(leakErr(s.b), s.b.ty))
@@ -1279,7 +1282,7 @@ func (fs *fstate) match(e *syntax.MatchE) Ty {
 			}
 		}
 	}
-	tys := fs.branches(bs, "every arm must use up the same linear values")
+	tys, dead := fs.branches(bs, "every arm must use up the same linear values")
 	if at, gone := fs.consumed[root]; root != nil && gone && !rootGone {
 		part := "field"
 		if inElem {
@@ -1297,13 +1300,9 @@ func (fs *fstate) match(e *syntax.MatchE) Ty {
 	if e.Try != nil && e.Try.Early {
 		return tys[0] // the other arm has left the function
 	}
-	t := tys[len(tys)-1]
-	for j := len(tys) - 2; j >= 0; j-- {
-		joined := joinTy(conds[j], tys[j], t)
-		if joined == nil {
-			errf(e.Arms[j].Pos, "'match' arms have different types: %s and %s", shape(tys[j]), shape(t))
-		}
-		t = joined
+	t, bad := joinArms(conds, tys, dead, bodies)
+	if t == nil {
+		errf(e.Arms[bad].Pos, "'match' arms have different types: %s and %s", shape(tys[bad]), shape(tys[bad+1]))
 	}
 	return t
 }

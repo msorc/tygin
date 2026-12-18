@@ -423,6 +423,8 @@ So:
   (returned, as above), and must be: an `errdefer` alone leaves it
   owned when no `?` returns ("'buf' is used up by this 'errdefer' when
   a '?' returns early, but it is still owned when no '?' does").
+- `abort`, `todo` and `exit` end the process, so neither `defer` nor
+  `errdefer` runs there ([Basics](basics.md#ending-the-program-abort-todo-exit)).
 - The deferred expression must have type `unit`: a value it gives would
   be lost. `defer close_file(f);` is an error, because `close_file`
   reports a failed write with `false`. Close a file you wrote where you

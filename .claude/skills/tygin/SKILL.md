@@ -27,7 +27,13 @@ the program.
    `cannot prove:` is the exact goal, and `counterexample:` gives values
    (in your names) that break it. Fix the cause the counterexample
    shows, then check again. All independent errors are reported at once,
-   so fix them in order and re-check.
+   so fix them in order and re-check. `tygin check a.tgn b.tgn` takes
+   several files, `tygin check` the whole package (`tygin.pkg`), and
+   `-json` gives a line per diagnostic with `goal`, `counterexample` and
+   `verdict` fields.
+   For a larger program write the signatures and contracts first with
+   `todo("why")` as bodies: callers verify against the contracts, `check`
+   counts the todos left, and you fill them in one by one.
 4. `tygin run prog.tgn < input.txt` builds with `cc -O2` and runs
    (`tygin run prog.tgn -- a b` passes `a b` to `arg(i)`).
    `tygin emit-c` shows the C; `-g` (`run -g`, `build -g`)
@@ -35,7 +41,7 @@ the program.
    `tygin audit prog.tgn` lists by line what the program relies on
    beyond proofs: `runtime` checks, `trusted` fns and `assume`s,
    `axiom`s, `extern` contracts, `overflow` off or warn, `partial` (an
-   `ensures` on a fn not proved to terminate), `dropped` clauses. Run it
+   `ensures` on a fn not proved to terminate), `dropped` clauses, `todo`s. Run it
    when you are done and tell the user what is left; `-deny
    runtime,trusted` exits 1 on those kinds, `-baseline FILE` (an earlier
    `-json` output) on new entries.
@@ -45,7 +51,7 @@ the program.
    lists a module's signatures and contracts (`tygin doc std/vec vec_push`
    one of them, `tygin doc NAME` by name, `tygin doc lib/x.tgn` your own
    files). An "unknown function" error says which `std/` module to import.
-6. `tygin test prog.tgn [-run RE] [-v]` verifies the file, then runs each
+6. `tygin test [prog.tgn ...] [-run RE] [-v]` verifies the file, then runs each
    `test fn name() { ... }` in its own process (`ok name` / `FAIL name`,
    exit 1 on a failure). **Write `test fn`s for the code you write**, next
    to it, and run them. In a test, `expect_eq(got, want)` (ints, bools,

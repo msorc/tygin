@@ -1,0 +1,71 @@
+// args: 20 50
+// Specification first: signatures and contracts are written, some bodies
+// are still todo. Callers verify against the contracts, 'tygin check'
+// counts the todos and 'tygin audit' lists them. The program ends with the
+// status of exit(code); abort, todo and exit fit where any value is
+// expected, because they give none. Run with
+//   tygin run examples/spec_first.tgn -- 20 50
+
+enum plan {
+  Basic,
+  Custom(price: int),
+}
+
+// The price of a plan. Custom prices are not decided yet.
+fn price(p: plan) -> (r: int)
+  ensures 0 <= r && r <= 1000
+{
+  match p {
+    Basic => 10,
+    Custom(_) => todo("custom prices: ask sales about the limit"),
+  }
+}
+
+// The n best of the bids: an owned array of the right length, promised
+// to callers before it is written. 'bids' is still owned at the todo,
+// and that is no leak: the process ends there.
+fn best(bids: arr(int, m), n: int) -> arr(int, n)
+  requires 0 <= n && n <= m
+{
+  if n == 0 {
+    free(bids);
+    arr_new(0, 0)
+  } else {
+    todo("sort the bids")
+  }
+}
+
+// The argument i as a number: a wrong command line ends with status 2.
+fn number(i: int) -> (r: int)
+  requires i >= 0
+  ensures 0 <= r && r <= 100
+{
+  if i >= arg_count() {
+    println("usage: spec_first A B (two numbers up to 100)");
+    exit(2)
+  } else {
+    let t = arg(i);
+    let n = parse_int(t);
+    free(t);
+    match n {
+      IsInt(v) => if 0 <= v && v <= 100 { v } else { exit(2) },
+      NotInt => exit(2),
+    }
+  }
+}
+
+fn main() {
+  let a = number(1);
+  let b = number(2);
+  let sum = a + b;
+  let top = best(arr_new(3, sum), 0);
+  println(f"{a} + {b} + {price(Basic)} = {sum + price(Basic)}, {len(top)} bids");
+  if sum > 200 {
+    abort("cannot happen: number() is at most 100");
+  }
+  exit(0);  // 'top' is still owned, and that is fine too
+}
+
+test fn basic_price() {
+  expect_eq(price(Basic), 10);
+}

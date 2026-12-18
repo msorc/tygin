@@ -45,7 +45,7 @@ func overflowFlag(src []byte) bool {
 func run(t *testing.T, path string) []string {
 	var msgs []string
 	for _, e := range diags(t, path) {
-		msgs = append(msgs, e.Msg+" "+strings.Join(e.Notes, " "))
+		msgs = append(msgs, e.Msg+" "+strings.Join(e.AllNotes(), " "))
 	}
 	return msgs
 }
@@ -137,7 +137,7 @@ func TestExamplesVerifyUncached(t *testing.T) {
 	for _, path := range files {
 		t.Run(filepath.Base(path), func(t *testing.T) {
 			for _, e := range diagsWith(t, path, s) {
-				t.Errorf("%s: %s %s", path, e.Msg, strings.Join(e.Notes, " "))
+				t.Errorf("%s: %s %s", path, e.Msg, strings.Join(e.AllNotes(), " "))
 			}
 		})
 	}

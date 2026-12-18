@@ -1,0 +1,8 @@
+// expect: lemmas cannot call runtime function 'todo'
+lemma wrong(x: int)
+  ensures x < 0
+{
+  todo("a proof has no holes")
+}
+
+fn main() { }

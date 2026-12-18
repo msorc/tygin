@@ -15,7 +15,7 @@ type auditResult struct {
 
 // denied are the kinds of 'tygin audit' entries that fail a solution unless
 // its task allows them ('assume' is of kind trusted).
-var denied = []string{"trusted", "axiom", "extern", "overflow"}
+var denied = []string{"trusted", "axiom", "extern", "overflow", "todo"}
 
 // audit runs 'tygin audit' on a solution. What std relies on is not counted.
 func (g *grader) audit(dir, file string) (auditResult, error) {

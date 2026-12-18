@@ -214,6 +214,9 @@ func (g *gen) callEffects(e *syntax.CallE) *fx {
 	if e.Ctor != nil {
 		return f // builds a value
 	}
+	if stopsProgram[e.Name] && g.fnCallee(e) == nil && e.Indirect == nil {
+		return everything() // what comes after it was proved only because it never runs
+	}
 	if e.Field != nil {
 		f.add(g.effects(e.Field))
 	}

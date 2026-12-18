@@ -592,6 +592,10 @@ func (fs *fstate) tryScrut(e *syntax.MatchE, infer func() Ty) Ty {
 		if et, isEnum := st.(TyEnum); isEnum {
 			fs.tryCheck(e, et)
 		} else if !hasErr(st) {
+			if n, never := st.(TyNever); never {
+				throw(diag.Errorf(e.Try.Pos, "'?' needs a result[T, E] or option[T], and '%s' never gives a value", n.by).
+					Note("use it without the '?': '%s' fits where a value of any type is expected", n.by))
+			}
 			throw(diag.Errorf(e.Try.Pos, "'?' needs a result[T, E] or option[T], but this is %s", shape(st)).
 				Note("only a value that may be an Err (or None) can return early: use it without the '?'"))
 		}
@@ -639,6 +643,9 @@ func (fs *fstate) tryCheck(e *syntax.MatchE, et TyEnum) {
 					Note("declare the conversion '?' should apply: convert fn %s_to_%s(e: %s) -> %s = ...", ident(have), ident(need), have, need))
 			}
 		}
+	}
+	if fs.dead != alive {
+		return // after an abort: the process has ended (stop.go)
 	}
 	for s := fs.scope; s != nil; s = s.up {
 		b := s.b

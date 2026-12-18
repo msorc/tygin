@@ -1,0 +1,8 @@
+// expect: array 'a' is never freed
+// The right side of '&&' may not run, so the code after it still counts.
+fn f(c: bool) -> bool {
+  let a = arr_new(3, 0);
+  c && todo("the rest of the test")
+}
+
+fn main() { println(f(false)); }

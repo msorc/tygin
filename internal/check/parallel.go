@@ -220,12 +220,12 @@ func (fs *fstate) parallelFor(s *syntax.ForS) {
 		}
 	}
 	fs.loop = l
-	if bt := fs.infer(s.Body); !hasErr(bt) {
+	if bt := fs.inferExpect(s.Body, wantVal(TyUnit{})); !hasErr(bt) {
 		if _, ok := bt.(TyUnit); !ok {
 			errf(s.Body.Pos, "a loop body must produce unit, but this one produces %s", shape(bt))
 		}
 	}
-	if !fs.dead {
+	if fs.dead == alive {
 		fs.loopLinear(l, s.Body.Pos)
 		l.end("")
 	}

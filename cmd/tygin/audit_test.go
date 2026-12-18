@@ -337,3 +337,23 @@ func TestAuditPaths(t *testing.T) {
 		t.Errorf("got %+v", es)
 	}
 }
+
+// A todo is an entry wherever its function is, once for all instances.
+func TestAuditTodo(t *testing.T) {
+	file := auditSrc(t, `fn pick[T: Copy](a: T, b: T) -> T = todo("which")
+fn unused(a: arr(int, n)) -> int { todo("sum") }
+checked fn leave(n: int) -> int { exit(n) }
+fn main() { println(pick(1, 2)); println(pick(true, false)); println(leave(3)); }
+`)
+	var got []string
+	for _, e := range auditJSON(t, file).Entries {
+		got = append(got, fmt.Sprintf("%d:%d %s %s %s", e.Line, e.Col, e.Kind, e.Function, e.Detail))
+	}
+	want := []string{`1:37 todo pick todo("which")`, `2:36 todo unused todo("sum")`, `3:40 runtime leave exit needs a status in 0..255`}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q\nwant %q", got, want)
+	}
+	if status, _, _ := audit(t, "-deny", "todo", file); status != 1 {
+		t.Errorf("-deny todo: status %d", status)
+	}
+}

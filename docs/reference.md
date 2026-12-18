@@ -297,10 +297,12 @@ their length (`len(s)`, `s[i..j]`): `sorted(a[lo..hi])` passes `hi - lo` along.
 | `sleep_ms(ms)` | wait (`ms >= 0` proved; parks only the task) |
 | `now_ms()`, `now_ns()`, `wall_time_s()` | monotonic milliseconds and nanoseconds (`>= 0`), Unix seconds |
 | `float_bits(x)`, `float_from_bits(b)`, `f32_bits(x)`, `f32_from_bits(b)` | the bits that store a float (a `u64`) or an f32 (a `u32`), and back ([Floats](language/floats.md#the-bits-of-a-float)) |
-| `abort(msg)` | stop the program: prints `tygin: aborted: msg`, exit status 4; what follows is unreachable (the checker assumes false), so it ends a branch that cannot happen |
+| `abort(msg)` | stop the program: prints `tygin: aborted: msg`, exit status 4; what follows is unreachable (the checker assumes false, owned values are no leak); fits where a value of any type is expected, as the next two |
+| `todo(why)` | code not written yet: prints `tygin: todo at FILE:L:C: why`, exit status 4; `tygin check` counts them, `tygin audit` lists them |
+| `exit(code)` | end the program with status `code` (`0 <= code && code <= 255` proved), after writing its output |
 | `random_int(lo, hi)`, `random_float()`, `seed_random(s)` | uniform in `[lo, hi)` (`lo < hi` proved), in `[0, 1)`; fix the seed |
 
-Pages: [Basics](language/basics.md#built-ins), [Texts and files](language/text-and-files.md#arguments-and-environment), [Floats](language/floats.md#time-and-randomness).
+Pages: [Basics](language/basics.md#built-ins) ([abort, todo, exit](language/basics.md#ending-the-program-abort-todo-exit)), [Texts and files](language/text-and-files.md#arguments-and-environment), [Floats](language/floats.md#time-and-randomness).
 
 ### Texts
 
@@ -568,14 +570,14 @@ not transitive: `std/iter` uses `std/vec`, but a file that writes
 
 | Command | Does |
 |---|---|
-| `tygin check FILE.tgn` | verify (a file without `fn main` is checked as a library); `-v` prints the solver's version |
+| `tygin check [-json] [FILE...]` | verify the files, or without one the package (a file without `fn main` is checked as a library); exit 1 if any fails; `-json` prints one object per diagnostic and a summary ([Tooling](tooling.md#checking)); `-v` prints the solver's version |
 | `tygin check -stability N FILE.tgn` | prove every obligation under N solver seeds (shuffled facts, no disk cache) and list the brittle (answer varies; exit 1) and slow ones; the errors of a plain check are shown too (exit 1) ([Tooling](tooling.md#proof-stability)) |
-| `tygin audit [-deny KINDS] [-json] [-baseline FILE] FILE...` | verify, then list by source line what the files rely on beyond proofs: `runtime`, `trusted`, `axiom`, `extern`, `overflow`, `partial`, `dropped`; `-deny` exits 1 on those kinds, `-baseline` on entries that an earlier `-json` output does not have ([Tooling](tooling.md#audit)) |
+| `tygin audit [-deny KINDS] [-json] [-baseline FILE] FILE...` | verify, then list by source line what the files rely on beyond proofs: `runtime`, `trusted`, `axiom`, `extern`, `overflow`, `partial`, `dropped`, `todo`; `-deny` exits 1 on those kinds, `-baseline` on entries that an earlier `-json` output does not have ([Tooling](tooling.md#audit)) |
 | `tygin version` | tygin's revision, the solver's version and the version tested |
 | `tygin run FILE.tgn [-- ARGS]` | verify, build with `cc -O2`, run |
 | `tygin build FILE.tgn [-o OUT]` | verify and build a binary |
 | `tygin emit-c FILE.tgn` | print the generated C |
-| `tygin test FILE.tgn [-run RE] [-v] [-timeout D]` | run the `test fn`s, each in its own process |
+| `tygin test [-json] [FILE...] [-run RE] [-v] [-timeout D]` | run the `test fn`s of the files, or of the package, each in its own process |
 | `tygin bench FILE.tgn [-run RE] [-time D] [-v]` | time the `bench fn`s (ns/op), each in its own process; `make bench-check` times `tygin check` over the repository |
 | `tygin doc [MODULE] [NAME]` | std modules, or the pub declarations (signatures, contracts, doc comments) of `std/vec`, a `.tgn` file or a package path; `tygin doc NAME` finds a std declaration; `-search WORDS` searches all std; exit 1 with a suggestion on an unknown name ([Tooling](tooling.md#looking-up-the-library-tygin-doc)) |
 | `tygin fmt [-check] [--no-color] FILE...` | format in place, or list files that would change |

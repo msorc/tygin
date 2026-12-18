@@ -249,6 +249,7 @@ func isLinear(t Ty) bool {
 func (TyInt) isTy()   {}
 func (TyBool) isTy()  {}
 func (TyUnit) isTy()  {}
+func (TyNever) isTy() {}
 func (TyStr) isTy()   {}
 func (TyFloat) isTy() {}
 func (TyArr) isTy()   {}
@@ -424,6 +425,8 @@ func shape(t Ty) string {
 		return t.shape()
 	case TyFn:
 		return t.shape
+	case TyNever:
+		return "'" + t.by + "', whose type is not known here"
 	case TyTup:
 		parts := make([]string, len(t.Elems))
 		for i, x := range t.Elems {
