@@ -351,7 +351,7 @@ func (c *checker) dynLayout(name string, pos diag.Pos) []dynEntry {
 	for _, t := range c.dynTraits(tr) {
 		for _, m := range c.traits[t].decl.Methods {
 			sig := c.instantiate(c.generics[m.Name], []syntax.TypeExpr{self}, pos, nil)
-			if sig.ReqDropped { // objectSafe (selfRequires) rules this out
+			if len(sig.ReqDropped) > 0 { // objectSafe (selfRequires) rules this out
 				errf(pos, "'dyn %s' cannot check the 'requires' of '%s' through its table", tr, bareMethod(m.Name))
 			}
 			e := dynEntry{trait: t, method: m.Name, m: syntax.DynMethod{Name: m.Name, Ret: rtOf(sig.RetTy), Consume: !sig.Params[0].Borrow}}

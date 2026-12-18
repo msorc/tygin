@@ -563,6 +563,7 @@ not transitive: `std/iter` uses `std/vec`, but a file that writes
 |---|---|
 | `tygin check FILE.tgn` | verify (a file without `fn main` is checked as a library); `-v` prints the solver's version |
 | `tygin check -stability N FILE.tgn` | prove every obligation under N solver seeds (shuffled facts, no disk cache) and list the brittle (answer varies; exit 1) and slow ones ([Tooling](tooling.md#proof-stability)) |
+| `tygin audit [-deny KINDS] [-json] [-baseline FILE] FILE...` | verify, then list by source line what the files rely on beyond proofs: `runtime`, `trusted`, `axiom`, `extern`, `overflow`, `partial`, `dropped`; `-deny` exits 1 on those kinds, `-baseline` on entries that an earlier `-json` output does not have ([Tooling](tooling.md#audit)) |
 | `tygin version` | tygin's revision, the solver's version and the version tested |
 | `tygin run FILE.tgn [-- ARGS]` | verify, build with `cc -O2`, run |
 | `tygin build FILE.tgn [-o OUT]` | verify and build a binary |

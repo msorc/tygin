@@ -694,7 +694,7 @@ func (fs *fstate) call(e *syntax.CallE) Ty {
 		if indirect != nil && len(callee.Ens) == 0 && (v.S == static.SInt || v.S == static.SBool) {
 			fs.explain(nv, fmt.Sprintf("'%s' (called on line %d) is a function value of type %s, which promises nothing about its result; "+
 				"give the type an 'ensures' (like 'fn(x: int) -> (r: int) ensures r >= x') to know more", e.Name, e.Pos.Line, tyString(indirectTy)))
-		} else if len(callee.Ens) == 0 && callee.Dropped && (v.S == static.SInt || v.S == static.SBool) {
+		} else if len(callee.Ens) == 0 && len(callee.Dropped) > 0 && (v.S == static.SInt || v.S == static.SBool) {
 			fs.explain(nv, fmt.Sprintf("the 'ensures' of '%s' (called on line %d) speak about array contents that are not tracked at this instance "+
 				"(only int, bool, float and simple-enum arrays have contents), so they were dropped and the caller knows nothing of its result", callee.Decl.Name, e.Pos.Line))
 		} else if len(callee.Ens) == 0 && (v.S == static.SInt || v.S == static.SBool) {

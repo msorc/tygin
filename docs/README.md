@@ -94,7 +94,7 @@ reference.
 
 | Page | What it covers |
 |---|---|
-| [Tooling](tooling.md) | `import` and multi-file programs, `tygin fmt`, `tygin test` (`test fn`, `expect`), `tygin bench` (`bench fn`, `black_box`), the language server (`tygin lsp`) and editor setup, debugging with `-g`, proof stability (`-stability`) |
+| [Tooling](tooling.md) | `import` and multi-file programs, `tygin fmt`, `tygin test` (`test fn`, `expect`), `tygin bench` (`bench fn`, `black_box`), the language server (`tygin lsp`) and editor setup, debugging with `-g`, what a program relies on beyond proofs (`tygin audit`), proof stability (`-stability`) |
 | [Packages](packages.md) | Versioned packages from git repositories: the manifest `tygin.pkg`, the lock file `tygin.lock` (commits and content hashes), `import "github.com/you/lib/file"`, minimal version selection, `replace`, the module cache, `tygin pkg init/get/tidy/verify` |
 | [Diagnostics](diagnostics.md) | Reading errors and counterexamples; representative messages of every feature with their fixes; runtime messages and exit statuses |
 | [Limitations](limitations.md) | What Tygin does not do yet, by area, with the ways around it |

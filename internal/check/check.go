@@ -453,6 +453,9 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 	c.hashOperators(prog, declared, guard) // hashagree.go
 	if hard, _ := diag.Split(errs); len(hard) == 0 {
 		errs = append(errs, c.parallelEffects(prog)...) // effects.go
+		if info != nil && info.audit != nil {
+			info.audit(c, declared) // audit.go
+		}
 	}
 	// Instances of generic types become ordinary declarations too (the
 	// C generator orders them by dependency).

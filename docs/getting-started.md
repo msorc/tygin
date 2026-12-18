@@ -23,6 +23,7 @@ go build -o tygin ./cmd/tygin
 | `tygin fmt [-check] FILE...` | Format files in place; with `-check`, list the files that would change and exit 1 ([Tooling](tooling.md#formatter)) |
 | `tygin test FILE.tgn [-run PATTERN] [-v]` | Verify, then run each `test fn` of the file in its own process; prints `ok`/`FAIL` per test and exits 1 if any failed ([Testing](tooling.md#testing)) |
 | `tygin bench FILE.tgn [-run PATTERN] [-time 1s]` | Verify, then time each `bench fn` of the file in its own process; prints name, iterations and ns/op ([Benchmarks](tooling.md#benchmarks)) |
+| `tygin audit FILE...` | Verify, then list what the program relies on beyond proofs: runtime checks, trusted code, axioms, C contracts ([Audit](tooling.md#audit)) |
 | `tygin lsp` | Run the language server on stdin/stdout ([Tooling](tooling.md#language-server)) |
 | `tygin pkg init\|get\|tidy\|verify` | Versioned packages: the manifest `tygin.pkg`, fetching tagged versions into the module cache, the lock file `tygin.lock` ([Packages](packages.md)) |
 

@@ -2268,7 +2268,7 @@ fn main() {
   every plain `fn` of that file checked (`trusted fn` stays trusted;
   lemmas, spec fns, extern and convert fns unaffected); per file, like
   `overflow`. Prototype that way, then add `requires`/invariants until
-  `tygin emit-c FILE | grep tl_check_` is empty, then delete the line.
+  `tygin audit FILE` lists no `runtime` entries, then delete the line.
 - `checked`/`trusted` go before `fn` only (also in `impl`), not on
   lemmas, axioms, spec fns or extern fns, and not both.
 - `try_set` needs an array variable or a `&` param (not a field);

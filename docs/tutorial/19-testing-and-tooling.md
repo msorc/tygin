@@ -241,8 +241,8 @@ static int64_t tf_get(tl_arr_int v_a_1, int64_t v_i_2) {
 ```
 
 No bounds check, no trace of the `requires`. In a checked fn, the
-unproved operations show up as `tl_check_` calls ([chapter
-17](17-gradual-verification.md)).
+unproved operations show up as `tl_check_` calls, which `tygin audit`
+lists by source line ([chapter 17](17-gradual-verification.md)).
 
 ## Debugging with `-g`
 

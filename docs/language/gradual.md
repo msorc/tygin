@@ -14,7 +14,7 @@ Gradual verification gives such code a way in without giving up safety:
 
 Verification is then something you add step by step: write a `checked
 fn` (or start the file with a `checked` line), see where runtime checks
-remain (`tygin emit-c` shows them as `tl_check_*` calls), and add
+remain ([`tygin audit`](../tooling.md#audit) lists them), and add
 invariants and `requires` until none do; then drop `checked`
 ([Prototype first](#prototype-first) walks through it). Complete
 examples are [examples/checked.tgn](../../examples/checked.tgn) and
@@ -321,30 +321,31 @@ the checker cannot prove is tested at run time; nothing is unsafe.
    }
    ```
 
-2. **See the checks.** `tygin emit-c` lists each one with its position:
+2. **See the checks.** `tygin audit` lists each one with its position:
 
-   ```sh
-   $ tygin emit-c prototype.tgn | grep -o 'tl_check_[a-z]*("[^"]*", "[^"]*"' | sort -u
-   tl_check_overflow("prototype.tgn:16:13", "this '*' overflows int64"
-   tl_check_overflow("prototype.tgn:17:13", "this '+' overflows int64"
-   tl_check_overflow("prototype.tgn:38:10", "this '*' overflows int64"
-   tl_check_requires("prototype.tgn:14:19", "the array length is negative"
-   tl_check_requires("prototype.tgn:38:5", "precondition of 'bar' does not hold: 0 <= width"
-   tl_check_requires("prototype.tgn:38:5", "precondition of 'bar' does not hold: width <= 60"
+   ```text
+   $ tygin audit prototype.tgn
+   prototype.tgn:14:19: runtime: histogram: the array length is negative
+   prototype.tgn:16:13: runtime: histogram: overflow of s * buckets
+   prototype.tgn:17:7: runtime: histogram: bounds of h[b]
+   prototype.tgn:17:13: runtime: histogram: overflow of h[b] + 1
+   prototype.tgn:38:5: runtime: show: precondition of 'bar': 0 <= width
+   prototype.tgn:38:5: runtime: show: precondition of 'bar': width <= 60
+   prototype.tgn:38:10: runtime: show: overflow of h[i] * 10
+   7 entries: 7 runtime
    ```
 
-   (and `tl_check_index("prototype.tgn:17:7", ...)` for `h[b]`). Each
-   is a question the code does not answer yet: can `buckets` be
+   Each is a question the code does not answer yet: can `buckets` be
    negative? Are the scores in `0..99`? Can a count reach `2^63`?
 
 3. **Answer them in the contract.** `requires 1 <= buckets && buckets <=
    100`, `requires forall k :: 0 <= k && k < n ==> 0 <= scores[k] &&
    scores[k] <= 99`, `requires n <= 1000000` and an invariant on the
    counts (`h[b] <= i`), or `if` tests at the edge of the program where
-   the input comes in. Each one removes checks; `tygin emit-c` shows
+   the input comes in. Each one removes checks; `tygin audit` shows
    which remain.
 
-4. **Drop `checked`.** When a function has no `tl_check_` calls left,
+4. **Drop `checked`.** When a function has no `runtime` entries left,
    the proofs are complete: delete the `checked` line (or write
    `checked fn` only on the functions still in progress). From then on
    a change that breaks a proof is a compile error again.
@@ -470,4 +471,5 @@ have caught it: the program may then read out of bounds.
 - `try_set` writes array variables and `&` parameters, not fields.
 - `try_get`/`try_set` do not work on arrays of linear enums.
 - A trusted fn's skipped contract proofs are not reported as warnings;
-  search for `trusted fn` and `assume`.
+  `tygin audit` lists every `trusted fn` and `assume`, and `tygin audit
+  -deny trusted` fails if there are any.

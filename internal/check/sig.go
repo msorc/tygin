@@ -896,14 +896,12 @@ func (c *checker) elabSigPartial(d *syntax.FnDecl, index int) *Sig {
 	inst := d.InstPos != (diag.Pos{})
 	for _, r := range d.Requires {
 		if !s.clause(func() {
-			if keepTracked(inst, r, func(r syntax.Expr) {
+			s.ReqDropped = append(s.ReqDropped, keepTracked(inst, r, func(r syntax.Expr) {
 				t := conv(r, look, nil)
 				wantSort(r, t, static.SBool)
 				s.Hyps = append(s.Hyps, t)
 				s.Slices = append(s.Slices, sliceGoals(r, look)...)
-			}) {
-				s.ReqDropped = true
-			}
+			})...)
 		}) {
 			s.poisonClause(r)
 		}
@@ -1010,7 +1008,7 @@ func (c *checker) elabSigPartial(d *syntax.FnDecl, index int) *Sig {
 	}
 	for _, e := range d.Ensures {
 		if !s.clause(func() {
-			if keepTracked(inst, e, func(e syntax.Expr) {
+			s.Dropped = append(s.Dropped, keepTracked(inst, e, func(e syntax.Expr) {
 				t := conv(e, look, nil)
 				wantSort(e, t, static.SBool)
 				s.Ens = append(s.Ens, t)
@@ -1019,9 +1017,7 @@ func (c *checker) elabSigPartial(d *syntax.FnDecl, index int) *Sig {
 					g.ens = true
 					s.Slices = append(s.Slices, g)
 				}
-			}) {
-				s.Dropped = true
-			}
+			})...)
 		}) {
 			s.Partial.ens = true
 			if n := len(s.Partial.errs); n > 0 && !s.Partial.types && s.Partial.errs[n-1].Msg == "unknown name 'result' in static expression" {

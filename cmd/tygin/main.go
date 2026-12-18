@@ -33,6 +33,8 @@ usage:
                                    own process; exit 1 if any fails
   tygin bench  FILE.tgn [-run PATTERN] [-time 1s] [-v]  time the file's 'bench fn's (ns/op),
                                    each in its own process
+  tygin audit  [-deny KINDS] [-json] [-baseline FILE] FILE...  list by source line what
+                                   the files rely on beyond proofs
   tygin fmt    [-check] FILE...    format files in place (-check: list files
                                    that would change and exit 1)
   tygin doc    [MODULE] [NAME]     std and package APIs: signatures, contracts, docs
@@ -70,6 +72,8 @@ func main() {
 		switch os.Args[1] {
 		case "fmt":
 			os.Exit(runFmt(os.Args[2:]))
+		case "audit":
+			os.Exit(runAudit(os.Args[2:], os.Stdout, os.Stderr)) // audit.go
 		case "pkg":
 			os.Exit(runPkg(os.Args[2:]))
 		case "doc":
@@ -172,13 +176,7 @@ func main() {
 	errs, warns := check.CheckWarn(prog, solver)
 	if (cmd == "check" || cmd == "test" || cmd == "bench") && !hasMain(res.Root) {
 		// A library file: check its declarations, there is nothing to run.
-		var keep []*diag.Error
-		for _, e := range errs {
-			if !strings.Contains(e.Msg, "program has no 'fn main()'") {
-				keep = append(keep, e)
-			}
-		}
-		errs = keep
+		errs = withoutMainError(errs) // audit.go
 	}
 	printWarnings(os.Stderr, res, warns, color)
 	if len(errs) > 0 {

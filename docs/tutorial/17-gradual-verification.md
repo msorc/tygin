@@ -194,15 +194,17 @@ fn main() {
 73
 ```
 
-`tygin emit-c` shows where the checks went; each is a call to a
-`tl_check_` function with the source position:
+`tygin audit` lists where the checks went (and that the file turns
+overflow checks off):
 
-```sh
-$ tygin emit-c scores.tgn | grep -o 'tl_check_[a-z]*("[^"]*"'
-tl_check_index("scores.tgn:5:20"
-tl_check_index("scores.tgn:6:13"
-tl_check_index("scores.tgn:15:20"
-tl_check_div("scores.tgn:18:7"
+```text
+$ tygin audit scores.tgn
+scores.tgn:1:1: overflow: overflow off
+scores.tgn:6:20: runtime: histogram: bounds of scores[i]
+scores.tgn:7:13: runtime: histogram: bounds of buckets[b]
+scores.tgn:16:20: runtime: average: bounds of scores[i]
+scores.tgn:19:7: runtime: average: divisor n
+5 entries: 4 runtime, 1 overflow
 ```
 
 Exactly the four failures from before. The program is memory-safe:
@@ -210,13 +212,12 @@ change `scores[1]` to `150` and it stops cleanly instead of writing past
 `buckets`:
 
 ```text
-tygin: runtime check failed at scores.tgn:6:13: index 15 is out of bounds for length 11
+tygin: runtime check failed at scores.tgn:7:13: index 15 is out of bounds for length 11
 ```
 
 with **exit status 4** (output printed so far is flushed first). The
 example has `overflow off`, so its sums are not checked; without that
-line each `+` the checker cannot bound would get a test too
-(`tl_check_overflow`). Everything that is not an operation's own
+line each `+` the checker cannot bound would get a test too. Everything that is not an operation's own
 precondition is still proved in a checked fn and is an error if it
 fails: its own `ensures`, written invariants, the parts of a callee's
 `requires` that do not exist at run time (array contents, quantifiers),
@@ -225,11 +226,11 @@ termination with `decreases`, linearity.
 ### Step 2: let loops carry their bounds
 
 Replace the `while` loops with `for i in 0..n`. A `for` loop knows `0 <=
-i < n` in its body, so two checks disappear; emit-c now lists only:
+i < n` in its body, so two checks disappear; the audit now lists only:
 
 ```text
-tl_check_index("scores.tgn:5:13"
-tl_check_div("scores.tgn:14:7"
+scores.tgn:6:13: runtime: histogram: bounds of buckets[b]
+scores.tgn:15:7: runtime: average: divisor n
 ```
 
 ### Step 3: say what the inputs must be
@@ -299,7 +300,7 @@ fn main() {
 }
 ```
 
-With `requires` in place, emit-c shows no `tl_check_` calls in the two
+With `requires` in place, the audit shows no `runtime` entries in the two
 functions, so `checked` is dropped: they are now ordinary, fully
 verified functions. The bucket array's length became part of the type
 (`&arr(int, 11)`), and a caller that passes the wrong size, or
@@ -307,7 +308,7 @@ unvalidated scores, is rejected at compile time instead of stopping at
 run time.
 
 That is the whole method: **checked first, then invariants and
-`requires` until emit-c shows no checks, then drop `checked`.** Each
+`requires` until `tygin audit` shows no checks, then drop `checked`.** Each
 step is a working program.
 
 ## `trusted fn`: a contract you vouch for
@@ -427,8 +428,8 @@ With `trusted` gone, the program has no unproved facts left.
    input is expected and has a sensible answer.
 2. Test it ([chapter 19](19-testing-and-tooling.md)): runtime checks
    that fire in tests show where your assumptions are wrong.
-3. Use `for` loops and add invariants; `tygin emit-c | grep tl_check_`
-   tracks progress.
+3. Use `for` loops and add invariants; `tygin audit` tracks
+   progress.
 4. Move validation to the edges (`fn valid(...) -> (ok: bool) ensures ok
    ==> P`), and add `requires P` inside.
 5. Drop `checked` once a function has no checks left.
@@ -488,7 +489,7 @@ example is wrong to use it: a plain `fn` would have proved the
 
 1. Write `safe_mean(a: &arr(int, n)) -> maybe[int]` with `try_div`, so
    an empty array gives `Nothing`.
-2. This checked fn still has runtime checks. Find them with emit-c, then
+2. This checked fn still has runtime checks. Find them with `tygin audit`, then
    make a verified `fn` with a `requires` instead:
 
    ```
@@ -510,7 +511,7 @@ example is wrong to use it: a plain `fn` would have proved the
 <details><summary>Solution</summary>
 
 `for i in 1..k` gives `1 <= i < k`, but nothing relates `k` to `n`, and
-`a[0]` needs `n > 0`: emit-c shows checks for `a[0]` and `a[i]`, and
+`a[0]` needs `n > 0`: the audit shows checks for `a[0]` and `a[i]`, and
 `requires 0 < k && k <= n` removes both. For exercise 3, just remove
 `trusted`: the solver proves the contract on its own. Always try that
 first.

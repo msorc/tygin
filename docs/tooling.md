@@ -685,6 +685,71 @@ the command line are timed alone (`tests/bench_check.sh examples/sorted.tgn`).
 Compare the numbers before and after a change to the checker, the solver
 options or the library; times vary with the machine, so look at ratios.
 
+## Audit
+
+`tygin check` says that a program verifies. `tygin audit FILE...` says
+what that rests on besides proofs, one line for each thing, at the place
+in the source where it is:
+
+```text
+$ tygin audit examples/checked.tgn
+examples/checked.tgn:30:15: runtime: sum_first: bounds of a[i]
+examples/checked.tgn:46:7: runtime: mean: divisor n
+...
+examples/checked.tgn:121:1: trusted: trusted fn at(a: &arr(int, n), i: int) -> int
+examples/checked.tgn:122:3: trusted: at: assume 0 <= i && i < n
+13 entries: 10 runtime, 3 trusted
+```
+
+| Kind | What is listed |
+|---|---|
+| `runtime` | each runtime check left in a `checked` or `trusted` fn, where its failure would be reported ([Gradual verification](language/gradual.md)); the `try_` built-ins are not listed: the program handles their answer |
+| `trusted` | each `trusted fn` and each `assume` |
+| `axiom` | each `axiom` that a function or lemma uses |
+| `extern` | each `extern fn`, with the contract its C code is trusted to keep |
+| `overflow` | each file with `overflow off` or `overflow warn`, or `--no-check-overflow` or `--warn-overflow` on the command line (which replace the files' lines, as `--check-overflow` does) |
+| `partial` | each function with an `ensures` that is not proved to terminate: the contract holds only if it returns. The note says why: a `while` or recursion without `decreases`, a call through a function value or trait object, or a call of a function that may not return itself |
+| `dropped` | each `requires`, `ensures` or record invariant with a part that an instance of a generic dropped, because it speaks of contents not tracked there; the note names the instances |
+
+What the standard library relies on, where the program reaches it, is
+one line of counts (`std: 6 axiom, 31 dropped`), so it does not hide your
+own entries. The instances of a generic, the copies of a trait's default
+method and of a `defer`red call are one entry each. Files may be libraries
+without `fn main`; a file that does not verify has no audit: its errors
+are printed and the exit status is 1. Wrong usage is status 2.
+
+- `-deny KINDS` (comma-separated) exits 1 if there is an entry of one of
+  the kinds, for hooks and CI: `tygin audit -deny runtime,trusted f.tgn`.
+  What std relies on is never denied.
+- `-json` prints `{"version": 1, "entries": [...], "std": {...}}`. An
+  entry has `kind`, `file`, `line`, `col`, `function`, `detail` and
+  perhaps a `note`.
+- `-baseline FILE` accepts what a program relies on today and fails on
+  what is added. The baseline is the output of `-json`:
+
+  ```sh
+  tygin audit -json src/main.tgn > audit.json       # write it, commit it
+  tygin audit -baseline audit.json src/main.tgn     # exit 1 if anything is new
+  ```
+
+  Only the new entries are printed. An entry is the same if its file,
+  function, kind and detail are, so moving code does not matter, and
+  they are counted: a second `a[i]` without a proof in a function that
+  had one is new. With `-deny` too, only new entries of those kinds
+  fail. With `-json`, all entries are printed, the new ones with `"new":
+  true`, so that output is the next baseline (write it to another file
+  first: the shell empties the one it redirects to). File names are
+  relative to the working directory, so run it from the same one.
+
+The audit cannot see everything. Waiting (`recv`, reading input) and C
+code are not counted as a reason not to terminate, and neither is a
+task started by the statement `spawn f(x);`. A generic function without
+bounds that the program never uses is not checked, so nothing is said
+of its body; one with bounds that is not used is audited as it was
+checked, for any type that has them. That a contract says what you meant
+is yours to judge, and so are the compiler and the solver (DESIGN.md,
+"Principles").
+
 ## Proof stability
 
 A proof that goes through only by the luck of the solver's search may

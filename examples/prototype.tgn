@@ -2,9 +2,9 @@
 // of this file a checked fn: what the checker cannot prove (indices,
 // divisors, overflow, slice bounds, the plain 'requires' of callees)
 // becomes a runtime check that stops the program with status 4, and
-// what it proves costs nothing. 'tygin emit-c' shows the remaining
-// checks as tl_check_* calls; add invariants and 'requires' until there
-// are none, then delete the 'checked' line (docs/language/gradual.md).
+// what it proves costs nothing. 'tygin audit' lists the checks that
+// remain; add invariants and 'requires' until there are none, then
+// delete the 'checked' line (docs/language/gradual.md).
 checked
 
 // Counts the scores 0..99 into 'buckets' buckets. Nothing here is

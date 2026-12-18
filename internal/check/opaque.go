@@ -41,15 +41,15 @@ func conjuncts(e syntax.Expr) []syntax.Expr {
 // keepTracked runs f on the clause e. In an instance of a generic
 // (drop), it runs f on each conjunct of e and skips those whose
 // conversion fails only because they name something untracked there.
-// It reports whether anything was dropped.
-func keepTracked(drop bool, e syntax.Expr, f func(syntax.Expr)) (dropped bool) {
+// It returns the dropped conjuncts.
+func keepTracked(drop bool, e syntax.Expr, f func(syntax.Expr)) (dropped []syntax.Expr) {
 	if !drop {
 		f(e)
-		return false
+		return nil
 	}
 	for _, c := range conjuncts(e) {
 		if !tryTracked(c, f) {
-			dropped = true
+			dropped = append(dropped, c)
 		}
 	}
 	return dropped

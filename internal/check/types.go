@@ -570,8 +570,9 @@ type RecDef struct {
 	slotBusy bool
 	look     lookupFn // for the invariant, which is elaborated after spec fns
 	// instance: an instance of a generic record, whose invariant drops
-	// conjuncts about contents it does not track (opaque.go).
-	instance bool
+	// conjuncts about contents it does not track (opaque.go): InvDropped.
+	instance   bool
+	InvDropped []syntax.Expr
 }
 
 // FieldDef is a record field or a variant's payload field. Ty is a
@@ -737,11 +738,11 @@ type Sig struct {
 	// last len(EnsPos) clauses of Ens (in an instance of a generic some
 	// conjuncts may be dropped, opaque.go).
 	EnsPos []diag.Pos
-	// Dropped: some 'ensures' conjunct of this instance was dropped.
-	Dropped bool
-	// ReqDropped: some 'requires' conjunct of this instance was dropped
-	// (callers do not prove it; a dyn call must never meet one, dyn.go).
-	ReqDropped bool
+	// Dropped are the 'ensures' conjuncts dropped in this instance.
+	Dropped []syntax.Expr
+	// ReqDropped are the 'requires' conjuncts dropped in this instance
+	// (callers do not prove them; a dyn call must never meet one, dyn.go).
+	ReqDropped []syntax.Expr
 	// Slices are the bounds obligations of the slices a[i..j] in the
 	// 'requires' and 'ensures', proved at the start of the body
 	// (sigSlices, spec.go).

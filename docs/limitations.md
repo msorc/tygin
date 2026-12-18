@@ -430,7 +430,16 @@ See [Gradual verification](language/gradual.md).
   check names the part and the values of the parameters it mentions
   (ints, bools, `u64`, `i128`, lengths), not of fields or enums. `try_set` does not
   write fields; `try_get`/`try_set` reject arrays of linear enums. A
-  trusted fn's unproved contract is not reported.
+  trusted fn's unproved contract is not reported by `check`; `tygin
+  audit` lists it.
+- `tygin audit` ([Tooling](tooling.md#audit)) does not count a wait
+  (`recv`, input), C code or a task started by the statement `spawn
+  f(x);` as a reason not to terminate, and counts every call through a
+  function value or a trait object as one. A generic function without
+  bounds that nothing uses is not checked, so it has no entries. Loop
+  invariants and `assert`s dropped in an instance are not listed, only
+  contracts and record invariants. A baseline compares the text of an
+  entry, so renaming a variable in it makes it new.
 
 ## Standard library
 

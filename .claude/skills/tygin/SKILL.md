@@ -32,6 +32,13 @@ the program.
    (`tygin run prog.tgn -- a b` passes `a b` to `arg(i)`).
    `tygin emit-c` shows the C; `-g` (`run -g`, `build -g`)
    builds for gdb/lldb with breakpoints on `.tgn` lines.
+   `tygin audit prog.tgn` lists by line what the program relies on
+   beyond proofs: `runtime` checks, `trusted` fns and `assume`s,
+   `axiom`s, `extern` contracts, `overflow` off or warn, `partial` (an
+   `ensures` on a fn not proved to terminate), `dropped` clauses. Run it
+   when you are done and tell the user what is left; `-deny
+   runtime,trusted` exits 1 on those kinds, `-baseline FILE` (an earlier
+   `-json` output) on new entries.
 5. `tygin fmt prog.tgn` formats in place (`fmt -check` lists files
    that would change). Keep code fmt-clean. **Look APIs up, do not guess
    them**: `tygin doc -search WORDS` finds std names, `tygin doc std/vec`
@@ -370,8 +377,8 @@ prototype, input whose shape is not worth proving), keep it safe with:
   sure of (often nonlinear arithmetic), keep it small, and say so to the
   user: a wrong `ensures` breaks safety elsewhere.
 
-Then add invariants and `requires` until `tygin emit-c` shows no
-`tl_check_` calls in the function, and drop `checked` (the fn's word or
+Then add invariants and `requires` until `tygin audit prog.tgn` lists no
+`runtime` entries in the function, and drop `checked` (the fn's word or
 the file's line). See
 [references/syntax.md](references/syntax.md#gradual-verification).
 

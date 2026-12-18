@@ -2820,7 +2820,8 @@ node is marked (`CallE.RTConv`, `Node.RTFit`) and tested in C, and the
 range is assumed after. A failed `requires` check names the argument
 values it reads, by the names the term carries (`CheckTerm.Label`).
 The one other escape is `assume e;`, allowed only in a trusted fn, so
-every unproved fact sits in a function whose signature says so. See
+every unproved fact sits in a function whose signature says so.
+`tygin audit` lists them all (Tooling, below). See
 [docs/language/gradual.md](docs/language/gradual.md).
 
 ## Code generation
@@ -2883,6 +2884,23 @@ braces and statement ends), not from checker results, so they work
 while a program has errors; a rename is offered only after the server
 reloads the program with the edits and finds every name still meaning
 what it meant.
+
+`tygin audit` lists what a verified program relies on beyond proofs. It
+reads what the check leaves behind (the marks for runtime checks on the
+AST, the clauses dropped in each instance on its `Sig` or `RecDef`)
+rather than looking for keywords, so its `runtime` entries are exactly
+the tests cgen emits. Termination is computed for the report alone: a
+function without `decreases` is legal, but its `ensures` is then a
+partial contract, and that passes to its callers. A call through a
+function value counts as one that may not return, since function types
+do not say. Entries are merged by source position, where all instances
+of a generic meet. A baseline compares file, function, kind and a detail
+in source words, and counts repeats; line numbers would make it fail on
+every edit, and a set would let a second unproved `a[i]` hide behind the
+first. std is a line of counts, and never denied: its authors' trust is
+not something a user can act on. There is no percentage of verified
+functions: it would reward trivial ones and says nothing about how
+strong the contracts are.
 
 Tests are ordinary verified code: a `test fn` is checked like any
 function (so a test cannot pass by reading out of bounds), and
