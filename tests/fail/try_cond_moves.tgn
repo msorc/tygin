@@ -1,0 +1,17 @@
+// expect: a loop condition runs many times, so it cannot use up a linear value
+fn g(t: text) -> option[int] {
+  free(t);
+  Some(1)
+}
+fn f(x: int) -> option[int] {
+  let t = text_of("owned");
+  while g(t)? > x {
+  }
+  Some(x)
+}
+fn main() {
+  match f(3) {
+    Some(v) => println(v),
+    None => println("none"),
+  }
+}

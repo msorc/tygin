@@ -1,0 +1,14 @@
+// expect: '?' cannot be used here: only code that runs as a part of a statement
+fn ms(x: int) -> option[int] = if x > 0 { Some(x) } else { None }
+fn f(x: int) -> option[int] {
+  select {
+    after(ms(x)?) => println("late"),
+  }
+  Some(x)
+}
+fn main() {
+  match f(3) {
+    Some(v) => println(v),
+    None => println("none"),
+  }
+}

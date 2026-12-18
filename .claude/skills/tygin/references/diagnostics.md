@@ -291,7 +291,7 @@ error: array index may be out of bounds
 | `'f' is declared in both A and B` | Two imports export `f` | Import one with `as`, write `m.f` |
 | `'f' is also declared in X, which this file imports` | A local declaration shadows an imported one | Rename it, or import X with `as` |
 | `the pub fn 'f' names the private type 't'` | A pub signature needs pub types | Mark `t` `pub`, or make `f` private |
-| `'?' cannot be used in a loop's condition, invariant or measure` / `'?' cannot be used here: ...` / `... in an 'assert'` / `... in a lemma` | `?` works in statements, tail branches, loop bodies and branches of statement `if`/`match`, not where a value is still needed | `let v = e?;` before the loop or expression |
+| `'?' cannot be used in a loop's invariant or measure` / `'?' cannot be used here: ...` / `... in an 'assert'` / `... in a lemma` | `?` works in code that runs (also branches, `&&`/`\|\|`, loop conditions), not in erased code | `let v = e?;` before the loop or expression, and state the fact about `v` |
 | `the step of a 'for' loop must be positive, and this one may not be` | `step k` needs `k > 0` proved | `requires k > 0`, or `rev` to count down |
 | `'for x in ...' walks a list, but T is not shaped like one` | `for x in l` needs one variant without fields and one with exactly two (element, rest of type `T`) | walk other enums (trees) with a `var` and `match` |
 | `'x' points into 'l', which a 'for' loop borrows only while it runs` | a borrowing `var` from outside the loop was set to an element of an owned list | declare that `var` inside the loop, or take `l` as a `&` parameter |

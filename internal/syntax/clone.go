@@ -389,7 +389,7 @@ func (c *cloner) expr(e Expr) Expr {
 	case *SliceE:
 		return &SliceE{Node: node(e.Node), Arr: c.expr(e.Arr), Lo: c.expr(e.Lo), Hi: c.expr(e.Hi)}
 	case *IfE:
-		return &IfE{Node: node(e.Node), Cond: c.expr(e.Cond), Then: c.expr(e.Then), Else: c.expr(e.Else)}
+		return &IfE{Node: node(e.Node), Cond: c.expr(e.Cond), Then: c.expr(e.Then), Else: c.expr(e.Else), Op: e.Op}
 	case *RecE:
 		r := &RecE{Node: node(e.Node), Type: e.Type, StaticArgs: c.sargs(e.StaticArgs)}
 		for _, f := range e.Fields {

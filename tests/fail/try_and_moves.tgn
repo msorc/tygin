@@ -1,0 +1,16 @@
+// expect: 't' is used up in the right side of '&&' but not in the case where that does not run
+fn g(t: text) -> option[bool] {
+  free(t);
+  Some(true)
+}
+fn f(x: int) -> option[int] {
+  let t = text_of("owned");
+  let b = x > 1 && g(t)?;
+  Some(if b { 1 } else { 2 })
+}
+fn main() {
+  match f(1) {
+    Some(v) => println(v),
+    None => println("none"),
+  }
+}

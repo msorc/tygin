@@ -1223,12 +1223,25 @@ Proofs, linearity and C are then those of a hand-written `match`, and
 the formatter keeps the sugar because it never sees the rewrite. That
 is why `?` turns into a `match` only where the rest of the block is the
 rest of the function (the body and branches in tail position), and why
-its operands run before the rest of their statement. In loop bodies and
-in branches of statement `if`/`match`es the `Err` arm is instead an
+its operands run before the rest of their statement. Everywhere else (in
+a loop's body or condition, and in branches that are not the function's
+result) the `Err` arm is instead an
 internal early return (no surface `return` exists): the checker checks
 its value as the function's result and marks the path dead, as a
-`break` does, so loops need no new exit state. Branches whose value is
-used later still reject `?`. The early path would skip the code that
+`break` does, so loops need no new exit state, and the `match` has the
+value of its other arm. `a && f()?` is rewritten to
+`if a { f()? } else { false }` (`||` likewise), so a `?` that may not run
+is always in a branch, and the facts are those of an `if`. A branch with
+such a `?` must not run in the middle of its statement: in
+`use(buf, if c { f()? } else { 0 })` `buf` would already be moved and the
+early return would leak it unseen. So the whole `if` is hoisted into a
+temporary, in its place among the statement's other `?`s, and `buf` is
+found alive at the `?`. Where nothing is evaluated before it (a `let`'s
+value, a result, the first argument when no later one has a `?`) it
+stays, which keeps the type expected there. When the operand of a `?`
+has a structural error, the `Ok` arm, which holds the rest of the
+function, is checked with a poisoned value, so later errors still show.
+The early path would skip the code that
 uses up linear values, so an owned linear value alive at a `?` is an
 error rather than an implicit drop: every use stays written.
 

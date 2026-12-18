@@ -316,6 +316,10 @@ func rebinds(e syntax.Expr, f func(string, diag.Pos)) {
 					f(n, a.Pos)
 				}
 			}
+		case *syntax.SelectE:
+			for _, a := range x.Arms {
+				f(a.Bind, a.BindPos)
+			}
 		case *syntax.ClosureE:
 			for _, p := range x.Params {
 				f(p.Name, p.Pos)
@@ -356,6 +360,7 @@ func (df *deferer) stmt(s syntax.Stmt) {
 			df.erased = saved
 		}
 	case *syntax.WhileS:
+		df.expr(s.Cond)
 		df.loop(s.Body)
 	case *syntax.ForS:
 		df.expr(s.Iter)

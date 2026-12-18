@@ -324,7 +324,7 @@ error: 'buf' would leak if this '?' returns early
 | `'get' is a method of 'p', and this file also declares 'get' outside it` | Only methods may share a name: rename the function |
 | `the type 'p' has no method 'put'` | `p.put(..)` names a method of `p`'s `impl` block or trait: fix the name |
 | `'?' needs option[T] here, since 'first' returns option[int], but this is maybe[int]` | `try_get` gives a `maybe`: `match` it |
-| `'?' cannot be used in a loop's condition, invariant or measure` (also `assert`, `requires`, lemmas, `ghost let`) | `?` returns at run time; it can only stand in a statement of the body |
+| `'?' cannot be used in a loop's invariant or measure` (also `assert`, `requires`, lemmas, `ghost let`) | `?` returns at run time; it can only stand in a statement of the body |
 
 ### Gradual verification ([page](language/gradual.md))
 

@@ -1508,8 +1508,20 @@ func (p *printer) bare(e syntax.Expr) {
 	case *syntax.BlockE:
 		p.block(e, false)
 	case *syntax.IfE:
+		if e.Op != "" { // in a message: 'a && f()?' as the checker rewrote it
+			r := e.Then
+			if e.Op == "||" {
+				r = e.Else
+			}
+			p.expr(&syntax.BinE{Node: e.Node, Op: e.Op, L: e.Cond, R: r})
+			return
+		}
 		p.ifExpr(e)
 	case *syntax.MatchE:
+		if e.Try != nil {
+			p.expr(e.Arms[0].Body) // likewise: the '?' is a name there ('f?')
+			return
+		}
 		p.match(e)
 	case *syntax.SelectE:
 		p.selectExpr(e)

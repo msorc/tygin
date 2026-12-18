@@ -1082,33 +1082,46 @@ func (fs *fstate) match(e *syntax.MatchE) Ty {
 	var loan *binding // what a lent scrutinee is lent from (forin.go)
 	var root *binding // for a field: the variable that owns it
 	var rootGone bool
-	if v, ok := e.Scrut.(*syntax.VarE); ok {
-		if b := fs.lookupBinding(v.Name); b != nil && b.borrowed && isLinear(b.ty) {
-			fs.use(v)
-			st, borrowed, lent, loan = b.ty, true, b.lent, b.loan
-			v.RT = rtOf(b.ty)
-		}
-	}
 	var inElem bool // the scrutinee is (inside) an element of an array
-	switch x := e.Scrut.(type) {
-	case *syntax.FieldE, *syntax.IndexE:
-		// A field or an array element is looked into in place, like a
-		// borrowed value.
-		if fe, ok := x.(*syntax.FieldE); ok {
-			st = fs.fieldPlace(fe)
-		} else {
-			st = fs.index(x.(*syntax.IndexE))
-		}
-		borrowed = isLinear(st)
-		inElem = elemRoot(x) != nil
-		if v := rootVar(x); v != nil {
-			root = fs.lookupBinding(v.Name)
-			_, rootGone = fs.consumed[root]
-		}
-	}
 	wroteMark := len(fs.wrote)
-	if st == nil {
-		st = fs.infer(e.Scrut)
+	scrut := func() Ty {
+		switch x := e.Scrut.(type) {
+		case *syntax.VarE:
+			if b := fs.lookupBinding(x.Name); b != nil && b.borrowed && isLinear(b.ty) {
+				fs.use(x)
+				borrowed, lent, loan = true, b.lent, b.loan
+				x.RT = rtOf(b.ty)
+				return b.ty
+			}
+		case *syntax.FieldE, *syntax.IndexE:
+			// A field or an array element is looked into in place, like a
+			// borrowed value.
+			var t Ty
+			if fe, ok := x.(*syntax.FieldE); ok {
+				t = fs.fieldPlace(fe)
+			} else {
+				t = fs.index(x.(*syntax.IndexE))
+			}
+			borrowed = isLinear(t)
+			inElem = elemRoot(x) != nil
+			if v := rootVar(x); v != nil {
+				root = fs.lookupBinding(v.Name)
+				_, rootGone = fs.consumed[root]
+			}
+			wroteMark = len(fs.wrote)
+			if t != nil {
+				return t
+			}
+		}
+		return fs.infer(e.Scrut)
+	}
+	if e.Try != nil {
+		st = fs.tryScrut(e, scrut) // try.go
+		if st == nil {
+			return fs.afterBadTry(e, want)
+		}
+	} else {
+		st = scrut()
 	}
 	et, ok := st.(TyEnum)
 	if !ok {
@@ -1120,9 +1133,6 @@ func (fs *fstate) match(e *syntax.MatchE) Ty {
 	}
 	if def.Dyn != "" {
 		dynMatchErr(e.Scrut.Info().Pos, def.Dyn) // dyn.go
-	}
-	if e.Try != nil {
-		fs.tryCheck(e, et) // try.go
 	}
 	owned := et.Lin && !borrowed
 	e.Owned = owned
@@ -1243,7 +1253,12 @@ func (fs *fstate) match(e *syntax.MatchE) Ty {
 					fs.scope.b.view = true
 				}
 			}
+			wrote, assigns := len(fs.wrote), fs.assigns
 			t := fs.inferExpect(arm.Body, want)
+			if e.Try != nil && e.Try.Early && arm != e.Arms[0] {
+				// What its cleanup writes, nothing after the '?' sees.
+				fs.wrote, fs.assigns = fs.wrote[:wrote], assigns
+			}
 			for s := fs.scope; s != saved; s = s.up {
 				if s.b.linear() {
 					if _, ok := fs.consumed[s.b]; !ok {
@@ -1278,6 +1293,9 @@ func (fs *fstate) match(e *syntax.MatchE) Ty {
 	}
 	if len(tys) == 0 {
 		return TyUnit{}
+	}
+	if e.Try != nil && e.Try.Early {
+		return tys[0] // the other arm has left the function
 	}
 	t := tys[len(tys)-1]
 	for j := len(tys) - 2; j >= 0; j-- {

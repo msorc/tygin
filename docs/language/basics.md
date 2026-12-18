@@ -246,8 +246,9 @@ fn f(x: int) -> int {
   `a[i] = v` the index before the value. `f(read_int(), read_int())`
   passes the first number read as the first argument. The one
   exception is `?`: its operand runs before the rest of its statement
-  (in `g(read_int(), f(x)?)`, `f(x)` runs first;
-  [Errors](errors.md)). `&&` and `||`
+  (in `g(read_int(), f(x)?)`, `f(x)` runs first), and so does an `if`
+  or `&&` with a `?` in a part that may not run
+  ([Errors](errors.md#in-code-that-may-not-run)). `&&` and `||`
   evaluate their right side only when needed.
 
 ## Built-ins

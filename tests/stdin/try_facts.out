@@ -1,0 +1,32 @@
+5
+5
+stop at 50
+2
+5
+H(L(1))
+H(L(300))
+Some(303)
+None
+302
+Some(8)
+bad
+bad
+8
+8
+8
+bad
+7
+7
+bad
+bad
+k 9
+owned
+L(-1)
+0
+Ok(None)
+Err(L(-5))
+Ok(Some(4))
+Ok(5)
+Err(L(300))
+Some(3)
+None

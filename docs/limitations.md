@@ -406,14 +406,16 @@ See [Error handling](language/errors.md).
 
 - `?` works only in a `fn` whose result is written `result[..]` or
   `option[..]`, with the same error type or one `convert fn` between the
-  two (no chaining of conversions), and only in statements of the body,
-  tail branches, loop bodies and branches of statement `if`/`match`es:
-  not in branches whose value is used, loop conditions or invariants,
-  `&&`/`||` right sides or erased code. Its operands run before the rest
-  of their statement. No owned linear value may be alive at a `?` unless
-  a `defer` or `errdefer` uses it up (nothing is dropped implicitly). A
-  structural error in a `?` operand hides errors in the rest of the
-  function.
+  two (no chaining of conversions), and not in loop invariants or other
+  erased code. Its operands run before the rest of their statement, and
+  so does an `if`, `match`, block, `&&` or `||` with a `?` in a part
+  that may not run; next to other operands, a bare `None` or `Ok(..)` in
+  a branch of one then needs its type (`None[T = int]`). No owned linear
+  value may be alive at a `?` unless a `defer` or `errdefer` uses it up
+  (nothing is dropped implicitly).
+- `std/errors` adds context to an error only as a text; `err_text` takes
+  errors that are copied, not enums that hold texts or arrays. The text
+  given to `err_context_text` is made also when there is no error.
 - `defer` and `errdefer` are scoped to their block, not the function:
   a deferred expression runs when its own block is left. It must have
   type `unit`, so a fallible close (`close_file`) is written out, e.g.

@@ -1515,7 +1515,11 @@ func (g *gen) match(e *syntax.MatchE) string {
 			// loop instead of a stack frame per node).
 			fmt.Fprintf(&b, "free(%s); ", scrut)
 		}
-		fmt.Fprintf(&b, "%s%s = %s; break; } ", g.line(arm.Pos), res, g.expr(arm.Body))
+		if e.Try != nil && e.Try.Early && arm != e.Arms[0] {
+			fmt.Fprintf(&b, "%s(void)%s; break; } ", g.line(arm.Pos), g.expr(arm.Body)) // returns: no value
+		} else {
+			fmt.Fprintf(&b, "%s%s = %s; break; } ", g.line(arm.Pos), res, g.expr(arm.Body))
+		}
 		g.env = saved
 	}
 	if !wildcard && e.RTCheck {

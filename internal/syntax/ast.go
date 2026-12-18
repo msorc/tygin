@@ -257,6 +257,9 @@ type (
 		Node
 		Cond       Expr
 		Then, Else Expr // Else may be nil (unit)
+		// Op is "&&" or "||" for an 'if' the checker made from one with a
+		// '?' on its right side (try.go).
+		Op string
 	}
 	FieldInit struct {
 		Name string
@@ -381,6 +384,9 @@ type TryInfo struct {
 	// Cleaned names the values the early return's cleanup (its
 	// 'defer's and 'errdefer's) uses up, so they do not leak there.
 	Cleaned map[string]bool
+	// Early is set when the Err (None) arm is a block that returns from
+	// the function at once (ReturnS), so it has no value.
+	Early bool
 }
 
 // CtorRef tells the code generator which variant a constructor builds.

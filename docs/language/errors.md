@@ -80,26 +80,123 @@ The rules:
   return an error of type low, but 'f' returns errors of type high".
 - **Where it may appear.** In a statement of the function body (`let`,
   `var`, assignment, expression statement, `spawn`), in the body's
-  result, and in the branches of an `if`, `match` or `select` that *is*
-  the function's result, at any depth; in **loop bodies** (`while` and
-  `for`, at any depth) and in the branches of an `if`, `match`, `select`
-  or block that is a *statement* (its value dropped). Inside such a place it may be
-  nested anywhere that is always evaluated: `Ok(f(a)? + g(b)?)`,
-  `h(f(x)?)?`, `if f(x)? > 0 { ... }`.
+  result, in loop bodies and in a `while`'s condition, nested anywhere:
+  `Ok(f(a)? + g(b)?)`, `h(f(x)?)?`, `if f(x)? > 0 { ... }`, and in code
+  that [may not run](#in-code-that-may-not-run).
 - **Order.** The operands of the `?`s of one statement run before the
   rest of that statement, left to right (inner ones first). So in
   `g(read_int(), f(x)?)`, `f(x)` runs before `read_int()`. Bind a value
   with `let` first when the order matters.
-- **Not** in a branch whose value is used afterwards
-  (`let v = if c { f()? } else { 0 };`), not on the right of `&&`/`||`,
-  not in a loop's condition, invariant or `decreases`, and not in erased code (`assert`, `requires`, `ensures`,
-  lemmas): each is an error saying so. Move the `?` into a `let` before
-  the expression.
+- **Not** in a loop's invariant or `decreases`, nor in other erased code
+  (`assert`, `requires`, `ensures`, lemmas): each is an error saying so.
+  Bind the value with a `let` before it and state the fact about that.
 - **Facts flow.** On the `Ok` path the checker knows the value came
   from `Ok`, and the indices of `T` carried through generic functions
   stay known: after `let v = wrap(x)?;` with
   `fn wrap[T: type](v: T) -> option[T] = Some(v)`, `assert v == x`
   holds.
+
+## In code that may not run
+
+A `?` in a branch, or on the right of `&&` or `||`, runs only when that
+code does, and a `?` in a `while`'s condition runs again for every test:
+
+```tygin
+overflow off
+
+enum bad { Negative(at: int) }
+
+fn check(a: &arr(int, n), i: int) -> result[int, bad]
+  requires 0 <= i && i < n
+= if a[i] < 0 { Err(Negative(i)) } else { Ok(a[i]) }
+
+// a[i] is checked only when i is an index of a.
+fn at_or(a: &arr(int, n), i: int, default: int) -> result[int, bad] {
+  let v = if 0 <= i && i < len(a) { check(a, i)? } else { default };
+  Ok(v)
+}
+
+// How many values at the start of a are below 10.
+fn leading_small(a: &arr(int, n)) -> result[int, bad] {
+  var i = 0;
+  while i < len(a) && check(a, i)? < 10
+    invariant 0 <= i && i <= n
+    decreases n - i
+  {
+    i = i + 1;
+  }
+  Ok(i)
+}
+
+fn main() {
+  let a = arr_new(3, 5);
+  a[2] = -1;
+  println(at_or(a, 7, 1));     // Ok(1)
+  println(at_or(a, 2, 1));     // Err(Negative(2))
+  println(leading_small(a));   // Err(Negative(2))
+  a[1] = 20;
+  println(leading_small(a));   // Ok(1)
+  free(a);
+}
+```
+
+- The facts are those of the code written out: the right side of `&&`
+  is checked where the left side holds (`check(a, i)` above needs
+  `i < n`), and where the whole condition holds, both sides do.
+- Such an `if`, `match`, block, `&&` or `||` counts as one of the `?`s
+  of its statement: it runs before the rest of the statement, in its
+  place among the other `?`s. In
+  `f(if c { g(1)? } else { 0 }, h(2)?)`, `g(1)` runs first if `c` holds,
+  then `h(2)`.
+- For the same reason a bare `None` or `Ok(1)` in a branch of such an
+  `if` may need its type written (`None[T = int]`) when the `if` stands
+  next to other operands. As a whole `let` value, a result or the only
+  argument (`Ok(if c { Some(f(x)?) } else { None })`) it needs none.
+- No owned linear value may be alive at any such `?` either
+  ([below](#linear-values-and-the-early-return)).
+
+## Saying where an error happened
+
+`std/errors` puts what was being done before an error, on its way to a
+`?`. The error becomes (or stays) a `text`, which the caller frees:
+
+```tygin
+import "std/errors"
+import "std/files"
+
+fn size(path: &text(n)) -> result[int, text] {
+  let t = read_file(path, 1000)
+    .err_text("reading the file")
+    .err_context_text(f"size of {path}")?;
+  let k = len(t);
+  free(t);
+  Ok(k)
+}
+
+fn main() {
+  let p = text_of("/no/such/file");
+  match size(p) {
+    Ok(k) => println(k),
+    Err(e) => {
+      println(e);  // size of /no/such/file: reading the file: FileNotOpened(2)
+      free(e);
+    },
+  }
+  free(p);
+}
+```
+
+| Function | From | `what` |
+|---|---|---|
+| `err_text(r, what)` | `result[T, E]` for an `E` that is copied (int, str, an enum without texts or arrays) | a `str` |
+| `err_context(r, what)` | `result[T, text]` | a `str` |
+| `err_context_text(r, what)` | `result[T, text]` | a `text`, used up (also when `r` is `Ok`) |
+
+Each gives a `result[T, text]` with `"what: "` before the error, and an
+`Ok` as it was, with what is known about its value. To keep an error a
+caller can `match` on, put the place into the enum instead and use a
+[conversion](#converting-errors). `examples/error_branches.tgn` uses
+both this and the `?`s above.
 
 ## Converting errors
 
@@ -223,6 +320,8 @@ fn main() {
 - The returned value is checked like the function's result: its type,
   its indices and every `ensures` must hold for it ("postcondition may
   not hold ... here: the early return of the '?' on line 8").
+- A `?` in the loop's condition returns the same way. It is not part of
+  the loop's body, so a `defer` in the body does not run for it.
 - Nothing owned may be alive at the `?`, including values from before
   the loop (a `var` buffer the loop fills): the early return would leak
   them ("'buf' would leak if this '?' returns early ... a '?' in a loop
@@ -355,8 +454,10 @@ rest            =>        Ok(v) => { let x = v; rest },
 
 so the proofs, the linearity checks and the generated C are those of an
 ordinary `match`. Where the rest of the function is not the rest of the
-block (in a loop body, or a branch of a statement `if`/`match`), the
-`Err` arm is an early return instead: `Err(e) => { return Err(e); }`.
+block (in a loop's body or condition, or a branch of an `if`/`match`
+that is not the function's result), the `Err` arm is an early return instead: `Err(e) => { return Err(e); }`.
+`a && f()?` becomes `if a { f()? } else { false }`, and `a || f()?`
+becomes `if a { true } else { f()? }`.
 With a [conversion](#converting-errors) the `Err` arm is
 `Err(e) => Err(from_perr(e))`, filled in once the operand's error type
 is known. Tygin has no `return` you can write; this one exists only for `?`. The

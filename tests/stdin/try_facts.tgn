@@ -1,0 +1,201 @@
+// '?' where it may not run: path facts, conversions, texts owned and
+// deferred, records, expected types, closures and generic functions.
+overflow off
+
+enum low { L(at: int) }
+
+enum high { H(l: low), M }
+
+convert fn up(e: low) -> high = H(e)
+
+type pt {
+  x: int,
+  y: int,
+}
+
+fn get(a: &arr(int, n), i: int) -> result[int, low]
+  requires 0 <= i && i < n
+= if a[i] < 0 { Err(L(i)) } else { Ok(a[i]) }
+
+fn small(x: int) -> result[bool, low] =
+  if x > 100 { Err(L(x)) } else { Ok(x < 10) }
+
+fn double(x: int) -> result[int, low] =
+  if x < 0 { Err(L(x)) } else { Ok(x * 2) }
+
+fn make(x: int) -> result[text, text] =
+  if x > 0 { Ok(text_of("made")) } else { Err(text_of("bad")) }
+
+fn eat(t: text) -> int {
+  let k = len(t);
+  free(t);
+  k
+}
+
+// The body knows i < n from the condition; each error is converted.
+fn count(a: &arr(int, n)) -> result[int, high] {
+  var i = 0;
+  while i < len(a) && small(get(a, i)?)?
+    invariant 0 <= i && i <= n
+    decreases n - i
+  {
+    println(a[i]);
+    i = i + 1;
+  }
+  if i < len(a) {
+    println(f"stop at {a[i]}");
+  }
+  Ok(i)
+}
+
+// After 'if', x > 3 tells which branch gave b.
+fn joined(x: int) -> option[int] {
+  let b = if x > 3 {
+    let y = same(x)?;
+    y + 1
+  } else {
+    0
+  };
+  assert x > 3 ==> b == x + 1;
+  assert x <= 3 ==> b == 0;
+  Some(b)
+}
+
+fn same[T: type](x: T) -> option[T] = Some(x)
+
+// A text made in a branch, and texts used up inside a condition.
+fn texts(x: int) -> result[int, text] {
+  let t = if x > 5 { make(x - 6)? } else { text_of("small") };
+  defer free(t);
+  var i = 0;
+  while i < 3 && eat(make(x - i)?) == 4 {
+    i = i + 1;
+  }
+  Ok(i + len(t))
+}
+
+fn deferred(x: int) -> result[text, text] {
+  let t = text_of("owned");
+  errdefer free(t);
+  let k = {
+    let u = text_of("inner");
+    defer free(u);
+    len(u) + eat(make(x)?)
+  };
+  let z = k > 3 && eat(make(x - 1)?) > 2 || x > 100;
+  if z {
+    println(f"k {k}");
+  }
+  Ok(t)
+}
+
+fn bump(a: &arr(int, n))
+  requires n > 0
+{
+  a[0] = a[0] + 1;
+}
+
+// The deferred write runs only when the condition's '?' returns: the
+// loop itself leaves a alone.
+fn untouched(a: &arr(int, n), x: int) -> option[int]
+  requires n > 0
+{
+  defer bump(a);
+  var i = 0;
+  while same_or_none(x - i)? > 2
+    invariant a[0] == old(a)[0]
+  {
+    i = i + 1;
+  }
+  Some(i + a[0])
+}
+
+fn same_or_none(x: int) -> option[int] = if x < 0 { None } else { Some(x) }
+
+impl pt {
+  fn point(x: int) -> result[pt, low] {
+    let p = if small(x)? {
+      pt { x: x, y: double(x)? }
+    } else {
+      pt { x: 0, y: 0 }
+    };
+    Ok(p)
+  }
+}
+
+// The branches get their type from the result's.
+fn inner(x: int) -> result[option[int], low] =
+  Ok(if x > 3 { Some(double(x - 10)?) } else { None })
+
+fn generic[T: type](o: option[T], d: T, c: bool) -> option[T] {
+  let v = if c { o? } else { d };
+  Some(v)
+}
+
+fn main() {
+  let a = arr_new(4, 5);
+  a[2] = 50;
+  match count(a) {
+    Ok(v) => println(v),
+    Err(e) => println(e),
+  }
+  a[1] = -3;
+  match count(a) {
+    Ok(v) => println(v),
+    Err(e) => println(e),
+  }
+  a[0] = 300;
+  match count(a) {
+    Ok(v) => println(v),
+    Err(e) => println(e),
+  }
+  println(untouched(a, 5));
+  println(untouched(a, -1));
+  println(a[0]);
+  free(a);
+  println(joined(7));
+  for x in 1..9 {
+    match texts(x) {
+      Ok(v) => println(v),
+      Err(t) => {
+        println(t);
+        free(t);
+      }
+    }
+  }
+  for x in 0..3 {
+    match deferred(x) {
+      Ok(t) => {
+        println(t);
+        free(t);
+      }
+      Err(t) => {
+        println(t);
+        free(t);
+      }
+    }
+  }
+  for x in -1..1 {
+    match point(x) {
+      Ok(p) => {
+        println(p.y);
+        free(p);
+      }
+      Err(e) => println(e),
+    }
+  }
+  println(inner(1));
+  println(inner(5));
+  println(inner(12));
+  let f = |x: int| -> result[int, low] {
+    var s = 0;
+    while s < 5 && small(x)? {
+      s = s + 1;
+    }
+    Ok(s)
+  };
+  println(f(3));
+  println(f(300));
+  println(generic(Some(3), 4, true));
+  println(generic(None[T = int], 4, true));
+}

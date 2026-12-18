@@ -1,7 +1,18 @@
-// expect: '?' cannot be used here
+// expect: 't' would leak if this '?' returns early
+// The right side of '&&' runs before the rest of its statement, so 't'
+// is still owned at the '?', though the call before it would use it up.
 fn g(x: int) -> option[bool] = if x > 0 { Some(true) } else { None }
-fn f(x: int) -> option[bool] {
-    let b = x > 5 && g(x)?;
-    Some(b)
+fn use_up(t: text, b: bool) -> bool {
+  free(t);
+  b
 }
-fn main() { match f(1) { Some(v) => println(v), None => println("none") } }
+fn f(x: int) -> option[bool] {
+  let t = text_of("owned");
+  Some(use_up(t, x > 5 && g(x)?))
+}
+fn main() {
+  match f(1) {
+    Some(v) => println(v),
+    None => println("none"),
+  }
+}

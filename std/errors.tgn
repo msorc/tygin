@@ -1,0 +1,45 @@
+// Saying where an error happened, on its way out through a '?'. Each
+// function hands an Ok on as it is and puts "what: " before the text of
+// an Err:
+//
+//   let t = read_file(p, 1000).err_text("reading the config")?;
+//   let n = parse(t).err_context("parsing the config")?;
+//   let v = load(n).err_context_text(f"loading item {n}")?;
+//
+// The texts freed on the way are freed here, so nothing is left over.
+
+// err_text turns an error that is a plain value (an int, a str, an enum
+// without arrays or texts in it) into a text: "what: " and the error as
+// println shows it.
+pub fn err_text[T: type, E: type](r: result[T, E], what: str) -> result[T, text] =
+  match r {
+    Ok(v) => Ok(v),
+    Err(e) => Err(f"{what}: {e}"),
+  }
+
+// err_context puts "what: " before an error that is a text already.
+pub fn err_context[T: type](r: result[T, text], what: str) -> result[T, text] =
+  match r {
+    Ok(v) => Ok(v),
+    Err(e) => {
+      let t = f"{what}: {e}";
+      free(e);
+      Err(t)
+    }
+  }
+
+// err_context_text is err_context with a text made by the program, which
+// it uses up. The text is made before the call, so also when r is Ok.
+pub fn err_context_text[T: type](r: result[T, text], what: text) -> result[T, text] =
+  match r {
+    Ok(v) => {
+      free(what);
+      Ok(v)
+    }
+    Err(e) => {
+      let t = f"{what}: {e}";
+      free(what);
+      free(e);
+      Err(t)
+    }
+  }

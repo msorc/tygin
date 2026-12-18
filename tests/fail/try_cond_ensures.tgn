@@ -1,0 +1,18 @@
+// expect: here: the early return of the '?' on line 8
+enum oops { Bad(at: int) }
+fn g(x: int) -> result[int, oops] = if x < 5 { Ok(x) } else { Err(Bad(x)) }
+spec fn x_ok(n: int) -> bool = n > 9
+fn f(n: nat) -> (r: result[int, oops])
+  ensures x_ok(n) {
+  var i = 0;
+  while i < 100 && g(i)? < n {
+    i = i + 1;
+  }
+  Ok(0)
+}
+fn main() {
+  match f(3) {
+    Ok(v) => println(v),
+    Err(_) => println("error"),
+  }
+}

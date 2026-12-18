@@ -63,7 +63,7 @@ reference.
 
 | Page | What it covers |
 |---|---|
-| [Error handling](language/errors.md) | The built-in `result[T, E]` and `option[T]`, the `?` operator and `convert fn`, linear values at an early return, `defer` and `errdefer` |
+| [Error handling](language/errors.md) | The built-in `result[T, E]` and `option[T]`, the `?` operator and `convert fn`, `?` in branches and conditions, linear values at an early return, `defer` and `errdefer`, context on an error (`std/errors`) |
 
 ### Text and I/O
 

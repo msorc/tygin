@@ -234,6 +234,15 @@ func TestStructuralRecovery(t *testing.T) {
 			"4:9 unknown variable 'oops'",
 			"12:19 expected bool, found int",
 		}},
+		// The code after a '?' whose operand is wrong is still checked.
+		{"../../tests/fail/try_bad_operand.tgn", []string{
+			"9:13 unknown variable 'nosuch'",
+			"12:11 unknown function 'missing'",
+			"17:15 '?' would return an error of type low, but 'error_type' returns errors of type bool",
+			"18:7 expected str, found int",
+			"22:12 '?' needs a result[T, E] or option[T], but this is int",
+			"23:10 unknown variable 'undefined'",
+		}},
 		// A failed call's result is not also reported as leaked.
 		{"../../tests/fail/failed_call_result.tgn", []string{
 			"28:16 argument 'p' of 'ship' has the wrong index",

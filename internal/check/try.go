@@ -22,15 +22,20 @@ import (
 // result of the body, and of the branches of an if/match/select that
 // is the body's result (tail positions). Elsewhere the rest of the
 // function is not a 'match' arm, so a '?' returns at once (ReturnS):
-// in loop bodies, and in the branches of an if/match/select or a block
-// that is a statement (its value dropped), the Err arm is
-// '{ return Err(error); }' (stmtMode). Inside a statement or result,
-// the operands of its '?'s are evaluated first, in source order (they
-// are hoisted), except where they would run conditionally: in
-// branches, on the right of '&&'/'||', in nested blocks, loop
-// conditions and invariants; a '?' there gets an error (TryE.Bad), as
-// does one in a function that returns something else, in a lemma or in
-// erased code. In a closure, a '?' returns from the closure.
+// in loop bodies and conditions, and in the branches of any other
+// if/match/select, block or right side of '&&'/'||', the Err arm is
+// '{ return Err(error); }' (early).
+//
+// Inside a statement or result, the operands of its '?'s are evaluated
+// first, in source order (they are hoisted). One that may not run (in a
+// branch, or on the right of '&&'/'||', which becomes an 'if') stays in
+// its branch. The whole 'if' is then what is hoisted, so that it keeps
+// its place among the other '?'s and nothing of the statement has been
+// evaluated (and could leak) when it returns; where nothing comes
+// before it, it stays where it is, and so keeps its expected type
+// (place). A '?' left in an invariant or erased code, in a lemma or in
+// a function that returns something else gets an error (TryE.Bad). In a
+// closure, a '?' returns from the closure.
 
 // tryKind is "result" or "option" when d's declared result allows '?'.
 func tryKind(d *syntax.FnDecl) string {
@@ -52,7 +57,7 @@ func desugarTry(prog *syntax.Program) {
 		if !hasTry(d) {
 			continue
 		}
-		ds := &desugarer{d: d, kind: tryKind(d), used: map[string]int{}}
+		ds := &desugarer{d: d, kind: tryKind(d), used: map[string]int{}, locals: localNames(d)}
 		switch {
 		case d.Kind != syntax.KFn:
 			ds.why = func(t *syntax.TryE) *diag.Error {
@@ -76,7 +81,6 @@ func desugarTry(prog *syntax.Program) {
 					Note("'?' returns the Err (or None) from the whole function; here, take the value apart with 'match' instead")
 			}
 		default:
-			ds.ret = true
 			if d.Body != nil {
 				d.Body = ds.tail(d.Body)
 			}
@@ -126,14 +130,13 @@ func desugarClosures(d *syntax.FnDecl) {
 		if !hasTry(cd) {
 			continue
 		}
-		ds := &desugarer{d: cd, kind: tryKind(cd), used: map[string]int{}}
+		ds := &desugarer{d: cd, kind: tryKind(cd), used: map[string]int{}, locals: localNames(d)}
 		if ds.kind == "" {
 			ds.why = func(t *syntax.TryE) *diag.Error {
 				return diag.Errorf(t.Pos, "'?' in a closure needs the closure's result type written as result[T, E] or option[T]").
 					Note("'?' returns the Err (or None) from the closure: write it like |x: int| -> result[int, E] { ... }")
 			}
 		} else {
-			ds.ret = true // an early '?' returns from the closure
 			c.Body = ds.tail(c.Body)
 		}
 		walkExpr(c.Body, func(x syntax.Expr) {
@@ -169,24 +172,27 @@ func hasTry(d *syntax.FnDecl) bool {
 }
 
 func misplacedTry(pos diag.Pos) *diag.Error {
-	return diag.Errorf(pos, "'?' cannot be used here: it may only return early from a statement of the function body, or from a branch that gives the function's result").
+	return diag.Errorf(pos, "'?' cannot be used here: only code that runs as a part of a statement, a result or a loop's condition may return early").
 		Note("move it into a 'let' before this expression: let v = e?;")
 }
 
 type desugarer struct {
-	d        *syntax.FnDecl
-	kind     string
-	used     map[string]int
-	why      func(t *syntax.TryE) *diag.Error // set when no '?' is allowed
-	ret      bool                             // a '?' may return at once (ReturnS) from the function or closure
-	stmtMode bool                             // the Err arm returns at once (in a loop body or a statement's branches)
+	d       *syntax.FnDecl
+	kind    string
+	used    map[string]int
+	why     func(t *syntax.TryE) *diag.Error // set when no '?' is allowed
+	early   bool                             // the Err arm returns at once: the rest of the function is not the Ok arm
+	returns int                              // the early returns made so far
+	locals  map[string]bool                  // every name the function binds
 }
 
 // tryBind is one hoisted '?': its operand, and the name its value gets.
+// With let set it is a whole expression with early returns inside.
 type tryBind struct {
 	name    string
 	x       syntax.Expr
 	pos     diag.Pos
+	let     bool
 	cleanup []syntax.Stmt // what the early return runs first (defer.go)
 }
 
@@ -199,13 +205,13 @@ func (ds *desugarer) tail(e syntax.Expr) syntax.Expr {
 		return ds.block(x, 0)
 	case *syntax.IfE:
 		var bs []tryBind
-		x.Cond = ds.hoist(x.Cond, &bs)
+		x.Cond = ds.place(x.Cond, &bs)
 		x.Then = ds.tail(x.Then)
 		x.Else = ds.tail(x.Else)
 		return ds.wrap(bs, x)
 	case *syntax.MatchE:
 		var bs []tryBind
-		x.Scrut = ds.hoist(x.Scrut, &bs)
+		x.Scrut = ds.place(x.Scrut, &bs)
 		for _, a := range x.Arms {
 			a.Body = ds.tail(a.Body)
 		}
@@ -217,8 +223,18 @@ func (ds *desugarer) tail(e syntax.Expr) syntax.Expr {
 		return x
 	}
 	var bs []tryBind
-	e = ds.hoist(e, &bs)
+	e = ds.place(e, &bs)
 	return ds.wrap(bs, e)
+}
+
+// inner rewrites the '?'s of e, whose value is used (or dropped) by the
+// code after it, or that runs several times: each returns at once.
+func (ds *desugarer) inner(e syntax.Expr) syntax.Expr {
+	saved := ds.early
+	ds.early = true
+	e = ds.tail(e)
+	ds.early = saved
+	return e
 }
 
 // block rewrites b's statements from the from-th on and its result,
@@ -259,31 +275,34 @@ func (ds *desugarer) stmt(s syntax.Stmt, bs *[]tryBind) {
 			ghostTry(s.Val, "ghost let")
 			return
 		}
-		s.Val = ds.hoist(s.Val, bs)
+		s.Val = ds.place(s.Val, bs)
 	case *syntax.VarS:
 		if s.Ghost {
 			ghostTry(s.Val, "ghost var")
 			return
 		}
-		s.Val = ds.hoist(s.Val, bs)
+		s.Val = ds.place(s.Val, bs)
 	case *syntax.AssignS:
 		if s.Ghost {
 			ghostTry(s.Val, "ghost assignment")
 			return
 		}
-		s.Val = ds.hoist(s.Val, bs)
+		s.Val = ds.place(s.Val, bs)
 	case *syntax.ExprS:
-		s.X = ds.hoist(s.X, bs)
-		ds.stmtBranches(s.X)
+		s.X = ds.place(s.X, bs)
 	case *syntax.LetTupS:
-		s.Val = ds.hoist(s.Val, bs)
+		s.Val = ds.place(s.Val, bs)
 	case *syntax.LetRecS:
-		s.Val = ds.hoist(s.Val, bs)
+		s.Val = ds.place(s.Val, bs)
 	case *syntax.AssignIdxS:
+		if _, ok := s.Idx.(*syntax.VarE); ok || literal(s.Idx) {
+			s.Val = ds.place(s.Val, bs)
+			return
+		}
 		s.Idx = ds.hoist(s.Idx, bs)
 		s.Val = ds.hoist(s.Val, bs)
 	case *syntax.AssignFieldS:
-		s.Val = ds.hoist(s.Val, bs)
+		s.Val = ds.place(s.Val, bs)
 	case *syntax.SpawnS:
 		for i, a := range s.Call.Args {
 			s.Call.Args[i] = ds.hoist(a, bs)
@@ -292,13 +311,13 @@ func (ds *desugarer) stmt(s syntax.Stmt, bs *[]tryBind) {
 		s.Lo = ds.hoist(s.Lo, bs)
 		s.Hi = ds.hoist(s.Hi, bs)
 		s.Step = ds.hoist(s.Step, bs)
-		ds.loopBody(s.Body)
+		ds.inner(s.Body)
 		for _, inv := range s.Clauses() {
 			ds.inLoop(inv)
 		}
 	case *syntax.WhileS:
-		ds.inLoop(s.Cond)
-		ds.loopBody(s.Body)
+		s.Cond = ds.inner(s.Cond) // evaluated again for every test
+		ds.inner(s.Body)
 		for _, inv := range s.Invs {
 			ds.inLoop(inv)
 		}
@@ -319,101 +338,168 @@ func (ds *desugarer) stmt(s syntax.Stmt, bs *[]tryBind) {
 	}
 }
 
-// inLoop rejects every '?' in e, a loop's condition, invariant or
-// measure: they are evaluated many times or only in proofs.
+// inLoop rejects every '?' in e, a loop's invariant or measure: they
+// are evaluated only in proofs.
 func (ds *desugarer) inLoop(e syntax.Expr) {
 	walkExpr(e, func(x syntax.Expr) {
 		if t, ok := x.(*syntax.TryE); ok && t.Bad == nil {
-			t.Bad = diag.Errorf(t.Pos, "'?' cannot be used in a loop's condition, invariant or measure").
-				Note("bind the value before the loop (let v = e?;) or in the body, and test that")
+			t.Bad = diag.Errorf(t.Pos, "'?' cannot be used in a loop's invariant or measure: they are erased and never run").
+				Note("bind the value before the loop (let v = e?;), and state the fact about that")
 		}
 	})
 }
 
-// loopBody rewrites the '?'s of a loop body: each returns at once from
-// the function (or closure).
-func (ds *desugarer) loopBody(b *syntax.BlockE) {
-	if !ds.ret {
-		return
+// place rewrites e where nothing of its statement is evaluated before
+// it, and nothing with a '?' after it: the parts of e that may not run
+// keep their '?'s, which return at once, and stay where they are. The
+// other '?'s go to bs (hoist).
+func (ds *desugarer) place(e syntax.Expr, bs *[]tryBind) syntax.Expr {
+	if !tryIn(e) {
+		return e
 	}
-	saved := ds.stmtMode
-	ds.stmtMode = true
-	ds.block(b, 0)
-	ds.stmtMode = saved
-}
-
-// stmtBranches rewrites the '?'s in the branches of x, the expression of
-// a statement: its value is dropped, so a '?' there returns at once.
-func (ds *desugarer) stmtBranches(x syntax.Expr) {
-	if !ds.ret {
-		return
-	}
-	saved := ds.stmtMode
-	ds.stmtMode = true
-	defer func() { ds.stmtMode = saved }()
-	switch x := x.(type) {
+	switch x := e.(type) {
+	case *syntax.BlockE, *syntax.SelectE:
+		return ds.inner(e)
 	case *syntax.IfE:
-		x.Then = ds.tail(x.Then)
-		x.Else = ds.tail(x.Else)
+		x.Cond = ds.place(x.Cond, bs)
+		x.Then = ds.inner(x.Then)
+		x.Else = ds.inner(x.Else)
+		return x
 	case *syntax.MatchE:
+		x.Scrut = ds.place(x.Scrut, bs)
 		for _, a := range x.Arms {
-			a.Body = ds.tail(a.Body)
+			a.Body = ds.inner(a.Body)
 		}
-	case *syntax.SelectE:
-		for _, a := range x.Arms {
-			a.Body = ds.tail(a.Body)
+		return x
+	case *syntax.BinE:
+		if (x.Op == "&&" || x.Op == "||") && tryIn(x.R) {
+			// a && b  =>  if a { b } else { false }
+			// a || b  =>  if a { true } else { b }
+			r := &syntax.IfE{Node: syntax.Node{Pos: x.Pos}, Op: x.Op, Cond: ds.place(x.L, bs), Then: ds.inner(x.R)}
+			r.Else = &syntax.BoolE{Node: syntax.Node{Pos: x.Pos}, Val: x.Op == "||"}
+			if x.Op == "||" {
+				r.Then, r.Else = r.Else, r.Then
+			}
+			return r
 		}
-	case *syntax.BlockE:
-		ds.block(x, 0)
 	}
+	// An operand with the only '?'s of e and nothing but literals before
+	// it is in place too.
+	var first *syntax.Expr
+	if c, ok := e.(*syntax.CallE); ok && (c.Field != nil || ds.locals[c.Name]) {
+		return ds.hoist(e, bs) // the function value comes first, and a 'once fn' is used up
+	}
+	for _, p := range operands(e) {
+		if tryIn(*p) {
+			if first != nil {
+				return ds.hoist(e, bs)
+			}
+			first = p
+		} else if first == nil && !literal(*p) {
+			return ds.hoist(e, bs)
+		}
+	}
+	if first == nil {
+		return ds.hoist(e, bs)
+	}
+	*first = ds.place(*first, bs)
+	return e
 }
 
 // hoist replaces each '?' evaluated unconditionally in e (innermost
 // first, left to right) by a name for its Ok value, and appends the
-// operand to bs. A '?' that would run conditionally is left for the
-// error pass.
+// operand to bs. A part of e with a '?' that may not run is replaced as
+// a whole.
 func (ds *desugarer) hoist(e syntax.Expr, bs *[]tryBind) syntax.Expr {
-	switch x := e.(type) {
-	case nil:
-		return nil
-	case *syntax.TryE:
-		if x.Bad != nil {
-			return x
+	if !tryIn(e) {
+		return e
+	}
+	bin, _ := e.(*syntax.BinE)
+	_, sel := e.(*syntax.SelectE)
+	_, ifE := e.(*syntax.IfE)
+	_, mat := e.(*syntax.MatchE)
+	_, blk := e.(*syntax.BlockE)
+	if sel || ifE || mat || blk || bin != nil && (bin.Op == "&&" || bin.Op == "||") && tryIn(bin.R) {
+		n := ds.returns
+		if e = ds.place(e, bs); ds.returns == n {
+			return e
 		}
+		b := tryBind{name: ds.fresh(e), x: e, pos: e.Info().Pos, let: true}
+		*bs = append(*bs, b)
+		return &syntax.VarE{Node: syntax.Node{Pos: b.pos}, Name: b.name}
+	}
+	if x, ok := e.(*syntax.TryE); ok {
 		op := ds.hoist(x.X, bs)
 		name := ds.fresh(op)
 		*bs = append(*bs, tryBind{name: name, x: op, pos: x.Pos, cleanup: x.Cleanup})
 		return &syntax.VarE{Node: syntax.Node{Pos: x.Pos}, Name: name}
+	}
+	for _, p := range operands(e) {
+		*p = ds.hoist(*p, bs)
+	}
+	return e
+}
+
+// operands are the parts of e that are always evaluated, in order. The
+// other kinds of expressions have none, or only erased ones.
+func operands(e syntax.Expr) []*syntax.Expr {
+	var out []*syntax.Expr
+	switch x := e.(type) {
 	case *syntax.BinE:
-		x.L = ds.hoist(x.L, bs)
-		if x.Op != "&&" && x.Op != "||" && x.Op != "==>" {
-			x.R = ds.hoist(x.R, bs)
+		out = append(out, &x.L)
+		if x.Op != "==>" {
+			out = append(out, &x.R)
 		}
 	case *syntax.UnE:
-		x.X = ds.hoist(x.X, bs)
+		out = append(out, &x.X)
 	case *syntax.CallE:
-		for i, a := range x.Args {
-			x.Args[i] = ds.hoist(a, bs)
+		for i := range x.Args {
+			out = append(out, &x.Args[i])
 		}
 	case *syntax.IndexE:
-		x.Arr = ds.hoist(x.Arr, bs)
-		x.Idx = ds.hoist(x.Idx, bs)
+		out = append(out, &x.Arr, &x.Idx)
 	case *syntax.FieldE:
-		x.X = ds.hoist(x.X, bs)
+		out = append(out, &x.X)
 	case *syntax.TupleE:
-		for i, a := range x.Elems {
-			x.Elems[i] = ds.hoist(a, bs)
+		for i := range x.Elems {
+			out = append(out, &x.Elems[i])
 		}
 	case *syntax.RecE:
 		for i := range x.Fields {
-			x.Fields[i].Val = ds.hoist(x.Fields[i].Val, bs)
+			out = append(out, &x.Fields[i].Val)
 		}
-	case *syntax.IfE:
-		x.Cond = ds.hoist(x.Cond, bs)
-	case *syntax.MatchE:
-		x.Scrut = ds.hoist(x.Scrut, bs)
 	}
-	return e
+	return out
+}
+
+// localNames are the names d binds, its parameters included.
+func localNames(d *syntax.FnDecl) map[string]bool {
+	names := map[string]bool{}
+	for _, p := range d.Params {
+		names[p.Name] = true
+	}
+	rebinds(d.Body, func(name string, _ diag.Pos) { names[name] = true })
+	return names
+}
+
+func literal(e syntax.Expr) bool {
+	switch e.(type) {
+	case *syntax.IntE, *syntax.BoolE, *syntax.StrE, *syntax.FloatE, *syntax.UnitE:
+		return true
+	}
+	return false
+}
+
+// tryIn reports whether e has a '?' to rewrite. (Those of a closure are
+// its own, and were rewritten before.)
+func tryIn(e syntax.Expr) bool {
+	found := false
+	walkExpr(e, func(x syntax.Expr) {
+		if t, ok := x.(*syntax.TryE); ok && t.Bad == nil {
+			found = true
+		}
+	})
+	return found
 }
 
 // fresh names the Ok value of the operand x: 'f?' for a call of f. The
@@ -442,6 +528,15 @@ func (ds *desugarer) wrap(bs []tryBind, body syntax.Expr) syntax.Expr {
 	}
 	for i := len(bs) - 1; i >= 0; i-- {
 		b := bs[i]
+		if b.let {
+			let := &syntax.LetS{Pos: b.pos, Name: b.name, Val: b.x}
+			if blk, ok := body.(*syntax.BlockE); ok {
+				blk.Stmts = append([]syntax.Stmt{let}, blk.Stmts...)
+			} else {
+				body = &syntax.BlockE{Node: syntax.Node{Pos: b.pos}, Stmts: []syntax.Stmt{let}, Result: body}
+			}
+			continue
+		}
 		errArm := &syntax.MatchArm{Pos: b.pos, Variant: bad, Body: &syntax.VarE{Node: syntax.Node{Pos: b.pos}, Name: bad}}
 		if ds.kind == "result" {
 			errArm.Binds, errArm.BindPos = []string{"error?"}, []diag.Pos{b.pos}
@@ -449,8 +544,10 @@ func (ds *desugarer) wrap(bs []tryBind, body syntax.Expr) syntax.Expr {
 				Args: []syntax.Expr{&syntax.VarE{Node: syntax.Node{Pos: b.pos}, Name: "error?"}}}
 		}
 		info := &syntax.TryInfo{Kind: ds.kind, Pos: b.pos}
-		if ds.stmtMode {
+		if ds.early {
 			// The rest of the function is not this match's arm: return now.
+			info.Early = true
+			ds.returns++
 			errArm.Body = &syntax.BlockE{Node: syntax.Node{Pos: b.pos},
 				Stmts: append(b.cleanup, &syntax.ReturnS{Pos: b.pos, Val: errArm.Body})}
 		} else if len(b.cleanup) > 0 {
@@ -483,6 +580,37 @@ func outsideLoop(l *loopCtx, b *binding) bool {
 		}
 	}
 	return false
+}
+
+// tryScrut checks the operand of a '?', the scrutinee of the match e.
+// When it has a structural error, or a type '?' cannot take, the error
+// is reported and the type is nil. infer gives its type.
+func (fs *fstate) tryScrut(e *syntax.MatchE, infer func() Ty) Ty {
+	var st Ty
+	ok := fs.recovering(e.Scrut, nil, func() {
+		st = infer()
+		if et, isEnum := st.(TyEnum); isEnum {
+			fs.tryCheck(e, et)
+		} else if !hasErr(st) {
+			throw(diag.Errorf(e.Try.Pos, "'?' needs a result[T, E] or option[T], but this is %s", shape(st)).
+				Note("only a value that may be an Err (or None) can return early: use it without the '?'"))
+		}
+	})
+	if !ok || hasErr(st) {
+		return nil
+	}
+	return st
+}
+
+// afterBadTry checks the code after a '?' whose operand has an error (it
+// is the body of the match's Ok arm), with an unknown value for the '?'.
+func (fs *fstate) afterBadTry(e *syntax.MatchE, want expect) Ty {
+	ok := e.Arms[0]
+	saved := fs.scope
+	fs.bind(ok.Binds[0], TyErr{}, false, e.Try.Pos)
+	t := fs.inferExpect(ok.Body, want)
+	fs.scope = saved
+	return t
 }
 
 // tryCheck checks the scrutinee of a match made from '?' (of enum type

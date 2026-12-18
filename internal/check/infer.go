@@ -1396,16 +1396,24 @@ func (fs *fstate) ifExpr(e *syntax.IfE) Ty {
 	want := fs.expected()
 	c := fs.wantBool(e.Cond, fs.infer(e.Cond))
 	src := srcText(e.Cond)
+	then, els, note := "the 'then' branch", "the 'else' branch", "both branches must use up the same linear values (use it in the other branch too)"
+	if e.Op != "" { // an '&&' or '||' with a '?' on its right side (try.go)
+		then, els = fmt.Sprintf("the right side of '%s'", e.Op), "the case where that does not run"
+		if e.Op == "||" {
+			then, els = els, then
+		}
+		note = fmt.Sprintf("the right side of '%s' may not run, so it cannot use up a linear value made before it", e.Op)
+	}
 	tys := fs.branches([]branch{
-		{cond: c, label: "the 'then' branch", path: fmt.Sprintf("where %s (line %d)", src, e.Cond.Info().Pos.Line),
+		{cond: c, label: then, path: fmt.Sprintf("where %s (line %d)", src, e.Cond.Info().Pos.Line),
 			run: func() Ty { return fs.inferExpect(e.Then, want) }},
-		{cond: static.Not(c), label: "the 'else' branch", path: fmt.Sprintf("where not %s (line %d)", src, e.Cond.Info().Pos.Line), run: func() Ty {
+		{cond: static.Not(c), label: els, path: fmt.Sprintf("where not %s (line %d)", src, e.Cond.Info().Pos.Line), run: func() Ty {
 			if e.Else == nil {
 				return TyUnit{}
 			}
 			return fs.inferExpect(e.Else, want)
 		}},
-	}, "both branches must use up the same linear values (use it in the other branch too)")
+	}, note)
 	tt, et := tys[0], tys[1]
 	pos := e.Pos
 	if e.Else == nil {

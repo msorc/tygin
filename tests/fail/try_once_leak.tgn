@@ -1,0 +1,18 @@
+// expect: 'h' would leak if this '?' returns early
+// 'h' is used up by the call, but the branch runs before it.
+fn g(x: int) -> option[int] = if x >= 0 { Some(x) } else { None }
+fn f(c: bool) -> option[int] {
+  let t = text_of("owned");
+  let h: once fn(int) -> int = |x: int| {
+    free(t);
+    x
+  };
+  let r = h(if c { g(1)? } else { 0 });
+  Some(r)
+}
+fn main() {
+  match f(true) {
+    Some(v) => println(v),
+    None => println("none"),
+  }
+}

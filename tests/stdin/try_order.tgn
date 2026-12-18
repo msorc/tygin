@@ -1,0 +1,118 @@
+// What runs, and in which order, around a '?' in a branch, on the right
+// of '&&' and '||' and in a loop's condition: every call prints.
+overflow off
+
+fn say(x: int) -> int {
+  println(x);
+  x
+}
+
+fn f(x: int) -> option[int] {
+  println(f"f {x}");
+  if x >= 0 { Some(x) } else { None }
+}
+
+fn b(x: int) -> option[bool] {
+  println(f"b {x}");
+  if x >= 0 { Some(x > 0) } else { None }
+}
+
+fn three(a: int, b: int, c: int) -> int = a * 100 + b * 10 + c
+
+// The '?' of the branch runs before the rest of the statement.
+fn branch(c: bool, x: int) -> option[int] {
+  let a = if c { say(1) + f(x)? } else { 0 };
+  Some(a)
+}
+
+fn order(c: bool, x: int) -> option[int] =
+  Some(three(if c { f(1)? } else { 7 }, f(2)?, if c { 5 } else { f(x)? }))
+
+fn circuit(x: int, y: int) -> option[bool] = Some(b(x)? && b(y)? || b(9)?)
+
+fn test(x: int) -> option[int] {
+  if x > 3 && f(x - 4)? > 0 { Some(1) } else { Some(2) }
+}
+
+fn loop(n: int, bad: int) -> option[int] {
+  let t = text_of("gone");
+  defer free(t);
+  defer println(f"deferred {t}");
+  errdefer println("failed");
+  var i = 0;
+  while i < n && (if i == bad { f(-1)? } else { f(i)? }) < 3 {
+    i = i + 1;
+  }
+  Some(i)
+}
+
+fn mixed(o: option[int]) -> option[int] {
+  let v = match o {
+    None => f(-3)?,
+    Some(k) => {
+      let z = f(k)?;
+      let q = f(z + 1)?;
+      z + q
+    }
+  };
+  var w = {
+    let k = f(v)?;
+    k + 1
+  };
+  w = if w > 3 || b(w)? { f(40)? } else { 1 };
+  Some(w)
+}
+
+// Tested again before every iteration, in a loop and in a closure.
+fn nested(n: int) -> option[int] {
+  let g = |x: int| -> option[int] {
+    var i = 0;
+    while b(x - i)? {
+      i = i + 1;
+    }
+    Some(i)
+  };
+  var s = 0;
+  for k in 0..n {
+    while s < k && g(s)? >= 0 {
+      s = s + 1;
+    }
+  }
+  Some(s)
+}
+
+fn show(o: option[int]) {
+  match o {
+    Some(v) => println(f"= {v}"),
+    None => println("= none"),
+  }
+}
+
+fn show_bool(o: option[bool]) {
+  match o {
+    Some(v) => println(f"= {v}"),
+    None => println("= none"),
+  }
+}
+
+fn main() {
+  show(branch(true, 5));
+  show(branch(false, 5));
+  show(branch(true, -5));
+  show(order(true, -1));
+  show(order(false, -1));
+  show(order(false, 3));
+  show_bool(circuit(0, -1));
+  show_bool(circuit(1, -1));
+  show_bool(circuit(1, 1));
+  show(test(2));
+  show(test(4));
+  show(test(6));
+  show(loop(2, 9));
+  show(loop(9, 9));
+  show(loop(9, 1));
+  show(mixed(None));
+  show(mixed(Some(0)));
+  show(mixed(Some(4)));
+  show(nested(3));
+}

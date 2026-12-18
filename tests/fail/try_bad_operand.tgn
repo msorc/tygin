@@ -1,0 +1,30 @@
+// expect: unknown variable 'nosuch'
+// An error in the operand of a '?' does not hide the errors after it, and
+// what uses its unknown value adds none.
+overflow off
+
+enum low { L }
+fn g(x: int) -> result[int, low] = if x < 0 { Err(L) } else { Ok(x) }
+fn operand(x: int) -> result[int, low] {
+  let v = g(nosuch)?;
+  let w = v + 1;
+  let t = text_of("owned");
+  let u = missing(w);
+  free(t);
+  Ok(w)
+}
+fn error_type(x: int) -> result[int, bool] {
+  let v = g(x)?;
+  let w: str = 5;
+  Ok(v)
+}
+fn no_result(x: int) -> result[int, low] {
+  let v = x?;
+  if v > undefined { Ok(1) } else { Ok(2) }
+}
+fn main() {
+  match operand(3) {
+    Ok(v) => println(v),
+    Err(_) => println("error"),
+  }
+}

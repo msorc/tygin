@@ -1,0 +1,13 @@
+// expect: array index may be out of bounds
+// The right side of '||' says nothing about 'i' where the left side held.
+fn yes(i: int) -> option[bool] = if i > 100 { None } else { Some(true) }
+fn f(a: &arr(int, n), i: int) -> option[int] =
+  if i == 7 || 0 <= i && i < len(a) && yes(i)? { Some(a[i]) } else { None }
+fn main() {
+  let a = arr_new(5, 1);
+  match f(a, 7) {
+    Some(v) => println(v),
+    None => println("none"),
+  }
+  free(a);
+}

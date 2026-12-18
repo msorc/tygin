@@ -622,10 +622,12 @@ func (fs *fstate) while(s *syntax.WhileS) {
 		errf(s.Pos, "a loop in a lemma needs a 'decreases' clause to show it terminates")
 	}
 	cond := func() static.Term {
-		assigns, wrote, consumed := fs.assigns, len(fs.wrote), len(fs.consumed)
+		assigns, wrote, consumed := fs.assigns, len(fs.wrote), copyConsumed(fs.consumed)
 		c := fs.wantBool(s.Cond, fs.infer(s.Cond))
-		if len(fs.consumed) != consumed {
-			errf(s.Cond.Info().Pos, "a loop condition runs many times, so it cannot use up a linear value")
+		for b := range fs.consumed {
+			if _, before := consumed[b]; !before && fs.inScope(b) { // (not one it made itself)
+				errf(s.Cond.Info().Pos, "a loop condition runs many times, so it cannot use up a linear value")
+			}
 		}
 		if fs.assigns != assigns {
 			errf(s.Cond.Info().Pos, "a loop condition cannot assign to a 'var'")

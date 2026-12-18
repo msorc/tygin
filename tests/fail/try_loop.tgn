@@ -1,11 +1,18 @@
-// expect: '?' cannot be used in a loop's condition, invariant or measure
+// expect: '?' cannot be used in a loop's invariant or measure
 enum oops { Bad }
 fn g(x: int) -> result[int, oops] = if x > 0 { Ok(x) } else { Err(Bad) }
 fn f(n: nat) -> result[int, oops] {
-    var i = 0;
-    while i < g(n)? invariant true {
-        i = i + 1;
-    }
-    Ok(i)
+  var i = 0;
+  while i < n
+    invariant i <= g(n)?
+  {
+    i = i + 1;
+  }
+  Ok(i)
 }
-fn main() { match f(3) { Ok(v) => println(v), Err(_) => println("error") } }
+fn main() {
+  match f(3) {
+    Ok(v) => println(v),
+    Err(_) => println("error"),
+  }
+}

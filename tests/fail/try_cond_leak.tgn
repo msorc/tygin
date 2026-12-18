@@ -1,0 +1,19 @@
+// expect: 'buf' would leak if this '?' returns early
+// A '?' in a loop's condition returns from the function at any test.
+enum oops { Bad }
+fn g(x: int) -> result[int, oops] = if x < 5 { Ok(x) } else { Err(Bad) }
+fn f(n: nat) -> result[int, oops] {
+  let buf = arr_new(3, 0);
+  var i = 0;
+  while i < 100 && g(i)? < n {
+    i = i + 1;
+  }
+  free(buf);
+  Ok(i)
+}
+fn main() {
+  match f(3) {
+    Ok(v) => println(v),
+    Err(_) => println("error"),
+  }
+}

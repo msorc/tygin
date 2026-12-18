@@ -1,0 +1,80 @@
+// '?' in code that may not run, or runs many times: in a branch whose
+// value is used, on the right of '&&' and '||', and in a loop's
+// condition. Its operand runs only when that code does. std/errors says
+// where an error came from.
+
+import "std/errors"
+
+enum bad { Negative(at: int), TooBig(value: int) }
+
+fn check(a: &arr(int, n), i: int) -> (r: result[int, bad])
+  requires 0 <= i && i < n
+= if a[i] < 0 {
+  Err(Negative(i))
+} else if a[i] > 1000 {
+  Err(TooBig(a[i]))
+} else {
+  Ok(a[i])
+}
+
+// A branch whose value is used: a[i] is only checked when i is in range.
+fn at_or(a: &arr(int, n), i: int, default: int) -> result[int, bad] {
+  let v = if 0 <= i && i < len(a) { check(a, i)? } else { default };
+  Ok(v)
+}
+
+// The right side of '&&' runs only where the left side holds, so i is in
+// range there; in the body both are known.
+fn leading_small(a: &arr(int, n)) -> (r: result[int, bad]) {
+  let seen = arr_new(len(a), 0);
+  defer free(seen);  // also when the condition's '?' returns early
+  var i = 0;
+  while i < len(a) && check(a, i)? < 10
+    invariant 0 <= i && i <= n
+    decreases n - i
+  {
+    seen[i] = a[i];
+    i = i + 1;
+  }
+  Ok(i)
+}
+
+fn both(a: &arr(int, n), i: int, j: int) -> result[bool, bad]
+  requires 0 <= i && i < n && 0 <= j && j < n
+= Ok(check(a, i)? == 0 || check(a, j)? == 0)
+
+// The error as a text that says what was being done.
+fn report(a: &arr(int, n), name: str) -> result[int, text] {
+  let k = leading_small(a).err_text("counting")?;
+  let v = at_or(a, k, 0).err_text("reading the rest").err_context_text(f"in {name}")?;
+  Ok(v)
+}
+
+fn show(a: &arr(int, n), name: str) {
+  match report(a, name) {
+    Ok(v) => println(v),
+    Err(e) => {
+      println(e);
+      free(e);
+    }
+  }
+}
+
+fn main() {
+  let a = arr_new(4, 5);
+  show(a, "a");  // 0: all are small
+  a[3] = 70;
+  show(a, "a");  // 70
+  a[3] = 7000;
+  show(a, "a");  // counting: TooBig(7000)
+  a[0] = 0;
+  match both(a, 0, 3) {  // a[3] is not looked at
+    Ok(b) => println(b),
+    Err(e) => println(e),
+  }
+  match both(a, 3, 0) {
+    Ok(b) => println(b),
+    Err(e) => println(e),  // TooBig(7000)
+  }
+  free(a);
+}
