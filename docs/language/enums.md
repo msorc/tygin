@@ -146,13 +146,14 @@ The path goes on through what the payload holds:
 A part that the value does not record is an error that says what to
 write:
 
-- "'s.b.n' has no static value: the type 'shelf' does not record what
-  its field 'b' holds": a record without its indices inside a record
-  (`type shelf { b: box }`) does not carry them. Give the holder
-  an index for it (`type shelf(n) { b: box(n) }`). The same holds of the
-  indices of an indexed enum in a field (`r: reply` for `enum
-  reply(ok: bool)`). Plain fields (`o.value.id`) and the variant and
-  payloads of a tag-indexed enum in a field (`j.st.code`) are known.
+- "'j.r.ok' has no static value: the type 'job' does not record what
+  its field 'r' holds": an indexed enum in a record's field written
+  without its indices (`r: reply` for `enum reply(ok: bool)`) does not
+  carry them. Give the holder an index
+  for it (`type job(ok: bool) { r: reply(ok) }`). Plain fields
+  (`o.value.id`), the indices of a record in a field (`s.b.n` for `type
+  shelf { b: box }`) and the variant and payloads of a tag-indexed enum
+  in a field (`j.st.code`) are known.
 - "'l.tail.head' is inside another list held by 'l'": only the outer
   value's payloads are known.
 
@@ -216,9 +217,9 @@ fn main() {
   (`arr(int)`), and a length written over the enum's own indices
   (`Full(xs: arr(int, n))` in `enum cell(n)`). Other arrays have a
   length only (`len(w.ws)` of an `arr(str)`: "the contents of 'w.ws' are
-  not tracked"), and an array of a record held in a *field* written
-  without indices (`type shelf { b: box }`) has none: write the index
-  (`type shelf(n) { b: box(n) }`).
+  not tracked"), and an array in an indexed enum held in a *field*
+  written without indices (`type shelf { c: cell }`) has none: write the
+  index (`type shelf(n) { c: cell(n) }`).
 - The paths exist only in proofs: at run time reach the payload with a
   `match` ("'c.xs' names an array in a payload of 'c'").
 - See `examples/payload_specs.tgn`.

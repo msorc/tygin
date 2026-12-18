@@ -1,0 +1,17 @@
+// The escapes of str literals and f-texts; \r is one byte, known to the
+// checker like the others.
+fn main() {
+  let t = text_of("a\r\n");
+  assert len(t) == 3;
+  println(f"{t[1]} {t[2]}");
+  free(t);
+  println("x\ty\\\"\\r");
+  let n = 2;
+  let u = f"\r{n}\r";
+  if len(u) == 3 {
+    println(f"{u[0]} {u[2]}");
+  }
+  free(u);
+  print(f"");
+  print("end\r\n");
+}

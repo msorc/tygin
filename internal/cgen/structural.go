@@ -309,7 +309,7 @@ func (g *gen) structuralC() {
 				fmt.Fprintf(&protos, "static int tl_cmp_rec_%s(%s a, %s b);\n", id, ct, ct)
 				fmt.Fprintf(&bodies, "static int tl_cmp_rec_%s(%s a, %s b) {\n\t(void)a; (void)b;\n\tint c;\n", id, ct, ct)
 				for _, f := range td.Fields {
-					fmt.Fprintf(&bodies, "\tif ((c = %s) != 0) return c;\n", g.cmpExpr(f.Ty, "a."+f.Name, "b."+f.Name))
+					fmt.Fprintf(&bodies, "\tif ((c = %s) != 0) return c;\n", g.cmpExpr(f.Ty, "a."+fieldC(td, f.Name), "b."+fieldC(td, f.Name)))
 				}
 				bodies.WriteString("\treturn 0;\n}\n")
 				continue
@@ -322,7 +322,7 @@ func (g *gen) structuralC() {
 					if j > 0 {
 						sep = ", "
 					}
-					fmt.Fprintf(&bodies, "\n\ttl_sb_str(sb, %s); %s", cstring(sep+f.Name+": "), g.showStmt(f.Ty, "v."+f.Name))
+					fmt.Fprintf(&bodies, "\n\ttl_sb_str(sb, %s); %s", cstring(sep+f.Name+": "), g.showStmt(f.Ty, "v."+fieldC(td, f.Name)))
 				}
 				sp := " }"
 				if len(td.Fields) == 0 {
@@ -333,7 +333,7 @@ func (g *gen) structuralC() {
 				fmt.Fprintf(&protos, "static bool tl_eq_rec_%s(%s a, %s b);\n", id, ct, ct)
 				fmt.Fprintf(&bodies, "static bool tl_eq_rec_%s(%s a, %s b) {\n\t(void)a; (void)b;\n", id, ct, ct)
 				for _, f := range td.Fields {
-					fmt.Fprintf(&bodies, "\tif (!%s) return false;\n", g.eqExpr(f.Ty, "a."+f.Name, "b."+f.Name))
+					fmt.Fprintf(&bodies, "\tif (!%s) return false;\n", g.eqExpr(f.Ty, "a."+fieldC(td, f.Name), "b."+fieldC(td, f.Name)))
 				}
 				bodies.WriteString("\treturn true;\n}\n")
 			}

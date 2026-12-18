@@ -1410,7 +1410,7 @@ func (p *printer) bare(e syntax.Expr) {
 		if e.Spawn {
 			p.write("spawn ")
 		}
-		if e.Fmt != nil {
+		if e.Name == syntax.FmtName { // e.Fmt is empty for f""
 			p.write(`f"`)
 			k := 0
 			for _, part := range e.Fmt {
@@ -1418,9 +1418,12 @@ func (p *printer) bare(e syntax.Expr) {
 					p.write(fmtLit(part.Lit))
 					continue
 				}
-				p.write("{")
-				p.expr(e.Args[k])
+				hole, ok := p.sub(func(q *printer) { q.expr(e.Args[k]) })
+				if !ok || part.Comment {
+					hole = part.Src
+				}
 				k++
+				p.write("{" + hole)
 				if part.Spec != "" {
 					p.write(":" + part.Spec)
 				}
@@ -1778,6 +1781,8 @@ func quote(s string) string {
 			b.WriteString(`\n`)
 		case '\t':
 			b.WriteString(`\t`)
+		case '\r':
+			b.WriteString(`\r`)
 		case '"':
 			b.WriteString(`\"`)
 		case '\\':

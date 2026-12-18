@@ -163,7 +163,7 @@ func main() {
 			fmt.Fprintln(os.Stderr, "tygin: -stability works with 'tygin check' only")
 			os.Exit(2)
 		}
-		os.Exit(runStability(file, *stability, os.Stdout)) // stability.go
+		os.Exit(runStability(file, *stability, color, os.Stdout, os.Stderr)) // stability.go
 	}
 	solver, err := static.NewSolver()
 	if err != nil {
@@ -180,11 +180,7 @@ func main() {
 	}
 	printWarnings(os.Stderr, res, warns, color)
 	if len(errs) > 0 {
-		for _, e := range errs {
-			fmt.Fprint(os.Stderr, res.Render(e, color))
-			fmt.Fprintln(os.Stderr)
-		}
-		fmt.Fprintf(os.Stderr, "%d error(s)\n", len(errs))
+		printErrors(os.Stderr, res, errs, color)
 		os.Exit(1)
 	}
 	flags := *cflags // for the commands that run the C compiler
@@ -243,6 +239,16 @@ func main() {
 // the rest are counted, so a program with hundreds of possible overflows
 // does not drown its output (or its other warnings, all printed).
 const maxShownWarnings = 3
+
+func printErrors(w io.Writer, res *load.Result, errs []*diag.Error, color bool) {
+	for _, e := range errs {
+		fmt.Fprint(w, res.Render(e, color))
+		fmt.Fprintln(w)
+	}
+	if len(errs) > 0 {
+		fmt.Fprintf(w, "%d error(s)\n", len(errs))
+	}
+}
 
 // printWarnings prints the warnings and a summary line.
 func printWarnings(w io.Writer, res *load.Result, warns []*diag.Error, color bool) {

@@ -66,7 +66,7 @@ Comments are `// ...` and `/* ... */`.
 | `1.5`, `2.0e10`, `1e-3` | `float` ([Floats](language/floats.md)) |
 | `1.5f32`, `2f32`, `1e-3f32` | `f32`, read straight into the nearest f32 ([f32](language/floats.md#f32-32-bit-floats)) |
 | `true`, `false` | `bool(true)`, `bool(false)` |
-| `"text\n"` (escapes `\n \t \" \\`) | `str`, an immutable literal |
+| `"text\n"` (escapes `\n \t \r \" \\`) | `str`, an immutable literal |
 | `f"{name}: {x:.2} {n:5} {s:<8} {{}}"` | an owned `text` ([Formatting](language/text-and-files.md#formatting-f)) |
 | `()` | `unit` |
 
@@ -562,7 +562,7 @@ not transitive: `std/iter` uses `std/vec`, but a file that writes
 | Command | Does |
 |---|---|
 | `tygin check FILE.tgn` | verify (a file without `fn main` is checked as a library); `-v` prints the solver's version |
-| `tygin check -stability N FILE.tgn` | prove every obligation under N solver seeds (shuffled facts, no disk cache) and list the brittle (answer varies; exit 1) and slow ones ([Tooling](tooling.md#proof-stability)) |
+| `tygin check -stability N FILE.tgn` | prove every obligation under N solver seeds (shuffled facts, no disk cache) and list the brittle (answer varies; exit 1) and slow ones; the errors of a plain check are shown too (exit 1) ([Tooling](tooling.md#proof-stability)) |
 | `tygin audit [-deny KINDS] [-json] [-baseline FILE] FILE...` | verify, then list by source line what the files rely on beyond proofs: `runtime`, `trusted`, `axiom`, `extern`, `overflow`, `partial`, `dropped`; `-deny` exits 1 on those kinds, `-baseline` on entries that an earlier `-json` output does not have ([Tooling](tooling.md#audit)) |
 | `tygin version` | tygin's revision, the solver's version and the version tested |
 | `tygin run FILE.tgn [-- ARGS]` | verify, build with `cc -O2`, run |

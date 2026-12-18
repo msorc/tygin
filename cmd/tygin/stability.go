@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"io"
-	"os"
 	"runtime/debug"
 	"sort"
 	"strings"
@@ -77,21 +76,23 @@ func worse(a, b static.Result) bool { return a > b }
 // runStability checks file n times, run k with solver seed k (0: the
 // plain configuration), without the disk cache, and reports the
 // obligations whose answer varies (brittle: exit status 1) or whose time
-// does (slow).
-func runStability(file string, n int, w io.Writer) int {
+// does (slow). The errors and warnings of run 0, the ones a plain
+// 'tygin check' gives, are shown too, and an error is exit status 1.
+func runStability(file string, n int, color bool, w, errw io.Writer) int {
 	table := map[string]*stabEntry{}
 	var mu sync.Mutex
 	var root string
+	failed := 0
 	for k := 0; k < n; k++ {
 		res, lerr := load.Load(file, load.Options{})
 		if lerr != nil {
-			fmt.Fprint(os.Stderr, res.Render(lerr, false))
+			fmt.Fprint(errw, res.Render(lerr, false))
 			return 2
 		}
 		root = res.Root.Path
 		solver, err := static.NewSolver()
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "tygin:", err)
+			fmt.Fprintln(errw, "tygin:", err)
 			return 2
 		}
 		solver.DisableDiskCache()
@@ -117,10 +118,18 @@ func runStability(file string, n int, w io.Writer) int {
 			e.times[k] = max(e.times[k], o.Time)
 		}
 		start := time.Now()
-		check.CheckWarn(res.Prog, solver)
+		errs, warns := check.CheckWarn(res.Prog, solver)
 		check.Observe = nil
 		solver.Close()
 		fmt.Fprintf(w, "seed %d: %d obligations in %.2fs\n", k, count, time.Since(start).Seconds())
+		if k == 0 {
+			printWarnings(errw, res, warns, color)
+			if !hasMain(res.Root) {
+				errs = withoutMainError(errs) // audit.go
+			}
+			printErrors(errw, res, errs, color)
+			failed = len(errs)
+		}
 	}
 	keys := make([]string, 0, len(table))
 	for k := range table {
@@ -177,7 +186,7 @@ func runStability(file string, n int, w io.Writer) int {
 		}
 	}
 	fmt.Fprintf(w, "%d obligations: %d brittle, %d slow (longest %s)\n", len(keys), brittle, slow, secs(worst))
-	if brittle > 0 {
+	if brittle > 0 || failed > 0 {
 		return 1
 	}
 	return 0

@@ -656,6 +656,7 @@ func (fs *fstate) recoverStatic(e *syntax.VarE) Ty {
 		}
 		if path := fs.c.lenPath(s.b.ty, v, 0); path != "" {
 			fs.parCapture(s.b)
+			e.LenRec = recName(s.b.ty)
 			if strings.HasPrefix(path, "=") { // an int field or variable of index v: its value is v
 				e.LenOf = "=" + s.name + strings.TrimSuffix(strings.TrimPrefix(path, "="), ".")
 			} else {
@@ -699,7 +700,7 @@ func (c *checker) lenPath(t Ty, v *static.Var, depth int) string {
 		for _, f := range def.Fields {
 			if p := c.lenPath(substTy(f.Ty, m), v, depth+1); p != "" {
 				if strings.HasPrefix(p, "=") {
-					return "=." + f.Name + strings.TrimPrefix(p, "=.")
+					return "=." + f.Name + strings.TrimPrefix(p, "=")
 				}
 				return "." + f.Name + p
 			}

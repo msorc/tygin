@@ -145,6 +145,10 @@ source ─▶ load   (parse the file and its imports, merge into one program)
   runtime add is named `tl_`, `tlrt_`, `tlx_`, `tlv`.. or `ti_`/`tm_`,
   so a user function such as `drop_pair` or `main_entry` never meets a
   generated `tl_drop_pair` or the runtime's `tl_main_entry`.
+- Every other user name gets a prefix too, so it may be a C keyword or a
+  macro of a C header (`short`, `errno`, `linux`): locals are `v_x_1`,
+  record fields and payloads `f_x`. Only an extern struct's fields keep
+  their names, unless C could not read them (`fieldC`, `cReserved`).
 - Arrays are `{ len, data }` structs, records are structs, tuples are
   generated structs, and enums are a tag plus a union. A linear
   (recursive) enum is a pointer to such a node on the heap; payload-free

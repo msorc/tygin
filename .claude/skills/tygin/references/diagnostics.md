@@ -80,6 +80,7 @@ error: array index may be out of bounds
 | `postcondition may not hold` | The body does not prove the `ensures` on some path | Read the counterexample for the path; fix code or weaken/strengthen invariants |
 | `assertion may not hold` | `assert P` not provable | See "Debugging" above |
 | `this trigger cannot be used: ...` | A `{...}` trigger is not a pattern the solver takes | Use array reads or opaque/uninterpreted spec fn calls that together name every bound variable |
+| `a trigger cannot hold a slice a[i..j]` | `{text_at(t[0..n], p[0..m], k)}` | Pass whole sequences in the trigger and the body: `{text_at(t, p, k)}` |
 | `'f(i)' cannot be a trigger: a spec fn with a body is replaced by its body` | Defined spec fns are expanded | Declare it `opaque spec fn` (and `reveal f;` where its body is needed) |
 | `an 'assert ... by' block holds only proof steps` / `'f' is not a lemma` | The block is erased | Only lemma/axiom calls, `assert`, `ghost let`, `reveal` there |
 | `'f' is not opaque` | `reveal` of a plain spec fn | Its body is already known; drop the `reveal` or make it `opaque` |
@@ -179,7 +180,7 @@ error: array index may be out of bounds
 | `'s' is a ghost: it exists only in proofs` | A `ghost let` read by runtime code | Use it only in asserts, invariants and lemma arguments; for a runtime value use plain `let` |
 | `'c.xs' names an array in a payload of 'c': it exists only in proofs` | A payload path read at run time | `match c { Full(xs) => xs[0], ... }`; keep `c.xs` for `requires`/`ensures`/`assert` |
 | `'p.xs' is ambiguous: the variants Left and Right each have a field 'xs'` | Several variants declare the field | Name the variant: `p.Left.xs` |
-| `'s.b.items' has no static value: the type 'shelf' does not record ...` | A record in a record's *field* written without indices (`type shelf { b: box }`) | Give the holder an index for it: `type shelf(n) { b: box(n) }` |
+| `'j.r.ok' has no static value: the type 'job' does not record ...` | An indexed enum in a record's *field* written without indices (`type job { r: reply }`); a record there is known (`s.b.n`, `len(s.opts)`) | Give the holder an index for it: `type job(ok: bool) { r: reply(ok) }` |
 | `'r.at' names a payload of 'r': it exists only in proofs` | A scalar payload path read at run time | `match r { At(i) => i, ... }` |
 | `'f' (called on line N) may write 'o.id', so the caller knows of it only what the 'ensures' of 'f' says` | A callee writes a plain field of a `&` record and promises nothing about it | Add `ensures o.id == ...` to `f` (fields it never writes are kept without one) |
 | `the record literal 'p { ... }' needs parentheses here` | A record literal at the top level of a `match`/`if`/`while`/`for` head | `match (p { x: 1 }) { .. }`; inside brackets (`f(p { x: 1 })`, `a[..]`) it needs none |

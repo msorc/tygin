@@ -1,0 +1,26 @@
+// A static index read at run time through nested record fields: an
+// array's length (s.long.short) and an int field's value (s.long.errno),
+// in fields named like C words.
+type box(n, k) {
+  short: arr(int, n),
+  errno: int(k),
+}
+type shelf(n, k) {
+  long: box(n, k),
+}
+impl box {
+  fn new_box(n: nat, k: int) -> box(n, k) =
+    box { short: arr_new(n, 0), errno: k }
+}
+impl shelf {
+  fn new_shelf(n: nat, k: int) -> shelf(n, k) = shelf { long: new_box(n, k) }
+}
+fn show(s: &shelf(n, k)) {
+  println(n);
+  println(k);
+}
+fn main() {
+  let s = new_shelf(4, 7);
+  show(s);
+  free(s);
+}

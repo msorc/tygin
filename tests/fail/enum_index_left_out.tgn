@@ -1,0 +1,13 @@
+// expect: 'j.r.ok' has no static value: the type 'job' does not record what its field 'r' holds
+enum reply(ok: bool) {
+  Fail(code: int) where !ok,
+  Done(value: int) where ok,
+}
+
+type job {
+  r: reply,
+}
+
+fn f(j: &job) requires j.r.ok {}
+
+fn main() {}

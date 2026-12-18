@@ -1,2 +1,5 @@
 2
 7
+limits { short: 6, errno: 2, linux: true }
+8
+-1

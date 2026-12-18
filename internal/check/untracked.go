@@ -76,6 +76,14 @@ func (c *checker) untracked(e syntax.Expr, t Ty, parts []string) *diag.Error {
 					}
 				}
 			}
+			if !found && inField != "" && !def.Tagged {
+				for _, ix := range def.Params[:len(def.Params)-def.Extra] {
+					if ix.Display == p {
+						return c.freshPart(pos, whole, at, inField, inRec,
+							fmt.Sprintf("its type there is written without indices ('%s'): name the index where the value is held, as in '%s(%s)' with '%s' an index of the holder", tt.Name, tt.Name, p, p))
+					}
+				}
+			}
 			if !found {
 				return diag.Errorf(pos, "'%s' (%s) has no payload or index '%s'", at, tt.Name, p)
 			}

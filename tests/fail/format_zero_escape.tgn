@@ -1,0 +1,4 @@
+// expect: a str ends at its first zero byte, as in C
+fn main() {
+	println(f"a\0b");
+}

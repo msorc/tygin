@@ -29,7 +29,11 @@ exactly once. Its indices make facts part of the type: an
   { ... }`, `if (cell { x: 1, y: 9 }).y > 8 { ... }`. See
   `examples/record_heads.tgn`.
 - **Field types**: fields are `int`, `nat`, `bool`, `str`, enums, arrays
-  or other records, with or without indices. See
+  or other records, with or without indices. Indices and lengths left
+  out are still fixed for each record value: with `words: vec[text]` and
+  `opts: arr(opt)`, a loop up to `vec_len(p.words)` reads
+  `p.words.data[i]`, and contracts name `p.words.n` and `len(p.opts)`
+  (`examples/left_out_indices.tgn`). See
   [Records that own values](#records-that-own-values) below.
 
 ## Encapsulation with `impl`
@@ -533,8 +537,7 @@ value as itself). Indices no field carries (`n` in `type tok(n) { id:
 int }`) are not compared, since the run time does not compare them.
 
 Some parts have no term: the contents of an array of records, a text
-field's bytes, an index left out of a field's type (`b: box` for `type
-box(n)`), the inner node of a recursive enum (only the outer one is
+field's bytes, the inner node of a recursive enum (only the outer one is
 known) and the variant of an indexed enum (`reply(ok)`). In code such a
 part leaves the result partly unknown (`a == b` still implies every
 tracked field equal); in an `assert` or a contract it is an error that

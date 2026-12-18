@@ -13,7 +13,7 @@ The basic types are:
 | `int` | `42`, `-7`, `1_000_000` | 64-bit at run time; the checker reasons about them as mathematical integers |
 | `nat` | an `int` that is `>= 0` | the fact is proved wherever a `nat` is required |
 | `bool` | `true`, `false` | |
-| `str` | `"text"` with `\n \t \" \\` | an immutable string literal, for printing and storing |
+| `str` | `"text"` with `\n \t \r \" \\` | an immutable string literal, for printing and storing |
 | `unit` | `()` | the "nothing" result of a function without `->` |
 
 There are also fixed-width integers (`u8`, `i32`, ...) and `float`;

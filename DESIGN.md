@@ -84,9 +84,10 @@ source ─▶ load   (file and its imports ─▶ one program)
 - **Division** uses C truncation semantics in SMT, with a proved non-zero
   divisor. **Overflow**: static ints are mathematical and runtime ints
   int64; every runtime operation is proved to stay in range, assuming
-  in-scope ints are int64 (true at run time), so checked results are
-  exact. A failure is an *error* by default, like any other unproved
-  obligation: a verified program that overflows would make every other
+  in-scope ints are int64 (true at run time), and so is every length a
+  runtime `len(..)` gives (an element's, `len(v.data[i])`, too), so
+  checked results are exact. A failure is an *error* by default, like
+  any other unproved obligation: a verified program that overflows would make every other
   proof about it worthless. A file opts out with its header line
   (`overflow warn`: failures are warnings that never fail a check;
   `overflow off`: no checks, for demos whose arithmetic is unbounded on
@@ -343,8 +344,8 @@ a contract about another variant's array can never be proved (an
 and assuming it constrains a variable nothing else reads. Programs state
 the variant beside it (`c == Full && len(c.xs) > 0`), the same way a
 `where` would. Only what the value's indices hold is reachable: a term
-mentioning a hole of a record in a field or a variant's own index (fresh
-per read) has no static value, and the error names the type that stops
+mentioning a hole of a field (an indexed enum written without its
+indices) or a variant's own index (fresh per read) has no static value, and the error names the type that stops
 recording it (untracked.go). The paths exist only in erased code: at run
 time the array is reached by `match`.
 
@@ -464,9 +465,10 @@ needs every type the instance mentions to have its slots already: they
 are made on demand, and a type still being given slots (a cycle through
 an enum) makes the instance late, its arrays untracked through the
 field. What cannot change in place is kept as *frozen* slots
-(`RecDef.Frozen`): the array payloads of an enum held by a field and the
-length of an `arr(int)` field. Writes, calls and loops leave them alone,
-and only a new value of the record changes them. Float and f32 fields
+(`RecDef.Frozen`): the array payloads of an enum held by a field, the
+length of an `arr(int)` field, and the indices of a record held by a
+field written without them (`b: box`, `rest: vec[text]`; the slot
+`b@n`). Writes, calls and loops leave them alone, and only a new value of the record changes them. Float and f32 fields
 are slots too, of a float sort (see Floats).
 
 So are the other scalar fields that no index carries (`id: int`, `qty:
@@ -491,8 +493,14 @@ that a `&job` callee could change it behind the caller's type. The cost
 is one more term per scalar field per record value; `make bench-check`
 showed no measurable change (terms are free until a goal mentions them,
 and loops havoc only the paths they write). Elements of arrays of
-records are still read fresh, and the indices of an indexed enum or a
-record in a field written without them are still holes.
+records are still read fresh, and the indices of an indexed enum in a field
+written without them are still holes. Those of a record in a field were
+too, so each read of `p.rest` had its own length and `for i in
+0..vec_len(p.rest) { p.rest.data[i] }` could not be proved. A frozen slot
+is sound for them: a record in a field is linear, so the field is never
+assigned, a write to a field of it must equal the index that field
+carries (`assignField`), and a `&` parameter's indices are fixed by its
+type; only a new value of the holder has others.
 
 **Structural equality and order** (valueeq.go). A value is its tracked
 parts, so `a == b` on records and enums is a walk over them
@@ -506,9 +514,8 @@ walk substitutes the owner's indices into each field's template and
 treats a term that mentions one of the template's holes as untracked:
 a hole is fresh at every read, and both operands would share the same
 template variable, which would make the conjunct trivially true. What
-cannot be expressed (an array of records, a text field's bytes, an
-index left out of a field type, the self-typed field of a recursive
-enum, a cycle of enums, an indexed enum's variant, a type parameter)
+cannot be expressed (an array of records, a text field's bytes, the
+self-typed field of a recursive enum, a cycle of enums, an indexed enum's variant, a type parameter)
 makes the term K incomplete. In code the result is then `K && u` with
 one fresh bool u per comparison, sound because u is free; with every
 part tracked it is K, so `assert a == b` is provable and a
@@ -1851,8 +1858,9 @@ shuffled by k (a function of k and the count, so a query is one text per
 run); run 0 is the plain configuration. `check.Observe` sees every
 obligation's position, message, goal, answer and time; an obligation
 whose answer differs between runs is brittle (exit 1), one whose time
-varies widely is slow. The solver's version is part of the disk cache's
-key, `tygin version` and `check -v` print it next to the version the
+varies widely is slow. The errors of run 0 are printed as by a plain
+check and make the exit status 1 as well. The solver's version is part
+of the disk cache's key, `tygin version` and `check -v` print it next to the version the
 repository is tested with, and `TestQueriesDeterministic` checks that a
 query's text never depends on map order or scheduling (each file is
 checked twice and the multisets of query hashes compared).

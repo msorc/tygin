@@ -1,6 +1,7 @@
 // User functions whose names match generated or runtime C helpers
 // (tl_drop_pair, tl_drop_rec_box, tl_main_entry, tl_testmain) compile:
-// user functions are tf_<name> in C.
+// user functions are tf_<name> in C. So do fields named like a C keyword
+// or a macro of a C header.
 enum pair { P(a: arr(int)) }
 type box {
   n: int,
@@ -19,7 +20,30 @@ fn drop_rec_box(b: box) -> int {
 }
 fn main_entry() -> int(3) = 3
 fn testmain() -> int(4) = 4
+type limits {
+  short: int,
+  errno: u8,
+  linux: bool,
+}
+impl limits {
+  fn new_limits(short: int) -> (l: limits) ensures l.short == short =
+    limits { short: short, errno: 2, linux: true }
+  fn sum_limits(l: limits) -> int {
+    let limits { short, errno, linux } = l;
+    if linux && short < 100 { short + errno } else { 0 }
+  }
+}
+extern struct counts {
+  unix: i32,
+  n: i32,
+}
 fn main() {
   println(drop_pair(P(arr_new(2, 0))));
   println(main_entry() + testmain());
+  let l = new_limits(5);
+  l.short = 6;
+  println(l);
+  println(sum_limits(l));
+  let c = counts { unix: 8, n: 9 };
+  println(c.unix - c.n);
 }

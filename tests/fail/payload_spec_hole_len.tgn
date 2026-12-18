@@ -1,18 +1,20 @@
-// expect: the length of 'h.s.b.items' is not known here: no index holds it
-// A record's field written without indices: its length is fresh per read.
-type box(n) {
-  items: arr(int, n),
+// expect: the length of 'h.s.c.xs' is not known here: no index holds it
+// An indexed enum in a record's field written without its indices: they
+// are fresh per read.
+enum cell(n) {
+  Nothing where n == 0,
+  Full(xs: arr(int, n)),
 }
 
 type shelf {
-  b: box,
+  c: cell,
 }
 
 enum held {
-  Nothing,
+  Empty,
   On(s: shelf),
 }
 
-fn f(h: &held) -> int requires len(h.s.b.items) > 0 = 0
+fn f(h: &held) -> int requires len(h.s.c.xs) > 0 = 0
 
 fn main() {}

@@ -775,6 +775,10 @@ shop.tgn:12:10: brittle: assertion may not hold: proved under seed 0,2,3; timed 
 167 obligations: 1 brittle, 0 slow (longest 5.002s)
 ```
 
+The errors of run 0, the ones a plain `tygin check` gives, are printed
+too, and they also make the exit status 1: a proof that fails under
+every seed is not brittle, but the program is not verified.
+
 A brittle proof is made stable with the [proof
 hints](language/specs.md#proof-hints): a trigger on the quantifier
 whose instances it needs, `opaque spec fn` + `reveal` to keep a
@@ -816,5 +820,5 @@ output has none. After each function the directives map back to
 `generated.c`, so compiler messages about the runtime or the support code
 point into the generated C, not at a Tygin line. Passing `--cflags`
 replaces the default `-g -O0`. Local names in the debugger are the
-generated C names (`v_a_1`, `m_3`), and a statement is one C line, so
-`step` moves statement by statement.
+generated C names (`v_a_1`, `m_3`; a record field `x` is `f_x`), and a
+statement is one C line, so `step` moves statement by statement.

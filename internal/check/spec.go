@@ -2,6 +2,7 @@ package check
 
 import (
 	"fmt"
+	"strings"
 	"sync/atomic"
 
 	"github.com/msorc/tygin/internal/diag"
@@ -373,10 +374,45 @@ func trigger(g []syntax.Expr, vars []*static.Var, look lookupFn, implicit implic
 		}
 	}
 	if why := static.TriggerOK(vars, ts); why != "" {
+		if whole, ok := unsliced(g); ok {
+			throw(diag.Errorf(g[0].Info().Pos, "this trigger cannot be used: a trigger cannot hold a slice a[i..j]").
+				Note("name the whole sequence, here and in the body: {%s}; for a part that does not start at 0, add its start to the index", whole))
+		}
 		throw(diag.Errorf(g[0].Info().Pos, "this trigger cannot be used: %s", why).
 			Note("a trigger lists terms of the body, like 'forall i {a[i]} :: 0 <= i && i < n ==> a[i] > 0': the solver uses the quantifier for each such term it meets, so together they must name every bound variable"))
 	}
 	return ts
+}
+
+// unsliced prints the trigger group g with each slice it reads or passes
+// replaced by the sequence it is a part of; ok is false if it has none.
+func unsliced(g []syntax.Expr) (string, bool) {
+	found := false
+	whole := func(e syntax.Expr) syntax.Expr {
+		for {
+			s, ok := e.(*syntax.SliceE)
+			if !ok {
+				return e
+			}
+			e, found = s.Arr, true
+		}
+	}
+	parts := make([]string, len(g))
+	for i, x := range g {
+		x = syntax.CloneExpr(x)
+		walkExpr(x, func(x syntax.Expr) {
+			switch x := x.(type) {
+			case *syntax.IndexE:
+				x.Arr = whole(x.Arr)
+			case *syntax.CallE:
+				for j := range x.Args {
+					x.Args[j] = whole(x.Args[j])
+				}
+			}
+		})
+		parts[i] = format.ExprString(x)
+	}
+	return strings.Join(parts, ", "), found
 }
 
 // staticOnly converts a static-only expression (a quantifier or a spec

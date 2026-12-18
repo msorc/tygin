@@ -248,10 +248,9 @@ See [Records](language/records.md), [Enums](language/enums.md) and
   `c.Full.xs`, `o.value.n`) that does not test the variant (write `c ==
   Full` beside it; an indexed enum's tag is not static, use a `where`),
   and is not allowed at run time (match instead). It reaches only what
-  the value records. Not recorded: the indices of a record in a
-  record's field written without them (`b: box`), the indices (and so
-  the variant) of an indexed enum in a field written without them (`r:
-  reply`), and the inner values of a recursive enum (`l.tail.head`). The range of a
+  the value records. Not recorded: the indices (and so the variant) of
+  an indexed enum in a field written without them (`r: reply`), and the
+  inner values of a recursive enum (`l.tail.head`). The range of a
   `nat` or `u8` payload is known in the `match` arm, not from the path
   (`r.code <= 255` in a contract has to be stated). An enum field
   without an index for its variant keeps its variant and payloads

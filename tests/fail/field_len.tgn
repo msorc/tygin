@@ -1,0 +1,18 @@
+// expect: cannot prove: len(p.opts) == 3
+// The length of an array of records in a field is known to contracts.
+type opt {
+  v: int,
+}
+
+type args {
+  opts: arr(opt),
+}
+
+fn f(p: &args)
+  requires len(p.opts) > 1
+{
+  let v = p.opts[1].v;
+  assert len(p.opts) == 3;
+}
+
+fn main() {}

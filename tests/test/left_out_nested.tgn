@@ -1,0 +1,93 @@
+// Indices and lengths left out of fields, through tuples, generic
+// records, records in records and enum payloads: one value per record.
+import "std/vec"
+
+type pair {
+  p: (vec[text], int),
+}
+type tagged[T: type] {
+  v: vec[T],
+  k: int,
+}
+type opt {
+  id: int,
+}
+type outer {
+  a: tagged[text],
+  b: tagged[int],
+  opts: arr(opt),
+}
+type top {
+  o: outer,
+}
+enum found {
+  Nothing,
+  Found(o: outer),
+}
+
+fn in_tuple(x: &pair) {
+  for i in 0..vec_len(x.p.0) {
+    println(x.p.0.data[i]);
+  }
+}
+
+fn nested(x: &outer) -> int
+  requires x.b.v.n > 2
+{
+  for i in 0..vec_len(x.a.v) {
+    println(x.a.v.data[i]);
+  }
+  x.b.v.data[2]
+}
+
+fn in_payload(x: &found) {
+  match x {
+    Nothing => {}
+    Found(o) => {
+      for i in 0..vec_len(o.a.v) {
+        println(o.a.v.data[i]);
+      }
+    }
+  }
+}
+
+fn set_k(x: &outer, k: int) {
+  x.b.k = k;
+}
+
+// Writes into the record keep them, in a callee and in a loop too.
+fn writes(x: &outer) -> int
+  requires x.b.v.n > 2
+{
+  x.b.v.data[2] = 5;
+  for i in 0..3 {
+    set_k(x, i);
+  }
+  x.b.v.data[2]
+}
+
+fn deep(t: &top) -> int
+  requires len(t.o.opts) > 3 && t.o.b.v.n == 3
+= t.o.opts[3].id
+
+impl tagged {
+  fn new_tagged[T: type](v: vec[T](n, c)) -> (r: tagged[T])
+    ensures r.v.n == n
+  = tagged { v: v, k: 0 }
+}
+
+impl outer {
+  fn new_outer(a: tagged[text], b: tagged[int]) -> (r: outer)
+    ensures r.b.v.n == b.v.n
+  = outer { a: a, b: b, opts: arr_empty[T = opt](0) }
+}
+
+test fn left_out() {
+  var ints = vec_empty[T = int]();
+  for i in 0..3 invariant ints.n == i {
+    ints = vec_push(ints, i);
+  }
+  let x = new_outer(new_tagged(vec_empty[T = text]()), new_tagged(ints));
+  expect_eq(writes(x), 5);
+  free(x);
+}

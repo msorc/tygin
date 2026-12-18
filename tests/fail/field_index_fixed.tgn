@@ -1,0 +1,18 @@
+// expect: cannot prove: b.a.s == Closed
+// A write through a field cannot change the index left out of its type:
+// the caller keeps what it knew of b.a.s.
+enum state { Open, Closed }
+
+type account(s: state) {
+  st: state(s),
+}
+
+type bank {
+  a: account,
+}
+
+fn shut(b: &bank) {
+  b.a.st = Closed;
+}
+
+fn main() {}

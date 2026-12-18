@@ -52,7 +52,7 @@ func dump(v reflect.Value, b *strings.Builder) {
 			f := v.Type().Field(i)
 			switch f.Name {
 			case "Pos", "End", "VarPos", "BindPos", "NamePos", "RT", "InstPos",
-				"Imports", "Items", "Comments", "Layout":
+				"Imports", "Items", "Comments", "Layout", "Src":
 				continue
 			}
 			b.WriteString(f.Name + ":")
@@ -180,6 +180,28 @@ func TestFormatFmtLiterals(t *testing.T) {
 		t.Errorf("f-text changed:\n%s\nwant\n%s", got, src)
 	}
 	roundTrip(t, "fmt", prog)
+}
+
+// Degenerate f-texts (no holes, only holes, only braces) and holes that
+// hold blocks or comments, which must stay on one line, keep their form.
+func TestFormatFmtEdgeCases(t *testing.T) {
+	for _, lit := range []string{
+		`f""`, `f"abc"`, `f"{n}"`, `f"{n}{n}{b}"`, `f"{n:3}{m:<8.2}"`,
+		`f"{{"`, `f"}}"`, `f"{{}}"`, `f"}}{{{n}}}"`, `f"{{{{{n:5}}}}}"`,
+		`f"{"x"}"`, `f"{"}\"{"}"`, `f"a\r\n\t\"\\{n}"`, `f"{f"{n}"}"`,
+		`f"{if b { 1 } else { 2 }}"`, `f"{if b { let k = 1; k } else { 2 }:4}"`,
+		`f"{match c { A => { let k = 1; k } B(x) => x }}"`, `f"{n /* c */}"`,
+	} {
+		src := "fn main() {\n  let t = " + lit + ";\n}\n"
+		prog, perr := syntax.Parse(src)
+		if perr != nil {
+			t.Fatalf("%s: %v", lit, perr)
+		}
+		if got := format.Program(prog); got != src {
+			t.Errorf("f-text changed:\n%s\nwant\n%s", got, src)
+		}
+		roundTrip(t, lit, prog)
+	}
 }
 
 func roundTrip(t *testing.T, f string, prog *syntax.Program) {

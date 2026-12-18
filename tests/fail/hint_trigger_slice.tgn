@@ -1,0 +1,9 @@
+// expect: name the whole sequence, here and in the body: {at(t, p, k)}
+opaque spec fn at(t: seq(int), p: seq(int), k: int) -> bool =
+  forall j :: 0 <= j && j < len(p) ==> t[k + j] == p[j]
+
+fn f(t: &arr(int, n), p: &arr(int, m)) -> int
+  requires forall k {at(t[0..n], p[0..m], k)} :: 0 <= k && k < n ==> at(t[0..n], p[0..m], k)
+= 0
+
+fn main() {}

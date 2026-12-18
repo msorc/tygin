@@ -508,6 +508,71 @@ func localC(name string) string {
 	}, name)
 }
 
+// fieldC is the C name of the field name of the record td. A record's
+// fields get the prefix f_, like payloads, so that none is a C keyword
+// (short) or a macro of a header (errno, linux). A field of an extern
+// struct keeps its C name, except one that could not stand in this file.
+func fieldC(td *syntax.TypeDecl, name string) string {
+	if td != nil && td.CStruct && !cReserved(name) {
+		return name
+	}
+	return "f_" + name
+}
+
+// field is the C name of the record field that e reads.
+func (g *gen) field(e *syntax.FieldE) string {
+	return fieldC(g.recs[e.X.Info().RT.Name], e.Field)
+}
+
+// fieldPath is the C access to the field path ("b.items") of a record of
+// type rec.
+func (g *gen) fieldPath(rec, path string) string {
+	c := ""
+	for _, name := range strings.Split(path, ".") {
+		td := g.recs[rec]
+		c += "." + fieldC(td, name)
+		for _, f := range td.Fields {
+			if f.Name == name {
+				rec = g.surfRT(f.Ty).Name
+			}
+		}
+	}
+	return c
+}
+
+// cReserved tells whether C would not read name as a plain identifier: a
+// keyword of GNU C11, or (by their spelling) a macro of the headers that
+// generated code includes.
+func cReserved(name string) bool {
+	if name[0] == '_' || len(name) > 1 && name == strings.ToUpper(name) {
+		return true // _Bool, __inline; NULL, EOF
+	}
+	if strings.HasPrefix(name, "PRI") || strings.HasPrefix(name, "SCN") {
+		return true // PRId64
+	}
+	if pre, _, ok := strings.Cut(name, "_"); ok {
+		switch pre {
+		case "si", "sa", "st", "s6", "sk", "lh", "ub", "sigev": // st_mtime is st_mtim.tv_sec
+			return true
+		}
+	}
+	return cWords[name]
+}
+
+var cWords = func() map[string]bool {
+	m := map[string]bool{}
+	for _, w := range strings.Fields(`
+		auto break case char const continue default do double else enum
+		extern float for goto if inline int long register restrict return
+		short signed sizeof static struct switch typedef union unsigned
+		void volatile while asm typeof
+		bool true false errno h_errno h_addr d_fileno linux unix i386
+		stdin stdout stderr math_errhandling`) {
+		m[w] = true
+	}
+	return m
+}()
+
 // cid makes a type name usable in C identifiers: an instance name like
 // option[int] becomes option_int_ plus a hash that keeps it unique.
 func cid(name string) string {
@@ -664,7 +729,7 @@ func generate1(prog *syntax.Program, root string, debug, tests, bench bool) stri
 		if isRec {
 			var fields []string
 			for _, f := range td.Fields {
-				fields = append(fields, fmt.Sprintf("%s %s;", g.stype(g.surfRT(f.Ty)), f.Name))
+				fields = append(fields, fmt.Sprintf("%s %s;", g.stype(g.surfRT(f.Ty)), fieldC(td, f.Name)))
 			}
 			if len(fields) == 0 {
 				fields = []string{"tl_unit _empty;"}
@@ -914,7 +979,7 @@ func (g *gen) drops(order []*syntax.EnumDecl, recs []*syntax.TypeDecl) {
 		var b strings.Builder
 		fmt.Fprintf(&b, "static void __attribute__((unused)) tl_drop_rec_%s(tl_rec_%s r) {", cid(td.Name), cid(td.Name))
 		for _, f := range td.Fields {
-			b.WriteString(g.dropOf(f.Ty, "r."+f.Name))
+			b.WriteString(g.dropOf(f.Ty, "r."+fieldC(td, f.Name)))
 		}
 		b.WriteString(" (void)r; }\n")
 		g.types.WriteString(b.String())
@@ -1031,15 +1096,16 @@ func (g *gen) expr0(e syntax.Expr) string {
 		return "((tl_unit)0)"
 	case *syntax.VarE:
 		if e.LenOf != "" {
-			val := strings.HasPrefix(e.LenOf, "=")                                // an int field or variable whose index is the name
-			root, fields, _ := strings.Cut(strings.TrimPrefix(e.LenOf, "="), ".") // p.items: an array field
-			if fields != "" {
-				fields = "." + fields
+			val := strings.HasPrefix(e.LenOf, "=")                              // an int field or variable whose index is the name
+			root, path, _ := strings.Cut(strings.TrimPrefix(e.LenOf, "="), ".") // p.items: an array field
+			c := g.lookup(root)
+			if path != "" {
+				c += g.fieldPath(e.LenRec, path)
 			}
 			if val {
-				return "(" + g.lookup(root) + fields + ")"
+				return "(" + c + ")"
 			}
-			return "(" + g.lookup(root) + fields + ".len)"
+			return "(" + c + ".len)"
 		}
 		if e.Ctor != nil {
 			return g.nullary(e.Ctor)
@@ -1169,9 +1235,9 @@ func (g *gen) expr0(e syntax.Expr) string {
 			return fmt.Sprintf("(%s).f%s", g.expr(e.X), e.Field) // t.0: a part of a tuple
 		}
 		if c := g.narrowField(e.X.Info().RT, e.Field); c != "" {
-			return fmt.Sprintf("((%s)(%s).%s)", c, g.expr(e.X), e.Field) // fixed.go
+			return fmt.Sprintf("((%s)(%s).%s)", c, g.expr(e.X), g.field(e)) // fixed.go
 		}
-		return fmt.Sprintf("(%s).%s", g.expr(e.X), e.Field)
+		return fmt.Sprintf("(%s).%s", g.expr(e.X), g.field(e))
 	case *syntax.TupleE:
 		// temporaries keep left-to-right evaluation order
 		var b strings.Builder
@@ -1195,7 +1261,7 @@ func (g *gen) expr0(e syntax.Expr) string {
 			g.counter++
 			tmp := fmt.Sprintf("f_%d", g.counter)
 			fmt.Fprintf(&b, "%s %s = %s; ", g.ctype(f.Val.Info().RT), tmp, g.expr(f.Val))
-			parts = append(parts, "."+f.Name+" = "+tmp)
+			parts = append(parts, "."+fieldC(g.recs[e.Type], f.Name)+" = "+tmp)
 		}
 		fmt.Fprintf(&b, "(tl_rec_%s){ %s }; })", cid(e.Type), strings.Join(parts, ", "))
 		return b.String()
@@ -1231,11 +1297,12 @@ func (g *gen) stmt(b *strings.Builder, s syntax.Stmt) {
 		tmp := fmt.Sprintf("rec_%d", g.counter)
 		fmt.Fprintf(b, "tl_rec_%s %s = %s; ", cid(s.Type), tmp, val)
 		for _, f := range s.Fields {
+			fc := fieldC(g.recs[s.Type], f.Field)
 			if c := g.narrowField(&syntax.RType{Kind: syntax.RRec, Name: s.Type}, f.Field); c != "" {
-				fmt.Fprintf(b, "%s %s = %s.%s; ", c, g.local(f.Name), tmp, f.Field)
+				fmt.Fprintf(b, "%s %s = %s.%s; ", c, g.local(f.Name), tmp, fc)
 				continue
 			}
-			fmt.Fprintf(b, "__typeof__(%s.%s) %s = %s.%s; ", tmp, f.Field, g.local(f.Name), tmp, f.Field)
+			fmt.Fprintf(b, "__typeof__(%s.%s) %s = %s.%s; ", tmp, fc, g.local(f.Name), tmp, fc)
 		}
 	case *syntax.VarS:
 		if s.Ghost {

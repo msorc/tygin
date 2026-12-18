@@ -95,6 +95,11 @@ func (fs *fstate) builtin(e *syntax.CallE) Ty {
 		}
 		fs.parPlace(e.Args[0]) // no iteration changes a length
 		a := fs.borrow(e.Args[0])
+		if _, named := e.Args[0].(*syntax.VarE); !named && !fs.ghost && fs.erased == 0 {
+			// A run-time int, like a named array's length, which
+			// assumeRuntimeInts knows: 'if k < len(v.data[i]) { k + 1 }'.
+			fs.assume(static.Bin("<=", a.Len, static.Int(maxInt64)))
+		}
 		return TyInt{Idx: a.Len}
 	case "arr_new":
 		fs.noGhost(e)

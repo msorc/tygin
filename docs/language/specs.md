@@ -714,9 +714,11 @@ such calls, `+ - *`, variables and constants, and together they must
 name every bound variable (`{a[i]}` for `forall i, j` is an error: the
 solver would not know which `j` to take). A spec fn with a body is not
 a term the solver meets (it is replaced by its body), so it cannot be a
-trigger: make it `opaque`. Triggers never change what holds, only what
-the solver tries, so a trigger that rewriting makes invalid (a slice
-lowered to an `if`, `seq` slices) is quietly left out.
+trigger: make it `opaque`. Nor can a term with a slice: pass whole
+sequences, `{text_at(t, p, k)}`, not `t[0..n]`, in the trigger and the
+body. Triggers never change what holds, only what the solver tries, so a
+trigger that rewriting makes invalid (a slice lowered to an `if`, `seq`
+slices) is quietly left out.
 
 ### Opaque spec fns
 

@@ -120,7 +120,7 @@ func (g *gen) lvalue(e syntax.Expr) string {
 		if rt := e.X.Info().RT; rt != nil && rt.Kind == syntax.RTup {
 			return fmt.Sprintf("(%s).f%s", g.lvalue(e.X), e.Field) // t.0 = v
 		}
-		return fmt.Sprintf("(%s).%s", g.lvalue(e.X), e.Field)
+		return fmt.Sprintf("(%s).%s", g.lvalue(e.X), g.field(e))
 	case *syntax.IndexE:
 		if e.RTCheck {
 			g.checks = true

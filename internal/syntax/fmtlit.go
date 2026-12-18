@@ -18,10 +18,15 @@ const FmtName = "$fmt"
 
 // FmtPart is a literal piece (Lit, already unescaped) or a hole (Hole;
 // its expression is the next unused argument, Spec the text after ':').
+// Src is the hole's expression as written: the formatter falls back to it
+// when it cannot print the expression on one line, as a hole must be, or
+// when the hole holds a comment (Comment).
 type FmtPart struct {
-	Lit  string
-	Hole bool
-	Spec string
+	Lit     string
+	Hole    bool
+	Spec    string
+	Src     string
+	Comment bool
 }
 
 // holeEnd is the index of the '}' that closes the hole opened at src[i]
@@ -132,18 +137,11 @@ func (p *parser) fmtLit(t Token) Expr {
 		c := raw[i]
 		switch {
 		case c == '\\':
-			switch raw[i+1] {
-			case 'n':
-				lit.WriteByte('\n')
-			case 't':
-				lit.WriteByte('\t')
-			case '"':
-				lit.WriteByte('"')
-			case '\\':
-				lit.WriteByte('\\')
-			default:
-				fail(i, "", "unknown escape \\%c", raw[i+1])
+			b, ok := unescape(raw[i+1])
+			if !ok {
+				panic(bail{badEscape(at(i), raw[i+1])})
 			}
+			lit.WriteByte(b)
 			i += 2
 		case c == '{' && i+1 < len(raw) && raw[i+1] == '{':
 			lit.WriteByte('{')
@@ -169,8 +167,9 @@ func (p *parser) fmtLit(t Token) Expr {
 				fail(i, "write an expression, or '{{' for a literal '{'", "empty hole in f-text literal")
 			}
 			flush()
-			call.Fmt = append(call.Fmt, FmtPart{Hole: true, Spec: spec})
-			call.Args = append(call.Args, p.holeExpr(body, at(i+1+lead)))
+			e, comment := p.holeExpr(body, at(i+1+lead))
+			call.Fmt = append(call.Fmt, FmtPart{Hole: true, Spec: spec, Src: body, Comment: comment})
+			call.Args = append(call.Args, e)
 			i = end + 1
 		default:
 			lit.WriteByte(c)
@@ -208,9 +207,10 @@ func specColon(s string) int {
 	return k
 }
 
-// holeExpr parses the expression text of a hole that starts at pos.
-func (p *parser) holeExpr(text string, pos diag.Pos) Expr {
-	toks, _, err := LexFile(pos.File, text)
+// holeExpr parses the expression text of a hole that starts at pos, and
+// tells whether it holds a comment.
+func (p *parser) holeExpr(text string, pos diag.Pos) (Expr, bool) {
+	toks, comments, err := LexFile(pos.File, text)
 	if err != nil {
 		err.Pos = shiftPos(err.Pos, pos)
 		panic(bail{err})
@@ -226,7 +226,7 @@ func (p *parser) holeExpr(text string, pos diag.Pos) Expr {
 	if sp.peek().Kind != EOF {
 		sp.fail(sp.peek(), "unexpected %s in an f-text hole", sp.peek())
 	}
-	return e
+	return e, len(comments) > 0
 }
 
 // shiftPos maps a position inside a hole's text (line 1) to the file.

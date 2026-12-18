@@ -1,0 +1,35 @@
+// expect: cannot prove: x.b.n == 3
+// The index left out of a field's type is fixed for a record value; a
+// new value (here from a call that promises nothing) has another one.
+type box(n) {
+  items: arr(int, n),
+}
+
+impl box {
+  fn new_box(n: nat) -> box(n) = box { items: arr_new(n, 0) }
+}
+
+type shelf {
+  b: box,
+}
+
+impl shelf {
+  fn refill(s: shelf, n: nat) -> shelf {
+    let shelf { b } = s;
+    free(b);
+    shelf { b: new_box(n) }
+  }
+}
+
+fn f(s: shelf) -> shelf
+  requires s.b.n == 3
+{
+  var x = s;
+  for i in 0..2 {
+    x = refill(x, i);
+  }
+  assert x.b.n == 3;
+  x
+}
+
+fn main() {}

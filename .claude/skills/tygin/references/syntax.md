@@ -105,7 +105,7 @@ Built-ins:
 | `to_float(i)`, `to_int(x)`, `sqrt(x)`, `floor(x)`, `ceil(x)`, `fabs(x)` | floats; `to_int` truncates toward zero, saturates, NaN gives 0 (exact for the checker: a bounded float gives a bounded int); all usable in contracts |
 | `is_nan(x)`, `is_finite(x)` | bools (NaN; neither NaN nor infinite), at run time and in contracts |
 | `pow(x, y)`, `exp`, `log`, `sin`, `cos`, `tan`, `atan2(y, x)`, `round`, `pi()`, `inf()`, `nan()` | float math; `round`, `pi()`, `inf()` (+infinity), `nan()` are exact (both usable in contracts); `sin`, `cos` of a finite `x` are in -1..1 (else NaN), `atan2` of non-NaN arguments is in -pi()..pi() (f32: `to_f32(pi())`); the others give no facts; names reserved (an `extern fn` binds C `pow` as `c_pow`) |
-| `f"a {x} b {y:5} {z:.2} {t:<8}"` | interpolated owned `text` (free it); holes: int, float, bool, str, borrowed text, simple enum; `{{`/`}}` braces; `:5` width, `:<5` left-aligned, `:.N` float precision; `print`/`println`/`write_text`/`send_to` take it, or any call that returns a text, as a temporary and free it, so `println(f"n = {n}")` needs no `let` (anywhere else a temporary is a leak) |
+| `f"a {x} b {y:5} {z:.2} {t:<8}"` | interpolated owned `text` (free it; escapes `\n \t \r \" \\` as in a str, no `\0`); holes: int, float, bool, str, borrowed text, simple enum; `{{`/`}}` braces; `:5` width, `:<5` left-aligned, `:.N` float precision; `print`/`println`/`write_text`/`send_to` take it, or any call that returns a text, as a temporary and free it, so `println(f"n = {n}")` needs no `let` (anywhere else a temporary is a leak) |
 | `parse_float(t)`, `float_to_text(x)` | `IsFloat(v)` / `NotFloat` (whole text: decimal, C99 hex `0x1.8p3`, `inf`/`infinity`/`nan` any case, optional sign; overflow is `NotFloat`); owned text that reads back as the same value |
 | `to_f32(x)`, `parse_f32(t)`, `f32_to_text(x)` | f32 (C float): from a float or int, rounded; `IsF32(v)` / `NotF32`; owned text. `to_float(x)` of an f32 is exact |
 | `now_ms()`, `now_ns()`, `wall_time_s()` | monotonic ms / ns (`>= 0`), Unix seconds |
@@ -493,6 +493,11 @@ fn main() {
 - Records: construction and `let T { f, g: x } = v;` only inside
   `impl T`. A destructuring must name every linear field; scalar fields
   may be left out. `v.f` reads (borrows) anywhere.
+- Indices and lengths left out of a field's type (`words: vec[text]`,
+  `opts: arr(opt)`) are fixed for each record value: `for i in
+  0..vec_len(p.words)` proves `p.words.data[i]`, and contracts name
+  `p.words.n` and `len(p.opts)` (of arrays of records too). Those of an
+  indexed enum in a field (`r: reply`) are not recorded.
 - Writes through fields (`s.items[i] = v`) are allowed outside the impl
   when the root is owned or a `&` parameter; the record invariant is
   re-proved at once.
@@ -1047,11 +1052,13 @@ fn main() {
 - A trigger `{...}` goes between the bound variables and `::`; its terms
   are array reads or calls of uninterpreted/opaque spec fns (`+ - *`
   inside are fine), and together they name every bound variable. A spec
-  fn with a body cannot be a trigger (make it `opaque`).
+  fn with a body cannot be a trigger (make it `opaque`), nor can a slice:
+  pass whole sequences, `{text_at(t, p, k)}`, not `t[0..n]`.
 - `reveal f;` holds to the end of the path, or of the `by` block it is
   in; only an `opaque spec fn` can be revealed.
 - `tygin check -stability 5 prog.tgn` re-proves everything under 5
-  solver seeds and lists brittle and slow obligations.
+  solver seeds and lists brittle and slow obligations (and the errors of
+  a plain check).
 
 ## Tasks and channels
 

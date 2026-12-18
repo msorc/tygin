@@ -1,0 +1,78 @@
+// Indices and lengths left out of a record's fields.
+//
+// A field's type may leave out its indices ('rest: vec[text]', 'b: box')
+// or its length ('opts: arr(opt)'). The record value still has one value
+// for each, the same at every read, so a loop bounded by vec_len(p.words)
+// reads p.words.data[i], and contracts name them: p.words.n,
+// len(p.opts). Only a new record value changes them.
+import "std/vec"
+
+type opt {
+  name: text,
+  seen: int,
+}
+
+impl opt {
+  fn new_opt(name: text) -> opt = opt { name: name, seen: 0 }
+}
+
+type parsed {
+  words: vec[text],
+  opts: arr(opt),
+  count: int,
+}
+
+impl parsed {
+  fn new_parsed() -> (r: parsed)
+    ensures r.words.n == 0 && len(r.opts) == 0
+  = parsed { words: vec_empty[T = text](), opts: arr_empty[T = opt](4), count: 0 }
+
+  fn add_word(p: parsed, w: text) -> (r: parsed)
+    requires p.words.n < 1000
+    ensures r.words.n == p.words.n + 1 && len(r.opts) == len(p.opts)
+  {
+    let parsed { words, opts, count } = p;
+    parsed { words: vec_push(words, w), opts: opts, count: count }
+  }
+
+  fn add_opt(p: parsed, o: opt) -> (r: parsed)
+    ensures r.words.n == p.words.n && len(r.opts) == len(p.opts) + 1
+  {
+    let parsed { words, opts, count } = p;
+    parsed { words: words, opts: arr_push(opts, o), count: count }
+  }
+}
+
+// An array of records is known by its length.
+fn mark(p: &parsed, i: int)
+  requires 0 <= i && i < len(p.opts)
+{
+  p.opts[i].seen = 1;
+  p.count = 1;
+}
+
+// The bytes of word i after its byte 'eq', if it has one. 'eq + 1' cannot
+// overflow: the length of an element is an int64 like any other.
+fn bytes_after(p: &parsed, i: int, eq: int) -> int
+  requires 0 <= i && i < p.words.n && 0 <= eq
+{
+  if eq < len(p.words.data[i]) {
+    len(p.words.data[i]) - (eq + 1)
+  } else {
+    0
+  }
+}
+
+fn main() {
+  var p = new_parsed();
+  p = add_word(p, text_of("out=a.txt"));
+  p = add_word(p, text_of("verbose"));
+  p = add_opt(p, new_opt(text_of("level")));
+  mark(p, 0);
+  for i in 0..vec_len(p.words) {
+    println(f"{p.words.data[i]}: {bytes_after(p, i, 3)}");
+  }
+  println(p.words.data[1]);  // p.words.n == 2
+  println(f"{p.opts[0].name} {p.opts[0].seen}");
+  free(p);
+}

@@ -135,6 +135,9 @@ func LexFile(file, src string) ([]Token, []Comment, *diag.Error) {
 				if err != nil {
 					return nil, nil, err
 				}
+				if strings.IndexByte(src[j+1:end], 0) >= 0 {
+					return nil, nil, zeroByte(pos)
+				}
 				toks = append(toks, Token{Kind: FmtLit, Text: src[j+1 : end], Pos: pos})
 				adv(end + 1 - i)
 				continue
@@ -246,20 +249,16 @@ func LexFile(file, src string) ([]Token, []Comment, *diag.Error) {
 					return nil, nil, diag.Errorf(pos, "unterminated string literal")
 				}
 				if src[j] == '\\' && j+1 < len(src) {
-					switch src[j+1] {
-					case 'n':
-						s = append(s, '\n')
-					case 't':
-						s = append(s, '\t')
-					case '"':
-						s = append(s, '"')
-					case '\\':
-						s = append(s, '\\')
-					default:
-						return nil, nil, diag.Errorf(pos, "unknown escape \\%c", src[j+1])
+					c, ok := unescape(src[j+1])
+					if !ok {
+						return nil, nil, badEscape(pos, src[j+1])
 					}
+					s = append(s, c)
 					j += 2
 					continue
+				}
+				if src[j] == 0 {
+					return nil, nil, zeroByte(pos)
 				}
 				s = append(s, src[j])
 				j++
@@ -286,6 +285,37 @@ func LexFile(file, src string) ([]Token, []Comment, *diag.Error) {
 	}
 	toks = append(toks, Token{Kind: EOF, Pos: diag.Pos{Line: line, Col: col, File: file}})
 	return toks, comments, nil
+}
+
+// unescape is the byte that '\c' stands for in a str or f-text literal.
+func unescape(c byte) (byte, bool) {
+	switch c {
+	case 'n':
+		return '\n', true
+	case 't':
+		return '\t', true
+	case 'r':
+		return '\r', true
+	case '"', '\\':
+		return c, true
+	}
+	return 0, false
+}
+
+// A str is a C string: text_of and print measure it with strlen, so a
+// zero byte would make it shorter than the checker knows it to be.
+const noZero = "a str ends at its first zero byte, as in C: for data with zero bytes fill an arr(u8) and convert it with bytes_to_text"
+
+func zeroByte(pos diag.Pos) *diag.Error {
+	return diag.Errorf(pos, "a zero byte in a string literal").Note("%s", noZero)
+}
+
+func badEscape(pos diag.Pos, c byte) *diag.Error {
+	e := diag.Errorf(pos, "unknown escape \\%c", c)
+	if c == '0' {
+		return e.Note("%s", noZero)
+	}
+	return e.Note(`the escapes are \n \t \r \" \\`)
 }
 
 func isLetter(c byte) bool {

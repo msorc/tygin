@@ -129,9 +129,10 @@ fn main() {
   files, connections or functions are errors ("... not every part of it
   has print"); a linear value that is not a name would be leaked and is
   rejected.
-- **Escapes:** `{{` and `}}` are literal braces; `\n`, `\t`, `\"`, `\\`
-  as in other strings. An unterminated `{`, a single `}`, an empty hole
-  and an unknown escape are errors. A literal stays on one line.
+- **Escapes:** `{{` and `}}` are literal braces; `\n`, `\t`, `\r`,
+  `\"`, `\\` as in other strings (no `\0`: literals are C strings). An
+  unterminated `{`, a single `}`, an empty hole and an unknown escape
+  are errors. A literal stays on one line.
 - **Specs** follow a `:` in the hole: a width (`{n:5}` pads on the left to
   5 bytes, `{name:<8}` pads on the right) and, for floats, a precision
   (`{x:.3}`, as C's `%.3f`; at most 100). Without a precision a float

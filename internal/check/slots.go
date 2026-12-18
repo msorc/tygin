@@ -197,6 +197,15 @@ func (c *checker) recSlots(def *RecDef, visiting map[*RecDef]bool) {
 				return
 			}
 			c.recSlots(inner, visiting)
+			if len(t.Args) == 0 {
+				// 'rest: vec[text]': its indices are left out, but fixed for
+				// the record's value, like the length of an 'arr(int)': no
+				// write in place changes a record's declared indices through
+				// a field (assignField), and the field itself is linear.
+				for _, p := range inner.Params[:len(inner.Params)-inner.Extra] {
+					add(name+"@"+p.Display, p.S, p.Names, true)
+				}
+			}
 			for _, q := range inner.Paths {
 				p := inner.Params[inner.Slots[q]]
 				if inner.Rows[q] {
@@ -775,7 +784,7 @@ func (c *checker) fieldSyms(def *RecDef, idx []static.Term) map[string]sym {
 // (bounded: a record may reach itself through an enum).
 func (c *checker) fieldSymsAt(def *RecDef, idx []static.Term, depth int) map[string]sym {
 	out := map[string]sym{}
-	c.opaqueFields(def, out, 0)
+	c.opaqueFields(def, out, func(p []string) static.Term { return c.slotLen(def, idx, p) }, nil)
 	// What the record's indices fix of its fields: the arrays in the
 	// payloads of an enum ('p.e.xs') and its variant, the indices of a
 	// record ('p.b.n' for 'b: box(n)'), the value of an 'int(n)'.
@@ -790,11 +799,8 @@ func (c *checker) fieldSymsAt(def *RecDef, idx []static.Term, depth int) map[str
 			case TyRec:
 				inner := c.recPartSym(t, depth+1)
 				s = sym{other: "a " + t.Name, idx: inner.idx}
-				if o, ok := out[f.Name]; ok {
-					s.fields = o.fields // arrays marked by opaqueFields
-				}
 				for k, g := range inner.fields {
-					if c.enumField(c.recs.at(t.Name), k) { // its variant and payloads
+					if holdsIndex(g) || c.enumField(c.recs.at(t.Name), k) { // the indices of a record in it ('p.b.v.n'), an enum's variant and payloads
 						if s.fields == nil {
 							s.fields = map[string]sym{}
 						}
@@ -805,6 +811,14 @@ func (c *checker) fieldSymsAt(def *RecDef, idx []static.Term, depth int) map[str
 				s = sym{term: scalarOf(t)}
 			}
 			if s, ok := instSym(s, def.Params, idx); ok {
+				for k, g := range out[f.Name].fields { // arrays marked by opaqueFields
+					if _, ok := s.fields[k]; !ok {
+						if s.fields == nil {
+							s.fields = map[string]sym{}
+						}
+						s.fields[k] = g
+					}
+				}
 				out[f.Name] = s
 			}
 		}
@@ -844,6 +858,16 @@ func (c *checker) fieldSymsAt(def *RecDef, idx []static.Term, depth int) map[str
 	}
 	c.markStructs(def, out)
 	return out
+}
+
+// holdsIndex reports whether s or a field in it names an index.
+func holdsIndex(s sym) bool {
+	for _, f := range s.fields {
+		if holdsIndex(f) {
+			return true
+		}
+	}
+	return len(s.idx) > 0
 }
 
 // slotShown is how the slot at path q of def is named after a value:
@@ -904,20 +928,22 @@ func (c *checker) markStructs(def *RecDef, syms map[string]sym) {
 // opaqueFields marks the arrays inside a record (nested through record
 // fields) whose contents are not tracked, so that a clause naming one
 // in an instance of a generic is dropped rather than an error
-// (opaque.go). Tracked paths overwrite these entries.
-func (c *checker) opaqueFields(def *RecDef, out map[string]sym, depth int) {
-	if depth > 8 {
+// (opaque.go). Their lengths are known where an index or a slot holds
+// them: length gives that of the array at a path, under which def's own
+// fields lie. Tracked paths overwrite these entries.
+func (c *checker) opaqueFields(def *RecDef, out map[string]sym, length func(path []string) static.Term, under []string) {
+	if len(under) > 8 {
 		return
 	}
 	for _, f := range def.Fields {
 		switch t := f.Ty.(type) {
 		case TyArr:
 			if t.Data == nil {
-				out[f.Name] = sym{opaque: true}
+				out[f.Name] = sym{opaque: true, arrLen: length(append(under[:len(under):len(under)], f.Name))}
 			}
 		case TyRec:
 			inner := map[string]sym{}
-			c.opaqueFields(c.recs.at(t.Name), inner, depth+1)
+			c.opaqueFields(c.recs.at(t.Name), inner, length, append(under[:len(under):len(under)], f.Name))
 			if len(inner) > 0 {
 				out[f.Name] = sym{other: "a record", fields: inner}
 			}

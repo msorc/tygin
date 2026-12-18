@@ -281,11 +281,7 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 				return f.term // p.x: the value of a float field (floatslot.go)
 			}
 			noRows(f, e.Pos, describe(e))
-			if f.arrData == nil {
-				throwIf(true, diag.Errorf(e.Pos, "the contents of '%s' are not tracked (only int, bool, float and simple-enum arrays have contents)", describe(e)).
-					Note("its length is known: len(%s)", describe(e)))
-			}
-			return f.arrData
+			return contentsOf(f, e, describe(e))
 		}
 		// v.n: the index n of an enum value, e.g. the length of a list
 		// var in a loop invariant.
@@ -372,7 +368,7 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 					return f.term // old(p.x): a float field on entry
 				}
 				noRows(f, e.Pos, "old("+describe(e.Args[0])+")")
-				return f.arrData // old(p.items), for a borrowed record p
+				return contentsOf(f, e.Args[0], "old("+describe(e.Args[0])+")") // old(p.items), for a borrowed record p
 			}
 			errf(e.Pos, "old(...) is only allowed in 'ensures', on a borrowed array parameter")
 		}
@@ -460,6 +456,16 @@ func conv(e syntax.Expr, look lookupFn, implicit implicitFn) static.Term {
 	}
 	errf(e.Info().Pos, "this expression is not allowed in a static (compile-time) position")
 	return nil
+}
+
+// contentsOf is the contents of the array f, the field place e shown as
+// name; an array known by its length only is an error.
+func contentsOf(f sym, e syntax.Expr, name string) static.Term {
+	if f.arrData == nil {
+		throwIf(true, diag.Errorf(e.Info().Pos, "the contents of '%s' are not tracked (only int, bool, float and simple-enum arrays have contents)", name).
+			Note("its length is known: len(%s)", describe(e)))
+	}
+	return f.arrData
 }
 
 func blockValue(e syntax.Expr) syntax.Expr {
