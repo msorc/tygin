@@ -1,0 +1,8 @@
+// expect: cannot prove: 2 < o.value.cols
+import "std/sqlite"
+
+fn f(db: &sql_db(d)) -> result[int, sql_error] {
+  let q = db.sql_query("SELECT id, name FROM t", 2)?;
+  defer free(q);
+  if q.sql_step(db)? { q.sql_int(2) } else { Ok(0) }
+}

@@ -636,7 +636,7 @@ func generate(prog *syntax.Program, root string, debug bool) string {
 func generateWith(prog *syntax.Program, root string, debug, tests, bench bool) string {
 	out := generate1(prog, root, debug, tests, bench)
 	if !debug {
-		return out
+		return out + stdGlue(prog)
 	}
 	// Map every line after user code back to the C file.
 	lines := strings.Split(out, "\n")
@@ -645,7 +645,19 @@ func generateWith(prog *syntax.Program, root string, debug, tests, bench bool) s
 			lines[i] = fmt.Sprintf("#line %d \"generated.c\"", i+2)
 		}
 	}
-	return strings.Join(lines, "\n")
+	return strings.Join(lines, "\n") + stdGlue(prog)
+}
+
+// stdGlue is the C glue of the embedded standard library modules that the
+// program imports: the C compiler cannot read it from disk like a user's.
+func stdGlue(prog *syntax.Program) string {
+	var b strings.Builder
+	for _, ln := range prog.Links {
+		if ln.Src != "" {
+			fmt.Fprintf(&b, "\n#line 1 %q\n%s", ln.Path, ln.Src)
+		}
+	}
+	return b.String()
 }
 
 func generate1(prog *syntax.Program, root string, debug, tests, bench bool) string {

@@ -400,7 +400,7 @@ func compileC(csrc, bin, cflags string, links []syntax.Link, ldflags string) err
 	}
 	args = append(args, "-o", bin, tmp.Name())
 	for _, ln := range links {
-		if ln.IsFile() {
+		if ln.IsFile() && ln.Src == "" { // a Src is in csrc already
 			args = append(args, ln.Path)
 		}
 	}
@@ -427,6 +427,9 @@ func compileC(csrc, bin, cflags string, links []syntax.Link, ldflags string) err
 		if tls && missingOpenSSL(out.String()) {
 			return fmt.Errorf("TLS needs the OpenSSL development files (libssl-dev on Debian/Ubuntu, openssl-devel on Fedora/RHEL, openssl on Arch/macOS Homebrew): %v", err)
 		}
+		if missingSQLite(out.String()) {
+			return fmt.Errorf("std/sqlite needs the SQLite development files (libsqlite3-dev on Debian/Ubuntu, sqlite-devel on Fedora/RHEL, sqlite on Arch; macOS has them): %v", err)
+		}
 		return fmt.Errorf("C compiler failed: %v", err)
 	}
 	return nil
@@ -438,6 +441,12 @@ func missingOpenSSL(msg string) bool {
 	return strings.Contains(msg, "openssl/ssl.h") || strings.Contains(msg, "openssl/err.h") ||
 		strings.Contains(msg, "-lssl") || strings.Contains(msg, "-lcrypto") ||
 		strings.Contains(msg, "library 'ssl' not found") || strings.Contains(msg, "library 'crypto' not found")
+}
+
+// missingSQLite is missingOpenSSL for std/sqlite.
+func missingSQLite(msg string) bool {
+	return strings.Contains(msg, "error: sqlite3.h") || strings.Contains(msg, "'sqlite3.h' file not found") ||
+		strings.Contains(msg, "-lsqlite3") || strings.Contains(msg, "library 'sqlite3' not found")
 }
 
 func isTerminal() bool {

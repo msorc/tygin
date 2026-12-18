@@ -1,0 +1,10 @@
+// expect: 'db' would leak if this '?' returns early
+// A connection is closed on every path, also when a statement fails.
+import "std/sqlite"
+
+fn f() -> result[int, sql_error] {
+  let db = sql_memory()?;
+  let n = db.sql_exec("CREATE TABLE t (x)")?;
+  free(db);
+  Ok(n)
+}

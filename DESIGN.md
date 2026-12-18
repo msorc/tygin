@@ -1819,6 +1819,34 @@ response. It costs a spawn for each request, which leaves about a third of the t
 could bound those waits: a client that never reads would hold its task, and
 a shutdown, for ever.
 
+`std/sqlite.tgn` binds the system's SQLite through `std/c/sqlite.c`. The
+extern fns have no `ensures` and the glue checks every index and state
+itself, so a mistake there costs an error value and no proof. `free` of a
+linear value takes no precondition, so the types cannot demand that the
+statements of a connection go first. Threading the connection through every
+call would (`db` used up by `sql_prepare`, given back by a finalize), but
+then a `?` would lose it and two statements could not be open at once;
+counting open statements in a field of `sql_db` would put an `ensures` about
+the count on every function that takes a connection, and `free` would still
+not look at it. So what runs a statement takes the connection too, an index
+(the connection's number) ties the two, and the glue counts references, so
+that memory is safe in any order. The number of columns is an index as well:
+`sql_query` states it, and a row function has it in its parameter's type.
+That a statement stands on a row is *not* a field, though a field would
+make reading without a row a compile error: `sql_step` would write it, and a
+loop condition cannot write through a borrow, so `while q.sql_step(db)? {`
+would be gone. Binds report through the next step because nobody could
+miss it there, and a `?` on every bind is noise. SQL is a `str` because
+strs are literals: injection is a type error. SQLite's busy handler sleeps
+in C and would hold a worker, with one worker the very one that the lock's
+holder needs; ours only notes that SQLite would have waited (it does not ask
+in a deadlock), the step fails, and the task sleeps and steps again. This is
+repeated only for a statement that gave no row yet and whose transaction is
+still the same. The C file travels inside the compiler: a `link` to a file
+in the embedded `std/` has its source in `syntax.Link.Src`, and `cgen` puts
+it after the generated C, so `emit-c` is complete and only programs that
+import the module name `sqlite3.h`.
+
 `ghost let x = e;` binds a name to a static value mid-body: `e` is
 checked as erased code and `x` is bound to its index term (a fresh
 variable equal to it, for contents). Because array writes rebind the

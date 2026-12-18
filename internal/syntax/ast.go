@@ -1032,6 +1032,9 @@ type ExternTypeDecl struct {
 type Link struct {
 	Path string
 	Pos  diag.Pos
+	// Src is the C source of a file of the embedded standard library,
+	// which is not on disk: cgen puts it after the generated C.
+	Src string
 }
 
 // IsFile tells whether a link names a file rather than a library.

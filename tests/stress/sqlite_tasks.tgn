@@ -1,0 +1,157 @@
+// needs: sqlite3.h
+// std/sqlite under tasks: writers with a connection each that get in each
+// other's way (they must wait as tasks: with one worker, a writer that slept
+// in C would never let the holder of the lock go on), a reader in a
+// transaction of its own meanwhile, and statements that are bound, read and
+// freed in other tasks than the one that uses their connection.
+import "std/sqlite"
+
+fn options() -> sql_options {
+  var o = sql_defaults();
+  o.wal = true;
+  o.busy_ms = 50000;
+  o
+}
+
+fn copy(t: &text(n)) -> text = append_text(text_of(""), t)
+
+fn add_up(path: text, k: int) -> result[int, text] {
+  defer free(path);
+  let db = sql_open(path, options()).sql_err_text("opening")?;
+  defer free(db);
+  count_to(db, k).sql_err_text("adding up")
+}
+
+fn count_to(db: &sql_db(d), k: int) -> result[int, sql_error] {
+  let get = db.sql_query("SELECT n FROM counter", 1)?;
+  defer free(get);
+  let put = db.sql_prepare("UPDATE counter SET n = ?")?;
+  defer free(put);
+  for i in 0..k {
+    let tx = db.sql_begin()?;
+    defer free(tx);
+    let n = if get.sql_step(db)? { get.sql_int(0)? } else { 0 };
+    get.sql_reset();
+    yield_now();
+    if n < 1000000 {
+      put.sql_bind_int(1, n + 1);
+      put.sql_run(db)?;
+    }
+    if i % 5 != 0 {
+      tx.sql_commit(db)?;  // the others are rolled back
+    }
+  }
+  Ok(k)
+}
+
+fn one_int(db: &sql_db(d), sql: str) -> result[int, sql_error] {
+  let q = db.sql_query(sql, 1)?;
+  defer free(q);
+  if q.sql_step(db)? { q.sql_int(0) } else { Ok(0) }
+}
+
+// In a transaction that reads, nothing changes.
+fn steady(db: &sql_db(d)) -> result[bool, sql_error] {
+  var same = true;
+  for i in 0..20 {
+    let tx = db.sql_begin_read()?;
+    defer free(tx);
+    let a = one_int(db, "SELECT n FROM counter")?;
+    sleep_ms(1);
+    let b = one_int(db, "SELECT n FROM counter")?;
+    same = same && a == b;
+    tx.sql_commit(db)?;
+  }
+  Ok(same)
+}
+
+fn reader(path: text) -> result[bool, text] {
+  defer free(path);
+  let db = sql_open(path, options()).sql_err_text("opening")?;
+  defer free(db);
+  steady(db).sql_err_text("reading")
+}
+
+// Uses a statement, which stands on a row, without its connection.
+fn use_up(q: sql_stmt) -> int {
+  let n = sql_columns(q);
+  var sum = 0;
+  if n > 0 {
+    for i in 0..200 invariant 0 <= sum && sum <= 100 * i {
+      match q.sql_text(0) {
+        Ok(t) => {
+          sum = sum + if len(t) <= 100 { len(t) } else { 0 };
+          free(t);
+        }
+        Err(e) => free(e),
+      }
+    }
+    // Errors in this task, while others happen on the connection.
+    for i in 0..50 {
+      match q.sql_int(0) { Ok(_) => {}, Err(e) => free(e) }
+    }
+    q.sql_bind_int(99, i_am(n));
+  }
+  free(q);
+  sum
+}
+
+fn i_am(n: int) -> int(n) = n
+
+fn apart(db: sql_db(d)) -> result[int, sql_error] {
+  defer free(db);
+  var bad = 0;
+  for i in 0..20 invariant 0 <= bad && bad <= i {
+    let q = db.sql_query("SELECT 'twelve bytes' UNION SELECT 'z'", 1)?;
+    errdefer free(q);
+    q.sql_step(db)?;
+    let t = spawn use_up(q);
+    match db.sql_exec("INSERT INTO nowhere VALUES (1)") {
+      Ok(_) => {}
+      Err(e) => {
+        bad = bad + if e.code == 1 { 1 } else { 0 };
+        free(e);
+      }
+    }
+    let n = join(t);
+    if n != 2400 {
+      println(n);
+    }
+  }
+  Ok(bad)
+}
+
+fn run(path: &text(n)) -> result[bool, text] {
+  let db = sql_open(path, options()).sql_err_text("opening")?;
+  defer free(db);
+  db.sql_exec("CREATE TABLE counter (n INT); INSERT INTO counter VALUES (0)").sql_err_text("making the table")?;
+  let a = spawn add_up(copy(path), 25);
+  let b = spawn add_up(copy(path), 25);
+  let c = spawn add_up(copy(path), 25);
+  let r = spawn reader(copy(path));
+  let rs = join(r);
+  let ra = join(a);
+  let rb = join(b);
+  let rc = join(c);
+  println(rs);
+  println(ra);
+  println(rb);
+  println(rc);
+  free(rs);
+  free(ra);
+  free(rb);
+  free(rc);
+  println(one_int(db, "SELECT n FROM counter").sql_err_text("counting")?);
+  let m = sql_memory().sql_err_text("memory")?;
+  println(apart(m).sql_err_text("apart")?);
+  Ok(true)
+}
+
+fn main() {
+  let path = f"/tmp/tygin_stress_sqlite_{process_id()}.db";
+  let r = run(path);
+  println(r);
+  free(r);
+  remove_file(path);
+  free(path);
+}

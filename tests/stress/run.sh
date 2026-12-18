@@ -11,7 +11,8 @@
 # TYGIN_WORKERS=1, 2 and the default (all cores), under a timeout, and
 # must print X.out with no sanitizer report and exit with the status in
 # X.code (0 if there is none). TLS programs (TYGIN_TLS in the C) link
-# -lssl -lcrypto and read the certificates of tests/tls. io_poll gets its input 2 s late, so its
+# -lssl -lcrypto and read the certificates of tests/tls; those of std/sqlite
+# link -lsqlite3 and are skipped without sqlite3.h. io_poll gets its input 2 s late, so its
 # ticks must print before the read finishes: a task blocked on stdin
 # must not hold up its worker. pipe_full writes into a pipe that nobody
 # reads for 3 s; its output is compared sorted and counted.
@@ -45,6 +46,10 @@ for src in tests/stress/*.tgn; do
   # Parallel loops: chunks of one iteration, shared from the start.
   if grep -q TYGIN_PARALLEL "$b.c"; then libs="-DTL_PAR_EAGER"; fi
   if grep -q TYGIN_TLS "$b.c"; then libs="-lssl -lcrypto"; fi
+  if grep -q '#include <sqlite3.h>' "$b.c"; then
+    libs="-lsqlite3"
+    if ! echo '#include <sqlite3.h>' | $cc -E - >/dev/null 2>&1; then echo "SKIP: $name: no sqlite3.h"; continue; fi
+  fi
   $cc -O2 -pthread -w "$b.c" $shim -o "${b}_plain" $libs &&
   $cc -O1 -g -pthread -w -fsanitize=thread "$b.c" $shim -o "${b}_tsan" $libs &&
   $cc -O1 -g -pthread -w -fsanitize=address,undefined "$b.c" $shim -o "${b}_asan" $libs &&

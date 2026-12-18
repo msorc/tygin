@@ -1,0 +1,650 @@
+// SQLite databases, through the system's library (libsqlite3).
+//
+//   let db = sql_open(path, sql_defaults())?;         // or sql_memory()?
+//   defer free(db);                                   // closes it
+//   db.sql_exec("CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, name TEXT)")?;
+//
+//   let add = db.sql_prepare("INSERT INTO users (name) VALUES (?)")?;
+//   defer free(add);
+//   add.sql_bind_text(1, name);
+//   add.sql_run(db)?;
+//
+//   let q = db.sql_query("SELECT id, name FROM users WHERE id > ?", 2)?;
+//   defer free(q);                                    // 2: the columns
+//   q.sql_bind_int(1, 10);
+//   while q.sql_step(db)? {
+//     let id = q.sql_int(0)?;
+//     let name = q.sql_text(1)?;
+//     ...
+//     free(name);
+//   }
+//
+// SQL is a str, which only a literal of the program can be, so a value from
+// outside cannot become part of it: values are bound to the '?'s. (SQL from
+// a file goes through sql_prepare_dynamic and sql_exec_dynamic.)
+//
+// What the compiler checks: a connection, a statement and a transaction are
+// each freed exactly once, with free or a defer; nothing can be run on a
+// connection that was freed; a statement is run with the connection it was
+// prepared on; and a column that is read is one of the number that sql_query
+// was told, which it compares with the statement's.
+//
+// What is found at run time is an error value, never a guess: a column of
+// another type than the one read (NULL has the .._opt functions), a '?'
+// without a value, NaN. A bind that fails is reported by the next sql_step
+// or sql_run.
+//
+// One task at a time uses a connection; open one per task. Waiting for
+// another connection's lock parks the task; the reading and writing of the
+// file itself runs on the worker, like that of other files.
+link "c/sqlite.c"
+link "sqlite3"
+
+// ---- C ----
+//
+// None of these functions has an 'ensures', so the proofs rest on nothing
+// that C says. What is trusted is that they keep to the memory they are
+// given: c/sqlite.c checks every index, length and state itself, keeps
+// nothing that it borrows and writes into 'out' only.
+
+// A connection, a statement or a transaction: never null, and freed once.
+extern type sqlite_handle drop "tgsql_free"
+
+extern fn c_open(path: &text(n), read_only: bool, create: bool) -> sqlite_handle = "tgsql_open"
+extern fn c_prepare(db: &sqlite_handle, sql: &text(n), from: int, only: bool) -> sqlite_handle = "tgsql_prepare"
+extern fn c_step(h: &sqlite_handle) -> int = "tgsql_step"
+extern fn c_reset(h: &sqlite_handle) = "tgsql_stmt_reset"
+extern fn c_tx_begun(h: &sqlite_handle) = "tgsql_tx_begun"
+extern fn c_tx_done(h: &sqlite_handle) = "tgsql_tx_done"
+
+// The error in a handle: its code (0: none) and message.
+extern fn c_code(h: &sqlite_handle) -> int = "tgsql_code"
+extern fn c_msg_len(h: &sqlite_handle) -> int = "tgsql_msg_len"
+extern fn c_msg_copy(h: &sqlite_handle, out: &arr(u8, n))
+  writes out
+  = "tgsql_msg_copy"
+extern fn c_clear_error(h: &sqlite_handle) = "tgsql_clear_error"
+extern fn c_waited(h: &sqlite_handle) -> bool = "tgsql_waited"
+
+extern fn c_id(h: &sqlite_handle) -> int = "tgsql_id"
+extern fn c_last_id(h: &sqlite_handle) -> int = "tgsql_last_id"
+extern fn c_changes(h: &sqlite_handle) -> int = "tgsql_changes"
+extern fn c_changed(h: &sqlite_handle, since: int) -> int = "tgsql_changed"  // c_changed(h, 0) before
+extern fn c_tail(h: &sqlite_handle) -> int = "tgsql_tail"
+extern fn c_cols(h: &sqlite_handle) -> int = "tgsql_cols"
+
+// Any i is fine: one that is no parameter is an error in the handle.
+extern fn c_bind_null(h: &sqlite_handle, i: int) = "tgsql_bind_null"
+extern fn c_bind_int(h: &sqlite_handle, i: int, v: int) = "tgsql_bind_int"
+extern fn c_bind_float(h: &sqlite_handle, i: int, v: float) = "tgsql_bind_float"
+extern fn c_bind_text(h: &sqlite_handle, i: int, v: &text(n), blob: bool) = "tgsql_bind_text"
+extern fn c_param(h: &sqlite_handle, name: str) -> int = "tgsql_param"
+
+// Any i is fine: one that is no column has kind 0 and no bytes.
+extern fn c_kind(h: &sqlite_handle, i: int) -> int = "tgsql_kind"
+extern fn c_int(h: &sqlite_handle, i: int) -> int = "tgsql_int"
+extern fn c_float(h: &sqlite_handle, i: int) -> float = "tgsql_float"
+extern fn c_len(h: &sqlite_handle, i: int) -> int = "tgsql_len"
+extern fn c_copy(h: &sqlite_handle, i: int, out: &arr(u8, n))
+  writes out
+  = "tgsql_copy"
+extern fn c_mistyped(h: &sqlite_handle, i: int, want: str) = "tgsql_mistyped"
+
+// ---- Errors ----
+
+// code is SQLite's extended result code (see the constants), or one of the
+// library's own, which are negative; message says what happened, like
+// "UNIQUE constraint failed: users.email".
+pub type sql_error {
+  pub code: int,
+  pub message: text,
+}
+
+pub const SQL_BUSY = 5            // another connection holds a lock, and the wait was over
+pub const SQL_READONLY = 8        // a write to a database that is read only
+pub const SQL_CANTOPEN = 14       // there is no such file, or it may not be opened
+pub const SQL_TOOBIG = 18         // a value or statement over SQLite's limit (a billion bytes)
+pub const SQL_RANGE = 25          // there is no such parameter
+pub const SQL_NOTADB = 26         // the file is not a database
+pub const SQL_CHECK = 275         // a CHECK constraint failed
+pub const SQL_FOREIGN_KEY = 787   // a row refers to one that is not there
+pub const SQL_NOT_NULL = 1299     // NULL in a NOT NULL column
+pub const SQL_PRIMARY_KEY = 1555  // the primary key is there already
+pub const SQL_UNIQUE = 2067       // the value of a UNIQUE column is there already
+pub const SQL_MISUSE = -1         // SQL with no statement, or with several
+pub const SQL_TYPE = -2           // the column holds another type
+pub const SQL_UNBOUND = -3        // a parameter has no value
+pub const SQL_NO_ROW = -4         // a column was read while there was no row
+pub const SQL_COLUMNS = -5        // the statement has another number of columns
+
+impl sql_error {
+  fn error_new(code: int, message: text) -> sql_error =
+    sql_error { code: code, message: message }
+
+  fn error_message(e: sql_error) -> text {
+    let sql_error { message } = e;
+    message
+  }
+}
+
+// sql_is_duplicate: is there a row with this key or UNIQUE value already?
+pub fn sql_is_duplicate(e: &sql_error) -> bool =
+  e.code == SQL_UNIQUE || e.code == SQL_PRIMARY_KEY || e.code == 2579  // the rowid
+
+// sql_is_constraint: did the database refuse the values? Any constraint.
+pub fn sql_is_constraint(e: &sql_error) -> bool = e.code & 0xff == 19
+
+// sql_is_busy: was another connection in the way? Trying again can help.
+pub fn sql_is_busy(e: &sql_error) -> bool = e.code & 0xff == SQL_BUSY
+
+// sql_error_text is the error as a text, which it becomes: "UNIQUE
+// constraint failed: users.email (SQLite error 2067)".
+pub fn sql_error_text(e: sql_error) -> text {
+  let code = e.code;
+  let message = error_message(e);
+  if code > 0 {
+    let t = f"{message} (SQLite error {code})";
+    free(message);
+    t
+  } else {
+    message
+  }
+}
+
+// sql_err_text turns the error of r into a text, with "what: " before it:
+// db.sql_exec("...").sql_err_text("making the tables")?, as err_text of
+// std/errors does for errors that are copied.
+pub fn sql_err_text[T: type](r: result[T, sql_error], what: str) -> result[T, text] =
+  match r {
+    Ok(v) => Ok(v),
+    Err(e) => {
+      let m = sql_error_text(e);
+      let t = f"{what}: {m}";
+      free(m);
+      Err(t)
+    }
+  }
+
+// The error in h, which it has no more.
+fn take_error(h: &sqlite_handle) -> sql_error {
+  let code = c_code(h);
+  let n = c_msg_len(h);
+  let b = arr_new[T = u8](if n < 0 { 0 } else { n }, 0);
+  c_msg_copy(h, b);
+  c_clear_error(h);
+  let t = bytes_to_text(b);
+  free(b);
+  error_new(code, t)
+}
+
+// ---- Connections ----
+
+// How to open a database. It is a plain value: var o = sql_defaults();
+// o.wal = true;
+pub extern struct sql_options {
+  // Only read; the file must be there.
+  pub read_only: bool,
+  // Make the file if it is not there.
+  pub create: bool,
+  // How long a statement waits for the lock of another connection, in
+  // milliseconds, before it gives SQL_BUSY.
+  pub busy_ms: int,
+  // Check REFERENCES (SQLite itself does not unless it is asked to).
+  pub foreign_keys: bool,
+  // Write-ahead logging: readers and a writer do not wait for each other.
+  // It stays with the file, and is not for network file systems.
+  pub wal: bool,
+}
+
+// sql_defaults: read and write, make the file, wait up to 5 s, check
+// foreign keys, no write-ahead log.
+pub fn sql_defaults() -> sql_options =
+  sql_options { read_only: false, create: true, busy_ms: 5000, foreign_keys: true, wal: false }
+
+// A connection; id is its number, which ties its statements to it. free(db)
+// closes it, once its statements are freed too.
+pub type sql_db(id) {
+  id: int(id),
+  h: sqlite_handle,
+  busy_ms: int,
+}
+
+// A statement of the connection with the number db, whose rows have cols
+// columns. free(st) ends it.
+pub type sql_stmt(db, cols) {
+  on: int(db),
+  h: sqlite_handle,
+  cols: int(cols),
+}
+
+// A transaction of the connection db. free(tx) rolls it back unless it was
+// committed.
+pub type sql_tx(db) {
+  on: int(db),
+  h: sqlite_handle,
+  pub open: bool,
+}
+
+impl sql_db {
+  fn db_new(h: sqlite_handle, busy_ms: int) -> sql_db {
+    let id = c_id(h);
+    sql_db { id: id, h: h, busy_ms: busy_ms }
+  }
+}
+
+impl sql_stmt {
+  fn stmt_new(db: &sql_db(d), h: sqlite_handle) -> (st: sql_stmt)
+    ensures st.db == d && st.cols >= 0
+  {
+    let n = c_cols(h);
+    sql_stmt { on: db.id, h: h, cols: if n < 0 { 0 } else { n } }
+  }
+
+  // Makes the statement that ran BEGIN the transaction it began.
+  fn tx_of(st: sql_stmt(d, cols)) -> (tx: sql_tx(d))
+    ensures tx.open
+  {
+    let sql_stmt { on, h } = st;
+    c_tx_begun(h);
+    tx_new(on, h)
+  }
+}
+
+impl sql_tx {
+  fn tx_new(on: int, h: sqlite_handle) -> (tx: sql_tx(on))
+    ensures tx.open
+  = sql_tx { on: on, h: h, open: true }
+}
+
+// sql_open opens the database in the file at path.
+pub fn sql_open(path: &text(n), o: sql_options) -> result[sql_db, sql_error] {
+  let h = c_open(path, o.read_only, o.create);
+  if c_code(h) != 0 {
+    let e = take_error(h);
+    free(h);
+    Err(e)
+  } else {
+    let db = db_new(h, o.busy_ms);
+    errdefer free(db);
+    if o.foreign_keys {
+      sql_exec(db, "PRAGMA foreign_keys = ON")?;
+    }
+    if o.wal && !o.read_only {
+      sql_exec(db, "PRAGMA journal_mode = WAL")?;
+    }
+    // The first look into the file: is it a database?
+    sql_exec(db, "PRAGMA schema_version")?;
+    Ok(db)
+  }
+}
+
+// sql_memory makes an empty database in memory, which is gone once it is
+// closed: for tests, and for data that only this connection uses.
+pub fn sql_memory() -> result[sql_db, sql_error] {
+  let path = text_of(":memory:");
+  let r = sql_open(path, sql_defaults());
+  free(path);
+  r
+}
+
+// sql_last_id is the id (the rowid) of the last row that was inserted.
+pub fn sql_last_id(db: &sql_db) -> int = c_last_id(db.h)
+
+// sql_changes is the number of rows that the last INSERT, UPDATE or DELETE
+// changed, without those of triggers and foreign keys.
+pub fn sql_changes(db: &sql_db) -> int = c_changes(db.h)
+
+// ---- Statements ----
+
+// Sleeps before it is tried again to get past another connection's lock: the
+// longer, the longer that went on. The task sleeps, and its worker goes on
+// with others. Gives how long it has slept in all.
+fn pause(slept: int) -> (r: int)
+  requires 0 <= slept && slept <= MAX_WAIT
+  ensures slept < r && r <= slept + 50
+{
+  let ms = if slept < 5 {
+    1
+  } else if slept < 30 {
+    5
+  } else if slept < 200 {
+    20
+  } else {
+    50
+  };
+  sleep_ms(ms);
+  slept + ms
+}
+
+// Is there time left to wait, after having slept that long since start?
+fn waiting(db: &sql_db, start: int, slept: int) -> (r: bool)
+  requires start >= 0
+  ensures r ==> slept < MAX_WAIT
+= slept < db.busy_ms && slept < MAX_WAIT && now_ms() - start < db.busy_ms
+
+const MAX_WAIT = 1_000_000_000_000  // 31 years, in milliseconds
+
+// Steps h, again and again while another connection is in the way: is there
+// a row?
+fn step(db: &sql_db(d), h: &sqlite_handle) -> result[bool, sql_error] {
+  var r = c_step(h);
+  if r == 2 {
+    let start = now_ms();
+    var slept = 0;
+    while r == 2 && waiting(db, start, slept)
+      invariant 0 <= slept && slept <= MAX_WAIT + 50 && start >= 0
+      decreases MAX_WAIT + 50 - slept
+    {
+      slept = pause(slept);
+      c_clear_error(h);
+      r = c_step(h);
+    }
+  }
+  if r == 1 {
+    Ok(true)
+  } else if r == 0 {
+    Ok(false)
+  } else {
+    Err(take_error(h))
+  }
+}
+
+// Prepares the statement at sql[from..], waiting likewise: reading the
+// definitions of the tables needs a lock too.
+fn prepare(db: &sql_db(d), sql: &text(n), from: int, only: bool) -> (o: result[sql_stmt, sql_error])
+  ensures o == Ok ==> o.value.db == d
+{
+  var st = stmt_new(db, c_prepare(db.h, sql, from, only));
+  if c_waited(st.h) {
+    let start = now_ms();
+    var slept = 0;
+    while c_waited(st.h) && waiting(db, start, slept)
+      invariant 0 <= slept && slept <= MAX_WAIT + 50 && start >= 0 && st.db == d
+      decreases MAX_WAIT + 50 - slept
+    {
+      slept = pause(slept);
+      free(st);
+      st = stmt_new(db, c_prepare(db.h, sql, from, only));
+    }
+  }
+  if c_code(st.h) != 0 {
+    let e = take_error(st.h);
+    free(st);
+    Err(e)
+  } else {
+    Ok(st)
+  }
+}
+
+// sql_exec runs the statements in sql, which have no parameters, one after
+// the other, and drops their rows: to make tables, or for a PRAGMA. It gives
+// the number of rows changed, with those of triggers and foreign keys.
+pub fn sql_exec(db: &sql_db(d), sql: str) -> result[int, sql_error] {
+  let t = text_of(sql);
+  let r = sql_exec_dynamic(db, t);
+  free(t);
+  r
+}
+
+// sql_exec_dynamic is sql_exec for SQL that is not in the program, such as a
+// file of migrations. Never put a value into it: whoever chose the value
+// would choose the SQL.
+pub fn sql_exec_dynamic(db: &sql_db(d), sql: &text(n)) -> result[int, sql_error] {
+  let before = c_changed(db.h, 0);
+  var at = 0;
+  while at < len(sql) invariant 0 <= at decreases len(sql) - at {
+    let st = prepare(db, sql, at, false)?;
+    defer free(st);
+    while step(db, st.h)? {
+    }
+    let next = c_tail(st.h);
+    at = if at < next { next } else { len(sql) };
+  }
+  Ok(c_changed(db.h, before))
+}
+
+// sql_prepare compiles one statement. Bind its parameters ('?', '?2' or
+// ':name') and sql_run it, as often as you like.
+pub fn sql_prepare(db: &sql_db(d), sql: str) -> (o: result[sql_stmt, sql_error])
+  ensures o == Ok ==> o.value.db == d
+{
+  let t = text_of(sql);
+  let r = sql_prepare_dynamic(db, t);
+  free(t);
+  r
+}
+
+// sql_prepare_dynamic is sql_prepare for SQL that the program puts together,
+// when the statement itself depends on something (the names of columns, a
+// number of '?'s). Never put a value into it: bind it.
+pub fn sql_prepare_dynamic(db: &sql_db(d), sql: &text(n)) -> (o: result[sql_stmt, sql_error])
+  ensures o == Ok ==> o.value.db == d
+= prepare(db, sql, 0, true)
+
+// sql_query is sql_prepare for a statement that gives rows of 'cols' columns,
+// so that the compiler knows how many may be read. A statement with another
+// number is an SQL_COLUMNS error.
+pub fn sql_query(db: &sql_db(d), sql: str, cols: int) -> (o: result[sql_stmt, sql_error])
+  ensures o == Ok ==> o.value.db == d && o.value.cols == cols
+{
+  let st = sql_prepare(db, sql)?;
+  if st.cols == cols {
+    Ok(st)
+  } else {
+    let n = st.cols;
+    free(st);
+    Err(error_new(SQL_COLUMNS, f"the statement has {n} columns, not {cols}"))
+  }
+}
+
+// sql_columns is the number of columns in the rows of st.
+pub fn sql_columns(st: &sql_stmt(d, cols)) -> int(cols) = st.cols
+
+// sql_step goes to the next row, the first one when the statement was not
+// running, and says whether there is one. After false (or an error) the
+// statement is as it was before its first row and can run again, with the
+// same values or with others.
+pub fn sql_step(st: &sql_stmt(d, cols), db: &sql_db(d)) -> result[bool, sql_error] =
+  step(db, st.h)
+
+// sql_run runs the statement from start to end, drops its rows, and gives the
+// number of rows that it changed, without those of triggers and foreign keys.
+pub fn sql_run(st: &sql_stmt(d, cols), db: &sql_db(d)) -> result[int, sql_error] {
+  c_reset(st.h);
+  let before = c_changed(db.h, 0);
+  while step(db, st.h)? {
+  }
+  // SQLite's count stays as it was when a statement changes nothing.
+  Ok(if c_changed(db.h, before) == 0 { 0 } else { c_changes(db.h) })
+}
+
+// sql_reset stops a statement in the middle of its rows, so that it holds no
+// lock, and the next sql_step gives the first row again. free does it too.
+pub fn sql_reset(st: &sql_stmt(d, cols)) {
+  c_reset(st.h);
+}
+
+// ---- Parameters ----
+//
+// i counts from 1. A value stays until another is bound in its place. Binding
+// stops a statement that is in the middle of its rows. What goes wrong (no
+// such parameter, NaN, a value that is too big) is the result of the next
+// sql_step or sql_run, so a bind needs no '?'.
+
+// sql_param is the number of the parameter ':name', '@name' or '$name',
+// written with its first character: st.sql_bind_int(st.sql_param(":id"), 7).
+pub fn sql_param(st: &sql_stmt(d, cols), name: str) -> int = c_param(st.h, name)
+
+pub fn sql_bind_int(st: &sql_stmt(d, cols), i: int, v: int) {
+  c_bind_int(st.h, i, v);
+}
+
+pub fn sql_bind_float(st: &sql_stmt(d, cols), i: int, v: float) {
+  c_bind_float(st.h, i, v);
+}
+
+// sql_bind_bool binds 1 or 0: SQLite has no type for bools.
+pub fn sql_bind_bool(st: &sql_stmt(d, cols), i: int, v: bool) {
+  c_bind_int(st.h, i, if v { 1 } else { 0 });
+}
+
+// sql_bind_text binds text, which should be UTF-8. An empty one is not NULL.
+pub fn sql_bind_text(st: &sql_stmt(d, cols), i: int, v: &text(n)) {
+  c_bind_text(st.h, i, v, false);
+}
+
+// sql_bind_blob binds bytes as they are.
+pub fn sql_bind_blob(st: &sql_stmt(d, cols), i: int, v: &text(n)) {
+  c_bind_text(st.h, i, v, true);
+}
+
+pub fn sql_bind_null(st: &sql_stmt(d, cols), i: int) {
+  c_bind_null(st.h, i);
+}
+
+// ---- Columns ----
+//
+// i counts from 0. Each gives the value of the current row as it is stored,
+// and an SQL_TYPE error when the column holds another type: CAST in the SQL
+// where a conversion is meant. The results are copies, which stay when the
+// statement goes on.
+
+// What a column holds, for a column that can hold several types.
+pub enum sql_kind { SqlNull, SqlInt, SqlFloat, SqlText, SqlBlob }
+
+fn mistyped(st: &sql_stmt(d, cols), i: int, want: str) -> sql_error {
+  c_mistyped(st.h, i, want);
+  take_error(st.h)
+}
+
+pub fn sql_column_kind(st: &sql_stmt(d, cols), i: int) -> result[sql_kind, sql_error]
+  requires 0 <= i && i < cols
+{
+  let k = c_kind(st.h, i);
+  if k == 1 {
+    Ok(SqlInt)
+  } else if k == 2 {
+    Ok(SqlFloat)
+  } else if k == 3 {
+    Ok(SqlText)
+  } else if k == 4 {
+    Ok(SqlBlob)
+  } else if k == 5 {
+    Ok(SqlNull)
+  } else {
+    Err(mistyped(st, i, "a value"))
+  }
+}
+
+pub fn sql_is_null(st: &sql_stmt(d, cols), i: int) -> result[bool, sql_error]
+  requires 0 <= i && i < cols
+= Ok(sql_column_kind(st, i)? == SqlNull)
+
+pub fn sql_int(st: &sql_stmt(d, cols), i: int) -> result[int, sql_error]
+  requires 0 <= i && i < cols
+= if c_kind(st.h, i) == 1 {
+  Ok(c_int(st.h, i))
+} else {
+  Err(mistyped(st, i, "an integer"))
+}
+
+// sql_bool reads an integer: is it not 0?
+pub fn sql_bool(st: &sql_stmt(d, cols), i: int) -> result[bool, sql_error]
+  requires 0 <= i && i < cols
+= Ok(sql_int(st, i)? != 0)
+
+// sql_float reads an integer too, rounded to a float.
+pub fn sql_float(st: &sql_stmt(d, cols), i: int) -> result[float, sql_error]
+  requires 0 <= i && i < cols
+{
+  let k = c_kind(st.h, i);
+  if k == 1 || k == 2 {
+    Ok(c_float(st.h, i))
+  } else {
+    Err(mistyped(st, i, "a float"))
+  }
+}
+
+pub fn sql_text(st: &sql_stmt(d, cols), i: int) -> result[text, sql_error]
+  requires 0 <= i && i < cols
+= bytes(st, i, 3, "text")
+
+// sql_blob reads the bytes of a blob, as a text (text_to_bytes makes them an
+// arr(u8)).
+pub fn sql_blob(st: &sql_stmt(d, cols), i: int) -> result[text, sql_error]
+  requires 0 <= i && i < cols
+= bytes(st, i, 4, "a blob")
+
+fn bytes(st: &sql_stmt(d, cols), i: int, kind: int, want: str) -> result[text, sql_error] {
+  let n = if c_kind(st.h, i) == kind { c_len(st.h, i) } else { -1 };
+  if n < 0 {
+    Err(mistyped(st, i, want))
+  } else {
+    let b = arr_new[T = u8](n, 0);
+    c_copy(st.h, i, b);
+    let t = bytes_to_text(b);
+    free(b);
+    Ok(t)
+  }
+}
+
+// The same for a column that may be NULL, which is None.
+
+pub fn sql_int_opt(st: &sql_stmt(d, cols), i: int) -> result[option[int], sql_error]
+  requires 0 <= i && i < cols
+= if sql_is_null(st, i)? { Ok(None) } else { Ok(Some(sql_int(st, i)?)) }
+
+pub fn sql_float_opt(st: &sql_stmt(d, cols), i: int) -> result[option[float], sql_error]
+  requires 0 <= i && i < cols
+= if sql_is_null(st, i)? { Ok(None) } else { Ok(Some(sql_float(st, i)?)) }
+
+pub fn sql_text_opt(st: &sql_stmt(d, cols), i: int) -> result[option[text], sql_error]
+  requires 0 <= i && i < cols
+= if sql_is_null(st, i)? { Ok(None) } else { Ok(Some(sql_text(st, i)?)) }
+
+pub fn sql_blob_opt(st: &sql_stmt(d, cols), i: int) -> result[option[text], sql_error]
+  requires 0 <= i && i < cols
+= if sql_is_null(st, i)? { Ok(None) } else { Ok(Some(sql_blob(st, i)?)) }
+
+// ---- Transactions ----
+
+// sql_begin begins a transaction that writes. It takes the write lock at once
+// (BEGIN IMMEDIATE), so it waits here, and not half way, for another one:
+//
+//   let tx = db.sql_begin()?;
+//   defer free(tx);              // rolls back, unless it was committed
+//   ... statements, with '?' ...
+//   tx.sql_commit(db)?;
+//
+// Every statement on db until then is in it. There is one at a time.
+pub fn sql_begin(db: &sql_db(d)) -> (o: result[sql_tx, sql_error])
+  ensures o == Ok ==> o.value.db == d && o.value.open
+= begin(db, "BEGIN IMMEDIATE")
+
+// sql_begin_read begins a transaction that only reads, and sees the database
+// as it is at its first statement until its end.
+pub fn sql_begin_read(db: &sql_db(d)) -> (o: result[sql_tx, sql_error])
+  ensures o == Ok ==> o.value.db == d && o.value.open
+= begin(db, "BEGIN")
+
+fn begin(db: &sql_db(d), sql: str) -> (o: result[sql_tx, sql_error])
+  ensures o == Ok ==> o.value.db == d && o.value.open
+{
+  let st = sql_prepare(db, sql)?;
+  errdefer free(st);
+  sql_run(st, db)?;
+  Ok(tx_of(st))
+}
+
+// sql_commit makes what the transaction did last. After an error it is still
+// open: free rolls it back.
+pub fn sql_commit(tx: &sql_tx(d), db: &sql_db(d)) -> (o: result[bool, sql_error])
+  requires tx.open
+  ensures o == Ok ==> !tx.open
+  ensures o == Err ==> tx.open
+{
+  sql_exec(db, "COMMIT")?;
+  c_tx_done(tx.h);
+  tx.open = false;
+  Ok(true)
+}

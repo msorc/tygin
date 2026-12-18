@@ -1,0 +1,472 @@
+// needs: sqlite3.h
+// std/sqlite: every type of value, errors, transactions, files, locks and
+// statements that outlive their connection.
+import "std/sqlite"
+import "std/text"
+
+// A test body gives a text when something failed that should not have.
+fn done(r: result[bool, text]) {
+  match r {
+    Ok(v) => expect(v),
+    Err(e) => {
+      println(e);
+      free(e);
+      expect(false);
+    }
+  }
+}
+
+// Is r the error of this code, with a message that contains part?
+fn fails[T: type](r: result[T, sql_error], code: int, part: str) -> bool =
+  match r {
+    Ok(v) => {
+      free(v);
+      println(f"no error, not {code}");
+      false
+    }
+    Err(e) => {
+      let p = text_of(part);
+      let ok = e.code == code && text_contains(e.message, p);
+      free(p);
+      if !ok {
+        println(f"{e.code}: {e.message}");
+      }
+      free(e);
+      ok
+    }
+  }
+
+fn count(db: &sql_db(d), sql: str) -> result[int, sql_error] {
+  let q = db.sql_query(sql, 1)?;
+  defer free(q);
+  if q.sql_step(db)? { q.sql_int(0) } else { Ok(-1) }
+}
+
+fn temp_path(name: str) -> text {
+  let p = f"/tmp/tygin_sqlite_{name}_{process_id()}.db";
+  remove_files(p);
+  p
+}
+
+fn remove_files(p: &text(n)) {
+  let wal = f"{p}-wal";
+  let shm = f"{p}-shm";
+  remove_file(p);
+  remove_file(wal);
+  remove_file(shm);
+  free(wal);
+  free(shm);
+}
+
+fn values() -> result[bool, sql_error] {
+  let db = sql_memory()?;
+  defer free(db);
+  db.sql_exec("CREATE TABLE v (i, f, t, b, n, o)")?;
+  let add = db.sql_prepare("INSERT INTO v VALUES (?, ?, ?, ?, ?, ?)")?;
+  defer free(add);
+  let q = db.sql_query("SELECT i, f, t, b, n, o FROM v ORDER BY rowid", 6)?;
+  defer free(q);
+  // Zero bytes in a text and a blob, the limits of int, an empty blob.
+  let zeros = append_byte(append_byte(append_byte(text_of("a"), 0), 98), 0);
+  defer free(zeros);
+  let empty = text_of("");
+  defer free(empty);
+  add.sql_bind_int(1, 0x7fff_ffff_ffff_ffff);
+  add.sql_bind_float(2, 0.1);
+  add.sql_bind_text(3, zeros);
+  add.sql_bind_blob(4, zeros);
+  add.sql_bind_null(5);
+  add.sql_bind_bool(6, true);
+  expect_eq(add.sql_run(db)?, 1);
+  expect_eq(db.sql_last_id(), 1);
+  add.sql_bind_int(1, -0x7fff_ffff_ffff_ffff - 1);
+  add.sql_bind_float(2, -inf());
+  add.sql_bind_text(3, empty);
+  add.sql_bind_blob(4, empty);
+  add.sql_run(db)?;
+  expect_eq(db.sql_changes(), 1);
+  expect_eq(db.sql_last_id(), 2);
+
+  expect(q.sql_step(db)?);
+  expect_eq(q.sql_int(0)?, 0x7fff_ffff_ffff_ffff);
+  expect_eq(q.sql_float(1)?, 0.1);
+  let t = q.sql_text(2)?;
+  defer free(t);
+  let b = q.sql_blob(3)?;
+  defer free(b);
+  expect(q.sql_is_null(4)?);
+  expect(q.sql_bool(5)?);
+  expect(q.sql_column_kind(2)? == SqlText);
+  expect(q.sql_column_kind(3)? == SqlBlob);
+  expect(q.sql_int_opt(4)? == None);
+  expect_eq(q.sql_int_opt(0)?, Some(0x7fff_ffff_ffff_ffff));
+  expect(q.sql_float_opt(4)? == None);
+  // Another type than the column's is an error, which does not stick.
+  expect(fails(q.sql_int(2), SQL_TYPE, "column 2 (t) is text, not an integer"));
+  expect(fails(q.sql_text(4), SQL_TYPE, "column 4 (n) is NULL, not text"));
+  expect(fails(q.sql_blob(2), SQL_TYPE, "not a blob"));
+  expect(fails(q.sql_float(3), SQL_TYPE, "is a blob, not a float"));
+
+  expect(q.sql_step(db)?);
+  // The copies are still there.
+  expect(t == zeros);
+  expect(b == zeros);
+  expect_eq(q.sql_int(0)?, -0x7fff_ffff_ffff_ffff - 1);
+  expect_eq(q.sql_float(1)?, -inf());
+  expect(!q.sql_is_null(2)?);
+  match q.sql_text_opt(2)? {
+    Some(x) => {
+      expect_eq(len(x), 0);
+      free(x);
+    }
+    None => expect(false),
+  }
+  match q.sql_blob_opt(3)? {
+    Some(x) => {
+      expect_eq(len(x), 0);
+      free(x);
+    }
+    None => expect(false),
+  }
+  match q.sql_text_opt(4)? {
+    Some(x) => {
+      free(x);
+      expect(false);
+    }
+    None => {}
+  }
+  expect(!q.sql_step(db)?);
+  expect(fails(q.sql_int(0), SQL_NO_ROW, "no row"));
+  // A finished query starts again.
+  expect(q.sql_step(db)?);
+  expect_eq(q.sql_int(0)?, 0x7fff_ffff_ffff_ffff);
+  q.sql_reset();
+  expect(fails(q.sql_int(0), SQL_NO_ROW, "no row"));
+  Ok(true)
+}
+
+test fn every_type_of_value() {
+  done(values().sql_err_text("values"));
+}
+
+fn big_values() -> result[bool, sql_error] {
+  let db = sql_memory()?;
+  defer free(db);
+  db.sql_exec("CREATE TABLE b (x)")?;
+  let add = db.sql_prepare("INSERT INTO b VALUES (?)")?;
+  defer free(add);
+  let part = text_of("0123456789abcdef");
+  defer free(part);
+  let big = text_repeat(part, 1 << 20);
+  defer free(big);
+  add.sql_bind_blob(1, big);
+  add.sql_run(db)?;
+  let q = db.sql_query("SELECT x, length(x) FROM b", 2)?;
+  defer free(q);
+  expect(q.sql_step(db)?);
+  expect_eq(q.sql_int(1)?, 1 << 24);
+  let back = q.sql_blob(0)?;
+  expect(back == big);
+  free(back);
+  Ok(true)
+}
+
+test fn large_blobs() {
+  done(big_values().sql_err_text("big_values"));
+}
+
+fn parameters() -> result[bool, sql_error] {
+  let db = sql_memory()?;
+  defer free(db);
+  let q = db.sql_query("SELECT :a, @b, $c, :a", 4)?;
+  defer free(q);
+  expect(fails(q.sql_step(db), SQL_UNBOUND, "parameter 1 :a has no value"));
+  q.sql_bind_int(q.sql_param(":a"), 1);
+  q.sql_bind_int(q.sql_param("@b"), 2);
+  q.sql_bind_int(q.sql_param("$c"), 3);
+  expect(q.sql_step(db)?);
+  expect_eq(q.sql_int(0)?, 1);
+  expect_eq(q.sql_int(1)?, 2);
+  expect_eq(q.sql_int(2)?, 3);
+  expect_eq(q.sql_int(3)?, 1);
+  // Binding in the middle of the rows starts over.
+  q.sql_bind_int(1, 5);
+  expect(q.sql_step(db)?);
+  expect_eq(q.sql_int(0)?, 5);
+  // A bind that fails is the result of the next step, once.
+  q.sql_bind_int(q.sql_param(":x"), 1);
+  expect(fails(q.sql_step(db), SQL_RANGE, "there is no parameter :x"));
+  q.sql_bind_int(4, 1);
+  q.sql_bind_int(1, 1);
+  expect(fails(q.sql_step(db), SQL_RANGE, "there is no parameter 4: the statement has 3"));
+  q.sql_bind_int(0, 1);
+  expect(fails(q.sql_run(db), SQL_RANGE, "no parameter 0"));
+  expect(q.sql_step(db)?);
+  q.sql_bind_float(2, nan());
+  expect(fails(q.sql_step(db), 20, "parameter 2 is NaN"));
+  expect(fails(q.sql_step(db), SQL_UNBOUND, "parameter 2 @b"));
+  Ok(true)
+}
+
+test fn parameters_by_position_and_name() {
+  done(parameters().sql_err_text("parameters"));
+}
+
+fn constraints() -> result[bool, sql_error] {
+  let db = sql_memory()?;
+  defer free(db);
+  db.sql_exec("CREATE TABLE p (id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, n INT CHECK (n > 0)); -- two\nCREATE TABLE c (p INT REFERENCES p (id) ON DELETE CASCADE, k TEXT PRIMARY KEY);")?;
+  db.sql_exec("INSERT INTO p VALUES (1, 'a', 1), (2, 'b', 2); INSERT INTO c VALUES (1, 'x'), (1, 'y') ;  ")?;
+  expect(fails(db.sql_exec("INSERT INTO p (name) VALUES ('a')"), SQL_UNIQUE, "p.name"));
+  expect(fails(db.sql_exec("INSERT INTO p (name) VALUES (NULL)"), SQL_NOT_NULL, "p.name"));
+  expect(fails(db.sql_exec("INSERT INTO p (name, n) VALUES ('c', 0)"), SQL_CHECK, "CHECK"));
+  expect(fails(db.sql_exec("INSERT INTO c VALUES (9, 'z')"), SQL_FOREIGN_KEY, "FOREIGN KEY"));
+  expect(fails(db.sql_exec("INSERT INTO c VALUES (1, 'x')"), SQL_PRIMARY_KEY, "c.k"));
+  match db.sql_exec("INSERT INTO p VALUES (1, 'z', 1)") {
+    Ok(_) => expect(false),
+    Err(e) => {
+      expect(sql_is_duplicate(e) && sql_is_constraint(e) && !sql_is_busy(e));
+      free(e);
+    }
+  }
+  // The rows of the cascade count for sql_exec, not for sql_run.
+  let del = db.sql_prepare("DELETE FROM p WHERE id = ?")?;
+  defer free(del);
+  del.sql_bind_int(1, 1);
+  expect_eq(del.sql_run(db)?, 1);
+  expect_eq(del.sql_run(db)?, 0);
+  expect_eq(count(db, "SELECT count(*) FROM c")?, 0);
+  Ok(true)
+}
+
+test fn constraint_errors() {
+  done(constraints().sql_err_text("constraints"));
+}
+
+// A database that keeps UTF-16 gives UTF-8 all the same.
+fn utf16() -> result[bool, sql_error] {
+  let db = sql_memory()?;
+  defer free(db);
+  db.sql_exec("PRAGMA encoding = 'UTF-16'; CREATE TABLE t (x TEXT)")?;
+  let add = db.sql_query("INSERT INTO t VALUES (?) RETURNING rowid, x", 2)?;
+  defer free(add);
+  let t = text_of("žluťoučký 🐎");
+  defer free(t);
+  add.sql_bind_text(1, t);
+  expect(add.sql_step(db)?);
+  expect_eq(add.sql_int(0)?, 1);
+  let back = add.sql_text(1)?;
+  expect(back == t);
+  free(back);
+  expect(!add.sql_step(db)?);
+  Ok(true)
+}
+
+test fn utf16_and_returning() {
+  done(utf16().sql_err_text("utf16"));
+}
+
+fn bad_sql() -> result[bool, sql_error] {
+  let db = sql_memory()?;
+  defer free(db);
+  expect(fails(db.sql_prepare("SELEC 1"), 1, "near \"SELEC\": syntax error"));
+  expect(fails(db.sql_prepare("SELECT 1; SELECT 2"), SQL_MISUSE, "more than one statement"));
+  expect(fails(db.sql_prepare("SELECT 1; nonsense"), SQL_MISUSE, "more than one statement"));
+  expect(fails(db.sql_prepare(" -- nothing"), SQL_MISUSE, "no statement"));
+  expect(fails(db.sql_prepare(""), SQL_MISUSE, "no statement"));
+  expect(fails(db.sql_query("SELECT 1, 2", 3), SQL_COLUMNS, "has 2 columns, not 3"));
+  // A name in double quotes is never taken for a string.
+  expect(fails(db.sql_prepare("SELECT \"nobody\""), 1, "no such column"));
+  expect_eq(db.sql_exec("")?, 0);
+  expect_eq(db.sql_exec(" ; ; -- nothing")?, 0);
+  let sql = append_byte(text_of("SELECT 1"), 0);
+  defer free(sql);
+  expect(fails(db.sql_prepare_dynamic(sql), SQL_MISUSE, "zero byte"));
+  // Those before the mistake have run.
+  expect(fails(db.sql_exec("CREATE TABLE t (x); INSERT INTO t VALUES (1); oops"), 1, "oops"));
+  expect_eq(count(db, "SELECT count(*) FROM t; -- one")?, 1);
+  // A value is a value, whatever is in it.
+  let q = db.sql_prepare("INSERT INTO t VALUES (?)")?;
+  defer free(q);
+  let evil = text_of("'); DROP TABLE t; --");
+  defer free(evil);
+  q.sql_bind_text(1, evil);
+  q.sql_run(db)?;
+  expect_eq(count(db, "SELECT count(*) FROM t")?, 2);
+  Ok(true)
+}
+
+test fn wrong_sql() {
+  done(bad_sql().sql_err_text("bad_sql"));
+}
+
+// Adds two rows or none.
+fn add_two(db: &sql_db(d), bad: bool) -> result[bool, sql_error] {
+  let tx = db.sql_begin()?;
+  defer free(tx);
+  db.sql_exec("INSERT INTO t VALUES (1)")?;
+  if bad {
+    db.sql_exec("INSERT INTO t VALUES (1)")?;  // a duplicate
+  }
+  db.sql_exec("INSERT INTO t VALUES (2)")?;
+  tx.sql_commit(db)
+}
+
+fn transactions() -> result[bool, sql_error] {
+  let db = sql_memory()?;
+  defer free(db);
+  db.sql_exec("CREATE TABLE t (x INT UNIQUE)")?;
+  expect(fails(add_two(db, true), SQL_UNIQUE, "t.x"));
+  expect_eq(count(db, "SELECT count(*) FROM t")?, 0);
+  add_two(db, false)?;
+  expect_eq(count(db, "SELECT count(*) FROM t")?, 2);
+  {
+    let tx = db.sql_begin()?;
+    defer free(tx);
+    expect(fails(db.sql_begin(), 1, "within a transaction"));
+    expect_eq(db.sql_exec("DELETE FROM t")?, 2);
+  }
+  expect_eq(count(db, "SELECT count(*) FROM t")?, 2);
+  // A commit that fails leaves the transaction to free.
+  db.sql_exec("CREATE TABLE r (x INT REFERENCES t (x) DEFERRABLE INITIALLY DEFERRED)")?;
+  {
+    let tx = db.sql_begin()?;
+    defer free(tx);
+    db.sql_exec("INSERT INTO r VALUES (7)")?;
+    expect(fails(tx.sql_commit(db), SQL_FOREIGN_KEY, "FOREIGN KEY"));
+  }
+  expect_eq(count(db, "SELECT count(*) FROM r")?, 0);
+  Ok(true)
+}
+
+test fn transactions_roll_back() {
+  done(transactions().sql_err_text("transactions"));
+}
+
+fn files(p: &text(n)) -> result[bool, sql_error] {
+  var o = sql_defaults();
+  o.create = false;
+  expect(fails(sql_open(p, o), SQL_CANTOPEN, "unable to open"));
+  o.create = true;
+  o.wal = true;
+  {
+    let db = sql_open(p, o)?;
+    defer free(db);
+    db.sql_exec("CREATE TABLE t (x); INSERT INTO t VALUES (42)")?;
+  }
+  o.read_only = true;
+  let db = sql_open(p, o)?;
+  defer free(db);
+  expect_eq(count(db, "SELECT x FROM t")?, 42);
+  expect(fails(db.sql_exec("INSERT INTO t VALUES (1)"), SQL_READONLY, "readonly"));
+  let tx = db.sql_begin_read()?;
+  defer free(tx);
+  expect_eq(count(db, "SELECT count(*) FROM t")?, 1);
+  tx.sql_commit(db)
+}
+
+test fn file_databases() {
+  let p = temp_path("files");
+  done(files(p).sql_err_text("files"));
+  remove_files(p);
+  // Not a database.
+  match open_write(p) {
+    Opened(f) => {
+      let t = text_of("this is a text file, and it is long enough to be looked at.........................................");
+      write_text(f, t);
+      free(t);
+      close_file(f);
+    }
+    OpenFailed(_) => expect(false),
+  }
+  expect(fails(sql_open(p, sql_defaults()), SQL_NOTADB, "not a database"));
+  remove_files(p);
+  free(p);
+}
+
+// Two connections to one file: the second writer waits and gives up.
+fn locked(p: &text(n)) -> result[bool, sql_error] {
+  var o = sql_defaults();
+  o.busy_ms = 60;
+  let a = sql_open(p, o)?;
+  defer free(a);
+  let b = sql_open(p, o)?;
+  defer free(b);
+  a.sql_exec("CREATE TABLE t (x INT)")?;
+  let tx = a.sql_begin()?;
+  defer free(tx);
+  let start = now_ms();
+  expect(fails(b.sql_begin(), SQL_BUSY, "database is locked"));
+  expect(fails(b.sql_exec("INSERT INTO t VALUES (1)"), SQL_BUSY, "locked"));
+  let waited = now_ms() - start;
+  expect(120 <= waited);
+  // Once the first is done, the second goes on.
+  tx.sql_commit(a)?;
+  expect_eq(b.sql_exec("INSERT INTO t VALUES (1)")?, 1);
+  expect_eq(count(a, "SELECT count(*) FROM t")?, 1);
+  // Not even the tables can be looked up while a file is locked whole.
+  a.sql_exec("BEGIN EXCLUSIVE")?;
+  expect(fails(sql_open(p, o), SQL_BUSY, "locked"));
+  a.sql_exec("CREATE TABLE u (x)")?;
+  expect(fails(count(b, "SELECT count(*) FROM t"), SQL_BUSY, "locked"));
+  a.sql_exec("COMMIT")?;
+  expect_eq(count(b, "SELECT count(*) FROM u")?, 0);
+  // Two transactions that read and then write would wait for each other:
+  // SQLite says so at once.
+  a.sql_exec("PRAGMA journal_mode = WAL")?;
+  let ra = a.sql_begin_read()?;
+  defer free(ra);
+  expect_eq(count(a, "SELECT count(*) FROM t")?, 1);
+  b.sql_exec("INSERT INTO t VALUES (2)")?;
+  expect(fails(a.sql_exec("INSERT INTO t VALUES (3)"), 517, "locked"));
+  Ok(true)
+}
+
+test fn a_busy_database() {
+  let p = temp_path("busy");
+  done(locked(p).sql_err_text("locked"));
+  remove_files(p);
+  free(p);
+}
+
+// Freeing the connection first is no harm: the statement keeps what it needs,
+// and the last of the two closes the database.
+fn outlive(db: sql_db(d), q: sql_stmt(d, 1)) -> result[text, sql_error] {
+  let more = q.sql_step(db);
+  free(db);
+  let t = q.sql_text(0);
+  free(q);
+  match more {
+    Ok(_) => t,
+    Err(e) => {
+      free(e);
+      t
+    }
+  }
+}
+
+test fn a_statement_freed_last() {
+  match sql_memory() {
+    Err(e) => {
+      free(e);
+      expect(false);
+    }
+    Ok(db) => match db.sql_query("SELECT 'still here'", 1) {
+      Err(e) => {
+        free(e);
+        free(db);
+        expect(false);
+      }
+      Ok(q) => match outlive(db, q) {
+        Ok(t) => {
+          expect(text_is(t, "still here"));
+          free(t);
+        }
+        Err(e) => {
+          free(e);
+          expect(false);
+        }
+      }
+    }
+  }
+}

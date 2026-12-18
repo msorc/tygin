@@ -1,0 +1,10 @@
+// expect: 'db' was already used up at line 6:8
+import "std/sqlite"
+
+// A statement cannot run on a connection that was closed.
+fn f(db: sql_db(d), st: sql_stmt(d, 1)) -> result[bool, sql_error] {
+  free(db);
+  let r = st.sql_step(db);
+  free(st);
+  r
+}

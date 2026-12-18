@@ -1,0 +1,8 @@
+// expect: argument 'db' of 'sql_step' has the wrong index
+import "std/sqlite"
+
+fn f(a: &sql_db(d), b: &sql_db(e)) -> result[bool, sql_error] {
+  let q = a.sql_query("SELECT 1", 1)?;
+  defer free(q);
+  q.sql_step(b)
+}

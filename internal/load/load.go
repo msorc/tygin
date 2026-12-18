@@ -297,6 +297,14 @@ func (l *loader) resolveLink(f *File, ln syntax.Link) (syntax.Link, *diag.Error)
 		return ln, nil
 	}
 	p := ln.Path
+	if f.Std && f.Disk == "" {
+		src, err := std.FS.ReadFile(p)
+		if err != nil {
+			return ln, diag.Errorf(ln.Pos, "cannot find the C file %q to link", p).
+				Note("it is not part of the embedded standard library")
+		}
+		return syntax.Link{Path: StdPath + "/" + p, Pos: ln.Pos, Src: string(src)}, nil
+	}
 	if !filepath.IsAbs(p) {
 		base := f.Path
 		if f.Disk != "" {

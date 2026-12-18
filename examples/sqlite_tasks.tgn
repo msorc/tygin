@@ -1,0 +1,160 @@
+// needs: sqlite3.h
+// An SQLite database and tasks, in the two ways that work: a task that owns
+// the connection and gets its work over a channel, and a connection of its
+// own for every task. Sharing one connection is a compile error: it is
+// linear, so it is in one place.
+import "std/sqlite"
+import "std/text"
+
+// What the tasks want written down: a record moves through the channel with
+// its text.
+type event {
+  pub source: int,
+  pub what: text,
+}
+
+impl event {
+  fn event_new(source: int, what: text) -> event =
+    event { source: source, what: what }
+}
+
+// One connection for all writing. It gives back the number of events, when
+// every sender is closed.
+fn writer(db: sql_db, events: receiver[event]) -> result[int, text] {
+  let r = write_all(db, events).sql_err_text("writing the events");
+  close(events);  // the others stop waiting if this ended early
+  free(db);
+  r
+}
+
+fn write_all(db: &sql_db(d), events: &receiver[event]) -> result[int, sql_error] {
+  let add = db.sql_prepare("INSERT INTO events (source, what) VALUES (?, ?)")?;
+  defer free(add);
+  var n = 0;
+  var more = true;
+  while more && n < 1000000 invariant 0 <= n {
+    select {
+      e = recv(events) => {
+        defer free(e);
+        add.sql_bind_int(1, e.source);
+        add.sql_bind_text(2, e.what);
+        add.sql_run(db)?;
+        n = n + 1;
+      }
+      closed(events) => {
+        more = false;
+      }
+    }
+  }
+  Ok(n)
+}
+
+fn source(id: int, k: int, out: sender[event]) {
+  for i in 0..k {
+    send(out, event_new(id, f"event {i}"));
+  }
+  close(out);
+}
+
+// Adds k to the counter, in k transactions on a connection of its own. Where
+// tasks write at once, SQLite lets one through and the others wait: the
+// tasks sleep, and their workers do not.
+fn add_up(path: text, k: int) -> result[int, text] {
+  defer free(path);
+  let db = sql_open(path, options()).sql_err_text("opening")?;
+  defer free(db);
+  count_to(db, k).sql_err_text("adding up")
+}
+
+fn count_to(db: &sql_db(d), k: int) -> result[int, sql_error] {
+  let get = db.sql_query("SELECT n FROM counter", 1)?;
+  defer free(get);
+  let put = db.sql_prepare("UPDATE counter SET n = ?")?;
+  defer free(put);
+  for i in 0..k {
+    let tx = db.sql_begin()?;
+    defer free(tx);
+    let n = if get.sql_step(db)? { get.sql_int(0)? } else { 0 };
+    get.sql_reset();
+    yield_now();  // the others get their chance to come between, and cannot
+    if n < 1000000 {
+      put.sql_bind_int(1, n + 1);
+      put.sql_run(db)?;
+    }
+    tx.sql_commit(db)?;
+  }
+  Ok(k)
+}
+
+// With a write-ahead log, readers and a writer do not wait for each other.
+fn options() -> sql_options {
+  var o = sql_defaults();
+  o.wal = true;
+  o.busy_ms = 20000;
+  o
+}
+
+fn one_int(db: &sql_db(d), sql: str) -> result[int, sql_error] {
+  let q = db.sql_query(sql, 1)?;
+  defer free(q);
+  if q.sql_step(db)? { q.sql_int(0) } else { Ok(0) }
+}
+
+fn run(path: &text(n)) -> result[bool, text] {
+  let db = sql_open(path, options()).sql_err_text("opening")?;
+  defer free(db);
+  db.sql_exec("CREATE TABLE events (source INT, what TEXT); CREATE TABLE counter (n INT); INSERT INTO counter VALUES (0)").sql_err_text("making the tables")?;
+
+  let (tx, rx) = channel[T = event](16);
+  let own = sql_open(path, options());
+  match own {
+    Err(e) => {
+      close(tx);
+      close(rx);
+      println(sql_error_text(e));
+    }
+    Ok(own) => {
+      let w = spawn writer(own, rx);
+      for i in 0..4 {
+        spawn source(i, 25, clone(tx));
+      }
+      close(tx);
+      finish("events written", join(w));
+    }
+  }
+
+  let a = spawn add_up(append_text(text_of(""), path), 50);
+  let b = spawn add_up(append_text(text_of(""), path), 50);
+  let c = spawn add_up(append_text(text_of(""), path), 50);
+  finish("added by a", join(a));
+  finish("added by b", join(b));
+  finish("added by c", join(c));
+  let events = one_int(db, "SELECT count(*) FROM events WHERE source < 4").sql_err_text("counting")?;
+  let n = one_int(db, "SELECT n FROM counter").sql_err_text("counting")?;
+  println(f"{events} events, counter {n}");
+  Ok(true)
+}
+
+fn finish(what: str, r: result[int, text]) {
+  match r {
+    Ok(n) => println(f"{what}: {n}"),
+    Err(e) => {
+      println(e);
+      free(e);
+    }
+  }
+}
+
+fn main() {
+  let path = f"/tmp/tygin_sqlite_tasks_{process_id()}.db";
+  remove_file(path);
+  match run(path) {
+    Ok(_) => {}
+    Err(e) => {
+      println(e);
+      free(e);
+    }
+  }
+  remove_file(path);  // the last connection to close took the log with it
+  free(path);
+}

@@ -1,0 +1,11 @@
+ok every_type_of_value
+ok large_blobs
+ok parameters_by_position_and_name
+ok constraint_errors
+ok utf16_and_returning
+ok wrong_sql
+ok transactions_roll_back
+ok file_databases
+ok a_busy_database
+ok a_statement_freed_last
+10 passed

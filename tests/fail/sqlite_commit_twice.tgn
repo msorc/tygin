@@ -1,0 +1,9 @@
+// expect: precondition of 'sql_commit' may not hold
+import "std/sqlite"
+
+fn f(db: &sql_db(d)) -> result[bool, sql_error] {
+  let tx = db.sql_begin()?;
+  defer free(tx);
+  tx.sql_commit(db)?;
+  tx.sql_commit(db)
+}

@@ -1,0 +1,238 @@
+// needs: sqlite3.h
+// Accounts in an SQLite database (std/sqlite): tables, statements with bound
+// values, rows read into records, errors a caller can tell apart, and a
+// transfer that happens whole or not at all.
+import "std/sqlite"
+import "std/text"
+import "std/vec"
+
+type account {
+  pub id: int,
+  pub owner: text,
+  pub cents: int,
+  pub note: option[text],
+}
+
+impl account {
+  // The account in the current row of "SELECT id, owner, cents, note".
+  fn account_row(q: &sql_stmt(d, 4)) -> result[account, sql_error] {
+    let id = q.sql_int(0)?;
+    let cents = q.sql_int(2)?;
+    let owner = q.sql_text(1)?;
+    errdefer free(owner);
+    let note = q.sql_text_opt(3)?;
+    Ok(account { id: id, owner: owner, cents: cents, note: note })
+  }
+}
+
+// What can go wrong with a transfer, for a caller that answers each case
+// differently.
+enum transfer_error {
+  NoAccount(id: int),
+  TooLittle(cents: int),
+  Failed(error: sql_error),
+}
+
+fn make_tables(db: &sql_db(d)) -> result[int, sql_error] {
+  db.sql_exec("CREATE TABLE accounts (id INTEGER PRIMARY KEY, owner TEXT NOT NULL UNIQUE, cents INTEGER NOT NULL CHECK (cents >= 0), note TEXT)")?;
+  db.sql_exec("CREATE TABLE transfers (id INTEGER PRIMARY KEY, src INTEGER NOT NULL REFERENCES accounts, dst INTEGER NOT NULL REFERENCES accounts, cents INTEGER NOT NULL)")
+}
+
+// Gives the id of the new account.
+fn add_account(db: &sql_db(d), owner: &text(n), cents: int) -> result[int, sql_error] {
+  let st = db.sql_prepare("INSERT INTO accounts (owner, cents) VALUES (:owner, :cents)")?;
+  defer free(st);
+  st.sql_bind_text(st.sql_param(":owner"), owner);
+  st.sql_bind_int(st.sql_param(":cents"), cents);
+  st.sql_run(db)?;
+  Ok(db.sql_last_id())
+}
+
+// The accounts with at least this much, the richest first.
+fn accounts_from(db: &sql_db(d), cents: int) -> result[vec[account], sql_error] {
+  var all = vec_empty[T = account]();
+  errdefer free(all);
+  let q = db.sql_query("SELECT id, owner, cents, note FROM accounts WHERE cents >= ? ORDER BY cents DESC", 4)?;
+  defer free(q);
+  q.sql_bind_int(1, cents);
+  while q.sql_step(db)? {
+    all = vec_push(all, account_row(q)?);
+  }
+  Ok(all)
+}
+
+fn balance(db: &sql_db(d), id: int) -> result[option[int], sql_error] {
+  let q = db.sql_query("SELECT cents FROM accounts WHERE id = ?", 1)?;
+  defer free(q);
+  q.sql_bind_int(1, id);
+  if q.sql_step(db)? { Ok(Some(q.sql_int(0)?)) } else { Ok(None) }
+}
+
+// The errors of the database, as those of a transfer.
+fn db_step[T: type](r: result[T, sql_error]) -> result[T, transfer_error] =
+  match r { Ok(v) => Ok(v), Err(e) => Err(Failed(e)) }
+
+// Moves money and writes it down. Every early return frees tx, which undoes
+// what was done until then.
+fn transfer(db: &sql_db(d), src: int, dst: int, cents: int) -> result[int, transfer_error] {
+  let tx = db_step(db.sql_begin())?;
+  defer free(tx);
+  let have = match db_step(balance(db, src))? { Some(c) => c, None => -1 };
+  if have < 0 {
+    Err(NoAccount(src))
+  } else if have < cents {
+    Err(TooLittle(have))
+  } else {
+    let move = db_step(db.sql_prepare("UPDATE accounts SET cents = cents + ? WHERE id = ?"))?;
+    defer free(move);
+    move.sql_bind_int(1, cents);
+    move.sql_bind_int(2, dst);
+    if db_step(move.sql_run(db))? == 0 {
+      Err(NoAccount(dst))
+    } else {
+      let take = db_step(db.sql_prepare("UPDATE accounts SET cents = cents - ? WHERE id = ?"))?;
+      defer free(take);
+      take.sql_bind_int(1, cents);
+      take.sql_bind_int(2, src);
+      db_step(take.sql_run(db))?;
+      let log = db_step(db.sql_prepare("INSERT INTO transfers (src, dst, cents) VALUES (?, ?, ?)"))?;
+      defer free(log);
+      log.sql_bind_int(1, src);
+      log.sql_bind_int(2, dst);
+      log.sql_bind_int(3, cents);
+      db_step(log.sql_run(db))?;
+      let id = db.sql_last_id();
+      db_step(tx.sql_commit(db))?;
+      Ok(id)
+    }
+  }
+}
+
+fn show(r: result[int, transfer_error]) {
+  match r {
+    Ok(id) => println(f"transfer {id} is done"),
+    Err(e) => match e {
+      NoAccount(id) => println(f"there is no account {id}"),
+      TooLittle(cents) => println(f"there are only {cents} cents"),
+      Failed(e) => println(sql_error_text(e)),
+    }
+  }
+}
+
+// Two accounts, of 1000 and of 50 cents.
+fn sample(db: &sql_db(d)) -> result[int, sql_error] {
+  make_tables(db)?;
+  let ann = text_of("Ann");
+  defer free(ann);
+  let bob = text_of("Bob'); DROP TABLE accounts; --");  // only a name
+  defer free(bob);
+  add_account(db, ann, 1000)?;
+  add_account(db, bob, 50)
+}
+
+fn run() -> result[bool, text] {
+  let db = sql_memory().sql_err_text("opening the database")?;
+  defer free(db);
+  sample(db).sql_err_text("making the accounts")?;
+  let ann = text_of("Ann");
+  defer free(ann);
+  match add_account(db, ann, 1) {
+    Ok(_) => println("a second Ann"),
+    Err(e) => {
+      println(if sql_is_duplicate(e) {
+        "there is an Ann already"
+      } else {
+        "failed"
+      });
+      free(e);
+    }
+  }
+  show(transfer(db, 1, 2, 300));
+  show(transfer(db, 2, 1, 5000));
+  show(transfer(db, 1, 7, 10));
+  let all = accounts_from(db, 0).sql_err_text("listing the accounts")?;
+  defer free(all);
+  for i in 0..vec_len(all) {
+    println(f"{all.data[i].id}: {all.data[i].owner} has {all.data[i].cents}");
+  }
+  Ok(true)
+}
+
+fn main() {
+  match run() {
+    Ok(_) => {}
+    Err(e) => {
+      println(e);
+      free(e);
+    }
+  }
+}
+
+// ---- Tests ----
+
+fn ok(r: result[bool, sql_error]) {
+  match r {
+    Ok(v) => expect(v),
+    Err(e) => {
+      println(sql_error_text(e));
+      expect(false);
+    }
+  }
+}
+
+fn has(db: &sql_db(d), id: int, cents: int) -> result[bool, sql_error] =
+  Ok(balance(db, id)? == Some(cents))
+
+fn transfer_whole_or_not() -> result[bool, sql_error] {
+  let db = sql_memory()?;
+  defer free(db);
+  sample(db)?;
+  match transfer(db, 1, 2, 300) {
+    Ok(id) => expect_eq(id, 1),
+    Err(e) => {
+      free(e);
+      expect(false);
+    }
+  }
+  expect(has(db, 1, 700)? && has(db, 2, 350)?);
+  // The log refuses the row: what was moved before it goes back.
+  db.sql_exec("CREATE TRIGGER t BEFORE INSERT ON transfers BEGIN SELECT RAISE(ABORT, 'closed'); END")?;
+  match transfer(db, 1, 2, 300) {
+    Ok(_) => expect(false),
+    Err(e) => match e {
+      Failed(e) => {
+        expect(sql_is_constraint(e));
+        expect(text_is(e.message, "closed"));
+        free(e);
+      }
+      NoAccount(_) => expect(false),
+      TooLittle(_) => expect(false),
+    }
+  }
+  Ok(has(db, 1, 700)? && has(db, 2, 350)?)
+}
+
+test fn a_transfer_happens_whole_or_not_at_all() {
+  ok(transfer_whole_or_not());
+}
+
+fn note_round_trip() -> result[bool, sql_error] {
+  let db = sql_memory()?;
+  defer free(db);
+  sample(db)?;
+  db.sql_exec("UPDATE accounts SET note = '' WHERE id = 2")?;
+  let all = accounts_from(db, 0)?;
+  defer free(all);
+  if vec_len(all) == 2 {
+    match all.data[0].note { Some(_) => expect(false), None => {} }
+    match all.data[1].note {
+      Some(t) => expect_eq(len(t), 0),
+      None => expect(false),
+    }
+  }
+  Ok(vec_len(all) == 2)
+}
+
+test fn an_empty_note_is_not_a_missing_one() {
+  ok(note_round_trip());
+}

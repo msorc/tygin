@@ -27,11 +27,11 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - name: Install the pinned z3 and OpenSSL headers
+      - name: Install the pinned z3 and the OpenSSL and SQLite headers
         run: |
           scripts/get-z3.sh "$RUNNER_TEMP/z3"
           echo "$RUNNER_TEMP/z3" >> "$GITHUB_PATH"
-          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get install -y --no-install-recommends libssl-dev; fi
+          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get install -y --no-install-recommends libssl-dev libsqlite3-dev; fi
       - name: Build
         run: go build -o tygin ./cmd/tygin
       - name: go vet

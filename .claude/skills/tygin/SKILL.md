@@ -687,6 +687,22 @@ the file's line). See
   `http_send(http_request_new("POST", url).http_with_json(v),
   http_client_new())`. Test a handler by calling it. See
   [references/patterns.md](references/patterns.md#an-http-service).
+- **SQLite**: `import "std/sqlite"`. `let db = sql_open(path,
+  sql_defaults())?; defer free(db);` (or `sql_memory()?` in tests;
+  `var o = sql_defaults(); o.wal = true;`), `db.sql_exec("CREATE ..")?`,
+  `let st = db.sql_prepare("INSERT INTO t (a) VALUES (?)")?; defer
+  free(st); st.sql_bind_text(1, name); st.sql_run(db)?` (binds have no `?`:
+  their errors come with the next step or run), `let q =
+  db.sql_query("SELECT id, name FROM t", 2)?; defer free(q); while
+  q.sql_step(db)? { let id = q.sql_int(0)?; let t = q.sql_text(1)?; defer
+  free(t); .. }` (2 is the number of columns; `sql_text_opt` etc. for NULL),
+  `let tx = db.sql_begin()?; defer free(tx); ..; tx.sql_commit(db)?` (rolls
+  back otherwise). Helpers: `db: &sql_db(d)`, `q: &sql_stmt(d, 2)`. SQL is a
+  str literal on one line: **bind values, never build SQL from them**. The
+  error is linear: `e.code == SQL_UNIQUE`, `sql_is_duplicate(e)`,
+  `free(e)`, or `r.sql_err_text("adding")?` in a function returning
+  `result[T, text]`. One connection per task. See
+  [references/patterns.md](references/patterns.md#sqlite).
 - **UTF-8**: texts are bytes; `import "std/utf8"` reads them as code
   points. `match utf8_decode(t, i) { Char(c) => ..., Invalid => ... }`
   (any `i`; `c` is proved a scalar value) and `i = utf8_next(t, i)`

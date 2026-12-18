@@ -9,7 +9,22 @@ pass=0; failn=0
 flags() { sed -n '1,2s|^// flags: ||p' "$1"; }
 # A line '// args: a b c' in the header gives the program's arguments.
 pargs() { sed -n '1,3s|^// args: ||p' "$1"; }
+# A line '// needs: sqlite3.h' in the header names a C header that building the
+# program takes; without it on this machine, the program is not built or run
+# (checking it needs no header). 'lacks FILE' says so, once.
+lacks() {
+  need=$(sed -n '1,3s|^// needs: ||p' "$1")
+  [ -n "$need" ] || return 1
+  case " $have " in *" $need "*) return 1 ;; esac
+  case " $missing " in *" $need "*) skipped=$((skipped+1)); return 0 ;; esac
+  if printf '#include <%s>\n' "$need" | ${CC:-cc} -E - >/dev/null 2>&1; then have="$have $need"; return 1; fi
+  missing="$missing $need"; skipped=$((skipped+1))
+  echo "SKIP: the programs that need $need are not run: the C compiler does not find it"
+  return 0
+}
+have=""; missing=""; skipped=0
 for f in examples/*.tgn apps/*.tgn; do
+  lacks "$f" && continue
   if $TYGIN_BIN run "$f" --no-color $(flags "$f") -- $(pargs "$f") </dev/null >/dev/null 2>"$ERRF"; then pass=$((pass+1)); else echo "FAIL (should pass): $f"; cat "$ERRF"; failn=$((failn+1)); fi
 done
 # Programs in tests/stdin/ read X.in on stdin and must print exactly X.out
@@ -26,6 +41,7 @@ for f in tests/stdin/*.tgn; do
 done
 # Programs with 'test fn's in examples/ and apps/ must pass 'tygin test'.
 for f in $(grep -l '^test fn' examples/*.tgn apps/*.tgn 2>/dev/null); do
+  lacks "$f" && continue
   if out=$($TYGIN_BIN test "$f" --no-color </dev/null 2>"$ERRF"); then pass=$((pass+1)); else echo "FAIL (tygin test should pass): $f"; printf '%s\n' "$out" | sed 's/^/  got: /'; cat "$ERRF"; failn=$((failn+1)); fi
 done
 # Programs with 'bench fn's must run under 'tygin bench' (quick: 5 ms each).
@@ -35,6 +51,7 @@ done
 # Files in tests/test/ run with 'tygin test': stdout must be exactly X.out
 # and the exit status X.code (default 0).
 for f in tests/test/*.tgn; do
+  lacks "$f" && continue
   base=${f%.tgn}
   code=0; [ -f "$base.code" ] && code=$(cat "$base.code")
   out=$($TYGIN_BIN test "$f" --no-color $(flags "$f") </dev/null 2>"$ERRF"); got=$?
@@ -108,5 +125,6 @@ rm -rf "$tmpd"
 if out=$(TYGIN_BIN=$TYGIN_BIN evals/run.sh selftest 2>&1); then pass=$((pass+1)); else echo "FAIL (evals/run.sh selftest):"; printf '%s\n' "$out" | grep -v '^ok' | sed 's/^/  /'; failn=$((failn+1)); fi
 # Examples and apps are kept in canonical 'tygin fmt' style.
 if out=$($TYGIN_BIN fmt -check examples/*.tgn apps/*.tgn apps/lib/*.tgn std/*.tgn tests/stdin/*.tgn tests/test/*.tgn tests/warn/*.tgn tests/warn/lib/*.tgn tests/pkg/*/*.tgn tests/pkg/*/*/*.tgn evals/tasks/*/*/*.tgn 2>&1); then pass=$((pass+1)); else echo "FAIL (not formatted; run tygin fmt):"; printf '%s\n' "$out" | sed 's/^/  /'; failn=$((failn+1)); fi
+[ $skipped -eq 0 ] || echo "$skipped skipped (missing headers:$missing)"
 echo "$pass passed, $failn failed"
 [ $failn -eq 0 ]

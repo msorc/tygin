@@ -608,11 +608,21 @@ See [Collections](language/collections.md),
   (there is no built-in for it), and a failed run-time check or an `abort`
   in one stops the program. State lives in one task, so its handler runs for
   one request at a time.
+- **SQLite** (`std/sqlite`; [SQLite](language/sqlite.md)): SQL is not
+  parsed at compile time, so a mistake in it, the number of columns told to
+  `sql_query` and the types of columns are checked when the program runs.
+  A connection can be freed before its statements (harmless: it closes with
+  the last of them), because `free` takes no precondition. A query holds
+  its worker thread while it runs and cannot be interrupted; only waiting
+  for a lock parks the task. No custom functions, backup, incremental
+  blobs, statement cache or rows derived into records.
 - **Numbers as bytes** (`std/bytes`): a float read back is proved equal,
   or NaN for NaN; that every bit of a NaN and the sign of zero survive
   is tested, not proved. `put_i64..`/`get_i64..` state the value under
   `in_int64(x)`, because proofs see an `int` parameter as unbounded.
   What a file holds is never known to the checker.
+- A string literal stays on one line and literals are not joined, so a long
+  one (SQL, a usage text) is one long line with `\n`s, or several calls.
 - An **f-text** has an unknown length and unknown bytes; only
   `print`/`println`/`write_text`/`send_to` take one, or any other call
   that returns a text, as a temporary (bind it with `let` elsewhere), a

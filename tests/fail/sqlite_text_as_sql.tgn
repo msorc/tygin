@@ -1,0 +1,9 @@
+// expect: argument 'sql' should be str, found text
+import "std/sqlite"
+
+// SQL put together from a value: the value belongs in a parameter.
+fn f(db: &sql_db(d), name: &text(n)) -> result[int, sql_error] {
+  let sql = f"DELETE FROM t WHERE name = '{name}'";
+  defer free(sql);
+  db.sql_exec(sql)
+}

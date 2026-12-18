@@ -641,7 +641,9 @@ link "m"           // a library: -lm
 directory of the `.tgn` file that names it; the loader reports a
 missing file at the `link` line. Anything else is a library name passed
 to the C compiler as `-lname`. Links of imported files count too, so a
-library file of extern declarations can carry its own glue.
+library file of extern declarations can carry its own glue. (The C files of
+the standard library, such as `std/c/sqlite.c` for [`std/sqlite`](sqlite.md),
+are inside the compiler and follow the generated C in the same file.)
 
 `tygin build` and `tygin run` compile the generated C together with the
 linked C files (with the same `--cflags`, also under `-g`) and pass the
@@ -662,7 +664,9 @@ glue next to it yourself.
 - C code runs on the calling task's worker thread (`main`'s is always the
   process's first [thread](#threads)). A blocking C call
   blocks that worker; with [tasks](concurrency.md), other tasks run on
-  the other workers. C writes to stdout do not go through Tygin's
+  the other workers. Where a library can say "not yet" instead of waiting,
+  let the glue return that and wait in Tygin with `sleep_ms`, which parks
+  the task ([`std/sqlite`](sqlite.md#tasks) does so for locks). C writes to stdout do not go through Tygin's
   output buffer, so with tasks they may appear out of order with
   Tygin's `print`.
 - Nothing checks the C side: a C function that writes a borrowed

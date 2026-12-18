@@ -1,0 +1,7 @@
+// expect: sql_db 'db' is never used up
+import "std/sqlite"
+
+fn f() -> result[int, sql_error] {
+  let db = sql_memory()?;
+  Ok(db.sql_last_id())
+}

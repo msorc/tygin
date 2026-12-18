@@ -46,3 +46,26 @@ func TestStdUnknownAndOverride(t *testing.T) {
 		t.Errorf("file = %+v", f)
 	}
 }
+
+// The C glue of an embedded module comes with the link, as it is not on
+// disk; with $TYGIN_STD it is a file like a user's.
+func TestStdGlue(t *testing.T) {
+	src := "import \"std/sqlite\"\nfn main() { }\n"
+	t.Setenv("TYGIN_STD", "")
+	res, err := load.LoadSource("a.tgn", src, load.Options{})
+	if err != nil {
+		t.Fatal(res.Render(err, false))
+	}
+	if ls := res.Prog.Links; len(ls) != 2 || ls[0].Path != "std/c/sqlite.c" || !strings.Contains(ls[0].Src, "sqlite3.h") || ls[1].Path != "sqlite3" {
+		t.Errorf("links = %+v", ls)
+	}
+	dir, _ := filepath.Abs("../../std")
+	t.Setenv("TYGIN_STD", dir)
+	res, err = load.LoadSource("a.tgn", src, load.Options{})
+	if err != nil {
+		t.Fatal(res.Render(err, false))
+	}
+	if ls := res.Prog.Links; len(ls) != 2 || ls[0].Path != filepath.Join(dir, "c/sqlite.c") || ls[0].Src != "" {
+		t.Errorf("links = %+v", ls)
+	}
+}

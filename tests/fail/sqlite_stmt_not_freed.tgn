@@ -1,0 +1,11 @@
+// expect: sql_stmt 'st' is never used up
+import "std/sqlite"
+
+fn f(db: &sql_db(d)) -> result[sql_stmt, sql_error] = db.sql_prepare("DELETE FROM t")
+
+fn g(db: &sql_db(d)) {
+  match f(db) {
+    Ok(st) => println(st.sql_columns()),
+    Err(e) => free(e),
+  }
+}
