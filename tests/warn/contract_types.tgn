@@ -1,0 +1,13 @@
+// warn: 'len(a) < 0' cannot hold together with the parameter types
+// not: error(s)
+// The parameter types count: a length is never negative.
+fn first(a: &arr(int, n), n: int) -> int
+  requires n < 1_000_000
+  requires len(a) < 0
+{
+  a[0]
+}
+
+fn main() {
+  println(1);
+}

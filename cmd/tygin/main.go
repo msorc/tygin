@@ -239,27 +239,35 @@ func main() {
 	}
 }
 
-// maxShownWarnings is how many warnings are printed in full; the rest
-// are counted, so a program with hundreds of possible overflows does not
-// drown its output.
+// maxShownWarnings is how many overflow warnings are printed in full;
+// the rest are counted, so a program with hundreds of possible overflows
+// does not drown its output (or its other warnings, all printed).
 const maxShownWarnings = 3
 
-// printWarnings prints the first warnings in full and a summary line.
+// printWarnings prints the warnings and a summary line.
 func printWarnings(w io.Writer, res *load.Result, warns []*diag.Error, color bool) {
-	for i, e := range warns {
-		if i == maxShownWarnings {
-			break
+	overflows := 0
+	for _, e := range warns {
+		if e.Overflow {
+			if overflows++; overflows > maxShownWarnings {
+				continue
+			}
 		}
 		fmt.Fprint(w, res.Render(e, color))
 		fmt.Fprintln(w)
 	}
-	if n := len(warns); n > 0 {
-		more := ""
-		if n > maxShownWarnings {
-			more = fmt.Sprintf(" (%d shown)", maxShownWarnings)
-		}
-		fmt.Fprintf(w, "%d warning(s)%s; without 'overflow warn' (or '--warn-overflow') they are errors, 'overflow off' in the file header or '--no-check-overflow' silences them\n", n, more)
+	if len(warns) == 0 {
+		return
 	}
+	more := ""
+	if overflows > 0 {
+		more = fmt.Sprintf("; %d possible overflow(s)", overflows)
+		if overflows > maxShownWarnings {
+			more += fmt.Sprintf(" (%d shown)", maxShownWarnings)
+		}
+		more += ", errors without 'overflow warn' (or '--warn-overflow')"
+	}
+	fmt.Fprintf(w, "%d warning(s)%s\n", len(warns), more)
 }
 
 // overflowFlagsClash reports (on stderr) when more than one of

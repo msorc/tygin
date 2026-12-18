@@ -234,7 +234,7 @@ func (fs *fstate) u64Result(e *syntax.BinE, t static.Term, operands ...static.Te
 	} else {
 		msg = fmt.Sprintf("this '%s' may overflow u64 (above 18446744073709551615)", e.Op)
 	}
-	wrapNote := fmt.Sprintf("bound the operands with 'requires' or a runtime check, or wrap on purpose: wrap_u64(%s)", srcText(e))
+	wrapNote := fmt.Sprintf("%s; or wrap on purpose: wrap_u64(%s)", fs.boundNote(mode, &e.RTOverflow), srcText(e))
 	if mode == overflowWarn {
 		fs.warning = true
 		fs.prove(u64Range(t), e.Pos, msg,

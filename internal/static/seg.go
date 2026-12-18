@@ -287,7 +287,7 @@ func (s *Solver) sliceModel(vars []*Var, hyps []Term, goal Term) (map[string]str
 		for _, t := range tried {
 			h1 = append(h1, Not(t))
 		}
-		r, m, err := s.check(vars, h1, replaceSegs(goal, fresh), false)
+		r, m, err := s.check(vars, h1, replaceSegs(goal, fresh), 0)
 		if err != nil || r != Invalid {
 			return nil, false
 		}
@@ -317,7 +317,7 @@ func (s *Solver) sliceModel(vars []*Var, hyps []Term, goal Term) (map[string]str
 			h2 = append(h2, replaceSegs(h, chain))
 		}
 		h2 = append(h2, choice)
-		r, m, err = s.check(vars, h2, replaceSegs(goal, chain), false)
+		r, m, err = s.check(vars, h2, replaceSegs(goal, chain), 0)
 		switch {
 		case err != nil:
 			return nil, false

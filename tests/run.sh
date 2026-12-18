@@ -73,8 +73,8 @@ for f in tests/warn/*.tgn; do
   want=$(sed -n '1s|^// warn: ||p' "$f"); not=$(sed -n '2,3s|^// not: ||p' "$f")
   out=$($TYGIN_BIN check "$f" --no-color $(flags "$f") 2>&1); rc=$?
   if [ $rc -eq 0 ] && printf '%s' "$out" | grep -qF "$want" && { [ -z "$not" ] || ! printf '%s' "$out" | grep -qF "$not"; }; then pass=$((pass+1)); else echo "FAIL (warnings): $f"; printf '%s\n' "$out" | sed 's/^/  /'; failn=$((failn+1)); fi
-  # --no-check-overflow silences every warning.
-  if $TYGIN_BIN check "$f" --no-color --no-check-overflow 2>&1 | grep -q warning; then echo "FAIL (--no-check-overflow warns): $f"; failn=$((failn+1)); else pass=$((pass+1)); fi
+  # --no-check-overflow silences every overflow warning.
+  if $TYGIN_BIN check "$f" --no-color --no-check-overflow 2>&1 | grep -qE '^warning: .*(overflow|below 0)'; then echo "FAIL (--no-check-overflow warns): $f"; failn=$((failn+1)); else pass=$((pass+1)); fi
 done
 # Every complete program (a ```tygin block with 'fn main') in docs/ must verify.
 # Each is checked from a directory mirroring its page's, next to a link to

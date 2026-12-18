@@ -338,6 +338,15 @@ func TestServerOverflowWarning(t *testing.T) {
 	if len(ds) != 1 || get(ds[0], "severity") != float64(2) {
 		t.Fatalf("want one warning, got %v", ds)
 	}
+	// A contract that can never hold is a warning too.
+	c.notify("textDocument/didChange", map[string]any{
+		"textDocument":   map[string]any{"uri": uri, "version": 3},
+		"contentChanges": []any{map[string]any{"text": "fn f(x: int) -> int\n  requires x > 0 && x < 0 = 7\nfn main() { println(2); }\n"}},
+	})
+	ds = c.diagnosticsAt(uri, 3)
+	if len(ds) != 1 || get(ds[0], "severity") != float64(2) || get(ds[0], "range", "start", "line") != float64(1) {
+		t.Fatalf("want one warning at the clause, got %v", ds)
+	}
 }
 
 // Function values: hover shows a local's and a parameter's function type.

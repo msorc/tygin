@@ -450,7 +450,7 @@ func (s *Server) diagnose(ctx context.Context, d *document) (out []diagnostic, r
 		}
 		out = append(out, s.toDiag(d, res, e))
 	}
-	for _, e := range info.Warnings { // overflow warnings: shown, but not failures
+	for _, e := range info.Warnings { // overflow warnings, impossible contracts: shown, but not failures
 		out = append(out, s.toDiag(d, res, e))
 	}
 	return out, res, info

@@ -1,0 +1,13 @@
+// warn: 'x < 0' cannot hold together with 'x > 0'
+// not: error(s)
+// A 'requires' that can never hold: everything in the body is "proved".
+fn f(x: int) -> (r: int)
+  requires x > 0 && x < 0
+  ensures r == 42
+{
+  7
+}
+
+fn main() {
+  println(1);
+}

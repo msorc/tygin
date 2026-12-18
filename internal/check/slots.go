@@ -686,11 +686,13 @@ func (c *checker) recInv(def *RecDef) {
 	if def.instance {
 		look = withBoolInt(look) // boolint.go
 	}
+	def.reqAt = len(def.Inv)
 	for _, r := range def.Decl.Requires {
 		def.InvDropped = append(def.InvDropped, keepTracked(def.instance, r, func(r syntax.Expr) {
 			t := conv(r, look, nil)
 			wantSort(r, t, static.SBool)
 			def.Inv = append(def.Inv, t)
+			def.Req = append(def.Req, reqParts(r, t)...)
 		})...)
 	}
 }

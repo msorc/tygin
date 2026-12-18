@@ -41,7 +41,8 @@ fn clamp(x: int, lo: int, hi: int) -> (r: int)
 = if x < lo { lo } else if x > hi { hi } else { x }
 ```
 
-- `requires P` is proved at every call and assumed in the body.
+- `requires P` is proved at every call and assumed in the body. One that
+  can never hold gets a [warning](../diagnostics.md#contracts-that-can-never-hold).
 - `ensures Q` is proved for the body's result and assumed after every call.
 - Results can be named, `-> (r: int)`, or referred to as `result` when unnamed.
 

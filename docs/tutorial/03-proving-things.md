@@ -330,8 +330,8 @@ Two kinds of obligation come from arithmetic:
     |
   1 | fn cart_total(price: int, qty: int) -> int = price * qty
     |                                              ^
-    = every runtime result must fit in [-2^63, 2^63 - 1] ('overflow off' at the top of the file turns the check off)
-    = bound the operands with 'requires' or a runtime check
+    = every runtime result must fit in [-2^63, 2^63 - 1]
+    = bound the operands with 'requires', an 'if' or, for what a loop computes, an invariant (for a counter: 0 <= c && c <= i); or let a 'checked fn' test the result at run time
     = cannot prove: price * qty >= -9223372036854775808 && price * qty <= 9223372036854775807
     = counterexample: price = -9223372036854775807, qty = 2
   ```

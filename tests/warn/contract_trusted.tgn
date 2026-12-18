@@ -1,0 +1,25 @@
+// warn: 4 warning(s)
+// not: error(s)
+// Declarations without proofs (axiom, extern, trusted) and a trait's
+// contract are warned about once each, however many impls there are.
+axiom never(x: int) requires x > 0 && x < 0 ensures x == 3
+
+extern fn c_abs(x: int) -> int requires x > 5 && x < 3 = "labs"
+
+trusted fn byte(x: u8) -> int requires x > 300 = 1
+
+trait Shape {
+  fn area(s: Self, k: int) -> int requires k > 0 && k < 0
+}
+
+impl Shape for int {
+  fn area(s: int, k: int) -> int = 1
+}
+
+impl Shape for bool {
+  fn area(s: bool, k: int) -> int = 1
+}
+
+fn main() {
+  println(1);
+}

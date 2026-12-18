@@ -1,0 +1,28 @@
+// warn: ok:
+// not: warning
+// Impossible on purpose: 'ensures false' or 'requires false' says so.
+lemma no_square_is_two(x: int)
+  requires x * x == 2 && x > 1
+  ensures false
+{
+}
+
+fn unreachable() -> int requires false = 0
+
+type never(n) requires false {
+  n: int(n),
+}
+
+// Satisfiable by a lemma's unbounded ints, though by no int64.
+lemma big(x: int) requires x > 9_223_372_036_854_775_807 ensures x > 0 {
+}
+
+fn sign(x: int) -> int
+  requires x != 0
+{
+  if x > 0 { 1 } else { if x < 0 { -1 } else { unreachable() } }
+}
+
+fn main() {
+  println(sign(-3));
+}

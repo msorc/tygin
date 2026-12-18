@@ -171,7 +171,8 @@ func Check(prog *syntax.Program, solver *static.Solver) []*diag.Error {
 }
 
 // CheckWarn is Check that also returns the warnings (overflow proofs
-// that failed in warn mode; see CheckOverflow). Warnings do not make a
+// that failed in warn mode, see CheckOverflow; contracts that can never
+// hold, vacuous.go). Warnings do not make a
 // program wrong.
 func CheckWarn(prog *syntax.Program, solver *static.Solver) (errs, warns []*diag.Error) {
 	return diag.Split(checkProgram(prog, solver, nil))
@@ -450,7 +451,8 @@ func checkProgram(prog *syntax.Program, solver *static.Solver, info *Info) []*di
 		}
 	}
 	errs = append(errs, c.operatorCycles(declared)...)
-	c.hashOperators(prog, declared, guard) // hashagree.go
+	c.hashOperators(prog, declared, guard)       // hashagree.go
+	errs = append(errs, c.vacuousContracts()...) // vacuous.go
 	if hard, _ := diag.Split(errs); len(hard) == 0 {
 		errs = append(errs, c.parallelEffects(prog)...) // effects.go
 		if info != nil && info.audit != nil {
@@ -690,7 +692,7 @@ func (fs *fstate) noOverflow(pos diag.Pos, op string, flag *bool, result static.
 	for _, o := range operands {
 		fs.assume(inInt64(o))
 	}
-	fix := "bound the operands with 'requires' or a runtime check"
+	fix := fs.boundNote(mode, flag)
 	if n := fs.widenNote(pos); n != "" {
 		fix = n // i128.go
 	}
@@ -704,11 +706,22 @@ func (fs *fstate) noOverflow(pos diag.Pos, op string, flag *bool, result static.
 		fs.warning = false
 	} else {
 		fs.proveOverflow(inInt64(result), pos, msg, flag,
-			"every runtime result must fit in [-2^63, 2^63 - 1] ('overflow off' at the top of the file turns the check off)",
+			"every runtime result must fit in [-2^63, 2^63 - 1]",
 			fix)
 	}
 	fs.hyps = fs.hyps[:mark]
 	fs.assume(inInt64(result)) // a checked result is a runtime value from now on
+}
+
+// boundNote is the advice for an operation whose result may be out of
+// range. A checked fn (flag: where the C code can record the test) helps
+// only where a failed proof is an error (gradual.go).
+func (fs *fstate) boundNote(mode overflowMode, flag *bool) string {
+	fix := "bound the operands with 'requires', an 'if' or, for what a loop computes, an invariant (for a counter: 0 <= c && c <= i)"
+	if d := fs.sig.Decl; mode == overflowError && flag != nil && !d.Checked && !d.Trusted {
+		fix += "; or let a 'checked fn' test the result at run time"
+	}
+	return fix
 }
 
 // assumeRuntimeInts assumes that every int and array length bound to a
@@ -888,7 +901,7 @@ func (fs *fstate) proveWhy(goal static.Term, pos diag.Pos, msg string, why *fail
 		return false // about a value whose checking failed: not meaningful
 	}
 	e := diag.Errorf(pos, "%s", msg)
-	e.Warning = fs.warning
+	e.Warning, e.Overflow = fs.warning, fs.warning
 	for _, n := range notes {
 		e.Note("%s", n)
 	}

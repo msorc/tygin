@@ -265,8 +265,8 @@ error: this '+' may overflow int64
    |
 15 |   if v + k > 255 { 255 } else if v + k < 0 { 0 } else { v + k }
    |      ^
-  = every runtime result must fit in [-2^63, 2^63 - 1] ('overflow off' at the top of the file turns the check off)
-  = bound the operands with 'requires' or a runtime check
+  = every runtime result must fit in [-2^63, 2^63 - 1]
+  = bound the operands with 'requires', an 'if' or, for what a loop computes, an invariant (for a counter: 0 <= c && c <= i); or let a 'checked fn' test the result at run time
   = cannot prove: v + k >= -9223372036854775808 && v + k <= 9223372036854775807
   = counterexample: k = 9223372036854775807, v = 1
 ```
@@ -457,8 +457,8 @@ error: this '+' may overflow int64
   |
 7 |     s = s + x;
   |         ^
-  = every runtime result must fit in [-2^63, 2^63 - 1] ('overflow off' at the top of the file turns the check off)
-  = bound the operands with 'requires' or a runtime check
+  = every runtime result must fit in [-2^63, 2^63 - 1]
+  = bound the operands with 'requires', an 'if' or, for what a loop computes, an invariant (for a counter: 0 <= c && c <= i); or let a 'checked fn' test the result at run time
   = cannot prove: s + x >= -9223372036854775808 && s + x <= 9223372036854775807
   = counterexample: s = 9223372032559808513, x = 4294967295
 ```

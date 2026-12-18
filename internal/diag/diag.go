@@ -34,6 +34,9 @@ type Error struct {
 	// Warning marks a diagnostic that does not fail the check (rendered
 	// "warning:"; the language server gives it severity Warning).
 	Warning bool
+	// Overflow marks a warning that is one only because of 'overflow
+	// warn' (or --warn-overflow): by default it is an error.
+	Overflow bool
 }
 
 func (e *Error) Error() string { return e.Pos.String() + ": " + e.Msg }

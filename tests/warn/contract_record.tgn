@@ -1,0 +1,18 @@
+// warn: no value of type 'span' can exist: its 'requires' can never hold
+// not: can never be called
+// One warning, at the record: that a function over it can never be
+// called follows.
+type span(lo, hi) requires lo < hi && hi < lo {
+  lo: int(lo),
+  hi: int(hi),
+}
+
+fn width(s: &span(lo, hi)) -> int
+  requires lo >= 0 && hi <= 1000
+{
+  0
+}
+
+fn main() {
+  println(1);
+}

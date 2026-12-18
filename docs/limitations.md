@@ -43,6 +43,15 @@ the work that is planned.
   only walks forward. `==` on a linear enum compares structurally,
   like on records (see "`==`, `<` and `print` on records and enums").
 
+## Contracts
+
+- **Contracts that can never hold** are warned about for functions and
+  records, if the solver proves the contradiction quickly. Not examined:
+  the contracts of function types and closures, the `where` of enum
+  variants, a generic without bounds that is never used, and a trait
+  method with neither an impl nor a default. A contract that holds but
+  says too little is not reported either.
+
 ## Integers and floats
 
 See [Integers](language/overflow.md) and [Floats](language/floats.md).

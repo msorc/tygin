@@ -894,12 +894,14 @@ func (c *checker) elabSigPartial(d *syntax.FnDecl, index int) *Sig {
 		}
 	}
 	inst := d.InstPos != (diag.Pos{})
+	s.reqAt = len(s.Hyps)
 	for _, r := range d.Requires {
 		if !s.clause(func() {
 			s.ReqDropped = append(s.ReqDropped, keepTracked(inst, r, func(r syntax.Expr) {
 				t := conv(r, look, nil)
 				wantSort(r, t, static.SBool)
 				s.Hyps = append(s.Hyps, t)
+				s.Req = append(s.Req, reqParts(r, t)...)
 				s.Slices = append(s.Slices, sliceGoals(r, look)...)
 			})...)
 		}) {

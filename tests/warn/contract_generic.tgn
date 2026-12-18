@@ -1,0 +1,25 @@
+// warn: 1 warning(s)
+// not: 'wide' can never be called
+// The instances of a generic are one function: 'both' is reported once,
+// and 'wide', impossible for u8 only, not at all.
+fn both[T: type](x: T, n: int) -> T
+  requires n > 3 && n < 2
+{
+  x
+}
+
+fn wide[T: type](x: T) -> T
+  requires x > 300
+{
+  x
+}
+
+fn never(b: u8) -> int
+  requires false
+{
+  if both(true, 1) { both(2, 1) } else { wide[T = u8](b) }
+}
+
+fn main() {
+  println(wide(500));
+}

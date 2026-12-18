@@ -436,7 +436,9 @@ Warning, so they do not mark the file as failing), and `overflow off`
 hides them. `tygin lsp --warn-overflow` makes them warnings in every
 file, `tygin lsp --no-check-overflow` hides them everywhere and
 `tygin lsp --check-overflow` makes them errors even in files that say
-`off` or `warn`.
+`off` or `warn`. A contract that can never hold
+([Diagnostics](diagnostics.md#contracts-that-can-never-hold)) is always a
+warning.
 
 References and rename resolve names from the token stream of each file
 (scopes by braces, statement ends and arm bodies) instead of from checker

@@ -259,7 +259,7 @@ func (fs *fstate) i128Result(pos diag.Pos, op string, flag *bool, t static.Term,
 	}
 	fs.assumeRuntimeInts()
 	msg := fmt.Sprintf("this '%s' may overflow i128", op)
-	fix := "bound the operands with 'requires' or a runtime check"
+	fix := fs.boundNote(mode, flag)
 	if mode == overflowWarn {
 		fs.warning = true
 		fs.prove(i128Range(t), pos, msg,

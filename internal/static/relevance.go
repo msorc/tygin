@@ -21,6 +21,9 @@ const minDroppedRounds = 16
 // bounds what it adds to a goal that does not prove.
 const attemptShare = 5
 
+// contradictionShare is the same for Solver.Contradictory.
+const contradictionShare = 20
+
 // relevantHyps returns the facts connected to goal by a chain of shared
 // symbols (free variables and uninterpreted functions), in their order,
 // and whether asking them alone is worthwhile. Facts without symbols

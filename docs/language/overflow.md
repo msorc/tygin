@@ -565,7 +565,7 @@ the checks off everywhere. At most one of the three may be given.
 
 Warnings (in `warn` mode) are meant to be skimmed, not to fill the
 screen: `tygin` prints the first three in full and then a count (`12
-warning(s) (3 shown)`), the language server shows all of them as
+possible overflow(s) (3 shown)`), the language server shows all of them as
 Warning diagnostics (and errors as Error diagnostics), and a warning is
 dropped when it repeats (the same operation in several instances of a
 generic). A failed obligation is assumed afterwards, as for any error,
@@ -602,8 +602,8 @@ and the first note says that the file's `overflow warn` made it one):
 
 ```
 error: this '*' may overflow int64
-  = every runtime result must fit in [-2^63, 2^63 - 1] ('overflow off' at the top of the file turns the check off)
-  = bound the operands with 'requires' or a runtime check
+  = every runtime result must fit in [-2^63, 2^63 - 1]
+  = bound the operands with 'requires', an 'if' or, for what a loop computes, an invariant (for a counter: 0 <= c && c <= i); or let a 'checked fn' test the result at run time
   = cannot prove: n * r >= -9223372036854775808 && n * r <= 9223372036854775807
   = counterexample: n = 2, r = 4611686018427387904
 ```
@@ -613,19 +613,23 @@ Ways to fix it:
 - bound the inputs with `requires`;
 - test the bound at runtime and handle the big case separately (see
   `add_sat` in `examples/overflow.tgn`);
-- carry a bound in a loop invariant or an `ensures`;
+- carry a bound in a loop invariant (`0 <= c && c <= i` for a counter
+  `c` in a loop over `i`) or an `ensures`;
 - compute in [`i128`](#i128-signed-128-bit-integers), where a product of
   two ints always fits;
 - wrap on purpose where the arithmetic is meant to wrap (`wrap_u32(h *
   33 + c)`, `wrap_u64(x * p)`);
-- when the arithmetic is unbounded on purpose (a factorial demo), say
-  `overflow off` at the top of the file;
 - in code that is not proved yet, make the function a `checked fn` (or
   the file `checked`): an operation whose overflow proof fails is then
   tested at run time and stops the program (status 4) if it overflows,
   instead of being an error ([Gradual verification](gradual.md#overflow)).
   This holds where overflow is an error; with `overflow warn` or
   `overflow off` a checked fn behaves as any other.
+
+`overflow off` is not a fix: the results it lets through are wrong at
+run time and every proof about them is worthless. It is for a demo whose
+arithmetic is unbounded on purpose (a factorial), so the message does
+not suggest it.
 
 `INT64_MIN / -1` is the one quotient that overflows, and `x % -1` is also
 undefined in C for `x = INT64_MIN`; both are caught.

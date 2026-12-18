@@ -247,6 +247,21 @@ is rejected. Counterexamples are re-explained in user terms: the values
 of a loop's measure, the paths on which an invariant fails, the measure
 of a recursive call.
 
+**Contracts that can never hold** (`check/vacuous.go`) are warnings: from
+contradictory facts every goal follows, so `requires x > 0 && x < 0`
+verifies any body, the mistake a user is least likely to notice. After the
+bodies, one query per function and per record with a `requires` asks
+whether its facts (clauses, parameter or field types, int64 ranges of
+runtime ints) imply `false`, with a twentieth of the solver's time limit:
+only a proof of the contradiction counts, an unknown is silence. Only then
+do more queries find the first conjunct that closes the contradiction and
+a minimal set it conflicts with. Instances, archetypes and copies of a
+default method are grouped by the declaration's position and reported if
+*all* are impossible: a contract may rule out one type, and usually the
+first instance ends the search. `ensures false` and a literal `requires
+false` state the intent and are silent. It is not an error because such a
+function is sound: it cannot be called.
+
 ## Linearity
 
 Linearity is checked by flow, not with separate proof objects: a

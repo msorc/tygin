@@ -83,6 +83,33 @@ of a borrowed value says "cannot free borrowed array 'a'", and a part
 bound by a borrowed `match` says so rather than calling itself a `&`
 parameter. A missing file is reported without a source line.
 
+### Contracts that can never hold
+
+A `requires` that contradicts itself or the parameter types makes every
+proof in the body succeed, so a wrong body would verify in silence. Such
+a contract is a **warning**; it never fails the check:
+
+```
+warning: 'f' can never be called: its 'requires' can never hold
+  --> tests/warn/contract_impossible.tgn:5:21
+  |
+5 |   requires x > 0 && x < 0
+  |                     ^
+  = 'x < 0' cannot hold together with 'x > 0'
+  = every proof in its body succeeds only because of this, whatever the body does
+  = correct the clause; if the case is meant to be impossible, say so: 'ensures false' (or 'requires false')
+
+1 warning(s)
+```
+
+Functions, lemmas, axioms, `extern` and `trusted` functions and trait
+methods with a `requires` are examined, and so are records: `no value of
+type 'span' can exist: its 'requires' can never hold`. A generic is
+reported once, and only if its contract is impossible in every instance.
+A lemma that proves a case impossible says `ensures false`, and
+gets no warning. No warning does not mean the contract can hold: when the
+solver has no quick answer, nothing is said.
+
 ### Habits from other languages
 
 `return`, `==` on `str` and
@@ -232,7 +259,7 @@ error: 'b' is annotated 'u8' but may not fit in 0..255
 | `the initial value may not fit in u8 (0..255)` / `build it with arr_new[T = u8](n, v)` | A compact array is made with an explicit element type |
 | `'v' is declared u16 but the new value may not fit in 0..65535` | Each assignment to a fixed-width `var` is a store |
 | `'m' is a u8 (from its initial value) but the new value may not fit in 0..255` (`fixed_var_keeps_range.tgn`) | A `var` set from a `u8` is a `u8`: bound the new value, or declare `var m: int = ...` to hold any int |
-| `this '*' may overflow int64` (also `+ - / %` and unary `-`; `overflow_default.tgn`) | An error by default: every runtime result must fit in int64. Bound the operands with `requires`, an invariant or a runtime test, wrap on purpose (`wrap_u32`, `wrap_u64`), or opt out for the file: `overflow off` (no checks) or `overflow warn` (warnings) in its header; `--no-check-overflow` / `--warn-overflow` for a whole run ([Overflow checking](language/overflow.md#overflow-checking)) |
+| `this '*' may overflow int64` (also `+ - / %` and unary `-`; `overflow_default.tgn`) | An error by default: every runtime result must fit in int64. Bound the operands with `requires`, a loop invariant (`0 <= c && c <= i` for a counter) or a runtime test, wrap on purpose (`wrap_u32`, `wrap_u64`), or let a `checked fn` test it at run time ([Overflow checking](language/overflow.md#overflow-checking)) |
 | `warning: this '*' may overflow int64` | The same in a file that says `overflow warn` (or with `--warn-overflow`): printed, never fails the check |
 | `this '+' may overflow u64 (above 18446744073709551615)` / `this '-' may go below 0: a u64 has no negative values` (`u64_overflow.tgn`, `u64_underflow.tgn`) | Bound the operands, or wrap on purpose: `wrap_u64(a + b)` |
 | `this '+' may overflow i128` (`i128_overflow.tgn`) | The result may leave `-2^127..2^127 - 1`: bound the operands. Products of two ints always fit; products of three need bounds |

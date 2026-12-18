@@ -546,6 +546,10 @@ type RecDef struct {
 	ParamEnums []*EnumDef // the enum sort of each parameter, or nil
 	Inv        []static.Term
 	Fields     []FieldDef
+	// Req are the conjuncts of the declared 'requires', which start at
+	// Inv[reqAt] (vacuous.go).
+	Req   []reqPart
+	reqAt int
 	// For an instance of a generic record: the template and arguments.
 	Generic  string
 	TypeArgs map[string]syntax.TypeExpr
@@ -728,7 +732,11 @@ type Sig struct {
 	Statics []*static.Var
 	Names   map[string]*static.Var // user-visible static names (for f[n = e] and assertions)
 	Hyps    []static.Term
-	HypWhy  map[int]string    // Hyps entries that come from a parameter's type (nat, u8, ...), for messages
+	HypWhy  map[int]string // Hyps entries that come from a parameter's type (nat, u8, ...), for messages
+	// Req are the conjuncts of the user's 'requires', which start at
+	// Hyps[reqAt] (vacuous.go).
+	Req     []reqPart
+	reqAt   int
 	EnsWhy  map[string]string // range facts of a result type (nat, u8, ...) by term text, for messages
 	Params  []ParamSig
 	RetTy   Ty

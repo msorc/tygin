@@ -318,7 +318,7 @@ func (s *Solver) Check(vars []*Var, hyps []Term, goal Term) (Result, map[string]
 	// Facts unrelated to the goal can carry megabytes of float facts:
 	// ask without them first (relevance.go).
 	if kept, ok := relevantHyps(hyps, goal); ok {
-		r, _, err := s.check(vars, lowerAll(kept), lowerSeg(goal), true)
+		r, _, err := s.check(vars, lowerAll(kept), lowerSeg(goal), s.TimeoutMs/attemptShare)
 		if err != nil || r == Valid {
 			return r, nil, err
 		}
@@ -336,6 +336,17 @@ func (s *Solver) Check(vars []*Var, hyps []Term, goal Term) (Result, map[string]
 // Try reports whether the goal is proved within a fraction of the time
 // limit: for a fact that is worth having only if it is cheap.
 func (s *Solver) Try(vars []*Var, hyps []Term, goal Term) bool {
+	return s.try(vars, hyps, goal, s.TimeoutMs/attemptShare)
+}
+
+// Contradictory reports whether the facts are proved to exclude each
+// other. It gives up early: most facts do not, and a model of
+// quantified ones can take the solver forever.
+func (s *Solver) Contradictory(facts []Term) bool {
+	return s.try(nil, facts, Bool(false), s.TimeoutMs/contradictionShare)
+}
+
+func (s *Solver) try(vars []*Var, hyps []Term, goal Term, limitMs int) bool {
 	if b, ok := goal.(BoolC); ok && b.V {
 		return true
 	}
@@ -344,7 +355,7 @@ func (s *Solver) Try(vars []*Var, hyps []Term, goal Term) bool {
 		goal = lowerB2I(goal)
 	}
 	vars, goal = openGoal(vars, goal)
-	r, _, err := s.check(vars, lowerAll(hyps), lowerSeg(goal), true)
+	r, _, err := s.check(vars, lowerAll(hyps), lowerSeg(goal), limitMs)
 	return err == nil && r == Valid
 }
 
@@ -360,7 +371,7 @@ func lowerAll(ts []Term) []Term {
 // checkSeg is Check without the bit-vector retry.
 func (s *Solver) checkSeg(vars []*Var, hyps []Term, goal Term) (Result, map[string]string, error) {
 	if !hasSeg(goal) && !hasSegAny(hyps) {
-		return s.check(vars, hyps, goal, false)
+		return s.check(vars, hyps, goal, 0)
 	}
 	// Slices (seg.go): reads become reads of the array; the slices left
 	// are macros.
@@ -369,7 +380,7 @@ func (s *Solver) checkSeg(vars []*Var, hyps []Term, goal Term) (Result, map[stri
 		lowered[i] = lowerSeg(h)
 	}
 	goal = lowerSeg(goal)
-	r, m, err := s.check(vars, lowered, goal, false)
+	r, m, err := s.check(vars, lowered, goal, 0)
 	if err != nil || r != Unknown {
 		return r, m, err
 	}
@@ -394,7 +405,7 @@ func (s *Solver) checkSeg(vars []*Var, hyps []Term, goal Term) (Result, map[stri
 			kept = append(kept, h)
 		}
 	}
-	r2, m2, err2 := s.check(vars, kept, goal, false)
+	r2, m2, err2 := s.check(vars, kept, goal, 0)
 	switch {
 	case err2 != nil:
 	case r2 == Valid:
@@ -413,9 +424,10 @@ func (s *Solver) checkSeg(vars []*Var, hyps []Term, goal Term) (Result, map[stri
 // those about slices of arrays (see Check).
 const PartialModel = "#partial"
 
-// check is Check after slices have been lowered. An attempt is a query
-// whose only useful answer is Valid (relevance.go).
-func (s *Solver) check(vars []*Var, hyps []Term, goal Term, attempt bool) (Result, map[string]string, error) {
+// check is Check after slices have been lowered. With limitMs
+// not 0 it is an attempt: a query with that time limit, whose only
+// useful answer is Valid (relevance.go).
+func (s *Solver) check(vars []*Var, hyps []Term, goal Term, limitMs int) (Result, map[string]string, error) {
 	used := map[string]*Var{}
 	for _, h := range hyps {
 		FreeVars(h, used)
@@ -474,8 +486,8 @@ func (s *Solver) check(vars []*Var, hyps []Term, goal Term, attempt bool) (Resul
 	}
 	canon, order := canonicalize(body.String(), names)
 	var b strings.Builder
-	if attempt {
-		fmt.Fprintf(&b, "(set-option :timeout %d)\n", s.TimeoutMs/attemptShare)
+	if limitMs > 0 {
+		fmt.Fprintf(&b, "(set-option :timeout %d)\n", limitMs)
 	}
 	for _, d := range fdecls { // the float sort, before functions over it
 		b.WriteString(d + "\n")
@@ -501,7 +513,7 @@ func (s *Solver) check(vars []*Var, hyps []Term, goal Term, attempt bool) (Resul
 		fmt.Fprintf(&b, "(declare-const v%d %s)\n", k, used[id].S.smt())
 	}
 	b.WriteString(canon)
-	r, m, err := s.answer(b.String(), order, attempt)
+	r, m, err := s.answer(b.String(), order, limitMs > 0)
 	for id, v := range used {
 		if v.S == SF32 && m[id] != "" {
 			m[id] = f32Value(m[id]) // float.go
