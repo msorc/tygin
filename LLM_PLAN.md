@@ -74,8 +74,9 @@ and parts of it (proof cache, parallel checking, package tooling) exist.
   clause. Say nothing on `unknown` or a timeout. Do the same for a record
   whose invariant no value satisfies.
 - **Examples:** remove `overflow off` from `examples/`, `docs/` and the skill
-  wherever overflow is not the topic. Invariant inference (3.1) makes many of
-  these easy, so do the rest after it.
+  wherever overflow is not the topic. This is work by hand: a survey found that
+  invariant inference (3.1) would fix 2 of 48 such loops in `examples/` and none
+  of 56 in the docs. Most are sums of unbounded inputs, products or recursion.
 
 ### 1.2 `tygin audit FILE...`
 
@@ -188,6 +189,8 @@ before implementation, except 3.2.
 
 ### 3.1 Inferred loop bookkeeping
 
+Design, waiting for approval: [LOOP_INFERENCE_DESIGN.md](LOOP_INFERENCE_DESIGN.md).
+
 Today a counter needs a hand-written invariant, and a `while` loop needs
 `0 <= i && i <= n` as well. Infer these, only when a proof in or after the
 loop fails:
@@ -215,6 +218,8 @@ right side of `&&` and `||`. Add a helper that puts context on an error.
 
 ### 3.3 Derived JSON encode and decode
 
+Design, waiting for approval: [JSON_DERIVE_DESIGN.md](JSON_DERIVE_DESIGN.md).
+
 Generate `to_json` and `from_json` for a record or enum from its definition.
 Questions for the design:
 
@@ -227,6 +232,8 @@ Make it one built-in derivation, as structural `==` and `print` are. General
 compile-time reflection is a much larger language, with one known user.
 
 ### 3.4 Borrowed runtime slices
+
+Design, waiting for approval: [BORROWED_SLICES_DESIGN.md](BORROWED_SLICES_DESIGN.md).
 
 `slice` copies, so a parser pays for it or passes `(t, i, j)`. Start with the
 smallest useful form: a view passed to a `&` parameter, which cannot be stored
