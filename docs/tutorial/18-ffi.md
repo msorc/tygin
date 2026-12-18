@@ -153,7 +153,6 @@ C temporary file (`FILE *`) becomes a byte store that knows its size, so
 reading past the end is a compile error:
 
 ```tygin
-overflow off
 // A C FILE * as a linear handle: Tygin makes sure it is closed exactly
 // once, and fclose runs when it is freed.
 extern type cfile drop "fclose"
@@ -175,7 +174,8 @@ type scratch(n) requires n >= 0 {
 impl scratch {
   fn scratch_new() -> scratch(0) = scratch { f: c_tmpfile(), size: 0 }
 
-  fn scratch_put(s: scratch(n), t: &text(k)) -> scratch(n + k) {
+  // 'checked': size + k may overflow, so it is tested at run time.
+  checked fn scratch_put(s: scratch(n), t: &text(k)) -> scratch(n + k) {
     let scratch { f, size } = s;
     c_fseek(f, 0, 2);  // SEEK_END
     for i in 0..k {
@@ -337,8 +337,6 @@ together, check them against the C headers, and test them
 <details><summary>Solution</summary>
 
 ```tygin
-overflow off
-
 extern fn c_abs(x: i32) -> (r: i32)
   requires x > -2_147_483_648
   ensures r >= 0 && (r == x || r == -x)
@@ -362,7 +360,8 @@ type scratch(n) requires n >= 0 {
 impl scratch {
   fn scratch_new() -> scratch(0) = scratch { f: c_tmpfile(), size: 0 }
 
-  fn scratch_put(s: scratch(n), t: &text(k)) -> scratch(n + k) {
+  // 'checked': size + k may overflow, so it is tested at run time.
+  checked fn scratch_put(s: scratch(n), t: &text(k)) -> scratch(n + k) {
     let scratch { f, size } = s;
     c_fseek(f, 0, 2);
     for i in 0..k {

@@ -1,9 +1,10 @@
-overflow off
-// (kept off: list elements and lengths are unbounded ints; the example is about the types)
 // Recursive enums: lists and trees on the heap, indexed by their size.
 // A recursive enum is linear like an array: every value is used up
 // exactly once, by a 'match' that takes it apart (and frees its node),
 // by free(...), or by passing it on.
+
+// 'checked': the sums, counts and lengths of unbounded lists may
+// overflow, so they are tested at run time.
 
 enum list(n: nat) {
   Nil where n == 0,
@@ -11,10 +12,10 @@ enum list(n: nat) {
 }
 
 // '&list(n)' borrows: the match looks inside, and 't' is borrowed too.
-fn length(l: &list(n)) -> int(n) decreases n =
+checked fn length(l: &list(n)) -> int(n) decreases n =
   match l { Nil => 0, Cons(_, t) => 1 + length(t) }
 
-fn sum(l: &list(n)) -> int decreases n =
+checked fn sum(l: &list(n)) -> int decreases n =
   match l { Nil => 0, Cons(h, t) => h + sum(t) }
 
 // An owned list is taken apart: each Cons node is freed as it is matched.
@@ -26,13 +27,13 @@ fn rev_onto(a: list(n), acc: list(k)) -> list(n + k) decreases n =
 
 fn reverse(a: list(n)) -> list(n) = rev_onto(a, Nil)
 
-fn range(lo: int, n: nat) -> list(n) decreases n =
+checked fn range(lo: int, n: nat) -> list(n) decreases n =
   if n == 0 { Nil } else { Cons(lo, range(lo + 1, n - 1)) }
 
 // The index proves the list is not empty, so no Nil arm is needed.
 fn head(l: &list(n)) -> int requires n > 0 = match l { Cons(h, _) => h }
 
-fn map_double(l: list(n)) -> list(n) decreases n =
+checked fn map_double(l: list(n)) -> list(n) decreases n =
   match l { Nil => Nil, Cons(h, t) => Cons(2 * h, map_double(t)) }
 
 // A binary search tree indexed by its number of nodes.
@@ -51,7 +52,7 @@ fn insert(t: tree(s), x: int) -> tree(s + 1) decreases s =
     },
   }
 
-fn size(t: &tree(s)) -> int(s) decreases s =
+checked fn size(t: &tree(s)) -> int(s) decreases s =
   match t { Leaf => 0, Node(l, _, r) => size(l) + 1 + size(r) }
 
 // In-order walk: the keys in sorted order, onto acc.
@@ -67,7 +68,7 @@ enum stack[T: type](n: nat) {
   Push(top: T, rest: stack[T](m)) where n == m + 1,
 }
 
-fn depth[T: type](s: &stack[T](n)) -> int(n) decreases n =
+checked fn depth[T: type](s: &stack[T](n)) -> int(n) decreases n =
   match s { Empty => 0, Push(_, r) => 1 + depth(r) }
 
 fn pop[T: type](s: stack[T](n)) -> (T, stack[T](n - 1)) requires n > 0 =

@@ -232,7 +232,6 @@ function takes the old record and returns a new one, and the
 assignment stores it.
 
 ```tygin
-overflow off
 // A till counts its sales; the count is an index, the takings a field.
 type till(n) requires n >= 0 {
   sales: int(n),
@@ -242,7 +241,8 @@ type till(n) requires n >= 0 {
 impl till {
   fn open_till() -> till(0) = till { sales: 0, takings: 0 }
 
-  fn sell(t: till(n), cents: nat) -> till(n + 1) {
+  // 'checked': the sums may overflow, so they are tested at run time.
+  checked fn sell(t: till(n), cents: nat) -> till(n + 1) {
     let till { sales, takings } = t;
     till { sales: sales + 1, takings: takings + cents }
   }

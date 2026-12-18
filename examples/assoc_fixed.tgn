@@ -6,8 +6,8 @@
 // Zero or Add trait. Each call checks that the impl binds 'Item' to
 // int. A trait object of a trait with associated types names them in
 // its type, so one array holds iterators of different types that all
-// yield ints.
-overflow off
+// yield ints. 'checked' fns: sums of unbounded ints may overflow, so they
+// are tested at run time.
 
 trait Iter {
   type Item;
@@ -57,7 +57,7 @@ impl Iter for squares {
     let n = s.n;
     if i < n { n - i } else { 0 }
   }
-  fn next(s: &squares) -> option[int] {
+  checked fn next(s: &squares) -> option[int] {
     let i = s.i;
     if i < s.n {
       s.i = i + 1;
@@ -97,7 +97,7 @@ impl Iter for words {
 }
 
 // 'I.Item' is int here: '+' works, with no Zero or Add bound.
-fn sum[I: Iter[Item = int]](it: &I) -> int {
+checked fn sum[I: Iter[Item = int]](it: &I) -> int {
   let n = left(it);
   var s = 0;
   for k in 0..n {
@@ -114,7 +114,7 @@ fn sum[I: Iter[Item = int]](it: &I) -> int {
 }
 
 // The total length of the texts: 'I.Item' is text, used up by 'free'.
-fn total_len[I: Iter[Item = text]](it: &I) -> int {
+checked fn total_len[I: Iter[Item = text]](it: &I) -> int {
   let n = left(it);
   var s = 0;
   for k in 0..n {
@@ -135,7 +135,7 @@ fn total_len[I: Iter[Item = text]](it: &I) -> int {
 fn first[T: type, I: Iter[Item = T]](it: &I) -> option[T] = next(it)
 
 // The sum of every iterator in the array, whatever its type.
-fn sum_all(its: &arr(dyn Iter[Item = int], n)) -> int {
+checked fn sum_all(its: &arr(dyn Iter[Item = int], n)) -> int {
   var s = 0;
   for i in 0..n {
     s = s + sum(its[i]);  // I = dyn Iter[Item = int]
@@ -163,7 +163,7 @@ impl counter {
 
 impl Sink for counter {
   type Item = int;
-  fn put(c: &counter, x: int) -> int requires x > 0 {
+  checked fn put(c: &counter, x: int) -> int requires x > 0 {
     let t = c.total + x;
     c.total = t;
     t

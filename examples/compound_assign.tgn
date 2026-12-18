@@ -1,4 +1,3 @@
-overflow off
 // Compound assignment: `x op= e;` is sugar for `x = x op e;`, so the
 // same proofs and overflow checks apply.
 
@@ -11,7 +10,9 @@ impl item {
   fn new_item(price: int, qty: int) -> item = item { price: price, qty: qty }
 }
 
-fn main() {
+// 'checked': nothing bounds the array elements and the fields, so their
+// '+=' and '*=' are tested for overflow at run time.
+checked fn main() {
   var s = 0;
   var m = 0xf0;
   var a = arr_new(4, 1);

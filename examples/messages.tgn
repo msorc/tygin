@@ -1,5 +1,3 @@
-overflow off
-// (kept off: received values are unbounded ints)
 // Records and linear enums as messages: 'send' moves the value into the
 // channel and 'recv' gives back an owned one with "some indices" and
 // its type's invariant.
@@ -16,7 +14,9 @@ impl part {
     part { k: k, sum: s }
 }
 
-fn sum_of(c: &arr(int, m)) -> int {
+// 'checked' fns: sums of unbounded ints may overflow, so they are tested
+// at run time.
+checked fn sum_of(c: &arr(int, m)) -> int {
   var i = 0;
   var s = 0;
   while i < m invariant 0 <= i && i <= m decreases m - i {
@@ -35,7 +35,7 @@ fn worker(k: int, c: arr(int, m), out: sender[part](1))
   close(out);
 }
 
-fn chunk(from: int, m: nat) -> arr(int, m) {
+checked fn chunk(from: int, m: nat) -> arr(int, m) {
   var a = arr_new(m, 0);
   var i = 0;
   while i < m invariant 0 <= i && i <= m && len(a) == m decreases m - i {
@@ -83,7 +83,7 @@ impl batch {
     batch { id: id, items: items }
 }
 
-fn summer(inp: receiver[batch], out: sender[part]) {
+checked fn summer(inp: receiver[batch], out: sender[part]) {
   var go = true;
   while go {
     select {
@@ -100,7 +100,7 @@ fn summer(inp: receiver[batch], out: sender[part]) {
   close(out);
 }
 
-fn batches() -> int {
+checked fn batches() -> int {
   let (btx, brx) = channel[T = batch](2);
   let (ptx, prx) = channel[T = part](2);
   spawn summer(brx, ptx);
@@ -139,7 +139,7 @@ enum list(n: nat) {
   Cons(head: int, tail: list(m)) where n == m + 1,
 }
 
-fn length(l: &list(n)) -> int(n) decreases n = match l {
+checked fn length(l: &list(n)) -> int(n) decreases n = match l {
   Nil => 0,
   Cons(_, t) => 1 + length(t),
 }
@@ -147,7 +147,7 @@ fn length(l: &list(n)) -> int(n) decreases n = match l {
 fn count_to(k: nat) -> list(k) decreases k =
   if k == 0 { Nil } else { Cons(k, count_to(k - 1)) }
 
-fn lists() -> int {
+checked fn lists() -> int {
   let (tx, rx) = channel[T = list, n = 2](2);
   send(tx, count_to(3));
   send(tx, count_to(4));

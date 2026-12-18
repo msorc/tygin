@@ -57,7 +57,6 @@ by `map_insert`/`set_add`, and lookups borrow them
 ## A map: counting status codes
 
 ```tygin
-overflow off
 import "std/map"
 
 // Counts HTTP status codes, one per line of stdin, and prints them in
@@ -70,7 +69,8 @@ fn bar(k: nat) -> text(k) {
   t
 }
 
-fn main() {
+// 'checked': the counters may overflow, so they are tested at run time.
+checked fn main() {
   var counts = map_new(0, 0);
   var bad = 0;
   var going = true;
@@ -128,13 +128,13 @@ Breadth-first search needs a queue; the lines of a transit network fit
 in two vectors:
 
 ```tygin
-overflow off
 import "std/vec"
 import "std/deque"
 
 // Fewest hops from station 0 to every station, by breadth-first search.
 // The lines are pairs of stations, kept in two growable vectors.
-fn hops(stations: nat, from: &vec[int](e, c1), to: &vec[int](e, c2)) -> arr(int, stations) {
+// 'checked': dist[u] + 1 is tested at run time; the indices are proved.
+checked fn hops(stations: nat, from: &vec[int](e, c1), to: &vec[int](e, c2)) -> arr(int, stations) {
   let dist = arr_new(stations, -1);
   if stations > 0 {
     dist[0] = 0;
@@ -401,10 +401,11 @@ and `impl` blocks, and nothing stops you from writing one. A ring buffer
 keeps the last `c` values pushed, such as the latest log lines:
 
 ```tygin
-overflow off
 // A ring buffer that keeps the last c values pushed: n of them so far,
 // the oldest at position s.
-type ring[T: Copy](n, c, s) requires 0 <= n && n <= c && 0 <= s && s < c {
+type ring[T: Copy](n, c, s)
+  requires 0 <= n && n <= c && 0 <= s && s < c && c <= 1000000
+{
   data: arr(T, c),
   start: int(s),
   size: int(n),
@@ -412,7 +413,7 @@ type ring[T: Copy](n, c, s) requires 0 <= n && n <= c && 0 <= s && s < c {
 
 impl ring {
   fn ring_new[T: Copy](cap: int, fill: T) -> ring[T](0, cap, 0)
-    requires cap > 0
+    requires 0 < cap && cap <= 1000000
   = ring { data: arr_new(cap, fill), start: 0, size: 0 }
 
   // Adds x; when full, the oldest value is overwritten.
@@ -460,7 +461,8 @@ fn main() {
 - The record's invariant `0 <= n && n <= c && 0 <= s && s < c` is proved
   at every construction and known everywhere else. Making the start
   position an index `s` is what proves `data[start]` in bounds; with
-  `start: int` the checker would know nothing about it.
+  `start: int` the checker would know nothing about it. The limit
+  `c <= 1000000` keeps `start + size` from overflowing.
 - `ring_push` takes the record apart, writes into its array, and builds
   a new one, all inside `impl ring`. Its result type `ring[T](m, c, _)`
   names the new size `m` for the `ensures` and leaves the start
@@ -629,10 +631,11 @@ an empty ring. Add that the ring is non-empty once something was
 pushed: `x > 1 ==> recent.n > 0`.
 
 ```tygin
-overflow off
 // A ring buffer that keeps the last c values pushed: n of them so far,
 // the oldest at position s.
-type ring[T: Copy](n, c, s) requires 0 <= n && n <= c && 0 <= s && s < c {
+type ring[T: Copy](n, c, s)
+  requires 0 <= n && n <= c && 0 <= s && s < c && c <= 1000000
+{
   data: arr(T, c),
   start: int(s),
   size: int(n),
@@ -640,7 +643,7 @@ type ring[T: Copy](n, c, s) requires 0 <= n && n <= c && 0 <= s && s < c {
 
 impl ring {
   fn ring_new[T: Copy](cap: int, fill: T) -> ring[T](0, cap, 0)
-    requires cap > 0
+    requires 0 < cap && cap <= 1000000
   = ring { data: arr_new(cap, fill), start: 0, size: 0 }
 
   // Adds x; when full, the oldest value is overwritten.

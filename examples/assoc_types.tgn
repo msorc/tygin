@@ -6,7 +6,6 @@
 // counts up to it with 'for' and needs no 'decreases'. 'sum' and 'count'
 // are checked once with 'I' and 'I.Item' as placeholders (archetypes)
 // and again for each type they are used at.
-overflow off
 
 trait Iter {
   type Item;
@@ -36,7 +35,8 @@ impl Zero for int {
 }
 
 impl Add for int {
-  fn add(a: int, b: int) -> int = a + b
+  // 'checked': the sum of two ints may overflow, so it is tested at run time.
+  checked fn add(a: int, b: int) -> int = a + b
 }
 
 // k, k - 1, ..., 1, then nothing.

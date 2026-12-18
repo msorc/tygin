@@ -106,8 +106,6 @@ See [DESIGN.md](../DESIGN.md) for the rationale and [ROADMAP.md](../ROADMAP.md) 
 ## A taste
 
 ```tygin
-overflow off
-
 enum State { Created, Paid, Shipped }
 
 fn next(s: State) -> State(t)
@@ -115,7 +113,8 @@ fn next(s: State) -> State(t)
   ensures t == s + 1
 = match s { Created => Paid, Paid => Shipped }
 
-fn sum(a: &arr(int, n), i: nat, acc: int) -> int
+// 'checked': the sum may overflow, so it is tested at run time.
+checked fn sum(a: &arr(int, n), i: nat, acc: int) -> int
   requires i <= n
   decreases n - i  // proves termination
 {

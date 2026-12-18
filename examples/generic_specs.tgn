@@ -1,4 +1,3 @@
-overflow off
 // Generic specifications: a spec fn, an axiom or a lemma with a type
 // parameter works on every type whose values proofs know: ints, bools,
 // floats, f32s, simple enums and extern structs without a str.

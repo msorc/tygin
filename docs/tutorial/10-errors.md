@@ -56,7 +56,6 @@ it is `Err(x)`, the whole function returns `Err(x)` right there. On
 `option`, `Some(v)` gives `v` and `None` returns `None`.
 
 ```tygin
-overflow off
 // One line of an order import: "quantity,price".
 enum field_error { Missing, NotANumber, Negative(value: int) }
 
@@ -98,7 +97,8 @@ fn price(r: result[int, field_error]) -> result[int, import_error] =
   match r { Ok(v) => Ok(v), Err(e) => Err(BadPrice(e)) }
 
 // The line's total in cents.
-fn line_total(t: &text(n)) -> result[int, import_error] {
+// 'checked': q * p may overflow, so it is tested at run time.
+checked fn line_total(t: &text(n)) -> result[int, import_error] {
   let c = comma(t);
   if c < 0 {
     Err(NoComma)
@@ -216,8 +216,6 @@ In a loop body, `?` leaves every loop and returns from the function at
 once. This order checker stops at the first bad line:
 
 ```tygin
-overflow off
-
 enum order_error { UnknownSku(sku: int), TooMany(sku: int, qty: int) }
 
 // try_get tests the index at run time and gives maybe[int];
@@ -232,7 +230,8 @@ fn checked_qty(sku: int, q: int) -> result[int, order_error] =
   if q > 100 { Err(TooMany(sku, q)) } else { Ok(q) }
 
 // The order's total; the first bad line ends the loop and the function.
-fn total(prices: &arr(int, n), skus: &arr(int, k), qtys: &arr(int, k)) -> result[int, order_error] {
+// 'checked': the sum may overflow, so it is tested at run time.
+checked fn total(prices: &arr(int, n), skus: &arr(int, k), qtys: &arr(int, k)) -> result[int, order_error] {
   var sum = 0;
   for i in 0..k {
     let p = unit_price(prices, skus[i])?;
@@ -300,7 +299,6 @@ stdin; the line `t` is owned, so a `defer` frees it, also when the `?`
 returns:
 
 ```tygin
-overflow off
 // Sums one int per line of stdin; None at the first line that is not one.
 fn number(t: &text(n)) -> option[int] =
   match parse_int(t) {
@@ -308,7 +306,8 @@ fn number(t: &text(n)) -> option[int] =
     NotInt => None,
   }
 
-fn sum_lines() -> option[int] {
+// 'checked': the sum may overflow, so it is tested at run time.
+checked fn sum_lines() -> option[int] {
   var s = 0;
   var going = true;
   while going {
@@ -411,6 +410,9 @@ arguments: `let q: result[int, stats_error] = match ...`.
 
 ## Exercises
 
+The numbers here have no bounds, so write the functions that add or
+multiply them as `checked fn`s, as above.
+
 1. Write `product(a: &text(i), b: &text(j)) -> option[int]`: the product
    of two numbers if both parse, using `?` twice.
 2. Write `weighted(vals: &arr(int, n), weights: &arr(int, n))`: the sum
@@ -425,8 +427,6 @@ arguments: `let q: result[int, stats_error] = match ...`.
 `println` shows an `option` as `Some(42)` or `None`.
 
 ```tygin
-overflow off
-
 fn number(t: &text(n)) -> option[int] =
   match parse_int(t) {
     IsInt(v) => Some(v),
@@ -434,7 +434,7 @@ fn number(t: &text(n)) -> option[int] =
   }
 
 // The product of two numbers, if both parse.
-fn product(a: &text(i), b: &text(j)) -> option[int] {
+checked fn product(a: &text(i), b: &text(j)) -> option[int] {
   let x = number(a)?;
   let y = number(b)?;
   Some(x * y)
@@ -457,12 +457,10 @@ fn main() {
 <details><summary>Solution</summary>
 
 ```tygin
-overflow off
-
 enum stats_error { Empty, ZeroWeight(at: int) }
 
 // Each value divided by its weight, summed. try_div gives Nothing for a 0 divisor.
-fn weighted(vals: &arr(int, n), weights: &arr(int, n)) -> result[int, stats_error] {
+checked fn weighted(vals: &arr(int, n), weights: &arr(int, n)) -> result[int, stats_error] {
   if n == 0 {
     Err(Empty)
   } else {
@@ -498,7 +496,6 @@ A `?` in the loop would return while `buf` is still owned. Without a
 `free(buf)`:
 
 ```tygin
-overflow off
 // Reads up to three ints, one per line, into a buffer, and sums them.
 // A '?' inside the loop would leak 'buf', so the error is matched by hand.
 enum input_error { BadLine }
@@ -509,7 +506,7 @@ fn number(t: &text(n)) -> result[int, input_error] =
     NotInt => Err(BadLine),
   }
 
-fn read_three() -> result[int, input_error] {
+checked fn read_three() -> result[int, input_error] {
   let buf = arr_new(3, 0);
   var ok = true;
   for i in 0..3 {
@@ -546,7 +543,6 @@ With `defer free(buf);` right after `arr_new`, the buffer is freed at
 every exit, so the loop may use `?`:
 
 ```tygin
-overflow off
 enum input_error { BadLine }
 
 fn number(t: &text(n)) -> result[int, input_error] =
@@ -555,7 +551,7 @@ fn number(t: &text(n)) -> result[int, input_error] =
     NotInt => Err(BadLine),
   }
 
-fn read_three() -> result[int, input_error] {
+checked fn read_three() -> result[int, input_error] {
   let buf = arr_new(3, 0);
   defer free(buf);
   for i in 0..3 {

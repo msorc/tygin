@@ -100,8 +100,6 @@ record. The record owns it. An index of the record can be the length of
 an array field, so the indices say how big the collections inside are:
 
 ```tygin
-overflow off
-
 type ledger(n) requires n > 0 {
   owner: str,
   amounts: arr(int, n),  // the length is the record's index
@@ -112,8 +110,9 @@ impl ledger {
     ledger { owner: owner, amounts: arr_new(months, 0) }
 
   // Taking a ledger apart moves the array out; it is owned, so it can
-  // be written, and then it goes into a new ledger.
-  fn add(l: ledger(n), month: int, x: int) -> ledger(n)
+  // be written, and then it goes into a new ledger. 'checked': the '+'
+  // may overflow, so it is tested at run time.
+  checked fn add(l: ledger(n), month: int, x: int) -> ledger(n)
     requires 0 <= month && month < n
   {
     let ledger { owner, amounts } = l;
@@ -124,7 +123,7 @@ impl ledger {
 
 // Reading a field borrows it. 'n' is the array's length, so the loop
 // runs to len(l.amounts) at runtime, and every read is in bounds.
-fn total(l: &ledger(n)) -> int {
+checked fn total(l: &ledger(n)) -> int {
   var i = 0;
   var s = 0;
   while i < n invariant 0 <= i && i <= n decreases n - i {
@@ -207,8 +206,6 @@ The rules:
   are heap nodes:
 
 ```tygin
-overflow off
-
 type node {
   v: int,
   kids: nodes,  // a list of nodes: records inside a recursive enum
@@ -221,9 +218,10 @@ impl node {
   fn with(v: int, kids: nodes) -> node = node { v: v, kids: kids }
 }
 
-fn total(n: &node) -> int = n.v + totals(n.kids)
+// 'checked': the sums may overflow, so they are tested at run time.
+checked fn total(n: &node) -> int = n.v + totals(n.kids)
 
-fn totals(ns: &nodes) -> int =
+checked fn totals(ns: &nodes) -> int =
   match ns { NoNodes => 0, Nodes(n, rest) => total(n) + totals(rest) }
 
 fn main() {
@@ -261,8 +259,6 @@ the impl block too, and the record's invariant may talk about them: a
 field name in `requires` means the array's contents.
 
 ```tygin
-overflow off
-
 spec fn sorted(a: arr(int), n: int) -> bool =
   forall i, j :: 0 <= i && i <= j && j < n ==> a[i] <= a[j]
 
@@ -297,8 +293,9 @@ fn set_limit(b: &book(k), i: int, v: nat)
   b.limits[i] = v;  // the invariant is proved again here: v >= 0
 }
 
-// Raising the last (largest) entry keeps the ranking sorted.
-fn bump_last(r: &ranks(k)) {
+// Raising the last (largest) entry keeps the ranking sorted: that is
+// proved; only the overflow of '+' is tested at run time ('checked').
+checked fn bump_last(r: &ranks(k)) {
   r.top[k - 1] = r.top[k - 1] + 1;
 }
 
@@ -572,9 +569,8 @@ so unbound names in a tuple parameter's parts are implicit indices of
 the function, as in any parameter type:
 
 ```tygin
-overflow off
-
-fn span(r: (int(lo), int(hi))) -> int(hi - lo) requires lo <= hi {
+// 'checked': hi - lo may overflow, so it is tested at run time.
+checked fn span(r: (int(lo), int(hi))) -> int(hi - lo) requires lo <= hi {
   let (a, b) = r;
   b - a
 }
@@ -629,10 +625,8 @@ old value would be dropped). A loop forgets the parts it writes except
 what the invariant says about `t.0`, `t.1`:
 
 ```tygin
-overflow off
-// fib(92) is above 2^63: this example leaves the sum unchecked.
-
-fn fib(n: nat) -> (r: int) ensures r >= 0 {
+// 'checked': fib(93) is above 2^63, so the sum is tested at run time.
+checked fn fib(n: nat) -> (r: int) ensures r >= 0 {
   var st = (0, 1);
   for i in 0..n invariant st.0 >= 0 && st.1 >= 1 {
     st = (st.1, st.0 + st.1);

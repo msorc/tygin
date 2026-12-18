@@ -1,4 +1,3 @@
-overflow off
 // Rearranging arrays of any type, with the elements proved to stay the
 // same: std/perm's perm_of(a, b, n) says that two arrays hold the same
 // elements in any order, for ints, bools, floats, simple enums and extern

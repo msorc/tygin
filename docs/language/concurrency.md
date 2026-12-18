@@ -7,9 +7,8 @@ f(x); ... join(t)`). Linearity makes this race-free: no two tasks can
 touch the same array or record.
 
 ```tygin
-overflow off
-
-fn worker(a: arr(int, n), out: sender[int]) {
+// 'checked': a sum of any ints may overflow, so it is tested at run time.
+checked fn worker(a: arr(int, n), out: sender[int]) {
   var s = 0;
   var i = 0;
   while i < n invariant 0 <= i && i <= n decreases n - i {
@@ -21,7 +20,7 @@ fn worker(a: arr(int, n), out: sender[int]) {
   close(out);
 }
 
-fn main() {
+checked fn main() {
   let (tx, rx) = channel[T = int](4);
   spawn worker(arr_new(100, 1), clone(tx));
   spawn worker(arr_new(200, 2), clone(tx));
@@ -198,9 +197,9 @@ A consumer loops until its producers are done, and a producer stops
 when nobody listens any more:
 
 ```tygin
-overflow off
-
-fn count_up(out: sender[int]) {
+// 'checked': the counter and the sums below have no bound, so each '+' is
+// tested at run time.
+checked fn count_up(out: sender[int]) {
   var k = 1;
   var going = true;
   while going {
@@ -216,7 +215,7 @@ fn count_up(out: sender[int]) {
   close(out);
 }
 
-fn total(inp: receiver[int]) -> int {
+checked fn total(inp: receiver[int]) -> int {
   var s = 0;
   var going = true;
   while going {
@@ -233,7 +232,7 @@ fn total(inp: receiver[int]) -> int {
   s
 }
 
-fn producer(n: nat, out: sender[int]) {
+fn producer(n: nat, out: sender[int]) requires n <= 1000 {
   var i = 1;
   while i <= n invariant 1 <= i && i <= n + 1 decreases n + 1 - i {
     send(out, i);
@@ -242,7 +241,7 @@ fn producer(n: nat, out: sender[int]) {
   close(out);
 }
 
-fn main() {
+checked fn main() {
   let (tx, rx) = channel[T = int](2);
   spawn producer(10, clone(tx));
   spawn producer(20, tx);
@@ -307,9 +306,7 @@ its new count in place (like an array after `a[i] = v`), so a `let` is
 enough, and a loop forgets the count unless its invariant states it:
 
 ```tygin
-overflow off
-
-fn squares(k: nat, out: sender[int](k)) {
+fn squares(k: nat, out: sender[int](k)) requires k <= 1000 {
   var i = 0;
   while i < k invariant 0 <= i && i <= k && len(out) == k - i decreases k - i {
     send(out, i * i);
@@ -318,7 +315,8 @@ fn squares(k: nat, out: sender[int](k)) {
   close(out);  // len(out) == 0, so this is allowed
 }
 
-fn main() {
+// 'checked': only the sum is tested at run time; the counts are proved.
+checked fn main() {
   let (tx, rx) = channel[T = int, n = 2 * 3](2);
   spawn squares(3, clone[n = 3](tx));  // owes 3 of the 6
   spawn squares(3, tx);                // owes the other 3
@@ -346,14 +344,12 @@ fn main() {
   endpoint in a `var` and state its count in the invariant:
 
 ```tygin
-overflow off
-
 fn put(tx: sender[int](k), x: int) -> sender[int](k - 1) requires k > 0 {
   send(tx, x);
   tx
 }
 
-fn squares(k: nat, out: sender[int](k)) {
+fn squares(k: nat, out: sender[int](k)) requires k <= 1000 {
   var tx = out;
   for i in 0..k invariant len(tx) == k - i {
     tx = put(tx, i * i);  // the call uses tx up; the result refills it
@@ -361,7 +357,8 @@ fn squares(k: nat, out: sender[int](k)) {
   close(tx);
 }
 
-fn main() {
+// 'checked': only the sum is tested at run time; the counts are proved.
+checked fn main() {
   let (tx, rx) = channel[T = int, n = 3](3);
   spawn squares(3, tx);
   var r = rx;
@@ -450,9 +447,9 @@ since every message has a length of its own: `channel[T = arr(int)]`,
 This is how tasks hand back results that are bigger than a number:
 
 ```tygin
-overflow off
-
-fn squares(from: int, n: nat, out: sender[arr(int)]) {
+// 'checked': the squares and the total below may overflow, so they are
+// tested at run time.
+checked fn squares(from: int, n: nat, out: sender[arr(int)]) {
   let a = arr_new(n, 0);
   var i = 0;
   while i < n invariant 0 <= i && i <= n decreases n - i {
@@ -463,7 +460,7 @@ fn squares(from: int, n: nat, out: sender[arr(int)]) {
   close(out);
 }
 
-fn main() {
+checked fn main() {
   let (tx, rx) = channel[T = arr(int)](2);
   spawn squares(0, 3, clone(tx));
   spawn squares(3, 3, tx);
@@ -507,8 +504,6 @@ A parallel sum where each worker reports which chunk it summed and the
 sum, over one counted channel:
 
 ```tygin
-overflow off
-
 type part(k) requires 0 <= k && k < 4 {
   k: int(k),
   sum: int,
@@ -519,7 +514,8 @@ impl part {
     part { k: k, sum: s }
 }
 
-fn worker(k: int, from: int, out: sender[part](1))
+// 'checked': the sum may overflow, so it is tested at run time.
+checked fn worker(k: int, from: int, out: sender[part](1))
   requires 0 <= k && k < 4
 {
   send(out, mk(k, from + from + 1));  // sums of two numbers, for brevity

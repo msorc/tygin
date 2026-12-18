@@ -28,7 +28,6 @@ A text behaves like an array of bytes:
 A slug maker, as used for blog URLs:
 
 ```tygin
-overflow off
 // A URL slug: letters and digits are kept (lowercased), and every run of
 // anything else becomes one '-'. "Hello, World 2024!" gives "hello-world-2024".
 fn is_alnum(b: int) -> bool =
@@ -57,7 +56,8 @@ fn slug(t: &text(n)) -> text {
   out
 }
 
-fn main() {
+// 'checked': y + 1 may overflow, so it is tested at run time.
+checked fn main() {
   let title = text_of("Hello, World 2024!");
   let s = slug(title);
   println(s);
@@ -170,10 +170,10 @@ gives the built-in enum `line`: `Eof` or `Line(t)` with an owned text.
 So the end of the input must be handled, and every line freed:
 
 ```tygin
-overflow off
 // Reads one temperature per line from stdin and prints a summary.
 // Lines that are not numbers are reported and skipped.
-fn main() {
+// 'checked': the counters may overflow, so they are tested at run time.
+checked fn main() {
   var count = 0;
   var sum = 0.0;
   var hi = 0.0;
@@ -378,7 +378,6 @@ A server handles each connection in its own *task*, started with
 full). The connection moves into the task, which closes it:
 
 ```tygin
-overflow off
 // An echo server: each connection gets its own task, which answers
 // every line it reads until the client closes its side.
 fn serve(c: conn) {
@@ -419,7 +418,8 @@ fn client(port: int, name: str, done: sender[int])
   close(done);
 }
 
-fn main() {
+// 'checked': the sum of two messages is tested at run time.
+checked fn main() {
   match listen_tcp("127.0.0.1", 0) {  // port 0: the system picks a free one
     ListenFailed(code) => println(f"cannot listen ({code})"),
     Listening(l) => {
@@ -654,9 +654,9 @@ fn main() {
 <details><summary>Solution</summary>
 
 ```tygin
-overflow off
 // Copies stdin into the file named by the first argument, numbering lines.
-fn main() {
+// 'checked': the counters may overflow, so they are tested at run time.
+checked fn main() {
   if arg_count() < 2 {
     println("usage: number FILE");
   } else {

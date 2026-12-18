@@ -28,8 +28,6 @@ step. `e?` does the `match` for you: when `e` is `Ok(v)` its value is
 once. On `option`, `Some(v)` gives `v` and `None` returns `None`.
 
 ```tygin
-overflow off
-
 enum parse_error { Empty, NotANumber, TooBig(value: int) }
 
 fn number(t: &text(n)) -> result[int, parse_error] {
@@ -43,7 +41,8 @@ fn number(t: &text(n)) -> result[int, parse_error] {
   }
 }
 
-fn sum(a: &text(i), b: &text(j)) -> result[int, parse_error] {
+// 'checked': x + y may overflow, so it is tested at run time.
+checked fn sum(a: &text(i), b: &text(j)) -> result[int, parse_error] {
   let x = number(a)?;  // on Err, sum returns it here
   let y = number(b)?;
   Ok(x + y)
@@ -102,8 +101,6 @@ A `?` in a branch, or on the right of `&&` or `||`, runs only when that
 code does, and a `?` in a `while`'s condition runs again for every test:
 
 ```tygin
-overflow off
-
 enum bad { Negative(at: int) }
 
 fn check(a: &arr(int, n), i: int) -> result[int, bad]
@@ -131,11 +128,11 @@ fn leading_small(a: &arr(int, n)) -> result[int, bad] {
 fn main() {
   let a = arr_new(3, 5);
   a[2] = -1;
-  println(at_or(a, 7, 1));     // Ok(1)
-  println(at_or(a, 2, 1));     // Err(Negative(2))
-  println(leading_small(a));   // Err(Negative(2))
+  println(at_or(a, 7, 1));    // Ok(1)
+  println(at_or(a, 2, 1));    // Err(Negative(2))
+  println(leading_small(a));  // Err(Negative(2))
   a[1] = 20;
-  println(leading_small(a));   // Ok(1)
+  println(leading_small(a));  // Ok(1)
   free(a);
 }
 ```
@@ -206,8 +203,6 @@ whose operand's error type is the parameter's, in a function whose
 error type is the result's, applies it on the way out:
 
 ```tygin
-overflow off
-
 enum perr { Empty, NotDigit(at: int) }
 
 enum app_error { Parse(e: perr), TooBig(n: int) }
@@ -226,7 +221,8 @@ fn digit(t: &text(n), i: int) -> result[int, perr] {
 fn small(x: int) -> result[int, app_error] =
   if x > 5 { Err(TooBig(x)) } else { Ok(x) }
 
-fn sum2(t: &text(n)) -> result[int, app_error] {
+// 'checked': a + b may overflow, so it is tested at run time.
+checked fn sum2(t: &text(n)) -> result[int, app_error] {
   let a = digit(t, 0)?;          // an Err(e) returns Err(from_perr(e))
   let b = small(digit(t, 1)?)?;  // small's errors pass as they are
   Ok(a + b)
@@ -287,14 +283,13 @@ In a loop body a `?` returns the `Err` (or `None`) from the whole
 function at once, leaving every loop it is in:
 
 ```tygin
-overflow off
-
 enum bad { TooBig(at: int) }
 
 fn check(x: int, at: int) -> result[int, bad] =
   if x > 100 { Err(TooBig(at)) } else { Ok(x) }
 
-fn total(a: &arr(int, n)) -> result[int, bad] {
+// 'checked': the sum may overflow, so it is tested at run time.
+checked fn total(a: &arr(int, n)) -> result[int, bad] {
   var s = 0;
   for i, x in a {
     s = s + check(x, i)?;

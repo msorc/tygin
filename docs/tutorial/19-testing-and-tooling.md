@@ -13,7 +13,6 @@ toolbox around the language.
 A test is a function marked `test`, written next to the code it tests:
 
 ```tygin
-overflow off
 import "std/order" as order
 
 // The smallest and the largest element.
@@ -30,7 +29,8 @@ fn range(a: &arr(int, n)) -> (lo: int, hi: int)
   (lo, hi)
 }
 
-fn mean(a: &arr(int, n)) -> float requires n > 0 {
+// 'checked': the sum may overflow, so it is tested at run time.
+checked fn mean(a: &arr(int, n)) -> float requires n > 0 {
   var s = 0;
   for x in a {
     s = s + x;

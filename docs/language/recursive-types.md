@@ -5,14 +5,14 @@ and the enum is **linear**: like an array, every value must be used up
 exactly once.
 
 ```tygin
-overflow off
-
 enum list(n: nat) {
   Nil where n == 0,
   Cons(head: int, tail: list(m)) where n == m + 1,
 }
 
-fn length(l: &list(n)) -> int(n) decreases n =
+// 'checked': the '+' may overflow, so it is tested at run time. The
+// result int(n) is still proved.
+checked fn length(l: &list(n)) -> int(n) decreases n =
   match l { Nil => 0, Cons(_, t) => 1 + length(t) }
 
 fn append(a: list(n), b: list(k)) -> list(n + k) decreases n =
@@ -57,8 +57,6 @@ Types may refer to each other in any order. A tree whose children are a
 list of trees is two enums, each naming the other:
 
 ```tygin
-overflow off
-
 enum tree(s: nat) {
   Node(v: int, kids: forest(k)) where s == k + 1,
 }
@@ -68,18 +66,19 @@ enum forest(s: nat) {
   Cons(t: tree(a), rest: forest(b)) where s == a + b && a > 0,
 }
 
-fn size(t: &tree(s)) -> int(s) decreases 2 * s =
+// 'checked' fns: the sums may overflow, so they are tested at run time.
+checked fn size(t: &tree(s)) -> int(s) decreases 2 * s =
   match t { Node(_, kids) => 1 + count(kids) }
 
-fn count(f: &forest(s)) -> int(s) decreases 2 * s + 1 =
+checked fn count(f: &forest(s)) -> int(s) decreases 2 * s + 1 =
   match f { Nil => 0, Cons(t, rest) => size(t) + count(rest) }
 
-fn sum(t: tree(s)) -> int =
+checked fn sum(t: tree(s)) -> int =
   match t {
     Node(v, kids) => v + sums(kids),
   }
 
-fn sums(f: forest(s)) -> int =
+checked fn sums(f: forest(s)) -> int =
   match f { Nil => 0, Cons(t, rest) => sum(t) + sums(rest) }
 
 fn main() {
@@ -110,8 +109,6 @@ A payload may hold an array or a record, which the node then owns. A
 list of customer records:
 
 ```tygin
-overflow off
-
 type customer(s) requires 0 <= s && s <= 100 {
   id: int,
   score: int(s),
@@ -131,6 +128,7 @@ enum roster(n: nat) {
 // Each customer's invariant is known when it is read, so the total is
 // at most 100 per customer.
 fn exposure(r: &roster(n)) -> (e: int)
+  requires n <= 1000
   ensures 0 <= e && e <= 100 * n
   decreases n
 = match r { Done => 0, Next(c, rest) => c.score + exposure(rest) }
@@ -184,15 +182,13 @@ tail call, see [Deep recursion](#deep-recursion-and-the-stack)). A
 `while` loop takes none:
 
 ```tygin
-overflow off
-
 enum list(n: nat) {
   Nil where n == 0,
   Cons(head: int, tail: list(m)) where n == m + 1,
 }
 
 // A borrowed walk: 'p' steps through a list the caller still owns.
-fn length(l: &list(n)) -> int(n) {
+checked fn length(l: &list(n)) -> int(n) {
   var p = l;
   var k = 0;
   while p != Nil invariant k + p.n == n decreases p.n {
@@ -285,7 +281,8 @@ Two things keep deep recursion from crashing:
   turns a call in tail position into a jump, and also an accumulation
   like `1 + length(t)` or `h + sum(t)`. Matching an owned node frees it
   before the arm runs, so `rev_onto(t, Cons(h, acc))` is a tail call too.
-  These run in constant stack.
+  These run in constant stack. (Not an accumulation in a `checked fn` whose
+  overflow is tested at run time: the test comes after the call.)
 - **main has a 1 GiB stack.** Calls that are not tail calls, such as
   `Cons(h, append(t, b))` (the node is built after the call returns) or
   `Cons(lo, range(lo + 1, n - 1))`, take a frame per element: about 32
@@ -304,14 +301,12 @@ field.
 ## Generic recursive enums
 
 ```tygin
-overflow off
-
 enum stack[T: type](n: nat) {
   Empty where n == 0,
   Push(top: T, rest: stack[T](m)) where n == m + 1,
 }
 
-fn depth[T: type](s: &stack[T](n)) -> int(n) decreases n =
+checked fn depth[T: type](s: &stack[T](n)) -> int(n) decreases n =
   match s { Empty => 0, Push(_, r) => 1 + depth(r) }
 
 fn main() {

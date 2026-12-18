@@ -318,14 +318,13 @@ The rules:
   definition:
 
 ```tygin
-overflow off
-
 spec fn fib(n: int) -> int
 axiom fib0() ensures fib(0) == 0
 axiom fib1() ensures fib(1) == 1
 axiom fibn(n: int) requires n >= 2 ensures fib(n) == fib(n - 1) + fib(n - 2)
 
-fn fib_iter(n: nat) -> (r: int) ensures r == fib(n) {
+// checked: fib(n) outgrows int64 for large n, so `a + b` is tested at run time.
+checked fn fib_iter(n: nat) -> (r: int) ensures r == fib(n) {
   fib0();
   fib1();
   if n == 0 {
@@ -361,7 +360,6 @@ A spec fn, an axiom or a lemma may have type parameters, so a fact about
 "an array of anything" is written once:
 
 ```tygin
-overflow off
 extern struct cell {
   x: int,
   y: float,

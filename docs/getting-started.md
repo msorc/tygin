@@ -116,9 +116,8 @@ All of these, with every keyword and built-in, are listed in the
 ## Your first program
 
 ```tygin
-overflow off
-
-fn fact(n: nat) -> (r: int)
+// 'checked': the product may overflow, so it is tested at run time.
+checked fn fact(n: nat) -> (r: int)
   ensures r >= 1
   decreases n
 {
@@ -132,7 +131,9 @@ fn main() {
 ```
 
 `tygin run hello.tgn` proves that `fact` terminates and returns at
-least 1, then compiles and runs it.
+least 1, then compiles and runs it. `fact` is `checked` because 21! no
+longer fits in an int: the multiplication is tested at run time, and an
+overflow stops the program instead of giving a wrong number.
 
 ## Tests
 

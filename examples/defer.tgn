@@ -1,6 +1,3 @@
-overflow off
-// (kept off: the numbers read from the file are unbounded ints; the example is about cleanup)
-
 // Cleanup with 'defer' and 'errdefer'. 'defer e;' runs e whenever its
 // block is left: at its end, at a 'break' or 'continue' out of it, and
 // when a '?' returns early. 'errdefer e;' runs e only when a '?'
@@ -11,9 +8,12 @@ import "std/vec"
 
 enum load_error { Missing, NotANumber(line: int) }
 
+// 'checked': the line count and the sum of numbers read from a file may
+// overflow, so they are tested at run time.
+
 // The numbers of a file, one per line. On an error the vector built so
 // far is freed (errdefer); on success it is handed to the caller.
-fn load(path: &text) -> result[vec[int], load_error] {
+checked fn load(path: &text) -> result[vec[int], load_error] {
   match open_read(path) {
     OpenFailed(_) => Err(Missing),
     Opened(f) => {
@@ -49,7 +49,7 @@ fn number(t: &text(n), line: int) -> result[int, load_error] {
   }
 }
 
-fn total(path: &text) -> result[int, load_error] {
+checked fn total(path: &text) -> result[int, load_error] {
   let nums = load(path)?;
   defer free(nums);
   var s = 0;

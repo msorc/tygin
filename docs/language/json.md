@@ -98,11 +98,11 @@ borrowed value: `match` on a borrowed `json` binds the parts as borrowed
 too.
 
 ```tygin
-overflow off
 import "std/json"
 
 // The sum of the ints of an array, reading the elements in place.
-fn total(l: &jlist(n)) -> int decreases n =
+// 'checked': the sum may overflow, so it is tested at run time.
+checked fn total(l: &jlist(n)) -> int decreases n =
   match l {
     JNil => 0,
     JCons(h, rest) => {

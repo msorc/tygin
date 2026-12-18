@@ -6,8 +6,8 @@
 // The library's Hash trait, qualified: h.Hash, h.hash. Its impls for
 // int and bool come with it.
 import "std/hash" as h
-overflow off
-// (kept off: trait methods over unbounded ints; the example is about traits)
+// 'checked' fns: sums and products of unbounded ints may overflow, so they
+// are tested at run time.
 
 // Something with an area that is never negative.
 trait Shape {
@@ -34,7 +34,7 @@ impl rect {
 // An impl may promise more than the trait (here: the exact area); a
 // caller that knows the type gets the stronger fact.
 impl Shape for rect {
-  fn area(r: &rect(w, h)) -> int ensures result == w * h = r.w * r.h
+  checked fn area(r: &rect(w, h)) -> int ensures result == w * h = r.w * r.h
   fn sides(r: &Self) -> int = 4
 }
 
@@ -46,7 +46,7 @@ impl Shape for Tile {
 }
 
 impl Code for int {
-  fn code(x: int) -> int = x * 2 + 1
+  checked fn code(x: int) -> int = x * 2 + 1
 }
 
 impl Code for Tile {
@@ -55,7 +55,7 @@ impl Code for Tile {
 
 // An impl of an imported trait keeps the method's short name.
 impl h.Hash for Tile {
-  fn hash(t: &Tile) -> int = code(t) * 31
+  checked fn hash(t: &Tile) -> int = code(t) * 31
 }
 
 impl Code for option[int] {
@@ -63,7 +63,7 @@ impl Code for option[int] {
 }
 
 // The trait's 'ensures' is all a bounded function knows, and enough.
-fn total_area[T: Shape](a: &T, b: &T) -> int ensures result >= 0 =
+checked fn total_area[T: Shape](a: &T, b: &T) -> int ensures result >= 0 =
   area(a) + area(b)
 
 // Bounds combine: Code from a trait, Eq and Show built in. None of them
@@ -79,7 +79,7 @@ fn same_code[T: Code + Eq + Show](a: &T, b: &T) -> bool {
   same
 }
 
-fn main() {
+checked fn main() {
   let r = rect_new(3, 4);
   let a = area(r);
   assert a == 12;  // from rect's own 'ensures'

@@ -158,8 +158,6 @@ lo + 1, ..., hi - 1`. The checker writes the bounds invariant and the
 measure itself, and steps `i`, so the loop cannot forget to.
 
 ```tygin
-overflow off
-
 fn zero(a: &arr(int, n))
   ensures forall k :: 0 <= k && k < n ==> a[k] == 0
 {
@@ -169,7 +167,8 @@ fn zero(a: &arr(int, n))
   // here the invariant holds at i == n: the whole array is zero
 }
 
-fn sum(a: &arr(int, n)) -> int {
+// 'checked': the sum may overflow, so it is tested at run time.
+checked fn sum(a: &arr(int, n)) -> int {
   var s = 0;
   for i in 0..n {
     s = s + a[i];
@@ -367,14 +366,12 @@ fields and a variant with exactly two, the element and the rest of the
 list (of the enum's own type, in either order).
 
 ```tygin
-overflow off
-
 enum list(n: nat) {
   Nil where n == 0,
   Cons(head: int, tail: list(m)) where n == m + 1,
 }
 
-fn length(l: &list(n)) -> int(n) {
+fn length(l: &list(n)) -> int(n) requires n <= 1000000 {
   var c = 0;
   for i, x in l invariant c == i {
     c = c + 1;
@@ -382,7 +379,8 @@ fn length(l: &list(n)) -> int(n) {
   c
 }
 
-fn main() {
+// 'checked': the sum may overflow, so it is tested at run time.
+checked fn main() {
   let l = Cons(3, Cons(4, Nil));
   var s = 0;
   for x in l {

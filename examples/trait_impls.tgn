@@ -9,8 +9,8 @@
 // resolved at compile time, one instance per type.
 import "std/hashmap"
 import "std/hash"
-overflow off
-// (kept off: trait methods over unbounded ints; the example is about impls)
+// 'checked' fns: sums and products of unbounded ints may overflow, so they
+// are tested at run time.
 
 trait Measure {
   fn weight(x: &Self) -> int ensures result >= 0
@@ -47,13 +47,14 @@ impl Measure for Fruit {
 
 // Overrides the default with a cheaper body of the same contract.
 impl Measure for int {
-  fn weight(x: int) -> int ensures result >= 0 = if x < 0 { 0 - x } else { x }
+  checked fn weight(x: int) -> int ensures result >= 0 =
+    if x < 0 { 0 - x } else { x }
   fn heavier(x: int, limit: int) -> bool ensures limit < 0 ==> result =
     limit < weight(x)
 }
 
 impl Measure for crate {
-  fn weight(c: &crate(n)) -> int ensures result >= 0 = c.items * 5
+  checked fn weight(c: &crate(n)) -> int ensures result >= 0 = c.items * 5
 }
 
 impl Sized2 for crate {
@@ -61,7 +62,7 @@ impl Sized2 for crate {
 }
 
 // T: Sized2 gives weight (from Measure) as well as count and mean.
-fn report[T: Sized2](x: &T) -> int ensures result >= 0 =
+checked fn report[T: Sized2](x: &T) -> int ensures result >= 0 =
   weight(x) + count(x) + mean(x)
 
 // A generic impl: a stack of any measurable things is measurable.
@@ -71,12 +72,12 @@ enum stack[T: type](n: nat) {
 }
 
 impl[T: Measure + Copy] Measure for stack[T] {
-  fn weight(s: &stack[T](n)) -> int ensures result >= 0 decreases n =
+  checked fn weight(s: &stack[T](n)) -> int ensures result >= 0 decreases n =
     match s { Bottom => 0, Push(t, r) => weight(t) + weight(r) }
 }
 
 impl[T: Measure + Copy] Sized2 for stack[T] {
-  fn count(s: &stack[T](n)) -> int ensures result == n decreases n =
+  checked fn count(s: &stack[T](n)) -> int ensures result == n decreases n =
     match s { Bottom => 0, Push(_, r) => 1 + count(r) }
 }
 

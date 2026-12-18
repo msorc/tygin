@@ -72,9 +72,9 @@ receiver.
 Summing an array in two halves:
 
 ```tygin
-overflow off
 // Sums the two halves of an array in two tasks.
-fn sum(a: &arr(int, n)) -> int {
+// 'checked': the sums may overflow, so they are tested at run time.
+checked fn sum(a: &arr(int, n)) -> int {
   var s = 0;
   for x in a {
     s = s + x;
@@ -89,7 +89,7 @@ fn worker(part: arr(int, n), out: sender[int]) {
   close(out);
 }
 
-fn main() {
+checked fn main() {
   let n = 1000000;
   let a = arr_new(n, 0);
   for i in 0..n {
@@ -150,9 +150,9 @@ Four workers each summarize a chunk of a batch of orders and report one
 record:
 
 ```tygin
-overflow off
 // A pool of 4 workers over a batch of order amounts. Each worker gets a
 // chunk, and reports exactly one record over a counted channel.
+// 'checked': the sums are tested at run time; everything else is proved.
 type report(k) requires 0 <= k && k < 4 {
   worker: int(k),
   orders: int,
@@ -166,7 +166,7 @@ impl report {
   = report { worker: k, orders: orders, total: total, largest: largest }
 }
 
-fn work(k: int, chunk: arr(int, n), out: sender[report](1))
+checked fn work(k: int, chunk: arr(int, n), out: sender[report](1))
   requires 0 <= k && k < 4
 {
   var total = 0;
@@ -182,7 +182,7 @@ fn work(k: int, chunk: arr(int, n), out: sender[report](1))
   close(out);  // proved: this sender owed one message and sent it
 }
 
-fn main() {
+checked fn main() {
   let n = 10000;
   let amounts = arr_new(n, 0);
   for i in 0..n {
@@ -261,7 +261,6 @@ A monitor that reports readings, notices silence, and stops when the
 sensor is done:
 
 ```tygin
-overflow off
 // A sensor task sends readings at its own pace, then stops. The monitor
 // waits for whichever comes first: a reading, a timeout, or the end.
 fn sensor(out: sender[int]) {
@@ -272,7 +271,8 @@ fn sensor(out: sender[int]) {
   close(out);
 }
 
-fn monitor(inp: receiver[int]) -> int {
+// 'checked': the counter may overflow, so it is tested at run time.
+checked fn monitor(inp: receiver[int]) -> int {
   var readings = 0;
   var going = true;
   while going {
@@ -535,8 +535,8 @@ A counted receiver is passed by value, like a counted sender; each loop
 states the counts it changes.
 
 ```tygin
-overflow off
 // A two-stage pipeline over counted channels: 1..k, squared, summed.
+// 'checked': x * x and the sum are tested at run time; the rest is proved.
 fn numbers(k: nat, out: sender[int](k)) {
   for i in 0..k invariant len(out) == k - i {
     send(out, i + 1);
@@ -544,7 +544,7 @@ fn numbers(k: nat, out: sender[int](k)) {
   close(out);
 }
 
-fn squares(k: nat, inp: receiver[int](k), out: sender[int](k)) {
+checked fn squares(k: nat, inp: receiver[int](k), out: sender[int](k)) {
   for i in 0..k invariant len(inp) == k - i && len(out) == k - i {
     let x = recv(inp);
     send(out, x * x);
@@ -553,7 +553,7 @@ fn squares(k: nat, inp: receiver[int](k), out: sender[int](k)) {
   close(out);
 }
 
-fn main() {
+checked fn main() {
   let k = 10;
   let (atx, arx) = channel[T = int, n = k](4);
   let (btx, brx) = channel[T = int, n = k](4);
@@ -577,15 +577,15 @@ the task then closes its sender and ends. Nothing leaks and nobody
 waits forever.
 
 ```tygin
-overflow off
 // Two strategies race; the first answer wins and the other is dropped.
-fn slow(x: int, out: sender[int]) {
+// 'checked': the arithmetic may overflow, so it is tested at run time.
+checked fn slow(x: int, out: sender[int]) {
   sleep_ms(200);
   send(out, x * 2);  // the receiver is gone by now: the message is dropped
   close(out);
 }
 
-fn fast(x: int, out: sender[int]) {
+checked fn fast(x: int, out: sender[int]) {
   send(out, x + x);
   close(out);
 }
@@ -604,7 +604,6 @@ fn main() {
 <details><summary>Solution</summary>
 
 ```tygin
-overflow off
 // The monitor gives up after 3 timeouts in a row.
 fn sensor(out: sender[int]) {
   send(out, 21);
@@ -613,7 +612,8 @@ fn sensor(out: sender[int]) {
   close(out);
 }
 
-fn monitor(inp: receiver[int]) -> int {
+// 'checked': the counter may overflow, so it is tested at run time.
+checked fn monitor(inp: receiver[int]) -> int {
   var readings = 0;
   var quiet = 0;
   while quiet < 3 {

@@ -135,14 +135,14 @@ the list of chapter 8 with `T` for `int`, and `pair` is a record with two
 parameters:
 
 ```tygin
-overflow off
 // An undo history: a stack of any type, with its depth as an index.
 enum stack[T: type](n: nat) {
   Empty where n == 0,
   Push(top: T, rest: stack[T](m)) where n == m + 1,
 }
 
-fn depth[T: type](s: &stack[T](n)) -> int(n) decreases n =
+// 'checked': the sum may overflow, so it is tested at run time.
+checked fn depth[T: type](s: &stack[T](n)) -> int(n) decreases n =
   match s { Empty => 0, Push(_, r) => 1 + depth(r) }
 
 // Takes the top off: (the top, the rest).
@@ -227,7 +227,6 @@ things that have a price, an area, a hash. A **trait** names one, as a
 list of method signatures *with contracts*:
 
 ```tygin
-overflow off
 // Anything with a price in cents.
 trait Priced {
   fn price(x: &Self) -> int ensures result >= 0
@@ -256,7 +255,8 @@ impl Priced for Shipping {
 }
 
 // Knows only the trait's contract, and that is enough for its own.
-fn sum_of[T: Priced](a: &T, b: &T) -> int ensures result >= 0 =
+// 'checked': the sum may overflow, so it is tested at run time.
+checked fn sum_of[T: Priced](a: &T, b: &T) -> int ensures result >= 0 =
   price(a) + price(b)
 
 fn cheapest[T: Priced](a: &arr(T, n)) -> int

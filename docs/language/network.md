@@ -68,8 +68,6 @@ worker runs other tasks meanwhile, so one server handles many
 connections on a few threads.
 
 ```tygin
-overflow off
-
 fn serve(c: conn) {
   var going = true;
   while going {
@@ -86,7 +84,10 @@ fn serve(c: conn) {
   close_conn(c);
 }
 
-fn client(port: int, done: sender[int]) requires 1 <= port && port <= 65535 {
+// 'checked': -code may overflow, so it is tested at run time.
+checked fn client(port: int, done: sender[int])
+  requires 1 <= port && port <= 65535
+{
   match connect_tcp("127.0.0.1", port) {
     ConnectFailed(code) => send(done, -code),
     Connected(c) => {

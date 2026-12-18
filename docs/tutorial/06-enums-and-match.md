@@ -164,7 +164,6 @@ into a type: the result of a check says, in its type, which rule it
 checked.
 
 ```tygin
-overflow off
 // Validating a quantity typed by a customer: the result carries the rule.
 enum checked(ok: bool, n) {
   TooFew where !ok,
@@ -177,11 +176,13 @@ fn check_qty(x: int) -> checked(1 <= x && x <= 99, x) =
 
 // Line price for a quantity the caller has already validated.
 fn line_price(unit_cents: nat, x: int) -> (p: int)
-  requires 1 <= x && x <= 99
+  requires 1 <= x && x <= 99 && unit_cents <= 1000000
   ensures p >= unit_cents
 = match check_qty(x) { Fine(q) => q * unit_cents }  // no other arm needed
 
-fn order(unit_cents: nat, x: int) -> int =
+// A 'checked fn': m can be any int, so the product is tested for overflow
+// at run time.
+checked fn order(unit_cents: nat, x: int) -> int =
   match check_qty(x) {
     TooFew => 0,
     TooMany(m) => m * unit_cents,
@@ -300,10 +301,11 @@ error: this 'match' does not cover 'Urgent'
 2. Write `fn deescalate(p: Priority) -> Priority(q) requires p != Low
    ensures q + 1 == p` with a `match` that has no `Low` arm.
 3. Write an enum `discount(ok: bool) { NoDiscount where !ok,
-   Percent(p: int) where ok }` and `fn member_discount(years: int) ->
+   Percent(p: u8) where ok }` and `fn member_discount(years: int) ->
    discount(years >= 2)` giving 5% from two years of membership and 10%
    from five. Then write `fn loyal_price(price: nat, years: int) -> int
-   requires years >= 2` that needs no `NoDiscount` arm.
+   requires years >= 2 && price <= 1000000` that needs no
+   `NoDiscount` arm.
 
 <details><summary>Solution</summary>
 
@@ -316,8 +318,6 @@ error: this 'match' does not cover 'Urgent'
 2. and 3.:
 
 ```tygin
-overflow off
-
 enum Priority { Low, Normal, High, Urgent }
 
 fn deescalate(p: Priority) -> Priority(q)
@@ -327,7 +327,7 @@ fn deescalate(p: Priority) -> Priority(q)
 
 enum discount(ok: bool) {
   NoDiscount where !ok,
-  Percent(p: int) where ok,
+  Percent(p: u8) where ok,
 }
 
 fn member_discount(years: int) -> discount(years >= 2) =
@@ -339,8 +339,9 @@ fn member_discount(years: int) -> discount(years >= 2) =
     NoDiscount
   }
 
-fn loyal_price(price: nat, years: int) -> int requires years >= 2 =
-  match member_discount(years) { Percent(p) => price - price * p / 100 }
+fn loyal_price(price: nat, years: int) -> int
+  requires years >= 2 && price <= 1000000
+= match member_discount(years) { Percent(p) => price - price * p / 100 }
 
 fn main() {
   println(deescalate(Urgent));

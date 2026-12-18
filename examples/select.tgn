@@ -1,13 +1,13 @@
-overflow off
-// (kept off: received values are unbounded ints)
-
 // 'select' waits on several channel operations at once, timers put a
 // task to sleep without holding up its worker, and arrays travel over
 // channels by moving: the sender gives the array up, the receiver owns it.
 
+// 'checked' fns: sums and products of unbounded ints may overflow, so they
+// are tested at run time.
+
 // A worker builds its part of the result in an array of its own and
 // sends the whole array back: the array is moved, not copied.
-fn squares_of(from: int, n: nat, out: sender[arr(int)]) {
+checked fn squares_of(from: int, n: nat, out: sender[arr(int)]) {
   let a = arr_new(n, 0);
   for i in 0..n {
     a[i] = (from + i) * (from + i);
@@ -16,7 +16,7 @@ fn squares_of(from: int, n: nat, out: sender[arr(int)]) {
   close(out);
 }
 
-fn sum(a: &arr(int, n)) -> int {
+checked fn sum(a: &arr(int, n)) -> int {
   var s = 0;
   for i in 0..n {
     s = s + a[i];
@@ -25,7 +25,7 @@ fn sum(a: &arr(int, n)) -> int {
 }
 
 // Sends 1..count on 'out', then says so on 'done'.
-fn producer(base: int, count: nat, out: sender[int], done: sender[bool]) {
+checked fn producer(base: int, count: nat, out: sender[int], done: sender[bool]) {
   var k = 1;
   while k <= count invariant 1 <= k && k <= count + 1 decreases count + 1 - k {
     send(out, base * k);
@@ -37,7 +37,7 @@ fn producer(base: int, count: nat, out: sender[int], done: sender[bool]) {
 }
 
 // Waits for the go signal, takes its time, then answers.
-fn slow_reply(go: receiver[int], out: sender[int]) {
+checked fn slow_reply(go: receiver[int], out: sender[int]) {
   let x = recv(go);
   sleep_ms(5);
   send(out, x * 2);
@@ -48,7 +48,7 @@ fn slow_reply(go: receiver[int], out: sender[int]) {
 // Takes jobs until every sender of 'jobs' is closed and no job is
 // left; reports how many it did. 'closed(jobs)' is never ready while a
 // job is still buffered, so none is lost.
-fn counter(jobs: receiver[int], report: sender[int]) {
+checked fn counter(jobs: receiver[int], report: sender[int]) {
   var n = 0;
   var going = true;
   while going {
@@ -67,7 +67,7 @@ fn counter(jobs: receiver[int], report: sender[int]) {
 }
 
 // Sends 1, 2, 3, ... until the receiver is closed.
-fn naturals(out: sender[int]) {
+checked fn naturals(out: sender[int]) {
   var k = 1;
   var going = true;
   while going {
@@ -83,12 +83,12 @@ fn naturals(out: sender[int]) {
   close(out);
 }
 
-fn answer(x: int, out: sender[int]) {
+checked fn answer(x: int, out: sender[int]) {
   send(out, x * x);  // dropped if the receiver is already closed
   close(out);
 }
 
-fn main() {
+checked fn main() {
   // 1. Workers return their results in arrays.
   let (tx, rx) = channel[T = arr(int)](4);
   var w = 0;

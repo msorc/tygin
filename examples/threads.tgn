@@ -1,6 +1,3 @@
-overflow off
-// (kept off: received values are unbounded ints)
-
 // Green threads: 'spawn f(args)' runs a call as a task on a pool of
 // worker threads (one per core), and tasks talk over channels.
 //
@@ -8,8 +5,11 @@ overflow off
 // so every array it gets is *moved* into the task and owned by it alone.
 // Channel endpoints are linear too, and must be closed.
 
+// 'checked' fns: sums and products of unbounded ints may overflow, so they
+// are tested at run time.
+
 // Sums an array this task owns, reports on 'out', and frees everything.
-fn sum_worker(a: arr(int, n), out: sender[int]) {
+checked fn sum_worker(a: arr(int, n), out: sender[int]) {
   var s = 0;
   for i in 0..n {
     s = s + a[i];
@@ -20,7 +20,7 @@ fn sum_worker(a: arr(int, n), out: sender[int]) {
 }
 
 // Fills a fresh array with k*k for k in [from, from + n).
-fn squares(from: int, n: nat) -> arr(int, n) {
+checked fn squares(from: int, n: nat) -> arr(int, n) {
   let a = arr_new(n, 0);
   for i in 0..n {
     a[i] = (from + i) * (from + i);
@@ -29,7 +29,7 @@ fn squares(from: int, n: nat) -> arr(int, n) {
 }
 
 // A pipeline stage: doubles every number it receives.
-fn doubler(input: receiver[int], output: sender[int], count: nat) {
+checked fn doubler(input: receiver[int], output: sender[int], count: nat) {
   for k in 0..count {
     let x = recv(input);
     send(output, 2 * x);
@@ -59,7 +59,7 @@ fn ponger(input: receiver[Msg], output: sender[Msg]) {
   close(output);
 }
 
-fn main() {
+checked fn main() {
   // 1. Fan out: 8 tasks each sum their own chunk of squares.
   let (tx, rx) = channel[T = int](8);
   var c = 0;

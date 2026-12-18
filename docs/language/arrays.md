@@ -132,13 +132,11 @@ slice is `a[i + k]` for every `0 <= k < j - i`. So facts about `a`
 carry over, which is what a task needs when it gets its own chunk:
 
 ```tygin
-overflow off
-
 spec fn digits(a: arr(int), n: int) -> bool =
   forall k :: 0 <= k && k < n ==> 0 <= a[k] && a[k] <= 9
 
 fn work(a: arr(int, n), out: sender[int])
-  requires digits(a, n)
+  requires n <= 1000 && digits(a, n)
 {
   var i = 0;
   var s = 0;
@@ -154,7 +152,9 @@ fn work(a: arr(int, n), out: sender[int])
   close(out);
 }
 
-fn main() {
+// 'checked': the sum of two received ints may overflow, so it is tested
+// at run time.
+checked fn main() {
   let a = arr_new(10, 7);
   let (tx, rx) = channel[T = int](2);
   spawn work(slice(a, 0, 5), clone(tx));  // digits(...) proved for each chunk

@@ -222,7 +222,6 @@ and writes it, `old(a)` is the contents **on entry**, so an `ensures`
 can relate the new contents to the old:
 
 ```tygin
-overflow off
 // First day whose sales reach the target, or -1.
 fn first_hit(sales: &arr(int, n), target: int) -> (d: int)
   ensures d == -1 || (0 <= d && d < n && sales[d] >= target)
@@ -249,7 +248,8 @@ fn cap(sales: &arr(int, n), limit: int)
 }
 
 // Adds a bonus to every day; old(sales) is the contents on entry.
-fn add_bonus(sales: &arr(int, n), bonus: int)
+// 'checked': x + bonus may overflow, so it is tested at run time.
+checked fn add_bonus(sales: &arr(int, n), bonus: int)
   ensures forall k :: 0 <= k && k < n ==> sales[k] == old(sales)[k] + bonus
 {
   for i, x in sales

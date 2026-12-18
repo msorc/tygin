@@ -1,6 +1,3 @@
-overflow off
-// (kept off: collection values and counts are unbounded ints; the example is the library API)
-
 // The collection libraries: vec (growable vector), map (ordered map),
 // set (ordered set), deque (double-ended queue) and hashmap (hash map),
 // in std/. Each is a linear record: functions take it and give it
@@ -20,7 +17,9 @@ impl Hash for Fruit {
 }
 
 // How often each value occurs in a, counted in a hash map.
-fn tally(a: &arr(int, n)) -> hashmap[int, int] {
+// 'checked' fns: sums and products of unbounded ints may overflow, so they
+// are tested at run time.
+checked fn tally(a: &arr(int, n)) -> hashmap[int, int] {
   var h = hashmap_new(0, 0);
   for i in 0..n invariant h.n <= i {
     let k = hashmap_get_or(h, a[i], 0);
@@ -49,7 +48,7 @@ fn primes(n: nat) -> vec[int] {
 }
 
 // The contents of a vec[int] are tracked through vec_push, vec_get and vec_set.
-fn squares(n: nat) -> vec[int] {
+fn squares(n: nat) -> vec[int] requires n <= 1000000 {
   var v = vec_new(0);
   for i in 0..n
     invariant v.n == i && (forall k :: 0 <= k && k < i ==> v.data[k] == k * k)
@@ -67,7 +66,7 @@ fn squares(n: nat) -> vec[int] {
 // is missing. vec_try_pop and map_get give the built-in option, so '?'
 // passes a None on (rest is freed first: no owned value may be alive at
 // a '?').
-fn last_times(n: nat, counts: &map[Fruit, int](p), f: Fruit) -> option[int] {
+checked fn last_times(n: nat, counts: &map[Fruit, int](p), f: Fruit) -> option[int] {
   let (last, rest) = vec_try_pop(primes(n));
   free(rest);
   let x = last?;
@@ -83,7 +82,7 @@ fn print_vec(v: &vec[int](n, c)) {
   println();
 }
 
-fn main() {
+checked fn main() {
   let ps = primes(30);
   print_vec(ps);                       // 2 3 5 7 11 13 17 19 23 29
   let (last, rest) = vec_try_pop(ps);  // None if empty

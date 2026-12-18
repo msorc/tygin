@@ -132,9 +132,8 @@ is `>= 0` on entry and strictly smaller for the call. Since a
 non-negative int cannot shrink forever, the recursion ends.
 
 ```tygin
-overflow off
 // Number of decimal digits.
-fn digits(n: nat) -> (d: int) ensures d >= 1 decreases n {
+fn digits(n: nat) -> (d: int) ensures d >= 1 && d <= n + 1 decreases n {
   if n < 10 { 1 } else { 1 + digits(n / 10) }
 }
 
@@ -143,9 +142,10 @@ fn gcd(a: nat, b: nat) -> int decreases b {
   if b == 0 { a } else { gcd(b, a % b) }
 }
 
-// Exponential backoff, fixed: the delay starts at 1 or more.
+// Exponential backoff, fixed: the delay starts at 1 or more. The bound on
+// 'limit' keeps '2 * delay' from overflowing.
 fn backoff(delay: nat, limit: nat) -> int
-  requires delay >= 1
+  requires delay >= 1 && limit <= 1000000000
   decreases limit - delay
 {
   if delay >= limit { delay } else { backoff(2 * delay, limit) }
@@ -180,9 +180,10 @@ first component that changes must shrink (and be `>= 0`), and later
 ones may then do anything.
 
 ```tygin
-overflow off
 // Counts the minute ticks of a timer set to h hours and m minutes.
-fn ticks(h: nat, m: nat) -> int decreases h, m {
+// 'checked': h has no bound, so each '1 +' is tested for overflow at run
+// time. Termination is still proved.
+checked fn ticks(h: nat, m: nat) -> int decreases h, m {
   if m > 0 {
     1 + ticks(h, m - 1)
   } else if h > 0 {
@@ -337,8 +338,12 @@ Two kinds of obligation come from arithmetic:
   ```
 
   Bounding the inputs (`requires 0 <= price && price <= 1_000_000_000`
-  and the same for `qty`) fixes it. A file that starts with `overflow
-  off` skips these proofs (`overflow warn` makes them warnings).
+  and the same for `qty`) fixes it. Where there is no natural bound, a
+  `checked fn`, like `ticks` above, tests the result at run time and
+  stops the program if it does not fit ([Gradual
+  verification](../language/gradual.md#overflow)). A file that starts
+  with `overflow off` skips these proofs (`overflow warn` makes them
+  warnings).
   [Chapter 16](16-numbers.md) covers overflow checking and fixed-width
   integers in depth.
 
@@ -404,8 +409,6 @@ fn main() {
 3. and 4.:
 
 ```tygin
-overflow off
-
 lemma sq_mono(a: nat, b: nat)
   requires a <= b
   ensures a * a <= b * b
@@ -414,7 +417,8 @@ lemma sq_mono(a: nat, b: nat)
   assert a * b <= b * b;
 }
 
-fn sessions(d: nat, s: nat, per_day: nat) -> int decreases d, s {
+// 'checked': the count has no bound, so '1 +' is tested at run time.
+checked fn sessions(d: nat, s: nat, per_day: nat) -> int decreases d, s {
   if s > 0 {
     1 + sessions(d, s - 1, per_day)
   } else if d > 0 {

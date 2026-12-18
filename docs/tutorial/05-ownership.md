@@ -34,12 +34,12 @@ Here is a pipeline over sensor readings. Each stage says in its
 signature whether it takes the buffer, gives one back, or only looks:
 
 ```tygin
-overflow off
 // Sensor readings flow through a pipeline; each stage owns the buffer
 // while it works on it.
 
 // Makes a new array and gives it to the caller.
-fn read_batch(n: nat, base: int) -> arr(int, n) {
+// 'checked': the sum may overflow, so it is tested at run time.
+checked fn read_batch(n: nat, base: int) -> arr(int, n) {
   let a = arr_new(n, 0);
   for i in 0..n {
     a[i] = base + 3 * i;
@@ -48,7 +48,7 @@ fn read_batch(n: nat, base: int) -> arr(int, n) {
 }
 
 // Takes the array and gives it back changed: a move in, a move out.
-fn calibrate(a: arr(int, n), offset: int) -> arr(int, n) {
+checked fn calibrate(a: arr(int, n), offset: int) -> arr(int, n) {
   for i in 0..n {
     a[i] = a[i] - offset;
   }
@@ -56,7 +56,7 @@ fn calibrate(a: arr(int, n), offset: int) -> arr(int, n) {
 }
 
 // Uses up both arrays and returns a new one.
-fn concat_arrays(a: arr(int, n), b: arr(int, m)) -> arr(int, n + m) {
+checked fn concat_arrays(a: arr(int, n), b: arr(int, m)) -> arr(int, n + m) {
   let r = arr_new(n + m, 0);
   for i in 0..n {
     r[i] = a[i];

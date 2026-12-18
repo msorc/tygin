@@ -7,8 +7,6 @@ bounded by the trait can call the methods on its type parameter, and a
 an impl, dispatching its methods at run time.
 
 ```tygin
-overflow off
-
 trait Shape {
   fn area(s: &Self) -> int ensures result >= 0
   fn sides(s: &Self) -> int
@@ -26,7 +24,8 @@ impl rect {
 }
 
 impl Shape for rect {
-  fn area(r: &rect(w, h)) -> int ensures result == w * h = r.w * r.h
+  // 'checked': the product may overflow, so it is tested at run time.
+  checked fn area(r: &rect(w, h)) -> int ensures result == w * h = r.w * r.h
   fn sides(r: &Self) -> int = 4
 }
 
@@ -37,7 +36,7 @@ impl Shape for Tile {
 }
 
 // Knows only the trait's contract, and that is enough for its 'ensures'.
-fn total_area[T: Shape](a: &T, b: &T) -> int ensures result >= 0 =
+checked fn total_area[T: Shape](a: &T, b: &T) -> int ensures result >= 0 =
   area(a) + area(b)
 
 fn main() {
@@ -327,8 +326,6 @@ could not check it).
 `Measure` as well, and so do default bodies of `Sized2`:
 
 ```tygin
-overflow off
-
 trait Measure {
   fn weight(x: &Self) -> int ensures result >= 0
 }
@@ -350,14 +347,16 @@ impl crate {
 }
 
 impl Measure for crate {
-  fn weight(c: &crate(n)) -> int ensures result >= 0 = c.items * 5
+  // 'checked': the product may overflow, so it is tested at run time.
+  checked fn weight(c: &crate(n)) -> int ensures result >= 0 = c.items * 5
 }
 
 impl Sized2 for crate {
   fn count(c: &crate(n)) -> int ensures result == n = c.items
 }
 
-fn report[T: Sized2](x: &T) -> int ensures result >= 0 = weight(x) + mean(x)
+checked fn report[T: Sized2](x: &T) -> int ensures result >= 0 =
+  weight(x) + mean(x)
 
 fn main() {
   let c = crate_new(3);
@@ -378,8 +377,6 @@ is a generic type applied to them (`option[T]`, `pair[K, int]`); an impl
 for a bare `T` is not allowed.
 
 ```tygin
-overflow off
-
 trait Size {
   fn size(x: &Self) -> int ensures result >= 0
 }
@@ -394,7 +391,8 @@ enum stack[T: type](n: nat) {
 }
 
 impl[T: Size + Copy] Size for stack[T] {
-  fn size(s: &stack[T](n)) -> int ensures result >= n decreases n =
+  // 'checked': the sum may overflow, so it is tested at run time.
+  checked fn size(s: &stack[T](n)) -> int ensures result >= n decreases n =
     match s { Bottom => 0, Push(t, r) => 1 + size(t) + size(r) }
 }
 
@@ -436,8 +434,6 @@ trait says what it yields this way, while the impl is still found from
 `for x in it`: see [Iterators](iterators.md)):
 
 ```tygin
-overflow off
-
 trait Iter {
   type Item;
   fn left(it: &Self) -> nat  // at most this many more items
@@ -457,7 +453,8 @@ impl Zero for int {
 }
 
 impl Add for int {
-  fn add(a: int, b: int) -> int = a + b
+  // 'checked': the sum may overflow, so it is tested at run time.
+  checked fn add(a: int, b: int) -> int = a + b
 }
 
 type countdown {
@@ -743,8 +740,6 @@ packed value's type, found at run time through a table. So a mixed
 array of shapes is an array whose elements are trait objects:
 
 ```tygin
-overflow off
-
 trait Shape {
   fn area(s: &Self) -> int ensures result >= 0
   fn name(s: &Self) -> str
@@ -760,7 +755,8 @@ impl rect {
 }
 
 impl Shape for rect {
-  fn area(r: &rect(w, h)) -> int ensures result == w * h = r.w * r.h
+  // 'checked': the product may overflow, so it is tested at run time.
+  checked fn area(r: &rect(w, h)) -> int ensures result == w * h = r.w * r.h
   fn name(r: &rect) -> str = "rect"
 }
 
@@ -773,7 +769,7 @@ impl Shape for Tile {
 }
 
 // Knows only the trait's contract: whichever impl runs ensures it.
-fn total(shapes: &arr(dyn Shape, n)) -> (r: int) ensures r >= 0 {
+checked fn total(shapes: &arr(dyn Shape, n)) -> (r: int) ensures r >= 0 {
   var s = 0;
   for i in 0..n invariant s >= 0 {
     s = s + area(shapes[i]);

@@ -15,7 +15,6 @@ The commonest use is a comparator. `vec_sort_by(v, before)` from
 `before: fn(T, T) -> bool`:
 
 ```tygin
-overflow off
 import "std/vec"
 
 enum Prio { Low, Normal, Urgent }
@@ -42,7 +41,8 @@ fn apply_all(a: &arr(int, n), f: fn(int) -> int) {
   }
 }
 
-fn double(x: int) -> int = 2 * x
+// 'checked': 2 * x may overflow, so it is tested at run time.
+checked fn double(x: int) -> int = 2 * x
 
 fn main() {
   var v = vec_new(0);
@@ -111,7 +111,6 @@ Discount rules for a shop, where no rule may raise a price or make it
 negative:
 
 ```tygin
-overflow off
 // A discount rule takes a price in cents and gives a new price that is
 // never negative and never more than the old one. The contract is part
 // of the function type.
@@ -128,7 +127,8 @@ fn to_dollar(p: int) -> (r: int) requires p >= 0 ensures 0 <= r && r <= p =
 
 // Closures made by functions: each captures its argument, and what is
 // known about it (0 <= pct <= 100) is known in the body.
-fn percent_off(pct: int) -> (rule: fn(p: int) -> (r: int) requires p >= 0 ensures 0 <= r && r <= p)
+// 'checked': p * pct may overflow, so it is tested at run time.
+checked fn percent_off(pct: int) -> (rule: fn(p: int) -> (r: int) requires p >= 0 ensures 0 <= r && r <= p)
   requires 0 <= pct && pct <= 100
 = |p| p - p * pct / 100
 
@@ -194,9 +194,9 @@ there, or annotate the `let` with the full type.
 ## Closures that own their captures
 
 ```tygin
-overflow off
 // Price lookups over a table the closure owns.
-fn total(price: &own fn(int) -> int, n: nat) -> int {
+// 'checked': the sum may overflow, so it is tested at run time.
+checked fn total(price: &own fn(int) -> int, n: nat) -> int {
   var s = 0;
   for i in 0..n {
     s = s + price(i);
@@ -252,7 +252,6 @@ Fields and payloads can hold functions. `r.f(x)` calls the function in
 field `f` of `r` (it is a call through a field, not a method call):
 
 ```tygin
-overflow off
 // A sensor with a calibration function stored in a field.
 type sensor {
   name: str,
@@ -281,7 +280,8 @@ fn check(s: &sensor, raw: int, a: action) {
   }
 }
 
-fn main() {
+// 'checked': r * 2 + offset may overflow, so it is tested at run time.
+checked fn main() {
   let offset = 3;
   let t = new_sensor("boiler", |r| r * 2 + offset);
   check(t, 20, Ignore);
@@ -438,13 +438,13 @@ The closure `|x| x + step` fits the type because `step == 5` is known
 where it is written.
 
 ```tygin
-overflow off
 // Calls f twice. Its contract makes the result at least x + 2.
 fn apply_twice(f: fn(x: int) -> (r: int) ensures r > x, x: int) -> (r: int)
   ensures r > x + 1
 = f(f(x))
 
-fn main() {
+// 'checked': the closure's x + step is tested at run time.
+checked fn main() {
   let step = 5;
   let r = apply_twice(|x| x + step, 10);
   assert r >= 12;
@@ -457,10 +457,10 @@ fn main() {
 <details><summary>Solution</summary>
 
 ```tygin
-overflow off
 import "std/vec"
 
-fn dist(a: int, b: int) -> int = if a > b { a - b } else { b - a }
+// 'checked': the gap may overflow, so it is tested at run time.
+checked fn dist(a: int, b: int) -> int = if a > b { a - b } else { b - a }
 
 // Sorts by distance from target; the closure captures target.
 fn main() {

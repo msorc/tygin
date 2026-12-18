@@ -8,10 +8,9 @@ and `once fn`, captured tuples),
 calls).
 
 ```tygin
-overflow off
-
-fn double(x: int) -> int = 2 * x
-fn negate(x: int) -> int = -x
+// 'checked': the result may overflow, so it is tested at run time.
+checked fn double(x: int) -> int = 2 * x
+checked fn negate(x: int) -> int = -x
 
 fn apply_all(a: &arr(int, n), f: fn(int) -> int) {
   for i in 0..n invariant true {
@@ -106,7 +105,7 @@ fn main() {
   type's `ensures` is what a caller learns:
 
   ```tygin
-fn grow(x: int) -> (r: int) ensures r > x = x + 1
+checked fn grow(x: int) -> (r: int) ensures r > x = x + 1
 
 fn climb(step: fn(x: int) -> (r: int) ensures r > x, start: int, times: nat) -> (r: int)
   ensures r >= start
@@ -131,17 +130,16 @@ fn main() {
 ## Closures
 
 ```tygin
-overflow off
-
 fn apply(f: fn(int) -> int, x: int) -> int = f(x)
 
 fn climb(step: fn(x: int) -> (r: int) ensures r > x, start: int) -> (r: int)
   ensures r > start
 = step(start)
 
-fn adder(k: int) -> fn(int) -> int = |x| x + k
+// 'checked': x + k may overflow, so it is tested at run time.
+checked fn adder(k: int) -> fn(int) -> int = |x| x + k
 
-fn main() {
+checked fn main() {
   let k = 10;
   let add = |x: int| x + k;      // add: fn(int) -> int
   println(add(5));               // 15
@@ -226,9 +224,8 @@ function: it must shrink the function's `decreases` measure.
 ## Linear closures: own fn and once fn
 
 ```tygin
-overflow off
-
-fn sum_over(f: &own fn(int) -> int, n: nat) -> int {
+// 'checked': the sum may overflow, so it is tested at run time.
+checked fn sum_over(f: &own fn(int) -> int, n: nat) -> int {
   var s = 0;
   for i in 0..n {
     s = s + f(i);
@@ -459,13 +456,12 @@ types.
 ## Arrays and channels of function values
 
 ```tygin
-overflow off
+// 'checked': the arithmetic may overflow, so it is tested at run time.
+checked fn double(x: int) -> int = 2 * x
 
-fn double(x: int) -> int = 2 * x
+checked fn triple(x: int) -> int = 3 * x
 
-fn triple(x: int) -> int = 3 * x
-
-fn sum_over(f: &own fn(int) -> int, n: nat) -> int {
+checked fn sum_over(f: &own fn(int) -> int, n: nat) -> int {
   var s = 0;
   for i in 0..n {
     s = s + f(i);
@@ -473,7 +469,7 @@ fn sum_over(f: &own fn(int) -> int, n: nat) -> int {
   s
 }
 
-fn main() {
+checked fn main() {
   let ops = arr_new(2, double);  // arr(fn(int) -> int, 2)
   ops[1] = triple;
   for f in ops {
@@ -624,8 +620,6 @@ the instance to use it as a value").
 ## Records, enums and vars
 
 ```tygin
-overflow off
-
 type button {
   label: str,
   on_click: fn(int) -> int,
@@ -638,7 +632,8 @@ impl button {
 
 enum action { Skip, Run(f: fn(int) -> int) }
 
-fn inc(x: int) -> int = x + 1
+// 'checked': x + 1 may overflow, so it is tested at run time.
+checked fn inc(x: int) -> int = x + 1
 
 fn main() {
   let b = new_button("ok", inc);

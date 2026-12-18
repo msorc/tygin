@@ -1,5 +1,3 @@
-overflow off
-// (kept off: list elements and lengths are unbounded ints; the example is about while loops)
 // Walking lists with 'while' loops: constant stack, so lists of a
 // million elements are no problem.
 //
@@ -10,13 +8,16 @@ overflow off
 // - 'cur != Nil' looks at the tag without moving 'cur', and 'cur.n'
 //   names its length in invariants and 'decreases'.
 
+// 'checked': the sums, counts and lengths of unbounded lists may
+// overflow, so they are tested at run time.
+
 enum list(n: nat) {
   Nil where n == 0,
   Cons(head: int, tail: list(m)) where n == m + 1,
 }
 
 // lo, lo + 1, ..., lo + n - 1, built from the back.
-fn range(lo: int, n: nat) -> list(n) {
+checked fn range(lo: int, n: nat) -> list(n) {
   var out = Nil;
   var k = n;
   while k > 0 invariant 0 <= k && k <= n && out.n == n - k decreases k {
@@ -27,7 +28,7 @@ fn range(lo: int, n: nat) -> list(n) {
 }
 
 // A borrowed walk: the list stays with the caller.
-fn length(l: &list(n)) -> int(n) {
+checked fn length(l: &list(n)) -> int(n) {
   var p = l;
   var k = 0;
   while p != Nil invariant k + p.n == n decreases p.n {
@@ -41,7 +42,7 @@ fn length(l: &list(n)) -> int(n) {
   k
 }
 
-fn sum(l: &list(n)) -> int {
+checked fn sum(l: &list(n)) -> int {
   var p = l;
   var s = 0;
   while p != Nil decreases p.n {
@@ -114,7 +115,7 @@ fn evens(a: list(n)) -> (r: list) ensures r.n <= n {
 
 // Recursion that is not a tail call needs one stack frame per element;
 // main runs on a 1 GiB lazily committed stack, so this is fine too.
-fn range_rec(lo: int, n: nat) -> list(n) decreases n =
+checked fn range_rec(lo: int, n: nat) -> list(n) decreases n =
   if n == 0 { Nil } else { Cons(lo, range_rec(lo + 1, n - 1)) }
 
 fn print_list(l: &list(n)) {

@@ -95,7 +95,8 @@ fn average(scores: &arr(int, n)) -> int {
 }
 ```
 
-As a plain `fn` it does not compile; there are four proof failures:
+As a plain `fn` it does not compile; there are six proof failures
+(the notes of the two overflow errors are shortened here):
 
 ```text
 error: array index may be out of bounds
@@ -116,6 +117,20 @@ error: array index may be out of bounds
   = cannot prove: 0 <= b && b < m
   = counterexample: b = -1, m = 0
 
+error: this '+' may overflow int64
+  --> scores.tgn:6:25
+  |
+6 |     buckets[b] = buckets[b] + 1;
+  |                         ^
+  = counterexample: b = 0, buckets = [others: 9223372036854775807]
+
+error: this '+' may overflow int64
+  --> scores.tgn:15:9
+   |
+15 |     s = s + scores[i];
+   |         ^
+  = counterexample: i = 0, s = 9223372036854775807, scores = [others: 1]
+
 error: array index may be out of bounds
   --> scores.tgn:15:20
    |
@@ -133,7 +148,7 @@ error: possible division by zero
   = cannot prove: n != 0
   = counterexample: n = 0
 
-4 error(s)
+6 error(s)
 ```
 
 ### Step 1: `checked fn`
@@ -149,7 +164,6 @@ fails, that one operation gets a runtime check instead of an error.
 Proved operations cost nothing.
 
 ```tygin
-overflow off
 // Bucket b counts the scores from 10 * b to 10 * b + 9.
 checked fn histogram(scores: &arr(int, n), buckets: &arr(int, m)) {
   var i = 0;
@@ -194,34 +208,34 @@ fn main() {
 73
 ```
 
-`tygin audit` lists where the checks went (and that the file turns
-overflow checks off):
+`tygin audit` lists where the checks went:
 
 ```text
 $ tygin audit scores.tgn
-scores.tgn:1:1: overflow: overflow off
-scores.tgn:6:20: runtime: histogram: bounds of scores[i]
-scores.tgn:7:13: runtime: histogram: bounds of buckets[b]
-scores.tgn:16:20: runtime: average: bounds of scores[i]
-scores.tgn:19:7: runtime: average: divisor n
-5 entries: 4 runtime, 1 overflow
+scores.tgn:5:20: runtime: histogram: bounds of scores[i]
+scores.tgn:6:13: runtime: histogram: bounds of buckets[b]
+scores.tgn:6:25: runtime: histogram: overflow of buckets[b] + 1
+scores.tgn:15:9: runtime: average: overflow of s + scores[i]
+scores.tgn:15:20: runtime: average: bounds of scores[i]
+scores.tgn:18:7: runtime: average: divisor n
+6 entries: 6 runtime
 ```
 
-Exactly the four failures from before. The program is memory-safe:
-change `scores[1]` to `150` and it stops cleanly instead of writing past
+Exactly the six failures from before. The program is memory-safe: change
+`scores[1]` to `150` and it stops cleanly instead of writing past
 `buckets`:
 
 ```text
-tygin: runtime check failed at scores.tgn:7:13: index 15 is out of bounds for length 11
+tygin: runtime check failed at scores.tgn:6:13: index 15 is out of bounds for length 11
 ```
 
-with **exit status 4** (output printed so far is flushed first). The
-example has `overflow off`, so its sums are not checked; without that
-line each `+` the checker cannot bound would get a test too. Everything that is not an operation's own
-precondition is still proved in a checked fn and is an error if it
-fails: its own `ensures`, written invariants, the parts of a callee's
-`requires` that do not exist at run time (array contents, quantifiers),
-termination with `decreases`, linearity.
+with **exit status 4** (output printed so far is flushed first). An
+overflow of one of the sums would stop the program the same way.
+Everything that is not an operation's own precondition is still proved in
+a checked fn and is an error if it fails: its own `ensures`, written
+invariants, the parts of a callee's `requires` that do not exist at run
+time (array contents, quantifiers), termination with `decreases`,
+linearity.
 
 ### Step 2: let loops carry their bounds
 
@@ -229,19 +243,23 @@ Replace the `while` loops with `for i in 0..n`. A `for` loop knows `0 <=
 i < n` in its body, so two checks disappear; the audit now lists only:
 
 ```text
-scores.tgn:6:13: runtime: histogram: bounds of buckets[b]
-scores.tgn:15:7: runtime: average: divisor n
+scores.tgn:5:13: runtime: histogram: bounds of buckets[b]
+scores.tgn:5:25: runtime: histogram: overflow of buckets[b] + 1
+scores.tgn:12:9: runtime: average: overflow of s + scores[i]
+scores.tgn:14:7: runtime: average: divisor n
 ```
 
 ### Step 3: say what the inputs must be
 
-The two checks left are real questions about the inputs: is every score
-in `0..100`, so its bucket exists? Is the array non-empty? The answer
-belongs in the contract, and one runtime test at the edge of the program
-establishes it, as in [chapter 15](15-specifications.md):
+The checks on `buckets[b]` and `n` are real questions about the inputs:
+is every score in `0..100`, so its bucket exists? Is the array non-empty?
+The answer belongs in the contract, and one runtime test at the edge of
+the program establishes it, as in [chapter 15](15-specifications.md). The
+two overflow checks go away with a loop invariant each: after `i` scores
+the sum is at most `100 * i` (and `n` has a limit), and no counter that
+started at 0 is above `i`:
 
 ```tygin
-overflow off
 // A score is valid when it is between 0 and 100.
 spec fn valid(a: arr(int), n: int) -> bool =
   forall k :: 0 <= k && k < n ==> 0 <= a[k] && a[k] <= 100
@@ -259,19 +277,25 @@ fn all_valid(scores: &arr(int, n)) -> (ok: bool)
   ok
 }
 
-// Bucket b counts the scores from 10 * b to 10 * b + 9.
+// Bucket b counts the scores from 10 * b to 10 * b + 9. After i scores no
+// counter is above i, so the '+ 1' cannot overflow.
 fn histogram(scores: &arr(int, n), buckets: &arr(int, 11))
   requires valid(scores, n)
+  requires forall b :: 0 <= b && b < 11 ==> buckets[b] == 0
 {
-  for i in 0..n {
+  for i in 0..n
+    invariant forall b :: 0 <= b && b < 11 ==> 0 <= buckets[b] && buckets[b] <= i
+  {
     let b = scores[i] / 10;
     buckets[b] = buckets[b] + 1;
   }
 }
 
-fn average(scores: &arr(int, n)) -> int requires n > 0 {
+fn average(scores: &arr(int, n)) -> int
+  requires n > 0 && n <= 1000000 && valid(scores, n)
+{
   var s = 0;
-  for i in 0..n {
+  for i in 0..n invariant 0 <= s && s <= 100 * i {
     s = s + scores[i];
   }
   s / n
@@ -300,7 +324,7 @@ fn main() {
 }
 ```
 
-With `requires` in place, the audit shows no `runtime` entries in the two
+With these in place, the audit shows no `runtime` entries in the two
 functions, so `checked` is dropped: they are now ordinary, fully
 verified functions. The bucket array's length became part of the type
 (`&arr(int, 11)`), and a caller that passes the wrong size, or
@@ -505,8 +529,9 @@ example is wrong to use it: a plain `fn` would have proved the
    ```
 
 3. A colleague marked ceiling division as trusted:
-   `trusted fn div_up(a: nat, b: int) -> (r: int) requires b > 0 ensures
-   r * b >= a && r * b < a + b = (a + b - 1) / b`. Is the trust needed?
+   `trusted fn div_up(a: nat, b: int) -> (r: int) requires b > 0 &&
+   a + b <= 1000000 ensures r * b >= a && r * b < a + b = (a + b - 1) / b`.
+   Is the trust needed?
 
 <details><summary>Solution</summary>
 
@@ -517,14 +542,13 @@ example is wrong to use it: a plain `fn` would have proved the
 first.
 
 ```tygin
-overflow off
-
 fn div_up(a: nat, b: int) -> (r: int)
-  requires b > 0
+  requires b > 0 && a + b <= 1000000
   ensures r * b >= a && r * b < a + b
 = (a + b - 1) / b
 
-fn safe_mean(a: &arr(int, n)) -> maybe[int] {
+// 'checked': the sum may overflow, so it is tested at run time.
+checked fn safe_mean(a: &arr(int, n)) -> maybe[int] {
   var s = 0;
   for x in a {
     s = s + x;

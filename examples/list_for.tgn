@@ -1,5 +1,3 @@
-overflow off
-// (kept off: list elements and lengths are unbounded ints; the example is about for loops)
 // 'for x in l' walks a list without moving it: x is each element in
 // turn (a copy of an int, a read-only borrow of a text or a list), and
 // 'for i, x in l' also counts: i is the number of elements before x.
@@ -8,6 +6,9 @@ overflow off
 // element and the rest of the list. When the enum has a length index
 // (n == 0 for the empty list, the tail's n plus 1 for a node), the loop
 // knows i < n in the body and i == n after it, and needs no 'decreases'.
+
+// 'checked': sums, counts and lengths of unbounded lists may overflow, so
+// they are tested at run time.
 
 enum list(n: nat) {
   Nil where n == 0,
@@ -27,7 +28,7 @@ impl bag {
     bag { label: label, items: items }
 }
 
-fn range(lo: int, n: nat) -> list(n) {
+checked fn range(lo: int, n: nat) -> list(n) {
   var out = Nil;
   var k = n;
   while k > 0 invariant 0 <= k && k <= n && out.n == n - k decreases k {
@@ -37,7 +38,7 @@ fn range(lo: int, n: nat) -> list(n) {
   out
 }
 
-fn sum(l: &list(n)) -> int {
+checked fn sum(l: &list(n)) -> int {
   var s = 0;
   for x in l {
     s = s + x;
@@ -46,7 +47,7 @@ fn sum(l: &list(n)) -> int {
 }
 
 // The counter's invariant gives the length: after the loop i == n.
-fn length(l: &list(n)) -> int(n) {
+checked fn length(l: &list(n)) -> int(n) {
   var c = 0;
   for i, x in l invariant c == i {
     c = c + 1;
@@ -68,7 +69,7 @@ fn index_of(l: &list(n), x: int) -> (r: int) ensures -1 <= r && r < n {
 }
 
 // Linear elements are borrowed: read them, pass them to '&' parameters.
-fn total_len(ws: &words) -> int {
+checked fn total_len(ws: &words) -> int {
   var t = 0;
   for w in ws {
     t = t + len(w);
@@ -76,7 +77,7 @@ fn total_len(ws: &words) -> int {
   t
 }
 
-fn main() {
+checked fn main() {
   let l = range(1, 5);
   println(sum(l));          // 15
   println(length(l));       // 5

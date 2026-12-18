@@ -1,6 +1,3 @@
-overflow off
-// (kept off: scores, digits and Ackermann values are unbounded ints; the example is about ?)
-
 // Error handling with the standard result[T, E] and option[T] enums
 // and the propagation operator '?': 'e?' is the value inside Ok (Some),
 // and on Err (None) the whole function returns that Err (None).
@@ -12,6 +9,9 @@ enum parse_error {
 }
 
 enum app_error { Parse(e: parse_error), NoScores }
+
+// 'checked' fns: arithmetic on unbounded ints may overflow, so it is
+// tested at run time.
 
 // parse_int's built-in maybe_int, mapped into a result.
 fn number(t: &text(n), line: int) -> result[int, parse_error] {
@@ -31,7 +31,7 @@ fn percent(t: &text(n), line: int) -> result[int, parse_error] {
 }
 
 // Three lines in a row: the first bad line ends the chain.
-fn average(a: &text(i), b: &text(j), c: &text(k)) -> result[int, parse_error] {
+checked fn average(a: &text(i), b: &text(j), c: &text(k)) -> result[int, parse_error] {
   let x = percent(a, 1)?;
   let y = percent(b, 2)?;
   let z = percent(c, 3)?;
@@ -57,7 +57,7 @@ fn best(a: &text(i), b: &text(j), c: &text(k)) -> result[int, app_error] {
 fn digit(b: int) -> option[int] =
   if 48 <= b && b <= 57 { Some(b - 48) } else { None }
 
-fn first_two(t: &text(n)) -> option[int] {
+checked fn first_two(t: &text(n)) -> option[int] {
   if n < 2 {
     None
   } else {
@@ -94,7 +94,7 @@ fn both[T: Copy](x: option[T], y: option[T]) -> result[T, app_error] {
 }
 
 // '?' in a recursive fn with a lexicographic measure (Ackermann).
-fn ack(m: nat, n: nat) -> result[int, app_error] decreases m, n {
+checked fn ack(m: nat, n: nat) -> result[int, app_error] decreases m, n {
   if m == 0 {
     Ok(n + 1)
   } else if n == 0 {
@@ -107,7 +107,7 @@ fn ack(m: nat, n: nat) -> result[int, app_error] decreases m, n {
 
 // '?' inside a loop returns the Err from the whole function at once.
 // The first percentage out of range ends the loop and the function.
-fn all_percent(a: &arr(int, n)) -> result[int, parse_error] {
+checked fn all_percent(a: &arr(int, n)) -> result[int, parse_error] {
   var total = 0;
   for i, v in a {
     let p = in_range(v, i + 1)?;
@@ -121,7 +121,7 @@ fn in_range(v: int, line: int) -> result[int, parse_error] =
 
 // In a 'while' and in a statement 'if', too. Values owned before the
 // loop would leak on the early return, so the input is borrowed.
-fn first_digits(t: &text(n)) -> option[int] {
+checked fn first_digits(t: &text(n)) -> option[int] {
   var i = 0;
   var v = 0;
   while i < n && byte_at(t, i) != 32

@@ -104,9 +104,8 @@ An `f` directly before a string literal makes an interpolated text: each
 (length `>= 0`, not tracked) that you free like any other.
 
 ```tygin
-overflow off
-
-fn show(name: &text(n), price: int, ratio: float) -> text =
+// 'checked': price * 2 may overflow, so it is tested at run time.
+checked fn show(name: &text(n), price: int, ratio: float) -> text =
   f"{name}: {price} at {ratio:.2} ({price * 2:6}|{name:<8}|)"
 
 fn main() {
@@ -163,9 +162,8 @@ does not end with a newline. Lines are split at `'\n'` only (a `'\r'`
 stays in the text).
 
 ```tygin
-overflow off
-
-fn main() {
+// 'checked': the counters have no bound, so '+' is tested at run time.
+checked fn main() {
   var count = 0;
   var bytes = 0;
   var going = true;
@@ -516,9 +514,8 @@ index is its length, so a recursive walk proves it terminates with
 `decreases n`, and every name in it is an owned text to free:
 
 ```tygin
-overflow off
-
-fn show(l: entries(n)) -> int(n) decreases n =
+// 'checked': a list has no largest length, so '+' is tested at run time.
+checked fn show(l: entries(n)) -> int(n) decreases n =
   match l {
     NoEntry => 0,
     Entry(name, rest) => {

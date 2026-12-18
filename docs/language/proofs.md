@@ -160,9 +160,8 @@ unchanged. Later components may grow when an earlier one shrinks.
 Ackermann's function needs this:
 
 ```tygin
-overflow off
-
-fn ack(m: nat, n: nat) -> (r: int) ensures r >= 0 decreases m, n {
+// checked: Ackermann's values outgrow int64, so n + 1 is tested at run time.
+checked fn ack(m: nat, n: nat) -> (r: int) ensures r >= 0 decreases m, n {
   if m == 0 {
     n + 1
   } else if n == 0 {

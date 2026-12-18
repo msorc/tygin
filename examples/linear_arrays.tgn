@@ -1,18 +1,19 @@
-overflow off
-// (kept off: list elements and lengths are unbounded ints; the example is about linear elements)
 // Arrays of linear values: every element is a list (a heap value),
 // owned by the array. a[i] borrows an element in place; replace(a, i, v)
 // swaps one out; free(a) frees every element and then the array.
+
+// 'checked': the length, the sum and the counts of unbounded lists and
+// arrays may overflow, so they are tested at run time.
 
 enum list(n: nat) {
   Nil where n == 0,
   Cons(head: int, tail: list(m)) where n == m + 1,
 }
 
-fn length(l: &list(n)) -> int(n) decreases n =
+checked fn length(l: &list(n)) -> int(n) decreases n =
   match l { Nil => 0, Cons(_, t) => 1 + length(t) }
 
-fn sum(l: &list(n)) -> int decreases n =
+checked fn sum(l: &list(n)) -> int decreases n =
   match l { Nil => 0, Cons(h, t) => h + sum(t) }
 
 // Puts x into bucket x % k: take the bucket out, put it back longer.
@@ -23,7 +24,7 @@ fn add(buckets: &arr(list, k), x: nat) requires k > 0 {
 }
 
 // Reads every bucket in place: buckets[i] is lent to sum.
-fn total(buckets: &arr(list, k)) -> int {
+checked fn total(buckets: &arr(list, k)) -> int {
   var i = 0;
   var s = 0;
   while i < k invariant 0 <= i && i <= k decreases k - i {
@@ -34,7 +35,7 @@ fn total(buckets: &arr(list, k)) -> int {
 }
 
 // The number of empty buckets: 'a[i] == Nil' looks at the tag only.
-fn empties(buckets: &arr(list, k)) -> int {
+checked fn empties(buckets: &arr(list, k)) -> int {
   var i = 0;
   var e = 0;
   while i < k invariant 0 <= i && i <= k decreases k - i {
@@ -47,7 +48,7 @@ fn empties(buckets: &arr(list, k)) -> int {
 }
 
 // Moves every list into an array twice as long.
-fn grow(a: arr(list, k)) -> arr(list, 2 * k) {
+checked fn grow(a: arr(list, k)) -> arr(list, 2 * k) {
   let b = arr_new(2 * k, Nil);
   var i = 0;
   while i < k invariant 0 <= i && i <= k decreases k - i {

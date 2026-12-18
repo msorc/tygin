@@ -36,17 +36,17 @@ will see below.
 A playlist, with tracks as lengths in seconds:
 
 ```tygin
-overflow off
 // Track lengths of a playlist, in seconds.
 enum list(n: nat) {
   Nil where n == 0,
   Cons(head: int, tail: list(m)) where n == m + 1,
 }
 
-fn length(l: &list(n)) -> int(n) decreases n =
+// 'checked': the sums may overflow, so they are tested at run time.
+checked fn length(l: &list(n)) -> int(n) decreases n =
   match l { Nil => 0, Cons(_, t) => 1 + length(t) }
 
-fn total(l: &list(n)) -> int decreases n =
+checked fn total(l: &list(n)) -> int decreases n =
   match l { Nil => 0, Cons(h, t) => h + total(t) }
 
 fn append(a: list(n), b: list(k)) -> list(n + k) decreases n =
@@ -244,14 +244,14 @@ The same idea gives trees. A binary search tree whose index counts its
 nodes:
 
 ```tygin
-overflow off
 // A binary search tree of ints; the index s counts the nodes.
 enum tree(s: nat) {
   Leaf where s == 0,
   Node(left: tree(a), key: int, right: tree(b)) where s == a + b + 1,
 }
 
-fn size(t: &tree(s)) -> int(s) decreases s =
+// 'checked': the sum may overflow, so it is tested at run time.
+checked fn size(t: &tree(s)) -> int(s) decreases s =
   match t { Leaf => 0, Node(l, _, r) => size(l) + 1 + size(r) }
 
 fn contains(t: &tree(s), x: int) -> bool decreases s =
@@ -339,7 +339,9 @@ Two things keep deep recursion from crashing:
 
 - **Tail calls and accumulations are loops.** gcc and clang at `-O2`
   turn a call in tail position into a jump, and also accumulations like
-  `1 + length(t)` and `h + total(t)`. These run in constant stack.
+  `1 + length(t)` and `h + total(t)`. These run in constant stack. (In
+  a `checked fn` an accumulation whose overflow is tested at run time
+  stays a recursive call.)
 - **`main` runs on a 1 GiB stack** that costs memory only for the pages
   it touches. A call that is not a tail call, such as
   `Cons(lo, range(lo + 1, n - 1))` (the node is built after the call
@@ -348,6 +350,7 @@ Two things keep deep recursion from crashing:
 
 ```tygin
 overflow off
+// (kept off: a runtime overflow test would keep 'sum' from becoming a loop)
 
 enum list(n: nat) {
   Nil where n == 0,
@@ -467,15 +470,13 @@ the index `n: nat`.
 <details><summary>Solution</summary>
 
 ```tygin
-overflow off
-
 enum list(n: nat) {
   Nil where n == 0,
   Cons(head: int, tail: list(m)) where n == m + 1,
 }
 
 // How many tracks are longer than limit seconds.
-fn count_over(l: &list(n), limit: int) -> (k: int)
+checked fn count_over(l: &list(n), limit: int) -> (k: int)
   ensures 0 <= k && k <= n
   decreases n
 = match l {
@@ -558,15 +559,13 @@ fn main() {
 <details><summary>Solution</summary>
 
 ```tygin
-overflow off
-
 enum list(n: nat) {
   Nil where n == 0,
   Cons(head: int, tail: list(m)) where n == m + 1,
 }
 
 // The total length, with a cursor instead of recursion.
-fn total(l: &list(n)) -> int {
+checked fn total(l: &list(n)) -> int {
   var p = l;
   var s = 0;
   while p != Nil decreases p.n {

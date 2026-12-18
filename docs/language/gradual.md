@@ -74,13 +74,11 @@ then chain with `?` ([Error handling](errors.md)).
 ## `checked fn`
 
 ```tygin
-overflow off
-
 checked fn sum_first(a: &arr(int, n), k: int) -> int {
   var s = 0;
   var i = 0;
   while i < k {    // no invariant: nothing here needs proving
-    s = s + a[i];  // tested at run time: i < n is not known
+    s = s + a[i];  // tested at run time: i < n, and that the sum fits
     i = i + 1;
   }
   s

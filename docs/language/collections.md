@@ -191,7 +191,6 @@ element is also written in place: `v.data[i].price = 5` assigns a field
 ([Assigning fields](records.md#assigning-fields)).
 
 ```tygin
-overflow off
 import "std/vec"
 
 type order(p) requires p >= 0 {
@@ -204,7 +203,8 @@ impl order {
     order { id: id, price: price }
 }
 
-fn main() {
+// 'checked': the sum may overflow, so '+' is tested at run time.
+checked fn main() {
   var v = vec_empty[T = order]();
   for i in 0..20 invariant v.n == i {
     v = vec_push(v, new_order(i, 5 * i));
@@ -555,11 +555,11 @@ write `deque[T](n, f)` in a signature and leave `f` free).
 | `deque_len(d)` | `-> int(n)` | |
 
 ```tygin
-overflow off
 import "std/deque"
 
 // The sum of the last three values seen, with a sliding window.
-fn main() {
+// 'checked': the running total may overflow, so it is tested at run time.
+checked fn main() {
   var win = deque_new(0);
   var total = 0;
   for i in 1..10 invariant win.n <= 3 {
@@ -843,7 +843,6 @@ was there: `(o != None) == (p == n)`.)
 | `hashmap_key(m, i)`, `hashmap_val(m, i)` | `&hashmap[K, V](n, c), int -> K` / `V` | entry `i`; require `0 <= i < n`; `K: Copy` / `V: Copy` (else read `m.keys[i]`, `m.vals[i]` in place) |
 
 ```tygin
-overflow off
 import "std/hash"
 import "std/hashmap"
 
@@ -853,7 +852,8 @@ impl Hash for Fruit {
   fn hash(f: &Fruit) -> int = match f { Apple => 1, Pear => 2, Plum => 3 }
 }
 
-fn main() {
+// 'checked': the counts may overflow, so '+' is tested at run time.
+checked fn main() {
   var seen = hashmap_new(0, 0);
   for i in 0..30 invariant seen.n <= i {
     let k = i * i % 11;
@@ -1059,12 +1059,12 @@ each other, a random test against a model, and benchmarks next to
 `option`, `?` passes a `None` on:
 
 ```tygin
-overflow off
 import "std/vec"
 import "std/map"
 
 // The last element of v plus the value stored under that key, if any.
-fn last_lookup(v: vec[int](n, c), m: &map[int, int](p)) -> option[int] {
+// 'checked': k + x may overflow, so it is tested at run time.
+checked fn last_lookup(v: vec[int](n, c), m: &map[int, int](p)) -> option[int] {
   let (last, rest) = vec_try_pop(v);
   free(rest);  // no owned value may be alive at a '?'
   let k = last?;
@@ -1094,7 +1094,6 @@ not proved, like any callee's `requires`: the program stops with status
 functions, which return `None` instead.
 
 ```tygin
-overflow off
 import "std/vec"
 
 checked fn fourth(k: int) -> int {

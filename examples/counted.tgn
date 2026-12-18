@@ -1,14 +1,14 @@
-overflow off
-// (kept off: received values are unbounded ints; the example is about counted channels)
-
 // Counted channels: the checker proves that every 'recv' finds a
 // message, so none of these programs can stop with "recv on a channel
 // with no senders left". channel[T = int, n = k](cap) promises exactly
 // k messages: each send and recv proves the count allows it, and a
 // sender may only close once it has sent everything it owes.
 
+// 'checked' fns: arithmetic on unbounded ints may overflow, so it is
+// tested at run time. The message counts are still proved.
+
 // Sends the squares of from .. from + k - 1: exactly k messages.
-fn squares(from: int, k: nat, out: sender[int](k)) {
+checked fn squares(from: int, k: nat, out: sender[int](k)) {
   var i = 0;
   while i < k invariant 0 <= i && i <= k && len(out) == k - i decreases k - i {
     send(out, (from + i) * (from + i));
@@ -19,7 +19,7 @@ fn squares(from: int, k: nat, out: sender[int](k)) {
 
 // Fan-in: 'workers' tasks send k results each, and the receiver takes
 // exactly workers * k with plain recv: no 'closed' arm is needed.
-fn fan_in(workers: nat, k: nat) -> int {
+checked fn fan_in(workers: nat, k: nat) -> int {
   let (tx, rx) = channel[T = int, n = workers * k](4);
   var w = 0;
   while w < workers
@@ -45,7 +45,7 @@ fn fan_in(workers: nat, k: nat) -> int {
 
 // A pipeline stage between two counted channels: it receives exactly k
 // messages and sends exactly k.
-fn double(k: nat, inp: receiver[int](k), out: sender[int](k)) {
+checked fn double(k: nat, inp: receiver[int](k), out: sender[int](k)) {
   var i = 0;
   while i < k
     invariant 0 <= i && i <= k && len(inp) == k - i && len(out) == k - i
@@ -58,7 +58,7 @@ fn double(k: nat, inp: receiver[int](k), out: sender[int](k)) {
   close(out);
 }
 
-fn pipeline(k: nat) -> int {
+checked fn pipeline(k: nat) -> int {
   let (atx, arx) = channel[T = int, n = k](2);
   let (btx, brx) = channel[T = int, n = k](2);
   spawn squares(1, k, atx);
@@ -75,7 +75,7 @@ fn pipeline(k: nat) -> int {
 
 // Merging two counted receivers with 'select': a 'recv' arm runs only
 // when a message came, so in that arm the count was > 0 and drops by one.
-fn merge(n: nat, m: nat, a: receiver[int](n), b: receiver[int](m)) -> int {
+checked fn merge(n: nat, m: nat, a: receiver[int](n), b: receiver[int](m)) -> int {
   var s = 0;
   var left = n + m;
   while left > 0 invariant left == len(a) + len(b) decreases left {
