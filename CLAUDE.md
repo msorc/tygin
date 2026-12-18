@@ -43,7 +43,7 @@ make site                     # web site from docs/, DESIGN.md, ROADMAP.md into 
 (`// args:` header gives arguments); `tests/fail/*.tgn` fail with their
 first line `// expect: <substring>`; `tests/warn/` (overflow warnings);
 `tests/test/X.tgn` (→ `X.out`, `X.code`); `tests/stdin/X.tgn` (`X.in` →
-`X.out`, `X.code`, `X.err`); `tests/pkg/X/` projects; and every
+`X.out`, `X.code`, `X.err`; `X.darwin.out` replaces `X.out` on macOS); `tests/pkg/X/` projects; and every
 ```` ```tygin ```` block containing `fn main` in README.md, `docs/` and
 the skill (use fragments without `fn main` for snippets).
 `cmd/tygin/doclines_test.go` checks `std|examples|apps|tests/...tgn:N`

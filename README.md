@@ -34,7 +34,8 @@ fn search(a: &arr(int, n), key: int, lo: nat, hi: int) -> (r: int)
 ## Quick start
 
 Requirements: Go 1.22+, a C compiler (gcc or clang) and `z3` on PATH
-(`pip install z3-solver` installs the binary).
+(`pip install z3-solver` installs the binary). Linux and macOS (Apple
+Silicon; [how it is tested](tests/macos/README.md)).
 
 ```sh
 go build -o tygin ./cmd/tygin

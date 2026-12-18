@@ -1847,7 +1847,8 @@ takes about 250 s (5 runs: about 130 s).
 
 `spawn f(args)` starts a green thread on an M:N runtime in C: one worker
 per core, per-worker deques with stealing, `ucontext` tasks on lazily
-committed `mmap` stacks with guard pages. A spawned call takes no
+committed `mmap` stacks with guard pages. (macOS's `makecontext` zeroes the stack it is
+given, so there it is given only the top 32K.) A spawned call takes no
 borrows, and channel endpoints are linear, so a value moved into a task
 or a message is owned by exactly one task: there are no data races by
 construction. Messages are scalars, arrays, records or linear enums;
@@ -2322,7 +2323,8 @@ one.
 **Ranges of libm results.** `sin`, `cos`, `atan2` give a fresh value
 per call, about which the checker assumes (`LibmRange`): NaN exactly for
 the arguments IEEE/C Annex F say, else in [-1, 1], or in [-P, P] with P
-pi rounded to the width. For f32 P is above pi and `atan2f` returns it;
+pi rounded to the width. For f32 P is above pi and glibc's `atan2f` returns it (macOS
+gives the f32 below);
 for doubles P is below pi, so a libm that is only faithfully rounded
 could return the next double up. IEEE 754 does not require these
 functions to be correctly rounded and no libm manual promises an exact

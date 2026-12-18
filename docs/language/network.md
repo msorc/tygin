@@ -51,7 +51,7 @@ enum negotiated { NoProtocol, Protocol(name: text) }
 ```
 
 `code` is the `errno` of the failed call (111, `ECONNREFUSED`, when
-nobody listens), or a negative resolver error (`EAI_*`) when the host
+nobody listens; errno numbers here are Linux's, and macOS has its own), or a negative resolver error (`EAI_*`) when the host
 name cannot be resolved. A `Data(t)` from `read_text(c, max)` holds
 between 1 and `max` bytes, and the checker knows it: `len(t) <= max` is
 a fact in the arm. `listen_tcp` and `connect_tcp` give `listened(false)`
@@ -427,7 +427,7 @@ port)` and `listen_tls_with(host, port, cert, key, "", false, "")` is
   `TlsFailed`); `alpn` is the protocols to offer, separated by commas
   (`"h2,http/1.1"`; `""`: no ALPN); `ms` bounds the TCP connect and the
   handshake together: once `ms` milliseconds have passed the call gives
-  `ConnectFailed(110)` (`ETIMEDOUT`), so a server that accepts and then
+  `ConnectFailed(110)` (`ETIMEDOUT`; 60 on macOS), so a server that accepts and then
   never answers cannot hold the caller (0: no limit). Name resolution
   is not bounded.
 - `listen_tls_with(host, port, cert, key, client_ca, require, alpn)`:
@@ -498,4 +498,4 @@ forty clients with and without certificates at once.
 `connect`ed UDP sockets, broadcast and multicast options, Unix
 datagram sockets, abstract (Linux `@name`) Unix socket names, passing
 file descriptors, socket options beyond `set_nodelay`/`set_keepalive`,
-and kqueue (macOS uses poll(2); TLS on macOS is untested).
+and kqueue (macOS uses poll(2)).

@@ -12,18 +12,21 @@ pargs() { sed -n '1,3s|^// args: ||p' "$1"; }
 for f in examples/*.tgn apps/*.tgn; do
   if $TYGIN_BIN run "$f" --no-color $(flags "$f") -- $(pargs "$f") </dev/null >/dev/null 2>"$ERRF"; then pass=$((pass+1)); else echo "FAIL (should pass): $f"; cat "$ERRF"; failn=$((failn+1)); fi
 done
-# Programs in tests/stdin/ read X.in on stdin and must print exactly X.out.
+# Programs in tests/stdin/ read X.in on stdin and must print exactly X.out
+# (on macOS X.darwin.out, if there is one: its errno numbers differ).
 # An optional X.code gives the expected exit status (default 0), and an
 # optional X.err a line that must appear on stderr (runtime checks).
 for f in tests/stdin/*.tgn; do
   base=${f%.tgn}
   code=0; [ -f "$base.code" ] && code=$(cat "$base.code")
+  want=$base.out
+  if [ "$(uname)" = Darwin ] && [ -f "$base.darwin.out" ]; then want=$base.darwin.out; fi
   out=$($TYGIN_BIN run "$f" --no-color $(flags "$f") <"$base.in" 2>"$ERRF"); got=$?
-  if [ $got -eq "$code" ] && [ "$out" = "$(cat "$base.out")" ] && { [ ! -f "$base.err" ] || grep -qF "$(cat "$base.err")" "$ERRF"; }; then pass=$((pass+1)); else echo "FAIL (stdin program, exit $got, want $code): $f"; printf '%s\n' "$out" | sed 's/^/  got: /'; cat "$ERRF"; failn=$((failn+1)); fi
+  if [ $got -eq "$code" ] && [ "$out" = "$(cat "$want")" ] && { [ ! -f "$base.err" ] || grep -qF "$(cat "$base.err")" "$ERRF"; }; then pass=$((pass+1)); else echo "FAIL (stdin program, exit $got, want $code): $f"; printf '%s\n' "$out" | sed 's/^/  got: /'; cat "$ERRF"; failn=$((failn+1)); fi
 done
 # Programs with 'test fn's in examples/ and apps/ must pass 'tygin test'.
 for f in $(grep -l '^test fn' examples/*.tgn apps/*.tgn 2>/dev/null); do
-  if $TYGIN_BIN test "$f" --no-color </dev/null >/dev/null 2>"$ERRF"; then pass=$((pass+1)); else echo "FAIL (tygin test should pass): $f"; cat "$ERRF"; failn=$((failn+1)); fi
+  if out=$($TYGIN_BIN test "$f" --no-color </dev/null 2>"$ERRF"); then pass=$((pass+1)); else echo "FAIL (tygin test should pass): $f"; printf '%s\n' "$out" | sed 's/^/  got: /'; cat "$ERRF"; failn=$((failn+1)); fi
 done
 # Programs with 'bench fn's must run under 'tygin bench' (quick: 5 ms each).
 for f in $(grep -l '^bench fn' examples/*.tgn apps/*.tgn 2>/dev/null); do

@@ -302,8 +302,8 @@ static void tl_par_work(tl_par_job *j) {
 }
 static void *tl_par_helper(void *stack) {
 	tl_helper_stack = stack;
-	char *alt = tl_stack_alloc(65536 + 4096); /* to report a stack overflow on */
-	stack_t ss = { .ss_sp = alt + 4096, .ss_size = 65536 };
+	char *alt = tl_stack_alloc(65536 + TL_GUARD); /* to report a stack overflow on */
+	stack_t ss = { .ss_sp = alt + TL_GUARD, .ss_size = 65536 };
 	if (alt) sigaltstack(&ss, NULL);
 	tl_par_inside = true;
 	uint64_t seen = 0;

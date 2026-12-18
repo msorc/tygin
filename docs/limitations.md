@@ -616,7 +616,7 @@ See [Concurrency](language/concurrency.md),
   choice, client certificate details beyond `tls_peer_verified` (no
   subject or chain), revocation checks, or handshake timeout on the
   server side (a server bounds it with `read_text_within`/
-  `wait_readable`), and is untested on macOS. A read error looks like
+  `wait_readable`). A read error looks like
   EOF/`Closed`, except to `read_bytes`.
 - Regular-file reads and writes in tasks run on the worker (the kernel
   reports them always ready); name resolution blocks the worker; a
@@ -633,7 +633,11 @@ See [Concurrency](language/concurrency.md),
   (macOS, Linux before 5.3) a task's `wait_process` polls every few
   milliseconds. Sockets are made close-on-exec just after they are
   created, so a child started by another thread at that instant may
-  inherit one. Untested on macOS.
+  inherit one.
+- Platforms: Linux, and macOS on Apple Silicon (tested on macOS 26).
+  Intel Macs and Windows are untested or unsupported. On macOS `errno`
+  codes are its own, and libm may round a result such as
+  `atan2f(0, -1)` the other way.
 - Signals: only SIGHUP, SIGINT, SIGQUIT, SIGTERM, SIGUSR1 and SIGUSR2
   can be watched, only in programs with tasks, 16 buffered per
   receiver (more are dropped); a signal ignored when the program

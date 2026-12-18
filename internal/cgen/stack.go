@@ -63,12 +63,32 @@ static size_t tl_stack_size(const char *name, size_t def) {
 	return (size_t)v;
 }
 
+/* The size of the guard at the low end of a stack: at least a page
+   (16K on arm64 macOS). */
+#ifdef __APPLE__
+#define TL_GUARD 16384
+#else
+#define TL_GUARD 4096
+#endif
+
 /* Reserved, not committed; NULL if the address space is not there. */
 static char *tl_stack_alloc(size_t size) {
 	char *p = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
 	if (p == MAP_FAILED) return NULL;
-	mprotect(p, 4096, PROT_NONE); /* guard page: overflow faults instead of corrupting */
+	mprotect(p, TL_GUARD, PROT_NONE); /* guard page: overflow faults instead of corrupting */
 	return p;
+}
+
+/* Gives c the stack for makecontext. That of macOS zeroes all it is
+   given, which would fault on the guard page and commit the whole stack,
+   so it is told only of the top 32K (MINSIGSTKSZ); the stack grows down
+   past that. */
+static void tl_ctx_stack(ucontext_t *c, char *stack, size_t size) {
+#ifdef __APPLE__
+	stack += size - 32768, size = 32768;
+#endif
+	c->uc_stack.ss_sp = stack;
+	c->uc_stack.ss_size = size;
 }
 `
 
@@ -76,7 +96,7 @@ static char *tl_stack_alloc(size_t size) {
 // large stack (stackC), runs tf_main (or the test entry) there and comes back to return.
 //
 // A fault in the guard page (or just below it) prints "stack overflow"
-// before the program dies of the SIGSEGV as before; the handler runs on
+// before the program dies of the SIGSEGV (SIGBUS on macOS) as before; the handler runs on
 // its own small signal stack. Under ASan both switches are announced
 // (TL_ASAN_DO), so leaks of blocks allocated on the big stack are reported.
 const mainPlain = `
@@ -93,7 +113,7 @@ static void tl_main_entry(void) {
 static void tl_on_segv(int sig, siginfo_t *si, void *uc) {
 	(void)uc;
 	uintptr_t a = (uintptr_t)si->si_addr, lo = (uintptr_t)(tl_helper_stack ? tl_helper_stack : tl_main_stack);
-	if (a + ((uintptr_t)1 << 20) >= lo && a < lo + 4096) {
+	if (a + ((uintptr_t)1 << 20) >= lo && a < lo + TL_GUARD) {
 		static const char msg[] = "tygin: stack overflow (set TYGIN_STACK to a larger size, e.g. TYGIN_STACK=4G)\n";
 		if (write(2, msg, sizeof msg - 1) < 0) {}
 	}
@@ -112,10 +132,14 @@ int main(int argc, char **argv) {
 	static char altstack[65536];
 	stack_t ss = { .ss_sp = altstack, .ss_size = sizeof altstack };
 	struct sigaction sa = { .sa_sigaction = tl_on_segv, .sa_flags = SA_SIGINFO | SA_ONSTACK };
-	if (sigaltstack(&ss, NULL) == 0) sigaction(SIGSEGV, &sa, NULL);
+	if (sigaltstack(&ss, NULL) == 0) {
+		sigaction(SIGSEGV, &sa, NULL);
+#ifdef __APPLE__
+		sigaction(SIGBUS, &sa, NULL); /* what a guard page raises there */
+#endif
+	}
 	getcontext(&tl_main_ctx);
-	tl_main_ctx.uc_stack.ss_sp = stack;
-	tl_main_ctx.uc_stack.ss_size = size;
+	tl_ctx_stack(&tl_main_ctx, stack, size);
 	tl_main_ctx.uc_link = &tl_back_ctx;
 	makecontext(&tl_main_ctx, tl_main_entry, 0);
 	TL_ASAN_DO(__sanitizer_start_switch_fiber(&tl_back_fake, stack, size));

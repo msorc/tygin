@@ -5,7 +5,7 @@
 // after each name (acosf, hypotf, ...), computed by libm's float
 // functions. The contracts are std/math's, with one difference: the
 // bound pi is to_f32(pi()), the nearest f32, which is slightly above pi
-// and is what acosf(-1.0f32) returns.
+// and is what glibc's acosf(-1.0f32) returns (macOS: the f32 below).
 link "m"
 
 pub extern fn math_c_acosf(x: f32) -> (r: f32)

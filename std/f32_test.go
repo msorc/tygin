@@ -79,7 +79,7 @@ var f32Twins = []f32Twin{
 // after each name (acosf, hypotf, ...), computed by libm's float
 // functions. The contracts are std/math's, with one difference: the
 // bound pi is to_f32(pi()), the nearest f32, which is slightly above pi
-// and is what acosf(-1.0f32) returns.
+// and is what glibc's acosf(-1.0f32) returns (macOS: the f32 below).
 `},
 	{"quat.tgn", "quatf.tgn", `// Rotations in 3D as quaternions of f32s: std/quat with f32 components.
 // A quatf is an extern struct { x, y, z, w } of C floats, the scalar part

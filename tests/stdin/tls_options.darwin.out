@@ -1,0 +1,15 @@
+a client certificate can be required only with a CA file to verify it (client_ca is empty)
+bad ALPN protocol list 'h2,': names are 1 to 255 bytes, separated by commas
+cannot load the client CA certificates from tests/tls/missing.pem: No such file or directory
+bad ALPN protocol list ',h2': names are 1 to 255 bytes, separated by commas
+a client certificate needs both its file and its key file
+cannot load the client certificate chain from tests/tls/missing.pem: No such file or directory
+client: protocol h2; server: protocol h2, verified true
+client: protocol http/1.1; server: protocol http/1.1, verified true
+client: no protocol; server: no protocol, verified true
+connected, then the server hung up
+connected, then the server hung up
+client: no protocol; server: no protocol, verified false
+client: no protocol; server: no protocol, verified true
+connect failed (60)
+connect failed (60)

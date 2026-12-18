@@ -185,6 +185,5 @@ later). Pipes are made close-on-exec, as are the files and sockets
 the runtime opens, so a child inherits only its three streams. The program is
 looked up in this program's `PATH`, even when `env` gives another one.
 The signal numbers (SIGUSR1 is 10 on Linux and 30 on macOS) are the
-system's; programs name signals by the enum. Only Linux is tested;
-macOS should work (it uses `F_SETNOSIGPIPE` on pipes and the timed
-polling wait).
+system's; programs name signals by the enum. On macOS pipes get
+`F_SETNOSIGPIPE`, and a task's wait polls.

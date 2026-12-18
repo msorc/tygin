@@ -361,7 +361,7 @@ Page: [Texts and files](language/text-and-files.md#files).
 | `connect_tls(host, port)` | `connected(true)`: `Connected(c)` (a TLS conn, certificate verified against the system's trust store and `host`) / `ConnectFailed(code)` / `TlsFailed(reason: text)` |
 | `connect_tls_ca(host, port, ca)` | the same, trusting the CA PEM file `ca` instead |
 | `listen_tls(host, port, cert, key)` | `listened(true)`: `Listening(l)` (accepted conns speak TLS) / `ListenFailed(code)` / `CertFailed(reason: text)`; links OpenSSL (`-lssl -lcrypto`) |
-| `connect_tls_with(host, port, ca, cert, key, alpn, ms)` | `connected(true)`, with options: `ca` (`""`: the system's trust store), a client certificate `cert` and its `key` (`""`, `""`: none), `alpn` a comma-separated protocol list (`""`: none), `ms >= 0` bounds connect and handshake (`ConnectFailed(110)`, `ETIMEDOUT`; 0: no limit) |
+| `connect_tls_with(host, port, ca, cert, key, alpn, ms)` | `connected(true)`, with options: `ca` (`""`: the system's trust store), a client certificate `cert` and its `key` (`""`, `""`: none), `alpn` a comma-separated protocol list (`""`: none), `ms >= 0` bounds connect and handshake (`ConnectFailed(110)`, `ETIMEDOUT`, 60 on macOS; 0: no limit) |
 | `listen_tls_with(host, port, cert, key, client_ca, require, alpn)` | `listened(true)`, with options: `client_ca` (`""`: no client certificates) asks for a client certificate verified against it, `require` (bool) refuses a client without one, `alpn` the server's protocols, preferred first |
 | `tls_alpn(c)` | `negotiated`: `Protocol(name: text)` (the ALPN protocol chosen) or `NoProtocol`; completes an accepted conn's handshake first |
 | `tls_peer_verified(c)` | `bool`: the peer showed a certificate that verified |

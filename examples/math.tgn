@@ -143,7 +143,9 @@ test fn libm_contracts() {
 
 test fn known_values() {
   expect_eq(acos(-1.0), pi());
-  expect_eq(acosf(-1.0f32), to_f32(pi()));
+  // libm may round pi either way.
+  let p = acosf(-1.0f32);
+  expect(3.1415925f32 <= p && p <= to_f32(pi()));
   expect_eq(atan(1.0 / 0.0), pi() / 2.0);
   expect_eq(asin(0.0), 0.0);
   expect(is_nan(acos(1.5)));

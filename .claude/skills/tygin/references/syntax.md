@@ -1327,7 +1327,7 @@ fn main() {
 - TLS options: `connect_tls_with(host, port, ca, cert, key, alpn, ms)`
   (`ca` `""` = system store; `cert`/`key` a client certificate, `""`
   for none; `alpn` like `"h2,http/1.1"`, `""` for none; `ms >= 0` bounds
-  connect + handshake, then `ConnectFailed(110)`; 0 = no limit) and
+  connect + handshake, then `ConnectFailed(110)`, 60 on macOS; 0 = no limit) and
   `listen_tls_with(host, port, cert, key, client_ca, require, alpn)`
   (`client_ca` `""` = no client certificates; `require` a bool; `alpn`
   server's preference order). After the handshake: `match tls_alpn(c) {

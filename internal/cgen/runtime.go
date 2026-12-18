@@ -79,8 +79,16 @@ const runtimeC = `
 #define TLRT_EPOLL 1
 #endif
 
-/* Under -fsanitize=thread, tell TSan about each switch between stacks. */
+/* Under -fsanitize=thread, tell TSan about each switch between stacks.
+   Without it TSan crashes. Not every clang defines __SANITIZE_THREAD__. */
 #if defined(__SANITIZE_THREAD__)
+#define TL_TSAN 1
+#elif defined(__has_feature)
+#if __has_feature(thread_sanitizer)
+#define TL_TSAN 1
+#endif
+#endif
+#ifdef TL_TSAN
 void *__tsan_get_current_fiber(void);
 void *__tsan_create_fiber(unsigned flags);
 void __tsan_destroy_fiber(void *fiber);
@@ -285,8 +293,7 @@ static tlrt_task *tlrt_task_new(void (*fn)(void *), void *arg, size_t stack) {
 #endif
 	t->fn = fn, t->arg = arg;
 	getcontext(&t->ctx);
-	t->ctx.uc_stack.ss_sp = t->stack;
-	t->ctx.uc_stack.ss_size = stack;
+	tl_ctx_stack(&t->ctx, t->stack, stack);
 	t->ctx.uc_link = NULL;
 	makecontext(&t->ctx, tlrt_task_entry, 0);
 	TLRT_FIBER(t->fiber = __tsan_create_fiber(0));
